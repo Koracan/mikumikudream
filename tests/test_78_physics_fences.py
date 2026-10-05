@@ -259,14 +259,14 @@ class JointMappingTest(unittest.TestCase):
         其余 29 个格子必须真的改过字节 —— 否则那些分类是拿同一份输入重复量的。"""
         unchanged = [cell for cell, changed in self.assert_changed_grid.items() if not changed]
         self.assertEqual([("zero", 2)], sorted(unchanged),
-                         "没有补丁的格子不止 (zero, 2)：%r" % sorted(unchanged))
+                         "the cells left unpatched are more than (zero, 2): %r" % sorted(unchanged))
         self.assertEqual(30, len(self.assert_changed_grid))
 
     def test_the_committed_fixture_really_is_one_zero_width_box(self):
         """前置：样机的那一条关节的限位盒是全零（变体从它出发），否则下面判的不是同一件事。"""
         self.assertEqual(len(self.model["joints"]), 1, "the joint count of the sample machine changed")
         for field in ("linear_lower_limit", "linear_upper_limit", "angular_lower_limit", "angular_upper_limit"):
-            self.assertEqual(list(self.joint[field]), [0.0, 0.0, 0.0], "样机的 %s 不是全零" % field)
+            self.assertEqual(list(self.joint[field]), [0.0, 0.0, 0.0], "the %s of the sample is not all zero" % field)
         self.assertEqual(self.joint["type"], 2, "the type byte of the sample machine is not P2P")
 
     def test_each_type_byte_reports_its_own_mapping(self):
@@ -278,8 +278,8 @@ class JointMappingTest(unittest.TestCase):
             self.assertEqual(entry["type"], name, entry)
             self.assertTrue(entry["mapping"].startswith(constraint), entry)
             seen[kind] = entry["mapping"]
-        self.assertEqual(len(set(seen.values())), 6, "六个映射名不是六个不同的约束：%r" % seen)
-        print("[T78] 映射：%s" % "；".join("%d->%s" % (k, v) for k, v in sorted(seen.items())))
+        self.assertEqual(len(set(seen.values())), 6, "the six mapping names are not six distinct constraints: %r" % seen)
+        print("[T78] mapping: %s" % "; ".join("%d->%s" % (k, v) for k, v in sorted(seen.items())))
 
     def test_the_class_matrix_matches_the_freedom_table(self):
         """★ 判据（2）★：五个变体 × 六个类型的分类必须与"自由度 × 重力载荷"推出来的表一致。"""
@@ -289,13 +289,13 @@ class JointMappingTest(unittest.TestCase):
                 cell = self.rows[(variant, kind)]
                 observed[(variant, kind)] = cell["class"]
                 self.assertNotEqual(cell["class"], "UNDECIDED",
-                                    "%s/%d 的位移 %.4f 落在不判带 [%g, %g] 里：这条判据没有分辨力"
-                                    % (variant, kind, cell["move"], STAY_BELOW, MOVE_ABOVE))
+                                    "the displacement %.4f of %s/%d falls inside the undecided band [%g, %g]: this criterion has no resolving power"
+                                    % (cell["move"], variant, kind, STAY_BELOW, MOVE_ABOVE))
                 self.assertEqual(cell["class"], EXPECTED_CLASS[variant][kind],
-                                 "%s 变体下类型字节 %d：期望 %s，实测 %s（位移 %.4f）"
-                                 % (variant, kind, EXPECTED_CLASS[variant][kind], cell["class"], cell["move"]))
+                                 "type byte %d under the %s variant: expected %s, measured %s (displacement %.4f)"
+                                 % (kind, variant, EXPECTED_CLASS[variant][kind], cell["class"], cell["move"]))
         for kind in range(6):
-            print("[T78] 类型 %d 的分类向量 %s；位移 %s"
+            print("[T78] the classification vector of type %d is %s; the displacements are %s"
                   % (kind, [observed[(v, kind)] for v in VARIANTS],
                      " ".join("%s=%.4f" % (v, self.rows[(v, kind)]["move"]) for v in VARIANTS)))
 
@@ -308,11 +308,11 @@ class JointMappingTest(unittest.TestCase):
         """
         distance = {kind: self.rows[("stiff", kind)]["distance"] for kind in range(6)}
         self.assertLess(distance[0], distance[1] - STIFF_ORDER_MARGIN,
-                        "stiff 变体里带刚度的那一个没有比不带刚度的那一个更靠近关节原点：%r" % distance)
+                        "in the stiff variant the one carrying stiffness is not closer to the joint origin than the one without: %r" % distance)
         move = {kind: self.rows[("angX", kind)]["move"] for kind in range(6)}
         self.assertGreater(move[3], ANGX_ORDER_RATIO * move[5],
-                           "angX 变体里 swing 的位移没有比扭转大 %g 倍：%r" % (ANGX_ORDER_RATIO, move))
-        print("[T78] 排序判据：stiff 到关节原点 %s；angX 位移 %s"
+                           "in the angX variant the swing displacement is not %g times the twist: %r" % (ANGX_ORDER_RATIO, move))
+        print("[T78] ordering criteria: stiff distance to the joint origin %s; angX displacement %s"
               % ({k: round(v, 4) for k, v in distance.items()}, {k: round(v, 4) for k, v in move.items()}))
 
     def test_the_judged_columns_are_pairwise_distinguishable(self):
@@ -331,11 +331,11 @@ class JointMappingTest(unittest.TestCase):
             dominates = move[kind] > ANGX_ORDER_RATIO * move[5]
             vectors[kind] = classes + (closer, dominates)
         pairs = [(a, b) for a in range(6) for b in range(a + 1, 6) if vectors[a] == vectors[b]]
-        self.assertEqual([], pairs, "这些类型字节的**被判向量**相同 ⇒ 交换它们不会有东西红：%r"
+        self.assertEqual([], pairs, "the **judged vectors** of these type bytes are identical => swapping them turns nothing red: %r"
                          % [(a, b, vectors[a]) for a, b in pairs])
         self.assertEqual(4, len({vectors[kind][:5] for kind in range(6)}),
                          "the group count of the classification matrix changed (the two pairs inside the group must be separated by the ordering criterion)")
-        print("[T78] 被判向量两两不同：%s" % {k: (vectors[k][:5], vectors[k][5:]) for k in sorted(vectors)})
+        print("[T78] the judged vectors differ pairwise: %s" % {k: (vectors[k][:5], vectors[k][5:]) for k in sorted(vectors)})
 
     def test_a_wrong_byte_shows_up_in_the_name_and_in_the_behaviour(self):
         """反证：把类型字节 4（slider）改成 3（cone twist）——名字必须换、行为也必须换。
@@ -379,14 +379,14 @@ class JointFallbackTest(unittest.TestCase):
             self.assertTrue(entry["approximate"], entry)
             hits = [line for line in report["warnings"]
                     if "PMX type %d" % kind in line and "(approximate)" in line]
-            self.assertEqual(1, len(hits), "类型 %d 的警戒没有点名它是近似映射：%r" % (kind, report["warnings"]))
+            self.assertEqual(1, len(hits), "the warning for type %d does not name that it is an approximate mapping: %r" % (kind, report["warnings"]))
         self.assertIn("6DOF without springs", by_type[1]["note"], by_type[1])
         for kind, needle, report in ((4, "only the frame's X axis can slide/rotate", self.pair),
                                      (1, "MMD's conventions for this type are not verified", self.pair),
                                      (3, "swing1", self.pair_b)):
             hits = [line for line in report["warnings"]
                     if "PMX type %d" % kind in line and needle in line]
-            self.assertEqual(1, len(hits), "类型 %d 的警戒没有点名 %r：%r" % (kind, needle, report["warnings"]))
+            self.assertEqual(1, len(hits), "the warning for type %d does not name %r: %r" % (kind, needle, report["warnings"]))
 
     def test_an_unavailable_type_byte_falls_back_to_the_6dof_spring(self):
         """★ 判据 ★：类型字节 6（PMX 范围外）到达引擎时是 -1 ⇒ 回退到 6DOF 弹簧 + 点名一句话。"""
@@ -395,7 +395,7 @@ class JointFallbackTest(unittest.TestCase):
         _proc, text, report = probe_ok("pair-type6", path, frames="10")
         entry = report["joints"][0]
         self.assertEqual(entry["type_byte"], -1,
-                         "范围外的类型字节被读侧归一成 -1，报告里却给了 %r" % entry)
+                         "a type byte outside the range is normalized to -1 by the reader, yet the report gives %r" % entry)
         self.assertEqual(entry["type"], "unknown", entry)
         self.assertTrue(entry["mapping"].startswith("btGeneric6DofSpringConstraint (fallback)"), entry)
         self.assertTrue(entry["approximate"], entry)
@@ -405,7 +405,7 @@ class JointFallbackTest(unittest.TestCase):
         self.assertIn("(byte -1", hits[0], hits[0])
         self.assertIn("Consequence:", hits[0], hits[0])
         self.assertTrue(any("type byte" in line and "outside the PMX range" in line for line in text.splitlines()),
-                        "读侧没有点名这份文件的关节类型字节不可用：\n%s" % text)
+                        "the reader does not name that this file's joint type bytes are unusable:\n%s" % text)
 
     def test_the_reverse_proof_puts_the_byte_back_in_range(self):
         """反证：把同一个字节改回 0（规范内的 6DOF 弹簧）⇒ 上面那条回退警戒必须消失。"""
@@ -424,7 +424,7 @@ class JointFallbackTest(unittest.TestCase):
         for tag, key, value, expected in (("pair-same", "rigid_body_b", 0, "0/0"),
                                           ("pair-none", "rigid_body_a", -1, "-1/1")):
             path, changed = patched_copy(PAIR, tag, joint=[("スライダー", key, value)])
-            self.assertTrue(changed, "%s: 补丁没有改动字节" % tag)
+            self.assertTrue(changed, "%s: the patch changed no bytes" % tag)
             _proc, _text, report = probe_ok(tag, path, frames="10")
             entry = report["joints"][0]
             self.assertEqual(entry["note"], "invalid rigid body pair", entry)
@@ -472,12 +472,12 @@ class RigidBodyFenceTest(unittest.TestCase):
     def test_the_control_fixture_is_a_capsule_and_produces_no_shape_warning(self):
         """正控：这一份样机的棒是 capsule，报告里就是 capsule，且没有任何形状警戒。"""
         capsule = [body for body in self.model["rigid_bodies"] if body["name"] == CAPSULE_BODY][0]
-        self.assertEqual(capsule["shape"], 2, "样机的 %s 不再是 capsule 了：%r" % (CAPSULE_BODY, capsule))
+        self.assertEqual(capsule["shape"], 2, "the %s of the sample is no longer a capsule: %r" % (CAPSULE_BODY, capsule))
         built = body_by_name(self.control, CAPSULE_BODY)
-        self.assertIsNotNone(built, "capsule 刚体没有被建起来：%r" % body_names(self.control))
+        self.assertIsNotNone(built, "the capsule rigid body was not built: %r" % body_names(self.control))
         self.assertEqual(built["shape"], "capsule", built)
         self.assertEqual([], [line for line in self.control["warnings"] if "shape:" in line],
-                         "正控里出现了形状警戒：%r" % self.control["warnings"])
+                         "a shape warning appeared in the positive control: %r" % self.control["warnings"])
         self.assertEqual(2, len(self.control["rigid_bodies"]), body_names(self.control))
 
     def test_bad_shapes_are_skipped_by_name_with_the_consequence(self):
@@ -499,17 +499,17 @@ class RigidBodyFenceTest(unittest.TestCase):
         for tag, patch, needle, consequence in cases:
             path, changed = patched_copy(CAPSULE_FIXTURE, "fence-" + tag,
                                          body=[(CAPSULE_BODY, field, value) for field, value in patch.items()])
-            self.assertTrue(changed, "%s: 补丁没有改动字节" % tag)
+            self.assertTrue(changed, "%s: the patch changed no bytes" % tag)
             _proc, _text, report = probe_ok("fence-" + tag, path, frames="6")
             self.assertIsNone(body_by_name(report, CAPSULE_BODY),
-                              "%s：被跳过的刚体居然还在报告里：%r" % (tag, body_names(report)))
+                              "%s: the skipped rigid body is still in the report: %r" % (tag, body_names(report)))
             self.assertEqual(expected_names, body_names(report),
-                             "%s：报告里的刚体集合不对（应当只少掉 %s）" % (tag, CAPSULE_BODY))
+                             "%s: the set of rigid bodies in the report is wrong (only %s should be missing)" % (tag, CAPSULE_BODY))
             hits = [line for line in report["warnings"] if "'" + CAPSULE_BODY + "'" in line and needle in line]
-            self.assertEqual(1, len(hits), "%s：没有点名 %r 的形状警戒：%r" % (tag, needle, report["warnings"]))
+            self.assertEqual(1, len(hits), "%s: it does not name the shape warning %r: %r" % (tag, needle, report["warnings"]))
             self.assertIn("the rigid body is skipped", hits[0], hits[0])
             self.assertIn(consequence, hits[0], hits[0])
-            print("[T78] 坏形状 %s：%s" % (tag, hits[0][:170]))
+            print("[T78] bad shape %s: %s" % (tag, hits[0][:170]))
 
     def test_the_degenerate_box_is_built_and_reported_as_zero_thickness(self):
         """★ 判据 ★：退化盒（某一轴为 0）**不丢**：照建 + 点名零厚度与后果。"""
@@ -518,7 +518,7 @@ class RigidBodyFenceTest(unittest.TestCase):
         self.assertTrue(changed)
         _proc, _text, report = probe_ok("fence-degenerate", path, frames="6")
         built = body_by_name(report, CAPSULE_BODY)
-        self.assertIsNotNone(built, "退化盒被丢掉了：%r" % body_names(report))
+        self.assertIsNotNone(built, "the degenerate box was dropped: %r" % body_names(report))
         self.assertEqual(built["shape"], "box", built)
         hits = any_warning(report, "zero thickness")
         self.assertEqual(1, len(hits), report["warnings"])
@@ -616,15 +616,15 @@ class ReaderRefusalTest(unittest.TestCase):
         self.assertIsNone(report, "a refused file must not produce a report")
         self.assertIn("cannot read model", text, text)
         self.assertTrue(any("nanoem rejected the file" in line for line in text.splitlines()),
-                        "读侧没有点名是谁拒绝的：\n%s" % text)
+                        "the reader does not name who refused:\n%s" % text)
         self.assertTrue(any("NANOEM_STATUS_ERROR_MODEL_RIGID_BODY_CORRUPTED" in line for line in text.splitlines()),
-                        "读侧没有点名拒绝的具体状态：\n%s" % text)
+                        "the reader does not name the exact state of the refusal:\n%s" % text)
 
     def test_the_reverse_proof_puts_the_shape_byte_back_in_range(self):
         """反证：把形状字节改回 1（box）⇒ 同一份文件必须又能读进来（上面那条拒绝不是万能的）。"""
         committed = pmx_limits.read(fixture(PAIR))
         block = [body for body in committed["rigid_bodies"] if body["name"] == "ブロック"][0]
-        self.assertEqual(block["shape"], 1, "这份样机的ブロック本来是 box：%r" % block)
+        self.assertEqual(block["shape"], 1, "the ブロック of this sample was originally a box: %r" % block)
         path, changed = patched_copy(PAIR, "shape-byte-0", body=[("ブロック", "shape", 0)])
         self.assertTrue(changed, "turning box into sphere has to change the bytes")
         _proc, _text, report = probe_ok("shape-byte-0", path, frames="6")
@@ -638,12 +638,12 @@ class ReaderRefusalTest(unittest.TestCase):
         可达的形态是 -1。这里判那个形态，并把"归一"这件事写在断言里。
         """
         index_size = fb.pmx(fb.read_bytes(fixture(PAIR)))["widths"]["bone_index_size"]
-        self.assertEqual(1, index_size, "collision-pair.pmx 的骨索引宽度变了：%d" % index_size)
+        self.assertEqual(1, index_size, "the bone index width of collision-pair.pmx changed: %d" % index_size)
         path, changed = patched_copy(PAIR, "bone-99", body=[("ブロック", "bone", 99)])
         self.assertTrue(changed)
         _proc, _text, report = probe_ok("bone-99", path, frames="6")
         built = body_by_name(report, "ブロック")
-        self.assertEqual(built["bone"], -1, "越界骨下标没有归一到 -1：%r" % built)
+        self.assertEqual(built["bone"], -1, "the out-of-range bone index was not normalized to -1: %r" % built)
         hits = any_warning(report, "treated as 'no host bone'")
         self.assertEqual(1, len(hits), report["warnings"])
         self.assertIn("host bone index -1 is out of range", hits[0], hits[0])
@@ -693,7 +693,7 @@ class GuardTest(unittest.TestCase):
         text = (proc.stdout or "") + (proc.stderr or "")
         self.assertEqual(0, proc.returncode, text)
         self.assertEqual([], mismatch(text),
-                         "60fps 的 profile 让求值器与 profile 分岔了（求值器交出去的 dt 不是 1/(60*N)）：\n%s"
+                         "the 60fps profile made the evaluator diverge from the profile (the dt the evaluator handed over is not 1/(60*N)):\n%s"
                          % text)
 
         # 2) dump_bones：它把这一次的 step_seconds 记在日志里
@@ -704,7 +704,7 @@ class GuardTest(unittest.TestCase):
         self.assertEqual(0, dump.returncode, dump_text)
         self.assertEqual([], mismatch(dump_text), dump_text)
         self.assertIn("step_seconds=%.10g" % expected, dump_text,
-                      "dump_bones 记的 step_seconds 不是 1/(60*2)：\n%s" % dump_text)
+                      "the step_seconds recorded by dump_bones is not 1/(60*2):\n%s" % dump_text)
 
         # 3) eval_probe
         ev = run_mmdm("eval_probe", "--model", self.fixture, "--motion", self.motion, "--frames", "4",
@@ -719,9 +719,9 @@ class GuardTest(unittest.TestCase):
         self.assertEqual("1/(60*2)", report["run"]["dt_text"], report["run"])
         # JSON 里的数是 %.9g 的文本（float32 逐位往返那把尺子）：比相对误差，不比逐位。
         self.assertLess(abs(report["run"]["step_seconds"] - expected) / expected, 1e-8,
-                        "physics_probe 的 run.step_seconds 与 1/(60*2) 不是同一个数：%r" % (report["run"],))
+                        "run.step_seconds of physics_probe is not the same number as 1/(60*2): %r" % (report["run"],))
         self.assertEqual([], mismatch(probe_text), probe_text)
-        print("[T78] dt 单一来源：bake / dump_bones / eval_probe / physics_probe 都报 %.17g" % expected)
+        print("[T78] single source of dt: bake / dump_bones / eval_probe / physics_probe all report %.17g" % expected)
 
     #: substep() 那三条**生产路径不可达**的防御性警戒（physics_driver.h:34-41 与
     #: skeleton_evaluator.cpp:568-574 都先 begin_frame()、下标恒合法、step_seconds 恒由 profile 算）：
@@ -739,7 +739,7 @@ class GuardTest(unittest.TestCase):
         """正控：不给注入时，三条警戒一条都不许出现（它们在生产路径上不可达）。"""
         _proc, text, report = probe_ok("inject-none", self.fixture, "--inject_substep", "none", frames="6")
         for mode, needle in self.UNREACHABLE_GUARDS:
-            self.assertNotIn(needle, text, "不注入时出现了 %s 的警戒：\n%s" % (mode, text))
+            self.assertNotIn(needle, text, "without injection the warning %s appeared:\n%s" % (mode, text))
         self.assertNotIn("deliberately illegal substep context", text, text)
         # 这一份样机的**读侧**本来就会发一条 [WARN]（P2P 不是常见的 6DOF 弹簧），所以正控判的是
         # "那三条警戒一条都没有"，而不是"一条 [WARN] 都没有"。
@@ -760,13 +760,13 @@ class GuardTest(unittest.TestCase):
             self.assertEqual(0, proc.returncode, text)
             # 警戒行本身以 [WARN] + 原文开头；缝自己那一行只是**引用**期望的原文，不算命中。
             hits = [line for line in text.splitlines() if line.startswith("[WARN] " + needle)]
-            self.assertEqual(1, len(hits), "%s：没有点名那条警戒（%r）：\n%s" % (mode, needle, text))
+            self.assertEqual(1, len(hits), "%s: it does not name that warning (%r):\n%s" % (mode, needle, text))
             self.assertTrue(any(line.startswith("[WARN] --inject_substep " + mode) for line in text.splitlines()),
-                            "缝没有点名这一次注入了什么：\n%s" % text)
+                            "the seam does not name what was injected this time:\n%s" % text)
             self.assertEqual(sorted(control.keys() - {"_stdout"}), sorted(report.keys() - {"_stdout"}),
-                             "%s：注入改了 --output 的 JSON 键集" % mode)
-            self.assertEqual(control["run"], report["run"], "%s：注入改了那一次的记账" % mode)
-            print("[T78] 注入 %s -> %s" % (mode, hits[0][:150]))
+                             "%s: the injection changed the JSON key set of --output" % mode)
+            self.assertEqual(control["run"], report["run"], "%s: the injection changed that run's bookkeeping" % mode)
+            print("[T78] injection %s -> %s" % (mode, hits[0][:150]))
 
     def test_a_misspelled_injection_mode_is_refused_by_name(self):
         """★ 判据 ★：拼错的注入值点名拒绝（不许被静默忽略成 none）。"""
@@ -788,7 +788,7 @@ class GuardTest(unittest.TestCase):
                         control_text)
 
         proc, text, report = probe("rest-corrupt", self.fixture, "--corrupt_rest", "1", frames="6")
-        self.assertEqual(1, proc.returncode, "corrupt_rest 1 居然没有红：\n%s" % text)
+        self.assertEqual(1, proc.returncode, "corrupt_rest 1 was not red after all:\n%s" % text)
         self.assertEqual(3, report["rest"]["snapshot_changed"], report["rest"])
         self.assertEqual(3, report["rest"]["file_changed"], report["rest"])
         hits = [line for line in text.splitlines() if line.startswith("[FAIL] rest data unchanged")]
@@ -796,7 +796,7 @@ class GuardTest(unittest.TestCase):
         self.assertIn("deliberately corrupted: this MUST fail", hits[0], hits[0])
         self.assertIn("changed_vs_snapshot=3", hits[0], hits[0])
         self.assertTrue(any("were deliberately bumped by +1" in line for line in text.splitlines()), text)
-        print("[T78] corrupt_rest 红路：%s" % hits[0][:180])
+        print("[T78] corrupt_rest red path: %s" % hits[0][:180])
 
     def test_the_sample_window_and_the_bones_switch_have_the_documented_shape(self):
         """★ 判据 ★：--sample_every 的帧集合与 --bones 的形状（两条开关互为对方的反证）。
@@ -809,7 +809,7 @@ class GuardTest(unittest.TestCase):
                                    "--bones", "0", frames=str(frames))
         expected = [index for index in range(frames) if index % every == 0 or index == frames - 1]
         self.assertEqual([frame["frame"] for frame in sampled["frames"]], expected,
-                         "采样帧集合不是输出里那条规则：%r" % [f["frame"] for f in sampled["frames"]])
+                         "the set of sampled frames is not the rule stated in the output: %r" % [f["frame"] for f in sampled["frames"]])
         self.assertEqual(len(expected), 4, "the premise of this case (4 sample frames) changed")
         self.assertEqual({0}, {len(frame["bones"]) for frame in sampled["frames"]}, "--bones 0 still wrote bones")
         self.assertEqual({2}, {len(frame["bodies"]) for frame in sampled["frames"]})
@@ -826,7 +826,7 @@ class GuardTest(unittest.TestCase):
         _p, _t, every1 = probe_ok("shape-every1", self.fixture, frames=str(frames))
         self.assertEqual(list(range(frames)), [frame["frame"] for frame in every1["frames"]],
                          "without --sample_every it must be every frame")
-        print("[T78] 采样帧 %s；--bones 0 的骨数 %s，--bones 1 的骨数 %s"
+        print("[T78] sampled frames %s; bone count with --bones 0 is %s, with --bones 1 is %s"
               % ([f["frame"] for f in sampled["frames"]], sorted({len(f["bones"]) for f in sampled["frames"]}),
                  sorted({len(f["bones"]) for f in with_bones["frames"]})))
 
@@ -840,7 +840,7 @@ class GuardTest(unittest.TestCase):
         for flag, value, needle in cases:
             tag = "refuse-" + flag.strip("-") + "-" + value.strip("-")
             proc, text, _report = probe(tag, self.fixture, flag, value, frames="4")
-            self.assertEqual(1, proc.returncode, "%s %s 居然被接受了：\n%s" % (flag, value, text))
+            self.assertEqual(1, proc.returncode, "%s %s was accepted after all:\n%s" % (flag, value, text))
             self.assertIn(needle, text, text)
         _p, _t, ok = probe_ok("refuse-control", self.fixture, "--sample_every", "1", "--bones", "0", frames="4")
         self.assertEqual([0, 1, 2, 3], [frame["frame"] for frame in ok["frames"]])
@@ -896,8 +896,8 @@ class ProfileValidationTest(unittest.TestCase):
         for tag, mutate, needles in cases:
             proc = self.run_profile(self.variant(tag, mutate))
             failures = self.failures(proc)
-            self.assertEqual(1, proc.returncode, "%s 居然被接受了：%r" % (tag, failures))
-            self.assertEqual(len(needles), len(failures), "%s：亮的条数与期望不符：%r" % (tag, failures))
+            self.assertEqual(1, proc.returncode, "%s was accepted after all: %r" % (tag, failures))
+            self.assertEqual(len(needles), len(failures), "%s: the number of lit entries does not match the expectation: %r" % (tag, failures))
             for needle, failure in zip(needles, failures):
                 self.assertIn(needle, failure, failure)
             print("[T78] profile %s -> %s" % (tag, " | ".join(f[:70] for f in failures)))
@@ -947,20 +947,20 @@ class JsonValueTest(unittest.TestCase):
         for tag, payload, needle in cases:
             proc = self.probe_with(self.write_raw(tag, payload))
             text = (proc.stdout or "") + (proc.stderr or "")
-            self.assertEqual(1, proc.returncode, "%s 居然被接受了：\n%s" % (tag, text))
+            self.assertEqual(1, proc.returncode, "%s was accepted after all:\n%s" % (tag, text))
             hits = [line for line in text.splitlines() if "invalid JSON:" in line and needle in line]
-            self.assertEqual(1, len(hits), "%s：没有点名 %r：\n%s" % (tag, needle, text))
+            self.assertEqual(1, len(hits), "%s: it does not name %r:\n%s" % (tag, needle, text))
             print("[T78] json %s -> %s" % (tag, hits[0].split("invalid JSON: ")[-1][:90]))
         # 行列是 where() 算出来的（不是猜的）：截掉最后一行的那一份，报的必须是**最后一行**
         payload = self.text.rstrip()[:-1]
         proc = self.probe_with(self.write_raw("unclosed-line", payload))
         text = (proc.stdout or "") + (proc.stderr or "")
         match = re.search(r"invalid JSON: line (\d+) column (\d+): expected ',' or '\}' in the object", text)
-        self.assertIsNotNone(match, "错误文本里没有行列：\n%s" % text)
+        self.assertIsNotNone(match, "the error text carries no line and column:\n%s" % text)
         # 去掉末尾的 '}' 之后，解析器是在**文件末尾**发现少了一个 '}' 的：报的位置必须是 EOF
         # （行 = 换行数 + 1，列 = 1），不是某个随手的位置。
         self.assertEqual(int(match.group(1)), payload.count("\n") + 1,
-                         "报的行不是 EOF（payload 有 %d 个换行）：%s" % (payload.count("\n"), match.group(0)))
+                         "the reported line is not EOF (the payload has %d newlines): %s" % (payload.count("\n"), match.group(0)))
         self.assertEqual(int(match.group(2)), 1, match.group(0))
 
     def test_the_kind_name_table_is_used_in_the_type_errors(self):
@@ -977,7 +977,7 @@ class JsonValueTest(unittest.TestCase):
             proc = self.probe_with(path)
             text = (proc.stdout or "") + (proc.stderr or "")
             hits = [line for line in text.splitlines() if needle in line]
-            self.assertEqual(1, len(hits), "%s=%r：没有点名 %r：\n%s" % (key, value, needle, text))
+            self.assertEqual(1, len(hits), "%s=%r: it does not name %r:\n%s" % (key, value, needle, text))
 
     def test_a_duplicate_key_keeps_the_first_occurrence(self):
         """★ 判据 ★：对象成员保序 + find() 返回第一个 ⇒ 重复键取**第一个**。
@@ -993,7 +993,7 @@ class JsonValueTest(unittest.TestCase):
         path = self.write_raw("duplicate-frame-rate", payload)
         _proc, text, report = probe_ok("duplicate-first", self.fixture, "--profile", path, "--substeps", "2")
         self.assertEqual(60.0, report["profile"]["frame_rate"],
-                         "重复键没有按第一个赢落进 profile：\n%s" % text)
+                         "the duplicate key did not fall into the profile with the first one winning:\n%s" % text)
         self.assertEqual("1/(60*2)", report["run"]["dt_text"], report["run"])
         self.assertLess(abs(report["run"]["step_seconds"] * 60.0 * 2.0 - 1.0), 1e-8, report["run"])
 
@@ -1004,7 +1004,7 @@ class JsonValueTest(unittest.TestCase):
                                           "--profile", self.write_raw("duplicate-flipped", flipped),
                                           "--substeps", "2")
         self.assertEqual(30.0, report2["profile"]["frame_rate"],
-                         "反证：把 30 放到第一个之后 60 仍在生效（说明取的是最后一个）：\n%s" % text2)
+                         "counter-proof: after putting 30 after the first one, 60 is still in effect (meaning the last one is taken):\n%s" % text2)
         self.assertEqual("1/(30*2)", report2["run"]["dt_text"], report2["run"])
         self.assertLess(abs(report2["run"]["step_seconds"] * 30.0 * 2.0 - 1.0), 1e-8, report2["run"])
 
@@ -1017,7 +1017,7 @@ class JsonValueTest(unittest.TestCase):
         _proc, text, report = probe_ok("bom-crlf-escape", self.fixture, "--profile", path, frames="3")
         header = [line for line in text.splitlines() if line.startswith("[INFO] profile=")]
         self.assertEqual(1, len(header), text)
-        self.assertIn("profile=Stable!", header[0], "反斜杠 u 转义没有被解出来：%s" % header[0])
+        self.assertIn("profile=Stable!", header[0], "the backslash-u escape was not decoded: %s" % header[0])
         self.assertEqual(report["profile"]["name"], "Stable!", report["profile"])
 
     def test_an_unknown_key_is_reported_in_file_order(self):
