@@ -402,7 +402,7 @@ class ExampleScriptFailureTest(unittest.TestCase):
             self.assertIn("[step %d/4]" % step, text, "%s: the output has no banner for step %d" % (label, step))
             self.assertIn("[FAIL] [step %d/4]" % step, text, "%s: the failure does not name step %d" % (label, step))
             self.assertIn(reason, text, "%s: the failure does not name the reason %r" % (label, reason))
-            self.assertIn("停在第 %d/4 步" % step, text, "%s: it does not say at which step it stopped" % label)
+            self.assertIn("it stopped at step %d/4" % step, text, "%s: it does not say at which step it stopped" % label)
             self.assertNotIn(next_banner, text, "%s: it stopped, but the later steps ran anyway" % label)
             self.assertNotIn("[OK] export", text, "%s: the export step ran" % label)
             for path in absent:
