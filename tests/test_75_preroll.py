@@ -96,7 +96,7 @@ def bake(tag, model, motion=None, physics=True, preroll=None, end=END, ground_tr
         argv += ["--motion", motion]
     proc = run_mmdm(*argv)
     if proc.returncode != 0:
-        raise AssertionError("bake %s 失败（rc=%d）：\n%s\n%s"
+        raise AssertionError("bake %s failed (rc=%d):\n%s\n%s"
                              % (tag, proc.returncode, proc.stdout, proc.stderr))
     manifest_path = os.path.join(directory, "manifest.json")
     with open(manifest_path, encoding="utf-8") as handle:
@@ -172,8 +172,8 @@ class ControlBonesAreUntouchedTest(unittest.TestCase):
         total = len(self.model["bones"])
         self.assertGreater(len(self.touched), 0, "not one bone was touched by the physics: this one has no resolving power")
         self.assertLess(len(self.touched), total, "every bone is counted as reachable by the physics: the control-bone batch is empty")
-        print("[T75] 资产 %s：%d 根骨里 %d 根物理碰得到（模式 1/2 的宿主 + 子树 + deform_after_physics），"
-              "%d 根控制骨" % (os.path.basename(self.model_path), total, len(self.touched),
+        print("[T75] asset %s: %d of %d bones are reachable by the physics (mode 1/2 hosts + subtrees + deform_after_physics), "
+              "%d control bones" % (os.path.basename(self.model_path), total, len(self.touched),
                               total - len(self.touched)))
 
     def test_the_control_bones_are_bit_identical_to_the_pure_fk_run(self):
@@ -187,16 +187,16 @@ class ControlBonesAreUntouchedTest(unittest.TestCase):
             for index in control:
                 left = self.on["rows"][frame].get(index)
                 right = self.off["rows"][frame].get(index)
-                self.assertIsNotNone(left, "物理开那一跑缺第 %d 帧骨 #%d" % (frame, index))
-                self.assertIsNotNone(right, "纯 FK 那一跑缺第 %d 帧骨 #%d" % (frame, index))
+                self.assertIsNotNone(left, "the physics-on run is missing frame %d bone #%d" % (frame, index))
+                self.assertIsNotNone(right, "the pure-FK run is missing frame %d bone #%d" % (frame, index))
                 compared += 1
                 if left != right:
                     mismatched.append((frame, index))
-        print("[T75] 控制骨逐位：%d 帧 × %d 根骨 = %d 个样本，不同的 %d 个"
+        print("[T75] control bones bit-for-bit: %d frames x %d bones = %d samples, %d of them differ"
               % (len(frames), len(control), compared, len(mismatched)))
         if mismatched:
             frame, index = mismatched[0]
-            self.fail("控制骨被物理碰了（%d 个样本不同，第一处：第 %d 帧骨 %r）：\n  物理开 %s\n  纯 FK %s"
+            self.fail("a control bone was touched by the physics (%d samples differ, the first one: frame %d bone %r):\n  physics on %s\n  pure FK %s"
                       % (len(mismatched), frame, self.model["bones"][index]["name"],
                          self.on["rows"][frame][index], self.off["rows"][frame][index]))
 
@@ -267,8 +267,8 @@ class ManifestAccountingTest(unittest.TestCase):
         self.assertGreater(settling["max_linear_velocity"], 0.0, "the velocity diagnostic was not measured")
         self.assertGreater(settling["max_angular_velocity"], 0.0, "the angular velocity diagnostic was not measured")
         self.assertGreater(settling["max_step_displacement"], 0.0, "the displacement diagnostic was not measured")
-        print("[T75] 收敛诊断（预滚 20 + 200 步，%d 颗动态刚体）：max |v| = %.6g，max |w| = %.6g，"
-              "逐帧最大位移 = %.6g"
+        print("[T75] convergence diagnostic (preroll 20 + 200 steps, %d dynamic bodies): max |v| = %.6g, max |w| = %.6g, "
+              "max per-frame displacement = %.6g"
               % (settling["dynamic_bodies"], settling["max_linear_velocity"], settling["max_angular_velocity"],
                  settling["max_step_displacement"]))
         # 反证：预滚关闭时这些数必须是"没跑过"（步数 0、速度 0 —— 种子是零速度），而不是随手一个数。
@@ -293,7 +293,7 @@ class ManifestAccountingTest(unittest.TestCase):
             for family in ("translation", "angular"):
                 self.assertEqual(sorted(snapshot[family].keys()),
                                  ["judged", "violating", "worst_axis", "worst_excess", "worst_joint"])
-                self.assertGreater(snapshot[family]["judged"], 0, "%s.%s 一个关节都没判" % (label, family))
+                self.assertGreater(snapshot[family]["judged"], 0, "%s.%s did not judge a single joint" % (label, family))
                 self.assertLessEqual(snapshot[family]["violating"], snapshot[family]["judged"])
         # 判到的关节数来自资产：平移盒判「两体都跟随骨（模式 0/1）」的关节、角盒判「含 mode 2」的关节。
         bodies = self.model["rigid_bodies"]
@@ -311,12 +311,12 @@ class ManifestAccountingTest(unittest.TestCase):
         for label, snapshot in (("preroll_end", feasibility["preroll_end"]),
                                 ("start_frame", feasibility["start_frame"])):
             self.assertEqual(snapshot["translation"]["judged"], translation_expected,
-                             "%s：平移盒判的关节数与资产算出来的不同" % label)
+                             "%s: the joint count judged by the translation box differs from what the assets give" % label)
             self.assertEqual(snapshot["angular"]["judged"], angular_expected,
-                             "%s：角盒判的关节数与资产算出来的不同" % label)
+                             "%s: the joint count judged by the angle box differs from what the assets give" % label)
         angular = feasibility["start_frame"]["angular"]
-        print("[T75] 快照（零容差）：可见起始帧的角盒 %d/%d 越界，最坏 %.3f 度 @ %s；预滚关闭那一跑 %d/%d、"
-              "最坏 %.3f 度 @ %s"
+        print("[T75] snapshot (zero tolerance): angle box %d/%d out of bounds at the visible start frame, worst %.3f deg @ %s; the preroll-off run %d/%d, "
+              "worst %.3f deg @ %s"
               % (angular["violating"], angular["judged"], angular["worst_excess"] * 180.0 / 3.141592653589793,
                  angular["worst_joint"],
                  self.off["manifest"]["start_pose_feasibility"]["start_frame"]["angular"]["violating"],
@@ -363,7 +363,7 @@ class ConsistencyTest(unittest.TestCase):
                          "the two differ in inputs other than the preroll, so the counter-evidence is not 'different only in the preroll length'")
         proc, target = self.compose([left, right], "consistency-different-preroll")
         text = (proc.stdout or "") + (proc.stderr or "")
-        self.assertEqual(proc.returncode, 1, "只在预滚长度上不同的两份产物居然合上了：\n%s" % text)
+        self.assertEqual(proc.returncode, 1, "two artifacts that differ only in the preroll length were accepted as identical:\n%s" % text)
         self.assertIn("physics_inputs.preroll_", text, text)
         self.assertFalse(os.path.isfile(target), "on failure it must not leave a half-written manifest behind")
 
@@ -390,7 +390,7 @@ class ConsistencyTest(unittest.TestCase):
             handle.write("\n")
         proc, target = self.compose([left, tampered], "consistency-start-frame-out")
         text = (proc.stdout or "") + (proc.stderr or "")
-        self.assertEqual(proc.returncode, 1, "起始帧不同的两份产物居然合上了：\n%s" % text)
+        self.assertEqual(proc.returncode, 1, "two artifacts with different start frames were accepted as identical:\n%s" % text)
         self.assertIn("physics.start_frame", text, text)
         self.assertFalse(os.path.isfile(target))
 
@@ -438,7 +438,7 @@ class ZeroZeroLeavesTheProductsAloneTest(unittest.TestCase):
         self.assertIsNotNone(ok_line(self.plain["stdout"]))
         self.assertEqual(ok_line(self.plain["stdout"]), ok_line(self.explicit["stdout"]),
                          "the self-check digest line moved")
-        print("[T75] 0 + 0：产物 %s（两次相同），自检行 %r"
+        print("[T75] 0 + 0: artifact %s (identical both times), self-check line %r"
               % (sha256_of(self.plain["vmd"])[:16], ok_line(self.plain["stdout"])))
 
     def test_only_the_accounting_moves(self):
@@ -447,7 +447,7 @@ class ZeroZeroLeavesTheProductsAloneTest(unittest.TestCase):
         after = self.explicit["manifest"]
         for section in ("schema", "tool", "bullet", "conventions", "timeline", "physics", "settling",
                         "start_pose_feasibility", "inputs", "outputs"):
-            self.assertEqual(before[section], after[section], "0 + 0 的 %s 段动了" % section)
+            self.assertEqual(before[section], after[section], "the %s section of 0 + 0 moved" % section)
         self.assertEqual(before["physics_inputs"]["preroll_source"], "profile")
         self.assertEqual(after["physics_inputs"]["preroll_source"], "override",
                          "the fact that an override happened has to be visible")
@@ -497,16 +497,16 @@ class DeterminismTest(unittest.TestCase):
         proc, text = self.probe()
         self.assertEqual(proc.returncode, 0, text)
         line = [item for item in text.splitlines() if "same stepper, bit-identical after rewind" in item]
-        self.assertTrue(line, "eval_probe 没有报出「同一条 stepper 回溯后逐位相同」那一行：\n%s" % text)
+        self.assertTrue(line, "eval_probe did not report the 'same stepper, bit-identical after rewind' line:\n%s" % text)
         self.assertTrue(line[0].startswith("[OK]"), line[0])
         self.assertIn("differing=0", line[0], line[0])
-        self.assertIn("rewound=yes", line[0], "重跑同一段帧没有触发世界重建，这一条就空转了：%s" % line[0])
-        print("[T75] 回溯重建：%s" % line[0])
+        self.assertIn("rewound=yes", line[0], "re-running the same span of frames did not trigger a world rebuild, so this one is vacuous: %s" % line[0])
+        print("[T75] rewind rebuild: %s" % line[0])
 
     def test_the_rewind_comparison_is_not_vacuous(self):
         """反证：把比较错开一帧（--shift_compare 1），同一对数据必须红。"""
         proc, text = self.probe("--shift_compare", "1")
-        self.assertNotEqual(proc.returncode, 0, "错开一帧的比较居然还是绿的：\n%s" % text)
+        self.assertNotEqual(proc.returncode, 0, "the comparison shifted by one frame was green anyway:\n%s" % text)
         self.assertIn("differing=", text)
 
 
@@ -529,7 +529,7 @@ class PrerollOverrideTest(unittest.TestCase):
             with self.subTest(preroll=bad):
                 proc = self.bake_with(bad, "bad-" + bad.replace(",", "_").replace(" ", "_").replace("-", "m"))
                 text = (proc.stdout or "") + (proc.stderr or "")
-                self.assertEqual(proc.returncode, 1, "--preroll %r 居然被接受了：\n%s" % (bad, text))
+                self.assertEqual(proc.returncode, 1, "--preroll %r was accepted anyway:\n%s" % (bad, text))
                 self.assertIn("--preroll expects <blend_steps>,<hold_steps>", text, text)
 
     def test_it_needs_physics_on(self):
@@ -557,17 +557,17 @@ class PrerollOverrideTest(unittest.TestCase):
         limit = self.PREROLL_PRACTICAL_LIMIT
         over = self.bake_with("%d,%d" % (limit + 1, 0), "over-limit")
         over_text = (over.stdout or "") + (over.stderr or "")
-        self.assertEqual(1, over.returncode, "超过上限的 --preroll 居然被接受了：\n%s" % over_text)
+        self.assertEqual(1, over.returncode, "a --preroll over the limit was accepted anyway:\n%s" % over_text)
         self.assertIn("--preroll %d,0 asks for %d physics steps" % (limit + 1, limit + 1), over_text, over_text)
         self.assertIn("beyond the practical limit of %d" % limit, over_text, over_text)
         self.assertIn("no recorded use here exceeds 250", over_text, over_text)
         self.assertFalse(os.path.isfile(os.path.join(TMP, "over-limit", "manifest.json")),
                          "the call over the limit was refused, yet it still built a world / wrote a manifest")
-        print("[T75] 预滚上限：%s" % [line for line in over_text.splitlines() if "[FAIL]" in line][0][:200])
+        print("[T75] preroll limit: %s" % [line for line in over_text.splitlines() if "[FAIL]" in line][0][:200])
 
         at_limit = self.bake_with("%d,%d" % (limit - 1, 1), "at-limit")
         at_text = (at_limit.stdout or "") + (at_limit.stderr or "")
-        self.assertEqual(0, at_limit.returncode, "恰好到上限的 --preroll 被拒绝了：\n%s" % at_text)
+        self.assertEqual(0, at_limit.returncode, "a --preroll exactly at the limit was refused:\n%s" % at_text)
         with open(os.path.join(TMP, "at-limit", "manifest.json"), encoding="utf-8") as handle:
             manifest = json.load(handle)
         self.assertEqual(manifest["settling"]["steps"], limit,
