@@ -86,7 +86,7 @@ def marker_offenders(root):
     offenders = []
     for path in source_files(root):
         for line, word in comment_markers(read(path)):
-            offenders.append("%s:%d 命中 %r" % (os.path.relpath(path, root).replace("\\", "/"),
+            offenders.append("%s:%d hit %r" % (os.path.relpath(path, root).replace("\\", "/"),
                                                 line, word))
     return offenders
 
@@ -106,10 +106,10 @@ class TheScannerTellsCommentsFromLiteralsTest(unittest.TestCase):
             "int x = 1;   /* 票 96：块注释里的命中 */\n"
         )
         self.assertEqual(comment_markers(sample), [(2, "票 99"), (9, "票 96")],
-                         "词法扫描器把字符串或原始字符串里的字当注释读了：%s"
+                         "the lexer scanner read characters inside a string or a raw string as a comment: %s"
                          % comment_markers(sample))
         self.assertEqual(len(comment_spans(sample)), 2,
-                         "注释段数不对（多出来的就是被误判的字面量）：%s" % comment_spans(sample))
+                         "the comment span count is wrong (the extras are the literals misjudged as comments): %s" % comment_spans(sample))
 
 
 class NoCommentInTheSourceNamesATicketADocOrAnAdrTest(unittest.TestCase):
@@ -117,14 +117,14 @@ class NoCommentInTheSourceNamesATicketADocOrAnAdrTest(unittest.TestCase):
     def test_no_comment_carries_a_ticket_number_or_a_document_pointer(self):
         offenders = marker_offenders(ROOT)
         self.assertEqual(offenders, [],
-                         "src/ 的注释里还有历史或指路（注释只解释读代码看不出来的地方）：\n"
+                         "the comments in src/ still carry history or a pointer (comments only explain what you cannot see by reading the code):\n"
                          + "\n".join(offenders))
 
     def test_the_criterion_names_a_marker_put_back_into_a_real_source_file(self):
         path = os.path.join(ROOT, "src", "gui", "shell.cpp")
         text = read(path)
         anchor = "void MainWindow::run_named_action(const QString& name) {"
-        self.assertIn(anchor, text, "反证的锚点不在 %s 里" % path)
+        self.assertIn(anchor, text, "the counter-proof anchor is not in %s" % path)
         self.assertEqual(comment_markers(text), [],
                          "the control group (the untouched file) is red to begin with: this criterion has no resolving power")
         patched = text.replace(anchor, anchor + "   // 票 99", 1)
@@ -135,13 +135,13 @@ class NoCommentInTheSourceNamesATicketADocOrAnAdrTest(unittest.TestCase):
     def test_the_scan_covered_every_source_file(self):
         files = source_files(ROOT)
         self.assertGreaterEqual(len(files), 150,
-                                "只扫到 %d 个 src/**/*.{cpp,h}：扫描器漏了整个目录" % len(files))
+                                "only %d src/**/*.{cpp,h} were scanned: the scanner missed whole directories" % len(files))
         for rel in ("src/gui/shell.cpp", "src/gui/viewport.cpp", "src/eval/vmd_draft.h",
                     "src/bake/bake_operator.cpp"):
             self.assertIn(os.path.join(ROOT, rel.replace("/", os.sep)), files,
-                          "%s 不在扫到的清单里：扫描器漏了它所在的目录" % rel)
+                          "%s is not in the scanned list: the scanner missed the directory it lives in" % rel)
         spans = sum(len(comment_spans(read(path))) for path in files)
-        self.assertGreater(spans, 2000, "全树只读到 %d 段注释：扫描器已经失效" % spans)
+        self.assertGreater(spans, 2000, "only %d comment spans were read across the whole tree: the scanner has stopped working" % spans)
 
 
 if __name__ == "__main__":

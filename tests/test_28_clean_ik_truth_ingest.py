@@ -88,31 +88,31 @@ def census_problems(oracle_root, status):
     recorded.add("synthetic")
     on_disk = {os.path.basename(os.path.dirname(path)) for path in oc.iter_provenance_files(oracle_root)}
     for name in sorted(on_disk - recorded):
-        problems.append("目录里有 %s 的 provenance.json，但 status.json 没记它" % name)
+        problems.append("the directory holds a provenance.json for %s but status.json does not record it" % name)
     for name in sorted(recorded - on_disk):
-        problems.append("status.json 记了 %s，但目录里没有 %s/provenance.json" % (name, name))
+        problems.append("status.json records %s but there is no %s/provenance.json in the directory" % (name, name))
 
     for entry in bone:
         name = entry.get("sample")
         directory = os.path.join(oracle_root, str(name))
         jsonl = os.path.join(directory, "oracle.jsonl")
         if not os.path.isfile(jsonl):
-            problems.append("%s：status.json 记了 oracle.jsonl，但文件不在（%s）" % (name, jsonl))
+            problems.append("%s: status.json records oracle.jsonl but the file is not there (%s)" % (name, jsonl))
             continue
         if oc.sha256_of(jsonl) != entry.get("sha256"):
-            problems.append("%s：oracle.jsonl 的实际 sha256 与记账不一致" % name)
+            problems.append("%s: the actual sha256 of oracle.jsonl disagrees with the bookkeeping" % name)
         rows = load_rows(jsonl)
         if len(rows) != entry.get("samples"):
-            problems.append("%s：记账 samples=%r，实际解析出 %d 行" % (name, entry.get("samples"), len(rows)))
+            problems.append("%s: the bookkeeping says samples=%r but %d rows were actually parsed" % (name, entry.get("samples"), len(rows)))
         frames = sorted({row["frame"] for row in rows})
         actual = "%d..%d" % (frames[0], frames[-1]) if frames else "<空>"
         if actual != entry.get("frames"):
-            problems.append("%s：记账 frames=%r，实际帧号是 %s" % (name, entry.get("frames"), actual))
+            problems.append("%s: the bookkeeping says frames=%r but the actual frame numbers are %s" % (name, entry.get("frames"), actual))
         provenance_sha = entry.get("provenance_sha256")
         if provenance_sha:
             path = os.path.join(directory, "provenance.json")
             if not os.path.isfile(path) or oc.sha256_of(path) != provenance_sha:
-                problems.append("%s：provenance.json 的 sha256 与记账不一致（有人改过这份历史记账？）" % name)
+                problems.append("%s: the sha256 of provenance.json disagrees with the bookkeeping (did someone edit this historical bookkeeping?)" % name)
 
     for entry in vertex:
         run = entry.get("run")
@@ -124,7 +124,7 @@ def census_problems(oracle_root, status):
                 continue
             path = os.path.join(oracle_root, str(run), filename)
             if not os.path.isfile(path) or oc.sha256_of(path) != expected:
-                problems.append("%s：%s 的 %s 与记账不一致" % (run, filename, key))
+                problems.append("%s: the %s of %s disagrees with the bookkeeping" % (run, filename, key))
     return problems
 
 
@@ -138,7 +138,7 @@ def ground_out_dir(run):
 class CleanIkTruthCensusTest(unittest.TestCase):
     def test_the_two_new_samples_are_recorded_and_pass_the_reader_gate(self):
         problems, checked, files = oc.check_all_provenances(ORACLE, FIXTURES)
-        self.assertEqual(problems, [], "读侧门槛报问题了：\n  " + "\n  ".join(problems))
+        self.assertEqual(problems, [], "the read-side gate reported problems:\n  " + "\n  ".join(problems))
         self.assertGreater(checked, 0, "not one provenance record was examined => this assertion is vacuous")
         self.assertEqual(files, len(oc.iter_provenance_files(ORACLE)))
         checked_dirs = {os.path.basename(os.path.dirname(path)) for path in oc.iter_provenance_files(ORACLE)}
@@ -147,15 +147,15 @@ class CleanIkTruthCensusTest(unittest.TestCase):
     def test_the_census_matches_the_directory_and_the_bytes(self):
         status = oc.load_json(os.path.join(ORACLE, "status.json"))
         problems = census_problems(ORACLE, status)
-        self.assertEqual(problems, [], "普查不一致：\n  " + "\n  ".join(problems))
+        self.assertEqual(problems, [], "the census disagrees:\n  " + "\n  ".join(problems))
         bone = status["collected_samples"]
-        print("[CENSUS] 骨骼级 %d 份、共 %d 样本；顶点级 %d 次；实际记账目录 %d 个"
+        print("[CENSUS] bone-level: %d files, %d samples in total; vertex-level: %d times; actual bookkeeping directories: %d"
               % (len(bone), sum(entry["samples"] for entry in bone),
                  len(status["collected_vertex_samples"]), len(oc.iter_provenance_files(ORACLE))))
         self.assertEqual(len(bone), BONE_SAMPLES_AFTER_T58, "the bone-level count changed: say why first, then change this")
         self.assertEqual(sum(entry["samples"] for entry in bone), BONE_SAMPLE_ROWS_AFTER_T58)
         for run in CLEAN_IK:
-            self.assertIn(run, {entry["sample"] for entry in bone}, "票 28 的 %s 没进 status.json" % run)
+            self.assertIn(run, {entry["sample"] for entry in bone}, "ticket 28's %s did not make it into status.json" % run)
 
     def test_a_wrong_census_is_caught(self):
         status = oc.load_json(os.path.join(ORACLE, "status.json"))
@@ -185,7 +185,7 @@ class CleanIkTruthCensusTest(unittest.TestCase):
         ]
         for label, broken, root in cases:
             problems = census_problems(root, broken)
-            self.assertTrue(problems, "%s 改了却没问题 ⇒ 这条反证是废的" % label)
+            self.assertTrue(problems, "%s changed yet reported no problem => this counter-proof is worthless" % label)
 
         with tempfile.TemporaryDirectory() as tmp:
             extra = os.path.join(tmp, "figment-nocam")
@@ -194,7 +194,7 @@ class CleanIkTruthCensusTest(unittest.TestCase):
                 shutil.copyfile(os.path.join(ORACLE, "ikon-nocam", name), os.path.join(extra, name))
             problems = census_problems(tmp, status)
             self.assertTrue(any("figment-nocam" in problem for problem in problems),
-                            "多了一个没记账的目录却没报问题：%s" % problems)
+                            "an extra unaccounted directory appeared yet no problem was reported: %s" % problems)
 
     def test_the_sample_count_is_the_line_count_and_the_frames_are_self_consistent(self):
         status = oc.load_json(os.path.join(ORACLE, "status.json"))
@@ -203,9 +203,9 @@ class CleanIkTruthCensusTest(unittest.TestCase):
             directory = os.path.join(ORACLE, run)
             rows = load_rows(os.path.join(directory, "oracle.jsonl"))
             provenance = oc.load_json(os.path.join(directory, "provenance.json"))
-            self.assertEqual(len(rows), 186, "%s 的行数" % run)
-            self.assertEqual(len(rows), provenance["samples"], "%s 的 samples 自称与行数不符" % run)
-            self.assertEqual(len(rows), recorded[run]["samples"], "%s 的 status 记账与行数不符" % run)
+            self.assertEqual(len(rows), 186, "the row count of %s" % run)
+            self.assertEqual(len(rows), provenance["samples"], "the samples of %s claim a count that disagrees with the rows" % run)
+            self.assertEqual(len(rows), recorded[run]["samples"], "the status bookkeeping of %s disagrees with the rows" % run)
             self.assertEqual(provenance["frames"], {"start": 0, "end": 30}, run)
             self.assertEqual(recorded[run]["frames"], FRAMES, run)
             self.assertEqual(provenance["bones"], {"0": BONES_DECLARED}, run)
@@ -216,10 +216,10 @@ class CleanIkTruthCensusTest(unittest.TestCase):
                 self.assertEqual(set(row), {"frame", "bone", "idx", "m"}, run)
                 self.assertEqual(len(row["m"]), 16, run)
                 per_frame.setdefault(row["frame"], []).append(row["idx"])
-            self.assertEqual(sorted(per_frame), list(range(31)), "%s 的帧号必须是 0..30 连续" % run)
+            self.assertEqual(sorted(per_frame), list(range(31)), "the frame numbers of %s must be the continuous range 0..30" % run)
             for frame, indices in per_frame.items():
                 self.assertEqual(sorted(indices), BONES_DECLARED,
-                                 "%s 帧 %d 的骨索引不是恰好各一条" % (run, frame))
+                                 "the bone indices of frame %d in %s are not exactly one per bone" % (frame, run))
             worst = 0.0
             for row in rows:
                 block = [row["m"][0], row["m"][1], row["m"][2],
@@ -229,7 +229,7 @@ class CleanIkTruthCensusTest(unittest.TestCase):
                     worst = max(worst, abs(sum(block[3 * i + k] ** 2 for k in range(3)) - 1.0))
                     for j in range(i + 1, 3):
                         worst = max(worst, abs(sum(block[3 * i + k] * block[3 * j + k] for k in range(3))))
-            self.assertLess(worst, 1e-5, "%s 的旋转块不是正交归一：%.2e" % (run, worst))
+            self.assertLess(worst, 1e-5, "the rotation block of %s is not orthonormal: %.2e" % (run, worst))
 
 
 class CleanIkTruthShapeTest(unittest.TestCase):
@@ -239,14 +239,14 @@ class CleanIkTruthShapeTest(unittest.TestCase):
         for run, info in CLEAN_IK.items():
             provenance = oc.load_json(os.path.join(ORACLE, run, "provenance.json"))
             self.assertEqual(oc.provenance_schema(provenance), oc.PROVENANCE_SCHEMA_V1,
-                             "%s 是历史记账：不许被悄悄升版" % run)
+                             "%s is historical bookkeeping: it must not be silently bumped to a new version" % run)
             self.assertNotIn("switches", provenance, run)
             self.assertNotIn("vertex_stream", provenance, run)
             for key, value in oc.provenance_switches(provenance).items():
-                self.assertIs(value, oc.UNKNOWN, "%s 的 %s 必须判为**未知**，不许用 None 冒充" % (run, key))
+                self.assertIs(value, oc.UNKNOWN, "the %s of %s must be judged as **unknown**, None must not impersonate it" % (run, key))
                 self.assertIsNot(value, None, run)
             self.assertIs(oc.provenance_vertex_stream(provenance), oc.UNKNOWN,
-                          "%s 是骨骼级采集：顶点流事实是**未知**（那份文件没记过），不是「没有顶点流」" % run)
+                          "%s is a bone-level collection: the vertex stream fact is **unknown** (that file never recorded it), not 'there is no vertex stream'" % run)
             self.assertEqual(oc.check_provenance_schema(provenance, source=run), [])
             self.assertEqual(oc.check_provenance_inputs(provenance, source=run), [])
             self.assertEqual(oc.sha256_of(os.path.join(ORACLE, run, "provenance.json")),
@@ -269,12 +269,12 @@ class CleanIkTruthPinTest(unittest.TestCase):
             provenance = oc.load_json(os.path.join(ORACLE, run, "provenance.json"))
             basename = os.path.basename(str(provenance["motion"]["path"]).replace("\\", "/"))
             self.assertEqual(basename, info["motion_fixture"],
-                             "%s 的 motion.path 必须指向仓库里那份样机的 basename" % run)
+                             "the motion.path of %s must point at the basename of the sample model in the repo" % run)
             fixture = os.path.join(FIXTURES, basename)
             self.assertTrue(os.path.isfile(fixture), fixture)
             self.assertEqual(oc.sha256_of(fixture), info["motion_sha256"], run)
             self.assertEqual(provenance["motion"]["sha256"], info["motion_sha256"],
-                             "%s 的 motion.sha256 必须与仓库样机逐位相同（两处同字节 ⇒ 同一个值）" % run)
+                             "the motion.sha256 of %s must be bit-identical to the repo sample model (same bytes in both places => the same value)" % run)
             self.assertEqual(oc.check_provenance_pins(provenance, FIXTURES, source=run), [], run)
             collected = provenance["ingest"]["motion_path_as_collected"]
             self.assertEqual(os.path.basename(str(collected).replace("\\", "/")),
@@ -299,7 +299,7 @@ class CleanIkTruthPinTest(unittest.TestCase):
                 with open(target, "wb") as handle:
                     handle.write(blob)
                 problems = oc.check_provenance_pins(provenance, grown, source=run)
-                self.assertTrue(problems, "%s：样机翻了一位却没红 ⇒ 这条 pin 是废的" % run)
+                self.assertTrue(problems, "%s: the sample model had a bit flipped yet it did not turn red => this pin is worthless" % run)
                 self.assertIn("不命中", " ".join(problems), run)
 
 
@@ -312,7 +312,7 @@ class CleanIkTruthIngestEditTest(unittest.TestCase):
             self.assertEqual(ingest["source_provenance_sha256"], info["source_provenance_sha256"], run)
             reconstructed = reconstruct_source_provenance(provenance)
             self.assertEqual(sha256_of_bytes(reconstructed), info["source_provenance_sha256"],
-                             "%s：把 motion.path 换回来、删掉 ingest 块之后必须逐字节等于采集当时那份" % run)
+                             "%s: after putting motion.path back and dropping the ingest block it must be byte-for-byte equal to the one captured back then" % run)
             with open(path, "rb") as handle:
                 self.assertNotEqual(handle.read(), reconstructed,
                                     "the committed copy has the same shape as the source => the only-one-thing-was-changed line is worthless (was nothing changed at all?)")
@@ -334,28 +334,28 @@ class CleanIkTruthIngestEditTest(unittest.TestCase):
         for run, info in CLEAN_IK.items():
             source = ground_out_dir(run)
             if source is None:
-                print("[INFO] .dsh/ground/collect2/%s/out 不在本机 ⇒ 只核对仓库内的链路"
-                      "（这正是入库要消除的那条依赖）" % run)
+                print("[INFO] .dsh/ground/collect2/%s/out is not on this machine => only the in-repo chain is cross-checked"
+                      "(this is exactly the dependency the archiving removes)" % run)
                 continue
             with open(os.path.join(source, "oracle.jsonl"), "rb") as handle:
                 source_jsonl = handle.read()
             with open(os.path.join(ORACLE, run, "oracle.jsonl"), "rb") as handle:
                 ingested_jsonl = handle.read()
             self.assertEqual(source_jsonl, ingested_jsonl,
-                             "%s：入库的 oracle.jsonl 与采集现场不是逐字节相同" % run)
+                             "%s: the archived oracle.jsonl is not byte-for-byte identical to the capture site" % run)
             with open(os.path.join(source, "provenance.json"), "rb") as handle:
                 source_provenance = handle.read()
             self.assertEqual(sha256_of_bytes(source_provenance), info["source_provenance_sha256"], run)
             provenance = oc.load_json(os.path.join(ORACLE, run, "provenance.json"))
             self.assertEqual(reconstruct_source_provenance(provenance), source_provenance,
-                             "%s：还原出来的字节必须与采集现场那份逐字节相同" % run)
+                             "%s: the restored bytes must be byte-for-byte identical to the one at the capture site" % run)
             collected_motion = provenance["ingest"]["motion_path_as_collected"]
             with open(collected_motion, "rb") as handle:
                 ground_motion = handle.read()
             with open(os.path.join(FIXTURES, info["motion_fixture"]), "rb") as handle:
                 self.assertEqual(handle.read(), ground_motion,
-                                 "%s：仓库样机与采集时喂给 MMD 的那份不是逐字节相同" % run)
-            print("[INFO] %s：采集现场在场，oracle.jsonl / 源 provenance / 动作字节都已逐字节核对" % run)
+                                 "%s: the repo sample model is not byte-for-byte identical to the one fed to MMD at capture time" % run)
+            print("[INFO] %s: the capture site is present; oracle.jsonl / source provenance / motion bytes are all cross-checked byte-for-byte" % run)
 
 
 class CleanIkTruthSemanticsTest(unittest.TestCase):
@@ -364,7 +364,7 @@ class CleanIkTruthSemanticsTest(unittest.TestCase):
         points = positions_by_bone(rows)
         for bone in LEG_CHAIN_BONES:
             self.assertEqual(len(set(points[bone].values())), 1,
-                             "ikoff-nocam 的 %s 动了 ⇒ MMD 没读 IK-off 轨？" % bone)
+                             "%s of ikoff-nocam moved => did MMD not read the IK-off track?" % bone)
             self.assertEqual(max_displacement(points[bone]), 0.0, bone)
         mutated = positions_by_bone(json.loads(json.dumps(rows)))
         x, y, z = mutated["左ひざ"][15]

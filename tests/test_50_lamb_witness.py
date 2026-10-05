@@ -87,26 +87,26 @@ def git_ignores(relpath):
         done = subprocess.run(["git", "check-ignore", "-q", relpath], cwd=ROOT,
                               capture_output=True, text=True, timeout=120)
     except (OSError, subprocess.SubprocessError) as exc:
-        return False, "git 跑不起来（%s）—— 无法证明它被忽略，而这必须被证明" % exc
+        return False, "git cannot run (%s) -- it cannot be proven that the file is ignored, and that must be proven" % exc
     if done.returncode == 0:
-        return True, "git check-ignore 认得它"
+        return True, "git check-ignore recognizes it"
     if done.returncode == 1:
-        return False, "git check-ignore 不认识它（returncode=1 = 没被任何规则忽略）"
-    return False, "git check-ignore 异常退出 rc=%d：%s" % (done.returncode, done.stderr.strip())
+        return False, "git check-ignore does not recognize it (returncode=1 = not ignored by any rule)"
+    return False, "git check-ignore exited abnormally rc=%d: %s" % (done.returncode, done.stderr.strip())
 
 
 def run_mmdm(*args, timeout=900):
     if not os.path.isfile(MMDM):
-        raise AssertionError("缺少 mmdm.exe（用 $MMDM_EXE 指到主检出的那一份，或先跑 "
-                             "mise run build）：%s" % MMDM)
+        raise AssertionError("missing mmdm.exe (point $MMDM_EXE at the main checkout's copy, or run "
+                             "mise run build first): %s" % MMDM)
     return subprocess.run([MMDM] + list(args), cwd=ROOT, capture_output=True, text=True,
                           encoding="utf-8", errors="replace", timeout=timeout)
 
 
 def run_io_selftest(path, tag):
     if not os.path.isfile(IO_SELFTEST):
-        raise AssertionError("缺少 mmdm_io_selftest.exe（文件级读侧的唯一入口；用 $MMDM_IO_SELFTEST 指到"
-                             "主检出的那一份，或先跑 mise run build）：%s" % IO_SELFTEST)
+        raise AssertionError("missing mmdm_io_selftest.exe (the only entry point to the file-level reader; point $MMDM_IO_SELFTEST at "
+                             "the main checkout's copy, or run mise run build first): %s" % IO_SELFTEST)
     out_dir = tmp_path("io-selftest-" + tag)
     os.makedirs(out_dir, exist_ok=True)
     return subprocess.run([IO_SELFTEST, out_dir, path], cwd=ROOT, capture_output=True, text=True,
@@ -114,7 +114,7 @@ def run_io_selftest(path, tag):
 
 
 def motion_summary(info):
-    return ("骨 %d 帧键 / %d 轨、形态 %d 帧键 / %d 轨、相机 %d、IK %d、末帧 %d、fps %s、target=%r"
+    return ("bone %d frame keys / %d tracks, morph %d frame keys / %d tracks, camera %d, IK %d, last frame %d, fps %s, target=%r"
             % (info["bone_keyframe_count"], info["bone_track_count"], info["morph_keyframe_count"],
                info["morph_track_count"], info["camera_keyframe_count"], info["ik_track_count"],
                info["max_frame"], info["preferred_fps"], info["target_model_name"]))
@@ -123,14 +123,14 @@ def motion_summary(info):
 def inspect_json(motion):
     done = run_mmdm("inspect", "--model", MODEL, "--motion", motion, "--format", "json")
     if done.returncode != 0:
-        raise AssertionError("inspect 读不动 %s（rc=%d）：\n%s\n%s"
+        raise AssertionError("inspect cannot read %s (rc=%d):\n%s\n%s"
                              % (motion, done.returncode, done.stdout[-2000:], done.stderr[-2000:]))
     return json.loads(done.stdout)
 
 
 def canonical_interpolation_block(block):
     if len(block) != INTERPOLATION_SIZE:
-        raise AssertionError("插值块必须是 %d 字节，拿到 %d" % (INTERPOLATION_SIZE, len(block)))
+        raise AssertionError("the interpolation block must be %d bytes, got %d" % (INTERPOLATION_SIZE, len(block)))
     curves = [tuple(block[ch * 16 + k] for k in (0, 4, 8, 12)) for ch in range(4)]
     xx1, yx1, zx1, rx1 = (curve[0] for curve in curves)
     xy1, yy1, zy1, ry1 = (curve[1] for curve in curves)
@@ -279,15 +279,15 @@ class TheStandardMotionIsRequiredNotSkippedTest(unittest.TestCase):
         self.assertIn("lamb-long.vmd", message)
         self.assertGreaterEqual(message.count("->"), 1, "it must list the candidates it looked at")
         for _label, path in candidates:
-            self.assertIn(path, message, "候选表里少了：%s" % path)
+            self.assertIn(path, message, "the candidate table is missing: %s" % path)
 
     def test_the_standard_motion_cannot_be_committed(self):
         for name in ("lamb-long.vmd", "Read me.txt", gt.LAMB_SHORT_VARIANT_NAME):
             relpath = os.path.join(".dsh", "lamb", name)
             ignored, why = git_ignores(relpath)
             self.assertTrue(ignored,
-                            "%s 必须被 git 忽略（%s）。这份动作不可入库（分发条件不允许再配布），"
-                            "提交它 = 违反许可。检查 .gitignore 里那条 .dsh 规则还在不在。" % (relpath, why))
+                            "%s must be git-ignored (%s). This motion must not be archived (the distribution terms do not allow redistribution), "
+                            "committing it = violating the license. Check that the .dsh rule in .gitignore is still there." % (relpath, why))
 
 
 def copy_a_repo_shaped_tree_out_of_the_repo(destination):
@@ -322,20 +322,20 @@ class TheMissingWitnessSimulationIsRedTest(unittest.TestCase):
         with env(**{gt.LAMB_FILE_ENV: bogus, gt.LAMB_DIR_ENV: None, dsh_root.MAIN_ROOT_ENV: None}):
             candidates = gt.lamb_candidates(anchor=tmp)
         self.assertNotEqual(done.returncode, 0,
-                            "缺席模拟必须是一条**失败**（rc != 0），实际 rc=0：\n" + output)
-        self.assertIn("FAILED (", output, "red 应当是 unittest 的失败/错误，而不是跳过：\n" + output)
-        self.assertNotIn("OK (skipped", output, "缺了标准动作**不许** skip：\n" + output)
-        self.assertNotIn("SkipTest", output, "缺了标准动作**不许** skip：\n" + output)
-        self.assertIn("RequiredAssetMissing", output, "红的类型必须是 RequiredAssetMissing：\n" + output)
-        self.assertIn(gt.LAMB_DOWNLOAD_URL, output, "红的话里必须有下载入口：\n" + output)
-        self.assertIn(gt.LAMB_PASSWORD_URL, output, "红的话里必须有**密码所在的那条视频**：\n" + output)
+                            "the absence simulation must be a **failure** (rc != 0), the actual rc=0:\n" + output)
+        self.assertIn("FAILED (", output, "red should be a unittest failure/error, not a skip:\n" + output)
+        self.assertNotIn("OK (skipped", output, "a missing standard action must **not** be skipped:\n" + output)
+        self.assertNotIn("SkipTest", output, "a missing standard action must **not** be skipped:\n" + output)
+        self.assertIn("RequiredAssetMissing", output, "the type of red must be RequiredAssetMissing:\n" + output)
+        self.assertIn(gt.LAMB_DOWNLOAD_URL, output, "if red, it must carry the download entry point:\n" + output)
+        self.assertIn(gt.LAMB_PASSWORD_URL, output, "if red, it must carry **the video the password is in**:\n" + output)
         self.assertIn("how to complete it", output, "the red has to say how to complete it:\n" + output)
         self.assertIn("why it does not skip like the other assets", output, "the red has to say why it does not skip:\n" + output)
-        self.assertIn(bogus, output, "红的话里必须点名那个显式指定的路径：\n" + output)
+        self.assertIn(bogus, output, "if red, it must name that explicitly given path:\n" + output)
         self.assertGreaterEqual(output.count("->"), len(candidates),
-                                "候选表要逐条齐全（%d 条）：\n%s" % (len(candidates), output))
+                                "the candidate table must be complete line by line (%d entries):\n%s" % (len(candidates), output))
         for _label, path in candidates:
-            self.assertIn(path, output, "候选表里少了 %s：\n%s" % (path, output))
+            self.assertIn(path, output, "the candidate table is missing %s:\n%s" % (path, output))
 
 
 class TheLambMotionIsReadTest(unittest.TestCase):
@@ -347,9 +347,9 @@ class TheLambMotionIsReadTest(unittest.TestCase):
         cls.info = cls.document["models"][0]["motion"]
         cls.warning_codes = [warning["code"] for warning in cls.document.get("warnings", [])]
         print("[t50] lamb = %s" % cls.motion)
-        print("[t50] 记录数（我们的读取器）：" + motion_summary(cls.info))
-        print("[t50] 段（独立字节走查）：有记录的 %s；声明为空的 %s；★ 缺的段计数 %s ★；"
-              "非规范插值块 %d；非法名字段 %d；末尾余 %d 字节"
+        print("[t50] record counts (our reader):" + motion_summary(cls.info))
+        print("[t50] sections (independent byte walk): with records %s; declared empty %s; ★ the missing section counts %s ★; "
+              "noncanonical interpolation blocks %d; illegal name fields %d; %d bytes left at the end"
               % (cls.structure["sections_with_records"], cls.structure["sections_declared_empty"],
                  cls.structure["sections_missing"],
                  cls.structure["noncanonical_interpolation_blocks"],
@@ -357,9 +357,9 @@ class TheLambMotionIsReadTest(unittest.TestCase):
 
     def test_the_file_is_the_recorded_one(self):
         self.assertEqual(self.structure["bytes"], LAMB_LONG_BYTES,
-                         "这份 lamb 的字节数不是记账的那一份：%s" % self.motion)
+                         "the byte count of this lamb is not the recorded one: %s" % self.motion)
         self.assertEqual(self.structure["sha256"], LAMB_LONG_SHA256,
-                         "这份 lamb 不是用例记账的那一份（换一份文件必须红）：要 %s，拿到 %s（%s）"
+                         "this lamb is not the one the case recorded (swapping the file must turn red): wanted %s, got %s (%s)"
                          % (LAMB_LONG_SHA256, self.structure["sha256"], self.motion))
         self.assertEqual(sha256_of(self.motion), LAMB_LONG_SHA256, "the sha256 cross-check above does not agree")
 
@@ -371,7 +371,7 @@ class TheLambMotionIsReadTest(unittest.TestCase):
                                  ("camera_keyframe_count", self.info["camera_keyframe_count"], LAMB_LONG_CAMERA_KEYS),
                                  ("ik_track_count", self.info["ik_track_count"], LAMB_LONG_IK_KEYS),
                                  ("max_frame", self.info["max_frame"], LAMB_LONG_MAX_FRAME)):
-            self.assertEqual(got, want, "%s 对不上：%s" % (label, motion_summary(self.info)))
+            self.assertEqual(got, want, "%s does not match: %s" % (label, motion_summary(self.info)))
         self.assertEqual(self.info["preferred_fps"], LAMB_LONG_FPS)
         self.assertEqual(self.info["target_model_name"], LAMB_LONG_TARGET_MODEL)
         self.assertEqual([track["bone_name"] for track in self.info["bone_tracks"]][:1], ["センター"],
@@ -389,24 +389,24 @@ class TheLambMotionIsReadTest(unittest.TestCase):
         self.assertEqual(self.structure["section_counts"]["camera"], 0,
                          "the byte walk says the camera section has records, while the reader says 0")
         self.assertNotIn("vmd.camera_only", self.warning_codes,
-                         "这不是一份相机专用的动作：%r" % (self.warning_codes,))
+                         "this is not a camera-only motion: %r" % (self.warning_codes,))
 
     def test_the_sections_this_file_carries_and_the_one_it_is_missing(self):
         self.assertEqual(self.structure["sections_with_records"], ["bone", "morph"])
         self.assertEqual(self.structure["sections_declared_empty"], ["camera", "light", "self_shadow"])
         self.assertEqual(self.structure["sections_missing"], ["ik"],
-                         "实测：这份文件少了表示枠（IK）段的计数 —— %r" % (self.structure,))
+                         "measured: this file is missing the record count of the IK section -- %r" % (self.structure,))
         self.assertEqual(self.structure["consumed"], LAMB_LONG_BYTES,
-                         "字节走查的终点不是记账的那一份 lamb（换了一份文件？）：%r" % (self.structure,))
+                         "the end of the byte walk is not the recorded lamb (was a different file substituted?): %r" % (self.structure,))
         self.assertEqual(self.structure["bytes_left"], 0)
         done = run_io_selftest(self.motion, "long")
         text = (done.stdout or "") + (done.stderr or "")
         self.assertIn("[FAIL] " + os.path.basename(self.motion) + ": read_vmd_file", text,
-                      "文件级读侧应当如实报出它读不完这份文件：\n" + text[-3000:])
+                      "the file-level reader should faithfully report that it cannot finish reading this file:\n" + text[-3000:])
         self.assertIn("the file ends inside a 32 bit field", text,
-                      "红的话里必须说清「文件在某处断了」：\n" + text[-3000:])
+                      "if red, it must say clearly that the file is truncated somewhere:\n" + text[-3000:])
         self.assertIn("offset %d" % LAMB_LONG_BYTES, text,
-                      "断点就是文件末尾（= 缺的那个段计数）：\n" + text[-3000:])
+                      "the break point is the end of the file (= the missing section count):\n" + text[-3000:])
         self.assertIn("4 bytes needed, 0 left", text)
 
     def test_the_file_level_round_trip_refuses_and_names_the_missing_four_bytes(self):
@@ -414,37 +414,37 @@ class TheLambMotionIsReadTest(unittest.TestCase):
         done = run_mmdm("motion_delete_key", "--model", MODEL, "--motion", self.motion,
                         "--bone", "センター", "--frame", "0", "--output", out)
         text = (done.stdout or "") + (done.stderr or "")
-        self.assertNotEqual(done.returncode, 0, "这份动作不该被无声地重编码（改了字节就该拒绝）：\n" + text)
+        self.assertNotEqual(done.returncode, 0, "this motion must not be silently re-encoded (if the bytes changed it must be refused):\n" + text)
         self.assertIn("source_not_reproducible", text, text)
-        self.assertIn(str(LAMB_LONG_BYTES), text, "话里要有源文件的字节数：\n" + text)
-        self.assertIn(str(LAMB_LONG_BYTES + 4), text, "重编码多出的 4 字节就是缺掉的段计数：\n" + text)
-        self.assertFalse(os.path.isfile(out), "拒绝的跑不许留下半成品：%s" % out)
+        self.assertIn(str(LAMB_LONG_BYTES), text, "the message must carry the byte count of the source file:\n" + text)
+        self.assertIn(str(LAMB_LONG_BYTES + 4), text, "the 4 extra bytes of the re-encoding are exactly the missing section count:\n" + text)
+        self.assertFalse(os.path.isfile(out), "a refused run must not leave a half-finished product: %s" % out)
 
     def test_no_illegal_names_and_the_recorded_block_shape(self):
         self.assertEqual(self.structure["illegal_name_fields"], LAMB_LONG_ILLEGAL_NAMES,
-                         "非法名字段条数不是实测值：%r" % (self.structure,))
+                         "the illegal name field count is not the measured value: %r" % (self.structure,))
         for code in self.warning_codes:
-            self.assertNotIn("cp932", code, "出现了名字段解码的告警：%r" % (self.warning_codes,))
+            self.assertNotIn("cp932", code, "a name field decoding warning appeared: %r" % (self.warning_codes,))
         self.assertTrue(os.path.isfile(FIXTURE_MOTION), FIXTURE_MOTION)
         blocks = first_bone_blocks(FIXTURE_MOTION, 2)
-        self.assertEqual(len(blocks), 2, "入库 fixture 的骨键条数变了：%s" % FIXTURE_MOTION)
+        self.assertEqual(len(blocks), 2, "the bone key count of the archived fixture changed: %s" % FIXTURE_MOTION)
         for block in blocks:
             self.assertEqual(canonical_interpolation_block(block), block,
-                             "我们自己的写侧产出的插值块必须判等（%s）—— 镜像判据失效了" % FIXTURE_MOTION)
+                             "the interpolation block produced by our own writer must compare equal (%s) -- the mirror criterion has lost its power" % FIXTURE_MOTION)
         self.assertEqual(self.structure["noncanonical_interpolation_blocks"], LAMB_LONG_NONCANONICAL_BLOCKS,
-                         "非规范插值块条数不是实测值：%r" % (self.structure,))
+                         "the noncanonical interpolation block count is not the measured value: %r" % (self.structure,))
         self.assertEqual(self.structure["noncanonical_interpolation_blocks"], self.info["bone_keyframe_count"],
                          "the non-canonical blocks should be **every** bone key (measured); a mismatch means the read side and the mirror have forked")
 
     def test_the_short_variant_is_a_different_file_and_is_not_the_standard_piece(self):
         sibling = os.path.join(os.path.dirname(self.motion), gt.LAMB_SHORT_VARIANT_NAME)
         if not os.path.isfile(sibling):
-            print("[t50] [INFO] 旁边没有 %s（另一个变体，不是标准件；本机没有它只报这一句）"
+            print("[t50] [INFO] there is no %s next to it (another variant, not the standard file; this machine only reports this one line)"
                   % gt.LAMB_SHORT_VARIANT_NAME)
             return
         short = read_vmd_structure(sibling)
-        print("[t50] 短骨变体 %s：%d 字节、骨 %d 帧键 / 形态 %d、相机 %d、缺的段计数 %s、"
-              "非规范插值块 %d、非法名 %d"
+        print("[t50] short bone variant %s: %d bytes, bone %d frame keys / morph %d, camera %d, missing section counts %s, "
+              "noncanonical interpolation blocks %d, illegal names %d"
               % (gt.LAMB_SHORT_VARIANT_NAME, short["bytes"], short["section_counts"]["bone"],
                  short["section_counts"]["morph"], short["section_counts"]["camera"],
                  short["sections_missing"], short["noncanonical_interpolation_blocks"],

@@ -126,7 +126,7 @@ def probe_launch(serves_prefixes, *ops, **kwargs):
     extra = kwargs.pop("env", None) or {}
     profile = kwargs.pop("profile", "none")
     if kwargs:
-        raise TypeError("run_probe 收到多余的关键字参数：%r" % (kwargs,))
+        raise TypeError("run_probe got an unexpected keyword argument: %r" % (kwargs,))
     base = ["window_probe"]
     if profile is not None:
         base += ["--profile", profile]
@@ -147,7 +147,7 @@ def run_gui(*argv, **kwargs):
     timeout = kwargs.pop("timeout", 600)
     platform = kwargs.pop("platform", "offscreen")
     if kwargs:
-        raise TypeError("run_gui 收到多余的关键字参数：%r" % (kwargs,))
+        raise TypeError("run_gui got an unexpected keyword argument: %r" % (kwargs,))
     program, env = probe_env(platform, {})
     return launch(program, argv, (), env, timeout)
 
@@ -236,19 +236,19 @@ class ProbeCase(unittest.TestCase):
         step = steps(proc).get(index)
         viewport = viewports(proc).get(index)
         timeline = timelines(proc).get(index)
-        self.assertIsNotNone(step, "探针没有打出第 %d 条 op 的 [STEP] 行：\n%s" % (index, blob))
-        self.assertIsNotNone(viewport, "第 %d 条 op 少了 [VIEWPORT] 行：\n%s" % (index, blob))
-        self.assertIsNotNone(timeline, "第 %d 条 op 少了 [TIMELINE] 行：\n%s" % (index, blob))
+        self.assertIsNotNone(step, "the probe printed no [STEP] line for op #%d:\n%s" % (index, blob))
+        self.assertIsNotNone(viewport, "op #%d is missing its [VIEWPORT] line:\n%s" % (index, blob))
+        self.assertIsNotNone(timeline, "op #%d is missing its [TIMELINE] line:\n%s" % (index, blob))
 
         self.assertEqual(step["log_delta"], log_delta,
-                         "op '%s' 让命令日志长了 %s 行（期望 %s 行）—— 这一条没接到会话上？：\n%s"
+                         "op '%s' grew the command log by %s lines (expected %s) -- is this one not wired to the session?:\n%s"
                          % (step["op"], step["log_delta"], log_delta, step["raw"]))
         self.assertEqual(step["ok"], "1" if ok else "0", step["raw"])
         if status is not None:
             self.assertEqual(step["status"], status, step["raw"])
         for word in words:
             self.assertIn(word, step["message"],
-                          "op '%s' 的点名里没有 '%s'（失败路径必须点名）：\n%s"
+                          "the naming of op '%s' does not carry '%s' (the failure path must name it):\n%s"
                           % (step["op"], word, step["raw"]))
         session_frame = viewport["session_frame"]
         if previous is not None and previous["conclusion_upload"] != "-" and \
@@ -258,9 +258,9 @@ class ProbeCase(unittest.TestCase):
                 changed = expect_bytes_changed
             if changed:
                 self.assertNotEqual(previous["conclusion_upload"], viewport["conclusion_upload"],
-                                    "会话从第 %s 帧换到第 %s 帧，要上传的那批字节却一个字节都没变 —— "
-                                    "交出去的是**上一帧**的字节（set_scene 早于帧号更新？）\n上一条：%s\n"
-                                    "这一条：%s"
+                                    "the session moved from frame %s to frame %s, yet not a single byte of the upload batch changed -- "
+                                    "what was handed over is the bytes of the **previous** frame (does set_scene run before the frame number is updated?)\nprevious: %s\n"
+                                    "current: %s"
                                     % (previous["session_frame"], session_frame,
                                        previous["raw"], viewport["raw"]))
             elif expect_bytes_changed is False:
@@ -268,39 +268,39 @@ class ProbeCase(unittest.TestCase):
                                  viewport["raw"])
         if step["ok"] == "1" and session_frame != "-1":
             self.assertEqual(viewport["conclusion_frame"], session_frame,
-                             "结论里的帧（%s）不是会话此刻那一帧（%s）—— 交出去的是**旧帧**的字节？\n%s"
+                             "the frame in the conclusion (%s) is not the session's frame right now (%s) -- were the bytes of the **old** frame handed over?\n%s"
                              % (viewport["conclusion_frame"], session_frame, viewport["raw"]))
             if viewport["scene_upload"] != "-":
                 self.assertEqual(viewport["scene_frame"], session_frame,
-                                 "视口控件手里那一份是第 %s 帧的，会话此刻在第 %s 帧：\n%s"
+                                 "the copy the viewport widget holds is frame %s while the session is at frame %s right now:\n%s"
                                  % (viewport["scene_frame"], session_frame, viewport["raw"]))
                 if int(viewport["uploads"]) > 0:
                     self.assertEqual(viewport["upload_frame"], session_frame,
-                                     "上传账本里最后一次是第 %s 帧的，会话此刻在第 %s 帧：\n%s"
+                                     "the last entry of the upload ledger is frame %s while the session is at frame %s right now:\n%s"
                                      % (viewport["upload_frame"], session_frame, viewport["raw"]))
             self.assertEqual(timeline["session_frame"], session_frame, timeline["raw"])
             if timeline["has_session"] == "1":
                 self.assertEqual(timeline["matched"], "1",
-                                 "时间轴控件的游标（%s）与会话那一帧（%s）不是同一个——"
-                                 "**控件自己数帧**？\n%s"
+                                 "the cursor of the timeline widget (%s) and the session's frame (%s) are not the same -- "
+                                 "**is the widget counting frames on its own**?\n%s"
                                  % (timeline["frame"], session_frame, timeline["raw"]))
         if viewport["conclusion_upload"] != "-" and viewport["aspect"] != "-":
             width = int(viewport["width"])
             height = int(viewport["height"])
             self.assertAlmostEqual(float(viewport["aspect"]), width / float(height), delta=1e-6,
-                                   msg="装配用的 aspect=%s 与视口控件的像素 %dx%d 不是同一对"
-                                       "（票 01 那个常数又回来了？）\n%s"
+                                   msg="the assembly aspect=%s and the viewport widget's pixels %dx%d are not the same pair "
+                                       "(is that constant from ticket 01 back?)\n%s"
                                        % (viewport["aspect"], width, height, viewport["raw"]))
         if advanced_by is not None and previous is not None:
             expected = int(previous["session_frame"]) + advanced_by
             self.assertEqual(int(session_frame), expected,
-                             "时间轴控件的 %d 个滴答没有**真的**推着会话走：会话从第 %s 帧到了第 %s 帧"
-                             "（期望第 %d 帧）—— 控件在自己数帧（不同步会话）？\n上一条：%s\n这一条：%s"
+                             "the %d ticks of the timeline widget did not **really** drive the session: the session went from frame %s to frame %s "
+                             "(frame %d expected) -- is the widget counting frames on its own instead of following the session?\nprevious: %s\ncurrent: %s"
                              % (advanced_by, previous["session_frame"], session_frame, expected,
                                 previous["raw"], viewport["raw"]))
         self.assertEqual(viewport["scene_upload"], viewport["conclusion_upload"],
-                         "视口控件手里那份（%s）与结论里那份（%s）不是同一批 —— "
-                         "控件与探针读的必须是**同一份**装配。\n%s"
+                         "the copy the viewport widget holds (%s) and the copy in the conclusion (%s) are not the same batch -- "
+                         "the widget and the probe must read the **same** assembly.\n%s"
                          % (viewport["scene_upload"], viewport["conclusion_upload"], viewport["raw"]))
         self.assertEqual(step["upload"] != "-", viewport["conclusion_upload"] != "-", step["raw"])
         if viewport["conclusion_upload"] != "-":
@@ -331,12 +331,12 @@ class ViewportPixelTest(ProbeCase):
         smoke = run_gui("--smoke-test")
         self.assertEqual(smoke.returncode, 0, text_of(smoke))
         size = smoke_viewport_size(smoke)
-        self.assertIsNotNone(size, "冒烟里没有 mmdm_viewport 的尺寸行：\n%s" % text_of(smoke))
+        self.assertIsNotNone(size, "the smoke output has no size line for mmdm_viewport:\n%s" % text_of(smoke))
         proc = run_probe(*(FIXTURE + ["frame:5"]))
         self.assertEqual(proc.returncode, 0, text_of(proc))
         info = probe_info(proc)
         self.assertEqual((int(info["width"]), int(info["height"])), size,
-                         "探针报的视口像素 %sx%s != 冒烟里控件的 size=%dx%d（**真控件像素**那条线断了）：\n%s"
+                         "the viewport pixels %sx%s the probe reports != the widget's size=%dx%d in the smoke output (the **real widget pixels** line is broken):\n%s"
                          % (info["width"], info["height"], size[0], size[1], info))
         for line in viewports(proc).values():
             self.assertEqual((int(line["width"]), int(line["height"])), size, line["raw"])
@@ -356,11 +356,11 @@ class ViewportPixelTest(ProbeCase):
         self.assertEqual(dump.returncode, 0, text_of(dump))
         aspect, camera = dump_camera(dump)
         self.assertEqual(line["aspect"], aspect,
-                         "探针的 aspect=%s 与 viewport_dump --viewport-size %dx%d 的 %s 不同 —— "
-                         "装配没有用真控件像素（票 01 那个常数又回来了？）\n%s"
+                         "the probe's aspect=%s disagrees with viewport_dump --viewport-size %dx%d, whose aspect is %s -- "
+                         "the assembly did not use the real widget pixels (is that constant from ticket 01 back?)\n%s"
                          % (line["aspect"], size[0], size[1], aspect, line["raw"]))
         self.assertEqual(line["camera"], camera,
-                         "两边的会话相机矩阵不是同一份（%s vs %s）\n%s"
+                         "the session camera matrix on the two sides is not the same one (%s vs %s)\n%s"
                          % (line["camera"], camera, line["raw"]))
         self.assertAlmostEqual(float(aspect), size[0] / float(size[1]), delta=1e-6, msg=line["raw"])
 
@@ -374,7 +374,7 @@ class ViewportPixelTest(ProbeCase):
         info = probe_info(proc)
         self.assertEqual(info["platform"], "windows", info)
         self.assertEqual((int(info["width"]), int(info["height"])), size,
-                         "真窗口里探针报的 %sx%s != 冒烟里控件的 size=%dx%d：\n%s"
+                         "in the real window the probe reports %sx%s != the widget's size=%dx%d in the smoke output:\n%s"
                          % (info["width"], info["height"], size[0], size[1], info))
 
 
@@ -391,7 +391,7 @@ class ScrubbingTest(ProbeCase):
                 seen.append(viewport["conclusion_upload"])
             previous = viewport
         self.assertGreaterEqual(len(set(seen)), 3,
-                                "一次擦洗都没让要上传的那批字节变过（画面不跟着动）：%s" % seen)
+                                "not a single scrub changed the upload batch (the image does not follow): %s" % seen)
         self.assertNotEqual(viewports(proc)[2]["conclusion_upload"],
                             viewports(proc)[3]["conclusion_upload"], "the bytes of frame 5 and frame 9 are the same?")
 
@@ -402,14 +402,14 @@ class ScrubbingTest(ProbeCase):
         self.assertEqual(walked.returncode, 0, text_of(walked))
         self.assertEqual(viewports(direct)[2]["conclusion_upload"],
                          viewports(walked)[6]["conclusion_upload"],
-                         "直接擦到第 5 帧与连续跑到第 5 帧的字节不同：\n%s\n%s"
+                         "scrubbing straight to frame 5 and walking there yield different bytes:\n%s\n%s"
                          % (viewports(direct)[2]["raw"], viewports(walked)[6]["raw"]))
         rewound = run_probe(*(FIXTURE + ["frame:5", "frame:8", "frame:5"]))
         self.assertEqual(rewound.returncode, 0, text_of(rewound))
         self.assertEqual(viewports(rewound)[4]["conclusion_upload"],
                          viewports(direct)[2]["conclusion_upload"],
-                         "5 -> 8 -> 5 之后交出去的不是第 5 帧的字节（帧缓存命中时求值器还停在第 8 帧上"
-                         "—— 这就是本票在窗口那条路实测到的那个假绿）：\n%s" % viewports(rewound)[4]["raw"])
+                         "after 5 -> 8 -> 5 what was handed over is not the bytes of frame 5 (on a frame-cache hit the evaluator is still sitting on frame 8 "
+                         "-- this is exactly the false green this ticket measured on the window path):\n%s" % viewports(rewound)[4]["raw"])
 
     def test_the_frame_cache_only_accelerates_bit_for_bit(self):
         ops = ["frame:5", "frame:8", "frame:2", "frame:5"]
@@ -421,7 +421,7 @@ class ScrubbingTest(ProbeCase):
         right = [viewports(uncached)[i]["conclusion_upload"] for i in sorted(viewports(uncached))]
         self.assertEqual(len(left), len(right), text_of(uncached))
         self.assertEqual(left, right,
-                         "帧缓存关掉之后要上传的那批字节变了（它只是加速器）：\n%s\n%s"
+                         "the upload batch changed after turning the frame cache off (it is only an accelerator):\n%s\n%s"
                          % (left, right))
 
     def test_playback_advances_the_session_and_the_viewport_follows(self):
@@ -459,13 +459,13 @@ class ScrubbingTest(ProbeCase):
         before = timelines(clean)[2]
         after = timelines(shrunk)[2]
         self.assertEqual(before["end"], before["load_end"],
-                         "没有编辑时两个末帧必须相同（旧语义在「没有编辑」这一侧没变）：%s" % before["raw"])
+                         "with no edit the two last frames must be identical (the old semantics did not change on the 'no edit' side): %s" % before["raw"])
         self.assertEqual(before["end"], "620", before["raw"])
         self.assertEqual(after["end"], "615",
-                         "编辑删掉末帧的键之后，控件的可见范围必须跟着**活**范围（615）：%s" % after["raw"])
+                         "after the edit deletes the last frame's keys, the widget's visible range must follow the **live** range (615): %s" % after["raw"])
         self.assertEqual(after["load_end"], "615", after["raw"])
         self.assertLess(int(after["end"]), int(before["end"]),
-                        "编辑删掉末帧的键之后范围一点都没变：%s" % after["raw"])
+                        "after the edit deletes the last frame's keys the range did not change at all: %s" % after["raw"])
 
     def test_a_real_character_and_a_real_motion_follow_the_scrub(self):
         model = os.path.relpath(gt.require_miku(), ROOT)
@@ -495,13 +495,13 @@ class EditReassemblyTest(ProbeCase):
         undone = viewports(proc)[5]["conclusion_upload"]
         redone = viewports(proc)[6]["conclusion_upload"]
         self.assertNotEqual(before, edited,
-                            "改一个数之后要上传的那批字节没变（编辑没有让缓存与世界作废 ⇒ "
-                            "画面上还是编辑前那一份）：\n%s" % viewports(proc)[4]["raw"])
+                            "after changing a number the upload batch did not change (the edit did not invalidate the cache and the world => "
+                            "the image still shows the pre-edit copy):\n%s" % viewports(proc)[4]["raw"])
         self.assertEqual(before, undone,
-                         "撤销之后没有逐字节回到改之前那一份：\n%s" % viewports(proc)[5]["raw"])
+                         "after the undo it did not return byte-for-byte to the copy from before the change:\n%s" % viewports(proc)[5]["raw"])
         self.assertEqual(edited, redone, viewports(proc)[6]["raw"])
         self.assertEqual(viewports(proc)[4]["conclusion_frame"], viewports(proc)[5]["conclusion_frame"],
-                         "编辑之后帧号不许漂（同一帧重算）：\n%s" % viewports(proc)[5]["raw"])
+                         "after the edit the frame number must not drift (the same frame recomputed):\n%s" % viewports(proc)[5]["raw"])
 
     def test_the_assemble_op_names_the_pixels_it_used(self):
         proc = run_probe(*(FIXTURE + ["frame:6", "assemble"]))
@@ -587,12 +587,12 @@ class RealWindowUploadTest(ProbeCase):
             _, viewport, _ = self.assert_viewport_and_timeline_invariant(proc, index, ledger="real")
             uploads.append(int(viewport["uploads"]))
         for left, right in zip(uploads, uploads[1:]):
-            self.assertLessEqual(left, right, "真窗口下上传次数不许倒退：%s" % uploads)
+            self.assertLessEqual(left, right, "in the real window the upload count must not go backwards: %s" % uploads)
         self.assertGreater(uploads[2], uploads[1],
-                           "真窗口里从 open-motion 到 frame:5 之间**一次都没多传**：%s" % uploads)
+                           "in the real window from open-motion to frame:5 it **did not upload even once** more: %s" % uploads)
         self.assertNotEqual(viewports(proc)[2]["upload_fingerprint"],
                             viewports(proc)[1]["upload_fingerprint"],
-                            "擦到第 5 帧之后 Viewport::uploads() 的指纹没变（画面没跟着动）：\n%s"
+                            "after scrubbing to frame 5 the fingerprint of Viewport::uploads() did not change (the image did not follow):\n%s"
                             % viewports(proc)[2]["raw"])
         ledger_step = steps(proc)[3]
         self.assertEqual(ledger_step["ok"], "1", ledger_step["raw"])
@@ -603,7 +603,7 @@ class RealWindowUploadTest(ProbeCase):
         self.assert_viewport_and_timeline_invariant(proc, 5, ledger="real", scene_upload="-",
                                                     timeline_has_session=False)
         self.assertEqual(viewports(proc)[5]["upload_fingerprint"], EMPTY_SCENE_FINGERPRINT,
-                         "新建工程之后上传的那批字节不是空的（旧几何还在）：\n%s"
+                         "after creating a new project the upload batch is not empty (the old geometry is still there):\n%s"
                          % viewports(proc)[5]["raw"])
         self.assertEqual(viewports(proc)[5]["upload_vertex_bytes"], "0", viewports(proc)[5]["raw"])
         self.assertIn(EMPTY_SCENE_FINGERPRINT, steps(proc)[5]["message"], steps(proc)[5]["raw"])
@@ -634,7 +634,7 @@ class ContractTest(ProbeCase):
         self.assertEqual(proc.returncode, 0, blob)
         self.assertIn("key widgets=15/15", blob)
         self.assertIn("size + visibility checked on 8 of them", blob)
-        self.assertTrue(all(n in blob for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "四个菜单按 objectName 都在（界面文案走语言目录，判据不判措辞）：%s" % blob)
+        self.assertTrue(all(n in blob for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "all four menus are present by objectName (the UI text goes through the language catalog, this criterion does not judge wording): %s" % blob)
 
     def test_the_action_list_is_untouched(self):
         proc = run_probe("trigger:mmdm_action_new_project")
@@ -657,7 +657,7 @@ class ContractTest(ProbeCase):
         blob = text_of(refused)
         self.assertEqual(refused.returncode, 2, blob)
         for word in ("assemble", "ledger", "play:<tick count>"):
-            self.assertIn(word, blob, "未知 op 的报错里要给出**完整**语法：%s" % blob)
+            self.assertIn(word, blob, "the error for an unknown op must give the **complete** syntax: %s" % blob)
         helped = run_gui("--help")
         self.assertEqual(helped.returncode, 0, text_of(helped))
         self.assertNotIn("window_probe", helped.stdout, helped.stdout)

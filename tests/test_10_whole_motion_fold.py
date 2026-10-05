@@ -217,7 +217,7 @@ def compare_poses(before, after, label, skip_frames=()):
     worst_rot = (0.0, None, None)
     for key in sorted(set(before) | set(after)):
         if key not in before or key not in after:
-            raise AssertionError("%s：两份 dump 的键不同 %s" % (label, key))
+            raise AssertionError("%s: the two dumps have different keys %s" % (label, key))
         frame, bone = key
         if frame in skip:
             continue
@@ -250,7 +250,7 @@ def selfcheck(stdout):
     match = re.search(r"collapse\.selfcheck: frames=(\d+) samples=(\d+) max_position_error=(\S+) "
                       r"max_rotation_error=(\S+)", stdout)
     if match is None:
-        raise AssertionError("没有 collapse.selfcheck 行：%s" % stdout)
+        raise AssertionError("no collapse.selfcheck line: %s" % stdout)
     return {"frames": int(match.group(1)), "samples": int(match.group(2)),
             "position": float(match.group(3)), "rotation": float(match.group(4))}
 
@@ -579,7 +579,7 @@ class BaselineNotRelaxedTest(MmdmTestCase):
             self.assertIn("collapse.baseline:", run.stdout)
             self.assertIn("identical=true", run.stdout)
             self.assertIn("collapse.takeover: frames=0", run.stdout)
-            self.assertEqual(read_bytes(source), read_bytes(output), "%s：没有接管 ⇒ 逐字节相同" % tag)
+            self.assertEqual(read_bytes(source), read_bytes(output), "%s: not taken over => byte-for-byte identical" % tag)
             print("BASELINE %s: %d bytes byte-identical (fold default on, sha256=%s)"
                   % (tag, os.path.getsize(output), sha256_file(output)))
 
@@ -627,16 +627,16 @@ class MotionHarnessLeavesTheCallersDirectoryAloneTest(MmdmTestCase):
                               timeout=300)
         out = (proc.stdout + proc.stderr).decode("utf-8", "replace")
         self.assertEqual(proc.returncode, 4, out)
-        self.assertIn("blender not found", out, "环境守卫要点名缺的是 blender：%s" % out)
+        self.assertIn("blender not found", out, "the environment guard must name blender as what is missing: %s" % out)
         after = sorted(os.listdir(work))
         self.assertEqual(before, after,
-                         "harness 在调用者目录里造了文件：%s" % sorted(set(after) - set(before)))
+                         "the harness created files in the caller's directory: %s" % sorted(set(after) - set(before)))
 
     def test_every_output_path_of_the_harness_is_under_build(self):
         # 落点都由 WORK 拼出来（WORK = build/blender-motion-check）：不许有绕开 WORK 的第二处落点。
         text = io.open(self.TASK, encoding="utf-8").read()
         hits = re.findall(r"os\.path\.join\(WORK, [^)]+\)", text)
-        self.assertGreaterEqual(len(hits), 4, "没读到落点（入口被改了？）：%s" % hits)
+        self.assertGreaterEqual(len(hits), 4, "no landing point was read back (was the entry point changed?): %s" % hits)
         # build/ 下只允许两个拼法：WORK（落点根）与产物 mmdm.exe。多出来的第三处就是一个
         # 会把文件写进调用者目录的落点。
         builders = sorted(line.strip() for line in text.splitlines()
@@ -644,7 +644,7 @@ class MotionHarnessLeavesTheCallersDirectoryAloneTest(MmdmTestCase):
         self.assertEqual(builders,
                          sorted(['WORK = os.path.join(ROOT, "build", "blender-motion-check")',
                                  'mmdm = os.path.join(ROOT, "build", "mmdm.exe")']),
-                         "拼 ROOT+build 的地方与预期不同：%s" % builders)
+                         "the places that join ROOT+build differ from what is expected: %s" % builders)
         self.assertGreaterEqual(len(re.findall(r'--(?:out|output)", ', text)), 3,
                                 "the landing spot of --out/--output was not read (was the entry point changed?)")
 
@@ -724,10 +724,10 @@ class InsertedLinkKeyCurvesTest(MmdmTestCase):
                 continue
             expected = canonical_curve_block(right_curves)
             self.assertEqual(rec[47:111], expected,
-                             "親@%d 的新键没有取右邻（親@20）的曲线：%s" % (frame, proc.stdout[-400:]))
+                             "the new key of 親@%d did not take the curve of the right neighbour (親@20): %s" % (frame, proc.stdout[-400:]))
             checked += 1
-        self.assertEqual(checked, 19, "親 的插入键应当正好是帧 1..19（实际 %d 条）" % checked)
-        print("T35 FOLD: 親 的 %d 条新键全部取了右邻 親@20 的曲线 %s" % (checked, right_curves))
+        self.assertEqual(checked, 19, "the inserted keys of 親 must be exactly frames 1..19 (%d in reality)" % checked)
+        print("T35 FOLD: all %d new keys of 親 took the curve of the right neighbour 親@20 %s" % (checked, right_curves))
 
     def test_a_link_bone_with_no_source_keys_uses_the_default_curve(self):
         output, _proc = self.fold_whole_motion("t35-append-default")
@@ -741,10 +741,10 @@ class InsertedLinkKeyCurvesTest(MmdmTestCase):
                 continue
             self.assertNotIn((name, frame), source_keys, "回転付与子 has keys in the source after all? the premise of this sample does not hold")
             self.assertEqual(rec[47:111], expected,
-                             "回転付与子@%d 的默认曲线不对（它一条源键都没有 ⇒ 只能取默认）" % frame)
+                             "the default curve of 回転付与子@%d is wrong (it has no source key at all => it can only take the default)" % frame)
             checked += 1
-        self.assertEqual(checked, 21, "回転付与子 的插入键应当正好是帧 0..20（实际 %d 条）" % checked)
-        print("T35 FOLD: 回転付与子 的 %d 条新键全部是默认曲线块" % checked)
+        self.assertEqual(checked, 21, "the inserted keys of 回転付与子 must be exactly frames 0..20 (%d in reality)" % checked)
+        print("T35 FOLD: all %d new keys of 回転付与子 are default curve blocks" % checked)
 
 
 if __name__ == "__main__":

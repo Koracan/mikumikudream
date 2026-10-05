@@ -10,7 +10,7 @@ UNIT = os.path.join(BUILD, "motion_sampler_key_order_test.exe")
 
 class MotionSamplerKeyOrderUnitTest(unittest.TestCase):
     def test_unit_target_is_built_and_passes(self):
-        self.assertTrue(os.path.exists(UNIT), "单测目标没有构建出来：%s" % UNIT)
+        self.assertTrue(os.path.exists(UNIT), "the unit test target was not built: %s" % UNIT)
         proc = subprocess.run([UNIT], capture_output=True, text=True, encoding="utf-8",
                               errors="replace", timeout=60)
         print(proc.stdout, end="")

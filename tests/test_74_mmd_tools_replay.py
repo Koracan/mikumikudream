@@ -263,28 +263,28 @@ def explicit_unusable_reason(value, why):
     why = why.strip()
     stripped = why.replace(FETCH_COMMAND, "").rstrip("。； ").strip()
     why = stripped or why
-    return ("$%s=%s 显式指定了 Blender，但它不是一份能用的 blender.exe：%s。"
-            "**显式指定是权威：这一条不回落**到任何自动候选 —— 所以这里是红，既不是换一份接着跑，也不是 skip。"
-            "它拒绝回落的那些候选（按查找顺序，标存在/不存在）：%s。%s"
+    return ("$%s=%s explicitly names Blender, but it is not a usable blender.exe: %s. "
+            "**an explicit value is authoritative: this one does not fall back** to any automatic candidate -- so this is red: it neither swaps in another copy and carries on, nor is it a skip. "
+            "The candidates it refuses to fall back to (in lookup order, marked present/absent): %s. %s"
             % (BLENDER_ENV, value, why,
                dsh_root.render(candidate_census(value), exists=os.path.isfile), FETCH_COMMAND))
 
 
 def install_root_values():
     """四个安装根**当前的取值**（被搬空/指到别处时，理由里必须看得见）。"""
-    return "；".join("%s=%s" % (name, os.environ.get(name) or "（未设）")
+    return "; ".join("%s=%s" % (name, os.environ.get(name) or "(not set)")
                      for name in ("ProgramFiles", "ProgramW6432", "ProgramFiles(x86)", "LOCALAPPDATA"))
 
 
 def blender_missing_reason():
     """一份都没给、也没找到：响亮 skip（缺的具体文件 + 找过的来源与全部候选 + 取回命令）。"""
     census = dsh_root.render(candidate_census(), exists=os.path.isfile)
-    return ("这台机器上没有能跑无头 Blender 的那份 blender.exe（缺的具体文件：blender.exe；也没有给 $%s）"
-            "⇒ 这条用例这次没跑（**这不是失败**：Blender 是外部工具，路径是输入）。"
-            "找过的来源（按查找顺序）：%s（安装根当前取值：%s）。"
-            "找过的候选（按查找顺序，标存在/不存在）：%s。%s"
-            % (BLENDER_ENV, "；".join(SEARCH_SOURCES), install_root_values(),
-               census or "（一个候选都没枚举出来：上面那些来源里没有 blender.exe）", FETCH_COMMAND))
+    return ("there is no blender.exe on this machine that can run headless Blender (the concrete missing file: blender.exe; $%s was not given either) "
+            "=> this case did not run this time (**this is not a failure**: Blender is an external tool, its path is an input). "
+            "The sources looked for (in lookup order): %s (the install roots currently hold: %s). "
+            "The candidates looked for (in lookup order, marked present/absent): %s. %s"
+            % (BLENDER_ENV, "; ".join(SEARCH_SOURCES), install_root_values(),
+               census or "(not a single candidate was enumerated: none of those sources holds a blender.exe)", FETCH_COMMAND))
 
 
 def mmd_tools_extension_dirs():
@@ -308,9 +308,9 @@ def mmd_tools_extension_dirs():
 def mmd_tools_missing_detail(blender, lines, dirs=None):
     """跑得起来、但 mmd_tools 起不来的事实与全部候选（红/skip 两种说法共用这一段）。"""
     tried = next((line for line in lines if "mmd_tools could not be enabled" in line), "")
-    return ("能跑起来的那份 Blender（%s）里 **mmd_tools 启用不了**（缺的具体东西：mmd_tools 扩展目录或它的模块）。"
-            "dumper 自己的结论：%s。找过的扩展目录（按查找顺序，来自 %%APPDATA%% 下每个 Blender 版本）：%s。%s"
-            % (blender, tried or "（它没有报出试过哪些模块名）",
+    return ("in the Blender that does run (%s), **mmd_tools cannot be enabled** (the concrete missing thing: the mmd_tools extension directory or its module). "
+            "The dumper's own conclusion: %s. The extension directories looked for (in lookup order, from every Blender version under %%APPDATA%%): %s. %s"
+            % (blender, tried or "(it did not report which module names it tried)",
                dsh_root.render(dirs if dirs is not None else mmd_tools_extension_dirs(),
                                exists=os.path.isdir),
                FETCH_COMMAND))
@@ -319,18 +319,18 @@ def mmd_tools_missing_detail(blender, lines, dirs=None):
 def consumer_rejection_note(blender, comparison):
     """一份候选把动画丢掉了：说清它跑起来了、但消费侧一根骨都没动（附上版本行）。"""
     version = next((line for line in comparison["dump"]["lines"] if "blender " in line), "")
-    return ("%s：跑起来了、dump 也写出来了，但它**没有把产物里的动画放出来**"
-            "（%d 根骨里动了 %d 根；同一份参考动了 %.3f Blender 单位）——%s"
+    return ("%s: it ran and it wrote the dump, but it **did not put the animation of the product out** "
+            "(%d of %d bones moved; the same reference moved %.3f Blender units) -- %s"
             % (blender, len(comparison["bones"]), comparison["replay_moving_bones"],
-               comparison["base_motion"], version or "它自己没报版本"))
+               comparison["base_motion"], version or "it did not report its own version"))
 
 
 def no_consumer_reason(notes):
     """一份候选都用不了：把逐条结论 + 全部候选 + 取回命令写进 skip 理由。"""
-    return ("这台机器上的 Blender 没有一份能把烘出的产物重放出来（缺的具体能力：mmd_tools 把导入的动画"
-            "挂到骨架上去）⇒ 这条用例这次没跑（**这不是失败**：观测不了就如实说，不许用更松的比较盖过去）。"
-            "逐条候选：%s。找过的候选（按查找顺序，标存在/不存在）：%s。%s"
-            % ("；".join(notes) if notes else "（一条都没试成）",
+    return ("no Blender on this machine can replay the baked product (the concrete missing capability: mmd_tools parenting the imported animation "
+            "to the armature) => this case did not run this time (**this is not a failure**: if it cannot be observed, say so honestly; do not cover it with a looser comparison). "
+            "Candidate by candidate: %s. The candidates looked for (in lookup order, marked present/absent): %s. %s"
+            % ("; ".join(notes) if notes else "(not one of them worked)",
                dsh_root.render(candidate_census(), exists=os.path.isfile), FETCH_COMMAND))
 
 
@@ -339,9 +339,9 @@ def require_mmdm():
         return MMDM
     candidates = [MMDM, os.path.join(ROOT, "build", "mmdm.exe")]
     raise unittest.SkipTest(
-        "mmdm.exe 不在本机（它是**可再生成**的构建产物）⇒ 这条用例这次没跑。找过的候选：%s。"
-        "取回命令：mise run build"
-        % "; ".join("%s(%s)" % (path, "存在" if os.path.isfile(path) else "不存在") for path in candidates))
+        "mmdm.exe is not on this machine (it is a **regenerable** build product) => this case did not run this time. The candidates looked for: %s. "
+        "how to get it back: mise run build"
+        % "; ".join("%s(%s)" % (path, "present" if os.path.isfile(path) else "absent") for path in candidates))
 
 
 def require_blender(explicit=None):
@@ -350,7 +350,7 @@ def require_blender(explicit=None):
     if declared is not None:
         if os.path.isfile(declared):
             return declared
-        raise ExplicitBlenderBroken(explicit_unusable_reason(declared, "那不是一份文件（或者它不存在）"))
+        raise ExplicitBlenderBroken(explicit_unusable_reason(declared, "that is not a file (or it does not exist)"))
     path = blender_path()
     if path:
         return path
@@ -373,11 +373,11 @@ def run_bake(model, motion, directory, physics):
     proc = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
                           errors="replace", timeout=1800)
     if proc.returncode != 0:
-        raise AssertionError("bake --physics %s 失败（rc=%s）：\n%s\n%s"
+        raise AssertionError("bake --physics %s failed (rc=%s):\n%s\n%s"
                              % (physics, proc.returncode, proc.stdout or "", proc.stderr or ""))
     product = manifest_product(directory)
     if not os.path.isfile(truth) or not os.path.isfile(product):
-        raise AssertionError("bake 说成功了，但产物或 ground truth 不在：%s / %s" % (product, truth))
+        raise AssertionError("bake claimed success but the product or the ground truth is not there: %s / %s" % (product, truth))
     return {"dir": directory, "vmd": product, "truth": truth, "argv": argv,
             "bytes": os.path.getsize(product)}
 
@@ -390,7 +390,7 @@ def manifest_product(directory):
     for entry in data.get("outputs") or []:
         if entry.get("role") == "baked_motion":
             return os.path.join(directory, entry["path"])
-    raise AssertionError("manifest 里没有 baked_motion 这一项：%s" % manifest)
+    raise AssertionError("the manifest has no baked_motion entry: %s" % manifest)
 
 
 def vmd_bone_keys(path):
@@ -398,10 +398,10 @@ def vmd_bone_keys(path):
     with open(path, "rb") as handle:
         blob = handle.read()
     if blob[:20] != b"Vocaloid Motion Data":
-        raise AssertionError("这不是一份 VMD（签名对不上）：%s" % path)
+        raise AssertionError("this is not a VMD (the signature does not match): %s" % path)
     count = struct.unpack_from("<i", blob, VMD_BONE_COUNT_OFFSET)[0]
     if count < 0 or VMD_BONE_RECORDS_OFFSET + count * VMD_BONE_STRIDE > len(blob):
-        raise AssertionError("VMD 的骨键段超出文件长度（count=%d，文件 %d 字节）：%s"
+        raise AssertionError("the bone key section of the VMD runs past the end of the file (count=%d, the file is %d bytes): %s"
                              % (count, len(blob), path))
     keys = {}
     for index in range(count):
@@ -521,7 +521,7 @@ def corrupt_one_key(src, dst, bone, frame, delta=CORRUPTION_MMD_UNITS):
     haystack = vmd_bone_keys(src)
     key = (bone, frame)
     if key not in haystack:
-        raise AssertionError("产物里没有 (骨=%s, 帧=%d) 这一键 ⇒ 反证没有靶" % (bone, frame))
+        raise AssertionError("the product has no (bone=%s, frame=%d) key => the counter-proof has no target" % (bone, frame))
     at = haystack[key]["at"] + 19
     x = struct.unpack_from("<f", blob, at)[0]
     struct.pack_into("<f", blob, at, x + delta)
@@ -545,10 +545,10 @@ def run_blender_dump(blender, model, product, out_path, start, end):
         # 这一份跑得动但装不了 mmd_tools：自动臂把它当"换下一份"，显式臂把它当"给错了"（由 pick_consumer 判）。
         raise MmToolsUnavailable(blender, lines)
     if proc.returncode != 0:
-        raise AssertionError("Blender 没能把这份产物 dump 出来（rc=%s）\n调用：%s\n日志尾部：\n%s"
+        raise AssertionError("Blender could not dump this product (rc=%s)\ncall: %s\nlog tail:\n%s"
                              % (proc.returncode, " ".join(argv), tail))
     if not os.path.isfile(out_path):
-        raise AssertionError("Blender rc=0 但没写出 %s\n调用：%s\n日志尾部：\n%s"
+        raise AssertionError("Blender returned rc=0 but wrote no %s\ncall: %s\nlog tail:\n%s"
                              % (out_path, " ".join(argv), tail))
     return {"argv": argv, "lines": lines, "out": out_path}
 
@@ -643,7 +643,7 @@ def row_of(comparison, bone, frame):
     for row in comparison["rows"]:
         if row["bone"] == bone and row["frame"] == frame:
             return row
-    raise AssertionError("比较结果里没有 (骨=%s, 帧=%d) 这一条样本" % (bone, frame))
+    raise AssertionError("the comparison carries no sample for (bone=%s, frame=%d)" % (bone, frame))
 
 
 def red_summary(comparison, limit=6):
@@ -718,7 +718,7 @@ class MmdToolsReplayTest(unittest.TestCase):
     def pick_declared_consumer(cls, declared):
         """显式给的那一份：不存在、mmd_tools 起不来、或它把动画丢掉 ⇒ 都是红（不回落、不 skip）。"""
         if not os.path.isfile(declared):
-            raise ExplicitBlenderBroken(explicit_unusable_reason(declared, "那不是一份文件（或者它不存在）"))
+            raise ExplicitBlenderBroken(explicit_unusable_reason(declared, "that is not a file (or it does not exist)"))
         try:
             comparison = cls.replay(declared, cls.product["vmd"], "consumer-explicit")
         except MmToolsUnavailable as exc:
@@ -763,26 +763,26 @@ class MmdToolsReplayTest(unittest.TestCase):
         print("[t74] %s" % note)
         print("[t74] blender      : %s" % self.__class__.blender)
         for rejected in self.__class__.rejected:
-            print("[t74] 被换掉的候选 : %s" % rejected)
-        print("[t74] Blender 调用 : %s" % " ".join(comparison["dump"]["argv"]))
+            print("[t74] candidates replaced: %s" % rejected)
+        print("[t74] Blender call: %s" % " ".join(comparison["dump"]["argv"]))
         for line in comparison["dump"]["lines"][:4]:
-            print("[t74] dumper       : %s" % line)
-        print("[t74] 消费者侧动没动: %d 根骨（离第 0 帧最大 %.3e）vs 参考侧 %.3e"
+            print("[t74] dumper: %s" % line)
+        print("[t74] did the consumer side move: %d bones (max %.3e away from frame 0) vs %.3e on the reference side"
               % (comparison["replay_moving_bones"], comparison["replay_motion"], comparison["base_motion"]))
-        print("[t74] 比的是       : 形变矩阵 S = W(f)·W(rest)^-1（D = %g·(x,z,y)），口径 %.1e"
+        print("[t74] what is compared: the deformation matrix S = W(f)*W(rest)^-1 (D = %g*(x,z,y)), tolerance %.1e"
               % (SCALE, comparison["tol"]))
-        print("[t74] 样本         : 匹配 %d 条（%d 帧 × %d 骨；缺样本 %d 条）"
+        print("[t74] samples: %d matched (%d frames x %d bones; %d samples missing)"
               % (len(comparison["rows"]), len(comparison["frames"]), len(comparison["bones"]),
                  len(comparison["unmatched"])))
         if comparison["rows"]:
-            print("[t74] 最坏形变偏差 : %.3e（%s @ 帧 %d）"
+            print("[t74] worst deformation deviation: %.3e (%s @ frame %d)"
                   % (comparison["worst"]["deviation"], comparison["worst"]["bone"], comparison["worst"]["frame"]))
-            print("[t74] 最坏位置偏差 : %.3e（%s @ 帧 %d）"
+            print("[t74] worst position deviation: %.3e (%s @ frame %d)"
                   % (comparison["worst_position"]["position"], comparison["worst_position"]["bone"],
                      comparison["worst_position"]["frame"]))
-        print("[t74] 超差         : %d 条" % len(comparison["over"]))
+        print("[t74] out of tolerance: %d" % len(comparison["over"]))
         reading = comparison["comparator"]
-        print("[t74] 现成比较器   : rc=%s matched=%s worst=%s over=%s（同一批文件的第二次读数）"
+        print("[t74] ready-made comparator: rc=%s matched=%s worst=%s over=%s (a second reading of the same files)"
               % (reading["rc"], reading["matched"], reading["worst"], reading["over"]))
 
     def test_mmd_tools_replays_the_baked_product_frame_by_frame(self):
@@ -798,37 +798,37 @@ class MmdToolsReplayTest(unittest.TestCase):
         self.evidence(comparison, note)
         ours_bones, ours_frames = ground_truth_census(self.__class__.product["truth"])
         self.assertEqual(ours_frames, set(comparison["frames"]),
-                         "两侧看的帧不是同一批（%s）：ground truth %s vs Blender %s"
+                         "the two sides do not look at the same frames (%s): ground truth %s vs Blender %s"
                          % (note, sorted(ours_frames), comparison["frames"]))
         self.assertEqual(ours_bones, set(comparison["bones"]),
-                         "两侧看的骨不是同一批（%s）：ground truth %d 根 vs Blender %d 根，"
-                         "只在一侧出现的：%s"
+                         "the two sides do not look at the same bones (%s): ground truth %d vs Blender %d, "
+                         "appearing on one side only: %s"
                          % (note, len(ours_bones), len(comparison["bones"]),
                             sorted(ours_bones ^ set(comparison["bones"]))[:12]))
         self.assertEqual(comparison["unmatched"], [],
-                         "有样本在某一侧找不到对应（%s）：%s" % (note, comparison["unmatched"][:8]))
+                         "some samples have no counterpart on one side (%s): %s" % (note, comparison["unmatched"][:8]))
         self.assertEqual(len(comparison["rows"]), FRAMES * len(ours_bones),
-                         "覆盖不全（%s）：应有 %d 条样本（%d 帧 × %d 骨），实际 %d 条"
+                         "the coverage is incomplete (%s): there should be %d samples (%d frames x %d bones), but there are %d"
                          % (note, FRAMES * len(ours_bones), FRAMES, len(ours_bones), len(comparison["rows"])))
         self.assertEqual(len(comparison["over"]), 0,
-                         "逐帧重放不一致（%s）：期望每一条样本的形变偏差都在口径 %.1e 内，实际\n%s"
+                         "the per-frame replay disagrees (%s): every sample was expected to be within the %.1e tolerance, actually\n%s"
                          % (note, comparison["tol"], red_summary(comparison)))
         self.assertLessEqual(comparison["worst"]["deviation"], comparison["tol"],
-                             "最坏形变偏差 %.3e 超出口径 %.1e（%s，%s @ 帧 %d）"
+                             "the worst deformation deviation %.3e exceeds the %.1e tolerance (%s, %s @ frame %d)"
                              % (comparison["worst"]["deviation"], comparison["tol"], note,
                                 comparison["worst"]["bone"], comparison["worst"]["frame"]))
         self.assertLessEqual(comparison["worst_position"]["position"], comparison["tol"],
-                             "最坏位置偏差 %.3e 超出口径 %.1e（%s，%s @ 帧 %d）"
+                             "the worst position deviation %.3e exceeds the %.1e tolerance (%s, %s @ frame %d)"
                              % (comparison["worst_position"]["position"], comparison["tol"], note,
                                 comparison["worst_position"]["bone"], comparison["worst_position"]["frame"]))
         reading = comparison["comparator"]
-        self.assertEqual(reading["rc"], 0, "现成的比较器判红（%s）：rc=%s\n%s" % (note, reading["rc"], reading["text"]))
+        self.assertEqual(reading["rc"], 0, "the ready-made comparator went red (%s): rc=%s\n%s" % (note, reading["rc"], reading["text"]))
         self.assertEqual(reading["matched"], len(comparison["rows"]),
-                         "两条出口看的样本数不一样（%s）：比较器 %s vs 本模块 %d"
+                         "the two exits see a different number of samples (%s): comparator %s vs this module %d"
                          % (note, reading["matched"], len(comparison["rows"])))
         self.assertAlmostEqual(reading["worst"], comparison["worst"]["deviation"],
                                delta=max(1e-9, comparison["worst"]["deviation"] * 0.01),
-                               msg="两条出口的最坏形变偏差不一致（%s）：比较器 %s vs 本模块 %.6e"
+                               msg="the worst deformation deviation of the two exits disagrees (%s): comparator %s vs this module %.6e"
                                    % (note, reading["worst"], comparison["worst"]["deviation"]))
 
     def test_the_replayed_product_really_carries_physics(self):
@@ -854,66 +854,66 @@ class MmdToolsReplayTest(unittest.TestCase):
         foreign = sorted(name for name in material if 1 not in modes.get(name, set()))
         comparison = self.__class__.good
         print("[t74] %s" % note)
-        print("[t74] 被判产物      : %s（%d 字节，%d 键）"
+        print("[t74] judged product: %s (%d bytes, %d keys)"
               % (product["vmd"], product["bytes"], physics["keys_on"]))
-        print("[t74] 物理关产物    : %s（%d 键）" % (self.__class__.fk_product["vmd"], physics["keys_off"]))
-        print("[t74] 世界轴（主轴）: 产物喂回求值器（--physics off = 纯 FK 重放）vs 物理关的求值，逐帧逐骨比世界姿态："
-              "位置最坏 %.6f 单位 @ (帧 %d, %s)（下界 %.1f）；旋转最坏 %.4f 度 @ (帧 %d, %s)（下界 %.1f）；%d 条样本"
+        print("[t74] physics-off product: %s (%d keys)" % (self.__class__.fk_product["vmd"], physics["keys_off"]))
+        print("[t74] world axis (primary): the product fed back into the evaluator (--physics off = pure FK replay) vs the physics-off evaluation, comparing the world pose frame by frame and bone by bone:"
+              "worst position %.6f units @ (frame %d, %s) (floor %.1f); worst rotation %.4f degrees @ (frame %d, %s) (floor %.1f); %d samples"
               % (world["worst_pos"][0], world["worst_pos"][1][1], world["worst_pos"][1][0],
                  WORLD_POSITION_FLOOR, world["worst_rot"][0], world["worst_rot"][1][1], world["worst_rot"][1][0],
                  WORLD_ROTATION_FLOOR_DEG, world["matched"]))
-        print("[t74] 形状轴（副轴）: 旋转键 %d 个不同；材料级（> %.0e 单位）动过的位置键落在 %d 根骨上：%s"
+        print("[t74] shape axis (secondary): %d differing rotation keys; the position keys moved at the material scale (> %.0e units) land on %d bones: %s"
               % (physics["moved_rot"], MATERIAL_MMD_UNITS, len(material),
-                 "、".join("%s(%.4f @ 帧 %d, 类别 %s)"
+                 "; ".join("%s (%.4f @ frame %d, class %s)"
                            % (name, material[name]["worst"], material[name]["frame"],
-                              ",".join(str(m) for m in sorted(modes.get(name, []))) or "无刚体")
+                              ",".join(str(m) for m in sorted(modes.get(name, []))) or "no rigid body")
                            for name in sorted(material, key=lambda n: -material[n]["worst"])[:6])))
-        print("[t74] 只在物理关那份里出现的骨: %s" % (physics["only_off"] or "（没有）"))
+        print("[t74] bones appearing only in the physics-off copy: %s" % (physics["only_off"] or "(none)"))
         self.assertGreater(world["worst_pos"][0], WORLD_POSITION_FLOOR,
-                           "%s：把产物喂回求值器（纯 FK 重放）之后，它与「--physics off 的求值」的世界位置差最坏"
-                           "只有 %.6f 单位 < 下界 %.1f 单位（锚在真 MMD 采集的跨臂读数 2.96 / 2.23 / 4.29 上）"
-                           "⇒ **这份产物里没有物理**（%d 条样本，最坏在 %s @ 帧 %d）"
+                           "%s: after feeding the product back into the evaluator (pure FK replay), its worst world-position difference against the '--physics off evaluation' "
+                           "is only %.6f units < the floor %.1f units (anchored on the cross-arm readings 2.96 / 2.23 / 4.29 of a real MMD capture) "
+                           "=> **there is no physics in this product** (%d samples, the worst at %s @ frame %d)"
                            % (note, world["worst_pos"][0], WORLD_POSITION_FLOOR, world["matched"],
                               world["worst_pos"][1][0], world["worst_pos"][1][1]))
         self.assertGreater(world["worst_rot"][0], WORLD_ROTATION_FLOOR_DEG,
-                           "%s：世界姿态的最坏旋转差只有 %.4f 度 < 下界 %.1f 度 ⇒ 这份产物里没有物理"
-                           "（最坏在 %s @ 帧 %d）"
+                           "%s: the worst rotation difference of the world pose is only %.4f degrees < the floor %.1f degrees => there is no physics in this product "
+                           "(the worst at %s @ frame %d)"
                            % (note, world["worst_rot"][0], WORLD_ROTATION_FLOOR_DEG,
                               world["worst_rot"][1][0], world["worst_rot"][1][1]))
         self.assertGreaterEqual(physics["moved_rot"], 100,
-                                "%s：同输入下物理开/关两份产物的旋转键只差 %d 个 ⇒ 被判的产物没含多少物理"
+                                "%s: the rotation keys of the physics-on/off products of the same input differ by only %d => the judged product carries little physics"
                                 % (note, physics["moved_rot"]))
         self.assertGreaterEqual(physics["moved_pos"], 100,
-                                "%s：同输入下物理开/关两份产物的位置键只差 %d 个 ⇒ 被判的产物没含多少物理"
+                                "%s: the position keys of the physics-on/off products of the same input differ by only %d => the judged product carries little physics"
                                 % (note, physics["moved_pos"]))
         self.assertGreaterEqual(len(physics["bones"]), 20,
-                                "%s：物理只动了 %d 根骨 ⇒ 这条判据判的几乎不是物理"
+                                "%s: the physics moved only %d bones => this criterion is barely judging physics"
                                 % (note, len(physics["bones"])))
         self.assertGreaterEqual(len(material), SHAPE_BONES_FLOOR,
-                                "%s：材料级（> %.0e 单位）动过的**位置**键只有 %d 根骨 < 下限 %d"
-                                " ⇒ 形状这一轴判不到东西（空集会让下一条真空通过）"
-                                % (note, MATERIAL_MMD_UNITS, len(material), SHAPE_BONES_FLOOR))
+                                "%s: only %d bones have **position** keys moved at the material scale (> %.0e units) < the floor %d"
+                                " => the shape axis judges nothing (an empty set makes the next one pass vacuously)"
+                                % (note, len(material), MATERIAL_MMD_UNITS, SHAPE_BONES_FLOOR))
         self.assertEqual(foreign, [],
-                         "%s：材料级动过的**位置**键里有 %d 根骨只有 mode 2 的刚体（或没有刚体）：%s"
-                         " ⇒ 物理被烘进了 mode-2 的局部平移键（旧实现的人工产物）。真 MMD 采集逐字判定 mode-2"
-                         " 的局部偏移就是动画的（残差 <= 4.4e-06 / 34 根）：物理只该落在 mode-2 的**旋转**键与"
-                         " mode-1 的位置键上。base（未修）二进制上这一条会点名 25 根、最坏 4.14 单位（しっぽ１３）；"
-                         "修后这一条是空的（材料级动过的 28 根全是 mode-1 的链）"
+                         "%s: among the **position** keys moved at the material scale, %d bones have only a mode 2 rigid body (or no rigid body at all): %s"
+                         " => physics was baked into the mode-2 local translation keys (an artifact of the old implementation). A verbatim capture from real MMD judges that the mode-2"
+                         " local offsets are exactly the animation (residual <= 4.4e-06 / 34 bones): physics should only land on the mode-2 **rotation** keys and"
+                         " the mode-1 position keys. On the base (unfixed) binary this names 25 bones, worst 4.14 units (しっぽ１３);"
+                         "after the fix this is empty (all 28 bones moved at the material scale are mode-1 chains)"
                          % (note, len(foreign),
-                            "、".join("%s(%.4f @ 帧 %d, 类别 %s)"
+                            "; ".join("%s (%.4f @ frame %d, class %s)"
                                       % (name, material[name]["worst"], material[name]["frame"],
-                                         ",".join(str(m) for m in sorted(modes.get(name, []))) or "无刚体")
+                                         ",".join(str(m) for m in sorted(modes.get(name, []))) or "no rigid body")
                                       for name in foreign[:6])))
         bones = set(physics["bones"])
         rows = [row for row in comparison["rows"] if row["bone"] in bones]
         self.assertEqual(len(rows), FRAMES * len(bones),
-                         "物理骨没有被逐个判到：应有 %d 条样本（%d 帧 × %d 骨），实际 %d 条"
+                         "the physics bones were not all judged: there should be %d samples (%d frames x %d bones), but there are %d"
                          % (FRAMES * len(bones), FRAMES, len(bones), len(rows)))
         worst = max(rows, key=lambda row: row["deviation"])
-        print("[t74] 物理骨那一支    : %d 根 × %d 帧 = %d 条样本，最坏形变偏差 %.3e（%s @ 帧 %d）"
+        print("[t74] the physics-bone branch: %d bones x %d frames = %d samples, worst deformation deviation %.3e (%s @ frame %d)"
               % (len(bones), FRAMES, len(rows), worst["deviation"], worst["bone"], worst["frame"]))
         self.assertLessEqual(worst["deviation"], comparison["tol"],
-                             "物理骨那一支在 mmd_tools 里重放超差：最坏 %.3e > 口径 %.1e（%s @ 帧 %d）"
+                             "replaying the physics-bone branch in mmd_tools is out of tolerance: the worst %.3e > the %.1e tolerance (%s @ frame %d)"
                              % (worst["deviation"], comparison["tol"], worst["bone"], worst["frame"]))
 
     def test_a_corrupted_frame_of_the_product_turns_the_replay_red(self):
@@ -926,25 +926,25 @@ class MmdToolsReplayTest(unittest.TestCase):
                       % (bone, frame, CORRUPTION_MMD_UNITS))
         clean = row_of(good, bone, frame)
         self.assertLessEqual(clean["deviation"], comparison["tol"],
-                             "好产物上 (骨=%s, 帧=%d) 本来就超差（%.3e > %.1e）⇒ 这一改不是红的成因"
+                             "(bone=%s, frame=%d) is already out of tolerance on the good product (%.3e > %.1e) => this edit is not the cause of the red"
                              % (bone, frame, clean["deviation"], comparison["tol"]))
         self.assertTrue(comparison["over"],
-                        "把产物的一帧改坏之后这条判据居然是绿的（口径 %.1e，最坏 %.3e）⇒ 它没在看产物"
+                        "after corrupting one frame of the product this criterion was green anyway (tolerance %.1e, worst %.3e) => it is not looking at the product"
                         % (comparison["tol"], comparison["worst"]["deviation"]))
         red = {(row["bone"], row["frame"]) for row in comparison["over"]}
         self.assertIn((bone, frame), red,
-                      "红里没有点名被改的那一点（骨=%s, 帧=%d）：\n%s" % (bone, frame, red_summary(comparison)))
+                      "the red does not name the point that was changed (bone=%s, frame=%d):\n%s" % (bone, frame, red_summary(comparison)))
         damaged = row_of(comparison, bone, frame)
         self.assertGreater(damaged["deviation"], comparison["tol"],
-                           "被改的那一点还是绿的（%.3e <= 口径 %.1e）⇒ 判据分辨力不够"
+                           "the changed point is still green (%.3e <= the %.1e tolerance) => the criterion lacks resolving power"
                            % (damaged["deviation"], comparison["tol"]))
         self.assertIn(comparison["worst"]["frame"], (frame - 1, frame, frame + 1),
-                      "最坏偏差不在被改的那一帧附近（最坏在帧 %d，改的是帧 %d）⇒ 红不是因为那一改"
+                      "the worst deviation is not near the changed frame (the worst is at frame %d, the change was at frame %d) => the red is not caused by that change"
                       % (comparison["worst"]["frame"], frame))
         self.assertLessEqual({row["frame"] for row in comparison["over"]}, {frame - 1, frame, frame + 1},
-                             "一个键的改动只可能影响它自己那一段插值（帧 %d），现在红到了别的帧：%s"
+                             "a change to one key can only affect its own interpolation span (frame %d), yet the red landed on other frames: %s"
                              % (frame, sorted({row["frame"] for row in comparison["over"]})))
-        print("[t74] 好产物 %.3e -> 坏产物 %.3e（口径 %.1e，放大 %.0f 倍）；红 %d 条，全在帧 %s"
+        print("[t74] good product %.3e -> damaged product %.3e (tolerance %.1e, amplified %.0f times); %d red, all at frames %s"
               % (clean["deviation"], damaged["deviation"], comparison["tol"],
                  damaged["deviation"] / max(clean["deviation"], 1e-12), len(comparison["over"]),
                  sorted({row["frame"] for row in comparison["over"]})))
@@ -969,10 +969,10 @@ class BlenderIsAnInputNotAPrerequisiteTest(unittest.TestCase):
                               "an explicit mistake must be an AssertionError (a failure/error), never any other signal")
         self.assertNotIsInstance(ctx.exception, unittest.SkipTest,
                                  "an explicit mistake must **not** skip: that would let a mistyped variable downgrade the criterion to not-run-this-time")
-        self.assertIn(forced, reason, "红里必须点名它拿到的那个值：%s" % reason)
-        self.assertIn("不回落", reason, "the red has to make clear that an explicit value is authoritative and never falls back")
+        self.assertIn(forced, reason, "the red must name the value it read: %s" % reason)
+        self.assertIn("does not fall back", reason, "the red has to make clear that an explicit value is authoritative and never falls back")
         refused = dsh_root.render(candidate_census(explicit=forced), exists=os.path.isfile)
-        self.assertIn(refused, reason, "红里必须把它拒绝回落的所有候选逐条列出来（按查找顺序）：%s" % reason)
+        self.assertIn(refused, reason, "the red must list every candidate it refused to fall back to, line by line (in lookup order): %s" % reason)
         self.assertIn("blender.exe", reason, "the red has to name blender.exe as the thing to add")
         self.assertIn(FETCH_COMMAND, reason, "the red has to carry the fetch-back command")
 
@@ -983,9 +983,9 @@ class BlenderIsAnInputNotAPrerequisiteTest(unittest.TestCase):
                                                                  ["[blender_dump] mmd_tools could not be enabled under any of: a, b"])))
         print("[t74][RED-REASON] " + reason)
         self.assertIn("mmd_tools could not be enabled", reason, "the red has to carry the dumper own conclusion")
-        self.assertIn("不回落", reason)
+        self.assertIn("does not fall back", reason)
         self.assertIn(FETCH_COMMAND, reason)
-        self.assertNotIn("这次没跑", reason, "this is a red, not not-run-this-time")
+        self.assertNotIn("did not run this time", reason, "this is a red, not not-run-this-time")
 
     def test_nothing_given_and_nothing_found_skips_with_every_candidate_and_the_fetch_command(self):
         """没给、也没得找 ⇒ 响亮 skip：缺的具体文件 + 找过的来源与全部候选（标存在/不存在）+ 取回命令。"""
@@ -997,7 +997,7 @@ class BlenderIsAnInputNotAPrerequisiteTest(unittest.TestCase):
             self.assertIsNone(shutil.which("blender"), "after emptying PATH it must not still find blender by name")
             census = candidate_census()
             self.assertEqual(census, [],
-                             "这一跑的自动候选必须是空的（否则这条用例没在测「一份都找不到」）：%s" % census)
+                             "the automatic candidates of this run must be empty (otherwise this case is not testing 'not a single one found'): %s" % census)
             self.assertIsNone(blender_path(), "with an empty source it has to say none")
             with self.assertRaises(unittest.SkipTest) as ctx:
                 require_blender()
@@ -1008,14 +1008,14 @@ class BlenderIsAnInputNotAPrerequisiteTest(unittest.TestCase):
         self.assertIn("blender.exe", reason, "the skip reason has to name the concrete file that is missing")
         self.assertIn("$%s" % BLENDER_ENV, reason, "the skip reason has to make clear that the explicit input was not given either")
         for source in SEARCH_SOURCES:
-            self.assertIn(source, reason, "理由要说清找过哪些来源：%s" % source)
-        self.assertIn("这次没跑", reason, "this is a skip (not a red)")
+            self.assertIn(source, reason, "the reason must say which sources were looked for: %s" % source)
+        self.assertIn("did not run this time", reason, "this is a skip (not a red)")
         self.assertIn(FETCH_COMMAND, reason, "the skip reason has to carry the fetch-back command")
         self.assertIn(os.path.basename(empty), reason,
-                      "来源为空时也要说清「一个候选都没枚举出来」：%s" % reason)
+                      "when the source list is empty it must still say that not a single candidate was enumerated: %s" % reason)
         # 非空的候选表也要逐条进理由（用本机真实候选渲染，但只是渲染，不再去跑 Blender）
         real = dsh_root.render(candidate_census(), exists=os.path.isfile)
-        print("[t74] 本机（不搬空来源时）的候选表：%s" % (real or "（空）"))
+        print("[t74] the candidate table on this machine (without emptying the sources): %s" % (real or "(empty)"))
 
     def test_an_explicit_path_is_authoritative_and_accepts_an_install_directory(self):
         mine = os.path.join(TMP, "fake-install", "blender.exe")
@@ -1027,7 +1027,7 @@ class BlenderIsAnInputNotAPrerequisiteTest(unittest.TestCase):
             self.assertEqual(require_blender(), mine, "an explicitly given existing file has to be used (no guessing at something else)")
         with mock.patch.dict(os.environ, {BLENDER_ENV: os.path.dirname(mine)}):
             self.assertEqual(blender_path(), mine, "pointing at an install directory has to be accepted too (<dir>\\blender.exe）")
-        print("[t74] 显式输入权威：$%s=%s 被原样采用（目录形态也认）" % (BLENDER_ENV, mine))
+        print("[t74] explicit input is authoritative: $%s=%s is adopted as given (a directory shape is accepted too)" % (BLENDER_ENV, mine))
 
     def test_the_extension_arm_names_every_extension_directory_and_the_fetch_command(self):
         dirs = [("4.5\\extensions\\user_default\\mmd_tools", os.path.join(TMP, "ext", "mmd_tools")),
@@ -1039,10 +1039,10 @@ class BlenderIsAnInputNotAPrerequisiteTest(unittest.TestCase):
         self.assertIn("blender.exe", reason, "the skip reason has to name which copy of Blender")
         self.assertIn("mmd_tools could not be enabled", reason, "the reason has to carry the dumper own conclusion (which module names it tried)")
         self.assertIn(dsh_root.render(dirs, exists=os.path.isdir), reason,
-                      "找不到 mmd_tools 时要把找过的扩展目录逐条列出来：%s" % reason)
+                      "when mmd_tools is not found it must list the extension directories it looked for, line by line: %s" % reason)
         self.assertIn(FETCH_COMMAND, reason, "the skip reason has to carry the fetch-back command")
         real = mmd_tools_extension_dirs()
-        print("[t74] 这台机器上 %%APPDATA%% 下的扩展目录候选 %d 条：%s"
+        print("[t74] %d extension directory candidates under %%APPDATA%% on this machine: %s"
               % (len(real), dsh_root.render(real, exists=os.path.isdir)))
 
 

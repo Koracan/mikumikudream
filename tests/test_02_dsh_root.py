@@ -67,7 +67,7 @@ def first_automatic(cands):
     for label, path in cands:
         if not label.startswith("$"):
             return label, path
-    raise AssertionError("候选表里一条自动候选都没有：%r" % (cands,))
+    raise AssertionError("the candidate list carries no automatic candidate at all: %r" % (cands,))
 
 
 def build_tree(base):
@@ -136,14 +136,14 @@ class WorktreeOutsideTheRepositoryTest(unittest.TestCase):
                 main_path = os.path.join(self.main, ".dsh", *by_name[name])
                 anchor_path = os.path.join(self.wt, ".dsh", *by_name[name])
                 self.assertIn(main_path, text, "the message of %s does not carry the main-checkout candidate: %s" % (name, text))
-                self.assertIn(anchor_path, text, "%s 的消息里没有 anchor 那条候选：%s" % (name, text))
+                self.assertIn(anchor_path, text, "the message of %s does not carry the anchor candidate: %s" % (name, text))
                 self.assertLess(text.index(main_path), text.index(anchor_path),
-                                "%s 的消息里主检出必须排在 anchor 前面：%s" % (name, text))
+                                "in the message of %s the main checkout must come before the anchor: %s" % (name, text))
             for name, parts in RESOURCES:
                 cands = dsh_root.candidates(parts, anchor=self.wt)
                 label, path = first_automatic(cands)
                 self.assertEqual(path, os.path.join(self.main, ".dsh", *parts),
-                                 "%s 的第一自动候选必须是主检出" % name)
+                                 "the first automatic candidate of %s must be the main checkout" % name)
                 self.assertIn("main checkout", label)
 
     def test_the_explicit_override_still_beats_the_main_checkout_candidate(self):
@@ -309,15 +309,15 @@ class TheGitStepIsRobustTest(unittest.TestCase):
 class TheRealLayoutPutsTheMainCheckoutFirstTest(unittest.TestCase):
     def test_the_main_checkout_of_this_tree_resolves(self):
         main, why = dsh_root.main_checkout(ROOT)
-        self.assertIsNotNone(main, "本机这棵树必须解析出主检出（%s）" % why)
+        self.assertIsNotNone(main, "this tree must resolve a main checkout on this machine (%s)" % why)
         self.assertTrue(os.path.isdir(os.path.join(main, ".git")),
-                        "主检出根的 .git 必须是**目录**（worktree 里它是文件，主检出里是目录）：%s"
+                        "the .git of the main checkout root must be a **directory** (it is a file in a worktree, a directory in the main checkout): %s"
                         % main)
 
     def test_the_first_automatic_candidate_is_that_main_checkout(self):
         main, why = dsh_root.main_checkout(ROOT)
         if main is None:                       # pragma: no cover
-            self.fail("拿不到主检出：%s" % why)
+            self.fail("cannot get the main checkout: %s" % why)
         for name, parts in RESOURCES:
             label, path = first_automatic(dsh_root.candidates(parts, anchor=ROOT))
             self.assertEqual(path, os.path.join(main, ".dsh", *parts), name)
