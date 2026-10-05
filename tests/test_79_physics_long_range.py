@@ -187,12 +187,12 @@ class LongRangeTest(unittest.TestCase):
               % (CONTROL_END, CONTROL_PREROLL, len(result["violations"]), result["measured"], worst_deg,
                  result["worst"]["joint"]["name"], result["worst"]["frame"]))
         self.assertGreater(len(result["violations"]), 0,
-                           "已知更差的那一跑居然一个越界样本都没有 ⇒ 读数空转")
+                           "the run that is known to be worse has not one out-of-range sample => the reading is vacuous")
         self.assertGreater(worst_deg, t73.ANGLE_ALLOWANCE_DEG,
                            "已知更差的那一跑的最坏值 %.3f 度落在 %.0f 度容许量内 ⇒ 读数没有分辨力"
                            % (worst_deg, t73.ANGLE_ALLOWANCE_DEG))
         self.assertLess(result["measured"], self.result["measured"],
-                        "自证那一跑比主判据还长，它证明不了短窗也能红")
+                        "the self-proving run is longer than the main criterion, so it cannot prove that the short window goes red too")
         with self.assertRaises(AssertionError):
             # 同一套读数在**主判据**的窗上必须落在容许量外（今天 96 度 > 15 度），
             # 所以下面这一条"最坏值 <= 容许量"的断言在主窗上应该红：这就是红臂的方向。

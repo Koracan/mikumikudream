@@ -341,7 +341,7 @@ class ObservationClassifierTest(unittest.TestCase):
         self.assertEqual(verdicts, [VERDICT_ABSENT, VERDICT_UNREADABLE, VERDICT_UNREADABLE,
                                     VERDICT_NOT_FINAL, VERDICT_FINAL, VERDICT_UNREADABLE,
                                     VERDICT_FINAL],
-                         "把「这一刻读不到」判成了「读到了半成品」（或反过来），判决就会随机器负载翻转")
+                         "if it judges cannot-be-read-at-this-instant as a half-written-product-was-read (or the other way round), the verdict flips with the machine load")
 
     def test_the_tally_keeps_unreadable_out_of_the_not_final_states(self):
         account = tally_observations(self.constructed(), self.FINAL_SHA)
@@ -358,7 +358,7 @@ class ObservationClassifierTest(unittest.TestCase):
         forever = [(float(index), (OBSERVED_UNREADABLE, self.DENIED))
                    for index in range(UNREADABLE_LIMIT + 1)]
         self.assertIn("产物长时间读不回来", unreadable_excuse(**unreadable_account(forever)))
-        self.assertEqual(unreadable_excuse(1, 1), "", "一两次瞬时读不到不许把这条判据变红")
+        self.assertEqual(unreadable_excuse(1, 1), "", "one or two instants of unreadability must not turn this criterion red")
 
     def test_a_long_run_of_unreadable_is_red_even_below_the_total_limit(self):
         stuck = [(float(index), (OBSERVED_UNREADABLE, self.DENIED))

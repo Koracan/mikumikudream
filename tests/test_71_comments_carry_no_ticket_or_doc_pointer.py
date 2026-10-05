@@ -126,11 +126,11 @@ class NoCommentInTheSourceNamesATicketADocOrAnAdrTest(unittest.TestCase):
         anchor = "void MainWindow::run_named_action(const QString& name) {"
         self.assertIn(anchor, text, "反证的锚点不在 %s 里" % path)
         self.assertEqual(comment_markers(text), [],
-                         "控制组（没动过的文件）本来就红：这条判据没有分辨力")
+                         "the control group (the untouched file) is red to begin with: this criterion has no resolving power")
         patched = text.replace(anchor, anchor + "   // 票 99", 1)
         expected_line = text.count("\n", 0, text.find(anchor)) + 1
         self.assertEqual(comment_markers(patched), [(expected_line, "票 99")],
-                         "往真实文件的行尾注释里塞回票号，判据没点名")
+                         "after putting a ticket number back into the end-of-line comment of a real file the criterion named nothing")
 
     def test_the_scan_covered_every_source_file(self):
         files = source_files(ROOT)

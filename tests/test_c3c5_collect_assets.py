@@ -363,18 +363,18 @@ class NewCollectAssetsTest(unittest.TestCase):
         self.assertIn("肘", names)
         records = vertex_records(os.path.join(FIXTURES, "sdef-skin.pmx"))
         sdef = [r for r in records if r["type"] == 3]
-        self.assertEqual(len(sdef), 1, "恰好一个 SDEF 顶点（其余 23 个是 BDEF1/2/4）")
+        self.assertEqual(len(sdef), 1, "exactly one SDEF vertex (the other 23 are BDEF1/2/4)")
         vertex22 = records[22]
         vertex21 = records[21]
-        self.assertEqual(vertex22["type"], 3, "顶点 22 的类型字节必须是 3（SDEF）")
-        self.assertEqual(vertex21["type"], 1, "顶点 21 的类型字节必须是 1（BDEF2，SDEF 的孪生对照）")
-        self.assertEqual(vertex21["position"], vertex22["position"], "孪生顶点的静置位置必须逐位相同")
-        self.assertEqual(vertex21["bones"], vertex22["bones"], "孪生顶点的骨必须相同")
-        self.assertEqual(vertex21["weights"], vertex22["weights"], "孪生顶点的权重必须相同")
-        self.assertEqual([round(v, 6) for v in vertex22["sdef"]["c"]], [0.5, 1.0, 0.0], "C = 肘 的静置原点")
+        self.assertEqual(vertex22["type"], 3, "the type byte of vertex 22 must be 3 (SDEF)")
+        self.assertEqual(vertex21["type"], 1, "the type byte of vertex 21 must be 1 (BDEF2, the twin control of the SDEF)")
+        self.assertEqual(vertex21["position"], vertex22["position"], "the rest positions of the twin vertices must be bit for bit identical")
+        self.assertEqual(vertex21["bones"], vertex22["bones"], "the bones of the twin vertices must be the same")
+        self.assertEqual(vertex21["weights"], vertex22["weights"], "the weights of the twin vertices must be the same")
+        self.assertEqual([round(v, 6) for v in vertex22["sdef"]["c"]], [0.5, 1.0, 0.0], "C = the rest origin of 肘")
         want = struct.unpack("<3f", struct.pack("<3f", 0.35, 1.0, 0.0))
-        self.assertEqual(vertex22["sdef"]["r0"], want, "R0 = 顶点静置位置")
-        self.assertEqual(vertex22["sdef"]["r1"], want, "R1 = 顶点静置位置")
+        self.assertEqual(vertex22["sdef"]["r0"], want, "R0 = the rest position of the vertex")
+        self.assertEqual(vertex22["sdef"]["r1"], want, "R1 = the rest position of the vertex")
 
     def test_append_translate_isolates_the_translation_append_bit(self):
         walker = PmxWalker(read_bytes(os.path.join(FIXTURES, "append-translate.pmx")),
@@ -387,8 +387,8 @@ class NewCollectAssetsTest(unittest.TestCase):
             self.assertEqual(bone["append"][1], ratio, name + " 的付与率")
         self.assertEqual(by_name["移動付与子1"]["append"][0], by_name["付与親"]["index"])
         control = by_name["対照"]
-        self.assertFalse(control["flags"] & 0x0300, "対照 骨不能有任何付与标记（内部负控）")
-        self.assertIsNone(control["append"], "対照 骨的付与字段根本不该被写出")
+        self.assertFalse(control["flags"] & 0x0300, "the control bone must not carry any 付与 marker at all (internal negative control)")
+        self.assertIsNone(control["append"], "the 付与 field of the control bone must not be written out at all")
 
     def test_deform_after_physics_bones_differ_only_by_that_bit(self):
         walker = PmxWalker(read_bytes(os.path.join(FIXTURES, "deform-after-physics.pmx")),
@@ -396,12 +396,12 @@ class NewCollectAssetsTest(unittest.TestCase):
         by_name = {bone["name"]: bone for bone in walker.bones}
         flagged = by_name["物理親あり"]
         plain = by_name["物理親なし"]
-        self.assertTrue(flagged["flags"] & 0x1000, "物理親あり 必须开 物理後変形（0x1000）")
-        self.assertFalse(plain["flags"] & 0x1000, "物理親なし 不能开 物理後変形")
-        self.assertEqual(flagged["flags"], plain["flags"] | 0x1000, "两根父骨的 flags 只许差 0x1000")
+        self.assertTrue(flagged["flags"] & 0x1000, "物理親あり must have 物理後変形 (0x1000) on")
+        self.assertFalse(plain["flags"] & 0x1000, "物理親なし must not have 物理後変形 on")
+        self.assertEqual(flagged["flags"], plain["flags"] | 0x1000, "the flags of the two parent bones may differ by 0x1000 and nothing else")
         modes = {body["name"]: body["mode"] for body in walker.rigid_bodies}
-        self.assertEqual(modes["剛体あり"], 2, "被标记的骨必须由模式 2（物理演算+ボーン位置合わせ）驱动")
-        self.assertEqual(modes["剛体なし"], 2, "对照骨也必须由模式 2 驱动")
+        self.assertEqual(modes["剛体あり"], 2, "the flagged bone must be driven by mode 2 (physics solve + ボーン位置合わせ)")
+        self.assertEqual(modes["剛体なし"], 2, "the control bone must be driven by mode 2 as well")
         self.assertEqual(walker.rigid_bodies[1]["group"], 1)
         self.assertEqual(walker.rigid_bodies[2]["group"], 2)
         self.assertEqual(walker.rigid_bodies[1]["mask"], 0x0001)
@@ -412,23 +412,23 @@ class NewCollectAssetsTest(unittest.TestCase):
     def test_ik_toggle_pair_differs_only_in_the_ik_section(self):
         start_on, frames_on, bytes_on = vmd_ik_section(os.path.join(FIXTURES, "ik-toggle-on.vmd"))
         start_off, frames_off, bytes_off = vmd_ik_section(os.path.join(FIXTURES, "ik-toggle-off.vmd"))
-        self.assertEqual(start_on, start_off, "两份的 IK 段必须落在同一个偏移")
-        self.assertEqual(len(bytes_on), len(bytes_off), "两份必须等长")
+        self.assertEqual(start_on, start_off, "the IK sections of the two must land at the same offset")
+        self.assertEqual(len(bytes_on), len(bytes_off), "the two must have the same length")
         self.assertEqual(bytes_on[:start_on], bytes_off[:start_on],
-                         "IK 段之前的字节必须逐字节相同（骨键/形态/相机/光照/自阴影）")
-        self.assertNotEqual(bytes_on[start_on:], bytes_off[start_on:], "IK 段必须真的不同")
+                         "the bytes before the IK section must be byte for byte identical (bone keys/morph/camera/lighting/self-shadow)")
+        self.assertNotEqual(bytes_on[start_on:], bytes_off[start_on:], "the IK sections must really differ")
         for frame in frames_on:
             self.assertEqual([entry[1] for entry in frame["enables"]], [1] * len(frame["enables"]),
-                             "ik-toggle-on 必须全程 enabled=1")
+                             "ik-toggle-on must be enabled=1 for the whole run")
         for frame in frames_off:
             self.assertEqual([entry[1] for entry in frame["enables"]], [0] * len(frame["enables"]),
-                             "ik-toggle-off 必须全程 enabled=0")
+                             "ik-toggle-off must be enabled=0 for the whole run")
         self.assertEqual([frame["frame"] for frame in frames_on],
                          [frame["frame"] for frame in frames_off])
         self.assertEqual([entry[0] for entry in frames_on[0]["enables"]],
                          [entry[0] for entry in frames_off[0]["enables"]])
         self.assertTrue(frames_on and frames_on[0]["enables"][0][0],
-                        "IK 骨名必须是非空的 PMX 原名（否则 IK 完全不会被应用）")
+                        "the IK bone name must be a non-empty original PMX name (otherwise the IK is never applied at all)")
 
     def test_pendulum_pair_differs_only_by_the_joint(self):
         tilt = PmxWalker(read_bytes(os.path.join(FIXTURES, "pendulum-tilt.pmx")), "pendulum-tilt.pmx")
@@ -442,10 +442,10 @@ class NewCollectAssetsTest(unittest.TestCase):
         for a, b in zip(tilt.rigid_bodies, free.rigid_bodies):
             self.assertEqual((a["name"], a["bone"], a["mode"], a["mass"], a["position"]),
                              (b["name"], b["bone"], b["mode"], b["mass"], b["position"]))
-        self.assertEqual(len(tilt.joints), 1, "pendulum-tilt 必须有那个 P2P 关节")
-        self.assertEqual(tilt.joints[0]["type"], 2, "P2P = 关节类型字节 2")
+        self.assertEqual(len(tilt.joints), 1, "pendulum-tilt must have that P2P joint")
+        self.assertEqual(tilt.joints[0]["type"], 2, "P2P = joint type byte 2")
         self.assertEqual((tilt.joints[0]["rigidbody_a"], tilt.joints[0]["rigidbody_b"]), (0, 1))
-        self.assertEqual(len(free.joints), 0, "pendulum-free 必须没有关节（唯一差别）")
+        self.assertEqual(len(free.joints), 0, "pendulum-free must have no joint (that is the only difference)")
         rod = next(b for b in tilt.bones if b["name"] == "棒")
         pivot = next(b for b in tilt.bones if b["name"] == "支点")
         self.assertAlmostEqual(rod["position"][1], pivot["position"][1], places=6)
@@ -470,7 +470,7 @@ class NewCollectAssetsTest(unittest.TestCase):
 
     def test_our_reader_accepts_every_new_file(self):
         if not os.path.isfile(MMDM):
-            self.skipTest("mmdm.exe 不存在（需要先构建）")
+            self.skipTest("mmdm.exe does not exist (it has to be built first)")
         partners = {"append-translate.pmx": "append-translate.vmd",
                         "deform-after-physics.pmx": "deform-after-physics.vmd",
                         "sdef-skin.pmx": "sdef-skin.vmd",

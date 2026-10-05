@@ -139,10 +139,10 @@ class CleanIkTruthCensusTest(unittest.TestCase):
     def test_the_two_new_samples_are_recorded_and_pass_the_reader_gate(self):
         problems, checked, files = oc.check_all_provenances(ORACLE, FIXTURES)
         self.assertEqual(problems, [], "读侧门槛报问题了：\n  " + "\n  ".join(problems))
-        self.assertGreater(checked, 0, "一条 provenance 记录都没检查到 ⇒ 这条断言是空的")
+        self.assertGreater(checked, 0, "not one provenance record was examined => this assertion is vacuous")
         self.assertEqual(files, len(oc.iter_provenance_files(ORACLE)))
         checked_dirs = {os.path.basename(os.path.dirname(path)) for path in oc.iter_provenance_files(ORACLE)}
-        self.assertTrue(set(CLEAN_IK) <= checked_dirs, "票 28 的两份必须在被检查的 provenance 里")
+        self.assertTrue(set(CLEAN_IK) <= checked_dirs, "the two of ticket 28 must be among the provenance records examined")
 
     def test_the_census_matches_the_directory_and_the_bytes(self):
         status = oc.load_json(os.path.join(ORACLE, "status.json"))
@@ -152,14 +152,14 @@ class CleanIkTruthCensusTest(unittest.TestCase):
         print("[CENSUS] 骨骼级 %d 份、共 %d 样本；顶点级 %d 次；实际记账目录 %d 个"
               % (len(bone), sum(entry["samples"] for entry in bone),
                  len(status["collected_vertex_samples"]), len(oc.iter_provenance_files(ORACLE))))
-        self.assertEqual(len(bone), BONE_SAMPLES_AFTER_T58, "骨骼级份数变了：先说清为什么，再改这条")
+        self.assertEqual(len(bone), BONE_SAMPLES_AFTER_T58, "the bone-level count changed: say why first, then change this")
         self.assertEqual(sum(entry["samples"] for entry in bone), BONE_SAMPLE_ROWS_AFTER_T58)
         for run in CLEAN_IK:
             self.assertIn(run, {entry["sample"] for entry in bone}, "票 28 的 %s 没进 status.json" % run)
 
     def test_a_wrong_census_is_caught(self):
         status = oc.load_json(os.path.join(ORACLE, "status.json"))
-        self.assertEqual(census_problems(ORACLE, status), [], "正对照：真文件必须干净")
+        self.assertEqual(census_problems(ORACLE, status), [], "the positive control: the real file must be clean")
 
         def with_ikoff_entry_changed(**changes):
             copy = json.loads(json.dumps(status))
@@ -255,11 +255,11 @@ class CleanIkTruthShapeTest(unittest.TestCase):
 
     def test_a_v2_upgrade_of_a_v1_file_is_caught(self):
         provenance = oc.load_json(os.path.join(ORACLE, "ikon-nocam", "provenance.json"))
-        self.assertEqual(oc.check_provenance_schema(provenance, source="ikon-nocam"), [], "正对照必须干净")
+        self.assertEqual(oc.check_provenance_schema(provenance, source="ikon-nocam"), [], "the positive control must be clean")
         upgraded = json.loads(json.dumps(provenance))
         upgraded["schema"] = oc.PROVENANCE_SCHEMA_V2
         problems = oc.check_provenance_schema(upgraded, source="ikon-nocam(升版)")
-        self.assertTrue(problems, "把 /1 升成 /2 却没报问题 ⇒ 这条纪律没人守")
+        self.assertTrue(problems, "promoting /1 to /2 reported no problem => nobody keeps this discipline")
         self.assertIn("switches", " ".join(problems))
 
 
@@ -291,7 +291,7 @@ class CleanIkTruthPinTest(unittest.TestCase):
             for run, info in CLEAN_IK.items():
                 provenance = oc.load_json(os.path.join(ORACLE, run, "provenance.json"))
                 self.assertEqual(oc.check_provenance_pins(provenance, grown, source=run), [],
-                                 "先决条件：逐字节拷贝出来的样机根必须干净")
+                                 "precondition: the sample root copied byte for byte must be clean")
                 target = os.path.join(grown, info["motion_fixture"])
                 with open(target, "rb") as handle:
                     blob = bytearray(handle.read())
@@ -315,7 +315,7 @@ class CleanIkTruthIngestEditTest(unittest.TestCase):
                              "%s：把 motion.path 换回来、删掉 ingest 块之后必须逐字节等于采集当时那份" % run)
             with open(path, "rb") as handle:
                 self.assertNotEqual(handle.read(), reconstructed,
-                                    "入库副本与源形状相同 ⇒ 那句「只改了一处」是废的（根本就没改？）")
+                                    "the committed copy has the same shape as the source => the only-one-thing-was-changed line is worthless (was nothing changed at all?)")
             self.assertIn("collect2/%s" % run, ingest["ingested_from"], run)
             self.assertIn("ik-toggle-", ingest["motion_path_rewritten_to_basename"], run)
             self.assertEqual(ingest["ticket"], "28", run)
@@ -324,11 +324,11 @@ class CleanIkTruthIngestEditTest(unittest.TestCase):
         provenance = oc.load_json(os.path.join(ORACLE, "ikoff-nocam", "provenance.json"))
         source_sha = CLEAN_IK["ikoff-nocam"]["source_provenance_sha256"]
         self.assertEqual(sha256_of_bytes(reconstruct_source_provenance(provenance)), source_sha,
-                         "正对照必须对得上")
+                         "the positive control has to add up")
         tampered = json.loads(json.dumps(provenance))
         tampered["samples"] = 187
         self.assertNotEqual(sha256_of_bytes(reconstruct_source_provenance(tampered)), source_sha,
-                            "悄悄改了 samples 却还能还原成源字节 ⇒ 这条核对是废的")
+                            "samples was quietly changed and it still reduces back to the source bytes => this check is worthless")
 
     def test_when_the_ground_site_is_here_the_ingested_bytes_equal_it(self):
         for run, info in CLEAN_IK.items():
@@ -370,12 +370,12 @@ class CleanIkTruthSemanticsTest(unittest.TestCase):
         x, y, z = mutated["左ひざ"][15]
         mutated["左ひざ"][15] = (x, y + 0.001, z)
         self.assertEqual(len(set(mutated["左ひざ"].values())), 2,
-                         "改了 1 帧却没破「恒等」⇒ 这条断言是废的")
+                         "one frame was changed and the identity did not break => this assertion is worthless")
 
     def test_ik_on_moves_the_knee(self):
         rows = load_rows(os.path.join(ORACLE, "ikon-nocam", "oracle.jsonl"))
         points = positions_by_bone(rows)
-        self.assertEqual(len(set(points["左ひざ"].values())), 31, "31 帧应当每帧一个不同的位置")
+        self.assertEqual(len(set(points["左ひざ"].values())), 31, "the 31 frames must have a different position on every frame")
         self.assertAlmostEqual(max_displacement(points["左ひざ"]), IKON_KNEE_MAX_DISPLACEMENT, places=6)
         self.assertEqual(len(set(points["左足"].values())), 1)
         self.assertEqual(max_displacement(points["左足"]), 0.0)
@@ -388,7 +388,7 @@ class CleanIkTruthSemanticsTest(unittest.TestCase):
         x, y, z = mutated["左ひざ"][argmax]
         mutated["左ひざ"][argmax] = (x, y + 0.01, z)
         self.assertNotAlmostEqual(max_displacement(mutated["左ひざ"]), IKON_KNEE_MAX_DISPLACEMENT, places=6,
-                                  msg="把峰值那一帧挪了 0.01 却还是同一个最大位移 ⇒ 这条断言是废的")
+                                  msg="moving the peak frame by 0.01 still gives the same maximum displacement => this assertion is worthless")
 
 
 if __name__ == "__main__":

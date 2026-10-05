@@ -168,9 +168,9 @@ class CollapseReproducesTheTwelveSamplesTest(unittest.TestCase):
                    if not os.path.isfile(os.path.join(FIXTURES, name + ".vmd"))
                    or not os.path.isfile(os.path.join(FIXTURES, name + ".pmx"))]
         self.assertEqual(missing, [], "票面的 12 份样机缺了文件：%s" % missing)
-        self.assertEqual(len(SAMPLES), 12, "票面的普查表就是 12 份")
+        self.assertEqual(len(SAMPLES), 12, "the census table of the ticket holds exactly 12")
         for name in PREVIOUSLY_REFUSED:
-            self.assertIn(name, SAMPLES, "票 08 被拒的那三份必须在清单里（否则只是「9 份碰巧」）")
+            self.assertIn(name, SAMPLES, "the three that ticket 08 refused must be in the manifest (otherwise it is only '9 by coincidence')")
 
     def test_every_sample_collapses_to_its_own_bytes(self):
         for name in SAMPLES:
@@ -217,11 +217,11 @@ class FileLevelRoundTripTest(unittest.TestCase):
 
     def test_the_real_mmd_product_is_byte_for_byte(self):
         source = mmd_authored(*CAM_AUTHORED_REL)
-        self.assertEqual(sha256_of(source), CAM_AUTHORED_SHA, "外部产物被改动过：先确认还是那次 MMD v9.32 的产物")
+        self.assertEqual(sha256_of(source), CAM_AUTHORED_SHA, "the external product has been changed: first confirm that it is still the product of that MMD v9.32 run")
         roundtrip = os.path.join(WORK + "-selftest", "cam-authored.vmd.roundtrip.vmd")
         self.assertTrue(os.path.isfile(roundtrip), "自检没有把重编码结果落到盘上：%s" % roundtrip)
         source_bytes, roundtrip_bytes = read_bytes(source), read_bytes(roundtrip)
-        self.assertEqual(len(source_bytes), 416, "这份产物是 416 字节（30+20+4 计数 + 5*61 相机 + 灯光/自阴影/表示枠）")
+        self.assertEqual(len(source_bytes), 416, "this product is 416 bytes (30+20+4 counts + 5*61 camera + lamp/self-shadow/show-frame)")
         self.assertEqual(source_bytes, roundtrip_bytes,
                          "整文件必须逐字节相同：源 %s / 写回 %s\n源 sha256   = %s\n写回 sha256 = %s"
                          % (len(source_bytes), len(roundtrip_bytes), sha256_of(source), sha256_of(roundtrip)))
@@ -231,10 +231,10 @@ class FileLevelRoundTripTest(unittest.TestCase):
     def test_the_camera_key_order_survives(self):
         source = mmd_authored(*CAM_AUTHORED_REL)
         self.assertEqual(camera_frames(read_bytes(source)), [0, 15, 7, 26, 30],
-                         "前提变了：这份产物在文件里是乱序的（0,15,7,26,30）—— 要重新解释这个用例")
+                         "the premise changed: in the file this product is out of order (0,15,7,26,30) -- this case has to be reinterpreted")
         roundtrip = os.path.join(WORK + "-selftest", "cam-authored.vmd.roundtrip.vmd")
         self.assertEqual(camera_frames(read_bytes(roundtrip)), [0, 15, 7, 26, 30],
-                         "写回的相机键必须保持文件里的顺序（升序化 = 票 23 的缺陷本身）")
+                         "the camera keys written back must keep the order of the file (sorting them is the very defect of ticket 23)")
 
 
 class HandmadeWorstCaseTest(unittest.TestCase):
@@ -253,9 +253,9 @@ class HandmadeWorstCaseTest(unittest.TestCase):
 
     def test_the_sample_has_discriminating_power(self):
         frames = [30, 0, 15, 0]
-        self.assertNotEqual(frames, sorted(frames), "帧号顺序与文件顺序必须不同（否则这份样机抓不到东西）")
-        self.assertEqual(sorted(frames), [0, 0, 15, 30], "范围 0..30，两条轨道各两个键")
-        self.assertEqual(len(self.bytes), 30 + 20 + 4 + 4 * 111 + 20, "手写的字节数 = 头 54 + 4 条骨记录 + 5 个空段计数")
+        self.assertNotEqual(frames, sorted(frames), "the frame order must differ from the file order (otherwise this sample catches nothing)")
+        self.assertEqual(sorted(frames), [0, 0, 15, 30], "range 0..30, two keys on each of the two tracks")
+        self.assertEqual(len(self.bytes), 30 + 20 + 4 + 4 * 111 + 20, "the hand-computed byte count = header 54 + 4 bone records + 5 empty-section counts")
 
     def test_read_then_write_is_byte_for_byte(self):
         self.assertEqual(self.proc.returncode, 0, "mmdm_io_selftest 红了：\n" + self.proc.stdout[-3000:])
@@ -263,9 +263,9 @@ class HandmadeWorstCaseTest(unittest.TestCase):
         self.assertIn("worst-case.vmd: file level read then write is byte for byte", self.proc.stdout)
         self.assertIn("worst-case.vmd: the internal motion keeps the file's bone record order", self.proc.stdout)
         self.assertIn("棒@30 棒@0 支点@15 支点@0", self.proc.stdout,
-                      "内部动作模型里的骨键顺序必须就是文件顺序（排序后会变成 支点@0 棒@0 支点@15 棒@30）")
+                      "the bone key order in the internal motion model must be the order of the file (after sorting it becomes 支点@0 棒@0 支点@15 棒@30)")
         roundtrip = os.path.join(WORK + "-worst", "worst-case.vmd.roundtrip.vmd")
-        self.assertEqual(read_bytes(roundtrip), self.bytes, "文件级读->写必须逐字节相同")
+        self.assertEqual(read_bytes(roundtrip), self.bytes, "the file-level read->write must be byte for byte identical")
 
         output = os.path.join(WORK + "-worst", "worst-case.collapsed.vmd")
         proc = run_mmdm("collapse", "--model", WORST_CASE_MODEL, "--motion", self.path, "--output", output)
@@ -300,7 +300,7 @@ class TheJudgementWasNotRelaxedTest(unittest.TestCase):
         self.assertIn("collapse.baseline:", proc.stdout)
         self.assertIn("identical=true", proc.stdout)
         source = read_bytes(self.interleaved_path)
-        self.assertEqual(read_bytes(output), source, "交错轨道的源文件必须逐字节交还")
+        self.assertEqual(read_bytes(output), source, "the source file of the interleaved tracks must be handed back byte for byte")
         print("[INFO] interleaved.vmd %d bytes: collapse rc=0 cmp=identical sha256=%s"
               % (len(source), sha256_of(output)))
 
@@ -324,7 +324,7 @@ class TheJudgementWasNotRelaxedTest(unittest.TestCase):
         for line in text.splitlines():
             if "source_not_reproducible" in line:
                 print("[INFO] " + line.strip()[:400])
-        self.assertFalse(os.path.isfile(output), "拒绝时不许留下半成品输出")
+        self.assertFalse(os.path.isfile(output), "a refusal must not leave a half-finished output behind")
 
 
     def test_the_self_check_still_reports_what_it_cannot_reproduce(self):
@@ -336,10 +336,10 @@ class TheJudgementWasNotRelaxedTest(unittest.TestCase):
         proc = subprocess.run([IO_SELFTEST, out_dir, self.visible_path], capture_output=True, text=True,
                               encoding="utf-8", errors="replace", timeout=900)
         text = proc.stdout + proc.stderr
-        self.assertNotEqual(proc.returncode, 0, "装不下的文件被当成逐字节可复现了（自检没有牙）")
+        self.assertNotEqual(proc.returncode, 0, "a file that cannot hold it was taken for byte-for-byte reproducible (the self-check has no teeth)")
         self.assertIn("[FAIL]", text)
         self.assertIn("the read side's own re-encode check has nothing to report", text)
-        self.assertIn("first difference is at byte", text, "报错必须点名首差偏移")
+        self.assertIn("first difference is at byte", text, "the error message must name the first differing offset")
         self.assertIn("NOT byte for byte here", text)
         for line in text.splitlines():
             if "[FAIL]" in line and "ik-visible" in line:

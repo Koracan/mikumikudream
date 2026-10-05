@@ -60,19 +60,19 @@ def read_jsonl(path):
 class TheModelIsRequiredNotSkippedTest(unittest.TestCase):
     def test_the_missing_asset_error_is_a_failure_not_a_skip(self):
         self.assertTrue(issubclass(gt.RequiredAssetMissing, AssertionError),
-                        "缺资产必须是 AssertionError（一条失败），不是某种警告")
+                        "a missing asset must be an AssertionError (one failure), not some kind of warning")
         self.assertFalse(issubclass(gt.RequiredAssetMissing, unittest.SkipTest),
-                         "缺资产**不许**是 SkipTest —— 那就是 skip 了，而这一条被明令禁止")
+                         "a missing asset **must not** be a SkipTest -- that would be a skip, and this one is forbidden by name")
 
     def test_explicit_directory_that_is_wrong_turns_red_and_does_not_fall_through(self):
         import unittest.mock as mock
         with mock.patch.dict(os.environ, {"MMDM_TDA_DIR": tmp_path("definitely-not-here")}):
             self.assertIsNone(gt.miku_path(),
-                              "显式指定的目录里没有 miku.pmx 时，miku_path() 必须返回 None（不回落）")
+                              "when there is no miku.pmx in the explicitly given directory, miku_path() must return None (no fallback)")
             with self.assertRaises(gt.RequiredAssetMissing) as ctx:
                 gt.require_miku()
             message = str(ctx.exception)
-            self.assertIn(gt.MIKU_DOWNLOAD_URL, message, "红的话里必须有下载地址")
+            self.assertIn(gt.MIKU_DOWNLOAD_URL, message, "the red text must carry the download address")
             self.assertIn("explicitly given but not there", message)
             self.assertIn("MMDM_TDA_DIR", message)
 
@@ -97,7 +97,7 @@ class TheModelIsRequiredNotSkippedTest(unittest.TestCase):
             self.assertIn(gt.MIKU_DOWNLOAD_URL, message)
             self.assertIn("how to complete it", message)
             self.assertIn("why it is not in the repository", message)
-            self.assertGreaterEqual(message.count("->"), 1, "必须列出找过的候选")
+            self.assertGreaterEqual(message.count("->"), 1, "it must list the candidates it looked at")
             self.assertIn("miku.pmx", message)
         finally:
             os.environ.update(saved)
@@ -126,7 +126,7 @@ class TheFullCharacterModelLoadsTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         line = next((l for l in done.stdout.splitlines() if "| PMX" in l or "| PMD" in l), "")
         self.assertTrue(line, "inspect 没打出身份行：\n" + done.stdout)
-        self.assertIn(EXPECTED_NAME, line, "拿到的不是这份用例（名字对不上）")
+        self.assertIn(EXPECTED_NAME, line, "what came back is not this case (the name does not match)")
         for label, value in (("vertices", EXPECTED_VERTICES), ("bones", EXPECTED_BONES),
                              ("morphs", EXPECTED_MORPHS), ("rigid bodies", EXPECTED_RIGID_BODIES),
                              ("joints", EXPECTED_JOINTS), ("materials", EXPECTED_MATERIALS),
@@ -141,9 +141,9 @@ class TheFullCharacterModelLoadsTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         rows = read_jsonl(out)
         self.assertEqual(len(rows), EXPECTED_BONES, "静止姿应当正好 %d 条骨样本" % EXPECTED_BONES)
-        self.assertEqual(len({r["bone"] for r in rows}), EXPECTED_BONES, "有重名或被丢掉的骨")
+        self.assertEqual(len({r["bone"] for r in rows}), EXPECTED_BONES, "there are duplicate or dropped bones")
         self.assertEqual(sorted(r["idx"] for r in rows), list(range(EXPECTED_BONES)),
-                         "骨的下标必须连续覆盖 0..205")
+                         "the bone indices must cover 0..205 contiguously")
         for row in rows:
             self.assertEqual(len(row["m"]), 16, row["bone"])
             self.assertTrue(all(math.isfinite(x) for x in row["m"]),
@@ -173,7 +173,7 @@ class TheFullCharacterModelLoadsTest(unittest.TestCase):
         frames = read_jsonl(verts)
         self.assertEqual(len(frames), 1)
         self.assertEqual(frames[0]["count"], EXPECTED_VERTICES,
-                         "蒙皮产出的顶点数必须等于模型的顶点数（少一个都算漏蒙皮）")
+                         "the vertex count the skinning produces must equal the vertex count of the model (one short already means a dropped skinning)")
         self.assertEqual(len(frames[0]["v"]), EXPECTED_VERTICES)
         for point in frames[0]["v"][:64]:
             self.assertEqual(len(point), 3)
@@ -187,7 +187,7 @@ class TheFullCharacterModelLoadsTest(unittest.TestCase):
         rows = read_jsonl(out)
         frames = sorted({r["frame"] for r in rows})
         self.assertEqual(frames[0], 0)
-        self.assertEqual(len(frames), 31, "0..30 应当是 31 帧")
+        self.assertEqual(len(frames), 31, "0..30 must be 31 frames")
         self.assertEqual(len(rows), 31 * EXPECTED_BONES)
         self.assertTrue(all(math.isfinite(x) for r in rows for x in r["m"]))
         rest = {r["bone"]: r["m"] for r in rows if r["frame"] == 0}

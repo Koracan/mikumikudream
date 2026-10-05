@@ -64,11 +64,11 @@ class TheManifestAndLayoutTest(unittest.TestCase):
     def test_the_zip_has_exactly_one_top_level_directory(self):
         with zipfile.ZipFile(self.zip) as archive:
             names = archive.namelist()
-        self.assertTrue(names, "空 zip")
+        self.assertTrue(names, "empty zip")
         tops = {name.split("/", 1)[0] for name in names}
         self.assertEqual(len(tops), 1, "zip 里必须只有一层目录：%r" % sorted(tops))
         self.assertEqual(tops.pop(), pack_portable.package_name(common.project_version()))
-        self.assertNotIn("manifest.json", names, "清单必须在那一层目录**里面**")
+        self.assertNotIn("manifest.json", names, "the manifest must be inside that directory level")
 
     def test_the_version_is_the_same_in_three_places(self):
         manifest = common.read_json(os.path.join(self.stage, common.MANIFEST_NAME))
@@ -82,7 +82,7 @@ class TheManifestAndLayoutTest(unittest.TestCase):
         for name in (common.GUI_PACKAGE_NAME, common.CLI_PACKAGE_NAME):
             self.assertTrue(os.path.isfile(os.path.join(self.stage, name)), name)
         self.assertEqual(dict(common.EXE_MAP)[common.GUI_BUILD_NAME], common.GUI_PACKAGE_NAME,
-                         "GUI 的构建名到包内名必须是一处映射（别在别处再拼一次）")
+                         "the build name of the GUI to its name inside the package has to be one single mapping (do not assemble it again somewhere else)")
 
     def test_the_cli_does_not_link_qt(self):
         qt_root = support.require_qt(self)
@@ -100,7 +100,7 @@ class TheManifestAndLayoutTest(unittest.TestCase):
         status = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True,
                                 text=True, encoding="utf-8", errors="replace", timeout=120)
         self.assertNotIn("build/dist", (status.stdout or "").replace("\\", "/"),
-                         "打包产物不许出现在 git status 里")
+                         "the packaged products must not show up in git status")
 
     def test_the_manifest_has_no_wall_clock_time(self):
         manifest = common.read_json(os.path.join(self.stage, common.MANIFEST_NAME))
@@ -109,7 +109,7 @@ class TheManifestAndLayoutTest(unittest.TestCase):
         for needle in ("generated_at", "build_time", "timestamp", "packed_at"):
             self.assertNotIn(needle, text, "清单里不许有 %r" % needle)
         self.assertIn(manifest["source"]["commit"], text,
-                      "清单记的是**源码提交**（可复现的一部分），不是打包时刻")
+                      "the manifest records the source commit (the reproducible part), not the moment of packaging")
         self.assertEqual(manifest["reproducible"]["zip_mtime"], "1980-01-01T00:00:00")
 
     def test_the_build_info_lives_outside_the_package(self):
@@ -153,9 +153,9 @@ class TheLicensesTravelWithThePackageTest(unittest.TestCase):
         self.assertEqual(rc, 0, "\n".join(lines))
         packaged = os.path.join(self.stage, "python", "LICENSE.txt")
         copy = os.path.join(self.stage, "licenses", "Python-PSF-LICENSE.txt")
-        self.assertTrue(os.path.isfile(packaged), "PSF-2.0 要求保留运行时自带的 LICENSE.txt")
+        self.assertTrue(os.path.isfile(packaged), "PSF-2.0 requires keeping the LICENSE.txt that ships with the runtime")
         self.assertEqual(common.sha256_file(packaged), common.sha256_file(copy),
-                         "licenses/ 里那份必须是**同一份**（不另抄）")
+                         "the one in licenses/ must be the very same file (not a second copy)")
 
     def test_the_qt_source_offer_is_present(self):
         offer = os.path.join(self.stage, "licenses", "Qt-SOURCE-OFFER.txt")
@@ -218,7 +218,7 @@ class TheZipIsByteReproducibleTest(unittest.TestCase):
             out = os.path.join(tmp, "touched.zip")
             digest = common.write_zip(zip_root(copy), out, manifest_paths(copy))
             self.assertEqual(digest, common.sha256_file(self.zip),
-                             "改了 mtime 就变了字节 ⇒ 「固定 mtime」没生效（打包脚本没管住 zip 的日期）")
+                             "changing the mtime changed the bytes => the fixed mtime did not take effect (the packaging script did not pin the zip dates)")
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
@@ -234,7 +234,7 @@ class TheZipIsByteReproducibleTest(unittest.TestCase):
             out = os.path.join(tmp, "flipped.zip")
             digest = common.write_zip(zip_root(copy), out, manifest_paths(copy))
             self.assertNotEqual(digest, common.sha256_file(self.zip),
-                                "改了一个字节而 zip 的哈希没变 ⇒ 判据看不见内容")
+                                "one byte was changed and the hash of the zip did not move => the criterion cannot see the content")
             rc, lines, _manifest = check_portable.check_tree(copy, dumpbin=False)
             blob = "\n".join(lines)
             self.assertEqual(rc, 2, blob)
@@ -324,14 +324,14 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
         self.assertGreater(os.path.getsize(os.path.join(self.outbox, baked)), 0)
 
     def test_the_run_read_nothing_from_the_repository(self):
-        self.assertTrue(os.path.isdir(self.outbox), "先跑烘焙")
+        self.assertTrue(os.path.isdir(self.outbox), "run the bake first")
         manifest_path = os.path.join(self.outbox, "manifest.json")
         if not os.path.isfile(manifest_path):
             self.test_a_full_bake_runs_on_inputs_brought_from_outside()
         with open(manifest_path, encoding="utf-8", errors="replace") as handle:
             text = handle.read()
         self.assertNotIn(ROOT.replace("\\", "/"), text.replace("\\", "/"),
-                         "烘焙清单里出现了仓库路径 ⇒ 它读了仓库里的东西")
+                         "a repository path showed up in the bake manifest => it read something out of the repository")
         self.assertIn(self.clean.replace("\\", "/").lower(),
                       text.replace("\\", "/").lower(),
                       "清单里的输入应当全部在干净区里：\n%s" % text[:600])
@@ -362,7 +362,7 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
         self.assertNotIn(ROOT.replace("\\", "/"), blob.replace("\\", "/"),
                          "窗口路径那条判据读了仓库里的东西：\n%s" % blob)
         self.assertTrue(os.path.isfile(os.path.join(work, "out", "window-path.project.json")),
-                        "「保存工程」那一项没有把文件写到包外的工作目录里")
+                        "the save-project entry did not write the file into the working directory outside the package")
         # 逐语言：包里每一种语言都要有一份 README，且那一节与**用这一种语言**读回来的菜单逐字相同。
         rc, more = check_portable.check_readmes(self.pkg)
         self.assertEqual(rc, 0, "\n".join(more))
@@ -399,7 +399,7 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
         self.assertTrue(os.path.isfile(shot), "没出图：\n%s" % blob)
         width, height = png_size(shot)
         self.assertEqual((width, height), (640, 480),
-                         "PNG 的宽高必须等于请求的尺寸（不是「进程没崩」就算出图）")
+                         "the width and height of the PNG must equal the requested size (producing an image is not 'the process did not crash')")
         self.assertIn("nonblank=true", blob, "一片纯色不算出图：\n%s" % blob)
         colors = [int(token.split("=")[1]) for token in blob.split() if token.startswith("colors=")]
         self.assertTrue(colors and colors[0] > 8,
@@ -485,8 +485,8 @@ class TheCounterProofSetTest(unittest.TestCase):
             rc, lines = python_embed.check_package_runtime(copy, expect=wrong_series)
             blob = "\n".join(lines)
             self.assertEqual(rc, 1, blob)
-            self.assertIn(wrong_series, blob, "要点名**期望的系列**")
-            self.assertIn(python_embed.SERIES, blob, "要点名**pin 的系列**")
+            self.assertIn(wrong_series, blob, "it must name the expected series")
+            self.assertIn(python_embed.SERIES, blob, "it must name the pinned series")
             self.assertIn(python_embed.SHIPPED_VERSION, blob,
                           "红的话里要**同时**有 DLL 自称的完整版本与随附的那一份：\n%s" % blob)
         finally:

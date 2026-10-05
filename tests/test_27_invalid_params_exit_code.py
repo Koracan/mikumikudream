@@ -127,19 +127,18 @@ class PythonRefusalExpressionTest(unittest.TestCase):
         self.assertEqual(fields.get("EXC", ["<missing>"])[0], case["exception"],
                          "%s：Python 侧必须抛 %s（改前这里是 KeyError）：\n%s"
                          % (case["name"], case["exception"], text_of(proc)))
-        self.assertEqual(fields["EXIT_CODE"][0], "2", "跨进程读到的 exit_code 必须是 CLI 的 rc=2")
+        self.assertEqual(fields["EXIT_CODE"][0], "2", "the exit_code read across processes must be the rc=2 of the CLI")
         self.assertEqual(fields["CLASS_EXIT_CODE"][0], "2",
-                         "exit_code 必须是**类属性**（判据是异常的种类，不是 raise 时的记账）")
-        self.assertEqual(fields["RESULT_OK"][0], "False", "拒绝必须是 ok=false")
+                         "exit_code must be a class attribute (what the criterion judges is the kind of the exception, not the bookkeeping at raise time)")
+        self.assertEqual(fields["RESULT_OK"][0], "False", "a refusal must be ok=false")
         self.assertIn("KeyError", fields["BASES"][0],
-                      "基类必须仍是 KeyError（兼容既有脚本的 except KeyError）；但名字（EXC 那行）"
-                      "必须是我们的拒绝类型 —— 名字描述问题，基类只是兼容")
+                      "the base class must still be KeyError (for the except KeyError of the existing scripts); but the name (the EXC line) must be our refusal type -- the name describes the problem, the base class is only compatibility")
         line = fields["TEXT"][0]
         self.assertTrue(line.startswith("[FAIL] "),
                         "拒绝文本必须是裸文本（KeyError 的默认 __str__ 会带引号）：%r" % line)
         self.assertFalse(line.startswith(("'", '"')),
                          "拒绝文本必须是裸文本（KeyError 的默认 __str__ 会把整句 repr 成带引号的形式）：%r" % line)
-        self.assertEqual(fields["LOG"], [line], "result.log 必须就是那一行（与 CLI 打印的同一行）")
+        self.assertEqual(fields["LOG"], [line], "result.log must be exactly that line (the same line the CLI prints)")
 
     def test_every_refusal_is_a_typed_python_expression(self):
         for case in case_refusals():
@@ -160,7 +159,7 @@ class PythonRefusalExpressionTest(unittest.TestCase):
         self.assertIn("TYPE InvalidParamsError 2 True", proc.stdout, text_of(proc))
         self.assertIn("TYPE UnknownOperatorError 2 True", proc.stdout, text_of(proc))
         self.assertIn("TYPE FlagScopeError 2 True", proc.stdout,
-                      "票 06 的 FlagScopeError 必须仍是 RuntimeError 子类 + exit_code=2")
+                      "the FlagScopeError of ticket 06 must still be a subclass of RuntimeError with exit_code=2")
 
 
 HELP_CWD = os.path.join(TMP, "help-empty-cwd")
@@ -298,7 +297,7 @@ class HelpSurfaceTest(unittest.TestCase):
         """「内部」的唯一语义：不进全局清单，仅此而已 —— --help <它> 照样给完整参数表，它也照样跑得起来。"""
         work = self.empty_help_cwd()
         internal, _visible = declared_visibility()
-        self.assertTrue(internal, '注册表说没有任何内部入口 ⇒ 这一条没有东西可判')
+        self.assertTrue(internal, "the registry says there is no internal entry => this one has nothing to judge")
         out = os.path.join(TMP, 'internal-probe')
         shutil.rmtree(out, ignore_errors=True)
         os.makedirs(out, exist_ok=True)
@@ -378,7 +377,7 @@ class CliAndPythonAgreeTest(unittest.TestCase):
             with self.subTest(refusal=case["name"]):
                 cli = run_mmdm(*case["argv"])
                 self.assertEqual(cli.returncode, 2, "%s（CLI）:\n%s" % (case["name"], text_of(cli)))
-                self.assertEqual(cli.stdout, "", "拒绝时 stdout 不许有半行绿色输出")
+                self.assertEqual(cli.stdout, "", "on refusal stdout must not carry half a line of green output")
                 cli_line = cli_fail_line(cli)
                 self.assertEqual(cli_line, case["cli_line"],
                                  "CLI 的拒绝文本变了：%r" % (text_of(cli),))
@@ -454,7 +453,7 @@ class PositiveControlTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertEqual(fields["EXC"][0], "<none>", text_of(proc))
         self.assertEqual(fields["RESULT_OK"][0], "True", text_of(proc))
-        self.assertEqual(fields["EXIT_CODE"], ["<none>"], "成功不是拒绝，不该有 exit_code")
+        self.assertEqual(fields["EXIT_CODE"], ["<none>"], "success is not a refusal, it must not carry an exit_code")
 
     def test_the_flag_scope_refusal_keeps_the_same_code_and_text(self):
         out = os.path.join(TMP, "scope.jsonl")
@@ -474,7 +473,7 @@ class PositiveControlTest(unittest.TestCase):
         self.assertEqual(fields["EXC"][0], "FlagScopeError", text_of(proc))
         self.assertEqual(fields["EXIT_CODE"][0], str(cli.returncode), text_of(proc))
         self.assertEqual(fields["TEXT"][0], cli_line, text_of(proc))
-        self.assertFalse(os.path.exists(out), "被拒绝的运行不许留下半个产物")
+        self.assertFalse(os.path.exists(out), "a refused run must not leave half a product behind")
 
 
 class StructureTest(unittest.TestCase):
@@ -486,9 +485,9 @@ class StructureTest(unittest.TestCase):
         entry = self.read("src/operators/registry.cpp")
         cli = self.read("src/cli/main.cpp")
         self.assertIn('"unknown operator: " + name', entry,
-                      "未知算子的点名文本必须由唯一入口拼（票 27：改前两条前端各拼一份）")
+                      "the naming text of an unknown operator must be assembled by the single entry point (ticket 27: before the change the two front ends each assembled one)")
         self.assertNotIn('"unknown operator: " + name', cli,
-                         "CLI 前端不许再自己拼那份文本（翻译成 rc 与输出即可）")
+                         "the CLI front end must not assemble that text itself any more (translating it into the rc and the output is enough)")
 
     def test_every_refusal_of_the_python_front_end_is_the_same_expression(self):
         text = self.read("src/cli/embedded_python.cpp")
@@ -503,7 +502,7 @@ class StructureTest(unittest.TestCase):
             self.assertIn(name, text, "拒绝类的定义必须在嵌入 Python 前端里：%s" % name)
         # 四种拒绝 = 四条类定义 = 四个 rc=2（多一种拒绝而少一个类，或反过来，都红）。
         self.assertEqual(text.count("exit_code = 2"), len(refusals),
-                         "每一种拒绝的码必须是同一个数（rc=2）")
+                         "the code of every kind of refusal must be the same number (rc=2)")
 
 
 if __name__ == "__main__":

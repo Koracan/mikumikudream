@@ -113,7 +113,7 @@ class ScaleIsRefusedTest(unittest.TestCase):
         self.assertIn("scale (1, 1, 2)", proc.stdout)
         self.assertIn("non-uniform scale", proc.stdout)
         self.assertIn("nothing was moved", proc.stdout)
-        self.assertIsNone(data, "拒绝之后不许留下产物")
+        self.assertIsNone(data, "a refusal must not leave a product behind")
 
     def test_uniform_scale_is_refused_too(self):
         proc, _ = physics_probe("scale-uniform", "--model", DROP, "--instance_transform", "0:s=2,2,2",
@@ -182,10 +182,10 @@ class TwoInstancesPhysicsTest(unittest.TestCase):
 
     def test_changing_one_instance_leaves_the_other_bit_identical(self):
         self.assertEqual(body_slice(self.t1, 0), body_slice(self.t2, 0),
-                         "改实例 1 的变换动到了实例 0")
+                         "changing the transform of instance 1 moved instance 0")
         self.assertNotEqual(body_slice(self.t1, 1), body_slice(self.t2, 1))
         self.assertEqual(body_slice(self.t1, 1), body_slice(self.m0, 1),
-                         "改实例 0 的变换动到了实例 1")
+                         "changing the transform of instance 0 moved instance 1")
         self.assertNotEqual(body_slice(self.t1, 0), body_slice(self.m0, 0))
 
 
@@ -234,7 +234,7 @@ class DumpWorldMatricesAndSkinningTest(unittest.TestCase):
 
     def test_changing_one_instance_leaves_the_other_bit_identical(self):
         self.assertEqual(dump_slice(self.rot[2], 1), dump_slice(self.m0[2], 1),
-                         "改实例 0 的变换动到了实例 1 的蒙皮/世界矩阵")
+                         "changing the transform of instance 0 moved the skinning/world matrix of instance 1")
         self.assertNotEqual(dump_slice(self.rot[2], 0), dump_slice(self.m0[2], 0))
 
 
@@ -267,7 +267,7 @@ class RestDataIsReadOnlyTest(unittest.TestCase):
         self.assertEqual(len(bodies), 2 * count)
         for i in range(count):
             self.assertEqual(tuple(bodies[i]["initial_position"]), file_origins[i],
-                             "实例 0 的刚体初值 != 文件里的 origin")
+                             "the initial rigid body value of instance 0 != the origin in the file")
             expected = (file_origins[i][0] + 1.0, file_origins[i][1] + 2.0, file_origins[i][2] + 3.0)
             self.assertLessEqual(distance(tuple(bodies[count + i]["initial_position"]), expected), 1e-5)
 
@@ -329,7 +329,7 @@ class CollisionBetweenTwoInstancesTest(unittest.TestCase):
     def test_model2_offset_is_the_same_path_as_instance_transform(self):
         self.assertEqual(self.legacy_proc.returncode, 0, self.legacy_proc.stdout + self.legacy_proc.stderr)
         self.assertEqual(json.dumps(self.legacy["frames"]), json.dumps(self.both["frames"]),
-                         "--model2_offset 与 --instance_transform 的帧数据必须逐位相同（同一个实现）")
+                         "the frame data of --model2_offset and of --instance_transform must be bit for bit identical (the same implementation)")
         self.assertEqual(json.dumps(self.legacy["rigid_bodies"]), json.dumps(self.both["rigid_bodies"]))
 
 

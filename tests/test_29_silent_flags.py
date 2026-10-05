@@ -51,11 +51,11 @@ class BakeDestinationConflictTest(unittest.TestCase):
                         "--profile", PROFILE, "--end", "5")
         text = text_of(proc)
         self.assertEqual(proc.returncode, 2, text)
-        self.assertIn("--output and --output-dir", text, "报错必须同时点名两个目的地")
+        self.assertIn("--output and --output-dir", text, "the error message must name both destinations")
         self.assertIn("no effect", text)
-        self.assertNotIn("[OK]", proc.stdout, "不许一边报错一边留一行绿色")
-        self.assertFalse(os.path.exists(one), "--output 的目录被建了")
-        self.assertFalse(os.path.exists(two), "--output-dir 的目录被建了")
+        self.assertNotIn("[OK]", proc.stdout, "it must not report an error and leave a green line at the same time")
+        self.assertFalse(os.path.exists(one), "the --output directory was created")
+        self.assertFalse(os.path.exists(two), "the --output-dir directory was created")
 
     def test_each_destination_alone_still_works(self):
         for flag, name in (("--output-dir", "dst-dir-only"), ("--output", "dst-out-only")):
@@ -79,7 +79,7 @@ class BakeSubstepsWithPhysicsOffTest(unittest.TestCase):
         self.assertIn("--substeps", text)
         self.assertIn("--physics", text)
         self.assertIn("no effect", text)
-        self.assertFalse(os.path.exists(target), "拒绝执行的运行不该留下产物目录")
+        self.assertFalse(os.path.exists(target), "a run refused at the entry point must not leave a product directory behind")
 
     def test_physics_off_alone_still_works(self):
         target = out_path("phys-off-alone")
@@ -102,7 +102,7 @@ class BakeSubstepsWithPhysicsOffTest(unittest.TestCase):
             self.assertIn("physics on", proc.stdout)
             ground_truth[substeps] = read_bytes(gt)
         self.assertNotEqual(ground_truth["2"], ground_truth["4"],
-                            "--substeps 2 与 4 的逐帧世界矩阵必须不同（否则就是被静默忽略了）")
+                            "the per-frame world matrices of --substeps 2 and 4 must differ (otherwise they were silently ignored)")
         manifests = []
         for substeps in ("2", "4"):
             with open(os.path.join(out_path("on-%s" % substeps), "manifest.json"), encoding="utf-8") as fh:
@@ -127,7 +127,7 @@ class BakeGravityWithPhysicsOffTest(unittest.TestCase):
         self.assertIn("--gravity", text)
         self.assertIn("--physics", text)
         self.assertIn("no effect", text)
-        self.assertFalse(os.path.exists(target), "拒绝执行的运行不该留下产物目录")
+        self.assertFalse(os.path.exists(target), "a run refused at the entry point must not leave a product directory behind")
 
     def test_a_non_finite_gravity_is_refused_before_any_physics(self):
         """profile 是 JSON（写不出 nan/inf），命令行这一条通道能 —— 非有限的重力会一路变成 NaN 姿态。"""
@@ -139,7 +139,7 @@ class BakeGravityWithPhysicsOffTest(unittest.TestCase):
         self.assertNotEqual(proc.returncode, 0, text)
         self.assertIn("--gravity", text)
         self.assertIn("finite", text)
-        self.assertFalse(os.path.exists(target), "拒绝执行的运行不该留下产物目录")
+        self.assertFalse(os.path.exists(target), "a run refused at the entry point must not leave a product directory behind")
 
     def test_gravity_with_physics_on_really_changes_the_result(self):
         ground_truth = {}
@@ -152,7 +152,7 @@ class BakeGravityWithPhysicsOffTest(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, text_of(proc))
             ground_truth[gravity] = read_bytes(gt)
         self.assertNotEqual(ground_truth["0,-98,0"], ground_truth["0,-50,0"],
-                            "--gravity 两个值的逐帧世界矩阵必须不同（否则就是被静默忽略了）")
+                            "the per-frame world matrices of the two --gravity values must differ (otherwise they were silently ignored)")
 
 
 class DumpBonesSubstepsWithoutProfileTest(unittest.TestCase):
@@ -165,9 +165,9 @@ class DumpBonesSubstepsWithoutProfileTest(unittest.TestCase):
         text = text_of(proc)
         self.assertEqual(proc.returncode, 2, text)
         self.assertIn("--substeps", text)
-        self.assertIn("--profile", text, "报错必须说清它需要什么才能生效")
+        self.assertIn("--profile", text, "the error message must say what it needs in order to take effect")
         self.assertIn("no effect", text)
-        self.assertFalse(os.path.exists(target), "拒绝执行的运行不该产出半个文件")
+        self.assertFalse(os.path.exists(target), "a run refused at the entry point must not produce half a file")
 
     def test_with_a_profile_substeps_really_change_the_dump(self):
         dumps = {}
@@ -242,7 +242,7 @@ class PhysicsProbeFlagScopeTest(unittest.TestCase):
         text = text_of(proc)
         self.assertEqual(proc.returncode, 2, text)
         self.assertIn("--instances", text)
-        self.assertIn("--synthetic", text, "报错必须说清它需要什么才能生效")
+        self.assertIn("--synthetic", text, "the error message must say what it needs in order to take effect")
         self.assertIn("no effect", text)
 
     def test_synthetic_scenes_still_work_with_and_without_instances(self):
@@ -286,7 +286,7 @@ class ExportAbcSubstepsKeptTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertIn("[WARN]", proc.stdout)
         self.assertIn("--substeps 2 is recorded but has NO effect", proc.stdout)
-        self.assertIn("--profile", proc.stdout, "WARN 必须点名缺的是 --profile")
+        self.assertIn("--profile", proc.stdout, "the WARN must name --profile as what is missing")
         with open(manifest, encoding="utf-8") as fh:
             physics = json.load(fh)["physics"]
         self.assertEqual(physics["profile_name"], "none")

@@ -127,7 +127,7 @@ class ManifestSchemaTest(ManifestTestCase):
         self.assertEqual(entry["role"], "model")
         self.assertEqual(entry["sha256"], sha256_of(FIXTURE_PMX))
         self.assertEqual(entry["bytes"], os.path.getsize(FIXTURE_PMX))
-        self.assertNotIn("\\", entry["path"], "路径必须用正斜杠（plan §6.1 硬要求 6）")
+        self.assertNotIn("\\", entry["path"], "paths must use forward slashes (plan 6.1 hard requirement 6)")
 
         self.assertEqual(len(parsed["outputs"]), 1)
         output = parsed["outputs"][0]
@@ -149,7 +149,7 @@ class ManifestSchemaTest(ManifestTestCase):
         self.assertEqual(summary["manifest"]["timeline"]["fps"], 30)
         self.assertEqual(summary["manifest"]["conventions"]["unit"], "mmd_unit_8cm")
         self.assertEqual(summary["manifest"]["physics"]["profile_sha256"], sha256_of(self.profile))
-        self.assertEqual(summary["warning_count"], 0, "刚写出的 manifest 不该有缺失/大小不符的条目")
+        self.assertEqual(summary["warning_count"], 0, "the manifest just written must not have missing entries or entries whose size does not match")
 
     def test_summary_text_reports_the_key_numbers(self):
         self.make_abc()
@@ -206,15 +206,15 @@ class ManifestVerifyFailureTest(ManifestTestCase):
 
         corrupt_one_byte(self.abc, offset=32)
         actual = sha256_of(self.abc)
-        self.assertNotEqual(actual, recorded, "测试本身无效：改字节后哈希没变")
+        self.assertNotEqual(actual, recorded, "the test itself is invalid: the hash did not change after the bytes were changed")
 
         process = run_mmdm("report", "--verify", self.manifest)
-        self.assertNotEqual(process.returncode, 0, "改了 output 的字节，report --verify 必须失败")
+        self.assertNotEqual(process.returncode, 0, "after the bytes of output are changed, report --verify must fail")
         out = process.stdout + process.stderr
         self.assertIn("[FAIL]", out)
-        self.assertIn(self.abc.replace(os.sep, "/"), out, "错误文本必须指出是哪个文件")
-        self.assertIn(recorded, out, "错误文本必须给出期望哈希")
-        self.assertIn(actual, out, "错误文本必须给出实际哈希")
+        self.assertIn(self.abc.replace(os.sep, "/"), out, "the error text must say which file it is")
+        self.assertIn(recorded, out, "the error text must give the expected hash")
+        self.assertIn(actual, out, "the error text must give the actual hash")
 
     def test_changed_size_fails_even_without_looking_at_the_hash(self):
         self.make_abc()
@@ -353,7 +353,7 @@ class ManifestDeterminismTest(ManifestTestCase):
             bytes_a = handle.read()
         with open(second, "rb") as handle:
             bytes_b = handle.read()
-        self.assertEqual(bytes_a, bytes_b, "两次写出的 manifest 不是逐位相同")
+        self.assertEqual(bytes_a, bytes_b, "the two manifests written are not bit for bit identical")
         self.assertEqual(sha256_of(first), sha256_of(second))
         self.assertNotIn(b"generated_at_utc", bytes_a)
 
@@ -374,7 +374,7 @@ class ManifestDeterminismTest(ManifestTestCase):
         with open(stamped, "r", encoding="utf-8") as handle:
             stamped_text = handle.read()
         stripped = re.sub(r',"generated_at_utc":"[^"]*"', "", stamped_text)
-        self.assertEqual(plain_text, stripped, "除 generated_at_utc 外必须逐位相同")
+        self.assertEqual(plain_text, stripped, "apart from generated_at_utc they must be bit for bit identical")
 
     def test_two_runs_with_stamp_differ_only_in_the_stamp_field(self):
         self.make_abc()
@@ -417,11 +417,11 @@ class RelativePathResolutionTest(ManifestTestCase):
         self.assertEqual(process.returncode, 0, "stderr=%r" % process.stderr)
 
         parsed = read_json(manifest)
-        self.assertEqual(parsed["outputs"][0]["path"], "mesh.abc", "记录的是相对路径，才谈得上搬走")
+        self.assertEqual(parsed["outputs"][0]["path"], "mesh.abc", "it records a relative path, which is what makes moving it a meaningful question")
         self.assertEqual(parsed["outputs"][0]["sha256"], sha256_of(real_abc))
 
         decoy = write_bytes(os.path.join(self.case_dir, "mesh.abc"), b"decoy" * 64)
-        self.assertNotEqual(parsed["outputs"][0]["sha256"], sha256_of(decoy), "诱饵必须与真产物不同")
+        self.assertNotEqual(parsed["outputs"][0]["sha256"], sha256_of(decoy), "the decoy must differ from the real product")
         self.assertNotEqual(parsed["outputs"][0]["bytes"], os.path.getsize(decoy))
 
         verify = run_mmdm("report", "--verify", manifest, cwd=self.case_dir)
@@ -558,7 +558,7 @@ class AbcSelftestEndToEndTest(ManifestTestCase):
 
         corrupt_one_byte(self.abc, offset=64)
         bad = run_mmdm("report", "--verify", self.manifest)
-        self.assertNotEqual(bad.returncode, 0, "改过一字节的 ABC 必须让 --verify 失败")
+        self.assertNotEqual(bad.returncode, 0, "an ABC with one byte changed must make --verify fail")
         self.assertIn(parsed["outputs"][0]["sha256"], bad.stdout + bad.stderr)
         self.assertIn(sha256_of(self.abc), bad.stdout + bad.stderr)
 
@@ -580,8 +580,8 @@ class AbcSelftestEndToEndTest(ManifestTestCase):
 
         first_abc = os.path.join(self.case_dir, "run1", "mesh.abc")
         second_abc = os.path.join(self.case_dir, "run2", "mesh.abc")
-        self.assertEqual(sha256_of(first_abc), sha256_of(second_abc), "abc_selftest 两次产物必须逐位相同")
-        self.assertEqual(sha256_of(manifests[0]), sha256_of(manifests[1]), "两份 manifest 必须逐位相同")
+        self.assertEqual(sha256_of(first_abc), sha256_of(second_abc), "the two products of abc_selftest must be bit for bit identical")
+        self.assertEqual(sha256_of(manifests[0]), sha256_of(manifests[1]), "the two manifests must be bit for bit identical")
         verify = run_mmdm("report", "--verify", manifests[1])
         self.assertEqual(verify.returncode, 0, "stderr=%r" % verify.stderr)
 

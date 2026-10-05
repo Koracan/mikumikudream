@@ -133,10 +133,10 @@ class ExportAbcFixtureTest(unittest.TestCase):
         exp = load_json(os.path.join(TMP, expected))
         self.assertEqual(exp["schema"], "mmdm-abc-export-expected/1")
         counts = exp["face_vertex_counts"]
-        self.assertEqual(set(counts), {3}, "PMX 的面都是三角形")
+        self.assertEqual(set(counts), {3}, "the faces of the PMX are all triangles")
         self.assertEqual(len(exp["face_indices"]), sum(counts))
         self.assertEqual(exp["abc_face_indices"], exp["face_indices"],
-                         "abc_face_indices 不再等于内部面顺序：绕向规则被改动过？")
+                         "abc_face_indices no longer equals the internal face order: has the winding rule been changed?")
         self.assertTrue(all(0 <= i < exp["vertex_count"] for i in exp["face_indices"]))
         self.assertEqual([f["frame"] for f in exp["frames"]], [0])
         for frame in exp["frames"]:
@@ -174,7 +174,7 @@ class ExportAbcFixtureTest(unittest.TestCase):
         self.assertGreater(worst, 0.05, "物理没有进产物：逐帧最大差异只有 %g" % worst)
         self.assertNotEqual(sha256_of(os.path.join(TMP, "chain-plain.abc")),
                             sha256_of(os.path.join(TMP, "chain-phys.abc")),
-                            "两次导出的 ABC 逐位相同 —— 物理没进产物")
+                            "the two exported ABCs are bit for bit identical -- the physics did not enter the product")
 
         manifest = load_json(os.path.join(TMP, "chain-phys.manifest.json"))
         profile_path = os.path.join(ROOT, "profiles", "stable.json")
@@ -182,7 +182,7 @@ class ExportAbcFixtureTest(unittest.TestCase):
         self.assertEqual(manifest["physics"]["profile_name"], "stable")
         self.assertGreaterEqual(manifest["physics"]["profile_version"], 1)
         self.assertEqual(manifest["physics"]["profile_sha256"], sha256_of(profile_path),
-                         "profile_sha256 不是那份 profile 文件的摘要")
+                         "profile_sha256 is not the digest of that profile file")
         self.assertEqual(manifest["physics"]["substeps"], 2)
         self.assertEqual(manifest["physics"]["gravity"], [0, -98, 0])
 

@@ -209,9 +209,9 @@ class SiteMarkerJudgesTheSiteNotTheDshDirTest(unittest.TestCase):
             os.makedirs(os.path.join(tmp, "proj", ".dsh", "miku"))
             os.makedirs(os.path.join(tmp, "proj", ".dsh", "vendor"))
             self.assertTrue(os.path.isdir(os.path.join(tmp, "proj", ".dsh")),
-                            "premise: this tree does have a .dsh/ (the clean-up only removes ground) `.dsh/` 是有的（清场只删 ground）")
+                            "premise: this tree does have a .dsh/ (the clean-up only removes ground)")
             self.assertFalse(os.path.isdir(os.path.join(tmp, "proj", ".dsh", "ground")),
-                             "premise: .dsh/ground is not there (that is the normal state after a clean-up)`.dsh/ground` 不在（这就是清场后的常态）")
+                             "premise: .dsh/ground is not there (that is the normal state after a clean-up)")
             with env(gt.GROUND_DIR_ENV, None):
                 self.assertIsNone(site_marker(anchor),
                                   "`.dsh/` is there and `.dsh/ground` is not => the ground-truth site is not on this machine => the flag must not hold"

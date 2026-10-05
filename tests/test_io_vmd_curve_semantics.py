@@ -112,7 +112,7 @@ class VmdCurveSemanticsTest(unittest.TestCase):
     def test_the_flip_readings_linear_block_is_not_linear_for_us(self):
         frames = angles_for("flipped-fixpoint", default_block(20, 90, 107, 17))
         self.assertGreater(abs(frames[15] - 45.0), 3.0,
-                           "如果这里也给出 45°，说明实现走的是 (x/127,(107-y)/107)，与实测和 MMD 产物都相反")
+                           "if this one also yields 45 degrees, the implementation is going through (x/127,(107-y)/107), which is the opposite of the measurement and of the MMD product")
         self.assertAlmostEqual(frames[15], 39.685, delta=0.05)
 
     def test_no_file_under_src_io_states_the_flipped_mapping(self):
@@ -125,9 +125,9 @@ class VmdCurveSemanticsTest(unittest.TestCase):
                 offenders.append(path)
             if "(x/127,y/127)" in text:
                 mentions[os.path.basename(path)] = True
-        self.assertEqual(offenders, [], "src/io/** 里又出现了「y 反转」那条错公式（见上面的文件）")
-        self.assertIn("README.md", mentions, "README 必须写明正确的映射")
-        self.assertIn("vmd_file.h", mentions, "头文件注释也必须写明正确的映射（否则就是下一个陷阱）")
+        self.assertEqual(offenders, [], "the wrong y-flipped formula is back in src/io/** (see the file above)")
+        self.assertIn("README.md", mentions, "the README must state the correct mapping")
+        self.assertIn("vmd_file.h", mentions, "the header comment must state the correct mapping too (otherwise it is the next trap)")
         with open(README, "r", encoding="utf-8") as handle:
             self.assertIn("y 不反转", handle.read())
 

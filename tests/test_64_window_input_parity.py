@@ -387,7 +387,7 @@ class PixelsOneSourceTest(ProbeCase):
 
     def test_the_pixels_are_not_the_old_constant(self):
         self.assertNotEqual(self.size, (1280, 800),
-                            "离线（offscreen）下视口控件居然正好是 1280x800：这条用例的判据会变成空转")
+                            "the viewport widget happens to be exactly 1280x800 in offscreen mode: the criterion of this case becomes vacuous")
         px = pixels_lines(self.proc)[0]
         self.assertNotEqual((px["picking_w"], px["picking_h"]), ("1280", "800"), px["raw"])
 

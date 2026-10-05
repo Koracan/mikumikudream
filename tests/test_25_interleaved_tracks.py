@@ -147,12 +147,12 @@ class HandmadeInterleavedTest(unittest.TestCase):
 
     def test_the_sample_is_really_interleaved(self):
         self.assertEqual(len(self.bytes), 610,
-                         "手写字节数 = 头 54 + 4 条骨记录（444）+ 形态段计数与 4 条记录（96）+ 其余 4 个段计数（16）")
+                         "the hand-computed byte count = header 54 + 4 bone records (444) + morph section count and 4 records (96) + the remaining 4 section counts (16)")
         file_order = [("棒", 10), ("支点", 0), ("棒", 0), ("支点", 10)]
         grouped = [("棒", 10), ("棒", 0), ("支点", 0), ("支点", 10)]
         sorted_by_frame = sorted(file_order, key=lambda item: item[1])
-        self.assertNotEqual(file_order, grouped, "两条轨道必须在文件里交替出现（否则这份样机抓不到交错）")
-        self.assertNotEqual(file_order, sorted_by_frame, "文件顺序必须与帧号顺序不同")
+        self.assertNotEqual(file_order, grouped, "the two tracks must alternate in the file (otherwise this sample cannot catch the interleaving)")
+        self.assertNotEqual(file_order, sorted_by_frame, "the file order must differ from the frame-number order")
         frames = [struct.unpack_from("<I", self.bytes, 54 + i * 111 + 15)[0] for i in range(4)]
         names = [self.bytes[54 + i * 111:54 + i * 111 + 15].split(b"\x00")[0].decode("cp932") for i in range(4)]
         self.assertEqual(list(zip(names, frames)), file_order)
@@ -163,12 +163,12 @@ class HandmadeInterleavedTest(unittest.TestCase):
         self.assertIn("interleaved.vmd: file level read then write is byte for byte", self.proc.stdout)
         self.assertIn("interleaved.vmd: the internal motion keeps the file's bone record order", self.proc.stdout)
         self.assertIn("棒@10 支点@0 棒@0 支点@10", self.proc.stdout,
-                      "内部动作模型必须能重排回文件里的扁平顺序（这是票 25 的承重一条）")
+                      "the internal motion model must be able to reorder itself back into the flat order of the file (this is the load-bearing one of ticket 25)")
         self.assertIn("interleaved.vmd: the internal motion keeps the file's morph record order", self.proc.stdout)
-        self.assertIn("笑い@5 怒り@0 笑い@0 怒り@5", self.proc.stdout, "形态段同样要摆回文件顺序")
+        self.assertIn("笑い@5 怒り@0 笑い@0 怒り@5", self.proc.stdout, "the morph section has to go back into the file order as well")
         roundtrip = os.path.join(WORK, "selftest", "interleaved.vmd.roundtrip.vmd")
         self.assertTrue(os.path.isfile(roundtrip), "自检没有把重编码结果落到盘上：%s" % roundtrip)
-        self.assertEqual(read_bytes(roundtrip), self.bytes, "文件级读->写必须逐字节相同")
+        self.assertEqual(read_bytes(roundtrip), self.bytes, "the file-level read->write must be byte for byte identical")
         for line in self.proc.stdout.splitlines():
             if "interleaved.vmd" in line:
                 print("[INFO] " + line.strip())
@@ -221,7 +221,7 @@ class StillRefusedTest(unittest.TestCase):
         text = proc.stdout + proc.stderr
         self.assertNotEqual(proc.returncode, 0, "%s 被当成可复现了 —— 判据被放宽了？\n%s" % (tag, text))
         self.assertIn(must_name, text, "%s 的拒绝必须点名原因（找的是 %r）\n%s" % (tag, must_name, text))
-        self.assertFalse(os.path.isfile(output), "拒绝时不许留下半成品输出")
+        self.assertFalse(os.path.isfile(output), "a refusal must not leave a half-finished output behind")
         return text
 
     def test_ik_visible_byte_that_is_not_0_or_1_is_refused(self):
@@ -261,9 +261,9 @@ class StillRefusedTest(unittest.TestCase):
         proc = run_mmdm("collapse", "--model", MODEL, "--motion", plain_path, "--output", plain_out)
         self.assertEqual(proc.returncode, 0, "去掉 IK 段的那份必须绿（骨段本身可复现）：\n%s%s"
                          % (proc.stdout, proc.stderr))
-        self.assertEqual(read_bytes(plain_out), plain, "去掉 IK 段的那份必须逐字节相同")
+        self.assertEqual(read_bytes(plain_out), plain, "the copy with the IK section removed must be byte for byte identical")
         end = bone_section_end(plain)
-        self.assertEqual(len(plain), end + 20, "骨段之外只有 5 个段计数（4 字节 x 5）")
+        self.assertEqual(len(plain), end + 20, "outside the bone section there are only 5 section counts (4 bytes x 5)")
         text = self.assert_refused("visible2", "collapse.source_not_reproducible")
         at = int(re.search(r"first difference is at byte (\d+)", text).group(1))
         self.assertGreaterEqual(at, end,
@@ -275,7 +275,7 @@ class StillRefusedTest(unittest.TestCase):
         require_binaries(self, IO_SELFTEST)
         proc = run_selftest(os.path.join(WORK, "selftest-refused"), self.paths["visible2"])
         text = proc.stdout + proc.stderr
-        self.assertNotEqual(proc.returncode, 0, "visible=2 的文件被当成逐字节可复现了（自检没有牙）")
+        self.assertNotEqual(proc.returncode, 0, "the file of visible=2 was taken for byte-for-byte reproducible (the self-check has no teeth)")
         self.assertIn("[FAIL]", text)
         self.assertIn("the read side's own re-encode check has nothing to report", text)
         self.assertIn("first difference is at byte", text)

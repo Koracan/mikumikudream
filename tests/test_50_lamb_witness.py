@@ -230,9 +230,9 @@ def first_bone_blocks(path, count):
 class TheStandardMotionIsRequiredNotSkippedTest(unittest.TestCase):
     def test_the_missing_asset_error_is_a_failure_not_a_skip(self):
         self.assertTrue(issubclass(gt.RequiredAssetMissing, AssertionError),
-                        "缺资产必须是 AssertionError（一条失败），不是某种警告")
+                        "a missing asset must be an AssertionError (one failure), not some kind of warning")
         self.assertFalse(issubclass(gt.RequiredAssetMissing, unittest.SkipTest),
-                         "缺资产**不许**是 SkipTest —— 那就是 skip 了，而这一条被明令禁止")
+                         "a missing asset **must not** be a SkipTest -- that would be a skip, and this one is forbidden by name")
 
     def test_explicit_file_that_is_wrong_turns_red_with_both_urls(self):
         bogus = tmp_path("no-such-lamb.vmd")
@@ -243,8 +243,8 @@ class TheStandardMotionIsRequiredNotSkippedTest(unittest.TestCase):
         self.assertIn(gt.LAMB_FILE_ENV, message)
         self.assertIn(bogus, message)
         self.assertIn("explicitly given but not there", message)
-        self.assertIn(gt.LAMB_DOWNLOAD_URL, message, "红的话里必须有下载入口")
-        self.assertIn(gt.LAMB_PASSWORD_URL, message, "红的话里必须有**密码所在的那条视频**")
+        self.assertIn(gt.LAMB_DOWNLOAD_URL, message, "the red text must carry the download entry point")
+        self.assertIn(gt.LAMB_PASSWORD_URL, message, "the red text must name **the video the password is in**")
         self.assertIn("how to complete it", message)
         self.assertIn("why it does not skip like the other assets", message)
         self.assertIn("->", message, "it has to list the candidates searched")
@@ -254,7 +254,7 @@ class TheStandardMotionIsRequiredNotSkippedTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, empty, ignore_errors=True)
         with env(**{gt.LAMB_FILE_ENV: None, gt.LAMB_DIR_ENV: empty}):
             self.assertIsNone(gt.lamb_path(),
-                              "显式指定的目录里没有 lamb-long.vmd 时，lamb_path() 必须返回 None（不回落）")
+                              "when there is no lamb-long.vmd in the explicitly given directory, lamb_path() must return None (no fallback)")
             with self.assertRaises(gt.RequiredAssetMissing) as caught:
                 gt.require_lamb()
         message = str(caught.exception)
@@ -277,7 +277,7 @@ class TheStandardMotionIsRequiredNotSkippedTest(unittest.TestCase):
         self.assertIn("how to complete it", message)
         self.assertIn("why it does not skip like the other assets", message)
         self.assertIn("lamb-long.vmd", message)
-        self.assertGreaterEqual(message.count("->"), 1, "必须列出找过的候选")
+        self.assertGreaterEqual(message.count("->"), 1, "it must list the candidates it looked at")
         for _label, path in candidates:
             self.assertIn(path, message, "候选表里少了：%s" % path)
 
@@ -361,7 +361,7 @@ class TheLambMotionIsReadTest(unittest.TestCase):
         self.assertEqual(self.structure["sha256"], LAMB_LONG_SHA256,
                          "这份 lamb 不是用例记账的那一份（换一份文件必须红）：要 %s，拿到 %s（%s）"
                          % (LAMB_LONG_SHA256, self.structure["sha256"], self.motion))
-        self.assertEqual(sha256_of(self.motion), LAMB_LONG_SHA256, "上面那份 sha256 复核不一致")
+        self.assertEqual(sha256_of(self.motion), LAMB_LONG_SHA256, "the sha256 cross-check above does not agree")
 
     def test_the_reader_reports_the_recorded_record_counts(self):
         for label, got, want in (("bone_keyframe_count", self.info["bone_keyframe_count"], LAMB_LONG_BONE_KEYS),
@@ -375,11 +375,11 @@ class TheLambMotionIsReadTest(unittest.TestCase):
         self.assertEqual(self.info["preferred_fps"], LAMB_LONG_FPS)
         self.assertEqual(self.info["target_model_name"], LAMB_LONG_TARGET_MODEL)
         self.assertEqual([track["bone_name"] for track in self.info["bone_tracks"]][:1], ["センター"],
-                         "第一条骨轨的名字不是实测的那一个")
+                         "the name of the first bone track is not the measured one")
         self.assertEqual(self.structure["section_counts"]["bone"], self.info["bone_keyframe_count"],
-                         "字节走查与我们的读取器对骨键条数不一致")
+                         "the byte walk and our reader disagree on the number of bone keys")
         self.assertEqual(self.structure["section_counts"]["morph"], self.info["morph_keyframe_count"],
-                         "字节走查与我们的读取器对形态键条数不一致")
+                         "the byte walk and our reader disagree on the number of morph keys")
         self.assertEqual(self.structure["section_counts"]["camera"], self.info["camera_keyframe_count"])
         self.assertEqual(self.structure["bone_frames"], (0, LAMB_LONG_MAX_FRAME))
 
@@ -387,7 +387,7 @@ class TheLambMotionIsReadTest(unittest.TestCase):
         self.assertEqual(self.info["camera_keyframe_count"], 0)
         self.assertEqual(self.info["camera_keyframes"], [])
         self.assertEqual(self.structure["section_counts"]["camera"], 0,
-                         "字节走查说相机段有记录，而读取器说 0 条")
+                         "the byte walk says the camera section has records, while the reader says 0")
         self.assertNotIn("vmd.camera_only", self.warning_codes,
                          "这不是一份相机专用的动作：%r" % (self.warning_codes,))
 
@@ -434,7 +434,7 @@ class TheLambMotionIsReadTest(unittest.TestCase):
         self.assertEqual(self.structure["noncanonical_interpolation_blocks"], LAMB_LONG_NONCANONICAL_BLOCKS,
                          "非规范插值块条数不是实测值：%r" % (self.structure,))
         self.assertEqual(self.structure["noncanonical_interpolation_blocks"], self.info["bone_keyframe_count"],
-                         "非规范块应当是**每一条**骨键（实测），对不上说明读侧/镜像分叉了")
+                         "the non-canonical blocks should be **every** bone key (measured); a mismatch means the read side and the mirror have forked")
 
     def test_the_short_variant_is_a_different_file_and_is_not_the_standard_piece(self):
         sibling = os.path.join(os.path.dirname(self.motion), gt.LAMB_SHORT_VARIANT_NAME)
@@ -449,14 +449,14 @@ class TheLambMotionIsReadTest(unittest.TestCase):
                  short["section_counts"]["morph"], short["section_counts"]["camera"],
                  short["sections_missing"], short["noncanonical_interpolation_blocks"],
                  short["illegal_name_fields"]))
-        self.assertEqual(short["bytes"], LAMB_SHORT_BYTES, "短骨变体的字节数不是实测值")
-        self.assertEqual(short["sha256"], LAMB_SHORT_SHA256, "短骨变体的 sha256 不是实测值")
+        self.assertEqual(short["bytes"], LAMB_SHORT_BYTES, "the byte size of the short-bone variant is not the measured value")
+        self.assertEqual(short["sha256"], LAMB_SHORT_SHA256, "the sha256 of the short-bone variant is not the measured value")
         self.assertNotEqual(short["sha256"], LAMB_LONG_SHA256,
-                            "短骨变体与标准件必须是两份**不同**的文件（否则它就不是「另一个变体」）")
+                            "the short-bone variant and the standard piece must be two **different** files (otherwise it is not 'another variant')")
         self.assertEqual(short["section_counts"]["bone"], LAMB_SHORT_BONE_KEYS)
         self.assertEqual(short["bytes"] - LAMB_LONG_BYTES, BONE_STRIDE,
-                         "实测：两个变体只差一条骨键（111 字节）")
-        self.assertEqual(short["sections_missing"], ["ik"], "短骨变体同样缺表示枠段的计数")
+                         "measured: the two variants differ by exactly one bone key (111 bytes)")
+        self.assertEqual(short["sections_missing"], ["ik"], "the short-bone variant is likewise missing the count of the show-frame section")
 
 
 if __name__ == "__main__":

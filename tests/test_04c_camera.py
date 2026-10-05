@@ -353,7 +353,7 @@ class CameraSamplingAnalyticTest(unittest.TestCase):
         row5 = rows[5]
         self.assert_close(row5["look_at"][0], self.CAM2_FRAME5_LOOK_AT_X, 1e-4, "帧 5 的 X 必须走反 S 曲线")
         self.assertNotAlmostEqual(row5["look_at"][0], self.CAM2_FRAME5_LINEAR_LOOK_AT_X, places=3,
-                                  msg="实测值与线性插值相同 ⇒ 曲线没被用上（右端点归属被破坏）")
+                                  msg="the measured value equals the linear interpolation => the curve is not being used (the right-endpoint ownership is broken)")
         self.assert_close(row5["look_at"][1], 10.0 + (9.9 - 10.0) * 0.25, 1e-4, "Y 通道线性")
         self.assert_close(row5["look_at"][2], 0.0, 1e-6, "Z 通道两端都是 0")
 
@@ -393,7 +393,7 @@ class CameraSamplingAnalyticTest(unittest.TestCase):
         distance = rows[7]["distance"]
         self.assertAlmostEqual(distance, -33.869853, places=3)
         self.assertNotAlmostEqual(distance, -25.0 + (-40.0 - (-25.0)) * 7.0 / 15.0, places=2,
-                                  msg="实测距离与线性插值相同 ⇒ 右端点那条 S 形曲线没被用上")
+                                  msg="the measured distance equals the linear interpolation => the S curve at the right endpoint is not being used")
         height = (25.0 / 45.0) * abs(distance)
         expected = (2.0 / (height * self.ASPECT), 0.0, 0.0, 0.0,
                     0.0, 2.0 / height, 0.0, 0.0,

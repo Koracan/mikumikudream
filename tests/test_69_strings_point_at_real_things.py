@@ -202,9 +202,9 @@ class TheNonFiniteRefusalNamesItsOwnApplicabilityDomainTest(unittest.TestCase):
         self.assertEqual(problems, [], "拒写里的指路指不到东西：%s\n原句：%s" % (problems, lines[0]))
         body = read_text(os.path.join(ROOT, "src", "gui", "project_file.cpp"))
         write_at = body.find("bool project_write(")
-        self.assertNotEqual(write_at, -1, "src/gui/project_file.cpp 里没有 project_write()")
+        self.assertNotEqual(write_at, -1, "there is no project_write() in src/gui/project_file.cpp")
         self.assertNotEqual(body.find("document_is_finite(doc", write_at), -1,
-                            "指到的那道闸不在写盘路径上（project_write 里没有调它）")
+                            "the gate it points at is not on the write-to-disk path (project_write does not call it)")
 
 
 class TheAboutBoxOnlyNamesWhatThePackageHasTest(unittest.TestCase):
@@ -264,9 +264,9 @@ class TheLicensesReadmePointsAtTheGeneratedOfferTest(unittest.TestCase):
     def test_the_notices_it_names_exists_in_the_repository_and_in_the_package(self):
         self.assertIn("THIRD_PARTY_NOTICES", self.readme)
         self.assertTrue(os.path.isfile(os.path.join(ROOT, "THIRD_PARTY_NOTICES")),
-                        "仓库里没有 THIRD_PARTY_NOTICES（licenses/README.md 点了它）")
+                        "there is no THIRD_PARTY_NOTICES in the repository (licenses/README.md points at it)")
         self.assertTrue(os.path.isfile(os.path.join(self.stage, "licenses", "THIRD_PARTY_NOTICES")),
-                        "包里没有 licenses/THIRD_PARTY_NOTICES（licenses/README.md 点了它）")
+                        "there is no licenses/THIRD_PARTY_NOTICES in the package (licenses/README.md points at it)")
 
     def test_the_section_it_names_is_in_the_packaged_notices(self):
         notices = read_text(os.path.join(self.stage, "licenses", "THIRD_PARTY_NOTICES"))

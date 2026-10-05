@@ -117,7 +117,7 @@ class EvalProbeRunsEverywhereTest(unittest.TestCase):
 
     def test_single_leg_ik_bind_snapshot_is_bit_identical(self):
         row = [row for row in self.rows if row[0] == "single-leg-ik.pmx"]
-        self.assertEqual(len(row), 1, "manifest.json 里没有 single-leg-ik.pmx：本票的验收对象不见了")
+        self.assertEqual(len(row), 1, "there is no single-leg-ik.pmx in manifest.json: the acceptance object of this ticket is gone")
         _basename, _model, _motion, proc, report = row[0]
         self.assertIsNotNone(report, proc.stdout + proc.stderr)
         snapshot = report["bind_snapshot"]

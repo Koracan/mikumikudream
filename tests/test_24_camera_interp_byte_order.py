@@ -122,9 +122,9 @@ class CameraInterpByteOrderTest(unittest.TestCase):
     def test_real_mmd_default_camera_block_is_14_6b_14_6b(self):
         path = mmd_authored(*CAM_AUTHORED_REL)
         self.assertEqual(sha256_of(path), CAM_AUTHORED_SHA,
-                         "外部产物被改动过：先确认这份文件还是那次的 MMD v9.32 产物")
+                         "the external product has been changed: first confirm that this file is still the MMD v9.32 product of that run")
         keys = camera_keys(path)
-        self.assertEqual(len(keys), 5, "真实产物是 5 个相机键")
+        self.assertEqual(len(keys), 5, "the real product has 5 camera keys")
         for key in keys:
             self.assertEqual(hexx(key["interp"]), hexx(MMD_DEFAULT_GROUP * 6),
                              "帧 %d：真实 MMD 的默认块是 6 组 14 6b 14 6b" % key["frame"])
@@ -134,14 +134,14 @@ class CameraInterpByteOrderTest(unittest.TestCase):
     def test_real_mmd_x_tweak_changes_only_group_0_contiguously(self):
         path = mmd_authored(*CAM_AUTHORED_2_REL)
         self.assertEqual(sha256_of(path), CAM_AUTHORED_2_SHA,
-                         "外部产物被改动过：先确认这份文件还是那次的 MMD v9.32 产物")
+                         "the external product has been changed: first confirm that this file is still the MMD v9.32 product of that run")
         keys = camera_keys(path)
-        self.assertEqual(len(keys), 2, "这份真实产物是 2 个相机键（与 cam-authored.vmd 不是同一套动作，别做两文件对比）")
-        self.assertEqual(hexx(keys[0]["interp"]), hexx(MMD_DEFAULT_GROUP * 6), "帧 0 那个键全默认")
+        self.assertEqual(len(keys), 2, "this real product has 2 camera keys (it is not the same motion as cam-authored.vmd, do not compare the two files)")
+        self.assertEqual(hexx(keys[0]["interp"]), hexx(MMD_DEFAULT_GROUP * 6), "the key at frame 0 is all default")
         block = keys[1]["interp"]
         baseline = MMD_DEFAULT_GROUP * 6
-        self.assertEqual(hexx(block[0:4]), "00 7f 7f 00", "被拉成反 S 的 X 组")
-        self.assertEqual(hexx(block[4:24]), hexx(MMD_DEFAULT_GROUP * 5), "其余 5 组必须还是默认")
+        self.assertEqual(hexx(block[0:4]), "00 7f 7f 00", "the X group was stretched into a reversed S")
+        self.assertEqual(hexx(block[4:24]), hexx(MMD_DEFAULT_GROUP * 5), "the other 5 groups must still be default")
         changed = [i for i in range(24) if block[i] != baseline[i]]
         self.assertEqual(changed, [0, 1, 2, 3],
                          "X 的改动必须落在连续 4 字节上（变了 %s）；转置读法会给出 0/6/12/18" % changed)
@@ -149,7 +149,7 @@ class CameraInterpByteOrderTest(unittest.TestCase):
     def test_the_x_golden_block_is_a_palindrome_so_it_cannot_prove_in_group_order(self):
         self.assertEqual(swap_in_group(bytes((0, 127, 127, 0))), bytes((0, 127, 127, 0)))
         self.assertNotEqual(swap_in_group(MMD_DEFAULT_GROUP), MMD_DEFAULT_GROUP,
-                            "默认块 14 6b 14 6b 有判别力：交换中间两字节会变成 14 14 6b 6b")
+                            "the default block 14 6b 14 6b has discriminating power: swapping the middle two bytes makes it 14 14 6b 6b")
 
     def test_the_x_golden_block_matches_the_mmd_tools_semantics(self):
         keys = camera_keys(mmd_authored(*CAM_AUTHORED_2_REL))
@@ -181,7 +181,7 @@ class CameraInterpByteOrderTest(unittest.TestCase):
                                      "%s 相机键 %d 通道 %d（语义默认）的 4 字节 = %s；MMD/mmd_tools 是 14 6b 14 6b"
                                      "（写侧按直觉的 (x1,y1,x2,y2) 写会得到 14 14 6b 6b）" % (name, index, channel, hexx(got)))
                     self.assertNotEqual(hexx(got), "14 14 6b 6b")
-        self.assertGreater(default_groups, 0, "样机里没有一条默认相机曲线？检查 fixture_specs.cpp::add_camera_track")
+        self.assertGreater(default_groups, 0, "is there not one default camera curve in the sample? check fixture_specs.cpp::add_camera_track")
 
     def test_our_writer_packs_all_six_camera_groups_in_mmd_tools_order(self):
         checked = 0
@@ -194,7 +194,7 @@ class CameraInterpByteOrderTest(unittest.TestCase):
                                  "%s 相机键 %d（帧 %d）的 24 字节：期望 %s，实际 %s" %
                                  (name, index, key["frame"], hexx(expected), hexx(key["interp"])))
                 checked += 1
-        self.assertGreater(checked, 0, "样机都不带相机键了？见本用例的注释（plan 21.5 行动 1）")
+        self.assertGreater(checked, 0, "do the samples carry no camera keys any more? see the note of this case (plan 21.5 action 1)")
 
     """C. 判别力自检（反证）。"""
 
@@ -204,7 +204,7 @@ class CameraInterpByteOrderTest(unittest.TestCase):
         self.assertNotEqual(MMD_DEFAULT_GROUP, LEGACY_INTUITIVE_GROUP)
         for curves in FIXTURE_CAMERA_CURVES:
             self.assertNotEqual(mmd_tools_pack(curves), legacy_intuitive_pack(curves),
-                                "非回文的样机曲线在两种顺序下必须不同")
+                                "the non-palindromic sample curves must differ under the two orders")
         non_palindromic = [(10, 30, 120, 100)] * 6
         self.assertEqual(hexx(mmd_tools_pack(non_palindromic)[:4]), "0a 78 1e 64")
         self.assertEqual(hexx(legacy_intuitive_pack(non_palindromic)[:4]), "0a 1e 78 64")

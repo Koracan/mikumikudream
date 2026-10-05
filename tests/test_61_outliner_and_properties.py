@@ -620,7 +620,7 @@ class KeyposeTest(ProbeCase):
         self.assertIn("key pose", step["message"], step["raw"])
         before = field_map(panel_lines(self.proc)[3]["conclusion"])
         after = field_map(panel["conclusion"])
-        self.assertEqual(after, before, "打键把这一帧的姿态改了（那正是 keypose 不该做的事）")
+        self.assertEqual(after, before, "keying changed the pose of this frame (which is exactly what keypose must not do)")
         self.assertEqual(step["upload"], steps(self.proc)[3]["upload"],
                          "写下的键与看见的姿态相等 ⇒ 要上传的那批字节不该变：%s" % step["raw"])
 

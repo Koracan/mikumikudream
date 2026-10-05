@@ -106,12 +106,12 @@ class DeriveOperatorTest(unittest.TestCase):
         values = parse_graph(graph_path)
 
         self.assertEqual(int(values["constraint.count"]), len(facts),
-                         "constraint.count 与模型里 enabled 的 IK 条数不一致")
-        self.assertEqual(values["model.name"], model["name"], "图里记的模型名不对（回读对账用）")
-        self.assertEqual(int(values["model.bone.count"]), len(bones), "图里记的骨数不对")
+                         "constraint.count does not match the number of IK entries enabled in the model")
+        self.assertEqual(values["model.name"], model["name"], "the model name recorded in the graph is wrong (it is used for the read-back reconciliation)")
+        self.assertEqual(int(values["model.bone.count"]), len(bones), "the bone count recorded in the graph is wrong")
         self.assertEqual(int(values["takeover.count"]), 0,
-                         "派生**不是**编辑：逐帧脏标记必须全空（ADR-0011 的惰性接管）")
-        self.assertIn("0 taken over frame(s)", stdout, "日志也要说清 0 帧被接管")
+                         "deriving **is not** editing: the per-frame dirty flags must all be empty (the lazy takeover of ADR-0011)")
+        self.assertIn("0 taken over frame(s)", stdout, "the log has to state as well that 0 frames were taken over")
 
         limit_boxes = 0
         for i, fact in enumerate(facts):
@@ -158,7 +158,7 @@ class DeriveOperatorTest(unittest.TestCase):
         print(proc.stdout, end="")
         self.assertTrue(os.path.exists(graph_path), "没有写出图：%s" % graph_path)
         boxes = self.assert_graph_matches_the_model(LEG_MODEL, graph_path, proc.stdout)
-        self.assertEqual(boxes, 1, "单腿样机的膝上应该恰好有一个限位盒（PMX 里有）")
+        self.assertEqual(boxes, 1, "the single-leg sample should have exactly one limit box above the knee (it is in the PMX)")
 
     def test_full_character_model_derives_all_ten_chains(self):
         miku = gt.require_miku()
@@ -166,14 +166,14 @@ class DeriveOperatorTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         print(proc.stdout, end="")
         boxes = self.assert_graph_matches_the_model(miku, graph_path, proc.stdout)
-        self.assertEqual(boxes, 2, "miku 只有左右ひざ两个限位盒（实测）")
+        self.assertEqual(boxes, 2, "miku has only the two left/right ひざ limit boxes (measured)")
         raw = open(graph_path, "rb").read()
         self.assertEqual(len(raw), MIKU_GRAPH_BYTES,
                          "miku 的派生图字节数变了（实测值 %d，上一轮原型是 10698：差在 float32 度格式）"
                          % MIKU_GRAPH_BYTES)
         self.assertEqual(hashing.sha256_bytes(raw), MIKU_GRAPH_SHA256,
-                         "miku 的派生图字节变了（同一条链上两次派生应当逐字节相同）")
-        self.assertIn("constraints=10 links=47", proc.stdout, "日志要报出实测规模（10 条 / 47 链节）")
+                         "the bytes of miku's derived graph changed (two derivations on the same chain must be byte for byte identical)")
+        self.assertIn("constraints=10 links=47", proc.stdout, "the log has to report the measured scale (10 entries / 47 chain links)")
 
     def test_two_fk_to_ik_runs_still_leave_one_constraint(self):
         out_dir = os.path.join(WORK, "two")
@@ -188,8 +188,8 @@ class DeriveOperatorTest(unittest.TestCase):
                           "--bindings", graph_path)
         self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
         values = parse_graph(graph_path)
-        self.assertEqual(values["constraint.count"], "1", "fk_to_ik 连跑两次竟然建出了 N 条约束的图")
-        self.assertEqual(values["constraint.0.iterations"], "7", "第二次没有覆盖第一次（那才奇怪）")
+        self.assertEqual(values["constraint.count"], "1", "running fk_to_ik twice built a graph with N constraints after all")
+        self.assertEqual(values["constraint.0.iterations"], "7", "the second run did not overwrite the first (that would be the odd thing)")
 
     def test_a_model_without_any_ik_is_refused_by_name(self):
         proc, graph_path = self.derive("no-ik", NO_IK_MODEL)
@@ -212,7 +212,7 @@ class DeriveOperatorTest(unittest.TestCase):
         self.assertIn("does not match", text, text)
         self.assertIn("6", text, "拒绝文本没有点名骨数：%s" % text)
         after = hashing.sha256_bytes(open(graph_path, "rb").read())
-        self.assertEqual(before, after, "被拒绝的运行竟然改了图（sha256 变了）")
+        self.assertEqual(before, after, "the refused run changed the graph after all (the sha256 changed)")
 
     def test_deriving_is_deterministic_and_round_trips_byte_for_byte(self):
         out_dir = os.path.join(WORK, "roundtrip")
@@ -222,13 +222,13 @@ class DeriveOperatorTest(unittest.TestCase):
         self.assertEqual(run_mmdm("ik_graph_from_model", "--model", LEG_MODEL, "--bindings", a).returncode, 0)
         self.assertEqual(run_mmdm("ik_graph_from_model", "--model", LEG_MODEL, "--bindings", b).returncode, 0)
         first = open(a, "rb").read()
-        self.assertEqual(first, open(b, "rb").read(), "两次派生的字节不同（不确定性？）")
+        self.assertEqual(first, open(b, "rb").read(), "the bytes of the two derivations differ (nondeterminism?)")
         c = os.path.join(out_dir, "c.ikgraph")
         self.assertEqual(run_mmdm("ik_takeover", "--model", LEG_MODEL, "--bindings", a, "--frame", "20").returncode, 0)
         open(c, "wb").write(open(a, "rb").read())
         self.assertEqual(run_mmdm("ik_takeover", "--model", LEG_MODEL, "--bindings", c, "--frame", "20").returncode, 0)
         self.assertEqual(open(a, "rb").read(), open(c, "rb").read(),
-                         "解析 + 序列化不是逐字节稳定的（同一份文本读一遍再写会变）")
+                         "parse + serialize is not byte-for-byte stable (reading the same text once and writing it again changes it)")
 
     def test_the_operator_writes_exactly_one_file_and_takes_no_motion_flag(self):
         helped = run_mmdm("ik_graph_from_model", "--help")

@@ -256,7 +256,7 @@ class EveryTriggerProducesExactlyOneLogLineTest(unittest.TestCase):
 
     def test_there_is_no_unimplemented_item_left(self):
         self.assertEqual(NOT_IMPLEMENTED, [],
-                         "票 05 之后不该还有「这一票还没做」的项（本文件的台账与实现漂了？）")
+                         "after ticket 05 there must be no entry left saying this ticket is not done yet (has the ledger of this file drifted from the implementation?)")
         for step in steps(self.proc):
             if not step["op"].startswith("trigger:"):
                 continue
@@ -614,7 +614,7 @@ class TheOldFlagParserAndItsExclusionListAreGoneTest(unittest.TestCase):
                             "入口表里没有声明 %r（自己的那一行，或者从参数组里取的那一项）" % param)
         body = self.gui_source("main.cpp")
         self.assertIn("window_probe_request_from", body,
-                      "这一族的参数解析应当走入口声明之后的那一段")
+                      "the argument parsing of this family is supposed to go through the part after the entry declaration")
 
 
 if __name__ == "__main__":

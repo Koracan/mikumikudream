@@ -156,17 +156,17 @@ class DefaultBehaviourUnchangedTest(unittest.TestCase):
     def test_default_config_writes_exactly_the_two_old_files(self):
         output_dir, stdout_text, _ = run_export("default", {"sample": "fake"})
         self.assertEqual(sorted(os.listdir(output_dir)), ["oracle.jsonl", "provenance.json"],
-                         "默认配置只允许产生 oracle.jsonl + provenance.json")
+                         "the default configuration may only produce oracle.jsonl + provenance.json")
         with open(os.path.join(output_dir, "oracle.jsonl"), "r", encoding="utf-8") as handle:
             self.assertEqual(handle.read(), expected_bone_jsonl(0, 2),
-                             "默认路径的 oracle.jsonl 必须逐字节不变")
+                             "the oracle.jsonl of the default path must stay byte for byte unchanged")
         with open(os.path.join(output_dir, "provenance.json"), "r", encoding="utf-8") as handle:
             provenance = json.load(handle)
-        self.assertNotIn("vertices", provenance, "默认路径的 provenance 里不许出现顶点字段")
+        self.assertNotIn("vertices", provenance, "no vertex field may show up in the provenance of the default path")
         for key in provenance:
             self.assertNotIn("vertex", key.lower(), "provenance 里出现了顶点相关键: %s" % key)
         self.assertIn("写 2 个采样", stdout_text)
-        self.assertNotIn("顶点采样", stdout_text, "默认路径不许碰顶点 API")
+        self.assertNotIn("顶点采样", stdout_text, "the default path must not touch the vertex API")
 
     def test_vertices_none_is_the_same_as_absent(self):
         output_dir, stdout_text, stderr_text = run_export("explicit-none", {"sample": "fake", "vertices": "none"})
@@ -193,9 +193,9 @@ class VertexModeTest(unittest.TestCase):
                          ["oracle.jsonl", "oracle.vertices.jsonl", "provenance.json"])
         with open(os.path.join(output_dir, "oracle.jsonl"), "r", encoding="utf-8") as handle:
             self.assertEqual(handle.read(), expected_bone_jsonl(0, 2),
-                             "顶点模式**不许**改动骨骼产物的一个字节")
+                             "the vertex mode must not change one byte of the bone products")
         rows = read_jsonl(os.path.join(output_dir, "oracle.vertices.jsonl"))
-        self.assertEqual(len(rows), 3 * sum(VERTEX_BUFFERS), "3 帧 × (3+2) 个顶点")
+        self.assertEqual(len(rows), 3 * sum(VERTEX_BUFFERS), "3 frames x (3+2) vertices")
         self.assertEqual(rows[0], {"frame": 0, "buffer": 0, "vertex": 0, "p": [0.0, 0.0, 0.0]})
         self.assertEqual(rows[1]["p"], [0.0, 1.0, 0.0])
         self.assertEqual(rows[3], {"frame": 0, "buffer": 1, "vertex": 0, "p": [1.0, 0.0, 1.0]})
@@ -207,14 +207,14 @@ class VertexModeTest(unittest.TestCase):
         self.assertIsNone(provenance["vertices"]["indices"])
         self.assertEqual(provenance["vertices"]["file"], "oracle.vertices.jsonl")
         self.assertEqual(provenance["vertices"]["samples"], 3 * sum(VERTEX_BUFFERS))
-        self.assertIn("写 5 个顶点采样", stdout_text, "每帧要如实报告采了多少顶点")
+        self.assertIn("写 5 个顶点采样", stdout_text, "each frame has to report truthfully how many vertices it sampled")
 
     def test_vertex_index_list_and_buffer_subset(self):
         output_dir, _, _ = run_export("indices", {"sample": "fake", "vertices": [0, 2],
                                                   "vertex_buffers": [0]})
         rows = read_jsonl(os.path.join(output_dir, "oracle.vertices.jsonl"))
         self.assertEqual([(row["buffer"], row["vertex"]) for row in rows],
-                         [(0, 0), (0, 2)] * 3, "只采缓冲 0 的顶点 0 与 2（缓冲 1 被排除）")
+                         [(0, 0), (0, 2)] * 3, "only the vertices 0 and 2 of buffer 0 are sampled (buffer 1 is excluded)")
         with open(os.path.join(output_dir, "provenance.json"), "r", encoding="utf-8") as handle:
             provenance = json.load(handle)
         self.assertEqual(provenance["vertices"]["mode"], "indices")

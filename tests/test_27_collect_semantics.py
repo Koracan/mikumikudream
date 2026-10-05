@@ -269,16 +269,16 @@ class SwitchCopyTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         provenance = read_provenance(output_dir)
         self.assertEqual(switch_problems(provenance, self.SWITCHES), [],
-                         "配置里写的开关值必须逐字出现在 provenance 里")
+                         "the switch values written in the configuration must appear verbatim in the provenance")
         self.assertEqual(provenance["schema"], "mmdm.oracle.provenance/2")
 
     def test_absent_switches_are_null_and_do_not_crash(self):
         output_dir, proc = run_subprocess("absent", {"sample": "fake"})
-        self.assertEqual(proc.returncode, 0, "没有 switches 的既有配置必须照旧能跑")
+        self.assertEqual(proc.returncode, 0, "existing configurations without switches must keep working as before")
         provenance = read_provenance(output_dir)
         self.assertEqual(switch_problems(provenance, {key: None for key in SWITCH_KEYS}), [],
-                         "配置里没写开关值 ⇒ 三个已知键都记 null（采集器**不许**自己猜）")
-        self.assertIn("switches", proc.stderr, "缺 switches 要给一行 WARN，别静默")
+                         "the configuration writes no switch value => all three known keys are recorded as null (the collector **must not** guess on its own)")
+        self.assertIn("switches", proc.stderr, "a missing switches has to give one WARN line, not be silent")
 
     def test_partial_switches_fill_the_rest_with_null(self):
         output_dir, proc = run_subprocess("partial", {"sample": "fake",
@@ -290,7 +290,7 @@ class SwitchCopyTest(unittest.TestCase):
 
     def test_non_object_switches_is_null_and_warns(self):
         output_dir, proc = run_subprocess("not-an-object", {"sample": "fake", "switches": "on"})
-        self.assertEqual(proc.returncode, 0, "写坏了也不许崩：按全 null 处理并 WARN")
+        self.assertEqual(proc.returncode, 0, "a broken write must not crash either: treat it as all null and WARN")
         provenance = read_provenance(output_dir)
         self.assertEqual(switch_problems(provenance, {key: None for key in SWITCH_KEYS}), [])
         self.assertIn("switches", proc.stderr)
@@ -308,9 +308,9 @@ class VertexStreamFactsTest(unittest.TestCase):
         self.assertIn("顶点采样", stdout_text)
         provenance = read_provenance(output_dir)
         self.assertEqual(vertex_stream_problems(provenance, 15), [],
-                         "vertex_stream 的两个事实字段必须如实出现在 provenance 里")
+                         "the two fact fields of vertex_stream must appear truthfully in the provenance")
         self.assertTrue(str(provenance["vertex_stream"].get("note") or "").strip(),
-                        "vertex_stream 要带一句人能读的 note（把'错位'与'丢首帧'说到）")
+                        "vertex_stream has to carry a human-readable note (naming the misalignment and the dropped first frame)")
 
     def test_default_run_has_no_vertex_keys_at_all(self):
         output_dir, _, _ = run_in_process("no-vertex-keys", {"sample": "fake"})
@@ -336,7 +336,7 @@ class LegacyV1IsUnknownTest(unittest.TestCase):
         self.assertIs(oc.provenance_vertex_stream(provenance), oc.UNKNOWN)
         problems, checked, files = oc.check_all_provenances(ORACLE_ASSETS, FIXTURES)
         self.assertEqual(problems, [], "读侧必须**同时接受** /1 与 /2：\n  " + "\n  ".join(problems))
-        self.assertGreater(checked, 0, "一条 provenance 记录都没检查到 ⇒ 这条断言是空的")
+        self.assertGreater(checked, 0, "not one provenance record was examined => this assertion is vacuous")
         self.assertEqual(files, len(oc.iter_provenance_files(ORACLE_ASSETS)))
 
     def test_a_v2_output_reads_as_declared_not_unknown(self):
@@ -349,7 +349,7 @@ class LegacyV1IsUnknownTest(unittest.TestCase):
         self.assertEqual(oc.check_provenance_schema(provenance), [])
         self.assertEqual(oc.provenance_switches(provenance),
                          {"physics_enabled": True, "morph_weights": 0, "ik_tracks": "off"},
-                         "/2 的文件读出来必须是**声明值**，不是 UNKNOWN")
+                         "what the /2 file yields must be the **declared value**, not UNKNOWN")
         self.assertIsNone(oc.provenance_vertex_stream(provenance))
 
     def test_a_v2_file_without_switches_block_is_a_problem(self):
@@ -363,10 +363,10 @@ class LegacyV1IsUnknownTest(unittest.TestCase):
         self.assertEqual(oc.check_provenance_schema(oc.load_json(LEGACY_V1_FILE)), [])
         mutated = load_module(write_mutated_reader("reader-null-for-v1", NULL_FOR_V1), "oc_null_for_v1")
         self.assertIsNot(mutated.provenance_switches(mutated.load_json(LEGACY_V1_FILE))["ik_tracks"],
-                         mutated.UNKNOWN, "把 /1 的未知分支拿掉却还是 UNKNOWN ⇒ 反证是废的")
+                         mutated.UNKNOWN, "removing the unknown branch of /1 still yields UNKNOWN => the counter-evidence is worthless")
         mutated = load_module(write_mutated_reader("reader-rejects-v1", REJECT_V1), "oc_rejects_v1")
         self.assertTrue(mutated.check_provenance_schema(mutated.load_json(LEGACY_V1_FILE)),
-                        "把 /1 分支拿掉却没报问题 ⇒ 这条反证是废的")
+                        "removing the /1 branch reports no problem => this counter-evidence is worthless")
 
 
 def _config_of(output_dir):
@@ -386,15 +386,15 @@ class InputAccountingTest(unittest.TestCase):
         provenance = read_provenance(output_dir)
         self.assertEqual(input_hash_problems(provenance, config["model_path"], config["motion_path"]), [])
         self.assertEqual(oc.check_provenance_inputs(provenance), [],
-                         "读侧门槛必须接受这份 /2 产物")
+                         "the read-side threshold must accept this /2 product")
 
     def test_a_missing_input_file_is_an_error_and_writes_nothing(self):
         output_dir, proc = run_subprocess(
             "missing-input", {"sample": "fake", "model_path": os.path.join(TMP, "no-such-model.pmx")})
-        self.assertNotEqual(proc.returncode, 0, "输入文件读不到时必须报错，不许静默写 null")
+        self.assertNotEqual(proc.returncode, 0, "an unreadable input file has to raise an error, it must never write null silently")
         self.assertIn("sha256", proc.stdout + proc.stderr)
         self.assertFalse(os.path.isfile(os.path.join(output_dir, "provenance.json")),
-                         "报错时不许留下半截 provenance")
+                         "on error it must not leave a half-written provenance behind")
 
     def test_a_missing_hashing_py_is_an_error_and_writes_nothing(self):
         base = os.path.join(TMP, "subprocess", "hashing-present")
@@ -402,7 +402,7 @@ class InputAccountingTest(unittest.TestCase):
         output_dir, config_path = _write_config(base, {"sample": "fake"})
         hashing_copy = os.path.join(base, "mmdbridge_scripts", "hashing.py")
         self.assertTrue(os.path.isfile(hashing_copy),
-                        "装采集器时必须把唯一实现一起装上（§1 的两份）")
+                        "installing the collector must install the single implementation along with it (the two of section 1)")
 
         def run_once():
             env = dict(os.environ)
@@ -413,12 +413,12 @@ class InputAccountingTest(unittest.TestCase):
 
         os.remove(hashing_copy)
         proc = run_once()
-        self.assertNotEqual(proc.returncode, 0, "缺唯一实现时必须报错（不许静默降级）")
+        self.assertNotEqual(proc.returncode, 0, "a missing single implementation has to raise an error (no silent downgrade)")
         text_out = proc.stdout + proc.stderr
-        self.assertIn("hashing.py", text_out, "报错里必须点名缺的是什么")
-        self.assertIn("与配置同目录", text_out, "报错里必须打印找过的候选（换机器时一眼看出该往哪放）")
+        self.assertIn("hashing.py", text_out, "the error message must name what is missing")
+        self.assertIn("与配置同目录", text_out, "the error message must print the candidates it looked at (so that on another machine you see at a glance where to put it)")
         written = sorted(os.listdir(output_dir)) if os.path.isdir(output_dir) else []
-        self.assertEqual(written, [], "报错时一个文件都不许写（连输出目录都不该建）")
+        self.assertEqual(written, [], "on error not one file may be written (not even the output directory should be created)")
 
         shutil.copyfile(fake_scene.HASHING, hashing_copy)
         ok = run_once()
@@ -433,9 +433,9 @@ class InputAccountingTest(unittest.TestCase):
         provenance = read_provenance(output_dir)
         self.assertEqual(collector_pin_problems(provenance, _installed_collector(output_dir)), [])
         self.assertNotEqual(provenance["collector_sha256"], bogus,
-                            "collector_sha256 等于配置里那句手写字符串 ⇒ 钉的是文字，不是代码")
+                            "collector_sha256 equals the hand-written string in the configuration => what is pinned is text, not code")
         self.assertEqual(provenance["collector_path"], _installed_collector(output_dir),
-                         "collector_path 必须指出算的是哪一份副本")
+                         "collector_path has to say which copy is being hashed")
 
     def test_physics_reset_is_a_boolean_never_null(self):
         for declared, config in ((False, {"sample": "fake"}),
@@ -469,7 +469,7 @@ class InputGateReadSideTest(unittest.TestCase):
     def test_the_gate_does_not_judge_v1_history(self):
         legacy = oc.load_json(LEGACY_V1_FILE)
         self.assertEqual(oc.check_provenance_inputs(legacy, source="single-body-drop"), [],
-                         "/1 是历史记账：读侧不许拿今天的新纪律回溯判它")
+                         "/1 is historical bookkeeping: the read side must not judge it retroactively by today's new rule")
 
 
 class MutationMustMakeItRedTest(unittest.TestCase):
@@ -478,44 +478,44 @@ class MutationMustMakeItRedTest(unittest.TestCase):
                                                  "ik_tracks": "off"}}
         output_dir, _, _ = run_in_process("control-switches", config)
         self.assertEqual(switch_problems(read_provenance(output_dir), config["switches"]), [],
-                         "正对照不绿 ⇒ 这条反证是废的")
+                         "the positive control is not green => this counter-evidence is worthless")
         mutated = write_mutated_collector("switch-short-circuit", SHORT_CIRCUIT_SWITCHES)
         output_dir, _, _ = run_in_process("mutated-switches", config, script=mutated)
         problems = switch_problems(read_provenance(output_dir), config["switches"])
-        self.assertTrue(problems, "把复制逻辑短路了却没问题 ⇒ 这条反证是废的（用例是假绿）")
+        self.assertTrue(problems, "short-circuiting the copy logic reports no problem => this counter-evidence is worthless (the case is falsely green)")
 
     def test_zeroing_the_lag_constant_turns_the_check_red(self):
         config = {"sample": "fake", "vertices": "all"}
         output_dir, _, _ = run_in_process("control-vertex-stream", config, start=15, end=16)
         self.assertEqual(vertex_stream_problems(read_provenance(output_dir), 15), [],
-                         "正对照不绿 ⇒ 这条反证是废的")
+                         "the positive control is not green => this counter-evidence is worthless")
         mutated = write_mutated_collector("lag-short-circuit", SHORT_CIRCUIT_LAG)
         output_dir, _, _ = run_in_process("mutated-vertex-stream", config, start=15, end=16,
                                           script=mutated)
         problems = vertex_stream_problems(read_provenance(output_dir), 15)
-        self.assertTrue(problems, "把 VERTEX_STREAM_LAG_FRAMES 改成 0 却没问题 ⇒ 反证是废的")
+        self.assertTrue(problems, "changing VERTEX_STREAM_LAG_FRAMES to 0 reports no problem => the counter-evidence is worthless")
 
     def test_reverting_the_collector_pin_to_the_config_value_turns_the_check_red(self):
         config = {"sample": "fake", "collector_sha256": "0" * 64}
         output_dir, _, _ = run_in_process("control-collector-pin", config)
         self.assertEqual(collector_pin_problems(read_provenance(output_dir),
                                                 _installed_collector(output_dir)), [],
-                         "正对照不绿 ⇒ 这条反证是废的")
+                         "the positive control is not green => this counter-evidence is worthless")
         mutated = write_mutated_collector("collector-pin-short-circuit", SHORT_CIRCUIT_COLLECTOR_PIN)
         output_dir, _, _ = run_in_process("mutated-collector-pin", config, script=mutated)
         problems = collector_pin_problems(read_provenance(output_dir), _installed_collector(output_dir))
-        self.assertTrue(problems, "把采集器版本改回「抄配置」却没红 ⇒ 这条反证是废的")
+        self.assertTrue(problems, "switching the collector back to the copy-the-config version does not go red => this counter-evidence is worthless")
         self.assertIn("collector_sha256", "\n".join(problems))
 
     def test_writing_null_for_physics_reset_turns_the_check_red(self):
         config = {"sample": "fake"}
         output_dir, _, _ = run_in_process("control-physics-reset", config)
         self.assertEqual(physics_reset_problems(read_provenance(output_dir), False), [],
-                         "正对照不绿 ⇒ 这条反证是废的")
+                         "the positive control is not green => this counter-evidence is worthless")
         mutated = write_mutated_collector("physics-reset-short-circuit", SHORT_CIRCUIT_PHYSICS_RESET)
         output_dir, _, _ = run_in_process("mutated-physics-reset", config, script=mutated)
         self.assertTrue(physics_reset_problems(read_provenance(output_dir), False),
-                        "用 null 冒充「没做过物理重置」却没红 ⇒ 这条反证是废的")
+                        "passing null off as 'no physics reset was done' does not go red => this counter-evidence is worthless")
 
 
 if __name__ == "__main__":

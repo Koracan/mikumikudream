@@ -174,7 +174,7 @@ class FixtureShapeTest(unittest.TestCase):
         child = key_at(MOTION, ROTATION_CHILD, FRAME)[2]
         control = key_at(MOTION, CONTROL_BONE, FRAME)[2]
         self.assertEqual(child, control, "%s 与 %s 的自有键不同 ⇒ 这一对不是控制" % (ROTATION_CHILD, CONTROL_BONE))
-        self.assertNotAlmostEqual(child[1], 0.0, places=3, msg="判别锚的自有键是单位四元数 ⇒ 没有判别力")
+        self.assertNotAlmostEqual(child[1], 0.0, places=3, msg="the own key of the discriminating anchor is the identity quaternion => it has no discriminating power")
 
 
 class SamplerNormalizationTest(unittest.TestCase):
@@ -183,9 +183,9 @@ class SamplerNormalizationTest(unittest.TestCase):
         raw = key_at(MOTION, ROTATION_CHILD, FRAME)[2]
         norm = math.sqrt(sum(value * value for value in raw))
         as_double = tuple(value / norm for value in raw)
-        self.assertEqual(tuple(f32(v) for v in as_double), raw, "对照组：double 归一化应当原样返回")
+        self.assertEqual(tuple(f32(v) for v in as_double), raw, "the control group: a double normalization must be returned as is")
         stepped = f32_normalize(raw)
-        self.assertNotEqual(stepped, raw, "float32 逐步模拟没有差别 ⇒ 这条披露不成立（反空转）")
+        self.assertNotEqual(stepped, raw, "the step-by-step float32 simulation shows no difference => this disclosure does not hold (the anti-vacuity arm)")
         ulps = [ulp_distance(a, b) for a, b in zip(stepped, raw)]
         self.assertEqual(max(ulps), 2, "实测差 2 ulp；读到 %s" % ulps)
 

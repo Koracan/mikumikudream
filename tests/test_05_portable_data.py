@@ -56,7 +56,7 @@ class TheTwoAutomaticPathsTest(unittest.TestCase):
         self.assertEqual(field(blob, "data mode"), "portable")
         root = field(blob, "data root")
         self.assertEqual(norm(root), norm(os.path.dirname(mmdm)),
-                         "强制走便携路时数据根必须就是 exe 旁")
+                         "when the portable path is forced the data root must be right next to the exe")
         for name in ("config", "projects", "cache"):
             self.assertTrue(os.path.isdir(os.path.join(root, name)),
                             "数据真的落在那儿才算数：%s 没被建出来" % name)

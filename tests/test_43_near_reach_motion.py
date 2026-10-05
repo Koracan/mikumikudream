@@ -385,8 +385,8 @@ class NearReachMotionTest(unittest.TestCase):
 
     def test_b_miku_motion_uses_the_same_schedule_scaled_to_miku(self):
         problems = self._problems(self.motion_b, "b")
-        self.assertAlmostEqual(MIKU_L1_EXPECTED, self.l1_b, places=6, msg="冻结的 L1 漂了")
-        self.assertAlmostEqual(MIKU_L2_EXPECTED, self.l2_b, places=6, msg="冻结的 L2 漂了")
+        self.assertAlmostEqual(MIKU_L1_EXPECTED, self.l1_b, places=6, msg="the frozen L1 has drifted")
+        self.assertAlmostEqual(MIKU_L2_EXPECTED, self.l2_b, places=6, msg="the frozen L2 has drifted")
         scale = (self.l1_b + self.l2_b) / (self.l1_a + self.l2_a)
         by_frame_a = {key["frame"]: key["position"] for key in self.vmd_a["bone_keys"]}
         by_frame_b = {key["frame"]: key["position"] for key in self.vmd_b["bone_keys"]}
@@ -421,7 +421,7 @@ class NearReachMotionTest(unittest.TestCase):
             print("[t43][NOTE] 冻结的常量仍然钉着 B 那份动作的字节，只是无法与模型互核。")
             return
         self.assertEqual(MIKU_MODEL_SHA256, sha256_of(read_bytes(path)),
-                         "本机那份模型不是票 42/43 记录的那一份（sha256 对不上）")
+                         "the model on this machine is not the one ticket 42/43 recorded (the sha256 does not match)")
         origins = parse_pmx_bones(read_bytes(path), set(LEG_BONES))
         for name in sorted(MIKU_GEOMETRY):
             for i in range(3):
@@ -458,7 +458,7 @@ class NearReachMotionTest(unittest.TestCase):
     def test_red_when_one_frame_goes_out_of_reach(self):
         for side, data in (("a", self.motion_a), ("b", self.motion_b)):
             mutated = offset_scaled(data, 120, 1.2)
-            self.assertNotEqual(data, mutated, "副本没被改动 —— 这条反证什么都没测")
+            self.assertNotEqual(data, mutated, "the copy was not modified -- this counter-evidence tested nothing")
             problems = self._problems(mutated, side)
             self.assertTrue(problems, "出界之后判据没红（%s 那一份）" % side)
             joined = " ".join(problems)
@@ -467,40 +467,40 @@ class NearReachMotionTest(unittest.TestCase):
 
     def test_red_when_one_frame_is_zeroed(self):
         mutated = offset_scaled(self.motion_a, 60, 0.0)
-        self.assertNotEqual(self.motion_a, mutated, "副本没被改动")
+        self.assertNotEqual(self.motion_a, mutated, "the copy was not modified")
         problems = self._problems(mutated, "a")
-        self.assertTrue(problems, "归零之后判据没红")
+        self.assertTrue(problems, "after zeroing it the criterion did not go red")
         joined = " ".join(problems)
         self.assertIn("帧 60", joined)
         print("[t43] 反证 B（帧 60 归零）红：%s" % joined.split("；")[0])
 
     def test_red_when_one_rotation_is_not_identity(self):
         mutated = rotation_non_identity(self.motion_a, 30)
-        self.assertNotEqual(self.motion_a, mutated, "副本没被改动")
+        self.assertNotEqual(self.motion_a, mutated, "the copy was not modified")
         problems = self._problems(mutated, "a")
-        self.assertTrue(problems, "非单位旋转没让判据红")
+        self.assertTrue(problems, "the non-identity rotation did not turn the criterion red")
         joined = " ".join(problems)
         self.assertIn("旋转", joined)
         print("[t43] 反证 C（帧 30 旋转非单位）红：%s" % joined.split("；")[0])
 
     def test_red_when_an_ik_key_is_added(self):
         mutated = add_ik_key(self.motion_a, IK_BONE)
-        self.assertNotEqual(self.motion_a, mutated, "副本没被改动")
+        self.assertNotEqual(self.motion_a, mutated, "the copy was not modified")
         patched = parse_vmd(mutated)
-        self.assertEqual(1, patched["counts"]["ik"], "先决条件：副本的 IK 段应当非空")
+        self.assertEqual(1, patched["counts"]["ik"], "precondition: the IK section of the copy has to be non-empty")
         problems = self._problems(mutated, "a")
-        self.assertTrue(problems, "补了 IK 键却没红")
+        self.assertTrue(problems, "adding the IK keys did not go red")
         joined = " ".join(problems)
         self.assertIn("IK 段非空", joined)
         print("[t43] 反证 D（补一条 IK 键）红：%s" % joined.split("；")[0])
 
     def test_red_when_a_camera_key_is_added(self):
         mutated = add_camera_key(self.motion_a)
-        self.assertNotEqual(self.motion_a, mutated, "副本没被改动")
+        self.assertNotEqual(self.motion_a, mutated, "the copy was not modified")
         patched = parse_vmd(mutated)
-        self.assertEqual(1, patched["counts"]["camera"], "先决条件：副本的相机段应当非空")
+        self.assertEqual(1, patched["counts"]["camera"], "precondition: the camera section of the copy has to be non-empty")
         problems = self._problems(mutated, "a")
-        self.assertTrue(problems, "补了相机键却没红")
+        self.assertTrue(problems, "adding the camera keys did not go red")
         joined = " ".join(problems)
         self.assertIn("相机段非空", joined)
         print("[t43] 反证 E（补一条相机键）红：%s" % joined.split("；")[0])

@@ -90,7 +90,7 @@ class TheRunningInterpreterIsOfThePinnedSeriesTest(unittest.TestCase):
         self.assertEqual(rc, 0, blob)
         self.assertIn(pin.PIN_SERIES, blob)
         self.assertIn(REAL_VERSION, blob,
-                      "报告里要**如实打出实际解释器的完整版本**（那是事实，不是判据）")
+                      "the report must print the full version of the actual interpreter truthfully (that is a fact, not a criterion)")
         self.assertIn(os.path.abspath(sys.executable), blob)
 
 
@@ -99,10 +99,10 @@ class FailingPathsTest(unittest.TestCase):
         rc, lines = pin.check(exe=sys.executable, expect=WRONG_SERIES)
         blob = "\n".join(lines)
         self.assertEqual(rc, 1, blob)
-        self.assertIn(WRONG_SERIES, blob, "要点名**期望的系列**")
-        self.assertIn(REAL_VERSION, blob, "要点名**找到的完整版本**（事实）")
-        self.assertIn("系列 " + REAL_SERIES, blob, "要点名**找到的系列**（判据的那一侧）")
-        self.assertIn(os.path.abspath(sys.executable), blob, "要点名**从哪个路径来的**")
+        self.assertIn(WRONG_SERIES, blob, "it must name the expected series")
+        self.assertIn(REAL_VERSION, blob, "it must name the full version that was found (a fact)")
+        self.assertIn("系列 " + REAL_SERIES, blob, "it must name the series that was found (the criterion side)")
+        self.assertIn(os.path.abspath(sys.executable), blob, "it must name which path it came from")
         self.assertIn("[FAIL]", blob)
 
     def test_a_prefix_without_a_python_is_red_and_names_the_path(self):
@@ -112,7 +112,7 @@ class FailingPathsTest(unittest.TestCase):
         blob = "\n".join(lines)
         self.assertEqual(rc, 1, blob)
         self.assertIn(os.path.join(bogus, "python.exe").replace("\\", "/"), blob.replace("\\", "/"))
-        self.assertIn(pin.PIN_SERIES, blob, "连不上的时候也要说明 pin 的是哪个系列")
+        self.assertIn(pin.PIN_SERIES, blob, "even when it cannot connect it has to say which series is pinned")
         self.assertIn("[FAIL]", blob)
 
     def test_no_prefix_at_all_is_red_not_silently_skipped(self):
@@ -145,7 +145,7 @@ class ConfigureStageGuardTest(unittest.TestCase):
         checker = read(os.path.join(TOOLS, "verify_python_pin.py"))
         mutated = PIN_LINE.sub('PIN_SERIES = "%s"' % pin_series, checker, count=1)
         self.assertEqual(mutated != checker, pin_series != pin.PIN_SERIES,
-                         "改 PIN_SERIES 这件事本身要和期望一致（改没改到、或误改了别处）")
+                         "the change of PIN_SERIES itself has to be the expected one (whether it reached it, or it hit something else by mistake)")
         with open(os.path.join(tree, "tools", "verify_python_pin.py"), "w",
                   encoding="utf-8", newline="\n") as handle:
             handle.write(mutated)
@@ -164,11 +164,11 @@ class ConfigureStageGuardTest(unittest.TestCase):
         blob = proc.stdout + proc.stderr
         self.assertNotEqual(proc.returncode, 0, "pin 改错了 configure 却绿了：\n" + blob)
         squashed = squash(blob)
-        self.assertIn(WRONG_SERIES, squashed, "configure 的红要**点名期望的系列**")
-        self.assertIn(REAL_VERSION, squashed, "configure 的红要**点名找到的完整版本**")
-        self.assertIn("系列 " + REAL_SERIES, squashed, "configure 的红要**点名找到的系列**")
+        self.assertIn(WRONG_SERIES, squashed, "the red of configure must name the expected series")
+        self.assertIn(REAL_VERSION, squashed, "the red of configure must name the full version that was found")
+        self.assertIn("系列 " + REAL_SERIES, squashed, "the red of configure must name the series that was found")
         self.assertIn(prefix.replace("\\", "/"), blob.replace("\\", "/"),
-                      "configure 的红要**点名从哪个路径来的**")
+                      "the red of configure must name which path it came from")
         self.assertIn("嵌入的 CPython 没通过 pin 校验", blob)
 
     def test_the_same_guard_is_green_when_the_pin_is_right(self):
@@ -177,7 +177,7 @@ class ConfigureStageGuardTest(unittest.TestCase):
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, blob)
         self.assertIn("[OK] embedded CPython pin OK", blob)
-        self.assertIn(REAL_VERSION, blob, "绿的那一行也要如实打出实际解释器的完整版本")
+        self.assertIn(REAL_VERSION, blob, "the green line must print the full version of the actual interpreter truthfully as well")
 
     def test_the_guard_refuses_to_run_without_a_prefix(self):
         driver, _prefix = self.build_tree("configure-noprefix", pin.PIN_SERIES)
@@ -203,13 +203,13 @@ class EntriesAndCmakeShareOneDisciplineTest(unittest.TestCase):
         self.assertIn("verify_python_pin.py", cmake_text)
         self.assertIn("FATAL_ERROR", cmake_text)
         self.assertIn("mmdm_assert_python_pin", read(os.path.join(ROOT, "cmake", "mmdm_common.cmake")),
-                      "configure 阶段没有接上这条断言")
+                      "the configure stage does not wire this assertion up")
 
     def test_the_default_prefix_is_declared_exactly_once(self):
         # 默认前缀只住在 mise.toml 的 [env]；别的地方只许**读**它（tools/check_portable.py 读它当针），
         # 抄一份就等于两份各自会漂。
         self.assertRegex(read(MISE_TOML), r"(?m)^MMDM_PYTHON_ROOT = ",
-                         "mise.toml 的 [env] 里没有 MMDM_PYTHON_ROOT 的声明")
+                         "there is no MMDM_PYTHON_ROOT declaration in the [env] of mise.toml")
         tools_dir = os.path.join(ROOT, "tools")
         literal = re.compile(r'^\s*MMDM_PYTHON_ROOT\s*=[^ ]', re.M)
         offenders = [name for name in os.listdir(tools_dir)
@@ -221,7 +221,7 @@ class EntriesAndCmakeShareOneDisciplineTest(unittest.TestCase):
         # mise 的 [tools] python 是同一条 pin 的另一面：它保证**任务脚本本身**跑在同系列上。
         # 这一条的反证（失败路径）：把 mise.toml 里的规格改成别的系列，必须当场红。
         spec = re.search(r'^python = "([^"]+)"', read(MISE_TOML), re.M)
-        self.assertTrue(spec, "mise.toml 的 [tools] 里没有 python 规格")
+        self.assertTrue(spec, "there is no python spec in the [tools] of mise.toml")
         self.assertEqual(pin.series_of(spec.group(1)), pin.PIN_SERIES,
                          "任务宿主解释器是 %s，而 pin 的系列是 %s" % (spec.group(1), pin.PIN_SERIES))
 

@@ -144,7 +144,7 @@ class AssetPolicyTest(unittest.TestCase):
                 derived.add(name)
         derived -= set(NOT_PHYSICS_JUDGEMENT)
         self.assertEqual(sorted(PHYSICS_MODULES), sorted(derived),
-                         "物理入口 + 真资产的模块集合与这张表不一致（表是手写的，所以要双向对账）")
+                         "the module set of the physics entry points plus the real assets does not agree with this table (the table is hand-written, so the reconciliation has to run both ways)")
         # 名单外的那几个必须真的在 NOT_PHYSICS_JUDGEMENT 里写着理由（不许悄悄多出来）
         broad = set()
         for path in glob.glob(os.path.join(HERE, "test_*.py")):
@@ -158,13 +158,12 @@ class AssetPolicyTest(unittest.TestCase):
                     or "'--physics'" in text):
                 broad.add(name)
         self.assertEqual(sorted(set(NOT_PHYSICS_JUDGEMENT)), sorted(broad - set(PHYSICS_MODULES)),
-                         "名单外的模块集合变了：新来的模块要么进 PHYSICS_MODULES，要么在 "
-                         "NOT_PHYSICS_JUDGEMENT 里写下它为什么不判 stepper")
+                         "the module set outside the list changed: a new module either goes into PHYSICS_MODULES, or NOT_PHYSICS_JUDGEMENT records why it does not judge the stepper")
         lamb = set(name for name in PHYSICS_MODULES if "require_lamb" in module_text(name))
-        self.assertEqual(sorted(LAMB_CONSUMERS), sorted(lamb), "读 lamb 的模块集合变了")
+        self.assertEqual(sorted(LAMB_CONSUMERS), sorted(lamb), "the module set reading lamb changed")
         one_off = set(name for name in PHYSICS_MODULES if "bow.vmd" in module_text(name))
         self.assertEqual(sorted(ONE_OFF_SCENE_CONSUMERS), sorted(one_off),
-                         "读一次性现场文件（bow.vmd）的模块集合变了")
+                         "the module set reading the one-off field file (bow.vmd) changed")
 
     def test_the_control_arm_really_runs_green_without_any_override(self):
         """反臂：不设覆写时同一条资产臂**真的绿**（证明下面那些红是覆写造成的）。"""
@@ -222,7 +221,7 @@ class AssetPolicyTest(unittest.TestCase):
         """★ 判据 (c) ★：只有 .dsh/tmp/bow.vmd 缺 ⇒ 读它的那两个模块各一条响亮 skip，理由四样齐；其余不受影响。"""
         import test_76_physics_hang as t76
         original = t76.SCENE_MOTION
-        self.assertEqual(("tmp", "bow.vmd"), original, "一次性现场文件的相对路径变了")
+        self.assertEqual(("tmp", "bow.vmd"), original, "the relative path of the one-off field file changed")
         try:
             t76.SCENE_MOTION = ("tmp", "bow-vmd-that-is-not-there.vmd")
             with self.assertRaises(unittest.SkipTest) as ctx:

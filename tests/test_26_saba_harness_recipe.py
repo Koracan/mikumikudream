@@ -53,22 +53,22 @@ class SabaRecipeIsInGitTest(unittest.TestCase):
 class SabaFetchChainTest(unittest.TestCase):
     def test_the_task_calls_the_verifier_in_fetch_mode(self):
         text = read(TASK)
-        self.assertIn("verify_saba_harness", text, "取回任务必须调校验器（pin 只住在那里）")
-        self.assertIn(".fetch()", text, "取回任务必须走 fetch 那条路（取回+部署+构建+校验）")
-        self.assertIn("pinned_python", text, "要沿用仓库的 CPython pin 纪律")
+        self.assertIn("verify_saba_harness", text, "the fetch task must call the verifier (the pin lives only there)")
+        self.assertIn(".fetch()", text, "the fetch task must go through the fetch path (fetch + deploy + build + verify)")
+        self.assertIn("pinned_python", text, "it has to follow the CPython pin discipline of the repository")
 
 
     def test_the_pin_lives_in_the_verifier_and_is_a_full_sha(self):
         text = read(VERIFY)
         found = re.search(r"SABA_REV\s*=\s*\"([0-9a-f]{40})\"", text)
-        self.assertTrue(found, "SABA_REV 必须是 40 位十六进制（pin 只住这里）")
+        self.assertTrue(found, "SABA_REV must be 40 hexadecimal characters (the pin lives only here)")
         self.assertIn("SABA_URL", text)
-        self.assertIn("import vendor_refs", text, "定位必须走唯一实现")
+        self.assertIn("import vendor_refs", text, "the locating must go through the single implementation")
 
     def test_vendor_refs_registers_the_harness_and_its_own_fetch_command(self):
         text = read(os.path.join(TOOLS, "vendor_refs.py"))
-        self.assertIn("\"saba-harness\"", text, "参考源表里必须登记这一份")
-        self.assertIn("FETCH_COMMANDS", text, "每份参考源的取回命令只有一份")
+        self.assertIn("\"saba-harness\"", text, "this one has to be registered in the reference source table")
+        self.assertIn("FETCH_COMMANDS", text, "there is exactly one fetch command per reference source")
         self.assertIn("mise run fetch_saba_harness", text)
 
 

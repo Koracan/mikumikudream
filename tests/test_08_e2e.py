@@ -168,7 +168,7 @@ class ComposeFailureTest(unittest.TestCase):
         proc, target = self.compose(self.bake_manifest + "," + bad, "composed-bad-physics.json")
         self.assertEqual(proc.returncode, 1, proc.stdout)
         self.assertIn("disagree on physics.profile_sha256", proc.stderr or proc.stdout)
-        self.assertFalse(os.path.exists(target), "失败时不得留下半截 manifest")
+        self.assertFalse(os.path.exists(target), "on failure it must not leave a half-written manifest behind")
 
     def test_stale_sha_in_an_upstream_is_rejected(self):
         bad = self.tampered("bad-sha.json", lambda doc: doc["outputs"][0].__setitem__("sha256", "a" * 64))

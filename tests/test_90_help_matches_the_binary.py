@@ -208,11 +208,11 @@ class TheHelpNamesAreTheOnesTheBinaryTakesTest(unittest.TestCase):
         #   帮助 —— 那棵树上就是这样：--gizmo-dump 印在帮助里、二进制当场拒收，而旧判据是绿的。
         smuggled = "  --gizmo-dump <file.json>   a data path nobody parses anymore"
         marker = "\n(--help reads"
-        self.assertIn(marker, self.stage1, "这个反证在本机上没有材料（帮助的形状变了？）")
+        self.assertIn(marker, self.stage1, "this counter-evidence has no material on this machine (did the shape of the help change?)")
         broken = self.stage1.replace(marker, "\n" + smuggled + marker, 1)
         self.assertIn("--gizmo-dump", broken)
         problems = self.smuggled_problems(stage1=broken)
-        self.assertTrue(problems, "把 --gizmo-dump 塞回帮助之后这条判定还是绿的 ⇒ 它是空转的")
+        self.assertTrue(problems, "after putting --gizmo-dump back into the help this verdict is still green => it is vacuous")
         self.assertIn("--gizmo-dump", " ".join(problems))
 
     def test_the_reading_is_not_vacuous(self):
@@ -305,7 +305,7 @@ class AFakeEntryShowsUpInBothStagesTest(unittest.TestCase):
         visible = self.visible_set(declared)
         listed = set(listed_entries(self.stage1))
         problems = two_way(visible, listed, "第一段清单（加进假入口 %s 之后）" % self.fake_name)
-        self.assertTrue(problems, "把假入口加进声明之后双向判定还是绿的 ⇒ 它是空转的")
+        self.assertTrue(problems, "after adding the fake entry into the declaration the two-way verdict is still green => it is vacuous")
         joined = " ".join(problems)
         self.assertIn(self.fake_name, joined, "红里要点名是哪一个入口：%s" % joined)
         #   第二段同理：它连自己的帮助都渲染不出来（那个名字不是入口），所以第一段与第二段

@@ -734,7 +734,7 @@ class ContractTest(ProbeCase):
         with open(os.path.join(ROOT, "tools", "portable_common.py"), encoding="utf-8") as handle:
             notes = handle.read()
         self.assertIn("mmdm_action_view_align_camera", notes,
-                      "便携包那一节的人话没跟上（清单里多了一项 ⇒ 打包会红）")
+                      "the prose of the portable package section did not keep up (one more entry in the manifest => packaging goes red)")
 
 
 class RealWindowTest(ProbeCase):

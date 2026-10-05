@@ -341,8 +341,7 @@ class ViewportPixelTest(ProbeCase):
         for line in viewports(proc).values():
             self.assertEqual((int(line["width"]), int(line["height"])), size, line["raw"])
         self.assertNotEqual(size, (1280, 800),
-                            "离线（offscreen）下视口控件居然正好是 1280x800：这条用例的判据会变成空转"
-                            "（换一个窗口尺寸再看）")
+                            "the viewport widget happens to be exactly 1280x800 in offscreen mode: the criterion of this case becomes vacuous (try another window size)")
 
     def test_the_assembly_agrees_with_the_viewport_dump_on_the_same_pixels(self):
         smoke = run_gui("--smoke-test")
@@ -394,7 +393,7 @@ class ScrubbingTest(ProbeCase):
         self.assertGreaterEqual(len(set(seen)), 3,
                                 "一次擦洗都没让要上传的那批字节变过（画面不跟着动）：%s" % seen)
         self.assertNotEqual(viewports(proc)[2]["conclusion_upload"],
-                            viewports(proc)[3]["conclusion_upload"], "第 5 帧与第 9 帧的字节相同？")
+                            viewports(proc)[3]["conclusion_upload"], "the bytes of frame 5 and frame 9 are the same?")
 
     def test_scrubbing_to_n_equals_running_from_the_start_to_n(self):
         direct = run_probe(*(FIXTURE + ["frame:5"]))
@@ -480,7 +479,7 @@ class ScrubbingTest(ProbeCase):
         self.assertIn("bones=206", steps(proc)[0]["state"], steps(proc)[0]["raw"])
         self.assertNotEqual(viewports(proc)[2]["conclusion_upload"],
                             viewports(proc)[3]["conclusion_upload"],
-                            "真资产第 0 帧与第 10 帧的字节相同？")
+                            "the bytes of frame 0 and frame 10 of the real asset are the same?")
 
 
 class EditReassemblyTest(ProbeCase):

@@ -151,7 +151,7 @@ class CarrierSelfCheckTest(unittest.TestCase):
         self.assertEqual(carrier["source_bytes"], size,
                          "源文件长度不是盘上那份文件的实际长度（判据被带偏了）：%r" % (carrier,))
         self.assertEqual(carrier["reencoded_bytes"], size, "可复现就该长度相同：%r" % (carrier,))
-        self.assertIn("motion_edit.carrier", text_of(proc), "可复现时也要有那句 INFO（判据的另一半）")
+        self.assertIn("motion_edit.carrier", text_of(proc), "even when it is reproducible that INFO line has to be there (the other half of the criterion)")
         self.assertNotIn("source_not_reproducible", text_of(proc),
                          "可复现的文件被点名成不可复现（过度判红）：%s" % text_of(proc))
 
@@ -239,7 +239,7 @@ class LiveEndBoundaryTest(unittest.TestCase):
         self.assertIn("play went past the last frame", text, text)
         self.assertIn("end=615", text, "点名里没有**活**末帧：%s" % text)
         self.assertIn("the load record is 620", text, "点名里没有装载记录（诊断那一份）：%s" % text)
-        self.assertIsNotNone(data, "红的时候 JSON 必须留着（它就是「红在哪」的字据）")
+        self.assertIsNotNone(data, "on red the JSON has to stay (it is the written evidence of where the red is)")
         self.assertEqual(data["end_frame"], 620, "装载记录不许被注入改掉：%r" % (data["end_frame"],))
         self.assertEqual(data["live_end_frame"], 615, "活范围应当是 615：%r" % (data["live_end_frame"],))
         self.assertEqual(data["edit_records_after"], 2,
@@ -266,7 +266,7 @@ class LiveEndBoundaryTest(unittest.TestCase):
         self.assertIn("is not in [start, end]", text, text)
         self.assertIn("[start, end] = [0, 615]", text, "点名里的 end 不是**活**范围：%s" % text)
         self.assertIn("the load record is 620", text, "点名里没有装载记录（诊断那一份）：%s" % text)
-        self.assertIsNotNone(data, "红的时候 JSON 必须留着（它就是「红在哪」的字据）")
+        self.assertIsNotNone(data, "on red the JSON has to stay (it is the written evidence of where the red is)")
         self.assertEqual(data["end_frame"], 620, "装载记录不许被注入改掉：%r" % (data["end_frame"],))
         self.assertEqual(data["live_end_frame"], 615, "活范围应当是 615：%r" % (data["live_end_frame"],))
         self.assertEqual(data["edit_records_after"], 2, "注入必须走唯一的写回缝：%r"

@@ -257,7 +257,7 @@ class TheUsageTextHasOneSourceTest(unittest.TestCase):
         self.assertEqual(int(self.begin["lines"]), len(self.payload.splitlines()),
                          "载荷行数与 [HELP-PAYLOAD] 那一行不符：\n%s" % text_of(self.probe))
         self.assertEqual(self.begin["sha256"], sha256_text(self.payload),
-                         "载荷的 sha256 与探针那一行不符（两把尺子不一致？）")
+                         "the sha256 of the payload does not match that probe line (two rulers disagree?)")
 
     def test_the_probe_itself_says_the_payload_matches_the_help_output(self):
         self.assertEqual(self.help_line["payload_sha256"], sha256_text(self.help_text),
@@ -269,7 +269,7 @@ class TheUsageTextHasOneSourceTest(unittest.TestCase):
         #   --screenshot、--rhi-probe、--screenshot-size 那几行）整段删掉之后，载荷里的那些行不再存在
         #   （票 09），所以这一条重新锚在那张声明表渲染出来的判词上：用法综述、全局 flag、入口清单
         #   三段，那是面向用户的那一面。
-        self.assertGreater(len(self.payload.encode("utf-8")), 600, "载荷太短，不像那份帮助")
+        self.assertGreater(len(self.payload.encode("utf-8")), 600, "the payload is too short to be that help")
         for needle in ("usage:", "global flags:", "entries:"):
             self.assertIn(needle, self.payload, "载荷里缺 %r（这不是那份帮助）" % needle)
         for dead in ("--screenshot-size", "--rhi-probe", "--viewport-dump", "--gizmo-dump",
@@ -282,10 +282,10 @@ class TheUsageTextHasOneSourceTest(unittest.TestCase):
 
     def test_a_one_character_drift_would_red_the_criterion(self):
         marker = "entries:"
-        self.assertIn(marker, self.payload, "这个反证在本机没有材料（载荷里没有 entries:）")
+        self.assertIn(marker, self.payload, "this counter-evidence has no material on this machine (there is no entries: in the payload)")
         broken = self.payload.replace(marker, marker + " ", 1)
         problem = same_source_problem(self.help_text, broken)
-        self.assertIsNotNone(problem, "把载荷改一个字节之后判据还是绿的 ⇒ 它是空转的")
+        self.assertIsNotNone(problem, "after changing one byte of the payload the criterion is still green => it is vacuous")
         self.assertIn("不是同一份", problem)
 
 
@@ -322,8 +322,8 @@ class TheAboutTextCarriesEveryRequiredItemTest(unittest.TestCase):
                          "「关于」里缺这些项（每样都要够得着）：%s\n载荷：\n%s" % (missing, self.payload))
 
     def test_the_expected_values_come_from_the_products_own_other_exits(self):
-        self.assertTrue(self.version, "--version 没给出版本")
-        self.assertTrue(self.qt_build and self.qt_runtime, "--version 没给出 Qt 版本")
+        self.assertTrue(self.version, "--version did not give a version")
+        self.assertTrue(self.qt_build and self.qt_runtime, "--version did not give the Qt version")
         self.assertEqual(self.platform, "offscreen",
                          "本文件跑的是无头（探针报的 platform=%s）—— 关于里那一格要跟着它" % self.platform)
 
@@ -597,10 +597,10 @@ class TheHelpLineShapeTest(unittest.TestCase):
         widths = [len(line.encode("utf-8")) for line in lines[:-1]]
         widest = widths.index(max(widths))
         self.assertGreater(widths[widest] + len(lines[widest + 1].encode("utf-8")), MAX_HELP_LINE_BYTES,
-                           "最宽的那一行加上下一行仍然没破上限 ⇒ 这条反证在本机没有材料")
+                           "the widest line plus the next one still does not break the limit => this counter-evidence has no material on this machine")
         broken = "\n".join(lines[:widest + 1] + [lines[widest] + lines[widest + 1]] + lines[widest + 2:])
         problems = width_problems(broken)
-        self.assertTrue(problems, "把最宽的那一行与下一行并成一行之后 200 字节那条还是绿的 ⇒ 它是空转的")
+        self.assertTrue(problems, "after joining the widest line with the next one the 200-byte check is still green => it is vacuous")
         self.assertIn("line-width: line %d" % (widest + 2), problems[0])
 
     def test_taking_the_newline_before_a_named_line_is_red_and_names_it(self):
@@ -623,7 +623,7 @@ class TheHelpLineShapeTest(unittest.TestCase):
             self.assertIn(match.group("name"), " ".join(problems))
         #   正控（控制组）：不粘的时候同一个判定是绿的，否则上面那一臂是空转的。
         self.assertEqual(entry_problems(self.text, heads), [],
-                         "原封不动的那一份被判成有问题了 ⇒ 这一条判据坏了")
+                         "the untouched copy was judged problematic => this criterion is broken")
         self.assertGreaterEqual(len(heads), 2, "这份帮助只起行了 %d 个长名" % len(heads))
         self.assertGreaterEqual(checked, 2, "只走过了 %d 个行首，遍历没跑全" % checked)
 
@@ -710,7 +710,7 @@ class HelpRefusesAnUnrecognisedExtraArgumentTest(unittest.TestCase):
         refused = run_raw("--help", "junk")
         accepted = run_raw("--help")
         self.assertNotEqual(refused.returncode, accepted.returncode,
-                           "多给一个参数与不多给是同一个结论 ⇒ 那条闸门没牙")
+                           "giving one more argument and not giving it lead to the same conclusion => that gate has no teeth")
         self.assertIn("junk", text_of(refused))
         self.assertNotIn("junk", text_of(accepted))
 
@@ -722,7 +722,7 @@ class HelpRefusesAnUnrecognisedExtraArgumentTest(unittest.TestCase):
         internal = "window_probe"   # 内部入口：它不进清单，但 --help <它> 照样给完整参数表
         helped = run_raw("--help", internal)
         self.assertEqual(helped.returncode, 0, text_of(helped))
-        self.assertTrue(helped.stdout.strip(), "注册表里那个入口的 --help 空了")
+        self.assertTrue(helped.stdout.strip(), "the --help of that entry in the registry is empty")
         for junk in ("junk", "--no-such-flag", "--model", internal + "_x"):
             with self.subTest(junk=junk):
                 proc = run_raw("--help", junk)

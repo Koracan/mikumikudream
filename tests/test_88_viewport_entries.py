@@ -147,7 +147,7 @@ class TheRenderedTableIsTheDeclaredOneTest(unittest.TestCase):
                 self.assertTrue(self.tables[name],
                                 "入口 %r 渲染出一个空的参数表，这条判定会空转" % name)
         self.assertEqual(sorted(self.tables[PROBE]), ["backend"],
-                         "后端探针只该问后端这一件事；多出来的每一项都要写进 ONLY_IN_ONE 并给理由")
+                         "the backend probe must ask only that one question about the backend; every extra entry has to go into ONLY_IN_ONE with a reason")
 
     def test_dropping_one_rendered_parameter_is_red_and_names_it(self):
         for name in ENTRIES:
@@ -163,7 +163,7 @@ class TheRenderedTableIsTheDeclaredOneTest(unittest.TestCase):
             extra = dict(self.tables[name])
             extra["not_declared"] = ("optional", "never declared")
             problems = set_problems(declared_of(name), extra, "入口 %r 的参数表（多渲染了一个）" % name)
-            self.assertTrue(problems, "多渲染一个参数之后双向判定还是绿的 ⇒ 它是空转的")
+            self.assertTrue(problems, "after rendering one more parameter the two-way verdict is still green => it is vacuous")
             self.assertIn("not_declared", " ".join(problems))
 
 
@@ -214,7 +214,7 @@ class TheViewportParamGroupIsOneDeclarationTest(unittest.TestCase):
         broken = dict(self.render)
         broken["newcomer"] = ("optional", "nothing says why this one is here")
         problems = self.group_problems(self.dump, broken)
-        self.assertTrue(problems, "多一个没写理由的参数之后这条判定还是绿的 ⇒ 它是空转的")
+        self.assertTrue(problems, "after one more parameter without a reason this verdict is still green => it is vacuous")
         self.assertIn("newcomer", " ".join(problems))
 
 
@@ -378,7 +378,7 @@ class TheViewportNeedsAModelTest(unittest.TestCase):
         proc = run_gui(DUMP, "--output", product, "--model", MODEL, "--frame", "3", "--start", "0",
                        "--print-vertices", "1", "--viewport-size", "640x480")
         self.assertEqual(proc.returncode, 0, fold(proc.stdout + proc.stderr))
-        self.assertTrue(os.path.isfile(product), "合法的取值却没有落产物")
+        self.assertTrue(os.path.isfile(product), "a legal value produced no product")
 
     def test_giving_a_model_runs(self):
         #   正控：同一个判定对**给足了**的那一次必须给出别的结论。

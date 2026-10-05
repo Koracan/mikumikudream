@@ -184,15 +184,15 @@ class TheScriptFrontEndAsksTheOperator(unittest.TestCase):
         self.assertEqual(fields.get("EXC", ["<missing>"])[0], "ContextRefusedError",
                          "上下文缺失必须点出我们命名的拒绝类：\n%s" % text_of(proc))
         self.assertEqual(fields["EXIT_CODE"][0], "2",
-                         "跨进程读到的 exit_code 必须是同一份退出码表里的 2")
+                         "the exit_code read across processes must be the 2 of that same exit-code table")
         self.assertEqual(fields["CLASS_EXIT_CODE"][0], "2",
-                         "exit_code 必须是**类属性**（判据是异常的种类，不是 raise 时的记账）")
-        self.assertEqual(fields["RESULT_OK"][0], "False", "拒绝必须是 ok=false")
+                         "exit_code must be a class attribute (what the criterion judges is the kind of the exception, not the bookkeeping at raise time)")
+        self.assertEqual(fields["RESULT_OK"][0], "False", "a refusal must be ok=false")
         text = fields["TEXT"][0]
         self.assertEqual(fields["LOG"], [text],
-                         "result.log 必须就是那一行（与 CLI 打印的同一行）")
+                         "result.log must be exactly that line (the same line the CLI prints)")
         self.assertEqual(len(fields["LOG"]), 1, "拒绝只说一句：\n%s" % text_of(proc))
-        self.assertFalse(os.path.exists(out), "被拒绝的调用不得留产物")
+        self.assertFalse(os.path.exists(out), "a refused call must not leave a product behind")
 
     def test_an_operator_without_an_interactive_entry_is_not_a_refusal(self):
         script = write_script("no_entry.py", "import mmdm\nmmdm.invoke_operator('version')\n")
@@ -296,12 +296,12 @@ class OneSentencePerMissingThing(unittest.TestCase):
         reason = sentence_of(self.reasons[0])
         self.assertTrue(reason)
         self.assertEqual(locate(stage, reason), ["src/operators/registry.cpp"],
-                         "控制组（副本未改动）本来就红：这条判据没有分辨力")
+                         "the control group (the unmodified copy) is red to begin with: this criterion has no resolving power")
         with open(os.path.join(stage, "src", "cli", "main.cpp"), "a",
                   encoding="utf-8", newline="\n") as handle:
             handle.write("\n// %s\n" % reason)
         self.assertEqual(locate(stage, reason), ["src/cli/main.cpp", "src/operators/registry.cpp"],
-                         "把那句拒绝复制进前端之后判据没红：它没有发现第二份")
+                         "after copying that refusal into the front end the criterion did not go red: it did not find the second one")
 
 
 if __name__ == "__main__":

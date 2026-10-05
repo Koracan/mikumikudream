@@ -245,7 +245,7 @@ class FixtureGenerationTest(unittest.TestCase):
         self.assertEqual(self.rc_a, 0, "generate_fixtures 退出码不为 0:\n" + self.log_a)
         self.assertNotIn("[FAIL]", self.log_a, "生成器自校验报了失败:\n" + self.log_a)
         ok_lines = [line for line in self.log_a.splitlines() if line.startswith("[OK]")]
-        self.assertGreaterEqual(len(ok_lines), 15, "自校验的 [OK] 行太少")
+        self.assertGreaterEqual(len(ok_lines), 15, "too few [OK] lines came out of the self-check")
 
     def test_every_fixture_exists_and_is_nonempty(self):
         expected = []
@@ -298,14 +298,14 @@ class FixtureGenerationTest(unittest.TestCase):
         self.assertEqual(self.rc_b, 0, self.log_b)
         tree_a = self._tree(self.out_a)
         tree_b = self._tree(self.out_b)
-        self.assertEqual(sorted(tree_a), sorted(tree_b), "两次生成的文件集合不同")
+        self.assertEqual(sorted(tree_a), sorted(tree_b), "the file sets of the two generations differ")
         for rel in sorted(tree_a):
             self.assertEqual(read_bytes(os.path.join(self.out_a, rel)),
                              read_bytes(os.path.join(self.out_b, rel)),
                              "两次生成的字节不同: " + rel)
 
     def test_committed_assets_match_the_current_code(self):
-        self.assertTrue(os.path.isdir(COMMITTED), "仓库里没有 assets/fixtures")
+        self.assertTrue(os.path.isdir(COMMITTED), "there is no assets/fixtures in the repository")
         tree_committed = [f for f in self._tree(COMMITTED) if not f.startswith(".")]
         tree_fresh = self._tree(self.out_a)
         self.assertEqual(sorted(tree_committed), sorted(tree_fresh),
@@ -314,7 +314,7 @@ class FixtureGenerationTest(unittest.TestCase):
         registered = polluted_entries(COMMITTED)
         self.assertEqual(sorted(frozen), sorted(registered),
                          "the frozen whole list contradicts itself: the pollution entries in the manifest do not match the frozen values inside it")
-        self.assertTrue(frozen, "manifest 里一条冻结登记都没有？历史负例必须按值锚定")
+        self.assertTrue(frozen, "not one frozen record in the manifest? the historical negative case must be anchored by value")
         dangling = sorted(name for name in frozen if name not in set(tree_fresh))
         self.assertEqual([], dangling, "登记表里的冻结样机在产物里根本不存在: " + ", ".join(dangling))
         for rel in sorted(tree_fresh):
@@ -331,7 +331,7 @@ class FixtureGenerationTest(unittest.TestCase):
 
     def test_manifest_matches_the_files_it_describes(self):
         manifest = json.loads(read_bytes(os.path.join(self.out_a, "manifest.json")).decode("utf-8"))
-        self.assertTrue(manifest["fixtures"], "manifest 里没有 fixtures")
+        self.assertTrue(manifest["fixtures"], "there are no fixtures in the manifest")
         seen = set()
         for entry in manifest["fixtures"]:
             rel = entry["path"].split("assets/fixtures/", 1)[1]
@@ -349,7 +349,7 @@ class FixtureGenerationTest(unittest.TestCase):
             self.assertTrue(entry["purpose"], rel + " 没有用途说明")
         for entry in manifest["malformed"]:
             rel = "malformed/" + entry["path"].rsplit("/", 1)[1]
-            self.assertTrue(os.path.isfile(os.path.join(self.out_a, rel)), "manifest 提到的畸变文件不存在")
+            self.assertTrue(os.path.isfile(os.path.join(self.out_a, rel)), "the distorted file the manifest mentions does not exist")
             self.assertIn(entry["expected"], ("parse-error", "semantic-problem"))
             self.assertTrue(entry["observed"])
 
@@ -377,21 +377,21 @@ class FixtureGenerationTest(unittest.TestCase):
         bones = read_pmx_bones(os.path.join(self.out_a, "append-chain.pmx"))
         original = [b["name"] for b in bones]
         long_names = [n for n in original if len(n.encode("cp932")) > 15]
-        self.assertTrue(long_names, "append-chain 里应当有一根原名超过 15 字节的骨")
+        self.assertTrue(long_names, "append-chain must hold a bone whose original name is longer than 15 bytes")
         long_name = long_names[0]
         names = read_vmd_names(os.path.join(self.out_a, "append-chain.vmd"))["bones"]
         truncated = [n for n in names if n not in original]
-        self.assertEqual(len(truncated), 1, "超长原名的骨在 VMD 里只应出现一个截断串")
+        self.assertEqual(len(truncated), 1, "the bone with the over-long original name should appear in the VMD only as one truncated string")
         cut = truncated[0]
         raw = cut.encode("cp932")
         self.assertLessEqual(len(raw), 15)
-        self.assertTrue(long_name.encode("cp932").startswith(raw), "截断串必须是原名的 CP932 前缀")
-        self.assertLess(len(raw), 15, "这份样机故意让第 15 字节落在汉字中间，必须整个丢掉那个字符")
-        self.assertNotIn(cut, original, "截断后的名字不应当匹配到任何骨骼（因此该骨不被动作驱动）")
+        self.assertTrue(long_name.encode("cp932").startswith(raw), "the truncated string must be a CP932 prefix of the original name")
+        self.assertLess(len(raw), 15, "this sample deliberately puts the 15th byte in the middle of a kanji, so that character has to be dropped entirely")
+        self.assertNotIn(cut, original, "the truncated name must not match any bone (so that bone is not driven by the motion)")
         driven = set(names) & set(original)
-        self.assertTrue(driven, "append-chain.vmd 没有驱动任何可引用的骨")
+        self.assertTrue(driven, "append-chain.vmd does not drive any referencable bone")
         children = [b for b in bones if b["append_parent"] >= 0]
-        self.assertTrue(children, "append-chain 里没有付与骨骼")
+        self.assertTrue(children, "there is no 付与 bone in append-chain")
         for child in children:
             source = child["append_parent"]
             seen = set()
@@ -403,22 +403,22 @@ class FixtureGenerationTest(unittest.TestCase):
 
     def test_camera_track_has_real_keyframes(self):
         cameras, _ik, consumed, total = read_vmd_tracks(os.path.join(self.out_a, "collision-pair.vmd"))
-        self.assertEqual(consumed, total, "相机段之后的字节没有对上")
-        self.assertEqual([c["frame"] for c in cameras], [0, 15, 30], "相机帧号不是稀疏分布")
-        self.assertTrue(any(abs(c["distance"] + 40.0) < 1e-5 for c in cameras), "没有非默认距离 -40.0")
-        self.assertTrue(any(c["fov"] == 45 for c in cameras), "没有非默认视野角 45")
-        self.assertGreater(len({c["position"] for c in cameras}), 1, "相机位置没有变化")
-        self.assertGreater(len({c["rotation"] for c in cameras}), 1, "相机旋转没有变化")
+        self.assertEqual(consumed, total, "the bytes after the camera section do not add up")
+        self.assertEqual([c["frame"] for c in cameras], [0, 15, 30], "the camera frame numbers are not sparsely spread")
+        self.assertTrue(any(abs(c["distance"] + 40.0) < 1e-5 for c in cameras), "there is no non-default distance -40.0")
+        self.assertTrue(any(c["fov"] == 45 for c in cameras), "there is no non-default field of view 45")
+        self.assertGreater(len({c["position"] for c in cameras}), 1, "the camera position does not change")
+        self.assertGreater(len({c["rotation"] for c in cameras}), 1, "the camera rotation does not change")
 # 64 字节插值块的规范布局（VMD 格式；同 src/io/vmd_file.cpp 的 canonical_bone_interpolation_block）
         default_block = bytes([20, 20, 107, 107] * 6)
-        self.assertTrue(any(c["interp"] != default_block for c in cameras), "相机插值块全是默认值")
+        self.assertTrue(any(c["interp"] != default_block for c in cameras), "the camera interpolation blocks are all default values")
 
     def test_ik_toggle_track_in_every_vmd(self):
         cameras, ik_keys, consumed, total = read_vmd_tracks(os.path.join(self.out_a, "single-leg-ik.vmd"))
         del cameras
         self.assertEqual(consumed, total)
         self.assertEqual([k["frame"] for k in ik_keys], [0, 15, 30])
-        self.assertFalse(ik_keys[0]["enables"][0][1], "帧 0 的 IK 键必须是关闭的（票 06 的烘焙要写这个形状）")
+        self.assertFalse(ik_keys[0]["enables"][0][1], "the IK key at frame 0 must be off (the bake of ticket 06 has to write this shape)")
         self.assertTrue(ik_keys[1]["enables"][0][1])
         self.assertFalse(ik_keys[2]["enables"][0][1])
         for name in FIXTURES:
@@ -480,7 +480,7 @@ class TestStrictPmxSelfConsistency(unittest.TestCase):
         return data, self.strict.parse(data, rel)
 
     def test_every_committed_fixture_parses_strictly_to_eof(self):
-        self.assertTrue(os.path.isfile(STRICT_PARSER), "缺少严格解析器 tools/pmx_strict_parser.py")
+        self.assertTrue(os.path.isfile(STRICT_PARSER), "the strict parser tools/pmx_strict_parser.py is missing")
         for name in ALL_PMX:
             rel = name + ".pmx"
             data, parsed = self.parse_committed(rel)
@@ -512,14 +512,14 @@ class TestStrictPmxSelfConsistency(unittest.TestCase):
 
     def test_wrong_declared_width_is_rejected_negative_case(self):
         data, parsed = self.parse_committed("append-chain.pmx")
-        self.assertTrue(parsed.ok, "先决条件：原文件必须自洽")
+        self.assertTrue(parsed.ok, "precondition: the original file must be self-consistent")
         self.assertEqual(2, parsed.widths["vertex_index_size"])
 
         broken = bytearray(data)
         broken[11] = 4
         probe = self.strict.parse(bytes(broken), "append-chain.pmx@wrong-width")
-        self.assertFalse(probe.ok, "声明宽度与写入宽度不一致的文件竟然被接受 —— 回归断言失效")
-        self.assertNotEqual(len(broken), probe.end, "错位之后不可能还恰好停在文件末尾")
+        self.assertFalse(probe.ok, "a file whose declared width disagrees with the written width was accepted -- the regression assertion has lost its teeth")
+        self.assertNotEqual(len(broken), probe.end, "after the misalignment it cannot still land exactly at the end of the file")
 
         broken1 = bytearray(data)
         broken1[11] = 1
@@ -564,7 +564,7 @@ class TestStrictPmxSelfConsistency(unittest.TestCase):
         for rel in ("malformed/width-mismatch.pmx", "malformed/old-soft-body-width-bug.pmx"):
             path = os.path.join(COMMITTED, rel)
             if not os.path.isfile(path):
-                self.skipTest("畸变样本还没落盘（先跑 generate_fixtures）")
+                self.skipTest("the distorted samples are not on disk yet (run generate_fixtures first)")
             with open(path, "rb") as handle:
                 data = handle.read()
             parsed = self.strict.parse(data, rel)

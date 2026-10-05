@@ -262,7 +262,7 @@ class ScreenshotInterfaceTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, "截图必须 rc=0：\n%s" % blob)
         self.assertNotIn("[FAIL]", blob)
         self.assertTrue(os.path.isfile(out), "PNG 没有落盘：\n%s" % blob)
-        self.assertGreater(os.path.getsize(out), 8 + 25, "文件连 PNG 头都不够长")
+        self.assertGreater(os.path.getsize(out), 8 + 25, "the file is not even long enough for a PNG header")
         width, height, _depth, _color = png_ihdr(out)
         self.assertEqual((width, height), (320, 240),
                          "IHDR 里的宽高必须等于请求的尺寸（--screenshot-size 320x240）：\n%s" % blob)
@@ -299,7 +299,7 @@ class ScreenshotInterfaceTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, text_of(proc))
         fields = shot_line_of(proc)
         colors = int(fields["colors"])
-        self.assertGreaterEqual(colors, 1, "一张图至少有一种颜色")
+        self.assertGreaterEqual(colors, 1, "one picture must have at least one colour")
         self.assertEqual(fields["nonblank"], "true" if colors > 1 else "false",
                          "nonblank 的定义是 colors > 1：%r" % fields)
 

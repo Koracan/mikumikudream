@@ -80,8 +80,8 @@ class AbcSelftestTest(unittest.TestCase):
     def test_two_runs_are_bit_identical(self):
         self.write_pair(self.abc, self.json)
         self.write_pair(self.abc2, self.json2)
-        self.assertEqual(sha256_of(self.abc), sha256_of(self.abc2), "两次写出的 ABC 不是逐位相同")
-        self.assertEqual(sha256_of(self.json), sha256_of(self.json2), "两次写出的 JSON 不是逐位相同")
+        self.assertEqual(sha256_of(self.abc), sha256_of(self.abc2), "the two ABCs written are not bit for bit identical")
+        self.assertEqual(sha256_of(self.json), sha256_of(self.json2), "the two JSON files written are not bit for bit identical")
 
     def test_expected_json_matches_abc_parameters(self):
         self.write_pair(self.abc, self.json)
@@ -92,7 +92,7 @@ class AbcSelftestTest(unittest.TestCase):
         self.assertGreaterEqual(exp["frame_count"], 3)
 
         frames = exp["frames"]
-        self.assertEqual(len(frames), exp["frame_count"], "JSON 里的帧数与 frame_count 不一致")
+        self.assertEqual(len(frames), exp["frame_count"], "the frame count in the JSON does not match frame_count")
         self.assertEqual([f["frame"] for f in frames], list(range(exp["frame_count"])))
 
         n_verts = exp["vertex_count"]
@@ -102,16 +102,15 @@ class AbcSelftestTest(unittest.TestCase):
                              "第 %s 帧的顶点数与 vertex_count 不一致" % f["frame"])
 
         counts = exp["face_vertex_counts"]
-        self.assertEqual(len(exp["face_indices"]), sum(counts), "面索引总数与 face_vertex_counts 不一致")
+        self.assertEqual(len(exp["face_indices"]), sum(counts), "the total number of face indices does not match face_vertex_counts")
         self.assertTrue(all(c >= 3 for c in counts), counts)
-        self.assertTrue(all(0 <= i < n_verts for i in exp["face_indices"]), "面索引越界")
-        self.assertGreaterEqual(len(counts), 12, "自检网格应该是个闭合体（几十个顶点/十几个面）")
+        self.assertTrue(all(0 <= i < n_verts for i in exp["face_indices"]), "a face index is out of range")
+        self.assertGreaterEqual(len(counts), 12, "the self-check mesh should be a closed solid (dozens of vertices / a dozen faces)")
 
         abc_faces = exp["abc_face_indices"]
         self.assertEqual(len(abc_faces), len(exp["face_indices"]))
         self.assertEqual(abc_faces, exp["face_indices"],
-                         "abc_face_indices 不再等于内部面顺序：绕向规则被改动过？"
-                         "（若真改了，必须同时改 abc_file.h 的实测数字与 Blender 侧的 A/B）")
+                         "abc_face_indices no longer equals the internal face order: has the winding rule been changed? (if it really changed, the measured number in abc_file.h and the A/B on the Blender side have to change with it)")
 
         edges = {}
         off = 0
@@ -149,7 +148,7 @@ class AbcSelftestTest(unittest.TestCase):
         out = p.stdout + p.stderr
         self.assertIn("[FAIL]", out)
         self.assertIn("Could not open file", out)
-        self.assertFalse(os.path.exists(bad), "失败时不该留下半截归档")
+        self.assertFalse(os.path.exists(bad), "on failure it must not leave a half-written archive behind")
 
     def test_missing_required_parameter_fails(self):
         p = run_mmdm("abc_selftest", "--output", self.abc)
@@ -181,10 +180,10 @@ class RealModelRestPoseTest(unittest.TestCase):
         counts = exp["face_vertex_counts"]
         self.assertEqual(len(exp["blender_normals"]), len(verts))
         self.assertEqual(exp["vertex_count"], len(verts))
-        self.assertGreater(len(verts), 1000, "真模型应该是有规模的网格")
+        self.assertGreater(len(verts), 1000, "the real model should be a mesh of some scale")
         self.assertGreater(len(counts), 1000)
         self.assertEqual(exp["abc_face_indices"], exp["face_indices"])
-        self.assertEqual(counts, [3] * len(counts), "PMX 的面都是三角形")
+        self.assertEqual(counts, [3] * len(counts), "the faces of the PMX are all triangles")
         self.assertLessEqual(max(exp["face_indices"]), len(verts) - 1)
 
         norms = exp["blender_normals"]
@@ -196,14 +195,14 @@ class RealModelRestPoseTest(unittest.TestCase):
                                 "只有 %d/%d 个法线在 1±1e-2 内（min %.6f, max %.6f）"
                                 % (near_unit, len(lens), min(lens), max(lens)))
         distinct = {(round(n[0], 4), round(n[1], 4), round(n[2], 4)) for n in norms}
-        self.assertGreater(len(distinct), 1000, "法线全一样的话，Blender 侧的绕向判据就没有判别力")
+        self.assertGreater(len(distinct), 1000, "if all the normals are the same, the winding criterion on the Blender side has no discriminating power")
 
         with open(abc, "rb") as fh:
             head = fh.read(8)
             size = os.path.getsize(abc)
         self.assertEqual(head[:5], OGAWA_MAGIC)
         self.assertEqual(head[5:8], OGAWA_VERSION)
-        self.assertGreater(size, 10000, "真模型的 ABC 不该这么小")
+        self.assertGreater(size, 10000, "the ABC of the real model should not be this small")
 
 
 if __name__ == "__main__":

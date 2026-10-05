@@ -230,19 +230,19 @@ class SdefRealSphericalDeformTest(unittest.TestCase):
             self.assertEqual(digest, want, "%s 的 sha256 变了 ⇒ 本文件的真值锚点不再适用" % path)
         self.assertEqual(len(self.vertex_records), 24)
         v21, v22 = self.vertex_records[21], self.vertex_records[22]
-        self.assertEqual(v21["type"], 1, "顶点 21 必须是 BDEF2")
-        self.assertEqual(v22["type"], 3, "顶点 22 必须是 SDEF")
-        self.assertEqual(v21["position"], v22["position"], "孪生顶点的静置位置必须逐位相同")
-        self.assertEqual(v21["bones"], v22["bones"], "孪生顶点的骨必须相同")
-        self.assertEqual(v21["weights"], v22["weights"], "孪生顶点的权重必须相同")
-        self.assertEqual(v21["bones"], [1, 2], "骨对 = (腕元, 肘)")
+        self.assertEqual(v21["type"], 1, "vertex 21 must be BDEF2")
+        self.assertEqual(v22["type"], 3, "vertex 22 must be SDEF")
+        self.assertEqual(v21["position"], v22["position"], "the rest positions of the twin vertices must be bit for bit identical")
+        self.assertEqual(v21["bones"], v22["bones"], "the bones of the twin vertices must be the same")
+        self.assertEqual(v21["weights"], v22["weights"], "the weights of the twin vertices must be the same")
+        self.assertEqual(v21["bones"], [1, 2], "the bone pair = (腕元, 肘)")
         self.assertEqual([round(w, 6) for w in v22["weights"]], [0.5, 0.5])
-        self.assertEqual([round(x, 6) for x in v22["c"]], [0.5, 1.0, 0.0], "C = 肘的静置原点")
+        self.assertEqual([round(x, 6) for x in v22["c"]], [0.5, 1.0, 0.0], "C = the rest origin of 肘")
         want = struct.unpack("<3f", struct.pack("<3f", 0.35, 1.0, 0.0))
-        self.assertEqual(v22["r0"], want, "R0 = 顶点静置位置")
-        self.assertEqual(v22["r1"], want, "R1 = 顶点静置位置")
+        self.assertEqual(v22["r0"], want, "R0 = the rest position of the vertex")
+        self.assertEqual(v22["r1"], want, "R1 = the rest position of the vertex")
         self.assertEqual([record["type"] for record in self.vertex_records].count(3), 1,
-                         "本样机恰好 1 个 SDEF 顶点（其余 23 个是 BDEF1/2/4）")
+                         "this sample has exactly 1 SDEF vertex (the other 23 are BDEF1/2/4)")
 
 
     def test_sdef_correction_matches_mmd_truth_anchors(self):
@@ -250,9 +250,9 @@ class SdefRealSphericalDeformTest(unittest.TestCase):
         self.assertTrue(os.path.isfile(truth_path), "库内真值不在：%s" % truth_path)
         self.assertEqual(hashing.sha256_bytes(read_bytes(truth_path)), TRUTH_SOURCE_SHA256,
                          "真值文件被改动过：%s ⇒ 本文件的真值锚点（TRUTH_ABS_DELTA）不再适用" % truth_path)
-        self.assertEqual(len(self.our_vertices), 41, "必须覆盖帧 0..40")
+        self.assertEqual(len(self.our_vertices), 41, "it must cover the frames 0..40")
         ours = [dist(row[21], row[22]) for row in self.our_vertices]
-        self.assertLessEqual(ours[0], 1e-9, "静置帧两条公式必须同解（差 0.000e+00）")
+        self.assertLessEqual(ours[0], 1e-9, "at the rest frame the two formulas must have the same solution (difference 0.000e+00)")
         worst = 0.0
         worst_at = None
         for frame in range(0, 40):

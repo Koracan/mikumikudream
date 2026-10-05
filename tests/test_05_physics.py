@@ -597,7 +597,7 @@ class DegenerateClampFixtureTest(PhysicsCase):
 
     def assert_clamped_exactly_these_two(self, data):
         self.assertEqual(self.CLAMPED, self.clamped_names(data),
-                         "被夹取的刚体不是**恰好**这两根：多一根 = 误报，少一根 = 没判到")
+                         "the clamped rigid bodies are not exactly these two: one more is a false positive, one fewer means it was not caught")
 
     def test_exactly_the_two_out_of_range_bodies_are_clamped(self):
         data = self.data
@@ -680,7 +680,7 @@ class DegenerateClampFixtureTest(PhysicsCase):
         with tempfile.TemporaryDirectory() as tmp:
             mutated_bytes = fb.patched_body_floats(
                 original, [(self.CLAMPED_ANGULAR, "rotation_damping", 1.0)])
-            self.assertNotEqual(mutated_bytes, original, "副本没被改动 —— 这条反证什么都没测")
+            self.assertNotEqual(mutated_bytes, original, "the copy was not modified -- this counter-evidence tested nothing")
             mutated = os.path.join(tmp, "degenerate-clamp-legal.pmx")
             with open(mutated, "wb") as handle:
                 handle.write(mutated_bytes)
@@ -688,7 +688,7 @@ class DegenerateClampFixtureTest(PhysicsCase):
             observed = self.clamped_names(data)
             print("[t05] 反证（角減衰 的角阻尼 2.0 -> 1.0）后的夹取集合 = %r（原样是 %r）"
                   % (sorted(observed), sorted(self.CLAMPED)))
-            self.assertEqual({self.CLAMPED_LINEAR}, observed, "改回合法后居然还夹着别的刚体")
+            self.assertEqual({self.CLAMPED_LINEAR}, observed, "after putting the legal value back it still clamps other rigid bodies")
             with self.assertRaises(AssertionError):
                 self.assert_clamped_exactly_these_two(data)
 

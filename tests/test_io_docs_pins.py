@@ -60,22 +60,22 @@ class IODocsPinTest(unittest.TestCase):
             for claim in FORBIDDEN_DOC_CLAIMS:
                 if claim in flat:
                     offenders.append("%s: %s" % (os.path.relpath(path, ROOT), claim))
-        self.assertEqual(offenders, [], "src/io/** 的文档里还有过期的 SDEF 说法")
+        self.assertEqual(offenders, [], "the docs under src/io/** still carry outdated statements about SDEF")
 
     def test_readme_states_the_sdef_qdef_write_support(self):
         flat = normalize(read(README))
-        self.assertRegex(flat, r"SDEF.{0,40}可写", "README 要写明 SDEF 写侧支持")
-        self.assertRegex(flat, r"QDEF.{0,40}(只读不写|拒绝)", "README 要写明 QDEF 仍然拒绝")
+        self.assertRegex(flat, r"SDEF.{0,40}可写", "the README has to state that the write side supports SDEF")
+        self.assertRegex(flat, r"QDEF.{0,40}(只读不写|拒绝)", "the README has to state that QDEF is still refused")
 
     def test_readme_qdef_claim_matches_the_write_side(self):
         source = read(PMX_CPP)
         self.assertRegex(source, r"QDEF[^\n]*is read-only",
-                         "写侧的 QDEF 拒绝文案没了？那这条交叉核对要跟着改")
+                         "is the QDEF refusal wording on the write side gone? then this cross-check has to change too")
         self.assertRegex(normalize(read(README)), r"QDEF.{0,40}(只读不写|拒绝)")
 
     def test_readme_sdef_claim_matches_the_write_side(self):
         if not write_side_writes_sdef():
-            self.skipTest("本分支的写侧还没有 SDEF 分支（见下一条用例的说明）")
+            self.skipTest("the write side of this branch has no SDEF branch yet (see the note in the next case)")
         self.assertNotRegex(normalize(read(README)), r"SDEF.{0,20}只读")
         self.assertRegex(normalize(read(README)), r"SDEF.{0,40}可写")
 

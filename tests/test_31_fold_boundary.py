@@ -132,13 +132,13 @@ class FixtureBoundaryTest(unittest.TestCase):
         text = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, "窄链被当成可复现了 —— 前提判定没生效？\n" + text)
         self.assertIn("collapse.fold_boundary:", text)
-        self.assertIn(IK_NAME, text, "拒绝必须点名那个 IK 骨")
+        self.assertIn(IK_NAME, text, "the refusal must name that IK bone")
         self.assertIn("'" + KNEE_NAME + "' (index %d)" % KNEE, text,
-                      "拒绝必须点名它转到**哪根链外的骨**（不是只给数量）")
-        self.assertIn("WHY:", text, "拒绝必须说清为什么折叠复现不出源姿态")
-        self.assertIn("WHAT TO DO:", text, "拒绝必须给用户至少一条可操作的路")
+                      "the refusal must name **which bone outside the chain** it turned to (not just a count)")
+        self.assertIn("WHY:", text, "the refusal must say why the fold cannot reproduce the source pose")
+        self.assertIn("WHAT TO DO:", text, "the refusal must give the user at least one actionable way forward")
         self.assertIn("rotates outside the chain", text)
-        self.assertFalse(os.path.isfile(output), "拒绝时不许留下产物（落盘纪律）")
+        self.assertFalse(os.path.isfile(output), "a refusal must not leave a product behind (the write-to-disk discipline)")
         print("[INFO] fixture 窄链拒绝（节选）：%s" % text.strip().splitlines()[-1][:600])
 
     def test_the_refusal_is_not_the_self_check_numbers(self):
@@ -155,9 +155,9 @@ class FixtureBoundaryTest(unittest.TestCase):
         proc, output = self.collapse_case("leg-narrow-ikoff", self.narrow_off, motion=IK_OFF_MOTION)
         text = text_of(proc)
         self.assertEqual(proc.returncode, 0, "整段关着的 IK 不该触发前提拒绝：\n" + text[-4000:])
-        self.assertIn("collapse.fold_boundary.skip:", text, "豁免必须**说出来**（不静默）")
-        self.assertIn(IK_NAME, text, "豁免要点名是哪根 IK 没开过")
-        self.assertTrue(os.path.isfile(output), "绿的运行必须留下产物")
+        self.assertIn("collapse.fold_boundary.skip:", text, "an exemption must be **said out loud** (never silent)")
+        self.assertIn(IK_NAME, text, "the exemption must name which IK was never turned on")
+        self.assertTrue(os.path.isfile(output), "a green run must leave a product behind")
         position, rotation = assert_below_tolerance(self, proc, "整段关着的 IK")
         print("[INFO] fixture 窄链 + IK 整段关：rc=0 max_position_error=%s max_rotation_error=%s"
               % (position, rotation))
@@ -169,7 +169,7 @@ class FixtureBoundaryTest(unittest.TestCase):
         self.assertNotIn("collapse.fold_boundary", text)
         self.assertIn("collapse.takeover: frames=0", text)
         self.assertEqual(read_bytes(output), read_bytes(LEG_MOTION),
-                         "转换后立刻塌陷必须把源动作逐字节抄回去（ADR-0011）")
+                         "collapsing right after the transform must copy the source motion back byte for byte (ADR-0011)")
 
     def test_the_condition_passes_when_every_driven_joint_is_a_chain_link(self):
         proc, output = self.collapse_case("leg-good", self.good)

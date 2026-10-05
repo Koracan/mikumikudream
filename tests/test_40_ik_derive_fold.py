@@ -162,7 +162,7 @@ class DerivedFoldMatchesEvaluatorTest(unittest.TestCase):
 
     def test_the_graph_alone_does_not_change_the_deliverable(self):
         self.assertEqual(read_bytes(self.control), read_bytes(LEG_MOTION),
-                         "派生图在没有接管帧时改了交付物（ADR-0011：图的不存在性不改变产物）")
+                         "the derived graph changed the deliverable while there was no taken-over frame (ADR-0011: the non-existence of the graph does not change the product)")
         self.assertIn("collapse.takeover: frames=0", self.control_log.stdout)
 
     def test_the_derived_graph_folds_into_a_product(self):
@@ -176,14 +176,14 @@ class DerivedFoldMatchesEvaluatorTest(unittest.TestCase):
     def test_the_product_reaches_the_goal_within_the_chain_floor(self):
         records = parse_vmd_ik_records(LEG_MOTION)
         self.assertEqual([(r["frame"], ik_enabled_at(records, IK_BONE, r["frame"])) for r in records], IK_RECORDS,
-                         "这份动作的 IK 记录帧变了：地板的前提（哪几帧 IK 开着）不成立了")
+                         "the IK record frames of this motion changed: the premise of the floor (on which frames IK is on) no longer holds")
         session = load_dump(self.dumps["session"])
         product = load_dump(self.dumps["product"])
         bones = {entry[0]: idx for idx, entry in session[EDITED_FRAME].items()}
         end_idx, ik_idx = bones[END_BONE], bones[IK_BONE]
 
         ik_on = [frame for frame in sorted(session) if ik_enabled_at(records, IK_BONE, frame)]
-        self.assertTrue(ik_on, "这份动作里这条 IK 一帧都没开过：地板无从谈起")
+        self.assertTrue(ik_on, "this IK is not on for a single frame in this motion: there is no floor to speak of")
         floor = max(distance(session[f][end_idx][1], session[f][ik_idx][1]) for f in ik_on)
         product_reach = distance(product[EDITED_FRAME][end_idx][1], product[EDITED_FRAME][ik_idx][1])
         session_reach = distance(session[EDITED_FRAME][end_idx][1], session[EDITED_FRAME][ik_idx][1])
@@ -224,14 +224,14 @@ class DerivedFoldMatchesEvaluatorTest(unittest.TestCase):
         self.assertLessEqual(fold_delta, floor,
                              "产物与会话的姿势差 %.9e 超过了该链现场量的地板 %.9e（最差在 %s @f%s）"
                              % (fold_delta, floor, fold_bone, fold_frame))
-        self.assertGreater(edit_delta, 0.0, "这条编辑没有改变会话的姿势（比较是空的）")
+        self.assertGreater(edit_delta, 0.0, "this edit did not change the pose of the session (the comparison is empty)")
         self.assertLess(fold_delta, edit_delta,
                         "产物离会话比离源文件还远：|prod-session|=%.9e 不小于 |session-source|=%.9e"
                         % (fold_delta, edit_delta))
 
     def test_the_product_switches_the_models_ik_off_over_the_whole_motion(self):
         records = parse_vmd_ik_records(self.product)
-        self.assertTrue(records, "产物里连一条 IK 记录都没有：消费端会拿源动作的状态去解算")
+        self.assertTrue(records, "there is not one IK record in the product: the consumer will solve with the state of the source motion")
         for record in records:
             for name, enabled in record["entries"].items():
                 self.assertFalse(enabled, "产物在帧 %d 上把 %s 留着开（消费端会覆盖我们写下的 FK 键）"
@@ -306,9 +306,9 @@ class MikuIntersectingConstraintsTest(unittest.TestCase):
             if "=" in line:
                 key, value = line.split("=", 1)
                 values[key] = value
-        self.assertEqual(values["constraint.count"], "10", "派生出来的图不是 10 条约束")
-        self.assertEqual(values["takeover.count"], "1", "被接管帧数不是 1")
-        self.assertEqual(values["takeover.0.frame"], "0", "被接管的是帧 0（本测试标的）")
+        self.assertEqual(values["constraint.count"], "10", "the derived graph does not have 10 constraints")
+        self.assertEqual(values["takeover.count"], "1", "the number of taken-over frames is not 1")
+        self.assertEqual(values["takeover.0.frame"], "0", "frame 0 is the one taken over (the one this test marks)")
         self.assertNotIn("collapse.fold_boundary", text,
                          "派生出来的图（10 条约束）也被边界守卫拦了：那说明派生漏了相交约束 —— %s" % text)
         print("miku derived-graph fold rc=%d" % self.derived_fold.returncode)

@@ -194,17 +194,17 @@ class ByteLevelTest(unittest.TestCase):
     def test_the_fold_turns_the_models_own_ik_off_over_the_whole_motion(self):
         source = ik_state(parse_vmd(SOURCE), IK_BONE)
         self.assertEqual(source, {0: 0, 15: 1, 30: 0},
-                         "源动作的 IK 开关不是 关/开/关 ⇒ 下面的判据没有判别力")
+                         "the IK switches of the source motion are not off/on/off => the criterion below has no discriminating power")
         product = ik_state(parse_vmd(products()["p1"]), IK_BONE)
         self.assertEqual(product, {0: 0, 15: 0, 30: 0},
-                         "产物里那条 IK 的开关应当被整段关掉（源在帧 15 是开）")
+                         "the IK switch in the product must be turned off for the whole segment (the source has it on at frame 15)")
 
     def test_the_link_tracks_are_dense_over_the_whole_motion(self):
         tracks = tracks_of(parse_vmd(products()["p1"]))
         for bone in (HIP, KNEE):
             frames = sorted(frame for frame, _, _ in tracks.get(bone, []))
             self.assertEqual(frames, list(range(0, 31)), "%s 的轨不是 0..30 逐帧稠密" % bone)
-        self.assertEqual(len(tracks[IK_BONE]), 2, "IK 骨自己不该被折叠加键（它只承载让位记录）")
+        self.assertEqual(len(tracks[IK_BONE]), 2, "the IK bone itself must not get keys from the fold (it only carries the yield record)")
 
     def test_collapse_carries_the_camera_section_but_bake_does_not(self):
         self.assertEqual(parse_vmd(products()["p1"])["camera_keys"], 3)
@@ -228,7 +228,7 @@ class ReplayTest(unittest.TestCase):
         baseline = replay(products()["b4"], "b4")
         product = replay(products()["p1"], "p1")
         differ = sorted(key for key in product if product[key] != baseline.get(key))
-        self.assertTrue(differ, "产物与无编辑基线一模一样 ⇒ 这次编辑什么都没做（没有判别力）")
+        self.assertTrue(differ, "the product is exactly the no-edit baseline => this edit did nothing (no discriminating power)")
         frames = sorted({key[0] for key in differ})
         self.assertEqual(frames, [EDITED_FRAME], "除帧 %d 外还有别的帧不同：%s" % (EDITED_FRAME, frames))
 
@@ -242,7 +242,7 @@ class CounterProofTest(unittest.TestCase):
         self.assertGreater(worst, 0.1, "反证没有红（未触碰帧只漂了 %.9g at %s）⇒ 判据没有牙" % (worst, where))
         tracks = tracks_of(parse_vmd(products()["p2"]))
         frames = sorted(frame for frame, _, _ in tracks[KNEE])
-        self.assertNotEqual(frames, list(range(0, 31)), "反证的链节轨也稠密了 ⇒ 这不是票 08 的行为")
+        self.assertNotEqual(frames, list(range(0, 31)), "the chain-link track of the counter-evidence got denser too => that is not the behaviour ticket 08 asks for")
 
 
 class BaselineEligibilityTest(unittest.TestCase):
@@ -250,9 +250,9 @@ class BaselineEligibilityTest(unittest.TestCase):
         source = parse_vmd(SOURCE)
         baseline = parse_vmd(TOGGLE_OFF)
         self.assertEqual(baseline["bones"], source["bones"],
-                         "B3 与源动作的骨记录不是逐位相同 ⇒ 它不是同一套曲线，不能当仪器基线")
-        self.assertEqual(ik_state(baseline, IK_BONE), {0: 0, 15: 0, 30: 0}, "B3 的 IK 不是全程关")
-        self.assertEqual(baseline["camera_keys"], 0, "B3 带相机段 ⇒ 它自己就踩 ADR-0004:18-20 那条纪律")
+                         "the bone records of B3 and of the source motion are not bit for bit identical => it is not the same set of curves and cannot serve as the instrument baseline")
+        self.assertEqual(ik_state(baseline, IK_BONE), {0: 0, 15: 0, 30: 0}, "the IK of B3 is not off for the whole run")
+        self.assertEqual(baseline["camera_keys"], 0, "B3 carries a camera segment => it breaks the ADR-0004:18-20 rule by itself")
 
     def test_the_no_edit_baseline_has_the_same_shape_as_the_edited_product(self):
         product = parse_vmd(products()["p1"])

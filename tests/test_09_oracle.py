@@ -82,13 +82,13 @@ class OracleCollectorTest(unittest.TestCase):
         for args in (["--help"], [], ["--out", "whatever"]):
             proc = run(COLLECTOR, *args, cwd=clean)
             self.assertNotEqual(proc.returncode, 0,
-                                "--help 在没有 MMD 时也必须失败（rc!=0）")
-            self.assertEqual(proc.returncode, 3, "缺 MMD 环境的 rc 必须是 3")
+                                "--help must fail even without MMD (rc!=0)")
+            self.assertEqual(proc.returncode, 3, "the rc of the missing-MMD environment must be 3")
             blob = proc.stdout + proc.stderr
             self.assertIn("此脚本必须在 MMDBridge 环境内的 MMD 中运行", blob)
             self.assertIn("没有检测到 MMDBridge 的 mmdbridge 模块", blob)
         self.assertEqual(os.listdir(clean), [],
-                         "没有 MMD 时采集脚本不许创建任何文件")
+                         "without MMD the collection script must not create a single file")
 
     def test_fake_export_writes_isomorphic_jsonl(self):
         work = os.path.join(TMP, "fake-export")
@@ -114,11 +114,11 @@ class OracleCollectorTest(unittest.TestCase):
 
         jsonl = os.path.join(out, "oracle.jsonl")
         provenance_path = os.path.join(out, "provenance.json")
-        self.assertTrue(os.path.isfile(jsonl), "采集脚本必须写出 oracle.jsonl")
-        self.assertTrue(os.path.isfile(provenance_path), "同目录必须有 provenance.json")
+        self.assertTrue(os.path.isfile(jsonl), "the collection script must write oracle.jsonl")
+        self.assertTrue(os.path.isfile(provenance_path), "there must be a provenance.json in the same directory")
 
         rows = read_jsonl(jsonl)
-        self.assertEqual(len(rows), 15, "5 帧 x 3 骨 = 15 个采样")
+        self.assertEqual(len(rows), 15, "5 frames x 3 bones = 15 samples")
         self.assertEqual(sorted({row["frame"] for row in rows}), [0, 1, 2, 3, 4])
         for row in rows:
             self.assertEqual(set(row.keys()), {"frame", "bone", "idx", "m"})
@@ -127,9 +127,9 @@ class OracleCollectorTest(unittest.TestCase):
         by_frame = {(row["frame"], row["idx"]): row["m"] for row in rows}
         for frame in range(5):
             root = by_frame[(frame, 0)]
-            self.assertAlmostEqual(root[3], 0.1 * frame, places=6, msg="平移 x 在 m[3]")
-            self.assertAlmostEqual(root[7], 0.0, places=6, msg="平移 y 在 m[7]")
-            self.assertAlmostEqual(root[11], -0.05 * frame, places=6, msg="平移 z 在 m[11]")
+            self.assertAlmostEqual(root[3], 0.1 * frame, places=6, msg="the translation x is in m[3]")
+            self.assertAlmostEqual(root[7], 0.0, places=6, msg="the translation y is in m[7]")
+            self.assertAlmostEqual(root[11], -0.05 * frame, places=6, msg="the translation z is in m[11]")
             self.assertAlmostEqual(root[12], 0.0, places=6)
             self.assertAlmostEqual(root[15], 1.0, places=6)
             link1 = by_frame[(frame, 2)]
@@ -139,7 +139,7 @@ class OracleCollectorTest(unittest.TestCase):
 
         provenance = read_json(provenance_path)
         self.assertEqual(provenance["schema"], "mmdm.oracle.provenance/2")
-        self.assertIs(provenance["manual_step"], True, "人工步骤必须留痕")
+        self.assertIs(provenance["manual_step"], True, "the manual step has to leave a trace")
         self.assertIs(provenance["collected"], True)
         self.assertEqual(provenance["frames"], {"start": 0, "end": 4})
         self.assertEqual(provenance["export_fps"], 30.0)
@@ -152,10 +152,10 @@ class OracleCollectorTest(unittest.TestCase):
         self.assertIsNotNone(provenance["written_at"])
         with open(collector_copy, "rb") as handle:
             self.assertEqual(provenance["collector_sha256"], hashing.sha256_bytes(handle.read()),
-                             "collector_sha256 必须是现场那份副本的 sha256（自己算自己）")
+                             "collector_sha256 must be the sha256 of that on-site copy (it hashes itself)")
         self.assertEqual(provenance["collector_path"], collector_copy)
         self.assertIsInstance(provenance["physics_reset"], bool,
-                              "physics_reset 永远是布尔（null 不许冒充「没做过」）")
+                              "physics_reset is always a boolean (null must not pose as never-done)")
 
         h2 = os.path.join(work, "h2.json")
         proc = run(COMPARE, "--ours", jsonl, "--oracle", jsonl, "--json", h2,
@@ -186,7 +186,7 @@ class OracleCollectorTest(unittest.TestCase):
         proc = run(FAKE_MMD, COLLECTOR, base, "0", "2", "60", env={"MMDM_ORACLE_CONFIG": config})
         self.assertEqual(proc.returncode, 0)
         self.assertIn("ExportFPS=60.0 != 30", proc.stdout + proc.stderr)
-        self.assertEqual(os.listdir(out), [], "ExportFPS 不是 30 时不许写出任何数据")
+        self.assertEqual(os.listdir(out), [], "when ExportFPS is not 30 it must not write any data")
 
 
 class H2CompareTest(unittest.TestCase):
@@ -214,7 +214,7 @@ class H2CompareTest(unittest.TestCase):
         out = os.path.join(self.work, "h2-missing.json")
         proc = run(COMPARE, "--ours", self.ours, "--oracle", missing, "--json", out,
                    "--generated-at", "2026-01-01T00:00:00Z", *COMPARE_ARGS)
-        self.assertEqual(proc.returncode, 3, "缺 oracle 必须是独立的 rc=3")
+        self.assertEqual(proc.returncode, 3, "a missing oracle must be its own rc=3")
         payload = read_json(out)
         self.assertIs(payload["h2_executed"], False)
         self.assertEqual(payload["summary"]["verdict"], "NOT_EXECUTED")
@@ -235,7 +235,7 @@ class H2CompareTest(unittest.TestCase):
         self.assertIs(payload["h2_executed"], False)
         self.assertEqual(payload["summary"]["verdict"], "NOT_EXECUTED")
         self.assertFalse(os.path.isfile(os.path.join(ASSETS, "oracle.jsonl")),
-                         "assets/oracle/oracle.jsonl 不该存在——真 oracle 没采集过")
+                         "assets/oracle/oracle.jsonl must not exist -- the real oracle was never collected")
 
     def test_empty_oracle_is_rc3(self):
         empty = os.path.join(self.work, "empty.jsonl")
@@ -264,7 +264,7 @@ class H2CompareTest(unittest.TestCase):
                    "--amp-scale", "1.5", *MODEL_ARGS)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         proc, payload = self.compare(fake)
-        self.assertEqual(proc.returncode, 1, "有 FAIL 时 rc 必须是 1")
+        self.assertEqual(proc.returncode, 1, "when there is a FAIL the rc must be 1")
         self.assertEqual(payload["summary"]["verdict"], "FAIL")
         verdicts = {item["id"]: item["verdict"] for item in payload["criteria"]}
         self.assertEqual(verdicts["amplitude"], "FAIL")
@@ -356,7 +356,7 @@ class H2CompareTest(unittest.TestCase):
         with open(BASELINE, "rb") as handle:
             real_ours = hashing.sha256_bytes(handle.read())
         self.assertNotEqual(synthetic_ours, real_ours,
-                            "合成 ours 与真实 dump 必须是两个不同的文件（同构但不同源）")
+                            "the synthesized ours and the real dump must be two different files (same shape, different source)")
 
     def test_real_dump_as_ours_fails_until_physics_lands(self):
         out = os.path.join(self.work, "h2-real-ours.json")
@@ -366,18 +366,17 @@ class H2CompareTest(unittest.TestCase):
                          "真实数据当 ours 时现在必须 FAIL；stdout=%r stderr=%r"
                          % (proc.stdout, proc.stderr))
         payload = read_json(out)
-        self.assertIs(payload["h2_executed"], True, "这组是真的做了判定，不是 NOT_EXECUTED")
+        self.assertIs(payload["h2_executed"], True, "this group really made a verdict, it is not NOT_EXECUTED")
         self.assertEqual(payload["summary"]["verdict"], "FAIL")
         self.assertEqual(payload["summary"]["failed"], 1)
         self.assertEqual(payload["window"]["frames_dropped"], 10, payload["window"])
         with open(BASELINE, "rb") as handle:
             self.assertEqual(payload["inputs"]["ours"]["sha256"],
                              hashing.sha256_bytes(handle.read()),
-                             "ours 侧必须真的是那份真实 dump")
+                             "the ours side must really be that real dump")
         with open(BASELINE, "rb") as handle:
             self.assertEqual(hashing.sha256_bytes(handle.read()), BASELINE_SHA256,
-                             "chain-hang.dump_bones.jsonl 变了：该基线在两次求值语义修正后各重新生成过一次"
-                             "（票 10/11、票 18），请同步 assets/oracle/README.md 的记账表与 control-* 合成对照")
+                             "chain-hang.dump_bones.jsonl changed: this baseline was regenerated once after each of the two evaluation-semantics fixes (tickets 10/11 and ticket 18); please sync the bookkeeping table of assets/oracle/README.md and the control-* synthesis comparison")
         by_id = {item["id"]: item for item in payload["criteria"]}
         self.assertEqual(by_id["amplitude"]["verdict"], "PASS")
         self.assertAlmostEqual(by_id["amplitude"]["ratio"], 1.10976, places=4)
@@ -418,7 +417,7 @@ class H2CompareTest(unittest.TestCase):
         self.assertEqual(read_json(out)["summary"]["verdict"], "PASS")
         proc = run(COMPARE, "--ours", self.ours, "--oracle", renamed, "--json", out,
                    "--bone", "リンク4", "--axis", "y")
-        self.assertEqual(proc.returncode, 2, "对齐不上必须是数据错误 rc=2，不是 PASS")
+        self.assertEqual(proc.returncode, 2, "a mismatch must be the data error rc=2, not a PASS")
 
         shifted = os.path.join(self.work, "shifted.jsonl")
         with open(shifted, "w", encoding="utf-8", newline="\n") as handle:
