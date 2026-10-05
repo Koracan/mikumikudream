@@ -183,11 +183,11 @@ mmdm.execute_operator("no_such_operator")
         refusal_lines = [line for line in p.stderr.splitlines() if line.startswith("mmdm.")]
         self.assertEqual(
             refusal_lines, ["mmdm.UnknownOperatorError: [FAIL] unknown operator: no_such_operator"],
-            "Python 侧必须点出我们命名的拒绝类型（不是通用的 KeyError）且文本与 CLI 相同：" + p.stderr)
+            "the Python side must raise the rejection type we named (not the generic KeyError) and the text must be the same as the CLI's: " + p.stderr)
         cli = run_mmdm("no_such_operator")
-        self.assertEqual(cli.returncode, 2, "CLI 对未知算子的拒绝码变了：" + cli.stdout + cli.stderr)
+        self.assertEqual(cli.returncode, 2, "the rejection code of the CLI for an unknown operator changed: " + cli.stdout + cli.stderr)
         self.assertEqual(p.returncode, cli.returncode,
-                         "同一个拒绝在两条前端上必须同码（票 27）：Python=%d CLI=%d"
+                         "the same rejection must carry the same code on both front ends (ticket 27): Python=%d CLI=%d"
                          % (p.returncode, cli.returncode))
 
     def test_failed_operator_raises_runtime_error_with_result(self):

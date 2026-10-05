@@ -373,19 +373,19 @@ class TestBakeOutputs(unittest.TestCase):
         # 重锚（新契约：起始帧也推进 N 个子步）：帧 0 已经含物理，所以最早分歧帧就是起始帧自己；
         # 帧 1 于是积累了**两帧**的物理（起始帧那 2 个子步 + 它自己那 2 个），实测 0.368236（旧语义 0.1078）。
         self.assertGreater(frame0, 1e-3,
-                           "起始帧（帧 0）必须已经含它自己的物理：实测差值 %g" % frame0)
-        self.assertLess(frame0, first_moving, "差异必须随时间长出来：帧 0 = %g，帧 1 = %g" % (frame0, first_moving))
-        self.assertGreater(first_moving, 1e-3, "起始帧之后必须真的动了：实测 %g" % first_moving)
+                           "the start frame (frame 0) must already carry its own physics: measured deviation %g" % frame0)
+        self.assertLess(frame0, first_moving, "the deviation must grow with time: frame 0 = %g, frame 1 = %g" % (frame0, first_moving))
+        self.assertGreater(first_moving, 1e-3, "after the start frame it must really have moved: measured %g" % first_moving)
         self.assertLess(first_moving, 0.5,
-                        "帧 1 只该积累起始帧与它自己那两帧的物理（实测 %g；旧语义下一帧的标定是 0.2）"
+                        "frame 1 must only have accumulated the physics of the start frame and its own two frames (measured %g; under the old semantics one frame calibrates to 0.2)"
                         % first_moving)
         self.assertGreater(peak, 2.5 * first_moving,
-                           "差异必须随时间长出来（帧 1 = %g，peak = %g）" % (first_moving, peak))
+                           "the deviation must grow with time (frame 1 = %g, peak = %g)" % (first_moving, peak))
         earliest_differing = min(frame for frame, value in per_frame.items() if value > 1e-6)
         self.assertEqual(earliest_differing, 0,
-                         "最早分歧帧就是起始帧自己（旧语义下帧 0 不许有差异）：实测 %d" % earliest_differing)
+                         "the earliest differing frame is the start frame itself (under the old semantics frame 0 must show no deviation at all): measured %d" % earliest_differing)
         self.assertTrue(all(value > 1e-6 for frame, value in per_frame.items()),
-                        "物理必须在产物的每一帧里都看得见：只有 %d/%d 帧有差异"
+                        "the physics must be visible in every frame of the product: only %d/%d frames differ"
                         % (sum(1 for value in per_frame.values() if value > 1e-6), len(per_frame)))
         # 重锚（隐式地面）：单摆的棒现在会落到 y=0 的地面上。实测帧 0..22 与"没有地面"那一跑**逐位相同**
         # （那条曲线在帧 6 有一个 1.14193 的摆动峰），从第 23 帧起地面接触把它托住、差量单调涨到末帧
@@ -393,11 +393,12 @@ class TestBakeOutputs(unittest.TestCase):
         # 所以这里判两个形状之一：峰值要么在早期摆动里（<= 10），要么在落地那一段（>= 23，逐帧数在下面
         # 那条 print 里）。中间那种"没有接触、也没有摆动峰"的形状照样红。
         self.assertTrue(peak_frame <= 10 or peak_frame >= 23,
-                        "峰值既不在早期摆动、也不在落地那一段：实测在帧 %d（1.14193 @ 帧 6 是摆动峰，"
-                        "帧 23 起地面接触）" % peak_frame)
+                        "the peak is neither in the early swing nor in the landing stretch: measured "
+                        "at frame %d (1.14193 @ frame 6 is the swing peak, the ground contact starts "
+                        "at frame 23)" % peak_frame)
         tail = max(per_frame[frame] for frame in sorted(per_frame)[-10:])
         self.assertGreater(tail, 2.0 * first_moving,
-                           "差异必须延续到尾部，不只是开头动一下（帧 1 = %g，末 10 帧峰值 = %g）"
+                           "the deviation must carry on to the tail, it is not a twitch at the start (frame 1 = %g, peak of the last 10 frames = %g)"
                            % (first_moving, tail))
         print("[INFO] pendulum physics vs none: frame0=%g peak=%g @ frame %d tail=%g (per frame %s)"
               % (frame0, peak, peak_frame, tail, ["%.4g" % per_frame[frame] for frame in sorted(per_frame)]))
@@ -461,7 +462,7 @@ class TestBakeOutputs(unittest.TestCase):
                     "start_frame", "start_frame_source", "preroll_blend_steps", "preroll_hold_steps",
                     "preroll_source"):
             self.assertEqual(inputs_builtin[key], inputs_named[key],
-                             "内置默认与 profiles/stable.json 的有效输入 %r 不同：%r vs %r"
+                             "the built-in default and the effective input %r of profiles/stable.json differ: %r vs %r"
                              % (key, inputs_builtin[key], inputs_named[key]))
 
     def test_error_paths(self):
@@ -506,7 +507,7 @@ class HandedOverProfileFingerprintTest(unittest.TestCase):
         cls.profile_sha = hashing.sha256_file(cls.profile)
         cls.repo_sha = hashing.sha256_file(PROFILE)
         if cls.profile_sha == cls.repo_sha:
-            raise AssertionError("两份 profile 的指纹相同 ⇒ 这条判据的前提不成立")
+            raise AssertionError("the two profiles have the same fingerprint => the premise of this criterion does not hold")
 
     def test_the_manifest_records_the_bytes_of_the_profile_that_was_read(self):
         # 正控：指纹对上 ⇒ 绿；而且 manifest 记的就是**那份文件字节**的指纹（判据①的记账面）
@@ -527,12 +528,12 @@ class HandedOverProfileFingerprintTest(unittest.TestCase):
                            "--start", "0", "--end", "5", "--physics", "on", "--profile", self.profile,
                            "--profile-sha256", self.repo_sha)
         text = combined(process)
-        self.assertNotEqual(process.returncode, 0, "指纹对不上却绿了：\n%s" % text)
+        self.assertNotEqual(process.returncode, 0, "the fingerprints disagree and it is green anyway:\n%s" % text)
         self.assertIn("[FAIL]", text)
         self.assertIn(self.profile, text)
         self.assertIn(self.repo_sha, text)
         self.assertIn(self.profile_sha, text)
-        self.assertEqual(sorted(os.listdir(out)), [], "被拒绝的烘焙留下了产物：%s" % os.listdir(out))
+        self.assertEqual(sorted(os.listdir(out)), [], "the refused bake left a product behind: %s" % os.listdir(out))
 
 
 def mat_mul(a, b):
