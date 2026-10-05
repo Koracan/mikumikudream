@@ -31,8 +31,10 @@ def mmd_authored(*relparts):
     path = os.path.join(AUTHORED, *relparts)
     if not os.path.isfile(path):
         raise AssertionError(
-            "库内的真实 MMD 产物不在：%s —— 它随仓库走（assets/mmd-authored/，票 48 入库、票 52 起"
-            "消费者读这里，不再读 .dsh/ground/collect2/）。缺了 = 这棵树不完整 ⇒ **红**（不是 skip）。"
+            "the real MMD product in the repository is not there: %s -- it ships with the repository"
+            " (assets/mmd-authored/, landed in by ticket 48; since ticket 52 the consumers read it from"
+            " here instead of .dsh/ground/collect2/). Missing it = this checkout is incomplete => **red**"
+            " (not a skip)."
             % path)
     return path
 
@@ -95,7 +97,7 @@ def swap_in_group(block):
 def camera_keys(path):
     data = read_bytes(path)
     if data[:25] != b"Vocaloid Motion Data 0002":
-        raise AssertionError("不是 VMD: " + path)
+        raise AssertionError("not a VMD: " + path)
     off = 30 + 20
     bone_count = struct.unpack_from("<i", data, off)[0]
     off += 4 + bone_count * 111
@@ -127,9 +129,9 @@ class CameraInterpByteOrderTest(unittest.TestCase):
         self.assertEqual(len(keys), 5, "the real product has 5 camera keys")
         for key in keys:
             self.assertEqual(hexx(key["interp"]), hexx(MMD_DEFAULT_GROUP * 6),
-                             "帧 %d：真实 MMD 的默认块是 6 组 14 6b 14 6b" % key["frame"])
+                             "frame %d: the default block of real MMD is 6 groups of 14 6b 14 6b" % key["frame"])
             self.assertEqual(semantic_groups_of(key["interp"]), [DEFAULT_CURVE] * 6,
-                             "帧 %d：按 (x1,x2,y1,y2) 解出来必须是线性默认 (20,20,107,107)" % key["frame"])
+                             "frame %d: read as (x1,x2,y1,y2) it must be the linear default (20,20,107,107)" % key["frame"])
 
     def test_real_mmd_x_tweak_changes_only_group_0_contiguously(self):
         path = mmd_authored(*CAM_AUTHORED_2_REL)
@@ -144,7 +146,7 @@ class CameraInterpByteOrderTest(unittest.TestCase):
         self.assertEqual(hexx(block[4:24]), hexx(MMD_DEFAULT_GROUP * 5), "the other 5 groups must still be default")
         changed = [i for i in range(24) if block[i] != baseline[i]]
         self.assertEqual(changed, [0, 1, 2, 3],
-                         "X 的改动必须落在连续 4 字节上（变了 %s）；转置读法会给出 0/6/12/18" % changed)
+                         "the X change has to land on 4 contiguous bytes (changed %s); the transposed reading gives 0/6/12/18" % changed)
 
     def test_the_x_golden_block_is_a_palindrome_so_it_cannot_prove_in_group_order(self):
         self.assertEqual(swap_in_group(bytes((0, 127, 127, 0))), bytes((0, 127, 127, 0)))
@@ -160,13 +162,13 @@ class CameraInterpByteOrderTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if not os.path.isfile(MMDM):
-            raise unittest.SkipTest("没有 build/mmdm.exe（先 mise run build）")
+            raise unittest.SkipTest("there is no build/mmdm.exe (run mise run build first)")
         shutil.rmtree(WORK, ignore_errors=True)
         os.makedirs(WORK, exist_ok=True)
         proc = subprocess.run([MMDM, "generate_fixtures", "--output-dir", WORK],
                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
         if proc.returncode != 0:
-            raise AssertionError("generate_fixtures 失败：%s%s" % (proc.stdout, proc.stderr))
+            raise AssertionError("generate_fixtures failed: %s%s" % (proc.stdout, proc.stderr))
 
     def test_our_writer_default_camera_group_equals_the_mmd_golden_bytes(self):
         default_groups = 0
@@ -178,8 +180,9 @@ class CameraInterpByteOrderTest(unittest.TestCase):
                     default_groups += 1
                     got = key["interp"][channel * 4:channel * 4 + 4]
                     self.assertEqual(hexx(got), "14 6b 14 6b",
-                                     "%s 相机键 %d 通道 %d（语义默认）的 4 字节 = %s；MMD/mmd_tools 是 14 6b 14 6b"
-                                     "（写侧按直觉的 (x1,y1,x2,y2) 写会得到 14 14 6b 6b）" % (name, index, channel, hexx(got)))
+                                     "%s: the 4 bytes of channel %d (the semantic default) of camera key %d are %s; MMD/mmd_tools"
+                                     " writes 14 6b 14 6b (a writer using the intuitive (x1,y1,x2,y2) order would"
+                                     " produce 14 14 6b 6b)" % (name, channel, index, hexx(got)))
                     self.assertNotEqual(hexx(got), "14 14 6b 6b")
         self.assertGreater(default_groups, 0, "is there not one default camera curve in the sample? check fixture_specs.cpp::add_camera_track")
 
@@ -187,11 +190,11 @@ class CameraInterpByteOrderTest(unittest.TestCase):
         checked = 0
         for name in FIXTURE_VMDS:
             keys = camera_keys(os.path.join(WORK, name))
-            self.assertEqual(len(keys), len(FIXTURE_CAMERA_CURVES), name + " 的相机键数")
+            self.assertEqual(len(keys), len(FIXTURE_CAMERA_CURVES), name + " camera key count")
             for index, key in enumerate(keys):
                 expected = mmd_tools_pack(FIXTURE_CAMERA_CURVES[index])
                 self.assertEqual(hexx(key["interp"]), hexx(expected),
-                                 "%s 相机键 %d（帧 %d）的 24 字节：期望 %s，实际 %s" %
+                                 "%s: the 24 bytes of camera key %d (frame %d): expected %s, got %s" %
                                  (name, index, key["frame"], hexx(expected), hexx(key["interp"])))
                 checked += 1
         self.assertGreater(checked, 0, "do the samples carry no camera keys any more? see the note of this case (plan 21.5 action 1)")
@@ -224,7 +227,7 @@ class CameraInterpByteOrderTest(unittest.TestCase):
         blob = (proc.stdout or "") + (proc.stderr or "")
         camera_lines = [line for line in blob.splitlines() if "camera" in line.lower()]
         self.assertEqual(proc.returncode, 0,
-                         "mmdm_io_selftest 红了（相机段往返在内）：\n" +
+                         "mmdm_io_selftest went red (the camera-section round trip is in it):\n" +
                          "\n".join(blob.splitlines()[-30:]))
         self.assertNotIn("[FAIL]", blob, "\n".join(camera_lines[-20:]))
 
