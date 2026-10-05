@@ -45,7 +45,7 @@ def run_gui(*argv, **kwargs):
     timeout = kwargs.pop("timeout", 900)
     extra = kwargs.pop("env", None) or {}
     if kwargs:
-        raise TypeError("run_gui 收到多余的关键字参数：%r" % (kwargs,))
+        raise TypeError("run_gui got extra keyword arguments: %r" % (kwargs,))
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
@@ -61,9 +61,10 @@ def run_gui(*argv, **kwargs):
 def run_cli(*argv, **kwargs):
     timeout = kwargs.pop("timeout", 900)
     if kwargs:
-        raise TypeError("run_cli 收到多余的关键字参数：%r" % (kwargs,))
+        raise TypeError("run_cli got extra keyword arguments: %r" % (kwargs,))
     if not os.path.isfile(CLI):
-        raise unittest.SkipTest("缺 %s（CLI 那条路是本票逐位对账的另一半）；补：mise run build"
+        raise unittest.SkipTest("%s is missing (the CLI side is the other half of this ticket's "
+                                "byte-for-byte reconciliation); build it: mise run build"
                                 % CLI)
     environment = gui_environment()
     env = dict(os.environ)
@@ -127,7 +128,7 @@ def read_vmd(path):
     with open(path, "rb") as handle:
         data = handle.read()
     if data[:25] != b"Vocaloid Motion Data 0002":
-        raise AssertionError("这份动作不是 VMD 0002：%s" % data[:30])
+        raise AssertionError("this motion file is not VMD 0002: %s" % data[:30])
     offset = 50
     bone_count = struct.unpack_from("<I", data, offset)[0]
     offset += 4
@@ -185,7 +186,7 @@ def rotation_of(key):
 def bone_world_from_cli_log(text):
     match = re.search(r"world=\(([^)]*)\) -> \(([^)]*)\)", text)
     if match is None:
-        raise AssertionError("CLI 的 motion_edit.eval 行里没有 world=(...) -> (...)：\n" + text)
+        raise AssertionError("the CLI's motion_edit.eval line has no world=(...) -> (...):\n" + text)
     return match.group(1), match.group(2)
 
 
@@ -218,8 +219,8 @@ class ByteExactReconciliationTest(unittest.TestCase):
         self.assertEqual(cli.returncode, 0, text_of(cli))
         on_disk = file_sha256(output)
         self.assertEqual(edit["product_sha256"], on_disk,
-                         "GUI（invoke）与 CLI（execute）的产品字节**不是同一批**：\n"
-                         "  GUI product_sha256 = %s（%d 字节）\n  CLI 文件 sha256    = %s（%d 字节）"
+                         "the product bytes of GUI (invoke) and CLI (execute) are **not the same batch**:\n"
+                         "  GUI product_sha256 = %s (%d bytes)\n  CLI file sha256   = %s (%d bytes)"
                          % (edit["product_sha256"], edit["product_bytes"], on_disk,
                             os.path.getsize(output)))
         self.assertEqual(edit["product_bytes"], os.path.getsize(output))
@@ -235,7 +236,7 @@ class ByteExactReconciliationTest(unittest.TestCase):
                                        frame=insert_frame)
         self.assertEqual(proc.returncode, 0, text_of(proc))
         edit = dump["results"][0]["edit"]
-        self.assertIn("kind=added", edit["log"], "这一跑没有插新键：" + edit["log"])
+        self.assertIn("kind=added", edit["log"], "this run inserted no new key: " + edit["log"])
         cli, output = cli_edit(SET_OPERATOR, bone, insert_frame, os.path.join(TMP, "cli-insert.vmd"),
                                translation=EDIT_TRANSLATION, rotation=EDIT_ROTATION)
         self.assertEqual(cli.returncode, 0, text_of(cli))
@@ -274,7 +275,7 @@ class ByteExactReconciliationTest(unittest.TestCase):
     def test_a_no_op_edit_reports_exactly_that(self):
         no_op_frame = 518
         key = key_at(self.parsed, "センター", no_op_frame)
-        self.assertIsNotNone(key, "源文件里 センター 在 %d 帧上应当有一个键" % no_op_frame)
+        self.assertIsNotNone(key, "the source file has to hold a key for \u30bb\u30f3\u30bf\u30fc on frame %d" % no_op_frame)
         proc, dump, _path = gizmo_dump("noop.json",
                                        [setkey_op("センター", no_op_frame, translation_of(key),
                                                   rotation_of(key))],
@@ -357,7 +358,7 @@ class EditVisibilityTest(unittest.TestCase):
         misses = [line for line in text_of(self.proc).splitlines()
                   if "cache=miss" in line and ("frame=%d " % EDIT_FRAME) in line]
         self.assertGreaterEqual(len(misses), 2,
-                                "编辑之后那一帧没有重新求值（只见到 %d 次 cache=miss）：\n%s"
+                                "that frame was not evaluated again after the edit (only %d cache=miss lines):\n%s"
                                 % (len(misses), text_of(self.proc)))
         self.assertGreater(self.dump["results"][0]["cache_entries_dropped"], 0,
                            "the frame cache was not invalidated after the edit")
@@ -473,7 +474,7 @@ class SeamContractTest(unittest.TestCase):
             proc = run_gui("gizmo_dump", "--output", os.path.join(TMP, "bad.json"),
                            "--model", MODEL, "--motion", SOURCE, "--op", op)
             self.assertEqual(proc.returncode, 2, "%s ⇒ rc=%d\n%s" % (op, proc.returncode, text_of(proc)))
-            self.assertIn(needle, text_of(proc), "%s 的报错里没有点名 %s" % (op, needle))
+            self.assertIn(needle, text_of(proc), "the error for %s does not name %s" % (op, needle))
 
     def test_a_drag_still_lands_through_the_same_seam(self):
         proc, dump, _path = gizmo_dump("drag-land.json",

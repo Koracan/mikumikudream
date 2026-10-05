@@ -94,10 +94,10 @@ def require_mmdm():
         return MMDM
     candidates = [MMDM, os.path.join(ROOT, "build", "mmdm.exe")]
     raise unittest.SkipTest(
-        "mmdm.exe 不在本机（它是**可再生成**的构建产物，不是库的依赖）⇒ 这条用例这次没跑。"
-        "找过的候选：%s。取回命令：set MMDM_QT_ROOT=%%CD%%\\.dsh\\qt\\6.11.2\\msvc2022_64 && "
-        "mise run build"
-        % "; ".join("%s(%s)" % (path, "存在" if os.path.isfile(path) else "不存在") for path in candidates))
+        "mmdm.exe is not on this machine (it is a **regenerable** build artifact, not a library dependency) "
+        "=> this case did not run this time. Candidates looked for: %s. Fetch-back command: "
+        "set MMDM_QT_ROOT=%%CD%%\\.dsh\\qt\\6.11.2\\msvc2022_64 && mise run build"
+        % "; ".join("%s(%s)" % (path, "present" if os.path.isfile(path) else "absent") for path in candidates))
 
 
 def run_mmdm(*args):
@@ -146,10 +146,10 @@ class IngestCensusTest(unittest.TestCase):
     def test_the_census_matches_the_directory_and_the_bytes(self):
         status = oc.load_json(os.path.join(ORACLE, "status.json"))
         problems = t28.census_problems(ORACLE, status)
-        self.assertEqual(problems, [], "普查不一致：\n  " + "\n  ".join(problems))
+        self.assertEqual(problems, [], "the census does not match:\n  " + "\n  ".join(problems))
         bone = status["collected_samples"]
         vertex = status["collected_vertex_samples"]
-        print("[CENSUS] 骨骼级 %d 份 / %d 样本；顶点级 %d 次；实际记账目录 %d 个"
+        print("[CENSUS] bone-level %d files / %d samples; vertex-level %d runs; %d directories actually on the books"
               % (len(bone), sum(entry["samples"] for entry in bone), len(vertex),
                  len(oc.iter_provenance_files(ORACLE))))
         self.assertEqual(len(bone), BONE_SAMPLES_NOW, "the bone-level count changed: say why first, then change this")
@@ -173,19 +173,19 @@ class IngestCensusTest(unittest.TestCase):
 
         info = INGESTED["append-translate"]
         cases = [
-            ("样本数 +1", with_new_sample_changed(samples=156)),
-            ("frames 改掉", with_new_sample_changed(frames="0..31")),
-            ("oracle sha256 翻一位", with_new_sample_changed(sha256="0" + info["files"]["oracle.jsonl"][1:])),
-            ("provenance sha256 翻一位",
+            ("sample count +1", with_new_sample_changed(samples=156)),
+            ("frames changed", with_new_sample_changed(frames="0..31")),
+            ("one digit of the oracle sha256 flipped", with_new_sample_changed(sha256="0" + info["files"]["oracle.jsonl"][1:])),
+            ("one digit of the provenance sha256 flipped",
              with_new_sample_changed(provenance_sha256="0" + info["files"]["provenance.json"][1:])),
-            ("少记一条（骨骼级）", {**status, "collected_samples": [entry for entry in status["collected_samples"]
+            ("one record missing (bone level)", {**status, "collected_samples": [entry for entry in status["collected_samples"]
                                                               if entry["sample"] != "append-translate"]}),
-            ("少记一条（顶点级）", {**status, "collected_vertex_samples": [
+            ("one record missing (vertex level)", {**status, "collected_vertex_samples": [
                 entry for entry in status["collected_vertex_samples"] if entry["run"] != "sdef-skin"]}),
         ]
         for label, broken in cases:
             self.assertTrue(t28.census_problems(ORACLE, broken),
-                            "%s 改了却没问题 ⇒ 这条反证是废的" % label)
+                            "%s was changed yet reported no problem => this counter-evidence is void" % label)
 
         with tempfile.TemporaryDirectory() as tmp:
             extra = os.path.join(tmp, "figment-sample")
@@ -204,18 +204,18 @@ class IngestCensusTest(unittest.TestCase):
             provenance = oc.load_json(os.path.join(directory, "provenance.json"))
             oracle_rows = load_rows(os.path.join(directory, "oracle.jsonl"))
             self.assertEqual(provenance["sample"], name, name)
-            self.assertEqual(len(oracle_rows), provenance["samples"], "%s 的 samples 自称与行数不符" % name)
+            self.assertEqual(len(oracle_rows), provenance["samples"], "the samples of %s disagrees with the line count" % name)
             self.assertEqual(len(oracle_rows), 123 if name == "sdef-skin" else 155, name)
             self.assertEqual(sorted({row["bone"] for row in oracle_rows}), sorted(info["bones"]), name)
             self.assertEqual(sorted({row["frame"] for row in oracle_rows}),
-                             list(range(info["frames"][0], info["frames"][1] + 1)), "%s 的帧号必须连续" % name)
+                             list(range(info["frames"][0], info["frames"][1] + 1)), "the frame numbers of %s must be contiguous" % name)
             per_frame = {}
             for row in oracle_rows:
                 self.assertEqual(set(row), {"frame", "bone", "idx", "m"}, name)
                 self.assertEqual(len(row["m"]), 16, name)
                 per_frame.setdefault(row["frame"], []).append(row["idx"])
             for frame, indices in per_frame.items():
-                self.assertEqual(len(indices), len(set(indices)), "%s 帧 %d 的骨索引重复" % (name, frame))
+                self.assertEqual(len(indices), len(set(indices)), "bone index repeated on frame %d of %s" % (frame, name))
             worst = 0.0
             for row in oracle_rows:
                 block = [row["m"][0], row["m"][1], row["m"][2], row["m"][4], row["m"][5], row["m"][6],
@@ -224,7 +224,7 @@ class IngestCensusTest(unittest.TestCase):
                     worst = max(worst, abs(sum(block[3 * i + k] ** 2 for k in range(3)) - 1.0))
                     for j in range(i + 1, 3):
                         worst = max(worst, abs(sum(block[3 * i + k] * block[3 * j + k] for k in range(3))))
-            self.assertLess(worst, 1e-5, "%s 的旋转块不是正交归一：%.2e" % (name, worst))
+            self.assertLess(worst, 1e-5, "the rotation block of %s is not orthogonal and normalised: %.2e" % (name, worst))
             if name == "append-translate":
                 self.assertEqual(recorded[name]["samples"], len(oracle_rows))
                 self.assertEqual(recorded[name]["frames"], "0..30")
@@ -245,7 +245,7 @@ class IngestCensusTest(unittest.TestCase):
                 for row in vertices:
                     grouped.setdefault(row["frame"], []).append(row["vertex"])
                 for frame, indices in grouped.items():
-                    self.assertEqual(sorted(indices), list(range(24)), "帧 %d 的顶点不齐" % frame)
+                    self.assertEqual(sorted(indices), list(range(24)), "the vertices of frame %d are not complete" % frame)
 
 
 class IngestShapeTest(unittest.TestCase):
@@ -257,14 +257,14 @@ class IngestShapeTest(unittest.TestCase):
         for name in INGESTED:
             provenance = oc.load_json(os.path.join(ORACLE, name, "provenance.json"))
             self.assertEqual(oc.provenance_schema(provenance), oc.PROVENANCE_SCHEMA_V1,
-                             "%s 是真值记账：不许被悄悄升版" % name)
+                             "%s is the oracle record: it must not be silently bumped to a newer version" % name)
             self.assertNotIn("switches", provenance, name)
             self.assertNotIn("vertex_stream", provenance, name)
             for key, value in oc.provenance_switches(provenance).items():
-                self.assertIs(value, oc.UNKNOWN, "%s 的 %s 必须判为**未知**，不许用 None 冒充" % (name, key))
+                self.assertIs(value, oc.UNKNOWN, "the %s of %s has to be judged **unknown**; None must not stand in for it" % (name, key))
                 self.assertIsNot(value, None, name)
             self.assertIs(oc.provenance_vertex_stream(provenance), oc.UNKNOWN,
-                          "%s 是 /1：顶点流事实**未知**（那份文件没记过），不是「没有顶点流」" % name)
+                          "%s is /1: the vertex-stream fact is **unknown** (that file never recorded it), not 'there is no vertex stream'" % name)
             self.assertEqual(oc.check_provenance_schema(provenance, source=name), [])
             self.assertEqual(oc.check_provenance_inputs(provenance, source=name), [])
             self.assertEqual(sha256_of(os.path.join(ORACLE, name, "provenance.json")),
@@ -272,7 +272,7 @@ class IngestShapeTest(unittest.TestCase):
             self.assertEqual(recorded[name], INGESTED[name]["files"]["provenance.json"], name)
             self.assertEqual(oc.check_provenance_pins(provenance, FIXTURES, source=name), [], name)
             names = {os.path.basename(str(path).replace("\\", "/")) for _, path, _ in oc.provenance_pins(provenance)}
-            self.assertEqual(names, {name + ".pmx", name + ".vmd"}, "%s 的 pin 指向的样机不对" % name)
+            self.assertEqual(names, {name + ".pmx", name + ".vmd"}, "the pin of %s points at the wrong sample" % name)
 
     def test_a_v2_upgrade_of_a_v1_file_is_caught(self):
         for name in INGESTED:
@@ -290,8 +290,9 @@ class IngestZeroEditTest(unittest.TestCase):
         for name, info in INGESTED.items():
             source = collected_dir(*info["source"])
             if not os.path.isdir(source):
-                print("[INFO] %s 的采集现场不在本机（%s）⇒ 只核对仓库内的链路"
-                      "（这正是入库要消除的那条依赖）" % (name, source))
+                print("[INFO] the collection site of %s is not on this machine (%s) => only the chain inside "
+                      "the repository is reconciled (that is exactly the dependency the ingest removes)"
+                      % (name, source))
                 continue
             for file, digest in sorted(info["files"].items()):
                 ingested = os.path.join(ORACLE, name, file)
@@ -302,19 +303,20 @@ class IngestZeroEditTest(unittest.TestCase):
                 with open(ingested, "rb") as handle:
                     ingested_bytes = handle.read()
                 self.assertEqual(source_bytes, ingested_bytes,
-                                 "%s：入库的 %s 与采集现场不是逐字节相同" % (name, file))
-                self.assertEqual(hashing.sha256_bytes(source_bytes), digest, "%s/%s 的记账" % (name, file))
+                                 "%s: the ingested %s is not byte for byte the collection-site one" % (name, file))
+                self.assertEqual(hashing.sha256_bytes(source_bytes), digest, "the record of %s/%s" % (name, file))
             self.assertEqual(sha256_of(os.path.join(source, "provenance.json")),
                              info["files"]["provenance.json"],
-                             "%s：**零改动** 的可核对形式 = 两边的 provenance sha256 相等" % name)
-            print("[INFO] %s：采集现场在场，%d 个文件逐字节相同（provenance sha256 也相等 ⇒ 零改动）"
+                             "%s: the reconcilable form of **zero change** = the two provenance sha256 are equal" % name)
+            print("[INFO] %s: the collection site is present, %d files are byte for byte identical "
+                  "(the provenance sha256 match too => zero change)"
                   % (name, len(info["files"])))
 
     def test_the_ingested_provenance_has_no_ingest_block(self):
         for name in INGESTED:
             provenance = oc.load_json(os.path.join(ORACLE, name, "provenance.json"))
             self.assertNotIn("ingest", provenance,
-                             "%s：入库是**零改动**（路径与 sha256 本来就命中）⇒ 不许有 ingest 块" % name)
+                             "%s: the ingest is a **zero change** (the paths and sha256 matched to begin with) => there must be no ingest block" % name)
             self.assertFalse(any(key.startswith("ingest") for key in provenance), name)
 
     def test_a_flipped_provenance_byte_makes_the_census_red(self):
@@ -331,7 +333,7 @@ class IngestZeroEditTest(unittest.TestCase):
                 with open(target, "wb") as handle:
                     handle.write(blob)
                 problems = t28.census_problems(root, status)
-                self.assertTrue(problems, "%s：翻了一位却没红 ⇒ 这条 pin 是废的" % name)
+                self.assertTrue(problems, "%s: one digit was flipped yet it did not go red => this pin is void" % name)
                 self.assertIn("与记账不一致", " ".join(problems), name)
                 with open(target, "rb") as handle:
                     blob = bytearray(handle.read())
@@ -353,30 +355,30 @@ class AuthoredCameraWitnessTest(unittest.TestCase):
             self.assertTrue(os.path.isfile(path), path)
             with open(path, "rb") as handle:
                 blob = handle.read()
-            self.assertEqual(len(blob), want["bytes"], "%s 的字节数" % name)
-            self.assertEqual(hashing.sha256_bytes(blob), want["sha256"], "%s 的 sha256" % name)
+            self.assertEqual(len(blob), want["bytes"], "the byte count of %s" % name)
+            self.assertEqual(hashing.sha256_bytes(blob), want["sha256"], "the sha256 of %s" % name)
             self.assertEqual(blob[:30], b"Vocaloid Motion Data 0002" + b"\x00" * 5, name)
-            self.assertEqual(blob[30:50], MODEL_NAME_FIELD, "%s 的模型名字段" % name)
+            self.assertEqual(blob[30:50], MODEL_NAME_FIELD, "the model name field of %s" % name)
             walked = vmd_sections(blob)
             self.assertEqual(walked["end"], len(blob),
-                             "%s：段走查没有恰好走到 EOF（说明某段的计数/宽度对不上）" % name)
-            self.assertEqual(walked["bones"], 0, "%s 里出现了骨段 ⇒ 它不再是 camera-only" % name)
+                             "%s: the section walk did not land exactly on EOF (some section's count/width does not add up)" % name)
+            self.assertEqual(walked["bones"], 0, "%s grew a bone section => it is no longer camera-only" % name)
             self.assertEqual(walked["morphs"], 0, name)
             self.assertEqual(walked["ik"], 0, name)
             self.assertEqual(walked["ik_entries"], 0, name)
             self.assertEqual(walked["lights"], 1, name)
             self.assertEqual(walked["self_shadows"], 1, name)
             frames = tuple(struct.unpack_from("<I", raw, 0)[0] for raw in walked["camera_records"])
-            self.assertEqual(frames, want["camera_keys"], "%s 的相机键帧号（**文件里的顺序**）" % name)
+            self.assertEqual(frames, want["camera_keys"], "the camera key frame numbers of %s (**the order in the file**)" % name)
             groups = [raw[32:56][4 * i:4 * i + 4] for raw in walked["camera_records"] for i in range(6)]
             if want["all_groups_default"]:
                 self.assertEqual(set(groups), {DEFAULT_CAMERA_GROUP},
-                                 "%s 的 6 组插值块必须全是 MMD 的默认 14 6b 14 6b" % name)
+                                 "the 6 interpolation groups of %s must all be MMD's default 14 6b 14 6b" % name)
             else:
                 self.assertEqual(walked["camera_records"][1][32:36], bytes([0x00, 0x7F, 0x7F, 0x00]), name)
                 self.assertEqual(groups[6], bytes([0x00, 0x7F, 0x7F, 0x00]), name)
                 self.assertEqual(set(groups[7:]), {DEFAULT_CAMERA_GROUP}, "apart from the X at frame 20 everything must be default")
-            print("[WALK] %s：%d 字节全部被认领；0 bone / 0 morph / 0 IK / %d camera / %d light / %d self-shadow"
+            print("[WALK] %s: all %d bytes accounted for; 0 bone / 0 morph / 0 IK / %d camera / %d light / %d self-shadow"
                   % (name, len(blob), walked["cameras"], walked["lights"], walked["self_shadows"]))
 
     def test_our_reader_calls_them_camera_only_and_rewrites_them_byte_for_byte(self):
@@ -388,17 +390,17 @@ class AuthoredCameraWitnessTest(unittest.TestCase):
             process = run_mmdm("camera_dump", "--motion", path, "--output", os.path.join(work, name + ".jsonl"),
                                "--format", "json", "--rewrite", rewrite)
             text = (process.stdout or "") + (process.stderr or "")
-            self.assertEqual(process.returncode, 0, "自己的读取器读不了这份见证：\n" + text)
+            self.assertEqual(process.returncode, 0, "our own reader cannot read this witness:\n" + text)
             for needle in ("1 light", "1 self shadow", "0 IK", "0 bone", "0 morph"):
-                self.assertIn(needle, text, "%s：读取器的逐段自报里少了 %r\n%s" % (name, needle, text))
+                self.assertIn(needle, text, "%s: the reader's section-by-section self-report is missing %r\n%s" % (name, needle, text))
             self.assertTrue(os.path.isfile(rewrite), rewrite)
             with open(path, "rb") as handle:
                 original = handle.read()
             with open(rewrite, "rb") as handle:
                 again = handle.read()
-            self.assertEqual(again, original, "%s：读→写必须逐字节相同（原样带过）" % name)
-            print("[READER] %s：rc=0；自报 1 light / 1 self shadow / 0 IK / 0 bone / 0 morph；"
-                  "读→写 %d 字节逐字节相同" % (name, len(original)))
+            self.assertEqual(again, original, "%s: read->write has to be byte for byte identical (carried through as is)" % name)
+            print("[READER] %s: rc=0; self-report 1 light / 1 self shadow / 0 IK / 0 bone / 0 morph; "
+                  "read->write of %d bytes is byte for byte identical" % (name, len(original)))
 
     def test_our_reader_refuses_a_motion_that_carries_bone_keys(self):
         victim = os.path.join(FIXTURES, "single-leg-ik.vmd")
@@ -408,10 +410,10 @@ class AuthoredCameraWitnessTest(unittest.TestCase):
         process = run_mmdm("camera_dump", "--motion", victim, "--output", os.path.join(work, "refused.jsonl"),
                            "--format", "json", "--rewrite", rewrite)
         text = (process.stdout or "") + (process.stderr or "")
-        self.assertNotEqual(process.returncode, 0, "带骨段的动作被放过了 ⇒ 「camera-only」这条判据是空的：\n" + text)
+        self.assertNotEqual(process.returncode, 0, "a motion carrying bone keys was let through => the 'camera-only' criterion is empty:\n" + text)
         self.assertIn("camera-only", text)
-        self.assertFalse(os.path.exists(rewrite), "拒绝时不许留下产物：%s" % rewrite)
-        print("[REFUSE] %s：rc=%d 且点名 camera-only（没有产物）" % (os.path.basename(victim), process.returncode))
+        self.assertFalse(os.path.exists(rewrite), "a refusal must leave no artifact: %s" % rewrite)
+        print("[REFUSE] %s: rc=%d and it names camera-only (no artifact)" % (os.path.basename(victim), process.returncode))
 
     def test_the_readme_records_author_date_tool_size_and_sha256(self):
         readme_path = os.path.join(AUTHORED, "README.md")
@@ -419,14 +421,14 @@ class AuthoredCameraWitnessTest(unittest.TestCase):
         with open(readme_path, "r", encoding="utf-8") as handle:
             readme = handle.read()
         for needle in (AUTHORED_AUTHOR, AUTHORED_DATE, AUTHORED_TOOL):
-            self.assertIn(needle, readme, "README 里少了 %r" % needle)
+            self.assertIn(needle, readme, "the README is missing %r" % needle)
         for name, want in AUTHORED_CAMERA.items():
             with open(os.path.join(AUTHORED, name), "rb") as handle:
                 blob = handle.read()
             self.assertEqual(len(blob), want["bytes"], name)
             self.assertEqual(hashing.sha256_bytes(blob), want["sha256"], name)
-            self.assertIn(want["sha256"], readme, "%s 的 sha256 没写进 README" % name)
-            self.assertIn("| **%d** |" % want["bytes"], readme, "%s 的字节数没写进 README" % name)
+            self.assertIn(want["sha256"], readme, "the sha256 of %s is not written into the README" % name)
+            self.assertIn("| **%d** |" % want["bytes"], readme, "the byte count of %s is not written into the README" % name)
         self.assertIn("assets/fixtures", readme)
         self.assertIn("test_02_fixtures", readme)
 
@@ -439,7 +441,7 @@ class AuthoredCameraWitnessTest(unittest.TestCase):
             self.assertLess(content_byte, len(blob), name)
             blob[content_byte] ^= 0x01
             self.assertNotEqual(hashing.sha256_bytes(bytes(blob)), want["sha256"],
-                                "%s：翻了一位 sha256 却没变 ⇒ 这条 pin 是废的" % name)
+                                "%s: one digit of the sha256 was flipped yet it did not change => this pin is void" % name)
             grafted = bytearray(blob)
             struct.pack_into("<i", grafted, VMD_HEADER, 1)
             grafted[VMD_HEADER + 4:VMD_HEADER + 4] = b"\x00" * BONE_STRIDE
@@ -447,7 +449,7 @@ class AuthoredCameraWitnessTest(unittest.TestCase):
             self.assertEqual(walked["end"], len(grafted), "after grafting on, the walk must still land exactly on EOF (this graft is well-formed)")
             self.assertEqual(walked["bones"], 1, "the grafted bone section was not recognised => the section walk is empty")
             self.assertEqual(walked["cameras"], len(want["camera_keys"]),
-                             "%s：嫁接之后相机段仍应被认出来" % name)
+                             "%s: the camera section must still be recognised after the graft" % name)
 
 
 if __name__ == "__main__":

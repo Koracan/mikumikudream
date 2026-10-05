@@ -76,52 +76,52 @@ def missing_named_paths(text, stage, in_package_only=False):
 def pointer_problems(text, emitter):
     problems = []
     for match in SECTION_NUMBER.finditer(text):
-        problems.append("引了文档小节号 %r：它随文档改版漂，读者按它找不到东西" % match.group(0))
+        problems.append("cites the document section number %r: it drifts with every doc revision, so a reader cannot find anything by it" % match.group(0))
     matches = list(CODE_POINTER.finditer(text))
     if not matches:
-        problems.append("这句话一处代码指路都没有（要指就指到代码里的符号，或把话说完整）")
+        problems.append("this sentence has no code pointer at all (point at a symbol in the code, or say the whole thing)")
     emitter_body = read_text(os.path.join(ROOT, emitter))
     for match in matches:
         path = match.group("file")
         symbol = match.group("symbol")
         full = os.path.join(ROOT, path.replace("/", os.sep))
         if not os.path.isfile(full):
-            problems.append("%s（指到的文件不在）" % path)
+            problems.append("%s (the file it points at is not there)" % path)
         elif symbol not in read_text(full):
-            problems.append("%s 里没有 %s（指了一个那里面不存在的东西）" % (path, symbol))
+            problems.append("%s does not contain %s (it points at something that does not exist in there)" % (path, symbol))
         elif symbol not in emitter_body:
-            problems.append("打出这句话的 %s 里没有 %s：指路指的不是这句话的实现" % (emitter, symbol))
+            problems.append("%s, which prints this sentence, does not contain %s: the pointer does not point at this sentence's implementation" % (emitter, symbol))
     return problems
 
 
 def source_pointer_problems(text, stage, marker):
     units = [unit for unit in entries(text) if marker in unit]
     if not units:
-        return ["文本里没有一句讲「Qt 源码在哪拿」（marker=%r）：源码获取路径是 LGPLv3 的义务" % marker]
+        return ["not one sentence says where to get the Qt source (marker=%r): the source-offer path is an LGPLv3 obligation" % marker]
     problems = []
     for unit in units:
         if SOURCE_OFFER not in unit:
-            problems.append("没有点名 %s：'源码在哪拿'的唯一来源是包内生成的那一份" % SOURCE_OFFER)
+            problems.append("does not name %s: the one source of 'where to get the source' is the copy generated inside the package" % SOURCE_OFFER)
         if HASH_PROMISE in unit:
-            problems.append("承诺了 %r：生成的那一份不转抄官方发布页的哈希，承诺与产物方向相反"
+            problems.append("promises %r: the generated copy does not transcribe the hash of the official release page, so the promise runs against the artifact"
                             % HASH_PROMISE)
         for match in SECTION_NUMBER.finditer(unit):
-            problems.append("引了文档小节号 %r" % match.group(0))
+            problems.append("cites the document section number %r" % match.group(0))
         for path in missing_named_paths(unit, stage, in_package_only=True):
-            problems.append("%s（这一句点名的位置不在包里：读者手里没有它）" % path)
+            problems.append("%s (the place this sentence names is not in the package: a reader does not have it)" % path)
     return problems
 
 
 def offer_problems(offer_text):
     problems = []
-    for needle, why in (("download.qt.io", "官方源码发布页"),
-                        ("code.qt.io", "git 仓库地址"),
-                        (verify_qt.QT_VERSION, "pin 的版本号"),
-                        ("v" + verify_qt.QT_VERSION, "pin 的那个 tag")):
+    for needle, why in (("download.qt.io", "the official source release page"),
+                        ("code.qt.io", "the git repository address"),
+                        (verify_qt.QT_VERSION, "the pinned version number"),
+                        ("v" + verify_qt.QT_VERSION, "the pinned tag")):
         if needle not in offer_text:
-            problems.append("缺 %s（%s）" % (needle, why))
+            problems.append("missing %s (%s)" % (needle, why))
     if HASH_PROMISE in offer_text:
-        problems.append("里面出现了 %r：本包不转抄官方发布页的哈希" % HASH_PROMISE)
+        problems.append("%r appears in it: this package does not transcribe the hash of the official release page" % HASH_PROMISE)
     return problems
 
 
@@ -150,21 +150,21 @@ class TheLoadLogsPointAtTheirOwnImplementationTest(unittest.TestCase):
         cls.load_run = timeline_run("load", ["--project-load", cls.project])
 
     def test_the_sentence_is_on_the_not_reproducible_path_only(self):
-        for proc, which in ((self.motion_run, "--motion"), (self.load_run, "工程文件")):
+        for proc, which in ((self.motion_run, "--motion"), (self.load_run, "the project file")):
             self.assertEqual(len(log_lines(proc, "deliberate difference")), 1,
-                             "装载日志（%s）里没有那条「有意差别」的结论：\n%s" % (which, text_of(proc)))
+                             "the load log (%s) does not hold that 'deliberate difference' conclusion:\n%s" % (which, text_of(proc)))
         self.assertEqual(log_lines(self.control_run, "deliberate difference"), [],
-                         "可复现的动作上也打出了「不可复现」那句话：\n%s" % text_of(self.control_run))
+                         "the 'not reproducible' sentence is printed on a reproducible action too:\n%s" % text_of(self.control_run))
 
     def test_the_motion_path_sentence_points_at_its_implementation(self):
         for line in log_lines(self.motion_run, "deliberate difference"):
             problems = pointer_problems(line, "src/gui/timeline.cpp")
-            self.assertEqual(problems, [], "装载日志里的指路指不到东西：%s\n原句：%s" % (problems, line))
+            self.assertEqual(problems, [], "the pointer in the load log points at nothing: %s\nthe original sentence: %s" % (problems, line))
 
     def test_the_project_path_sentence_points_at_its_implementation(self):
         for line in log_lines(self.load_run, "deliberate difference"):
             problems = pointer_problems(line, "src/gui/timeline.cpp")
-            self.assertEqual(problems, [], "工程文件那条日志里的指路指不到东西：%s\n原句：%s"
+            self.assertEqual(problems, [], "the pointer in the project-file log points at nothing: %s\nthe original sentence: %s"
                              % (problems, line))
 
 
@@ -187,19 +187,19 @@ class TheNonFiniteRefusalNamesItsOwnApplicabilityDomainTest(unittest.TestCase):
 
     def test_the_refusal_names_the_field_and_writes_nothing(self):
         lines = log_lines(self.refused_run, "is not a finite float")
-        self.assertEqual(len(lines), 1, "没有那条拒写：\n%s" % text_of(self.refused_run))
-        self.assertIn("viewport.camera_aspect", lines[0], "拒写要点名是哪一个字段：%s" % lines[0])
+        self.assertEqual(len(lines), 1, "there is no such refusal to write:\n%s" % text_of(self.refused_run))
+        self.assertIn("viewport.camera_aspect", lines[0], "the refusal has to name which field it is: %s" % lines[0])
         self.assertFalse(os.path.isfile(self.refused),
-                         "说了「宁可不写」却把文件写出来了：%s" % self.refused)
+                         "it said 'rather write nothing' yet it wrote the file out: %s" % self.refused)
 
     def test_the_control_save_does_write(self):
         self.assertTrue(os.path.isfile(self.saved),
-                        "同一个会话只是 aspect 合法就该写得出去：\n%s" % text_of(self.saved_run))
+                        "the same session only has a legal aspect, so it must be writable:\n%s" % text_of(self.saved_run))
 
     def test_the_refusal_points_at_the_gate_that_defines_the_domain(self):
         lines = log_lines(self.refused_run, "is not a finite float")
         problems = pointer_problems(lines[0], "src/gui/project_file.cpp")
-        self.assertEqual(problems, [], "拒写里的指路指不到东西：%s\n原句：%s" % (problems, lines[0]))
+        self.assertEqual(problems, [], "the pointer in the refusal points at nothing: %s\nthe original sentence: %s" % (problems, lines[0]))
         body = read_text(os.path.join(ROOT, "src", "gui", "project_file.cpp"))
         write_at = body.find("bool project_write(")
         self.assertNotEqual(write_at, -1, "there is no project_write() in src/gui/project_file.cpp")
@@ -220,7 +220,7 @@ class TheAboutBoxOnlyNamesWhatThePackageHasTest(unittest.TestCase):
 
     def offer_text(self):
         self.assertTrue(os.path.isfile(self.offer_path()),
-                        "包里没有 %s（LGPLv3 的源码获取途径）：%s" % (SOURCE_OFFER, self.stage))
+                        "the package has no %s (the LGPLv3 source-offer path): %s" % (SOURCE_OFFER, self.stage))
         return read_text(self.offer_path())
 
     def test_the_about_command_is_green(self):
@@ -229,20 +229,20 @@ class TheAboutBoxOnlyNamesWhatThePackageHasTest(unittest.TestCase):
 
     def test_the_package_really_has_the_exe_that_prints_it(self):
         self.assertTrue(os.path.isfile(os.path.join(self.stage, common.GUI_PACKAGE_NAME)),
-                        "包里没有 %s：打印这段关于文本的那份 exe 就在包里" % common.GUI_PACKAGE_NAME)
+                        "the package has no %s: the exe that prints this about text is in the package" % common.GUI_PACKAGE_NAME)
 
     def test_every_license_path_the_about_box_names_is_in_the_package(self):
         missing = missing_named_paths(self.payload, self.stage, in_package_only=True)
-        self.assertEqual(missing, [], "关于里点名了这些，可包里没有：%s\n载荷：\n%s" % (missing, self.payload))
+        self.assertEqual(missing, [], "the about box names these, but the package does not have them: %s\npayload:\n%s" % (missing, self.payload))
 
     def test_the_source_offer_it_names_is_in_the_package_and_says_where(self):
-        self.assertIn(SOURCE_OFFER, self.payload, "关于没有点名源码获取路径：\n%s" % self.payload)
+        self.assertIn(SOURCE_OFFER, self.payload, "the about box does not name the source-offer path:\n%s" % self.payload)
         problems = offer_problems(self.offer_text())
-        self.assertEqual(problems, [], "包内 %s 没有写清「源码在哪拿」：%s" % (SOURCE_OFFER, problems))
+        self.assertEqual(problems, [], "the packaged %s does not spell out where to get the source: %s" % (SOURCE_OFFER, problems))
 
     def test_the_about_box_makes_no_hash_promise(self):
         problems = source_pointer_problems(self.payload, self.stage, "where to get the source")
-        self.assertEqual(problems, [], "关于里「源码在哪拿」那一句：%s\n载荷：\n%s"
+        self.assertEqual(problems, [], "the 'where to get the source' sentence in the about box: %s\npayload:\n%s"
                          % (problems, self.payload))
 
 
@@ -255,11 +255,11 @@ class TheLicensesReadmePointsAtTheGeneratedOfferTest(unittest.TestCase):
 
     def test_the_source_sentence_points_at_the_generated_offer(self):
         problems = source_pointer_problems(self.readme, self.stage, "Qt 的源码")
-        self.assertEqual(problems, [], "licenses/README.md 里「源码在哪拿」那一句：%s" % problems)
+        self.assertEqual(problems, [], "the 'where to get the source' sentence in licenses/README.md: %s" % problems)
 
     def test_every_path_the_readme_names_exists(self):
         missing = missing_named_paths(self.readme, self.stage)
-        self.assertEqual(missing, [], "licenses/README.md 点名了这些，可仓库与包里都没有：%s" % missing)
+        self.assertEqual(missing, [], "licenses/README.md names these, but neither the repository nor the package has them: %s" % missing)
 
     def test_the_notices_it_names_exists_in_the_repository_and_in_the_package(self):
         self.assertIn("THIRD_PARTY_NOTICES", self.readme)
@@ -271,13 +271,13 @@ class TheLicensesReadmePointsAtTheGeneratedOfferTest(unittest.TestCase):
     def test_the_section_it_names_is_in_the_packaged_notices(self):
         notices = read_text(os.path.join(self.stage, "licenses", "THIRD_PARTY_NOTICES"))
         for needle in ("### 10.2 ", "发行包的最小附带集合"):
-            self.assertIn(needle, notices, "README 指的 %r 不在包内 THIRD_PARTY_NOTICES 里" % needle)
+            self.assertIn(needle, notices, "%r, which the README points at, is not in the packaged THIRD_PARTY_NOTICES" % needle)
 
     def test_the_offer_it_names_is_in_the_package_and_says_where(self):
         path = os.path.join(self.stage, SOURCE_OFFER.replace("/", os.sep))
-        self.assertTrue(os.path.isfile(path), "包里没有 %s" % SOURCE_OFFER)
+        self.assertTrue(os.path.isfile(path), "the package has no %s" % SOURCE_OFFER)
         problems = offer_problems(read_text(path))
-        self.assertEqual(problems, [], "包内 %s 没有写清「源码在哪拿」：%s" % (SOURCE_OFFER, problems))
+        self.assertEqual(problems, [], "the packaged %s does not spell out where to get the source: %s" % (SOURCE_OFFER, problems))
 
 
 if __name__ == "__main__":

@@ -44,17 +44,17 @@ class OracleSampleFilesTest(unittest.TestCase):
     def test_oracle_bytes_are_the_recorded_ones(self):
         for sample, (sha, end, bones, count) in SAMPLES.items():
             path = os.path.join(ORACLE, sample, "oracle.jsonl")
-            self.assertTrue(os.path.exists(path), "缺真值文件：%s" % path)
-            self.assertEqual(sha256_of(path), sha, "%s 的字节与记账不一致" % sample)
+            self.assertTrue(os.path.exists(path), "the oracle file is missing: %s" % path)
+            self.assertEqual(sha256_of(path), sha, "the bytes of %s do not match the record" % sample)
             rows = load_rows(path)
-            self.assertEqual(len(rows), count, "%s 样本数" % sample)
+            self.assertEqual(len(rows), count, "the sample count of %s" % sample)
             frames = sorted({row["frame"] for row in rows})
-            self.assertEqual(frames, list(range(end + 1)), "%s 帧号必须是 0..%d 连续" % (sample, end))
-            self.assertEqual(len({row["bone"] for row in rows}), bones, "%s 骨数" % sample)
+            self.assertEqual(frames, list(range(end + 1)), "the frame numbers of %s must be 0..%d with no gaps" % (sample, end))
+            self.assertEqual(len({row["bone"] for row in rows}), bones, "the bone count of %s" % sample)
 
     def test_every_provenance_pin_points_at_a_real_fixture_file(self):
         problems, checked, files = oc.check_all_provenances(ORACLE, FIXTURES)
-        self.assertEqual(problems, [], "provenance 没有钉住仓库里的样机文件：\n  " + "\n  ".join(problems))
+        self.assertEqual(problems, [], "no provenance pins a sample file that is in the repository:\n  " + "\n  ".join(problems))
         self.assertGreater(checked, 0, "not one provenance record was examined => this assertion is vacuous")
         paths = oc.iter_provenance_files(ORACLE)
         self.assertEqual(files, len(paths))
@@ -62,7 +62,7 @@ class OracleSampleFilesTest(unittest.TestCase):
                   for p in paths]
         self.assertEqual(checked, sum(count for _, count in counts), "the number of examined records has to add up")
         thin = [name for name, count in counts if count < 2 and name != "synthetic"]
-        self.assertEqual(thin, [], "这些 provenance 一条 model/motion 都没钉住（真值记账漏了）：%s" % thin)
+        self.assertEqual(thin, [], "these provenance records pin no model/motion at all (the oracle accounting missed them): %s" % thin)
         gate_problems = []
         for path in paths:
             provenance = oc.load_json(path)
@@ -70,7 +70,7 @@ class OracleSampleFilesTest(unittest.TestCase):
             for line in oc.diagnostics_for_provenance_gate(provenance, FIXTURES, source=source):
                 print("[GATE] " + line)
             gate_problems += oc.check_provenance_inputs(provenance, source=source)
-        self.assertEqual(gate_problems, [], "输入记账的门槛报问题了：\n  " + "\n  ".join(gate_problems))
+        self.assertEqual(gate_problems, [], "the input-accounting gate reported problems:\n  " + "\n  ".join(gate_problems))
 
     def test_a_tampered_provenance_sha256_is_caught(self):
         good, _, _ = oc.check_all_provenances(ORACLE, FIXTURES)
@@ -79,8 +79,8 @@ class OracleSampleFilesTest(unittest.TestCase):
             for mode, hint in (("sha", "不命中"), ("missing", "没有"), ("truncated", "不完整")):
                 root, _ = oc.make_tampered_oracle_root(os.path.join(tmp, mode), mode=mode)
                 problems, _, _ = oc.check_all_provenances(root, FIXTURES)
-                self.assertTrue(problems, "%s 模式被改了却没问题 ⇒ 这条反证是废的" % mode)
-                self.assertIn(hint, problems[0], "问题信息要说清是什么不通：%s" % problems[0])
+                self.assertTrue(problems, "the %s mode was tampered with yet reported no problem => this counter-evidence is void" % mode)
+                self.assertIn(hint, problems[0], "the problem message has to say what does not pass: %s" % problems[0])
 
     def test_a_grown_fixture_set_does_not_fail_this_check(self):
         baseline = oc.fixture_census(ORACLE, FIXTURES)
@@ -90,7 +90,7 @@ class OracleSampleFilesTest(unittest.TestCase):
             grown = oc.make_grown_fixtures(os.path.join(tmp, "fixtures"), extra=12)
             census = oc.fixture_census(ORACLE, grown)
             problems, checked, _ = oc.check_all_provenances(ORACLE, grown)
-            self.assertEqual(problems, [], "样机集合长大不该让逐条断言红：%s" % problems)
+            self.assertEqual(problems, [], "a grown sample set must not make the item-by-item assertions red: %s" % problems)
             self.assertEqual(census["samples_on_disk"], baseline["samples_on_disk"] + 24,
                              "the temporary sample root must have gained 12 samples (each a .pmx + .vmd)")
             self.assertGreaterEqual(len(census["without_provenance"]), 12,
@@ -99,16 +99,16 @@ class OracleSampleFilesTest(unittest.TestCase):
 
     def test_manifest_census_is_diagnostic_only(self):
         manifest_path = os.path.join(FIXTURES, "manifest.json")
-        self.assertTrue(os.path.exists(manifest_path), "样机 manifest 应当存在：%s" % manifest_path)
+        self.assertTrue(os.path.exists(manifest_path), "the sample manifest has to exist: %s" % manifest_path)
         manifest = json.load(open(manifest_path, encoding="utf-8"))
         self.assertIsInstance(manifest.get("fixtures"), list)
         self.assertGreater(len(manifest["fixtures"]), 0)
         census = oc.fixture_census(ORACLE, FIXTURES)
-        print("manifest sha256 = %s（%d 条记录）" % (census.get("manifest_sha256"), census.get("manifest_fixtures")))
-        print("★ 这个摘要**不是**判据：它随「样机集合变大」变化，而那**不是**失败"
-              "（真值只对已采集的样机存在）。★")
+        print("manifest sha256 = %s (%d records)" % (census.get("manifest_sha256"), census.get("manifest_fixtures")))
+        print("* This summary is **not** a judgement: it moves when the sample set grows, and that is "
+              "**not** a failure (the oracle exists only for the samples already collected). *")
         for line in oc.diagnostics_for_other_provenances(ORACLE, FIXTURES):
-            print("诊断（不参与断言）：" + line)
+            print("diagnostic (takes part in no assertion): " + line)
 
     def test_provenance_structure_of_the_four_skeleton_samples(self):
         for sample, (_, end, _, count) in SAMPLES.items():
@@ -120,7 +120,7 @@ class OracleSampleFilesTest(unittest.TestCase):
             self.assertIn("3/7/11", provenance["matrix_layout"])
             names = {os.path.basename(str(path).replace("\\", "/"))
                      for _, path, _ in oc.provenance_pins(provenance)}
-            self.assertEqual(names, {sample + ".pmx", sample + ".vmd"}, "%s 的 provenance 钉的文件不对" % sample)
+            self.assertEqual(names, {sample + ".pmx", sample + ".vmd"}, "the provenance of %s pins the wrong files" % sample)
 
     def test_collected_flag_does_not_imply_a_default_oracle(self):
         status = json.load(open(os.path.join(ORACLE, "status.json"), encoding="utf-8"))
@@ -148,7 +148,7 @@ class OracleSampleFilesTest(unittest.TestCase):
                     worst = max(worst, abs(sum(block[3*i+k] ** 2 for k in range(3)) - 1.0))
                     for j in range(i + 1, 3):
                         worst = max(worst, abs(sum(block[3*i+k] * block[3*j+k] for k in range(3))))
-            self.assertLess(worst, 1e-5, "%s 的旋转块不是正交归一：%.2e" % (sample, worst))
+            self.assertLess(worst, 1e-5, "the rotation block of %s is not orthogonal and normalised: %.2e" % (sample, worst))
         rows = load_rows(os.path.join(ORACLE, "single-leg-ik", "oracle.jsonl"))
         by = {(row["frame"], row["bone"]): row["m"] for row in rows}
         for child, parent, rest in (("左ひざ", "左足", 0.33), ("左足首", "左ひざ", 0.34),
@@ -157,7 +157,7 @@ class OracleSampleFilesTest(unittest.TestCase):
             for frame in range(31):
                 a, b = by[(frame, parent)], by[(frame, child)]
                 worst = max(worst, abs(math.dist([a[3], a[7], a[11]], [b[3], b[7], b[11]]) - rest))
-            self.assertLess(worst, 1e-3, "%s←%s 的跨帧骨长不是常数（平移可能不在 3/7/11）" % (child, parent))
+            self.assertLess(worst, 1e-3, "the cross-frame bone length of %s<-%s is not constant (the translation may not sit on 3/7/11)" % (child, parent))
 
 
 if __name__ == "__main__":
