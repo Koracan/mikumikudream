@@ -32,8 +32,8 @@ inline std::string unique_suffix(const char* tag) {
 
 // std::filesystem 给的是 system_category，值就是系统那一层的码（Windows 上即 Win32 错误码）。
 inline std::string system_error_text(const std::error_code& code) {
-    if (!code) return "系统没有报告错误码";
-    return code.message() + "（系统错误码 " + std::to_string(code.value()) + "）";
+    if (!code) return "the system reported no error code";
+    return code.message() + " (system error code " + std::to_string(code.value()) + ")";
 }
 
 }  // namespace mmdm

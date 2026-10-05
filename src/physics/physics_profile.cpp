@@ -20,8 +20,10 @@ const char* const kPhysicsProfileSchema = "mmdm.physics.profile/2";
 namespace {
 
 constexpr const char* kNonComposableNote =
-    "附加阻尼与子步数 N 不可复合：btRigidBody::applyDamping 的低速死区每步把速度乘一次 factor（不是 pow(factor, dt)），"
-    "子步越细、低速死区判定越频繁，同一帧的减速结果随 N 改变；纯阻尼用 pow(1-d, dt)，可以精确复合。";
+    "additional damping and the substep count N do not compose: the low-speed dead zone of "
+    "btRigidBody::applyDamping multiplies the velocity by the factor once per step (not pow(factor, dt)), so "
+    "the finer the substeps, the more often that dead zone is hit, and the deceleration of one frame changes "
+    "with N; pure damping uses pow(1-d, dt), which does compose exactly.";
 
 bool read_text_file(const std::string& path, std::string& out) {
     std::ifstream input(std::filesystem::path(path), std::ios::binary);
@@ -185,8 +187,9 @@ const PhysicsProfile& builtin_physics_profile() {
         p.schema = kPhysicsProfileSchema;
         p.name = "stable";
         p.version = "2.0.0";
-        p.notes = std::string("内置默认（数值等同于 profiles/stable.json，编译进二进制；只在 --profile 定位失败时用，"
-                              "一定会发 [WARN]）。") + kNonComposableNote;
+        p.notes = std::string("built-in default (its values are the ones of profiles/stable.json; it is compiled "
+                              "into the binary, used only when --profile cannot be resolved, and it always emits a "
+                              "[WARN]). ") + kNonComposableNote;
         // 内置默认要与 profiles/stable.json 逐字等价（有一条判据按「同一份动作烘出的 VMD 逐位相同」钉着它）：
         // 包括 solver.split_impulse —— Bullet 2.76 的引擎默认是 true，而那份文件写的是 false。
         p.solver.split_impulse = false;

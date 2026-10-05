@@ -59,7 +59,7 @@ std::string user_data_root(std::string* where) {
         *where = std::string("%") + name + "%";
         return join_path(base, "MikuMikuDream");
     }
-    *where = "(一个环境变量都没有：%LOCALAPPDATA% / %USERPROFILE% / %TEMP%)";
+    *where = "(none of those environment variables exist: %LOCALAPPDATA% / %USERPROFILE% / %TEMP%)";
     return std::string();
 #else
     (void)where;
@@ -69,24 +69,24 @@ std::string user_data_root(std::string* where) {
 
 bool make_directory(const std::string& path, std::string* error) {
     if (path.empty()) {
-        *error = "路径为空";
+        *error = "the path is empty";
         return false;
     }
     if (directory_exists(path)) return true;
 #ifdef _WIN32
     const std::wstring wide = widen(path);
     if (wide.empty()) {
-        *error = "路径无法转换：" + path;
+        *error = "cannot widen the path: " + path;
         return false;
     }
     if (CreateDirectoryW(wide.c_str(), nullptr) != 0) return true;
     const DWORD code = GetLastError();
     if (code == ERROR_ALREADY_EXISTS) return true;   // 竞态：别人先建了，那就是成功
     if (directory_exists(path)) return true;
-    *error = "建不出目录：" + path + "（Win32 错误 " + std::to_string(code) + "）";
+    *error = "cannot create the directory: " + path + " (Win32 error " + std::to_string(code) + ")";
     return false;
 #else
-    *error = "非 Windows：不实现";
+    *error = "not Windows: not implemented";
     return false;
 #endif
 }
@@ -103,11 +103,11 @@ const char* const kDataSubdirs[3] = {"config", "projects", "cache"};
 bool executable_dir_is_writable(std::string* why) {
     const std::string dir = executable_dir();
     if (dir.empty()) {
-        *why = "拿不到 exe 所在目录（GetModuleFileNameW 没给出完整路径）";
+        *why = "cannot get the exe's own directory (GetModuleFileNameW did not give a full path)";
         return false;
     }
     if (!directory_exists(dir)) {
-        *why = "exe 所在目录不是目录：" + dir;
+        *why = "the exe's directory is not a directory: " + dir;
         return false;
     }
 #ifdef _WIN32
@@ -116,20 +116,20 @@ bool executable_dir_is_writable(std::string* why) {
     const std::string probe = join_path(dir, ".mmdm-write-probe-" + std::to_string(GetCurrentProcessId()));
     const std::wstring wide = widen(probe);
     if (wide.empty()) {
-        *why = "探针路径无法转换：" + probe;
+        *why = "cannot widen the probe path: " + probe;
         return false;
     }
     HANDLE handle = CreateFileW(wide.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
                                 FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
     if (handle == INVALID_HANDLE_VALUE) {
         const DWORD code = GetLastError();
-        *why = "在 exe 旁建不了探针文件：" + probe + "（Win32 错误 " + std::to_string(code) + "）";
+        *why = "cannot create the probe file next to the exe: " + probe + " (Win32 error " + std::to_string(code) + ")";
         return false;
     }
     CloseHandle(handle);
     return true;
 #else
-    *why = "非 Windows：不实现";
+    *why = "not Windows: not implemented";
     return false;
 #endif
 }
@@ -144,47 +144,48 @@ DataDirs resolve_data_dirs() {
         dirs.root = explicit_root;
         dirs.mode = kExplicitDataMode;
         dirs.forced = true;
-        dirs.reason = std::string("$") + kDataDirEnv + " 显式指定（权威：不探测可写性、不回退）";
+        dirs.reason = std::string("$") + kDataDirEnv + " was given explicitly (authoritative: no writability probe, no fallback)";
     } else if (forced_mode == kPortableDataMode) {
         std::string why;
         const bool writable = executable_dir_is_writable(&why);
         dirs.root = exe_dir;
         dirs.mode = kPortableDataMode;
         dirs.forced = true;
-        dirs.reason = std::string("$") + kDataModeEnv + "=portable 强制走便携路（exe 旁）";
+        dirs.reason = std::string("$") + kDataModeEnv + "=portable forces the portable path (next to the exe)";
         if (!writable) {
-            dirs.notice = "exe 所在目录**不可写**（" + why +
-                          "），但 $MMDM_DATA_MODE=portable 要求数据落在 exe 旁："
-                          "写入会失败，不会崩；去掉这个环境变量就会自动改落用户目录。";
+            dirs.notice = "the exe's directory is **not writable** (" + why +
+                          "), but $MMDM_DATA_MODE=portable demands the data land next to the exe: "
+                          "writes will fail but nothing will crash; drop that environment variable and the data land in "
+                          "the user directory on its own.";
         }
     } else if (forced_mode == kUserDataMode) {
         std::string where;
         dirs.root = user_data_root(&where);
         dirs.mode = kUserDataMode;
         dirs.forced = true;
-        dirs.reason = std::string("$") + kDataModeEnv + "=user 强制走用户目录（" + where + "）";
-        if (dirs.root.empty()) dirs.error = "强制走用户目录，但连 %LOCALAPPDATA% / %USERPROFILE% / %TEMP% 都没有";
+        dirs.reason = std::string("$") + kDataModeEnv + "=user forces the user directory (" + where + ")";
+        if (dirs.root.empty()) dirs.error = "the user directory is forced, but even %LOCALAPPDATA% / %USERPROFILE% / %TEMP% are all missing";
     } else {
         std::string why;
         if (executable_dir_is_writable(&why)) {
             dirs.root = exe_dir;
             dirs.mode = kPortableDataMode;
-            dirs.reason = "exe 所在目录可写（真的建了一个探针文件再删掉）：" + exe_dir;
+            dirs.reason = "the exe's directory is writable (a probe file was really created and then deleted): " + exe_dir;
         } else {
             std::string where;
             dirs.root = user_data_root(&where);
             dirs.mode = kUserDataMode;
-            dirs.reason = "exe 所在目录不可写（" + why + "）⇒ 数据落用户目录（" + where + "）";
-            dirs.notice = "exe 所在目录不可写（" + why + "），数据落在用户目录：" + dirs.root +
-                          "（便携包解到可写的地方，数据就会跟着包走）";
-            if (dirs.root.empty()) dirs.error = "exe 旁不可写，而且找不到用户目录（%LOCALAPPDATA% 等都没有）";
+            dirs.reason = "the exe's directory is not writable (" + why + ") => the data land in the user directory (" + where + ")";
+            dirs.notice = "the exe's directory is not writable (" + why + "), the data land in the user directory: " + dirs.root +
+                          " (unpack the portable package somewhere writable and the data travel with it)";
+            if (dirs.root.empty()) dirs.error = "not writable next to the exe, and no user directory was found either (%LOCALAPPDATA% and friends are all missing)";
         }
     }
     if (forced_mode != kPortableDataMode && forced_mode != kUserDataMode && !forced_mode.empty()
         && explicit_root.empty()) {
         // 认不出的强制值**不许静默忽略**：它多半是打错了，而"按自动判"会让人的意图悄悄落空。
-        dirs.error = std::string("$") + kDataModeEnv + " 的值认不出：" + forced_mode +
-                     "（只认 portable / user；空 = 自动判）";
+        dirs.error = std::string("$") + kDataModeEnv + " does not understand this value: " + forced_mode +
+                     " (only portable / user are recognized; empty = decide automatically)";
     }
     if (!dirs.root.empty()) {
         for (const char* name : kDataSubdirs) {
@@ -200,7 +201,7 @@ bool ensure_data_dirs(const DataDirs& dirs, std::string* error) {
         return false;
     }
     if (dirs.root.empty()) {
-        *error = "没有数据根（resolve_data_dirs 没给出 root）";
+        *error = "no data root (resolve_data_dirs gave no root)";
         return false;
     }
     if (!make_directory(dirs.root, error)) return false;

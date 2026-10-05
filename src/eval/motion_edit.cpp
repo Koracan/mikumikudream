@@ -156,7 +156,7 @@ std::string ik_solved_refusal_text(const DeformSkeleton& skeleton, const std::st
         text += " -- the bone is one of that IK's links.";
     } else {
         text += " -- and " + bone + " is not the link itself: it takes that IK's rotation in through append "
-                "(付与), via " + ik_append_path_text(skeleton, owner) + ".";
+                "(the PMX append term), via " + ik_append_path_text(skeleton, owner) + ".";
     }
     text += " WHY a key cannot carry it: the evaluator builds local = ik_rotate * (anim * base) * append "
             "(skeleton_evaluator.cpp:261-265) and ik_rotate is SOLVED from the IK goal on every frame this IK is "

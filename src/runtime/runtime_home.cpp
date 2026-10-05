@@ -100,21 +100,22 @@ struct Usability {
 Usability usable_home(const std::string& home, const std::string& expected_abi) {
     Usability result;
     if (home.empty()) {
-        result.why = "路径为空（构建时没有 MMDM_PYTHON_HOME，运行期也没有便携目录）";
+        result.why = "the path is empty (no MMDM_PYTHON_HOME at build time, and no portable directory at run time)";
         return result;
     }
     if (!directory_exists(home)) {
-        result.why = "目录不存在";
+        result.why = "the directory does not exist";
         return result;
     }
     result.version = runtime_version_in(home);
     if (result.version.empty()) {
-        result.why = "目录里找不到 python3XX.dll / python3XX._pth / python3XX.zip，当不了嵌入前缀";
+        result.why = "the directory holds no python3XX.dll / python3XX._pth / python3XX.zip, so it cannot be the embedded prefix";
         return result;
     }
     if (!expected_abi.empty() && result.version != expected_abi) {
-        result.why = "ABI 不符：这一份自称 " + result.version + "，而 exe 是照 " + expected_abi +
-                     " 编出来的（python3XX.dll 必须同名同 ABI）";
+        result.why = "the ABI does not match: this one calls itself " + result.version +
+                     ", while the exe was built against " + expected_abi +
+                     " (python3XX.dll must carry the same name and the same ABI)";
         return result;
     }
     result.usable = true;
@@ -184,25 +185,26 @@ PythonRuntime resolve_python_runtime() {
     const Usability portable_usable = usable_home(portable, expected_abi);
     const Usability baked_usable = usable_home(baked, expected_abi);
 
-    std::string expected_note = "exe 编译时用的是 ";
+    std::string expected_note = "the exe was built against";
     if (expected_abi.empty()) {
-        expected_note += "（读不出来：";
-        expected_note += baked.empty() ? "(没有编译期 home，也没有 MMDM_PYTHON_ABI)" : baked;
-        expected_note += "）";
+        expected_note += " (it could not be read: ";
+        expected_note += baked.empty() ? "(no compile-time home, and no MMDM_PYTHON_ABI either)" : baked;
+        expected_note += ")";
     } else if (baked.empty()) {
-        expected_note += expected_abi + "（**便携构建**：没有编译期 home，ABI 来自 pin 的 MMDM_PYTHON_ABI）";
+        expected_note += expected_abi +
+                       " (**portable build**: no compile-time home; the ABI comes from the pinned MMDM_PYTHON_ABI)";
     } else {
         expected_note += expected_abi;
     }
 
     //    不许静默回退到构建机路径：那正是本次要消灭的失败模式（「我指向 X、跑的却是 Y」）。
     if (!portable.empty() && directory_exists(portable) && !portable_usable.usable) {
-        runtime.error = "[FAIL] exe 旁边的 Python 运行时在盘上，但用不了：" + portable + "\n"
+        runtime.error = "[FAIL] the Python runtime next to the exe is on disk but unusable: " + portable + "\n"
                         "  " + portable_usable.why + "\n  " + expected_note + "\n"
-                        "  找过的路径（按查找顺序）：\n" + join_lines(render_python_candidates(runtime.candidates)) +
-                        "  修法：把与 pin 一致的那份官方 embeddable 包解到那一层"
-                        "（tools\\verify_python_pin.py 是 pin 的唯一来源），或者把那一层删掉、"
-                        "让 exe 回退到编译期写死的那一份。";
+                        "  paths that were looked at (in search order):\n" + join_lines(render_python_candidates(runtime.candidates)) +
+                        "  how to fix it: unpack the official embeddable package matching the pin into that"
+                        " directory (tools\\verify_python_pin.py is the only source of the pin), or delete"
+                        " that directory so the exe falls back to the one written in at build time.";
         return runtime;
     }
     if (portable_usable.usable) {
@@ -215,17 +217,20 @@ PythonRuntime resolve_python_runtime() {
         runtime.home = baked;
         runtime.source = "baked";
         runtime.version = baked_usable.version;
-        runtime.fallback_note = "回退到编译期写死的 MMDM_PYTHON_HOME（" + baked +
-                                "）：exe 旁边没有可用的运行时目录（" + portable +
-                                "）。这只在装了那一份 Python 的机器上成立；发布包不依赖它。";
+        runtime.fallback_note = "fell back to the MMDM_PYTHON_HOME written in at build time (" + baked +
+                                "): there is no usable runtime directory next to the exe (" + portable +
+                                "). That only holds on a machine that has that Python installed; the released"
+                                " package does not depend on it.";
         return runtime;
     }
-    runtime.error = "[FAIL] 找不到可用的 CPython 运行时（运行期先找 exe 旁的 python/，找不到才回退编译期路径）\n"
-                    "  便携候选（exe 旁）：" + portable_usable.why + "\n"
-                    "  回退候选（编译期）：" + baked_usable.why + "\n  " + expected_note + "\n"
-                    "  找过的路径（按查找顺序）：\n" + join_lines(render_python_candidates(runtime.candidates)) +
-                    "  发布包应当自带 <exe 旁>/python/；开发机上可以 set MMDM_PYTHON_HOME=<前缀>，"
-                    "或把与 pin 一致的解释器放到默认前缀（见 tools\\verify_python_pin.py）。";
+    runtime.error = "[FAIL] no usable CPython runtime was found (at run time the exe looks for python/ next to"
+                    " itself first, and only falls back to the build-time path when that is missing)\n"
+                    "  portable candidate (next to the exe): " + portable_usable.why + "\n"
+                    "  fallback candidate (build time): " + baked_usable.why + "\n  " + expected_note + "\n"
+                    "  paths that were looked at (in search order):\n" + join_lines(render_python_candidates(runtime.candidates)) +
+                    "  the released package ships <next to the exe>/python/ itself; on a dev machine set"
+                    " MMDM_PYTHON_HOME=<prefix>, or put the interpreter matching the pin in the default"
+                    " prefix (see tools\\verify_python_pin.py).";
     return runtime;
 }
 

@@ -16,7 +16,7 @@
 
 #include <btBulletDynamicsCommon.h>
 
-static_assert(BT_BULLET_VERSION == 276, "physics_selftest 只在 vendored Bullet 2.76 上有意义");
+static_assert(BT_BULLET_VERSION == 276, "physics_selftest is only meaningful on the vendored Bullet 2.76");
 
 namespace mmdm {
 namespace {

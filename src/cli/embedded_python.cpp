@@ -413,7 +413,8 @@ bool pth_line(const std::string& raw, const std::string& base, std::vector<std::
     text = text.substr(first);
     if (text.empty() || text[0] == '#') return true;
     if (text.compare(0, 7, "import ") == 0) {
-        error = "python3XX._pth 里有本实现不支持的 import 行（官方 embeddable 包不带这种行）：" + text;
+        error = "the python3XX._pth holds an import line this implementation does not support (the official "
+                "embeddable package ships none): " + text;
         return false;
     }
     const bool absolute = (text.size() >= 2 && text[1] == ':') || text[0] == '/' || text[0] == '\\';
@@ -428,7 +429,7 @@ bool pth_line(const std::string& raw, const std::string& base, std::vector<std::
 bool read_pth(const std::string& path, std::vector<std::string>& entries, std::string& error) {
     std::FILE* fp = open_script(path);
     if (fp == nullptr) {
-        error = "读不了 python3XX._pth：" + path;
+        error = "cannot read python3XX._pth: " + path;
         return false;
     }
     const std::string base = path.substr(0, path.find_last_of('/'));
@@ -1027,18 +1028,18 @@ ScriptReport ScriptInterpreter::run(const std::string& code)
 // 为什么自己读 ._pth 而不 shell 出去问 python.exe：包里那个 python.exe 是**可选**的
 // 而判据只依赖盘上的文件；自己读也让用了哪几行可点名。
 std::string prepare_python_config(PyConfig* config, const PythonRuntime& runtime) {
-    if (config == nullptr) return "prepare_python_config: config 是空指针";
-    if (runtime.home.empty()) return "prepare_python_config: 没有选中的运行时 home";
+    if (config == nullptr) return "prepare_python_config: config is a null pointer";
+    if (runtime.home.empty()) return "prepare_python_config: no runtime home was selected";
 
     if (PyStatus status = PyConfig_SetBytesString(config, &config->home, runtime.home.c_str());
         PyStatus_Exception(status)) {
-        return std::string("config.home 设不上：") + (status.err_msg ? status.err_msg : "(no message)");
+        return std::string("cannot set config.home: ") + (status.err_msg ? status.err_msg : "(no message)");
     }
 
     // CPython 走的是另一条初始化分支（实测报 error reading frozen getpath.py）。
     PyStatus read_status = PyConfig_Read(config);
     if (PyStatus_Exception(read_status)) {
-        return std::string("PyConfig_Read 失败：") +
+        return std::string("PyConfig_Read failed: ") +
                (read_status.err_msg ? read_status.err_msg : "(no message)");
     }
 
@@ -1046,23 +1047,23 @@ std::string prepare_python_config(PyConfig* config, const PythonRuntime& runtime
     // embeddable 包里它就叫 python3XX._pth，而「XX 与 exe 编出来的 ABI 不一致」正是失败模式之一。
     const std::string pth = pth_file_for(runtime.home, runtime.version);
     if (pth.empty()) {
-        return "选中的运行时 ABI 读不出来，算不出 ._pth 的名字：" + runtime.home;
+        return "the selected runtime's ABI cannot be read, so the ._pth name cannot be computed: " + runtime.home;
     }
     if (!file_exists(pth)) return std::string();   // stock 布局本来就没有它
     std::vector<std::string> entries;
     std::string error;
     if (!read_pth(pth, entries, error)) return error;
     if (entries.empty()) {
-        return "python3XX._pth 里一条路径都没有：" + pth +
-               "（标准库不会被找到；这是坏掉的运行时，不是回退能修的）";
+        return "python3XX._pth holds no path at all: " + pth +
+               " (the standard library will not be found; that is a broken runtime, not something a fallback can repair)";
     }
     for (const std::string& entry : entries) {
         wchar_t* wide = Py_DecodeLocale(entry.c_str(), nullptr);
-        if (wide == nullptr) return "Py_DecodeLocale 解不出这条路径：" + entry;
+        if (wide == nullptr) return "Py_DecodeLocale cannot decode this path: " + entry;
         if (PyStatus status = PyWideStringList_Append(&config->module_search_paths, wide);
             PyStatus_Exception(status)) {
             PyMem_RawFree(wide);
-            return std::string("module_search_paths 追加失败：") + entry + "：" +
+            return std::string("cannot append to module_search_paths: ") + entry + ": " +
                    (status.err_msg ? status.err_msg : "(no message)");
         }
     }

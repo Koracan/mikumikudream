@@ -42,7 +42,7 @@ TMP_ABS = os.path.join(ROOT, TMP)
 SCRATCH_PREFIX = "mmdm-export-baked-vmd-"
 POLL_INTERVAL = 0.01            # 探针自己睡多久；文件真的在盘上时，一轮还要多花一次读 + sha256
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
-SYSTEM_CODE = re.compile(r"(错误码|errno|Win32|win32)[^0-9]{0,4}\d+")
+SYSTEM_CODE = re.compile(r"(system error code|Win32 error|win32 error|errno)[^0-9]{0,4}\d+")
 
 OBSERVED_ABSENT = "absent"
 OBSERVED_UNREADABLE = "unreadable"
