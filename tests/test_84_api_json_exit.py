@@ -448,7 +448,7 @@ class TheCatalogIsTheOnlyLanguageListTest(unittest.TestCase):
             common.catalog_languages(path)
         joined = str(caught.exception)
         self.assertIn("line 1", joined, joined)
-        self.assertIn("2 个 TAB", joined, joined)
+        self.assertIn("2 TAB separated fields", joined, joined)
 
     def test_a_row_with_an_empty_language_is_red(self):
         path = self.fake_catalog("empty-lang.tsv", "action.quit\t\tQuit\n"
