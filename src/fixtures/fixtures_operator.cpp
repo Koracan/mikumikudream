@@ -421,13 +421,13 @@ bool frozen_anchors_match(const std::vector<ManifestEntry>& entries, std::string
         if (find_frozen_anchor(path) == nullptr) unanchored.push_back(path);
     }
     if (missing.empty() && unanchored.empty()) return true;
-    std::string message = "登记（pollution 非空）与冻结值登记表不一致：";
+    std::string message = "the pollution declarations do not match the frozen-anchor registry: ";
     if (!missing.empty()) {
-        message += "有锚但没有任何 Fixture 申报 pollution: ";
+        message += "anchored but no Fixture declares pollution: ";
         for (const std::string& path : missing) message += path + " ";
     }
     if (!unanchored.empty()) {
-        message += "有 Fixture 申报了 pollution 但登记表里没有冻结值: ";
+        message += "a Fixture declares pollution but the registry has no frozen value for it: ";
         for (const std::string& path : unanchored) message += path + " ";
     }
     if (error != nullptr) *error = message;
@@ -644,8 +644,8 @@ Operator make_generate_fixtures_operator() {
                     result.ok = false;
                 } else {
                     result.log.push_back(log_line(LogLevel::Warn, name + ": " + violation +
-                                                                     "（已记账的历史负例：" +
-                                                                     fixture.known_pollution + "）"));
+                                                                     " (registered historical violation: " +
+                                                                     fixture.known_pollution + ")"));
                 }
             }
 
@@ -654,9 +654,9 @@ Operator make_generate_fixtures_operator() {
             const std::string fresh_sha256 = sha256_hex(bytes);
             const FrozenAnchor* anchor = find_frozen_anchor(std::string(kLogicalPrefix) + name);
             if (anchor != nullptr && anchor->sha256 != fresh_sha256) {
-                result.log.push_back(log_line(LogLevel::Warn, name + ": 本次生成的字节与冻结值不同（登记 " +
-                                                                   anchor->sha256 + "，本次 " + fresh_sha256 +
-                                                                   "）—— 已记账的历史负例（票 26）按值锚定、不重造"));
+                result.log.push_back(log_line(LogLevel::Warn, name + ": the bytes generated this time differ from the frozen value "
+                                                                   "(registered " + anchor->sha256 + ", this time " + fresh_sha256 +
+                                                                   ") -- a registered historical violation is anchored by value and never regenerated"));
             }
             entries.push_back(ManifestEntry{std::string(kLogicalPrefix) + name, "vmd", fixture.purpose,
                                             fixture.serves, vmd_counts_json(fixture.vmd),
@@ -768,7 +768,7 @@ Operator make_generate_fixtures_operator() {
         {
             std::string frozen_error;
             if (!frozen_anchors_match(entries, &frozen_error)) {
-                result.log.push_back(log_line(LogLevel::Fail, "冻结值登记表: " + frozen_error));
+                result.log.push_back(log_line(LogLevel::Fail, "frozen-anchor registry: " + frozen_error));
                 result.ok = false;
                 return result;
             }

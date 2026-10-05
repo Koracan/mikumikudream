@@ -177,7 +177,7 @@ std::string channel_discipline_problem(VmdSegment measures, const std::vector<Vm
     if (measures == VmdSegment::kNone) return {};
     const std::string name = segment_name(measures);
     if (std::find(tracks.begin(), tracks.end(), measures) == tracks.end())
-        return "声明测 " + name + " 段，但这份 VMD 里**没有**这个段（声明与内容不符）";
+        return "declares it measures the " + name + " segment, but this VMD has no such segment (declaration does not match content)";
     std::string blocking;
     for (VmdSegment candidate : optional_segments_before(measures)) {
         if (std::find(tracks.begin(), tracks.end(), candidate) == tracks.end()) continue;
@@ -185,9 +185,9 @@ std::string channel_discipline_problem(VmdSegment measures, const std::vector<Vm
         blocking += segment_name(candidate);
     }
     if (blocking.empty()) return {};
-    return "声明测 " + name + " 段，但它前面有**非空的 " + blocking +
-           " 段** —— plan §21.4 的实测因果：非空相机段会让真实 MMD 读不到它后面的段，"
-           "于是「" + name + " 段没被读到」会伪装成「语义不同」";
+    return "declares it measures the " + name + " segment, but a non-empty " + blocking +
+           " segment precedes it -- measured cause (plan 21.4): a non-empty camera segment makes real MMD stop reading every segment after it, so \""
+           + name + " segment was not read\" would masquerade as \"different semantics\"";
 }
 
 const char* vmd_kind_name(VmdKind kind) {
@@ -211,10 +211,10 @@ std::string vmd_class_problem(VmdKind kind, const io::VmdFile& vmd) {
             model_channels += segment_name(segment);
         }
         if (!model_channels.empty())
-            return "声明是**相机动作**，却带了模型通道 " + model_channels +
-                   " 段 —— 相机动作与模型动作在 MMD 里是两个文件（模型动作里不该有相机帧，"
-                   "相机动作里也不该有骨/形态/IK 段）";
-        if (!has(VmdSegment::kCamera)) return "声明是**相机动作**，但一条相机键都没有（声明与内容不符）";
+            return "declares camera motion, but carries the model channels " + model_channels +
+                   " -- camera motion and model motion are two separate files in MMD (a model motion must not carry camera frames; "
+                   "a camera motion must not carry bone/morph/IK segments)";
+        if (!has(VmdSegment::kCamera)) return "declares camera motion, but has not a single camera key (declaration does not match content)";
         return {};
     }
     std::string optional;
@@ -224,11 +224,11 @@ std::string vmd_class_problem(VmdKind kind, const io::VmdFile& vmd) {
         optional += segment_name(segment);
     }
     if (!optional.empty())
-        return "声明是**模型动作**，却带了 " + optional +
-               " 段 —— MMD 的用法约定是相机动作**单独成文件**（模型动作加相机帧无论如何都不合理），"
-               "而且 plan §21.4 实测：非空相机段会让 MMD 读不到它后面的段";
+        return "declares model motion, but carries the " + optional +
+               " segment -- MMD's convention is that camera motion is a separate file (a model motion with camera frames is unreasonable under any reading), "
+               "and plan 21.4 measured that a non-empty camera segment makes MMD stop reading every segment after it";
     if (!has(VmdSegment::kBone) && !has(VmdSegment::kMorph))
-        return "声明是**模型动作**，但骨键与形态键都是空的（声明与内容不符）";
+        return "declares model motion, but both the bone keys and the morph keys are empty (declaration does not match content)";
     return {};
 }
 
