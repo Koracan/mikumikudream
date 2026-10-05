@@ -33,9 +33,10 @@ def mmd_authored(*relparts):
     path = os.path.join(AUTHORED, *relparts)
     if not os.path.isfile(path):
         raise AssertionError(
-            "库内的真实 MMD 产物不在：%s —— 它随仓库走（assets/mmd-authored/，票 48 入库、票 52 起"
-            "消费者读这里，不再读 .dsh/ground/collect2/）。缺了 = 这棵树不完整 ⇒ **红**"
-            "（不是 skip：没有「本机没采过」这回事）。" % path)
+            "the real MMD product in the repository is not there: %s -- it ships with the repo (assets/mmd-authored/, "
+            "committed by ticket 48 and read from here by the consumers since ticket 52, no longer from "
+            ".dsh/ground/collect2/). Missing = this tree is incomplete => **red** (not a skip: there is no "
+            "machine-never-collected-it case)." % path)
     return path
 
 CAMERA_STRIDE = 61
@@ -76,7 +77,7 @@ def parse_jsonl(path):
 
 
 def vmd_layout(data):
-    assert data[:25] == b"Vocaloid Motion Data 0002", "不是 VMD v2"
+    assert data[:25] == b"Vocaloid Motion Data 0002", "not a VMD v2"
     off = 30
     model_name = data[off:off + 20]
     off += 20
@@ -161,7 +162,7 @@ class CameraDumpRoundTripTest(unittest.TestCase):
         self.assertEqual(read_bytes(out), read_bytes(source),
                          "read -> write has to be byte-for-byte identical (the camera section holds a 24-byte interpolation block; the other sections hold 0 entries anyway)")
         self.assertNotIn("rewrite_camera_section_not_identity", proc.stdout + proc.stderr,
-                         "改写恒等的文件不该被拒\n" + proc.stdout + proc.stderr)
+                         "rewriting an identity file must not be refused\n" + proc.stdout + proc.stderr)
 
     def test_real_mmd_camera_section_round_trips_byte_for_byte(self):
         source = mmd_authored(*CAM_AUTHORED_2_REL)
@@ -191,7 +192,7 @@ class CameraDumpRoundTripTest(unittest.TestCase):
         self.assertEqual(out_layout["tail"], source_layout["tail"],
                          "the light/self-shadow sections have to be carried over as they are (this used to lose 37 bytes = 32 + 13 - 8)")
         self.assertEqual(source_bytes, out_bytes,
-                         "整文件必须逐字节相同（源 %d 字节 sha256=%s / 写回 %d 字节 sha256=%s）"
+                         "the whole file must be byte-for-byte identical (source %d bytes sha256=%s / written back %d bytes sha256=%s)"
                          % (len(source_bytes), sha256_of(source), len(out_bytes), sha256_of(out)))
 
     def test_real_mmd_unsorted_camera_keys_are_handed_back_in_file_order(self):
@@ -216,11 +217,11 @@ class CameraDumpRoundTripTest(unittest.TestCase):
         self.assertEqual(out_frames, source_frames,
                          "the camera keys written back have to keep the same order as in the file (sorting them ascending = the defect ticket 23 fixed)")
         for index, (record, block) in enumerate(zip(out_records, camera_interp_blocks(out_bytes))):
-            self.assertEqual(record, source_records[index], "第 %d 条 61 字节记录必须逐字节相同" % index)
+            self.assertEqual(record, source_records[index], "the 61-byte record #%d must be byte-for-byte identical" % index)
             self.assertEqual(block, camera_interp_blocks(source_bytes)[index],
-                             "第 %d 条 24 字节插值块必须逐字节相同" % index)
+                             "the 24-byte interpolation block #%d must be byte-for-byte identical" % index)
         self.assertEqual(out_bytes, source_bytes,
-                         "整文件必须逐字节相同（源 %d 字节 sha256=%s / 写回 %d 字节 sha256=%s）"
+                         "the whole file must be byte-for-byte identical (source %d bytes sha256=%s / written back %d bytes sha256=%s)"
                          % (len(source_bytes), CAM_AUTHORED_SHA, len(out_bytes), sha256_of(out)))
 
     def test_the_round_trip_check_catches_one_flipped_byte(self):
@@ -251,9 +252,9 @@ class CameraDumpRoundTripTest(unittest.TestCase):
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 1, blob)
         self.assertIn("camera_dump.rewrite_camera_section_not_identity", blob,
-                      "投影字节不是 0/1 时改写不是恒等 —— 必须点名拒绝\n" + blob)
+                      "when the projection byte is not 0/1 the rewrite is not the identity -- it must refuse by name\n" + blob)
         self.assertIn("first difference is at byte %d" % at, blob,
-                      "点名的必须是**首差偏移**（byte %d）\n%s" % (at, blob))
+                      "the name must be the **first difference offset** (byte %d)\n%s" % (at, blob))
         self.assertFalse(os.path.exists(out), "a refusal must not leave a half-written VMD")
         self.assertFalse(os.path.exists(dump), "a refusal must not leave a half-written dump (the criterion runs before the product is written)")
 
@@ -301,61 +302,61 @@ class CameraSamplingAnalyticTest(unittest.TestCase):
         self.assertEqual(sorted(rows), list(range(0, 31)), "the default frame range = 0..the last key (30)")
 
         row0 = rows[0]
-        self.assert_close(row0["distance"], -51.0, 1e-6, "帧 0 距离 = 键值")
-        self.assert_vec_close(row0["look_at"], (-8.35992, 7.09253, 3.5019), 1e-4, "帧 0 注视点 = 键值")
-        self.assert_vec_close(row0["angle"], (-0.17, 2.8, 0.0), 1e-6, "帧 0 欧拉角 = 键值")
-        self.assert_close(row0["fov"], 30.0, 1e-6, "帧 0 视野角 = 键值")
+        self.assert_close(row0["distance"], -51.0, 1e-6, "frame 0 distance = the key value")
+        self.assert_vec_close(row0["look_at"], (-8.35992, 7.09253, 3.5019), 1e-4, "frame 0 look_at = the key value")
+        self.assert_vec_close(row0["angle"], (-0.17, 2.8, 0.0), 1e-6, "frame 0 euler angles = the key value")
+        self.assert_close(row0["fov"], 30.0, 1e-6, "frame 0 field of view = the key value")
         self.assertTrue(row0["perspective"])
-        self.assert_vec_close(row0["eye"], self.FRAME0_EYE, 1e-4, "帧 0 眼位置")
+        self.assert_vec_close(row0["eye"], self.FRAME0_EYE, 1e-4, "frame 0 eye position")
 
         row4 = rows[4]
-        self.assert_close(row4["distance"], -51.0, 1e-4, "帧 4 距离（两端都是 -51）")
-        self.assert_vec_close(row4["look_at"], self.FRAME4_LOOK_AT, 1e-4, "帧 4 注视点 = lerp(k0,k7,4/7)")
-        self.assert_vec_close(row4["eye"], self.FRAME4_EYE, 1e-4, "帧 4 眼位置")
+        self.assert_close(row4["distance"], -51.0, 1e-4, "frame 4 distance (both ends are -51)")
+        self.assert_vec_close(row4["look_at"], self.FRAME4_LOOK_AT, 1e-4, "frame 4 look_at = lerp(k0,k7,4/7)")
+        self.assert_vec_close(row4["eye"], self.FRAME4_EYE, 1e-4, "frame 4 eye position")
         row7 = rows[7]
         for axis in range(3):
             self.assert_close(
                 row4["look_at"][axis],
                 rows[0]["look_at"][axis] + (row7["look_at"][axis] - rows[0]["look_at"][axis]) * 4.0 / 7.0,
-                1e-4, "帧 4 的三个分量都必须是 4/7 线性插值")
+                1e-4, "all three components of frame 4 must be the 4/7 linear interpolation")
         self.assert_close(row4["look_at"][0], -8.35992 + (4.94498 - (-8.35992)) * 4.0 / 7.0, 1e-4,
-                          "帧 4 的 x 就是 4/7 的线性插值（手算）")
+                          "the x of frame 4 is exactly the 4/7 linear interpolation (hand-computed)")
 
         row28 = rows[28]
-        self.assert_vec_close(row28["look_at"], self.FRAME28_LOOK_AT, 1e-4, "帧 28 注视点 = 帧 26 与帧 30 的中点")
-        self.assert_close(row28["distance"], self.FRAME28_DISTANCE, 1e-4, "帧 28 距离")
+        self.assert_vec_close(row28["look_at"], self.FRAME28_LOOK_AT, 1e-4, "frame 28 look_at = the midpoint of frame 26 and frame 30")
+        self.assert_close(row28["distance"], self.FRAME28_DISTANCE, 1e-4, "frame 28 distance")
 
     def test_view_and_projection_matrices_match_the_analytic_solutions(self):
         source = mmd_authored(*CAM_AUTHORED_REL)
         rows = {row["frame"]: row for row in
                 self.dump(source, "--aspect", repr(self.ASPECT), name="cam1-matrices")}
-        self.assert_vec_close(rows[0]["view"], self.FRAME0_VIEW, 1e-4, "帧 0 视图矩阵（解析解）")
+        self.assert_vec_close(rows[0]["view"], self.FRAME0_VIEW, 1e-4, "frame 0 view matrix (analytic solution)")
         self.assert_vec_close(rows[0]["projection"], FOV_PROJECTION_30_ASPECT_16_9, 1e-4,
-                              "帧 0 投影矩阵（垂直 FOV 30）")
+                              "frame 0 projection matrix (vertical FOV 30)")
         eye = rows[0]["eye"]
         view = rows[0]["view"]
         for row in range(3):
             expected = -(view[row * 4 + 0] * eye[0] + view[row * 4 + 1] * eye[1] + view[row * 4 + 2] * eye[2])
-            self.assert_close(view[row * 4 + 3], expected, 1e-3, "view 平移列[row %d] = -R^T*eye" % row)
+            self.assert_close(view[row * 4 + 3], expected, 1e-3, "view translation column[row %d] = -R^T*eye" % row)
         look = rows[0]["look_at"]
         camera_space = [(view[0] * look[0] + view[1] * look[1] + view[2] * look[2] + view[3]),
                         (view[4] * look[0] + view[5] * look[1] + view[6] * look[2] + view[7]),
                         (view[8] * look[0] + view[9] * look[1] + view[10] * look[2] + view[11])]
-        self.assert_close(camera_space[0], 0.0, 1e-3, "look_at 在相机空间里 x=0")
-        self.assert_close(camera_space[1], 0.0, 1e-3, "look_at 在相机空间里 y=0")
+        self.assert_close(camera_space[0], 0.0, 1e-3, "look_at in camera space has x=0")
+        self.assert_close(camera_space[1], 0.0, 1e-3, "look_at in camera space has y=0")
         self.assert_close(camera_space[2], abs(rows[0]["distance"]), 1e-3,
-                          "look_at 在相机空间里 z=|distance|（相机看向 +Z，distance 为负 ⇒ 眼在 -Z 侧）")
+                          "look_at in camera space has z=|distance| (the camera looks toward +Z; a negative distance means the eye is on the -Z side)")
 
     def test_sampling_uses_the_right_endpoint_curve_and_y_is_not_inverted(self):
         source = mmd_authored(*CAM_AUTHORED_2_REL)
         self.assertEqual(sha256_of(source), CAM_AUTHORED_2_SHA, "the external product was modified")
         rows = {row["frame"]: row for row in self.dump(source, "--end", "25", name="cam2")}
         row5 = rows[5]
-        self.assert_close(row5["look_at"][0], self.CAM2_FRAME5_LOOK_AT_X, 1e-4, "帧 5 的 X 必须走反 S 曲线")
+        self.assert_close(row5["look_at"][0], self.CAM2_FRAME5_LOOK_AT_X, 1e-4, "the X of frame 5 must follow the reversed S curve")
         self.assertNotAlmostEqual(row5["look_at"][0], self.CAM2_FRAME5_LINEAR_LOOK_AT_X, places=3,
                                   msg="the measured value equals the linear interpolation => the curve is not being used (the right-endpoint ownership is broken)")
-        self.assert_close(row5["look_at"][1], 10.0 + (9.9 - 10.0) * 0.25, 1e-4, "Y 通道线性")
-        self.assert_close(row5["look_at"][2], 0.0, 1e-6, "Z 通道两端都是 0")
+        self.assert_close(row5["look_at"][1], 10.0 + (9.9 - 10.0) * 0.25, 1e-4, "the Y channel is linear")
+        self.assert_close(row5["look_at"][2], 0.0, 1e-6, "both ends of the Z channel are 0")
 
     def test_outside_the_key_range_holds_the_nearest_key(self):
         source = mmd_authored(*CAM_AUTHORED_REL)
@@ -364,9 +365,9 @@ class CameraSamplingAnalyticTest(unittest.TestCase):
         last_key = rows[30]
         for frame in (31, 33, 35):
             self.assert_vec_close(rows[frame]["look_at"], last_key["look_at"], 1e-6,
-                                  "帧 %d 在最后一个键之后：必须等于帧 30 的键值" % frame)
-            self.assert_close(rows[frame]["distance"], last_key["distance"], 1e-6, "帧 %d 距离冻结" % frame)
-            self.assert_vec_close(rows[frame]["angle"], last_key["angle"], 1e-6, "帧 %d 角度冻结" % frame)
+                                  "frame %d is after the last key: it must equal the key value of frame 30" % frame)
+            self.assert_close(rows[frame]["distance"], last_key["distance"], 1e-6, "frame %d distance is frozen" % frame)
+            self.assert_vec_close(rows[frame]["angle"], last_key["angle"], 1e-6, "frame %d angle is frozen" % frame)
 
     def test_before_the_first_key_holds_the_first_key(self):
         self.assertTrue(os.path.isfile(os.path.join(FIXTURES, "camera-only.vmd")))
@@ -377,8 +378,8 @@ class CameraSamplingAnalyticTest(unittest.TestCase):
         first_key = rows[15]
         for frame in (0, 7, 14):
             self.assert_vec_close(rows[frame]["look_at"], first_key["look_at"], 1e-6,
-                                  "帧 %d 在第一个键之前：冻结在帧 15" % frame)
-            self.assert_close(rows[frame]["distance"], first_key["distance"], 1e-6, "帧 %d 距离冻结" % frame)
+                                  "frame %d is before the first key: frozen at frame 15" % frame)
+            self.assert_close(rows[frame]["distance"], first_key["distance"], 1e-6, "frame %d distance is frozen" % frame)
         self.assertNotEqual(rows[0]["look_at"], rows[40]["look_at"], "premise: the two end key values differ (otherwise this case has no discriminating power)")
 
     def test_perspective_off_gives_an_orthographic_projection(self):
@@ -399,13 +400,13 @@ class CameraSamplingAnalyticTest(unittest.TestCase):
                     0.0, 2.0 / height, 0.0, 0.0,
                     0.0, 0.0, 1.0 / (500.0 - 1.25), -1.25 / (500.0 - 1.25),
                     0.0, 0.0, 0.0, 1.0)
-        self.assert_vec_close(rows[7]["projection"], expected, 1e-4, "帧 7 的正交投影（解析解）")
+        self.assert_vec_close(rows[7]["projection"], expected, 1e-4, "frame 7 orthographic projection (analytic solution)")
         height0 = (25.0 / 45.0) * 25.0
-        self.assert_close(rows[0]["projection"][0], 2.0 / (height0 * self.ASPECT), 1e-4, "帧 0 正交宽度")
-        self.assert_close(rows[0]["projection"][5], 2.0 / height0, 1e-4, "帧 0 正交高度")
-        self.assert_close(rows[0]["projection"][14], 0.0, 1e-9, "正交的 w' = 1")
+        self.assert_close(rows[0]["projection"][0], 2.0 / (height0 * self.ASPECT), 1e-4, "frame 0 orthographic width")
+        self.assert_close(rows[0]["projection"][5], 2.0 / height0, 1e-4, "frame 0 orthographic height")
+        self.assert_close(rows[0]["projection"][14], 0.0, 1e-9, "orthographic w' = 1")
         self.assert_close(rows[0]["projection"][15], 1.0, 1e-9)
-        self.assert_vec_close(rows[0]["eye"], (0.0, 10.495835, -24.875104), 1e-4, "帧 0 眼位置")
+        self.assert_vec_close(rows[0]["eye"], (0.0, 10.495835, -24.875104), 1e-4, "frame 0 eye position")
 
 
 class CameraTwoFunctionIndependenceTest(unittest.TestCase):
@@ -428,7 +429,7 @@ class CameraTwoFunctionIndependenceTest(unittest.TestCase):
         self.assertEqual(len(plain_lines), len(aspect_lines))
         for index, (a, b) in enumerate(zip(plain_lines, aspect_lines)):
             self.assertEqual(b.split(',"view":')[0], a.rstrip("}"),
-                             "第 %d 行：加了 --aspect 之后语义字段变了（矩阵函数漏进了语义层）" % index)
+                             "line %d: the semantic fields changed after --aspect (the matrix function leaked into the semantic layer)" % index)
             self.assertIn(',"view":[', b)
             self.assertIn(',"projection":[', b)
             self.assertNotIn("view", a, "no matrix may appear when --aspect is not given")
@@ -466,7 +467,7 @@ class CameraTwoFunctionIndependenceTest(unittest.TestCase):
         self.assertEqual(len(plain_lines), 31 + 1, "the header + 31 frames (0..30)")
         self.assertTrue(plain_lines[0].startswith("frame,distance,look_at_x"))
         for index, (a, b) in enumerate(zip(plain_lines, aspect_lines)):
-            self.assertEqual(",".join(b.split(",")[:13]), a, "第 %d 行的语义列变了" % index)
+            self.assertEqual(",".join(b.split(",")[:13]), a, "the semantic columns of line %d changed" % index)
             self.assertEqual(len(b.split(",")), 13 + 32, "a CSV row with --aspect = 13 semantic columns + 32 matrix columns")
 
 
