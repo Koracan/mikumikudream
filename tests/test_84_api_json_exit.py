@@ -98,10 +98,10 @@ def set_problems(label, left, right, why):
     """两个集合的**双向**差集（空 = 一致）；每一条都点名叫得出是哪个名字不在对方那里。"""
     problems = []
     for item in sorted(set(left) - set(right)):
-        problems.append("%s: %s 这一侧有 %s，另一侧没有（期望：两侧同一份集合 —— %s）"
+        problems.append("%s: %s has %s, the other side does not (expected: one and the same set on both sides -- %s)"
                         % (label, label, item, why))
     for item in sorted(set(right) - set(left)):
-        problems.append("%s: 另一侧有 %s，而 %s 这一侧没有（期望：两侧同一份集合 —— %s）"
+        problems.append("%s: the other side has %s, the %s side does not (expected: one and the same set on both sides -- %s)"
                         % (label, item, label, why))
     return problems
 
@@ -126,19 +126,19 @@ def both_sides(entry, table, helped, problems):
     helped_text = helped.stdout or ""
     params_at = helped_text.find(PARAMS_HEADING)
     table_section = (helped_text[params_at:params_at + EVIDENCE_LIMIT]
-                     if params_at >= 0 else "(没有 params: 那一段)")
+                     if params_at >= 0 else "(no params: section)")
     return "\n".join([
-        "判词：%s" % ("; ".join(problems) if problems else "(空)"),
-        "解析出来的那张表（help_param_table 的产物）：%r" % (table,),
-        "--- 出口 --api-json 报的这一侧：%s 的 params ---" % entry["name"],
+        "verdict: %s" % ("; ".join(problems) if problems else "(empty)"),
+        "the table that was parsed (the product of help_param_table): %r" % (table,),
+        "--- the side the exit --api-json reports: the params of %s ---" % entry["name"],
         json.dumps(declared, ensure_ascii=False, sort_keys=True),
-        "--- 帮助渲染的那一侧：mmdm --help %s （params: 之后）---" % entry["name"],
+        "--- the side the help renders: mmdm --help %s (after params:) ---" % entry["name"],
         table_section,
-        "--- 帮助渲染的那一侧：整份（截断到 %d 字符）---" % EVIDENCE_LIMIT,
+        "--- the side the help renders: the whole thing (truncated to %d characters) ---" % EVIDENCE_LIMIT,
         helped_text[:EVIDENCE_LIMIT],
-        "--- 命令与退出码 ---",
-        "mmdm --help %s -> rc=%d（stdout 共 %d 字符；stderr：%s）"
-        % (entry["name"], helped.returncode, len(helped_text), (helped.stderr or "(空)")[:400]),
+        "--- command and exit code ---",
+        "mmdm --help %s -> rc=%d (stdout %d characters in all; stderr: %s)"
+        % (entry["name"], helped.returncode, len(helped_text), (helped.stderr or "(empty)")[:400]),
     ])
 
 
@@ -198,10 +198,10 @@ class TheExitItselfTest(unittest.TestCase):
         work = empty_cwd("read-only")
         proc, _payload = api_exit(cwd=work)
         self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertEqual(os.listdir(work), [], "这个出口在空目录里产生了文件：%s" % work)
+        self.assertEqual(os.listdir(work), [], "this exit created files in an empty directory: %s" % work)
         for line in proc.stdout.splitlines():
             self.assertFalse(line.startswith(("[OK]", "[INFO]", "[FAIL]")),
-                             "出口里出现了算子的运行输出（它不许执行任何算子）：%r" % line)
+                             "the exit printed operator run output (it must not run a single operator): %r" % line)
 
     def test_two_runs_are_byte_identical(self):
         first = run_mmdm("--api-json").stdout.encode("utf-8")
@@ -213,7 +213,7 @@ class TheExitItselfTest(unittest.TestCase):
         proc = run_mmdm("--api-json", "junk")
         self.assertEqual(proc.returncode, 2, text_of(proc))
         self.assertIn("takes no arguments", text_of(proc))
-        self.assertEqual(proc.stdout, "", "拒绝 = 什么都没做：stdout 不许有半份 JSON\n%s" % proc.stdout)
+        self.assertEqual(proc.stdout, "", "a refusal = nothing was done: stdout must not hold half a JSON\n%s" % proc.stdout)
 
 
 class TheDeclaredSetsAreTwoWayTest(unittest.TestCase):
@@ -243,9 +243,9 @@ class TheDeclaredSetsAreTwoWayTest(unittest.TestCase):
                 helped = run_mmdm("--help", entry["name"])
                 self.assertEqual(helped.returncode, 0, text_of(helped))
                 self.assertTrue(helped.stdout.startswith(entry["name"] + ":"),
-                                "注册表里有它，--help 却给不出它那一页：%s" % helped.stdout)
+                                "the registry has it, --help does not render its page: %s" % helped.stdout)
                 self.assertTrue(help_param_table(helped.stdout) or not entry["params"],
-                                "内部入口的参数表是空的：%s" % entry["name"])
+                                "the parameter table of the internal entry is empty: %s" % entry["name"])
 
     def test_every_operator_documents_exactly_the_parameters_it_declares(self):
         for entry in payload_operators(self.payload):
@@ -269,12 +269,12 @@ class TheDeclaredSetsAreTwoWayTest(unittest.TestCase):
                 for name, flags in declared.items():
                     self.assertEqual(table[name], flags,
                                      both_sides(entry, table, helped,
-                                                ["%s --%s：required / takes-value 两个标记与帮助渲染的不一致"
+                                                ["%s --%s: the required / takes-value flags disagree with the rendered help"
                                                  % (entry["name"], name)]))
 
     def test_the_visible_partition_is_the_one_the_registry_unit_expects(self):
         decl = unit_decl_sets()
-        self.assertIsNotNone(decl["internal"], "单测二进制没报内部集合：\n%s" % decl["text"][:400])
+        self.assertIsNotNone(decl["internal"], "the unit binary did not report the internal set:\n%s" % decl["text"][:400])
         internal = names_of(payload_operators(self.payload, visible=False))
         problems = set_problems("internal", internal, decl["internal"],
                                 "which entries are internal (the expectation the registry records for the tested binary vs the one the exit reports)")
@@ -285,7 +285,7 @@ class TheDeclaredSetsAreTwoWayTest(unittest.TestCase):
 
     def test_needs_context_is_exactly_the_set_that_declares_a_poll(self):
         decl = unit_decl_sets()
-        self.assertIsNotNone(decl["poll"], "单测二进制没报 poll 集合：\n%s" % decl["text"][:400])
+        self.assertIsNotNone(decl["poll"], "the unit binary did not report the poll set:\n%s" % decl["text"][:400])
         needs = names_of([entry for entry in payload_operators(self.payload)
                           if entry["requires_context"]])
         problems = set_problems("requires-context", needs, decl["poll"],
@@ -294,28 +294,28 @@ class TheDeclaredSetsAreTwoWayTest(unittest.TestCase):
         for entry in payload_operators(self.payload):
             bits = entry["context_requirements"]
             self.assertEqual(entry["requires_context"], bool(bits),
-                             "%s：requires_context 与 context_requirements 自相矛盾" % entry["name"])
+                             "%s: requires_context contradicts context_requirements" % entry["name"])
             self.assertTrue(set(bits) <= {"window", "session", "ik_constraint_graph"},
-                            "%s：报出了没定义的那几样上下文：%r" % (entry["name"], bits))
+                            "%s: reported context kinds that are not defined: %r" % (entry["name"], bits))
 
     def test_the_exit_code_table_is_one_table_with_four_values(self):
         rows = self.payload["exit_codes"]
         codes = [row["code"] for row in rows]
-        self.assertEqual(sorted(codes), list(EXIT_CODES), "退出码表不是那四个值：%r" % codes)
-        self.assertEqual(len(codes), len(set(codes)), "同一个码出现了两次：%r" % codes)
+        self.assertEqual(sorted(codes), list(EXIT_CODES), "the exit code table is not those four values: %r" % codes)
+        self.assertEqual(len(codes), len(set(codes)), "the same code showed up twice: %r" % codes)
         for row in rows:
-            self.assertTrue(str(row["meaning"]).strip(), "码 %s 没有一句人话" % row["code"])
-            self.assertTrue(str(row["outcomes"]).strip(), "码 %s 没有说它由哪些状态给出" % row["code"])
+            self.assertTrue(str(row["meaning"]).strip(), "the code %s has no human-readable sentence" % row["code"])
+            self.assertTrue(str(row["outcomes"]).strip(), "the code %s does not say which states give it" % row["code"])
         decl = unit_decl_sets()
-        self.assertTrue(decl["codes_line"], "单测二进制没报那张退出码表：\n%s" % decl["text"][:400])
+        self.assertTrue(decl["codes_line"], "the unit binary did not report that exit code table:\n%s" % decl["text"][:400])
         for code in EXIT_CODES:
             self.assertIn(str(code), decl["codes_line"][0],
-                          "单测二进制那行里没有码 %s：%s" % (code, decl["codes_line"][0]))
+                          "the line of the unit binary does not carry the code %s: %s" % (code, decl["codes_line"][0]))
         refusals = self.payload["python_module"]["refusals"]
         self.assertTrue(refusals, "the exit reports no refusal type at all")
         for row in refusals:
             self.assertEqual(row["exit_code"], 2,
-                             "%s 这一类拒绝的码不是 2（拒绝只有一份定义）" % row["exception"])
+                             "the code of a %s refusal is not 2 (a refusal has exactly one definition)" % row["exception"])
 
     def test_all_four_exit_codes_are_reachable_on_this_front_end(self):
         judged_yes = run_mmdm("version")
@@ -324,12 +324,12 @@ class TheDeclaredSetsAreTwoWayTest(unittest.TestCase):
         self.assertEqual(refused.returncode, 2, text_of(refused))
         no_entry = run_mmdm("motion_restore_record", "--bone", "x", "--frame", "0")
         self.assertEqual(no_entry.returncode, 3,
-                         "这个前端没有这条交互入口 ⇒ 3：\n%s" % text_of(no_entry))
+                         "this front end has no such interactive entry => 3:\n%s" % text_of(no_entry))
         script = os.path.join(TMP, "crash.py")
         with open(script, "w", encoding="utf-8", newline="\n") as handle:
             handle.write("raise ValueError(%r)\n" % "boom")
         crashed = run_mmdm("-b", "--python", script)
-        self.assertEqual(crashed.returncode, 1, "脚本自己崩了是 1：\n%s" % text_of(crashed))
+        self.assertEqual(crashed.returncode, 1, "the script crashing on its own is 1:\n%s" % text_of(crashed))
 
     def test_the_named_classes_and_entries_exist_in_the_real_module(self):
         module = self.payload["python_module"]
@@ -352,9 +352,11 @@ class TheDeclaredSetsAreTwoWayTest(unittest.TestCase):
             if key in ("ENTRY", "REFUSAL"):
                 fields[key] = ast.literal_eval(value)
         self.assertEqual(fields.get("ENTRY"), wanted_entries,
-                         "出口报的模块入口与**真的那个模块**里的可调用逐个对不上：\n%s" % text_of(proc))
+                         "the module entries the exit reports do not line up one by one with the callables in the real "
+                         "module:\n%s" % text_of(proc))
         self.assertEqual(fields.get("REFUSAL"), wanted_refusals,
-                         "出口报的拒绝类型与**真的那个模块**里的类逐个对不上：\n%s" % text_of(proc))
+                         "the refusal types the exit reports do not line up one by one with the classes in the real "
+                         "module:\n%s" % text_of(proc))
 
 
 
@@ -387,7 +389,7 @@ class TheVisibilityFilterCounterProofTest(unittest.TestCase):
         self.assertTrue(problems,
                         "after turning one entry internal the whole-list criterion is still green => it spins on nothing")
         joined = "\n".join(problems)
-        self.assertIn("bake", joined, "红的话里必须点名是哪一个：%s" % joined)
+        self.assertIn("bake", joined, "when it goes red it has to name which one: %s" % joined)
         self.assertIn("bake", global_help_operators(self.help.stdout),
                          "control group: the help lists it (it is visible today) -- what the criterion has to catch is the side where the exit says it is not visible")
         self.assertNotIn("bake", names_of(payload_operators(payload, visible=True)),
@@ -412,22 +414,23 @@ class TheCatalogIsTheOnlyLanguageListTest(unittest.TestCase):
         return path
 
     def test_the_language_set_is_exactly_what_the_catalog_declares(self):
-        self.assertTrue(os.path.isfile(self.catalog), "语言目录不在：%s" % self.catalog)
+        self.assertTrue(os.path.isfile(self.catalog), "the language catalog is not there: %s" % self.catalog)
         languages = common.catalog_languages()
         self.assertEqual(languages, common.package_languages(),
                          "the language list the packer uses is not the one the catalog declares itself")
         self.assertGreaterEqual(len(languages), 2,
-                                "只读到一种语言：这份目录带着每一种语言（用户按自己的区域选）：%r" % (languages,))
+                                "only one language was read: that catalog carries every language (the user picks their own "
+                                "region): %r" % (languages,))
 
     def test_every_data_row_of_the_real_catalog_has_the_three_declared_fields(self):
         with open(self.catalog, encoding="utf-8") as handle:
             rows = handle.read().split("\n")
         data = [(number, row) for number, row in enumerate(rows, 1)
                 if row.strip() and not row.startswith("#")]
-        self.assertGreaterEqual(len(data), 4, "只读到 %d 行数据：这条判据扫的是个空" % len(data))
+        self.assertGreaterEqual(len(data), 4, "only %d data rows were read: this criterion is scanning an empty file" % len(data))
         for number, row in data:
             self.assertEqual(len(row.split("\t")), 3,
-                             "第 %d 行不是三个 TAB 分隔的字段：%r" % (number, row[:60]))
+                             "line %d is not three TAB separated fields: %r" % (number, row[:60]))
 
     def test_a_comment_line_is_not_mistaken_for_a_language(self):
         """注释行是**忽略**，不是一种语言（它曾经被当成一种语言 ⇒ 文件名变成 200 字注释）。"""
@@ -466,16 +469,16 @@ class TheCatalogIsTheOnlyLanguageListTest(unittest.TestCase):
                 if row.strip() and not row.startswith("#"):
                     texts.add(row.split("\t")[2])
         self.assertFalse(real & texts,
-                         "语言集合与界面文案集合撞上了：读错了列（%r）" % sorted(real & texts)[:3])
+                         "the language set collides with the interface-text set: the wrong column was read (%r)" % sorted(real & texts)[:3])
 
     def test_a_missing_catalog_is_red_and_names_the_path(self):
         missing = os.path.join(TMP, "no-such-catalog.tsv")
         with self.assertRaises(ValueError) as caught:
             common.catalog_languages(missing)
         joined = str(caught.exception)
-        self.assertIn(missing, joined, "红的话里必须点名缺的是哪一份：%s" % joined)
+        self.assertIn(missing, joined, "when it goes red it has to name which one is missing: %s" % joined)
         self.assertIn(common.I18N_CATALOG_REL, joined,
-                      "红的话里还要说清那份目录在仓库的哪儿：%s" % joined)
+                      "when it goes red it also has to say where in the repository that catalog lives: %s" % joined)
 
     def test_there_is_no_second_language_list_left_in_tools(self):
         """「目录缺了就退化成一种语言」那个回落已经删掉：目录不在时是红，不是悄悄少一种。"""
@@ -487,7 +490,7 @@ class TheCatalogIsTheOnlyLanguageListTest(unittest.TestCase):
                 with open(os.path.join(TOOLS, name), encoding="utf-8", errors="replace") as handle:
                     if "PRODUCT_UI_LANGUAGE" in handle.read():
                         hits.append(name)
-        self.assertEqual(hits, [], "还有文件在读那个回落常量：%s" % hits)
+        self.assertEqual(hits, [], "there are still files reading that fallback constant: %s" % hits)
 
 class TheRenderedDocumentTest(unittest.TestCase):
     """从出口渲染出来的那份文档（不需要包：渲染器本身也是被测实现的一半）。"""
@@ -504,15 +507,15 @@ class TheRenderedDocumentTest(unittest.TestCase):
     def test_the_version_literal_appears_exactly_once(self):
         version = self.payload["version"]
         self.assertEqual(self.text.count(version), 1,
-                         "文档里有 %d 处版本字面量（只许有出口报的那一处）" % self.text.count(version))
+                         "the document holds %d version literals (only the one the exit reports is allowed)" % self.text.count(version))
 
     def test_no_machine_path_and_no_date_in_the_document(self):
         needles = common.machine_path_needles()
         self.assertTrue(needles, "the needles are empty => this criterion spins on nothing")
         hits = [needle for needle in needles if needle in self.text]
-        self.assertEqual(hits, [], "文档里出现了构建机的绝对路径：%r" % hits)
+        self.assertEqual(hits, [], "an absolute path of the build machine showed up in the document: %r" % hits)
         dates = re.findall(r"[0-9]{4}-[0-9]{2}-[0-9]{2}|\b[0-9]{2}:[0-9]{2}:[0-9]{2}\b", self.text)
-        self.assertEqual(dates, [], "文档里出现了日期/时刻（不许有生成时间）：%r" % dates)
+        self.assertEqual(dates, [], "a date / time of day showed up in the document (no generation time is allowed): %r" % dates)
 
     def test_the_line_endings_are_lf_only(self):
         self.assertNotIn("\r", self.text, "the document holds a CR: the line endings have to stay LF (ADR-0016)")
@@ -539,7 +542,7 @@ class CounterProofTest(unittest.TestCase):
         problems = api_doc.api_doc_problems(payload, self.text)
         self.assertTrue(problems, "the exit gained a visible operator and the criterion is still green => it spins on nothing")
         joined = "\n".join(problems)
-        self.assertIn("fake_probe", joined, "红的话里必须点名那个算子：%s" % joined)
+        self.assertIn("fake_probe", joined, "when it goes red it has to name that operator: %s" % joined)
         self.assertIn("no section", joined, joined)
         self.assertEqual(api_doc.api_doc_problems(payload, api_doc.api_doc_text(payload)), [],
                          "rendering the same exit once turns it green => the red just now came from that old document, not from the criterion itself")
@@ -550,7 +553,7 @@ class CounterProofTest(unittest.TestCase):
         problems = api_doc.api_doc_problems(payload, self.text)
         self.assertTrue(problems, "the exit under-reports a visible operator and the criterion is still green")
         joined = "\n".join(problems)
-        self.assertIn("bake", joined, "红的话里必须点名多出来的那一节：%s" % joined)
+        self.assertIn("bake", joined, "when it goes red it has to name the extra section: %s" % joined)
 
     def test_deleting_one_section_from_the_document_turns_it_red(self):
         text = self.text
@@ -562,16 +565,16 @@ class CounterProofTest(unittest.TestCase):
 
     def test_one_parameter_flag_drifting_turns_it_red(self):
         text = self.text.replace("| --model | yes | yes |", "| --model | no | yes |", 1)
-        self.assertNotEqual(text, self.text, "这一条注入没有改到任何字节 ⇒ 它判不了任何东西")
+        self.assertNotEqual(text, self.text, "this injection did not change a single byte => it judges nothing")
         problems = api_doc.api_doc_problems(self.payload, text)
-        self.assertTrue(problems, "改了一个参数标记而判据还是绿的")
+        self.assertTrue(problems, "one parameter flag was changed and the criterion is still green")
         joined = "\n".join(problems)
         self.assertIn("model", joined, joined)
         self.assertIn("param-drift", joined, joined)
 
     def test_a_second_version_literal_turns_it_red(self):
         problems = api_doc.api_doc_problems(self.payload, self.text + self.payload["version"] + "\n")
-        self.assertTrue(problems, "文档里有第二处版本字面量而判据还是绿的")
+        self.assertTrue(problems, "the document holds a second version literal and the criterion is still green")
         self.assertIn("version-literal", "\n".join(problems))
 
 
@@ -609,11 +612,12 @@ class TheExitCodesHaveOneDefinitionTest(unittest.TestCase):
             if found:
                 hits.append("%s: %s" % (rel, found.group(0)))
         self.assertEqual(hits, [],
-                         "前端里还有字面量退出码（退出码只有一份定义）：%s" % hits)
+                         "there are still literal exit codes in the front end (the exit codes have exactly one "
+                         "definition): %s" % hits)
         for rel in self.SOURCES:
             body = self.texts[rel]
             self.assertTrue("exit_code" in body,
-                            "%s 里一处都没问注册表那份定义" % rel)
+                            "%s asks the registry definition nowhere at all" % rel)
 
     def test_every_exit_path_of_the_cli_asks_the_registry(self):
         main = self.texts["src/cli/main.cpp"]
@@ -622,19 +626,19 @@ class TheExitCodesHaveOneDefinitionTest(unittest.TestCase):
                if not item.startswith(self.ALLOWED_RETURNS)
                and item not in self.BOOL_HELPER_RETURNS]
         self.assertEqual(bad, [],
-                         "这些 return 没有走注册表那份定义（只许 %s）：%s"
+                         "these returns do not go through that one registry definition (only %s is allowed): %s"
                          % (self.ALLOWED_RETURNS, bad))
         for entry in ("exit_code_for(", "exit_code_refused(", "exit_code_judged("):
             self.assertIn(entry, main,
-                          "src/cli/main.cpp 里没有 %s —— 那条路现在报的是谁定义的码？" % entry)
+                          "src/cli/main.cpp has no %s -- who defines the code that path reports now?" % entry)
 
     def test_the_registry_still_defines_the_four_codes_in_one_place(self):
         with open(os.path.join(ROOT, "src", "operators", "registry.h"), encoding="utf-8") as handle:
             header = handle.read()
         for name in ("kExitJudgedYes", "kExitJudgedNo", "kExitRefused", "kExitNoEntry"):
             self.assertEqual(header.count(name), 1,
-                             "%s 在 registry.h 里出现 %d 次：那四个码的**定义**只有一处，"
-                             "别处再写一遍就是又一份映射" % (name, header.count(name)))
+                             "%s shows up %d times in registry.h: the four codes are defined in exactly one place, writing "
+                             "it a second time is a second map" % (name, header.count(name)))
 
 
 if __name__ == "__main__":

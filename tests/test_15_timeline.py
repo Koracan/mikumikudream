@@ -57,7 +57,8 @@ def resolve_cli_exe():
             return path
         if explicit:
             raise AssertionError(
-                "$%s 显式指定了，但它不是一个文件：%s\n**显式指定却指空 = 红**（不是 skip）。\n%s"
+                "$%s names it explicitly, but it is not a file: %s\n**explicitly named yet pointing at "
+                "nothing = red** (not a skip).\n%s"
                 % (CLI_ENV, path, "\n".join("  %d) %s -> %s" % (i + 1, p, n)
                                           for i, (p, n, _e) in enumerate(candidates))))
     raise unittest.SkipTest(
@@ -159,7 +160,7 @@ class TimelineDumpTest(unittest.TestCase):
     def test_dump_schema_and_per_request_fields(self):
         proc, data = timeline_dump("schema", "--scrub", "0,1,2")
         self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertIsNotNone(data, "没有落到 JSON：%s" % text_of(proc))
+        self.assertIsNotNone(data, "it did not land in the JSON: %s" % text_of(proc))
         self.assertEqual(data["schema"], SCHEMA)
         self.assertEqual(data["fps"], FPS, "the time base must be an integer 30fps")
         self.assertEqual(data["instances"], 1)
@@ -176,7 +177,7 @@ class TimelineDumpTest(unittest.TestCase):
             for key in ("kind", "cache", "cache_key_frame", "world_frame_before", "world_frame_after",
                         "rewound", "physics_advanced", "wrote_edit", "frame_mismatch", "cache_mismatch",
                         "edit_sha256", "time", "frames"):
-                self.assertIn(key, sample, "请求里少了 %s" % key)
+                self.assertIn(key, sample, "the request is missing %s" % key)
             self.assertIn(sample["cache"], ("hit", "miss", "off"))
             for key in ("bone_sha256", "world_sha256", "local_sha256", "vertex_sha256",
                         "normal_sha256", "pose_sha256", "fingerprint", "bone_count", "vertex_count"):
@@ -202,7 +203,7 @@ class TimelineDumpTest(unittest.TestCase):
         self.assertEqual([s["frame"] for s in data["requests"]], list(range(9)))
         self.assertTrue(all(s["kind"] == "play" for s in data["requests"]))
         worlds = [s["world_frame_after"] for s in data["requests"]]
-        self.assertEqual(worlds, list(range(9)), "播放不是逐帧推进：%r" % (worlds,))
+        self.assertEqual(worlds, list(range(9)), "the playback is not advancing frame by frame: %r" % (worlds,))
         self.assertEqual(data["cache_hits"], 0)
         self.assertEqual(data["rewinds"], 0)
 
@@ -263,9 +264,9 @@ class TimelineDumpTest(unittest.TestCase):
             world_bytes = b"".join(struct.pack("<16f", *[float(x) for x in m]) for m in worlds[frame])
             vertex_bytes = b"".join(struct.pack("<3f", *[float(x) for x in point]) for point in verts[frame])
             self.assertEqual(hashlib.sha256(world_bytes).hexdigest(), sample["frames"]["world_sha256"],
-                             "第 %d 帧的骨 world 矩阵与 dump_bones 不是同一份数据" % frame)
+                             "the bone world matrix of frame %d is not the same data as dump_bones" % frame)
             self.assertEqual(hashlib.sha256(vertex_bytes).hexdigest(), sample["frames"]["vertex_sha256"],
-                             "第 %d 帧的蒙皮顶点与 dump_bones --vertices 不是同一份数据" % frame)
+                             "the skinned vertices of frame %d are not the same data as dump_bones --vertices" % frame)
 
 
 class ScrubInvarianceTest(unittest.TestCase):
@@ -281,10 +282,10 @@ class ScrubInvarianceTest(unittest.TestCase):
         back_fp = frames_of(back, target)
         detail = ("顺序播放 fingerprint=%s\n直接跳转 fingerprint=%s\n先跳后回 fingerprint=%s"
                   % (play_fp["fingerprint"], jump_fp["fingerprint"], back_fp["fingerprint"]))
-        self.assertEqual(play_fp, jump_fp, "顺序播放与直接跳转不是逐位相同：\n" + detail)
-        self.assertEqual(play_fp, back_fp, "先跳到后面再回来与直接跳转不是逐位相同：\n" + detail)
+        self.assertEqual(play_fp, jump_fp, "sequential playback and a direct seek are not bit-for-bit identical: \n " + detail)
+        self.assertEqual(play_fp, back_fp, "seek forward and back and a direct seek are not bit-for-bit identical: \n " + detail)
         back_request = [s for s in back["requests"] if s["frame"] == target][-1]
-        self.assertTrue(back_request["rewound"], "往回擦没有让物理世界回溯重建（world-rewound）")
+        self.assertTrue(back_request["rewound"], "scrubbing back did not make the physics world rewind and rebuild (world-rewound)")
         self.assertEqual(back_request["world_frame_before"], 12)
         self.assertEqual(back_request["world_frame_after"], target)
         self.assertGreaterEqual(back["rewinds"], 1)
@@ -297,7 +298,7 @@ class ScrubInvarianceTest(unittest.TestCase):
             proc_one, direct = timeline_dump("frame-by-frame-%d" % frame, "--scrub", str(frame))
             self.assertEqual(proc_one.returncode, 0, text_of(proc_one))
             self.assertEqual(frames_of(play, frame), frames_of(direct, frame),
-                             "第 %d 帧：顺序播放与直接跳转不同" % frame)
+                             "frame %d: sequential playback and a direct seek differ" % frame)
 
     def test_frame_cache_off_is_bit_identical_and_still_accelerates(self):
         frames = ",".join(str(i) for i in range(9))
@@ -308,12 +309,12 @@ class ScrubInvarianceTest(unittest.TestCase):
         self.assertTrue(cached["frame_cache"])
         self.assertFalse(uncached["frame_cache"])
         self.assertTrue(all(s["cache"] == "off" for s in uncached["requests"]),
-                        "关了缓存之后还报 cache=hit/miss：%r" % ([s["cache"] for s in uncached["requests"]],))
+                        "cache=hit/miss is still reported after the cache was turned off: %r" % ([s["cache"] for s in uncached["requests"]],))
         self.assertEqual(cached["cache_hits"], 0)
         for on, off in zip(cached["requests"], uncached["requests"]):
             self.assertEqual(on["frame"], off["frame"])
             self.assertEqual(on["frames"], off["frames"],
-                             "第 %d 帧：开缓存与关缓存的显示数据不是逐位相同" % on["frame"])
+                             "frame %d: the displayed data with the cache on and with it off are not bit-for-bit identical" % on["frame"])
             self.assertEqual(on["edit_sha256"], off["edit_sha256"])
 
     def test_cache_hit_returns_exactly_the_fresh_run_bytes(self):
@@ -322,13 +323,14 @@ class ScrubInvarianceTest(unittest.TestCase):
         proc_direct, direct = timeline_dump("revisit-direct", "--scrub", "5")
         for proc in (proc_back, proc_off, proc_direct):
             self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertGreaterEqual(revisit["cache_hits"], 1, "5,3,5 的最后一次必须命中缓存")
+        self.assertGreaterEqual(revisit["cache_hits"], 1, "the last time of 5,3,5 must hit the cache")
         self.assertEqual(revisit["requests"][-1]["cache"], "hit")
         self.assertEqual(frames_of(revisit, 5), frames_of(direct, 5),
-                         "缓存命中的那一帧与直接跳转不是逐位相同（缓存不再是加速器了）")
+                         "the frame that hit the cache is not bit-for-bit identical to the direct seek (the cache is "
+                         "no longer an accelerator)")
         self.assertEqual(frames_of(revisit, 5), frames_of(revisit_off, 5))
         self.assertLess(revisit["evaluations"], revisit_off["evaluations"],
-                        "开缓存没有省下任何求值（%s vs %s）：它就不是加速器"
+                        "the cache saved no evaluation at all (%s vs %s): it is not an accelerator"
                         % (revisit["evaluations"], revisit_off["evaluations"]))
         self.assertEqual(fingerprint_map(revisit), fingerprint_map(revisit_off))
 
@@ -352,13 +354,14 @@ class ScrubInvarianceTest(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, text_of(proc))
         play_fp = frames_of(play, target)
         self.assertEqual(fingerprint_map(play), fingerprint_map(uncached),
-                         "关掉帧缓存之后同一帧的字节变了：\n%s" % text_of(proc_off))
+                         "the bytes of the same frame changed after turning the frame cache off: \n %s" % text_of(proc_off))
         self.assertEqual(play_fp, frames_of(jump, target),
-                         "直接跳转与顺序播放不是逐位相同：\n%s\n%s" % (text_of(proc_play), text_of(proc_jump)))
+                         "a direct seek and sequential playback are not bit-for-bit identical: \n %s \n %s" % (text_of(proc_play), text_of(proc_jump)))
         self.assertEqual(play_fp, frames_of(back, target),
-                         "往回擦（重建）与顺序播放不是逐位相同：\n%s\n%s" % (text_of(proc_play), text_of(proc_back)))
+                         "scrubbing back (a rebuild) and sequential playback are not bit-for-bit identical: \n %s \n "
+                         "%s" % (text_of(proc_play), text_of(proc_back)))
         back_request = [s for s in back["requests"] if s["frame"] == target][-1]
-        self.assertTrue(back_request["rewound"], "往回擦没有让物理世界回溯重建（world-rewound）")
+        self.assertTrue(back_request["rewound"], "scrubbing back did not make the physics world rewind and rebuild (world-rewound)")
         self.assertGreaterEqual(back["rewinds"], 1)
         # 反证：预滚真的进到窗口里了 —— 第 0 帧必须与**预滚关闭**那一跑不同。
         # 重锚（预滚默认落地）：这里原来拿"仓库那份 profile"当关闭臂，因为那份带的正是 0 + 0；现在仓库
@@ -369,7 +372,8 @@ class ScrubInvarianceTest(unittest.TestCase):
                                           "--scrub", "0")
         self.assertEqual(proc_plain.returncode, 0, text_of(proc_plain))
         self.assertNotEqual(frames_of(play, 0), frames_of(plain, 0),
-                            "预滚开着与关着的第 0 帧逐位相同 ⇒ 预滚没有进到这条路上")
+                            "frame 0 is bit-for-bit identical with the preroll on and with it off => the preroll did not "
+                            "get onto this path")
         print("[T15] 预滚（%s）四条路：帧 %d 的 fingerprint = %s（顺序播放/关缓存/跳转/回溯 相同）；"
               "第 0 帧 默认预滚 %s vs 关闭 %s"
               % (profile, target, play_fp["fingerprint"], play_fp["fingerprint"],
@@ -381,7 +385,8 @@ class ScrubInvarianceTest(unittest.TestCase):
         self.assertEqual(data["cache_hits"], 0)
         self.assertGreaterEqual(data["rewinds"], 1)
         self.assertFalse(any(s["frame_mismatch"] for s in data["requests"]),
-                         "回溯之后同一帧的字节变了（同一条不变量，进程内也在守）：%s" % text_of(proc))
+                         "the bytes of the same frame changed after a rewind (the same invariant, guarded inside the "
+                         "process too): %s" % text_of(proc))
         proc_direct, direct = timeline_dump("rewind-recompute-direct", "--scrub", "5")
         self.assertEqual(proc_direct.returncode, 0, text_of(proc_direct))
         self.assertEqual(frames_of(data, 5), frames_of(direct, 5))
@@ -399,7 +404,7 @@ class TimeBaseTest(unittest.TestCase):
             self.assertEqual(time["numerator"], frame)
             self.assertEqual(time["fps"], FPS)
             self.assertEqual(float(time["seconds"]), frame / FPS,
-                             "第 %d 帧的时刻不是精确的 frame/30：%s" % (frame, time["seconds"]))
+                             "the time of frame %d is not exactly frame/30: %s" % (frame, time["seconds"]))
 
     def test_large_frame_number_does_not_drift(self):
         proc, data = timeline_dump("timebase-large", "--start", "100000", "--scrub", "100000")
@@ -415,7 +420,8 @@ class TimeBaseTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertTrue(any("$MMDM_TIMELINE_TIME_BASE=float-fps" in line and "TEST INJECTION" in line
                             for line in data["log"]),
-                        "注入生效时没有一行点名「这是测试注入」的 [WARN]（裁决①：必须响亮）：%r"
+                        "no line named that this is a test injection with a [WARN] while the injection was in effect "
+                        "(verdict one: it has to be loud): %r"
                         % (data["log"],))
         accumulated = 0.0
         expected_accumulated = [0.0]
@@ -423,16 +429,19 @@ class TimeBaseTest(unittest.TestCase):
             accumulated += 1.0 / FPS
             expected_accumulated.append(accumulated)
         drifted = [k for k in range(8) if expected_accumulated[k] != k / FPS]
-        self.assertTrue(drifted, "这台机器上浮点累加居然没漂移 —— 那这条反证要用别的输入")
+        self.assertTrue(drifted, "the float accumulation on this machine did not drift at all -- so that counter-evidence "
+                                 "needs a different input")
         for sample in data["requests"]:
             frame = sample["frame"]
             got = float(sample["time"]["seconds"])
             self.assertEqual(got, expected_accumulated[frame],
-                             "第 %d 帧的注入值（%r）不是 Python 独立算出的浮点累加值 %r"
+                             "the injected value of frame %d (%r) is not the float accumulation value Python worked out on "
+                             "its own %r"
                              % (frame, got, expected_accumulated[frame]))
         worst = drifted[0]
         self.assertNotEqual(float(data["requests"][worst]["time"]["seconds"]), worst / FPS,
-                            "注入之后第 %d 帧仍然等于精确值 —— 那条断言根本抓不到漂移" % worst)
+                            "frame %d is still equal to the exact value after the off-by-one injection -- that assertion "
+                            "cannot catch drift at all" % worst)
 
 
 class EditDataTest(unittest.TestCase):
@@ -446,7 +455,7 @@ class EditDataTest(unittest.TestCase):
         self.assertFalse(any(s["wrote_edit"] for s in data["requests"]))
         for sample in data["requests"]:
             self.assertEqual(sample["edit_sha256"], data["edit_before_sha256"],
-                             "第 %d 帧之后编辑数据的摘要变了" % sample["frame"])
+                             "the edit data digest changed after frame %d" % sample["frame"])
 
     def test_replay_and_rewind_do_not_touch_edit_data(self):
         proc, data = timeline_dump("edit-rewind", "--play", "0-12")
@@ -457,11 +466,12 @@ class EditDataTest(unittest.TestCase):
     def test_write_edit_injection_is_caught(self):
         proc, data = timeline_dump("edit-inject", "--scrub", "0,1,2",
                                    env={"MMDM_TIMELINE_WRITE_EDIT": "2"})
-        self.assertEqual(proc.returncode, 1, "擦洗写了编辑数据却没有红：%s" % text_of(proc))
-        self.assertIsNotNone(data, "红的时候 JSON 必须留着（它就是「红在哪」的字据）")
+        self.assertEqual(proc.returncode, 1, "the scrub wrote edit data and did not go red: %s" % text_of(proc))
+        self.assertIsNotNone(data, "when it goes red the JSON has to be there (it is the evidence of where it went red)")
         self.assertTrue(any("$MMDM_TIMELINE_WRITE_EDIT=2" in line and "TEST INJECTION" in line
                             for line in data["log"]),
-                        "注入生效时没有一行点名「这是测试注入」的 [WARN]（裁决①：必须响亮）：%r"
+                        "no line named that this is a test injection with a [WARN] while the injection was in effect "
+                        "(verdict one: it has to be loud): %r"
                         % (data["log"],))
         self.assertFalse(data["edit_unchanged"])
         self.assertNotEqual(data["edit_before_sha256"], data["edit_after_sha256"])
@@ -475,18 +485,20 @@ class CacheCorruptionProofTest(unittest.TestCase):
     def test_corrupted_cache_returns_the_previous_frame_and_is_caught(self):
         proc, data = timeline_dump("cache-corrupt", "--play", "0-8",
                                    env={"MMDM_TIMELINE_CACHE_CORRUPT": "off-by-one"})
-        self.assertEqual(proc.returncode, 1, "缓存交回前一帧却没有红：%s" % text_of(proc))
+        self.assertEqual(proc.returncode, 1, "handing back the previous frame from the cache did not go red: %s" % text_of(proc))
         self.assertIsNotNone(data)
         text = text_of(proc)
         self.assertIn("the frame cache handed back the data of ANOTHER frame", text)
         self.assertTrue(any("$MMDM_TIMELINE_CACHE_CORRUPT=off-by-one" in line and "TEST INJECTION" in line
                             for line in data["log"]),
-                        "注入生效时没有一行点名「这是测试注入」的 [WARN]（裁决①：必须响亮）：%r"
+                        "no line named that this is a test injection with a [WARN] while the injection was in effect "
+                        "(verdict one: it has to be loud): %r"
                         % (data["log"],))
         self.assertTrue(any(s["cache_mismatch"] for s in data["requests"]))
         corrupted = fingerprint_map(data)
         self.assertEqual(corrupted[1], corrupted[0],
-                         "注入 off-by-one 之后第 1 帧没有变成第 0 帧的数据 —— 这条反证没测到东西")
+                         "frame 1 did not become the data of frame 0 after the off-by-one injection -- that "
+                         "counter-evidence measured nothing")
         proc_direct, direct = timeline_dump("cache-corrupt-direct", "--scrub", "1")
         self.assertEqual(proc_direct.returncode, 0, text_of(proc_direct))
         self.assertNotEqual(corrupted[1], frames_of(direct, 1)["fingerprint"])
@@ -500,7 +512,7 @@ class CacheCorruptionProofTest(unittest.TestCase):
         self.assertEqual(data["write_edit"], "none")
         self.assertEqual(data["edit_records_after"], 0)
         self.assertFalse(any("TEST INJECTION" in line for line in data["log"]),
-                         "没设任何注入变量，却出现了「这是测试注入」的 WARN：%r" % (data["log"],))
+                         "no injection variable was set, yet the this-is-a-test-injection WARN appeared: %r" % (data["log"],))
         self.assertNotIn("TEST INJECTION", text_of(proc))
         proc_explicit, explicit = timeline_dump(
             "cache-clean-explicit-default", "--play", "0-8",
@@ -538,7 +550,7 @@ class CliDisciplineTest(unittest.TestCase):
         for value in ("-1", "1,,2", "abc", ""):
             proc = run_gui("timeline_dump", "--output", os.path.join(TMP, "syntax.json"),
                            "--model", MODEL, "--scrub", value)
-            self.assertEqual(proc.returncode, 2, "--scrub %r 应当是 rc=2：%s" % (value, text_of(proc)))
+            self.assertEqual(proc.returncode, 2, "--scrub %r should be rc=2: %s" % (value, text_of(proc)))
 
     def test_dump_without_model_is_refused(self):
         #   拒绝 = rc 2（不是「跑完了但判定否」）：少一个必需来源时什么都没做。
@@ -547,7 +559,7 @@ class CliDisciplineTest(unittest.TestCase):
         self.assertIn("--model", text_of(proc))
         self.assertIn("--project-load", text_of(proc))
         self.assertFalse(os.path.isfile(os.path.join(TMP, "nomodel.json")),
-                         "拒绝就是什么都没做：不该落下产物\n%s" % text_of(proc))
+                         "a refusal is nothing was done: it must not leave a product behind \n %s" % text_of(proc))
 
     def test_substeps_without_a_real_profile_is_refused(self):
         proc = run_gui("timeline_dump", "--output", os.path.join(TMP, "sub.json"), "--model", MODEL, "--motion", MOTION,
@@ -577,7 +589,7 @@ class CliDisciplineTest(unittest.TestCase):
         self.assertEqual(old_line.returncode, 2, text_of(old_line))
         self.assertIn("--timeline-dump", text_of(old_line), text_of(old_line))
         self.assertFalse(os.path.exists(disease),
-                         "被拒绝的那一次落了产物：%s" % text_of(old_line))
+                         "the refused run left a product behind: %s" % text_of(old_line))
         proc = run_gui("timeline_dump", "--output", os.path.join(TMP, "mix3.json"), "--model", MODEL,
                        "--viewport-size", "800x600")
         self.assertEqual(proc.returncode, 2, text_of(proc))
@@ -590,7 +602,7 @@ class CliDisciplineTest(unittest.TestCase):
         self.assertEqual(window_scrub.returncode, 2, text_of(window_scrub))
         self.assertIn("--scrub", text_of(window_scrub))
         self.assertFalse(os.path.exists(os.path.join(TMP, "mix4.png")),
-                         "拒绝就是什么都没做：不该落下截图\n%s" % text_of(window_scrub))
+                         "a refusal is nothing was done: it must not leave a screenshot behind \n %s" % text_of(window_scrub))
 
     def test_unknown_argument_is_rc2_and_the_old_flags_are_gone(self):
         proc = run_gui("timeline_dump", "--output", os.path.join(TMP, "un.json"), "--model", MODEL, "--timeline-fps", "60")
@@ -600,8 +612,8 @@ class CliDisciplineTest(unittest.TestCase):
         for old in ("--no-frame-cache", "--timeline-dump", "--timeline-scrub", "--timeline-play",
                     "--project-load", "--camera-aspect"):
             gone = run_gui(old, "1")
-            self.assertEqual(gone.returncode, 2, "%s 竟然还认：%s" % (old, text_of(gone)))
-            self.assertIn(old, text_of(gone), "拒绝要点名 %s：%s" % (old, text_of(gone)))
+            self.assertEqual(gone.returncode, 2, "%s was still accepted: %s" % (old, text_of(gone)))
+            self.assertIn(old, text_of(gone), "the refusal has to name %s: %s" % (old, text_of(gone)))
 
 
 class TimelineWidgetProbeTest(unittest.TestCase):
@@ -612,9 +624,9 @@ class TimelineWidgetProbeTest(unittest.TestCase):
         text = text_of(proc)
         for name in ("mmdm_timeline", "mmdm_timeline_slider", "mmdm_timeline_play",
                      "mmdm_timeline_frame", "mmdm_timeline_time", "mmdm_timeline_data"):
-            self.assertIn("[OK]   %s [" % name, text, "控件 %s 没被按 objectName 找到" % name)
+            self.assertIn("[OK]   %s [" % name, text, "the widget %s was not found by objectName" % name)
         states = panel_states(text)
-        self.assertEqual(len(states), 10, "探针的每一步都要有一行 report：拿到 %d 行" % len(states))
+        self.assertEqual(len(states), 10, "every step of the probe needs a report line: got %d lines" % len(states))
         self.assertEqual(states[0]["frame"], "5")
         self.assertEqual(states[0]["cache"], "miss")
         self.assertEqual((states[1]["frame"], states[1]["cache"]), ("5", "hit"))
@@ -629,10 +641,10 @@ class TimelineWidgetProbeTest(unittest.TestCase):
         self.assertEqual(states[8]["frame"], "7")
         self.assertEqual(states[9]["frame"], "5")
         for state in states:
-            self.assertEqual(state["interval_ms"], "33", "定时器节拍 = 1000/30 = 33ms")
+            self.assertEqual(state["interval_ms"], "33", "the timer tick = 1000/30 = 33ms")
             self.assertEqual(state["start"], "0")
             self.assertEqual(state["end"], "40")
-            self.assertEqual(state["edit_records"], "0", "控件只读会话：编辑记录必须恒为 0")
+            self.assertEqual(state["edit_records"], "0", "the widget is read-only for the session: the edit record has to stay 0")
             self.assertEqual(state["has_session"], "1")
         self.assertEqual(states[0]["time"], "5/30")
         self.assertEqual(float(states[0]["seconds"]), 5 / FPS)
@@ -660,7 +672,8 @@ class Ticket13ContractTest(unittest.TestCase):
         text = text_of(proc)
         self.assertIn("key widgets=15/15", text)
         self.assertIn("mmdm_timeline", text)
-        self.assertTrue(all(n in text for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "四个菜单按 objectName 都在（界面文案走语言目录，判据不判措辞）：%s" % text)
+        self.assertTrue(all(n in text for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "all four menu entries are there by objectName (the interface text goes through the language "
+                                                                                                                          "catalog, the criterion does not judge the wording): %s" % text)
 
     def test_window_mode_can_write_a_png_for_the_eyes(self):
         path = os.path.join(TMP, "timeline-window.png")
@@ -669,12 +682,12 @@ class Ticket13ContractTest(unittest.TestCase):
         proc = run_gui("timeline_window", "--model", MODEL, "--motion", MOTION, "--frame", "7",
                        "--shot", path)
         self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertTrue(os.path.isfile(path), "没有产物：%s" % text_of(proc))
+        self.assertTrue(os.path.isfile(path), "no product: %s" % text_of(proc))
         with open(path, "rb") as handle:
             magic = handle.read(8)
         self.assertEqual(magic, b"\x89PNG\r\n\x1a\n")
         width, height = struct.unpack(">II", open(path, "rb").read()[16:24])
-        self.assertEqual((width, height), (1280, 800), "PNG 的宽高必须等于请求的窗口尺寸")
+        self.assertEqual((width, height), (1280, 800), "the width and height of the PNG have to equal the requested window size")
         self.assertIn("[OK] gui screenshot", text_of(proc))
 
 
