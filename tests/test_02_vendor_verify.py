@@ -74,9 +74,9 @@ class VendorScriptsAreInvokedTest(unittest.TestCase):
         proc = run_script(NANOEM)
         out = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, out)
-        self.assertIn("VERDICT : 逐字节一致", out)
-        self.assertIn("[OK] 参考源", out)
-        self.assertIn("files   : archive 校验", out)
+        self.assertIn("VERDICT : byte-for-byte identical", out)
+        self.assertIn("[OK] reference source", out)
+        self.assertIn("files   : archive verified", out)
         self.assertIn("30acffaa29f5d2eb9e997d69418f2e4b97b5894f", out)
 
     def test_bullet_verify_is_green_and_prints_the_measured_sha256(self):
@@ -150,7 +150,7 @@ class VendorScriptsHaveFailingPathsTest(unittest.TestCase):
         out = proc.stdout + proc.stderr
         self.assertNotEqual(proc.returncode, 0, "the pin was changed yet it is still green (then the pin is decoration):\n" + out)
         self.assertIn("[FAIL]", out)
-        self.assertIn("git archive 失败", out)
+        self.assertIn("git archive failed", out)
 
     def test_a_mutated_pin_rejects_the_real_bullet_tarball(self):
         ref = require_or_skip(self, "bullet")
@@ -189,7 +189,7 @@ class VendorScriptsHaveFailingPathsTest(unittest.TestCase):
         out = proc.stdout + proc.stderr
         self.assertNotEqual(proc.returncode, 0, "one byte was changed yet it is still green:\n" + out)
         self.assertIn("DIFFER  vendor/nanoem/nanoem.h", out)
-        self.assertIn("VERDICT : 有 1 处不一致", out)
+        self.assertIn("VERDICT : 1 mismatch(es)", out)
 
 
 class VendorLocatorSkipContractTest(unittest.TestCase):
