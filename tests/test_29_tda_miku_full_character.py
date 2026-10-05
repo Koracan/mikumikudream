@@ -95,8 +95,8 @@ class TheModelIsRequiredNotSkippedTest(unittest.TestCase):
                     gt.require_miku(anchor=tmp_path("empty-anchor"))
             message = str(ctx.exception)
             self.assertIn(gt.MIKU_DOWNLOAD_URL, message)
-            self.assertIn("怎么补", message)
-            self.assertIn("为什么它不在仓库里", message)
+            self.assertIn("how to complete it", message)
+            self.assertIn("why it is not in the repository", message)
             self.assertGreaterEqual(message.count("->"), 1, "必须列出找过的候选")
             self.assertIn("miku.pmx", message)
         finally:

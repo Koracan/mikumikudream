@@ -222,7 +222,7 @@ class VendorLocatorSkipContractTest(unittest.TestCase):
             with self.assertRaises(vendor_refs.VendorRefBroken) as caught:
                 vendor_refs.require("nanoem")
             text = str(caught.exception)
-        self.assertIn("没有这一份参考源", text)
+        self.assertIn("does not hold that reference source", text)
         self.assertIn("mise run fetch_vendor_refs", text)
 
     def test_pointing_at_the_real_vendor_root_is_green(self):

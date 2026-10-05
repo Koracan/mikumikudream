@@ -245,9 +245,9 @@ class TheStandardMotionIsRequiredNotSkippedTest(unittest.TestCase):
         self.assertIn("explicitly given but not there", message)
         self.assertIn(gt.LAMB_DOWNLOAD_URL, message, "红的话里必须有下载入口")
         self.assertIn(gt.LAMB_PASSWORD_URL, message, "红的话里必须有**密码所在的那条视频**")
-        self.assertIn("怎么补", message)
-        self.assertIn("为什么不像别的资产那样 skip", message)
-        self.assertIn("->", message, "必须列出找过的候选")
+        self.assertIn("how to complete it", message)
+        self.assertIn("why it does not skip like the other assets", message)
+        self.assertIn("->", message, "it has to list the candidates searched")
 
     def test_explicit_directory_that_is_wrong_turns_red_and_does_not_fall_through(self):
         empty = tempfile.mkdtemp(prefix="t50-lamb-empty-")
@@ -274,8 +274,8 @@ class TheStandardMotionIsRequiredNotSkippedTest(unittest.TestCase):
         message = str(caught.exception)
         self.assertIn(gt.LAMB_DOWNLOAD_URL, message)
         self.assertIn(gt.LAMB_PASSWORD_URL, message)
-        self.assertIn("怎么补", message)
-        self.assertIn("为什么不像别的资产那样 skip", message)
+        self.assertIn("how to complete it", message)
+        self.assertIn("why it does not skip like the other assets", message)
         self.assertIn("lamb-long.vmd", message)
         self.assertGreaterEqual(message.count("->"), 1, "必须列出找过的候选")
         for _label, path in candidates:
@@ -329,8 +329,8 @@ class TheMissingWitnessSimulationIsRedTest(unittest.TestCase):
         self.assertIn("RequiredAssetMissing", output, "红的类型必须是 RequiredAssetMissing：\n" + output)
         self.assertIn(gt.LAMB_DOWNLOAD_URL, output, "红的话里必须有下载入口：\n" + output)
         self.assertIn(gt.LAMB_PASSWORD_URL, output, "红的话里必须有**密码所在的那条视频**：\n" + output)
-        self.assertIn("怎么补", output, "红的话里必须给出怎么补：\n" + output)
-        self.assertIn("为什么不像别的资产那样 skip", output, "红的话里必须说明它为什么不 skip：\n" + output)
+        self.assertIn("how to complete it", output, "the red has to say how to complete it:\n" + output)
+        self.assertIn("why it does not skip like the other assets", output, "the red has to say why it does not skip:\n" + output)
         self.assertIn(bogus, output, "红的话里必须点名那个显式指定的路径：\n" + output)
         self.assertGreaterEqual(output.count("->"), len(candidates),
                                 "候选表要逐条齐全（%d 条）：\n%s" % (len(candidates), output))

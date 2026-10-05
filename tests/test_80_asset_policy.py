@@ -184,7 +184,7 @@ class AssetPolicyTest(unittest.TestCase):
             self.assertIn(MISSING_MIKU, text, "%s 的理由没有点名那个路径：\n%s" % (module, text))
             self.assertIn("candidates searched (in lookup order)", text, "%s 的理由没有全部候选：\n%s" % (module, text))
             self.assertIn(gt.MIKU_DOWNLOAD_URL, text, "%s 的理由没有取回入口：\n%s" % (module, text))
-            self.assertIn("显式指定却不在", text, "%s 的理由没有说清是哪一种缺失：\n%s" % (module, text))
+            self.assertIn("explicitly given but not there", text, "%s 的理由没有说清是哪一种缺失：\n%s" % (module, text))
         print("[T80] 显式覆写缺失：%s" % "；".join("%s rc=%d" % (m, results[m]) for m in sorted(results)))
 
     def test_a_missing_lamb_makes_its_consumers_red_with_their_retrieval_path(self):
@@ -214,7 +214,7 @@ class AssetPolicyTest(unittest.TestCase):
             self.assertNotEqual(0, proc.returncode,
                                 "%s：整台机器没有 .dsh/ 时它没有报红：\n%s" % (module, text[-1200:]))
             self.assertIn(gt.MIKU_DOWNLOAD_URL, text, "%s 的理由没有取回入口：\n%s" % (module, text[-1200:]))
-            self.assertIn("为什么不像别的资产那样 skip", text, "%s 的理由没有说清为什么不 skip" % module)
+            self.assertIn("why it does not skip like the other assets", text, "%s 的理由没有说清为什么不 skip" % module)
             print("[T80] 干净克隆：%s rc=%d" % (module, proc.returncode))
         self.assertEqual([], skipped, "这些模块在自动缺失时 skip 了（policy 说模型缺要报红）：%r" % skipped)
 
@@ -231,12 +231,12 @@ class AssetPolicyTest(unittest.TestCase):
             t76.SCENE_MOTION = original
         reason = str(ctx.exception)
         self.assertIn("bow-vmd-that-is-not-there.vmd", reason, reason)
-        self.assertIn("没有下载源", reason, "skip 理由必须说清这份文件没有下载源：\n%s" % reason)
+        self.assertIn("no download source", reason, "the skip reason has to say that this file has no download source:\n%s" % reason)
         self.assertIn("candidates searched (in lookup order)", reason, "skip 理由必须给全部候选：\n%s" % reason)
         self.assertIn("(missing)", reason, "skip 理由里的候选必须标出存在与否：\n%s" % reason)
         self.assertIn("recipe", reason, "skip 理由必须给出可复跑的 recipe：\n%s" % reason)
         self.assertIn("chain-mode2-hang", reason, "skip 理由必须点明还有一条不依赖 .dsh/ 的样机臂：\n%s" % reason)
-        self.assertIn("模型那一半在", reason, "skip 理由必须说清模型那一半已经过了 policy 那一关：\n%s" % reason)
+        self.assertIn("the model half is here", reason, "skip 理由必须说清模型那一半已经过了 policy 那一关：\n%s" % reason)
         print("[T80] 只有一次性现场缺：一条响亮 skip，理由 %d 字" % len(reason))
 
         # 剩下的模块不读那份文件（它们不可能被这一条影响）：清单两向对账

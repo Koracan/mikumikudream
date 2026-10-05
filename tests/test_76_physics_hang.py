@@ -417,7 +417,7 @@ def motion_site(anchor=ROOT):
     override = motion_override()
     candidates = dsh_root.candidates(SCENE_MOTION, anchor=anchor, override=override,
                                      main=(main_root, main_why))
-    report = ("  动作 %s 的候选（按查找顺序）：%s%s"
+    report = ("  candidates searched (in lookup order) for the motion %s: %s%s"
               % ("/".join(SCENE_MOTION), dsh_root.render(candidates, exists=os.path.isfile),
                  dsh_root.main_note(main_why)))
     picked = None
@@ -456,26 +456,26 @@ def require_scene(anchor=ROOT):
     actual_model = sha256_of(model)
     if actual_model != MODEL_SHA256:
         raise AssertionError(
-            "模型不是票面现场那一份（现场身份要钉住：判据的数只在这一份现场上有意义）\n"
-            "  文件：%s\n  期望：%s\n  实际：%s\n%s" % (model, MODEL_SHA256, actual_model, retrieval_help()))
+            "the model is not the one from the ticket scene (the scene identity has to be pinned: the numbers of this criterion only mean something on that one scene)\n"
+            "  file: %s\n  expected: %s\n  actual: %s\n%s" % (model, MODEL_SHA256, actual_model, retrieval_help()))
     motion, override, report = motion_site(anchor)
     if override is not None and motion is None:
         raise AssertionError(
-            "%s 显式指向的那份文件不存在（显式指定却不在 = 环境坏了，不是「现场没有」；"
-            "而且显式指定**不回落到自动候选**）：\n%s\n%s" % (override[0], report, retrieval_help()))
+            "the file %s points at explicitly does not exist (explicitly given but not there = a broken environment, not an absent scene; "
+            "and an explicit value **does not fall back to an automatic candidate**):\n%s\n%s" % (override[0], report, retrieval_help()))
     if motion is None:
         raise unittest.SkipTest(
-            "physics-hang 现场里的那一份**动作**不在这台机器上（模型那一半在：%s）。\n"
-            "  缺的是：<repo>/%s（一次性的票面现场，**没有下载源**）\n%s\n%s\n"
-            "  为什么这条可以 skip：它是本模块自己的一次性现场文件，不是 policy 资产 —— 模型那一半"
-            "已经按 policy 过了那一关；而且本模块的样机臂"
-            "（assets/fixtures/chain-mode2-hang，随代码生成、不依赖 .dsh/）仍在同一棵树上跑，"
-            "所以这一条 skip 不会让整条判据变静音。"
+            "the **motion** of the physics-hang scene is not on this machine (the model half is here: %s).\n"
+            "  what is missing: <repo>/%s (a one-off ticket scene with **no download source**)\n%s\n%s\n"
+            "  why this one may skip: it is this module own one-off scene file, not a policy asset -- the model half "
+            "has already cleared the policy gate; and the sample-model arm of this module "
+            "(assets/fixtures/chain-mode2-hang, generated with the code and not depending on .dsh/) still runs on the same tree, "
+            "so this one skip will not mute the whole criterion."
             % (model, "/".join((".dsh",) + SCENE_MOTION), report, retrieval_help()))
     actual_motion = sha256_of(motion)
     if actual_motion != MOTION_SHA256:
         raise AssertionError(
-            "动作不是票面现场那一份（现场身份要钉住）\n  文件：%s\n  期望：%s\n  实际：%s\n%s\n%s"
+            "the motion is not the one from the ticket scene (the scene identity has to be pinned)\n  file: %s\n  expected: %s\n  actual: %s\n%s\n%s"
             % (motion, MOTION_SHA256, actual_motion, report, retrieval_help()))
     return model, motion
 

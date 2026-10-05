@@ -152,7 +152,7 @@ class SkipVersusRedTest(unittest.TestCase):
                                  ("collect2", "ikoff-nocam", "ikoff-nocam.vmd")):
                     with self.assertRaises(gt.GroundTruthBroken) as caught:
                         gt.require(*relative)
-                    self.assertIn("但这次要用的文件不在", str(caught.exception))
+                    self.assertIn("but the file this run needs is not", str(caught.exception))
 
     def test_pointing_at_the_real_site_is_green(self):
         resolved = gt.site(gt.REPO_ROOT)
