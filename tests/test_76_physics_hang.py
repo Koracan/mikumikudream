@@ -755,7 +755,7 @@ class RealAssetHangTest(unittest.TestCase):
         hair = [chain for chain in self.judged_chains()
                 if len(chain["members"]) >= LONG_CHAIN_BONES
                 and chain["stiffness"] is not None and chain["stiffness"] > FREE_ANGULAR_STIFFNESS]
-        self.assertTrue(hair, "there is no "angular spring not free" chain among the long chains -- that rule is empty")
+        self.assertTrue(hair, "there is no angular-spring-not-free chain among the long chains -- that rule is empty")
         bad = []
         for chain in hair:
             indices = tail_of(chain, HAIR_TAIL_BONES)

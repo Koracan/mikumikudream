@@ -214,8 +214,8 @@ class SiteMarkerJudgesTheSiteNotTheDshDirTest(unittest.TestCase):
                              "premise: .dsh/ground is not there (that is the normal state after a clean-up)`.dsh/ground` 不在（这就是清场后的常态）")
             with env(gt.GROUND_DIR_ENV, None):
                 self.assertIsNone(site_marker(anchor),
-                                  "`.dsh/` 在而 `.dsh/ground` 不在 ⇒ 真值现场不在本机 ⇒ 标记必须不成立"
-                                  "（否则常态化清场会被这条守卫打红）")
+                                  "`.dsh/` is there and `.dsh/ground` is not => the ground-truth site is not on this machine => the flag must not hold"
+                                  "(otherwise the routine clean-up would make this guard go red)")
 
     def test_an_explicit_ground_dir_keeps_the_marker_present_even_when_it_is_empty(self):
         with tempfile.TemporaryDirectory() as empty:
