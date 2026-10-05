@@ -31,6 +31,7 @@ if HERE not in sys.path:
 
 from test_28_gui_screenshot import png_ihdr  # noqa: E402
 from test_59_window_wiring import run_raw as run_gui  # noqa: E402
+from run_all import block  # noqa: E402 —— 块声明的唯一入口（ADR-0027：声明住在模块源码里，runner 不带名单表）
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 TMP = os.path.join(ROOT, "build", "test-tmp", "t87-gui-entries")
@@ -296,9 +297,32 @@ def rm(path):
 
 PRODUCT_PARAMETERS = ("output", "shot", "shot-before")
 
+#   这些样本值指向**本模块自己的产物路径**（工程文件 / 运动 / 约束图回写 / 脚本）。本模块在文件末尾
+#   声明了四块，四块各起一个进程、并行跑 —— **同一个路径被两块同时写**就是划块唯一要人负责的那条性质
+#   （产物路径相交 / 共享可变状态）被破坏，代价是互踩（一份半写的文件、一次读失败、一次判红）。
+#   所以每个吃文件的样本值都按**吃它的那条用例的 tag** 取一份：不相交这件事由路径本身保证，
+#   而不是靠人记得哪两条用例不撞。资产夹具（model / motion / camera）与"一个参数不是文件"的那几项
+#   原样共用 —— 它们是只读输入，两块读同一个文件不构成互踩。
+FILE_SAMPLE_PARAMS = ("script", "ik-graph", "project-save", "project-write-motion",
+                      "project-write-graph", "ik-graph-out")
 
-def run_entry_with_declared(name, params, product):
+#: 本进程里已经真造过的那几份约束图（一个用例内顺序跑，造一次就够）。
+_DERIVED_GRAPHS = set()
+
+
+def sample_value(param, tag):
+    """参数 param 在**带 tag 的那条用例**里的样本值：吃文件的那几个按 tag 分开，其余原样。"""
+    value = SAMPLE_VALUES[param]
+    if param not in FILE_SAMPLE_PARAMS:
+        return value
+    return tmp_path("%s-%s" % (tag, os.path.basename(value)))
+
+
+def run_entry_with_declared(name, params, product, tag):
     """按**它自己声明的参数**跑那条路（少给一个必填参数是另一个读数，下面单独判）。
+
+    tag 是**调用它的那条用例**：凡是要落产物的样本路径都按它分开（见 FILE_SAMPLE_PARAMS 那段），
+    所以并行跑的两块不会写到同一条路径上。
 
     两类参数不走这一条判据，逐类点名为什么：
       * 「要真窗口」的那几条（NEEDS_A_REAL_WINDOW）：无头下带着它跑是一次点名拒绝，不是参数表不对。
@@ -307,6 +331,9 @@ def run_entry_with_declared(name, params, product):
     开关型参数（FLAG_PARAMETERS）只给名字，不给值。
     """
     skip = set(NEEDS_A_REAL_WINDOW.get(name, ()))
+    if "ik-graph" in params:
+        #   会话要真读那份约束图才跑得起来，而它落到这条用例自己的路径上，所以先真造一份。
+        derived_graph_for(tag)
     argv = [name]
     for param in params:
         if param in skip or param in NOT_TOGETHER_WITH:
@@ -319,6 +346,8 @@ def run_entry_with_declared(name, params, product):
             value = overrides[param]
         elif param in PRODUCT_PARAMETERS:
             value = product
+        elif param in FILE_SAMPLE_PARAMS:
+            value = sample_value(param, tag)
         else:
             value = SAMPLE_VALUES[param]
         argv += ["--" + param, value]
@@ -346,6 +375,19 @@ def derived_graph(path):
     return path
 
 
+def derived_graph_for(tag):
+    """**这一条用例**自己那份约束图（真的由命令行那份实现造出来，不是一句文件名）。
+
+    按 tag 分开：并行的块各造各的那一份（造出来之后只被读，所以同一条用例内共用一份就够）——
+    这就是"这些用例的产物路径不相交"里唯一一份**被造出来**的东西。
+    """
+    path = sample_value("ik-graph", tag)
+    if path not in _DERIVED_GRAPHS:
+        derived_graph(path)
+        _DERIVED_GRAPHS.add(path)
+    return path
+
+
 def declared_legacy_flags(path=DECLARATION):
     """那几条入口自己声明的旧拼写（读声明表，不是扫源码里的引号）。
     """
@@ -354,10 +396,11 @@ def declared_legacy_flags(path=DECLARATION):
 
 
 def setUpModule():
-    #   那份约束图是"一次给全"那一臂的材料：会话要真读它，所以它由命令行那份实现真造一份，
-    #   整个模块只造一次。
+    #   那份约束图是"一次给全"那一臂的材料：会话要真读它，所以它由命令行那份实现真造一份 ——
+    #   而它**按吃它的那条用例的 tag 各造各的**（derived_graph_for）：四块并行跑，同一条路径被两
+    #   块写就是"产物路径不相交"破了。所以这里只把临时目录准备好，造图由用例自己那一处触发，
+    #   一个进程里造一次（每个块一个进程 ⇒ 每块造它真正要用到的那几份）。
     os.makedirs(TMP, exist_ok=True)
-    derived_graph(SAMPLE_VALUES["ik-graph"])
 
 
 def verbatim_version(stdout):
@@ -497,9 +540,12 @@ class TheInternalEntriesAreCallableButNotListedTest(unittest.TestCase):
 
     def test_each_internal_entry_still_runs_and_refuses_what_it_does_not_declare(self):
         for name, params in self.internal:
-            product = tmp_path("internal-%s.png" % name)
+            #   tag = 这一条用例 + 那个入口：凡是要落产物的路径都从这里长出来，于是同一条命令行
+            #   的产物路径是它自己的，与另外三条并行跑的用例不相交。
+            tag = "internal-%s" % name
+            product = tmp_path("%s.png" % tag)
             rm(product)
-            ran = run_entry_with_declared(name, params, product)
+            ran = run_entry_with_declared(name, params, product, tag)
             self.assertEqual(ran.returncode, 0,
                              "the internal entry %r must still be callable (the acceptance instrument relies on it): %s"
                              % (name, text_of(ran)))
@@ -598,9 +644,10 @@ class TheEntryParameterTableIsTwoWayTest(unittest.TestCase):
                 continue
             with self.subTest(entry=name):
                 os.makedirs(TMP, exist_ok=True)
-                product = tmp_path("runs-%s.png" % name)
+                tag = "declared-run-%s" % name
+                product = tmp_path("%s.png" % tag)
                 rm(product)
-                proc = run_entry_with_declared(name, params, product)
+                proc = run_entry_with_declared(name, params, product, tag)
                 blob = text_of(proc)
                 self.assertEqual(proc.returncode, 0,
                                  "%r cannot run with the full set of parameters it declares itself (the entries"
@@ -635,11 +682,12 @@ class TheEntryParameterTableIsTwoWayTest(unittest.TestCase):
         for name in sorted(EXPECTED_RUN_EXIT):
             with self.subTest(entry=name):
                 self.assertIn(name, declared, "the entry %r that needs a real window is not in the declaration table" % name)
-                product = tmp_path("real-window-%s.png" % name)
+                tag = "real-window-%s" % name
+                product = tmp_path("%s.png" % tag)
                 leftovers = [product, product + ".shot.png", product + ".shot-before.png"]
                 for path in leftovers:
                     rm(path)
-                proc = run_entry_with_declared(name, declared[name], product)
+                proc = run_entry_with_declared(name, declared[name], product, tag)
                 blob = text_of(proc)
                 self.assertEqual(proc.returncode, EXPECTED_RUN_EXIT[name],
                                  "the exit code of %r headless is not the one it should have: %s" % (name, blob))
@@ -857,13 +905,17 @@ class TheRealWindowParametersAreStillCollectedTest(unittest.TestCase):
                              "the entry %r does not declare %s" % (name, wanted))
             for param in wanted:
                 with self.subTest(entry=name, parameter=param):
-                    product = tmp_path("real-window-%s-%s.png" % (name, param))
+                    #   tag 与别的三块不相交（这条命令行落产物时用的是它）。
+                    tag = "real-window-param-%s-%s" % (name, param)
+                    product = tmp_path("%s.png" % tag)
                     rm(product)
+                    if "ik-graph" in params:
+                        derived_graph_for(tag)
                     argv = [name]
                     for other in params:
                         if other == param:
                             continue
-                        argv += ["--" + other, SAMPLE_VALUES[other]]
+                        argv += ["--" + other, sample_value(other, tag)]
                     argv += ["--" + param, product]
                     proc = run_gui(*argv)
                     blob = text_of(proc)
@@ -936,5 +988,120 @@ class TheInjectionVerbsLiveBehindAnInternalEntryTest(unittest.TestCase):
 
 
 
+# BLOCK-MODULE: block_partition
+
+
+def block_partition():
+    """本模块的 35 条用例划成四块：拒绝臂 / 照着声明真跑 / 要真窗口不留产物 / 其余。
+
+    这份声明只说**独立性**（哪些用例可以重叠），不说调度 —— 块数固定是四、不跟随 -j，什么时候
+    起几个进程仍然归 runner（ADR-0027）。它必须**纯且廉价**：它跑在规划阶段，一个进程也不起、
+    一个文件也不写，所以这里只有**方法对象引用**（不是手打的用例名名册：改名会在这里当场炸）与
+    每块一条理由。父进程校验并点名：并集 = 这个模块的全部用例 / 两两不相交 / 理由非空 /
+    块名非空且唯一。
+    """
+    return (
+        block("refusals",
+              "拒绝臂：15 个入口 x 36 个它没声明的名字 = 425 次**彼此独立**的解析期拒绝，每一次都是"
+              " 自己的一次进程启动与一个自己判的退出码。它是本模块里唯一的**单次不可再分的固定成本**，"
+              " 所以按粒度政策它**允许超单块目标**：来源就是那 425 次真的进程启动（每次 ~143ms），"
+              " 实测把它再拆成多片对整跑墙钟零到负收益、还多付 worker 开销（spec 的 Further Notes"
+              " 记着那次读数，Out of Scope 明文记着「不把这条臂拆成多条用例」），写清来源比假装"
+              " 它不存在有用。产物路径：这一块里每条命令行只可能写它自己那个"
+              " refused-<入口>-<参数>.png（判据要求它**根本不存在**），与另外三块互不相交。",
+              TheEntryParameterTableIsTwoWayTest
+              .test_a_parameter_the_entry_does_not_declare_is_refused_with_its_name),
+
+        block("declared-runs",
+              "照着声明真跑：这一条把每个入口按**它自己声明的全部参数**真跑一遍（票 02 把两个要真窗口"
+              " 的入口摘掉之后，这里逐条判的入口与那一块逐条判的那些互不相交）。它跑的命令行与"
+              " 另外三块跑的那些**逐字不同**，所以三块可以重叠。产物路径：runs 那一份与这一条用例"
+              " 自己带 tag 的样本文件（约束图 / 工程 / 运动 / 约束图回写 / 脚本）——与另外三块"
+              " 产物路径不相交、不共享可变状态。",
+              TheEntryParameterTableIsTwoWayTest.test_the_declared_parameters_really_run_the_entry),
+
+        block("real-window-no-products",
+              "要真窗口不留产物：无头下 viewport_render / gizmo_window 判否时必须**一件产物都不留**"
+              "（一张「看着像成功」的图比一个非零码坏得多），而 EXPECTED_RUN_EXIT 那张表就是本模块"
+              " 「谁归谁判」的分工表：表里的入口由这一块判，不在表里的归 declared-runs。票 01 的"
+              " 提前判否之后这一块只剩秒级，所以**不再**往里拆第二块（spec Out of Scope）。产物路径："
+              " real-window-<入口>.png 连同它的 .shot.png / .shot-before.png，与另外三块"
+              " 产物路径不相交、不共享可变状态。",
+              TheEntryParameterTableIsTwoWayTest
+              .test_an_entry_that_needs_a_real_window_writes_nothing_when_it_refuses),
+
+        block("everything-else",
+              "其余三十几条：两段式帮助的渲染、可见/内部划分、内部入口仍可调用、新旧拼写是同一份"
+              " 实现、默认值、三条反证、协议注入动词只在内部入口 —— 它们彼此独立的读数，共享的只是"
+              " **一个进程**（同块必须共享的那些）。产物路径：这一块里会落产物的那几条各写各的"
+              " （internal-<入口>.png / default-size.png / same-path.png / old-spelling.png /"
+              " real-window-param-window_probe-shot.png，以及带 tag 的样本文件），这些用例的产物路径"
+              " 不相交、不共享可变状态。",
+              #   块内**按 unittest 的收集顺序**写（类名字母序、类内方法名字母序）：runner 逐字比
+              #   「worker 交回的用例名单」与「父进程计划里这一块的名单」，顺序不同也会被判成
+              #   「跑错了块」。所以这一段的顺序不是排版，是契约的一部分（改名仍会当场炸）。
+              TheEntryAndTheOldSpellingAreOneImplementationTest
+              .test_a_one_character_drift_between_the_two_spellings_would_be_red,
+              TheEntryAndTheOldSpellingAreOneImplementationTest
+              .test_each_entry_runs_and_the_old_spelling_says_the_same_thing,
+              TheEntryAndTheOldSpellingAreOneImplementationTest
+              .test_the_screenshot_entry_and_the_old_screenshot_flag_are_one_implementation,
+              TheEntryAndTheOldSpellingAreOneImplementationTest
+              .test_the_version_entry_reports_the_facts_the_two_programs_share,
+
+              TheEntryListIsTheDeclaredVisibleSetTest
+              .test_dropping_one_entry_from_the_list_is_red_and_names_it,
+              TheEntryListIsTheDeclaredVisibleSetTest
+              .test_every_listed_entry_renders_its_own_parameter_table,
+              TheEntryListIsTheDeclaredVisibleSetTest
+              .test_one_line_per_entry_and_each_line_carries_one_sentence,
+              TheEntryListIsTheDeclaredVisibleSetTest
+              .test_the_declared_visibility_partition_is_the_contracted_one,
+              TheEntryListIsTheDeclaredVisibleSetTest.test_the_help_run_itself_is_green,
+              TheEntryListIsTheDeclaredVisibleSetTest.test_the_list_is_exactly_the_declared_visible_set,
+              TheEntryListIsTheDeclaredVisibleSetTest.test_the_reading_is_not_vacuous,
+
+              TheEntryParameterTableIsTwoWayTest
+              .test_both_spellings_of_the_second_stage_render_the_same_text,
+              TheEntryParameterTableIsTwoWayTest
+              .test_dropping_one_parameter_from_the_rendered_table_is_red_and_names_it,
+              TheEntryParameterTableIsTwoWayTest.test_every_declared_parameter_has_a_sample_value_here,
+              TheEntryParameterTableIsTwoWayTest
+              .test_inventing_one_parameter_in_the_rendered_table_is_red_and_names_it,
+              TheEntryParameterTableIsTwoWayTest.test_leaving_a_parameter_out_uses_the_declared_default,
+              TheEntryParameterTableIsTwoWayTest
+              .test_the_rendered_set_equals_the_declared_set_for_every_entry,
+
+              TheInjectionVerbsLiveBehindAnInternalEntryTest
+              .test_no_injection_verb_is_in_any_visible_entry_help,
+              TheInjectionVerbsLiveBehindAnInternalEntryTest
+              .test_no_injection_verb_is_in_the_user_facing_help,
+              TheInjectionVerbsLiveBehindAnInternalEntryTest
+              .test_the_owning_internal_entry_documents_its_own_grammar,
+              TheInjectionVerbsLiveBehindAnInternalEntryTest.test_the_reading_is_not_vacuous,
+              TheInjectionVerbsLiveBehindAnInternalEntryTest
+              .test_the_verifying_entry_is_declared_internal,
+
+              TheInternalEntriesAreCallableButNotListedTest
+              .test_each_internal_entry_still_renders_its_own_parameter_table,
+              TheInternalEntriesAreCallableButNotListedTest
+              .test_each_internal_entry_still_runs_and_refuses_what_it_does_not_declare,
+              TheInternalEntriesAreCallableButNotListedTest.test_no_internal_entry_is_in_the_list,
+              TheInternalEntriesAreCallableButNotListedTest
+              .test_there_is_at_least_one_internal_entry_to_judge,
+
+              TheOldFormsKeepWorkingTest.test_a_name_that_is_no_entry_is_refused_by_name,
+              TheOldFormsKeepWorkingTest.test_help_still_refuses_a_surplus_argument_with_exit_two,
+              TheOldFormsKeepWorkingTest.test_the_four_old_spellings_still_run,
+              TheOldFormsKeepWorkingTest.test_the_short_spellings_still_run,
+
+              TheRealWindowParametersAreStillCollectedTest
+              .test_the_parameter_is_collected_and_the_run_refuses_it_by_name,
+              TheRealWindowParametersAreStillCollectedTest
+              .test_the_table_of_real_window_parameters_matches_the_declarations),
+    )
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
