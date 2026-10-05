@@ -84,7 +84,7 @@ class WindowTest(unittest.TestCase):
                             "same input, window the only difference: the measured value of the criterion has to differ")
         flipped = [ident for ident in self.verdicts(self.default)
                    if self.verdicts(self.default)[ident] != self.verdicts(self.zero)[ident]]
-        self.assertTrue(flipped, "至少有一条判据的判定应当随窗口翻转：%r vs %r"
+        self.assertTrue(flipped, "at least one criterion verdict has to flip with the window: %r vs %r"
                         % (self.verdicts(self.default), self.verdicts(self.zero)))
         self.assertEqual(self.verdicts(self.zero)["dominant_frequency"], "FAIL")
         self.assertEqual(self.verdicts(self.default)["dominant_frequency"], "PASS")

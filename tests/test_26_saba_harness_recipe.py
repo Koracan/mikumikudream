@@ -40,14 +40,14 @@ class SabaRecipeIsInGitTest(unittest.TestCase):
     def test_every_recipe_file_exists_and_is_tracked(self):
         for name in RECIPE_FILES:
             path = os.path.join(RECIPE, name)
-            self.assertTrue(os.path.isfile(path), "配方文件不在盘上：%s" % path)
+            self.assertTrue(os.path.isfile(path), "the recipe file is not on disk: %s" % path)
             self.assertTrue(tracked(path),
-                            "%s 在盘上但**没有被 git 跟踪** —— 配方必须进版本库，否则删掉就没法重建" % path)
+                            "%s is on disk but **not tracked by git** -- the recipe has to live in the repository, otherwise deleting it makes it unrebuildable" % path)
 
     def test_the_verifier_and_the_task_are_tracked_too(self):
         for path in (VERIFY, TASK):
-            self.assertTrue(os.path.isfile(path), "不在盘上：%s" % path)
-            self.assertTrue(tracked(path), "没有被 git 跟踪：%s" % path)
+            self.assertTrue(os.path.isfile(path), "not on disk: %s" % path)
+            self.assertTrue(tracked(path), "not tracked by git: %s" % path)
 
 
 class SabaFetchChainTest(unittest.TestCase):
@@ -104,15 +104,15 @@ class SabaDeployedHarnessTest(unittest.TestCase):
                                    stderr=subprocess.STDOUT)
             clean_out = clean.stdout.decode("utf-8", "replace")
             self.assertEqual(0, clean.returncode,
-                             "沙箱前提不成立（干净副本就该绿）：" + clean_out)
+                             "the sandbox premise does not hold (the clean copy has to be green): " + clean_out)
             with open(os.path.join(harness, "saba_dump.cpp"), "ab") as handle:
                 handle.write(b"\n// tampered\n")
             dirty = subprocess.run([PY, VERIFY], cwd=ROOT, env=env, stdout=subprocess.PIPE,
                                    stderr=subprocess.STDOUT)
             dirty_out = dirty.stdout.decode("utf-8", "replace")
             self.assertNotEqual(0, dirty.returncode,
-                                "改了一个字节却没红 —— 这条校验是空的：\n" + dirty_out)
-            self.assertIn("saba_dump.cpp", dirty_out, "红的时候必须点名是哪个文件：\n" + dirty_out)
+                                "changing one byte did not turn it red -- this check is vacuous:\n" + dirty_out)
+            self.assertIn("saba_dump.cpp", dirty_out, "when it turns red it has to name which file it is:\n" + dirty_out)
 
     def test_an_explicit_but_broken_vendor_root_is_red_not_skipped(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -124,7 +124,7 @@ class SabaDeployedHarnessTest(unittest.TestCase):
                  "vendor_refs.require(\"saba-harness\")" % TOOLS],
                 cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             out = proc.stdout.decode("utf-8", "replace")
-            self.assertNotEqual(0, proc.returncode, "显式指定却缺必须是红：\n" + out)
+            self.assertNotEqual(0, proc.returncode, "an explicitly given root that is missing has to be red:\n" + out)
             self.assertIn("VendorRefBroken", out)
 
 

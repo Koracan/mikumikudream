@@ -60,8 +60,8 @@ def reds(case, bad, needle, rel):
     """The red has to be there, and it has to name both the literal and the file."""
     case.assertTrue(bad, "this one did not go red: the criterion no longer judges this")
     joined = "\n".join(bad)
-    case.assertIn(needle, joined, "红里必须点名 %r：\n%s" % (needle, joined))
-    case.assertIn(rel, joined, "红里必须点名文件 %s：\n%s" % (rel, joined))
+    case.assertIn(needle, joined, "the red has to name %r:\n%s" % (needle, joined))
+    case.assertIn(rel, joined, "the red has to name the file %s:\n%s" % (rel, joined))
 
 
 def _src_texts():
@@ -84,7 +84,7 @@ class TheScanTest(unittest.TestCase):
 
     def test_a_cjk_literal_is_named_with_its_file_and_its_line(self):
         self.assertEqual([(CLEAN_FILE, 4, "全ての親")], hits_of(CLEAN_FILE, self.SAMPLE),
-                         "扫描器没认出那一条字面量（或把注释里的字读成了字面量）：%s"
+                         "the scanner did not pick up that one literal (or read the characters inside a comment as a literal): %s"
                          % (hits_of(CLEAN_FILE, self.SAMPLE),))
 
     def test_a_chinese_comment_is_not_a_literal(self):
@@ -102,7 +102,7 @@ class TheScanTest(unittest.TestCase):
         for body in ("、", "。", "「", "」", "Ａ", "１", "　", "ー", "〜"):
             sample = "const char *a = \"%s\";\n" % body
             self.assertEqual([("x.cpp", 1, body)], hits_of("x.cpp", sample),
-                             "全角 / 中日韩标点 %r 没被抓住（这条判据只认汉字就太窄了）" % body)
+                             "the full-width form / CJK punctuation %r was not caught (a criterion that only knows hanzi is too narrow)" % body)
 
     def test_a_character_literal_does_not_open_a_string(self):
         """陷阱一：字符字面量里的双引号不是定界符。
@@ -111,13 +111,13 @@ class TheScanTest(unittest.TestCase):
                   'const char *a = "ascii one";\n'
                   'const char *b = "ascii two";\n')
         self.assertEqual([(2, "ascii one"), (3, "ascii two")], lits_of(sample),
-                         "字符字面量里的引号被当成了字符串定界符（读出来的字面量：%s）"
+                         "the quote inside a character literal was taken for the string delimiter (the literals it read: %s)"
                          % (lits_of(sample),))
         # 控制组要贴住真实的数量：这个形状在 src/ 里真的存在，不是靠一段没人写的代码过的
         real = sum(len(QUOTE_CHAR_LITERAL.findall(text)) for _rel, text in _src_texts())
         self.assertGreaterEqual(real, 20,
-                                "src/ 里只剩 %d 处双引号字符字面量了：这一条要么过期，"
-                                "要么扫描器对字符字面量的处理早就坏了" % real)
+                                "only %d double-quote character literals are left in src/: this case is either out of date, "
+                                "or the handling of character literals in the scanner broke long ago" % real)
 
     def test_a_raw_string_is_skipped(self):
         """陷阱一的另一半：R"( ... )" 里的引号与 // 都不是本判据要看的东西。"""
@@ -127,7 +127,7 @@ class TheScanTest(unittest.TestCase):
                   ')hlsl";\n'
                   'const char *ascii = "tint";\n')
         self.assertEqual([], hits_of("x.cpp", sample),
-                         "原始字符串里的中文被当成了普通字面量：%s" % (hits_of("x.cpp", sample),))
+                         "the Chinese inside a raw string was taken for an ordinary literal: %s" % (hits_of("x.cpp", sample),))
         self.assertEqual([("x.cpp", 1, "中文")], hits_of("x.cpp", 'const char *a = "中文";\n'),
                          "the control group does not hold: the same Chinese inside an ordinary literal was not caught")
         self.assertEqual([(5, "tint")], lits_of(sample),
@@ -164,13 +164,13 @@ class TheScanTest(unittest.TestCase):
                   'const char *label = "全ての親";\n')
         registry = [dict(path="x.cpp", kind="fixture-data-name", text="全ての親", count=1)]
         bad, _table = guard.judge(hits_of("x.cpp", sample), registry)
-        self.assertEqual([], bad, "控制组不成立（剥了注释却红了）：\n" + "\n".join(bad))
+        self.assertEqual([], bad, "the control group does not hold (it went red although the comments were stripped):\n" + "\n".join(bad))
 
         bad, _table = guard.judge(hits_of("x.cpp", sample, strip=False), registry)
         reds(self, bad, "[CJK]", "x.cpp")
         joined = "\n".join(bad)
         self.assertIn("后面跟着一句中文", joined,
-                      "红的那一条必须点名从注释里读出来的那条字面量：\n" + joined)
+                      "the red one has to name the literal that was read out of the comment:\n" + joined)
 
     def test_the_verdict_does_not_depend_on_line_endings(self):
         """判的是内容、不是行尾（ADR-0016 那一步的前提）：同一份源码，LF 与 CRLF 两种检出必须给出
@@ -179,7 +179,7 @@ class TheScanTest(unittest.TestCase):
                     "src/io/selftest/pmx_selftest.cpp"):
             body = guard.read_text(os.path.join(ROOT, rel.replace("/", os.sep)))
             self.assertEqual(hits_of(rel, body), hits_of(rel, body.replace("\r\n", "\n")),
-                             "%s：同一份源码换一种行尾就换一份结论" % rel)
+                             "%s: the same source with different line endings gives a different verdict" % rel)
 
 
 class TheAllowlistTest(unittest.TestCase):
@@ -187,8 +187,8 @@ class TheAllowlistTest(unittest.TestCase):
 
     def test_the_real_tree_is_green(self):
         bad, table = guard.problems()
-        self.assertEqual([], bad, "真树上就该绿：\n" + "\n".join(bad))
-        self.assertGreaterEqual(len(table), 590, "只读到 %d 条互异的 CJK 字面量：扫描器漏了" % len(table))
+        self.assertEqual([], bad, "on the real tree it has to be green:\n" + "\n".join(bad))
+        self.assertGreaterEqual(len(table), 590, "only %d distinct CJK literals were read: the scanner is missing some" % len(table))
         self.assertGreaterEqual(len(guard.scan()), 700, "the whole tree reads fewer than 700 entries: the scanner is missing some")
 
     def test_a_chinese_literal_put_back_into_a_real_source_file_is_red_and_names_the_line(self):
@@ -196,8 +196,8 @@ class TheAllowlistTest(unittest.TestCase):
         rel = CLEAN_FILE
         before = guard.read_text(os.path.join(ROOT, rel.replace("/", os.sep)))
         self.assertEqual([], hits_of(rel, before),
-                         "控制组不成立：%s 今天本来就带 CJK 字面量，换个文件注入" % rel)
-        self.assertIn(CLEAN_ANCHOR, before, "反证的锚点不在 %s 里" % rel)
+                         "the control group does not hold: %s carries CJK literals today, inject into another file instead" % rel)
+        self.assertIn(CLEAN_ANCHOR, before, "the counter-evidence anchor is not in %s" % rel)
         line = before.count("\n", 0, before.find(CLEAN_ANCHOR)) + 1
         patched = before.replace(
             CLEAN_ANCHOR,
@@ -205,7 +205,7 @@ class TheAllowlistTest(unittest.TestCase):
         bad, _table = guard.judge(tree_hits_with(rel, patched), guard.load_allowlist())
         reds(self, bad, "这个字面量不该在源码里", rel)
         joined = "\n".join(bad)
-        self.assertIn("%s:%d" % (rel, line + 1), joined, "红里必须点名是**哪一行**：\n" + joined)
+        self.assertIn("%s:%d" % (rel, line + 1), joined, "the red has to name **which line**:\n" + joined)
 
     def test_translating_an_allowlisted_literal_is_red_as_an_empty_entry(self):
         """反证二：把 allowlist 里任意一条字面量翻成英文 ⇒ 那一条变成空条目 ⇒ 红。
@@ -215,21 +215,21 @@ class TheAllowlistTest(unittest.TestCase):
                       if (entry["path"], entry["text"]) == SAMPLE_ENTRY)
         rel, body = victim["path"], victim["text"]
         source = guard.read_text(os.path.join(ROOT, rel.replace("/", os.sep)))
-        self.assertIn('"' + body + '"', source, "%s 里找不到要翻的那一条：%r" % (rel, body))
+        self.assertIn('"' + body + '"', source, "the literal to be translated is not found in %s: %r" % (rel, body))
         translated = source.replace('"' + body + '"', '"all-parent"')
         bad, _table = guard.judge(tree_hits_with(rel, translated), allowlist)
         reds(self, bad, "[EMPTY]", rel)
         joined = "\n".join(bad)
-        self.assertIn(body, joined, "红里必须点名是哪一条被翻走了：\n" + joined)
+        self.assertIn(body, joined, "the red has to name which literal was translated away:\n" + joined)
 
     def test_every_entry_has_a_kind_and_a_reason(self):
         allowlist = guard.load_allowlist()
-        self.assertGreaterEqual(len(allowlist), 590, "清单只剩 %d 条了：它是被谁清空的" % len(allowlist))
+        self.assertGreaterEqual(len(allowlist), 590, "the manifest holds only %d entries: who emptied it?" % len(allowlist))
         for entry in allowlist:
             reason = guard.reason_of(entry)
-            self.assertTrue(reason.strip(), "这一条没有理由（它为什么是数据而不是文本）：%r" % (entry,))
+            self.assertTrue(reason.strip(), "this entry carries no reason (why it is data and not text): %r" % (entry,))
             self.assertIn("data", reason.lower(),
-                          "理由必须说明它为什么是数据而不是文本：%r" % (entry,))
+                          "the reason has to say why it is data and not text: %r" % (entry,))
 
     def test_an_entry_without_a_reason_is_red(self):
         entry = dict(path="x.cpp", kind="a-kind-nobody-wrote-down", text="全ての親", count=1)
@@ -258,32 +258,32 @@ class TheAllowlistTest(unittest.TestCase):
                          "where this category lands has changed: either it became empty (ticket 13 closed it) or the manifest has to follow")
         occurrences = sum(entry.get("count", 1) for entry in entries)
         self.assertEqual(49, occurrences,
-                         "票 20 登记的界面文本是 49 条：实测 %d（票 13 收口后这个数应当变小，"
-                         "那时改的是这一条断言，不是把差额藏起来）" % occurrences)
+                         "ticket 20 registered 49 interface texts: the measurement is %d (after ticket 13 closes this number has to get smaller, "
+                         "and what changes then is this one assertion, not hiding the difference)" % occurrences)
         why = guard.KINDS["gui-widget-copy"]
-        self.assertIn("13", why, "这一类的理由必须点名票 13：%s" % why)
-        self.assertIn("empty", why, "这一类的理由必须写明票 13 收口后它应当变空：%s" % why)
+        self.assertIn("13", why, "the reason of this category has to name ticket 13: %s" % why)
+        self.assertIn("empty", why, "the reason of this category has to state that it becomes empty once ticket 13 closes: %s" % why)
 
         # 双向那一半对这一类一样生效：把其中一条翻成英文（清单不动）⇒ 它变成空条目 ⇒ 红
         victim = entries[0]
         rel, body = victim["path"], victim["text"]
         source = guard.read_text(os.path.join(ROOT, rel.replace("/", os.sep)))
-        self.assertIn('"' + body + '"', source, "%s 里找不到要翻的那一条：%r" % (rel, body))
+        self.assertIn('"' + body + '"', source, "the literal to be translated is not found in %s: %r" % (rel, body))
         translated = source.replace('"' + body + '"', '"translated"')
         bad, _table = guard.judge(tree_hits_with(rel, translated), allowlist)
         reds(self, bad, "[EMPTY]", rel)
-        self.assertIn(body, "\n".join(bad), "红里必须点名是哪一条：\n" + "\n".join(bad))
+        self.assertIn(body, "\n".join(bad), "the red has to name which one:\n" + "\n".join(bad))
 
     def test_the_scan_reached_every_source_file(self):
         files = guard.source_files()
-        self.assertGreaterEqual(len(files), 150, "只扫到 %d 个 src/** 文件" % len(files))
+        self.assertGreaterEqual(len(files), 150, "only %d src/** files were scanned" % len(files))
         for rel in ("src/fixtures/fixture_specs.cpp", "src/gui/app_session.cpp",
                     "src/io/selftest/pmx_selftest.cpp", "src/report/h1.cpp",
                     "src/bake/bake_operator.cpp", "src/eval/vmd_draft.h"):
             self.assertTrue(os.path.isfile(os.path.join(ROOT, rel.replace("/", os.sep))),
-                            "%s 不存在：扫描器的样例路径过期了" % rel)
+                            "%s does not exist: the sample path of the scanner is out of date" % rel)
         hits = guard.scan()
-        self.assertGreaterEqual(len(hits), 700, "全树只读到 %d 条 CJK 字面量" % len(hits))
+        self.assertGreaterEqual(len(hits), 700, "the whole tree reads only %d CJK literals" % len(hits))
         covered = {entry["path"] for entry in guard.load_allowlist()}
         self.assertEqual(sorted({hit[0] for hit in hits}), sorted(covered),
                          "the set of files carrying CJK literals differs from the set of paths in the manifest")

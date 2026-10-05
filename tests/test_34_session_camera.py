@@ -24,8 +24,8 @@ def mmd_authored(name):
     path = os.path.join(AUTHORED, name)
     if not os.path.isfile(path):
         raise AssertionError(
-            "库内的真实 MMD 产物不在：%s —— 它随仓库走（assets/mmd-authored/，票 48 入库、票 52 起"
-            "消费者读这里，不再读 .dsh/ground/collect2/）。缺了 = 这棵树不完整 ⇒ **红**（不是 skip）。"
+            "the real MMD product is not in the repository: %s -- it travels with the repository (assets/mmd-authored/, committed under ticket 48, read from there by the consumers since ticket 52"
+            " instead of .dsh/ground/collect2/). Missing it = this tree is incomplete => **red** (not a skip)."
             % path)
     return path
 
@@ -37,7 +37,7 @@ NO_CAM_MOTION = os.path.join(FIXTURES, "pendulum-tilt.vmd")
 TMP = os.path.join(ROOT, "build", "test-tmp", "t34-session-camera")
 CLI = os.path.join(ROOT, "build", "mmdm.exe")
 CLI_ENV = "MMDM_CLI_EXE"
-BUILD = 'set MMDM_QT_ROOT=<Qt 安装根> && mise run build'
+BUILD = 'set MMDM_QT_ROOT=<Qt root> && mise run build'
 
 TIMELINE_SCHEMA = "mmdm_gui.timeline.dump/1"
 VIEWPORT_SCHEMA = "mmdm_gui.viewport.dump/1"
@@ -56,7 +56,7 @@ DEFAULT_CAMERA = {"look_at": [0.0, 10.0, 0.0], "angle": [0.0, 0.0, 0.0], "distan
 
 def require_fixture(path):
     if not os.path.isfile(path):
-        raise AssertionError("缺仓库内资产 %s（它在 git 里，缺了只能是这棵树坏了）" % path)
+        raise AssertionError("the in-repository asset %s is missing (it is in git, so only a broken tree can lack it)" % path)
     return path
 
 
@@ -64,18 +64,18 @@ def resolve_cli_exe():
     explicit = os.environ.get(CLI_ENV)
     candidates = []
     if explicit:
-        candidates.append((explicit, "$%s（显式指定）" % CLI_ENV, True))
-    candidates.append((CLI, "<树根>/build/mmdm.exe（mise run build 的产物）", False))
+        candidates.append((explicit, "$%s (given explicitly)" % CLI_ENV, True))
+    candidates.append((CLI, "<tree root>/build/mmdm.exe (the product of mise run build)", False))
     for path, note, was_explicit in candidates:
         if os.path.isfile(path):
             return path
         if was_explicit:
-            raise AssertionError("$%s 显式指定了，但它不是一个文件：%s\n"
-                                 "**显式指定却指空 = 红**（不是 skip）。补：%s" % (CLI_ENV, path, BUILD))
+            raise AssertionError("$%s was given explicitly but it is not a file: %s\n"
+                                 "**an explicit value that points at nothing = red** (not a skip). Fetch it back with: %s" % (CLI_ENV, path, BUILD))
     raise unittest.SkipTest(
-        "缺 %s（camera_dump 是本票的**独立**生产者：会话相机的矩阵要拿它对照，不许自证）。\n"
-        "找过的候选（按查找顺序）：%s；补：%s"
-        % (CLI, "; ".join("%s -> %s（不存在）" % (note, path) for path, note, _ in candidates), BUILD))
+        "%s is missing (camera_dump is the **independent** producer of this ticket: the matrices of the session camera are checked against it, self-certification is not allowed).\n"
+        "the candidates that were looked for (in lookup order): %s; fetch it back with: %s"
+        % (CLI, "; ".join("%s -> %s (does not exist)" % (note, path) for path, note, _ in candidates), BUILD))
 
 
 def run_gui(*argv, **kwargs):
@@ -83,7 +83,7 @@ def run_gui(*argv, **kwargs):
     platform = kwargs.pop("platform", "offscreen")
     extra = kwargs.pop("env", None) or {}
     if kwargs:
-        raise TypeError("run_gui 收到多余的关键字参数：%r" % (kwargs,))
+        raise TypeError("run_gui received surplus keyword arguments: %r" % (kwargs,))
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
@@ -177,21 +177,21 @@ def camera_matrix_sha256(view, projection):
 
 class CameraComparison(unittest.TestCase):
     def assert_same_matrix(self, mine, theirs, what, context):
-        self.assertEqual(len(mine), 16, "%s 不是 16 个分量（%s）" % (what, context))
-        self.assertEqual(len(theirs), 16, "%s 不是 16 个分量（%s）" % (what, context))
+        self.assertEqual(len(mine), 16, "%s does not have 16 components (%s)" % (what, context))
+        self.assertEqual(len(theirs), 16, "%s does not have 16 components (%s)" % (what, context))
         for index, (left, right) in enumerate(zip(mine, theirs)):
             self.assertEqual(struct.pack("<f", float(left)), struct.pack("<f", float(right)),
-                             "%s 的第 %d 个分量**不是逐位相同**：%r vs %r（%s）"
+                             "%s component %d is **not bit-identical**: %r vs %r (%s)"
                              % (what, index, left, right, context))
 
     def assert_same_camera(self, mine, theirs, context):
         for key in ("frame", "distance", "fov", "perspective"):
-            self.assertEqual(mine[key], theirs[key], "%s 的 %s 不同（%s）" % (context, key, key))
+            self.assertEqual(mine[key], theirs[key], "the %s of %s differs (%s)" % (context, key, key))
         for key in ("look_at", "angle", "eye"):
             self.assertEqual(packed(mine[key]), packed(theirs[key]),
-                             "%s 的 %s 不是逐位相同：%r vs %r" % (context, key, mine[key], theirs[key]))
-        self.assert_same_matrix(mine["view"], theirs["view"], "%s 的 view" % context, context)
-        self.assert_same_matrix(mine["projection"], theirs["projection"], "%s 的 projection" % context, context)
+                             "the %s of %s is not bit-identical: %r vs %r" % (context, key, mine[key], theirs[key]))
+        self.assert_same_matrix(mine["view"], theirs["view"], "the view of %s" % context, context)
+        self.assert_same_matrix(mine["projection"], theirs["projection"], "the projection of %s" % context, context)
 
 
 class SessionCameraMatchesCameraDump(CameraComparison):
@@ -217,7 +217,7 @@ class SessionCameraMatchesCameraDump(CameraComparison):
             self.assertIn("camera", sample, "the request is missing camera")
             for key in ("source", "from_track", "frame", "look_at", "angle", "distance", "fov",
                         "perspective", "eye", "aspect", "view", "projection", "matrix_sha256"):
-                self.assertIn(key, sample["camera"], "会话相机里少了 %s" % key)
+                self.assertIn(key, sample["camera"], "the session camera is missing %s" % key)
             self.assertEqual(sample["camera"]["source"], "motion(%s)" % CAM_MOTION)
             self.assertTrue(sample["camera"]["from_track"], "when there is a camera track from_track must be true")
             self.assertEqual(sample["camera"]["frame"], sample["frame"],
@@ -226,15 +226,15 @@ class SessionCameraMatchesCameraDump(CameraComparison):
     def test_camera_dump_is_green(self):
         self.assertEqual(self.cli_proc.returncode, 0, text_of(self.cli_proc))
         for frame in CAM_FRAMES:
-            self.assertIn(frame, self.rows, "camera_dump 少了第 %d 帧" % frame)
+            self.assertIn(frame, self.rows, "camera_dump is missing frame %d" % frame)
 
     def test_every_frame_matches_the_camera_dump_export_path(self):
         for sample in self.data["requests"]:
             frame = sample["frame"]
-            context = "第 %d 帧（timeline_dump vs camera_dump --aspect %s）" % (frame, ASPECT_TEXT)
-            print("[INFO] t34 frame=%d 会话相机 eye=%r distance=%r"
+            context = "frame %d (timeline_dump vs camera_dump --aspect %s)" % (frame, ASPECT_TEXT)
+            print("[INFO] t34 frame=%d session camera eye=%r distance=%r"
                   % (frame, sample["camera"]["eye"], sample["camera"]["distance"]))
-            print("[INFO] t34 frame=%d 会话 view      =%r" % (frame, sample["camera"]["view"]))
+            print("[INFO] t34 frame=%d session view      =%r" % (frame, sample["camera"]["view"]))
             print("[INFO] t34 frame=%d camera_dump view=%r" % (frame, self.rows[frame]["view"]))
             self.assert_same_camera(sample["camera"], self.rows[frame], context)
 
@@ -242,7 +242,7 @@ class SessionCameraMatchesCameraDump(CameraComparison):
         for sample in self.data["requests"]:
             self.assertEqual(sample["camera"]["matrix_sha256"],
                              camera_matrix_sha256(sample["camera"]["view"], sample["camera"]["projection"]),
-                             "第 %d 帧的相机矩阵指纹不是它自己印出来的那两个矩阵的 sha256"
+                             "the camera matrix fingerprint of frame %d is not the sha256 of the two matrices it printed itself"
                              % sample["frame"])
 
 
@@ -264,7 +264,7 @@ class RealMmdProductSessionCameraTest(CameraComparison):
         for sample in self.data["requests"]:
             frame = sample["frame"]
             self.assert_same_camera(sample["camera"], self.rows[frame],
-                                    "第 %d 帧（真实 MMD 产物 cam-authored.vmd）" % frame)
+                                    "frame %d (real MMD product cam-authored.vmd)" % frame)
 
     def test_the_camera_actually_moves_between_those_frames(self):
         eyes = packed(self.data["requests"][0]["camera"]["eye"])
@@ -296,7 +296,7 @@ class CameraAspectTest(CameraComparison):
         self.assertNotEqual(packed(wide["projection"]), packed(tall["projection"]),
                             "with a changed aspect the projection matrix must change too -- otherwise this parameter carries nothing")
         self.assert_same_matrix(tall["projection"], self.tall_rows[15]["projection"],
-                                "aspect=0.75 时的 projection", "(timeline_dump vs camera_dump)")
+                                "the projection at aspect=0.75", "(timeline_dump vs camera_dump)")
 
     def test_a_bad_aspect_is_refused_by_name(self):
         proc = run_gui("timeline_dump", "--output", os.path.join(TMP, "bad-aspect.json"), "--model", MODEL,
@@ -326,18 +326,18 @@ class DefaultCameraFallbackTest(CameraComparison):
             self.assertFalse(sample["camera"]["from_track"])
         blob = text_of(self.proc)
         self.assertIn("NOT ONE camera key", blob,
-                      "退回默认相机这件事必须在日志里说出来（票 14 §13.7 的同一条记账）：\n%s" % blob)
+                      "falling back to the default camera has to be stated in the log (the same bookkeeping as ticket 14 section 13.7):\n%s" % blob)
 
     def test_the_fallback_is_exactly_the_vmd_key_defaults(self):
         for sample in self.data["requests"]:
             camera = sample["camera"]
             for key in ("look_at", "angle", "eye"):
                 self.assertEqual(packed(camera[key]), packed(DEFAULT_CAMERA[key]),
-                                 "第 %d 帧的默认相机 %s 不是票 14 的默认值：%r vs %r"
+                                 "at frame %d the default camera %s is not the default of ticket 14: %r vs %r"
                                  % (sample["frame"], key, camera[key], DEFAULT_CAMERA[key]))
             for key in ("distance", "fov", "perspective"):
                 self.assertEqual(camera[key], DEFAULT_CAMERA[key],
-                                 "第 %d 帧的默认相机 %s 不是票 14 的默认值" % (sample["frame"], key))
+                                 "at frame %d the default camera %s is not the default of ticket 14" % (sample["frame"], key))
 
     def test_without_a_track_the_camera_does_not_move_with_the_frame(self):
         first, second = self.data["requests"]
@@ -369,12 +369,12 @@ class ViewportEqualsPickingTest(CameraComparison):
         self.assertTrue(self.pick["camera_from_track"])
 
     def test_viewport_and_picking_camera_matrices_are_bit_identical(self):
-        print("[INFO] t34 视口 view = %r" % (self.vp["view"],))
-        print("[INFO] t34 拾取 view = %r" % (self.pick["camera"]["view"],))
+        print("[INFO] t34 viewport view = %r" % (self.vp["view"],))
+        print("[INFO] t34 picking view = %r" % (self.pick["camera"]["view"],))
         self.assert_same_matrix(self.vp["view"], self.pick["camera"]["view"], "view",
-                                "视口（--viewport-dump）vs 拾取（gizmo_dump）")
+                                "viewport (--viewport-dump) vs picking (gizmo_dump)")
         self.assert_same_matrix(self.vp["projection"], self.pick["camera"]["projection"], "projection",
-                                "视口（--viewport-dump）vs 拾取（gizmo_dump）")
+                                "viewport (--viewport-dump) vs picking (gizmo_dump)")
         for key in ("distance", "perspective"):
             self.assertEqual(self.vp["camera"][key], self.pick["camera"][key], key)
         self.assertEqual(struct.pack("<f", camera_fov(self.vp["camera"])),
@@ -384,13 +384,13 @@ class ViewportEqualsPickingTest(CameraComparison):
 
     def test_both_halves_agree_with_the_camera_dump_and_with_each_other(self):
         row = self.rows[15]
-        for label, camera in (("视口", self.vp["camera"]), ("拾取", self.pick["camera"])):
+        for label, camera in (("viewport", self.vp["camera"]), ("picking", self.pick["camera"])):
             for key in ("look_at", "angle", "eye"):
-                self.assertEqual(packed(camera[key]), packed(row[key]), "%s 的 %s" % (label, key))
-        self.assert_same_matrix(self.vp["projection"], row["projection"], "视口的 projection",
+                self.assertEqual(packed(camera[key]), packed(row[key]), "the %s of %s" % (label, key))
+        self.assert_same_matrix(self.vp["projection"], row["projection"], "the projection of the viewport",
                                 "vs camera_dump")
         self.assert_same_matrix(self.pick["camera"]["projection"], row["projection"],
-                                "拾取的 projection", "vs camera_dump")
+                                "the projection of the picking", "vs camera_dump")
         self.assertEqual(self.vp["camera_matrix_sha256"], self.pick["camera_matrix_sha256"],
                          "the viewport and the picking report different camera matrix fingerprints => they are not the same camera")
         self.assertEqual(self.vp["camera_matrix_sha256"],
@@ -416,14 +416,14 @@ class ViewportEqualsPickingWithoutTrackTest(CameraComparison):
                                      "--frame", "0", model=MODEL_NO_TRACK)
         self.assertEqual(vp_proc.returncode, 0, text_of(vp_proc))
         self.assertEqual(pick_proc.returncode, 0, text_of(pick_proc))
-        for label, data in (("视口", vp), ("拾取", pick)):
+        for label, data in (("viewport", vp), ("picking", pick)):
             self.assertEqual(data["camera_source"], "vmd-key-defaults", label)
             self.assertFalse(data["camera_from_track"], label)
         for key in ("look_at", "angle", "eye"):
             self.assertEqual(packed(vp["camera"][key]), packed(DEFAULT_CAMERA[key]), key)
             self.assertEqual(packed(vp["camera"][key]), packed(pick["camera"][key]), key)
         self.assert_same_matrix(vp["view"], pick["camera"]["view"], "view",
-                                "无相机轨时：视口 vs 拾取")
+                                "with no camera track: viewport vs picking")
         self.assertEqual(vp["camera_matrix_sha256"], pick["camera_matrix_sha256"])
 
 
@@ -441,15 +441,15 @@ class CameraFollowsTheFrameTest(CameraComparison):
         self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
         five, nine = self.data["requests"]
         self.assertEqual([five["frame"], nine["frame"]], [5, 9])
-        print("[INFO] t34 第 5 帧 view = %r" % (five["camera"]["view"],))
-        print("[INFO] t34 第 9 帧 view = %r" % (nine["camera"]["view"],))
+        print("[INFO] t34 frame 5 view = %r" % (five["camera"]["view"],))
+        print("[INFO] t34 frame 9 view = %r" % (nine["camera"]["view"],))
         self.assertNotEqual(packed(five["camera"]["view"]), packed(nine["camera"]["view"]),
                             "the camera of frame 5 and the camera of frame 9 are identical => the session camera does not follow the frame")
         self.assertNotEqual(packed(five["camera"]["eye"]), packed(nine["camera"]["eye"]))
         self.assertNotEqual(five["camera"]["matrix_sha256"], nine["camera"]["matrix_sha256"])
         for sample in (five, nine):
             self.assert_same_camera(sample["camera"], self.rows[sample["frame"]],
-                                    "第 %d 帧（擦洗）" % sample["frame"])
+                                    "frame %d (scrubbing)" % sample["frame"])
 
     def test_play_and_scrub_give_the_same_camera_at_every_frame(self):
         play_proc, play = timeline_dump("frames-play.json", "--play", "0-9",
@@ -464,7 +464,7 @@ class CameraFollowsTheFrameTest(CameraComparison):
             self.assertEqual(left["frame"], right["frame"])
             self.assertEqual(left["camera"]["source"], right["camera"]["source"])
             self.assertEqual(packed(left["camera"]["view"]), packed(right["camera"]["view"]),
-                             "第 %d 帧：播放与擦洗的相机不同" % left["frame"])
+                             "frame %d: playing and scrubbing give different cameras" % left["frame"])
             self.assertEqual(left["camera"]["matrix_sha256"], right["camera"]["matrix_sha256"])
 
 
@@ -485,28 +485,28 @@ class NoSecondCameraCopyTest(CameraComparison):
         self.assertEqual(self.on_proc.returncode, 0, text_of(self.on_proc))
         self.assertEqual(self.off_proc.returncode, 0, text_of(self.off_proc))
         self.assertTrue(any(s["cache"] == "hit" for s in self.on["requests"]),
-                        "这个序列里必须真有一次缓存命中，否则这条对照是空转：%r"
+                        "this sequence must really contain one cache hit, otherwise this comparison is vacuous: %r"
                         % [s["cache"] for s in self.on["requests"]])
         self.assertEqual([s["cache"] for s in self.off["requests"]], ["off"] * 4)
         self.assertEqual([s["frame"] for s in self.on["requests"]], [0, 1, 2, 1])
         self.assertEqual([s["cache"] for s in self.on["requests"]][-1], "hit",
-                         "末尾那次重复的帧必须真的命中缓存：%r" % [s["cache"] for s in self.on["requests"]])
+                         "the repeated frame at the end must really hit the cache: %r" % [s["cache"] for s in self.on["requests"]])
         for left, right in zip(self.on["requests"], self.off["requests"]):
             self.assertEqual(left["camera"]["source"], right["camera"]["source"])
             self.assertEqual(packed(left["camera"]["view"]), packed(right["camera"]["view"]),
-                             "第 %d 帧：开缓存与关缓存的相机不同" % left["frame"])
+                             "frame %d: cache on and cache off give different cameras" % left["frame"])
             self.assertEqual(left["camera"]["matrix_sha256"], right["camera"]["matrix_sha256"])
 
     def test_the_camera_does_not_come_from_the_cache(self):
         proc, data = timeline_dump("cache-corrupt.json", "--scrub", self.sequence,
                                    "--camera-aspect", ASPECT_TEXT,
                                    env={"MMDM_TIMELINE_CACHE_CORRUPT": "off-by-one"})
-        self.assertEqual(proc.returncode, 1, "票 15 的缓存守卫必须仍然红：%s" % text_of(proc))
+        self.assertEqual(proc.returncode, 1, "the cache guard of ticket 15 must still be red: %s" % text_of(proc))
         self.assertTrue(any(s["cache_mismatch"] for s in data["requests"]),
                         "the injection did not take effect (not one cache_mismatch) => this control is vacuous")
         for sample in data["requests"]:
             self.assert_same_camera(sample["camera"], self.rows[sample["frame"]],
-                                    "第 %d 帧（缓存被注入成前一帧时的会话相机）" % sample["frame"])
+                                    "frame %d (the session camera when the cache was injected with the previous frame)" % sample["frame"])
             self.assertIn("$MMDM_TIMELINE_CACHE_CORRUPT=off-by-one", text_of(proc))
 
     def test_asking_the_same_frame_twice_gives_the_same_camera(self):
@@ -524,7 +524,7 @@ class ShellContractTest(unittest.TestCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         self.assertIn("key widgets=15/15", blob)
-        self.assertTrue(all(n in blob for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "四个菜单按 objectName 都在（界面文案走语言目录，判据不判措辞）：%s" % blob)
+        self.assertTrue(all(n in blob for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "all four menus are there by objectName (the interface copy goes through the language catalog, the criterion does not judge the wording): %s" % blob)
 
 
 if __name__ == "__main__":

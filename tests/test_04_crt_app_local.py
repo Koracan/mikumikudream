@@ -54,13 +54,13 @@ class ThePackageCarriesExactlyOneCrtTest(unittest.TestCase):
         crt_dir, _label, _toolset = support.require_crt(self)
         for name in ("vcruntime140.dll", "vcruntime140_1.dll"):
             packaged = os.path.join(self.stage, name)
-            self.assertTrue(os.path.isfile(packaged), "%s 不在包根" % name)
+            self.assertTrue(os.path.isfile(packaged), "%s is not at the package root" % name)
             kept = deploy_crt.parse_version(python_embed.dll_file_version(packaged))
             redist = deploy_crt.parse_version(
                 python_embed.dll_file_version(os.path.join(crt_dir, name)))
-            self.assertEqual(kept, redist, "留下的应当是工具集那一份（%s）" % name)
+            self.assertEqual(kept, redist, "the survivor has to be the toolset copy (%s)" % name)
             self.assertFalse(os.path.isfile(os.path.join(self.stage, common.PYTHON_DIR, name)),
-                             "python/%s 必须被去重删掉（同名不同副本不可能都加载）" % name)
+                             "python/%s has to be dropped by the dedup (two copies with the same name cannot both be loaded)" % name)
 
     def test_duplicating_one_copy_turns_the_judge_red(self):
         tmp = tempfile.mkdtemp(prefix="t04-dupe-")
@@ -87,7 +87,7 @@ class ThePackageCarriesExactlyOneCrtTest(unittest.TestCase):
             self.assertTrue(entry["sha256"], name)
             self.assertIn("Microsoft.VC", entry["source"], name)
             self.assertNotIn(":", entry["source"],
-                             "来源目录只许写相对形态（机器路径不许进包）：%s" % entry["source"])
+                             "the source directory may only be recorded in relative form (a machine path must not get into the package): %s" % entry["source"])
         self.assertEqual(entry["size"], entry["size"])
 
 

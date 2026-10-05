@@ -92,7 +92,7 @@ def run_bake(tag, end, preroll=None, substeps=SUBSTEPS, profile=None):
                           cwd=ROOT, timeout=1800)
     seconds = time.time() - started
     if proc.returncode != 0:
-        raise AssertionError("bake %s 失败（rc=%d）：\n%s\n%s" % (tag, proc.returncode, proc.stdout, proc.stderr))
+        raise AssertionError("bake %s failed (rc=%d):\n%s\n%s" % (tag, proc.returncode, proc.stdout, proc.stderr))
     return proc, seconds, read_sampled(truth, END if end == END else end)
 
 
@@ -128,11 +128,11 @@ class LongRangeTest(unittest.TestCase):
         """前置：段 0..3000、每 30 帧、profile/substeps/预滚来源都必须与记账一致（否则判的不是那一段）。"""
         expected = list(range(START, END + 1, EVERY))
         self.assertEqual(sorted(self.frames), expected,
-                         "采样帧不是 %d..%d 每 %d 帧：%r" % (START, END, EVERY, sorted(self.frames)[:8]))
+                         "the sampled frames are not %d..%d every %d frames: %r" % (START, END, EVERY, sorted(self.frames)[:8]))
         self.assertEqual(101, len(expected))
         bone_count = len(self.model["bones"])
         self.assertEqual({bone_count}, {len(frame) for frame in self.frames.values()},
-                         "有的采样帧骨数不是 %d" % bone_count)
+                         "some sampled frame has a bone count other than %d" % bone_count)
         with open(os.path.join(TMP, "long", "manifest.json"), encoding="utf-8") as handle:
             manifest = json.load(handle)
         inputs = manifest["physics_inputs"]
@@ -143,35 +143,35 @@ class LongRangeTest(unittest.TestCase):
         self.assertEqual(END - START + 1, manifest["timeline"]["frames"], manifest["timeline"])
         self.assertEqual([START, END], [manifest["timeline"]["start"], manifest["timeline"]["end"]],
                          manifest["timeline"])
-        print("[T79] 段 %d..%d 每 %d 帧、%d 根骨、profile=%s substeps=%d 预滚=%d+%d（来源 %s）"
+        print("[T79] span %d..%d every %d frames, %d bones, profile=%s substeps=%d preroll=%d+%d (source %s)"
               % (START, END, EVERY, bone_count, inputs["profile_name"], inputs["substeps"],
                  inputs["preroll_blend_steps"], inputs["preroll_hold_steps"], inputs["preroll_source"]))
 
     def test_the_sampled_violations_stay_inside_the_registered_budget(self):
         """★ 判据 ★：越界样本数与最坏值都在预算内，且**样本数对得上**（判据不是空转的）。"""
         judged = len(t73.angle_joints(self.model))
-        self.assertEqual(judged, self.result["judged"], "判的关节数不是 mode 2 的那一批：%r" % self.result)
+        self.assertEqual(judged, self.result["judged"], "the number of judged joints is not the mode 2 batch: %r" % self.result)
         self.assertEqual(len(self.frames) * judged, self.result["measured"],
-                         "样本数不是 采样帧数 x 可判关节数：%r" % self.result)
+                         "the sample count is not sampled frames x judgeable joints: %r" % self.result)
         worst_deg = math.degrees(self.worst["excess"])
         violations = len(self.result["violations"])
-        print("[T79] 0..%d：越界样本 %d/%d（预算 %d）、最坏 %.3f 度 @ %s 第 %d 帧（预算 %.0f 度）、每 300 帧一块最坏 %s"
+        print("[T79] 0..%d: out-of-range samples %d/%d (budget %d), worst %.3f degrees @ %s frame %d (budget %.0f degrees), worst per 300-frame block %s"
               % (END, violations, self.result["measured"], VIOLATION_BUDGET, worst_deg,
                  self.worst["joint"]["name"], self.worst["frame"], WORST_BUDGET_DEG,
                  " ".join("%.1f" % math.degrees(block["worst"]["excess"]) for block in self.blocks)))
         self.assertLessEqual(violations, VIOLATION_BUDGET,
-                             "越界样本 %d 越过预算 %d（今天 267）：长程在变坏" % (violations, VIOLATION_BUDGET))
+                             "out-of-range samples %d exceed the budget %d (267 today): the long range is getting worse" % (violations, VIOLATION_BUDGET))
         self.assertLessEqual(worst_deg, WORST_BUDGET_DEG,
-                             "最坏 %.3f 度越过预算 %.0f 度（今天 96.215 度 @ アホ毛１ 第 1860 帧）"
+                             "the worst %.3f degrees exceeds the budget %.0f degrees (96.215 degrees @ アホ毛１ frame 1860 today)"
                              % (worst_deg, WORST_BUDGET_DEG))
         self.assertGreater(worst_deg, t73.ANGLE_ALLOWANCE_DEG,
-                           "最坏值居然落在 %.0f 度容许量内 ⇒ 这条读数什么都没量到" % t73.ANGLE_ALLOWANCE_DEG)
+                           "the worst value landed inside the %.0f degree allowance => this reading measured nothing at all" % t73.ANGLE_ALLOWANCE_DEG)
 
     def test_the_wall_time_of_the_three_thousand_frames_stays_under_the_limit(self):
         """★ 判据 ★：时间上限 —— 跑 3000 帧不许超过预算（量级回归会在这里现形）。"""
-        print("[T79] 3000 帧 bake 墙钟 %.2f 秒（预算 %.0f 秒）" % (self.seconds, TIME_BUDGET_SECONDS))
+        print("[T79] wall clock of the 3000-frame bake %.2f seconds (budget %.0f seconds)" % (self.seconds, TIME_BUDGET_SECONDS))
         self.assertLessEqual(self.seconds, TIME_BUDGET_SECONDS,
-                             "3000 帧跑了 %.2f 秒，越过预算 %.0f 秒" % (self.seconds, TIME_BUDGET_SECONDS))
+                             "the 3000 frames took %.2f seconds, over the budget of %.0f seconds" % (self.seconds, TIME_BUDGET_SECONDS))
 
     def test_the_same_reading_turns_red_on_the_known_bad_seeding(self):
         """★ 仪器自证（便宜的红臂）★：同一口径跑 0..120 + --preroll 0,0 必须**真的红**。
@@ -183,13 +183,13 @@ class LongRangeTest(unittest.TestCase):
         _proc, _seconds, frames = run_bake("control", CONTROL_END, preroll=CONTROL_PREROLL)
         result = t73.measure(self.model, frames)
         worst_deg = math.degrees(result["worst"]["excess"])
-        print("[T79] 仪器自证（0..%d + --preroll %s）：越界样本 %d/%d、最坏 %.3f 度 @ %s 第 %d 帧"
+        print("[T79] the instrument proves itself (0..%d + --preroll %s): out-of-range samples %d/%d, worst %.3f degrees @ %s frame %d"
               % (CONTROL_END, CONTROL_PREROLL, len(result["violations"]), result["measured"], worst_deg,
                  result["worst"]["joint"]["name"], result["worst"]["frame"]))
         self.assertGreater(len(result["violations"]), 0,
                            "the run that is known to be worse has not one out-of-range sample => the reading is vacuous")
         self.assertGreater(worst_deg, t73.ANGLE_ALLOWANCE_DEG,
-                           "已知更差的那一跑的最坏值 %.3f 度落在 %.0f 度容许量内 ⇒ 读数没有分辨力"
+                           "the worst value %.3f degrees of the run that is known to be worse landed inside the %.0f degree allowance => the reading has no resolving power"
                            % (worst_deg, t73.ANGLE_ALLOWANCE_DEG))
         self.assertLess(result["measured"], self.result["measured"],
                         "the self-proving run is longer than the main criterion, so it cannot prove that the short window goes red too")

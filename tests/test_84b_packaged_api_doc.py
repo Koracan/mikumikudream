@@ -117,12 +117,12 @@ class TheCatalogTravelsWithThePackageTest(unittest.TestCase):
 
     def test_the_catalog_is_staged_byte_for_byte(self):
         entry = common.text_file_entry(common.I18N_CATALOG_REL)
-        self.assertIsNotNone(entry, "那张表里没有 %s：它不在包里，窗口就会每个菜单项都变成 key"
+        self.assertIsNotNone(entry, "that table has no %s: if it does not travel with the package every menu entry of the window turns into its key"
                          % common.I18N_CATALOG_REL)
         self.assertEqual(entry["origin"], "repo:" + common.I18N_CATALOG_REL,
-                         "它应当是**按字节搬**的那一份（它本来就随包发，不是渲染出来的）：%r" % entry["origin"])
+                         "it has to be the copy **moved byte for byte** (it ships with the package as it is, it is not rendered): %r" % entry["origin"])
         staged = os.path.join(self.stage, common.I18N_CATALOG_REL.replace("/", os.sep))
-        self.assertTrue(os.path.isfile(staged), "包里没有 %s" % common.I18N_CATALOG_REL)
+        self.assertTrue(os.path.isfile(staged), "the package has no %s" % common.I18N_CATALOG_REL)
         source = os.path.join(ROOT, common.I18N_CATALOG_REL.replace("/", os.sep))
         self.assertEqual(common.sha256_file(staged), common.sha256_file(source),
                          "the copy in the package is not the same bytes as the copy in the repository")
@@ -132,13 +132,13 @@ class TheCatalogTravelsWithThePackageTest(unittest.TestCase):
         expected = os.path.join(os.path.dirname(os.path.join(self.stage, common.GUI_PACKAGE_NAME)),
                                 common.I18N_CATALOG_REL.replace("/", os.sep))
         self.assertTrue(os.path.isfile(expected),
-                        "tr() 按 <exe 目录>/%s 找它，那儿没有：%s" % (common.I18N_CATALOG_REL, expected))
+                        "tr() looks for it at <exe dir>/%s and it is not there: %s" % (common.I18N_CATALOG_REL, expected))
 
     def test_it_is_in_the_manifest_with_its_reason(self):
         manifest = common.read_json(os.path.join(self.stage, common.MANIFEST_NAME))
         entry = next((item for item in manifest["files"]
                      if item["path"] == common.I18N_CATALOG_REL), None)
-        self.assertIsNotNone(entry, "包内清单里没有 %s" % common.I18N_CATALOG_REL)
+        self.assertIsNotNone(entry, "the manifest inside the package has no %s" % common.I18N_CATALOG_REL)
         self.assertEqual(entry["sha256"],
                          common.sha256_file(os.path.join(self.stage,
                                                        common.I18N_CATALOG_REL.replace("/", os.sep))),
@@ -153,12 +153,12 @@ class TheCatalogTravelsWithThePackageTest(unittest.TestCase):
         for root, rel in ((ROOT, common.I18N_CATALOG_REL),
                           (self.stage, common.I18N_CATALOG_REL)):
             attrs, problem = check_attr(root, rel)
-            self.assertIsNotNone(attrs, "git check-attr 说不了 %s：%s" % (rel, problem))
+            self.assertIsNotNone(attrs, "git check-attr cannot say anything about %s: %s" % (rel, problem))
             self.assertIn(attrs["text"], VALID_TEXT,
-                          "%s 的行尾规则不确定（text=%s）" % (rel, attrs["text"]))
+                          "the line-ending rule of %s is not certain (text=%s)" % (rel, attrs["text"]))
             if attrs["text"] == "set":
                 self.assertIn(attrs["eol"], VALID_EOL,
-                              "%s 只有 text 没有 eol：仍然平台相关" % rel)
+                              "%s has text but no eol: it is still platform dependent" % rel)
         staged = os.path.join(self.stage, common.I18N_CATALOG_REL.replace("/", os.sep))
         with open(staged, "rb") as handle:
             raw = handle.read()
@@ -182,7 +182,7 @@ class TheDocumentIsInThePackageTest(unittest.TestCase):
         manifest = common.read_json(os.path.join(self.stage, common.MANIFEST_NAME))
         entry = next((item for item in manifest["files"]
                      if item["path"] == common.api_doc.API_DOC_PATH), None)
-        self.assertIsNotNone(entry, "清单里没有 %s（它进不了包就是一份没人说得清的文件）"
+        self.assertIsNotNone(entry, "the manifest has no %s (a file that does not get into the package is a file nobody can account for)"
                          % common.api_doc.API_DOC_PATH)
         self.assertEqual(entry["sha256"], common.sha256_file(doc_path(self.stage)),
                          "the sha in the manifest does not match the bytes on disk")
@@ -195,13 +195,13 @@ class TheDocumentIsInThePackageTest(unittest.TestCase):
 
     def test_its_line_endings_are_under_a_deterministic_rule(self):
         attrs, problem = check_attr(self.stage, common.api_doc.API_DOC_PATH)
-        self.assertIsNotNone(attrs, "git check-attr 说不了：%s" % problem)
+        self.assertIsNotNone(attrs, "git check-attr cannot say anything: %s" % problem)
         self.assertIn(attrs["text"], VALID_TEXT,
-                      "%s 的行尾规则不确定（text=%s）：没有规则它就随 core.autocrlf 变"
+                      "the line-ending rule of %s is not certain (text=%s): without a rule it varies with core.autocrlf"
                       % (common.api_doc.API_DOC_PATH, attrs["text"]))
         if attrs["text"] == "set":
             self.assertIn(attrs["eol"], VALID_EOL,
-                          "%s 只有 text 没有 eol（text=%s eol=%s）：那仍然平台相关"
+                          "%s has text but no eol (text=%s eol=%s): that is still platform dependent"
                           % (common.api_doc.API_DOC_PATH, attrs["text"], attrs["eol"]))
         with open(doc_path(self.stage), "rb") as handle:
             raw = handle.read()
@@ -210,19 +210,19 @@ class TheDocumentIsInThePackageTest(unittest.TestCase):
     def test_the_rule_carrier_is_not_part_of_the_package(self):
         rules = os.path.join(os.path.dirname(self.stage), common.STAGING_ATTRIBUTES_NAME)
         self.assertTrue(os.path.isfile(rules),
-                        "暂存根上那份行尾规则不在：%s（判字节的路径必须落在一条确定规则上）" % rules)
+                        "the line-ending rule at the staging root is not there: %s (a path that judges bytes has to sit on one certain rule)" % rules)
         inside = [rel for rel in common.walk_files(self.stage)
                   if os.path.basename(rel) == common.STAGING_ATTRIBUTES_NAME]
-        self.assertEqual(inside, [], "规则载体跑进包里了（它是暂存树的，不是给用户的字节）：%s" % inside)
+        self.assertEqual(inside, [], "the rule carrier got into the package (it belongs to the staging tree, it is not a byte for the user): %s" % inside)
 
     def test_the_document_carries_one_version_literal_and_no_timestamp(self):
         text = read_doc(self.stage)
         version, blob = common.exe_version_line(os.path.join(self.stage, common.CLI_PACKAGE_NAME))
-        self.assertTrue(version, "包里那个 exe 的 --version 说不出版本：%s" % blob)
+        self.assertTrue(version, "the --version of the exe in the package states no version: %s" % blob)
         self.assertEqual(text.count(version), 1,
-                         "文档里有 %d 处版本字面量（只许有出口报的那一处）" % text.count(version))
+                         "the document carries %d version literals (only the one the exit point reports is allowed)" % text.count(version))
         dates = re.findall(r"[0-9]{4}-[0-9]{2}-[0-9]{2}|\b[0-9]{2}:[0-9]{2}:[0-9]{2}\b", text)
-        self.assertEqual(dates, [], "文档里出现了日期/时刻（不许有生成时间）：%r" % dates)
+        self.assertEqual(dates, [], "the document carries a date / a time (no generation time is allowed): %r" % dates)
 
 
 
@@ -250,11 +250,11 @@ class TheDocumentMatchesTheExitTest(unittest.TestCase):
         visible = sorted(entry["name"] for entry in api_doc.visible_operators(self.payload))
         problems = []
         for name in sorted(set(visible) - set(sections)):
-            problems.append("包里那份文档没有 %s 那一节（出口说它可见）" % name)
+            problems.append("the document in the package has no section for %s (the exit point says it is visible)" % name)
         for name in sorted(set(sections) - set(visible)):
-            problems.append("包里那份文档有 %s 那一节，而出口没说它可见" % name)
+            problems.append("the document in the package has a section for %s while the exit point does not say it is visible" % name)
         self.assertEqual(problems, [], "\n".join(problems))
-        self.assertGreaterEqual(len(sections), 5, "文档里只有 %d 节：这条判据扫的是个空" % len(sections))
+        self.assertGreaterEqual(len(sections), 5, "the document has only %d sections: this criterion is scanning an empty thing" % len(sections))
 
 
 class EveryLanguageIsRenderedExplicitlyTest(unittest.TestCase):
@@ -267,13 +267,13 @@ class EveryLanguageIsRenderedExplicitlyTest(unittest.TestCase):
         leaked = [name for name in env
                    if name.startswith("MMDM_") or name.upper() in ("LANG", "LC_ALL", "LANGUAGE")]
         self.assertEqual(leaked, [],
-                         "共享的净化环境里不许有语言 / 区域：%r" % leaked)
+                         "the shared purified environment may not carry a language / a locale: %r" % leaked)
 
     def test_a_render_without_a_named_language_is_a_defect(self):
         with self.assertRaises(ValueError) as caught:
             common.render_env(None)
         self.assertIn("name the language", str(caught.exception),
-                          "不点名就渲染 ⇒ 那份字节会跟着构建机的区域走：%s" % caught.exception)
+                          "rendering without naming it => those bytes follow the locale of the build machine: %s" % caught.exception)
 
     def test_a_named_render_ignores_the_build_machine_locale(self):
         hostile = dict(self.HOSTILE)
@@ -293,7 +293,7 @@ class EveryLanguageIsRenderedExplicitlyTest(unittest.TestCase):
         for language in languages:
             name = common.readme_name(language, languages)
             self.assertTrue(os.path.isfile(os.path.join(stage, name)),
-                                            "语言 %s 的那一份 %s 不在包里" % (language, name))
+                                            "the copy of %s for language %s is not in the package" % (language, name))
 
     def test_the_language_set_is_two_way_and_names_what_is_missing(self):
         """少渲染一种语言 / 多渲染一种语言，两边都红，并点名是哪一种语言。"""
@@ -307,13 +307,13 @@ class EveryLanguageIsRenderedExplicitlyTest(unittest.TestCase):
             common.package_languages = real
         self.assertEqual(rc, 2, chr(10).join(lines))
         joined = chr(10).join(lines)
-        self.assertIn("xx", joined, "红的话里必须点名那种语言：%s" % joined)
+        self.assertIn("xx", joined, "the red line has to name that language: %s" % joined)
         tmp, copy = copy_stage(stage)
         try:
             rc, lines = check_portable.check_readmes(copy, languages)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
-        self.assertEqual(rc, 0, "没动过的包树必须转绿：%s" % chr(10).join(lines))
+        self.assertEqual(rc, 0, "the untouched package tree has to turn green: %s" % chr(10).join(lines))
 
 
 def refresh_manifest(tree, rel):
@@ -346,14 +346,14 @@ class TheCounterProofSetTest(unittest.TestCase):
             mutate(copy)
             rc, lines = check(copy)
             blob = "\n".join(lines)
-            self.assertEqual(rc, 2, "反证必须红：%s\n%s" % (needle, blob))
-            self.assertIn(needle, blob, "红的话里必须点名 %r：\n%s" % (needle, blob))
+            self.assertEqual(rc, 2, "the counter-evidence has to be red: %s\n%s" % (needle, blob))
+            self.assertIn(needle, blob, "the red line has to name %r:\n%s" % (needle, blob))
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
         tmp, copy = copy_stage(self.stage)
         try:
             rc, lines = check(copy)
-            self.assertEqual(rc, 0, "没改的副本必须转绿：\n%s" % "\n".join(lines))
+            self.assertEqual(rc, 0, "the unmodified copy has to turn green:\n%s" % "\n".join(lines))
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 

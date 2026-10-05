@@ -78,13 +78,13 @@ class ThePurifiedEnvironmentIsRealTest(unittest.TestCase):
         env = common.purified_env()
         leaked = [name for name in env if name.startswith("MMDM_")]
         self.assertEqual(leaked, [],
-                         "净化环境里一个 MMDM_* 都不许有（那是这台机器上碰巧有什么）：%r" % leaked)
+                         "the purified environment may not carry a single MMDM_* (that is whatever this machine happens to have): %r" % leaked)
         self.assertEqual(env["PATH"], r"C:\Windows\system32;C:\Windows",
-                         "净化环境的 PATH 只留 Windows 自己那两个目录：%r" % env["PATH"])
+                         "the PATH of the purified environment keeps only the two directories of Windows itself: %r" % env["PATH"])
         for name in ("Qt6Core.dll", "windeployqt.exe", "python.exe", "python3.dll"):
             found, blob = self.ask_where(env, name)
             self.assertFalse(found,
-                             "%s 在净化环境的 PATH 上（判据会吃到它）：%s" % (name, blob.strip()))
+                             "%s is on the PATH of the purified environment (the criterion would pick it up): %s" % (name, blob.strip()))
 
     def test_that_question_is_not_vacuous_putting_qt_on_the_path_flips_it(self):
         """反证：把 Qt 的 bin 前置进**同一个**环境，那句问话必须变成「在」。
@@ -97,8 +97,8 @@ class ThePurifiedEnvironmentIsRealTest(unittest.TestCase):
         polluted["PATH"] = os.path.join(qt_root, "bin") + os.pathsep + polluted["PATH"]
         found, blob = self.ask_where(polluted, "Qt6Core.dll")
         self.assertTrue(found,
-                        "把 Qt 的 bin 前置之后 where Qt6Core.dll 必须找得到"
-                        "（找得到 ⇒ 那句问话问得动出东西，上面那条才不是空转的）：%s" % blob.strip())
+                        "after putting the Qt bin in front, where Qt6Core.dll has to find it"
+                        " (if it finds it => that question can make something come out, and the case above is not vacuous): %s" % blob.strip())
 
     def test_the_tree_the_port_arm_runs_is_a_copy_and_the_package_is_untouched(self):
         """端口那一族跑的是**副本**：净化环境里没有 MMDM_DATA_DIR，数据根跟着 exe 走 ——
@@ -113,7 +113,7 @@ class ThePurifiedEnvironmentIsRealTest(unittest.TestCase):
                 self.assertIsInstance(session.port, int)
             after = sorted(common.walk_files(stage))
             self.assertEqual(after, before,
-                             "端口那一族不许在包里留下任何文件（之前 %d 个，之后 %d 个）"
+                             "the port family may not leave a single file in the package (%d before, %d after)"
                              % (len(before), len(after)))
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
@@ -131,9 +131,9 @@ class TheWindowPathRunsUnderTheNewEntryNameTest(unittest.TestCase):
         self.assertEqual(rc, 0, "\n".join(lines))
         blob = "\n".join(lines)
         self.assertIn(check_portable.WINDOW_PATH_ENTRY, blob,
-                      "判据要**点名**它走的是新入口名：\n%s" % blob)
+                      "the criterion has to **name** that it goes through the new entry name:\n%s" % blob)
         self.assertIn(check_portable.WINDOW_PATH_LEGACY_FLAG, blob,
-                      "判据要**点名**旧形态已被拒绝：\n%s" % blob)
+                      "the criterion has to **name** that the old shape is refused:\n%s" % blob)
 
     def test_the_window_path_criterion_still_judges_state_and_the_uploaded_sha256(self):
         """形状不变：check_window_path 判的那两样读数（会话状态 / upload 的 sha256）还在。
@@ -143,30 +143,30 @@ class TheWindowPathRunsUnderTheNewEntryNameTest(unittest.TestCase):
         rc, lines, blob = check_portable.check_window_path(self.stage)
         self.assertEqual(rc, 0, "\n".join(lines))
         steps = check_portable.parse_steps(blob)
-        self.assertEqual(len(steps), 8, "窗口路径的 op 脚本应当是 8 条：%d" % len(steps))
+        self.assertEqual(len(steps), 8, "the op script of the window path should be 8 entries: %d" % len(steps))
         self.assertIn("has_session", steps[0]["state_fields"],
-                      "会话状态那一格不在读数里：%r" % sorted(steps[0]["state_fields"]))
+                      "the session-status cell is not in the reading: %r" % sorted(steps[0]["state_fields"]))
         fingerprints = [step["upload"] for step in steps]
         self.assertTrue(any(value not in ("-", "") for value in fingerprints),
-                        "没有一条 op 报出要上传的那批字节的 sha256：%r" % fingerprints)
+                        "not one op reports the sha256 of the bytes it is supposed to upload: %r" % fingerprints)
         self.assertGreater(len(set(fingerprints)), 1,
-                           "所有 op 的 upload 指纹都一样 ⇒ 判据读的那一半已经空了：%r"
+                           "the upload fingerprint of every op is the same => the half the criterion reads is empty: %r"
                            % fingerprints)
 
     def test_the_legacy_flag_spelling_is_refused_by_the_packaged_binary(self):
         """反向：旧的 flag 形态**不再**被那个二进制接受（rc=2，点名是哪个 flag 不认识）。"""
         root = os.path.abspath(self.stage)
         work, tried = common.work_dir_outside(common.REPO_ROOT, root)
-        self.assertIsNotNone(work, "造不出包外的工作目录：%s" % "; ".join(tried))
+        self.assertIsNotNone(work, "cannot build a working directory outside the package: %s" % "; ".join(tried))
         try:
             rc, blob = check_portable.run_window_probe(
                 root, ["trigger:mmdm_action_help_about"], cwd=work,
                 entry=check_portable.WINDOW_PATH_LEGACY_FLAG)
         finally:
             shutil.rmtree(work, ignore_errors=True)
-        self.assertEqual(rc, 2, "旧形态竟然还能用：\n%s" % blob)
+        self.assertEqual(rc, 2, "the old shape still works: \n%s" % blob)
         self.assertIn(check_portable.WINDOW_PATH_LEGACY_FLAG, blob,
-                      "拒绝没有点名是哪个 flag 不认识：\n%s" % blob)
+                      "the refusal does not name which flag is unknown: \n%s" % blob)
 
 
 class ThePackagedDocumentMatchesThatBinaryTest(unittest.TestCase):
@@ -183,7 +183,7 @@ class ThePackagedDocumentMatchesThatBinaryTest(unittest.TestCase):
 
     def test_the_document_is_in_the_package_and_is_that_answer_rendered(self):
         path = os.path.join(self.stage, common.api_doc.API_DOC_PATH.replace("/", os.sep))
-        self.assertTrue(os.path.isfile(path), "包里没有 %s" % common.api_doc.API_DOC_PATH)
+        self.assertTrue(os.path.isfile(path), "the package has no %s" % common.api_doc.API_DOC_PATH)
         rc, lines = check_portable.check_api_doc(self.stage, payload=self.payload)
         self.assertEqual(rc, 0, "\n".join(lines))
 
@@ -207,9 +207,9 @@ class ThePackagedDocumentMatchesThatBinaryTest(unittest.TestCase):
         for name in sorted(want_operators):
             got = set(sections[name]["params"])
             self.assertEqual(sorted(got - want_params[name]), [],
-                             "%s 的文档里有出口没声明的参数" % name)
+                             "the document of %s has parameters the exit point does not declare" % name)
             self.assertEqual(sorted(want_params[name] - got), [],
-                             "%s 的文档缺了出口声明的参数" % name)
+                             "the document of %s is missing parameters the exit point declares" % name)
         self.assertTrue(any(want_params.values()),
                         "no operator has any parameter => the parameter-name half of the criterion is scanning an empty set")
 
@@ -223,7 +223,7 @@ class ThePackagedCatalogDrivesTheWindowTest(unittest.TestCase):
 
     def test_the_catalog_is_in_the_package_byte_for_byte(self):
         staged = os.path.join(self.stage, common.I18N_CATALOG_REL.replace("/", os.sep))
-        self.assertTrue(os.path.isfile(staged), "包里没有 %s" % common.I18N_CATALOG_REL)
+        self.assertTrue(os.path.isfile(staged), "the package has no %s" % common.I18N_CATALOG_REL)
         source = os.path.join(ROOT, common.I18N_CATALOG_REL.replace("/", os.sep))
         self.assertEqual(common.sha256_file(staged), common.sha256_file(source),
                          "the copy in the package is not the same bytes as the copy in the repository")
@@ -231,7 +231,7 @@ class ThePackagedCatalogDrivesTheWindowTest(unittest.TestCase):
     def test_every_language_renders_the_catalog_text_and_not_the_keys(self):
         languages = common.package_languages()
         self.assertGreaterEqual(len(languages), 2,
-                                "只有一种语言的话「按语言」这一族判据扫的是个空：%r" % (languages,))
+                                "with only one language the per-language family of criteria scans an empty thing: %r" % (languages,))
         for language in languages:
             with self.subTest(language=language):
                 rc, lines = check_portable.check_catalog_rendering(self.stage, language=language)
@@ -246,7 +246,7 @@ class ThePackagedCatalogDrivesTheWindowTest(unittest.TestCase):
         rc, lines = check_portable.check_readme_language_scope(self.stage)
         self.assertEqual(rc, 0, "\n".join(lines))
         blob = "\n".join(lines)
-        self.assertIn("the prose", blob, "判据要**点名**散文仍是中文（结论 (b)）：\n%s" % blob)
+        self.assertIn("the prose", blob, "the criterion has to **name** that the prose is still Chinese (conclusion (b)):\n%s" % blob)
 
 
 class TheControlPortIsUsableInTheCleanRoomTest(unittest.TestCase):
@@ -261,24 +261,24 @@ class TheControlPortIsUsableInTheCleanRoomTest(unittest.TestCase):
         self.assertEqual(rc, 0, "\n".join(lines))
         blob = "\n".join(lines)
         self.assertIn("the control port is usable in the sanitized environment", blob,
-                      "那一族判据没有跑到结论：\n%s" % blob)
+                      "that family of criteria did not reach its conclusion: \n%s" % blob)
         self.assertIn(common.PORT_PROTOCOL, blob,
-                      "响应里没有线协议版本（判据读的是产品报的那一格）：\n%s" % blob)
+                      "the response carries no wire protocol version (the criterion reads the cell the product reports): \n%s" % blob)
 
     def test_with_the_preference_off_nothing_listens_and_that_is_visible(self):
         rc, lines = check_portable.check_control_port_preference_off(self.stage)
         self.assertEqual(rc, 0, "\n".join(lines))
         blob = "\n".join(lines)
         self.assertIn("visible", blob,
-                      "判据没有把「连不上」与「看得见」判在一起：\n%s" % blob)
+                      "the criterion did not judge \"cannot connect\" together with \"can be seen\": \n%s" % blob)
         self.assertIn(check_portable.PORT_PREFERENCE_FILE, blob,
-                      "判据没有点名是哪一份偏好文件：\n%s" % blob)
+                      "the criterion did not name which preference file it is: \n%s" % blob)
 
     def test_the_three_reporting_places_name_the_same_port(self):
         """三处是同一个数字（stdout 那一行 / 便携数据目录里那个文件 / 响应里那一格）。"""
         root = os.path.abspath(self.stage)
         work, tried = common.work_dir_outside(common.REPO_ROOT, root)
-        self.assertIsNotNone(work, "造不出包外的工作目录：%s" % "; ".join(tried))
+        self.assertIsNotNone(work, "cannot build a working directory outside the package: %s" % "; ".join(tried))
         try:
             copy = check_portable.copy_package_outside(root, work)
             with check_portable.PackagedPort(copy, work) as session:
@@ -293,7 +293,7 @@ class TheControlPortIsUsableInTheCleanRoomTest(unittest.TestCase):
         self.assertEqual(str(response.get("port")), wanted,
                          "the number in the response is not the same as the one on that line")
         self.assertIn(wanted, str(response.get("window", {}).get("statusbar_port")),
-                      "状态栏那一格 %r 里读不到端口号" % response.get("window", {}))
+                      "the port number cannot be read in the status-bar cell %r" % response.get("window", {}))
 
 
 class TheCounterProofSetTest(unittest.TestCase):
@@ -309,13 +309,13 @@ class TheCounterProofSetTest(unittest.TestCase):
             mutate(copy)
             rc, lines = check(copy)
             blob = "\n".join(lines)
-            self.assertEqual(rc, 2, "反证必须红：%s\n%s" % (needles, blob))
+            self.assertEqual(rc, 2, "the counter-evidence has to be red: %s\n%s" % (needles, blob))
             for needle in needles:
-                self.assertIn(needle, blob, "红的话里必须点名 %r：\n%s" % (needle, blob))
+                self.assertIn(needle, blob, "the red line has to name %r:\n%s" % (needle, blob))
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
         rc, lines = check(self.stage)
-        self.assertEqual(rc, 0, "没改的包必须转绿：\n%s" % "\n".join(lines))
+        self.assertEqual(rc, 0, "the unmodified package has to turn green:\n%s" % "\n".join(lines))
 
     def test_proof_1_deleting_the_packaged_document_names_it(self):
         """票面的反证：把包内文档删掉 ⇒ 红并点名缺的那个文件。"""
@@ -353,18 +353,18 @@ class TheCounterProofSetTest(unittest.TestCase):
             rc, lines, _blob = check_portable.check_window_path_entry_name(copy)
             blob = "\n".join(lines)
             self.assertEqual(rc, 2,
-                             "包级改坏而窗口路径那条判据还是绿的：\n%s" % blob)
+                             "the package-level break left the window-path criterion green: \n%s" % blob)
             self.assertIn("window_probe", blob,
-                          "红的话里没有点名那个入口：\n%s" % blob)
+                          "the red line does not name that entry point: \n%s" % blob)
             rc, lines = check_portable.check_control_port_in_purified_env(copy)
             blob = "\n".join(lines)
-            self.assertEqual(rc, 2, "包级改坏而端口那条判据还是绿的：\n%s" % blob)
+            self.assertEqual(rc, 2, "the package-level break left the port criterion green: \n%s" % blob)
             self.assertIn("the port is not on in the sanitized environment", blob,
-                          "红的话里没有点名端口那一格：\n%s" % blob)
+                          "the red line does not name the port cell: \n%s" % blob)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
         rc, lines, _blob = check_portable.check_window_path_entry_name(self.stage)
-        self.assertEqual(rc, 0, "复原之后窗口路径那条必须转绿：\n%s" % "\n".join(lines))
+        self.assertEqual(rc, 0, "after restoring it the window-path criterion has to turn green:\n%s" % "\n".join(lines))
 
     def test_proof_5_a_shipped_preference_that_says_off_breaks_the_default_on_arm(self):
         """数据根里预置一份 control-port = off ⇒ 「默认开」那一臂必须红并点名。"""
@@ -382,7 +382,7 @@ class TheCounterProofSetTest(unittest.TestCase):
         """控制组：把「渲染成了 key」那一格读数原样喂回去，判定必须红（否则那一条是空转的）。"""
         got = ["menu.file", "menu.edit"]
         problems = [] if any(piece in ("文件", "编辑") for piece in got) else [
-            "menu_titles 渲染出来的是 key 而不是文本：%r" % got]
+            "the menu_titles rendered as keys instead of text: %r" % got]
         self.assertTrue(problems, "after swapping the reading for key the verdict is still green => it is vacuous")
         self.assertIn("menu.file", problems[0])
 
@@ -393,8 +393,8 @@ class TheCounterProofSetTest(unittest.TestCase):
         blob = "\n".join(lines)
         for entry in common.PACKAGE_TEXT_FILES:
             self.assertIn(entry["path"], blob,
-                          "白名单里 %s 没有被核到：\n%s" % (entry["path"], blob))
-            self.assertTrue(str(entry["why"]).strip(), "%s 没有理由" % entry["path"])
+                          "%s from the whitelist was not checked: \n%s" % (entry["path"], blob))
+            self.assertTrue(str(entry["why"]).strip(), "%s carries no reason" % entry["path"])
         self.assertIn(common.api_doc.API_DOC_PATH, blob)
         self.assertIn(common.I18N_CATALOG_REL, blob)
 
@@ -433,12 +433,12 @@ class TheCounterProofSetTest(unittest.TestCase):
         env = common.purified_env()
         real, _blob = deploy_qt.windeployqt_candidates(qt_root, exe)
         clean, blob = deploy_qt.windeployqt_candidates(qt_root, exe, base=env)
-        self.assertTrue(real, "一个候选都没有列出来：\n%s" % blob[-300:])
+        self.assertTrue(real, "not one candidate was listed: \n%s" % blob[-300:])
         self.assertEqual(sorted(clean), sorted(real),
-                         "候选清单随 PATH 变了（本机 PATH 上恰好还有另一份 Qt/Windows SDK）"
-                         "⇒ windeployqt 吃的是调用者的环境：\n%s" % blob[-400:])
+                         "the candidate list changed with the PATH (this machine happens to have another Qt / Windows SDK on its PATH)"
+                         "=> windeployqt consumes the environment of its caller: \n%s" % blob[-400:])
         rc, lines = deploy_qt.crosscheck(qt_root, exe, base=env)
-        self.assertEqual(rc, 0, "PATH 里没有 Qt 时那条臂必须是绿的：\n%s" % "\n".join(lines))
+        self.assertEqual(rc, 0, "with no Qt on the PATH that arm has to be green: \n%s" % "\n".join(lines))
 
         self.assertIn("Qt6Network.dll", common.QT_DLL_WHITELIST,
                       "the counter-evidence of this one assumes Qt6Network.dll is in the whitelist (it is the one the control port uses)")
@@ -449,10 +449,10 @@ class TheCounterProofSetTest(unittest.TestCase):
         finally:
             common.QT_DLL_WHITELIST = saved
         blob = "\n".join(lines)
-        self.assertEqual(rc, 2, "弹掉一个真被用到的 dll 竟然没有红：\n%s" % blob)
+        self.assertEqual(rc, 2, "dropping a dll that really is in use did not turn red: \n%s" % blob)
         self.assertIn("Qt6Network.dll", blob)
         rc, lines = deploy_qt.crosscheck(qt_root, exe, base=env)
-        self.assertEqual(rc, 0, "复原之后必须转绿：\n%s" % "\n".join(lines))
+        self.assertEqual(rc, 0, "after restoring it has to turn green:\n%s" % "\n".join(lines))
 
 
 if __name__ == "__main__":

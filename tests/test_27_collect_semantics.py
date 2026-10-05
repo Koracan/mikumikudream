@@ -69,33 +69,33 @@ LEGACY_V1_FILE = os.path.join(ORACLE_ASSETS, "single-body-drop", "provenance.jso
 def switch_problems(provenance, expected):
     actual = provenance.get("switches")
     if not isinstance(actual, dict):
-        return ["provenance 里没有 switches 对象：%r" % (actual,)]
+        return ["provenance has no switches object: %r" % (actual,)]
     problems = []
     for key, value in expected.items():
         if key not in actual:
-            problems.append("switches 少了 %s" % key)
+            problems.append("switches is missing %s" % key)
         elif actual[key] != value or type(actual[key]) is not type(value):
-            problems.append("switches[%s] = %r（期望 %r，且**类型**也要逐字相同）"
+            problems.append("switches[%s] = %r (expected %r, and the **type** has to match literally too)"
                             % (key, actual[key], value))
     extra = sorted(set(actual) - set(expected))
     if extra:
-        problems.append("switches 多了 %s" % ", ".join(extra))
+        problems.append("switches carries the extra keys %s" % ", ".join(extra))
     return problems
 
 
 def vertex_stream_problems(provenance, first_frame):
     stream = provenance.get("vertex_stream")
     if not isinstance(stream, dict):
-        return ["provenance 里没有 vertex_stream 对象：%r" % (stream,)]
+        return ["provenance has no vertex_stream object: %r" % (stream,)]
     problems = []
     if stream.get("lags_bone_stream_by_frames") != 1:
-        problems.append("lags_bone_stream_by_frames = %r（必须 1：V(f) = skin(A(f-1))）"
+        problems.append("lags_bone_stream_by_frames = %r (it has to be 1: V(f) = skin(A(f-1)))"
                         % (stream.get("lags_bone_stream_by_frames"),))
     if stream.get("first_sample_is_garbage") is not True:
-        problems.append("first_sample_is_garbage = %r（必须 True）"
+        problems.append("first_sample_is_garbage = %r (it has to be True)"
                         % (stream.get("first_sample_is_garbage"),))
     if stream.get("first_sample_frame") != first_frame:
-        problems.append("first_sample_frame = %r（本次窗口的第一个采样是帧 %r）"
+        problems.append("first_sample_frame = %r (the first sample of this window is frame %r)"
                         % (stream.get("first_sample_frame"), first_frame))
     return problems
 
@@ -194,10 +194,10 @@ def collector_pin_problems(provenance, installed_copy):
     problems = []
     want = sha256_of_file(installed_copy)
     if provenance.get("collector_sha256") != want:
-        problems.append("collector_sha256=%r 不等于**在跑的那份副本** %s 的 sha256=%r"
+        problems.append("collector_sha256=%r is not the value of %s (the copy that is running), whose sha256 is %r"
                         % (provenance.get("collector_sha256"), installed_copy, want))
     if not provenance.get("collector_path"):
-        problems.append("collector_path 缺失：不知道 sha256 算的是哪一份副本")
+        problems.append("collector_path is missing: there is no way to tell which copy the sha256 was computed over")
     problems += oc.check_provenance_inputs(provenance, source="<test_27 fake run>")
     return problems
 
@@ -206,14 +206,14 @@ def input_hash_problems(provenance, model_path, motion_path):
     problems = []
     model = provenance.get("model") or {}
     if not model:
-        return ["provenance 里没有 model 记录"]
+        return ["provenance has no model record"]
     for _index, entry in sorted(model.items()):
         if not isinstance(entry, dict) or entry.get("sha256") != sha256_of_file(model_path):
-            problems.append("model 记录 sha256=%r 与 %s 的真实 sha256=%r 不符"
+            problems.append("the model record carries sha256=%r but %s really has sha256=%r"
                             % (entry, model_path, sha256_of_file(model_path)))
     motion = provenance.get("motion") or {}
     if motion.get("sha256") != sha256_of_file(motion_path):
-        problems.append("motion 记录 sha256=%r 与 %s 的真实 sha256=%r 不符"
+        problems.append("the motion record carries sha256=%r but %s really has sha256=%r"
                         % (motion.get("sha256"), motion_path, sha256_of_file(motion_path)))
     return problems
 
@@ -221,9 +221,9 @@ def input_hash_problems(provenance, model_path, motion_path):
 def physics_reset_problems(provenance, expected):
     value = provenance.get("physics_reset")
     if not isinstance(value, bool):
-        return ["physics_reset=%r 不是布尔（null 的意思是「没记」，不许拿来冒充「没做」）" % (value,)]
+        return ["physics_reset=%r is not a boolean (null means \"not recorded\" and must not stand in for \"not done\")" % (value,)]
     if value is not expected:
-        return ["physics_reset=%r 与配置里的声明不符（期望 %r）" % (value, expected)]
+        return ["physics_reset=%r does not match what the configuration declared (expected %r)" % (value, expected)]
     return []
 
 
@@ -232,7 +232,7 @@ def write_mutated_collector(name, mutation):
     with open(COLLECTOR, "r", encoding="utf-8") as handle:
         source = handle.read()
     if old not in source:
-        raise AssertionError("反证的锚点不在采集器里了：%r —— 反证会变成假绿，先修这条用例" % (old,))
+        raise AssertionError("the counter-evidence anchor is no longer in the collector: %r -- the counter-evidence would turn falsely green, fix this test first" % (old,))
     target = os.path.join(TMP, "mutations", name, "mmd_oracle_collect.py")
     os.makedirs(os.path.dirname(target), exist_ok=True)
     with open(target, "w", encoding="utf-8", newline="\n") as handle:
@@ -252,7 +252,7 @@ def write_mutated_reader(name, mutation):
     with open(ORACLE_COMMON, "r", encoding="utf-8") as handle:
         source = handle.read()
     if old not in source:
-        raise AssertionError("反证的锚点不在 oracle_common 里了：%r —— 反证会变成假绿，先修这条用例" % (old,))
+        raise AssertionError("the counter-evidence anchor is no longer in oracle_common: %r -- the counter-evidence would turn falsely green, fix this test first" % (old,))
     target = os.path.join(TMP, "mutations", name, "oracle_common.py")
     os.makedirs(os.path.dirname(target), exist_ok=True)
     with open(target, "w", encoding="utf-8", newline="\n") as handle:
@@ -316,26 +316,26 @@ class VertexStreamFactsTest(unittest.TestCase):
         output_dir, _, _ = run_in_process("no-vertex-keys", {"sample": "fake"})
         provenance = read_provenance(output_dir)
         for key in provenance:
-            self.assertNotIn("vertex", key.lower(), "默认路径出现了顶点相关键: %s" % key)
+            self.assertNotIn("vertex", key.lower(), "the default path produced a vertex-related key: %s" % key)
 
 
 class LegacyV1IsUnknownTest(unittest.TestCase):
     def test_the_twelve_historical_runs_are_exactly_v1(self):
         for name in LEGACY_V1_RUNS:
             path = os.path.join(ORACLE_ASSETS, name, "provenance.json")
-            self.assertTrue(os.path.isfile(path), "缺历史记账：%s" % path)
+            self.assertTrue(os.path.isfile(path), "the historical bookkeeping is missing: %s" % path)
             self.assertEqual(oc.provenance_schema(oc.load_json(path)), oc.PROVENANCE_SCHEMA_V1,
-                             "%s 是真值记账，不许被悄悄升版" % name)
+                             "%s is ground-truth bookkeeping and must not be silently bumped to a newer schema" % name)
         template = oc.load_json(os.path.join(ORACLE_ASSETS, "provenance.template.json"))
         self.assertEqual(oc.provenance_schema(template), oc.PROVENANCE_SCHEMA_V2)
 
     def test_a_real_v1_file_reads_without_error_and_as_unknown(self):
         provenance = oc.load_json(LEGACY_V1_FILE)
         for key, value in oc.provenance_switches(provenance).items():
-            self.assertIs(value, oc.UNKNOWN, "%s 必须判为未知，**不许**用 None 冒充" % key)
+            self.assertIs(value, oc.UNKNOWN, "%s has to be read as unknown and **must not** be faked with None" % key)
         self.assertIs(oc.provenance_vertex_stream(provenance), oc.UNKNOWN)
         problems, checked, files = oc.check_all_provenances(ORACLE_ASSETS, FIXTURES)
-        self.assertEqual(problems, [], "读侧必须**同时接受** /1 与 /2：\n  " + "\n  ".join(problems))
+        self.assertEqual(problems, [], "the read side has to **accept both** /1 and /2:\n  " + "\n  ".join(problems))
         self.assertGreater(checked, 0, "not one provenance record was examined => this assertion is vacuous")
         self.assertEqual(files, len(oc.iter_provenance_files(ORACLE_ASSETS)))
 
@@ -422,7 +422,7 @@ class InputAccountingTest(unittest.TestCase):
 
         shutil.copyfile(fake_scene.HASHING, hashing_copy)
         ok = run_once()
-        self.assertEqual(ok.returncode, 0, "装全了两份就该绿\n" + ok.stdout + ok.stderr)
+        self.assertEqual(ok.returncode, 0, "with both copies installed it has to be green\n" + ok.stdout + ok.stderr)
         self.assertTrue(os.path.isfile(os.path.join(output_dir, "provenance.json")))
 
 
@@ -461,7 +461,7 @@ class InputGateReadSideTest(unittest.TestCase):
         problems = oc.check_provenance_inputs(self.BROKEN, source="<broken>")
         joined = "\n".join(problems)
         for field in ("physics_reset", "collector_sha256", "collector_path", "sha256"):
-            self.assertIn(field, joined, "门槛没提它找过的字段 %s" % field)
+            self.assertIn(field, joined, "the gate did not name the field %s it looked at" % field)
         lines = "\n".join(oc.diagnostics_for_provenance_gate(self.BROKEN, source="<broken>"))
         self.assertIn("physics_reset", lines)
         self.assertIn("path=", lines)
