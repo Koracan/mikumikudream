@@ -315,7 +315,7 @@ class RewindIsAFlagNotProseTest(unittest.TestCase):
             self.assertFalse(sample["physics_advanced"], sample)
         self.assertEqual(sorted(self.off["requests"][0].keys()),
                          sorted(self.back["requests"][0].keys()),
-                         "物理关与物理开必须给同一组键（「报告缺席」不是一个状态）")
+                         "physics off and physics on have to give the same set of keys (a missing report is not a state)")
 
 
 # ------------------------------------------------------------------ 判据：帧内推进量由世界证明
@@ -388,7 +388,7 @@ class TheWorldProvesHowFarTheFrameAdvancedTest(unittest.TestCase):
         self.assertGreater(walked, requested, "stepper_steps 含预滚那一栏：%r" % (walked,))
         # 正控的另一半：dt = 固定步 + 1ulp 不许把这一步吃掉（边界上世界仍然恰好走一步）。
         self.assertEqual(self._counters("plus-one-ulp")[1], walked,
-                         "比固定步长多最后一位就让世界少走一步：账本对固定步的边界过敏")
+                         "one digit past the fixed step makes the world take one step fewer: the accounting is sensitive to the fixed-step boundary")
 
     def test_a_zero_step_frame_cannot_claim_a_step_the_world_did_not_take(self):
         requested, walked = self._counters("none")
@@ -415,7 +415,7 @@ class CrossLayerPassesFlagsNotProseTest(unittest.TestCase):
     def test_putting_the_prose_match_back_into_the_gui_is_red_and_names_the_line(self):
         pairs = load_pairs(ROOT, CONSUMER_FILES)
         self.assertEqual(prose_conclusion_offenders(pairs), [],
-                         "控制组（没动过的文件）本来就红：这条判据没有分辨力")
+                         "the control group (the untouched file) is already red: this criterion has no discriminating power")
         patched = patch_pairs(pairs, "src/gui/timeline.cpp",
                               "        if (!owned_stepper_->report().world_rewound) {",
                               '        bool reported = false;\n'
@@ -462,7 +462,7 @@ class PhysicsOffSharesTheSameInterfaceTest(unittest.TestCase):
         rels = ("src/bake/bake_operator.cpp",)
         pairs = load_pairs(ROOT, rels)
         self.assertEqual(concrete_type_offenders(pairs), [],
-                         "控制组（没动过的文件）本来就红：这条判据没有分辨力")
+                         "the control group (the untouched file) is already red: this criterion has no discriminating power")
         patched = patch_pairs(pairs, rels[0],
                               "    NullPhysicsStepper null_stepper;",
                               "    if (auto* bullet = dynamic_cast<BulletPhysicsStepper*>(stepper); "
@@ -529,7 +529,7 @@ class ANonFiniteMeasurementIsVisibleTest(unittest.TestCase):
                          "NaN 被读成「在盒内」了：零容差的盒子里它必须算越界（%r vs %r）"
                          % (self.nan, self.clean))
         self.assertIn("--corrupt_nan 1", text_of(self.nan_proc),
-                      "注入必须自己点名（否则这一跑看起来像正常跑）")
+                      "the injection has to name itself (otherwise this run looks like a normal one)")
 
 
 # ------------------------------------------------------------------ 判据：写回那一端的非有限闸门
@@ -635,7 +635,7 @@ class TheWriteBackEndHasANonFiniteGateTest(unittest.TestCase):
                       "frame 0", "NOT finite"):
             self.assertIn(token, line, "判词里缺 %r：\n%s" % (token, line))
         self.assertNotIn(NONFINITE_GATE_LINE, text_of(self.clean_proc),
-                         "没有注入的那一跑也报闸门 —— 那说明这道门不是被注入触发的")
+                         "the run without the injection reported the gate too -- that means the gate is not triggered by the injection")
 
     def test_the_pose_channel_keeps_the_finite_fk_pose(self):
         reading = nonfinite_channel_reading(self.gated)
@@ -775,7 +775,7 @@ class TheEvaluationRangeHasANonFiniteGateTest(unittest.TestCase):
     def test_the_refused_bake_writes_no_product(self):
         self.assertEqual([], baked_products(self.gated_out),
                          "拒绝那一跑留下了产物：%r" % (baked_products(self.gated_out),))
-        self.assertFalse(os.path.isfile(self.gated_truth), "拒绝那一跑还是写了 --ground-truth")
+        self.assertFalse(os.path.isfile(self.gated_truth), "the refusing run still wrote --ground-truth")
 
     def test_the_clean_bake_writes_products_and_none_of_them_carries_a_non_finite_number(self):
         self.assertEqual(self.clean_proc.returncode, 0, text_of(self.clean_proc)[:2000])
@@ -785,7 +785,7 @@ class TheEvaluationRangeHasANonFiniteGateTest(unittest.TestCase):
         self.assertIn("manifest.json", names, names)
         self.assertTrue(os.path.isfile(self.clean_truth))
         vmd = [path for path in products if path.endswith(".vmd")][0]
-        self.assertEqual([], vmd_non_finite_keys(vmd), "干净那一跑的 VMD 里有非有限浮点")
+        self.assertEqual([], vmd_non_finite_keys(vmd), "the VMD of the clean run holds non-finite floats")
         for path in products + [self.clean_truth]:
             raw = fixture_bytes.read_bytes(path)
             self.assertNotIn(b"nan", raw.lower(), path)
@@ -798,7 +798,7 @@ class TheEvaluationRangeHasANonFiniteGateTest(unittest.TestCase):
         vmd = [path for path in baked_products(self.red_out) if path.endswith(".vmd")]
         self.assertEqual(1, len(vmd), baked_products(self.red_out))
         bad = vmd_non_finite_keys(vmd[0])
-        self.assertTrue(bad, "去掉门之后 VMD 里本该有非有限浮点（否则这条判据是空转）")
+        self.assertTrue(bad, "with the gate removed the VMD should hold non-finite floats (otherwise this criterion spins on nothing)")
         self.assertIn((self.bone_name, self.bone_frame), bad,
                       "非有限的那几个键里没有注入的那一根骨：%r" % (bad,))
         raw = fixture_bytes.read_bytes(self.red_truth)
@@ -817,7 +817,7 @@ class TheEvaluationRangeHasANonFiniteGateTest(unittest.TestCase):
                       for key in fixture_bytes.vmd(fixture_bytes.read_bytes(clean_vmd))["bone_keys"]]
         red_keys = [(key["name"], key["frame"])
                     for key in fixture_bytes.vmd(fixture_bytes.read_bytes(red_vmd))["bone_keys"]]
-        self.assertEqual(clean_keys, red_keys, "红臂改了键表（那就不只是数值不同了）")
+        self.assertEqual(clean_keys, red_keys, "the red arm changed the key set (so it is not just a different number)")
         self.assertEqual([], vmd_non_finite_keys(clean_vmd))
 
 # ------------------------------------------------------------------ 判据：相邻的洞（settling 的 max_of / 刚体系数的非有限值）
@@ -976,7 +976,7 @@ class TheRigidBodyCoefficientsAreNamedWhenTheyAreNotFiniteTest(unittest.TestCase
 
     def test_the_clean_run_names_nothing(self):
         self.assertNotIn(COEFFICIENT_VERDICT, text_of(self.clean_proc),
-                         "干净那一跑也报非有限 —— 那说明这条判据不是被缝触发的")
+                         "the clean run reports non-finite too -- that means this criterion is not triggered by the seam")
 
     def test_the_seam_only_moved_the_field_it_names(self):
         """反证三问第 2 条：改了一个字段，被改的读数只有那一格；其余读数逐位相同。"""
@@ -1208,12 +1208,12 @@ class AuditTextIsNotTruncatedTest(unittest.TestCase):
         pairs = load_pairs(ROOT, AUDIT_FILES)
         self.assertEqual(len(pairs), len(AUDIT_FILES), [rel for rel, _text in pairs])
         self.assertEqual(capped_audit_buffers(pairs), [],
-                         "审计正文又走回定长栈数组了（超长的那一条会被静默砍掉）")
+                         "the audit body went back to a fixed-length stack array (an over-long entry would be silently cut)")
 
     def test_putting_a_fixed_size_buffer_back_is_red_and_names_the_line(self):
         pairs = load_pairs(ROOT, AUDIT_FILES)
         self.assertEqual(capped_audit_buffers(pairs), [],
-                         "控制组（没动过的文件）本来就红：这条判据没有分辨力")
+                         "the control group (the untouched file) is already red: this criterion has no discriminating power")
         anchor = ('format_text("model %zu \'%s\' rigid body %d \'%s\'", '
                   "model_index, model.name.c_str(),")
         patched = patch_pairs(pairs, AUDIT_FILES[0], anchor,
@@ -1264,7 +1264,7 @@ class OneSourceForTheStepSecondsTest(unittest.TestCase):
     def test_putting_a_hand_rolled_dt_back_is_red_and_names_the_line(self):
         pairs = load_pairs(ROOT, DT_ENTRY_FILES)
         self.assertEqual(hand_rolled_dt_offenders(pairs), [],
-                         "控制组（没动过的文件）本来就红：这条判据没有分辨力")
+                         "the control group (the untouched file) is already red: this criterion has no discriminating power")
         patched = patch_pairs(pairs, "src/physics/physics_driver.h",
                               "    result.step_seconds = config.inputs.step_seconds;",
                               "    result.step_seconds = 1.0 / (static_cast<double>(config.frame_rate) * "
@@ -1738,7 +1738,7 @@ class TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest(unittest.TestCase):
                                 "水印是哨兵值 0：缝读到的不是真水印：%r" % (seam,))
             self.assertNotEqual(seam["after"], "0x0000000000000000", seam)
         self.assertEqual(self.control_seams, [],
-                         "不给 --inject_input_change 时也出现了缝那一行：默认路径被动过")
+                         "the seam line showed up even without --inject_input_change: the default path was touched")
 
     def test_the_same_frame_with_the_same_inputs_is_not_rebuilt(self):
         """★ 判据 ★：同一帧号、同一输入、世界一步都没走 ⇒ 不重建（「同一帧再来一次」不是回溯）。
@@ -1759,7 +1759,7 @@ class TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest(unittest.TestCase):
         with open(self.control_path, "rb") as handle:
             control_bytes = handle.read()
         self.assertEqual(injected_bytes, control_bytes,
-                         "mode=none 的缝动了世界：这一跑与不给缝的对照组不是同一份字节")
+                         "the mode=none seam moved the world: this run is not the same bytes as the control group without a seam")
 
     def test_a_changed_world_input_rebuilds_the_world_while_the_frame_number_stands_still(self):
         """★ 判据 ★：同一帧号换一处世界输入 ⇒ **必须**重建，而且轨迹真的跟着变。
@@ -1782,7 +1782,7 @@ class TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest(unittest.TestCase):
                          "注入那一帧**之前**的轨迹就变了：注入不是从第 %d 帧起生效的" % INJECT_INDEX)
         changed = [index for index in range(INJECT_INDEX, SEAM_FRAMES) if clean[index] != injected[index]]
         self.assertNotEqual(changed, [],
-                            "换了重力之后每一帧的轨迹都还与没换时相同：世界没有被重建（缝没接到世界上）")
+                            "after changing gravity every frame trajectory is still the same as without the change: the world was not rebuilt (the seam never reached the world)")
         print("[T77] 输入缝 gravity：注入帧 %d，之后这些帧的轨迹变了：%s" % (INJECT_INDEX, changed))
 
     def test_every_seam_mode_that_changes_an_input_rebuilds_the_world(self):
@@ -1873,7 +1873,7 @@ class TheRebuildRuleIsWrittenOnTheWorldInputsTest(unittest.TestCase):
     def test_writing_the_frame_number_only_rule_back_is_red_and_names_the_line(self):
         pairs = load_pairs(ROOT, (STEPPER_SOURCE,))
         self.assertEqual(frame_only_rebuild_offenders(pairs), [],
-                         "控制组（没动过的文件）本来就红：这条判据没有分辨力")
+                         "the control group (the untouched file) is already red: this criterion has no discriminating power")
         patched = patch_pairs(pairs, STEPPER_SOURCE, FRAME_ONLY_ANCHOR, "frame <= impl_->last_frame")
         offenders = frame_only_rebuild_offenders(patched)
         self.assertTrue(any("帧号相等" in item for item in offenders),
@@ -2251,7 +2251,7 @@ class TheProbeAndTheBakeAreTheSameWorldTest(unittest.TestCase):
                            "红臂只让 %d 行不同（第一条在第 %d 行）—— 两个世界差得太小，"
                            "这条判据可能只在比最后一位小数" % (len(differing), first + 1))
         self.assertIn(NO_POSE_SEED_ENV, self.red_text,
-                      "红臂那一跑没有点名它自己设了哪个开关（读的人看不出这一跑是反证）")
+                      "the red-arm run did not name which switch it set itself (a reader cannot tell that this run is the counter-evidence)")
         print("[T77] 判据 A 红臂（%s=1）：%d/%d 行不同，第一条在第 %d 行"
               % (NO_POSE_SEED_ENV, len(differing), len(self.truth), first + 1))
         print("        probe:%s" % self.red_lines[first][:200])
@@ -2265,7 +2265,7 @@ class TheProbeAndTheBakeAreTheSameWorldTest(unittest.TestCase):
                                 "世界没有被换掉，只是落盘的那一份变了" % frame)
         self.assertEqual(self.data["run"]["frames"], PROBE_WORLD_FRAMES,
                          "探针报告的可见帧数与判据说的不是同一段：%r" % (self.data["run"],))
-        print("[T77] 判据 A 红臂：帧 0/60 的刚体 #3 位姿都真的换了世界（不只是落盘的那一份变了）")
+        print("[T77] criterion A red arm: the pose of rigid body #3 at frames 0 and 60 really changed the world (not only the copy that landed on disk)")
 
 # ------------------------------------------------------------------ 判据 B：每一份 probe --output 都带格式身份
 #
@@ -2396,17 +2396,17 @@ class EveryProbeOutputCarriesItsFormatIdentityTest(unittest.TestCase):
         _proc, data = self.runs["synthetic"]
         old = {key: value for key, value in data.items() if key not in ("schema", "version")}
         self.assertEqual(probe_identity_missing(old), ["schema", "version"],
-                         "把两半摘掉之后读法仍然说它「有身份」⇒ 新旧两种读法分辨不出来")
+                         "with both halves removed the reading still says it has an identity => the old and new readings cannot tell them apart")
         half = dict(old, schema=data["schema"])
         self.assertEqual(probe_identity_missing(half), ["version"],
-                         "只留 schema 时读法必须点名缺 version")
+                         "with only the schema left the reading has to name the missing version")
         print("[T77] 判据 B：缺身份的产物被读成旧格式（点名 %r），只给一半也被点名"
               % (probe_identity_missing(old),))
 
     def test_dropping_the_identity_is_red_and_names_the_half(self):
         pairs = load_pairs(ROOT, [PROBE_REPORT_FILE])
         self.assertEqual(probe_report_identity_offenders(pairs), [],
-                         "控制组（没动过的文件）本来就红：这条判据没有分辨力")
+                         "the control group (the untouched file) is already red: this criterion has no discriminating power")
         identity_lines = [line for line in lex_lines(pairs[0][1])[0]
                           if "json +=" in line and ("kProbeOutputSchema" in line or
                                                     "kProbeOutputVersion" in line)]
@@ -2488,11 +2488,11 @@ class TheThirdWorldIsNamedAndRefusesTest(unittest.TestCase):
                             "一个会给出另一个世界的 profile 被接受了（rc=0）：这正是「接受并忽略」\n"
                             + text[:800])
         self.assertIn("[FAIL]", text)
-        self.assertIn(path, text, "拒绝那一跑没有点名它拒的是哪一份 profile")
+        self.assertIn(path, text, "the refusing run did not name which profile it refused")
         for token in ("frame_rate=60", "gravity=(0, -50, 0)", "default N=4"):
             self.assertIn(token, text, "拒绝的理由里没有点名不一致的那一项 %r" % token)
         self.assertNotIn("[OK] bullet 2.76 linked", text,
-                         "拒绝那一跑还是把配方跑了一遍：拒绝必须发生在建世界之前")
+                         "the refusing run ran the recipe anyway: the refusal has to happen before the world is built")
         print("[T77] 判据 C：另一个世界（帧率/重力/默认 N 都不一致）被点名拒绝（rc=%d）" % proc.returncode)
 
     def test_an_explicit_n_only_removes_the_n_conflict(self):

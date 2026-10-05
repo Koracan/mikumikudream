@@ -459,9 +459,9 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
         token, state, text = original[victim]
         drifted = dict(original)
         drifted[victim] = (token, state, text.replace("the", "a", 1))
-        self.assertNotEqual(drifted[victim], original[victim], "这个样本上没有改动 ⇒ 反证是空转的")
+        self.assertNotEqual(drifted[victim], original[victim], "this sample shows no change => the counter-evidence spins on nothing")
         problems = drift_problems(self.tables[reference], drifted, reference, other, (victim,))
-        self.assertTrue(problems, "把一个词换掉之后逐字那条还是绿的 ⇒ 它是空转的")
+        self.assertTrue(problems, "after swapping one word the verbatim criterion is still green => it spins on nothing")
         self.assertIn(other, problems[0])
         self.assertIn(victim, problems[0])
         self.assertIn("第 %d 个字符" % first_difference(self.tables[reference][victim],
@@ -485,7 +485,7 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
         #   也就是「自己抄了一份」的最小形状 —— 上面那条必须点名窗口探针、--profile、
         #   第几个字符起漂。
         victim_entry = sorted(NOT_JOINED_YET)[0]
-        self.assertIn(victim_entry, self.by_name, "反证要落在真的只接了一项的那一族上")
+        self.assertIn(victim_entry, self.by_name, "the counter-evidence has to land on a family that really takes exactly one item")
         members = sorted(set(self.by_name[victim_entry]) & set(self.every_member()))
         self.assertEqual(len(members), 1,
                          "反证的前提是那一族只声明了组内的一项：%s" % members)
@@ -496,14 +496,14 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
         position = min(5, len(row[2]) - 1)
         replacement = "x" if row[2][position] != "x" else "y"
         drifted = (row[0], row[1], row[2][:position] + replacement + row[2][position + 1:])
-        self.assertNotEqual(drifted, row, "这个样本上没有改动 ⇒ 反证是空转的")
+        self.assertNotEqual(drifted, row, "this sample shows no change => the counter-evidence spins on nothing")
         reference = sorted(name for name in self.by_name
                            if name != victim_entry and victim in self.by_name[name])[0]
         tables = {reference: {victim: rendered_table(reference)[victim]},
                   victim_entry: {victim: drifted}}
         problems = one_sentence_per_member(tables)
         self.assertTrue(problems,
-                        "只接了一项的那一族改了措辞之后判定还是绿的 ⇒ 它是空转的")
+                        "after rewording a family that takes exactly one item the verdict is still green => it spins on nothing")
         self.assertIn(victim_entry, problems[0])
         self.assertIn(victim, problems[0])
         self.assertIn("第 %d 个字符" % first_difference(rendered_table(reference)[victim],
@@ -515,7 +515,7 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
         os.makedirs(TMP, exist_ok=True)
         entry, tier = sorted(NOT_A_TIER)[-1]
         members = self.members[tier]
-        self.assertNotIn(entry, self.joined[tier], "反证要落在一族没接的层上")
+        self.assertNotIn(entry, self.joined[tier], "the counter-evidence has to land on a family that takes nothing")
         verdicts = {}
         for member in members:
             proc = run_gui(entry, *argv_for(member, takes_value(tier, member)))
@@ -539,10 +539,10 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
             return problems
 
         self.assertEqual(acceptance_problems(declared_of(entry, self.entries)), [],
-                         "正控：这一族现在没有声明它不接受的参数")
+                         "positive control: this family currently declares no rejected argument")
         smuggled = set(declared_of(entry, self.entries)) | {members[0]}
         problems = acceptance_problems(smuggled)
-        self.assertTrue(problems, "让这一族多声明一个它不接受的参数之后判定还是绿的 ⇒ 它是空转的")
+        self.assertTrue(problems, "after making that family declare one more rejected argument the verdict is still green => it spins on nothing")
         self.assertIn(members[0], problems[0])
 
 
@@ -592,7 +592,7 @@ class TheRequirednessIsAPerEntryFactTest(unittest.TestCase):
                 continue
             with self.subTest(entry=name):
                 self.assertIn("model", rendered_table(name)["model"][0],
-                              "这一族不声明 --model 了（这张表该划掉它）")
+                              "this family no longer declares --model (this table should drop it)")
                 proc = run_gui(name, *extra[name], timeout=600)
                 blob = (proc.stdout or "") + (proc.stderr or "")
                 if verdict == "runs":
@@ -713,7 +713,7 @@ class TheEntriesRefuseWhatTheyDoNotDeclareTest(unittest.TestCase):
         for internal in ("timeline_dump", "timeline_probe"):
             self.assertNotIn(internal, listing,
                              "内部入口出现在清单里（它唯一的语义就是不进清单）：%s" % listing)
-        self.assertIn("timeline_window", listing, "真窗口那一条是用户自己会开的，它必须在清单里")
+        self.assertIn("timeline_window", listing, "the real window entry is one a user opens by hand, so it has to be in the listing")
 
 
 class TheGroupLivesInExactlyOnePlaceTest(unittest.TestCase):
