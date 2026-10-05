@@ -48,7 +48,7 @@ def without_registries(text):
         if "%s = {}" % name in text:
             continue
         text = re.sub(r"(?ms)^%s = \{.*?\n\}" % name, "%s = {}" % name, text, count=1)
-        assert "%s = {}" % name in text, "没清掉 %s" % name
+        assert "%s = {}" % name in text, "%s was not cleared" % name
     return text
 
 
@@ -58,7 +58,7 @@ def register(text, table, name, reason):
     if marker in text:
         return text.replace(marker, '%s = {\n    "%s": "%s",\n}' % (table, name, reason), 1)
     marker = "%s = {" % table
-    assert marker in text, "找不到 %s" % table
+    assert marker in text, "cannot find %s" % table
     return text.replace(marker, '%s = {\n    "%s": "%s",' % (table, name, reason), 1)
 
 
@@ -92,13 +92,13 @@ def render_registry_value(value):
     """
     if isinstance(value, tuple):
         return "(%s)" % ", ".join(repr(item) for item in value)
-    return '"%s"' % value
+    return repr(value)
 
 
 def apply_registry(text, table, mapping):
     """把一张真的名单装回假仓库的 runner 副本里（判据要的是名单本身在起作用）。"""
     body = "%s = {}" % table
-    assert body in text, "副本里没有空的 %s" % table
+    assert body in text, "the copy has no empty %s" % table
     filled = "%s = {\n" % table + "".join('    "%s": %s,\n' % (key, render_registry_value(value))
                                           for key, value in mapping.items()) + "}"
     return text.replace(body, filled, 1)
@@ -115,7 +115,7 @@ def make_repo(name, modules, edits=(), ninja=("mmdm.exe",), gui_exe=False, src="
     for table, mapping in (registries or {}).items():
         runner_text = apply_registry(runner_text, table, mapping)
     for old, new in edits:
-        assert old in runner_text, "改不到：%r" % (old,)
+        assert old in runner_text, "cannot patch it: %r" % (old,)
         runner_text = runner_text.replace(old, new, 1)
     with open(os.path.join(repo, "tests", "run_all.py"), "w",
               encoding="utf-8", newline="\n") as handle:
@@ -161,7 +161,7 @@ def run(repo, *args, **kwargs):
 def result_path(proc):
     for line in (proc.stdout or "").splitlines():
         if line.startswith("[FILE] "):
-            return line[len("[FILE] "):].split("（")[0].strip()
+            return line[len("[FILE] "):].split(" (")[0].strip()
     return None
 
 

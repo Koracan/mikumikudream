@@ -105,7 +105,7 @@ def without_registries(text):
         if "%s = {}" % name in text:
             continue
         text = re.sub(r"(?ms)^%s = \{.*?\n\}" % name, "%s = {}" % name, text, count=1)
-        assert "%s = {}" % name in text, "没清掉 %s" % name
+        assert "%s = {}" % name in text, "%s was not cleared" % name
     return text
 
 
@@ -156,7 +156,7 @@ def break_pin_check(repo, series="3.13"):
         text = handle.read()
     replaced = re.sub(r'^PIN_SERIES = "[^"]*"', 'PIN_SERIES = "%s"' % series, text,
                       count=1, flags=re.M)
-    assert replaced != text, "没改到 PIN_SERIES"
+    assert replaced != text, "PIN_SERIES was not patched"
     with open(path, "w", encoding="utf-8", newline=chr(10)) as handle:
         handle.write(replaced)
     return path
@@ -230,7 +230,7 @@ def result_body(out):
     """runner 那份完整结果文件的正文：stdout 只报汇总，「Ran N tests」在那份文件里。"""
     for line in out.splitlines():
         if line.startswith("[FILE] "):
-            path = line[len("[FILE] "):].split("（")[0].strip()
+            path = line[len("[FILE] "):].split(" (")[0].strip()
             return read_text(path) if os.path.isfile(path) else ""
     return ""
 
@@ -247,13 +247,13 @@ def runner_flags_in(text):
     return [flag for flag in RUNNER_FLAGS if flag in tokens]
 
 
-@unittest.skipUnless(os.name == "nt", "vcvars64 + 假工具链这条链只在 Windows 上有意义")
+@unittest.skipUnless(os.name == "nt", "the vcvars64 + fake-toolchain chain only makes sense on Windows")
 class TestEntryPointFailureContractTest(unittest.TestCase):
     def test_build_failure_blocks_tests(self):
         repo, marker = make_fake_repo("build-fail", build_rc="1")
         rc, out = run_driver(repo)
         self.assertEqual(rc, 2, out)
-        self.assertFalse(os.path.exists(marker), "构建失败却把测试跑起来了：%s" % out)
+        self.assertFalse(os.path.exists(marker), "the build failed yet the tests ran anyway: %s" % out)
         self.assertIn("build failed", out)
         self.assertIn("tests were not run", out)
         self.assertNotIn("[OK] tests", out)
@@ -263,14 +263,14 @@ class TestEntryPointFailureContractTest(unittest.TestCase):
         repo, marker = make_fake_repo("build-neg", build_rc="-1")
         rc, out = run_driver(repo)
         self.assertEqual(rc, 2, out)
-        self.assertFalse(os.path.exists(marker), "rc=-1 被当成成功、测试跑了：%s" % out)
+        self.assertFalse(os.path.exists(marker), "rc=-1 was taken for success and the tests ran: %s" % out)
         self.assertIn("rc=-1", out)
 
     def test_build_rc_is_reported_in_the_message(self):
         repo, marker = make_fake_repo("build-rc3", build_rc="3")
         rc, out = run_driver(repo)
         self.assertEqual(rc, 2, out)
-        self.assertIn("rc=3", out, "失败信息要带构建入口的真实退出码")
+        self.assertIn("rc=3", out, "the failure message has to carry the real exit code of the build entry point")
         self.assertFalse(os.path.exists(marker))
 
     def test_a_bad_python_prefix_blocks_the_build_and_the_tests(self):
@@ -278,10 +278,10 @@ class TestEntryPointFailureContractTest(unittest.TestCase):
         empty = os.path.join(repo, "no-such-prefix")
         rc, out = run_driver(repo, extra_env={"MMDM_PYTHON_ROOT": empty})
         self.assertEqual(rc, 1, out)
-        self.assertFalse(os.path.exists(marker), "pin 没过却把测试跑起来了：%s" % out)
+        self.assertFalse(os.path.exists(marker), "the pin did not pass yet the tests ran anyway: %s" % out)
         self.assertIn("[FAIL]", out)
         self.assertIn("the pinned CPython was not found", out,
-                     "判词要点名缺的是那个 pinned 解释器（rc=1 由入口自己定）：%s" % out)
+                     "the verdict has to name the pinned interpreter that is missing (the entry point itself fixes rc=1): %s" % out)
         self.assertIn(os.path.join(empty, "python.exe"), out)
         self.assertNotIn("[OK] tests", out)
         self.assertNotIn("[stub] run_all", out)
@@ -292,9 +292,9 @@ class TestEntryPointFailureContractTest(unittest.TestCase):
         break_pin_check(repo)
         rc, out = run_driver(repo)
         self.assertEqual(rc, 4, out)
-        self.assertFalse(os.path.exists(marker), "pin 没过却把测试跑起来了：%s" % out)
+        self.assertFalse(os.path.exists(marker), "the pin did not pass yet the tests ran anyway: %s" % out)
         self.assertIn("[FAIL] embedded CPython pin check failed (rc=1)", out)
-        self.assertIn("3.13", out, "要点名期望的系列")
+        self.assertIn("3.13", out, "it has to name the expected series")
         self.assertNotIn("[OK] tests", out)
         self.assertNotIn("[stub] run_all", out)
 
@@ -304,10 +304,10 @@ class TestEntryPointFailureContractTest(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertIn("[stub] run_all ran", out)
         self.assertIn("[OK] tests", out)
-        self.assertTrue(os.path.exists(marker), "构建成功却没跑测试")
+        self.assertTrue(os.path.exists(marker), "the build succeeded yet the tests never ran")
 
 
-@unittest.skipUnless(os.name == "nt", "参数分流与点名拒绝这条链只在 Windows 上有意义")
+@unittest.skipUnless(os.name == "nt", "the argument-splitting and named-refusal chain only makes sense on Windows")
 class TestEntryPointArgumentRoutingTest(unittest.TestCase):
     """这个入口只认两类参数：**它自己的**（--no-build）与**runner 的**。构建参数一条也不接，
     不认识的名字自己点名 —— 宁可 rc=6 一句话，也不把 -D... 悄悄接到 cmake 上。"""
@@ -318,9 +318,9 @@ class TestEntryPointArgumentRoutingTest(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertIn("[OK] tests", out)
         self.assertEqual(stub_header(repo, "tier"), "full",
-                         "runner 收到的不是全量档（结果文件头 tier= 说了它真的收到什么）：%s" % out)
+                         "the runner did not receive the full tier (the tier= in the result file header says what it really received): %s" % out)
         self.assertEqual(runner_flags_in(configure_args(repo, "build")), [],
-                         "runner 参数被转给了构建（真入口会把它接到 cmake 上）：%s" % out)
+                         "a runner argument was forwarded to the build (the real entry point would hand it to cmake): %s" % out)
 
     def test_the_jobs_switch_reaches_the_runner_and_not_the_build(self):
         repo, _marker = make_fake_repo("build-jobs")
@@ -328,19 +328,19 @@ class TestEntryPointArgumentRoutingTest(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertEqual(stub_header(repo, "jobs"), "2", out)
         self.assertEqual(runner_flags_in(configure_args(repo, "build")), [],
-                         "runner 参数被转给了构建：%s" % out)
+                         "a runner argument was forwarded to the build: %s" % out)
 
     def test_a_build_argument_is_refused_by_name_and_names_the_build_command(self):
         repo, marker = make_fake_repo("build-define")
         rc, out = run_task(repo, args=("-DMMDM_PORTABLE_BUILD=ON",))
         self.assertEqual(rc, 6, out)
-        self.assertIn("-DMMDM_PORTABLE_BUILD=ON", out, "判词要点名那个被拒的参数：%s" % out)
+        self.assertIn("-DMMDM_PORTABLE_BUILD=ON", out, "the verdict has to name the argument that was refused: %s" % out)
         self.assertNotIn("is not an argument", out,
-                         "这条要的是「那是构建参数，去那条命令」，不是「我不认识这个名字」：%s" % out)
+                         "what this one needs is that it is a build argument, go to that command, not that the name is unknown: %s" % out)
         self.assertIn("mise run build -- -DNAME=VALUE", out,
-                      "判词要给出参数真正该去的那条命令（旧习惯一定会照样粘过来）")
-        self.assertEqual(configure_args(repo, "build"), "", "被拒却把构建跑起来了：%s" % out)
-        self.assertFalse(os.path.exists(marker), "被拒却把测试跑起来了：%s" % out)
+                      "the verdict has to name the command that argument really belongs to (the old habit will be pasted over as usual)")
+        self.assertEqual(configure_args(repo, "build"), "", "having refused it, it ran the build anyway: %s" % out)
+        self.assertFalse(os.path.exists(marker), "having refused it, it ran the tests anyway: %s" % out)
 
     def test_a_build_argument_after_the_separator_is_refused_by_name(self):
         # mise 会把 `--` 吃掉，所以用户敲的两种写法落到入口的 argv 上是同一条路 —— 判据就钉这一条。
@@ -348,49 +348,49 @@ class TestEntryPointArgumentRoutingTest(unittest.TestCase):
         rc, out = run_task(repo, args=("--", "-DMMDM_PORTABLE_BUILD=ON"))
         self.assertEqual(rc, 6, out)
         self.assertNotIn("is not an argument", out,
-                         "同样要判成构建参数，而不是「不认识的参数」：%s" % out)
+                         "it has to be judged a build parameter here too, not an unknown argument: %s" % out)
         self.assertIn("mise run build -- -DNAME=VALUE", out)
-        self.assertEqual(configure_args(repo, "build"), "", "被拒却把构建跑起来了：%s" % out)
-        self.assertFalse(os.path.exists(marker), "被拒却把测试跑起来了：%s" % out)
+        self.assertEqual(configure_args(repo, "build"), "", "having refused it, it ran the build anyway: %s" % out)
+        self.assertFalse(os.path.exists(marker), "having refused it, it ran the tests anyway: %s" % out)
 
     def test_a_build_argument_next_to_a_runner_argument_is_still_refused_by_name(self):
         repo, marker = make_fake_repo("build-define-mixed")
         rc, out = run_task(repo, args=("--tier", "full", "-DMMDM_PORTABLE_BUILD=ON"))
         self.assertEqual(rc, 6, out)
-        self.assertNotIn("is not an argument", out, "混进来也照样判成构建参数：%s" % out)
+        self.assertNotIn("is not an argument", out, "even mixed in it still has to be judged a build parameter: %s" % out)
         self.assertIn("mise run build -- -DNAME=VALUE", out)
-        self.assertEqual(configure_args(repo, "build"), "", "被拒却把构建跑起来了：%s" % out)
+        self.assertEqual(configure_args(repo, "build"), "", "having refused it, it ran the build anyway: %s" % out)
         self.assertEqual(configure_args(repo, "build/portable-build"), "",
-                         "被拒却把便携构建跑起来了：%s" % out)
-        self.assertFalse(os.path.exists(marker), "被拒却把测试跑起来了：%s" % out)
+                         "having refused it, it ran the portable build anyway: %s" % out)
+        self.assertFalse(os.path.exists(marker), "having refused it, it ran the tests anyway: %s" % out)
 
     def test_an_unknown_argument_is_refused_by_name(self):
         repo, marker = make_fake_repo("build-unknown")
         rc, out = run_driver(repo, args=("--fast",))
         self.assertEqual(rc, 6, out)
-        self.assertIn("--fast", out, "判词要点名那个不认识的名字：%s" % out)
+        self.assertIn("--fast", out, "the verdict has to name the unknown name: %s" % out)
         self.assertIn("not an argument", out)
-        self.assertIn("--tier fast|full", out, "判词要把合法的档位名一起给出来")
-        self.assertEqual(configure_args(repo, "build"), "", "被拒却把构建跑起来了：%s" % out)
-        self.assertFalse(os.path.exists(marker), "被拒却把测试跑起来了：%s" % out)
+        self.assertIn("--tier fast|full", out, "the verdict has to list the legal tier names too")
+        self.assertEqual(configure_args(repo, "build"), "", "having refused it, it ran the build anyway: %s" % out)
+        self.assertFalse(os.path.exists(marker), "having refused it, it ran the tests anyway: %s" % out)
 
     def test_a_runner_flag_without_its_value_is_refused_by_name(self):
         repo, marker = make_fake_repo("build-novalue")
         rc, out = run_driver(repo, args=("--tier",))
         self.assertEqual(rc, 6, out)
         self.assertIn("takes a value", out)
-        self.assertFalse(os.path.exists(marker), "参数残缺却把测试跑起来了：%s" % out)
+        self.assertFalse(os.path.exists(marker), "the argument was incomplete yet the tests ran anyway: %s" % out)
 
     def test_an_unknown_tier_is_refused_before_anything_is_built(self):
         repo, marker = make_fake_repo("build-badtier")
         rc, out = run_task(repo, args=("--tier", "quick"))
         self.assertEqual(rc, 6, out)
-        self.assertIn("--tier quick", out, "判词要点名那个不认识的档位：%s" % out)
+        self.assertIn("--tier quick", out, "the verdict has to name the unknown tier: %s" % out)
         self.assertIn("fast or full", out)
         self.assertEqual(configure_args(repo, "build"), "",
-                         "档位是在构建**之前**判的：不认识就不该先付一份构建：%s" % out)
+                         "the tier is judged before the build with bold markers: an unknown tier must not make us pay for a build first: %s" % out)
         self.assertEqual(configure_args(repo, "build/portable-build"), "", out)
-        self.assertFalse(os.path.exists(marker), "被拒却把测试跑起来了：%s" % out)
+        self.assertFalse(os.path.exists(marker), "having refused it, it ran the tests anyway: %s" % out)
 
     def test_no_argument_is_still_build_then_the_fast_tier(self):
         repo, marker = make_fake_repo("build-fast")
@@ -399,29 +399,29 @@ class TestEntryPointArgumentRoutingTest(unittest.TestCase):
         self.assertEqual(stub_header(repo, "tier"), "fast", out)
         self.assertTrue(os.path.exists(marker))
         self.assertLess(out.index("[fake cmake] build"), out.index("[stub] run_all"),
-                        "不带参数必须先构建再跑快档：%s" % out)
+                        "with no arguments it has to build first and then run the fast tier: %s" % out)
 
     def test_help_prints_the_usage_without_building_or_running(self):
         repo, marker = make_fake_repo("build-help")
         rc, out = run_driver(repo, args=("--help",))
         self.assertEqual(rc, 0, out)
         self.assertIn("usage: mise run test", out)
-        self.assertIn("--tier fast|full", out, "用法里要点名档位：%s" % out)
+        self.assertIn("--tier fast|full", out, "the usage has to name the tiers: %s" % out)
         self.assertIn("--mmdm EXE", out)
         task_group = out.index("task arguments")
         runner_group = out.index("runner arguments")
         self.assertLess(task_group, runner_group,
-                        "任务参数与 runner 参数必须分开成两块写，不是混在一行里：%s" % out)
+                        "the task arguments and the runner arguments have to be written as two separate blocks, not mixed into one line: %s" % out)
         task_block = out[task_group:runner_group]
         self.assertIn("--no-build", task_block,
-                      "--no-build 必须写在**任务参数**那一块里（它在 runner 那一块被顺带提到"
-                      "不算数）：%s" % out)
+                      "--no-build has to be written in the **task argument** block (being mentioned in passing in the runner block does not count"
+                      "): %s" % out)
         runner_block = out[runner_group:]
         for flag in ("--tier", "--jobs", "-j", "--pattern", "--mmdm", "--verbose",
                      "--allow-stale-binary", "--list"):
-            self.assertIn(flag, runner_block, "用法里漏了 runner 参数 %s：%s" % (flag, out))
-        self.assertFalse(os.path.exists(marker), "给 --help 却把测试跑起来了：%s" % out)
-        self.assertEqual(configure_args(repo, "build"), "", "给 --help 却把构建跑起来了：%s" % out)
+            self.assertIn(flag, runner_block, "the usage is missing the runner argument %s: %s" % (flag, out))
+        self.assertFalse(os.path.exists(marker), "given --help it ran the tests anyway: %s" % out)
+        self.assertEqual(configure_args(repo, "build"), "", "given --help it ran the build anyway: %s" % out)
 
     def test_help_through_mise_builds_and_runs_nothing(self):
         # mise 自己会先截住 --help / -h 并打它那套提示；不管它截不截，这一行都**不该**建什么或跑什么。
@@ -430,13 +430,13 @@ class TestEntryPointArgumentRoutingTest(unittest.TestCase):
                 repo, marker = make_fake_repo("help" + "-".join(args).replace("/", ""))
                 rc, out = run_task(repo, args=args)
                 self.assertEqual(rc, 0, out)
-                self.assertFalse(os.path.exists(marker), "问用法却把测试跑起来了：%s" % out)
+                self.assertFalse(os.path.exists(marker), "asked for the usage it ran the tests anyway: %s" % out)
                 self.assertEqual(configure_order(out), [],
-                                 "问用法却 configure 了（哪个构建目录都算，depends 那条也要判）：%s"
+                                 "asked for the usage it configured anyway (any build directory counts, including the depends task): %s"
                                  % out)
 
 
-@unittest.skipUnless(os.name == "nt", "mise 的任务编排这条链只在 Windows 上有意义")
+@unittest.skipUnless(os.name == "nt", "the mise task orchestration chain only makes sense on Windows")
 class TestTaskCompositionTest(unittest.TestCase):
     """mise.toml 里声明 + 入口自己排的那份编排：**按档建什么**，不是一律都建。
     快档里一条消费包的判据都没有（包那一族全在全量档），所以快档那份便携构建是纯白付。"""
@@ -445,37 +445,37 @@ class TestTaskCompositionTest(unittest.TestCase):
         repo, marker = make_fake_repo("task-portable")
         rc, out = run_task(repo)
         self.assertEqual(rc, 0, out)
-        self.assertTrue(os.path.exists(marker), "mise run test 整条链跑到底了吗：%s" % out)
+        self.assertTrue(os.path.exists(marker), "did the whole mise run test chain run to the end: %s" % out)
         self.assertEqual(stub_header(repo, "tier"), "fast", out)
         self.assertIn('-DMMDM_PORTABLE_BUILD="OFF"', configure_args(repo, "build"),
-                      "开发构建那份必须还是 OFF：%s" % out)
+                      "the developer build must still be OFF: %s" % out)
         self.assertTrue(os.path.isfile(os.path.join(repo, "build", "mmdm.exe")), out)
         portable = os.path.join(repo, "build", "portable-build")
         self.assertFalse(os.path.exists(portable),
-                         "快档把便携构建也建了 —— 快档里没有任何一条判据消费包，那两分钟是白付的：%s"
+                         "the fast tier built the portable binary too -- no criterion in the fast tier consumes the package, so those two minutes are wasted: %s"
                          % out)
         self.assertEqual([directory for directory, _index in configure_order(out)],
                          [os.path.join(repo, "build")],
-                         "快档只该 configure 一次（两次就是白建了）：%s" % out)
+                         "the fast tier has to configure exactly once (twice means a wasted build): %s" % out)
 
     def test_the_full_tier_builds_the_dev_variant_then_the_portable_one(self):
         repo, marker = make_fake_repo("task-full")
         rc, out = run_task(repo, args=("--tier", "full"))
         self.assertEqual(rc, 0, out)
-        self.assertTrue(os.path.exists(marker), "mise run test 整条链跑到底了吗：%s" % out)
+        self.assertTrue(os.path.exists(marker), "did the whole mise run test chain run to the end: %s" % out)
         self.assertEqual(stub_header(repo, "tier"), "full", out)
         order = configure_order(out)
         self.assertEqual([directory for directory, _index in order],
                          [os.path.join(repo, "build"), os.path.join(repo, "build",
                                                                    "portable-build")],
-                         "全量档的两次 configure 去了哪些目录、排的什么顺序：%s" % out)
+                         "which directories the two configures of the full tier went to, and in what order: %s" % out)
         self.assertIn('-DMMDM_PORTABLE_BUILD="OFF"', configure_args(repo, "build"),
-                      "开发构建那份必须还是 OFF：%s" % out)
+                      "the developer build must still be OFF: %s" % out)
         self.assertIn('-DMMDM_PORTABLE_BUILD="ON"', configure_args(repo, "build/portable-build"),
-                      "便携构建必须是 MMDM_PORTABLE_BUILD=ON 那一份：%s" % out)
+                      "the portable build has to be the MMDM_PORTABLE_BUILD=ON one: %s" % out)
         for relative in ("build", os.path.join("build", "portable-build")):
             self.assertTrue(os.path.isfile(os.path.join(repo, relative, "mmdm.exe")),
-                            "全量档的两份产物都要在：%s" % out)
+                            "both artifacts of the full tier have to be there: %s" % out)
 
     def test_the_full_tier_still_measures_the_dev_exe(self):
         # ★ 全量档 110+ 个模块跑的是 build/mmdm.exe，便携那份只喂打包前置阶段：两份都要，
@@ -485,17 +485,17 @@ class TestTaskCompositionTest(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         argv = [os.path.normcase(arg) for arg in stub_argv(repo)]
         self.assertIn(os.path.normcase(os.path.join(repo, "build", "mmdm.exe")), argv,
-                      "全量档被测的不是便携那份：%s" % out)
+                      "what the full tier tested is not the portable one: %s" % out)
 
     def test_a_runner_flag_reaches_the_runner_through_the_whole_task(self):
         repo, _marker = make_fake_repo("task-tier")
         rc, out = run_task(repo, args=("--tier", "full"))
         self.assertEqual(rc, 0, out)
         self.assertEqual(stub_header(repo, "tier"), "full",
-                         "整条链里 runner 参数被吃掉了：%s" % out)
+                         "a runner argument got eaten on the way through the chain: %s" % out)
 
 
-@unittest.skipUnless(os.name == "nt", "--no-build / --mmdm 这条链只在 Windows 上有意义")
+@unittest.skipUnless(os.name == "nt", "the --no-build / --mmdm chain only makes sense on Windows")
 class TestNoBuildTest(unittest.TestCase):
     """--no-build = 用户自己建好了，忠实地在那一份上测；--mmdm <exe> 隐含它（并且自己报一行）。"""
 
@@ -505,13 +505,13 @@ class TestNoBuildTest(unittest.TestCase):
         before = os.stat(exe).st_mtime_ns
         rc, out = run_task(repo, args=("--no-build",))
         self.assertEqual(rc, 0, out)
-        self.assertEqual(configure_args(repo, "build"), "", "--no-build 却 configure 了：%s" % out)
+        self.assertEqual(configure_args(repo, "build"), "", "--no-build configured anyway: %s" % out)
         self.assertEqual(configure_args(repo, "build/portable-build"), "", out)
         self.assertEqual(os.stat(exe).st_mtime_ns, before,
-                         "--no-build 却把那份 exe 重写了一遍：%s" % out)
-        self.assertIn("[INFO] --no-build", out, "--no-build 要自己报出来，不许是静默的魔法")
+                         "--no-build rewrote that exe anyway: %s" % out)
+        self.assertIn("[INFO] --no-build", out, "--no-build has to report itself, it must not be silent magic")
         self.assertEqual(stub_header(repo, "tier"), "fast", out)
-        self.assertTrue(os.path.exists(marker), "--no-build 之后 runner 照样要给出结论：%s" % out)
+        self.assertTrue(os.path.exists(marker), "after --no-build the runner still has to reach a verdict: %s" % out)
         self.assertIn("[OK] tests", out)
 
     def test_no_build_also_skips_the_portable_build_in_the_full_tier(self):
@@ -520,9 +520,9 @@ class TestNoBuildTest(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertEqual(configure_args(repo, "build"), "", out)
         self.assertEqual(configure_args(repo, "build/portable-build"), "",
-                         "--no-build 在全量档里也一份都不建：%s" % out)
+                         "--no-build builds nothing at all even in the full tier: %s" % out)
         self.assertEqual(stub_header(repo, "tier"), "full",
-                         "--no-build 不许把 runner 参数一起吃掉：%s" % out)
+                         "--no-build must not eat the runner arguments as well: %s" % out)
         self.assertTrue(os.path.exists(marker), out)
 
     def test_no_build_and_allow_stale_binary_are_orthogonal(self):
@@ -532,7 +532,7 @@ class TestNoBuildTest(unittest.TestCase):
         self.assertEqual(configure_args(repo, "build"), "", out)
         argv = stub_argv(repo)
         self.assertIn("--allow-stale-binary", argv,
-                      "--no-build 不许顺手把 --allow-stale-binary 也吃掉（两者正交）：%s" % out)
+                      "--no-build must not take --allow-stale-binary down with it (the two are orthogonal): %s" % out)
         self.assertTrue(os.path.exists(marker), out)
 
     def test_mmdm_implies_no_build_and_says_so(self):
@@ -544,10 +544,10 @@ class TestNoBuildTest(unittest.TestCase):
         rc, out = run_task(repo, args=("--mmdm", own))
         self.assertEqual(rc, 0, out)
         self.assertEqual(configure_args(repo, "build"), "",
-                         "给了自己那份 exe 却还替它建了默认那份：%s" % out)
+                         "it was given its own exe yet it still built the default one for it: %s" % out)
         self.assertEqual(os.stat(exe).st_mtime_ns, before, out)
         self.assertIn("--no-build", out,
-                      "--mmdm 隐含的那条规则要自己报一行，不许是静默的魔法：%s" % out)
+                      "the rule implied by --mmdm has to print a line of its own, it must not be silent magic: %s" % out)
         self.assertIn("--mmdm", out)
 
     def test_mmdm_reaches_the_runner_untouched(self):
@@ -558,10 +558,10 @@ class TestNoBuildTest(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         argv = [os.path.normcase(arg) for arg in stub_argv(repo)]
         self.assertIn(os.path.normcase(own), argv,
-                      "用户给的那份 exe 要原样到 runner（入口不许换成默认那份）：%s" % out)
+                      "the exe the user gave has to reach the runner unchanged (the entry point must not swap in the default one): %s" % out)
 
 
-@unittest.skipUnless(os.name == "nt", "真 runner 的陈旧守卫这条链只在 Windows 上有意义")
+@unittest.skipUnless(os.name == "nt", "the real runner stale guard chain only makes sense on Windows")
 class TestNoBuildDoesNotEatTheGuardTest(unittest.TestCase):
     """--no-build 只免掉**构建**；陈旧守卫是 runner 自己的职责，照旧生效。
     这一类用真的 runner（不是 stub）：stub 不判陈旧，问它等于没问。"""
@@ -574,15 +574,15 @@ class TestNoBuildDoesNotEatTheGuardTest(unittest.TestCase):
                                        newest_src_mtime=self.NOW)
         rc, out = run_task(repo, args=("--no-build",))
         self.assertEqual(configure_args(repo, "build"), "",
-                         "--no-build 这一条里也不该有构建：%s" % out)
-        self.assertIn("拒绝在陈旧二进制上跑测试", out)
-        self.assertIn("main.cpp", out, "守卫要点名 src 里最新的那个文件：%s" % out)
+                         "there must be no build in the --no-build case either: %s" % out)
+        self.assertIn("refusing to run the tests on a stale binary", out)
+        self.assertIn("main.cpp", out, "the guard has to name the newest file under src: %s" % out)
         self.assertIn("tests failed (exit 2)", out,
-                      "守卫的退出码仍是 runner 自己的 2（入口的 3 = 这次没跑完）：%s" % out)
+                      "the guard exit code is still the runner own 2 (the entry point 3 means this run did not finish): %s" % out)
         self.assertEqual(rc, 3, out)
-        self.assertNotIn("Ran 1 test", out, "拒绝运行就必须一行用例都没跑（假绿的唯一形态）")
-        self.assertNotIn("[RESULT]", out, "拒绝运行就不该有汇总行：%s" % out)
-        self.assertEqual(result_body(out), "", "拒绝运行就不该写结果文件：%s" % out)
+        self.assertNotIn("Ran 1 test", out, "refusing to run means not one case line may appear (the only shape of a false green)")
+        self.assertNotIn("[RESULT]", out, "refusing to run means there must be no summary line: %s" % out)
+        self.assertEqual(result_body(out), "", "refusing to run means no result file may be written: %s" % out)
         self.assertNotIn("[OK] tests", out)
 
     def test_the_same_task_runs_the_tests_when_the_exe_is_fresh(self):
@@ -591,9 +591,9 @@ class TestNoBuildDoesNotEatTheGuardTest(unittest.TestCase):
                                        newest_src_mtime=self.NOW)
         rc, out = run_task(repo, args=("--no-build",))
         self.assertEqual(rc, 0, out)
-        self.assertIn("[RESULT] 通过 1", out, "新鲜的 exe 上要真跑出用例来：%s" % out)
+        self.assertIn("[RESULT] passed 1", out, "on a fresh exe the cases really have to run: %s" % out)
         self.assertIn("Ran 1 test", result_body(out))
-        self.assertNotIn("拒绝在陈旧二进制上跑测试", out)
+        self.assertNotIn("refusing to run the tests on a stale binary", out)
         self.assertIn("[OK] tests", out)
 
 

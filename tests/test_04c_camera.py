@@ -116,7 +116,7 @@ def camera_interp_blocks(data):
 
 def require_mmdm():
     if not os.path.isfile(MMDM):
-        raise unittest.SkipTest("没有 build/mmdm.exe（先 mise run build）")
+        raise unittest.SkipTest("there is no build/mmdm.exe (run mise run build first)")
 
 
 def work_file(name):
@@ -159,14 +159,14 @@ class CameraDumpRoundTripTest(unittest.TestCase):
                         "--rewrite", out)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertEqual(read_bytes(out), read_bytes(source),
-                         "读 -> 写必须逐字节相同（相机段含 24 字节插值块；其余段本来就是 0 条）")
+                         "read -> write has to be byte-for-byte identical (the camera section holds a 24-byte interpolation block; the other sections hold 0 entries anyway)")
         self.assertNotIn("rewrite_camera_section_not_identity", proc.stdout + proc.stderr,
                          "改写恒等的文件不该被拒\n" + proc.stdout + proc.stderr)
 
     def test_real_mmd_camera_section_round_trips_byte_for_byte(self):
         source = mmd_authored(*CAM_AUTHORED_2_REL)
         self.assertEqual(sha256_of(source), CAM_AUTHORED_2_SHA,
-                         "外部产物被改动过：先确认还是那次 MMD v9.32 的产物")
+                         "the external product was modified: confirm first that it is still that MMD v9.32 product")
         out = work_file("cam-authored-2.mdm.vmd")
         proc = run_mmdm("camera_dump", "--motion", source, "--output", work_file("cam2.jsonl"),
                         "--rewrite", out)
@@ -175,9 +175,9 @@ class CameraDumpRoundTripTest(unittest.TestCase):
         source_records, source_frames = camera_records(source_bytes)
         out_records, out_frames = camera_records(out_bytes)
         self.assertEqual(source_frames, out_frames)
-        self.assertEqual(source_records, out_records, "相机段的每条 61 字节记录必须逐字节相同")
+        self.assertEqual(source_records, out_records, "every 61-byte record of the camera section has to be byte-for-byte identical")
         source_blocks, out_blocks = camera_interp_blocks(source_bytes), camera_interp_blocks(out_bytes)
-        self.assertEqual(source_blocks, out_blocks, "24 字节插值块必须逐字节相同")
+        self.assertEqual(source_blocks, out_blocks, "the 24-byte interpolation block has to be byte-for-byte identical")
         for block in source_blocks:
             self.assertEqual(len(block), 24)
         source_layout, out_layout = vmd_layout(source_bytes), vmd_layout(out_bytes)
@@ -185,28 +185,28 @@ class CameraDumpRoundTripTest(unittest.TestCase):
                          (out_layout["bone_count"], out_layout["morph_count"]))
         self.assertEqual(source_layout["model_name"],
                          b"\x83J\x83\x81\x83\x89\x81E\x8f\xc6\x96\xbe" + b"\x00" + b"on Data")
-        self.assertEqual(len(source_layout["tail"]), 49, "真实产物是 1 条灯光 + 1 条自阴影 + 0 条 IK")
+        self.assertEqual(len(source_layout["tail"]), 49, "the real product is 1 light entry + 1 self-shadow entry + 0 IK entries")
         self.assertEqual(out_layout["model_name"], source_layout["model_name"],
-                         "模型名字段（含 NUL 之后的残串）必须原样带过")
+                         "the model name field (with the trailing junk after the NUL) has to be carried over as it is")
         self.assertEqual(out_layout["tail"], source_layout["tail"],
-                         "灯光/自阴影两段必须原样带过（从前这里会少 37 字节 = 32 + 13 - 8）")
+                         "the light/self-shadow sections have to be carried over as they are (this used to lose 37 bytes = 32 + 13 - 8)")
         self.assertEqual(source_bytes, out_bytes,
                          "整文件必须逐字节相同（源 %d 字节 sha256=%s / 写回 %d 字节 sha256=%s）"
                          % (len(source_bytes), sha256_of(source), len(out_bytes), sha256_of(out)))
 
     def test_real_mmd_unsorted_camera_keys_are_handed_back_in_file_order(self):
         source = mmd_authored(*CAM_AUTHORED_REL)
-        self.assertEqual(sha256_of(source), CAM_AUTHORED_SHA, "外部产物被改动过")
+        self.assertEqual(sha256_of(source), CAM_AUTHORED_SHA, "the external product was modified")
         source_bytes = read_bytes(source)
         source_layout = vmd_layout(source_bytes)
         source_records, source_frames = camera_records(source_bytes)
         self.assertNotEqual(source_frames, sorted(source_frames),
-                            "这份产物在文件里是乱序的（0,15,7,26,30）——前提变了就要重写本用例")
+                            "this product is out of order in the file (0,15,7,26,30) -- if the premise changed this case has to be rewritten")
         self.assertEqual(source_layout["model_name"],
                          b"\x83J\x83\x81\x83\x89\x81E\x8f\xc6\x96\xbe" + b"\x00" + b"on Data",
-                         "前提：模型名字段里有 NUL 之后的残串（票 24 要带过的第一条）")
+                         "premise: the model name field holds trailing junk after the NUL (the first thing ticket 24 has to carry over)")
         self.assertEqual(len(source_layout["tail"]), 49,
-                         "前提：尾段 = 1 条灯光(4+28) + 1 条自阴影(4+9) + IK 计数(4) —— 票 24 的第二条")
+                         "premise: the tail section = 1 light entry (4+28) + 1 self-shadow entry (4+9) + the IK count (4) -- the second thing of ticket 24")
         out = work_file("cam-authored.mdm.vmd")
         proc = run_mmdm("camera_dump", "--motion", source, "--output", work_file("cam1.jsonl"),
                         "--rewrite", out)
@@ -214,7 +214,7 @@ class CameraDumpRoundTripTest(unittest.TestCase):
         out_bytes = read_bytes(out)
         out_records, out_frames = camera_records(out_bytes)
         self.assertEqual(out_frames, source_frames,
-                         "写回的相机键必须与文件里同一个顺序（升序化 = 票 23 修掉的那个缺陷）")
+                         "the camera keys written back have to keep the same order as in the file (sorting them ascending = the defect ticket 23 fixed)")
         for index, (record, block) in enumerate(zip(out_records, camera_interp_blocks(out_bytes))):
             self.assertEqual(record, source_records[index], "第 %d 条 61 字节记录必须逐字节相同" % index)
             self.assertEqual(block, camera_interp_blocks(source_bytes)[index],
@@ -233,18 +233,18 @@ class CameraDumpRoundTripTest(unittest.TestCase):
         layout = vmd_layout(tampered)
         position = layout["camera_off"] + CAMERA_INTERP_OFFSET + 1
         self.assertEqual(tampered[position], MMD_DEFAULT_GROUP[1],
-                         "第一个相机键的第 2 个插值字节：默认块 (x1,x2,y1,y2) = (20,107,20,107)")
+                         "the 2nd interpolation byte of the first camera key: the default block (x1,x2,y1,y2) = (20,107,20,107)")
         tampered[position] ^= 0x01
-        self.assertNotEqual(bytes(tampered), read_bytes(source), "改 1 字节必须被抓到")
+        self.assertNotEqual(bytes(tampered), read_bytes(source), "changing one byte has to be caught")
 
     def test_the_rewrite_refuses_a_camera_byte_the_internal_motion_cannot_carry(self):
         source = os.path.join(FIXTURES, "camera-only.vmd")
         source_bytes = read_bytes(source)
         layout = vmd_layout(source_bytes)
         at = layout["camera_off"] + CAMERA_PROJECTION_OFFSET
-        self.assertEqual(source_bytes[at], 0, "前提：样机第一条相机键的投影字节是 0（パース有り）")
+        self.assertEqual(source_bytes[at], 0, "premise: the projection byte of the first camera key of the sample model is 0 (perspective present)")
         patched = patch_projection_bytes(source, work_file("camera-only-proj2.vmd"), frames=[0], value=2)
-        self.assertEqual(read_bytes(patched)[at], 2, "前提：patch 真的把那个投影字节改成了 2")
+        self.assertEqual(read_bytes(patched)[at], 2, "premise: the patch really changed that projection byte to 2")
         out = work_file("camera-only-proj2.mdm.vmd")
         dump = work_file("proj2.jsonl")
         proc = run_mmdm("camera_dump", "--motion", patched, "--output", dump, "--rewrite", out)
@@ -254,8 +254,8 @@ class CameraDumpRoundTripTest(unittest.TestCase):
                       "投影字节不是 0/1 时改写不是恒等 —— 必须点名拒绝\n" + blob)
         self.assertIn("first difference is at byte %d" % at, blob,
                       "点名的必须是**首差偏移**（byte %d）\n%s" % (at, blob))
-        self.assertFalse(os.path.exists(out), "拒绝时不许留下半截 VMD")
-        self.assertFalse(os.path.exists(dump), "拒绝时不许留下半截 dump（判据在写出产物之前）")
+        self.assertFalse(os.path.exists(out), "a refusal must not leave a half-written VMD")
+        self.assertFalse(os.path.exists(dump), "a refusal must not leave a half-written dump (the criterion runs before the product is written)")
 
 
 class CameraSamplingAnalyticTest(unittest.TestCase):
@@ -295,10 +295,10 @@ class CameraSamplingAnalyticTest(unittest.TestCase):
 
     def test_sampling_analytic_solutions_on_and_between_keys(self):
         source = mmd_authored(*CAM_AUTHORED_REL)
-        self.assertEqual(sha256_of(source), CAM_AUTHORED_SHA, "外部产物被改动过")
+        self.assertEqual(sha256_of(source), CAM_AUTHORED_SHA, "the external product was modified")
         rows = {row["frame"]: row for row in
                 self.dump(source, "--aspect", repr(self.ASPECT), name="cam1-aspect")}
-        self.assertEqual(sorted(rows), list(range(0, 31)), "默认帧范围 = 0..最后一个键（30）")
+        self.assertEqual(sorted(rows), list(range(0, 31)), "the default frame range = 0..the last key (30)")
 
         row0 = rows[0]
         self.assert_close(row0["distance"], -51.0, 1e-6, "帧 0 距离 = 键值")
@@ -348,7 +348,7 @@ class CameraSamplingAnalyticTest(unittest.TestCase):
 
     def test_sampling_uses_the_right_endpoint_curve_and_y_is_not_inverted(self):
         source = mmd_authored(*CAM_AUTHORED_2_REL)
-        self.assertEqual(sha256_of(source), CAM_AUTHORED_2_SHA, "外部产物被改动过")
+        self.assertEqual(sha256_of(source), CAM_AUTHORED_2_SHA, "the external product was modified")
         rows = {row["frame"]: row for row in self.dump(source, "--end", "25", name="cam2")}
         row5 = rows[5]
         self.assert_close(row5["look_at"][0], self.CAM2_FRAME5_LOOK_AT_X, 1e-4, "帧 5 的 X 必须走反 S 曲线")
@@ -379,17 +379,17 @@ class CameraSamplingAnalyticTest(unittest.TestCase):
             self.assert_vec_close(rows[frame]["look_at"], first_key["look_at"], 1e-6,
                                   "帧 %d 在第一个键之前：冻结在帧 15" % frame)
             self.assert_close(rows[frame]["distance"], first_key["distance"], 1e-6, "帧 %d 距离冻结" % frame)
-        self.assertNotEqual(rows[0]["look_at"], rows[40]["look_at"], "前提：两端键值不同（否则本用例没有判别力）")
+        self.assertNotEqual(rows[0]["look_at"], rows[40]["look_at"], "premise: the two end key values differ (otherwise this case has no discriminating power)")
 
     def test_perspective_off_gives_an_orthographic_projection(self):
         source = os.path.join(FIXTURES, "camera-only.vmd")
         patched = patch_projection_bytes(source, work_file("camera-only-ortho.vmd"), frames=[0])
         rows = {row["frame"]: row for row in
                 self.dump(patched, "--end", "15", "--aspect", repr(self.ASPECT), name="ortho")}
-        self.assertFalse(rows[0]["perspective"], "帧 0 的投影字节被改成 1 ⇒ 平行投影")
+        self.assertFalse(rows[0]["perspective"], "the projection byte of frame 0 was changed to 1 => parallel projection")
         self.assertFalse(rows[7]["perspective"],
-                         "帧 7 落在帧 0(off) -> 帧 15(on) 之间：开关不插值，取左端点 ⇒ 仍是 off")
-        self.assertTrue(rows[15]["perspective"], "帧 15 自己的字节没改 ⇒ 透视开")
+                         "frame 7 falls between frame 0 (off) and frame 15 (on): the switch does not interpolate, it takes the left endpoint => still off")
+        self.assertTrue(rows[15]["perspective"], "the byte of frame 15 itself is unchanged => perspective on")
         distance = rows[7]["distance"]
         self.assertAlmostEqual(distance, -33.869853, places=3)
         self.assertNotAlmostEqual(distance, -25.0 + (-40.0 - (-25.0)) * 7.0 / 15.0, places=2,
@@ -431,7 +431,7 @@ class CameraTwoFunctionIndependenceTest(unittest.TestCase):
                              "第 %d 行：加了 --aspect 之后语义字段变了（矩阵函数漏进了语义层）" % index)
             self.assertIn(',"view":[', b)
             self.assertIn(',"projection":[', b)
-            self.assertNotIn("view", a, "不给 --aspect 时不许出现矩阵")
+            self.assertNotIn("view", a, "no matrix may appear when --aspect is not given")
         self.assertGreater(len(plain_lines), 0)
 
     def test_the_projection_convention_check_has_discriminating_power(self):
@@ -463,11 +463,11 @@ class CameraTwoFunctionIndependenceTest(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         plain_lines = read_bytes(plain).decode("utf-8").splitlines()
         aspect_lines = read_bytes(with_aspect).decode("utf-8").splitlines()
-        self.assertEqual(len(plain_lines), 31 + 1, "表头 + 31 帧（0..30）")
+        self.assertEqual(len(plain_lines), 31 + 1, "the header + 31 frames (0..30)")
         self.assertTrue(plain_lines[0].startswith("frame,distance,look_at_x"))
         for index, (a, b) in enumerate(zip(plain_lines, aspect_lines)):
             self.assertEqual(",".join(b.split(",")[:13]), a, "第 %d 行的语义列变了" % index)
-            self.assertEqual(len(b.split(",")), 13 + 32, "带 --aspect 的 CSV 行 = 13 语义列 + 32 矩阵列")
+            self.assertEqual(len(b.split(",")), 13 + 32, "a CSV row with --aspect = 13 semantic columns + 32 matrix columns")
 
 
 class CameraDumpFailurePathsTest(unittest.TestCase):
@@ -482,7 +482,7 @@ class CameraDumpFailurePathsTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         blob = proc.stdout + proc.stderr
         self.assertIn("0 camera keyframes", blob)
-        self.assertFalse(os.path.exists(work_file("none.jsonl")), "失败时不许留下半截产物")
+        self.assertFalse(os.path.exists(work_file("none.jsonl")), "a failure must not leave a half-written product")
 
     def test_missing_required_params_are_refused(self):
         no_motion = run_mmdm("camera_dump", "--output", work_file("x.jsonl"))
@@ -510,13 +510,13 @@ class CameraDumpFailurePathsTest(unittest.TestCase):
         source = os.path.join(FIXTURES, "single-leg-ik.vmd")
         layout = vmd_layout(read_bytes(source))
         self.assertTrue(layout["bone_count"] > 0 and layout["camera_count"] > 0,
-                        "前提：这份样机既带骨键又带相机键（历史负例）")
+                        "premise: this sample model carries both bone keys and camera keys (a historical negative case)")
         out = work_file("mixed.vmd")
         proc = run_mmdm("camera_dump", "--motion", source, "--output", work_file("mixed.jsonl"),
                         "--rewrite", out)
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         self.assertIn("camera-only", proc.stdout + proc.stderr)
-        self.assertFalse(os.path.exists(out), "拒绝时不许留下半截 VMD")
+        self.assertFalse(os.path.exists(out), "a refusal must not leave a half-written VMD")
 
 
 if __name__ == "__main__":

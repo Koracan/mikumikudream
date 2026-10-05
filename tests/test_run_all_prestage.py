@@ -43,7 +43,7 @@ import sys
 REPO = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(REPO, "pack-invocations.txt"), "a", encoding="utf-8") as handle:
     handle.write("fail" + chr(10))
-print("[FAKE-PACK] boom: 假打包脚本故意失败")
+print("[FAKE-PACK] boom: the fake packaging script fails on purpose")
 sys.exit(7)
 '''
 
@@ -89,15 +89,15 @@ class PackagingHappensOnceTest(unittest.TestCase):
         proc = harness.run(repo, "-j", "4", env={"MMDM_TEST_PACK": pack})
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertEqual(len(invocations(repo)), 1,
-                         "一次整跑里打包只许发生一次：%s" % invocations(repo))
+                         "packaging may happen exactly once in one whole run: %s" % invocations(repo))
         self.assertEqual(len(ran_modules(repo)), len(run_all.PACKAGE_STAGE_CONSUMERS),
-                         "消费者模块自己还是要跑到：%s" % ran_modules(repo))
+                         "the consuming modules still have to run themselves: %s" % ran_modules(repo))
         body = harness.result_body(proc)
-        self.assertEqual(body.count("[STAGE] 打包只发生在这一次"), 1, body[:2000])
+        self.assertEqual(body.count("[STAGE] packaging happens exactly once"), 1, body[:2000])
         self.assertIn("[FAKE-PACK] staged", body)
-        self.assertIn("prestage = 已跑一次：%s" % pack, body)
+        self.assertIn("prestage = ran once: %s" % pack, body)
         # 计数取自那张表本身：消费者模块一个用例，正好是「每一个都跑到了」那一行的计数。
-        self.assertIn("通过 %d" % len(run_all.PACKAGE_STAGE_CONSUMERS), harness.result_line(proc))
+        self.assertIn("passed %d" % len(run_all.PACKAGE_STAGE_CONSUMERS), harness.result_line(proc))
 
     def test_a_failing_prestage_short_circuits_the_whole_run_and_names_itself(self):
         repo = consumer_repo("pack-fail")
@@ -105,14 +105,14 @@ class PackagingHappensOnceTest(unittest.TestCase):
         proc = harness.run(repo, "-j", "4", env={"MMDM_TEST_PACK": pack})
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         self.assertIn("rc=7", proc.stdout + proc.stderr)
-        self.assertIn(pack, proc.stderr, "短路要点名失败的那条命令")
+        self.assertIn(pack, proc.stderr, "the short circuit has to name the command that failed")
         self.assertIn("[FAKE-PACK] boom", proc.stderr)
-        self.assertEqual(ran_modules(repo), [], "前置阶段失败 ⇒ 一个模块都不许跑")
+        self.assertEqual(ran_modules(repo), [], "the prestage failed => not a single module may run")
         body = harness.result_body(proc)
-        self.assertEqual(harness.section_names(body), [], "短路时没有模块小节")
-        self.assertIn("[STAGE] 前置阶段失败 ⇒ 整跑短路：rc=7 命令=%s" % pack, body)
-        self.assertIn("未跑 全部", harness.result_line(proc))
-        self.assertIn("prestage = 失败 ⇒ 短路整跑", body)
+        self.assertEqual(harness.section_names(body), [], "a short-circuited run has no module sections")
+        self.assertIn("[STAGE] prestage failed => short-circuiting the whole run: rc=7 command=%s" % pack, body)
+        self.assertIn("not run everything", harness.result_line(proc))
+        self.assertIn("prestage = failed => short-circuiting the whole run", body)
         self.assertEqual(len(invocations(repo)), 1)
 
     def test_no_consumer_means_no_pack(self):
@@ -120,8 +120,8 @@ class PackagingHappensOnceTest(unittest.TestCase):
         pack = write_script(repo, "fake_pack.py", FAKE_PACK)
         proc = harness.run(repo, env={"MMDM_TEST_PACK": pack})
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertEqual(invocations(repo), [], "没人要包就不该打包")
-        self.assertIn("prestage = 未跑（本次没有需要打包产物的模块）", harness.result_body(proc))
+        self.assertEqual(invocations(repo), [], "if nobody wants the package it must not be packaged")
+        self.assertIn("prestage = not run (this run has no module that needs packaged artifacts)", harness.result_body(proc))
         self.assertEqual(ran_modules(repo), ["test_aaa.py"])
 
 
@@ -133,7 +133,7 @@ class ConsumerListIsRealTest(unittest.TestCase):
                 if re.search(r"support\.package(_once)?\(", handle.read()):
                     found.add(os.path.splitext(os.path.basename(path))[0])
         self.assertEqual(found, set(run_all.PACKAGE_STAGE_CONSUMERS),
-                         "名单与真正的调用点对不上：多的是 %s，少的是 %s"
+                         "the registry does not line up with the real call sites: extra %s, missing %s"
                          % (sorted(found - set(run_all.PACKAGE_STAGE_CONSUMERS)),
                             sorted(set(run_all.PACKAGE_STAGE_CONSUMERS) - found)))
 

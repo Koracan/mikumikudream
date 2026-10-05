@@ -50,11 +50,11 @@ class OneProcessPerModuleTest(unittest.TestCase):
         printed = {}
         for name in names:
             found = re.findall(r"\[PID\] (\d+)", harness.module_text(body, name))
-            self.assertTrue(found, "%s 没打印自己的 pid" % name)
+            self.assertTrue(found, "%s did not print its own pid" % name)
             printed[name] = found[0]
         self.assertEqual(len(set(printed.values())), 3,
-                         "一个模块一个进程：pid 必须互不相同 %s" % printed)
-        self.assertEqual(printed, worker_pids, "模块打印的 pid 就是它那个 worker 的")
+                         "one module, one process: the pids must all differ %s" % printed)
+        self.assertEqual(printed, worker_pids, "the pid the module prints is the one of its own worker")
 
 
 class ParallelAgreementTest(unittest.TestCase):
@@ -62,9 +62,9 @@ class ParallelAgreementTest(unittest.TestCase):
         modules = {
             "test_aaa_green.py": harness.trivial_module(cases=2),
             "test_bbb_skip.py": "import unittest\n\n\nclass S(unittest.TestCase):\n"
-                                "    def test_s(self):\n        raise unittest.SkipTest('缺件：取回 x')\n",
+                                "    def test_s(self):\n        raise unittest.SkipTest('missing asset: fetch x back')\n",
             "test_ccc_fail.py": "import unittest\n\n\nclass F(unittest.TestCase):\n"
-                                "    def test_f(self):\n        self.fail('故意红')\n",
+                                "    def test_f(self):\n        self.fail('deliberately red')\n",
             "test_zzz_green.py": harness.trivial_module(cases=3),
         }
         repo = harness.make_repo("agree", modules)
@@ -72,10 +72,10 @@ class ParallelAgreementTest(unittest.TestCase):
         many = harness.run(repo, "-j", "4")
         self.assertEqual(one.returncode, many.returncode)
         self.assertEqual(harness.result_line(one), harness.result_line(many),
-                         "汇总行必须与并行度无关")
+                         "the summary line must not depend on the degree of parallelism")
         self.assertEqual(harness.normalise(harness.result_body(one)),
                          harness.normalise(harness.result_body(many)),
-                         "两份结果文件除头与耗时外，按模块名排序后必须等价")
+                         "apart from the header and the elapsed fields, the two result files must be equivalent once sorted by module name")
 
 
 class CrashAndTimeoutTest(unittest.TestCase):
@@ -88,12 +88,12 @@ class CrashAndTimeoutTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         lines = harness.stdout_lines(proc)
         unknown = [line for line in lines if line.startswith("[UNKNOWN] ")]
-        self.assertEqual(len(unknown), 2, "两片用例都要逐条点名：%s" % lines)
+        self.assertEqual(len(unknown), 2, "both slices of cases have to be named one by one: %s" % lines)
         for line in unknown:
             self.assertIn("test_aaa_crash", line)
-            self.assertIn("死于 rc=3", line)
-        self.assertIn("未判定 2", harness.result_line(proc))
-        self.assertIn("通过 1", harness.result_line(proc), "别的模块该跑还是跑")
+            self.assertIn("died with rc=3", line)
+        self.assertIn("unknown 2", harness.result_line(proc))
+        self.assertIn("passed 1", harness.result_line(proc), "the other modules still have to run")
         body = harness.result_body(proc)
         self.assertIn("[UNKNOWN] worker", body)
         self.assertIn("test_before_the_crash", body)
@@ -105,16 +105,16 @@ class CrashAndTimeoutTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         blob = proc.stdout + proc.stderr
         self.assertIn("[UNKNOWN] ", proc.stdout)
-        self.assertIn("超时", blob)
+        self.assertIn("timed out", blob)
         self.assertIn("test_hangs", blob)
-        self.assertIn("未判定 1", harness.result_line(proc))
+        self.assertIn("unknown 1", harness.result_line(proc))
 
     def test_a_dead_worker_does_not_silently_shrink_the_run(self):
         repo = harness.make_repo("no-silent-shrink", {"test_aaa_crash.py": CRASHING})
         proc = harness.run(repo)
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
-        self.assertNotIn("通过 0，失败 0，出错 0，跳过 0，未判定 0", harness.result_line(proc))
-        self.assertIn("未判定 2", harness.result_line(proc))
+        self.assertNotIn("passed 0, failed 0, errored 0, skipped 0, unknown 0", harness.result_line(proc))
+        self.assertIn("unknown 2", harness.result_line(proc))
 
 
 class JobsArgumentTest(unittest.TestCase):
@@ -128,10 +128,10 @@ class JobsArgumentTest(unittest.TestCase):
     def test_zero_and_negative_jobs_are_refused_by_name(self):
         for bad in ("0", "-3"):
             proc = harness.run(self.repo, "--jobs", bad)
-            self.assertEqual(proc.returncode, 2, "%s：%s" % (bad, proc.stdout + proc.stderr))
+            self.assertEqual(proc.returncode, 2, "%s: %s" % (bad, proc.stdout + proc.stderr))
             self.assertIn("--jobs", proc.stderr)
             self.assertIn(bad, proc.stderr)
-            self.assertNotIn("[RESULT]", proc.stdout, "参数错了就不该有汇总")
+            self.assertNotIn("[RESULT]", proc.stdout, "a bad argument means there must be no summary")
 
     def test_a_non_numeric_jobs_value_is_refused(self):
         proc = harness.run(self.repo, "--jobs", "many")
@@ -141,7 +141,7 @@ class JobsArgumentTest(unittest.TestCase):
     def test_more_jobs_than_modules_is_clamped_and_still_green(self):
         proc = harness.run(self.repo, "--jobs", "99")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertRegex(harness.result_body(proc), r"(?m)^jobs = 99（计划并发 2）$")
+        self.assertRegex(harness.result_body(proc), r"(?m)^jobs = 99 \(planned concurrency 2\)$")
         self.assertIn("jobs=2", proc.stdout)
 
 

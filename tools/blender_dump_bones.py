@@ -149,7 +149,7 @@ def main():
 
     scene = bpy.context.scene
     if scene.render.fps != 30:
-        log("NOTE: scene fps is", scene.render.fps, "(MMD 的 30 由 VMD 时间轴保证；这里只影响连续插值)")
+        log("NOTE: scene fps is", scene.render.fps, "(MMD 30 is guaranteed by the VMD timeline; here it only affects continuous interpolation)")
     scene.frame_start = 0
     scene.frame_end = max(0, args.end)
 

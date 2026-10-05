@@ -33,7 +33,7 @@ class ThePinnedArchiveTest(unittest.TestCase):
         # **我们随附的是哪一份 = 事实**（SHIPPED_VERSION + 哈希）。
         self.assertEqual(python_embed.SERIES, pin.PIN_SERIES)
         self.assertEqual(python_embed.abi(), pin.PIN_SERIES,
-                         "文件名里的 ABI 是**推出来的**（pin 的系列），不是第二个会漂的字面量")
+                         "the ABI in the file name is **derived** (from the pinned series), not a second literal that can drift")
         self.assertEqual(python_embed.series_of(python_embed.SHIPPED_VERSION), pin.PIN_SERIES,
                          "我们随附的那一份（%s）必须属于 pin 的系列（%s）"
                          % (python_embed.SHIPPED_VERSION, pin.PIN_SERIES))
@@ -50,7 +50,7 @@ class ThePinnedArchiveTest(unittest.TestCase):
         self.assertEqual(python_embed.PUBLISHED_SHA256,
                          "df901e84a896ff1ee720ad03377e0c8d8c2244fda79808aeeaff6316df1cb75c")
         self.assertIn("python.org", python_embed.RELEASE_PAGE,
-                      "哈希的**独立来源**（发布页）必须写在代码里，下一个人才能自己重读一遍")
+                      "the **independent source** of the hash (the release page) has to be written into the code so the next person can read it again themselves")
 
     def test_the_archive_on_disk_matches_the_published_hash(self):
         archive = support.require_python_embed(self)
@@ -95,12 +95,12 @@ class TheLayoutRuleTest(unittest.TestCase):
         self.assertIn(python_embed.dll_name(), at_root)
         self.assertIn("python3.dll", at_root)
         self.assertNotIn(python_embed.dll_name(), " ".join(in_python),
-                         "python3XX.dll 必须在 exe 旁（导入项），不许进 python/")
+                         "python3XX.dll has to sit next to the exe (it is an import), it must not go into python/")
         for name in (python_embed.pth_name(), python_embed.zip_name(), "LICENSE.txt"):
             self.assertTrue(os.path.isfile(os.path.join(stage, "python", name)),
                             "python/ 里少了 %s" % name)
         self.assertTrue(os.path.isfile(os.path.join(stage, "python", "vcruntime140.dll")),
-                        "embeddable 包自带的 vcruntime 必须原样留着（去重由票 04 那一步判）")
+                        "the vcruntime shipped inside the embeddable package has to be kept as it is (the de-duplication is judged by the ticket 04 step)")
 
     def test_the_extracted_runtime_is_judged_by_series_against_the_pin(self):
         stage = os.path.join(self.tmp, "runtime")
@@ -110,7 +110,7 @@ class TheLayoutRuleTest(unittest.TestCase):
         blob = "\n".join(lines)
         self.assertEqual(rc, 0, blob)
         self.assertIn(python_embed.SHIPPED_VERSION, blob,
-                      "绿的那一行也要如实打出它自称的**完整版本**（事实）")
+                      "the green line has to print the **full version** it claims (that is a fact)")
         # ① 同一系列里的另一个 patch ⇒ **放行**（patch 是事实，不是判据）
         rc, lines = python_embed.check_extracted_version(stage, pin.PIN_SERIES + ".5")
         self.assertEqual(rc, 0, "同一系列里换 patch 必须放行（那是事实，不是判据）：\n"
@@ -119,9 +119,9 @@ class TheLayoutRuleTest(unittest.TestCase):
         rc, lines = python_embed.check_extracted_version(stage, WRONG_SERIES)
         blob = "\n".join(lines)
         self.assertEqual(rc, 1, blob)
-        self.assertIn(WRONG_SERIES, blob, "要点名**期望的系列**")
-        self.assertIn(pin.PIN_SERIES, blob, "要点名**pin 的系列**")
-        self.assertIn(python_embed.SHIPPED_VERSION, blob, "要点名**我们随附的那一份**")
+        self.assertIn(WRONG_SERIES, blob, "it has to name the **expected series**")
+        self.assertIn(pin.PIN_SERIES, blob, "it has to name the **pinned series**")
+        self.assertIn(python_embed.SHIPPED_VERSION, blob, "it has to name **the copy we ship**")
         self.assertIn("[FAIL]", blob)
 
 

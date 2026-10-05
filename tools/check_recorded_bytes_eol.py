@@ -47,32 +47,32 @@ ROOT = os.path.dirname(HERE)
 RECORDED = [
     # ---- ① 测试里被钉的对象 ----------------------------------------------------------------
     dict(pattern="assets/oracle/**", expect="lf",
-         why="oracle 资产逐字节记账（README / provenance.json / status.json），文档要读者 sha256sum 复算"),
+         why="the oracle assets are recorded byte for byte (README / provenance.json / status.json) and the docs ask the reader to recompute them with sha256sum"),
     dict(pattern="licenses/**", expect="lf",
-         why="THIRD_PARTY_NOTICES 与 licenses/README.md 记的是检出字节；读者会直接 sha256sum"),
+         why="THIRD_PARTY_NOTICES and licenses/README.md record the checked-out bytes; readers run sha256sum on them directly"),
     dict(pattern="profiles/stable.json", expect="crlf",
-         why="它的 sha256 进 manifest.json 的 physics.profile_sha256（tests/test_07_export_abc.py 用真实那一份）；"
-             "字段集随格式升版长过（schema/version 到 /2、加了 preroll 两段），所以记账的字节换了，"
-             "但行尾规则必须仍然落在它身上 —— 否则同一份内容在不同 core.autocrlf 下检出的字节不同，"
-             "记的 sha 随机器变（tests/test_61_recorded_bytes_eol.py 的 test_vi 钉住新字段集这一面）"),
+         why="its sha256 goes into manifest.json as physics.profile_sha256 (tests/test_07_export_abc.py uses the real one); "
+             "the field set grew with the format versions (schema/version went to /2, preroll gained two sections), so the recorded bytes changed, "
+             "but the line-ending rule still has to land on it -- otherwise the same content checks out with different bytes under different core.autocrlf, "
+             "and the recorded sha changes with the machine (tests/test_61_recorded_bytes_eol.py test_vi pins the new field set side of this)"),
     dict(pattern="scripts/mmd_oracle_collect.py", expect="crlf",
-         why="字节是采集器的**版本身份**（入库 provenance 的 collector_sha256 记的是它在跑的那份副本；"
-             "记录是历史值、不同步改）"),
+         why="the bytes are the collector **version identity** (the collector_sha256 in the stored provenance records the copy it ran from; "
+             "the recorded value is historical and is not updated in step)"),
     dict(pattern="tools/saba_harness/**", expect="crlf",
-         why="8 份配方要和部署副本逐字节相等（tools/verify_saba_harness.py 的 recipe_drift）"),
+         why="the 8 recipes have to be byte-for-byte equal to the deployed copies (tools/verify_saba_harness.py recipe_drift)"),
     dict(pattern="assets/fixtures/**", expect=None,
-         why="入库样机：manifest.json / README.md 是文本（lf），*.pmx / *.vmd 是二进制（binary）"),
+         why="the stored sample models: manifest.json / README.md are text (lf), *.pmx / *.vmd are binary (binary)"),
     # ---- ② 文档里给读者的复算配方指向的路径 ------------------------------------------------
     dict(pattern="third_party/**", expect="bytes",
-         why="THIRD_PARTY_NOTICES 逐文件记 sha256（bullet 的 blob 是 CRLF，要与官方 tarball 逐字节比）"),
+         why="THIRD_PARTY_NOTICES records a sha256 per file (the bullet blob is CRLF and has to be compared byte for byte with the official tarball)"),
 ]
 
 #: 每条登记允许"逐文件强制 expect"（None = 只要求 text 不是 unspecified）。
 PER_FILE = [
     dict(pattern="assets/fixtures/*.pmx", expect="bytes",
-         why="二进制产物必须原样入库（assets/fixtures/.gitattributes 的 *.pmx binary）"),
+         why="binary products have to be stored as they are (assets/fixtures/.gitattributes *.pmx binary)"),
     dict(pattern="assets/fixtures/*.vmd", expect="bytes",
-         why="二进制产物必须原样入库（assets/fixtures/.gitattributes 的 *.vmd binary）"),
+         why="binary products have to be stored as they are (assets/fixtures/.gitattributes *.vmd binary)"),
 ]
 
 VALID_TEXT = ("set", "unset")
@@ -87,7 +87,7 @@ def git(root, *args):
 def tracked_files(root):
     code, out, err = git(root, "ls-files", "-z")
     if code != 0:
-        raise SystemExit("[RED] 不是一棵 git 树（git -C %s ls-files 失败）：%s" % (root, err.strip()))
+        raise SystemExit("[RED] this is not a git tree (git -C %s ls-files failed): %s" % (root, err.strip()))
     return [path for path in out.split("\x00") if path]
 
 
@@ -109,7 +109,7 @@ def check_attrs(root, paths, chunk=200):
         batch = paths[start:start + chunk]
         code, out, err = git(root, "check-attr", "text", "eol", "--", *batch)
         if code != 0:
-            raise SystemExit("[RED] git check-attr 失败：%s" % err.strip())
+            raise SystemExit("[RED] git check-attr failed: %s" % err.strip())
         for line in out.splitlines():
             if not line.strip():
                 continue
@@ -133,17 +133,17 @@ def problems(root):
     """"(问题清单, 命中表)。空问题清单 = 绿。"""
     bad, table = [], {}
     if not RECORDED:
-        return ["[D] 清单是空的：这条判据在空转（清单必须逐条写出被记账的那一面）"], table
+        return ["[D] the registry is empty: this criterion spins on nothing (the registry has to spell out the recorded side entry by entry)"], table
     tracked = tracked_files(root)
     for entry in RECORDED + PER_FILE:
         if not entry.get("why"):
-            bad.append("[D] 清单条目没有 why：%r —— 每条都要写清「为什么是它」" % entry.get("pattern"))
+            bad.append("[D] a registry entry has no why: %r -- every entry has to say why it is that one" % entry.get("pattern"))
     all_matched = []
     for entry in RECORDED:
         matched = [p for p in tracked if matches(entry["pattern"], p) and not is_gitattributes(p)]
         if not matched:
-            bad.append("[STALE] 清单条目匹配不到任何受控文件：%s —— 陈旧条目，或者那一面被挪走了"
-                       "（改 pin 的人要同时改这里）" % entry["pattern"])
+            bad.append("[STALE] a registry entry matches no tracked file: %s -- a stale entry, or that side has been moved"
+                       "(whoever changes the pin has to change this at the same time)" % entry["pattern"])
         all_matched.extend(matched)
     all_matched = sorted(set(all_matched))
     attrs = check_attrs(root, all_matched)
@@ -152,27 +152,27 @@ def problems(root):
         table[path] = (text, eol, expected_for(path))
         want = expected_for(path)
         if text not in VALID_TEXT:
-            bad.append("[EOL] %s 没有确定行尾：git check-attr text = %s（没有任何规则）—— "
-                       "按规则表加一条：CRLF 事实 ⇒ text eol=crlf；数据 ⇒ text eol=lf；"
-                       "原样保 blob ⇒ -text / binary（ADR-0016）" % (path, text))
+            bad.append("[EOL] %s has no fixed line endings: git check-attr text = %s (no rule at all) -- "
+                       "add a rule from the table: a CRLF fact => text eol=crlf; data => text eol=lf; "
+                       "keeping the blob as it is => -text / binary (ADR-0016)" % (path, text))
             continue
         if text == "set" and eol not in VALID_EOL:
-            bad.append("[EOL] %s 的规则不完整：text=%s 但 eol=%s —— 只写 text 等于"
-                       "「blob 归一化 + 检出随 core.autocrlf」，仍然平台相关；请写成 text eol=lf / text eol=crlf"
+            bad.append("[EOL] the rule for %s is incomplete: text=%s but eol=%s -- writing only text means "
+                       "blob normalization plus a checkout that follows core.autocrlf, which is still platform dependent; write text eol=lf / text eol=crlf"
                        % (path, text, eol))
             continue
         observed = "bytes" if text == "unset" else eol
         if want is not None and observed != want:
-            bad.append("[EOL] %s 的规则与清单不符：期望 %s，实际 text=%s eol=%s（规则被人改了？）"
+            bad.append("[EOL] the rule for %s disagrees with the registry: expected %s, actually text=%s eol=%s (did somebody change the rule?)"
                        % (path, want, text, eol))
     return bad, table
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="被记账的文本对象必须有确定行尾（票 03）")
-    parser.add_argument("--root", default=ROOT, help="判另一棵树（tests 的注入路）")
-    parser.add_argument("--list", action="store_true", help="清单（逐条 + 期望值 + 命中数）")
-    parser.add_argument("--table", action="store_true", help="逐文件属性表（证据）")
+    parser = argparse.ArgumentParser(description="a recorded text object has to have fixed line endings (ticket 03)")
+    parser.add_argument("--root", default=ROOT, help="judge another tree (the injection path used by tests)")
+    parser.add_argument("--list", action="store_true", help="the registry (one line per entry plus the expectation and the hit count)")
+    parser.add_argument("--table", action="store_true", help="the per-file attribute table (the evidence)")
     args = parser.parse_args(argv)
 
     root = os.path.abspath(args.root)
@@ -180,11 +180,11 @@ def main(argv=None):
         tracked = tracked_files(root)
         for entry in RECORDED:
             count = len([p for p in tracked if matches(entry["pattern"], p) and not is_gitattributes(p)])
-            print("[LIST ] %-34s expect=%-5s 命中 %-4d %s"
+            print("[LIST ] %-34s expect=%-5s hits %-4d %s"
                   % (entry["pattern"], entry["expect"], count, entry["why"]))
         for entry in PER_FILE:
             count = len([p for p in tracked if matches(entry["pattern"], p)])
-            print("[LIST ] %-34s expect=%-5s 命中 %-4d（逐文件强制）%s"
+            print("[LIST ] %-34s expect=%-5s hits %-4d (forced per file) %s"
                   % (entry["pattern"], entry["expect"], count, entry["why"]))
         return 0
 
@@ -192,15 +192,15 @@ def main(argv=None):
     if args.table:
         for path in sorted(table):
             text, eol, want = table[path]
-            print("[TABLE] %-58s text=%-11s eol=%-11s 期望=%s" % (path, text, eol, want))
-        print("[TABLE] 命中 %d 个受控文件；清单 %d 条" % (len(table), len(RECORDED)))
+            print("[TABLE] %-58s text=%-11s eol=%-11s expect=%s" % (path, text, eol, want))
+        print("[TABLE] %d tracked files hit; %d registry entries" % (len(table), len(RECORDED)))
 
     if bad:
         for item in bad:
             print("[RED] %s" % item)
-        print("[SUMMARY] 红 %d 条（被记账的文本对象必须落在一条 eol= 或 -text 规则下）" % len(bad))
+        print("[SUMMARY] %d red (a recorded text object has to land under an eol= or a -text rule)" % len(bad))
         return 1
-    print("[OK] 被记账的 %d 个受控文件都有确定行尾（清单 %d 条；git check-attr 逐条核过）"
+    print("[OK] all %d recorded tracked files have fixed line endings (%d registry entries; git check-attr was run on each)"
           % (len(table), len(RECORDED)))
     return 0
 

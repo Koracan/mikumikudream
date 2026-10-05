@@ -94,15 +94,15 @@ class PerAssertionProbeTest(unittest.TestCase):
         self.assertIsInstance(window().returncode, int)
 '''
 
-OVER_BUDGET_REASON = re.compile(r"^\[OVER-BUDGET\]   (?P<name>\S+) 起了 (?P<cold>\d+) 次窗口"
-                                r"（预算 (?P<budget>\d+) 次）", re.M)
+OVER_BUDGET_REASON = re.compile(r"^\[OVER-BUDGET\]   (?P<name>\S+) started (?P<cold>\d+) windows"
+                                r" \(budget (?P<budget>\d+)\)", re.M)
 MODULE_ROW = re.compile(r"^\[MODULE\] module=(?P<module>\S+) cases=\d+ elapsed=\S+ "
                         r"window_cold_starts=(?P<cold>\d+) window_cold_start_budget=(?P<budget>\S+)$")
 
 
 def window_repo(name, module_text, budget):
     """一个假仓库：模块起「窗口」，而 runner 的副本里给它装上那一笔预算。"""
-    registry = {"WINDOW_COLD_START_BUDGETS": {"test_zzz_window": (budget, "夹具给的预算")}}
+    registry = {"WINDOW_COLD_START_BUDGETS": {"test_zzz_window": (budget, "the budget the fixture gives")}}
     #   ninja=None：不要那份假构建图 —— 它会把夹具里那个「窗口」认成**异配置产物**，
     #   于是这一个模块的结论先被 [NOT-RUN] 作废（另一条守卫在起作用，与本族无关）。
     repo = harness.make_repo(name, {"test_zzz_window.py": module_text}, registries=registry,
@@ -119,11 +119,11 @@ class BudgetTableShapeTest(unittest.TestCase):
     def test_every_window_module_is_covered_and_every_budget_is_a_real_module(self):
         table = set(run_all.WINDOW_COLD_START_BUDGETS)
         declared = set(run_all.declared_window_modules())
-        self.assertTrue(declared, "一个声明起窗口的模块都没有 ⇒ 那张表在判一件不发生的事")
+        self.assertTrue(declared, "not a single module declares that it starts windows => that table is judging something that never happens")
         self.assertEqual(sorted(table - declared), [],
-                         "预算表里有模块没声明它起窗口（要么声明漏了，要么表里那条已经不用了）")
+                         "the budget table holds a module that does not declare that it starts windows (either the declaration is missing or that entry is obsolete)")
         self.assertEqual(sorted(declared - table), [],
-                         "这些模块声明起窗口却没有预算 ⇒ 它们的冷启次数无人判")
+                         "these modules declare that they start windows and have no budget => nobody judges their cold-start count")
 
     def test_a_budget_with_no_reason_is_refused(self):
         table = dict(run_all.WINDOW_COLD_START_BUDGETS)
@@ -135,7 +135,7 @@ class BudgetTableShapeTest(unittest.TestCase):
             problems = run_all.cold_start_budget_problems()
         finally:
             run_all.WINDOW_COLD_START_BUDGETS = saved
-        self.assertTrue(any(name in problem and "理由为空" in problem for problem in problems),
+        self.assertTrue(any(name in problem and "the reason is empty" in problem for problem in problems),
                         problems)
 
     def test_a_module_that_starts_windows_without_a_budget_is_refused(self):
@@ -149,7 +149,7 @@ class BudgetTableShapeTest(unittest.TestCase):
         finally:
             run_all.WINDOW_COLD_START_BUDGETS = saved
         self.assertTrue(any(dropped in problem for problem in problems),
-                        "删掉一个预算之后这条判定还是绿的 ⇒ 它是空转的：%s" % problems)
+                        "after deleting one budget this criterion is still green => it spins on nothing: %s" % problems)
 
 
 class ColdStartIsCountedNotEstimatedTest(unittest.TestCase):
@@ -166,7 +166,7 @@ class ColdStartIsCountedNotEstimatedTest(unittest.TestCase):
         self.assertEqual(rows[0].group("module"), "test_zzz_window")
         self.assertEqual(rows[0].group("budget"), "1")
         self.assertEqual(rows[0].group("cold"), "1",
-                         "三条断言读同一串读数，而那一串只起了一次窗口（这里数的是真的进程启动）")
+                         "the three assertions read one string of readings, and that string started only one window (what is counted here are real process launches)")
         self.assertNotIn("[OVER-BUDGET]", body)
 
     def test_per_assertion_window_starts_go_over_budget_and_the_run_names_the_module(self):
@@ -174,15 +174,15 @@ class ColdStartIsCountedNotEstimatedTest(unittest.TestCase):
         repo = window_repo("over-budget", ONE_WINDOW_PER_ASSERTION, budget=1)
         proc = harness.run(repo, "-j", "1")
         self.assertEqual(proc.returncode, 1,
-                         "超预算必须让整跑红：\n%s" % (proc.stdout + proc.stderr))
+                         "going over budget must make the whole run red:\n%s" % (proc.stdout + proc.stderr))
         body = harness.result_body(proc)
         named = OVER_BUDGET_REASON.search(body)
-        self.assertIsNotNone(named, "结果文件里没有点名超预算的模块：\n%s" % body)
+        self.assertIsNotNone(named, "the result file does not name the module that went over budget:\n%s" % body)
         self.assertEqual(named.group("name"), "test_zzz_window")
         self.assertGreater(int(named.group("cold")), int(named.group("budget")))
-        self.assertIn("未判定", harness.result_line(proc))
+        self.assertIn("unknown", harness.result_line(proc))
         self.assertIn("test_zzz_window", proc.stdout,
-                      "点名要落在 stdout 上（那里才是人先看到的地方）")
+                      "the naming has to land on stdout (that is where a human looks first)")
 
     def test_the_budget_is_a_ceiling_not_a_target(self):
         """预算是**上限**：起得比预算少不许红（少起窗口是这一项的目的，不是回归）。"""
@@ -199,7 +199,7 @@ class TheCounterIsOnTheProcessSeamTest(unittest.TestCase):
         counter = run_all.WindowColdStartCounter()
         counter.note([os.path.join("somewhere", run_all.WINDOW_BINARY_NAME), "--help", "x"])
         counter.note(["C:\\elsewhere\\mmdm.exe", "--version"])
-        counter.note("不是列表")
+        counter.note("not a list")
         counter.note([42])
         self.assertEqual(counter.count, 1)
         self.assertTrue(counter.commands and run_all.WINDOW_BINARY_NAME in counter.commands[0])

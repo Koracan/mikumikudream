@@ -280,7 +280,7 @@ class PythonHomeIsRelativeToTheExeTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, blob)
         self.assertIn("python home source: baked", blob, blob)
         self.assertIn("[WARN]", blob,
-                      "回退必须有一条可见提示（静默沿用构建机路径是票 01 要消灭的失败模式）")
+                      "the fallback needs a visible notice (silently reusing the build machine path is the failure mode ticket 01 exists to kill)")
         baked, _info = baked_home(root)
         self.assertTrue(baked, "开发构建应当有一条编译期 home 可回退：\n" + blob)
         self.assertIn(norm(baked).lower(), norm(blob).lower(),

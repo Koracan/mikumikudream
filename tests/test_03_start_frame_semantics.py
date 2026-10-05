@@ -148,12 +148,12 @@ class StartFrameIsTheAuthorPoseTest(unittest.TestCase):
 
     def test_frame_zero_is_not_the_start_frame(self):
         self.assertGreater(abs(self.fk[(START, PHYSICS_BONE)][7] - self.phys_start0[(0, PHYSICS_BONE)][7]), 0.2,
-                           "帧 0 与帧 10 的 FK 姿态应当差着动作走过的位移")
+                           "the FK poses at frame 0 and frame 10 have to differ by the displacement the motion travelled")
         self.assertGreater(max_abs_diff(self.fk[(START, PHYSICS_BONE)], self.phys_start0[(START, PHYSICS_BONE)]), 1e-3,
-                           "--start 0 跑到帧 10 时帧 10 必须已经含物理（它的起始帧是 0）")
+                           "with --start 0 the frame 10 reached at frame 10 has to already contain physics (its start frame is 0)")
         # 起始帧（帧 10）自己也要推进：它的输出必须已经离开 FK 姿态（旧语义在这里断言逐位相等）。
         self.assertGreater(max_abs_diff(self.fk[(START, PHYSICS_BONE)], self.phys[(START, PHYSICS_BONE)]), 1e-3,
-                           "--start 10 的起始帧也推进 N 个子步，所以它不该再等于 FK 姿态")
+                           "the start frame of --start 10 also advances N substeps, so it must no longer equal the FK pose")
 
     def test_bake_delivers_the_start_frames_own_physics(self):
         out_dir = workdir("bake")
@@ -178,15 +178,15 @@ class StartFrameIsTheAuthorPoseTest(unittest.TestCase):
         # 物理骨：起始帧的求值输出已经是这一帧自己的 N 个子步之后的结果（不再等于 FK 姿态），
         # 而烘出的产物与它逐位相同 —— 物理已经进了产物的第一帧。
         self.assertGreater(max_abs_diff(self.fk[(START, PHYSICS_BONE)], truth[(START, PHYSICS_BONE)]), 1e-3,
-                           "起始帧的求值输出必须已经含这一帧自己的物理（旧语义在这里逐位等于 FK 姿态）")
+                           "the evaluation output at the start frame has to already contain that frame's own physics (the old semantics equals the FK pose bit for bit here)")
         self.assertEqual(max_abs_diff(self.phys[(START, PHYSICS_BONE)], truth[(START, PHYSICS_BONE)]), 0.0,
-                         "同一起始帧 + 同一帧号 ⇒ 逐位相同：bake 的 ground-truth 必须等于独立的 dump_bones 结果")
+                         "same start frame + same frame number => bit-for-bit equal: the bake ground-truth has to equal the independent dump_bones result")
         self.assertEqual(max_abs_diff(truth[(START, PHYSICS_BONE)], baked[(START, PHYSICS_BONE)]), 0.0,
-                         "烘出的产物在起始帧上必须逐位等于求值输出（物理已经进产物）")
+                         "the baked product at the start frame has to be bit-for-bit equal to the evaluation output (the physics is already in the product)")
         self.assertGreater(max_abs_diff(self.fk[(START + 1, PHYSICS_BONE)], truth[(START + 1, PHYSICS_BONE)]), 0.05,
-                           "起始帧之后必须真的有物理，否则上面那条相等是空转的")
+                           "there has to be real physics after the start frame, otherwise the equality above spins on nothing")
         self.assertGreater(max_abs_diff(self.fk[(START + 1, PHYSICS_BONE)], baked[(START + 1, PHYSICS_BONE)]), 0.05,
-                           "起始帧之后必须真的有物理进产物")
+                           "there has to be real physics in the product after the start frame")
 
     def test_bake_records_the_start_frame_in_the_manifest(self):
         for start, end, expected in ((0, 2, 0), (START, START + 2, START)):
@@ -198,10 +198,10 @@ class StartFrameIsTheAuthorPoseTest(unittest.TestCase):
             with open(os.path.join(out_dir, "manifest.json"), "r", encoding="utf-8") as handle:
                 manifest = json.load(handle)
             self.assertIn("start_frame", manifest["physics"],
-                          "manifest.physics.start_frame 必须写出（ADR-0009 的起始帧）")
+                          "manifest.physics.start_frame has to be written out (the start frame of ADR-0009)")
             self.assertEqual(manifest["physics"]["start_frame"], expected, manifest["physics"])
             self.assertEqual(manifest["timeline"]["start"], expected,
-                             "对照：timeline.start 是烘的区间起点，两个字段各自独立")
+                             "for contrast: timeline.start is the start of the baked interval; the two fields are independent")
 
 
 class PhysicsProbeStartFrameTest(unittest.TestCase):
@@ -215,12 +215,12 @@ class PhysicsProbeStartFrameTest(unittest.TestCase):
         # 新契约：记账只有「steps == frames x N」这一栏，没有「跳过」这一栏。
         run = self.one["run"]
         self.assertNotIn("start_frame_substeps_skipped", run,
-                         "起始帧不再有「跳过」这一栏：记账就是 frames x N")
+                         "the start frame no longer has a skipped column: the accounting is frames x N")
         self.assertNotIn("start_frame_advanced", run, run)
         self.assertEqual(run["steps"], SUBSTEPS, run)
         self.assertEqual(run["frames"] * run["substeps"], run["steps"], run)
         self.assertEqual(self.two["run"]["steps"], 2 * SUBSTEPS,
-                         "每一帧都推进 N 个子步（含起始帧）")
+                         "every frame advances N substeps (the start frame included)")
 
     def test_the_start_frame_sample_is_the_world_after_its_own_substeps(self):
         sample = self.one["frames"][-1]

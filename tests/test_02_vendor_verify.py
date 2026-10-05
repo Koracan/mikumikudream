@@ -200,7 +200,7 @@ class VendorLocatorSkipContractTest(unittest.TestCase):
                     with self.assertRaises(vendor_refs.VendorRefUnavailable) as caught:
                         vendor_refs.require(ref, anchor=lonely)
                     text = str(caught.exception)
-                    self.assertIn("找过的候选", text)
+                    self.assertIn("candidates searched", text)
                     for _label, path in vendor_refs.vendor_candidates(lonely):
                         self.assertIn(path, text, "skip 理由里少了候选路径：%s" % path)
                     self.assertIn("mise run fetch_vendor_refs", text, "skip 理由里必须有取回命令")
@@ -213,7 +213,7 @@ class VendorLocatorSkipContractTest(unittest.TestCase):
                 vendor_refs.require("nanoem")
             text = str(caught.exception)
         self.assertIn(vendor_refs.VENDOR_DIR_ENV, text)
-        self.assertIn("找过的候选", text)
+        self.assertIn("candidates searched", text)
 
     def test_an_explicit_vendor_dir_without_this_reference_is_red(self):
         empty = os.path.join(TMP, "empty-vendor-root")
@@ -222,7 +222,7 @@ class VendorLocatorSkipContractTest(unittest.TestCase):
             with self.assertRaises(vendor_refs.VendorRefBroken) as caught:
                 vendor_refs.require("nanoem")
             text = str(caught.exception)
-        self.assertIn("没有这一份参考源", text)
+        self.assertIn("does not hold that reference source", text)
         self.assertIn("mise run fetch_vendor_refs", text)
 
     def test_pointing_at_the_real_vendor_root_is_green(self):

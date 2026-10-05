@@ -79,7 +79,7 @@ def break_pin_check(repo, series="3.13"):
         text = handle.read()
     replaced = re.sub(r'^PIN_SERIES = "[^"]*"', 'PIN_SERIES = "%s"' % series, text,
                       count=1, flags=re.M)
-    assert replaced != text, "没改到 PIN_SERIES"
+    assert replaced != text, "PIN_SERIES was not patched"
     with open(path, "w", encoding="utf-8", newline=chr(10)) as handle:
         handle.write(replaced)
     return path
@@ -116,22 +116,22 @@ def run_build(repo, extra_env=None, args=()):
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
 
-@unittest.skipUnless(os.name == "nt", "vcvars64 + 假工具链这条链只在 Windows 上有意义")
+@unittest.skipUnless(os.name == "nt", "the vcvars64 + fake-toolchain chain only makes sense on Windows")
 class BuildEntryPointExitCodeTest(unittest.TestCase):
     def test_build_failure_with_stale_exe_must_not_report_ok(self):
         rc, out = run_build(make_fake_repo("build-fail", build_rc="7"))
-        self.assertNotEqual(rc, 0, "构建失败却返回 0 了：\n%s" % out)
-        self.assertNotRegex(out, BUILD_OK_LINE, "构建失败却打印了构建成功那行 [OK] ...mmdm.exe：\n%s" % out)
+        self.assertNotEqual(rc, 0, "the build failed yet returned 0:\n%s" % out)
+        self.assertNotRegex(out, BUILD_OK_LINE, "the build failed yet it printed the build-succeeded [OK] ...mmdm.exe line:\n%s" % out)
         self.assertIn("[FAIL]", out)
-        self.assertIn("rc=7", out, "失败信息里要带真实的 cmake 退出码")
-        self.assertIn("[INFO] build", out, "configure 是成功的，应该真的走到 build 这一步")
-        self.assertEqual(rc, 3, "build 失败要走 build 失败那条路（rc=3）")
+        self.assertIn("rc=7", out, "the failure message has to carry the real cmake exit code")
+        self.assertIn("[INFO] build", out, "configure succeeded, so it really has to reach the build step")
+        self.assertEqual(rc, 3, "a failing build has to take the build-failure path (rc=3)")
 
     def test_negative_errorlevel_from_cmake_is_still_a_failure(self):
         rc, out = run_build(make_fake_repo("build-neg", build_exit_style="-1"))
-        self.assertNotEqual(rc, 0, "rc=-1 被当成成功了：\n%s" % out)
-        self.assertNotRegex(out, BUILD_OK_LINE, "构建失败却打印了构建成功那行 [OK] ...mmdm.exe")
-        self.assertIn("rc=-1", out, "判词要带 cmd 报的那个真实码（不是它的无符号写法）")
+        self.assertNotEqual(rc, 0, "rc=-1 was taken for success:\n%s" % out)
+        self.assertNotRegex(out, BUILD_OK_LINE, "the build failed yet it printed the build-succeeded [OK] ...mmdm.exe line")
+        self.assertIn("rc=-1", out, "the verdict has to carry the real code cmd reported (not its unsigned rendering)")
 
     def test_successful_build_still_reports_ok(self):
         rc, out = run_build(make_fake_repo("build-ok", build_rc="0"))
@@ -142,16 +142,16 @@ class BuildEntryPointExitCodeTest(unittest.TestCase):
     def test_success_without_exe_is_a_failure(self):
         rc, out = run_build(make_fake_repo("no-exe", build_rc="0", delete_exe_on_build=True))
         self.assertNotEqual(rc, 0, out)
-        self.assertNotRegex(out, BUILD_OK_LINE, "构建失败却打印了构建成功那行 [OK] ...mmdm.exe")
-        self.assertEqual(rc, 4, "exe 不在要走产物不在那条路（rc=4）")
+        self.assertNotRegex(out, BUILD_OK_LINE, "the build failed yet it printed the build-succeeded [OK] ...mmdm.exe line")
+        self.assertEqual(rc, 4, "a missing exe has to take the missing-product path (rc=4)")
 
     def test_configure_failure_never_reaches_the_build_step(self):
         rc, out = run_build(make_fake_repo("configure-fail", configure_rc="5"))
         self.assertNotEqual(rc, 0, out)
-        self.assertNotRegex(out, BUILD_OK_LINE, "构建失败却打印了构建成功那行 [OK] ...mmdm.exe")
+        self.assertNotRegex(out, BUILD_OK_LINE, "the build failed yet it printed the build-succeeded [OK] ...mmdm.exe line")
         self.assertIn("rc=5", out)
-        self.assertEqual(rc, 2, "configure 失败要走 configure 失败那条路（rc=2）")
-        self.assertNotIn("[INFO] build", out, "configure 就失败了，不该再去 build")
+        self.assertEqual(rc, 2, "a failing configure has to take the configure-failure path (rc=2)")
+        self.assertNotIn("[INFO] build", out, "configure already failed, it must not go on to build")
 
     def test_a_prefix_without_python_is_red_before_configure(self):
         empty = os.path.join(TMP, "no-python-here")
@@ -159,11 +159,11 @@ class BuildEntryPointExitCodeTest(unittest.TestCase):
         os.makedirs(empty)
         rc, out = run_build(make_fake_repo("py-pin-missing"), extra_env={"MMDM_PYTHON_ROOT": empty})
         self.assertNotEqual(rc, 0, out)
-        self.assertNotRegex(out, BUILD_OK_LINE, "构建失败却打印了构建成功那行 [OK] ...mmdm.exe")
+        self.assertNotRegex(out, BUILD_OK_LINE, "the build failed yet it printed the build-succeeded [OK] ...mmdm.exe line")
         self.assertIn("[FAIL]", out)
         self.assertIn(os.path.join(empty, "python.exe"), out)
-        self.assertEqual(rc, 5, "python 不在要走「pinned CPython 不在」那条路（rc=5）")
-        self.assertNotIn("[INFO] configure", out, "pin 没过就不该去 configure")
+        self.assertEqual(rc, 5, "a missing python has to take the pinned-CPython-missing path (rc=5)")
+        self.assertNotIn("[INFO] configure", out, "the pin did not pass, it must not go on to configure")
 
     def test_a_python_that_is_not_a_program_is_red_by_name_without_starting_it(self):
         #   这一条以前会**真的去执行**那个假 exe，于是 Windows 弹一个模态框（「不支持的 16 位应用程序」），
@@ -176,14 +176,14 @@ class BuildEntryPointExitCodeTest(unittest.TestCase):
             handle.write("this is not an interpreter")
         rc, out = run_build(make_fake_repo("py-pin-broken"), extra_env={"MMDM_PYTHON_ROOT": broken})
         self.assertNotEqual(rc, 0, out)
-        self.assertNotRegex(out, BUILD_OK_LINE, "构建失败却打印了构建成功那行 [OK] ...mmdm.exe")
-        self.assertEqual(rc, 6, "pin 失败要走 pin 不符那条路（rc=6）")
+        self.assertNotRegex(out, BUILD_OK_LINE, "the build failed yet it printed the build-succeeded [OK] ...mmdm.exe line")
+        self.assertEqual(rc, 6, "a failing pin has to take the pin-mismatch path (rc=6)")
         self.assertIn(os.path.join(broken, "python.exe").replace("\\", "/"),
-                      out.replace("\\", "/"), "判词要点名那个文件")
+                      out.replace("\\", "/"), "the verdict has to name that file")
         self.assertIn("not a program that can be started", out,
-                      "判词要点名「它不是一个能起的程序」——由映像头给出，不是系统加载器给的")
+                      "the verdict has to name that it is not a launchable image -- that comes from the image header, not from the system loader")
         self.assertIn("refused here instead of being started", out,
-                      "要写清这次**没有**去起它（起了就会弹模态框）")
+                      "it has to spell out that this time it did **not** launch it (launching it pops a modal box)")
         self.assertNotIn("[INFO] configure", out)
 
     def test_a_wrong_pin_series_is_red_by_name(self):
@@ -191,25 +191,25 @@ class BuildEntryPointExitCodeTest(unittest.TestCase):
         break_pin_check(repo)
         rc, out = run_build(repo)
         self.assertNotEqual(rc, 0, out)
-        self.assertEqual(rc, 6, "系列不符要走 pin 不符那条路（rc=6）")
-        self.assertIn("3.13", out, "要点名期望的系列")
-        self.assertIn("%d.%d.%d" % sys.version_info[:3], out, "要点名找到的版本")
-        self.assertNotIn("[INFO] configure", out, "pin 没过就不该去 configure")
+        self.assertEqual(rc, 6, "a series mismatch has to take the pin-mismatch path (rc=6)")
+        self.assertIn("3.13", out, "it has to name the expected series")
+        self.assertIn("%d.%d.%d" % sys.version_info[:3], out, "it has to name the version that was found")
+        self.assertNotIn("[INFO] configure", out, "the pin did not pass, it must not go on to configure")
         self.assertNotRegex(out, BUILD_OK_LINE)
 
     def test_the_script_checks_the_exe_after_a_successful_build(self):
         rc, out = run_build(make_fake_repo("no-exe-2", build_rc="0", stale_exe=False))
         self.assertNotEqual(rc, 0, out)
-        self.assertNotRegex(out, BUILD_OK_LINE, "构建失败却打印了构建成功那行 [OK] ...mmdm.exe")
+        self.assertNotRegex(out, BUILD_OK_LINE, "the build failed yet it printed the build-succeeded [OK] ...mmdm.exe line")
 
     def test_the_build_arguments_reach_cmake_untouched(self):
         repo = make_fake_repo("build-args", build_rc="0")
         rc, out = run_build(repo, args=("--", "-DMMDM_SOMETHING=ON"))
         self.assertEqual(rc, 0, out)
         self.assertIn("-DMMDM_SOMETHING=ON", out,
-                      "原样透传的 -D 参数没到 configure（引号/转义把它吃掉了）：\n%s" % out)
+                      "the pass-through -D argument never reached configure (quoting or escaping ate it):\n%s" % out)
         args_line = next(line for line in out.splitlines() if "[fake cmake] args=" in line)
-        self.assertNotIn("--", args_line, "-- 那个分隔符不该被当成参数传给 cmake")
+        self.assertNotIn("--", args_line, "the -- separator must not be passed to cmake as an argument")
 
 
 #: 假构建目录里「上一次配置带 Qt」的样子：缓存里那两条真记号（MMDM_QT_ROOT 空串时第二条还在）。
@@ -229,7 +229,7 @@ def cache_bytes(path):
         return handle.read()
 
 
-@unittest.skipUnless(os.name == "nt", "构建目录的 GUI 开关守卫只在 Windows 上有意义")
+@unittest.skipUnless(os.name == "nt", "the GUI switch guard of the build directory only makes sense on Windows")
 class BuildDirGuiSwitchTest(unittest.TestCase):
     """构建目录里 GUI 是开的、而这次没有 MMDM_QT_ROOT ⇒ 拒绝，不许静默把它关掉。
 
@@ -243,13 +243,13 @@ class BuildDirGuiSwitchTest(unittest.TestCase):
                                    "Qt6_DIR:PATH=" + QT_IN_CACHE + "/lib/cmake/Qt6"])
         before = cache_bytes(cache)
         rc, out = run_build(repo)
-        self.assertEqual(rc, 7, "构建目录里 GUI 是开的、这次又没给 MMDM_QT_ROOT，必须拒绝：\n%s" % out)
+        self.assertEqual(rc, 7, "the build directory has the GUI on and MMDM_QT_ROOT was not given this time, so it has to refuse:\n%s" % out)
         self.assertIn("[FAIL]", out)
-        self.assertIn("CMakeCache.txt", out, "判词要点名它判的是哪份缓存")
+        self.assertIn("CMakeCache.txt", out, "the verdict has to name which cache it judged")
         self.assertIn("MMDM_QT_ROOT", out)
-        self.assertIn("MMDM_GUI_OFF", out, "判词要给出「显式声明关掉」那条出路")
-        self.assertEqual(cache_bytes(cache), before, "拒绝时缓存一个字节都不许改")
-        self.assertNotIn("[INFO] configure", out, "拒绝了就不该再 configure")
+        self.assertIn("MMDM_GUI_OFF", out, "the verdict has to offer the way out: declaring it off explicitly")
+        self.assertEqual(cache_bytes(cache), before, "while refusing it must not change a single byte of the cache")
+        self.assertNotIn("[INFO] configure", out, "having refused it must not configure")
         self.assertNotIn("[fake cmake] configure", out)
         self.assertNotRegex(out, BUILD_OK_LINE)
 
@@ -261,8 +261,8 @@ class BuildDirGuiSwitchTest(unittest.TestCase):
         before = cache_bytes(cache)
         rc, out = run_build(repo)
         self.assertEqual(rc, 7, out)
-        self.assertIn("Qt6Core_DIR", out, "判词要点名缓存里真正的那条记号")
-        self.assertEqual(cache_bytes(cache), before, "拒绝时缓存一个字节都不许改")
+        self.assertIn("Qt6Core_DIR", out, "the verdict has to name the real entry in the cache")
+        self.assertEqual(cache_bytes(cache), before, "while refusing it must not change a single byte of the cache")
         self.assertNotIn("[INFO] configure", out)
 
     def test_giving_the_qt_root_back_lets_the_build_go_on(self):
@@ -270,7 +270,7 @@ class BuildDirGuiSwitchTest(unittest.TestCase):
         write_cache(repo, ["MMDM_QT_ROOT:PATH=" + QT_IN_CACHE])
         rc, out = run_build(repo, extra_env={"MMDM_QT_ROOT": QT_IN_CACHE})
         self.assertEqual(rc, 0, out)
-        self.assertIn("[fake cmake] configure", out, "给了 MMDM_QT_ROOT 就该照常 configure")
+        self.assertIn("[fake cmake] configure", out, "with MMDM_QT_ROOT given it has to configure as usual")
         self.assertRegex(out, BUILD_OK_LINE)
         self.assertNotIn("[FAIL]", out)
 
@@ -279,7 +279,7 @@ class BuildDirGuiSwitchTest(unittest.TestCase):
         write_cache(repo, ["MMDM_QT_ROOT:PATH=" + QT_IN_CACHE])
         rc, out = run_build(repo, extra_env={"MMDM_GUI_OFF": "1"})
         self.assertEqual(rc, 0, out)
-        self.assertIn("[fake cmake] configure", out, "显式声明要关 GUI 就该照常 configure")
+        self.assertIn("[fake cmake] configure", out, "with the GUI explicitly declared off it has to configure as usual")
         self.assertRegex(out, BUILD_OK_LINE)
         self.assertNotIn("[FAIL]", out)
 
@@ -308,7 +308,7 @@ def write_stub_resolver(repo, text):
         handle.write(text)
 
 
-@unittest.skipUnless(os.name == "nt", "MMDM_QT_AUTO 的候选解析只在 Windows 上有意义")
+@unittest.skipUnless(os.name == "nt", "the candidate resolution of MMDM_QT_AUTO only makes sense on Windows")
 class BuildEntryPointAutoQtTest(unittest.TestCase):
     """MMDM_QT_AUTO=1：没人显式给 MMDM_QT_ROOT 时按 .dsh 的候选顺序自找，并打印找到的是哪一份。
 
@@ -324,9 +324,9 @@ class BuildEntryPointAutoQtTest(unittest.TestCase):
         rc, out = run_build(repo, extra_env={"MMDM_QT_AUTO": "1"})
         self.assertEqual(rc, 0, out)
         self.assertIn("[INFO] MMDM_QT_AUTO=1: Qt found automatically = %s" % want, out,
-                      "找到的 Qt 必须点名（假仓库自己那份 .dsh 排在第一自动候选）")
+                      "the Qt that was found has to be named (the fake repo own .dsh is the first automatic candidate)")
         self.assertIn('-DMMDM_QT_ROOT="%s"' % want, out,
-                      "找到的根要真的走到给 cmake 的 configure 参数上")
+                      "the root that was found has to really reach the configure arguments handed to cmake")
 
     def test_without_a_candidate_the_build_stays_green_without_a_gui(self):
         # 仓库外：祖先链碰不到真仓库的 .dsh，于是「自动候选里一个都没有」这条路才有分辨力。
@@ -334,9 +334,9 @@ class BuildEntryPointAutoQtTest(unittest.TestCase):
         repo = make_fake_repo("nowhere", base=base)
         rc, out = run_build(repo, extra_env={"MMDM_QT_AUTO": "1"})
         self.assertEqual(rc, 0, out)
-        self.assertNotIn("[FAIL]", out, "自动候选里没有 Qt 不算失败：没有 GUI 的构建是合法的")
+        self.assertNotIn("[FAIL]", out, "no Qt among the automatic candidates is not a failure: a build without a GUI is legitimate")
         self.assertIn("no automatic candidate holds a Qt install", out)
-        self.assertIn("[fake cmake] configure", out, "没有 Qt 只该让 GUI 缺席，不该拦住 configure")
+        self.assertIn("[fake cmake] configure", out, "without Qt only the GUI has to be absent, configure must not be blocked")
         self.assertRegex(out, BUILD_OK_LINE)
 
     def test_an_explicit_root_wins_over_the_knob(self):
@@ -344,7 +344,7 @@ class BuildEntryPointAutoQtTest(unittest.TestCase):
         make_qt_root(repo)
         rc, out = run_build(repo, extra_env={"MMDM_QT_AUTO": "1", "MMDM_QT_ROOT": QT_IN_CACHE})
         self.assertEqual(rc, 0, out)
-        self.assertNotIn("Qt found automatically", out, "显式给的根是权威，自找那条路不该跑")
+        self.assertNotIn("Qt found automatically", out, "an explicitly given root is authoritative, the find-it-yourself path must not run")
         self.assertIn('-DMMDM_QT_ROOT="%s"' % QT_IN_CACHE, out)
 
     def test_declaring_no_gui_wins_over_the_knob(self):
@@ -353,26 +353,26 @@ class BuildEntryPointAutoQtTest(unittest.TestCase):
         rc, out = run_build(repo, extra_env={"MMDM_QT_AUTO": "1", "MMDM_GUI_OFF": "1"})
         self.assertEqual(rc, 0, out)
         self.assertNotIn("Qt found automatically", out,
-                         "MMDM_GUI_OFF=1 就是声明这次要没有 GUI，自找那条路不该跑")
+                         "MMDM_GUI_OFF=1 is the declaration that this run has no GUI, so the find-it-yourself path must not run")
         self.assertIn("[fake cmake] args=", out)
-        self.assertIn('-DMMDM_QT_ROOT=""', out, "声明关掉 GUI 时透传给 cmake 的是空串")
+        self.assertIn('-DMMDM_QT_ROOT=""', out, "when the GUI is declared off the string passed through to cmake is empty")
 
     def test_a_resolver_that_fails_is_refused_by_name(self):
         repo = make_fake_repo("auto-resolver-rc2")
         write_stub_resolver(repo, "import sys\nsys.stderr.write('old tools tree\\n')\nsys.exit(2)\n")
         rc, out = run_build(repo, extra_env={"MMDM_QT_AUTO": "1"})
-        self.assertEqual(rc, 9, "解析器自己坏了必须拒绝，而不是悄悄产出一个没有 GUI 的 exe：\n" + out)
+        self.assertEqual(rc, 9, "if the resolver itself is broken it has to refuse rather than quietly produce an exe without a GUI:\n" + out)
         self.assertIn("[FAIL]", out)
-        self.assertIn("rc=2", out, "要把解析器的退出码带出来")
+        self.assertIn("rc=2", out, "the resolver exit code has to be carried out")
         self.assertIn(os.path.join("tools", "verify_qt.py"), out)
-        self.assertNotIn("[INFO] configure", out, "拒绝了就不该 configure")
+        self.assertNotIn("[INFO] configure", out, "having refused it must not configure")
 
     def test_a_resolver_that_prints_nothing_is_refused_by_name(self):
         repo = make_fake_repo("auto-resolver-empty")
         write_stub_resolver(repo, "import sys\nsys.exit(0)\n")
         rc, out = run_build(repo, extra_env={"MMDM_QT_AUTO": "1"})
         self.assertEqual(rc, 9, out)
-        self.assertIn("printed no path", out, "退出码 0 却一个字符都没打，要单独点名这一种")
+        self.assertIn("printed no path", out, "exit code 0 with not a single character printed deserves its own naming")
         self.assertNotIn("[INFO] configure", out)
 
     def test_a_missing_resolver_is_refused_by_name(self):
@@ -381,7 +381,7 @@ class BuildEntryPointAutoQtTest(unittest.TestCase):
         rc, out = run_build(repo, extra_env={"MMDM_QT_AUTO": "1"})
         self.assertEqual(rc, 9, out)
         self.assertIn("resolver is missing", out)
-        self.assertIn("refusing to guess", out, "判词要把两条出路都给出来")
+        self.assertIn("refusing to guess", out, "the verdict has to offer both ways out")
         self.assertNotIn("[INFO] configure", out)
 
 
