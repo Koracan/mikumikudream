@@ -364,10 +364,10 @@ class FixtureGenerationTest(unittest.TestCase):
             for vmd_name in vmd_names:
                 if vmd_name in original:
                     continue
-                self.assertTrue(long_names, "the bone name %r of %s.vmd is not among the model's original names" % (name, vmd_name))
+                self.assertTrue(long_names, "the bone name %r of %s.vmd is not among the model's original names" % (vmd_name, name))
                 self.assertTrue(
                     any(n.encode("cp932").startswith(vmd_name.encode("cp932")) for n in long_names),
-                    "the bone name %r of %s.vmd is not a CP932 prefix of any original name" % (name, vmd_name))
+                    "the bone name %r of %s.vmd is not a CP932 prefix of any original name" % (vmd_name, name))
             for bone in bones:
                 if bone["name_en"] and bone["name_en"] != bone["name"]:
                     self.assertNotIn(bone["name_en"], vmd_names,
@@ -554,7 +554,7 @@ class TestStrictPmxSelfConsistency(unittest.TestCase):
             for morph in morphs:
                 self.assertGreaterEqual(
                     morph["count"], 1,
-                    "the morph %r of %s has not one offset (it is an empty shell)" % (rel, morph["name"]))
+                    "the morph %r of %s has not one offset (it is an empty shell)" % (morph["name"], rel))
             for ref in parsed.refs:
                 if ref.section == "morphs" and ref.field.endswith(".vertex"):
                     self.assertGreaterEqual(ref.value, 0, rel)
