@@ -83,10 +83,10 @@ def collapse(model, motion, output, *argv):
 def assert_identical_bytes(case, first_path, second_path, what):
     a = read_bytes(first_path)
     b = read_bytes(second_path)
-    case.assertEqual(len(a), len(b), "%s：大小不同 %d vs %d" % (what, len(a), len(b)))
+    case.assertEqual(len(a), len(b), "%s: different size %d vs %d" % (what, len(a), len(b)))
     if a != b:
         at = next(i for i in range(len(a)) if a[i] != b[i])
-        case.fail("%s：字节不同（第一处偏移 %d：%02x vs %02x；大小 %d/%d；sha256 %s vs %s）"
+        case.fail("%s: the bytes differ (first differing offset %d: %02x vs %02x; size %d/%d; sha256 %s vs %s)"
                   % (what, at, a[at], b[at], len(a), len(b), sha256_file(first_path), sha256_file(second_path)))
 
 
@@ -130,7 +130,7 @@ def write_vmd(path, model_name, bone_keys=(), morph_keys=(), ik_keys=(), ik_visi
 
 def parse_vmd(path):
     data = read_bytes(path)
-    assert data[0:20] == b"Vocaloid Motion Data", "不是 VMD：%r" % data[0:20]
+    assert data[0:20] == b"Vocaloid Motion Data", "not a VMD: %r" % data[0:20]
     offset = 50
     model_name = data[30:50].split(b"\x00")[0].decode("cp932", "replace")
     bone_count, = struct.unpack_from("<I", data, offset)
@@ -328,7 +328,7 @@ def solve_lines(stdout):
 def selfcheck(stdout):
     match = SELFCHECK_RE.search(stdout)
     if match is None:
-        raise AssertionError("没有 collapse.selfcheck 行：%s" % stdout)
+        raise AssertionError("no collapse.selfcheck line: %s" % stdout)
     return {"frames": int(match.group(1)), "samples": int(match.group(2)),
             "position": float(match.group(3)), "rotation": float(match.group(4))}
 
@@ -336,7 +336,7 @@ def selfcheck(stdout):
 def tool_diff(stdout):
     match = DIFF_RE.search(stdout)
     if match is None:
-        raise AssertionError("没有 collapse.diff 行：%s" % stdout)
+        raise AssertionError("no collapse.diff line: %s" % stdout)
     frames = [int(text) for text in match.group(4).split(",") if text != ""]
     return {"added": int(match.group(1)), "changed": int(match.group(2)), "removed": int(match.group(3)),
             "frames": frames}
@@ -375,7 +375,7 @@ class ConversionIsConstraintOnlyTest(unittest.TestCase):
         again = tmp_path("convert-again.ikgraph")
         second = convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, again, "--limits", "knee=-180,0,0,-0.5,0,0")
         self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
-        assert_identical_bytes(self, self.graph, again, "同一份输入的两次转换")
+        assert_identical_bytes(self, self.graph, again, "two conversions of the same input")
 
     def test_deleting_the_constraint_graph_does_not_change_the_deliverable(self):
         with_graph = tmp_path("delete-with-graph.vmd")
@@ -391,9 +391,9 @@ class ConversionIsConstraintOnlyTest(unittest.TestCase):
         self.assertEqual(third.returncode, 0, third.stdout + third.stderr)
         print("DELETE-GRAPH sizes=%s" % [os.path.getsize(p) for p in (LEG_MOTION, with_graph, without_graph,
                                                                      after_delete)])
-        assert_identical_bytes(self, LEG_MOTION, with_graph, "带约束图塌陷 vs 输入")
-        assert_identical_bytes(self, LEG_MOTION, without_graph, "不带约束图塌陷 vs 输入")
-        assert_identical_bytes(self, LEG_MOTION, after_delete, "删掉约束图之后塌陷 vs 输入")
+        assert_identical_bytes(self, LEG_MOTION, with_graph, "collapse with the constraint graph vs the input")
+        assert_identical_bytes(self, LEG_MOTION, without_graph, "collapse without the constraint graph vs the input")
+        assert_identical_bytes(self, LEG_MOTION, after_delete, "collapse after deleting the constraint graph vs the input")
         self.assertNotIn(b"mmdm.ik.constraint-graph", read_bytes(with_graph))
         self.assertNotIn(b"constraint.0.link", read_bytes(with_graph))
 
@@ -436,7 +436,7 @@ class RoundTripByteIdentityTest(unittest.TestCase):
         output, proc = self._round_trip(tag, model, motion, chain, end)
         print("ROUNDTRIP %-14s source=%d bytes sha256=%s | collapsed=%d bytes sha256=%s"
               % (tag, os.path.getsize(motion), sha256_file(motion), os.path.getsize(output), sha256_file(output)))
-        assert_identical_bytes(self, motion, output, "转换 → 立刻塌陷（%s）" % tag)
+        assert_identical_bytes(self, motion, output, "convert -> collapse right away (%s)" % tag)
 
     def test_repo_fixture_single_leg_ik(self):
         self._assert_round_trip_identity("single-leg-ik", LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END)
@@ -498,7 +498,7 @@ class TakeoverBoundaryTest(unittest.TestCase):
         print("BOUNDARY dense pose changed frames=%s (of %d)" % (changed, len(source_world)))
         self.assertEqual(changed, [12])
         for frame in (0, 11, 13, 30):
-            self.assertEqual(source_world[frame], output_world[frame], "帧 %d 的姿势必须逐位相同" % frame)
+            self.assertEqual(source_world[frame], output_world[frame], "the pose of frame %d must be bit for bit identical" % frame)
         print("BOUNDARY frame 11 hip matrix identical: %s" % (source_world[11][HIP] == output_world[11][HIP]))
         solves = solve_lines(proc.stdout)
         self.assertEqual([entry["frame"] for entry in solves], [12])
@@ -520,7 +520,7 @@ class TakeoverBoundaryTest(unittest.TestCase):
         for record in collapsed["bones"]:
             key = (record["name"], record["frame"])
             if key in untouched and record["name"] not in (HIP_NAME, KNEE_NAME):
-                self.assertEqual(record["raw"], untouched[key], "%s 的原记录被改了" % (key,))
+                self.assertEqual(record["raw"], untouched[key], "the original record of %s was changed" % (key,))
                 untouched_count += 1
         print("BOUNDARY sparse: %d record(s) of the untouched bones are byte identical" % untouched_count)
         source_world = dump_world_matrices(LEG_MODEL, LEG_MOTION, "sparse-pose-src", 0, 30)
@@ -559,8 +559,8 @@ class TwistAmbiguityTest(unittest.TestCase):
         toe_delta = max(distance(world_position(base[f][TOE]), world_position(twisted[f][TOE])) for f in base)
         knee_roll = quat_angle_degrees(quat_from_matrix(base[0][KNEE]), quat_from_matrix(twisted[0][KNEE]))
         knee_position = max(distance(world_position(base[f][KNEE]), world_position(twisted[f][KNEE])) for f in base)
-        print("TWIST toe position delta=%.6f (spec 的 Further Notes: 0.083) | knee roll=%.6f deg | "
-              "knee position delta=%.9g (膝在轴上，本来就不动)" % (toe_delta, knee_roll, knee_position))
+        print("TWIST toe position delta=%.6f (the spec's Further Notes say 0.083) | knee roll=%.6f deg | "
+              "knee position delta=%.9g (the knee is on the axis, so it is not supposed to move)" % (toe_delta, knee_roll, knee_position))
         self.assertGreater(toe_delta, 0.05)
         self.assertAlmostEqual(knee_roll, TWIST_DEGREES, places=3)
         self.assertLess(knee_position, 1e-7)
@@ -572,7 +572,7 @@ class TwistAmbiguityTest(unittest.TestCase):
         proc = collapse(LEG_MODEL, self.twist, output, "--bindings", graph)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         print("TWIST roundtrip sha256 %s == %s" % (sha256_file(self.twist), sha256_file(output)))
-        assert_identical_bytes(self, self.twist, output, "扭转动作的转换 → 塌陷")
+        assert_identical_bytes(self, self.twist, output, "convert -> collapse of the twist motion")
         source_record = [k for k in parse_vmd(self.twist)["bones"] if k["name"] == HIP_NAME and k["frame"] == 0][0]
         output_record = [k for k in parse_vmd(output)["bones"] if k["name"] == HIP_NAME and k["frame"] == 0][0]
         self.assertEqual(source_record["raw"], output_record["raw"])
@@ -626,7 +626,7 @@ class DirtyMarkIsLoadBearingTest(unittest.TestCase):
         self.assertEqual(convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, graph).returncode, 0)
         green = collapse(LEG_MODEL, LEG_MOTION, clean, "--bindings", graph)
         self.assertEqual(green.returncode, 0, green.stdout + green.stderr)
-        assert_identical_bytes(self, LEG_MOTION, clean, "对照组：没有接管")
+        assert_identical_bytes(self, LEG_MOTION, clean, "the control group: no takeover")
         marked = take_over(LEG_MODEL, graph, "--frames", "0-30")
         self.assertEqual(marked.returncode, 0, marked.stdout + marked.stderr)
         proc = collapse(LEG_MODEL, LEG_MOTION, output, "--bindings", graph)
@@ -638,7 +638,7 @@ class DirtyMarkIsLoadBearingTest(unittest.TestCase):
               % (os.path.getsize(output), os.path.getsize(LEG_MOTION)))
         self.assertGreater(len(frames), 20, "a whole-frame takeover must really write something")
         with self.assertRaises(AssertionError):
-            assert_identical_bytes(self, LEG_MOTION, output, "全帧接管：这条本该红")
+            assert_identical_bytes(self, LEG_MOTION, output, "the all-frames takeover: this one is supposed to go red")
         print("ALL-FRAMES the byte identity assertion is RED for the all-frames case (as required)")
 
     def test_taking_over_a_single_frame_is_the_green_control(self):
@@ -654,11 +654,11 @@ class DirtyMarkIsLoadBearingTest(unittest.TestCase):
         self.assertEqual(frames, list(range(0, 31)), "the dense fold of ticket 10: the chain-link bones carry keys over the whole segment")
         self.assertEqual(tool_diff(proc.stdout)["frames"], list(range(0, 31)))
         self.assertEqual(solve_lines(proc.stdout), [],
-                         "快照帧（没有 --goal）不该跑解算器：%s" % solve_lines(proc.stdout)[:2])
+                         "a snapshot frame (no --goal) must not reach the solver: %s" % solve_lines(proc.stdout)[:2])
         takeover_lines = [line for line in proc.stdout.splitlines() if "collapse.takeover:" in line]
-        self.assertTrue(takeover_lines, "没有 collapse.takeover 行：%s" % proc.stdout[-800:])
+        self.assertTrue(takeover_lines, "no collapse.takeover line: %s" % proc.stdout[-800:])
         self.assertIn("solves=0", takeover_lines[0],
-                      "快照接管的运行里 solves 不是 0：%s" % takeover_lines[0])
+                      "solves is not 0 in a snapshot takeover run: %s" % takeover_lines[0])
         source_world = dump_world_matrices(LEG_MODEL, LEG_MOTION, "one-frame-src", 0, 30)
         output_world = dump_world_matrices(LEG_MODEL, output, "one-frame-out", 0, 30)
         moved = sorted(frame for frame in source_world
@@ -825,7 +825,7 @@ class DeterminismTest(unittest.TestCase):
         b = collapse(LEG_MODEL, LEG_MOTION, second, "--bindings", graph)
         for proc in (a, b):
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        assert_identical_bytes(self, first, second, "塌陷两次")
+        assert_identical_bytes(self, first, second, "collapse twice")
         normalize = lambda text: text.replace(first, "<out>").replace(second, "<out>")
         self.assertEqual(normalize(a.stdout), normalize(b.stdout),
                          "the logs of collapsing the same input twice must be the same too (determinism; normalise the output paths before comparing)")
@@ -861,16 +861,16 @@ class ClearedInitialIsChainScopedTest(unittest.TestCase):
         source_world = dump_world_matrices(LEG_MODEL, LEG_MOTION, "cleared-scope-src", 10, 12)
         for frame in (10, 11, 12):
             drift = distance(world_position(source_world[frame][IK_BONE]), rest[IK_BONE])
-            print("CLEARED-SCOPE frame %d 左足ＩＫ |pos - 静置| = %.9f（修复前 selfcheck 点名的就是这个数）"
+            print("CLEARED-SCOPE frame %d 左足ＩＫ |pos - rest| = %.9f (this is exactly the number selfcheck named before the fix)"
                   % (frame, drift))
             self.assertGreater(drift, 0.1, "this criterion has to tell clearing-outside-the-chain from clearing-only-the-chain apart")
         output_world = dump_world_matrices(LEG_MODEL, cleared_out, "cleared-scope-out", 10, 12)
         for frame in (10, 11, 12):
             self.assertEqual(output_world[frame][IK_BONE], source_world[frame][IK_BONE],
-                             "帧 %d：链外的 左足ＩＫ 必须保持源动作的动画姿态" % frame)
-            self.assertEqual(output_world[frame][0], source_world[frame][0], "帧 %d：根骨也该保持源动作" % frame)
-        assert_identical_bytes(self, source_out, cleared_out, "source vs cleared（本样机上同一份产物）")
-        print("CLEARED-SCOPE frames 10-12：两侧 rc=0，selfcheck=%.3g / %.3g，产物逐字节相同（%d bytes）"
+                             "frame %d: the out-of-chain 左足ＩＫ must keep the animated pose of the source motion" % frame)
+            self.assertEqual(output_world[frame][0], source_world[frame][0], "frame %d: the root bone must keep the source motion too" % frame)
+        assert_identical_bytes(self, source_out, cleared_out, "source vs cleared (the same product on this fixture)")
+        print("CLEARED-SCOPE frames 10-12: rc=0 on both sides, selfcheck=%.3g / %.3g, the products are byte for byte identical (%d bytes)"
               % (check["position"], check["rotation"], os.path.getsize(cleared_out)))
 
     def test_the_snapshot_goal_comes_from_the_source_pose_not_from_the_cleared_initial(self):
@@ -885,9 +885,9 @@ class ClearedInitialIsChainScopedTest(unittest.TestCase):
         rest_end = rest_positions()[ANKLE]
         solved_end = world_position(dump_world_matrices(LEG_MODEL, output, "folded-out", 12, 12)[12][ANKLE])
         separation = distance(source_end, rest_end)
-        print("FOLDED-LEG 末端候选点：源姿态=(%.6f,%.6f,%.6f) 静置=(%.6f,%.6f,%.6f) 相距=%.6f"
+        print("FOLDED-LEG end-effector candidate points: source pose=(%.6f,%.6f,%.6f) rest=(%.6f,%.6f,%.6f) distance=%.6f"
               % (*source_end, *rest_end, separation))
-        print("FOLDED-LEG --initial cleared 解出来的末端=(%.6f,%.6f,%.6f)：到源姿态 %.9f，到静置 %.6f"
+        print("FOLDED-LEG --initial cleared end effector=(%.6f,%.6f,%.6f): to the source pose %.9f, to the rest pose %.6f"
               % (*solved_end, distance(solved_end, source_end), distance(solved_end, rest_end)))
         self.assertGreater(separation, 0.1, "the two candidate points are too close, this criterion has no resolving power")
         self.assertLess(distance(solved_end, source_end), 1e-3, proc.stdout)
@@ -908,10 +908,10 @@ class RefusalLeavesNoProductTest(unittest.TestCase):
         self.assertIn("collapse.selfcheck_failed", proc.stdout)
         self.assertIn("collapse.selfcheck.bone", proc.stdout, "on refusal it must name which bone and by how much")
         self.assertIn("was removed", proc.stdout)
-        self.assertFalse(os.path.exists(output), "自检拒绝了却把产物留在盘上：%s" % output)
+        self.assertFalse(os.path.exists(output), "the self-check refused yet left the product on disk: %s" % output)
         self.assertFalse(os.path.exists(output + ".partial"), "the self-check refused yet left a .partial on disk")
         worst = max(float(value) for value in re.findall(r"position_error=(\S+)", proc.stdout))
-        print("REFUSAL append-chain（付与亲在链上）：rc=%d 最差位置差=%.6f，盘上无产物、无 .partial"
+        print("REFUSAL append-chain (the append parent is on the chain): rc=%d worst position difference=%.6f, no product on disk and no .partial"
               % (proc.returncode, worst))
 
     def test_a_successful_collapse_replaces_an_existing_output_and_leaves_no_partial(self):
@@ -927,7 +927,7 @@ class RefusalLeavesNoProductTest(unittest.TestCase):
         self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
         self.assertEqual(read_bytes(output), first_bytes, "what is written the second time must be byte for byte identical to the first")
         self.assertFalse(os.path.exists(partial), "a .partial must not be left behind after success")
-        print("PRODUCT 同名输出写了两次：都能替换（%d bytes，sha256=%s），无 .partial 残留"
+        print("PRODUCT the same-name output was written twice: both replace cleanly (%d bytes, sha256=%s), no .partial left behind"
               % (len(first_bytes), sha256_file(output)))
 
 

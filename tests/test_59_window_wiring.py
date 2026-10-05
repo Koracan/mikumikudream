@@ -73,7 +73,7 @@ def run_probe(*ops, **kwargs):
     extra = kwargs.pop("env", None) or {}
     profile = kwargs.pop("profile", "none")
     if kwargs:
-        raise TypeError("run_probe 收到多余的关键字参数：%r" % (kwargs,))
+        raise TypeError("run_probe got unexpected keyword arguments: %r" % (kwargs,))
     argv = ["window_probe"]
     if profile is not None:
         argv += ["--profile", profile]
@@ -93,7 +93,7 @@ def run_raw(*argv, **kwargs):
     timeout = kwargs.pop("timeout", 300)
     extra = kwargs.pop("env", None) or {}
     if kwargs:
-        raise TypeError("run_raw 收到多余的关键字参数：%r" % (kwargs,))
+        raise TypeError("run_raw got unexpected keyword arguments: %r" % (kwargs,))
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
@@ -153,7 +153,7 @@ def one_step(proc, index):
     for step in steps(proc):
         if int(step["index"]) == index:
             return step
-    raise AssertionError("探针没有打出第 %d 条 op 的 [STEP] 行：\n%s" % (index, text_of(proc)))
+    raise AssertionError("the probe printed no [STEP] line for op #%d:\n%s" % (index, text_of(proc)))
 
 
 def repo_relative(path):
@@ -170,41 +170,41 @@ class ActionListContractTest(unittest.TestCase):
         cls.blob = text_of(cls.proc)
 
     def test_probe_is_green_on_a_single_trigger(self):
-        self.assertEqual(self.proc.returncode, 0, "单条 trigger 必须绿（rc=0）：\n%s" % self.blob)
+        self.assertEqual(self.proc.returncode, 0, "a single trigger must be green (rc=0):\n%s" % self.blob)
         self.assertNotIn("[FAIL]", self.blob)
 
     def test_the_action_set_is_the_same_on_both_sides(self):
         found = set(action_lines(self.proc))
         expected = set(ACTIONS)
         self.assertEqual(expected - found, set(),
-                         "这些动作在窗口里**不存在**（动作清单与窗口漂了）：%s\n%s"
+                         "these actions **do not exist** in the window (the action list and the window have drifted): %s\n%s"
                          % (sorted(expected - found), self.blob))
         self.assertEqual(found - expected, set(),
-                         "窗口里多出这些动作（本文件的名单要跟上，多出来的每一条都要写理由）：%s\n%s"
+                         "the window has these extra actions (the list in this file has to keep up, and every extra one needs a written reason): %s\n%s"
                          % (sorted(found - expected), self.blob))
 
     def test_every_action_has_the_menu_command_and_ticket_from_the_list(self):
         for name, fields in action_lines(self.proc).items():
             menu, command, ticket = ACTIONS[name]
             self.assertEqual(fields["objectName"], name,
-                             "%s 的 objectName 与稳定名不一致（中文文本不许当键）：%s" % (name, fields))
-            self.assertEqual(fields["menu"], menu, "%s 挂错菜单了：%s" % (name, fields))
-            self.assertEqual(fields["command"], command, "%s 接错命令了：%s" % (name, fields))
-            self.assertEqual(int(fields["ticket"]), ticket, "%s 的票号台账不对：%s" % (name, fields))
+                             "%s: its objectName differs from the stable name (display text must not be used as a key): %s" % (name, fields))
+            self.assertEqual(fields["menu"], menu, "%s is attached to the wrong menu: %s" % (name, fields))
+            self.assertEqual(fields["command"], command, "%s is wired to the wrong command: %s" % (name, fields))
+            self.assertEqual(int(fields["ticket"]), ticket, "%s: the ledger of ticket numbers is wrong: %s" % (name, fields))
 
     def test_no_display_label_keeps_the_fossil_ticket_suffix(self):
         for name, fields in action_lines(self.proc).items():
             self.assertNotIn("（票", fields["label"],
-                             "%s 的显示文本里还留着「（票 N）」化石：%r" % (name, fields["label"]))
-            self.assertTrue(fields["label"].strip(), "%s 的显示文本是空的" % name)
+                             "%s: its display text still carries the fossilised ticket suffix 「（票 N）」: %r" % (name, fields["label"]))
+            self.assertTrue(fields["label"].strip(), "%s: its display text is empty" % name)
 
     def test_the_properties_panel_no_longer_says_it_is_a_placeholder(self):
         panel = panel_text(self.proc)
-        self.assertIsNotNone(panel, "探针没打出 [PANEL] 行（属性面板那一格）：\n%s" % self.blob)
+        self.assertIsNotNone(panel, "the probe printed no [PANEL] line (the properties panel cell):\n%s" % self.blob)
         self.assertEqual(panel["name"], "mmdm_properties_state")
-        self.assertEqual(panel["found"], "1", "属性面板里找不到那一格：\n%s" % self.blob)
-        self.assertNotIn("属性占位", panel["text"], "属性面板还是占位文本：%r" % panel["text"])
-        self.assertNotIn("（票", panel["text"], "属性面板里还留着「（票 N）」化石：%r" % panel["text"])
+        self.assertEqual(panel["found"], "1", "that cell is not in the properties panel:\n%s" % self.blob)
+        self.assertNotIn("属性占位", panel["text"], "the properties panel is still placeholder text: %r" % panel["text"])
+        self.assertNotIn("（票", panel["text"], "the properties panel still carries the fossilised ticket suffix 「（票 N）」: %r" % panel["text"])
 
     def test_the_menu_titles_and_the_key_widget_contract_are_untouched(self):
         self.assertIn("key widgets=15/15", self.proc.stdout, self.blob)
@@ -224,7 +224,7 @@ class EveryTriggerProducesExactlyOneLogLineTest(unittest.TestCase):
                        "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION, "--profile", "none",
                        "--scrub", "0", "--project-save", cls.project)
         if seed.returncode != 0:
-            raise AssertionError("造不出「打开工程」那一项要用的工程文件：\n%s" % text_of(seed))
+            raise AssertionError("could not build the project file that the open-project action needs:\n%s" % text_of(seed))
         cls.saved = os.path.join(TMP, "trigger-all-saved.project.json")
         cls.baked = os.path.join(TMP, "trigger-all-baked.vmd")
         answers = ";".join([FIXTURE_MODEL, cls.project, cls.saved, cls.baked])
@@ -235,16 +235,16 @@ class EveryTriggerProducesExactlyOneLogLineTest(unittest.TestCase):
 
     def test_all_fourteen_triggers_are_green_and_each_grows_the_log_by_exactly_one(self):
         self.assertEqual(self.proc.returncode, 0,
-                         "14 个菜单项全触发一遍必须绿（rc=0）：\n%s" % self.blob)
+                         "triggering all 14 menu items must be green (rc=0):\n%s" % self.blob)
         listed = steps(self.proc)
         triggered = [step for step in listed if step["op"].startswith("trigger:")]
         self.assertEqual(len(triggered), len(ACTIONS),
-                         "触发过的菜单项条数不对：%d（期望 %d）\n%s"
+                         "the number of triggered menu items is wrong: %d (expected %d)\n%s"
                          % (len(triggered), len(ACTIONS), self.blob))
         for step in triggered:
             self.assertEqual(step["log_delta"], "1",
-                             "%s 触发之后命令日志长了 %s 行（期望**恰好 1 行**）—— 这一项没接上会话"
-                             "（判据与反证 A/B 共用同一个 check_window_op()）：\n%s"
+                             "%s: after the trigger the command log grew by %s lines (expected **exactly 1 line**) -- this item is not wired to the session"
+                             " (the criterion and counter-evidence A/B share the same check_window_op()):\n%s"
                              % (step["op"], step["log_delta"], step))
 
     def test_every_triggered_action_reports_its_own_stable_name(self):
@@ -252,7 +252,7 @@ class EveryTriggerProducesExactlyOneLogLineTest(unittest.TestCase):
             if not step["op"].startswith("trigger:"):
                 continue
             self.assertEqual(step["action"], step["op"].split(":", 1)[1],
-                             "触发之后那条结论属于别的动作（说明这个 QAction 没接上）：%s" % step)
+                             "after the trigger the reported conclusion belongs to a different action (this QAction is not wired up): %s" % step)
 
     def test_there_is_no_unimplemented_item_left(self):
         self.assertEqual(NOT_IMPLEMENTED, [],
@@ -261,7 +261,7 @@ class EveryTriggerProducesExactlyOneLogLineTest(unittest.TestCase):
             if not step["op"].startswith("trigger:"):
                 continue
             self.assertNotEqual(step["status"], "not-implemented",
-                                "%s 还是「这一票还没做」（票 01 的规矩这一轮该用完了）：%s"
+                                "%s still says 'this ticket is not implemented yet' (the rule of ticket 01 should be used up by now): %s"
                                 % (step["op"], step["raw"]))
 
     def test_undo_and_redo_really_walk_the_cursor_over_the_load_time_edit(self):
@@ -322,11 +322,11 @@ class SessionStateAndUploadBytesTest(unittest.TestCase):
         self.assertEqual(first["state_fields"]["frame"], "0", first["raw"])
         self.assertEqual(second["state_fields"]["frame"], "5", second["raw"])
         for step in (first, second):
-            self.assertRegex(step["upload"], SHA256, "指纹必须是 sha256：%s" % step["raw"])
+            self.assertRegex(step["upload"], SHA256, "the fingerprint must be a sha256: %s" % step["raw"])
             self.assertEqual(int(step["upload_frame"]), int(step["state_fields"]["frame"]),
-                             "上传的那批字节必须属于会话当前那一帧：%s" % step["raw"])
+                             "the bytes to upload must belong to the frame the session is currently on: %s" % step["raw"])
         self.assertNotEqual(first["upload"], second["upload"],
-                            "第 0 帧与第 5 帧的字节**必须**不同（画面跟着帧动）：\n%s\n%s"
+                            "the bytes of frame 0 and frame 5 **must** differ (the picture follows the frame):\n%s\n%s"
                             % (first["raw"], second["raw"]))
 
     def test_the_viewport_holds_exactly_the_bytes_the_conclusion_reports(self):
@@ -336,8 +336,8 @@ class SessionStateAndUploadBytesTest(unittest.TestCase):
                 continue
             checked += 1
             self.assertEqual(step["viewport"], step["upload"],
-                             "控件里那份要上传的字节与结论里那份不是同一批：%s" % step["raw"])
-        self.assertGreaterEqual(checked, 4, "没有任何一条 op 报出要上传的字节：\n%s" % self.blob)
+                             "the bytes the widget wants to upload and the bytes in the conclusion are not the same batch: %s" % step["raw"])
+        self.assertGreaterEqual(checked, 4, "not one op reported the bytes to upload:\n%s" % self.blob)
 
     def test_select_bone_names_the_index_and_the_bone(self):
         step = one_step(self.proc, 4)
@@ -364,7 +364,7 @@ class SessionStateAndUploadBytesTest(unittest.TestCase):
         self.assertGreater(int(frame10["upload_vertices"]), 20000, frame10["raw"])
         self.assertEqual(frame10["viewport"], frame10["upload"], frame10["raw"])
         self.assertNotEqual(frame0["upload"], frame10["upload"],
-                            "真模型 + 真动作上，第 0 帧与第 10 帧的字节必须不同：\n%s\n%s"
+                            "on the real model and the real motion, the bytes of frame 0 and frame 10 must differ:\n%s\n%s"
                             % (frame0["raw"], frame10["raw"]))
 
 
@@ -374,8 +374,8 @@ class FailurePathsTest(unittest.TestCase):
         proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
                          "select:3", "open-model:" + missing)
         blob = text_of(proc)
-        self.assertNotEqual(proc.returncode, 0, "打不开的模型必须 rc 非零：\n%s" % blob)
-        self.assertIn(missing, blob, "报错必须点名那个路径：\n%s" % blob)
+        self.assertNotEqual(proc.returncode, 0, "a model that cannot be opened must give a non-zero rc:\n%s" % blob)
+        self.assertIn(missing, blob, "the error must name that path:\n%s" % blob)
         last = steps(proc)[-1]
         self.assertEqual(last["ok"], "0", last["raw"])
         self.assertEqual(last["state_fields"]["has_model"], "1", last["raw"])
@@ -391,13 +391,13 @@ class FailurePathsTest(unittest.TestCase):
         self.assertIn(missing, blob, blob)
         last = steps(proc)[-1]
         self.assertEqual(last["state_fields"]["has_motion"], "1",
-                         "上一条会话（带动作的那一个）必须原样留着：%s" % last["raw"])
+                         "the previous session (the one carrying the motion) must be left exactly as it was: %s" % last["raw"])
         self.assertEqual(last["state_fields"]["end"], str(FIXTURE_END), last["raw"])
 
     def test_a_frame_without_a_model_is_refused_by_name(self):
         proc = run_probe("frame:10")
         blob = text_of(proc)
-        self.assertNotEqual(proc.returncode, 0, "没有模型就 frame:10 必须 rc 非零：\n%s" % blob)
+        self.assertNotEqual(proc.returncode, 0, "without a model, frame:10 must give a non-zero rc:\n%s" % blob)
         self.assertIn("frame:10", blob, blob)
         self.assertIn("there is no session yet", blob, blob)
         self.assertEqual(steps(proc)[-1]["state_fields"]["has_session"], "0", blob)
@@ -411,7 +411,7 @@ class FailurePathsTest(unittest.TestCase):
         self.assertIn("must not be silently clamped", blob, blob)
         last = steps(proc)[-1]
         self.assertEqual(last["ok"], "0", last["raw"])
-        self.assertEqual(last["state_fields"]["frame"], "0", "越界的擦洗把游标动了：%s" % last["raw"])
+        self.assertEqual(last["state_fields"]["frame"], "0", "an out-of-range scrub moved the cursor: %s" % last["raw"])
 
     def test_undo_on_an_empty_stack_is_refused_by_name(self):
         proc = run_probe("open-model:" + FIXTURE_MODEL, "undo")
@@ -432,17 +432,17 @@ class FailurePathsTest(unittest.TestCase):
     def test_an_unknown_op_is_refused_by_name_at_parse_time(self):
         proc = run_raw("window_probe", "--op", "bogus-op:text")
         blob = text_of(proc)
-        self.assertEqual(proc.returncode, 2, "未知 op 文本 = 解析期拒绝（rc=2）：\n%s" % blob)
+        self.assertEqual(proc.returncode, 2, "an unknown op text means a parse-time refusal (rc=2):\n%s" % blob)
         self.assertIn("bogus-op:text", blob, blob)
         self.assertIn("is not recognised", blob, blob)
-        self.assertIn("trigger:<action stable name>", blob, "报错里要给出语法：\n%s" % blob)
+        self.assertIn("trigger:<action stable name>", blob, "the error must give the syntax:\n%s" % blob)
 
     def test_an_unknown_action_name_is_refused_by_name(self):
         proc = run_raw("window_probe", "--op", "trigger:mmdm_action_no_such_action")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, blob)
         self.assertIn("mmdm_action_no_such_action", blob, blob)
-        self.assertIn("mmdm_action_new_project", blob, "报错里要列出清单：\n%s" % blob)
+        self.assertIn("mmdm_action_new_project", blob, "the error must list the catalogue:\n%s" % blob)
 
     def test_another_family_s_parameter_is_refused_by_name_and_nothing_happens(self):
         #   互斥不再由一份手抄的名单表达：入口表里没声明的参数一律**点名拒绝**（rc=2），
@@ -453,7 +453,7 @@ class FailurePathsTest(unittest.TestCase):
         self.assertIn("window_probe", blob, blob)
         self.assertIn("--smoke-test", blob, blob)
         self.assertEqual(proc.stdout, "", proc.stdout)
-        self.assertNotIn("[STEP]", blob, "拒绝就是什么都没做：\n%s" % blob)
+        self.assertNotIn("[STEP]", blob, "a refusal means nothing at all happened:\n%s" % blob)
 
     def test_the_window_probe_needs_at_least_one_op(self):
         proc = run_raw("window_probe")
@@ -490,7 +490,7 @@ class FileDialogInjectionTest(unittest.TestCase):
     def test_an_empty_answer_queue_is_a_named_refusal(self):
         proc = run_probe("open-model:", env={"MMDM_FILE_DIALOG_ANSWERS": ";"})
         blob = text_of(proc)
-        self.assertNotEqual(proc.returncode, 0, "队列空必须是**拒绝**（rc 非零）：\n%s" % blob)
+        self.assertNotEqual(proc.returncode, 0, "an empty queue must be a **refusal** (non-zero rc):\n%s" % blob)
         self.assertIn("is EMPTY", blob, blob)
         self.assertIn("silently taken for the user cancelling", blob, blob)
         self.assertEqual(steps(proc)[-1]["state_fields"]["has_session"], "0", blob)
@@ -500,7 +500,7 @@ class FileDialogInjectionTest(unittest.TestCase):
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         self.assertIn("$MMDM_FILE_DIALOG_ANSWERS", blob,
-                      "没注入时要**点名**那条注入通道（无头下 QFileDialog 会永远等下去）：\n%s" % blob)
+                      "without an injection it must **name** that injection channel (headless, QFileDialog would wait forever):\n%s" % blob)
         self.assertIn("nobody can click it", blob, blob)
 
 
@@ -526,9 +526,9 @@ class TheScriptIsOneRepeatableParameterTest(unittest.TestCase):
         self.assertNotIn("[FAIL]", blob)
         lines = steps(proc)
         self.assertEqual([step["op"] for step in lines], list(ops),
-                         "[STEP] 的次序/内容与脚本给的 op 不一致：%s" % blob)
+                         "the order/content of the [STEP] lines differs from the ops the script gave: %s" % blob)
         self.assertEqual([int(step["index"]) for step in lines], list(range(len(ops))),
-                         "op 的序号不是 0 起连续：%s" % blob)
+                         "the op numbers are not consecutive starting at 0: %s" % blob)
 
     def test_the_same_op_given_twice_runs_twice(self):
         #   可重复是**声明自己**的事实（入口表里 op 那一行 repeatable），不是解析器里另列的名单。
@@ -549,7 +549,7 @@ class TheScriptIsOneRepeatableParameterTest(unittest.TestCase):
         self.assertEqual(len(lines), 2, blob)
         for step in lines:
             self.assertEqual(step["log_delta"], "1",
-                             "每条 trigger 恰好一行命令日志：%s" % step["raw"])
+                             "each trigger must add exactly one command log line: %s" % step["raw"])
         self.assertEqual(lines[-1]["log_lines"], "2", lines[-1]["raw"])
 
     def test_a_parameter_that_is_not_declared_repeatable_is_refused_when_given_twice(self):
@@ -580,7 +580,7 @@ class TheOldFlagParserAndItsExclusionListAreGoneTest(unittest.TestCase):
                 proc = run_raw(spelling, "trigger:mmdm_action_new_project")
                 blob = text_of(proc)
                 self.assertEqual(proc.returncode, 2,
-                                 "旧拼写 %r 居然还认：%s" % (spelling, blob))
+                                 "the old spelling %r is still accepted: %s" % (spelling, blob))
                 self.assertIn(spelling, blob, blob)
 
     def test_no_argv_source_still_names_a_retired_flag(self):
@@ -588,14 +588,14 @@ class TheOldFlagParserAndItsExclusionListAreGoneTest(unittest.TestCase):
         for name, body in sorted(self.every_gui_source().items()):
             hits += ["%s: %s" % (name, flag) for flag in RETIRED_FLAGS if '"%s"' % flag in body]
         self.assertEqual(hits, [],
-                         "这些名字仍然被当成 argv 的名字写着（判据读的是源码本身）：%s" % hits)
+                         "these names are still written as argv names (the criterion reads the source itself): %s" % hits)
 
     def test_the_old_parser_and_its_request_structure_are_gone(self):
         hits = []
         for name, body in sorted(self.every_gui_source().items()):
             hits += ["%s: %s" % (name, symbol) for symbol in RETIRED_SYMBOLS if symbol in body]
         self.assertEqual(hits, [],
-                         "这一族的旧解析器（或它的互斥清单）还在：%s" % hits)
+                         "the old parser of this family (or its exclusion list) is still there: %s" % hits)
 
     def test_the_entry_table_is_the_only_place_that_declares_this_family_s_parameters(self):
         #   「没有第二份别的族的参数名名单」这一条在**窗口这一族**上的读数：这一族的参数只有入口表
@@ -611,7 +611,7 @@ class TheOldFlagParserAndItsExclusionListAreGoneTest(unittest.TestCase):
             from_the_shared_group = any('"%s")' % param in call
                                      for call in from_a_group)
             self.assertTrue(own_row or from_the_shared_group,
-                            "入口表里没有声明 %r（自己的那一行，或者从参数组里取的那一项）" % param)
+                            "the entry table does not declare %r (its own row, or the one taken from the shared parameter group)" % param)
         body = self.gui_source("main.cpp")
         self.assertIn("window_probe_request_from", body,
                       "the argument parsing of this family is supposed to go through the part after the entry declaration")

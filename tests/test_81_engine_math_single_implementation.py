@@ -57,28 +57,28 @@ DOUBLE_SITES = "src/physics/physics_feasibility.cpp"
 
 FAMILIES = (
     {
-        "id": "欧拉朝向 -> 旋转矩阵（float）",
+        "id": "euler orientation -> rotation matrix (float)",
         "hits": AXIS_QUAT,
         "allowed": FLOAT_BASIS,
         "convention": ("ry * rx * rz",),
         "anchor": re.compile(r"return ry \*"),
     },
     {
-        "id": "欧拉朝向 -> 旋转矩阵（double）",
+        "id": "euler orientation -> rotation matrix (double)",
         "hits": (DOUBLE_AXIS, DOUBLE_PRODUCT),
         "allowed": DOUBLE_SITES,
         "convention": ("mat_mul(ry, rx, tmp)", "mat_mul(tmp, rz, out)"),
         "anchor": re.compile(r"mat_mul\(ry, rx, tmp\)"),
     },
     {
-        "id": "旋转矩阵 -> 欧拉角（转置取元素）",
+        "id": "rotation matrix -> euler angles (reading the transposed elements)",
         "hits": (TRANSPOSED_ELEM, ELEM_ATAN2),
         "allowed": DOUBLE_SITES,
         "convention": ("std::asin(fi)",),
         "anchor": re.compile(r"const double fi = elem\("),
     },
     {
-        "id": "四元数 -> 旋转矩阵（double）",
+        "id": "quaternion -> rotation matrix (double)",
         "hits": (QUAT_TO_MATRIX,),
         "allowed": DOUBLE_SITES,
         "convention": ("const double s = d > 0.0 ? 2.0 / d : 0.0;",),
@@ -157,11 +157,11 @@ def findings(files):
                 if rel == family["allowed"]:
                     continue
                 if any(pattern.search(line) for pattern in family["hits"]):
-                    found.append(("抄写", rel, number, "%s: %s" % (family["id"], line.strip())))
+                    found.append(("copy", rel, number, "%s: %s" % (family["id"], line.strip())))
     for family in FAMILIES:
         allowed = family["allowed"]
         if allowed not in texts:
-            found.append(("登记", allowed, 1,
+            found.append(("registered", allowed, 1,
                           "%s: the registered implementation is not on the scanned surface (the file was deleted or renamed)" % family["id"]))
             continue
         missing = [token for token in family["convention"] if token not in texts[allowed]]
@@ -172,7 +172,7 @@ def findings(files):
             if family["anchor"].search(code):
                 line = number
                 break
-        found.append(("约定", allowed, line,
+        found.append(("convention-drift", allowed, line,
                       "%s: the shape the convention pins is gone (missing %s)" % (family["id"], ", ".join(missing))))
     return found
 
@@ -228,7 +228,7 @@ class TheScannerReadsRealFilesTest(unittest.TestCase):
     def test_a_comment_is_not_an_implementation(self):
         sample = ("// btMatrix3x3 rx(btQuaternion(btVector3(1.0f, 0.0f, 0.0f), 0.0f));\n"
                   "const char *text = \"m[(k % 3) * 3 + (k / 3)]\";\n")
-        copied = [item for item in findings([("sample.cpp", sample)]) if item[0] == "抄写"]
+        copied = [item for item in findings([("sample.cpp", sample)]) if item[0] == "copy"]
         self.assertEqual([], copied, "a comment or a string literal was taken for an implementation: %s" % copied)
 
 
@@ -262,7 +262,7 @@ class OneImplementationPerEngineMathTest(unittest.TestCase):
         hits = offenders(files)
         self.assertTrue(any(hit.startswith("%s:%d" % (rel, line)) for hit in hits),
                         "the drift of the product order was not named (expected %s:%d):\n%s" % (rel, line, "\n".join(hits)))
-        self.assertIn("约定", "\n".join(hits), "the drift was reported under another category:\n%s" % "\n".join(hits))
+        self.assertIn("convention-drift", "\n".join(hits), "the drift was reported under another category:\n%s" % "\n".join(hits))
 
 
 if __name__ == "__main__":
