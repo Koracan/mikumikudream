@@ -260,7 +260,7 @@ class TheControlPortIsUsableInTheCleanRoomTest(unittest.TestCase):
         rc, lines = check_portable.check_control_port_in_purified_env(self.stage)
         self.assertEqual(rc, 0, "\n".join(lines))
         blob = "\n".join(lines)
-        self.assertIn("净化环境里的控制端口可用", blob,
+        self.assertIn("the control port is usable in the sanitized environment", blob,
                       "那一族判据没有跑到结论：\n%s" % blob)
         self.assertIn(common.PORT_PROTOCOL, blob,
                       "响应里没有线协议版本（判据读的是产品报的那一格）：\n%s" % blob)
@@ -269,7 +269,7 @@ class TheControlPortIsUsableInTheCleanRoomTest(unittest.TestCase):
         rc, lines = check_portable.check_control_port_preference_off(self.stage)
         self.assertEqual(rc, 0, "\n".join(lines))
         blob = "\n".join(lines)
-        self.assertIn("看得见", blob,
+        self.assertIn("visible", blob,
                       "判据没有把「连不上」与「看得见」判在一起：\n%s" % blob)
         self.assertIn(check_portable.PORT_PREFERENCE_FILE, blob,
                       "判据没有点名是哪一份偏好文件：\n%s" % blob)

@@ -372,7 +372,7 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
         rc, lines, _blob = check_portable.check_window_path(self.pkg, work_root=inside)
         blob = "\n".join(lines)
         self.assertEqual(rc, 2, blob)
-        self.assertIn("输入就从包里/仓库里读了", blob)
+        self.assertIn("the inputs were read from the package or the repository", blob)
 
     def test_the_window_path_is_red_not_skipped_when_the_gui_exe_is_missing(self):
         tmp = tempfile.mkdtemp(prefix="t06-no-gui-")

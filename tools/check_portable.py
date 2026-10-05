@@ -827,7 +827,7 @@ def check_control_port_in_purified_env(root, work_root=None, timeout=PORT_TIMEOU
         copy = copy_package_outside(root, work_root)
         with PackagedPort(copy, work_root, timeout=timeout) as session:
             reported = session.stdout_line or {}
-            lines.append("[INFO] the control port line: %s" % (session.blob().splitlines()[:1] or ["(没有)"])[0])
+            lines.append("[INFO] the control port line: %s" % (session.blob().splitlines()[:1] or ["(none)"])[0])
             ok = note(reported.get("listening") == "1",
                       "the port is on by default in the sanitized environment: %s" % json.dumps(reported, ensure_ascii=False)[:220],
                       "the port is not on in the sanitized environment (the preference switch has to default to on): %s"
@@ -854,21 +854,21 @@ def check_control_port_in_purified_env(root, work_root=None, timeout=PORT_TIMEOU
                            "one status request did not go through: %s"
                            % json.dumps(response, ensure_ascii=False)[:220])
                 ok &= note(int(response.get("port", 0)) == port,
-                           "响应里的端口号与那一行相同：%s" % port,
-                           "响应里的端口号 %r 与那一行的 %s 不是同一个"
+                           "the port number in the response is the same as that line: %s" % port,
+                           "the port number %r in the response and the %s on that line are not the same"
                            % (response.get("port"), port))
                 refused = session.ask_json({"op": "run_operator",
                                             "operator": "no_such_operator_in_the_package_acceptance"})
                 ok &= note(refused.get("refused") is True and refused.get("exit_code") == 2,
-                           "不认识的算子被点名拒绝且退出码是 2：%s"
+                           "an unknown operator is refused by name and the exit code is 2: %s"
                            % str(refused.get("refusal"))[:140],
-                           "不认识的算子没有被拒：%s" % json.dumps(refused, ensure_ascii=False)[:220])
+                           "the unknown operator was not refused: %s" % json.dumps(refused, ensure_ascii=False)[:220])
     finally:
         if made:
             shutil.rmtree(work_root, ignore_errors=True)
     if any(line.startswith("[FAIL]") for line in lines):
         return 2, lines
-    lines.append("[OK] 净化环境里的控制端口可用：默认开 ⇒ 连得上 ⇒ 跑通一条请求 ⇒ 拒绝有退出码")
+    lines.append("[OK] the control port is usable in the sanitized environment: on by default => connectable => one request goes through => the refusal carries an exit code")
     return 0, lines
 
 
@@ -882,21 +882,21 @@ def check_control_port_preference_off(root, work_root=None, timeout=PORT_TIMEOUT
     root = os.path.abspath(root)
     lines = []
     if not os.path.isfile(os.path.join(root, common.GUI_PACKAGE_NAME)):
-        return 2, ["[FAIL] 控制端口：包里没有 %s" % common.GUI_PACKAGE_NAME]
+        return 2, ["[FAIL] control port: the package has no %s" % common.GUI_PACKAGE_NAME]
 
     def note(ok, good, bad):
         lines.append(("[OK] " + good) if ok else ("[FAIL] " + bad))
         return ok
 
     control_refused, control_why = PackagedPort.connect_refused(1)
-    note(control_refused, "控制组：1 号端口本来就通不了（那一臂不是靠它成立的）",
-         "控制组失效：1 号端口居然连上了（%s）" % control_why)
+    note(control_refused, "control group: port 1 is unreachable to begin with (that arm does not rest on it)",
+         "the control group broke down: port 1 actually connected (%s)" % control_why)
 
     made = work_root is None
     if made:
         work_root, tried = common.work_dir_outside(common.REPO_ROOT, root)
         if work_root is None:
-            return 2, lines + ["[FAIL] 控制端口：造不出一个「包外/仓库外」的工作目录：%s" % "; ".join(tried)]
+            return 2, lines + ["[FAIL] control port: cannot create a working directory outside the package and outside the repository: %s" % "; ".join(tried)]
     work_root = os.path.abspath(work_root)
     try:
         copy = copy_package_outside(root, work_root)
@@ -906,13 +906,13 @@ def check_control_port_preference_off(root, work_root=None, timeout=PORT_TIMEOUT
         with PackagedPort(copy, work_root, timeout=timeout) as on_session:
             taken = on_session.port
             ok = note(isinstance(taken, int) and taken > 1,
-                      "正控：原样开一次，产品报了一个端口号：%s" % taken,
-                      "正控：原样开一次拿不到一个可连的端口号：%r" % (on_session.stdout_line or {}))
+                      "positive control: opened as it is, the product reported a port number: %s" % taken,
+                      "positive control: opening it as it is yields no connectable port number: %r" % (on_session.stdout_line or {}))
             listening_before, _why = (PackagedPort.connect_refused(taken)
-                                      if isinstance(taken, int) and taken > 1 else (None, "没号"))
+                                      if isinstance(taken, int) and taken > 1 else (None, "no number"))
             ok &= note(listening_before is False,
-                       "正控：那个端口上**确实有人在听**（所以下面那次连不上才是产品的行为）：%s" % taken,
-                       "正控失效：%s 上本来就没人听，这一臂判不了任何东西" % taken)
+                       "positive control: somebody really is listening on that port (so the failed connection below is the product behaviour): %s" % taken,
+                       "the positive control broke down: nobody was listening on %s to begin with, so that arm judges nothing" % taken)
             on_session.close()
             #   正控那一次是我们**硬结束**的（terminate），产品没走到"窗口正常关掉时删掉它"那一步，
             #   于是它那份端口文件留在副本里。它是上一场的残留，不是这一场写的 ——
@@ -924,23 +924,23 @@ def check_control_port_preference_off(root, work_root=None, timeout=PORT_TIMEOUT
         try:
             reported = off_session.stdout_line or {}
             note(reported.get("listening") == "0",
-                 "偏好开关写成 off 之后那一行明说 listening=0：%r" % reported.get("listening"),
-                 "偏好开关写着 off 而那一行说端口在听：%r" % json.dumps(reported, ensure_ascii=False)[:200])
+                 "after the preference switch is written as off that line says outright listening=0: %r" % reported.get("listening"),
+                 "the preference switch says off while that line says the port is listening: %r" % json.dumps(reported, ensure_ascii=False)[:200])
             note(reported.get("source") == "preference",
-                 "source=preference（点名是那份偏好文件决定的）：%r" % reported.get("source"),
-                 "source=%r（应当是 preference）" % reported.get("source"))
+                 "source=preference (it names that the preference file decided it): %r" % reported.get("source"),
+                 "source=%r (it should be preference)" % reported.get("source"))
             reason = str(reported.get("reason", ""))
             note(PORT_PREFERENCE_FILE in reason,
-                 "那一行点名了原因（%s）：%s" % (PORT_PREFERENCE_FILE, reason[:140]),
-                 "那一行没有点名是哪个文件决定的：reason=%r" % reason[:160])
+                 "that line names the reason (%s): %s" % (PORT_PREFERENCE_FILE, reason[:140]),
+                 "that line does not name which file decided it: reason=%r" % reason[:160])
             note(off_session.port_file is None,
-                 "端口关着就没有写 %s（那会让人去连一个不存在的端口）" % PORT_PUBLISHED_FILE,
-                 "端口关着却写了 %s：%r" % (PORT_PUBLISHED_FILE, off_session.port_file))
+                 "with the port off it wrote no %s (that would send a reader to connect to a port that does not exist)" % PORT_PUBLISHED_FILE,
+                 "with the port off it still wrote %s: %r" % (PORT_PUBLISHED_FILE, off_session.port_file))
             if ok and isinstance(taken, int) and taken > 1:
                 refused, why = PackagedPort.connect_refused(taken)
                 note(refused,
-                     "偏好开关 off 之后连 %s 被拒绝（看得见的失败，不是静默）：%s" % (taken, why),
-                     "偏好开关 off 之后 %s 居然连上了（%s）" % (taken, why))
+                     "after the preference switch is off the connection to %s is refused (a visible failure, not a silent one): %s" % (taken, why),
+                     "after the preference switch is off %s actually connected (%s)" % (taken, why))
         finally:
             off_session.close()
     finally:
@@ -948,7 +948,7 @@ def check_control_port_preference_off(root, work_root=None, timeout=PORT_TIMEOUT
             shutil.rmtree(work_root, ignore_errors=True)
     if any(line.startswith("[FAIL]") for line in lines):
         return 2, lines
-    lines.append("[OK] 偏好开关 off 是**看得见**的失败：那一行点名了原因，那个端口上没人听")
+    lines.append("[OK] the preference switch off is a **visible** failure: that line names the reason and nobody is listening on that port")
     return 0, lines
 
 
@@ -976,7 +976,7 @@ def catalog_rows(path):
                 continue
             fields = row.split("\t")
             if len(fields) != 3:
-                raise ValueError("%s 里有一行不是三个 TAB 分隔的字段：%r" % (path, row[:60]))
+                raise ValueError("a line of %s does not have three TAB separated fields: %r" % (path, row[:60]))
             table.setdefault(fields[0], {})[fields[1].strip()] = fields[2]
     return table
 
@@ -1013,33 +1013,33 @@ def check_catalog_rendering(root, language=None, work_root=None, timeout=WINDOW_
         return ok
 
     if not os.path.isfile(catalog_path):
-        return 2, ["[FAIL] 界面文案目录不在包里：%s —— tr() 按 <exe 目录>/%s 找它，"
-                   "不带它窗口里每个菜单项都渲染成 key" % (catalog_rel, common.I18N_CATALOG_REL)]
+        return 2, ["[FAIL] the interface text catalog is not in the package: %s -- tr() looks for it at <exe dir>/%s, "
+                   "without it every menu item in the window renders as a key" % (catalog_rel, common.I18N_CATALOG_REL)]
     try:
         table = catalog_rows(catalog_path)
     except (OSError, ValueError) as exc:
-        return 2, ["[FAIL] 读不了包内那份界面文案目录（%s）：%s" % (catalog_rel, exc)]
+        return 2, ["[FAIL] the interface text catalog inside the package is unreadable (%s): %s" % (catalog_rel, exc)]
 
     made = work_root is None
     if made:
         work_root, tried = common.work_dir_outside(common.REPO_ROOT, root)
         if work_root is None:
-            return 2, lines + ["[FAIL] 界面文案：造不出一个「包外/仓库外」的工作目录：%s" % "; ".join(tried)]
+            return 2, lines + ["[FAIL] interface text: cannot create a working directory outside the package and outside the repository: %s" % "; ".join(tried)]
     work_root = os.path.abspath(work_root)
     inside = [tree for tree in (common.REPO_ROOT, root) if common.is_inside(work_root, tree)]
     if inside:
-        return 2, lines + ["[FAIL] 界面文案：工作目录 %s 在 %s 里面" % (work_root, inside[0])]
+        return 2, lines + ["[FAIL] interface text: the working directory %s is inside %s" % (work_root, inside[0])]
     try:
         #   语言是**点名**的（不点名就让它跟着构建机的区域走，那正是要消灭的那件事）；
         #   环境是净化环境 + 那一格 —— 除此之外与窗口路径那条判据用同一个构造。
         rc, blob = run_window_probe(root, ["trigger:mmdm_action_help_about"], cwd=work_root,
                                     timeout=timeout, env=common.render_env(language))
         if rc != 0:
-            return 2, lines + ["[FAIL] 包里那个 GUI 的 %s 入口跑不起来（rc=%d）：%s"
+            return 2, lines + ["[FAIL] the %s entry point of the packaged GUI will not run (rc=%d): %s"
                                % (WINDOW_PATH_ENTRY, rc, blob.strip()[-300:])]
         titles = i18n_titles(blob)
         if titles is None:
-            return 2, lines + ["[FAIL] 探针没有打出那一行界面读数（[I18N] … titles: …）：%s"
+            return 2, lines + ["[FAIL] the probe did not print that interface reading line ([I18N] ... titles: ...): %s"
                                % blob.strip()[-300:]]
         for field, keys in CATALOG_TITLE_KEYS:
             want = [str(table.get(key, {}).get(language, "")) for key in keys]
@@ -1052,18 +1052,18 @@ def check_catalog_rendering(root, language=None, work_root=None, timeout=WINDOW_
                 got = [got[0]] if got else []
             as_keys = [piece for piece in got if piece in keys]
             note(not as_keys,
-                 "%s 渲染的是目录里的文本（%s）：%s" % (field, "、".join(keys), " / ".join(got)),
-                 "%s 渲染出来的是 key 而不是文本：%r（包内 %s 里那几条 %s 的 %s 文本是 %r）"
+                 "%s renders the text from the catalog (%s): %s" % (field, "、".join(keys), " / ".join(got)),
+                 "%s rendered a key instead of text: %r (in the packaged %s the %s text for %s is %r)"
                  % (field, got, catalog_rel, "、".join(keys), language, want))
             note(got == want,
-                 "%s 与包内那份目录逐字相同（%d 项）" % (field, len(want)),
-                 "%s 与包内那份目录对不上：读数=%r 期望=%r" % (field, got, want))
+                 "%s is verbatim identical to the packaged catalog (%d entries)" % (field, len(want)),
+                 "%s disagrees with the packaged catalog: reading=%r expected=%r" % (field, got, want))
     finally:
         if made:
             shutil.rmtree(work_root, ignore_errors=True)
     if any(line.startswith("[FAIL]") for line in lines):
         return 2, lines
-    lines.append("[OK] 界面文案目录真的被读到了：窗口标题 / 菜单 / 面板标题三处渲染的都是文本（语言 %s）"
+    lines.append("[OK] the interface text catalog really was read: the window title, the menu and the panel title all render text (language %s)"
                  % language)
     return 0, lines
 
@@ -1078,7 +1078,7 @@ def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_sourc
         return ok
 
     if len(steps) != len(ops):
-        note(False, "", "窗口路径：探针只报了 %d 条 op，脚本里有 %d 条（跑挂了？被拒了？）—— 原始输出见上"
+        note(False, "", "window path: the probe reported only %d ops while the script has %d (did it crash? was it refused?) -- the raw output is above"
              % (len(steps), len(ops)))
         return lines
 
@@ -1096,15 +1096,15 @@ def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_sourc
     step, state = fields(0)
     note(step["ok"] == "1" and step["action"] == "mmdm_action_import_pmx_vmd"
          and step["command"] == "open_model" and step["log_delta"] == "1",
-         "① 导入 PMX（trigger:%s）：ok=1 command=open_model log_delta=1" % step["op"],
-         "① 导入 PMX：trigger:%s 的结论是 ok=%s action=%s command=%s log_delta=%s —— "
-         "「点下去什么都不发生」正是这一条要判死的那件事（命令日志一行都不长 ⇒ 这一项没接到会话上）"
+         "(1) import the PMX (trigger:%s): ok=1 command=open_model log_delta=1" % step["op"],
+         "(1) importing the PMX: the verdict of trigger:%s is ok=%s action=%s command=%s log_delta=%s -- "
+         "clicking it and nothing happening is exactly what this one has to condemn (the command log does not grow by a single line => that entry is not wired to the session)"
          % (step["op"], step["ok"], step["action"] or "-", step["command"] or "-", step["log_delta"]))
     note(state.get("has_session") == "1" and state.get("has_model") == "1"
          and state.get("has_motion") == "0" and (integer(state.get("bones")) or 0) > 0,
-         "① 会话里有了模型：has_session=1 has_model=1 has_motion=0 bones=%s model=%s"
+         "(1) the session has the model now: has_session=1 has_model=1 has_motion=0 bones=%s model=%s"
          % (state.get("bones"), state.get("model")),
-         "① 导入 PMX 之后会话状态不对：has_session=%s has_model=%s has_motion=%s bones=%s"
+         "(1) the session state after importing the PMX is wrong: has_session=%s has_model=%s has_motion=%s bones=%s"
          % (state.get("has_session"), state.get("has_model"), state.get("has_motion"),
             state.get("bones")))
 
@@ -1125,58 +1125,58 @@ def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_sourc
     note(step["upload"] != "-",
          "① 导入之后有东西可画：要上传的那批字节 upload=%s（%s 顶点 / %s 索引）"
          % (step["upload"], step["upload_vertices"], step["upload_indices"]),
-         "① 导入之后**没有**要上传的字节（upload=-）：视口是空的")
+         "(1) after the import there are **no** bytes to upload (upload=-): the viewport is empty")
     frame_zero_upload = step["upload"]
 
     # ---- ② 擦洗 ⇒ 要上传的那批字节的 sha256 变 ----
     step, state = fields(2)
     note(step["ok"] == "1" and step["command"] == "set_frame"
          and integer(state.get("frame")) == scrub,
-         "② 擦洗到第 %d 帧：ok=1 frame=%s" % (scrub, state.get("frame")),
-         "② 擦洗到第 %d 帧没成：ok=%s frame=%s" % (scrub, step["ok"], state.get("frame")))
+         "(2) scrub to frame %d: ok=1 frame=%s" % (scrub, state.get("frame")),
+         "(2) scrubbing to frame %d did not work: ok=%s frame=%s" % (scrub, step["ok"], state.get("frame")))
     note(step["upload"] not in ("-", frame_zero_upload),
-         "② 擦洗之后要上传的那批字节变了：%s -> %s（画面跟着帧动）"
+         "(2) the bytes to upload changed after the scrub: %s -> %s (the picture moves with the frame)"
          % (frame_zero_upload, step["upload"]),
-         "② 擦洗之后要上传的那批字节**没变**（还是 %s）：帧变了、画面没跟着动" % step["upload"])
+         "(2) the bytes to upload did **not** change after the scrub (still %s): the frame changed but the picture did not follow" % step["upload"])
     scrub_upload = step["upload"]
 
     # ---- ③ 工程文件 存 → 读 ----
     step, _state = fields(3)
     note(step["ok"] == "1" and step["action"] == "mmdm_action_save_project"
          and step["command"] == "save_project",
-         "③ 保存工程（trigger:%s）：ok=1 command=save_project" % step["op"],
-         "③ 保存工程：ok=%s action=%s command=%s message=%s"
+         "(3) save the project (trigger:%s): ok=1 command=save_project" % step["op"],
+         "(3) saving the project: ok=%s action=%s command=%s message=%s"
          % (step["ok"], step["action"] or "-", step["command"] or "-", step["message"]))
 
     step, state = fields(4)
     note(step["ok"] == "1" and integer(state.get("frame")) == 0 and step["upload"] == frame_zero_upload,
-         "③ 回到第 0 帧：upload 与刚才第 0 帧那一份**逐字相同**（%s）——指纹是帧的函数，不是随手变的"
+         "(3) back at frame 0: the upload is **verbatim identical** to the frame 0 one from before (%s) -- the fingerprint is a function of the frame, it does not wander"
          % step["upload"],
-         "③ 回到第 0 帧之后 upload=%s，与刚才第 0 帧那一份 %s 不同（指纹不是帧的函数？）"
+         "(3) after going back to frame 0 the upload=%s differs from the frame 0 one %s (is the fingerprint not a function of the frame?)"
          % (step["upload"], frame_zero_upload))
 
     step, state = fields(5)
     note(step["ok"] == "1" and step["action"] == "mmdm_action_open_project"
          and step["command"] == "open_project" and state.get("from_project") == "1",
-         "③ 打开工程（trigger:%s）：ok=1 command=open_project from_project=1 project=%s"
+         "(3) open the project (trigger:%s): ok=1 command=open_project from_project=1 project=%s"
          % (step["op"], state.get("project")),
-         "③ 打开工程：ok=%s action=%s command=%s from_project=%s message=%s"
+         "(3) opening the project: ok=%s action=%s command=%s from_project=%s message=%s"
          % (step["ok"], step["action"] or "-", step["command"] or "-",
             state.get("from_project"), step["message"]))
     note(state.get("has_model") == "1" and state.get("has_motion") == "1"
          and integer(state.get("end")) == expect_end,
-         "③ 工程文件把会话装了回来：has_model=1 has_motion=1 end=%s（与存盘前同一个活末帧）"
+         "(3) the project file brought the session back: has_model=1 has_motion=1 end=%s (the same live last frame as before the save)"
          % state.get("end"),
-         "③ 工程文件装回来的会话不对：has_model=%s has_motion=%s end=%s（期望 %d）"
+         "(3) the session the project file brought back is wrong: has_model=%s has_motion=%s end=%s (expected %d)"
          % (state.get("has_model"), state.get("has_motion"), state.get("end"), expect_end))
 
     step, state = fields(6)
     note(step["ok"] == "1" and integer(state.get("frame")) == scrub,
-         "③ 存 → 读之后再擦到第 %d 帧：ok=1 frame=%s" % (scrub, state.get("frame")),
-         "③ 存 → 读之后擦到第 %d 帧没成：ok=%s frame=%s" % (scrub, step["ok"], state.get("frame")))
+         "(3) after save -> load, scrub to frame %d again: ok=1 frame=%s" % (scrub, state.get("frame")),
+         "(3) after save -> load, scrubbing to frame %d did not work: ok=%s frame=%s" % (scrub, step["ok"], state.get("frame")))
     note(step["upload"] == scrub_upload and step["upload"] != "-",
-         "③ 存 → 读之后**同一帧的上传字节逐字相同**：%s == %s" % (scrub_upload, step["upload"]),
-         "③ 存 → 读之后同一帧的上传字节不同：存盘前 %s，读回来 %s（工程往返丢了编辑数据？）"
+         "(3) after save -> load the **upload bytes of the same frame are verbatim identical**: %s == %s" % (scrub_upload, step["upload"]),
+         "(3) after save -> load the upload bytes of the same frame differ: before the save %s, read back %s (did the project round trip lose the edit data?)"
          % (scrub_upload, step["upload"]))
 
     # ---- ④ 新建工程 ⇒ 会话真的回到空 ----
@@ -1184,26 +1184,26 @@ def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_sourc
     note(step["ok"] == "1" and step["command"] == "new_project"
          and state.get("has_session") == "0" and state.get("has_model") == "0"
          and state.get("has_motion") == "0",
-         "④ 新建工程（trigger:%s）：ok=1 会话回到空（has_session=0 has_model=0 has_motion=0）"
+         "(4) new project (trigger:%s): ok=1 the session is empty again (has_session=0 has_model=0 has_motion=0)"
          % step["op"],
-         "④ 新建工程：ok=%s command=%s has_session=%s has_model=%s has_motion=%s message=%s"
+         "(4) new project: ok=%s command=%s has_session=%s has_model=%s has_motion=%s message=%s"
          % (step["ok"], step["command"] or "-", state.get("has_session"), state.get("has_model"),
             state.get("has_motion"), step["message"]))
 
     # ---- ⑤ 每条 op 恰好一行命令日志（票 01 的那条接线上判据，在这里**也**成立）----
     summary = probe_summary(blob)
     note(summary is not None and summary.get("log_lines") == str(len(ops)),
-         "⑤ 每条 op 恰好一行命令日志：log_lines=%s（%d 条 op）"
+         "(5) exactly one command log line per op: log_lines=%s (%d ops)"
          % (summary.get("log_lines") if summary else "-", len(ops)),
-         "⑤ 命令日志的行数不对：汇总行 %r（期望每条 op 恰好一行 ⇒ %d 行）"
+         "(5) the command log has the wrong number of lines: the summary line is %r (exactly one line per op means %d lines)"
          % (summary, len(ops)))
 
     # ---- ⑥ "没有从仓库里读"的字据：产品那一步只看得见工作目录里的路径 ----
     if fixtures_source:
         note(os.path.normcase(fixtures_source) not in os.path.normcase(blob.replace("/", os.sep)),
-             "⑥ 这次跑读的是**包外**工作目录里的那几份输入（仓库里的 %s 一次都没出现在输出里）"
+             "(6) this run read the inputs from the working directory **outside** the package (the repository %s never showed up in the output)"
              % fixtures_source,
-             "⑥ 输出里出现了仓库里的输入目录 %s ⇒ 产品那一步从仓库里读了东西" % fixtures_source)
+             "(6) the repository input directory %s showed up in the output => that step of the product read from the repository" % fixtures_source)
     return lines
 
 
@@ -1220,7 +1220,7 @@ def check_window_path(root, work_root=None, fixtures=None, timeout=WINDOW_PATH_T
     lines = []
     exe = os.path.join(root, common.GUI_PACKAGE_NAME)
     if not os.path.isfile(exe):
-        return 2, ["[FAIL] 窗口路径：包里没有 %s（用户双击的就是它）" % common.GUI_PACKAGE_NAME], ""
+        return 2, ["[FAIL] window path: the package has no %s (that is what the user double-clicks)" % common.GUI_PACKAGE_NAME], ""
 
     facts, more = fixture_facts(fixtures)
     lines += more
@@ -1231,12 +1231,12 @@ def check_window_path(root, work_root=None, fixtures=None, timeout=WINDOW_PATH_T
     if made_work:
         work_root, tried = common.work_dir_outside(common.REPO_ROOT, root)
         if work_root is None:
-            return 2, lines + ["[FAIL] 窗口路径：造不出一个「包外/仓库外」的工作目录 —— 这条判据的"
-                               "前提就是 cwd 不在仓库里、输入不在包里。试过的候选：%s" % "; ".join(tried)], ""
+            return 2, lines + ["[FAIL] window path: cannot create a working directory outside the package and outside the repository -- the premise of this criterion"
+                               "is that the cwd is outside the repository and the inputs are outside the package. Candidates tried: %s" % "; ".join(tried)], ""
     work_root = os.path.abspath(work_root)
     inside = [tree for tree in (common.REPO_ROOT, root) if common.is_inside(work_root, tree)]
     if inside:
-        return 2, lines + ["[FAIL] 窗口路径：工作目录 %s 在 %s 里面 —— 输入就从包里/仓库里读了"
+        return 2, lines + ["[FAIL] window path: the working directory %s is inside %s -- the inputs were read from the package or the repository"
                            % (work_root, inside[0])], ""
 
     inbox = os.path.join(work_root, "in")
@@ -1253,9 +1253,9 @@ def check_window_path(root, work_root=None, fixtures=None, timeout=WINDOW_PATH_T
             scrub = max(1, expect_end - 1)
         ops = window_path_ops(inbox, project, scrub)
         answers = window_path_answers(inbox, project)
-        lines.append("[INFO] 窗口路径：工作目录 %s（包外、仓库外）；输入从 %s 拷进来（模型 + 动作），"
-                     "产物落 %s" % (work_root, fixtures or FIXTURES_DIR, outbox))
-        lines.append("[INFO] 窗口路径的 op 脚本（唯一一份：check_portable.window_path_ops）：%s"
+        lines.append("[INFO] window path: working directory %s (outside the package and outside the repository); the inputs were copied in from %s (model + motion), "
+                     "the products land in %s" % (work_root, fixtures or FIXTURES_DIR, outbox))
+        lines.append("[INFO] the op script of the window path (the single copy: check_portable.window_path_ops): %s"
                      % " | ".join(ops))
         rc, blob = run_window_probe(root, ops, answers=answers, cwd=work_root, timeout=timeout)
         lines += judge_window_path(blob, ops, expect_end, scrub, project,
@@ -1264,13 +1264,13 @@ def check_window_path(root, work_root=None, fixtures=None, timeout=WINDOW_PATH_T
             failures = [line for line in blob.splitlines() if line.strip().startswith("[FAIL]")]
             if not failures:
                 failures = [blob.strip().replace("\n", " | ")[-300:]]
-            lines.append("[FAIL] 窗口路径：探针 rc=%d（它自己点名的那几条见下）" % rc)
-            lines += ["[FAIL]   探针：%s" % item for item in failures[:6]]
+            lines.append("[FAIL] window path: the probe rc=%d (the entries it named itself are below)" % rc)
+            lines += ["[FAIL]   probe: %s" % item for item in failures[:6]]
         if not os.path.isfile(project):
-            lines.append("[FAIL] 窗口路径：工程文件没落到盘上（%s）——「保存工程」这一项没真的做事"
+            lines.append("[FAIL] window path: the project file did not land on disk (%s) -- the save-project entry did not really do anything"
                          % project)
         else:
-            lines.append("[OK] 窗口路径：工程文件落到了包外（%s，%d 字节）"
+            lines.append("[OK] window path: the project file landed outside the package (%s, %d bytes)"
                          % (project, os.path.getsize(project)))
     finally:
         if made_work:
@@ -1278,7 +1278,7 @@ def check_window_path(root, work_root=None, fixtures=None, timeout=WINDOW_PATH_T
 
     rc = 2 if any(line.startswith("[FAIL]") for line in lines) else 0
     if rc == 0:
-        lines.append("[OK] 窗口路径走通了（净化环境、cwd 在包外、输入从包外带进去）："
+        lines.append("[OK] the window path works (sanitized environment, cwd outside the package, inputs carried in from outside):"
                      "import -> scrub -> save/load project -> new, the session state and the upload fingerprint both line up")
     return rc, lines, blob
 
@@ -1760,7 +1760,7 @@ def self_test(root, needles=None):
         # 反证⑧：改一个**不影响判据**的东西 ⇒ 必须仍然绿（否则判据在乱红）
         def harmless(tree):
             with io.open(os.path.join(tree, "README.txt"), "a", encoding="utf-8", newline="\n") as h:
-                h.write("\n（无关注释：这一行不参与任何判据）\n")
+                h.write("\n(an irrelevant comment: this line takes no part in any criterion)\n")
         tree = fresh("harmless")
         harmless(tree)
         rc, lines, _manifest = check_tree(tree, dumpbin=False, needles=needles)
