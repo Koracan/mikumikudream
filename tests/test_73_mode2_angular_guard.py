@@ -141,7 +141,7 @@ def run_bake(model, motion, tag, end=END, physics=True, preroll=None):
     proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
                           cwd=ROOT, timeout=1800)
     if proc.returncode != 0:
-        raise AssertionError("bake 失败（%s）：\n%s" % (tag, (proc.stdout or "") + (proc.stderr or "")))
+        raise AssertionError("bake failed (%s):\n%s" % (tag, (proc.stdout or "") + (proc.stderr or "")))
     frames = {}
     with open(truth, encoding="utf-8") as handle:
         for line in handle:
@@ -151,7 +151,7 @@ def run_bake(model, motion, tag, end=END, physics=True, preroll=None):
             record = json.loads(line)
             frames.setdefault(int(record["frame"]), {})[int(record["idx"])] = record
     if not frames:
-        raise AssertionError("bake --ground-truth 没有写出任何帧（%s）" % tag)
+        raise AssertionError("bake --ground-truth wrote no frames at all (%s)" % tag)
     return proc, frames
 
 
@@ -287,8 +287,9 @@ def measure(model, frames, window=None):
 
 def describe(model, entry):
     joint = entry["joint"]
-    return ("关节 %r（刚体 %s -> %s，模式 %s）第 %d 帧：期望角区间 [%s] .. [%s] 度（余量 %.1f 度，"
-            "来自资产 %s），实际相对旋转 = (%s) 度，越界 %.3f 度"
+    return ("joint %r (body %s -> %s, modes %s), frame %d: expected angle range [%s] .. [%s] degrees "
+            "(allowance %.1f degrees, from asset %s), measured relative rotation = (%s) degrees, out of "
+            "range by %.3f degrees"
             % (joint["name"], entry["body_a"], entry["body_b"], entry["modes"], entry.get("frame", -1),
                ", ".join("%.2f" % math.degrees(v) for v in entry["lower"]),
                ", ".join("%.2f" % math.degrees(v) for v in entry["upper"]), ANGLE_ALLOWANCE_DEG,
@@ -298,13 +299,14 @@ def describe(model, entry):
 
 def report(case, model, result, label):
     first = result["worst"]
-    case.assertGreater(result["judged"], 0, "%s：一个含 mode 2 的关节都没有，判据空转" % label)
+    case.assertGreater(result["judged"], 0, "%s: not one joint carrying mode 2, the criterion is vacuous" % label)
     case.assertEqual(result["measured"], result["frames"] * result["judged"],
-                     "%s：%d 帧 × %d 个关节应当量到 %d 个样本，实际 %d 个"
+                     "%s: %d frames x %d joints should measure %d samples, actually %d"
                      % (label, result["frames"], result["judged"], result["frames"] * result["judged"],
                         result["measured"]))
-    print("[T73] %s：窗口 %s..%s；判 %d / %d 个关节（其余 %d 个两体都是 mode 0/1，由 t72 的平移口径判）；"
-          "%d 个样本；余量 %.1f 度；越界 %d 个；最坏 %.3f 度：%s"
+    print("[T73] %s: window %s..%s; %d / %d joints judged (the other %d have both bodies in mode 0/1, "
+          "judged by t72's translation reading); %d samples; allowance %.1f degrees; %d out of range; "
+          "worst %.3f degrees: %s"
           % (label, result["first"], result["first"] + result["frames"] - 1, result["judged"],
              len(model["joints"]), result["skipped"], result["measured"], ANGLE_ALLOWANCE_DEG,
              len(result["violations"]), math.degrees(first["excess"]), describe(model, first)))
@@ -315,7 +317,7 @@ def assert_no_violations(case, model, frames, window, label):
     """★ 判据本体（本文件的这一半）★：窗口里的越界样本数必须是 0。"""
     result = report(case, model, measure(model, frames, window), label)
     if result["violations"]:
-        case.fail("%s：%d 个样本越界（余量 %.1f 度）。最坏 5 条：\n%s"
+        case.fail("%s: %d samples out of range (allowance %.1f degrees). Worst 5:\n%s"
                   % (label, len(result["violations"]), ANGLE_ALLOWANCE_DEG,
                      "\n".join("  " + describe(model, entry) for entry in result["violations"][:5])))
     return result
@@ -325,7 +327,8 @@ def assert_control_arm(case, model, frames, label):
     """控制臂：绿之外还要离余量有距离，否则余量是贴着「已知好的那一跑」定的。"""
     result = assert_no_violations(case, model, frames, None, label)
     case.assertLess(math.degrees(result["worst"]["excess"]), CONTROL_MARGIN * ANGLE_ALLOWANCE_DEG,
-                    "%s：控制臂自己就贴着余量（%.3f 度对 %.1f 度）—— 这条判据没有分辨力"
+                    "%s: the control arm itself is hugging the allowance (%.3f degrees against %.1f "
+                    "degrees) -- this criterion has no resolving power"
                     % (label, math.degrees(result["worst"]["excess"]), ANGLE_ALLOWANCE_DEG))
     return result
 
@@ -337,9 +340,10 @@ def assert_budget(case, model, frames, window, label, samples, worst_deg):
     """
     result = report(case, model, measure(model, frames, window), label)
     case.assertLessEqual(len(result["violations"]), samples,
-                         "%s：越界样本 %d 越过预算 %d" % (label, len(result["violations"]), samples))
+                         "%s: %d out-of-range samples is over the budget %d"
+                         % (label, len(result["violations"]), samples))
     case.assertLess(math.degrees(result["worst"]["excess"]), worst_deg,
-                    "%s：最坏 %.3f 度越过预算 %.1f 度"
+                    "%s: the worst %.3f degrees is over the budget %.1f degrees"
                     % (label, math.degrees(result["worst"]["excess"]), worst_deg))
     return result
 
@@ -358,10 +362,12 @@ class DecompositionIsTheEnginesTest(unittest.TestCase):
             matrix = euler_to_matrix(triple)
             back = bullet_euler_to_matrix(matrix_to_euler_xyz(matrix))
             worst = max(abs(back[i][j] - transposed(matrix)[i][j]) for i in range(3) for j in range(3))
-            self.assertLess(worst, 1e-12, "分解没有还原转置后的合成：triple=%r 差 %.3g" % (triple, worst))
+            self.assertLess(worst, 1e-12, "the decomposition did not restore the transposed composition: "
+                                             "triple=%r differs by %.3g" % (triple, worst))
             wrong = bullet_euler_to_matrix(natural_row_major_euler_xyz(matrix))
             self.assertGreater(max(abs(wrong[i][j] - transposed(matrix)[i][j]) for i in range(3) for j in range(3)),
-                               1e-3, "自然行主序读法在这张矩阵上与引擎读法不可区分：triple=%r" % (triple,))
+                               1e-3, "the natural row-major reading is indistinguishable from the "
+                                    "engine's reading on this matrix: triple=%r" % (triple,))
 
     def test_the_two_singular_branches_are_bullets(self):
         """fi = ±1 的两个奇异分支：Bullet 给 (±atan2(r01,r11), ±pi/2, 0)，不是 (0, ±pi/2, ±atan2(r10,r11))。"""
@@ -407,10 +413,12 @@ class Mode2AngularGuardTest(unittest.TestCase):
         angles = [math.degrees(v) for v in item["value"]]
         for got, want in zip(angles, FIRST_FRAME_ANCHOR):
             self.assertLess(abs(got - want), FIRST_FRAME_ANCHOR_TOLERANCE_DEG,
-                            "ﾈｸﾀｲ１ 第 0 帧的角 %r 与锚点 %r 不符 —— 分解换回自然行主序了？"
+                            "the angles %r of ﾈｸﾀｲ１ on frame 0 do not match the anchor %r -- has the "
+                            "decomposition gone back to the natural row-major reading?"
                             % (angles, list(FIRST_FRAME_ANCHOR)))
         self.assertAlmostEqual(math.degrees(item["excess"]), FIRST_FRAME_ANCHOR_EXCESS_DEG, delta=0.05,
-                               msg="作者写下的那一帧 ﾈｸﾀｲ１ 的越界量变了：%s" % describe(self.model, item))
+                               msg="the out-of-range amount of ﾈｸﾀｲ１ on the authored frame changed: %s"
+                                   % describe(self.model, item))
 
     def test_the_start_transient_stays_inside_its_angle_boxes_with_the_preroll(self):
         """★ 判据本体（本文件判的那一半）★：真资产 + lamb-long，**不给任何覆写**（吃 profile 的默认值）。
@@ -426,11 +434,13 @@ class Mode2AngularGuardTest(unittest.TestCase):
         with open(os.path.join(TMP, "real-preroll", "manifest.json"), encoding="utf-8") as handle:
             inputs = json.load(handle)["physics_inputs"]
         self.assertEqual([inputs["preroll_blend_steps"], inputs["preroll_hold_steps"]], [20, 200],
-                         "这一跑跑的不是 profile 的默认预滚长度：%r" % (inputs,))
+                         "that run did not use the profile's default preroll lengths: %r" % (inputs,))
         self.assertEqual(inputs["preroll_source"], "profile",
-                         "这一跑带了命令行覆写，那它就不再是「默认行为」那条判据：%r" % (inputs,))
+                         "that run carried a command line override, so it is no longer the 'default "
+                         "behaviour' criterion: %r" % (inputs,))
         assert_no_violations(self, self.model, self.preroll, window,
-                             "真资产 + lamb-long 帧 0..%d（默认预滚，无覆写；含 mode 2 的关节）" % TRANSIENT_FRAMES)
+                             "the real asset + lamb-long frames 0..%d (default preroll, no override; the "
+                             "joints carrying mode 2)" % TRANSIENT_FRAMES)
 
     def test_the_same_window_is_red_with_the_preroll_switched_off(self):
         """反证：同一份资产、同一条动作、同一份 profile、同一条判据、同一个余量，只把预滚覆写成 0,0。
@@ -440,14 +450,17 @@ class Mode2AngularGuardTest(unittest.TestCase):
         """
         window = (0, TRANSIENT_FRAMES)
         result = report(self, self.model, measure(self.model, self.off, window),
-                        "真资产 + lamb-long 帧 0..%d（预滚关闭 = 反证）" % TRANSIENT_FRAMES)
+                        "the real asset + lamb-long frames 0..%d (preroll off = counter-evidence)"
+                        % TRANSIENT_FRAMES)
         self.assertGreater(len(result["violations"]), 0,
                            "the run with the preroll disabled has not one out-of-range left in the transient window: the counter-evidence is broken -- either the motion or the asset changed, or the criterion measures the wrong thing")
         worst = result["violations"][0]
         self.assertGreater(math.degrees(worst["excess"]), ANGLE_ALLOWANCE_DEG,
-                           "反证里最坏那条并没有越过余量：%s" % describe(self.model, worst))
+                           "the worst entry of the counter-evidence did not cross the allowance: %s"
+                           % describe(self.model, worst))
         self.assertTrue(worst["joint"]["name"].startswith("ﾈｸﾀｲ"),
-                        "反证里最坏的一条不在领带链上（作者写下的姿态不可行正是在那条链上）：%s"
+                        "the worst entry of the counter-evidence is not on the tie chain (the authored "
+                         "pose is infeasible precisely on that chain): %s"
                         % describe(self.model, worst))
 
     def test_the_steady_state_count_does_not_grow(self):
@@ -465,15 +478,16 @@ class Mode2AngularGuardTest(unittest.TestCase):
         window = (STEADY_FROM, END)
         with_preroll = measure(self.model, self.preroll, window)
         without = measure(self.model, self.off, window)
-        print("[T73] 稳态窗口 %d..%d：预滚 20,200 = %d 个越界（最坏 %.3f 度 @ %s），预滚关闭 = %d 个越界"
-              "（最坏 %.3f 度 @ %s）"
+        print("[T73] steady window %d..%d: preroll 20,200 = %d out of range (worst %.3f degrees @ %s), "
+              "preroll off = %d out of range (worst %.3f degrees @ %s)"
               % (window[0], window[1], len(with_preroll["violations"]),
                  math.degrees(with_preroll["worst"]["excess"]), with_preroll["worst"]["joint"]["name"],
                  len(without["violations"]), math.degrees(without["worst"]["excess"]),
                  without["worst"]["joint"]["name"]))
         self.assertLessEqual(len(with_preroll["violations"]), len(without["violations"]) + STEADY_SLACK_SAMPLES,
-                             "预滚把稳态越界样本数弄多了（%d > %d + 松弛 %d）：稳态残留是另一张票的缺陷，"
-                             "这次改动不许加重它"
+                             "the preroll made the steady-state out-of-range sample count grow (%d > %d + "
+                             "slack %d): the steady-state residue is a defect of another ticket, this change "
+                             "must not make it worse"
                              % (len(with_preroll["violations"]), len(without["violations"]),
                                 STEADY_SLACK_SAMPLES))
 
@@ -489,7 +503,8 @@ class Mode2AngularGuardTest(unittest.TestCase):
         本文件判，地面托住尾巴正是稳态那一边的事。
         """
         assert_budget(self, self.model, self.rest, (0, END),
-                      "真资产（不喂动作、默认预滚无覆写，含 mode 2 的关节）",
+                      "the real asset (no motion fed, default preroll with no override, the joints "
+                      "carrying mode 2)",
                       REST_BUDGET_SAMPLES, REST_BUDGET_WORST_DEG)
 
     def test_the_judged_joints_are_exactly_the_mode2_ones(self):
@@ -505,7 +520,7 @@ class Mode2AngularGuardTest(unittest.TestCase):
                                           self.model["rigid_bodies"][joint["rigid_body_b"]]["mode"])]
         self.assertEqual(sorted(joint["name"] for joint in judged), sorted(containing),
                          "the joints being judged do not match the joints that carry mode 2")
-        self.assertEqual(len(judged), 35, "含 mode 2 的关节数变了：%d" % len(judged))
+        self.assertEqual(len(judged), 35, "the number of joints carrying mode 2 changed: %d" % len(judged))
         self.assertLess(len(judged), len(self.model["joints"]), "every joint is judged by this one, so the criterion is out of range")
         result = measure(self.model, self.preroll, (0, END))
         self.assertEqual(result["measured"], len(self.preroll) * len(judged),
