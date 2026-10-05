@@ -173,7 +173,7 @@ def findings(files):
                 line = number
                 break
         found.append(("约定", allowed, line,
-                      "%s: the shape the convention pins is gone (missing %s)" % (family["id"], "、".join(missing))))
+                      "%s: the shape the convention pins is gone (missing %s)" % (family["id"], ", ".join(missing))))
     return found
 
 
@@ -188,7 +188,7 @@ def real_tree():
 def patched(rel, replace_from, replace_to):
     """真实文件的**内存副本**：不动工作树。返回 (行号, files)。"""
     text = read(os.path.join(ROOT, rel.replace("/", os.sep)))
-    assert replace_from in text, "反证的锚点不在 %s 里：%r" % (rel, replace_from)
+    assert replace_from in text, "the anchor of the counter-evidence is not in %s: %r" % (rel, replace_from)
     line = text.count("\n", 0, text.find(replace_from)) + 1
     files = [(name, body) for name, body in real_tree() if name != rel]
     files.append((rel, text.replace(replace_from, replace_to, 1)))
