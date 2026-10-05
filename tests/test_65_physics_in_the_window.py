@@ -144,7 +144,7 @@ def cli_exe():
 def run_cli(*argv, **kwargs):
     timeout = kwargs.pop("timeout", 1800)
     if kwargs:
-        raise TypeError("run_cli 收到多余的关键字参数：%r" % (kwargs,))
+        raise TypeError("run_cli got surplus keyword arguments: %r" % (kwargs,))
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
@@ -263,8 +263,8 @@ def assert_preview_physics_runs(test, on_proc, off_proc, frame, min_units, min_m
     margin = worst["units"] / min_units if min_units > 0 else float("inf")
     scale = pmx_limits.scale_diagonal(pmx_limits.read(absolute(model_path)))
     upper = MAX_UNITS_RATIO * scale
-    print("[T65] 预览（第 %d 帧，%d 根骨）：最大平移差 %.6f MMD 单位 @ %s(#%d)，对应旋转差 %.6f 度；"
-          "平移差 > %.3f 单位的骨 %d 根；阈值 %.3f ⇒ 余量 %.1f 倍；上界 %.3f（= %.1f × 模型尺度 %.3f）"
+    print("[T65] preview (frame %d, %d bones): the largest translation difference is %.6f MMD units @ %s(#%d), the matching rotation difference is %.6f degrees; "
+          "a translation difference > %.3f units is carried by %d bones; threshold %.3f => margin %.1fx; the upper bound %.3f (= %.1f x the model scale %.3f)"
           % (frame, len(deltas), worst["units"], worst["name"], worst["idx"], worst["degrees"],
              min_units, len(moved), min_units, margin, upper, MAX_UNITS_RATIO, scale))
     test.assertGreater(worst["units"], min_units,
@@ -333,7 +333,7 @@ def assert_export_is_the_physics_one(test, gui_proc, product, cli_on_product, cl
                         "the product of the GUI is byte-for-byte identical to the product of the CLI with **--physics "
                         "off** => the exported one did not run physics at all: \n  GUI %s\n  OFF %s\n %s" % (gui_sha, off_sha, note))
     test.assertRegex(gui_sha, SHA256)
-    print("[T65] 导出：GUI %s == CLI(physics on, profile stable, substeps 2) %s；CLI(physics off) %s"
+    print("[T65] export: GUI %s == CLI(physics on, profile stable, substeps 2) %s; CLI(physics off) %s"
           % (gui_sha[:16], on_sha[:16], off_sha[:16]))
     return gui_sha
 
@@ -552,7 +552,7 @@ class FaithfulnessTest(unittest.TestCase):
                          % (FIXTURE_FRAME, mismatched,
                             window_lines.get(mismatched[0]) if mismatched else "",
                             baked_lines.get(mismatched[0]) if mismatched else ""))
-        print("[T65] 忠实性(a)：第 %d 帧 %d 根骨，窗口（物理 on）与 bake --ground-truth **逐字节相同**"
+        print("[T65] fidelity(a): at frame %d over %d bones the window (physics on) and bake --ground-truth are **byte-for-byte identical**"
               % (FIXTURE_FRAME, len(window)))
 
     def test_the_exported_product_reproduces_that_frame_within_the_encoding_tolerance(self):
@@ -569,8 +569,8 @@ class FaithfulnessTest(unittest.TestCase):
                 delta = abs(float(a) - float(b))
                 if delta > worst[0]:
                     worst = (delta, idx)
-        print("[T65] 忠实性(b)：第 %d 帧的最大分量差 %.3e（骨 #%d）—— VMD 的键是 float32（四元数 + 平移），"
-              "从键重建出来的世界矩阵与直接求值差一两个 ulp" % (FIXTURE_FRAME, worst[0], worst[1]))
+        print("[T65] fidelity(b): the largest component difference at frame %d is %.3e (bone #%d) - the keys of a VMD are float32 (quaternion + translation), "
+              "so the world matrix rebuilt from the keys differs from a direct evaluation by one or two ulp" % (FIXTURE_FRAME, worst[0], worst[1]))
         self.assertLess(worst[0], PRODUCT_ENCODING_TOLERANCE,
                         "the frame the product is evaluated at differs too much from the window frame (largest "
                         "component difference %.3e > %.1e, bone #%d): \n   window %s \n  exported %s"
@@ -649,8 +649,8 @@ class PrerollFaithfulnessTest(unittest.TestCase):
                             baked_lines.get(mismatched[0]) if mismatched else ""))
         plain = last_physics(self.plain)
         self.assertIsNotNone(plain, text_of(self.plain))
-        print("[T65] 预滚（窗口与导出都吃默认 profile %s）：起始帧 %d 根骨，窗口与烘焙 --ground-truth "
-              "**逐字节相同**；窗口 [PHYSICS] world_sha256 默认预滚 %s vs 关闭（%s）%s"
+        print("[T65] preroll (the window and the export both take the default profile %s): over %d bones at the start frame the window and bake --ground-truth are "
+              "**byte-for-byte identical**; the window [PHYSICS] world_sha256 with the default preroll %s vs with it off (%s) %s"
               % (DEFAULT_PROFILE, len(window), step["world_sha256"],
                  os.path.basename(self.zero_profile), plain["world_sha256"]))
 
@@ -811,8 +811,8 @@ class ProjectGravityIsTheWorldsGravityTest(unittest.TestCase):
         self.assertNotEqual(same_as_repo, [],
                             "the window start frame is **byte-for-byte identical** to the frame baked with the repository profile (gravity -98) => the gravity field"
                             "in the project file is overridden by the profile gravity(that field is neither trustworthy nor editable)")
-        print("[T65] T07：工程里 gravity=[0,-50,0] 的会话在第 0 帧与用 -50 烘焙逐字节相同；"
-              "与用 -98 烘焙的骨差异 %d/%d 根" % (len(same_as_repo), len(window)))
+        print("[T65] T07: a session whose project file says gravity=[0,-50,0] is byte-for-byte identical at frame 0 to the bake with -50; "
+              "%d/%d bones differ from the bake with -98" % (len(same_as_repo), len(window)))
 
     def test_the_export_uses_the_same_gravity_as_the_window(self):
         """T05 的"有效值"那一半 + T07：导出的世界吃的是**工程那一格**重力（窗口==导出）。"""
@@ -1016,8 +1016,8 @@ class TheBuiltinFallbackIsTheSameProfileTest(unittest.TestCase):
             self.assertEqual(named[field], builtin[field],
                              "the built-in fallback and the named stable differ on %s => the two are not the same profile: "
                              "\n   named   %s \n  builtin %s" % (field, named["raw"], builtin["raw"]))
-        print("[T65] 内置兜底：origin=%s 与 origin=%s 在第 %d 帧的 world/bone/vertex/pose 指纹逐位相同"
-              "（world=%s…）" % (builtin["origin"], named["origin"], FIXTURE_FRAME,
+        print("[T65] built-in fallback: origin=%s and origin=%s have bit-identical world/bone/vertex/pose fingerprints at frame %d "
+              "(world=%s...)" % (builtin["origin"], named["origin"], FIXTURE_FRAME,
                                named["world_sha256"][:16]))
 
     def test_the_fallback_is_named_and_not_silent(self):
