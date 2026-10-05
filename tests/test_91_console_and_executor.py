@@ -88,7 +88,7 @@ def run_gui(*argv, **kwargs):
     timeout = kwargs.pop("timeout", 900)
     extra = kwargs.pop("env", None) or {}
     if kwargs:
-        raise TypeError("run_gui 收到多余的关键字参数：%r" % (kwargs,))
+        raise TypeError("run_gui got unexpected keyword arguments: %r" % (kwargs,))
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
@@ -164,9 +164,9 @@ def set_problems(wanted, got, what):
     extra = sorted(set(got) - set(wanted))
     problems = []
     if missing:
-        problems.append("%s：声明里有而这里没有的：%s" % (what, missing))
+        problems.append("%s: declared but not found here: %s" % (what, missing))
     if extra:
-        problems.append("%s：这里有而声明里没有的：%s" % (what, extra))
+        problems.append("%s: found here but not declared: %s" % (what, extra))
     return problems
 
 
@@ -189,17 +189,17 @@ class ThePanelIsInTheKeyWidgetTableTest(unittest.TestCase):
             rows = [line.strip() for line in blob.splitlines()
                     if line.strip().startswith("[OK]   %s [" % name)]
             self.assertEqual(len(rows), 1,
-                             "控制台面板 %r 在关键控件表里应当正好一行，实际 %d 行：%s"
+                             "console panel %r should be exactly one row in the key widget table, got %d rows: %s"
                              % (name, len(rows), fold(blob)))
             self.assertIn("hidden_by_default=1", rows[0],
-                          "控制台面板 %r 默认不是隐藏的（默认隐藏是契约）：%s" % (name, rows[0]))
+                          "console panel %r is not hidden by default (hidden by default is the contract): %s" % (name, rows[0]))
 
     def test_dropping_one_panel_widget_from_the_table_is_red_and_names_it(self):
         #   反证：把表里一个面板 widget 摘掉之后，「按 objectName 认到它」那条必须点名它。改的是
         #   **被比的那份数据**，所以判据的分辨力不依赖产品恰好有 bug。
         victim = PANEL_WIDGETS[0]
         trimmed = [name for name in PANEL_WIDGETS if name != victim]
-        problems = set_problems(trimmed, PANEL_WIDGETS, "控制台面板 widget（摘掉 %r 之后）" % victim)
+        problems = set_problems(trimmed, PANEL_WIDGETS, "console panel widget (after dropping %r)" % victim)
         self.assertTrue(problems, "after dropping one the two-way verdict is still green => it spins on nothing")
         self.assertIn(victim, " ".join(problems))
 
@@ -222,15 +222,15 @@ class TheViewMenuTogglesThePanelTest(unittest.TestCase):
         self.assertTrue(lines, "the probe printed no [CONSOLE] reading (is the console panel on the tree?)")
         for index, fields in sorted(lines.items()):
             self.assertEqual(fields["found"], "1",
-                             "第 %d 条 op 之后控制台面板不在树上：%s" % (index, fields))
+                             "the console panel is not on the tree after op %d: %s" % (index, fields))
         first = lines[min(lines)]
         self.assertEqual(first["visible"], "0",
-                         "触发之前那个面板应当是隐藏的（默认隐藏是契约）：%s" % first)
+                         "the panel must be hidden before any toggle (hidden by default is the contract): %s" % first)
 
     def test_one_toggle_lights_it_and_the_next_one_hides_it(self):
         self.assertEqual(self.readings, ["0", "0", "1", "0", "1"],
-                         "View → 控制台：默认灭、点一次亮、再点灭、再点亮（活控件读数；前两格是"
-                         "装载模型与动作那两条，它们与控制台无关）：%r" % self.readings)
+                         "View -> Console: off by default, one click on, one click off, one click on (live widget readings; the first two"
+                         "are the load-model and load-motion ops, they have nothing to do with the console): %r" % self.readings)
 
     def test_one_toggle_being_a_no_op_would_be_red(self):
         #   反证：把读数换成「只有第一次点开」（面板不会灭）之后，那条判定必须红。
@@ -251,11 +251,11 @@ class TheHeadlessOpFeedsTheConsoleItselfTest(unittest.TestCase):
     def test_the_op_dispatches_into_the_panel_and_there_is_only_one_console_panel(self):
         body = self.console_case_body()
         self.assertIn("console_->run(", body,
-                      "探针那条 op 没有把代码交给控制台面板：%s" % fold(body))
+                      "the probe op did not hand the code to the console panel: %s" % fold(body))
         shell = read(os.path.join(ROOT, "src", "gui", "shell.cpp"))
         made = re.findall(r"new ConsolePanel\(", shell)
         self.assertEqual(len(made), 1,
-                         "控制台面板必须**只有一份**（构造了 %d 份 ⇒ 有第二条路径）：%d"
+                         "there must be **exactly one** console panel (built %d of them => there is a second path): %d"
                          % (len(made), len(made)))
 
     def test_the_panel_owns_the_only_persistent_namespace(self):
@@ -272,11 +272,11 @@ class TheHeadlessOpFeedsTheConsoleItselfTest(unittest.TestCase):
         rows = step_rows(proc)
         indexes = [row["index"] for row in rows if row["op"].startswith(CONSOLE_VERB)]
         self.assertEqual(len(indexes), 2,
-                         "两条 console: op 都要有读数：%r" % indexes)
+                         "both console: ops need readings: %r" % indexes)
         panels = console_lines(proc)
         last = panels[indexes[-1]]["text"]
         self.assertIn("1235", last,
-                      "面板上没有回显第二次执行的结论（探针读的是活控件的文本）：%s" % fold(last))
+                      "the panel does not echo the result of the second execution (the probe reads the live widget text): %s" % fold(last))
 
     def test_swapping_the_panel_for_a_headless_operator_path_is_red(self):
         #   反证：把那一档派发改成「只跑无头算子」的旧路径（不碰控制台面板），同一组判定必须红。
@@ -285,9 +285,9 @@ class TheHeadlessOpFeedsTheConsoleItselfTest(unittest.TestCase):
         self.assertNotEqual(swapped, original, "this sample shows no change => the counter-evidence spins on nothing")
         problems = []
         if "console_->run(" not in swapped:
-            problems.append("派发那一档不再把代码交给控制台面板（换成了只跑无头算子的旧路径）")
+            problems.append("that dispatch branch no longer hands the code to the console panel (swapped for the old headless-operators-only path)")
         self.assertTrue(problems,
-                        "换成旧路径之后这条判定还是绿的 ⇒ 它是空转的：%s" % problems)
+                        "after swapping in the old path this criterion is still green => it spins on nothing: %s" % problems)
 
 class TheNamespacePersistsTest(unittest.TestCase):
     # REPL 语义：第一次执行定义的变量，第二次仍可见（**同一个判据**，不是散文）。
@@ -312,39 +312,39 @@ class TheNamespacePersistsTest(unittest.TestCase):
     def test_the_probe_is_green_and_every_console_op_ran(self):
         self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
         self.assertEqual(len(self.rows), len(self.CODES),
-                         "每一条 console: op 都要有 [STEP] 行：%d" % len(self.rows))
+                         "every console: op needs a [STEP] line: %d" % len(self.rows))
         for row in self.rows:
-            self.assertEqual(row["ok"], "1", "这一条没有跑成：%s" % fold(row["message"]))
+            self.assertEqual(row["ok"], "1", "this one did not run: %s" % fold(row["message"]))
             self.assertGreaterEqual(int(row["log_delta"]), 1,
-                             "每一次控制台执行都要在命令日志里留下至少一行（执行器那一行账）：%s"
+                             "every console execution must leave at least one line in the command log (the executor's own bookkeeping): %s"
                              % fold(row["message"]))
 
     def test_a_variable_from_an_earlier_execution_is_still_visible(self):
         self.assertIn("22", self.message_of("len(marker)"),
-                      "第一次执行定义的 marker 在第二次执行里读不到（命名空间没保持）：%s"
+                      "the marker defined by the first execution cannot be read in the second one (the namespace did not persist): %s"
                       % fold(self.message_of("len(marker)")))
         self.assertIn("KEPT-ACROSS-EXECUTIONS", self.message_of("marker.upper()"),
-                      "跨执行读到的值不对：%s" % fold(self.message_of("marker.upper()")))
+                      "the value read across executions is wrong: %s" % fold(self.message_of("marker.upper()")))
         self.assertIn("42", self.message_of("total"),
-                      "跨执行累加的变量没保持（REPL 语义）：%s" % fold(self.message_of("total")))
+                      "the accumulated variable did not persist across executions (REPL semantics): %s" % fold(self.message_of("total")))
 
     def test_the_panel_itself_shows_that_value(self):
         #   同一件事的**第二个形状**：活控件的文本（面板此刻印着什么），不是结论里那份。
         last = self.panels[self.indexes[-1]]
         self.assertIn("42", last["text"],
-                      "控制台面板上没有回显裸表达式的值：%s" % fold(last["text"]))
+                      "the console panel does not echo the value of the bare expression: %s" % fold(last["text"]))
         self.assertIn(">>>", last["text"],
-                      "控制台面板没有把敲进去的那一行记下来：%s" % fold(last["text"]))
+                      "the console panel did not record the line that was typed: %s" % fold(last["text"]))
         self.assertEqual(last["executions"], str(len(self.CODES)),
-                         "这一份命名空间跑过的次数与真的执行次数不符：%s" % last)
+                         "the number of executions in this namespace does not match the real count: %s" % last)
 
     def test_a_fresh_namespace_would_not_see_the_variable(self):
         #   反证：读一个**从来没有定义过**的名字必须红（NameError）—— 证明上面那几条不是撞上的。
         proc = opened(CONSOLE_VERB + "import mmdm", CONSOLE_VERB + "a_name_that_was_never_defined")
         row = [r for r in step_rows(proc) if r["op"].startswith(CONSOLE_VERB)][-1]
-        self.assertEqual(row["ok"], "0", "读一个没定义的名字竟然判过了：%s" % fold(row["message"]))
+        self.assertEqual(row["ok"], "0", "reading an undefined name passed anyway: %s" % fold(row["message"]))
         self.assertIn("NameError", row["message"],
-                      "报错没带 traceback（控制台要的是带 traceback 的报错）：%s" % fold(row["message"]))
+                      "the error carries no traceback (the console wants an error with a traceback): %s" % fold(row["message"]))
 
 class TheConsoleDrivesTheSessionInFrontOfTheUserTest(unittest.TestCase):
     # 控制台里能改会话（擦帧 / 选中骨 / 导入导出 / 撤销），窗口读数跟着变，
@@ -369,7 +369,7 @@ class TheConsoleDrivesTheSessionInFrontOfTheUserTest(unittest.TestCase):
         for row in self.rows:
             if row["index"] == index:
                 return row["state_fields"]
-        self.fail("探针没有第 %d 条 op 的读数：%s" % (index, fold(self.proc.stdout[-3000:])))
+        self.fail("the probe has no reading for op %d: %s" % (index, fold(self.proc.stdout[-3000:])))
 
     def console_indexes(self):
         return [row["index"] for row in self.rows if row["op"].startswith(CONSOLE_VERB)]
@@ -385,38 +385,38 @@ class TheConsoleDrivesTheSessionInFrontOfTheUserTest(unittest.TestCase):
                          "the console scrubbed to frame 7 and the window state reading did not follow")
         timeline = [row for row in self.rows if row["op"] == "frame:7"][0]
         self.assertEqual(timeline["state_fields"].get("frame"), "7",
-                         "下一条窗口自己的 op（时间轴那条路）读到的不是第 7 帧 ⇒ 那是两份会话")
+                         "the next window-native op (the timeline path) does not read frame 7 => those are two sessions")
 
     def test_selecting_a_bone_is_the_same_selection_the_outliner_makes(self):
         after = self.state_at(self.console_indexes()[2])
         self.assertEqual(after.get("selected_bone"), "1",
-                         "控制台选中骨 1 之后窗口读数没跟着变")
+                         "the window reading did not follow the console selecting bone 1")
         #   大纲第 r 行是骨 r-1 ⇒ 第 2 行就是骨 1，两条路选的是**同一根**骨。
         outline = [row for row in self.rows if row["op"] == "outline:2"][0]
         self.assertEqual(outline["state_fields"].get("selected_bone"), "1",
-                         "大纲第 2 行选中的不是骨 1（两条路不是同一个选择）")
+                         "row 2 of the outline did not select bone 1 (the two paths do not select the same thing)")
 
     def test_the_undo_stack_is_the_one_the_menu_path_uses(self):
         pressed = self.state_at(self.console_indexes()[3])
         self.assertEqual(pressed.get("undo_depth"), "1",
-                         "控制台打的那个键没有压进撤销栈")
+                         "the key the console pressed did not go onto the undo stack")
         #   Edit → Undo 撤掉的是**控制台压的那一步** ⇒ 同一个栈（不是两份各撤各的）。
         undone = [row for row in self.rows if row["op"] == "trigger:mmdm_action_undo"][0]
         self.assertEqual(undone["state_fields"].get("undo_cursor"), "0",
-                         "菜单那条撤销没有撤掉控制台压的那一步：%s" % fold(undone["message"]))
+                         "the menu undo did not undo the step the console pushed: %s" % fold(undone["message"]))
         redone = [row for row in self.rows if row["op"] == "trigger:mmdm_action_redo"][0]
         self.assertEqual(redone["state_fields"].get("undo_cursor"), "1",
-                         "Edit → Redo 没有重做控制台撤掉的那一步：%s" % fold(redone["message"]))
+                         "Edit -> Redo did not redo the step the console undid: %s" % fold(redone["message"]))
         back = self.state_at(self.console_indexes()[-1])
         self.assertEqual(back.get("undo_cursor"), "0",
-                         "控制台撤掉菜单重做的那一步之后游标不对（说明是两份栈）")
+                         "the cursor is wrong after the console undid the step the menu redid (that means two stacks)")
 
     def test_an_export_from_the_console_really_writes_the_product(self):
         row = [r for r in self.rows if r["op"].startswith("console:mmdm.session.dump_bones")][0]
-        self.assertEqual(row["ok"], "1", "控制台里的导出没有跑成：%s" % fold(row["message"]))
+        self.assertEqual(row["ok"], "1", "the export from the console did not run: %s" % fold(row["message"]))
         self.assertTrue(os.path.isfile(self.bones),
-                        "控制台里的导出没有落产物：%s" % fold(row["message"]))
-        self.assertGreater(os.path.getsize(self.bones), 0, "产物是空文件")
+                        "the export from the console wrote no product: %s" % fold(row["message"]))
+        self.assertGreater(os.path.getsize(self.bones), 0, "the product file is empty")
 
     def test_reading_the_state_back_from_the_console_agrees_with_the_window(self):
         #   「改完窗口状态读数跟着变」的另一半：控制台里**读**到的会话状态与窗口那一行 [STEP]
@@ -431,15 +431,15 @@ class TheConsoleDrivesTheSessionInFrontOfTheUserTest(unittest.TestCase):
                             CONSOLE_VERB + reader + "[" + code + "]",
                             CONSOLE_VERB + reader + "[" + bone + "]")
         rows = [r for r in step_rows(proc) if r["op"].startswith(CONSOLE_VERB)]
-        self.assertEqual(len(rows), 5, "五条 console: op 都要有读数：%d" % len(rows))
+        self.assertEqual(len(rows), 5, "all five console: ops need readings: %d" % len(rows))
         window_state = rows[-1]["state_fields"]
         echoed_frame = rows[-2]["message"]
         echoed_bone = rows[-1]["message"]
         self.assertIn(window_state.get("frame"), echoed_frame,
-                      "控制台里读到的帧号（%s）与窗口 [STEP] 那一行的 frame 不同：%s"
+                      "the frame read in the console (%s) differs from the frame on the window [STEP] line: %s"
                       % (window_state.get("frame"), fold(echoed_frame)))
         self.assertIn(window_state.get("selected_bone"), echoed_bone,
-                      "控制台里读到的选中骨（%s）与窗口 [STEP] 那一行的 selected_bone 不同：%s"
+                      "the bone selected in the console (%s) differs from selected_bone on the window [STEP] line: %s"
                       % (window_state.get("selected_bone"), fold(echoed_bone)))
 
 
@@ -459,26 +459,26 @@ class TheMissingWindowIsRefusedByNameTest(unittest.TestCase):
 
     def refused_row(self):
         self.assertEqual(len(self.rows), 2,
-                         "探针没有那两条 console: op 的读数：%d" % len(self.rows))
+                         "the probe has no readings for the two console: ops: %d" % len(self.rows))
         return self.rows[-1]
 
     def test_the_console_side_is_refused_and_names_what_is_missing(self):
         line = self.refused_row()
         self.assertEqual(line["status"], "refused",
-                         "无头下问「窗口在不在」不是一次拒绝：%s" % fold(line["message"]))
+                         "asking for the window headless is not a refusal: %s" % fold(line["message"]))
         self.assertIn(MISSING_WINDOW_MARK, line["message"],
-                      "缺窗口的那一句没点名缺什么：%s" % fold(line["message"]))
+                      "the missing-window line does not name what is missing: %s" % fold(line["message"]))
 
     def test_the_refusal_did_nothing(self):
         line = self.refused_row()
         #   拒绝 = 什么都没做：命令日志只多了那**一行账**（那不是一次会话命令），会话没被动过。
         self.assertEqual(line["log_delta"], "1",
-                         "缺窗口的拒绝动了命令日志：%s" % fold(line["message"]))
+                         "the missing-window refusal touched the command log: %s" % fold(line["message"]))
         wanted = (("frame", "0"), ("undo_depth", "0"), ("undo_cursor", "0"),
                   ("selected_bone", "-1"), ("bones", "4"))
         for field, value in wanted:
             self.assertEqual(line["state_fields"].get(field), value,
-                             "缺窗口的拒绝把会话的 %s 改了（拒绝 = 什么都没做）" % field)
+                             "the missing-window refusal changed the session's %s (a refusal = nothing was done)" % field)
 
     def test_the_command_line_prints_the_very_same_line(self):
         #   ★ 逐字相同：两个前端给的是**同一段文本**（同一个执行器、同一处具名拒绝的实现）。
@@ -487,36 +487,36 @@ class TheMissingWindowIsRefusedByNameTest(unittest.TestCase):
         console_line = [piece for piece in panel.split(" | ")
                         if MISSING_WINDOW_MARK in piece]
         self.assertEqual(len(console_line), 1,
-                         "控制台面板上没有那一行缺窗口的拒绝：%s" % fold(panel))
+                         "the console panel has no missing-window refusal line: %s" % fold(panel))
         cli_lines = [line for line in (self.entry.stdout + self.entry.stderr).splitlines()
                      if MISSING_WINDOW_MARK in line and "Traceback" not in line
                      and not line.startswith("mmdm.")]
         self.assertEqual(len(cli_lines), 1,
-                         "命令行那一侧没有打印那一句：%s" % text_of(self.entry))
+                         "the command-line side printed no such line: %s" % text_of(self.entry))
         self.assertEqual(console_line[0].strip(), cli_lines[0].strip(),
-                         "同一件拒绝在两个前端不是逐字相同的那一句：控制台=%r 命令行=%r"
+                         "the same refusal is not the very same line on both frontends: console=%r cli=%r"
                          % (console_line[0].strip(), cli_lines[0].strip()))
 
     def test_the_command_line_side_also_reports_the_refusal_exit_code(self):
         self.assertEqual(self.entry.returncode, 2,
-                         "脚本入口那一侧未捕获的拒绝必须与命令行同码 = 2：%s" % text_of(self.entry))
+                         "an uncaught refusal on the script-entry side must use the same code = 2 as the command line: %s" % text_of(self.entry))
 
     def test_a_different_wording_would_be_red(self):
         #   反证：把两个前端读到的那一句换掉一个词之后，逐字那条必须点名它。
         console_line = "session.window: refusing: no window is in front of this session; nothing was done"
         cli_line = "session.window: refusing: this entry needs a window to run in; nothing was done"
         self.assertNotEqual(console_line, cli_line,
-                            "控制组：两句本来就不同 ⇒ 那条判定没有分辨力")
-        problems = [] if console_line == cli_line else ["控制台=%r 命令行=%r" % (console_line, cli_line)]
-        self.assertTrue(problems, "换掉一个词之后逐字那条还是绿的 ⇒ 它是空转的")
+                            "control group: the two lines differ anyway => that criterion has no resolving power")
+        problems = [] if console_line == cli_line else ["console=%r command line=%r" % (console_line, cli_line)]
+        self.assertTrue(problems, "after changing one word the verbatim criterion is still green => it spins on nothing")
 
     def test_a_missing_session_is_also_refused_by_name(self):
         proc = run_ops(CONSOLE_VERB + "import mmdm", CONSOLE_VERB + "mmdm.session.set_frame(3)")
         row = [r for r in step_rows(proc) if r["op"].startswith(CONSOLE_VERB)][-1]
         self.assertEqual(row["status"], "refused",
-                         "没有会话时那条命令不是一次拒绝：%s" % fold(row["message"]))
+                         "with no session that command is not a refusal: %s" % fold(row["message"]))
         self.assertIn(MISSING_SESSION_MARK, row["message"],
-                      "缺会话的那一句没点名缺什么：%s" % fold(row["message"]))
+                      "the missing-session line does not name what is missing: %s" % fold(row["message"]))
 
 class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
     # 脚本入口以会话来源那份参数组开一个会话，脚本里能对它做窗口能做的事。
@@ -541,18 +541,18 @@ class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
     def test_the_run_is_green_and_the_script_ran_on_a_session(self):
         self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
         self.assertIn("mmdm.session", self.proc.stdout,
-                      "脚本入口没有告诉脚本那个会话叫什么：%s" % text_of(self.proc))
+                      "the script entry did not tell the script what the session is called: %s" % text_of(self.proc))
         for line in ("READ 0 4 True", "SCRUB 7", "SELECT 1", "KEYPOSE 1 3", "UNDO 1 0"):
             self.assertIn(line, self.proc.stdout,
-                          "脚本入口那一侧少了 %r：%s" % (line, text_of(self.proc)))
+                          "the script-entry side is missing %r: %s" % (line, text_of(self.proc)))
 
     def test_the_session_source_group_really_had_an_effect(self):
         #   「以会话来源那份参数组开一个会话」：模型与动作真的开出来了（骨数与帧范围是真的）。
         self.assertIn("frames 0..40", self.proc.stdout,
-                      "动作没有真的装进这个会话（--motion 收下却没用 = 静默忽略）：%s"
+                      "the motion did not really load into this session (--motion accepted it and ignored it = silently dropped): %s"
                       % text_of(self.proc))
         listed = run_gui("--help").stdout
-        self.assertIn(SCRIPT_ENTRY, listed, "脚本入口必须是**可见**入口（用户自己会敲的那一条）")
+        self.assertIn(SCRIPT_ENTRY, listed, "the script entry must be a **visible** entry (the one a user would type themselves)")
 
     def test_the_script_and_the_console_read_the_same_session(self):
         #   两条路径做**同一串**会话动作（擦帧 / 选中骨 / 打键 / 撤销），读数逐格相同 ——
@@ -566,11 +566,11 @@ class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
         final = rows[-1]["state_fields"]
         wanted = (("frame", "3"), ("selected_bone", "1"), ("undo_depth", "1"),
                   ("undo_cursor", "0"), ("bones", "4"), ("has_session", "1"))
-        problems = ["%s：控制台那条路读到 %r，期望 %r" % (key, final.get(key), value)
+        problems = ["%s: the console path read %r, wanted %r" % (key, final.get(key), value)
                     for key, value in wanted if final.get(key) != value]
-        self.assertEqual(problems, [], "控制台那条路的会话读数与脚本入口那一串对不上：%s" % problems)
+        self.assertEqual(problems, [], "the session readings on the console path do not match the script-entry run: %s" % problems)
         self.assertIn("undo=1/0 frame=3", self.proc.stdout,
-                      "脚本入口那一侧最后的会话读数与控制台那一侧不同：%s" % text_of(self.proc))
+                      "the final session reading on the script-entry side differs from the console side: %s" % text_of(self.proc))
 
     def test_a_parameter_it_does_not_declare_is_refused_by_name(self):
         for probe in ("--screenshot-size", "--gizmo-op", "--dump-path"):
@@ -578,10 +578,10 @@ class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
                 proc = run_gui(SCRIPT_ENTRY, "--script", self.script, probe, "1")
                 blob = text_of(proc)
                 self.assertEqual(proc.returncode, 2,
-                                 "%r 收下了它没声明的参数：%s" % (probe, blob))
-                self.assertIn(probe, blob, "拒绝要点名那个参数：%s" % blob)
+                                 "%r accepted a parameter it does not declare: %s" % (probe, blob))
+                self.assertIn(probe, blob, "the refusal must name that parameter: %s" % blob)
                 self.assertEqual(proc.stdout, "",
-                                 "拒绝就是什么都没做：stdout 不许有半屏东西：%s" % proc.stdout)
+                                 "a refusal means nothing was done: stdout must not carry half a screen of text: %s" % proc.stdout)
 
     def test_a_session_that_cannot_open_is_refused_and_the_script_never_runs(self):
         marker = script_path("must-not-run.py",
@@ -589,18 +589,18 @@ class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
         proc = run_gui(SCRIPT_ENTRY, "--script", marker, "--model",
                        os.path.join(FIXTURES, "no-such-model.pmx"))
         blob = (proc.stderr or "") + (proc.stdout or "")
-        self.assertEqual(proc.returncode, 2, "会话开不起来必须是拒绝（什么都没做）：%s" % fold(blob))
+        self.assertEqual(proc.returncode, 2, "a session that cannot open must be a refusal (nothing was done): %s" % fold(blob))
         self.assertNotIn("the script ran", proc.stdout or "",
-                         "会话开不起来时脚本还是跑了：%s" % fold(blob))
+                         "the script still ran while the session could not open: %s" % fold(blob))
         self.assertIn("nothing was done", proc.stderr or "",
-                      "拒绝要点名「什么都没做」：%s" % fold(proc.stderr))
+                      "the refusal must name that nothing was done: %s" % fold(proc.stderr))
 
     def test_the_script_is_refused_by_name_when_it_is_missing(self):
         proc = run_gui(SCRIPT_ENTRY, "--script", os.path.join(TMP, "no-such-script.py"))
         blob = (proc.stderr or "") + (proc.stdout or "")
         self.assertEqual(proc.returncode, 2, fold(blob))
         self.assertIn("cannot open the script", proc.stderr or "",
-                      "拒绝要点名缺了什么：%s" % fold(proc.stderr))
+                      "the refusal must name what is missing: %s" % fold(proc.stderr))
 
     def test_a_refusal_caught_inside_the_script_still_left_the_session_alone(self):
         #   脚本自己把拒绝接住时这一跑判过（rc=0），但**会话一条命令都没多**：拒绝 = 什么都没做。
@@ -610,11 +610,11 @@ class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
                  "after = len(mmdm.session.log())", "print('LOG_DELTA', after - before)", ""]
         script = script_path("ask-window-caught.py", "\n".join(lines))
         proc = run_gui(SCRIPT_ENTRY, "--script", script, "--model", MODEL, "--motion", MOTION)
-        self.assertEqual(proc.returncode, 0, "脚本自己接住了拒绝 ⇒ 这一跑判过（rc=0）：%s"
+        self.assertEqual(proc.returncode, 0, "the script caught the refusal itself => that run passes (rc=0): %s"
                          % text_of(proc))
         self.assertIn("REFUSED 2", proc.stdout, text_of(proc))
         self.assertIn("LOG_DELTA 0", proc.stdout,
-                      "拒绝却动了会话的命令日志（拒绝 = 什么都没做）：%s" % text_of(proc))
+                      "the refusal touched the session command log (a refusal = nothing was done): %s" % text_of(proc))
 
 DECLARED_ROW = re.compile(r'^\s*\{"(?P<name>[a-z][a-z0-9_]*)", "[a-z][a-z0-9_]*", ', re.M)
 DECLARATION = os.path.join(ROOT, "src", "cli", "embedded_python.cpp")
@@ -645,12 +645,12 @@ class TheSessionSurfaceIsDeclaredOnceTest(unittest.TestCase):
         for line in self.proc.stdout.splitlines():
             if line.startswith("SESSION "):
                 return ast.literal_eval(line[len("SESSION "):])
-        self.fail("脚本没报出 mmdm.session 的方法集合：%s" % text_of(self.proc))
+        self.fail("the script reported no method set for mmdm.session: %s" % text_of(self.proc))
 
     def test_the_declared_set_equals_the_module_set(self):
         self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
-        self.assertTrue(self.declared, "声明表里一个会话命令都没读到 ⇒ 这条判定会变成空转")
-        problems = set_problems(self.declared, self.module_names(), "mmdm.session 上的方法")
+        self.assertTrue(self.declared, "not one session command was read from the declaration table => this criterion becomes a spin")
+        problems = set_problems(self.declared, self.module_names(), "the methods on mmdm.session")
         self.assertEqual(problems, [], "%s" % problems)
 
     def test_a_command_with_a_parameter_it_does_not_declare_is_refused_by_name(self):
@@ -663,14 +663,14 @@ class TheSessionSurfaceIsDeclaredOnceTest(unittest.TestCase):
         proc = run_gui(SCRIPT_ENTRY, "--script", script, "--model", MODEL)
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertIn("REFUSED 2", proc.stdout, text_of(proc))
-        self.assertIn("bone", proc.stdout, "拒绝要点名那个参数：%s" % text_of(proc))
+        self.assertIn("bone", proc.stdout, "the refusal must name that parameter: %s" % text_of(proc))
 
     def test_dropping_one_declared_command_is_red_and_names_it(self):
         victim = self.declared[0]
         trimmed = [name for name in self.declared if name != victim]
         problems = set_problems(trimmed, self.declared,
-                                "mmdm.session 上的方法（摘掉 %r 之后）" % victim)
-        self.assertTrue(problems, "摘掉一个之后双向判定还是绿的 ⇒ 它是空转的")
+                                "the methods on mmdm.session (after dropping %r)" % victim)
+        self.assertTrue(problems, "after dropping one the two-way verdict is still green => it spins on nothing")
         self.assertIn(victim, " ".join(problems))
 
 class TheCodeFeedingVerbLivesBehindTheInternalEntryTest(unittest.TestCase):
@@ -684,34 +684,34 @@ class TheCodeFeedingVerbLivesBehindTheInternalEntryTest(unittest.TestCase):
     def test_the_owning_internal_entry_documents_the_verb(self):
         self.assertEqual(self.probe_help.returncode, 0, text_of(self.probe_help))
         self.assertIn(CONSOLE_VERB, self.probe_help.stdout,
-                      "window_probe 自己的帮助里没有登记 %r（新 op 会在这里被看见）：%s"
+                      "window_probe's own help does not register %r (a new op shows up there): %s"
                       % (CONSOLE_VERB, fold(self.probe_help.stdout)))
 
     def test_no_visible_entry_help_holds_the_verb(self):
         self.assertNotIn(CONSOLE_VERB, self.listing,
-                         "%r 出现在面向用户的清单里：%s" % (CONSOLE_VERB, fold(self.listing)))
+                         "%r appears in the user-facing listing: %s" % (CONSOLE_VERB, fold(self.listing)))
         for entry in ("python", "screenshot", "timeline_window", "viewport_render",
                      "gizmo_window", "version"):
             with self.subTest(entry=entry):
                 table = run_gui("--help", entry).stdout
                 self.assertNotIn(CONSOLE_VERB, table,
-                                 "%r 出现在可见入口 %r 的帮助里：%s"
+                                 "%r appears in the help of the visible entry %r: %s"
                                  % (CONSOLE_VERB, entry, fold(table)))
 
     def test_the_verb_is_refused_by_name_when_it_is_misspelled(self):
         proc = run_ops("console-no-such-verb:1")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, blob)
-        self.assertIn("console-no-such-verb:1", blob, "拒绝要点名那个 op：%s" % blob)
+        self.assertIn("console-no-such-verb:1", blob, "the refusal must name that op: %s" % blob)
 
     def test_dropping_the_verb_from_the_grammar_is_red(self):
         #   反证：把语法里那一条摘掉之后，「owning entry documents the verb」必须点名它。
         grammar = read(os.path.join(ROOT, "src", "gui", "app_session.cpp"))
-        self.assertIn(CONSOLE_VERB, grammar, "控制组：产品里本来就没有这一条 ⇒ 反证是空转的")
+        self.assertIn(CONSOLE_VERB, grammar, "control group: the product does not have this entry to begin with => the counter-evidence spins on nothing")
         trimmed = grammar.replace(CONSOLE_VERB, "removed-on-purpose:")
-        self.assertNotIn(CONSOLE_VERB, trimmed, "这个样本上没有改动 ⇒ 反证是空转的")
+        self.assertNotIn(CONSOLE_VERB, trimmed, "this sample shows no change => the counter-evidence spins on nothing")
         self.assertTrue([piece for piece in trimmed.split(chr(10)) if CONSOLE_VERB in piece] == [],
-                        "摘掉之后语法里还留着它 ⇒ 反证是空转的")
+                        "the grammar still holds it after dropping it => the counter-evidence spins on nothing")
 
 class ThereIsExactlyOneExecutorTest(unittest.TestCase):
     # 控制台、控制端口（将来）与命令行脚本入口**共用一个执行器**：一份实现，不是三条路径。
@@ -739,7 +739,7 @@ class ThereIsExactlyOneExecutorTest(unittest.TestCase):
         defined = sorted(rel for rel, body in self.source_files()
                          if self.EXECUTOR_DEFINITION in body)
         self.assertEqual(defined, ["src/cli/embedded_python.cpp"],
-                         "那个执行器有 %d 份实现（一份实现，不是三条路径）：%s"
+                         "that executor has %d implementations (one implementation, not three paths): %s"
                          % (len(defined), defined))
 
     def test_every_caller_reaches_that_one_executor(self):
@@ -747,15 +747,15 @@ class ThereIsExactlyOneExecutorTest(unittest.TestCase):
             with self.subTest(caller=name):
                 body = read(os.path.join(ROOT, rel))
                 self.assertEqual(self.executor_call_problems(rel, body), [],
-                                 "%s 不再经那一个执行器" % name)
+                                 "%s no longer goes through that one executor" % name)
 
     def executor_call_problems(self, rel, body):
         """「这个调用点经的是那一个执行器」—— 空列表 = 经了；抽出来好让反证那一族复用。"""
         for name, caller_rel, call in self.CALLERS:
             if caller_rel != rel:
                 continue
-            return [] if call in body else ["%s（%s）不再经那一个执行器（找 %r）" % (name, rel, call)]
-        raise AssertionError("没有 %r 这个调用点" % rel)
+            return [] if call in body else ["%s (%s) no longer goes through that one executor (looking for %r)" % (name, rel, call)]
+        raise AssertionError("no such caller point %r" % rel)
 
     def test_the_session_binding_has_exactly_one_entry_point(self):
         # 「这一段 Python 看得见哪个会话」只有一个答案：set_session_binding 是**唯一**的入口。
@@ -765,7 +765,7 @@ class ThereIsExactlyOneExecutorTest(unittest.TestCase):
         #   仍然是那**唯一**的入口（set_session_binding），不是自己绑一份。
         self.assertEqual(callers, ["src/cli/embedded_python.cpp", "src/gui/console_panel.cpp",
                                    "src/gui/control_port.cpp", "src/gui/timeline_cli.cpp"],
-                         "绑会话的地方多了或少了（每个前端各绑各的 ⇒ 绑定不是唯一入口）：%s"
+                         "the places that bind a session are more or fewer than expected (each frontend binds its own => the binding is not the only entry): %s"
                          % callers)
 
     def test_a_second_executor_definition_would_be_red(self):
@@ -773,8 +773,8 @@ class ThereIsExactlyOneExecutorTest(unittest.TestCase):
         defined = [rel for rel, body in self.source_files()
                     if self.EXECUTOR_DEFINITION in body]
         problems = set_problems(defined, defined + ["src/gui/session_executor.cpp"],
-                                "那个执行器的实现（别处也有一份之后）")
-        self.assertTrue(problems, "多一份实现之后这条判定还是绿的 ⇒ 它是空转的")
+                                "the executor implementations (after another one appears elsewhere)")
+        self.assertTrue(problems, "after adding a second implementation this criterion is still green => it spins on nothing")
         self.assertIn("src/gui/session_executor.cpp", " ".join(problems))
 
 
@@ -793,19 +793,19 @@ class TheCounterProofTest(unittest.TestCase):
     def test_swapping_the_console_caller_breaks_the_sharing_criterion(self):
         name, rel, call = ThereIsExactlyOneExecutorTest.CALLERS[0]
         body, swapped = self.swapped(rel, call)
-        self.assertNotEqual(swapped, body, "这个样本上没有改动 ⇒ 反证是空转的")
+        self.assertNotEqual(swapped, body, "this sample shows no change => the counter-evidence spins on nothing")
         problems = ThereIsExactlyOneExecutorTest().executor_call_problems(rel, swapped)
         self.assertTrue(problems,
-                        "把 %s 换成只跑无头算子的旧路径之后那条判定还是绿的 ⇒ 它是空转的：%s"
+                        "after swapping %s for the old headless-operators-only path that criterion is still green => it spins on nothing: %s"
                         % (name, problems))
 
     def test_swapping_the_script_entry_breaks_the_sharing_criterion(self):
         name, rel, call = ThereIsExactlyOneExecutorTest.CALLERS[1]
         body, swapped = self.swapped(rel, call)
-        self.assertNotEqual(swapped, body, "这个样本上没有改动 ⇒ 反证是空转的")
+        self.assertNotEqual(swapped, body, "this sample shows no change => the counter-evidence spins on nothing")
         problems = ThereIsExactlyOneExecutorTest().executor_call_problems(rel, swapped)
         self.assertTrue(problems,
-                        "把 %s 换成只跑无头算子的旧路径之后那条判定还是绿的 ⇒ 它是空转的：%s"
+                        "after swapping %s for the old headless-operators-only path that criterion is still green => it spins on nothing: %s"
                         % (name, problems))
 
 
