@@ -232,11 +232,18 @@ class StaleBinaryGuardTest(unittest.TestCase):
     def test_suffix_census_forces_a_decision(self):
         self.assertEqual(tuple(run_all.NON_BUILD_SUFFIXES), (".md",),
                          "the exclusion set may only be this wide: one notch wider could let a build input through")
-        known = {".cpp", ".h", ".txt", ".md", ".cmake"}
+        # .gitattributes: 那树树边上的行尾规则（ADR-0016）。它不在 ninja 图里，但把它当构建输入处理是保守的那一侧（
+        # 碰它只可能让守卫说「陈旧」，不可能让它说「带新」），所以这个后缀的推论结论是「已分类，等同常视为构建输入」。
+        known = {".cpp", ".h", ".txt", ".md", ".cmake", ".gitattributes"}
         unknown = {}
         for dirpath, _dirnames, filenames in os.walk(os.path.join(ROOT, "src")):
             for name in filenames:
-                suffix = os.path.splitext(name)[1].lower() or "(none)"
+                # A dotfile has no splitext suffix, and (none) is the slot this census keeps for a
+                # file with no extension at all -- a tree-local .gitattributes is not that, it is a
+                # named file whose whole name is the kind. Keep the two apart, or the census can no
+                # longer tell them apart.
+                suffix = (os.path.splitext(name)[1].lower()
+                          or (name.lower() if name.startswith(".") else "(none)"))
                 if suffix not in known:
                     unknown[os.path.join(dirpath, name)] = suffix
         self.assertEqual(unknown, {}, "an unclassified suffix showed up under src/, make the call in tests/run_all.py")

@@ -65,6 +65,27 @@ RECORDED = [
     # ---- ② 文档里给读者的复算配方指向的路径 ------------------------------------------------
     dict(pattern="third_party/**", expect="bytes",
          why="THIRD_PARTY_NOTICES records a sha256 per file (the bullet blob is CRLF and has to be compared byte for byte with the official tarball)"),
+    # ---- 3. the side ticket 23 records verbatim (the whole-tree CJK literal criterion) ---------------
+    dict(pattern="src/**", expect="lf",
+         why="ticket 23 records the exact body of every CJK string literal under src/ in "
+             "tools/cjk_literal_allowlist.jsonl and judges both ways (a literal the registry does not cover is red, "
+             "and so is an entry that no longer matches anything). That is a byte-for-byte comparison, so the "
+             "checkout has to be fixed (ADR-0016): without the rule the same content checks out as CRLF under "
+             "core.autocrlf=true and the input of that criterion would depend on the machine. The blobs are "
+             "already LF, so this adds no history rewrite"),
+    dict(pattern="tests/**", expect="lf",
+         why="the criterion of ticket 23 lives here, and dozens of other criteria compare source lines and "
+             "diagnostics verbatim; same reasoning as src/ -- a verdict that depends on core.autocrlf is a "
+             "verdict about the machine, not about the code"),
+    dict(pattern="tools/**", expect="lf",
+         why="tools/check_cjk_literals.py and tools/cjk_literal_allowlist.jsonl (ticket 23) are here: that "
+             "registry records the exact text of 715 literals, so this tree is a recorded side too. "
+             "tools/saba_harness/** keeps its own crlf rule (PER_FILE below)"),
+    dict(pattern="scripts/**", expect="lf",
+         why="scripts/h2_compare.py compares the ground-truth byte stream verbatim and "
+             "scripts/mmd_oracle_collect.py sits next to it; without a rule of their own these were the only "
+             "text trees around here that still followed core.autocrlf. The collector keeps its own crlf rule "
+             "(PER_FILE below)"),
 ]
 
 #: 每条登记允许"逐文件强制 expect"（None = 只要求 text 不是 unspecified）。
@@ -73,6 +94,12 @@ PER_FILE = [
          why="binary products have to be stored as they are (assets/fixtures/.gitattributes *.pmx binary)"),
     dict(pattern="assets/fixtures/*.vmd", expect="bytes",
          why="binary products have to be stored as they are (assets/fixtures/.gitattributes *.vmd binary)"),
+    dict(pattern="scripts/mmd_oracle_collect.py", expect="crlf",
+         why="the collector bytes are its version identity; the lf wildcard above must not take it (in one "
+             ".gitattributes the later matching line wins, so the specific rule is written last)"),
+    dict(pattern="tools/saba_harness/**", expect="crlf",
+         why="the 8 recipes have to stay byte-for-byte equal to the deployed copies; same ordering reason "
+             "as the collector"),
 ]
 
 VALID_TEXT = ("set", "unset")

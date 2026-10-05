@@ -29,15 +29,22 @@ TREE = {
     "licenses/Qt-GPL-3.0.txt": "GPL\n",
     "profiles/.gitattributes": "stable.json text eol=crlf\n",
     "profiles/stable.json": "{}\n",
-    "scripts/.gitattributes": "mmd_oracle_collect.py text eol=crlf\n",
+    "scripts/.gitattributes": "* text eol=lf\nmmd_oracle_collect.py text eol=crlf\n",
     "scripts/mmd_oracle_collect.py": "# collector\n",
-    "tools/.gitattributes": "saba_harness/** text eol=crlf\n",
+    "tools/.gitattributes": "* text eol=lf\nsaba_harness/** text eol=crlf\n",
     "tools/saba_harness/saba_dump.cpp": "int main() {}\n",
     "assets/fixtures/.gitattributes": "*.pmx binary\nmanifest.json text eol=lf\n",
     "assets/fixtures/manifest.json": "{}\n",
     "assets/fixtures/sample.pmx": "\x00binary",
     "third_party/x/.gitattributes": "* -text\n",
     "third_party/x/LICENSE.txt": "license\n",
+    # ---- the four trees ticket 23 records verbatim (src / tests / tools / scripts) ------------
+    "src/.gitattributes": "* text eol=lf\n",
+    "src/sample.cpp": "int main() {}\n",
+    "tests/.gitattributes": "* text eol=lf\n",
+    "tests/sample.py": "print()\n",
+    "scripts/other.py": "# not the collector\n",
+    "tools/other.py": "# not a recipe\n",
 }
 
 
@@ -101,6 +108,17 @@ class RecordedBytesEolTest(unittest.TestCase):
         joined = "\n".join(bad)
         self.assertIn("the rule for", joined, "只写 text 应该判红：\n" + joined)
         self.assertIn("text eol=lf", joined, joined)
+
+    def test_iii_b_the_trees_ticket_23_records_red_when_their_rule_is_dropped(self):
+        """票 23 的整树判据逐字记下 src/、tests/、tools/、scripts/ 的文本
+        （那份 allowlist 记的是每一条字面量的原文），所以那四棵树必须落在确定行尾的规则上（ADR-0016）：
+        没有规则时同一份内容在不同 core.autocrlf 下探出成不同字节，
+        那条判据的输入就会跟着机器变。反证：抽掉 src/ 的规则 ⇒ 红并点名那个文件。"""
+        self._write("src/.gitattributes", "# 规则被抽掉了\n")
+        bad, _table = self.guard.problems(self.root)
+        joined = "\n".join(bad)
+        self.assertIn("src/sample.cpp", joined, "抽掉 src/ 的行尾规则后没红，或者没点名文件：\n" + joined)
+        self.assertIn("has no fixed line endings", joined, joined)
 
     def test_iii_a_stale_entry_reds(self):
         self.guard.RECORDED = list(self.guard.RECORDED) + [
