@@ -284,12 +284,17 @@ JOBS_FIELD = re.compile(r"(?<=jobs=)\d+")
 
 
 def normalise(body):
-    """去掉头、每个 [BLOCK] 行、**所有耗时字段**与**并发度那一格** —— 剩下的应当与并行度无关。
+    """去掉头、每个 [BLOCK] 行、每个 [PERF] 行、**所有耗时字段**与**并发度那一格** —— 剩下的应当与并行度无关。
 
-    与并行度一起变的就三样：每个块的 `[BLOCK]` 整行（pid / 耗时）、`[RUN]` / `[CASE]` /
-    `[STAGE]` 行里的 `elapsed=` 那一格，以及 `[RUN]` 上的 `jobs=`（那是**实际**并发度，
-    不是用例集合的一部分 —— 它是旋钮，判据比的是结论）。转录里 unittest 自己的
-    “Ran N tests in …s” 同样与并行度无关地要去掉。
+    与并行度一起变的就四样：每个块的 `[BLOCK]` 整行（pid / 耗时）、`[RUN]` / `[CASE]` /
+    `[STAGE]` 行里的 `elapsed=` 那一格，`[RUN]` 上的 `jobs=`（那是**实际**并发度，
+    不是用例集合的一部分 —— 它是旋钮，判据比的是结论），以及**每个 `[PERF]` 整行**。转录里
+    unittest 自己的 “Ran N tests in …s” 同样与并行度无关地要去掉。
+
+    `[PERF]` 为什么与 `[BLOCK]` / `[STAGE]` 同等待遇（票 06）：**它的有无取决于负载**。一块离目标
+    只有几毫秒时，在 `-j 1` 下没超、在 `-j N` 下超了 —— 这种块一次有一次没有，那不是结论变了。所以
+    「结论与并行度无关」这条不变量（`-j 1` 与 `-j N` 归一化后逐行等价）要求整行剔除它；行里的耗时与目标两格
+    本来也被 `elapsed=` 那一刀顺带去掉。
 
     块名与块数**不在**这个名单里：它们由模块的声明固定，不跟随 -j，所以它们必须留在归一化
     之后的结果里 —— 否则「块数不随 -j 变」这条不变量就没有被比对过。
@@ -301,7 +306,7 @@ def normalise(body):
             if line == "[RESULT-BEGIN]":
                 in_header = False
             continue
-        if line.startswith("[BLOCK] ") or line.startswith("[STAGE] "):
+        if line.startswith("[BLOCK] ") or line.startswith("[STAGE] ") or line.startswith("[PERF] "):
             continue
         if re.match(r"^Ran \d+ tests? in ", line):
             continue

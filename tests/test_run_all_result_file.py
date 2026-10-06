@@ -341,7 +341,11 @@ class OneRecorderTwoProductsTest(unittest.TestCase):
             "test_aaa.py": harness.trivial_module(cases=2),
             "test_bbb_fail.py": FAILING,
         })
-        proc = harness.run(repo, "-j", "1")
+        #   票 06 有意同步：把目标调到 1ms，让这一次**真的**出 PERF 记录，于是「记录种类集合」
+        #   （它钉的是**精确**集合，不是一份拷贝）也顺带钉住 kind:"perf" 这一个新种类。
+        #   没有这一步，这一族里唯一会看见 [PERF] 的一次运行根本不存在（默认门槛下假模块
+        #   永远不超），新种类就永远钉不到。
+        proc = harness.run(repo, "-j", "1", env={"MMDM_TEST_PERF_TARGET": "0.001"})
         path = harness.result_path(proc)
         jsonl = run_all.jsonl_path(path)
         self.assertTrue(os.path.isfile(jsonl), jsonl)
@@ -349,7 +353,7 @@ class OneRecorderTwoProductsTest(unittest.TestCase):
                          "both files have to point at the same run (same UTC stamp / tier / job count)")
         records = records_of(proc)
         self.assertEqual({record["kind"] for record in records},
-                         {"header", "run", "stage", "module", "block", "case"})
+                         {"header", "run", "stage", "module", "block", "perf", "case"})
 
         text_cases = [(row["module"], row["case"], row["status"])
                       for row in case_rows(harness.result_body(proc))]
