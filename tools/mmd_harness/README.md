@@ -24,14 +24,15 @@
 
 * Windows + 一份装了 **MMDBridge 1.2.4** 的 MMD：`d3d9.dll` 与 `mmdbridge_scripts/` 在位，
   并且**跑过一次插件设置**（⇒ `mmdbridge_settings/<exe>.ini` 存在，我们要改的就是它）。
-* 解释器：仓库钉的那个（`C:\Users\korac\AppData\Local\Programs\Python\Python314\python.exe`）。
+* 解释器：仓库钉的那份 —— `<MMDM_PYTHON_ROOT>\python.exe`。`MMDM_PYTHON_ROOT` 在 `mise.toml` 的 `[env]` 里声明，`mise exec` / `mise run` 会给上它；拿不到就报错，不猜别的解释器。
 * 采集器那两份从**仓库**里部署（`scripts/mmd_oracle_collect.py` + `tools/hashing.py`），
   跑完按 sha256 核对「部署的副本 == 仓库那一份」。没有第三方依赖，不用 pywin32 / AutoHotkey / Pillow。
 
 ## 怎么跑
 
 ```bash
-P=C:/Users/korac/AppData/Local/Programs/Python/Python314/python.exe
+# 解释器只认 $MMDM_PYTHON_ROOT（mise.toml 的 [env] 声明的那份前缀）；下面用 mise exec 起就有
+P="$MMDM_PYTHON_ROOT/python.exe"
 cd <repo>
 export PYTHONPATH=tools
 
