@@ -208,8 +208,19 @@ class EntriesAndCmakeShareOneDisciplineTest(unittest.TestCase):
     def test_the_default_prefix_is_declared_exactly_once(self):
         # 默认前缀只住在 mise.toml 的 [env]；别的地方只许**读**它（tools/check_portable.py 读它当针），
         # 抄一份就等于两份各自会漂。
-        self.assertRegex(read(MISE_TOML), r"(?m)^MMDM_PYTHON_ROOT = ",
+        toml = read(MISE_TOML)
+        self.assertRegex(toml, r"(?m)^MMDM_PYTHON_ROOT = ",
                          "there is no MMDM_PYTHON_ROOT declaration in the [env] of mise.toml")
+        # 有意补的三条：默认值不是**某台机器上的绝对路径**，而是 mise 自己解析出来的那份工具 python。
+        # tools = true 就是那个机制本身（值在**工具解析之后**才求值）：少了它模板只能看到 mise 启动前
+        # 的进程环境，于是会解析到恰好在那份 PATH/env 里的**另一份**同系列安装（反证：去掉它当场变错）。
+        declared = re.search(r"(?m)^MMDM_PYTHON_ROOT = .*$", toml).group(0)
+        self.assertIn("{{ tools.python.path }}", declared,
+                      "the default prefix has to be derived from the python mise resolved, not written down: %s" % declared)
+        self.assertIn("tools = true", declared,
+                      "that template may only be evaluated after the tools are resolved: %s" % declared)
+        self.assertNotRegex(declared, r"[A-Za-z]:[\\/]",
+                            "the default prefix must not be a machine + user path of whoever committed it: %s" % declared)
         tools_dir = os.path.join(ROOT, "tools")
         literal = re.compile(r'^\s*MMDM_PYTHON_ROOT\s*=[^ ]', re.M)
         offenders = [name for name in os.listdir(tools_dir)

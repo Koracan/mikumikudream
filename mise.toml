@@ -29,8 +29,10 @@ MMDM_VCVARS = "${MMDM_VCVARS:-}"
 MMDM_CMAKE = "${MMDM_CMAKE:-}"
 MMDM_NINJA = "${MMDM_NINJA:-}"
 
-# 嵌入 CPython 的前缀（ABI 就是它的；系列由 tools/verify_python_pin.py 钉住，这里只是本机的默认位置）。
-MMDM_PYTHON_ROOT = '${MMDM_PYTHON_ROOT:-C:\Users\korac\AppData\Local\Programs\Python\Python314}'
+# 嵌入 CPython 的前缀（ABI 就是它的；系列由 tools/verify_python_pin.py 钉住）。没显式给时由 mise 自己
+# 解析出那份工具 python —— tools = true 就是「这个值在**工具解析之后**才求值」，没有它模板只能看到
+# mise 启动前的进程环境。显式给的仍然优先。
+MMDM_PYTHON_ROOT = { value = "${MMDM_PYTHON_ROOT:-{{ tools.python.path }}}", tools = true }
 
 # 构建开关。相对路径按项目根解析（mise 把任务的 cwd 定在配置所在目录）。
 MMDM_BUILD_DIR = "${MMDM_BUILD_DIR:-build}"

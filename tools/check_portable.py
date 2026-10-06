@@ -48,23 +48,30 @@ import portable_common as common   # noqa: E402
 import python_embed        # noqa: E402
 import verify_qt           # noqa: E402
 
+#: 开发构建**自己报**的「烘进去的那条 home」（`build/mmdm.exe --python-info` 的那一行）。便携变体的
+#: home 是空的（ADR-0015），那一行会打 `(undefined)` —— 那种情况**不算**一份前缀。
+BAKED_HOME_RE = re.compile(r"^\[INFO\] baked MMDM_PYTHON_HOME: (.+)$", re.M)
+NOT_A_PATH = ("(undefined)", "(none)")
+
 
 def declared_python_root(root=common.REPO_ROOT):
-    # mise.toml 的 [env] 里 MMDM_PYTHON_ROOT 的默认值（这台机器上"会被烘进去"的那条路径）。
+    # 这台机器上"会被烘进 exe"的那条 CPython 前缀 —— 先问**构建**，再问环境，都没有才算拿不到。
     #
-    # 判据不能只依赖环境变量：跑测试的人可能没设 MMDM_PYTHON_ROOT，而**默认值**照样会被
-    # 构建烘进 exe。所以把它也当针之一（读那份声明，不抄一份 —— 抄了就会漂）。
-    path = os.path.join(root, "mise.toml")
-    if not os.path.isfile(path):
-        return None
-    with io.open(path, encoding="utf-8", errors="replace") as handle:
-        for line in handle:
-            text = line.strip()
-            if text.startswith("MMDM_PYTHON_ROOT = ") and ":-" in text:
-                return text.split(":-", 1)[1].rstrip("}").strip()
-                # 之间那段 —— 少去这一步就会把 ${MMDM_PYTHON_ROOT:- 当成路径的一部分。
-                return text.split(":-", 1)[1].rstrip(QUOTED_CLOSE).strip()
-    return None
+    # 为什么不能只读环境变量：判据不能只依赖"跑测试的人有没有设 MMDM_PYTHON_ROOT"（有人直接
+    # `python tests/run_all.py`、不走 mise，那就没有），而那条前缀**照样**会被构建烘进 exe。所以第一
+    # 优先是开发构建自己报的那条（问那个二进制，不猜），第二才是环境变量（mise 那条路就是它）。
+    # 两者都没有 ⇒ None：那时是真的没有可判的前缀，不是一根我们找不到、也没人知道的针。
+    exe = os.path.join(root, "build", common.CLI_BUILD_NAME)
+    if os.path.isfile(exe):
+        try:
+            proc = subprocess.run([exe, "--python-info"], capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace", timeout=60)
+            found = BAKED_HOME_RE.search((proc.stdout or "") + (proc.stderr or ""))
+        except (OSError, subprocess.SubprocessError):
+            found = None
+        if found and found.group(1).strip() not in NOT_A_PATH:
+            return found.group(1).strip()
+    return os.environ.get("MMDM_PYTHON_ROOT")
 
 
 def local_needles(root=common.REPO_ROOT):
