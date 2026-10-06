@@ -1,4 +1,4 @@
-# 一切用户可见的操作都是算子：窗口、命令行，以及 Python 控制台与控制端口是它的三个前端
+# 一切用户可见的操作都是算子：窗口、命令行、Python 控制台与控制端口，以及 mcp 是它的四个前端
 
 Python API 必须能做到 GUI 能做的任何事——动作编辑、烘焙、导入导出。因此每个用户可见的操作都实现为一个**算子**：GUI 从键位或菜单调用它，Python 从脚本调用同一个算子，GUI 层不含任何业务逻辑。
 
@@ -88,3 +88,15 @@ This does not weaken the first note above: help is interface text, so the window
 - A catalog entry no call site uses, and a call site whose key is not in the catalog, are both defects, and both are found by comparing the two sets against each other in both directions.
 - Strings that Qt itself supplies — the buttons in a file dialog, for instance — are not translated in the first version. This is accepted and stated in the documentation rather than silently left; pulling Qt's translations into the package is registered as future work.
 - Comments are neither interface text nor window text, and this note does not reach them.
+
+## 补记（2026-10-07）：前端从三个变成四个；mcp 是控制端口的客户，不是第四条执行路径
+
+上文那句「三个前端」是当时的实数，**今天是四个**：窗口、命令行、Python 控制台与控制端口，以及 **mcp**。
+
+第四个与另外三个的差别要写清楚：**它不新增执行路径。** mcp 是给外部 Agent 的那一面（一份包装程序 + 一份随包生成的 SKILL），
+它说的唯一一种话就是控制端口的那根线，所以它调的每一样东西仍然是上面那两个执行单元（算子与会话命令）经同一条线到达同一个会话。
+它既不实现 MCP 协议，也不自带一份算子表——名字与参数表的唯一来源仍然是注册表（ADR-0026）。
+
+**多一个前端，代价不在实现而在文本。** 上一条补记（interface text 那条）已经算过这笔账：一个前端一份措辞就是一处必须保持同步的地方。
+前端从三变四让那笔账多一份，所以那条规则在这里不变、只是更值钱：措辞属于实现单元，一个实现单元给一个结论，四个前端把它**逐字节相同**地印出来。
+上一条补记里写下的「三个」是那一日的实数，不改——历史不重写。
