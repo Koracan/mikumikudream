@@ -219,7 +219,7 @@ class HelpSurfaceTest(unittest.TestCase):
         repo = harness.make_repo("help", {"test_aaa.py": harness.trivial_module()})
         proc = harness.run(repo, "--help")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        for hidden in ("--_shard", "--_report", "--_count"):
+        for hidden in ("--_shard", "--_report", "--_count", "--_pattern-override"):
             self.assertNotIn(hidden, proc.stdout)
         self.assertIn("--tier", proc.stdout)
         self.assertIn("--jobs", proc.stdout)
