@@ -183,8 +183,9 @@ FULL_TIER_ONLY = {
     "test_93_control_port_notices_in_the_package": "the control-port section of the README inside the package against that binary's own"
         " --help: the evidence is the **packaged artifact**; in the fast tier it would make the whole run package first and build the portable binary first, every single time, "
         "while this one judges the release artifact, so it goes into the full tier together with the other packaging criteria",
-    "test_15_packaged_acceptance_extended": "the three new faces of package acceptance: the window path of the new entry name, the document inside the package and that exe's exit codes, "
-        "reconciled both ways, and a control port that really connects in a sanitized environment (each one starts the exe inside the package, the most expensive tier); "
+    "test_15_packaged_acceptance_extended": "the faces of package acceptance: the window path of the new entry name, the document inside the package and that exe's exit codes, "
+        "reconciled both ways, a control port that really connects in a sanitized environment, and an agent that drives that same window through the package's own mcp shims in one too "
+        "(each one starts the exe inside the package, the most expensive tier); "
         "the evidence is the **packaged artifact**, so it goes into the full tier together with the other packaging criteria",
 }
 
@@ -242,8 +243,8 @@ PACKAGE_STAGE_CONSUMERS = {
     "test_69_strings_point_at_real_things": "it judges that the things the box names really are in the package",
     "test_84b_packaged_api_doc": "the Python API document inside the package: it judges \"document == that binary's --api-json\""
         "plus the two-way whitelist of the text shipped with it; the evidence is the packaged artifact (and the packaged exe has to run once)",
-    "test_15_packaged_acceptance_extended": "the three new faces of package acceptance: the window path of the new entry name, the rendering in a sanitized environment using the packaged "
-        "UI catalog, and a control port that really connects in a sanitized environment -- all three have to **start the packaged exe** (the evidence is the packaged artifact)",
+    "test_15_packaged_acceptance_extended": "the faces of package acceptance: the window path of the new entry name, the rendering in a sanitized environment using the packaged "
+        "UI catalog, a control port that really connects in a sanitized environment, and an agent driving that window through the package's own mcp shims -- every one of them has to **start the packaged exe** (the evidence is the packaged artifact)",
 }
 
 TIER_FAST = "fast"
