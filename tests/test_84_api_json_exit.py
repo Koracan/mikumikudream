@@ -43,6 +43,7 @@ for _path in (HERE, TOOLS):
 
 import api_doc       # noqa: E402
 import portable_common as common   # noqa: E402
+import skill_doc     # noqa: E402
 
 # 判据自己那两条共用读法（帮助的入口清单与逐算子参数表）：从既有模块借，**不抄一份**。
 from test_27_invalid_params_exit_code import global_help_operators  # noqa: E402
@@ -891,6 +892,201 @@ class CounterProofTest(unittest.TestCase):
         problems = api_doc.api_doc_problems(self.payload, self.text + self.payload["version"] + "\n")
         self.assertTrue(problems, "the document holds a second version literal and the criterion is still green")
         self.assertIn("version-literal", "\n".join(problems))
+
+
+
+def skill_text_of(payload):
+    """从出口渲染出来的那份 SKILL —— 与那份 Python API 文档**同一次渲染**的另一个产物。
+
+    两者读的是同一个 payload：文档是 api_doc.api_doc_text(payload)，SKILL 数的是**这一串字节**的
+    行号，所以这里不给 SKILL 留"自己读一次文档"的余地。
+    """
+    return skill_doc.skill_doc_text(payload, api_doc.api_doc_text(payload))
+
+
+class TheSkillDocumentTest(unittest.TestCase):
+    """SKILL：与那份文档同一趟、同一个出口渲染出来，只写简介与**指向文档的行号区间**。
+
+    这里判的是**指针**（不需要包）。两条"双向"是同一件事的两面：
+
+      * SKILL 里出现的名字集合 == 出口**经那一个渲染器**产出的那一节的集合；
+      * 每条指针的区间首行就是那一节的标题（原文），且区间数 == 文档里那几节的数量。
+
+    判据**不是**"两份文档互相对账"：两份是同一次渲染的两个产物。能漂的只有指针，而指针正是这里判的。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        _proc, cls.payload = api_exit()
+        cls.doc = api_doc.api_doc_text(cls.payload)
+        cls.text = skill_text_of(cls.payload)
+
+    def test_the_readings_are_not_empty(self):
+        """控制组：三份读数都读到了东西 —— 否则下面几条都会变成空转。"""
+        sections = skill_doc.doc_sections(self.doc)
+        self.assertGreaterEqual(len(sections), 8,
+                                "only %d sections were read out of the document: this criterion is scanning an empty thing"
+                                % len(sections))
+        self.assertTrue(api_doc.visible_operators(self.payload), "that export point reports no visible operator")
+        pointers = skill_doc.skill_pointers(self.text)
+        self.assertGreaterEqual(len(pointers), 8,
+                                "only %d pointers were read out of the skill: this criterion is scanning an empty thing"
+                                % len(pointers))
+
+    def test_the_skill_and_the_export_agree_both_ways(self):
+        self.assertEqual(skill_doc.skill_doc_problems(self.payload, self.doc, self.text), [],
+                         "the skill and the export of the same binary are not reconciled")
+
+    def test_every_pointer_lands_on_the_heading_of_the_section_it_names(self):
+        doc_lines = self.doc.splitlines()
+        pointers = skill_doc.skill_pointers(self.text)
+        sections = skill_doc.doc_sections(self.doc)
+        self.assertEqual([heading for heading, _start, _end in pointers],
+                         [heading for heading, _start, _end in sections],
+                         "the skill names another set of sections (or another order) than the document has")
+        for heading, start, end in pointers:
+            landed = doc_lines[start - 1] if 1 <= start <= len(doc_lines) else "(past the end of the document)"
+            self.assertEqual(landed, heading,
+                             "the first line of the range the skill gives for %r is not that section's heading: %r"
+                             % (heading, landed))
+            self.assertLessEqual(start, end, "the skill gives %r an empty or inverted range %d-%d" % (heading, start, end))
+
+    def test_the_names_it_shows_are_the_ones_the_export_reports(self):
+        shown = {heading for heading, _start, _end in skill_doc.skill_pointers(self.text)}
+        self.assertEqual(shown, set(skill_doc.export_sections(self.payload)),
+                         "the names in the skill are not the sections that export renders (both directions matter)")
+
+    def test_it_carries_no_second_table(self):
+        """第二份算子表 / 会话命令表不许在这里长出来：表只住在那份文档里。"""
+        for number, line in enumerate(self.text.splitlines(), 1):
+            self.assertFalse(line.strip().startswith("|"),
+                             "line %d of the skill is a table row: the operator table and the session-command table live in the document"
+                             % number)
+        for header in api_doc.TABLE_HEADERS:
+            self.assertNotIn(header, self.text, "the skill repeats the table header %r" % header)
+
+    def test_the_header_a_harness_shows_is_there(self):
+        name, description = skill_doc.skill_header(self.text)
+        self.assertTrue(name.strip(),
+                        "the skill carries no name in its frontmatter (that is the name a harness directory shows)")
+        self.assertTrue(description.strip(),
+                        "the skill carries no description in its frontmatter (that is the sentence a harness directory shows)")
+
+    def test_rendering_twice_gives_the_same_bytes(self):
+        self.assertEqual(self.text, skill_text_of(self.payload),
+                         "rendering the same export twice does not give the same bytes => the package cannot be byte-for-byte reproducible")
+
+    def test_no_machine_path_and_no_date_in_the_skill(self):
+        needles = common.machine_path_needles()
+        self.assertTrue(needles, "the needles are empty => this criterion spins on nothing")
+        hits = [needle for needle in needles if needle in self.text]
+        self.assertEqual(hits, [], "an absolute path of the build machine showed up in the skill: %r" % hits)
+        dates = re.findall(r"[0-9]{4}-[0-9]{2}-[0-9]{2}|\b[0-9]{2}:[0-9]{2}:[0-9]{2}\b", self.text)
+        self.assertEqual(dates, [], "a date / time of day showed up in the skill (no generation time is allowed): %r" % dates)
+
+    def test_the_line_endings_are_lf_only(self):
+        self.assertNotIn("\r", self.text, "the skill holds a CR: the line endings have to stay LF (ADR-0016)")
+
+    def test_the_prose_source_sits_under_a_deterministic_line_ending_rule(self):
+        """散文源住在 tools/ 下：那条 \"* text eol=lf\" 就是它的规则（ADR-0016，规则住在被管的那棵树旁边）。
+
+        渲染器另外还把它的行尾归一化一次（splitlines + LF 拼回去），所以包内那一份的字节不随检出配置
+        变；这条判据钉的是"规则真的在"这件事。包内那一份的规则是**暂存根**那条（tests/test_84b...py）。
+        """
+        proc = subprocess.run(["git", "-C", ROOT, "check-attr", "text", "eol", "--", skill_doc.PROSE_PATH],
+                              capture_output=True, text=True, encoding="utf-8", errors="replace")
+        self.assertEqual(proc.returncode, 0,
+                         "git check-attr cannot say anything about %s: %s"
+                         % (skill_doc.PROSE_NAME, (proc.stderr or proc.stdout).strip()))
+        table = {}
+        for line in proc.stdout.splitlines():
+            if not line.strip():
+                continue
+            _path, attribute, value = line.rsplit(":", 2)
+            table[attribute.strip()] = value.strip()
+        self.assertEqual(table.get("text"), "set",
+                         "%s has no certain line-ending rule (text=%s): without one its bytes vary with core.autocrlf"
+                         % (skill_doc.PROSE_NAME, table.get("text")))
+        self.assertEqual(table.get("eol"), "lf",
+                         "%s has text but no eol (text=%s eol=%s): that is still platform dependent"
+                         % (skill_doc.PROSE_NAME, table.get("text"), table.get("eol")))
+        with open(skill_doc.PROSE_PATH, "rb") as handle:
+            raw = handle.read()
+        self.assertNotIn(b"\r", raw,
+                         "the prose source holds a CR: the rule says LF and the file on disk has to agree")
+
+
+
+class TheSkillPointerCounterProofTest(unittest.TestCase):
+    """反证：文档挪一行 / 挪走一节，SKILL 少一条名字 / 多一条名字 ⇒ 指针判据必须红并点名它。
+
+    这就是本票验收清单上那条反证（**落点指错不许静默通过**）：注入落在**文档**那一侧 —— 数据挪了、
+    指针没跟着重排 —— 因为判据不许改源码再重建那个 exe。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        _proc, cls.payload = api_exit()
+        cls.doc = api_doc.api_doc_text(cls.payload)
+        cls.text = skill_text_of(cls.payload)
+        cls.sections = skill_doc.doc_sections(cls.doc)
+
+    def problems(self, doc=None, text=None):
+        return skill_doc.skill_doc_problems(self.payload,
+                                            self.doc if doc is None else doc,
+                                            self.text if text is None else text)
+
+    def test_the_control_arm_is_silent(self):
+        self.assertEqual(self.problems(), [])
+
+    def test_inserting_one_line_into_the_document_shifts_every_range_and_turns_it_red(self):
+        """★ 验收清单上那一条 ★ 文档里多一行 ⇒ 区间整体偏移 ⇒ 红，并点名那条指针。"""
+        lines = self.doc.splitlines()
+        shifted = "\n".join(lines[:1] + ["a line that was not there when the skill was rendered"] + lines[1:]) + "\n"
+        problems = self.problems(doc=shifted)
+        self.assertTrue(problems,
+                        "the document grew a line, so every range shifted by one, and the pointer criterion is still green")
+        joined = "\n".join(problems)
+        self.assertIn("skill-pointer-landing", joined)
+        victim = self.sections[-1]
+        self.assertIn("the skill says %r starts on line %d" % (victim[0], victim[1]), joined,
+                      "when it goes red it has to name that pointer (the section and the line it claims): %s" % joined)
+
+    def test_moving_one_section_away_turns_it_red_and_names_that_section(self):
+        """把某一节从文档里挪走 ⇒ 红，并点名那一条指着它的指针。"""
+        start = self.doc.index(api_doc.API_DOC_SECTION_PREFIX + "bake")
+        end = self.doc.index(api_doc.API_DOC_SECTION_PREFIX, start + 10)
+        problems = self.problems(doc=self.doc[:start] + self.doc[end:])
+        self.assertTrue(problems, "a section was moved out of the document and the pointer criterion is still green")
+        joined = "\n".join(problems)
+        self.assertIn("skill-pointer-section", joined)
+        self.assertIn(api_doc.API_DOC_SECTION_PREFIX + "bake", joined,
+                      "when it goes red it has to name that section: %s" % joined)
+
+    def test_a_name_the_export_does_not_report_turns_it_red(self):
+        text = self.text + "- `### fake_probe` -> %s lines 1-2\n" % skill_doc.SKILL_REFERENCE
+        joined = "\n".join(self.problems(text=text))
+        self.assertIn("skill-name-not-exported", joined)
+        self.assertIn("fake_probe", joined, "when it goes red it has to name that name: %s" % joined)
+
+    def test_dropping_one_name_from_the_skill_turns_it_red_and_names_it(self):
+        victim = self.sections[-1][0]
+        kept = [line for line in self.text.splitlines()
+                if not line.startswith(skill_doc.SKILL_POINTER_PREFIX + victim)]
+        self.assertEqual(len(kept), len(self.text.splitlines()) - 1,
+                         "this injection did not drop a single line => it judges nothing")
+        joined = "\n".join(self.problems(text="\n".join(kept) + "\n"))
+        self.assertIn("skill-name-missing", joined)
+        self.assertIn(victim, joined, "when it goes red it has to name that name: %s" % joined)
+
+    def test_a_table_in_the_skill_turns_it_red(self):
+        joined = "\n".join(self.problems(text=self.text + "| --model | yes | yes | some help |\n"))
+        self.assertIn("skill-table", joined)
+
+    def test_a_line_that_looks_like_a_pointer_but_is_not_turns_it_red(self):
+        """一行像指针却不是那个形状 ⇒ 红（不然判据读漏一行也是绿）。"""
+        joined = "\n".join(self.problems(text=self.text + "- `### bake` -> ./PYTHON-API.md lines 1\n"))
+        self.assertIn("skill-pointer-shape", joined)
 
 
 class TheExitCodesHaveOneDefinitionTest(unittest.TestCase):
