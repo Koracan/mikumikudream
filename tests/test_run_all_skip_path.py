@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SELF-TEST-MODULE: tests/run_all.py -- the missing-asset skip contract
 import os
 import re
 import subprocess

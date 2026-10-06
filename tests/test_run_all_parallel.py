@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SELF-TEST-MODULE: tests/run_all.py -- parallelism does not change the verdicts
 import os
 import re
 import sys
@@ -218,7 +219,7 @@ class HelpSurfaceTest(unittest.TestCase):
         repo = harness.make_repo("help", {"test_aaa.py": harness.trivial_module()})
         proc = harness.run(repo, "--help")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        for hidden in ("--_shard", "--_report", "--_count"):
+        for hidden in ("--_shard", "--_report", "--_count", "--_pattern-override"):
             self.assertNotIn(hidden, proc.stdout)
         self.assertIn("--tier", proc.stdout)
         self.assertIn("--jobs", proc.stdout)

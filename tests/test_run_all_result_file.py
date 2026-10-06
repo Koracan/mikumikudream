@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SELF-TEST-MODULE: tests/run_all.py -- the result file shape
 """结果文件的形状：**一条用例一行 + 稳定前缀 + 耗时**，外加一份机器可读的（同源）。
 
 这一族钉的是**用户看得见的契约**（文件里那几段、那几行长什么样），所以「钉旧形状」的那几条在
@@ -400,6 +401,87 @@ class OneRecorderTwoProductsTest(unittest.TestCase):
                           ("test_zzz", run_all.WHOLE_MODULE_BLOCK)])
         self.assertGreaterEqual(per_block[("test_aaa", run_all.WHOLE_MODULE_BLOCK)],
                                  per_block[("test_zzz", run_all.WHOLE_MODULE_BLOCK)])
+
+
+#: 一个带 SELF-TEST-MODULE: 标记的假模块（标记在**注释**里；扫描只认注释 token，正文里再出现不算）。
+SELF_TEST_MARKED = ("# SELF-TEST-MODULE: tests/run_all.py -- the fixture" + chr(10)
+                    + harness.trivial_module(cases=2))
+
+
+def header_keys(body):
+    '''结果文件头部那一格的键（判「某一格在不在」用它，不拿正则啃散文）。'''
+    keys = []
+    for line in body.split("[RESULT-BEGIN]", 1)[0].splitlines():
+        if " = " in line:
+            keys.append(line.split(" = ", 1)[0].strip())
+    return keys
+
+
+class RunLabelAndScopePerModeTest(unittest.TestCase):
+    '''跑标签按模式分：pattern 覆盖时 tier = pattern 且多一行 tier-requested；不覆盖时那一行不出现。
+
+    射程自报也按模式分：self-test 与 pattern 三处都不报 —— 头部**没有** not-run 那一格（不是空值），
+    [RESULT] 从句里整段 not-run 尾句不出现（不能留一个悬空的分号），--list 没有桶行。
+    '''
+
+    def plain_repo(self, name):
+        return harness.make_repo(name, {"test_aaa_green.py": harness.trivial_module(cases=2)})
+
+    def self_test_repo(self, name):
+        return harness.make_repo(name, {
+            "test_aaa_green.py": SELF_TEST_MARKED,
+            "test_bbb_plain.py": harness.trivial_module(cases=1),
+        }, registries={"SELF_TEST_ONLY": {"test_aaa_green": "the fixture self-test module"}})
+
+    def test_a_pattern_run_says_the_collection_came_from_the_pattern(self):
+        proc = harness.run(self.plain_repo("pattern-label"), "--pattern", "test_aaa_green.py")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        body = harness.result_body(proc)
+        self.assertIn("tier", header_keys(body))
+        self.assertIn("tier-requested", header_keys(body))
+        self.assertIn("tier = pattern", body)
+        self.assertIn("tier-requested = fast", body,
+                      "a pattern run has to say which tier decided what to build")
+        run_row = [line for line in body.splitlines() if line.startswith("[RUN] ")][0]
+        self.assertIn("tier=pattern", run_row)
+        self.assertIn("-pattern-j", harness.result_path(proc),
+                      "the result file name carries the same label as the header")
+
+    def test_a_plain_run_carries_no_tier_requested_line(self):
+        # 反证：不给 pattern 时 tier 是档名、tier-requested 那一格**不出现**。
+        proc = harness.run(self.plain_repo("plain-label"))
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        body = harness.result_body(proc)
+        self.assertIn("tier = fast", body)
+        self.assertNotIn("tier-requested", header_keys(body))
+
+    def test_a_self_test_run_reports_no_scope(self):
+        proc = harness.run(self.self_test_repo("scope-self-test"), "--tier", "self-test")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        body = harness.result_body(proc)
+        self.assertIn("tier = self-test", body)
+        self.assertNotIn("not-run", header_keys(body),
+                         "a self-test run is an explicitly narrow run: it must not report a scope")
+        self.assertNotIn("not run", harness.result_line(proc),
+                         "the [RESULT] clause must not keep a dangling not-run tail")
+        self.assertNotIn("more modules belong to", proc.stdout)
+
+    def test_a_pattern_run_reports_no_scope_either(self):
+        proc = harness.run(self.self_test_repo("scope-pattern"), "--pattern", "test_aaa_green.py")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        body = harness.result_body(proc)
+        self.assertNotIn("not-run", header_keys(body))
+        self.assertNotIn("not run", harness.result_line(proc))
+
+    def test_a_fast_run_still_reports_its_scope(self):
+        # 正控：同一份仓库（自检表非空）改成普通 fast 跑 ⇒ not-run 那一格**在**，且报的是自检桶。
+        proc = harness.run(self.self_test_repo("scope-fast"), "--tier", "fast")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        body = harness.result_body(proc)
+        self.assertIn("not-run", header_keys(body))
+        self.assertIn("not-run = self-test tier 2 cases (modules: test_aaa_green)"
+                      " (run them with: mise run test --tier self-test); foreign build 0 cases", body)
+        self.assertIn("not run self-test tier 2 cases", harness.result_line(proc))
 
 
 if __name__ == "__main__":

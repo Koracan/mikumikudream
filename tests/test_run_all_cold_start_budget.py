@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SELF-TEST-MODULE: tests/run_all.py -- the window cold-start budget
 """窗口冷启**预算**这条判据：数是被**判**出来的，不是被写出来的。
 
 一个「窗口冷启」= 一次窗口二进制（mmdm_gui.exe）的进程启动。它不是按耗时估的：worker 进程里

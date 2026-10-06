@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SELF-TEST-MODULE: tests/run_all.py -- the whole-run lock
 """整跑锁（票 05）：同一 checkout 里只允许一份整跑。
 
 为什么这把锁要有判据：两份整跑共用一份 build/test-tmp/<module>/，实测第二份会把第一份的产物

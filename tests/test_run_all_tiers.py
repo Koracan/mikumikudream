@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SELF-TEST-MODULE: tests/run_all.py -- the tier registry and the scope it reports
 import os
 import re
 import subprocess
@@ -21,10 +22,15 @@ HEAVY_ENTRY = ("FULL_TIER_ONLY = {}", 'FULL_TIER_ONLY = {\n'
 
 #: 假档注入：把 TIER_FULL 那一整行换成它自己 + 一条假档行（假仓库夹具往 TIER_SCOPE 里插一个假档
 #: 就靠替换这一整行）。假档行形如判据钉的那样：一张具名表 + 一条命令。
-FAKE_TIER_ENTRY = ("    (TIER_FULL, (FULL_TIER_ONLY,), FULL_TIER_HINT),",
-                   "    (TIER_FULL, (FULL_TIER_ONLY,), FULL_TIER_HINT),\n"
+FAKE_TIER_ENTRY = ("    (TIER_FULL, (REST_GROUP, FULL_TIER_ONLY), FULL_TIER_HINT),",
+                   "    (TIER_FULL, (REST_GROUP, FULL_TIER_ONLY), FULL_TIER_HINT),\n"
                    "    ('fake', ({'test_zzz_fake': 'the fixture put it in a fake tier'},),"
                    " 'mise run test --tier fake'),")
+
+
+#: 一个带 SELF-TEST-MODULE: 标记的假模块（标记是**注释**，所以扫描认它；正文里再出现这个串
+#: 不算 —— 扫描只认注释 token）。
+SELF_TEST_MARKED = "# SELF-TEST-MODULE: tests/run_all.py -- the fixture\n" + harness.trivial_module(cases=2)
 
 
 class FastTierIsACollectionLayerTest(unittest.TestCase):
@@ -183,21 +189,204 @@ class ListMatchesTheCollectedSetTest(unittest.TestCase):
         ids = [line for line in proc.stdout.splitlines() if not line.startswith("[INFO]")]
         reported = int(re.search(r"(?m)^\[INFO\] (\d+) cases", proc.stdout).group(1))
         suite = unittest.defaultTestLoader.discover(HERE, pattern="test_*.py", top_level_dir=HERE)
+        #   全量档 = 全集 − 自检档（自检族既不进快档也不进全量档）。
+        self_test = 0
+        for group in suite:
+            if isinstance(group, unittest.TestSuite) and run_all.module_label(group) in run_all.SELF_TEST_ONLY:
+                self_test += group.countTestCases()
         # --list 的条数就是 countTestCases()：旧实现只走一层，405 vs 真数。
-        self.assertEqual(reported, suite.countTestCases())
+        self.assertEqual(reported, suite.countTestCases() - self_test)
         self.assertEqual(len(ids), reported)
 
-    def test_the_fast_list_is_the_full_list_minus_the_heavy_modules(self):
+
+class ThreeTiersCoverEverythingTest(unittest.TestCase):
+    """三档集合：快档 = 全集 −(FULL ∪ SELF)、全量档 = 全集 − SELF、自检档 = SELF；并集恰好覆盖全集（双向）。
+
+    比的是**模块集**（从真仓 --list 的用例 id 里取模块名）与进程内 discovery 出来的模块表，
+    多出来/漏掉的都点名。条数也在同一份上下文里对（discovery 的条数 == --list 的条数）。
+    """
+
+    def discovered(self):
+        """进程内 discovery 出来的模块表：模块名 -> 用例数。"""
         suite = unittest.defaultTestLoader.discover(HERE, pattern="test_*.py", top_level_dir=HERE)
-        heavy = 0
+        table = {}
         for group in suite:
-            if isinstance(group, unittest.TestSuite) and run_all.module_label(group) in run_all.FULL_TIER_ONLY:
-                heavy += group.countTestCases()
-        fast = subprocess.run([PYTHON, RUN_ALL, "--tier", "fast", "--list"], cwd=harness.ROOT,
+            if isinstance(group, unittest.TestSuite):
+                table[run_all.module_label(group)] = group.countTestCases()
+        return table
+
+    def listed(self, tier, files):
+        '''真仓 --list 的某一档：-> (它报的条数, 它列出来的模块集)。
+
+        模块名从用例 id 的括号里取（method (module.Class.method)）。**这份环境里 import 不进来的
+        模块**在 --list 里只留下一行 _FailedTest（括号里是 unittest.loader...，不是一个真模块名），
+        那种行不算模块、它的那一条用例在下面按 unimportable 单独抵掉 —— 本判据判的是三档**集合**，
+        不是这台机器的可导入性（一份没有 build/ 的工作树里就有一个这样的模块）。
+        '''
+        proc = subprocess.run([PYTHON, RUN_ALL, "--list", "--tier", tier], cwd=harness.ROOT,
                               capture_output=True, text=True, encoding="utf-8", errors="replace",
                               timeout=900)
-        reported = int(re.search(r"(?m)^\[INFO\] (\d+) cases", fast.stdout).group(1))
-        self.assertEqual(reported, suite.countTestCases() - heavy)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        reported = None
+        modules = set()
+        for line in proc.stdout.splitlines():
+            if line.startswith("[INFO] "):
+                if " cases (tier=" in line:
+                    reported = int(line.split()[1])
+                continue
+            if not line.strip():
+                continue
+            self.assertIn(" (", line, "this listed line does not name a module: %s" % line)
+            name = line.split(" (", 1)[1].split(".", 1)[0]
+            if name in files:
+                modules.add(name)
+        self.assertIsNotNone(reported, "no [INFO] count line in --list: %s" % proc.stdout)
+        return reported, modules
+
+    def test_the_three_tiers_cover_the_whole_tests_directory_both_ways(self):
+        files = set(run_all.module_names("test_*.py"))
+        discovered = self.discovered()
+        unimportable = sorted(files - set(discovered))
+        full = set(run_all.FULL_TIER_ONLY)
+        self_test = set(run_all.SELF_TEST_ONLY)
+        self.assertEqual(sorted(full & self_test), [], "the two registries must not intersect")
+        self.assertEqual(sorted(self_test - files), [],
+                         "the self-test registry names modules that are not in tests/: %s" % sorted(self_test - files))
+        self.assertEqual(sorted(full - files), [],
+                         "the full-tier registry names modules that are not in tests/: %s" % sorted(full - files))
+        expected = {
+            "fast": files - full - self_test,
+            "full": files - self_test,
+            "self-test": self_test,
+        }
+        union = set()
+        for tier in ("fast", "full", "self-test"):
+            reported, modules = self.listed(tier, files)
+            want = expected[tier] - set(unimportable)
+            self.assertEqual(sorted(modules - want), [],
+                             "%s tier collects modules no registry puts there: %s" % (tier, sorted(modules - want)))
+            self.assertEqual(sorted(want - modules), [],
+                             "%s tier does not collect modules it is supposed to (this environment imported"
+                             " %d of %d modules; the rest are excused): %s"
+                             % (tier, len(discovered), len(files), sorted(want - modules)))
+            excused = sum(1 for name in unimportable if name in expected[tier])
+            held = sum(discovered[name] for name in sorted(modules))
+            self.assertEqual(reported, held + excused,
+                             "%s tier: --list reports %s cases but the listed modules hold %d (%d excused)"
+                             % (tier, reported, held, excused))
+            union |= modules
+        self.assertEqual(sorted(union - files), [],
+                         "a tier collects modules outside tests/: %s" % sorted(union - files))
+        self.assertEqual(sorted(files - set(unimportable) - union), [],
+                         "modules outside every tier: %s" % sorted(files - set(unimportable) - union))
+
+    def test_the_fast_tier_reports_the_full_and_self_test_buckets_in_order(self):
+        proc = subprocess.run([PYTHON, RUN_ALL, "--list", "--tier", "fast"], cwd=harness.ROOT,
+                              capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=900)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        lines = [line for line in proc.stdout.splitlines() if "more modules belong to" in line]
+        self.assertEqual(len(lines), 2, "the fast tier has to report exactly two buckets: %s" % lines)
+        self.assertIn("the full tier", lines[0])
+        self.assertIn("run them with: mise run test --tier full", lines[0])
+        self.assertIn("the self-test tier", lines[1])
+        self.assertIn("run them with: mise run test --tier self-test", lines[1])
+        self.assertLess(proc.stdout.index("the full tier"), proc.stdout.index("the self-test tier"),
+                        "the buckets are reported in the declared order: fast -> full -> self-test")
+
+    def test_the_self_test_list_reports_no_buckets(self):
+        proc = subprocess.run([PYTHON, RUN_ALL, "--list", "--tier", "self-test"], cwd=harness.ROOT,
+                              capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=900)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertNotIn("more modules belong to", proc.stdout)
+
+
+class SelfTestTierReportsNoScopeTest(unittest.TestCase):
+    """自检档是显式窄跑，三处都不报射程。"""
+
+    def repo(self):
+        return harness.make_repo("tier-self-test", {
+            "test_aaa_green.py": SELF_TEST_MARKED,
+            "test_bbb_plain.py": harness.trivial_module(cases=1),
+        }, registries={"SELF_TEST_ONLY": {"test_aaa_green": "the fixture's self-test module"}})
+
+    def test_the_self_test_run_reports_no_scope(self):
+        proc = harness.run(self.repo(), "--tier", "self-test")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertNotIn("not run", harness.result_line(proc))
+        body = harness.result_body(proc)
+        self.assertNotRegex(body, r"(?m)^not-run = ")
+
+    def test_the_same_repo_as_a_fast_run_still_reports_the_not_run_key(self):
+        """正控：同一份仓库改成普通 fast 跑 ⇒ not-run 行在（自检桶被报出来）。"""
+        proc = harness.run(self.repo(), "--tier", "fast")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertRegex(harness.result_body(proc), r"(?m)^not-run = ")
+
+
+class SelfTestMarkerAndRegistryTest(unittest.TestCase):
+    """标记 ↔ 登记表双向判：漏登记 / 多登记 / 被测入口为空，三者都红并点名。"""
+
+    def test_the_real_markers_and_the_registry_agree(self):
+        self.assertEqual(run_all.self_test_registry_problems(), [])
+        self.assertEqual(sorted(run_all.declared_self_test_modules()), sorted(run_all.SELF_TEST_ONLY),
+                         "the marked modules and the registry keys have to be the same set")
+
+    def test_a_marked_module_that_is_not_in_the_registry_is_red(self):
+        repo = harness.make_repo("self-test-unregistered", {
+            "test_aaa_marked.py": SELF_TEST_MARKED,
+        })
+        proc = harness.run(repo)
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("test_aaa_marked", proc.stderr)
+        self.assertIn("SELF-TEST-MODULE", proc.stderr)
+        self.assertNotIn("[RESULT]", proc.stdout)
+
+    def test_a_registered_module_without_its_marker_is_red(self):
+        repo = harness.make_repo("self-test-unmarked", {
+            "test_aaa_plain.py": harness.trivial_module(),
+        }, registries={"SELF_TEST_ONLY": {"test_aaa_plain": "the fixture's self-test module without its marker"}})
+        proc = harness.run(repo)
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("test_aaa_plain", proc.stderr)
+        self.assertIn("SELF-TEST-MODULE", proc.stderr)
+
+    def test_a_marker_with_an_empty_entry_is_red(self):
+        repo = harness.make_repo("self-test-empty-entry", {
+            "test_aaa_empty.py": "# SELF-TEST-MODULE:  -- the entry under test is missing\n" + harness.trivial_module(),
+        }, registries={"SELF_TEST_ONLY": {"test_aaa_empty": "the fixture's self-test module with an empty entry"}})
+        proc = harness.run(repo)
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("test_aaa_empty", proc.stderr)
+
+
+class DefaultPatternRefusalTest(unittest.TestCase):
+    """默认 pattern 串在 runner 侧建之前被拒（与入口点那句判词同一口气）。"""
+
+    def test_the_default_pattern_is_refused_before_anything_runs(self):
+        proc = subprocess.run([PYTHON, RUN_ALL, "--tier", "fast", "--pattern", "test_*.py"],
+                              cwd=harness.ROOT, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=900)
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        fail_lines = [line for line in proc.stderr.splitlines() if line.startswith("[FAIL] ")]
+        self.assertEqual(len(fail_lines), 3, "the refusal has to be three [FAIL] lines: %s" % fail_lines)
+        self.assertIn("test_*.py", fail_lines[0])
+        self.assertIn("the collected set is decided by the tier", fail_lines[0])
+        self.assertNotIn("[RESULT]", proc.stdout)
+
+    def test_a_narrower_pattern_is_not_refused(self):
+        proc = subprocess.run([PYTHON, RUN_ALL, "--tier", "full", "--pattern", "test_run_all_tiers.py", "--list"],
+                              cwd=harness.ROOT, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=900)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+
+    def test_the_default_pattern_does_not_drift_between_the_two_sides(self):
+        with open(os.path.join(harness.ROOT, "mise-tasks", "test.py"), "r", encoding="utf-8") as handle:
+            text = handle.read()
+        match = re.search(r'(?m)^DEFAULT_PATTERN = "(.*)"$', text)
+        self.assertTrue(match, "mise-tasks/test.py has to declare DEFAULT_PATTERN")
+        self.assertEqual(run_all.DEFAULT_PATTERN, match.group(1))
 
 
 if __name__ == "__main__":

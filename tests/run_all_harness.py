@@ -100,7 +100,7 @@ def _default_declaration(blocks):
 
 def without_registries(text):
     """假仓库里没有本仓名单上那些模块：这三张表清空（它们钉的是本仓的 tests/ 目录）。"""
-    for name in ("FULL_TIER_ONLY", "PACKAGE_STAGE_CONSUMERS", "WINDOW_COLD_START_BUDGETS"):
+    for name in ("FULL_TIER_ONLY", "SELF_TEST_ONLY", "PACKAGE_STAGE_CONSUMERS", "WINDOW_COLD_START_BUDGETS"):
         if "%s = {}" % name in text:
             continue
         text = re.sub(r"(?ms)^%s = \{.*?\n\}" % name, "%s = {}" % name, text, count=1)
