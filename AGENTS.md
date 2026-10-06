@@ -25,6 +25,7 @@ mise run portable-build     # 只构建便携版，不打包
 - Windows 平台相关陷阱 `docs/agents/windows-pitfalls.md`.
 - 无人值守驱动真实 MikuMikuDance 取观测：`docs/agents/mmd-harness.md`
 - 需要了解构建系统: `docs/build/`.
+- 除必要情况外，代码中的字符串字面量一律使用英文；注释、docstring 不做要求。
 - 保持 docs 整洁且极简，不要在其中记录历史
 
 ## Agent skills
