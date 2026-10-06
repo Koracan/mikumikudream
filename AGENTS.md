@@ -9,7 +9,7 @@ MikuMikuDream: MikuMikuDance 的编辑、预览、烘焙管线，GUI + CLI。
 ```bash
 mise run build              # 配置 + 构建开发版 -> build/mmdm.exe
 mise run test [--tier full|--no-build] # 日常不带参数执行快速档，发布与收尾 --tier full 执行全量档
-mise run test --tier self-test          # 只跑对测试系统自身的测试
+mise run test --tier self-test          # 只跑对测试系统自身的测试，改动涉及测试系统时使用
 mise run pack               # 便携构建 + 判据 + zip
 mise run portable-build     # 只构建便携版，不打包
 ```
