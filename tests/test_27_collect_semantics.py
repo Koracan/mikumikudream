@@ -30,6 +30,8 @@ FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 FAKE_DIR = os.path.join(HERE, "fake_mmdbridge_for_tests")
 FAKE_DOUBLE = os.path.join(FAKE_DIR, "mmdbridge.py")
 FAKE_RUNNER = os.path.join(FAKE_DIR, "run_fake_export.py")
+# 这**不是**回落：这里要的就是「跑我这份 suite 的那个解释器」，而它由 mise 给（落在 pin 系列内，
+# series 不符时 tests/test_02_python_pin.py 自己会红）。MMDM_PYTHON 是显式覆盖，缺省不猜第二份。
 PYTHON = os.environ.get("MMDM_PYTHON") or sys.executable
 if FAKE_DIR not in sys.path:
     sys.path.insert(0, FAKE_DIR)

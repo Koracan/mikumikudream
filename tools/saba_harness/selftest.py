@@ -3,6 +3,9 @@
 
     python selftest.py [--repo <mikumikudream root>] [--python <interpreter>]
 
+`--python` 没给时，那份解释器**只认 `$MMDM_PYTHON_ROOT`**（mise.toml 的 [env] 声明它）；拿不到就指名拒绝，
+不回落到任何写死的路径。
+
 ★ 票 56b：输入换成**库内样机** ★
 原来这里打开的是**仓库外**那份第三方模型见证 + 它的两份动作（按真名 + 它自己的帧域；帧域数字按政策移除）。
 那份见证已按政策移除；本脚本改为读**库内**（`assets/fixtures/**`，随 git 走）——
@@ -24,7 +27,32 @@ import sys
 
 HARNESS = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_REPO = os.path.abspath(os.path.join(HARNESS, "..", "..", ".."))
-DEFAULT_PYTHON = r"C:\Users\korac\AppData\Local\Programs\Python\Python314\python.exe"
+
+#: 需要 CPython 的地方**只认**这一个变量（mise.toml 的 [env] 声明它；没显式给时取 mise 解析出来的那份工具 python）。
+PYTHON_ROOT_ENV = "MMDM_PYTHON_ROOT"
+PY_EXE = "python.exe"
+
+
+class PythonRootMissing(Exception):
+    """拿不到解释器：说清是哪个变量、以及怎么给上它（而不是回落到某台机器上的路径）。"""
+
+
+def python_from_env():
+    root = os.environ.get(PYTHON_ROOT_ENV)
+    if not root:
+        raise PythonRootMissing(
+            "%s is not set and this script does not fall back to any other python (a hardcoded path would be"
+            " one machine's path, and it is not the interpreter the rest of the repo runs). Give it:"
+            " 'mise run fetch_saba_harness' / any mise task resolves it for you, 'mise env' prints the"
+            " resolved value, or set %s=<prefix> (that prefix has to contain %s); --python <exe> hands over"
+            " an interpreter outright." % (PYTHON_ROOT_ENV, PYTHON_ROOT_ENV, PY_EXE))
+    exe = os.path.join(root, PY_EXE)
+    if not os.path.isfile(exe):
+        raise PythonRootMissing(
+            "%s=%s has no %s there (%s). Give a prefix that contains one: 'mise env' prints the resolved"
+            " value, or set %s=<prefix>." % (PYTHON_ROOT_ENV, root, PY_EXE, exe, PYTHON_ROOT_ENV))
+    return exe
+
 
 # 库内样机（都在 git 里；见 assets/fixtures/README.md）：同一份模型 + 两份不同的动作。
 MODEL = ("assets", "fixtures", "content-rich.pmx")
@@ -46,12 +74,21 @@ def run(argv, cwd=None):
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", default=DEFAULT_REPO)
-    ap.add_argument("--python", default=os.environ.get("MMDM_PYTHON", DEFAULT_PYTHON))
+    ap.add_argument("--python", default=None,
+                    help="the interpreter that runs compare_bone_dumps.py (default: %s\\python.exe)" % PYTHON_ROOT_ENV)
     ap.add_argument("--tol", type=float, default=1e-3)
     ap.add_argument("--start", type=int, default=FIRST_FRAME)
     ap.add_argument("--end", type=int, default=LAST_FRAME)
     ap.add_argument("--runs", type=int, default=1, help="how many times to run each self-test (default 1)")
     args = ap.parse_args(argv)
+
+    # 解析**放在 parse 之后**：--help / --runs 这些与解释器无关的用法不该被一个环境变量卡住。
+    # 显式给的 --python 仍然优先；缺省只认 $MMDM_PYTHON_ROOT，拿不到就指名拒绝（rc=2）。
+    if args.python is None:
+        try:
+            args.python = python_from_env()
+        except PythonRootMissing as exc:
+            ap.error(str(exc))
 
     repo = os.path.abspath(args.repo)
     model = os.path.join(repo, *MODEL)

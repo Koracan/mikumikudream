@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import contextlib
 import json
 import math
 import os
@@ -41,7 +42,40 @@ def saba_oracle_paths():
     if not os.path.isfile(compare):
         raise AssertionError("the comparator is not there: %s (fetch it: %s)" % (compare, vendor_refs.fetch_hint("saba-harness")))
     return dump, compare
-PYTHON = os.environ.get("MMDM_PYTHON") or "C:/Users/korac/AppData/Local/Programs/Python/Python314/python.exe"
+#: 需要 CPython 的地方**只认**这一个变量（mise.toml 的 [env] 声明它；没显式给时取 mise 解析出来的那份工具 python）。
+PYTHON_ROOT_ENV = "MMDM_PYTHON_ROOT"
+#: 显式给的**解释器**（env 级别的，与 tools/saba_harness/selftest.py 的 --python 同级）。它优先，但
+#: mise.toml 里**没有**声明它 ⇒ 它不是默认来源，只是显式覆盖那条口。
+PYTHON_EXE_ENV = "MMDM_PYTHON"
+
+
+def saba_python():
+    """saba 的比较器要一份 CPython（vendor 侧那个 compare_bone_dumps.py）。
+
+    拿不到就**点名报错**，不猜第二份解释器：写死的回落每次都会被走到，于是这条链跑的解释器
+    与仓库其余部分（pin 系列那一份）根本不是同一份，而没有任何一条用例会红。
+
+    在**调用时**解析而不是 import 时：缺这个变量时模块照样收集、`--list` 照样能列，红的是**用例**
+    （用例级的判词见 SabaPythonResolutionTest）。
+    """
+    explicit = os.environ.get(PYTHON_EXE_ENV)
+    if explicit:
+        return explicit
+    root = os.environ.get(PYTHON_ROOT_ENV)
+    if not root:
+        raise AssertionError(
+            "%s is not set and this module does not fall back to any other python (the hardcoded path that"
+            " used to be here is one machine's path, not the interpreter the rest of the repo runs). Give it:"
+            " 'mise run test' resolves it for you, 'mise env' prints the resolved value, or set"
+            " %s=<prefix> (that prefix has to contain python.exe; set %s=<exe> to hand over an interpreter"
+            " outright)." % (PYTHON_ROOT_ENV, PYTHON_ROOT_ENV, PYTHON_EXE_ENV))
+    exe = os.path.join(root, "python.exe")
+    if not os.path.isfile(exe):
+        raise AssertionError(
+            "%s=%s has no python.exe there (%s). Give a prefix that contains one: 'mise run test' resolves"
+            " it for you, 'mise env' prints the resolved value, or set %s=<prefix>."
+            % (PYTHON_ROOT_ENV, root, exe, PYTHON_ROOT_ENV))
+    return exe
 
 ORACLE_TOL = 1e-3
 ANALYTIC_TOL = 1e-4
@@ -1171,7 +1205,7 @@ def saba_dump(out_name, pmx, vmd, start, end, extra=()):
 def oracle_compare(a, b, tol, extra=()):
     _dump_exe, compare = saba_oracle_paths()
     report_path = os.path.join(BUILD, "t04_compare_report.json")
-    proc = subprocess.run([PYTHON, compare, a, b, "--tol", repr(tol), "--json", report_path, *extra],
+    proc = subprocess.run([saba_python(), compare, a, b, "--tol", repr(tol), "--json", report_path, *extra],
                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800)
     report = json.loads(read_text(report_path))
     return proc.returncode, proc.stdout, report
@@ -1205,6 +1239,61 @@ class DualReadBlockTest(unittest.TestCase):
             self.assertNotEqual(old["interp"], new["interp"])
         self.assertEqual(ik_before, ik_after)
 
+
+@contextlib.contextmanager
+def env_temporarily(**values):
+    """临时改这几个环境变量（值给 None = 删掉），出来时**原样**还原（run_all 的环境边界判据盯着这个）。"""
+    saved = {name: os.environ.get(name) for name in values}
+    try:
+        for name, value in values.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+        yield
+    finally:
+        for name, value in saved.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+
+
+class SabaPythonResolutionTest(unittest.TestCase):
+    """「需要 CPython 的地方只认 $MMDM_PYTHON_ROOT，拿不到就点名报错」这一条，红在**用例**上。
+
+    import 期不许炸：模块还得能被收集、--list 还得能列（那两样都可能跑在没有 mise 环境的进程里）。
+    """
+
+    def test_the_comparator_runs_the_interpreter_under_the_declared_prefix(self):
+        exe = saba_python()
+        self.assertTrue(os.path.isfile(exe),
+                        "%s=%r does not contain %s" % (PYTHON_ROOT_ENV, os.environ.get(PYTHON_ROOT_ENV), exe))
+        if not os.environ.get(PYTHON_EXE_ENV):
+            self.assertEqual(os.path.dirname(os.path.abspath(exe)),
+                             os.path.abspath(os.environ[PYTHON_ROOT_ENV]),
+                             "the saba comparator must run the interpreter under %s, never some other one"
+                             % PYTHON_ROOT_ENV)
+
+    def test_without_the_prefix_it_is_red_and_names_the_variable(self):
+        with env_temporarily(**{PYTHON_ROOT_ENV: None, PYTHON_EXE_ENV: None}):
+            with self.assertRaises(AssertionError) as caught:
+                saba_python()
+        verdict = str(caught.exception)
+        self.assertIn(PYTHON_ROOT_ENV, verdict, "the verdict has to name the variable to give")
+        self.assertIn("mise run test", verdict, "the verdict has to say how to give it")
+        self.assertNotIn("Python314", verdict, "no machine path may come back through the back door")
+
+    def test_a_prefix_without_a_python_is_red_and_names_that_path(self):
+        empty = os.path.join(BUILD, "test-tmp", "t04-no-such-prefix")
+        os.makedirs(empty, exist_ok=True)
+        with env_temporarily(**{PYTHON_ROOT_ENV: empty, PYTHON_EXE_ENV: None}):
+            with self.assertRaises(AssertionError) as caught:
+                saba_python()
+        verdict = str(caught.exception)
+        self.assertIn(PYTHON_ROOT_ENV, verdict, "the verdict has to name the variable to give")
+        self.assertIn(os.path.join(empty, "python.exe"), verdict,
+                      "the verdict has to name the python.exe it did not find: %s" % verdict)
 
 class OracleCrossCheckTest(unittest.TestCase):
     def setUp(self):

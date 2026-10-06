@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import fnmatch
 import os
 import re
 import shutil
@@ -32,9 +33,58 @@ PIN_ENTRY_POINTS = ("build.py", "test.py", "fetch_qt.py", "fetch_python_embed.py
                    "blender_motion_check.py")
 
 
+PYTHON_ROOT_ENV = "MMDM_PYTHON_ROOT"
+#: 「某一台机器上的 python 安装」的形状（...\Programs\Python\Python3xx\python.exe）。只用来认路径，
+#: 不参与任何版本判断：判据问的是「这份写死的路径还在不在被跟踪的文件里」。
+MACHINE_PYTHON_PATH = re.compile(rb"Programs[\\/]Python[\\/]Python3\d\d")
+#: 命中它只允许这两处**具名**例外（fnmatch 形状，不是手写名单）：ADR 0015 是**举例**说明
+#: 「会被烘进去的那类路径」，third_party/nanoem/README.md 那条是**给第三方跑的命令示例**。
+#: 两处都不参与本仓解析解释器；除此之外任何命中即红并点名文件 + 行。
+HARDCODE_EXCEPTIONS = ("docs/adr/0015-*.md", "third_party/nanoem/README.md")
+#: .scratch/ 是 issue tracker（docs/agents/issue-tracker.md）：里面是各票的工作笔记与 spec，它们
+#: **记录**「当时那台机器上是什么」正是本意（连本票票面自己引用的就是那条旧代码）。改写它们等于改
+#: 历史，所以判据跳过这个**目录**（不是名单，里面任何文件都不扫）。真要收口它得另开一张票。
+HARDCODE_EXCLUDED_DIRS = (".scratch/",)
+
+
 def read(path):
     with open(path, "r", encoding="utf-8", errors="replace") as handle:
         return handle.read()
+
+
+def tracked_files():
+    """**被跟踪**的文件（git ls-files），不是手写名单：名单会漏掉后来新增的那棵树。"""
+    try:
+        proc = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, timeout=300)
+    except OSError as exc:
+        raise AssertionError("git ls-files could not run (%s); this criterion cannot prove anything blind" % exc)
+    if proc.returncode != 0:
+        raise AssertionError("git ls-files failed (rc=%d): %s" % (proc.returncode, proc.stderr))
+    return [chunk.decode("utf-8", "surrogateescape") for chunk in proc.stdout.split(b"\0") if chunk]
+
+
+def machine_python_path_hits():
+    """扫整棵被跟踪的树。返回 (被跟踪的文件数, 真正读过的, 落在例外/排除里的, [(文件, 行号, 那一行), ...])。"""
+    hits = []
+    read_count = 0
+    skipped = []
+    files = tracked_files()
+    for rel in files:
+        if rel.startswith(HARDCODE_EXCLUDED_DIRS) or any(
+                fnmatch.fnmatch(rel, pat) for pat in HARDCODE_EXCEPTIONS):
+            skipped.append(rel)
+            continue
+        with open(os.path.join(ROOT, rel), "rb") as handle:
+            blob = handle.read()
+        read_count += 1
+        for match in MACHINE_PYTHON_PATH.finditer(blob):
+            line = blob.count(b"\n", 0, match.start()) + 1
+            hits.append((rel, line, blob.splitlines()[line - 1].decode("utf-8", "replace").strip()))
+    return len(files), read_count, skipped, hits
+
+
+def format_hits(hits):
+    return "\n".join("  %s:%d: %s" % (rel, line, text) for rel, line, text in hits)
 
 
 def squash(text):
@@ -249,6 +299,47 @@ class EntriesAndCmakeShareOneDisciplineTest(unittest.TestCase):
                 offenders.append("cmake/" + name)
         self.assertEqual(offenders, [],
                          "the pin series may only appear in tools/verify_python_pin.py (the one source): %s" % offenders)
+
+
+class NoMachinePythonPathTest(unittest.TestCase):
+    """仓库里不许再有「某一台机器上的 python 安装」那种写死的路径（票 03）。
+
+    扫的是**被跟踪**的文件（git ls-files），不是手写名单：名单只会漏掉后来新增的那棵树。
+    """
+
+    def test_no_tracked_file_hardcodes_someones_python_install(self):
+        tracked, read, skipped, hits = machine_python_path_hits()
+        # 正控①：每一个被跟踪的文件要么真被读了，要么落在**具名**的例外/排除里（没有第三种悄悄溜过去的）。
+        self.assertEqual(read + len(skipped), tracked,
+                         "%d tracked files, but %d read + %d skipped -- a file falls through without"
+                         " being scanned or named" % (tracked, read, len(skipped)))
+        # 正控②：它扫的是整棵树，不是手写名单里那几个。
+        self.assertGreater(read, 500,
+                           "only %d of %d tracked files were read; this criterion is looking at a"
+                           " sliver of the tree, so a green verdict would mean nothing" % (read, tracked))
+        self.assertEqual(
+            hits, [],
+            "the repo's python has one source (%s, declared once in the [env] of mise.toml, and resolved from"
+            " mise's [tools] python). A hardcoded install of whoever committed a line is dead on every other"
+            " machine -- or, worse, silently *working* on one of them. Read the prefix from %s instead of"
+            " writing it down. Named exceptions: %s.\n%s"
+            % (PYTHON_ROOT_ENV, PYTHON_ROOT_ENV, ", ".join(HARDCODE_EXCEPTIONS), format_hits(hits)))
+
+    def test_the_named_exceptions_are_still_real_exceptions(self):
+        # 例外不是一张可以随便加的名单：它指着的那个例子要是没了，例外就得跟着删，否则它会退化成
+        # 一句「反正有例外」，下一次真正的硬编码就混进来了。
+        for pattern in HARDCODE_EXCEPTIONS:
+            files = [rel for rel in tracked_files() if fnmatch.fnmatch(rel, pattern)]
+            self.assertTrue(files, "the named exception %s matches no tracked file any more: delete it"
+                            % pattern)
+            with_examples = []
+            for rel in files:
+                with open(os.path.join(ROOT, rel), "rb") as handle:
+                    if MACHINE_PYTHON_PATH.search(handle.read()):
+                        with_examples.append(rel)
+            self.assertTrue(with_examples,
+                            "%s carries no example of that path shape any more (%s): delete the exception"
+                            % (pattern, files))
 
 
 class BakedPythonHomeTest(unittest.TestCase):

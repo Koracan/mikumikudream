@@ -29,6 +29,8 @@ COLLECTOR = os.path.join(SCRIPTS, "mmd_oracle_collect.py")
 COMPARE = os.path.join(SCRIPTS, "h2_compare.py")
 FAKE_ORACLE = os.path.join(SCRIPTS, "h2_make_fake_oracle.py")
 
+# 这**不是**回落：这里要的就是「跑我这份 suite 的那个解释器」，而它由 mise 给（落在 pin 系列内，
+# series 不符时 tests/test_02_python_pin.py 自己会红）。MMDM_PYTHON 是显式覆盖，缺省不猜第二份。
 PYTHON = os.environ.get("MMDM_PYTHON") or sys.executable
 TMP = os.path.join(ROOT, "build", "test-tmp", "t09")
 
