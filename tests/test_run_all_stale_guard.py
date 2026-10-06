@@ -415,6 +415,39 @@ class PerBinaryStaleGuardTest(unittest.TestCase):
         self.assertIn("does not hold a single node", blob)
         self.assertNotIn("is not a target of this build graph", blob, "that is not called foreign, do not mix them up")
 
+    def test_a_ninja_that_is_not_a_program_is_refused_by_name_and_never_started(self):
+        # 守卫为什么会去起 ninja：它要问构建图（-t inputs / -t deps）。把一个**不是程序**的文件
+        # 交给系统加载器，Windows 会弹「不支持的 16 位应用程序」模态框（Wow64 Emulation Layer
+        # 事件 1109），无人值守的整跑就停在那儿等人点确定。所以起之前要先看映像头，自己给判词 ——
+        # 判据要的是**守卫的话**，不是加载器的话：后者会留下一句 OSError（WinError 216）。
+        repo, exe = build_fake_repo("ninja-not-a-program", exe_mtime=self.now,
+                                    newest_src_mtime=self.old)
+        bogus = os.path.join(repo, "build", "ninja.exe")
+        with open(bogus, "w", encoding="ascii", newline="\r\n") as handle:
+            handle.write("fake\n")
+        proc = run_fake(repo, exe, env={"MMDM_NINJA": bogus})
+        blob = proc.stdout + proc.stderr
+        self.assertEqual(proc.returncode, 0, blob)
+        self.assertIn("not a program that can be started", verdict(proc),
+                      "the guard has to refuse it by name instead of handing it to the loader: %s" % verdict(proc))
+        self.assertIn("ninja.exe", verdict(proc))
+        self.assertNotIn("cannot run it", blob,
+                         "this file was really handed to the system loader -- that is the popup, not a verdict")
+        self.assertNotIn("WinError", blob)
+        self.assertIn("Ran 1 test", result_body(proc))
+
+    def test_a_cmd_fake_ninja_is_still_started_because_cmd_can_run_scripts(self):
+        # 正控：假 ninja 是 .cmd（也不是映像，但 Windows 的 CreateProcess 会拿 cmd 去读它）⇒
+        # 上面那一判不许把它一起拒掉，否则整个构建图家族的正控会跟着变红。
+        repo, exe = build_fake_repo("ninja-is-a-cmd", exe_mtime=self.now, newest_src_mtime=self.old)
+        env = fake_ninja_env(repo, {"mmdm.exe": ["../src/main.cpp"]})
+        self.assertTrue(env["MMDM_NINJA"].lower().endswith(".cmd"))
+        proc = run_fake(repo, exe, env=env)
+        blob = proc.stdout + proc.stderr
+        self.assertEqual(proc.returncode, 0, blob)
+        self.assertIn("build graph", verdict(proc), "a .cmd stand-in has to be started as before: %s" % verdict(proc))
+        self.assertNotIn("not a program that can be started", blob)
+
 class RealBuildGraphTest(unittest.TestCase):
     def test_the_real_graph_attributes_sources_and_headers_per_binary(self):
         src = os.path.join(ROOT, "src")

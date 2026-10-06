@@ -67,8 +67,12 @@ def make_fake_repo(name, build_rc="0", configure_rc="0", delete_exe_on_build=Fal
     lines += [":fake_configure", "echo [fake cmake] configure",
               "echo [fake cmake] args=%*", "exit /b " + configure_rc]
     _write(os.path.join(repo, "bin", "cmake.bat"), "\n".join(lines) + "\n")
+    # ninja.exe / cl.exe 只要**在盘上**就够了（工具链那一眼与 vcvars 之后的 where cl.exe），
+    # 这条链谁都不去起它们：ninja 的路径只是作为 -DCMAKE_MAKE_PROGRAM 交给假 cmake。真去起一个不是
+    # 映像的文件会让 Windows 弹「不支持的 16 位应用程序」模态框，所以 runner 那边另有一道前置
+    # （tests/run_all.py 的 can_be_started），由 tests/test_run_all_stale_guard.py 判着。
     for dummy in ("ninja.exe", "cl.exe"):
-        _write(os.path.join(repo, "bin", dummy), "fake\n")
+        _write(os.path.join(repo, "bin", dummy), "not a program; nothing may start this file\n")
     _write(os.path.join(repo, "vcvars64.bat"),
            "@echo off\nset \"PATH=%~dp0bin;%PATH%\"\n")
     return repo

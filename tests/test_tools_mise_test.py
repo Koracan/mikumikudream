@@ -127,8 +127,14 @@ def make_fake_repo(name, build_rc="0", configure_rc="0", stale_exe=True, exe_mti
     fake = (FAKE_CMAKE.replace("__RC__", build_rc)
             .replace("__CONFIGURE_RC__", configure_rc))
     _write(os.path.join(repo, "bin", "cmake.bat"), fake)
+    # ninja.exe / cl.exe 只要**在盘上**就够了：前者是 cmake_driver.toolchain() 的 isfile 那一眼、
+    # 以及 configure 的 -DCMAKE_MAKE_PROGRAM，后者是 vcvars 之后 where cl.exe 找的那个名字。
+    # 它们不是程序 —— 而 runner 的构建图在起 ninja 之前先判「这是不是一个能起的程序」
+    # （tests/run_all.py 的 can_be_started）：不是映像就点名拒绝，不交给系统加载器，否则 Windows
+    # 会弹「不支持的 16 位应用程序」模态框、整跑停在那儿等人点确定。这条安全性由下面那两条用
+    # **真 runner** 的用例当场判着（TestNoBuildDoesNotEatTheGuardTest）。
     for dummy in ("ninja.exe", "cl.exe"):
-        _write(os.path.join(repo, "bin", dummy), "fake\n")
+        _write(os.path.join(repo, "bin", dummy), "not a program; nothing may start this file\n")
     _write(os.path.join(repo, "vcvars64.bat"), "@echo off\nset \"PATH=%~dp0bin;%PATH%\"\n")
     runner = os.path.join(repo, "tests", "run_all.py")
     if newest_src_mtime is None:
@@ -645,6 +651,13 @@ class TestNoBuildDoesNotEatTheGuardTest(unittest.TestCase):
         self.assertNotIn("[RESULT]", out, "refusing to run means there must be no summary line: %s" % out)
         self.assertEqual(result_body(out), "", "refusing to run means no result file may be written: %s" % out)
         self.assertNotIn("[OK] tests", out)
+        # 夹具里那个 ninja.exe 是文本：守卫要自己点名拒绝它，**不许**把它交给系统加载器 ——
+        # 起了它 Windows 就弹「不支持的 16 位应用程序」模态框（Wow64 Emulation Layer 事件 1109），
+        # 无人值守的整跑停在那儿等人点确定。加载器的话长这样：cannot run it: [WinError 216] ...
+        self.assertIn("not a program that can be started", out,
+                      "the guard has to refuse the non-program ninja by name: %s" % out)
+        self.assertNotIn("cannot run it", out,
+                         "this fixture's ninja.exe was really handed to the loader -- that is the popup, not a verdict: %s" % out)
 
     def test_the_same_task_runs_the_tests_when_the_exe_is_fresh(self):
         # 对照臂：不许让上面那条靠「反正什么都跑不起来」变绿。
@@ -656,6 +669,11 @@ class TestNoBuildDoesNotEatTheGuardTest(unittest.TestCase):
         self.assertIn("Ran 1 test", result_body(out))
         self.assertNotIn("refusing to run the tests on a stale binary", out)
         self.assertIn("[OK] tests", out)
+        # 对照臂也照样问了一次构建图（守卫总是先问），所以「没交接给加载器」这一条在这里同样要判。
+        self.assertIn("not a program that can be started", result_body(out),
+                      "the guard has to refuse the non-program ninja by name: %s" % result_body(out))
+        self.assertNotIn("cannot run it", out,
+                         "this fixture's ninja.exe was really handed to the loader -- that is the popup, not a verdict: %s" % out)
 
 
 if __name__ == "__main__":

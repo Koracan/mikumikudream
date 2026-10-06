@@ -67,6 +67,26 @@ def find_ninja():
     return None, tried
 
 
+def can_be_started(path):
+    """这个文件能不能交给系统去起：Windows 只认映像（MZ 头）与 cmd 能读的 .cmd/.bat 脚本。
+
+    为什么要先看这一眼：把一个**不是映像**的文件交给系统加载器，Windows 会弹一个模态框
+    （「不支持的 16 位应用程序」，Wow64 Emulation Layer 事件 1109），无人值守的整跑就停在那儿
+    等人点确定。与 tools/pinned_python.py 的 is_a_windows_image() 同源的理由，判的对象不同
+    （那边是解释器，这里是 ninja）。**脚本不是映像但能起**：Windows 的 CreateProcess 见到
+    .cmd/.bat 会拿 cmd 去读它，所以两者都放行。别的平台没有这一步。
+    """
+    if os.name != "nt":
+        return True
+    if os.path.splitext(path)[1].lower() in (".cmd", ".bat"):
+        return True
+    try:
+        with open(path, "rb") as handle:
+            return handle.read(2) == b"MZ"
+    except OSError:
+        return False
+
+
 NINJA_STDOUT_NOISE = ("Active code page:",)
 
 
@@ -108,6 +128,13 @@ class BuildGraph(object):
             return None
         if not self.build_dir or not os.path.isdir(self.build_dir):
             self.tried.append("build directory does not exist: %r" % (self.build_dir,))
+            return None
+        if not can_be_started(self.ninja):
+            self.tried.append(
+                "ninja is not a program that can be started: %s (it has neither a Windows image"
+                " header nor a .cmd/.bat body; it is refused here instead of being started, because"
+                " handing it to the system loader puts a modal dialog in the middle of an unattended"
+                " run)" % self.ninja)
             return None
         command = [self.ninja, "-C", self.build_dir] + list(args)
         self.tried.append(" ".join(command))
