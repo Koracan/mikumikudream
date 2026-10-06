@@ -77,3 +77,4 @@ MMDM_PYTHON_ROOT = { value = "${MMDM_PYTHON_ROOT:-{{ tools.python.path }}}", too
 - **试过并否掉的路线**：`{{ exec(command='mise where python') }}` 会挂住（mise 在自己渲染期里再调一次 mise，>8 分钟不返回，留下两个僵住的 `mise.exe`）；`{{ exec(command='python …') }}` 在**不加** `tools = true` 时看到的是 mise 启动前的进程环境 ⇒ 解析到 `…\Programs\Python\Python314`，正是要删的那条；Windows 上 `exec()` 输出的第一行是 cmd.exe 的 `Active code page: 65001`，要 `| trim | split(pat="\n") | last` 才干净（TOML/Tera 的引号嵌套很容易写坏）。
 - **`MISE_PYTHON_HOME` 不存在**：实测 `mise env` 一个 `MISE_*` 都不导出。想拿工具路径只有 `{{ tools.<tool>.path }}` 这一条（且必须在 `tools = true` 之下）。
 - **票单**：01（pin = 系列，已并进 master）；02（本 spec 的落地票：默认前缀由 mise 解析）。
+- **嵌套工作树会继承主检出的那条声明**（判官实测）：仓库内的工作树会加载父目录的 `mise.toml`，而 `${VAR:-…}` 读的是**环境** —— 父那份一旦进了环境，子的默认值就不生效。这条只在 master 还是旧字面量时才是问题（master 落地后父那份解析出来就是同一个值，自愈），但含义是：**本票的"值"与"构建"证据必须在没有父配置的地方测**；而把工作树挪出仓库**不是通用解法**（`tests/test_28_gui_screenshot.py` 依赖 `.dsh` 祖先链，会被打断）。

@@ -52,3 +52,42 @@ MMDM_PYTHON_ROOT = { value = "${MMDM_PYTHON_ROOT:-{{ tools.python.path }}}", too
 - 不动 `tools/verify_python_pin.py` 的 `PIN_SERIES`；不动 `cmake/mmdm_python.cmake` 的断言；**不换系列**。
 - 不碰打包那条线（便携包用官方 embeddable 归档，见 `tools/python_embed.py`），也不碰 `tools/fetch_python_embed.py` / `MMDM_PYTHON_EMBED_ZIP`。
 - `.scratch/python-pin/issues/01-*.md` 里点名的 `tools/build.bat:70` 与 `tools/test.bat` **今天都不存在**（核过：MISSING；`cmake/mmdm_python.cmake` 与 `tools/verify_python_pin.py` 在）：那条票的入口描述是迁移到 mise **之前**的历史，本票只沿用它"契约是系列"的决定。
+## Comments
+
+### 判官复验（开工后交叉检查 + 子代理交付后的独立复验）
+
+**1. 送进实现之前补的那条范围（`tools/check_portable.py`）我复验了，实现还差一步：针的来源不能只读环境。**
+
+子代理把 `declared_python_root()` 改成直接读 `os.environ["MMDM_PYTHON_ROOT"]`。判官实测：**环境里没有这个变量时，针集里一根 CPython 前缀都没有**，而那份开发构建确实烘了一条前缀 ——
+
+```
+# 子代理的工作树，环境里没有该变量（= 有人直接 `python tests/run_all.py`，不走 mise）
+env MMDM_PYTHON_ROOT = None
+needles = 10 | python-ish needles = []
+declared_python_root() = None
+
+# 同一个工作树的开发构建确实烘了：
+[INFO] baked MMDM_PYTHON_HOME: C:/Users/korac/AppData/Local/mise/installs/python/3.14.7
+MMDM_PYTHON_ROOT:UNINITIALIZED=C:\Users\korac\AppData\Local\mise\installs\python\3.14.7   # build/CMakeCache.txt
+```
+
+这正是被删掉的那个注释承诺过的东西（"判据不能只依赖环境变量：跑测试的人可能没设 `MMDM_PYTHON_ROOT`，而**默认值**照样会被烘进 exe"），而今天没有判据会因此变红（`test_06_portable_package:456` 靠 `LOCALAPPDATA` 里的 "AppData" 仍然过）⇒ 已退回子代理，要求：来源优先取**开发构建真正烘进去的那份**（`build/CMakeCache.txt` 的 `MMDM_PYTHON_ROOT`，或 dev exe 的 `--python-info` 里 `baked MMDM_PYTHON_HOME`；`tests/test_86_deterministic_relink.py:108-109` 已在用前者），其次环境变量，再次 `None`；并补一条反证：`env -u MMDM_PYTHON_ROOT` 下 `local_needles()` 必须仍含那份前缀。
+
+**2. 嵌套工作树会继承主检出那条声明（判官独立复验，这就是子代理把工作树挪出仓库的原因）。**
+
+```
+# 临时一对目录：父 [env] MMDM_PYTHON_ROOT = "OUTER-PLAIN"，子 = "${MMDM_PYTHON_ROOT:-INNER-DEFAULT}"
+child dir, parent config present: ['export CHILD_ONLY=c', 'export MMDM_PYTHON_ROOT=OUTER-PLAIN', 'export PARENT_ONLY=p']
+child dir, parent [env] emptied:   ['export CHILD_ONLY=c', 'export MMDM_PYTHON_ROOT=INNER-DEFAULT', 'export PARENT_ONLY=p']
+```
+
+子配置**确实被读**（`CHILD_ONLY` 在两种情形下都在）；但 `${VAR:-…}` 读的是**环境**，而 mise 已经把父那份的值放进环境了 ⇒ 父赢。含义有两层：
+
+- 这条只在 **master 还是旧字面量**时才是问题：master 一旦落地新写法，父那行解析出来的就是 mise 那份，嵌套工作树自愈（值相同）。所以**本票的核心证据必须在"没有父配置"的地方测**（子代理就是这么做的：工作树 `D:/Koracan/source/cpp/mmdm-wt-pp02`）。
+- **把工作树挪出仓库不是通用解法**：`tests/test_28_gui_screenshot.py` import `dsh_root` 并用 `candidates(..., anchor=ROOT)` / `main_checkout(ROOT)` 走 `.dsh` 祖先链 —— 工作树在仓库外时主检出那条候选整条消失（子代理实测一条红，在原布局下该模块 19/19 绿）。日常仍应把工作树放在 `.dsh/wt/`。
+
+**3. 票面要求记的三条，逐条落到实测（子代理回报，判官核过关键读数）：**
+
+- **有意接受的后果**：dev build 烘的 `MMDM_PYTHON_HOME` 与抄到 exe 旁的 `python3*.dll` 跟着换前缀 —— 实测新值 `C:/Users/korac/AppData/Local/mise/installs/python/3.14.7`（`--python-info` 的 `baked MMDM_PYTHON_HOME` 与 `build/CMakeCache.txt` 两处一致），不再是 `…\Programs\Python\Python314`。
+- **换缓存**：`test_86_deterministic_relink` 从 CMake cache 读 `MMDM_PYTHON_ROOT` ⇒ 换前缀后必须清 configure（子代理在新工作树里是全新 configure，已避开；主检出收尾时注意）。
+- **新失败模式**：显式给错/给不存在的前缀 ⇒ 构建在 pin 前置就红并点名（`rc=5`，`[FAIL] the pinned CPython was not found …`），不再回落到写死的路径。
