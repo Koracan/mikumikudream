@@ -19,7 +19,10 @@ ROOT = os.path.dirname(HERE)
 TOOLS = os.path.join(ROOT, "tools")
 if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
 import verify_qt  # noqa: E402 —— 钉死的 Qt 版本 / 目录名（假的 .dsh 照它造，不抄第二份）
+from run_all import block  # noqa: E402 —— 块声明的唯一入口（ADR-0027：声明住在模块源码里）
 
 #: 假仓库里要放**真的**那几份。自动候选的顺序只有一份实现（verify_qt -> dsh_root -> hashing），
 #: 所以假树照它自己那棵树造 .dsh 的位置，不在测试里再抄一遍候选顺序。
@@ -388,6 +391,75 @@ class BuildEntryPointAutoQtTest(unittest.TestCase):
         self.assertIn("resolver is missing", out)
         self.assertIn("refusing to guess", out, "the verdict has to offer both ways out")
         self.assertNotIn("[INFO] configure", out)
+
+
+# BLOCK-MODULE: block_partition
+
+
+def block_partition():
+    """本模块的 22 条用例划成三块：退出码契约 / 构建目录的 GUI 开关 / MMDM_QT_AUTO 的候选解析。
+
+    这份声明只说**独立性**（哪些用例可以重叠），不说调度：块数固定是三、不跟随 -j，什么时候起几个
+    进程仍然归 runner（ADR-0027）。它必须**纯且廉价**：它跑在规划阶段，一个进程也不起、一个文件也
+    不写，所以这里只有**方法对象引用**（不是手打的用例名名册：改名 / 删用例会在这里当场炸）与每块
+    一条理由。父进程校验并点名：并集 = 这个模块的全部 22 条用例 / 两两不相交 / 理由非空 /
+    块名非空且唯一。
+
+    独立性落在**假仓库的名字**上：这一族每条用例都在 %TEMP% 下造一个自己的假仓库再在里面真的跑
+    mise run build（make_fake_repo，路径 mmdm-mise-build/<用例自己的名字>）。块与块用的仓库名两两
+    不同（下面逐块写清各自那几个），所以产物路径不相交；跨用例共享的只有只读的 fixture（本仓的
+    mise.toml / mise-tasks/ 与 tools/ 那几份真实现），它们可读不可改。
+    """
+    return (
+        block("exit-codes",
+              "the build entry point's failure contract and exit codes: a failing configure / a failing"
+              " build / a negative errorlevel / a missing product / the pin checks / the pass-through"
+              " arguments. Each of the ten makes its own fake repo (build-fail / build-neg / build-ok /"
+              " no-exe / configure-fail / py-pin-missing / py-pin-broken / py-pin-version / no-exe-2 /"
+              " build-args) plus the two helper directories only this block feeds (no-python-here /"
+              " broken-python, each created by the case that uses it). These cases' product paths do not"
+              " intersect and they share no mutable state.",
+              BuildEntryPointExitCodeTest.test_build_failure_with_stale_exe_must_not_report_ok,
+              BuildEntryPointExitCodeTest.test_negative_errorlevel_from_cmake_is_still_a_failure,
+              BuildEntryPointExitCodeTest.test_successful_build_still_reports_ok,
+              BuildEntryPointExitCodeTest.test_success_without_exe_is_a_failure,
+              BuildEntryPointExitCodeTest.test_configure_failure_never_reaches_the_build_step,
+              BuildEntryPointExitCodeTest.test_a_prefix_without_python_is_red_before_configure,
+              BuildEntryPointExitCodeTest
+              .test_a_python_that_is_not_a_program_is_red_by_name_without_starting_it,
+              BuildEntryPointExitCodeTest.test_a_wrong_pin_series_is_red_by_name,
+              BuildEntryPointExitCodeTest.test_the_script_checks_the_exe_after_a_successful_build,
+              BuildEntryPointExitCodeTest.test_the_build_arguments_reach_cmake_untouched),
+
+        block("gui-switch",
+              "a build directory that has the GUI on while MMDM_QT_ROOT is not given this time: refuse,"
+              " name that cache, and offer both ways out (MMDM_QT_ROOT or MMDM_GUI_OFF=1); the refusing run"
+              " must not change a single byte of the cache. Each of the five makes its own fake repo"
+              " (gui-on / gui-on-empty-knob / gui-on-qt-given / gui-on-declared-off / gui-off) and writes"
+              " its own build/CMakeCache.txt. These cases' product paths do not intersect and they share no"
+              " mutable state.",
+              BuildDirGuiSwitchTest.test_a_gui_configured_build_dir_is_refused_by_name,
+              BuildDirGuiSwitchTest.test_the_qt_marker_that_survives_an_empty_knob_is_enough,
+              BuildDirGuiSwitchTest.test_giving_the_qt_root_back_lets_the_build_go_on,
+              BuildDirGuiSwitchTest.test_declaring_the_gui_off_lets_the_build_go_on,
+              BuildDirGuiSwitchTest.test_a_build_dir_that_never_had_a_gui_builds_as_usual),
+
+        block("auto-qt",
+              "the candidate resolution behind MMDM_QT_AUTO=1: find the .dsh install by itself and print"
+              " which one it found, let an explicitly given root and MMDM_GUI_OFF=1 win over it, treat no"
+              " candidate at all as a legitimate build without a GUI (green), and refuse (rc=9) when the"
+              " resolver itself is broken. Each of the seven makes its own fake repo (auto-found / nowhere"
+              " under TMP/auto / auto-explicit / auto-gui-off / auto-resolver-rc2 / auto-resolver-empty /"
+              " auto-resolver-missing), and the three broken-resolver cases replace their own verify_qt.py"
+              " only. These cases' product paths do not intersect and they share no mutable state.",
+              BuildEntryPointAutoQtTest.test_the_knob_takes_the_qt_the_addressing_finds,
+              BuildEntryPointAutoQtTest.test_without_a_candidate_the_build_stays_green_without_a_gui,
+              BuildEntryPointAutoQtTest.test_an_explicit_root_wins_over_the_knob,
+              BuildEntryPointAutoQtTest.test_declaring_no_gui_wins_over_the_knob,
+              BuildEntryPointAutoQtTest.test_a_resolver_that_fails_is_refused_by_name,
+              BuildEntryPointAutoQtTest.test_a_resolver_that_prints_nothing_is_refused_by_name,
+              BuildEntryPointAutoQtTest.test_a_missing_resolver_is_refused_by_name),
+    )
 
 
 if __name__ == "__main__":

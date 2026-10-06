@@ -21,6 +21,10 @@ ROOT = os.path.dirname(HERE)
 TOOLS = os.path.join(ROOT, "tools")
 if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+from run_all import block  # noqa: E402 —— 块声明的唯一入口（ADR-0027：声明住在模块源码里）
 
 PYTHON = sys.executable
 PYTHON_PREFIX = os.path.dirname(os.path.abspath(sys.executable))
@@ -674,6 +678,110 @@ class TestNoBuildDoesNotEatTheGuardTest(unittest.TestCase):
                       "the guard has to refuse the non-program ninja by name: %s" % result_body(out))
         self.assertNotIn("cannot run it", out,
                          "this fixture's ninja.exe was really handed to the loader -- that is the popup, not a verdict: %s" % out)
+
+
+# BLOCK-MODULE: block_partition
+
+
+def block_partition():
+    """本模块的 32 条用例划成六块：失败契约 / 参数分流里的拒绝臂 / 真的走到 runner 的那几条 / 全量档的编排 /
+    快档与自检档的编排 / --no-build 那一族。
+
+    这份声明只说**独立性**（哪些用例可以重叠），不说调度：块数固定是六、不跟随 -j，什么时候起几个
+    进程仍然归 runner（ADR-0027）。它必须**纯且廉价**：它跑在规划阶段，一个进程也不起、一个文件也
+    不写，所以这里只有**方法对象引用**（不是手打的用例名名册：改名 / 删用例会在这里当场炸）与每块
+    一条理由。父进程校验并点名：并集 = 这个模块的全部 32 条用例 / 两两不相交 / 理由非空 /
+    块名非空且唯一。
+
+    独立性落在**假仓库的名字**上：这一族每条用例都在 %TEMP% 下造一个自己的假仓库，再在里面跑真的
+    入口脚本或完整的 mise run test（make_fake_repo，路径 mmdm-mise-test/<用例自己的名字>）。块与块
+    用的仓库名两两不同（下面逐块写清各自那几个），所以产物路径不相交（每个仓库自己的 build/、
+    build/portable-build/、build/test-results/、ran-tests.marker）；跨用例共享的只有只读的 fixture
+    （本仓的 mise.toml / mise-tasks/ 与 tools/ 那几份真实现），它们可读不可改。
+    """
+    return (
+        block("failure-contract",
+              "the entry point's failure contract: a failing build / a negative rc / the real rc carried into the"
+              " verdict / a failing pin -- every one of them has to leave the cases unrun (no ran-tests.marker)."
+              " Each of the six makes its own fake repo (build-fail / build-neg / build-rc3 / py-pin-bad /"
+              " py-pin-version / build-ok) with its own ran-tests.marker and build/test-results/stub.txt. These"
+              " cases' product paths do not intersect and they share no mutable state.",
+              TestEntryPointFailureContractTest.test_build_failure_blocks_tests,
+              TestEntryPointFailureContractTest.test_negative_build_rc_is_still_a_failure,
+              TestEntryPointFailureContractTest.test_build_rc_is_reported_in_the_message,
+              TestEntryPointFailureContractTest.test_a_bad_python_prefix_blocks_the_build_and_the_tests,
+              TestEntryPointFailureContractTest.test_a_wrong_pin_series_blocks_the_tests,
+              TestEntryPointFailureContractTest.test_successful_build_runs_the_tests),
+
+        block("refusals",
+              "the arm of the argument routing that is refused before anything is built: a build argument is sent"
+              " to mise run build, an unknown name is refused by name, a flag without its value, an unknown tier,"
+              " the default pattern written out, and the two-block usage of --help. What this arm judges is that not"
+              " a single byte was built, so its own build/ must not even hold configure-args.txt. Each makes its own"
+              " fake repo (build-define / build-define-ddash / build-define-mixed / build-unknown / build-novalue /"
+              " build-badtier / build-default-pattern, whose case runs twice and makes build-default-pattern-list the"
+              " second time / build-help) -- their product paths do not intersect and they share no mutable state.",
+              TestEntryPointArgumentRoutingTest
+              .test_a_build_argument_is_refused_by_name_and_names_the_build_command,
+              TestEntryPointArgumentRoutingTest.test_a_build_argument_after_the_separator_is_refused_by_name,
+              TestEntryPointArgumentRoutingTest
+              .test_a_build_argument_next_to_a_runner_argument_is_still_refused_by_name,
+              TestEntryPointArgumentRoutingTest.test_an_unknown_argument_is_refused_by_name,
+              TestEntryPointArgumentRoutingTest.test_a_runner_flag_without_its_value_is_refused_by_name,
+              TestEntryPointArgumentRoutingTest.test_an_unknown_tier_is_refused_before_anything_is_built,
+              TestEntryPointArgumentRoutingTest.test_the_default_pattern_is_refused_before_anything_is_built,
+              TestEntryPointArgumentRoutingTest.test_help_prints_the_usage_without_building_or_running),
+
+        block("entry-runs",
+              "the arm of the routing that is let through: runner arguments reach the runner untouched, a narrow"
+              " pattern is not refused, no argument at all builds first and then runs the fast tier, and --help"
+              " through mise builds and runs nothing. Each of the six makes its own fake repo (build-tier /"
+              " build-jobs / build-narrow-pattern / build-nothing-pattern / build-fast / help--help / help-h /"
+              " help----help) with its own ran-tests.marker and build/test-results/stub.txt. These cases' product"
+              " paths do not intersect and they share no mutable state.",
+              TestEntryPointArgumentRoutingTest.test_the_tier_switch_reaches_the_runner_and_not_the_build,
+              TestEntryPointArgumentRoutingTest.test_the_jobs_switch_reaches_the_runner_and_not_the_build,
+              TestEntryPointArgumentRoutingTest.test_a_narrower_pattern_is_let_through_to_the_runner,
+              TestEntryPointArgumentRoutingTest.test_a_pattern_matching_nothing_is_still_let_through,
+              TestEntryPointArgumentRoutingTest.test_no_argument_is_still_build_then_the_fast_tier,
+              TestEntryPointArgumentRoutingTest.test_help_through_mise_builds_and_runs_nothing),
+
+        block("full-tier-composition",
+              "what the full tier builds: the dev variant and then the portable one (each configure receives its own"
+              " MMDM_PORTABLE_BUILD), both products are on disk, the one under test is the dev one, and a runner"
+              " argument survives the whole chain. Each of the three makes its own fake repo (task-full /"
+              " task-full-exe / task-tier) with its own configure-args.txt and mmdm.exe under build/ and"
+              " build/portable-build/. These cases' product paths do not intersect and they share no mutable state.",
+              TestTaskCompositionTest.test_the_full_tier_builds_the_dev_variant_then_the_portable_one,
+              TestTaskCompositionTest.test_the_full_tier_still_measures_the_dev_exe,
+              TestTaskCompositionTest.test_a_runner_flag_reaches_the_runner_through_the_whole_task),
+
+        block("fast-and-self-test-composition",
+              "what the fast tier and the self-test tier build: both configure exactly once and neither builds the"
+              " portable variant (the fast tier has no criterion that consumes the package; the self-test tier"
+              " follows the same discipline for a different reason). Each of the two makes its own fake repo"
+              " (task-portable / task-self-test) with its own build/configure-args.txt. These cases' product paths"
+              " do not intersect and they share no mutable state.",
+              TestTaskCompositionTest.test_the_fast_tier_builds_the_dev_variant_and_not_the_portable_one,
+              TestTaskCompositionTest
+              .test_the_self_test_tier_configures_once_and_never_builds_the_portable_one),
+
+        block("no-build",
+              "the --no-build family: it configures nothing while the cases still run, it does not eat the runner"
+              " arguments, --mmdm implies it and says so in a line of its own, and a given exe reaches the runner"
+              " unchanged; and it does not exempt the stale guard (those two cases use the real runner plus a"
+              " src/main.cpp with a chosen mtime). Each of the seven makes its own fake repo (task-nobuild /"
+              " task-nobuild-full / task-orthogonal / task-own-exe / task-own-exe-passthrough / stale-nobuild /"
+              " fresh-nobuild). These cases' product paths do not intersect and they share no mutable state.",
+              TestNoBuildTest.test_no_build_runs_no_configure_at_all_but_the_tests_still_run,
+              TestNoBuildTest.test_no_build_also_skips_the_portable_build_in_the_full_tier,
+              TestNoBuildTest.test_no_build_and_allow_stale_binary_are_orthogonal,
+              TestNoBuildTest.test_mmdm_implies_no_build_and_says_so,
+              TestNoBuildTest.test_mmdm_reaches_the_runner_untouched,
+              TestNoBuildDoesNotEatTheGuardTest
+              .test_no_build_still_refuses_a_stale_binary_with_rc_2_and_names_the_newest_source,
+              TestNoBuildDoesNotEatTheGuardTest.test_the_same_task_runs_the_tests_when_the_exe_is_fresh),
+    )
 
 
 if __name__ == "__main__":

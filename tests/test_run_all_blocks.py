@@ -35,6 +35,7 @@ if HERE not in sys.path:
 
 import run_all            # noqa: E402
 import run_all_harness as harness  # noqa: E402
+from run_all import block  # noqa: E402 —— 块声明的唯一入口（ADR-0027：声明住在模块源码里，runner 不带名单表）
 
 #: 一个模块的**正确**声明：两块，3 条用例，每条恰好在一块里。
 GOOD_BLOCKS = (("alpha", "these cases only read the argv name table; their product paths do not"
@@ -750,6 +751,115 @@ class BlockOrderIsNotTheContractTest(unittest.TestCase):
                          ["test_case_0", "test_case_1", "test_case_2"],
                          "the rows come out in collection order, which is not the declared order: %s"
                          % names)
+
+
+# BLOCK-MODULE: block_partition
+
+
+def block_partition():
+    """本模块的 31 条用例划成六块：声明的形状 / 父进程的校验 / 调度 / 一块崩掉 / 跨块预算 / 父子一致与顺序。
+
+    这份声明只说**独立性**（哪些用例可以重叠），不说调度：块数固定是六、不跟随 -j，什么时候起几个
+    进程仍然归 runner（ADR-0027）。它必须**纯且廉价**：它跑在规划阶段，一个进程也不起、一个文件也
+    不写，所以这里只有**方法对象引用**（不是手打的用例名名册：改名 / 删用例会在这里当场炸）与每块
+    一条理由。父进程校验并点名：并集 = 这个模块的全部 31 条用例 / 两两不相交 / 理由非空 /
+    块名非空且唯一。
+
+    独立性落在**假仓库的名字**上：这一族每条用例都自己造一个假仓库，再在里面起一次真 runner
+    （harness.make_repo，路径 build/test-tmp/run-all-harness/<用例自己的名字>）。块与块用的仓库名
+    两两不同（下面逐块写清各自那几个），所以产物路径不相交；跨用例共享的只有只读的 fixture
+    （tests/run_all.py 的源码文本与 tests/fake_ninja_for_tests/ 那份假 ninja），它们可读不可改。
+    """
+    return (
+        block("declaration-shape",
+              "the shape of a declaration: a module that declares blocks is several blocks, each with its"
+              " own pid and its own [CASE] rows, while a module that declares nothing is still exactly one"
+              " block; the last case reads the runner's source and pins that it carries no \"module -> block\""
+              " roster. Each of the four makes its own fake repo (shape / shape-module-row / shape-undeclared),"
+              " and the roster case only reads tests/run_all.py and writes nothing. These cases' product paths"
+              " do not intersect and they share no mutable state.",
+              DeclarationShapeTest
+              .test_a_declared_module_runs_one_process_per_block_with_its_own_pid,
+              DeclarationShapeTest.test_the_module_row_carries_the_block_count_and_no_elapsed,
+              DeclarationShapeTest.test_an_undeclared_module_is_still_exactly_one_process,
+              DeclarationShapeTest.test_the_runner_holds_no_roster_of_declaring_modules),
+
+        block("partition-rules",
+              "how the parent validates a partition: one negative control per rule, the two purity seams"
+              " (starting a process / writing a file), and the positive control that reading is not pollution."
+              " Twelve of them make their own fake repo (eleven broken declarations plus one positive control),"
+              " and the thirteenth installs those two seams in-process and makes no repo at all:"
+              " impure-process / impure-write / reads-only / no-function / no-marker / incomplete / overlap /"
+              " phantom / not-a-case / string-roster / no-reason / dup-name. What they share is one process"
+              " (cases that have to share belong in one block; unittest runs them one after another). These"
+              " cases' product paths do not intersect and they share no mutable state.",
+              ParentValidatesThePartitionTest.test_a_declaration_that_starts_a_process_is_red_and_named,
+              ParentValidatesThePartitionTest.test_a_declaration_that_writes_a_file_is_red_and_named,
+              ParentValidatesThePartitionTest
+              .test_the_purity_watch_is_on_the_real_seams_and_not_on_a_convention,
+              ParentValidatesThePartitionTest.test_a_declaration_that_only_reads_is_still_green,
+              ParentValidatesThePartitionTest.test_a_marker_without_a_declaration_function_is_red_and_named,
+              ParentValidatesThePartitionTest.test_a_declaration_function_without_a_marker_is_red_and_named,
+              ParentValidatesThePartitionTest
+              .test_a_partition_that_leaves_a_case_out_is_red_and_names_that_case,
+              ParentValidatesThePartitionTest.test_a_case_in_two_blocks_is_red_and_names_both_blocks,
+              ParentValidatesThePartitionTest
+              .test_a_block_that_names_a_case_which_does_not_exist_is_red_and_named,
+              ParentValidatesThePartitionTest
+              .test_a_block_that_names_something_which_is_not_a_case_at_all_is_red_and_named,
+              ParentValidatesThePartitionTest
+              .test_a_block_that_writes_a_case_name_as_a_string_is_named_not_accepted,
+              ParentValidatesThePartitionTest.test_a_block_without_a_reason_is_red_and_named,
+              ParentValidatesThePartitionTest.test_two_blocks_with_the_same_name_are_red_and_named),
+
+        block("scheduling",
+              "scheduling: the block count is fixed by the declaration and does not follow -j; six blocks"
+              " at -j 2 keep peak concurrency <= -j; -j 1 and -j 4 are line-for-line equivalent once"
+              " normalised; a block runs only its own cases. Each of the four makes its own fake repos"
+              " (schedule-j1 / schedule-j2 / schedule-j8 / concurrency / agree-blocks / only-own). These"
+              " cases' product paths do not intersect and they share no mutable state.",
+              BlocksAreScheduledAsTasksTest
+              .test_the_block_count_is_fixed_by_the_declaration_and_does_not_follow_jobs,
+              BlocksAreScheduledAsTasksTest.test_peak_concurrency_stays_below_jobs_because_blocks_share_one_pool,
+              BlocksAreScheduledAsTasksTest.test_jobs_1_and_jobs_n_agree_after_normalising,
+              BlocksAreScheduledAsTasksTest.test_a_block_runs_only_its_own_cases),
+
+        block("one-block-dies",
+              "a crash and a hang each destroy exactly one block: the cases inside it are named unknown one"
+              " by one and the other blocks finish normally. Each of the two makes its own fake repo"
+              " (block-crash / block-timeout), and the hanging case uses its own worker timeout knob"
+              " ($MMDM_TEST_WORKER_TIMEOUT, which has nothing to do with the block declaration). These cases'"
+              " product paths do not intersect and they share no mutable state.",
+              OneBlockDiesTest
+              .test_a_crash_destroys_only_its_own_block_and_names_every_case_in_it,
+              OneBlockDiesTest.test_a_timeout_destroys_only_its_own_block),
+
+        block("cross-block-budget",
+              "the window cold-start budget is summed across a module's blocks: each fixture renames"
+              " where.exe into the window binary inside its own fake repo's build/, so each block really starts"
+              " one window and the module row carries the sum over the two (inside-budget-blocks with budget 2"
+              " is green / over-budget-blocks with budget 1 voids the whole module). The two fake repos have"
+              " different names, so their product paths do not intersect and they share no mutable state.",
+              BudgetIsSummedAcrossBlocksTest
+              .test_two_blocks_whose_windows_sum_within_the_budget_are_green_and_the_count_is_the_sum,
+              BudgetIsSummedAcrossBlocksTest
+              .test_two_blocks_whose_windows_sum_over_the_budget_void_the_whole_module),
+
+        block("agreement-and-order",
+              "what the parent and the worker think about how many blocks there are and what each holds: drift has to be"
+              " red and named, a block that ran another block's cases has to be named case by case, while the order"
+              " the members are written in is not the contract (three cases pin that half). Each of the six makes its"
+              " own fake repo (drift / wrong-block / steal-cases / order-swapped / order-swapped-all / order-fingerprint)."
+              " These cases' product paths do not intersect and they share no mutable state.",
+              ParentAndWorkerMustAgreeTest
+              .test_a_partition_that_drifts_between_the_parent_and_the_worker_is_red_and_named,
+              ParentAndWorkerMustAgreeTest.test_a_worker_that_reports_another_block_is_named_as_a_mismatch,
+              ParentAndWorkerMustAgreeTest
+              .test_a_worker_that_really_runs_another_blocks_cases_is_named_case_by_case,
+              BlockOrderIsNotTheContractTest.test_members_written_in_the_other_order_are_still_green,
+              BlockOrderIsNotTheContractTest.test_the_set_is_the_contract_so_swapping_every_block_stays_green,
+              BlockOrderIsNotTheContractTest.test_reordering_is_still_accepted_by_the_declaration_itself),
+    )
 
 
 if __name__ == "__main__":
