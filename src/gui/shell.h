@@ -111,6 +111,10 @@ public:
     QString statusbar_message() const;
 
     void set_export_progress_observer(std::function<void(const AppExportProgress&)> observer);
+
+    //   长活唯一的出口：导出期间进度那一格旁边亮起一个「取消」控件，点一下就置会话的取消旗标
+    //   （AppSession::request_export_cancel）。槽里只做这一件事 —— 取消**不是**第二条执行路径。
+    //   判据侧的驱动是 $MMDM_EXPORT_CANCEL_AFTER=<n>：第 n 条进度事件之后按一下那个控件，按一次。
     struct ExportProgressFeedback {
         bool wired = false;             // 回调装上了没有（$MMDM_EXPORT_PROGRESS=off ⇒ false）
         std::string mode;               // "on" / "off" / "throw"（注入；见 .cpp 那一处）
@@ -159,6 +163,8 @@ private:
     std::unique_ptr<ConsolePanel> console_;
     std::unique_ptr<WindowSessionBinding> console_binding_;
     QProgressBar* progress_ = nullptr;
+    QToolButton* progress_cancel_ = nullptr;    // 进度旁边那个「取消」控件（导出期间才亮；点它 = 置会话的取消旗标）
+    int cancel_after_events_ = 0;               // $MMDM_EXPORT_CANCEL_AFTER=<n>：第 n 条进度事件之后按一下它（0 = 没人按）
     std::function<void(const AppExportProgress&)> export_progress_observer_;
     ExportProgressFeedback export_feedback_;
     std::string export_progress_mode_;   // "on"（默认）/ "off" / "throw"（$MMDM_EXPORT_PROGRESS）
