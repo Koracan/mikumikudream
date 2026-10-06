@@ -12,7 +12,8 @@ ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-from test_59_window_wiring import run_probe, run_raw, text_of, steps, one_step  # noqa: E402
+from test_59_window_wiring import run_probe as window_probe, run_raw, text_of, steps, one_step  # noqa: E402
+from test_82_i18n_catalog import read_catalog  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
 from test_63_export_baked_vmd import cli_bake, sha256_of, absolute, CLI_PRODUCT_NAME  # noqa: E402
 import ground_truth as gt  # noqa: E402
@@ -49,8 +50,27 @@ PROGRESS = re.compile(
     r"session_callback_errors=(?P<session_callback_errors>-?\d+) "
     r"session_callback_error='(?P<session_callback_error>.*)'$")
 
-NO_CANCEL_WIDGET = "本票不提供取消"        # 界面文案：语言目录那一格（控件上的那一格）
+# 控件那一格随语言变（目录里一行一种语言），而探针读回来的正是那一格：语言在这里点名，
+# 期望值从 i18n/catalog.tsv 这一份被声明的资产里取 —— 判据不许跟着跑它那台机器的区域走，
+# 也不许手抄一句中文、只因为这台机器的区域恰好是中文才匹配。
+UI_LANGUAGE = "zh"
+NO_CANCEL_KEY = "export.progress.no_cancel"
 NO_CANCEL_OUTCOME = "this work offers NO CANCEL"   # 接口文本：结论那一行
+
+
+def run_probe(*ops, **kwargs):
+    env = dict(kwargs.pop("env", None) or {})
+    env.setdefault("MMDM_UI_LANG", UI_LANGUAGE)
+    return window_probe(*ops, env=env, **kwargs)
+
+
+def catalog_text(key, language=UI_LANGUAGE):
+    table, _rows, _raw = read_catalog()
+    text = table.get((key, language), "")
+    if not text:
+        raise AssertionError("the i18n catalog (i18n/catalog.tsv) has no %s text for %s: the expectation of this "
+                             "criterion has to come from that declared asset" % (language, key))
+    return text
 
 
 def work(name):
@@ -186,7 +206,7 @@ def assert_no_cancel_is_written(test, step, prog, note=""):
     test.assertIn(NO_CANCEL_OUTCOME, step["message"],
                   "the outcome does not state that no cancel is offered: %s\n%s" % (step["raw"], note))
     during = prog["widget_during_text"] if prog["widget_seen"] == "1" else prog["widget_text"]
-    test.assertIn(NO_CANCEL_WIDGET, during,
+    test.assertIn(catalog_text(NO_CANCEL_KEY), during,
                   "the widget (the interface) does not state that no cancel is offered: %s\n%s" % (during, note))
 
 
@@ -263,7 +283,8 @@ class ProgressIsRealTest(unittest.TestCase):
     def test_the_no_cancel_decision_is_written_on_the_interface_and_in_the_outcome(self):
         step = step_of(self.proc)
         assert_no_cancel_is_written(self, step, progress_of(self.proc), note=self.note)
-        print("[T68] cancel: the interface and the outcome both say %r / %r" % (NO_CANCEL_WIDGET, NO_CANCEL_OUTCOME))
+        print("[T68] cancel: the interface and the outcome both say %r / %r"
+              % (catalog_text(NO_CANCEL_KEY), NO_CANCEL_OUTCOME))
 
     def test_the_progress_is_not_a_command(self):
         step = step_of(self.proc)
