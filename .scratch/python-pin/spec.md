@@ -45,6 +45,7 @@ MMDM_PYTHON_ROOT = { value = "${MMDM_PYTHON_ROOT:-{{ tools.python.path }}}", too
 - 默认值的**来源**是 mise 的工具解析（`{{ tools.python.path }}`）—— 不是 shell（`exec`）、不是代码里的推导、也不是 `MISE_*` 变量（实测 mise 一个 `MISE_*` 都不导出）。
 - 值写成 map（`{ value = …, tools = true }`）而不是裸字符串：`tools = true` 是这次改动的**全部机制**，它必须挂在同一个值上。`env._.path` 的 `{ path = … }` 形式是往 PATH 加目录，不是这个用途。
 - **键留在原处**：`tests/test_02_python_pin.py:208-218` 钉着"默认前缀只准声明在 `mise.toml` 的 `[env]`，别处只许读"；它的正则 `^MMDM_PYTHON_ROOT = ` 对新写法仍然匹配（值从裸字符串变 map 不影响），要**有意**补上"默认是推导的、不出现机器路径"。
+- **"声明的默认值"这根针没有了**：`tools/check_portable.py::declared_python_root` 今天去 `mise.toml` 里解析那条声明的默认值，当作"包里不许出现构建机路径"的针之一（`local_needles()`），消费者是 `tests/test_06_portable_package.py:455` 与 `check_portable.py --self-test` 的反证②。新写法下默认值不再是路径 ⇒ 这根针改由**环境**提供（`tools/portable_common.py:424` 已经在收 `$MMDM_PYTHON_ROOT`），并且**不许**在拿不到的时候悄悄少一根针。这是本 spec 唯一一处"改一行会波及全量档"的地方，必须有意处理。
 - **不动** `tools/verify_python_pin.py` 的 `PIN_SERIES`；不动 `cmake/mmdm_python.cmake` 的断言；不换系列。
 - **有意接受的后果**：dev build 烘的 `MMDM_PYTHON_HOME` 与抄到 exe 旁的 `python3*.dll` 跟着换前缀（打包族判据在判这件事，所以验收含一次全量档）。
 - **新的失败模式**（比今天好，但要写明）：工具 python 不在盘上时 mise 在渲染期就报错，而不是回落到一条写死的路径。
