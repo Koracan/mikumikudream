@@ -523,6 +523,8 @@ const std::vector<SessionCommandDecl>& session_command_decls()
         {"redo", "redo", "", "redo one step of the session undo stack"},
         {"window", "window", "",
          "what the window in front of this session shows; refused by name when there is none"},
+        {"screenshot", "screenshot", "path",
+         "write the whole window in front of this session as a PNG: screenshot(path)"},
     };
     return table;
 }

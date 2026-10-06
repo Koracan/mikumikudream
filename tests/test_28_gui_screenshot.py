@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 #   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
+import json
 import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
 import unittest
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -250,6 +253,398 @@ def _rm(path):
 
 def _p(*parts):
     return os.path.join(TMP, *parts)
+
+
+# ============================================================================
+# 会话命令 screenshot：把**用户眼前那个窗口**写成 PNG
+# ============================================================================
+#
+# 判据的两半都在**同一次运行**里读：窗口几何是窗口探针报的，像素是那一张图里的。窗口的布局
+# 变了之后那张图要跟着变 —— 判的是"抓的就是此刻这个窗口"，不是"盘上多了一个文件"。
+
+FIXTURES = os.path.join(ROOT, "assets", "fixtures")
+SESSION_MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
+SESSION_MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
+SESSION_BONES = "4"
+
+PROBE_STEP = re.compile(
+    r"^\[STEP\] window op (?P<index>\d+) (?P<op>.*?) ok=(?P<ok>[01]) status=(?P<status>\S+) "
+    r"action=(?P<action>\S+) command=(?P<command>\S+) log_delta=(?P<log_delta>-?\d+) "
+    r"log_lines=(?P<log_lines>\d+) .*? state=(?P<state>.*?) upload_error=.*? message=(?P<message>.*)$")
+PROBE_INFO = re.compile(
+    r"^\[INFO\] gui window probe: platform=(?P<platform>\S+) window=(?P<width>\d+)x(?P<height>\d+) ")
+STATE_FIELD = re.compile(r"(?P<key>[a-z_]+)=(?P<value>'[^']*'|\S+)")
+#: 「缺窗口」那一句具名拒绝只在 operators/registry.cpp 里写了一次（判据不抄它，只找这一句的标记）。
+MISSING_WINDOW_MARK = "needs a window to run in"
+
+
+def run_window(*ops, **kwargs):
+    """窗口探针跑一串 op —— 真窗口那两臂要的就是**这个**窗口自己的几何，所以走这条入口。"""
+    platform = kwargs.pop("platform", "offscreen")
+    cwd = kwargs.pop("cwd", ROOT)
+    timeout = kwargs.pop("timeout", 900)
+    if kwargs:
+        raise TypeError("run_window got unexpected keyword arguments: %r" % (kwargs,))
+    argv = ["window_probe", "--profile", "none"]
+    for op in ops:
+        argv += ["--op", op]
+    return run_gui(*argv, env={"QT_QPA_PLATFORM": platform}, cwd=cwd, timeout=timeout)
+
+
+#: 控制台那份命名空间是长活的，所以 import 只来一次（与那两条 console op 是同一份身份）。
+CONSOLE_IMPORT = "console:import mmdm"
+
+
+def session_shot_op(name):
+    """把会话命令交给窗口里那个控制台 —— 它就是那个执行器，会话命令只有这一个入口。"""
+    return "console:mmdm.session.screenshot(%r)" % name
+
+
+def probe_window(proc):
+    for line in (proc.stdout or "").splitlines():
+        match = PROBE_INFO.match(line.strip())
+        if match:
+            return match.groupdict()
+    return None
+
+
+def step_rows(proc):
+    rows = []
+    for line in (proc.stdout or "").splitlines():
+        match = PROBE_STEP.match(line.strip())
+        if match:
+            fields = match.groupdict()
+            fields["state_fields"] = {m.group("key"): m.group("value").strip("'")
+                                      for m in STATE_FIELD.finditer(fields["state"])}
+            rows.append(fields)
+    return rows
+
+
+def session_rows(proc):
+    """控制台上那几条**会话命令**的读数（import 那一条不是会话命令）。"""
+    return [row for row in step_rows(proc)
+            if row["op"].startswith("console:") and "screenshot" in row["op"]]
+
+
+def session_responses(proc):
+    """每一条会话命令拿到的响应（= 它返回的那个 JSON 文本），按 op 的顺序。"""
+    out = []
+    for row in session_rows(proc):
+        found = re.search(r"\{.*\}", row["message"])
+        if found is not None:
+            out.append(json.loads(found.group(0)))
+    return out
+
+
+def png_pixels(path):
+    """整张 PNG 的像素（IHDR / IDAT + 反过滤）：判内容时才需要它，所以只在那一处解。"""
+    with open(path, "rb") as handle:
+        data = handle.read()
+    if data[:8] != PNG_MAGIC:
+        raise AssertionError("%s is not a PNG (first 8 bytes = %r)" % (path, data[:8]))
+    cursor = 8
+    idat = bytearray()
+    width = height = depth = color = -1
+    while cursor + 8 <= len(data):
+        length, kind = struct.unpack(">I4s", data[cursor:cursor + 8])
+        body = data[cursor + 8:cursor + 8 + length]
+        if kind == b"IHDR":
+            width, height, depth, color = struct.unpack(">IIBB", body[:10])
+        elif kind == b"IDAT":
+            idat += body
+        elif kind == b"IEND":
+            break
+        cursor += 12 + length
+    channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}.get(color)
+    if channels is None:
+        raise AssertionError("%s: the IHDR color_type=%d is not one this reader knows" % (path, color))
+    if depth != 8:
+        raise AssertionError("%s: the IHDR bit depth=%d is not 8" % (path, depth))
+    raw = zlib.decompress(bytes(idat))
+    stride = width * channels
+    pixels = bytearray()
+    previous = bytearray(stride)
+    at = 0
+    for _row in range(height):
+        kind = raw[at]
+        at += 1
+        line = bytearray(raw[at:at + stride])
+        at += stride
+        if kind == 1:
+            for i in range(channels, stride):
+                line[i] = (line[i] + line[i - channels]) & 0xFF
+        elif kind == 2:
+            for i in range(stride):
+                line[i] = (line[i] + previous[i]) & 0xFF
+        elif kind == 3:
+            for i in range(stride):
+                left = line[i - channels] if i >= channels else 0
+                line[i] = (line[i] + ((left + previous[i]) >> 1)) & 0xFF
+        elif kind == 4:
+            for i in range(stride):
+                left = line[i - channels] if i >= channels else 0
+                above = previous[i]
+                corner = previous[i - channels] if i >= channels else 0
+                guess = left + above - corner
+                pa, pb, pc = abs(guess - left), abs(guess - above), abs(guess - corner)
+                pick = left if (pa <= pb and pa <= pc) else (above if pb <= pc else corner)
+                line[i] = (line[i] + pick) & 0xFF
+        elif kind != 0:
+            raise AssertionError("%s: the scanline filter %d is not a legal PNG value" % (path, kind))
+        pixels += line
+        previous = line
+    return (width, height, channels, bytes(pixels))
+
+
+def picture_diff(first, second, step=3):
+    """两张图的差异：返回 (不同的像素占抽样的多少, 第一张图抽样到的颜色数)。
+
+    抽样（每 3 个像素取一个）是因为判的是"变没变、变在哪儿"，不是逐位相等；整张图的颜色数是
+    "这一张到底是不是一片空白"那件事的读数（一片空白 = 1 种颜色）。
+    """
+    width, height, channels, left = first
+    width2, height2, channels2, right = second
+    if (width, height, channels) != (width2, height2, channels2):
+        raise AssertionError("the two pictures are not even the same size: %dx%d vs %dx%d"
+                             % (width, height, width2, height2))
+    colors = set()
+    sampled = 0
+    changed = 0
+    for y in range(0, height, step):
+        row = y * width * channels
+        for x in range(0, width, step):
+            at = row + x * channels
+            colors.add(left[at:at + 3])
+            sampled += 1
+            if left[at:at + channels] != right[at:at + channels]:
+                changed += 1
+    return (float(changed) / float(sampled) if sampled else 0.0, len(colors))
+
+
+def normalization_problems(answer, window):
+    """「抓到的像素被归一化过没有」这一格与**同一次运行**里的两个尺寸读数对不对得上（空 = 一致）。
+
+    纯函数：同一条比较因此可以在两个方向、两种屏上各判一次（这条判据不空转，也不只判这一台机器）。
+    三个读数里有两个在响应里（产品那一对 = PNG 自己的尺寸，grab 那一对 = 取图交出来的原生像素），
+    窗口几何是探针在同一次运行里报的那一对 —— 于是"归一化过"这件事有得对账：
+    归一化 ⟺ grab 的那一对 != 窗口的那一对。
+    """
+    problems = []
+    for field in ("window_width", "window_height", "grab_width", "grab_height", "normalized"):
+        if field not in answer:
+            problems.append("the response carries no %s: %r" % (field, answer))
+    if problems:
+        return problems
+    reported_window = (answer["window_width"], answer["window_height"])
+    if reported_window != window:
+        problems.append("the response reports the window as %r while this run's window is %r"
+                        % (reported_window, window))
+    product = (answer["width"], answer["height"])
+    if product != window:
+        problems.append("the product is %r while the window is %r (the picture is not the window's own size)"
+                        % (product, window))
+    grab = (answer["grab_width"], answer["grab_height"])
+    normalized = answer["normalized"]
+    if not isinstance(normalized, bool):
+        problems.append("the normalisation reading is not a yes/no: %r" % (normalized,))
+    elif normalized != (grab != window):
+        problems.append("normalized=%r while grab() handed over %r and the window is %r"
+                        % (normalized, grab, window))
+    elif normalized and grab == product:
+        problems.append("normalized=true yet the pixels grab() handed over are already the product's size %r"
+                        % (grab,))
+    elif not normalized and grab != product:
+        problems.append("normalized=false yet grab() handed over %r while the product is %r" % (grab, product))
+    return problems
+
+
+class SessionScreenshotTest(unittest.TestCase):
+    """真窗口那一臂：整个窗口写成 PNG，尺寸与内容都要与**这一次运行**里那个窗口对得上。
+
+    内容那一半是两个时刻：面板先亮着截一张，View 菜单把面板关掉再截一张 —— 窗口的布局真的变了，
+    图必须跟着变（一张空壳、一张别处的图、一张过期的缓存都不会跟着变）。
+    """
+
+    PANELS_ON = "session-shot-panels-on.png"
+    PANELS_OFF = "session-shot-panels-off.png"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.workdir = _p("caller-path")
+        shutil.rmtree(cls.workdir, ignore_errors=True)
+        os.makedirs(cls.workdir)
+        cls.proc = run_window("open-model:" + SESSION_MODEL, "open-motion:" + SESSION_MOTION,
+                              CONSOLE_IMPORT, session_shot_op(cls.PANELS_ON),
+                              "trigger:mmdm_action_view_panels",
+                              session_shot_op(cls.PANELS_OFF),
+                              platform="windows", cwd=cls.workdir)
+        cls.blob = text_of(cls.proc)
+        cls.info = probe_window(cls.proc)
+        cls.responses = session_responses(cls.proc)
+        cls.pictures = {name: png_pixels(os.path.join(cls.workdir, name))
+                        for name in (cls.PANELS_ON, cls.PANELS_OFF)}
+
+    def answers(self):
+        self.assertEqual(len(self.responses), 2,
+                         "the two console ops did not both answer (each one is a session command):\n%s"
+                         % self.blob)
+        return list(zip((self.PANELS_ON, self.PANELS_OFF), self.responses))
+
+    def test_the_real_window_run_is_green_and_both_products_landed(self):
+        self.assertEqual(self.proc.returncode, 0, self.blob)
+        self.assertIsNotNone(self.info, "the probe reported no window geometry:\n%s" % self.blob)
+        self.assertEqual(self.info["platform"], "windows",
+                         "this arm has to be a real window (offscreen is an empty shell): %s" % self.blob)
+        for name in (self.PANELS_ON, self.PANELS_OFF):
+            self.assertTrue(os.path.isfile(os.path.join(self.workdir, name)),
+                            "%s is not on disk:\n%s" % (name, self.blob))
+
+    def test_the_response_names_path_bytes_sha256_and_dimensions(self):
+        for name, answer in self.answers():
+            path = os.path.join(self.workdir, name)
+            with self.subTest(shot=name):
+                for field in ("path", "bytes", "sha256", "width", "height"):
+                    self.assertIn(field, answer,
+                                  "the response of %s carries no %s: %r" % (name, field, answer))
+                self.assertEqual(answer["bytes"], os.path.getsize(path),
+                                 "the byte count in the response is not the file's: %r" % (answer,))
+                self.assertEqual(answer["sha256"], sha256_of(path),
+                                 "the sha256 in the response is not the file's: %r" % (answer,))
+                width, height, _depth, _color = png_ihdr(path)
+                self.assertEqual((answer["width"], answer["height"]), (width, height),
+                                 "the dimensions in the response are not the PNG's: %r" % (answer,))
+
+    def test_the_png_is_the_window_of_the_same_run(self):
+        """窗口几何与 PNG 一起读：探针报的那个窗口尺寸就是这张图的尺寸。"""
+        window = (int(self.info["width"]), int(self.info["height"]))
+        for name, answer in self.answers():
+            with self.subTest(shot=name):
+                self.assertEqual(png_ihdr(os.path.join(self.workdir, name))[:2], window,
+                                 "the picture is not the window this run reports (%r): %s" % (window, name))
+                self.assertEqual((answer["width"], answer["height"]), window, answer)
+                self.assertEqual((self.pictures[name][0], self.pictures[name][1]), window)
+
+    def test_the_response_carries_no_camera_parameters(self):
+        """这条命令回报的是产物（路径 / 字节数 / sha256 / 尺寸），不带相机参数。
+
+        正常顺序是先把相机调好再截图；把"当时那台相机"塞进响应里是另一件事，票面点名排除了它。
+        """
+        forbidden = ("camera", "yaw", "pitch", "distance", "pivot", "fov", "aspect", "near", "far")
+        for name, answer in self.answers():
+            with self.subTest(shot=name):
+                for field in answer:
+                    self.assertFalse(any(word in str(field).lower() for word in forbidden),
+                                     "%s: the response carries a camera reading (%r): %r"
+                                     % (name, field, answer))
+
+    def test_the_response_says_whether_the_pixels_were_normalised(self):
+        """缩放说出来了：那一格必须与同一次运行里的两个尺寸读数一致。
+
+        这条判据在**两种屏**上都成立（100% 的屏上 grab 的那一对就等于窗口的那一对；缩放的屏
+        上它就更大），所以它不是"这一台机器之外一律红"，也不是跳过 —— 另一臂由下面那条控制组判。
+        """
+        window = (int(self.info["width"]), int(self.info["height"]))
+        problems = []
+        for name, answer in self.answers():
+            problems += ["%s: %s" % (name, piece) for piece in normalization_problems(answer, window)]
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_the_normalisation_reading_names_the_arm_and_tells_the_two_apart(self):
+        """这一台机器走了哪一臂要说出来；并且这条比较**两个方向**都判得出来。
+
+        125% 缩放的屏走"归一化过"那一臂（grab() 给的原生像素比窗口大），100% 的屏走另一臂；
+        所以控制组自己造两个方向的自洽读数（都必须是绿的）与两个方向的说反（都必须点名）——
+        这条控制组因此在这一台机器上判的是"判据判得动"，而不是"这台机器是 125%"。
+        """
+        window = (int(self.info["width"]), int(self.info["height"]))
+        answer = self.answers()[0][1]
+        self.assertEqual(normalization_problems(answer, window), [])
+        arm = "the resampled arm" if answer["normalized"] else "the native arm (no resampling)"
+        print("  [ARMS] session.screenshot on this display: grab() handed over %dx%d, the window is %dx%d"
+              " => %s" % (answer["grab_width"], answer["grab_height"], window[0], window[1], arm))
+
+        larger = (window[0] * 2, window[1] * 2)
+        for where, grab, flag in (("a 100-percent display (grab == window)", window, False),
+                                  ("a scaled display (grab > window)", larger, True)):
+            reading = dict(answer)
+            reading["grab_width"], reading["grab_height"] = grab
+            reading["normalized"] = flag
+            self.assertEqual(normalization_problems(reading, window), [],
+                             "%s is a self-consistent reading and the criterion is red => it pins one machine,"
+                             " not the fact" % where)
+        for where, grab, flag in (("grab == window", window, True),
+                                  ("grab > window", larger, False)):
+            reading = dict(answer)
+            reading["grab_width"], reading["grab_height"] = grab
+            reading["normalized"] = flag
+            self.assertTrue(normalization_problems(reading, window),
+                            "%s with normalized=%r is a contradiction and the criterion is green => it spins"
+                            " on nothing" % (where, flag))
+
+    def test_the_picture_follows_the_window_at_that_moment(self):
+        """同一个窗口的两个时刻：面板关掉之后，图里那片地方必须真的变了。"""
+        ratio, colors = picture_diff(self.pictures[self.PANELS_ON], self.pictures[self.PANELS_OFF])
+        self.assertGreaterEqual(colors, 2,
+                                "the picture has exactly one colour => it is a fill, not a window")
+        self.assertGreater(ratio, 0.05,
+                           "the panels were toggled off and only %.1f%% of the picture changed => the pixels"
+                           " are not the window that is really in front of the user" % (ratio * 100.0))
+
+    def test_the_path_is_the_callers_own(self):
+        """调用方给的那个相对路径就是落点：相对就是相对，不落进别处、也不多写东西。"""
+        for name, answer in self.answers():
+            with self.subTest(shot=name):
+                self.assertEqual(answer["path"], name,
+                                 "the response did not echo the caller's path verbatim: %r" % (answer,))
+                self.assertFalse(os.path.exists(os.path.join(ROOT, name)),
+                                 "a relative path was resolved somewhere else than the caller's"
+                                 " working directory (%s)" % name)
+        self.assertEqual(sorted(os.listdir(self.workdir)), sorted([self.PANELS_ON, self.PANELS_OFF]),
+                         "the command wrote something next to the product it was asked for")
+
+
+class SessionScreenshotWithoutAWindowTest(unittest.TestCase):
+    """没有真窗口（只有无头空壳）⇒ 按缺窗口**具名拒绝**、什么都没做、盘上不留半个文件。"""
+
+    NAME = "must-not-exist-headless.png"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.workdir = _p("no-window")
+        shutil.rmtree(cls.workdir, ignore_errors=True)
+        os.makedirs(cls.workdir)
+        cls.proc = run_window("open-model:" + SESSION_MODEL, "open-motion:" + SESSION_MOTION,
+                              CONSOLE_IMPORT, session_shot_op(cls.NAME),
+                              platform="offscreen", cwd=cls.workdir)
+        cls.blob = text_of(cls.proc)
+        cls.rows = session_rows(cls.proc)
+        cls.row = cls.rows[-1] if cls.rows else None
+
+    def test_this_arm_really_is_the_headless_shell(self):
+        info = probe_window(self.proc)
+        self.assertIsNotNone(info, "the probe reported no window geometry:\n%s" % self.blob)
+        self.assertEqual(info["platform"], "offscreen", self.blob)
+
+    def test_the_missing_window_is_refused_by_name(self):
+        self.assertIsNotNone(self.row, "the console op left no reading:\n%s" % self.blob)
+        self.assertEqual(self.row["status"], "refused",
+                         "asking for the window headless is not a refusal:\n%s" % self.blob)
+        self.assertIn(MISSING_WINDOW_MARK, self.row["message"],
+                      "the refusal does not name what is missing: %s" % self.row["message"])
+
+    def test_nothing_was_done_and_no_half_file_is_left(self):
+        #   拒绝 = 什么都没做：命令日志只多了那**一行**账（控制台这一次执行不是会话命令），
+        #   会话没被动过，盘上一个字节都没有。
+        self.assertIsNotNone(self.row, self.blob)
+        self.assertEqual(self.row["log_delta"], "1",
+                         "the refusal touched the session command log: %s" % self.blob)
+        self.assertEqual(self.row["state_fields"].get("has_session"), "1", self.blob)
+        for field, value in (("frame", "0"), ("undo_depth", "0"), ("undo_cursor", "0"),
+                             ("selected_bone", "-1"), ("bones", SESSION_BONES)):
+            self.assertEqual(self.row["state_fields"].get(field), value,
+                             "the refusal changed the session's %s: %s" % (field, self.blob))
+        self.assertEqual(os.listdir(self.workdir), [],
+                         "the refusal left something on disk: %r" % (os.listdir(self.workdir),))
 
 
 class ScreenshotInterfaceTest(unittest.TestCase):

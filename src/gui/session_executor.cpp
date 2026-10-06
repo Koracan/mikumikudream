@@ -1,9 +1,12 @@
 #include "gui/session_executor.h"
 
+#include "gui/screenshot.h"
 #include "gui/shell.h"
 
+#include <QtCore/QString>
 #include <QtGui/QGuiApplication>
 #include <QtWidgets/QMainWindow>
+#include <QtWidgets/QWidget>
 
 #include <cstdlib>
 #include <string>
@@ -157,6 +160,64 @@ std::string fold_line(const std::string& text)
         if (c == '\n' || c == '\r') c = ' ';
     }
     return out;
+}
+
+//   「把眼前这个窗口写成 PNG」那条会话命令。抓取只有一份实现（gui/screenshot.cpp 的
+//   capture_screenshot）；这里只把请求拼出来，再把那几个读数变成响应的字段 —— 与 window 那条
+//   一样，逐次读数搭在返回的 JSON 上（脚本与端口读的就是这一个）。
+mmdm::SessionCommandResult capture_the_window(QWidget& window, const std::string& path,
+                                              const std::string& surface)
+{
+    if (path.empty()) {
+        return refused("session.screenshot needs path: a .png file to write the window into "
+                       "(an empty path writes nothing); nothing was done");
+    }
+    mmdm::gui::ScreenshotRequest request;
+    request.path = QString::fromStdString(path);
+    request.label = QString::fromUtf8("session.screenshot");
+    //   整个窗口、它自己那一对几何：这条命令没有尺寸参数 ⇒ 不缩放、也不封顶。
+    request.width = window.width();
+    request.height = window.height();
+    const mmdm::gui::ScreenshotOutcome shot = mmdm::gui::capture_screenshot(window, request);
+    if (!shot.ok) {
+        //   capture_screenshot 那一行**已经是**一份点名（哪一处 / 哪条路径 / 什么原因）：会话命令
+        //   读的是同一份诊断，只是不带入口那个 [FAIL] 标记，并接上"什么都没做"（半成品已丢掉）。
+        std::string why = shot.failure.toStdString();
+        const std::string marker = "[FAIL] ";
+        if (why.compare(0, marker.size(), marker) == 0) why.erase(0, marker.size());
+        return refused(why + "; nothing was done");
+    }
+    const long long bytes = static_cast<long long>(shot.bytes);
+    const std::string size = std::to_string(shot.width) + "x" + std::to_string(shot.height);
+    const std::string grab = std::to_string(shot.grab_width) + "x" + std::to_string(shot.grab_height);
+    mmdm::SessionCommandResult result;
+    result.exit_code = mmdm::exit_code_judged(true);
+    //   path **原样**回显（相对路径就是相对路径）—— 与这一族里另外几条写文件的命令同一种形状。
+    //   屏幕的像素比（缩放的显示）上 grab() 交出来的比窗口自己的那一对大，这里**说出来**：
+    //   不然调用方分不清"这就是窗口自己那么大"与"抓到的像素被缩到了这么大"。
+    result.text = "session.screenshot: the whole window in front of this session is written to " + path +
+                  " (" + std::to_string(bytes) + " bytes, sha256 " + shot.sha256.toStdString() + ", " + size +
+                  (shot.normalized
+                       ? "; the pixels grab() handed over are " + grab +
+                             " and were resampled to this window's own size (normalized=true)"
+                       : "; the pixels grab() handed over are already this window's own size"
+                         " (normalized=false)") +
+                  ")";
+    result.state_json = std::string("{\"surface\":") + json::quote(surface) +
+                        ",\"has_window\":true,\"path\":" + json::quote(path) +
+                        ",\"bytes\":" + json::integer(bytes) +
+                        ",\"sha256\":" + json::quote(shot.sha256.toStdString()) +
+                        // 产品（PNG）自己的那一对 = 这一次抓取请求的那一对。
+                        ",\"width\":" + json::integer(shot.width) +
+                        ",\"height\":" + json::integer(shot.height) +
+                        // 取图那一刻窗口的几何（= 请求的那一对）。
+                        ",\"window_width\":" + json::integer(request.width) +
+                        ",\"window_height\":" + json::integer(request.height) +
+                        // grab() 交出来的**原生**像素，与"它有没有被归一化"这一格。
+                        ",\"grab_width\":" + json::integer(shot.grab_width) +
+                        ",\"grab_height\":" + json::integer(shot.grab_height) +
+                        ",\"normalized\":" + (shot.normalized ? "true" : "false") + "}";
+    return result;
 }
 
 }  // namespace
@@ -345,6 +406,14 @@ mmdm::SessionCommandResult WindowSessionBinding::run(
                            ",\"height\":" + json::integer(window_->height()) +
                            ",\"uploads\":" + json::integer(static_cast<long long>(ledger.uploads)) + "}";
         return result;
+    }
+    if (command == "screenshot") {
+        //   参数形状与其余会话命令在**同一处**校验（声明表）；「眼前有没有一个真窗口」是一个
+        //   事实：没有就是具名拒绝（什么都没做、盘上不留半个文件），而不是一张空壳的照片。
+        const Collected args = collect(command, positional, named);
+        if (!args.ok) return refused(args.problem);
+        if (!has_window()) return refused(refuse_missing_window(command));
+        return capture_the_window(*window_, args.at(0), surface_);
     }
     return run_session_command(*session_, command, positional, named, has_window());
 }
