@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SELF-TEST-MODULE: tests/run_all.py -- the block mechanism (ADR-0027) and its adversarial half
 """块声明与分块调度：声明的形状、父进程的校验、逐块的调度、账、以及它的九条反证。
 
 **缝**：假仓库 + 真 runner（tests/run_all_harness.py 那一套）。这一族全部落在这里 ——

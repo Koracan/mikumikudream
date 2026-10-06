@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SELF-TEST-MODULE: tests/run_all.py -- the PERF channel
 """PERF 通道与它的第一个生产者：**超目标时长的块**（票 06）。
 
 这条通道是**提示**，不是判据：它不改退出码、不改判决、不改冷启预算，也没有任何模块能静音。

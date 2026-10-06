@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SELF-TEST-MODULE: tests/run_all.py -- the tier registry and the scope it reports
 import os
 import re
 import subprocess
@@ -21,8 +22,8 @@ HEAVY_ENTRY = ("FULL_TIER_ONLY = {}", 'FULL_TIER_ONLY = {\n'
 
 #: 假档注入：把 TIER_FULL 那一整行换成它自己 + 一条假档行（假仓库夹具往 TIER_SCOPE 里插一个假档
 #: 就靠替换这一整行）。假档行形如判据钉的那样：一张具名表 + 一条命令。
-FAKE_TIER_ENTRY = ("    (TIER_FULL, (FULL_TIER_ONLY,), FULL_TIER_HINT),",
-                   "    (TIER_FULL, (FULL_TIER_ONLY,), FULL_TIER_HINT),\n"
+FAKE_TIER_ENTRY = ("    (TIER_FULL, (REST_GROUP, FULL_TIER_ONLY), FULL_TIER_HINT),",
+                   "    (TIER_FULL, (REST_GROUP, FULL_TIER_ONLY), FULL_TIER_HINT),\n"
                    "    ('fake', ({'test_zzz_fake': 'the fixture put it in a fake tier'},),"
                    " 'mise run test --tier fake'),")
 

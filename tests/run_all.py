@@ -549,17 +549,6 @@ FULL_TIER_ONLY = {
     "test_70_atomic_bake_products": "atomic write of bake products: it needs one real bake (including the mid-way failure path) before it can judge anything",
     "test_86_deterministic_relink": "really link the same target twice: a cold build of the probe + a relink after deleting only the exe (each one contains a full"
         " link.exe, minutes each); the cheap half of the shape is in test_85_link_determinism_flag.py",
-    # ---- 构建/测试入口自己（判的是工具链，不是产品）----------------------------------------
-    "test_tools_mise_build": "the build entry point's own contract: really run that entry point on a fake repo (one configure failure path and one build failure path), "
-        "it judges the build system; build-system changes are deliberate and low frequency, so they do not belong in the default pre-commit action",
-    "test_tools_mise_test": "the test entry point and its tier orchestration: likewise really run the whole run on a fake repo, judging the runner's orchestration and its self-reported scope",
-    "test_run_all_stale_guard": "the stale-binary guard: it has to walk the build graph (ninja -t inputs + -t deps, thousands of nodes) before it can judge anything",
-    "test_run_all_tiers": "the tier registry and the scope it reports: same family as the stale guard, it judges the runner's own registry",
-    "test_run_all_parallel": "parallelism does not change the verdicts: the same batch of cases has to really run twice (j=1 and j=N) and be compared case by case before anything can be compared",
-    "test_run_all_blocks": "the block mechanism's adversarial half: 31 criteria that each really run the whole runner on a fake repo (bad declarations, drift, crash / timeout inside one block, cross-block budget),"
-        " and it is the module that pays for them -- measured at -j 8 on 2026-10-05, this one module held the critical path: with it in the fast tier the run was 188.2 s / 189.6 s, with it moved out 152.2 s / 150.9 s"
-        " (tail loss above the 8-slot packing floor 45 s -> 13 s). The happy path of the same mechanism stays judged in the fast tier by the modules that really declare blocks (test_87_gui_entries: four [BLOCK] rows + its cold-start budget),"
-        " and the [BLOCK] / [MODULE] shape criteria stay in test_run_all_result_file.py, so this family's default-tier coverage is the same shape as test_run_all_parallel's",
     # ---- 便携包（发布时才有意义）----------------------------------------------------------
     "test_03_qt_whitelist": "reconciles the Qt files in the package against the windeployqt candidates: the evidence is the packaged artifact, which only matters at release time",
     "test_04_crt_app_local": "the package may hold exactly one vcruntime: the evidence is the packaged artifact, same family as the one above",
@@ -581,6 +570,50 @@ FULL_TIER_ONLY = {
         "the evidence is the **packaged artifact**, so it goes into the full tier together with the other packaging criteria",
 }
 
+#: 自检档**只收集**的模块：模块名 -> 它判什么 + 为什么贵。被测对象是测试/构建入口机器本身
+#: （runner、mise 入口点），不是产品；它们**既不进快档也不进全量档**（三档集合并集恰好覆盖
+#: tests/test_*.py，双向判）。每条的模块真实存在、理由非空由 registry_problems() 钉住
+#: （它跟着 TIER_SCOPE 走，本表进了 TIER_SCOPE 就自动被覆盖）；「哪些模块算自检」另由模块
+#: 源码里那句 SELF-TEST-MODULE: 标记自报，与本表**双向**判（漏登记 / 多登记 / 被测入口为空
+#: 都红并点名，见 self_test_registry_problems()）。
+SELF_TEST_ONLY = {
+    "test_run_all_blocks": "tests/run_all.py's own block mechanism: the adversarial half of ADR-0027 -- 31 criteria that each really run the"
+        " whole runner on a fake repo (bad declarations, drift, crash / timeout inside one block, cross-block budget); measured at -j 8 on"
+        " 2026-10-05 it held the critical path (188.2 s / 189.6 s with it in the fast tier vs 152.2 s / 150.9 s without). The happy path"
+        " stays judged in the fast tier by the modules that really declare blocks",
+    "test_run_all_cold_start_budget": "tests/run_all.py's window cold-start budget: the count is really counted in the worker (on the"
+        " subprocess.Popen seam) and compared against the table, so judging it needs real window processes (mmdm_gui.exe) launched and"
+        " counted -- and the budget table itself is two-way judged",
+    "test_run_all_foreign_binary": "tests/run_all.py's foreign-binary watch: a module that executes a binary which is not a target of this"
+        " configuration has its verdict voided, so judging it needs a leftover exe from another configuration and real runs that execute it",
+    "test_run_all_lock": "tests/run_all.py's whole-run lock: two whole runs in one checkout share build/test-tmp/<module>/, so judging the"
+        " lock needs a second whole run started (and not finished) in the same checkout",
+    "test_run_all_parallel": "tests/run_all.py's parallelism: the same batch of cases has to really run twice (j=1 and j=N) and be compared"
+        " case by case before anything can be compared",
+    "test_run_all_perf": "tests/run_all.py's PERF channel: blocks over the target duration are only recorded when they really exceed it, so"
+        " judging the channel needs blocks that really run long (the target is overridable by an env knob so the criterion does not have to"
+        " sleep for real)",
+    "test_run_all_prestage": "tests/run_all.py's shared packaging prestage: the package is built exactly once and the consumers only read it,"
+        " so judging it needs a real pack (mise run pack, minutes)",
+    "test_run_all_result_file": "tests/run_all.py's result file shape: one line per case with a stable prefix and a really measured elapsed,"
+        " plus a machine-readable twin from the same recorder -- each criterion really runs the whole runner on a fake repo and reads the"
+        " file it wrote",
+    "test_run_all_skip_path": "tests/run_all.py's skip contract: a missing thing has to skip loudly with every path it searched and the"
+        " fetch-back command, so judging it needs a real checkout with a missing portable build (and a nested runner in the same checkout"
+        " for the skip-path family)",
+    "test_run_all_stale_guard": "tests/run_all.py's stale-binary guard: it has to walk the build graph (ninja -t inputs + -t deps, thousands"
+        " of nodes) before it can judge anything",
+    "test_run_all_tiers": "tests/run_all.py's own tier registry and the scope it reports: same family as the stale guard -- it really runs"
+        " the whole runner on fake repos and on the real one (--list), and the registry is two-way judged against the markers in the module"
+        " sources",
+    "test_tools_mise_build": "mise run build's own contract: really run that entry point on a fake repo (one configure failure path and one"
+        " build failure path); build-system changes are deliberate and low frequency, so they do not belong in the default pre-commit action",
+    "test_tools_mise_test": "mise run test's own contract and its tier orchestration: really run the whole run on a fake repo, judging the"
+        " runner's orchestration and its self-reported scope",
+    "test_71_environment_boundary": "tests/run_all.py's worker environment boundary: a case that changes the environment must restore it, so"
+        " judging it needs real runs that change the environment inside a worker and the boundary check that catches it",
+}
+
 #: 需要打包产物的模块：整跑开始时打一次包，之后这些模块只读它（名单与 tests/ 下的调用点要对得上）。
 PACKAGE_STAGE_CONSUMERS = {
     "test_03_qt_whitelist": "it reconciles the Qt files in the package against the windeployqt candidates",
@@ -597,20 +630,29 @@ PACKAGE_STAGE_CONSUMERS = {
 
 TIER_FAST = "fast"
 TIER_FULL = "full"
+TIER_SELF = "self-test"
 
 #: 「怎么跑到它」那一句里的命令（**唯一一份**；文档与判据引用的就是这几条）。
 FAST_TIER_HINT = "mise run test"
 FULL_TIER_HINT = "mise run test --tier full"
+SELF_TIER_HINT = "mise run test --tier self-test"
 
 #: 档的**声明**（唯一一份）。顺序 = 射程自报的顺序（fast → full → self-test）。
-#: 每一项 = (档名, 这一档**额外**收集的移出表（表对象本身，不是表名字符串）, 跑到它的命令)。
-#: 「不属于任何一张具名表里的模块」是每一档都收集的那些（快档只收集它们）。
+#: 每一项 = (档名, 这一档收集的**组**（组是表对象本身，不是表名字符串；REST_GROUP 是那个例外）, 跑到它的命令)。
+#: REST_GROUP = 「不属于**任何**一张具名表里的那些模块」——只有写在某一档的组表里，那一档才收它们。
+#: 三档因此是：快档 = rest、全量档 = rest + 重的、自检档 = 自检那一张表（**不收 rest**）。
 #: 每一项写成**一行完整字面量**：假仓库夹具往这张表里插一个假档就靠替换这一整行（见判据）。
+REST_GROUP = "rest"
 TIER_SCOPE = (
-    (TIER_FAST, (), FAST_TIER_HINT),
-    (TIER_FULL, (FULL_TIER_ONLY,), FULL_TIER_HINT),
+    (TIER_FAST, (REST_GROUP,), FAST_TIER_HINT),
+    (TIER_FULL, (REST_GROUP, FULL_TIER_ONLY), FULL_TIER_HINT),
+    (TIER_SELF, (SELF_TEST_ONLY,), SELF_TIER_HINT),
 )
 TIERS = tuple(name for name, _tables, _hint in TIER_SCOPE)
+
+#: 默认 pattern：用户没给 --pattern 时收集集由档位决定；显式写出这个串会被拒（见 whole_run
+#: 开头那句判词，与入口点 mise-tasks/test.py 的 DEFAULT_PATTERN 两边不漂由判据钉住）。
+DEFAULT_PATTERN = "test_*.py"
 
 DEFAULT_JOBS_CAP = 8
 WORKER_TIMEOUT_ENV = "MMDM_TEST_WORKER_TIMEOUT"
@@ -714,6 +756,12 @@ WINDOW_MODULE_MARK = "WINDOW-MODULE:"
 #: 两半都能被判（见 declaration_scan 与 partition_problems）。
 BLOCK_MODULE_MARK = "BLOCK-MODULE:"
 
+#: 模块源码里那一句「本模块判的是测试/构建入口机器本身」的标记（注释形式，与上面两句同族）。
+#: 形状：`# SELF-TEST-MODULE: <被测入口> -- <它判哪一面>`，被测入口是 tests/run_all.py /
+#: mise run test / mise run build 三者之一。它与 SELF_TEST_ONLY 那张表**双向**判
+#: （漏登记 / 多登记 / 被测入口为空都红并点名，见 self_test_registry_problems()）。
+SELF_TEST_MODULE_MARK = "SELF-TEST-MODULE:"
+
 #: 声明函数的约定名字（marker 指向它）。约定名是「有函数没 marker」那一半能被判的前提。
 BLOCK_PLAN_FUNCTION = "block_partition"
 
@@ -784,6 +832,96 @@ def declared_window_modules():
     return found
 
 
+def self_test_marker_comment_line(text):
+    """那一句 SELF-TEST-MODULE: marker 在不在**注释**里 —— 与 marker_comment_line 同族。
+
+    先按子串预筛再 tokenize：正文里出现 "SELF-TEST-MODULE:" 这个**字符串**（判据自己就有一份，
+    夹具与文档里也有）不算 marker。marker 的形状就是一句注释，所以只有 COMMENT token 算数 ——
+    用 grep 的话，一份**谈论**这套声明的模块会被当成自检模块，判据把自己判红了。
+    """
+    import io as _io
+    import tokenize
+    if SELF_TEST_MODULE_MARK not in text:
+        return None
+    try:
+        tokens = list(tokenize.generate_tokens(_io.StringIO(text).readline))
+    except (tokenize.TokenError, IndentationError, SyntaxError):
+        return None
+    for token in tokens:
+        if token.type == tokenize.COMMENT and SELF_TEST_MODULE_MARK in token.string:
+            return token.string.strip()
+    return None
+
+
+def self_test_marker_entry(text):
+    """那一句 marker 里的**被测入口**（`--` 前面那一段）；没有 marker => None。"""
+    comment = self_test_marker_comment_line(text)
+    if comment is None:
+        return None
+    body = comment.split(SELF_TEST_MODULE_MARK, 1)[1].strip()
+    return body.split("--", 1)[0].strip()
+
+
+def declared_self_test_modules():
+    """哪些模块源码里写了 SELF-TEST-MODULE: 那一句标记（读的是**注释** token，不猜）。
+
+    这份名单是 SELF_TEST_ONLY 那张表的**反向那一半**：某个模块写了标记却没登记 ⇒ 它会静默
+    落进快档（判测试机器的那批从此读不出覆盖了什么）。
+    """
+    found = []
+    for name in module_names("test_*.py"):
+        try:
+            with open(os.path.join(HERE, name + ".py"), "r", encoding="utf-8") as handle:
+                text = handle.read()
+        except OSError:
+            continue
+        if self_test_marker_comment_line(text) is not None:
+            found.append(name)
+    return found
+
+
+def self_test_marker_entry_of(name):
+    """这个模块源码里那句 marker 的被测入口；没有 marker => None。"""
+    try:
+        with open(os.path.join(HERE, name + ".py"), "r", encoding="utf-8") as handle:
+            text = handle.read()
+    except OSError:
+        return None
+    return self_test_marker_entry(text)
+
+
+def self_test_registry_problems():
+    """自检登记表与模块源码里的标记**双向**判：漏登记 / 多登记 / 被测入口为空，三者都红并点名。
+
+    与 registry_problems() 并列（那张判的是「模块真实存在 + 理由非空」），这一张判的是
+    「哪些模块算自检」这件事本身：带标记的集合 == SELF_TEST_ONLY 的键集，且每个标记里的
+    被测入口非空。它进 whole_run() 开头（任何模块跑之前，rc=2），façade 也能直接调。
+    """
+    problems = []
+    for name in sorted(SELF_TEST_ONLY):
+        if not os.path.isfile(os.path.join(HERE, name + ".py")):
+            problems.append("%s: tests/%s.py does not exist (every module in the registry has to really exist)"
+                            % (name, name))
+        if not str(SELF_TEST_ONLY[name] or "").strip():
+            problems.append("%s: the reason is empty (every self-test module has to say what it judges and why it is expensive)"
+                            % name)
+    entries = dict((name, self_test_marker_entry_of(name)) for name in declared_self_test_modules())
+    for name in sorted(entries):
+        if name not in SELF_TEST_ONLY:
+            problems.append("%s: its source carries the %s marker but the registry does not name it (a self-test"
+                            " module that is not registered would silently land in the fast tier)"
+                            % (name, SELF_TEST_MODULE_MARK))
+    for name in sorted(SELF_TEST_ONLY):
+        if name not in entries:
+            problems.append("%s: the registry names it but its source carries no %s marker (the marker is what"
+                            " makes it self-declare; without it the registry entry rots silently)"
+                            % (name, SELF_TEST_MODULE_MARK))
+        elif not str(entries[name] or "").strip():
+            problems.append("%s: its %s marker names no entry under test (it has to say tests/run_all.py /"
+                            " mise run test / mise run build)" % (name, SELF_TEST_MODULE_MARK))
+    return problems
+
+
 def module_names(pattern):
     names = []
     for path in glob.glob(os.path.join(HERE, pattern)):
@@ -797,23 +935,31 @@ def module_names(pattern):
 
 
 def tier_modules(pattern, tier):
-    """这一档收集哪些模块：不属于任何一张具名表里的那些，**并上**这一档自己那几张移出表。
+    """这一档收集哪些模块：档声明里那几张组表的并集。
 
-    「不属于任何一张具名表里的模块」是每一档都收集的那些（快档只收集它们）；全量档
-    （以及往后的每一档）再并上自己点名移出的那几张表。
+    REST_GROUP 是其中一个**组**（不是表）：它 = 「不属于 TIER_SCOPE 里出现过的任何一张具名表
+    里的那些模块」——只有把 REST_GROUP 写进某一档的组表里，那一档才收它们。于是三档是：
+    快档 = rest、全量档 = rest + 重的、自检档 = 自检那一张表（**不收 rest**，它不是「另外几档的
+    补集」，而是自己那一小撮）；往表里加东西时那些模块自动从 rest 里移出去。
     """
     names = module_names(pattern)
     named = set()
-    for _name, tables, _hint in TIER_SCOPE:
-        for table in tables:
-            named.update(table)
-    extra = set()
-    for name, tables, _hint in TIER_SCOPE:
+    for _name, groups, _hint in TIER_SCOPE:
+        for group in groups:
+            if group != REST_GROUP:
+                named.update(group)
+    wanted = ()
+    for name, groups, _hint in TIER_SCOPE:
         if name == tier:
-            for table in tables:
-                extra.update(table)
+            wanted = groups
             break
-    return [name for name in names if name not in named or name in extra]
+    picked = set()
+    for group in wanted:
+        if group == REST_GROUP:
+            picked.update(name for name in names if name not in named)
+        else:
+            picked.update(name for name in names if name in group)
+    return [name for name in names if name in picked]
 
 
 def uncollected_buckets(pattern, tier):
@@ -821,7 +967,11 @@ def uncollected_buckets(pattern, tier):
 
     桶 = 那个档收集的（按 pattern 过滤）减去本次收集的（按 pattern 过滤）；空桶不进结果
     （它不是一句空话）。顺序 = TIER_SCOPE 的顺序，也就是射程自报的顺序。
+
+    自检档**不报射程**（显式窄跑）：它没有「没收集的声明过的档」可报，返回空表。
     """
+    if tier == TIER_SELF:
+        return []
     collected = set(tier_modules(pattern, tier))
     buckets = []
     seen = False
@@ -849,6 +999,24 @@ def buckets_text(pattern, tier, counts, with_modules=False):
         cases = sum(counts.get(module) or 0 for module in modules)
         parts.append("%s tier %s%s (run them with: %s)" % (name, case_count(cases), where, hint))
     return "; ".join(parts)
+
+
+def run_label(args):
+    """跑标签：pattern 覆盖时是 "pattern"，否则是档名。
+
+    同一个标签用在结果文件名、[RUN] tier=、[INFO] tier=、record_run(tier=) 与短路路径
+    的同名键 —— 读结果文件与 stdout 的人要看得出这次收集集是档跑还是 pattern 跑。
+    """
+    return "pattern" if args.pattern is not None else args.tier
+
+
+def reports_scope(args):
+    """射程自报按模式分：档跑（fast / full）报未跑句；自检档与 pattern 覆盖是显式窄跑，不报。
+
+    理由（ADR-0028）：全量档的绿会被读成「产品验过了」，所以它必须报射程；自检档与
+    pattern 的绿只被读成「这一小撮过了」，报射程是噪声。
+    """
+    return args.pattern is None and args.tier != TIER_SELF
 
 
 def module_suite(name):
@@ -1508,7 +1676,10 @@ def worker_main(args):
     if index is None or total is None or index < 1 or total < 1:
         print("[FAIL] --_shard has the shape i/n (i-th of n): %r" % (args._shard,), file=sys.stderr)
         return 2
-    base = tier_modules(args.pattern, args.tier)
+    #   pattern 覆盖时父子算的是**同一份**收集集：worker 走 pattern 收集，否则走档位收集。
+    #   否则块数会不一致，既有代码会当场报 the plans do not line up。
+    pattern = args.pattern or DEFAULT_PATTERN
+    base = module_names(pattern) if args._pattern_override else tier_modules(pattern, args.tier)
     #   块数由声明固定：worker 走的是**父进程同一条**规划路径，所以它算出来的项数必须一样。
     plans = plan_blocks(base)
     items = plan_items(base, plans)
@@ -1677,12 +1848,16 @@ def _run_stage(argv, command, paths_call):
 def run_one_block(slot, item, index, total, plans, args, mmdm, report_path, foreign, handoff):
     """派发**一个块**：一个块 = 一个进程（未声明的模块 = 一块，所以执行行为逐字不变）。"""
     name = item["module"]
+    #   --pattern 传**解析后的**那个（用户没给就是默认串），pattern 覆盖时多传一个隐藏参数：
+    #   父子算出来的块数必须一致，否则既有代码会当场报 the plans do not line up。
     argv = [sys.executable, os.path.join(HERE, "run_all.py"),
-            "--mmdm", mmdm, "--pattern", args.pattern, "--tier", args.tier,
+            "--mmdm", mmdm, "--pattern", args.pattern or DEFAULT_PATTERN, "--tier", args.tier,
             "--_shard", "%d/%d" % (index, total),
             "--_block", item["block"],
             "--_fp", (plans.get(name) or {}).get("fingerprint") or "",
             "--_report", report_path]
+    if args.pattern is not None:
+        argv.append("--_pattern-override")
     env = dict(os.environ)
     env["MMDM_EXE"] = mmdm
     # 前置阶段打好的包就这样交给子进程：子进程只读它，不再各打一份。
@@ -2174,7 +2349,7 @@ def perf_rows(entries, order, target):
 
 def record_into(recorder, entries, order, prestage, args, jobs, counts, elapsed, perf):
     """把一次运行的结论**喂给记录器**（不渲染 —— 渲染是记录器自己的事，两份产物同源）。"""
-    recorder.record_run(tier=args.tier, jobs=jobs, elapsed=float(elapsed), cases=counts["cases"],
+    recorder.record_run(tier=run_label(args), jobs=jobs, elapsed=float(elapsed), cases=counts["cases"],
                         passed=counts["pass"], failed=counts["fail"], errored=counts["error"],
                         skipped=counts["skip"], unknown=counts["unknown"])
     recorder.record_stage(name="package", ran=bool(prestage.get("ran")),
@@ -2242,10 +2417,15 @@ def not_run_text(entries, order, pattern, tier, counts, prestage_why, with_modul
 
 
 def build_header(args, mmdm, stale_reason, jobs, actual_jobs, collected, not_run_header, prestage):
-    return [
-        ("tier", args.tier),
+    #   跑标签：pattern 覆盖时是 "pattern"，否则是档名（结果文件名 / [RUN] / [INFO] 共用）。
+    header = [("tier", run_label(args))]
+    #   pattern 覆盖时**紧跟其后**多一行 tier-requested：读头部的人要看得出「收集集是 pattern
+    #   决定的，而建什么是按这一档」。不覆盖时那一行不出现。
+    if args.pattern is not None:
+        header.append(("tier-requested", args.tier))
+    header += [
         ("jobs", "%d (planned concurrency %d)" % (jobs, actual_jobs)),
-        ("pattern", args.pattern),
+        ("pattern", args.pattern or DEFAULT_PATTERN),
         ("exe", mmdm),
         ("exe-mtime", fmt_time(os.path.getmtime(mmdm))),
         ("stale", stale_reason),
@@ -2257,9 +2437,12 @@ def build_header(args, mmdm, stale_reason, jobs, actual_jobs, collected, not_run
          else "not run (%s)" % flat_reason(prestage.get("why"))),
         ("prestage-command", prestage.get("command") or "(not run)"),
         ("collected", collected),
-        ("not-run", not_run_header),
-        ("compare", COMPARE_NOTE),
     ]
+    #   射程自报按模式分：自检档与 pattern 覆盖不报 ⇒ 那一行**不出现**（不是空值）。
+    if not_run_header:
+        header.append(("not-run", not_run_header))
+    header.append(("compare", COMPARE_NOTE))
+    return header
 
 
 def stdout_summary(args, jobs, requested, work_items, modules, counts, elapsed, path, not_run,
@@ -2271,13 +2454,14 @@ def stdout_summary(args, jobs, requested, work_items, modules, counts, elapsed, 
     #   这个后缀：既有判据是子串式的，漏掉一个变体不会被它们抓到 —— 这一行由 tests/test_run_all_perf.py
     #   逐变体钉住。**不进 [RESULT]**：那一行必须与并行度逐字相同，而 PERF 的条数随负载浮动。
     lines = ["[INFO] tier=%s jobs=%d pattern=%s elapsed=%.1fs perf=%d"
-             % (args.tier, jobs, args.pattern, elapsed, perf) if jobs == requested else
+             % (run_label(args), jobs, args.pattern or DEFAULT_PATTERN, elapsed, perf) if jobs == requested else
              "[INFO] tier=%s jobs=%d (asked for %d, there are only %d blocks to hand out, in %d modules)"
              " pattern=%s elapsed=%.1fs perf=%d"
-             % (args.tier, jobs, requested, work_items, modules, args.pattern, elapsed, perf),
-             "[RESULT] passed %d, failed %d, errored %d, skipped %d, unknown %d (per-item reasons are in the result file); not run %s"
+             % (run_label(args), jobs, requested, work_items, modules, args.pattern or DEFAULT_PATTERN, elapsed, perf),
+             #   射程自报按模式分：不报的模式下**整个从句**不出现（不能留一个悬空的 "; not run "）。
+             "[RESULT] passed %d, failed %d, errored %d, skipped %d, unknown %d (per-item reasons are in the result file)%s"
              % (counts["pass"], counts["fail"], counts["error"], counts["skip"], counts["unknown"],
-                not_run),
+                "; not run " + not_run if not_run else ""),
              "[FILE] %s (full result: one line per case [CASE] (stable prefix + verdict + elapsed), per-module [MODULE], "
              "per-block [BLOCK] (the elapsed of a module is no longer one number: its blocks run in parallel), "
              "whole-run [RUN], prestage [STAGE], and the tracebacks plus the per-item skip reasons (with the paths that were searched and the fetch-back command), "
@@ -2294,7 +2478,9 @@ def stdout_summary(args, jobs, requested, work_items, modules, counts, elapsed, 
 
 
 def list_main(args):
-    modules = tier_modules(args.pattern, args.tier)
+    #   pattern 覆盖时收集所有匹配的模块（跨三档），否则按档位收集。
+    pattern = args.pattern or DEFAULT_PATTERN
+    modules = module_names(pattern) if args.pattern is not None else tier_modules(pattern, args.tier)
     names = []
     total = 0
     for name in modules:
@@ -2304,28 +2490,33 @@ def list_main(args):
             names.append(str(case))
     for name in names:
         print(name)
-    print("[INFO] %d cases (tier=%s; %d modules)" % (len(names), args.tier, len(modules)))
+    print("[INFO] %d cases (tier=%s; %d modules)" % (len(names), run_label(args), len(modules)))
     if len(names) != total:
         print("[FAIL] the --list count and countTestCases() disagree: listed %d lines, countTestCases()=%d"
               % (len(names), total), file=sys.stderr)
         return 2
-    for name, bucket, hint in uncollected_buckets(args.pattern, args.tier):
-        print("[INFO] %d more modules belong to the %s tier (not collected this time): %s;"
-              " run them with: %s"
-              % (len(bucket), name, ", ".join(bucket) or "(the registry is empty)", hint))
+    #   射程自报按模式分：自检档与 pattern 覆盖不报 ⇒ 一行桶都不打。
+    if reports_scope(args):
+        for name, bucket, hint in uncollected_buckets(pattern, args.tier):
+            print("[INFO] %d more modules belong to the %s tier (not collected this time): %s;"
+                  " run them with: %s"
+                  % (len(bucket), name, ", ".join(bucket) or "(the registry is empty)", hint))
     return 0
 
 
 def parse_args(argv):
-    ap = argparse.ArgumentParser(description="the entry point that runs tests/test_*.py as a whole: one result, two tiers, parallel")
+    ap = argparse.ArgumentParser(description="the entry point that runs tests/test_*.py as a whole: one result, three tiers, parallel")
     ap.add_argument("--mmdm", default=os.path.join(ROOT, "build", "mmdm.exe"),
                     help="the mmdm executable under test (default <repo>/build/mmdm.exe)")
-    ap.add_argument("--pattern", default="test_*.py", help="which test modules to collect")
+    ap.add_argument("--pattern", default=None,
+                    help="which test modules to collect (default: the tier decides; writing out the default"
+                         " pattern test_*.py is refused)")
     ap.add_argument("--list", action="store_true", help="only list the collected cases, do not run them")
     ap.add_argument("--allow-stale-binary", action="store_true",
                     help="let a stale binary through explicitly (refused by default; only for the cases where you clearly know what you are doing)")
     ap.add_argument("--tier", choices=TIERS, default=TIER_FAST,
-                    help="fast = fast tier (the default, does not collect the heavy modules); full = full tier (asked for explicitly, expensive)")
+                    help="fast = fast tier (the default); full = full tier (release / wrap-up);"
+                         " self-test = the criteria that judge the test/build entry machine itself")
     ap.add_argument("-j", "--jobs", type=int, default=None,
                     help="number of concurrent processes (default min(cpu_count, %d)); -j 1 is the serial escape hatch" % DEFAULT_JOBS_CAP)
     ap.add_argument("--verbose", action="store_true",
@@ -2336,6 +2527,7 @@ def parse_args(argv):
     ap.add_argument("--_plan", nargs="*", default=None, help=argparse.SUPPRESS)
     ap.add_argument("--_block", default=None, help=argparse.SUPPRESS)
     ap.add_argument("--_fp", default=None, help=argparse.SUPPRESS)
+    ap.add_argument("--_pattern-override", action="store_true", help=argparse.SUPPRESS)
     return ap.parse_args(argv)
 
 
@@ -2557,15 +2749,30 @@ def main(argv=None):
 
 
 def whole_run(args):
-    #   登记表判据跟着 TIER_SCOPE 走：表里出现过的每一张**不重复**的表都跑一次，
+    #   参数问题先判：显式写出默认那个 pattern 串等于一条隐蔽的「跑一切」（收集集由档位决定），
+    #   在**任何模块跑之前**就拒掉（连 --list 与名单检查都在它之后）—— 与入口点
+    #   mise-tasks/test.py 的 refuse_default_pattern() 同一口气（那边 rc=6，这里 rc=2）。
+    if args.pattern is not None and args.pattern == DEFAULT_PATTERN:
+        print("[FAIL] --pattern %s is the default pattern: the collected set is decided by the tier"
+              " (fast / full / self-test), so writing it out would silently turn this run into"
+              " a run-everything" % args.pattern, file=sys.stderr)
+        print("[FAIL]   to run a narrow set, write a narrower pattern (e.g. --pattern test_run_all_*.py)",
+              file=sys.stderr)
+        print("[FAIL]   the pattern is checked here, before any module runs", file=sys.stderr)
+        return 2
+    #   自检登记表与模块源码里那句 SELF-TEST-MODULE: 标记**双向**判（漏登记 / 多登记 / 被测入口为空
+    #   都红并点名）：它管的是「哪些模块算自检」这件事本身，所以也在任何模块跑之前。
+    problems = self_test_registry_problems()
+    #   名单判据跟着 TIER_SCOPE 走：表里出现过的每一张**不重复**的表都跑一次，
     #   FULL_TIER_ONLY 于是被自动覆盖；票 02 往表里加东西时也自动进判据。
-    problems = []
     seen_tables = []
-    for _name, tables, _hint in TIER_SCOPE:
-        for table in tables:
-            if all(table is not seen for seen in seen_tables):
-                seen_tables.append(table)
-                problems.extend(registry_problems(table))
+    for _name, groups, _hint in TIER_SCOPE:
+        for group in groups:
+            if group == REST_GROUP:
+                continue          # rest 不是一张表：它是「不在任何具名表里」那些模块的补集
+            if all(group is not seen for seen in seen_tables):
+                seen_tables.append(group)
+                problems.extend(registry_problems(group))
     problems.extend(registry_problems(PACKAGE_STAGE_CONSUMERS))
     problems.extend(cold_start_budget_problems())
     if problems:
@@ -2603,7 +2810,11 @@ def whole_run(args):
             return 2
 
     os.environ["MMDM_EXE"] = mmdm
-    base = tier_modules(args.pattern, args.tier)
+    #   pattern 覆盖：显式给出 pattern 时档位机制被取消（收集所有匹配的模块，跨三档），档位退化成
+    #   「建什么的旋钮」；没给就是默认串，收集集由档位决定。
+    pattern = args.pattern or DEFAULT_PATTERN
+    explicit = args.pattern is not None
+    base = module_names(pattern) if explicit else tier_modules(pattern, args.tier)
     plan = list(base)
     #   规划：问那些**说了**要划块的模块（规划在子进程里做，父进程不 import 任何测试模块）。
     #   块数由声明固定，**不跟随 -j**：-j 只决定工作池有多大。
@@ -2612,7 +2823,8 @@ def whole_run(args):
     jobs = default_jobs() if args.jobs is None else args.jobs
     actual_jobs = max(1, min(jobs, len(items) or 1))
 
-    buckets = uncollected_buckets(args.pattern, args.tier)
+    #   射程自报按模式分：自检档与 pattern 覆盖是显式窄跑，一个桶都不报（也就不必去数）。
+    buckets = uncollected_buckets(pattern, args.tier) if reports_scope(args) else []
     bucket_counts, _bucket_error = ({}, None) if not buckets else count_worker(
         [module for _name, modules, _hint in buckets for module in modules])
 
@@ -2634,12 +2846,13 @@ def whole_run(args):
     counts = summarise(entries, order)
     collected = sum(len(entries[name]["cases"]) for name in order if name in entries)
     prestage_why = None if prestage.get("ran") else prestage.get("why")
-    not_run = not_run_text(entries, order, args.pattern, args.tier, bucket_counts, prestage_why)
-    not_run_header = not_run_text(entries, order, args.pattern, args.tier, bucket_counts, prestage_why,
-                                  with_modules=True)
-    path = result_path(args.tier, jobs)
+    not_run = (not_run_text(entries, order, pattern, args.tier, bucket_counts, prestage_why)
+               if reports_scope(args) else "")
+    not_run_header = (not_run_text(entries, order, pattern, args.tier, bucket_counts, prestage_why,
+                                   with_modules=True) if reports_scope(args) else "")
+    path = result_path(run_label(args), jobs)
     header = build_header(args, mmdm, stale_reason, jobs, actual_jobs,
-                          "%d cases (tier=%s; %d modules)" % (collected, args.tier, len(plan)),
+                          "%d cases (tier=%s; %d modules)" % (collected, run_label(args), len(plan)),
                           not_run_header, prestage)
     #   PERF 只是**记一笔**：这个列表不进 summarise()、不进 counts、不进退出码的任何一个分支。
     perf = perf_rows(entries, order, perf_target())
@@ -2743,19 +2956,24 @@ def short_circuit(args, mmdm, stale_reason, prestage, plan, jobs, actual_jobs):
     print("[FAIL] the stage command is: %s" % prestage.get("command"), file=sys.stderr)
     for line in (prestage.get("output") or "").rstrip().splitlines()[-5:]:
         print("[FAIL]   %s" % line, file=sys.stderr)
-    path = result_path(args.tier, jobs)
-    header = [("tier", args.tier), ("jobs", "%d (planned concurrency %d)" % (jobs, actual_jobs)),
-              ("pattern", args.pattern), ("exe", mmdm),
-              ("exe-mtime", fmt_time(os.path.getmtime(mmdm))), ("stale", stale_reason),
-              ("utc", utc_stamp()), ("load", load_premise()),
-              ("perf-target", perf_target_text()),
-              ("prestage", "failed => short-circuiting the whole run"), ("prestage-command", prestage.get("command")),
-              ("collected", "0 cases (tier=%s; none of the %d modules ran)" % (args.tier, len(plan))),
-              ("not-run", "everything not run (the packaging prestage failed): %s" % prestage.get("command")),
-              ("compare", "nothing to compare this time: the prestage failed, not a single module ran")]
+    path = result_path(run_label(args), jobs)
+    header = [("tier", run_label(args))]
+    if args.pattern is not None:
+        header.append(("tier-requested", args.tier))
+    header += [("jobs", "%d (planned concurrency %d)" % (jobs, actual_jobs)),
+               ("pattern", args.pattern or DEFAULT_PATTERN), ("exe", mmdm),
+               ("exe-mtime", fmt_time(os.path.getmtime(mmdm))), ("stale", stale_reason),
+               ("utc", utc_stamp()), ("load", load_premise()),
+               ("perf-target", perf_target_text()),
+               ("prestage", "failed => short-circuiting the whole run"), ("prestage-command", prestage.get("command")),
+               ("collected", "0 cases (tier=%s; none of the %d modules ran)" % (run_label(args), len(plan)))]
+    #   射程自报按模式分：不报的模式下连这一格也不出现（短路的「全都没跑」不是射程自报，但也一样别留）。
+    if reports_scope(args):
+        header.append(("not-run", "everything not run (the packaging prestage failed): %s" % prestage.get("command")))
+    header.append(("compare", "nothing to compare this time: the prestage failed, not a single module ran"))
     # 短路的那一次也要有**同样的形状**：整跑耗时、前置阶段耗时（它跑了，且失败了）都进文件。
     recorder = ResultRecorder(header)
-    recorder.record_run(tier=args.tier, jobs=actual_jobs,
+    recorder.record_run(tier=run_label(args), jobs=actual_jobs,
                         elapsed=float(prestage.get("elapsed") or 0.0), cases=0,
                         passed=0, failed=0, errored=0, skipped=0, unknown=0)
     recorder.record_stage(name="package", ran=True, rc=prestage.get("rc"),
@@ -2765,7 +2983,7 @@ def short_circuit(args, mmdm, stale_reason, prestage, plan, jobs, actual_jobs):
     write_result(path, "\n".join(recorder.text_lines()) + "\n")
     write_result(jsonl_path(path), "\n".join(recorder.jsonl_lines()) + "\n")
     print("[INFO] tier=%s jobs=%d pattern=%s elapsed=%.1fs perf=%d"
-          % (args.tier, actual_jobs, args.pattern, prestage.get("elapsed") or 0.0, 0))
+          % (run_label(args), actual_jobs, args.pattern or DEFAULT_PATTERN, prestage.get("elapsed") or 0.0, 0))
     print("[RESULT] passed 0, failed 0, errored 0, skipped 0, unknown 0 (per-item reasons are in the result file);"
           " not run everything (the packaging prestage failed: rc=%s)" % prestage.get("rc"))
     print("[FILE] %s (full result: one line per case [CASE], per-module [MODULE], whole-run [RUN], "

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SELF-TEST-MODULE: tests/run_all.py -- parallelism does not change the verdicts
 import os
 import re
 import sys

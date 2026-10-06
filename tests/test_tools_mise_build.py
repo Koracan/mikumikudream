@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SELF-TEST-MODULE: mise run build -- the build entry point's own contract
 """构建入口（mise-tasks/build.py，即 mise run build）的失败契约与 GUI 开关守卫。
 
 假仓库里跑的是**真的**入口脚本 + **假的**工具链：vcvars/cmake/ninja 三个可执行文件替身，

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SELF-TEST-MODULE: tests/run_all.py -- the stale-binary guard
 import json
 import os
 import re
@@ -27,7 +28,7 @@ class D3TrivialTest(unittest.TestCase):
 
 def without_registries(text):
     """假仓库里没有名单上那些真模块：把这三张表清空（它们钉的是本仓的 tests/ 目录，不是这个夹具）。"""
-    for name in ("FULL_TIER_ONLY", "PACKAGE_STAGE_CONSUMERS", "WINDOW_COLD_START_BUDGETS"):
+    for name in ("FULL_TIER_ONLY", "SELF_TEST_ONLY", "PACKAGE_STAGE_CONSUMERS", "WINDOW_COLD_START_BUDGETS"):
         if "%s = {}" % name in text:
             continue
         text = re.sub(r"(?ms)^%s = \{.*?\n\}" % name, "%s = {}" % name, text, count=1)

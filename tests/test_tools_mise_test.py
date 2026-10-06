@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SELF-TEST-MODULE: mise run test -- the test entry point and its tier orchestration
 """测试入口（mise-tasks/test.py，即 mise run test）的失败契约、参数分流与**它自己的编排**。
 
 假仓库里跑的是**真的**入口脚本 + **真的**参数分流，假的是工具链（vcvars/cmake/ninja 的替身）
@@ -101,7 +102,7 @@ def _write(path, text):
 def without_registries(text):
     """假仓库里没有名单上那些真模块：把这三张表清空（它们钉的是本仓的 tests/ 目录，不是这个夹具）。
     与 tests/test_run_all_stale_guard.py 里那份同源，两边各自钉的是自己的夹具。"""
-    for name in ("FULL_TIER_ONLY", "PACKAGE_STAGE_CONSUMERS", "WINDOW_COLD_START_BUDGETS"):
+    for name in ("FULL_TIER_ONLY", "SELF_TEST_ONLY", "PACKAGE_STAGE_CONSUMERS", "WINDOW_COLD_START_BUDGETS"):
         if "%s = {}" % name in text:
             continue
         text = re.sub(r"(?ms)^%s = \{.*?\n\}" % name, "%s = {}" % name, text, count=1)
