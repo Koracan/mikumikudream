@@ -297,6 +297,9 @@ def cancel_window_run():
     os.makedirs(os.path.dirname(absolute(paths["kept"])), exist_ok=True)
     with open(absolute(paths["kept"]), "wb") as handle:
         handle.write(SENTINEL_BYTES)
+    #   ★ 取消之前那一刻的字节 ★：它必须取在**这一跑之前**。取在跑完之后的话，「原有的文件一个字节没动」
+    #   这条判据是一句空话（导出真的装盘了，取到的也是装盘之后的那份）。
+    kept_sha = sha256_of(paths["kept"])
     proc = run_probe(
         "export-baked-vmd:" + paths["no_session"],
         "open-model:" + FIXTURE_MODEL,
@@ -309,7 +312,7 @@ def cancel_window_run():
         "export-baked-vmd:" + paths["kept"],
         "export-baked-vmd:" + paths["after"],
         env={CANCEL_ENV: str(CANCEL_AT)})
-    _CANCEL_RUN["run"] = (proc, paths)
+    _CANCEL_RUN["run"] = (proc, paths, kept_sha)
     return _CANCEL_RUN["run"]
 
 
@@ -527,7 +530,7 @@ class FailurePathsKeepTheProgressClosedTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.proc, cls.paths = cancel_window_run()
+        cls.proc, cls.paths, _kept_sha = cancel_window_run()
         cls.throwing_product = work("cancel/throwing-callback.vmd")
         cls.throwing = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
                                  "export-baked-vmd:" + cls.throwing_product,
@@ -586,8 +589,7 @@ class CancelStopsTheExportTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.proc, cls.paths = cancel_window_run()
-        cls.kept_sha = sha256_of(cls.paths["kept"])
+        cls.proc, cls.paths, cls.kept_sha = cancel_window_run()
         cls.cli_sha, cls.cli_product = fixture_cli_sha()
         cls.note = ("  the same one window call: mmdm_gui.exe window_probe --profile none --op export-baked-vmd:%s ..."
                     " --op export-baked-vmd:%s (op %d, the target that was already there) --op export-baked-vmd:%s"
@@ -676,8 +678,7 @@ class TheCriterionGoesRedForFakeCancelsTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.proc, cls.paths = cancel_window_run()
-        cls.kept_sha = sha256_of(cls.paths["kept"])
+        cls.proc, cls.paths, cls.kept_sha = cancel_window_run()
 
     def test_without_a_cancel_the_same_criterion_goes_red(self):
         reading = cancel_reading(self.proc, AFTER_CANCEL_STEP, self.paths["after"],
