@@ -30,6 +30,7 @@ import api_doc       # noqa: E402
 import check_portable          # noqa: E402
 import portable_common as common   # noqa: E402
 import portable_support as support  # noqa: E402
+import skill_doc     # noqa: E402
 
 #: 单测二进制那句「可判的记法」：git check-attr 报出来的那一格必须**完全确定**。
 VALID_TEXT = ("set", "unset")
@@ -60,6 +61,20 @@ def read_doc(tree):
 
 def write_doc(tree, text):
     with io.open(doc_path(tree), "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
+
+
+def skill_path(tree):
+    return os.path.join(tree, skill_doc.SKILL_DOC_PATH.replace("/", os.sep))
+
+
+def read_skill(tree):
+    with io.open(skill_path(tree), encoding="utf-8", newline="") as handle:
+        return handle.read()
+
+
+def write_skill(tree, text):
+    with io.open(skill_path(tree), "w", encoding="utf-8", newline="\n") as handle:
         handle.write(text)
 
 
@@ -316,6 +331,157 @@ class EveryLanguageIsRenderedExplicitlyTest(unittest.TestCase):
         self.assertEqual(rc, 0, "the untouched package tree has to turn green: %s" % chr(10).join(lines))
 
 
+class TheSkillIsInThePackageTest(unittest.TestCase):
+    """SKILL 进包、进包内清单、进随包文本的双向核对；行尾落在与那份文档**同一条**确定规则上。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.zip, cls.stage, cls.blob = package_parts(cls)
+
+    def test_the_text_files_and_the_required_ones_agree_with_what_is_on_disk(self):
+        rc, lines = check_portable.check_text_files(self.stage)
+        self.assertEqual(rc, 0, chr(10).join(lines))
+        manifest = common.read_json(os.path.join(self.stage, common.MANIFEST_NAME))
+        rc, lines = check_portable.check_required(self.stage, manifest)
+        self.assertEqual(rc, 0, chr(10).join(lines))
+
+    def test_the_skill_is_listed_with_its_component_and_its_reason(self):
+        manifest = common.read_json(os.path.join(self.stage, common.MANIFEST_NAME))
+        entry = next((item for item in manifest["files"]
+                      if item["path"] == skill_doc.SKILL_DOC_PATH), None)
+        self.assertIsNotNone(entry, "the manifest has no %s (the document an agent reads first has to be accounted for)"
+                             % skill_doc.SKILL_DOC_PATH)
+        self.assertEqual(entry["sha256"], common.sha256_file(skill_path(self.stage)),
+                         "the sha in the manifest does not match the bytes on disk")
+        self.assertEqual(entry["size"], os.path.getsize(skill_path(self.stage)))
+        listed = {item["path"]: item for item in manifest.get("text_files") or []}
+        self.assertIn(skill_doc.SKILL_DOC_PATH, listed,
+                      "it is not in the text_files section of the manifest (the whitelist and the manifest have to move together)")
+        self.assertTrue(str(listed[skill_doc.SKILL_DOC_PATH].get("why") or "").strip(),
+                        "that entry in the manifest carries no reason")
+
+    def test_it_sits_next_to_the_document_it_points_into(self):
+        """被复制出去的是**这两份一起**：同层，指针写的是相对路径（./PYTHON-API.md）。"""
+        self.assertTrue(os.path.isfile(doc_path(self.stage)),
+                        "the package has no %s: the skill points into it" % common.api_doc.API_DOC_PATH)
+        self.assertTrue(os.path.isfile(skill_path(self.stage)),
+                        "the package has no %s" % skill_doc.SKILL_DOC_PATH)
+        self.assertEqual(os.path.dirname(skill_path(self.stage)), os.path.dirname(doc_path(self.stage)),
+                         "the skill and the document it points into are not in the same directory: they are copied out together")
+        self.assertIn(skill_doc.SKILL_REFERENCE, read_skill(self.stage),
+                      "the skill does not name the document beside it as %r" % skill_doc.SKILL_REFERENCE)
+
+    def test_its_line_endings_are_under_the_same_rule_as_the_document(self):
+        attrs, problem = check_attr(self.stage, skill_doc.SKILL_DOC_PATH)
+        self.assertIsNotNone(attrs, "git check-attr cannot say anything: %s" % problem)
+        self.assertIn(attrs["text"], VALID_TEXT,
+                      "the line-ending rule of %s is not certain (text=%s): without a rule it varies with core.autocrlf"
+                      % (skill_doc.SKILL_DOC_PATH, attrs["text"]))
+        if attrs["text"] == "set":
+            self.assertIn(attrs["eol"], VALID_EOL,
+                          "%s has text but no eol (text=%s eol=%s): that is still platform dependent"
+                          % (skill_doc.SKILL_DOC_PATH, attrs["text"], attrs["eol"]))
+        with open(skill_path(self.stage), "rb") as handle:
+            raw = handle.read()
+        self.assertNotIn(b"\r", raw,
+                         "the text recorded in the manifest has CRs: its bytes must not vary with the platform")
+
+    def test_the_skill_carries_no_timestamp_and_no_machine_path(self):
+        text = read_skill(self.stage)
+        dates = re.findall(r"[0-9]{4}-[0-9]{2}-[0-9]{2}|\b[0-9]{2}:[0-9]{2}:[0-9]{2}\b", text)
+        self.assertEqual(dates, [], "the skill carries a date / a time (no generation time is allowed): %r" % dates)
+        needles = common.machine_path_needles()
+        self.assertTrue(needles, "the needles are empty => this criterion spins on nothing")
+        hits = [needle for needle in needles if needle in text]
+        self.assertEqual(hits, [], "an absolute path of the build machine showed up in the skill: %r" % hits)
+
+
+class TheAgentFrontEndTravelsWithThePackageTest(unittest.TestCase):
+    """mcp 那一层（包装程序 + 两个 shim）随包走：staged 副本**逐字节**、包内清单、部署白名单。
+
+    它**不是**第三方文件：Qt 的部署白名单一个字都不动，走的是同一张随包文本表。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.zip, cls.stage, cls.blob = package_parts(cls)
+
+    def test_every_one_of_them_is_staged_byte_for_byte(self):
+        self.assertTrue(common.MCP_FILES, "that table names no mcp file")
+        for name in common.MCP_FILES:
+            rel = "%s/%s" % (common.MCP_DIR, name)
+            entry = common.text_file_entry(rel)
+            self.assertIsNotNone(entry, "that table has no %s: the agent front end has to travel with the package" % rel)
+            self.assertEqual(entry["origin"], "repo:" + rel,
+                             "it has to be the copy moved byte for byte (those bytes are what makes it run): %r"
+                             % entry["origin"])
+            staged = os.path.join(self.stage, rel.replace("/", os.sep))
+            self.assertTrue(os.path.isfile(staged), "the package has no %s" % rel)
+            self.assertEqual(common.sha256_file(staged),
+                             common.sha256_file(os.path.join(ROOT, rel.replace("/", os.sep))),
+                             "the copy of %s in the package is not the same bytes as the one in the repository" % rel)
+
+    def test_every_one_of_them_is_in_the_manifest(self):
+        manifest = common.read_json(os.path.join(self.stage, common.MANIFEST_NAME))
+        listed = {item["path"]: item for item in manifest["files"]}
+        for name in common.MCP_FILES:
+            rel = "%s/%s" % (common.MCP_DIR, name)
+            self.assertIn(rel, listed,
+                          "the manifest has no %s (a file that does not get into the package is a file nobody can account for)" % rel)
+            self.assertEqual(listed[rel]["sha256"],
+                             common.sha256_file(os.path.join(self.stage, rel.replace("/", os.sep))),
+                             "the sha in the manifest does not match the bytes on disk")
+
+    def test_nothing_else_sits_in_that_directory(self):
+        rc, lines = check_portable.check_text_files(self.stage)
+        self.assertEqual(rc, 0, chr(10).join(lines))
+        inside = sorted(rel for rel in common.walk_files(self.stage)
+                        if common.text_file_top(rel) == common.MCP_DIR)
+        listed = sorted(entry["path"] for entry in common.PACKAGE_TEXT_FILES
+                        if common.text_file_top(entry["path"]) == common.MCP_DIR)
+        self.assertEqual(inside, listed,
+                         "the package and the whitelist disagree about what sits in %s/" % common.MCP_DIR)
+
+
+class TheSkillMatchesTheExitTest(unittest.TestCase):
+    """包里那份 SKILL == **包里那个二进制**的出口（逐字节 + 指针双向），指针指着包里那份文档。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.zip, cls.stage, cls.blob = package_parts(cls)
+        cls.payload, cls.more = check_portable.packaged_api_exit(cls.stage)
+
+    def test_the_packaged_binary_answers_the_exit(self):
+        self.assertIsNotNone(self.payload, chr(10).join(self.more))
+        self.assertTrue(self.payload.get("operators"), "that export point reports no operator at all")
+
+    def test_the_skill_in_the_package_points_into_the_document_that_is_there(self):
+        rc, lines = check_portable.check_skill_doc(self.stage, payload=self.payload)
+        self.assertEqual(rc, 0, chr(10).join(lines))
+
+    def test_the_skill_in_the_package_is_that_answer_rendered(self):
+        text = read_skill(self.stage)
+        self.assertEqual(text, skill_doc.skill_doc_text(self.payload, api_doc.api_doc_text(self.payload)),
+                         "the skill in the package is not the one that export point rendered (the pointers are counted "
+                         "against the document that sits beside it)")
+
+    def test_every_pointer_lands_on_a_heading_of_the_packaged_document(self):
+        doc = read_doc(self.stage)
+        lines = doc.splitlines()
+        pointers = skill_doc.skill_pointers(read_skill(self.stage))
+        sections = skill_doc.doc_sections(doc)
+        self.assertGreaterEqual(len(pointers), 8,
+                                "only %d pointers were read: this criterion is scanning an empty thing" % len(pointers))
+        self.assertEqual([heading for heading, _start, _end in pointers],
+                         [heading for heading, _start, _end in sections],
+                         "the skill names another set of sections (or another order) than the packaged document has")
+        for heading, start, _end in pointers:
+            landed = lines[start - 1] if 1 <= start <= len(lines) else "(past the end of the document)"
+            self.assertEqual(landed, heading,
+                             "the first line of the range the skill gives for %r is not that section's heading: %r"
+                             % (heading, landed))
+
+
 def refresh_manifest(tree, rel):
     """改了包里某个文件的字节之后，把清单里那一项的大小与 sha 跟上。
 
@@ -399,4 +565,30 @@ class TheCounterProofSetTest(unittest.TestCase):
             lambda tree: os.remove(os.path.join(tree, common.api_doc.API_DOC_PATH.replace("/", os.sep))),
             common.api_doc.API_DOC_PATH,
             lambda tree: check_portable.check_text_files(tree))
+
+    def test_proof_f_shifting_a_line_in_the_packaged_document_turns_the_pointer_criterion_red(self):
+        """★ 验收清单上那条反证，落在**包里**那一份上 ★ 文档多一行 ⇒ 区间整体偏移 ⇒ 红并点名那条指针。"""
+
+        def shift(copy):
+            lines = read_doc(copy).splitlines()
+            write_doc(copy, chr(10).join(lines[:1]
+                                         + ["a line that was not there when the skill was rendered"]
+                                         + lines[1:]) + chr(10))
+
+        self.assert_red_then_green(shift, api_doc.API_DOC_PATH,
+                                   lambda tree: check_portable.check_skill_doc(tree))
+
+    def test_proof_g_the_skill_missing_turns_the_whitelist_red(self):
+        self.assert_red_then_green(lambda tree: os.remove(skill_path(tree)), skill_doc.SKILL_DOC_PATH,
+                                   lambda tree: check_portable.check_text_files(tree))
+
+    def test_proof_h_a_stray_file_under_mcp_turns_the_whitelist_red(self):
+        def drop_in(tree):
+            stray = os.path.join(tree, common.MCP_DIR, "STRay.py")
+            with io.open(stray, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write("stray\n")
+
+        self.assert_red_then_green(drop_in, "%s/STRay.py" % common.MCP_DIR,
+                                   lambda tree: check_portable.check_text_files(tree))
+
 

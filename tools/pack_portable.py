@@ -43,6 +43,7 @@ import deploy_crt            # noqa: E402
 import deploy_qt             # noqa: E402
 import portable_common as common   # noqa: E402
 import python_embed          # noqa: E402
+import skill_doc             # noqa: E402
 import verify_qt             # noqa: E402
 
 DEFAULT_EXE_DIR = os.path.join("build", "portable-build")
@@ -293,9 +294,15 @@ def copy_shipped_text_files(stage, lines):
 
 
 def place_text_files(stage, stage_root, exe, lines):
-    """按 tools/portable_common.py 的 PACKAGE_TEXT_FILES 摆好随包的文本文件。-> (rc, [行], 记录)"""
+    """按 tools/portable_common.py 的 PACKAGE_TEXT_FILES 摆好随包的文本文件。-> (rc, [行], 记录)
+
+    ★ 两份文档在同**一趟**里从**同一份出口**产出 ★：读一次 `--api-json`（payload）、渲染一次那份
+    Python API 文档（doc_text），SKILL 数的就是**这一串字节**的行号 —— 两处各读一次出口、各渲染一遍
+    的话，SKILL 里的行号可能指的是另一份文档（那正是"指针"这件事要挡住的那种错）。
+    """
     records = []
     payload = None
+    doc_text = None
     for entry in common.PACKAGE_TEXT_FILES:
         rel = entry["path"]
         target = os.path.join(stage, rel.replace("/", os.sep))
@@ -307,12 +314,36 @@ def place_text_files(stage, stage_root, exe, lines):
                 lines += more
                 if payload is None:
                     return 2, lines, records
-            text = common.api_doc.api_doc_text(payload)
+            doc_text = common.api_doc.api_doc_text(payload)
             # 恒 LF：行尾是接口的一部分（ADR-0016），所以写的时候就把 newline 定死。
             with io.open(target, "w", encoding="utf-8", newline="\n") as handle:
-                handle.write(text)
+                handle.write(doc_text)
             lines.append("[INFO] %s <- generated:%s (%d bytes; the rendered result of that registry exit)"
-                         % (rel, common.api_doc.GENERATED_API_JSON_DOC, len(text.encode("utf-8"))))
+                         % (rel, common.api_doc.GENERATED_API_JSON_DOC, len(doc_text.encode("utf-8"))))
+        elif origin == "generated:" + skill_doc.GENERATED_SKILL_DOC:
+            # ★ SKILL：同一趟、同一份出口、同一串文档字节。它自己不写第二份表，只写指针 —— 所以
+            #   **写出去之前先判一遍指针**（skill_doc 那一份判据）：行号数歪了就打包红、不产出包，
+            #   而不是打出一份"指错地方"的 SKILL 让它静默通过。
+            if payload is None:
+                payload, more = api_exit(exe)
+                lines += more
+                if payload is None:
+                    return 2, lines, records
+            if doc_text is None:
+                doc_text = common.api_doc.api_doc_text(payload)
+            try:
+                text = skill_doc.skill_doc_text(payload, doc_text)
+            except ValueError as exc:
+                return 2, lines + ["[FAIL] %s" % exc], records
+            problems = skill_doc.skill_doc_problems(payload, doc_text, text)
+            if problems:
+                return 2, lines + ["[FAIL] " + problem for problem in problems], records
+            with io.open(target, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(text)
+            lines.append("[INFO] %s <- generated:%s (%d bytes; the same pass and the same export as %s, "
+                         "%d pointers, every range starting on that section's own heading)"
+                         % (rel, skill_doc.GENERATED_SKILL_DOC, len(text.encode("utf-8")),
+                            common.api_doc.API_DOC_PATH, len(skill_doc.skill_pointers(text))))
         elif origin == "generated:readme":
             # README 的**每一种语言**都在 assemble 那一步渲染好了（它要读菜单清单才能生成那一节）；
             # 这里只把它记进清单与部署白名单（所以包内每一份语言版都在四处那张表里）。
@@ -332,7 +363,7 @@ def place_text_files(stage, stage_root, exe, lines):
             lines.append("[INFO] %s <- %s (copied as it is, bytes already checked)" % (rel, origin))
         else:
             return 2, lines + ["[FAIL] unknown placement %r (the origin of PACKAGE_TEXT_FILES only knows generated:api-json, "
-                               "generated:readme and repo:*)"
+                               "generated:skill, generated:readme and repo:*)"
                                % origin], records
         records.append({"path": rel, "origin": origin, "sha256": common.sha256_file(target),
                         "size": os.path.getsize(target), "component": entry["component"]})

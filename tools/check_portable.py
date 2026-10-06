@@ -46,6 +46,7 @@ import deploy_crt          # noqa: E402
 import deploy_qt           # noqa: E402
 import portable_common as common   # noqa: E402
 import python_embed        # noqa: E402
+import skill_doc           # noqa: E402
 import verify_qt           # noqa: E402
 
 #: 开发构建**自己报**的「烘进去的那条 home」（`build/mmdm.exe --python-info` 的那一行）。便携变体的
@@ -1503,10 +1504,12 @@ def check_text_files(root):
                      "tools/portable_common.py PACKAGE_TEXT_FILES has to follow)" % rel)
     if any(line.startswith("[FAIL]") for line in lines):
         return 2, lines
-    lines.append("[OK] the text shipped with the package and the deployment whitelist agree **both ways**: %d entries (%d of them under %s/, "
-                 "the rest sit at the package root and are named one by one); the %s/ directory in the package holds no extra files"
-                 % (len(listed), len([p for p in listed if "/" in p]),
-                    ", ".join(common.TEXT_FILE_TOPS), "/".join(common.TEXT_FILE_TOPS)))
+    in_dirs = sorted({common.text_file_top(rel) for rel in listed if common.text_file_top(rel)})
+    lines.append("[OK] the text shipped with the package and the deployment whitelist agree **both ways**: %d entries -- %d named one by one at the "
+                 "package root, %d under %s; not one of those directories holds a file the whitelist does not name"
+                 % (len(listed), len([p for p in listed if "/" not in p]),
+                    len([p for p in listed if "/" in p]),
+                    ", ".join("%s/" % name for name in in_dirs)))
     return 0, lines
 
 
@@ -1554,6 +1557,62 @@ def check_api_doc(root, payload=None):
     return 0, lines
 
 
+def check_skill_doc(root, payload=None, doc_text=None):
+    """包里那份 SKILL == **包里那个二进制**的 --api-json（逐字节 + 指针双向）。-> (rc, [行])
+
+    与 check_api_doc 同一条形状（读的是**包里那个**二进制自己的出口，不是仓库那一份），但内容不同：
+    它不逐条对账接口，因为接口只写在那份文档里 —— 它判的是**指针**：SKILL 里出现的名字集合与出口渲染
+    出来的那一节的集合**双向**相等、每条指针的区间首行就是那一节的标题、区间数 == 节数，外加逐字节
+    （包内那一份 == 这次渲染出来的那一份）与行尾恒 LF。
+
+    ★ 刻意**没有**"两份文档互相对账"那样的东西 ★：两份是同一次渲染的两个产物；能漂的只有指针，而
+    指针正是这里判的。doc_text 默认读**包里**那一份（于是 SKILL 里数出来的行号对的是真正发出去的那份
+    文档），要拿仓库那一份来判就显式传进来。
+    """
+    lines = []
+    root = os.path.abspath(root)
+    path = os.path.join(root, skill_doc.SKILL_DOC_PATH.replace("/", os.sep))
+    if not os.path.isfile(path):
+        return 2, ["[FAIL] the package has no %s -- it is the document an agent reads first (it is generated "
+                   "in the same pass as %s)" % (skill_doc.SKILL_DOC_PATH, common.api_doc.API_DOC_PATH)]
+    if doc_text is None:
+        doc_path = os.path.join(root, common.api_doc.API_DOC_PATH.replace("/", os.sep))
+        if not os.path.isfile(doc_path):
+            return 2, ["[FAIL] the package has no %s -- %s points into it"
+                       % (common.api_doc.API_DOC_PATH, skill_doc.SKILL_DOC_PATH)]
+        with io.open(doc_path, encoding="utf-8", newline="") as handle:
+            doc_text = handle.read()
+    if payload is None:
+        payload, more = packaged_api_exit(root)
+        lines += more
+        if payload is None:
+            return 2, lines
+    with io.open(path, encoding="utf-8", newline="") as handle:
+        text = handle.read()
+    problems = skill_doc.skill_doc_problems(payload, doc_text, text)
+    if problems:
+        return 2, lines + ["[FAIL] %s" % problem for problem in problems]
+    expected = skill_doc.skill_doc_text(payload, common.api_doc.api_doc_text(payload))
+    if text != expected:
+        differs = [number for number, (left, right) in enumerate(zip(text.splitlines(),
+                                                                    expected.splitlines()), 1)
+                   if left != right][:5]
+        lines.append("[FAIL] %s and the copy that exit renders are **not the same bytes**: they differ from line %s on"
+                     % (skill_doc.SKILL_DOC_PATH, differs or ["the end"]))
+        return 2, lines
+    with open(path, "rb") as handle:
+        raw = handle.read()
+    if b"\r" in raw:
+        lines.append("[FAIL] %s holds a CR: the line endings have to stay LF (the bytes recorded in the manifest must not vary with the platform)"
+                     % skill_doc.SKILL_DOC_PATH)
+        return 2, lines
+    lines.append("[OK] %s == that exit (byte for byte + the pointers both ways: %d lines, one per section of %s, "
+                 "every range starting on that section's own heading)"
+                 % (skill_doc.SKILL_DOC_PATH, len(skill_doc.skill_pointers(text)),
+                    common.api_doc.API_DOC_PATH))
+    return 0, lines
+
+
 def check_tree(root, dumpbin=True, needles=None):
     """全部判据。-> (rc, [行], manifest 或 None)。**每一行都以 [OK]/[FAIL] 开头**。"""
     root = os.path.abspath(root)
@@ -1570,6 +1629,7 @@ def check_tree(root, dumpbin=True, needles=None):
                   lambda: check_required(root, manifest),
                   lambda: check_text_files(root),
                   lambda: check_api_doc(root),
+                  lambda: check_skill_doc(root),
                   lambda: check_forbidden(root),
                   lambda: check_no_machine_paths(root, needles),
                   lambda: check_licenses(root),

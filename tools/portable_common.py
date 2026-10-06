@@ -23,6 +23,7 @@ if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 import api_doc       # noqa: E402 —— 包内那份 Python API 文档的渲染与判据（唯一一份形状）
 import dsh_root  # noqa: E402 —— 仓库根（.dsh/ 寻址的唯一实现也认这个）
+import skill_doc     # noqa: E402 —— 包内那份 SKILL 的渲染与判据（与那份文档**同一趟**产出）
 
 import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
 
@@ -49,6 +50,13 @@ MANIFEST_NAME = "manifest.json"
 README_NAME = "README.txt"
 #: 运行期自己会建的数据目录（解压之后的副本里出现它们是**对的**，不算多出来的文件）。
 RUNTIME_DIRS = ("config", "projects", "cache")
+
+#: mcp 那个前端随包走的那几份（包装程序 + 两个 shim，票 07/08 放进仓库的那一批）。
+#: 它们**不是第三方文件**：Qt 的部署白名单一个字都不动（那不是它管的事），进的是下面那张随包文本表 ——
+#: 包内清单与部署白名单的双向对账就是从它长出来的。**bash 那一份的字节就是它的可执行性**，所以是按
+#: 字节搬（copy_shipped_text_files），不是渲染（见 mcp/.gitattributes 与 ADR-0016）。
+MCP_DIR = "mcp"
+MCP_FILES = ("mcp.py", "mcp", "mcp.ps1")
 
 # ============================ Qt 白名单（票 03） ============================
 
@@ -284,6 +292,19 @@ PACKAGE_TEXT_FILES = (
          component="docs",
          why="the Python API document inside the package: the rendered result of the machine-readable exit of the registry (mmdm --api-json) -- the module surface"
              "(two entry points, the four refusals and the exit-code semantics) plus **one section per visible operator**. A user can read it right after unpacking, without going online."),
+) + (
+    # ★ 票 10 ★ SKILL：与上面那份文档**同一趟生成、同一个出口**渲染出来的第二份文档，写的是简介 +
+    #   指向那份文档的**行号区间**（一行一节），自己不含表。它排在那份文档后面：place_text_files 在
+    #   一趟里先渲染文档，再把**同一串字节**交给它去数行号（两处不会各自数一遍）。
+    dict(path=skill_doc.SKILL_DOC_PATH, origin="generated:" + skill_doc.GENERATED_SKILL_DOC,
+         component="docs",
+         why="the document an agent reads first, next to the Python API document: the name and the description a harness directory shows, an introduction, and the pointers into ./PYTHON-API.md as line ranges (one line per section of it, no table of its own). Both are rendered in the same packaging pass from the same machine-readable exit of the packaged binary, so the pointers cannot drift from the document beside them."),
+) + tuple(
+    # ★ 票 10 ★ agent 那一面（包装程序 + 两个 shim）随包走：用户只把这一层放进 PATH。按字节搬 ——
+    #   这两份 shim 的字节就是"跑得起来"本身（bash 那一份在 CRLF 下第一个换行就断）。
+    dict(path="%s/%s" % (MCP_DIR, name), origin="repo:%s/%s" % (MCP_DIR, name), component=MCP_DIR,
+         why="the agent front end that ships with the package (the wrapper program or one of its two shims): it is a client of the control port and finds the package it lives in by itself, so the user only has to put this folder on PATH. Copied byte for byte: those bytes are what makes it run, so it is neither rendered nor edited on the way in.")
+    for name in MCP_FILES
 ) + (
     dict(path=I18N_CATALOG_REL, origin="repo:" + I18N_CATALOG_REL, component="app",
          why="the interface text catalog: tr() looks for it at <exe dir>/i18n/catalog.tsv, and the text of every language in the package lives in that one file"
