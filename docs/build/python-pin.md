@@ -16,7 +16,7 @@
 | `cmake/mmdm_python.cmake` | configure 阶段（由 `cmake/mmdm_common.cmake` 接入顶层 `include(mmdm_common)`） | `FATAL_ERROR`，消息带**找到的完整版本** / **pin 的期望系列** / 从哪个路径来的，并原样带出校验器的输出 |
 | `tests/test_02_python_pin.py` | 每次跑测试 | 用例红；另有 `mmdm -b --python` 证明编译期写死的那条 home 在运行期跑的是 pin 那个**系列**的解释器 |
 
-`MMDM_PYTHON_ROOT` 的默认值仍是本机路径（声明在 `mise.toml` 的 `[env]` 里，唯一一份；`tests/test_02_python_pin.py` 钉住没有第二处抄写），但设了不算数：任何一次构建 / 测试都会先拿这个前缀去校验**系列**。
+`MMDM_PYTHON_ROOT` 声明在 `mise.toml` 的 `[env]` 里，唯一一份（`tests/test_02_python_pin.py` 钉住没有第二处抄写）：没显式给时取 mise 解析出来的那份工具 python（`[tools] python`）—— 仓库里不写死任何一台机器上的路径；显式给的仍然优先。但给了不算数：任何一次构建 / 测试都会先拿这个前缀去校验**系列**。
 
 ## 会失败的路（先红 → 改回 → 绿）
 

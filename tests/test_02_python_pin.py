@@ -206,7 +206,7 @@ class EntriesAndCmakeShareOneDisciplineTest(unittest.TestCase):
                       "the configure stage does not wire this assertion up")
 
     def test_the_default_prefix_is_declared_exactly_once(self):
-        # 默认前缀只住在 mise.toml 的 [env]；别的地方只许**读**它（tools/check_portable.py 读它当针），
+        # 默认前缀只住在 mise.toml 的 [env]；别的地方只许**读**它（tools/check_portable.py 拿**解析后**的值当针），
         # 抄一份就等于两份各自会漂。
         toml = read(MISE_TOML)
         self.assertRegex(toml, r"(?m)^MMDM_PYTHON_ROOT = ",
