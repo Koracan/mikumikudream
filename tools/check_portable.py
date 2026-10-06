@@ -1546,10 +1546,11 @@ def check_api_doc(root, payload=None):
         lines.append("[FAIL] %s holds a CR: the line endings have to stay LF (the bytes recorded in the manifest must not vary with the platform)"
                      % common.api_doc.API_DOC_PATH)
         return 2, lines
-    lines.append("[OK] %s == that exit (byte for byte + both-way set check: %d visible operators, %d parameters)"
+    lines.append("[OK] %s == that exit (byte for byte + both-way set check: %d visible operators, %d parameters, %d session commands)"
                  % (common.api_doc.API_DOC_PATH, len(common.api_doc.visible_operators(payload)),
                     sum(len(entry.get("params") or [])
-                        for entry in common.api_doc.visible_operators(payload))))
+                        for entry in common.api_doc.visible_operators(payload)),
+                    len(common.api_doc.session_commands(payload))))
     return 0, lines
 
 

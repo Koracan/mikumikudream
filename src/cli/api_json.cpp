@@ -40,6 +40,21 @@ std::string string_array(const std::vector<std::string>& values) {
     return out + "]";
 }
 
+//   会话命令声明表里「收哪几个参数」是一格逗号分隔的文本 ⇒ 出口把它渲染成一个**名字**数组：
+//   消费者拿这份数组就能真的把一次调用拼出来，而不是只知道「收两个」。
+std::vector<std::string> param_names(const char* declared) {
+    std::vector<std::string> names;
+    if (declared == nullptr) return names;
+    std::string text = declared;
+    while (!text.empty()) {
+        const std::size_t comma = text.find(',');
+        names.push_back(text.substr(0, comma));
+        if (comma == std::string::npos) break;
+        text = text.substr(comma + 1);
+    }
+    return names;
+}
+
 void append_params(std::string& out, const Operator& op) {
     if (op.params.empty()) {
         out += "[]";
@@ -118,6 +133,22 @@ void append_python_module(std::string& out) {
     out += "  }";
 }
 
+//   会话命令那一族（mmdm.session.*）：脚本与外部驱动方真正用来驱动会话的那些名字。
+//   渲染自 session_command_decls() 那一份声明表 ⇒「模块里真的有这些」与「出口报这些」只有一个答案。
+void append_session(std::string& out) {
+    const std::vector<SessionCommandDecl>& commands = session_command_decls();
+    out += "[\n";
+    for (std::size_t i = 0; i < commands.size(); ++i) {
+        out += "    {\n";
+        out += "      \"name\": " + quoted(commands[i].name) + ",\n";
+        out += "      \"params\": " + string_array(param_names(commands[i].params)) + ",\n";
+        out += "      \"summary\": " + quoted(commands[i].doc) + "\n";
+        out += "    }";
+        out += (i + 1 == commands.size()) ? "\n" : ",\n";
+    }
+    out += "  ]";
+}
+
 }  // namespace
 
 const char* api_json_schema() { return kApiJsonSchema; }
@@ -132,6 +163,9 @@ std::string api_json_text() {
     out += ",\n";
     out += "  \"python_module\": ";
     append_python_module(out);
+    out += ",\n";
+    out += "  \"session\": ";
+    append_session(out);
     out += ",\n";
     out += "  \"operators\": ";
     append_operators(out);
