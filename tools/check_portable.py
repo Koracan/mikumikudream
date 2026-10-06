@@ -49,27 +49,20 @@ import python_embed        # noqa: E402
 import verify_qt           # noqa: E402
 
 
-def declared_python_root(root=common.REPO_ROOT):
-    # mise.toml 的 [env] 里 MMDM_PYTHON_ROOT 的默认值（这台机器上"会被烘进去"的那条路径）。
+def declared_python_root():
+    # 这台机器上那条会被烘进 exe 的 CPython 前缀。
     #
-    # 判据不能只依赖环境变量：跑测试的人可能没设 MMDM_PYTHON_ROOT，而**默认值**照样会被
-    # 构建烘进 exe。所以把它也当针之一（读那份声明，不抄一份 —— 抄了就会漂）。
-    path = os.path.join(root, "mise.toml")
-    if not os.path.isfile(path):
-        return None
-    with io.open(path, encoding="utf-8", errors="replace") as handle:
-        for line in handle:
-            text = line.strip()
-            if text.startswith("MMDM_PYTHON_ROOT = ") and ":-" in text:
-                return text.split(":-", 1)[1].rstrip("}").strip()
-                # 之间那段 —— 少去这一步就会把 ${MMDM_PYTHON_ROOT:- 当成路径的一部分。
-                return text.split(":-", 1)[1].rstrip(QUOTED_CLOSE).strip()
-    return None
+    # 它在 mise.toml 的 [env] 里**声明**，但那行的默认值是 {{ tools.python.path }} —— 一段要 mise 在
+    # **工具解析之后**才求值的模板（tools = true）。所以从文件里读不出路径，读到的只会是碎片；针因此
+    # 取**解析后**的那个值：构建烘进 exe 的就是它，portable_common.machine_path_needles(:424) 收的也
+    # 是同一份。在 mise 的环境之外跑（这个变量不在）时返回 None —— 那时构建本来也没有前缀可烘，调用
+    # 方少收一根针，而不是收到一根不是路径的碎片。
+    return os.environ.get("MMDM_PYTHON_ROOT")
 
 
 def local_needles(root=common.REPO_ROOT):
     """这台机器上"包里不该出现"的那些前缀（具体、可解释；见 portable_common.machine_path_needles）。"""
-    return common.machine_path_needles(root=root, extra=[declared_python_root(root)])
+    return common.machine_path_needles(root=root, extra=[declared_python_root()])
 
 
 def check_manifest(root):
