@@ -139,8 +139,8 @@ class DeclarationShapeTest(unittest.TestCase):
     def test_the_runner_holds_no_roster_of_declaring_modules(self):
         """runner **不新增名单表**：缺 marker = 不并行 = 永远安全（与预算表不同，后者缺一行
         = 无上限，所以必须有表）。这里从 runner 的源码上判：块机制里没有「模块 -> 块」的常量。"""
-        with open(os.path.join(HERE, "run_all.py"), "r", encoding="utf-8") as handle:
-            source = handle.read()
+        #   判的是**整族**源码：块机制拆到 run_all_plan.py 之后，只读入口那一份会漏掉它。
+        source = "\n".join(harness.runner_family_texts().values())
         self.assertNotIn("BLOCKS_BY_MODULE", source)
         for table in ("DECLARED_BLOCK_MODULES", "BLOCK_PARTITIONS", "BLOCKS_BY_MODULE"):
             self.assertNotRegex(source, r"(?m)^%s = \{" % table,

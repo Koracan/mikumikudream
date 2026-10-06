@@ -25,6 +25,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 from run_all import block  # noqa: E402 —— 块声明的唯一入口（ADR-0027：声明住在模块源码里）
+import run_all_harness as harness  # noqa: E402
 
 PYTHON = sys.executable
 PYTHON_PREFIX = os.path.dirname(os.path.abspath(sys.executable))
@@ -145,10 +146,12 @@ def make_fake_repo(name, build_rc="0", configure_rc="0", stale_exe=True, exe_mti
         with open(runner, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(STUB_RUN_ALL)
     else:
-        with open(RUN_ALL, "r", encoding="utf-8") as handle:
-            text = handle.read()
-        with open(runner, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(without_registries(text))
+        #   整族一起复制：run_all.py 现在 import 它拆出来的那几层，缺一份就起不来。
+        texts = harness.runner_family_texts()
+        for name, text in list(texts.items()):
+            if "FULL_TIER_ONLY = {" in text:
+                texts[name] = without_registries(text)
+        harness.write_runner_family(os.path.join(repo, "tests"), texts)
         source = os.path.join(repo, "src", "main.cpp")
         _write(source, "// 只用来判陈旧，不参与编译\n")
         os.utime(source, (newest_src_mtime, newest_src_mtime))

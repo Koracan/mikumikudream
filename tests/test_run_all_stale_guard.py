@@ -10,6 +10,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import run_all   # noqa: E402
+import run_all_harness as harness  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -64,11 +65,12 @@ def build_fake_repo(name, exe_mtime, newest_src_mtime, nested=None, docs=None,
     os.makedirs(os.path.join(repo, "tests"))
     os.makedirs(os.path.join(repo, "build"))
     os.makedirs(os.path.join(repo, "src"))
-    with open(RUN_ALL, "r", encoding="utf-8") as handle:
-        runner_text = handle.read()
-    with open(os.path.join(repo, "tests", "run_all.py"), "w",
-              encoding="utf-8", newline="\n") as handle:
-        handle.write(without_registries(runner_text))
+    #   整族一起复制：run_all.py 现在 import 它拆出来的那几层，缺一份就起不来。
+    texts = harness.runner_family_texts()
+    for name, text in list(texts.items()):
+        if "FULL_TIER_ONLY = {" in text:
+            texts[name] = without_registries(text)
+    harness.write_runner_family(os.path.join(repo, "tests"), texts)
     with open(os.path.join(repo, "tests", "test_zzz_trivial_d3.py"), "w",
               encoding="utf-8", newline="\n") as handle:
         handle.write(TRIVIAL_TEST)

@@ -1,0 +1,282 @@
+#!/usr/bin/env python3
+"""worker 子进程：一个块一个进程，数窗口冷启、记异配置命中，把结论交回父进程。
+
+它是 tests/run_all.py 拆出来的一层；run_all.py 是入口，把这些名字原样再导出，
+所以 `import run_all` 看到的表面与拆分之前一样。
+"""
+import contextlib
+import io
+import json
+import os
+import subprocess
+import sys
+import unittest
+
+from run_all_collect import (COLD_START_COMMAND_SAMPLE, DEFAULT_PATTERN, FOREIGN_ENV,
+                             TimedTextResult, WINDOW_BINARY_NAME, case_name, guarded_suite,
+                             iter_cases, module_names, module_suite, tier_modules)
+from run_all_plan import declaration_of, partition_fingerprint, partition_problems, plan_blocks
+from run_all_report import flat_reason, reason_first_line
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+
+
+# ==================================== 子进程：一个模块一个进程 ====================================
+
+
+class ForeignBinaryWatch(object):
+    """被测物不是本次配置的产物时，跑它的结论不算数 —— 这里只记“谁被执行了”。"""
+
+    def __init__(self, binaries):
+        self.binaries = [os.path.normcase(os.path.abspath(path)) for path in binaries]
+        self.hits = []
+
+    def note(self, argv):
+        if isinstance(argv, (list, tuple)):
+            if not argv or not isinstance(argv[0], str):
+                return
+            squashed = os.path.normcase(os.path.abspath(argv[0]))
+        else:
+            squashed = os.path.normcase(str(argv).strip().strip('"'))
+        for path in self.binaries:
+            if path not in self.hits and (squashed == path or path in squashed):
+                self.hits.append(path)
+
+    def install(self):
+        # 换上的必须还是个**类**：标准库里有人 subclass subprocess.Popen（例如 asyncio 那条链），
+        # 换成函数会让那些 import 直接 TypeError。只在真的有异配置产物时才装。
+        real = subprocess.Popen
+        watch = self
+
+        class Watched(real):
+            def __init__(self, *args, **kwargs):
+                watch.note(args[0] if args else kwargs.get("args"))
+                super().__init__(*args, **kwargs)
+
+        subprocess.Popen = Watched
+
+
+class WindowColdStartCounter(object):
+    """窗口冷启的账：**真的**数进程启动，不是按耗时估的。
+
+    数的那条缝就是窗口二进制被 spawn 的那一刻（`subprocess.Popen`），所以「一次窗口调用 =
+    一次冷启」在结构上成立，而不是靠约定。认的是**可执行文件名**，因此不依赖跑它那台机器的
+    PATH / 环境变量 —— 这条判据在任何机器上数的是同一件事。
+    """
+
+    def __init__(self):
+        self.count = 0
+        self.commands = []
+
+    def note(self, argv):
+        if not isinstance(argv, (list, tuple)) or not argv or not isinstance(argv[0], str):
+            return
+        if os.path.basename(argv[0]) != WINDOW_BINARY_NAME:
+            return
+        self.count += 1
+        if len(self.commands) < COLD_START_COMMAND_SAMPLE:
+            self.commands.append(" ".join(str(a) for a in argv))
+
+    def install(self):
+        real = subprocess.Popen
+        watch = self
+
+        class Counted(real):
+            def __init__(self, *args, **kwargs):
+                watch.note(args[0] if args else kwargs.get("args"))
+                super().__init__(*args, **kwargs)
+
+        subprocess.Popen = Counted
+
+
+def write_report(path, payload):
+    if not path:
+        return
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8", newline="\n") as handle:
+        json.dump(payload, handle, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+def read_report(path):
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            return json.load(handle)
+    except (OSError, ValueError):
+        return None
+
+
+def parse_shard(text):
+    parts = (text or "").split("/")
+    if len(parts) != 2:
+        return None, None
+    try:
+        return int(parts[0]), int(parts[1])
+    except ValueError:
+        return None, None
+
+
+WHOLE_MODULE_BLOCK = "whole-module"
+
+
+def plan_items(base, plans):
+    """**计划项 = (模块, 块)**。未声明的模块 = 一块（块名 whole-module），执行行为逐字不变。
+
+    块数由**声明**固定，不跟随 -j：-j 只决定工作池有多大，而块是同一个池子里的任务。
+    声明坏了的模块也照旧整块跑（它的用例一条不少），只是它的结论记未判定。
+    """
+    items = []
+    for name in base:
+        plan = plans.get(name) or {"items": [], "problems": [], "declared": False}
+        if plan["declared"]:
+            for entry in plan["items"]:
+                items.append({"module": name, "block": entry["name"], "cases": list(entry["cases"]),
+                              "declared": True})
+        else:
+            items.append({"module": name, "block": WHOLE_MODULE_BLOCK, "cases": None,
+                          "declared": False})
+    return items
+
+
+def partition_drift(module_name, expected, outcome):
+    """worker 自己再算一遍分块，与父进程交给它的那一份逐字核对（指纹不同 = 漂移）。
+
+    漂移要红并点名：一份划分在规划阶段算两次而两次不同，说明它依赖了运行时状态
+    （文件、环境变量、时钟……），于是「这一块跑哪些用例」这件事本身是随机的。
+    """
+    mine = partition_fingerprint(module_name, outcome["blocks"])
+    if expected and mine != expected:
+        return ["%s: the parent and this worker disagree about the block partition"
+                " (parent fingerprint %s, this worker %s): the declaration has to be pure and"
+                " independent of run order, otherwise \"which cases this block runs\" is a coin flip"
+                % (module_name, expected[:12], mine[:12])]
+    problems = partition_problems(module_name, outcome["blocks"], outcome["cases"])
+    return ["%s: this worker computed an unusable partition (%s)" % (module_name, problem)
+            for problem in problems]
+
+
+def worker_main(args):
+    index, total = parse_shard(args._shard)
+    if index is None or total is None or index < 1 or total < 1:
+        print("[FAIL] --_shard has the shape i/n (i-th of n): %r" % (args._shard,), file=sys.stderr)
+        return 2
+    #   pattern 覆盖时父子算的是**同一份**收集集：worker 走 pattern 收集，否则走档位收集。
+    #   否则块数会不一致，既有代码会当场报 the plans do not line up。
+    pattern = args.pattern or DEFAULT_PATTERN
+    base = module_names(pattern) if args._pattern_override else tier_modules(pattern, args.tier)
+    #   块数由声明固定：worker 走的是**父进程同一条**规划路径，所以它算出来的项数必须一样。
+    plans = plan_blocks(base)
+    items = plan_items(base, plans)
+    if total != len(items):
+        # 父进程与子进程的模块表必须一模一样，否则“第 i 个”会指到别的模块上。
+        print("[FAIL] the plans do not line up: the parent says %d block(s) in total, this process"
+              " computed %d (did somebody change the modules in tests/ while the run was in progress?)"
+              % (total, len(items)), file=sys.stderr)
+        return 2
+    if index > len(items):
+        print("[FAIL] --_shard %d/%d is out of range (computed %d block(s))" % (index, total, len(items)),
+              file=sys.stderr)
+        return 2
+    item = items[index - 1]
+    name, block_name = item["module"], item["block"]
+    if args._block and args._block != block_name:
+        print("[FAIL] --_block %s is not the block this process computed for item %d (%s / %s)"
+              % (args._block, index, name, block_name), file=sys.stderr)
+        return 2
+    drift = []
+    if item["declared"]:
+        # worker 自己再算一遍分块，与父进程核对：漂移 ⇒ 红并点名，不许静默跑错的那一块。
+        drift = partition_drift(name, args._fp, declaration_of(name))
+    foreign = [part for part in os.environ.get(FOREIGN_ENV, "").split(os.pathsep) if part]
+
+    suite = module_suite(name)
+    # 用例名要在**跑之前**取：unittest 跑完会把 suite 清成 [None, None, ...]，之后再遍历拿不到名字。
+    collected = [case_name(case) for case in iter_cases(suite)]
+    if item["declared"]:
+        wanted = set(item["cases"])
+        ran = [case for case in collected if case in wanted]
+    else:
+        ran = collected
+    payload = {"module": name, "block": block_name, "pid": os.getpid(), "status": "running",
+               "cases": list(ran), "foreign": foreign}
+    if drift:
+        payload.update({"status": "drift", "drift": drift})
+        write_report(args._report, payload)
+        for problem in drift:
+            print("[FAIL] %s" % problem, file=sys.stderr)
+        return 2
+    write_report(args._report, payload)
+
+    watch = ForeignBinaryWatch(foreign)
+    if foreign:
+        watch.install()
+    # 窗口冷启的账：数的是真的进程启动，与 foreign 那个钩子各管一件事，可以叠加。
+    cold = WindowColdStartCounter()
+    cold.install()
+    stream = io.StringIO()
+    # 转录要等于“今天那一条 stdout”：用例自己打的东西也算证据，所以连它们一起收进来。
+    with contextlib.redirect_stdout(stream), contextlib.redirect_stderr(stream):
+        result = unittest.TextTestRunner(verbosity=2, stream=stream,
+                                         resultclass=TimedTextResult).run(guarded_suite([suite_of(ran, suite)]))
+    payload.update({
+        "status": "done",
+        "run": result.testsRun,
+        "ok": result.wasSuccessful(),
+        "failures": [{"case": case_name(case), "reason": reason_first_line(text)}
+                     for case, text in result.failures],
+        "errors": [{"case": case_name(case), "reason": reason_first_line(text)}
+                   for case, text in result.errors],
+        "skipped": [{"case": case_name(case), "reason": flat_reason(reason)}
+                    for case, reason in result.skipped],
+        "case_times": [[case, result.elapsed_of(case)] for case in ran],
+        "window_cold_starts": cold.count,
+        "window_commands": list(cold.commands),
+        "foreign_hits": list(watch.hits),
+        "text": stream.getvalue(),
+    })
+    write_report(args._report, payload)
+    return 0
+
+
+def suite_of(case_names, suite):
+    """只留下这些用例，结构（类 -> 方法）保持原样：块的用例不该被摊平成一张列表。"""
+    wanted = set(case_names)
+    kept = unittest.TestSuite()
+    for item in suite:
+        if isinstance(item, unittest.TestSuite):
+            inner = suite_of(case_names, item)
+            if inner.countTestCases():
+                kept.addTest(inner)
+        elif case_name(item) in wanted:
+            kept.addTest(item)
+    return kept
+
+
+def count_main(names):
+    counts = {}
+    for name in names:
+        try:
+            counts[name] = len(list(iter_cases(module_suite(name))))
+        except Exception as exc:      # noqa: BLE001 —— 收集不到也是结论（按名字报）
+            counts[name] = None
+            print("[WARN] cannot collect %s: %s" % (name, exc), file=sys.stderr)
+    print("[COUNTS] " + json.dumps(counts, ensure_ascii=False))
+    return 0
+
+
+def count_worker(names):
+    """在子进程里数“未跑”的模块有多少条用例：这样父进程不用 import 任何测试模块。"""
+    argv = [sys.executable, os.path.join(HERE, "run_all.py"), "--_count"] + list(names)
+    try:
+        proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", cwd=ROOT, timeout=900)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {}, "cannot be counted (%s)" % exc
+    for line in (proc.stdout or "").splitlines():
+        if line.startswith("[COUNTS] "):
+            try:
+                return json.loads(line[len("[COUNTS] "):]), None
+            except ValueError as exc:
+                return {}, "cannot be counted (%s)" % exc
+    return {}, "cannot be counted (rc=%s)" % proc.returncode

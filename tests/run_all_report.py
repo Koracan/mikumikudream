@@ -1,0 +1,627 @@
+#!/usr/bin/env python3
+"""记录器与判词：给人读的文本与机器可读的 JSONL 同源，逐行渲染，按块聚成模块的结论。
+
+它是 tests/run_all.py 拆出来的一层；run_all.py 是入口，把这些名字原样再导出，
+所以 `import run_all` 看到的表面与拆分之前一样。
+"""
+import json
+import os
+import time
+
+from run_all_collect import (COMPARE_NOTE, DEFAULT_PATTERN, LOAD_ENV, RESULTS_DIRNAME, STAGE_MARK,
+                             WINDOW_COLD_START_BUDGETS, WORKER_TIMEOUT_ENV, WORKER_TIMEOUT_SECONDS,
+                             buckets_text, case_count, cpu_count, perf_target_text, run_label)
+from run_all_graph import fmt_time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+
+
+def reason_first_line(text):
+    """一条失败/出错理由的第一行：traceback 里最后一个顶格的“异常头”那一行。"""
+    lines = [line for line in (text or "").rstrip().splitlines()]
+    for line in reversed(lines):
+        if line and not line[0].isspace():
+            return line.strip()
+    for line in reversed(lines):
+        if line.strip():
+            return line.strip()
+    return "(no reason text)"
+
+
+def flat_reason(text):
+    return " ".join(str(text or "").split())
+
+
+def utc_stamp():
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def result_path(tier, jobs):
+    stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    return os.path.abspath(os.path.join(ROOT, RESULTS_DIRNAME,
+                                        "%s-%s-j%d.txt" % (stamp, tier, jobs)))
+
+
+def jsonl_path(path):
+    """机器可读的那一份：与人读的那份**同一个记录器**产出，只是换一种渲染（一条记录一行）。
+
+    文件名只换后缀 ⇒ 两份一定指的是同一次运行（同一个 UTC 戳 / 同一档 / 同一个并发度）。
+    """
+    return os.path.splitext(path)[0] + ".jsonl"
+
+
+def load_premise():
+    explicit = os.environ.get(LOAD_ENV)
+    if explicit:
+        return explicit
+    return ("not declared (cpu_count=%d; whoever ran this should use $%s to state whether there was other load at the time, "
+            "otherwise this number cannot be compared with another machine or another moment)" % (cpu_count(), LOAD_ENV))
+
+
+def block_membership_diff(ran, planned):
+    """这一块**实际跑过**的用例与**父进程计划给它**的那些，差在哪（只看集合，不看顺序）。
+
+    一个块的契约是它的**成员集合**，不是成员的书写顺序：worker 跑的是 unittest 的收集顺序，
+    而声明里写的顺序只是作者读起来顺不顺。于是
+
+      * 完全一致（顺序可能不同）⇒ 不是问题，不记 diff；
+      * 多出来的那几条 = 它跑了**别人块**的用例；
+      * 少掉的那几条 = 它**漏跑**了自己块的用例。
+
+    两种都记进 entry["wrong_cases"]，由 wrong_cases_note() 逐条点名。
+    """
+    planned_set = set(planned)
+    ran_set = set(ran)
+    extra = [case for case in ran if case not in planned_set]
+    missing = [case for case in planned if case not in ran_set]
+    return extra, missing
+
+
+def classify(results, plans):
+    """每个**块**的结论，再聚成每个模块的结论（一个模块 = 它声明的块）。
+
+    ran / foreign（执行了异配置产物）/ unknown（worker 崩、超时、跑错模块、划分漂移）。
+    """
+    blocks = {}
+    for result in results:
+        report = result["report"] or {}
+        entry = {"module": result["module"], "block": result["block"], "slot": result["slot"],
+                 "rc": result["rc"], "timed_out": result["timed_out"], "tail": result["tail"],
+                 "elapsed": result["elapsed"], "pid": result["pid"],
+                 # 崩在收集之前的 worker 交不回用例名，这时用**父进程计划里**那一块的名单点名。
+                 "cases": list(report.get("cases") or result["planned_cases"] or []),
+                 "text": report.get("text") or "",
+                 "skipped": list(report.get("skipped") or []),
+                 "failures": list(report.get("failures") or []),
+                 "errors": list(report.get("errors") or []),
+                 "run": report.get("run") or 0,
+                 "given": report.get("module"),
+                 "given_block": report.get("block"),
+                 "drift": list(report.get("drift") or []),
+                 "cold_starts": report.get("window_cold_starts") or 0,
+                 "cold_commands": list(report.get("window_commands") or []),
+                 "case_times": {name: seconds for name, seconds
+                                in (report.get("case_times") or []) if seconds is not None},
+                 "hits": list(report.get("foreign_hits") or [])}
+        #   这一块**实际跑过**的用例与父进程计划给它的那些差在哪：只看集合，不看顺序
+        #   （未声明的模块 = 一块，没有「计划给它的那一份」，那就不比）。
+        extra, missing = (((), ()) if result["planned_cases"] is None
+                          else block_membership_diff(entry["cases"], result["planned_cases"]))
+        if entry["drift"]:
+            entry["status"] = "drift"
+        elif (entry["given"] not in (None, result["module"])
+              or (entry["given_block"] or result["block"]) != result["block"]):
+            #   worker 交回的**块**名不是父进程点的那一块 ⇒ 这一块的名字就不能当它跑过的那些
+            #   用例的名字用：mismatch。
+            entry["status"] = "mismatch"
+        elif extra or missing:
+            #   一块只跑**自己**那一块的用例：不一致的是**成员集合**，不是成员的**书写顺序**。
+            #   worker 跑的是 unittest 的收集顺序，而顺序不归声明管 —— 所以这里比集合，
+            #   并且只在真的多了一条（跑了别人块的用例）/ 少了一条（漏跑）时才判 mismatch。
+            #   两条都逐条点名：否则「跑错了块」这件事在文件里读不出来。
+            entry["wrong_cases"] = (list(extra), list(missing))
+            entry["status"] = "mismatch"
+        elif report.get("status") != "done" or result["rc"] != 0:
+            entry["status"] = "unknown"
+        elif entry["hits"]:
+            entry["status"] = "foreign"
+        else:
+            entry["status"] = "ran"
+        blocks.setdefault(result["module"], []).append(entry)
+
+    modules = {}
+    for name, entries in blocks.items():
+        problems = list((plans.get(name) or {}).get("problems") or [])
+        first = entries[0]
+        merged = {"module": name, "slot": first["slot"], "blocks": entries,
+                  "pid": first["pid"], "rc": first["rc"], "timed_out": first["timed_out"],
+                  "tail": first["tail"], "given": first["given"], "drift": first["drift"],
+                  "status": first["status"],
+                  "cases": [], "text": "", "skipped": [], "failures": [], "errors": [],
+                  "run": 0, "case_times": {}, "hits": [],
+                  "cold_starts": 0, "cold_commands": [],
+                  # 冷启预算按**模块跨块求和**：块数不影响预算的语义，模块才是被预算管的那一层。
+                  "elapsed": max(entry["elapsed"] for entry in entries)}
+        for entry in entries:
+            merged["cases"].extend(entry["cases"])
+            merged["text"] += entry["text"]
+            merged["skipped"].extend(entry["skipped"])
+            merged["failures"].extend(entry["failures"])
+            merged["errors"].extend(entry["errors"])
+            merged["run"] += entry["run"]
+            merged["case_times"].update(entry["case_times"])
+            merged["hits"].extend(entry["hits"])
+            merged["cold_starts"] += entry["cold_starts"]
+            merged["cold_commands"].extend(entry["cold_commands"])
+            if entry["status"] == "ran":
+                merged["status"] = "ran"
+            elif entry["status"] == "foreign":
+                merged["status"] = "foreign"
+        #   声明坏了 ⇒ 整个模块记未判定：它的用例一条不少地跑了，但结论不作废**不行**，作废。
+        if problems:
+            merged["status"] = "undeclared"
+            merged["declaration_problems"] = problems
+        else:
+            merged["declaration_problems"] = []
+        modules[name] = merged
+    return modules
+
+
+def worker_death_line(entry):
+    if entry["timed_out"]:
+        how = "timed out (limit %s seconds)" % os.environ.get(WORKER_TIMEOUT_ENV, WORKER_TIMEOUT_SECONDS)
+    elif entry["rc"] is None:
+        how = "would not start"
+    else:
+        how = "died with rc=%s" % entry["rc"]
+    if entry["tail"]:
+        how += " (last line: %s)" % entry["tail"]
+    return how
+
+
+def skip_census(skipped):
+    lines = ["[SKIP-CENSUS] skipped %d (a skip is not a failure; rc is decided only by failures / errors / unknowns)" % len(skipped)]
+    if not skipped:
+        lines.append("[SKIP-CENSUS]   0: every case in this module really ran")
+    for item in skipped:
+        lines.append("[SKIP-CENSUS]   %s :: %s" % (item["case"], item["reason"]))
+    return lines
+
+
+class ResultRecorder(object):
+    """一次运行的一份记录器。
+
+    **两份产物由同一个记录器产出**：给人看的那份文本与机器可读的那份 JSONL，都是这里同一批
+    `record()` 调用的两种渲染。不许两处各拼一份字符串 —— 两处一定会漂，而「最慢的若干条用例」
+    「失败/跳过在哪一行」这两个问题正是靠两份一致才答得出来。
+
+    形状（这是**用户看得见的契约**，钉在 tests/test_run_all_result_file.py 里）：
+
+        [RUN]    … 整跑自己的耗时、用例总数、五个计数
+        [STAGE]  … 前置阶段：**不管它跑没跑**都有一行（ran=0 时耗时记 0.0s，理由写清为什么没跑）
+        [MODULE] … 逐模块：条数、耗时、窗口冷启次数与预算
+        [BLOCK]  … **逐块一行**：模块 / 块名 / pid / rc / 耗时 / 用例数
+        [PERF]   … **超目标时长的块一行**（提示，不是判据：它不参与任何判决，JSONL 走 kind:"perf"）
+        [CASE]   … **一条用例一行**：稳定前缀 + 模块 + 用例名 + 判决 + 耗时
+
+    一条用例为什么值得独占一行：今天那一行是 unittest 的 verbose 行（用例名重复三遍、没有耗时，
+    而且与用例自己打印的东西混在一起），所以「这次哪 10 条最慢」只能靠写正则啃散文。
+    """
+
+    def __init__(self, header):
+        self.header = list(header)
+        self.run_row = None
+        self.stages = []
+        self.modules = []
+        self.blocks = []
+        self.perfs = []
+        self.cases = []
+        self.transcripts = []
+
+    def attach_transcripts(self, prologue, blocks):
+        """逐模块的转录块（traceback、skip 逐条理由、用例自己的 stdout）挂在**人读**那份后面。
+
+        它们只在文本那份里：JSONL 那份是「一条记录一行」，转录是自由文本，混进去就既不好读
+        也不好 grep。要取证走 `--verbose`（stdout）或人读那份。
+        """
+        self.transcripts = [list(prologue), list(blocks)]
+
+    # ---- 记录：只有这一个入口，两份产物都从它长出来 ----
+
+    def record_run(self, **fields):
+        self.run_row = fields
+
+    def record_stage(self, **fields):
+        self.stages.append(fields)
+
+    def record_module(self, **fields):
+        self.modules.append(fields)
+
+    def record_block(self, **fields):
+        self.blocks.append(fields)
+
+    def record_perf(self, **fields):
+        self.perfs.append(fields)
+
+    def record_case(self, **fields):
+        self.cases.append(fields)
+
+    # ---- 渲染 ----
+
+    def text_lines(self):
+        lines = ["[HEADER]"]
+        lines += ["%s = %s" % (key, value) for key, value in self.header]
+        lines.append("[RESULT-BEGIN]")
+        if self.run_row is not None:
+            lines.append(format_run_row(self.run_row))
+        lines += [format_stage_row(item) for item in self.stages]
+        by_module = {}
+        for row in self.cases:
+            by_module.setdefault(row["module"], []).append(row)
+        blocks_by_module = {}
+        for row in self.blocks:
+            blocks_by_module.setdefault(row["module"], []).append(row)
+        perfs_by_module = {}
+        for row in self.perfs:
+            perfs_by_module.setdefault(row["module"], []).append(row)
+        for module in self.modules:
+            name = module["module"]
+            lines.append(format_module_row(module))
+            for row in blocks_by_module.get(name, []):
+                lines.append(format_block_row(row))
+            #   超目标的那几块紧跟在它们自己的 [BLOCK] 行后面：那一行说「它花了多久」，这一行
+            #   说「它超了没有」，两块挨在一起才读得出「超的是哪一块」。
+            for row in perfs_by_module.get(name, []):
+                lines.append(format_perf_row(row))
+            for row in by_module.get(name, []):
+                lines.append(format_case_row(row))
+        for block in self.transcripts:
+            for chunk in block:
+                lines.extend(chunk)
+        lines.append("[RESULT-END]")
+        return lines
+
+    def jsonl_lines(self):
+        lines = [json.dumps({"kind": "header",
+                             "fields": {key: value for key, value in self.header}},
+                            ensure_ascii=False)]
+        if self.run_row is not None:
+            lines.append(json.dumps({"kind": "run", **self.run_row}, ensure_ascii=False))
+        for item in self.stages:
+            lines.append(json.dumps({"kind": "stage", **item}, ensure_ascii=False))
+        for module in self.modules:
+            lines.append(json.dumps({"kind": "module", **module}, ensure_ascii=False))
+        for row in self.blocks:
+            lines.append(json.dumps({"kind": "block", **row}, ensure_ascii=False))
+        for row in self.perfs:
+            lines.append(json.dumps({"kind": "perf", **row}, ensure_ascii=False))
+        for row in self.cases:
+            lines.append(json.dumps({"kind": "case", **row}, ensure_ascii=False))
+        return lines
+
+
+def format_run_row(row):
+    return ("[RUN] tier=%s jobs=%s elapsed=%.1fs cases=%d pass=%d fail=%d error=%d skip=%d unknown=%d"
+            % (row["tier"], row["jobs"], row["elapsed"], row["cases"], row["passed"],
+               row["failed"], row["errored"], row["skipped"], row["unknown"]))
+
+
+def format_stage_row(item):
+    elapsed = "%.1fs" % item["elapsed"] if item["ran"] else "0.0s"
+    return ("[STAGE] name=%s ran=%d rc=%s elapsed=%s command=%s why=%s"
+            % (item["name"], 1 if item["ran"] else 0, item["rc"], elapsed,
+               item["command"] or "(none)", flat_reason(item["why"])))
+
+
+def format_module_row(module):
+    budget = module["cold_start_budget"]
+    budget_text = "-" if budget is None else str(budget)
+    #   模块行**不带耗时**：块并发之后「模块耗时」不再是一个时长（是 max？是 span？是求和？
+    #   都没有意义）。耗时归到每块那一行 —— 那是真正跑过的那一段时间。
+    return ("[MODULE] module=%s cases=%d blocks=%d window_cold_starts=%d window_cold_start_budget=%s"
+            % (module["module"], module["cases"], module["blocks"],
+               module["window_cold_starts"], budget_text))
+
+
+def format_block_row(row):
+    """每块一行：模块 / 块名 / pid / rc / 耗时 / 用例数。**取代**今天的 [WORKER] 行
+    （一个进程就是一个块，[WORKER] 的信息是它的子集）。"""
+    return ("[BLOCK] module=%s block=%s pid=%s rc=%s elapsed=%.1fs cases=%d"
+            % (row["module"], row["block"], row["pid"], row["rc"], row["elapsed"], row["cases"]))
+
+
+def format_perf_row(row):
+    """超目标时长的那一块，一行（[PERF] 通道的第一个生产者）。
+
+    一行就要能定位：**谁**（模块 + 块名）、**多久**（这一块自己的墙钟）、**门槛**（生效目标）、
+    以及**它是什么**（不参与任何判决）。rc 与用例数一并带上：超目标的那一块常常正是崩了或者
+    超时的那一块，那才是最该被点名的一笔。
+
+    这一行**只在结果文件里**：stdout 除汇总行外只允许 [FAIL] / [ERROR] / [UNKNOWN]（有判据钉着），
+    而计数也不能进 [RESULT]（那一行必须与并行度逐字相同）。
+    """
+    return ("[PERF] module=%s block=%s elapsed=%.1fs target=%.1fs rc=%s cases=%d (a hint, not a verdict)"
+            % (row["module"], row["block"], row["elapsed"], row["target"], row["rc"], row["cases"]))
+
+
+def format_case_row(row):
+    # 耗时真的来自 TimedTextResult 掐的表。没掐到（worker 崩了 / 超时）时写 unknown 而不是编一个数。
+    elapsed = "unknown" if row["elapsed"] is None else "%.3fs" % row["elapsed"]
+    reason = ""
+    if row.get("reason"):
+        reason = " reason=%s" % flat_reason(row["reason"])
+    return ("[CASE] module=%s case=%s status=%s elapsed=%s%s"
+            % (row["module"], row["case"], row["status"], elapsed, reason))
+
+
+def wrong_cases_note(entry):
+    """块名对得上但**用例名单**对不上时，把多跑 / 漏跑的那几条点名。
+
+    「一块跑了别人块的用例」这件事在结果文件里必须读得到：只写一句「跑错了块」不够，
+    要写清是哪几条。
+    """
+    pair = entry.get("wrong_cases")
+    if not pair:
+        return ""
+    extra, missing = pair
+    parts = []
+    if extra:
+        parts.append("it also ran %d case(s) that are not this block's: %s" % (len(extra), ", ".join(extra)))
+    if missing:
+        parts.append("it did not run %d case(s) of this block: %s" % (len(missing), ", ".join(missing)))
+    return "; " + "; ".join(parts)
+
+
+def block_lines(entry):
+    lines = ["----- %s / %s -----" % (entry["module"], entry["block"])]
+    if entry["status"] == "foreign":
+        lines.append("[NOT-RUN] not run: it executed %s, and that is not a target of this configuration => this block's verdict is void"
+                     "(rebuild: mise run build, the GUI needs MMDM_QT_ROOT)"
+                     % ", ".join(entry["hits"]))
+    elif entry["status"] == "drift":
+        note = "; ".join(entry["drift"])
+        lines.append("[DRIFT] %s: the block partition this process computed is not the one the parent planned"
+                     " => %d cases unknown in this block" % (note, max(1, len(entry["cases"]))))
+        for case in entry["cases"] or ["%s (the case list was not handed back)" % entry["block"]]:
+            lines.append("[DRIFT]   %s: %s" % (case, note))
+    elif entry["status"] in ("unknown", "mismatch"):
+        note = ("worker %d did not run the block it was supposed to (the parent asked for %s / %s,"
+                " the child handed back %s / %s%s)"
+                % (entry["slot"], entry["module"], entry["block"], entry["given"], entry["given_block"],
+                   wrong_cases_note(entry))
+                if entry["status"] == "mismatch"
+                else "worker %d %s" % (entry["slot"], worker_death_line(entry)))
+        lines.append("[UNKNOWN] %s, %d cases unknown in this block"
+                     % (note, max(1, len(entry["cases"]))))
+        for case in entry["cases"] or ["%s (the case list was not handed back)" % entry["block"]]:
+            lines.append("[UNKNOWN]   %s: %s" % (case, note))
+    lines.extend(skip_census(entry["skipped"]))
+    for item in entry["failures"]:
+        lines.append("[FAIL] %s: %s" % (item["case"], item["reason"]))
+    for item in entry["errors"]:
+        lines.append("[ERROR] %s: %s" % (item["case"], item["reason"]))
+    lines.append(entry["text"].rstrip("\n"))
+    return lines
+
+
+def module_lines(name, entry):
+    lines = ["===== %s =====" % name]
+    if entry is None:
+        lines.append("[BLOCK] module %s has no result (was it never claimed?)" % name)
+        return lines
+    if entry.get("declaration_problems"):
+        note = "; ".join(entry["declaration_problems"])
+        lines.append("[UNDECLARED] %d cases unknown in this module: its block declaration is not usable"
+                     % max(1, len(entry["cases"])))
+        for problem in entry["declaration_problems"]:
+            lines.append("[UNDECLARED]   %s" % problem)
+        lines.append("[UNDECLARED]   it ran as ONE block, exactly like a module that declares nothing;"
+                     " the verdict is void, not the run")
+    if entry.get("cold_start_problems"):
+        note = "; ".join(entry["cold_start_problems"])
+        lines.append("[OVER-BUDGET] %d cases unknown in this slice" % max(1, len(entry["cases"])))
+        for problem in entry["cold_start_problems"]:
+            lines.append("[OVER-BUDGET]   %s" % problem)
+        if entry["cold_commands"]:
+            lines.append("[OVER-BUDGET]   window command samples (first %d): %s"
+                         % (len(entry["cold_commands"]), " | ".join(entry["cold_commands"])))
+        for case in entry["cases"]:
+            lines.append("[OVER-BUDGET]   %s: %s" % (case, note))
+    for block in entry["blocks"]:
+        lines.extend(block_lines(block))
+    return lines
+
+
+def stage_lines(prestage, fatal):
+    if not prestage.get("ran"):
+        return []
+    head = ("%s prestage failed => short-circuiting the whole run: rc=%s command=%s" if fatal
+            else "%s packaging happens exactly once: rc=%s command=%s")
+    lines = [head % (STAGE_MARK, prestage.get("rc"), prestage.get("command")),
+             "%s elapsed=%.1fs" % (STAGE_MARK, prestage.get("elapsed") or 0.0)]
+    lines += [STAGE_MARK + " " + line for line in (prestage.get("output") or "").rstrip().splitlines()]
+    return lines
+
+
+def cold_start_budget(module):
+    """这个模块允许起几次窗口进程；不在名单里 = 没有预算（不许它偷偷起窗口）。"""
+    entry = WINDOW_COLD_START_BUDGETS.get(module)
+    return None if entry is None else entry[0]
+
+
+def cold_start_over_budget(entry):
+    """超过窗口冷启预算 ⇒ 这个模块的结论作废（判据：冷启次数是被判出来的，不是被写的）。
+
+    超预算时逐条点名，让「哪个模块比上一轮更贵」在结果文件里直接读得到。
+    """
+    name = entry["module"]
+    budget = cold_start_budget(name)
+    if budget is None or entry["cold_starts"] <= budget:
+        return []
+    why = WINDOW_COLD_START_BUDGETS[name][1]
+    return ["%s started %d windows (budget %d) => this module's verdict is void: the window cold-start count grew from writing "
+            "one window launch per assertion; write it as one window call driving a string of ops, with the assertions reading that string's per-op readings; the budget's reason: %s"
+            % (name, entry["cold_starts"], budget, why)]
+
+
+def case_rows(name, entry):
+    """这个模块**逐条**用例的判决与耗时（一条一行）。判决优先：失败 > 出错 > 跳过 > 通过。"""
+    verdict = {}
+    for item in entry["failures"]:
+        verdict[item["case"]] = ("fail", item["reason"])
+    for item in entry["errors"]:
+        verdict.setdefault(item["case"], ("error", item["reason"]))
+    for item in entry["skipped"]:
+        verdict.setdefault(item["case"], ("skip", item["reason"]))
+    times = entry["case_times"]
+    rows = []
+    for case in entry["cases"]:
+        status, reason = verdict.get(case, ("pass", ""))
+        rows.append({"module": name, "case": case, "status": status,
+                     "elapsed": times.get(case), "reason": reason})
+    return rows
+
+
+def perf_rows(entries, order, target):
+    """超目标时长的块，一块一行（PERF 通道的第一个生产者，票 06）。
+
+    判据只有一条：**这一块自己掐的墙钟 > 生效目标**。不给任何模块开口子 —— 崩了的、超时的、
+    未判定的那几块同样按它们**真的**那笔耗时算，因为它们恰恰是最该被点名的几块；已知例外
+    （单次不可再分的固定成本）也照样出这一行，理由写在块的声明里。
+    """
+    rows = []
+    for name in order:
+        entry = entries.get(name)
+        if entry is None:
+            continue
+        for block in entry["blocks"]:
+            if block["elapsed"] > target:
+                rows.append({"module": block["module"], "block": block["block"],
+                             "elapsed": block["elapsed"], "target": target,
+                             "rc": block["rc"], "cases": len(block["cases"])})
+    return rows
+
+
+def record_into(recorder, entries, order, prestage, args, jobs, counts, elapsed, perf):
+    """把一次运行的结论**喂给记录器**（不渲染 —— 渲染是记录器自己的事，两份产物同源）。"""
+    recorder.record_run(tier=run_label(args), jobs=jobs, elapsed=float(elapsed), cases=counts["cases"],
+                        passed=counts["pass"], failed=counts["fail"], errored=counts["error"],
+                        skipped=counts["skip"], unknown=counts["unknown"])
+    recorder.record_stage(name="package", ran=bool(prestage.get("ran")),
+                          rc=prestage.get("rc"), elapsed=float(prestage.get("elapsed") or 0.0),
+                          command=prestage.get("command"),
+                          why=None if prestage.get("ran") else prestage.get("why"))
+    for row in perf:
+        recorder.record_perf(**row)
+    for name in order:
+        entry = entries.get(name)
+        if entry is None:
+            continue
+        recorder.record_module(module=name, cases=len(entry["cases"]),
+                               blocks=len(entry["blocks"]),
+                               window_cold_starts=entry["cold_starts"],
+                               cold_start_budget=cold_start_budget(name),
+                               status=entry["status"])
+        for block in entry["blocks"]:
+            recorder.record_block(module=name, block=block["block"], pid=block["pid"], rc=block["rc"],
+                                  elapsed=block["elapsed"], cases=len(block["cases"]),
+                                  status=block["status"])
+        for row in case_rows(name, entry):
+            recorder.record_case(**row)
+    return recorder
+
+
+def not_run_text(entries, order, pattern, tier, counts, prestage_why, with_modules=False):
+    """未跑射程那一句：桶句 + foreign build + prestage 三段，用 "; " 串起来。
+
+    桶句来自 buckets_text()（三个使用点同源）；桶列表为空时**只有桶句消失** ——
+    foreign / prestage 两段照旧（那不是射程，是缺件与前置阶段的报告）。
+    「怎么跑到它们」给的是**推荐用法**那条命令（文档与判据引用的就是那几条）；
+    以前这里打的是裸的 python 绝对路径 + 脚本路径：既长又与文档里的推荐用法不符
+    （用户 2026-10-05 指出），但**这一句本身是契约**（快档必须自报射程 + 怎么跑到
+    剩下的那部分），所以换命令、不删这一句。
+    """
+    parts = [buckets_text(pattern, tier, counts, with_modules=with_modules)]
+    foreign = {}
+    for name in order:
+        entry = entries.get(name)
+        if entry is None or entry["status"] != "foreign":
+            continue
+        for hit in entry["hits"]:
+            bucket = foreign.setdefault(os.path.basename(hit), {"cases": 0, "modules": []})
+            bucket["cases"] += max(1, len(entry["cases"]))
+            bucket["modules"].append(name)
+    if foreign:
+        hits = []
+        for binary in sorted(foreign):
+            bucket = foreign[binary]
+            hits.append("%s is not a target of this configuration => not run %s (%s); rebuild: mise run build"
+                        % (binary, case_count(bucket["cases"]), ", ".join(sorted(bucket["modules"]))))
+        parts.append("foreign build " + ", ".join(hits))
+    else:
+        parts.append("foreign build 0 cases")
+    if prestage_why:
+        parts.append("prestage not run (%s)" % flat_reason(prestage_why))
+    return "; ".join(part for part in parts if part)
+
+
+def build_header(args, mmdm, stale_reason, jobs, actual_jobs, collected, not_run_header, prestage):
+    #   跑标签：pattern 覆盖时是 "pattern"，否则是档名（结果文件名 / [RUN] / [INFO] 共用）。
+    header = [("tier", run_label(args))]
+    #   pattern 覆盖时**紧跟其后**多一行 tier-requested：读头部的人要看得出「收集集是 pattern
+    #   决定的，而建什么是按这一档」。不覆盖时那一行不出现。
+    if args.pattern is not None:
+        header.append(("tier-requested", args.tier))
+    header += [
+        ("jobs", "%d (planned concurrency %d)" % (jobs, actual_jobs)),
+        ("pattern", args.pattern or DEFAULT_PATTERN),
+        ("exe", mmdm),
+        ("exe-mtime", fmt_time(os.path.getmtime(mmdm))),
+        ("stale", stale_reason),
+        ("utc", utc_stamp()),
+        ("load", load_premise()),
+        #   生效值，不是常量：被人用口子改过的那一次也要能看出来（值后面就写着是谁改的）。
+        ("perf-target", perf_target_text()),
+        ("prestage", "ran once: %s" % prestage.get("command") if prestage.get("ran")
+         else "not run (%s)" % flat_reason(prestage.get("why"))),
+        ("prestage-command", prestage.get("command") or "(not run)"),
+        ("collected", collected),
+    ]
+    #   射程自报按模式分：自检档与 pattern 覆盖不报 ⇒ 那一行**不出现**（不是空值）。
+    if not_run_header:
+        header.append(("not-run", not_run_header))
+    header.append(("compare", COMPARE_NOTE))
+    return header
+
+
+def stdout_summary(args, jobs, requested, work_items, modules, counts, elapsed, path, not_run,
+                   failures, errors, unknowns, perf):
+    #   夹子数的是**工作项**（块），判词也必须说工作项：块引入之后 len(items) 是块数，
+    #   而这一行原来印的是 "there are only %d modules" —— 计数与判词看的是两份不同的数据。
+    #   两个数都印出来（块数 / 模块数），任何一种 pattern 下都不会自相矛盾。
+    #   perf=N 是 **PERF 通道的数量**（几条 [PERF] 行），明细只在结果文件里。两个变体都要带
+    #   这个后缀：既有判据是子串式的，漏掉一个变体不会被它们抓到 —— 这一行由 tests/test_run_all_perf.py
+    #   逐变体钉住。**不进 [RESULT]**：那一行必须与并行度逐字相同，而 PERF 的条数随负载浮动。
+    lines = ["[INFO] tier=%s jobs=%d pattern=%s elapsed=%.1fs perf=%d"
+             % (run_label(args), jobs, args.pattern or DEFAULT_PATTERN, elapsed, perf) if jobs == requested else
+             "[INFO] tier=%s jobs=%d (asked for %d, there are only %d blocks to hand out, in %d modules)"
+             " pattern=%s elapsed=%.1fs perf=%d"
+             % (run_label(args), jobs, requested, work_items, modules, args.pattern or DEFAULT_PATTERN, elapsed, perf),
+             #   射程自报按模式分：不报的模式下**整个从句**不出现（不能留一个悬空的 "; not run "）。
+             "[RESULT] passed %d, failed %d, errored %d, skipped %d, unknown %d (per-item reasons are in the result file)%s"
+             % (counts["pass"], counts["fail"], counts["error"], counts["skip"], counts["unknown"],
+                "; not run " + not_run if not_run else ""),
+             "[FILE] %s (full result: one line per case [CASE] (stable prefix + verdict + elapsed), per-module [MODULE], "
+             "per-block [BLOCK] (the elapsed of a module is no longer one number: its blocks run in parallel), "
+             "whole-run [RUN], prestage [STAGE], and the tracebacks plus the per-item skip reasons (with the paths that were searched and the fetch-back command), "
+             "sorted by module name)" % path,
+             "[FILE] %s (machine readable: produced by the same recorder as the one above, one record per line; "
+             "the three questions -- slowest cases / failures and skips / per-block elapsed -- are answered by reading it directly)" % jsonl_path(path)]
+    for case, reason in failures:
+        lines.append("[FAIL] %s: %s" % (case, reason))
+    for case, reason in errors:
+        lines.append("[ERROR] %s: %s" % (case, reason))
+    for case, note in unknowns:
+        lines.append("[UNKNOWN] %s: %s" % (case, note))
+    return lines

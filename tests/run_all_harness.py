@@ -160,22 +160,64 @@ def apply_registry(text, table, mapping):
     return text.replace(body, filled, 1)
 
 
+#: 整跑那一族文件：run_all.py 是入口，其余是它拆出来的层。假仓库要把整族复制过去，
+#: 否则那份 run_all.py 在 import 那一句就死了 —— 判据会红在一个与被测行为无关的地方。
+RUNNER_PARTS = ("run_all.py", "run_all_graph.py", "run_all_collect.py", "run_all_plan.py",
+                "run_all_worker.py", "run_all_report.py", "run_all_lock.py")
+
+
+def runner_family_texts():
+    """整族文件的文本（名字 -> 文本）：读 runner 源码的判据与假仓库共用这一份名单。"""
+    texts = {}
+    for name in RUNNER_PARTS:
+        with open(os.path.join(HERE, name), "r", encoding="utf-8") as handle:
+            texts[name] = handle.read()
+    return texts
+
+
+def write_runner_family(tests_dir, texts):
+    for name, text in texts.items():
+        with open(os.path.join(tests_dir, name), "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+
+
+def clear_registries(texts):
+    """把钉本仓 tests/ 目录的那几张表清空（假仓库里没有它们点名的模块）。"""
+    for name, text in list(texts.items()):
+        if "FULL_TIER_ONLY = {" in text:
+            texts[name] = without_registries(text)
+    return texts
+
+
+def apply_registries(texts, registries):
+    """把一张真的名单装回假仓库里持有它的那一份（表住哪一份文件由源码决定，不在这里写死）。"""
+    for table, mapping in (registries or {}).items():
+        for name, text in list(texts.items()):
+            if "%s = {}" % table in text:
+                texts[name] = apply_registry(text, table, mapping)
+                break
+        else:
+            raise AssertionError("no runner part holds an empty %s" % table)
+    return texts
+
+
+def apply_edits(texts, edits):
+    """逐条改一份**指定的** runner 源码：改的必须是整族里唯一的那一处，否则夹具红。"""
+    for old, new in edits:
+        hits = [name for name, text in texts.items() if old in text]
+        assert len(hits) == 1, "cannot patch it (found in %d runner part(s)): %r" % (len(hits), old)
+        texts[hits[0]] = texts[hits[0]].replace(old, new, 1)
+    return texts
+
+
 def make_repo(name, modules, edits=(), ninja=("mmdm.exe",), gui_exe=False, src="// fake\n",
               registries=None):
     repo = os.path.join(TMP, name)
     shutil.rmtree(repo, ignore_errors=True)
     for part in ("tests", "build", "src"):
         os.makedirs(os.path.join(repo, part))
-    with open(RUN_ALL, "r", encoding="utf-8") as handle:
-        runner_text = without_registries(handle.read())
-    for table, mapping in (registries or {}).items():
-        runner_text = apply_registry(runner_text, table, mapping)
-    for old, new in edits:
-        assert old in runner_text, "cannot patch it: %r" % (old,)
-        runner_text = runner_text.replace(old, new, 1)
-    with open(os.path.join(repo, "tests", "run_all.py"), "w",
-              encoding="utf-8", newline="\n") as handle:
-        handle.write(runner_text)
+    texts = apply_edits(apply_registries(clear_registries(runner_family_texts()), registries), edits)
+    write_runner_family(os.path.join(repo, "tests"), texts)
     for filename, text in modules.items():
         with open(os.path.join(repo, "tests", filename), "w",
                   encoding="utf-8", newline="\n") as handle:

@@ -1,0 +1,628 @@
+#!/usr/bin/env python3
+"""收集层：档位登记表、环境口子、模块发现、用例套件与环境边界。
+
+它是 tests/run_all.py 拆出来的一层；run_all.py 是入口，把这些名字原样再导出，
+所以 `import run_all` 看到的表面与拆分之前一样。
+"""
+import glob
+import os
+import sys
+import time
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+
+
+def perf_target():
+    """块的目标时长（秒）：**生效值** = 环境覆盖口子给的值，否则是那个具名常量。
+
+    口子与 WORKER_TIMEOUT_ENV 同类，理由也一样：判据要在几秒内测「超了」与「没超」这两种
+    情形，**不许**为了测它真睡 30 秒。写坏的值（不是数 / ≤ 0）当作没给：提示门槛坏掉不许把
+    整跑带崩，也绝不许让它悄悄变成「永不超」。
+    """
+    try:
+        given = float(os.environ.get(PERF_TARGET_ENV, PERF_TARGET_SECONDS))
+    except (TypeError, ValueError):
+        return float(PERF_TARGET_SECONDS)
+    return given if given > 0.0 else float(PERF_TARGET_SECONDS)
+
+
+def perf_target_text():
+    """头部那个 perf-target 键的值：**生效值**，以及它从哪来（被口子改过就说清是谁改的）。"""
+    override = os.environ.get(PERF_TARGET_ENV)
+    if override:
+        return "%gs (overridden by $%s)" % (perf_target(), PERF_TARGET_ENV)
+    return "%gs" % perf_target()
+
+
+ENV_VALUE_PREVIEW = 120
+
+
+def environment_delta(before, after):
+    changed = []
+    for key in sorted(set(before) | set(after)):
+        old, new = before.get(key), after.get(key)
+        if old != new:
+            changed.append((key, old, new))
+    return changed
+
+
+def environment_value(value):
+    if value is None:
+        return "missing"
+    if len(value) > ENV_VALUE_PREVIEW:
+        return "%r... (%d chars in total)" % (value[:ENV_VALUE_PREVIEW], len(value))
+    return repr(value)
+
+
+def environment_boundary_reason(label, changed):
+    return ("the environment did not go back to what it was before module %s ran: %s. A case that changed the environment must restore it in a finally / with block, "
+            "and keys that did not exist before have to be deleted again (otherwise nobody knows what environment the later modules ran in)."
+            % (label, "; ".join("%s was %s before, %s after"
+                                % (key, environment_value(old), environment_value(new))
+                                for key, old, new in changed)))
+
+
+class ModuleBoundaryCase(unittest.TestCase):
+    # 借一条用例的身分承载判决：这样判词才会和真用例一样被点名打印出来。
+    def __init__(self, label):
+        super().__init__("runTest")
+        self.label = label
+
+    def runTest(self):
+        pass
+
+    def id(self):
+        return "%s.environment_boundary" % self.label
+
+    def __str__(self):
+        return "%s (module boundary)" % self.label
+
+
+class EnvironmentBoundarySuite(unittest.TestSuite):
+    def __init__(self, tests, label):
+        super().__init__(list(tests))
+        self.label = label
+
+    def run(self, result, debug=False):
+        before = dict(os.environ)
+        super().run(result, debug)
+        changed = environment_delta(before, dict(os.environ))
+        if changed:
+            try:
+                raise AssertionError(environment_boundary_reason(self.label, changed))
+            except AssertionError:
+                result.addFailure(ModuleBoundaryCase(self.label), sys.exc_info())
+
+
+class TimedTextResult(unittest.TextTestResult):
+    """除了 unittest 本来给的东西，再记下**每一条用例的耗时**。
+
+    结果文件今天答不了「这次哪 10 条用例最慢」，因为逐用例耗时哪儿都没有：unittest 的 verbose
+    行只有用例名（还重复三遍）与 `... ok`。这里在 `startTest` / `stopTest` 之间掐表，于是
+    「一条用例一行 + 稳定前缀 + 带耗时」有了一个真的来源 —— 不是从模块耗时里摊出来的。
+
+    **跳过也要掐**：skip 是一条用例，它同样花掉的那点时间属于它。
+    """
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.case_times = {}
+        self.order = []
+        self._started = None
+
+    def startTest(self, test):
+        self._started = time.time()
+        name = case_name(test)
+        if name not in self.case_times:
+            self.order.append(name)
+        super().startTest(test)
+
+    def stopTest(self, test):
+        if self._started is not None:
+            self.case_times[case_name(test)] = time.time() - self._started
+        self._started = None
+        super().stopTest(test)
+
+    def elapsed_of(self, name):
+        return self.case_times.get(name)
+
+
+def first_case(suite):
+    for item in suite:
+        if isinstance(item, unittest.TestSuite):
+            found = first_case(item)
+            if found is not None:
+                return found
+        else:
+            return item
+    return None
+
+
+def module_label(suite):
+    case = first_case(suite)
+    if case is None:
+        return str(suite)
+    return getattr(type(case), "__module__", None) or str(case)
+
+
+def guarded_suite(suite):
+    guarded = []
+    for group in suite:
+        if isinstance(group, unittest.TestSuite):
+            guarded.append(EnvironmentBoundarySuite(group, module_label(group)))
+        else:
+            guarded.append(EnvironmentBoundarySuite([group], module_label([group])))
+    return unittest.TestSuite(guarded)
+
+
+# ==================================== 档：快档默认，全量档显式声明 ====================================
+
+#: 快档**不收集**的模块：模块名 -> 为什么它不能进快档。默认一切在快档，重的被点名移出；
+#: 理由非空 + 模块真实存在由 registry_problems() 钉住。
+FULL_TIER_ONLY = {
+    "test_63_export_baked_vmd": "per-frame export of the baked motion: GUI cold starts x frame count, this one module puts the critical path of the whole run into the minutes",
+    "test_68_export_progress": "export progress and responsiveness: it needs one long export really finished, with progress sampled point by point",
+    "test_70_atomic_bake_products": "atomic write of bake products: it needs one real bake (including the mid-way failure path) before it can judge anything",
+    "test_86_deterministic_relink": "really link the same target twice: a cold build of the probe + a relink after deleting only the exe (each one contains a full"
+        " link.exe, minutes each); the cheap half of the shape is in test_85_link_determinism_flag.py",
+    # ---- 便携包（发布时才有意义）----------------------------------------------------------
+    "test_03_qt_whitelist": "reconciles the Qt files in the package against the windeployqt candidates: the evidence is the packaged artifact, which only matters at release time",
+    "test_04_crt_app_local": "the package may hold exactly one vcruntime: the evidence is the packaged artifact, same family as the one above",
+    "test_06_portable_package": "whole-package acceptance: unpack, manifest, run the exe inside the package -- this one is part of the release action",
+    "test_69_strings_point_at_real_things": "the things the box names really are in the package: the evidence is the packaged artifact",
+    "test_84b_packaged_api_doc": "the Python API document in the package and the whitelist of the text shipped with it: the evidence is the packaged artifact (and the exe inside it has to be run once)",
+    # ---- 真窗口里跑长脚本的那几个（窗口路径里最贵的一档）----------------------------------
+    "test_60_file_actions": "file actions in a real window: import/export/save-load project, each one cold starts a window and then drives a string of ops",
+    "test_61_outliner_and_properties": "the window path of the outliner and the properties panel: same, one window cold start per case",
+    "test_62_viewport_timeline_binding": "the window path of the viewport/timeline binding: same, one window cold start per case",
+    "test_65_physics_in_the_window": "physics in a real window: one case has to drive a string of ops before it can judge anything, one of the most expensive window paths",
+    "test_66_viewport_navigation": "the window path of viewport navigation: same, one window cold start per case",
+    # ---- 需要打包产物的那几条（它要读包里的东西，所以它一在快档，整跑就得先打一次包）--------
+    "test_93_control_port_notices_in_the_package": "the control-port section of the README inside the package against that binary's own"
+        " --help: the evidence is the **packaged artifact**; in the fast tier it would make the whole run package first and build the portable binary first, every single time, "
+        "while this one judges the release artifact, so it goes into the full tier together with the other packaging criteria",
+    "test_15_packaged_acceptance_extended": "the three new faces of package acceptance: the window path of the new entry name, the document inside the package and that exe's exit codes, "
+        "reconciled both ways, and a control port that really connects in a sanitized environment (each one starts the exe inside the package, the most expensive tier); "
+        "the evidence is the **packaged artifact**, so it goes into the full tier together with the other packaging criteria",
+}
+
+#: 自检档**只收集**的模块：模块名 -> 它判什么 + 为什么贵。被测对象是测试/构建入口机器本身
+#: （runner、mise 入口点），不是产品；它们**既不进快档也不进全量档**（三档集合并集恰好覆盖
+#: tests/test_*.py，双向判）。每条的模块真实存在、理由非空由 registry_problems() 钉住
+#: （它跟着 TIER_SCOPE 走，本表进了 TIER_SCOPE 就自动被覆盖）；「哪些模块算自检」另由模块
+#: 源码里那句 SELF-TEST-MODULE: 标记自报，与本表**双向**判（漏登记 / 多登记 / 被测入口为空
+#: 都红并点名，见 self_test_registry_problems()）。
+SELF_TEST_ONLY = {
+    "test_run_all_blocks": "tests/run_all.py's own block mechanism: the adversarial half of ADR-0027 -- 31 criteria that each really run the"
+        " whole runner on a fake repo (bad declarations, drift, crash / timeout inside one block, cross-block budget); measured at -j 8 on"
+        " 2026-10-05 it held the critical path (188.2 s / 189.6 s with it in the fast tier vs 152.2 s / 150.9 s without). The happy path"
+        " stays judged in the fast tier by the modules that really declare blocks",
+    "test_run_all_cold_start_budget": "tests/run_all.py's window cold-start budget: the count is really counted in the worker (on the"
+        " subprocess.Popen seam) and compared against the table, so judging it needs real window processes (mmdm_gui.exe) launched and"
+        " counted -- and the budget table itself is two-way judged",
+    "test_run_all_foreign_binary": "tests/run_all.py's foreign-binary watch: a module that executes a binary which is not a target of this"
+        " configuration has its verdict voided, so judging it needs a leftover exe from another configuration and real runs that execute it",
+    "test_run_all_lock": "tests/run_all.py's whole-run lock: two whole runs in one checkout share build/test-tmp/<module>/, so judging the"
+        " lock needs a second whole run started (and not finished) in the same checkout",
+    "test_run_all_parallel": "tests/run_all.py's parallelism: the same batch of cases has to really run twice (j=1 and j=N) and be compared"
+        " case by case before anything can be compared",
+    "test_run_all_perf": "tests/run_all.py's PERF channel: blocks over the target duration are only recorded when they really exceed it, so"
+        " judging the channel needs blocks that really run long (the target is overridable by an env knob so the criterion does not have to"
+        " sleep for real)",
+    "test_run_all_prestage": "tests/run_all.py's shared packaging prestage: the package is built exactly once and the consumers only read it,"
+        " so judging it needs a real pack (mise run pack, minutes)",
+    "test_run_all_result_file": "tests/run_all.py's result file shape: one line per case with a stable prefix and a really measured elapsed,"
+        " plus a machine-readable twin from the same recorder -- each criterion really runs the whole runner on a fake repo and reads the"
+        " file it wrote",
+    "test_run_all_skip_path": "tests/run_all.py's skip contract: a missing thing has to skip loudly with every path it searched and the"
+        " fetch-back command, so judging it needs a real checkout with a missing portable build (and a nested runner in the same checkout"
+        " for the skip-path family)",
+    "test_run_all_stale_guard": "tests/run_all.py's stale-binary guard: it has to walk the build graph (ninja -t inputs + -t deps, thousands"
+        " of nodes) before it can judge anything",
+    "test_run_all_tiers": "tests/run_all.py's own tier registry and the scope it reports: same family as the stale guard -- it really runs"
+        " the whole runner on fake repos and on the real one (--list), and the registry is two-way judged against the markers in the module"
+        " sources",
+    "test_tools_mise_build": "mise run build's own contract: really run that entry point on a fake repo (one configure failure path and one"
+        " build failure path); build-system changes are deliberate and low frequency, so they do not belong in the default pre-commit action",
+    "test_tools_mise_test": "mise run test's own contract and its tier orchestration: really run the whole run on a fake repo, judging the"
+        " runner's orchestration and its self-reported scope",
+    "test_71_environment_boundary": "tests/run_all.py's worker environment boundary: a case that changes the environment must restore it, so"
+        " judging it needs real runs that change the environment inside a worker and the boundary check that catches it",
+}
+
+#: 需要打包产物的模块：整跑开始时打一次包，之后这些模块只读它（名单与 tests/ 下的调用点要对得上）。
+PACKAGE_STAGE_CONSUMERS = {
+    "test_03_qt_whitelist": "it reconciles the Qt files in the package against the windeployqt candidates",
+    "test_93_control_port_notices_in_the_package": "it judges the control-port section of the README inside the package: the evidence is the "
+        "**packaged artifact** (that section is rendered by the packaged binary's own --help)",
+    "test_04_crt_app_local": "it judges that the package may hold exactly one vcruntime; the evidence is the packaged artifact",
+    "test_06_portable_package": "it accepts the whole package: unpack, manifest, run the exe inside the package",
+    "test_69_strings_point_at_real_things": "it judges that the things the box names really are in the package",
+    "test_84b_packaged_api_doc": "the Python API document inside the package: it judges \"document == that binary's --api-json\""
+        "plus the two-way whitelist of the text shipped with it; the evidence is the packaged artifact (and the packaged exe has to run once)",
+    "test_15_packaged_acceptance_extended": "the three new faces of package acceptance: the window path of the new entry name, the rendering in a sanitized environment using the packaged "
+        "UI catalog, and a control port that really connects in a sanitized environment -- all three have to **start the packaged exe** (the evidence is the packaged artifact)",
+}
+
+TIER_FAST = "fast"
+TIER_FULL = "full"
+TIER_SELF = "self-test"
+
+#: 「怎么跑到它」那一句里的命令（**唯一一份**；文档与判据引用的就是这几条）。
+FAST_TIER_HINT = "mise run test"
+FULL_TIER_HINT = "mise run test --tier full"
+SELF_TIER_HINT = "mise run test --tier self-test"
+
+#: 档的**声明**（唯一一份）。顺序 = 射程自报的顺序（fast → full → self-test）。
+#: 每一项 = (档名, 这一档收集的**组**（组是表对象本身，不是表名字符串；REST_GROUP 是那个例外）, 跑到它的命令)。
+#: REST_GROUP = 「不属于**任何**一张具名表里的那些模块」——只有写在某一档的组表里，那一档才收它们。
+#: 三档因此是：快档 = rest、全量档 = rest + 重的、自检档 = 自检那一张表（**不收 rest**）。
+#: 每一项写成**一行完整字面量**：假仓库夹具往这张表里插一个假档就靠替换这一整行（见判据）。
+REST_GROUP = "rest"
+TIER_SCOPE = (
+    (TIER_FAST, (REST_GROUP,), FAST_TIER_HINT),
+    (TIER_FULL, (REST_GROUP, FULL_TIER_ONLY), FULL_TIER_HINT),
+    (TIER_SELF, (SELF_TEST_ONLY,), SELF_TIER_HINT),
+)
+TIERS = tuple(name for name, _tables, _hint in TIER_SCOPE)
+
+#: 默认 pattern：用户没给 --pattern 时收集集由档位决定；显式写出这个串会被拒（见 whole_run
+#: 开头那句判词，与入口点 mise-tasks/test.py 的 DEFAULT_PATTERN 两边不漂由判据钉住）。
+DEFAULT_PATTERN = "test_*.py"
+
+DEFAULT_JOBS_CAP = 8
+WORKER_TIMEOUT_ENV = "MMDM_TEST_WORKER_TIMEOUT"
+WORKER_TIMEOUT_SECONDS = 1800
+
+#: 块的**目标时长**（秒，票 06）与它的**环境覆盖口子**（与 WORKER_TIMEOUT_ENV 同类：判据要把它
+#: 调小才测得了 PERF，**不许**为了测它真睡 30 秒）。生效值回显在结果文件头（perf-target 键）。
+#:
+#: 超目标的块在结果文件里出一行 [PERF]（**提示**：不改退出码、不改判决、不改冷启预算，也不给
+#: 任何模块开口子）；stdout 只在既有的 [INFO] 行报数量 —— 明细不能上 stdout（有一条判据钉着
+#: 「除汇总行外只允许 [FAIL] / [ERROR] / [UNKNOWN] 行」），而计数也进不了 [RESULT]：那一行必须
+#: 与并行度逐字相同，而 PERF 的条数随负载浮动。
+#:
+#: 这个数只是**提示门槛**：选它的实测分布写在票 06 票面（快档 125 块里 4 块 ≥ 30s），docs 里
+#: 不写秒数。
+PERF_TARGET_ENV = "MMDM_TEST_PERF_TARGET"
+PERF_TARGET_SECONDS = 30.0
+
+LOAD_ENV = "MMDM_TEST_LOAD"
+FOREIGN_ENV = "MMDM_TEST_FOREIGN_BINARIES"
+PACK_COMMAND_ENV = "MMDM_TEST_PACK"
+PACKAGE_ZIP_ENV = "MMDM_TEST_PACKAGE_ZIP"
+PACKAGE_STAGE_ENV = "MMDM_TEST_PACKAGE_STAGE"
+
+#: 整跑锁（票 05）：同一 checkout 里两份整跑共用 `build/test-tmp/<module>/`，实测第二份会把第一份
+#: 的产物删掉（一条判据假红 + 冷启计数少一次）。锁住在临时目录里，所以**每个 checkout 一把**：
+#: 跨 worktree 各自的 build 目录互不影响（那不是这把锁要管的事）。
+RUN_LOCK_PATH = os.path.join(ROOT, "build", "test-tmp", "run-all.lock")
+#: 持锁者把自己那把锁的 token 写进**自己的 os.environ**，子进程按例继承 —— 于是「我是持锁者的
+#: 后代」这件事有了一个不依赖进程拓扑、也不依赖 pid 的判法（见 RunLock 的注释）。
+RUN_LOCK_ENV = "MMDM_TEST_RUN_LOCK"
+
+RESULTS_DIRNAME = os.path.join("build", "test-results")
+STAGE_MARK = "[STAGE]"
+COMPARE_NOTE = ("apart from the [HEADER] section, the elapsed fields on the [RUN] / [BLOCK] / [CASE] lines, each module's [BLOCK] / "
+                "[SKIP-CENSUS] lines, and the \"Ran N tests in ...s\" lines inside the module transcripts, the two result files are"
+                "line-for-line equivalent once sorted by module name")
+
+#: 窗口冷启**预算**：模块名 -> (这个模块允许起几次窗口进程, 为什么是这个数)。
+#:
+#: 一次「窗口调用」= 一次窗口二进制（mmdm_gui.exe）的进程启动。它不是按耗时估的：worker 进程
+#: 里数的是**真的** launch 次数（数 launch 的那个钩子就在窗口二进制被 spawn 的那条缝上），
+#: 父进程拿这个数与这里的预算比。超过 ⇒ **这个模块的结论作废**（记未判定，点名模块与两个数）。
+#: 名单的完整性由 registry_problems() 钉住（模块真实存在 + 预算与理由都非空）。
+#:
+#: 为什么要有预算：争用来自反复起**短命窗口进程**（进程创建 + 映像加载），不是 CPU 核数。
+#: 「一次窗口调用跑一串 op，断言读那一串的逐 op 读数」是省掉它的办法，而判据就是这张表 ——
+#: 把某个模块改回「每条断言起一次窗口」，它自己的那笔账立刻超过预算 ⇒ 整跑红并点名它。
+WINDOW_COLD_START_BUDGETS = {
+    "test_13_gui_shell": (7, "smoke plus five entry points, one each: version / smoke / screenshot / python script; byte-identical command lines share one launch"),
+    "test_14_viewport": (32, "the readings of the viewport family (geometry / vertices / matrix fingerprints) reconciled bit for bit: one window per family reads a string of ops"),
+    "test_15_timeline": (71, "the dumps and probes of the timeline family: byte-identical commands share one window; **the dumps that write products** get one each per frame / per configuration"),
+    "test_16_selection": (79, "the selection / gizmo family: one window per family runs that family's whole string of ops, read back op by op; the gizmo export does not share"),
+    "test_17_undo": (28, "undo / redo: byte-identical commands share one window"),
+    "test_18_keyframing_loop": (26, "the keyframing loop: the same op string shares one window"),
+    "test_19_ik_grab_key_space": (3, "gizmo key space: one each for the three entry points"),
+    "test_20_project_file": (62, "project save/load: one window per family reads a string of ops; the runs that write a new project file each do not share"),
+    "test_28_gui_screenshot": (26, "the screenshot family: one window each for size / font catalogue / written product (each run needs a **new** image)"),
+    "test_29_silent_flags": (6, "silent flags: one per flag"),
+    "test_33_write_back": (22, "the write-back family: the same command shares one window"),
+    "test_34_session_camera": (17, "session camera: one window reads a string of ops"),
+    "test_36_session_honesty": (11, "session self-report: byte-identical commands share one window; the probes with real fixtures get one each"),
+    "test_38_append_translation_key_space": (4, "only one entry point: one per each of the four commands"),
+    "test_40_ik_grab_gui": (23, "IK gizmo grabbing: one window per family runs that family's whole string of ops; the gizmo export does not share"),
+    "test_59_window_wiring": (25, "the window-wiring family: one window per family drives a string of ops and reads them op by op (the runs with real fixtures do not share)"),
+    "test_64_window_input_parity": (19, "input parity: one window per family drives a string of ops"),
+    "test_67_help_is_visible": (15, "help visibility: byte-identical commands share one window"),
+    "test_77_physics_invariants": (7, "physics invariants: byte-identical commands share one window; timeline dumps get one per variant"),
+    "test_82_i18n_catalog": (19, "the text catalog: one window per language reads a string of ops"),
+    "test_87_gui_entries": (524, "the entry list / the parameter table / the refusals, three families: 18 entries x one run per parameter, and every single one is an **independent** reading. 524 = 508 (what this module really starts as one process, after 02 merged the one duplicated verdict) + 16, and the 16 is one thing only: 'byte-identical command lines share one launch' is a **per-process** ledger (test_13_gui_shell.SAME_COMMAND), and the four declared blocks are four processes -- 17 command lines are launched by two blocks each, of which 16 used to start once (the 17th carries --op, so it never entered the memo anyway). Measured per block: refusals 425 + declared-runs 13 + real-window-no-products 2 + everything-else 84"),
+    "test_88_viewport_entries": (28, "the entry points of the viewport family: one window per family reads a string of ops"),
+    "test_89_session_source_group": (52, "the session source parameter group: byte-identical commands share one window; the probes with real fixtures get one each"),
+    "test_90_help_matches_the_binary": (187, "every long name that starts a line in the help has to **really run the binary once**; per-name verdicts cannot be shared (that per-name-ness is exactly what is being judged)"),
+    "test_91_console_and_executor": (29, "the console and the executor: one window per family reads a string of ops; the console output is fed one line at a time"),
+    "test_60_file_actions": (31, "the file-action family: import / export / save-load project; byte-identical commands share one window"),
+    "test_61_outliner_and_properties": (22, "outliner and properties: one window per family drives a string of ops and reads them op by op"),
+    "test_62_viewport_timeline_binding": (27, "the viewport/timeline binding: one window per family drives a string of ops"),
+    "test_63_export_baked_vmd": (22, "per-frame export of the bake: one window per frame (that is precisely what this family judges), the rest share"),
+    "test_65_physics_in_the_window": (35, "physics in a real window: one window per family drives a string of ops and reads them op by op"),
+    "test_66_viewport_navigation": (26, "viewport navigation: one window per family drives a string of ops"),
+    "test_68_export_progress": (7, "export progress: one window per family drives a string of ops; the point-by-point progress sampling shares that one launch"),
+    "test_69_strings_point_at_real_things": (7, "the things the box names: one window per family drives a string of ops"),
+    "test_70_atomic_bake_products": (4, "atomic write of bake products: one window per family drives a string of ops"),
+    "test_92_control_port": (17, "the control port: one window per family reads a string of ops; every single port run really has to bind a port"),
+}#: 「窗口冷启」= 一次窗口二进制的进程启动。数它的钩子按**可执行文件名**认（不依赖 PATH /
+#: 环境变量），所以这条判据在任何机器上数的是同一件事。
+WINDOW_BINARY_NAME = "mmdm_gui.exe"
+
+#: 报告里最多带多少条窗口命令行样本（超预算时点名用；再多只是噪声，命令本身可以重跑复现）。
+COLD_START_COMMAND_SAMPLE = 12
+
+#: 模块源码里那一句「本模块起窗口」的声明（注释形式）。它让「哪些模块该在预算表里」这件事
+#: 由**模块自己**写出来，而不是由 runner 猜 —— 猜的那一版会把「import 了 launcher」与「真的起窗口」
+#: 混为一谈，而预算要管的是后者。
+WINDOW_MODULE_MARK = "WINDOW-MODULE:"
+
+
+#: 模块源码里那一句「本模块判的是测试/构建入口机器本身」的标记（注释形式，与上面两句同族）。
+#: 形状：`# SELF-TEST-MODULE: <被测入口> -- <它判哪一面>`，被测入口是 tests/run_all.py /
+#: mise run test / mise run build 三者之一。它与 SELF_TEST_ONLY 那张表**双向**判
+#: （漏登记 / 多登记 / 被测入口为空都红并点名，见 self_test_registry_problems()）。
+SELF_TEST_MODULE_MARK = "SELF-TEST-MODULE:"
+
+
+def cpu_count():
+    return os.cpu_count() or 1
+
+
+def default_jobs():
+    return max(1, min(cpu_count(), DEFAULT_JOBS_CAP))
+
+
+def registry_problems(table):
+    """名单里每条都要真的对得上一个模块，且理由非空。"""
+    problems = []
+    for name in sorted(table):
+        if not os.path.isfile(os.path.join(HERE, name + ".py")):
+            problems.append("%s: tests/%s.py does not exist (every module in the registry has to really exist)" % (name, name))
+        if not str(table[name] or "").strip():
+            problems.append("%s: the reason is empty (every exclusion has to say why it is excluded)" % name)
+    return problems
+
+
+def declared_window_modules():
+    """哪些模块声明自己起窗口 —— 读的是各模块源码里那一句**结构化**声明，不猜它 import 了什么。
+
+    这份名单是预算表的**反向那一半**：某个模块开始起窗口却没登记预算 ⇒ 它不受任何约束 ⇒
+    「冷启次数是被判出来的」这句话对它是假的。
+    """
+    found = []
+    for name in module_names("test_*.py"):
+        try:
+            with open(os.path.join(HERE, name + ".py"), "r", encoding="utf-8") as handle:
+                text = handle.read()
+        except OSError:
+            continue
+        if WINDOW_MODULE_MARK in text:
+            found.append(name)
+    return found
+
+
+def self_test_marker_comment_line(text):
+    """那一句 SELF-TEST-MODULE: marker 在不在**注释**里 —— 与 marker_comment_line 同族。
+
+    先按子串预筛再 tokenize：正文里出现 "SELF-TEST-MODULE:" 这个**字符串**（判据自己就有一份，
+    夹具与文档里也有）不算 marker。marker 的形状就是一句注释，所以只有 COMMENT token 算数 ——
+    用 grep 的话，一份**谈论**这套声明的模块会被当成自检模块，判据把自己判红了。
+    """
+    import io as _io
+    import tokenize
+    if SELF_TEST_MODULE_MARK not in text:
+        return None
+    try:
+        tokens = list(tokenize.generate_tokens(_io.StringIO(text).readline))
+    except (tokenize.TokenError, IndentationError, SyntaxError):
+        return None
+    for token in tokens:
+        if token.type == tokenize.COMMENT and SELF_TEST_MODULE_MARK in token.string:
+            return token.string.strip()
+    return None
+
+
+def self_test_marker_entry(text):
+    """那一句 marker 里的**被测入口**（`--` 前面那一段）；没有 marker => None。"""
+    comment = self_test_marker_comment_line(text)
+    if comment is None:
+        return None
+    body = comment.split(SELF_TEST_MODULE_MARK, 1)[1].strip()
+    return body.split("--", 1)[0].strip()
+
+
+def declared_self_test_modules():
+    """哪些模块源码里写了 SELF-TEST-MODULE: 那一句标记（读的是**注释** token，不猜）。
+
+    这份名单是 SELF_TEST_ONLY 那张表的**反向那一半**：某个模块写了标记却没登记 ⇒ 它会静默
+    落进快档（判测试机器的那批从此读不出覆盖了什么）。
+    """
+    found = []
+    for name in module_names("test_*.py"):
+        try:
+            with open(os.path.join(HERE, name + ".py"), "r", encoding="utf-8") as handle:
+                text = handle.read()
+        except OSError:
+            continue
+        if self_test_marker_comment_line(text) is not None:
+            found.append(name)
+    return found
+
+
+def self_test_marker_entry_of(name):
+    """这个模块源码里那句 marker 的被测入口；没有 marker => None。"""
+    try:
+        with open(os.path.join(HERE, name + ".py"), "r", encoding="utf-8") as handle:
+            text = handle.read()
+    except OSError:
+        return None
+    return self_test_marker_entry(text)
+
+
+def self_test_registry_problems():
+    """自检登记表与模块源码里的标记**双向**判：漏登记 / 多登记 / 被测入口为空，三者都红并点名。
+
+    与 registry_problems() 并列（那张判的是「模块真实存在 + 理由非空」），这一张判的是
+    「哪些模块算自检」这件事本身：带标记的集合 == SELF_TEST_ONLY 的键集，且每个标记里的
+    被测入口非空。它进 whole_run() 开头（任何模块跑之前，rc=2），façade 也能直接调。
+    """
+    problems = []
+    for name in sorted(SELF_TEST_ONLY):
+        if not os.path.isfile(os.path.join(HERE, name + ".py")):
+            problems.append("%s: tests/%s.py does not exist (every module in the registry has to really exist)"
+                            % (name, name))
+        if not str(SELF_TEST_ONLY[name] or "").strip():
+            problems.append("%s: the reason is empty (every self-test module has to say what it judges and why it is expensive)"
+                            % name)
+    entries = dict((name, self_test_marker_entry_of(name)) for name in declared_self_test_modules())
+    for name in sorted(entries):
+        if name not in SELF_TEST_ONLY:
+            problems.append("%s: its source carries the %s marker but the registry does not name it (a self-test"
+                            " module that is not registered would silently land in the fast tier)"
+                            % (name, SELF_TEST_MODULE_MARK))
+    for name in sorted(SELF_TEST_ONLY):
+        if name not in entries:
+            problems.append("%s: the registry names it but its source carries no %s marker (the marker is what"
+                            " makes it self-declare; without it the registry entry rots silently)"
+                            % (name, SELF_TEST_MODULE_MARK))
+        elif not str(entries[name] or "").strip():
+            problems.append("%s: its %s marker names no entry under test (it has to say tests/run_all.py /"
+                            " mise run test / mise run build)" % (name, SELF_TEST_MODULE_MARK))
+    return problems
+
+
+def module_names(pattern):
+    names = []
+    for path in glob.glob(os.path.join(HERE, pattern)):
+        if not os.path.isfile(path) or not path.lower().endswith(".py"):
+            continue
+        name = os.path.splitext(os.path.basename(path))[0]
+        if name.startswith("_"):
+            continue
+        names.append(name)
+    return sorted(names)
+
+
+def tier_modules(pattern, tier):
+    """这一档收集哪些模块：档声明里那几张组表的并集。
+
+    REST_GROUP 是其中一个**组**（不是表）：它 = 「不属于 TIER_SCOPE 里出现过的任何一张具名表
+    里的那些模块」——只有把 REST_GROUP 写进某一档的组表里，那一档才收它们。于是三档是：
+    快档 = rest、全量档 = rest + 重的、自检档 = 自检那一张表（**不收 rest**，它不是「另外几档的
+    补集」，而是自己那一小撮）；往表里加东西时那些模块自动从 rest 里移出去。
+    """
+    names = module_names(pattern)
+    named = set()
+    for _name, groups, _hint in TIER_SCOPE:
+        for group in groups:
+            if group != REST_GROUP:
+                named.update(group)
+    wanted = ()
+    for name, groups, _hint in TIER_SCOPE:
+        if name == tier:
+            wanted = groups
+            break
+    picked = set()
+    for group in wanted:
+        if group == REST_GROUP:
+            picked.update(name for name in names if name not in named)
+        else:
+            picked.update(name for name in names if name in group)
+    return [name for name in names if name in picked]
+
+
+def uncollected_buckets(pattern, tier):
+    """-> [(档名, [模块名...], 命令)]：排在 tier 之后的档里、本次没收集到的那些模块。
+
+    桶 = 那个档收集的（按 pattern 过滤）减去本次收集的（按 pattern 过滤）；空桶不进结果
+    （它不是一句空话）。顺序 = TIER_SCOPE 的顺序，也就是射程自报的顺序。
+
+    自检档**不报射程**（显式窄跑）：它没有「没收集的声明过的档」可报，返回空表。
+    """
+    if tier == TIER_SELF:
+        return []
+    collected = set(tier_modules(pattern, tier))
+    buckets = []
+    seen = False
+    for name, _tables, hint in TIER_SCOPE:
+        if name == tier:
+            seen = True
+            continue
+        if not seen:
+            continue
+        bucket = [module for module in tier_modules(pattern, name) if module not in collected]
+        if bucket:
+            buckets.append((name, bucket, hint))
+    return buckets
+
+
+def buckets_text(pattern, tier, counts, with_modules=False):
+    """桶句的拼字符串**只有一处**（三个使用点都读它，不再各自硬编码档名）。
+
+    用例数由调用点用 count_worker() 数好交进来（今天的 hidden_cases 就是这么来的）——
+    三个使用点各数一遍就一定会漂。
+    """
+    parts = []
+    for name, modules, hint in uncollected_buckets(pattern, tier):
+        where = " (modules: %s)" % ", ".join(modules) if with_modules and modules else ""
+        cases = sum(counts.get(module) or 0 for module in modules)
+        parts.append("%s tier %s%s (run them with: %s)" % (name, case_count(cases), where, hint))
+    return "; ".join(parts)
+
+
+def run_label(args):
+    """跑标签：pattern 覆盖时是 "pattern"，否则是档名。
+
+    同一个标签用在结果文件名、[RUN] tier=、[INFO] tier=、record_run(tier=) 与短路路径
+    的同名键 —— 读结果文件与 stdout 的人要看得出这次收集集是档跑还是 pattern 跑。
+    """
+    return "pattern" if args.pattern is not None else args.tier
+
+
+def reports_scope(args):
+    """射程自报按模式分：档跑（fast / full）报未跑句；自检档与 pattern 覆盖是显式窄跑，不报。
+
+    理由（ADR-0028）：全量档的绿会被读成「产品验过了」，所以它必须报射程；自检档与
+    pattern 的绿只被读成「这一小撮过了」，报射程是噪声。
+    """
+    return args.pattern is None and args.tier != TIER_SELF
+
+
+def module_suite(name):
+    return unittest.defaultTestLoader.discover(HERE, pattern=name + ".py", top_level_dir=HERE)
+
+
+def iter_cases(suite):
+    for item in suite:
+        if isinstance(item, unittest.TestSuite):
+            for case in iter_cases(item):
+                yield case
+        else:
+            yield item
+
+
+def case_name(case):
+    ident = getattr(case, "id", None)
+    if callable(ident):
+        try:
+            return ident()
+        except Exception:      # noqa: BLE001 —— 判据自己的 id() 不该把整跑带崩
+            pass
+    return str(case)
+
+
+def case_count(n):
+    """The count word: 1 case is singular, everything else is plural (the report lines are an
+    English contract, so the count has to read back correctly)."""
+    return "1 case" if n == 1 else "%d cases" % n
