@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-#MISE description="按档构建 + 跑测试：快档只建开发版；--tier full 在它之后加一份便携版；--no-build 一次 configure 都不跑（--mmdm 隐含它）"
+#MISE description="按档构建 + 跑测试：快档与自检档只建开发版；--tier full 在它之后加一份便携版；--no-build 一次 configure 都不跑（--mmdm 隐含它）"
 """构建 + 跑整跑。唯一的测试缝是 CLI：tests/run_all.py 收集 tests/test_*.py。
 
 这个入口只认 **runner 参数**；构建参数一条也不接（它们属于 `mise run build -- -DNAME=VALUE`）。
@@ -11,6 +11,8 @@
     * --tier full           ->  mise run build 之后 mise run portable-build
         全量档里 110+ 个模块测的是 build/mmdm.exe，而打包前置阶段喂的是便携那份：**两份都要**。
         只建便携那份，全量档要么被陈旧守卫当场拒，要么在别人刚建的 exe 上跑。
+    * --tier self-test      ->  mise run build                （开发版 -> build/mmdm.exe）
+        自检档的判据测的是测试/构建入口机器本身，没有一条消费便携包：只建开发版那一份。
     * --no-build            ->  一次 configure 都不跑；在盘上那份上忠实测
     * --mmdm <exe>          ->  隐含 --no-build（"我自己那份"与"替你构建"是矛盾的），并自己报一行
 
@@ -18,7 +20,8 @@
 `--no-build --allow-stale-binary` = 就测盘上这一个 exe。
 
 退出码：0 绿 / 1 pinned CPython 不在 / 2 构建失败 / 3 测试失败 / 4 pin 不符 /
-        5 pin 校验器不在 / 6 参数被点名拒绝（构建参数、不认识的名字、档位取值不合法、flag 缺值）。
+        5 pin 校验器不在 / 6 参数被点名拒绝（构建参数、不认识的名字、档位取值不合法、
+        默认 pattern、flag 缺值）。
         runner 的拒绝（守卫 rc=2）也记 3：这个入口的 2 是"构建失败"，不许两件事共用一个码。
 """
 
@@ -43,9 +46,15 @@ TASK_FLAGS = ("--no-build",)
 RUNNER_FLAGS_WITH_VALUE = ("--tier", "--jobs", "-j", "--pattern", "--mmdm")
 RUNNER_FLAGS = ("--verbose", "--allow-stale-binary", "--list")
 HELP_FLAGS = ("-h", "--help", "/?")
-TIERS = ("fast", "full")
+TIERS = ("fast", "full", "self-test")
 FAST_TIER = "fast"
 FULL_TIER = "full"
+SELF_TEST_TIER = "self-test"
+
+#: 显式写出默认那个 pattern 串会在建之前被拒：那等于一条隐蔽的「跑一切」，而收集集由档位决定。
+#: 另一处默认在 tests/run_all.py 的 argparse（--pattern 的 default）；这条判据由 runner 那一半
+#: （tests/test_run_all_tiers.py 的 pattern 覆盖判据）钉住两边不漂 —— 改一处必须改另一处。
+DEFAULT_PATTERN = "test_*.py"
 
 EXIT_OK = 0
 EXIT_NO_PYTHON = 1
@@ -56,8 +65,8 @@ EXIT_NO_PIN_CHECKER = 5
 EXIT_BAD_ARGUMENTS = 6
 
 BUILD_HINT = "mise run build -- -DNAME=VALUE"
-RUNNER_FLAG_LIST = ("--tier fast|full  --jobs N  -j N  --pattern GLOB  --mmdm EXE  --verbose"
-                    "  --allow-stale-binary  --list")
+RUNNER_FLAG_LIST = ("--tier fast|full|self-test  --jobs N  -j N  --pattern GLOB  --mmdm EXE"
+                    "  --verbose  --allow-stale-binary  --list")
 
 USAGE = """usage: mise run test [task argument]... [runner argument]...
   task arguments (this script consumes them; they never reach the runner):
@@ -65,9 +74,11 @@ USAGE = """usage: mise run test [task argument]... [runner argument]...
                           (the runner's stale guard still applies -- only --allow-stale-binary
                           lets a stale one through)
   runner arguments (the whole line goes to tests/run_all.py):
-    --tier fast|full      fast (default) = the fast tier; full = the full tier (release /
+    --tier fast|full|self-test
+                          fast (default) = the fast tier; full = the full tier (release /
                           wrap-up), which also builds the portable variant that the packaging
-                          pre-stage consumes
+                          pre-stage consumes; self-test = the criteria that judge the test /
+                          build entry machine itself (dev variant only)
     --jobs N / -j N       worker processes
     --pattern GLOB        run only the matching cases
     --mmdm EXE            the exe under test; **implies --no-build** and says so when it fires
@@ -158,6 +169,15 @@ def refuse_tier(value):
             "  the tier is checked here, before anything is built"]
 
 
+def refuse_default_pattern(value):
+    """默认 pattern 的判词行：它等于「跑一切」，而收集集由档位决定（要窄跑就写窄的）。"""
+    return ["--pattern %s is the default pattern: the collected set is decided by the tier"
+            " (fast / full / self-test), so writing it out would silently turn this run into"
+            " a run-everything" % value,
+            "  to run a narrow set, write a narrower pattern (e.g. --pattern test_run_all_*.py)",
+            "  the pattern is checked here, before anything is built"]
+
+
 def build_plan(task_flags, runner_args):
     """这一份表就是本入口的编排。-> (自报行, 要 mise run 的任务名列表)。"""
     own_exe = flag_value(runner_args, "--mmdm")
@@ -177,6 +197,10 @@ def build_plan(task_flags, runner_args):
                 "  mise run build           (dev      -> %s)" % os.path.abspath(env_build_dir()),
                 "  mise run portable-build  (portable -> %s)"
                 % os.path.abspath(pack_exe_dir())], ["build", "portable-build"]
+    if tier == SELF_TEST_TIER:
+        return ["tier %s: mise run build (dev -> %s)" % (tier, os.path.abspath(env_build_dir())),
+                "  the %s tier's criteria judge the test/build entry machine itself; not one of"
+                " them consumes the package, so nothing else is built" % tier], ["build"]
     return ["tier %s: mise run build (dev -> %s)" % (tier, os.path.abspath(env_build_dir())),
             "  the %s tier measures build/%s and consumes no package, so nothing else is built"
             % (tier, EXE_NAME)], ["build"]
@@ -208,6 +232,12 @@ def main(argv):
     tier = flag_value(runner_args, "--tier") or FAST_TIER
     if tier.lower() not in TIERS:
         for line in refuse_tier(tier):
+            fail(line)
+        return EXIT_BAD_ARGUMENTS
+
+    pattern = flag_value(runner_args, "--pattern")
+    if pattern is not None and pattern == DEFAULT_PATTERN:
+        for line in refuse_default_pattern(pattern):
             fail(line)
         return EXIT_BAD_ARGUMENTS
 

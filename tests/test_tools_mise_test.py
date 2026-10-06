@@ -370,7 +370,7 @@ class TestEntryPointArgumentRoutingTest(unittest.TestCase):
         self.assertEqual(rc, 6, out)
         self.assertIn("--fast", out, "the verdict has to name the unknown name: %s" % out)
         self.assertIn("not an argument", out)
-        self.assertIn("--tier fast|full", out, "the verdict has to list the legal tier names too")
+        self.assertIn("--tier fast|full|self-test", out, "the verdict has to list the legal tier names too")
         self.assertEqual(configure_args(repo, "build"), "", "having refused it, it ran the build anyway: %s" % out)
         self.assertFalse(os.path.exists(marker), "having refused it, it ran the tests anyway: %s" % out)
 
@@ -386,11 +386,51 @@ class TestEntryPointArgumentRoutingTest(unittest.TestCase):
         rc, out = run_task(repo, args=("--tier", "quick"))
         self.assertEqual(rc, 6, out)
         self.assertIn("--tier quick", out, "the verdict has to name the unknown tier: %s" % out)
-        self.assertIn("fast or full", out)
+        self.assertIn("fast or full or self-test", out)
         self.assertEqual(configure_args(repo, "build"), "",
                          "the tier is judged before the build with bold markers: an unknown tier must not make us pay for a build first: %s" % out)
         self.assertEqual(configure_args(repo, "build/portable-build"), "", out)
         self.assertFalse(os.path.exists(marker), "having refused it, it ran the tests anyway: %s" % out)
+
+    def test_the_default_pattern_is_refused_before_anything_is_built(self):
+        # 显式写出默认那个 pattern 串 = 一条隐蔽的「跑一切」：收集集由档位决定，要窄跑就写窄的。
+        repo, marker = make_fake_repo("build-default-pattern")
+        rc, out = run_task(repo, args=("--pattern", "test_*.py"))
+        self.assertEqual(rc, 6, out)
+        self.assertIn("test_*.py", out, "the verdict has to name the pattern that was refused: %s" % out)
+        self.assertIn("default pattern", out,
+                      "the verdict has to say that this is the default pattern: %s" % out)
+        self.assertIn("decided by the tier", out,
+                      "the verdict has to say that the collected set is decided by the tier: %s" % out)
+        self.assertEqual(configure_args(repo, "build"), "",
+                         "having refused it, it ran the build anyway: %s" % out)
+        self.assertFalse(os.path.exists(marker), "having refused it, it ran the tests anyway: %s" % out)
+        self.assertNotIn("[stub] run_all", out)
+        # 一条规则：配 --list 也一样拒（--list 是 runner 的窄跑模式，不是放行默认 pattern 的借口）。
+        repo, marker = make_fake_repo("build-default-pattern-list")
+        rc, out = run_task(repo, args=("--pattern", "test_*.py", "--list"))
+        self.assertEqual(rc, 6, out)
+        self.assertIn("default pattern", out)
+        self.assertFalse(os.path.exists(marker), "with --list it ran the tests anyway: %s" % out)
+
+    def test_a_narrower_pattern_is_let_through_to_the_runner(self):
+        # 对照臂：显式 pattern 覆盖档位、原样到 runner —— 拒绝不许过火到把窄 pattern 也吃掉。
+        repo, marker = make_fake_repo("build-narrow-pattern")
+        rc, out = run_driver(repo, args=("--pattern", "test_zzz_*.py"))
+        self.assertEqual(rc, 0, out)
+        argv = stub_argv(repo)
+        self.assertIn("--pattern", argv)
+        self.assertIn("test_zzz_*.py", argv)
+        self.assertTrue(os.path.exists(marker), out)
+
+    def test_a_pattern_matching_nothing_is_still_let_through(self):
+        # 命中不存在的名字也放行：rc 由 runner 决定，入口点不替它判。
+        repo, marker = make_fake_repo("build-nothing-pattern")
+        rc, out = run_driver(repo, args=("--pattern", "test_zzz_nothing.py"))
+        self.assertEqual(rc, 0, out)
+        argv = stub_argv(repo)
+        self.assertIn("--pattern", argv)
+        self.assertIn("test_zzz_nothing.py", argv)
 
     def test_no_argument_is_still_build_then_the_fast_tier(self):
         repo, marker = make_fake_repo("build-fast")
@@ -406,7 +446,7 @@ class TestEntryPointArgumentRoutingTest(unittest.TestCase):
         rc, out = run_driver(repo, args=("--help",))
         self.assertEqual(rc, 0, out)
         self.assertIn("usage: mise run test", out)
-        self.assertIn("--tier fast|full", out, "the usage has to name the tiers: %s" % out)
+        self.assertIn("--tier fast|full|self-test", out, "the usage has to name the tiers: %s" % out)
         self.assertIn("--mmdm EXE", out)
         task_group = out.index("task arguments")
         runner_group = out.index("runner arguments")
@@ -476,6 +516,26 @@ class TestTaskCompositionTest(unittest.TestCase):
         for relative in ("build", os.path.join("build", "portable-build")):
             self.assertTrue(os.path.isfile(os.path.join(repo, relative, "mmdm.exe")),
                             "both artifacts of the full tier have to be there: %s" % out)
+
+    def test_the_self_test_tier_configures_once_and_never_builds_the_portable_one(self):
+        # 自检档的判据测的是测试/构建入口机器本身，没有一条消费便携包：只 configure 一次、
+        # 绝不建便携版（与快档同一条纪律，理由不同）。
+        repo, marker = make_fake_repo("task-self-test")
+        rc, out = run_task(repo, args=("--tier", "self-test"))
+        self.assertEqual(rc, 0, out)
+        self.assertTrue(os.path.exists(marker), "did the whole mise run test chain run to the end: %s" % out)
+        self.assertEqual(stub_header(repo, "tier"), "self-test", out)
+        self.assertIn("tier self-test", out,
+                      "the self-report line has to name the tier this run built for: %s" % out)
+        self.assertTrue(os.path.isfile(os.path.join(repo, "build", "mmdm.exe")), out)
+        portable = os.path.join(repo, "build", "portable-build")
+        self.assertFalse(os.path.exists(portable),
+                         "the self-test tier built the portable binary too -- no criterion in the"
+                         " self-test family consumes the package: %s" % out)
+        self.assertEqual([directory for directory, _index in configure_order(out)],
+                         [os.path.join(repo, "build")],
+                         "the self-test tier has to configure exactly once (twice means a wasted"
+                         " build): %s" % out)
 
     def test_the_full_tier_still_measures_the_dev_exe(self):
         # ★ 全量档 110+ 个模块跑的是 build/mmdm.exe，便携那份只喂打包前置阶段：两份都要，
