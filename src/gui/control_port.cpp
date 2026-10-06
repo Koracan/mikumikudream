@@ -20,13 +20,18 @@
 #include <QtWidgets/QStatusBar>
 #include <QtWidgets/QWidget>
 
+#include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <fstream>
 #include <map>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -150,6 +155,8 @@ const std::vector<ControlPortField>& response_fields()
         {"state", false, "the session state read after the run (the same readings the window shows)"},
         {"window", false, "live window readings: geometry, poll counter, whether a modal is up"},
         {"refusal", false, "the one refusal line, verbatim; empty when the run was not refused"},
+        {"queue", false, "the wire thread's own counters, so 'was the port still moving while the "
+                         "window was busy' is a reading and not a sentence"},
         {"limits", false, "the three limits in force right now"},
         {"port", false, "the port number (also on the status bar, on stdout and in the port file)"},
         {"address", false, "the address this port is bound to"},
@@ -161,7 +168,8 @@ const std::vector<ControlPortField>& response_fields()
 const std::vector<ControlPortField>& status_fields()
 {
     static const std::vector<ControlPortField> kFields = {
-        {"state", true, "finished or running: v1 runs every request to completion, so finished"},
+        {"state", true, "finished or running: an answer only goes out once its request has run, so "
+                         "finished"},
         {"complete", true, "the result in this response is the whole result"},
         {"deferred", true, "reserved: true when the work continues after this response "
                            "(deferred completion is not implemented in this version)"},
@@ -206,7 +214,10 @@ const std::vector<ControlPortField>& control_port_status_fields() { return statu
 const std::vector<ControlPortField>& control_port_limit_fields() { return limit_fields(); }
 const std::vector<ControlPortNotice>& control_port_notices() { return notices(); }
 
-const char* control_port_protocol() { return "mmdm.control/1"; }
+//   协议版本：线路那三条契约（一连接一请求、回完即关、只绑回环）都变了才该动它。这里动它是因为
+//   "忙"的**语义**变了（旧版是具名拒绝且不排队，这一版是排队）—— 旧版本的意思不许被悄悄改写，
+//   所以同一条线上跑的是两个名字不同的协议。
+const char* control_port_protocol() { return "mmdm.control/2"; }
 const char* control_port_preference_file_name() { return "control-port"; }
 const char* control_port_published_file_name() { return "control-port.json"; }
 const char* control_port_loopback_address() { return "127.0.0.1"; }
@@ -265,13 +276,16 @@ std::string control_port_help_section()
     out += render(request_fields());
     out += "  response fields:\n";
     out += render(response_fields());
-    out += "  status bits (reserved for deferred completion, so that version does not have to change):\n";
+    out += "  status bits (reserved for deferred completion):\n";
     out += render(status_fields());
     out += "  limits: " + control_port_limits_text() + "\n";
     out += "  the flags --port <n> and --no-port pick the port for this run and turn it off for it,\n";
     out += "  and " + std::string(control_port_preference_file_name()) +
            " in the config directory is the preference switch (on / off; absent = on)\n";
-    out += "  while a modal dialog is up a request is refused by name and nothing is queued\n";
+    out += "  the wire side (listen / accept / read / queue / write) runs on its own thread, so a long\n";
+    out += "  request does not stop the port from accepting and reading: it gets queued and is seen to be\n";
+    out += "  queued; execution and the answer stay on the window's thread and run one at a time, in\n";
+    out += "  arrival order; while a modal dialog is up requests queue instead of being refused by name\n";
     out += "  the port number is on the status bar, on one stdout line and in " +
            std::string(control_port_published_file_name()) + " in the config directory\n";
     out += "  notices:\n";
@@ -706,8 +720,8 @@ struct PortOutcome {
 
 std::string status_bits_json()
 {
-    //   状态位为「延迟完成」留位：v1 每个请求都在这一次跑完，所以恒为 finished / true / false。
-    //   三格都在声明表 control_port_status_fields() 里；去掉任何一格，那条判据就会红。
+    //   状态位为「延迟完成」留位：每个答案都在它那条请求跑完之后才组装，所以恒为 finished / true /
+    //   false。三格都在声明表 control_port_status_fields() 里；去掉任何一格，那条判据就会红。
     std::string out = "{";
     out += json::quote("state") + ":\"finished\",";
     out += json::quote("complete") + ":true,";
@@ -734,8 +748,48 @@ std::string window_readings_json(const MainWindow& window, long long polls, long
     return out;
 }
 
+//   端口线程自己的那一份计数（响应里 queue 那一格）。判据靠它看"窗口线程被一条长活占住的时候
+//   端口还在不在动"，而不是靠实现自报的一句话：accept 了几条、从线上读完了几条、放进队列几条、
+//   窗口线程开跑几条 / 答出几条、真的写到连接上几条、已经没有连接可写的几条、这一刻还排着几条，
+//   以及**这一条**从被读进来到被答出去等了多久（毫秒与端口线程的 tick 两个读数）。
+struct PortQueue {
+    long long polls = 0;
+    long long accepted = 0;
+    long long received = 0;
+    long long queued = 0;
+    long long started = 0;
+    long long answers = 0;
+    long long delivered = 0;
+    long long undelivered = 0;
+    long long depth = 0;
+    long long waited_ms = 0;
+    long long waited_polls = 0;
+    bool modal_when_read = false;
+};
+
+std::string queue_json(const PortQueue& queue)
+{
+    std::string out = "{";
+    out += json::quote("polls") + ":" + json::integer(queue.polls);
+    out += "," + json::quote("accepted") + ":" + json::integer(queue.accepted);
+    out += "," + json::quote("received") + ":" + json::integer(queue.received);
+    out += "," + json::quote("queued") + ":" + json::integer(queue.queued);
+    out += "," + json::quote("started") + ":" + json::integer(queue.started);
+    out += "," + json::quote("answers") + ":" + json::integer(queue.answers);
+    out += "," + json::quote("delivered") + ":" + json::integer(queue.delivered);
+    out += "," + json::quote("undelivered") + ":" + json::integer(queue.undelivered);
+    out += "," + json::quote("depth") + ":" + json::integer(queue.depth);
+    out += "," + json::quote("waited_ms") + ":" + json::integer(queue.waited_ms);
+    out += "," + json::quote("waited_polls") + ":" + json::integer(queue.waited_polls);
+    out += "," + json::quote("modal_when_read") + ":" +
+           std::string(queue.modal_when_read ? "true" : "false");
+    out += "}";
+    return out;
+}
+
 std::string response_json(const MainWindow& window, const PortOutcome& outcome, long long duration_ms,
-                         long long polls, long long served, long long dropped, bool modal, int port)
+                         long long polls, long long served, long long dropped, bool modal, int port,
+                         const PortQueue& queue)
 {
     std::string out = "{";
     out += json::quote("protocol") + ":" + json::quote(control_port_protocol());
@@ -763,6 +817,7 @@ std::string response_json(const MainWindow& window, const PortOutcome& outcome, 
     out += "," + json::quote("window") + ":" +
            window_readings_json(window, polls, served, dropped, modal);
     out += "," + json::quote("refusal") + ":" + json::quote(outcome.refusal);
+    out += "," + json::quote("queue") + ":" + queue_json(queue);
     out += "," + json::quote("limits") + ":" + limits_json();
     out += "," + json::quote("port") + ":" + json::integer(port);
     out += "," + json::quote("address") + ":" + json::quote(control_port_loopback_address());
@@ -783,21 +838,65 @@ PortOutcome refusal_outcome(const std::string& op, const std::string& context, c
     return outcome;
 }
 
-// ============================ 一个客户端 ============================
+// ============================ 线那一侧：连接 / 排队中的请求 / 交回去的答案 ============================
+//
+//   ★ 这三样就是两条线程之间**全部**的接口：窗口线程只看见 PendingRequest（值）与它要交回的
+//   FinishedAnswer（值）。连接对象、socket、部分发送的缓冲只属于端口线程 —— 窗口线程手里永远
+//   没有 Client&，所以"重入那一帧把一个响应写到一条已经失效的连接上"在构造上不存在：答案按序号
+//   交回去，端口线程找不到那条连接就记一次 undelivered（看得见，不静默丢）。
 
 struct Client {
     SOCKET socket = INVALID_SOCKET;
+    unsigned long long sequence = 0;   // 这条连接的那一条请求 / 答案的序号
     std::string incoming;
     std::string request;
     bool overflow = false;    // 请求超了上限：还在收（客户端要能把请求发完才读得到答复），但不再攒
     bool saw_eof = false;
-    bool have_request = false;
-    bool answered = false;    // 这一条已经答复过（回完即关）
+    bool ready = false;       // 一条完整的请求已经在手里（超限那一条是"该答了"）
+    long long ready_ms = 0;
+    bool answer_pending = false;   // 已经交给窗口线程（执行或具名拒绝），不许再排一次
+    bool answered = false;         // 答案已经交回这条连接（回完即关）
     bool dead = false;
     long long last_progress_ms = 0;
     std::string outgoing;
     std::size_t sent = 0;
     long long queued_ms = 0;
+};
+
+//   端口线程 -> 窗口线程的一条：要执行的请求文本，或者线那一层已经判定好的具名拒绝
+//   （后者**什么都不执行**，只把那一句答出去）。
+struct PendingRequest {
+    unsigned long long sequence = 0;   // 哪一条连接在等这个答案
+    std::string text;
+    std::string refusal;
+    long long read_ms = 0;             // 端口线程把它读完的那一刻
+    long long read_polls = 0;          // 那一刻端口线程的 tick 计数
+    long long started_ms = 0;          // 窗口线程把它取出来跑的那一刻（0 = 没跑过）
+    long long started_polls = 0;
+    bool modal_when_read = false;
+};
+
+//   窗口线程 -> 端口线程的一条：组装好的响应（JSON + NUL）。
+struct FinishedAnswer {
+    unsigned long long sequence = 0;
+    std::string body;
+};
+
+//   两边的计数（都在同一把锁下写读）。窗口线程报 event_polls / served / dropped 那三格，
+//   端口线程报 queue 那一格 —— 两套计数**分开**，因为"窗口线程还在不在动"与"端口还在不在动"
+//   是两件事，混成一个数就判不出"忙的时候端口仍然在动"。
+struct PortCounters {
+    long long polls = 0;        // 窗口线程取件流水的次数
+    long long served = 0;       // 窗口线程组装过答案的请求数
+    long long dropped = 0;      // 没有执行的连接数（超限 / 超时 / 写不出去）
+    long long accepted = 0;     // 接受的连接数（端口线程）
+    long long received = 0;     // 从线上读完整了的请求数（端口线程）
+    long long queued = 0;       // 放进队列等着执行的请求数（端口线程）
+    long long polls_wire = 0;   // 端口线程的 tick 计数
+    long long started = 0;      // 窗口线程开始跑的请求数
+    long long answers = 0;      // 窗口线程组装出来的答案数（执行 + 不执行的具名拒绝）
+    long long delivered = 0;    // 真的写到一条活着的连接上的答案数
+    long long undelivered = 0;  // 连接已经不在了、没能写出去的答案数
 };
 
 }  // namespace
@@ -835,26 +934,263 @@ ControlPortPlan plan_control_port(const ControlPortRequest& request)
 
 // ============================ 服务本体 ============================
 
+//   一次执行期间立着的「忙」旗标：跑完（或者抛出去）一定放下来 —— 于是"一次一条"永远不会
+//   因为一条请求半路抛异常而永久卡住。
+struct BusyFlag {
+    bool* flag;
+    explicit BusyFlag(bool* target) : flag(target) { *flag = true; }
+    ~BusyFlag() { *flag = false; }
+};
+
 struct ControlPort::Impl {
+    // ================= 窗口线程那一侧（执行与响应组装） =================
     MainWindow* window = nullptr;
     std::unique_ptr<WindowSessionBinding> binding;
     std::unique_ptr<mmdm::ScriptInterpreter> interpreter;   // namespace=reuse 的那一份命名空间
-    QTimer timer;
+    QTimer drain_timer;             // 窗口线程的取件流水（不许每请求一个定时器）
+    bool busy = false;              // 一条请求正在这个线程上跑（含它泵起来的嵌套事件循环）
+    std::atomic<bool> modal{false}; // 「此刻有没有模态」：窗口线程写，端口线程读
+    mmdm::BoneSelection selected;   // 借给这一次调用的选择（现读，不缓存）
+
+    // ================= 两条线程的交界 =================
+    mutable std::mutex mutex;
+    std::condition_variable wakeup;      // 端口线程的起床号：停，或者有答案要写出去
+    std::condition_variable started_cv;  // start() 在这里等端口线程把监听做完
+    std::thread thread;
+    bool stop_requested = false;
+    bool startup_ready = false;          // 端口线程报到了（成或败都算报到了）
+    std::string startup_problem;         // 起不来时那一整句具名拒绝
+    std::deque<PendingRequest> queue;      // 端口线程 -> 窗口线程：等着执行的
+    std::deque<PendingRequest> refusals;   // 端口线程 -> 窗口线程：只答不执行的
+    std::deque<FinishedAnswer> finished;   // 窗口线程 -> 端口线程
+    PortCounters counters;
+    unsigned long long next_sequence = 1;  // 只由端口线程动
+
+    // ================= 端口线程那一侧 =================
     SOCKET listener = INVALID_SOCKET;
     bool winsock_ready = false;
     std::vector<Client> clients;
-    long long polls = 0;
-    long long served = 0;
-    long long dropped = 0;
+    int wanted_port = 0;
+    bool listening = false;
     int port = 0;
     std::string address;
     std::string file;
     std::string source;
-    mmdm::BoneSelection selected;   // 借给这一次调用的选择（现读，不缓存）
 
-    ~Impl() { close_listener(); }
+    ~Impl() { stop_thread(); }
 
-    void close_listener()
+    static void set_non_blocking(SOCKET socket)
+    {
+        u_long mode = 1;
+        ::ioctlsocket(socket, FIONBIO, &mode);
+    }
+
+    // ================= 停：把端口线程收回来（幂等） =================
+
+    void stop_thread()
+    {
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            if (!thread.joinable()) {
+                listening = false;
+                return;
+            }
+            stop_requested = true;
+        }
+        wakeup.notify_all();
+        thread.join();
+        std::lock_guard<std::mutex> lock(mutex);
+        listening = false;
+    }
+
+    //   「此刻有没有模态」读的是**活控件**：树上有没有一个顶层的、亮着的模态窗口。
+    //   为什么不是光问 QApplication::activeModalWidget()：offscreen 下没有真的激活，那个函数会答
+    //   nullptr，于是无头下这一档会被绕过去。**只有窗口线程**碰控件树：每轮取件时重算一次、存进
+    //   那个原子标志，端口线程读它（"这一条到的时候模态挡着吗"）。
+    bool live_modal_up() const
+    {
+        for (QWidget* widget : QApplication::topLevelWidgets()) {
+            if (widget == nullptr || !widget->isVisible()) continue;
+            if (widget->isModal() || widget->testAttribute(Qt::WA_ShowModal) ||
+                widget->windowModality() != Qt::NonModal) {
+                return true;
+            }
+        }
+        return QApplication::activeModalWidget() != nullptr ||
+               QApplication::activePopupWidget() != nullptr;
+    }
+
+    //   一条正在答的请求的那一份读数（调用方持锁）。
+    PortQueue readings_of(const PendingRequest& item) const
+    {
+        PortQueue out;
+        out.polls = counters.polls_wire;
+        out.accepted = counters.accepted;
+        out.received = counters.received;
+        out.queued = counters.queued;
+        out.started = counters.started;
+        out.answers = counters.answers;
+        out.delivered = counters.delivered;
+        out.undelivered = counters.undelivered;
+        out.depth = static_cast<long long>(queue.size());
+        //   这一条等的那一段：从端口线程读完它，到窗口线程把它取出来跑（没跑过的那种量到这一刻）。
+        const long long started_ms = item.started_ms > 0 ? item.started_ms : now_ms();
+        const long long started_polls =
+            item.started_polls > 0 ? item.started_polls : counters.polls_wire;
+        out.waited_ms = started_ms - item.read_ms;
+        out.waited_polls = started_polls - item.read_polls;
+        out.modal_when_read = item.modal_when_read;
+        return out;
+    }
+
+    //   一条答案的出口（**唯一**组装响应的地方）：现取活会话与活控件的读数 → 组装 → 记一笔 →
+    //   把那条完整响应按序号交回端口线程。响应里的读数因此只可能在这条线程上取。
+    void finish(const PendingRequest& item, const PortOutcome& outcome, long long duration_ms)
+    {
+        long long polls = 0;
+        long long served = 0;
+        long long dropped = 0;
+        PortQueue readings;
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            ++counters.answers;
+            ++counters.served;
+            readings = readings_of(item);
+            polls = counters.polls;
+            served = counters.served;
+            dropped = counters.dropped;
+        }
+        const std::string body =
+            response_json(*window, outcome, duration_ms, polls, served, dropped, live_modal_up(), port,
+                          readings) + std::string(1, '\0');
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            finished.push_back(FinishedAnswer{item.sequence, body});
+        }
+        wakeup.notify_all();   // 端口线程马上把这一条写出去，不必等下一个 tick
+    }
+
+    //   线那一层自己判定的那几条（连接数超限 / 请求超限 / 客户端没把请求发完）：它们什么都不执行，
+    //   所以窗口线程一空下来就先答掉，不让它们排在要执行的请求后面。
+    void answer_wire_refusals()
+    {
+        for (;;) {
+            PendingRequest item;
+            {
+                std::lock_guard<std::mutex> lock(mutex);
+                if (refusals.empty()) return;
+                item = refusals.front();
+                refusals.pop_front();
+            }
+            finish(item, refusal_outcome("", "execute", item.refusal), 0);
+        }
+    }
+
+    //   从队列头取一条（到达顺序）跑掉。**一次一条**：跑着的时候忙旗标立着，所以导出泵起来的那些
+    //   嵌套事件循环帧里取不走第二条，也不会有第二个响应被组装出来。
+    void answer_one_request()
+    {
+        PendingRequest item;
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            if (queue.empty()) return;
+            item = queue.front();
+            queue.pop_front();
+            item.started_ms = now_ms();
+            item.started_polls = counters.polls_wire;
+            ++counters.started;
+        }
+        const long long began = now_ms();
+        PortOutcome outcome;
+        {
+            BusyFlag busy_here(&busy);
+            outcome = run_request(item.text);
+        }
+        finish(item, outcome, now_ms() - began);
+    }
+
+    //   窗口线程的取件流水（QTimer 每 control_port_poll_interval_ms() 一次；**不许**每请求一个
+    //   定时器）：① 从活控件树上重算「有没有模态」存进原子标志（端口线程读它）；② 线那一层已经判定
+    //   好的那几条先答掉（它们不执行任何东西）；③ 正在跑的那条没完 ⇒ 谁都不取；④ 模态挡着 ⇒ 不取要
+    //   执行的（队伍等的是对话框关掉 —— 旧版在这里是具名拒绝且不排队）；⑤ 取一条执行。
+    void drain()
+    {
+        const bool modal_now = live_modal_up();
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            ++counters.polls;
+        }
+        modal.store(modal_now);
+        if (busy) return;
+        answer_wire_refusals();
+        if (modal_now) return;
+        answer_one_request();
+    }
+
+    // ================= 端口线程：线那一侧 =================
+    //
+    //   这个线程碰的东西只有这些：socket、连接表、共享队列、计数器、以及那个只读的模态原子标志。
+    //   它**不碰** MainWindow / 会话 / 控件 —— 那些读数只能在窗口线程上取。
+
+    std::string cannot_listen_message(int port_number, const std::string& why) const
+    {
+        return "[FAIL] the control port cannot listen on " +
+               std::string(control_port_loopback_address()) + ":" + std::to_string(port_number) + ": " +
+               why + "; nothing was done (the window did not start)";
+    }
+
+    void publish_startup_failure(const std::string& message)
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        startup_problem = message;
+        startup_ready = true;
+    }
+
+    //   监听是**这个线程**的事（绑定、listen、拿到真的端口号），做完才让 start() 往下走。
+    bool open_listener()
+    {
+        WSADATA startup;
+        if (WSAStartup(MAKEWORD(2, 2), &startup) != 0) {
+            publish_startup_failure(cannot_listen_message(wanted_port, "the socket library did not start "
+                                                                       "(WSAStartup failed)"));
+            return false;
+        }
+        winsock_ready = true;
+        const SOCKET opened = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        if (opened == INVALID_SOCKET) {
+            publish_startup_failure(cannot_listen_message(wanted_port, "the socket could not be created"));
+            return false;
+        }
+        set_non_blocking(opened);
+        sockaddr_in local;
+        std::memset(&local, 0, sizeof(local));
+        local.sin_family = AF_INET;
+        local.sin_port = htons(static_cast<unsigned short>(wanted_port));
+        //   ★ 只绑回环：INADDR_ANY（0.0.0.0）会让别的机器连上来，而这一族**没有鉴权**。
+        local.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        if (::bind(opened, reinterpret_cast<sockaddr*>(&local), sizeof(local)) != 0 ||
+            ::listen(opened, 8) != 0) {
+            const int failure = WSAGetLastError();
+            ::closesocket(opened);
+            const std::string why =
+                failure == WSAEADDRINUSE
+                    ? std::string("that port number is already in use")
+                    : ("the socket refused to listen (Win32 error " + std::to_string(failure) + ")");
+            publish_startup_failure(cannot_listen_message(wanted_port, why));
+            return false;
+        }
+        sockaddr_in bound;
+        std::memset(&bound, 0, sizeof(bound));
+        int bound_size = sizeof(bound);
+        ::getsockname(opened, reinterpret_cast<sockaddr*>(&bound), &bound_size);
+        listener = opened;
+        std::lock_guard<std::mutex> lock(mutex);
+        port = ntohs(bound.sin_port);
+        address = control_port_loopback_address();
+        return true;
+    }
+
+    void close_all()
     {
         if (listener != INVALID_SOCKET) {
             ::closesocket(listener);
@@ -868,109 +1204,92 @@ struct ControlPort::Impl {
             WSACleanup();
             winsock_ready = false;
         }
+        std::lock_guard<std::mutex> lock(mutex);
+        listening = false;
     }
 
-    static void set_non_blocking(SOCKET socket)
+    void wire_loop()
     {
-        u_long mode = 1;
-        ::ioctlsocket(socket, FIONBIO, &mode);
-    }
-
-    bool modal_up()
-    {
-        //   「忙」读的是**活控件**：树上有没有一个顶层的、亮着的模态窗口。
-        //   为什么不是光问 QApplication::activeModalWidget()：offscreen 下没有真的激活，
-        //   那个函数会答 nullptr，于是模态期那条拒绝在无头下会被绕过去。
-        for (QWidget* widget : QApplication::topLevelWidgets()) {
-            if (widget == nullptr || !widget->isVisible()) continue;
-            if (widget->isModal() || widget->testAttribute(Qt::WA_ShowModal) ||
-                widget->windowModality() != Qt::NonModal) {
-                return true;
-            }
+        const bool opened = open_listener();
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            startup_ready = true;
         }
-        return QApplication::activeModalWidget() != nullptr ||
-               QApplication::activePopupWidget() != nullptr;
-    }
-
-    void refuse(const std::string& op, const std::string& context, const std::string& line,
-                Client* target)
-    {
-        const std::string body =
-            response_json(*window, refusal_outcome(op, context, line), 0, polls, served, dropped,
-                          modal_up(), port);
-        ++dropped;
-        if (target != nullptr) {
-            target->outgoing = body + std::string(1, '\0');
-            target->sent = 0;
-            target->queued_ms = now_ms();
-            target->answered = true;
+        started_cv.notify_all();
+        while (opened) {
+            wire_tick();
+            std::unique_lock<std::mutex> lock(mutex);
+            if (stop_requested) break;
+            wakeup.wait_for(lock, std::chrono::milliseconds(kPollIntervalMs));
+            if (stop_requested) break;
         }
+        close_all();
     }
 
-    void poll()
+    //   一次线那一侧的轮询：accept / 收 / 交给队列 / 两条超时 / 收答案 / 写 / 收尸。
+    void wire_tick()
     {
-        ++polls;
-        if (listener == INVALID_SOCKET) return;
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            ++counters.polls_wire;
+        }
+        accept_new();
+        read_clients();
+        hand_requests_over();
+        timeout_clients();
+        collect_answers();
+        write_clients();
+        apply_send_timeout();
+        reap_dead();
+    }
 
-        // ---- 1) accept（新连接；名额用完了就把那句话写出去再关 —— 失败要看得见） ----
-        std::vector<SOCKET> fresh;
+    void accept_new()
+    {
         for (;;) {
             sockaddr_in peer;
             int peer_size = sizeof(peer);
             const SOCKET accepted = ::accept(listener, reinterpret_cast<sockaddr*>(&peer), &peer_size);
-            if (accepted == INVALID_SOCKET) break;
+            if (accepted == INVALID_SOCKET) return;   // 非阻塞监听：没有新连接就走这里
             set_non_blocking(accepted);
-            fresh.push_back(accepted);
-            if (fresh.size() >= kMaxClients) break;
-        }
-        for (const SOCKET socket : fresh) {
             Client client;
-            client.socket = socket;
+            client.socket = accepted;
+            client.sequence = next_sequence++;
             client.last_progress_ms = now_ms();
-            if (clients.size() >= kMaxClients) {
-                ++dropped;
-                client.outgoing =
-                    response_json(*window,
-                                  refusal_outcome("", "execute",
-                                                  "control_port: refusing: " +
-                                                      std::to_string(kMaxClients) +
-                                                      " connections are already open on this port; "
-                                                      "this one was not run; nothing was done"),
-                                  0, polls, served, dropped, modal_up(), port) +
-                    std::string(1, '\0');
-                client.answered = true;
-            }
+            //   名额用完了：具名拒绝 + 关闭（失败要看得见）。它不读请求 —— 反正没人听。
+            const bool too_many = clients.size() >= kMaxClients;
             clients.push_back(client);
-        }
-
-        // ---- 2) 收（每条连接一条请求，NUL 字节就是那条分隔符） ----
-        for (Client& client : clients) {
-            if (!client.dead) read_ready(client);
-        }
-
-        // ---- 3) 一次最多执行一条（GUI 线程在请求之间必须还能动） ----
-        execute_one();
-
-        // ---- 4) 把响应写出去（非阻塞 socket 上部分发送排队续写） ----
-        for (Client& client : clients) {
-            if (!client.dead) write_ready(client);
-        }
-
-        // ---- 5) 两条超时 ----
-        apply_timeouts();
-
-        // ---- 6) 收掉写完的（回完即关） ----
-        for (std::size_t i = 0; i < clients.size();) {
-            if (clients[i].dead) {
-                if (clients[i].socket != INVALID_SOCKET) ::closesocket(clients[i].socket);
-                clients.erase(clients.begin() + static_cast<std::ptrdiff_t>(i));
-                continue;
+            if (too_many) {
+                clients.back().ready = true;
+                clients.back().answer_pending = true;
             }
-            ++i;
+            PendingRequest item;
+            item.sequence = client.sequence;
+            item.read_ms = now_ms();
+            item.modal_when_read = modal.load();
+            if (too_many) {
+                item.refusal = "control_port: refusing: " + std::to_string(kMaxClients) +
+                               " connections are already open on this port; this one was not run; "
+                               "nothing was done";
+            }
+            std::lock_guard<std::mutex> lock(mutex);
+            item.read_polls = counters.polls_wire;
+            ++counters.accepted;
+            if (too_many) {
+                ++counters.dropped;
+                refusals.push_back(item);
+            }
         }
     }
 
-    void read_ready(Client& client)
+    void read_clients()
+    {
+        for (Client& client : clients) {
+            if (client.dead || client.ready || client.answer_pending) continue;
+            read_client(client);
+        }
+    }
+
+    void read_client(Client& client)
     {
         char buffer[16384];
         for (;;) {
@@ -980,10 +1299,7 @@ struct ControlPort::Impl {
                 if (client.overflow) {
                     //   超限之后仍然把这一批读完，但只找那个 NUL：客户端要能把请求发完，
                     //   否则我们在它还在写的时候关连接，它读不到那句点名拒绝（只会看到 reset）。
-                    if (!client.have_request &&
-                        memchr(buffer, 0, static_cast<std::size_t>(got)) != nullptr) {
-                        client.have_request = true;
-                    }
+                    if (memchr(buffer, 0, static_cast<std::size_t>(got)) != nullptr) client.ready = true;
                     continue;
                 }
                 if (client.incoming.size() + static_cast<std::size_t>(got) > kMaxRequestBytes) {
@@ -1003,110 +1319,180 @@ struct ControlPort::Impl {
             client.dead = true;
             break;
         }
-        if (client.have_request) return;
+        if (client.ready) {
+            if (client.ready_ms == 0) client.ready_ms = now_ms();
+            return;
+        }
         if (client.overflow) {
             //   超限的那一条：等那个 NUL 或者对端关掉写的那一半，再给点名拒绝。
-            if (client.saw_eof) client.have_request = true;
+            if (client.saw_eof) {
+                client.ready = true;
+                client.ready_ms = now_ms();
+            }
             return;
         }
         const std::size_t nul = client.incoming.find('\0');
         if (nul != std::string::npos) {
             client.request = client.incoming.substr(0, nul);
             client.incoming.erase(0, nul + 1);
-            client.have_request = true;
+            client.ready = true;
+            client.ready_ms = now_ms();
             return;
         }
         //   半关也算一条请求的结尾（客户端发完就 shutdown(WRITE) 是自然的「我说完了」）。
         if (client.saw_eof && !client.incoming.empty()) {
             client.request = client.incoming;
             client.incoming.clear();
-            client.have_request = true;
+            client.ready = true;
+            client.ready_ms = now_ms();
         }
     }
 
-    void write_ready(Client& client)
-    {
-        //   ★ 部分发送**排队**，下一次轮询续写。非阻塞 socket 上用阻塞式 sendall 会在这里抛
-        //   WSAEWOULDBLOCK 或者干脆把 GUI 线程挂住 —— 两种都留下半截响应。
-        while (client.sent < client.outgoing.size()) {
-            const std::size_t left = client.outgoing.size() - client.sent;
-            const int chunk = static_cast<int>(left > 0x4000 ? 0x4000 : left);
-            const int sent = ::send(client.socket, client.outgoing.data() + client.sent, chunk, 0);
-            if (sent > 0) {
-                client.sent += static_cast<std::size_t>(sent);
-                continue;
-            }
-            if (sent < 0) {
-                const int failure = WSAGetLastError();
-                if (failure == WSAEWOULDBLOCK) return;   // 下一次轮询续写
-                client.dead = true;
-                return;
-            }
-            client.dead = true;
-            return;
-        }
-        if (!client.outgoing.empty()) client.dead = true;   // 回完即关
-    }
-
-    void execute_one()
+    //   一条完整请求从连接上搬进队列：这是**唯一**一个把请求交给窗口线程的地方。
+    void hand_requests_over()
     {
         for (Client& client : clients) {
-            if (client.dead || !client.have_request || client.answered) continue;
-            const long long began = now_ms();
-            PortOutcome outcome;
-            if (client.overflow) {
-                outcome = refusal_outcome("", "execute",
-                                         "control_port: refusing: the request is larger than " +
-                                             control_port_limits_text() +
-                                             "; it was not run and nothing was done");
-            } else if (modal_up()) {
-                //   ★ 忙（模态对话框期间）= **具名拒绝**，而且**不排队**：堆积起来的请求会在对话框
-                //   关掉之后一起跑出来，那比拒绝更坏。
-                outcome = refusal_outcome("", "execute",
-                                         "control_port: refusing: the window is busy (a modal dialog "
-                                         "is up), so this request was not run and nothing was "
-                                         "queued; nothing was done");
-            } else {
-                outcome = run_request(client.request);
+            if (client.dead || !client.ready || client.answer_pending) continue;
+            PendingRequest item;
+            item.sequence = client.sequence;
+            item.read_ms = client.ready_ms;
+            item.modal_when_read = modal.load();
+            {
+                std::lock_guard<std::mutex> lock(mutex);
+                item.read_polls = counters.polls_wire;
+                ++counters.received;
+                if (client.overflow) {
+                    item.refusal = "control_port: refusing: the request is larger than " +
+                                   control_port_limits_text() +
+                                   "; it was not run and nothing was done";
+                    ++counters.dropped;
+                    refusals.push_back(item);
+                } else {
+                    item.text = client.request;
+                    ++counters.queued;
+                    queue.push_back(item);
+                }
             }
             client.request.clear();
-            client.have_request = false;
-            client.answered = true;
-            ++served;
-            client.outgoing = response_json(*window, outcome, now_ms() - began, polls, served, dropped,
-                                            modal_up(), port) +
-                              std::string(1, '\0');
-            client.sent = 0;
-            client.queued_ms = now_ms();
-            return;
+            client.answer_pending = true;
         }
     }
 
-    void apply_timeouts()
+    void timeout_clients()
     {
         const long long clock = now_ms();
         for (Client& client : clients) {
-            if (client.dead) continue;
-            if (!client.answered && clock - client.last_progress_ms > kClientTimeoutMs) {
-                //   客户端连上了却没把一条请求发完：具名拒绝 + 关闭（不静默挂着）。
-                refuse("", "execute",
-                       "control_port: refusing: the client had not delivered a whole request within " +
-                           std::to_string(kClientTimeoutMs) + " ms (" + control_port_limits_text() +
-                           "); the connection was dropped and nothing was done",
-                       &client);
+            if (client.dead || client.ready || client.answer_pending) continue;
+            if (clock - client.last_progress_ms <= kClientTimeoutMs) continue;
+            //   客户端连上了却没把一条请求发完：具名拒绝 + 关闭（不静默挂着）。
+            PendingRequest item;
+            item.sequence = client.sequence;
+            item.read_ms = clock;
+            item.modal_when_read = modal.load();
+            item.refusal =
+                "control_port: refusing: the client had not delivered a whole request within " +
+                std::to_string(kClientTimeoutMs) + " ms (" + control_port_limits_text() +
+                "); the connection was dropped and nothing was done";
+            {
+                std::lock_guard<std::mutex> lock(mutex);
+                item.read_polls = counters.polls_wire;
+                ++counters.dropped;
+                refusals.push_back(item);
+            }
+            client.answer_pending = true;
+        }
+    }
+
+    //   把窗口线程组装好的答案按序号交回它的连接。连接已经不在了（客户端超时那一档、对端关掉、
+    //   发送超时把连接收了）就记一次 undelivered —— 看一眼计数就知道有没有答案写到了空处。
+    void collect_answers()
+    {
+        std::deque<FinishedAnswer> taken;
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            taken.swap(finished);
+        }
+        for (const FinishedAnswer& answer : taken) {
+            Client* client = nullptr;
+            for (Client& candidate : clients) {
+                if (!candidate.dead && candidate.sequence == answer.sequence) {
+                    client = &candidate;
+                    break;
+                }
+            }
+            if (client == nullptr) {
+                std::lock_guard<std::mutex> lock(mutex);
+                ++counters.undelivered;
                 continue;
             }
-            if (client.answered && !client.dead && clock - client.queued_ms > kSendTimeoutMs) {
-                //   响应写不出去（客户端不收）：到这里就**放弃**并关掉，而不是永远挂着。
-                ++dropped;
-                std::fprintf(stderr,
-                             "[WARN] control_port: a response was still unsent %lld ms after it was "
-                             "queued (%s); the connection was dropped\n",
-                             static_cast<long long>(clock - client.queued_ms),
-                             control_port_limits_text().c_str());
-                std::fflush(stderr);
+            client->outgoing = answer.body;
+            client->sent = 0;
+            client->queued_ms = now_ms();
+            client->answered = true;
+            std::lock_guard<std::mutex> lock(mutex);
+            ++counters.delivered;
+        }
+    }
+
+    void write_clients()
+    {
+        //   ★ 部分发送**排队**，下一次轮询续写。非阻塞 socket 上用阻塞式 sendall 会在这里抛
+        //   WSAEWOULDBLOCK 或者干脆把线程挂住 —— 两种都留下半截响应。
+        for (Client& client : clients) {
+            if (client.dead || !client.answered) continue;
+            while (client.sent < client.outgoing.size()) {
+                const std::size_t left = client.outgoing.size() - client.sent;
+                const int chunk = static_cast<int>(left > 0x4000 ? 0x4000 : left);
+                const int sent = ::send(client.socket, client.outgoing.data() + client.sent, chunk, 0);
+                if (sent > 0) {
+                    client.sent += static_cast<std::size_t>(sent);
+                    continue;
+                }
+                if (sent < 0) {
+                    const int failure = WSAGetLastError();
+                    if (failure == WSAEWOULDBLOCK) break;   // 下一次轮询续写
+                    client.dead = true;
+                    break;
+                }
                 client.dead = true;
+                break;
             }
+            if (!client.dead && !client.outgoing.empty() && client.sent >= client.outgoing.size()) {
+                client.dead = true;   // 回完即关
+            }
+        }
+    }
+
+    void apply_send_timeout()
+    {
+        const long long clock = now_ms();
+        for (Client& client : clients) {
+            if (client.dead || !client.answered) continue;
+            if (clock - client.queued_ms <= kSendTimeoutMs) continue;
+            //   响应写不出去（客户端不收）：到这里就**放弃**并关掉，而不是永远挂着。
+            {
+                std::lock_guard<std::mutex> lock(mutex);
+                ++counters.dropped;
+            }
+            std::fprintf(stderr,
+                         "[WARN] control_port: a response was still unsent %lld ms after it was "
+                         "queued (%s); the connection was dropped\n",
+                         static_cast<long long>(clock - client.queued_ms),
+                         control_port_limits_text().c_str());
+            std::fflush(stderr);
+            client.dead = true;
+        }
+    }
+
+    void reap_dead()
+    {
+        for (std::size_t i = 0; i < clients.size();) {
+            if (clients[i].dead) {
+                if (clients[i].socket != INVALID_SOCKET) ::closesocket(clients[i].socket);
+                clients.erase(clients.begin() + static_cast<std::ptrdiff_t>(i));
+                continue;
+            }
+            ++i;
         }
     }
 
@@ -1380,15 +1766,51 @@ ControlPort::ControlPort() : impl_(new Impl()) {}
 
 ControlPort::~ControlPort() { stop(); }
 
-bool ControlPort::listening() const { return impl_ != nullptr && impl_->listener != INVALID_SOCKET; }
-int ControlPort::port() const { return impl_ != nullptr ? impl_->port : 0; }
-std::string ControlPort::address() const { return impl_ != nullptr ? impl_->address : std::string(); }
+bool ControlPort::listening() const
+{
+    if (impl_ == nullptr) return false;
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    return impl_->listening;
+}
+int ControlPort::port() const
+{
+    if (impl_ == nullptr) return 0;
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    return impl_->port;
+}
+std::string ControlPort::address() const
+{
+    if (impl_ == nullptr) return std::string();
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    return impl_->address;
+}
 std::string ControlPort::file() const { return impl_ != nullptr ? impl_->file : std::string(); }
 std::string ControlPort::source() const { return impl_ != nullptr ? impl_->source : std::string(); }
-long long ControlPort::polls() const { return impl_ != nullptr ? impl_->polls : 0; }
-long long ControlPort::served() const { return impl_ != nullptr ? impl_->served : 0; }
-long long ControlPort::dropped() const { return impl_ != nullptr ? impl_->dropped : 0; }
-bool ControlPort::modal_up() const { return impl_ != nullptr && impl_->modal_up(); }
+long long ControlPort::polls() const
+{
+    if (impl_ == nullptr) return 0;
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    return impl_->counters.polls;
+}
+long long ControlPort::served() const
+{
+    if (impl_ == nullptr) return 0;
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    return impl_->counters.served;
+}
+long long ControlPort::dropped() const
+{
+    if (impl_ == nullptr) return 0;
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    return impl_->counters.dropped;
+}
+long long ControlPort::wire_polls() const
+{
+    if (impl_ == nullptr) return 0;
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    return impl_->counters.polls_wire;
+}
+bool ControlPort::modal_up() const { return impl_ != nullptr && impl_->modal.load(); }
 
 namespace {
 
@@ -1431,58 +1853,41 @@ ControlPortStart ControlPort::start(MainWindow& window, const ControlPortPlan& p
         return started;
     }
 
-    WSADATA startup;
-    if (WSAStartup(MAKEWORD(2, 2), &startup) != 0) {
-        impl.close_listener();
-        return started;
+    //   ★ 监听 / accept / 收 / 排队 / 写都在**端口线程**上：这里只把它叫起来，然后等它把监听做完
+    //   （拿到真的端口号或者一句具名拒绝）。窗口线程从这一刻起只从队列里取请求。
+    impl.wanted_port = plan.port;
+    impl.source = plan.source;
+    Impl* const port_side = &impl;   // 端口线程按**指针**拿这一份实现：start() 返回后引用就没了
+    impl.thread = std::thread([port_side]() { port_side->wire_loop(); });
+    {
+        std::unique_lock<std::mutex> lock(impl.mutex);
+        impl.started_cv.wait_for(lock, std::chrono::seconds(10),
+                                 [&impl]() { return impl.startup_ready; });
     }
-    impl.winsock_ready = true;
-    const SOCKET listener = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (listener == INVALID_SOCKET) {
-        impl.close_listener();
-        return started;
-    }
-    Impl::set_non_blocking(listener);
-    sockaddr_in local;
-    std::memset(&local, 0, sizeof(local));
-    local.sin_family = AF_INET;
-    local.sin_port = htons(static_cast<unsigned short>(plan.port));
-    //   ★ 只绑回环：INADDR_ANY（0.0.0.0）会让别的机器连上来，而这一族**没有鉴权**。
-    local.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    if (::bind(listener, reinterpret_cast<sockaddr*>(&local), sizeof(local)) != 0 ||
-        ::listen(listener, 8) != 0) {
-        const int failure = WSAGetLastError();
-        ::closesocket(listener);
-        impl.winsock_ready = false;
-        WSACleanup();
-        std::string why = failure == WSAEADDRINUSE
-                              ? std::string("that port number is already in use")
-                              : ("the socket refused to listen (Win32 error " +
-                                 std::to_string(failure) + ")");
+    if (!impl.startup_problem.empty() || !impl.startup_ready) {
+        impl.stop_thread();
         //   开不起来 = **具名拒绝**：窗口不跑、端口不写、进程按 rc=2 退出。
         started.refused = true;
         started.exit_code = mmdm::exit_code_refused();
-        started.message = "[FAIL] the control port cannot listen on " +
-                          std::string(control_port_loopback_address()) + ":" +
-                          std::to_string(plan.port) + ": " + why +
-                          "; nothing was done (the window did not start)";
+        started.message =
+            impl.startup_problem.empty()
+                ? impl.cannot_listen_message(plan.port, "the port thread did not come up in 10 s")
+                : impl.startup_problem;
         return started;
     }
-    sockaddr_in bound;
-    std::memset(&bound, 0, sizeof(bound));
-    int bound_size = sizeof(bound);
-    ::getsockname(listener, reinterpret_cast<sockaddr*>(&bound), &bound_size);
-    impl.listener = listener;
-    impl.port = ntohs(bound.sin_port);
-    impl.address = control_port_loopback_address();
-    impl.source = plan.source;
+    {
+        std::lock_guard<std::mutex> lock(impl.mutex);
+        impl.listening = true;
+    }
 
     impl.binding.reset(new WindowSessionBinding(&window.session(), &window, has_a_real_window(),
                                                  std::string("control_port")));
 
-    //   ★ 一个**中心轮询**，不许每请求一个定时器（官方那条桥接就是这么做的：定时器抽干队列）。
-    QObject::connect(&impl.timer, &QTimer::timeout, &impl.timer, [this]() { impl_->poll(); });
-    impl.timer.start(control_port_poll_interval_ms());
+    //   ★ 一个**中心取件流水**（QTimer，不许每请求一个定时器）：窗口线程每轮重算一次「有没有模态」
+    //   并最多取一条请求执行。执行与响应组装都留在这条线程上（那两件事读的是活会话与活控件）。
+    QObject::connect(&impl.drain_timer, &QTimer::timeout, &impl.drain_timer,
+                     [this]() { impl_->drain(); });
+    impl.drain_timer.start(control_port_poll_interval_ms());
 
     // ---- 端口文件（报出之二）：便携数据目录里那份 JSON，干净退出时删掉 ----
     const mmdm::DataDirs dirs = mmdm::resolve_data_dirs();
@@ -1527,16 +1932,27 @@ ControlPortStart ControlPort::start(MainWindow& window, const ControlPortPlan& p
     const std::string shown = impl.address + ":" + std::to_string(impl.port);
     window.set_control_port_text(i18n::tr("status.control_port").arg(shown.c_str()));
 
-    //   验收注入：让模态期那条拒绝能被**无头**驱动（$MMDM_CONTROL_PORT_MODAL=1 ⇒ 真开一个模态对话框）。
-    //   它只负责**造出那个局面**；「忙」的判定读的是活控件树，不是这个变量。
+    //   验收注入：让"模态挡着"这个局面能被**无头**驱动（$MMDM_CONTROL_PORT_MODAL=<毫秒> ⇒ 真开一个
+    //   模态对话框，它自己在这个毫秒数之后关掉 —— 无头下没有用户去按它，而"排着队的请求在对话框关掉
+    //   之后跑"这件事必须判得出来）。它只负责**造出那个局面**；「有没有模态」读的是活控件树，不是
+    //   这个变量。
     const char* injection = std::getenv("MMDM_CONTROL_PORT_MODAL");
     if (injection != nullptr && *injection != '\0' && std::string(injection) != "0") {
+        const long long stays_up_ms = std::strtoll(injection, nullptr, 10);
         QDialog* dialog = new QDialog(&window);
         dialog->setObjectName(QString::fromUtf8("mmdm_control_port_modal"));
         dialog->setWindowTitle(QString::fromUtf8("control port busy (acceptance injection)"));
         dialog->setModal(true);
         dialog->resize(240, 120);
         dialog->show();
+        //   注入的这一瞬间就得把标志立起来：端口线程可能在任何一刻读完一条请求，而第一条取件流水
+        //   还要过半个轮询间隔才轮到。标志的**维护**仍然只在这条线程上（这里与 drain() 两处）。
+        impl.modal.store(impl.live_modal_up());
+        if (stays_up_ms > 0) {
+            //   上限一小时：只为了让那个 int 不溢出（注入的是判据，不是产品行为）。
+            const long long clamped = stays_up_ms > 3600000 ? 3600000 : stays_up_ms;
+            QTimer::singleShot(static_cast<int>(clamped), dialog, [dialog]() { dialog->close(); });
+        }
     }
     return started;
 }
@@ -1545,14 +1961,16 @@ void ControlPort::stop()
 {
     if (impl_ == nullptr) return;
     Impl& impl = *impl_;
-    impl.timer.stop();
+    impl.drain_timer.stop();
+    //   端口线程收回来之后再动别的东西：join 之后它已经把监听、连接与 socket 库全收干净了
+    //   （关连接只发生在它那一条线程上）。
+    impl.stop_thread();
     if (!impl.file.empty()) {
         std::remove(impl.file.c_str());
         impl.file.clear();
     }
     impl.interpreter.reset();
     impl.binding.reset();
-    impl.close_listener();
     if (impl.window != nullptr) impl.window->set_control_port_text(QString());
     impl.window = nullptr;
 }
