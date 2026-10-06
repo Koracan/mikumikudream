@@ -13,7 +13,7 @@
 - [x] 全量档跑不再出现 `full tier 0 cases`；钉它的那条既有断言改成钉「没有」并写明为什么（旧断言钉的是噪声）
 - [x] 桶列表为空时三处都不出现（同一条规则，不是三个特例）
 - [x] 反证：在假仓库夹具里塞进一张假登记表（一个假档、一条假模块）⇒ 那一句出现在三处，且顺序在 full 之后；把它拿掉 ⇒ 那句消失
-- [ ] 报告里贴出改动前后两次整跑的 stdout 与结果文件头部（原始输出）
+- [x] 报告里贴出改动前后两次整跑的 stdout 与结果文件头部（原始输出）
 ## Comments
 
 **落地（实现者提交 c9c7edc；实现者在写票面之前就死了，这份落地记录与复验由 tech lead 补记）**
@@ -52,3 +52,23 @@
 
   还原 ⇒ `Ran 3 tests in 5.546s / OK`。
 * 实现者死的时候工作树里躺着的是它最后一条反证换进来的**基准版** `run_all.py`（它还没来得及还原）；它的提交 c9c7edc 是完好的。判官 `git checkout -- tests/run_all.py` 还原后复验并补记本票面。
+
+**真仓两次快档整跑的原话（票面第 6 条，判官在合入后于主检出量）**
+
+改动后（`mise run test`，结果文件 `build/test-results/20261006T073244Z-fast-j8.txt`）stdout：
+
+    [RESULT] passed 1900, failed 0, errored 0, skipped 0, unknown 0 (per-item reasons are in the result file); not run full tier 464 cases (run them with: mise run test --tier full); foreign build 0 cases; prestage not run (this run has no module that needs packaged artifacts)
+
+改动前（`build/test-results/20261006T055439Z-fast-j8.txt`）头部：
+
+    not-run = full tier 457 cases (modules: test_03_qt_whitelist, ..., test_tools_mise_test) (run them with: mise run test --tier full); foreign build 0 cases; prestage not run (this run has no module that needs packaged artifacts)
+
+改动后头部同一格：
+
+    not-run = full tier 464 cases (modules: test_03_qt_whitelist, ..., test_tools_mise_test) (run them with: mise run test --tier full); foreign build 0 cases; prestage not run (this run has no module that needs packaged artifacts)
+
+两句的**模块名单 22 个逐字相同**、句子形状逐字相同；快档收集到的 `passed 1900` 也逐字相同。
+
+那句里的用例数 457 → 464（+7）**不是这次改动带来的漂**，逐模块归因得出来：`test_run_all_tiers` 8 → 11（本票新加的三条）、`test_tools_mise_test` 28 → 32（票 02 入口点那一半新加的四条），其余 20 个全量档模块的条数在 `aa6e997` 与现在**逐个相同**（判官在 `aa6e997` 的工作树与主检出上各跑一次 `python tests/run_all.py --_count <那 22 个模块>` 量的，原始 `[COUNTS]` json 见那份测量记录）。
+
+那句退化的 `full tier 0 cases`：真仓改动前的原文在全量档 `build/test-results/20261006T042349Z-full-j8.txt` 的头部（`not-run = full tier 0 cases (run them with: mise run test --tier full); foreign build 0 cases`）。合入票 02 的 runner 那一半之后，真仓全量档的同一格会变成 `self-test tier N cases (...)`（`full tier` 那半再也不出现）—— 这是 spec 要的形状；而「桶句整体消失、只剩下 foreign / prestage 两段」这个中间形态由 `test_the_full_tier_collects_it` 在假仓库上逐字钉住（它的原始输出见上面那一节）。
