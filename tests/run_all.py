@@ -396,6 +396,28 @@ def fmt_time(seconds):
     return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(seconds))
 
 
+def perf_target():
+    """块的目标时长（秒）：**生效值** = 环境覆盖口子给的值，否则是那个具名常量。
+
+    口子与 WORKER_TIMEOUT_ENV 同类，理由也一样：判据要在几秒内测「超了」与「没超」这两种
+    情形，**不许**为了测它真睡 30 秒。写坏的值（不是数 / ≤ 0）当作没给：提示门槛坏掉不许把
+    整跑带崩，也绝不许让它悄悄变成「永不超」。
+    """
+    try:
+        given = float(os.environ.get(PERF_TARGET_ENV, PERF_TARGET_SECONDS))
+    except (TypeError, ValueError):
+        return float(PERF_TARGET_SECONDS)
+    return given if given > 0.0 else float(PERF_TARGET_SECONDS)
+
+
+def perf_target_text():
+    """头部那个 perf-target 键的值：**生效值**，以及它从哪来（被口子改过就说清是谁改的）。"""
+    override = os.environ.get(PERF_TARGET_ENV)
+    if override:
+        return "%gs (overridden by $%s)" % (perf_target(), PERF_TARGET_ENV)
+    return "%gs" % perf_target()
+
+
 ENV_VALUE_PREVIEW = 120
 
 
@@ -584,6 +606,20 @@ TIERS = (TIER_FAST, TIER_FULL)
 DEFAULT_JOBS_CAP = 8
 WORKER_TIMEOUT_ENV = "MMDM_TEST_WORKER_TIMEOUT"
 WORKER_TIMEOUT_SECONDS = 1800
+
+#: 块的**目标时长**（秒，票 06）与它的**环境覆盖口子**（与 WORKER_TIMEOUT_ENV 同类：判据要把它
+#: 调小才测得了 PERF，**不许**为了测它真睡 30 秒）。生效值回显在结果文件头（perf-target 键）。
+#:
+#: 超目标的块在结果文件里出一行 [PERF]（**提示**：不改退出码、不改判决、不改冷启预算，也不给
+#: 任何模块开口子）；stdout 只在既有的 [INFO] 行报数量 —— 明细不能上 stdout（有一条判据钉着
+#: 「除汇总行外只允许 [FAIL] / [ERROR] / [UNKNOWN] 行」），而计数也进不了 [RESULT]：那一行必须
+#: 与并行度逐字相同，而 PERF 的条数随负载浮动。
+#:
+#: 这个数只是**提示门槛**：选它的实测分布写在票 06 票面（快档 125 块里 4 块 ≥ 30s），docs 里
+#: 不写秒数。
+PERF_TARGET_ENV = "MMDM_TEST_PERF_TARGET"
+PERF_TARGET_SECONDS = 30.0
+
 LOAD_ENV = "MMDM_TEST_LOAD"
 FOREIGN_ENV = "MMDM_TEST_FOREIGN_BINARIES"
 PACK_COMMAND_ENV = "MMDM_TEST_PACK"
@@ -1781,6 +1817,8 @@ class ResultRecorder(object):
         [RUN]    … 整跑自己的耗时、用例总数、五个计数
         [STAGE]  … 前置阶段：**不管它跑没跑**都有一行（ran=0 时耗时记 0.0s，理由写清为什么没跑）
         [MODULE] … 逐模块：条数、耗时、窗口冷启次数与预算
+        [BLOCK]  … **逐块一行**：模块 / 块名 / pid / rc / 耗时 / 用例数
+        [PERF]   … **超目标时长的块一行**（提示，不是判据：它不参与任何判决，JSONL 走 kind:"perf"）
         [CASE]   … **一条用例一行**：稳定前缀 + 模块 + 用例名 + 判决 + 耗时
 
     一条用例为什么值得独占一行：今天那一行是 unittest 的 verbose 行（用例名重复三遍、没有耗时，
@@ -1793,6 +1831,7 @@ class ResultRecorder(object):
         self.stages = []
         self.modules = []
         self.blocks = []
+        self.perfs = []
         self.cases = []
         self.transcripts = []
 
@@ -1818,6 +1857,9 @@ class ResultRecorder(object):
     def record_block(self, **fields):
         self.blocks.append(fields)
 
+    def record_perf(self, **fields):
+        self.perfs.append(fields)
+
     def record_case(self, **fields):
         self.cases.append(fields)
 
@@ -1836,11 +1878,18 @@ class ResultRecorder(object):
         blocks_by_module = {}
         for row in self.blocks:
             blocks_by_module.setdefault(row["module"], []).append(row)
+        perfs_by_module = {}
+        for row in self.perfs:
+            perfs_by_module.setdefault(row["module"], []).append(row)
         for module in self.modules:
             name = module["module"]
             lines.append(format_module_row(module))
             for row in blocks_by_module.get(name, []):
                 lines.append(format_block_row(row))
+            #   超目标的那几块紧跟在它们自己的 [BLOCK] 行后面：那一行说「它花了多久」，这一行
+            #   说「它超了没有」，两块挨在一起才读得出「超的是哪一块」。
+            for row in perfs_by_module.get(name, []):
+                lines.append(format_perf_row(row))
             for row in by_module.get(name, []):
                 lines.append(format_case_row(row))
         for block in self.transcripts:
@@ -1861,6 +1910,8 @@ class ResultRecorder(object):
             lines.append(json.dumps({"kind": "module", **module}, ensure_ascii=False))
         for row in self.blocks:
             lines.append(json.dumps({"kind": "block", **row}, ensure_ascii=False))
+        for row in self.perfs:
+            lines.append(json.dumps({"kind": "perf", **row}, ensure_ascii=False))
         for row in self.cases:
             lines.append(json.dumps({"kind": "case", **row}, ensure_ascii=False))
         return lines
@@ -1894,6 +1945,20 @@ def format_block_row(row):
     （一个进程就是一个块，[WORKER] 的信息是它的子集）。"""
     return ("[BLOCK] module=%s block=%s pid=%s rc=%s elapsed=%.1fs cases=%d"
             % (row["module"], row["block"], row["pid"], row["rc"], row["elapsed"], row["cases"]))
+
+
+def format_perf_row(row):
+    """超目标时长的那一块，一行（[PERF] 通道的第一个生产者）。
+
+    一行就要能定位：**谁**（模块 + 块名）、**多久**（这一块自己的墙钟）、**门槛**（生效目标）、
+    以及**它是什么**（不参与任何判决）。rc 与用例数一并带上：超目标的那一块常常正是崩了或者
+    超时的那一块，那才是最该被点名的一笔。
+
+    这一行**只在结果文件里**：stdout 除汇总行外只允许 [FAIL] / [ERROR] / [UNKNOWN]（有判据钉着），
+    而计数也不能进 [RESULT]（那一行必须与并行度逐字相同）。
+    """
+    return ("[PERF] module=%s block=%s elapsed=%.1fs target=%.1fs rc=%s cases=%d (a hint, not a verdict)"
+            % (row["module"], row["block"], row["elapsed"], row["target"], row["rc"], row["cases"]))
 
 
 def format_case_row(row):
@@ -2034,7 +2099,27 @@ def case_rows(name, entry):
     return rows
 
 
-def record_into(recorder, entries, order, prestage, args, jobs, counts, elapsed):
+def perf_rows(entries, order, target):
+    """超目标时长的块，一块一行（PERF 通道的第一个生产者，票 06）。
+
+    判据只有一条：**这一块自己掐的墙钟 > 生效目标**。不给任何模块开口子 —— 崩了的、超时的、
+    未判定的那几块同样按它们**真的**那笔耗时算，因为它们恰恰是最该被点名的几块；已知例外
+    （单次不可再分的固定成本）也照样出这一行，理由写在块的声明里。
+    """
+    rows = []
+    for name in order:
+        entry = entries.get(name)
+        if entry is None:
+            continue
+        for block in entry["blocks"]:
+            if block["elapsed"] > target:
+                rows.append({"module": block["module"], "block": block["block"],
+                             "elapsed": block["elapsed"], "target": target,
+                             "rc": block["rc"], "cases": len(block["cases"])})
+    return rows
+
+
+def record_into(recorder, entries, order, prestage, args, jobs, counts, elapsed, perf):
     """把一次运行的结论**喂给记录器**（不渲染 —— 渲染是记录器自己的事，两份产物同源）。"""
     recorder.record_run(tier=args.tier, jobs=jobs, elapsed=float(elapsed), cases=counts["cases"],
                         passed=counts["pass"], failed=counts["fail"], errored=counts["error"],
@@ -2043,6 +2128,8 @@ def record_into(recorder, entries, order, prestage, args, jobs, counts, elapsed)
                           rc=prestage.get("rc"), elapsed=float(prestage.get("elapsed") or 0.0),
                           command=prestage.get("command"),
                           why=None if prestage.get("ran") else prestage.get("why"))
+    for row in perf:
+        recorder.record_perf(**row)
     for name in order:
         entry = entries.get(name)
         if entry is None:
@@ -2106,6 +2193,8 @@ def build_header(args, mmdm, stale_reason, jobs, actual_jobs, collected, not_run
         ("stale", stale_reason),
         ("utc", utc_stamp()),
         ("load", load_premise()),
+        #   生效值，不是常量：被人用口子改过的那一次也要能看出来（值后面就写着是谁改的）。
+        ("perf-target", perf_target_text()),
         ("prestage", "ran once: %s" % prestage.get("command") if prestage.get("ran")
          else "not run (%s)" % flat_reason(prestage.get("why"))),
         ("prestage-command", prestage.get("command") or "(not run)"),
@@ -2116,15 +2205,18 @@ def build_header(args, mmdm, stale_reason, jobs, actual_jobs, collected, not_run
 
 
 def stdout_summary(args, jobs, requested, work_items, modules, counts, elapsed, path, not_run,
-                   failures, errors, unknowns):
+                   failures, errors, unknowns, perf):
     #   夹子数的是**工作项**（块），判词也必须说工作项：块引入之后 len(items) 是块数，
     #   而这一行原来印的是 "there are only %d modules" —— 计数与判词看的是两份不同的数据。
     #   两个数都印出来（块数 / 模块数），任何一种 pattern 下都不会自相矛盾。
-    lines = ["[INFO] tier=%s jobs=%d pattern=%s elapsed=%.1fs"
-             % (args.tier, jobs, args.pattern, elapsed) if jobs == requested else
+    #   perf=N 是 **PERF 通道的数量**（几条 [PERF] 行），明细只在结果文件里。两个变体都要带
+    #   这个后缀：既有判据是子串式的，漏掉一个变体不会被它们抓到 —— 这一行由 tests/test_run_all_perf.py
+    #   逐变体钉住。**不进 [RESULT]**：那一行必须与并行度逐字相同，而 PERF 的条数随负载浮动。
+    lines = ["[INFO] tier=%s jobs=%d pattern=%s elapsed=%.1fs perf=%d"
+             % (args.tier, jobs, args.pattern, elapsed, perf) if jobs == requested else
              "[INFO] tier=%s jobs=%d (asked for %d, there are only %d blocks to hand out, in %d modules)"
-             " pattern=%s elapsed=%.1fs"
-             % (args.tier, jobs, requested, work_items, modules, args.pattern, elapsed),
+             " pattern=%s elapsed=%.1fs perf=%d"
+             % (args.tier, jobs, requested, work_items, modules, args.pattern, elapsed, perf),
              "[RESULT] passed %d, failed %d, errored %d, skipped %d, unknown %d (per-item reasons are in the result file); not run %s"
              % (counts["pass"], counts["fail"], counts["error"], counts["skip"], counts["unknown"],
                 not_run),
@@ -2484,8 +2576,10 @@ def whole_run(args):
     header = build_header(args, mmdm, stale_reason, jobs, actual_jobs,
                           "%d cases (tier=%s; %d modules)" % (collected, args.tier, len(plan)),
                           not_run_header, prestage)
+    #   PERF 只是**记一笔**：这个列表不进 summarise()、不进 counts、不进退出码的任何一个分支。
+    perf = perf_rows(entries, order, perf_target())
     recorder = record_into(ResultRecorder(header), entries, order, prestage, args,
-                           actual_jobs, dict(counts, cases=collected), elapsed)
+                           actual_jobs, dict(counts, cases=collected), elapsed, perf)
     # 给人看的那份与机器可读的那份都出自这一个记录器 —— 两处各拼一份字符串一定会漂。
     # 人读的那份 = 记录器的前几段（[HEADER] / [RUN] / [STAGE] / [MODULE] / [CASE]）+ 逐模块转录块。
     recorder.attach_transcripts([stage_lines(prestage, False)],
@@ -2529,7 +2623,7 @@ def whole_run(args):
             errors.extend((item["case"], item["reason"]) for item in block["errors"])
 
     out = stdout_summary(args, actual_jobs, jobs, len(items), len(base), counts, elapsed, path,
-                         not_run, failures, errors, unknowns)
+                         not_run, failures, errors, unknowns, len(perf))
     if args.verbose:
         for name in order:
             entry = entries.get(name)
@@ -2589,6 +2683,7 @@ def short_circuit(args, mmdm, stale_reason, prestage, plan, jobs, actual_jobs, h
               ("pattern", args.pattern), ("exe", mmdm),
               ("exe-mtime", fmt_time(os.path.getmtime(mmdm))), ("stale", stale_reason),
               ("utc", utc_stamp()), ("load", load_premise()),
+              ("perf-target", perf_target_text()),
               ("prestage", "failed => short-circuiting the whole run"), ("prestage-command", prestage.get("command")),
               ("collected", "0 cases (tier=%s; none of the %d modules ran)" % (args.tier, len(plan))),
               ("not-run", "everything not run (the packaging prestage failed): %s" % prestage.get("command")),
@@ -2604,8 +2699,8 @@ def short_circuit(args, mmdm, stale_reason, prestage, plan, jobs, actual_jobs, h
     recorder.attach_transcripts([stage_lines(prestage, True)], [])
     write_result(path, "\n".join(recorder.text_lines()) + "\n")
     write_result(jsonl_path(path), "\n".join(recorder.jsonl_lines()) + "\n")
-    print("[INFO] tier=%s jobs=%d pattern=%s elapsed=%.1fs"
-          % (args.tier, actual_jobs, args.pattern, prestage.get("elapsed") or 0.0))
+    print("[INFO] tier=%s jobs=%d pattern=%s elapsed=%.1fs perf=%d"
+          % (args.tier, actual_jobs, args.pattern, prestage.get("elapsed") or 0.0, 0))
     print("[RESULT] passed 0, failed 0, errored 0, skipped 0, unknown 0 (per-item reasons are in the result file);"
           " not run everything (the packaging prestage failed: rc=%s)" % prestage.get("rc"))
     print("[FILE] %s (full result: one line per case [CASE], per-module [MODULE], whole-run [RUN], "
