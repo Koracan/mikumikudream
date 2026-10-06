@@ -4,6 +4,7 @@
 #include "gui/timeline.h"          // TimelineSession（装载 / 逐帧求值 / 撤销栈）+ UndoOutcome
 #include "gui/viewport_scene.h"    // ViewportScene（"要上传的那批字节"）+ build_viewport_scene_from_session
 
+#include <atomic>
 #include <cstddef>
 #include <functional>
 #include <memory>
@@ -244,6 +245,8 @@ struct AppOutcome {
     std::string export_product_sha256;
     std::string export_problem;         // 非空 ⇒ export_ok=false（点名）
     AppExportProgressReport export_progress;
+    bool export_cancelled = false;      // 这一次导出被取消了（盘上什么都没留下、撤销栈没动）
+    long long export_cancel_frame = 0;  // 取消落在第几帧（1 起 = 已烘焙帧数；0 = 没取消）
     std::string product_summary;
 
     std::string help_payload;
@@ -338,6 +341,10 @@ public:
     void set_export_progress_callback(ExportProgressCallback callback);
     void set_event_loop_pump(std::function<void()> pump);
     bool export_in_progress() const { return export_in_progress_; }
+    //   取消长活（导出）的**唯一**入口：任意线程都可以置这个旗标（窗口里那个取消控件，以及控制端口那条
+    //   kill 走的就是这里）。正在跑的那一次导出在**进度边界**上查它；没有导出在跑时置它不会影响下一次
+    //   导出 —— 每一次导出在起步时清一次旗标。
+    void request_export_cancel();
     AppOutcome toggle_physics(const std::string& action = std::string());
     void carry_session_log(AppOutcome &outcome);
     AppOutcome dump_bones(const std::string& path, const std::string& action = std::string());
@@ -470,6 +477,8 @@ private:
     ExportProgressCallback export_progress_callback_;
     std::function<void()> pump_;
     bool export_in_progress_ = false;
+    // 只由导出那条路（UI 线程）清，任何线程都可以置（取消控件 / 控制端口那条 kill）
+    std::atomic<bool> export_cancel_requested_{false};
     AppViewFlags views_;
     std::string last_error_;
     FileDialogAnswers dialogs_;

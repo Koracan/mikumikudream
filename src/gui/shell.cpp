@@ -356,12 +356,42 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         progress->setValue(0);
         progress->setTextVisible(true);
         progress->setFormat(i18n::tr("export.progress.format")
-                                 .arg(i18n::tr("export.progress.no_cancel")));
+                                 .arg(i18n::tr("export.progress.cancel")));
         progress->setToolTip(i18n::tr("export.progress.tooltip"));
         progress->setMinimumWidth(240);
         progress->setVisible(false);
         status->addPermanentWidget(progress);
         progress_ = progress;
+    }
+    {
+        //   长活唯一的出口（这一族要的就是它）：导出期间进度那一格旁边亮起这一个控件。它只做一件事 ——
+        //   把「这一次导出该停了」告诉会话（request_export_cancel）；停不停、停在哪儿由会话在进度边界上判。
+        QToolButton* cancel = new QToolButton(status);
+        cancel->setObjectName(QString::fromUtf8("mmdm_progress_cancel"));
+        cancel->setText(i18n::tr("export.cancel"));
+        cancel->setToolTip(i18n::tr("export.cancel_tooltip"));
+        cancel->setAutoRaise(true);
+        // 不吃焦点：与状态栏那一格语言按钮同一条理由（抢焦点会把面板里那几个数字框的编辑多记一条）。
+        cancel->setFocusPolicy(Qt::NoFocus);
+        // 状态栏的高度取常驻件里最大的 sizeHint：它一闪出来就把中央区挤矮一格的话，视口像素会在导出
+        // **中间**变一次（装配与拾取用的是同一对像素）。按「一行文字」钉住高度。
+        cancel->setFixedHeight(QFontMetrics(status->font()).height());
+        cancel->setVisible(false);
+        QObject::connect(cancel, &QToolButton::clicked, this, [this]() { session_.request_export_cancel(); });
+        status->addPermanentWidget(cancel);
+        progress_cancel_ = cancel;
+    }
+    {
+        //   判据侧的**驱动**（不是被测实现的一条路）：第 n 条进度事件之后按一下上面那个控件 —— 走的是
+        //   控件自己的 clicked 那条路，与用户用鼠标按下它一模一样；只按一次（同一个进程里第二次导出不按）。
+        const char* env = std::getenv("MMDM_EXPORT_CANCEL_AFTER");
+        cancel_after_events_ = env == nullptr ? 0 : std::atoi(env);
+        if (cancel_after_events_ > 0) {
+            std::fprintf(stderr, "[WARN] $MMDM_EXPORT_CANCEL_AFTER=%d is injected: the cancel control next to the progress"
+                         " cell is pressed once, after that many progress events (a TEST INJECTION, not a normal path).\n",
+                         cancel_after_events_);
+            std::fflush(stderr);
+        }
     }
     {
         const char* env = std::getenv("MMDM_EXPORT_PROGRESS");
@@ -430,6 +460,10 @@ void MainWindow::retranslate_ui() {
         }
     }
     if (progress_ != nullptr) progress_->setToolTip(i18n::tr("export.progress.tooltip"));
+    if (progress_cancel_ != nullptr) {
+        progress_cancel_->setText(i18n::tr("export.cancel"));
+        progress_cancel_->setToolTip(i18n::tr("export.cancel_tooltip"));
+    }
     refresh_panels();
 }
 
@@ -727,6 +761,8 @@ void MainWindow::apply_outcome(const AppOutcome& outcome) {
         physics->setChecked(session_.physics().stepper);
     }
     if (progress_ != nullptr && !session_.export_in_progress()) progress_->setVisible(false);
+    // 导出结束了（成了、被拒了、或者被取消了）⇒ 那一格连同取消控件一起收起来：留着它就是一个死按钮。
+    if (progress_cancel_ != nullptr && !session_.export_in_progress()) progress_cancel_->setVisible(false);
     show_help_payload(outcome);
     refresh_panels();
 }
@@ -786,7 +822,7 @@ void MainWindow::on_export_progress(const AppExportProgress& event) {
                 progress_->setRange(0, event.total > 0 ? static_cast<int>(event.total) : 1);
                 progress_->setValue(static_cast<int>(event.done));
                 progress_->setFormat(i18n::tr("export.progress.format")
-                                         .arg(i18n::tr("export.progress.no_cancel")));
+                                         .arg(i18n::tr("export.progress.cancel")));
             }
             progress_->setVisible(true);
         } else {
@@ -795,9 +831,14 @@ void MainWindow::on_export_progress(const AppExportProgress& event) {
                                      .arg(progress_->value())
                                      .arg(progress_->maximum())
                                      .arg(export_stage_label(event))
-                                     .arg(i18n::tr("export.progress.no_cancel")));
+                                     .arg(i18n::tr("export.progress.cancel")));
             progress_->setVisible(true);
         }
+    }
+    if (progress_cancel_ != nullptr) progress_cancel_->setVisible(true);   // 进度与取消同时亮（这一块就是「进度 + 取消」）
+    if (cancel_after_events_ > 0 && export_feedback_.callbacks == cancel_after_events_ &&
+        progress_cancel_ != nullptr) {
+        progress_cancel_->click();   // $MMDM_EXPORT_CANCEL_AFTER 的驱动：与鼠标按下它同一条路
     }
     if (export_progress_observer_) export_progress_observer_(event);   // 探针那一份（同一条事件）
 }
@@ -878,6 +919,12 @@ QString i18n_report(const QMainWindow& window, const QString& tag) {
         const QWidget* widget = window.findChild<QWidget*>(QString::fromUtf8(name));
         return flat(widget != nullptr ? widget->toolTip() : QString::fromUtf8("-"));
     };
+    //   取消控件「此刻亮不亮」也要报（引号与别的 child_* 读数同一套）：导出一完它就收起来 ——
+    //   留一个按下去没用的按钮比没有它更坏。
+    const auto child_visible = [&window, &flat](const char* name) {
+        const QWidget* widget = window.findChild<QWidget*>(QString::fromUtf8(name));
+        return flat(widget != nullptr && widget->isVisible() ? QString::fromUtf8("1") : QString::fromUtf8("0"));
+    };
     const auto dock_visible = [&window](const char* name) {
         const QDockWidget* dock = window.findChild<QDockWidget*>(QString::fromUtf8(name));
         return dock != nullptr && dock->isVisible() ? QString::fromUtf8("1") : QString::fromUtf8("0");
@@ -909,6 +956,9 @@ QString i18n_report(const QMainWindow& window, const QString& tag) {
         QStringLiteral("timeline_play_tip=") + child_tip("mmdm_timeline_play"),
         QStringLiteral("outliner_kind=") + outliner_kind,
         QStringLiteral("progress_tip=") + child_tip("mmdm_progress"),
+        QStringLiteral("progress_cancel=") + child_button("mmdm_progress_cancel"),
+        QStringLiteral("progress_cancel_tip=") + child_tip("mmdm_progress_cancel"),
+        QStringLiteral("progress_cancel_visible=") + child_visible("mmdm_progress_cancel"),
         QStringLiteral("console_dock=") + dock_title("mmdm_dock_console"),
         QStringLiteral("console_visible=") + dock_visible("mmdm_dock_console"),
     }.join(QLatin1Char(' '));

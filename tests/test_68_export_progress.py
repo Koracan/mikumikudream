@@ -1,6 +1,20 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 #   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
+"""导出那条长活：真的进度、不冻结的界面，以及**这一次导出可以取消**。
+
+进度是旁听来的（跟着真帧数走）；取消在**进度边界**上生效 —— 这一次导出当场停住，盘上不留半个产物
+（目标位置原有的那个文件一个字节都不动）、会话里不留半个撤销点，而同一个会话里取消之后再导出一次
+得到的产物与**从不取消**时逐字节相同。三条判据函数（assert_cancel_is_written / cancel_verdict /
+assert_frame_progress）与两条反证共用：
+
+* 「把取消退回不提供」（导出跑到底、产物装盘 —— 翻转之前那个世界）必须红；
+* 「只是不写文件、活照跑完」（进度走到最后一帧才停）必须红。
+
+取消是**驱动的**：$MMDM_EXPORT_CANCEL_AFTER 让这一串 op 跑到第 5 条进度事件时按一下窗口里那个取消
+控件（走控件自己的 clicked，与用户按下它一模一样）。一串 op 一次窗口调用跑完（本模块的冷启预算
+要的就是这个形状）。
+"""
 import os
 import re
 import shutil
@@ -13,7 +27,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 from test_59_window_wiring import run_probe as window_probe, run_raw, text_of, steps, one_step  # noqa: E402
-from test_82_i18n_catalog import read_catalog  # noqa: E402
+from test_82_i18n_catalog import read_catalog, i18n_blocks  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
 from test_63_export_baked_vmd import cli_bake, sha256_of, absolute, CLI_PRODUCT_NAME  # noqa: E402
 import ground_truth as gt  # noqa: E402
@@ -54,8 +68,22 @@ PROGRESS = re.compile(
 # 期望值从 i18n/catalog.tsv 这一份被声明的资产里取 —— 判据不许跟着跑它那台机器的区域走，
 # 也不许手抄一句中文、只因为这台机器的区域恰好是中文才匹配。
 UI_LANGUAGE = "zh"
-NO_CANCEL_KEY = "export.progress.no_cancel"
-NO_CANCEL_OUTCOME = "this work offers NO CANCEL"   # 接口文本：结论那一行
+# 取消那三处翻面后要读的东西（全部从目录那一份被声明的资产里读，不手抄；控件文案随语言变）。
+CANCEL_KEY = "export.progress.cancel"        # 进度条那一格里的尾注（界面）
+CANCEL_BUTTON_KEY = "export.cancel"          # 进度旁边那个取消控件自己那句
+CANCEL_BUTTON_TIP_KEY = "export.cancel_tooltip"
+CANCEL_OUTCOME = "this export CAN BE CANCELLED"   # 接口文本：没取消的那一跑的结论
+CANCEL_RUN_OUTCOME = "CANCELLED at frame"         # 取消那一跑的结论（点名停在哪条边界上）
+NOTHING_INSTALLED_OUTCOME = "NOTHING WAS INSTALLED"
+CANCEL_ENV = "MMDM_EXPORT_CANCEL_AFTER"      # 驱动：第 n 条进度事件之后按一下那个控件（只按一次）
+CANCEL_AT = 5
+#: 取消那一族共用的那一次窗口调用里，各条 op 的下标（判据读的是这一串的逐 op 读数）。
+NO_SESSION_STEP = 0
+NO_MOTION_STEP = 2
+MISSING_DIR_STEP = 7
+CANCELLED_STEP = 8
+AFTER_CANCEL_STEP = 9
+SENTINEL_BYTES = b"this file was already here\n"
 
 
 def run_probe(*ops, **kwargs):
@@ -190,8 +218,8 @@ def assert_the_widget_followed(test, proc, note=""):
     return prog
 
 
-def assert_progress_closed(test, proc, note=""):
-    prog = progress_of(proc)
+def assert_progress_closed(test, proc, index=None, note=""):
+    prog = progress_of(proc, index)
     test.assertIsNotNone(prog, "no [PROGRESS] line:\n%s" % note)
     test.assertEqual(int(prog["events"]), 0, "the refused export still emitted progress events: %s" % prog)
     test.assertEqual(int(prog["frames"]), 0, prog)
@@ -202,12 +230,166 @@ def assert_progress_closed(test, proc, note=""):
     return prog
 
 
-def assert_no_cancel_is_written(test, step, prog, note=""):
-    test.assertIn(NO_CANCEL_OUTCOME, step["message"],
-                  "the outcome does not state that no cancel is offered: %s\n%s" % (step["raw"], note))
+# ================================ 取消那一族的判据 ================================
+
+def assert_cancel_is_written(test, step, prog, note=""):
+    """「NO CANCEL」翻面之后的那两处：结论那一行 + 界面那一格（目录里那一列）。
+
+    控件文案从 i18n/catalog.tsv 这一份被声明的资产里取 —— 判据不许手抄一句中文，只因为这台机器的
+    区域恰好是中文才匹配（同一份读法 test_82 也用）。
+    """
+    test.assertIn(CANCEL_OUTCOME, step["message"],
+                  "the outcome does not state that this export can be cancelled: %s\n%s" % (step["raw"], note))
     during = prog["widget_during_text"] if prog["widget_seen"] == "1" else prog["widget_text"]
-    test.assertIn(catalog_text(NO_CANCEL_KEY), during,
-                  "the widget (the interface) does not state that no cancel is offered: %s\n%s" % (during, note))
+    test.assertIn(catalog_text(CANCEL_KEY), during,
+                  "the progress cell (the interface) does not state that this export can be cancelled: %s\n%s"
+                  % (during, note))
+
+
+def i18n_panels(proc, tag="window i18n after-ops"):
+    """探针那条 [I18N] 行里 panels= 的那几个**活控件**读数（test_82 那份解析器的第二次用法）。"""
+    return i18n_blocks(proc)[tag]["panels"]
+
+
+def assert_the_cancel_control_is_the_catalog_row(test, proc, note=""):
+    """界面那一处：进度旁边那个控件真的在树上、印的是目录里那一列，而且导出完了不许留着亮。"""
+    panels = i18n_panels(proc)
+    test.assertEqual(catalog_text(CANCEL_BUTTON_KEY), panels.get("progress_cancel", "?"),
+                     "the cancel control does not carry the catalog row %s (the interface copy has to come from the catalog): %r\n%s"
+                     % (CANCEL_BUTTON_KEY, panels.get("progress_cancel"), note))
+    test.assertEqual(catalog_text(CANCEL_BUTTON_TIP_KEY), panels.get("progress_cancel_tip", "?"),
+                     "the tooltip of the cancel control is not the catalog row %s: %r\n%s"
+                     % (CANCEL_BUTTON_TIP_KEY, panels.get("progress_cancel_tip"), note))
+    test.assertEqual("0", panels.get("progress_cancel_visible", "?"),
+                     "the cancel control is still lit after the export finished (a button that does nothing): %r\n%s"
+                     % (panels.get("progress_cancel_visible"), note))
+
+
+def part_files(target):
+    """目标旁边有没有半成品：.part 的名字带唯一后缀，所以按目录列举判，不按算出来的名字判。"""
+    parent = os.path.dirname(absolute(target))
+    if not os.path.isdir(parent):
+        return []
+    stem = os.path.basename(target) + "."
+    return sorted(name for name in os.listdir(parent) if name.startswith(stem))
+
+
+_CANCEL_RUN = {}
+
+
+def cancel_window_run():
+    """★ 取消那一族共用的**一次**窗口调用 ★（一次窗口调用跑一串 op：冷启预算要的就是这个形状）。
+
+    这一串里同时有：三条具名拒绝（无会话 / 无动作 / 目标目录不存在）、取消那一跑、以及同一个会话里
+    取消之后再导出一次。下标见 NO_SESSION_STEP / NO_MOTION_STEP / MISSING_DIR_STEP / CANCELLED_STEP /
+    AFTER_CANCEL_STEP；取消那一跑的目标是**取消之前就存在**的那个文件（判「盘上原有的一字节没动」）。
+    """
+    if "run" in _CANCEL_RUN:
+        return _CANCEL_RUN["run"]
+    paths = {
+        "no_session": work("cancel/no-session.vmd"),
+        "no_motion": work("cancel/no-motion.vmd"),
+        "missing": TMP + "/cancel/no-such-dir/half.vmd",
+        "kept": work("cancel/kept.vmd"),
+        "after": work("cancel/after-cancel.vmd"),
+    }
+    shutil.rmtree(os.path.dirname(absolute(paths["missing"])), ignore_errors=True)
+    os.makedirs(os.path.dirname(absolute(paths["kept"])), exist_ok=True)
+    with open(absolute(paths["kept"]), "wb") as handle:
+        handle.write(SENTINEL_BYTES)
+    #   ★ 取消之前那一刻的字节 ★：它必须取在**这一跑之前**。取在跑完之后的话，「原有的文件一个字节没动」
+    #   这条判据是一句空话（导出真的装盘了，取到的也是装盘之后的那份）。
+    kept_sha = sha256_of(paths["kept"])
+    proc = run_probe(
+        "export-baked-vmd:" + paths["no_session"],
+        "open-model:" + FIXTURE_MODEL,
+        "export-baked-vmd:" + paths["no_motion"],
+        "open-motion:" + FIXTURE_MOTION,
+        "outline:1",
+        "keypose",
+        "undo",
+        "export-baked-vmd:" + paths["missing"],
+        "export-baked-vmd:" + paths["kept"],
+        "export-baked-vmd:" + paths["after"],
+        env={CANCEL_ENV: str(CANCEL_AT)})
+    _CANCEL_RUN["run"] = (proc, paths, kept_sha)
+    return _CANCEL_RUN["run"]
+
+
+def cancel_reading(proc, index, target, before_state):
+    """把**一次导出**收成一份读数：正控与两条反证喂的是同一个判据函数，读数形状因此只有这一份。"""
+    step = step_of(proc, index)
+    match = re.search(r"CANCELLED at frame (?P<frame>\d+) of (?P<total>\d+)", step["message"])
+    return {
+        "op": step["op"],
+        "ok": step["ok"],
+        "status": step["status"],
+        "message": step["message"],
+        "log_delta": int(step["log_delta"]),
+        "state": step["state_fields"],
+        "before": before_state,
+        "progress": progress_of(proc, index),
+        "target": target,
+        "target_exists": os.path.isfile(absolute(target)),
+        "target_sha": sha256_of(target) if os.path.isfile(absolute(target)) else "",
+        "strays": part_files(target),
+        "frame": int(match.group("frame")) if match else None,
+        "total": int(match.group("total")) if match else None,
+    }
+
+
+def cancel_verdict(reading, target_sha_before, target_existed):
+    """★ 取消是真的 ★ 三条一起成立：这一次导出没成、进度停在**边界**上（不是跑到底）、盘上什么都没留。
+
+    同一个函数判正控与两条反证 —— 假取消的两种形状各自红在自己的那一条上，红里点名期望什么、拿到什么。
+    """
+    problems = []
+    prog = reading["progress"]
+    if prog is None:
+        problems.append("there is no [PROGRESS] line for this export: without progress there is no boundary to cancel on")
+        return {"ok": False, "why": "; ".join(problems)}
+    frames = int(prog["frames"])
+    frame_last = int(prog["frame_last"])
+    frame_total = int(prog["frame_total"])
+    if reading["ok"] != "0":
+        problems.append("ok=%s: a cancelled export must not report success (this is the world where the cancel is not"
+                        " offered, or where it only suppresses the install at the very end)" % reading["ok"])
+    if reading["status"] != "cancelled":
+        problems.append("status=%r (expected 'cancelled')" % reading["status"])
+    if CANCEL_RUN_OUTCOME not in reading["message"]:
+        problems.append("the outcome does not name the cancel (%r is missing): %s"
+                        % (CANCEL_RUN_OUTCOME, reading["message"][:300]))
+    if NOTHING_INSTALLED_OUTCOME not in reading["message"]:
+        problems.append("the outcome does not say that nothing was installed (%r is missing): %s"
+                        % (NOTHING_INSTALLED_OUTCOME, reading["message"][:300]))
+    if not frames:
+        problems.append("not one progress event reached the front end: the cancel did not land on a boundary")
+    if frames >= frame_total or frame_last >= frame_total:
+        problems.append("the progress reached the last frame (%d events, last=%d of %d): the work RAN TO COMPLETION and only"
+                        " the install was suppressed - that is not a cancel" % (frames, frame_last, frame_total))
+    if reading["frame"] is None:
+        problems.append("the outcome does not say which frame the cancel landed on")
+    elif reading["frame"] != frames:
+        problems.append("the frame named in the outcome (%s) is not the number of progress events really delivered (%d)"
+                        % (reading["frame"], frames))
+    if target_existed:
+        if not reading["target_exists"]:
+            problems.append("the file that was already there is GONE: %s" % reading["target"])
+        elif reading["target_sha"] != target_sha_before:
+            problems.append("the file that was already there changed (%s -> %s): the cancelled export wrote to it"
+                            % (target_sha_before[:16], reading["target_sha"][:16]))
+    elif reading["target_exists"]:
+        problems.append("the cancelled export left a product behind: %s" % reading["target"])
+    if reading["strays"]:
+        problems.append("half products were left next to the target: %s" % reading["strays"])
+    if (reading["state"].get("undo_depth") != reading["before"].get("undo_depth")
+            or reading["state"].get("undo_cursor") != reading["before"].get("undo_cursor")):
+        problems.append("the undo stack moved (depth %s->%s cursor %s->%s): a cancelled export must not leave a half undo point"
+                        % (reading["before"].get("undo_depth"), reading["state"].get("undo_depth"),
+                           reading["before"].get("undo_cursor"), reading["state"].get("undo_cursor")))
+    if reading["log_delta"] != 1:
+        problems.append("the command log grew by %d lines (expected exactly 1)" % reading["log_delta"])
+    return {"ok": not problems, "why": "; ".join(problems)}
 
 
 class ProgressIsRealTest(unittest.TestCase):
@@ -280,11 +462,13 @@ class ProgressIsRealTest(unittest.TestCase):
         print("[T68] progress on %s == progress off %s == CLI %s (the progress-off run: events=0 / 0 widget writes)"
               % (on_sha[:16], off_sha[:16], self.cli_sha[:16]))
 
-    def test_the_no_cancel_decision_is_written_on_the_interface_and_in_the_outcome(self):
+    def test_the_cancel_decision_is_written_on_the_interface_and_in_the_outcome(self):
+        """翻转的那两处：结论那一行、以及**进度那一格**（界面）—— 都从目录那一列读，不手抄。"""
         step = step_of(self.proc)
-        assert_no_cancel_is_written(self, step, progress_of(self.proc), note=self.note)
-        print("[T68] cancel: the interface and the outcome both say %r / %r"
-              % (catalog_text(NO_CANCEL_KEY), NO_CANCEL_OUTCOME))
+        assert_cancel_is_written(self, step, progress_of(self.proc), note=self.note)
+        assert_the_cancel_control_is_the_catalog_row(self, self.proc, note=self.note)
+        print("[T68] cancel: the outcome says %r, the progress cell says %r, the control says %r"
+              % (CANCEL_OUTCOME, catalog_text(CANCEL_KEY), catalog_text(CANCEL_BUTTON_KEY)))
 
     def test_the_progress_is_not_a_command(self):
         step = step_of(self.proc)
@@ -338,49 +522,50 @@ class LongRealBakeStaysResponsiveTest(unittest.TestCase):
 
 
 class FailurePathsKeepTheProgressClosedTest(unittest.TestCase):
+    """三条拒绝路径：拒绝发生在建立产物**之前**，所以那三条的进度读数必须是零。
+
+    它们与取消那一族共用**同一次**窗口调用（见 cancel_window_run 的下标；冷启预算要的是「一次窗口调用
+    跑一串 op」）：三条都排在第一条真会报进度的导出之前，所以「控件一个字节都没写」这条读数是干净的。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.proc, cls.paths, _kept_sha = cancel_window_run()
+        cls.throwing_product = work("cancel/throwing-callback.vmd")
+        cls.throwing = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
+                                 "export-baked-vmd:" + cls.throwing_product,
+                                 env={"MMDM_EXPORT_PROGRESS": "throw"})
 
     def test_without_a_session_is_refused_and_the_progress_never_moved(self):
-        product = work("failure/no-session.vmd")
-        proc = run_probe("export-baked-vmd:" + product)
-        self.assertNotEqual(proc.returncode, 0, text_of(proc))
-        step = step_of(proc)
+        step = step_of(self.proc, NO_SESSION_STEP)
         self.assertIn("there is no session yet", step["message"], step["raw"])
-        assert_progress_closed(self, proc, note=step["raw"])
-        self.assertFalse(os.path.exists(absolute(product)), "the refused export left a product behind: %s" % product)
+        assert_progress_closed(self, self.proc, NO_SESSION_STEP, note=step["raw"])
+        self.assertFalse(os.path.exists(absolute(self.paths["no_session"])),
+                         "the refused export left a product behind: %s" % self.paths["no_session"])
 
     def test_without_a_motion_is_refused_and_the_progress_never_moved(self):
-        product = work("failure/no-motion.vmd")
-        proc = run_probe("open-model:" + FIXTURE_MODEL, "export-baked-vmd:" + product)
-        self.assertNotEqual(proc.returncode, 0, text_of(proc))
-        step = step_of(proc)
+        step = step_of(self.proc, NO_MOTION_STEP)
         self.assertIn("has no motion yet", step["message"], step["raw"])
-        assert_progress_closed(self, proc, note=step["raw"])
-        self.assertFalse(os.path.exists(absolute(product)), product)
+        assert_progress_closed(self, self.proc, NO_MOTION_STEP, note=step["raw"])
+        self.assertFalse(os.path.exists(absolute(self.paths["no_motion"])), self.paths["no_motion"])
 
     def test_a_missing_target_directory_is_refused_and_the_progress_never_moved(self):
-        missing = TMP + "/failure/no-such-dir"
-        shutil.rmtree(absolute(missing), ignore_errors=True)
-        product = missing + "/half.vmd"
-        proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-                         "export-baked-vmd:" + product)
-        self.assertNotEqual(proc.returncode, 0, text_of(proc))
-        step = step_of(proc)
+        step = step_of(self.proc, MISSING_DIR_STEP)
         self.assertIn("does not exist", step["message"], step["raw"])
-        assert_progress_closed(self, proc, note=step["raw"])
-        self.assertFalse(os.path.exists(absolute(product)), product)
-        self.assertFalse(os.path.exists(absolute(product + ".part")), product + ".part")
+        assert_progress_closed(self, self.proc, MISSING_DIR_STEP, note=step["raw"])
+        self.assertFalse(os.path.exists(absolute(self.paths["missing"])), self.paths["missing"])
+        self.assertEqual(part_files(self.paths["missing"]), [],
+                         "the refused export left half a product behind: %s" % part_files(self.paths["missing"]))
 
     def test_a_throwing_progress_callback_does_not_freeze_the_window(self):
-        product = work("failure/throwing-callback.vmd")
-        proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-                         "export-baked-vmd:" + product, env={"MMDM_EXPORT_PROGRESS": "throw"})
+        proc = self.throwing
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0,
                          "after the callback threw this export did not run through (is the window stuck?):\n%s" % blob[-4000:])
         step = step_of(proc)
         self.assertEqual(step["ok"], "1", step["raw"])
         cli_sha, _ = fixture_cli_sha()
-        self.assertEqual(sha256_of(product), cli_sha,
+        self.assertEqual(sha256_of(self.throwing_product), cli_sha,
                          "the callback throwing changed the product (so the exception went through the bake):\n%s" % step["raw"])
         prog = progress_of(proc)
         self.assertEqual(prog["feedback_thrown"], "1", "the injected exception was not really thrown: %s" % prog)
@@ -391,7 +576,140 @@ class FailurePathsKeepTheProgressClosedTest(unittest.TestCase):
         self.assertIn("NAMED", step["message"], step["raw"])
         self.assertNotIn("[FAIL]", blob, blob[-4000:])
         print("[T68] throwing callback: caught and named (%s), the export ran through anyway, product %s == CLI %s"
-              % (prog["session_callback_error"][:40], sha256_of(product)[:16], cli_sha[:16]))
+              % (prog["session_callback_error"][:40], sha256_of(self.throwing_product)[:16], cli_sha[:16]))
+
+
+class CancelStopsTheExportTest(unittest.TestCase):
+    """★ 头号判据 ★ 导出期间按下取消：这一次导出在**进度边界**上停住，盘上不留半个产物、会话里不留半个撤销点。
+
+    读数来自**一次**窗口调用（cancel_window_run）：这一串里既有三条具名拒绝，也有取消那一跑，还有同一个
+    会话里取消之后再导出一次。取消是**驱动的**（$MMDM_EXPORT_CANCEL_AFTER）：跑到第 5 条进度事件时
+    按一下窗口里那个取消控件 —— 走的是控件自己的 clicked，与用户按下它一模一样。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.proc, cls.paths, cls.kept_sha = cancel_window_run()
+        cls.cli_sha, cls.cli_product = fixture_cli_sha()
+        cls.note = ("  the same one window call: mmdm_gui.exe window_probe --profile none --op export-baked-vmd:%s ..."
+                    " --op export-baked-vmd:%s (op %d, the target that was already there) --op export-baked-vmd:%s"
+                    "   (with $%s=%d)"
+                    % (cls.paths["no_session"], cls.paths["kept"], CANCELLED_STEP, cls.paths["after"],
+                       CANCEL_ENV, CANCEL_AT))
+
+    def test_the_cancelled_export_is_not_ok_and_says_what_it_did(self):
+        reading = cancel_reading(self.proc, CANCELLED_STEP, self.paths["kept"],
+                                 step_of(self.proc, CANCELLED_STEP - 1)["state_fields"])
+        verdict = cancel_verdict(reading, self.kept_sha, True)
+        self.assertTrue(verdict["ok"], "the cancelled export did not hold up: %s\n%s\n%s"
+                        % (verdict["why"], step_of(self.proc, CANCELLED_STEP)["raw"], self.note))
+        print("[T68] cancel: %s; the product was never installed (%s is untouched byte for byte, sha256=%s)"
+              % (re.search(r"CANCELLED at frame \d+ of \d+", reading["message"]).group(0),
+                 self.paths["kept"], self.kept_sha[:16]))
+
+    def test_the_progress_stopped_at_the_boundary_the_cancel_landed_on(self):
+        prog = progress_of(self.proc, CANCELLED_STEP)
+        self.assertEqual(prog["per_frame"], "1", prog)
+        self.assertEqual(prog["monotone"], "1", prog)
+        self.assertGreaterEqual(int(prog["frames"]), CANCEL_AT,
+                                "the cancel was pressed after %d progress events but only %s were delivered: %s"
+                                % (CANCEL_AT, prog["frames"], prog))
+        self.assertLess(int(prog["frames"]), int(prog["frame_total"]),
+                        "the cancelled export reported every single frame (%s of %s): it RAN TO COMPLETION (that is the"
+                        " fake cancel this criterion has to catch): %s" % (prog["frames"], prog["frame_total"], prog))
+        self.assertEqual(int(prog["session_frames"]), int(prog["frames"]), prog)
+        self.assertEqual(int(prog["session_last"]), int(prog["frame_last"]), prog)
+        self.assertGreater(int(prog["session_pumps"]), 0, prog)
+        self.assertEqual(prog["widget_seen"], "1",
+                         "the progress cell was never written to during the cancelled export: %s" % prog)
+        self.assertIn(catalog_text(CANCEL_KEY), prog["widget_during_text"],
+                      "the progress cell did not offer the cancel while the export was running: %r" % prog["widget_during_text"])
+        print("[T68] cancel: the progress stopped at %s/%s (delivered %s events, last at %s ms, this op took %s ms)"
+              % (prog["frame_last"], prog["frame_total"], prog["frames"], prog["last_event_ms"], prog["op_ms"]))
+
+    def test_the_file_that_was_already_there_is_untouched_and_nothing_half_written_remains(self):
+        self.assertEqual(sha256_of(self.paths["kept"]), self.kept_sha,
+                         "the cancelled export wrote to the file that was already there: %s" % self.paths["kept"])
+        self.assertEqual(part_files(self.paths["kept"]), [],
+                         "half a product was left next to the target: %s" % part_files(self.paths["kept"]))
+        for name in ("no_session", "no_motion", "missing"):
+            self.assertFalse(os.path.exists(absolute(self.paths[name])),
+                             "the refused export left a product behind: %s" % self.paths[name])
+        print("[T68] cancel: %s still holds its %d bytes (sha256=%s), no .part file anywhere in that directory"
+              % (self.paths["kept"], len(SENTINEL_BYTES), self.kept_sha[:16]))
+
+    def test_cancelling_costs_exactly_one_command_and_leaves_no_half_undo_point(self):
+        before = step_of(self.proc, CANCELLED_STEP - 1)["state_fields"]
+        step = step_of(self.proc, CANCELLED_STEP)
+        self.assertEqual((before["undo_depth"], before["undo_cursor"]), ("1", "0"), before)
+        self.assertEqual(step["log_delta"], "1",
+                         "the cancel made the command log grow by more than the one line every command gets: %s" % step["raw"])
+        self.assertEqual((step["state_fields"]["undo_depth"], step["state_fields"]["undo_cursor"]),
+                         (before["undo_depth"], before["undo_cursor"]),
+                         "the cancelled export moved the undo stack (a half undo point): %s" % step["raw"])
+        print("[T68] cancel: one command line, undo stack unchanged at depth %s cursor %s"
+              % (step["state_fields"]["undo_depth"], step["state_fields"]["undo_cursor"]))
+
+    def test_exporting_again_in_the_same_session_gives_the_never_cancelled_bytes(self):
+        step = step_of(self.proc, AFTER_CANCEL_STEP)
+        self.assertEqual(step["ok"], "1", "the export after the cancel was not green: %s" % step["raw"])
+        self.assertNotIn("ALREADY RUNNING", step["message"],
+                         "the session was still blocked by the cancelled export: %s" % step["raw"])
+        self.assertEqual(sha256_of(self.paths["after"]), self.cli_sha,
+                         "the export after the cancel is not byte-for-byte the never-cancelled product "
+                         "(the CLI product of the same session):\n  GUI %s\n  CLI %s"
+                         % (sha256_of(self.paths["after"]), self.cli_sha))
+        prog = assert_frame_progress(self, self.proc, note=self.note)
+        assert_cancel_is_written(self, step, prog, note=self.note)
+        print("[T68] after the cancel the same session exports again: %s bytes sha256=%s == CLI %s (the whole range "
+              "1..%s in %s progress events)" % (os.path.getsize(absolute(self.paths["after"])),
+                                                sha256_of(self.paths["after"])[:16], self.cli_sha[:16],
+                                                prog["frame_last"], prog["frames"]))
+
+
+class TheCriterionGoesRedForFakeCancelsTest(unittest.TestCase):
+    """反证（在**读数**上做，不动工作树、不动产品的字节）：同一批判据函数喂两种假取消，必须红。
+
+    ① 「把取消退回不提供」：喂那一串里**没被取消**的那一跑（op 9：导出跑到底、产物真的装盘了）。
+       这一份读数是**真的**，不是造的 —— 它就是这个翻转之前的世界。
+    ② 「只是不写文件、活照跑完」：喂取消那一跑，只把进度换成**跑到最后一帧**（100%）、结论里的帧号
+       换成总帧数 —— 那种实现能给出来的就是这一份读数（报不算成功、文件没落地，但活跑完了全程）。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.proc, cls.paths, cls.kept_sha = cancel_window_run()
+
+    def test_without_a_cancel_the_same_criterion_goes_red(self):
+        reading = cancel_reading(self.proc, AFTER_CANCEL_STEP, self.paths["after"],
+                                 step_of(self.proc, AFTER_CANCEL_STEP - 1)["state_fields"])
+        verdict = cancel_verdict(reading, "", False)
+        self.assertFalse(verdict["ok"],
+                         "a completed export (the product really landed) passed the cancel criterion: %s" % verdict["why"])
+        self.assertIn("ok=1", verdict["why"], verdict["why"])
+        self.assertIn("left a product behind", verdict["why"], verdict["why"])
+        print("[T68] counter-proof 1 (the cancel is not offered at all): %s" % verdict["why"])
+
+    def test_a_cancel_that_lets_the_work_run_to_completion_goes_red(self):
+        reading = cancel_reading(self.proc, CANCELLED_STEP, self.paths["kept"],
+                                 step_of(self.proc, CANCELLED_STEP - 1)["state_fields"])
+        control = cancel_verdict(reading, self.kept_sha, True)
+        self.assertTrue(control["ok"], "the control run has to be green under this criterion first: %s" % control["why"])
+        total = int(reading["progress"]["frame_total"])
+        fake = dict(reading)
+        fake["progress"] = dict(reading["progress"])
+        for cell in ("frames", "frame_last", "session_frames", "session_last"):
+            fake["progress"][cell] = str(total)
+        fake["frame"] = total
+        fake["message"] = reading["message"].replace(
+            "CANCELLED at frame %d of %d" % (reading["frame"], total),
+            "CANCELLED at frame %d of %d" % (total, total))
+        verdict = cancel_verdict(fake, self.kept_sha, True)
+        self.assertFalse(verdict["ok"],
+                         "a fake cancel (nothing installed, but the work ran to completion) passed the criterion: %s"
+                         % verdict["why"])
+        self.assertIn("RAN TO COMPLETION", verdict["why"], verdict["why"])
+        print("[T68] counter-proof 2 (install only, the work runs to completion): %s" % verdict["why"])
 
 
 if __name__ == "__main__":

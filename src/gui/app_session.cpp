@@ -1309,6 +1309,7 @@ struct ExportJob {
     std::mutex mutex;
     std::deque<OperatorProgress> pending;   // 还没交给前端的进度事件（**按序**：工作线程只 push_back）
     bool finished = false;
+    bool abandoned = false;                 // 被取消 ⇒ UI 线程不再等它：结果丢掉，工作线程收尾时自己清临时目录
     OperatorResult result;
     std::string problem;
     RunStatus status = RunStatus::Ok;
@@ -1325,8 +1326,9 @@ std::string export_progress_text(const AppExportProgressReport &report) {
                        std::to_string(report.stage_step) + "/" + std::to_string(report.stage_steps) +
                        "); the event loop was asked to turn " + std::to_string(report.pumps) +
                        " times (a self-reported ledger - the evidence that the event loop really turned is the probe's own tick count);"
-                       "* this work offers NO CANCEL (once an export starts it runs to completion: there is no cancel button in the window,"
-                       " and closing the window halfway leaves no half product) *";
+                       "* this export CAN BE CANCELLED (the progress cell in the window carries a cancel control: a cancel is"
+                       " noticed at the next frame boundary, nothing half-written is left on disk, and the file that was already there"
+                       " is untouched byte for byte) *";
     if (report.callback_errors != 0) {
         text += "; * the progress callback threw " + std::to_string(report.callback_errors) +
                 " exceptions (caught and NAMED: " + report.callback_error +
@@ -1341,6 +1343,10 @@ void AppSession::set_export_progress_callback(ExportProgressCallback callback) {
 }
 
 void AppSession::set_event_loop_pump(std::function<void()> pump) { pump_ = std::move(pump); }
+
+// 置旗标这件事本身没有前提（谁都可以置，包括别的线程）；它**只对置它的那一刻正在跑的那一次**有效，
+// 因为每一次导出在第一步就把旗标清掉。
+void AppSession::request_export_cancel() { export_cancel_requested_.store(true); }
 
 //
 //
@@ -1361,7 +1367,8 @@ AppOutcome AppSession::export_baked_vmd(const std::string &path, const std::stri
         outcome.status = "refused";
         outcome.message = "export baked VMD: an export is ALREADY RUNNING (the previous one has not finished) - only one at a time,"
                           " two bakes would land in the same temporary directory and trample the first product. Come back once it has finished"
-                          " (this work offers NO CANCEL: once an export has started it runs to completion).";
+                          " (this export can be cancelled from the window's progress cell: the cancel is noticed at the next frame"
+                          " boundary).";
         last_error_ = outcome.message;
         outcome.export_problem = outcome.message;
         return finish(std::move(outcome));
@@ -1411,6 +1418,9 @@ std::string AppSession::suggested_export_name() const {
 // 顺序：先把能拒的都拒掉再动盘（拒绝时连临时目录都不建）。
 AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const std::string &action,
                                            std::vector<std::string> notes) {
+    //   每一次导出在**起步时**清一次取消旗标：旗标只对「置它的那一刻正在跑的那一次」有效 ——
+    //   否则一次取消会把**下一次**导出也杀掉（那是一条没人按过的取消变成静默状态的老路）。
+    export_cancel_requested_.store(false);
     AppOutcome outcome = begin("export_baked_vmd", action);
     outcome.file_path = resolved;
     outcome.notes = std::move(notes);
@@ -1435,6 +1445,10 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
         return refuse("export baked VMD " + quote(resolved) + ": the target is already a DIRECTORY, cannot write into it - "
                       "the product path must point at a file (this layer does not guess which one you meant).");
     }
+    //   目标位置上原本有没有文件（取消时的结论要说清「原有的那份一个字节都没动」还是「这一次没写出任何文件」）：
+    //   取在**这一跑动盘之前**，所以它说的是这一跑之前的事实。
+    std::error_code target_probe_error;
+    const bool target_existed = std::filesystem::is_regular_file(fs_target, target_probe_error);
 
     outcome.export_attempted = true;
     std::vector<std::uint8_t> motion_bytes;
@@ -1519,8 +1533,8 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
     outcome.export_params = params_text;
 
     //
-    // UI 线程只做两件事：泵事件循环（窗口在烘焙期间真的在转）与抽干进度（工作线程排的队 -> 进度回调，只有主线程能做；
-    // 回调抛异常 ⇒ 兜住 + 点名，继续跑）。
+    // UI 线程只做三件事：泵事件循环（窗口在烘焙期间真的在转）、抽干进度（工作线程排的队 -> 进度回调，只有主线程能做；
+    // 回调抛异常 ⇒ 兜住 + 点名，继续跑），以及在**进度边界**上查一次取消旗标。
     //
     const std::string export_model_path = model_path_;
     const long long export_frame_total = end_frame - static_cast<long long>(start_frame) + 1;
@@ -1566,7 +1580,11 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
             }
         }
     };
-    const auto drain = [&job, &deliver]() {
+    //   ★ 取消的判定只有这一处 ★：抽干队列时**每一条事件之后**查一次旗标（进度边界），外加每一次泵完
+    //   事件循环之后查一次（自洽核对那一段可能长时间不报帧）。一批事件挤在一起时，取消必须落在**按下
+    //   那一刻**的那条边界上 —— 抽完一整批再查的话，「停在第几帧」就成了队列深度的函数。
+    const auto cancel_requested = [this]() { return export_cancel_requested_.load(); };
+    const auto drain = [&job, &deliver, &cancel_requested](bool *cancelled) {
         std::deque<OperatorProgress> batch;
         bool finished = false;
         {
@@ -1574,13 +1592,19 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
             batch.swap(job->pending);
             finished = job->finished;
         }
-        for (const OperatorProgress &event : batch) deliver(event);
+        for (const OperatorProgress &event : batch) {
+            deliver(event);
+            if (cancel_requested()) {
+                *cancelled = true;
+                break;
+            }
+        }
         return finished;
     };
 
     std::thread worker;
     try {
-        worker = std::thread([job, params]() {
+        worker = std::thread([job, params, scratch]() {
             // 进度出口装在这条线程上（thread_local）：它只往 job 的队列里塞事件，别的一概不碰。
             try {
                 mmdm::set_operator_progress_sink([job](const OperatorProgress &event) {
@@ -1594,8 +1618,18 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
             } catch (...) {
                 job->worker_exception = " (an exception that is not a std::exception)";
             }
-            std::lock_guard<std::mutex> lock(job->mutex);
-            job->finished = true;
+            bool abandoned = false;
+            {
+                std::lock_guard<std::mutex> lock(job->mutex);
+                abandoned = job->abandoned;
+                job->finished = true;
+            }
+            // 被取消的那一趟：UI 线程早就不等它了（见下面取消那一支）。算子写出来的东西在这个**临时**
+            // 目录里（含它顺手写的 manifest），随它一起收干净 —— 盘上那一个字节都不是这次导出的产物。
+            if (abandoned) {
+                std::error_code cleanup_error;
+                std::filesystem::remove_all(scratch, cleanup_error);
+            }
         });
     } catch (const std::exception &error) {
         std::filesystem::remove_all(scratch, fs_error);
@@ -1603,6 +1637,7 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
                       " (the bake did not run - not one byte was written out by this run; the temporary directory has been deleted)");
     }
     export_in_progress_ = true;   // 只由 UI 线程写/读（重入的那一次也在 UI 线程上）
+    bool cancelled = false;
     for (;;) {
         if (pump_) {
             ++outcome.export_progress.pumps;
@@ -1622,7 +1657,62 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
         } else {
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
-        if (drain()) break;
+        if (cancel_requested()) {
+            cancelled = true;
+            break;
+        }
+        if (drain(&cancelled)) break;
+        if (cancelled) break;
+    }
+    if (cancelled) {
+        //   **取消是真的**：这一层不再等它跑完（等它跑完 = 「只是不写文件、活照跑完」，那不算取消）。
+        //   代价写在明处：算子那一次调用**拦不住** —— 进度出口按设计是**旁听者**（operators/progress.h
+        //   纪律③：出口坏了不许打断算子），所以它剩下的时间还在跑，但它只能写进**它自己的临时目录**；
+        //   那些字节一律丢掉，目标路径一个字节都不碰（装盘只有成功那一支里那一次 rename 会做）。
+        //   它跑完（或写不下去）时自己把那个临时目录收干净。
+        bool finished = false;
+        {
+            std::lock_guard<std::mutex> lock(job->mutex);
+            finished = job->finished;
+        }
+        if (finished) {
+            worker.join();   // 已经跑完的那一瞬（队列挤在一起时会撞上）：join 立刻返回，不留下悬挂线程
+        } else {
+            {
+                std::lock_guard<std::mutex> lock(job->mutex);
+                job->abandoned = true;
+            }
+            worker.detach();
+        }
+        export_in_progress_ = false;
+        std::filesystem::remove_all(scratch, fs_error);   // 尽力而为：现在删得掉就现在删（工作线程收尾时再删一次）
+        outcome.export_ran_operator = true;   // 算子真的跑了（只是它这一趟的结果被丢掉）
+        outcome.export_cancelled = true;
+        outcome.export_cancel_frame = outcome.export_progress.frame_done;
+        const AppState now = state();
+        //   取消落在哪条边界上要说清：0 条事件时「第 0 帧」是一句谎话（那是取消来得比第一条进度还早）。
+        const std::string cancelled_at =
+            outcome.export_progress.frame_done > 0
+                ? "at frame " + std::to_string(outcome.export_progress.frame_done) + " of " +
+                      std::to_string(export_frame_total)
+                : "before frame 1 of " + std::to_string(export_frame_total);
+        const std::string why =
+            "export baked VMD " + quote(resolved) + ": CANCELLED " + cancelled_at +
+            " (the cancel control in the window's progress cell was pressed) - NOTHING WAS INSTALLED: the target " +
+            quote(resolved) +
+            (target_existed ? " was not written by a single byte (the file that was already there still holds the same bytes)"
+                            : " was not created at all (this run wrote no file there)") +
+            ", no .part file was left behind, the temporary directory " + quote(scratch.string()) +
+            " and the motion it held were deleted, and the session's undo stack is unchanged (depth " +
+            std::to_string(now.undo_depth) + " cursor " + std::to_string(now.undo_cursor) +
+            " -- an export was never an undoable action). The operator call that was already in flight is discarded:"
+            " a listener cannot break the bake (see src/operators/progress.h), so its product is thrown away and never"
+            " reaches the target. The session is free for another export.";
+        outcome.status = "cancelled";
+        outcome.message = why;
+        outcome.export_problem = why;
+        last_error_ = why;
+        return finish(std::move(outcome));
     }
     worker.join();
     export_in_progress_ = false;

@@ -9,8 +9,9 @@
 #
 # 这一份管的是**窗口这一层**的全部界面文本：菜单与动作（含状态提示）、面板与窗口标题、
 # 按钮与树表头、状态栏语言格，以及时间轴 / 属性面板 / 大纲面板自己印在控件上的那几句。
-# export.progress.no_cancel 是独立一条 key：tests/test_68_export_progress.py 那条判据从目录读它
-# （控件文案随语言变，判据不许跟机器区域走）。
+# 导出那一格的文案是独立的两条 key：export.progress.cancel 是进度条那一句里的尾注、export.cancel
+# 与 export.cancel_tooltip 是进度旁边那个取消控件自己那两句 —— 判据（tests/test_68_export_progress.py）
+# 从目录读它们，不手抄（控件文案随语言变，判据不许跟机器区域走）。
 # 帮助 / 诊断 / 报告 / 端口结论那些接口文本永远不进目录：它们本来就是英文契约。
 action.export_baked_vmd	en	Export Baked VMD
 action.export_baked_vmd	zh	导出烘焙 VMD
@@ -88,14 +89,18 @@ dock.outliner	en	Outliner
 dock.outliner	zh	大纲 / Outliner
 dock.properties	en	Properties
 dock.properties	zh	属性 / Properties
+export.cancel	en	Cancel
+export.cancel	zh	取消
+export.cancel_tooltip	en	Cancel this export: it stops at the next frame boundary, nothing half-written is left on disk, and the file that was already there is untouched byte for byte
+export.cancel_tooltip	zh	取消这一次导出：它在下一个帧边界上停下，盘上不留半个产物，原有那个文件一个字节都不动
+export.progress.cancel	en	you can cancel
+export.progress.cancel	zh	可以取消
 export.progress.format	en	Export baked VMD: %v/%m frames (%1)
 export.progress.format	zh	导出烘焙 VMD：%v/%m 帧（%1）
 export.progress.format_done	en	Export baked VMD: %1/%2 frames baked · %3 (%4)
 export.progress.format_done	zh	导出烘焙 VMD：%1/%2 帧已烘完 · %3（%4）
-export.progress.no_cancel	en	no cancel in v1
-export.progress.no_cancel	zh	本票不提供取消
-export.progress.tooltip	en	Export baked VMD progress: after the frames are baked there is one more self-consistency step (its percentage is UNKNOWN, so it only reports the name); NO CANCEL - an export that has already started runs to completion.
-export.progress.tooltip	zh	导出烘焙 VMD 的进度：帧烘完之后还有一步自洽核对（那一步的百分比是**未知**的，所以它只报名字）；★ 本票**不提供取消** ★ —— 已经开始的那一次会跑完
+export.progress.tooltip	en	Export baked VMD progress: after the frames are baked there is one more self-consistency step (its percentage is UNKNOWN, so it only reports the name); CANCEL - the control next to this cell stops the export at the next frame boundary and leaves no half product behind.
+export.progress.tooltip	zh	导出烘焙 VMD 的进度：帧烘完之后还有一步自洽核对（那一步的百分比是**未知**的，所以它只报名字）；★ 可取消 ★ —— 这一格旁边的取消控件在下一个帧边界上把它停下，盘上不留半个产物
 export.stage.final_check	en	Final check
 export.stage.final_check	zh	最终核对
 export.stage.round	en	 round %1/%2
