@@ -31,6 +31,7 @@
     mise run build         rem 透传成 -DMMDM_QT_ROOT；产出 build\mmdm_gui.exe
     mise run test          rem mise run build + 快档（tests\run_all.py --tier fast，默认）
     mise run test --tier full   rem 发布 / 收尾：开发版 + 便携版两份构建 + 全量档（重）
+    mise run test --tier self-test   rem 改测试机器时：只跑判测试机器的那批（只建开发版）
     mise run test --no-build     rem 我自己建好了：一份都不建，在盘上那份上测（守卫照旧生效）
 
 * `MMDM_QT_ROOT` **未设或空串** ⇒ GUI 整体跳过、退出码 0：`[INFO] 跳过 GUI：未设置 MMDM_QT_ROOT（缺钉死的 Qt 6.11.2 win64_msvc2022_64…）`，随后 `[OK] …mmdm.exe`。**没有 GUI 的构建是合法的**，不是失败。
@@ -38,7 +39,7 @@
 * `MMDM_QT_AUTO=1` ⇒ **未显式给** `MMDM_QT_ROOT` 时按 `.dsh` 的候选顺序自找（`tools\verify_qt.py --print-auto-root`：主检出的 `.dsh/qt/6.11.2/msvc2022_64` 是第一自动候选），找到就打印 `[INFO] MMDM_QT_AUTO=1: Qt found automatically = …` 再照常 configure；一个候选都没有 ⇒ 打印找过的候选、按「这次没有 GUI」继续（rc=0，不是失败）。显式给的 `MMDM_QT_ROOT` 永远优先，`MMDM_GUI_OFF=1` 仍然表示这次就是要没有 GUI。
 * 通过校验时 configure 打印 `[OK] Qt 校验通过：…` 再 `find_package(Qt6)`；Debug 配置同样成立。
 * `build\mmdm_gui.exe` 受陈旧守卫管（`tests\run_all.py`）：改过源码要先 `mise run build` 再跑测试，否则 rc=2。
-* 档是用例**集合**的属性：不进快档的模块**不被收集**（不是 skip），汇总会报「未跑 M 条 + 怎么跑到」。发布与收尾必须显式跑一次全量档并把结果文件路径写下（ADR-0020）。
+* 档是用例**集合**的属性：不进快档的模块**不被收集**（不是 skip），汇总会报「未跑 M 条 + 怎么跑到」。发布与收尾必须显式跑一次全量档并把结果文件路径写下（ADR-0020）；自检族不在 full 里，所以「跑一切」= `--tier full` 与 `--tier self-test` 两条命令连跑（ADR-0028）。
 
 ## 跑 GUI 与自检
 
