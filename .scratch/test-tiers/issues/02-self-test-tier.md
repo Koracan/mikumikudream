@@ -16,12 +16,12 @@
 - [x] 三档集合：快档 = 全集 −(FULL ∪ SELF)、全量档 = 全集 − SELF、自检档 = SELF；两表不相交；三档并集恰好覆盖 `tests/test_*.py`（双向，多出来/漏掉的都点名）
 - [x] 标记 ↔ 登记表双向判：漏登记 ⇒ 红；多登记（表里有、源码无标记）⇒ 红；标记里被测入口为空 ⇒ 红；每条理由非空且说出被测对象
 - [x] pattern 覆盖：显式 pattern 能收到全量档模块（正控）；头部有 `tier = pattern` 与 `tier-requested`；不给 pattern 时**没有** `tier-requested`（反证）
-- [ ] 默认 pattern 串被拒（rc=2，判词点名它、并说清收集集由档位决定），且**在建之前**判；窄一点的 pattern 不被拒（反证）；命中不存在的名字仍 rc=0（既有断言必须仍绿）
+- [x] 默认 pattern 串被拒（rc=2，判词点名它、并说清收集集由档位决定），且**在建之前**判；窄一点的 pattern 不被拒（反证）；命中不存在的名字仍 rc=0（既有断言必须仍绿）
 - [x] 射程句按模式出现/消失，双向钉：快档两句、全量档一句（都带 cases 与「用哪条命令跑到」）、self-test 与 pattern 三处都没有
 - [x] 入口点 usage 与判词列出三个档名；非法档名仍在建之前被拒（既有那条加粗标记的判法照用）
 - [x] 14 个模块源码各加一句标记；三份同源的「清空登记表」夹具函数都多清一张表
 - [x] ADR-0028 写好（第三条档、full 不含自检、每档建什么、pattern 覆盖、两种模式不报射程的理由），ADR-0020 加指针，ADR 索引 / AGENTS.md 命令列表 / 测试准则 §4（只写一句方向性建议，不写文件清单）/ 构建文档的两行命令 / `mise.toml` 注释与 `portable-build` 描述 同步
-- [ ] 三次整跑绿并各贴结果文件路径：`mise run test`、`mise run test --tier full`、`mise run test --tier self-test`
+- [x] 三次整跑绿并各贴结果文件路径：`mise run test`、`mise run test --tier full`、`mise run test --tier self-test`
 - [x] 每条新判据都有正控 + 反证（准则 §1：反证要能让那条判据真的红，并贴红/绿原始输出）
 
 ## Comments
@@ -127,3 +127,18 @@ AssertionError: '--tier fast|full|self-test' not found in "... --tier fast|full 
 **为什么三档集合那条判据比「模块集」而不是绝对条数**
 
 实现者死前在查的「一个模块 `unittest` 出现在了 fast 列表里」就是这条：一份**没有 build/**` 的树里 `test_29_silent_flags` import 不进来，`--list` 只留下一行 `_FailedTest`（括号里是 `unittest.loader…`）。那是既有的环境性质（在 base 上一样），与本次改动无关 —— 所以新判据比模块集（`--list` 的用例 id 括号里取模块名 × 进程内 discovery），并把这份环境 import 不进来的模块两边都跳过、按条数抵掉；主检出上那种模块一个也没有，比较退化成精确相等。
+### 三条验收整跑（判官在主检出上跑，原始输出）
+
+    mise run test                     EXIT=0
+      [RESULT] passed 1850, failed 0, errored 0, skipped 0, unknown 0 (per-item reasons are in the result file); not run full tier 334 cases (run them with: mise run test --tier full); self-test tier 196 cases (run them with: mise run test --tier self-test); foreign build 0 cases; prestage not run (this run has no module that needs packaged artifacts)
+      build/test-results/20261006T083531Z-fast-j8.txt    （115 modules；头部 not-run 两桶、句子形状与改动前逐字相同、无 tier-requested）
+    mise run test --tier self-test    EXIT=0
+      [RESULT] passed 196, failed 0, errored 0, skipped 0, unknown 0 (per-item reasons are in the result file)
+      build/test-results/20261006T083833Z-self-test-j8.txt （恰好 14 个模块；头部**没有** not-run 那一格、[RESULT] 从句里**没有** not run 尾句）
+    mise run test --tier full         EXIT=0
+      [RESULT] passed 2184, failed 0, errored 0, skipped 0, unknown 0 (per-item reasons are in the result file); not run self-test tier 196 cases (run them with: mise run test --tier self-test); foreign build 0 cases
+      build/test-results/20261006T085046Z-full-j8.txt    （131 modules；跑在 build/mmdm.exe 上，前置阶段喂的是这一轮刚建的 build/portable-build）
+
+三档**恰好划分**同一份 2380 条：1850（快）+ 334（只属于全量档）+ 196（自检）= 2380，且三处互相印证 —— 快档跑报的 self-test 桶 196 == 自检档真的收集到的 196 == 全量档跑报的 self-test 桶 196。那句退化的 `full tier 0 cases` 在全量档跑的头部被 `self-test tier 196 cases (modules: …)` 取代（`full tier` 从此不再作为「没收集到的档」出现）。
+
+第 19 条里那条「命中不存在的名字仍 rc=0」的既有断言（`tests/test_run_all_stale_guard.py` 的真仓用例，需要一份不陈旧的 exe）在自检档整跑里跑到了 —— 196 条里 failed/errored/skipped 都是 0。
