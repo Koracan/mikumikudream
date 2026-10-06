@@ -1,35 +1,50 @@
 # 02: 默认的 CPython 前缀由 mise 解析（不再把 `C:\Users\korac\…` 写进被跟踪的配置）
 
-**What to build:** `mise.toml` 里 `MMDM_PYTHON_ROOT` 的**默认值**不再是某个用户的绝对路径：不显式给值时，前缀由 mise 解析出来的那个解释器决定。产物：干净环境下 `mise run build` 与 `mise run test`（快档 + **一次全量档**）都绿，且 pin 的牙还在。
+**What to build:** `mise.toml` 里 `MMDM_PYTHON_ROOT` 的默认值不再是某个用户的绝对路径，而是 **mise 自己解析出来的那份工具 python**。这是一行配置的事，**不需要改任何代码**。
 
 **Blocked by:** None
 
 **Status:** ready-for-agent
 
-- [ ] `mise.toml`：`MMDM_PYTHON_ROOT = "${MMDM_PYTHON_ROOT:-}"` —— **键仍在原处**（`tests/test_02_python_pin.py:208-218` 钉着"默认前缀只准声明在 `mise.toml` 的 `[env]`，别处只许读"）；显式给值仍然优先（`test_tools_mise_build.py` / `test_tools_mise_test.py` 的假仓库臂靠它）
-- [ ] 推导只放**一处**：`tools/pinned_python.py`（`mise-tasks/build.py:137` 与 `mise-tasks/test.py:192` 都 import 它）。根为空时取**跑这个任务的解释器**的前缀（`[tools] python = "3.14"` 保证它就是 mise 那份；实测 `mise exec -- python -c "import sys;print(sys.executable)"` ⇒ `…\mise\installs\python\3.14.7\python.exe`），并把"根是从哪解析来的"写进它现有的判词里
-- [ ] pin 的牙不许掉：显式给一个**别系列**的前缀 ⇒ 仍红（`tools/verify_python_pin.py` 的 `PIN_SERIES = "3.14"` 一个字符不动）；`[tools] python` 的规格改成别的系列 ⇒ `test_02_python_pin.py` 仍红
-- [ ] `tests/test_02_python_pin.py` 的**有意同步**（它现在的名字与断言是"默认前缀只声明一次"）⇒ 改成"默认是**推导**的、不是一个机器路径"，逐条在票面点名
-- [ ] 验收：**干净环境**（`env -u MMDM_PYTHON_ROOT`）下 `mise run build` 绿 + 快档绿 + **一次全量档**绿（打包族消费这份 DLL / home，结果是它判的）
-- [ ] 验收：受影响的模块单独跑并贴 `[RESULT]`：`test_02_python_pin`、`test_01_python_home`、`test_02_python_embed`、`test_tools_mise_build`、`test_tools_mise_test`、`test_86_deterministic_relink`
-- [ ] 反证（每条贴原始输出）：① 把推导改成"问环境里排第一的 `python`"⇒ 必须能在**干净 PATH 顺序**下被看出差别（这正是下面"否掉的路线"里实测到的那种错法）；② 显式别系列前缀 ⇒ 红；③ `[tools] python` 改成 3.13 ⇒ `test_02_python_pin` 红
+## 那一行（已在仓库外的干净目录实测过，原始输出见下）
+
+```toml
+[env]
+MMDM_PYTHON_ROOT = { value = "${MMDM_PYTHON_ROOT:-{{ tools.python.path }}}", tools = true }
+```
+
+- `tools = true` 是 mise 的「**这个值在工具解析之后再求值**」（文档 `docs/environments/index.md` 的 "Resolve values after tools"）：只有这样模板才能看到 `{{ tools.<tool>.path }}` 这个上下文。不加它，模板只能看到 mise 启动**之前**的进程环境 —— 下面"否掉的路线"里那条错法就是这么来的。
+- `{{ tools.python }}` 实测渲染成 `{"path": "C:\\Users\\korac\\AppData\\Local\\mise\\installs\\python\\3.14.7", "version": "3.14.7"}`，所以 `path` 就是前缀本身（**Windows 上没有 `/bin`**，不要拼后缀）。
+- 值的形式是 `{ value = … , tools = true }`；`{ path = …, tools = true }` 是 `env._.path` **指令**（往 PATH 里加目录）的写法 —— 两者不是一回事。
+- `MISE_PYTHON_HOME` **不存在**：实测 `mise env` 一个 `MISE_*` 都不导出（`grep -c '^export MISE_'` = 0），写成 `{{ env.MISE_PYTHON_HOME }}` 只会渲染成空。
+
+## 实测原始输出（`C:/Users/korac/AppData/Local/Temp/mise_root_probe`，**仓库外**，避免父目录的 mise.toml 干扰）
+
+- 不显式给值：`export MMDM_PYTHON_ROOT='C:\Users\korac\AppData\Local\mise\installs\python\3.14.7'`，`rc=0` —— 单个反斜杠，CMake 的 `IS_DIRECTORY` 直接用。
+- 显式给值：`MMDM_PYTHON_ROOT=C:/explicit/probe` ⇒ `export MMDM_PYTHON_ROOT='C:/explicit/probe'` —— **显式仍然优先**（`test_tools_mise_build.py` / `test_tools_mise_test.py` 的假仓库臂靠它）。
+
+## 验收
+
+- [ ] `mise.toml` 只改这一行；**代码一行不动**（`tools/pinned_python.py`、`mise-tasks/build.py`、`mise-tasks/test.py` 继续从环境变量读根）
+- [ ] **干净环境**（`env -u MMDM_PYTHON_ROOT`）下：`mise run build` 绿；`mise run test` 快档绿；**一次全量档绿**（打包族消费这份 DLL / home，结果是它判的）
+- [ ] 贴这几个模块的 `[RESULT]`：`test_02_python_pin`、`test_01_python_home`、`test_02_python_embed`、`test_tools_mise_build`、`test_tools_mise_test`、`test_86_deterministic_relink`
+- [ ] `tests/test_02_python_pin.py:208-218` 的**有意同步**：它的正则 `^MMDM_PYTHON_ROOT = ` 对新写法**仍然匹配**（值从裸字符串变成 map 不影响），但断言现在是"默认前缀只声明一次" ⇒ 加一条"默认是 `{{ tools.python.path }}` 推导的、`mise.toml` 里不出现机器路径（`C:\Users\` 之类）"
+- [ ] 反证（每条贴原始输出）：① 显式给一个**别系列**前缀 ⇒ `mise run build` 红（`tools/verify_python_pin.py` 的 `PIN_SERIES = "3.14"` 一个字符不动）；② `[tools] python` 的规格改成别的系列 ⇒ `test_02_python_pin` 红；③ 把 `tools = true` **去掉** ⇒ 值必须变空/变错（证明这一条不是碰巧，也把"为什么必须 `tools = true`"钉在票上）
 - [ ] 票面记**有意接受的后果**：dev build 烘的 `MMDM_PYTHON_HOME` 与抄到 exe 旁的 `python3*.dll` 会跟着换前缀（`src/cli/CMakeLists.txt:22-43`、`src/gui/CMakeLists.txt:58-61`）
-- [ ] 票面记**换缓存**：`test_86_deterministic_relink.py` 从 CMake cache 里读 `MMDM_PYTHON_ROOT` ⇒ 换前缀后**旧的 `build/` 缓存**会让它读到旧值；要么清 configure，要么在验收里说明
+- [ ] 票面记**换缓存**：`test_86_deterministic_relink.py` 从 CMake cache 读 `MMDM_PYTHON_ROOT` ⇒ 换前缀后旧 `build/` 缓存会让它读到旧值；要么清 configure，要么在验收里说明
+- [ ] 票面记**新失败模式**（比旧行为好，但要写明）：工具 python 没装时 mise 在渲染期就报错，而不是悄悄回落到一条写死的路径
 
 ## 为什么
 
-现状：`mise.toml` 的 `[env]` 里写死 `C:\Users\korac\AppData\Local\Programs\Python\Python314` —— 那是**机器 + 用户**相关的路径，躺在**被跟踪**的配置里；它与 `[tools] python = "3.14"` 是同一条约束的两份声明。`.scratch/python-pin/issues/01-pin-is-a-series.md` 已经决定契约是**系列**（`PIN_SERIES = "3.14"`），所以"具体哪一份 3.14 安装"本来就不该由配置钉死。
+现状：`mise.toml` 的 `[env]` 里写死 `C:\Users\korac\AppData\Local\Programs\Python\Python314` —— 那是**机器 + 用户**相关的路径，躺在**被跟踪**的配置里；它与 `[tools] python = "3.14"` 是同一条约束的两份声明。`.scratch/python-pin/issues/01-pin-is-a-series.md` 已经决定契约是**系列**（`PIN_SERIES = "3.14"`），所以"具体哪一份 3.14 安装"本来就不该由配置钉死。改完之后"仓库用的 python"只有**一处**来源：mise 的 `[tools] python`。
 
-顺带：本票落地后，跑测试的那个解释器变成 mise 的 3.14.7，于是 `test_01_python_home` 的 staged `Lib/` 少掉 `Lib/test`（11067 → 1837 文件），那一条从 74.4s 掉到 ~19s 量级 ⇒ 快档地板约 −5~7s。**这是副作用，不是本票的理由**。
+顺带：跑测试的那个解释器变成 mise 的 3.14.7 ⇒ `test_01_python_home` 的 staged `Lib/` 少掉 `Lib/test`（11067 → 1837 文件），那一条从 74.4s 掉到 ~19s 量级 ⇒ 快档地板约 −5~7s。**这是副作用，不是本票的理由。**
 
-## 试过并否掉的路线：在 `mise.toml` 里用模板解析（原始证据）
+## 试过并否掉的路线（原始证据，别再走一遍）
 
-- ✅ **`[env]` 的 Tera 模板能用**，`${VAR:-{{ … }}}` 嵌套也能用，且**显式环境变量优先**：`T = "${PROBE_UNSET:-{{ exec(command='python probe.py') }}"` ⇒ 不给 `PROBE_UNSET` 时模板生效（`rc=0`）；给了 ⇒ `export T='explicit-value'`。
-- ❌ **`exec('mise where python')` 会挂住**：mise 为了回答这个问题要渲染配置，等于 mise 在自己的渲染期里再调一次 mise。实测 >8 分钟不返回；杀掉时盘上那份配置还停在 T4 那一条，并留下两个僵住的 `mise.exe`。**这条路线直接排除。**
-- ❌ **`exec('python …')` 看到的是 mise 启动前的进程环境**（mise 文档原话："`exec()` observes the process environment"）。在本机它解析到 `C:\Users\korac\AppData\Local\Programs\Python\Python314` —— **正是本票要删掉的那条路径**。对照实测：`mise env` 的 PATH 里 mise 的 3.14.7 排在 `Programs\Python\Python314` **前面**，`mise exec -- python -c "import sys;print(sys.executable)"` 也解析到 `…\mise\installs\python\3.14.7\python.exe`。
-- ⚠️ Windows 上 `exec()` 的输出第一行是 cmd.exe 的 `Active code page: 65001`，值必须 `{{ … | trim | split(pat="\n") | last }}` 才干净（TOML 与 Tera 的引号嵌套很容易写坏 —— 试的时候写坏过两次）。
-
-**结论**：模板路线**问不到 mise**（它能问到的只是"环境里恰好排第一的那个 `python`"），所以推导必须放在 mise 自己会解析的地方 —— 任务的 `sys.executable`。
+- ❌ `{{ exec(command='mise where python') }}` **会挂住**：mise 为了回答要渲染配置，等于 mise 在自己的渲染期里再调一次 mise。实测 >8 分钟不返回，杀掉时盘上那份配置还停在那一条，并留下两个僵住的 `mise.exe`。
+- ❌ `{{ exec(command='python …') }}` **问到的是错的那一份**：不加 `tools = true` 时 `exec()` 看到的是 mise 启动前的进程环境（文档原话："`exec()` observes the process environment"），本机因此解析到 `…\Programs\Python\Python314` —— 正是本票要删掉的那条路径。对照：`mise env` 的 PATH 里 mise 的 3.14.7 排在它前面，`mise exec -- python -c "import sys;print(sys.executable)"` 也解析到 `…\mise\installs\python\3.14.7\python.exe`。
+- ⚠️ Windows 上 `exec()` 的输出第一行是 cmd.exe 的 `Active code page: 65001`，值必须 `| trim | split(pat="\n") | last` 才干净（TOML/Tera 的引号嵌套很容易写坏 —— 试的时候写坏过两次）。**用 `tools.python.path` 就没有这个问题。**
 
 ## 边界
 
