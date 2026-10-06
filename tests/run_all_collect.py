@@ -328,7 +328,7 @@ WINDOW_COLD_START_BUDGETS = {
     "test_18_keyframing_loop": (26, "the keyframing loop: the same op string shares one window"),
     "test_19_ik_grab_key_space": (3, "gizmo key space: one each for the three entry points"),
     "test_20_project_file": (62, "project save/load: one window per family reads a string of ops; the runs that write a new project file each do not share"),
-    "test_28_gui_screenshot": (26, "the screenshot family: one window each for size / font catalogue / written product (each run needs a **new** image)"),
+    "test_28_gui_screenshot": (28, "the screenshot family: one window each for size / font catalogue / written product (each run needs a **new** image), plus the session command that writes the window: one real-window run (the window geometry and the pixels are read together) and one headless run (the refusal)"),
     "test_29_silent_flags": (6, "silent flags: one per flag"),
     "test_33_write_back": (22, "the write-back family: the same command shares one window"),
     "test_34_session_camera": (17, "session camera: one window reads a string of ops"),
