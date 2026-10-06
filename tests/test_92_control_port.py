@@ -10,8 +10,13 @@
 * 拒绝：不认识的名字 / 参数不合法 / 越界取值一律 rc=2 语义，而且**什么都没做**（不留半个产物）。
 * 请求里出现**不认识的字段**被**点名**拒绝（拼错的名字不许被静默忽略）。
 * 只绑回环：报出来的绑定地址是 127.0.0.1，而且从本机的**非回环**地址连不上。
-* 闲时不吃主线程：两条请求之间，窗口那几格读数**仍然在推进**（中心轮询的计数）。
-* 忙时具名拒绝：模态对话框期间发请求，答复点名「窗口正忙」，而且**不排队**。
+* 闲时不吃主线程：两条请求之间，窗口那几格读数**仍然在推进**（窗口线程取件流水的计数）。
+* **忙 = 排队**：窗口线程被一条长请求占住时，或者说模态对话框挡着时，端口**不跟着静止** ——
+  新连接照样被接受、请求照样被读完、在队伍里看得见（证据是端口线程**自己的**计数，见响应里
+  queue 那一格），排队的请求在窗口线程空出来之后按到达顺序跑。这一条是既有那条「忙 = 具名拒绝
+  且不排队」判据的**重锚**。
+* **重入洞按构造消失**：一条端口请求触发导出（它把事件循环泵起来）时另一条连接在场，两条响应各自
+  完整、各属各的请求。
 * 请求大小上限 / 客户端超时 / 发送超时三条限额**存在且可判**（超限请求被点名拒绝）。
 * 偏好开关：写成 off 之后端口不再接受连接（连不上是**看得见**的失败，不是静默）。
 * 帮助与包内 README 都写明：无鉴权、只绑回环、**不是安全边界**（判的是那几条 notice 的**集合**）。
@@ -57,16 +62,29 @@ PORT_LINE = re.compile(r"^\[PORT\] (?P<fields>.*)$")
 #: 偏好开关那份文件（相对便携数据根）与报出端口号那份。
 PREFERENCE_FILE = "control-port"
 PUBLISHED_FILE = "control-port.json"
-#: 注入：让模态期那条拒绝能被**无头**驱动（产品里那一个 $MMDM_CONTROL_PORT_MODAL）。
+#: 这一族线上跑的协议版本（协议里那个名字；忙的语义变了 ⇒ 版本跟着变，旧版本的意思不许被改写）。
+PROTOCOL = "mmdm.control/2"
+#: 注入：让「模态挡着」这个局面能被**无头**驱动（产品里那一个 $MMDM_CONTROL_PORT_MODAL）。
+#: 值是那个注入出来的模态对话框自己关掉之前挂多久（毫秒）—— 无头下没有用户去按它。
 MODAL_INJECTION = "MMDM_CONTROL_PORT_MODAL"
+#: 一个谁都没有的算子名（判「同一件拒绝在命令行与端口是同一句」时两边用同一个名字）。
+UNKNOWN_OPERATOR = "no_such_operator_at_all"
+#: 把夹具装进会话（端口那一条跑的是**同一个**会话）。
+OPEN_THE_MODEL = "import mmdm\nmmdm.session.open_model(%r)\nmmdm.session.state()" % MODEL
+OPEN_THE_FIXTURE = ("import mmdm\nmmdm.session.open_model(%r)\nmmdm.session.open_motion(%r)"
+                    % (MODEL, MOTION))
 
 #: 响应里那些**必须**在的字段（声明表 src/gui/control_port.cpp 的 control_port_response_fields）。
 RESPONSE_FIELDS = (
     "protocol", "op", "context", "ok", "refused", "exit_code", "status", "duration_ms",
-    "text", "traceback", "log", "outputs", "state", "window", "refusal", "limits", "port",
-    "address", "authentication",
+    "text", "traceback", "log", "outputs", "state", "window", "refusal", "queue", "limits",
+    "port", "address", "authentication",
 )
-#: 状态位（为「延迟完成」留位，不改协议版本）。去掉任何一格，那条长任务判据就会红。
+#: 响应里 queue 那一格：**端口线程自己的**计数（判「窗口线程被占住时端口还在不在动」靠它）。
+QUEUE_FIELDS = ("polls", "accepted", "received", "queued", "started", "answers", "delivered",
+                "undelivered", "depth", "waited_ms", "waited_polls", "modal_when_read")
+#: 状态位（为「延迟完成」留位：这一版每个答案都在它那条请求跑完之后才发出去）。去掉任何一格，
+#: 那条长任务判据就会红。
 STATUS_FIELDS = ("state", "complete", "deferred")
 LIMIT_FIELDS = ("max_request_bytes", "client_timeout_ms", "send_timeout_ms")
 #: 帮助与 README 都要说的那几条（id 是稳定名，措辞不判）。
@@ -92,6 +110,50 @@ def set_problems(wanted, got, what):
         problems.append("%s: declared over there but missing here: %s" % (what, missing))
     if extra:
         problems.append("%s: present here but not declared over there: %s" % (what, extra))
+    return problems
+
+
+def queueing_problems(response, want_modal, min_wait_ms, min_waited_polls=0):
+    """「这一条到底排没排队」：读数全部取自响应里 queue 那一格（端口线程自己的计数）。"""
+    problems = []
+    if response.get("refused") is not False:
+        problems.append("it was refused (%r) instead of being queued" % (response.get("refusal"),))
+    queue = response.get("queue") or {}
+    if queue.get("modal_when_read") is not want_modal:
+        problems.append("queue.modal_when_read=%r (expected %r: the wire thread records whether a modal was "
+                        "up when it read this one)" % (queue.get("modal_when_read"), want_modal))
+    if int(queue.get("waited_ms", -1)) < min_wait_ms:
+        problems.append("queue.waited_ms=%r (expected at least %d)" % (queue.get("waited_ms"), min_wait_ms))
+    if int(queue.get("waited_polls", -1)) < min_waited_polls:
+        problems.append("queue.waited_polls=%r (expected at least %d)"
+                        % (queue.get("waited_polls"), min_waited_polls))
+    if (response.get("window") or {}).get("modal"):
+        problems.append("window.modal=true: this answer was assembled while a dialog was still up")
+    return problems
+
+
+def answer_problems(body, want_context, min_duration_ms):
+    """一条答案「完整且属于它自己」：字节完整、一条 JSON，而且里面那几格属于**它那条请求**。"""
+    problems = []
+    if not body or not body.endswith(b"\x00"):
+        problems.append("the answer does not end with NUL (it is not the whole answer): tail %r"
+                        % (body[-8:] if body else b""))
+        return problems
+    try:
+        response = json.loads(body.rstrip(b"\x00").decode("utf-8"))
+    except (ValueError, UnicodeDecodeError) as exc:
+        problems.append("the answer is not one whole JSON object (half an answer): %s" % exc)
+        return problems
+    for field, want in (("protocol", PROTOCOL), ("op", "run_script"), ("context", want_context),
+                        ("exit_code", 0), ("refused", False)):
+        if response.get(field) != want:
+            problems.append("the answer's %s is %r (expected %r): this answer does not belong to that "
+                            "request" % (field, response.get(field), want))
+    if int(response.get("duration_ms", -1)) < min_duration_ms:
+        problems.append("the answer's duration_ms is %r (expected at least %d)"
+                        % (response.get("duration_ms"), min_duration_ms))
+    problems += set_problems(QUEUE_FIELDS, sorted((response.get("queue") or {}).keys()),
+                             "a field of the wire counters (queue)")
     return problems
 
 
@@ -362,8 +424,9 @@ class TheClientGetsAResponseTest(unittest.TestCase):
     def test_one_request_comes_back_as_one_json_object(self):
         self.assertIsInstance(self.response, dict,
                               "the response is not one JSON object: %r" % fold(str(self.response)))
-        self.assertEqual(self.response["protocol"], "mmdm.control/1",
-                         "the response does not report a protocol version: %r" % self.response.get("protocol"))
+        self.assertEqual(self.response["protocol"], PROTOCOL,
+                         "the response does not report this version of the wire protocol: %r"
+                         % self.response.get("protocol"))
         self.assertTrue(self.response["ok"], "a status request must not be refused: %s"
                         % self.response.get("refusal"))
 
@@ -711,8 +774,8 @@ class ThePortBindsLoopbackOnlyTest(unittest.TestCase):
 
 
 class TheIdleWindowStillAdvancesTest(unittest.TestCase):
-    # 无头下这一条落在「请求之间窗口的状态读数仍可推进」上：中心轮询的计数必须继续走
-    # （它跑在 GUI 线程上，所以它停了就是主线程被端口吃掉了）。
+    # 无头下这一条落在「请求之间窗口的状态读数仍可推进」上：窗口线程取件流水的计数必须继续走
+    # （它跑在窗口线程上，所以它停了就是那个线程被端口吃掉了）。
 
     @classmethod
     def setUpClass(cls):
@@ -750,53 +813,281 @@ class TheIdleWindowStillAdvancesTest(unittest.TestCase):
                         "after freezing the counter the still-advancing criterion is still green => it spins on nothing")
 
 
-# ============================ 忙：具名拒绝且不排队 ============================
+# ============================ 忙 = 排队（既有判据的重锚） ============================
 
 
-class TheBusyWindowIsRefusedByNameTest(unittest.TestCase):
-    # 模态对话框期间发请求：答复**点名「窗口正忙」**，rc=2，而且**不排队**。
+class TheBusyWindowQueuesTheRequestTest(unittest.TestCase):
+    # 模态对话框挡着的时候发请求：**排队**，等对话框关掉之后按到达顺序跑（不再是具名拒绝且不排队）。
+    #
+    # 这是一次**既有判据的重锚**：旧的做法是"具名拒绝且不排队"，理由是"堆着的请求会在对话框关掉之后
+    # 一起跑出来"；代价是调用方在对话框期间**完全没有出路** —— 它连自己在等都不知道。现在排队，而
+    # 「排着」这件事**看得见**：响应里 queue 那一格是**端口线程自己的**计数（modal_when_read /
+    # waited_ms / waited_polls），不是一句自报的散文。新的失败模式因此是"排队等很久"。
+    #
+    # 模态这个局面由 $MMDM_CONTROL_PORT_MODAL=<毫秒> 无头驱动：产品真开一个模态对话框，它自己在那个
+    # 毫秒数之后关掉（无头下没有用户去按它）。「有没有模态」读的是**活控件树**，不是那个变量。
+
+    MODAL_MS = 1500
 
     @classmethod
     def setUpClass(cls):
-        cls.busy = Port(label="busy", env={MODAL_INJECTION: "1"})
-        time.sleep(1.0)
-        cls.refused = cls.busy.ask_json({"op": "run_script", "script": "1 + 1"})
-        cls.idle = Port(label="after-busy")
-        cls.ran = cls.idle.ask_json({"op": "run_script", "script": "1 + 1"})
+        cls.port = Port(label="busy", env={MODAL_INJECTION: str(cls.MODAL_MS)})
+        cls.started = time.time()
+        #   两条请求都在对话框还挡着的时候发出去（各自一条连接，同时发）。
+        answers = {}
+
+        def ask_into(key, request):
+            answers[key] = cls.port.ask_json(request)
+
+        threads = [threading.Thread(target=ask_into, args=("ran", {"op": "run_script", "script": "1 + 1"})),
+                   threading.Thread(target=ask_into,
+                                    args=("refused", {"op": "run_operator",
+                                                      "operator": UNKNOWN_OPERATOR}))]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        cls.ran = answers["ran"]
+        cls.refused = answers["refused"]
+        cls.ran_elapsed = time.time() - cls.started
+        #   对话框关掉之后的那一条：它不必再等模态（照样按到达顺序排一条）。
+        cls.after = cls.port.ask_json({"op": "status"})
+        cls.cli = run_cli(UNKNOWN_OPERATOR)
 
     @classmethod
     def tearDownClass(cls):
-        cls.busy.close()
-        cls.idle.close()
+        cls.port.close()
 
-    def test_the_busy_window_says_it_is_busy_by_name(self):
-        self.assertTrue(self.refused["refused"], "the request actually ran during the modal: %s"
-                        % self.refused["text"])
-        self.assertIn("the window is busy", self.refused["refusal"],
-                      "the refusal does not name that the window is busy: %s" % self.refused["refusal"])
-        self.assertEqual(self.refused["exit_code"], 2,
-                         "the busy refusal must go through the one exit code map: %s" % self.refused["refusal"])
-
-    def test_it_says_nothing_was_queued(self):
-        self.assertIn("nothing was queued", self.refused["refusal"],
-                      "the refusal does not say that it does not queue: %s" % self.refused["refusal"])
-
-    def test_the_window_readings_report_the_modal_dialog(self):
-        self.assertTrue(self.busy.ask_json({"op": "status"})["window"]["modal"],
-                        "the modal dialog is on the tree while the busy field answers that there is no modal window")
-
-    def test_the_same_request_runs_once_there_is_no_modal_dialog(self):
-        self.assertFalse(self.ran["refused"],
-                         "the same request is still refused when there is no modal dialog (was it queued?): %s" % self.ran["refusal"])
-        self.assertEqual(self.ran["exit_code"], 0, "the same request did not run when there is no modal: %s"
+    def test_a_request_that_arrives_while_a_modal_is_up_is_queued_not_refused(self):
+        problems = queueing_problems(self.ran, want_modal=True, min_wait_ms=500, min_waited_polls=5)
+        self.assertEqual(problems, [], "%s" % problems)
+        self.assertFalse(self.ran["refused"], "the request was refused instead of queued: %s"
                          % self.ran["refusal"])
+        self.assertEqual(self.ran["exit_code"], 0,
+                         "the queued request did not run after the dialog closed: %s" % self.ran["refusal"])
+
+    def test_it_ran_after_the_dialog_closed(self):
+        self.assertGreaterEqual(self.ran_elapsed, self.MODAL_MS / 1000.0,
+                                "the client had its answer in %.2fs while the injected dialog stays up for %d ms, "
+                                "so this one did not wait for it" % (self.ran_elapsed, self.MODAL_MS))
+        self.assertFalse(self.ran["window"]["modal"],
+                         "the answer was assembled while a dialog was still up: %r" % self.ran["window"])
+
+    def test_the_old_busy_refusal_sentence_is_gone(self):
+        #   反锚：旧语义那两句（点名「窗口正忙」/「什么都没排队」）不该再出现在任何一条答复里。
+        for name, response in (("the queued one", self.ran), ("the one after it", self.after)):
+            blob = (response.get("refusal") or "") + (response.get("text") or "")
+            for needle in ("the window is busy", "nothing was queued"):
+                with self.subTest(answer=name, needle=needle):
+                    self.assertNotIn(needle, blob,
+                                     "%s still carries the old busy refusal: %r" % (name, blob))
+
+    def test_the_request_after_the_dialog_runs_without_waiting_for_it(self):
+        problems = queueing_problems(self.after, want_modal=False, min_wait_ms=0)
+        self.assertEqual(problems, [], "%s" % problems)
+
+    def test_a_named_refusal_while_a_modal_is_up_is_red(self):
+        #   反证：★ 把「忙」那一档换回旧语义（具名拒绝且不排队）⇒ 上面那几条必须红。
+        old = dict(self.ran)
+        old["refused"] = True
+        old["exit_code"] = 2
+        old["refusal"] = ("control_port: refusing: the window is busy (a modal dialog is up), so this request "
+                          "was not run and nothing was queued; nothing was done")
+        problems = queueing_problems(old, want_modal=True, min_wait_ms=500, min_waited_polls=5)
+        self.assertTrue(problems, "with the old refusal the queueing criterion is still green => it spins on nothing")
+        self.assertIn("refused", " ".join(problems))
+
+    def test_the_refusal_is_still_the_line_the_command_line_prints(self):
+        #   ★ 既有性质：同一件拒绝在命令行与端口是**同一句**（同一份实现），排队这件事不改写它。
+        self.assertEqual(self.cli.returncode, 2, "the command line took that name: %s%s"
+                         % (self.cli.stdout, self.cli.stderr))
+        lines = [line for line in (self.cli.stderr or "").splitlines() if line.strip()]
+        self.assertTrue(lines, "the command line printed nothing on stderr for a refused operator call")
+        self.assertEqual(self.refused["log"][0], lines[0],
+                         "the refusal line of the control port and the one the command line prints are no longer "
+                         "byte for byte the same: %r vs %r" % (self.refused["log"][0], lines[0]))
+        self.assertEqual(self.refused["exit_code"], self.cli.returncode,
+                         "one refusal, two exit codes: port=%r command line=%r"
+                         % (self.refused["exit_code"], self.cli.returncode))
+        self.assertIn(UNKNOWN_OPERATOR, self.refused["refusal"],
+                      "the refusal does not name that operator: %s" % self.refused["refusal"])
 
     def test_a_refusal_without_a_reason_is_red(self):
-        #   反证：把「忙」那一句抹掉 ⇒ 点名那条必须红。
+        #   反证：把拒绝那一句抹掉 ⇒ 点名那条必须红。
         silent = dict(self.refused)
         silent["refusal"] = "control_port: refusing; nothing was done"
-        self.assertNotIn("the window is busy", silent["refusal"],
-                         "control group: the sample names it to begin with => that criterion has no discriminating power")
+        self.assertNotIn(UNKNOWN_OPERATOR, silent["refusal"],
+                         "control group: the sample names it to begin with => that criterion has no "
+                         "discriminating power")
+
+
+# ============================ 窗口线程被占住时端口不能跟着静止 ============================
+
+
+class TheBusyWindowDoesNotFreezeThePortTest(unittest.TestCase):
+    # 窗口线程被**一条长请求**占住的时候（一条睡着的脚本，或者一条把事件循环泵起来的导出），端口本身
+    # 不能跟着静止：新连接照样被接受、请求照样被读完、在队伍里看得见，而且它跑完之后那条答复带着
+    # **它自己那一次**的活读数。
+    #
+    # 两种长活判在同一个窗口里，因为它们是**同一个局面**的两个来源（纯 Python 的、与泵嵌套事件循环
+    # 的），而一次窗口调用只买"这个局面"一次：
+    #   ① 排队要有牙：证据是**端口线程自己的计数**（queue 那一格的 accepted / received / queued /
+    #      started / depth / waited_polls），不是自报的散文。
+    #   ② 重入洞按构造消失：那条会泵嵌套事件循环的请求（导出）跑着的时候另一条连接在场，两条答复
+    #      各自完整、各属各的请求 —— 窗口线程手里没有连接对象，所以"重入那一帧把一个响应写到一条
+    #      已经失效的连接上"没有可以发生的地方。
+
+    SLEEP_SECONDS = 2.0
+    EXPORT_SECONDS = 1.5
+    #: 第二条连接在那条长活还占着窗口线程的时候发出去。
+    QUEUE_AFTER_SECONDS = 0.35
+    EXPORT_AFTER_SECONDS = 0.4
+
+    @classmethod
+    def setUpClass(cls):
+        cls.port = Port(label="busy-port")
+        cls.idle = cls.port.ask_json({"op": "status"})
+
+        # ---- ① 一条睡着的脚本占住窗口线程，第二条连接在这期间进来 ----
+        answers = {}
+
+        def ask_into(key, request):
+            answers[key] = cls.port.ask_json(request)
+
+        sleepy = "import time\ntime.sleep(%s)\n1" % cls.SLEEP_SECONDS
+        worker = threading.Thread(target=ask_into, args=("long", {"op": "run_script", "script": sleepy}))
+        worker.start()
+        time.sleep(cls.QUEUE_AFTER_SECONDS)
+        cls.queued = cls.port.ask_json({"op": "run_script", "script": OPEN_THE_MODEL})
+        worker.join()
+        cls.long = answers["long"]
+
+        # ---- ② 一条把嵌套事件循环泵起来的导出跑着的时候，另一条连接进来 ----
+        cls.load = cls.port.ask_json({"op": "run_script", "script": OPEN_THE_FIXTURE})
+        cls.product = os.path.join(cls.port.data, "reentrancy-baked.vmd")
+        export_loop = ("import mmdm, time\nt = time.time()\nn = 0\n"
+                       "while time.time() - t < %s:\n"
+                       "    mmdm.session.export_baked_vmd(%r)\n"
+                       "    n += 1\nn" % (cls.EXPORT_SECONDS, cls.product))
+        bodies = {}
+
+        def ask_raw_into(key, request):
+            bodies[key] = cls.port.ask_raw(json.dumps(request).encode("utf-8"))
+
+        worker = threading.Thread(target=ask_raw_into, args=("outer", {"op": "run_script", "script": export_loop}))
+        worker.start()
+        time.sleep(cls.EXPORT_AFTER_SECONDS)
+        cls.other_body = cls.port.ask_raw(json.dumps({"op": "run_script", "script": "1 + 1",
+                                                      "context": "invoke"}).encode("utf-8"))
+        worker.join()
+        cls.outer_body = bodies["outer"]
+        cls.outer = json.loads(cls.outer_body.rstrip(b"\x00").decode("utf-8"))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.port.close()
+
+    # ---- ① 排队要有牙 ----
+
+    def test_the_second_connection_was_accepted_and_read_while_the_window_was_busy(self):
+        queue = self.long["queue"]
+        self.assertGreaterEqual(queue["accepted"], 2,
+                                "the wire thread did not accept the second connection while the window thread "
+                                "was occupied: %r" % queue)
+        self.assertGreaterEqual(queue["received"], 2,
+                                "the second request was not read off the wire while the window thread was "
+                                "occupied: %r" % queue)
+        self.assertGreaterEqual(queue["queued"], 2,
+                                "the second request never made it onto the queue: %r" % queue)
+        self.assertGreaterEqual(queue["depth"], 1,
+                                "the first answer says nothing was waiting while it ran: %r" % queue)
+        #   一次一条：这一条答出去的时候**只**多跑了一条（就是它自己）；下一条要等它跑完才开跑。
+        self.assertEqual(int(self.queued["queue"]["started"]) - int(queue["started"]), 1,
+                         "this many requests started between the long one finishing and the next one finishing "
+                         "(must be exactly 1: one at a time): %r then %r" % (queue, self.queued["queue"]))
+
+    def test_the_queued_request_was_visibly_waiting(self):
+        queue = self.queued["queue"]
+        self.assertGreaterEqual(int(queue["waited_ms"]), 1000,
+                                "the second request did not wait for the first one (%r): it was not queued"
+                                % queue)
+        self.assertGreaterEqual(int(queue["started"]), 2,
+                                "the second request never started: %r" % queue)
+
+    def test_the_wire_counters_kept_running_while_the_window_was_occupied(self):
+        #   ★ 窗口线程被占住的这 2 秒里端口线程必须一直在走：走没走看它**自己的** tick 计数与
+        #   "这一条在队伍里等的时候它走了几格"，不看任何自报的散文。
+        waited_polls = int(self.queued["queue"]["waited_polls"])
+        self.assertGreaterEqual(waited_polls, 10,
+                                "the wire thread ticked %d times while that request sat in the queue (the "
+                                "counter must keep moving, the reading is %r)" % (waited_polls, self.queued["queue"]))
+        delta = int(self.queued["queue"]["polls"]) - int(self.idle["queue"]["polls"])
+        self.assertGreaterEqual(delta, 10,
+                                "the wire thread's own tick counter moved %d times across this trip" % delta)
+
+    def test_the_queued_answer_carries_the_readings_of_its_own_run(self):
+        #   响应组装留在窗口线程：排队那一条的答复里，会话读数必须是**它自己跑完之后**的活读数。
+        self.assertTrue(self.queued["state"]["has_model"],
+                        "the queued run did not really open the model (was the answer assembled elsewhere?): %s"
+                        % fold(self.queued["state"].get("model_path", "")))
+        self.assertEqual(os.path.normpath(self.queued["state"]["model_path"]), os.path.normpath(MODEL),
+                         "the model in the answer is not the one this request opened")
+        self.assertGreater(int(self.queued["window"]["event_polls"]), int(self.idle["window"]["event_polls"]),
+                           "the window thread's own tick counter did not move across this trip")
+
+    def test_the_long_answer_is_whole_and_belongs_to_its_own_request(self):
+        self.assertEqual(self.long["op"], "run_script", "the long answer is not the answer to that request")
+        self.assertFalse(self.long["refused"], "the long request was refused: %s" % self.long["refusal"])
+        self.assertGreaterEqual(int(self.long["duration_ms"]), int(self.SLEEP_SECONDS * 1000),
+                                "the long request did not really take %s s: %r"
+                                % (self.SLEEP_SECONDS, self.long["duration_ms"]))
+
+    def test_a_counter_that_only_moves_when_the_window_is_free_is_red(self):
+        #   反证：★ 把端口线程那两个读数冻成 0（= 窗口忙的时候端口什么都没做）⇒ 上面那几条必须红。
+        frozen = dict(self.queued)
+        frozen["queue"] = dict(self.queued["queue"])
+        frozen["queue"]["waited_ms"] = 0
+        frozen["queue"]["waited_polls"] = 0
+        problems = queueing_problems(frozen, want_modal=False, min_wait_ms=1000, min_waited_polls=10)
+        self.assertTrue(problems, "after freezing the wire counters the queueing criterion is still green => "
+                                  "it spins on nothing")
+
+    # ---- ② 重入洞：两条答复各自完整、各属各的 ----
+
+    def test_the_export_answer_is_whole_and_belongs_to_its_own_request(self):
+        problems = answer_problems(self.outer_body, want_context="execute", min_duration_ms=1000)
+        self.assertEqual(problems, [], "%s" % problems)
+
+    def test_the_answer_of_the_other_connection_is_whole_and_belongs_to_it(self):
+        problems = answer_problems(self.other_body, want_context="invoke", min_duration_ms=0)
+        self.assertEqual(problems, [], "%s" % problems)
+
+    def test_the_export_really_ran_inside_the_outer_request(self):
+        self.assertTrue(os.path.isfile(self.product),
+                        "the export left no product (did that request run at all?): %s" % self.product)
+        self.assertGreater(os.path.getsize(self.product), 0, "the exported product is empty: %s" % self.product)
+
+    def test_the_other_connection_was_read_while_the_export_was_pumping(self):
+        queue = self.outer["queue"]
+        self.assertGreaterEqual(queue["received"], 2,
+                                "the other request was not read off the wire while the export was pumping the "
+                                "event loop: %r" % queue)
+        self.assertGreaterEqual(queue["depth"], 1,
+                                "the export's own answer says nothing was waiting while it ran: %r" % queue)
+
+    def test_a_half_answer_is_red(self):
+        #   反证：一份写了一半的答复（"响应被写到一条已经失效的连接上"留下的正是这种东西）必须红。
+        half = self.outer_body[: len(self.outer_body) // 2]
+        problems = answer_problems(half, want_context="execute", min_duration_ms=1000)
+        self.assertTrue(problems, "a half answer was accepted as a whole one => this criterion spins on nothing")
+
+    def test_an_answer_that_belongs_to_the_other_request_is_red(self):
+        #   反证：把两条答复对调（内容不是这一条请求的）必须红。
+        swapped = answer_problems(self.other_body, want_context="execute", min_duration_ms=1000)
+        self.assertTrue(swapped, "the answer of the other connection was accepted as this request's => it spins "
+                                 "on nothing")
+        self.assertTrue(answer_problems(self.outer_body, want_context="invoke", min_duration_ms=0),
+                        "swapping the two answers was not caught")
 
 
 # ============================ 三条限额 ============================

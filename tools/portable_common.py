@@ -715,8 +715,9 @@ def walkthrough_section(actions):
 
 #: 只绑回环（用户故事："别的机器连不上"）。判据拿它比那一行报出来的绑定地址。
 LOOPBACK_ADDRESS = "127.0.0.1"
-#: 线协议版本（响应里 protocol 那一格）。
-PORT_PROTOCOL = "mmdm.control/1"
+#: 线协议版本（响应里 protocol 那一格）：忙的语义变了（旧版是具名拒绝且不排队，这一版是排队），
+#: 所以版本跟着升 —— 旧版本的意思不许被悄悄改写。
+PORT_PROTOCOL = "mmdm.control/2"
 
 # ============================ 包内 README 的"控制端口"那一节 ============================
 #
