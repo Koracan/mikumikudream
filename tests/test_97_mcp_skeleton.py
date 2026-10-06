@@ -1,0 +1,785 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+# WINDOW-MODULE: 本模块起窗口进程（一次，真窗口那一组共用它），所以它在 tests/run_all_collect.py 的
+#   WINDOW_COLD_START_BUDGETS 里有一笔预算：那次冷启数是 worker 数出来的（数在 subprocess.Popen 那条缝上）。
+"""mcp 那个包装程序（票 07）：两个 shim、自己找路、透明、没有活窗口就点名拒绝。
+
+判的是**行为与集合**，不判措辞。四条纪律各对应一组判据：
+
+* **放进 PATH 就能用**：bash 与 ps1 两个 shim，PATH 上只有它们那个文件夹（加上操作系统自己那几个目录
+  与跑判据这件事自己要的那个 shell），没有 Qt、没有 Python、没有 mise、没有任何 MMDM_* ⇒ 照样回答；
+  而包里**没有** .cmd（cmd 的代码页问题在 Windows 上真实存在）。
+* **自己找路**：包根 = shim 文件夹的上一级；数据根**问那个非 Qt 的 exe**（mmdm.exe --data-dir）。
+  判据里的那个包**没有窗口程序**（也没有 Qt），所以「找得到路」不可能靠惊动窗口程序做到；找不到时是
+  **点名拒绝**，并且把它试过的**每一个**位置列出来（每一样只有一个位置 —— 没有路径候选表）。
+* **透明**：同一个请求分别经包装程序与裸 socket 客户端发出去，响应**逐字节相同**、退出码相同。
+  真窗口那一半用一台**记录用的中转**证明「包装程序的 stdout == 端口真的吐出来的那串字节」：真端口两次
+  请求之间有几个会变的读数（duration_ms / event_polls / served），所以「发两次比字节」不可判。
+* **没有活窗口**：点名拒绝、rc=2、stdout 一个字节都不写（**不许**退到一个无头会话去做 —— 那会是一个
+  看起来成功的读数）。list / help 在没有活窗口时照样工作，而且**一个连接都不发**：判据拿一台站在端口
+  文件那一格上的假端口数连接数。
+
+六组判据 = 六个类：自己找路 / 两个 shim / 没有活窗口 / 逐字节透明 / 真窗口 / 不设人为读超时。
+"""
+import ast
+import json
+import os
+import shlex
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+import time
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+for _path in (HERE, os.path.join(ROOT, "tools")):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
+
+from test_59_window_wiring import gui_environment      # noqa: E402 —— 起真窗口那个既有 helper
+from test_92_control_port import Port                  # noqa: E402 —— 既有那个裸 socket 客户端
+import portable_common as common                       # noqa: E402 —— 净化环境（唯一一份）
+import python_embed                                    # noqa: E402 —— 包内布局（唯一一份）
+
+TMP = os.path.join(ROOT, "build", "test-tmp", "t97-mcp-skeleton")
+STAGE = os.path.join(TMP, "package")
+#: 操作系统自己那几个目录（净化环境里剩下的就是它们）。判据**不给**这个包装程序任何别的东西。
+SYSTEM_PATH = r"C:\Windows\system32;C:\Windows"
+PS_HOME = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"),
+                       "System32", "WindowsPowerShell", "v1.0")
+BASH = shutil.which("bash")
+POWERSHELL = shutil.which("powershell")
+#: 包装程序那一份的三个文件（包里就是这三个；**没有** .cmd）。
+SHIM_FILES = ("mcp", "mcp.ps1", "mcp.py")
+PORT_FILE_NAME = "control-port.json"
+#: 判据自己造端口文件时写的协议版本：**故意**不是产品那个字符串 —— 包装程序不认版本，只把响应送出去。
+DECOY_PROTOCOL = "mmdm.control/999"
+#: 一个没人听的端口（连上去必然被拒）。
+LOSING_PORT = 1
+
+_ARCHIVE = None
+
+
+def setUpModule():
+    if os.path.isdir(TMP):
+        shutil.rmtree(TMP)
+    os.makedirs(TMP)
+    global _ARCHIVE
+    _ARCHIVE = python_embed.require()      # 本机没有那份归档 ⇒ 响亮 skip（原因 + 全部候选 + 取回命令）
+    build_package(STAGE)
+
+
+def build_package(where, with_exe=True, with_python=True):
+    """一个**真的包布局**：<where>/mmdm.exe + <where>/python/ + <where>/mcp/。
+
+    **没有窗口程序，也没有 Qt**：于是这几组判据里「找得到路」这件事不可能是靠惊动窗口程序做到的。
+    解释器那一层用 tools/python_embed.stage_runtime()（包内布局的**唯一**一份实现）：python3XX.dll 去
+    包根（ADR-0013），其余进 python/ —— 与包里那份解释器是同一份东西。
+    """
+    if os.path.isdir(where):
+        shutil.rmtree(where)
+    os.makedirs(where)
+    if with_exe:
+        shutil.copyfile(os.path.join(ROOT, "build", "mmdm.exe"), os.path.join(where, "mmdm.exe"))
+    if with_python:
+        python_embed.stage_runtime(where, _ARCHIVE)
+    os.makedirs(os.path.join(where, "mcp"))
+    for name in SHIM_FILES:
+        shutil.copyfile(os.path.join(ROOT, "mcp", name), os.path.join(where, "mcp", name))
+    return where
+
+
+def fold(text, limit=1200):
+    joined = " / ".join(line.strip() for line in (text or "").split("\n") if line.strip())
+    return joined[:limit]
+
+
+def as_text(value):
+    if isinstance(value, bytes):
+        return value.decode("utf-8", "replace")
+    return value or ""
+
+
+def parse_json(body):
+    """那份响应 -> dict。结尾那个 NUL 是协议的分隔符，不算响应本体。"""
+    return json.loads(as_text(body).rstrip("\x00"))
+
+
+def normalized_path(text):
+    """路径比大小写与分隔符都不算：Windows 上这两样都不是内容，而 bash shim 报的是 msys 那一套写法
+    （/d/...）—— 那是同一个位置，不是另一个候选。"""
+    shown = str(text).replace("\\", "/")
+    if shown.startswith("/") and len(shown) > 2 and shown[2] == "/":
+        shown = shown[1] + ":" + shown[2:]
+    return os.path.normcase(shown).rstrip("/")
+
+
+# ============================ 跑那个包装程序：两条 shim 各两条路 ============================
+
+
+def shim_env(package, data_dir=None, extra_path=()):
+    """净化环境（Qt / Python / mise / 一切 MMDM_* 都不在）+ PATH 上**只有那个 shim 的文件夹**。
+
+    extra_path 只放跑判据这件事**自己**要的东西（bash 那个 shebang 要它自己那个 bin 目录）——
+    它不是这个包装程序要的配置。
+    """
+    env = common.purified_env()
+    env["PATH"] = os.pathsep.join([os.path.join(package, "mcp")] + list(extra_path) + [SYSTEM_PATH])
+    if data_dir:
+        env["MMDM_DATA_DIR"] = data_dir
+    return env
+
+
+def ps_command_env(package, data_dir=None):
+    """-Command 那条路要的环境：除了 PATH 之外**不动**机器本来的环境。
+
+    实测：Windows PowerShell 5.1 的 -Command 在一个剥得只剩 KEEP_ENV 那几个变量的环境里**起不来**
+    （"Loading managed Windows PowerShell failed with error 8009001d"），而 -File 起得来。
+    所以「那个文件夹在 PATH 上时命令找得到」这条走 -Command + 一台普通机器的环境，而 PATH 里仍然只有
+    那个文件夹与操作系统自己那几个目录（Qt / Python / mise 都不在）。
+    """
+    env = dict((name, value) for name, value in os.environ.items() if not name.startswith("MMDM_"))
+    env["PATH"] = os.pathsep.join([os.path.join(package, "mcp"), PS_HOME, SYSTEM_PATH])
+    if data_dir:
+        env["MMDM_DATA_DIR"] = data_dir
+    return env
+
+
+def run_bash_shim(package, argv, data_dir=None, stdin=None, by_name=False, timeout=300):
+    """bash shim。by_name=True 时**只有那个文件夹在 PATH 上**（让 shell 自己把 mcp 找出来）。"""
+    if BASH is None:
+        raise AssertionError("there is no bash on this machine, so the bash shim of this package cannot be "
+                             "judged at all (a shim that cannot be run is not a green)")
+    shim = os.path.join(package, "mcp", "mcp")
+    if by_name:
+        env = shim_env(package, data_dir=data_dir, extra_path=[os.path.dirname(BASH)])
+        command = "mcp " + " ".join(shlex.quote(item) for item in argv)
+        argv = [BASH, "-c", command]
+    else:
+        env = shim_env(package, data_dir=data_dir)
+        argv = [BASH, shim] + list(argv)
+    return subprocess.run(argv, input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          env=env, cwd=TMP, timeout=timeout)
+
+
+def run_ps_shim(package, argv, data_dir=None, stdin=None, by_name=False, timeout=300):
+    """ps1 shim：-File（退出码就是脚本里那个 exit N）或 by_name 走 -Command（PATH 查找那一条）。
+
+    ★ 两条路的差别（实测）：-Command 拿到的是 PowerShell 自己的 0/1，-File 才把脚本里 exit N 的那个 N
+    原样传出来 —— 所以**退出码**那几条判据只走 -File，-Command 只用来判「那个文件夹在 PATH 上时命令
+    找得到」。
+    """
+    if POWERSHELL is None:
+        raise AssertionError("there is no powershell on this machine, so the ps1 shim of this package cannot "
+                             "be judged at all (a shim that cannot be run is not a green)")
+    shim = os.path.join(package, "mcp", "mcp.ps1")
+    if by_name:
+        env = ps_command_env(package, data_dir=data_dir)
+        command = "mcp " + " ".join("'" + item.replace("'", "''") + "'" for item in argv)
+        argv = [POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command]
+    else:
+        env = shim_env(package, data_dir=data_dir)
+        argv = [POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", shim] + list(argv)
+    return subprocess.run(argv, input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          env=env, cwd=TMP, timeout=timeout)
+
+
+# ============================ 判据自己造的端口：假端口 / 记录用的中转 / 端口文件那一格 ============================
+
+
+def raw_request(port, payload, timeout=120):
+    """既有的裸 socket 客户端那五步（tests/test_92_control_port.py 的 Port.ask_raw 逐条相同）：
+    连上、发 payload + NUL、半关写、读到 EOF。"""
+    sock = socket.create_connection(("127.0.0.1", port), timeout=timeout)
+    try:
+        sock.sendall(payload + b"\x00")
+        sock.shutdown(socket.SHUT_WR)
+        chunks = []
+        while True:
+            chunk = sock.recv(65536)
+            if not chunk:
+                break
+            chunks.append(chunk)
+    finally:
+        sock.close()
+    return b"".join(chunks)
+
+
+class StubPort(object):
+    """站在端口文件那一格上的一台假端口：判据由此把**发出去**与**收回来**的字节都拿在手里。
+
+    answer：固定的一串字节（逐字节透明与四个退出码都靠它：同一个请求经两条路必然得到同一串）。
+    relay ：把收到的字节原样转给一个**真**端口，再把真端口吐回来的那串原样送回去（两份都记下来）。
+    delay ：收全请求之后先等一会儿再答（「不设人为读超时」靠它）。
+    """
+
+    def __init__(self, answer=None, relay_to=None, delay=0.0):
+        self.answer = answer
+        self.relay_to = relay_to
+        self.delay = delay
+        self.requests = []
+        self.responses = []
+        self._lock = threading.Lock()
+        self._stop = False
+        self.sock = socket.socket()
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(8)
+        self.port = self.sock.getsockname()[1]
+        self.sock.settimeout(0.5)
+        self._thread = threading.Thread(target=self._serve, daemon=True)
+        self._thread.start()
+
+    def close(self):
+        self._stop = True
+        try:
+            self.sock.close()
+        except OSError:
+            pass
+        self._thread.join(timeout=5)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc):
+        self.close()
+        return False
+
+    def _serve(self):
+        while not self._stop:
+            try:
+                conn, _peer = self.sock.accept()
+            except socket.timeout:
+                continue
+            except OSError:
+                return
+            threading.Thread(target=self._one, args=(conn,), daemon=True).start()
+
+    def _one(self, conn):
+        try:
+            conn.settimeout(180)
+            request = b""
+            while True:
+                chunk = conn.recv(65536)
+                if not chunk:
+                    break
+                request += chunk
+            if self.delay:
+                time.sleep(self.delay)
+            if self.relay_to is not None:
+                response = relay_once(self.relay_to, request)
+            else:
+                response = self.answer
+            with self._lock:
+                self.requests.append(request)
+                self.responses.append(response)
+            conn.sendall(response)
+        except OSError:
+            pass
+        finally:
+            conn.close()
+
+
+def relay_once(target, request):
+    """把一串字节原样送到 target，把它吐回来的**全部**字节收完（一次调用 = 一条连接）。"""
+    sock = socket.create_connection(target, timeout=180)
+    try:
+        sock.sendall(request)
+        sock.shutdown(socket.SHUT_WR)
+        chunks = []
+        while True:
+            chunk = sock.recv(65536)
+            if not chunk:
+                break
+            chunks.append(chunk)
+    finally:
+        sock.close()
+    return b"".join(chunks)
+
+
+def write_port_file(data_dir, port, pid="1", address="127.0.0.1", protocol=DECOY_PROTOCOL):
+    """在 <data dir>/config/control-port.json 放一格端口文件（判据自己造的那个形状）。"""
+    config = os.path.join(data_dir, "config")
+    os.makedirs(config, exist_ok=True)
+    body = {"address": address, "port": port, "protocol": protocol, "pid": str(pid),
+            "authentication": "none",
+            "limits": {"max_request_bytes": 1048576, "client_timeout_ms": 1000, "send_timeout_ms": 10000}}
+    path = os.path.join(config, PORT_FILE_NAME)
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(json.dumps(body) + "\n")
+    return path
+
+
+def fixed_answer(exit_code, protocol=DECOY_PROTOCOL):
+    """一份**固定**的响应字节：字段集合与产品无关（判据自己造的），里面塞着 CRLF / TAB / 非 ASCII /
+    引号 / 花括号 / 反斜杠 —— 换个编码、换个包装、补一个换行都会当场红。结尾是那个 NUL 分隔符。
+
+    那一格正文用 json.dumps 转义（非 ASCII 原样留着）：响应本身必须是**合法** JSON，
+    否则它判的就是「包装程序读不懂」，而不是「它改没改字节」。
+    """
+    text = "line - one\r\nline two\ttab é 棒 \"quoted\" {braces} back\\slash"
+    escaped = json.dumps(text, ensure_ascii=False)[1:-1]
+    body = ('{"protocol":"%s","op":"status","ok":true,"exit_code":%d,"text":"%s"}'
+            % (protocol, exit_code, escaped))
+    return body.encode("utf-8") + b"\x00"
+
+
+def tried_locations(text):
+    """拒绝那一句里的 tried 表（**每个**试过的位置；没有那一节 => None）。"""
+    marker = "(tried: "
+    start = text.find(marker)
+    if start < 0:
+        return None
+    end = text.find(")", start)
+    if end < 0:
+        return None
+    return [item.strip() for item in text[start + len(marker):end].split(",")]
+
+
+# ============================ 一、自己找路（包根 / 数据根 / 点名拒绝） ============================
+
+
+class TheWrapperFindsItsOwnWayTest(unittest.TestCase):
+    """包根 = shim 的上一级；数据根问那个非 Qt 的 exe —— 全程没有窗口程序可惊动（包里根本没有它）。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.package = STAGE
+
+    def test_the_package_root_is_the_shims_parent_and_the_export_says_so(self):
+        #   包装程序不再造第二份路径：它读那个 exe 的机器可读出口，而出口里写着**它自己**的路径。
+        proc = run_bash_shim(self.package, ["list"])
+        self.assertEqual(proc.returncode, 0, "the wrapper refused to list: %s" % fold(as_text(proc.stderr)))
+        document = parse_json(proc.stdout)
+        self.assertEqual(document.get("source"), os.path.join(self.package, "mmdm.exe") + " --api-json",
+                         "the export the wrapper read is not the one inside this package: %r"
+                         % document.get("source"))
+        self.assertTrue(document.get("operators"),
+                        "the operator list came back empty: %s" % fold(as_text(proc.stdout)))
+
+    def test_the_data_root_is_asked_of_the_non_qt_exe_not_invented(self):
+        #   **两读对账**：包装程序（拒绝那一句里点名的那一格）与判据自己跑那个 exe 拿到的 config 目录
+        #   必须是同一个 —— 它不是猜出来的，是问出来的。
+        proc = run_bash_shim(self.package, ["status"], data_dir=None)
+        self.assertEqual(proc.returncode, 2, "without a live window status has to be a refusal (rc=2): %s"
+                         % fold(as_text(proc.stderr)))
+        asked = subprocess.run([os.path.join(self.package, "mmdm.exe"), "--data-dir"],
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+        self.assertEqual(asked.returncode, 0, "the packaged exe cannot report its data dirs: %s"
+                         % fold(as_text(asked.stdout)))
+        config = None
+        for line in as_text(asked.stdout).splitlines():
+            if "config dir:" in line:
+                config = line.split("config dir:", 1)[1].strip()
+        self.assertIsNotNone(config, "the exe --data-dir printed no config dir line: %s"
+                             % fold(as_text(asked.stdout)))
+        wanted = os.path.join(config, PORT_FILE_NAME)
+        self.assertIn(normalized_path(wanted), normalized_path(as_text(proc.stderr)),
+                      "the refusal does not name the port file under the data root that exe reports (%s): %s"
+                      % (wanted, fold(as_text(proc.stderr))))
+
+    def test_this_package_has_no_window_program_to_wake(self):
+        #   这几组判据跑的那个包里**一个窗口程序都没有**（也没有 Qt）：所以上面那两条「找得到路」
+        #   不可能是靠惊动窗口程序做到的。反过来，拒绝那一句里也从不点名窗口程序。
+        present = sorted(os.listdir(self.package))
+        for name in ("mmdm_gui.exe", "MikuMikuDream.exe"):
+            self.assertNotIn(name, present,
+                             "the staged package holds a window program (%s) => 'discovery never wakes it' "
+                             "would not be judged by these cases" % name)
+        self.assertEqual([name for name in present if "qt6" in name.lower()], [],
+                         "the staged package holds Qt runtime libraries: %s" % present)
+        proc = run_bash_shim(self.package, ["status"], data_dir=None)
+        text = as_text(proc.stderr)
+        for name in ("mmdm_gui.exe", "MikuMikuDream.exe"):
+            self.assertNotIn(name, text, "a refusal names the window program (%s): %s" % (name, fold(text)))
+        #   最后这一条把它变成结构上成立的：包装程序与两个 shim 的源码里**根本不出现**窗口程序的名字
+        #   ⇒ 「找路绝不惊动窗口程序」不是靠纪律，是这条路根本不存在。
+        for name in SHIM_FILES:
+            with open(os.path.join(ROOT, "mcp", name), encoding="utf-8") as handle:
+                source = handle.read()
+            for window in ("mmdm_gui", "MikuMikuDream"):
+                self.assertNotIn(window, source, "%s names the window program (%s): there is a road to waking "
+                                 "it after all" % (name, window))
+
+    def test_a_missing_piece_is_a_named_refusal_listing_every_location_it_tried(self):
+        #   每一样**只有一个**位置（没有路径候选表）：所以「点名的那个 exe 不在」这句话必须给出那**一个**
+        #   位置，而不是一串猜过的路径。
+        bare = build_package(os.path.join(TMP, "package-without-the-exe"), with_exe=False)
+        expected = os.path.join(bare, "mmdm.exe")
+        for argv in (["status"], ["list"], ["help", "bake"]):
+            proc = run_bash_shim(bare, argv)
+            self.assertEqual(proc.returncode, 2, "%s without the exe is not a refusal (rc=%s): %s"
+                             % (argv, proc.returncode, fold(as_text(proc.stderr))))
+            self.assertEqual(proc.stdout, b"", "a refusal wrote to stdout: %r" % proc.stdout)
+            text = as_text(proc.stderr)
+            self.assertIn("[FAIL] mcp: refusing:", text,
+                          "%s: the refusal does not announce itself: %s" % (argv, fold(text)))
+            self.assertIn("mmdm.exe", text, "%s: the refusal does not name what is missing: %s"
+                          % (argv, fold(text)))
+            self.assertEqual(tried_locations(text), [expected],
+                             "%s: the refusal has to list every location it tried and nothing else; got %r"
+                             % (argv, tried_locations(text)))
+
+    def test_a_missing_runtime_is_a_named_refusal_from_the_shim_itself(self):
+        bare = build_package(os.path.join(TMP, "package-without-the-runtime"), with_python=False)
+        expected = os.path.join(bare, "python", "python.exe")
+        for label, proc in (("bash", run_bash_shim(bare, ["list"])),
+                            ("ps1", run_ps_shim(bare, ["list"]))):
+            self.assertEqual(proc.returncode, 2, "the %s shim did not refuse when the runtime is missing "
+                             "(rc=%s): %s" % (label, proc.returncode, fold(as_text(proc.stderr))))
+            self.assertEqual(proc.stdout, b"", "the %s shim wrote to stdout: %r" % (label, proc.stdout))
+            text = as_text(proc.stderr)
+            self.assertIn("[FAIL] mcp: refusing:", text, "%s: %s" % (label, fold(text)))
+            tried = tried_locations(text)
+            self.assertEqual(len(tried or []), 1,
+                             "%s: exactly one location has to be tried and listed, got %r" % (label, tried))
+            self.assertTrue(normalized_path(tried[0]).endswith(normalized_path(expected)),
+                            "the %s shim does not name the runtime it looked for (%s): %s"
+                            % (label, expected, fold(text)))
+
+
+# ============================ 二、两个 shim：放进 PATH 就能用；没有 .cmd ============================
+
+
+class BothShimsWorkOnPathAloneTest(unittest.TestCase):
+    """bash 与 ps1 两个 shim：PATH 上只有它们那个文件夹（加操作系统自己的目录、加跑 bash 要的 shell）。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.package = STAGE
+
+    def test_the_package_ships_two_shims_and_no_cmd_script(self):
+        shipped = sorted(os.listdir(os.path.join(self.package, "mcp")))
+        self.assertEqual(shipped, sorted(SHIM_FILES),
+                         "the shipped shim set is not the two shims plus the program: %s" % shipped)
+        for name in shipped:
+            self.assertFalse(name.lower().endswith((".cmd", ".bat")),
+                             "%s is a cmd script: cmd code pages are a real Windows problem" % name)
+
+    def test_the_bash_shim_answers_with_only_its_folder_on_path(self):
+        listed = run_bash_shim(self.package, ["list"], by_name=True)
+        self.assertEqual(listed.returncode, 0, "the bash shim found no command to run: %s"
+                         % fold(as_text(listed.stderr)))
+        self.assertTrue(parse_json(listed.stdout).get("operators"),
+                        "no operators: %s" % fold(as_text(listed.stdout)))
+        helped = run_bash_shim(self.package, ["help", "bake"], by_name=True)
+        self.assertEqual(helped.returncode, 0, "help through the bash shim: %s" % fold(as_text(helped.stderr)))
+        self.assertEqual(parse_json(helped.stdout).get("name"), "bake",
+                         "help did not answer for bake: %s" % fold(as_text(helped.stdout)))
+
+    def test_the_ps1_shim_answers_with_only_its_folder_on_path(self):
+        listed = run_ps_shim(self.package, ["list"], by_name=True)
+        self.assertEqual(listed.returncode, 0, "the ps1 shim found no command to run: %s"
+                         % fold(as_text(listed.stderr)))
+        self.assertTrue(parse_json(listed.stdout).get("operators"),
+                        "no operators: %s" % fold(as_text(listed.stdout)))
+        #   两个 shim 走的是同一条路、同一个出口：同一句话应当逐字节相同（source 那一格也相同）。
+        bash_listed = run_bash_shim(self.package, ["list"])
+        self.assertEqual(listed.stdout, bash_listed.stdout,
+                         "the two shims answered differently for the same question:\n%s\n%s"
+                         % (fold(as_text(listed.stdout)), fold(as_text(bash_listed.stdout))))
+
+    def test_both_shims_refuse_the_same_way_when_there_is_no_live_window(self):
+        bash_proc = run_bash_shim(self.package, ["status"])
+        ps_proc = run_ps_shim(self.package, ["status"])
+        self.assertEqual(bash_proc.returncode, 2, fold(as_text(bash_proc.stderr)))
+        self.assertEqual(ps_proc.returncode, 2, "the ps1 shim's exit code is not the program's (it is read "
+                         "through -File, which is the form that really hands it out): %s"
+                         % fold(as_text(ps_proc.stderr)))
+        self.assertEqual(bash_proc.stdout, b"")
+        self.assertEqual(ps_proc.stdout, b"")
+        self.assertIn("no live window", as_text(ps_proc.stderr), fold(as_text(ps_proc.stderr)))
+
+    def test_an_unknown_subcommand_is_not_a_refusal(self):
+        for label, proc in (("bash", run_bash_shim(self.package, ["nope"])),
+                            ("ps1", run_ps_shim(self.package, ["nope"]))):
+            self.assertEqual(proc.returncode, 3, "%s: no such subcommand has to be rc=3: %s"
+                             % (label, fold(as_text(proc.stderr))))
+            self.assertIn("nope", as_text(proc.stderr), "%s: the answer does not name it: %s"
+                          % (label, fold(as_text(proc.stderr))))
+
+
+# ============================ 三、没有活窗口：点名拒绝；list / help 一个连接都不发 ============================
+
+
+class NoLiveWindowTest(unittest.TestCase):
+    """没有活窗口时是**点名拒绝**（rc=2、stdout 一个字节都不写），绝不退到一个无头会话去做。"""
+
+    def setUp(self):
+        self.data = os.path.join(TMP, "no-window", self._testMethodName)
+        if os.path.isdir(self.data):
+            shutil.rmtree(self.data)
+        os.makedirs(self.data)
+
+    def test_without_a_port_file_it_refuses_by_name_and_never_looks_like_a_reading(self):
+        proc = run_bash_shim(STAGE, ["status"], data_dir=self.data)
+        self.assertEqual(proc.returncode, 2, fold(as_text(proc.stderr)))
+        self.assertEqual(proc.stdout, b"", "a refusal wrote a reading to stdout: %r" % proc.stdout)
+        text = as_text(proc.stderr)
+        self.assertIn("no live window", text, fold(text))
+        self.assertIn(normalized_path(os.path.join(self.data, "config", PORT_FILE_NAME)),
+                      normalized_path(text),
+                      "the refusal has to name the port file it looked for: %s" % fold(text))
+        #   无头会话会自己开一个端口、也就写下一格端口文件：拒绝之后那一格必须是**没有**的。
+        self.assertFalse(os.path.isfile(os.path.join(self.data, "config", PORT_FILE_NAME)),
+                         "a port file appeared while refusing => something started a headless session: %s"
+                         % sorted(os.listdir(os.path.join(self.data, "config"))))
+
+    def test_a_port_file_that_points_at_nobody_refuses_by_name(self):
+        #   连不上也要说得出「那个窗口是谁」：pid 那一格是拒绝之后唯一还留着的凭据（用户说「不是这个
+        #   窗口」时拿的就是它）。
+        write_port_file(self.data, LOSING_PORT, pid="424242")
+        proc = run_bash_shim(STAGE, ["status"], data_dir=self.data)
+        self.assertEqual(proc.returncode, 2, fold(as_text(proc.stderr)))
+        self.assertEqual(proc.stdout, b"", "a refusal wrote a reading to stdout: %r" % proc.stdout)
+        text = as_text(proc.stderr)
+        self.assertIn("127.0.0.1:%d" % LOSING_PORT, text,
+                      "the refusal has to name the address it tried: %s" % fold(text))
+        self.assertIn("424242", text, "the refusal does not say which window that port file belonged to: %s"
+                      % fold(text))
+
+    def test_list_and_help_work_without_a_live_window_and_send_not_a_single_request(self):
+        #   判据拿一台站在端口文件那一格上的**假端口**数连接数：哪一条命令发过请求，这里就看得见。
+        with StubPort(answer=fixed_answer(0)) as stub:
+            write_port_file(self.data, stub.port)
+            listed = run_bash_shim(STAGE, ["list"], data_dir=self.data)
+            helped = run_bash_shim(STAGE, ["help", "bake"], data_dir=self.data)
+            session = run_bash_shim(STAGE, ["help", "state"], data_dir=self.data)
+            self.assertEqual([listed.returncode, helped.returncode, session.returncode], [0, 0, 0],
+                             "list / help refused without a live window: %s / %s / %s"
+                             % (fold(as_text(listed.stderr)), fold(as_text(helped.stderr)),
+                                fold(as_text(session.stderr))))
+            self.assertEqual(stub.requests, [],
+                             "list / help sent a request (no window is alive, and they must not need one): %r"
+                             % stub.requests)
+        self.assertTrue(parse_json(listed.stdout).get("operators"))
+        self.assertEqual(parse_json(helped.stdout).get("name"), "bake")
+        self.assertEqual(parse_json(session.stdout)["help"][0]["kind"], "session",
+                         "help did not answer for the session command 'state': %s"
+                         % fold(as_text(session.stdout)))
+
+    def test_the_operator_list_defaults_to_the_visible_ones(self):
+        #   两读对账：--all 报的必须**正好**是机器可读出口里声明的那些，默认那一份正好是其中 visible
+        #   的那些（而且「有藏起来的」这件事本身要先成立，否则这两种读法分不出来）。
+        api = parse_json(subprocess.run([os.path.join(STAGE, "mmdm.exe"), "--api-json"],
+                                        stdout=subprocess.PIPE, timeout=120).stdout)
+        declared = [entry["name"] for entry in api["operators"]]
+        visible = [entry["name"] for entry in api["operators"] if entry.get("visible")]
+        hidden = sorted(set(declared) - set(visible))
+        self.assertTrue(hidden, "not a single operator is hidden, so 'the visible ones by default' cannot be "
+                                "told apart from 'all of them'")
+        defaults = parse_json(run_bash_shim(STAGE, ["list"], data_dir=self.data).stdout)
+        everything = parse_json(run_bash_shim(STAGE, ["list", "--all"], data_dir=self.data).stdout)
+        self.assertEqual(sorted(entry["name"] for entry in everything["operators"]), sorted(declared),
+                         "--all does not report exactly the names the machine-readable export declares")
+        self.assertEqual(sorted(entry["name"] for entry in defaults["operators"]), sorted(visible),
+                         "the default list is not exactly the visible ones")
+
+    def test_help_names_what_it_looked_the_name_up_in(self):
+        proc = run_bash_shim(STAGE, ["help", "no-such-name-here"])
+        self.assertEqual(proc.returncode, 3, "a name that is not there is 'no such entry' (rc=3): %s"
+                         % fold(as_text(proc.stderr)))
+        self.assertIn("no-such-name-here", as_text(proc.stderr), fold(as_text(proc.stderr)))
+        self.assertIn("--api-json", as_text(proc.stderr),
+                      "the refusal has to say which export it looked the name up in: %s"
+                      % fold(as_text(proc.stderr)))
+
+
+# ============================ 四、透明：逐字节、四个退出码 ============================
+
+
+class TheResponseComesBackByteForByteTest(unittest.TestCase):
+    """同一个请求经包装程序与经裸 socket 客户端：响应逐字节相同、退出码相同。"""
+
+    def setUp(self):
+        self.data = os.path.join(TMP, "transparent", self._testMethodName)
+        if os.path.isdir(self.data):
+            shutil.rmtree(self.data)
+        os.makedirs(self.data)
+
+    def test_the_four_exit_codes_come_back_as_the_judgement_and_the_bytes_are_untouched(self):
+        #   请求走 stdin（--）：JSON 里那一串双引号**不能**走命令行 —— 实测两条路都会把它吃掉
+        #   （Python 起 bash.exe 时 msys 把 {"op":"status"} 解析成空串；PowerShell 的 -File 把引号剥掉）。
+        #   从 stdin 进去的字节一路原样，正好也是这条判据要的形状。
+        request = b'{"op":"status"}'
+        for exit_code in (0, 1, 2, 3):
+            answer = fixed_answer(exit_code)
+            with StubPort(answer=answer) as stub:
+                write_port_file(self.data, stub.port)
+                wrapper = run_bash_shim(STAGE, ["request", "--"], data_dir=self.data, stdin=request)
+                raw = raw_request(stub.port, request)
+            self.assertEqual(raw, answer, "control group: the raw socket client did not get the fixed answer")
+            self.assertEqual(wrapper.stdout, answer[:-1],
+                             "exit_code=%d: the response was not passed through byte for byte:\n"
+                             "  got      %r\n  expected %r" % (exit_code, wrapper.stdout, answer[:-1]))
+            self.assertEqual(wrapper.returncode, exit_code,
+                             "exit_code=%d came back as %s (stderr: %s)"
+                             % (exit_code, wrapper.returncode, fold(as_text(wrapper.stderr))))
+            self.assertEqual(stub.requests, [request + b"\x00", request + b"\x00"],
+                             "the two clients did not put the same bytes on the wire: %r" % stub.requests)
+
+    def test_the_protocol_version_is_not_the_wrappers_business(self):
+        #   响应里那个版本字符串是判据自己编的（不是产品那个）：包装程序不认识它、也不改它。
+        answer = fixed_answer(0, protocol=DECOY_PROTOCOL)
+        with StubPort(answer=answer) as stub:
+            write_port_file(self.data, stub.port)
+            proc = run_bash_shim(STAGE, ["request", "--"], data_dir=self.data, stdin=b'{"op":"status"}')
+        self.assertEqual(proc.stdout, answer[:-1], "the version string was rewritten: %r" % proc.stdout)
+        self.assertIn(DECOY_PROTOCOL, as_text(proc.stdout))
+
+    def test_the_ps1_shim_is_transparent_too(self):
+        answer = fixed_answer(1)
+        with StubPort(answer=answer) as stub:
+            write_port_file(self.data, stub.port)
+            #   请求从 stdin 进去用的是 --:PowerShell 自己的参数解析不接受一个光秃秃的 -
+            proc = run_ps_shim(STAGE, ["request", "--"], data_dir=self.data, stdin=b'{"op":"status"}')
+        self.assertEqual(proc.returncode, 1, "the ps1 shim did not hand the response's judgement out: %s"
+                         % fold(as_text(proc.stderr)))
+        self.assertEqual(proc.stdout, answer[:-1],
+                         "the ps1 shim did not pass the response through byte for byte:\n  got      %r\n"
+                         "  expected %r" % (proc.stdout, answer[:-1]))
+
+
+# ============================ 五、真窗口：一次冷启，成交与拒绝各判一次 ============================
+
+
+class TheWindowItDrivesTest(unittest.TestCase):
+    """真窗口那一半：本模块**唯一**一次窗口冷启（WINDOW_COLD_START_BUDGETS 里那一笔）。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.port = Port(label="mcp-t97")           # 既有的那条路：起一个真窗口，端口号由产品自己报
+        if cls.port.port is None:
+            raise AssertionError("the window did not report a control port: %s"
+                                 % fold("\n".join(cls.port.lines)))
+        cls.data = os.path.join(TMP, "real-window", "data")
+        published = cls.port.port_file
+        if published is None:
+            raise AssertionError("the window published no %s in %s" % (PORT_FILE_NAME, cls.port.data))
+        #   判据站在中间：包装程序连的是它，它把同一串字节转给真端口，再把真端口吐回来的那串记下来。
+        cls.relay = StubPort(relay_to=("127.0.0.1", cls.port.port))
+        write_port_file(cls.data, cls.relay.port, pid=published.get("pid", ""),
+                        address=published.get("address", "127.0.0.1"), protocol=published.get("protocol", ""))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.relay.close()
+        cls.port.close()
+
+    def test_status_stdout_is_exactly_what_the_real_port_published(self):
+        #   中转是**整个类共用**的（一次冷启那一笔预算），所以每条用例数的是自己那一趟。
+        before = len(self.relay.responses)
+        proc = run_bash_shim(STAGE, ["status"], data_dir=self.data)
+        self.assertEqual(proc.returncode, 0, "the window refused the status request: %s"
+                         % fold(as_text(proc.stderr)))
+        self.assertGreater(len(self.relay.responses), before,
+                           "the wrapper never reached the port: %s" % fold(as_text(proc.stderr)))
+        published = self.relay.responses[before]
+        self.assertEqual(published[-1:], b"\x00", "the port's response does not end with the NUL separator")
+        self.assertEqual(proc.stdout, published[:-1],
+                         "the wrapper's stdout is not the port's response, byte for byte:\n  got      %r\n"
+                         "  expected %r" % (proc.stdout, published[:-1]))
+        self.assertEqual(self.relay.requests[before], b'{"op":"status"}\x00',
+                         "the request that went on the wire is not the one this program says it sends: %r"
+                         % self.relay.requests[before])
+        self.assertEqual(parse_json(proc.stdout).get("exit_code"), 0, "a status request must not be refused")
+
+    def test_status_reports_the_pid_of_that_window(self):
+        proc = run_bash_shim(STAGE, ["status"], data_dir=self.data)
+        self.assertEqual(proc.returncode, 0, fold(as_text(proc.stderr)))
+        #   pid 只住在端口文件里（响应那一份没有它），而它是用户说「不是这个窗口」时唯一的凭据：
+        #   stdout 必须是端口那一串字节（一个字节不动），于是它走 stderr。
+        self.assertIn("pid=%d" % self.port.proc.pid, as_text(proc.stderr),
+                      "status does not report the pid of the window it talks to (that window is %d): %s"
+                      % (self.port.proc.pid, fold(as_text(proc.stderr))))
+
+    def test_the_raw_socket_client_gets_the_same_judgement(self):
+        #   真端口两次请求之间有几个会变的读数（duration_ms / event_polls / served），所以「发两次比字节」
+        #   不可判；可比的是判定与那几格稳定的值（**不**断言字段集合：那张表不是这一份该管的东西）。
+        through_wrapper = parse_json(run_bash_shim(STAGE, ["status"], data_dir=self.data).stdout)
+        through_raw = parse_json(self.port.ask_raw(b'{"op":"status"}'))
+        for key in ("protocol", "op", "ok", "refused", "exit_code"):
+            self.assertEqual(through_wrapper.get(key), through_raw.get(key),
+                             "the two clients disagree about %r: %r vs %r"
+                             % (key, through_wrapper.get(key), through_raw.get(key)))
+
+    def test_a_refusal_from_the_real_port_keeps_its_own_exit_code_and_bytes(self):
+        request = b'{"op":"run_operator","operator":"no_such_operator_at_all"}'
+        before = len(self.relay.responses)
+        proc = run_bash_shim(STAGE, ["request", "--"], data_dir=self.data, stdin=request)
+        self.assertEqual(proc.returncode, 2, "the port refused this call, so the exit code is 2: %s"
+                         % fold(as_text(proc.stderr)))
+        self.assertGreater(len(self.relay.responses), before, "the wrapper never reached the port")
+        self.assertEqual(self.relay.requests[before], request + b"\x00",
+                         "the request that went on the wire is not the one that was handed in: %r"
+                         % self.relay.requests[before])
+        published = self.relay.responses[before]
+        self.assertEqual(proc.stdout, published[:-1],
+                         "the refusal did not come back byte for byte:\n  got      %r\n  expected %r"
+                         % (proc.stdout, published[:-1]))
+        document = parse_json(proc.stdout)
+        self.assertTrue(document.get("refused"), "a refusal has to say so: %s" % fold(as_text(proc.stdout)))
+        self.assertEqual(document.get("exit_code"), 2)
+        self.assertIn("no_such_operator_at_all", document.get("refusal", ""),
+                      "the port's own sentence has to come through: %s" % fold(as_text(proc.stdout)))
+
+
+# ============================ 六、不设人为读超时 ============================
+
+
+class NoArtificialReadTimeoutTest(unittest.TestCase):
+    """真正的出口是 kill，不是超时：等到答案为止。"""
+
+    def setUp(self):
+        self.data = os.path.join(TMP, "no-timeout", self._testMethodName)
+        if os.path.isdir(self.data):
+            shutil.rmtree(self.data)
+        os.makedirs(self.data)
+
+    def test_the_wrapper_waits_for_an_answer_that_takes_its_time(self):
+        delay = 4.0
+        answer = fixed_answer(0)
+        with StubPort(answer=answer, delay=delay) as stub:
+            write_port_file(self.data, stub.port)
+            began = time.monotonic()
+            proc = run_bash_shim(STAGE, ["request", "--"], data_dir=self.data, stdin=b'{"op":"status"}')
+            waited = time.monotonic() - began
+        self.assertEqual(proc.returncode, 0, "the wrapper gave up on a slow answer: %s"
+                         % fold(as_text(proc.stderr)))
+        self.assertEqual(proc.stdout, answer[:-1], "the slow answer did not come back untouched: %r"
+                         % proc.stdout)
+        self.assertGreaterEqual(waited, delay - 0.5,
+                                "the wrapper came back after %.2fs while the port answered after %.1fs => it "
+                                "has a read timeout of its own" % (waited, delay))
+
+    def test_no_timeout_is_set_on_the_socket_at_all(self):
+        #   行为那一条判得到「至少等了 4 秒」；「根本**没有**上限」这一条只能读源码：一个正数超时
+        #   （参照物那个 600s 默认值就是这一类）不可能在几十秒的判据里被行为判出来。
+        with open(os.path.join(ROOT, "mcp", "mcp.py"), encoding="utf-8") as handle:
+            tree = ast.parse(handle.read())
+        connects, with_timeout, set_timeouts = [], [], []
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            name = getattr(node.func, "attr", None)
+            if name == "create_connection":
+                connects.append(node)
+                with_timeout += [keyword for keyword in node.keywords if keyword.arg == "timeout"]
+            if name == "settimeout":
+                set_timeouts.append(node.args[0] if node.args else None)
+        self.assertTrue(connects, "the wrapper never connects: this criterion spins on nothing")
+        self.assertEqual([ast.dump(keyword.value) for keyword in with_timeout], [],
+                         "connect() got a timeout => that is an artificial limit on the read")
+        self.assertTrue(set_timeouts, "the wrapper never states the socket's timeout => nothing here is judged")
+        for argument in set_timeouts:
+            self.assertIsInstance(argument, ast.Constant,
+                                  "the socket timeout is not a literal => it could be anything")
+            self.assertIsNone(argument.value,
+                              "the socket has a finite timeout => the real exit is kill, not a timeout")
+
+
+if __name__ == "__main__":
+    unittest.main()
