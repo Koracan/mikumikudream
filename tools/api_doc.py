@@ -42,6 +42,11 @@ API_DOC_CODE_HEADER = "| code | outcome | meaning |"
 API_DOC_CODE_RULE = "|---|---|---|"
 API_DOC_REFUSAL_HEADER = "| exception | raised when | exit code |"
 API_DOC_REFUSAL_RULE = "|---|---|---|"
+API_DOC_SESSION_HEADING = "## Session commands"
+API_DOC_SESSION_HEADER = "| command | parameters | what it does |"
+API_DOC_SESSION_RULE = "|---|---|---|"
+#: 不收参数的那一格写什么：判据按**这一个词**把它读回空列表（换一个词，两边就读不懂了）。
+API_DOC_NO_PARAMS = "(none)"
 
 
 def _cell(text):
@@ -79,6 +84,12 @@ def _table(header, rule, rows):
 def visible_operators(payload):
     """出口里"可见"的算子（内部入口不写进文档：它们是验收器械，不是用户条目）。"""
     return [entry for entry in (payload.get("operators") or []) if entry.get("visible")]
+
+
+def session_commands(payload):
+    """出口里那一族会话命令（每一条：名字 / 它收的参数 / 一句英文接口文本）。"""
+    block = payload.get("session")
+    return block if isinstance(block, list) else []
 
 
 def api_doc_lines(payload):
@@ -132,6 +143,18 @@ def api_doc_lines(payload):
                    str(row.get("exit_code", "")))
                   for row in (module.get("refusals") or [])])
     out.append("")
+    out.append(API_DOC_SESSION_HEADING)
+    out.append("")
+    out.append("The session this front end is driving: a script or an outside driver calls these")
+    out.append("names to read and change the session in the window. Every one of them is a method")
+    out.append("of the session object (%s.session.<name>); a command this context cannot run is" % name)
+    out.append("refused by name, and a refusal means nothing was done.")
+    out.append("")
+    out += _table(API_DOC_SESSION_HEADER, API_DOC_SESSION_RULE,
+                  [(entry.get("name", ""), _param_cell(entry.get("params")),
+                    entry.get("summary", ""))
+                   for entry in session_commands(payload)])
+    out.append("")
     out.append(API_DOC_OPERATORS_HEADING)
     out.append("")
     out.append("One section per visible entry. An internal entry (an acceptance instrument) is")
@@ -170,7 +193,8 @@ def api_doc_text(payload):
 
 TABLE_HEADERS = (API_DOC_PARAM_HEADER, API_DOC_PARAM_RULE, API_DOC_MODULE_HEADER,
                  API_DOC_MODULE_RULE, API_DOC_CODE_HEADER, API_DOC_CODE_RULE,
-                 API_DOC_REFUSAL_HEADER, API_DOC_REFUSAL_RULE)
+                 API_DOC_REFUSAL_HEADER, API_DOC_REFUSAL_RULE, API_DOC_SESSION_HEADER,
+                 API_DOC_SESSION_RULE)
 
 
 def _split_row(line):
@@ -219,6 +243,36 @@ def _table_after(text, heading):
             break
         rows.extend(_rows_of([line]))
     return rows
+
+
+def _param_cell(params):
+    """参数那一格：按声明顺序列出名字；不收参数就写 API_DOC_NO_PARAMS（判据按它读回来）。"""
+    names = [str(param) for param in (params or [])]
+    return ", ".join(names) if names else API_DOC_NO_PARAMS
+
+
+def _param_names(cell):
+    """参数那一格 -> 名字列表（渲染与判据读的是这一对函数，所以两处不会各自长成一套）。"""
+    text = str(cell).strip()
+    return [] if text == API_DOC_NO_PARAMS else [part.strip() for part in text.split(",")]
+
+
+def api_doc_session_commands(text):
+    """文档里那一节会话命令 -> {名字: [参数名]}；那一节不在 -> None（判据按 None 报"缺一节"）。"""
+    lines = text.splitlines()
+    try:
+        start = lines.index(API_DOC_SESSION_HEADING)
+    except ValueError:
+        return None
+    found = {}
+    for line in lines[start + 1:]:
+        if line.startswith("## "):
+            break
+        for cells in _rows_of([line]):
+            if len(cells) < 2:
+                continue
+            found[cells[0]] = _param_names(cells[1])
+    return found
 
 
 def api_doc_sections(text):
@@ -367,13 +421,41 @@ def _operator_problems(payload, text):
     return problems
 
 
+def _session_problems(payload, text):
+    """出口里那一块会话命令 == 文档那一节（名字与参数**双向**）。"""
+    wanted = {}
+    for entry in session_commands(payload):
+        wanted[str(entry.get("name", ""))] = [str(param) for param in (entry.get("params") or [])]
+    if not wanted:
+        return ["session-block: the exit reports no session command at all, so the document can only"
+                 " list nothing"]
+    found = api_doc_session_commands(text)
+    if found is None:
+        return ["session-section: the document has no %r section (the exit reports %d session commands)"
+                 % (API_DOC_SESSION_HEADING, len(wanted))]
+    problems = []
+    for name in sorted(set(wanted) - set(found)):
+        problems.append("session-command-missing: the document does not document the session command %s,"
+                         " which the exit reports" % name)
+    for name in sorted(set(found) - set(wanted)):
+        problems.append("session-command-extra: the document documents the session command %s, which the"
+                         " exit does not report" % name)
+    for name in sorted(set(wanted) & set(found)):
+        if found[name] != wanted[name]:
+            problems.append("session-command-params: %s is documented as taking %r, the exit declares %r"
+                             % (name, found[name], wanted[name]))
+    return problems
+
+
 def api_doc_problems(payload, text):
     """文档 == 那个出口。-> [点名的行]（空 = 一致；每条都说清判了什么 / 期望 / 实际）。
 
-    双向：出口有的可见算子文档里必须有（且**逐参数**对得上），文档有的算子出口里也必须有。
+    双向：出口有的可见算子文档里必须有（且**逐参数**对得上），文档有的算子出口里也必须有；
+    会话命令那一节同一条规矩（名字与参数都双向）。
     """
     problems = _version_problems(payload, text)
     problems += _module_problems(payload, text)
+    problems += _session_problems(payload, text)
     problems += _operator_problems(payload, text)
     return problems
 
