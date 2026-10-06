@@ -84,6 +84,6 @@
 - 射程自报按模式分：快档跑完报 full 与 self-test **两个桶**、全量档跑完报 self-test **一个桶**（单位一律 cases，顺序固定 fast → full → self-test，每句带「用哪条命令跑到」）；`self-test` 与 pattern 两种模式是**显式窄跑，三处都不报**（`[RESULT]` 从句、结果文件头部的 `not-run` 键、`--list` 的 `[INFO]` 行）。理由：全量档的绿会被读成「产品验过了」，所以它必须报射程；自检档与 pattern 的绿只被读成「这一小撮过了」，报射程是噪声。把「快档绿」读成「全绿」就是违背这条。
 - 显式 `--pattern` **覆盖档位**：收集所有匹配的模块（跨三档），档位退化成「建什么的旋钮」，`--pattern` 与 `--tier` 同时给出不视为矛盾；结果文件头部写 `tier = pattern`，并额外写 `tier-requested = <档>`（只在覆盖时出现）。显式写出默认那个 pattern 串（`test_*.py`）在**建之前**被拒 —— 它会偷偷变成一条「跑一切」。
 - 「跑一切」没有单条命令：`--tier full` 不含自检族，跑一切 = `mise run test --tier full` + `mise run test --tier self-test` 两条连跑；不新增 `--tier all`。
-- 名单住在 `tests/run_all.py` 的代码表里（模块名 → 为什么不能进快档），理由非空且模块真实存在由判据钉住。
+- 名单住在 `tests/run_all.py` 的代码表里（模块名 → 为什么不能进快档／为什么算自检），理由非空且模块真实存在由判据钉住；自检那批另在模块源码里写一句 `SELF-TEST-MODULE: <被测入口>`，与那张表**双向**判（漏登记、多登记、被测入口为空都红）。
 - **同一个 checkout 只允许一份整跑**：runner 在跑任何模块**之前**放一把 pid 锁（`build/test-tmp/run-all.lock`），第二份**独立**整跑被点名拒绝（rc=2，点名锁文件与持锁 pid，一个模块都不跑），持锁进程已死则自动接管。判据在 `tests/test_run_all_lock.py`。**同一份整跑派生出来的**嵌套 runner（判据自己会起真 runner）不算第二份，照常放行 —— 否则那些判据会把自己判红。要在同一台机器上并行跑，就各用各的 worktree（各自的 `build/`）。
 
