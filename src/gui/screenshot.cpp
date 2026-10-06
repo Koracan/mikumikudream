@@ -124,6 +124,9 @@ ScreenshotOutcome capture_screenshot(QWidget& window, const ScreenshotRequest& r
         return outcome;
     }
     QImage image = pixmap.toImage();
+    //   grab() 交出来的那一对原生像素：归一化之后，它就是"没有别处可查"的那个来源。
+    const int grab_width = image.width();
+    const int grab_height = image.height();
     bool scaled = false;
     if (image.width() != request.width || image.height() != request.height) {
         image = image.scaled(request.width, request.height, Qt::IgnoreAspectRatio,
@@ -183,6 +186,9 @@ ScreenshotOutcome capture_screenshot(QWidget& window, const ScreenshotRequest& r
     outcome.sha256 = QString::fromUtf8(sha256);
     outcome.width = image.width();
     outcome.height = image.height();
+    outcome.grab_width = grab_width;
+    outcome.grab_height = grab_height;
+    outcome.normalized = scaled;
     outcome.line =
         QString::fromUtf8("[OK] gui screenshot: path=%1 size=%2 requested=%3 bytes=%4 sha256=%5 "
                           "colors=%6 nonblank=%7 scaled=%8 platform=%9 fontdir=%10")

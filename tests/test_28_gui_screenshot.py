@@ -421,6 +421,43 @@ def picture_diff(first, second, step=3):
     return (float(changed) / float(sampled) if sampled else 0.0, len(colors))
 
 
+def normalization_problems(answer, window):
+    """「抓到的像素被归一化过没有」这一格与**同一次运行**里的两个尺寸读数对不对得上（空 = 一致）。
+
+    纯函数：同一条比较因此可以在两个方向、两种屏上各判一次（这条判据不空转，也不只判这一台机器）。
+    三个读数里有两个在响应里（产品那一对 = PNG 自己的尺寸，grab 那一对 = 取图交出来的原生像素），
+    窗口几何是探针在同一次运行里报的那一对 —— 于是"归一化过"这件事有得对账：
+    归一化 ⟺ grab 的那一对 != 窗口的那一对。
+    """
+    problems = []
+    for field in ("window_width", "window_height", "grab_width", "grab_height", "normalized"):
+        if field not in answer:
+            problems.append("the response carries no %s: %r" % (field, answer))
+    if problems:
+        return problems
+    reported_window = (answer["window_width"], answer["window_height"])
+    if reported_window != window:
+        problems.append("the response reports the window as %r while this run's window is %r"
+                        % (reported_window, window))
+    product = (answer["width"], answer["height"])
+    if product != window:
+        problems.append("the product is %r while the window is %r (the picture is not the window's own size)"
+                        % (product, window))
+    grab = (answer["grab_width"], answer["grab_height"])
+    normalized = answer["normalized"]
+    if not isinstance(normalized, bool):
+        problems.append("the normalisation reading is not a yes/no: %r" % (normalized,))
+    elif normalized != (grab != window):
+        problems.append("normalized=%r while grab() handed over %r and the window is %r"
+                        % (normalized, grab, window))
+    elif normalized and grab == product:
+        problems.append("normalized=true yet the pixels grab() handed over are already the product's size %r"
+                        % (grab,))
+    elif not normalized and grab != product:
+        problems.append("normalized=false yet grab() handed over %r while the product is %r" % (grab, product))
+    return problems
+
+
 class SessionScreenshotTest(unittest.TestCase):
     """真窗口那一臂：整个窗口写成 PNG，尺寸与内容都要与**这一次运行**里那个窗口对得上。
 
@@ -499,6 +536,50 @@ class SessionScreenshotTest(unittest.TestCase):
                     self.assertFalse(any(word in str(field).lower() for word in forbidden),
                                      "%s: the response carries a camera reading (%r): %r"
                                      % (name, field, answer))
+
+    def test_the_response_says_whether_the_pixels_were_normalised(self):
+        """缩放说出来了：那一格必须与同一次运行里的两个尺寸读数一致。
+
+        这条判据在**两种屏**上都成立（100% 的屏上 grab 的那一对就等于窗口的那一对；缩放的屏
+        上它就更大），所以它不是"这一台机器之外一律红"，也不是跳过 —— 另一臂由下面那条控制组判。
+        """
+        window = (int(self.info["width"]), int(self.info["height"]))
+        problems = []
+        for name, answer in self.answers():
+            problems += ["%s: %s" % (name, piece) for piece in normalization_problems(answer, window)]
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_the_normalisation_reading_names_the_arm_and_tells_the_two_apart(self):
+        """这一台机器走了哪一臂要说出来；并且这条比较**两个方向**都判得出来。
+
+        125% 缩放的屏走"归一化过"那一臂（grab() 给的原生像素比窗口大），100% 的屏走另一臂；
+        所以控制组自己造两个方向的自洽读数（都必须是绿的）与两个方向的说反（都必须点名）——
+        这条控制组因此在这一台机器上判的是"判据判得动"，而不是"这台机器是 125%"。
+        """
+        window = (int(self.info["width"]), int(self.info["height"]))
+        answer = self.answers()[0][1]
+        self.assertEqual(normalization_problems(answer, window), [])
+        arm = "the resampled arm" if answer["normalized"] else "the native arm (no resampling)"
+        print("  [ARMS] session.screenshot on this display: grab() handed over %dx%d, the window is %dx%d"
+              " => %s" % (answer["grab_width"], answer["grab_height"], window[0], window[1], arm))
+
+        larger = (window[0] * 2, window[1] * 2)
+        for where, grab, flag in (("a 100-percent display (grab == window)", window, False),
+                                  ("a scaled display (grab > window)", larger, True)):
+            reading = dict(answer)
+            reading["grab_width"], reading["grab_height"] = grab
+            reading["normalized"] = flag
+            self.assertEqual(normalization_problems(reading, window), [],
+                             "%s is a self-consistent reading and the criterion is red => it pins one machine,"
+                             " not the fact" % where)
+        for where, grab, flag in (("grab == window", window, True),
+                                  ("grab > window", larger, False)):
+            reading = dict(answer)
+            reading["grab_width"], reading["grab_height"] = grab
+            reading["normalized"] = flag
+            self.assertTrue(normalization_problems(reading, window),
+                            "%s with normalized=%r is a contradiction and the criterion is green => it spins"
+                            " on nothing" % (where, flag))
 
     def test_the_picture_follows_the_window_at_that_moment(self):
         """同一个窗口的两个时刻：面板关掉之后，图里那片地方必须真的变了。"""

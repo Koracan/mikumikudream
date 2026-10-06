@@ -188,18 +188,35 @@ mmdm::SessionCommandResult capture_the_window(QWidget& window, const std::string
         return refused(why + "; nothing was done");
     }
     const long long bytes = static_cast<long long>(shot.bytes);
+    const std::string size = std::to_string(shot.width) + "x" + std::to_string(shot.height);
+    const std::string grab = std::to_string(shot.grab_width) + "x" + std::to_string(shot.grab_height);
     mmdm::SessionCommandResult result;
     result.exit_code = mmdm::exit_code_judged(true);
     //   path **原样**回显（相对路径就是相对路径）—— 与这一族里另外几条写文件的命令同一种形状。
+    //   屏幕的像素比（缩放的显示）上 grab() 交出来的比窗口自己的那一对大，这里**说出来**：
+    //   不然调用方分不清"这就是窗口自己那么大"与"抓到的像素被缩到了这么大"。
     result.text = "session.screenshot: the whole window in front of this session is written to " + path +
-                  " (" + std::to_string(bytes) + " bytes, sha256 " + shot.sha256.toStdString() + ", " +
-                  std::to_string(shot.width) + "x" + std::to_string(shot.height) + ")";
+                  " (" + std::to_string(bytes) + " bytes, sha256 " + shot.sha256.toStdString() + ", " + size +
+                  (shot.normalized
+                       ? "; the pixels grab() handed over are " + grab +
+                             " and were resampled to this window's own size (normalized=true)"
+                       : "; the pixels grab() handed over are already this window's own size"
+                         " (normalized=false)") +
+                  ")";
     result.state_json = std::string("{\"surface\":") + json::quote(surface) +
                         ",\"has_window\":true,\"path\":" + json::quote(path) +
                         ",\"bytes\":" + json::integer(bytes) +
                         ",\"sha256\":" + json::quote(shot.sha256.toStdString()) +
+                        // 产品（PNG）自己的那一对 = 这一次抓取请求的那一对。
                         ",\"width\":" + json::integer(shot.width) +
-                        ",\"height\":" + json::integer(shot.height) + "}";
+                        ",\"height\":" + json::integer(shot.height) +
+                        // 取图那一刻窗口的几何（= 请求的那一对）。
+                        ",\"window_width\":" + json::integer(request.width) +
+                        ",\"window_height\":" + json::integer(request.height) +
+                        // grab() 交出来的**原生**像素，与"它有没有被归一化"这一格。
+                        ",\"grab_width\":" + json::integer(shot.grab_width) +
+                        ",\"grab_height\":" + json::integer(shot.grab_height) +
+                        ",\"normalized\":" + (shot.normalized ? "true" : "false") + "}";
     return result;
 }
 

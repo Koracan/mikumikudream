@@ -32,6 +32,11 @@ struct ScreenshotOutcome {
     QString sha256;
     int width = 0;         // 写出去的那张图自己的尺寸
     int height = 0;
+    //   归一化这件事是**说出来**的，不是静默的：grab() 交出来的那一对原生像素，与"它被缩到
+    //   请求的那一对"这个事实。两者相等 = 一个像素都没动过。
+    int grab_width = 0;
+    int grab_height = 0;
+    bool normalized = false;
 };
 
 bool parse_screenshot_size(const QString& text, int* width, int* height, QString* failure);
