@@ -598,10 +598,19 @@ PACKAGE_STAGE_CONSUMERS = {
 TIER_FAST = "fast"
 TIER_FULL = "full"
 
-#: 「怎么跑到全量档」那一句里印的命令：**推荐用法**（文档与 AGENTS.md 里就是这一条），
-#: 不是裸的 python 绝对路径。只有一处来源，判据钉的是它里面那个 `--tier full`。
+#: 「怎么跑到它」那一句里的命令（**唯一一份**；文档与判据引用的就是这几条）。
+FAST_TIER_HINT = "mise run test"
 FULL_TIER_HINT = "mise run test --tier full"
-TIERS = (TIER_FAST, TIER_FULL)
+
+#: 档的**声明**（唯一一份）。顺序 = 射程自报的顺序（fast → full → self-test）。
+#: 每一项 = (档名, 这一档**额外**收集的移出表（表对象本身，不是表名字符串）, 跑到它的命令)。
+#: 「不属于任何一张具名表里的模块」是每一档都收集的那些（快档只收集它们）。
+#: 每一项写成**一行完整字面量**：假仓库夹具往这张表里插一个假档就靠替换这一整行（见判据）。
+TIER_SCOPE = (
+    (TIER_FAST, (), FAST_TIER_HINT),
+    (TIER_FULL, (FULL_TIER_ONLY,), FULL_TIER_HINT),
+)
+TIERS = tuple(name for name, _tables, _hint in TIER_SCOPE)
 
 DEFAULT_JOBS_CAP = 8
 WORKER_TIMEOUT_ENV = "MMDM_TEST_WORKER_TIMEOUT"
@@ -788,14 +797,58 @@ def module_names(pattern):
 
 
 def tier_modules(pattern, tier):
+    """这一档收集哪些模块：不属于任何一张具名表里的那些，**并上**这一档自己那几张移出表。
+
+    「不属于任何一张具名表里的模块」是每一档都收集的那些（快档只收集它们）；全量档
+    （以及往后的每一档）再并上自己点名移出的那几张表。
+    """
     names = module_names(pattern)
-    if tier == TIER_FAST:
-        return [name for name in names if name not in FULL_TIER_ONLY]
-    return names
+    named = set()
+    for _name, tables, _hint in TIER_SCOPE:
+        for table in tables:
+            named.update(table)
+    extra = set()
+    for name, tables, _hint in TIER_SCOPE:
+        if name == tier:
+            for table in tables:
+                extra.update(table)
+            break
+    return [name for name in names if name not in named or name in extra]
 
 
-def full_tier_modules(pattern):
-    return [name for name in module_names(pattern) if name in FULL_TIER_ONLY]
+def uncollected_buckets(pattern, tier):
+    """-> [(档名, [模块名...], 命令)]：排在 tier 之后的档里、本次没收集到的那些模块。
+
+    桶 = 那个档收集的（按 pattern 过滤）减去本次收集的（按 pattern 过滤）；空桶不进结果
+    （它不是一句空话）。顺序 = TIER_SCOPE 的顺序，也就是射程自报的顺序。
+    """
+    collected = set(tier_modules(pattern, tier))
+    buckets = []
+    seen = False
+    for name, _tables, hint in TIER_SCOPE:
+        if name == tier:
+            seen = True
+            continue
+        if not seen:
+            continue
+        bucket = [module for module in tier_modules(pattern, name) if module not in collected]
+        if bucket:
+            buckets.append((name, bucket, hint))
+    return buckets
+
+
+def buckets_text(pattern, tier, counts, with_modules=False):
+    """桶句的拼字符串**只有一处**（三个使用点都读它，不再各自硬编码档名）。
+
+    用例数由调用点用 count_worker() 数好交进来（今天的 hidden_cases 就是这么来的）——
+    三个使用点各数一遍就一定会漂。
+    """
+    parts = []
+    for name, modules, hint in uncollected_buckets(pattern, tier):
+        where = " (modules: %s)" % ", ".join(modules) if with_modules and modules else ""
+        cases = sum(counts.get(module) or 0 for module in modules)
+        parts.append("%s tier %s%s (run them with: %s)" % (name, case_count(cases), where, hint))
+    return "; ".join(parts)
 
 
 def module_suite(name):
@@ -2154,33 +2207,38 @@ def case_count(n):
     return "1 case" if n == 1 else "%d cases" % n
 
 
-def not_run_text(entries, order, hidden_cases, hidden_modules, prestage_why, with_modules=False):
-    where = " (modules: %s)" % ", ".join(hidden_modules) if with_modules and hidden_modules else ""
-    #   「怎么跑到它们」给的是**推荐用法**那条命令（mise run test --tier full）。
-    #   以前这里打的是裸的 python 绝对路径 + 脚本路径：既长又与文档里的推荐用法不符（用户 2026-10-05 指出），
-    #   但**这一句本身是契约**（快档必须自报射程 + 怎么跑到剩下的那部分），所以换命令、不删这一句。
-    text = "full tier %d cases%s (run them with: %s)" % (hidden_cases, where, FULL_TIER_HINT)
-    buckets = {}
+def not_run_text(entries, order, pattern, tier, counts, prestage_why, with_modules=False):
+    """未跑射程那一句：桶句 + foreign build + prestage 三段，用 "; " 串起来。
+
+    桶句来自 buckets_text()（三个使用点同源）；桶列表为空时**只有桶句消失** ——
+    foreign / prestage 两段照旧（那不是射程，是缺件与前置阶段的报告）。
+    「怎么跑到它们」给的是**推荐用法**那条命令（文档与判据引用的就是那几条）；
+    以前这里打的是裸的 python 绝对路径 + 脚本路径：既长又与文档里的推荐用法不符
+    （用户 2026-10-05 指出），但**这一句本身是契约**（快档必须自报射程 + 怎么跑到
+    剩下的那部分），所以换命令、不删这一句。
+    """
+    parts = [buckets_text(pattern, tier, counts, with_modules=with_modules)]
+    foreign = {}
     for name in order:
         entry = entries.get(name)
         if entry is None or entry["status"] != "foreign":
             continue
         for hit in entry["hits"]:
-            bucket = buckets.setdefault(os.path.basename(hit), {"cases": 0, "modules": []})
+            bucket = foreign.setdefault(os.path.basename(hit), {"cases": 0, "modules": []})
             bucket["cases"] += max(1, len(entry["cases"]))
             bucket["modules"].append(name)
-    if buckets:
-        parts = []
-        for binary in sorted(buckets):
-            bucket = buckets[binary]
-            parts.append("%s is not a target of this configuration => not run %s (%s); rebuild: mise run build"
-                         % (binary, case_count(bucket["cases"]), ", ".join(sorted(bucket["modules"]))))
-        text += "; foreign build " + ", ".join(parts)
+    if foreign:
+        hits = []
+        for binary in sorted(foreign):
+            bucket = foreign[binary]
+            hits.append("%s is not a target of this configuration => not run %s (%s); rebuild: mise run build"
+                        % (binary, case_count(bucket["cases"]), ", ".join(sorted(bucket["modules"]))))
+        parts.append("foreign build " + ", ".join(hits))
     else:
-        text += "; foreign build 0 cases"
+        parts.append("foreign build 0 cases")
     if prestage_why:
-        text += "; prestage not run (%s)" % flat_reason(prestage_why)
-    return text
+        parts.append("prestage not run (%s)" % flat_reason(prestage_why))
+    return "; ".join(part for part in parts if part)
 
 
 def build_header(args, mmdm, stale_reason, jobs, actual_jobs, collected, not_run_header, prestage):
@@ -2251,11 +2309,10 @@ def list_main(args):
         print("[FAIL] the --list count and countTestCases() disagree: listed %d lines, countTestCases()=%d"
               % (len(names), total), file=sys.stderr)
         return 2
-    if args.tier == TIER_FAST:
-        hidden = full_tier_modules(args.pattern)
-        print("[INFO] %d more modules belong to the full tier (not collected this time): %s;"
+    for name, bucket, hint in uncollected_buckets(args.pattern, args.tier):
+        print("[INFO] %d more modules belong to the %s tier (not collected this time): %s;"
               " run them with: %s"
-              % (len(hidden), ", ".join(hidden) or "(the registry is empty)", FULL_TIER_HINT))
+              % (len(bucket), name, ", ".join(bucket) or "(the registry is empty)", hint))
     return 0
 
 
@@ -2500,8 +2557,17 @@ def main(argv=None):
 
 
 def whole_run(args):
-    problems = (registry_problems(FULL_TIER_ONLY) + registry_problems(PACKAGE_STAGE_CONSUMERS)
-                + cold_start_budget_problems())
+    #   登记表判据跟着 TIER_SCOPE 走：表里出现过的每一张**不重复**的表都跑一次，
+    #   FULL_TIER_ONLY 于是被自动覆盖；票 02 往表里加东西时也自动进判据。
+    problems = []
+    seen_tables = []
+    for _name, tables, _hint in TIER_SCOPE:
+        for table in tables:
+            if all(table is not seen for seen in seen_tables):
+                seen_tables.append(table)
+                problems.extend(registry_problems(table))
+    problems.extend(registry_problems(PACKAGE_STAGE_CONSUMERS))
+    problems.extend(cold_start_budget_problems())
     if problems:
         for problem in problems:
             print("[FAIL] the registry is broken: %s" % problem, file=sys.stderr)
@@ -2546,14 +2612,13 @@ def whole_run(args):
     jobs = default_jobs() if args.jobs is None else args.jobs
     actual_jobs = max(1, min(jobs, len(items) or 1))
 
-    hidden = full_tier_modules(args.pattern) if args.tier == TIER_FAST else []
-    hidden_counts, hidden_error = ({}, None) if not hidden else count_worker(hidden)
-    hidden_cases = sum(count for count in hidden_counts.values() if count)
+    buckets = uncollected_buckets(args.pattern, args.tier)
+    bucket_counts, _bucket_error = ({}, None) if not buckets else count_worker(
+        [module for _name, modules, _hint in buckets for module in modules])
 
     prestage = pre_stage(plan)
     if prestage.get("fatal"):
-        return short_circuit(args, mmdm, stale_reason, prestage, plan, jobs, actual_jobs,
-                             hidden)
+        return short_circuit(args, mmdm, stale_reason, prestage, plan, jobs, actual_jobs)
 
     started = time.time()
     tmp_dir = tempfile.mkdtemp(prefix="mmdm-run-all-")
@@ -2569,8 +2634,8 @@ def whole_run(args):
     counts = summarise(entries, order)
     collected = sum(len(entries[name]["cases"]) for name in order if name in entries)
     prestage_why = None if prestage.get("ran") else prestage.get("why")
-    not_run = not_run_text(entries, order, hidden_cases, hidden, prestage_why)
-    not_run_header = not_run_text(entries, order, hidden_cases, hidden, prestage_why,
+    not_run = not_run_text(entries, order, args.pattern, args.tier, bucket_counts, prestage_why)
+    not_run_header = not_run_text(entries, order, args.pattern, args.tier, bucket_counts, prestage_why,
                                   with_modules=True)
     path = result_path(args.tier, jobs)
     header = build_header(args, mmdm, stale_reason, jobs, actual_jobs,
@@ -2672,7 +2737,7 @@ def summarise(entries, order):
     return counts
 
 
-def short_circuit(args, mmdm, stale_reason, prestage, plan, jobs, actual_jobs, hidden):
+def short_circuit(args, mmdm, stale_reason, prestage, plan, jobs, actual_jobs):
     print("[FAIL] the shared packaging prestage failed (rc=%s): short-circuiting the whole run, not a single module ran"
           % prestage.get("rc"), file=sys.stderr)
     print("[FAIL] the stage command is: %s" % prestage.get("command"), file=sys.stderr)

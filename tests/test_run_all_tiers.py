@@ -19,6 +19,14 @@ HEAVY_ENTRY = ("FULL_TIER_ONLY = {}", 'FULL_TIER_ONLY = {\n'
                '    "test_zzz_heavy": "a heavy module in the fixture: it has to be named as moved out of the fast tier",\n}')
 
 
+#: 假档注入：把 TIER_FULL 那一整行换成它自己 + 一条假档行（假仓库夹具往 TIER_SCOPE 里插一个假档
+#: 就靠替换这一整行）。假档行形如判据钉的那样：一张具名表 + 一条命令。
+FAKE_TIER_ENTRY = ("    (TIER_FULL, (FULL_TIER_ONLY,), FULL_TIER_HINT),",
+                   "    (TIER_FULL, (FULL_TIER_ONLY,), FULL_TIER_HINT),\n"
+                   "    ('fake', ({'test_zzz_fake': 'the fixture put it in a fake tier'},),"
+                   " 'mise run test --tier fake'),")
+
+
 class FastTierIsACollectionLayerTest(unittest.TestCase):
     def test_a_heavy_module_is_not_collected_in_the_fast_tier_and_is_reported(self):
         repo = harness.make_repo("tier-fast", {
@@ -47,8 +55,75 @@ class FastTierIsACollectionLayerTest(unittest.TestCase):
         body = harness.result_body(proc)
         self.assertIn("test_zzz_heavy", harness.section_names(body))
         self.assertIn("passed 5", harness.result_line(proc))
-        self.assertIn("not run full tier 0 cases", harness.result_line(proc))
+        #   旧断言钉的是噪声：全量档跑今天会印一句退化的 "full tier 0 cases"（hidden 硬编码成空的产物，
+        #   不是信息）。泛化之后桶列表为空 ⇒ 那句整体不出现，剩下 foreign / prestage 两段照旧。
+        self.assertNotIn("full tier 0 cases", harness.result_line(proc))
+        self.assertRegex(harness.result_line(proc), r"not run foreign build 0 cases; prestage not run ")
         self.assertRegex(body, r"(?m)^tier = full$")
+
+
+class NotRunBucketsComeFromOneListTest(unittest.TestCase):
+    """未跑射程的三个使用点读的是同一份桶列表（TIER_SCOPE），不再各自硬编码档名。"""
+
+    def test_an_injected_tier_shows_up_in_all_three_places_after_the_full_tier(self):
+        repo = harness.make_repo("tier-fake", {
+            "test_aaa_light.py": harness.trivial_module(cases=2),
+            "test_zzz_heavy.py": harness.trivial_module(cases=3),
+            "test_zzz_fake.py": harness.trivial_module(cases=2),
+        }, edits=[HEAVY_ENTRY, FAKE_TIER_ENTRY])
+        proc = harness.run(repo)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        line = harness.result_line(proc)
+        #   [RESULT] 从句：full 那句在前、fake 那句在后（顺序 = TIER_SCOPE 的顺序，用 index 比，不靠人眼看）。
+        self.assertIn("full tier 3 cases (run them with: mise run test --tier full)", line)
+        self.assertIn("fake tier 2 cases (run them with: mise run test --tier fake)", line)
+        self.assertLess(line.index("full tier 3 cases"), line.index("fake tier 2 cases"),
+                        "the buckets are reported in the declared order: fast -> full -> ...")
+        #   头部 not-run 键：同一份列表、带模块名的那一版。
+        body = harness.result_body(proc)
+        self.assertRegex(body, r"(?m)^not-run = full tier 3 cases \(modules: test_zzz_heavy\)"
+                         r" \(run them with: mise run test --tier full\); "
+                         r"fake tier 2 cases \(modules: test_zzz_fake\) \(run them with: mise run test --tier fake\)")
+        #   --list 的 [INFO] 行：同一份列表，逐桶一行，顺序同样在 full 之后。
+        listing = harness.run(repo, "--list")
+        self.assertEqual(listing.returncode, 0, listing.stdout + listing.stderr)
+        self.assertIn("[INFO] 1 more modules belong to the full tier (not collected this time): test_zzz_heavy;"
+                      " run them with: mise run test --tier full", listing.stdout)
+        self.assertIn("[INFO] 1 more modules belong to the fake tier (not collected this time): test_zzz_fake;"
+                      " run them with: mise run test --tier fake", listing.stdout)
+        self.assertLess(listing.stdout.index("the full tier"), listing.stdout.index("the fake tier"),
+                        "the --list buckets are reported in the declared order too")
+
+    def test_without_the_injected_tier_the_bucket_is_gone(self):
+        """反证：同一份仓库、不带那条假档行 ⇒ fake 那句在三处都不出现。"""
+        repo = harness.make_repo("tier-fake-absent", {
+            "test_aaa_light.py": harness.trivial_module(cases=2),
+            "test_zzz_heavy.py": harness.trivial_module(cases=3),
+            "test_zzz_fake.py": harness.trivial_module(cases=2),
+        }, edits=[HEAVY_ENTRY])
+        proc = harness.run(repo)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertNotIn("fake tier", harness.result_line(proc))
+        self.assertNotIn("fake tier", harness.result_body(proc))
+        listing = harness.run(repo, "--list")
+        self.assertEqual(listing.returncode, 0, listing.stdout + listing.stderr)
+        self.assertNotIn("fake tier", listing.stdout)
+
+    def test_with_no_declared_tier_beyond_the_run_the_bucket_sentence_is_gone(self):
+        """桶列表为空时三处都不出现（同一条规则，不是三个特例）；foreign / prestage 两段照旧。"""
+        repo = harness.make_repo("tier-empty", {
+            "test_aaa_light.py": harness.trivial_module(cases=2),
+        })
+        proc = harness.run(repo)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        line = harness.result_line(proc)
+        self.assertRegex(line, r"not run foreign build 0 cases; prestage not run ",
+                         "with no declared tier beyond the run itself there is no bucket sentence")
+        body = harness.result_body(proc)
+        self.assertRegex(body, r"(?m)^not-run = foreign build 0 cases; prestage not run ")
+        listing = harness.run(repo, "--list")
+        self.assertEqual(listing.returncode, 0, listing.stdout + listing.stderr)
+        self.assertNotIn("more modules belong to", listing.stdout)
 
 
 class RegistryMustBeRealTest(unittest.TestCase):

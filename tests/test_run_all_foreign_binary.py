@@ -45,7 +45,9 @@ class ForeignBinaryTest(unittest.TestCase):
         self.assertIn("is not a target of this build graph", proc.stderr)
         self.assertIn("does not take part in the staleness verdict", proc.stderr)
         line = harness.result_line(proc)
-        self.assertIn("not run full tier 0 cases", line)
+        #   旧断言钉的是噪声：「not run full tier 0 cases」是 hidden 硬编码成空的产物，不是信息。
+        #   泛化之后桶列表为空 ⇒ 桶句整体不出现；这一行真正要判的是 foreign 那半，照旧断言。
+        self.assertNotIn("full tier 0 cases", line)
         self.assertIn("mmdm_gui.exe is not a target of this configuration", line)
         self.assertIn("not run 1 case (test_aaa_window)", line)
         self.assertIn('rebuild: mise run build', line)
