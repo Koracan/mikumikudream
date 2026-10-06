@@ -16,6 +16,13 @@ import verify_python_pin as pin  # noqa: E402
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 TMP = os.path.join(ROOT, "build", "test-tmp", "python-home")
+#: 这轮跑里 `<前缀>/Lib` 的**唯一一份**物理拷贝。八条用例里六条各造一份"最小运行时"，而
+#: `Lib/` 是**一条不可变的树**（本模块里没有任何一条用例写过它，见 stage_runtime 的注释），
+#: 所以它只搬一遍；每条用例的 `runtime/Lib` 改为一条指向它的**目录联接**（junction），不是拷贝。
+#: 它住在 TMP **外面**：setUpClass 只删 TMP，于是"上一轮留下的东西"从 6 棵物理树变成 6 条联接
+#: （联接本体 0 字节），共享那棵由 stage_shared_lib 连同前缀一起删掉重来。
+SHARED_LIB_ROOT = os.path.join(ROOT, "build", "test-tmp", "python-home-shared")
+SHARED_LIB = os.path.join(SHARED_LIB_ROOT, "Lib")
 RUNTIME_ENV = "MMDM_PYTHON_RUNTIME"
 
 
@@ -99,13 +106,79 @@ def missing_reason(lines):
             "the pinned series is in tools/verify_python_pin.py (= %s).") % (sys.executable, RUNTIME_ENV, pin.PIN_SERIES)
 
 
-def stage_runtime(dest, source, make_pth=True):
+def junction(link, target):
+    """在 `link` 上建一条指向 `target` 的**目录联接**（junction），返回 mklink 自己的输出。
+
+    为什么是联接不是符号链接：符号链接要 SeCreateSymbolicLinkPrivilege（管理员或开发者模式），
+    目录联接不要 —— 普通账号就能建。硬链接也不行：文件不能跨卷（开发前缀在 C:、暂存目录在 D:）。
+    联接对本仓的 `directory_exists`/`file_exists`（`GetFileAttributesW`，顺着重解析点解析过去）与
+    对 CPython 都完全透明：它看起来就是一个普通目录。
+
+    幂等：`link` 已经是指向 `target` 的那条联接就当无事发生；**别的东西**占着 `link` 就点名报错
+    —— 绝不落上去，也绝不替调用方把它删掉重来（`stage()` 先 `shutil.rmtree(root)` 再 `makedirs`，
+    这个顺序保持不变，所以正常路径上 `link` 一定是不存在的）。
+    """
+    if not os.path.isdir(target):
+        raise AssertionError("mklink /J: the target is not a directory: %s" % target)
+    if os.path.lexists(link):
+        if os.path.realpath(link) == os.path.realpath(target):
+            return "already a junction to %s" % target
+        raise AssertionError("mklink /J: refusing to drop a junction onto something that is already there: %s" % link)
+    proc = subprocess.run([os.environ.get("COMSPEC", "cmd.exe"), "/d", "/c", "mklink", "/J", link, target],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if proc.returncode != 0:
+        raise AssertionError("mklink /J failed: rc=%d, %s -> %s\n%s"
+                             % (proc.returncode, link, target, proc.stdout + proc.stderr))
+    if os.path.realpath(link) != os.path.realpath(target):
+        raise AssertionError("mklink /J said rc=0 but %s does not resolve to %s" % (link, target))
+    return proc.stdout.strip()
+
+
+def stage_shared_lib(source):
+    """把 `<source>/Lib` 搬成**这轮跑唯一的那棵**共享树，返回它的路径。
+
+    每轮跑都重来一遍（整棵先删再搬），不跨轮复用：前缀换过的那一轮拿到的一定是**那份**前缀的树，
+    不可能是上一轮的残留。省掉的那五遍是纯冗余（这条树按约定没人写），这一遍不是。
+    """
+    shutil.rmtree(SHARED_LIB_ROOT, ignore_errors=True)
+    os.makedirs(SHARED_LIB_ROOT, exist_ok=True)
+    shutil.copytree(os.path.join(source, "Lib"), SHARED_LIB)
+    return SHARED_LIB
+
+
+def shared_lib():
+    """这轮跑里已经 stage 好的那棵共享树。`setUpClass` 在任何一条用例跑之前一定先 stage 过一遍。"""
+    if not os.path.isdir(SHARED_LIB):
+        raise AssertionError(
+            "the shared Lib tree is not there: %s\n"
+            "setUpClass stages it (stage_shared_lib) before any case runs; anything that stages a runtime "
+            "outside that fixture has to call stage_shared_lib itself." % SHARED_LIB)
+    return SHARED_LIB
+
+
+def stage_runtime(dest, source, make_pth=True, private_lib=False):
+    """造一份"最小运行时"。`._pth` 的命名与内容一个字没动，只改了 `Lib/` 从哪来。
+
+    `Lib/` 默认**不再拷贝**：它是一条指向这轮跑那棵共享树的**目录联接**。载重前提（动手前复核过）：
+    这个模块里 `Lib` 只出现在三处 —— 探测候选前缀（`find_runtime` 的 `os.path.isdir(.../Lib)`）、
+    这里建联接、以及 `._pth` 里那行 `Lib\n` 的**内容**（写的是 `._pth` 这个文件，不是 `Lib/`）。
+    八条用例对 staged 树的写只有三处，全在 `runtime/` 顶层或 `root/` 下：改 `._pth` 的内容、
+    改 `._pth` / `python314*` 的**名字**、把整个 `runtime/` 删掉重建。`runtime/Lib/` 里一个字节都没写。
+
+    `private_lib=True` 是**"自己拷一份"的出口**：将来哪条用例要**写** `Lib`，就走这一条
+    （`self.stage(name, private_lib=True)`，见 `PythonHomeIsRelativeToTheExeTest.stage`）。共享那棵
+    按约定是只读的 —— 顺着联接写进去，另外五条用例会看见。
+    """
     os.makedirs(dest, exist_ok=True)
     dll = library_dll(source)
     assert dll, "the source prefix has no python3XX.dll: %s" % source
     shutil.copyfile(os.path.join(source, "python.exe"), os.path.join(dest, "python.exe"))
     shutil.copyfile(os.path.join(source, dll), os.path.join(dest, dll))
-    shutil.copytree(os.path.join(source, "Lib"), os.path.join(dest, "Lib"))
+    lib = os.path.join(dest, "Lib")
+    if private_lib:
+        shutil.copytree(os.path.join(source, "Lib"), lib)
+    else:
+        junction(lib, shared_lib())
     pth = dll.replace(".dll", "._pth")
     if make_pth and not os.path.isfile(os.path.join(dest, pth)):
         with open(os.path.join(dest, pth), "w", encoding="utf-8", newline="\n") as handle:
@@ -125,13 +198,19 @@ class PythonHomeIsRelativeToTheExeTest(unittest.TestCase):
             raise unittest.SkipTest(missing_reason(cls.lines))
         shutil.rmtree(TMP, ignore_errors=True)
         os.makedirs(TMP, exist_ok=True)
+        # 这轮跑唯一的一次 `copytree(<前缀>/Lib)`：下面每条用例的 `runtime/Lib` 都是指向它的联接。
+        stage_shared_lib(cls.source)
 
     def setUp(self):
         if self.explicit and self.source is None:
             self.fail("$%s points at an incomplete CPython prefix => red (it does not fall back to the automatic candidates):\n%s"
                       % (RUNTIME_ENV, "\n".join(self.lines)))
 
-    def stage(self, name):
+    def stage(self, name, private_lib=False):
+        """造一条用例的现场。`private_lib=True` ⇒ `runtime/Lib` 是一份**自己的**物理拷贝，
+
+        而不是指向共享那棵的联接：**要写 `Lib` 的用例走这一条**（今天六条都不需要，所以默认联接）。
+        """
         root = os.path.join(TMP, name)
         shutil.rmtree(root, ignore_errors=True)
         os.makedirs(root)
@@ -140,7 +219,7 @@ class PythonHomeIsRelativeToTheExeTest(unittest.TestCase):
             if low.startswith("python3") and low.endswith(".dll"):
                 shutil.copyfile(os.path.join(os.path.dirname(MMDM), item), os.path.join(root, item))
         shutil.copyfile(MMDM, os.path.join(root, "mmdm.exe"))
-        stage_runtime(os.path.join(root, "python"), self.source)
+        stage_runtime(os.path.join(root, "python"), self.source, private_lib=private_lib)
         return root
 
 
