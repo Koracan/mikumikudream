@@ -6,6 +6,7 @@
 #include "gui/session_executor.h"
 #include "gui/shell.h"
 #include "gui/timeline.h"
+#include "gui/undo.h"         // EditGesture：改编辑数据的算子在**一个事务**里跑（撤销栈只在事务里收）
 #include "core/app_paths.h"   // file_exists()：偏好开关那份文件在不在
 #include "io/json_writer.h"
 #include "operators/registry.h"
@@ -29,6 +30,7 @@
 #include <deque>
 #include <fstream>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -82,6 +84,33 @@ std::string trim(const std::string& text)
     return text.substr(begin, end - begin);
 }
 
+//   把一段人话按宽度折成几行：帮助那一段有一条**行宽**判据，而这里折的是声明表里的那几句
+//   （数据，长度不受这一段控制），所以折行是渲染这一侧的事。
+std::vector<std::string> wrap_lines(const std::string& text, std::size_t width)
+{
+    std::vector<std::string> lines;
+    std::string line;
+    std::size_t begin = 0;
+    for (;;) {
+        const std::size_t space = text.find(' ', begin);
+        const std::string word =
+            text.substr(begin, space == std::string::npos ? std::string::npos : space - begin);
+        if (!word.empty()) {
+            if (!line.empty() && line.size() + 1 + word.size() > width) {
+                lines.push_back(line);
+                line.clear();
+            }
+            if (!line.empty()) line += " ";
+            line += word;
+        }
+        if (space == std::string::npos) break;
+        begin = space + 1;
+    }
+    if (!line.empty()) lines.push_back(line);
+    if (lines.empty()) lines.push_back(std::string());
+    return lines;
+}
+
 std::string declared_field_names(const std::vector<ControlPortField>& fields)
 {
     std::string out;
@@ -117,13 +146,38 @@ long long now_ms()
     return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
 }
 
+//   响应里那个 pid 与端口文件、启动那一行报的是同一个数（同一个进程，同一个 GetCurrentProcessId()）。
+long long process_id()
+{
+    return static_cast<long long>(GetCurrentProcessId());
+}
+
+//   这个算子自己声明它改不改编辑数据：问的是注册表那**唯一**一份声明（mmdm --api-json 报的就是
+//   它），所以这里不另建名单 —— 事务开不开、要不要重算，跟着声明走。
+bool declares_edit_writes(const std::string& name)
+{
+    const mmdm::Operator* declaration = mmdm::Registry::instance().find(name);
+    return declaration != nullptr && declaration->writes_edit_data;
+}
+
+//   「谁的」= 对端地址：这个端口**没有鉴权**，所以一条请求的身份只能是它那条连接（序号 + 地址）。
+//   kill 点名它杀掉的那一条时要说出这一格。
+std::string peer_name(const sockaddr_in& peer)
+{
+    char host[64] = {0};
+    if (::inet_ntop(AF_INET, &peer.sin_addr, host, sizeof(host)) == nullptr) {
+        std::snprintf(host, sizeof(host), "(unreadable address)");
+    }
+    return std::string(host) + ":" + std::to_string(ntohs(peer.sin_port));
+}
+
 // ============================ 声明表 ============================
 
 const std::vector<ControlPortField>& request_fields()
 {
     //   请求字段就是**协议的全部词汇**：出现表外的字段一律点名拒绝（不静默忽略）。
     static const std::vector<ControlPortField> kFields = {
-        {"op", true, "which request this is: status / run_operator / run_script"},
+        {"op", true, "which request this is: status / run_operator / run_script / kill"},
         {"operator", false, "run_operator: the operator name, the registry's (not an entry's)"},
         {"params", false, "run_operator: its parameters, named without the -- prefix; "
                          "an undeclared one is refused by the operator's own parameter table"},
@@ -147,7 +201,8 @@ const std::vector<ControlPortField>& response_fields()
         {"refused", false, "it was refused: nothing was done"},
         {"exit_code", false, "the one exit-code mapping (0 judged yes / 1 judged no / 2 refused)"},
         {"status", false, "the status bits, reserved for deferred completion (see status fields)"},
-        {"duration_ms", false, "how long this run took on the window's thread"},
+        {"duration_ms", false, "how long this run took: on the window's thread, or on the wire "
+                               "thread when a control-class request answered it"},
         {"text", false, "what this run printed: the operator's log lines, or the script's output"},
         {"traceback", false, "the Python traceback, when the script itself raised"},
         {"log", false, "the operator's log lines, one array element each"},
@@ -159,6 +214,8 @@ const std::vector<ControlPortField>& response_fields()
                          "window was busy' is a reading and not a sentence"},
         {"limits", false, "the three limits in force right now"},
         {"port", false, "the port number (also on the status bar, on stdout and in the port file)"},
+        {"pid", false, "the process id of the window that owns this port (the same number the port "
+                       "file and the startup line already report)"},
         {"address", false, "the address this port is bound to"},
         {"authentication", false, "always none: this port has no authentication at all"},
     };
@@ -183,6 +240,53 @@ const std::vector<ControlPortField>& limit_fields()
         {"max_request_bytes", true, "a request larger than this is refused by name"},
         {"client_timeout_ms", true, "how long a connected client has to deliver its whole request"},
         {"send_timeout_ms", true, "how long a response has to go out before the connection is dropped"},
+    };
+    return kFields;
+}
+
+// ============================ 控制类请求 ============================
+//
+//   答案**不依赖窗口线程**的那一类（kill 是第一条）：它们由端口线程直接答，所以窗口线程被一段
+//   不合作的脚本卡住时还答得出来 —— 这就是这一类存在的全部理由。这张表是那条分界线**唯一**的
+//   写法：哪几条、收什么、以及为什么它必须在这一类里。帮助渲染它，判据也读它。
+
+const std::vector<ControlPortControlRequest>& control_requests()
+{
+    static const std::vector<ControlPortControlRequest> kRequests = {
+        {"kill", "",
+         "kill the request that is running and clear the queue that is waiting for the window",
+         "it has to answer while the window's thread is stuck: queued behind the very thing it is "
+         "supposed to kill, it would be the same as not doing it at all"},
+    };
+    return kRequests;
+}
+
+//   控制类回答**不带**的那几格：会话读数（只能在窗口线程上现取）与「窗口线程真的跑过东西」才有
+//   的那几格。它们在这条路上是"没有"—— 不在响应里（不是 null，更不是上一次的旧值）。
+const std::vector<ControlPortField>& control_absent_fields()
+{
+    static const std::vector<ControlPortField> kFields = {
+        {"state", false, "the session state read now: a control-class answer never reads the "
+                         "session, so it carries none of it (absent, not a stale copy)"},
+        {"window", false, "the live window readings: same - nothing on the window's thread took part "
+                          "in this answer"},
+        {"log", false, "the session command log lines a run appended: nothing ran, so there are none"},
+        {"outputs", false, "the products a run wrote: nothing ran, so there are none"},
+        {"traceback", false, "the traceback of a script this very request raised: a control-class "
+                             "request runs no script"},
+    };
+    return kFields;
+}
+
+//   控制类回答**多出来**的那一块（control）：端口自己做了什么。它是**自证**的字据（端口自己的账，
+//   不是会话读数）—— 判据按它判「杀掉了哪一条、谁的、跑了多久、清掉了几条」，不判措辞。
+const std::vector<ControlPortField>& control_block_fields()
+{
+    static const std::vector<ControlPortField> kFields = {
+        {"killed", false, "the request this kill killed: op / connection / peer / running_ms; null "
+                          "when nothing was running (null is none, never the previous answer's value)"},
+        {"cleared", false, "how many queued requests this kill answered itself with a named refusal "
+                           "(nothing was done for them)"},
     };
     return kFields;
 }
@@ -212,6 +316,9 @@ const std::vector<ControlPortField>& control_port_request_fields() { return requ
 const std::vector<ControlPortField>& control_port_response_fields() { return response_fields(); }
 const std::vector<ControlPortField>& control_port_status_fields() { return status_fields(); }
 const std::vector<ControlPortField>& control_port_limit_fields() { return limit_fields(); }
+const std::vector<ControlPortControlRequest>& control_port_control_requests() { return control_requests(); }
+const std::vector<ControlPortField>& control_port_control_absent_fields() { return control_absent_fields(); }
+const std::vector<ControlPortField>& control_port_control_block_fields() { return control_block_fields(); }
 const std::vector<ControlPortNotice>& control_port_notices() { return notices(); }
 
 //   协议版本：线路那三条契约（一连接一请求、回完即关、只绑回环）都变了才该动它。这里动它是因为
@@ -288,6 +395,40 @@ std::string control_port_help_section()
     out += "  arrival order; while a modal dialog is up requests queue instead of being refused by name\n";
     out += "  the port number is on the status bar, on one stdout line and in " +
            std::string(control_port_published_file_name()) + " in the config directory\n";
+    //   执行那一侧的收尾：agent 的编辑与窗口里的编辑落在**同一条**撤销栈上，而且改完要重算。
+    //   这两件事是算子自己的声明决定的（谁改编辑数据写在注册表里），所以这里说的是行为，不是名单。
+    out += "  a run_operator request with context=invoke edits the session this window shows: one request is\n";
+    out += "  one undo step (the same stack the window's own edits go on), and the session is re-evaluated\n";
+    out += "  afterwards, so the viewport, the dumps and the bakes read the edit and not the bytes from before\n";
+    //   控制类请求那一段：哪几条、收什么、回答里少了哪几格、多出哪一块，以及 kill 的退出码与它
+    //   **固有的边界**。这一段是用户（与包内 README 的读者）读到的东西，所以边界如实写在这里，
+    //   不另开一份文档。
+    out += "  control-class requests (answered on the wire thread itself, so they still answer while\n";
+    out += "  the window's thread is busy; they carry no session readings at all):\n";
+    for (const ControlPortControlRequest& request : control_requests()) {
+        out += "    " + std::string(request.op) + ":" + std::string(" ") + request.summary + "\n";
+        out += "      it takes: " +
+               (std::string(request.takes).empty() ? std::string("nothing") : std::string(request.takes)) +
+               "\n";
+        out += "      why it is answered here, and not on the window's thread:\n";
+        for (const std::string& line : wrap_lines(request.why, 120)) out += "        " + line + "\n";
+    }
+    out += "  a control-class answer leaves these fields out (they are session or window readings, so\n";
+    out += "  there is nothing to report - and a stale copy of the last answer is not a reading):\n";
+    out += render(control_absent_fields());
+    out += "  it adds this block of its own instead, the facts about what this port itself did:\n";
+    out += render(control_block_fields());
+    out += "  ok is false whenever this answer's own verdict is no (exit code 1 or 2); exit_code is the\n";
+    out += "  one mapping: 0 = judged yes, 1 = judged no, 2 = refused and nothing was done.\n";
+    out += "  kill's exit codes: 0 = it killed the request that was running; 1 = it ran and the verdict\n";
+    out += "  is no (nothing was running); 2 = it was refused and nothing was done. Every request that\n";
+    out += "  was waiting in the queue gets its own named refusal (nothing was done for it), so nothing\n";
+    out += "  takes over the same work after a kill.\n";
+    out += "  kill's boundary, told as it is: the interrupt lands at a pure-Python bytecode boundary, so\n";
+    out += "  work that is blocked inside a C call (a long sleep, for example) cannot be killed - that\n";
+    out += "  is not a shortfall of this implementation, it is what this path can do. And nothing is\n";
+    out += "  ever interrupted because time passed: there is no execution budget, the exit is a person\n";
+    out += "  asking for it.\n";
     out += "  notices:\n";
     for (const ControlPortNotice& notice : notices()) {
         out += std::string("    ") + notice.id + ": " + notice.text + "\n";
@@ -704,6 +845,123 @@ std::string string_array_json(const std::vector<std::string>& lines)
     return out;
 }
 
+// ============================ 请求的点名与分类 ============================
+//
+//   端口线程在把一条请求交给窗口线程**之前**先把它认出来（它是哪条 op、在干什么），这样
+//   kill 才说得出它杀掉了哪一条（"哪条请求、谁的、跑了多久"里的前两格）。
+
+std::string first_line_of(const std::string& text, std::size_t limit)
+{
+    std::size_t begin = 0;
+    for (;;) {
+        const std::size_t end = text.find('\n', begin);
+        const std::string line =
+            trim(text.substr(begin, end == std::string::npos ? std::string::npos : end - begin));
+        if (!line.empty()) {
+            return line.size() > limit ? line.substr(0, limit) + "..." : line;
+        }
+        if (end == std::string::npos) return std::string();
+        begin = end + 1;
+    }
+}
+
+//   请求字段的声明检查：**两条路共用**（窗口线程那条与端口线程那条 —— 同一份表、同一句点名）。
+//   空 = 每个字段都认得；非空 = 那一句具名拒绝。
+std::string undeclared_field_refusal(const JsonValue& root)
+{
+    for (const auto& pair : root.members) {
+        bool declared = false;
+        for (const ControlPortField& field : request_fields()) {
+            declared = declared || field.name == pair.first;
+        }
+        if (declared) continue;
+        //   ★ 拼错的字段**点名拒绝**（本仓既有不变量：静默忽略一个不认识的名字，
+        //   会让人以为它生效了）
+        return "control_port: refusing: the request has no field named '" + pair.first +
+               "' (it declares: " + declared_field_names(request_fields()) +
+               "); an undeclared field would be silently ignored, so it is refused; nothing was done";
+    }
+    return std::string();
+}
+
+struct RequestName {
+    std::string op;        // 空 = 认不出来（窗口线程会自己具名拒绝它）
+    std::string summary;   // 一句人话：脚本的第一行 / 算子名 / 问状态
+};
+
+RequestName name_of(const std::string& text)
+{
+    RequestName name;
+    JsonValue root;
+    std::string problem;
+    JsonReader reader(text);
+    if (!reader.parse(&root, &problem) || root.kind != JsonValue::Kind::Object) return name;
+    const JsonValue* op = member_of(root, "op");
+    if (op == nullptr || op->kind != JsonValue::Kind::String) return name;
+    name.op = op->text;
+    if (name.op == "run_script") {
+        const JsonValue* code = member_of(root, "script");
+        const JsonValue* path = member_of(root, "script_path");
+        if (code != nullptr && code->kind == JsonValue::Kind::String) {
+            name.summary = "run_script: " + first_line_of(code->text, 60);
+        } else if (path != nullptr && path->kind == JsonValue::Kind::String) {
+            name.summary = "run_script: " + path->text;
+        } else {
+            name.summary = "run_script";
+        }
+    } else if (name.op == "run_operator") {
+        const JsonValue* which = member_of(root, "operator");
+        name.summary = which != nullptr && which->kind == JsonValue::Kind::String
+                           ? "run_operator: " + which->text
+                           : std::string("run_operator");
+    } else {
+        name.summary = name.op;
+    }
+    return name;
+}
+
+//   这一条是不是**控制类**请求（答案不依赖窗口线程）：是 ⇒ 报出它在声明表里的那个名字。
+bool is_control_request(const RequestName& name, std::string* op)
+{
+    if (name.op.empty()) return false;
+    for (const ControlPortControlRequest& request : control_requests()) {
+        if (name.op == request.op) {
+            *op = name.op;
+            return true;
+        }
+    }
+    return false;
+}
+
+//   这一条控制类请求收哪些字段（声明表写的那一串，逗号分隔；空 = 一个都不收）。
+bool control_request_takes(const std::string& op, const std::string& field)
+{
+    for (const ControlPortControlRequest& request : control_requests()) {
+        if (op != request.op) continue;
+        const std::string list = request.takes;
+        std::size_t begin = 0;
+        for (;;) {
+            const std::size_t comma = list.find(',', begin);
+            const std::string token =
+                trim(list.substr(begin, comma == std::string::npos ? std::string::npos : comma - begin));
+            if (!token.empty() && token == field) return true;
+            if (comma == std::string::npos) return false;
+            begin = comma + 1;
+        }
+    }
+    return false;
+}
+
+std::string control_request_takes_text(const std::string& op)
+{
+    for (const ControlPortControlRequest& request : control_requests()) {
+        if (op != request.op) continue;
+        const std::string takes = request.takes;
+        return takes.empty() ? std::string("no argument at all") : ("these fields: " + takes);
+    }
+    return "no argument at all";
+}
+
 // ============================ 响应 ============================
 
 struct PortOutcome {
@@ -759,6 +1017,11 @@ struct PortQueue {
     long long queued = 0;
     long long started = 0;
     long long answers = 0;
+    //   控制类请求（kill）由端口线程**自己**答：它们没有进过队列，所以它们既不算 answers
+    //   （那是窗口线程组装出来的），也不算 queued。这一格是「绕过队列」这件事的字据。
+    long long control_answers = 0;
+    //   被 kill 清掉的那些排队请求：每一条各回一句具名拒绝（什么都没做）。
+    long long cleared = 0;
     long long delivered = 0;
     long long undelivered = 0;
     long long depth = 0;
@@ -776,6 +1039,8 @@ std::string queue_json(const PortQueue& queue)
     out += "," + json::quote("queued") + ":" + json::integer(queue.queued);
     out += "," + json::quote("started") + ":" + json::integer(queue.started);
     out += "," + json::quote("answers") + ":" + json::integer(queue.answers);
+    out += "," + json::quote("control_answers") + ":" + json::integer(queue.control_answers);
+    out += "," + json::quote("cleared") + ":" + json::integer(queue.cleared);
     out += "," + json::quote("delivered") + ":" + json::integer(queue.delivered);
     out += "," + json::quote("undelivered") + ":" + json::integer(queue.undelivered);
     out += "," + json::quote("depth") + ":" + json::integer(queue.depth);
@@ -820,6 +1085,7 @@ std::string response_json(const MainWindow& window, const PortOutcome& outcome, 
     out += "," + json::quote("queue") + ":" + queue_json(queue);
     out += "," + json::quote("limits") + ":" + limits_json();
     out += "," + json::quote("port") + ":" + json::integer(port);
+    out += "," + json::quote("pid") + ":" + json::integer(process_id());
     out += "," + json::quote("address") + ":" + json::quote(control_port_loopback_address());
     out += "," + json::quote("authentication") + ":" + json::quote("none");
     out += "}";
@@ -838,6 +1104,62 @@ PortOutcome refusal_outcome(const std::string& op, const std::string& context, c
     return outcome;
 }
 
+// ============================ 控制类回答（端口线程上装配） ============================
+
+//   那一块自证的字据（响应里 control 那一格）：端口自己做了什么。killed 为 false ⇒ 那一格是
+//   **null** ——「没有」就是没有，不是上一次的旧值。
+struct ControlFacts {
+    bool killed = false;
+    std::string killed_op;                     // 杀掉的是哪一条请求（run_script / run_operator / …）
+    unsigned long long killed_connection = 0;  // 谁的：那条连接（这个端口没有鉴权，身份就是它）
+    std::string killed_peer;                   // 谁的：对端地址
+    long long killed_running_ms = 0;           // 它已经跑了多久
+    long long cleared = 0;                     // 清掉了几条排队的（每条各回一句具名拒绝）
+};
+
+//   控制类回答的装配：与 response_json 同一份信封，去掉的正是那几格会话读数（state / window /
+//   log / outputs / traceback）—— 它们在这条路上是"没有"，而且这条线程**取不到**它们，所以
+//   「不许是上一次的旧值」是结构上成立的，不是靠纪律守出来的。
+//
+//   ok 在这一族里就是**判定**：0 = judged yes，其余（1 判定否 / 2 被拒）都是 false。
+std::string control_response_json(const PortOutcome& outcome, long long duration_ms, const PortQueue& queue,
+                                  const ControlFacts& facts, int port)
+{
+    std::string out = "{";
+    out += json::quote("protocol") + ":" + json::quote(control_port_protocol());
+    out += "," + json::quote("op") + ":" + json::quote(outcome.op);
+    out += "," + json::quote("context") + ":" + json::quote(outcome.context);
+    out += "," + json::quote("ok") + ":" +
+           std::string(outcome.exit_code == 0 && !outcome.refused ? "true" : "false");
+    out += "," + json::quote("refused") + ":" + std::string(outcome.refused ? "true" : "false");
+    out += "," + json::quote("exit_code") + ":" + json::integer(outcome.exit_code);
+    out += "," + json::quote("status") + ":" + status_bits_json();
+    out += "," + json::quote("duration_ms") + ":" + json::integer(duration_ms);
+    out += "," + json::quote("text") + ":" + json::quote(outcome.text);
+    out += "," + json::quote("refusal") + ":" + json::quote(outcome.refusal);
+    out += "," + json::quote("control") + ":{" + json::quote("killed") + ":";
+    if (facts.killed) {
+        out += "{" + json::quote("op") + ":" + json::quote(facts.killed_op);
+        out += "," + json::quote("connection") + ":" +
+               json::integer(static_cast<long long>(facts.killed_connection));
+        out += "," + json::quote("peer") + ":" + json::quote(facts.killed_peer);
+        out += "," + json::quote("running_ms") + ":" + json::integer(facts.killed_running_ms);
+        out += "}";
+    } else {
+        out += "null";
+    }
+    out += "," + json::quote("cleared") + ":" + json::integer(facts.cleared);
+    out += "}";
+    out += "," + json::quote("queue") + ":" + queue_json(queue);
+    out += "," + json::quote("limits") + ":" + limits_json();
+    out += "," + json::quote("port") + ":" + json::integer(port);
+    out += "," + json::quote("pid") + ":" + json::integer(process_id());
+    out += "," + json::quote("address") + ":" + json::quote(control_port_loopback_address());
+    out += "," + json::quote("authentication") + ":" + json::quote("none");
+    out += "}";
+    return out;
+}
+
 // ============================ 线那一侧：连接 / 排队中的请求 / 交回去的答案 ============================
 //
 //   ★ 这三样就是两条线程之间**全部**的接口：窗口线程只看见 PendingRequest（值）与它要交回的
@@ -848,6 +1170,7 @@ PortOutcome refusal_outcome(const std::string& op, const std::string& context, c
 struct Client {
     SOCKET socket = INVALID_SOCKET;
     unsigned long long sequence = 0;   // 这条连接的那一条请求 / 答案的序号
+    std::string peer;                  // 对端地址：这个端口没有鉴权，「谁的」就是这条连接
     std::string incoming;
     std::string request;
     bool overflow = false;    // 请求超了上限：还在收（客户端要能把请求发完才读得到答复），但不再攒
@@ -867,13 +1190,27 @@ struct Client {
 //   （后者**什么都不执行**，只把那一句答出去）。
 struct PendingRequest {
     unsigned long long sequence = 0;   // 哪一条连接在等这个答案
+    std::string peer;                  // 从哪条连接来（kill 要点名「谁的」）
     std::string text;
     std::string refusal;
+    std::string op;                    // 端口线程读请求时认出它是什么（kill 点名要用）
+    std::string summary;               // 一句点名它在干什么的话（脚本第一行 / 算子名 / 问状态）
     long long read_ms = 0;             // 端口线程把它读完的那一刻
     long long read_polls = 0;          // 那一刻端口线程的 tick 计数
     long long started_ms = 0;          // 窗口线程把它取出来跑的那一刻（0 = 没跑过）
     long long started_polls = 0;
     bool modal_when_read = false;
+};
+
+//   窗口线程**此刻在跑哪一条**：kill 要点名它杀掉了什么（哪条请求、谁的、跑了多久）。
+//   串行队列至多一条在跑，所以这里只有一个位置 —— 不需要 job id。
+struct RunningRequest {
+    bool active = false;
+    unsigned long long sequence = 0;
+    std::string op;
+    std::string summary;
+    std::string peer;
+    long long started_ms = 0;
 };
 
 //   窗口线程 -> 端口线程的一条：组装好的响应（JSON + NUL）。
@@ -895,6 +1232,8 @@ struct PortCounters {
     long long polls_wire = 0;   // 端口线程的 tick 计数
     long long started = 0;      // 窗口线程开始跑的请求数
     long long answers = 0;      // 窗口线程组装出来的答案数（执行 + 不执行的具名拒绝）
+    long long control_answers = 0;  // 端口线程自己答的控制类请求数（它们**没有**进过队列）
+    long long cleared = 0;          // 被 kill 清掉、各回一句具名拒绝的排队请求数
     long long delivered = 0;    // 真的写到一条活着的连接上的答案数
     long long undelivered = 0;  // 连接已经不在了、没能写出去的答案数
 };
@@ -942,6 +1281,14 @@ struct BusyFlag {
     ~BusyFlag() { *flag = false; }
 };
 
+//   一段「解释器里**真的有一段 Python 在跑**」的旗标：进这一段置起来、出去放下（抛出去也放下）。
+//   端口线程读它，只在它为真时才发那一次解释器中断。
+struct ScriptRunningFlag {
+    std::atomic<bool>* flag;
+    explicit ScriptRunningFlag(std::atomic<bool>* target) : flag(target) { flag->store(true); }
+    ~ScriptRunningFlag() { flag->store(false); }
+};
+
 struct ControlPort::Impl {
     // ================= 窗口线程那一侧（执行与响应组装） =================
     MainWindow* window = nullptr;
@@ -951,6 +1298,13 @@ struct ControlPort::Impl {
     bool busy = false;              // 一条请求正在这个线程上跑（含它泵起来的嵌套事件循环）
     std::atomic<bool> modal{false}; // 「此刻有没有模态」：窗口线程写，端口线程读
     mmdm::BoneSelection selected;   // 借给这一次调用的选择（现读，不缓存）
+    //   解释器里此刻**真的有一段 Python 在跑**吗：窗口线程写，端口线程读。kill 只在它为真时发
+    //   那一次解释器中断 —— 否则那一次中断会落在**下一条**执行上（一次没人按过的打断变成静默
+    //   状态，正是本仓在别处反复拒绝的那种失败模式）。
+    std::atomic<bool> script_running{false};
+    //   可协作取消的长活那一个旗标的持有者（AppSession::request_export_cancel 是任何线程都可以
+    //   置的）：端口线程拿到的是这个**指针**，不是窗口对象 —— 端口线程不碰 MainWindow。
+    std::atomic<AppSession*> session_for_cancel{nullptr};
 
     // ================= 两条线程的交界 =================
     mutable std::mutex mutex;
@@ -963,6 +1317,7 @@ struct ControlPort::Impl {
     std::deque<PendingRequest> queue;      // 端口线程 -> 窗口线程：等着执行的
     std::deque<PendingRequest> refusals;   // 端口线程 -> 窗口线程：只答不执行的
     std::deque<FinishedAnswer> finished;   // 窗口线程 -> 端口线程
+    RunningRequest running;                // 窗口线程取件时置、答完清；端口线程读（kill 靠它点名）
     PortCounters counters;
     unsigned long long next_sequence = 1;  // 只由端口线程动
 
@@ -1030,6 +1385,8 @@ struct ControlPort::Impl {
         out.queued = counters.queued;
         out.started = counters.started;
         out.answers = counters.answers;
+        out.control_answers = counters.control_answers;
+        out.cleared = counters.cleared;
         out.delivered = counters.delivered;
         out.undelivered = counters.undelivered;
         out.depth = static_cast<long long>(queue.size());
@@ -1041,6 +1398,39 @@ struct ControlPort::Impl {
         out.waited_polls = started_polls - item.read_polls;
         out.modal_when_read = item.modal_when_read;
         return out;
+    }
+
+    //   端口线程自己答的那一条的一份读数：它**没有进过队列**，所以等的那两格是 0（不是"等了
+    //   一会儿"）——「绕过队列」因此是一个读数，不是一句自报的散文。
+    PortQueue wire_readings() const
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        PortQueue out;
+        out.polls = counters.polls_wire;
+        out.accepted = counters.accepted;
+        out.received = counters.received;
+        out.queued = counters.queued;
+        out.started = counters.started;
+        out.answers = counters.answers;
+        out.control_answers = counters.control_answers;
+        out.cleared = counters.cleared;
+        out.delivered = counters.delivered;
+        out.undelivered = counters.undelivered;
+        out.depth = static_cast<long long>(queue.size());
+        out.waited_ms = 0;
+        out.waited_polls = 0;
+        out.modal_when_read = modal.load();
+        return out;
+    }
+
+    //   被 kill 清掉的那一条的读数：它**等过**（那一段是真的，说 0 就是撒谎），只是没跑起来。
+    PortQueue killed_wait_readings(const PendingRequest& queued) const
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        PendingRequest as_if = queued;
+        as_if.started_ms = now_ms();
+        as_if.started_polls = counters.polls_wire;
+        return readings_of(as_if);
     }
 
     //   一条答案的出口（**唯一**组装响应的地方）：现取活会话与活控件的读数 → 组装 → 记一笔 →
@@ -1099,6 +1489,14 @@ struct ControlPort::Impl {
             item.started_ms = now_ms();
             item.started_polls = counters.polls_wire;
             ++counters.started;
+            //   ★ 「正在跑的是哪一条」只有一个位置（串行队列至多一条在跑，所以不需要 job id）：
+            //   kill 靠它说出它杀掉了哪条请求、谁的、跑了多久。
+            running.active = true;
+            running.sequence = item.sequence;
+            running.op = item.op;
+            running.summary = item.summary;
+            running.peer = item.peer;
+            running.started_ms = item.started_ms;
         }
         const long long began = now_ms();
         PortOutcome outcome;
@@ -1107,6 +1505,12 @@ struct ControlPort::Impl {
             outcome = run_request(item.text);
         }
         finish(item, outcome, now_ms() - began);
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            //   kill 可能已经把这一条杀掉了（它先把 running 清掉）：那一次收尾是它的事，这里只在
+            //   还是**这一条**的时候收尾。
+            if (running.active && running.sequence == item.sequence) running.active = false;
+        }
     }
 
     //   窗口线程的取件流水（QTimer 每 control_port_poll_interval_ms() 一次；**不许**每请求一个
@@ -1254,6 +1658,7 @@ struct ControlPort::Impl {
             Client client;
             client.socket = accepted;
             client.sequence = next_sequence++;
+            client.peer = peer_name(peer);
             client.last_progress_ms = now_ms();
             //   名额用完了：具名拒绝 + 关闭（失败要看得见）。它不读请求 —— 反正没人听。
             const bool too_many = clients.size() >= kMaxClients;
@@ -1349,14 +1754,22 @@ struct ControlPort::Impl {
     }
 
     //   一条完整请求从连接上搬进队列：这是**唯一**一个把请求交给窗口线程的地方。
+    //   ★ 控制类请求（答案不依赖窗口线程）**不走这里**：本线程当场就把它答掉（绕过队列）。
     void hand_requests_over()
     {
         for (Client& client : clients) {
             if (client.dead || !client.ready || client.answer_pending) continue;
+            const std::string text = client.request;
+            const RequestName name = name_of(text);
+            std::string control_op;
+            const bool control = !client.overflow && is_control_request(name, &control_op);
             PendingRequest item;
             item.sequence = client.sequence;
+            item.peer = client.peer;
             item.read_ms = client.ready_ms;
             item.modal_when_read = modal.load();
+            item.op = control ? control_op : name.op;
+            item.summary = name.summary;
             {
                 std::lock_guard<std::mutex> lock(mutex);
                 item.read_polls = counters.polls_wire;
@@ -1367,14 +1780,16 @@ struct ControlPort::Impl {
                                    "; it was not run and nothing was done";
                     ++counters.dropped;
                     refusals.push_back(item);
-                } else {
-                    item.text = client.request;
+                } else if (!control) {
+                    item.text = text;
                     ++counters.queued;
                     queue.push_back(item);
                 }
             }
             client.request.clear();
             client.answer_pending = true;
+            //   ★ 这一条不排队：它在**这条线程**上被答掉，所以窗口线程被卡住时照样答得出来。
+            if (control) answer_control_request(text, item);
         }
     }
 
@@ -1496,6 +1911,169 @@ struct ControlPort::Impl {
         }
     }
 
+    // ================= 端口线程：控制类请求（不排队，直接答） =================
+
+    //   端口线程**直接**把一条答案交给它那条连接：控制类回答，以及 kill 清掉的那些排队请求的
+    //   具名拒绝。同一条线程，所以不经过 finished 那条交回的路 —— 窗口线程被卡住时这条路照样
+    //   走得通。回完即关由 write_clients() 照旧负责。
+    void deliver_on_wire(unsigned long long sequence, const std::string& body)
+    {
+        Client* client = nullptr;
+        for (Client& candidate : clients) {
+            if (!candidate.dead && candidate.sequence == sequence) {
+                client = &candidate;
+                break;
+            }
+        }
+        if (client == nullptr) {
+            std::lock_guard<std::mutex> lock(mutex);
+            ++counters.undelivered;
+            return;
+        }
+        client->outgoing = body;
+        client->sent = 0;
+        client->queued_ms = now_ms();
+        client->answered = true;
+        std::lock_guard<std::mutex> lock(mutex);
+        ++counters.delivered;
+    }
+
+    //   ★ kill 的契约（**只有这一处定义它**，别处不重复）：杀掉**正在跑的那一条** +
+    //   **清空队列**（每一条排队的请求各回一句具名拒绝：什么都没做）+ **点名它杀掉了什么**
+    //   （哪条请求、谁的、跑了多久）。退出码：杀掉了 = 0；什么都没在跑 = 1（跑了，但判定否）；
+    //   被拒 = 2。它**绕过队列**（排在被它要杀的那条活后面等于没做），所以整段跑在端口线程上。
+    PortOutcome do_kill(const PendingRequest& item, ControlFacts* facts)
+    {
+        RunningRequest victim;
+        std::deque<PendingRequest> cleared;
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            victim = running;
+            running = RunningRequest();   // 杀掉之后就没有"正在跑"的那一条了
+            cleared.swap(queue);          // 清空队列：后面排着的活不会立刻接管同一块画面
+            counters.cleared += static_cast<long long>(cleared.size());
+        }
+        facts->killed = victim.active;
+        facts->killed_op = victim.op;
+        facts->killed_connection = victim.sequence;
+        facts->killed_peer = victim.peer;
+        facts->killed_running_ms = victim.active ? now_ms() - victim.started_ms : 0;
+        facts->cleared = static_cast<long long>(cleared.size());
+
+        //   它覆盖**两端**：失控的脚本（发一次解释器中断）与可协作取消的长活（置那个取消旗标，
+        //   而那个旗标是任何线程都可以置的）。没有活的时候**什么都不做**。
+        const bool interruptible = victim.active && script_running.load();
+        if (victim.active) {
+            if (AppSession* session = session_for_cancel.load()) session->request_export_cancel();
+            //   只在解释器里**真的有一段 Python 在跑**的时候发那一次中断：否则它会落在**下一条**
+            //   执行上（一次没人按过的打断变成静默状态）。
+            if (interruptible) mmdm::interrupt_running_script();
+        }
+
+        const std::string victim_text =
+            "the " + (victim.op.empty() ? std::string("unnamed") : victim.op) + " request" +
+            (victim.summary.empty() ? std::string() : " (" + victim.summary + ")") +
+            " from connection " + std::to_string(victim.sequence) + " (" + victim.peer +
+            "), which had been running for " + std::to_string(facts->killed_running_ms) + " ms";
+
+        //   每一条排队的请求各回一句**具名**拒绝：它什么都没做，而且说得出是谁把它清掉的。
+        for (const PendingRequest& queued : cleared) {
+            PortOutcome refused;
+            refused.op = queued.op;
+            refused.context = "execute";
+            refused.refused = true;
+            refused.exit_code = mmdm::exit_code_refused();
+            refused.refusal =
+                "control_port: refusing: a kill cleared the queue before this request ran; nothing was "
+                "done (it was waiting behind " + victim_text + ")";
+            refused.text = refused.refusal;
+            const PortQueue readings = killed_wait_readings(queued);
+            const std::string body =
+                control_response_json(refused, now_ms() - queued.read_ms, readings, *facts, port) +
+                std::string(1, '\0');
+            deliver_on_wire(queued.sequence, body);
+        }
+
+        PortOutcome outcome;
+        outcome.op = item.op;
+        outcome.context = "execute";
+        if (!victim.active) {
+            outcome.exit_code = mmdm::exit_code_judged(false);
+            outcome.text =
+                "control_port: kill ran and the verdict is no: nothing was running on the window's "
+                "thread, so there was nothing to kill" +
+                (cleared.empty()
+                     ? std::string(" and nothing was waiting in the queue")
+                     : " (the " + std::to_string(cleared.size()) +
+                           " request(s) waiting in the queue were refused by name: nothing was done for "
+                           "them)");
+            return outcome;
+        }
+        outcome.exit_code = mmdm::exit_code_judged(true);
+        outcome.text =
+            "control_port: kill killed " + victim_text + ": " +
+            (interruptible
+                 ? std::string("a single interpreter interrupt was raised for it")
+                 : std::string("it was not running Python, so no interpreter interrupt was raised")) +
+            ", and a cancellable long task was asked to cancel itself. " +
+            (cleared.empty()
+                 ? std::string("Nothing was waiting in the queue.")
+                 : std::to_string(cleared.size()) +
+                       " request(s) that were waiting behind it were refused by name (nothing was done "
+                       "for them); the queue is empty now.");
+        return outcome;
+    }
+
+    //   兜住一条控制类请求：解析 → 声明检查 → 该拒的拒、该杀的杀。**整段都在端口线程上**，
+    //   所以窗口线程被卡住时这一条照样有答案。
+    void answer_control_request(const std::string& text, const PendingRequest& item)
+    {
+        const long long began = now_ms();
+        PortOutcome outcome;
+        outcome.op = item.op;
+        outcome.context = "execute";
+        ControlFacts facts;
+        JsonValue root;
+        std::string problem;
+        JsonReader reader(text);
+        std::string undeclared;
+        std::string extra;
+        if (!reader.parse(&root, &problem) || root.kind != JsonValue::Kind::Object) {
+            outcome = refusal_outcome(item.op, "execute",
+                                      "control_port: refusing: the request is not one JSON object (" +
+                                          problem + "); nothing was done");
+        } else {
+            undeclared = undeclared_field_refusal(root);
+            if (undeclared.empty()) {
+                for (const auto& pair : root.members) {
+                    if (pair.first == "op") continue;
+                    if (control_request_takes(item.op, pair.first)) continue;
+                    if (extra.empty()) extra = pair.first;
+                }
+            }
+            if (!undeclared.empty()) {
+                outcome = refusal_outcome(item.op, "execute", undeclared);
+            } else if (!extra.empty()) {
+                outcome = refusal_outcome(
+                    item.op, "execute",
+                    "control_port: refusing: the request '" + item.op + "' takes " +
+                        control_request_takes_text(item.op) + ", so '" + extra +
+                        "' is not its argument (it would be silently ignored, so it is refused); "
+                        "nothing was done");
+            } else {
+                outcome = do_kill(item, &facts);
+            }
+        }
+        const PortQueue readings = wire_readings();
+        const std::string body =
+            control_response_json(outcome, now_ms() - began, readings, facts, port) + std::string(1, '\0');
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            ++counters.control_answers;
+        }
+        deliver_on_wire(item.sequence, body);
+    }
+
     // ---- 一次请求的派发：算子走注册表那一份，脚本走执行器那一份 ----
     PortOutcome run_request(const std::string& text)
     {
@@ -1514,28 +2092,16 @@ struct ControlPort::Impl {
                                    "control_port: refusing: the request is not a JSON object; "
                                    "nothing was done");
         }
-        for (const auto& pair : root.members) {
-            bool declared = false;
-            for (const ControlPortField& field : request_fields()) {
-                declared = declared || field.name == pair.first;
-            }
-            if (declared) continue;
-            //   ★ 拼错的字段**点名拒绝**（本仓既有不变量：静默忽略一个不认识的名字，
-            //   会让人以为它生效了）
-            return refusal_outcome("", "execute",
-                                   "control_port: refusing: the request has no field named '" +
-                                       pair.first + "' (it declares: " +
-                                       declared_field_names(request_fields()) +
-                                       "); an undeclared field would be silently ignored, so it is "
-                                       "refused; nothing was done");
-        }
+        //   字段的声明检查只有**一处**（端口线程那条控制类请求的路也问它）：同一份表、同一句点名。
+        const std::string undeclared = undeclared_field_refusal(root);
+        if (!undeclared.empty()) return refusal_outcome("", "execute", undeclared);
 
         const JsonValue* op = member_of(root, "op");
         if (op == nullptr || op->kind != JsonValue::Kind::String) {
             return refusal_outcome("", "execute",
                                    "control_port: refusing: the request has no 'op' field naming what "
-                                   "it wants (one of: status / run_operator / run_script); nothing "
-                                   "was done");
+                                   "it wants (one of: status / run_operator / run_script / kill); "
+                                   "nothing was done");
         }
         const std::string name = op->text;
         outcome.op = name;
@@ -1548,8 +2114,8 @@ struct ControlPort::Impl {
         if (name == "run_script") return run_script(root);
         return refusal_outcome(name, outcome.context,
                                "control_port: refusing: no request op named '" + name +
-                                   "' (it declares: status / run_operator / run_script); nothing was "
-                                   "done");
+                                   "' (it declares: status / run_operator / run_script / kill); nothing "
+                                   "was done");
     }
 
     bool context_of(const JsonValue& root, std::string* context, std::string* problem)
@@ -1647,6 +2213,19 @@ struct ControlPort::Impl {
         }
         mmdm::OperatorResult result;
         std::string why;
+        //   ★ 改编辑数据的算子必须在**一个事务**里跑：撤销栈只在 begin_gesture/end_gesture 之间收
+        //   delta，事务外的 delta 会被记成 dangling 并在下一次 begin 时丢掉 —— 于是"agent 的每一步
+        //   都进同一条撤销栈"这句话在端口这条路上就是假的。窗口那几条编辑路各自开一个（GizmoSession
+        //   在 seam 之前开），这里开的是同一个东西：一条请求 = 一步撤销。
+        //   要不要开跟着**声明**走（declares_edit_writes），所以不写数据的算子一条历史都不会多。
+        const bool writes_edits = context != nullptr && declares_edit_writes(name->text);
+        TimelineSession* edit_timeline = writes_edits ? window->session().timeline_session() : nullptr;
+        std::unique_ptr<EditGesture> gesture;
+        if (edit_timeline != nullptr) {
+            //   同一个栈：borrow_context() 填进 context.journal 的就是它的 EditJournal 那一面
+            //   （journal 只收 delta，开事务要的是 EditStack）。
+            gesture.reset(new EditGesture(edit_timeline->undo_stack(), "control-port: " + name->text));
+        }
         //   ★ 算子**只有一份**：命令行走的就是这个 call_operator()，所以「同一个参数组合在两个前端
         //   得到同一句点名、同一个退出码、同样的产物字节」是结构上成立的，不是两处对齐出来的。
         const mmdm::CallStatus status =
@@ -1654,6 +2233,13 @@ struct ControlPort::Impl {
                                 outcome.context == "invoke" ? mmdm::ExecutionPath::Invoke
                                                             : mmdm::ExecutionPath::Execute,
                                 context, &why);
+        //   ★ 改过编辑数据之后要把会话重新求值一次（与窗口那几条编辑路同一步）：活范围重算 + 帧缓存
+        //   与世界作废 + 站在活范围里的那一帧重跑。不重算的话，同一帧读出来还是编辑前的字节（视图、
+        //   dump 与烘焙读的都是它）—— 编辑"看得见"这件事是这一条请求的一部分。
+        std::string refresh_note;
+        if (writes_edits && status == mmdm::CallStatus::Ran) {
+            refresh_note = window->session().refresh_after_edit();
+        }
         outcome.log = result.log;
         outcome.outputs = result.outputs;
         outcome.exit_code = mmdm::exit_code_for(status, result.ok);
@@ -1662,6 +2248,11 @@ struct ControlPort::Impl {
         for (const std::string& line : result.log) {
             if (!text.empty()) text += "\n";
             text += line;
+        }
+        //   收尾那一步失败要说出来（它是**收尾**，不是拒绝：编辑已经落进会话里了）。
+        if (!refresh_note.empty()) {
+            if (!text.empty()) text += "\n";
+            text += "[WARN] control_port: the session could not be re-evaluated after this edit:" + refresh_note;
         }
         outcome.text = text;
         if (outcome.refused) {
@@ -1744,6 +2335,9 @@ struct ControlPort::Impl {
         }
         mmdm::ScriptInterpreter& runner = reuse ? *interpreter : *fresh;
         set_session_binding(binding.get());
+        //   ★ 「解释器里此刻真的有一段 Python 在跑」：端口线程的 kill 只在它为真时才发那一次
+        //   解释器中断（否则那一次中断会落在**下一条**执行上）。它盖住 run() 的整段。
+        const ScriptRunningFlag script_running_here(&script_running);
         const mmdm::ScriptReport report = runner.run(code);
         clear_session_binding();
         if (binding != nullptr) binding->note(code, report);
@@ -1841,6 +2435,9 @@ ControlPortStart ControlPort::start(MainWindow& window, const ControlPortPlan& p
     ControlPortStart started;
     Impl& impl = *impl_;
     impl.window = &window;
+    //   可协作取消的长活那一端交给端口线程的是**这个指针**（AppSession::request_export_cancel
+    //   是任何线程都可以置的）：端口线程因此不碰 MainWindow，也不碰会话。
+    impl.session_for_cancel.store(&window.session());
     started.source = plan.source;
     started.reason = plan.reason;
 
@@ -1965,6 +2562,7 @@ void ControlPort::stop()
     //   端口线程收回来之后再动别的东西：join 之后它已经把监听、连接与 socket 库全收干净了
     //   （关连接只发生在它那一条线程上）。
     impl.stop_thread();
+    impl.session_for_cancel.store(nullptr);   // 那一份活已经收回来了，它不再需要这个指针
     if (!impl.file.empty()) {
         std::remove(impl.file.c_str());
         impl.file.clear();

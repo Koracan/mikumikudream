@@ -6,6 +6,9 @@
 * 只用标准库 socket 的客户端能连上、发一条请求、收一条响应；端口号从**三处**报出点任取一处
   都拿得到，而且是同一个数字（状态栏那一格 / stdout 一行 / 便携数据目录里那个文件）。
 * 跑算子：请求里的算子名与参数给出的**结论**与**产物字节**与命令行**逐字相同**。
+* **端口的 invoke 也进同一条撤销栈**：注册表声明改编辑数据的那个算子跑完之后，会话自己的撤销深度
+  动了**恰好一格**、同一帧的骨矩阵不再逐字节相同，**一次** undo 就回到原样；不写编辑数据的算子
+  跑一趟，栈上一格都不多。
 * 跑脚本：内联代码与文件路径两种形态都能跑，两条路的响应**逐格相同**。
 * 拒绝：不认识的名字 / 参数不合法 / 越界取值一律 rc=2 语义，而且**什么都没做**（不留半个产物）。
 * 请求里出现**不认识的字段**被**点名**拒绝（拼错的名字不许被静默忽略）。
@@ -15,6 +18,16 @@
   新连接照样被接受、请求照样被读完、在队伍里看得见（证据是端口线程**自己的**计数，见响应里
   queue 那一格），排队的请求在窗口线程空出来之后按到达顺序跑。这一条是既有那条「忙 = 具名拒绝
   且不排队」判据的**重锚**。
+* **控制类请求**（答案**不依赖窗口线程**的那一类，kill 是第一条）由端口线程**直接**答：窗口线程
+  被一段不合作的脚本卡住时它照样答得出来，而它的响应**一格会话读数都不带**（那几格是"没有"，不是
+  上一次的旧值；它多出来的是那一块自证的 control）。
+* **kill**：杀掉正在跑的那一条 + 清空队列（每条排队的请求各回一句具名拒绝：什么都没做）+ **点名**
+  它杀掉了什么（哪条请求、谁的、跑了多久）。它**绕过队列**（等的那两格是 0）。退出码：杀掉了 0 /
+  什么都没在跑 1 / 被拒 2；被杀的那一段脚本带着 traceback 结束，窗口随后**又响应**。
+* **没有执行预算**：没人在场时活**不会**被自动打断（同一条窗口里，一段 1.5 秒的纯 Python 循环跑
+  到底）。
+* 它**固有的**边界写在帮助文本里（包内 README 渲染的是同一段）：打断落在纯 Python 字节码处，阻塞在
+  C 调用里（例如一段长时间的睡眠）杀不掉。
 * **重入洞按构造消失**：一条端口请求触发导出（它把事件循环泵起来）时另一条连接在场，两条响应各自
   完整、各属各的请求。
 * 请求大小上限 / 客户端超时 / 发送超时三条限额**存在且可判**（超限请求被点名拒绝）。
@@ -78,11 +91,19 @@ OPEN_THE_FIXTURE = ("import mmdm\nmmdm.session.open_model(%r)\nmmdm.session.open
 RESPONSE_FIELDS = (
     "protocol", "op", "context", "ok", "refused", "exit_code", "status", "duration_ms",
     "text", "traceback", "log", "outputs", "state", "window", "refusal", "queue", "limits",
-    "port", "address", "authentication",
+    "port", "pid", "address", "authentication",
 )
 #: 响应里 queue 那一格：**端口线程自己的**计数（判「窗口线程被占住时端口还在不在动」靠它）。
-QUEUE_FIELDS = ("polls", "accepted", "received", "queued", "started", "answers", "delivered",
-                "undelivered", "depth", "waited_ms", "waited_polls", "modal_when_read")
+QUEUE_FIELDS = ("polls", "accepted", "received", "queued", "started", "answers", "control_answers",
+                "cleared", "delivered", "undelivered", "depth", "waited_ms", "waited_polls",
+                "modal_when_read")
+#: 控制类回答**没有**的那几格（声明表 control_port_control_absent_fields）：会话读数，以及
+#: 「窗口线程真的跑过东西」才有的那几格。它们在这条路上必须是"没有"，不是上一次的旧值。
+CONTROL_ABSENT_FIELDS = ("state", "window", "log", "outputs", "traceback")
+#: 控制类回答**多出来**的那一块（声明表 control_port_control_block_fields）。
+CONTROL_BLOCK_FIELDS = ("killed", "cleared")
+#: control.killed 那一格里的那几格：哪条请求、谁的、跑了多久。
+KILLED_FIELDS = ("op", "connection", "peer", "running_ms")
 #: 状态位（为「延迟完成」留位：这一版每个答案都在它那条请求跑完之后才发出去）。去掉任何一格，
 #: 那条长任务判据就会红。
 STATUS_FIELDS = ("state", "complete", "deferred")
@@ -129,6 +150,53 @@ def queueing_problems(response, want_modal, min_wait_ms, min_waited_polls=0):
                         % (queue.get("waited_polls"), min_waited_polls))
     if (response.get("window") or {}).get("modal"):
         problems.append("window.modal=true: this answer was assembled while a dialog was still up")
+    return problems
+
+
+def control_class_problems(response):
+    """一条**控制类**回答：一格会话读数都不带，而且那一块自证的字据形状对。
+
+    「没有」是判出来的东西：那几格**不在**响应里。带上一次回答里的 state / window（那正是"旧值"
+    那一种失败）在这里必然红 —— 这正是这一族存在的理由：窗口线程被卡住时这条回答由端口线程组装，
+    它根本取不到那些读数。
+    """
+    problems = []
+    for field in CONTROL_ABSENT_FIELDS:
+        if field in response:
+            problems.append("%s=%r: a control-class answer carries no session readings - that field has to be "
+                            "absent (a stale copy of the last answer is not a reading)"
+                            % (field, response.get(field)))
+    block = response.get("control")
+    if not isinstance(block, dict):
+        problems.append("the response has no control block (it is what this family adds instead of the "
+                        "readings): %r" % (block,))
+        return problems
+    problems += set_problems(CONTROL_BLOCK_FIELDS, sorted(block.keys()), "a field of the control block")
+    killed = block.get("killed")
+    if killed is not None and not isinstance(killed, dict):
+        problems.append("control.killed is neither null nor an object: %r" % (killed,))
+    elif isinstance(killed, dict):
+        problems += set_problems(KILLED_FIELDS, sorted(killed.keys()), "a field of control.killed")
+    return problems
+
+
+def bypass_problems(response):
+    """「kill **绕过队列**」：它由端口线程当场答（等的那两格是 0），不是排进队伍里等到的。
+
+    把它排进队列 = 排在被它要杀的那条活后面 = 等于没做，所以那两格必须都是 0；而"端口线程自己答过
+    控制类请求"这件事必须看得见（queue.control_answers）。
+    """
+    problems = []
+    queue = response.get("queue") or {}
+    if int(queue.get("control_answers", 0)) < 1:
+        problems.append("queue.control_answers=%r: the wire thread did not answer a control-class request "
+                        "itself" % queue.get("control_answers"))
+    if int(queue.get("waited_polls", -1)) != 0:
+        problems.append("queue.waited_polls=%r: this one waited for the window's thread - a kill queued "
+                        "behind the very thing it has to kill is the same as not doing it"
+                        % queue.get("waited_polls"))
+    if int(queue.get("waited_ms", -1)) != 0:
+        problems.append("queue.waited_ms=%r: same (it never entered the queue)" % queue.get("waited_ms"))
     return problems
 
 
@@ -453,6 +521,20 @@ class TheClientGetsAResponseTest(unittest.TestCase):
         self.assertEqual(published["address"], "127.0.0.1",
                          "the bind address in the port file is not loopback: %r" % published["address"])
 
+    def test_the_pid_is_in_the_response_and_is_the_port_file_s_own_number(self):
+        # 那个 pid 有三处报出，但**机器可读的只有这一处**：程序化调用方（包装程序按契约是透明的）
+        # 拿不到 stdout，所以它必须落在响应里，而且与端口文件报的是同一个数。
+        published = self.port.port_file
+        self.assertIsNotNone(published, "there is no port file to compare the pid against")
+        self.assertIn("pid", self.response,
+                      "the response has no pid cell: %r" % sorted(self.response.keys()))
+        self.assertEqual(str(self.response["pid"]), str(published["pid"]),
+                         "the pid in the response (%r) is not the one in the port file (%r): two places "
+                         "reporting the same fact have to report the same number"
+                         % (self.response["pid"], published["pid"]))
+        self.assertGreater(int(self.response["pid"]), 0,
+                           "that is not a process id: %r" % self.response["pid"])
+
     def test_a_field_missing_from_the_response_is_red_and_names_it(self):
         #   反证：把声明表里的某一格从响应里去掉之后，双向判定必须点名它。
         victim = "duration_ms"
@@ -594,6 +676,206 @@ class TheScriptRunsInlineAndByPathTest(unittest.TestCase):
                          % response["refusal"])
         self.assertIn("no-such.py", response["refusal"],
                       "the refusal does not name what was missing: %s" % response["refusal"])
+
+
+# ================== 端口的 invoke：改了编辑数据就要进那一条撤销栈 ==================
+
+#: 编辑那一步进没进撤销栈：深度必须动了**恰好一格**，游标跟着走到栈顶。
+def edit_step_problems(load_state, edit_state):
+    problems = []
+    before = load_state.get("undo_depth")
+    after = edit_state.get("undo_depth")
+    if after != before + 1:
+        problems.append("the undo depth did not move by one step after the edit (depth %s -> %s)"
+                        % (before, after))
+    if edit_state.get("undo_cursor") != after:
+        problems.append("the undo cursor is not at the top after the edit (cursor %s, depth %s)"
+                        % (edit_state.get("undo_cursor"), after))
+    return problems
+
+
+#: 编辑看得见吗：同一帧的骨矩阵与会话自己的字节**都**必须换掉。
+def edit_visibility_problems(before_bones, after_bones, before_project, after_project):
+    problems = []
+    if after_bones == before_bones:
+        problems.append("the bones of the edited frame are byte for byte the ones from before the edit => the "
+                        "session was not re-evaluated after the edit (the frame cache and the world are what an "
+                        "edit invalidates)")
+    if after_project == before_project:
+        problems.append("the session's own bytes are unchanged => the edit never reached the session")
+    return problems
+
+
+#: 「谁改编辑数据」只问注册表自己的报告（--api-json 那一份）：判据里不另抄一份名单。
+def operator_declarations():
+    proc = run_cli("--api-json")
+    if proc.returncode != 0:
+        raise AssertionError("--api-json does not run (rc=%d): %s"
+                             % (proc.returncode, fold(proc.stdout + proc.stderr)))
+    return {entry["name"]: entry for entry in json.loads(proc.stdout)["operators"]}
+
+
+class ThePortsInvokeEditLandsOnTheOneUndoStackTest(unittest.TestCase):
+    """端口那条 invoke 路直接调算子，所以「一步编辑 = 一步撤销」与「编辑看得见」都得它自己做完。
+
+    窗口那几条编辑路走 GizmoSession：它在 seam 之前开一个事务（撤销栈只在 begin/end_gesture 之间收
+    delta，事务外的 delta 会被记成 dangling 并在下一次 begin 时丢掉），seam 之后再调一次
+    TimelineSession::refresh_after_edit()（活范围重算 + 帧缓存与世界作废）并求值那一帧。
+    端口这条路上没有 GizmoSession，所以缺哪一步这里就判哪一步：
+
+    * 深度：跑完之后会话自己的 undo_depth 从 0 到 1（不是"以为改了"），而且**一次** undo 就回到原样；
+    * 看得见：同一帧的骨矩阵在编辑之后不再逐字节相同（帧缓存与世界作废过才会变），一次 undo 之后
+      又逐字节相同；
+    * 反方向：**不**改编辑数据的算子跑一趟（rc=0，真的跑了），撤销栈上一格都不多。
+
+    「谁改编辑数据」从注册表的报告里读，判据里没有第二份名单；驱动用的实参是本判据自己的事。
+    """
+
+    #: 改编辑数据的那一个（它的声明由第一条判据从报告里核）。
+    EDIT_OPERATOR = "motion_set_key"
+    #: 不写编辑数据的那一个（同一条判据核它的声明）。
+    READ_ONLY_OPERATOR = "inspect"
+    #: 编辑落在第 0 根骨（全ての親）：它不是物理驱动的那一根，所以这一改真的会动骨矩阵。
+    EDIT_BONE = "\u5168\u3066\u306e\u89aa"
+    EDIT_FRAME = 0
+
+    @classmethod
+    def setUpClass(cls):
+        cls.port = Port(label="invoke-undo")
+        cls.declarations = operator_declarations()
+        cls.load = cls.port.ask_json({"op": "run_script", "script": OPEN_THE_FIXTURE})
+        cls.before_project = cls.project_bytes("before")
+        cls.before_bones = cls.bones_bytes("before")
+        #   ① 反方向：一个**不**改编辑数据的算子，它跑过之后撤销栈上一格都不许有。
+        cls.read_only = cls.port.ask_json(cls.read_only_request())
+        cls.after_read_only = cls.port.ask_json({"op": "status"})
+        cls.undo_with_nothing_to_undo = cls.undo_and_state()
+        #   ② 改编辑数据的那一个：一条请求 = 一步撤销，而且这一步看得见。
+        cls.edit = cls.port.ask_json(cls.edit_request())
+        cls.after_edit_project = cls.project_bytes("after-edit")
+        cls.after_edit_bones = cls.bones_bytes("after-edit")
+        #   ③ 一次 undo：它必须把会话带回原样。
+        cls.undo = cls.undo_and_state()
+        cls.after_undo_project = cls.project_bytes("after-undo")
+        cls.after_undo_bones = cls.bones_bytes("after-undo")
+        #   ④ 反方向（第二趟）：栈里还留着一格（游标 0）时再跑一个不写编辑数据的算子 ⇒ 深度不动。
+        cls.read_only_again = cls.port.ask_json(cls.read_only_request())
+        cls.after_read_only_again = cls.port.ask_json({"op": "status"})
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.port.close()
+
+    # ---- 请求那几格 ----
+    @classmethod
+    def edit_request(cls, bone=None, frame=None):
+        return {"op": "run_operator", "operator": cls.EDIT_OPERATOR, "context": "invoke",
+                "params": {"bone": cls.EDIT_BONE if bone is None else bone,
+                           "frame": str(cls.EDIT_FRAME if frame is None else frame),
+                           "translation": "1,2,3"}}
+
+    @classmethod
+    def read_only_request(cls):
+        #   它没有交互入口，所以端口这条路上跑的是**无头**那一条（声明里也说了它不需要上下文）。
+        return {"op": "run_operator", "operator": cls.READ_ONLY_OPERATOR, "context": "execute",
+                "params": {"model": MODEL, "motion": MOTION}}
+
+    @classmethod
+    def undo_and_state(cls):
+        return cls.port.ask_json({"op": "run_script",
+                                  "script": "import mmdm\nmmdm.session.undo()\nmmdm.session.state()"})
+
+    # ---- 会话自己的两份读数 ----
+    @classmethod
+    def project_bytes(cls, tag):
+        """会话自己的字节：把会话存成工程文件，读它的 sha256（编辑真的进了会话才有新字节）。"""
+        path = os.path.join(cls.port.data, "invoke-undo-%s.mmdm" % tag)
+        response = cls.port.ask_json({"op": "run_script",
+                                      "script": "import mmdm\nmmdm.session.save_project(%r)" % path})
+        assert response["exit_code"] == 0, "saving the session failed: %s" % fold(response["text"])
+        return sha256_file(path)
+
+    @classmethod
+    def bones_bytes(cls, tag):
+        """同一帧的骨矩阵（这份 dump 只写**当前帧**）：编辑之后必须变，undo 之后必须逐字节回到原样。"""
+        path = os.path.join(cls.port.data, "invoke-undo-%s.jsonl" % tag)
+        response = cls.port.ask_json({"op": "run_script",
+                                      "script": "import mmdm\nmmdm.session.dump_bones(%r)" % path})
+        assert response["exit_code"] == 0, "dumping the bones failed: %s" % fold(response["text"])
+        return sha256_file(path)
+
+    # ---- 判据 ----
+    def test_the_two_operators_are_declared_the_way_this_criterion_needs(self):
+        writing = self.declarations[self.EDIT_OPERATOR]
+        reading = self.declarations[self.READ_ONLY_OPERATOR]
+        self.assertTrue(writing["writes_edit_data"],
+                        "%s is not declared as writing edit data => this criterion drives the wrong operator: %s"
+                        % (self.EDIT_OPERATOR, fold(json.dumps(writing, ensure_ascii=False))))
+        self.assertIn("session", writing["context_requirements"],
+                      "%s does not declare that it needs the session => the invoke context is the wrong one: %s"
+                      % (self.EDIT_OPERATOR, fold(json.dumps(writing, ensure_ascii=False))))
+        self.assertFalse(reading["writes_edit_data"],
+                         "%s is declared as writing edit data => it cannot stand for the read-only arm: %s"
+                         % (self.READ_ONLY_OPERATOR, fold(json.dumps(reading, ensure_ascii=False))))
+
+    def test_the_edit_really_ran(self):
+        self.assertEqual(self.edit["exit_code"], 0,
+                         "the edit did not run: %s" % fold(self.edit.get("refusal") or self.edit["text"]))
+        self.assertFalse(self.edit["refused"], "the edit was refused: %s" % fold(self.edit["refusal"]))
+        self.assertNotEqual(self.edit["state"].get("undo_depth"), None,
+                            "the invoke answer carries no session readings to judge the stack with")
+
+    def test_the_edit_landed_as_exactly_one_undo_step(self):
+        problems = edit_step_problems(self.load["state"], self.edit["state"])
+        self.assertFalse(problems, "\n".join(problems))
+
+    def test_the_live_session_sees_the_edit(self):
+        problems = edit_visibility_problems(self.before_bones, self.after_edit_bones,
+                                            self.before_project, self.after_edit_project)
+        self.assertFalse(problems, "\n".join(problems))
+
+    def test_one_undo_brings_the_original_state_back(self):
+        self.assertEqual(self.undo["exit_code"], 0, "the undo did not run: %s" % fold(self.undo["text"]))
+        self.assertFalse(self.undo["refused"], "the undo was refused: %s" % fold(self.undo["refusal"]))
+        state = self.undo["state"]
+        self.assertEqual((state["undo_depth"], state["undo_cursor"]), (1, 0),
+                         "one undo did not spend exactly the step the edit left behind: %s"
+                         % fold(json.dumps(state, ensure_ascii=False)))
+        self.assertEqual(self.after_undo_bones, self.before_bones,
+                         "one undo did not bring the bones of that frame back byte for byte")
+        self.assertEqual(self.after_undo_project, self.before_project,
+                         "one undo did not bring the session's own bytes back")
+
+    def test_an_operator_that_writes_no_edit_data_adds_no_history_entry(self):
+        self.assertEqual(self.read_only["exit_code"], 0,
+                         "%s did not run, so this arm proves nothing: %s"
+                         % (self.READ_ONLY_OPERATOR, fold(self.read_only["text"])))
+        self.assertFalse(self.read_only["refused"], "the read-only operator was refused: %s"
+                         % fold(self.read_only["refusal"]))
+        self.assertEqual((self.after_read_only["state"]["undo_depth"],
+                          self.after_read_only["state"]["undo_cursor"]), (0, 0),
+                         "an operator that writes no edit data left something on the undo stack")
+        self.assertTrue(self.undo_with_nothing_to_undo["refused"],
+                        "after a run that wrote nothing there was still something to undo: %s"
+                        % fold(self.undo_with_nothing_to_undo["text"]))
+        #   第二趟：栈里留着一格（游标 0）时再跑 ⇒ 深度不动（多一格就是空事务进了历史）。
+        self.assertEqual(self.after_read_only_again["state"]["undo_depth"],
+                         self.undo["state"]["undo_depth"],
+                         "a second run that writes no edit data pushed another entry on the undo stack")
+        self.assertEqual(self.after_read_only_again["state"]["undo_cursor"], 0,
+                         "the cursor moved although nothing was written")
+
+    # ---- 反证 ----
+    def test_an_edit_that_left_no_undo_step_is_red(self):
+        problems = edit_step_problems(self.load["state"], self.load["state"])
+        self.assertTrue(problems, "an edit that left no undo step is still green => that criterion spins on nothing")
+
+    def test_an_edit_that_changed_nothing_visible_is_red(self):
+        problems = edit_visibility_problems(self.before_bones, self.before_bones,
+                                            self.before_project, self.before_project)
+        self.assertTrue(problems, "an edit that changed nothing visible is still green => that criterion spins "
+                                  "on nothing")
+        self.assertEqual(len(problems), 2, "both halves must speak: %s" % problems)
 
 
 # ============================ 拒绝 ============================
@@ -1090,6 +1372,467 @@ class TheBusyWindowDoesNotFreezeThePortTest(unittest.TestCase):
                         "swapping the two answers was not caught")
 
 
+# ============================ 控制类请求：答案不依赖窗口线程 ============================
+
+
+class TheControlClassCarriesNoSessionReadingsTest(unittest.TestCase):
+    # 控制类请求（kill 是第一条）的答案**不依赖窗口线程**，所以它一格会话读数都不带：那几格在这条
+    # 路上是"没有"（不在响应里），而不是上一次的旧值。
+    #
+    # 会话先真的有读数（装载模型）—— 一个从没读过会话的端口里，"响应里没有 state"是碰巧，不是判出来
+    # 的东西。
+
+    @classmethod
+    def setUpClass(cls):
+        cls.port = Port(label="control-class")
+        cls.loaded = cls.port.ask_json({"op": "run_script", "script": OPEN_THE_MODEL})
+        # 什么都没在跑 ⇒ 跑了，但判定否（退出码 1）。
+        cls.nothing = cls.port.ask_json({"op": "kill"})
+        # 它不收参数 ⇒ 具名拒绝（退出码 2）。给的还是**声明过**的字段名（script），所以这一条判的是
+        # "这一条请求收不收它"，不是"认不认识这个名字"。
+        cls.takes_nothing = cls.port.ask_json({"op": "kill", "script": "1 + 1"})
+        # 表外的字段 ⇒ 同样是具名拒绝。
+        cls.unknown_field = cls.port.ask_json({"op": "kill", "definitely_not_a_field": 1})
+        cls.after = cls.port.ask_json({"op": "status"})
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.port.close()
+
+    def test_the_session_really_had_readings_to_be_stale_with(self):
+        # 控制组：这个会话**有**读数（否则"控制类回答里没有读数"可能只是"谁都没有读数"）。
+        self.assertTrue(self.loaded["state"]["has_model"],
+                        "this window has no session readings at all, so 'the answer carries none' has no "
+                        "discriminating power: %s" % fold(self.loaded["text"]))
+        self.assertIn("state", self.loaded, "the ordinary answer has no state cell to compare against")
+        self.assertIn("window", self.loaded, "the ordinary answer has no window cell to compare against")
+
+    def test_the_control_class_answer_carries_no_session_reading(self):
+        for name, response in (("nothing was running", self.nothing),
+                               ("the request was refused", self.takes_nothing)):
+            with self.subTest(case=name):
+                problems = control_class_problems(response)
+                self.assertEqual(problems, [], "%s" % problems)
+
+    def test_its_field_set_is_the_declared_response_minus_the_readings(self):
+        # 集合是**声明**出来的：响应的字段 == 声明表那几格 − 那几格会话读数 + 那一块 control。
+        # 少一格、多一格都点名。
+        expected = sorted((set(RESPONSE_FIELDS) - set(CONTROL_ABSENT_FIELDS)) | {"control"})
+        problems = set_problems(expected, sorted(self.nothing.keys()),
+                                "a field of a control-class answer")
+        self.assertEqual(problems, [], "%s" % problems)
+
+    def test_a_stale_reading_in_a_control_class_answer_is_red(self):
+        # 反证：★ 把上一次那条普通回答里的 state / window 贴进 kill 的回答里（"旧值"那一种失败）
+        # ⇒ 上面那条必须红，并点名那两格。
+        stale = dict(self.nothing)
+        stale["state"] = self.loaded["state"]
+        stale["window"] = self.loaded["window"]
+        problems = control_class_problems(stale)
+        self.assertTrue(problems, "after pasting the previous answer's readings in, that criterion is still "
+                                  "green => it spins on nothing")
+        self.assertIn("state", " ".join(problems))
+        self.assertIn("window", " ".join(problems))
+
+    def test_a_control_answer_without_its_control_block_is_red(self):
+        # 反证：把那一块自证的字据拿掉 ⇒ 集合那条必须红。
+        stripped = {key: value for key, value in self.nothing.items() if key != "control"}
+        expected = sorted((set(RESPONSE_FIELDS) - set(CONTROL_ABSENT_FIELDS)) | {"control"})
+        problems = set_problems(expected, sorted(stripped.keys()), "a field of a control-class answer")
+        self.assertTrue(problems, "after dropping the control block the two-way verdict is still green => "
+                                  "it spins on nothing")
+        self.assertIn("control", " ".join(problems))
+
+    def test_killing_nothing_is_the_ran_and_judged_no_exit_code(self):
+        self.assertFalse(self.nothing["refused"],
+                         "kill with nothing running came back refused (it is 'ran, verdict no'): %s"
+                         % self.nothing["refusal"])
+        self.assertEqual(self.nothing["exit_code"], 1,
+                         "kill with nothing running is not the judged-no exit code: %r"
+                         % self.nothing["exit_code"])
+        self.assertIs(self.nothing["ok"], False,
+                      "ok has to be false when this answer's own verdict is no: %r" % self.nothing["ok"])
+
+    def test_the_control_block_says_nothing_was_killed_and_nothing_was_cleared(self):
+        block = self.nothing["control"]
+        self.assertIsNone(block["killed"],
+                          "nothing was running, so control.killed must be null - 'none' is null, never the "
+                          "previous answer's value: %r" % block)
+        self.assertEqual(block["cleared"], 0, "nothing was queued, so nothing could be cleared: %r" % block)
+
+    def test_a_kill_request_that_carries_an_argument_is_refused_by_name(self):
+        for name, response, needle in (("a field it does not take", self.takes_nothing, "script"),
+                                       ("a field nobody declares", self.unknown_field,
+                                        "definitely_not_a_field")):
+            with self.subTest(case=name):
+                self.assertTrue(response["refused"], "%s was not refused: %s" % (name, response["text"]))
+                self.assertEqual(response["exit_code"], 2,
+                                 "the refusal must go through the one exit code map: %r"
+                                 % response["exit_code"])
+                self.assertIn(needle, response["refusal"],
+                              "the refusal does not name it: %s" % response["refusal"])
+
+    def test_a_kill_that_killed_nothing_says_so(self):
+        for name, response in (("nothing running", self.nothing), ("refused", self.takes_nothing),
+                               ("unknown field", self.unknown_field)):
+            with self.subTest(case=name):
+                block = response.get("control") or {}
+                self.assertIsNone(block.get("killed"),
+                                  "a kill that killed nothing must say so (killed: null): %r" % block)
+                self.assertEqual(block.get("cleared", -1), 0,
+                                 "this one cleared a queue it should not have touched: %r" % block)
+
+    def test_the_session_and_the_queue_were_untouched_by_those_three(self):
+        # "什么都没做"的字据在**下一次**普通回答里：读数照旧、队伍是空的，而且那块 control **不在**
+        # 普通回答里（它只属于端口线程自己答出来的那些）。
+        for field in ("has_session", "has_model", "model_path", "frame", "bones", "undo_depth", "commands"):
+            with self.subTest(field=field):
+                self.assertEqual(self.after["state"][field], self.loaded["state"][field],
+                                 "one of those kills changed the %s of the session (a kill with nothing "
+                                 "running did nothing)" % field)
+        self.assertNotIn("control", self.after,
+                         "an ordinary answer carries the control block (that block belongs to the answers the "
+                         "wire thread produced): %r" % sorted(self.after.keys()))
+        self.assertEqual(int(self.after["queue"]["depth"]), 0,
+                         "the queue is not empty after those: %r" % self.after["queue"])
+        self.assertEqual(int(self.after["queue"]["cleared"]), 0,
+                         "something was cleared: %r" % self.after["queue"])
+
+
+# ============================ kill：窗口线程被卡住时唯一的出口 ============================
+
+
+class TheKillRunsWhileTheWindowThreadIsWedgedTest(unittest.TestCase):
+    # 窗口线程被一段**不合作**的纯 Python 死循环卡住时，kill 是唯一的出口：它由端口线程当场答
+    # （不等那段循环结束），杀掉正在跑的那一条、清空队列（每条各回一句具名拒绝：什么都没做），并且
+    # **点名**它杀掉了什么（哪条请求、谁的、跑了多久）。
+    #
+    # 这一段是**真的**把窗口卡住：那一段脚本先写一个标记文件再死循环，判据等标记出现（标记出现就说
+    # 明窗口线程已经在里面了）才发 kill。杀完之后窗口必须**又响应**。
+
+    #: 标记出现之后再等这么久才发 kill：好让"它跑了多久"那一格有一个下界（不许是 0）。
+    MARK_AFTER_SECONDS = 1.0
+    #: 那两条排队的请求：窗口线程被占住，它们只能在队伍里等。
+    QUEUED_ONE = "import mmdm\nmmdm.session.state()\n"
+    QUEUED_TWO = "2 + 2"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.port = Port(label="kill")
+        cls.before = cls.port.ask_json({"op": "status"})
+        cls.marker = os.path.join(cls.port.data, "spinning.marker")
+        spin = ("import pathlib\n"
+                "pathlib.Path(%r).write_text('spinning')\n"
+                "while True:\n"
+                "    pass\n" % cls.marker)
+        answers = {}
+
+        def spin_it():
+            answers["spin"] = cls.port.ask_json({"op": "run_script", "script": spin}, read_timeout=180)
+
+        cls.spin_thread = threading.Thread(target=spin_it, daemon=True)
+        cls.spin_thread.start()
+        deadline = time.time() + 90
+        while time.time() < deadline and not os.path.exists(cls.marker):
+            time.sleep(0.05)
+        cls.marker_appeared = os.path.exists(cls.marker)
+        time.sleep(cls.MARK_AFTER_SECONDS)
+
+        queued = {}
+
+        def ask_queued(key, code):
+            queued[key] = cls.port.ask_json({"op": "run_script", "script": code}, read_timeout=180)
+
+        cls.queue_threads = [threading.Thread(target=ask_queued, args=("one", cls.QUEUED_ONE), daemon=True),
+                             threading.Thread(target=ask_queued, args=("two", cls.QUEUED_TWO), daemon=True)]
+        for thread in cls.queue_threads:
+            thread.start()
+        time.sleep(1.0)   # 端口线程每 50 ms 一格：这一段足够把两条读完、放进队伍里
+        cls.wedged = cls.spin_thread.is_alive()
+
+        # 被拒的那一条：给了一个它不收的字段 ⇒ 具名拒绝，而且**什么都没做**（死循环还在跑）。
+        cls.refused = cls.port.ask_json({"op": "kill", "script": "1 + 1"}, read_timeout=60)
+        cls.still_wedged_after_the_refusal = cls.spin_thread.is_alive()
+
+        began = time.time()
+        cls.kill = cls.port.ask_json({"op": "kill"}, read_timeout=60)
+        cls.kill_seconds = time.time() - began
+        cls.spin_thread.join(timeout=60)
+        for thread in cls.queue_threads:
+            thread.join(timeout=60)
+        cls.spun = answers.get("spin")
+        cls.queued_one = queued.get("one")
+        cls.queued_two = queued.get("two")
+        # 杀完之后：什么都没在跑的那一档（退出码 1），然后是正常的短活（窗口又响应了）。
+        cls.nothing = cls.port.ask_json({"op": "kill"})
+        cls.after = cls.port.ask_json({"op": "run_script", "script": "1 + 1"})
+        # 「没有执行预算」那一臂：同一条窗口里，一段 1.5 秒的纯 Python 循环**没人来问** ⇒ 跑到底。
+        # 它跑到自己最后一行才写下那个"跑完了"的文件（被打断的话它就写不到）。
+        cls.long_sentinel = os.path.join(cls.port.data, "long-run-finished.marker")
+        began = time.time()
+        cls.long_run = cls.port.ask_json(
+            {"op": "run_script",
+             "script": "import pathlib, time\nt = time.time()\nn = 0\n"
+                       "while time.time() - t < 1.5:\n    n += 1\n"
+                       "pathlib.Path(%r).write_text(str(n))\n" % cls.long_sentinel},
+            read_timeout=180)
+        cls.long_seconds = time.time() - began
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.port.close()
+
+    def test_the_window_thread_really_was_wedged(self):
+        self.assertTrue(self.marker_appeared,
+                        "the run-away script never reached its first line (%s did not appear), so nothing "
+                        "was wedged and this whole class judges nothing" % self.marker)
+        self.assertTrue(self.wedged,
+                        "the run-away script had already been answered before the kill went out (this class "
+                        "judges nothing)")
+
+    def test_the_kill_was_answered_while_the_window_thread_was_stuck(self):
+        self.assertFalse(self.kill["refused"], "the kill itself was refused: %s" % self.kill["refusal"])
+        self.assertEqual(self.kill["exit_code"], 0,
+                         "the kill is not the killed-one exit code: %r" % self.kill["exit_code"])
+        self.assertIs(self.kill["ok"], True,
+                      "ok has to be true when this answer's own verdict is yes: %r" % self.kill["ok"])
+        self.assertLess(self.kill_seconds, 5.0,
+                        "the kill took %.1fs while the window's thread was stuck in an endless loop (a kill "
+                        "that waits for the thing it kills is not a kill)" % self.kill_seconds)
+        problems = control_class_problems(self.kill)
+        self.assertEqual(problems, [], "%s" % problems)
+
+    def test_the_kill_bypasses_the_queue(self):
+        problems = bypass_problems(self.kill)
+        self.assertEqual(problems, [], "%s" % problems)
+        # 反证：★ 把它当成"排进队伍里等到的" ⇒ 那几格立刻红。
+        queued_like = dict(self.kill)
+        queued_like["queue"] = dict(self.kill["queue"])
+        queued_like["queue"]["waited_polls"] = 7
+        queued_like["queue"]["waited_ms"] = 350
+        queued_like["queue"]["control_answers"] = 0
+        self.assertTrue(bypass_problems(queued_like),
+                        "after putting the kill in the queue that criterion is still green => it spins on "
+                        "nothing")
+
+    def test_the_kill_names_the_request_it_killed(self):
+        killed = self.kill["control"]["killed"]
+        self.assertIsInstance(killed, dict, "the kill did not name what it killed: %r" % self.kill["control"])
+        self.assertEqual(killed["op"], "run_script", "the kill names the wrong request: %r" % (killed,))
+        self.assertGreater(int(killed["running_ms"]), 0,
+                           "the kill does not say how long it had been running: %r" % (killed,))
+        self.assertGreaterEqual(int(killed["running_ms"]), int(self.MARK_AFTER_SECONDS * 1000),
+                                "it had been running for at least %.1fs when the kill went out, but the "
+                                "answer says %r ms" % (self.MARK_AFTER_SECONDS, killed["running_ms"]))
+        self.assertGreater(int(killed["connection"]), 0,
+                           "the kill does not say whose request it was (which connection): %r" % (killed,))
+        self.assertTrue(str(killed["peer"]).strip(), "the kill names no peer for it: %r" % (killed,))
+        self.assertIn("run_script", self.kill["text"],
+                      "the sentence itself does not name that request: %s" % self.kill["text"])
+
+    def test_the_run_away_script_ended_with_a_traceback(self):
+        self.assertIsNotNone(self.spun, "the run-away script never came back at all")
+        self.assertEqual(self.spun["exit_code"], 1,
+                         "a script that was interrupted is 'ran, judged no': %r" % self.spun["exit_code"])
+        self.assertFalse(self.spun["refused"], "the interrupt is not a refusal: %s" % self.spun["refusal"])
+        self.assertIn("KeyboardInterrupt", self.spun["traceback"],
+                      "the killed script did not end in a traceback: %s" % fold(self.spun["text"]))
+
+    def test_the_window_answers_again_afterwards(self):
+        self.assertEqual(self.after["exit_code"], 0,
+                         "the window is not answering again after the kill: %s" % fold(self.after["text"]))
+        self.assertIn("state", self.after, "an ordinary answer after a kill lost its readings")
+        self.assertGreater(int(self.after["window"]["event_polls"]), int(self.before["window"]["event_polls"]),
+                           "the window's own poll counter did not move across this trip")
+
+    def test_every_queued_request_got_its_own_named_refusal(self):
+        self.assertGreaterEqual(int(self.kill["control"]["cleared"]), 2,
+                                "the kill did not clear the two requests that were waiting behind it: %r"
+                                % self.kill["control"])
+        for name, response in (("the first one", self.queued_one), ("the second one", self.queued_two)):
+            with self.subTest(request=name):
+                self.assertIsNotNone(response, "%s never got an answer (a queued request is answered by name, "
+                                               "it is not silently dropped)" % name)
+                self.assertTrue(response["refused"], "%s was not refused: %s" % (name, response["text"]))
+                self.assertEqual(response["exit_code"], 2,
+                                 "%s is not the refusal exit code: %r" % (name, response["exit_code"]))
+                for needle in ("kill", "nothing was done"):
+                    self.assertIn(needle, response["refusal"],
+                                  "%s did not get a refusal that names what happened: %s"
+                                  % (name, response["refusal"]))
+                self.assertEqual(control_class_problems(response), [],
+                                 "%s: it was answered by the wire thread, so it carries no readings" % name)
+                # 它**等过**（说 0 就是撒谎）：这一格与 kill 自己那两格放在一起才说明"绕过队列"。
+                self.assertGreater(int(response["queue"]["waited_ms"]), 0,
+                                   "%s does not report having waited in the queue: %r"
+                                   % (name, response["queue"]))
+        self.assertGreaterEqual(int(self.after["queue"]["cleared"]), 2,
+                                "the queue does not show that two requests were cleared: %r"
+                                % self.after["queue"])
+
+    def test_a_refused_kill_did_nothing(self):
+        self.assertTrue(self.refused["refused"],
+                        "a kill with a field it does not take was not refused: %s" % self.refused["text"])
+        self.assertEqual(self.refused["exit_code"], 2,
+                         "that refusal is not the refusal exit code: %r" % self.refused["exit_code"])
+        self.assertIsNone(self.refused["control"]["killed"],
+                          "a refused kill claims it killed something: %r" % self.refused["control"])
+        self.assertEqual(self.refused["control"]["cleared"], 0,
+                         "a refused kill cleared the queue: %r" % self.refused["control"])
+        self.assertTrue(self.still_wedged_after_the_refusal,
+                        "the refused kill killed the run-away script (a refusal = nothing was done)")
+
+    def test_the_three_exit_codes_are_the_three_verdicts(self):
+        self.assertEqual(self.kill["exit_code"], 0, "it killed the one that was running => 0")
+        self.assertEqual(self.nothing["exit_code"], 1, "nothing was running => 1 (it ran, the verdict is no)")
+        self.assertEqual(self.refused["exit_code"], 2, "it was refused => 2")
+        self.assertEqual(sorted([self.kill["exit_code"], self.nothing["exit_code"],
+                                 self.refused["exit_code"]]), [0, 1, 2],
+                         "the three cases do not carry the three documented codes")
+        self.assertIsNone(self.nothing["control"]["killed"],
+                          "the 'nothing was running' answer names a victim: %r" % self.nothing["control"])
+
+    def test_with_nobody_asking_the_long_work_was_never_interrupted(self):
+        # 反证（"没有执行预算"）：同一条窗口里刚发生过一次打断，而这一次**没有人要求** —— 那段 1.5 秒
+        # 的纯 Python 循环必须跑到底，不是"过了某个时间就被自动打断"。
+        self.assertEqual(self.long_run["exit_code"], 0,
+                         "a long pure-Python loop was interrupted although nobody asked for it: %s"
+                         % fold(self.long_run["text"]))
+        self.assertFalse(self.long_run["refused"], "that run was refused: %s" % self.long_run["refusal"])
+        self.assertEqual(self.long_run["traceback"], "",
+                         "it ended with a traceback although nobody asked for it: %s"
+                         % self.long_run["traceback"])
+        self.assertGreaterEqual(self.long_seconds, 1.5,
+                                "that run did not really take 1.5s (%.2fs): the sample judges nothing"
+                                % self.long_seconds)
+        self.assertTrue(os.path.exists(self.long_sentinel),
+                        "the loop never reached its last line: it was interrupted although nobody asked "
+                        "for it")
+        with open(self.long_sentinel, encoding="utf-8") as handle:
+            spins = int(handle.read().strip() or "0")
+        self.assertGreater(spins, 0, "the loop body never ran at all (the sample judges nothing)")
+        self.assertEqual(int(self.long_run["queue"]["control_answers"]),
+                         int(self.after["queue"]["control_answers"]),
+                         "an interrupt was raised although nobody asked for one (there is no execution "
+                         "budget: the exit is a person asking for it)")
+
+
+# ============================ kill 的另一端：可协作取消的长活 ============================
+
+
+class TheKillCancelsTheCancellableLongWorkTest(unittest.TestCase):
+    # kill 覆盖的**第二类活**：可协作取消的长活（出产物的导出）。端口线程置那个取消旗标
+    # （AppSession::request_export_cancel），正在跑的那一次导出在**下一个进度边界**上停手。
+    #
+    # 判据的形状是"盘上什么都没有"：一次**已经跑起来**的烘焙是拦不住的（发出去的那一次算子在飞，
+    # 见票 04 的诚实边界），所以"目标文件不存在"只可能来自那条**协作取消**的路 —— 只有它能在装盘
+    # 之前停手。
+    #
+    # 时间这一面：这一段用的是那个 620 帧的夹具（烘一次约 0.28 秒），而判据等的是"那段脚本刚写下
+    # 标记"（= 导出刚起步）就立刻 kill —— 实测这一条 kill 在导出跑了约 85 ms 时落到端口线程上
+    # （kill 自己的回答里 control.killed.running_ms 就是它），离那次烘焙结束还有两倍多的余量。
+
+    #: 等那段脚本写下标记的间隔：它一出现就立刻 kill（越早越稳）。
+    MARKER_POLL_SECONDS = 0.005
+    #: 这一段要一段**够长**的活：620 帧那个夹具烘一次约 0.28 秒。
+    EXPORT_MODEL = os.path.join(FIXTURES, "content-rich.pmx")
+    EXPORT_MOTION = os.path.join(FIXTURES, "content-rich.vmd")
+
+    @classmethod
+    def setUpClass(cls):
+        cls.port = Port(label="kill-export")
+        cls.load = cls.port.ask_json(
+            {"op": "run_script",
+             "script": "import mmdm\nmmdm.session.open_model(%r)\nmmdm.session.open_motion(%r)\n"
+                       "mmdm.session.state()" % (cls.EXPORT_MODEL, cls.EXPORT_MOTION)})
+        cls.marker = os.path.join(cls.port.data, "export-started.marker")
+        cls.product = os.path.join(cls.port.data, "killed-baked.vmd")
+        cls.plain_product = os.path.join(cls.port.data, "after-the-kill-baked.vmd")
+        # 上一次跑（或上一次这条用例失败时）留下的东西一律先清掉：标记会让下面那条 kill 发得太早
+        # （那一段脚本还没进导出），而产物会让"没装盘"读成上一次的残骸 —— 判据不许靠残骸。
+        for leftover in (cls.marker, cls.product, cls.plain_product):
+            if os.path.exists(leftover):
+                os.remove(leftover)
+        code = ("import mmdm, pathlib\n"
+                "pathlib.Path(%r).write_text('go')\n"
+                "mmdm.session.export_baked_vmd(%r)\n" % (cls.marker, cls.product))
+        answers = {}
+
+        def ask_export():
+            answers["export"] = cls.port.ask_json({"op": "run_script", "script": code}, read_timeout=180)
+
+        cls.export_thread = threading.Thread(target=ask_export, daemon=True)
+        cls.export_thread.start()
+        deadline = time.time() + 90
+        while time.time() < deadline and not os.path.exists(cls.marker):
+            time.sleep(cls.MARKER_POLL_SECONDS)
+        cls.marker_appeared = os.path.exists(cls.marker)
+        cls.kill = cls.port.ask_json({"op": "kill"}, read_timeout=60)
+        cls.export_thread.join(timeout=60)
+        cls.export = answers.get("export")
+        cls.product_after_the_kill = os.path.exists(cls.product)
+        # 取消**不留在下一次导出上**：kill 之后没人再要求取消，一次普通导出必须跑完并写出产物。
+        cls.plain = cls.port.ask_json(
+            {"op": "run_script",
+             "script": "import mmdm\nmmdm.session.export_baked_vmd(%r)" % cls.plain_product},
+            read_timeout=180)
+        cls.after = cls.port.ask_json({"op": "status"})
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.port.close()
+
+    def test_the_long_work_really_started(self):
+        self.assertTrue(self.marker_appeared,
+                        "the export never got going (%s did not appear), so this class judges nothing"
+                        % self.marker)
+        self.assertIsNotNone(self.export, "the export request never came back at all")
+        self.assertTrue(self.load["state"]["has_motion"],
+                        "the session has no motion, so there was nothing to bake: %s" % fold(self.load["text"]))
+        # 控制组：这一段活的长度就是"kill 来得及落在它里面"的前提。
+        self.assertGreater(int(self.load["state"]["end_frame"]), 100,
+                           "the fixture this family bakes is only %r frames long: the kill would race the "
+                           "end of the bake instead of landing inside it"
+                           % self.load["state"]["end_frame"])
+
+    def test_the_kill_names_the_long_work_it_stopped(self):
+        self.assertEqual(self.kill["exit_code"], 0,
+                         "the kill did not report having killed something: %r" % self.kill["exit_code"])
+        killed = self.kill["control"]["killed"]
+        self.assertIsInstance(killed, dict, "the kill did not name what it killed: %r" % self.kill["control"])
+        self.assertEqual(killed["op"], "run_script", "the kill names the wrong request: %r" % (killed,))
+
+    def test_the_cancelled_export_installed_nothing(self):
+        # ★ 这一条就是"协作取消真的发生了"的字据：一次跑到一半的烘焙**自己**会把产物装上去，
+        # 所以目标位置没有文件只可能来自那条在进度边界上停手的路。
+        blob = "%s\n%s\n%s" % (self.export.get("text") or "", self.export.get("traceback") or "",
+                                self.export.get("refusal") or "")
+        self.assertFalse(self.product_after_the_kill,
+                         "the target holds a product: the export was NOT stopped at its next progress "
+                         "boundary (a bake that is already running installs its own product when it "
+                         "finishes) - %s; the kill found %r; the export answered %r: %s"
+                         % (self.product, self.kill.get("control"), self.export.get("exit_code"),
+                            fold(blob)))
+
+    def test_the_stopped_export_says_what_happened(self):
+        blob = "%s\n%s\n%s" % (self.export.get("text") or "", self.export.get("traceback") or "",
+                                self.export.get("refusal") or "")
+        self.assertTrue(blob.strip(), "the stopped export came back with nothing at all")
+        self.assertTrue("CANCELLED" in blob.upper() or "KeyboardInterrupt" in blob,
+                        "the stopped export does not say it was stopped: %s" % fold(blob))
+        self.assertNotEqual(self.export["exit_code"], 0,
+                            "the stopped export was judged as having run fine: %s" % fold(blob))
+
+    def test_the_cancel_did_not_linger_onto_the_next_export(self):
+        self.assertEqual(self.plain["exit_code"], 0,
+                         "the export after the kill did not run: %s"
+                         % fold(self.plain.get("refusal") or self.plain.get("text")))
+        self.assertTrue(os.path.isfile(self.plain_product),
+                        "the export after the kill installed nothing: the cancel lingered (every export "
+                        "clears that flag when it starts, so a kill that happened before it must not "
+                        "touch it): %s" % self.plain_product)
+
+
 # ============================ 三条限额 ============================
 
 
@@ -1428,6 +2171,16 @@ class TheHelpCarriesTheNoticesTest(unittest.TestCase):
                 self.assertIn(needle, self.help.stdout,
                               "the help has no %r (how would a user know how to use it): %s"
                               % (needle, fold(self.help.stdout)))
+
+    def test_the_help_writes_down_the_control_class_and_the_boundary_of_kill(self):
+        # 帮助里那一段是**声明表渲染出来的**（包内 README 渲染的是同一段），所以"这一类请求在哪答、
+        # kill 的退出码是什么、它的边界在哪"这三件事判在这里：只判那几句在不在用到的词，不判措辞。
+        for needle in ("control-class", "kill", "kill's exit codes", "pure-Python", "execution budget",
+                       "session readings"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, self.help.stdout,
+                              "the help does not write down %r (a caller cannot know what this family "
+                              "promises): %s" % (needle, fold(self.help.stdout)))
 
     def test_dropping_one_notice_from_the_help_is_red_and_names_it(self):
         victim = NOTICE_IDS[0]
