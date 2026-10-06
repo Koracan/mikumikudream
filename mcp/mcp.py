@@ -18,12 +18,20 @@
 
 退出码（ADR-0024，唯一一份在 src/operators/registry.h）：0 判定是 / 1 判定否 / 2 拒绝 / 3 没有这一条。
 
-命令面（票 08/09 把 op / session / py / shot / kill 加进 COMMANDS 那张表，其余不用动）：
+命令面（票 08 的四条动词也在这张表里；票 09 的 kill 照样只加一行）：
 
     mcp status              发一条 {"op":"status"}；报端口、窗口、会话状态与 pid
     mcp list [--all]        算子清单，读 --api-json，**不发请求**（默认只列可见的）
     mcp help <名字>         一个算子或一条会话命令，读 --api-json，**不发请求**
     mcp request <json>|-|-- 把这条请求原样发出去（- 或 -- = 从 stdin 读；后面那几条动词共用的那根管子）
+    mcp op <算子> [--key value ...] [--invoke|--execute]
+                            发一条 run_operator；执行上下文**按算子自己的声明**选（两个覆盖能强制）
+    mcp session <名字> [值 ...]
+                            发一条 run_script，里面调 mmdm.session.<名字>(值 …)：名字与参数个数按
+                            声明表校验，值按字面量递进去（于是反斜杠就是反斜杠，不是转义）
+    mcp py <代码> | - | -- [--script <文件>]
+                            发一条 run_script（内联代码，或一个文件）—— 与 session 那条**同一条**请求
+    mcp shot <路径>         发一条 run_script，调 mmdm.session.screenshot(路径)：一条会话命令，不新增协议
 """
 import json
 import os
@@ -108,6 +116,15 @@ def usage_text():
         "  mcp list [--all]           what can be called: the operator list (only the visible ones by default)\n"
         "  mcp help <name>            one operator or one session command\n"
         "  mcp request <json>|-|--    send one request verbatim ('-' or '--' reads it from stdin)\n"
+        "  mcp op <operator> [--key value ...] [--invoke|--execute]\n"
+        "                             run one operator; the execution context is picked from the operator's\n"
+        "                             own declaration, and --invoke / --execute force one of the two\n"
+        "  mcp session <name> [value ...]\n"
+        "                             run one session command of the live session (mmdm.session.<name>);\n"
+        "                             the name and how many values it takes are read from the declaration\n"
+        "  mcp py <code>|-|-- | --script <file>\n"
+        "                             run Python on the live session: inline code, code on stdin, or a file\n"
+        "  mcp shot <path>            write the whole window as a PNG (one session command: screenshot)\n"
         "\n"
         "Nothing has to be configured: this program finds the package it lives in, and asks the packaged\n"
         "mmdm.exe where the portable data goes ($MMDM_DATA_DIR is honoured by that exe).\n"
@@ -395,12 +412,200 @@ def cmd_request(root, rest):
     return call_port(root, payload)
 
 
-#: 命令面：词 -> 那一条。票 08/09 往这张表里加 op / session / py / shot / kill（其余不用动）。
+# ============================ 命令面：能动的那四条（算子 / 会话命令 / 脚本 / 截图） ============================
+#
+#   四条动词共用一根管子（call_port + json_request），一条都不新开执行路径：算子那条发 run_operator，
+#   另外三条发 run_script。参数写法一律是**命令行那一套**（agent 学一次就够）：
+#     算子：op <算子> --key value ...（与 `mmdm <算子> --key value ...` 逐条相同），执行上下文按算子
+#       **自己**的声明选（--api-json 的 requires_context / context_requirements），两个显式覆盖能强制一头。
+#     会话命令 / 截图 / 脚本：生成的那段代码与手写的那段**是同一条请求**（所以同一件事经两条路得到
+#       逐字节相同的回应）；名字与参数个数按声明表校验，值按字面量递进去。
+
+
+def api_table(document, key):
+    """那一张表（operators / session）-> {名字: 那一条}；没有名字的条目跳过（字段集合不是这一份该断言的东西）。"""
+    found = {}
+    for entry in api_entries(document, key):
+        if isinstance(entry, dict) and isinstance(entry.get("name"), str):
+            found[entry["name"]] = entry
+    return found
+
+
+def declared_params(entry):
+    """一条声明收哪几个参数：算子那张是对象表、会话命令那张是名字数组 —— 两种读成同一串名字。"""
+    params = entry.get("params")
+    if not isinstance(params, list):
+        return []
+    names = []
+    for item in params:
+        if isinstance(item, str):
+            names.append(item)
+        elif isinstance(item, dict) and isinstance(item.get("name"), str):
+            names.append(item["name"])
+    return names
+
+
+def declared_context(entry):
+    """算子**自己**声明的那两位（--api-json 的 requires_context / context_requirements）。
+
+    两处说的是同一件事（注册表里只有一个写法会同时填它们），所以哪一位在都行；两位都不在时当作
+    「不需要交互上下文」—— 于是这一条选择不可能凭空猜出一个 invoke。
+    """
+    flag = entry.get("requires_context")
+    if isinstance(flag, bool):
+        return "invoke" if flag else "execute"
+    names = entry.get("context_requirements")
+    return "invoke" if isinstance(names, list) and names else "execute"
+
+
+#: 两个**显式覆盖**（各强制一头）。命令行上算子只有 execute 那一条路，所以这两个词是新的拼法 ——
+#: 它们指的就是协议里 context 那一格的两个取值。
+EXECUTE_FLAG = "--execute"
+INVOKE_FLAG = "--invoke"
+
+
+def python_literal(value):
+    """一个值 -> 生成那条调用里的**一段字面量**。
+
+    repr() 是唯一一处「把一串字符写回 Python 源码」的实现：引号、换行、非 ASCII 都按它的规矩转义，
+    于是 Windows 路径里的反斜杠**不会**被当成源码的转义（\\t 是路径里的两个字符，不是一个制表符）——
+    这一条最容易写错，写错了路径会静默变成另一个位置。
+    """
+    return repr(value)
+
+
+def session_call(name, values):
+    """一条会话命令 -> 要跑的那段代码（`session` 与 `shot` 共用这一处，不另立第二种形状）。"""
+    return "import mmdm\nmmdm.session.%s(%s)\n" % (name, ", ".join(python_literal(value) for value in values))
+
+
+def operator_arguments(tokens):
+    """`--key value` 那一串 -> (参数表, 上下文覆盖, 拒绝码)。
+
+    写法与命令行**同一种**：`--key value` 或 `--key=value`；值不许以 `--` 开头（那按漏了值算；
+    这种值写 `--key=--that`）；同一个键给两次是拒绝；不成对的裸词也是拒绝。
+    """
+    params = {}
+    override = None
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        index += 1
+        if token in (EXECUTE_FLAG, INVOKE_FLAG):
+            wanted = "execute" if token == EXECUTE_FLAG else "invoke"
+            if override is not None and override != wanted:
+                return None, None, refuse("%s and %s contradict each other: only one execution context can "
+                                          "be forced" % (EXECUTE_FLAG, INVOKE_FLAG))
+            override = wanted
+            continue
+        if not token.startswith("--"):
+            return None, None, refuse("op takes --key value pairs after the operator name; got %r" % token)
+        key = token[2:]
+        value = None
+        if "=" in key:
+            key, value = key.split("=", 1)
+        else:
+            following = tokens[index] if index < len(tokens) else None
+            if following is None or following.startswith("--"):
+                return None, None, refuse("missing value for --%s (write --key=value when the value itself "
+                                          "starts with --)" % key)
+            value = following
+            index += 1
+        if not key:
+            return None, None, refuse("empty parameter name")
+        if key in params:
+            return None, None, refuse("duplicate parameter --%s" % key)
+        params[key] = value
+    return params, override, None
+
+
+def cmd_op(root, rest):
+    """一个算子：`op <算子> --key value ...`；执行上下文按算子自己的声明选，两个覆盖能强制一头。
+
+    声明表里没有这个名字时**照发**：那件拒绝要的是**那一份实现**的话（同一句在命令行上也是它），
+    这一份不自己写第二句。
+    """
+    if not rest:
+        return refuse("op takes an operator name and its parameters (op <operator> [--key value ...])")
+    name, tokens = rest[0], list(rest[1:])
+    params, override, code = operator_arguments(tokens)
+    if code is not None:
+        return code
+    document, code = read_api_json(root)
+    if document is None:
+        return code
+    entry = api_table(document, "operators").get(name)
+    if override is not None:
+        chosen = override
+    else:
+        chosen = declared_context(entry) if entry is not None else "execute"
+    return call_port(root, json_request({"op": "run_operator", "operator": name, "params": params,
+                                         "context": chosen}))
+
+
+def cmd_session(root, rest):
+    """一条会话命令：`session <名字> [值 ...]` -> 生成一条 run_script（名字与参数个数按声明表校验）。"""
+    if not rest:
+        return refuse("session takes a session command name and its values (session <name> [value ...])")
+    name, values = rest[0], list(rest[1:])
+    document, code = read_api_json(root)
+    if document is None:
+        return code
+    entry = api_table(document, "session").get(name)
+    if entry is None:
+        return no_entry("%r is not a session command in %s --api-json" % (name, cli_exe(root)))
+    declared = declared_params(entry)
+    if len(values) != len(declared):
+        return refuse("session command %r takes %d value%s (%s); got %d"
+                      % (name, len(declared), "" if len(declared) == 1 else "s",
+                         ", ".join(declared) if declared else "none", len(values)))
+    return call_port(root, json_request({"op": "run_script", "script": session_call(name, values)}))
+
+
+def cmd_shot(root, rest):
+    """把眼前那个窗口截下来：`shot <路径>`。走的就是会话命令 screenshot，不新增协议。"""
+    if len(rest) != 1:
+        return refuse("shot takes exactly one path to write the PNG into (shot <path>); got %d arguments"
+                      % len(rest))
+    return cmd_session(root, ["screenshot", rest[0]])
+
+
+def cmd_py(root, rest):
+    """一段 Python：`py <代码>` / `py -`（或 `--`，从 stdin 读）/ `py --script <文件>`。
+
+    这一段代码与 `session` 那条生成的是同一条请求（script 那一格），所以两条路是同一个形状。
+    """
+    if not rest:
+        return refuse("py takes inline code, '-' / '--' to read the code from stdin, or --script <file>")
+    first = rest[0]
+    if first in ("-", "--"):
+        if len(rest) != 1:
+            return refuse("py reads the code from stdin; nothing may follow %r" % first)
+        payload = sys.stdin.buffer.read()
+        try:
+            code = payload.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            return refuse("the code on stdin is not UTF-8 text (%s)" % exc)
+        return call_port(root, json_request({"op": "run_script", "script": code}))
+    if first == "--script":
+        if len(rest) != 2:
+            return refuse("py --script takes exactly one file path; got %d arguments" % (len(rest) - 1))
+        return call_port(root, json_request({"op": "run_script", "script_path": rest[1]}))
+    if len(rest) != 1:
+        return refuse("py takes one piece of inline code, or --script <file>; got %d arguments" % len(rest))
+    return call_port(root, json_request({"op": "run_script", "script": first}))
+
+
+#: 命令面：词 -> 那一条。票 09 的 kill 也往这张表里加一行（其余不用动）。
 COMMANDS = {
     "status": cmd_status,
     "list": cmd_list,
     "help": cmd_help,
     "request": cmd_request,
+    "op": cmd_op,
+    "session": cmd_session,
+    "py": cmd_py,
+    "shot": cmd_shot,
 }
 
 
