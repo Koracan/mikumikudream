@@ -355,6 +355,7 @@ WINDOW_COLD_START_BUDGETS = {
     "test_69_strings_point_at_real_things": (7, "the things the box names: one window per family drives a string of ops"),
     "test_70_atomic_bake_products": (4, "atomic write of bake products: one window per family drives a string of ops"),
     "test_92_control_port": (17, "the control port: one window per family reads a string of ops; every single port run really has to bind a port"),
+    "test_97_mcp_skeleton": (1, "the mcp wrapper: one window process for the whole module (the real-port group shares it); every other case judges the two shims, the named refusals and the byte-for-byte pass-through without any window"),
 }#: 「窗口冷启」= 一次窗口二进制的进程启动。数它的钩子按**可执行文件名**认（不依赖 PATH /
 #: 环境变量），所以这条判据在任何机器上数的是同一件事。
 WINDOW_BINARY_NAME = "mmdm_gui.exe"
