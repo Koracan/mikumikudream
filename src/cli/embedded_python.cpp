@@ -949,6 +949,12 @@ ScriptReport ScriptInterpreter::run(const std::string& code)
         }
     }
     report.ready = true;
+    //   一次执行**起步之前**的清场（用户代码一个字都还没跑）：上一次留在解释器里的那一次中断在
+    //   这里落掉 —— 它只可能来自一次晚了半步的打断（kill 发出的那一刻与上一条请求结束的那一刻
+    //   撞在一起），而**一次没人按过的打断不许落在这一条执行上**（与「每一次导出起步时清一次
+    //   取消旗标」是同一条纪律）。到了这一步还挂着的解释器级异常都不是这条执行的，一律清掉：
+    //   留着一个挂着的异常比解掉一次没人按过的中断更难查。
+    if (PyErr_CheckSignals() != 0) PyErr_Clear();
     SessionBinding* binding = g_session_binding;
     std::vector<std::string> before;
     if (binding != nullptr) before = binding->command_log();
@@ -1013,6 +1019,20 @@ ScriptReport ScriptInterpreter::run(const std::string& code)
         report.state_json = binding->state_json();
     }
     return report;
+}
+
+// ============================ 打断正在跑的那一段 Python ============================
+
+void interrupt_running_script()
+{
+    //   ★ 这里**不拿 GIL**：PyErr_SetInterrupt() 只置一次中断标志（CPython「模拟一次信号到达」
+    //   的那条路，它是 async-signal-safe 的），所以窗口线程卡在一段纯 Python 循环里时，端口线程
+    //   照样能把这一次中断发出去。等 GIL 的话，卡在一段**持有 GIL 的 C 调用**里的那一次会把端口
+    //   线程也一起卡住 —— 而那正是端口最需要还能答话的时候。
+    //
+    //   它的边界（帮助文本里也写着）：中断落在**纯 Python 字节码处**，阻塞在 C 调用里的一段
+    //   收不到它；调用方只在解释器里真的有一段 Python 在跑的时候调它。
+    PyErr_SetInterrupt();
 }
 
 // 关键是它**不加载 CPython**（可以在"连不上运行时"的机器上跑，判据才有得判）。

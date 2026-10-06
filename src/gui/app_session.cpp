@@ -1849,22 +1849,39 @@ AppOutcome AppSession::set_frame(int frame, const std::string &action) {
     return finish(std::move(outcome));
 }
 
-void AppSession::reevaluate_after_edit(AppOutcome *outcome) {
-    if (session_ == nullptr) return;
+std::string AppSession::reevaluate_at_the_live_frame() {
+    if (session_ == nullptr) return std::string();
     const int start = session_->meta().start_frame;
     const int live_end = static_cast<int>(session_->timeline_end());
     int target = session_->display_frame();
+    std::string note;
     if (target < start || target > live_end) {
         const int old = target;
         target = start;
-        outcome->message += "(this step made the live range [" + std::to_string(start) + ", " +
-                            std::to_string(live_end) + "], and the frame it stood at before, " + std::to_string(old) +
-                            ", is not inside it => the session stands at the start frame " + std::to_string(start) + ")";
+        note = "(this step made the live range [" + std::to_string(start) + ", " +
+               std::to_string(live_end) + "], and the frame it stood at before, " + std::to_string(old) +
+               ", is not inside it => the session stands at the start frame " + std::to_string(start) + ")";
     }
     session_->go_to(static_cast<FrameIndex>(target));
     if (!session_->last_error().empty()) {
-        outcome->message += "(the re-evaluation failed:" + session_->last_error() + ")";
+        note += "(the re-evaluation failed:" + session_->last_error() + ")";
     }
+    return note;
+}
+
+//   撤销那条路的收尾：帧缓存与世界已经在 TimelineSession::undo() 里作废过，这里只把那一帧重跑一遍。
+void AppSession::reevaluate_after_edit(AppOutcome *outcome) {
+    if (outcome == nullptr) return;
+    outcome->message += reevaluate_at_the_live_frame();
+}
+
+//   一次编辑之后的**收尾**（控制端口那条 invoke 路要的就是它）：活范围重算 + 帧缓存与世界作废，
+//   然后站在活范围里的那一帧上重新求值。窗口那几条编辑路各自做这两步（GizmoSession 在 seam 之后
+//   调 timeline 的 refresh_after_edit，再求值那一帧）—— 这一格是同一件事，只是不带命令日志。
+std::string AppSession::refresh_after_edit() {
+    if (session_ == nullptr) return std::string();
+    session_->refresh_after_edit();
+    return reevaluate_at_the_live_frame();
 }
 
 AppOutcome AppSession::undo_or_redo(bool undo_direction, const std::string &action) {

@@ -417,6 +417,15 @@ public:
     FileDialogAnswers& dialogs() { return dialogs_; }
     const std::string& project_path() const { return project_path_; }
 
+    //   一次编辑之后的**收尾**：活范围重算 + 帧缓存与世界作废（TimelineSession::refresh_after_edit，
+    //   窗口那几条编辑路在 seam 之后各自调它），然后站在活范围里的那一帧上重新求值。
+    //
+    //   窗口那几条编辑路走 GizmoSession，所以它们各做各的；**控制端口那条 invoke 路**直接调算子，
+    //   于是它要的是这**同一个**收尾 —— 不重算的话，同一帧读出来还是编辑前的字节（视图、dump 与
+    //   烘焙读的都是它），撤销栈上那一格也留着编辑前的世界。
+    //   它**不记命令日志**：这不是一条会话命令，是执行那一侧的收尾。返回非空 = 那一句点名。
+    std::string refresh_after_edit();
+
 private:
     AppOutcome begin(const char* command, const std::string& action) const;
     AppOutcome finish(AppOutcome outcome);
@@ -436,6 +445,10 @@ private:
     AppOutcome do_export_baked_vmd(const std::string& resolved, const std::string& action,
                                    std::vector<std::string> notes);
     std::string suggested_export_name() const;
+    // 站在活范围里的那一帧上重跑求值；目标帧不在活范围里时停在起始帧，并把这件事写成一句人话
+    // 返回（空 = 没话说）。它**不动**帧缓存：撤销那条路的 refresh 已经在 TimelineSession::undo()
+    // 里做过了，再来一次会把「同一帧上一次看到的指纹」也清掉。
+    std::string reevaluate_at_the_live_frame();
     // 目标帧不在活范围里时停在起始帧，并把这件事写进结论的消息（**点名**，不静默）。
     void reevaluate_after_edit(AppOutcome* outcome);
     void fill_upload(AppOutcome* outcome);

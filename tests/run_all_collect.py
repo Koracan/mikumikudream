@@ -354,7 +354,7 @@ WINDOW_COLD_START_BUDGETS = {
     "test_68_export_progress": (7, "export progress: one window per family drives a string of ops; the point-by-point progress sampling shares that one launch"),
     "test_69_strings_point_at_real_things": (7, "the things the box names: one window per family drives a string of ops"),
     "test_70_atomic_bake_products": (4, "atomic write of bake products: one window per family drives a string of ops"),
-    "test_92_control_port": (17, "the control port: one window per family reads a string of ops; every single port run really has to bind a port"),
+    "test_92_control_port": (21, "the control port: one window per family reads a string of ops; every single port run really has to bind a port. 21 = 17 + 4: the four families that came with the control-class requests and the agent-edit undo step (kill answered on the wire thread, kill ending a run-away script while the window's thread is wedged, kill stopping a cancellable long export before it installs anything, and one edit driven through the port's invoke path, which is its own session with its own undo stack) are one scenario each, not one window per assertion"),
 }#: 「窗口冷启」= 一次窗口二进制的进程启动。数它的钩子按**可执行文件名**认（不依赖 PATH /
 #: 环境变量），所以这条判据在任何机器上数的是同一件事。
 WINDOW_BINARY_NAME = "mmdm_gui.exe"
