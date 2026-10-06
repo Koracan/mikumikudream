@@ -10,6 +10,8 @@
 #   不带参数 / --tier fast -> mise run build（快档没有一条判据消费便携包，那份构建是白付的）
 #   --tier full            -> mise run build 之后 mise run portable-build（两份都要：全量档
 #                            测的是 build\mmdm.exe，打包前置阶段喂的是便携那份）
+#   --tier self-test       -> mise run build（自检档的判据测的是测试/构建入口机器本身，
+#                            没有一条消费便携包，那份构建是白付的）
 #   --no-build             -> 一次 configure 都不跑（--mmdm <exe> 隐含它）
 
 [tools]
@@ -53,7 +55,7 @@ MMDM_PYTHON_EMBED_ZIP = "${MMDM_PYTHON_EMBED_ZIP:-}"
 MMDM_EMBED_DIR = "${MMDM_EMBED_DIR:-.dsh/embed}"
 
 [tasks.portable-build]
-description = "便携版构建（mise run test --tier full 的第二份构建）：MMDM_BUILD_DIR=${MMDM_PACK_EXE_DIR} + MMDM_PORTABLE_BUILD=ON"
+description = "便携版构建（只由全量档追加的第二份构建；快档与自检档都不建）：MMDM_BUILD_DIR=${MMDM_PACK_EXE_DIR} + MMDM_PORTABLE_BUILD=ON"
 env = { MMDM_BUILD_DIR = "{{ env.MMDM_PACK_EXE_DIR }}", MMDM_PORTABLE_BUILD = "ON" }
 run = "mise run build"
 
