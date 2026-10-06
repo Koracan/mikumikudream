@@ -18,7 +18,7 @@
 
 退出码（ADR-0024，唯一一份在 src/operators/registry.h）：0 判定是 / 1 判定否 / 2 拒绝 / 3 没有这一条。
 
-命令面（票 08 的四条动词也在这张表里；票 09 的 kill 照样只加一行）：
+命令面（这张表就是全部：每一条动词一行）：
 
     mcp status              发一条 {"op":"status"}；报端口、窗口、会话状态与 pid
     mcp list [--all]        算子清单，读 --api-json，**不发请求**（默认只列可见的）
@@ -32,6 +32,8 @@
     mcp py <代码> | - | -- [--script <文件>]
                             发一条 run_script（内联代码，或一个文件）—— 与 session 那条**同一条**请求
     mcp shot <路径>         发一条 run_script，调 mmdm.session.screenshot(路径)：一条会话命令，不新增协议
+    mcp kill                发一条 {"op":"kill"}：杀掉窗口线程上正在跑的那一条活（恐慌出口）—— 窗口线程
+                            被卡住时它是唯一还答得出来的那条控制类请求，不带参数
 """
 import json
 import os
@@ -125,6 +127,9 @@ def usage_text():
         "  mcp py <code>|-|-- | --script <file>\n"
         "                             run Python on the live session: inline code, code on stdin, or a file\n"
         "  mcp shot <path>            write the whole window as a PNG (one session command: screenshot)\n"
+        "  mcp kill                   kill the request the window is stuck on and clear the queue waiting\n"
+        "                             behind it; the port answers this one even while the window's thread\n"
+        "                             is stuck (0 killed one, 1 nothing was running, 2 refused)\n"
         "\n"
         "Nothing has to be configured: this program finds the package it lives in, and asks the packaged\n"
         "mmdm.exe where the portable data goes ($MMDM_DATA_DIR is honoured by that exe).\n"
@@ -596,7 +601,28 @@ def cmd_py(root, rest):
     return call_port(root, json_request({"op": "run_script", "script": first}))
 
 
-#: 命令面：词 -> 那一条。票 09 的 kill 也往这张表里加一行（其余不用动）。
+# ============================ 命令面：kill（控制类请求：窗口线程被卡住时唯一的出口） ============================
+#
+#   它属于**答案不依赖窗口线程**的那一类（控制类请求，kill 是第一条）：由端口线程当场答，绕过队列。
+#   包装程序在这一条上**什么都不多做** —— 请求固定是 {"op":"kill"} 一格（它不带参数），答案是端口那
+#   一串字节，退出码就是响应里的 exit_code（杀掉了 0 / 什么都没在跑 1 / 被拒 2）。
+
+
+def cmd_kill(root, rest):
+    """杀掉此刻正在跑的那一条活（恐慌出口）：`mcp kill`，一条不带参数的 {"op":"kill"}。
+
+    调用方**不需要先知道**是哪一条在跑：串行队列至多一条在跑，所以「杀掉正在跑的那条」就是完整的
+    语义，而回答里那一格（control.killed）会点名它杀掉了哪条请求、谁的、跑了多久。点名那件事**不由
+    这一份写**（它一个字节都不改写端口的话）；这一份只保证这一条**送得到**：窗口线程被一段不合作的
+    脚本卡住时，普通请求只能在队伍里等，而这一条由端口线程当场答。
+    """
+    if rest:
+        return refuse("kill takes no argument (got %s): it is one command that kills whatever request is "
+                      "running now" % ", ".join(repr(item) for item in rest))
+    return call_port(root, json_request({"op": "kill"}))
+
+
+#: 命令面：词 -> 那一条（这张表就是全部）。
 COMMANDS = {
     "status": cmd_status,
     "list": cmd_list,
@@ -606,6 +632,7 @@ COMMANDS = {
     "session": cmd_session,
     "py": cmd_py,
     "shot": cmd_shot,
+    "kill": cmd_kill,
 }
 
 
