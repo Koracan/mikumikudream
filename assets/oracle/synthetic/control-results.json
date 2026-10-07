@@ -2,11 +2,11 @@
   "schema": "mmdm.h2.control/1",
   "synthetic": true,
   "real_mmd_data": false,
-  "warning": "★ 别读错 ★ 下面 groups 里的 ours 侧是**合成信号**（control-ours.jsonl，与各 oracle 由同一个生成器、同一组参数产出），也就是「生成器 vs 它自己」；真实 dump synthetic/chain-hang.dump_bones.jsonl 在这里只当**结构模板**（帧数/骨名/其余骨骼）。所以 groups 证明的是**比较器的机制**，**不是**「我们的物理通过了 H2」。真数据当 ours 的那一组在 real_ours_group。",
+  "warning": "别读错 下面 groups 里的 ours 侧是**合成信号**（control-ours.jsonl，与各 oracle 由同一个生成器、同一组参数产出），也就是「生成器 vs 它自己」；真实 dump synthetic/chain-hang.dump_bones.jsonl 在这里只当**结构模板**（帧数/骨名/其余骨骼）。所以 groups 证明的是**比较器的机制**，**不是**「我们的物理通过了 H2」。真数据当 ours 的那一组在 real_ours_group。",
   "purpose": "负向自证：真 oracle 需要在真实 MMD 里人工采集（本环境拿不到），这里用参数已知的合成对照 + 一组真数据对照证明 h2_compare.py 会红也会绿。",
   "baseline_as_template": "synthetic/chain-hang.dump_bones.jsonl",
   "baseline_sha256": "c927da2fc9cde42dccf7666cbeb97a0790feb08a477767e0c3487922d9bbd695",
-  "baseline_note": "★ 该基线在两次求值语义修正后各重新生成过一次 ★ 第一代 54cf2608b6b65b26d3c3e631c43e063824ced7d871dd65966fdbd1fe546213（票 10/11 之前）；第二代 285eed8b802d0647d2301d32870dbf5d29faea37be44002fe28fd5531c3a16f4（票 10 插值块布局 + 票 11 rest/pose 落地后，构建 5c28264）；第三代 c927da2fc9cde42dccf7666cbeb97a0790feb08a477767e0c3487922d9bbd695（**票 18** 把插值曲线归属改成右端点后，本 worktree reanchor-after-t18 的构建）。本文件（control-results.json）另外被**票 03** 的稳态窗重锚过一次：基线**没变**（FK 轨迹与物理无关），变的是判定窗口 —— 见 window_anchor。",
+  "baseline_note": "该基线在两次求值语义修正后各重新生成过一次 第一代 54cf2608b6b65b26d3c3e631c43e063824ced7d871dd65966fdbd1fe546213（票 10/11 之前）；第二代 285eed8b802d0647d2301d32870dbf5d29faea37be44002fe28fd5531c3a16f4（票 10 插值块布局 + 票 11 rest/pose 落地后，构建 5c28264）；第三代 c927da2fc9cde42dccf7666cbeb97a0790feb08a477767e0c3487922d9bbd695（**票 18** 把插值曲线归属改成右端点后，本 worktree reanchor-after-t18 的构建）。本文件（control-results.json）另外被**票 03** 的稳态窗重锚过一次：基线**没变**（FK 轨迹与物理无关），变的是判定窗口 —— 见 window_anchor。",
   "synthetic_ours_side": "synthetic/control-ours.jsonl",
   "window_anchor": {
     "ticket": "03（起始帧语义与 H2 判定窗）",
@@ -378,7 +378,7 @@
   ],
   "real_ours_group": {
     "name": "real-dump-vs-synthetic",
-    "label": "★ 真数据当 ours（诚实状态锁）★",
+    "label": "真数据当 ours（诚实状态锁）",
     "ours": "synthetic/chain-hang.dump_bones.jsonl",
     "oracle": "synthetic/control-ours.jsonl",
     "rc": 1,

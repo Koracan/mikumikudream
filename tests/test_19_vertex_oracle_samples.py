@@ -30,7 +30,7 @@ EXTRA_VERTEX_RUNS = {
     "sdef-skin": {"sample": "sdef-skin", "samples": 984, "mode": "all", "frames": "0..40",
                   "vertices_sha256": "7f5247a7c21f0d5fb4f9d49cf2a13972e6571ab09713543bc152b7b6344065aa",
                   "oracle_sha256": "67468c2e7c76d617b01ba5b05d434d0e7ceb614aa8927306e1405fb913f54fe0",
-                  "provenance_sha256": "8d801e7b005fab0cdee39fce589a580c8597d135708f2417b8857293877fbdf7"},
+                  "provenance_sha256": "5f81c8c33a0def3ef1d53982002f33cef2ac8ebe62ff67ec59e8af7e8b4e821e"},
 }
 
 

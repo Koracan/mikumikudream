@@ -60,7 +60,7 @@
     "path": "D:/Koracan/source/cpp/mikumikudream/.dsh/wt/t28ik/assets/fixtures/ik-toggle-off-nocam.vmd",
     "sha256": "aabae791aaf44fdc0e8ef2e80a8670988ac76c6f7ac801a3872ecda81707d4ea"
   },
-  "notes": "数据集: ikoff-nocam\n帧范围: 0..30，ExportFPS=30，物理演算开。\n★ 步骤必须严格：ファイル→新規作成（清空场景）→ 拖入 single-leg-ik.pmx → 拖入本目录的 ikoff-nocam.vmd → 渲染到 AVI。不要碰 IK 栏、不要碰モーフ。\n为什么造它: ik-toggle-off.vmd 去掉相机段（cams 3→0），IK 段与骨键**逐字节相同**；判「相机段是否让 MMD 读不到后面的 IK 段」\n判据: 看 左ひざ / 左足首 的世界平移是否随帧变化。变化=MMD 在解 IK（说明这个文件里的 IK 段没被读到/被忽略）；不变化=IK 被关掉（说明段被读到了）。",
+  "notes": "数据集: ikoff-nocam\n帧范围: 0..30，ExportFPS=30，物理演算开。\n步骤必须严格：ファイル→新規作成（清空场景）→ 拖入 single-leg-ik.pmx → 拖入本目录的 ikoff-nocam.vmd → 渲染到 AVI。不要碰 IK 栏、不要碰モーフ。\n为什么造它: ik-toggle-off.vmd 去掉相机段（cams 3→0），IK 段与骨键**逐字节相同**；判「相机段是否让 MMD 读不到后面的 IK 段」\n判据: 看 左ひざ / 左足首 的世界平移是否随帧变化。变化=MMD 在解 IK（说明这个文件里的 IK 段没被读到/被忽略）；不变化=IK 被关掉（说明段被读到了）。",
   "written_at": "2026-09-28T03:35:26Z",
   "samples": 186,
   "ingest": {

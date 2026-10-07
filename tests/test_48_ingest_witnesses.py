@@ -34,7 +34,7 @@ INGESTED = {
         "what": "移動付与（平移付与）的真值：付与親 的动画平移 × 付与率（子1 +9.0 / 子2 +4.5 / 対照 0）",
         "files": {
             "oracle.jsonl": "153e17559b262b6364415844b76914bed14c17428899875a48343e9edf9dd792",
-            "provenance.json": "5a48108224bb0e49cfceaec52ea0c6b5a75b002b86885d089850d969ed0e4fc0",
+            "provenance.json": "c33e69e32a02c550cd1616405443c196ee508f180a8f425773864d4cb675ba88",
         },
         "rows_file": "oracle.jsonl", "rows": 155, "frames": (0, 30),
         "bones": ("全ての親", "付与親", "移動付与子1", "移動付与子2", "対照"),
@@ -45,7 +45,7 @@ INGESTED = {
         "files": {
             "oracle.jsonl": "67468c2e7c76d617b01ba5b05d434d0e7ceb614aa8927306e1405fb913f54fe0",
             "oracle.vertices.jsonl": "7f5247a7c21f0d5fb4f9d49cf2a13972e6571ab09713543bc152b7b6344065aa",
-            "provenance.json": "8d801e7b005fab0cdee39fce589a580c8597d135708f2417b8857293877fbdf7",
+            "provenance.json": "5f81c8c33a0def3ef1d53982002f33cef2ac8ebe62ff67ec59e8af7e8b4e821e",
         },
         "rows_file": "oracle.vertices.jsonl", "rows": 984, "frames": (0, 40),
         "bones": ("全ての親", "腕元", "肘"),

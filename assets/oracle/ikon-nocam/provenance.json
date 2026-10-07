@@ -60,7 +60,7 @@
     "path": "D:/Koracan/source/cpp/mikumikudream/.dsh/wt/t28ik/assets/fixtures/ik-toggle-on-nocam.vmd",
     "sha256": "996e163ece356f12e553fe6303ce300c3ac7fd267ae63328a1dda7c3270b3a5c"
   },
-  "notes": "数据集: ikon-nocam\n帧范围: 0..30，ExportFPS=30，物理演算开。\n★ 步骤必须严格：ファイル→新規作成（清空场景）→ 拖入 single-leg-ik.pmx → 拖入本目录的 ikon-nocam.vmd → 渲染到 AVI。不要碰 IK 栏、不要碰モーフ。\n为什么造它: ik-toggle-on.vmd 去掉相机段（cams 3→0），IK 全 on；**对照**：若它让腿动、而 ikoff-nocam 让腿不动 ⇒ 相机段就是元凶\n判据: 看 左ひざ / 左足首 的世界平移是否随帧变化。变化=MMD 在解 IK（说明这个文件里的 IK 段没被读到/被忽略）；不变化=IK 被关掉（说明段被读到了）。",
+  "notes": "数据集: ikon-nocam\n帧范围: 0..30，ExportFPS=30，物理演算开。\n步骤必须严格：ファイル→新規作成（清空场景）→ 拖入 single-leg-ik.pmx → 拖入本目录的 ikon-nocam.vmd → 渲染到 AVI。不要碰 IK 栏、不要碰モーフ。\n为什么造它: ik-toggle-on.vmd 去掉相机段（cams 3→0），IK 全 on；**对照**：若它让腿动、而 ikoff-nocam 让腿不动 ⇒ 相机段就是元凶\n判据: 看 左ひざ / 左足首 的世界平移是否随帧变化。变化=MMD 在解 IK（说明这个文件里的 IK 段没被读到/被忽略）；不变化=IK 被关掉（说明段被读到了）。",
   "written_at": "2026-09-28T03:40:00Z",
   "samples": 186,
   "ingest": {
