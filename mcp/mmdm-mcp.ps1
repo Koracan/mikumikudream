@@ -6,10 +6,10 @@
 #     mmdm-mcp help <名字>            一个算子或一条会话命令
 #     mmdm-mcp request '<json>'       把一条请求原样发出去（'{"op":"status"}' 这样写；或 | mmdm-mcp request --）
 #
-# ★ 参数里带双引号的 JSON 在交互式 PowerShell 里要用**单引号**包住那一格（PowerShell 自己的解析规矩）。
+# 参数里带双引号的 JSON 在交互式 PowerShell 里要用**单引号**包住那一格（PowerShell 自己的解析规矩）。
 #   从非 PowerShell 的父进程用 -File 传进来时，外层引号会被那个父进程的命令行规则吃掉 —— 那不是这一份
 #   能修的（脚本里读的是 PowerShell 交过来的 $args）。
-# ★ 从 stdin 读用的是 `--` 而不是 `-` ★：PowerShell 自己的参数解析不接受一个光秃秃的 `-`
+# 从 stdin 读用的是 `--` 而不是 `-` ：PowerShell 自己的参数解析不接受一个光秃秃的 `-`
 #   （-File 那条路会在脚本跑起来之前就报 "the value of argument "name" is not valid"）。
 $ErrorActionPreference = 'Stop'
 

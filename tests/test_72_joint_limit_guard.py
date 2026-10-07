@@ -292,7 +292,7 @@ def describe(model, entry, allowance=ALLOWANCE_UNITS):
 
 
 def assert_criterion(case, model, frames, label, allowance=ALLOWANCE_UNITS):
-    """★ 判据本体 ★：两条一起判；可判的关节一个都不许漏，判不了的必须点名说清。
+    """判据本体 ：两条一起判；可判的关节一个都不许漏，判不了的必须点名说清。
 
     allowance 默认是模块级的 ALLOWANCE_UNITS（1.0 单位）。只有样机 posed 那一臂传另一个数：世界现在有
     一个 y=0 的隐式地面，而那个样机的起始姿态把整条链绕 X 转 180 度 ⇒ 四颗刚体都在 y<0，地面把它们
@@ -432,7 +432,7 @@ class ChainPinnedFixtureTest(unittest.TestCase):
                                % (bone["name"], deviation))
 
     def test_the_posed_start_leaves_every_joint_box(self):
-        """★ 判据本体 ★：起始姿态 != 静置的那一跑，每个关节的两体都不许离开自己的限位盒。
+        """判据本体 ：起始姿态 != 静置的那一跑，每个关节的两体都不许离开自己的限位盒。
 
         反证（关节帧建错时）：(1) 61.556 单位、(2) 62.6065 单位，都在第 118 帧的 'ジョイント0' 上。
 
@@ -464,7 +464,7 @@ class RealAssetJointLimitTest(unittest.TestCase):
         cls.rest_proc, cls.rest = run_bake(cls.model_path, None, "real-rest")
 
     def test_the_real_asset_tail_leaves_its_boxes(self):
-        """★ 判据本体 ★：真资产、真动作（7191 帧的动作取 0..120）。今天这条红。"""
+        """判据本体 ：真资产、真动作（7191 帧的动作取 0..120）。今天这条红。"""
         assert_criterion(self, self.model, self.posed, "the real asset + lamb-long 0..120")
 
     def test_the_real_asset_with_a_rest_start_stays_inside_its_boxes(self):
@@ -472,7 +472,7 @@ class RealAssetJointLimitTest(unittest.TestCase):
         assert_control_arm(self, self.model, self.rest, "the real asset (no motion fed)")
 
     def test_the_family_stays_green_with_both_preroll_lengths_overridden_to_zero(self):
-        """★ 关节 frame 不依赖世界种子 ★：把预滚两段都**显式覆写成 0** 再跑一遍，这一族仍然绿。
+        """关节 frame 不依赖世界种子 ：把预滚两段都**显式覆写成 0** 再跑一遍，这一族仍然绿。
 
         为什么要单独跑这一条：预滚把世界种子放在**建模静置态**之后，而旧的「按建世界那一刻的刚体
         世界变换反推 frame」写法在种子处会**碰巧**给出正确答案（种子处刚体世界变换 = 刚体静置变换）

@@ -168,7 +168,7 @@ def run_bash_shim(package, argv, data_dir=None, stdin=None, by_name=False, timeo
 def run_ps_shim(package, argv, data_dir=None, stdin=None, by_name=False, timeout=300):
     """ps1 shim：-File（退出码就是脚本里那个 exit N）或 by_name 走 -Command（PATH 查找那一条）。
 
-    ★ 两条路的差别（实测）：-Command 拿到的是 PowerShell 自己的 0/1，-File 才把脚本里 exit N 的那个 N
+    两条路的差别（实测）：-Command 拿到的是 PowerShell 自己的 0/1，-File 才把脚本里 exit N 的那个 N
     原样传出来 —— 所以**退出码**那几条判据只走 -File，-Command 只用来判「那个文件夹在 PATH 上时命令
     找得到」。
     """

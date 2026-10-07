@@ -172,7 +172,7 @@ Operator make_ik_takeover_probe_operator() {
 
         const std::string graph_after = ik_constraint_graph_to_text(graph);
         probe.check(graph_after != graph_before,
-                    "★ the graph text really changed (before=" + std::to_string(graph_before.size()) + " bytes, after=" +
+                    "the graph text really changed (before=" + std::to_string(graph_before.size()) + " bytes, after=" +
                         std::to_string(graph_after.size()) + " bytes)");
         probe.check(graph.takeover.size() == 1 && graph.takeover[0].frame == std::stoi(on_frame),
                     "the graph carries exactly ONE taken over frame and it is " + on_frame);
@@ -212,7 +212,7 @@ Operator make_ik_takeover_probe_operator() {
         std::vector<std::uint8_t> execute_bytes;
         read_bytes(param("execute_graph"), execute_bytes);
         const std::string execute_text(execute_bytes.begin(), execute_bytes.end());
-        probe.check(execute_text == graph_after, "★ the invoke graph == the execute graph, byte for byte");
+        probe.check(execute_text == graph_after, "the invoke graph == the execute graph, byte for byte");
 
         {
             Params off = invoke_params;

@@ -46,7 +46,7 @@
 * 判据模块 `tests/test_run_all_foreign_binary.py`（3 条）在合并后的树上跑绿（含在 `.dsh/evidence/criteria-run-all.txt` 的 58 条里）。
 * 判据：假仓库里留一枚**上一次配置**留下的 `mmdm_gui.exe`（真的能执行）⇒ 跑它的模块**不许被判**：stdout 汇总 `mmdm_gui.exe 不是本次配置的 target ⇒ 未跑 1 条（test_aaa_window）（重建：cmd //c "tools\build.bat"）`，结果文件里那个模块是 `[NOT-RUN] 未跑：它执行了 …`，另一个不碰它的模块照常 `通过 1`；构建图认得它之后就照常判（`通过 2`、`异配置 0 条`）。
 * 反证（红 → 还原 → 绿，原始输出 `.dsh/evidence/counter-proof-merged.log`）：把 `elif entry["hits"]: entry["status"] = "foreign"` 摘成 `elif False:` ⇒ `FAIL: test_a_module_that_runs_a_foreign_artifact_is_not_judged`、`AssertionError: 'mmdm_gui.exe 不是本次配置的 target' not found in '[RESULT] 通过 2…'`；`git checkout -- tests/` 还原 ⇒ `OK`。
-* ★ **① （`build.bat` 在"GUI 是开的"构建目录上不许静默关掉 GUI）本轮没有做**，仍是上面六个未打勾的框。本轮整跑一律显式带 `MMDM_QT_ROOT`（这是 ① 没做时的绕法，不是 ① 的替代品）。
+* **① （`build.bat` 在"GUI 是开的"构建目录上不许静默关掉 GUI）本轮没有做**，仍是上面六个未打勾的框。本轮整跑一律显式带 `MMDM_QT_ROOT`（这是 ① 没做时的绕法，不是 ① 的替代品）。
 
 ## Comments（① 这一轮：`build.bat` 不许静默把 GUI 关掉）
 
@@ -82,4 +82,4 @@
 
 * `docs/**` 一个字没改；「已经带 Qt 配过的构建目录」这一面文档里没有，本票把它写在这里。
 * `pack.bat` 会继承同一套拒绝（它调 `build.bat`）：曾经带 Qt 的 `build\portable-build` 不会再被悄悄降级成没有 GUI 的包；要故意打一个没有 GUI 的包就 `set MMDM_GUI_OFF=1`。
-* ★ 顺手发现（**不在本票范围，没有改**）：`tools\test.bat` 把 `%*` 同时转给 `build.bat` 与 `run_all.py`，而 `build.bat` 又把它接到 configure 命令行上 ⇒ `cmd /c "tools\test.bat" --tier full`（文档推荐的那条唯一入口）在 configure 就死：`CMake Error: Unknown argument --tier` / `[FAIL] cmake configure failed (rc=1)` / `[FAIL] build failed (rc=2), tests were not run` / `RC=2`（`.dsh/evidence/probe-testbat-tier-full.log`），`-j 2` 同理（`Unknown argument -j`）。本轮全量档因此用 runner 自己打印的那条命令跑。
+* 顺手发现（**不在本票范围，没有改**）：`tools\test.bat` 把 `%*` 同时转给 `build.bat` 与 `run_all.py`，而 `build.bat` 又把它接到 configure 命令行上 ⇒ `cmd /c "tools\test.bat" --tier full`（文档推荐的那条唯一入口）在 configure 就死：`CMake Error: Unknown argument --tier` / `[FAIL] cmake configure failed (rc=1)` / `[FAIL] build failed (rc=2), tests were not run` / `RC=2`（`.dsh/evidence/probe-testbat-tier-full.log`），`-j 2` 同理（`Unknown argument -j`）。本轮全量档因此用 runner 自己打印的那条命令跑。

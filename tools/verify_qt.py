@@ -32,7 +32,7 @@ stamp 把**安装当时的事实**（版本、arch、archives、aqtinstall 的 c
 ## Qt 在哪（`<...>/.dsh/qt/6.11.2/msvc2022_64`）：寻址的唯一实现在 `tools/dsh_root.py`
 
 候选顺序（与其余三个定位器**同一份**）：① `$MMDM_QT_ROOT`（显式覆盖，**最高**）
-② ★ `<main>/.dsh/qt/<版本>/<arch>`（`<git-common-dir>/..`；**第一自动候选** —— 工作树可能在仓库外）★
+② `<main>/.dsh/qt/<版本>/<arch>`（`<git-common-dir>/..`；**第一自动候选** —— 工作树可能在仓库外）
 ③ `<anchor>/.dsh/qt/<版本>/<arch>` ④ 祖先链。`qt_candidates()` / `qt_root_auto()` 给出它们，
 但 **本脚本自己只吃显式指定**（`--root` / `$MMDM_QT_ROOT`）：路径写错必须当场看得见，
 不许静默换一个 Qt（没给就 rc=3，并把全部候选打出来）。
@@ -144,11 +144,11 @@ def qt_candidates(anchor=None):
     """钉死的 Qt 安装根的候选（按查找顺序）。**唯一实现**：`tools/dsh_root.py`：
 
       ① `$MMDM_QT_ROOT`（显式覆盖，**最高**；指定了就是**权威**，不回落到自动候选）
-      ② ★ `<main>/.dsh/qt/<版本>/<arch>`（`<git-common-dir>/..`；**第一自动候选**）★
+      ② `<main>/.dsh/qt/<版本>/<arch>`（`<git-common-dir>/..`；**第一自动候选**）
       ③ `<anchor>/.dsh/qt/<版本>/<arch>`（anchor 默认 = 本文件所在仓库的根）
       ④ 祖先链上的 `<p>/.dsh/qt/<版本>/<arch>`（最多 `dsh_root.ANCESTOR_LOOKUPS` 级）
 
-    ★ **为什么主检出的排在 anchor 前面** ★：工作树可能在**仓库外**
+    **为什么主检出的排在 anchor 前面**：工作树可能在**仓库外**
     （`git worktree add --detach ../verify-t05`），那时 anchor 与祖先链都碰不到主检出 ⇒
     “寻址不到”会伪装成“Qt 没装”。Qt 全机只有主检出那一份。
     """

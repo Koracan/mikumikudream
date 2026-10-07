@@ -36,11 +36,11 @@ FindUBSan.cmake  GetGitRevisionDescription.cmake  GetGitRevisionDescription.cmak
 bullet-2.75.diff  bullet-2.76.diff  glslang.diff  icu-data-filter.json  msan-blacklist.in  zlib.diff
 ```
 
-顶层 `CMakeLists.txt:16-45` 的 `option()` 全表（★ = 影响核心库能否只构建）：
+顶层 `CMakeLists.txt:16-45` 的 `option()` 全表（= 影响核心库能否只构建）：
 
 | option | 默认 | 作用 |
 |---|---|---|
-| **`NANOEM_MINIMAL`** ★ | OFF | `Builds nanoem library only.` 只构建 lib，不建 emapp/sapp/win32/macos/qt/glfw/test |
+| **`NANOEM_MINIMAL`** | OFF | `Builds nanoem library only.` 只构建 lib，不建 emapp/sapp/win32/macos/qt/glfw/test |
 | `NANOEM_ENABLE_ASAN` | OFF | ASan |
 | `NANOEM_ENABLE_BLENDOP_MINMAX` | ON | 只在 sokol/emapp 里用 |
 | `NANOEM_ENABLE_COVERAGE` | OFF | gcov |
@@ -56,7 +56,7 @@ bullet-2.75.diff  bullet-2.76.diff  glslang.diff  icu-data-filter.json  msan-bla
 | `NANOEM_ENABLE_NANOMSG` | ON | 只在 emapp（IPC） |
 | `NANOEM_ENABLE_OPTICK` | OFF | profiler |
 | `NANOEM_ENABLE_PEDANTIC_WARNINGS` | OFF | /W4 |
-| **`NANOEM_ENABLE_QT`** ★ | OFF | Qt 应用（`find_package(Qt5Core REQUIRED)`，CMakeLists.txt:365-367） |
+| **`NANOEM_ENABLE_QT`** | OFF | Qt 应用（`find_package(Qt5Core REQUIRED)`，CMakeLists.txt:365-367） |
 | `NANOEM_ENABLE_SDEF` | ON | SDEF 变形 |
 | `NANOEM_ENABLE_SENTRY_SDK` | OFF | 崩溃上报 |
 | `NANOEM_ENABLE_SHADER_OPTIMIZED` | ON | 着色器优化 |
@@ -73,11 +73,11 @@ bullet-2.75.diff  bullet-2.76.diff  glslang.diff  icu-data-filter.json  msan-bla
 
 | option | 默认 | 作用 |
 |---|---|---|
-| `NANOEM_ENABLE_MUTABLE` ★ | ON | `ext/mutable.c` + `ext/converter.c` → **写侧（SaveToBuffer）全靠它** |
+| `NANOEM_ENABLE_MUTABLE` | ON | `ext/mutable.c` + `ext/converter.c` → **写侧（SaveToBuffer）全靠它** |
 | `NANOEM_ENABLE_JSON` | ON | `ext/json.c` + 内置 parson（`nanoem/ext/parson`，**源码直接 vendored，不是子模块**） |
-| **`NANOEM_ENABLE_BULLET`** ★ | ON | `ext/physics_bullet.cc`，需要预先 bootstrap 的 bullet3 + glm |
+| **`NANOEM_ENABLE_BULLET`** | ON | `ext/physics_bullet.cc`，需要预先 bootstrap 的 bullet3 + glm |
 | `NANOEM_ENABLE_ICU` | OFF | ICU 字符串转换（否则 Win32 用 `ext/mbwc.c`） |
-| **`NANOEM_ENABLE_NMD`** ★ | ON | `ext/motion.c` + **protobuf-c** |
+| **`NANOEM_ENABLE_NMD`** | ON | `ext/motion.c` + **protobuf-c** |
 | `NANOEM_ENABLE_DOCUMENT` | ON | `ext/document.c`（PMM 文档） |
 | `NANOEM_ENABLE_OPENMP` | OFF | OpenMP |
 | `NANOEM_ENABLE_FUZZER` | OFF | libFuzzer fuzz 目标 |
@@ -402,7 +402,7 @@ nanoem_rsize_t n   = nanoemBufferGetLength(out);
 PMX 2.1 软体在 nanoem 里的二进制布局（和我们的解析严格对齐）：**18 个 float 配置**（VCF/DP/DC/LC/PR/VC/DF/MT/CHR/KHR/SHR/AHR + SoftVS{Rigid,Kinetic,Soft}Hardness + SoftVS{...}ImpulseSplit）→ **4 个 int**（velocity/positions/drift/cluster solver iterations）→ **3 个 float**（linear/angular/volume stiffness）→ anchor 列表 → pinned vertex 列表。读侧见 nanoem.c:3194-3248，写侧见 mutable.c:7658-7702。
 （我在构造测试样本时先写成 12 个 float，结果 `status=4 NANOEM_STATUS_ERROR_NULL_OBJECT`；改成 18 个后正常 —— 这反证了上面这个布局是对的。）
 
-### 5.7 ★ 未识别/未知字段是否被保留？——实测证据（这是本报告最重要的一节）
+### 5.7 未识别/未知字段是否被保留？——实测证据（这是本报告最重要的一节）
 
 #### 结论先行
 
@@ -646,7 +646,7 @@ cmd /c harness\build2.bat  :: recon2.exe - crafted PMX（含非规范 toon 变�
 cmd /c harness\build3.bat  :: recon3.exe - v0..v4 定点探针（index size / info_length / 未知枚举 / 尾随字节）
 cmd /c harness\build4.bat  :: recon4.exe - PMX 2.1 软体（早期版本，布局调试用）
 cmd /c harness\build5.bat  :: recon5.exe - 软体布局二分定位
-cmd /c harness\build6.bat  :: recon6.exe - ★ 软体 anchor index-size 不对称的判定性实验
+cmd /c harness\build6.bat  :: recon6.exe - 软体 anchor index-size 不对称的判定性实验
 ```
 
 ## 附录 B：本报告新增/变动的文件清单（全部在 `.dsh\vendor` 内，均为 gitignore 区）

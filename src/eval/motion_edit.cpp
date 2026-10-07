@@ -569,7 +569,7 @@ EditOutcome apply_bone_key_restore(InteractionContext& ctx, const BoneKeyRestore
         track->keyframes.erase(track->keyframes.begin() + static_cast<std::ptrdiff_t>(at[0]));
         bool dropped = false;
         if (restore.drop_track_if_empty && track->keyframes.empty()) {
-            // ★ E2 的修法 ★：这条轨是当初那次编辑**建出来**的 ⇒ 撤销要把它整个去掉，否则空轨留在
+            // E2 的修法 ：这条轨是当初那次编辑**建出来**的 ⇒ 撤销要把它整个去掉，否则空轨留在
             for (std::size_t i = 0; i < motion.bone_tracks.size(); i++) {
                 if (&motion.bone_tracks[i] == track) {
                     motion.bone_tracks.erase(motion.bone_tracks.begin() + static_cast<std::ptrdiff_t>(i));

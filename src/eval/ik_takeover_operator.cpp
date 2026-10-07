@@ -126,7 +126,7 @@ OperatorResult run_ik_takeover_restore_invoke(const Params& params, InteractionC
         ik_takeover_mark_frames(restored, std::vector<FrameIndex>{entry.frame}, entry.has_goal, entry.goal);
     }
     const std::string after = ik_constraint_graph_to_text(restored);
-    // ⑤ ★ 恢复的判据：结果必须**逐字节**等于记录 ★ —— 差一位 = 拒绝 + 一个字节都不写。
+    // ⑤ 恢复的判据：结果必须**逐字节**等于记录 —— 差一位 = 拒绝 + 一个字节都不写。
     if (after != restore.graph_text) {
         std::size_t first = 0;
         const std::size_t common = std::min(after.size(), restore.graph_text.size());

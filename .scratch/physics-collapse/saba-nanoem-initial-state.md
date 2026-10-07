@@ -326,11 +326,11 @@ Project::restart(frameIndex)（Project.cc:2596-2607）：
 
 **[直读] 什么也没做。** 采集器是 MMDBridge 的只读脚本，它 import 的 API 只有骨矩阵 / 顶点缓冲 / 帧号 / 路径（scripts/mmd_oracle_collect.py:25-45、:151-165），全文**没有**任何物理 API 调用（grep physics 命中的 12 处全是配置与注释：:85/:106/:118/:333/:448/:457/:701/:703）。**复位是人的 GUI 动作**，脚本只是把配置里的布尔抄进 provenance：
 
-  scripts/mmd_oracle_collect.py:106-110  physics_reset  ★ 是否做过物理重置（票 01，机器可读）★ 布尔。语义照 ADR-0009 的渲染路径：
+  scripts/mmd_oracle_collect.py:106-110  physics_reset  是否做过物理重置（票 01，机器可读）布尔。语义照 ADR-0009 的渲染路径：
                                          菜单「物理演算」先取消勾选再重新勾上（丢掉旧状态）→ 时间轴设到 StartFrame → 点再生让它真的走一遍 → 再开 AVI 导出。
                                          **做过才写 true**；没写/不是布尔一律记 false 并 WARN
   scripts/mmd_oracle_collect.py:454-459  if "physics_reset" not in config: ... return False   （缺省 false + WARN）
-  docs/mmd-oracle-refresh.md:194-196      2. ★ 先 reset 物理 → 播到第 0 帧 → 再导 ★：菜单 物理演算 先取消勾选、再重新勾上；把时间轴设成 0，点 ▶ 再生 … 再按 ■ 停止。不要直接拖到中间帧就导
+  docs/mmd-oracle-refresh.md:194-196      2. 先 reset 物理 → 播到第 0 帧 → 再导 ：菜单 物理演算 先取消勾选、再重新勾上；把时间轴设成 0，点 ▶ 再生 … 再按 ■ 停止。不要直接拖到中间帧就导
 
 ### 4.2 provenance 里那个字段记的是什么
 

@@ -24,7 +24,7 @@
 * 复制到仓库后又 `cmp` 过一遍：四份 oracle.jsonl + 四份 provenance.json **逐字节相同**（`.gitattributes` 里 `*.jsonl -text` 保证入库不被换行改写）。
 * 骨名与 `idx` 与 PMX 完全一致（**我们这四份样机的骨数 7/6/4/3 逐份全对** —— 就是上表那四份的「骨」列，
   逐份对上 `assets/fixtures/manifest.json` 的 `counts.bones`；`idx` 与 PMX 顺序不一致的样本 = 0）。
-  ★ 本行原来还带着一个**前置计数**（历史触发点；那是第三方模型见证的骨数，按政策移除、不可再生、不再作为判据）★
+  本行原来还带着一个**前置计数**（历史触发点；那是第三方模型见证的骨数，按政策移除、不可再生、不再作为判据）
 * 旋转块正交归一：最大偏差 `2.568e-07`（四份里最差的一份）。
 * **平移确实在 3/7/11**：`single-leg-ik` 的 FK 腿链（左足→左ひざ→左足首→左つま先）跨帧世界距离恒等于 PMX 静置骨长
   0.33/0.34/0.1616（极差 ~1e-7）。**布局错了这条距离就不是常数** —— 这是判据，不是假设。
@@ -288,7 +288,7 @@ world = Σ_i w_i · (M_i^cur · M_i^rest^-1) · (v_rest + w_morph · offset)
 | **反证红** | `test_a_tampered_provenance_sha256_is_caught`（两个文件各一条，含 3 种破坏模式） | 每种模式各报一条问题，用例已把「必须红」钉住 |
 
 **新用例名**（可单独跑）：
-* `tests/test_13_oracle_samples.py::OracleSampleFilesTest::test_every_provenance_pin_points_at_a_real_fixture_file`（★ 修好的那条）
+* `tests/test_13_oracle_samples.py::OracleSampleFilesTest::test_every_provenance_pin_points_at_a_real_fixture_file`（修好的那条）
 * `tests/test_13_oracle_samples.py::OracleSampleFilesTest::test_a_tampered_provenance_sha256_is_caught`
 * `tests/test_13_oracle_samples.py::OracleSampleFilesTest::test_a_grown_fixture_set_does_not_fail_this_check`
 * `tests/test_13_oracle_samples.py::OracleSampleFilesTest::test_manifest_census_is_diagnostic_only`

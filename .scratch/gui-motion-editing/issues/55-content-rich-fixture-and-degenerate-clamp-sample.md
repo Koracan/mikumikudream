@@ -1,8 +1,8 @@
-# 55: ★ 自造「内容丰富」的入库动作样机 + 退化形状/夹取样机：把票 51 那 8 个模块改向库内字节 ★
+# 55: 自造「内容丰富」的入库动作样机 + 退化形状/夹取样机：把票 51 那 8 个模块改向库内字节 
 
-**Status:** proposed（票 51 第一轮的续；★ 本票**碰 @src/** **★ ⇒ 必须在本树真构建）
+**Status:** proposed（票 51 第一轮的续；本票**碰 @src/** **⇒ 必须在本树真构建）
 
-**决定人**：tech lead（2026-09-29）。票 51 第一轮的裁决：8 个模块**不走"删用例"**，走 ★ **(a2) 用我们自己的生成器造内容丰富的入库样机** ★。
+**决定人**：tech lead（2026-09-29）。票 51 第一轮的裁决：8 个模块**不走"删用例"**，走 **(a2) 用我们自己的生成器造内容丰富的入库样机**。
 
 ## 为什么（一句话）
 
@@ -17,21 +17,21 @@
 | 需要的"内容" | 为什么（哪个模块要） | 生成器侧要加的口子 |
 |---|---|---|
 | **多骨多帧、稀疏 + 局部稠密** | `test_18_keyframing_loop`（任意骨/任意帧上有键）、`test_33_write_back`（帧 518 那类"末帧也有一条键"）、`test_36_session_honesty`（活帧域/收缩）、`test_20_project_file`（未编辑动作逐字节往返） | spec 里逐骨写键（已有能力）+ 帧域放大到 ≥ 600 |
-| ★ **非规范 64 字节插值块** ★ | `test_20_project_file` 的"按规范重建块"镜像、`test_32_motion_edit` 的"替换键要带走非规范块"、`test_23/25` 的"原样交还" | `io::VmdBoneKey` 已有 `raw_interpolation` ⇒ spec 加一个"这条键的块 = 我给的 64 字节"的字段 |
-| ★ **扁平记录顺序（交错）** ★ | `test_32_motion_edit`（插入槽位 = 扁平下标；`test_23/25` 的交错轨道） | `io::VmdBoneKey::file_record` 已有 ⇒ spec 允许**显式给记录顺序**（生成器按它摆记录） |
+| **非规范 64 字节插值块** | `test_20_project_file` 的"按规范重建块"镜像、`test_32_motion_edit` 的"替换键要带走非规范块"、`test_23/25` 的"原样交还" | `io::VmdBoneKey` 已有 `raw_interpolation` ⇒ spec 加一个"这条键的块 = 我给的 64 字节"的字段 |
+| **扁平记录顺序（交错）** | `test_32_motion_edit`（插入槽位 = 扁平下标；`test_23/25` 的交错轨道） | `io::VmdBoneKey::file_record` 已有 ⇒ spec 允许**显式给记录顺序**（生成器按它摆记录） |
 | **稀疏 + 非默认曲线** | `test_35_inserted_curve_rule`（两个调用点对同一键写同一组曲线） | spec 允许逐键给四条曲线（已有能力？实现时确认） |
 | **付与子/IK 链节** | `test_37_refuse_ik_solved_keys`（拒给 IK 链节/付与子写键）、`test_41` 的反证②（公式要源动作**给付与子**带键） | 复用 `append-chain.pmx` / `single-leg-ik.pmx` 的模型，只加动作？—— **若一条动作要同时覆盖，就造一条"多骨 + 带付与子/链节键"的动作** |
 
-★ 措辞纪律（票 51 正在清摘要）★：notes/manifest/README 里**不许**出现任何第三方资产的**名字 / （摘要值按政策移除） / 字节数 / 样本数 / 统计**。形状存在的理由写成**我们的要求**（"我们的读侧必须处理 X"）；确需历史时只用标准标记「（历史触发点；见证已按政策移除，数字不可再生、不再作为判据）」。
+措辞纪律（票 51 正在清摘要）：notes/manifest/README 里**不许**出现任何第三方资产的**名字 / （摘要值按政策移除） / 字节数 / 样本数 / 统计**。形状存在的理由写成**我们的要求**（"我们的读侧必须处理 X"）；确需历史时只用标准标记「（历史触发点；见证已按政策移除，数字不可再生、不再作为判据）」。
 
-### B. 新样机 2：@assets/fixtures/degenerate-clamp.{pmx,vmd}@ ★ 恢复被删掉的覆盖 ★
+### B. 新样机 2：@assets/fixtures/degenerate-clamp.{pmx,vmd}@ 恢复被删掉的覆盖 
 
 票 51 删掉了 `test_08_h1::H1RealMotionModeTest`（零厚度盒 + 持续穿透），并把 `test_05_physics` 的 `clamped == 6` 改成 `== 0`（**夹取路径不再被任何"真实资产"触发**）。本票要把这两族**在库内重新立起来**：
 
 1. **零厚度盒 + 一条持续穿透对**：盒刚体的一个轴尺寸 = 0；两个刚体在 ≥ N 帧上持续互相穿透（"最长穿透对"要被**点名**）。
 2. **夹取**：刚体的 angular damping **> 1.0**（触发 clamp）+ 合法的 0.99..1.0 档（反向对照：不许误报）。
 3. **极端值**：±inf / 1e30 / friction=0 / restitution=0，原样穿过并点名。
-4. ★ 指名判它的用例 ★（写进票面 = "**覆盖已恢复**"，不是"删了就完了"）：
+4. 指名判它的用例 （写进票面 = "**覆盖已恢复**"，不是"删了就完了"）：
    * `tests/test_08_h1.py@：新用例（退化形状 + 最长持续穿透对被点名）**+ 反证**（把那条盒刚体换成非退化 ⇒ 该断言必须红）；
    * `tests/test_05_physics.py@：新用例（这份样机上真的夹取了、逐根点名、合法高档不误报）**+ 反证**（把阻尼改回 1.0 ⇒ 红）。
 
@@ -40,7 +40,7 @@
 `tests/test_17_undo.py` / `test_18_keyframing_loop.py` / `test_20_project_file.py` / `test_32_motion_edit.py` / `test_33_write_back.py` / `test_35_inserted_curve_rule.py` / `test_36_session_honesty.py` / `test_37_refuse_ik_solved_keys.py`：
 * 源动作/模型改指向新样机（**其中要驱动完整人物模型的那些**保持 `require_miku()` + 新动作；要"内容"的那些改成**自造样机 + 样机动作**）；
 * 计数钉子、sha256 钉子、期望文本按新资产**实测**重标定 ⇒ **逐条 旧→新 + 为什么**（附实测值）；
-* ★ 不许为绿放宽任何阈值 ★。
+* 不许为绿放宽任何阈值 。
 
 ### D. 生成物与清单
 
@@ -50,19 +50,19 @@
 
 ## 判据
 
-* ★ **主判据** ★：**第三方副本缺席**的前提下，票 51 那 8 个模块**全绿、`[SKIP-CENSUS]` 0 条**。
-  ★ 缺席模拟**在副本上做** ★：把整份检出 + 现场拷到**仓库外**，或用临时现场 + `$MMDM_GROUND_DIR`。
-  ★ **绝对不许再改共享的 `<主检出>/.dsh/ground/`** ★（票 51 的教训，纪律已进 `41df346`）。
+* **主判据**：**第三方副本缺席**的前提下，票 51 那 8 个模块**全绿、`[SKIP-CENSUS]` 0 条**。
+  缺席模拟**在副本上做**：把整份检出 + 现场拷到**仓库外**，或用临时现场 + `$MMDM_GROUND_DIR`。
+  **绝对不许再改共享的 `<主检出>/.dsh/ground/`** （票 51 的教训，纪律已进 `41df346`）。
 * **样机自己的判据**：新用例钉住它的结构事实（骨数 / 帧域 / 非规范块数 / 交错记录顺序 / 夹取样机确实夹取）；
-  ★ 反证 = 破坏样机或改一个数 ⇒ 必须红 ★。
+  反证 = 破坏样机或改一个数 ⇒ 必须红 。
 * **夹取/退化形状**：指名哪条用例真的会夹取 + 它的反证（不夹取 ⇒ 红）。
-* ★ 本支碰 @src/** ⇒ 在本树**真构建**（@tools\build.bat@ + 显式 `MMDM_QT_ROOT`），**不许** `--allow-stale-binary` ★。
+* 本支碰 @src/** ⇒ 在本树**真构建**（@tools\build.bat@ + 显式 `MMDM_QT_ROOT`），**不许** `--allow-stale-binary` 。
 * 全量由 tech lead 跑；**不要 merge/push**。
 
 ## 边界
 
 拥有：`src/fixtures/**`（spec/生成器）、`assets/fixtures/**`（**由生成器写**）、`tests/**`、票面。
-★ 第 2 类摘要（`docs/**` / `.scratch/**` / `tools/**` / `src/**` 的**文本** / `assets/fixtures/{README,manifest}` 的 notes）**归票 56**，与本票**串行**（两者都要动 `src/fixtures/fixture_specs.cpp`）。
+第 2 类摘要（`docs/**` / `.scratch/**` / `tools/**` / `src/**` 的**文本** / `assets/fixtures/{README,manifest}` 的 notes）**归票 56**，与本票**串行**（两者都要动 `src/fixtures/fixture_specs.cpp`）。
 不许碰：`docs/adr/**` 的结论、`AGENTS.md`、`tests/run_all.py` 与 `tests/ground_truth.py` 的既有红/skip 判定、别人的票面。
 
 ## 与票 51 的关系
@@ -71,7 +71,7 @@
 
 ## Comments —— 55a 实现轮（上半）：新样机 + 重新生成 + 结构判据 + 反证 + 真构建
 
-**做到哪一步**：★ **上半完整收口** ★（生成器 + 生成物 + 结构判据 + 反证 + 真构建 + 窄跑全绿）；
+**做到哪一步**：**上半完整收口** （生成器 + 生成物 + 结构判据 + 反证 + 真构建 + 窄跑全绿）；
 下半（那 8 个模块改向新样机 + 重标定 + 缺席副本上验收）**一个字没动** —— 按 tech lead 的指令另派 55b。
 
 **分支/树**：`impl/content-rich-fixture`，工作树 `.dsh/wt/t55`（基线 `3adbe41`；票面 `0bff039`）。
@@ -91,12 +91,12 @@
 | `tests/test_08_h1.py` | +117：`H1DegenerateClampSampleTest`（零厚度盒点名 + 最长持续穿透对点名 + 反证） |
 | `tests/test_02_fixtures.py` | +26/−2：三份新样机进「存在且非空 / 魔数 / 独立校验器 / 严格解析器」四条既有判据 |
 
-★ **没碰** ★：`src/**` 的运行时行为（只动 `src/fixtures/**`）、`docs/**`、`AGENTS.md`、
+**没碰**：`src/**` 的运行时行为（只动 `src/fixtures/**`）、`docs/**`、`AGENTS.md`、
 `tests/run_all.py`、`tests/ground_truth.py`、`.dsh/ground/`（**一次都没写**）、别人的票面。没有 merge/push。
 
 ### §B spec 加了什么（逐字段）
 
-★ **`Fixture` 结构体一个字段都没加** ★ —— 三样「内容」所需的能力**已经存在**（这正是上一轮侦察的结论）：
+**`Fixture` 结构体一个字段都没加** —— 三样「内容」所需的能力**已经存在**（这正是上一轮侦察的结论）：
 
 * **非规范 64 字节插值块** = `io::VmdBoneKey::raw_interpolation`（写侧原样写出，前提是长度正好 64）；
 * **扁平交错记录顺序** = `io::VmdFile::bone_keys` 的**向量顺序就是文件顺序**（`file_record` 是读侧的事；
@@ -151,7 +151,7 @@
 [t55] 反证 C（键 30 的块 -> 键 0 的块）红：two-key-attribution.vmd 的两根键插值块**逐字节相同** ⇒ 判不出「段由哪一根键的块管辖」
 ```
 
-**D. 夹取那一族（★ 真的在判夹取的是哪条用例 ★）**：`tests/test_05_physics.py::DegenerateClampFixtureTest`
+**D. 夹取那一族（真的在判夹取的是哪条用例 ）**：`tests/test_05_physics.py::DegenerateClampFixtureTest`
 （判据本体 = `assert_clamped_exactly_these_two`，被 5 条用例调用；其中
 `test_the_linear_clamp_freezes_the_body_in_mid_air` 判**行为后果**、`test_the_legal_high_band_is_not_reported_as_clamped`
 判**不误报**）。反证 = 把 `角減衰` 的角阻尼从 2.0 改回合法的 **1.0**（副本上一个 float）：
@@ -181,7 +181,7 @@
 [h1] non_degenerate=0 all=31
 [h1] criterion penetration_not_persistent = FAIL observed=31
 ```
-★ 口径没有被放宽 ★：最长的那一对**唯一**（没有并列 ⇒ 被点名的那一对良定义）、
+口径没有被放宽 ：最长的那一对**唯一**（没有并列 ⇒ 被点名的那一对良定义）、
 `max_persistent_penetration_frames_non_degenerate = 0` 与全口径 `31` **分开记账**；
 `penetration_not_persistent` 在这份样机上**真的红**（observed 31 > 10）。
 这份样机同时红 `displacement_bounded` / `final_velocity_converged`（场景里没有地面，动态刚体一直在落）——
@@ -196,7 +196,7 @@
   * 只在 after：`content-rich.pmx`、`content-rich.vmd`、`degenerate-clamp.pmx`、`degenerate-clamp.vmd`、`two-key-attribution.vmd`；
   * 只在 before：**无**（没有删任何样机）；
   * 内容变化：`README.md`（+5 行）、`manifest.json`（+62 行）—— 都是生成器写的。
-* ★ 那 9 份**冻结样机**（`pollution` 非空的历史负例）**没有被覆盖** ★：生成器对它们写出的字节与冻结值不同
+* 那 9 份**冻结样机**（`pollution` 非空的历史负例）**没有被覆盖**：生成器对它们写出的字节与冻结值不同
   （日志逐份 `[WARN] … 本次生成的字节与冻结值不同 … 已记账的历史负例按值锚定、不重造`），拷回时**整份跳过**。
 * `tests/test_02_fixtures.py::test_committed_assets_match_the_current_code` 与
   `test_fixture_channel_discipline.py` 的逐字节判据在重新生成后**全绿**（「落库字节 == 现生成字节」）。
@@ -210,7 +210,7 @@ bf6466b9c3ef0d13f1180033e0ea0d01d67d780f4265edf9e86eaa2a7ea44381  assets/fixture
 ff9d72d4c91324790cf72afd3bf802079323f97ba15853e7b14aeca94eef0334  assets/fixtures/two-key-attribution.vmd
 ```
 
-### §G ★ 采集材料：`assets/fixtures/two-key-attribution.vmd` ★（tech lead 的更正照做）
+### §G 采集材料：`assets/fixtures/two-key-attribution.vmd` （tech lead 的更正照做）
 
 * **路径**：`assets/fixtures/two-key-attribution.vmd`（名字照更正，一个字没改）；
 * **载体**：`assets/fixtures/single-leg-ik.pmx`（`has_pmx=false`，本份只贡献动作）；
@@ -226,7 +226,7 @@ ff9d72d4c91324790cf72afd3bf802079323f97ba15853e7b14aeca94eef0334  assets/fixture
 * **段**：形态 / IK / 相机 / 光照段**全空**（只留骨键）；
 * **sha256**：`ff9d72d4c91324790cf72afd3bf802079323f97ba15853e7b14aeca94eef0334`；
 * **判据**：只有结构（键数 = 2 / 骨名 / 帧 0 与 30 / 两块互不相同 / 三个可选段全空 + 载体骨不在任何 IK 链里）
-  —— 在 `tests/test_55_fixture_shape.py`，外加反证 C。★ **归属本身一个字都没判** ★（等采集回来）。
+  —— 在 `tests/test_55_fixture_shape.py`，外加反证 C。**归属本身一个字都没判** （等采集回来）。
 
 ### §H 真构建（**没有用 `--allow-stale-binary`**）
 
@@ -265,7 +265,7 @@ MSYS_NO_PATHCONV=1 MMDM_QT_ROOT=<主检出>/.dsh/qt/6.11.2/msvc2022_64 cmd /c "t
 
 ### §K 与票面的**偏差**（逐条说清）
 
-1. ★ **`±inf` 没进样机** ★（票面 §B.3 写的是「±inf / 1e30 / friction=0 / restitution=0」）。
+1. **`±inf` 没进样机** （票面 §B.3 写的是「±inf / 1e30 / friction=0 / restitution=0」）。
    理由：**没有可判定的面**。`json::number` 把非有限值写成 `0`（`src/io/json_writer.cpp:114-117`），
    所以 ±inf 在读侧的 JSON 面上与「被静默改写成 0」**无法区分** —— 写进去只能得到一句**没有证据**的话
    （「一个不会失败的检查不是证据」）；而 `friction ±inf / restitution ±inf / size inf` 还有让求解器
@@ -284,6 +284,6 @@ MSYS_NO_PATHCONV=1 MMDM_QT_ROOT=<主检出>/.dsh/qt/6.11.2/msvc2022_64 cmd /c "t
 
 ### §L 停手状态
 
-★ **干净点** ★：生成物与源码一致（`test_committed_assets_match_the_current_code` 绿）、窄跑全绿、
+**干净点**：生成物与源码一致（`test_committed_assets_match_the_current_code` 绿）、窄跑全绿、
 工作树只有上表那些文件；`src/**` 除 `src/fixtures/**` 外**零改动**；`.dsh/ground/` 零写入；
 没有半改状态、没有遗留临时文件（临时目录都在 `build/` 下，不入库）。

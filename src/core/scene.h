@@ -406,7 +406,7 @@ struct Motion {
 };
 
 
-// ★ 「世界」在这里指**模型自己的 MMD 世界空间**（Bone::origin 所在的那一套），**不含实例变换**：
+// 「世界」在这里指**模型自己的 MMD 世界空间**（Bone::origin 所在的那一套），**不含实例变换**：
 //   实例变换是场景对象的状态（`ModelInstance::transform`），谁把姿态变成场景世界的坐标谁就自己乘它
 //   （物理步进器在 begin_frame 读、end_frame 写；求值在 collect() 输出 BonePose::world 时乘）。
 //   这样分的好处是「通道的内容 = 资产的姿态」，与 `Bone::origin` 同一套坐标，单位变换下逐位不变。
@@ -415,7 +415,7 @@ struct BonePoseSample {
     Vec3 position;                          // 模型空间的世界位置（不含实例变换）
     Vec4 rotation{0.0f, 0.0f, 0.0f, 1.0f};  // 模型空间的世界旋转：四元数 (x, y, z, w)
     bool physics_driven = false;            // 本帧由物理写回（模式 1/2）：求值的「物理之后」那一遍以此为准
-    // ★ 写回里**位置**算不算权威（只对 physics_driven 的骨有意义）：
+    // 写回里**位置**算不算权威（只对 physics_driven 的骨有意义）：
     //   * 模式 1（physics）= true：刚体决定整根骨的世界姿态，position 与 rotation 都照用；
     //   * 模式 2（physics-and-bone）= false：位置**不是**物理给的，而是「物理旋转后的父链」给的
     //     （父骨世界 × 自己的局部平移）；通道里的 position 是求值这一帧发布的 FK 位置，物理不覆盖它。

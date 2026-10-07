@@ -4,7 +4,7 @@
 不用 pywin32、不用 AutoHotkey（这台机器上都没有）。这一层只懂 Win32，不懂 MMD：
 菜单命令、对话框流程、AVI 导出的步骤在 mmd.py / runner.py。
 
-★ 两条现场事实写进了代码，别绕过 ★
+两条现场事实写进了代码，别绕过 
 
 1. **DPI 虚拟化**。本机显示缩放 2×。DPI-unaware 进程从 GetWindowRect 拿到的是**虚拟化坐标**
    （一半），而 SetCursorPos 与截屏都用**物理像素** ⇒ 每一次合成点击都落在目标的一半处，
@@ -296,7 +296,7 @@ def send_timed(hwnd, msg, wp, lp, timeout_ms=4000):
 def bound_set_text(hwnd, s, timeout_ms=4000):
     """WM_SETTEXT（带超时）。
 
-    ★ 只对**主窗口上的控件**用（帧号框 554 就是这样填的，实测能进）。**绝不要**
+    只对**主窗口上的控件**用（帧号框 554 就是这样填的，实测能进）。**绝不要**
     用它去填 MMD **自己的对话框**：实测（票 08）WM_SETTEXT 确实写进去了
     （WM_GETTEXTLENGTH 0 -> 1），但按「确定」的那一刻 MMD 以 0xC0000094 死掉。
     见 docs/agents/windows-pitfalls.md。
@@ -525,7 +525,7 @@ def pack_dropfiles(paths):
 def responsive(hwnd, timeout_ms=2000):
     """目标线程还在泵消息吗？（SendMessageTimeout(WM_NULL)，带 ABORTIFHUNG）
 
-    ★ 为什么要问这一句 ★：窗口句柄**存在**不等于它已经准备好收消息。刚启动的 MMD 会先建出
+    为什么要问这一句 ：窗口句柄**存在**不等于它已经准备好收消息。刚启动的 MMD 会先建出
     「Polygon Movie Maker」窗口，几百毫秒后才把消息循环 / D3D 跑起来；这时候投一条消息
     会**失败**（PostMessageW 返回 0），而且失败不带任何有用的 last-error。投递之前先问一句，
     失败时也拿它当「对方还没准备好」的判据。

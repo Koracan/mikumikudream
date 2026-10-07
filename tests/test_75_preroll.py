@@ -177,7 +177,7 @@ class ControlBonesAreUntouchedTest(unittest.TestCase):
                               total - len(self.touched)))
 
     def test_the_control_bones_are_bit_identical_to_the_pure_fk_run(self):
-        """★ 判据本体 ★：每一帧、每一根控制骨的 ground-truth 行逐字节相同。"""
+        """判据本体 ：每一帧、每一根控制骨的 ground-truth 行逐字节相同。"""
         control = [index for index in range(len(self.model["bones"])) if index not in self.touched]
         frames = sorted(set(self.on["rows"]) & set(self.off["rows"]))
         self.assertEqual(frames, list(range(END + 1)), "the frame sets of the two runs are incomplete")
@@ -224,7 +224,7 @@ class ManifestAccountingTest(unittest.TestCase):
         cls.off = bake("accounting-off", cls.model_path, cls.motion, preroll="0,0")
 
     def test_the_effective_input_set_is_complete_and_itemised(self):
-        """★ 判据本体 ★：manifest 里那一段就是这一次模拟的有效输入，逐项点名，含来源。"""
+        """判据本体 ：manifest 里那一段就是这一次模拟的有效输入，逐项点名，含来源。"""
         physics = self.on["manifest"]["physics"]
         inputs = self.on["manifest"]["physics_inputs"]
         self.assertEqual(sorted(inputs.keys()),
@@ -356,7 +356,7 @@ class ConsistencyTest(unittest.TestCase):
         return proc, target
 
     def test_two_products_differing_only_in_the_preroll_length_are_inconsistent(self):
-        """★ 判据本体 ★：同一份 profile、同一模型/动作/起始帧，只有 --preroll 不同 ⇒ 不一致。"""
+        """判据本体 ：同一份 profile、同一模型/动作/起始帧，只有 --preroll 不同 ⇒ 不一致。"""
         left = os.path.join(self.a["dir"], "manifest.json")
         right = os.path.join(self.b["dir"], "manifest.json")
         self.assertEqual(self.a["manifest"]["physics"], self.b["manifest"]["physics"],
@@ -489,7 +489,7 @@ class DeterminismTest(unittest.TestCase):
         return proc, (proc.stdout or "") + (proc.stderr or "")
 
     def test_a_rewind_replays_the_preroll_bit_for_bit(self):
-        """★ 判据本体 ★：同一条 stepper 重跑同一段帧（世界回退重建）必须与第一遍逐位相同。
+        """判据本体 ：同一条 stepper 重跑同一段帧（世界回退重建）必须与第一遍逐位相同。
 
         预滚是世界种子的一部分：重建时必须把它一起重跑，否则回溯会得到另一个世界。
         eval_probe 的 repeat(same stepper) 这一条就是那个量。
@@ -549,7 +549,7 @@ class PrerollOverrideTest(unittest.TestCase):
     PREROLL_PRACTICAL_LIMIT = 100000
 
     def test_an_impractically_long_preroll_is_refused_by_name(self):
-        """★ 判据 ★：--preroll 的实用上限 —— 恰好到上限接受、多一步点名拒绝（拒绝就是红，不是记账）。
+        """判据 ：--preroll 的实用上限 —— 恰好到上限接受、多一步点名拒绝（拒绝就是红，不是记账）。
 
         两条臂互为反证：同一句调用只差一个数，一条必须绿、一条必须红；拒绝发生在建世界之前
         （所以没有 manifest），而且点名了它要多少步、上限是多少。

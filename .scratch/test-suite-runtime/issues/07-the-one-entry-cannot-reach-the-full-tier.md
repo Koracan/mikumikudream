@@ -20,13 +20,13 @@ cmd /c "tools\test.bat" -j 2          ⇒  同理
 
 ## 交付物 / 验收
 
-- [x] `tools\test.bat` 分流参数：**runner 的参数**给 `tests\run_all.py`，**其余**给 `tools\build.bat`；★ 分流规则要写进脚本自己的 `rem` 说明与 `--help` 面（若有），**不许**发明第二套入口；
+- [x] `tools\test.bat` 分流参数：**runner 的参数**给 `tests\run_all.py`，**其余**给 `tools\build.bat`；分流规则要写进脚本自己的 `rem` 说明与 `--help` 面（若有），**不许**发明第二套入口；
 - [x] **判据**（已在假仓库上落地）：在假仓库（`tests/test_tools_test_bat.py` 已有的那套：假 ninja/假 cmake/真脚本）上断言 `tools\test.bat --tier full` 走到 runner 且**真的**是全量档（例如：runner 收到 `--tier full`、结果文件头 `tier=full`、或假 runner 桩打印了它收到的参数）；再断言 `-j 2` 同理；**不许**为了这条判据去跑真全量档；
 - [x] **合法路径没被误伤**：`cmd /c "tools\test.bat"`（不带参数）仍是"构建 + 快档"；给 `build.bat` 的参数（例如 `-D…`？照实核）仍能到 build；
 - [x] **反证**：把分流去掉（恢复 `%*` 全给 build.bat）⇒ 上面那条判据红（红的样子应当就是 `CMake Error: Unknown argument --tier`）；
 - [x] **文档对齐**（核对后**未改**，见 Comments）：`docs/build/qt-gui.md` 里那条命令改到**实际可用**的形状（若分流后 `--tier full` 已经能用，就只核对一遍、不必改；`docs/**` 只许动这一处需要对齐的行）；
 - [x] 快档 ⇒ `OK` + 跳过 0 条（贴结果文件路径）；**全量档一次** ⇒ `OK` + 跳过 0 条（贴结果文件路径）—— 这次你可以**直接用它**来证明修复（它就是那条命令）；
-- [x] 用例数只增判据模块那么多；不许新增 skip；不许改 `src/**`；注释按 ADR-0019；★ 并行度**显式 `-j 2`**（机器上可能还有别的 agent）；`MMDM_QT_ROOT` 要同时给 `build.bat`/`test.bat`（票 23① 现在会**拒绝**静默关 GUI）。
+- [x] 用例数只增判据模块那么多；不许新增 skip；不许改 `src/**`；注释按 ADR-0019；并行度**显式 `-j 2`**（机器上可能还有别的 agent）；`MMDM_QT_ROOT` 要同时给 `build.bat`/`test.bat`（票 23① 现在会**拒绝**静默关 GUI）。
 
 ## 纪律
 
@@ -123,7 +123,7 @@ FAST_RC=0
 （同一份结果文件的副本：`.dsh/evidence/t27-20261001T231536Z-fast-j2.txt`。）
 
 * 命令：`cmd //c "tools\test.bat" -j 2`（`MMDM_QT_ROOT` 给到）。`jobs=2` 就是"`-j 2` **真的**到了 runner"的现场证据（默认是 `min(cpu_count, 8)`）。
-* ★ 老实记一笔：**第一次**跑（`.dsh/evidence/t27-fast-j2-first-try-13-skips.log`）是 `跳过 13`，13 条全是"便携构建的产物不在"（这棵新工作树没有 `build\portable-build`，结果行自己给了取回命令）——照它给的取回命令跑了 `cmd //c "tools\pack.bat" --build-only`（`.dsh/evidence/t27-portable-build.log`，rc=0）之后就是上面的 `跳过 0`。这不是本票引入的 skip（主树本来就有那份产物），也不是"包产物那几条被跳过才变绿"。
+* 老实记一笔：**第一次**跑（`.dsh/evidence/t27-fast-j2-first-try-13-skips.log`）是 `跳过 13`，13 条全是"便携构建的产物不在"（这棵新工作树没有 `build\portable-build`，结果行自己给了取回命令）——照它给的取回命令跑了 `cmd //c "tools\pack.bat" --build-only`（`.dsh/evidence/t27-portable-build.log`，rc=0）之后就是上面的 `跳过 0`。这不是本票引入的 skip（主树本来就有那份产物），也不是"包产物那几条被跳过才变绿"。
 
 ### 全量档那一跑（本轮**只跑一次**，就是文档那条命令；原始输出 `.dsh/evidence/t27-full-j2.log`）
 

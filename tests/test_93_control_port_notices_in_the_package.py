@@ -54,7 +54,7 @@ class ThePackagedReadmeCarriesTheNoticesTest(unittest.TestCase):
                 self.assertEqual(problems, [], "%s" % problems)
 
     def test_the_notices_in_the_package_are_the_ones_the_packaged_binary_reports(self):
-        #   ★ 同一份来源：包里那个二进制自己的 --help 报出来的 id 集合 == README 里那几条。
+        #   同一份来源：包里那个二进制自己的 --help 报出来的 id 集合 == README 里那几条。
         help_text, lines = check_portable.packaged_help(self.stage, common.package_languages()[0])
         self.assertEqual(lines, [], "%s" % lines)
         reported = check_portable.control_port_notice_ids(help_text)

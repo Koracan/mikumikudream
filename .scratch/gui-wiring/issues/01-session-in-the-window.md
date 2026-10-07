@@ -48,7 +48,7 @@
 - [x] `key_widgets()` 若增加控件，**全仓**搜索 `key widgets=13` 与 `13/13` 的每一处钉（已知 5 个测试文件 + `tests/test_13_gui_shell.py` 的 objectName 清单 + 便携包用例），逐个更新并在票面里**解释每一处数字变化**。
       （本票**没有**给 `key_widgets()` 加东西 ⇒ 那 13 条与它的钉**一个数字都没动**；动作清单是**另一张**表。见 Comments §10）
 - [x] 全量测试：`MSYS_NO_PATHCONV=1 cmd /c "tools\test.bat"` ⇒ `OK`、`[SKIP-CENSUS] 跳过 0 条`；票面里贴原始输出行。
-      （★ 实测：跑之前 `tests/test_doc_verify_manifest.py` 的两条在 master 上就是红的 —— 它守的 `docs/verify/` 已被 `a091df6 chore: minimal docs` 删掉，那是**漏删的安全网**（控制组的原始输出见 Comments §9）。tech lead 当场裁决："docs_verify 这个测试是我弄坏的，我不想要它但是忘删测试了" ⇒ 本票**删掉** `tests/test_doc_verify_manifest.py`（登记在 Comments §7），删后全量绿 + 跳过 0 条。）
+      （实测：跑之前 `tests/test_doc_verify_manifest.py` 的两条在 master 上就是红的 —— 它守的 `docs/verify/` 已被 `a091df6 chore: minimal docs` 删掉，那是**漏删的安全网**（控制组的原始输出见 Comments §9）。tech lead 当场裁决："docs_verify 这个测试是我弄坏的，我不想要它但是忘删测试了" ⇒ 本票**删掉** `tests/test_doc_verify_manifest.py`（登记在 Comments §7），删后全量绿 + 跳过 0 条。）
 - [x] 不许新增 skip；需要 miku / lamb 的用例按 `docs/agents/dsh-layout.md` 的纪律**红 + 取回命令**，不 skip。
 
 ## 纪律（都写进代码旁边的注释里）

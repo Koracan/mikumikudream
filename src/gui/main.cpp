@@ -280,7 +280,7 @@ int runScreenshot(const mmdm::gui::ScreenshotRequest& request, int argc, char** 
     return 0;
 }
 
-// ★ 为什么是"要上传的那批字节"而不是 viewport->uploads()：offscreen 平台插件拿不到 RHI
+// 为什么是"要上传的那批字节"而不是 viewport->uploads()：offscreen 平台插件拿不到 RHI
 //   而"要上传的那批字节"是**同一条装配实现**（gui/viewport_scene.h 的
 struct WindowProbeRequest {
     std::vector<mmdm::gui::WindowOp> ops;   // --op 给几次就按顺序跑几次（可重复是入口自己的声明）
@@ -1534,7 +1534,7 @@ int main(int argc, char** argv)
     //   "--screenshot-size"）收下来，翻译成"入口名 + 已声明的参数"之后走**同一条路**：这几条这么
     //   写的写在**它所属那条入口的声明里**（gui/entries.cpp），所以这里没有一张“还认得哪些名字”的
     //   手拼名单，两种拼写的退出码与拒绝也是逐字相同的那一份。
-    //   ★「不带参数 = 开窗口」（双击 exe 的形态）必须在这里就接走：下面那几处 args.front() 在空
+    //   「不带参数 = 开窗口」（双击 exe 的形态）必须在这里就接走：下面那几处 args.front() 在空
     //   vector 上是**未定义行为** —— 实测：不接走的话，双击 exe 这一条最常见的路直接崩在读 front() 上。
     if (args.empty()) return runWindow(argc, argv, mmdm::gui::ControlPortRequest{});
 

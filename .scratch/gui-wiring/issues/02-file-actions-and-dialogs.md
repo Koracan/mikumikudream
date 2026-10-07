@@ -74,7 +74,7 @@
 |---|---|---|
 | `src/gui/file_dialogs.h` / `.cpp` | 新 | 对话框薄壳：`file_dialog_request(kind)`（标题 / 过滤器 / 默认名的**唯一一份**）+ `ask_file()`（两条路的**唯一**入口）+ `file_dialog_answer_is_usable()`（存在性检查 = 反证 A 摘的那一条） |
 | `src/gui/app_session.{h,cpp}` | 改 | 新命令 `import_file` / `open_project` / `save_project` + `load_project`（走既有 `project_load_path`）+ `FileDialogResult` → 结论的搬运；`AppState` 加 `from_project` / `project_path`；`AppOutcome` 加 `file_path` / `file_from_queue` / `file_source`；**动作清单那三项 ticket 2 → 0** |
-| `src/gui/shell.{h,cpp}` | 改 | `apply_outcome()` 的失败面（状态栏「失败：…」+ stderr 一行）；`run_window_op()` 认两个新 op。★ **偏离**：票面把"三项 ticket 从 2 变 0"记在 `shell.{h,cpp}` 上，实际那张表（`app_actions()`）住在 `app_session.cpp` —— 本票改的就是它；`shell.cpp` 里一个 ticket 数字都没出现 |
+| `src/gui/shell.{h,cpp}` | 改 | `apply_outcome()` 的失败面（状态栏「失败：…」+ stderr 一行）；`run_window_op()` 认两个新 op。**偏离**：票面把"三项 ticket 从 2 变 0"记在 `shell.{h,cpp}` 上，实际那张表（`app_actions()`）住在 `app_session.cpp` —— 本票改的就是它；`shell.cpp` 里一个 ticket 数字都没出现 |
 | `src/gui/main.cpp` | 改 | 两个新 op 的用法 + 每条 op 之后一行 `[STATUS] window op <i> path=… from_queue=… statusbar=…`（错误面的**活控件**判据） |
 | `src/gui/timeline.h` | 改（**票面没列**） | 加一个只读出口 `TimelineSession::project_frame()`（= 工程文件里记的游标帧 `ProjectViewport::frame`）。理由：这一格过去**只有写没有读**（写好了没人用），而"打开工程 ⇒ 回到上次停的那一帧"需要一个读出口；加在会话上是**一处实现**，比在 AppSession 里再读一遍 JSON 强（那是第二份读） |
 | `tests/test_60_file_actions.py` | 新 | 27 条：一个对话框 / 扩展名分支 / 打开保存工程两条判据 + 字节等价 / 真资产往返 / 失败路径八条 / 错误面 / 契约与上限 / **两条反证共用的判据函数** |
@@ -131,7 +131,7 @@ start_frame=0 live_end_frame=40 end_frame=40 model_name=単関節振り子 bones
 **判据 ②（存 → 读 → 再存**逐字节相同**，sha256 由 Python 自己算）**
 
 ```text
-[STEP] window op 3 save-project: ok=1 … message=保存工程 'build\logs\t60.project.json'：3443 字节 sha256=50e2e8de75227cca313e6e237ee5971c6d25206562722f04f1c9fe1d87455cc0；模型引用 '../../assets/fixtures/single-joint-pendulum.pmx'；动作**内嵌**（骨键 0 / 形态键 0 / 相机键 0）；末帧：装载记录 end=40 活值 end_live=40；★ 存盘不是可撤销动作（栈 depth 0 -> 0 逐位不变）★
+[STEP] window op 3 save-project: ok=1 … message=保存工程 'build\logs\t60.project.json'：3443 字节 sha256=50e2e8de75227cca313e6e237ee5971c6d25206562722f04f1c9fe1d87455cc0；模型引用 '../../assets/fixtures/single-joint-pendulum.pmx'；动作**内嵌**（骨键 0 / 形态键 0 / 相机键 0）；末帧：装载记录 end=40 活值 end_live=40；存盘不是可撤销动作（栈 depth 0 -> 0 逐位不变）
 [STEP] window op 1 save-project:build\logs\t60-again.project.json ok=1 … message=保存工程 'build\logs\t60-again.project.json'：3443 字节 sha256=50e2e8de75227cca313e6e237ee5971c6d25206562722f04f1c9fe1d87455cc0；…
 t60.project.json       50e2e8de75227cca313e6e237ee5971c6d25206562722f04f1c9fe1d87455cc0
 t60-again.project.json 50e2e8de75227cca313e6e237ee5971c6d25206562722f04f1c9fe1d87455cc0
@@ -281,7 +281,7 @@ FAILED (failures=5)
 
 ```text
 FAIL: test_a_vmd_without_a_model_is_refused_by_name (…ImportPmxVmdTest…)
-★ 票面的失败路径 + 反证 B 的落点 ★：没有模型就导入 VMD ⇒ 点名拒绝，不许静默成功。
+票面的失败路径 + 反证 B 的落点 ：没有模型就导入 VMD ⇒ 点名拒绝，不许静默成功。
 ----------------------------------------------------------------------
 Traceback (most recent call last):
   File "…\tests\test_60_file_actions.py", line 251, in test_a_vmd_without_a_model_is_refused_by_name
@@ -352,7 +352,7 @@ rc=0
 ```text
 [STEP] window op 5 trigger:mmdm_action_import_pmx_vmd ok=1 status=ok action=mmdm_action_import_pmx_vmd command=open_model log_delta=1 log_lines=6 … has_model=1 has_motion=0 … bones=4 model='単関節振り子' … message=打开模型 'assets\fixtures\single-joint-pendulum.pmx'：模型名 '単関節振り子'，4 根骨；还没有动作
 [STEP] window op 6 trigger:mmdm_action_open_project ok=1 status=ok … command=open_project log_delta=1 log_lines=7 … from_project=1 project='build\test-tmp\t59-window-wiring\trigger-all.project.json' … message=打开工程 '…'：format='mmdm.project/1'，模型引用 '../../../assets/fixtures/single-joint-pendulum.pmx'（解析成 '…'），4 根骨，第 0..40 帧（**活**范围；装载记录 load_end=40），停在第 0 帧
-[STEP] window op 7 trigger:mmdm_action_save_project ok=1 status=ok … command=save_project log_delta=1 log_lines=8 … message=保存工程 '…\trigger-all-saved.project.json'：3017 字节 sha256=9297d25cf46e2360f27625b98058acbf7fa1ce4132494cb893841de4778d743e；…★ 存盘不是可撤销动作（栈 depth 1 -> 1 逐位不变）★
+[STEP] window op 7 trigger:mmdm_action_save_project ok=1 status=ok … command=save_project log_delta=1 log_lines=8 … message=保存工程 '…\trigger-all-saved.project.json'：3017 字节 sha256=9297d25cf46e2360f27625b98058acbf7fa1ce4132494cb893841de4778d743e；…存盘不是可撤销动作（栈 depth 1 -> 1 逐位不变）
 [OK] gui window probe: actions=14 ops=16 log_lines=16（每条 trigger 恰好一行；会话状态与要上传的那批字节的 sha256 见上）
 rc=0
 ```

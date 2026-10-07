@@ -14,7 +14,7 @@
 - [ ] 反分散守卫：扫 `tools/ tests/ scripts/` 里裸的 `hashlib.sha256(`，只允许出现在新模块与豁免表里；**豁免表条目必须仍指向真实存在的实现，陈旧条目判红**（形状照 `tools/check_purged_summaries.py`）
 - [ ] 反证 A：往 `tools/` 里加一处裸 `hashlib.sha256(` ⇒ 守卫必须红并点名文件和行
 - [ ] 反证 B：删掉豁免表里一条所指向的实现 ⇒ 陈旧检查必须红
-- [ ] 反证 C：在 `tools/saba_harness/` 任一配方里改一个**内容**字节 ⇒ `verify_saba_harness.py` 的 raw 比较必须红（证明退休归一化没把判据变空）。★ 记得改回去，并且 `CopyFile` 会保留 mtime（见 `docs/agents/test-disciplines.md` 的工具坑）
+- [ ] 反证 C：在 `tools/saba_harness/` 任一配方里改一个**内容**字节 ⇒ `verify_saba_harness.py` 的 raw 比较必须红（证明退休归一化没把判据变空）。记得改回去，并且 `CopyFile` 会保留 mtime（见 `docs/agents/test-disciplines.md` 的工具坑）
 - [ ] 不要提交
 
 ## Comments
@@ -39,7 +39,7 @@
 **反证（三条，逐条红→绿）**
 
 A 往 tools/ 里**新写**一处裸实现 ⇒ 「[A] 未登记的裸实现：tools/t02_counterexample_new_impl.py:5: …」（点名文件与行）；
-   删掉 ⇒ 绿。（★ 用"新写的、还没进 git"的文件撞 ★：扫描面是**盘**不是索引，否则这条反证会假绿。）
+   删掉 ⇒ 绿。（用"新写的、还没进 git"的文件撞 ：扫描面是**盘**不是索引，否则这条反证会假绿。）
 
 B 把一条豁免所指向的实现抽掉（tools/fetch_qt.bat 里那一处）⇒ 「[B] 豁免登记与实际不符：… 登记 count=1，实测 0 处」；
    还原（逐字节核对）⇒ 绿。
@@ -57,7 +57,7 @@ import hashing（前者要把 hashing.py 一起拷，后者要脚本把**自己�
 tests/test_11_cli_closure.py 走的就是内嵌那条路）。这一条改完，test_02_vendor_verify / test_11_cli_closure /
 test_50_lamb_witness 全绿（先前 11 条红全部是 ModuleNotFoundError: No module named 'hashing'）。
 
-**★ 追记（同日，tech lead 裁决）★**：上面「豁免表里要紧的一条」里的采集器**作废 —— 它收编了**：
+**追记（同日，tech lead 裁决）**：上面「豁免表里要紧的一条」里的采集器**作废 —— 它收编了**：
 
 * 依据是**采集器历史上就有多个版本**：不同 provenance 里的 `collector_sha256` 本来就不同（早期几份还是 `null`）
   ⇒ 那条记录记的一直是「**当时在跑的那份副本**」，不是「本仓这份」，所以「收编就要重钉历史」这个前提不成立；

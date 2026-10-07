@@ -282,7 +282,7 @@ struct Runtime {
     }
 
     // 平移：付与親自己吃付与时取它的付与平移；否则取它的**局部平移相对初始值的变化量** =
-    //       ★ 动画平移必须计入：见 apply_append 里的实测数字（真值 +9.000000 / +4.500000 vs 旧行为 0）。
+    //       动画平移必须计入：见 apply_append 里的实测数字（真值 +9.000000 / +4.500000 vs 旧行为 0）。
     void apply_append(std::size_t i) {
         const BoneAppend& ap = skeleton.bones[i].append;
         const std::size_t pi = static_cast<std::size_t>(ap.parent);
@@ -426,7 +426,7 @@ struct Runtime {
     }
 
 
-    // ★ 通道是**模型空间**的（core/scene.h 的 PoseChannel 注释）：这里刻意**不**乘实例变换，
+    // 通道是**模型空间**的（core/scene.h 的 PoseChannel 注释）：这里刻意**不**乘实例变换，
     //   因为静置数据 Bone::origin 也在模型空间，物理按「通道的骨姿态驱动模式 0」时用的是通道 + 实例变换。
     void publish_pose(FrameIndex frame) {
         PoseChannel& channel = model.pose;

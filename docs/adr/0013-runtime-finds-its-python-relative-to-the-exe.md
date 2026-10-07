@@ -27,7 +27,7 @@
   期望值取自**那个目录里的文件名**（`python3XX.dll`），不是另抄一份版本号。
 - "解压即用"这条判据落在新出口 `mmdm --python-info` 上：它打印选中的 home、来源（portable/baked）、ABI、
   以及**按顺序找过的全部候选**（含不存在的那些），并且**不加载 CPython** —— 于是它在"连运行时都找不到"的机器上照样跑得出结论。
-- ★ **`._pth` 必须被读，不是可选优化** ★：设了 `config.home` 之后 CPython 会**绕过** `._pth` 去算 stock 布局，
+- **`._pth` 必须被读，不是可选优化**：设了 `config.home` 之后 CPython 会**绕过** `._pth` 去算 stock 布局，
   得到空的 `sys.path`，初始化死在 `Failed to import encodings module`。可行的顺序与 CPython 自己的 `Py_Main` 同序：
   先 `config.home`，再 `PyConfig_Read()`，然后按官方语义读 `._pth` 并**追加** `module_search_paths`，最后才 `Py_InitializeFromConfig()`。
   三条实测证据（同一份 embeddable 包、同一个 exe）见 `src/cli/embedded_python.cpp` 的 `prepare_python_config()`。

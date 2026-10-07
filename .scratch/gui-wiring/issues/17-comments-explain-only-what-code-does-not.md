@@ -1170,7 +1170,7 @@ So the ticket's 'same test count, no skip added' holds, and the only red left on
 2. 判断标准只有一条：**读代码的人看不看得出来**。看得出来 ⇒ 删；看不出来 ⇒ 留一句"为什么"。
 3. 别顺手重构代码：本票**不改进一个字节**的行为。
 4. 逐目录交付：每完成一个目录就把该目录的前后注释数与"留下的清单"记进票面，便于评审与分批验收。
-5. ★ **"看起来奇怪"的判准示例**（来自票 12 的 `src/operators/progress.h`）：一个**只监听、线程局部、默认什么都不做**的进度出口就是"看不出来"的典型 —— 那里要**留一句 why**（为什么必须 thread_local、为什么进度不许进产物），但**去掉**"票 12"、去掉叙述、去掉指向。反过来，`// 设置视口尺寸` 这种复述代码的注释一律删。### ★ 分两段做（用户 2026-10-01 的要求：**提到票 15 之前**，"先把多余注释清掉，免得后面的 agent 再模仿着写无效注释"）
+5. **"看起来奇怪"的判准示例**（来自票 12 的 `src/operators/progress.h`）：一个**只监听、线程局部、默认什么都不做**的进度出口就是"看不出来"的典型 —— 那里要**留一句 why**（为什么必须 thread_local、为什么进度不许进产物），但**去掉**"票 12"、去掉叙述、去掉指向。反过来，`// 设置视口尺寸` 这种复述代码的注释一律删。### 分两段做（用户 2026-10-01 的要求：**提到票 15 之前**，"先把多余注释清掉，免得后面的 agent 再模仿着写无效注释"）
 
 **为什么要分两段**：票 16 **正在跑**（`impl/gui16-strings-point-at-real-things`），它改的是 `src/gui/` 的**三个**文件 —— `app_session.cpp` / `project_file.cpp` / `timeline.cpp`（都是**改字符串**）。
 如果本票现在就把 `src/gui/**` 全部扫一遍并与 16 并行，两者会在同一批 hunk 上打架；而 16 的证据（二进制 + 全量）是按它自己那棵树量的，重写它等于作废那些证据（票 12 那次的先例：**不在别人的分支上补注释清理**）。
@@ -1184,7 +1184,7 @@ So the ticket's 'same test count, no skip added' holds, and the only red left on
 
 **两段用同一套规则与同一套证据**（见上面的验收清单），17-A 完成后必须把"逐目录前后注释数 + 留下的清单"写进本票面，并把**没有覆盖到的三个文件**明确列出来（不许含糊成"整个 src 都扫过了"）。
 
-★ **U 型提醒（给后面所有 agent 的活）**：17-A 之后新写的注释必须按 ADR-0019 来 —— **不许有票号、不许指 docs/票面/ADR 编号、不许复述代码**；只有"看不出来"的地方留一句 why。票 15 / 20 的派工里我已经写明这一条。
+**U 型提醒（给后面所有 agent 的活）**：17-A 之后新写的注释必须按 ADR-0019 来 —— **不许有票号、不许指 docs/票面/ADR 编号、不许复述代码**；只有"看不出来"的地方留一句 why。票 15 / 20 的派工里我已经写明这一条。
 
 ## 17-B：`src/gui/{app_session,project_file,timeline}.cpp` —— 完成
 
@@ -1318,13 +1318,13 @@ So the ticket's 'same test count, no skip added' holds, and the only red left on
 票面那条过滤（`git diff -U0 src/ | grep ...`）：**不是零行，是 34 行**，原样贴出：
 
 ```text
--#include "gui/file_dialogs.h"     // ★ 票 02：文件对话框薄壳（交互路 / 注入路**一个**入口）★
--#include "io/json_writer.h"       // ★ 票 09：骨骼出口的数值格式（与 dump_bones **同一份**实现）★
--#include "io/nanoem_support.h"    // ★ 票 05：io::read_binary_file（把算子的产物读回来落盘）★
--#include "operators/progress.h"   // ★ 票 12：算子 -> 前端的**进度旁听**出口（工作线程上装/清）★
--#include "operators/registry.h"   // ★ 票 05：run_operator —— 算子入口（与 CLI / Python **同一个**入口）★
--#include "gui/usage_text.h"     // ★ 票 11：用法文本的唯一来源（Help → 用法 == --help）★
--#include "report/sha256.h"        // ★ 票 05：产物 / 会话动作的 sha256（与 CLI 报的是同一把尺子）★
+-#include "gui/file_dialogs.h"     // 票 02：文件对话框薄壳（交互路 / 注入路**一个**入口）
+-#include "io/json_writer.h"       // 票 09：骨骼出口的数值格式（与 dump_bones **同一份**实现）
+-#include "io/nanoem_support.h"    // 票 05：io::read_binary_file（把算子的产物读回来落盘）
+-#include "operators/progress.h"   // 票 12：算子 -> 前端的**进度旁听**出口（工作线程上装/清）
+-#include "operators/registry.h"   // 票 05：run_operator —— 算子入口（与 CLI / Python **同一个**入口）
+-#include "gui/usage_text.h"     // 票 11：用法文本的唯一来源（Help → 用法 == --help）
+-#include "report/sha256.h"        // 票 05：产物 / 会话动作的 sha256（与 CLI 报的是同一把尺子）
 +#include "gui/file_dialogs.h"
 +#include "io/json_writer.h"
 +#include "io/nanoem_support.h"
@@ -1334,19 +1334,19 @@ So the ticket's 'same test count, no skip added' holds, and the only red left on
 +#include "report/sha256.h"
 -constexpr float kAppSessionAspect = 1.6f;   // TimelineSession 自己的会话相机默认 aspect（1.6 = 1280/800）：
 +constexpr float kAppSessionAspect = 1.6f;   // 会话相机默认 aspect（1.6 = 1280/800）；不是装配的 aspect——那个来自真实控件像素，只有命令行那两条路用它
--        else if (head == "open-project") op->kind = WindowOpKind::OpenProject;   // ★ 票 02 ★
--        else if (head == "save-project") op->kind = WindowOpKind::SaveProject;   // ★ 票 02 ★
--        else op->kind = WindowOpKind::ExportBakedVmd;                            // ★ 票 05 ★
+-        else if (head == "open-project") op->kind = WindowOpKind::OpenProject;   // 票 02 
+-        else if (head == "save-project") op->kind = WindowOpKind::SaveProject;   // 票 02 
+-        else op->kind = WindowOpKind::ExportBakedVmd;                            // 票 05 
 +        else if (head == "open-project") op->kind = WindowOpKind::OpenProject;
 +        else if (head == "save-project") op->kind = WindowOpKind::SaveProject;
 +        else op->kind = WindowOpKind::ExportBakedVmd;
--    project_path_.clear();   // ★ 票 02：新建工程也把"从哪个工程文件来的"清掉 ★
+-    project_path_.clear();   // 票 02：新建工程也把"从哪个工程文件来的"清掉 
 +    project_path_.clear();
 -#include "eval/motion_edit.h"   // 票 33：stale_max_frame_warning（"真实末帧"这条规则的**独立**实现，自检用）
--#include "eval/vmd_draft.h"      // ★ 票 36（i）：reproduce_motion（载体自检，与 CLI 的 execute 同一份实现）
+-#include "eval/vmd_draft.h"      // 票 36（i）：reproduce_motion（载体自检，与 CLI 的 execute 同一份实现）
 +#include "eval/motion_edit.h"
 +#include "eval/vmd_draft.h"
--    const UndoSubject subject = undo_subject(*entry);   // ★ 票 40：一处定义（键优先，只有图时看链）★
+-    const UndoSubject subject = undo_subject(*entry);   // 票 40：一处定义（键优先，只有图时看链）
 +    const UndoSubject subject = undo_subject(*entry);
 -    sample.edit_sha256 = edit_digest();   // 票 17 提交 1：会话成员（Scene + 图那一格）
 +    sample.edit_sha256 = edit_digest();
@@ -1392,7 +1392,7 @@ CRLF：`git check-attr text eol` 三个文件都是 `unspecified`，仓库 `core
 
 `[PROGRESS]` 行**不进**指纹：它带 `op_ms` / `ticks` / 事件序号，是探针 1ms 定时器的计数，本质不稳定。
 
-★ 不拿编译产物的 raw sha256 当介质（票 19：MSVC 把构建时间写进 COFF/PE 头）；上表每一行都是**产品输出**的字节。
+不拿编译产物的 raw sha256 当介质（票 19：MSVC 把构建时间写进 COFF/PE 头）；上表每一行都是**产品输出**的字节。
 
 ### 证据 ④ 全量
 
@@ -1454,9 +1454,9 @@ src/gui/timeline.cpp:    11 行 —— 全部在字符串字面量里；改前 9
 **我自己复核了那条更强的判据**（自己写的 C++ 注释扫描器，`git show 3fd1ed9:<f>` vs 工作区）：
 
 ```text
-第一版：三个文件都"不相同"（+1284 / +1433 / +1079 字符）—— ★ 我自己踩了 CRLF：git show 给的是 LF blob，工作区是 CRLF
+第一版：三个文件都"不相同"（+1284 / +1433 / +1079 字符）—— 我自己踩了 CRLF：git show 给的是 LF blob，工作区是 CRLF
 修正后（EOL 归一并忽略空行）：三个文件 code 逐行 identical=True
-★★ 我随后又跑了一次「连空行也比」的严格版，得到 **False** —— 但那是**我的仪器错**，不是它的问题：注释扫描器在旧文件上把**整行注释**留成了空行，而新文件里那些行**整行删掉了**，于是空行数必然不等。
+我随后又跑了一次「连空行也比」的严格版，得到 **False** —— 但那是**我的仪器错**，不是它的问题：注释扫描器在旧文件上把**整行注释**留成了空行，而新文件里那些行**整行删掉了**，于是空行数必然不等。
 按正确的口径量（我的第三版仪器）：raw 行数 2949→2608 / 1566→1536 / 2309→2121，**旧侧多出来的正是被删的整行注释数**（398−57=341 / 41−11=30 / 242−54=188，逐条对得上）；而**原本就是空行**的行数 **126→126 / 79→79 / 98→98 一格没动** ⇒ 它「空行一行没动」那条成立。
 ```
 ⇒ 与它的说法一致。**又是行尾**（这一整轮第三次：license 文本、编译产物时间戳、这次是我自己的仪器）。
@@ -1484,9 +1484,9 @@ src/gui/timeline.cpp:    11 行 —— 全部在字符串字面量里；改前 9
 ⇒ 结论：**代码未被增删改**；那 48 行是**被改写的注释**（不是纯删）
 ```
 
-★ **这里我要更正它一句措辞**：它写的是"把所有整行注释去掉后，基线 HEAD 与工作树**逐字节相同**"。严格说**不成立** —— 有 48 行注释是**被改写**的（把多行注释压成"一句 why"时会重写文本），所以"基线减去注释 == 工作树"这个等式对不上。**它想证明的那个性质（代码没动）成立**，我用自己的判据复核过；但**措辞要比实际情况弱一点**才准确。
+**这里我要更正它一句措辞**：它写的是"把所有整行注释去掉后，基线 HEAD 与工作树**逐字节相同**"。严格说**不成立** —— 有 48 行注释是**被改写**的（把多行注释压成"一句 why"时会重写文本），所以"基线减去注释 == 工作树"这个等式对不上。**它想证明的那个性质（代码没动）成立**，我用自己的判据复核过；但**措辞要比实际情况弱一点**才准确。
 
-★ **我自己在这个复核上错了两次**（都记下来）：
+**我自己在这个复核上错了两次**（都记下来）：
 1. 第一版拿"基线 vs **主检出工作区**"比 —— 而 17-A 还没合并 ⇒ 两侧相同 ⇒ 得出"删了 0 行"这种**毫无意义**的绿（这是我这轮第二次犯同一个错：**比错了对象**）；
 2. 第二版改成 branch-vs-base，但**判据设计成"必须是真的子序列"**（假设纯删）⇒ 在 19 个文件上报"不是子序列"，于是我去查那 48 行到底是什么 —— 结果是**被改写的注释**，不是代码。**判据比事实强，就会把正常操作报成红的。**
 

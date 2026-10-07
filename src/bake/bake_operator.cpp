@@ -341,7 +341,7 @@ EvalOutput evaluate_range(Scene& scene, PhysicsStepper* stepper, const ResolvedP
         const std::vector<BonePose>& bones = evaluator.results().front().bones;
         const std::size_t at = static_cast<std::size_t>(static_cast<long long>(frame) - start);
         std::vector<LocalPose>& row = out.poses[at];
-        // ★ 非有限闸门（求值范围）★：每一帧每一根骨在**进入求值结果之前**判一次有限性。
+        // 非有限闸门（求值范围）：每一帧每一根骨在**进入求值结果之前**判一次有限性。
         // 非有限 ⇒ ① 记下来（帧号 + 骨名 + 哪一半，判词与总数由调用方说）② **不写进结果**
         // —— 于是就算有人把调用方那道拒绝删掉，产物里也不会是"一个看起来正常的数"。
         // 反证开关（$MMDM_BAKE_NO_NONFINITE_GATE=1）关掉这两条：行为退回到"照抄下去"，
@@ -970,7 +970,7 @@ Operator make_bake_operator() {
                     const std::size_t at = static_cast<std::size_t>(f - start);
                     const LocalPose& truth = ground_truth.poses[at][i];
                     keys[at].frame = static_cast<FrameIndex>(f);
-                    //   ★ 一条式子管所有密骨 ★：写下去的不是「合成好的局部姿态」，而是消费者那条合成式
+                    //   一条式子管所有密骨 ：写下去的不是「合成好的局部姿态」，而是消费者那条合成式
                     //   的反解。base 与付与量取的是**同一趟求值**、**同一根骨**交出来的真字段（见
                     //   LocalPose 那一段与 key_space.h），所以不分类别、也不按物理/付与/IK 分岔。
                     //   这一条替换掉的是"写候选 → 重读 → 全范围重放 → 逐键比残差 → 回写修正"那种数值迭代：

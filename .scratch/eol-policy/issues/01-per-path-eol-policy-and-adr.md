@@ -9,7 +9,7 @@
 - [ ] 规则表逐条落地（见 `.scratch/eol-policy/spec.md` 的 `### 规则表`）：`*.bat` / `scripts/mmd_oracle_collect.py` / `profiles/stable.json` 用 `text eol=crlf`；`assets/oracle/**` / `licenses/**` / `assets/fixtures/{manifest.json,README.md}` 用 `text eol=lf`；`tools/saba_harness/**` 用 `text eol=crlf`；`third_party/**` 与二进制保持原样
 - [ ] 规则**不做仓库根通配**；每条规则旁边的注释写清"为什么是它"（照 `licenses/.gitattributes` 的写法）
 - [ ] 验收一：相关路径的 `git status --porcelain` 为空（改属性不该动一个工作树字节）
-- [ ] 验收二：`git add --renormalize .` 之后**仍为空**。★ 一旦产生 diff 就**停下重新测量**——那说明规则选错了，不是"顺手 renormalize 一下" ★
+- [ ] 验收二：`git add --renormalize .` 之后**仍为空**。一旦产生 diff 就**停下重新测量**——那说明规则选错了，不是"顺手 renormalize 一下" 
 - [ ] 验收三：在**临时克隆**（不在工作树里反复 checkout）里 `git config core.autocrlf false` 再检出 ⇒ EOL 与规则表逐条一致
 - [ ] 手套核对：`git check-attr text eol -- <每条路径>` 的原始输出与规则表逐条一致
 - [ ] 反证 A：把 `scripts/mmd_oracle_collect.py` 的规则从 `text eol=crlf` 改成 `-text` ⇒ 工作树变 LF ⇒ `python -m unittest tests.test_58_real_mmd_attribution`（或整套）里 `COLLECTOR_SHA256` 那条**必须红**；改回 ⇒ 绿
@@ -92,7 +92,7 @@ git ls-files --eol -- noattr.txt neg.txt neglf.txt eolcrlf.txt eollf.txt
 A **采集器那条规则承重**：把「scripts/.gitattributes」的规则临时换成「-text」并**按索引强制取回**那一份
    （= 模拟一台 core.autocrlf=false 的机器）⇒ 工作树变 LF、COLLECTOR_SHA256 那条用例**红**
    （014f35ed… vs 674749c8…，点名"入库的 collector_sha256 必须就是仓库里那份采集器"）；改回「text eol=crlf」
-   ⇒ 同一用例**绿**。（★ 教训：checkout-index 对"git 认为还最新"的文件**不重写**，必须先删掉再取回 ★）
+   ⇒ 同一用例**绿**。（教训：checkout-index 对"git 认为还最新"的文件**不重写**，必须先删掉再取回 ）
 
 B **「text eol=lf」相对「-text」的唯一增量**（临时克隆、assets/oracle/*/oracle.jsonl）：eol=lf 下把 CRLF 写进工作树
    再「git add」⇒ blob 里 CRLF **0** 个、「git status」干净；把规则换成 -text 做同一步 ⇒ blob 里 **427** 个 CRLF、
@@ -101,6 +101,6 @@ B **「text eol=lf」相对「-text」的唯一增量**（临时克隆、assets/
 C **配方那条规则承重**（拿掉 saba_harness/** text eol=crlf、提交、只删那 8 份配方再取回）：core.autocrlf=false
    的检出里配方变 LF ⇒ 「tools/verify_saba_harness.py」的**逐字节**比较**红**（点名 7 份；build.bat 因为「*.bat」
    那条规则仍是 CRLF，所以没红 —— 顺带证明了 .bat 那条规则也在承重）；规则放回 ⇒ **绿**。
-   ★ 两个坑（都在这一轮踩过）★：把规则拿掉之后**不许**「git add -A」（那会把工作树的 CRLF 重新写进 blob，
+   两个坑（都在这一轮踩过）：把规则拿掉之后**不许**「git add -A」（那会把工作树的 CRLF 重新写进 blob，
    于是"规则没了但检出还是 CRLF"，反证变成空转）；这份 clone 必须同步**当前**的 tools/（旧版
    verify_saba_harness.py 走归一化比较，天然是绿的）。

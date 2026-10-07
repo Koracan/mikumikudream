@@ -181,7 +181,7 @@ collapse 的参数表（已按上面的语义改写）。
 
 ---
 
-## ★ tech lead 裁决 A（票 41，2026-09-29）引起的更新：`:824-826` 那三行钉换了形状 ★
+## tech lead 裁决 A（票 41，2026-09-29）引起的更新：`:824-826` 那三行钉换了形状 
 
 **改的是哪一条**：`tests/test_08b_fk_to_ik_snapshot.py::DirtyMarkIsLoadBearingTest::test_taking_over_a_single_frame_is_the_green_control`
 （本文件第 812 行那个用例）。旧形态钉的是**机制**：「快照接管必须产生一条 `collapse.solve:` 且 `residual < 1e-5`」。

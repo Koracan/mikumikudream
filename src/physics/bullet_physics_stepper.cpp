@@ -25,7 +25,7 @@ inline double abs_of(double value) { return value < 0.0 ? -value : value; }
 inline float abs_of(float value) { return value < 0.0f ? -value : value; }
 template <typename T>
 inline T max_of(T a, T b) {
-    // ★ NaN 不许被后面的操作数顶掉 ★：三目（a > b ? a : b）在 a 是 NaN 时会返回 **b**，于是一个已经
+    // NaN 不许被后面的操作数顶掉 ：三目（a > b ? a : b）在 a 是 NaN 时会返回 **b**，于是一个已经
     // 出现的非有限值会被**下一个有限值**悄悄擦掉。settling 那三笔账正是这么累加的（对每一颗动态
     // 刚体逐个 max_of）：一颗刚体的位移/速度是 NaN、后面跟着一颗有限的，读数就变成一个有限的数 ——
     // 非有限值于是不可见。NaN 留下来，读数才看得见它。
@@ -652,7 +652,7 @@ void BulletPhysicsStepper::Impl::refresh_bone_poses(Scene& scene) {
         for (std::size_t bone = 0; bone < skeleton.bones.size() && bone < bone_pose[model].size(); ++bone) {
             btTransform& pose = bone_pose[model][bone];
             if (posed) {
-                // ★ 单位实例变换必须**逐位**走回旧路径：旧代码是 setRotation(通道里的四元数)，
+                // 单位实例变换必须**逐位**走回旧路径：旧代码是 setRotation(通道里的四元数)，
                 //   而「乘单位变换再 getRotation()」会把四元数从矩阵里重新提取、再按 length2 归一化一次，
                 pose = channel_bone_world(scene.models[model], bone);
                 driven_position[model][bone] = 0;   // 通道是本帧的权威：上一帧的写回不延续
@@ -882,7 +882,7 @@ void BulletPhysicsStepper::Impl::build_body(Scene& scene, const PhysicsProfile& 
     entry.friction_effective = body->getFriction();
     entry.restitution_effective = body->getRestitution();
 
-    // ★ 非有限值的具名兜底（报告那一端）★：这四个系数是「资产里的值直接交给 Bullet」的那一批，
+    // 非有限值的具名兜底（报告那一端）：这四个系数是「资产里的值直接交给 Bullet」的那一批，
     // 而本报告对它们只有两条判定 —— 被夹了吗（不等于文件里的值）、合法但极端吗（等于 0）—— 两条
     // 都是**比较**，而 NaN 与任何数的比较都是假：于是非有限值既不点名、也没有一句说法，还顺带让
     // 「被 Bullet 夹了」这种**错**的说法冒出来（NaN 不等于 NaN 为真）。先判有限性，再谈夹取与极端。
@@ -1013,7 +1013,7 @@ void BulletPhysicsStepper::Impl::build_joint(Scene& scene, const PhysicsProfile&
         return;
     }
 
-    // ★ 关节的两个 frame 是**资产**的属性，不是「建世界那一刻刚体在哪」的函数：
+    // 关节的两个 frame 是**资产**的属性，不是「建世界那一刻刚体在哪」的函数：
     //
     //     frame_a = inverse(A 的静置变换) * J        frame_b = inverse(B 的静置变换) * J
     //
@@ -1033,7 +1033,7 @@ void BulletPhysicsStepper::Impl::build_joint(Scene& scene, const PhysicsProfile&
     //       しっぽ 那 13 节是 2.276~6.491（最坏 しっぽ１ 6.491）。
     //   零宽限位盒的等式约束在 10 次迭代下
     //   数值上解不动：13 节链逐关节漏、重力荷载沿链累积，尾巴被拉到 y=-220。
-    //   ★ 「旧写法要不要重查字节」这个问题必须分三类回答，三类都实测过：
+    //   「旧写法要不要重查字节」这个问题必须分三类回答，三类都实测过：
     //     * **没有姿态通道**（physics_probe 这类）：bone_pose 就是 T(静置骨原点)，两套 frame
     //       **逐位相同**（T(o)*T(-o) 是精确单位阵，实例变换在比值里精确约掉：
     //       (I*A)^-1 * (I*J) = A^-1 * J）⇒ 产物逐字节不变；
@@ -1360,7 +1360,7 @@ void BulletPhysicsStepper::end_frame(Scene& scene, FrameIndex frame) {
             continue;   // 没有宿主骨可写（建世界时已经警告过）
         }
         const std::size_t bone = static_cast<std::size_t>(binding->bone);
-        // ★ 非有限闸门（写回那一端）★：回写之前先判"要写进去的那个变换"是不是有限的。
+        // 非有限闸门（写回那一端）：回写之前先判"要写进去的那个变换"是不是有限的。
         //
         // 为什么闸门必须在这一处：这段循环是**唯一**一条「刚体 → bone_pose / 姿态通道」的路，
         // 而非有限的刚体变换只能从这里进通道（通道是下一次求值的输入，也是报告与产物的来源）。
@@ -1419,7 +1419,7 @@ void BulletPhysicsStepper::end_frame(Scene& scene, FrameIndex frame) {
         if (posed) {
             channel.bones[bone].rotation = to_vec4(model_bone.getRotation());
             channel.bones[bone].physics_driven = true;
-            // ★ 模式 1 的位置**也**由刚体决定（整根骨的世界姿态是刚体给的）；模式 2 不是：
+            // 模式 1 的位置**也**由刚体决定（整根骨的世界姿态是刚体给的）；模式 2 不是：
             //   它的位置来自「物理旋转后的父链」（父骨世界 × 自己的局部平移），所以这一位带着 false
             //   往下走，求值器据此只取旋转、把位置留在骨骼层级上（saba 的 btGlobal[3] = global[3]）。
             channel.bones[bone].physics_position = binding->mode == RigidBodyMode::Physics;

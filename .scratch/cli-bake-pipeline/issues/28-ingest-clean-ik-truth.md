@@ -64,7 +64,7 @@
   「样机目录里没有 ikon-nocam.vmd」）。「只改了一处」是**可机器核对**的：还原（`motion.path` 换回原值、
   删掉 `ingest` 块、按采集器自己的 `json.dumps(indent=2, ensure_ascii=False) + "\n"` 重放）之后
   sha256 == `ingest.source_provenance_sha256`（`tests/test_28_*` 每次跑都断言）。
-* ★ **字节同一性自己验过**（没信交接书）：`.dsh/ground/collect2/ikon-nocam/ikon-nocam.vmd` 与
+* **字节同一性自己验过**（没信交接书）：`.dsh/ground/collect2/ikon-nocam/ikon-nocam.vmd` 与
   `assets/fixtures/ik-toggle-on-nocam.vmd` 逐字节相同（各 386 字节，sha256 `996e163e…`）；
   `ikoff` 那份同理（`aabae791…`）。入库后这条证据**在仓库内**（`motion.sha256` == 仓库样机的 sha256）。
 
@@ -107,12 +107,12 @@ tech lead 裁决（2026-09-28）：那处「只改 `motion.path` 的 basename」
 * `collected_vertex_samples`：7 条**未变**；`synthetic/` 未变；`collected` 仍是 `true`（没有再翻一次）；
   `default_oracle_missing` 仍是 `true`（`assets/oracle/oracle.jsonl` 仍然不存在）。
 * `assets/oracle/README.md`：顶部普查（四份/870 → 六份/1242）、记账表 +2 行、两代形状表（12 → 14 份）、
-  新增「★ 票 28：干净 IK 真值入库 ★」一节；顺带更正顶部那句过期的 manifest 摘要
+  新增「票 28：干净 IK 真值入库 」一节；顺带更正顶部那句过期的 manifest 摘要
   （`4bda8ad7…`(15 条) → 实测 `6c7dd0fe456bed7e6d95f6fdd921a131943b858e19f815fb97e3426c2bd04ecf`(34 条)，
   并写明它**只是诊断量**）。
 * `docs/mmd-oracle-refresh.md`：`4 的「12 份」→「14 份（票 28 起）」，末尾追加 `8（干净 IK 真值在哪、怎么读）。
 
-### 改了哪条既有钉子（旧 → 新 + 理由）★ 只有一条 ★
+### 改了哪条既有钉子（旧 → 新 + 理由）只有一条 
 
 1. `tests/test_13_oracle_samples.py::OracleSampleFilesTest.test_collected_flag_does_not_imply_a_default_oracle`
    （原第 149-150 行）

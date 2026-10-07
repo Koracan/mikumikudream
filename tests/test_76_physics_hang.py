@@ -10,12 +10,12 @@
 2. **方向轴**：同一窗口里，链上每节「自己 − 父骨」的方向必须与正下方对齐（样机臂全部被判；
    真资产臂按资产自己给的角弹簧刚度分开判：自由链（ﾈｸﾀｲ，0.1）整条对齐、髪链判远端 3 节）。
 
-★ 为什么是「链根以下」：mode 2 的语义是「旋转由物理给、**位置由物理旋转后的父链给**」。
+为什么是「链根以下」：mode 2 的语义是「旋转由物理给、**位置由物理旋转后的父链给**」。
 链根那根骨的父骨不是物理驱动的，所以它的世界位置**在两种语义下都是 FK 的**（修前修后都是），
 判它等于判一个与缺陷无关的量。缺陷正好落在「父骨被物理转过头、子骨的位置却不跟着走」这一条上，
 所以判据只判**父骨是 mode 2 的那些骨**（这份清单由资产的刚体模式 + 骨层级算出来，不是写死的名字）。
 
-★ 机制上还有一条今天就已经通的传播：**自己没有刚体、父骨是 mode 2 的骨**（这份资产上是 左髪９ /
+机制上还有一条今天就已经通的传播：**自己没有刚体、父骨是 mode 2 的骨**（这份资产上是 左髪９ /
 右髪９ / ﾈｸﾀｲ６）今天就在动 —— 实测 左髪９ **1.231814** 单位、ﾈｸﾀｲ６ 0.155647 单位。因为非物理的骨
 本来就按「父骨的世界姿态」求导，而父骨的世界姿态里带着物理写回的旋转。缺的正是把 **mode 2 的骨自己**
 也放回这条求导链上。这条今天通的事实由 test_the_same_run_moves_something 当控制臂判。
@@ -62,7 +62,7 @@
 * **真资产每根骨的 0.002 × 自己那一节的长度**：这是**地板**，不是「动了多少」——两条臂的 FK 是
   同一条代码路径，所以地板不是噪声带而是**恰好 0.000000000**；0.002 取得足够小以容纳修好后**最小**
   的那一根（票面「补记」的离线复算：アホ毛２ 只动 0.005479 单位 = 该地板的 10 倍；最紧的 ﾈｸﾀｲ２
-  0.005701 / 0.001540 = 3.7 倍）。★ 用 0.5 单位判**每一根**骨会把修好的树判红（离线复算：22 根里
+  0.005701 / 0.001540 = 3.7 倍）。用 0.5 单位判**每一根**骨会把修好的树判红（离线复算：22 根里
   有 20 根的位移小于 0.5）—— 所以 0.5 只判链末端。
 
 ## 反证三问（docs/agents/test-disciplines.md 第 1.1 节）
@@ -588,7 +588,7 @@ class FixtureHangTest(unittest.TestCase):
               % (len(rows), ", ".join("%.3f" % row["degrees"] for row in rows)))
 
     def test_the_mode2_fixture_positions_move_with_physics(self):
-        """★ 判据本体（样机臂，位置）★：mode 2 的链，链根以下每根骨的位置必须随物理变。
+        """判据本体（样机臂，位置）：mode 2 的链，链根以下每根骨的位置必须随物理变。
 
         下界 = 0.25 × 该骨到支点的臂长（资产）；今天这两条臂的差是**恰好 0.000000**。
         """
@@ -608,7 +608,7 @@ class FixtureHangTest(unittest.TestCase):
                          describe_positions(violations)))
 
     def test_the_mode2_fixture_chain_hangs(self):
-        """★ 判据本体（样机臂，方向）★：同一跑里，链根以下每节的连接方向必须与正下方对齐（≤ 15 度）。"""
+        """判据本体（样机臂，方向）：同一跑里，链根以下每节的连接方向必须与正下方对齐（≤ 15 度）。"""
         rows = measure_directions(self.model, self.on, self.chain, STEADY)
         bad = [row for row in rows if row["degrees"] > HANG_LIMIT_DEG]
         print("[T76] fixture (mode 2, direction): %d bones x %d frames; measured worst %.3f degrees (threshold %.1f degrees; FK is 90.000 degrees)"
@@ -701,7 +701,7 @@ class RealAssetHangTest(unittest.TestCase):
                          % (LONG_CHAIN_BONES, [chain["names"][0] for chain in long_chains]))
 
     def test_the_real_mode2_positions_move_with_physics(self):
-        """★ 判据本体（真资产臂，位置）★：链根以下的每根 mode 2 骨的位置必须随物理变。
+        """判据本体（真资产臂，位置）：链根以下的每根 mode 2 骨的位置必须随物理变。
 
         两条下界：每根骨 0.002 × 它自己那一节的长度（地板），有身子的链（≥ 3 节）另有
         末端 > 0.5 单位（锚在票 03 的 MMD 采集上）。今天这些量是**恰好 0.000000000**。
@@ -732,7 +732,7 @@ class RealAssetHangTest(unittest.TestCase):
                          describe_positions(violations)))
 
     def test_the_real_free_chain_aligns_with_gravity(self):
-        """★ 判据本体（真资产臂，自由链）★：**资产说它自由**的那条链（关节角弹簧 0.1，唯一命中 ≤ 1.0）
+        """判据本体（真资产臂，自由链）：**资产说它自由**的那条链（关节角弹簧 0.1，唯一命中 ≤ 1.0）
 
         稳态窗口里每节的连接方向必须与正下方夹角 ≤ 15 度。阈值锚在票 03 采集：MMD 自己那一趟
         ﾈｸﾀｲ２..５ 是 0.71/1.24/1.72/2.36 度（同一趟的物理关是 12.97/48.93/95.80/15.81 度）。
@@ -758,7 +758,7 @@ class RealAssetHangTest(unittest.TestCase):
                       % (FREE_ANGULAR_STIFFNESS, HANG_LIMIT_DEG, len(bad), describe_directions(bad)))
 
     def test_the_real_hair_chain_tails_align_with_gravity(self):
-        """★ 判据本体（真资产臂，髪链远端）★：长链里**角弹簧不自由**的那些（= 髪那两条）判远端 3 节。
+        """判据本体（真资产臂，髪链远端）：长链里**角弹簧不自由**的那些（= 髪那两条）判远端 3 节。
 
         阈值与自由链同一个 15 度，锚在票 03 采集：MMD 自己帧 100 的第 5..8 节是
         12.61/5.14/0.70/3.91 度 ⇒ 远端 3 节对 15 度有 2.9 倍余量；第 3、4 节（55.32/42.61 度）

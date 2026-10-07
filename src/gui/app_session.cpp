@@ -1006,7 +1006,7 @@ AppOutcome AppSession::open_request(const TimelineRequest &request, const std::s
 bool AppSession::load_project(const std::string &path, std::string *error,
                               const std::string &profile_override) {
     TimelineRequest request;
-    request.project_load_path = path;   // ★ 唯一的装载入口：模型引用按相对工程文件解析、动作内嵌 ★
+    request.project_load_path = path;   // 唯一的装载入口：模型引用按相对工程文件解析、动作内嵌 
     request.start_frame = 0;
     request.end_frame = -1;
     request.frame_cache = true;
@@ -1581,7 +1581,7 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
             }
         }
     };
-    //   ★ 取消的判定只有这一处 ★：抽干队列时**每一条事件之后**查一次旗标（进度边界），外加每一次泵完
+    //   取消的判定只有这一处 ：抽干队列时**每一条事件之后**查一次旗标（进度边界），外加每一次泵完
     //   事件循环之后查一次（收尾那一段 finalize 可能长时间不报帧）。一批事件挤在一起时，取消必须落在**按下
     //   那一刻**的那条边界上 —— 抽完一整批再查的话，「停在第几帧」就成了队列深度的函数。
     const auto cancel_requested = [this]() { return export_cancel_requested_.load(); };

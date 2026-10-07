@@ -52,7 +52,7 @@ enum class ExecutionPath { Execute, Invoke };
 enum ExitCode : int {
     kExitJudgedYes = 0,
     kExitJudgedNo = 1,
-    kExitRefused = 2,   // ★ 全仓「拒绝 = 2」只出现在这一行 ★
+    kExitRefused = 2,   // 全仓「拒绝 = 2」只出现在这一行 
     kExitNoEntry = 3,
 };
 
@@ -179,7 +179,7 @@ CallStatus call_status_for(RunStatus status);
 CallStatus call_status_for(InvokeStatus status);
 
 // 退出码那四行的三个读法（前端手里只有「判过 / 判否 / 拒绝」这类结论时用它们）。
-// ★ 它们与 exit_code_for() 一起构成**全仓唯一的一份映射**：想报一个码就问它们，
+// 它们与 exit_code_for() 一起构成**全仓唯一的一份映射**：想报一个码就问它们，
 //   自己写一个 2 等于把「拒绝」又定义了一次。
 int exit_code_judged(bool judged_ok);
 int exit_code_refused();

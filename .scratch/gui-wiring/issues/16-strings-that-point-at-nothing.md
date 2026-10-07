@@ -4,8 +4,8 @@
 
 **Blocked by:** 12（它会动 `src/gui/app_session.cpp` 的关于文本）
 
-★ **范围排除（用户 2026-10-01 的口径）**：`--help` / 用法那一批**引用文档的字符串现在不动** —— 用户之后会对 `--help` 做一次重构。所以本票**不碰** `src/gui/usage_text.*` 里的任何文字。
-本票仍然处理：① 报错/日志文本里指向**已不存在**的文档小节（`project_file.cpp` / `timeline.cpp`）；② **两处"从来就是假的"许可指路** —— `licenses/README.md`（★ 随包分发）与关于文本里那句"Qt 源码 tarball 的 URL 与 md5 记在 docs/build/qt-gui.md"。
+**范围排除（用户 2026-10-01 的口径）**：`--help` / 用法那一批**引用文档的字符串现在不动** —— 用户之后会对 `--help` 做一次重构。所以本票**不碰** `src/gui/usage_text.*` 里的任何文字。
+本票仍然处理：① 报错/日志文本里指向**已不存在**的文档小节（`project_file.cpp` / `timeline.cpp`）；② **两处"从来就是假的"许可指路** —— `licenses/README.md`（随包分发）与关于文本里那句"Qt 源码 tarball 的 URL 与 md5 记在 docs/build/qt-gui.md"。
 ⚠ **关于文本那一条与 `--help` 重构有重叠**：如果那次重构会把关于文本一起改写，这条就并进去做（或者直接删掉那句承诺）—— 由用户定；在它定之前，本票按现状写。
 
 **Status:** done（实测更正了票面两处前提，见 Comments：`licenses/README.md` 其实**不**随包分发；包内 `THIRD_PARTY_NOTICES` 确实记着 URL 与 md5 —— 关于文本那句承诺的病是「指错了地方 + 与生成物口径相反」；两次全量各有一条红：`test_62` 是真窗口事件流（单独重跑绿），`test_63` 那条我自己给了名字与产物对，与票 15 的名字并列写在 Comments 里，留给 tech lead 仲裁）
@@ -17,10 +17,10 @@
 * `src/gui/project_file.cpp:567` —— 报错文本："这条适用域登记在 docs/build/qt-gui.md 的**票 20 那一节**"（那一节已随票 13 删除）。
 * `src/gui/timeline.cpp:838` 与 `:929` —— 日志/报错文本："见 docs/build/qt-gui.md **§19.2**"（同上）。
 
-### B. ★ 两处**从来就是假的**指路（比 A 更硬：它承诺的东西那份文档里**从来没有**）
+### B. 两处**从来就是假的**指路（比 A 更硬：它承诺的东西那份文档里**从来没有**）
 
 * `src/gui/app_session.cpp`（关于文本）："源码获取路径：licenses/Qt-SOURCE-OFFER.txt（…；**Qt 6.11.2 源码 tarball 的 URL 与 md5 记在 docs/build/qt-gui.md**）"
-* `licenses/README.md:34`（★ **这个文件随包分发**）："这里**没有** Qt 的源码：Qt 源码按 `docs/build/qt-gui.md` 里记的 **URL** 获取（**tarball 的 md5** 与 git tag/commit 都记在那份文档里）"
+* `licenses/README.md:34`（**这个文件随包分发**）："这里**没有** Qt 的源码：Qt 源码按 `docs/build/qt-gui.md` 里记的 **URL** 获取（**tarball 的 md5** 与 git tag/commit 都记在那份文档里）"
 
 **实测**：我 grep 过**重写前**那份 980 行的文档（`git show 845551a:docs/build/qt-gui.md | grep -n "download.qt.io|code.qt.io|源码获取|md5"`）⇒ **零命中** —— 也就是说这两句**在票 13 重写之前就已经是假的**（不是这次重写弄丢的）。
 而"源码在哪拿"这件事**真的**写在别处：`tools/pack_portable.py` 生成的 `licenses/Qt-SOURCE-OFFER.txt`（官方发布页 + `code.qt.io` 的 git tag），并且那份文件**明确说"本包不复制官方发布页的哈希，避免转抄出错"** ⇒ 那句"tarball 的 md5"连**承诺的方向**都是错的。
@@ -37,7 +37,7 @@
 
 ## 验收清单（要有牙）
 
-- [ ] **在产物上判，不在 docs 上判**（ADR-0018）：新判据读**包内**的文件（`licenses/README.md`、`Qt-SOURCE-OFFER.txt`、以及 exe 自己打印的关于文本），断言其中每一句"指路"指向的东西**在包里存在且写着那件事**；命名/格式你定，但★不许★写成"docs 里必须出现某段散文"。
+- [ ] **在产物上判，不在 docs 上判**（ADR-0018）：新判据读**包内**的文件（`licenses/README.md`、`Qt-SOURCE-OFFER.txt`、以及 exe 自己打印的关于文本），断言其中每一句"指路"指向的东西**在包里存在且写着那件事**；命名/格式你定，但不许写成"docs 里必须出现某段散文"。
 - [ ] 三句输出文本：改完之后，运行到那三条失败/日志路径（用例里构造），断言文本**点到的位置真的存在**（文件 + 那一节/那个符号），且该处**真的写着**那件事。
 - [ ] **反证**（真做，至少两条）：A 把那句指路改回指向一个不存在的位置（例如 `docs/build/qt-gui.md §19.2`）⇒ 红并点名；B 从生成脚本里删掉 `Qt-SOURCE-OFFER.txt` 的产出 ⇒ 红（包里没有那份文件、或它没写"源码在哪拿"）。
 - [ ] 不许改 `docs/**` 的**内容**（若某个指路最后决定指文档的现有一节，那是**改代码字符串**，不是往 docs 加东西）；不许新增 skip；全量 ⇒ OK + `[SKIP-CENSUS]` 跳过 0 条；票面写计数账。
@@ -58,9 +58,9 @@
 * 我做这一票期间 master 前进了若干步（`0d21ddd` 票 12 验收、`f954136` 合并票 18、`27f5eb1` 票 18 验收，到收尾时是 `425c7da`（票 15 / 票 17 的更新））：本分支**没有跟**（base 一直是 ab033d0）。合并检查（只读，收尾时用 master=425c7da 重跑）：`git merge-tree --write-tree master HEAD` ⇒ **rc=0**（合并树 `ecbc4816`，无冲突）。主检出的 HEAD 全程一个字没动。
 * 新判据按**已合并的票 18**那套尺子写：没有模块 docstring，只留三处"读代码看不出来"的短注释。
 
-### ★ 先更正票面的两处前提（实测）
+### 先更正票面的两处前提（实测）
 
-**1. `licenses/README.md` 不随包分发。** `tools/portable_common.py` 的 `LICENSE_ENTRIES` 里没有它；实测那份 zip 的 namelist 只有 `README.txt` + `licenses/{LICENSE, Python-PSF-LICENSE.txt, Qt-GPL-3.0.txt, Qt-LGPL-3.0.txt, Qt-SOURCE-OFFER.txt, THIRD_PARTY_NOTICES}`。所以票面那句「★ 这个文件随包分发」是**错的**。它仍然要改（它是仓库里给读者看的"本目录放什么"那一页），判据读的是**仓库**那一份；包内文件在**打出来的那个包**里判。我**没有**把它加进 `LICENSE_ENTRIES`（那会动包内文件集合与 manifest，而这一页的内容是仓库语境的）。
+**1. `licenses/README.md` 不随包分发。** `tools/portable_common.py` 的 `LICENSE_ENTRIES` 里没有它；实测那份 zip 的 namelist 只有 `README.txt` + `licenses/{LICENSE, Python-PSF-LICENSE.txt, Qt-GPL-3.0.txt, Qt-LGPL-3.0.txt, Qt-SOURCE-OFFER.txt, THIRD_PARTY_NOTICES}`。所以票面那句「这个文件随包分发」是**错的**。它仍然要改（它是仓库里给读者看的"本目录放什么"那一页），判据读的是**仓库**那一份；包内文件在**打出来的那个包**里判。我**没有**把它加进 `LICENSE_ENTRIES`（那会动包内文件集合与 manifest，而这一页的内容是仓库语境的）。
 
 **2. "md5 从来不存在"要分清。** `THIRD_PARTY_NOTICES` §10.1（**它随包分发**）确实记着 tarball 的 URL、**md5** `cb3b718e2e589b61bd781b4596604a5b` 与 git tag/commit `ef55f427…`。所以关于文本那一句的病不是"哈希不存在"，而是：① **指错了地方** —— `docs/build/qt-gui.md` 里从来没有 URL/md5（重写前那份 980 行：`git show 845551a:docs/build/qt-gui.md | grep -n "download.qt.io\|code.qt.io\|源码获取\|md5"` ⇒ **零命中**）；② **与生成物的口径相反** —— `licenses/Qt-SOURCE-OFFER.txt` 明写"本包不复制官方发布页的哈希，避免转抄出错"。
 
@@ -70,7 +70,7 @@
 2. **一处事实一处来源**：包内 `THIRD_PARTY_NOTICES` §10.1 已经有一份能拿到哈希与来源；再在关于文本里承诺第二个副本，只会多一份**没有判据看着**的转抄。
 3. 删掉之后，关于文本那句话与生成物**逐字对得上**（官方发布页 + `code.qt.io` 的 git tag 都记在那一份里）。
 
-★ 如实记一条同类残留（**不在本票范围**）：`THIRD_PARTY_NOTICES` §10.1 那个 md5 / commit **没有任何判据**核对它是否仍与官方发布页一致（`tools/verify_qt.py` 只管 Qt 安装目录与两份许可正文）。本票没动 `THIRD_PARTY_NOTICES`。
+如实记一条同类残留（**不在本票范围**）：`THIRD_PARTY_NOTICES` §10.1 那个 md5 / commit **没有任何判据**核对它是否仍与官方发布页一致（`tools/verify_qt.py` 只管 Qt 安装目录与两份许可正文）。本票没动 `THIRD_PARTY_NOTICES`。
 
 ### 关于文本那条与 `--help` 重构的重叠：我选了「改」
 
@@ -151,11 +151,11 @@ OK
 ```
 
 反证三问：① 被测的那个数变了吗 —— 变（关于里多出一个包外指路 + 一个 md5 承诺；offer 里少一个"哪儿拿"的字据）；② 只动了被测的那一样吗 —— 是（A 只动两句字符串、B 只动生成器里一行 URL）；③ 不写这段判据会红吗 —— 不会：这四处旧文本已在树上躺了很久，正是"没有判据 ⇒ 副本烂掉没人看见"。
-★ **B 第一次我改得太狠，如实记**：把两行 URL 都换掉 ⇒ **包都打不出来**（`打包失败了（rc=2）`）—— `tools/check_portable.py` 的既有判据本来就要求那一份里有 `qt.io`/`qtbase`/`sha256`。那次红在**既有**判据上、不在我这条上，所以改成"去掉真正放着源码的那一页、但保留 `qt.io` 字样"这一版，才验到**我这条判据**的牙。
+**B 第一次我改得太狠，如实记**：把两行 URL 都换掉 ⇒ **包都打不出来**（`打包失败了（rc=2）`）—— `tools/check_portable.py` 的既有判据本来就要求那一份里有 `qt.io`/`qtbase`/`sha256`。那次红在**既有**判据上、不在我这条上，所以改成"去掉真正放着源码的那一页、但保留 `qt.io` 字样"这一版，才验到**我这条判据**的牙。
 
 注入脚本在 `.dsh/`（不进仓库）；每次还原后 `git status --porcelain` 与 `git diff` 都与提交一致 ⇒ 反证的树就是实现提交那棵树。
 
-### ★ 两次全量都有红 —— 而且这条红**有名字**（不是"环境抖动"，我收回第一次的判断）
+### 两次全量都有红 —— 而且这条红**有名字**（不是"环境抖动"，我收回第一次的判断）
 
 两次全量（`build/logs/gui16-full.log` / `gui16-full2.log`）：
 
@@ -231,7 +231,7 @@ OK
 * **不是"环境抖动"**：`test_62` 那条是真窗口的事件流（单独重跑绿、形状是"另一个动作盖住了结论"），`test_63` 这条是上面那条产品缺陷；两者形状不同，没有把它们混成一个。
 * **我没有做的**：**没有改** `src/bake/bake_operator.cpp` / `src/gui/app_session.cpp` 的导出路径（那是产品行为，要另开票）。
 
-#### ★ 与票 15 的关系（并列写清 —— 两边证据有冲突，留给 tech lead 仲裁）
+#### 与票 15 的关系（并列写清 —— 两边证据有冲突，留给 tech lead 仲裁）
 
 收尾时看到 master 上的票 15 更新（`312f3fc` / `986aa23`）已经给"真资产那条红"起过名字，方向与我这条**只部分重合**：
 

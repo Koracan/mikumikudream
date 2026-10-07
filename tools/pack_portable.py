@@ -11,7 +11,7 @@
   3. Qt：按白名单收，并先与 `windeployqt --list relative` 双向核对（票 03）；
   4. VC++ 运行库：从可分发的 Redist 目录取，校验版本规则，然后**全包去重**（票 04）；
   5. 许可与声明（票 07）：Qt 的两份全文 + 本仓库 LICENSE + THIRD_PARTY_NOTICES + CPython 自带的
-     LICENSE.txt（原样搬，不另抄） + 我们写的 Qt 源码获取途径；★ 票 06 ★ README 的"怎么用"那一节
+     LICENSE.txt（原样搬，不另抄） + 我们写的 Qt 源码获取途径；票 06 README 的"怎么用"那一节
      按**这个二进制自己**报的 app_actions() 生成（读不回那份清单 / 少一句人话 ⇒ 打包红）；
   6. 写 `manifest.json`（每个文件的相对路径 + sha256 + 大小 + 组件），然后用
      `tools/check_portable.py` 的**全部判据**判一遍暂存目录 —— 缺一个必需文件就在这里失败，
@@ -111,7 +111,7 @@ def check_portable_build(exe_dir, cli_path):
 def readme_text(version, qt_version, python_version, actions, control_port_ids):
     """面向用户的 README。
 
-    ★ 票 06 ★ "怎么把一个模型和一段动作装上（照着做）"那一节是**生成**出来的，而且每一条的
+    票 06 "怎么把一个模型和一段动作装上（照着做）"那一节是**生成**出来的，而且每一条的
     显示文本来自**包里那个二进制自己**报的 app_actions()（调用方先用 check_portable.packaged_actions()
     跑一次 --window-probe 把它读回来）—— 于是"文档里写的名字"与"菜单里印的名字"不可能漂成两份
     （手抄两份的话迟早对不上，而"菜单是死项"这件事正是上一轮从包验收底下走过去的那一个）。
@@ -222,7 +222,7 @@ def copy_licenses(stage, archive):
 def api_exit(exe, timeout=300):
     """跑一次**刚构建出来的那个二进制**的 --api-json（注册表的机器可读出口）。
 
-    ★ 为什么跑的是它自己而不是手跑一次或某份旧的 ★：文档与清单的每一行都从这里来；读了别的
+    为什么跑的是它自己而不是手跑一次或某份旧的 ：文档与清单的每一行都从这里来；读了别的
     构建的出口，就等于把上一个构建的声明打进这个包里。净化环境（语言钉死）+ cwd 在包外。
     -> (payload 或 None, [行])
     """
@@ -296,7 +296,7 @@ def copy_shipped_text_files(stage, lines):
 def place_text_files(stage, stage_root, exe, lines):
     """按 tools/portable_common.py 的 PACKAGE_TEXT_FILES 摆好随包的文本文件。-> (rc, [行], 记录)
 
-    ★ 两份文档在同**一趟**里从**同一份出口**产出 ★：读一次 `--api-json`（payload）、渲染一次那份
+    两份文档在同**一趟**里从**同一份出口**产出 ：读一次 `--api-json`（payload）、渲染一次那份
     Python API 文档（doc_text），SKILL 数的就是**这一串字节**的行号 —— 两处各读一次出口、各渲染一遍
     的话，SKILL 里的行号可能指的是另一份文档（那正是"指针"这件事要挡住的那种错）。
     """
@@ -321,7 +321,7 @@ def place_text_files(stage, stage_root, exe, lines):
             lines.append("[INFO] %s <- generated:%s (%d bytes; the rendered result of that registry exit)"
                          % (rel, common.api_doc.GENERATED_API_JSON_DOC, len(doc_text.encode("utf-8"))))
         elif origin == "generated:" + skill_doc.GENERATED_SKILL_DOC:
-            # ★ SKILL：同一趟、同一份出口、同一串文档字节。它自己不写第二份表，只写指针 —— 所以
+            # SKILL：同一趟、同一份出口、同一串文档字节。它自己不写第二份表，只写指针 —— 所以
             #   **写出去之前先判一遍指针**（skill_doc 那一份判据）：行号数歪了就打包红、不产出包，
             #   而不是打出一份"指错地方"的 SKILL 让它静默通过。
             if payload is None:
@@ -464,12 +464,12 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None):
     offer_path = os.path.join(stage, "licenses", "Qt-SOURCE-OFFER.txt")
     with io.open(offer_path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(offer)
-    # ★ 票 06 ★ README 的那一节从**这个二进制自己**报的菜单清单生成。读不回来 ⇒ **红**、不产出包：
+    # 票 06 README 的那一节从**这个二进制自己**报的菜单清单生成。读不回来 ⇒ **红**、不产出包：
     #   那一节是"用户拿到包之后照着做"的那一页，名字必须与菜单里印的**逐字相同** ——
     #   手抄两份的话迟早漂，而"菜单是死项"正是上一轮从包验收底下走过去的那一个。
-    # ★ 每一种语言**各渲染一份** ★：语言是显式点名的（不点名就渲染 ⇒ 那份字节会跟着构建机的区域走，
+    # 每一种语言**各渲染一份**：语言是显式点名的（不点名就渲染 ⇒ 那份字节会跟着构建机的区域走，
     #   而包要装的是**每一种**语言，读者按自己的区域选）。语言那份名单来自包内那份语言目录。
-    # ★ 控制端口那三条 notice 的 id 从**包里那个二进制自己的 --help** 里读（与菜单那一节同一份
+    # 控制端口那三条 notice 的 id 从**包里那个二进制自己的 --help** 里读（与菜单那一节同一份
     #   来源）：读不回来 ⇒ 打包红，不产出一个「文档少说了三条」的包。
     help_text, help_lines = check_portable.packaged_help(stage, common.package_languages()[0])
     lines += help_lines
@@ -503,7 +503,7 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None):
                      "it names the language when reading it and does not follow the build machine region)"
                      % (readme_name, language, len(actions)))
     # ---- 7) 随包的文本文件收尾（渲染出来的那份文档 + 把每一条记进清单） ----
-    #   ★ 渲染的输入是**刚构建出来的那个二进制**的 --api-json（不是手跑一次，也不是上一份产物）★。
+    #   渲染的输入是**刚构建出来的那个二进制**的 --api-json（不是手跑一次，也不是上一份产物）。
     rc, more, text_records = place_text_files(stage, stage_root or os.path.dirname(stage),
                                            exes[common.CLI_PACKAGE_NAME], lines)
     lines += more

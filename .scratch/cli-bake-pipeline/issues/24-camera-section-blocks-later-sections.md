@@ -111,7 +111,7 @@
 证据链（三方）：① **mmd_tools 导出/导入两条互为逆的路径**（`core/vmd/exporter.py::__exportCameraAnimation` 打 `[x1,x2,y1,y2]`；`core/vmd/importer.py:716` 解包取字节 0,2,1,3）；② **MMD 自己的默认块 + 「默认是线性」**：`cam-authored.vmd`（sha256 `63d71f84…`，真实 MMD v9.32）5 键 × 6 组全是 `14 6b 14 6b`，线性要求 x1==y1 且 x2==y2，只有 `(x1,x2,y1,y2)` 这一种读法自洽；③ **组序 X/Y/Z/旋转/距离/FOV** 来自 `cam-authored-2.vmd` 的**键内**观察（用户只动了 X ⇒ 只有第 0 组变）。
 **限制（必须记住）**：`cam-authored-2.vmd` 里那个 X 值是 `00 7f 7f 00`，**交换中间两字节后是同一个字节串（回文）** ⇒ 它对**组内字节序没有判别力**，不许当字节序证据。**仍缺**一份 MMD 产的「非默认且非回文」相机曲线实物。
 
-### 2. ★ 读侧也有假设，方向相反（比「换两个字节」更严重）
+### 2. 读侧也有假设，方向相反（比「换两个字节」更严重）
 
 读侧走 nanoem，而 `third_party/nanoem/vendor/nanoem/nanoem.c::nanoemMotionCameraKeyframeParseVMD` 是**按列**读那 24 字节的（字节 `6*i + j` 进通道 `j` 的 `values[i]`）⇒ 通道 `j` 拿到 `b_j, b_{6+j}, b_{12+j}, b_{18+j}` 四个**互不相邻**的字节，**不是**真实布局。（nanoem 在插值块上**第二次**出错：第一次是骨骼块的 16 字节/滑窗布局。）
 ⇒ `src/io/vmd_reader.cpp` 新增 `collect_camera_interpolation_blocks`（相机键定长 61、块在记录内偏移 32、按**帧号**配对；配对失败退回 nanoem 的列读法并告警 `vmd.camera_interpolation_block_not_found`）+ `camera_curve_of_block`。读写互逆钉在 `src/io/selftest/io_selftest.cpp` 的往返段（相机插值**没有 CLI 出口**，故只能钉在 io 自检里）：`mmdm_io_selftest.exe` = **111 OK / 0 FAIL**。

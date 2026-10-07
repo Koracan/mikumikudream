@@ -17,7 +17,7 @@
 ## 要做的事
 - [x] 缝（`src/gui/edit_seam.{h,cpp}`）从 `run_operator("set_bone_key", …)` 换成票 32 的 **invoke 入口**
       （`InteractionContext` **借用**会话那份 `Scene`，**不拷贝**）；参数与语义完全按票 32 的定义走。
-- [x] ★ **逐位对账成绿** ★：同一条编辑请求，走 GUI 缝（内存内 `invoke`）与走 CLI `execute`（文件进/文件出）
+- [x] **逐位对账成绿**：同一条编辑请求，走 GUI 缝（内存内 `invoke`）与走 CLI `execute`（文件进/文件出）
       ⇒ 两侧**产品字节 sha256 逐位相同**（把两个 sha256 都打出来，并且**由测试自己比**，不是拿实现印的 `same=` 当证据 ——
       票 16 的头号验收就是照这个口径做的：**我（tech lead）自己比了 `6956bf13…`**）。
 - [x] 「唯一写回点」再证一次：票 16 已有的反证必须**仍然会红**。
@@ -70,17 +70,17 @@
 | 文件 | 改了什么 |
 |---|---|
 | ⟨src/gui/edit_seam.h⟩ | 缝的**契约**改成票 32 的 operator 面：⟨EditKind{Set,Delete}⟩、请求去掉路径与 interp、加上 ⟨has_translation/has_rotation⟩、⟨EditOutcome⟩ 加上 ⟨changed/product_bytes/product_sha256/product_error⟩；文件头把「阻塞」改写成「两条入口 + 产品字节 + 编辑之后的重算」 |
-| ⟨src/gui/edit_seam.cpp⟩ | ★ 核心改动 ★ 从 ⟨run_operator("set_bone_key")⟩ 换成 ⟨run_operator_invoke("motion_set_key"/"motion_delete_key", params, ctx)⟩（ctx 借用会话那份 Scene）；**不变量升级**：变了 ⇒ 算子**成功跑过**（不再是「注册表里有这个名字」）；产品字节 = ⟨draft_from_motion(…, UnkeyedPlacement::Anchored)⟩ + ⟨io::write_vmd_bytes⟩（**调用**票 25/32 的实现）；算子的判定失败从日志里取出当 ⟨problem⟩ |
-| ⟨src/gui/timeline.h/.cpp⟩ | ★ 新增 ⟨refresh_after_edit()⟩ ★：重算派生量 max_frame / 时间轴末帧（骨/形态/IK + 场景相机轨）、帧缓存失效、**世界打回「还没建起来」**、用 ⟨eval/motion_edit.h⟩ 的 ⟨stale_max_frame_warning⟩ 自检；⟨motion_end()/timeline_end()⟩ 现读出口 |
+| ⟨src/gui/edit_seam.cpp⟩ | 核心改动 从 ⟨run_operator("set_bone_key")⟩ 换成 ⟨run_operator_invoke("motion_set_key"/"motion_delete_key", params, ctx)⟩（ctx 借用会话那份 Scene）；**不变量升级**：变了 ⇒ 算子**成功跑过**（不再是「注册表里有这个名字」）；产品字节 = ⟨draft_from_motion(…, UnkeyedPlacement::Anchored)⟩ + ⟨io::write_vmd_bytes⟩（**调用**票 25/32 的实现）；算子的判定失败从日志里取出当 ⟨problem⟩ |
+| ⟨src/gui/timeline.h/.cpp⟩ | 新增 ⟨refresh_after_edit()⟩ ：重算派生量 max_frame / 时间轴末帧（骨/形态/IK + 场景相机轨）、帧缓存失效、**世界打回「还没建起来」**、用 ⟨eval/motion_edit.h⟩ 的 ⟨stale_max_frame_warning⟩ 自检；⟨motion_end()/timeline_end()⟩ 现读出口 |
 | ⟨src/gui/gizmo_session.h/.cpp⟩ | 三种数据路径 op（⟨scrub/setkey/delkey⟩，参数与 CLI 逐字同源）；⟨release()⟩ 如实说这一次拖拽覆盖哪个分量（⟨gizmo_handle_is_rotate⟩）、编辑前后取同一帧的姿态证据（⟨pose_*/bone_world_*⟩）、编辑之后重算 + 重跑求值；把时间轴那侧的日志搬进来（⟨drain_timeline_log⟩） |
 | ⟨src/gui/gizmo_cli.cpp⟩ | 用法文本（两种入口、三种新 op）；⟨--gizmo-probe⟩ 只跑鼠标 op（数据路径的 op 点名拒绝，rc=2） |
 | ⟨src/gui/gizmo.h/.cpp⟩ | 只加了一个纯函数 ⟨gizmo_handle_is_rotate()⟩（"平移/旋转手柄"这个事实的唯一实现） |
-| ⟨tests/test_33_write_back.py⟩（新，22 条） | ★ 逐位对账（三种编辑各一条）+ 编辑可见（含与 CLI eval 行逐字比）+ 范围重算（三处独立来源）+ 缝的形状与命令行契约 + 注入反证 |
+| ⟨tests/test_33_write_back.py⟩（新，22 条） | 逐位对账（三种编辑各一条）+ 编辑可见（含与 CLI eval 行逐字比）+ 范围重算（三处独立来源）+ 缝的形状与命令行契约 + 注入反证 |
 | ⟨tests/test_16_selection.py⟩ | **只有第 4 条那批**从「阻塞」改成「成绿」（算子名、真的写成功、产物指纹、⟨range_recomputed⟩/⟨stale_after⟩ 两条），并把拖拽数学那 8 条改成**每条各起一个新会话**（理由见下）；其余断言一个字没放宽 |
 | ⟨docs/build/qt-gui.md⟩（**只追加** §17） | 两入口/产品字节/编辑之后的重算与「世界作废」那条坑/命令/原始输出/四条源码级反证/记账；并在 §17.1 写明 **§15.6 的「阻塞」由本节取代**（票 34 的收尾提交会就地更正 §15.8 与 §16.6，我不动别人的行） |
 | ⟨.scratch/gui-motion-editing/issues/33-finish-t16-write-back.md⟩ | 本条 Comments |
 
-### 票面第 2 条 ★ 逐位对账成绿 ★
+### 票面第 2 条 逐位对账成绿 
 
 同一条编辑请求走两条路，**两侧产品字节的 sha256 逐位相同**，而且**由测试自己比**（期望值 = 盘上那份产物的 hashlib 结果）：
 
@@ -151,7 +151,7 @@ cli rc=0
 * 帧号 518、骨名 ⟨センター⟩、前后两个姿态指纹（整具骨架的 ⟨pose_sha256⟩）都在 dump 里；
 * 而且那两份**世界矩阵文本**与 CLI 的 ⟨motion_edit.eval⟩ 行**逐字相同**（用例自己比这两串字）；
 * "重新求值真的发生了"的字据：编辑之后那一帧必须**再次** ⟨cache=miss⟩（用例 ⟨test_the_frame_really_gets_evaluated_again⟩）；
-* ★ 这一条**踩过一个坑**（如实记下来）：只清帧缓存、不把物理世界打回"还没建起来"时，⟨seek_world⟩ 会因为
+* 这一条**踩过一个坑**（如实记下来）：只清帧缓存、不把物理世界打回"还没建起来"时，⟨seek_world⟩ 会因为
   "世界已经停在这一帧"而**一次 evaluate 都不做** ⇒ 世界矩阵与姿态指纹**一个字节都没变**（⟨pose_changed=false⟩）。
   修法是 ⟨refresh_after_edit⟩ 里 ⟨world_frame_ = -1⟩（动画变了，"第 N 帧的世界"必须从起始帧连续跑到 N，ADR-0009）。
 
@@ -193,7 +193,7 @@ rc=1
        一次都没跑成（它在注册表里，但这一跑没走到它）⇒ 有人绕过了唯一的写回缝，直接改了 Motion/Scene。
 @@@
 
-★ 这条反证在票 33 里**升级过**：判据从「变了 ⇒ 注册表里必须有这个算子」改成「变了 ⇒ 算子必须**成功跑过**」。
+这条反证在票 33 里**升级过**：判据从「变了 ⇒ 注册表里必须有这个算子」改成「变了 ⇒ 算子必须**成功跑过**」。
 原因是算子现在**存在**了 —— 旧判据下这条注入一度**溜过去**（⟨operator_found=true⟩ ⇒ 不触发不变量 ⇒ rc=0，
 而数据已经被直接改掉）。这是"自证不算证据"的一个具体形态：注册表里"有名字"和"这一次真的被调用"是两件事。
 
@@ -348,7 +348,7 @@ B' 同 B，但 --profile stable                       2126.7 ms  evaluations=103
 
 **文档的两处改动**（只动我自己那一节 §17，在 `docs/build/qt-gui.md`）：
 
-* §17 的 Status 下面新增一个显眼方框「★ **两条通则（本票踩出来的，写给下一个人）** ★」：
+* §17 的 Status 下面新增一个显眼方框「**两条通则（本票踩出来的，写给下一个人）** 」：
   ① 守卫会随着系统演化而**变空洞**（票 16 的不变量「注册表里有这个名字」在算子存在之后失效 ⇒ 判据必须是
   「**算子成功跑过**」；「这条守卫现在还能不能失败」要定期重问）；
   ② **「清了缓存」不等于「状态回退了」**（只清帧缓存不动世界 ⇒ `seek_world` 的「世界已停在这一帧」早退
@@ -366,11 +366,11 @@ B' 同 B，但 --profile stable                       2126.7 ms  evaluations=103
 
 ## 票 56c：值的类别化 + 判据重跑（本轮，追加）
 
-★ 本票面里那份**被移除的第三方见证**的读数（体量 / 样本数 / 结构统计 / 它的摘要）已按同一口径换成
+本票面里那份**被移除的第三方见证**的读数（体量 / 样本数 / 结构统计 / 它的摘要）已按同一口径换成
 **类别占位符**（`（体积数字按政策移除）` / `（数量按政策移除）` / `（摘要值按政策移除）` / `（数字按政策移除）`），
 **结论与关系一个字没改**。被移除的见证不在树里，所以本节原引的原始输出里那些数字**不可再生**。
 
-★ 证据没有消失：同一条判据改在**库内**样机上复跑，下面贴的是**本轮的新原始输出**（类别版）★
+证据没有消失：同一条判据改在**库内**样机上复跑，下面贴的是**本轮的新原始输出**（类别版）
 
 `test_33_write_back` 本机复跑：`Ran 22 tests` / `OK` / `[SKIP-CENSUS] 0 条`
 （"两条出口同一份数据"的判据一个字没改，靶子已是库内样机）。

@@ -63,7 +63,7 @@ RC=0
 | 票 21 skip 路（普查） | `raise unittest.SkipTest(` → `_case.skipTest(`（`test_25`） | `FAIL: …test_no_skip_call_site_targets_a_class_or_a_foreign_receiver`；`Lists differ: ['…skipTest('] != []` | `OK` |
 | 票 21 skip 路（缺件场景） | `_skip(portable_build_reason(missing))` → `_testcase.skipTest(…)` | `ERROR: …test_the_helper_style_skip_calls_accept_a_class`（缺件场景变成 error，正是要修的那条） | `OK` |
 
-★ **如实记两条**：上一轮那份 `counter-proof.sh` 里的 ①b 与 ①c 在本树上**不是有效反证**——①b 改成了"提交次序"而 `schedule()` 本来就按提交次序收 future（所以 rc=0 绿），①c 的旧串在重构后**逐字匹配 0 次**（`AssertionError: tests/run_all.py 匹配 0 次`，等于什么都没改）。本轮用 `.dsh/evidence/counter-proof-extra.py` 按**当前实现**重写了这两条：①b 改成 `list(reversed(plan))`（红，见上表），①c 直接按现在的 payload 文本改成 `[]`（红，见上表）。九条反证的**红 → 还原 → 绿**都在合并后的树上重跑过。
+**如实记两条**：上一轮那份 `counter-proof.sh` 里的 ①b 与 ①c 在本树上**不是有效反证**——①b 改成了"提交次序"而 `schedule()` 本来就按提交次序收 future（所以 rc=0 绿），①c 的旧串在重构后**逐字匹配 0 次**（`AssertionError: tests/run_all.py 匹配 0 次`，等于什么都没改）。本轮用 `.dsh/evidence/counter-proof-extra.py` 按**当前实现**重写了这两条：①b 改成 `list(reversed(plan))`（红，见上表），①c 直接按现在的 payload 文本改成 `[]`（红，见上表）。九条反证的**红 → 还原 → 绿**都在合并后的树上重跑过。
 
 ### `--list` 的浅数疣：处置
 

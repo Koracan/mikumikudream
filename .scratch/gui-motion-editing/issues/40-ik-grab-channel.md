@@ -19,10 +19,10 @@
 ## 本轮（设计轮）要交付的
 
 1. **通道的形状**：`EditRequest`（或它的上位结构）怎么承载"接管哪一帧 / 目标点 / 约束图"？给**两个以上候选**，各自说清**代价**（谁要多存什么、谁是第二份真值、谁能被别的前端复用）。
-   ★ 必须正面回答：**判据（谁被 IK 转到 / 该帧 IK 是否使能）不许出现第二份实现**（ADR-0010）；
-2. ★ **`*.ikgraph` 的生命周期** ★：谁**持有**（会话？Scene？工程文件？）、**存在哪**（内存/磁盘/工程文件）、
+   必须正面回答：**判据（谁被 IK 转到 / 该帧 IK 是否使能）不许出现第二份实现**（ADR-0010）；
+2. **`*.ikgraph` 的生命周期**：谁**持有**（会话？Scene？工程文件？）、**存在哪**（内存/磁盘/工程文件）、
    **编辑之后怎么重算**（与票 33 的 `refresh_after_edit`、票 36 的活范围是什么关系）、**保存/撤销**时它怎么办（撤销栈是票 17）；
-   ★★ 并且**明确写出它与票 20（工程文件格式）的接口** ★★ —— 20 正在排队，本轮的结论要能直接喂给它；
+   并且**明确写出它与票 20（工程文件格式）的接口** —— 20 正在排队，本轮的结论要能直接喂给它；
 3. **手势语义**：抓哪个手柄、动哪些骨、用户看见什么；"看见什么就得到什么"在 IK 上**分两段**（会话内成立 / 跨软件只在整段折叠那条路上成立）；
 4. **判据**（每条都要有**会失败的路径**）：怎么用**独立生产者**（不是实现自己印的数）证明"目标点真的被接管了"；
 5. **它会动谁的地盘**：文件清单 + 是否要改 ADR（**若是，先报我，不要自己写 ADR**）；
@@ -49,7 +49,7 @@
 
 1. **派生只有一份**：`src/eval/ik_derive.{h,cpp}` —— PMX 的 `BoneIk` → 内部 `IkConstraint`：
    链序**反转**、`end`=ik.target、`goal_bone`=IK 骨自己、`iterations`=`ik.iteration_count` 原样、
-   限位盒原样（弧度）。★ **一次把所有 enabled 的 IK 都派生成约束** ⇒「带齐所有相交约束」是
+   限位盒原样（弧度）。**一次把所有 enabled 的 IK 都派生成约束** ⇒「带齐所有相交约束」是
    构造性质（票 31 的边界守卫仍是那一份判定，没有复制）。
 2. **N 条约束的图有了入口**：新算子 `ik_graph_from_model --model <pmx> --bindings <file>`
    （参数表里没有 `--motion`/`--output`）；写出前拿**静置姿态**给每条约束干解一次，跑不起来就
@@ -58,12 +58,12 @@
 3. **`ik_takeover` 加 invoke**：核心抽到 `src/eval/ik_takeover.{h,cpp}`（`ik_takeover_mark_frames`
    是**唯一**的标记写点），两条入口共用；`InteractionContext` 加一格**借用视图**
    `IkConstraintGraph* ik_graph`（前向声明，算子层不依赖 eval 层）；请求那一格是「**哪条链 / 哪一帧**」
-   （`--chain` + `--frame`），★ **目标点不进这一格** ★（它已经在 IK 骨自己的键里 ⇒ invoke
+   （`--chain` + `--frame`），**目标点不进这一格** （它已经在 IK 骨自己的键里 ⇒ invoke
    **点名拒绝 `--goal`**）；这一帧这条 IK **关着** ⇒ 点名拒绝（判定 = `motion_sampler.h` 的
    `ik_switch_on` —— 票 37 的那一份实现**导出**了，`motion_edit.cpp` 匿名 namespace 里那份删掉）。
 4. **判据**：`tests/test_40_ik_graph_from_model.py`（7 条）、`tests/test_40_ik_derive_fold.py`（8 条）、
    `tests/test_40_ik_takeover_invoke.py`（2 条，驱动自检算子 `ik_takeover_probe`：**45 条检查**）。
-   ★ 载体为什么是**自检算子**而不是像票 32 那样加一个 `*_test.exe` ★：CLI 只走 execute、Python 的
+   载体为什么是**自检算子**而不是像票 32 那样加一个 `*_test.exe` ：CLI 只走 execute、Python 的
    invoke_operator 是 NotImplementedError、GUI 的会话是票 17 的地盘；而 `tests/run_all.py` 的
    `SOURCE_DIR_OWNERS`（票 22 的目录 census）要求 `build/*.exe` **每一个**都在那张表里登记 ——
    那张表**不在本票的边界里**（实测：加了 exe 目标之后 `test_directory_census_forces_a_decision` 红：
@@ -117,7 +117,7 @@
 | 注入 | 红在哪条（点名） | 原始行 |
 |---|---|---|
 | `ik_derive.cpp`：`goal_bone = end_bone`（目标骨错） | `test_40_ik_graph_from_model`：`goal_bone` 对不上 PMX 的 IK 骨（`AssertionError: '148' != '6'` / `'3' != '5'`） | `injection-red.log:59/75` |
-| 同上（连带） | 自检算子：`chain token '左足ＩＫ' resolves to a constraint`、`★ the graph text really changed`、`★ the invoke graph == the execute graph, byte for byte` | `injection-red.log` 的 `check: FAIL` 行 |
+| 同上（连带） | 自检算子：`chain token '左足ＩＫ' resolves to a constraint`、`the graph text really changed`、`the invoke graph == the execute graph, byte for byte` | `injection-red.log` 的 `check: FAIL` 行 |
 | `motion_sampler.cpp`：`ik_switch_on` 恒 true | 自检算子：`the refusal names the IK bone, the frame, the switch state and that nothing was written` | `injection-red.log:124/194` |
 | `ik_takeover_operator.cpp`：`--goal` 的拒绝短路 | 自检算子：`the interactive entry REFUSES --goal` + `the refusal says where the goal point actually lives`；`build/tmp40/logs/injection3-red.log`（2 个用例红） | `injection3-red.log` |
 
@@ -125,12 +125,12 @@
 `Ran 17 tests ... OK`（`build/tmp40/logs/restored-green.log`）；最终全量（带 Qt）：
 `Ran 1078 tests ... OK` / `[SKIP-CENSUS] 跳过 0 条`（`build/tmp40/fulltest-3.log`）。
 
-> 口径提醒：`injection-red.log` 里 `chain token ...` 与 `★ the graph text really changed` 这两条是
+> 口径提醒：`injection-red.log` 里 `chain token ...` 与 `the graph text really changed` 这两条是
 > **同一处注入（目标骨错）**的连带红 —— 它让链解析先失败、于是接管标记根本没发生。
 > 它们不是两条独立的牙。
 
 
-## ★ tech lead 记账：设计轮的判据清单 **J1..J6**（原先只活在一条消息里 ⇒ 落到票面）★
+## tech lead 记账：设计轮的判据清单 **J1..J6**（原先只活在一条消息里 ⇒ 落到票面）
 
 （2026-09-29；执行者的实现轮问起"J1/J2/J5 的字面定义在哪" —— 它问得对：**清单只出现在设计轮发给我的一条消息里**，仓库里没有。现在落盘。）
 
@@ -138,14 +138,14 @@
 |---|---|---|---|
 | **J1** | 抓 IK 骨的 **translate** 手柄 ⇒ 该帧真的被接管（目标点跟着走） | 会话自报的 `amount` vs 那根骨**世界矩阵**的变化（两个量都进 dump） | `$MMDM_GIZMO_FLIP_AXIS`（票 16 既有） |
 | **J2** | **IK 关着的帧必须点名** | **上传字节的 sha256**（viewport 装配，不是会话自述）：`upload_changed==false` **且** `edit.wrote_edit==true` 同时成立 | 把那行点名删掉 ⇒ 红 |
-| **J3** | 链节骨 + IK-on ⇒ **算子拒绝、GUI 只转达** | 算子核心的文本 + `edit_before==edit_after` | ★ **票 37 已交付**（三条用例）⇒ GUI 侧**不用重新实现**，只在文档里点名 |
+| **J3** | 链节骨 + IK-on ⇒ **算子拒绝、GUI 只转达** | 算子核心的文本 + `edit_before==edit_after` | **票 37 已交付**（三条用例）⇒ GUI 侧**不用重新实现**，只在文档里点名 |
 | **J4a** | **目标点真的被接管**：产物字节里该 IK **整段 off** + 链节轨**稠密** | **独立解析器**读产物 IK 段 + `collapse.pmx_ik.whole_motion` 的点名 | `--pmx_ik_fold off` |
-| **J4b** | **两个生产者比同一个点**：会话（求值器 + 模型自带 IK）在编辑帧的末端世界位置 vs 产物（纯 FK 重放）的同一根骨 | 两个出口（`dump_bones` 产物 + 会话 dump） | `--initial cleared`；★ **只在"目标真的被移动过"的那一帧上有牙**（票 41 实测：帧 20 红 / 帧 0 绿） |
-| **J4c** | 目标到达（产物里 `|末端 − IK 骨|`） | 目标点取**产物里那根骨的位置** | ★ **两边比**（票 41 的更正：单向 `≤` 两个方向都反了） |
-| **J5** | **图的写入也走算子** | 注入 `$MMDM_TAKEOVER_BYPASS=direct-write`（照 `$MMDM_EDIT_BYPASS` 的形状） | ★ **注入必须先证明"注入真的改了图"**（图文本 sha 变了），否则是**空反证**；票 17 已把图纳入 `edit_digest()` ⇒ 这一格现在有牙 |
+| **J4b** | **两个生产者比同一个点**：会话（求值器 + 模型自带 IK）在编辑帧的末端世界位置 vs 产物（纯 FK 重放）的同一根骨 | 两个出口（`dump_bones` 产物 + 会话 dump） | `--initial cleared`；**只在"目标真的被移动过"的那一帧上有牙**（票 41 实测：帧 20 红 / 帧 0 绿） |
+| **J4c** | 目标到达（产物里 `|末端 − IK 骨|`） | 目标点取**产物里那根骨的位置** | **两边比**（票 41 的更正：单向 `≤` 两个方向都反了） |
+| **J5** | **图的写入也走算子** | 注入 `$MMDM_TAKEOVER_BYPASS=direct-write`（照 `$MMDM_EDIT_BYPASS` 的形状） | **注入必须先证明"注入真的改了图"**（图文本 sha 变了），否则是**空反证**；票 17 已把图纳入 `edit_digest()` ⇒ 这一格现在有牙 |
 | **J6** | **只标了我点的那一帧** | 产物 == 源文件（除那一帧外逐字节；`collapse.baseline` + diff 全在链节轨） | 标记改成整段（`--frames all`）⇒ 红（那是另一条语义） |
 
-★ **两条"会被误当判据"的路**（设计轮发现，必须记住）：
+**两条"会被误当判据"的路**（设计轮发现，必须记住）：
 1. `collapse.selfcheck` 比的是「产物 vs **求解器的答案**」，**看不见**「求解器 vs 会话给你看的姿势」—— 那 7.65e-05 正好落在它 1e-4 容差**之内**（票 41 已把这条链修好，但**判据不许建在它上面**）；
 2. `kind=changed` 是**记录级**的（同值不同值都印它）⇒ **按字节判，不按 `kind`**（票 32 的常备清单：`same=`、`operator_found` 同理不许读）。
 
@@ -182,7 +182,7 @@
 2. **摘要里图那一格被真的填上**（票 17 留下的空位）：没有图 ⇒ 点名的 `graph=absent»；有图 ⇒
    `graph=<sha256>»（唯一序列化器写出来那份文本的 sha256）。那个 `set_edit_graph_sha256()» **删掉了**
    —— 图是会话持有的对象，那一格**现读**它（塞进来的 hex 是第二份真值）。
-   ★ **票 15 那一行字面值重记一次**（我报给你记账；原始输出 `build/tmp40g/logs/digest-values.log»）：
+   **票 15 那一行字面值重记一次**（我报给你记账；原始输出 `build/tmp40g/logs/digest-values.log»）：
    * 没有图：`b3bc7377070c74919db1ca6ffff8eb0b04842af09e4692a7a80b1b23b13190e6»（`graph=absent»，**没变**）；
    * 有图（派生图 `dc2fedfd...»）：`ebf66548989d6d226374f501e2e6bb4b23f7357d42900553c46e4b164d6e2509»。
 3. **一次手势两处状态变化 + 一个事务**：抓 IK 骨的**平移**手柄（或 `setkey» 那根骨）⇒ 键（算子

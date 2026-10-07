@@ -790,7 +790,7 @@ class TheSessionFamilyIsDocumentedOnceTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_every_declared_parameter_name_shows_up_in_that_command_summary(self):
-        """★ 声明里那两处文本必须一致 ★ 参数的声明名 == 它摘要里写出的签名里的名字（逐条、按顺序）。"""
+        """声明里那两处文本必须一致 参数的声明名 == 它摘要里写出的签名里的名字（逐条、按顺序）。"""
         problems = session_summary_problems(self.payload)
         self.assertEqual(problems, [], "\n".join(problems))
         self.assertTrue([entry for entry in self.payload["session"] if entry["params"]],
@@ -939,7 +939,7 @@ class TheSessionFamilyCounterProofTest(unittest.TestCase):
         self.assertIn(victim_param, joined, "when it goes red it has to name that parameter:\n%s" % joined)
 
     def test_changing_one_parameter_help_in_the_export_turns_it_red_and_names_it(self):
-        """★ 反证（出口那一侧）★ 改一个参数的**说明**、文档不重渲 ⇒ 红并点名那一个参数。
+        """反证（出口那一侧）改一个参数的**说明**、文档不重渲 ⇒ 红并点名那一个参数。
 
         这正是本票第 8 条那个方向：说明长在出口里（页内那份文档是**生成物**），改了出口不改文档
         必须判得出来。
@@ -959,7 +959,7 @@ class TheSessionFamilyCounterProofTest(unittest.TestCase):
                          " stale document, not from a criterion nothing can satisfy")
 
     def test_changing_one_what_it_means_cell_by_hand_turns_it_red_and_names_it(self):
-        """★ 反证（文档那一侧）★ 手改文档里那一格 ⇒ 红并点名那一条命令与那个参数。"""
+        """反证（文档那一侧）手改文档里那一格 ⇒ 红并点名那一条命令与那个参数。"""
         entry = next(item for item in self.payload["session"] if len(item["params"]) > 1)
         victim = entry["params"][-1]["name"]
         want = "| %s | %s |" % (entry["name"], victim)
@@ -977,7 +977,7 @@ class TheSessionFamilyCounterProofTest(unittest.TestCase):
         self.assertIn(victim, joined, "when it goes red it has to name that parameter:\n%s" % joined)
 
     def test_a_summary_naming_another_parameter_turns_it_red_and_names_it(self):
-        """★ 反证 ★ 摘要里那个名字与声明那一格不一致 ⇒ 红并点名那条命令（keypose 当初就是这样）。"""
+        """反证 摘要里那个名字与声明那一格不一致 ⇒ 红并点名那条命令（keypose 当初就是这样）。"""
         payload = copy.deepcopy(self.payload)
         entry = next(item for item in payload["session"] if len(item["params"]) == 1)
         entry["summary"] = "%s(another_name)" % entry["name"]
@@ -1122,7 +1122,7 @@ class TheSkillDocumentTest(unittest.TestCase):
                          "the names in the skill are not the sections that export renders (both directions matter)")
 
     def test_every_operator_pointer_carries_the_summary_the_document_shows(self):
-        """★ 一句话摘要 ★ 算子那一节索引行上的那一句 == **文档自己显示的那一句**（逐字，逐算子）。
+        """一句话摘要 算子那一节索引行上的那一句 == **文档自己显示的那一句**（逐字，逐算子）。
 
         判据解析的是**渲染出来的那份文档**（api_doc.py 的解析），不是从出口另取一份 —— "两份文档互相
         对账"那种东西不做。固定那五节没有可解析的算子 summary，它们的那一句由生成器写死（另判）。
@@ -1229,7 +1229,7 @@ class TheSkillPointerCounterProofTest(unittest.TestCase):
         self.assertEqual(self.problems(), [])
 
     def test_inserting_one_line_into_the_document_shifts_every_range_and_turns_it_red(self):
-        """★ 验收清单上那一条 ★ 文档里多一行 ⇒ 区间整体偏移 ⇒ 红，并点名那条指针。"""
+        """验收清单上那一条 文档里多一行 ⇒ 区间整体偏移 ⇒ 红，并点名那条指针。"""
         lines = self.doc.splitlines()
         shifted = "\n".join(lines[:1] + ["a line that was not there when the skill was rendered"] + lines[1:]) + "\n"
         problems = self.problems(doc=shifted)
@@ -1279,7 +1279,7 @@ class TheSkillPointerCounterProofTest(unittest.TestCase):
         self.assertIn("skill-pointer-shape", joined)
 
     def test_changing_one_summary_in_the_skill_turns_it_red_and_names_that_section(self):
-        """★ 反证 ★ 把 SKILL 里某一节的摘要改掉 ⇒ 红，并点名**那一节**（摘要必须来自文档自己）。
+        """反证 把 SKILL 里某一节的摘要改掉 ⇒ 红，并点名**那一节**（摘要必须来自文档自己）。
 
         注入落在 SKILL 那一侧：区间没动、名字也没动，动的只有那一句话 —— 于是红的必须是摘要那一条，
         不是落点或集合那几条。

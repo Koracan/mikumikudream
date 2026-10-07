@@ -552,7 +552,7 @@ class TestTaskCompositionTest(unittest.TestCase):
                          " build): %s" % out)
 
     def test_the_full_tier_still_measures_the_dev_exe(self):
-        # ★ 全量档 110+ 个模块跑的是 build/mmdm.exe，便携那份只喂打包前置阶段：两份都要，
+        # 全量档 110+ 个模块跑的是 build/mmdm.exe，便携那份只喂打包前置阶段：两份都要，
         # 而「被测的那一份」是开发版。
         repo, _marker = make_fake_repo("task-full-exe")
         rc, out = run_task(repo, args=("--tier", "full"))

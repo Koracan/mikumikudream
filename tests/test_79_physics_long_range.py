@@ -151,7 +151,7 @@ class LongRangeTest(unittest.TestCase):
                  inputs["preroll_blend_steps"], inputs["preroll_hold_steps"], inputs["preroll_source"]))
 
     def test_the_sampled_violations_stay_inside_the_registered_budget(self):
-        """★ 判据 ★：越界样本数与最坏值都在预算内，且**样本数对得上**（判据不是空转的）。"""
+        """判据 ：越界样本数与最坏值都在预算内，且**样本数对得上**（判据不是空转的）。"""
         judged = len(t73.angle_joints(self.model))
         self.assertEqual(judged, self.result["judged"], "the number of judged joints is not the mode 2 batch: %r" % self.result)
         self.assertEqual(len(self.frames) * judged, self.result["measured"],
@@ -171,7 +171,7 @@ class LongRangeTest(unittest.TestCase):
                            "the worst value landed inside the %.0f degree allowance => this reading measured nothing at all" % t73.ANGLE_ALLOWANCE_DEG)
 
     def test_the_wall_time_of_the_three_thousand_frames_stays_under_the_limit(self):
-        """★ 判据 ★：时间上限 —— 跑 3000 帧不许超过预算（量级回归会在这里现形）。
+        """判据 ：时间上限 —— 跑 3000 帧不许超过预算（量级回归会在这里现形）。
 
         预算一个字没动：10.4 秒上下仍然在 120 秒之下（改掉数值迭代之前是 39.27～64.23 秒）。
         """
@@ -180,7 +180,7 @@ class LongRangeTest(unittest.TestCase):
                              "the 3000 frames took %.2f seconds, over the budget of %.0f seconds" % (self.seconds, TIME_BUDGET_SECONDS))
 
     def test_the_same_reading_turns_red_on_the_known_bad_seeding(self):
-        """★ 仪器自证（便宜的红臂）★：同一口径跑 0..120 + --preroll 0,0 必须**真的红**。
+        """仪器自证（便宜的红臂）：同一口径跑 0..120 + --preroll 0,0 必须**真的红**。
 
         票面已知那一跑有起始暂态（越界样本与最坏值都非零）。所以：同一套读数在"更差的那一跑"上
         给出红 —— 它证明读数不是空转，也证明容许量真的被用上了（0 越界是绿、这里必须红）。

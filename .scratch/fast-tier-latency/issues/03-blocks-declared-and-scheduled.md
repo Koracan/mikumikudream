@@ -74,7 +74,7 @@ runner 今天的调度单位是模块，所以"这个模块里这些用例互不
 | `tests/test_run_all_tiers.py`（顺带） | `Ran 8 tests … OK` | 10.2s |
 | **整族一起跑**（`--pattern "test_run_all_*.py" -j 2`） | `[RESULT] passed 62, failed 0, errored 0, skipped 0, unknown 0` | 57.2s |
 
-★ `test_run_all_skip_path.py` 在本工作树**开跑前是红的**（`[FAIL] mmdm not found: build/mmdm.exe`），
+`test_run_all_skip_path.py` 在本工作树**开跑前是红的**（`[FAIL] mmdm not found: build/mmdm.exe`），
 因为这个工作树没建过二进制；本轮先 `mise run build`（`[OK] …/build/mmdm.exe`，`MMDM_QT_AUTO=1:
 Qt found automatically = …/qt/6.11.2/msvc2022_64`）再跑，于是它绿了。它与本票无关（不碰产品代码）。
 
@@ -95,9 +95,9 @@ Qt found automatically = …/qt/6.11.2/msvc2022_64`）再跑，于是它绿了�
 | 8 | 纯度守卫 `watch.install()` | 摘掉后两臂 `rc=0`（**转绿**）⇒ 守卫是唯一抓住它的东西；守卫在位时两臂 `rc=1` 且点名：`[UNDECLARED]   test_aaa_blocks: its block_partition() started a process (…python.exe -c pass); a declaration has to be pure: it runs in the planning phase, before anything is measured` / `… opened '…/declared-here.txt' for writing; …` | 同上 |
 | 9 | 冷启跨块求和（只取第一块） | `AssertionError: 0 != 1 : going over budget must make the whole run red` | 同上 |
 
-★ 反证 8 的方向与其余八条相反：它是「摘掉守卫 ⇒ **转绿**」，这正是「这一条判据是在测守卫」的证据。
+反证 8 的方向与其余八条相反：它是「摘掉守卫 ⇒ **转绿**」，这正是「这一条判据是在测守卫」的证据。
 
-★ 反证 7 是本轮**判据自己抓出来的真缺口**：初版只比「块名」，worker 真的去跑别人块的用例时
+反证 7 是本轮**判据自己抓出来的真缺口**：初版只比「块名」，worker 真的去跑别人块的用例时
 块名仍然对得上 ⇒ 判据绿。补上「交回的用例名单必须与父进程计划里这一块的那一份逐字一致」
 （`classify()` 里 `planned_cases` 比对 + `wrong_cases_note()` 点名多跑 / 漏跑的那几条）之后才红。
 
@@ -176,7 +176,7 @@ rc=0
 [RESULT] passed 3, failed 0, errored 0, skipped 0, unknown 0
 ```
 
-★ 途中自己抓到的一个真 bug：第一版写成
+途中自己抓到的一个真 bug：第一版写成
 `elif result["planned_cases"] is not None and (diff := block_membership_diff(...))[0] or diff[1]:`
 —— `and` 短路时（未声明的模块 `planned_cases is None`）`diff` 从未被绑定，
 `classify()` 直接 `UnboundLocalError`，**12 条判据红**（那条分支正是「未声明的模块 = 一块」）。
@@ -252,21 +252,21 @@ $ python tests/run_all.py --pattern "test_87_gui_entries.py"        # rc=0
 | **整族一起跑**（`--pattern "test_run_all_*.py" -j 2`） | `[RESULT] passed 69, failed 0, errored 0, skipped 0, unknown 0` | 61.6s |
 | **真实模块**（`--pattern "test_87_gui_entries.py"`） | `rc=0`，`blocks=4 window_cold_starts=524` | 29.9s |
 
-★ **没有跑整跑快档**（同一台机器上有人在做权威墙钟对账）。
-★ **没有碰**：`test_87_gui_entries.py`、`WINDOW_COLD_START_BUDGETS`（524 是票 04 的数字）、
+**没有跑整跑快档**（同一台机器上有人在做权威墙钟对账）。
+**没有碰**：`test_87_gui_entries.py`、`WINDOW_COLD_START_BUDGETS`（524 是票 04 的数字）、
 `docs/agents/test-disciplines.md`、别的票文件、`src/**`。
-★ **改了**：`docs/adr/0027-a-module-is-the-blocks-it-declares.md`（补「契约是成员集合，不是顺序」
+**改了**：`docs/adr/0027-a-module-is-the-blocks-it-declares.md`（补「契约是成员集合，不是顺序」
 一段，含「指纹按集合比」的理由）。
 
 ## Comments —— tech lead（合入后）
 
-★ **档位决定（本轮唯一的档位改动）**：`test_run_all_blocks` 登记进了 `FULL_TIER_ONLY`。理由与实测数字写在
+**档位决定（本轮唯一的档位改动）**：`test_run_all_blocks` 登记进了 `FULL_TIER_ONLY`。理由与实测数字写在
 `tests/run_all.py` 那一笔里：它在 `-j 8` 下**正好压在关键路径上**（模块名把那 31 条判据排进最后一批提交），
 放进快档 **188.2s / 189.6s**，挪到全量档 **152.2s / 150.9s**（同一天、同一台机器、两次采样各自相差 ≤1.4s；
 离 8 工位打包地板的高出量 45s → 13s）。它与 `test_run_all_parallel` 同族（整天真跑真 runner 的假仓库夹具），
 而那一条本来就在全量档。
 
-★ **这个取舍的覆盖面**：快档**仍然**判这条机制的正路 —— `test_87_gui_entries` 是真正声明四块的模块，
+**这个取舍的覆盖面**：快档**仍然**判这条机制的正路 —— `test_87_gui_entries` 是真正声明四块的模块，
 它的四行 `[BLOCK]`、`blocks=4`、524 冷启预算都在快档里判；`[BLOCK]` / `[MODULE]` 的形状判据留在
 `test_run_all_result_file.py`。挪出去的只是**对抗性那一半**（坏声明 / 漂移 / 块内崩溃与超时 / 跨块预算）。
 若日后要让快档重新覆盖对抗性那一半，正确的做法是把那 31 条里最便宜的几条**单独拆成一个小模块**留在快档，

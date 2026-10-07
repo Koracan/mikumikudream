@@ -25,7 +25,7 @@ Bullet 2.76 的官方 tarball、Alembic 1.8.12 / Imath 3.2.1 的 pin 死 tag。
 候选表与顺序由 `tools/dsh_root.py`（`.dsh/` 寻址的**唯一**实现）给出，本文件只负责“缺了是红还是 skip”：
 
   ① `$MMDM_VENDOR_DIR`（显式**目录**：整个 vendor 根；**权威**，不回落）
-  ② ★ **主检出的 `<main>/.dsh/vendor`**（`<git-common-dir>/..`；**第一自动候选**）★
+  ② **主检出的 `<main>/.dsh/vendor`**（`<git-common-dir>/..`；**第一自动候选**）
   ③ `<anchor>/.dsh/vendor`
   ④ 从 anchor 往上逐级找 `<p>/.dsh/vendor`（最多 `ANCESTOR_LOOKUPS` 级）
 
@@ -33,7 +33,7 @@ anchor 默认 = 本文件所在仓库的根。集成工作树在 `<repo>/.dsh/wt
 所以② 与 ④ 都会命中**主检出**的 `<repo>/.dsh/vendor` —— 与真值现场（`tests/ground_truth.py`）
 同一套寻址：参考源是全机共用的一份，不按工作树各存一份。
 
-★ **为什么主检出排在 anchor 前面** ★：工作树可能在**仓库外**
+**为什么主检出排在 anchor 前面**：工作树可能在**仓库外**
 （`git worktree add --detach ../verify-t05`），那时 anchor 与祖先链都碰不到主检出 ⇒ “寻址不到”
 会伪装成“参考源没有”。参考源全机只有主检出那一份。
 
@@ -165,7 +165,7 @@ class VendorSite(object):
 def vendor_candidates(anchor=REPO_ROOT, main=None):
     """找过的**全部**候选，`(标签, 绝对路径)`，顺序 = 查找顺序。
 
-    ★ 与 `tests/ground_truth.py` 的 `candidates()` 同构（**同一份实现**：`tools/dsh_root.py`）：
+    与 `tests/ground_truth.py` 的 `candidates()` 同构（**同一份实现**：`tools/dsh_root.py`）：
     **每一条候选都必须出现在 skip 理由里**，否则「跳过」就等于没人看见那个死掉的检查（票 02 的纪律）。
 
     顺序：① `$MMDM_VENDOR_DIR`（显式，权威）> ② **`<主检出>/.dsh/vendor`**（第一自动候选）>

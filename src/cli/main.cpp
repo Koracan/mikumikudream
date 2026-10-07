@@ -236,7 +236,7 @@ int main(int argc, char** argv) {
         }
         return run_operator_command("version", mmdm::Params{});
     }
-    // ★ 机器可读的那一份（注册表的唯一出口；帮助与包里那份文档都从它渲染）。
+    // 机器可读的那一份（注册表的唯一出口；帮助与包里那份文档都从它渲染）。
     //   只读注册表：与 --help / --version / --python-info 同族，不执行任何算子，也不写任何文件。
     if (first == "--api-json") {
         if (args.size() != 1) {

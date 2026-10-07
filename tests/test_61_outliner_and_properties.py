@@ -729,7 +729,7 @@ class KeyposeTest(ProbeCase):
 
 
 class TheDeclaredPoseComponentsTest(ProbeCase):
-    """★ 三份读数必须是同一个集合 ★ 声明里的合法取值 == 拒绝文本列出的名字（**按行为**拿）== 面板上
+    """三份读数必须是同一个集合 声明里的合法取值 == 拒绝文本列出的名字（**按行为**拿）== 面板上
     那七个活字段名。
 
     为什么这一条要有：七个分量名此前住在 gui 里（cli 读不到），于是"声明说收哪些值"与"界面上印
@@ -773,12 +773,12 @@ class TheDeclaredPoseComponentsTest(ProbeCase):
                          "the properties panel does not show seven live fields: %r" % (self.panel_names,))
 
     def test_the_declaration_the_refusal_and_the_panel_are_one_and_the_same_set(self):
-        """★ 本票第 4 条 ★ 三份读数同名同数（顺序不管：目录里的键序不是表序）。"""
+        """本票第 4 条 三份读数同名同数（顺序不管：目录里的键序不是表序）。"""
         problems = three_way_problems(self.declared, self.refused, self.panel_names)
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_changing_one_declared_value_turns_it_red_and_names_it(self):
-        """★ 反证（声明那一侧）★ 合法取值里换掉一个名字、界面不动 ⇒ 红并点名那个名字。"""
+        """反证（声明那一侧）合法取值里换掉一个名字、界面不动 ⇒ 红并点名那个名字。"""
         injected = list(self.declared)
         injected[0] = "qq"
         problems = three_way_problems(injected, self.refused, self.panel_names)
@@ -789,7 +789,7 @@ class TheDeclaredPoseComponentsTest(ProbeCase):
         self.assertIn(self.declared[0], joined, "when it goes red it has to name the missing one:\n%s" % joined)
 
     def test_the_refusal_falling_behind_the_declaration_turns_it_red(self):
-        """★ 反证（界面那一侧）★ 拒绝文本还是上一次那一串名字 ⇒ 红并点名多的/少的名字。
+        """反证（界面那一侧）拒绝文本还是上一次那一串名字 ⇒ 红并点名多的/少的名字。
 
         "改了声明没界面跟着改"就是这条读数差——那一句话本来是**行为**（拿一个不认识的名字调一次），
         所以这里注入在那份读数上，而不是在源码里（判据不许改源码再重建那个 exe）。

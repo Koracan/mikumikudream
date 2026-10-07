@@ -247,7 +247,7 @@ class TheRegistryAsksAndRefuses(unittest.TestCase):
     def test_the_execution_path_is_a_parameter_and_execute_is_the_default(self):
         for check in ("a call without an execution path runs the headless entry: ",
                       "the same call with path=invoke ran: ",
-                      "★ execute and invoke through the one call API still produce the same bytes"):
+                      "execute and invoke through the one call API still produce the same bytes"):
             self.assert_ran(check)
 
     def test_a_copied_context_is_usable_and_cannot_get_around_the_poll(self):

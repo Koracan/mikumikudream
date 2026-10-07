@@ -181,9 +181,9 @@ bool write_link_key(BoneKeyGroup& group, FrameIndex frame, const Quat& rotation,
 //     anim_new = local_new * conj(append_old) * conj(base_old)
 // 为什么 ik_old 出现在 **C_old** 里而不是 anim_new 里：源姿态在「模型自带 IK 开着」的帧上，链节的
 // local 里混着 MMD 解出来的那一份旋转；折叠（把它写进动画键、重放时 IK 关）正是「把求值结果固化为
-// ★ 本算子**只动动画旋转**：CCD 绕链节原点刚性旋转整棵子树，链节自己的世界位置是旋转的支点（不动），
+// 本算子**只动动画旋转**：CCD 绕链节原点刚性旋转整棵子树，链节自己的世界位置是旋转的支点（不动），
 //   子树里其他骨的世界变化由父链的旋转带出来 —— 所以平移（= 静止偏移 + 动画平移 + 付与平移）不必改。
-// ★ 最后那一步（local_new ⊗ conj(append_old) ⊗ conj(base_old)）**不住在这里**：它是「键空间值」那条
+// 最后那一步（local_new ⊗ conj(append_old) ⊗ conj(base_old)）**不住在这里**：它是「键空间值」那条
 //   换算，只有一份实现（eval/key_space.h 的 key_space_rotation）。本算子**仍然自己反算 base_old**
 //   （上面那 6 行一个字不动）：这条路上形态 base 没有单独暴露出来，只能从求值结果里反推；把它当参数
 //   交出去之后，本算子的算术逐位不变。这是有意的 —— 折叠算子产物的 sha256 被钉着

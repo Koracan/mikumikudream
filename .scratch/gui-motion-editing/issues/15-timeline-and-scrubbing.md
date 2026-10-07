@@ -454,7 +454,7 @@ $ set MMDM_TIMELINE_WRITE_EDIT=2 && build\mmdm_gui.exe --timeline-dump … --tim
 
 
 
-## ★ 票 36 的更新：这条边界语义被**显式取代**（2026-09-29，票 36 交付）★
+## 票 36 的更新：这条边界语义被**显式取代**（2026-09-29，票 36 交付）
 
 **被取代的那一条**（本文件 §13 的第 3 行原文）：
 
@@ -511,7 +511,7 @@ $ MMDM_TIMELINE_SHRINK_LAST_FRAME=1 mmdm_gui --timeline-probe ... --timeline-scr
 与 `docs/build/qt-gui.md` §19。）
 
 
-## ★ 票 15 记账（tech lead，2026-09-29）：那一行摘要字面值**被取代两次**（票 17 → 票 40 的 gui 半）★
+## 票 15 记账（tech lead，2026-09-29）：那一行摘要字面值**被取代两次**（票 17 → 票 40 的 gui 半）
 
 原记录（本文件上方）的 `edit_sha256=e6cd32869ef98c4fc8af132e20a25325c6c699ad47302ab20646669d07776dd0` **已陈旧**。
 取代顺序与理由（一次说完，避免中间态）：
@@ -522,4 +522,4 @@ $ MMDM_TIMELINE_SHRINK_LAST_FRAME=1 mmdm_gui --timeline-probe ... --timeline-scr
    * **有图**（派生图 `dc2fedfd…`）：`ebf66548989d6d226374f501e2e6bb4b23f7357d42900553c46e4b164d6e2509`，其中图那一格 = `graph=dc2fedfd29669467d3b31271c5c4ae9c40056afa1f671520f710fe3ac7dcb68c`。
 
 原始输出：票 40 那一支 `build/tmp40g/logs/digest-values.log`。
-★ **没有任何用例钉字面值**（本票的用例全是摘要之间互比）⇒ 这次取代**不产生测试 churn**（票 40 的轮次已复核过这一点）。
+**没有任何用例钉字面值**（本票的用例全是摘要之间互比）⇒ 这次取代**不产生测试 churn**（票 40 的轮次已复核过这一点）。

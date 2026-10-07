@@ -331,7 +331,7 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
         std::fprintf(stderr, "[FAIL] gizmo window: the skeleton has no viewport widget (MainWindow::viewport() in shell.h)\n");
         return 1;
     }
-    // ★ 后端策略必须在 show() 之前给 ★（QRhiWidget 把声明放进控件树，顶层窗口第一次 show 时按它建）。
+    // 后端策略必须在 show() 之前给 （QRhiWidget 把声明放进控件树，顶层窗口第一次 show 时按它建）。
     const char *env_rhi = std::getenv("MMDM_RHI_BACKEND");
     const std::string env_name = env_rhi == nullptr ? std::string() : std::string(env_rhi);
     const RhiArgs resolved = resolve_rhi_request(std::string(), false, env_name, env_rhi != nullptr);

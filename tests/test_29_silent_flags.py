@@ -425,7 +425,7 @@ def recorded_substeps(entry, substeps, proc, artifact):
 
 
 class IllegalSubstepsIsRefusedAtEveryEntryTest(unittest.TestCase):
-    """★ 矩阵判据 ★：参数组合 × 入口 -> 期望结论（越权 N 在所有入口同一个结论）。
+    """矩阵判据 ：参数组合 × 入口 -> 期望结论（越权 N 在所有入口同一个结论）。
 
     矩阵的每一格都记 (rc, 判词, 产物里那一格 N)：
       * allowed（2 / 4）      -> 接受（rc=0），而且产物里记的就是那个 N（正控：拒绝不是无差别的）；

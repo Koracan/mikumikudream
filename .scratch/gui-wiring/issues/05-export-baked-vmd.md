@@ -67,7 +67,7 @@
 |---|---|---|
 | `src/gui/app_session.h` | 改 | `WindowOpKind::ExportBakedVmd` + op 语法；`AppOutcome` 加导出那一条的账（算子 / 参数 / 物化的会话动作 / 产物 / 临时目录 / 状态栏那一句）；命令 `export_baked_vmd(path)` + 三个私有件 |
 | `src/gui/app_session.cpp` | 改 | 上面那份的实现（导出那一段，含三个决定的理由）；**动作清单那一格 ticket 5 → 0**；`trigger_action()` 加一条分派（菜单那一项真的接上了） |
-| `src/gui/shell.{h,cpp}` | 改 | ★ **偏离**：票面把"ticket 5 → 0"记在 `shell.{h,cpp}` 上，而那张表（`app_actions()`）住在 `app_session.cpp`（票 02 的票面也是这么记的）—— `shell.cpp` 里一个 ticket 数字都没有。本票对它的改动是：新 op 的分派 + 成功的**文件产物**命令在状态栏那一行后面追加产物账（路径 + 字节数 + sha256；没有产物的命令文本一个字都没变） |
+| `src/gui/shell.{h,cpp}` | 改 | **偏离**：票面把"ticket 5 → 0"记在 `shell.{h,cpp}` 上，而那张表（`app_actions()`）住在 `app_session.cpp`（票 02 的票面也是这么记的）—— `shell.cpp` 里一个 ticket 数字都没有。本票对它的改动是：新 op 的分派 + 成功的**文件产物**命令在状态栏那一行后面追加产物账（路径 + 字节数 + sha256；没有产物的命令文本一个字都没变） |
 | `src/gui/file_dialogs.{h,cpp}` | 改 | 新 kind `ExportBakedVmd`（保存类：`*.vmd`、默认名 `<模型主干>_baked.vmd`；目录必须在、目标不能是目录）—— 与票 02 的 `SaveProject` **同一套**判据（`is_save_kind()`） |
 | `src/gui/main.cpp` | 改 | `--help` 与探针注释里的 op 列表加 `export-baked-vmd:<path>` |
 | `tests/test_63_export_baked_vmd.py` | 新 | 29 条：逐字节对账 / 源文件逐位不变 + 产物只有一个 / 工程文件那条路 / 失败路径八条 / 契约 / 真资产 / **两条反证共用的判据函数** |
@@ -103,7 +103,7 @@ GUI 那一条的原始结论（`[STEP]` 那一行；**除了长指纹用 … 省
 省略处是 `upload=/viewport=` 那两个 sha256，它们与判据无关；`message=` 之后是它的账）：
 
 ```text
-[STEP] window op 2 export-baked-vmd:build/logs/t63-manual.vmd ok=1 status=ok action=export_baked_vmd command=export_baked_vmd log_delta=1 log_lines=3 upload=459c46be… viewport=459c46be… upload_vertices=24 upload_indices=72 upload_frame=0 state=has_session=1 has_model=1 has_motion=1 frame=0 start=0 end=40 load_end=40 undo_depth=0 undo_cursor=0 selected_bone=-1 selected_name='' bones=4 commands=3 model='単関節振り子' from_project=0 project='' upload_error=- message=导出烘焙 VMD 'build/logs/t63-manual.vmd'：产物 9398 字节 sha256=26bce40f68bee1bbec5e2673ab91779c102fcdb5b97db1d0404dbf40d0934306；经**算子入口** run_operator("bake") 跑的是**同一条**算子（参数：end='40' model='assets/fixtures/single-joint-pendulum.pmx' motion='C:\Users\korac\AppData\Local\Temp\mmdm-export-baked-vmd-522b4e542ce0320b\session-motion.vmd' output-dir='C:\Users\korac\AppData\Local\Temp\mmdm-export-baked-vmd-522b4e542ce0320b' physics='off' start='0'）；交给算子的动作是**这个会话的动作**（物化 539 字节 sha256=2aa06659421b8070f52c62bfb29c9ce06808ccc2032a8cfc7ed3195b638c1f25，唯一编码器 reproduce_motion；与源动作逐字节相同=1）；★ 源 PMX / 源 VMD 一个字节都没写，产物目录里只多了产物那一个文件（算子的 manifest 写在临时目录里、随它删掉了）★
+[STEP] window op 2 export-baked-vmd:build/logs/t63-manual.vmd ok=1 status=ok action=export_baked_vmd command=export_baked_vmd log_delta=1 log_lines=3 upload=459c46be… viewport=459c46be… upload_vertices=24 upload_indices=72 upload_frame=0 state=has_session=1 has_model=1 has_motion=1 frame=0 start=0 end=40 load_end=40 undo_depth=0 undo_cursor=0 selected_bone=-1 selected_name='' bones=4 commands=3 model='単関節振り子' from_project=0 project='' upload_error=- message=导出烘焙 VMD 'build/logs/t63-manual.vmd'：产物 9398 字节 sha256=26bce40f68bee1bbec5e2673ab91779c102fcdb5b97db1d0404dbf40d0934306；经**算子入口** run_operator("bake") 跑的是**同一条**算子（参数：end='40' model='assets/fixtures/single-joint-pendulum.pmx' motion='C:\Users\korac\AppData\Local\Temp\mmdm-export-baked-vmd-522b4e542ce0320b\session-motion.vmd' output-dir='C:\Users\korac\AppData\Local\Temp\mmdm-export-baked-vmd-522b4e542ce0320b' physics='off' start='0'）；交给算子的动作是**这个会话的动作**（物化 539 字节 sha256=2aa06659421b8070f52c62bfb29c9ce06808ccc2032a8cfc7ed3195b638c1f25，唯一编码器 reproduce_motion；与源动作逐字节相同=1）；源 PMX / 源 VMD 一个字节都没写，产物目录里只多了产物那一个文件（算子的 manifest 写在临时目录里、随它删掉了）
 [STATUS] window op 2 path=build/logs/t63-manual.vmd from_queue=0 statusbar=会话：has_session=1 has_model=1 has_motion=1 frame=0 start=0 end=40 load_end=40 undo_depth=0 undo_cursor=0 selected_bone=-1 selected_name='' bones=4 commands=3 model='単関節振り子' from_project=0 project=''；导出烘焙 VMD：产物 'build/logs/t63-manual.vmd' 9398 字节 sha256=26bce40f68bee1bbec5e2673ab91779c102fcdb5b97db1d0404dbf40d0934306
 ```
 
@@ -115,7 +115,7 @@ $ sha256sum build/logs/t63-manual.vmd build/logs/t63-cli/single-joint-pendulum_b
 26bce40f68bee1bbec5e2673ab91779c102fcdb5b97db1d0404dbf40d0934306 *build/logs/t63-cli/single-joint-pendulum_baked.vmd
 ```
 
-★ **同一个 sha256 = `26bce40f68bee1bbec5e2673ab91779c102fcdb5b97db1d0404dbf40d0934306`（9398 字节）** ★
+**同一个 sha256 = `26bce40f68bee1bbec5e2673ab91779c102fcdb5b97db1d0404dbf40d0934306`（9398 字节）** 
 
 算子自己的日志行原样跟着探针打出来（与 CLI 打的是同一批 —— "真的跑了同一个算子"的字据；它们**不进**命令日志）：
 
@@ -228,7 +228,7 @@ $ （没注入 + offscreen）… --window-op trigger:mmdm_action_export_baked_vm
 
 ```text
 FAIL: test_the_gui_product_is_byte_identical_to_the_cli_product (…ProductMatchesTheCliByteForByteTest…)
-★ 头号判据 ★（两条反证共用这个函数：A 红在第 ④ 条、B 红在第 ③ 条）。
+头号判据 （两条反证共用这个函数：A 红在第 ④ 条、B 红在第 ③ 条）。
 AssertionError: '2aa06659421b8070f52c62bfb29c9ce06808ccc2032a8cfc7ed3195b638c1f25' != '26bce40f68bee1bbec5e2673ab91779c102fcdb5b97db1d0404dbf40d0934306'
  : GUI 的产物与 CLI 那条命令的产物**不是逐字节相同**：
   GUI 2aa06659421b8070f52c62bfb29c9ce06808ccc2032a8cfc7ed3195b638c1f25
@@ -240,7 +240,7 @@ FAIL: test_the_operator_own_log_lines_are_printed_verbatim (…)                
 FAIL: test_the_status_bar_reports_the_product_path_and_its_byte_count (…)               ← 状态栏里自报的 sha 也变成了 2aa06659…
 ```
 
-（★ 如实说：A 这一跑一共 4 条红 —— 都指向同一件事"没跑算子"；**头号**那条就是票面要的字节对账，
+（如实说：A 这一跑一共 4 条红 —— 都指向同一件事"没跑算子"；**头号**那条就是票面要的字节对账，
 红在第 ④ 条。上面是原始输出原文照抄。）
 
 还原（把两处改回去）→ 重建 → 再跑：
@@ -261,7 +261,7 @@ OK
 FAIL: test_only_the_product_landed_in_the_product_directory (…)
 AssertionError: Lists differ: [] != ['gui-product.vmd']
 FAIL: test_the_gui_product_is_byte_identical_to_the_cli_product (…)
-★ 头号判据 ★（两条反证共用这个函数：A 红在第 ④ 条、B 红在第 ③ 条）。
+头号判据 （两条反证共用这个函数：A 红在第 ④ 条、B 红在第 ③ 条）。
   File "…\tests\test_63_export_baked_vmd.py", line 229, in assert_exported_product
     test.assertTrue(os.path.isfile(path),
 AssertionError: False is not true : 产物**不在盘上**：build/test-tmp/t63-export-baked-vmd/one/gui-product.vmd（期望 sha256=26bce40f68bee1bbec5e2673ab91779c102fcdb5b97db1d0404dbf40d0934306）
@@ -331,7 +331,7 @@ $ sha256sum build/logs/t63-real.vmd build/logs/t63-real-cli/miku_baked.vmd
 
 * 测试里（`RealAssetsTest`，`Ran 3 tests in 290.739s / OK`）：
   `[T63] 真资产：GUI 83098461 字节 sha256=13560604de586c398dbe581b56a91c2c208cc07df10bdabda003a9dc9e040a62 == CLI 83098461 字节 sha256=13560604de586c398dbe581b56a91c2c208cc07df10bdabda003a9dc9e040a62`
-* ★ **如实登记一条**：`.dsh/lamb/lamb-long.vmd` 的会话动作**不能**逐字节复现
+* **如实登记一条**：`.dsh/lamb/lamb-long.vmd` 的会话动作**不能**逐字节复现
   （`carrier.matches_source=0`，物化出来 1718148 字节 vs 源 1718148 字节但内容不同）⇒ CLI 那一侧
   对账必须喂**同一批**物化出来的字节（`--timeline-dump --project-write-motion` 走的是**同一条**编码器
   `write_motion_bytes`）。这不是"放宽判据"：它判的正是"同一个会话的动作 + 同一条算子 ⇒ 同一份字节"。
@@ -376,7 +376,7 @@ TEST_RC=0
 3. **临时目录在"进程被杀掉"时会留下一层**：`%TEMP%\mmdm-export-baked-vmd-<目标路径 sha256 前 16 位>`
    每次导出前先清掉同名的那一层（同一个目标不会越积越多），但没有做"退出时清理"（那是另一件事）。
 4. **profile 映射只走两条路**：会话 `profile=none` ⇒ `--physics off`；别的 profile ⇒
-   `--profile <名> --substeps <n> --physics on`。★ GUI 会话**今天**只有 `none`
+   `--profile <名> --substeps <n> --physics on`。GUI 会话**今天**只有 `none`
    （`kAppSessionProfile`）⇒ **"别的 profile"那一支没有用例**（登记为没被判据看着的一支）。
 5. **"写盘失败"这条用只读目标文件**（`rename` 被拒）来造；没有模拟"盘满"（那要造一个填满的卷）。
    `write_binary_bytes` 自己的失败分支（打不开 / 写不进）没有单独的用例 —— 它由同一个 `.part`

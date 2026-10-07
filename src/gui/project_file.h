@@ -26,7 +26,7 @@ struct ProjectModel {
     std::string reference;        // 相对工程文件的模型路径（'/' 分隔）
     std::string motion_source;    // 相对工程文件的**源动作**路径（诊断：动作本身在本文件里内嵌）
     InstanceTransform transform;
-    Motion motion;                // ★ 编辑后的动作本身 ★（含 file_record / raw_* 那一份字节）
+    Motion motion;                // 编辑后的动作本身 （含 file_record / raw_* 那一份字节）
     std::vector<ProjectUnknownMember> unknown;
 };
 

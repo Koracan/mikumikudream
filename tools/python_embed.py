@@ -29,7 +29,7 @@
   * 其余一切（`python3XX.zip` 标准库、`python3XX._pth`、`*.pyd`、它自带的
     那几个 DLL、**`LICENSE.txt`**）留在 `python/` 里 —— `._pth` 的相对行按**它
     自己所在目录**解析，所以 `python3XX.zip` 与 `.` 两行指向的仍然是 `python/`。
-  * ★ `LICENSE.txt` 必须留 ★：PSF-2.0 的条件就是保留许可与版权声明（票 02 的明确要求）。
+  * `LICENSE.txt` 必须留 ：PSF-2.0 的条件就是保留许可与版权声明（票 02 的明确要求）。
   * 它自带的 `vcruntime140*.dll` **不删**：CRT 全包只能剩一份（同名不同副本不可能都加载），
     去重由 `tools/deploy_crt.py` 按「版本更新的那一份」判，判据只有那一处。
 
@@ -66,7 +66,7 @@ import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见
 
 #: 兼容性 pin = **系列**（major.minor）。**不写字面量**：tools/verify_python_pin.py 是唯一来源。
 SERIES = pin.PIN_SERIES
-#: ★ 事实 ★ 我们**随附**的这一份官方 embeddable 归档是哪个版本。它不是 pin：那份归档的身份是下面
+#: 事实 我们**随附**的这一份官方 embeddable 归档是哪个版本。它不是 pin：那份归档的身份是下面
 #: 的 PUBLISHED_SHA256（版本号只是它的可读名字），判据只比系列。
 SHIPPED_VERSION = "3.14.6"
 #: 包的形状：官方只出 amd64 / arm64 / win32 三种，我们只要 amd64（窗口与 exe 都是 x64）。
@@ -77,7 +77,7 @@ URL = "https://www.python.org/ftp/python/%s/%s" % (SHIPPED_VERSION, ARCHIVE_NAME
 #: 那一行的 checksum 列）。写上它，下一个人才能**自己重读一遍**，而不是信这个文件里的一句话。
 RELEASE_PAGE = "https://www.python.org/downloads/release/python-%s/" % SHIPPED_VERSION.replace(".", "")
 
-#: ★ 独立来源的哈希 ★ 2026-09-30 从 RELEASE_PAGE 的下载表读到的 sha256（那页把它拆成四段、
+#: 独立来源的哈希 2026-09-30 从 RELEASE_PAGE 的下载表读到的 sha256（那页把它拆成四段、
 #: 中间夹 <wbr> 显示，拼起来就是下面这一串）。同一串也在 2026-09-30 从 python.org 的 FTP 上重新
 #: 下载后本地算过 sha256（两次独立取得、值相同），文件大小也与那一行公布的 12.0 MB 相符。
 PUBLISHED_SHA256 = "df901e84a896ff1ee720ad03377e0c8d8c2244fda79808aeeaff6316df1cb75c"
@@ -242,7 +242,7 @@ def check_archive(path, expect_sha256=PUBLISHED_SHA256, expect_size=PUBLISHED_SI
             "[FAIL]   expected: %d bytes sha256=%s (from %s; the copy we ship is %s)"
             % (expect_size, expect_sha256, RELEASE_PAGE, SHIPPED_VERSION),
             "[FAIL]   different bytes mean it is **another** package and the build must not continue (this is not a version-number-looks-the-same issue)"]
-    # ★ 事实与 pin 的交点 ★ 我们随附的这一份必须**属于 pin 的那个系列**（3.14.6 属于 3.14）：
+    # 事实与 pin 的交点 我们随附的这一份必须**属于 pin 的那个系列**（3.14.6 属于 3.14）：
     #   这是两条不同的声明之间的唯一一条关系，也是"事实"与"判据"分开之后仍然要判的东西。
     if series_of(SHIPPED_VERSION) != SERIES:
         return 1, ["[FAIL] the copy we ship (%s) is not in the pinned series (%s): %s"
@@ -300,7 +300,7 @@ def check_dll_version(dll_dir, expect=None):
     **系列**不同就是红：这正是「换掉运行时版本」那条反证要打的靶子。同一系列里换 patch **放行** ——
     我们随附的是哪一份由归档自己的 sha256 定（check_archive），不由这条判据定。
 
-    ★ 「文件叫什么」与「版本是多少」是**两件事**，不许混 ★
+    「文件叫什么」与「版本是多少」是**两件事**，不许混 
       * 文件名里的 ABI（python3XX.dll）由 **pin 的系列**决定 —— 那是「这一份运行时该长什么样」，
         是**约定**，不是观测结果；
       * 「DLL 自称多少」与「pin 期望哪个系列」才是两个读数。expect 只替换**期望**那一侧的值

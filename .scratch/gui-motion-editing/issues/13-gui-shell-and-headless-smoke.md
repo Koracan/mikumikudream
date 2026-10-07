@@ -158,13 +158,13 @@ $ ls …\must-not-exist.jsonl
 ls: cannot access '…\must-not-exist.jsonl': No such file or directory
 ```
 
-### 6 ★ 待裁决：census 守卫要一次"登记决定"（这是本票唯一的红）★
+### 6 待裁决：census 守卫要一次"登记决定"（这是本票唯一的红）
 
 **现象**（带 Qt 的全量入口 `cmd //c "tools\test.bat"`）：
 
 ```
 FAIL: test_directory_census_forces_a_decision (test_run_all_stale_guard.RealBuildGraphTest.test_directory_census_forces_a_decision)
-★ census（票 22：从后缀扩到**目录**）★ src/ 下出现没归类的目录 ⇒ 红；
+census（票 22：从后缀扩到**目录**）src/ 下出现没归类的目录 ⇒ 红；
 AssertionError: Items in the first set but not the second: 'core' 'bake' 'export' 'io' 'fixtures' 'physics' 'eval' 'report' 'operators' 'cli' :
   mmdm_gui.exe 的构建图与 SOURCE_DIR_OWNERS 对不上
   （图=['bake','cli','core','eval','export','fixtures','gui','io','operators','physics','report'] 登记=['gui']）
@@ -378,7 +378,7 @@ motion_sampler_key_order_test.exe      图= 5 ok   登记= 5  节点= 637  一�
 
 **① 正控 → 从 11 个里删掉一个（eval）→ 还原**
 ```
-[patched-green]               rc=0   ★…census… ... ok        Ran 23 tests / OK
+[patched-green]               rc=0   …census… ... ok        Ran 23 tests / OK
 [cp1-eval-unregistered-red]   rc=1
     AssertionError: Items in the first set but not the second: 'eval' :
       mmdm_gui.exe 的构建图与 SOURCE_DIR_OWNERS 对不上

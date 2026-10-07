@@ -3,7 +3,7 @@
 
 窗口与输入的底层在 win32.py；AVI 导出的步骤与还原记账在 runner.py。
 
-★ MMD 专属的 id 与序列住在这里（通用 Windows 陷阱住 docs/agents/windows-pitfalls.md）★
+MMD 专属的 id 与序列住在这里（通用 Windows 陷阱住 docs/agents/windows-pitfalls.md）
 
 MENU 这张表是从**活着的菜单栏**上读出来的（CHS 版 v9.32 x64 + MMDBridge 1.2.4；
 用 tools/mmd_harness/__main__.py 的 menu 子命令可以随时重读一遍）。三条容易踩的：
@@ -16,7 +16,7 @@ MENU 这张表是从**活着的菜单栏**上读出来的（CHS 版 v9.32 x64 + 
   * MMD 是**单实例**的：进程可能把请求转交给已经存在的窗口。所以窗口是按「类名 + pid」找的，
     而且必须是我们自己那个 pid 的窗口（launch() 里就是这么判的）。
 
-★ 帧号框（cid 554）用 WM_SETTEXT 填是**可以**的（主窗口上的控件）。MMD 自己的对话框不行：
+帧号框（cid 554）用 WM_SETTEXT 填是**可以**的（主窗口上的控件）。MMD 自己的对话框不行：
   见 win32.bound_set_text() 的注释与 docs/agents/windows-pitfalls.md。
 """
 import os
@@ -32,7 +32,7 @@ CLASS_DIALOG = "#32770"
 MENU = {
     "quit": 200,
     "new": 204,
-    "open_project": 205,          # ★ 工程文件 .pmm —— 不是载入模型
+    "open_project": 205,          # 工程文件 .pmm —— 不是载入模型
     "import_pose": 202,
     "export_pose": 203,
     "save": 207,
@@ -98,7 +98,7 @@ class MMD(object):
     def refresh_hwnd(self, force=False):
         """重新按「类名 + pid」找主窗口。
 
-        ★ 句柄不是永久的 ★：实测过同一种坏法 —— 抓到窗口、它应了一声 WM_NULL，
+        句柄不是永久的 ：实测过同一种坏法 —— 抓到窗口、它应了一声 WM_NULL，
         几百毫秒后那个句柄就 IsWindow()==False（MMD 在启动期会重建主窗口 / 把进程交出去）。
         所以每次投递之前都重新确认一遍，而不是拿着缓存句柄一路用到底。
         """
@@ -119,7 +119,7 @@ class MMD(object):
     def wait_ready(self, timeout=60.0, settle=2.0):
         """等主窗口真的能收消息。
 
-        ★ 窗口句柄存在 ≠ 它能收消息 ★：刚建出来的「Polygon Movie Maker」窗口在几百毫秒里
+        窗口句柄存在 ≠ 它能收消息 ：刚建出来的「Polygon Movie Maker」窗口在几百毫秒里
         PostMessage 会失败（返回 0 且 last-error 没有信息）。判据是 SendMessageTimeout(WM_NULL)
         有回应。
         """
@@ -144,7 +144,7 @@ class MMD(object):
     def launch(self, args=(), timeout=None, settle=2.0):
         """起进程并在**只属于它的窗口**上找到主窗口。
 
-        args 是给 MMD 的命令行。★ 不要把模型放上去 ★：另一个 ticket 实测「命令行给模型」
+        args 是给 MMD 的命令行。不要把模型放上去 ：另一个 ticket 实测「命令行给模型」
         会让模型载入但主窗口永远不可见、后续 WM_COMMAND 也没有反应（本票没有重测，
         README 的「未验证」一节记着）。载入模型请用 drop()。
         """
@@ -249,7 +249,7 @@ class MMD(object):
     def open_project(self, path):
         """205 只认 .pmm 工程文件。
 
-        ★ 拿它去开 .pmx/.vmd 会被 MMD 以「このファイルはPolygon Movie Maker用ファイルでは
+        拿它去开 .pmx/.vmd 会被 MMD 以「このファイルはPolygon Movie Maker用ファイルでは
         ありません」拒掉（另一个 ticket 实测），而且弹出来的框会挡住后面的每一步。
         这里先判一次扩展名，把那条弯路堵在本地。载入模型/动作走 drop()。
         """

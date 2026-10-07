@@ -33,7 +33,7 @@
   形态权重 0；`ik_tracks` 按每份实情 on / off / untouched）。
 * `docs/mmd-oracle-refresh.md`（对外采集指南）：新增 §3「分析时必须遵守的三条」，配置样例加 `switches`，
   采集步骤加「0 相机键 + reset 物理 → 播到第 0 帧」，产物说明补 `/1` 与 `/2`，故障表补 5 行。
-* `assets/oracle/README.md`：使用须知里新增「★★ 分析时必须遵守的三条（票 27）★★」与「provenance 的两代形状」。
+* `assets/oracle/README.md`：使用须知里新增「分析时必须遵守的三条（票 27）」与「provenance 的两代形状」。
 
 ## provenance 新增字段（样例）
 
@@ -112,8 +112,8 @@
   绿点：`test_27`(14) / `test_09_oracle`(14) / `test_09_oracle_vertices`(7) / `test_13`(7) / `test_19`(7) 全绿。
 * ~~（**方法错，已作废，见下一条**）~~ 全量测试：本 worktree 没有 `build/` 产物，借用 integration worktree 的 exe
   （它比本分支点新）⇒ 414 个用例 6 个失败，全部是「exe / 构建产物与环境」类，与本票改的文件**无交集**。
-  ★ tech lead 指出：借别人的 exe 正是**陈旧守卫**要防的事（拿新 exe 跑本树的断言 ⇒ `test_04` 的三条蒙皮用例
-  被误当成失败）—— 所以这一条的**数字与做法都不采纳**，以下一条为准。 ★
+  tech lead 指出：借别人的 exe 正是**陈旧守卫**要防的事（拿新 exe 跑本树的断言 ⇒ `test_04` 的三条蒙皮用例
+  被误当成失败）—— 所以这一条的**数字与做法都不采纳**，以下一条为准。 
 * 2026-09-28（**rebase + 本树构建 + 本树全量** —— tech lead 要求的正确做法）：
   `git rebase impl/cli-bake-pipeline` ⇒ **无冲突**（集成侧只在 `docs/mmd-oracle-refresh.md` 的 §0 加了一段
   相机纪律，与本票 §3.4/故障表不同位置，自动合并）⇒ 本票三个提交 rebase 后为 **`d67a614` / `5ac9de6` /

@@ -25,7 +25,7 @@ struct EditOutcome {
     std::string note;
 };
 
-// ★ 唯一的编辑核心 ★（execute 与 invoke 都只调它，没有第二条写路径）
+// 唯一的编辑核心 （execute 与 invoke 都只调它，没有第二条写路径）
 EditOutcome apply_bone_key_edit(InteractionContext& ctx, BoneKeyEditKind kind, const BoneKeyEdit& edit);
 
 EditOutcome apply_bone_key_restore(InteractionContext& ctx, const BoneKeyRestore& restore);

@@ -3,7 +3,7 @@
 **What to build:** 把 ADR-0007 预留的那个槽位填上：让 **GUI 能在内存里驱动算子**编辑动作，
 而算子的 `execute`（无头/CLI）与 `invoke`（交互会话）**共用同一份核心实现**。
 
-**Status:** ready-for-agent（★ **先报设计，后动手** ★）
+**Status:** ready-for-agent（**先报设计，后动手** ）
 
 **发现于**：票 16。它的票面第 4 条「拖拽结果通过算子写回」在当前代码上**无路可走**，证据：
 * `src/operators/registry.h:38` `struct InteractionContext;` —— **只有前向声明**；
@@ -18,7 +18,7 @@
 
 **Blocked by:** None（但它是票 17/18/19 的前置）
 
-## ★ 第一步（硬要求）：先把设计报 tech lead，再动手 ★
+## 第一步（硬要求）：先把设计报 tech lead，再动手 
 用 `send_message` 给父 agent 一份**短信**（不写代码）：
 1. `InteractionContext` 的字段与所有权（谁拥有 Scene/Motion？会话期谁持有它？选择状态放哪？）；
 2. 编辑算子的 **API 面**：名字、参数、语义（含"插入或替换 (帧,骨) 的键，其余键/轨道/记录序原样"）；
@@ -302,7 +302,7 @@ tech lead 2026-09-29 明确裁决**接受**，并否决了两条备选：(a) 把
 |---|---|---|---|---|
 | 01 | 写侧 Anchored 支退回按轨道分组 | 记录脚本（整文件逐字节） | `FAILED (failures=4)`：`test_insert_keeps_the_flat_record_order…` / `test_insert_slot_is_after…(61)` / `test_insert_then_delete_gives_the_real_source_back` / `test_replace_keeps_a_non_canonical_block…` | `Ran 10 tests … OK` |
 | 02 | 替换时清掉 `raw_interpolation` | 「原字节原样带走」 | `FAILED (failures=1)`：`test_replace_keeps_a_non_canonical_block_of_the_edited_record` | `OK` |
-| 03 | invoke 改 `models[0]`（换一个来源） | execute == invoke 逐位相同 | `[FAIL] ★ execute's bytes == invoke's session bytes (byte for byte) (left=569 bytes, right=680 bytes, first difference at byte 50)`、`[FAIL] the record says model=1 inserted changed file_record=-1` | `OK` |
+| 03 | invoke 改 `models[0]`（换一个来源） | execute == invoke 逐位相同 | `[FAIL] execute's bytes == invoke's session bytes (byte for byte) (left=569 bytes, right=680 bytes, first difference at byte 50)`、`[FAIL] the record says model=1 inserted changed file_record=-1` | `OK` |
 | 04 | 插入 = 整段重写（按帧号重排整段） | 未触碰的帧逐位不变 | `FAILED (failures=3)`：`扁平记录顺序被重排…`（整文件字节不等） | `OK` |
 | 05 | 未知骨静默跳过 | 点名拒绝 | `AssertionError: 0 != 1 : set-unknown-bone：rc 不对（0）` | `OK` |
 | （数字按政策移除） | 同一锚组内按帧号**降序**喂入 | 锚规则的组内顺序 | `[FAIL] the two inserted records sit in FRAME order (15 at position 2, 20 at position 1; whole track: 0 20 15 30)`；那份第三方动作见证：`(10 at position 2, 15 at position 1; whole track: 0 15 10 20 …)` | `OK` |
@@ -311,7 +311,7 @@ tech lead 2026-09-29 明确裁决**接受**，并否决了两条备选：(a) 把
 | 09 | 核心改的是**副本**（第二份场景） | 宿主的会话真的被改了 | `FAILED (failures=2)`（会话字节 != execute 字节） | `OK` |
 | 10 | 先写产物再判定 | 「被拒绝的运行不留产物」 | `FAILED (failures=8)`：8 条拒绝用例全部报「留下了产物」 | `OK` |
 
-★ #6 是锚规则**唯一**的牙口（#1/#4 只判「顺序对不对」，不判「同一组内的先后」）；
+#6 是锚规则**唯一**的牙口（#1/#4 只判「顺序对不对」，不判「同一组内的先后」）；
 #2（动字节）与 #1（动顺序）是两个不同的失败模式 ✓；#5（静默跳过）与 #8（拆自检）各是一条独立的路。
 
 **教训一条（反证纪律）**：#6 的第一次实现判的是「整条轨按帧号升序」——**判错了东西**：
@@ -404,7 +404,7 @@ motion_set_key / motion_delete_key 报告里的 `kind`（changed/added/deleted�
 在同一根骨同一帧上写**同一个值**（A）与写**另一个值**（A2）**都**打 `kind=changed`
 （判定源是 `record.inserted == false`，`src/eval/motion_edit_operator.cpp:234/361/384/409`）。
 ⇒ **断言不许读 `kind`，必须比字节/sha256**。
-★ 这与 dump 里那个**恒为 null 的顶层 `start`** 是同一类疮：**名字承诺了一件它并不判的事**。
+这与 dump 里那个**恒为 null 的顶层 `start`** 是同一类疮：**名字承诺了一件它并不判的事**。
 **谁下次动这个报告格式，谁就把它变明确**（改名，或另加一个 value_changed）—— **本轮谁都不许顺手改**（接口稳定性优先）。
 
 ## 同一次记账：`abcd日本語ですテスト` 是长骨名测试骨（CP932 18 字节 > VMD 名字段 15 字节）
@@ -415,11 +415,11 @@ motion_set_key / motion_delete_key 报告里的 `kind`（changed/added/deleted�
 
 ## 票 56c：值的类别化 + 判据重跑（本轮，追加）
 
-★ 本票面里那份**被移除的第三方见证**的读数（体量 / 样本数 / 结构统计 / 它的摘要）已按同一口径换成
+本票面里那份**被移除的第三方见证**的读数（体量 / 样本数 / 结构统计 / 它的摘要）已按同一口径换成
 **类别占位符**（`（体积数字按政策移除）` / `（数量按政策移除）` / `（摘要值按政策移除）` / `（数字按政策移除）`），
 **结论与关系一个字没改**。被移除的见证不在树里，所以本节原引的原始输出里那些数字**不可再生**。
 
-★ 证据没有消失：同一条判据改在**库内**样机上复跑，下面贴的是**本轮的新原始输出**（类别版）★
+证据没有消失：同一条判据改在**库内**样机上复跑，下面贴的是**本轮的新原始输出**（类别版）
 
 `test_32_motion_edit` 本机复跑：`Ran 24 tests` / `OK` / `[SKIP-CENSUS] 0 条`
 （形状不变的证据现在是"库内样机的产物/日志逐字节相同"，不再引被移除见证的体量与键数）。

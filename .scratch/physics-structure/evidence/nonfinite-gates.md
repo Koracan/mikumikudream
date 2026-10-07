@@ -56,7 +56,7 @@
     f0 bones[2] = [7.56990812e-06, 0.200000018, 1.91623312e-05, -5.37174526e-13, 7.14530934e-11,
                    -1.86022971e-05, 1, True]
 
-★ 红臂那个读数是 `0` 而不是 `nan`，**因为 JSON 打印器把非有限值印成 0**
+红臂那个读数是 `0` 而不是 `nan`，**因为 JSON 打印器把非有限值印成 0**
 （`src/io/json_writer.cpp` 的 `json::number`：`if (!std::isfinite(value)) return "0";`）。这条是
 本票最值得记住的一件事：**任何 JSON 产物里都扫不到 nan/inf**，非有限值在那一端会变成一个看起来
 正常的 0 —— 所以「产物里扫不到 nan/inf」这句话对 JSON 是恒真的、没有分辨力，判据必须落在
@@ -137,7 +137,7 @@
     VMD keys with non-finite floats: []
     truth.jsonl has literal nan/inf: False  (1084 字节)
 
-★ 两个读数要一起看：非有限值在**二进制 VMD 的浮点字节**里是真的（4 个键），而在 `--ground-truth`
+两个读数要一起看：非有限值在**二进制 VMD 的浮点字节**里是真的（4 个键），而在 `--ground-truth`
 的 JSON 里**一个 nan 都扫不到** —— `json::number` 把它印成了 0。同一份动作，干净那一跑的 jsonl 是
 1084 字节、红臂那一跑是 723 字节：被洗成 0 的数印出来更短。所以「产物里扫描不到 nan/inf」这条
 判据对 JSON 是恒真的、**没有分辨力**；有分辨力的是：① 二进制产物里的浮点（结构化判）、
@@ -198,7 +198,7 @@ a 是 NaN 时返回 **b**，于是一个已经出现的非有限值会被**下�
     改动后（.dsh/wt/t14/build/mmdm.exe）：
       settling ... dynamic bodies=2 max |linear velocity|=346.288666 max |angular velocity|=1.15606654e-05 max per-step displacement=nan
 
-★ 同一个数在两个二进制上分别是「一个看起来正常的有限数」与「nan」：改动前那一格与**完全干净**的
+同一个数在两个二进制上分别是「一个看起来正常的有限数」与「nan」：改动前那一格与**完全干净**的
 两实例跑（0.21744813）逐位相同 —— 一个非有限的刚体在读数里**一点痕迹都没有**。
 （两跑都是 rc=1：探针自己那条「body position 必须有限」的检查先拒了这一跑；settling 那一行照样
 印在 log 里，因为它是在拒绝之前算出来的。）

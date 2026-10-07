@@ -7,7 +7,7 @@
 ## 坑 1（**清场必踩**）：`tests/test_ground_truth_location.py:190-207` `RequiredTruthFilesTest`
 
 它的 marker 现在是"**祖先里有一个 `.dsh`**"⇒ 一旦"**删 `.dsh/ground` 但留 `.dsh/`**"（miku / Qt / vendor 还在，这是**常态**）就**变红**，看到的人会以为清场弄坏了东西。
-★ 改成判"**真值现场本身在不在**（或 `$MMDM_GROUND_DIR` 是否显式给出）**" ★，并**保留**：`$MMDM_GROUND_DIR` 显式指向**空目录** ⇒ 仍**红**（那是"环境坏了"档，不许退化成 skip）。
+改成判"**真值现场本身在不在**（或 `$MMDM_GROUND_DIR` 是否显式给出）**" ，并**保留**：`$MMDM_GROUND_DIR` 显式指向**空目录** ⇒ 仍**红**（那是"环境坏了"档，不许退化成 skip）。
 
 ## 坑 2（违反 `AGENTS.md` ②）：`tests/test_06_bake.py:590-591` 有一条**不带候选**的 skip
 

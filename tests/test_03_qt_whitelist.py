@@ -47,7 +47,7 @@ class TheWhitelistIsCrossCheckedTest(unittest.TestCase):
         self.assertIn("Qt6Bogus.dll", blob)
 
     def test_a_really_used_dll_dropped_from_the_whitelist_is_red(self):
-        """★ 票 15 改过这一条 ★ 弹掉一个**真被用到**的 Qt 运行库 ⇒ 交叉核对必须红并点名它。
+        """票 15 改过这一条 弹掉一个**真被用到**的 Qt 运行库 ⇒ 交叉核对必须红并点名它。
 
         为什么不再拿 dxcompiler.dll 做这一条的反证（票 06 那条臂就是这么写的）：那个候选**不是**
         我们 pin 的那一份 Qt 带出来的 —— 本机实测 $QT/bin 里没有它，它是 windeployqt 从 PATH 上**别的**
@@ -76,7 +76,7 @@ class TheWhitelistIsCrossCheckedTest(unittest.TestCase):
         self.assertEqual(rc, 0, "it must turn green again after the restore:\n%s" % "\n".join(lines))
 
     def test_the_candidates_do_not_depend_on_the_machine_path(self):
-        """★ 票 15 登记的常规读数 ★「PATH 里没有 Qt」时，那条臂必须仍然绿。
+        """票 15 登记的常规读数 「PATH 里没有 Qt」时，那条臂必须仍然绿。
 
         windeployqt 靠 PATH 解析依赖，而它的候选清单会随 PATH 变（本机实测 13 / 14 / 15 三种）——
         所以这一条在**净化环境**（PATH 只有 Windows 那两个目录）里跑一遍：它必须与在真实环境里

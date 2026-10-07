@@ -1,4 +1,4 @@
-# 55b: ★ 把票 51 最后 8 个模块从被清除的第三方资产上摘下来（用票 55a 造好的库内样机）★
+# 55b: 把票 51 最后 8 个模块从被清除的第三方资产上摘下来（用票 55a 造好的库内样机）
 
 **Status:** done（票 55 的**下半**；上半 = 票 55a 的三份新样机 + 结构判据 + 反证 + 真构建）
 
@@ -18,12 +18,12 @@
 
 * 拥有：`tests/**` 的这 8 个模块（+ 必须跟着动的最小面）、`assets/fixtures/shrinkable-tail.vmd`（**新样机**，见下）、
   `src/fixtures/**` 的生成器侧、票面。
-* ★ **绝对不许改共享的 `<主检出>/.dsh/ground/`** ★ —— 本票**一次都没写**（缺席模拟整场在**仓库外的副本**上做）。
-* ★ 不许为绿放宽任何阈值 ★；只允许改**锚点数值**，且逐条 旧 → 新 + 为什么 + 新资产上的实测值（见 §C）。
-* ★ 本支碰 @src/** ⇒ 已在本树**真构建** ★（`tools\build.bat` + 显式 `MMDM_QT_ROOT`），全程**没用**
+* **绝对不许改共享的 `<主检出>/.dsh/ground/`** —— 本票**一次都没写**（缺席模拟整场在**仓库外的副本**上做）。
+* 不许为绿放宽任何阈值 ；只允许改**锚点数值**，且逐条 旧 → 新 + 为什么 + 新资产上的实测值（见 §C）。
+* 本支碰 @src/** ⇒ 已在本树**真构建** （`tools\build.bat` + 显式 `MMDM_QT_ROOT`），全程**没用**
   `--allow-stale-binary`、**没有**刷 mtime。
 * 没有 merge / push；全量由 tech lead 跑。
-* ★ 本轮新加一份样机 `assets/fixtures/shrinkable-tail.vmd` ★ —— tech lead 裁决 (A)：`content-rich.vmd` 的
+* 本轮新加一份样机 `assets/fixtures/shrinkable-tail.vmd` —— tech lead 裁决 (A)：`content-rich.vmd` 的
   IK 关关键在**末帧 620**，而 `true_max_key_frame()` 把 IK 段算进去 ⇒ 在 content-rich 上"删掉末帧骨键 ⇒ 活范围缩小"
   **构造不出来**（实测：`end_frame 620 live 620 edit_records_after 12`）。裁决 (A) 的 7 条要求逐条见 §B。
 
@@ -40,7 +40,7 @@
 | `tests/test_fixture_channel_discipline.py` | +18/−4：新增记录数读出器 `vmd_model_key_counts()`（原判据用 `read_vmd_names`，它对非法 CP932 名字段会抛 `UnicodeDecodeError`） |
 | `tests/test_17_undo.py` `test_18_keyframing_loop.py` `test_20_project_file.py` `test_32_motion_edit.py` `test_33_write_back.py` `test_35_inserted_curve_rule.py` `test_36_session_honesty.py` `test_37_refuse_ik_solved_keys.py` | 8 个模块改读库内字节 + 锚点重标定（§B/§C） |
 
-★ **没碰** ★：`.dsh/ground/**`（一次都没写）、`docs/**`、`AGENTS.md`、`tests/run_all.py` 与
+**没碰**：`.dsh/ground/**`（一次都没写）、`docs/**`、`AGENTS.md`、`tests/run_all.py` 与
 `tests/ground_truth.py` 的既有红/skip 判定、`tests/test_55_fixture_shape.py` 的**既有**断言、
 别人的票面。
 
@@ -58,7 +58,7 @@
 
 ## §C 锚点 旧 → 新（逐条：为什么 + 新资产上的实测值）
 
-★ 通用理由 ★：源动作从**被清除的第三方副本**换成**随仓库走的入库样机**（`assets/fixtures/content-rich.{pmx,vmd}`
+通用理由 ：源动作从**被清除的第三方副本**换成**随仓库走的入库样机**（`assets/fixtures/content-rich.{pmx,vmd}`
 与 `assets/fixtures/shrinkable-tail.vmd`）。所有数字都是在新资产字节上**实测**的（下面每条的"实测值"）。
 
 ### C-0 两个新"源动作"的实测形状（后面每条的实测值都出自它们）
@@ -164,9 +164,9 @@
 | 日志那一行 | `timeline_end 518 -> 515` | `timeline_end 620 -> 615` | 实测（实现自己打的） |
 | `edit_records_after` | 2 | **2（未改）** | 实测：注入走唯一的写回缝，会话的编辑记录 +2 |
 
-## §D ★ 主判据 ★ 第三方副本缺席 ⇒ 8 个模块 + 相关模块全绿、`[SKIP-CENSUS]` 0 条
+## §D 主判据 第三方副本缺席 ⇒ 8 个模块 + 相关模块全绿、`[SKIP-CENSUS]` 0 条
 
-★ **没有**动共享的 `<主检出>/.dsh/ground/` ★：整场模拟在**仓库外的副本树** `D:\Koracan\source\cpp\mmdm-absent-t55b`
+**没有**动共享的 `<主检出>/.dsh/ground/` ：整场模拟在**仓库外的副本树** `D:\Koracan\source\cpp\mmdm-absent-t55b`
 上做（`cp -rp` 整份检出 + 现场；副本里 `.git` 不存在 ⇒ 定位器的"主检出"那条候选不可用，`tools/dsh_root.py` 自己打印
 `fatal: not a git repository` —— 也就是说副本**只能**靠自己的 `.dsh/`）。
 
@@ -225,7 +225,7 @@ FAILED (errors=1)
 rc=1
 ```
 
-★ 三个要点 ★：① 是**红**不是 skip（现场在而文件缺 = 环境坏了，历史上这里曾经静默 skip ⇒ "看起来绿"）；
+三个要点 ：① 是**红**不是 skip（现场在而文件缺 = 环境坏了，历史上这里曾经静默 skip ⇒ "看起来绿"）；
 ② 点名里带**全部候选**和补齐办法（"响亮"）；③ 把那一行改回去之后**同一个副本**立刻回到
 `Ran 8 tests … OK … 0 条 … rc=0`（绿 ↔ 红 由**那一行**决定 ⇒ 会动）。
 
@@ -236,7 +236,7 @@ rc=1
 
 | 模块 | 红在哪（逐字） |
 |---|---|
-| `test_55_fixture_shape.py` | `shrinkable-tail.vmd 的 IK 开关键不是 0 关 / 300 开 / 610 关…` + ★ `shrinkable-tail.vmd 的活范围收不小（删掉末帧骨键前后都是 620）—— 末帧上还有别的段的键在钉着它` ★（3 例红，rc=1） |
+| `test_55_fixture_shape.py` | `shrinkable-tail.vmd 的 IK 开关键不是 0 关 / 300 开 / 610 关…` + `shrinkable-tail.vmd 的活范围收不小（删掉末帧骨键前后都是 620）—— 末帧上还有别的段的键在钉着它` （3 例红，rc=1） |
 | `test_33_write_back.py` | `AssertionError: 620 != 615`（重算后的末帧）、`'motion_edit.stale_max_frame' not found in ''`（4 例红，rc=1） |
 | `test_36_session_honesty.py` | `AssertionError: 0 != 1 : 注入让活范围缩到 615，播放还必须点名拒绝第 616 帧` 与 `620 != 615`（3 例红，rc=1） |
 
@@ -262,17 +262,17 @@ rc=1
 
 | 哪一档 | 票 51 之后 | 本票之后 |
 |---|---|---|
-| `test_20` 的**形态段**字节级往返 | （数量按政策移除）条形态键 ⇒ 覆盖同样多的行 | **1 条**（新样机只放 1 条形态键）—— ★ **变瘦** ★；要恢复需要一份"100+ 形态键"的样机（本票没做，登记在此） |
+| `test_20` 的**形态段**字节级往返 | （数量按政策移除）条形态键 ⇒ 覆盖同样多的行 | **1 条**（新样机只放 1 条形态键）—— **变瘦**；要恢复需要一份"100+ 形态键"的样机（本票没做，登记在此） |
 | `test_20` 的非规范块 / 非法名字段 | （两个计数按政策移除）条 | **99 / 2 条**（判据是"逐条集合相等"，不是"≥N" ⇒ 仍逐条对账；99 > 90、2 = 2） |
 | `test_32` 的交错规模 | （三个计数按政策移除） | **119 / 12 / 85** —— 判据只用"段数 > 轨数"与"插入槽位在源记录之后"这类**关系**，所以判据没变瘦，但"扫过的字节"少了很多 |
 | `test_32` 载体自检行 | `那份第三方动作见证` + `那份第三方烘焙见证` 两行 | **（数量按政策移除）**（两份第三方副本 → 一份入库样机）—— 覆盖变瘦，登记在此 |
-| `test_33` 的"新末帧必须等于形态段最高帧" | 旧资产上成立（515 = 形态键的帧） | **成立且现在是本样机特意撑起来的**（615 = 形态键的帧）—— ★ **覆盖恢复** ★（如果只用 content-rich，这条会因 0 形态键而写不出来 ⇒ 这正是要新样机的原因） |
+| `test_33` 的"新末帧必须等于形态段最高帧" | 旧资产上成立（515 = 形态键的帧） | **成立且现在是本样机特意撑起来的**（615 = 形态键的帧）—— **覆盖恢复** （如果只用 content-rich，这条会因 0 形态键而写不出来 ⇒ 这正是要新样机的原因） |
 | `test_17` 的"删掉末帧的键 ⇒ 范围长回去" | （帧号按政策移除）→（帧号按政策移除） | **620 → 615**（同样成立；`pick_delete_target` 的靶子换成 頭@620，差 106 > 50 ⇒ 判据不空转） |
-| `test_20`/§C-3 的独立解析器 IK 段 | **没被真的跑过**（旧资产 0 条 IK 键，`offset == len(data)` 碰巧过） | **真的跑了**（3 条 IK 键，步长修对 ⇒ 自校验生效）—— ★ **覆盖恢复（收紧）** ★ |
+| `test_20`/§C-3 的独立解析器 IK 段 | **没被真的跑过**（旧资产 0 条 IK 键，`offset == len(data)` 碰巧过） | **真的跑了**（3 条 IK 键，步长修对 ⇒ 自校验生效）—— **覆盖恢复（收紧）** |
 
 ## §H 纪律自查
 
-* ★ 共享 `.dsh/ground/`：一次都没写 ★（本票所有"缺席模拟"与"改字节"都发生在仓库外的副本树 `D:\Koracan\source\cpp\mmdm-absent-t55b`）。
+* 共享 `.dsh/ground/`：一次都没写 （本票所有"缺席模拟"与"改字节"都发生在仓库外的副本树 `D:\Koracan\source\cpp\mmdm-absent-t55b`）。
 * `tests/test_55_fixture_shape.py`：既有断言一个字没动（diff 只有 `+`）；`assets/fixtures/content-rich.*` 字节未动。
 * 碰了 @src/** ⇒ 本树**真构建**（`tools\build.bat`，`MMDM_QT_ROOT` 显式给出），全程**没用** `--allow-stale-binary`、
   **没有**碰 mtime。
@@ -285,19 +285,19 @@ rc=1
 **分支 / 工作树**：`impl/repoint-the-last-eight`，worktree `.dsh/wt/t55b`（基线 `658c1e7` = master）。
 **代码 sha**：`69369c7`（上面 §A..§H 的正文就是这个 sha 的内容）；本 Comments 段落在它之后的第二个 commit 上。
 
-**做到哪一步**：★ 收口 ★ —— 8 个模块全绿（本树 141 例 + 相关 3 个模块 54 例 + 冻结线 3 个模块 30 例）、
+**做到哪一步**：收口 —— 8 个模块全绿（本树 141 例 + 相关 3 个模块 54 例 + 冻结线 3 个模块 30 例）、
 仓库外缺席副本上 224 例全绿 `[SKIP-CENSUS] 0 条`、两条会动的反证都拿到红的原始输出、本树真构建、
 共享 `.dsh/ground/` 一次都没写。
 
 ### 本轮真正"发现"的三件事（都不是判据放宽）
 
-1. ★ **`content-rich.vmd` 表达不了"活范围可收缩"** ★：实测 `MMDM_TIMELINE_SHRINK_LAST_FRAME=1` 在它上面
+1. **`content-rich.vmd` 表达不了"活范围可收缩"**：实测 `MMDM_TIMELINE_SHRINK_LAST_FRAME=1` 在它上面
    给 `end_frame 620 live 620 edit_records_after 12`（IK 的关关键在末帧上 ⇒ 派生量被钉住）。
    这是本轮唯一的**阻塞**，按 tech lead 裁决 (A) 新加一份样机解决（逐条落地见 §B）。
-2. ★ **`test_20_project_file.py` 的独立解析器里有一个从未被执行过的自校验** ★：IK 段按 6 字节/链节走
+2. **`test_20_project_file.py` 的独立解析器里有一个从未被执行过的自校验**：IK 段按 6 字节/链节走
    （真布局 21），旧资产一条 IK 键都没有 ⇒ `offset == len(data)` 一直"碰巧"过。换成带 IK 段的样机后它当场红。
    修的是解析器（§C-3）—— 判据本体没动，自校验从"碰巧"变成"真切"。
-3. ★ **`test_fixture_channel_discipline` 的名字读出器对非法 CP932 名字段会抛** ★：新样机故意带两条非法名字段
+3. **`test_fixture_channel_discipline` 的名字读出器对非法 CP932 名字段会抛**：新样机故意带两条非法名字段
    ⇒ 那条既有判据改用**记录数**（`vmd_model_key_counts`），不再读名字。判据方向没变（骨/形态键不许与相机键同文件）。
 
 ### 缺席模拟的现场（仓库外副本 `D:\Koracan\source\cpp\mmdm-absent-t55b`）
@@ -314,9 +314,9 @@ $ sha256sum <副本>/build/mmdm.exe <t55b>/build/mmdm.exe
 ac3d35f8c5268d3561e45ca30db7545f63ae3cc7bf7c265420486c2ef37a32b7   （两份完全相同）
 ```
 
-★ 副本里的 `mmdm.exe` / `mmdm_gui.exe` 与本树真构建出来的那份**逐字节相同**，而且副本带
+副本里的 `mmdm.exe` / `mmdm_gui.exe` 与本树真构建出来的那份**逐字节相同**，而且副本带
 `.ninja_deps` / `.ninja_log` ⇒ 陈旧守卫**自然通过**（本轮**一次都没有**用 `--allow-stale-binary`，
-也**没有**碰 mtime）。★
+也**没有**碰 mtime）。
 
 ### 两条反证的原始输出（逐字）
 

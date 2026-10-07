@@ -13,4 +13,4 @@
 2. 集成接缝 —— 覆盖"谁驱动步进器、参数在几处拼装、缓存失效、预览 vs 烘焙、GUI 耦合、线程与生命周期、序列化"。
 3. 测试围栏 —— 覆盖"今天断言了哪些不变量、哪些路径完全没围栏、字节网 vs 形状网、运行成本与档位、样机 provenance、缺失资产策略"。
 
-**我独立复验过的**：子步默认值分歧（见 `substeps-default-divergence.md`，★实测）、profile 身份漂移（见 `profile-identity-hole.md`，★端到端复现）、以及 `bake` 用 `profile.substeps` 而 `dump_bones` 用 1 这两行代码本身。
+**我独立复验过的**：子步默认值分歧（见 `substeps-default-divergence.md`，实测）、profile 身份漂移（见 `profile-identity-hole.md`，端到端复现）、以及 `bake` 用 `profile.substeps` 而 `dump_bones` 用 1 这两行代码本身。

@@ -220,7 +220,7 @@ same data: True
    `camera_dump --aspect` 在同帧同 aspect 上**逐位相同**。
 
 
-**⑦ 两张截图（★给眼睛用的，都不是验收）**
+**⑦ 两张截图（给眼睛用的，都不是验收）**
 
 * `tools\gui_screenshot.bat`（offscreen，票 28 的接口）：`build\screenshots\mmdm_gui.png`
   尺寸 1280x800 bytes=27209 sha256=`8c095818463822cdff0bde7e42a1f7ec38d86269cca74d50beaa26b0f06a7cd4`

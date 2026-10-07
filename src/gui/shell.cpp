@@ -403,7 +403,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         export_feedback_.mode = export_progress_mode_;
     }
     session_.set_event_loop_pump([]() {
-        //   ★ 为什么不直接 processEvents(AllEvents, 5ms)：实测它**不保证**等满 —— 无事件可处理时它
+        //   为什么不直接 processEvents(AllEvents, 5ms)：实测它**不保证**等满 —— 无事件可处理时它
         QEventLoop loop;
         QTimer::singleShot(kExportPumpMillis, &loop, &QEventLoop::quit);
         loop.exec();

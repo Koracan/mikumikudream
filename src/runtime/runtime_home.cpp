@@ -135,7 +135,7 @@ const char* const kPortablePythonDirName = "python";
 std::string baked_python_home() {
     // 环境变量优先于编译期常量（改前 src/cli/embedded_python.cpp 就是这么做的，行为不变）：
     // 开发机上 `set MMDM_PYTHON_HOME=<另一个前缀>` 仍然能盖掉烘进去的那一条。
-    // ★ 它**不是**便携包的路 ★：包走的是 exe 旁的 python/（见 resolve_python_runtime），
+    // 它**不是**便携包的路 ：包走的是 exe 旁的 python/（见 resolve_python_runtime），
     // 不会要求在目标机器上设任何环境变量。
     if (const char* env = std::getenv("MMDM_PYTHON_HOME"); env != nullptr && *env != 0) return std::string(env);
 #ifdef MMDM_PYTHON_HOME

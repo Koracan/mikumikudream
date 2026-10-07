@@ -411,7 +411,7 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
                                      % (tier, name, self.members[tier], problems))
 
     def test_a_member_is_word_for_word_wherever_any_entry_declares_it(self):
-        #   ★ 本族那条正面读数：**任何一个**声明了组内成员的入口（含只接了一项的那一族），都必须把
+        #   本族那条正面读数：**任何一个**声明了组内成员的入口（含只接了一项的那一族），都必须把
         #   那一项渲染成同一行 —— 写法、状态、帮助句三个字段逐字相同。豁免的是「整层」，不是那句话。
         declaring = sorted(name for name, params in self.by_name.items()
                            if not set(params).isdisjoint(self.every_member()))
@@ -637,7 +637,7 @@ class TheEntriesRefuseWhatTheyDoNotDeclareTest(unittest.TestCase):
                      if any(param in every for param in params)]
 
     def test_a_parameter_of_another_entry_is_refused_with_its_name(self):
-        #   ★ 本族的那条反证：给数据路径入口喂一个只属于真窗口入口的参数（--shot）。
+        #   本族的那条反证：给数据路径入口喂一个只属于真窗口入口的参数（--shot）。
         product = os.path.join(TMP, "refused.json")
         png = os.path.join(TMP, "refused.png")
         for path in (product, png):

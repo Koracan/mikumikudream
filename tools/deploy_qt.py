@@ -221,7 +221,7 @@ def crosscheck(qt_root, exe, base=None):
     listed_set = set(listed)
     wanted = set(whitelist_paths())
     extra = {name for name in wanted if name in common.QT_EXTRA}
-    # ★ 早退条件里必须**扣掉** QT_EXTRA ★ 实测：不扣的话 qoffscreen（有理由的那一条）
+    # 早退条件里必须**扣掉** QT_EXTRA 实测：不扣的话 qoffscreen（有理由的那一条）
     # 会让 missing_in_list 非空 ⇒ 返回 rc=2 却一行 [FAIL] 都没有 —— 最难查的那种红。
     missing_in_list = sorted((wanted - listed_set) - extra)
     unaccounted = []

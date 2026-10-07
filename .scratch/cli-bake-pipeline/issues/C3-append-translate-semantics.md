@@ -42,7 +42,7 @@
 * 也就是说：这条缺口**不用等 MMD 也能看见**（我们与 saba 不一致），
   MMD 的真值是用来裁决"谁对"的（plan §17：逐帧稠密键上 saba 仍是有效 oracle）。
 
-## 2. 新资产（★ 资源已就绪）
+## 2. 新资产（资源已就绪）
 
 | 文件 | 形状 | 判什么 |
 |---|---|---|
@@ -86,14 +86,14 @@ mmdm dump_bones --model assets/fixtures/append-translate.pmx --motion assets/fix
 4. 若结论是"我们错了"：改的只有 `apply_append` 的平移源一处，且要**保住既有契约**
    （`ap.local`、付与親自己也在吃付与时的链式行为、骨骼形态带来的位移也不能丢）。
    改完必须用**同一份真值**复量一次，并检查有没有别的票的判据跟着动（`append-chain.pmx` 上的用例）。
-5. ★ **与 ADR-0004 的联动**：bake 对受付与影响的骨骼写的是**逆变换后的局部值**
+5. **与 ADR-0004 的联动**：bake 对受付与影响的骨骼写的是**逆变换后的局部值**
    （`docs/adr/0004-bake-collapses-to-pure-fk.md`）。逆变换要减掉的东西**取决于付与的源**：
    若源是动画平移，逆变换必须把动画平移一起减掉；若源只是形态位移，就不该减。
    ⇒ 这条语义定下来之前，bake 的付与逆变换**不能算已验证**。请把本票的结论回写进 ADR-0004。
 
 ## 5. 未证项（必须记账）
 
-* ★ **`append-translate.pmx` 未经真实 MMD 载入验证**（我们这一侧只有独立解析器 + 自己的读侧都接受；
+* **`append-translate.pmx` 未经真实 MMD 载入验证**（我们这一侧只有独立解析器 + 自己的读侧都接受；
   "多个独立实现都接受 ≠ 目标实现接受"，plan §20）。采集前**必须**先在真实 MMD 里载入一次
   （`.dsh/ground/collect/README.md` §1）。
 * 我们与 saba 的差异是**读代码**得到的（`skeleton_evaluator.cpp:291-299` vs `PMXModel.cpp:1366-1381`），
@@ -212,7 +212,7 @@ bake 自己的自洽环也 8 次迭代都停在 `max |dpos| = 1.005e+01`。
 * **形态位移与动画平移相加这一条没有真值**：样机的 `付与親` 全程没有骨骼形态平移（morph 权重 0）。
   我按「源 = 付与親的局部平移相对静置的变化量」把两者相加（保住 §4.4 的「形态位移也不能丢」），
   但 **MMD 是否也相加未被真值判定**。
-* ★ **票面 / plan 里「saba 的口径对」这句措辞不准确（读代码得出，未跑 saba harness）**：
+* **票面 / plan 里「saba 的口径对」这句措辞不准确（读代码得出，未跑 saba harness）**：
   saba 的 `PMXNode::UpdateAppendTransform` 取 `m_appendNode->GetTranslate() - GetInitialTranslate()`，
   而 saba 的 `GetTranslate()` 返回 `m_translate` —— VMD 动画写的是**另一个字段** `m_animTranslate`
   （`MMDNode.h:39/48`、`VMDAnimation.cpp:121/164/171`），只有骨骼形态才写 `m_translate`

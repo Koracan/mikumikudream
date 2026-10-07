@@ -83,7 +83,7 @@ function(mmdm_apply_baked_python_home target)
   endif()
   file(TO_CMAKE_PATH "${_mmdm_py_root}" _mmdm_py_root)
   if(MMDM_PORTABLE_BUILD)
-    # ★ 发布构建：一个构建机的绝对路径都不许留 ★ 见文件头 option() 上面那一段。
+    # 发布构建：一个构建机的绝对路径都不许留 见文件头 option() 上面那一段。
     mmdm_python_pin_abi(_mmdm_py_abi)
     if(NOT _mmdm_py_abi)
       message(FATAL_ERROR

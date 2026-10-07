@@ -82,7 +82,7 @@ RC=0
 * 新 `docs/adr/0020-the-default-tier-is-the-fast-one.md`（决策：默认档是快档、全量档必须显式声明；档是收集层属性；快档自报射程；名单住代码里带判据；结果落盘；并行不改结论），`docs/adr/summary.md` 加一行 ✓。**流水数字没有进 docs**。
 * `docs/agents/test-disciplines.md` 新增 §4「测试入口有两条档（ADR-0020）」：日常 = 快档；发布 / 收尾 = 全量档 **且回报里必须贴一次本次全量档的结果文件路径**；并写明「不进快档是集合属性、不是 skip」；skip 那一节改成新契约（逐条理由在结果文件里）。
 * `docs/build/qt-gui.md` 构建段那行 `cmd //c "tools\test.bat"  rem build.bat + 全量测试` 改成两条命令（默认快档 / `--tier full`），并加一条「档是集合属性、发布与收尾要跑全量档」的说明。
-* ★ **如实记：这两处动了 `docs/**`**（本轮的纪律是「docs 只许动新 ADR 与 summary.md」）。理由：本票的验收逐条要求改这两处，而且它们与新形状直接冲突（"全量测试"这个词已不成立、`[SKIP-CENSUS]` 已搬到结果文件）。除这两处与新 ADR / summary 外，`docs/**` 一字未动。
+* **如实记：这两处动了 `docs/**`**（本轮的纪律是「docs 只许动新 ADR 与 summary.md」）。理由：本票的验收逐条要求改这两处，而且它们与新形状直接冲突（"全量测试"这个词已不成立、`[SKIP-CENSUS]` 已搬到结果文件）。除这两处与新 ADR / summary 外，`docs/**` 一字未动。
 
 ### 没做成的 / 边界
 

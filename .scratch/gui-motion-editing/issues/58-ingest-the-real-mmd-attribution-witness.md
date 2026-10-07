@@ -1,4 +1,4 @@
-# 58: ★ 真 MMD 的「插值曲线归哪根键管辖」见证入库 + 会失败的判据 ★
+# 58: 真 MMD 的「插值曲线归哪根键管辖」见证入库 + 会失败的判据 
 
 **Status:** done（实现轮）
 **决定人**：tech lead（2026-09-29）。数据已由 tech lead 逐项核过（8/8 通过）。
@@ -10,12 +10,12 @@
 
 ## 一句话结论
 
-★ **区间 `(k0, k1)` 的插值曲线归右端点（目标键 `k1`）管辖 —— 与我们的产品行为一致。** ★
+**区间 `(k0, k1)` 的插值曲线归右端点（目标键 `k1`）管辖 —— 与我们的产品行为一致。** 
 ⇒ **没有要改 `src/**` 的东西**，本票**不另开**「产品归属错了」的票。
 证据：入库的 MMD 逐帧矩阵在帧 1..29 上与我们（右键归属）最大测地角 **0.033669°**（帧 23）；
 把两根键的块**对调**（= 左键归属）后最大 **72.606204°**（帧 10）。差三个数量级。
 
-## 数据在哪 / 入库了什么（★ 零改动 ★）
+## 数据在哪 / 入库了什么（零改动 ）
 
 | 项 | 值 |
 |---|---|
@@ -26,10 +26,10 @@
 | 模型 pin | `assets/fixtures/single-leg-ik.pmx` `8d9bb787ab67fc7c0654169ae0d8c34ec1492c58689e47172613b7d60785cc9d` |
 | 动作 pin | `assets/fixtures/two-key-attribution.vmd`（296 B）`ff9d72d4c91324790cf72afd3bf802079323f97ba15853e7b14aeca94eef0334` |
 | collector | `scripts/mmd_oracle_collect.py` `674749c841f1984a56523fce5d5b165e98a02557da6acdab4a9199dbc317aafb` |
-| 采集体 | `provenance.schema = "mmdm.oracle.provenance/2"`（★ **第一份入库的 /2** ★；`switches` 在、`physics_reset=false` 布尔、`collector_sha256`/`collector_path` 在、`vertices: "none"` ⇒ 无 `vertex_stream` —— 那是「没有那条流」，不是漏记） |
+| 采集体 | `provenance.schema = "mmdm.oracle.provenance/2"`（**第一份入库的 /2**；`switches` 在、`physics_reset=false` 布尔、`collector_sha256`/`collector_path` 在、`vertices: "none"` ⇒ 无 `vertex_stream` —— 那是「没有那条流」，不是漏记） |
 | 入库改动 | **零改动**：`model`/`motion` 的路径本来就指向 `assets/fixtures/` 的 basename、sha256 本来就命中 ⇒ 没有 `ingest` 块（对照票 28 的「只改一处」） |
 
-★ 读侧口径 ★：这份**不是** `/1` ⇒ 开关值不是 UNKNOWN，而是逐字记下来的；`check_provenance_schema` /
+读侧口径 ：这份**不是** `/1` ⇒ 开关值不是 UNKNOWN，而是逐字记下来的；`check_provenance_schema` /
 `check_provenance_inputs` 对它有牙（`tests/test_58_real_mmd_attribution.py` 断言这一点）。
 **不许**把它降成 `/1`（那会把「记录了 = false」读成「未知」），也**不许**升版。
 
@@ -57,7 +57,7 @@
 
 （完整 31 帧的表在 `tests/test_58_real_mmd_attribution.py` 的 stdout；节点的「角」= 相对单位旋转的测地角。）
 
-* ★ **输入一致性** ★：帧 0 / 帧 30 上我们的世界矩阵与 MMD **逐位相同**（测地角 `0.000000000°`，
+* **输入一致性**：帧 0 / 帧 30 上我们的世界矩阵与 MMD **逐位相同**（测地角 `0.000000000°`，
   平移 0.0）⇒ 输入一致，中帧的对比算数。
 * **我们（右键归属）vs MMD**：帧 1..29 最大测地角 **0.033669°**（帧 23）、最大旋转分量差 **1.270e-04**（帧 5）。
 * **互换块（左键归属）vs MMD**：帧 1..29 最大 **72.606204°**（帧 10）、最小 7.778049°（帧 29）、
@@ -93,7 +93,7 @@ Ran 7 tests ... OK
 正控与反证**共用同一个判据函数** `criterion_holds` ⇒ 「正控绿 / 反证红」判的是同一条规则，
 不是两套说法。
 
-## 换了哪些记账面（★ 既有期望文本：逐条 旧→新 + 为什么 ★）
+## 换了哪些记账面（既有期望文本：逐条 旧→新 + 为什么 ）
 
 入库一定要改这三处**计数钉子**（它们是「恰好相等」的断言，不改就红；不是为绿放宽）：
 
@@ -105,7 +105,7 @@ Ran 7 tests ... OK
 
 另有两处**注释/登记**（不是判据、不改阈值）：
 * `tests/test_18_interp_curve_attribution.py` 那段 `RealOracleTest` 登记：把「替代物 = …那是后续单独的票」
-  改成「★ 票 58 已把替代物入库并立起判据 ★ … 真证据在 `tests/test_58_real_mmd_attribution.py`；
+  改成「票 58 已把替代物入库并立起判据 … 真证据在 `tests/test_58_real_mmd_attribution.py`；
   本文件上面的自造判据只判『我们按我们的规则算』，**不能**单独判定归属方向」。
   （旧文本说「今天谁判：没有了」—— 现在有了，留着就是错的。）
 * `assets/oracle/status.json` 的 `reason`（旧：六份骨骼级 / **1242** 样本 / 七次顶点级）与新增的 `t58_ingest_note`：
@@ -136,11 +136,11 @@ Ran 7 tests ... OK
 
 ## 静默风险 / 偏差（逐条）
 
-1. ★ 本支**不碰 `src/**`** ⇒ 窄跑用的是**主检出构建的 `mmdm.exe`**（sha256 `846596ec0da2c0a2…`，
+1. 本支**不碰 `src/**`** ⇒ 窄跑用的是**主检出构建的 `mmdm.exe`**（sha256 `846596ec0da2c0a2…`，
    逐字节复制进工作树 `build/mmdm.exe`；复制后 mtime 变新 ⇒ 陈旧守卫放行）。
    **没有**用 `--allow-stale-binary`：守卫是**按 mtime** 判的，刷新一次即可；exe 与 master 构建逐字节相同，
-   而本支没有改过任何构建输入。★ 全量由 tech lead 跑 ★。
-2. ★ **`physics_reset=false`** ★：采集当时没记/没做「reset 物理 → 播到第 0 帧」（README §2.4 要求做）。
+   而本支没有改过任何构建输入。全量由 tech lead 跑 。
+2. **`physics_reset=false`**：采集当时没记/没做「reset 物理 → 播到第 0 帧」（README §2.4 要求做）。
    不影响本判据：动作只驱动 `全ての親`（`parent=-1`、`ik=no`、不在任何 IK 链、不挂刚体），
    且帧 0/30 两侧姿态**逐位相同**、帧 1..29 只差浮点噪声 ⇒ 没有物理相位噪声。但按 ADR-0009，
    这份数据的**帧 0 不能当物理初始条件**用 —— 已写进 `status.json` 的 note 与 `test_58` 的 docstring。

@@ -65,7 +65,7 @@ QT_DLL_WHITELIST = ("Qt6Core.dll", "Qt6Gui.dll", "Qt6Widgets.dll", "Qt6Network.d
 
 #: 收哪些插件（目录 -> 文件名）。**逐条**列，不用通配：多收一个就等于没按白名单收。
 QT_PLUGIN_WHITELIST = (
-    # ★ 两个平台插件，不是一个 ★
+    # 两个平台插件，不是一个 
     #   qwindows.dll   —— 真窗口（用户双击起来的那条路）；
     #   qoffscreen.dll —— **无头**那条路：本仓的 GUI 在 QT_QPA_PLATFORM 为空时**自己**设 offscreen
     #                     （src/gui/main.cpp：票 12 的决定），而票 09 的验收正要在净化环境里无头出图。
@@ -93,7 +93,7 @@ QT_EXTRA = {
 
 #: windeployqt 会列出来、我们**明确不收**的东西 —— 每一条都要写清理由（否则下一个读的人只能猜）。
 #:
-#: ★ 票 15 改过这一份 ★ windeployqt 的候选清单**由它看到的 PATH 决定**（它靠 PATH 解析依赖），
+#: 票 15 改过这一份 windeployqt 的候选清单**由它看到的 PATH 决定**（它靠 PATH 解析依赖），
 #: 而实测那多出来的 dxcompiler.dll **不是 pin 的那一份 Qt 带出来的**（$QT/bin 里没有它）——
 #: 它是 windeployqt 从 PATH 上别的东西里找到的（"D:\Program Files\Video2X Qt6"、Windows SDK 的
 #: bin）。所以 "dxcompiler.dll" 这一条**按名字留着**（windeployqt 仍可能在某些环境下列它，那时它
@@ -283,7 +283,7 @@ def render_env(language, extra=None):
 
 
 #: 随包文本文件（渲染出来的那几份 + 将来按字节搬进来的）：包内路径 -> 放法 / 清单组件 / **理由**。
-#: ★ 这张表是唯一一份清单 ★：摆文件（tools/pack_portable.py 的 place_text_files）、包内清单的组件名
+#: 这张表是唯一一份清单 ：摆文件（tools/pack_portable.py 的 place_text_files）、包内清单的组件名
 #:   与 text_files 一节、部署白名单的双向核对（tools/check_portable.py 的 check_text_files）、以及判据的
 #:   必需项清单，四处都只读它 —— **加一份随包文本只在这张表里加一行**。每一种语言的 README 都在里面
 #:   （语言那份名单由 package_languages() 给，不在这里手抄）。
@@ -293,14 +293,14 @@ PACKAGE_TEXT_FILES = (
          why="the Python API document inside the package: the rendered result of the machine-readable exit of the registry (mmdm --api-json) -- the module surface"
              "(two entry points, the four refusals and the exit-code semantics) plus **one section per visible operator**. A user can read it right after unpacking, without going online."),
 ) + (
-    # ★ 票 10 ★ SKILL：与上面那份文档**同一趟生成、同一个出口**渲染出来的第二份文档，写的是简介 +
+    # 票 10 SKILL：与上面那份文档**同一趟生成、同一个出口**渲染出来的第二份文档，写的是简介 +
     #   指向那份文档的**行号区间**（一行一节），自己不含表。它排在那份文档后面：place_text_files 在
     #   一趟里先渲染文档，再把**同一串字节**交给它去数行号（两处不会各自数一遍）。
     dict(path=skill_doc.SKILL_DOC_PATH, origin="generated:" + skill_doc.GENERATED_SKILL_DOC,
          component="docs",
          why="the document an agent reads first, next to the Python API document: the name and the description a harness directory shows, an introduction, and the pointers into ./PYTHON-API.md as line ranges (one line per section of it, no table of its own). Both are rendered in the same packaging pass from the same machine-readable exit of the packaged binary, so the pointers cannot drift from the document beside them."),
 ) + tuple(
-    # ★ 票 10 ★ agent 那一面（包装程序 + 两个 shim）随包走：用户只把这一层放进 PATH。按字节搬 ——
+    # 票 10 agent 那一面（包装程序 + 两个 shim）随包走：用户只把这一层放进 PATH。按字节搬 ——
     #   这两份 shim 的字节就是"跑得起来"本身（bash 那一份在 CRLF 下第一个换行就断）。
     dict(path="%s/%s" % (MCP_DIR, name), origin="repo:%s/%s" % (MCP_DIR, name), component=MCP_DIR,
          why="the agent front end that ships with the package (the wrapper program or one of its two shims): it is a client of the control port and finds the package it lives in by itself, so the user only has to put this folder on PATH. Copied byte for byte: those bytes are what makes it run, so it is neither rendered nor edited on the way in.")
@@ -446,7 +446,7 @@ def machine_path_needles(root=REPO_ROOT, extra=()):
     add(os.environ.get("MMDM_QT_ROOT"))
     add(os.environ.get("VCToolsRedistDir"))
     add(os.environ.get("LOCALAPPDATA"))
-    # ★ 只到**这台机器**的用户目录，不收到它的父目录（父目录 = 「C 盘的用户根」）★
+    # 只到**这台机器**的用户目录，不收到它的父目录（父目录 = 「C 盘的用户根」）
     # 实测：Qt 官方二进制里带的是 Qt 自己构建机的 PDB 路径（RSDS 记录里那条
     # C:/Users/qt/work/qt/...），收父目录会把它们全判成「我们的构建机路径」—— 库自己的
     # 调试路径不是我们的错，那种判据只会训练人忽略红。收到本机用户目录这一级就够：
@@ -570,7 +570,7 @@ KEEP_ENV = ("SystemRoot", "SystemDrive", "windir", "ComSpec", "PATHEXT", "NUMBER
 
 
 def purified_env(extra=None):
-    """★ 票 09 的净化环境 ★ 剥掉 PATH 上的 Qt / Python、清空所有 `MMDM_*`。
+    """票 09 的净化环境 剥掉 PATH 上的 Qt / Python、清空所有 `MMDM_*`。
 
     extra 是**调用方自己**要加的东西（例如 $MMDM_FILE_DIALOG_ANSWERS 这条测试注入）——
     净化掉的是"机器上碰巧装了什么"，不是"这个测试要注入的东西"。
@@ -631,7 +631,7 @@ def work_dir_outside(*excluded):
 
 # ============================ 包内 README 的"怎么用"那一节（票 06） ============================
 #
-# ★ 为什么这一段是**生成**的，而且生成源是包里那个二进制自己 ★
+# 为什么这一段是**生成**的，而且生成源是包里那个二进制自己 
 #   用户拿到包的第一件事是点菜单。文档里写的名字与菜单里印的名字**是两份**的话迟早漂 ——
 #   "菜单是死项"这件事上一轮正是从包验收底下走过去的那一个（见 .scratch/gui-wiring/spec.md）。
 #   于是：显示文本从**包内那个 exe** 的 `--window-probe` 报告里读（`[OK] window action … label=…`
@@ -673,16 +673,16 @@ WALKTHROUGH_NOTES = {
         "显示 / 隐藏时间轴（拖它的滑块就是擦洗）",
     "mmdm_action_view_panels":
         "显示 / 隐藏左边的面板（大纲 + 属性）",
-    # ★ 票 09 ★：新增的一项（动作清单只增）—— 一句人话按"清单里多一项就打包红"那条规矩补上。
+    # 票 09 ：新增的一项（动作清单只增）—— 一句人话按"清单里多一项就打包红"那条规矩补上。
     "mmdm_action_view_physics":
         "开 / 关**这个会话的**物理预览：开 = 用 stable 那份 profile 真的推进物理（与导出、与命令行 bake 的默认同一份），"
         "关 = 纯 FK / IK（none）。当前状态看状态栏那一行（profile= / physics=）；切一次 = 用新 profile 重建会话（撤销栈与选择清空）",
-    # ★ 票 10 ★：新增的一项（动作清单只增）—— 一句人话按「清单里多一项就打包红」那条规矩补上。
+    # 票 10 ：新增的一项（动作清单只增）—— 一句人话按「清单里多一项就打包红」那条规矩补上。
     "mmdm_action_view_align_camera":
         "把视口的相机对齐到**会话相机**（动作里的相机轨 / 默认相机）。用鼠标转过 / 推过视图之后"
         "（中键拖 = 轨道旋转、Shift+中键拖 = 平移、滚轮 = 推拉），按一下它就回到会话相机"
         "（导出用的永远是会话相机 —— 鼠标那台相机只是「看的方式」，不进工程文件）",
-    # ★ 票 11 ★：这两句人话按"点下去看得见什么"改写（原来只有"用法说明"/"版本与平台"六个字，
+    # 票 11 ：这两句人话按"点下去看得见什么"改写（原来只有"用法说明"/"版本与平台"六个字，
     #   而当时点下去其实什么都不显示 —— 本票把"显示"那一步接上之后，说明书要跟着说清看见什么）。
     "mmdm_action_help_usage":
         "把**与命令行 --help 同一份**的用法显示在窗口底部的「帮助 / Help」面板里（可滚动、可选中），"
@@ -742,7 +742,7 @@ PORT_PROTOCOL = "mmdm.control/2"
 
 # ============================ 包内 README 的"控制端口"那一节 ============================
 #
-# ★ 同一个道理：**这一节是生成的**，生成源是包里那个二进制自己的 `--help` ★
+# 同一个道理：**这一节是生成的**，生成源是包里那个二进制自己的 `--help` 
 #   端口的那三条事实（没有鉴权 / 只绑回环 / 不是安全边界）住在 C++ 那一份声明表里
 #   （src/gui/control_port.cpp 的 control_port_notices()），帮助把每一条渲染成
 #   "    <id>: <text>"。这里把 **id** 从那份帮助里读回来，只写**每个 id 的一句人话**（中文），

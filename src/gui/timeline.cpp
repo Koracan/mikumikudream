@@ -744,7 +744,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                         model_error);
         }
         model.transform = project_.models[0].transform;
-        model.motion = project_.models[0].motion;   // ★ 编辑后的动作**本身**（内嵌，不是路径）★
+        model.motion = project_.models[0].motion;   // 编辑后的动作**本身**（内嵌，不是路径）
         scene_.models.push_back(model);
         scene_.camera_keyframes = project_.scene_camera_keys;
         scene_.objects = project_.objects;

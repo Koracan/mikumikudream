@@ -16,7 +16,7 @@
 - [ ] 用**同一个** helper（不许复制一份新的）：读不到 ⇒ 单独计数、上界、超界用自己那条名字红；不许把"读不到"当"读到坏东西"。
 - [ ] 判据：构造输入那套口径**已经**在 `test_70` 里（票 24 的 `ObservationClassifierTest`）—— 本票**不重复造**，只需证明调用点换成了同一 helper（例如断言它调用的是那个函数，或让票 24 的构造判据覆盖新调用点）。
 - [ ] **反证**：把这条读回改回"读不到就当失败"⇒ 用构造输入/注入让它红；改回 ⇒ 绿。
-- [ ] 全量 ⇒ `OK` + `[SKIP-CENSUS]` 跳过 0 条；用例数只增本票新增的那些（`countTestCases()` 口径）；★ 全量前 `build.bat` 与 `pack.bat --build-only` **都要带** `MMDM_QT_ROOT`（见票 23）；不许用 `--allow-stale-binary`；不许新增 skip；不许改 `src/**`；注释按 ADR-0019。
+- [ ] 全量 ⇒ `OK` + `[SKIP-CENSUS]` 跳过 0 条；用例数只增本票新增的那些（`countTestCases()` 口径）；全量前 `build.bat` 与 `pack.bat --build-only` **都要带** `MMDM_QT_ROOT`（见票 23）；不许用 `--allow-stale-binary`；不许新增 skip；不许改 `src/**`；注释按 ADR-0019。
 
 ## 纪律
 
@@ -61,7 +61,7 @@
 [probe] never-come-back raised after 1.159s: …：产物长时间读不回来：22 次读不到（上界 20）、最长连续 22 次（上界 5）
 ```
 
-### ★ 反证 A：把这条读回改回"读不到就当失败"⇒ 真红；改回 ⇒ 真绿
+### 反证 A：把这条读回改回"读不到就当失败"⇒ 真红；改回 ⇒ 真绿
 
 **改法**（只改两处，不提交）：把 `sha256_of()` 与 `size_and_sha256_of()` 换回旧形状 —— `with open(absolute(relative), "rb") as handle: return hashlib.sha256(handle.read()).hexdigest()`，以及 `os.path.getsize(absolute(relative)), sha256_of(relative)`。
 
@@ -165,7 +165,7 @@ python tests/run_all.py --tier full --pattern "test_68*.py" -j 2
 
 **合并**：master 上的合并提交（no-ff；基线 fd6000d；只动 `tests/test_63_export_baked_vmd.py` + 本票面）。
 
-**★ 它把"复用"做成了可证的**（我读了实现）：`import test_70_atomic_bake_products as atomic_bake` + 在**调用点**用模块属性取值 ⇒ `sha256_of()` 就是 `read_back` 那一份；并且**新增一条"派遣判据"**：把 `atomic_bake.read_back` 换成记录替身 ⇒ 断言调用点**真的**走那一份（**自己抄一份就红**）。这比"看起来一样"强得多 —— 同形状的读回从此只有一份实现。
+**它把"复用"做成了可证的**（我读了实现）：`import test_70_atomic_bake_products as atomic_bake` + 在**调用点**用模块属性取值 ⇒ `sha256_of()` 就是 `read_back` 那一份；并且**新增一条"派遣判据"**：把 `atomic_bake.read_back` 换成记录替身 ⇒ 断言调用点**真的**走那一份（**自己抄一份就红**）。这比"看起来一样"强得多 —— 同形状的读回从此只有一份实现。
 
 **它顺带修的一处**：`size_and_sha256_of()` 让**字节数与摘要来自同一次读**，替掉了 `getsize()+sha256_of()` 那种"两次读、两个时刻"的写法（与票 24 修 `exists()+open()` 是同一类毛病）。
 

@@ -58,7 +58,7 @@ test_an_existing_fixture_motion_drives_her 要求「基准骨与 D 骨**都**动
 |---|---|---|
 | A | RequiredAssetMissing(AssertionError) 改成 (unittest.SkipTest) | FAILED (failures=1)，点名主钉「不许是 SkipTest」 |
 | B | .gitignore 里那条 .dsh 改名（= 她不再被挡住） | FAILED，点名「必须被 git 忽略…提交它 = 违反许可」 |
-| C | ★干净克隆★ $MMDM_TDA_MIKU 指一个不存在的文件 | FAILED (errors=1)，**是 ERROR 不是 skip**，话里带 https://bowlroll.net/file/4576 |
+| C | 干净克隆$MMDM_TDA_MIKU 指一个不存在的文件 | FAILED (errors=1)，**是 ERROR 不是 skip**，话里带 https://bowlroll.net/file/4576 |
 | D | miku_path 去掉「显式指定权威」那三行 ⇒ 会回落 | FAILED，点名「必须返回 None（不回落）」 |
 
 **C 就是用户要的那条**：模型不在 ⇒ 红 + 下载地址，而且**没有 skip 这条路**。

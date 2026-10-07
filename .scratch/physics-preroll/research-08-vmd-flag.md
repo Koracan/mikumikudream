@@ -204,7 +204,7 @@ MMD 自己导出的（407 B，sha256 c7f13d62…，文件名被输入法换成�
 | E | 0 | 斜坡 x 0→3 | (0.00000, −588.55292, 0) | (0.00000, −967.25171, 0) | 是（= 帧 0 的键 0） |
 | **G** | **0x40** | dense (3,5,0) | (3.00000, **−588.55292**, 0) | (3.00000, **−967.25171**, 0) | 是 |
 
-#### 4.1.0 ★ 更正（技控复测之后）：`byte 63 = 0x40` 不是「逐位相同」，是**落在噪声里**
+#### 4.1.0 更正（技控复测之后）：`byte 63 = 0x40` 不是「逐位相同」，是**落在噪声里**
 
 上一版这里写的是「0 / 1 / 0x40 逐位相同」。**那句是错的，撤回。** 错在**配对**：
 我只比较了**跨文件**的组合（`K-G`(0x40) 对 `caseB`(1)、对 `caseE`(0)），它们恰好落在同一条轨迹上，
@@ -260,7 +260,7 @@ switches          = {physics_enabled: <每 case 见 §4 表>, morph_weights: 0, 
 physics_reset     = true   ← 本报告所有「物理开」的 case 都做了：
                     先 物理演算→关闭物理(272)，再 常开物理(265)（README 第 4 节第 2 步的「取消勾选再勾上」），
                     然后 复位刚体(268)，再把帧框设成 0 并点 Go（帧框真的接到了：WM_GETTEXTLENGTH = 3）。
-                    ★ 注意：菜单 id 269「物理开/关」用 WM_COMMAND 发**没有任何效果**（实测：状态位不动、
+                    注意：菜单 id 269「物理开/关」用 WM_COMMAND 发**没有任何效果**（实测：状态位不动、
                       轨迹与物理打开逐位同类）；真正切世界的是 265 / 272。
 model  = assets/fixtures/single-body-drop.pmx  sha256 00045dd945e2fd381d92356d7b0bc8ffcd310235d4f9449b4c9aabfb736b1765
 motion = <本 worktree>/.dsh/mmdrun/<case 的 VMD>  sha256 见 §2 与 §8
@@ -286,7 +286,7 @@ mmd_executables（采集器自己算的）:
 2. **键的姿态会在物理里被"用掉"却打不赢**：x 恒等于键的 x（播种），y 却是落体。
    这是「MMD 采用还是覆盖」的真实答案的一个侧面 —— **采用（作为初态）**，然后**覆盖**（作为逐帧姿态）。
 
-### 6.1 跨运行比对（★ 更正）：不能从「某几次恰好同路」推出「标志无影响」
+### 6.1 跨运行比对（更正）：不能从「某几次恰好同路」推出「标志无影响」
 
 上一版这里有这么一句推导：因为 `A≡F`、`B≡E` 各自逐位相同，而 A/F 的 byte 是 0/1、B/E 是 1/0，
 所以「分组与 byte 63 无关」。**这条推导不成立，撤回**：每个取值当时**只有一次观测**，
@@ -368,7 +368,7 @@ FIX=/d/Koracan/source/cpp/mikumikudream/assets/fixtures/single-body-drop.pmx
 # 4) MMD 自己写出来的那个字节（往返）；产物会自动被找回来并留成 .dsh/mmdrun/authored2/MMD-authored-keep.vmd
 "$P" -u .scratch/physics-preroll/mmd_authored_flag.py --motion .dsh/mmdrun/onekey-flag0.vmd --model "$FIX" --out .dsh/mmdrun/authored2 --tag keep
 
-# 5) ★ 一条命令自己看那个「只差一个字节」★（不需要 MMD、不需要网络）
+# 5) 一条命令自己看那个「只差一个字节」（不需要 MMD、不需要网络）
 "$P" - <<'PY'
 import struct
 a=open('.dsh/mmdrun/authored2/input-onekey-flag0.vmd','rb').read()
@@ -406,7 +406,7 @@ PY
     `tasklist` 里除了我自己的 MMD **没有任何** `MikuMikuDance*.exe`、且时间戳年龄 **1203 s > 1200 s**，
     于是按规矩接管（原文写进 `.dsh/mmdrun/stale-lock.log`：`TAKING STALE LOCK owner=28980 stamp=2026-10-02T11:31:49Z age=1203s`）。
     接管之后每一次运行都是 `waits=0`（锁是我自己的）。
-- **第二次接管（★ 偏离了规则里的一条）**：20:08 那批补跑开始时锁又被一张票留下（owner `70280`，
+- **第二次接管（偏离了规则里的一条）**：20:08 那批补跑开始时锁又被一张票留下（owner `70280`，
   时间戳 `2026-10-02T11:56:31Z`）。我检查到 **pid 70280 已经不在 tasklist 里**（owner 死了 = 孤儿锁），
   但那一刻它的年龄只有 **717 s < 1200 s**，而且 `tasklist` 里**还有** `MikuMikuDance*.exe`
   （我自己的 CHS + 另一张票的 Console 版）——
@@ -457,7 +457,7 @@ PY
 | `mmdbridge_settings/MikuMikuDance_CHS.exe.ini` | md5 `cc5bfbcdd69e006a3fd0bfdc6398c974` | **同上**（脚本每次运行都逐字节还原） |
 | `out/dialog_*.png` | 不存在 | 已删除 |
 
-> ★ **有一个例外要说清楚**：最后一次 `K-B` 重取在等锁时被我手动停掉，它的 `finally` 没跑，
+> **有一个例外要说清楚**：最后一次 `K-B` 重取在等锁时被我手动停掉，它的 `finally` 没跑，
 > 所以安装里一度留着**我装的**那一版采集器（50617 B）+ `hashing.py`。上面这张表就是**事后**补做的还原：
 > 46802 B 那一份是从 `build/legacy_scan/.../scripts/mmd_oracle_collect.py` 找回来的同名同哈希副本，
 > 不是猜的。

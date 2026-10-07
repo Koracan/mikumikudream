@@ -1,4 +1,4 @@
-// ★ 所有权：**它只借用，不拥有** ★
+// 所有权：**它只借用，不拥有** 
 //   ① 求值器**每次求值都从传进来的 Scene 读动作**（eval/skeleton_evaluator.h:107），改一份副本 GUI 看不见
 //   ② 「execute 与 invoke 产出的动作逐位相同」这条判据只有在「invoke 改的就是宿主那份」时才成立。
 //   ③ context 是**每调用一次**的便宜视图：算子拿到的就是一个引用，没有生命周期/所有权问题。
@@ -103,7 +103,7 @@ struct InteractionContext {
     FrameIndex frame = 0;                      // 时间轴游标（诊断/日志用；t16 的 display_frame）
     EditJournal* journal = nullptr;            // 空 = 不记录（无头 execute）
     const BoneSelection* selection = nullptr;
-    //     ★ 不放 Scene ★ —— 依赖方向不允许（mmdm_core 不能依赖 mmdm_eval）。
+    //     不放 Scene —— 依赖方向不允许（mmdm_core 不能依赖 mmdm_eval）。
     //   * 谁写它：**只能通过算子**（ik_takeover 的核心是唯一的标记写点）—— 与"动动作必须走算子"同一条
     //   * 空 = 这个会话没有约束图：交互入口必须**点名拒绝**，不许假装接管成功。
     IkConstraintGraph* ik_graph = nullptr;

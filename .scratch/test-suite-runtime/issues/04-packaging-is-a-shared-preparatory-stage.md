@@ -37,7 +37,7 @@ RC=0
 * 没人要包就不打包：`test_no_consumer_means_no_pack` —— `pack-invocations.txt` 不存在、文件头 `prestage = 未跑（本次没有需要打包产物的模块）`。
 * 反证 ④（真做）：把 `if prestage.get("fatal"):` 摘成 `if False:` ⇒ `FAIL: …test_a_failing_prestage_short_circuits_the_whole_run_and_names_itself`、`AssertionError: 0 != 1`；还原 ⇒ `OK`（`.dsh/evidence/counter-proof-merged.log`）。
 * 打包产物：`[STAGE] 打包只发生在这一次` 在两个结果文件里各出现 **1 次**；一次整跑里的打包进程数因此是 1（快档 114 个子进程里 1 个是它，全量档 116 里 1 个）。
-* ★ **"逐字节相同"这条要说清楚**（本轮实测）：`zip` 的 sha256 由**被测二进制 + 那棵树的 HEAD** 决定 —— 两次整跑之间我提交了票面，于是两次的 sha 不同，而唯一不同的条目是 zip 里的 `manifest.json`（它记当次 `commit` / `commit_time`），其余 62 个条目的 CRC 与大小**逐条相同**；**固定 HEAD 下连续两次打包 sha256 相同**。原始输出：`.dsh/evidence/zip-AB-sha.txt`、`zip-compare.txt`、`manifest-diff.txt`、`zip-same-head.txt`；账在 06 页。
+* **"逐字节相同"这条要说清楚**（本轮实测）：`zip` 的 sha256 由**被测二进制 + 那棵树的 HEAD** 决定 —— 两次整跑之间我提交了票面，于是两次的 sha 不同，而唯一不同的条目是 zip 里的 `manifest.json`（它记当次 `commit` / `commit_time`），其余 62 个条目的 CRC 与大小**逐条相同**；**固定 HEAD 下连续两次打包 sha256 相同**。原始输出：`.dsh/evidence/zip-AB-sha.txt`、`zip-compare.txt`、`manifest-diff.txt`、`zip-same-head.txt`；账在 06 页。
 
 ### 没做成的 / 边界
 

@@ -270,7 +270,7 @@ class JointMappingTest(unittest.TestCase):
         self.assertEqual(self.joint["type"], 2, "the type byte of the sample machine is not P2P")
 
     def test_each_type_byte_reports_its_own_mapping(self):
-        """★ 判据（1）★：六个类型字节各自的映射名、语义名与 approximate 标记。"""
+        """判据（1）：六个类型字节各自的映射名、语义名与 approximate 标记。"""
         seen = {}
         for kind, (name, constraint) in MAPPINGS.items():
             entry = self.rows[("zero", kind)]["report"]["joints"][0]
@@ -282,7 +282,7 @@ class JointMappingTest(unittest.TestCase):
         print("[T78] mapping: %s" % "; ".join("%d->%s" % (k, v) for k, v in sorted(seen.items())))
 
     def test_the_class_matrix_matches_the_freedom_table(self):
-        """★ 判据（2）★：五个变体 × 六个类型的分类必须与"自由度 × 重力载荷"推出来的表一致。"""
+        """判据（2）：五个变体 × 六个类型的分类必须与"自由度 × 重力载荷"推出来的表一致。"""
         observed = {}
         for variant in VARIANTS:
             for kind in range(6):
@@ -300,7 +300,7 @@ class JointMappingTest(unittest.TestCase):
                      " ".join("%s=%.4f" % (v, self.rows[(v, kind)]["move"]) for v in VARIANTS)))
 
     def test_the_two_collapsed_pairs_are_separated_by_their_ordering_criteria(self):
-        """★ 判据（3）★：分类矩阵只把六个类型分成 4 组，组内两对靠这两条关系判据分开。
+        """判据（3）：分类矩阵只把六个类型分成 4 组，组内两对靠这两条关系判据分开。
 
         {0,1} 都是 6DOF 家族、{3,5} 都是点约束 —— 只靠"动没动"分不开。所以：
           * stiff 变体里 1（无弹簧）必须沉得比 0（有弹簧）更远；
@@ -316,7 +316,7 @@ class JointMappingTest(unittest.TestCase):
               % ({k: round(v, 4) for k, v in distance.items()}, {k: round(v, 4) for k, v in move.items()}))
 
     def test_the_judged_columns_are_pairwise_distinguishable(self):
-        """★ 判据（4）= "交换任何两条映射必须有东西会红"的形式化 ★。
+        """判据（4）= "交换任何两条映射必须有东西会红"的形式化 。
 
         对每个类型字节，把上面判过的量拼成一个**被判的向量**：5 个分类 + 两条关系（"stiff 里比 1 近"
         与"angX 里比 1.5 倍的 5 大"）。六个向量必须两两不同 —— 不同就说明：把任意两条映射交换，至少有
@@ -365,7 +365,7 @@ class JointFallbackTest(unittest.TestCase):
                                       frames="10")
 
     def test_the_committed_pair_covers_types_one_three_and_four(self):
-        """★ 判据 ★：1/3/4 三条映射在已提交字节上被点名（含 approximate 与各自的后果）。"""
+        """判据 ：1/3/4 三条映射在已提交字节上被点名（含 approximate 与各自的后果）。"""
         by_type = {joint["type_byte"]: joint for joint in self.pair["joints"]}
         self.assertEqual(sorted(by_type), [1, 4], self.pair["joints"])
         self.assertEqual(by_type[1]["mapping"].split(" ")[0], MAPPINGS[1][1])
@@ -389,7 +389,7 @@ class JointFallbackTest(unittest.TestCase):
             self.assertEqual(1, len(hits), "the warning for type %d does not name %r: %r" % (kind, needle, report["warnings"]))
 
     def test_an_unavailable_type_byte_falls_back_to_the_6dof_spring(self):
-        """★ 判据 ★：类型字节 6（PMX 范围外）到达引擎时是 -1 ⇒ 回退到 6DOF 弹簧 + 点名一句话。"""
+        """判据 ：类型字节 6（PMX 范围外）到达引擎时是 -1 ⇒ 回退到 6DOF 弹簧 + 点名一句话。"""
         path, changed = patched_copy(PAIR, "pair-type6", joint=[("スライダー", "type", 6)])
         self.assertTrue(changed, "the patch did not change a single byte: the input of this criterion is empty")
         _proc, text, report = probe_ok("pair-type6", path, frames="10")
@@ -420,7 +420,7 @@ class JointFallbackTest(unittest.TestCase):
             self.assertEqual(1, len(any_warning(report, "PMX joint type byte is unavailable")))
 
     def test_a_joint_with_an_invalid_pair_is_skipped_by_name(self):
-        """★ 判据 ★：A/B 是同一个下标（或 -1）⇒ 关节被跳过、报告里点名、不带映射。"""
+        """判据 ：A/B 是同一个下标（或 -1）⇒ 关节被跳过、报告里点名、不带映射。"""
         for tag, key, value, expected in (("pair-same", "rigid_body_b", 0, "0/0"),
                                           ("pair-none", "rigid_body_a", -1, "-1/1")):
             path, changed = patched_copy(PAIR, tag, joint=[("スライダー", key, value)])
@@ -436,7 +436,7 @@ class JointFallbackTest(unittest.TestCase):
             self.assertEqual(2, len(report["rigid_bodies"]), "the rigid body must not be affected by this path")
 
     def test_a_joint_whose_rigid_body_was_skipped_is_skipped_too(self):
-        """★ 判据 ★：A 的刚体因坏形状被跳过 ⇒ 引用它的关节也被跳过，并说清是哪一条链。"""
+        """判据 ：A 的刚体因坏形状被跳过 ⇒ 引用它的关节也被跳过，并说清是哪一条链。"""
         path, changed = patched_copy(PENDULUM, "pendulum-anchor-skipped", body=[("支点", "size", (0.0, 0.5, 0.5))])
         self.assertTrue(changed, "the patch did not change a single byte")
         _proc, _text, report = probe_ok("pendulum-anchor-skipped", path, frames="6")
@@ -481,7 +481,7 @@ class RigidBodyFenceTest(unittest.TestCase):
         self.assertEqual(2, len(self.control["rigid_bodies"]), body_names(self.control))
 
     def test_bad_shapes_are_skipped_by_name_with_the_consequence(self):
-        """★ 判据 ★：坏尺寸的四条路径（sphere<=0 / box 负 / capsule 半径 0 / capsule 高度负）逐条点名。
+        """判据 ：坏尺寸的四条路径（sphere<=0 / box 负 / capsule 半径 0 / capsule 高度负）逐条点名。
 
         它们都是**跳过**：报告里不许有那颗刚体，警戒里必须点名它、给出实际值、并说清后果。
         """
@@ -512,7 +512,7 @@ class RigidBodyFenceTest(unittest.TestCase):
             print("[T78] bad shape %s: %s" % (tag, hits[0][:170]))
 
     def test_the_degenerate_box_is_built_and_reported_as_zero_thickness(self):
-        """★ 判据 ★：退化盒（某一轴为 0）**不丢**：照建 + 点名零厚度与后果。"""
+        """判据 ：退化盒（某一轴为 0）**不丢**：照建 + 点名零厚度与后果。"""
         path, changed = patched_copy(CAPSULE_FIXTURE, "fence-degenerate",
                                      body=[(CAPSULE_BODY, "shape", 1), (CAPSULE_BODY, "size", (0.5, 0.0, 0.5))])
         self.assertTrue(changed)
@@ -527,7 +527,7 @@ class RigidBodyFenceTest(unittest.TestCase):
         self.assertNotIn("the rigid body is skipped", hits[0], hits[0])
 
     def test_an_out_of_range_collision_group_is_reported_and_masked(self):
-        """★ 判据 ★：组 >15 ⇒ 报告里保留文件值、警戒点名用 group 0 与后果。"""
+        """判据 ：组 >15 ⇒ 报告里保留文件值、警戒点名用 group 0 与后果。"""
         path, changed = patched_copy(CAPSULE_FIXTURE, "fence-group16", body=[(CAPSULE_BODY, "group", 16)])
         self.assertTrue(changed)
         _proc, _text, report = probe_ok("fence-group16", path, frames="6")
@@ -539,7 +539,7 @@ class RigidBodyFenceTest(unittest.TestCase):
         self.assertIn("collide with the wrong set of bodies", hits[0], hits[0])
 
     def test_a_zero_mask_is_reported_as_colliding_with_nothing(self):
-        """★ 判据 ★：掩码 0 ⇒ 报告里 mask=0 + 警戒说清什么都不会碰。"""
+        """判据 ：掩码 0 ⇒ 报告里 mask=0 + 警戒说清什么都不会碰。"""
         path, changed = patched_copy(CAPSULE_FIXTURE, "fence-mask0", body=[(CAPSULE_BODY, "mask", 0)])
         self.assertTrue(changed)
         _proc, _text, report = probe_ok("fence-mask0", path, frames="6")
@@ -551,7 +551,7 @@ class RigidBodyFenceTest(unittest.TestCase):
         self.assertIn("no contacts are generated for it", hits[0], hits[0])
 
     def test_a_non_positive_mass_is_reported_as_immovable(self):
-        """★ 判据 ★：模式 1/2 上质量 <=0 ⇒ 警戒说清那是 Bullet 的不可动体。"""
+        """判据 ：模式 1/2 上质量 <=0 ⇒ 警戒说清那是 Bullet 的不可动体。"""
         for tag, value in (("mass0", 0.0), ("mass-neg", -1.0)):
             path, changed = patched_copy(CAPSULE_FIXTURE, "fence-" + tag, body=[(CAPSULE_BODY, "mass", value)])
             self.assertTrue(changed)
@@ -563,7 +563,7 @@ class RigidBodyFenceTest(unittest.TestCase):
             self.assertIn("gravity and contacts will not move it", hits[0], hits[0])
 
     def test_no_host_bone_is_reported_as_the_normalised_form(self):
-        """★ 判据 ★：宿主骨 -1（PMX 的"无宿主骨"；正数越界会被 nanoem 归一到 -1，见 ReaderRefusalTest）。
+        """判据 ：宿主骨 -1（PMX 的"无宿主骨"；正数越界会被 nanoem 归一到 -1，见 ReaderRefusalTest）。
 
         判的是**归一后的形态**：引擎看到的是 -1，警戒必须点名这一点，并说清结果写不回骨架。
         """
@@ -604,7 +604,7 @@ class ReaderRefusalTest(unittest.TestCase):
     """两条**从文件不可达**的引擎分支：判它们的不可达形态，别假装判那个分支。"""
 
     def test_an_unknown_shape_byte_is_refused_by_the_reader_not_skipped_by_the_engine(self):
-        """★ 判据 ★：形状字节 3（PMX 范围外）⇒ 整份文件被读侧拒绝（rc=1，没有报告）。
+        """判据 ：形状字节 3（PMX 范围外）⇒ 整份文件被读侧拒绝（rc=1，没有报告）。
 
         后果：build_body 的 default: unknown shape 跳过分支**从文件走不到**——引擎拿不到那份模型。
         所以这条路径的正确判据是读侧点名拒绝，不是引擎建世界时跳过。
@@ -632,7 +632,7 @@ class ReaderRefusalTest(unittest.TestCase):
                          "after putting the in-spec shape bytes back it was not built")
 
     def test_a_positive_out_of_range_host_bone_arrives_normalised_to_minus_one(self):
-        """★ 判据 ★：宿主骨下标 99（越界）到达引擎时是 -1 ⇒ 引擎看到的是没有宿主骨。
+        """判据 ：宿主骨下标 99（越界）到达引擎时是 -1 ⇒ 引擎看到的是没有宿主骨。
 
         读侧（nanoem）把越界的骨下标归一到 -1，所以引擎里那条"正数越界"的分支**从文件走不到**：
         可达的形态是 -1。这里判那个形态，并把"归一"这件事写在断言里。
@@ -660,7 +660,7 @@ class GuardTest(unittest.TestCase):
         cls.motion = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 
     def test_a_profile_frame_rate_is_the_single_source_of_the_step_seconds(self):
-        """★ 判据 ★（重锚，S4）：frame_rate 是 dt 的唯一来源 —— 生产路径上求值器与步进器不再分岔。
+        """判据 （重锚，S4）：frame_rate 是 dt 的唯一来源 —— 生产路径上求值器与步进器不再分岔。
 
         原来的形状：SkeletonEvaluator::step_seconds() 用常量 kTimelineFPS=30，而 stepper 比对的是
         profile 的 frame_rate ⇒ 一份 frame_rate=60 的 profile 会让 substep() 的 bad-step-seconds
@@ -748,7 +748,7 @@ class GuardTest(unittest.TestCase):
                          report["warnings"])
 
     def test_each_unreachable_guard_has_a_red_arm_through_the_injection_seam(self):
-        """★ 判据 ★：三条警戒各一条红臂（注入一次非法 context；缝自己也要点名这一次注入了什么）。
+        """判据 ：三条警戒各一条红臂（注入一次非法 context；缝自己也要点名这一次注入了什么）。
 
         同时钉住：注入**不动 --output 的 JSON 键集**（动键集会改字节墙里那 6 条合成场景产物），
         也不改那一次的记账（frames/substeps/steps/step_seconds 与不注入时相同）。
@@ -769,7 +769,7 @@ class GuardTest(unittest.TestCase):
             print("[T78] injection %s -> %s" % (mode, hits[0][:150]))
 
     def test_a_misspelled_injection_mode_is_refused_by_name(self):
-        """★ 判据 ★：拼错的注入值点名拒绝（不许被静默忽略成 none）。"""
+        """判据 ：拼错的注入值点名拒绝（不许被静默忽略成 none）。"""
         proc, text, _report = probe("inject-bogus", self.fixture, "--inject_substep", "bogus", frames="4")
         self.assertEqual(1, proc.returncode, text)
         self.assertIn("--inject_substep 'bogus' is not one of: none | no-begin-frame | bad-range | "
@@ -778,7 +778,7 @@ class GuardTest(unittest.TestCase):
 
 
     def test_the_corrupt_rest_red_path_of_this_probe_fails_by_name(self):
-        """★ 判据 ★：physics_probe 自己的 --corrupt_rest 红路（今天只有 eval_probe 那一份被走过）。"""
+        """判据 ：physics_probe 自己的 --corrupt_rest 红路（今天只有 eval_probe 那一份被走过）。"""
         _control_proc, control_text, control = probe_ok("rest-control", self.fixture, "--corrupt_rest", "0",
                                                         frames="6")
         self.assertEqual(control["rest"]["corrupt_rest"], False, control["rest"])
@@ -799,7 +799,7 @@ class GuardTest(unittest.TestCase):
         print("[T78] corrupt_rest red path: %s" % hits[0][:180])
 
     def test_the_sample_window_and_the_bones_switch_have_the_documented_shape(self):
-        """★ 判据 ★：--sample_every 的帧集合与 --bones 的形状（两条开关互为对方的反证）。
+        """判据 ：--sample_every 的帧集合与 --bones 的形状（两条开关互为对方的反证）。
 
         期望的帧集合由输出里的规则算出来：index % every == 0 或它是最后一帧。
         --bones 0 与 --bones 1 是同一件事的两条臂：形状不动的话这一对就没有分辨力。
@@ -831,7 +831,7 @@ class GuardTest(unittest.TestCase):
                  sorted({len(f["bones"]) for f in with_bones["frames"]})))
 
     def test_the_two_switches_refuse_impossible_values_by_name(self):
-        """★ 判据 ★：--sample_every / --bones / --frames 的非法值点名拒绝（含正控：合法值仍接受）。"""
+        """判据 ：--sample_every / --bones / --frames 的非法值点名拒绝（含正控：合法值仍接受）。"""
         cases = (("--sample_every", "0", "--sample_every must be an integer >= 1"),
                  ("--sample_every", "-2", "--sample_every must be an integer >= 1"),
                  ("--sample_every", "x", "--sample_every must be an integer >= 1"),
@@ -878,7 +878,7 @@ class ProfileValidationTest(unittest.TestCase):
         self.assertEqual([], self.failures(proc))
 
     def test_each_validation_branch_fails_by_name(self):
-        """★ 判据 ★：五条分支逐条点名，且**只有那一条**亮。"""
+        """判据 ：五条分支逐条点名，且**只有那一条**亮。"""
         #: 空的 allowed 会同时点亮「allowed 不能空」与「default 不在 allowed 里」—— 那是同一个输入的两条
         #: 分支，所以只有它允许亮两条；其余四条必须**只有那一条**亮。
         cases = (
@@ -931,7 +931,7 @@ class JsonValueTest(unittest.TestCase):
                         "--profile", path)
 
     def test_malformed_json_is_refused_with_the_line_and_column_and_the_reason(self):
-        """★ 判据 ★：json_value 自己的错误文本（where() + fail()）逐条点名。"""
+        """判据 ：json_value 自己的错误文本（where() + fail()）逐条点名。"""
         cases = (
             ("empty", "", "line 1 column 1: expected a value, got end of file"),
             ("unclosed", self.text.rstrip()[:-1], "expected ',' or '}' in the object"),
@@ -964,7 +964,7 @@ class JsonValueTest(unittest.TestCase):
         self.assertEqual(int(match.group(2)), 1, match.group(0))
 
     def test_the_kind_name_table_is_used_in_the_type_errors(self):
-        """★ 判据 ★：kind_name() 的六个名字出现在类型错误里（bool/null/array/string/number）。"""
+        """判据 ：kind_name() 的六个名字出现在类型错误里（bool/null/array/string/number）。"""
         cases = (("erp", True, '"erp": true', "expected a number, got bool"),
                  ("erp", None, '"erp": null', "expected a number, got null"),
                  ("erp", [1], '"erp": [1]', "expected a number, got array"),
@@ -980,7 +980,7 @@ class JsonValueTest(unittest.TestCase):
             self.assertEqual(1, len(hits), "%s=%r: it does not name %r:\n%s" % (key, value, needle, text))
 
     def test_a_duplicate_key_keeps_the_first_occurrence(self):
-        """★ 判据 ★：对象成员保序 + find() 返回第一个 ⇒ 重复键取**第一个**。
+        """判据 ：对象成员保序 + find() 返回第一个 ⇒ 重复键取**第一个**。
 
         判法：把 frame_rate 写两遍（第一个 60、第二个 30），读**这一次真的用上的**那一个：
         physics_probe 的 --output 里 profile.frame_rate 与 run.step_seconds（= 1/(frame_rate*N)）。
@@ -1009,7 +1009,7 @@ class JsonValueTest(unittest.TestCase):
         self.assertLess(abs(report2["run"]["step_seconds"] * 30.0 * 2.0 - 1.0), 1e-8, report2["run"])
 
     def test_a_utf8_bom_and_crlf_are_tolerated_and_the_escape_is_decoded(self):
-        """★ 判据 ★：BOM + CRLF 允许；反斜杠 u 转义解出来（输出头里的 profile 名）。"""
+        """判据 ：BOM + CRLF 允许；反斜杠 u 转义解出来（输出头里的 profile 名）。"""
         payload = b"\xef\xbb\xbf" + self.text.replace("\n", "\r\n").encode("utf-8")
         payload = payload.replace(b'"name": "stable"', b'"name": "\\u0053table\\u0021"', 1)
         self.assertIn(b"\\u0053table", payload)
@@ -1021,7 +1021,7 @@ class JsonValueTest(unittest.TestCase):
         self.assertEqual(report["profile"]["name"], "Stable!", report["profile"])
 
     def test_an_unknown_key_is_reported_in_file_order(self):
-        """★ 判据 ★：未知键按文件顺序发警戒（成员保序是 json_value 的契约）。"""
+        """判据 ：未知键按文件顺序发警戒（成员保序是 json_value 的契约）。"""
         payload = self.text.replace('"name": "stable"',
                                     '"name": "stable",\n  "zz_first": 1,\n  "zz_second": 2', 1)
         self.assertNotEqual(payload, self.text)

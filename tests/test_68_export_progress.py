@@ -293,7 +293,7 @@ _CANCEL_RUN = {}
 
 
 def cancel_window_run():
-    """★ 取消那一族共用的**一次**窗口调用 ★（一次窗口调用跑一串 op：冷启预算要的就是这个形状）。
+    """取消那一族共用的**一次**窗口调用 （一次窗口调用跑一串 op：冷启预算要的就是这个形状）。
 
     这一串里同时有：三条具名拒绝（无会话 / 无动作 / 目标目录不存在）、取消那一跑、以及同一个会话里
     取消之后再导出一次。下标见 NO_SESSION_STEP / NO_MOTION_STEP / MISSING_DIR_STEP / CANCELLED_STEP /
@@ -312,7 +312,7 @@ def cancel_window_run():
     os.makedirs(os.path.dirname(absolute(paths["kept"])), exist_ok=True)
     with open(absolute(paths["kept"]), "wb") as handle:
         handle.write(SENTINEL_BYTES)
-    #   ★ 取消之前那一刻的字节 ★：它必须取在**这一跑之前**。取在跑完之后的话，「原有的文件一个字节没动」
+    #   取消之前那一刻的字节 ：它必须取在**这一跑之前**。取在跑完之后的话，「原有的文件一个字节没动」
     #   这条判据是一句空话（导出真的装盘了，取到的也是装盘之后的那份）。
     kept_sha = sha256_of(paths["kept"])
     proc = run_probe(
@@ -370,7 +370,7 @@ def cancel_reading(proc, index, target, before_state):
 
 
 def cancel_verdict(reading, target_sha_before, target_existed):
-    """★ 取消是真的 ★ 三条一起成立：这一次导出没成、**算子那一次的结果真的被丢掉了**、盘上什么都没留。
+    """取消是真的 三条一起成立：这一次导出没成、**算子那一次的结果真的被丢掉了**、盘上什么都没留。
 
     换锚（原来中间那一条判的是「进度停在第几帧」，判词写着"跑到底就是假取消"）：取消落在**收尾那一段**
     （finalize：派生曲线 → 编码 → 写 → 改名）时那一段一帧都不报 ⇒ 帧读数本来就等于总数，于是那条老判词
@@ -401,7 +401,7 @@ def cancel_verdict(reading, target_sha_before, target_existed):
                         % (NOTHING_INSTALLED_OUTCOME, reading["message"][:300]))
     if not frames:
         problems.append("not one progress event reached the front end: the cancel did not land on a boundary")
-    #   ★ 换锚 ★：判的不是「进度停在第几帧」（取消落在收尾那一段时帧读数本来就等于总数），而是**算子那一次
+    #   换锚 ：判的不是「进度停在第几帧」（取消落在收尾那一段时帧读数本来就等于总数），而是**算子那一次
     #   的结果有没有真的被丢掉**：这一次导出没有把任何东西装到目标路径上（目标路径原有的文件一个字节没动，
     #   或者那个文件根本没被建出来），旁边没有半个产物，而结论点名了在飞的算子那一次被丢掉。
     landed = reading["target_exists"] and (not target_existed or reading["target_sha"] != target_sha_before)
@@ -466,7 +466,7 @@ def with_message(reading, message):
 
 
 def tail_cancel_verdict(reading):
-    """★ 取消落在**收尾那一段**时，结论有没有把那一段点名 ★：要点名**阶段 + 它走到了哪一步**。
+    """取消落在**收尾那一段**时，结论有没有把那一段点名 ：要点名**阶段 + 它走到了哪一步**。
 
     与 cancel_verdict 分开，因为两条判的是两件事：那一条判"算子那一次的结果有没有真的被丢掉"（取消成不
     成立），这一条判"收尾那一段有没有被点名"。换锚之前那句话正是在这里变成假话的：那一段一帧都不报 ⇒
@@ -695,7 +695,7 @@ class FailurePathsKeepTheProgressClosedTest(unittest.TestCase):
 
 
 class CancelStopsTheExportTest(unittest.TestCase):
-    """★ 头号判据 ★ 导出期间按下取消：这一次导出在**进度边界**上停住，盘上不留半个产物、会话里不留半个撤销点。
+    """头号判据 导出期间按下取消：这一次导出在**进度边界**上停住，盘上不留半个产物、会话里不留半个撤销点。
 
     读数来自**一次**窗口调用（cancel_window_run）：这一串里既有三条具名拒绝，也有取消那一跑，还有同一个
     会话里取消之后再导出一次。取消是**驱动的**（$MMDM_EXPORT_CANCEL_AFTER）：跑到第 5 条进度事件时
@@ -787,7 +787,7 @@ class CancelStopsTheExportTest(unittest.TestCase):
 
 
 class CancelLandsInTheTailSegmentTest(unittest.TestCase):
-    """★ 换锚的那一半 ★：取消落在**收尾那一段**（finalize）时，结论点名阶段与那一趟走到了哪里。
+    """换锚的那一半 ：取消落在**收尾那一段**（finalize）时，结论点名阶段与那一趟走到了哪里。
 
     真资产 0..7191：帧事件 7192 条（每帧一条），之后才是那一条阶段事件 ⇒ 在第 7193 条进度事件之后按
     取消控件，按下去的那一刻那一段已经在报自己了。这一段一帧都不报，所以帧读数**本来就等于总数**：

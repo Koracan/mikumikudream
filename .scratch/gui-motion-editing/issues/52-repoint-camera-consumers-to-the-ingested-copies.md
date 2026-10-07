@@ -5,18 +5,18 @@
 **由来**：票 48 把 `assets/mmd-authored/cam-authored{-2}.vmd` 入库（零改动、`git cat-file blob` 逐项核过），
 但**票面边界只允许"新增用例 + 计数钉子"** ⇒ 那 **7 个既有消费者仍在 `gt.require("collect2","cam-authored.vmd")`**：
 `test_04c` / `test_17` / `test_23` / `test_24` / `test_32` / `test_34` / `test_36`。
-★ **后果** ★：`.dsh/ground/collect2/cam-authored{, -2}.vmd` **现在还不能删**（删了那 7 个模块会以"现场在而文件缺"变红）⇒ 入库的"落地"只完成了一半。
+**后果**：`.dsh/ground/collect2/cam-authored{, -2}.vmd` **现在还不能删**（删了那 7 个模块会以"现场在而文件缺"变红）⇒ 入库的"落地"只完成了一半。
 
 ## 要做的
 
-1. ★ **改读库内** ★：那 7 个模块（以及你 grep 出来的任何别的 `collect2/cam-authored` 消费者）从 `gt.require("collect2", ...)` 改成读 `assets/mmd-authored/` 下的**库内**副本；
-   * ★ **判据一个字都不许改** ★（sha256 钉、逐段/逐帧断言、反证全部保留）；**不许**放宽成"存在即可"；
+1. **改读库内**：那 7 个模块（以及你 grep 出来的任何别的 `collect2/cam-authored` 消费者）从 `gt.require("collect2", ...)` 改成读 `assets/mmd-authored/` 下的**库内**副本；
+   * **判据一个字都不许改** （sha256 钉、逐段/逐帧断言、反证全部保留）；**不许**放宽成"存在即可"；
    * 若某处原本依赖"真值现场在不在"来决定 skip/红 ⇒ 改成**库内文件在不在**（库内文件必须在 ⇒ 缺了就该红，不是 skip）；
-2. ★ **谁删谁不删的证明** ★：改完之后，**模拟** `.dsh/ground/collect2/` 整体不存在（照票 28/48 的"换机器招"：把 `tests/`+`assets/` 拷到仓库外，或临时改名），
-   ⇒ 相关模块**必须全绿、`[SKIP-CENSUS]` 0 条**（贴原始输出）★ —— 这就是"可以删了"的判据 ★；
+2. **谁删谁不删的证明**：改完之后，**模拟** `.dsh/ground/collect2/` 整体不存在（照票 28/48 的"换机器招"：把 `tests/`+`assets/` 拷到仓库外，或临时改名），
+   ⇒ 相关模块**必须全绿、`[SKIP-CENSUS]` 0 条**（贴原始输出）—— 这就是"可以删了"的判据 ；
 3. **顺手（我裁的）**：`tests/oracle_common.py` 注释里"截至票 28 共 14 份"**已过期**（实际 18 份）。
-   ★ tech lead 裁决：**注释可以改，行为一个字节都不许动** ★（票 28 的"读侧不许动"针对的是**规则**，不是注释；票 28 的跟进轮也已经改过这个文件的注释）。
-   要求两条：(a) 用**AST 相等**（或等价的独立手段）证明**没有一行行为改动**；(b) ★ **改法要抗烂** ★ —— **不要再写一个会过期的数字**，改成"**实际份数以 `assets/oracle/status.json` 的记账表为准**"这类**指向唯一事实源**的写法。
+   tech lead 裁决：**注释可以改，行为一个字节都不许动** （票 28 的"读侧不许动"针对的是**规则**，不是注释；票 28 的跟进轮也已经改过这个文件的注释）。
+   要求两条：(a) 用**AST 相等**（或等价的独立手段）证明**没有一行行为改动**；(b) **改法要抗烂** —— **不要再写一个会过期的数字**，改成"**实际份数以 `assets/oracle/status.json` 的记账表为准**"这类**指向唯一事实源**的写法。
 
 ## 边界
 
@@ -32,7 +32,7 @@
 
 **做了什么**：7 个消费者 + grep 出的第 8 处（`tests/test_ground_truth_location.py` 那条 `gt.require("collect2", ...)` 与它的登记表）改读**库内** `assets/mmd-authored/`；`tests/oracle_common.py` **只动注释 / docstring**；`docs/agents/dsh-layout.md` 里票 48 写的状态点名同步（那两句现在说的是同一件事的反面）。
 
-★ 判据一个字都没改 ★：摘要值 钉（`（摘要值按政策移除）` / `（摘要值按政策移除）`）、逐段/逐帧逐字节断言、反证、与票 32 实测表一致的首差偏移（（比率数字按政策移除））、（比率数字按政策移除） 两个长度 —— 全部原样；**没有**任何一处被放宽成"文件存在即可"。库内文件**缺了是红**（每个模块一个 `mmd_authored()` 定位器：不在就 `AssertionError`，并点名它是哪一份、该在哪），**不是 skip** —— "干净克隆 ⇒ 响亮 skip"那条纪律针对 `.dsh/` 下的第三方采集，库内字节不属于它。
+判据一个字都没改 ：摘要值 钉（`（摘要值按政策移除）` / `（摘要值按政策移除）`）、逐段/逐帧逐字节断言、反证、与票 32 实测表一致的首差偏移（（比率数字按政策移除））、（比率数字按政策移除） 两个长度 —— 全部原样；**没有**任何一处被放宽成"文件存在即可"。库内文件**缺了是红**（每个模块一个 `mmd_authored()` 定位器：不在就 `AssertionError`，并点名它是哪一份、该在哪），**不是 skip** —— "干净克隆 ⇒ 响亮 skip"那条纪律针对 `.dsh/` 下的第三方采集，库内字节不属于它。
 
 #### 每个模块 旧路径 → 新路径
 
@@ -49,7 +49,7 @@
 
 `AUTHORED = os.path.join(ROOT, "assets", "mmd-authored")`；路径常量 `CAM_*_REL` 从 `("collect2", ...)` 变成 `("cam-authored*",)`（**判据常量** `CAM_AUTHORED_SHA` / `CAM_AUTHORED_2_SHA` / `CAM_REENCODED_BYTES=379` / `CAM_SOURCE_BYTES=416` / `CAM_FIRST_DIFFERENCE=367` 一个都没改）。
 
-#### ★「能不能删现场那两份」的判据：原始输出 ★
+#### 「能不能删现场那两份」的判据：原始输出 
 
 臂 **A（主判据）**：整棵检出拷到**仓库外** `D:\t52-check\sim2`（没有 git；再补上 `.dsh/{ground,tda,lamb}` 与 `build/*.exe`；`.dsh/ground` **在**、里面**只少**那两份 cam-authored）—— 这是票 28/48 那招的等价形态，且避开了"整个现场不在 ⇒ 响亮 skip"那一档。跑相关 10 个模块（`--allow-stale-binary`：本支不碰 `src/**`，用的是主检出的 exe，理由见下）：
 
@@ -99,15 +99,15 @@ FAIL: test_nocam_fixtures_are_byte_identical_to_the_files_the_ground_truth_consu
 
 新的那几句（不再写会过期的数字，指向**唯一事实源** `assets/oracle/status.json`）：
 
-* `tests/oracle_common.py:40-43`（`/1` 那一栏）：`"/1" = 入库至今的历史记账（票 27 之前那 12 份 —— LEGACY_V1_RUNS 里那份含 synthetic/ 的名单 —— 加上票 28 及其后入库的每一份；★ 实际份数以 assets/oracle/status.json 的记账表为准 ★ —— 这里不写具体数字，那种数字每入库一次就过期，而读侧本来就不按份数判）`
-* `tests/oracle_common.py:219-224`（`check_provenance_schema` 的 docstring）：`… ★ 实际份数以 assets/oracle/status.json 的记账表为准 —— 这里不写具体数字：那种"截至票 N 共 M 份"的说法每入库一次就过期，而读侧本来就不按份数判 ★ …`
+* `tests/oracle_common.py:40-43`（`/1` 那一栏）：`"/1" = 入库至今的历史记账（票 27 之前那 12 份 —— LEGACY_V1_RUNS 里那份含 synthetic/ 的名单 —— 加上票 28 及其后入库的每一份；实际份数以 assets/oracle/status.json 的记账表为准 —— 这里不写具体数字，那种数字每入库一次就过期，而读侧本来就不按份数判）`
+* `tests/oracle_common.py:219-224`（`check_provenance_schema` 的 docstring）：`… 实际份数以 assets/oracle/status.json 的记账表为准 —— 这里不写具体数字：那种"截至票 N 共 M 份"的说法每入库一次就过期，而读侧本来就不按份数判 …`
 
 #### 改了判据吗？—— 只有 `test_ground_truth_location.py` 两处**登记 / 试样**（逐条 旧 → 新 + 为什么）
 
 1. `REQUIRED_TRUTH_FILES`：删掉 `("collect2","cam-authored.vmd")` 与 `("collect2","cam-authored-2.vmd")`。**为什么**：它们不再是"本机有现场却少了文件"的入口（消费者改读库内），留着的话清掉现场那两份 ⇒ 这条守卫**红** —— 而它红的理由恰恰是本票要消灭的那件事。票 48 对 `collect.append-translate` / `collect.sdef-skin` 的处置是同一条（就地留注释、注明"不是漏登记"）。
 2. `test_pointing_at_the_real_site_is_green`：试样 `gt.require("collect2","cam-authored.vmd")` → `gt.require("_recon","那份第三方模型见证的独立解析结果")`。**为什么**：这一条判的是"指向真现场时 require 给出真实存在的路径"（含嵌套子目录那一路），标本没了就换一份**仍然在册**的；判据本身（`assertTrue(os.path.isfile(...))`）一个字没动。
 
-★ 其余一切判据（sha256 钉、逐段/逐帧、反证、票 32 的实测表、`motion_edit.source_not_reproducible` 的点名与首差偏移）**逐条原样** ★。另有两条 `gt.require("collect2", "cam-authored.vmd")` **故意保留**（`test_the_legacy_expression_alone_misses_a_repo_root_shaped_tree` 在临时目录里造假现场；`test_an_empty_ground_dir_is_red_not_a_silent_skip` 用空目录判红）—— 它们只用这个字符串当**试样名**，不消费那份字节。
+其余一切判据（sha256 钉、逐段/逐帧、反证、票 32 的实测表、`motion_edit.source_not_reproducible` 的点名与首差偏移）**逐条原样**。另有两条 `gt.require("collect2", "cam-authored.vmd")` **故意保留**（`test_the_legacy_expression_alone_misses_a_repo_root_shaped_tree` 在临时目录里造假现场；`test_an_empty_ground_dir_is_red_not_a_silent_skip` 用空目录判红）—— 它们只用这个字符串当**试样名**，不消费那份字节。
 
 #### 窄跑（本树；用主检出的 exe + `--allow-stale-binary`）
 

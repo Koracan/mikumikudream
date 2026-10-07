@@ -90,7 +90,7 @@ assets/fixtures/ik-toggle-off-nocam.vmd  ==  .dsh/ground/collect2/ikoff-nocam/ik
 
 * `test_nocam_fixtures_are_byte_identical_to_the_files_the_ground_truth_consumed`（采集现场不在本机时
   **skip** 并打印缺哪个文件 —— 不静默通过）；
-* `test_the_ground_identity_check_catches_one_flipped_byte`（★ 反证：把副本改 1 字节 ⇒ 判据必须红）。
+* `test_the_ground_identity_check_catches_one_flipped_byte`（反证：把副本改 1 字节 ⇒ 判据必须红）。
 
 ## 验收（实测）
 

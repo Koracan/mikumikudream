@@ -81,11 +81,11 @@
 | `src/gui/main.cpp` | `--profile <name&#124;path>`（在**解析期**就用唯一那份 `resolve_physics_profile()` 判：打错的名字 / 不存在的路径**点名拒绝** rc=2，一个会话都不建）；新 op `dump-bones:<path>`；每条 op 之后一行 `[PHYSICS]`；`--help` 与未知 op 的语法报文里都点名这两个新东西 |
 | `src/gui/timeline.{h,cpp}` | `TimelineRequest::profile_override`（工程文件那条路的一个**点名**覆盖口子；空 = 不覆盖 ⇒ CLI 那条路 `--project-load` 与 `--profile` 的互斥规则一个字没变） |
 | `tests/test_65_physics_in_the_window.py`（新，25 条） | ①/②/③/④/⑤/⑥ 六组判据 + 三条反证**共用**的两个判据函数（`assert_preview_physics_runs()` / `assert_export_is_the_physics_one()`） |
-| `tests/test_59/60/61/62/63_*.py` 这五个（别人的文件，我改的地方都带 ★ 票 09 ★ 注释） | 动作清单加「物理预览」那一项（14 -> 15）；`run_probe(profile=)` 默认 `none` —— 那些用例判的**不是**"跑不跑物理"，默认给 `none` 让它们的现场与代价一个字不变 |
-| **★** `tests/test_64_window_input_parity.py` | **我改了别人的一条**：动作清单规模 `14 -> 15`（票 07 自己的判据 —— `--window-shot` 那条 —— 一个字没动）。理由写在那个用例的 docstring 里："清单只增"的那一格跟着票 09 新增的那一项走 |
-| **★** `src/gui/properties_panel.{h,cpp}` | 顺手补的一个**同形状的接线洞**（不是新判据）：`refresh()` 把七个数值框 `setEnabled(false)` 时，Qt 也会发 `editingFinished`（控件**被禁用** = 失去焦点）⇒ "选中骨 → 清空选择"这条路会凭空发一条 `edit_pose` 命令（命令日志长**两行**、结论被覆盖），票 01 的"每条 trigger 恰好一行"当场红。加 `refreshing_` 守卫：刷新期间 `fire()` 一条命令都不发；探针走 `commit_field()`（在刷新之外）⇒"探针真的能发一条编辑"那条判据不受影响 |
-| **★** `src/physics/physics_profile.cpp` | 内置默认的**定义处**补一行 `p.solver.split_impulse = false`（理由见下面第 6 条：票面的"内置的 stable 等价物"原来不成立） |
-| **★** `tools/portable_common.py` | `WALKTHROUGH_NOTES` 补「物理预览」那一句人话（清单里多一项而没有一句人话 ⇒ **打包红**） |
+| `tests/test_59/60/61/62/63_*.py` 这五个（别人的文件，我改的地方都带 票 09 注释） | 动作清单加「物理预览」那一项（14 -> 15）；`run_probe(profile=)` 默认 `none` —— 那些用例判的**不是**"跑不跑物理"，默认给 `none` 让它们的现场与代价一个字不变 |
+| **** `tests/test_64_window_input_parity.py` | **我改了别人的一条**：动作清单规模 `14 -> 15`（票 07 自己的判据 —— `--window-shot` 那条 —— 一个字没动）。理由写在那个用例的 docstring 里："清单只增"的那一格跟着票 09 新增的那一项走 |
+| **** `src/gui/properties_panel.{h,cpp}` | 顺手补的一个**同形状的接线洞**（不是新判据）：`refresh()` 把七个数值框 `setEnabled(false)` 时，Qt 也会发 `editingFinished`（控件**被禁用** = 失去焦点）⇒ "选中骨 → 清空选择"这条路会凭空发一条 `edit_pose` 命令（命令日志长**两行**、结论被覆盖），票 01 的"每条 trigger 恰好一行"当场红。加 `refreshing_` 守卫：刷新期间 `fire()` 一条命令都不发；探针走 `commit_field()`（在刷新之外）⇒"探针真的能发一条编辑"那条判据不受影响 |
+| **** `src/physics/physics_profile.cpp` | 内置默认的**定义处**补一行 `p.solver.split_impulse = false`（理由见下面第 6 条：票面的"内置的 stable 等价物"原来不成立） |
+| **** `tools/portable_common.py` | `WALKTHROUGH_NOTES` 补「物理预览」那一句人话（清单里多一项而没有一句人话 ⇒ **打包红**） |
 | `docs/build/qt-gui.md`（新一节「物理真的跑起来（票 09）」+ 导出那一节的默认值更新）/ `CONTEXT.md`（新词条**会话 Profile**）/ `docs/adr/0017-….md`（补记：会话默认跑物理、开关看得见、"导出烘的就是窗口里看见的那份"）/ `docs/build/portable.md`（陈旧数字一处） | 口径与计数账 |
 | **不是**这个票动的 | 票 12（导出进度 / UI 线程）那件事**一个字没碰**；ADR-0004/0009 的语义没动；`src/physics` 只动了上面那一行 |
 
@@ -222,7 +222,7 @@ C 用的是 ⑥ 那一组的判据函数。
 | `tests/test_61_outliner_and_properties.py`（改：同上） | 35（±0） | `Ran 35 tests / OK` |
 | `tests/test_62_viewport_timeline_binding.py`（改：规模 15） | 24（±0） | `Ran 24 tests / OK` |
 | `tests/test_63_export_baked_vmd.py`（改：清单 +1 项 / 显式 `--profile none` 保持票 05 那条映射） | 29（±0） | `Ran 29 tests in 311.5s / OK` |
-| `tests/test_64_window_input_parity.py`（★改：规模 14 -> 15★） | 24（±0） | `Ran 24 tests in 12.0s / OK` |
+| `tests/test_64_window_input_parity.py`（改：规模 14 -> 15） | 24（±0） | `Ran 24 tests in 12.0s / OK` |
 | **本票之后的全量** | **1499**（= 1474 + 25，实测） | `Ran 1499 tests in 1058.620s / OK / [SKIP-CENSUS] 跳过 0 条` |
 
 ```text
@@ -281,8 +281,8 @@ TEST_RC=0
 profiles/stable.json 写的是 `split_impulse: false`，profiles/README.md 明说"这是 Bullet 2.76 的引擎默认值，只是我们显式写出来"；而结构默认写的是 `true`（头文件那句注释自己都写着"引擎默认 false"）。
 全仓只有两处调用 `builtin_physics_profile()`：bake_operator.cpp:487（**在调用方就地把它对齐**成 false）与 profile 解析兜底那一处（**没对齐**）。
 ⇒ 这就是为什么既有那条 `test_builtin_default_matches_the_named_stable_profile` **之前是绿的**：它是从 **bake 那条已经对齐过的路**量的。
-★ 这条我记成一条判据层的教训：判据落在"某一处调用方已经对齐过"的路径上时，它抓不到**另一条路径**上的真差异 —— 修好之后那两条路才是真的同一份（票 09 的 ⑥ 与票 06 的钉子双向盯着）。
+这条我记成一条判据层的教训：判据落在"某一处调用方已经对齐过"的路径上时，它抓不到**另一条路径**上的真差异 —— 修好之后那两条路才是真的同一份（票 09 的 ⑥ 与票 06 的钉子双向盯着）。
 
-**我接受它登记的"改了谁"**：test_59~64 的台账（动作清单规模 14 → 15，因为多了一项"物理预览"）与 run_probe(profile=) 的缺省 none（那些用例判的不是"跑不跑物理"）、properties_panel 的 refreshing_ 守卫（程序化 setEnabled(false) 会凭空发一条 edit_pose ⇒ 会破坏票 01 的"每条 trigger 恰好一行"，这是它自己的接线判据抓到的）、tools/portable_common.py 的走查那句人话（少一句打包就红）。每一处都带 ★ 票 09 ★ 注释。
+**我接受它登记的"改了谁"**：test_59~64 的台账（动作清单规模 14 → 15，因为多了一项"物理预览"）与 run_probe(profile=) 的缺省 none（那些用例判的不是"跑不跑物理"）、properties_panel 的 refreshing_ 守卫（程序化 setEnabled(false) 会凭空发一条 edit_pose ⇒ 会破坏票 01 的"每条 trigger 恰好一行"，这是它自己的接线判据抓到的）、tools/portable_common.py 的走查那句人话（少一句打包就红）。每一处都带 票 09 注释。
 
 **我接受的披露**（§没做成）：真窗口里是 QAction::trigger() 而不是鼠标点；没有观察 play 的连续动画；内置兜底那条路只在合成环境（exe 副本 + 空 MMDM_PROFILES_DIR）判过；"工程文件里记着一个不存在的 profile"只在夹具上判过；票 12（导出进度 / UI 线程）一个字没碰 —— 那正是我要的边界。

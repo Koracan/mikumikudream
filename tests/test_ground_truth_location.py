@@ -67,7 +67,7 @@ def _judge_the_missing_site(anchor, resolved):
     found = ", ".join(paths)
     table = dsh_root.render(positions, exists=os.path.isdir)
     raise SiteGuardDisagreement(
-        "★ the criterion itself is broken ★ the ground-truth site is at %s but the locator cannot see it"
+        "the criterion itself is broken the ground-truth site is at %s but the locator cannot see it"
         " -- two independent verdicts disagree => **red**"
         " (this is neither a skip nor \"the environment is broken\").\n"
         "  - primary verdict (the one implementation, `gt.site()`): %s\n"
@@ -78,7 +78,7 @@ def _judge_the_missing_site(anchor, resolved):
         " \"no site\" => the locator (site()/candidates() in tests/ground_truth.py) or the candidate table"
         " it depends on (tools/dsh_root.py) has **regressed**.\n"
         "  how to fix: read the candidate table and the existence check in site()/candidates();"
-        " ★ never turn this guard into \"skip when the primary verdict says there is none\" ★"
+        " never turn this guard into \"skip when the primary verdict says there is none\" "
         " -- a guard that the regression of the thing under test can silently void is not a guard"
         " (a silent skip looks like a pass)."
         % (found, resolved.describe(), table, len(positions), table))

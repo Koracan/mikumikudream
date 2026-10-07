@@ -1,11 +1,11 @@
-# 56b: ★ 清掉"只剩值"的行 + 把"长十六进制摘要"变成第二条判据 + 处置 4 个幸存者 ★
+# 56b: 清掉"只剩值"的行 + 把"长十六进制摘要"变成第二条判据 + 处置 4 个幸存者 
 
 **Status:** implemented（判据 = `tools/check_purged_summaries.py` 的四条路；它现在**进了闸门**：
 `tests/test_56b_purged_summaries_guard.py` 真的跑它并断言 rc=0）
 **分支:** `impl/56b-purge-the-values`
 **来由（tech lead 的值级复核）：** 56 那一轮报 `docs/build/qt-gui.md` **11 → 0**（名字），
 但**按值**扫还留着**只剩值**的行：它们不含名字、也不含"第三方/见证"字样，所以 A（名字表）
-与 B（语境面）都看不见。★ 这条盲区是 56 自己写下的；56b 把它变成一条**会失败的判据**（D）。★
+与 B（语境面）都看不见。这条盲区是 56 自己写下的；56b 把它变成一条**会失败的判据**（D）。
 
 ## §0 做了什么（四条裁决，逐条）
 
@@ -24,15 +24,15 @@
 |---|---|---|
 | `docs/build/qt-gui.md:1268` | 「产物 <字节数> 字节 sha256=<摘要>」——**产物字节 == 源**，所以这个字节数就是它的 | 值 → `（数字按政策移除）` |
 | `docs/build/qt-gui.md:1280` | GUI 印的 product_sha256 + 字节数 | 同上 |
-| `docs/build/qt-gui.md:1281` | CLI 产物文件 sha256（与 GUI 同一个值） —— ★ **你清单外的第 1 处** ★ | 同上 |
+| `docs/build/qt-gui.md:1281` | CLI 产物文件 sha256（与 GUI 同一个值） —— **你清单外的第 1 处** | 同上 |
 | `docs/build/qt-gui.md:1282` | 「源文件 sha256」= 它的 sha256 前缀 | 同上 |
 | `docs/build/qt-gui.md:1691` | `re_encoded=<N> bytes source=<N> bytes identical=true` 的回显串 | 值 → `N`（并写明**两个 N 相等**才是结论） |
 | `docs/build/qt-gui.md:1992` | §22.2 判据 1：撤销后"产品 == 源"后引的**源摘要** | 删值，留"**摘要相同**" |
 | `docs/build/qt-gui.md:2014` | §22.3 反证 B2：`'' != '<源摘要>'` | 删值，留"字节那一半不是空的" |
-| `docs/build/qt-gui.md:2295` | §24.7「源字节逐位回来」行的**字节数 + 源摘要** —— ★ **你清单外的第 2 处** ★ | 删值，留"摘要与源文件**相同**" |
+| `docs/build/qt-gui.md:2295` | §24.7「源字节逐位回来」行的**字节数 + 源摘要** —— **你清单外的第 2 处** | 删值，留"摘要与源文件**相同**" |
 
-★ 保留的是**结论**（产品字节 == 源文件、撤销后产品 == 源、re_encoded == source、carrier.matches_source）
-—— 每一处都补了标准标注「（历史触发点；见证已按政策移除，数字不可再生、不再作为判据）」。★
+保留的是**结论**（产品字节 == 源文件、撤销后产品 == 源、re_encoded == source、carrier.matches_source）
+—— 每一处都补了标准标注「（历史触发点；见证已按政策移除，数字不可再生、不再作为判据）」。
 
 **另清（脚本里的同类值，同一条纪律）**：`tools/check_purged_summaries.py` 的 docstring 里，
 那条"反证示例"原来**带着见证自己的摘要前缀与样本数**（它自己的登记表声称"不带任何见证的测量值"，
@@ -46,7 +46,7 @@
   —— `>=16 位十六进制` 且 **a-f 与数字都出现过**（纯数字的小数/大整数因此排掉）
   —— 必须在 `DECLARED_DOC_CATEGORIES` 里有一条**类别**登记；没登记 ⇒ 红，**点名 `文件:行`**。
 * **D2**：同一面上，`数字 + 字节/bytes` 的行若与「源文件/源字节/源里/源动作/原始文件/外来的/外部/
-  上游/第三方/见证/那份/该份」**同处一行**（★ 判"它在讲谁"，不判数字本身 ★）⇒ 也要类别登记。
+  上游/第三方/见证/那份/该份」**同处一行**（判"它在讲谁"，不判数字本身 ）⇒ 也要类别登记。
 * **登记表只放类别与主题词**（glob + line 正则 + category + reason）；`verify_registry()` 会红掉：
   缺 category、kind 不认识、**登记里带了长十六进制串**（不许把值塞回判据里）。
 * 当前登记面：`D 文档面长十六进制 49 处（未登记 0）/ D 外部来源字节数 8 处（未登记 0）`，
@@ -54,12 +54,12 @@
   ② 我们自己产品/会话/姿态/截图/图的摘要（我们的测量）；③ VMD **格式事实**（骨骼名 15 字节、
   插值块 64 字节）；④ 我们自己**入库**资产的体量（`assets/mmd-authored/cam-authored.vmd` —— 可当场复核）；
   ⑤ ADR-0006 里对**外部 .pmm 样本**的体量记账（设计取舍的证据）。
-* ★ 边界（写在脚本 docstring 里，别当盲区）★ 文档面**不含** `.scratch/**`（那是轮次记录，它自己就是
+* 边界（写在脚本 docstring 里，别当盲区）文档面**不含** `.scratch/**`（那是轮次记录，它自己就是
   证据表）；也**不含**生成物 `assets/fixtures/{README.md,manifest.json}`。
-* ★ 已知盲区 ★ 登记是**按类别 + 主题词**的、不是按值（按值就等于把测量写进判据）⇒ "把一条已登记行上的
+* 已知盲区 登记是**按类别 + 主题词**的、不是按值（按值就等于把测量写进判据）⇒ "把一条已登记行上的
   值换掉"抓不到；那一层由 B（见证语境）与 C（指纹清单）兜，剩下的由人工**值级**复核兜。
 
-### §2.1 反证（★ 原始输出 ★）
+### §2.1 反证（原始输出 ）
 
 （下面贴的是**实现当时**的原始输出：那时本票面与 §2.2 的测试文件还没进 git，所以 `[SUMMARY]` 报
 `扫描 480`；它们进 git 之后同一条命令报 `482`。每条都跑了两遍——注入 ⇒ 红、删掉 ⇒ 绿。）
@@ -80,7 +80,7 @@ rc=0
 ```
 
 **反证 2：往一份**已登记过**的文档里塞同样的假摘要（主题词对不上）⇒ 照样红——
-登记不是整文件的通行证；★ 这一行**连"见证"字样都不带**，所以 A/B/C 都不响，**只有 D 响** ★**
+登记不是整文件的通行证；这一行**连"见证"字样都不带**，所以 A/B/C 都不响，**只有 D 响** **
 （这正是 56 写下的盲区）：
 
 ```text
@@ -94,7 +94,7 @@ rc=1
 ```
 
 **反证 3：往同一份文档里塞一行「源文件 123456 字节」（D2：判"它在讲谁"）⇒ 红；删掉 ⇒ 绿**
-（★ 这一行同样**不带"见证"字样**：它讲的是"源文件" —— 正是那条漏网行的形状 ★）：
+（这一行同样**不带"见证"字样**：它讲的是"源文件" —— 正是那条漏网行的形状 ）：
 
 ```text
 ### D2 反证：往 docs/agents/test-disciplines.md 塞一行「源文件 123456 字节」
@@ -116,7 +116,7 @@ rc=1
 [RED] 判据不成立：1 处（见上）
 ```
 
-### §2.2 ★ 判据进闸门（tech lead 追加 2）★
+### §2.2 判据进闸门（tech lead 追加 2）
 
 `tests/test_56b_purged_summaries_guard.py`（**7 条，skip 0**）真的去跑 `tools/check_purged_summaries.py`：
 
@@ -128,7 +128,7 @@ rc=1
 4. 塞一条**假的见证测量**（`第三方动作实测 <样本数> 样本`）⇒ B 的样本数模式红；
 5. 塞一行 `源文件 <N> 字节`（D2）⇒ D2 红（判"它在讲谁"）。
 
-★ 注入用的值是当场编的（`a1b2c3d4` × 8 与一个编出来的样本数），不带任何见证的真实测量。★
+注入用的值是当场编的（`a1b2c3d4` × 8 与一个编出来的样本数），不带任何见证的真实测量。
 
 ## §3 (c) 4 个幸存者的处置（逐条对上 tech lead 的裁决）
 
@@ -136,14 +136,14 @@ rc=1
 |---|---|---|
 | `tools/blender_abc_check.bat`（16 处） | 重指向库内资产；做不到就删 + 登记"这条人工交叉验证没有了" | ✅ **重指向**：CASE 3 = `assets/fixtures/content-rich.pmx` 静置单采样（资产法线绕向判据 **24/24 = 1.0**，阈值 0.95）；CASE 4/5 = `assets/fixtures/chain-hang.pmx` + `chain-hang.vmd`（0..9、`--profile stable --substeps 2`、fps 取自 manifest）与 24fps 负控。两条 out-of-tree SKIP 路**删掉**了（库内资产缺 = **红**，不是 skip）。**性质保留**：仍是人工 A/B（Blender 不进 `tools/test.bat`），且本机真跑过 `cases` ⇒ `[OK] ticket 07 acceptance: all cases passed` |
 | `tools/saba_harness/selftest.py`（14 处） | 同上：换成库内样机 | ✅ **重指向**：`content-rich.pmx` + `content-rich.vmd` + `shrinkable-tail.vmd`（同一模型两份动作，0..620）。三条判据一个字没改；本机实跑 `[OK] selftest: 3/3 checks behaved as required`（自比 0/9936、错位 5393/9920、换动作 9936/9936 —— **我们自己样机上的实测**，写成了 `OUR_BASELINES`） |
-| `tools/saba_harness/fidelity.py`（4 处） | ★ 基线常量 = 摘要 ⇒ 在我们自己的资产上重测，或删掉并登记 | ✅ 删掉**那一条第三方基线**（连带它引用的两个模块级常量：那一段其实早就 `AttributeError` 了）⇒ 剩下基线的输入**全是库内样机**；本机重跑逐个核对，发现并改掉一条**过期**的负控基线（`ik_fk_raw` 旧记录与现状不符，按实测改；逐条见 `README.md` §7 的表）。**这类"外来资产上的保真度基线"没有了**，理由是那条基线已按政策移除 |
-| `scripts/mmd_oracle_collect.py`（1 处） | ★ 保持不动、登记为例外 | ✅ **一个字没动**。理由写进 `DECLARED_SURVIVORS` + `DECLARED_MEASUREMENTS` 两条 registration：它的字节被**入库 provenance** 的 `collector_sha256` 钉死（`tests/test_58_real_mmd_attribution.py` 直接钉）⇒ 改一字就断"真值 ↔ 它当时的采集器"这条链；留下的是**运行期体积警告**（诊断行为），不是文档里对见证的转抄 |
+| `tools/saba_harness/fidelity.py`（4 处） | 基线常量 = 摘要 ⇒ 在我们自己的资产上重测，或删掉并登记 | ✅ 删掉**那一条第三方基线**（连带它引用的两个模块级常量：那一段其实早就 `AttributeError` 了）⇒ 剩下基线的输入**全是库内样机**；本机重跑逐个核对，发现并改掉一条**过期**的负控基线（`ik_fk_raw` 旧记录与现状不符，按实测改；逐条见 `README.md` §7 的表）。**这类"外来资产上的保真度基线"没有了**，理由是那条基线已按政策移除 |
+| `scripts/mmd_oracle_collect.py`（1 处） | 保持不动、登记为例外 | ✅ **一个字没动**。理由写进 `DECLARED_SURVIVORS` + `DECLARED_MEASUREMENTS` 两条 registration：它的字节被**入库 provenance** 的 `collector_sha256` 钉死（`tests/test_58_real_mmd_attribution.py` 直接钉）⇒ 改一字就断"真值 ↔ 它当时的采集器"这条链；留下的是**运行期体积警告**（诊断行为），不是文档里对见证的转抄 |
 
 **顺带（不改判据的连带更新）**：`tools/saba_harness/README.md` §7/§8 原来描述的是旧输入（且表里
 留着旧输入上的数）—— 换输入之后那份文档就**在说谎**，所以同步更新成库内样机的实测（名字/数值口径：
 见证已按政策移除，数字不可再生）；改完 `tools/verify_saba_harness.py --deploy` 重新部署。
 
-### §3.1 ★ test_26 红了 → 修好（tech lead 追加 1）★
+### §3.1 test_26 红了 → 修好（tech lead 追加 1）
 
 现象（`10c83f3` 上就有）：`test_26_saba_harness_recipe.SabaDeployedHarnessTest.test_the_verifier_is_green_on_this_machine`
 报「部署的 harness 与仓库配方不一致」（`saba_dump.cpp` / `saba_physics_stub.cpp` / `README.md` / `selftest.py`），
@@ -195,9 +195,9 @@ D 外部来源字节数 8 处（未登记 0）` ⇒ `[OK] 判据成立：无未�
 `.dsh/vendor/saba-harness/selftest.py` ⇒ `[OK] selftest: 3/3 checks behaved as required`；
 `.dsh/vendor/saba-harness/fidelity.py` ⇒ 对照表逐行在本机重测（值见 `README.md` §7）。
 
-## §5 没做到的 / 上报裁决（★ 逐条，位置 + 类别，不复述值 ★）
+## §5 没做到的 / 上报裁决（逐条，位置 + 类别，不复述值 ）
 
-1. ★ **`.scratch/**` 的历史票面里还有同一类值（22 行 / 8 个文件）** ★：`11-cli-and-operator-closure`(2)、
+1. **`.scratch/**` 的历史票面里还有同一类值（22 行 / 8 个文件）**：`11-cli-and-operator-closure`(2)、
    `18-keyframing-fk-editing-loop`(1)、`25-interleaved-tracks`(2)、`32-invoke-half…`(4)、
    `33-finish-t16-write-back`(7)、`35-inserted-curve…`(2)、`55b-repoint…`(2)、`56-purge-the-summaries`(2)。
    类别：① 那份见证的**体量**；② 它自己的**摘要值**（其中 `56` 面 §3 的"反证原始输出"里那条是

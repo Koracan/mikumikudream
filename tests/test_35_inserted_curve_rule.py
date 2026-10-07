@@ -189,7 +189,7 @@ class BothCallSitesAgreeTest(unittest.TestCase):
                          "the curve inserted by the edit is not the right neighbour's (左腕@%d): %s" % (self.right_frame, edit_proc.stdout[-400:]))
         self.assertEqual(fold_block, edit_block,
                          "the two call sites wrote different curves for the same key => the one-single-implementation gap is back")
-        print("T35 AGREE: ★ the two call sites (fold / edit) wrote byte-for-byte identical curves for 左腕@%d ★" % self.frame)
+        print("T35 AGREE: the two call sites (fold / edit) wrote byte-for-byte identical curves for 左腕@%d " % self.frame)
 
 
 if __name__ == "__main__":

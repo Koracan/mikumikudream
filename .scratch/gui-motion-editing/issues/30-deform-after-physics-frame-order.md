@@ -182,7 +182,7 @@ start=4 frames=1 -> 1.08885261  (= sqrt(1.16 + 0.16^2))
   （`has_physics_world` 那条分支只是让被物理写回的骨不被覆盖），所以「第二遍看到第一遍算好的付与/IK」
   这条既定语义（`tests/test_04_eval.py` 的 `DeformAfterPhysicsTest`）**逐位不变**（§6 里那条模块 41 条全绿）；
 * 物理侧（`src/physics/**`）**一行都没改语义** —— 只在 `refresh_bone_poses()` 上补了一段"通道契约读侧"的注释。
-* ★ **这条契约已经立字据（不只是留在代码注释里）**：tech lead 2026-09-29 裁决后提交 `f58c667`，写进
+* **这条契约已经立字据（不只是留在代码注释里）**：tech lead 2026-09-29 裁决后提交 `f58c667`，写进
   `docs/adr/0009-start-frame-physics-initial-state.md` 的
   `## 修订（2026-09-28，票 30）：姿态通道的契约 —— 发布给物理的永远是**本帧动画姿态**` 一节：
   三条契约（第一遍算每一根骨 / 0x1000 只决定第二遍重算什么 / 发布给物理的位置永远是本帧动画位置）、
@@ -193,7 +193,7 @@ start=4 frames=1 -> 1.08885261  (= sqrt(1.16 + 0.16^2))
 
 ```
 15      0       src/eval/eval_probe_operator.cpp      # 自检旁边补"两边出自哪里"（含 null stepper 的澄清）；判据未改
-57      4       src/eval/skeleton_evaluator.cpp        # ★ 本修法 + 诊断正文（写进代码注释，不只票面）
+57      4       src/eval/skeleton_evaluator.cpp        # 本修法 + 诊断正文（写进代码注释，不只票面）
 7       0       src/eval/skeleton_evaluator.h          # 通道/两遍的契约补一行（票 30 的边界）
 4       0       src/physics/bullet_physics_stepper.cpp # 通道契约的读侧说明
 ```
@@ -353,7 +353,7 @@ test_04_eval.py                    Ran 41 tests  OK   # 含 DeformAfterPhysicsTe
 
 ### 8. 没做 / 待裁决（如实登记）
 
-1. **★ 本票唯一的待裁决项：真实 MMD 在物理那一步看到的是「本帧」还是「上一帧」的姿态（C5 真值问题）★**
+1. **本票唯一的待裁决项：真实 MMD 在物理那一步看到的是「本帧」还是「上一帧」的姿态（C5 真值问题）**
    —— 它被**有意识地**登记成一条契约选择，**不是**忘了写：
 
    * **契约的出处**：`docs/adr/0009-start-frame-physics-initial-state.md` 的

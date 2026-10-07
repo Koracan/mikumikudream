@@ -418,7 +418,7 @@ class TheCounterProofSetTest(unittest.TestCase):
             lambda tree: check_portable.check_text_files(tree))
 
     def test_proof_8_the_windeployqt_arm_does_not_eat_the_machine_path(self):
-        """★ 票 06 在本机实测到的那条环境依赖 ★ 的处置与它的证明方式。
+        """票 06 在本机实测到的那条环境依赖 的处置与它的证明方式。
 
         票 06 的实测：PATH 里没有 Qt 时，windeployqt 只列 13 个候选而不是 14 个，于是「弹掉
         dxcompiler.dll 必须 rc=2」这一条**根本没发生**（那个名字压根没被列出来），判据报「双向核对
@@ -658,7 +658,7 @@ def agent_package_problems(tree):
 
 
 class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
-    """★ 票 11 ★ 净化环境里，解压出来的包上用 shim 把**那个窗口**驱动起来（会话状态 + 字节的 sha256）。
+    """票 11 净化环境里，解压出来的包上用 shim 把**那个窗口**驱动起来（会话状态 + 字节的 sha256）。
 
     一次窗口冷启：一个**真窗口**（QT_QPA_PLATFORM=windows —— 截图那条会话命令要的是眼前那个窗口，
     离屏是空壳）在净化环境里起来，之后每一条用例都拿 shim 跟它说话。
@@ -759,7 +759,7 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
     # ---- 一、净化环境：从**被驱动那个进程里面**读回来 ----
 
     def test_the_sanitized_environment_is_really_the_one_this_runs_in(self):
-        """★ 净化环境这条不许只是"设了个环境变量" ★ 问的是**被驱动那个进程自己**。
+        """净化环境这条不许只是"设了个环境变量" 问的是**被驱动那个进程自己**。
 
         两条机器读数：PATH 只剩 Windows 自己那两个目录（Qt / Python / mise / bash 都不在），以及
         一个 MMDM_* 都没有。反证在同一处：PATH 上真有一个目录装着 python.exe 或 Qt 的 dll 的话，
@@ -909,7 +909,7 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
     # ---- 五、要上传的那批字节的 sha256（与 shim 驱动出来的**同一个**会话状态对上）----
 
     def test_the_bytes_to_upload_are_fingerprinted_for_the_state_the_shim_reached(self):
-        """★ 要上传的那批字节的 sha256 ★ —— 那一格不在端口这条缝上（端口响应的 state 里没有它）。
+        """要上传的那批字节的 sha256 —— 那一格不在端口这条缝上（端口响应的 state 里没有它）。
 
         它由包内那个二进制**自己的窗口路径**报出来（探针那行的 upload=…）：同一份夹具、同一帧，判据要求
         两边的**会话状态**是同一件事（模型 / 动作 / 帧 / 末帧 / 骨头数逐格相同），而指纹本身是一位 64 个
@@ -976,7 +976,7 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
     # ---- 七、反证：让 shim 指向一个**错的数据根** ----
 
     def test_a_wrong_data_root_is_red_and_names_where_it_looked(self):
-        """★ 反证（真的跑一遍）★ 指向错的数据根 ⇒ 红、stdout 一个字节都不写，并点名它试过的位置。
+        """反证（真的跑一遍）指向错的数据根 ⇒ 红、stdout 一个字节都不写，并点名它试过的位置。
 
         三个方向：同一个 shim、同一个窗口 —— 数据根对 ⇒ 判定是；$MMDM_DATA_DIR 指到一个空目录 ⇒ 判定否
         并点名那个目录下的端口文件；一棵"解出来了但**没有窗口在它的数据根后面**"的破树（同一棵包树复制
@@ -1020,7 +1020,7 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
 
 
 class TheAgentFrontEndIsNotOptionalTest(unittest.TestCase):
-    """★ 票 11 的反证 ★ 缺 SKILL / 缺 mcp 目录 / 靠 PATH 上的解释器才能跑 ⇒ **红**，不 skip。
+    """票 11 的反证 缺 SKILL / 缺 mcp 目录 / 靠 PATH 上的解释器才能跑 ⇒ **红**，不 skip。
 
     改坏的是**包**（不是判据自己），改在一份副本上；每一条都先红后绿（原来那棵树上必须转绿）。
     """
@@ -1086,7 +1086,7 @@ class TheAgentFrontEndIsNotOptionalTest(unittest.TestCase):
                          % proc.stderr.decode("utf-8", "replace")[-300:])
 
     def test_a_shim_that_needs_an_interpreter_from_the_path_is_red(self):
-        """★ 反证 ★ 让 shim 用 PATH 上的解释器 ⇒ 净化环境里它跑不起来 ⇒ 红并点名。
+        """反证 让 shim 用 PATH 上的解释器 ⇒ 净化环境里它跑不起来 ⇒ 红并点名。
 
         净化环境就是为这一条存在的：那个环境里 PATH 只剩 Windows 自己那两个目录（判据按绝对路径起
         bash，所以连 shell 都不在 PATH 上），PATH 上没有任何 python。另一半是**结构上**的读数：包内
@@ -1134,7 +1134,7 @@ class TheAgentFrontEndIsNotOptionalTest(unittest.TestCase):
                          % proc.stderr.decode("utf-8", "replace")[-300:])
 
     def test_a_pointer_that_lands_off_the_heading_is_red(self):
-        """★ 反证 ★ 把 SKILL 里指向会话命令那一节的区间挪一行 ⇒ 判据读不回来（红并点名它落在哪一行）。
+        """反证 把 SKILL 里指向会话命令那一节的区间挪一行 ⇒ 判据读不回来（红并点名它落在哪一行）。
 
         索引是这一族唯一的入口：指针歪了，"按 SKILL 去文档里读"这件事必须红，而不是悄悄读到隔壁那一段。
         """

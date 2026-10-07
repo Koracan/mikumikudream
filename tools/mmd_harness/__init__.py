@@ -25,7 +25,7 @@ run_08_mmd_flag.py，票 09 的 .dsh/mmd-probe/mmdwin.py + mmd_drive.py + run_on
     python -m mmd_harness oracle  D/oracle.jsonl --bone 落下物 --axis y
     python -m mmd_harness lock-selftest
 
-★ 这一层不会自己去找一个「大概能用」的安装 ★
+这一层不会自己去找一个「大概能用」的安装 
   显式给了（--install / $MMDM_MMD_INSTALL）却用不了 ⇒ RED，不回落；
   什么都没给 ⇒ 按 install.SEARCH 找一遍，一条都没找到就指名拒绝。
 """

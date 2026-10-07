@@ -900,7 +900,7 @@ std::string undeclared_field_refusal(const JsonValue& root)
             declared = declared || field.name == pair.first;
         }
         if (declared) continue;
-        //   ★ 拼错的字段**点名拒绝**（本仓既有不变量：静默忽略一个不认识的名字，
+        //   拼错的字段**点名拒绝**（本仓既有不变量：静默忽略一个不认识的名字，
         //   会让人以为它生效了）
         return "control_port: refusing: the request has no field named '" + pair.first +
                "' (it declares: " + declared_field_names(request_fields()) +
@@ -1193,7 +1193,7 @@ std::string control_response_json(const PortOutcome& outcome, long long duration
 
 // ============================ 线那一侧：连接 / 排队中的请求 / 交回去的答案 ============================
 //
-//   ★ 这三样就是两条线程之间**全部**的接口：窗口线程只看见 PendingRequest（值）与它要交回的
+//   这三样就是两条线程之间**全部**的接口：窗口线程只看见 PendingRequest（值）与它要交回的
 //   FinishedAnswer（值）。连接对象、socket、部分发送的缓冲只属于端口线程 —— 窗口线程手里永远
 //   没有 Client&，所以"重入那一帧把一个响应写到一条已经失效的连接上"在构造上不存在：答案按序号
 //   交回去，端口线程找不到那条连接就记一次 undelivered（看得见，不静默丢）。
@@ -1525,7 +1525,7 @@ struct ControlPort::Impl {
             item.started_ms = now_ms();
             item.started_polls = counters.polls_wire;
             ++counters.started;
-            //   ★ 「正在跑的是哪一条」只有一个位置（串行队列至多一条在跑，所以不需要 job id）：
+            //   「正在跑的是哪一条」只有一个位置（串行队列至多一条在跑，所以不需要 job id）：
             //   kill 靠它说出它杀掉了哪条请求、谁的、跑了多久。
             running.active = true;
             running.sequence = item.sequence;
@@ -1606,7 +1606,7 @@ struct ControlPort::Impl {
         std::memset(&local, 0, sizeof(local));
         local.sin_family = AF_INET;
         local.sin_port = htons(static_cast<unsigned short>(wanted_port));
-        //   ★ 只绑回环：INADDR_ANY（0.0.0.0）会让别的机器连上来，而这一族**没有鉴权**。
+        //   只绑回环：INADDR_ANY（0.0.0.0）会让别的机器连上来，而这一族**没有鉴权**。
         local.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
         if (::bind(opened, reinterpret_cast<sockaddr*>(&local), sizeof(local)) != 0 ||
             ::listen(opened, 8) != 0) {
@@ -1795,7 +1795,7 @@ struct ControlPort::Impl {
         }
     }
 
-    //   ★ 已经写出去那句具名拒绝、发送那一半也半关（FIN）之后的收尾：把客户端**还在写**的东西读完。
+    //   已经写出去那句具名拒绝、发送那一半也半关（FIN）之后的收尾：把客户端**还在写**的东西读完。
     //   这一条就是那句拒绝能**送到对端**的前提 —— 带着没读完的入站字节关一个 socket，系统会把它
     //   换成 RST，刚写出去的那句拒绝被冲掉，客户端只拿到一个裸 socket 错误。理由是 read_client()
     //   超限那条分支里写着的那一句（"客户端要能把请求发完，否则我们在它还在写的时候关连接，它读不到
@@ -1828,7 +1828,7 @@ struct ControlPort::Impl {
     }
 
     //   一条完整请求从连接上搬进队列：这是**唯一**一个把请求交给窗口线程的地方。
-    //   ★ 控制类请求（答案不依赖窗口线程）**不走这里**：本线程当场就把它答掉（绕过队列）。
+    //   控制类请求（答案不依赖窗口线程）**不走这里**：本线程当场就把它答掉（绕过队列）。
     void hand_requests_over()
     {
         for (Client& client : clients) {
@@ -1862,7 +1862,7 @@ struct ControlPort::Impl {
             }
             client.request.clear();
             client.answer_pending = true;
-            //   ★ 这一条不排队：它在**这条线程**上被答掉，所以窗口线程被卡住时照样答得出来。
+            //   这一条不排队：它在**这条线程**上被答掉，所以窗口线程被卡住时照样答得出来。
             if (control) answer_control_request(text, item);
         }
     }
@@ -1872,7 +1872,7 @@ struct ControlPort::Impl {
         const long long clock = now_ms();
         for (Client& client : clients) {
             if (client.dead) continue;
-            //   ★ 已经把那句拒绝送出去、发送那一半也半关了的那些（draining）：那句拒绝不重复，但
+            //   已经把那句拒绝送出去、发送那一半也半关了的那些（draining）：那句拒绝不重复，但
             //   **无进展**那道时钟照样管它们 —— 收到拒绝之后既不接着写、也不收尾的客户端不能永远
             //   占着一个连接位。它还在写就是有进展（drain_client() 每收到一段字节都把那一格推到当下），
             //   所以"还在把整条请求送完"的客户端照旧留着；停下来了就按**同一个数**收掉，名额还回去。
@@ -1885,7 +1885,7 @@ struct ControlPort::Impl {
             if (clock - client.last_progress_ms <= kClientTimeoutMs) continue;
             //   客户端连上了却没把一条请求发完：具名拒绝 + 关闭（不静默挂着）—— 收尾那一步走
             //   "半关 + 把入站读干再关"，见 write_clients() 与 drain_client()。
-            //   ★ 这句话要说清**这条限额管的是什么**：管的是"把整条请求送达"，不是"答案最多跑多久"
+            //   这句话要说清**这条限额管的是什么**：管的是"把整条请求送达"，不是"答案最多跑多久"
             //   —— 一条长活在这条限额下照样跑得完（它自己的限额是 send_timeout_ms，报在同一句里）。
             PendingRequest item;
             item.sequence = client.sequence;
@@ -1941,7 +1941,7 @@ struct ControlPort::Impl {
 
     void write_clients()
     {
-        //   ★ 部分发送**排队**，下一次轮询续写。非阻塞 socket 上用阻塞式 sendall 会在这里抛
+        //   部分发送**排队**，下一次轮询续写。非阻塞 socket 上用阻塞式 sendall 会在这里抛
         //   WSAEWOULDBLOCK 或者干脆把线程挂住 —— 两种都留下半截响应。
         for (Client& client : clients) {
             if (client.dead || !client.answered) continue;
@@ -1966,7 +1966,7 @@ struct ControlPort::Impl {
             //   "无进展"的起点一直往后推，那道界就永远不响。
             if (!client.dead && !client.draining && !client.outgoing.empty() &&
                 client.sent >= client.outgoing.size()) {
-                //   ★ 回完即关，只有一档例外：那条拒绝的理由是「整条请求没送达」的时候，客户端可能
+                //   回完即关，只有一档例外：那条拒绝的理由是「整条请求没送达」的时候，客户端可能
                 //   还在写，而带着没读完的入站字节关 socket 会被系统换成 RST，把刚送出去的那句拒绝
                 //   冲掉。于是这里先把它那一半**半关**（已经写出去的那句拒绝 + FIN 照样送到），剩下的
                 //   交给 drain_client()：它把客户端还在写的读完（或者对端关掉写的那一半）才关。
@@ -2048,7 +2048,7 @@ struct ControlPort::Impl {
         ++counters.delivered;
     }
 
-    //   ★ kill 的契约（**只有这一处定义它**，别处不重复）：杀掉**正在跑的那一条** +
+    //   kill 的契约（**只有这一处定义它**，别处不重复）：杀掉**正在跑的那一条** +
     //   **清空队列**（每一条排队的请求各回一句具名拒绝：什么都没做）+ **点名它杀掉了什么**
     //   （哪条请求、谁的、跑了多久）。退出码：杀掉了 = 0；什么都没在跑 = 1（跑了，但判定否）；
     //   被拒 = 2。它**绕过队列**（排在被它要杀的那条活后面等于没做），所以整段跑在端口线程上。
@@ -2333,7 +2333,7 @@ struct ControlPort::Impl {
         }
         mmdm::OperatorResult result;
         std::string why;
-        //   ★ 改编辑数据的算子必须在**一个事务**里跑：撤销栈只在 begin_gesture/end_gesture 之间收
+        //   改编辑数据的算子必须在**一个事务**里跑：撤销栈只在 begin_gesture/end_gesture 之间收
         //   delta，事务外的 delta 会被记成 dangling 并在下一次 begin 时丢掉 —— 于是"agent 的每一步
         //   都进同一条撤销栈"这句话在端口这条路上就是假的。窗口那几条编辑路各自开一个（GizmoSession
         //   在 seam 之前开），这里开的是同一个东西：一条请求 = 一步撤销。
@@ -2346,21 +2346,21 @@ struct ControlPort::Impl {
             //   （journal 只收 delta，开事务要的是 EditStack）。
             gesture.reset(new EditGesture(edit_timeline->undo_stack(), "control-port: " + name->text));
         }
-        //   ★ 算子**只有一份**：命令行走的就是这个 call_operator()，所以「同一个参数组合在两个前端
+        //   算子**只有一份**：命令行走的就是这个 call_operator()，所以「同一个参数组合在两个前端
         //   得到同一句点名、同一个退出码、同样的产物字节」是结构上成立的，不是两处对齐出来的。
         const mmdm::CallStatus status =
             mmdm::call_operator(name->text, params, result,
                                 outcome.context == "invoke" ? mmdm::ExecutionPath::Invoke
                                                             : mmdm::ExecutionPath::Execute,
                                 context, &why);
-        //   ★ 改过编辑数据之后要把会话重新求值一次（与窗口那几条编辑路同一步）：活范围重算 + 帧缓存
+        //   改过编辑数据之后要把会话重新求值一次（与窗口那几条编辑路同一步）：活范围重算 + 帧缓存
         //   与世界作废 + 站在活范围里的那一帧重跑。不重算的话，同一帧读出来还是编辑前的字节（视图、
         //   dump 与烘焙读的都是它）—— 编辑"看得见"这件事是这一条请求的一部分。
         std::string refresh_note;
         if (writes_edits && status == mmdm::CallStatus::Ran) {
             refresh_note = window->session().refresh_after_edit();
         }
-        //   ★ 这一条**真的跑了东西** ⇒ 窗口跟着会话走（时间轴挂活范围与当前帧、视口收下
+        //   这一条**真的跑了东西** ⇒ 窗口跟着会话走（时间轴挂活范围与当前帧、视口收下
         //   会话此刻那份字节、两个面板刷新）。收尾那一处只有一份（MainWindow::show_the_session_now()）
         //   —— 窗口自己的命令路走的是同一个函数，这里不是第二份判据。被拒的算子什么都没做 ⇒ 不推。
         if (status == mmdm::CallStatus::Ran) window->show_the_session_now();
@@ -2449,7 +2449,7 @@ struct ControlPort::Impl {
             reuse = space->text == "reuse";
         }
 
-        //   ★ 执行器**只有一份**（cli/embedded_python.cpp 的 ScriptInterpreter）：控制台、命令行上的
+        //   执行器**只有一份**（cli/embedded_python.cpp 的 ScriptInterpreter）：控制台、命令行上的
         //   脚本入口与这个端口都调它。会话由**这一次**的绑定给出，绑与解都在执行之内完成。
         std::unique_ptr<mmdm::ScriptInterpreter> fresh;
         if (reuse) {
@@ -2459,13 +2459,13 @@ struct ControlPort::Impl {
         }
         mmdm::ScriptInterpreter& runner = reuse ? *interpreter : *fresh;
         set_session_binding(binding.get());
-        //   ★ 「解释器里此刻真的有一段 Python 在跑」：端口线程的 kill 只在它为真时才发那一次
+        //   「解释器里此刻真的有一段 Python 在跑」：端口线程的 kill 只在它为真时才发那一次
         //   解释器中断（否则那一次中断会落在**下一条**执行上）。它盖住 run() 的整段。
         const ScriptRunningFlag script_running_here(&script_running);
         const mmdm::ScriptReport report = runner.run(code);
         clear_session_binding();
         if (binding != nullptr) binding->note(code, report);
-        //   ★ 同一件事的另一半 —— 脚本跑过东西 ⇒ 窗口跟着会话走。没跑起来 / 被拒的那几条
+        //   同一件事的另一半 —— 脚本跑过东西 ⇒ 窗口跟着会话走。没跑起来 / 被拒的那几条
         //   什么都没做 ⇒ 不推（它就是"只有跑了东西的请求触发它"那一条判据的另一半）。
         if (report.ran) window->show_the_session_now();
         outcome.text = report.text;
@@ -2577,7 +2577,7 @@ ControlPortStart ControlPort::start(MainWindow& window, const ControlPortPlan& p
         return started;
     }
 
-    //   ★ 监听 / accept / 收 / 排队 / 写都在**端口线程**上：这里只把它叫起来，然后等它把监听做完
+    //   监听 / accept / 收 / 排队 / 写都在**端口线程**上：这里只把它叫起来，然后等它把监听做完
     //   （拿到真的端口号或者一句具名拒绝）。窗口线程从这一刻起只从队列里取请求。
     impl.wanted_port = plan.port;
     impl.source = plan.source;
@@ -2607,7 +2607,7 @@ ControlPortStart ControlPort::start(MainWindow& window, const ControlPortPlan& p
     impl.binding.reset(new WindowSessionBinding(&window.session(), &window, has_a_real_window(),
                                                  std::string("control_port")));
 
-    //   ★ 一个**中心取件流水**（QTimer，不许每请求一个定时器）：窗口线程每轮重算一次「有没有模态」
+    //   一个**中心取件流水**（QTimer，不许每请求一个定时器）：窗口线程每轮重算一次「有没有模态」
     //   并最多取一条请求执行。执行与响应组装都留在这条线程上（那两件事读的是活会话与活控件）。
     QObject::connect(&impl.drain_timer, &QTimer::timeout, &impl.drain_timer,
                      [this]() { impl_->drain(); });

@@ -14,14 +14,14 @@
   9. **逐字节还原安装**（Deployment.restore），拿 hash_table() 当证据
  10. 读回 oracle.jsonl（oracle.Oracle），把点名的骨的轨迹摘要写进 run.json
 
-★ 为什么两个对话框必须用真输入 ★
+为什么两个对话框必须用真输入 
 
   Win32.bound_set_text()（WM_SETTEXT）**确实**能写进 MMD 自己的对话框（WM_GETTEXTLENGTH 0 -> 1），
   但按「确定」的那一刻 MMD 立刻以 0xC0000094（整数除零）死掉（票 08 实测）。
   所以这一段是唯一的真键鼠区间：动手之前先拿桌面锁，点之前先 WindowFromPoint 确认像素属于本进程，
   点完立刻放锁。见 docs/agents/windows-pitfalls.md 与 desktop_lock.DesktopLock。
 
-★ 不能做的两件事（都不是「小心一点」就能避免的）★
+不能做的两件事（都不是「小心一点」就能避免的）
 
   * 不要用 taskkill /F /IM MikuMikuDance*.exe 收尾：同一个映像名下可能有另一个 agent 的 MMD。
     这里只按**我们自己的 pid** 收尾（mmd.MMD.kill）。
@@ -176,7 +176,7 @@ def load_inputs(mmd, spec, log, rec):
     rec.setdefault("cross_process_alloc", {})
     mmd.drop([spec.model])
     time.sleep(3.0)
-    # ★ 量一次「模型对话框还开着」的时候能不能往 MMD 里分配内存 ★
+    # 量一次「模型对话框还开着」的时候能不能往 MMD 里分配内存 
     # 另一个 ticket 报的是「载入模型之后 VirtualAllocEx 开始被拒」。这里不传这句话，只量：
     # 三个时刻的值都进 run.json 的 cross_process_alloc，读的人拿数说话。
     rec["cross_process_alloc"]["with_model_dialog_open"] = W.try_cross_process_alloc(mmd.proc.pid)
@@ -294,7 +294,7 @@ def drive_save_dialog(mmd, dialog, target, log, rec, out_dir):
 def drive_avi_settings(mmd, dialog, spec, log, rec, out_dir):
     """MMD 自己的「AVI导出设定」：三个框**逐字**打进去，再用 WM_GETTEXTLENGTH 核对。
 
-    ★ 这里的每一个字都是真键盘 ★（见模块开头：WM_SETTEXT 填这个框会让 MMD 以 0xC0000094 死掉）。
+    这里的每一个字都是真键盘 （见模块开头：WM_SETTEXT 填这个框会让 MMD 以 0xC0000094 死掉）。
     """
     rec["avi_dialog"] = mmd.dialog_snapshot(dialog)
     controls = {W.ctrl_id(k): k for k in W.descendants(dialog)}
@@ -485,7 +485,7 @@ def run_case(spec, log):
             log("aborted: %s" % aborted)
         else:
             wait_for_collector(mmd, spec, log, rec)
-            # ★ 只搬**这次运行新出现**的文件 ★
+            # 只搬**这次运行新出现**的文件 
             # 早先的版本拿 listdir(out) 当「新文件」，把安装里原有的 31 个 AVI 一起搬走了 ——
             # 那是数据损坏，不是交接。判据只能是「开工时清单里没有它」。
             after = set(os.listdir(install.out)) if os.path.isdir(install.out) else set()
@@ -503,7 +503,7 @@ def run_case(spec, log):
                     rec["avi"]["copied"].append(dst)
                 except OSError as exc:               # pragma: no cover
                     rec["avi"]["copy_errors"].append("%s: %s" % (name, exc))
-            # ★ 这一次运行到底碰了安装里的哪些文件 ★
+            # 这一次运行到底碰了安装里的哪些文件 
             # 「渲染到 AVI 文件」写哪儿由 MMD 自己的保存框决定（输入法全角会把路径换成
             # C：、Users、… 那种，落到 <MMD>/bak/<子目录>/ 下），所以必须当场记下来，
             # 而不是假设它在 out/。
@@ -512,7 +512,7 @@ def run_case(spec, log):
         if mmd.proc is not None:
             rec["mmd_exit_code"] = mmd.proc.returncode
     except Exception as exc:
-        # ★ 失败也要留证据 ★：run.json 是这一趟的现场记录，不是「成功才有」的装饰；
+        # 失败也要留证据 ：run.json 是这一趟的现场记录，不是「成功才有」的装饰；
         # 没有它，下一次只能靠重跑才知道当时窗口长什么样。
         rec["error"] = "%s: %s" % (type(exc).__name__, exc)
         rec["traceback"] = traceback.format_exc()

@@ -2,13 +2,13 @@
 
 **Status:** in progress（分支 `impl/ingest-witnesses`，worktree `.dsh/wt/t48`）
 
-**由来**：t47 评估（`.dsh/wt/t47/build/legacy-asset-replacement.md`，248 行）的结论 = ★ **判据几乎都能替（仓内多数已有等价判据），见证替不了** ★ ——
+**由来**：t47 评估（`.dsh/wt/t47/build/legacy-asset-replacement.md`，248 行）的结论 = **判据几乎都能替（仓内多数已有等价判据），见证替不了** ——
 "真 MMD / 真第三方作者写出的字节长这样"这一层只有**真 MMD 采集**或**人手在 MMD 里产出的文件**能给。本票把其中**可入库的那一半**入库。
 
-## ★ tech lead 的裁决（ADR-0005 第 11 行的适用范围）★
+## tech lead 的裁决（ADR-0005 第 11 行的适用范围）
 
 「不入库」针对的是**第三方资产**（第三方模型、第三方作者的动作、以及**从它们派生**的真值）。
-★ **我们自己在 MMD 里手工产出的文件（如 `cam-authored*.vmd`，416 B、只有相机段、不含任何第三方模型/动作内容）不是第三方资产 ⇒ 可以入库** ★，
+**我们自己在 MMD 里手工产出的文件（如 `cam-authored*.vmd`，416 B、只有相机段、不含任何第三方模型/动作内容）不是第三方资产 ⇒ 可以入库**，
 入库时要在 `assets/fixtures/README.md` 写明"这是**我们自己**在 MMD 9.32 里手工导出的一次见证"（作者/日期/工具版本/摘要值），
 免得后人看到"MMD 产出的文件在仓库里"以为是违反了资产政策。
 （对照：`那份第三方动作见证` 是**第三方作者**的动作 ⇒ **永不可入库**；从 miku/那份第三方模型见证 派生的真值 ⇒ 依 ADR-（数字按政策移除） 留在仓库外。）
@@ -19,18 +19,18 @@
    * `.dsh/ground/collect/sdef-skin/out/{oracle.jsonl,provenance.json}` ⇒ `assets/oracle/sdef-skin/`（让 `test_14` 摆脱 (c)）；
    * `.dsh/ground/collect/append-translate/out/{oracle.jsonl,provenance.json}` ⇒ `assets/oracle/append-translate/`；
    * 形状照既有 14 份；**`/1` 与 `/2` 不许混读**（`/1` ⇒ UNKNOWN，不是 null、"当时是关的"）；`status.json` 普查数同步；README 记账表 +N 行；
-2. ★ **入库我们自己 MMD 手工产出的相机 VMD** ★（t47 报告 §5-⑤ 提到的 `cam-authored*.vmd`，各 416 B）：
+2. **入库我们自己 MMD 手工产出的相机 VMD** （t47 报告 §5-⑤ 提到的 `cam-authored*.vmd`，各 416 B）：
    先**定位**它们（grep t47 报告与 `.dsh/ground/`），核对"只有相机段、无第三方内容"（**用我们的读取器逐段核**，贴输出），再入库到 `assets/fixtures/`；
    manifest/README 记 **作者/日期/工具与版本/sha256**；
 3. **清场前必须先修的那两个坑之一**（另一个见票 49）：`tests/test_ground_truth_location.py:190-207` 的 `RequiredTruthFilesTest` ——
-   它的 marker 现在是"**祖先里有 `.dsh`**"⇒ 一旦"删 `.dsh/ground` 但留 `.dsh/`（miku/Qt/vendor 还在）"就**变红**。★ 改成"**真值现场本身在不在**（或 `$MMDM_GROUND_DIR` 是否显式给出）**" ★，
+   它的 marker 现在是"**祖先里有 `.dsh`**"⇒ 一旦"删 `.dsh/ground` 但留 `.dsh/`（miku/Qt/vendor 还在）"就**变红**。改成"**真值现场本身在不在**（或 `$MMDM_GROUND_DIR` 是否显式给出）**" ，
    并保留它的既有语义（`$MMDM_GROUND_DIR=<空目录>` ⇒ 仍**红** —— 那是"环境坏了"档，不许变成 skip）。
 
 ## 判据
 
 * **普查一致性**：`status.json` 的数 == 目录实际内容（一条**会失败**的普查断言）；改某个数 ⇒ 必须红；
 * **样本数 == `oracle.jsonl` 行数**（独立解析）；入库的 oracle **逐字节复制**；provenance 的改动（若有）**逐条报我 旧→新 + 为什么**；
-* ★ **"换机器"证明** ★：把 `tests/`+`assets/` 拷到**仓库外**（那里没有 `.dsh`）跑 ⇒ 相关用例**全绿、0 skip**（票 28 的验收 c 同款）；
+* **"换机器"证明**：把 `tests/`+`assets/` 拷到**仓库外**（那里没有 `.dsh`）跑 ⇒ 相关用例**全绿、0 skip**（票 28 的验收 c 同款）；
 * **`[SKIP-CENSUS]` 0 条**；若改了任何既有用例的计数钉子 ⇒ **逐条报我 旧值→新值 + 为什么**（**不许**为绿放宽）；
 * **反证**：把入库的 provenance 改一字节 ⇒ 必须红（票 28 那条消息模板可复用）。
 
@@ -47,9 +47,9 @@
 本节这段记账自身的提交紧随其后）。`git cat-file blob b70f7b4:<入库路径>` 的 sha256 与下表逐项相同
 ⇒ 入库字节就是换机器 checkout 出来的字节。
 
-### ★ 三处票面与实际不符，已按 tech lead 的裁决改（实测为准）★
+### 三处票面与实际不符，已按 tech lead 的裁决改（实测为准）
 
-1. ★ **落点从 `assets/fixtures/` 改成 `assets/mmd-authored/`（批）** ★：票面写错了 —— `assets/fixtures/` 是
+1. **落点从 `assets/fixtures/` 改成 `assets/mmd-authored/`（批）**：票面写错了 —— `assets/fixtures/` 是
    **生成物目录**（`tests/test_02_fixtures.py::test_committed_assets_match_the_current_code` 断言**整树相等 +
    非冻结文件逐字节相等**；`manifest.json` / `README.md` 也由 `src/fixtures/fixtures_operator.cpp:847` 生成）
    ⇒ 一份**手工**文件放进去会让那条判据变红，而"为了放一份见证去放宽判据"是本末倒置（票面也禁止碰 `src/**`）。
@@ -72,13 +72,13 @@
 | `assets/mmd-authored/cam-authored.vmd` | `.dsh/ground/collect2/cam-authored.vmd` | `63d71f8498328b3601057d551db55a716c6eb653d8195310dc7aaad67419b063` | **零改动** |
 | `assets/mmd-authored/cam-authored-2.vmd` | `.dsh/ground/collect2/cam-authored-2.vmd` | `f060b2e3195af399212295158be020c6507275100e3a91eac175db9344afbc55` | **零改动** |
 
-★ **入库改动可以为零（先例）** ★：两份 provenance 的 `model` / `motion` 路径**本来就写着**
+**入库改动可以为零（先例）**：两份 provenance 的 `model` / `motion` 路径**本来就写着**
 `assets/fixtures/<name>.{pmx,vmd}`（sha256 也本来就命中）⇒ **没有 `ingest` 块、没有旧→新**
 （对照票 28 的"只改一处"）。核验：`git hash-object -w --path <path> <file>` 出来的 **入库 blob 的 sha256
 == 上表的记账值** ⇒ 换机器 checkout 出来的字节就是被钉的那些字节（不是"只在本地对不对"）。
 两份 provenance 都是 `/1`（没有 `switches` / `vertex_stream`）⇒ 读侧 **UNKNOWN**，**不许**升成 `/2`。
 
-### cam-authored 的入库依据（★ 唯一依据：用我们自己的读取器逐段核 ★）
+### cam-authored 的入库依据（唯一依据：用我们自己的读取器逐段核 ）
 
 `mmdm camera_dump --rewrite` 对两份都 **rc=0**，自报 `1 light / 1 self shadow / 0 IK / 0 bone / 0 morph`，
 读→写**逐字节相同**；同一把尺子对带骨段的 `assets/fixtures/single-leg-ik.vmd` 是**点名拒绝**
@@ -107,8 +107,8 @@
 
 | 臂 | 改前（旧 marker） | 改后（新 marker） |
 |---|---|---|
-| `.dsh/` **在**而 `.dsh/ground` **不在** | ★ **红**（`RequiredTruthFilesTest` 报 11 条"本机有 `D:\t48-sim\.dsh` 却解析不到真值现场"）★ | ★ **绿**（该用例 skip：`真值现场**本身**不在本机…⇒ 干净克隆 / 已清场`）★ |
-| `$MMDM_GROUND_DIR=<空目录>` | 红（本来就该红） | ★ **红**（`真值现场在（D:\t48-empty-ground），但这次要用的文件不在`；**0 skip** ⇒ 没退化成 skip）★ |
+| `.dsh/` **在**而 `.dsh/ground` **不在** | **红**（`RequiredTruthFilesTest` 报 11 条"本机有 `D:\t48-sim\.dsh` 却解析不到真值现场"）| **绿**（该用例 skip：`真值现场**本身**不在本机…⇒ 干净克隆 / 已清场`）|
+| `$MMDM_GROUND_DIR=<空目录>` | 红（本来就该红） | **红**（`真值现场在（D:\t48-empty-ground），但这次要用的文件不在`；**0 skip** ⇒ 没退化成 skip）|
 
 新增一条反证 `test_the_marker_is_the_site_itself_not_the_dot_dsh_directory`：`.dsh/` 在而 `.dsh/ground` 不在 ⇒
 标记必须**消失**；`.dsh/ground` 一在 ⇒ 标记必须回来；`$MMDM_GROUND_DIR` 显式给出（哪怕指到不存在的目录）⇒
@@ -125,7 +125,7 @@ test_13 8/8、test_19 7/7、test_28 13/13、test_27 23/23 —— 全绿、`[SKIP
 * `cam-authored` 的**原始消费者没有改路径**（`test_04c` / `test_24` / `test_34` / `test_23` / `test_36` /
   `test_32` / `test_17` 仍走 `ground_truth.require("collect2","cam-authored.vmd")`）—— 票面给 `tests/**` 的边界是
   "新增用例 + 计数钉子"，改 7 个既有模块的读取路径超出它；t47 §5-⑤ 把这一步列为"落地后能删"的下一步。
-  ★ 因此 `.dsh/ground/collect2/cam-authored{, -2}.vmd` **暂时不能删**（删了那 7 个模块会因"现场在而文件缺"变红）★；
+  因此 `.dsh/ground/collect2/cam-authored{, -2}.vmd` **暂时不能删**（删了那 7 个模块会因"现场在而文件缺"变红）；
 * `tests/oracle_common.py` **一个字节都没动**（票 28 的裁决："下一份真值入库时只改记账面与计数钉子，读侧不许动"）——
   它注释里"截至票 28 共 14 份"那句说明性计数现在**已过期**（实际 18 份）；要更新它得由 tech lead 再裁一次
   （改这一句不影响行为，但那是"动读侧"）。

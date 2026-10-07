@@ -47,7 +47,7 @@ bool ik_derive_constraints(const DeformSkeleton& skeleton, std::vector<IkConstra
         constraint.goal_position = Vec3{};
         constraint.iteration_count = ik.iteration_count;
 
-        // ★ 链序反转 ★ PMX 的关节表是末端在前（见 ik_derive.h），IkConstraint::links 要求根在前。
+        // 链序反转 PMX 的关节表是末端在前（见 ik_derive.h），IkConstraint::links 要求根在前。
         constraint.links.reserve(ik.joint_limits.size());
         for (std::size_t k = ik.joint_limits.size(); k-- > 0;) {
             const IkJointLimit& joint = ik.joint_limits[k];

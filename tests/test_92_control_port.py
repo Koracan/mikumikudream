@@ -791,7 +791,7 @@ class TheScriptRunsInlineAndByPathTest(unittest.TestCase):
                          "the port did not run that script: %s" % fold(response["refusal"] or response["text"]))
         self.assertIn(printed, response["text"],
                       "the port's text cell is empty of what the script printed: %r" % response["text"])
-        # ★ 写穿那一条：这一跑**真的**标准输出上也有它（判据读的是窗口进程自己写的那一行）。
+        # 写穿那一条：这一跑**真的**标准输出上也有它（判据读的是窗口进程自己写的那一行）。
         self.assertIn(printed, "\n".join(self.port.lines),
                       "the bytes print() wrote did not reach the real standard output of this window: %s"
                       % fold("\n".join(self.port.lines)))
@@ -1646,7 +1646,7 @@ class TheBusyWindowQueuesTheRequestTest(unittest.TestCase):
         self.assertEqual(problems, [], "%s" % problems)
 
     def test_a_named_refusal_while_a_modal_is_up_is_red(self):
-        #   反证：★ 把「忙」那一档换回旧语义（具名拒绝且不排队）⇒ 上面那几条必须红。
+        #   反证：把「忙」那一档换回旧语义（具名拒绝且不排队）⇒ 上面那几条必须红。
         old = dict(self.ran)
         old["refused"] = True
         old["exit_code"] = 2
@@ -1657,7 +1657,7 @@ class TheBusyWindowQueuesTheRequestTest(unittest.TestCase):
         self.assertIn("refused", " ".join(problems))
 
     def test_the_refusal_is_still_the_line_the_command_line_prints(self):
-        #   ★ 既有性质：同一件拒绝在命令行与端口是**同一句**（同一份实现），排队这件事不改写它。
+        #   既有性质：同一件拒绝在命令行与端口是**同一句**（同一份实现），排队这件事不改写它。
         self.assertEqual(self.cli.returncode, 2, "the command line took that name: %s%s"
                          % (self.cli.stdout, self.cli.stderr))
         lines = [line for line in (self.cli.stderr or "").splitlines() if line.strip()]
@@ -1774,7 +1774,7 @@ class TheBusyWindowDoesNotFreezeThePortTest(unittest.TestCase):
                                 "the second request never started: %r" % queue)
 
     def test_the_wire_counters_kept_running_while_the_window_was_occupied(self):
-        #   ★ 窗口线程被占住的这 2 秒里端口线程必须一直在走：走没走看它**自己的** tick 计数与
+        #   窗口线程被占住的这 2 秒里端口线程必须一直在走：走没走看它**自己的** tick 计数与
         #   "这一条在队伍里等的时候它走了几格"，不看任何自报的散文。
         waited_polls = int(self.queued["queue"]["waited_polls"])
         self.assertGreaterEqual(waited_polls, 10,
@@ -1802,7 +1802,7 @@ class TheBusyWindowDoesNotFreezeThePortTest(unittest.TestCase):
                                 % (self.SLEEP_SECONDS, self.long["duration_ms"]))
 
     def test_a_counter_that_only_moves_when_the_window_is_free_is_red(self):
-        #   反证：★ 把端口线程那两个读数冻成 0（= 窗口忙的时候端口什么都没做）⇒ 上面那几条必须红。
+        #   反证：把端口线程那两个读数冻成 0（= 窗口忙的时候端口什么都没做）⇒ 上面那几条必须红。
         frozen = dict(self.queued)
         frozen["queue"] = dict(self.queued["queue"])
         frozen["queue"]["waited_ms"] = 0
@@ -1900,7 +1900,7 @@ class TheControlClassCarriesNoSessionReadingsTest(unittest.TestCase):
         self.assertEqual(problems, [], "%s" % problems)
 
     def test_a_stale_reading_in_a_control_class_answer_is_red(self):
-        # 反证：★ 把上一次那条普通回答里的 state / window 贴进 kill 的回答里（"旧值"那一种失败）
+        # 反证：把上一次那条普通回答里的 state / window 贴进 kill 的回答里（"旧值"那一种失败）
         # ⇒ 上面那条必须红，并点名那两格。
         stale = dict(self.nothing)
         stale["state"] = self.loaded["state"]
@@ -2082,7 +2082,7 @@ class TheKillRunsWhileTheWindowThreadIsWedgedTest(unittest.TestCase):
     def test_the_kill_bypasses_the_queue(self):
         problems = bypass_problems(self.kill)
         self.assertEqual(problems, [], "%s" % problems)
-        # 反证：★ 把它当成"排进队伍里等到的" ⇒ 那几格立刻红。
+        # 反证：把它当成"排进队伍里等到的" ⇒ 那几格立刻红。
         queued_like = dict(self.kill)
         queued_like["queue"] = dict(self.kill["queue"])
         queued_like["queue"]["waited_polls"] = 7
@@ -2280,7 +2280,7 @@ class TheKillCancelsTheCancellableLongWorkTest(unittest.TestCase):
         self.assertEqual(killed["op"], "run_script", "the kill names the wrong request: %r" % (killed,))
 
     def test_the_cancelled_export_installed_nothing(self):
-        # ★ 这一条就是"协作取消真的发生了"的字据：一次跑到一半的烘焙**自己**会把产物装上去，
+        # 这一条就是"协作取消真的发生了"的字据：一次跑到一半的烘焙**自己**会把产物装上去，
         # 所以目标位置没有文件只可能来自那条在进度边界上停手的路。
         blob = "%s\n%s\n%s" % (self.export.get("text") or "", self.export.get("traceback") or "",
                                 self.export.get("refusal") or "")
@@ -2658,7 +2658,7 @@ class TheLongTaskReportsItsStatusTest(unittest.TestCase):
                          "the status bits of the fast request disagree with the long-task case: %s" % problems)
 
     def test_a_response_without_the_status_bits_is_red(self):
-        #   反证：★ 把响应里的状态位去掉之后，这条必须红并点名缺了哪几格。
+        #   反证：把响应里的状态位去掉之后，这条必须红并点名缺了哪几格。
         stripped = dict(self.slow)
         stripped.pop("status", None)
         problems = self.status_problems(stripped, self.elapsed)
@@ -2679,7 +2679,7 @@ class TheLargeResponseArrivesWholeTest(unittest.TestCase):
         cls.port = Port(label="large-response")
         cls.before = cls.port.ask_json({"op": "status"})
         started = time.time()
-        #   ★ 慢读者：一次读完的话 socket 缓冲就把几 MB 收完了，partial-send 那一档根本走不到。
+        #   慢读者：一次读完的话 socket 缓冲就把几 MB 收完了，partial-send 那一档根本走不到。
         cls.body = cls.port.ask_slow({"op": "run_script", "script": "'z' * %d" % cls.PAYLOAD})
         cls.elapsed = time.time() - started
         cls.after = cls.port.ask_json({"op": "status"})
@@ -2734,7 +2734,7 @@ class TheHelpCarriesTheNoticesTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         environment = gui_environment()
-        #   ★ 前置 Qt 的 bin 目录（environment.qt_bin）：判据会不会过不许取决于跑它那台机器的 PATH。
+        #   前置 Qt 的 bin 目录（environment.qt_bin）：判据会不会过不许取决于跑它那台机器的 PATH。
         environ = dict(os.environ)
         environ["PATH"] = environment.qt_bin + os.pathsep + environ.get("PATH", "")
         environ["QT_QPA_PLATFORM"] = "offscreen"

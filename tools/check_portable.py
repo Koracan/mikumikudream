@@ -10,13 +10,13 @@
   2. 包里有没有**构建机的绝对路径**（票 06 的用户故事 13）？
   3. 该在的组件都在吗（Qt 白名单、CRT 文件集、运行时、许可），而且**没有**不该在的（sqldrivers、
      translations、dxcompiler.dll、debug DLL）？
-  4. ★ 票 06 ★ 这棵树**点得动**吗（窗口路径：净化环境里真的 trigger 那几个菜单项），
+  4. 票 06 这棵树**点得动**吗（窗口路径：净化环境里真的 trigger 那几个菜单项），
      而且包内 README 的那一节与**这个二进制自己**报的菜单清单逐字一致？
 
 于是本文件只做一件事：给定一棵树，逐条判，**每一条都会红**。打包脚本在打 zip 之前调用它
 （"暂存目录缺一个必需文件 ⇒ 打包失败"就是这条），验收与环境净化后的反证也调用它。
 
-★ 第 4 条与前三条的形状不同：它要**真的跑那棵树里的 exe**（净化环境、cwd 在包外、输入从包外带进去，
+第 4 条与前三条的形状不同：它要**真的跑那棵树里的 exe**（净化环境、cwd 在包外、输入从包外带进去，
 见 check_window_path）。于是"包打得出来"这件事本身就意味着"窗口点得动"—— 缺了它，
 "解压即用"只覆盖到"起得来、画得出图"，覆盖不到用户拿到包后的第一件事（点菜单）。
 
@@ -234,7 +234,7 @@ def check_forbidden(root):
 
 
 def check_no_machine_paths(root, needles=None):
-    """★ 票 06 的用户故事 13 ★ 包里一个构建机的绝对路径都不许有。-> (rc, [行])"""
+    """票 06 的用户故事 13 包里一个构建机的绝对路径都不许有。-> (rc, [行])"""
     needles = needles or local_needles()
     hits = common.scan_for_machine_paths(root, needles)
     if hits:
@@ -277,7 +277,7 @@ def check_licenses(root):
                % (len(common.LICENSE_ENTRIES), len(common.THIRD_PARTY_COMPONENTS))]
 
 
-# ============================ 窗口路径（★ 票 06 的判据 ★） ============================
+# ============================ 窗口路径（票 06 的判据 ） ============================
 #
 # 为什么打包的判据里要有"真的跑一遍窗口"这一条：
 #   上一轮的包验收判了三件事 —— 控件树建得起来、真的渲染出图、CLI 能烘焙 —— 三条都真，可是**没有一条
@@ -342,7 +342,7 @@ def parse_steps(blob):
 def parse_actions(blob):
     """探针的 `[OK] window action …` 行 -> [{name, menu, command, label, ticket}]。
 
-    ★ 这是 app_actions() 的**唯一出口**（那个二进制自己报的清单）★ —— README 的那一节就是拿它生成的、
+    这是 app_actions() 的**唯一出口**（那个二进制自己报的清单）—— README 的那一节就是拿它生成的、
     也是拿它对账的；不许在这里再手抄一份中文（抄了就会漂，而这份文档正是"用户看到的名字"）。
     """
     actions = []
@@ -391,7 +391,7 @@ def fixture_facts(fixtures=None):
             lines.append("[FAIL] the input is not there: %s?" % path)
             continue
         digest = common.sha256_file(path)
-        # ★ 提交字节的锚有两个来源，按清单自己的规矩取 ★：登记了 pollution 的样机，**提交的那份字节**
+        # 提交字节的锚有两个来源，按清单自己的规矩取 ：登记了 pollution 的样机，**提交的那份字节**
         #   是当时真正喂给 MMD 的冻结字节（pollution.frozen_sha256），sha256 是现在这个写手会产出的
         #   那一份 —— 两者对那 9 份**刻意不同**（assets/fixtures/README.md 有账）。
         committed = (entry.get("pollution") or {}).get("frozen_sha256") or entry.get("sha256")
@@ -445,7 +445,7 @@ def run_window_probe(root, ops, answers=(), cwd=None, timeout=WINDOW_PATH_TIMEOU
     common.render_env），这里不替谁猜一种。
     """
     exe = os.path.join(os.path.abspath(root), common.GUI_PACKAGE_NAME)
-    #   ★ 新入口名形态：argv[1] 是**入口名**（window_probe），不是旧的 flag 形态（--window-probe）。
+    #   新入口名形态：argv[1] 是**入口名**（window_probe），不是旧的 flag 形态（--window-probe）。
     #   票 15 第一项判的就是这件事，所以 argv 的第一格由常量给，不在这里手写字符串。
     argv = [exe, entry]
     for op in ops:
@@ -521,7 +521,7 @@ def packaged_help(root, language, timeout=WINDOW_PATH_TIMEOUT):
 def control_port_notice_ids(help_text):
     """帮助里那一段 notices -> [id]（那一段不在 ⇒ []，调用方据此判红）。
 
-    ★ 这是那些 notice id 的**唯一出口**（那个二进制自己报的）★ —— 与菜单那一节同一条纪律。
+    这是那些 notice id 的**唯一出口**（那个二进制自己报的）—— 与菜单那一节同一条纪律。
     """
     ids = []
     inside = False
@@ -733,7 +733,7 @@ class PackagedPort(object):
 
 
 def check_window_path_entry_name(root, work_root=None, timeout=WINDOW_PATH_TIMEOUT):
-    """★ 票 15 第一项 ★ 窗口路径走**新入口名**：包里那个 GUI 的 argv[1] 是入口名，不是旧的 flag 形态。
+    """票 15 第一项 窗口路径走**新入口名**：包里那个 GUI 的 argv[1] 是入口名，不是旧的 flag 形态。
 
     判两件事（各有一个会失败的路径）：
       ① 正控：新入口名那条路**真的**跑得起来（一条无害的 op，净化环境 + cwd 在包外），
@@ -803,7 +803,7 @@ def check_window_path_entry_name(root, work_root=None, timeout=WINDOW_PATH_TIMEO
 
 
 def check_control_port_in_purified_env(root, work_root=None, timeout=PORT_TIMEOUT):
-    """★ 票 15 ★ 净化环境里：包里那个 GUI 的控制端口**默认开**、连得上、跑得通一条请求。
+    """票 15 净化环境里：包里那个 GUI 的控制端口**默认开**、连得上、跑得通一条请求。
 
     净化环境由 common.purified_env() 给（剥掉 PATH 上的 Qt 与 Python、清空所有 MMDM_* 变量），
     cwd 在仓库外，跑的是**包的一份副本**（净化环境里数据根跟着 exe 走，就地跑会改包）。
@@ -881,7 +881,7 @@ def check_control_port_in_purified_env(root, work_root=None, timeout=PORT_TIMEOU
 
 
 def check_control_port_preference_off(root, work_root=None, timeout=PORT_TIMEOUT):
-    """★ 票 15 ★ 偏好开关写成 off 之后，净化环境里**连不上**，而那是**看得见**的失败（点名原因）。
+    """票 15 偏好开关写成 off 之后，净化环境里**连不上**，而那是**看得见**的失败（点名原因）。
 
     "看得见"判两样：① 那一行明说 listening=0 并点名是那份偏好文件；② 连那个端口真的被拒绝
     （抛 OSError，而不是静默把请求丢掉）。控制组：1 号端口本来就通，那一臂不许靠它成立。
@@ -1000,7 +1000,7 @@ def i18n_titles(blob):
 
 
 def check_catalog_rendering(root, language=None, work_root=None, timeout=WINDOW_PATH_TIMEOUT):
-    """★ 票 15（票 13 的登记项）★ 解压出来的 GUI 在**净化环境**里渲染的是目录里的文本，不是 key。
+    """票 15（票 13 的登记项）解压出来的 GUI 在**净化环境**里渲染的是目录里的文本，不是 key。
 
     三处读数（窗口标题 / 菜单标题 / 面板标题）逐个与**包内那份目录**里同一种语言的文本比。
     期望值来自**包里的资产**（不是仓库那份，也不是手抄的字符串）—— 判据要判的是"包里那份目录
@@ -1216,7 +1216,7 @@ def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_sourc
 
 
 def check_window_path(root, work_root=None, fixtures=None, timeout=WINDOW_PATH_TIMEOUT):
-    """★ 票 06 ★ 净化环境里真的走一遍**窗口路径**（导入 → 擦洗 → 存/读工程 → 新建）。
+    """票 06 净化环境里真的走一遍**窗口路径**（导入 → 擦洗 → 存/读工程 → 新建）。
 
     判的是三件事（票面第 1/2/3 条）+ 新建工程，全部由 judge_window_path() 说出来（先红后绿的那条
     判据与正控共用的就是它）。输入从**包外**带进去（从资产清单核对 sha256 之后拷进工作目录），
@@ -1292,7 +1292,7 @@ def check_window_path(root, work_root=None, fixtures=None, timeout=WINDOW_PATH_T
 
 
 def check_readme_walkthrough(root, language, actions=None, timeout=WINDOW_PATH_TIMEOUT):
-    """★ 包内 README 的"怎么用"那一节 vs 菜单（**同一份来源**），**逐一种语言**判。
+    """包内 README 的"怎么用"那一节 vs 菜单（**同一份来源**），**逐一种语言**判。
 
     那一节是打包时从**包内那个二进制自己**用**点名的那种语言**报的 app_actions() 渲染出来的（见
     tools/pack_portable.py 的 assemble），这里再把它与**同一个**报告**双向**对账：少一条、多一条、
@@ -1385,7 +1385,7 @@ def check_readmes(root, languages=None, timeout=WINDOW_PATH_TIMEOUT):
     return 0, lines
 
 def check_readme_language_scope(root, languages=None, timeout=WINDOW_PATH_TIMEOUT):
-    """★ 票 15（票 12 的登记项）★ README 的**按语言范围**被钉死：只有菜单那一节按语言。
+    """票 15（票 12 的登记项）README 的**按语言范围**被钉死：只有菜单那一节按语言。
 
     这是票 12 Comments 里那条二选一的**结论**：(b) —— 明确接受「只有菜单那一节按语言」，
     并让判据**只**判那一节。所以这一条把那个范围变成**可判的事实**，而不是文档里的一句话：
@@ -1565,7 +1565,7 @@ def check_skill_doc(root, payload=None, doc_text=None):
     出来的那一节的集合**双向**相等、每条指针的区间首行就是那一节的标题、区间数 == 节数，外加逐字节
     （包内那一份 == 这次渲染出来的那一份）与行尾恒 LF。
 
-    ★ 刻意**没有**"两份文档互相对账"那样的东西 ★：两份是同一次渲染的两个产物；能漂的只有指针，而
+    刻意**没有**"两份文档互相对账"那样的东西 ：两份是同一次渲染的两个产物；能漂的只有指针，而
     指针正是这里判的。doc_text 默认读**包里**那一份（于是 SKILL 里数出来的行号对的是真正发出去的那份
     文档），要拿仓库那一份来判就显式传进来。
     """
@@ -1648,7 +1648,7 @@ def check_tree(root, dumpbin=True, needles=None):
         lines += more
         if rc != 0:
             return rc, lines, manifest
-    # ★ 票 06：最后几条 —— "点得动"与"文档说的是菜单里的那些项" ★
+    # 票 06：最后几条 —— "点得动"与"文档说的是菜单里的那些项" 
     #   为什么放在最后：前面几条是"包里有没有正确的文件"，这几条是"这些文件合起来是不是一个能用的窗口"
     #   （要真的跑它）。判据自己会造一个**包外**的工作目录、把输入从包外带进去（见 check_window_path）。
     rc, more, blob = check_window_path(root)
@@ -1659,7 +1659,7 @@ def check_tree(root, dumpbin=True, needles=None):
     lines += more
     if rc != 0:
         return rc, lines, manifest
-    # ★ 票 15：spec 的「既有的包缝」点名的那三件新增的事 ——
+    # 票 15：spec 的「既有的包缝」点名的那三件新增的事 ——
     #   窗口路径走**新入口名**、界面文案目录真的被读到了、控制端口在净化环境里真的连得上。
     #   同样放在最后：它们都要**真的起包里那个 exe**（前一条已经把包的可运行性前提立住了）。
     rc, more, _entry_blob = check_window_path_entry_name(root)
@@ -1798,7 +1798,7 @@ def self_test(root, needles=None):
         probe("version-swap", lambda tree: os.remove(
             os.path.join(tree, common.PYTHON_DIR, python_embed.zip_name())),
             python_embed.zip_name(), "counter-evidence 7: delete the runtime standard library python314.zip")
-        # ★ 票 06 ★ 反证⑨：窗口路径判据在"那个 exe 跑不起来"时必须红（踩掉无头平台插件）
+        # 票 06 反证⑨：窗口路径判据在"那个 exe 跑不起来"时必须红（踩掉无头平台插件）
         tree = fresh("window-path-no-plugin")
         os.remove(os.path.join(tree, "platforms", "qoffscreen.dll"))
         rc, more, _blob = check_window_path(tree)
@@ -1806,7 +1806,7 @@ def self_test(root, needles=None):
         note(rc == 2 and "offscreen" in blob,
              "counter-evidence 9: break platforms/qoffscreen.dll => the window path criterion goes red and names offscreen (rc=%d)" % rc,
              " | ".join(line for line in more if line.startswith("[FAIL]"))[:240])
-        # ★ 票 06 ★ 反证⑩：README 的那一节少一条 ⇒ 红并点名那一项。
+        # 票 06 反证⑩：README 的那一节少一条 ⇒ 红并点名那一项。
         #   那一节的来源是**这个二进制自己**报的菜单清单，所以这里删的正是判据要读的那一行。
         tree = fresh("readme-walkthrough")
         language = common.package_languages()[0]

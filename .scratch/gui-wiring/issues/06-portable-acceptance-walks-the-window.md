@@ -354,7 +354,7 @@ FINAL ZIP window probe rc= 0    8/8 op ok，log_lines=8
 | 条目 | 票 06 工作树 | master | 为什么 |
 |---|---|---|---|
 | MikuMikuDream.exe / mmdm.exe | 各自那次构建 | 各自那次构建 | 编译里带了**源码 commit 戳**（两份 manifest 的 source.commit 分别是 2e24507 / 55ec78e）；master 那份 exe 与 build/portable-build/ 的产物**逐字节相同**（我比过） |
-| licenses/LICENSE | 1085 字节（**21 个 CRLF**） | 1064 字节（21 个 LF） | ★ 行尾 ★：core.autocrlf=true ⇒ **新检出**（工作树）里是 CRLF，**长寿的主检出**里是 LF（仓里 blob 是 LF，我核过盘上那份是 1064 / 纯 LF） |
+| licenses/LICENSE | 1085 字节（**21 个 CRLF**） | 1064 字节（21 个 LF） | 行尾 ：core.autocrlf=true ⇒ **新检出**（工作树）里是 CRLF，**长寿的主检出**里是 LF（仓里 blob 是 LF，我核过盘上那份是 1064 / 纯 LF） |
 | licenses/THIRD_PARTY_NOTICES | 48751 | 48180 | 同上（571 处行尾差） |
 | manifest.json | source.commit=2e24507 | source.commit=55ec78e | 同第一行 |
 

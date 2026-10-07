@@ -215,7 +215,7 @@ void operator_declarations(const std::string& model_path, const std::string& mot
     check(invoke_status == mmdm::CallStatus::Ran && invoke_out.ok,
           "decl: the same call with path=invoke ran: " + join(invoke_out.log));
     check(session_bytes(scene.models[0], camera) == execute_bytes,
-          "decl: ★ execute and invoke through the one call API still produce the same bytes");
+          "decl: execute and invoke through the one call API still produce the same bytes");
 
     // 交互上下文能被复制成一份可变副本：改一个字段，原上下文不受影响。
     const mmdm::FrameIndex host_frame = full.frame;
@@ -301,7 +301,7 @@ int main(int argc, char** argv) {
 
     const std::vector<std::uint8_t> invoked = session_bytes(scene.models[1], camera1);
     check(invoked == execute_bytes,
-          "★ execute's bytes == invoke's session bytes (byte for byte)" + bytes_report(invoked, execute_bytes));
+          "execute's bytes == invoke's session bytes (byte for byte)" + bytes_report(invoked, execute_bytes));
     const std::vector<std::uint8_t> untouched = session_bytes(scene.models[0], camera0);
     check(untouched == source_bytes, "the OTHER model instance was not touched at all" + bytes_report(untouched, source_bytes));
     check(journal.records.size() == 1,
@@ -404,7 +404,7 @@ int main(int argc, char** argv) {
           "invoke motion_delete_key ran and judged ok:\n" + join(invoke_delete.log));
     const std::vector<std::uint8_t> after_delete = session_bytes(scene.models[1], camera1);
     check(after_delete == source_bytes,
-          "★ the delete entry is identical on both sides too" + bytes_report(after_delete, source_bytes));
+          "the delete entry is identical on both sides too" + bytes_report(after_delete, source_bytes));
 
     operator_declarations(model_path, motion_path, params, out_dir);
 

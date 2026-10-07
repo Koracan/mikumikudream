@@ -466,7 +466,7 @@ class TheSkillMatchesTheExitTest(unittest.TestCase):
                          "against the document that sits beside it)")
 
     def test_every_operator_pointer_carries_the_summary_the_packaged_document_shows(self):
-        """★ 一句话摘要 ★ 包里那份 SKILL 给算子那一节的摘要 == 包里那份文档自己显示的那一句（逐字）。
+        """一句话摘要 包里那份 SKILL 给算子那一节的摘要 == 包里那份文档自己显示的那一句（逐字）。
 
         解析的是**包里那份文档的字节**（api_doc.py 的解析），所以这一条判的是真正发出去的那一对
         文件，而不是仓库里渲染出来的那一份。
@@ -592,7 +592,7 @@ class TheCounterProofSetTest(unittest.TestCase):
             lambda tree: check_portable.check_text_files(tree))
 
     def test_proof_f_shifting_a_line_in_the_packaged_document_turns_the_pointer_criterion_red(self):
-        """★ 验收清单上那条反证，落在**包里**那一份上 ★ 文档多一行 ⇒ 区间整体偏移 ⇒ 红并点名那条指针。"""
+        """验收清单上那条反证，落在**包里**那一份上 文档多一行 ⇒ 区间整体偏移 ⇒ 红并点名那条指针。"""
 
         def shift(copy):
             lines = read_doc(copy).splitlines()
@@ -604,7 +604,7 @@ class TheCounterProofSetTest(unittest.TestCase):
                                    lambda tree: check_portable.check_skill_doc(tree))
 
     def test_proof_i_a_changed_summary_in_the_packaged_skill_turns_it_red(self):
-        """★ 反证 ★ 把包里那份 SKILL 里某一节的摘要改掉 ⇒ 那份 SKILL 的判据红，并点名那一节。
+        """反证 把包里那份 SKILL 里某一节的摘要改掉 ⇒ 那份 SKILL 的判据红，并点名那一节。
 
         改的是**包里**那一份（一份副本）：区间与名字都没动，动的只有那一句话 —— 摘要那一格必须来自
         文档本身，手写的句子不许通过。

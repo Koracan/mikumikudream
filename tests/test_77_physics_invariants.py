@@ -996,7 +996,7 @@ class TheRigidBodyCoefficientsAreNamedWhenTheyAreNotFiniteTest(unittest.TestCase
                                      % (field, field, entry["index"], key))
 
     def test_the_probe_drops_the_report_warnings_when_it_refuses_a_diverged_run(self):
-        """★ 登记（本票不修，只点名）★：探针那条「body position 必须有限」的拒绝发生在把
+        """登记（本票不修，只点名）：探针那条「body position 必须有限」的拒绝发生在把
         report.warnings 打进 log **之前**，所以一次发散的那跑里，上面那条点名（以及所有世界警戒）
         都不会出现在 stdout 上 —— 打在 mode 1 刚体上的 NaN 阻尼正好是这种情形。
 
@@ -1362,7 +1362,7 @@ def weak_solver_profile(tag="iterations-1"):
 
 
 class Mode2WritebackPositionFenceTest(unittest.TestCase):
-    """★ 判据 ★：mode-2（physics-and-bone）写回的位置偏差 —— 可测、可读、**不许变坏**。
+    """判据 ：mode-2（physics-and-bone）写回的位置偏差 —— 可测、可读、**不许变坏**。
 
     这是原 T01 不变量表里「mode-2 偏差可测且不许变坏」还缺的那半条：角度那一半由
     tests/test_79_physics_long_range.py 的长程围栏看着，位置这一半今天只有「可读」、没有围栏
@@ -1415,7 +1415,7 @@ class Mode2WritebackPositionFenceTest(unittest.TestCase):
         cls.weak_mode2 = worst_writeback_row(cls.weak, WRITEBACK_MODE2)
 
     def test_the_reading_is_produced_twice_and_is_not_zero(self):
-        """★ 正控 ★：正常那一跑真跑出那个数 —— 而且它不是 0（否则这条围栏是空的）。"""
+        """正控 ：正常那一跑真跑出那个数 —— 而且它不是 0（否则这条围栏是空的）。"""
         self.assertIsNotNone(self.base_mode2, self.base_text[-800:])
         value = self.base_mode2["max_distance"]
         self.assertGreater(value, MODE2_FLOOR,
@@ -1433,7 +1433,7 @@ class Mode2WritebackPositionFenceTest(unittest.TestCase):
               % (value, self.base_mode2["bone"], len(rows), self.base_mode1["max_distance"]))
 
     def test_the_mode2_position_deviation_stays_within_the_budget(self):
-        """★ 判据 ★：今天的那个数留在预算内（涨上去就红 —— 理由是文件头里的 1.72 倍）。"""
+        """判据 ：今天的那个数留在预算内（涨上去就红 —— 理由是文件头里的 1.72 倍）。"""
         value = self.base_mode2["max_distance"]
         print("[T77] 预算 %.1f 单位，今天 %.9g (%.2f times the margin)"
               % (MODE2_BUDGET, value, MODE2_BUDGET / value))
@@ -1443,7 +1443,7 @@ class Mode2WritebackPositionFenceTest(unittest.TestCase):
                              % (value, MODE2_BUDGET))
 
     def test_a_known_worse_input_reads_worse_and_goes_over_the_budget(self):
-        """★ 仪器自证（便宜的红臂）★：同一口径换已知更差的输入，读数必须跟着坏。
+        """仪器自证（便宜的红臂）：同一口径换已知更差的输入，读数必须跟着坏。
 
         * --substeps 1（profile 允许的合法值）：必须**严格大于**基线 —— 证明这条读数会动、
           而且动在正确的方向上（它仍在预算内：这条围栏判的是物理变坏，不是输入变了）；
@@ -1586,7 +1586,7 @@ def entry_substeps(profile, substeps=None, tag="probe"):
 
 
 class OneProfileOneSubstepCountAtEveryEntryTest(unittest.TestCase):
-    """★ 判据 ★：同一个具名 profile 在所有入口给出同一个 N（不给 --substeps 时 = profile 的默认）。
+    """判据 ：同一个具名 profile 在所有入口给出同一个 N（不给 --substeps 时 = profile 的默认）。
 
     症状：dump_bones 把默认写成 1 而 bake/GUI 用 2/4 —— 同一份 profile 走两个入口是两个物理
     离散化，于是「用 dump_bones 当烘焙的真值来对账」这条工作方式今天就是错的。
@@ -1680,7 +1680,7 @@ def frame_rows(data):
 
 
 class TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest(unittest.TestCase):
-    """★ 判据 ★：重建世界看的是**世界输入水印**，不是帧号。
+    """判据 ：重建世界看的是**世界输入水印**，不是帧号。
 
     缝的形状（`--inject_input_change`，见 src/physics/physics_probe_operator.cpp 的 InputChangeInjector）：
     在第 INJECT_INDEX 帧先走一次正常的 begin_frame()，然后在**不改帧号**的前提下换一处输入，再对
@@ -1741,7 +1741,7 @@ class TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest(unittest.TestCase):
                          "the seam line showed up even without --inject_input_change: the default path was touched")
 
     def test_the_same_frame_with_the_same_inputs_is_not_rebuilt(self):
-        """★ 判据 ★：同一帧号、同一输入、世界一步都没走 ⇒ 不重建（「同一帧再来一次」不是回溯）。
+        """判据 ：同一帧号、同一输入、世界一步都没走 ⇒ 不重建（「同一帧再来一次」不是回溯）。
 
         三条互相独立的见证：
           * 步进器报告里的 world_rewound = 0（结论的唯一来源）；
@@ -1762,7 +1762,7 @@ class TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest(unittest.TestCase):
                          "the mode=none seam moved the world: this run is not the same bytes as the control group without a seam")
 
     def test_a_changed_world_input_rebuilds_the_world_while_the_frame_number_stands_still(self):
-        """★ 判据 ★：同一帧号换一处世界输入 ⇒ **必须**重建，而且轨迹真的跟着变。
+        """判据 ：同一帧号换一处世界输入 ⇒ **必须**重建，而且轨迹真的跟着变。
 
         两条来源互相追认：
           * world_rewound = 1（步进器报告的标志）且两个水印不同（这一次真的换了输入）；
@@ -1786,7 +1786,7 @@ class TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest(unittest.TestCase):
         print("[T77] input seam gravity: injected frame %d, the trajectory of these frames changed after it: %s" % (INJECT_INDEX, changed))
 
     def test_every_seam_mode_that_changes_an_input_rebuilds_the_world(self):
-        """★ 判据 ★：另外两处输入（N 与 profile 身份）各自也必须触发重建（水印前后不同）。"""
+        """判据 ：另外两处输入（N 与 profile 身份）各自也必须触发重建（水印前后不同）。"""
         for mode in ("substeps", "profile-identity"):
             _proc, data, seam, _path = self.runs[mode]
             self.assertNotEqual(seam["before"], seam["after"], "%s: the watermark did not change: %r" % (mode, seam))
@@ -1809,7 +1809,7 @@ class TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest(unittest.TestCase):
                              "%s: the injection changed the key set of the --output JSON (that would move the synthetic-scenario product in the byte wall)" % mode)
 
     def test_a_misspelled_mode_or_an_unreachable_frame_is_refused_by_name(self):
-        """★ 判据 ★：拼错的 mode、跑不到那一帧、以及「点了名却没有人用」的帧号都必须点名拒绝。"""
+        """判据 ：拼错的 mode、跑不到那一帧、以及「点了名却没有人用」的帧号都必须点名拒绝。"""
         bogus_proc, _d, _s, _p = seam_probe("bogus", "bogus")
         self.assertEqual(bogus_proc.returncode, 1, text_of(bogus_proc))
         self.assertIn("--inject_input_change 'bogus' is not one of: none | gravity | substeps | profile-identity",
@@ -1956,7 +1956,7 @@ def plain_filter_blocks(ground, body, group):
 
 
 class TheImplicitGroundIsNamedAndCatchesTest(unittest.TestCase):
-    """★ 判据 ★：世界里的那个隐式地面 —— 被点名（机读 + 审计正文两侧）+ 真的接得住 + 会停。
+    """判据 ：世界里的那个隐式地面 —— 被点名（机读 + 审计正文两侧）+ 真的接得住 + 会停。
 
     四条（会红的那一面都在同一棵树里）：
       1. **被点名**：--output 的 implicit_ground 说有一个、平面是 y=0、豁免装上了；审计正文里那行也这么
@@ -2080,7 +2080,7 @@ class TheImplicitGroundIsNamedAndCatchesTest(unittest.TestCase):
 
 
 class TheRealAssetNeverDropsBelowThePlaneTest(unittest.TestCase):
-    """★ 判据 ★：真资产（Tda 式ミク）不带动画跑 300 帧 —— 任何模式 1/2 刚体都不许沉到 y=0 平面以下。
+    """判据 ：真资产（Tda 式ミク）不带动画跑 300 帧 —— 任何模式 1/2 刚体都不许沉到 y=0 平面以下。
 
     为什么这条在真资产上**非空转**：这个模型的尾巴（しっぽ１１/１２/１３）在静置姿态下会垂到 y < 0
     （改动前实测 min y = -1.618061），所以「有没有地面」在这条读数上是 1.6 个单位的差别 —— 不是第几位
@@ -2208,7 +2208,7 @@ def frame_body_row(data, frame, index):
 
 
 class TheProbeAndTheBakeAreTheSameWorldTest(unittest.TestCase):
-    """★ 判据 A ★：真资产 miku + bow.vmd 上，探针的逐帧刚体位姿与 bake --ground-truth 逐行逐位相同。"""
+    """判据 A ：真资产 miku + bow.vmd 上，探针的逐帧刚体位姿与 bake --ground-truth 逐行逐位相同。"""
 
     @classmethod
     def setUpClass(cls):
@@ -2356,7 +2356,7 @@ def probe_output(tag, argv):
 
 
 class EveryProbeOutputCarriesItsFormatIdentityTest(unittest.TestCase):
-    """★ 判据 B ★：探针的每一份 --output 都带格式身份，且源码里那一份与产物里那一份是同一个值。"""
+    """判据 B ：探针的每一份 --output 都带格式身份，且源码里那一份与产物里那一份是同一个值。"""
 
     @classmethod
     def setUpClass(cls):
@@ -2460,7 +2460,7 @@ def other_world_profile(tag="other-world"):
 
 
 class TheThirdWorldIsNamedAndRefusesTest(unittest.TestCase):
-    """★ 判据 C ★：独立世界被点名；--profile 要么一致（WARN，rc=0），要么点名拒绝（rc≠0）。"""
+    """判据 C ：独立世界被点名；--profile 要么一致（WARN，rc=0），要么点名拒绝（rc≠0）。"""
 
     def test_the_operator_names_its_own_world(self):
         proc, text = selftest_run()

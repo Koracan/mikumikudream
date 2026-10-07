@@ -348,7 +348,7 @@ class TheLambMotionIsReadTest(unittest.TestCase):
         cls.warning_codes = [warning["code"] for warning in cls.document.get("warnings", [])]
         print("[t50] lamb = %s" % cls.motion)
         print("[t50] record counts (our reader):" + motion_summary(cls.info))
-        print("[t50] sections (independent byte walk): with records %s; declared empty %s; ★ the missing section counts %s ★; "
+        print("[t50] sections (independent byte walk): with records %s; declared empty %s; the missing section counts %s ; "
               "noncanonical interpolation blocks %d; illegal name fields %d; %d bytes left at the end"
               % (cls.structure["sections_with_records"], cls.structure["sections_declared_empty"],
                  cls.structure["sections_missing"],

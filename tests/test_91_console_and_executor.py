@@ -367,7 +367,7 @@ class TheScriptEntryPrintsIntoItsOwnTextTest(unittest.TestCase):
                                 "--model", MODEL, "--motion", MOTION)
 
     def test_the_printed_bytes_really_reach_this_process_standard_output(self):
-        # ★ 写穿那一条：读的是**父进程收到的字节**，不是结论里那一份。
+        # 写穿那一条：读的是**父进程收到的字节**，不是结论里那一份。
         self.assertEqual(self.clean_run.returncode, 0, text_of(self.clean_run))
         for printed in self.PRINTS:
             with self.subTest(printed=printed):
@@ -485,7 +485,7 @@ class TheInterpreterCapturesWhatTheScriptPrintsTest(unittest.TestCase):
         return " | ".join(piece.split(" | ")[1:]) if piece.startswith(" | ") else piece
 
     def test_the_print_statements_really_reached_this_process_standard_output(self):
-        # ★ 「写穿」那一半：判据读的是**父进程收到的那些字节**（真 stdout），不是结论里那一份。
+        # 「写穿」那一半：判据读的是**父进程收到的那些字节**（真 stdout），不是结论里那一份。
         for printed in self.PRINTS + (self.MARKER, self.AFTER):
             with self.subTest(printed=printed):
                 self.assertIn(printed, self.proc.stdout,
@@ -552,7 +552,7 @@ class TheInterpreterCapturesWhatTheScriptPrintsTest(unittest.TestCase):
                       "the line of a crash does not say it was judged no: %s" % fold(panel))
 
     def test_the_standard_output_is_restored_and_the_next_run_prints_there_too(self):
-        # ★ 恢复那一半：一次执行结束后 sys.stdout 必须还是原来那一个；而 sys.stdout 为 None 的那
+        # 恢复那一半：一次执行结束后 sys.stdout 必须还是原来那一个；而 sys.stdout 为 None 的那
         #   一段**只记账、不转发**（没有那一个真的标准输出，脚本印的东西仍然进结论那一格）。
         written = read(self.marker_path)
         self.assertIn("restored-True", written,
@@ -720,7 +720,7 @@ class TheMissingWindowIsRefusedByNameTest(unittest.TestCase):
                              "the missing-window refusal changed the session's %s (a refusal = nothing was done)" % field)
 
     def test_the_command_line_prints_the_very_same_line(self):
-        #   ★ 逐字相同：两个前端给的是**同一段文本**（同一个执行器、同一处具名拒绝的实现）。
+        #   逐字相同：两个前端给的是**同一段文本**（同一个执行器、同一处具名拒绝的实现）。
         indexes = [row["index"] for row in self.rows]
         panel = self.panels[indexes[-1]]["text"]
         console_line = [piece for piece in panel.split(" | ")
@@ -959,7 +959,7 @@ class ThereIsExactlyOneExecutorTest(unittest.TestCase):
     # 会话绑定**只有一个入口**（set_session_binding）。
 
     EXECUTOR_DEFINITION = "ScriptReport ScriptInterpreter::run("
-    #: ★ 票 11 加进来的第三处调用点：控制端口（src/gui/control_port.cpp）跑脚本时调的是**同一个**
+    #: 票 11 加进来的第三处调用点：控制端口（src/gui/control_port.cpp）跑脚本时调的是**同一个**
     #:   执行器（端口自己新起的只是一份**命名空间**，执行器类型与入口都是那一个）。
     CALLERS = (("console", os.path.join("src", "gui", "console_panel.cpp"), "interpreter_.run("),
                ("script_entry", os.path.join("src", "gui", "timeline_cli.cpp"), "interpreter.run("),
@@ -1000,7 +1000,7 @@ class ThereIsExactlyOneExecutorTest(unittest.TestCase):
         # 「这一段 Python 看得见哪个会话」只有一个答案：set_session_binding 是**唯一**的入口。
         callers = sorted(rel for rel, body in self.source_files()
                         if rel.endswith(".cpp") and "set_session_binding(" in body)
-        #   ★ 票 11 加进来的第四处：控制端口也要把「这一次执行看得见哪个会话」交出去，而它走的
+        #   票 11 加进来的第四处：控制端口也要把「这一次执行看得见哪个会话」交出去，而它走的
         #   仍然是那**唯一**的入口（set_session_binding），不是自己绑一份。
         self.assertEqual(callers, ["src/cli/embedded_python.cpp", "src/gui/console_panel.cpp",
                                    "src/gui/control_port.cpp", "src/gui/timeline_cli.cpp"],
@@ -1018,7 +1018,7 @@ class ThereIsExactlyOneExecutorTest(unittest.TestCase):
 
 
 class TheCounterProofTest(unittest.TestCase):
-    # ★ 反证：把执行器换成「只跑无头算子」的旧路径，控制台那几条判定必须红。
+    # 反证：把执行器换成「只跑无头算子」的旧路径，控制台那几条判定必须红。
     #
     # 这一族在**判据读的那份数据**上做（把调用点换成那个替身），而「控制台真的经那一个执行器」
     # 那几条读的是产品源码与真实行为；两边合起来才说明「换成旧路径 ⇒ 控制台那条判据必须红」。

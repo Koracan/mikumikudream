@@ -71,7 +71,7 @@
 
 - **被记账路径清单** = ①测试里被钉的对象（`assets/oracle/**`、`licenses/*.txt`、`profiles/stable.json`、`scripts/mmd_oracle_collect.py`、`tools/saba_harness/**`）②文档里给读者的**复算配方**指向的路径（"有人会去 `sha256sum <path>`"也算被记账，面就是 `tools/check_purged_summaries.py` 的登记面）。
 - 判据：`git check-attr text eol -- <清单里的每条>` 都不许 `unspecified`；清单条目必须仍存在（陈旧判红）。
-- ★ **诚实标注局限** ★：新增一口 pin **不会**自动进清单，靠"改 pin 必须同时加清单条目"的文档规则 + 陈旧检查兜底。这是一块**手维护面**，不假装它是自动的。
+- **诚实标注局限**：新增一口 pin **不会**自动进清单，靠"改 pin 必须同时加清单条目"的文档规则 + 陈旧检查兜底。这是一块**手维护面**，不假装它是自动的。
 
 ### 文档
 

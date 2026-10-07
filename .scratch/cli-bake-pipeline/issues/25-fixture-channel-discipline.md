@@ -23,7 +23,7 @@
    - `assets/fixtures/ik-toggle-on-nocam.vmd` `996e163ece356f12e553fe6303ce300c3ac7fd267ae63328a1dda7c3270b3a5c`
    - `assets/fixtures/ik-toggle-off-nocam.vmd` `aabae791aaf44fdc0e8ef2e80a8670988ac76c6f7ac801a3872ecda81707d4ea`
    - `assets/fixtures/camera-only.vmd`（合法用法正例：骨/形态/IK 段全空、相机 3 键；**注意**：它由票 25 生成于票 24 修好**之前**，后来按票 26 重新生成过 ⇒ 见票 26）
-   - ★ 两份 `-nocam` 与 **MMD 实际消费过**的采集成品**逐字节相同**（`.dsh/ground/collect2/ikon-nocam/ikon-nocam.vmd`、`ikoff-nocam/ikoff-nocam.vmd`）⇒ 那两份真值**直接适用于仓库样机**。
+   - 两份 `-nocam` 与 **MMD 实际消费过**的采集成品**逐字节相同**（`.dsh/ground/collect2/ikon-nocam/ikon-nocam.vmd`、`ikoff-nocam/ikoff-nocam.vmd`）⇒ 那两份真值**直接适用于仓库样机**。
 3. **能红用例** `tests/test_fixture_channel_discipline.py`（13 条）：判据由 manifest 的 `vmd_kind`/`tracks`/`measures`/`pollution` 驱动（**无文件名特判**），另有一条**只看字节**的两方向不变量（`bone_keys` 非空 ⇒ `camera_keys` 必空，反之亦然）。反证：给模型动作加 1 条相机键 ⇒ 红；撤掉某份的违规登记 ⇒ 红。
 4. **`tests/test_03_motion.py` 前提纠正**（一次性授权，只改那一个方法 + 私有 helper）：该断言原本假设「**每份** VMD 都有骨键」—— **那是错的前提**（合法的 VMD 可以只有相机段）。改为按类分派：模型动作逐键对账插值块真实布局（原强度不变）；相机动作改判「相机段有键 + 骨/形态/IK 段全空」；类的判据**从字节推**并与 manifest **交叉断言**（否则生成器贴错标签就能骗过校验者）；走相机分支的集合必须**恰好**等于声明为相机动作的集合。**分类：(b) 前提本身错了**，不是「数字过期」。
 

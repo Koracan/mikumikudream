@@ -11,8 +11,8 @@
 校验分两层（强的在上）：
   ① 永远要：`REVISION.txt` 点名的 revision == pin；配方文件齐；产物在；**部署的副本 == 仓库配方**
      （**逐字节**比较 —— 两边的行尾都由 `tools/.gitattributes` 的 `text eol=crlf` 钉成确定的 CRLF）。
-     ★ 先前那种「按行尾归一化再比」的写法**已退休**（实测：它对行尾漂移是瞎的，而 raw 能红；见 ADR-0016
-     与 `.scratch/eol-policy/`）★。
+     先前那种「按行尾归一化再比」的写法**已退休**（实测：它对行尾漂移是瞎的，而 raw 能红；见 ADR-0016
+     与 `.scratch/eol-policy/`）。
   ② 有上游 clone 时额外要：clone 的 HEAD == pin，且部署的 `src/` 与 clone 的 `src/` **逐字节相同**
      （只信一个自述文件是不够的；这条能抓住「源码被改过」）。
 

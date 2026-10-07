@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # mcp 的 bash shim：**知道自己在哪** ⇒ 包根是它的上一级；解释器是包内那份钉死的 CPython（ADR-0013）。
 #
-# ★ 只用 bash 内建 ★ —— PATH 上可能什么都没有（净化环境里 Qt 与 Python 都被剥掉了），所以
+# 只用 bash 内建 —— PATH 上可能什么都没有（净化环境里 Qt 与 Python 都被剥掉了），所以
 #   dirname / readlink / sed / uname 一个都不用：取自己的目录、取父目录都靠参数展开与 cd/pwd 内建。
 #
 # 用法：把**这个文件夹**放进 PATH，然后就

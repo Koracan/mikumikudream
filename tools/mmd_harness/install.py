@@ -7,13 +7,13 @@
   * <MMD>/mmdbridge_settings/<exe>.ini —— MMDBridge 插件设置（**UTF-16**，带 BOM）
   * <MMD>/out/                —— MMD 自己写 AVI 的地方（我们只删「本次跑出来的那些」）
 
-★ 安装路径**从不猜** ★
+安装路径**从不猜** 
 
   * 给了 --install 或 $MMDM_MMD_INSTALL ⇒ 只认它。它用不了就是 **RED**：
     报出「哪一条不满足」，**不回落**到任何别的安装（本仓其它显式路径覆盖是同一条规矩）。
   * 什么都没给 ⇒ 按下面 SEARCH 的顺序找一遍；一条都没找到就**指名拒绝**（把找过的地方列全）。
 
-★ 还原是**逐字节**的，而且在**每一条错误路径上**都发生 ★
+还原是**逐字节**的，而且在**每一条错误路径上**都发生 
 
   Deployment 是上下文管理器，runner 把它放在 finally 里；它记住开工前每个文件的**原字节**，
   跑完（无论成不成）写回去、删掉本次**新出现**的文件与目录（包括 MMD 内嵌 Python 给
@@ -63,7 +63,7 @@ CONFIG_FILENAME = "mmd_oracle_collect.config.json"
 #: 插件设置里我们必须写进去的那几个键。
 PLUGIN_KEYS = ("ScriptName", "StartFrame", "EndFrame", "ScriptCallSetting", "ExportFPS")
 
-#: ★ MMD 自己会写文件，而且写哪儿由**它自己的保存框**决定 ★
+#: MMD 自己会写文件，而且写哪儿由**它自己的保存框**决定 
 #: 「渲染到 AVI 文件」只可能写一个 .avi，所以带这个后缀的文件一律**逐字节**记下来，
 #: 跑完如果变了就还回去 —— 否则「安装逐字节还原」在一个我们没盯住的目录里就不成立。
 GUARD_SUFFIXES = (".avi",)
@@ -248,7 +248,7 @@ class Deployment(object):
     def _watch_dirs(self):
         """MMD 自己会写的地方。
 
-        ★ 为什么要有这一层 ★：安装目录里**我们装进去的那几个文件**远不是一次运行会碰到的全部 ——
+        为什么要有这一层 ：安装目录里**我们装进去的那几个文件**远不是一次运行会碰到的全部 ——
         MMD 的「渲染到 AVI 文件」写哪儿由它自己的保存框决定，而那个框的文件名是 DirectUI 元素，
         输入法在中文态会把路径换成全角（实测落到 <MMD>/bak/<某个子目录>/C：、Users、…avi）。
         所以：安装根与 out/ 只看这一层，bak / UserFile / proj 递归看。
@@ -397,7 +397,7 @@ class Deployment(object):
             if os.path.isfile(path):
                 os.remove(path)
                 removed.append(path)
-        # 被守护后缀（.avi）：字节变了就还回去。★ 只还，不删 —— 新出现的那种已经被上一步删掉了 ★
+        # 被守护后缀（.avi）：字节变了就还回去。只还，不删 —— 新出现的那种已经被上一步删掉了 
         guarded_restored = []
         for path, blob in self._guarded.items():
             if blob is None:                       # 超限：只能报，不能还（unrecoverable 会说）
@@ -516,7 +516,7 @@ class Deployment(object):
         finally:
             bad = self.verify()
             if bad:
-                self.log("★ the restore is not clean (%d entries): %r" % (len(bad), bad[:10]))
+                self.log("the restore is not clean (%d entries): %r" % (len(bad), bad[:10]))
         return False
 
 
@@ -548,7 +548,7 @@ def read_plugin_settings(path):
 def patch_plugin_ini(data, settings, required=PLUGIN_KEYS):
     """把 [Settings] 里的几个键改成我们要的值，**其余字节原样**。
 
-    ★ 行尾是 CRLF（MMD 写的），所以按 CRLF 切、按 CRLF 拼；键不在 [Settings] 里 ⇒ 抛，
+    行尾是 CRLF（MMD 写的），所以按 CRLF 切、按 CRLF 拼；键不在 [Settings] 里 ⇒ 抛，
     绝不在别的段里瞎写（那份 ini 的其它段是 MMD 自己的本地化/编码设置）。
     """
     dec, enc = ini_codec(data)

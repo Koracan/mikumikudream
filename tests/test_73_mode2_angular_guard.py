@@ -6,7 +6,7 @@
 **相对旋转**（XYZ 欧拉角）不许超出资产自己写的 angular_lower/upper_limit，余量 15 度。被测值是产品
 写出的每帧骨世界矩阵（bake --ground-truth），期望值来自资产（PMX 的关节段与刚体段）。
 
-★ 欧拉分解必须是**引擎的那一个**。btGeneric6DofConstraint::calculateAngleInfo 调
+欧拉分解必须是**引擎的那一个**。btGeneric6DofConstraint::calculateAngleInfo 调
   matrixToEulerXYZ(A.basis^-1 * B.basis)，而那个函数用 btGetMatrixElem(mat,k) = mat[k%3][k/3]；
   btMatrix3x3::operator[] / getRow 返回的却是**行** —— 所以它读的是**转置后的元素**：
 
@@ -314,7 +314,7 @@ def report(case, model, result, label):
 
 
 def assert_no_violations(case, model, frames, window, label):
-    """★ 判据本体（本文件的这一半）★：窗口里的越界样本数必须是 0。"""
+    """判据本体（本文件的这一半）：窗口里的越界样本数必须是 0。"""
     result = report(case, model, measure(model, frames, window), label)
     if result["violations"]:
         case.fail("%s: %d samples out of range (allowance %.1f degrees). Worst 5:\n%s"
@@ -421,7 +421,7 @@ class Mode2AngularGuardTest(unittest.TestCase):
                                    % describe(self.model, item))
 
     def test_the_start_transient_stays_inside_its_angle_boxes_with_the_preroll(self):
-        """★ 判据本体（本文件判的那一半）★：真资产 + lamb-long，**不给任何覆写**（吃 profile 的默认值）。
+        """判据本体（本文件判的那一半）：真资产 + lamb-long，**不给任何覆写**（吃 profile 的默认值）。
 
         可见起始帧起跨过暂态窗口的那几帧里，越界样本必须是 0。预滚把世界先沉到可行位形上，
         所以这一段不再有「从不可行姿态起步」的甩动。

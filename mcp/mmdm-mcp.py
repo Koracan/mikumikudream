@@ -242,7 +242,7 @@ def exchange(address, port, payload, path, notes=()):
         return None, refuse("nothing is listening at %s:%s (%s)" % (address, port, exc), tried=[path],
                             notes=notes)
     try:
-        # ★ 没有上限 ★ 一次调用等到答案为止；kill 才是出口（参照物那个 600s 默认值我们不抄）。
+        # 没有上限 一次调用等到答案为止；kill 才是出口（参照物那个 600s 默认值我们不抄）。
         sock.settimeout(None)
         sock.sendall(payload + b"\x00")
         sock.shutdown(socket.SHUT_WR)

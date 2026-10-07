@@ -628,7 +628,7 @@ class PrerollFaithfulnessTest(unittest.TestCase):
                             "--substeps", "2", "--ground-truth", cls.ground_truth)
 
     def test_the_window_start_frame_is_byte_identical_to_the_bake_of_the_same_frame(self):
-        """★ 判据本体 ★：起始帧上，窗口 dump 与 bake --ground-truth 逐字节相同。"""
+        """判据本体 ：起始帧上，窗口 dump 与 bake --ground-truth 逐字节相同。"""
         self.assertEqual(self.proc.returncode, 0, self.blob)
         self.assertEqual(self.knife.returncode, 0, text_of(self.knife))
         step = last_physics(self.proc)
@@ -721,7 +721,7 @@ class ProfileIdentityTest(unittest.TestCase):
                          "file): %s" % params)
 
     def test_the_export_is_the_bake_of_the_file_the_session_resolved(self):
-        """★ 判据①本体 ★：导出 == 用**那一份文件**烘焙；!= 用仓库那份（按名字解析）烘焙。"""
+        """判据①本体 ：导出 == 用**那一份文件**烘焙；!= 用仓库那份（按名字解析）烘焙。"""
         self.assertEqual(self.gui.returncode, 0, self.blob)
         self.assertEqual(self.path_bake.returncode, 0, text_of(self.path_bake))
         self.assertEqual(self.name_bake.returncode, 0, text_of(self.name_bake))
@@ -792,7 +792,7 @@ class ProjectGravityIsTheWorldsGravityTest(unittest.TestCase):
         self.assertEqual(document["session"]["profile"], DEFAULT_PROFILE)
 
     def test_the_window_uses_the_gravity_that_is_in_the_project(self):
-        """★ T07 判据本体（窗口那一半）★：起始帧与"用 -50 烘焙"逐字节相同、与"用 -98 烘焙"不同。"""
+        """T07 判据本体（窗口那一半）：起始帧与"用 -50 烘焙"逐字节相同、与"用 -98 烘焙"不同。"""
         self.assertEqual(self.window.returncode, 0, text_of(self.window))
         self.assertEqual(self.low_bake.returncode, 0, text_of(self.low_bake))
         self.assertEqual(self.repo_bake.returncode, 0, text_of(self.repo_bake))

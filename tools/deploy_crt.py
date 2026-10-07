@@ -8,7 +8,7 @@ r"""VC++ 运行库 app-local（票 04）：让没装 VC++ Redistributable 的机
     <https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files>
     要点三条：可分发文件**只**限 [VS]\\VC\\redist 下的那一份、**不许修改**、**不许**带
     debug_nonredist；同一条规则允许把运行库放进应用自己的文件夹（app-local）。
-  * ★ 本机实测与票面写的那条路径**不一致**，以实测为准 ★（票 04 自己说了「以 %VCToolsRedistDir%
+  * 本机实测与票面写的那条路径**不一致**，以实测为准 （票 04 自己说了「以 %VCToolsRedistDir%
     下实际存在的那份为准」）：
       - 票面写 x64\Microsoft.VC143.CRT\；
       - 本机 %VCToolsRedistDir% = ...\VC\Redist\MSVC\14.51.36231\，它下面只有

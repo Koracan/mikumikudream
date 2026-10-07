@@ -1172,7 +1172,7 @@ ScriptReport ScriptInterpreter::run(const std::string& code)
     //   不是这一次的结论）。
     g_display_output.clear();
 
-    //   ★ 这一段执行把标准输出换成「**写穿 + 记账**」的那一个（就在这一个大括号里装着，出括号
+    //   这一段执行把标准输出换成「**写穿 + 记账**」的那一个（就在这一个大括号里装着，出括号
     //   必恢复）：print 的字节照样到那一个真的标准输出上，同时进 g_display_output —— 也就是
     //   结论那一格。所以控制台面板、控制端口的 run_script 响应、包装程序那一格都读得到 print。
     //   装在这里（而不是函数开头）是因为上面那几条 return 是**拒绝**：什么都没跑 ⇒ 标准输出
@@ -1221,7 +1221,7 @@ ScriptReport ScriptInterpreter::run(const std::string& code)
             const int refusal_code = classify_pending(&headline, &report.traceback);
             if (watch) install_script_stdout_capture();
             report.ran = true;
-            //   ★ 收成一条规则，**没有分支**：这一格是「这一段**印出来**的东西」。崩掉的与拒绝的
+            //   收成一条规则，**没有分支**：这一格是「这一段**印出来**的东西」。崩掉的与拒绝的
             //   都走这一条 —— 具名拒绝句在 refusal 那一格、traceback 在 traceback 那一格；印出来
             //   的东西（崩之前印的那些也在里面）就留在这一格里，谁都不往这一格塞第三样。
             report.text = g_display_output;
@@ -1255,7 +1255,7 @@ ScriptReport ScriptInterpreter::run(const std::string& code)
 
 void interrupt_running_script()
 {
-    //   ★ 这里**不拿 GIL**：PyErr_SetInterrupt() 只置一次中断标志（CPython「模拟一次信号到达」
+    //   这里**不拿 GIL**：PyErr_SetInterrupt() 只置一次中断标志（CPython「模拟一次信号到达」
     //   的那条路，它是 async-signal-safe 的），所以窗口线程卡在一段纯 Python 循环里时，端口线程
     //   照样能把这一次中断发出去。等 GIL 的话，卡在一段**持有 GIL 的 C 调用**里的那一次会把端口
     //   线程也一起卡住 —— 而那正是端口最需要还能答话的时候。

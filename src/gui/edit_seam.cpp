@@ -296,7 +296,7 @@ EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &requ
     outcome.wrote_edit = (outcome.before_sha256 != outcome.after_sha256);
     outcome.changed = outcome.wrote_edit;
 
-    //（实测踩过：$MMDM_EDIT_BYPASS 一度因为算子已存在而溜过去，rc=0）。★
+    //（实测踩过：$MMDM_EDIT_BYPASS 一度因为算子已存在而溜过去，rc=0）。
     if (outcome.wrote_edit && !ran_operator) {
         outcome.bypassed = true;
         outcome.ok = false;
@@ -359,7 +359,7 @@ EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore
     ctx.scene = &scene;
     ctx.active_model = restore.model;
     ctx.frame = restore.frame;
-    ctx.journal = nullptr;          // ★ 恢复不压栈 ★（栈动的是游标；见头文件）
+    ctx.journal = nullptr;          // 恢复不压栈 （栈动的是游标；见头文件）
     ctx.selection = selection;
     ctx.restore = &restore;
 

@@ -30,7 +30,7 @@
 
 ### 实测踩到、并记进注释的两个坑（都会让"解压即用"静默失效）
 
-1. ★ **`/DELAYLOAD:python314.dll` 根本链接不过** ★ —— 直觉上它正是"运行期才决定 home"该用的手段，实测：
+1. **`/DELAYLOAD:python314.dll` 根本链接不过** —— 直觉上它正是"运行期才决定 home"该用的手段，实测：
 
    ```
    LINK : fatal error LNK1194: 无法延迟加载"python314.dll"，原因在于数据符号"__imp_PyExc_RuntimeError"的导入；
@@ -41,7 +41,7 @@
    而 `src/cli/embedded_python.cpp` 确实要用 `PyExc_RuntimeError`。**后果（钉住了包的布局）**：`python3XX.dll` 必须在
    **进程启动时**就能被加载器找到 ⇒ 它放在 **exe 旁边**；子目录 `python/` 里放标准库与 `python3XX._pth`。
 
-2. ★ **设了 `config.home` 就会绕过 `._pth`** ★ —— 官方 embeddable 包是 `python3XX._pth` 布局（标准库在 `python3XX.zip` 里）。
+2. **设了 `config.home` 就会绕过 `._pth`** —— 官方 embeddable 包是 `python3XX._pth` 布局（标准库在 `python3XX.zip` 里）。
    在 embeddable 前缀上只设 `config.home`，CPython 会转而去找 `<home>/Lib`、`<home>/../Lib` 那套 stock 布局 ⇒ `sys.path` 为空 ⇒
    初始化死在 `Failed to import encodings module`。**三条实测（同一份 embeddable 包 3.14.6、同一个 exe）**：
 
@@ -79,7 +79,7 @@ Ran 8 tests in 56.545s
 OK
 ```
 
-★ 这条反证的价值在于它**逼出了一条真的判据** ★：第一版的判据（"干净目录里能 import 到 json"）在这次改动下
+这条反证的价值在于它**逼出了一条真的判据**：第一版的判据（"干净目录里能 import 到 json"）在这次改动下
 **照样绿** —— 因为 exe 旁边那一份是 stock 布局（有 `Lib/`），`config.home` 顺手就把它找到了，于是 `._pth` 那句是死代码。
 这就是 `docs/agents/test-disciplines.md` 说的"守卫空转"。补的判据是：**把 `._pth` 指向一个不存在的目录 ⇒ 标准库必须找不到**
 （`test_the_pth_contents_take_effect_over_the_stock_paths`），它才真的钉住"`._pth` 的内容进了 `sys.path`"。

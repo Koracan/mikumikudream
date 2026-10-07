@@ -23,7 +23,7 @@
 - `mise run portable-build` 不是文件任务，是 `mise.toml` 第 47-50 行的**内联**任务：
   `env = { MMDM_BUILD_DIR = "{{ env.MMDM_PACK_EXE_DIR }}", MMDM_PORTABLE_BUILD = "ON" }` + `run = "mise run build"`。
   ⇒ 想"自己建便携版"的人要建的是 `build/portable-build/` 那一份。
-- **★ 第 3 条要改一处，否则是个真坑：`--tier full` 也需要 `mise run build`，两份都要。**
+- **第 3 条要改一处，否则是个真坑：`--tier full` 也需要 `mise run build`，两份都要。**
   全量档里 **110+ 个模块跑的是 `build/mmdm.exe`**（runner 拿到的 `--mmdm` 就是它），便携那份只喂打包前置阶段。
   照"full 时只建便携版"实现的话，`mise run test --tier full` 要么被陈旧二进制守卫拒、要么在别人刚建的 exe 上跑
   —— 守卫会兜住（响亮的红，不是静默），但"一条命令跑全量档"就没了。
@@ -104,7 +104,7 @@
 build(args) 的支持，还支持解析外部传的构建参数，有点冗余。" 并给出四条（见 What to build），
 最后一句是"这样一套下来应该再也不需要回归 python run_all.py"。
 
-**2026-10-04（技术负责人）：** 四条我都赞成；第 3 条改一处——`--tier full` 两份构建都要（见现场那条 ★）。
+**2026-10-04（技术负责人）：** 四条我都赞成；第 3 条改一处——`--tier full` 两份构建都要（见现场那条 ）。
 第 4 条要写清与已有的 `--allow-stale-binary` 的分工：
 `--no-build` = 不构建、其余全不变（**守卫照旧生效**）；`--allow-stale-binary` = 连守卫也放行；
 两者正交，`--no-build --allow-stale-binary` = "就测盘上这一个 exe"。

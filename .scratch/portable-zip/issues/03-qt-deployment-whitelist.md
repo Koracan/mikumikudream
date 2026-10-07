@@ -20,7 +20,7 @@
 **实测数字**：windeployqt --dry-run --list relative 列 14 条；我们收 14 条（4 个运行库 + 10 个插件）；
 不收的有理由的 1 条（dxcompiler.dll）。
 
-★ **实测踩到的大坑：白名单少了一个平台插件，装出来的包起不来** ★
+**实测踩到的大坑：白名单少了一个平台插件，装出来的包起不来** 
 只收 platforms/qwindows.dll 时，净化环境里的无头 GUI 直接死：
     qt.qpa.plugin: Could not find the Qt platform plugin "offscreen" in ""
     This application failed to start because no Qt platform plugin could be initialized.

@@ -175,7 +175,7 @@ class AssetPolicyTest(unittest.TestCase):
         print("[T80] control arm: %s.%s is rc=0 with no override" % (CONTROL_MODULE, CONTROL_TARGET))
 
     def test_a_missing_miku_makes_all_seven_arms_red_with_the_retrieval_path(self):
-        """★ 判据 (a) ★：显式覆写指向不存在的模型 ⇒ 八个模块全红，且理由里有点名 + 候选 + 取回入口。"""
+        """判据 (a) ：显式覆写指向不存在的模型 ⇒ 八个模块全红，且理由里有点名 + 候选 + 取回入口。"""
         results = {}
         for module, target in PHYSICS_MODULES.items():
             proc, text = run_arm(ROOT, module, target, clean_env(MMDM_TDA_MIKU=MISSING_MIKU))
@@ -189,7 +189,7 @@ class AssetPolicyTest(unittest.TestCase):
         print("[T80] explicit override missing: %s" % "; ".join("%s rc=%d" % (m, results[m]) for m in sorted(results)))
 
     def test_a_missing_lamb_makes_its_consumers_red_with_their_retrieval_path(self):
-        """★ 判据 (a) ★：lamb 的覆写缺失 ⇒ 读它的那几个模块全红（同一条规则，另一份资产）。"""
+        """判据 (a) ：lamb 的覆写缺失 ⇒ 读它的那几个模块全红（同一条规则，另一份资产）。"""
         for module in LAMB_CONSUMERS:
             proc, text = run_arm(ROOT, module, PHYSICS_MODULES[module],
                                  clean_env(MMDM_LAMB_FILE=MISSING_LAMB))
@@ -199,7 +199,7 @@ class AssetPolicyTest(unittest.TestCase):
             print("[T80] lamb override missing: %s rc=%d" % (module, proc.returncode))
 
     def test_a_clean_clone_without_any_dsh_makes_all_seven_arms_red(self):
-        """★ 判据 (b) ★：自动缺失（干净克隆 + 空 $MMDM_DSH_ROOT）⇒ 八个模块全红。
+        """判据 (b) ：自动缺失（干净克隆 + 空 $MMDM_DSH_ROOT）⇒ 八个模块全红。
 
         今天 test_76 会在这里 **skip**（那是"整对现场缺"的老口径），这正是本票修掉的那一处：
         模型那一半必须按 policy 报红。允许 skip 的那一半见下一条（只有一次性现场文件缺）。
@@ -220,7 +220,7 @@ class AssetPolicyTest(unittest.TestCase):
         self.assertEqual([], skipped, "these modules skipped themselves on an automatic absence (policy says a missing model must go red): %r" % skipped)
 
     def test_only_the_one_off_scene_file_missing_gives_one_loud_skip(self):
-        """★ 判据 (c) ★：只有 .dsh/tmp/bow.vmd 缺 ⇒ 读它的那两个模块各一条响亮 skip，理由四样齐；其余不受影响。"""
+        """判据 (c) ：只有 .dsh/tmp/bow.vmd 缺 ⇒ 读它的那两个模块各一条响亮 skip，理由四样齐；其余不受影响。"""
         import test_76_physics_hang as t76
         original = t76.SCENE_MOTION
         self.assertEqual(("tmp", "bow.vmd"), original, "the relative path of the one-off field file changed")

@@ -27,10 +27,10 @@
 
 两条因此被钉死的结论：
 
-* ★ **`-text` 不能用来"钉 CRLF"** ★：它保的是 **blob**。采集器的 blob 是 LF，给它 `-text` 的结果是**工作树变 LF**
+* **`-text` 不能用来"钉 CRLF"**：它保的是 **blob**。采集器的 blob 是 LF，给它 `-text` 的结果是**工作树变 LF**
   ⇒ 受控反证实测：`COLLECTOR_SHA256` 那条用例红（`014f35ed…` vs pin 的 `674749c8…`）—— 正好与目标相反。
   要"工作树恒 CRLF 且不动历史"，正确拼法是 `text eol=crlf`。
-* ★ **`text eol=lf` 比 `-text` 多一条保证** ★：它同时给出 git 的**归一化**（谁写的 CRLF 都在 `git add` 时变 LF），
+* **`text eol=lf` 比 `-text` 多一条保证**：它同时给出 git 的**归一化**（谁写的 CRLF 都在 `git add` 时变 LF），
   堵掉 `-text` 下"生产者写什么就存什么"的缺陷。实测（临时克隆、`assets/oracle/*/oracle.jsonl`）：
   `eol=lf` 下把 CRLF 写进工作树再 `git add` ⇒ blob 仍 **0** 个 CRLF、`git status` 干净；把规则换成 `-text` 做同一步 ⇒ blob 里 **427** 个 CRLF。
 
@@ -59,7 +59,7 @@
 
 ## Consequences
 
-* ★ **判"字节"的检查必须落在有确定行尾规则的路径上** ★（判据：`git check-attr text eol -- <path>` 里 `text` 不许 `unspecified`，
+* **判"字节"的检查必须落在有确定行尾规则的路径上** （判据：`git check-attr text eol -- <path>` 里 `text` 不许 `unspecified`，
   且 `text` 为 `set` 时 `eol` 必须是 `lf`/`crlf`）。守卫与"被记账路径清单"在 `tools/check_recorded_bytes_eol.py`；
   清单是**手维护**的（新增一口 pin 不会自动进清单 —— 这一点在守卫的 docstring 里明写）。
 * 改一个**被钉住字节**的文件之前先查它被什么钉着（部署配方 / 入库 provenance），改完把另一边跟上
@@ -70,7 +70,7 @@
 
 ## 已知边界（写清楚，别当没有）
 
-* ★ 一条 git 工具坑（实测）★：`text eol=crlf` 的文件，index 里缓存的**尺寸**有时是 **blob 的字节数**（LF 那个数）；
+* 一条 git 工具坑（实测）：`text eol=crlf` 的文件，index 里缓存的**尺寸**有时是 **blob 的字节数**（LF 那个数）；
   此时 `git status` 会把它报成 ` M`，而 `git diff --numstat` 是空的、`git hash-object --path=<path>` 与索引 blob 相同
   ⇒ 那是 **stat 缓存**的假象，**不是**内容改动。修法：`git add --renormalize -- <path>`（blob 不变，只刷新 stat；实测立刻转干净）。
   新检出（`core.autocrlf` 真/假都一样）不会出现它。

@@ -27,16 +27,16 @@
      `$MMDM_VENDOR_DIR` / `$MMDM_QT_ROOT` / `$MMDM_GROUND_DIR` / `$MMDM_LAMB_DIR`（lamb 也有**文件级**的
      `$MMDM_LAMB_FILE`，与 miku 同一形状，写在 `tests/ground_truth.py`）。显式指定**不回落到任何自动候选**
      （"我明明指了 X，它却偷偷用了 Y" 是最难查的一类假绿）。
-  ② ★ **主检出的 `.dsh/<子路径>`**（**第一自动候选**）= `<git-common-dir>/..` + `/.dsh/<子路径>` ★
+  ② **主检出的 `.dsh/<子路径>`**（**第一自动候选**）= `<git-common-dir>/..` + `/.dsh/<子路径>` 
   ③ `<anchor>/.dsh/<子路径>`（anchor = 本测试树的仓库根/工作树根）
   ④ 祖先链：从 anchor 往上逐级找 `<p>/.dsh/<子路径>`（最多 `ANCESTOR_LOOKUPS` 级）
 
-★ **为什么主检出的排在 anchor 前面** ★：工作树可能在**仓库外**（历史里真发生过：
+**为什么主检出的排在 anchor 前面**：工作树可能在**仓库外**（历史里真发生过：
 `git worktree add --detach ../verify-t05`、`git worktree add .dsh/t05b-verify`）。那种布局下
 anchor 及其祖先链**都碰不到**主检出，于是"寻址不到"会伪装成"资源没有"——而真正的原因是
 "你还没下载这份资源"。第三方资源**全机只有主检出那一份**，所以它必须**第一眼**被命中。
 
-★ 覆盖仍高于主检出 ★：显式意图（`$MMDM_VENDOR_DIR` 等）永远优先；主检出只是**第一自动**候选。
+覆盖仍高于主检出 ：显式意图（`$MMDM_VENDOR_DIR` 等）永远优先；主检出只是**第一自动**候选。
 
 ## 鲁棒性（这几条都是实测踩过的）
 
@@ -54,7 +54,7 @@ anchor 及其祖先链**都碰不到**主检出，于是"寻址不到"会伪装�
 ## 测试缝（不必真建工作树）
 
   * `main_checkout()` / `git_main_checkout()` 是**可传参的纯函数**（`runner=` 注入 git 调用）；
-  * ★ 仅供测试 ★ `$MMDM_DSH_ROOT=<目录>` 直接注入"主检出根"，替代那一趟 git。
+  * 仅供测试 `$MMDM_DSH_ROOT=<目录>` 直接注入"主检出根"，替代那一趟 git。
     它**只**替换主检出那一步，不是资源覆盖（资源覆盖仍是 ① 的那几个变量），也**不**参与红/skip 判定。
 
 跑法（自证：把每个资源的结论与**全部候选**直接打出来）：
@@ -97,7 +97,7 @@ OVERRIDE_ENVS = {
     SUB_EMBED: "MMDM_EMBED_DIR",
 }
 
-#: ★ 仅供测试 ★ 直接注入"主检出根"（替代 `git rev-parse --git-common-dir` 那一步）。
+#: 仅供测试 直接注入"主检出根"（替代 `git rev-parse --git-common-dir` 那一步）。
 #: 有了它就不必真的建一棵工作树来测"工作树在仓库外"。它不是资源覆盖。
 MAIN_ROOT_ENV = "MMDM_DSH_ROOT"
 
@@ -166,7 +166,7 @@ def ancestor_label(sub, directory):
 def candidates(sub, anchor=REPO_ROOT, override=None, lookups=None, runner=None, main=None):
     """找过的**全部**候选，`(标签, 绝对路径)`，顺序 = 查找顺序（① 覆盖 -> ② 主检出 -> ③ anchor -> ④ 祖先）。
 
-    ★ 每一条都在这里，一条都不许藏 ★：skip / 红的话里必须能逐条打出来，否则"跳过"就等于
+    每一条都在这里，一条都不许藏 ：skip / 红的话里必须能逐条打出来，否则"跳过"就等于
     没人看见那个死掉的检查（`docs/agents/test-disciplines.md` 第 2 条）。
 
     主检出那条**拿不到时不出现在候选表里**（候选表里只有**可以真的去检查存在性**的路径）；
@@ -256,7 +256,7 @@ def git_main_checkout(anchor=REPO_ROOT, runner=None):
         return None, ("the anchor is not the top of its own git tree (--show-toplevel=%s) => the main-checkout step is skipped"
                       % toplevel)
     if not os.path.isabs(common):
-        # ★ 相对路径是常态（在仓库根跑就是 `.git`）★：git 给的是**相对那次 cwd（= anchor）**的路径。
+        # 相对路径是常态（在仓库根跑就是 `.git`）：git 给的是**相对那次 cwd（= anchor）**的路径。
         common = os.path.join(anchor, common)
     common = os.path.normpath(common)
     if os.path.basename(common).lower() != ".git":
@@ -267,7 +267,7 @@ def git_main_checkout(anchor=REPO_ROOT, runner=None):
 def main_checkout(anchor=REPO_ROOT, runner=None):
     """主检出根：`(根 或 None, 为什么拿不到 或 None)`。
 
-    ★ 仅供测试的注入 ★ `$MMDM_DSH_ROOT` 直接给答案（不走 git）—— 这样"工作树在仓库外"不必真的建工作树。
+    仅供测试的注入 `$MMDM_DSH_ROOT` 直接给答案（不走 git）—— 这样"工作树在仓库外"不必真的建工作树。
     """
     injected = os.environ.get(MAIN_ROOT_ENV)
     if injected:
@@ -311,7 +311,7 @@ class DshSite(object):
 def site(sub, anchor=REPO_ROOT, override=None, exists=None, lookups=None, runner=None):
     """解析一个资源：`DshSite`。**不抛** —— 缺了是红还是 skip 由调用方的契约决定。
 
-    ★ 显式覆盖是权威 ★：`override`（或对应的环境变量）一旦给了，就只看它那一条 ——
+    显式覆盖是权威 ：`override`（或对应的环境变量）一旦给了，就只看它那一条 ——
     它不在就是"环境坏了"（由调用方判红），**绝不**回落到自动候选。
     """
     parts = sub_parts(sub)

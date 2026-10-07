@@ -325,8 +325,8 @@ $ 同一个序列 + $MMDM_WINDOW_NO_FRAME_CACHE=1
    "还没有会话：File → 新建工程 / 导入 PMX · VMD" 与七个数值框、底部时间轴（播放按钮 + 滑块 + "帧 0 / [0.0]"）、
    状态栏；② 真窗口探针的原始输出（§3 的①：D3D11 断言 + `uploads()` 逐条）；③
    `--gizmo-window --gizmo-shot` 的一张 viewport 抓帧（`build/test-tmp/t62-manual/gizmo-view.png`，
-   `2560x1600 / colors=44 / nonblank=true`，里面看得见那个 24 顶点的摆锤小方块）—— ★ 那张图是**票 18 的会话**
-   （它自己开一份）画的，不是本票这条 `MainWindow + AppSession` 的路 ★：
+   `2560x1600 / colors=44 / nonblank=true`，里面看得见那个 24 顶点的摆锤小方块）—— 那张图是**票 18 的会话**
+   （它自己开一份）画的，不是本票这条 `MainWindow + AppSession` 的路 ：
    本票那条路在真窗口里**没有** `grabFramebuffer()` 的图（探针不抓帧），我看到的只有字据与账本。
 3. **"末帧现读"在窗口这条路上 `load_end` 也是 615**（`--timeline-probe` 那条 CLI 路记录的是 620）：
    `$MMDM_TIMELINE_SHRINK_LAST_FRAME` 的注入发生在 `TimelineSession::open()` **里面**，

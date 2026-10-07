@@ -113,7 +113,7 @@
   ⇒ 只转偏航**看不见**它们动（这是对的，不是缺陷）：判据因此用**俯仰**来看"骨像素真的动了"
   （见 `OrbitKeepsThePivotCentredTest` 的注释）。
 
-#### ② ★ 一台相机 ★（本票的头号判据）：导航之后在"骨投影到的像素"上拾取
+#### ② 一台相机 （本票的头号判据）：导航之后在"骨投影到的像素"上拾取
 
 ```text
 > build\mmdm_gui.exe --window-probe ^
@@ -159,16 +159,16 @@
 
 ```text
 > build\mmdm_gui.exe --window-probe … --window-op zoom:100 --window-op zoom:-100 --window-op zoom:100
-[STEP] window op 2 zoom:100  … ok=1 status=ok … message=推拉（zoom，滚轮）：distance 45 -> 5（滚了 100 格）；…；★到界★ 已经推到最近（distance=5.000000 MMD 单位）：再往上滚也不近了 —— 下限 > 0，所以不会穿过 pivot、也不会翻转
+[STEP] window op 2 zoom:100  … ok=1 status=ok … message=推拉（zoom，滚轮）：distance 45 -> 5（滚了 100 格）；…；到界已经推到最近（distance=5.000000 MMD 单位）：再往上滚也不近了 —— 下限 > 0，所以不会穿过 pivot、也不会翻转
 [NAV]  window op 2 … gesture=zoom steps=100 distance=5 clamped=1 clamp=distance-near
-[STEP] window op 3 zoom:-100 … message=…；★到界★ 已经拉到最远（distance=400.000000 MMD 单位，仍 < 远裁剪面 500.000000）：再往下滚也不远了
+[STEP] window op 3 zoom:-100 … message=…；到界已经拉到最远（distance=400.000000 MMD 单位，仍 < 远裁剪面 500.000000）：再往下滚也不远了
 [NAV]  window op 3 … gesture=zoom steps=-100 distance=400 clamped=1 clamp=distance-far
 [NAV]  window op 4 … gesture=zoom steps=100 distance=5 clamped=1 clamp=distance-near（相机矩阵与 op 2 **逐字相同**：到界之后再推不动了）
 ```
 
 **决定（票面要的"到界要点名"那一条）**：到界 = **夹取**（行为：不许翻过去、不许穿过 pivot —— pitch
 夹在 ±1.5 弧度 ≈ ±85.94°，distance 夹在 [5, 400] MMD 单位）+ **点名**（字据：`clamped=1`、
-`clamp=pitch/distance-near/distance-far`、消息里那句"★到界★ …"）。我**不**选"到界就拒绝整条命令"：
+`clamp=pitch/distance-near/distance-far`、消息里那句"到界…"）。我**不**选"到界就拒绝整条命令"：
 拒绝会让"滚到底之后想再滚一下"看起来像坏掉了。判据钉的是"夹取发生了"**和**"它被说了出来"
 （静默夹取 = 相机不动而日志说推过了 ⇒ 判据红）。
 
@@ -220,7 +220,7 @@ $ build\mmdm_gui.exe --window-probe --window-op zoom:0     （解析期拒绝，
   `delivery_failures=0`（Qt 真的把合成的鼠标/滚轮事件投给了控件），`ledger=real`（真上传账本：
   每一条导航之后 `uploads` 都涨一次 —— 画面真的重传了）。
 * **我看到了什么**（`navigation-miku.png`：1280x800 / 213130 字节 / 1198 种颜色 / nonblank=true；
-  **★ 它不是判据 ★**：不比对像素、不存基线、不进 `tools\test.bat` 的判定）：真窗口起来了 —— 菜单
+  **它不是判据 **：不比对像素、不存基线、不进 `tools\test.bat` 的判定）：真窗口起来了 —— 菜单
   File/Edit/View/Help、左边大纲列着 `Tda式ミク・アペンド` 与 206 根骨（展开到"上半…/下半…"）、右边属性面板、
   底部时间轴写着 `帧 120 / [0.7191] t = 4 s (= 120 帧 / 30 fps)`、状态栏 `commands=7 … profile=…`；
   **视口里是模型的近景**（转 2.2 弧度 ≈ 126°、再推近到 26.25 之后，画面上是身体/腿的局部与几条细长的
@@ -413,7 +413,7 @@ TEST_RC=0
 导航那一步：[NAV] active 0 -> 1、source vmd-key-defaults -> editor-camera、
             gesture=orbit、yaw 0.6 / pitch 0.3、assembly=<cff43ea2…>（导航前是 eee2d103…）
 导航之后 [PIXEL-OF] 骨 #1 支点 world=(0,1,0) pixel=(319.513763,558.56897) camera=<cff43ea2…>
-            ★ 这一行报的 camera 与同一 op 那行 [NAV] 报的 assembly **同一个哈希** ⇒ 投影用的是**导航之后那台**
+            这一行报的 camera 与同一 op 那行 [NAV] 报的 assembly **同一个哈希** ⇒ 投影用的是**导航之后那台**
 在 (320,559) 拾取（导航之后）：selected_bone=1 selected_name=支点   ⇒ 命中那根骨
 同一像素在导航之前拾取（对照） ：selected_bone=-1（候选 4 根 / 命中 0 根）⇒ 那个像素本来什么都不命中
 ```
@@ -428,7 +428,7 @@ TEST_RC=0
 
 **我接受的披露**：真窗口那一次是合成事件（"人的手按住中键"只有人的手能证）；右键今天谁也不吃（[NAV] 印 gesture=none，下一票要做上下文菜单就从那一格进）；miku / lamb 只用来出 PNG，判据都在夹具上；性能没量（一次拖拽 = 一次重新装配）；票 11 / 12 一行没碰。
 
-★ **给后面几票的一条口径**（本轮中途 AGENTS.md 更新："保持 docs 整洁且极简，不要在其中记录历史"）：
+**给后面几票的一条口径**（本轮中途 AGENTS.md 更新："保持 docs 整洁且极简，不要在其中记录历史"）：
 票面（.scratch/…）继续承载历史与原始输出；但 docs/ 与 CONTEXT.md 里的新增要**只留现状**（是什么、怎么用、键位表），**不许**把"哪一票发现的、当年怎样"写进去。
 本轮的 docs 新增（qt-gui.md 等）在交付前我会过一次，把历史味的段落挪回票面。
 

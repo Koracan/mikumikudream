@@ -335,7 +335,7 @@ class ScrubInvarianceTest(unittest.TestCase):
         self.assertEqual(fingerprint_map(revisit), fingerprint_map(revisit_off))
 
     def test_the_preroll_is_replayed_from_every_path(self):
-        """★ 预滚是世界种子的一部分 ★：顺序播放 / 直接跳转 / 往回擦 / 关掉帧缓存，四条路的同一帧逐位相同。
+        """预滚是世界种子的一部分 ：顺序播放 / 直接跳转 / 往回擦 / 关掉帧缓存，四条路的同一帧逐位相同。
 
         窗口这条路上没有 --preroll 开关：**会话的那份 profile 就是开关**（窗口里用的那份 = 导出的那份）。
         重锚（预滚默认落地）：这四条路原来走一份写着 20 + 200 的 profile 变体，因为那时仓库那份还是

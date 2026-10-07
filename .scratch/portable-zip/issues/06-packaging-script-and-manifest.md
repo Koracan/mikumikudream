@@ -29,7 +29,7 @@ tools/check_portable.py（判据）、tests/test_06_portable_package.py。产物
 3. 机器路径的针一开始收到 C:\Users（用户目录的父目录）⇒ Qt 官方 DLL 里 Qt 自己构建机的 PDB 路径
    （C:/Users/qt/work/qt/...，RSDS 记录）全被判成"我们的构建机路径"。收到**本机**用户目录这一级就够。
 
-★ 判据还**真的抓到两条本机的绝对路径**：THIRD_PARTY_NOTICES 里写着本机 clone 的 saba/mmdbridge 路径
+判据还**真的抓到两条本机的绝对路径**：THIRD_PARTY_NOTICES 里写着本机 clone 的 saba/mmdbridge 路径
 （那是要随包分发的文件）⇒ 改成 <vendor 根>/saba 与「我们自己在开发机上 clone 的 mmdbridge」。
 这条不是"顺手改文档"：用户故事 13 要的就是"包里没有构建机绝对路径"，它就藏在那里。
 

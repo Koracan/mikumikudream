@@ -34,7 +34,7 @@ MMDBridge 的调用约定（照抄自它的源码，不是猜的）：
                                                   可 len()/[i]：d3d9.cpp:1583）：3 个 float = 世界坐标 (x,y,z)
   pybind 注册点：d3d9.cpp:1513-1515。
 
-  ★ buf 的索引空间（别搞混）★
+  buf 的索引空间（别搞混）
   get_vertex 的 buf 是 **VertexBufferList finish_buffer_list 的下标**（= 本帧 finish 的顶点缓冲的
   绘制顺序），**不是** get_object_* 的模型实例序号：见 d3d9.cpp:840-843（返回 finish_buffer_list.size()）
   与 bridge_parameter.cpp:5-20（render_buffer(buf) 先去 finish_buffer_list、再查 render_buffer_map）。
@@ -45,7 +45,7 @@ MMDBridge 的调用约定（照抄自它的源码，不是猜的）：
               v = get_vertex(buf, vindex)
   顶点坐标已经是**变形之后**的世界坐标，所以与 matrix_layout（矩阵转置）无关。
 
-★ 矩阵布局（本票最重要的接口结论，硬要求写进 Comments）★
+矩阵布局（本票最重要的接口结论，硬要求写进 Comments）
   get_bone_matrix 摊平的是 D3DMATRIX 的 m[row][col]，而 D3D / D3DX 是**行向量**约定
   （p' = p * M），平移在第 4 行 —— 也就是摊平后的下标 12/13/14。
   MMDBridge 自己的 vmd.cpp:660-667 把 D3DMATRIX 原样塞进 Imath::Matrix44，随后在
@@ -84,7 +84,7 @@ _USAGE = """
        * 本次窗口的**第一个采样**疑似导出前缓冲区残留 ⇒ 丢弃（属正常）。
   7. **开关值别只写进 notes**：在配置里写结构化字段 switches（物理演算开/关、形态权重、IK 轨状态），
      本脚本会原样抄进 provenance；没写就记 null（清单要求必填）。
-  8. ★ **模型动作文件里不许有相机帧** ★（MMD 的模型动作与相机动作是两回事）：带非空相机段的动作
+  8. **模型动作文件里不许有相机帧** （MMD 的模型动作与相机动作是两回事）：带非空相机段的动作
      会让 MMD 读不到它**之后**的段（IK 段就在其后）⇒ 本轮那 7 份历史样机的动作都有这个污染，
      受影响的行见 .dsh/ground/collect/README.md 的「采集语义须知」。
 
@@ -100,10 +100,10 @@ _USAGE = """
   sample             样机名，默认取 output_dir 的最后一段，写进 provenance
   operator           执行人（人工步骤必须留名）
   model_path / motion_path / mmdbridge_version / mmd_version / notes   写进 provenance；能自动填的会覆盖
-                     ★ model_path 与 motion_path 是**必填**（票 01）：两者的 sha256 必须进 provenance；
+                     model_path 与 motion_path 是**必填**（票 01）：两者的 sha256 必须进 provenance；
                        路径取不到/文件读不了 ⇒ **采集流程报错并停**（不许静默写 null —— 那样
                        "这份真值是关于哪份字节的"就没有证据了）。
-  physics_reset      ★ **是否做过物理重置**（票 01，机器可读）★ 布尔。语义照 ADR-0009 的渲染路径：
+  physics_reset      **是否做过物理重置**（票 01，机器可读）布尔。语义照 ADR-0009 的渲染路径：
                        菜单「物理演算」先取消勾选再重新勾上（丢掉旧状态）→ 时间轴设到 StartFrame →
                        点再生让它真的走一遍 → 再开 AVI 导出。**做过才写 true**；没写/不是布尔
                        一律记 `false` 并 WARN（"没做过就是 false"，**不许用 null 冒充**：
@@ -111,7 +111,7 @@ _USAGE = """
    collector_path     可选：显式指定"我这次在跑的是哪一份副本"。采集器的 sha256 由它**自己算自己**
                       （见下），默认按「配置同目录 -> <base_path>/mmdbridge_scripts/ -> __file__」
                       的顺序找；一处都找不到就报错（**不许**再从配置里抄一个 collector_sha256）。
-   hashing.py         ★ **必需的伴生文件** ★：sha256 的**唯一**实现（仓库的 tools/hashing.py，ADR-0016）。
+   hashing.py         **必需的伴生文件**：sha256 的**唯一**实现（仓库的 tools/hashing.py，ADR-0016）。
                       按同一套候选顺序找；一处都找不到就报错、一个字节都不写。装法见
                       docs/mmd-oracle-refresh.md §1（两份一起复制）。
   switches           **机器可读**的开关值（清单要求必填；见下面「采集语义」第 4 条）：
@@ -122,7 +122,7 @@ _USAGE = """
 
 在普通解释器里跑（包括 --help / 无参数）都会打印上面这段话并以 rc=3 退出。
 
-★ 采集语义（本轮在真实 MMD v9.32 上实测，全部写进 provenance；分析侧照此办）★
+采集语义（本轮在真实 MMD v9.32 上实测，全部写进 provenance；分析侧照此办）
   1. **顶点流比骨骼流晚 1 帧**：三份带顶点的真值都满足 V(f) = skin(A(f-1))
      （残差 8.14e-08 / 7.19e-08 / 1.35e-07），按**同帧**读则差 2.6e-02…4.95e-01。
      ⇒ 本脚本把 `vertex_stream.lags_bone_stream_by_frames = 1` 记进 provenance，
@@ -189,13 +189,13 @@ DEFAULT_CONFIG_FILENAME = "mmd_oracle_collect.config.json"
 # 它是 _collector_identity() 在 MMDBridge 环境里唯一能可靠找到「正在跑的这份副本」的地方
 # （脚本被 exec 到 __main__.__dict__，没有 __file__）。
 COLLECTOR_FILENAME = "mmd_oracle_collect.py"
-# ★ provenance 的形状版本（**只有这一条版本轴**）★
+# provenance 的形状版本（**只有这一条版本轴**）
 #   * "/2" = 本脚本现在写的形状：多了 switches（原样抄配置）与 vertex_stream（顶点流相位/首帧事实）；
 #   * "/1" = **14 份**已入库的历史记账（assets/oracle/**/provenance.json：票 27 之前那 12 份，含
 #          `synthetic/` 合成对照，加上票 28 入库的 `ikon-nocam` / `ikoff-nocam` 2 份）——
 #          **不许悄悄升版**，它们没记过开关值 ⇒ 读侧一律按「**未知**」处理（**不是** null）。
 # 读侧必须同时接受 /1 与 /2：见 tests/oracle_common.py 的 provenance_switches / provenance_vertex_stream。
-# ★ 份数不是判据（票 28 的裁决：读侧规则刻意保持不动）★：读侧按 **schema 字符串**分支、不按份数 ——
+# 份数不是判据（票 28 的裁决：读侧规则刻意保持不动）：读侧按 **schema 字符串**分支、不按份数 ——
 #   这个数只随入库增长（改它只说明记账现状）；要动读侧门槛或本脚本写出的形状都得另立一条票。
 PROVENANCE_SCHEMA = "mmdm.oracle.provenance/2"
 # 顶点流的相位事实（三份带顶点的真值实测：V(f) = skin(A(f-1))，残差 8.14e-08 / 7.19e-08 / 1.35e-07；
@@ -242,7 +242,7 @@ def _config_path():
 
 
 # ---- 唯一的 sha256 实现（仓库的 tools/hashing.py）在哪儿：与「在跑的那份采集器副本」同一套候选纪律 ------
-# ★ 为什么不能写死一条路径、也不能靠 __file__ ★：MMDBridge 把脚本**整份文本** exec 到 __main__.__dict
+# 为什么不能写死一条路径、也不能靠 __file__ ：MMDBridge 把脚本**整份文本** exec 到 __main__.__dict
 # （d3d9.cpp:1627-1632）⇒ 现场**没有 __file__、没有 argv**。装的时候是**两份一起**复制到
 # <MMD>/mmdbridge_scripts/（docs/mmd-oracle-refresh.md §1）：这份采集器 + 它 import 的唯一实现。
 HASHING_FILENAME = "hashing.py"
@@ -292,7 +292,7 @@ _HASHING = None
 def _hashing():
     """唯一实现（**延迟**导入；只找一次，之后走 sys.modules）。
 
-    ★ 为什么延迟 ★：本脚本有一批**早退**路径（ExportFPS 不对、缺配置、输入读不到…）必须按**它们自己的话**
+    为什么延迟 ：本脚本有一批**早退**路径（ExportFPS 不对、缺配置、输入读不到…）必须按**它们自己的话**
     报错并给出各自的退出码；依赖只在**真要算摘要**时才需要 —— 而在那之前不会写任何数据。
     """
     global _HASHING
@@ -345,7 +345,7 @@ def _switches_from_config(config):
 def _sha256_file(path):
     """文件字节的 sha256；读不了 / 没给路径 ⇒ None（调用处自己决定它是不是硬门槛）。
 
-    ★ 实现只有一份：仓库的 tools/hashing.py（ADR-0016；模块级已经把它导进来）★
+    实现只有一份：仓库的 tools/hashing.py（ADR-0016；模块级已经把它导进来）
     这里只留「读不了 ⇒ None」这一层包装 —— 唯一实现在读不了时**抛**，而采集器要区分
     「没有路径 / 读不了」与「摘要对不上」，所以包一层；硬门槛在 _sha256_required()。
     """
@@ -406,7 +406,7 @@ def _input_hashes(config, objects):
 def _collector_candidates(base_path, config):
     """「我这次在跑的是哪一份采集器副本」的候选（按优先级）。
 
-    ★ 为什么不能只靠 __file__：MMDBridge 是把脚本**整份文本** exec 到 `__main__.__dict`
+    为什么不能只靠 __file__：MMDBridge 是把脚本**整份文本** exec 到 `__main__.__dict`
     （d3d9.cpp:1627-1632），脚本里**没有 __file__、没有 argv**。所以"真正在跑的那份"是
     <MMD>/mmdbridge_scripts/ 下的副本（docs/mmd-oracle-refresh.md §1 让操作者复制到那里）。
     __file__ 只在有人用普通解释器直接跑它时才存在，排最后。
@@ -662,7 +662,7 @@ def _cached_inputs(config, base_path, objects):
 
 def _provenance(config, config_path, base_path, output_dir, objects, bones_by_object,
                 start_frame, end_frame, export_fps, layout, finished_at, samples, vertex_info=None):
-    # ★ 票 01：输入记账是**硬要求**（model/motion 的 sha256；读不到就抛，不写 null）★
+    # 票 01：输入记账是**硬要求**（model/motion 的 sha256；读不到就抛，不写 null）
     inputs = _cached_inputs(config, base_path, objects)
     collector_sha256 = _STATE.get("collector_sha256")
     collector_path = _STATE.get("collector_path")
@@ -673,8 +673,8 @@ def _provenance(config, config_path, base_path, output_dir, objects, bones_by_ob
         "note": ("本文件由人工在真实 MikuMikuDance 里跑 MMDBridge 采集得到；"
                  "采集步骤见 docs/mmd-oracle-refresh.md"),
         "collector": "scripts/mmd_oracle_collect.py",
-        # ★ 票 01：采集器**自己算自己**（算的是它真正在跑的那份副本：collector_path），
-        # 不再从配置里抄 ★。旧版 `config.get("collector_sha256")` 让「钉住采集器版本」变成空转：
+        # 票 01：采集器**自己算自己**（算的是它真正在跑的那份副本：collector_path），
+        # 不再从配置里抄 。旧版 `config.get("collector_sha256")` 让「钉住采集器版本」变成空转：
         # 钉的是配置里那句手写字符串（没写就是 null），不是代码。算不出来就抛，根本不写 provenance。
         "collector_sha256": collector_sha256,
         "collector_path": collector_path,
@@ -698,19 +698,19 @@ def _provenance(config, config_path, base_path, output_dir, objects, bones_by_ob
                           if layout != "d3dmatrix" else "d3dmatrix（原样，平移 12/13/14）"),
         "model": inputs["model"],
         "motion": inputs["motion"],
-        # ★ 是否做过物理重置（票 01）：**布尔，永远不是 null**（ADR-0009 的渲染路径）★
+        # 是否做过物理重置（票 01）：**布尔，永远不是 null**（ADR-0009 的渲染路径）
         "physics_reset": _physics_reset_from_config(config),
         "physics_reset_note": ("true = 采集前做过「reset 物理 -> 播到 StartFrame -> 导」"
                                "（docs/mmd-oracle-refresh.md 第 4 节第 2 步）；false = 没做过 ⇒ 帧 0 是"
                                "**历史量**，不能当初始条件（ADR-0009）。这条永远是布尔：null 的意思是"
                                "「没记」，不许拿来冒充「没做」。"),
-        # ★ 开关值：**原样**抄配置，没写就 null（采集器不猜）★
+        # 开关值：**原样**抄配置，没写就 null（采集器不猜）
         "switches": _switches_from_config(config),
         "notes": config.get("notes"),
         "written_at": finished_at,
         "samples": samples,
     }
-    # ★ 顶点块只在顶点模式打开时出现 ★（默认配置下 provenance 里**一个顶点字段都没有**）
+    # 顶点块只在顶点模式打开时出现 （默认配置下 provenance 里**一个顶点字段都没有**）
     if vertex_info is not None:
         payload["vertices"] = vertex_info
         # 顶点流的相位/首帧事实：与 `vertices` 同一道门槛（默认路径仍旧一个顶点字段都不多）
@@ -862,7 +862,7 @@ else:
                 _messagebox("采集配置里的 objects 没有对应模型；请在 MMD 里先载入自造样机。")
         else:
             if _FRAME == _START:
-                # ★ 输入记账先于写盘（票 01）：model/motion 读不了、或找不到采集器自己的副本 ⇒
+                # 输入记账先于写盘（票 01）：model/motion 读不了、或找不到采集器自己的副本 ⇒
                 # 在**这里**就抛，于是 _begin 的 makedirs/截断一个都不会发生（不产出半截数据）。
                 _cached_inputs(_CONFIG, _BASE_PATH, _OBJECTS)
                 _begin(_CONFIG, _OUTPUT_DIR, _OBJECTS, _START, _END, _EXPORT_FPS, _LAYOUT,

@@ -8,22 +8,22 @@
 
 * 落点：`.dsh/lamb/lamb-long.vmd`（在 `.dsh/` 下 ⇒ **不入库**，属 **(b) 第三方、不能入库**；见 `docs/agents/dsh-layout.md`）；
 * 缺失时的提示必须**同时**给出两条：
-  * 下载：★ `https://bowlroll.net/file/30717` ★；
-  * **密码在视频简介**：★ `https://www.nicovideo.jp/watch/sm22498017` ★；
-* ★ **缺失 ⇒ 红，不许 skip** ★（与 `.dsh/tda/miku.pmx` 同档：这是"**判产品所需**"的资源，不是"交叉验证参照源"）；
+  * 下载：`https://bowlroll.net/file/30717` ；
+  * **密码在视频简介**：`https://www.nicovideo.jp/watch/sm22498017` ；
+* **缺失 ⇒ 红，不许 skip** （与 `.dsh/tda/miku.pmx` 同档：这是"**判产品所需**"的资源，不是"交叉验证参照源"）；
 * 消息还必须带：**找过的全部候选路径（按查找顺序、标存在/不存在）** + **为什么它不 skip**（照 `ground_truth.py` 的 miku 样板），
   以及**显式覆盖** `$MMDM_LAMB_DIR` / `$MMDM_LAMB_FILE`（照 `$MMDM_TDA_DIR`/`$MMDM_TDA_MIKU` 的形状）。
 
 ## 实现要点
 
-1. ★ **一处实现** ★：`require_lamb()` 与 `require_miku()` 放在**同一个模块**（`tests/ground_truth.py`），共用**同一个**寻址助手
+1. **一处实现**：`require_lamb()` 与 `require_miku()` 放在**同一个模块**（`tests/ground_truth.py`），共用**同一个**寻址助手
    （票 47 正在引入的 `tools/dsh_root.py` / 其候选顺序：**覆盖 → 主检出 `.dsh/` → anchor → 祖先**）⇒ 规矩只此一处；
 2. **`RequiredAssetMissing` 的形状照抄 miku**（`AssertionError` 子类 ⇒ 是一条**失败**，不被 `[SKIP-CENSUS]` 当"少跑了一条"）；
 3. **文档同步**：`docs/agents/dsh-layout.md` 的 §0.1「判产品所需」那一档从"**目前只有 miku**"改成"**miku + lamb**"；`assets/README`/`docs/` 若有资产清单也补一行；
-4. ★ **给它一条会失败的判据** ★：新增用例（`tests/test_50_lamb_witness.py`）——
+4. **给它一条会失败的判据**：新增用例（`tests/test_50_lamb_witness.py`）——
    * (a) **缺席模拟**（照票 28 的换机器招：把 `tests/` 拷到仓库外、且 `$MMDM_LAMB_FILE` 指向不存在）⇒ 必须**红**，且消息里**两条 URL 都在**、候选表齐全（贴原始输出）；
    * (b) **在场**（本机 `.dsh/lamb/lamb-long.vmd`）⇒ 真跑：用我们的读取器读它并**报出结构事实**（记录数 / 段数 / 相机段有无 / 是否有非规范块 / 非法名），**sha256 记账**；
-   * * 若本机暂时没有这个文件 ⇒ (b) **红**且消息点名路径与两条 URL（**这就是预期行为**，不是 skip）★。
+   * * 若本机暂时没有这个文件 ⇒ (b) **红**且消息点名路径与两条 URL（**这就是预期行为**，不是 skip）。
 
 ## 边界
 
@@ -42,11 +42,11 @@
 
 | 文件 | 字节 | sha256 | 结构事实 |
 |---|---|---|---|
-| `lamb-long.vmd`（**标准件**） | 1718144 | `90d012e94a8879c77bdc93c63a5dd4ab83f8325325e4666e9147c13a9832e0e2` | 骨 **15037** 帧键 / **219** 轨；形态 **2129** / **98**；**相机 0**；IK 0；末帧 **7191**；fps 30；模型名 `真田幸村没第二ver.1.`；**非规范插值块 15037/15037**；**非法名 0**；★ **缺「表示枠」段的计数（文件比规范短 4 字节）** ★ |
+| `lamb-long.vmd`（**标准件**） | 1718144 | `90d012e94a8879c77bdc93c63a5dd4ab83f8325325e4666e9147c13a9832e0e2` | 骨 **15037** 帧键 / **219** 轨；形态 **2129** / **98**；**相机 0**；IK 0；末帧 **7191**；fps 30；模型名 `真田幸村没第二ver.1.`；**非规范插值块 15037/15037**；**非法名 0**；**缺「表示枠」段的计数（文件比规范短 4 字节）** |
 | `lamb足ボーン長い人用.vmd` | 1718144 | 同上（**逐字节相同** ⇒ 备用名） | 同上（下载包里的原名） |
 | `lamb足ボーン短い人用.vmd`（**不是**标准件） | 1718255 | `98934aac5067f815e7b46cc5aaab36e846c4064e2ea6171cae969c6cb3ee36b9` | 骨 **15038** / 219；形态 2129 / 98；相机 0；IK 0；末帧 7191；非规范插值块 15038/15038；非法名 0；同样缺「表示枠」段计数 —— 与标准件**只差一条骨键（111 B）** |
 
-★ 两个「非规范」不是一回事，用例里分开报 ★：
+两个「非规范」不是一回事，用例里分开报 ：
 1. **（体积数字按政策移除）插值块**：这份动作**每一条**骨键的块都与规范形状不同（我们写侧那张规范形状被真实产物 `那份第三方动作见证` 的 （比率数字按政策移除） 校准过）
    ⇒ 读侧为每一条键保留原字节（`VmdBoneKey::raw_interpolation`）；曲线语义**读得对**（通道值落在同一批位置上），只是字节形状不同。
 2. **文件级**：自阴影段之后少了一个 int32（表示枠段的计数）⇒ 严格的文件级读侧读不完它。产品自己的两句话（用例里各钉一条）：
@@ -77,7 +77,7 @@
     ground_truth.RequiredAssetMissing: $MMDM_LAMB_FILE（显式指定文件）=C:\Users\korac\AppData\Local\Temp\t50-evidence-i60j73tx\no-such-lamb.vmd 显式指向的这个文件不存在（显式指定却不在 = 环境坏了，不是「没有标准动作」；而且显式指定**不回落到猜测**）。
       找过的候选（按查找顺序）：$MMDM_LAMB_FILE（显式指定文件） -> C:\Users\korac\AppData\Local\Temp\t50-evidence-i60j73tx\no-such-lamb.vmd(不存在); <anchor>/.dsh/lamb/lamb-long.vmd（anchor=C:\Users\korac\AppData\Local\Temp\t50-evidence-i60j73tx） -> ...\t50-evidence-i60j73tx\.dsh\lamb\lamb-long.vmd(不存在); 祖先 C:\Users\korac\AppData\Local\Temp 下的 .dsh/lamb/lamb-long.vmd -> ...(不存在); 祖先 C:\Users\korac\AppData\Local 下的 ...(不存在); 祖先 C:\Users\korac\AppData 下的 ...(不存在); 祖先 C:\Users\korac 下的 ...(不存在); 祖先 C:\Users 下的 ...(不存在); 祖先 C:\ 下的 ...(不存在)；主检出那条候选不可用（git rev-parse --show-toplevel --git-common-dir rc=128（fatal: not a git repository））
       为什么它不在仓库里：它是**第三方动作**（分发条件**不允许再配布**）——所以它只能本机放一份（.dsh/ 已被 .gitignore 覆盖，git check-ignore 认得它）。
-      怎么补：去 https://bowlroll.net/file/30717 下载（★ **密码在视频简介**里：https://www.nicovideo.jp/watch/sm22498017 ★），最终路径 = <repo>/.dsh/lamb/lamb-long.vmd（也可用 $MMDM_LAMB_FILE 指文件、$MMDM_LAMB_DIR 指目录显式覆盖）。下载包里那一份若叫 lamb足ボーン長い人用.vmd，它与标准件**逐字节相同**（本机实测同一个 sha256），改名或复制过来即可。
+      怎么补：去 https://bowlroll.net/file/30717 下载（**密码在视频简介**里：https://www.nicovideo.jp/watch/sm22498017 ），最终路径 = <repo>/.dsh/lamb/lamb-long.vmd（也可用 $MMDM_LAMB_FILE 指文件、$MMDM_LAMB_DIR 指目录显式覆盖）。下载包里那一份若叫 lamb足ボーン長い人用.vmd，它与标准件**逐字节相同**（本机实测同一个 sha256），改名或复制过来即可。
       为什么不像别的资产那样 skip：标准动作**只有这一份**用例（用户 2026-09-29 的决定：lamb 是标准动作的样板）；静默跳过会让「动作读得进来、驱动得上、折叠得对」这一整类覆盖变成 0，而 [SKIP-CENSUS] 看起来只是「少跑了一条」。
 
     Ran 0 tests in 0.111s
@@ -90,7 +90,7 @@
 
     [t50] lamb = D:\Koracan\source\cpp\mikumikudream\.dsh\lamb\lamb-long.vmd
     [t50] 记录数（我们的读取器）：骨 15037 帧键 / 219 轨、形态 2129 帧键 / 98 轨、相机 0、IK 0、末帧 7191、fps 30、target='真田幸村没第二ver.1.'
-    [t50] 段（独立字节走查）：有记录的 ['bone', 'morph']；声明为空的 ['camera', 'light', 'self_shadow']；★ 缺的段计数 ['ik'] ★；非规范插值块 15037；非法名字段 0；末尾余 0 字节
+    [t50] 段（独立字节走查）：有记录的 ['bone', 'morph']；声明为空的 ['camera', 'light', 'self_shadow']；缺的段计数 ['ik'] ；非规范插值块 15037；非法名字段 0；末尾余 0 字节
     [t50] 短骨变体 lamb足ボーン短い人用.vmd：1718255 字节、骨 15038 帧键 / 形态 2129、相机 0、缺的段计数 ['ik']、非规范插值块 15038、非法名 0
     Ran 13 tests in 3.911s
     OK
@@ -134,10 +134,10 @@
 
 #### ① 文档（本轮改动，`docs/agents/dsh-layout.md` +18 行）
 
-* §0.1 新增两条（原文见文档）：★ **派生纪律** ★ —— 从 lamb（以及任何「再配布不可」的 (b) 资产）**派生**的动作/切片
+* §0.1 新增两条（原文见文档）：**派生纪律** —— 从 lamb（以及任何「再配布不可」的 (b) 资产）**派生**的动作/切片
   **同样不可入库**；依据只写成一句结论「该包随附的 `Read me` 声明**再配布不可**」（改変自由 ≠ 可配布），
-  ★ 不抄正文、不抄条款措辞 ★；派生物只能留在 `.dsh/` 下或按 §1「摘要化后删」。
-* §0.2/§0.1 之后新增 ★ **lamb 的定位** ★（下面那一段的结论）。§2 库存点名 `.dsh/lamb/` 三份：标准件一个路径、
+  不抄正文、不抄条款措辞 ；派生物只能留在 `.dsh/` 下或按 §1「摘要化后删」。
+* §0.2/§0.1 之后新增 **lamb 的定位** （下面那一段的结论）。§2 库存点名 `.dsh/lamb/` 三份：标准件一个路径、
   备用名（逐字节相同）、短骨变体（不是标准件）。
 
 #### ② 实测：lamb 的 219 条骨轨 vs miku（`Tda式ミク・アペンド`，206 骨）的骨名
@@ -166,11 +166,11 @@ TDA 的 D 骨与足先（`右足D / 右ひざD / 右足首D / 右足先EX` 及�
     [vmd.morph_tracks_not_in_model] 76 morph tracks name a morph that this model instance does not have
     [vmd.target_model_name_mismatch] the motion was recorded for model '真田幸村没第二ver.1.' but this instance is 'Tda式ミク・アペンド'; tracks are matched by bone and morph name only
 
-★ **结论句（已写进 §0.1）** ★：lamb 的定位是「**动作文件级的标准件**」（读 / 曲线 / 折叠 / 写回的文件级与键级事实），
+**结论句（已写进 §0.1）**：lamb 的定位是「**动作文件级的标准件**」（读 / 曲线 / 折叠 / 写回的文件级与键级事实），
 **不是**「能驱动 miku 的动作」——「lamb + miku 就能端到端跑」是错的读法；要端到端驱动它，得有一个骨名与
 **真田幸村**那套骨架对得上的模型（那是另一票，且需要另一个模型资产）。
 
 #### ③ `--allow-stale-binary` 的理由（tech lead 要求写明）
 
 本支**没有碰 `src/**`** ⇒ 主检出那份 exe 与工作树的源码等价，用它可以；这条开关的正常含义是「我在跑一个可能过期的
-二进制」，★ 只要分支碰了 `src/**` 就必须先在本树构建、不许用这个开关 ★（这条已写进上面的窄跑小节）。
+二进制」，只要分支碰了 `src/**` 就必须先在本树构建、不许用这个开关 （这条已写进上面的窄跑小节）。

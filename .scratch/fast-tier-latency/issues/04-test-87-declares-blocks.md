@@ -151,7 +151,7 @@
 ```
 
 还原后转绿：`[RESULT] passed 35, failed 0, errored 0, skipped 0, unknown 0`（`20261005T205943Z-fast-j8.txt`）。
-★ 顺带：**两条坏法下 `window_cold_starts` 回到 508**（整块跑 = 一个进程 = 一本记忆账），这是第 524 那节
+顺带：**两条坏法下 `window_cold_starts` 回到 508**（整块跑 = 一个进程 = 一本记忆账），这是第 524 那节
 的第二个独立读数。
 
 ### 途中撞到的三件事（前两件登记给 tech lead，第三件是我按契约改的）

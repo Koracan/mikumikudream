@@ -21,7 +21,7 @@
 - [ ] 把这条规则提成一个**唯一**函数（放 `src/eval/vmd_draft.{h,cpp}` 或 `motion_edit.{h,cpp}` 里，
       由你判断哪个是它的家；**理由写进票面**）。
 - [ ] `write_link_key` 与 `fill_inserted_curves` **都只调它**，两处都不再各写一遍。
-- [ ] ★ **判据（要有牙）** ★：**改那个唯一函数里的一条规则**（例如把默认曲线换成别的值，或把"右邻优先"改成"左邻优先"）
+- [ ] **判据（要有牙）**：**改那个唯一函数里的一条规则**（例如把默认曲线换成别的值，或把"右邻优先"改成"左邻优先"）
       ⇒ **两个调用点的用例都必须红**（折叠那条 + 编辑那条）。这才是"一份实现"的证据：
       如果只有一边红，说明另一边还在自己算。
 - [ ] **搬迁不许改行为**（与票 32 的 D1 同一把尺子）：`collapse` 的产物与拒绝文本**逐字节相同** ——
@@ -76,7 +76,7 @@
 
 | 文件 | 变化 | 说明 |
 |---|---|---|
-| `src/eval/vmd_draft.h` | +53 | `KeyCurves` / `kDefaultInsertedKeyCurves` / `inserted_key_curves()`（★ 唯一实现 ★）+ 两个键类型的胶水声明 |
+| `src/eval/vmd_draft.h` | +53 | `KeyCurves` / `kDefaultInsertedKeyCurves` / `inserted_key_curves()`（唯一实现 ）+ 两个键类型的胶水声明 |
 | `src/eval/vmd_draft.cpp` | +37 | 胶水实现（4 个函数），没有第二份规则 |
 | `src/eval/collapse_operator.cpp` | −21 / +8 | `write_link_key` 里那 19 行内联选择换成 `set_curves(key, inserted_key_curves(...))`；注释指过去 |
 | `src/eval/motion_edit.cpp` | −20 / +11 | `fill_inserted_curves` 变成 4 行转发；多一条 `#include "eval/vmd_draft.h"` |
@@ -84,18 +84,18 @@
 | `tests/test_32_motion_edit.py` | +64 | **编辑这一侧**的牙口（2 条：默认档 / 左邻档） |
 | `tests/test_35_inserted_curve_rule.py` | +235（新） | census（一份实现）+ 两个调用点对同一个键写出同一组曲线（真资产）|
 
-## 3. 判据（★ 要有牙 ★）：改一处规则 ⇒ 两个调用点一起红
+## 3. 判据（要有牙 ）：改一处规则 ⇒ 两个调用点一起红
 
 三条源码级反证（`build/t35verify/reverse.py` + `reverse_driver.sh`；Windows 的 CopyFile 保留 mtime ⇒ 还原后 `os.utime` + 重建；
 日志 `build/logs/t35-rev-<id>-{red,green}-{build,test}.log`）：
 
 | # | 破坏 | 红（原始行） | 绿 |
 |---|---|---|---|
-| R1 | 唯一实现里「右邻优先」翻成「左邻优先」 | `FAILED (failures=3)`：★ **两个调用点各红一条** ★ `test_an_inserted_link_key_takes_its_right_neighbours_curves`（折叠）+ `test_insert_splices_one_record_after_its_frame_neighbour`（编辑）+ `test_the_same_key_inserted_by_the_fold_and_by_the_edit_gets_the_same_curves`（cross-check）。断言原文：親@1 的新键没有取右邻（親@20）… / 插入的记录没有落在「同一轨按帧号的邻居」之间… / 折叠插入的曲线不是右邻（左腕@20）… | `Ran 15 tests … OK` |
-| R2 | 唯一实现里的默认曲线换成 `(21,20,107,107)` | `FAILED (failures=2)`：★ **两个调用点各红一条** ★ `test_a_link_bone_with_no_source_keys_uses_the_default_curve`（折叠）+ `test_a_key_inserted_into_a_track_with_no_keys_uses_the_default_curve`（编辑）。断言原文：回転付与子@0 的默认曲线不对… / 没有邻居的新键没有取默认曲线… | `Ran 2 tests … OK` |
+| R1 | 唯一实现里「右邻优先」翻成「左邻优先」 | `FAILED (failures=3)`：**两个调用点各红一条** `test_an_inserted_link_key_takes_its_right_neighbours_curves`（折叠）+ `test_insert_splices_one_record_after_its_frame_neighbour`（编辑）+ `test_the_same_key_inserted_by_the_fold_and_by_the_edit_gets_the_same_curves`（cross-check）。断言原文：親@1 的新键没有取右邻（親@20）… / 插入的记录没有落在「同一轨按帧号的邻居」之间… / 折叠插入的曲线不是右邻（左腕@20）… | `Ran 15 tests … OK` |
+| R2 | 唯一实现里的默认曲线换成 `(21,20,107,107)` | `FAILED (failures=2)`：**两个调用点各红一条** `test_a_link_bone_with_no_source_keys_uses_the_default_curve`（折叠）+ `test_a_key_inserted_into_a_track_with_no_keys_uses_the_default_curve`（编辑）。断言原文：回転付与子@0 的默认曲线不对… / 没有邻居的新键没有取默认曲线… | `Ran 2 tests … OK` |
 | R3 | **一个**调用点（collapse）绕开唯一实现、自己再算一遍 | `FAILED (failures=2)`：`collapse_operator.cpp 调用 inserted_key_curves() 的次数是 0（应当正好 1 次）` + `'source->curve[channel]' unexpectedly found` ⇒ census 抓住"另一边还在自己算" | `Ran 4 tests … OK` |
 
-★ R1/R2 证明**规则有牙、两个调用点都吃这一份**；R3 证明 **census 能把"绕开唯一实现"抓出来**
+R1/R2 证明**规则有牙、两个调用点都吃这一份**；R3 证明 **census 能把"绕开唯一实现"抓出来**
 （这一条就是 ADR-0010 的警报：如果只有一边红、另一边照样绿，说明规则又分成两份了）。
 
 ## 4. 搬迁不许改行为（与票 32 的 D1 同一把尺子）
@@ -175,11 +175,11 @@
 
 ## 票 56c：值的类别化 + 判据重跑（本轮，追加）
 
-★ 本票面里那份**被移除的第三方见证**的读数（体量 / 样本数 / 结构统计 / 它的摘要）已按同一口径换成
+本票面里那份**被移除的第三方见证**的读数（体量 / 样本数 / 结构统计 / 它的摘要）已按同一口径换成
 **类别占位符**（`（体积数字按政策移除）` / `（数量按政策移除）` / `（摘要值按政策移除）` / `（数字按政策移除）`），
 **结论与关系一个字没改**。被移除的见证不在树里，所以本节原引的原始输出里那些数字**不可再生**。
 
-★ 证据没有消失：同一条判据改在**库内**样机上复跑，下面贴的是**本轮的新原始输出**（类别版）★
+证据没有消失：同一条判据改在**库内**样机上复跑，下面贴的是**本轮的新原始输出**（类别版）
 
 `test_10_whole_motion_fold` 本机复跑：`Ran 28 tests` / `OK` / `[SKIP-CENSUS] 0 条`
 （"搬迁不改行为"的判据一个字没改：现在比的是**库内**样机上的产物体积与日志逐字节相同）。

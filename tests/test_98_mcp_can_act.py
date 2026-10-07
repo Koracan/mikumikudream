@@ -462,7 +462,7 @@ class TheFourVerbsSpeakTheCommandLinesArgumentsTest(unittest.TestCase):
         self.stub_call(["session", "state"], expected, answer_op="run_script")
 
     def test_a_windows_path_is_passed_through_as_a_literal(self):
-        #   ★ 反斜杠不是转义：路径里的 \t / \a / \f 就是两个字符。判据既比线上那一串字节，也把那段
+        #   反斜杠不是转义：路径里的 \t / \a / \f 就是两个字符。判据既比线上那一串字节，也把那段
         #   字面量**求值**回来 —— 求值结果必须逐字节等于给进去的那个路径。
         expected = request_bytes({"op": "run_script",
                                   "script": "import mmdm\nmmdm.session.open_model(%r)\n" % MODEL})
@@ -509,7 +509,7 @@ class TheFourVerbsSpeakTheCommandLinesArgumentsTest(unittest.TestCase):
         self.stub_call(["py", "--script", script], expected, answer_op="run_script")
 
     def test_the_shot_verb_is_one_session_command_and_nothing_new(self):
-        #   ★ 截图那条与 `session screenshot` 发的是**同一串字节** —— 它没有自己的协议。
+        #   截图那条与 `session screenshot` 发的是**同一串字节** —— 它没有自己的协议。
         path = os.path.join(TMP, "shots", "one.png")
         expected = request_bytes({"op": "run_script",
                                   "script": "import mmdm\nmmdm.session.screenshot(%r)\n" % path})

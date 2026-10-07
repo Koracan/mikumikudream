@@ -15,7 +15,7 @@
 
 ## 从票 32 折过来的两条交接（tech lead 记账，2026-09-29）
 
-1. ★ **时间轴长度是派生量，工程文件必须表达"它偏离了键的最大帧"这件事** ★
+1. **时间轴长度是派生量，工程文件必须表达"它偏离了键的最大帧"这件事** 
    票 32 实测/裁决：编辑核心**不重算** `Motion::max_frame`（VMD 里没有这个字段，它由键算出来，`io/vmd_reader.cpp:479`）。
    后果：**删掉末帧的键之后，内存里 `max_frame` 偏高** ⇒ 会话的时间轴偏长、擦洗范围偏大。
    票 32 会为"编辑使 max_frame 陈旧"打一行点名日志，但**重算是会话的职责** —— 本票的工程文件必须能表达
@@ -148,7 +148,7 @@
 | 追加要求 | 落点 | 判据 | 反证（先红 → 还原 + 重建 → 绿） |
 |---|---|---|---|
 | 自洽字段**必须有判据看着** | 读入侧本来就点名拒绝（`ik_graph.bytes` 长度 / `ik_graph.sha256` 摘要，两处都写"这份文件自相矛盾，宁可不读"） | `test_a_self_inconsistent_blob_is_refused_by_name`（两处各改坏一次 + 正控不改就绿） | **C7**：`if (size != …)` / `if (digest != actual)` → `if (false)` ⇒ 红 `['test_a_self_inconsistent_blob_is_refused_by_name']`，**完全命中**（别的一条不动） |
-| `motion_source` 不在时**点名** | `CarrierVerdict::unchecked_reason`（新增字段）+ dump 新增 `carrier.unchecked_reason` + 日志一行。★ 不是只有一条路：**三条"没有结论"的路都点名** —— ① 引用的文件读不到 ② 工程文件没记引用 ③ 会话根本没有动作文件（`--model` 单跑），外加 ④ `--motion` 那条路的防御分支 ★ | `test_a_missing_motion_source_is_named_not_silent`、`test_no_conclusion_is_always_named` | **C8**：把三条路的 `unchecked_reason` 全清空（静默跳过）⇒ 红 `['test_a_missing_motion_source_is_named_not_silent', 'test_no_conclusion_is_always_named']`，**完全命中** |
+| `motion_source` 不在时**点名** | `CarrierVerdict::unchecked_reason`（新增字段）+ dump 新增 `carrier.unchecked_reason` + 日志一行。不是只有一条路：**三条"没有结论"的路都点名** —— ① 引用的文件读不到 ② 工程文件没记引用 ③ 会话根本没有动作文件（`--model` 单跑），外加 ④ `--motion` 那条路的防御分支 | `test_a_missing_motion_source_is_named_not_silent`、`test_no_conclusion_is_always_named` | **C8**：把三条路的 `unchecked_reason` 全清空（静默跳过）⇒ 红 `['test_a_missing_motion_source_is_named_not_silent', 'test_no_conclusion_is_always_named']`，**完全命中** |
 
 **窄跑**（tech lead 指定：本轮只跑窄的，全量由 tech lead 在 master 上跑）：
 `--pattern "test_20_*.py"` ⇒ `Ran 21 tests in 29.084s / OK / [SKIP-CENSUS] 跳过 0 条`。

@@ -1012,7 +1012,7 @@ GizmoOpResult GizmoSession::press_grab(float px, float py) {
         }
         if (hit.hit) {
             GizmoDragSpec spec = grab_spec_;
-            spec.handle = hit.handle;   // ★ 手柄由**屏幕空间命中**决定 ★（不是 UI/脚本点名）
+            spec.handle = hit.handle;   // 手柄由**屏幕空间命中**决定 （不是 UI/脚本点名）
             const int selected = selection_.bones.front();
             result.bone = selected;
             result.bone_name = timeline().scene().models[0].skeleton.bones[static_cast<std::size_t>(selected)].name;

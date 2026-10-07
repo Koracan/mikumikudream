@@ -96,7 +96,7 @@ void EditStack::end_gesture() {
     if (!gesture_open_) return;   // 没开就关：静默无事（RAII 的析构在早退路径上会走到这里）
     gesture_open_ = false;
     if (pending_.empty()) {
-        // ★ 0 条 delta 的事务**不压栈** ★（一次"拖了没动"不许在历史里留一条空记录 ——
+        // 0 条 delta 的事务**不压栈** （一次"拖了没动"不许在历史里留一条空记录 ——
         pending_label_.clear();
         return;
     }
@@ -113,7 +113,7 @@ void EditStack::end_gesture() {
 void EditStack::record(const EditDelta &delta) {
     record_calls_++;
     if (!gesture_open_) {
-        // ★ 事务外收到 delta ⇒ 点名 + 计数，**绝不**静默并入上一个事务 ★
+        // 事务外收到 delta ⇒ 点名 + 计数，**绝不**静默并入上一个事务 
         dangling_deltas_++;
         if (dangling_problem_.empty()) {
             dangling_problem_ = "undo stack: a delta arrived OUTSIDE any transaction (nothing wrapped it in begin_gesture/end_gesture)"

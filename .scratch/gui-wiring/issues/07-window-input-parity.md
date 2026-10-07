@@ -11,7 +11,7 @@
 1. **拾取的像素仍是 1280x800**（票 04 只把**装配**换成真控件像素）：`GizmoSession` 的 request 宽高决定它的相机 aspect ⇒ 像素射线与视口**画出来的**那一套不是同一个 aspect —— 在真窗口里点一根骨，**点中的可能是另一根**。这是**用户看得见**的缺陷（"我明明点在手上，选中的是别处"），不是内部整洁问题。
    票 04 没改它，理由是"改它会挪动票 03 的 pick 像素输入（`test_61` 的 `PICK_PIXEL=(640,780)`）"—— 那条**不是**理由：那组数是**我们在旧 aspect 下量出来的**，改了来源就该**连数量一起更新**，并在票面把差额讲清楚（本仓的纪律：被钉住的数要两端一起改，且变化要有账）。
 2. **`新建工程` 之后时间轴控件仍显示上一次的 frame / 滑块位置**（票 04 的探针原文 `[TIMELINE] matched=0 has_session=0`）：会话已经空了，控件还在复述旧状态 —— 这正是"控件与结论必须是同一份"的反面。
-3. **一张给眼睛的图**：票 04 看到的三张图里，**没有一张**是"MainWindow + AppSession 这条路**装着模型**的真窗口"（`--screenshot` 那张视口是空的；`--gizmo-shot` 那张是票 18 的会话画的）。补一张（`--window-shot <png>`，只在 `--window-probe` 下、真窗口才有意义）—— ★它不是判据★，只是"看起来对"的核对。
+3. **一张给眼睛的图**：票 04 看到的三张图里，**没有一张**是"MainWindow + AppSession 这条路**装着模型**的真窗口"（`--screenshot` 那张视口是空的；`--gizmo-shot` 那张是票 18 的会话画的）。补一张（`--window-shot <png>`，只在 `--window-probe` 下、真窗口才有意义）—— 它不是判据，只是"看起来对"的核对。
 
 ## 交付物
 
@@ -117,7 +117,7 @@ $ QT_QPA_PLATFORM=offscreen build\mmdm_gui.exe --window-probe ^
 * 面板那一半：`has_bone=0`、七个数值框 `px..rw` 全是 `0`（票 03 的旧行为是**复述上一根骨**的数）；大纲 0 行、`row_bone=-1`。
 * 旧行为（反证 C 的原文，见 §3）：`[TIMELINE] window op 4 slider=5 frame=5 session_frame=-1 matched=0 start=0 end=40 load_end=40 playing=0 has_session=0 cache=none error=-` —— 会话空了，控件还在复述第 5 帧与滑块 5（票 04 的 `matched=0` 就是这个）。
 
-#### ④ 给眼睛的图（★ 不是判据 ★）
+#### ④ 给眼睛的图（不是判据 ）
 
 ```text
 $ set QT_QPA_PLATFORM=windows
@@ -128,7 +128,7 @@ $ build\mmdm_gui.exe --window-probe ^
 [STEP]   window op 2 frame:5 ok=1 status=ok ... upload_frame=5 state=has_session=1 ... frame=5 start=0 end=40 ... bones=4 ... model='単関節振り子'
 [TIMELINE] window op 2 slider=5 frame=5 session_frame=5 matched=1 start=0 end=40 load_end=40 playing=0 has_session=1 cache=hit error=-
 [PIXELS] window op 2 widget=750x651 assembly=750x651 picking=750x651 matched=1 assembly_aspect=1.15207374 picking_aspect=1.15207373
-[SHOT] --window-shot build/test-tmp/t64-window-input-parity/window-shot-frame5.png：下面那一行是**产物本身**（★不是判据★：不比对像素、不存基线、不进 tools\test.bat 的判定 —— 它只用来"看起来对"地核对）
+[SHOT] --window-shot build/test-tmp/t64-window-input-parity/window-shot-frame5.png：下面那一行是**产物本身**（不是判据：不比对像素、不存基线、不进 tools\test.bat 的判定 —— 它只用来"看起来对"地核对）
 [OK] gui screenshot: path=D:\Koracan\source\cpp\mikumikudream\.dsh\wt\t-gui07\build\test-tmp\t64-window-input-parity\window-shot-frame5.png size=1280x800 requested=1280x800 bytes=85712 sha256=0878371b532b710d93982a1c50240cb5d82d44e4d49d7280c55bd6e53e7e3c9b colors=284 nonblank=true scaled=1 platform=windows fontdir=none
 [INFO] --window-shot 不是判据（验收 = --smoke-test + --window-probe）：这张 PNG 只用来"看起来对"地核对；换机器时像素本来就不一样 —— 不比对、也没有基线。
 ```

@@ -7,15 +7,15 @@
 每次都要**重新隐式决定**。收编之后**唯一**的实现是 tools/hashing.py（只算字节、不提供归一化入口）；
 本脚本负责**挡住它再长回来**。
 
-★ 这不是"数一数还剩几个名字"，而是三条**会失败**的判据 ★
+这不是"数一数还剩几个名字"，而是三条**会失败**的判据 
 
   A **未登记的裸调用**：扫描面上出现 hashlib.sha256(（或 from hashlib import sha256）而它既不在
     tools/hashing.py、也不在下面的 EXEMPTIONS 里 ⇒ **红**，并点名 "文件:行: 行内容"。
   B **登记的数量**：每条豁免登记了「允许几处」（count）。实测数与它不符 ⇒ **红**
-    —— 多了 = 又长出实现；少了 = 那条登记已经陈旧（「登记表在说谎」）。★ 这一条是**双向**的 ★。
+    —— 多了 = 又长出实现；少了 = 那条登记已经陈旧（「登记表在说谎」）。这一条是**双向**的 。
   C **登记的对象**：登记的文件必须在扫描面上**仍然存在**（且是文件）⇒ 不在 ⇒ **红**（陈旧条目）。
 
-★ 扫描面 = 盘上的文件，**不是 git 索引** ★（<root>/tools、<root>/tests、<root>/scripts 下的
+扫描面 = 盘上的文件，**不是 git 索引** （<root>/tools、<root>/tests、<root>/scripts 下的
 *.py，递归，跳过 __pycache__ 与二进制）。为什么用盘而不是索引：要挡的正是「新写一处实现、
 还没进 git」这种增长；git ls-files 会让它**隐形**。
 
@@ -42,7 +42,7 @@ ALWAYS_ALLOWED = {
 }
 
 #: 扫描面里的**豁免**：每条都必须写 reason，并写清「允许几处」（count）。
-#: ★ 这些**不是**"别的地方的实现"，而是**别的东西**（内存里的数、当场构造的 payload、别的解释器上的一行脚本）★
+#: 这些**不是**"别的地方的实现"，而是**别的东西**（内存里的数、当场构造的 payload、别的解释器上的一行脚本）
 EXEMPTIONS = [
     dict(
         path="tests/test_08_manifest.py",
@@ -137,7 +137,7 @@ def problems(root):
             bad.append("[A] an unregistered raw implementation: %s:%d: %s (%s) -- the single implementation is tools/hashing.py; "
                        "either use it, or register it in EXEMPTIONS with its reason and the allowed count"
                        % (path, number, line[:120], label))
-    # ★ 豁免表**双向**判 ★：文件必须还在（C），而且它里面的命中数必须正好是登记的那个数（B）——
+    # 豁免表**双向**判 ：文件必须还在（C），而且它里面的命中数必须正好是登记的那个数（B）——
     # 少了同样是红（"那条登记已经陈旧"），否则"把实现删掉"会让这条判据悄悄放行。
     for item in EXEMPTIONS:
         path = item["path"]

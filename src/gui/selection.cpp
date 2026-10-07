@@ -314,7 +314,7 @@ PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const Came
         }
     }
 
-    // ★ 不变量 ★：注入之后的判定必须与**正确判定**一致 —— 不一致就当场点名（rc 由调用方判红）。
+    // 不变量 ：注入之后的判定必须与**正确判定**一致 —— 不一致就当场点名（rc 由调用方判红）。
     if (result.injection.active() && !same_decision(result.decision, correct)) {
         result.violation = "[FAIL] pick: the injection made the verdict deviate from the correct verdict ($MMDM_PICK_IGNORE_BOUNDS / "
                            "$MMDM_PICK_NEAREST_BONE): correct verdict = " +

@@ -238,7 +238,7 @@ build/mmdm.exe dump_bones --model .dsh/tda/miku.pmx --motion assets/fixtures/ik-
 
 - 词条写「渲染态从起始帧的动画姿态与零速度开始，可复现」。
 - 本仓**没有**任何机器可读的渲染路径采集记录：已入库的真值 provenance（schema \`mmdm.oracle.provenance/1\`）**没有** \`physics_reset\`、也**没有** \`switches\` 字段——实测 6 份：\`assets/oracle/{append-translate,chain-hang,chain-hang-vertex-0,chain-hang-vertex-0-another,chain-hang-vertex-1,ikoff-nocam}/provenance.json\` 里 \`d.get('physics_reset')\` 与 \`d.get('switches')\` 都是 \`None\`（键不存在）。
-- 采集器**支持**这两个字段（\`scripts/mmd_oracle_collect.py:106\` 定义 \`physics_reset\` 的语义「★ 是否做过物理重置 ★ 布尔。语义照 ADR-0009 的渲染路径」；\`:117\`、\`:193\` 的 \`/2\` schema 才带 \`switches\` 与 \`vertex_stream\`），但**盘上这批是 \`/1\`**。
+- 采集器**支持**这两个字段（\`scripts/mmd_oracle_collect.py:106\` 定义 \`physics_reset\` 的语义「是否做过物理重置 布尔。语义照 ADR-0009 的渲染路径」；\`:117\`、\`:193\` 的 \`/2\` schema 才带 \`switches\` 与 \`vertex_stream\`），但**盘上这批是 \`/1\`**。
 - ADR-0009 的 Consequences 第 4 条（\`:17\`）要求「oracle 的采集必须走渲染路径、禁止预滚与拖动，并把「是否做过物理重置」记进 provenance」——就盘上数据而言，这条要求**没有落到已入库的 provenance 里**。
 - 结论档：**【无法裁决】**（MMD 的渲染态行为要真 MMD 或它的采集记录）。
 
