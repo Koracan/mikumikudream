@@ -5,20 +5,14 @@ description: Drive the MikuMikuDream editor window the user has open right now -
 
 # MikuMikuDream
 
-MikuMikuDream is a Windows editor for MikuMikuDance data: models, motions, physics, baking. The
-person you are working for has that window open somewhere on this machine, and your work is done in
-**that** window - the one they can see, not a new one.
+MikuMikuDream is a editor for MikuMikuDance data: models, motions, physics, baking. The person you are working for has that window open somewhere on this machine, and your work is done in **that** window - the one they can see, not a new one.
 
-The program in this folder is a command-line client of that window's control port, and that is all
-it is: not an MCP client and not an MCP server, no protocol handshake, and no second execution path
-of its own. Anything you do through it happens in the session the user is looking at.
+The program in this folder is a command-line client of that window's control port, and that is all it is: not an MCP client and not an MCP server, no protocol handshake, and no second execution path of its own. Anything you do through it happens in the session the user is looking at.
 
 ## How to call it
 
-- Put the folder this file sits in on `PATH`, then call `mmdm-mcp` (POSIX shell) or `mmdm-mcp.ps1`
-  (PowerShell). Neither wants any configuration: no path, no port number, no data directory.
-- It uses the Python runtime that ships in the same package and finds that runtime by itself, so
-  there is nothing to install and nothing on `PATH` is needed for it.
+- Put the folder `<mikumikudream>/mcp` in on `PATH`, then call `mmdm-mcp`.
+- It uses the Python runtime that ships in the same package and finds that runtime by itself.
 - Run it with no arguments at all (or with `--help`) and it prints every verb it has, one line
   each, together with the exit codes it uses. The verb list lives there, with that program, and is
   not repeated here.
