@@ -142,7 +142,7 @@ stride 1 取列 ⇒ 平移 Z 与旋转 x1 永远读成填充字节 0，nanoem �
     cmd /c "cd /d <repo> && python .dsh\vendor\saba-harness\selftest.py"       # 比较器的牙齿
     cmd /c "cd /d <repo> && python .dsh\vendor\saba-harness\fidelity.py"      # 旧基线逐条重测
 
-★ 票 56b：`selftest.py` 的输入换成**库内**样机 ★ —— `assets/fixtures/content-rich.pmx`（同一份模型）
+票 56b：`selftest.py` 的输入换成**库内**样机 —— `assets/fixtures/content-rich.pmx`（同一份模型）
 配两份不同的动作：`content-rich.vmd` 与 `shrinkable-tail.vmd`（帧域 0..620）。
 它原来打开的是**仓库外**那份第三方见证（已按政策移除：历史触发点；见证已按政策移除，
 数字不可再生、不再作为判据）。**三条判据一个字没改**，三条都断言"该绿的绿、该红的红"
@@ -167,7 +167,7 @@ stride 1 取列 ⇒ 平移 Z 与旋转 x1 永远读成填充字节 0，nanoem �
 | single-leg-ik IK 链适用域（15..29，排 4 根 IK 链骨，tol 1e-4） | 0 超差 | **over=0/30，max_abs=1.49e-07** ✅ |
 | single-leg-ik IK 链原封动作（负控） | ~0.0662 | **0.0662028**（frame 15，`左足ＩＫ`） ✅ |
 
-★ 56b 删掉的那一行（输入是仓库外那份第三方见证）**不再重测** ★：历史触发点；见证已按政策移除，
+56b 删掉的那一行（输入是仓库外那份第三方见证）**不再重测** ：历史触发点；见证已按政策移除，
 数字不可再生、不再作为判据 —— 那一条人工对照没有了，理由与位置记在票 56b 的票面上。
 
 另外两条"顺带复现"的 plan §12 基线（现在都在**库内**样机上）：`vmd_matched_bones` = **12/12**
