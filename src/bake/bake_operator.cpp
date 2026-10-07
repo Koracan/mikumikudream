@@ -1,9 +1,12 @@
 //   ③ 受付与/付与親影响的骨骼写**键空间值**（消费者那条合成式的反解）：VMD 关键帧的语义是「付与之
 //      前的局部变换」，而消费者总会重新施加付与（付与没有开关）——所以键里存的是「减掉消费者将要
-//      施加的付与量」之后的数，写它的那一步是**一次解析式换算**（src/eval/key_space.h），用的是同一
-//      次求值交出来的真 base 与真付与量；少减一次就是 MMDBridge issue #3 的双重变换。
+//      施加的付与量」之后的数，写它的那一步是**一次解析式换算**（src/eval/key_space.h）：base 用的是
+//      同一次求值交出来的真字段，而付与量用的是**消费者会算的那个量**（src/eval/append_source.h）——
+//      付与源自己也被写回时，消费者的源是产物里的键，不是真值那一趟的动画通道。少减一次就是
+//      MMDBridge issue #3 的双重变换。
 #include "core/file_ops.h"
 #include "core/flag_scope.h"
+#include "eval/append_source.h"
 #include "eval/key_space.h"
 #include "eval/math.h"
 #include "eval/motion_sampler.h"
@@ -32,6 +35,7 @@
 #include <fstream>
 #include <iostream>
 #include <memory>
+#include <numeric>
 #include <string>
 #include <vector>
 
@@ -273,6 +277,13 @@ struct LocalPose {
     Quat base_rotate;
     Vec3 append_translate;
     Quat append_rotate;
+};
+
+// 一根骨**写下去的**付与量。写键的人自己也是别人的付与親时，子骨要按消费者会算的那个量写，
+// 而消费者算它用的就是写下去的那一份（eval/append_source.h 那条式子）。
+struct WrittenAppend {
+    Vec3 translate;
+    Quat rotate;
 };
 
 struct EvalOutput {
@@ -878,6 +889,16 @@ Operator make_bake_operator() {
             }
         }
 
+        // 静止偏移（本骨原点 - 父骨原点）：付与源那条平移式子里要减掉的就是它，读法与求值器同一份。
+        std::vector<Vec3> rest_offset(bone_count);
+        for (std::size_t i = 0; i < bone_count; i++) {
+            const BoneIndex parent = skeleton.bones[i].parent;
+            const bool has_parent = parent >= 0 && static_cast<std::size_t>(parent) < bone_count &&
+                                    parent != static_cast<BoneIndex>(i);
+            const Vec3 parent_origin = has_parent ? skeleton.bones[static_cast<std::size_t>(parent)].origin : Vec3{};
+            rest_offset[i] = skeleton.bones[i].origin - parent_origin;
+        }
+
         std::vector<DenseReasons> dense(bone_count);
         std::vector<char> host_physics_mode1(bone_count, 0);
         for (const RigidBody& body : baked_model.rigid_bodies) {
@@ -963,27 +984,7 @@ Operator make_bake_operator() {
         std::size_t sparse_keys_out = 0;
         for (std::size_t i = 0; i < bone_count; i++) {
             std::vector<BakedKey>& keys = baked[i];
-            if (dense[i].any()) {
-                dense_bones++;
-                keys.resize(static_cast<std::size_t>(frame_count));
-                for (long long f = start; f <= end; f++) {
-                    const std::size_t at = static_cast<std::size_t>(f - start);
-                    const LocalPose& truth = ground_truth.poses[at][i];
-                    keys[at].frame = static_cast<FrameIndex>(f);
-                    //   ★ 一条式子管所有密骨 ★：写下去的不是「合成好的局部姿态」，而是消费者那条合成式
-                    //   的反解。base 与付与量取的是**同一趟求值**、**同一根骨**交出来的真字段（见
-                    //   LocalPose 那一段与 key_space.h），所以不分类别、也不按物理/付与/IK 分岔。
-                    //   这一条替换掉的是"写候选 → 重读 → 全范围重放 → 逐键比残差 → 回写修正"那种数值迭代：
-                    //   代数上它每一步减掉的正是这里的同一个量，一次写对就不必再量残差。
-                    keys[at].pos =
-                        key_space_translate(truth.translate, truth.base_translate, truth.append_translate);
-                    keys[at].rot =
-                        key_space_rotation(truth.rotate, truth.append_rotate, truth.base_rotate);
-                    // 曲线先置默认块，收尾那一段再按**定稿后的键值**逐骨派生（顺序不许反）。
-                    for (int channel = 0; channel < 4; channel++) keys[at].curve[channel] = io::VmdBezier{};
-                }
-                continue;
-            }
+            if (dense[i].any()) continue;   // 密密骨在下面按求值顺序写：付与親的键必须先算出来
             const int track = source_track[i];
             if (track < 0 || baked_model.motion.bone_tracks[static_cast<std::size_t>(track)].keyframes.empty()) {
                 empty_bones++;
@@ -1005,6 +1006,76 @@ Operator make_bake_operator() {
                 key.curve[io::kVmdChannelRotation] = to_vmd_curve(keyframe.irotation);
             }
             sparse_keys_out += keys.size();
+        }
+
+        // ★ 一条式子管所有密骨 ★：写下去的不是「合成好的局部姿态」，而是消费者那条合成式的反解。
+        // base 取的是**同一趟求值**、**同一根骨**交出来的真字段；付与量取的是**消费者会算的那个量**
+        // （eval/append_source.h 那一份算术）：付与親的键先算出来，子骨再照它写。
+        // 源骨自己也被写回时（物理写回的骨、或任何写密键的骨），真值那一趟的动画通道与产物里的键
+        // 是两个数 —— 消费者手里只有后者，所以这里读的必须是**正在写的那批键**。
+        // 这一条替换掉的是"写候选 → 重读 → 全范围重放 → 逐键比残差 → 回写修正"那种数值迭代：
+        // 代数上它每一步减掉的正是这里的同一个量，一次写对就不必再量残差。
+        std::vector<BoneIndex> write_order(bone_count);
+        std::iota(write_order.begin(), write_order.end(), 0);
+        std::stable_sort(write_order.begin(), write_order.end(), [&skeleton](BoneIndex a, BoneIndex b) {
+            return skeleton.bones[static_cast<std::size_t>(a)].deform_layer <
+                   skeleton.bones[static_cast<std::size_t>(b)].deform_layer;
+        });
+        std::vector<std::vector<WrittenAppend>> written_append(bone_count);
+        std::vector<char> written(bone_count, 0);
+        for (BoneIndex ordered : write_order) {
+            const std::size_t i = static_cast<std::size_t>(ordered);
+            if (!dense[i].any()) continue;
+            std::vector<BakedKey>& keys = baked[i];
+            dense_bones++;
+            keys.resize(static_cast<std::size_t>(frame_count));
+            const BoneAppend& append = skeleton.bones[i].append;
+            const std::size_t append_parent =
+                append.parent >= 0 ? static_cast<std::size_t>(append.parent) : 0;
+            // 只有「付与親是密骨、而且它的键已经写完了」时才改用正在写的键：顺序不是父先于子时，
+            // 求值器自己也只看得见付与親那一刻（还没算出来的）量，所以退回真值那一趟的值。
+            const bool read_written_parent = append.parent >= 0 && append_parent < bone_count &&
+                                             dense[append_parent].any() && written[append_parent] != 0;
+            if (eats_append(skeleton, i)) {
+                written_append[i].resize(static_cast<std::size_t>(frame_count));
+            }
+            for (long long f = start; f <= end; f++) {
+                const std::size_t at = static_cast<std::size_t>(f - start);
+                const LocalPose& truth = ground_truth.poses[at][i];
+                keys[at].frame = static_cast<FrameIndex>(f);
+                Vec3 append_translate = truth.append_translate;
+                Quat append_rotate = truth.append_rotate;
+                if (read_written_parent) {
+                    const LocalPose& parent_truth = ground_truth.poses[at][append_parent];
+                    AppendSourcePose source;
+                    source.anim_translate = baked[append_parent][at].pos;   // 消费者读到的那两个键
+                    source.anim_rotate = baked[append_parent][at].rot;
+                    source.base_translate = parent_truth.base_translate;
+                    source.base_rotate = parent_truth.base_rotate;
+                    source.initial_translate = rest_offset[append_parent];
+                    source.append_translate = written_append[append_parent].empty()
+                                                  ? Vec3{}
+                                                  : written_append[append_parent][at].translate;
+                    source.append_rotate = written_append[append_parent].empty()
+                                               ? Quat{}
+                                               : written_append[append_parent][at].rotate;
+                    // 产物那一侧 IK 是关的（帧 0 的 IK-off 键把每条链关掉）：消费者拿到的是单位旋转。
+                    source.ik_rotate = Quat{};
+                    source.parent_has_append = eats_append(skeleton, append_parent);
+                    source.parent_is_ik_link = dense[append_parent].ik_link;
+                    append_translate = append_translate_from(source, append);
+                    append_rotate = append_rotate_from(source, append);
+                }
+                keys[at].pos = key_space_translate(truth.translate, truth.base_translate, append_translate);
+                keys[at].rot = key_space_rotation(truth.rotate, append_rotate, truth.base_rotate);
+                // 曲线先置默认块，收尾那一段再按**定稿后的键值**逐骨派生（顺序不许反）。
+                for (int channel = 0; channel < 4; channel++) keys[at].curve[channel] = io::VmdBezier{};
+                if (!written_append[i].empty()) {
+                    written_append[i][at].translate = append_translate;
+                    written_append[i][at].rotate = append_rotate;
+                }
+            }
+            written[i] = 1;   // 这根骨的键全部定稿：后面的骨现在可以读它
         }
         std::snprintf(buffer, sizeof(buffer),
                       "bake: key layout: %zu of %zu bones need per-frame keys (physics driver %zu, physics child "

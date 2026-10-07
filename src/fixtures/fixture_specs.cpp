@@ -1090,6 +1090,24 @@ io::VmdFile make_dense_z_rotation_motion(const std::string& model_name, const st
     return vmd;
 }
 
+// 「付与源自己也被写回」这条判据的源动作：宿主骨逐帧既平移又旋转（平移给付与，旋转与刚体写回的那个
+// 朝向形成对照 —— 后者才是付与源在产物里的键）。
+io::VmdFile make_host_motion(const std::string& model_name, const std::string& bone,
+                             std::uint32_t last_frame, float step_x, float degrees_per_frame) {
+    io::VmdFile vmd;
+    vmd.version = 2;
+    vmd.model_name = model_name;
+    for (std::uint32_t frame = 0; frame <= last_frame; ++frame) {
+        const float half = 3.14159265358979323846f / 180.0f * degrees_per_frame * float(frame) * 0.5f;
+        io::VmdBoneKey key = bone_key(bone, frame, step_x * float(frame), 0.0f, 0.0f);
+        key.rotation[2] = std::sin(half);
+        key.rotation[3] = std::cos(half);
+        for (int c = 0; c < 4; ++c) key.curve[c] = curve(20, 20, 107, 107);
+        vmd.bone_keys.push_back(key);
+    }
+    return vmd;
+}
+
 //      摆臂**正好水平**（离重力方向 90°），刚体胶囊也绕 Z 转 -90° 与摆臂同向。
 //      若真值仍只有几度，那就是「这条链在 MMD 里没有被推进」的直接证据。
 io::PmxFile make_pendulum_model(const std::string& purpose) {
@@ -2648,6 +2666,148 @@ Fixture make_chain_hang_under_bend(const std::string& id, io::PmxPhysicsMode lin
     return f;
 }
 
+//      「付与源自己也被物理写回」这个形状：一根 mode-2 刚体宿主骨，它**同时**是两根付与子的付与親
+//      （移动付与 1.0 与 回転付与 0.6），而两根付与子自己的动作里**一个键都没有** —— 于是付与量是它们
+//      身上唯一的输入。
+//
+//      为什么是这个形状：真值那一趟算付与读的是**动画通道**（求值器的 state.anim_*），消费者算付与读的是
+//      **它手里的键**；这两者只有在付与源自己也被写回时才不等。宿主骨的刚体是模式 2（物理演算 + ボーン
+//      位置合わせ）：**旋转**由物理写回、位置留在骨链上，所以「动画说 3 度每帧、产物里的键是刚体给的那个
+//      朝向」这件事只可能从付与量上现形。
+//
+//      球关节 + 静置锚体让物理真的把宿主骨的朝向**转起来**（初始水平、垂下来），而不是原地不动：
+//      静止的物理姿态与「物理没跑」分不开。
+//
+//      为什么付与子一个键都没有：只要付与子自己带键，消费者合成它时那一项就有第二个来源，这条判据也就
+//      不再只判付与源。
+Fixture make_append_physics_host() {
+    Fixture f;
+    f.id = "append-physics-host";
+    f.purpose = "an append parent that is itself written back: a mode-2 rigid body host bone is also the append "
+                "parent of a move-append child (ratio 1.0) and of a rotation-append child (ratio 0.6), and neither "
+                "child carries a key of its own in the source motion";
+    f.serves = "bake fidelity";
+    f.notes.push_back("the shape this sample exists for: the append source (the host bone) is itself written back by "
+                      "the physics, so the animation channel the truth pass reads and the key the product carries "
+                      "are two different numbers -- which is the only way an append amount can come out wrong");
+    f.notes.push_back("the host bone is driven by a mode-2 rigid body (physics + bone position alignment), so the "
+                      "physics writes the ROTATION back and leaves the position on the bone chain; the host's own "
+                      "motion is a +0.05/frame translation and a +3 deg/frame rotation, both dense");
+    f.notes.push_back("the joint is a ball (P2P) between a static anchor that follows the root bone and the host's "
+                      "body, so the host really swings (it starts horizontal and hangs down) instead of sitting "
+                      "still; a still physical pose and 'the physics did not run' are indistinguishable");
+    f.notes.push_back("the two append children have no key at all in the source motion: the append amount is the "
+                      "only input that moves them, so a wrong append amount shows up as their world matrices");
+    f.notes.push_back("every bone name is at most 15 bytes: the VMD bone-name field is 15 bytes wide, so a longer "
+                      "name cannot be referenced by a motion at all (a key written under a truncated name is inert)");
+    f.notes.push_back("there is a second host arm (mode 1, physics) with the same two children: a mode-2 body writes "
+                      "back the ROTATION only (the position stays on the bone chain), so the append's translation "
+                      "branch is only written back by a mode-1 body -- without that arm the translation half of the "
+                      "append source would be unjudged");
+    io::PmxFile& m = f.pmx;
+    m.model_name = "AppendPhysicsHost";
+    m.model_name_en = f.id;
+    m.model_comment = "purpose: " + f.purpose;
+    m.setting.bone_index_size = 1;
+    m.setting.rigidbody_index_size = 1;
+    m.bones.push_back(make_bone("root", "root", -1, 0.0f, 0.0f, 0.0f));
+    m.bones.push_back(make_bone("host", "host", 0, 0.0f, 3.0f, 0.0f));
+    io::PmxBone move_child = make_bone("move_child", "move_child", 1, 0.8f, 3.0f, 0.0f);
+    move_child.flags |= io::pmx_bone_flag::kAppendMove;
+    move_child.append_parent_index = 1;
+    move_child.append_weight = 1.0f;
+    m.bones.push_back(move_child);
+    io::PmxBone rotate_child = make_bone("rotate_child", "rotate_child", 1, -0.8f, 3.0f, 0.0f);
+    rotate_child.flags |= io::pmx_bone_flag::kAppendRotate;
+    rotate_child.append_parent_index = 1;
+    rotate_child.append_weight = 0.6f;
+    m.bones.push_back(rotate_child);
+    // 第二根宿主骨：模式 1（物理演算）把**位置与旋转都**写回，所以「移动付与」那一支的源也真的会变。
+    // 模式 2 写回的只有旋转（位置留在骨链上），只靠它就判不到付与的平移那一支。
+    m.bones.push_back(make_bone("mode1_host", "mode1_host", 0, -2.0f, 3.0f, 0.0f));
+    io::PmxBone mode1_move = make_bone("mode1_move", "mode1_move", 4, -1.2f, 3.0f, 0.0f);
+    mode1_move.flags |= io::pmx_bone_flag::kAppendMove;
+    mode1_move.append_parent_index = 4;
+    mode1_move.append_weight = 1.0f;
+    m.bones.push_back(mode1_move);
+    io::PmxBone mode1_rotate = make_bone("mode1_rotate", "mode1_rotate", 4, -2.8f, 3.0f, 0.0f);
+    mode1_rotate.flags |= io::pmx_bone_flag::kAppendRotate;
+    mode1_rotate.append_parent_index = 4;
+    mode1_rotate.append_weight = 0.6f;
+    m.bones.push_back(mode1_rotate);
+    make_tube(m, 1, 6, 0.2f);
+    m.textures.push_back("tex/fixture.png");
+    add_material(m, "material0", static_cast<std::int32_t>(m.indices.size()));
+    add_test_vertex_morph(m);
+    add_root_frame(m, true);
+    f.notes.push_back(kMorphNote);
+    // 静置锚体（模式 0 = 跟着骨走）：球心落在宿主骨的原点上，与宿主骨那根摆的球关节一起把它钉在支点上。
+    io::PmxRigidBody anchor;
+    anchor.name = "anchor";
+    anchor.name_en = "anchor";
+    anchor.bone_index = 0;
+    anchor.group = 0;
+    anchor.mask = 0xffff;
+    anchor.shape = io::PmxShape::Sphere;
+    anchor.size[0] = 0.05f;
+    anchor.position[1] = 3.0f;
+    anchor.mass = 0.0f;
+    anchor.mode = io::PmxPhysicsMode::Static;
+    m.rigid_bodies.push_back(anchor);
+    io::PmxRigidBody swing;
+    swing.name = "host_body";
+    swing.name_en = "host_body";
+    swing.bone_index = 1;
+    swing.group = 1;
+    swing.mask = 0xffff;
+    swing.shape = io::PmxShape::Capsule;
+    swing.size[0] = 0.05f;
+    swing.size[1] = 0.5f;
+    swing.position[0] = 0.5f;
+    swing.position[1] = 3.0f;
+    swing.rotation[2] = -1.5707963f;   // 胶囊轴转到 +X：摆臂水平
+    swing.mass = 1.0f;
+    swing.move_damping = 0.01f;
+    swing.rotation_damping = 0.02f;
+    swing.mode = io::PmxPhysicsMode::DynamicWithBonePosition;
+    m.rigid_bodies.push_back(swing);
+    io::PmxRigidBody faller;
+    faller.name = "mode1_body";
+    faller.name_en = "mode1_body";
+    faller.bone_index = 4;
+    faller.group = 2;
+    faller.mask = 0xfffb;
+    faller.shape = io::PmxShape::Sphere;
+    faller.size[0] = 0.2f;
+    faller.position[0] = -2.0f;
+    faller.position[1] = 3.0f;
+    faller.rotation[0] = 1.0471976f;   // 60 度：写回的旋转与动画给的朝向是两个数
+    faller.mass = 1.0f;
+    faller.move_damping = 0.5f;
+    faller.rotation_damping = 0.5f;
+    faller.friction = 0.5f;
+    faller.mode = io::PmxPhysicsMode::Dynamic;
+    m.rigid_bodies.push_back(faller);
+    io::PmxJoint ball;
+    ball.name = "pivot";
+    ball.name_en = "pivot";
+    ball.type = io::PmxJointType::Point2Point;
+    ball.rigidbody_a = 0;
+    ball.rigidbody_b = 1;
+    ball.position[1] = 3.0f;
+    for (int axis = 0; axis < 3; ++axis) {
+        ball.translation_limit_min[axis] = 0.0f;   // P2P 不吃限位盒，全写 0 以免生成器报「非零但被忽略」
+        ball.translation_limit_max[axis] = 0.0f;
+        ball.rotation_limit_min[axis] = 0.0f;
+        ball.rotation_limit_max[axis] = 0.0f;
+    }
+    m.joints.push_back(ball);
+    f.vmd = make_host_motion(m.model_name, original_bone_name(m, "host"), 30, 0.05f, 3.0f);
+    io::VmdFile plain = make_host_motion(m.model_name, original_bone_name(m, "mode1_host"), 30, 0.05f, 3.0f);
+    f.vmd.bone_keys.insert(f.vmd.bone_keys.end(), plain.bone_keys.begin(), plain.bone_keys.end());
+    return f;
+}
+
 std::vector<Fixture> make_fixtures() {
     // 前 7 条是既有的（顺序**不能动**：make_malformed() 用下标 3 / 6 定位它们的字节）；
     return {make_single_body_drop(),  make_single_joint_pendulum(), make_chain_hang(),
@@ -2672,7 +2832,8 @@ std::vector<Fixture> make_fixtures() {
             make_shrinkable_tail(),
             make_chain_pinned(),
             make_chain_hang_under_bend("chain-mode2-hang", io::PmxPhysicsMode::DynamicWithBonePosition),
-            make_chain_hang_under_bend("chain-mode1-hang", io::PmxPhysicsMode::Dynamic)};
+            make_chain_hang_under_bend("chain-mode1-hang", io::PmxPhysicsMode::Dynamic),
+            make_append_physics_host()};
 }
 
 }  // namespace fixtures

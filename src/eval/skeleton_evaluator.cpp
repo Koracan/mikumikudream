@@ -2,6 +2,7 @@
 #include "eval/skeleton_evaluator.h"
 
 #include "core/instance_transform.h"
+#include "eval/append_source.h"
 #include "eval/skinning.h"
 #include "physics/physics_inputs.h"
 #include "physics/physics_text.h"
@@ -275,41 +276,30 @@ struct Runtime {
         }
     }
 
-    bool has_append(std::size_t i) const {
-        const BoneAppend& ap = skeleton.bones[i].append;
-        return (ap.translation || ap.orientation) && !ap.external && ap.parent >= 0 &&
-               static_cast<std::size_t>(ap.parent) < bone_count;
-    }
+    bool has_append(std::size_t i) const { return eats_append(skeleton, i); }
 
     // 平移：付与親自己吃付与时取它的付与平移；否则取它的**局部平移相对初始值的变化量** =
     //       ★ 动画平移必须计入：见 apply_append 里的实测数字（真值 +9.000000 / +4.500000 vs 旧行为 0）。
     void apply_append(std::size_t i) {
         const BoneAppend& ap = skeleton.bones[i].append;
         const std::size_t pi = static_cast<std::size_t>(ap.parent);
-        BoneState& st = state[i];
         const BoneState& ps = state[pi];
-
-        if (ap.orientation) {
-            Quat source;
-            if (ap.local) {
-                source = quat_mul(ps.anim_rotate, ps.base_rotate);
-            } else if (has_append(pi)) {
-                source = ps.append_rotate;
-            } else {
-                source = quat_mul(ps.anim_rotate, ps.base_rotate);
-            }
-            if (is_ik_link[pi]) source = quat_mul(ps.ik_rotate, source);
-            st.append_rotate = quat_slerp(Quat{}, quat_normalize(source), ap.ratio);
-        }
-        if (ap.translation) {
-            Vec3 source;
-            if (!ap.local && has_append(pi)) {
-                source = ps.append_translate;              // 付与親自己也在吃付与：链式地传它自己的付与量
-            } else {
-                source = ps.anim_translate + (ps.base_translate - ps.initial_translate);
-            }
-            st.append_translate = source * ap.ratio;
-        }
+        // 源就是求值器此刻手里的那一组量（真值那一趟 = 动画通道）。同一组量也是写键的人要填的，
+        // 只是那时它手里的是**产物里的键**：那条算式的唯一实现在 eval/append_source.h。
+        AppendSourcePose source;
+        source.anim_translate = ps.anim_translate;
+        source.anim_rotate = ps.anim_rotate;
+        source.base_translate = ps.base_translate;
+        source.base_rotate = ps.base_rotate;
+        source.initial_translate = ps.initial_translate;
+        source.append_translate = ps.append_translate;
+        source.append_rotate = ps.append_rotate;
+        source.ik_rotate = ps.ik_rotate;
+        source.parent_has_append = has_append(pi);
+        source.parent_is_ik_link = is_ik_link[pi] != 0;
+        BoneState& st = state[i];
+        st.append_translate = append_translate_from(source, ap);
+        st.append_rotate = append_rotate_from(source, ap);
     }
 
     // 第二遍只重算 deform_after_physics 的骨（那时父世界已含物理写回，标记的真正后果不变）。第二遍对标记骨
