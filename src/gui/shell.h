@@ -73,6 +73,11 @@ public:
 
     void sync_viewport_size();
     void sync_viewport_to_session();
+    //   ★ 窗口上「显示会话此刻的样子」只有**这一处** —— 时间轴面板挂到活范围与当前帧、
+    //   视口按「与手上那份一样就不重传」收下新场景、两个面板刷新。窗口自己的命令路
+    //   （apply_outcome）与控制端口那条路（经端口真的跑过东西之后）都走它：判据只有一份，
+    //   再抄一份就会漂。这个形态按**会话此刻**的样子现装配一批字节（端口那条路手里没有结论）。
+    void show_the_session_now();
     bool flush_viewport_uploads(int timeout_ms);
     bool wait_for_viewport_frames(int timeout_ms);
     struct ViewportLedger {
@@ -110,6 +115,11 @@ public:
     //   状态栏此刻真的印着的那一行（活控件读数，不是缓存的一份）。
     QString statusbar_message() const;
 
+    //   那条**按需**的只读 op（控制端口的 widgets）报的活控件读数：视口自己那份场景
+    //   （帧号 / 指纹 / 实例数 / 相机矩阵）与时间轴面板自己那一份（帧号 / 活范围 / 滑块），
+    //   外加「那一处」被跑过多少次。它们只住在那条请求的答案里 —— 不是信封的一格，别的答案里没有。
+    std::string live_widgets_json() const;
+
     void set_export_progress_observer(std::function<void(const AppExportProgress&)> observer);
 
     //   长活唯一的出口：导出期间进度那一格旁边亮起一个「取消」控件，点一下就置会话的取消旗标
@@ -140,6 +150,12 @@ private:
     void build_menus();
     void run_named_action(const QString& name);
     void apply_outcome(const AppOutcome& outcome);
+    //   拿到**这一批字节**的那个形态（窗口自己的命令路手里已经有结论里那批判定好的字节）。
+    //   两个形态落到的是同一段代码。
+    void show_the_session_now(const ViewportScene& next);
+    //   「与手上那份一样就不重传」那一串判据**只在这里**（全仓唯一一份）：给了谁都在这一段里。
+    //   擦洗那条路（面板动了 ⇒ 会话那一帧重求值）也用它，但它不碰时间轴面板本身。
+    void hand_over_session_scene(const ViewportScene& next);
     void show_help_payload(const AppOutcome& outcome);
     void on_export_progress(const AppExportProgress& event);
     void apply_view_flags(const AppViewFlags& flags);
@@ -147,6 +163,9 @@ private:
 
     AppSession session_;
     AppOutcome last_outcome_;
+    //   那一处被跑过多少次（那条按需的只读 op 报的读数之一）：「只有跑过东西的请求才会
+    //   推它」判在它上面，而不是判在实现里。
+    std::size_t scene_handovers_ = 0;
     Viewport* viewport_ = nullptr;
     TimelinePanel* timeline_ = nullptr;
     QDockWidget* dock_outliner_ = nullptr;

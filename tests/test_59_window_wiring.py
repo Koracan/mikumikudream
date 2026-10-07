@@ -617,5 +617,151 @@ class TheOldFlagParserAndItsExclusionListAreGoneTest(unittest.TestCase):
                       "the argument parsing of this family is supposed to go through the part after the entry declaration")
 
 
+# ============================ 「显示会话此刻的样子」在窗口上只有一处（票 07） ============================
+
+#: 「与手上那份一样就不重传」那一串判据的每一格（逐字）。它只许有**一份**。
+HAND_OVER_CRITERION = (
+    "!viewport_->scene_dirty() &&",
+    "viewport_->scene().frame == next.frame",
+    "viewport_->scene().instances.size() == next.instances.size()",
+    "viewport_->scene().fingerprint == next.fingerprint",
+    "viewport_->scene().camera_matrix_sha256 == next.camera_matrix_sha256",
+)
+#: 那一处收尾的本体（shell.cpp 里：一个定义 + 两个调用点）。
+HAND_OVER_FUNCTION = "hand_over_session_scene("
+#: 控制端口那条路进那一处的唯一一个入口（跑过东西的那两条请求各一次）。
+PORT_ENTRY = "window->show_the_session_now()"
+
+
+def every_gui_source():
+    """src/ 下每一个 .cpp / .h 的源码（判"只有一份"时读的是全仓，不只是 src/gui 那一格）。"""
+    out = {}
+    for folder, _dirs, names in os.walk(os.path.join(ROOT, "src")):
+        for name in sorted(names):
+            if not name.endswith((".cpp", ".h")):
+                continue
+            path = os.path.join(folder, name)
+            with open(path, encoding="utf-8") as handle:
+                out[os.path.relpath(path, ROOT).replace("\\", "/")] = handle.read()
+    return out
+
+
+def slice_between(text, start, end):
+    """start 那一处到 end 之前的这一段（找不到头或尾就是 None）。"""
+    begin = text.find(start)
+    if begin < 0:
+        return None
+    finish = text.find(end, begin + len(start))
+    if finish < 0:
+        return None
+    return text[begin:finish]
+
+
+def one_place_problems(sources):
+    """「显示会话此刻的样子」在窗口上只有一处、两条路都走它吗？（空 = 一致）
+
+    sources = {相对路径: 源码}。判的是**结构**：这件事在读数上正好不可见 —— 抄第二份判据会交出
+    同一批字节，所以「判据只有一份」只能从源码上判（「哪几条请求推它」那半由 test_92 那条读数判：
+    那一处收尾跑了几次，写在它报出来的读数里）。
+    """
+    problems = []
+    shell = sources.get("src/gui/shell.cpp", "")
+    header = sources.get("src/gui/shell.h", "")
+    port = sources.get("src/gui/control_port.cpp", "")
+    for needle in HAND_OVER_CRITERION:
+        hits = [name for name, body in sorted(sources.items()) if needle in body]
+        if hits != ["src/gui/shell.cpp"]:
+            problems.append("the 'same bytes, do not send them again' criterion %r lives in %s: only one copy "
+                            "is allowed and it belongs in the window's one place" % (needle, hits))
+    #   一处 = 一个定义 + 两个调用点（擦洗那条路收场景，加上"连时间轴面板一起收"的那一处 ——
+    #   窗口自己的命令路与控制端口那条路都从那儿进）。
+    if shell.count(HAND_OVER_FUNCTION) != 3:
+        problems.append("shell.cpp names that one place %d time(s) (expected three: one definition and the two "
+                        "callers - the scrub path's scene hand-over, and the one that also moves the timeline "
+                        "panel, which both routes go through)" % shell.count(HAND_OVER_FUNCTION))
+    #   时间轴面板那一半也只有一处（擦洗那条路**不**碰面板：面板可能挂在别处那个会话上）。
+    for needle in ("attach_session(", "detach_session()"):
+        count = shell.count(needle)
+        if count != 1:
+            problems.append("shell.cpp attaches/detaches the timeline panel in %d place(s) (%r): hanging the "
+                            "panel on the live range and the current frame is part of the one place"
+                            % (count, needle))
+    if header.count(HAND_OVER_FUNCTION) != 1:
+        problems.append("shell.h declares that one place %d time(s) (expected exactly one declaration)"
+                        % header.count(HAND_OVER_FUNCTION))
+    bodies = {
+        "run_operator": slice_between(port, "PortOutcome run_operator(const JsonValue& root)",
+                                      "PortOutcome run_script(const JsonValue& root)"),
+        "run_script": slice_between(port, "PortOutcome run_script(const JsonValue& root)",
+                                    "};\n\nControlPort::ControlPort()"),
+        "run_request": slice_between(port, "PortOutcome run_request(const std::string& text)",
+                                     "PortOutcome run_operator(const JsonValue& root)"),
+    }
+    missing = [name for name, body in sorted(bodies.items()) if body is None]
+    if missing:
+        problems.append("the body of %s cannot be located in control_port.cpp (did a signature change?)"
+                        % ", ".join(missing))
+    else:
+        for name in ("run_operator", "run_script"):
+            count = bodies[name].count(PORT_ENTRY)
+            if count != 1:
+                problems.append("the body of %s reaches the window's one place %d time(s) (expected exactly "
+                                "one: it is one of the two requests that really run something)" % (name, count))
+        if PORT_ENTRY in bodies["run_request"]:
+            problems.append("run_request itself hands the session over: then a status request - and every "
+                            "refusal - would move the widgets too")
+    if port.count(PORT_ENTRY) != 2:
+        problems.append("control_port.cpp reaches the window's one place %d time(s) (expected exactly two: "
+                        "run_operator and run_script; a status, a wire-layer refusal and a kill must not)"
+                        % port.count(PORT_ENTRY))
+    if PORT_ENTRY not in port:
+        problems.append("the control port never calls the window's one place (%r): the window would not follow "
+                        "the port at all" % PORT_ENTRY)
+    return problems
+
+
+class TheWindowShowsTheSessionInOnePlaceTest(unittest.TestCase):
+    """窗口上「显示会话此刻的样子」只有**一处**，而且窗口自己的命令路与控制端口那条路都走它。
+
+    那一处 = 时间轴面板挂到活范围与当前帧 + 视口按「与手上那份一样就不重传」收下新场景 +
+    两个面板刷新（MainWindow::hand_over_session_scene）。这一条判的是**结构**（读源码）：
+    它监视的坏法是"再写一份判据"或"把收尾摘掉 / 挂错地方"，两者都能给出看起来正常的读数。
+    """
+
+    def test_the_criterion_lives_in_one_place_and_both_routes_reach_it(self):
+        problems = one_place_problems(every_gui_source())
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_a_second_copy_of_the_criterion_is_red(self):
+        #   反证：把同一串判据再抄一份到控制端口那一侧 ⇒ 上面那一条必须红并点名那一格。
+        sources = every_gui_source()
+        sources["src/gui/control_port.cpp"] += "\n// a second copy of the criterion:\n" + \
+            HAND_OVER_CRITERION[0] + "\n" + HAND_OVER_CRITERION[3] + "\n"
+        problems = one_place_problems(sources)
+        self.assertTrue(problems, "a second copy of that criterion is still green => that criterion spins on "
+                                  "nothing")
+        self.assertIn("control_port.cpp", " ".join(problems))
+
+    def test_a_port_that_never_calls_the_one_place_is_red(self):
+        #   反证：把那两处调用摘掉（今天的控制端口就是这个形状）⇒ 必须红并点名。
+        sources = every_gui_source()
+        sources["src/gui/control_port.cpp"] = sources["src/gui/control_port.cpp"].replace(PORT_ENTRY, "")
+        problems = one_place_problems(sources)
+        self.assertTrue(problems, "a port that never hands the session over is still green")
+        self.assertIn("never calls", " ".join(problems))
+
+    def test_a_request_that_ran_nothing_moving_the_widgets_is_red(self):
+        #   反证：把那一处搬进 run_request 的入口（"每条请求都推一次"那一种坏法）⇒ 必须红。
+        sources = every_gui_source()
+        body = sources["src/gui/control_port.cpp"]
+        marker = "PortOutcome run_request(const std::string& text)\n    {\n"
+        self.assertIn(marker, body, "the entry of the request dispatcher moved (this counter-evidence has no "
+                                    "material on this machine)")
+        sources["src/gui/control_port.cpp"] = body.replace(marker, marker + "        " + PORT_ENTRY + ";\n", 1)
+        problems = one_place_problems(sources)
+        self.assertTrue(problems, "a request that ran nothing moving the widgets is still green")
+        self.assertIn("run_request", " ".join(problems))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

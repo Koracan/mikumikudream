@@ -17,6 +17,9 @@
   字节比请求与回应；真窗口上经一台**记录用的中转**逐字节比请求，并比两次回应的判定与它们造成的效果。
 * **截图走会话命令**：`shot <路径>` 与 `session screenshot <路径>` 发出去的是同一串字节（不新增协议）；
   真显示窗口上它真的写出那张 PNG（尺寸 = 那个窗口自己的尺寸），离屏窗口上它是**缺窗口**的具名拒绝。
+* **那台真显示窗口跟着端口走**（票 07）：经包装程序改一次动作之后，它自己写出来的 PNG 与改之前
+  **字节不同**（判据复用它这台窗口，零新增冷启），而那条按需的只读 op（widgets）报的视口指纹
+  也跟着动了 —— 两面一起判：读数说"视口收下了会话此刻的字节"，产品说"屏幕上那张图真的变了"。
 * **同一句拒绝**：缺会话 / 缺窗口 / 不认识的名字，那三句都取自**唯一一份**实现 —— 判据把包装程序的
   回应与命令行（`mmdm.exe -b --python` / 窗口的脚本入口 / `mmdm.exe <算子>`）打印的那一句逐字节比。
 * **长活等到答案为止**：包装程序没有自己的读超时（真正的出口是 kill）；判据既判「等了够久」，也判真
@@ -27,6 +30,7 @@ harness：包形状的一棵树（`<TMP>/package/mmdm.exe` + `mcp/`）—— 包
 靠的就是它；判据用**跑这一套判据的那个 CPython** 起 `mmdm-mcp.py`（包装程序只用标准库），数据根用
 `$MMDM_DATA_DIR` 指到判据自己造的那一格端口文件。包内那份钉死的解释器与两个 shim 由票 07 的判据管。
 """
+import hashlib
 import json
 import os
 import shutil
@@ -52,6 +56,8 @@ PACKAGE = os.path.join(TMP, "package")
 CLI = os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
+#: 夹具动作（票 07 那条真像素判据要一个**有动作**的会话：它把会话停在动作里的一帧上再改一个分量）。
+MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 #: 夹具模型里的一根骨：算子的 --bone 收的是**名字**（VMD 的轨按名字对），不是下标。
 BONE = "\u68d2"          # 棒
 PORT_FILE_NAME = "control-port.json"
@@ -86,6 +92,12 @@ def parse_json(body):
     """那份回应 -> dict。结尾那个 NUL 是协议的分隔符，不算回应本体。"""
     raw = body if isinstance(body, bytes) else as_text(body).encode("utf-8")
     return json.loads(raw.rstrip(NUL).decode("utf-8"))
+
+
+def sha256_file(path):
+    """一个文件的 sha256（判"两张 PNG 是不是同一张"用这个，不是文件大小）。"""
+    with open(path, "rb") as handle:
+        return hashlib.sha256(handle.read()).hexdigest()
 
 
 def request_bytes(document):
@@ -686,6 +698,76 @@ class TheScreenshotVerbWritesTheWindowTest(unittest.TestCase):
                          "  port         %r\n  command line %r"
                          % (response["refusal"], _ORACLE["missing-window"]))
         self.assertFalse(os.path.isfile(out), "a refusal left half a product behind: %s" % out)
+
+
+# ============================ 四之二、真显示窗口：改了动作，它自己那张图也得跟着变 ============================
+
+
+class TheWindowFollowsThePortTest(unittest.TestCase):
+    """经包装程序改一次动作 ⇒ 那台真显示窗口自己写出来的 PNG 与改之前**字节不同**。
+
+    复用**既有**那台真显示窗口（_DISPLAY：零新增窗口冷启），它有真端口，也就是"用户眼前那个窗口"
+    本身。两面一起判，缺一条都不够：
+
+    * **读数那一面**：那条按需的只读 op（widgets）报的视口指纹在改之前与改之后不同 —— 视口自己
+      那份场景真的收下了会话此刻的字节（grab() 抓不到 GPU 画出来的那张画，所以"屏幕上变了"这句
+      话只能由 PNG 那一面说，而"视口收下了新字节"由这一面说）；
+    * **产品那一面**：窗口自己写出来的那张 PNG 的 sha256 不同（两个读数都印在失败信息里）。
+
+    今天（端口那条路一次都不碰控件）这两面都是**相同**的：实测两张 PNG 逐字节一致。
+    """
+
+    def setUp(self):
+        self.data = data_dir("display", _DISPLAY.port)
+        self.work = os.path.join(TMP, "shots")
+        os.makedirs(self.work, exist_ok=True)
+
+    def widget_reading(self):
+        """那条按需的只读 op 在这个窗口上的读数（走的就是包装程序那条管子）。"""
+        return mcp_call(self, ["request", json.dumps({"op": "widgets"})], self.data)
+
+    def test_a_change_through_the_wrapper_moves_that_window_s_pixels(self):
+        mcp_call(self, ["session", "new_project"], self.data)
+        opened = mcp_call(self, ["session", "open_model", MODEL], self.data)
+        self.assertTrue(state_of(opened)["has_model"],
+                        "the model did not open: %s" % fold(json.dumps(opened)))
+        mcp_call(self, ["session", "open_motion", MOTION], self.data)
+        mcp_call(self, ["session", "select_bone", "0"], self.data)
+        mcp_call(self, ["session", "set_frame", "5"], self.data)
+
+        before_reading = self.widget_reading()
+        before = os.path.join(self.work, "display-before.png")
+        after = os.path.join(self.work, "display-after.png")
+        for path in (before, after):
+            if os.path.isfile(path):
+                os.remove(path)
+        first_shot = mcp_call(self, ["shot", before], self.data, timeout=600)
+        self.assertTrue(state_of(first_shot)["has_window"],
+                        "that PNG does not come from a window that is really there: %s"
+                        % fold(json.dumps(first_shot)))
+
+        changed = mcp_call(self, ["session", "edit_pose", EDIT_COMPONENT, EDIT_VALUE], self.data)
+        self.assertNotEqual(state_of(changed).get("undo_depth"), None,
+                            "the change carries no session readings to judge it with")
+        mcp_call(self, ["shot", after], self.data, timeout=600)
+        after_reading = self.widget_reading()
+
+        #   读数那一面：视口自己那份场景的指纹动了。
+        finger_before = before_reading["widgets"]["viewport"]["fingerprint"]
+        finger_after = after_reading["widgets"]["viewport"]["fingerprint"]
+        self.assertNotEqual(finger_before, finger_after,
+                            "the viewport still holds the bytes it held before the change (fingerprint %s): "
+                            "the window did not follow this session" % finger_before)
+
+        #   产品那一面：窗口自己写出来的那张 PNG **字节不同**。
+        first, second = sha256_file(before), sha256_file(after)
+        self.assertNotEqual(first, second,
+                            "the two pictures of that real window are byte for byte the same, although the "
+                            "session changed in between:\n"
+                            "  before the change  %s (%d bytes, viewport fingerprint %s)\n"
+                            "  after the change   %s (%d bytes, viewport fingerprint %s)"
+                            % (first, os.path.getsize(before), finger_before,
+                               second, os.path.getsize(after), finger_after))
 
 
 # ============================ 五、那三句拒绝与命令行逐字相同 ============================

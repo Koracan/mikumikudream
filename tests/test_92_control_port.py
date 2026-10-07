@@ -10,6 +10,11 @@
   动了**恰好一格**、同一帧的骨矩阵不再逐字节相同，**一次** undo 就回到原样；不写编辑数据的算子
   跑一趟，栈上一格都不多。
 * 跑脚本：内联代码与文件路径两种形态都能跑，两条路的响应**逐格相同**。
+* **窗口跟着控制端口走**（票 07）：服务完一条**跑了东西**的请求之后，窗口显示的就是会话此刻的样子
+  —— 判在一条**按需**的只读 op（widgets）报出来的**活控件**读数上（视口自己那份场景的帧号与指纹、
+  时间轴面板自己那一份的帧号 / 活范围 / 滑块）；纯读数的 status、线那一层自己判定的拒绝与控制类的
+  kill **一次都不推**（那条 op 报的 handover 计数就是这几条的读数），而那一块读数**只**在那条请求的
+  答案里有（不是信封的一格）。
 * 拒绝：不认识的名字 / 参数不合法 / 越界取值一律 rc=2 语义，而且**什么都没做**（不留半个产物）。
 * 请求里出现**不认识的字段**被**点名**拒绝（拼错的名字不许被静默忽略）。
 * 只绑回环：报出来的绑定地址是 127.0.0.1，而且从本机的**非回环**地址连不上。
@@ -878,7 +883,339 @@ class ThePortsInvokeEditLandsOnTheOneUndoStackTest(unittest.TestCase):
         self.assertEqual(len(problems), 2, "both halves must speak: %s" % problems)
 
 
+# ============================ 窗口跟着控制端口走（票 07） ============================
+
+#: 票 07 那条**按需**的只读 op：它答的是「这个窗口此刻显示的是不是会话此刻那份」。
+#: 声明表在 src/gui/control_port.cpp 的 control_port_widget_fields()（帮助渲染的就是它）。
+WIDGET_OP = "widgets"
+#: 它答案里那一块活控件读数，以及那一块里的两半。
+WIDGET_FIELDS = ("handovers", "viewport", "timeline")
+WIDGET_VIEWPORT_FIELDS = ("frame", "fingerprint", "instances", "camera_matrix_sha256")
+WIDGET_TIMELINE_FIELDS = ("has_session", "frame", "start_frame", "end_frame", "slider_value")
+
+#: 一个 sha256 的十六进制形态（视口那份场景的指纹与相机矩阵都是它）。
+HEX64 = re.compile(r"^[0-9a-f]{64}$")
+
+
+def handover_problems(before, after, ran):
+    """这一条请求把会话此刻的样子交给控件了没有？
+
+    ran = 这一条**真的跑了东西吗**（run_operator / run_script 是；纯读数的 status、线那一层自己
+    判定的拒绝与控制类的 kill 不是）。跑过 ⇒ 那一处收尾恰好跑一次；没跑过 ⇒ 一次都不许跑。
+    空 = 一致。纯函数：正控与反证各喂一次。
+    """
+    moved = int(after[WIDGET_OP]["handovers"]) - int(before[WIDGET_OP]["handovers"])
+    want = 1 if ran else 0
+    if moved == want:
+        return []
+    return ["a request that %s moved the handover count by %d (expected %d): the window %s"
+            % ("ran something" if ran else "ran nothing", moved, want,
+               "did not follow the session" if ran else "was handed the session although it ran nothing")]
+
+
+def widget_readings_problems(before, after, state):
+    """「窗口显示的是不是会话此刻那份」判的那几格（空 = 一致）。
+
+    对账的是**另一份实现**：会话自己报的 state（帧号 / 活范围）。视口指纹那一半的对账是
+    「一次 undo 之后必须逐字节回到改之前」—— 驱动它的是撤销栈，不是那次装配。
+    """
+    problems = []
+    widgets = after.get(WIDGET_OP)
+    if not isinstance(widgets, dict):
+        return ["the answer to a %s request carries no %r block at all: %r"
+                % (WIDGET_OP, WIDGET_OP, sorted(after.keys()))]
+    for field in WIDGET_FIELDS:
+        if field not in widgets:
+            problems.append("that block is missing %r: %r" % (field, sorted(widgets.keys())))
+    if problems:
+        return problems
+    viewport = widgets["viewport"]
+    timeline = widgets["timeline"]
+    if not isinstance(viewport, dict) or not isinstance(timeline, dict):
+        return ["that block does not carry the two widgets' own readings: %r" % (widgets,)]
+    for field in WIDGET_VIEWPORT_FIELDS:
+        if field not in viewport:
+            problems.append("the viewport reading is missing %r: %r" % (field, sorted(viewport.keys())))
+    for field in WIDGET_TIMELINE_FIELDS:
+        if field not in timeline:
+            problems.append("the timeline reading is missing %r: %r" % (field, sorted(timeline.keys())))
+    if problems:
+        return problems
+    held_before = ((before or {}).get(WIDGET_OP) or {}).get("viewport") or {}
+    if not HEX64.match(str(viewport["fingerprint"])):
+        problems.append("the viewport reports fingerprint=%r: the widget holds no scene of its own"
+                        % (viewport["fingerprint"],))
+    elif viewport["fingerprint"] == held_before.get("fingerprint"):
+        problems.append("the viewport still holds the bytes it held before the edit (fingerprint %s): "
+                        "the window did not follow the session" % viewport["fingerprint"])
+    if not HEX64.match(str(viewport["camera_matrix_sha256"])):
+        problems.append("the viewport reports camera_matrix_sha256=%r: the scene it holds was not built for "
+                        "its own pixels" % (viewport["camera_matrix_sha256"],))
+    if int(viewport["instances"]) < 1:
+        problems.append("the scene the viewport holds has no instance in it: %r" % (viewport,))
+    if int(viewport["frame"]) != int(state["frame"]):
+        problems.append("the viewport's own scene is frame %s while the session stands at %s"
+                        % (viewport["frame"], state["frame"]))
+    if not timeline["has_session"]:
+        problems.append("the timeline panel is not attached to this session at all: %r" % (timeline,))
+    else:
+        for field in ("frame", "start_frame", "end_frame"):
+            if int(timeline[field]) != int(state[field]):
+                problems.append("the timeline panel's %s=%s is not the session's own %s: the panel is showing "
+                                "something else" % (field, timeline[field], state[field]))
+        if int(timeline["slider_value"]) != int(timeline["frame"]):
+            problems.append("the timeline slider is at %s while the panel's frame is %s"
+                            % (timeline["slider_value"], timeline["frame"]))
+    return problems
+
+
+def carried_readings_problems(response):
+    """普通答案里**不许**有那一块（它是按需的读数，不是信封的一格）。非空 = 它有。"""
+    if WIDGET_OP in response:
+        return ["this answer carries the %r block although it is not a %s request: those are readings, so "
+                "putting them into every answer would make every answer read the widgets"
+                % (WIDGET_OP, WIDGET_OP)]
+    return []
+
+
+class TheWindowFollowsThePortTest(unittest.TestCase):
+    """一条经端口改**编辑数据**的请求回来之后，窗口显示的就是会话此刻的样子。
+
+    这台窗口上按顺序跑（每一步 = 请求之前一份读数 + 那条请求 + 之后一份读数，三份都由这个窗口
+    自己答）：装载（模型 + 动作）、set_frame、status、一条**拼错字段**的 widgets、kill、
+    一条 invoke 的 motion_set_key（真的改了编辑数据）、status、undo。于是同一条判据同时盖住：
+
+    * 跑过东西的两条（run_script / run_operator）各推一次控件；纯读数的那几条一次都不推；
+    * 经端口改过编辑数据之后，那条按需的只读 op 报的视口指纹与时间轴读数**已经是编辑后的**；
+    * 随后一条**只读**请求报出同一个读数（不是变了一下又变回去）；
+    * 一次 undo 把会话带回原样 ⇒ 视口那份场景**逐字节**回到原样（另有一份实现驱动它：撤销栈）。
+
+    判的是活控件读数：视口**自己**那份场景（帧号 / 指纹 / 实例数 / 相机矩阵）与时间轴面板
+    **自己**那一份（帧号 / 活范围 / 滑块），对账的是会话自己报的 state 与撤销栈的字节。
+    """
+
+    #: 改编辑数据的那一个算子（它的声明由下面第一条判据从注册表报告里核）。
+    EDIT_OPERATOR = "motion_set_key"
+    #: 编辑落在第 0 根骨（全ての親）：它不是物理驱动的那一根，所以这一改真的会动那一帧的字节。
+    EDIT_BONE = "\u5168\u3066\u306e\u89aa"
+    EDIT_FRAME = 7
+
+    @classmethod
+    def setUpClass(cls):
+        cls.port = Port(label="window-follows")
+        cls.declarations = operator_declarations()
+        cls.steps = {}
+        #   空窗口那一份也是一条读数：没有会话 ⇒ 视口手里一个场景都没有、时间轴没挂上。
+        cls.empty = cls.port.ask_json({"op": WIDGET_OP})
+        cls.step("load", {"op": "run_script", "script": OPEN_THE_FIXTURE}, ran=True)
+        cls.step("set_frame", {"op": "run_script",
+                               "script": "import mmdm\nmmdm.session.set_frame(%d)" % cls.EDIT_FRAME},
+                 ran=True)
+        cls.step("status", {"op": "status"}, ran=False)
+        #   线那一层自己判定的拒绝：表里没有那个字段（拼错的名字不许被静默忽略）。
+        cls.step("misspelled-field", {"op": WIDGET_OP, "widgts": 1}, ran=False)
+        cls.step("kill", {"op": "kill"}, ran=False)
+        cls.step("edit", cls.edit_request(), ran=True)
+        cls.step("status-again", {"op": "status"}, ran=False)
+        cls.step("undo", {"op": "run_script",
+                          "script": "import mmdm\nmmdm.session.undo()\nmmdm.session.state()"}, ran=True)
+
+    @classmethod
+    def step(cls, name, request, ran):
+        """一条请求：它之前那份读数、它自己、它之后那份读数（三份都是同一个窗口答的）。"""
+        before = cls.port.ask_json({"op": WIDGET_OP})
+        response = cls.port.ask_json(request)
+        after = cls.port.ask_json({"op": WIDGET_OP})
+        cls.steps[name] = {"name": name, "request": request, "response": response,
+                           "before": before, "after": after, "ran": ran}
+        return cls.steps[name]
+
+    @classmethod
+    def edit_request(cls):
+        return {"op": "run_operator", "operator": cls.EDIT_OPERATOR, "context": "invoke",
+                "params": {"bone": cls.EDIT_BONE, "frame": str(cls.EDIT_FRAME), "translation": "1,2,3"}}
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.port.close()
+
+    def step_of(self, name):
+        found = self.steps.get(name)
+        self.assertIsNotNone(found, "%s never ran (this criterion has no readings to judge): %r"
+                             % (name, sorted(self.steps)))
+        return found
+
+    def readings_of(self, response):
+        """那一块里被判的那几格（指纹 / 帧号 / 范围 / 滑块）—— 两份读数比的就是它们。"""
+        widgets = response[WIDGET_OP]
+        timeline = widgets["timeline"]
+        return (widgets["viewport"]["fingerprint"], widgets["viewport"]["frame"],
+                widgets["viewport"]["instances"],
+                timeline["has_session"], timeline["frame"], timeline["start_frame"],
+                timeline["end_frame"], timeline["slider_value"])
+
+    # ---- 那几条请求本身 ----
+    def test_the_edit_operator_is_declared_as_writing_edit_data(self):
+        writing = self.declarations[self.EDIT_OPERATOR]
+        self.assertTrue(writing["writes_edit_data"],
+                        "%s is not declared as writing edit data => this criterion never edits anything: %s"
+                        % (self.EDIT_OPERATOR, fold(json.dumps(writing, ensure_ascii=False))))
+        self.assertIn("session", writing["context_requirements"],
+                      "%s does not declare that it needs the session => the invoke context is the wrong one"
+                      % self.EDIT_OPERATOR)
+
+    def test_the_requests_that_were_supposed_to_run_really_ran(self):
+        for name in ("load", "set_frame", "edit", "undo"):
+            with self.subTest(case=name):
+                response = self.step_of(name)["response"]
+                self.assertEqual(response["exit_code"], 0,
+                                 "%s did not run: %s" % (name, fold(response.get("refusal") or response["text"])))
+                self.assertFalse(response["refused"], "%s was refused: %s" % (name, fold(response["refusal"])))
+
+    def test_the_refusal_and_the_kill_did_what_this_criterion_needs(self):
+        refused = self.step_of("misspelled-field")["response"]
+        self.assertTrue(refused["refused"],
+                        "a misspelled field was accepted (nothing was refused): %s" % fold(refused["text"]))
+        self.assertIn("widgts", refused["refusal"],
+                      "the refusal does not name the field it did not recognize: %s" % refused["refusal"])
+        killed = self.step_of("kill")["response"]
+        self.assertNotIn("state", killed,
+                         "a control-class answer carries session readings: %r" % sorted(killed.keys()))
+
+    def test_the_session_really_stands_on_the_edited_frame(self):
+        after = self.step_of("edit")["after"]
+        self.assertEqual(int(after["state"]["frame"]), self.EDIT_FRAME,
+                         "the session is not on the frame this criterion edited: %s"
+                         % fold(json.dumps(after["state"], ensure_ascii=False)))
+        self.assertEqual(int(after[WIDGET_OP]["timeline"]["frame"]), self.EDIT_FRAME,
+                         "the timeline panel is not on the frame the session stands on")
+
+    # ---- 判据 ----
+    def test_the_window_shows_the_session_as_it_is_now(self):
+        step = self.step_of("edit")
+        problems = widget_readings_problems(step["before"], step["after"], step["after"]["state"])
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_a_read_only_request_does_not_move_them_back(self):
+        edited = self.step_of("edit")["after"]
+        plain = self.step_of("status-again")["after"]
+        self.assertEqual(self.readings_of(plain), self.readings_of(edited),
+                         "a read-only request changed the widget readings (it moved once and moved back):\n"
+                         "  after the edit  %r\n  after status    %r"
+                         % (self.readings_of(edited), self.readings_of(plain)))
+        problems = widget_readings_problems(self.step_of("edit")["before"], plain, plain["state"])
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_one_undo_puts_the_widget_back_byte_for_byte(self):
+        undo = self.step_of("undo")
+        self.assertEqual(undo["response"]["exit_code"], 0,
+                         "the undo did not run: %s" % fold(undo["response"].get("refusal")
+                                                           or undo["response"]["text"]))
+        before = self.step_of("edit")["before"][WIDGET_OP]["viewport"]["fingerprint"]
+        after = undo["after"][WIDGET_OP]["viewport"]["fingerprint"]
+        self.assertEqual(after, before,
+                         "one undo did not bring the batch of bytes the viewport holds back to the one it held "
+                         "before the edit (%s vs %s): the widget is not showing the session's own bytes"
+                         % (after, before))
+
+    def test_the_timeline_panel_reports_the_sessions_own_numbers(self):
+        #   两份实现说同一件事：时间轴面板自己那一份 vs 会话自己报的 state（逐格，不比措辞）。
+        after = self.step_of("edit")["after"]
+        state = after["state"]
+        timeline = after[WIDGET_OP]["timeline"]
+        self.assertTrue(timeline["has_session"],
+                        "the timeline panel is not attached to this session: %r" % (timeline,))
+        for field in ("frame", "start_frame", "end_frame"):
+            with self.subTest(field=field):
+                self.assertEqual(int(timeline[field]), int(state[field]),
+                                 "the timeline panel's %s and the session's own %s disagree" % (field, field))
+        self.assertEqual(int(timeline["slider_value"]), int(timeline["frame"]),
+                         "the slider and the panel's frame disagree: %r" % (timeline,))
+
+    def test_only_a_request_that_ran_something_moved_the_widgets(self):
+        for name in sorted(self.steps):
+            step = self.step_of(name)
+            with self.subTest(case=name):
+                problems = handover_problems(step["before"], step["after"], step["ran"])
+                self.assertEqual(problems, [], "%s: %s" % (name, problems))
+
+    def test_the_handover_count_is_the_number_of_requests_that_ran_something(self):
+        #   整场对账：那条 op 自己也是只读的，所以它一次都不许加（中间那几条读数都在这里被数了）。
+        ran = sum(1 for step in self.steps.values() if step["ran"])
+        base = int(self.empty[WIDGET_OP]["handovers"])
+        end = int(self.step_of("undo")["after"][WIDGET_OP]["handovers"])
+        self.assertEqual(end, base + ran,
+                         "the widgets were handed over %d time(s) while %d request(s) ran something"
+                         % (end - base, ran))
+
+    def test_the_widgets_answer_is_an_ordinary_answer_plus_that_one_block(self):
+        expected = sorted(set(RESPONSE_FIELDS) | {WIDGET_OP})
+        response = self.step_of("status")["after"]
+        problems = set_problems(expected, sorted(response.keys()), "a field of a widgets answer")
+        self.assertEqual(problems, [], "%s" % problems)
+
+    def test_the_block_carries_exactly_the_declared_sub_fields(self):
+        widgets = self.step_of("status")["after"][WIDGET_OP]
+        cases = ((WIDGET_FIELDS, sorted(widgets.keys()), "a field of the widgets block"),
+                 (WIDGET_VIEWPORT_FIELDS, sorted(widgets["viewport"].keys()),
+                  "a field of the viewport reading"),
+                 (WIDGET_TIMELINE_FIELDS, sorted(widgets["timeline"].keys()),
+                  "a field of the timeline reading"))
+        for wanted, got, what in cases:
+            with self.subTest(what=what):
+                problems = set_problems(wanted, got, what)
+                self.assertEqual(problems, [], "%s" % problems)
+
+    def test_the_ordinary_answers_carry_no_widget_readings(self):
+        #   那一块是**按需**的：只有问它的那条请求的答案里有它。
+        for name in sorted(self.steps):
+            step = self.step_of(name)
+            with self.subTest(case=name, op=step["request"].get("op")):
+                problems = carried_readings_problems(step["response"])
+                self.assertEqual(problems, [], "%s: %s" % (name, problems))
+
+    # ---- 反证 ----
+    def test_a_widget_that_still_holds_the_bytes_from_before_the_edit_is_red(self):
+        step = self.step_of("edit")
+        problems = widget_readings_problems(step["before"], step["before"], step["before"]["state"])
+        self.assertTrue(problems, "feeding the reading from **before** the edit back in is still green => that "
+                                  "criterion spins on nothing")
+        self.assertIn("before the edit", " ".join(problems))
+
+    def test_a_timeline_reading_that_is_not_the_sessions_is_red(self):
+        step = self.step_of("edit")
+        stale = json.loads(json.dumps(step["after"]))
+        stale[WIDGET_OP]["timeline"]["end_frame"] = int(step["after"]["state"]["end_frame"]) + 1
+        problems = widget_readings_problems(step["before"], stale, stale["state"])
+        self.assertTrue(problems, "a timeline reading that is not the session's own is still green")
+        self.assertIn("end_frame", " ".join(problems))
+
+    def test_a_request_that_ran_something_without_moving_the_widgets_is_red(self):
+        #   这就是「把窗口那一处收尾摘掉」那一种坏法：会话真的改了，控件一格没动。
+        step = self.step_of("edit")
+        problems = handover_problems(step["before"], step["before"], True)
+        self.assertTrue(problems, "a run that did not hand the session over at all is still green")
+        self.assertIn("did not follow", " ".join(problems))
+
+    def test_a_status_request_that_moved_the_widgets_is_red(self):
+        step = self.step_of("status")
+        faked = json.loads(json.dumps(step["after"]))
+        faked[WIDGET_OP]["handovers"] = int(step["before"][WIDGET_OP]["handovers"]) + 1
+        problems = handover_problems(step["before"], faked, False)
+        self.assertTrue(problems, "a status request that handed the session over is still green")
+        self.assertIn("ran nothing", " ".join(problems))
+
+    def test_an_ordinary_answer_that_carries_the_readings_is_red(self):
+        carried = dict(self.step_of("status")["response"])
+        carried[WIDGET_OP] = self.step_of("status")["after"][WIDGET_OP]
+        problems = carried_readings_problems(carried)
+        self.assertTrue(problems, "carrying the readings in every answer is still green => on-demand means "
+                                  "nothing")
+        self.assertIn(WIDGET_OP, " ".join(problems))
+
+
 # ============================ 拒绝 ============================
+
 
 
 class TheRefusalsDidNothingTest(unittest.TestCase):
@@ -2181,6 +2518,17 @@ class TheHelpCarriesTheNoticesTest(unittest.TestCase):
                 self.assertIn(needle, self.help.stdout,
                               "the help does not write down %r (a caller cannot know what this family "
                               "promises): %s" % (needle, fold(self.help.stdout)))
+
+    def test_the_help_writes_down_the_on_demand_widget_readings_op(self):
+        #   票 07 那一条按需的只读 op 的声明是**渲染**出来的（op 名与那一块里的每一格都在帮助里），
+        #   所以帮助与协议不可能漂成两份；这里判的是它真的印在那儿。
+        needles = ["read-only", WIDGET_OP] + list(WIDGET_FIELDS) + list(WIDGET_VIEWPORT_FIELDS) + \
+                  list(WIDGET_TIMELINE_FIELDS)
+        for needle in needles:
+            with self.subTest(needle=needle):
+                self.assertIn(needle, self.help.stdout,
+                              "the help does not write down %r (a caller cannot know what this op answers): %s"
+                              % (needle, fold(self.help.stdout)))
 
     def test_dropping_one_notice_from_the_help_is_red_and_names_it(self):
         victim = NOTICE_IDS[0]

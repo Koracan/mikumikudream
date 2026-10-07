@@ -63,6 +63,11 @@ struct ControlPortField {
 
 const std::vector<ControlPortField>& control_port_request_fields();
 const std::vector<ControlPortField>& control_port_response_fields();
+//   那条**按需**的只读 op（op=widgets）多出来的那一块：活控件读数（视口自己那份场景、
+//   时间轴面板自己那一份，以及"那一处收尾被跑过几次"）。只有问它的那条请求的答案里有它 ——
+//   别的答案里一格都不带（见 control_port_widget_fields()）。
+const std::vector<ControlPortField>& control_port_widget_fields();
+
 //   状态位：为将来的「延迟完成」留位。每个答案都在它那条请求跑完之后才组装，所以恒为 finished。
 const std::vector<ControlPortField>& control_port_status_fields();
 //   三条限额（请求大小上限 / 客户端超时 / 发送超时）：报出来就是为了**可判**。
