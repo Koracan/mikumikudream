@@ -66,7 +66,7 @@
   "ingest": {
     "ticket": "28",
     "ingested_from": "D:/Koracan/source/cpp/mikumikudream/.dsh/ground/collect2/ikoff-nocam/out/provenance.json",
-    "source_provenance_sha256": "ef1339979b7e6e668a6dc17e301c25247715b8e33714a8c0e8b781ae382eb6ed",
+    "source_provenance_sha256": "c20cefe25f3be42d120e0baf159bd2dffd63344588caed3832b8f5a096c7d2c3",
     "motion_path_as_collected": "D:/Koracan/source/cpp/mikumikudream/.dsh/ground/collect2/ikoff-nocam/ikoff-nocam.vmd",
     "motion_path_rewritten_to_basename": "ik-toggle-off-nocam.vmd",
     "edit": "只改了这一处：motion.path 的 basename（采集时喂给 MMD 的那份文件与 assets/fixtures/ik-toggle-off-nocam.vmd 逐字节相同，386 字节、sha256 相同，所以 motion.sha256 原样保留）。oracle.jsonl 一个字节未改。",
