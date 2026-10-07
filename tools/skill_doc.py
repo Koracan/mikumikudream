@@ -4,8 +4,8 @@
 
 它是本仓的第二份生成文档，与那份 Python API 文档（tools/api_doc.py）**同一趟**产出、读**同一个**
 机器可读出口（`mmdm.exe --api-json`）：SKILL 自己只有 name / description 头（harness 的目录里显示的
-就是这两格）、一段简介、以及**指向 ./PYTHON-API.md 的行号区间**。它不写第二份算子表或会话命令表 ——
-指针就是那个机制，散文源（tools/skill_prose.md）不是数据的抄本。
+就是这两格）、一段简介、以及**指向 ./PYTHON-API.md 的一行一节索引**（行号区间 + 那一节的一句话摘要）。
+它不写第二份算子表或会话命令表 —— 指针就是那个机制，散文源（tools/skill_prose.md）不是数据的抄本。
 
 为什么"渲染"与"判据"必须共用这一份：SKILL 里那些行号是对着**那份文档**数出来的，而文档是 api_doc
 从出口渲染的。判据若另写一套解析，"指针指歪了"永远判不出来 —— 于是这里有
@@ -16,6 +16,9 @@
   * 每条指针的区间**首行就是那一节的标题**（标题原文，不是它的转述），而且区间数 == 文档里那几节的
     数量、顺序也是文档里的顺序；
   * 区间末行就是那节真正的最后一行；SKILL 不含表（第二份算子表 / 会话命令表不许在这里长出来）。
+  * 指针上那一句摘要：**算子**那一节必须与文档自己显示的那一句逐字相同（判据解析渲染出来的那份文档，
+    不从出口另取一份 —— 两份文档互相对账那种东西不做）；**固定那五节**没有可导出的摘要，那一句写在本
+    文件里（那五节在渲染器里也是固定文本，所以这一句同样漂不了）。
 
 逐字节可复现：没有时间戳、没有绝对路径（构建机路径那一条由 tests 的判据搜针）。行尾由**两棵树各自的
 规则**管住，谁也不靠仓库根通配（ADR-0016）：
@@ -58,11 +61,29 @@ SKILL_FRONTMATTER = "---"
 SKILL_NAME_KEY = "name:"
 SKILL_DESCRIPTION_KEY = "description:"
 
-#: 指针行的形状：`- <那一节的首行> -> ./PYTHON-API.md lines <首行>-<末行>`。
+#: 指针行的形状：`- <那一节的首行> -> ./PYTHON-API.md:<首行>-<末行>, <那一节的一句话摘要>`。
 #: 那一节的首行就是它的**标题原文**（`## …` / `### …`），所以"区间首行 == 那一节的标题"这句话
-#: 判起来是逐字相等，不需要第二套"名字 -> 标题"的对应表。
+#: 判起来是逐字相等，不需要第二套"名字 -> 标题"的对应表。区间那两格用**冒号**起头、不写 "lines"
+#: 那个词；区间与摘要之间是**一个逗号加一个空格**（渲染与判据共用下面三个常量）。
 SKILL_POINTER_PREFIX = "- `"
-SKILL_POINTER_MIDDLE = "` -> %s lines " % SKILL_REFERENCE
+SKILL_POINTER_MIDDLE = "` -> %s:" % SKILL_REFERENCE
+SKILL_POINTER_SUMMARY_SEP = ", "
+
+#: 固定那几节的一句话摘要：它们在渲染器（api_doc）里是**写死的文本**，出口没有对应的 summary 可给，
+#: 所以这几句也写死在生成器里 —— 写死的那一节与写死的这一句是同一份渲染的两个部分，漂不了。
+#: 键是标题**原文**（与文档里那一行逐字相同）。
+FIXED_SECTION_SUMMARIES = (
+    (api_doc.API_DOC_ENTRIES_HEADING,
+     "the module a script imports: its name and the two entry points every operator is called through"),
+    (api_doc.API_DOC_CODES_HEADING,
+     "the one exit-code table every front end shares, from judged yes to no such entry"),
+    (api_doc.API_DOC_REFUSALS_HEADING,
+     "what a refusal means, which exception carries it, and the exit code that exception leaves"),
+    (api_doc.API_DOC_SESSION_HEADING,
+     "the session commands that read and change what the window the user is looking at shows"),
+    (api_doc.API_DOC_OPERATORS_HEADING,
+     "one section below per visible operator, each with what it does and the parameters it takes"),
+)
 
 #: 文档里"一节" = 一个标题行。`### ` 与渲染器共用 api_doc 那个常量（两处各自写一份的话，
 #: 渲染器换一个前缀，判据就再也读不懂自己渲染出的那一份）。
@@ -114,9 +135,36 @@ def export_sections(payload):
     return [line for line in api_doc.api_doc_lines(payload) if is_heading(line)]
 
 
+def _one_line(text):
+    """一句话摘要折成一行（与文档那一侧表格单元的换行折叠同一条规则：CRLF / LF / CR 都换成空格）。"""
+    return (str(text).replace(chr(13) + chr(10), " ").replace(chr(10), " ")
+            .replace(chr(13), " "))
+
+
+def section_summary(payload, heading):
+    """那一节索引行上的那一句话。
+
+    算子那一节读出口自己的 `summary`（**不是**另写一句：判据拿它与文档里显示的那一句逐字比）；
+    固定那五节读 FIXED_SECTION_SUMMARIES。两边都不是 ⇒ 抛并点名那个标题：文档新长出来一节时，
+    它必须先在这个生成器里说清自己是什么，不能悄悄少一句话。
+    """
+    for known, sentence in FIXED_SECTION_SUMMARIES:
+        if heading == known:
+            return sentence
+    prefix = api_doc.API_DOC_SECTION_PREFIX
+    name = heading[len(prefix):] if heading.startswith(prefix) else ""
+    for entry in api_doc.visible_operators(payload):
+        if str(entry.get("name", "")) == name:
+            return _one_line(entry.get("summary", ""))
+    raise ValueError("the skill has no one-line summary for the section %r: an operator section takes it from "
+                     "the machine-readable export and the fixed sections take it from this generator; that "
+                     "heading is neither, so its index line cannot be rendered" % heading)
+
+
 def pointer_lines(payload, doc_text):
-    """指向文档每一节的那些行（一行一节）。行号是对着 doc_text 数出来的。"""
+    """指向文档每一节的那些行（一行一节：区间 + 那一节的一句话摘要）。行号是对着 doc_text 数出来的。"""
     return [SKILL_POINTER_PREFIX + heading + SKILL_POINTER_MIDDLE + "%d-%d" % (start, end)
+            + SKILL_POINTER_SUMMARY_SEP + section_summary(payload, heading)
             for heading, start, end in doc_sections(doc_text)]
 
 
@@ -137,11 +185,12 @@ def skill_doc_text(payload, doc_text):
 
 def _pointer_pattern():
     return (re.compile("^" + re.escape(SKILL_POINTER_PREFIX) + "(?P<heading>.+?)"
-                       + re.escape(SKILL_POINTER_MIDDLE) + "(?P<start>[0-9]+)-(?P<end>[0-9]+)$"))
+                       + re.escape(SKILL_POINTER_MIDDLE) + "(?P<start>[0-9]+)-(?P<end>[0-9]+)"
+                       + re.escape(SKILL_POINTER_SUMMARY_SEP) + "(?P<summary>.*)$"))
 
 
 def skill_pointers(skill_text):
-    """SKILL 里那些指针行 -> [(标题, 首行, 末行)]；一行像指针却不是那个形状就抛（点名那一行）。
+    """SKILL 里那些指针行 -> [(标题, 首行, 末行, 摘要)]；一行像指针却不是那个形状就抛（点名那一行）。
 
     这是**判据那一侧**的读法，与 pointer_lines() 的写法共用上面那组常量：两处各写一份的话，
     "渲染出来的指针判据自己读不懂"就会变成"没判据"，而不是红。
@@ -154,9 +203,11 @@ def skill_pointers(skill_text):
             continue
         match = pattern.match(stripped)
         if match is None:
-            raise ValueError("line %d of the skill is not \"%s<heading>%s<first>-<last>\": %r"
-                             % (number, SKILL_POINTER_PREFIX, SKILL_POINTER_MIDDLE, line))
-        found.append((match.group("heading"), int(match.group("start")), int(match.group("end"))))
+            raise ValueError("line %d of the skill is not \"%s<heading>%s<first>-<last>%s<summary>\": %r"
+                             % (number, SKILL_POINTER_PREFIX, SKILL_POINTER_MIDDLE,
+                                SKILL_POINTER_SUMMARY_SEP, line))
+        found.append((match.group("heading"), int(match.group("start")), int(match.group("end")),
+                      match.group("summary")))
     return found
 
 
@@ -227,7 +278,7 @@ def _pointer_problems(payload, doc_text, skill_text):
     except ValueError as exc:
         return problems + ["skill-pointer-shape: %s" % exc]
     seen = {}
-    for heading, start, end in found:
+    for heading, start, end, _summary in found:
         if heading in seen:
             problems.append("skill-pointer-duplicate: the skill points at %r twice (one line per section)"
                              % heading)
@@ -259,6 +310,20 @@ def _pointer_problems(payload, doc_text, skill_text):
         elif end != expected_end:
             problems.append("skill-pointer-range: the skill says %r ends on line %d and that section really"
                              " ends on line %d" % (heading, end, expected_end))
+    #   一句话摘要：**算子**那一节的必须逐字等于文档自己显示的那一句（解析渲染出来的那份文档，
+    #   不从出口另取一份 —— 那就成了"两份文档互相对账"）。固定那五节在文档里没有可解析的算子
+    #   summary，那一句写死在生成器里（见 FIXED_SECTION_SUMMARIES），这里跳过。
+    shown = api_doc.api_doc_sections(doc_text)
+    for heading, _start, _end, summary in found:
+        name = (heading[len(api_doc.API_DOC_SECTION_PREFIX):]
+                if heading.startswith(api_doc.API_DOC_SECTION_PREFIX) else "")
+        section = shown.get(name) if name else None
+        if section is None:
+            continue
+        if summary != section["summary"]:
+            problems.append("skill-summary-drift: the skill says the section %r is %r and %s shows %r for that"
+                             " operator (the sentence has to be the one the document itself renders)"
+                             % (heading, summary, api_doc.API_DOC_PATH, section["summary"]))
     if len(seen) != len(sections):
         problems.append("skill-pointer-count: the skill points at %d sections and the document has %d"
                          " (one line per section)" % (len(seen), len(sections)))

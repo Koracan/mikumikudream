@@ -34,5 +34,5 @@ written down: the module entries, the exit codes, the refusals, the session comm
 section per visible operator. None of it is copied into this file.
 
 What follows is only an index into it: one line per section of that document, in the order the
-sections appear, naming the first and the last line of the range that section occupies in
-`./PYTHON-API.md`. Read the range you need.
+sections appear, giving the range that section occupies in `./PYTHON-API.md` (first line and
+last line) and then one sentence saying what that section is. Read the range you need.
