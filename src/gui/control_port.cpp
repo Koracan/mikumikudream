@@ -1209,6 +1209,11 @@ struct Client {
     bool ready = false;       // 一条完整的请求已经在手里（超限那一条是"该答了"）
     long long ready_ms = 0;
     bool answer_pending = false;   // 已经交给窗口线程（执行或具名拒绝），不许再排一次
+    //   那条拒绝的理由是「整条请求没送达」（客户端超时那一档）：它只是**停了下来**，随时可能接着写，
+    //   所以这一条连接不按"回完即关"关，见写那一侧的注释与 drain_client()。名额用完那条拒绝走在
+    //   同一种局面里，但那一条的收尾今天一个字都不动（那条拒绝不由这里管）。
+    bool refused_unfinished = false;
+    bool draining = false;         // 发送那一半已经半关（FIN）：只剩把入站读干，读完就关
     bool answered = false;         // 答案已经交回这条连接（回完即关）
     bool dead = false;
     long long last_progress_ms = 0;
@@ -1720,7 +1725,13 @@ struct ControlPort::Impl {
     void read_clients()
     {
         for (Client& client : clients) {
-            if (client.dead || client.ready || client.answer_pending) continue;
+            if (client.dead) continue;
+            //   已经给出具名拒绝、发送那一半也半关了的那些：在这里接着读 —— 读到的字节**丢掉**。
+            if (client.draining) {
+                drain_client(client);
+                continue;
+            }
+            if (client.ready || client.answer_pending) continue;
             read_client(client);
         }
     }
@@ -1784,6 +1795,38 @@ struct ControlPort::Impl {
         }
     }
 
+    //   ★ 已经写出去那句具名拒绝、发送那一半也半关（FIN）之后的收尾：把客户端**还在写**的东西读完。
+    //   这一条就是那句拒绝能**送到对端**的前提 —— 带着没读完的入站字节关一个 socket，系统会把它
+    //   换成 RST，刚写出去的那句拒绝被冲掉，客户端只拿到一个裸 socket 错误。理由是 read_client()
+    //   超限那条分支里写着的那一句（"客户端要能把请求发完，否则我们在它还在写的时候关连接，它读不到
+    //   那句点名拒绝（只会看到 reset）"），这里照同一份说法的口径。
+    //   读到的字节一律**丢掉**：这条请求已经具名拒绝过，什么都不做（它**不**进队列）。
+    //   什么时候算"读干了"：对端关掉写的那一半（recv 返回 0），或者它终于把整条请求发完（见到结尾
+    //   那个 NUL）—— 与超限那条分支等的是同两样东西。它一直写、也不收尾，就一直留着这条连接
+    //   （名额仍受 kMaxClients 管）：这是"那句拒绝必须送得到"要付的价，超限那条分支今天付的是同一笔。
+    void drain_client(Client& client)
+    {
+        char buffer[16384];
+        for (;;) {
+            const int got = ::recv(client.socket, buffer, sizeof(buffer), 0);
+            if (got > 0) {
+                client.last_progress_ms = now_ms();
+                if (memchr(buffer, 0, static_cast<std::size_t>(got)) != nullptr) {
+                    client.dead = true;
+                    return;
+                }
+                continue;
+            }
+            if (got == 0) {
+                client.dead = true;
+                return;
+            }
+            if (WSAGetLastError() == WSAEWOULDBLOCK) return;   // 现在没得读：下一次轮询再来
+            client.dead = true;
+            return;
+        }
+    }
+
     //   一条完整请求从连接上搬进队列：这是**唯一**一个把请求交给窗口线程的地方。
     //   ★ 控制类请求（答案不依赖窗口线程）**不走这里**：本线程当场就把它答掉（绕过队列）。
     void hand_requests_over()
@@ -1828,9 +1871,22 @@ struct ControlPort::Impl {
     {
         const long long clock = now_ms();
         for (Client& client : clients) {
-            if (client.dead || client.ready || client.answer_pending) continue;
+            if (client.dead) continue;
+            //   ★ 已经把那句拒绝送出去、发送那一半也半关了的那些（draining）：那句拒绝不重复，但
+            //   **无进展**那道时钟照样管它们 —— 收到拒绝之后既不接着写、也不收尾的客户端不能永远
+            //   占着一个连接位。它还在写就是有进展（drain_client() 每收到一段字节都把那一格推到当下），
+            //   所以"还在把整条请求送完"的客户端照旧留着；停下来了就按**同一个数**收掉，名额还回去。
+            if (client.draining) {
+                if (clock - client.last_progress_ms <= kClientTimeoutMs) continue;
+                client.dead = true;
+                continue;
+            }
+            if (client.ready || client.answer_pending) continue;
             if (clock - client.last_progress_ms <= kClientTimeoutMs) continue;
-            //   客户端连上了却没把一条请求发完：具名拒绝 + 关闭（不静默挂着）。
+            //   客户端连上了却没把一条请求发完：具名拒绝 + 关闭（不静默挂着）—— 收尾那一步走
+            //   "半关 + 把入站读干再关"，见 write_clients() 与 drain_client()。
+            //   ★ 这句话要说清**这条限额管的是什么**：管的是"把整条请求送达"，不是"答案最多跑多久"
+            //   —— 一条长活在这条限额下照样跑得完（它自己的限额是 send_timeout_ms，报在同一句里）。
             PendingRequest item;
             item.sequence = client.sequence;
             item.read_ms = clock;
@@ -1838,7 +1894,8 @@ struct ControlPort::Impl {
             item.refusal =
                 "control_port: refusing: the client had not delivered a whole request within " +
                 std::to_string(kClientTimeoutMs) + " ms (" + control_port_limits_text() +
-                "); the connection was dropped and nothing was done";
+                "); that limit is about delivering the request, not about how long the answer may "
+                "run; the connection was dropped and nothing was done";
             {
                 std::lock_guard<std::mutex> lock(mutex);
                 item.read_polls = counters.polls_wire;
@@ -1846,6 +1903,8 @@ struct ControlPort::Impl {
                 refusals.push_back(item);
             }
             client.answer_pending = true;
+            //   这一条拒绝不按"回完即关"关：客户端只是停了下来，随时可能接着写（见 drain_client()）。
+            client.refused_unfinished = true;
         }
     }
 
@@ -1903,8 +1962,26 @@ struct ControlPort::Impl {
                 client.dead = true;
                 break;
             }
-            if (!client.dead && !client.outgoing.empty() && client.sent >= client.outgoing.size()) {
-                client.dead = true;   // 回完即关
+            //   draining 的那些**不再进这一支**：它们的响应早就写完了，再进来一次会把下面那格
+            //   "无进展"的起点一直往后推，那道界就永远不响。
+            if (!client.dead && !client.draining && !client.outgoing.empty() &&
+                client.sent >= client.outgoing.size()) {
+                //   ★ 回完即关，只有一档例外：那条拒绝的理由是「整条请求没送达」的时候，客户端可能
+                //   还在写，而带着没读完的入站字节关 socket 会被系统换成 RST，把刚送出去的那句拒绝
+                //   冲掉。于是这里先把它那一半**半关**（已经写出去的那句拒绝 + FIN 照样送到），剩下的
+                //   交给 drain_client()：它把客户端还在写的读完（或者对端关掉写的那一半）才关。
+                if (client.refused_unfinished) {
+                    if (::shutdown(client.socket, SD_SEND) != 0) {
+                        client.dead = true;
+                    } else {
+                        client.draining = true;
+                        //   那句拒绝刚刚送出去：从现在起数"无进展"（客户端要么接着写、要么收尾），
+                        //   见 timeout_clients() 里管 draining 的那一支。
+                        client.last_progress_ms = now_ms();
+                    }
+                } else {
+                    client.dead = true;   // 回完即关
+                }
             }
         }
     }
@@ -1913,7 +1990,9 @@ struct ControlPort::Impl {
     {
         const long long clock = now_ms();
         for (Client& client : clients) {
-            if (client.dead || !client.answered) continue;
+            //   已经写完、只是还留着让客户端把该发的发完的那些（draining）不算：这条限额管的是
+            //   "响应从排队到写完"，它的响应已经写完了。
+            if (client.dead || client.draining || !client.answered) continue;
             if (clock - client.queued_ms <= kSendTimeoutMs) continue;
             //   响应写不出去（客户端不收）：到这里就**放弃**并关掉，而不是永远挂着。
             {
