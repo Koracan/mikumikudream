@@ -14,7 +14,7 @@ class MotionSamplerKeyOrderUnitTest(unittest.TestCase):
         proc = subprocess.run([UNIT], capture_output=True, text=True, encoding="utf-8",
                               errors="replace", timeout=60)
         print(proc.stdout, end="")
-        self.assertIn("13/13 检查通过", proc.stdout)
+        self.assertIn("15/15 检查通过", proc.stdout)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
 

@@ -73,7 +73,7 @@ bool file_order_ik_enabled(const std::vector<mmdm::IkKeyframe>& keys, mmdm::Fram
 
 int main() {
     mmdm::ModelInstance model;
-    for (const char* name : {"root", "B", "C", "L1", "E", "ik", "TL", "TF", "TR", "TC", "ik2"}) {
+    for (const char* name : {"root", "B", "C", "L1", "E", "ik", "TL", "TF", "TR", "TC", "ik2", "TS"}) {
         mmdm::Bone bone;
         bone.name = name;
         bone.index = static_cast<mmdm::BoneIndex>(model.skeleton.bones.size());
@@ -83,7 +83,7 @@ int main() {
     mmdm::Morph morph;
     morph.name = "MT";
     model.morphs.push_back(morph);
-    constexpr std::size_t kB = 1, kC = 2, kIk = 5, kTL = 6, kTF = 7, kTR = 8, kTC = 9, kIk2 = 10;
+    constexpr std::size_t kB = 1, kC = 2, kIk = 5, kTL = 6, kTF = 7, kTR = 8, kTC = 9, kIk2 = 10, kTS = 11;
 
     mmdm::BoneTrack track_b;
     track_b.bone_name = "B";
@@ -124,6 +124,14 @@ int main() {
     tc1.ix.y2 = 127;
     track_tc.keyframes = {tc0, tc1};
 
+    // 取段：目标落在**中间某一段**里时，两端必须是它左右的邻居，而不是这条轨的头尾两条键。
+    // 为什么单独钉它：一条只有两条键的轨（大多数夹具）对这类错**没有分辨力** —— 目标要么落在
+    // 那唯一一段里（取谁都一样），要么在两端（常数外推）。这也正是「值对不对」这类判据在
+    // 真实产物上的盲区：真资产得靠世界矩阵/关节盒那几条才看得见，夹具得先把轨做得长一点。
+    mmdm::BoneTrack track_ts;
+    track_ts.bone_name = "TS";
+    track_ts.keyframes = {bone_key(0, 0.0f), bone_key(10, 10.0f), bone_key(20, 100.0f)};
+
     mmdm::MorphTrack track_mt;  // 形态轨：同一条索引、同一套取舍，但走的是形态那条路（线性插值，没有曲线）
     track_mt.morph_name = "MT";
     track_mt.keyframes = {morph_key(10, 0.25f), morph_key(10, 0.75f), morph_key(20, 0.25f)};
@@ -132,7 +140,7 @@ int main() {
     track_ik2.bone_name = "ik2";
     track_ik2.keyframes = {ik_key(10, true), ik_key(10, false), ik_key(20, true)};
 
-    model.motion.bone_tracks = {track_b, track_c, track_tl, track_tf, track_tr, track_tc};
+    model.motion.bone_tracks = {track_b, track_c, track_tl, track_tf, track_tr, track_tc, track_ts};
     model.motion.morph_tracks = {track_mt};
     model.motion.ik_tracks = {track_ik, track_ik2};
 
@@ -200,6 +208,18 @@ int main() {
     check(std::fabs(tc5 - (0.0f + 10.0f * tc_right)) < 1e-6f,
           "插值曲线归右键：帧 5 的 TC.x 用的是**右**键（帧 10 那条）的曲线");
 
+    sampler.sample(5, out);
+    const float ts5 = out.bones[kTS].translate.x;
+    std::printf("帧 5：TS.x = %.6f（键 0 / 10 / 20，目标落在第一段里）\n", static_cast<double>(ts5));
+    check(std::fabs(ts5 - 5.0f) < 1e-4f,
+          "取段（第一段）：帧 5 的 TS.x == 5.0 —— 右端是帧 10 那条键（x = 10），不是这条轨的最后一条（帧 20, x = 100）");
+
+    sampler.sample(15, out);
+    const float ts15 = out.bones[kTS].translate.x;
+    std::printf("帧 15：TS.x = %.6f（目标落在最后一段里）\n", static_cast<double>(ts15));
+    check(std::fabs(ts15 - 55.0f) < 1e-4f,
+          "取段（最后一段）：帧 15 的 TS.x == 55.0 —— 左端是帧 10 那条键（x = 10），不是这条轨的第一条（帧 0, x = 0）");
+
     sampler.sample(15, out);
     const float mt15 = out.morph_weights[0];
     std::printf("帧 15：MT 权重 = %.6f（左端两条同帧键，0.25 与 0.75）\n", static_cast<double>(mt15));
@@ -212,7 +232,7 @@ int main() {
           "同帧重复键（IK 开关轨）：帧 15 的 ik2 == 关 —— 左端取靠后那条，且 IK 是阶跃不是插值");
 
     if (failures == 0) {
-        std::printf("[ ok ] 票 12 单测：13/13 检查通过\n");
+        std::printf("[ ok ] 票 12 单测：15/15 检查通过\n");
         return 0;
     }
     std::printf("[FAIL] 票 12 单测：%d 个检查失败\n", failures);
