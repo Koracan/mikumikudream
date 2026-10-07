@@ -36,6 +36,11 @@
 * **重入洞按构造消失**：一条端口请求触发导出（它把事件循环泵起来）时另一条连接在场，两条响应各自
   完整、各属各的请求。
 * 请求大小上限 / 客户端超时 / 发送超时三条限额**存在且可判**（超限请求被点名拒绝）。
+* **具名拒绝活着穿过超时那次关闭**（票 10）：请求**分两半**发、两半之间隔得比客户端超时那条限额还久
+  时，超时那一刻给出的那句具名拒绝必须**真的送得到对端** —— 对端拿到的是那句 JSON 具名拒绝
+  （拒绝、退出码 2、点名 client_timeout_ms），不是一个裸 socket 错误（带着没读完的入站字节关 socket
+  会被系统换成 RST，已经写出去的那句拒绝会被冲掉）；那句话自己还要说清这条限额管的是"把整条请求
+  **送达**"，不是"答案最多跑多久"。
 * 偏好开关：写成 off 之后端口不再接受连接（连不上是**看得见**的失败，不是静默）。
 * 帮助与包内 README 都写明：无鉴权、只绑回环、**不是安全边界**（判的是那几条 notice 的**集合**）。
 * 端口**只消费票 10 那一个执行器**（控制台 / 脚本入口 / 端口共用它），会话绑定只有一个入口。
@@ -113,6 +118,9 @@ KILLED_FIELDS = ("op", "connection", "peer", "running_ms")
 #: 那条长任务判据就会红。
 STATUS_FIELDS = ("state", "complete", "deferred")
 LIMIT_FIELDS = ("max_request_bytes", "client_timeout_ms", "send_timeout_ms")
+#: 客户端超时那条拒绝必须说清的**两半**（票 10）：这条限额管的是"把整条请求**送达**"，不是"答案最多
+#: 跑多久"。这里判的是这两层意思在不在那句里（措辞本身不判，换一个说法照样可以绿）。
+DELIVERY_NEEDLES = ("delivering the request", "not about how long")
 #: 帮助与 README 都要说的那几条（id 是稳定名，措辞不判）。
 NOTICE_IDS = ("no-authentication", "loopback-only", "not-a-security-boundary")
 
@@ -227,6 +235,44 @@ def answer_problems(body, want_context, min_duration_ms):
                         % (response.get("duration_ms"), min_duration_ms))
     problems += set_problems(QUEUE_FIELDS, sorted((response.get("queue") or {}).keys()),
                              "a field of the wire counters (queue)")
+    return problems
+
+
+def timeout_refusal_problems(body, failure, want_delivery=True):
+    """「超时那一刻给出的那句具名拒绝**真的送到**了对端」这条判据。
+
+    body / failure 就是客户端那一侧**原样**拿到的两样东西：读到的字节，与读的时候那个 socket 错误
+    （没有就是 None）。客户端拿到裸 socket 错误正是这条判据要抓的那一种失败 —— 那次关闭把已经写出去
+    的拒绝冲掉了。want_delivery 判那句话有没有说清这条限额管的是"送达"（DELIVERY_NEEDLES）。
+    """
+    problems = []
+    if failure is not None:
+        problems.append("the client got a bare socket error instead of the named refusal (%s: %s) - its "
+                        "bytes were thrown away by that close" % (type(failure).__name__, failure))
+    if not body:
+        problems.append("nothing arrived at all (0 bytes): the named refusal never reached the client")
+        return problems
+    if not body.endswith(b"\x00"):
+        problems.append("the bytes do not end with NUL (this is not one whole answer): tail %r" % body[-8:])
+        return problems
+    try:
+        response = json.loads(body.rstrip(b"\x00").decode("utf-8"))
+    except (ValueError, UnicodeDecodeError) as exc:
+        problems.append("what arrived is not one whole JSON object: %s" % exc)
+        return problems
+    if response.get("refused") is not True:
+        problems.append("what arrived is not a refusal: refused=%r" % (response.get("refused"),))
+    if response.get("exit_code") != 2:
+        problems.append("a refusal comes back as exit code 2, got %r" % (response.get("exit_code"),))
+    refusal = response.get("refusal") or ""
+    if "client_timeout_ms" not in refusal:
+        problems.append("the refusal does not name that limit: %s" % refusal)
+    if want_delivery:
+        for needle in DELIVERY_NEEDLES:
+            if needle not in refusal:
+                problems.append("the refusal does not say what that limit is about (%r is missing): it has to "
+                                "say the limit is about the request being delivered, not about how long the "
+                                "answer may run: %s" % (needle, refusal))
     return problems
 
 
@@ -399,6 +445,36 @@ class Port(object):
         finally:
             sock.close()
         return b"".join(chunks)
+
+    def ask_halves(self, request, gap, half_close=False, read_timeout=120):
+        """一条请求**分两半**发，两半之间隔 gap 秒（判据让这个间隔大于那条客户端限额）。
+
+        这就是票 10 那个局面：超时那一刻这条请求只送来了一半。返回 (读到的字节, 读的时候那个
+        socket 错误或 None) —— 客户端拿到裸 socket 错误正是"那句具名拒绝没送到"的那种失败，
+        所以这里把两样**原样**交出去，由判据去判。half_close 那一档在第二半之后再说一句
+        "我说完了"（shutdown(WR)），于是端口那一边的收尾走的是对端关掉写的那一半那条路。
+        """
+        payload = json.dumps(request).encode("utf-8") + b"\x00"
+        half = len(payload) // 2
+        sock = socket.create_connection(("127.0.0.1", self.port), timeout=read_timeout)
+        chunks = []
+        failure = None
+        try:
+            sock.sendall(payload[:half])
+            time.sleep(gap)               # 比那条限额久：端口那边已经判过超时了
+            sock.sendall(payload[half:])
+            if half_close:
+                sock.shutdown(socket.SHUT_WR)
+            while True:
+                piece = sock.recv(65536)
+                if not piece:
+                    break
+                chunks.append(piece)
+        except OSError as exc:            # 裸 socket 错误照原样交出去（判据要抓的就是它）
+            failure = exc
+        finally:
+            sock.close()
+        return b"".join(chunks), failure
 
     def close(self):
         try:
@@ -2225,6 +2301,9 @@ class TheKillCancelsTheCancellableLongWorkTest(unittest.TestCase):
 
 class TheThreeLimitsExistTest(unittest.TestCase):
     # 请求大小上限 / 客户端超时 / 发送超时：报得出来（可判），而且真的生效。
+    #   客户端超时那一条还多判一层（票 10）：超时那一刻给出的那句**具名拒绝**必须真的送得到对端
+    #   （请求分两半发、两半之间隔得比那条限额还久 = 超时的时候只送来了一半），而且那句话自己
+    #   说清这条限额管的是"把整条请求送达"、不是"答案最多跑多久"。
 
     #: 一条超过上限的请求：上限以上、再加一点（判据不依赖上限的具体数值，只依赖「比它大」）。
     @classmethod
@@ -2232,6 +2311,20 @@ class TheThreeLimitsExistTest(unittest.TestCase):
         cls.port = Port(label="limits")
         cls.status = cls.port.ask_json({"op": "status"})
         cls.limit = int(cls.status["limits"]["max_request_bytes"])
+        #   两半之间隔多久：**报出来的**那条限额再加半秒（判据不自己写死 1 秒，也不许比限额短）。
+        cls.gap = float(cls.status["limits"]["client_timeout_ms"]) / 1000.0 + 0.5
+        #   那两半合起来本来就是一条**会留下痕迹**的请求：它要是跑了，那个标记文件就会在。
+        #   （拒绝 = 什么都没做；顺带钉住"读干之后把那些字节丢掉、不许排进队列"。）
+        cls.slow_mark = os.path.join(cls.port.data, "slow-client-ran.marker")
+        cls.slow = cls.port.ask_halves(cls.slow_request(cls.slow_mark), cls.gap)
+        cls.slow_closing = cls.port.ask_halves(cls.slow_request(cls.slow_mark + ".closed"), cls.gap,
+                                               half_close=True)
+
+    @staticmethod
+    def slow_request(mark):
+        """一条跑起来会留下标记文件的请求（两半发完之后它才完整）。"""
+        return {"op": "run_script",
+                "script": "import pathlib\npathlib.Path(%r).write_text('ran')\n" % mark}
 
     @classmethod
     def tearDownClass(cls):
@@ -2280,6 +2373,58 @@ class TheThreeLimitsExistTest(unittest.TestCase):
                       "the timeout refusal does not name that limit: %s" % response["refusal"])
         self.assertLess(elapsed, 30.0, "the disconnect took %.1fs (the limit is %s ms): %s"
                         % (elapsed, self.status["limits"]["client_timeout_ms"], response["refusal"]))
+
+    def test_a_slow_client_gets_the_named_refusal_not_a_socket_error(self):
+        #   票 10 的主判据：两半之间隔得比那条限额还久 ⇒ 超时那一刻给出的那句具名拒绝要**送到**对端。
+        #   今天（关之前没把该读的读干）这一条拿到的是裸 socket 错误 + 0 字节。
+        problems = timeout_refusal_problems(self.slow[0], self.slow[1])
+        self.assertEqual(problems, [], "%s" % problems)
+
+    def test_a_slow_client_that_says_it_is_done_gets_the_same_refusal(self):
+        #   同一个局面，只是第二半之后再说一句"我说完了"（shutdown(WR)）⇒ 端口那一边的收尾走
+        #   "对端关掉写的那一半"那条路，交出去的还是同一句具名拒绝。
+        problems = timeout_refusal_problems(self.slow_closing[0], self.slow_closing[1])
+        self.assertEqual(problems, [], "%s" % problems)
+
+    def test_the_too_late_halves_did_not_run_anything(self):
+        #   那句拒绝说的是"什么都没做"：读干来的那些字节**丢掉**，不许排进队列跑掉。
+        for mark in (self.slow_mark, self.slow_mark + ".closed"):
+            with self.subTest(mark=mark):
+                self.assertFalse(os.path.exists(mark),
+                                 "the second half of a refused request was run (a refusal means nothing was "
+                                 "done): %s" % mark)
+
+    def test_the_too_late_script_would_have_left_its_mark(self):
+        #   控制组：那条脚本真的写得出那种标记（否则"标记不在"这条判据什么都没判）。
+        control = self.slow_mark + ".control"
+        response = self.port.ask_json(self.slow_request(control))
+        self.assertFalse(response["refused"], "the control request was refused: %s" % response.get("refusal"))
+        self.assertTrue(os.path.exists(control), "the control run left no mark: %s" % control)
+
+    def test_a_slow_client_that_gets_a_socket_error_is_red(self):
+        #   反证：把那一刻的读数换成今天那一档（客户端拿到裸 socket 错误、字节被那次关闭冲掉）⇒ 必须红。
+        aborted = ConnectionAbortedError(10053, "an established connection was aborted by the software in "
+                                                "your host machine")
+        problems = timeout_refusal_problems(b"", aborted)
+        self.assertTrue(problems, "a client that got a bare socket error was accepted as one that got the "
+                                  "named refusal => this criterion spins on nothing")
+
+    def test_a_timeout_refusal_that_says_nothing_about_delivery_is_red(self):
+        #   反证：那句老话（没有"这条限额管的是送达、不是答案能跑多久"那一层）必须红。
+        #   控制组：同一份读数、只把那一层补上 ⇒ 必须绿（红的正是那一层，不是别的什么）。
+        def body_for(sentence):
+            return json.dumps({"refused": True, "exit_code": 2, "refusal": sentence}).encode("utf-8") + b"\x00"
+        old = ("control_port: refusing: the client had not delivered a whole request within 1000 ms "
+               "(max_request_bytes=1048576 client_timeout_ms=1000 send_timeout_ms=10000); the connection "
+               "was dropped and nothing was done")
+        new = ("control_port: refusing: the client had not delivered a whole request within 1000 ms "
+               "(max_request_bytes=1048576 client_timeout_ms=1000 send_timeout_ms=10000); that limit is "
+               "about delivering the request, not about how long the answer may run; the connection was "
+               "dropped and nothing was done")
+        self.assertEqual(timeout_refusal_problems(body_for(new), None), [],
+                         "the control group does not pass => this red proof spins on something else")
+        self.assertTrue(timeout_refusal_problems(body_for(old), None),
+                        "the old sentence passes the wording criterion => it spins on nothing")
 
     def test_a_client_that_never_reads_loses_the_connection_by_name(self):
         #   客户端把接收缓冲压到最小，然后要一份大得多的响应：发送超时到了就该**放弃并关掉**，
