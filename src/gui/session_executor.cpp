@@ -39,20 +39,6 @@ bool makes_the_session(const std::string& command)
            command == "open_project";
 }
 
-std::vector<std::string> split_names(const char* csv)
-{
-    std::vector<std::string> out;
-    if (csv == nullptr) return out;
-    std::string text = csv;
-    while (!text.empty()) {
-        const std::size_t comma = text.find(',');
-        out.push_back(text.substr(0, comma));
-        if (comma == std::string::npos) break;
-        text = text.substr(comma + 1);
-    }
-    return out;
-}
-
 const mmdm::SessionCommandDecl* find_command(const std::string& command)
 {
     for (const mmdm::SessionCommandDecl& decl : mmdm::session_command_decls()) {
@@ -79,7 +65,11 @@ Collected collect(const std::string& command, const std::vector<std::string>& po
         out.problem = "session." + command + ": no session command has that name; nothing was done";
         return out;
     }
-    const std::vector<std::string> names = split_names(decl->params);
+    //   参数名从声明表里那几格**逐个**取（每格一个参数：名字 / 说明 / 闭集取值）：关键字参数
+    //   匹配的就是这里这些名字，所以「模块上写着收哪几个」与「这里读哪几个」是同一份。
+    std::vector<std::string> names;
+    names.reserve(decl->params.size());
+    for (const mmdm::SessionParamDecl& param : decl->params) names.push_back(param.name);
     out.values.assign(names.size(), std::string());
     std::vector<bool> filled(names.size(), false);
     for (const auto& pair : named) {

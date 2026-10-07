@@ -16,11 +16,17 @@ namespace mmdm {
 //     "python_module": { "name",
 //                        "entries": [ {"name", "needs_context", "summary"} ],
 //                        "refusals": [ {"exception", "base_class", "status", "exit_code"} ] },
-//     "session": [ { "name", "params": ["<parameter name>" ...], "summary" } ],
+//     "session": [ { "name",
+//                    "params": [ {"name", "required", "takes_value", "help", "values"} ],
+//                    "summary" } ],
 //     "operators": [ { "name", "summary", "visible", "requires_context",
 //                      "context_requirements": ["window"|"session"|"ik_constraint_graph"],
 //                      "writes_edit_data",
-//                      "params": [ {"name", "required", "takes_value", "help"} ] } ]
+//                      "params": [ {"name", "required", "takes_value", "help", "values"} ] } ]
+//
+//   ★ 两张表的 params **同一个形状**（api_json.cpp 里就是同一段渲染）：每个参数一个对象，带一句
+//   help；values 是**合法取值**（空数组 = 这个参数不是闭集）。会话命令那张闭集的那一格是
+//   edit_pose 的 component —— 那七个名字来自 eval/pose_components.h 那一份唯一声明，不是这里抄的。
 //   }
 //
 // ★ 三条稳定性约定（判据按它们钉住，所以改这里之前先想清楚）★

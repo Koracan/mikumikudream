@@ -4,6 +4,7 @@
 #include "gui/app_session.h"
 
 #include "core/file_ops.h"
+#include "eval/pose_components.h"   // 那七个分量名 -> 字段按槽位取（唯一那一份声明）
 #include "gui/file_dialogs.h"
 #include "gui/i18n.h"
 #include "io/json_writer.h"
@@ -455,7 +456,7 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
     if (head == "pose") {
         const std::size_t second = tail.find(':');
         if (second == std::string::npos) {
-            return fail("pose wants two parts: pose:<component>:<value> (the components are listed by pose_components() in gui/gizmo_session.h,"
+            return fail("pose wants two parts: pose:<component>:<value> (the components are listed by pose_component_decls() in eval/pose_components.h,"
                         " got " + quote(tail) + ")");
         }
         const std::string component = tail.substr(0, second);
@@ -2815,17 +2816,15 @@ AppPose AppSession::selected_pose() { return read_pose(); }
 
 std::vector<std::pair<std::string, double>> AppPose::components() const {
     std::vector<std::pair<std::string, double>> out;
-    for (const PoseComponent &component : pose_components()) {
-        const std::string name = component.name;
-        double value = 0.0;
-        if (name == "px") value = tx;
-        else if (name == "py") value = ty;
-        else if (name == "pz") value = tz;
-        else if (name == "rx") value = rx;
-        else if (name == "ry") value = ry;
-        else if (name == "rz") value = rz;
-        else if (name == "rw") value = rw;
-        out.push_back({name, value});
+    //   名字 -> 字段**按槽位取**：名字只用来问出槽位（唯一那一份表在 eval/pose_components.h），
+    //   前 pose_translation_component_count() 个槽位是平移、其余是四元数分量 —— 于是这里不再抄
+    //   第二份名字清单（"px" 到 "rw" 那串 if/else 就是漂的种子：表里改一个名字它不会跟着动）。
+    const int translation_slots = pose_translation_component_count();
+    for (std::size_t slot = 0; slot < pose_component_decls().size(); ++slot) {
+        const PoseComponentDecl &component = pose_component_decls()[slot];
+        const int index = static_cast<int>(slot) - (component.rotation ? translation_slots : 0);
+        const double value = component.rotation ? (&rx)[index] : (&tx)[index];
+        out.push_back({component.name, value});
     }
     return out;
 }

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "core/app_paths.h"
+#include "eval/pose_components.h"   // 七个姿态分量名（唯一一份）：edit_pose 的 component 那一格就是它
 #include "operators/registry.h"
 #include "runtime/runtime_home.h"
 
@@ -501,29 +502,53 @@ const std::vector<SessionCommandDecl>& session_command_decls()
     //   name = Python 那一侧的属性名；command = 会话命令稳定名（与窗口 op / AppOutcome::command
     //   同一族）；doc = 一句英文接口文本。方法表由这张表**生成** ⇒ 「模块里真的有这些」与
     //   「声明说有这些」只有一个答案。
+    //
+    //   每个参数那一格的三样：名字 / 一句说明 / 闭集的合法取值（空 = 不是闭集）。收参数的那几条，
+    //   doc 里写出的签名必须与这里的参数名**逐字对上**（判据钉着这件事：声明说收 path，摘要里就
+    //   不许出现别的名字）。
+    //
+    //   edit_pose 的 component 是**闭集**，合法取值就是那七个姿态分量名 —— 名字唯一那一份住在
+    //   eval/pose_components.h（cli 与 gui 两边都 include 它），这里只是把那一份拼成声明里的那一格
+    //   ⇒ 「声明里的合法取值」与「界面上的拒绝文本」读的是同一个符号，不是两处各写一遍。
+    static const std::string pose_components = pose_component_names_text(",");
     static const std::vector<SessionCommandDecl> table = {
-        {"state", "state", "", "the live state of this session, read now (not a cached copy)"},
-        {"log", "log", "", "the session command log so far, one line per command"},
-        {"new_project", "new_project", "", "clear the session, the undo stack and the selection"},
-        {"open_model", "open_model", "path", "open a PMX as the session model: open_model(path)"},
-        {"open_motion", "open_motion", "path", "load a VMD into the session: open_motion(path)"},
-        {"open_project", "open_project", "path", "open a project file as the session: open_project(path)"},
-        {"save_project", "save_project", "path", "write the session to a project file: save_project(path)"},
-        {"export_baked_vmd", "export_baked_vmd", "path",
+        {"state", "state", {}, "the live state of this session, read now (not a cached copy)"},
+        {"log", "log", {}, "the session command log so far, one line per command"},
+        {"new_project", "new_project", {}, "clear the session, the undo stack and the selection"},
+        {"open_model", "open_model", {{"path", "the PMX file to open as the session model", ""}},
+         "open a PMX as the session model: open_model(path)"},
+        {"open_motion", "open_motion", {{"path", "the VMD file to load into the session", ""}},
+         "load a VMD into the session: open_motion(path)"},
+        {"open_project", "open_project", {{"path", "the project file to open as the session", ""}},
+         "open a project file as the session: open_project(path)"},
+        {"save_project", "save_project", {{"path", "where to write the project file", ""}},
+         "write the session to a project file: save_project(path)"},
+        {"export_baked_vmd", "export_baked_vmd", {{"path", "where to write the baked VMD", ""}},
          "bake the session motion and write it as a VMD: export_baked_vmd(path)"},
-        {"dump_bones", "dump_bones", "path", "write this session bones as JSONL: dump_bones(path)"},
-        {"set_frame", "set_frame", "frame", "scrub the session to a frame: set_frame(frame)"},
-        {"select_bone", "select_bone", "index", "select a bone by index: select_bone(index)"},
-        {"select_model", "select_model", "", "select the model itself (no bone)"},
-        {"edit_pose", "edit_pose", "component,value",
+        {"dump_bones", "dump_bones", {{"path", "where to write the JSONL of this session's bones", ""}},
+         "write this session bones as JSONL: dump_bones(path)"},
+        {"set_frame", "set_frame", {{"frame", "the frame to scrub to, as a whole number", ""}},
+         "scrub the session to a frame: set_frame(frame)"},
+        {"select_bone", "select_bone", {
+             {"index", "the bone index to select, as a whole number (0 is the first bone in the model)", ""},
+         },
+         "select a bone by index: select_bone(index)"},
+        {"select_model", "select_model", {}, "select the model itself (no bone)"},
+        {"edit_pose", "edit_pose", {
+             {"component", "which pose component of the selected bone to set", pose_components.c_str()},
+             {"value", "the new value of that component, as a decimal number", ""},
+         },
          "set one pose component of the selected bone: edit_pose(component, value)"},
-        {"keypose", "keypose", "bone,frame",
-         "write the pose at a frame as a key: keypose(bone_name_or_None, frame)"},
-        {"undo", "undo", "", "undo one step of the session undo stack"},
-        {"redo", "redo", "", "redo one step of the session undo stack"},
-        {"window", "window", "",
+        {"keypose", "keypose", {
+             {"bone", "the bone name to write the key on, or None for the bone selected in the session", ""},
+             {"frame", "the frame to write the key at, as a whole number", ""},
+         },
+         "write the pose at a frame as a key: keypose(bone, frame)"},
+        {"undo", "undo", {}, "undo one step of the session undo stack"},
+        {"redo", "redo", {}, "redo one step of the session undo stack"},
+        {"window", "window", {},
          "what the window in front of this session shows; refused by name when there is none"},
-        {"screenshot", "screenshot", "path",
+        {"screenshot", "screenshot", {{"path", "where to write the PNG of the whole window", ""}},
          "write the whole window in front of this session as a PNG: screenshot(path)"},
     };
     return table;

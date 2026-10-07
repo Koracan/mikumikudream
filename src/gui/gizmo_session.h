@@ -16,12 +16,9 @@ namespace gui {
 
 constexpr const char *kGizmoSchema = "mmdm_gui.gizmo.dump/1";
 
-struct PoseComponent {
-    const char *name;      // "px" / "py" / "pz" / "rx" / "ry" / "rz" / "rw"
-    const char *what;      // 人话（面板的标签与报错文本都用它）
-    bool rotation;         // false = 平移分量；true = 旋转四元数的分量
-};
-const std::vector<PoseComponent> &pose_components();
+//   七个姿态分量名**不在这里**：唯一那一份住在 eval/pose_components.h 的 pose_component_decls()
+//   （Qt 无关层，cli 与 gui 两边都 include 它）。名单住在 gui 里的时候 cli 读不到 ⇒ 会话命令的
+//   声明只能自己抄一份名字，声明与界面就一定会漂。
 
 struct GizmoPoseFields {
     bool ok = false;
@@ -36,7 +33,7 @@ struct GizmoPoseFields {
 struct GizmoPoseEditRequest {
     int frame = 0;
     std::string bone_name;    // 必填（算子按**名字**找骨；与 VMD 的名字段同一把尺子）
-    std::string component;    // 见 pose_components()
+    std::string component;    // 见 eval/pose_components.h 的 pose_component_decls()
     double value = 0.0;       // 那个分量的新值（**原样**交给算子：不归一化、不夹取）
 };
 

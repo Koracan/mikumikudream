@@ -1,5 +1,6 @@
 #include "gui/properties_panel.h"
 
+#include "eval/pose_components.h"   // 那七个分量名：面板的字段名取自那一份唯一声明
 #include "gui/app_session.h"    // 命令面（edit_pose）+ 会话状态（state_text / selected_pose）
 #include "gui/i18n.h"
 
@@ -62,7 +63,7 @@ PropertiesPanel::PropertiesPanel(QWidget *body) : body_(body) {
 PropertiesPanel::~PropertiesPanel() = default;
 
 void PropertiesPanel::build_fields(QWidget *body) {
-    for (const PoseComponent &component : pose_components()) {
+    for (const PoseComponentDecl &component : pose_component_decls()) {
         QLabel *label = new QLabel(i18n::tr(std::string("prop.component.") + component.name), body);
         label->setObjectName(QString::fromUtf8(("mmdm_prop_label_" + std::string(component.name)).c_str()));
         label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);   // 同上：宽度不由文案定
@@ -136,7 +137,7 @@ void PropertiesPanel::refresh(AppSession &session) {
     shown_bone_ = pose.ok ? pose.bone : -1;
     shown_bone_name_ = pose.ok ? pose.bone_name : std::string();
     shown_frame_ = pose.frame;
-    for (const PoseComponent &component : pose_components()) {
+    for (const PoseComponentDecl &component : pose_component_decls()) {
         const auto it = fields_.find(component.name);
         if (it == fields_.end() || it->second == nullptr) continue;
         it->second->setEnabled(pose.ok);
@@ -154,7 +155,7 @@ void PropertiesPanel::refresh(AppSession &session) {
             it->second->setValue(value.second);
         }
     } else {
-        for (const PoseComponent &component : pose_components()) {
+        for (const PoseComponentDecl &component : pose_component_decls()) {
             const auto it = fields_.find(component.name);
             if (it != fields_.end() && it->second != nullptr) it->second->setValue(0.0);
         }
@@ -177,7 +178,7 @@ PropertiesPanel::LiveFields PropertiesPanel::live_fields() const {
     live.bone = shown_bone_;
     live.bone_name = shown_bone_name_;
     live.frame = shown_frame_;
-    for (const PoseComponent &component : pose_components()) {
+    for (const PoseComponentDecl &component : pose_component_decls()) {
         const auto it = fields_.find(component.name);
         const double value = (it == fields_.end() || it->second == nullptr) ? 0.0 : it->second->value();
         live.values.push_back({component.name, value});

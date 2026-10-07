@@ -258,6 +258,61 @@ def actions(proc):
 
 FIXTURE = ["open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION]
 
+#: 声明那一侧的名字从哪儿读：那个**非 Qt** 的二进制自己的机器可读出口（判据不抄一份名字）。
+CLI_EXE = os.path.join(ROOT, "build", "mmdm.exe")
+#: 拒绝文本里"只有这几个"那一段：拿一个不认识的名字调一次，读它印回来的那一句（**按行为**拿读数）。
+REFUSAL_NAMES = re.compile(r"\(only (?P<names>[^)]*)\)")
+#: 拿哪个名字去撞那面墙（它必须**不是**那几个分量名里的任何一个：撞得上，判据就变成空转）。
+UNKNOWN_COMPONENT = "zz"
+
+
+def declared_pose_component_values():
+    """edit_pose 的 component 声明的那几个**合法取值**（从 --api-json 读）。-> (名单, 点名的失败)"""
+    proc = subprocess.run([CLI_EXE, "--api-json"], capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", timeout=300, cwd=ROOT)
+    if proc.returncode != 0:
+        return None, "mmdm --api-json went red (rc=%s): %s" % (proc.returncode, text_of(proc)[:300])
+    payload = json.loads(proc.stdout)
+    for entry in (payload.get("session") or []):
+        if entry.get("name") != "edit_pose":
+            continue
+        for param in (entry.get("params") or []):
+            if param.get("name") == "component":
+                return [str(value) for value in (param.get("values") or [])], ""
+    return None, "the exit does not declare edit_pose's component parameter at all"
+
+
+def refusal_component_names(message):
+    """拒绝文本列出的那些名字；那一句里没有"(only ...)"就是 None（判据据此点名它读不到）。"""
+    match = REFUSAL_NAMES.search(str(message))
+    if match is None:
+        return None
+    return [part.strip() for part in match.group("names").split("/") if part.strip()]
+
+
+def three_way_problems(declared, refused, panel):
+    """三份读数必须是**同一个集合**（名字双向、不含重复）：声明里的合法取值 / 拒绝文本列出的 /
+    属性面板上那七个**活**字段名。每一条都说清是哪一份读数里的哪个名字在另一份里没有。"""
+    readings = (("the legal values the declaration carries", declared),
+                ("the names the refusal line lists", refused),
+                ("the live fields on the properties panel", panel))
+    problems = []
+    for label, reading in readings:
+        if not reading:
+            problems.append("pose-components: %s is an empty reading, so this comparison would spin on"
+                            " nothing" % label)
+        elif len(set(reading)) != len(reading):
+            problems.append("pose-components: %s lists a name twice: %r" % (label, reading))
+    if problems:
+        return problems
+    base_label, base = readings[0]
+    for label, reading in readings[1:]:
+        for name in sorted(set(base) - set(reading)):
+            problems.append("pose-components: %s has %s and %s does not" % (base_label, name, label))
+        for name in sorted(set(reading) - set(base)):
+            problems.append("pose-components: %s has %s and %s does not" % (label, name, base_label))
+    return problems
+
 
 class ProbeCase(unittest.TestCase):
     _before_digest = None
@@ -671,6 +726,82 @@ class KeyposeTest(ProbeCase):
         self.assert_op_invariant(proc, 3, ok=False, status="refused",
                                  words=("frame %d is not in" % (FIXTURE_END + 1),),
                                  selection=BONE_PIVOT, pose_ok=True, stack=(0, 0))
+
+
+class TheDeclaredPoseComponentsTest(ProbeCase):
+    """★ 三份读数必须是同一个集合 ★ 声明里的合法取值 == 拒绝文本列出的名字（**按行为**拿）== 面板上
+    那七个活字段名。
+
+    为什么这一条要有：七个分量名此前住在 gui 里（cli 读不到），于是"声明说收哪些值"与"界面上印
+    哪些名字"是两份手抄的文本，谁也管不着谁。现在它们读同一份（eval/pose_components.h 的
+    pose_component_decls()），这条判据就是那件事的**证词**：三份读数里任意两份差一个名字就红。
+
+    这一趟**不再起一次窗口**：那条"拿一个不认识的名字调一次"的命令行与本文件 PropertiesPanelTest
+    里那条逐字相同（同一个 op 串），launch() 的账按逐字相同的命令行共用一次启动 —— 面板那七个
+    字段名与那一句拒绝文本因此都来自**同一个**窗口进程（预算表里那笔 22 不变；万一那条命令行将来
+    被改掉，这里会真的多起一次窗口，于是模块自己的冷启预算立刻点名它，不会静默）。
+    """
+
+    OPS = FIXTURE + ["select:%d" % BONE_PIVOT, "pose:%s:1" % UNKNOWN_COMPONENT]
+
+    @classmethod
+    def setUpClass(cls):
+        cls.proc = run_probe(*cls.OPS)
+        cls.blob = text_of(cls.proc)
+        cls.steps = steps(cls.proc)
+        cls.panel = panel_lines(cls.proc).get(2)
+        cls.declared, cls.declared_problem = declared_pose_component_values()
+        cls.refused = (refusal_component_names(cls.steps[3]["message"])
+                       if 3 in cls.steps else None)
+        cls.panel_names = sorted(field_map(cls.panel["live"])) if cls.panel else []
+
+    def test_the_unknown_name_really_was_refused_by_that_line(self):
+        """控制组：那一次调用真的被拒了，而且拒的就是"这个名字不认识"。"""
+        self.assertIsNotNone(self.steps.get(3), "the probe printed no [STEP] line for the unknown component:\n%s" % self.blob)
+        self.assertEqual(self.steps[3]["ok"], "0", self.steps[3]["raw"])
+        self.assertEqual(self.steps[3]["status"], "refused", self.steps[3]["raw"])
+        self.assertIn(UNKNOWN_COMPONENT, self.steps[3]["message"], self.steps[3]["raw"])
+        self.assertIsNotNone(self.refused, "the refusal line does not list the names it takes:\n%s"
+                             % self.steps[3]["raw"])
+
+    def test_the_three_readings_are_not_empty(self):
+        """控制组：三份读数都读到了东西 —— 否则下面那条会变成空转。"""
+        self.assertEqual(self.declared_problem, "", self.declared_problem)
+        self.assertTrue(self.declared, "the declaration carries no legal value for edit_pose's component")
+        self.assertTrue(self.refused, "the refusal line lists no component name at all")
+        self.assertEqual(len(self.panel_names), 7,
+                         "the properties panel does not show seven live fields: %r" % (self.panel_names,))
+
+    def test_the_declaration_the_refusal_and_the_panel_are_one_and_the_same_set(self):
+        """★ 本票第 4 条 ★ 三份读数同名同数（顺序不管：目录里的键序不是表序）。"""
+        problems = three_way_problems(self.declared, self.refused, self.panel_names)
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_changing_one_declared_value_turns_it_red_and_names_it(self):
+        """★ 反证（声明那一侧）★ 合法取值里换掉一个名字、界面不动 ⇒ 红并点名那个名字。"""
+        injected = list(self.declared)
+        injected[0] = "qq"
+        problems = three_way_problems(injected, self.refused, self.panel_names)
+        self.assertTrue(problems, "the declaration and the window now disagree about one name and the"
+                                  " criterion is still green")
+        joined = "\n".join(problems)
+        self.assertIn("qq", joined)
+        self.assertIn(self.declared[0], joined, "when it goes red it has to name the missing one:\n%s" % joined)
+
+    def test_the_refusal_falling_behind_the_declaration_turns_it_red(self):
+        """★ 反证（界面那一侧）★ 拒绝文本还是上一次那一串名字 ⇒ 红并点名多的/少的名字。
+
+        "改了声明没界面跟着改"就是这条读数差——那一句话本来是**行为**（拿一个不认识的名字调一次），
+        所以这里注入在那份读数上，而不是在源码里（判据不许改源码再重建那个 exe）。
+        """
+        falling_behind = [name for name in self.refused if name != self.declared[-1]]
+        self.assertNotEqual(falling_behind, self.refused, "this injection changed nothing")
+        problems = three_way_problems(self.declared, falling_behind, self.panel_names)
+        self.assertTrue(problems, "the refusal line lost a name the declaration still carries and the"
+                                  " criterion is still green")
+        joined = "\n".join(problems)
+        self.assertIn(self.declared[-1], joined,
+                      "when it goes red it has to name the one that fell behind:\n%s" % joined)
 
 
 class ContractTest(ProbeCase):

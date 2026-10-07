@@ -45,8 +45,21 @@ API_DOC_REFUSAL_RULE = "|---|---|---|"
 API_DOC_SESSION_HEADING = "## Session commands"
 API_DOC_SESSION_HEADER = "| command | parameters | what it does |"
 API_DOC_SESSION_RULE = "|---|---|---|"
-#: 不收参数的那一格写什么：判据按**这一个词**把它读回空列表（换一个词，两边就读不懂了）。
+#: 不收参数的那一格写什么：判据按**这一个词**把它读成"不收参数"（换一个词，两边就读不懂了）。
 API_DOC_NO_PARAMS = "(none)"
+#: 那一节里的**第二张表**：逐参数（每个参数一行：它什么意思、闭集接受哪几个值）。它为什么单独一张：
+#: 命令那一张的参数格按名字列（包内那份索引就是按它数参数个数的），说明与合法取值放这里 —— 一列
+#: 一个意思，判据按**列**读回来，不需要去猜一行文本里哪一段是名字。
+API_DOC_SESSION_PARAM_HEADER = "| command | parameter | what it means | values it takes |"
+API_DOC_SESSION_PARAM_RULE = "|---|---|---|---|"
+#: 开放取值（不是闭集）那一格写什么：判据按**这一个词**把它读回"没有闭集"。
+API_DOC_OPEN_VALUES = "(any value)"
+#: 第二张表之前那几句（写死的文本，与渲染同一个文件）。
+API_DOC_SESSION_PARAM_LEAD = (
+    "Every parameter of every session command, one row each. They are all required and take a value",
+    "(the session commands take positional arguments); the last column is the closed set of values the",
+    "parameter accepts, or %s when it accepts any value." % API_DOC_OPEN_VALUES,
+)
 
 
 def _cell(text):
@@ -151,9 +164,23 @@ def api_doc_lines(payload):
     out.append("refused by name, and a refusal means nothing was done.")
     out.append("")
     out += _table(API_DOC_SESSION_HEADER, API_DOC_SESSION_RULE,
-                  [(entry.get("name", ""), _param_cell(entry.get("params")),
+                  [(entry.get("name", ""), session_param_cell(entry.get("params")),
                     entry.get("summary", ""))
                    for entry in session_commands(payload)])
+    param_rows = []
+    for entry in session_commands(payload):
+        for param in (entry.get("params") or []):
+            if not isinstance(param, dict):
+                continue
+            values = [str(value) for value in (param.get("values") or [])]
+            param_rows.append((entry.get("name", ""), param.get("name", ""),
+                               param.get("help", ""),
+                               ", ".join(values) if values else API_DOC_OPEN_VALUES))
+    if param_rows:
+        out.append("")
+        out += list(API_DOC_SESSION_PARAM_LEAD)
+        out.append("")
+        out += _table(API_DOC_SESSION_PARAM_HEADER, API_DOC_SESSION_PARAM_RULE, param_rows)
     out.append("")
     out.append(API_DOC_OPERATORS_HEADING)
     out.append("")
@@ -194,7 +221,7 @@ def api_doc_text(payload):
 TABLE_HEADERS = (API_DOC_PARAM_HEADER, API_DOC_PARAM_RULE, API_DOC_MODULE_HEADER,
                  API_DOC_MODULE_RULE, API_DOC_CODE_HEADER, API_DOC_CODE_RULE,
                  API_DOC_REFUSAL_HEADER, API_DOC_REFUSAL_RULE, API_DOC_SESSION_HEADER,
-                 API_DOC_SESSION_RULE)
+                 API_DOC_SESSION_RULE, API_DOC_SESSION_PARAM_HEADER, API_DOC_SESSION_PARAM_RULE)
 
 
 def _split_row(line):
@@ -245,33 +272,85 @@ def _table_after(text, heading):
     return rows
 
 
-def _param_cell(params):
-    """参数那一格：按声明顺序列出名字；不收参数就写 API_DOC_NO_PARAMS（判据按它读回来）。"""
-    names = [str(param) for param in (params or [])]
+def _fold_line(text):
+    """一句话折成一行（与 _cell 对换行的处理**同一条规则**）：摘要那一格才能与出口那一句逐字比。"""
+    return (str(text).replace(chr(13) + chr(10), " ").replace(chr(10), " ")
+            .replace(chr(13), " "))
+
+
+def session_param_cell(params):
+    """命令那一张表的参数格：按声明顺序列出**名字**（逗号分隔）；不收参数写 API_DOC_NO_PARAMS。
+
+    说明与合法取值**不挤在这一格**里：它们在那张逐参数表里（一行一个参数，一列一个意思）。这一格
+    的读法（api_doc_session_commands）因此与既有消费者（包内那份索引按它数参数个数）逐字相同。
+    """
+    names = []
+    for param in (params or []):
+        names.append(str(param.get("name", "")) if isinstance(param, dict) else str(param))
     return ", ".join(names) if names else API_DOC_NO_PARAMS
 
 
-def _param_names(cell):
-    """参数那一格 -> 名字列表（渲染与判据读的是这一对函数，所以两处不会各自长成一套）。"""
+def session_param_names(cell):
+    """命令表那一格 -> 参数名列表（渲染与判据读的是这一对函数，两处不会各自长成一套）。"""
     text = str(cell).strip()
     return [] if text == API_DOC_NO_PARAMS else [part.strip() for part in text.split(",")]
 
 
-def api_doc_session_commands(text):
-    """文档里那一节会话命令 -> {名字: [参数名]}；那一节不在 -> None（判据按 None 报"缺一节"）。"""
+def _table_rows_after_header(text, header):
+    """某一张表的数据行（从它表头那一行往下读到**第一行不是表格行**为止）-> 列表；表头不在 -> None。
+
+    为什么按表头读、不按标题读：会话那一节里有**两张**表（命令一张、逐参数一张），按标题读到下一个
+    标题之前会把参数行当成命令行。表头那一行是渲染与判据共用的常量。
+    """
     lines = text.splitlines()
-    try:
-        start = lines.index(API_DOC_SESSION_HEADING)
-    except ValueError:
+    if header not in lines:
+        return None
+    rows = []
+    for line in lines[lines.index(header) + 1:]:
+        stripped = line.strip()
+        if stripped.startswith("|"):
+            rows.extend(_rows_of([line]))
+            continue
+        if rows:
+            break
+    return rows
+
+
+def api_doc_session_rows(text):
+    """那一节命令表 -> {名字: {"params": [参数名], "summary": 那一句}}；那一节不在 -> None。"""
+    if API_DOC_SESSION_HEADING not in text:
+        return None
+    rows = _table_rows_after_header(text, API_DOC_SESSION_HEADER)
+    if rows is None:
         return None
     found = {}
-    for line in lines[start + 1:]:
-        if line.startswith("## "):
-            break
-        for cells in _rows_of([line]):
-            if len(cells) < 2:
-                continue
-            found[cells[0]] = _param_names(cells[1])
+    for cells in rows:
+        if len(cells) < 2:
+            continue
+        found[cells[0]] = {"params": session_param_names(cells[1]),
+                           "summary": cells[2] if len(cells) > 2 else ""}
+    return found
+
+
+def api_doc_session_commands(text):
+    """文档里那一节会话命令 -> {名字: [参数名]}；那一节不在 -> None（判据按 None 报"缺一节"）。"""
+    rows = api_doc_session_rows(text)
+    return None if rows is None else {name: row["params"] for name, row in rows.items()}
+
+
+def api_doc_session_params(text):
+    """那一节逐参数表 -> {命令: {参数: (说明, [合法取值])}}；那张表不在 -> {}。
+
+    这是**判据那一侧**的读法，与 api_doc_lines() 里那一张表的写法共用上面那组常量：合法取值那一列
+    写 API_DOC_OPEN_VALUES = 没有闭集（读回来是空列表）。
+    """
+    found = {}
+    for cells in (_table_rows_after_header(text, API_DOC_SESSION_PARAM_HEADER) or []):
+        if len(cells) < 4:
+            continue
+        values = ([] if cells[3] == API_DOC_OPEN_VALUES
+                  else [part.strip() for part in cells[3].split(",") if part.strip()])
+        found.setdefault(cells[0], {})[cells[1]] = (cells[2], values)
     return found
 
 
@@ -421,18 +500,39 @@ def _operator_problems(payload, text):
     return problems
 
 
-def _session_problems(payload, text):
-    """出口里那一块会话命令 == 文档那一节（名字与参数**双向**）。"""
+def _param_detail(entry):
+    """出口里一条会话命令的参数 **->** {名字: (说明, [合法取值])}（名字顺序由列表本身给定）。"""
+    detail = {}
+    for param in (entry.get("params") or []):
+        if not isinstance(param, dict):
+            continue
+        detail[str(param.get("name", ""))] = (str(param.get("help", "")),
+                                              [str(value) for value in (param.get("values") or [])])
+    return detail
+
+
+def session_section_problems(payload, text):
+    """出口里那一块会话命令 == 文档那一节：名字双向，每条那一行的参数名与摘要逐字，逐参数再双向。
+
+    参数那一层判三样：名字集合（命令表那一格）、**说明**与**合法取值**（逐参数表那两列）。于是
+    "改了出口没重渲文档"与"只改了文档里的说明 / 合法取值"两个方向都红，并点名那一条命令与那一个参数。
+    """
     wanted = {}
     for entry in session_commands(payload):
-        wanted[str(entry.get("name", ""))] = [str(param) for param in (entry.get("params") or [])]
+        wanted[str(entry.get("name", ""))] = {
+            "params": [str(param.get("name", "")) if isinstance(param, dict) else str(param)
+                       for param in (entry.get("params") or [])],
+            "summary": _fold_line(entry.get("summary", "")),
+            "detail": _param_detail(entry),
+        }
     if not wanted:
         return ["session-block: the exit reports no session command at all, so the document can only"
                  " list nothing"]
-    found = api_doc_session_commands(text)
+    found = api_doc_session_rows(text)
     if found is None:
         return ["session-section: the document has no %r section (the exit reports %d session commands)"
                  % (API_DOC_SESSION_HEADING, len(wanted))]
+    found_detail = api_doc_session_params(text)
     problems = []
     for name in sorted(set(wanted) - set(found)):
         problems.append("session-command-missing: the document does not document the session command %s,"
@@ -441,9 +541,26 @@ def _session_problems(payload, text):
         problems.append("session-command-extra: the document documents the session command %s, which the"
                          " exit does not report" % name)
     for name in sorted(set(wanted) & set(found)):
-        if found[name] != wanted[name]:
+        if found[name]["params"] != wanted[name]["params"]:
             problems.append("session-command-params: %s is documented as taking %r, the exit declares %r"
-                             % (name, found[name], wanted[name]))
+                             % (name, found[name]["params"], wanted[name]["params"]))
+        if found[name]["summary"] != wanted[name]["summary"]:
+            problems.append("session-command-summary: %s is documented as %r, the exit says %r"
+                             % (name, found[name]["summary"], wanted[name]["summary"]))
+        want_detail = wanted[name]["detail"]
+        have_detail = found_detail.get(name, {})
+        for param in sorted(set(want_detail) - set(have_detail)):
+            problems.append("session-command-parameter-missing: %s does not document the parameter %s of the"
+                             " session command %s (its what-it-means and the values it takes), expected one"
+                             " row in %r" % (name, param, name, API_DOC_SESSION_PARAM_HEADER))
+        for param in sorted(set(have_detail) - set(want_detail)):
+            problems.append("session-command-parameter-extra: the document documents the parameter %s of the"
+                             " session command %s, which the exit does not declare" % (param, name))
+        for param in sorted(set(want_detail) & set(have_detail)):
+            if have_detail[param] != want_detail[param]:
+                problems.append("session-command-parameter: %s %s is documented as (what it means, values)"
+                                 " = %r, the exit declares %r"
+                                 % (name, param, have_detail[param], want_detail[param]))
     return problems
 
 
@@ -455,7 +572,7 @@ def api_doc_problems(payload, text):
     """
     problems = _version_problems(payload, text)
     problems += _module_problems(payload, text)
-    problems += _session_problems(payload, text)
+    problems += session_section_problems(payload, text)
     problems += _operator_problems(payload, text)
     return problems
 

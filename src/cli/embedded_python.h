@@ -108,14 +108,25 @@ void clear_session_binding();
 std::string no_session_refusal(const std::string& what);
 std::string no_window_refusal(const std::string& what);
 
-// mmdm.session 上那些方法的**唯一**声明：Python 那一侧的名字、会话命令稳定名、文档句。
-// 方法表由这张表**生成**（PyInit_mmdm 里那一段），所以「模块里真的有这些」与「声明说这些」
-// 不可能漂成两份。
+// mmdm.session 上那些方法的**唯一**声明：Python 那一侧的名字、会话命令稳定名、每条命令收哪几个
+// 参数（每个参数一句说明，闭集带合法取值）、文档句。方法表由这张表**生成**（PyInit_mmdm 里那一段），
+// 所以「模块里真的有这些」与「声明说这些」不可能漂成两份。
+//
+//   参数那一层为什么要带说明与合法取值：mmdm --api-json 把这张表渲染成机器可读的那一块，算子那张
+//   表每个参数是一个对象（名字 / 必填 / 收不收值 / 说明），而只报参数**名字**的那一张让消费者说不
+//   出 component 的七个合法取值、也说不出 value 是什么格式。两张表现在**同一个形状**（见
+//   src/cli/api_json.cpp 的 append_param_rows），闭集那一格带 values。
+struct SessionParamDecl {
+    const char* name;     // 参数名（关键字参数也按这个名字匹配：session_executor.cpp 按声明取）
+    const char* help;     // 一句英文说明：这个参数要什么、什么格式
+    const char* values;   // **闭集**的合法取值（逗号分隔，按顺序）；空 = 不是闭集
+};
+
 struct SessionCommandDecl {
     const char* name;      // mmdm.session.<这个>
     const char* command;   // 会话命令稳定名（与窗口 op / AppOutcome::command 同一族）
-    const char* params;    // 这一条收哪几个参数（逗号分隔，按顺序；空 = 不收参数）
-    const char* doc;       // 一句英文接口文本
+    std::vector<SessionParamDecl> params;   // 这一条收哪几个参数（按顺序）；空 = 不收参数
+    const char* doc;       // 一句英文接口文本；收参数的那几条在句子里写出签名 <command>(<参数名>, ...)
 };
 const std::vector<SessionCommandDecl>& session_command_decls();
 
