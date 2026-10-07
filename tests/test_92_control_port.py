@@ -682,6 +682,56 @@ class TheScriptRunsInlineAndByPathTest(unittest.TestCase):
         self.assertIn("no-such.py", response["refusal"],
                       "the refusal does not name what was missing: %s" % response["refusal"])
 
+    def test_the_port_captures_what_the_script_prints_and_restores_the_standard_output(self):
+        # 一次执行把标准输出换成「写穿 + 记账」的那一个：控制端口的这一格里读得到 print（票 08 的
+        # 第一格），而一次执行结束后 sys.stdout 必须还是原来那一个（下一段代码不许还挂在这一份上）。
+        marker = os.path.join(self.port.data, "stdout-restored.txt")
+        if os.path.isfile(marker):
+            os.remove(marker)
+        code = ("import sys, io\n"
+                "before, out = repr(sys.stdout), io.open(%r, %r, encoding=%r)\n"
+                "print(%r)\n"
+                "out.write(str(repr(sys.stdout) == before) + chr(10))\n"
+                "out.write(str(repr(type(sys.__stdout__).__name__).find(%r) < 0) + chr(10))\n"
+                "out.close()\n" % (marker, "w", "utf-8", "the-port-reads-what-the-script-printed",
+                                   "ScriptStdout"))
+        printed = "the-port-reads-what-the-script-printed"
+        response = self.port.ask_json({"op": "run_script", "script": code})
+        self.assertEqual(response["exit_code"], 0,
+                         "the port did not run that script: %s" % fold(response["refusal"] or response["text"]))
+        self.assertIn(printed, response["text"],
+                      "the port's text cell is empty of what the script printed: %r" % response["text"])
+        # ★ 写穿那一条：这一跑**真的**标准输出上也有它（判据读的是窗口进程自己写的那一行）。
+        self.assertIn(printed, "\n".join(self.port.lines),
+                      "the bytes print() wrote did not reach the real standard output of this window: %s"
+                      % fold("\n".join(self.port.lines)))
+        self.assertTrue(os.path.isfile(marker), "the script never reached its own marker file")
+        with open(marker, encoding="utf-8") as handle:
+            restored = handle.read()
+        self.assertIn("True", restored,
+                      "the standard output was not put back after that execution: %s" % restored)
+
+    def test_the_port_still_separates_a_crash_and_now_the_text_is_what_was_printed(self):
+        # 三格各管各的（一条规则，没有分支）：拒绝句在 refusal、印出来的东西在 text、崩溃的
+        # traceback 在 traceback。所以一次崩掉的运行里，text 只有「崩之前印的那些」。
+        printed = "printed-before-the-crash-on-the-port"
+        response = self.port.ask_json({"op": "run_script",
+                                       "script": "print(%r)\nraise ValueError(%r)\n"
+                                                 % (printed, "boom")})
+        self.assertEqual(response["exit_code"], 1,
+                         "a script that raised of its own accord is a judged-no run: %s"
+                         % fold(response["refusal"]))
+        self.assertFalse(response["refused"], "the script crashed, it was not refused: %s"
+                         % fold(response["refusal"]))
+        self.assertIn("ValueError", response["traceback"],
+                      "the traceback cell does not carry the crash: %s" % fold(response["traceback"]))
+        self.assertIn(printed, response["text"],
+                      "the text cell lost what the script printed before it crashed: %r" % response["text"])
+        self.assertNotIn("ValueError", response["text"],
+                         "the traceback is in the text cell although that cell is what was PRINTED: %r"
+                         % response["text"])
+
+
 
 # ================== 端口的 invoke：改了编辑数据就要进那一条撤销栈 ==================
 

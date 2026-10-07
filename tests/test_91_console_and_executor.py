@@ -346,6 +346,245 @@ class TheNamespacePersistsTest(unittest.TestCase):
         self.assertIn("NameError", row["message"],
                       "the error carries no traceback (the console wants an error with a traceback): %s" % fold(row["message"]))
 
+class TheScriptEntryPrintsIntoItsOwnTextTest(unittest.TestCase):
+    # 脚本入口那条路（`python --script <文件>`）与窗口里的控制台走**同一个**执行器，所以同一件事在
+    # 它身上也成立：脚本 print 出来的字节（a）照样进这一跑**真的** stdout（既有判据逐字钉着它），
+    # （b）同一份文本被入口印到 stdout 上（它印的就是 report.text 那一格），而崩溃的 traceback 走
+    # stderr（标准错误是另一格）。
+
+    PRINTS = ("first-line-the-script-printed", "second-line-the-script-printed")
+    CRASH = "a_name_the_script_never_defined"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.clean = script_path("prints-twice.py",
+                                "print(%r)\nprint(%r)\n" % cls.PRINTS)
+        cls.crashes = script_path("prints-then-crashes.py",
+                                  "print(%r)\n%s\n" % (cls.PRINTS[0], cls.CRASH))
+        cls.clean_run = run_gui(SCRIPT_ENTRY, "--script", cls.clean,
+                                "--model", MODEL, "--motion", MOTION)
+        cls.crash_run = run_gui(SCRIPT_ENTRY, "--script", cls.crashes,
+                                "--model", MODEL, "--motion", MOTION)
+
+    def test_the_printed_bytes_really_reach_this_process_standard_output(self):
+        # ★ 写穿那一条：读的是**父进程收到的字节**，不是结论里那一份。
+        self.assertEqual(self.clean_run.returncode, 0, text_of(self.clean_run))
+        for printed in self.PRINTS:
+            with self.subTest(printed=printed):
+                self.assertIn(printed, self.clean_run.stdout,
+                              "the script entry did not let print() reach the real standard output: %s"
+                              % text_of(self.clean_run))
+
+    def test_the_same_bytes_come_back_in_the_text_the_entry_prints(self):
+        # 入口把 report.text 原样印出来 ⇒ 「结论那一格 == 脚本印的东西」在这里也读得到：脚本那两行
+        # 真的出现在入口的 stdout 上，而且先后与脚本里印的先后一致。
+        #   （两行都出现两次：一次是**写穿**那一路 —— 脚本自己印的那一次，一次是入口把 report.text
+        #   印出来的那一次；这里判的是先后，不是出现的次数。）
+        lines = [line.strip() for line in self.clean_run.stdout.splitlines()]
+        self.assertIn(self.PRINTS[0], lines,
+                      "the entry never printed the first line the script printed: %s"
+                      % fold(self.clean_run.stdout))
+        self.assertIn(self.PRINTS[1], lines,
+                      "the entry never printed the second line the script printed: %s"
+                      % fold(self.clean_run.stdout))
+        self.assertLess(lines.index(self.PRINTS[0]), lines.index(self.PRINTS[1]),
+                        "the two lines the script printed came back in the wrong order: %s"
+                        % fold(self.clean_run.stdout))
+
+    def test_a_crash_sends_its_traceback_to_the_standard_error_not_into_the_text(self):
+        self.assertNotEqual(self.crash_run.returncode, 0,
+                            "the crashing script came back green: %s" % text_of(self.crash_run))
+        self.assertIn(self.PRINTS[0], self.crash_run.stdout,
+                      "what the script printed before it crashed is not in the text the entry printed: %s"
+                      % text_of(self.crash_run))
+        self.assertIn("NameError", self.crash_run.stderr,
+                      "the traceback did not go to the real standard error: %s" % text_of(self.crash_run))
+        self.assertNotIn("NameError", self.crash_run.stdout,
+                         "the traceback landed in the text cell the entry prints on stdout: %s"
+                         % fold(self.crash_run.stdout))
+
+class TheInterpreterCapturesWhatTheScriptPrintsTest(unittest.TestCase):
+    # 一次执行把标准输出换成「**写穿 + 记账**」的那一个：print 的字节照样到那一个真的标准输出上，
+    # 同时进结论那一格文本（text）—— 控制台面板、控制端口的 run_script 响应、包装程序那一格读的
+    # 都是这一格。这里判的是**同一个窗口**的一串 op，逐条读那份 per-op 读数与活控件文本。
+
+    #: 那一串 op 的账本：印出来的东西（print）、裸表达式的回显、崩掉的那一次、没有真的标准输出
+    #: 的那一段、以及「换回去之后还照样能印」。它们共用一个**持久的**命名空间（控制台那一份）。
+    PRINTS = ("hello", "first")
+    #: 这一格就是**回显**那一次：print 与「裸表达式的值」是两件事（写成一段就是 file_input ⇒ 不回显）。
+    EXPR = "40 + 2"
+    CRASH = "a_name_that_was_never_defined"
+    MARKER = "accounted-while-stdout-was-None"
+    AFTER = "printed-after-the-one-that-was-restored"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.marker_path = os.path.join(TMP, "stdout-marker.txt")
+        rm(cls.marker_path)
+        cls.codes = [
+            "import sys, io, json; out = io.open(%r, %r, encoding=%r); "
+            "out.write(repr(type(sys.__stdout__).__name__) + chr(10))"
+            % (cls.marker_path, "w", "utf-8"),
+            "before = repr(sys.stdout); print(%r)" % cls.PRINTS[0],
+            "print(%r)" % cls.PRINTS[1],
+            cls.EXPR,
+            cls.CRASH,
+            #   「换下来的是哪一类」写进标记文件；结论那一格要的那个类名另起一格裸表达式
+            #   （一段语句里最后那个表达式不会回显）。
+            "back = sys.__stdout__; out.write(%r + str(repr(type(back).__name__).find(%r) < 0) "
+            "+ chr(10))" % ("restored-", "ScriptStdout"),
+            "type(back).__name__",
+            "sys.stdout = None",
+            "print(%r)" % cls.MARKER,
+            #   一行一条：多行的那一段会让 [STEP] 那一行真的带一个换行，那条读数就读不到了。
+            "out.write(%r + str(back is sys.__stdout__) + chr(10)); out.close()" % ("back-same-",),
+            "sys.stdout = back",
+            "print(%r)" % cls.AFTER,
+        ]
+        cls.PRINTED = (1, 2, 8, 11)
+        cls.RESTORE, cls.NONE, cls.CRASH_OP = 6, 7, 4
+        cls.proc = opened(*[CONSOLE_VERB + code for code in cls.codes])
+        cls.rows = [row for row in step_rows(cls.proc) if row["op"].startswith(CONSOLE_VERB)]
+        cls.indexes = [row["index"] for row in cls.rows]
+
+    def panels(self):
+        return console_lines(self.proc)
+
+    def code_of(self, index):
+        """那一格 op 的代码（写在这里的那一串）。"""
+        return self.codes[index]
+
+    def verdict_of(self, index):
+        """那条 [STEP] 行的结论：note_console 把**结论那一格文本**原样贴在 "python console (N bytes
+        of code): " 后面 —— 所以它是这一格在另一个消费点上的字据。"""
+        return self.rows[index]["message"].split("): ", 1)[-1].strip()
+
+    def console_text(self):
+        """面板此刻印着的**结论那一格**的原文（最后一条 [CONSOLE] 读数里那一段）。
+
+        「每一格 op 一条账」把每一格的结论凑成一行；这一行里每一段就是一格的 text，判别据不自己
+        拼这一串（那是产品记的账）。它自己的分隔符是 " | "，而两边的 ">>>" 与
+        "[OK]/[FAIL]/[REFUSED]" 不是内容。
+        """
+        text = self.panels()[self.indexes[-1]]["text"]
+        if not text.startswith(">>> "):
+            return text
+        #   一行里每一格 op 一段：" | " 把它与下一格隔开。取**那一段 op** 的结论
+        #   （它是那一行里以 " | " 结尾的那最后一截 —— 它自己的正文里也可能带 " | "）。
+        text = text[len(">>> "):]
+        return text.rsplit(" | ", 1)[0] if " | " in text else text
+
+    def panel_of(self, index):
+        """活控件文本里**这一段 op** 印的那些行（从那句代码之后到下一个 ">>>" 之前）。"""
+        whole = self.panels()[self.indexes[-1]]["text"]
+        mark = ">>> " + self.codes[index]
+        self.assertIn(mark, whole,
+                      "the panel did not record the line that was typed: %s" % fold(whole))
+        piece = whole.split(mark, 1)[1].split(">>>", 1)[0]
+        #   这一段里带头的 " | " 是记账的分隔符，不是印出来的东西。
+        return " | ".join(piece.split(" | ")[1:]) if piece.startswith(" | ") else piece
+
+    def test_the_print_statements_really_reached_this_process_standard_output(self):
+        # ★ 「写穿」那一半：判据读的是**父进程收到的那些字节**（真 stdout），不是结论里那一份。
+        for printed in self.PRINTS + (self.MARKER, self.AFTER):
+            with self.subTest(printed=printed):
+                self.assertIn(printed, self.proc.stdout,
+                              "the bytes print() wrote did not reach the real standard output: %s"
+                              % fold(self.proc.stdout))
+
+    def test_the_same_bytes_are_in_the_verdict_text_of_that_execution(self):
+        for index, printed in ((self.PRINTED[0], self.PRINTS[0]), (self.PRINTED[1], self.PRINTS[1]),
+                               (self.PRINTED[2], self.MARKER), (self.PRINTED[3], self.AFTER)):
+            with self.subTest(op=index):
+                self.assertEqual(self.rows[index]["ok"], "1", fold(self.rows[index]["message"]))
+                self.assertEqual(self.verdict_of(index), printed,
+                                 "the verdict text of that execution is not what it printed: %r"
+                                 % fold(self.rows[index]["message"]))
+
+    def test_the_console_panel_shows_them_too(self):
+        # 窗口控制台面板（活控件文本）上同样看得到 —— 它就是这一格的另一个读者。
+        for index, printed in ((self.PRINTED[0], self.PRINTS[0]), (self.PRINTED[1], self.PRINTS[1]),
+                               (self.PRINTED[2], self.MARKER), (self.PRINTED[3], self.AFTER)):
+            with self.subTest(op=index):
+                panel = self.panel_of(index)
+                self.assertIn(printed, panel,
+                              "the console panel does not show what that execution printed: %s"
+                              % fold(panel))
+
+    def test_the_printed_text_and_the_echo_keep_the_order_they_really_happened_in(self):
+        # 印出来的与表达式回显的先后就是它们**真的发生**的先后：print 那一段的结论只有它印的那些，
+        # 紧跟的那一段裸表达式的结论只有回显；而在面板那一串文本里 print 排在回显前面。
+        printed_op = self.PRINTED[1]
+        expr_op = self.PRINTED[1] + 1
+        self.assertEqual(self.code_of(expr_op), self.EXPR,
+                         "control group: the op after the printed one is not the bare expression")
+        self.assertEqual(self.verdict_of(printed_op), self.PRINTS[1],
+                         "that execution printed something else: %r" % self.verdict_of(printed_op))
+        self.assertEqual(self.verdict_of(expr_op), "42",
+                         "that execution did not echo the bare expression: %r"
+                         % self.verdict_of(expr_op))
+        text = self.console_text()
+        self.assertLess(text.index(self.PRINTS[1]), text.index(">>> " + self.EXPR),
+                        "the panel shows the echo before what was printed: %s" % fold(text))
+        cells = " | ".join(text.split(" | ")[2:])
+        self.assertLess(cells.index(self.PRINTS[1]), cells.index("42"),
+                        "in the text cell the echo comes before what was printed: %s" % fold(cells))
+
+    def test_only_standard_output_was_taken_and_the_standard_error_is_untouched(self):
+        # 崩掉的那一次：异常名在结论里（traceback 那一格），而 traceback 走的是**标准错误**那条
+        # 真的通道 —— 判据在父进程的 stderr 上读得到它。
+        index = self.CRASH_OP
+        self.assertEqual(self.rows[index]["ok"], "0",
+                         "the undefined name ran anyway: %s" % fold(self.rows[index]["message"]))
+        self.assertIn("NameError", self.rows[index]["message"],
+                      "the crash no longer names its exception: %s" % fold(self.rows[index]["message"]))
+        self.assertIn("NameError", self.proc.stderr,
+                      "the traceback did not reach the real standard error: %s" % fold(self.proc.stderr))
+
+    def test_the_traceback_is_shown_once_and_the_crash_line_is_not_ok(self):
+        # 消费点按「拒绝 → 文本 → traceback」依次取 ⇒ 同一份 traceback 不再印两遍；崩溃那一行不是 [OK]。
+        panel = self.panel_of(self.CRASH_OP)
+        self.assertEqual(panel.count("NameError"), 1,
+                         "the same traceback is printed more than once: %s" % fold(panel))
+        self.assertNotIn("[OK]", panel,
+                         "the line of a crash says [OK]: %s" % fold(panel))
+        self.assertIn("[FAIL] exit_code=1", panel,
+                      "the line of a crash does not say it was judged no: %s" % fold(panel))
+
+    def test_the_standard_output_is_restored_and_the_next_run_prints_there_too(self):
+        # ★ 恢复那一半：一次执行结束后 sys.stdout 必须还是原来那一个；而 sys.stdout 为 None 的那
+        #   一段**只记账、不转发**（没有那一个真的标准输出，脚本印的东西仍然进结论那一格）。
+        written = read(self.marker_path)
+        self.assertIn("restored-True", written,
+                      "after an execution sys.stdout is still the one that execution installed: %s" % written)
+        self.assertIn("back-same-True", written,
+                      "the object that was there before is not the one that is there now: %s" % written)
+        #   判据不去猜那个对象是谁：它比的是脚本自己报的「我换下来哪一类标准输出」与脚本写进标记
+        #   文件的那一个。那一格是**裸表达式**的回显（字符串的 repr：两边成对引号），标记文件里那
+        #   一行也是 repr —— 把引号脱掉再逐字比。
+        recorded = written.splitlines()[0].strip().strip(chr(39))
+        self.assertIn("TextIOWrapper", recorded,
+                      "the script did not record the class of the real standard output it put aside: %r"
+                      % recorded)
+        shown = self.verdict_of(self.RESTORE)
+        if len(shown) >= 2 and shown[0] == shown[-1] and shown[0] in ("'", chr(34)):
+            shown = shown[1:-1]
+        self.assertEqual(shown, recorded,
+                         "the run did not report the real session stdout it put aside: %s"
+                         % fold(self.rows[self.RESTORE]["message"]))
+        self.assertEqual(self.verdict_of(self.PRINTED[2]), self.MARKER,
+                         "with sys.stdout is None the print was not accounted: %s"
+                         % fold(self.rows[self.PRINTED[2]]["message"]))
+        #   没有那一个真的标准输出时**只记账**：账在结论那一格（上面那条），而那一格没有多出别的
+        #   东西（判决是 [OK]，运行本身没问题）。
+        self.assertEqual(self.rows[self.PRINTED[2]]["status"], "ok",
+                         "the run with sys.stdout is None did not finish cleanly: %s"
+                         % fold(self.rows[self.PRINTED[2]]["message"]))
+        self.assertEqual(self.verdict_of(self.PRINTED[3]), self.AFTER,
+                         "the run after the restored one did not print into the verdict: %s"
+                         % fold(self.rows[self.PRINTED[3]]["message"]))
+
+
 class TheConsoleDrivesTheSessionInFrontOfTheUserTest(unittest.TestCase):
     # 控制台里能改会话（擦帧 / 选中骨 / 导入导出 / 撤销），窗口读数跟着变，
     # 撤销栈与菜单那条路是**同一条**。

@@ -127,7 +127,10 @@ struct ScriptReport {
     bool ran = false;        // 这一段代码真的跑了
     bool refused = false;    // 拒绝：什么都没做
     int exit_code = 0;       // 0 / 1 / 2（问那唯一一份映射要）
-    std::string text;        // 这一段代码印出来的东西（print / 表达式求值 / traceback）
+    //   这一段代码**印出来**的东西：print 的字节（外加这一次的裸表达式回显），按它们真的发生
+    //   的先后。三格各管各的、一条规则没有分支 —— 拒绝句在 refusal 那一格、崩溃的 traceback 在
+    //   traceback 那一格，谁都不往这一格塞第三样（消费点按「拒绝 → 文本 → traceback」依次取）。
+    std::string text;
     std::string traceback;   // 代码自己抛了才有（Python 的 traceback）
     std::string refusal;     // 拒绝那一句，**逐字**与命令行打印的那一行相同
     std::size_t log_before = 0;

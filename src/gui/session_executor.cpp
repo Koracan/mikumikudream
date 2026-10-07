@@ -423,7 +423,20 @@ AppOutcome WindowSessionBinding::note(const std::string& code, const mmdm::Scrip
     if (session_ == nullptr) return AppOutcome{};
     //   这一行**不是**会话命令（会话命令是脚本自己在会话上跑的那些），但每一次执行都要在
     //   命令日志里留下**恰好一行** —— 否则「每条 op 恰好一行」那条契约有洞。
-    std::string verdict = report.refused ? report.refusal : report.text;
+    //   三格各管各的（执行器那一侧是一条规则）：拒绝句在 refusal、印出来的东西在 text、崩掉的
+    //   那一次自己的 traceback 在 traceback。这一行是**一句话**的结论，所以这里挑那一段：拒绝
+    //   就报拒绝句；没拒绝就报印出来的那些；印了东西又崩了的，traceback 追在那一串后面（它才是
+    //   那一段代码的结论）；什么都没有（没印、没崩、没拒绝）才是 (no output)。
+    std::string verdict;
+    if (report.refused) {
+        verdict = report.refusal;
+    } else {
+        verdict = report.text;
+        if (!report.traceback.empty()) {
+            if (!verdict.empty() && verdict[verdict.size() - 1] != '\n') verdict += "\n";
+            verdict += report.traceback;
+        }
+    }
     if (verdict.empty()) verdict = "(no output)";
     //   「判过吗」按那唯一一份状态到退出码的映射：跑完了且退出码是 0 才算判过。脚本自己崩了（rc=1）
     //   也是「跑了」，但**判定否** ⇒ 那一行是 [FAIL]；拒绝（rc=2）同样是 [FAIL]。
