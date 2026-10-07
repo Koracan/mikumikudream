@@ -382,16 +382,13 @@ EntryArgs parse_entry_args(const Entry& entry, const std::vector<std::string>& a
 
 std::string entry_list_text()
 {
-    std::size_t width = 0;
-    for (const Entry& entry : table()) {
-        if (entry.visibility != EntryVisibility::Visible) continue;
-        if (entry.name.size() > width) width = entry.name.size();
-    }
+    //   形状与 CLI 的算子清单（`mmdm --help`）一致：名字一行，那一句人话缩进 8 格另起一行。
+    //   两份清单是同一个形状，读的人不必在两套排版之间切换；列宽也就不必算了。
     std::string out = "entries:\n";
     for (const Entry& entry : table()) {
         //   「内部」的唯一语义：不进这份清单。它照样注册、照样可被调用、照样拒绝它没声明的参数。
         if (entry.visibility != EntryVisibility::Visible) continue;
-        out += "  " + entry.name + std::string(width - entry.name.size() + 2, ' ') + entry.summary + "\n";
+        out += "  " + entry.name + "\n        " + entry.summary + "\n";
     }
     return out;
 }
@@ -435,8 +432,8 @@ std::string entry_help_text(const Entry& entry)
 
 std::string help_header_text()
 {
-    //   第一段只回答"这里有哪些入口"：入口名 + 一句人话，一行一个。全局 flag 只有两个，
-    //   它们是 flag 不是入口（不带参数，也不进清单）——用法综述与清单各写各的形状。
+    //   第一段只回答"这里有哪些入口"：入口名一行，那一句人话在它下一行。全局 flag 是 flag 不是入口
+    //   （不带参数，也不进清单）——用法综述与清单各写各的形状。
     const char *const usage[] = {
         "mmdm_gui",
         "mmdm_gui <entry> [--key value ...]",

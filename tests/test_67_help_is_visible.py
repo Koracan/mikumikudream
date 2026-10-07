@@ -576,9 +576,11 @@ class TheHelpLineShapeTest(unittest.TestCase):
 
     def test_the_rules_reach_something_to_judge(self):
         #   下面这些下限量的是"判据还扫得到东西"，不是契约本身。本树此刻（生产者：mmdm_gui --help）
-        #   18 行、最宽一行 127 字节、行首的长名 2 个（--help / --version）：帮助里那几段手工拼接的旧
-        #   形态用法文字整段删掉之后，全部内容都是那张声明表渲染出来的输出，所以行数与行首名字的下限
-        #   一起下移。参数名那一半在第二段（mmdm_gui --help <入口>）里，由 test_90 与 test_87 判。
+        #   114 行、最宽一行 180 字节、行首的长名 4 个（--help / --version / --port / --no-port）。
+        #   入口清单改成与 CLI 的算子清单同一个形状（名字一行、那一句人话在下一行）之后，清单那一段的行
+        #   变短了、行数翻了一倍；最宽的那一行仍在控制端口那一段里（那一段由 gui/control_port.cpp 的声明表
+        #   渲染，而"控制端口的约定必须写在帮助里"这一条由 test_92 的 TheHelpCarriesTheNoticesTest 钉着）。
+        #   参数名那一半在第二段（mmdm_gui --help <入口>）里，由 test_90 与 test_87 判。
         lines = self.text.split("\n")
         widest = max(len(line.encode("utf-8")) for line in lines)
         self.assertGreaterEqual(len(lines), 15, "the help is down to %d lines: the shape criterion would scan an empty thing" % len(lines))
@@ -591,16 +593,23 @@ class TheHelpLineShapeTest(unittest.TestCase):
     # ---- 反证：摘掉一个换行，判据必须红，并且在红里点名是哪一行 ----
 
     def test_widening_one_line_past_the_limit_is_red_and_names_that_line(self):
-        #   反证要落在**这份文本真有**的那一行上：取最宽的那一行（后面还得有下一行），
-        #   把下一行粘上去，除此之外一个字节都不动。
+        #   反证要落在**这份文本真有**的那一行上：取最宽的那一行，把它下面**连续几行**粘上去
+        #   （就是"少写了几个换行"），直到越过上限，除此之外一个字节都不动。
+        #   粘的是一段连续的行、而不是固定两行：清单改成"名字一行、说明在下一行"之后，最宽那一行后面
+        #   紧跟的可能是个很短的行（一个入口名），固定两行未必越得过 200。判据要抓的仍然是"一行被撑宽"。
         lines = self.text.split("\n")
         widths = [len(line.encode("utf-8")) for line in lines[:-1]]
         widest = widths.index(max(widths))
-        self.assertGreater(widths[widest] + len(lines[widest + 1].encode("utf-8")), MAX_HELP_LINE_BYTES,
-                           "the widest line plus the next one still does not break the limit => this counter-evidence has no material on this machine")
-        broken = "\n".join(lines[:widest + 1] + [lines[widest] + lines[widest + 1]] + lines[widest + 2:])
+        joined = lines[widest]
+        taken = 0
+        while len(joined.encode("utf-8")) <= MAX_HELP_LINE_BYTES and widest + taken + 1 < len(lines) - 1:
+            taken += 1
+            joined += lines[widest + taken]
+        self.assertGreater(len(joined.encode("utf-8")), MAX_HELP_LINE_BYTES,
+                           "the widest line plus every line under it still does not break the limit => this counter-evidence has no material on this machine")
+        broken = "\n".join(lines[:widest + 1] + [joined] + lines[widest + taken + 1:])
         problems = width_problems(broken)
-        self.assertTrue(problems, "after joining the widest line with the next one the 200-byte check is still green => it is vacuous")
+        self.assertTrue(problems, "after joining the widest line with the ones under it the 200-byte check is still green => it is vacuous")
         self.assertIn("line-width: line %d" % (widest + 2), problems[0])
 
     def test_taking_the_newline_before_a_named_line_is_red_and_names_it(self):

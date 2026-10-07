@@ -39,7 +39,10 @@ DECLARATION = os.path.join(ROOT, "src", "gui", "entries.cpp")
 
 LIST_HEADING = "entries:"
 PARAMS_HEADING = "params:"
-LIST_ROW = re.compile(r"^ {2}(?P<name>[a-z][a-z0-9_]*)(?: {2,}(?P<summary>\S.*))?$")
+#   清单的形状与 CLI 的算子清单（`mmdm --help`）一致：名字一行，那一句人话缩进 8 格另起一行。
+#   两条正则都留着：只有名字没有说明、或说明没有名字，都读不成一份清单（listed_entries 当场报出来）。
+LIST_NAME_ROW = re.compile(r"^ {2}(?P<name>[a-z][a-z0-9_]*)$")
+LIST_SUMMARY_ROW = re.compile(r"^ {8}(?P<summary>\S.*)$")
 PARAM_ROW = re.compile(r"^ {2}(?P<name>--[a-z][a-z0-9-]*) ")
 QT_LINE = re.compile(r"^Qt: build (?P<build>\S+) / runtime (?P<runtime>\S+)$")
 WINDOW_FACT = re.compile(r"window=(?P<w>\d+)x(?P<h>\d+)")
@@ -225,17 +228,25 @@ def block_after(text, heading):
 
 
 def listed_entries(help_stdout):
-    """--help 的入口清单：{入口名: 那一句人话}。一行一个，多一行少一行都要看得见。"""
+    """--help 的入口清单：{入口名: 那一句人话}。名字一行、说明在它下一行；多一行少一行都要看得见。"""
+    rows = block_after(help_stdout, LIST_HEADING)
     out = {}
-    for line in block_after(help_stdout, LIST_HEADING):
-        match = LIST_ROW.match(line)
-        if match is None:
-            raise AssertionError("a line of the list is not 'entry name + one sentence of prose': %r (list: %s"
-                                 % (line, "\n".join(block_after(help_stdout, LIST_HEADING))))
-        name = match.group("name")
-        if name in out:
-            raise AssertionError("the entry %r appears twice in the list" % name)
-        out[name] = match.group("summary") or ""
+    current = None
+    for line in rows:
+        name_match = LIST_NAME_ROW.match(line)
+        if name_match is not None:
+            name = name_match.group("name")
+            if name in out:
+                raise AssertionError("the entry %r appears twice in the list" % name)
+            out[name] = ""
+            current = name
+            continue
+        summary_match = LIST_SUMMARY_ROW.match(line)
+        if summary_match is not None and current is not None and not out[current]:
+            out[current] = summary_match.group("summary")
+            continue
+        raise AssertionError("a line of the list is neither an entry name nor the sentence under it: %r (list: %s"
+                             % (line, "\n".join(rows)))
     return out
 
 
