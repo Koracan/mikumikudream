@@ -84,6 +84,78 @@ Vec3 world_axis_to_parent(const Mat4& parent_world, const Vec3& axis_world) {
     return quat_rotate(inv, axis_world);
 }
 
+// 采样器的构造函数只读这些：**骨名序列、形态名序列、三类轨名序列、以及每条轨的键表（身份 + 条数）**。
+// 这里把它们按固定顺序抄一份 / 对一份 —— 一旦在 motion_sampler.cpp 的构造函数里多读了一样东西，
+// 也必须在这里跟着说一遍（否则缓存会在输入变了之后继续用旧表）。
+void collect_sampler_names(const ModelInstance& model, std::vector<std::string>& out) {
+    out.clear();
+    out.reserve(model.skeleton.bones.size() + model.morphs.size() + model.motion.bone_tracks.size() +
+                model.motion.morph_tracks.size() + model.motion.ik_tracks.size());
+    for (const Bone& bone : model.skeleton.bones) out.push_back(bone.name);
+    for (const Morph& morph : model.morphs) out.push_back(morph.name);
+    for (const BoneTrack& track : model.motion.bone_tracks) out.push_back(track.bone_name);
+    for (const MorphTrack& track : model.motion.morph_tracks) out.push_back(track.morph_name);
+    for (const IkTrack& track : model.motion.ik_tracks) out.push_back(track.bone_name);
+}
+
+bool sampler_names_match(const ModelInstance& model, const std::vector<std::string>& want) {
+    std::size_t at = 0;
+    const auto same = [&want, &at](const std::string& name) {
+        const bool ok = at < want.size() && want[at] == name;
+        at++;
+        return ok;
+    };
+    for (const Bone& bone : model.skeleton.bones) {
+        if (!same(bone.name)) return false;
+    }
+    for (const Morph& morph : model.morphs) {
+        if (!same(morph.name)) return false;
+    }
+    for (const BoneTrack& track : model.motion.bone_tracks) {
+        if (!same(track.bone_name)) return false;
+    }
+    for (const MorphTrack& track : model.motion.morph_tracks) {
+        if (!same(track.morph_name)) return false;
+    }
+    for (const IkTrack& track : model.motion.ik_tracks) {
+        if (!same(track.bone_name)) return false;
+    }
+    return at == want.size();
+}
+
+void collect_key_tables(const ModelInstance& model, std::vector<std::pair<const void*, std::size_t>>& out) {
+    out.clear();
+    for (const BoneTrack& track : model.motion.bone_tracks) {
+        out.emplace_back(static_cast<const void*>(track.keyframes.data()), track.keyframes.size());
+    }
+    for (const MorphTrack& track : model.motion.morph_tracks) {
+        out.emplace_back(static_cast<const void*>(track.keyframes.data()), track.keyframes.size());
+    }
+    for (const IkTrack& track : model.motion.ik_tracks) {
+        out.emplace_back(static_cast<const void*>(track.keyframes.data()), track.keyframes.size());
+    }
+}
+
+bool key_tables_match(const ModelInstance& model,
+                      const std::vector<std::pair<const void*, std::size_t>>& want) {
+    std::size_t at = 0;
+    const auto same = [&want, &at](const void* table, std::size_t size) {
+        const bool ok = at < want.size() && want[at].first == table && want[at].second == size;
+        at++;
+        return ok;
+    };
+    for (const BoneTrack& track : model.motion.bone_tracks) {
+        if (!same(static_cast<const void*>(track.keyframes.data()), track.keyframes.size())) return false;
+    }
+    for (const MorphTrack& track : model.motion.morph_tracks) {
+        if (!same(static_cast<const void*>(track.keyframes.data()), track.keyframes.size())) return false;
+    }
+    for (const IkTrack& track : model.motion.ik_tracks) {
+        if (!same(static_cast<const void*>(track.keyframes.data()), track.keyframes.size())) return false;
+    }
+    return at == want.size();
+}
+
 struct Runtime {
     ModelInstance& model;                 // 非 const：求值要往姿态通道（model.pose）写当前姿态
     const DeformSkeleton& skeleton;
@@ -99,11 +171,11 @@ struct Runtime {
     std::vector<BoneState> state;
     std::vector<float> morph_weights;
     SampledMotion sampled;
-    MotionSampler sampler;
+    MotionSampler& sampler;               // 由 SkeletonEvaluator 缓存持有：它活过帧循环（见 SamplerCache）
     std::vector<EvalWarning>* warnings = nullptr;
 
-    Runtime(ModelInstance& instance, std::vector<EvalWarning>* warning_sink)
-        : model(instance), skeleton(instance.skeleton), sampler(instance), warnings(warning_sink) {
+    Runtime(ModelInstance& instance, MotionSampler& sampler_in, std::vector<EvalWarning>* warning_sink)
+        : model(instance), skeleton(instance.skeleton), sampler(sampler_in), warnings(warning_sink) {
         build();
     }
 
@@ -524,6 +596,30 @@ void SkeletonEvaluator::add_warning(const std::string& code, const std::string& 
     warnings_.push_back(EvalWarning{code, message});
 }
 
+SkeletonEvaluator::SamplerCache::SamplerCache(const ModelInstance& instance) : sampler(instance) {
+    snapshot(instance);
+}
+
+void SkeletonEvaluator::SamplerCache::snapshot(const ModelInstance& instance_in) {
+    instance = &instance_in;
+    collect_sampler_names(instance_in, names);
+    collect_key_tables(instance_in, key_tables);
+}
+
+bool SkeletonEvaluator::SamplerCache::matches(const ModelInstance& instance_in) const {
+    return instance == &instance_in && sampler_names_match(instance_in, names) &&
+           key_tables_match(instance_in, key_tables);
+}
+
+// 采样器（和它手里的键索引）活过帧循环：查表与建索引的代价今天**每帧**都在付（实测 +3.4 s / 7192 帧）。
+// 输入没变就复用同一份；变了就重建 —— 重建的代价与今天每帧付的那一笔完全一样，所以最坏情况不比改前差。
+MotionSampler& SkeletonEvaluator::sampler_for(std::size_t model_index, const ModelInstance& instance) {
+    if (model_index >= samplers_.size()) samplers_.resize(model_index + 1);
+    std::unique_ptr<SamplerCache>& slot = samplers_[model_index];
+    if (slot == nullptr || !slot->matches(instance)) slot = std::make_unique<SamplerCache>(instance);
+    return slot->sampler;
+}
+
 void SkeletonEvaluator::evaluate(Scene& scene, FrameIndex frame) {
     // 逐位相同：它不再是承重的绕法，只是一份护栏（见头文件里的说明与 eval_probe 的检查）。
     bool capture_bind = bind_origins_.size() != scene.models.size();
@@ -550,7 +646,10 @@ void SkeletonEvaluator::evaluate(Scene& scene, FrameIndex frame) {
 
     std::vector<Runtime> runtimes;
     runtimes.reserve(scene.models.size());
-    for (ModelInstance& model : scene.models) runtimes.emplace_back(model, &warnings_);
+    for (std::size_t i = 0; i < scene.models.size(); i++) {
+        ModelInstance& model = scene.models[i];
+        runtimes.emplace_back(model, sampler_for(i, model), &warnings_);
+    }
     for (Runtime& runtime : runtimes) runtime.prepare_frame(frame);
 
     //    下一步要把它发布给物理。跳过标记骨会让通道里那根骨的位置退化成**父骨**的位置（证据与后果
