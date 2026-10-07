@@ -67,6 +67,8 @@ LAMB_CONSUMERS = ("test_65_physics_in_the_window", "test_72_joint_limit_guard",
 NOT_PHYSICS_JUDGEMENT = {
     "test_63_export_baked_vmd": "它判导出的 VMD 与打包，不判 stepper 的行为",
     "test_70_atomic_bake_products": "它判烘焙产物的原子写，不判 stepper 的行为",
+    "test_06_bake": "它判烘焙产物能不能复现**同一次烘焙**的真值（逐帧逐骨的世界矩阵），不判 stepper 的行为"
+        "（--physics on 只是让真资产上这条判据非平凡：一份不含物理的产物什么都验不了）",
 }
 
 #: 一次性现场文件（.dsh/tmp/bow.vmd）只有这两个模块读它（test_77 的 mode-2 位置围栏复用 test_76 的
