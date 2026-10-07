@@ -5,7 +5,7 @@
 - [0001 放弃对 MMD 物理的逐位忠实](0001-abandon-bit-exact-mmd-physics.md)：不复刻 MMD 物理到数值等价，只承诺"大体效果一致"，并把确定性（同二进制 + 同输入 ⇒ 逐位相同）立为失去外部锚点后唯一的信任来源。
 - [0002 IO 用 nanoem，求值用 saba，烘焙与控制骨架自研](0002-absorb-saba-source.md)：按许可与"写侧必须语义无损"划分第三方边界 —— 读侧交 vendored nanoem，写侧自研，求值器以 saba 为起点改写。
 - [0003 独立应用：Qt 外壳 + 自研 operator/keymap/undo 内核](0003-standalone-app-qt-rhi.md)：做独立应用（Qt 6 外壳 + Qt RHI 视口），"像 Blender"的实质是自研的 operator / keymap / context / 撤销栈内核，而不是控件库。
-- [0004 烘焙 = 塌陷为纯 FK，且必须抵消消费者的二次求值](0004-bake-collapses-to-pure-fk.md)：烘焙把求值结果固化为纯 FK、并对付与写逆变换；「在 mmd_tools 中重放一致」保留并要由自动化看着，「在 MMD 中重放一致」已撤销 —— 它押在本仓无法观测的语义上。
+- [0004 烘焙 = 塌陷为纯 FK，且必须抵消消费者的二次求值](0004-bake-collapses-to-pure-fk.md)：烘焙把求值结果固化为纯 FK、并对付与写逆变换 —— 键空间值由**一次解析式换算**写出（用同一次求值里的真 base 与真付与量），替掉了"写候选 → 重放 → 比残差 → 回写"的数值迭代；「在 mmd_tools 中重放一致」保留并要由自动化看着，「在 MMD 中重放一致」已撤销。
 - [0005 以 MIT 发布，并在 GitHub Release 分发二进制](0005-mit-license-and-binary-distribution.md)：以 MIT 发布并分发二进制，因此 Qt 6 必须动态链接（LGPLv3），而第三方声明的必备清单以仓库根的 `THIRD_PARTY_NOTICES` 为唯一出处。
 - [0006 自研工程文件格式，永不写出 .pmm](0006-own-project-format-never-write-pmm.md)：工程文件用自研文本 JSON + 相对路径引用外部资产，`.pmm` 永不写出、只作未来的只读导入候选 —— 不把项目押在别人的内存布局上。
 - [0007 一切用户可见的操作都是算子：窗口、命令行、Python 控制台与控制端口，以及 mcp 是它的四个前端](0007-operators-are-the-api.md)：每个用户可见操作都实现为算子，四个前端调用同一个它，前端层不含业务逻辑；`--help` 与 `--help <算子>` 合起来才是完整的帮助契约（补记）；第四个前端 mcp 只是控制端口的客户，不新增执行路径（补记）。

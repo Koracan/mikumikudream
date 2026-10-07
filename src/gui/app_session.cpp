@@ -1581,7 +1581,7 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
         }
     };
     //   ★ 取消的判定只有这一处 ★：抽干队列时**每一条事件之后**查一次旗标（进度边界），外加每一次泵完
-    //   事件循环之后查一次（自洽核对那一段可能长时间不报帧）。一批事件挤在一起时，取消必须落在**按下
+    //   事件循环之后查一次（收尾那一段 finalize 可能长时间不报帧）。一批事件挤在一起时，取消必须落在**按下
     //   那一刻**的那条边界上 —— 抽完一整批再查的话，「停在第几帧」就成了队列深度的函数。
     const auto cancel_requested = [this]() { return export_cancel_requested_.load(); };
     const auto drain = [&job, &deliver, &cancel_requested](bool *cancelled) {
@@ -1690,12 +1690,24 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
         outcome.export_cancelled = true;
         outcome.export_cancel_frame = outcome.export_progress.frame_done;
         const AppState now = state();
-        //   取消落在哪条边界上要说清：0 条事件时「第 0 帧」是一句谎话（那是取消来得比第一条进度还早）。
-        const std::string cancelled_at =
-            outcome.export_progress.frame_done > 0
-                ? "at frame " + std::to_string(outcome.export_progress.frame_done) + " of " +
-                      std::to_string(export_frame_total)
-                : "before frame 1 of " + std::to_string(export_frame_total);
+        //   取消落在哪条边界上要说清：0 条事件时「第 0 帧」是一句谎话（那是取消来得比第一条进度还早）；
+        //   而收尾那一段（阶段名 finalize：派生逐帧稠密骨的曲线 → 编码 → 写暂存 → 改名）**一帧都不报**
+        //   —— 那时帧读数已经等于总数，只说「第 N/N 帧」看起来像跑到了最后一帧。所以那一段换成点名
+        //   **阶段**与**它在那一趟走到了哪里**（步号/步数，外加帧已经烘到哪儿），不拿帧号冒充那一段的进度。
+        const AppExportProgressReport &export_report = outcome.export_progress;
+        std::string cancelled_at;
+        if (export_report.frame_done <= 0) {
+            cancelled_at = "before frame 1 of " + std::to_string(export_frame_total);
+        } else if (export_report.stage_events > 0 && !export_report.stage.empty() &&
+                   export_report.frame_done >= export_frame_total) {
+            cancelled_at = "after frame " + std::to_string(export_report.frame_done) + " of " +
+                           std::to_string(export_frame_total) + " (the frame bake was complete), inside the '" +
+                           export_report.stage + "' stage at step " + std::to_string(export_report.stage_step) +
+                           "/" + std::to_string(export_report.stage_steps);
+        } else {
+            cancelled_at = "at frame " + std::to_string(export_report.frame_done) + " of " +
+                           std::to_string(export_frame_total);
+        }
         const std::string why =
             "export baked VMD " + quote(resolved) + ": CANCELLED " + cancelled_at +
             " (the cancel control in the window's progress cell was pressed) - NOTHING WAS INSTALLED: the target " +

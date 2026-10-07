@@ -740,7 +740,7 @@ def vmd_non_finite_keys(path):
 class TheEvaluationRangeHasANonFiniteGateTest(unittest.TestCase):
     """不变量：产物里不出现非有限数，而非有限的输入必须**可见**（点名）。
 
-    bake 的求值范围（evaluate_range：可见帧那一趟 + 自洽核对的两趟重放）是唯一一处「帧 → 姿态」，
+    bake 的求值范围（evaluate_range：只有可见帧那一趟走它）是唯一一处「帧 → 姿态」，
     所以闸门在那里：遇到非有限值 ⇒ 点名（哪一帧、哪根骨、哪一半）+ **拒绝产出**（rc 非 0、输出目录
     里没有产物、暂存文件被删掉）。
 

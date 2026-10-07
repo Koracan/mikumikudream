@@ -99,14 +99,12 @@ export.progress.format	en	Export baked VMD: %v/%m frames (%1)
 export.progress.format	zh	导出烘焙 VMD：%v/%m 帧（%1）
 export.progress.format_done	en	Export baked VMD: %1/%2 frames baked · %3 (%4)
 export.progress.format_done	zh	导出烘焙 VMD：%1/%2 帧已烘完 · %3（%4）
-export.progress.tooltip	en	Export baked VMD progress: after the frames are baked there is one more self-consistency step (its percentage is UNKNOWN, so it only reports the name); CANCEL - the control next to this cell stops the export at the next frame boundary and leaves no half product behind.
-export.progress.tooltip	zh	导出烘焙 VMD 的进度：帧烘完之后还有一步自洽核对（那一步的百分比是**未知**的，所以它只报名字）；★ 可取消 ★ —— 这一格旁边的取消控件在下一个帧边界上把它停下，盘上不留半个产物
-export.stage.final_check	en	Final check
-export.stage.final_check	zh	最终核对
+export.progress.tooltip	en	Export baked VMD progress: the number and the bar both count FRAMES; after the frames are baked there is one more step - deriving the interpolation curves of the per-frame dense bones and encoding the product - and it is ONE step that names itself and says which of its steps it is at (1/1), not a percentage of the frames: what it costs is not proportional to the frame count, so spreading it over the frames would be an invented percentage. CANCEL - the control next to this cell stops the export at the next frame boundary and leaves no half product behind.
+export.progress.tooltip	zh	导出烘焙 VMD 的进度：数字与进度条量的都是**帧**；帧烘完之后还有一步 —— 给逐帧稠密的骨派生插值曲线并编码产物 —— 那**一步**报的是它自己的阶段名 + 第几步（1/1），不是帧的百分比：它的花销与帧数不成比例，摊到帧上就是编一个假百分比。★ 可取消 ★ —— 这一格旁边的取消控件在下一个帧边界上把它停下，盘上不留半个产物
+export.stage.finalize	en	Finalize the product
+export.stage.finalize	zh	收尾落盘
 export.stage.round	en	 round %1/%2
 export.stage.round	zh	 第 %1/%2 轮
-export.stage.self_consistency	en	Self-consistency check
-export.stage.self_consistency	zh	自洽核对
 language.en	en	English
 language.en	zh	English
 language.zh	en	Simplified Chinese

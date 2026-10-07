@@ -24,9 +24,9 @@ struct OperatorProgress {
     Kind kind = Kind::Frames;
     long long done = 0;       // Frames：已烘焙帧数（1 起）
     long long total = 0;      // Frames：这一趟要烘焙的总帧数（> 0）
-    std::string stage;        // Stage：阶段名（ASCII，稳定；例如 "self-consistency"）
+    std::string stage;        // Stage：阶段名（ASCII，稳定；例如 "finalize"）
     long long step = 0;       // Stage：第几步（1 起；0 = 算子自己也不知道）
-    long long steps = 0;      // Stage：一共几步（0 = 不知道 —— 例如自洽核对提前收敛）
+    long long steps = 0;      // Stage：一共几步（1 起；0 = 不知道 —— 算子没报分母时这一格才是 0）
 };
 
 using OperatorProgressSink = std::function<void(const OperatorProgress &)>;
