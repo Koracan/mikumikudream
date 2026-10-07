@@ -2,9 +2,12 @@
 """Two processes exporting the same repo-relative target: can they share anything on disk, and can a
 reader of the final path ever see a "complete but not final" product?
 
-The window that makes this judgeable comes from the real assets: the bake rewrites its candidate
-product once per self-consistency iteration, so a whole iteration (tens of seconds, 83 MB) is spent
-with a product on disk that is complete but not final.
+The window that makes this judgeable comes from the real assets: the bake encodes and writes its
+product exactly once - into a staging name (83 MB on the real asset), never into the final path - and
+the final path is established by a single rename at the very end. The poller samples that final path
+for the whole run, so a product that showed up there before it was final (a write without the staging
+name, or a second write to the same path) would be seen and judged; and a run that fails anywhere
+before that rename has to leave neither a product nor half a product behind.
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 #   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
@@ -471,8 +474,8 @@ class TwoProcessesOneRelativeTargetTest(unittest.TestCase):
         shutil.rmtree(cls.cli_dir, ignore_errors=True)
         os.makedirs(cls.cli_dir, exist_ok=True)
         cls.cli_product = os.path.join(cls.cli_dir, REAL_PRODUCT)
-        # ② 盯的是**算子自己的产物路径**（它每一轮自洽核对都会重写这一份）；GUI 的目标路径另开一个，
-        # 两类现场分别判（GUI 那条路本来就是 .part + 改名）。
+        # ② 盯的是**算子自己的产物路径**（它今天只有**一次**写：字节先落在暂存名上，正式名由收尾那
+        # 一次改名建立）；GUI 的目标路径另开一个，两类现场分别判（GUI 那条路是 .part + 改名）。
         cls.watcher = ProductWatcher(cls.cli_product, cls.temp_root)
         cls.watcher.start()
         cls.gui_watcher = ProductWatcher(cls.products[0], cls.temp_root)

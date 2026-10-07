@@ -1,8 +1,10 @@
-//   ③ 受付与/付与親影响的骨骼写**逆变换后的局部值**：VMD 关键帧的语义是「付与之前的局部变换」，
-//      而消费者总会重新施加付与（付与没有开关）——所以对这类骨必须先减掉消费者将要施加的付与量，
-//      否则就是 MMDBridge issue #3 的双重变换。
+//   ③ 受付与/付与親影响的骨骼写**键空间值**（消费者那条合成式的反解）：VMD 关键帧的语义是「付与之
+//      前的局部变换」，而消费者总会重新施加付与（付与没有开关）——所以键里存的是「减掉消费者将要
+//      施加的付与量」之后的数，写它的那一步是**一次解析式换算**（src/eval/key_space.h），用的是同一
+//      次求值交出来的真 base 与真付与量；少减一次就是 MMDBridge issue #3 的双重变换。
 #include "core/file_ops.h"
 #include "core/flag_scope.h"
+#include "eval/key_space.h"
 #include "eval/math.h"
 #include "eval/motion_sampler.h"
 #include "eval/skeleton_evaluator.h"
@@ -42,10 +44,6 @@
 
 namespace mmdm {
 namespace {
-
-constexpr float kConvergedPosition = 1.0e-6f;   // MMD 单位
-constexpr float kConvergedAngle = 1.0e-6f;      // 弧度
-constexpr int kMaxIterations = 8;
 
 OperatorResult fail(const std::string& message) {
     OperatorResult result;
@@ -202,8 +200,8 @@ std::string sha256_bytes(const std::vector<std::uint8_t>& bytes) {
     return hash.hex_digest();
 }
 
-// 每一轮自洽核对都要重写候选产物，而收尾之前那些版本都是"完整但不是最终"的：它们只能落在
-// 暂存名上，正式名由收尾那一次改名一次性建立 —— 读正式路径的人要么看不见文件，要么看见最终字节。
+// 产物字节要落在暂存名上，正式名由收尾那一次改名一次性建立 —— 读正式路径的人要么看不见文件，
+// 要么看见的就是最终字节：任何"完整但不是最终"的中间态都不会出现在正式名上。
 bool write_staging_file(const std::string& path, const void* data, std::size_t size, std::string* error) {
     std::ofstream out(std::filesystem::path(io::utf8_to_wide(path)), std::ios::binary | std::ios::trunc);
     if (!out) {
@@ -230,8 +228,8 @@ void remove_staging_file(const std::string& path) {
 
 // ---- 非有限闸门（求值范围那一端）用的判据与反证开关 ----
 //
-// 为什么闸门落在 evaluate_range：它是 bake **唯一**一段「帧 → 姿态」的求值范围（可见帧那一趟与
-// 自洽核对的两趟重放都走它），任何非有限姿态都在这里生出来；再往下就是产物那一侧
+// 为什么闸门落在 evaluate_range：它是 bake **唯一**一段「帧 → 姿态」的求值范围（可见帧那一趟走它，
+// 而且只有它），任何非有限姿态都在这里生出来；再往下就是产物那一侧
 //（baked VMD 的浮点字节、--ground-truth 的 JSON、manifest 的数）。
 //
 // 为什么是**拒绝**而不是「把非有限值换成一个有限值再往下写」：JSON 那一端本来就把非有限值印成 0
@@ -294,7 +292,7 @@ struct EvalOutput {
     long long non_finite_values = 0;
 };
 
-// 非有限闸门的判词只有一处（三处调用点共用）：点名第一处（帧号 + 骨名 + 哪一半）、给出总数，
+// 非有限闸门的判词只有一处（那唯一一个调用点用它）：点名第一处（帧号 + 骨名 + 哪一半）、给出总数，
 // 并说清为什么是拒绝而不是「换成 0 往下写」。
 std::string non_finite_eval_error(const EvalOutput& out, const char* pass) {
     std::string text = std::string("bake: the evaluation range (") + pass +
@@ -310,8 +308,7 @@ std::string non_finite_eval_error(const EvalOutput& out, const char* pass) {
     return text;
 }
 
-//   * 只有**烘焙那一趟**（下面第一次调用）报 —— 它是"帧真的被烘了"这件事唯一的地方；
-//     自洽核对那几趟重放**不**报（重放的是同一批帧号：报出来会让帧序列回退）。
+//   * 只有**烘焙那一趟**报 —— 它是"帧真的被烘了"这件事唯一的地方；帧号因此恰好 1..总数各一次。
 //   * 没人装出口 ⇒ report_operator_progress 只判一个线程局部变量：CLI 那条路因此一个字都不变。
 EvalOutput evaluate_range(Scene& scene, PhysicsStepper* stepper, const ResolvedPhysicsInputs& inputs,
                           const std::string& profile_name, long long start, long long end, bool want_worlds,
@@ -971,9 +968,18 @@ Operator make_bake_operator() {
                 keys.resize(static_cast<std::size_t>(frame_count));
                 for (long long f = start; f <= end; f++) {
                     const std::size_t at = static_cast<std::size_t>(f - start);
+                    const LocalPose& truth = ground_truth.poses[at][i];
                     keys[at].frame = static_cast<FrameIndex>(f);
-                    keys[at].pos = ground_truth.poses[at][i].translate;
-                    keys[at].rot = ground_truth.poses[at][i].rotate;
+                    //   ★ 一条式子管所有密骨 ★：写下去的不是「合成好的局部姿态」，而是消费者那条合成式
+                    //   的反解。base 与付与量取的是**同一趟求值**、**同一根骨**交出来的真字段（见
+                    //   LocalPose 那一段与 key_space.h），所以不分类别、也不按物理/付与/IK 分岔。
+                    //   这一条替换掉的是"写候选 → 重读 → 全范围重放 → 逐键比残差 → 回写修正"那种数值迭代：
+                    //   代数上它每一步减掉的正是这里的同一个量，一次写对就不必再量残差。
+                    keys[at].pos =
+                        key_space_translate(truth.translate, truth.base_translate, truth.append_translate);
+                    keys[at].rot =
+                        key_space_rotation(truth.rotate, truth.append_rotate, truth.base_rotate);
+                    // 曲线先置默认块，收尾那一段再按**定稿后的键值**逐骨派生（顺序不许反）。
                     for (int channel = 0; channel < 4; channel++) keys[at].curve[channel] = io::VmdBezier{};
                 }
                 continue;
@@ -1064,101 +1070,12 @@ Operator make_bake_operator() {
             return file;
         };
 
-        bool replay_warnings_shown = false;
-        auto replay = [&](std::vector<std::vector<LocalPose>>& out_poses) -> bool {
-            ModelInstance replay_model;
-            std::string replay_error;
-            if (!load_model_file(model_path, replay_model, replay_error, nullptr)) {
-                error = "cannot re-read the model for the self-consistency replay: " + replay_error;
-                return false;
-            }
-            Motion replay_camera;
-            if (!load_motion_file(vmd_staging_path, replay_model, replay_camera, replay_error, nullptr)) {
-                error = "cannot re-read the candidate baked motion '" + vmd_staging_path + "': " + replay_error;
-                return false;
-            }
-            if (!replay_warnings_shown) {
-                replay_warnings_shown = true;
-                for (const SceneWarning& warning : replay_model.warnings) {
-                    if (warning.code.compare(0, 4, "vmd.") == 0) {
-                        warn("replay: " + warning.code + ": " + warning.message);
-                    }
-                }
-            }
-            Scene replay_scene;
-            replay_scene.models.push_back(std::move(replay_model));
-            replay_scene.timeline = scene.timeline;
-            EvalOutput replayed = evaluate_range(replay_scene, nullptr,
-                                                 resolve_physics_inputs_without_physics(substeps), std::string(),
-                                                 start, end, false);
-            if (!replayed.non_finite.empty()) {
-                // 重放那一趟也过同一道门：它写的是同一批帧号，非有限值进去，自洽核对的残差就
-                // 变成 NaN，而残差会被用来"修正"关键帧 —— 修出来的就是 NaN 关键帧。
-                error = non_finite_eval_error(replayed, "the self-consistency replay");
-                return false;
-            }
-            out_poses = std::move(replayed.poses);
-            return true;
-        };
-
-        float residual_position = 0.0f;
-        float residual_angle = 0.0f;
-        std::size_t compared_samples = 0;
-        int iterations_used = 0;
-        std::vector<std::vector<LocalPose>> replayed_poses;
-        for (int iteration = 0; iteration < kMaxIterations; iteration++) {
-            iterations_used = iteration + 1;
-            //   进度条量的仍然是"帧"，而"还在干什么"是**说出来**的（不拿一根假条骗人，
-            //   也不给这一段编一个权重：那才是假进度）。
-            report_operator_stage("self-consistency", iteration + 1, kMaxIterations);
-            {
-                std::vector<std::uint8_t> candidate_bytes;
-                std::string write_error;
-                std::vector<std::string> write_warnings;
-                if (!io::write_vmd_bytes(build_file(baked), candidate_bytes, &write_error, &write_warnings)) {
-                    return fail_bake("cannot encode the baked VMD for '" + vmd_path + "': " + write_error);
-                }
-                if (iteration == 0) {
-                    for (const std::string& text : write_warnings) warn("vmd: " + text);
-                }
-                if (!write_staging_file(vmd_staging_path, candidate_bytes.data(), candidate_bytes.size(),
-                                        &write_error)) {
-                    return fail_bake("cannot write '" + vmd_path + "': " + write_error);
-                }
-            }
-            if (!replay(replayed_poses)) return fail_bake(error);
-
-            residual_position = 0.0f;
-            residual_angle = 0.0f;
-            compared_samples = 0;
-            const bool apply_correction = iteration + 1 < kMaxIterations;
-            for (std::size_t b = 0; b < bone_count; b++) {
-                for (BakedKey& key : baked[b]) {
-                    if (key.frame < start || key.frame > end) continue;
-                    const std::size_t at = static_cast<std::size_t>(key.frame - start);
-                    const LocalPose& truth = ground_truth.poses[at][b];
-                    const LocalPose& recon = replayed_poses[at][b];
-                    const Vec3 delta = truth.translate - recon.translate;
-                    residual_position = std::fmax(residual_position, length(delta));
-                    residual_angle = std::fmax(residual_angle, quat_angle_between(truth.rotate, recon.rotate));
-                    compared_samples++;
-                    if (!apply_correction) continue;
-                    if (length(delta) > 0.0f) key.pos = key.pos + delta;
-                    const Quat fix = quat_normalize(quat_mul(truth.rotate, quat_conjugate(recon.rotate)));
-                    key.rot = quat_normalize(quat_mul(fix, key.rot));
-                }
-            }
-            std::snprintf(buffer, sizeof(buffer),
-                          "bake: self-consistency iteration %d/%d: max |dpos| = %.3e, max rotation error = %.3e rad "
-                          "over %zu in-range keys",
-                          iteration + 1, kMaxIterations, static_cast<double>(residual_position),
-                          static_cast<double>(residual_angle), compared_samples);
-            info(buffer);
-            if (residual_position <= kConvergedPosition && residual_angle <= kConvergedAngle) break;
-        }
-
-        report_operator_stage("final-check", 1, 1);
+        //   收尾那一段（派生逐帧稠密骨的插值曲线 → 编码 → 写暂存 → 改名）**有名字**：进度条量的是帧，
+        //   而这一段一帧都不报 —— 所以它只报阶段名，不给自己编一个百分比（不拿一根假条骗人）。
+        report_operator_stage("finalize", 1, 1);
         for (std::size_t b = 0; b < bone_count; b++) {
+            // 只对**逐帧稠密**的骨派生（稀疏骨搬的是源动作自己的曲线，上面那一支已经写好了），而且必须
+            // 落在**唯一那一次编码之前**、在键值定稿之后：它读的是相邻键之间的差。
             if (dense[b].any()) derive_dense_curves(baked[b]);
         }
         std::vector<std::uint8_t> final_bytes;
@@ -1168,33 +1085,10 @@ Operator make_bake_operator() {
             if (!io::write_vmd_bytes(build_file(baked), final_bytes, &write_error, &write_warnings)) {
                 return fail_bake("cannot encode the baked VMD for '" + vmd_path + "': " + write_error);
             }
+            for (const std::string& text : write_warnings) warn("vmd: " + text);
             if (!write_staging_file(vmd_staging_path, final_bytes.data(), final_bytes.size(), &write_error)) {
                 return fail_bake("cannot write '" + vmd_path + "': " + write_error);
             }
-        }
-        {
-            if (!replay(replayed_poses)) return fail_bake(error);
-            residual_position = 0.0f;
-            residual_angle = 0.0f;
-            compared_samples = 0;
-            for (std::size_t b = 0; b < bone_count; b++) {
-                for (const BakedKey& key : baked[b]) {
-                    if (key.frame < start || key.frame > end) continue;
-                    const std::size_t at = static_cast<std::size_t>(key.frame - start);
-                    const LocalPose& truth = ground_truth.poses[at][b];
-                    const LocalPose& recon = replayed_poses[at][b];
-                    residual_position = std::fmax(residual_position, length(truth.translate - recon.translate));
-                    residual_angle = std::fmax(residual_angle, quat_angle_between(truth.rotate, recon.rotate));
-                    compared_samples++;
-                }
-            }
-            std::snprintf(buffer, sizeof(buffer),
-                          "bake: self-consistency (baked VMD -> our reader + SkeletonEvaluator, pure FK, IK off): max "
-                          "|dpos| = %.3e MMD units, max rotation error = %.3e rad over %zu samples (%lld frames x "
-                          "%zu bones), %d iteration(s)",
-                          static_cast<double>(residual_position), static_cast<double>(residual_angle),
-                          compared_samples, frame_count, bone_count, iterations_used);
-            info(buffer);
         }
 
         // 摘要算在**改名之前**、算在**手里这批字节**上：算子已经不重新打开自己的产物了，
@@ -1203,7 +1097,7 @@ Operator make_bake_operator() {
         const long long vmd_bytes = static_cast<long long>(final_bytes.size());
         std::string hash_error;
 
-        // 正式路径由**这一次**改名一次性建立：自洽核对里那些候选版本只存在于暂存名上，
+        // 正式路径由**这一次**改名一次性建立：这批字节此前只存在于暂存名上（产物只有**一次**写），
         // 所以读正式路径的人要么看不见文件，要么看见的就是上面这批 final_bytes。
         std::error_code install_error;
         std::filesystem::rename(std::filesystem::path(io::utf8_to_wide(vmd_staging_path)),

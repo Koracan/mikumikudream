@@ -1690,12 +1690,24 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
         outcome.export_cancelled = true;
         outcome.export_cancel_frame = outcome.export_progress.frame_done;
         const AppState now = state();
-        //   取消落在哪条边界上要说清：0 条事件时「第 0 帧」是一句谎话（那是取消来得比第一条进度还早）。
-        const std::string cancelled_at =
-            outcome.export_progress.frame_done > 0
-                ? "at frame " + std::to_string(outcome.export_progress.frame_done) + " of " +
-                      std::to_string(export_frame_total)
-                : "before frame 1 of " + std::to_string(export_frame_total);
+        //   取消落在哪条边界上要说清：0 条事件时「第 0 帧」是一句谎话（那是取消来得比第一条进度还早）；
+        //   而收尾那一段（阶段名 finalize：派生逐帧稠密骨的曲线 → 编码 → 写暂存 → 改名）**一帧都不报**
+        //   —— 那时帧读数已经等于总数，只说「第 N/N 帧」看起来像跑到了最后一帧。所以那一段换成点名
+        //   **阶段**与**它在那一趟走到了哪里**（步号/步数，外加帧已经烘到哪儿），不拿帧号冒充那一段的进度。
+        const AppExportProgressReport &export_report = outcome.export_progress;
+        std::string cancelled_at;
+        if (export_report.frame_done <= 0) {
+            cancelled_at = "before frame 1 of " + std::to_string(export_frame_total);
+        } else if (export_report.stage_events > 0 && !export_report.stage.empty() &&
+                   export_report.frame_done >= export_frame_total) {
+            cancelled_at = "after frame " + std::to_string(export_report.frame_done) + " of " +
+                           std::to_string(export_frame_total) + " (the frame bake was complete), inside the '" +
+                           export_report.stage + "' stage at step " + std::to_string(export_report.stage_step) +
+                           "/" + std::to_string(export_report.stage_steps);
+        } else {
+            cancelled_at = "at frame " + std::to_string(export_report.frame_done) + " of " +
+                           std::to_string(export_frame_total);
+        }
         const std::string why =
             "export baked VMD " + quote(resolved) + ": CANCELLED " + cancelled_at +
             " (the cancel control in the window's progress cell was pressed) - NOTHING WAS INSTALLED: the target " +

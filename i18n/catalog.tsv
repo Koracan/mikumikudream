@@ -99,14 +99,12 @@ export.progress.format	en	Export baked VMD: %v/%m frames (%1)
 export.progress.format	zh	导出烘焙 VMD：%v/%m 帧（%1）
 export.progress.format_done	en	Export baked VMD: %1/%2 frames baked · %3 (%4)
 export.progress.format_done	zh	导出烘焙 VMD：%1/%2 帧已烘完 · %3（%4）
-export.progress.tooltip	en	Export baked VMD progress: after the frames are baked there is one more self-consistency step (its percentage is UNKNOWN, so it only reports the name); CANCEL - the control next to this cell stops the export at the next frame boundary and leaves no half product behind.
-export.progress.tooltip	zh	导出烘焙 VMD 的进度：帧烘完之后还有一步自洽核对（那一步的百分比是**未知**的，所以它只报名字）；★ 可取消 ★ —— 这一格旁边的取消控件在下一个帧边界上把它停下，盘上不留半个产物
-export.stage.final_check	en	Final check
-export.stage.final_check	zh	最终核对
+export.progress.tooltip	en	Export baked VMD progress: after the frames are baked there is one more step - deriving the interpolation curves of the per-frame dense bones and encoding the product (its percentage is UNKNOWN, so it only reports the name); CANCEL - the control next to this cell stops the export at the next frame boundary and leaves no half product behind.
+export.progress.tooltip	zh	导出烘焙 VMD 的进度：帧烘完之后还有一步 —— 给逐帧稠密的骨派生插值曲线并编码产物（那一步的百分比是**未知**的，所以它只报名字）；★ 可取消 ★ —— 这一格旁边的取消控件在下一个帧边界上把它停下，盘上不留半个产物
+export.stage.finalize	en	Finalize the product
+export.stage.finalize	zh	收尾落盘
 export.stage.round	en	 round %1/%2
 export.stage.round	zh	 第 %1/%2 轮
-export.stage.self_consistency	en	Self-consistency check
-export.stage.self_consistency	zh	自洽核对
 language.en	en	English
 language.en	zh	English
 language.zh	en	Simplified Chinese

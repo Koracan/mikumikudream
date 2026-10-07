@@ -18,12 +18,15 @@ mode 2 的稳态偏差是**已登记的缺陷**（本轮只加见证者，不修
 今天实测（本模块自己打印；负载前提见回报里的 $MMDM_TEST_LOAD 说明）：
 
     judged=35 (mode 2 的关节) x 101 采样帧 = 3535 个样本
-    越界样本 267（7.6%）    最坏 96.215 度 @ アホ毛１ 第 1860 帧
-    每 300 帧一块的最坏值：6.1 / 33.9 / 68.5 / 68.5 / 67.9 / 60.0 / 96.2 / 54.6 / 25.4 / 45.2 度
+    越界样本 340（9.6%）    最坏 96.215 度 @ アホ毛１ 第 1860 帧
+    每 300 帧一块的最坏值：25.0 / 68.0 / 68.5 / 68.5 / 94.7 / 51.3 / 96.2 / 80.4 / 44.6 / 63.7 / 19.0 度
+    （这三行是**读出来的**：build/test-results/ 里 35 次记录逐字相同 —— 物理是确定性的。）
 
-预算：越界样本 <= 400（1.50 倍）、最坏 <= 125 度（1.30 倍）、墙钟 <= 120 秒。
-前两个挡"漂移涨一半"；时间上限故意不贴边（实测 41.4 秒 bake 是在**有负载**的机器上量的，
-2.9 倍余量）—— 它要抓的是量级回归（例如 3000 帧突然跑成十分钟），不是机器抖动。
+预算：越界样本 <= 400（对今天的 340 是 1.18 倍）、最坏 <= 125 度（对 96.215 是 1.30 倍）、
+墙钟 <= 120 秒（对今天三次实测的 10.36 / 10.51 / 10.83 秒是 11.1 倍以上）。
+前两个挡"漂移再涨一截"；时间上限**故意不贴边** —— 它要抓的是量级回归（例如 3000 帧突然跑成
+十分钟），不是机器抖动，所以那个数在**醒着的机器**上量、并写明负载前提。
+时间那一栏的来由：同一批记录里，改掉烘焙的数值迭代之前这一跑是 39.27～64.23 秒，现在是 10.36 秒。
 
 ## 红臂（反证三问的第 3 问）
 
@@ -160,7 +163,7 @@ class LongRangeTest(unittest.TestCase):
                  self.worst["joint"]["name"], self.worst["frame"], WORST_BUDGET_DEG,
                  " ".join("%.1f" % math.degrees(block["worst"]["excess"]) for block in self.blocks)))
         self.assertLessEqual(violations, VIOLATION_BUDGET,
-                             "out-of-range samples %d exceed the budget %d (267 today): the long range is getting worse" % (violations, VIOLATION_BUDGET))
+                             "out-of-range samples %d exceed the budget %d (340 today): the long range is getting worse" % (violations, VIOLATION_BUDGET))
         self.assertLessEqual(worst_deg, WORST_BUDGET_DEG,
                              "the worst %.3f degrees exceeds the budget %.0f degrees (96.215 degrees @ アホ毛１ frame 1860 today)"
                              % (worst_deg, WORST_BUDGET_DEG))
@@ -168,7 +171,10 @@ class LongRangeTest(unittest.TestCase):
                            "the worst value landed inside the %.0f degree allowance => this reading measured nothing at all" % t73.ANGLE_ALLOWANCE_DEG)
 
     def test_the_wall_time_of_the_three_thousand_frames_stays_under_the_limit(self):
-        """★ 判据 ★：时间上限 —— 跑 3000 帧不许超过预算（量级回归会在这里现形）。"""
+        """★ 判据 ★：时间上限 —— 跑 3000 帧不许超过预算（量级回归会在这里现形）。
+
+        预算一个字没动：10.4 秒上下仍然在 120 秒之下（改掉数值迭代之前是 39.27～64.23 秒）。
+        """
         print("[T79] wall clock of the 3000-frame bake %.2f seconds (budget %.0f seconds)" % (self.seconds, TIME_BUDGET_SECONDS))
         self.assertLessEqual(self.seconds, TIME_BUDGET_SECONDS,
                              "the 3000 frames took %.2f seconds, over the budget of %.0f seconds" % (self.seconds, TIME_BUDGET_SECONDS))

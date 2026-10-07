@@ -53,10 +53,8 @@ constexpr int kOutlinerKindWidth = 100;
 
 QString export_stage_label(const mmdm::gui::AppExportProgress& event) {
     QString label;
-    if (event.stage == "self-consistency") {
-        label = i18n::tr("export.stage.self_consistency");
-    } else if (event.stage == "final-check") {
-        label = i18n::tr("export.stage.final_check");
+    if (event.stage == "finalize") {
+        label = i18n::tr("export.stage.finalize");
     } else {
         label = QString::fromUtf8(event.stage.c_str());
     }
