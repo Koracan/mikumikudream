@@ -495,8 +495,8 @@ QT_PLATFORM_ENV = "QT_QPA_PLATFORM"
 #: 跑一次 shim 的上限：一次调用等到答案为止（包装程序自己没有读超时），所以这一格只是判据的兜底。
 SHIM_TIMEOUT = 900
 #: 包里 agent 那一面的三个文件与那份解释器（包内布局的唯一一份在 tools/portable_common.py）。
-MCP_SHIM = "mcp"
-MCP_SHIM_PS1 = "mcp.ps1"
+MCP_SHIM = "mmdm-mcp"
+MCP_SHIM_PS1 = "mmdm-mcp.ps1"
 PACKAGED_PYTHON = "python/python.exe"
 #: 判据按 SKILL 的指针去那份文档里读的那一节（标题原文，指针的落点就是它）。
 SESSION_HEADING = common.api_doc.API_DOC_SESSION_HEADING
@@ -625,7 +625,7 @@ def session_commands_from_the_skill(tree):
         doc_lines = handle.read().splitlines()
     try:
         pointers = dict((heading, (start, end))
-                        for heading, start, end in skill_doc.skill_pointers(skill_text))
+                        for heading, start, end, _summary in skill_doc.skill_pointers(skill_text))
     except ValueError as exc:
         return None, ["[FAIL] %s: %s" % (skill_doc.SKILL_DOC_PATH, exc)]
     if SESSION_HEADING not in pointers:
@@ -1122,7 +1122,7 @@ class TheAgentFrontEndIsNotOptionalTest(unittest.TestCase):
                          % proc.stderr.decode("utf-8", "replace")[-300:])
         self.assertEqual(proc.stdout, b"", "a refusal wrote to stdout: %r" % proc.stdout)
         blob = proc.stderr.decode("utf-8", "replace")
-        self.assertIn("[FAIL] mcp: refusing:", blob, "the refusal does not announce itself: %s" % blob[-300:])
+        self.assertIn("[FAIL] mmdm-mcp: refusing:", blob, "the refusal does not announce itself: %s" % blob[-300:])
         tried = tried_locations(blob) or []
         self.assertEqual(len(tried), 1, "exactly one location has to be tried and listed; got %r" % tried)
         self.assertTrue(normalized_path(tried[0]).endswith(normalized_path(PACKAGED_PYTHON)),
@@ -1144,11 +1144,11 @@ class TheAgentFrontEndIsNotOptionalTest(unittest.TestCase):
             text = handle.read()
         found = [item for item in skill_doc.skill_pointers(text) if item[0] == SESSION_HEADING]
         self.assertEqual(len(found), 1, "the skill has no single pointer for %r: %r" % (SESSION_HEADING, found))
-        heading, start, end = found[0]
-        old_line = "%s%s%s%d-%d" % (skill_doc.SKILL_POINTER_PREFIX, heading, skill_doc.SKILL_POINTER_MIDDLE,
-                                    start, end)
-        new_line = "%s%s%s%d-%d" % (skill_doc.SKILL_POINTER_PREFIX, heading, skill_doc.SKILL_POINTER_MIDDLE,
-                                    start + 1, end)
+        heading, start, end, summary = found[0]
+        head = skill_doc.SKILL_POINTER_PREFIX + heading + skill_doc.SKILL_POINTER_MIDDLE
+        tail = skill_doc.SKILL_POINTER_SUMMARY_SEP + summary
+        old_line = "%s%d-%d%s" % (head, start, end, tail)
+        new_line = "%s%d-%d%s" % (head, start + 1, end, tail)
         self.assertIn(old_line, text, "that pointer line is not where this counter-proof thinks it is")
         with io.open(path, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text.replace(old_line, new_line))

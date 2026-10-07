@@ -15,7 +15,7 @@ of its own. Anything you do through it happens in the session the user is lookin
 
 ## How to call it
 
-- Put the folder this file sits in on `PATH`, then call `mcp` (POSIX shell) or `mcp.ps1`
+- Put the folder this file sits in on `PATH`, then call `mmdm-mcp` (POSIX shell) or `mmdm-mcp.ps1`
   (PowerShell). Neither wants any configuration: no path, no port number, no data directory.
 - It uses the Python runtime that ships in the same package and finds that runtime by itself, so
   there is nothing to install and nothing on `PATH` is needed for it.
@@ -34,5 +34,5 @@ written down: the module entries, the exit codes, the refusals, the session comm
 section per visible operator. None of it is copied into this file.
 
 What follows is only an index into it: one line per section of that document, in the order the
-sections appear, naming the first and the last line of the range that section occupies in
-`./PYTHON-API.md`. Read the range you need.
+sections appear, giving the range that section occupies in `./PYTHON-API.md` (first line and
+last line) and then one sentence saying what that section is. Read the range you need.

@@ -465,6 +465,31 @@ class TheSkillMatchesTheExitTest(unittest.TestCase):
                          "the skill in the package is not the one that export point rendered (the pointers are counted "
                          "against the document that sits beside it)")
 
+    def test_every_operator_pointer_carries_the_summary_the_packaged_document_shows(self):
+        """★ 一句话摘要 ★ 包里那份 SKILL 给算子那一节的摘要 == 包里那份文档自己显示的那一句（逐字）。
+
+        解析的是**包里那份文档的字节**（api_doc.py 的解析），所以这一条判的是真正发出去的那一对
+        文件，而不是仓库里渲染出来的那一份。
+        """
+        doc = read_doc(self.stage)
+        shown = api_doc.api_doc_sections(doc)
+        wanted = {str(entry.get("name", "")) for entry in api_doc.visible_operators(self.payload)}
+        self.assertTrue(wanted, "the packaged binary reports no visible operator: this criterion would spin on nothing")
+        checked = []
+        for heading, _start, _end, summary in skill_doc.skill_pointers(read_skill(self.stage)):
+            if not heading.startswith(api_doc.API_DOC_SECTION_PREFIX):
+                continue
+            name = heading[len(api_doc.API_DOC_SECTION_PREFIX):]
+            if name not in wanted:
+                continue
+            self.assertIn(name, shown, "the packaged document has no section for the operator %s" % name)
+            self.assertEqual(summary, shown[name]["summary"],
+                             "the packaged skill says %s is %r and the packaged document itself shows %r"
+                             % (heading, summary, shown[name]["summary"]))
+            checked.append(name)
+        self.assertEqual(sorted(checked), sorted(wanted),
+                         "this criterion has to check one summary per visible operator (checked %r)" % sorted(checked))
+
     def test_every_pointer_lands_on_a_heading_of_the_packaged_document(self):
         doc = read_doc(self.stage)
         lines = doc.splitlines()
@@ -472,10 +497,10 @@ class TheSkillMatchesTheExitTest(unittest.TestCase):
         sections = skill_doc.doc_sections(doc)
         self.assertGreaterEqual(len(pointers), 8,
                                 "only %d pointers were read: this criterion is scanning an empty thing" % len(pointers))
-        self.assertEqual([heading for heading, _start, _end in pointers],
+        self.assertEqual([heading for heading, _start, _end, _summary in pointers],
                          [heading for heading, _start, _end in sections],
                          "the skill names another set of sections (or another order) than the packaged document has")
-        for heading, start, _end in pointers:
+        for heading, start, _end, _summary in pointers:
             landed = lines[start - 1] if 1 <= start <= len(lines) else "(past the end of the document)"
             self.assertEqual(landed, heading,
                              "the first line of the range the skill gives for %r is not that section's heading: %r"
@@ -576,6 +601,31 @@ class TheCounterProofSetTest(unittest.TestCase):
                                          + lines[1:]) + chr(10))
 
         self.assert_red_then_green(shift, api_doc.API_DOC_PATH,
+                                   lambda tree: check_portable.check_skill_doc(tree))
+
+    def test_proof_i_a_changed_summary_in_the_packaged_skill_turns_it_red(self):
+        """★ 反证 ★ 把包里那份 SKILL 里某一节的摘要改掉 ⇒ 那份 SKILL 的判据红，并点名那一节。
+
+        改的是**包里**那一份（一份副本）：区间与名字都没动，动的只有那一句话 —— 摘要那一格必须来自
+        文档本身，手写的句子不许通过。
+        """
+        victim = api_doc.API_DOC_SECTION_PREFIX + "bake"
+
+        def change_one_summary(copy):
+            text = read_skill(copy)
+            found = [item for item in skill_doc.skill_pointers(text) if item[0] == victim]
+            self.assertEqual(len(found), 1, "the packaged skill has no single pointer for %r: %r" % (victim, found))
+            _heading, start, end, summary = found[0]
+            old_line = (skill_doc.SKILL_POINTER_PREFIX + victim + skill_doc.SKILL_POINTER_MIDDLE
+                        + "%d-%d" % (start, end) + skill_doc.SKILL_POINTER_SUMMARY_SEP + summary)
+            new_line = (skill_doc.SKILL_POINTER_PREFIX + victim + skill_doc.SKILL_POINTER_MIDDLE
+                        + "%d-%d" % (start, end) + skill_doc.SKILL_POINTER_SUMMARY_SEP
+                        + "a sentence the document does not show")
+            self.assertIn(old_line, text, "that pointer line is not where this counter-proof thinks it is")
+            write_skill(copy, text.replace(old_line, new_line))
+
+        self.assert_red_then_green(change_one_summary,
+                                   "skill-summary-drift: the skill says the section %r" % victim,
                                    lambda tree: check_portable.check_skill_doc(tree))
 
     def test_proof_g_the_skill_missing_turns_the_whitelist_red(self):

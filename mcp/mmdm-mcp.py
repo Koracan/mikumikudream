@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""mcp：给外部 agent 的那一面（ADR-0029）。它是**控制端口的客户**，不是 MCP 实现。
+"""mmdm-mcp：给外部 agent 的那一面（ADR-0029）。它是**控制端口的客户**，不是 MCP 实现。
 
 四条纪律，这一份里读得出来：
 
@@ -20,19 +20,19 @@
 
 命令面（这张表就是全部：每一条动词一行）：
 
-    mcp status              发一条 {"op":"status"}；报端口、窗口、会话状态与 pid
-    mcp list [--all]        算子清单，读 --api-json，**不发请求**（默认只列可见的）
-    mcp help <名字>         一个算子或一条会话命令，读 --api-json，**不发请求**
-    mcp request <json>|-|-- 把这条请求原样发出去（- 或 -- = 从 stdin 读；后面那几条动词共用的那根管子）
-    mcp op <算子> [--key value ...] [--invoke|--execute]
+    mmdm-mcp status         发一条 {"op":"status"}；报端口、窗口、会话状态与 pid
+    mmdm-mcp list [--all]   算子清单，读 --api-json，**不发请求**（默认只列可见的）
+    mmdm-mcp help <名字>    一个算子或一条会话命令，读 --api-json，**不发请求**
+    mmdm-mcp request <json>|-|-- 把这条请求原样发出去（- 或 -- = 从 stdin 读；后面那几条动词共用的那根管子）
+    mmdm-mcp op <算子> [--key value ...] [--invoke|--execute]
                             发一条 run_operator；执行上下文**按算子自己的声明**选（两个覆盖能强制）
-    mcp session <名字> [值 ...]
+    mmdm-mcp session <名字> [值 ...]
                             发一条 run_script，里面调 mmdm.session.<名字>(值 …)：名字与参数个数按
                             声明表校验，值按字面量递进去（于是反斜杠就是反斜杠，不是转义）
-    mcp py <代码> | - | -- [--script <文件>]
+    mmdm-mcp py <代码> | - | -- [--script <文件>]
                             发一条 run_script（内联代码，或一个文件）—— 与 session 那条**同一条**请求
-    mcp shot <路径>         发一条 run_script，调 mmdm.session.screenshot(路径)：一条会话命令，不新增协议
-    mcp kill                发一条 {"op":"kill"}：杀掉窗口线程上正在跑的那一条活（恐慌出口）—— 窗口线程
+    mmdm-mcp shot <路径>    发一条 run_script，调 mmdm.session.screenshot(路径)：一条会话命令，不新增协议
+    mmdm-mcp kill           发一条 {"op":"kill"}：杀掉窗口线程上正在跑的那一条活（恐慌出口）—— 窗口线程
                             被卡住时它是唯一还答得出来的那条控制类请求，不带参数
 """
 import json
@@ -51,7 +51,7 @@ EXIT_NO_ENTRY = 3
 
 # ============================ 包内布局（ADR-0013 / ADR-0014：每一样只有一个位置） ============================
 
-PROGRAM = "mcp"
+PROGRAM = "mmdm-mcp"
 #: 报数据根的那个 exe：**非 Qt** 的那一个（ADR-0029：绝不为了找路去惊动窗口程序）。
 CLI_EXE_NAME = "mmdm.exe"
 #: 窗口程序的名字只出现在这句注释里：这一份**没有任何**指向它的路径（找不到东西时列出的位置里
@@ -68,7 +68,7 @@ SCHEMA_HELP = "mmdm.mcp.help/1"
 
 
 def package_root():
-    """包根 = 本文件上一级的上一级：`<包根>/mcp/mcp.py`。shim 就是这么被放进去的。"""
+    """包根 = 本文件上一级的上一级：`<包根>/mcp/mmdm-mcp.py`。shim 就是这么被放进去的。"""
     return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
@@ -109,25 +109,25 @@ def no_entry(line):
 def usage_text():
     verbs = ", ".join(sorted(COMMANDS))
     return (
-        "mcp: drive the window that is open right now.\n"
+        "mmdm-mcp: drive the window that is open right now.\n"
         "\n"
         "It is a client of the control port; it is not an MCP client and not an MCP server (ADR-0029).\n"
         "\n"
         "usage:\n"
-        "  mcp status                 the port, the window and the session state now, and the window's pid\n"
-        "  mcp list [--all]           what can be called: the operator list (only the visible ones by default)\n"
-        "  mcp help <name>            one operator or one session command\n"
-        "  mcp request <json>|-|--    send one request verbatim ('-' or '--' reads it from stdin)\n"
-        "  mcp op <operator> [--key value ...] [--invoke|--execute]\n"
+        "  mmdm-mcp status            the port, the window and the session state now, and the window's pid\n"
+        "  mmdm-mcp list [--all]      what can be called: the operator list (only the visible ones by default)\n"
+        "  mmdm-mcp help <name>       one operator or one session command\n"
+        "  mmdm-mcp request <json>|-|--  send one request verbatim ('-' or '--' reads it from stdin)\n"
+        "  mmdm-mcp op <operator> [--key value ...] [--invoke|--execute]\n"
         "                             run one operator; the execution context is picked from the operator's\n"
         "                             own declaration, and --invoke / --execute force one of the two\n"
-        "  mcp session <name> [value ...]\n"
+        "  mmdm-mcp session <name> [value ...]\n"
         "                             run one session command of the live session (mmdm.session.<name>);\n"
         "                             the name and how many values it takes are read from the declaration\n"
-        "  mcp py <code>|-|-- | --script <file>\n"
+        "  mmdm-mcp py <code>|-|-- | --script <file>\n"
         "                             run Python on the live session: inline code, code on stdin, or a file\n"
-        "  mcp shot <path>            write the whole window as a PNG (one session command: screenshot)\n"
-        "  mcp kill                   kill the request the window is stuck on and clear the queue waiting\n"
+        "  mmdm-mcp shot <path>       write the whole window as a PNG (one session command: screenshot)\n"
+        "  mmdm-mcp kill              kill the request the window is stuck on and clear the queue waiting\n"
         "                             behind it; the port answers this one even while the window's thread\n"
         "                             is stuck (0 killed one, 1 nothing was running, 2 refused)\n"
         "\n"
@@ -609,7 +609,7 @@ def cmd_py(root, rest):
 
 
 def cmd_kill(root, rest):
-    """杀掉此刻正在跑的那一条活（恐慌出口）：`mcp kill`，一条不带参数的 {"op":"kill"}。
+    """杀掉此刻正在跑的那一条活（恐慌出口）：`mmdm-mcp kill`，一条不带参数的 {"op":"kill"}。
 
     调用方**不需要先知道**是哪一条在跑：串行队列至多一条在跑，所以「杀掉正在跑的那条」就是完整的
     语义，而回答里那一格（control.killed）会点名它杀掉了哪条请求、谁的、跑了多久。点名那件事**不由

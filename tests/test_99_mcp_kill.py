@@ -8,7 +8,7 @@
 判的是**行为与集合**，不判措辞。这一份判在**包装程序那条缝**上 —— 包装程序在这一条上**不加逻辑**
 （stdout 就是端口那一串字节、退出码就是响应里的 exit_code），所以判的是两件事：
 
-* **形状**：`mcp kill` 发出去的就是一格 `{"op":"kill"}`（不带参数；多给的参数是**这条动词
+* **形状**：`mmdm-mcp kill` 发出去的就是一格 `{"op":"kill"}`（不带参数；多给的参数是**这条动词
   自己的**具名拒绝，rc=2，一个连接都不发）；端口给的答案与退出码原样送回来 —— 票 07 的透明性形状：
   固定响应的**假端口**上逐字节比，**真端口**上站在一台记录用的中转中间比。
 * **它真的办到了**：窗口线程被一段不合作的纯 Python 死循环**真的**卡住时（标记文件出现 = 窗口线程
@@ -22,7 +22,7 @@
   调用方**不需要先知道**是哪一条在跑：串行队列至多一条在跑，而点名那件事由端口写、不由这一份写。
 
 harness：包形状的一棵树（`<TMP>/package/mmdm.exe` + `mcp/`）—— 包装程序自己找路（包根 = 它上一级）
-靠的就是它；判据用**跑这一套判据的那个 CPython** 起 `mcp.py`（包装程序只用标准库），数据根用
+靠的就是它；判据用**跑这一套判据的那个 CPython** 起 `mmdm-mcp.py`（包装程序只用标准库），数据根用
 `$MMDM_DATA_DIR` 指到判据自己造的那一格端口文件。包内那份钉死的解释器与两个 shim 由票 07 的判据管。
 """
 import json
@@ -104,7 +104,7 @@ def stage_package():
         shutil.rmtree(PACKAGE)
     os.makedirs(os.path.join(PACKAGE, "mcp"))
     shutil.copyfile(CLI, os.path.join(PACKAGE, "mmdm.exe"))
-    for name in ("mcp", "mcp.ps1", "mcp.py"):
+    for name in ("mmdm-mcp", "mmdm-mcp.ps1", "mmdm-mcp.py"):
         shutil.copyfile(os.path.join(ROOT, "mcp", name), os.path.join(PACKAGE, "mcp", name))
     return PACKAGE
 
@@ -116,7 +116,7 @@ def wrapper_call(argv, data, stdin=None, timeout=300):
         if name.startswith("MMDM_") and name != "MMDM_DATA_DIR":
             env.pop(name, None)
     env["MMDM_DATA_DIR"] = data
-    return subprocess.run([sys.executable, os.path.join(PACKAGE, "mcp", "mcp.py")] + list(argv),
+    return subprocess.run([sys.executable, os.path.join(PACKAGE, "mcp", "mmdm-mcp.py")] + list(argv),
                           input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
                           cwd=TMP, timeout=timeout)
 
@@ -311,7 +311,7 @@ def setUpModule():
 
 
 class TheKillVerbIsOneCommandOnTheWireTest(unittest.TestCase):
-    """`mcp kill` 的线上形状：就是一格 `{"op":"kill"}`，多给的参数是这条动词自己的具名拒绝。
+    """`mmdm-mcp kill` 的线上形状：就是一格 `{"op":"kill"}`，多给的参数是这条动词自己的具名拒绝。
 
     这一组不需要窗口：判据自己造一台假端口，于是**发出去**与**收回来**的两串字节都在手里。
     """
@@ -329,7 +329,7 @@ class TheKillVerbIsOneCommandOnTheWireTest(unittest.TestCase):
             write_port_file(self.data, stub.port)
             proc = wrapper_call(["kill"], self.data)
         self.assertEqual(stub.requests, [expected + NUL],
-                         "mcp kill did not put exactly one {\"op\":\"kill\"} request on the wire:\n"
+                         "mmdm-mcp kill did not put exactly one {\"op\":\"kill\"} request on the wire:\n"
                          "  got      %r\n  expected %r" % (stub.requests, expected + NUL))
         self.assertEqual(sorted(parse_json(stub.requests[0][:-1]).keys()), ["op"],
                          "the kill request carries more than the op cell: %r" % stub.requests[0])
@@ -380,7 +380,7 @@ class TheKillVerbIsOneCommandOnTheWireTest(unittest.TestCase):
                     self.assertEqual(proc.returncode, 2, "%s is not a refusal (rc=%r): %s"
                                      % (argv, proc.returncode, fold(as_text(proc.stderr))))
                     self.assertEqual(proc.stdout, b"", "%s wrote to stdout while refusing" % argv)
-                    self.assertIn("[FAIL] mcp: refusing:", as_text(proc.stderr), fold(as_text(proc.stderr)))
+                    self.assertIn("[FAIL] mmdm-mcp: refusing:", as_text(proc.stderr), fold(as_text(proc.stderr)))
             self.assertEqual(stub.requests, [], "a refused kill still went on the wire: %r" % stub.requests)
 
     def test_a_kill_request_with_an_extra_field_is_the_ports_business(self):
@@ -424,7 +424,7 @@ class TheKillVerbIsOneCommandOnTheWireTest(unittest.TestCase):
 
 
 class TheKillEndsTheWedgedWindowTest(unittest.TestCase):
-    """窗口线程被一段不合作的纯 Python 死循环卡住时，`mcp kill` 是唯一的出口。
+    """窗口线程被一段不合作的纯 Python 死循环卡住时，`mmdm-mcp kill` 是唯一的出口。
 
     本模块**唯一**一次窗口冷启（WINDOW_COLD_START_BUDGETS 里那一笔）：整段剧情在 setUpClass 里按顺序
     跑一遍，每条用例判其中一条。判据站在一台**记录用的中转**中间 —— 包装程序连的是它，它把同一串
@@ -437,7 +437,7 @@ class TheKillEndsTheWedgedWindowTest(unittest.TestCase):
          一条请求；
       ④ 杀之前看一眼：能答的只有控制类请求 —— 一条被拒的 kill 由端口线程当场答，它那几格计数说得出
          「有一条正在跑、有一条在队伍里」（**不需要**先知道是哪一条）；
-      ⑤ 那一条命令：`mcp kill`；
+      ⑤ 那一条命令：`mmdm-mcp kill`；
       ⑥ 杀完之后：被打断的那段脚本带着 traceback 结束、队伍里那条拿到具名拒绝、status 说端口静下来了；
       ⑦ 再杀一次：什么都没在跑 ⇒ 退出码 1。
     """
@@ -766,7 +766,7 @@ class TheKillEndsTheWedgedWindowTest(unittest.TestCase):
 
     def test_the_one_command_put_exactly_one_field_on_the_real_wire_too(self):
         self.assertEqual(self.kill_request, request_bytes({"op": "kill"}) + NUL,
-                         "mcp kill did not put exactly one {\"op\":\"kill\"} request on the real port: %r"
+                         "mmdm-mcp kill did not put exactly one {\"op\":\"kill\"} request on the real port: %r"
                          % (self.kill_request,))
         self.assertEqual(self.nothing_request, request_bytes({"op": "kill"}) + NUL,
                          "the second kill put something else on the wire: %r" % (self.nothing_request,))

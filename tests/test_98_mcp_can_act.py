@@ -24,7 +24,7 @@
 * **撤销栈**：经包装程序做的一次改动真的让撤销深度动了，一次撤销把会话读回原状（dump 逐字节相同）。
 
 harness：包形状的一棵树（`<TMP>/package/mmdm.exe` + `mcp/`）—— 包装程序自己找路（包根 = 它上一级）
-靠的就是它；判据用**跑这一套判据的那个 CPython** 起 `mcp.py`（包装程序只用标准库），数据根用
+靠的就是它；判据用**跑这一套判据的那个 CPython** 起 `mmdm-mcp.py`（包装程序只用标准库），数据根用
 `$MMDM_DATA_DIR` 指到判据自己造的那一格端口文件。包内那份钉死的解释器与两个 shim 由票 07 的判据管。
 """
 import json
@@ -99,7 +99,7 @@ def stage_package():
         shutil.rmtree(PACKAGE)
     os.makedirs(os.path.join(PACKAGE, "mcp"))
     shutil.copyfile(CLI, os.path.join(PACKAGE, "mmdm.exe"))
-    for name in ("mcp", "mcp.ps1", "mcp.py"):
+    for name in ("mmdm-mcp", "mmdm-mcp.ps1", "mmdm-mcp.py"):
         shutil.copyfile(os.path.join(ROOT, "mcp", name), os.path.join(PACKAGE, "mcp", name))
     return PACKAGE
 
@@ -111,7 +111,7 @@ def run_mcp(argv, data_dir, stdin=None, timeout=300):
         if name.startswith("MMDM_") and name != "MMDM_DATA_DIR":
             env.pop(name, None)
     env["MMDM_DATA_DIR"] = data_dir
-    return subprocess.run([sys.executable, os.path.join(PACKAGE, "mcp", "mcp.py")] + list(argv),
+    return subprocess.run([sys.executable, os.path.join(PACKAGE, "mcp", "mmdm-mcp.py")] + list(argv),
                           input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
                           cwd=TMP, timeout=timeout)
 
@@ -372,7 +372,7 @@ class TheFourVerbsSpeakTheCommandLinesArgumentsTest(unittest.TestCase):
                     self.assertEqual(proc.returncode, 2, "%s with no arguments is not a refusal: %s"
                                      % (argv, fold(as_text(proc.stderr))))
                     self.assertEqual(proc.stdout, b"", "%s wrote to stdout while refusing" % argv)
-                    self.assertIn("[FAIL] mcp: refusing:", as_text(proc.stderr), fold(as_text(proc.stderr)))
+                    self.assertIn("[FAIL] mmdm-mcp: refusing:", as_text(proc.stderr), fold(as_text(proc.stderr)))
             self.assertEqual(stub.requests, [], "a refusal sent a request: %r" % stub.requests)
 
     def test_an_unknown_verb_is_still_no_such_entry(self):
@@ -480,7 +480,7 @@ class TheFourVerbsSpeakTheCommandLinesArgumentsTest(unittest.TestCase):
                 with self.subTest(case=what):
                     self.assertEqual(proc.returncode, 2, "%s is not a refusal: %s"
                                      % (what, fold(as_text(proc.stderr))))
-                    self.assertIn("[FAIL] mcp: refusing:", as_text(proc.stderr))
+                    self.assertIn("[FAIL] mmdm-mcp: refusing:", as_text(proc.stderr))
                     self.assertEqual(proc.stdout, b"")
             self.assertEqual(stub.requests, [], "a refused call still went on the wire: %r" % stub.requests)
 

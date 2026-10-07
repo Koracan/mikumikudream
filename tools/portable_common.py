@@ -56,7 +56,7 @@ RUNTIME_DIRS = ("config", "projects", "cache")
 #: 包内清单与部署白名单的双向对账就是从它长出来的。**bash 那一份的字节就是它的可执行性**，所以是按
 #: 字节搬（copy_shipped_text_files），不是渲染（见 mcp/.gitattributes 与 ADR-0016）。
 MCP_DIR = "mcp"
-MCP_FILES = ("mcp.py", "mcp", "mcp.ps1")
+MCP_FILES = ("mmdm-mcp.py", "mmdm-mcp", "mmdm-mcp.ps1")
 
 # ============================ Qt 白名单（票 03） ============================
 
