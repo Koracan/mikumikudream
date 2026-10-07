@@ -2,6 +2,7 @@
 #include "eval/ik_constraint_graph.h"
 #include "eval/ik_pose.h"
 #include "eval/internal_ik.h"
+#include "eval/key_space.h"
 #include "eval/motion_sampler.h"
 #include "eval/skeleton_evaluator.h"
 #include "eval/vmd_draft.h"
@@ -182,6 +183,17 @@ bool write_link_key(BoneKeyGroup& group, FrameIndex frame, const Quat& rotation,
 // local 里混着 MMD 解出来的那一份旋转；折叠（把它写进动画键、重放时 IK 关）正是「把求值结果固化为
 // ★ 本算子**只动动画旋转**：CCD 绕链节原点刚性旋转整棵子树，链节自己的世界位置是旋转的支点（不动），
 //   子树里其他骨的世界变化由父链的旋转带出来 —— 所以平移（= 静止偏移 + 动画平移 + 付与平移）不必改。
+// ★ 最后那一步（local_new ⊗ conj(append_old) ⊗ conj(base_old)）**不住在这里**：它是「键空间值」那条
+//   换算，只有一份实现（eval/key_space.h 的 key_space_rotation）。本算子**仍然自己反算 base_old**
+//   （上面那 6 行一个字不动）：这条路上形态 base 没有单独暴露出来，只能从求值结果里反推；把它当参数
+//   交出去之后，本算子的算术逐位不变。这是有意的 —— 折叠算子产物的 sha256 被钉着
+//   （tests/test_11_cli_closure.py），红了就是抬动改了算术。
+//   为什么**窗口编辑**那一份不并进来：控件给的是**动画通道**上的数（gui/gizmo_session.cpp 的
+//   key_space_rotation/key_space_translation 直接返回 pose.anim_rotate/anim_translate，写回经
+//   gui/edit_seam.cpp 落到 eval/motion_edit.cpp 的 key.rotation = edit.rotation），那是相反方向的
+//   题 —— 没有「要复现的源姿态」，所以既不反算 base 也不碰 IK，把付与量凑进去反而凭空多付与一次
+//   （gizmo_session.cpp 里记着实测的 16.339 个单位跳变）。本函数解的是「从一个已经合成好的局部姿态
+//   反推键里该写什么」，两条式子看着像，传进来的那一份 local 不是同一类数。
 Quat write_back_rotation(const BonePose& source_pose, const Quat& local_new) {
     const Quat ik_old = quat_normalize(source_pose.ik_rotate);
     const Quat append_old = quat_normalize(source_pose.append_rotate);
@@ -190,8 +202,7 @@ Quat write_back_rotation(const BonePose& source_pose, const Quat& local_new) {
     const Quat c_old =
         quat_normalize(quat_mul(quat_conjugate(ik_old), quat_mul(local_old, quat_conjugate(append_old))));
     const Quat base_old = quat_normalize(quat_mul(quat_conjugate(anim_old), c_old));
-    return quat_normalize(
-        quat_mul(local_new, quat_mul(quat_conjugate(append_old), quat_conjugate(base_old))));
+    return key_space_rotation(local_new, append_old, base_old);
 }
 
 //     （`skeleton_evaluator.cpp` 的 `chain.links` 就是这一份；**不是**它自己的 target）；

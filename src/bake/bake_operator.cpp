@@ -265,9 +265,16 @@ inline bool finite_of(const Mat4& value) {
 //: 判词里最多列出几处越界处（一帧一根骨一条；全列出来会把 stdout 淹掉，总数另行给出）。
 constexpr std::size_t kMaxNonFiniteNames = 4;
 
+// 一帧一根骨的局部姿态。前两个字段就是求值结果本身；后四个是**消费者会再加一次**的项（静止偏移 +
+// 骨骼形态、付与平移、付与旋转）—— 它们在这里只为一件事：写键那一步要把它们反解掉，而反解用的必须
+// 是**同一次**求值交出来的真字段（事后另算一份、或从 translate/rotate 反推，都会多一次舍入）。
 struct LocalPose {
     Vec3 translate;
     Quat rotate;
+    Vec3 base_translate;
+    Quat base_rotate;
+    Vec3 append_translate;
+    Quat append_rotate;
 };
 
 struct EvalOutput {
@@ -368,6 +375,14 @@ EvalOutput evaluate_range(Scene& scene, PhysicsStepper* stepper, const ResolvedP
             }
             row[i].translate = bone.translate;
             row[i].rotate = bone.rotate;
+            // 同一帧、同一次求值的**同一根骨**：这四个量与上面两个一起拷，形态与付与那一趟的结果
+            // 从此没有第二个来源。为什么不额外过一道有限闸门：它们只要有一个非有限，上面那两条就
+            // 先非有限（translate 是它们的和、rotate 是它们的积再归一化）⇒ 既有那道门已经盖住它们，
+            // 多判一次只会改闸门的读数。既有两个字段的值与语义不变。
+            row[i].base_translate = bone.base_translate;
+            row[i].base_rotate = bone.base_rotate;
+            row[i].append_translate = bone.append_translate;
+            row[i].append_rotate = bone.append_rotate;
             if (want_worlds) out.worlds[at][i] = bone.world;
         }
     };
