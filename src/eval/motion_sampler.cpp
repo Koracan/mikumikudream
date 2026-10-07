@@ -159,7 +159,7 @@ MotionSampler::MotionSampler(const ModelInstance& model) : model_(model) {
         const BoneIndex bone = model.skeleton.find(track.bone_name);
         bone_track_bone_.push_back(bone);
         // 键索引与它描述的那份键表一起建：构造采样器是**唯一**该付这笔排序代价的地方
-        // （票 05 之前是每帧每轨全扫一遍，见 motion_sampler.h 的 TrackKeyIndex）。
+        // （在那之前，每次采样都把这条轨的键全扫一遍；见 motion_sampler.h 的 TrackKeyIndex）。
         bone_track_index_.push_back(build_key_index(track.keyframes));
         if (bone < 0) {
             stats_.bone_tracks_unmatched++;
