@@ -120,6 +120,10 @@ mmdm::ScriptReport ConsolePanel::run(const std::string& code)
     clear_session_binding();
 
     append(QString::fromUtf8((">>> " + code).c_str()));
+    //   三格的意义是**一条规则**（执行器那一侧没有分支）：refusal = 那**一句**具名拒绝、text =
+    //   这一段**印出来**的东西、traceback = 这段代码自己抛了才有。所以面板按「拒绝 → 文本 →
+    //   traceback」依次取 —— 拒绝句读 refusal 那一格（它**不是**文本），文本读 text，崩溃的
+    //   traceback 读 traceback 那一格。
     if (last_.refused) {
         //   拒绝那一行**逐字**是命令行打印的那一行（同一段文本的执行器）。
         append(QString::fromUtf8(last_.refusal.c_str()));
@@ -128,13 +132,27 @@ mmdm::ScriptReport ConsolePanel::run(const std::string& code)
         append(QString::fromUtf8(last_.problem.c_str()));
         append(QString::fromUtf8("[REFUSED] exit_code=") + QString::number(last_.exit_code));
     } else {
-        if (!last_.traceback.empty()) append(QString::fromUtf8(last_.traceback.c_str()));
         if (!last_.text.empty()) {
             for (const QString& piece : QString::fromUtf8(last_.text.c_str()).split('\n')) {
                 if (!piece.isEmpty()) append(piece);
             }
         }
-        append(QString::fromUtf8("[OK] exit_code=") + QString::number(last_.exit_code));
+        //   崩溃那一条**只在它还没印过的时候**印：text 里可能已经带着同一份 traceback（script:
+        //   那一格是「这一次执行里印出来的东西」的账，崩了的那一次 traceback 也是那一段自己印的
+        //   那一串的一部分）。判据是内容，不是某一次的形状。
+        const QByteArray text_bytes = QByteArray::fromStdString(last_.text);
+        const QByteArray crash_bytes = QByteArray::fromStdString(last_.traceback);
+        const bool already_shown = !crash_bytes.isEmpty() && text_bytes.endsWith(crash_bytes);
+        if (!last_.traceback.empty() && !already_shown) {
+            for (const QString& piece : QString::fromUtf8(last_.traceback.c_str()).split('\n')) {
+                if (!piece.isEmpty()) append(piece);
+            }
+        }
+        //   崩了的那一次不是 OK：判过没有按那唯一一份状态到退出码的映射（0 = 判过）——
+        //   拒绝 / 崩溃都是 [FAIL]，而且崩溃时退出码是 1。
+        const bool judged_yes = last_.exit_code == mmdm::exit_code_judged(true);
+        append(QString::fromUtf8(judged_yes ? "[OK] exit_code=" : "[FAIL] exit_code=") +
+               QString::number(last_.exit_code));
     }
     return last_;
 }

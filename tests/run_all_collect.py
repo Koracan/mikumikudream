@@ -345,7 +345,7 @@ WINDOW_COLD_START_BUDGETS = {
     "test_88_viewport_entries": (28, "the entry points of the viewport family: one window per family reads a string of ops"),
     "test_89_session_source_group": (52, "the session source parameter group: byte-identical commands share one window; the probes with real fixtures get one each"),
     "test_90_help_matches_the_binary": (187, "every long name that starts a line in the help has to **really run the binary once**; per-name verdicts cannot be shared (that per-name-ness is exactly what is being judged)"),
-    "test_91_console_and_executor": (29, "the console and the executor: one window per family reads a string of ops; the console output is fed one line at a time"),
+    "test_91_console_and_executor": (32, "the console and the executor: one window per family reads a string of ops; the console output is fed one line at a time. 32 = 29 + 3 and the 3 are the launches that cannot share a window with anything else: the interpreter captures what the script prints (one window drives the whole string of ops: print, echo, crash, no-stdout, restore) and the script entry prints into its own text (the entry is a process of its own: two launches, one that prints and one that prints then crashes)"),
     "test_60_file_actions": (31, "the file-action family: import / export / save-load project; byte-identical commands share one window"),
     "test_61_outliner_and_properties": (22, "outliner and properties: one window per family drives a string of ops and reads them op by op"),
     "test_62_viewport_timeline_binding": (27, "the viewport/timeline binding: one window per family drives a string of ops"),

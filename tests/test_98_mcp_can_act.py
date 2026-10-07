@@ -770,6 +770,39 @@ class TheWrapperWaitsForALongAnswerTest(unittest.TestCase):
         self.assertEqual(parse_json(proc.stdout)["exit_code"], 0)
 
 
+class TheTextCellCarriesWhatTheScriptPrintsTest(unittest.TestCase):
+    """包装程序那一格：`mmdm-mcp py "print(...)"` 回来的 `text` 里有那段文字。
+
+    包装程序**一个字节都不改写**端口的回答（它只是把那串字节送出去，另一条判据钉着逐字节），所以这里
+    判的是那一格真的到了出口，不是包装程序自己造了一段话。
+    """
+
+    def test_the_text_cell_of_the_wrappers_answer_carries_what_was_printed(self):
+        printed = "the-wrapper-sees-what-the-script-printed"
+        proc = run_mcp(["py", "print(%r)" % printed],
+                       data_dir("offscreen", _OFFSCREEN.port))
+        self.assertEqual(proc.returncode, 0, "the wrapper did not run that script: %s"
+                         % fold(as_text(proc.stderr)))
+        response = parse_json(proc.stdout)
+        self.assertIn(printed, response["text"],
+                      "the text cell of the wrapper's answer is empty of what the script printed: %r"
+                      % response["text"])
+
+    def test_a_crash_comes_back_in_the_traceback_cell_and_the_text_stays_what_was_printed(self):
+        printed = "printed-before-the-crash-through-the-wrapper"
+        proc = run_mcp(["py", "print(%r)\nraise ValueError(%r)\n" % (printed, "boom")],
+                       data_dir("offscreen", _OFFSCREEN.port))
+        self.assertEqual(proc.returncode, 1, "a crash is a judged-no run (rc=1): %s"
+                         % fold(as_text(proc.stdout)))
+        response = parse_json(proc.stdout)
+        self.assertIn("ValueError", response["traceback"],
+                      "the wrapper's answer has no traceback for a crash: %s" % fold(as_text(proc.stdout)))
+        self.assertIn(printed, response["text"],
+                      "the text cell lost what was printed before the crash: %r" % response["text"])
+        self.assertNotIn("ValueError", response["text"],
+                         "the traceback is in the text cell although that cell is what was PRINTED: %r"
+                         % response["text"])
+
 # ============================ 七、撤销栈：经包装程序做的改动真的进那一条栈 ============================
 
 
