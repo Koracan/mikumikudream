@@ -476,6 +476,20 @@ class Port(object):
             sock.close()
         return b"".join(chunks), failure
 
+    @staticmethod
+    def read_one_answer(sock, within):
+        """在一条连接上读到**一条**以 NUL 结尾的答案（读到就返回，不读到 EOF）。"""
+        body = b""
+        deadline = time.time() + within
+        while time.time() < deadline:
+            piece = sock.recv(65536)
+            if not piece:
+                break
+            body += piece
+            if body.endswith(b"\x00"):
+                break
+        return body
+
     def close(self):
         try:
             self.proc.terminate()
@@ -2425,6 +2439,48 @@ class TheThreeLimitsExistTest(unittest.TestCase):
                          "the control group does not pass => this red proof spins on something else")
         self.assertTrue(timeout_refusal_problems(body_for(old), None),
                         "the old sentence passes the wording criterion => it spins on nothing")
+
+    def test_a_client_that_stops_after_the_refusal_gives_the_slot_back(self):
+        #   收到那句拒绝之后**既不接着写、也不收尾**的客户端：那条既有的"无进展"时钟照样管它 ——
+        #   它要在同一个数之内被收掉（名额还回去），而不是永远占着一个连接位。
+        #   收没收掉看得出来：端口那边这条连接已经不在了 ⇒ 再写一个字节过去，对端会把它当成一个
+        #   没有连接的连接（RST），读**报错**；要是它还活着（把那道界拿掉），那个字节只会被读干丢掉，
+        #   读到的仍然是"没有更多字节了"。
+        limit = float(self.status["limits"]["client_timeout_ms"]) / 1000.0
+        payload = json.dumps(self.slow_request(self.slow_mark + ".stuck")).encode("utf-8") + b"\x00"
+        sock = socket.create_connection(("127.0.0.1", self.port.port), timeout=limit * 4 + 60)
+        failure = None
+        refusal = b""
+        try:
+            sock.sendall(payload[: len(payload) // 2])
+            time.sleep(self.gap)                 # 端口那边先判超时、把那句拒绝写出来
+            refusal = self.port.read_one_answer(sock, within=limit * 2)
+            time.sleep(limit + 1.0)              # 同一个数（加一格轮询的富余）：它该被收掉了
+            try:
+                sock.sendall(b"x")               # 一个字节：端口要是还在，它只被读干丢掉
+            except OSError as exc:
+                failure = exc
+            if failure is None:
+                deadline = time.time() + limit
+                while time.time() < deadline:
+                    try:
+                        piece = sock.recv(4096)
+                    except OSError as exc:
+                        failure = exc
+                        break
+                    if piece:
+                        break                    # 还有字节回来：这条连接还活着（= 该红的那一档）
+                    time.sleep(0.02)
+        finally:
+            sock.close()
+        self.assertIn(b"client_timeout_ms", refusal,
+                      "the client never got that named refusal at all: %r" % refusal[-200:])
+        self.assertIsNotNone(failure,
+                             "the connection the port had already refused is still in its hands %s s after "
+                             "the refusal (it keeps a slot for a client that neither finishes sending nor "
+                             "closes)" % (limit + 1.0))
+        self.assertFalse(os.path.exists(self.slow_mark + ".stuck"),
+                         "the bytes that came after the refusal were run (a refusal means nothing was done)")
 
     def test_a_client_that_never_reads_loses_the_connection_by_name(self):
         #   客户端把接收缓冲压到最小，然后要一份大得多的响应：发送超时到了就该**放弃并关掉**，

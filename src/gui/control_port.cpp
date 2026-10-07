@@ -1871,7 +1871,17 @@ struct ControlPort::Impl {
     {
         const long long clock = now_ms();
         for (Client& client : clients) {
-            if (client.dead || client.ready || client.answer_pending) continue;
+            if (client.dead) continue;
+            //   ★ 已经把那句拒绝送出去、发送那一半也半关了的那些（draining）：那句拒绝不重复，但
+            //   **无进展**那道时钟照样管它们 —— 收到拒绝之后既不接着写、也不收尾的客户端不能永远
+            //   占着一个连接位。它还在写就是有进展（drain_client() 每收到一段字节都把那一格推到当下），
+            //   所以"还在把整条请求送完"的客户端照旧留着；停下来了就按**同一个数**收掉，名额还回去。
+            if (client.draining) {
+                if (clock - client.last_progress_ms <= kClientTimeoutMs) continue;
+                client.dead = true;
+                continue;
+            }
+            if (client.ready || client.answer_pending) continue;
             if (clock - client.last_progress_ms <= kClientTimeoutMs) continue;
             //   客户端连上了却没把一条请求发完：具名拒绝 + 关闭（不静默挂着）—— 收尾那一步走
             //   "半关 + 把入站读干再关"，见 write_clients() 与 drain_client()。
@@ -1952,14 +1962,23 @@ struct ControlPort::Impl {
                 client.dead = true;
                 break;
             }
-            if (!client.dead && !client.outgoing.empty() && client.sent >= client.outgoing.size()) {
+            //   draining 的那些**不再进这一支**：它们的响应早就写完了，再进来一次会把下面那格
+            //   "无进展"的起点一直往后推，那道界就永远不响。
+            if (!client.dead && !client.draining && !client.outgoing.empty() &&
+                client.sent >= client.outgoing.size()) {
                 //   ★ 回完即关，只有一档例外：那条拒绝的理由是「整条请求没送达」的时候，客户端可能
                 //   还在写，而带着没读完的入站字节关 socket 会被系统换成 RST，把刚送出去的那句拒绝
                 //   冲掉。于是这里先把它那一半**半关**（已经写出去的那句拒绝 + FIN 照样送到），剩下的
                 //   交给 drain_client()：它把客户端还在写的读完（或者对端关掉写的那一半）才关。
                 if (client.refused_unfinished) {
-                    if (::shutdown(client.socket, SD_SEND) != 0) client.dead = true;
-                    else client.draining = true;
+                    if (::shutdown(client.socket, SD_SEND) != 0) {
+                        client.dead = true;
+                    } else {
+                        client.draining = true;
+                        //   那句拒绝刚刚送出去：从现在起数"无进展"（客户端要么接着写、要么收尾），
+                        //   见 timeout_clients() 里管 draining 的那一支。
+                        client.last_progress_ms = now_ms();
+                    }
                 } else {
                     client.dead = true;   // 回完即关
                 }
