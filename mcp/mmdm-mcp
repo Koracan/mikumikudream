@@ -5,10 +5,10 @@
 #   dirname / readlink / sed / uname 一个都不用：取自己的目录、取父目录都靠参数展开与 cd/pwd 内建。
 #
 # 用法：把**这个文件夹**放进 PATH，然后就
-#     mcp status                      现在是什么（端口 / 窗口 / 会话状态，外加窗口的 pid）
-#     mcp list [--all]                我能调什么（算子清单；默认只列可见的）
-#     mcp help <名字>                 一个算子或一条会话命令
-#     mcp request '<json>' | mcp request -       把一条请求原样发出去（- 或 -- = 从 stdin 读）
+#     mmdm-mcp status                 现在是什么（端口 / 窗口 / 会话状态，外加窗口的 pid）
+#     mmdm-mcp list [--all]           我能调什么（算子清单；默认只列可见的）
+#     mmdm-mcp help <名字>            一个算子或一条会话命令
+#     mmdm-mcp request '<json>' | mmdm-mcp request -   把一条请求原样发出去（- 或 -- = 从 stdin 读）
 #
 # 这一份不要求任何配置：没有路径、端口或数据目录要设。$MMDM_DATA_DIR 由包内那个 exe 自己认。
 set -u
@@ -23,14 +23,14 @@ esac
 here="$(cd -- "$here" && pwd -P)" || exit 2
 pkg="$(cd -- "$here/.." && pwd -P)" || exit 2
 py="$pkg/python/python.exe"
-program="$here/mcp.py"
+program="$here/mmdm-mcp.py"
 
 if [ ! -f "$py" ]; then
-    printf '%s\n' "[FAIL] mcp: refusing: the Python runtime this package ships is not there (tried: $py); nothing was done" >&2
+    printf '%s\n' "[FAIL] mmdm-mcp: refusing: the Python runtime this package ships is not there (tried: $py); nothing was done" >&2
     exit 2
 fi
 if [ ! -f "$program" ]; then
-    printf '%s\n' "[FAIL] mcp: refusing: the wrapper program itself is not there (tried: $program); nothing was done" >&2
+    printf '%s\n' "[FAIL] mmdm-mcp: refusing: the wrapper program itself is not there (tried: $program); nothing was done" >&2
     exit 2
 fi
 

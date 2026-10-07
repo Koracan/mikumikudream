@@ -53,7 +53,7 @@ PS_HOME = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"),
 BASH = shutil.which("bash")
 POWERSHELL = shutil.which("powershell")
 #: 包装程序那一份的三个文件（包里就是这三个；**没有** .cmd）。
-SHIM_FILES = ("mcp", "mcp.ps1", "mcp.py")
+SHIM_FILES = ("mmdm-mcp", "mmdm-mcp.ps1", "mmdm-mcp.py")
 PORT_FILE_NAME = "control-port.json"
 #: 判据自己造端口文件时写的协议版本：**故意**不是产品那个字符串 —— 包装程序不认版本，只把响应送出去。
 DECOY_PROTOCOL = "mmdm.control/999"
@@ -149,14 +149,14 @@ def ps_command_env(package, data_dir=None):
 
 
 def run_bash_shim(package, argv, data_dir=None, stdin=None, by_name=False, timeout=300):
-    """bash shim。by_name=True 时**只有那个文件夹在 PATH 上**（让 shell 自己把 mcp 找出来）。"""
+    """bash shim。by_name=True 时**只有那个文件夹在 PATH 上**（让 shell 自己把 mmdm-mcp 找出来）。"""
     if BASH is None:
         raise AssertionError("there is no bash on this machine, so the bash shim of this package cannot be "
                              "judged at all (a shim that cannot be run is not a green)")
-    shim = os.path.join(package, "mcp", "mcp")
+    shim = os.path.join(package, "mcp", "mmdm-mcp")
     if by_name:
         env = shim_env(package, data_dir=data_dir, extra_path=[os.path.dirname(BASH)])
-        command = "mcp " + " ".join(shlex.quote(item) for item in argv)
+        command = "mmdm-mcp " + " ".join(shlex.quote(item) for item in argv)
         argv = [BASH, "-c", command]
     else:
         env = shim_env(package, data_dir=data_dir)
@@ -175,10 +175,10 @@ def run_ps_shim(package, argv, data_dir=None, stdin=None, by_name=False, timeout
     if POWERSHELL is None:
         raise AssertionError("there is no powershell on this machine, so the ps1 shim of this package cannot "
                              "be judged at all (a shim that cannot be run is not a green)")
-    shim = os.path.join(package, "mcp", "mcp.ps1")
+    shim = os.path.join(package, "mcp", "mmdm-mcp.ps1")
     if by_name:
         env = ps_command_env(package, data_dir=data_dir)
-        command = "mcp " + " ".join("'" + item.replace("'", "''") + "'" for item in argv)
+        command = "mmdm-mcp " + " ".join("'" + item.replace("'", "''") + "'" for item in argv)
         argv = [POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command]
     else:
         env = shim_env(package, data_dir=data_dir)
@@ -415,7 +415,7 @@ class TheWrapperFindsItsOwnWayTest(unittest.TestCase):
                              % (argv, proc.returncode, fold(as_text(proc.stderr))))
             self.assertEqual(proc.stdout, b"", "a refusal wrote to stdout: %r" % proc.stdout)
             text = as_text(proc.stderr)
-            self.assertIn("[FAIL] mcp: refusing:", text,
+            self.assertIn("[FAIL] mmdm-mcp: refusing:", text,
                           "%s: the refusal does not announce itself: %s" % (argv, fold(text)))
             self.assertIn("mmdm.exe", text, "%s: the refusal does not name what is missing: %s"
                           % (argv, fold(text)))
@@ -432,7 +432,7 @@ class TheWrapperFindsItsOwnWayTest(unittest.TestCase):
                              "(rc=%s): %s" % (label, proc.returncode, fold(as_text(proc.stderr))))
             self.assertEqual(proc.stdout, b"", "the %s shim wrote to stdout: %r" % (label, proc.stdout))
             text = as_text(proc.stderr)
-            self.assertIn("[FAIL] mcp: refusing:", text, "%s: %s" % (label, fold(text)))
+            self.assertIn("[FAIL] mmdm-mcp: refusing:", text, "%s: %s" % (label, fold(text)))
             tried = tried_locations(text)
             self.assertEqual(len(tried or []), 1,
                              "%s: exactly one location has to be tried and listed, got %r" % (label, tried))
@@ -758,7 +758,7 @@ class NoArtificialReadTimeoutTest(unittest.TestCase):
     def test_no_timeout_is_set_on_the_socket_at_all(self):
         #   行为那一条判得到「至少等了 4 秒」；「根本**没有**上限」这一条只能读源码：一个正数超时
         #   （参照物那个 600s 默认值就是这一类）不可能在几十秒的判据里被行为判出来。
-        with open(os.path.join(ROOT, "mcp", "mcp.py"), encoding="utf-8") as handle:
+        with open(os.path.join(ROOT, "mcp", "mmdm-mcp.py"), encoding="utf-8") as handle:
             tree = ast.parse(handle.read())
         connects, with_timeout, set_timeouts = [], [], []
         for node in ast.walk(tree):

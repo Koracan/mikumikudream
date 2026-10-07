@@ -495,8 +495,8 @@ QT_PLATFORM_ENV = "QT_QPA_PLATFORM"
 #: 跑一次 shim 的上限：一次调用等到答案为止（包装程序自己没有读超时），所以这一格只是判据的兜底。
 SHIM_TIMEOUT = 900
 #: 包里 agent 那一面的三个文件与那份解释器（包内布局的唯一一份在 tools/portable_common.py）。
-MCP_SHIM = "mcp"
-MCP_SHIM_PS1 = "mcp.ps1"
+MCP_SHIM = "mmdm-mcp"
+MCP_SHIM_PS1 = "mmdm-mcp.ps1"
 PACKAGED_PYTHON = "python/python.exe"
 #: 判据按 SKILL 的指针去那份文档里读的那一节（标题原文，指针的落点就是它）。
 SESSION_HEADING = common.api_doc.API_DOC_SESSION_HEADING
@@ -1122,7 +1122,7 @@ class TheAgentFrontEndIsNotOptionalTest(unittest.TestCase):
                          % proc.stderr.decode("utf-8", "replace")[-300:])
         self.assertEqual(proc.stdout, b"", "a refusal wrote to stdout: %r" % proc.stdout)
         blob = proc.stderr.decode("utf-8", "replace")
-        self.assertIn("[FAIL] mcp: refusing:", blob, "the refusal does not announce itself: %s" % blob[-300:])
+        self.assertIn("[FAIL] mmdm-mcp: refusing:", blob, "the refusal does not announce itself: %s" % blob[-300:])
         tried = tried_locations(blob) or []
         self.assertEqual(len(tried), 1, "exactly one location has to be tried and listed; got %r" % tried)
         self.assertTrue(normalized_path(tried[0]).endswith(normalized_path(PACKAGED_PYTHON)),

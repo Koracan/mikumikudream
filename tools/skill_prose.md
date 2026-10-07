@@ -15,7 +15,7 @@ of its own. Anything you do through it happens in the session the user is lookin
 
 ## How to call it
 
-- Put the folder this file sits in on `PATH`, then call `mcp` (POSIX shell) or `mcp.ps1`
+- Put the folder this file sits in on `PATH`, then call `mmdm-mcp` (POSIX shell) or `mmdm-mcp.ps1`
   (PowerShell). Neither wants any configuration: no path, no port number, no data directory.
 - It uses the Python runtime that ships in the same package and finds that runtime by itself, so
   there is nothing to install and nothing on `PATH` is needed for it.
