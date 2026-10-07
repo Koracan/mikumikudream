@@ -65,8 +65,10 @@ struct KeySpan {
     bool has_right = false;
 };
 
+// 全扫一遍那一段（相机轨与索引护栏用它）。三条取值规则是**参考实现**，别改：
+// 同帧时左端用「>= 取靠后」、右端与首键用「< 取靠前」——键索引必须复现这三条。
 template <typename Keys>
-KeySpan locate_span(const Keys& keys, FrameIndex frame) {
+KeySpan locate_span_by_scan(const Keys& keys, FrameIndex frame) {
     KeySpan span;
     bool have_first = false;
     FrameIndex first_frame = 0;
@@ -94,15 +96,71 @@ KeySpan locate_span(const Keys& keys, FrameIndex frame) {
     return span;
 }
 
+template <typename Keys>
+TrackKeyIndex build_key_index(const Keys& keys) {
+    TrackKeyIndex index;
+    index.table = static_cast<const void*>(keys.data());
+    index.ordered.resize(keys.size());
+    for (std::size_t i = 0; i < keys.size(); i++) {
+        index.ordered[i] = std::make_pair(keys[i].frame, static_cast<std::uint32_t>(i));
+    }
+    // pair 的次序 = 先帧号、后下标 ⇒ 帧号相同的键按键下标定序（全扫那段「同帧取靠后 / 靠前」的取舍
+    // 因此落在唯一的位置上），排序结果与算法无关。
+    std::sort(index.ordered.begin(), index.ordered.end());
+    return index;
+}
+
+// 索引版：只有一处二分（第一个「帧号 > 目标」的位置），三条取值规则由它的两侧给出。
+KeySpan locate_span(const TrackKeyIndex& index, FrameIndex frame) {
+    KeySpan span;
+    const std::size_t size = index.ordered.size();
+    if (size == 0) return span;
+    std::size_t lo = 0;
+    std::size_t hi = size;
+    while (lo < hi) {
+        const std::size_t mid = lo + (hi - lo) / 2;
+        if (index.ordered[mid].first <= frame) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    span.first = index.ordered.front().second;
+    if (lo > 0) {
+        span.has_left = true;
+        span.left = index.ordered[lo - 1].second;
+    }
+    if (lo < size) {
+        span.has_right = true;
+        span.right = index.ordered[lo].second;
+    }
+    return span;
+}
+
+// 取区间：索引认得出这份键表就用索引，认不出（调用方在采样器活着的时候换了键表）就退回全扫。
+// 这条护栏是**安全**用的、不是承重的：索引里的下标属于建表那一刻那份键表，键表换短了还拿旧下标读
+// 就是越界；退回全扫则值永远与改前逐位相同（只是那一帧慢）。代价是每条轨每帧两次比较。
+template <typename Keys>
+KeySpan locate_span_in(const TrackKeyIndex& index, const Keys& keys, FrameIndex frame) {
+    if (index.table == static_cast<const void*>(keys.data()) && index.ordered.size() == keys.size()) {
+        return locate_span(index, frame);
+    }
+    return locate_span_by_scan(keys, frame);
+}
+
 }  // namespace
 
 MotionSampler::MotionSampler(const ModelInstance& model) : model_(model) {
     const Motion& motion = model.motion;
 
     bone_track_bone_.reserve(motion.bone_tracks.size());
+    bone_track_index_.reserve(motion.bone_tracks.size());
     for (const BoneTrack& track : motion.bone_tracks) {
         const BoneIndex bone = model.skeleton.find(track.bone_name);
         bone_track_bone_.push_back(bone);
+        // 键索引与它描述的那份键表一起建：构造采样器是**唯一**该付这笔排序代价的地方
+        // （票 05 之前是每帧每轨全扫一遍，见 motion_sampler.h 的 TrackKeyIndex）。
+        bone_track_index_.push_back(build_key_index(track.keyframes));
         if (bone < 0) {
             stats_.bone_tracks_unmatched++;
         } else if (!track.keyframes.empty()) {
@@ -112,6 +170,7 @@ MotionSampler::MotionSampler(const ModelInstance& model) : model_(model) {
     stats_.bone_tracks = motion.bone_tracks.size();
 
     morph_track_morph_.reserve(motion.morph_tracks.size());
+    morph_track_index_.reserve(motion.morph_tracks.size());
     for (const MorphTrack& track : motion.morph_tracks) {
         int index = -1;
         for (std::size_t i = 0; i < model.morphs.size(); i++) {
@@ -121,14 +180,17 @@ MotionSampler::MotionSampler(const ModelInstance& model) : model_(model) {
             }
         }
         morph_track_morph_.push_back(index);
+        morph_track_index_.push_back(build_key_index(track.keyframes));
         if (index < 0) stats_.morph_tracks_unmatched++;
     }
     stats_.morph_tracks = motion.morph_tracks.size();
 
     ik_track_bone_.reserve(motion.ik_tracks.size());
+    ik_track_index_.reserve(motion.ik_tracks.size());
     for (const IkTrack& track : motion.ik_tracks) {
         const BoneIndex bone = model.skeleton.find(track.bone_name);
         ik_track_bone_.push_back(bone);
+        ik_track_index_.push_back(build_key_index(track.keyframes));
         if (bone < 0) stats_.ik_tracks_unmatched++;
     }
     stats_.ik_tracks = motion.ik_tracks.size();
@@ -147,7 +209,7 @@ void MotionSampler::sample(FrameIndex frame, SampledMotion& out) const {
         SampledBoneMotion& dst = out.bones[static_cast<std::size_t>(bone)];
         dst.has_keys = true;
 
-        const KeySpan span = locate_span(keys, frame);
+        const KeySpan span = locate_span_in(bone_track_index_[t], keys, frame);
         if (!span.has_left) {   // 目标帧早于全部键：常数外推
             dst.translate = keys[span.first].translation;
             dst.rotate = quat_normalize(Quat{keys[span.first].rotation.x, keys[span.first].rotation.y,
@@ -185,7 +247,7 @@ void MotionSampler::sample(FrameIndex frame, SampledMotion& out) const {
         const std::vector<MorphKeyframe>& keys = motion.morph_tracks[t].keyframes;
         if (keys.empty()) continue;
 
-        const KeySpan span = locate_span(keys, frame);
+        const KeySpan span = locate_span_in(morph_track_index_[t], keys, frame);
         float weight = 0.0f;
         if (!span.has_left) {
             weight = keys[span.first].weight;
@@ -207,7 +269,7 @@ void MotionSampler::sample(FrameIndex frame, SampledMotion& out) const {
         const std::vector<IkKeyframe>& keys = motion.ik_tracks[t].keyframes;
         if (keys.empty()) continue;
 
-        const KeySpan span = locate_span(keys, frame);
+        const KeySpan span = locate_span_in(ik_track_index_[t], keys, frame);
         const bool enabled = span.has_left ? keys[span.left].enabled : keys[span.first].enabled;
         out.ik_enabled[static_cast<std::size_t>(bone)] = enabled ? 1 : 0;
     }
@@ -222,7 +284,9 @@ SampledCamera sample_camera(const std::vector<CameraKeyframe>& keys, FrameIndex 
     }
     out.has_keys = true;
 
-    const KeySpan span = locate_span(keys, frame);
+    // 相机轨留在全扫上：这是一个**自由函数**，每次采样都从调用方手里拿到键表，没有能挂索引的常驻宿主，
+    // 现场建一张索引要把它排序（比扫一遍还贵）；相机的键通常只有几百条，不在这条路的开销里。
+    const KeySpan span = locate_span_by_scan(keys, frame);
     const CameraKeyframe* k0 = nullptr;   // 左端点（或唯一的那个端点）
     const CameraKeyframe* k1 = nullptr;   // 右端点（目标键；它的曲线描述这一段）
     if (!span.has_left) {
