@@ -3,6 +3,7 @@
 #include "eval/ik_pose.h"
 #include "eval/ik_takeover.h"
 #include "eval/motion_sampler.h"
+#include "eval/pose_components.h"
 #include "gui/viewport_scene.h"
 #include "io/json_writer.h"
 #include "operators/registry.h"     // log_line（日志前缀的唯一实现）
@@ -1535,19 +1536,6 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
     return result;
 }
 
-const std::vector<PoseComponent> &pose_components() {
-    static const std::vector<PoseComponent> components = {
-        {"px", "Position X (key space: one of the three numbers in a VMD key)", false},
-        {"py", "Position Y", false},
-        {"pz", "Position Z", false},
-        {"rx", "Rotation quaternion X", true},
-        {"ry", "Rotation quaternion Y", true},
-        {"rz", "Rotation quaternion Z", true},
-        {"rw", "Rotation quaternion W", true},
-    };
-    return components;
-}
-
 GizmoPoseFields GizmoSession::pose_fields(int bone, int frame, std::string *error) {
     GizmoPoseFields fields;
     fields.frame = frame;
@@ -1609,21 +1597,11 @@ GizmoOpResult GizmoSession::edit_pose_component(const GizmoPoseEditRequest &requ
         return result;
     };
     if (timeline_ == nullptr) return fail("[FAIL] gizmo: there is no session yet - changing a number writes into a motion");
-    const std::vector<PoseComponent> &components = pose_components();
-    int slot = -1;
-    for (std::size_t i = 0; i < components.size(); i++) {
-        if (request.component == components[i].name) {
-            slot = static_cast<int>(i);
-            break;
-        }
-    }
+    //   名字 -> 槽位只有一份实现（eval/pose_components.h）：拒绝文本列出的就是那一份表。
+    const int slot = pose_component_slot(request.component);
     if (slot < 0) {
-        std::string names;
-        for (const PoseComponent &component : components) {
-            if (!names.empty()) names += " / ";
-            names += component.name;
-        }
-        return fail("[FAIL] gizmo: the component name '" + request.component + "' is not recognised (only " + names + ")");
+        return fail("[FAIL] gizmo: the component name '" + request.component + "' is not recognised (only " +
+                    pose_component_names_text(" / ") + ")");
     }
     EditGesture gesture(timeline().undo_stack(), "panel-edit");
     std::string error;
@@ -1647,12 +1625,15 @@ GizmoOpResult GizmoSession::edit_pose_component(const GizmoPoseEditRequest &requ
 
     const BonePose &pose = results[0].bones[static_cast<std::size_t>(bone)];
     GizmoTransform key_space{key_space_translation(pose), key_space_rotation(pose)};
-    if (slot < 3) {
+    //   槽位取字段：表里前 pose_translation_component_count() 个是平移（按槽位就是 x y z），
+    //   其余是四元数分量（槽位减掉平移那一段就是 x y z w）—— 那个偏移是**问表**来的，不是写死的 3。
+    const int translation_slots = pose_translation_component_count();
+    if (slot < translation_slots) {
         float *value = &key_space.translate.x;
         value[slot] = static_cast<float>(request.value);
     } else {
         float *value = &key_space.rotate.x;
-        value[slot - 3] = static_cast<float>(request.value);
+        value[slot - translation_slots] = static_cast<float>(request.value);
     }
     result.transform = key_space;
     result.transform_sha256 = gizmo_transform_sha256(key_space);
@@ -1665,8 +1646,9 @@ GizmoOpResult GizmoSession::edit_pose_component(const GizmoPoseEditRequest &requ
     edit.bone = result.bone;
     edit.bone_name = request.bone_name;
     edit.transform = key_space;
-    edit.has_translation = !components[static_cast<std::size_t>(slot)].rotation;
-    edit.has_rotation = components[static_cast<std::size_t>(slot)].rotation;
+    const bool rotation_component = pose_component_decls()[static_cast<std::size_t>(slot)].rotation;
+    edit.has_translation = !rotation_component;
+    edit.has_rotation = rotation_component;
     result.edit_transform_given = true;
     result.edit_transform = key_space;
     result.edit_has_translation = edit.has_translation;

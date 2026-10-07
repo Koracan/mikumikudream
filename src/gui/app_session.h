@@ -307,7 +307,7 @@ struct WindowOp {
     float px = 0.0f, py = 0.0f;   // Pick：像素（与视口控件的坐标同一套：左上角原点、y 向下）
     int row = -1;            // OutlineRow：大纲的行号
     int count = 0;           // Play：滴答数（控件那一侧 tick 几次）
-    std::string component;   // Pose：分量名（px/py/pz/rx/ry/rz/rw）
+    std::string component;   // Pose：分量名（唯一那一份住在 eval/pose_components.h）
     double value = 0.0;      // Pose：那个分量要改成的新值
     GizmoOp gizmo;           // Mouse：drag / grab（与手柄那三个入口的 --op 同一套解析；语法文字也是同一份：gizmo_drag_grab_syntax_text）
     std::string code;        // Console：一段 Python（原样；报告与命令日志里点名用）

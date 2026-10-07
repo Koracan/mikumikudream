@@ -40,36 +40,57 @@ std::string string_array(const std::vector<std::string>& values) {
     return out + "]";
 }
 
-//   会话命令声明表里「收哪几个参数」是一格逗号分隔的文本 ⇒ 出口把它渲染成一个**名字**数组：
-//   消费者拿这份数组就能真的把一次调用拼出来，而不是只知道「收两个」。
-std::vector<std::string> param_names(const char* declared) {
-    std::vector<std::string> names;
-    if (declared == nullptr) return names;
+//   闭集那一格在声明表里是逗号分隔的一串（会话命令的 edit_pose 就是）⇒ 出口把它渲染成数组：
+//   消费者读到的「合法取值」与那条命令自己读的是同一串名字。
+std::vector<std::string> split_csv(const char* declared) {
+    std::vector<std::string> values;
+    if (declared == nullptr) return values;
     std::string text = declared;
     while (!text.empty()) {
         const std::size_t comma = text.find(',');
-        names.push_back(text.substr(0, comma));
+        values.push_back(text.substr(0, comma));
         if (comma == std::string::npos) break;
         text = text.substr(comma + 1);
     }
-    return names;
+    return values;
 }
 
-void append_params(std::string& out, const Operator& op) {
-    if (op.params.empty()) {
+//   参数那一格：**两张表同一个形状** —— 每个参数一个对象（名字 / 必填 / 收不收值 / 一句说明 /
+//   合法取值）。算子那张与会话命令那张都经这一个渲染，于是「同形状」这件事是**同一段代码**，
+//   不是两处各自摆成一样（摆成一样的第二处一定会漂）。
+//
+//   values 空数组 = 这个参数不是闭集（算子那些今天都不是：它们的取值由算子自己判）。闭集的那一
+//   格才是「闭集带合法取值」，而且那些名字不是这里抄的 —— 它们来自它唯一那一份出处。
+std::string param_object(const std::string& name, bool required, bool takes_value,
+                         const std::string& help, const std::vector<std::string>& values) {
+    std::string out = "{\"name\": " + quoted(name);
+    out += ", \"required\": " + boolean(required);
+    out += ", \"takes_value\": " + boolean(takes_value);
+    out += ", \"help\": " + quoted(help);
+    out += ", \"values\": " + string_array(values) + "}";
+    return out;
+}
+
+void append_param_rows(std::string& out, const std::vector<std::string>& rows) {
+    if (rows.empty()) {
         out += "[]";
         return;
     }
     out += "[\n";
-    for (std::size_t i = 0; i < op.params.size(); ++i) {
-        const OperatorParam& param = op.params[i];
-        out += "        {\"name\": " + quoted(param.name);
-        out += ", \"required\": " + boolean(param.required);
-        out += ", \"takes_value\": " + boolean(param.takes_value);
-        out += ", \"help\": " + quoted(param.help) + "}";
-        out += (i + 1 == op.params.size()) ? "\n" : ",\n";
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        out += "        " + rows[i];
+        out += (i + 1 == rows.size()) ? "\n" : ",\n";
     }
     out += "      ]";
+}
+
+void append_params(std::string& out, const Operator& op) {
+    std::vector<std::string> rows;
+    rows.reserve(op.params.size());
+    for (const OperatorParam& param : op.params) {
+        rows.push_back(param_object(param.name, param.required, param.takes_value, param.help, {}));
+    }
+    append_param_rows(out, rows);
 }
 
 void append_operators(std::string& out) {
@@ -135,13 +156,27 @@ void append_python_module(std::string& out) {
 
 //   会话命令那一族（mmdm.session.*）：脚本与外部驱动方真正用来驱动会话的那些名字。
 //   渲染自 session_command_decls() 那一份声明表 ⇒「模块里真的有这些」与「出口报这些」只有一个答案。
+//
+//   参数那一格与算子那张**同一个形状**（见 param_object / append_param_rows）：每个参数一个对象，
+//   带一句说明；闭集那一格带合法取值（edit_pose 的 component 就是那七个姿态分量名，名字来自
+//   eval/pose_components.h 那一份唯一声明，这里不抄）。会话命令的参数都是位置参数 ⇒ 必填、都收值
+//   （个数与名字由声明表定，判据在 session_executor.cpp），所以那两位今天恒为 true。
 void append_session(std::string& out) {
     const std::vector<SessionCommandDecl>& commands = session_command_decls();
     out += "[\n";
     for (std::size_t i = 0; i < commands.size(); ++i) {
         out += "    {\n";
         out += "      \"name\": " + quoted(commands[i].name) + ",\n";
-        out += "      \"params\": " + string_array(param_names(commands[i].params)) + ",\n";
+        out += "      \"params\": ";
+        std::vector<std::string> rows;
+        rows.reserve(commands[i].params.size());
+        for (const SessionParamDecl& param : commands[i].params) {
+            rows.push_back(param_object(param.name, true, true,
+                                        param.help == nullptr ? std::string() : param.help,
+                                        split_csv(param.values)));
+        }
+        append_param_rows(out, rows);
+        out += ",\n";
         out += "      \"summary\": " + quoted(commands[i].doc) + "\n";
         out += "    }";
         out += (i + 1 == commands.size()) ? "\n" : ",\n";

@@ -34,7 +34,7 @@ public:
         int bone = -1;
         std::string bone_name;
         int frame = -1;
-        std::size_t fields = 0;                    // 建出来的数值框个数（= pose_components().size()）
+        std::size_t fields = 0;                    // 建出来的数值框个数（= pose_component_decls().size()）
         std::vector<std::pair<std::string, double>> values;   // 按名字现读（与结论逐字可比）
         std::string pose_line;                     // 位姿那一行的**原文**（"骨 #2 '支点' 第 0 帧…"）
         std::string problem;                       // 读不出来时的点名（没选中骨时那一行就是它）
