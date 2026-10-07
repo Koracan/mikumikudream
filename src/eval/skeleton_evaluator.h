@@ -22,8 +22,10 @@ struct BonePose {
     Vec3 anim_translate;     // 动画平移（VMD 采样值）
     Quat anim_rotate;        // 动画旋转（VMD 采样值）
     Quat ik_rotate;          // IK 解出的旋转（未参与 IK 时是单位四元数）
-    Vec3 append_translate;   // 付与（平移）量
-    Quat append_rotate;      // 付与（旋转）量
+    Vec3 base_translate;     // 静止偏移 + 骨骼形态（消费者会再加一次：写键的人要把它反解掉）
+    Quat base_rotate;        // 静止旋转（单位）+ 骨骼形态（同上）
+    Vec3 append_translate;   // 付与（平移）量（消费者也会再加一次）
+    Quat append_rotate;      // 付与（旋转）量（同上）
     Mat4 local;              // 模型空间：局部的父->子变换
     Mat4 world;              // 行主序**场景世界**矩阵（平移在 3/7/11），含实例变换
 };

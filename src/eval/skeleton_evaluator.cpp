@@ -486,6 +486,8 @@ struct Runtime {
             pose.anim_translate = state[i].anim_translate;
             pose.anim_rotate = state[i].anim_rotate;
             pose.ik_rotate = state[i].ik_rotate;
+            pose.base_translate = state[i].base_translate;
+            pose.base_rotate = state[i].base_rotate;
             pose.append_translate = state[i].append_translate;
             pose.append_rotate = state[i].append_rotate;
             pose.local = state[i].local;
