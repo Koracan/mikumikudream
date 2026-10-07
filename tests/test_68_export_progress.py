@@ -87,6 +87,10 @@ CANCELLED_AT_STAGE = re.compile(
     r"inside the '(?P<stage>[^']*)' stage at step (?P<step>\d+)/(?P<steps>\d+)")
 CANCEL_ENV = "MMDM_EXPORT_CANCEL_AFTER"      # 驱动：第 n 条进度事件之后按一下那个控件（只按一次）
 CANCEL_AT = 5
+#: 收尾那一段（finalize）在进度里的位置：真资产 0..7191 ⇒ 帧事件恰好 7192 条（每帧一条），之后才是那一条
+#: 阶段事件 ⇒ 在第 7193 条之后按取消，落地就在收尾那一段里。判据自己核对"真的落在那里"（没落进去就红
+#: 并点名），所以这个数不是猜的：它只是把取消按在那一段刚报出自己的那一刻。
+TAIL_CANCEL_AFTER = 7193
 #: 取消那一族共用的那一次窗口调用里，各条 op 的下标（判据读的是这一串的逐 op 读数）。
 NO_SESSION_STEP = 0
 NO_MOTION_STEP = 2
@@ -445,6 +449,54 @@ def cancel_verdict(reading, target_sha_before, target_existed):
     return {"ok": not problems, "why": "; ".join(problems)}
 
 
+def with_message(reading, message):
+    """同一份读数、换一句结论：从新结论里重新解析「落在哪条边界上」（反证要的就是这个 ——
+    只换 message 而让 where/named/stage 停在上一次的解析结果上，反证就成了空转）。"""
+    where, named, match = cancel_where(message)
+    fake = dict(reading)
+    fake["message"] = message
+    fake["where"] = where
+    fake["named"] = named
+    fake["frame"] = int(match.group("frame")) if match else None
+    fake["total"] = int(match.group("total")) if match else None
+    fake["stage"] = match.group("stage") if where == "stage" else None
+    fake["stage_step"] = int(match.group("step")) if where == "stage" else None
+    fake["stage_steps"] = int(match.group("steps")) if where == "stage" else None
+    return fake
+
+
+def tail_cancel_verdict(reading):
+    """★ 取消落在**收尾那一段**时，结论有没有把那一段点名 ★：要点名**阶段 + 它走到了哪一步**。
+
+    与 cancel_verdict 分开，因为两条判的是两件事：那一条判"算子那一次的结果有没有真的被丢掉"（取消成不
+    成立），这一条判"收尾那一段有没有被点名"。换锚之前那句话正是在这里变成假话的：那一段一帧都不报 ⇒
+    帧读数本来就等于总数（N of N），照旧写 "at frame N of N" 看上去就是"跑到了最后一帧"。
+    """
+    problems = []
+    if reading["where"] != "stage":
+        problems.append("the outcome does not name the finalize segment the cancel landed in (it names the boundary"
+                        " %r instead): that segment reports no frame at all, so a frame number there reads like the"
+                        " run had reached its very last frame - got: %s"
+                        % (reading["where"] or "(nothing)", reading["message"][:300]))
+        return {"ok": False, "why": "; ".join(problems)}
+    if not reading["stage"]:
+        problems.append("the outcome names an empty stage: %s" % reading["message"][:300])
+    if reading["stage_step"] is None or not reading["stage_steps"]:
+        problems.append("the outcome does not say which step of the %r stage the cancel landed on (step=%s/%s)"
+                        % (reading["stage"], reading["stage_step"], reading["stage_steps"]))
+    elif not 1 <= reading["stage_step"] <= reading["stage_steps"]:
+        problems.append("the step named (%s of %s) is not a step of that stage"
+                        % (reading["stage_step"], reading["stage_steps"]))
+    prog = reading["progress"]
+    if prog is None:
+        problems.append("there is no [PROGRESS] line for this export: the stage named in the outcome cannot be"
+                        " reconciled with what the front end really received")
+    elif reading["stage"] != prog["stage"]:
+        problems.append("the stage named in the outcome (%r) is not the stage the front end really saw last (%r)"
+                        % (reading["stage"], prog["stage"]))
+    return {"ok": not problems, "why": "; ".join(problems)}
+
+
 class ProgressIsRealTest(unittest.TestCase):
 
     @classmethod
@@ -547,7 +599,7 @@ class LongRealBakeStaysResponsiveTest(unittest.TestCase):
 
     def test_the_event_loop_really_turned_during_the_long_bake(self):
         #   下限按**实测**改写（原来是 30000 ms —— 数值迭代那一版这一跑要 144～185 秒）。今天真资产
-        #   0..7191 这一跑在同一台机器上量到三次：op_ms = 6850 / 7747 / 7846 ms（同一段走命令行、物理
+        #   0..7191 这一跑在同一台机器上量到五次，op_ms 落在 6850～8132 ms 之间（同一段走命令行、物理
         #   开着是 13.65 秒），下限取 4000 ms。
         #   它**仍然够长到看得出冻结**：探针每 kExportPumpMillis(5) ms 泵一次事件循环、自己数 tick，
         #   4000 ms ≈800 次机会 —— 窗口真被冻住时要么 ticks=0（窗口从头到尾没转过），要么缺一大片 tick
@@ -555,9 +607,8 @@ class LongRealBakeStaysResponsiveTest(unittest.TestCase):
         #   跟着实测往下走不改变它判什么；而 4000 ms 离最低那次实测（6850 ms）还留着余地，不是靠把判据
         #   压到贴着实测换来的绿。
         assert_responsive(self, self.proc, 4000,
-                          note="the real asset 0..7191 frames (profile none / physics off: op_ms was 6850 / 7747 /"
-                               " 7846 ms in the three runs that were measured on this machine when this bound was"
-                               " rewritten)")
+                          note="the real asset 0..7191 frames (profile none / physics off: op_ms was between 6850 and"
+                               " 8132 ms in the five runs measured on this machine when this bound was rewritten)")
 
     def test_the_progress_covers_the_whole_real_range(self):
         prog = assert_frame_progress(self, self.proc, note="the real asset 0..7191 frames")
@@ -735,6 +786,85 @@ class CancelStopsTheExportTest(unittest.TestCase):
                                                 prog["frame_last"], prog["frames"]))
 
 
+class CancelLandsInTheTailSegmentTest(unittest.TestCase):
+    """★ 换锚的那一半 ★：取消落在**收尾那一段**（finalize）时，结论点名阶段与那一趟走到了哪里。
+
+    真资产 0..7191：帧事件 7192 条（每帧一条），之后才是那一条阶段事件 ⇒ 在第 7193 条进度事件之后按
+    取消控件，按下去的那一刻那一段已经在报自己了。这一段一帧都不报，所以帧读数**本来就等于总数**：
+    结论要是照旧写 "at frame 7192 of 7192"，看上去就是"跑到了最后一帧"—— 那正是这次换锚要消灭的话。
+
+    取消落得进去的算术：这一段要编码 + 写盘 83 MB（秒级），而会话每 kExportPumpMillis(5) ms 查一次
+    旗标 ⇒ 它落在收尾里的余量是几百倍。万一没落进去（例如换了一份帧数不同的动作），下面第一条判据会
+    **响亮地点名**"结论没点名阶段"，不会静默滑过 —— 它红的时候先看 TAIL_CANCEL_AFTER 那个数。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.model = os.path.relpath(gt.require_miku(), ROOT).replace(os.sep, "/")
+        cls.motion = os.path.relpath(gt.require_lamb(), ROOT).replace(os.sep, "/")
+        cls.product = work("real/tail-cancel.vmd")
+        cls.proc = run_probe("open-model:" + cls.model, "open-motion:" + cls.motion,
+                             "export-baked-vmd:" + cls.product, timeout=1800,
+                             env={CANCEL_ENV: str(TAIL_CANCEL_AFTER)})
+        cls.reading = cancel_reading(cls.proc, None, cls.product, step_of(cls.proc, 1)["state_fields"])
+
+    def test_the_outcome_names_the_stage_and_the_step_that_pass_reached(self):
+        verdict = tail_cancel_verdict(self.reading)
+        if not verdict["ok"] and self.reading["where"] != "stage":
+            self.fail("the injected cancel (after %d progress events) did not land in the tail segment at all:"
+                      " %s\n%s" % (TAIL_CANCEL_AFTER, verdict["why"], step_of(self.proc)["raw"]))
+        self.assertTrue(verdict["ok"], "the conclusion does not name the segment the cancel landed in: %s\n%s"
+                        % (verdict["why"], step_of(self.proc)["raw"]))
+        print("[T68] tail cancel: the outcome names %r=%r at step %s/%s (the frame bake had reached %s of %s,"
+              " that segment reports no frame at all)"
+              % (self.reading["where"], self.reading["named"], self.reading["stage_step"],
+                 self.reading["stage_steps"], self.reading["frame"], self.reading["total"]))
+
+    def test_the_cancel_in_the_tail_is_a_real_cancel(self):
+        """同一个读数再过一遍"结果有没有真的被丢掉"：装盘不成立、没留半个产物、结论点名在飞的那一次被丢掉。"""
+        prog = self.reading["progress"]
+        self.assertIsNotNone(prog, step_of(self.proc)["raw"])
+        self.assertEqual(prog["stage"], "finalize",
+                         "the tail segment never reached the front end, so this run is not about the tail at all: %s" % prog)
+        self.assertGreaterEqual(int(prog["stages"]), 1, prog)
+        self.assertEqual(int(prog["frame_last"]), int(prog["frame_total"]),
+                         "the frame bake had not finished when the cancel landed (so it did not land in the tail): %s" % prog)
+        verdict = cancel_verdict(self.reading, "", False)
+        self.assertTrue(verdict["ok"], "the cancel that landed in the tail is not a real cancel: %s\n%s"
+                        % (verdict["why"], step_of(self.proc)["raw"]))
+        self.assertFalse(os.path.isfile(absolute(self.product)),
+                         "the cancelled export installed a product after all: %s" % self.product)
+        print("[T68] tail cancel: the product was never installed (%s does not exist), no half product next to it,"
+              " progress %s/%s frames with %s stage event(s) (%s %s/%s)"
+              % (self.product, prog["frame_last"], prog["frame_total"], prog["stages"], prog["stage"],
+                 prog["stage_step"], prog["stage_steps"]))
+
+    def test_a_conclusion_that_falls_back_to_the_frame_number_goes_red(self):
+        """反证：把结论换成换锚之前的形状（"CANCELLED at frame 7192 of 7192"）⇒ 这一条判据必须红。
+
+        顺带把它与那条"结果有没有被丢掉"分开：老形状照样说清"什么都没装盘"，所以它在**那**条判据下仍然
+        是绿的 —— 两条判的是两件事，谁也不能替谁。
+        """
+        reading = self.reading
+        old = reading["message"].replace(
+            "CANCELLED after frame %d of %d (the frame bake was complete), inside the '%s' stage at step %d/%d"
+            % (reading["frame"], reading["total"], reading["stage"], reading["stage_step"], reading["stage_steps"]),
+            "CANCELLED at frame %d of %d" % (reading["frame"], reading["total"]))
+        self.assertNotEqual(old, reading["message"],
+                            "the conclusion no longer has the shape this red arm swaps (the tail clause moved):"
+                            " %s" % reading["message"][:300])
+        control = tail_cancel_verdict(reading)
+        self.assertTrue(control["ok"], "the control run has to be green under this criterion first: %s" % control["why"])
+        self.assertTrue(cancel_verdict(with_message(reading, old), "", False)["ok"],
+                        "the old wording is not what the 'result discarded' criterion catches: that one is about the"
+                        " thrown-away result, this one is about the segment being named")
+        verdict = tail_cancel_verdict(with_message(reading, old))
+        self.assertFalse(verdict["ok"],
+                         "a conclusion that falls back to the frame number passed the tail criterion: %s" % verdict["why"])
+        self.assertIn("does not name", verdict["why"], verdict["why"])
+        print("[T68] tail cancel counter-proof (the old wording, 'at frame N of N'): %s" % verdict["why"])
+
+
 class TheCriterionGoesRedForFakeCancelsTest(unittest.TestCase):
     """反证（在**读数**上做，不动工作树、不动产品的字节）：同一批判据函数喂两种假取消，必须红。
 
@@ -766,10 +896,9 @@ class TheCriterionGoesRedForFakeCancelsTest(unittest.TestCase):
                                  step_of(self.proc, CANCELLED_STEP - 1)["state_fields"])
         control = cancel_verdict(reading, self.kept_sha, True)
         self.assertTrue(control["ok"], "the control run has to be green under this criterion first: %s" % control["why"])
-        fake = dict(reading)
-        fake["message"] = reading["message"].replace(
+        fake = with_message(reading, reading["message"].replace(
             DISCARDED_OUTCOME,
-            "the operator was allowed to run to completion and its result was then dropped")
+            "the operator was allowed to run to completion and its result was then dropped"))
         self.assertNotEqual(fake["message"], reading["message"],
                             "the sentence this counter-proof swaps is not in the conclusion any more (%r): the anchor"
                             " moved, so this red arm has to be re-shaped with it" % DISCARDED_OUTCOME)

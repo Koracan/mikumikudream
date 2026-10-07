@@ -174,7 +174,7 @@ MMD 是手段、不是标准，所以属于它自己的毛病不复制。两条�
 
 - **写回那一端**（`src/physics/bullet_physics_stepper.cpp` 的 `end_frame`）：回写之前判「要写进去的那个变换」是否有限 —— `body_world` 与 `bone_world` 都判、位置与旋转两半都判。非有限 ⇒ ① 一条点名的 WARN（哪一帧、哪颗刚体、哪根骨、哪一侧非有限、写回被 SKIP）② **不写**：姿态通道与 `bone_pose` 保留求值器本帧发布的有限 FK 姿态，`physics_driven` 留 0。
   为什么判 `bone_world` 而不只判 `body_world`：写回值是 `body_world * inverse_offset`，**刚体自己的旋转非有限时，乘法会把非有限值带进 `bone_world` 的位置** —— 这条是量出来的。四条候选缝的实测表在 `.scratch/physics-structure/evidence/nonfinite-gates.md`：`--corrupt_nan` 那条旧缝**到不了**写回（它改的是模式 0 的刚体，而且位置 NaN 先被探针自己的发散检查拦住）；模式 1 的**位置** NaN 同样被拦住；骨姿态 NaN 只在「预滚关 + 无关节」这条窄路上到得了；**朝向** NaN 才让「位置有限、写回值非有限」这件事发生。缝的形状因此是「一份损坏 / 手改的资产」（PMX 的 mode-1 刚体静置朝向是 NaN），不是测试专用开关。
-- **求值范围那一端**（`src/bake/bake_operator.cpp` 的 `evaluate_range`）：每一帧每一根骨在**进入求值结果之前**判一次有限性（位置 / 旋转 / 世界矩阵），非有限 ⇒ 点名（哪一帧、哪根骨、哪一半、总数）+ **拒绝产出**（rc 非 0、不写 `--ground-truth` / manifest / baked VMD）。三处调用点（可见帧那一趟 + 自洽核对的两趟重放）共用一条判词；收敛残差三个数（它们进 manifest）也过同一道门。
+- **求值范围那一端**（`src/bake/bake_operator.cpp` 的 `evaluate_range`）：每一帧每一根骨在**进入求值结果之前**判一次有限性（位置 / 旋转 / 世界矩阵），非有限 ⇒ 点名（哪一帧、哪根骨、哪一半、总数）+ **拒绝产出**（rc 非 0、不写 `--ground-truth` / manifest / baked VMD）。那唯一一个调用点用它（可见帧那一趟；它同时是 bake 唯一一段「帧 → 姿态」的求值范围）；收敛残差三个数（它们进 manifest）也过同一道门。
   **为什么是拒绝而不是「把非有限值换成一个有限值再往下写」**：JSON 打印器把非有限值印成 **0**（`src/io/json_writer.cpp:114-121`）⇒ 「换一个数」= 把一件非有限的事写成一个看起来正常的 0，产物会带着一个没人知道是假的动作出门。**这条事实本身登记成 T17**：它让「产物里扫不到 `nan`/`inf`」这条判据对 JSON 恒真、没有分辨力（同一份 NaN 动作的 `--ground-truth` 是 723 字节、干净那跑 1084 字节，而两跑里字面 `nan` 一个都没有）。
 
 三个相邻的洞（同一票修掉）：`max_of` 在 NaN 时返回**另一个**操作数，于是「非有限刚体」在 settling 读数里一点痕迹都没有（实测：改动前那一格与完全干净的两实例跑**逐位相同**；今天报 `nan`）；刚体系数（friction / restitution / 两个 damping）非有限时有了一条点名 WARN，而**非有限阻尼不再印出「Bullet 2.76 clamps it to nan」**这条错判词（夹取也是比较，NaN 不是被夹出来的），`damping_clamped` 对非有限值的回答从 true 变成 false。
