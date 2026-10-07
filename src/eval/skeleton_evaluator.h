@@ -10,7 +10,9 @@
 #include "eval/motion_sampler.h"
 
 #include <cstddef>
+#include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace mmdm {
@@ -73,6 +75,26 @@ public:
 
 private:
     FrameIndex resolve_start_frame(FrameIndex frame);
+
+    //: 采样器按模型缓存一份：**构造它要在每条轨上逐骨名线性查一遍**（实测 +3.4 s / 7192 帧），
+    //: 而它手里同时拿着键索引 —— 两者都只取决于「这一个模型 + 这一份动作」，所以它们一起活过帧循环。
+    //: 为什么缓存上还要挂一份快照：它跨帧存活，而输入（骨名序列、形态名序列、三类轨名、每条轨的键表身份）
+    //: 在两次 evaluate() 之间可能被改写（会话里的编辑、加载另一份动作、测试注入）。
+    //: 快照装的就是**采样器构造函数读到的全部东西**（见 motion_sampler.cpp 的构造函数）；
+    //: 逐项相同 ⇒ 查表结果与键索引逐位一样，只要有一项不同就重建（重建 = 今天每帧都在付的那一笔）。
+    struct SamplerCache {
+        explicit SamplerCache(const ModelInstance& instance);
+
+        MotionSampler sampler;
+        const ModelInstance* instance = nullptr;
+        std::vector<std::string> names;   // 骨名 + 形态名 + 三类轨名（固定顺序，见 collect_sampler_names）
+        std::vector<std::pair<const void*, std::size_t>> key_tables;   // 每条轨的键表：身份 + 条数
+
+        void snapshot(const ModelInstance& instance);
+        bool matches(const ModelInstance& instance) const;
+    };
+    MotionSampler& sampler_for(std::size_t model_index, const ModelInstance& instance);
+    std::vector<std::unique_ptr<SamplerCache>> samplers_;
 
     PhysicsStepper* stepper_ = nullptr;
     int substeps_ = 1;
