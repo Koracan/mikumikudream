@@ -5,6 +5,7 @@
 #include "gui/timeline_panel.h"
 #include "gui/usage_text.h"
 #include "gui/viewport.h"
+#include "io/json_writer.h"   // live_widgets_json()：那几格读数按 JSON 交出去（唯一一份拼 JSON 的实现）
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QElapsedTimer>
@@ -666,11 +667,49 @@ void MainWindow::sync_viewport_to_session() {
     sync_viewport_size();
     if (viewport_ == nullptr) return;
     const AppSession::AppViewport assembly = session_.assemble_viewport();
-    viewport_->set_scene(assembly.ok ? assembly.scene : ViewportScene{});
     if (status_ != nullptr && session_.has_session()) {
         status_->showMessage(QString::fromUtf8(("session:" + session_.state_text()).c_str()));
     }
+    hand_over_session_scene(assembly.ok ? assembly.scene : ViewportScene{});
     refresh_panels();
+}
+
+//   同一条收尾，只是"这一批字节从哪来"换成**会话此刻**那一份 —— 控制端口那条路手里没有算子的
+//   结论（它只有会话）。装配不出来（没有会话 / 尺寸还不知道）时交下去的是一份空场景，与窗口
+//   自己的命令路在 upload_ok=false 时做的事逐条相同。
+void MainWindow::show_the_session_now() {
+    sync_viewport_size();
+    if (viewport_ == nullptr) return;
+    const AppSession::AppViewport assembly = session_.assemble_viewport();
+    show_the_session_now(assembly.ok ? assembly.scene : ViewportScene{});
+}
+
+void MainWindow::show_the_session_now(const ViewportScene& next) {
+    if (timeline_ != nullptr) {
+        if (TimelineSession* live = session_.timeline_session()) {
+            const AppState state = session_.state();
+            const int initial = state.frame >= 0 ? state.frame : state.start_frame;
+            timeline_->attach_session(live, state.start_frame, state.end_frame, initial);
+        } else {
+            timeline_->detach_session();
+        }
+    }
+    hand_over_session_scene(next);
+    refresh_panels();
+}
+
+void MainWindow::hand_over_session_scene(const ViewportScene& next) {
+    ++scene_handovers_;
+    if (viewport_ != nullptr) {
+        // 为什么：set_scene() 会标脏 ⇒ 下一次 render 重建一整批 GPU 缓冲。每一条命令都来一次的话，
+        // 那一批缓冲每一条命令都要重建；这几格一样就说明**手上那份就是这一份**（不比指针）。
+        const bool same = !viewport_->scene_dirty() &&
+                          viewport_->scene().frame == next.frame &&
+                          viewport_->scene().instances.size() == next.instances.size() &&
+                          viewport_->scene().fingerprint == next.fingerprint &&
+                          viewport_->scene().camera_matrix_sha256 == next.camera_matrix_sha256;
+        if (!same) viewport_->set_scene(next);
+    }
 }
 
 bool MainWindow::flush_viewport_uploads(int timeout_ms) {
@@ -735,25 +774,8 @@ void MainWindow::apply_outcome(const AppOutcome& outcome) {
             std::fflush(stderr);
         }
     }
-    if (timeline_ != nullptr) {
-        if (TimelineSession* live = session_.timeline_session()) {
-            const AppState state = session_.state();
-            const int initial = state.frame >= 0 ? state.frame : state.start_frame;
-            timeline_->attach_session(live, state.start_frame, state.end_frame, initial);
-        } else {
-            timeline_->detach_session();
-        }
-    }
-    if (viewport_ != nullptr) {
-        const ViewportScene next = outcome.upload_ok ? outcome.upload_scene : ViewportScene{};
-        // 为什么：set_scene() 会标脏 ⇒ 下一次 render 重建一整批 GPU 缓冲。每一条命令都来一次的话，
-        const bool same = !viewport_->scene_dirty() &&
-                          viewport_->scene().frame == next.frame &&
-                          viewport_->scene().instances.size() == next.instances.size() &&
-                          viewport_->scene().fingerprint == next.fingerprint &&
-                          viewport_->scene().camera_matrix_sha256 == next.camera_matrix_sha256;
-        if (!same) viewport_->set_scene(next);
-    }
+    //   窗口自己的命令路交给那一处的就是结论里这批判定好的字节（装配没成功 ⇒ 一份空场景）。
+    show_the_session_now(outcome.upload_ok ? outcome.upload_scene : ViewportScene{});
     apply_view_flags(outcome.views);
     if (QAction* physics = findChild<QAction*>(QString::fromUtf8("mmdm_action_view_physics"))) {
         physics->setChecked(session_.physics().stepper);
@@ -762,7 +784,6 @@ void MainWindow::apply_outcome(const AppOutcome& outcome) {
     // 导出结束了（成了、被拒了、或者被取消了）⇒ 那一格连同取消控件一起收起来：留着它就是一个死按钮。
     if (progress_cancel_ != nullptr && !session_.export_in_progress()) progress_cancel_->setVisible(false);
     show_help_payload(outcome);
-    refresh_panels();
 }
 
 void MainWindow::show_help_payload(const AppOutcome& outcome) {
@@ -853,6 +874,40 @@ QString MainWindow::control_port_text() const {
 QString MainWindow::statusbar_message() const {
     const QStatusBar* bar = findChild<QStatusBar*>(QString::fromUtf8("mmdm_statusbar"));
     return bar != nullptr ? bar->currentMessage() : QString();
+}
+
+//   那一条按需的只读 op 报的**活控件读数**（见 shell.h）。它现读，不问会话要一份：问的就是
+//   "这两个控件此刻手上拿的是不是会话此刻那份"。widget 不在（窗口树里没有它）就报 null ——
+//   "没有这一格"与"这一格是 0"不是一回事。
+std::string MainWindow::live_widgets_json() const {
+    std::string out = "{";
+    out += json::quote("handovers") + ":" + json::integer(static_cast<long long>(scene_handovers_));
+    out += "," + json::quote("viewport") + ":";
+    if (viewport_ == nullptr) {
+        out += "null";
+    } else {
+        const ViewportScene& scene = viewport_->scene();
+        out += "{" + json::quote("frame") + ":" + json::integer(scene.frame) +
+               "," + json::quote("fingerprint") + ":" + json::quote(scene.fingerprint) +
+               "," + json::quote("instances") + ":" +
+               json::integer(static_cast<long long>(scene.instances.size())) +
+               "," + json::quote("camera_matrix_sha256") + ":" +
+               json::quote(scene.camera_matrix_sha256) + "}";
+    }
+    out += "," + json::quote("timeline") + ":";
+    if (timeline_ == nullptr) {
+        out += "null";
+    } else {
+        const TimelinePanel::Report& report = timeline_->report();
+        out += "{" + json::quote("has_session") + ":" +
+               std::string(report.has_session ? "true" : "false") +
+               "," + json::quote("frame") + ":" + json::integer(report.frame) +
+               "," + json::quote("start_frame") + ":" + json::integer(report.start_frame) +
+               "," + json::quote("end_frame") + ":" + json::integer(report.end_frame) +
+               "," + json::quote("slider_value") + ":" + json::integer(report.slider_value) + "}";
+    }
+    out += "}";
+    return out;
 }
 
 void MainWindow::set_export_progress_observer(std::function<void(const AppExportProgress&)> observer) {

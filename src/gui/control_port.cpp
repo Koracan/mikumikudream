@@ -177,7 +177,7 @@ const std::vector<ControlPortField>& request_fields()
 {
     //   请求字段就是**协议的全部词汇**：出现表外的字段一律点名拒绝（不静默忽略）。
     static const std::vector<ControlPortField> kFields = {
-        {"op", true, "which request this is: status / run_operator / run_script / kill"},
+        {"op", true, "which request this is: status / run_operator / run_script / widgets / kill"},
         {"operator", false, "run_operator: the operator name, the registry's (not an entry's)"},
         {"params", false, "run_operator: its parameters, named without the -- prefix; "
                          "an undeclared one is refused by the operator's own parameter table"},
@@ -218,6 +218,24 @@ const std::vector<ControlPortField>& response_fields()
                        "file and the startup line already report)"},
         {"address", false, "the address this port is bound to"},
         {"authentication", false, "always none: this port has no authentication at all"},
+    };
+    return kFields;
+}
+
+//   那条**按需**的只读 op（widgets）多出来的那一块：这个窗口**此刻**显示的是不是会话此刻
+//   那份 —— 视口自己那份场景（帧号 / 指纹 / 实例数 / 相机矩阵）与时间轴面板自己那一份
+//   （帧号 / 活范围 / 滑块），外加"那一处收尾被跑过几次"。
+//
+//   它是**按需**的：只有问它的那条请求的答案里有这一块，别的答案里一格都不带（它们是读数，
+//   不是信封的一格 —— 塞进每一条答案就是把"读一次"变成"每一条都在读"）。
+const std::vector<ControlPortField>& widget_fields()
+{
+    static const std::vector<ControlPortField> kFields = {
+        {"handovers", true, "how many times these widgets were handed the session's current appearance"},
+        {"viewport", true, "the scene the viewport widget itself holds right now: frame / fingerprint / "
+                           "instances / camera_matrix_sha256"},
+        {"timeline", true, "the timeline panel's own readings: has_session / frame / start_frame / "
+                           "end_frame / slider_value"},
     };
     return kFields;
 }
@@ -314,6 +332,7 @@ const std::vector<ControlPortNotice>& notices()
 
 const std::vector<ControlPortField>& control_port_request_fields() { return request_fields(); }
 const std::vector<ControlPortField>& control_port_response_fields() { return response_fields(); }
+const std::vector<ControlPortField>& control_port_widget_fields() { return widget_fields(); }
 const std::vector<ControlPortField>& control_port_status_fields() { return status_fields(); }
 const std::vector<ControlPortField>& control_port_limit_fields() { return limit_fields(); }
 const std::vector<ControlPortControlRequest>& control_port_control_requests() { return control_requests(); }
@@ -383,6 +402,12 @@ std::string control_port_help_section()
     out += render(request_fields());
     out += "  response fields:\n";
     out += render(response_fields());
+    //   那一条按需的只读 op（op 那一格里的 widgets）：它由**窗口线程**答，报的是活控件读数。
+    //   这一段与上面那张表一样是**渲染**出来的，所以帮助与协议不可能漂。
+    out += "  a widgets request is read-only (it runs nothing) and answers with these live widget\n";
+    out += "  readings - and only that request carries them (a reading is not a part of the envelope):\n";
+    out += render(widget_fields());
+    out += "  each of them is null when this window has no such widget in its tree\n";
     out += "  status bits (reserved for deferred completion):\n";
     out += render(status_fields());
     out += "  limits: " + control_port_limits_text() + "\n";
@@ -968,6 +993,8 @@ struct PortOutcome {
     bool refused = false;
     int exit_code = 0;
     std::string op;
+    //   那一条只读 op 的活控件读数（空 = 这条答案不带它：它只属于问它的那条请求）。
+    std::string widgets;
     std::string context = "execute";
     std::string text;
     std::string traceback;
@@ -1081,6 +1108,10 @@ std::string response_json(const MainWindow& window, const PortOutcome& outcome, 
            session_state_json(window.session(), has_a_real_window(), "control_port");
     out += "," + json::quote("window") + ":" +
            window_readings_json(window, polls, served, dropped, modal);
+    //   按需的那一块：只有问它的那条请求（op=widgets）才带上（见 control_port_widget_fields）。
+    if (!outcome.widgets.empty()) {
+        out += "," + json::quote("widgets") + ":" + outcome.widgets;
+    }
     out += "," + json::quote("refusal") + ":" + json::quote(outcome.refusal);
     out += "," + json::quote("queue") + ":" + queue_json(queue);
     out += "," + json::quote("limits") + ":" + limits_json();
@@ -2100,7 +2131,7 @@ struct ControlPort::Impl {
         if (op == nullptr || op->kind != JsonValue::Kind::String) {
             return refusal_outcome("", "execute",
                                    "control_port: refusing: the request has no 'op' field naming what "
-                                   "it wants (one of: status / run_operator / run_script / kill); "
+                                   "it wants (one of: status / run_operator / run_script / widgets / kill); "
                                    "nothing was done");
         }
         const std::string name = op->text;
@@ -2110,11 +2141,21 @@ struct ControlPort::Impl {
                            " answered a status request without running anything";
             return outcome;
         }
+        //   那条**按需**的只读 op：**窗口线程**上现读那两个控件自己那一份（这条请求跑在窗口
+        //   线程上，所以它读到的就是此刻真的在被画的那份 —— 端口线程读控件是跨线程读，不许）。
+        //   它什么都不跑 ⇒ 也不推控件（推它的是下面那两条跑过东西的）。
+        if (name == "widgets") {
+            outcome.widgets = window->live_widgets_json();
+            outcome.text = "the window's live widget readings (the viewport's own scene and the timeline "
+                           "panel's own frame / live range / slider) are in the widgets block; this "
+                           "request ran nothing";
+            return outcome;
+        }
         if (name == "run_operator") return run_operator(root);
         if (name == "run_script") return run_script(root);
         return refusal_outcome(name, outcome.context,
                                "control_port: refusing: no request op named '" + name +
-                                   "' (it declares: status / run_operator / run_script / kill); nothing "
+                                   "' (it declares: status / run_operator / run_script / widgets / kill); nothing "
                                    "was done");
     }
 
@@ -2240,6 +2281,10 @@ struct ControlPort::Impl {
         if (writes_edits && status == mmdm::CallStatus::Ran) {
             refresh_note = window->session().refresh_after_edit();
         }
+        //   ★ 这一条**真的跑了东西** ⇒ 窗口跟着会话走（时间轴挂活范围与当前帧、视口收下
+        //   会话此刻那份字节、两个面板刷新）。收尾那一处只有一份（MainWindow::show_the_session_now()）
+        //   —— 窗口自己的命令路走的是同一个函数，这里不是第二份判据。被拒的算子什么都没做 ⇒ 不推。
+        if (status == mmdm::CallStatus::Ran) window->show_the_session_now();
         outcome.log = result.log;
         outcome.outputs = result.outputs;
         outcome.exit_code = mmdm::exit_code_for(status, result.ok);
@@ -2341,6 +2386,9 @@ struct ControlPort::Impl {
         const mmdm::ScriptReport report = runner.run(code);
         clear_session_binding();
         if (binding != nullptr) binding->note(code, report);
+        //   ★ 同一件事的另一半 —— 脚本跑过东西 ⇒ 窗口跟着会话走。没跑起来 / 被拒的那几条
+        //   什么都没做 ⇒ 不推（它就是"只有跑了东西的请求触发它"那一条判据的另一半）。
+        if (report.ran) window->show_the_session_now();
         outcome.text = report.text;
         outcome.traceback = report.traceback;
         outcome.exit_code = report.exit_code;
