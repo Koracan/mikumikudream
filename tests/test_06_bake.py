@@ -3,6 +3,7 @@ import os
 import struct
 import subprocess
 import sys
+import time
 import unittest
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -27,6 +28,7 @@ TOOLS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
 
+import ground_truth  # noqa: E402
 import hashing  # noqa: E402
 
 
@@ -178,6 +180,26 @@ def world_max_deviation(a, b):
         if deviation > worst[0]:
             worst = (deviation, key)
     return worst, len(common)
+
+
+def world_sample_deviations(a, b):
+    """每一对同名样本（帧, 骨）的最大元素差，**升序**。
+
+    只有"这一条判据的余量到底是一个数还是少数离群点"那条诊断读它 —— 它不决定任何判据：
+    判据读的仍然是 world_max_deviation 给的那一个最坏值。
+    """
+    return sorted(max(abs(x - y) for x, y in zip(a[key], b[key])) for key in sorted(set(a) & set(b)))
+
+
+def world_matrix_tolerance(truth):
+    """世界矩阵容差，按真值自己的 extent 定（唯一一份：夹具那条与真资产那条都用它）。
+
+    extent = 真值里所有世界矩阵的**平移分量**绝对值（行主序矩阵的平移在 3/7/11）的最大值；
+    容差 = 1e-5 * (1 + extent/10)。这个算式不是这里发明的，也不是为了迁就哪一次实测：
+    它是夹具那条判据一直在用的那个口径，抽出来只是为了让两处用同一份（改一处两边一起变）。
+    """
+    extent = max(max(abs(m[3]), abs(m[7]), abs(m[11])) for m in truth.values())
+    return 1e-5 * (1.0 + extent / 10.0)
 
 
 sha256_of = hashing.sha256_file
@@ -335,8 +357,7 @@ class TestBakeOutputs(unittest.TestCase):
             truth = load_world_matrices(ground_truth)
             (worst, key), common = world_max_deviation(truth, load_world_matrices(replay_path))
             self.assertGreater(common, 0, "no common samples for %s" % name)
-            extent = max(max(abs(m[3]), abs(m[7]), abs(m[11])) for m in truth.values())
-            tolerance = 1e-5 * (1.0 + extent / 10.0)
+            tolerance = world_matrix_tolerance(truth)
             self.assertLess(worst, tolerance,
                             "%s: max world-matrix deviation %.3e at %s over %d samples (tol %.1e)"
                             % (name, worst, key, common, tolerance))
@@ -481,6 +502,102 @@ class TestBakeOutputs(unittest.TestCase):
             self.assertNotEqual(process.returncode, 0, "expected a failure for %r" % (args,))
             self.assertIn("[FAIL]", combined(process))
             self.assertIn(needle, combined(process), "unexpected message for %r:\n%s" % (args, combined(process)))
+
+
+class RealAssetReplayFidelityTest(unittest.TestCase):
+    """真资产上「产物复现真值」的那一半判据 —— 不要任何外部工具、也不会被跳过。
+
+    为什么要有这一条：`tests/test_74_mmd_tools_replay.py` 判的是**第三方消费者**（无头 Blender + mmd_tools）
+    拿着这份产物能不能重放出同一批世界矩阵。那条要 Blender，仪器不在时整类响亮跳过，而且它是先烘再挑仪器
+    —— 可能"付了钱、没拿到证明"。这一条走同一件事的另一半：把**这份产物**喂回我们自己的求值器
+    （`dump_bones`，不带 --profile ⇒ 纯 FK/IK，与"产物是纯 FK"一致），与**同一次**烘焙写出的
+    `--ground-truth` 逐帧逐骨比世界矩阵。判的是外部行为（产物在 MMD 空间里的世界矩阵），不判任何实现细节。
+
+    为什么缺资产是**红**而不是 skip：这两份是**产品自己所需的**真资产（完整角色模型 + 标准动作），本仓对它们
+    的口径在 `tests/ground_truth.py` 的 `require_miku()` / `require_lamb()`：抛 `RequiredAssetMissing`
+    （`AssertionError` ⇒ 算失败，不进 `[SKIP-CENSUS]`），红里带下载入口与密码所在的视频、按查找顺序标
+    存在/不存在的**全部候选**、以及"为什么不 skip"。所以这条判据的覆盖不会静默变成 0。
+
+    范围为什么是 0..120：这是"短范围"那一档（真资产动作用的是 `.dsh/lamb/lamb-long.vmd`，全段 0..7191）。
+    实测净增耗时写在用例末尾的注释里（本机是醒着的但同一条机器上还有另外两条轨道在跑，所以那是上限侧的数）。
+
+    容差沿用夹具那条判据的口径（按真值自己的 extent 定，见 `world_matrix_tolerance`）：一个数都没有放宽。
+    """
+
+    def test_the_product_replays_into_the_same_world_matrices(self):
+        model = ground_truth.require_miku()
+        motion = ground_truth.require_lamb()
+        start, end = 0, 120
+        name = "selfcheck-real-asset"
+        out = case_dir(name)
+        truth_path = os.path.join(out, "gt.jsonl")
+        product = os.path.join(out, vmd_name(model))
+
+        # 与夹具那条判据**同一个调用形状**：同一个 bake() 帮手、同一段范围两端、同一次烘焙里把真值一并写出来
+        # （所以比的是"同一次烘焙"的产物与真值，不是两次跑）。显式给出的这四样与
+        # build/factprobe/small_timings.py 记的那条真资产命令行逐字相同（--profile stable / --physics on /
+        # --substeps 2；在数值上等同内置默认，见 test_builtin_default_matches_the_named_stable_profile）。
+        started = time.perf_counter()
+        bake(name, model, motion, start, end, "--profile", "stable", "--physics", "on", "--substeps", "2",
+             "--ground-truth", truth_path)
+        baked_seconds = time.perf_counter() - started
+
+        # 重放走夹具那条的同一个出口：dump_bones（不带 --profile ⇒ 不跑物理，就是把产物的键当动作读一遍）
+        replay_path = os.path.join(out, "replay.jsonl")
+        started = time.perf_counter()
+        replay = run_mmdm("dump_bones", "--model", model, "--motion", product, "--output", replay_path,
+                          "--start", str(start), "--end", str(end))
+        self.assertEqual(replay.returncode, 0, "dump_bones failed:\n%s" % combined(replay))
+        replayed_seconds = time.perf_counter() - started
+
+        truth = load_world_matrices(truth_path)
+        played = load_world_matrices(replay_path)
+        (worst, key), common = world_max_deviation(truth, played)
+        # 非真空：产物重放出来的样本必须覆盖真值里的每一个样本（漏帧 / 漏骨不许静默地比一个更小的交集）
+        self.assertEqual(common, len(truth),
+                         "the replay covers %d of the %d truth samples: the product is missing frames or bones"
+                         % (common, len(truth)))
+        self.assertGreater(len(truth), 0, "the ground truth of this bake is empty")
+        tolerance = world_matrix_tolerance(truth)
+        deviations = world_sample_deviations(truth, played)
+
+        def at(fraction):
+            return deviations[min(len(deviations) - 1, int(fraction * len(deviations)))]
+
+        # 余量分布是**诊断，不是判据**（下面两条 print 一个数都不决定）。为什么要有它：夹具那几条今天读到
+        # 的是逐位 0.0，真资产这一条不是 0 —— "余量是一个数"和"少数离群点刚好顶到边上"都长成同一个最坏值，
+        # 只有分布能把这两种情形分开，也才答得出"以后会不会因为浮点噪声假红"。
+        # 两条 print 都放在断言**之前**：红了也要看得见这两个数。
+        print("[T06-REAL] frames %d..%d, %d bones, %d samples compared, worst world-matrix deviation "
+              "%.6e at %s (tol %.6e); bake %.2fs + replay %.2fs"
+              % (start, end, len({bone for _frame, bone in truth}), common, worst, key, tolerance,
+                 baked_seconds, replayed_seconds))
+        print("[T06-REAL-DIST] %d samples ascending: worst %.6e, p99 %.6e, median %.6e; "
+              "%d sample(s) > 1e-6, %d sample(s) > 1e-5 (tol %.6e, i.e. %.2f x worst)"
+              % (len(deviations), deviations[-1], at(0.99), at(0.50),
+                 sum(1 for d in deviations if d > 1e-6), sum(1 for d in deviations if d > 1e-5),
+                 tolerance, tolerance / worst if worst else float("inf")))
+        self.assertLess(worst, tolerance,
+                        "real asset: max world-matrix deviation %.3e at %s over %d samples (tol %.1e)"
+                        % (worst, key, common, tolerance))
+
+        # 耗时账（本机 2026-10-07；前提：机器是醒着的，但同一条机器上还有另外两条轨道在并行跑 —— 所以下面
+        # 这些是**上限侧**的数，不是空载的数）：
+        #   * 这一条自己（同一天 7 次读数）：bake 0.54 ~ 0.96 s + 重放 0.38 ~ 0.63 s（121 帧 × 206 骨 =
+        #     24926 个样本；烘焙那一段里还含着读入模型与那份 15037 键的源动作的固定开销）；用例整条
+        #     1.80 ~ 2.66 s（差在比对上：真值 + 重放两份 JSONL 一共约 10 MB，逐行解析占了剩下的大头）。
+        #   * 本模块整块（窄跑 `--pattern 'test_06_bake.py'`、jobs=1）：改动前 13 条 4.0 s →
+        #     改动后 14 条 4.6 ~ 7.1 s（净增 0.6 ~ 3.1 s）；最慢那几次就是同一天另外两条轨道把机器占满的
+        #     时候。原来的夹具用例一条不少、一条没慢（逐条比过 elapsed：13 条全部 <= 改动前那一次的读数）。
+        # 范围为什么定 0..120：真资产动作（.dsh/lamb/lamb-long.vmd）的全段是 0..7191，票 02 那次改动记的
+        # 全段实测是 13.65 s ⇒ 121 帧是零点几秒那一档。票面写的"约 +2 s"是估的（其中的 0.89 s 是"源动作
+        # 扫描"那一步的耗时，不是烘焙），这里的数字是这一跑真量出来的。
+        #
+        # 余量的分布（同一次读数，就是上面那行 [T06-REAL-DIST]）：24926 个样本里**只有一个**超过 1e-5
+        #   —— 就是那个最坏值 1.001e-05；5614 个超过 1e-6，p99 = 3.81e-06、中位 2.30e-07。也就是说这
+        #   2.99 倍的余量是**一个离群点**的余量，分布主体（p99）比容差低约 8 倍、中位低约 130 倍。
+        #   （夹具那几条今天读到的是逐位 0.0；真资产不是 0，是因为产物的键走 float32，重放要把它们读回来。）
+        #   这个最坏值在同一天的 7 次读数里**逐位相同**（都是 1.001000e-05）⇒ 它不随机器负载漂。
 
 
 class HandedOverProfileFingerprintTest(unittest.TestCase):
