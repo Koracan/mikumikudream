@@ -25,6 +25,13 @@ mmdm::BoneKeyframe bone_key(mmdm::FrameIndex frame, float x) {
     return key;
 }
 
+mmdm::MorphKeyframe morph_key(mmdm::FrameIndex frame, float weight) {
+    mmdm::MorphKeyframe key;
+    key.frame = frame;
+    key.weight = weight;
+    return key;
+}
+
 mmdm::IkKeyframe ik_key(mmdm::FrameIndex frame, bool enabled) {
     mmdm::IkKeyframe key;
     key.frame = frame;
@@ -66,14 +73,17 @@ bool file_order_ik_enabled(const std::vector<mmdm::IkKeyframe>& keys, mmdm::Fram
 
 int main() {
     mmdm::ModelInstance model;
-    for (const char* name : {"root", "B", "C", "L1", "E", "ik"}) {
+    for (const char* name : {"root", "B", "C", "L1", "E", "ik", "TL", "TF", "TR", "TC", "ik2"}) {
         mmdm::Bone bone;
         bone.name = name;
         bone.index = static_cast<mmdm::BoneIndex>(model.skeleton.bones.size());
         bone.parent = 0;
         model.skeleton.bones.push_back(bone);
     }
-    constexpr std::size_t kB = 1, kC = 2, kIk = 5;
+    mmdm::Morph morph;
+    morph.name = "MT";
+    model.morphs.push_back(morph);
+    constexpr std::size_t kB = 1, kC = 2, kIk = 5, kTL = 6, kTF = 7, kTR = 8, kTC = 9, kIk2 = 10;
 
     mmdm::BoneTrack track_b;
     track_b.bone_name = "B";
@@ -87,13 +97,49 @@ int main() {
     track_ik.bone_name = "ik";
     track_ik.keyframes = {ik_key(0, true), ik_key(20, false), ik_key(10, false)};
 
-    model.motion.bone_tracks = {track_b, track_c};
-    model.motion.ik_tracks = {track_ik};
+    // ---- 同帧重复键的取舍（左侧取靠后、右侧与首键取靠前）----
+    // 为什么把这四条单独钉住：这条取舍原本只有「全扫一遍」那一段代码能看见，而键索引把它换成了一处
+    // 排序/二分 —— 写错时取到的是**同一个帧号上的另一条键**：帧号对得上、值不一样，这是产物里最难
+    // 认出来的一类错。判据先立在这里（此时被测的是全扫那一段），索引换上去之后同一批判据必须仍然绿。
+    mmdm::BoneTrack track_tl;   // 左端：帧 15 必须取靠后的那一个（下标 1，x = 3）
+    track_tl.bone_name = "TL";
+    track_tl.keyframes = {bone_key(10, 1.0f), bone_key(10, 3.0f), bone_key(20, 5.0f)};
+
+    mmdm::BoneTrack track_tf;   // 首键：帧 10 早于全部键，常数外推取靠前的那一个（下标 0，x = 5）
+    track_tf.bone_name = "TF";
+    track_tf.keyframes = {bone_key(20, 5.0f), bone_key(20, 9.0f), bone_key(30, 13.0f)};
+
+    mmdm::BoneTrack track_tr;   // 右端：帧 5 必须取靠前的那一个（下标 1，x = 10）
+    track_tr.bone_name = "TR";
+    track_tr.keyframes = {bone_key(0, 0.0f), bone_key(10, 10.0f), bone_key(10, 30.0f)};
+
+    // 曲线归**右**键：两条键的曲线不同，这一帧的值只可能来自右键那条曲线（手算不了，就用曲线求值器当尺子）。
+    mmdm::BoneTrack track_tc;
+    track_tc.bone_name = "TC";
+    mmdm::BoneKeyframe tc0 = bone_key(0, 0.0f);
+    mmdm::BoneKeyframe tc1 = bone_key(10, 10.0f);
+    tc1.ix.x1 = 0;   // x(t) = t^3（左右两条曲线在 t = 0.5 上给出不同的 y，见下面那条「有分辨力」）
+    tc1.ix.y1 = 0;
+    tc1.ix.x2 = 0;
+    tc1.ix.y2 = 127;
+    track_tc.keyframes = {tc0, tc1};
+
+    mmdm::MorphTrack track_mt;  // 形态轨：同一条索引、同一套取舍，但走的是形态那条路（线性插值，没有曲线）
+    track_mt.morph_name = "MT";
+    track_mt.keyframes = {morph_key(10, 0.25f), morph_key(10, 0.75f), morph_key(20, 0.25f)};
+
+    mmdm::IkTrack track_ik2;    // IK 轨：布尔阶跃 + 同一套取舍（帧 15 取靠后那个键 = 关）
+    track_ik2.bone_name = "ik2";
+    track_ik2.keyframes = {ik_key(10, true), ik_key(10, false), ik_key(20, true)};
+
+    model.motion.bone_tracks = {track_b, track_c, track_tl, track_tf, track_tr, track_tc};
+    model.motion.morph_tracks = {track_mt};
+    model.motion.ik_tracks = {track_ik, track_ik2};
 
     mmdm::MotionSampler sampler(model);
     mmdm::SampledMotion out;
 
-    std::printf("票 12 单测：MotionSampler 不依赖上游（读侧）的键排序\n");
+    std::printf("票 12 单测：MotionSampler 不依赖上游（读侧）的键排序，同帧重复键的取舍也不依赖它\n");
 
     sampler.sample(15, out);
     const float b15 = out.bones[kB].translate.x;
@@ -125,8 +171,48 @@ int main() {
     check(ik5, "IK 开关轨：帧 5 取帧 0 的键（开）");
     check(!ik15, "IK 开关轨：帧 15 取帧 10 的键（关），不是文件顺序给的帧 0（开）");
 
+    sampler.sample(15, out);
+    const float tl15 = out.bones[kTL].translate.x;
+    std::printf("帧 15：TL.x = %.6f（两侧同帧：左端这里有两条键，1.0 与 3.0）\n", static_cast<double>(tl15));
+    check(std::fabs(tl15 - 4.0f) < 1e-4f,
+          "同帧重复键（左端）：帧 15 的 TL.x == 4.0 —— 取**靠后**那条（帧 10 上的 3.0），不是靠前的 1.0");
+
+    sampler.sample(10, out);
+    const float tf10 = out.bones[kTF].translate.x;
+    std::printf("帧 10：TF.x = %.6f（早于全部键，首帧上有两条键，5.0 与 9.0）\n", static_cast<double>(tf10));
+    check(std::fabs(tf10 - 5.0f) < 1e-4f,
+          "同帧重复键（首键）：帧 10 早于全部键，TF.x == 5.0 —— 首键取**靠前**那条（帧 20 上的 5.0），不是 9.0");
+
+    sampler.sample(5, out);
+    const float tr5 = out.bones[kTR].translate.x;
+    std::printf("帧 5：TR.x = %.6f（右端这里有两条同帧键，10.0 与 30.0）\n", static_cast<double>(tr5));
+    check(std::fabs(tr5 - 5.0f) < 1e-4f,
+          "同帧重复键（右端）：帧 5 的 TR.x == 5.0 —— 右端取**靠前**那条（帧 10 上的 10.0），不是 30.0");
+
+    sampler.sample(5, out);
+    const float tc5 = out.bones[kTC].translate.x;
+    const float tc_right = mmdm::vmd_bezier_eval(track_tc.keyframes[1].ix, 0.5f);
+    const float tc_left = mmdm::vmd_bezier_eval(track_tc.keyframes[0].ix, 0.5f);
+    std::printf("帧 5：TC.x = %.6f（右键曲线给 %.6f，左键曲线给 %.6f）\n", static_cast<double>(tc5),
+                static_cast<double>(tc_right), static_cast<double>(tc_left));
+    check(std::fabs(tc_right - tc_left) > 1e-3f,
+          "这条曲线判据有分辨力：左键与右键的曲线在同一时刻给出**不同**的值（否则它抓不住换错曲线）");
+    check(std::fabs(tc5 - (0.0f + 10.0f * tc_right)) < 1e-6f,
+          "插值曲线归右键：帧 5 的 TC.x 用的是**右**键（帧 10 那条）的曲线");
+
+    sampler.sample(15, out);
+    const float mt15 = out.morph_weights[0];
+    std::printf("帧 15：MT 权重 = %.6f（左端两条同帧键，0.25 与 0.75）\n", static_cast<double>(mt15));
+    check(std::fabs(mt15 - 0.5f) < 1e-4f,
+          "同帧重复键（形态轨）：帧 15 的 MT 权重 == 0.5 —— 左端取靠后的 0.75，不是 0.25");
+
+    sampler.sample(15, out);
+    std::printf("帧 15：ik2 = %s（左端两条同帧键，开与关）\n", out.ik_enabled[kIk2] != 0 ? "开" : "关");
+    check(out.ik_enabled[kIk2] == 0,
+          "同帧重复键（IK 开关轨）：帧 15 的 ik2 == 关 —— 左端取靠后那条，且 IK 是阶跃不是插值");
+
     if (failures == 0) {
-        std::printf("[ ok ] 票 12 单测：6/6 检查通过\n");
+        std::printf("[ ok ] 票 12 单测：13/13 检查通过\n");
         return 0;
     }
     std::printf("[FAIL] 票 12 单测：%d 个检查失败\n", failures);
