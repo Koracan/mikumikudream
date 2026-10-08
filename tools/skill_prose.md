@@ -29,4 +29,4 @@ section per visible operator. None of it is copied into this file.
 
 What follows is only an index into it: one line per section of that document, in the order the
 sections appear, giving the range that section occupies in `./PYTHON-API.md` (first line and
-last line) and then one sentence saying what that section is. Read the range you need.
+last line) and then one sentence saying what that section is. It is a large file so only read the range you need.
