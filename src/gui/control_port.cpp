@@ -762,6 +762,10 @@ struct PortQueue {
     long long cleared = 0;
     long long delivered = 0;
     long long undelivered = 0;
+    //   票 05：**累计**发现过几条「没人要的」请求 —— 调用方已经关掉它那一半（FIN 读得到），所以没有
+    //   人会来读这个答案。它与 dropped（答案写不出去）与 undelivered（连接已经不在了、没人收）各是
+    //   各的数：这一格说的是"谁还在等"，那两格说的是"答案去哪了"（票 07 还要细分）。
+    long long abandoned = 0;
     long long depth = 0;
     long long waited_ms = 0;
     long long waited_polls = 0;
@@ -781,6 +785,7 @@ std::string queue_json(const PortQueue& queue)
     out += "," + json::quote("cleared") + ":" + json::integer(queue.cleared);
     out += "," + json::quote("delivered") + ":" + json::integer(queue.delivered);
     out += "," + json::quote("undelivered") + ":" + json::integer(queue.undelivered);
+    out += "," + json::quote("abandoned") + ":" + json::integer(queue.abandoned);
     out += "," + json::quote("depth") + ":" + json::integer(queue.depth);
     out += "," + json::quote("waited_ms") + ":" + json::integer(queue.waited_ms);
     out += "," + json::quote("waited_polls") + ":" + json::integer(queue.waited_polls);
@@ -857,6 +862,9 @@ struct RunningRequest {
     std::string summary;
     std::string peer;
     long long started_ms = 0;
+    //   票 05：这条在跑的请求是不是已经没人要了（调用方走了）。窗口线程取件时从 PendingRequest 带
+    //   过来，端口线程按 sequence 找得到它。
+    bool abandoned = false;
 };
 
 //   那一块自证的字据（响应里 control 那一格）：端口自己做了什么 / 此刻在做什么。killed 与
@@ -873,6 +881,9 @@ struct ControlFacts {
     //   running.active 为假 ⇒ control.running 是 null。
     RunningRequest running;
     long long running_ms = 0;                  // 它已经跑了多久（快照那一刻算好的）
+    //   票 05：**此刻**有几条请求的调用方已经走了（在跑的那条 + 还排着的那几条）。它是"此刻"的
+    //   读数，与 queue.abandoned 那个累计数各是各的（kill 清掉它们之后这里回到零、那里不回落）。
+    long long abandoned = 0;
 };
 
 //   控制类回答的装配：与 response_json 同一份信封，去掉的正是那几格会话读数（state / window /
@@ -907,6 +918,7 @@ std::string control_response_json(const PortOutcome& outcome, long long duration
         out += "null";
     }
     out += "," + json::quote("cleared") + ":" + json::integer(facts.cleared);
+    out += "," + json::quote("abandoned") + ":" + json::integer(facts.abandoned);
     out += "," + json::quote("running") + ":";
     if (facts.running.active) {
         out += "{" + json::quote("op") + ":" + json::quote(facts.running.op);
@@ -944,6 +956,9 @@ struct Client {
     std::string request;
     bool overflow = false;    // 请求超了上限：还在收（客户端要能把请求发完才读得到答复），但不再攒
     bool saw_eof = false;
+    //   票 05：对端的 FIN 已经被读到过（它关掉了写的那一半，不会再有人来读这个答案了）。它只影响
+    //   读数，不影响这条连接怎么收尾 —— 答案照旧写出去（对端可能还在读）。
+    bool abandoned = false;
     bool ready = false;       // 一条完整的请求已经在手里（超限那一条是"该答了"）
     long long ready_ms = 0;
     bool answer_pending = false;   // 已经交给窗口线程（执行或具名拒绝），不许再排一次
@@ -973,6 +988,9 @@ struct PendingRequest {
     long long read_polls = 0;          // 那一刻端口线程的 tick 计数
     long long started_ms = 0;          // 窗口线程把它取出来跑的那一刻（0 = 没跑过）
     long long started_polls = 0;
+    //   票 05：这条请求的调用方已经走了（FIN 读得到）。它随这条请求**进队列**、也随它被取走去跑
+    //   （见 answer_one_request），于是"此刻无主"这条读数在排队与在跑两种状态下都读得到。
+    bool abandoned = false;
     bool modal_when_read = false;
 };
 
@@ -999,6 +1017,9 @@ struct PortCounters {
     long long cleared = 0;          // 被 kill 清掉、各回一句具名拒绝的排队请求数
     long long delivered = 0;    // 真的写到一条活着的连接上的答案数
     long long undelivered = 0;  // 连接已经不在了、没能写出去的答案数
+    //   票 05：累计发现过几条请求的调用方已经走了（FIN）。与 dropped / undelivered 分开：那两格
+    //   说的是答案去哪了，这一格说的是还有没有人在等（票 07 还要把"写不出去"细分）。
+    long long abandoned = 0;
 };
 
 }  // namespace
@@ -1152,6 +1173,7 @@ struct ControlPort::Impl {
         out.cleared = counters.cleared;
         out.delivered = counters.delivered;
         out.undelivered = counters.undelivered;
+        out.abandoned = counters.abandoned;
         out.depth = static_cast<long long>(queue.size());
         //   这一条等的那一段：从端口线程读完它，到窗口线程把它取出来跑（没跑过的那种量到这一刻）。
         const long long started_ms = item.started_ms > 0 ? item.started_ms : now_ms();
@@ -1179,6 +1201,7 @@ struct ControlPort::Impl {
         out.cleared = counters.cleared;
         out.delivered = counters.delivered;
         out.undelivered = counters.undelivered;
+        out.abandoned = counters.abandoned;
         out.depth = static_cast<long long>(queue.size());
         out.waited_ms = 0;
         out.waited_polls = 0;
@@ -1260,6 +1283,9 @@ struct ControlPort::Impl {
             running.summary = item.summary;
             running.peer = item.peer;
             running.started_ms = item.started_ms;
+            //   票 05：它是不是**在排队的时候**就已经没人要了 —— 这个事实随它一起进 running，
+            //   否则"此刻无主"这条读数会在它被取走的那一刻凭空消失。
+            running.abandoned = item.abandoned;
         }
         const long long began = now_ms();
         PortOutcome outcome;
@@ -1403,6 +1429,7 @@ struct ControlPort::Impl {
         accept_new();
         read_clients();
         hand_requests_over();
+        notice_abandoned_requests();
         timeout_clients();
         collect_answers();
         write_clients();
@@ -1593,6 +1620,42 @@ struct ControlPort::Impl {
             //   这一条不排队：它在**这条线程**上被答掉，所以窗口线程被卡住时照样答得出来。
             if (control) answer_control_request(text, item);
         }
+    }
+
+    //   票 05：调用方还在不在等这条答案。对"答案还没写出去"的连接做一次**非阻塞 peek**（只看不动）：
+    //   读到 0 字节 = 对端关掉了写的那一半（FIN）⇒ 那条请求从此**无主**；读到字节 = 还有没读的东西
+    //   （**不许消费**，那是别人发来的东西）；WSAEWOULDBLOCK = 现在没得读。别的错误也不在这条路上
+    //   判：不在这里新造死法，发送那一侧的名字是票 07 的事。
+    void notice_abandoned_requests()
+    {
+        for (Client& client : clients) {
+            if (client.dead || client.draining || client.abandoned) continue;
+            //   答案已经写出去的那些：没人在等这件事不再有意义（也不该再动那一格计数）。
+            if (!client.answer_pending || client.answered) continue;
+            char peeked = 0;
+            if (::recv(client.socket, &peeked, 1, MSG_PEEK) != 0) continue;
+            //   只有"读得到 0 字节"这一种是 FIN。看一眼就够，所以这一格只置一次；这条连接怎么收尾
+            //   一个字都不改（答案照旧写出去，对端可能只是半关、还在读）。
+            client.abandoned = true;
+            mark_abandoned(client.sequence);
+        }
+    }
+
+    //   这条序号上的请求（在跑的 / 还排着的）被标成无主：同一个调用方只数一次（累计那一格）。
+    void mark_abandoned(unsigned long long sequence)
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        bool counted = false;
+        if (running.active && running.sequence == sequence && !running.abandoned) {
+            running.abandoned = true;
+            counted = true;
+        }
+        for (PendingRequest& waiting : queue) {
+            if (waiting.sequence != sequence || waiting.abandoned) continue;
+            waiting.abandoned = true;
+            counted = true;
+        }
+        if (counted) ++counters.abandoned;
     }
 
     void timeout_clients()
@@ -1925,6 +1988,13 @@ struct ControlPort::Impl {
             std::lock_guard<std::mutex> lock(mutex);
             facts.running = running;
             facts.running_ms = running.active ? now_ms() - running.started_ms : 0;
+            //   票 05：**此刻**无主的请求数 = 在跑的那条（若它已经无主）+ 还排着的那几条。问的是
+            //   "谁还在等"，所以它与 queue.abandoned 那个累计数不是一回事（见 ControlFacts）。
+            long long unowned = running.active && running.abandoned ? 1 : 0;
+            for (const PendingRequest& waiting : queue) {
+                if (waiting.abandoned) ++unowned;
+            }
+            facts.abandoned = unowned;
         }
         const PortQueue readings = wire_readings();
         const std::string body =

@@ -199,6 +199,10 @@ const std::vector<ControlPortField>& control_port_control_block_fields()
                           "when nothing was running (null is none, never the previous answer's value)"},
         {"cleared", false, "how many queued requests this kill answered itself with a named refusal "
                            "(nothing was done for them)"},
+        {"abandoned", false, "how many requests nobody is waiting for right now: their caller closed "
+                             "its half of the connection, so no one will read the answer (they are "
+                             "running or still queued). A separate number from a response that could "
+                             "not be written and one nobody collected"},
         {"running", false, "the request the window's thread is running right now: op / connection / "
                            "peer / running_ms; null when none is running (the same reading kill "
                            "names its victim from, not a second mechanism)"},

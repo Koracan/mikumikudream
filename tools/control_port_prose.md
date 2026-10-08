@@ -123,9 +123,13 @@ older answer.
 {{control_absent_fields}}
 
 What they carry instead is the port's own account: which request it is running right now, whose it
-is and how long it has been running; which request a stop stopped; and how many waiting requests that
-stop emptied out of the queue. That block is the port's own receipt and not a session reading, so it
-is still there to be read while the window's thread is stuck inside the very request it names.
+is and how long it has been running; which request a stop stopped; how many waiting requests that stop
+emptied out of the queue; and how many requests nobody is waiting for any more, because the caller
+closed its half of the connection while the request was still running or still queued. That last
+number is what tells a client which work is worth stopping by name; it is a reading of its own and
+does not stand for a response that could not be written or one nobody collected. That block is the
+port's own receipt and not a session reading, so it is still there to be read while the window's
+thread is stuck inside the very request it names.
 
 {{control_block_fields}}
 
