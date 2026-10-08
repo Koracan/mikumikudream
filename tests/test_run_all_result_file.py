@@ -447,6 +447,38 @@ class RunLabelAndScopePerModeTest(unittest.TestCase):
         self.assertIn("-pattern-j", harness.result_path(proc),
                       "the result file name carries the same label as the header")
 
+    def test_the_reported_pattern_is_the_one_that_was_really_used(self):
+        '''报出来的 pattern 是**真的拿去收集**的那一个（归一化之后的），不是用户敲的那个半截串。
+
+        已经带 .py 的输入报出来的字节**逐字不变**（归一化对它恒等）；少写后缀的那个报的是补全之后
+        的串 —— 读的人于是看得出这次到底拿什么去收集了。
+        '''
+        repo = self.plain_repo("pattern-reported")
+        given = harness.run(repo, "--pattern", "test_aaa_green.py")
+        without = harness.run(repo, "--pattern", "test_aaa_green")
+        for label, proc in (("with the .py suffix", given), ("without it", without)):
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            body = harness.result_body(proc)
+            self.assertIn("pattern = test_aaa_green.py", body,
+                          "%s: the header has to carry the pattern that was really used: %s" % (label, body))
+            self.assertIn("collected = 2 cases (tier=pattern; 1 modules)", body)
+            self.assertIn("pattern=test_aaa_green.py", proc.stdout,
+                          "%s: the [INFO] line has to carry the pattern that was really used" % label)
+
+    def test_a_pattern_that_collects_nothing_still_says_which_pattern_it_used(self):
+        '''0 个模块不是绿：文件头与 [INFO] 行都写着真的拿去找的那个 pattern（补过 .py 的那一个）。
+
+        rc 仍是 0：既有判据（tests/test_run_all_stale_guard.py 那条用不存在的 pattern 判陈旧守卫）
+        钉着「命中 0 个模块不改变退出码」，所以「看起来像绿」只能靠「打出来的是实际用的那个串」治。
+        '''
+        repo = self.plain_repo("pattern-nothing")
+        proc = harness.run(repo, "--pattern", "test_zzz_nothing")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        body = harness.result_body(proc)
+        self.assertIn("pattern = test_zzz_nothing.py", body)
+        self.assertIn("collected = 0 cases (tier=pattern; 0 modules)", body)
+        self.assertIn("pattern=test_zzz_nothing.py", proc.stdout)
+
     def test_a_plain_run_carries_no_tier_requested_line(self):
         # 反证：不给 pattern 时 tier 是档名、tier-requested 那一格**不出现**。
         proc = harness.run(self.plain_repo("plain-label"))

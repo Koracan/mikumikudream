@@ -5,6 +5,9 @@
 假仓库里跑的是**真的**入口脚本 + **真的**参数分流，假的是工具链（vcvars/cmake/ninja 的替身）
 与 tests/run_all.py（一个把 tier/jobs 记账的 stub）。分流与退出码、分档建什么、--no-build、
 --mmdm 隐含它这些用例直接跑入口脚本或走完整的 `mise run test`。
+入口脚本读的**那一份** pattern 实现（tests/run_all_collect.py：补 .py 与默认 pattern 的判词只有一个
+实现，runner 侧读的也是它）照原样放进假仓库 —— 缺了它入口在 import 那一句就死，判据会红在一个与
+被测行为无关的地方（与 tests/test_tools_mise_clean.py 放真的 tests/run_all_lock.py 同源）。
 **「守卫还响不响」那条用真的 runner**：stub 不做陈旧判定，问它等于没问，所以那条夹具换成
 真的 tests/run_all.py（两张名单清空）+ 一份指定 mtime 的 src/main.cpp。
 """
@@ -29,6 +32,9 @@ import run_all_harness as harness  # noqa: E402
 
 PYTHON = sys.executable
 PYTHON_PREFIX = os.path.dirname(os.path.abspath(sys.executable))
+#: 假仓库的 tests/ 里要放**真的**哪几份：入口脚本 mise-tasks/test.py 与 runner 读同一份 pattern
+#: 实现（补 .py 与那句默认 pattern 判词的唯一实现），而它自己 import tmp_root。
+COPIED_TESTS = ("run_all_collect.py", "tmp_root.py")
 TMP = os.path.join(os.environ.get("TEMP") or os.path.join(ROOT, "build"), "mmdm-mise-test")
 MISE = "mise"
 RUN_ALL = os.path.join(HERE, "run_all.py")
@@ -129,6 +135,8 @@ def make_fake_repo(name, build_rc="0", configure_rc="0", stale_exe=True, exe_mti
     for name_ in ("pinned_python.py", "verify_python_pin.py", "gui_cache_guard.py",
                   "cmake_driver.py", "verify_qt.py", "dsh_root.py", "hashing.py"):
         shutil.copyfile(os.path.join(TOOLS, name_), os.path.join(repo, "tools", name_))
+    for name_ in COPIED_TESTS:
+        shutil.copyfile(os.path.join(HERE, name_), os.path.join(repo, "tests", name_))
     fake = (FAKE_CMAKE.replace("__RC__", build_rc)
             .replace("__CONFIGURE_RC__", configure_rc))
     _write(os.path.join(repo, "bin", "cmake.bat"), fake)
@@ -426,6 +434,20 @@ class TestEntryPointArgumentRoutingTest(unittest.TestCase):
         self.assertEqual(rc, 6, out)
         self.assertIn("default pattern", out)
         self.assertFalse(os.path.exists(marker), "with --list it ran the tests anyway: %s" % out)
+        # 同一条判词的**归一化**那一半：少写后缀的 test_* 归一化之后就是默认那个串，所以它照样
+        # 在建之前被拒，判词要同时点名「你写的那个」与「它归一化成了哪一个」。
+        repo, marker = make_fake_repo("build-default-pattern-suffixless")
+        rc, out = run_task(repo, args=("--pattern", "test_*"))
+        self.assertEqual(rc, 6, out)
+        self.assertIn("--pattern test_*", out, "the verdict has to name what was written: %s" % out)
+        self.assertIn("normalizes to test_*.py", out,
+                      "the verdict has to say what it normalises to (that is why it is the default): %s" % out)
+        self.assertIn("default pattern", out)
+        self.assertIn("decided by the tier", out)
+        self.assertEqual(configure_args(repo, "build"), "",
+                         "having refused it, it ran the build anyway: %s" % out)
+        self.assertFalse(os.path.exists(marker), "having refused it, it ran the tests anyway: %s" % out)
+        self.assertNotIn("[stub] run_all", out)
 
     def test_a_narrower_pattern_is_let_through_to_the_runner(self):
         # 对照臂：显式 pattern 覆盖档位、原样到 runner —— 拒绝不许过火到把窄 pattern 也吃掉。
@@ -436,6 +458,15 @@ class TestEntryPointArgumentRoutingTest(unittest.TestCase):
         self.assertIn("--pattern", argv)
         self.assertIn("test_zzz_*.py", argv)
         self.assertTrue(os.path.exists(marker), out)
+        # 少写后缀的窄 pattern 也**原样**到 runner：补 .py 是 runner 收集那一步的事，这一入口
+        # 只判「它归一化之后是不是默认串」，不替 runner 改写参数。
+        repo, marker = make_fake_repo("build-narrow-pattern-suffixless")
+        rc, out = run_driver(repo, args=("--pattern", "test_zzz_*"))
+        self.assertEqual(rc, 0, out)
+        argv = stub_argv(repo)
+        self.assertIn("test_zzz_*", argv)
+        self.assertNotIn("test_zzz_*.py", argv,
+                         "the entry point may not rewrite the pattern the runner was given: %s" % argv)
 
     def test_a_pattern_matching_nothing_is_still_let_through(self):
         # 命中不存在的名字也放行：rc 由 runner 决定，入口点不替它判。
@@ -722,8 +753,9 @@ def block_partition():
               " the default pattern written out, and the two-block usage of --help. What this arm judges is that not"
               " a single byte was built, so its own build/ must not even hold configure-args.txt. Each makes its own"
               " fake repo (build-define / build-define-ddash / build-define-mixed / build-unknown / build-novalue /"
-              " build-badtier / build-default-pattern, whose case runs twice and makes build-default-pattern-list the"
-              " second time / build-help) -- their product paths do not intersect and they share no mutable state.",
+              " build-badtier / build-default-pattern, whose case runs three times and makes"
+              " build-default-pattern-list the second time and build-default-pattern-suffixless the third /"
+              " build-help) -- their product paths do not intersect and they share no mutable state.",
               TestEntryPointArgumentRoutingTest
               .test_a_build_argument_is_refused_by_name_and_names_the_build_command,
               TestEntryPointArgumentRoutingTest.test_a_build_argument_after_the_separator_is_refused_by_name,
@@ -737,10 +769,11 @@ def block_partition():
 
         block("entry-runs",
               "the arm of the routing that is let through: runner arguments reach the runner untouched, a narrow"
-              " pattern is not refused, no argument at all builds first and then runs the fast tier, and --help"
-              " through mise builds and runs nothing. Each of the six makes its own fake repo (build-tier /"
-              " build-jobs / build-narrow-pattern / build-nothing-pattern / build-fast / help--help / help-h /"
-              " help----help) with its own ran-tests.marker and build/test-results/stub.txt. These cases' product"
+              " pattern is not refused (with or without its .py suffix), no argument at all builds first and then"
+              " runs the fast tier, and --help through mise builds and runs nothing. Each of the six makes its own"
+              " fake repo (build-tier / build-jobs / build-narrow-pattern, whose case runs twice and makes"
+              " build-narrow-pattern-suffixless the second time / build-nothing-pattern / build-fast / help--help /"
+              " help-h / help----help) with its own ran-tests.marker and build/test-results/stub.txt. These cases' product"
               " paths do not intersect and they share no mutable state.",
               TestEntryPointArgumentRoutingTest.test_the_tier_switch_reaches_the_runner_and_not_the_build,
               TestEntryPointArgumentRoutingTest.test_the_jobs_switch_reaches_the_runner_and_not_the_build,

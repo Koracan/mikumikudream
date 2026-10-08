@@ -361,6 +361,78 @@ class SelfTestMarkerAndRegistryTest(unittest.TestCase):
         self.assertIn("test_aaa_empty", proc.stderr)
 
 
+def collected_modules(pattern):
+    """一个用户会写出来的 pattern 收集到的模块表：归一化 + 收集（入口点走的就是这两步）。"""
+    return run_all.module_names(run_all.normalize_pattern(pattern))
+
+
+class PatternNormalisationTest(unittest.TestCase):
+    """--pattern 的归一化：没写 .py 的段补上后缀，PATTERN_SEPARATOR 分隔的几段是并集。
+
+    这条病的老样子：`--pattern test_84_api_json_exit` 静默收集 0 个模块、rc 仍是 0（看起来像绿）。
+    归一化**只有一处实现**（tests/run_all_collect.py 的 normalize_pattern），两个入口点读同一份；
+    这里判的是那一份的行为与「已经带 .py 的输入逐字不变」。
+    """
+
+    def test_a_segment_without_the_suffix_gets_the_suffix_filled_in(self):
+        self.assertEqual(run_all.normalize_pattern("test_84_api_json_exit"),
+                         "test_84_api_json_exit.py")
+        # 反证：已经带 .py 的段**一个字节都不动**（收集集与打出来的那个 pattern 都不跟着变）。
+        for given in ("test_84_api_json_exit.py", "test_84_*.py", "test_*.py"):
+            self.assertEqual(run_all.normalize_pattern(given), given)
+
+    def test_not_giving_a_pattern_stays_not_giving_one(self):
+        self.assertIsNone(run_all.normalize_pattern(None),
+                          "no --pattern at all means the tier decides; it is not the default string")
+
+    def test_the_suffixless_spelling_of_the_default_pattern_lands_on_the_default(self):
+        self.assertEqual(run_all.normalize_pattern("test_*"), run_all.DEFAULT_PATTERN)
+
+    def test_a_union_normalises_segment_by_segment(self):
+        self.assertEqual(run_all.normalize_pattern("test_aaa.py|test_bbb"), "test_aaa.py|test_bbb.py")
+        self.assertEqual(run_all.normalize_pattern("test_aaa|test_bbb"), "test_aaa.py|test_bbb.py")
+
+    def test_the_collected_modules_do_not_depend_on_the_suffix(self):
+        want = collected_modules("test_84_api_json_exit.py")
+        self.assertEqual(want, ["test_84_api_json_exit"],
+                         "the module this ticket names has to really exist in tests/")
+        self.assertEqual(collected_modules("test_84_api_json_exit"), want)
+        self.assertEqual(collected_modules("test_84_*"), want)
+
+    def test_a_union_collects_every_named_module_and_counts_a_module_once(self):
+        first = collected_modules("test_run_all_tiers.py")
+        second = collected_modules("test_run_all_result_file.py")
+        self.assertEqual(collected_modules("test_run_all_tiers|test_run_all_result_file"),
+                         sorted(set(first) | set(second)))
+        self.assertEqual(collected_modules("test_run_all_tiers.py|test_run_all_tiers.py"), first,
+                         "a module named twice is still one module")
+
+
+class PatternWithoutThePySuffixRunsTheSameCasesTest(unittest.TestCase):
+    """端到端那一半（假仓库里跑真的 runner）：少写后缀收集到的用例**逐字相同**，不是 0 条。"""
+
+    def fixture(self, name):
+        return harness.make_repo(name, {
+            "test_aaa_green.py": harness.trivial_module(cases=2),
+            "test_bbb_green.py": harness.trivial_module(cases=3)})
+
+    def test_the_suffixless_pattern_lists_exactly_the_same_thing(self):
+        repo = self.fixture("pattern-suffixless")
+        with_suffix = harness.run(repo, "--pattern", "test_aaa_green.py", "--list")
+        without = harness.run(repo, "--pattern", "test_aaa_green", "--list")
+        self.assertEqual(without.returncode, 0, without.stdout + without.stderr)
+        self.assertEqual(without.stdout.splitlines(), with_suffix.stdout.splitlines(),
+                         "the two spellings of the same pattern have to collect the very same cases")
+        self.assertIn("[INFO] 2 cases (tier=pattern; 1 modules)", without.stdout)
+
+    def test_a_union_pattern_lists_every_named_module(self):
+        repo = self.fixture("pattern-union")
+        proc = harness.run(repo, "--pattern", "test_aaa_green|test_bbb_green.py", "--list")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("[INFO] 5 cases (tier=pattern; 2 modules)", proc.stdout,
+                      "a union has to collect every segment it names, not the first one only")
+
+
 class DefaultPatternRefusalTest(unittest.TestCase):
     """默认 pattern 串在 runner 侧建之前被拒（与入口点那句判词同一口气）。"""
 
@@ -372,6 +444,22 @@ class DefaultPatternRefusalTest(unittest.TestCase):
         fail_lines = [line for line in proc.stderr.splitlines() if line.startswith("[FAIL] ")]
         self.assertEqual(len(fail_lines), 3, "the refusal has to be three [FAIL] lines: %s" % fail_lines)
         self.assertIn("test_*.py", fail_lines[0])
+        self.assertIn("the collected set is decided by the tier", fail_lines[0])
+        self.assertNotIn("[RESULT]", proc.stdout)
+
+    def test_a_suffixless_spelling_of_the_default_pattern_is_refused_too(self):
+        """少写后缀的 test_* 归一化之后就是默认那个串：同一条判词、同一个退出码，且两个都点名。"""
+        proc = subprocess.run([PYTHON, RUN_ALL, "--tier", "fast", "--pattern", "test_*"],
+                              cwd=harness.ROOT, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=900)
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        fail_lines = [line for line in proc.stderr.splitlines() if line.startswith("[FAIL] ")]
+        self.assertEqual(len(fail_lines), 3, "the refusal has to be three [FAIL] lines: %s" % fail_lines)
+        self.assertIn("--pattern test_*", fail_lines[0],
+                      "the verdict has to name what was written: %s" % fail_lines[0])
+        self.assertIn("normalizes to test_*.py", fail_lines[0],
+                      "the verdict has to say what it normalises to (that is why it is the default): %s"
+                      % fail_lines[0])
         self.assertIn("the collected set is decided by the tier", fail_lines[0])
         self.assertNotIn("[RESULT]", proc.stdout)
 

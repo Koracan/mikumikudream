@@ -25,10 +25,12 @@ from run_all_collect import (
     FULL_TIER_HINT,
     FULL_TIER_ONLY,
     LOAD_ENV,
+    NARROW_PATTERN_EXAMPLE,
     PACKAGE_STAGE_CONSUMERS,
     PACKAGE_STAGE_ENV,
     PACKAGE_ZIP_ENV,
     PACK_COMMAND_ENV,
+    PATTERN_SEPARATOR,
     PERF_TARGET_ENV,
     PERF_TARGET_SECONDS,
     REST_GROUP,
@@ -59,6 +61,7 @@ from run_all_collect import (
     declared_self_test_modules,
     declared_window_modules,
     default_jobs,
+    default_pattern_verdict,
     environment_boundary_reason,
     environment_delta,
     environment_value,
@@ -68,6 +71,8 @@ from run_all_collect import (
     module_label,
     module_names,
     module_suite,
+    normalize_pattern,
+    pattern_segments,
     perf_target,
     perf_target_text,
     registry_problems,
@@ -314,7 +319,8 @@ def parse_args(argv):
     ap.add_argument("--mmdm", default=os.path.join(ROOT, "build", "mmdm.exe"),
                     help="the mmdm executable under test (default <repo>/build/mmdm.exe)")
     ap.add_argument("--pattern", default=None,
-                    help="which test modules to collect (default: the tier decides; writing out the default"
+                    help="which test modules to collect (a segment without a suffix gets .py filled in, and"
+                         " | unions several globs; default: the tier decides; writing out the default"
                          " pattern test_*.py is refused)")
     ap.add_argument("--list", action="store_true", help="only list the collected cases, do not run them")
     ap.add_argument("--allow-stale-binary", action="store_true",
@@ -362,6 +368,11 @@ def cold_start_budget_problems():
 
 def main(argv=None):
     args = parse_args(argv)
+    #   归一化**只在这里做一次**（实现住在 run_all_collect.normalize_pattern）：收集（父进程与
+    #   每个 worker 子进程）、打出来的 pattern、结果文件里那一格从此读的都是同一个串。用户敲的
+    #   原始串留着，只给判词用（--pattern test_* 与 --pattern test_*.py 要说出两件不同的话）。
+    args.pattern_given = args.pattern
+    args.pattern = normalize_pattern(args.pattern)
     if args._count is not None:
         return count_main(args._count)
     if args._plan is not None:
@@ -382,14 +393,12 @@ def main(argv=None):
 def whole_run(args):
     #   参数问题先判：显式写出默认那个 pattern 串等于一条隐蔽的「跑一切」（收集集由档位决定），
     #   在**任何模块跑之前**就拒掉（连 --list 与名单检查都在它之后）—— 与入口点
-    #   mise-tasks/test.py 的 refuse_default_pattern() 同一口气（那边 rc=6，这里 rc=2）。
+    #   mise-tasks/test.py 的 refuse_default_pattern() 同一口气（那边 rc=6，这里 rc=2），
+    #   判词文案也只有一份（run_all_collect.default_pattern_verdict），只有「在哪判」这一句不同。
+    #   判的是**归一化之后**那一个：--pattern test_* 与 --pattern test_*.py 是同一个串。
     if args.pattern is not None and args.pattern == DEFAULT_PATTERN:
-        print("[FAIL] --pattern %s is the default pattern: the collected set is decided by the tier"
-              " (fast / full / self-test), so writing it out would silently turn this run into"
-              " a run-everything" % args.pattern, file=sys.stderr)
-        print("[FAIL]   to run a narrow set, write a narrower pattern (e.g. --pattern test_run_all_*.py)",
-              file=sys.stderr)
-        print("[FAIL]   the pattern is checked here, before any module runs", file=sys.stderr)
+        for line in default_pattern_verdict(args.pattern_given, args.pattern, "before any module runs"):
+            print("[FAIL] " + line, file=sys.stderr)
         return 2
     #   自检登记表与模块源码里那句 SELF-TEST-MODULE: 标记**双向**判（漏登记 / 多登记 / 被测入口为空
     #   都红并点名）：它管的是「哪些模块算自检」这件事本身，所以也在任何模块跑之前。

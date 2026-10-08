@@ -279,6 +279,70 @@ TIERS = tuple(name for name, _tables, _hint in TIER_SCOPE)
 #: 开头那句判词，与入口点 mise-tasks/test.py 的 DEFAULT_PATTERN 两边不漂由判据钉住）。
 DEFAULT_PATTERN = "test_*.py"
 
+#: 一个 pattern 里可以写几个 glob，用这个分隔（并集）：`--pattern "a.py|b.py"`。docs/build/portable.md
+#: 那条净化环境验收就是这么写的。拆分的**唯一实现**是 pattern_segments()。
+PATTERN_SEPARATOR = "|"
+
+#: 判词里点的那个例子（唯一一份）：比默认串窄一点点的写法。
+NARROW_PATTERN_EXAMPLE = "test_run_all_*.py"
+
+
+def pattern_segments(pattern):
+    """一个 pattern 拆成它要收集的那些 glob：PATTERN_SEPARATOR 分隔的是并集（空段丢掉）。
+
+    「怎么把一个 pattern 拆成若干 glob」只有这一份：module_names() 收集时读它，
+    normalize_pattern() 归一化时也读它 —— 于是「一个 pattern = 一个 glob 并集」这件事从头到尾
+    只有一种写法。
+    """
+    return [segment for segment in pattern.split(PATTERN_SEPARATOR) if segment]
+
+
+def normalize_pattern(pattern):
+    """用户敲的 pattern -> **真的拿去收集**的那一个（归一化的唯一实现，两侧入口点共用）。
+
+    归一化只做一件事：**没写后缀的段把 `.py` 补上**。module_names()（glob）与 unittest 的 discover
+    都只认 `.py`，所以 `--pattern test_84_api_json_exit` 以前会静默收集 0 个模块、rc 仍是 0
+    —— 看起来像绿。补上之后它收集的就是 `--pattern test_84_api_json_exit.py` 那批模块。
+
+    已经以 `.py` 结尾的段**逐字不动**（大小写也不管：Windows 的 glob 本来就不分大小写，写成
+    `.PY` 的那种输入今天收得到东西，归一化不许把它变成别的串）。于是归一化对这类输入是恒等：
+    收集集、打出来的 pattern、结果文件里那一格都不变。
+
+    PATTERN_SEPARATOR 分出来的几段各自归一化后仍用同一个分隔符连回去（并集仍是并集）。
+    None（用户没给 pattern）原样返回 None。
+    """
+    if pattern is None:
+        return None
+    return PATTERN_SEPARATOR.join(
+        segment if segment.lower().endswith(".py") else segment + ".py"
+        for segment in pattern_segments(pattern))
+
+
+def default_pattern_verdict(given, normalized, checked_at):
+    """显式写出默认那个 pattern 时的那三行判词（**唯一一份**）。
+
+    两个入口点读同一份文案：tests/run_all.py（rc=2，任何模块跑之前）与 mise-tasks/test.py
+    （rc=6，构建之前），只有第三行「在哪判」由调用点自己给 —— 两边各写一份判词，迟早会有一边
+    悄悄改掉一半。
+
+    given 是用户敲的那个串，normalized 是归一化之后真的会被收集的那一个：两者不同
+    （`--pattern test_*`）时判词要说清「它为什么等于默认 pattern」，否则读的人只看到一句
+    「默认 pattern」，看不出自己那个串哪里不对。
+    """
+    if given == normalized:
+        first = ("--pattern %s is the default pattern: the collected set is decided by the tier"
+                 " (fast / full / self-test), so writing it out would silently turn this run into"
+                 " a run-everything" % given)
+    else:
+        first = ("--pattern %s normalizes to %s, which is the default pattern: the collected set is"
+                 " decided by the tier (fast / full / self-test), so writing it out would silently"
+                 " turn this run into a run-everything" % (given, normalized))
+    return [first,
+            "  to run a narrow set, write a narrower pattern (e.g. --pattern %s)"
+            % NARROW_PATTERN_EXAMPLE,
+            "  the pattern is checked here, %s" % checked_at]
+
+
 DEFAULT_JOBS_CAP = 8
 WORKER_TIMEOUT_ENV = "MMDM_TEST_WORKER_TIMEOUT"
 WORKER_TIMEOUT_SECONDS = 1800
@@ -513,14 +577,20 @@ def self_test_registry_problems():
 
 
 def module_names(pattern):
-    names = []
-    for path in glob.glob(os.path.join(HERE, pattern)):
-        if not os.path.isfile(path) or not path.lower().endswith(".py"):
-            continue
-        name = os.path.splitext(os.path.basename(path))[0]
-        if name.startswith("_"):
-            continue
-        names.append(name)
+    """一个 pattern 收集到的模块名（`|` 分隔的几段是并集，重名的模块只算一次）。
+
+    给进来的应当是 normalize_pattern() 之后的那一个（没写 `.py` 的段已经补齐）；这里仍然只认
+    `.py` 结尾的文件，与 unittest 的 discover 同一口径。
+    """
+    names = set()
+    for segment in pattern_segments(pattern):
+        for path in glob.glob(os.path.join(HERE, segment)):
+            if not os.path.isfile(path) or not path.lower().endswith(".py"):
+                continue
+            name = os.path.splitext(os.path.basename(path))[0]
+            if name.startswith("_"):
+                continue
+            names.add(name)
     return sorted(names)
 
 

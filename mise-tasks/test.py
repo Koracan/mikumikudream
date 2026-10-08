@@ -32,8 +32,15 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
+TESTS = os.path.join(ROOT, "tests")
+if TESTS not in sys.path:
+    sys.path.insert(0, TESTS)
 
 import pinned_python  # noqa: E402 —— 「解释器在盘上且是 pin 认的系列」只有一份实现
+#   pattern 的归一化与默认 pattern 的判词都住在 tests/run_all_collect.py（**唯一一份**：
+#   runner 侧的 tests/run_all.py 读的就是它）。这一入口要在**建之前**判出「你写的这个串归一化
+#   之后就是默认 pattern」，所以它也得读同一份实现，而不是在这里再写一份「补 .py」。
+from run_all_collect import default_pattern_verdict, normalize_pattern  # noqa: E402
 
 ENV_BUILD_DIR = "MMDM_BUILD_DIR"
 ENV_PACK_EXE_DIR = "MMDM_PACK_EXE_DIR"
@@ -52,6 +59,8 @@ FULL_TIER = "full"
 SELF_TEST_TIER = "self-test"
 
 #: 显式写出默认那个 pattern 串会在建之前被拒：那等于一条隐蔽的「跑一切」，而收集集由档位决定。
+#: 判的是**归一化之后**的串（补 .py 的唯一实现在 tests/run_all_collect.normalize_pattern），所以
+#: 写 --pattern test_* 也落在这条判词上；两侧的判词文案同样只有一份（default_pattern_verdict）。
 #: 另一处默认在 tests/run_all.py 的 argparse（--pattern 的 default）；这条判据由 runner 那一半
 #: （tests/test_run_all_tiers.py 的 pattern 覆盖判据）钉住两边不漂 —— 改一处必须改另一处。
 DEFAULT_PATTERN = "test_*.py"
@@ -80,7 +89,8 @@ USAGE = """usage: mise run test [task argument]... [runner argument]...
                           pre-stage consumes; self-test = the criteria that judge the test /
                           build entry machine itself (dev variant only)
     --jobs N / -j N       worker processes
-    --pattern GLOB        run only the matching cases
+    --pattern GLOB        run only the matching cases (a segment without a suffix gets .py filled
+                          in, and | unions several globs; without it the tier decides)
     --mmdm EXE            the exe under test; **implies --no-build** and says so when it fires
     --verbose             transcribe each module's verbosity to stdout
     --allow-stale-binary  run even a stale exe (orthogonal to --no-build)
@@ -170,12 +180,12 @@ def refuse_tier(value):
 
 
 def refuse_default_pattern(value):
-    """默认 pattern 的判词行：它等于「跑一切」，而收集集由档位决定（要窄跑就写窄的）。"""
-    return ["--pattern %s is the default pattern: the collected set is decided by the tier"
-            " (fast / full / self-test), so writing it out would silently turn this run into"
-            " a run-everything" % value,
-            "  to run a narrow set, write a narrower pattern (e.g. --pattern test_run_all_*.py)",
-            "  the pattern is checked here, before anything is built"]
+    """默认 pattern 的判词行（文案的**唯一实现**在 tests/run_all_collect.py，两侧入口读同一份）。
+
+    判的是**归一化之后**的那一个：--pattern test_*.py 与 --pattern test_* 是同一个串（后者少了
+    后缀），两个都要拒、都要点名，判词还得说清后者为什么等于默认 pattern。
+    """
+    return default_pattern_verdict(value, normalize_pattern(value), "before anything is built")
 
 
 def build_plan(task_flags, runner_args):
@@ -235,8 +245,10 @@ def main(argv):
             fail(line)
         return EXIT_BAD_ARGUMENTS
 
+    #   归一化之后判（补 .py 的实现只有一份：tests/run_all_collect.normalize_pattern）；
+    #   原始串照原样交给 runner —— 归一化是 runner 收集时那一步的事，这一入口不替它改写参数。
     pattern = flag_value(runner_args, "--pattern")
-    if pattern is not None and pattern == DEFAULT_PATTERN:
+    if pattern is not None and normalize_pattern(pattern) == DEFAULT_PATTERN:
         for line in refuse_default_pattern(pattern):
             fail(line)
         return EXIT_BAD_ARGUMENTS
