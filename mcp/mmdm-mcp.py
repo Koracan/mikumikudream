@@ -233,8 +233,14 @@ def json_request(document):
 def exchange(address, port, payload, path, notes=()):
     """发一条请求，收回**全部**字节。**不设人为读超时**：真正的出口是 `kill`，不是超时。
 
-    形状与既有那个裸 socket 客户端（tests/test_92_control_port.py 的 Port.ask_raw）逐条相同：
-    连上、发 payload + NUL、半关写、读到 EOF。
+    形状：连上、发 payload + NUL、**不半关**、读到 EOF。请求的结束靠**那个 NUL 字节**，不靠
+    `shutdown(SHUT_WR)`：半关之后的空闲连接会被这台机器/这套环境在 **120.0 s** 拆掉，于是任何一条
+    要等两分钟以上的请求都会丢答案（而端口照跑到底、把答案写进一条没人读的连接）。
+
+    这条**客户端形状**只有一个住处：包内那份控制端口文档的客户端形状那一节（`docs/CONTROL-PORT.md`，
+    打包时渲染自 tools/control_port_prose.md，见它 "One conversation" / "Writing a request" 两节），
+    以及 ADR-0034 "请求以 NUL 结尾就够：客户端不半关"（那条实测与三条替代方案的裁决都住在那两份里）。
+    这一份只照那个形状发请求，不在这里另写一份全文。
     """
     try:
         sock = socket.create_connection((address, int(port)))
@@ -245,7 +251,8 @@ def exchange(address, port, payload, path, notes=()):
         # 没有上限 一次调用等到答案为止；kill 才是出口（参照物那个 600s 默认值我们不抄）。
         sock.settimeout(None)
         sock.sendall(payload + b"\x00")
-        sock.shutdown(socket.SHUT_WR)
+        #   **不半关**：请求的结束靠上面那个 NUL 字节（ADR-0034）。半关之后这条连接处在"半关 +
+        #   空闲"状态，环境会在 120.0 s 把它拆掉，于是等两分钟以上的答案就丢在传输里了。
         chunks = []
         while True:
             chunk = sock.recv(READ_CHUNK)

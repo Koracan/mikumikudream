@@ -181,6 +181,10 @@ FULL_TIER_ONLY = {
     "test_62_viewport_timeline_binding": "the window path of the viewport/timeline binding: same, one window cold start per case",
     "test_65_physics_in_the_window": "physics in a real window: one case has to drive a string of ops before it can judge anything, one of the most expensive window paths",
     "test_66_viewport_navigation": "the window path of viewport navigation: same, one window cold start per case",
+    # ---- 真窗口 + 一条 >120 s 的活（那条约 4 分钟）--------------------------------------
+    "test_101_the_queued_request_gets_its_answer": "a real window with a live request that really runs 220 s while a second request queues behind it: it has"
+        " to be judged by the port's own queue.waited_ms being greater than 120000, and that whole scenario takes about four minutes --"
+        " the 120.0 s at which the environment tears down a half-closed idle connection has to fall inside it (ADR-0034)",
     # ---- 需要打包产物的那几条（它要读包里的东西，所以它一在快档，整跑就得先打一次包）--------
     "test_93_control_port_notices_in_the_package": "the control-port section of the README inside the package against that binary's own"
         " --help: the evidence is the **packaged artifact**; in the fast tier it would make the whole run package first and build the portable binary first, every single time, "
@@ -429,6 +433,9 @@ WINDOW_COLD_START_BUDGETS = {
     "test_97_mcp_skeleton": (1, "the mcp wrapper: one window process for the whole module (the real-port group shares it); every other case judges the two shims, the named refusals and the byte-for-byte pass-through without any window"),
     "test_98_mcp_can_act": (3, "the mcp verbs that can act: one offscreen window serves the operator / session / script / undo / refusal families, one real-display window proves the screenshot verb really writes that window as a PNG, and one headless script-entry run prints the refusal sentence the wrapper has to pass through"),
     "test_99_mcp_kill": (1, "the wrapper's kill verb: one window process for the whole module - the run-away script that wedges its thread, the kill that is answered anyway, and the status readings before and after all happen on that one window; every other case judges the wire shape and the byte-for-byte pass-through with no window at all"),
+    "test_101_the_queued_request_gets_its_answer": (1, "the wrapper as an external tool: one offscreen window serves the whole scenario -- the one long request that"
+        " occupies the window's thread and the one request that queues behind it are two calls on that one window, and the port's own reading of how long"
+        " the queue waited (queue.waited_ms) comes from that same window"),
 }#: 「窗口冷启」= 一次窗口二进制的进程启动。数它的钩子按**可执行文件名**认（不依赖 PATH /
 #: 环境变量），所以这条判据在任何机器上数的是同一件事。
 WINDOW_BINARY_NAME = "mmdm_gui.exe"

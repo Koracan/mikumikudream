@@ -226,8 +226,11 @@ class StubPort(object):
     def _one(self, conn):
         try:
             conn.settimeout(180)
+            #   读到那条请求结尾的 NUL 为止：一次请求的结束靠那个字节，不靠对端把写的那一半关掉
+            #   （ADR-0034）。读到 EOF 的假端口在客户端不再半关之后，会把每一条判据都挂到它自己的
+            #   读超时上。
             request = b""
-            while True:
+            while NUL not in request:
                 chunk = conn.recv(65536)
                 if not chunk:
                     break
