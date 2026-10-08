@@ -4,10 +4,10 @@
 
 **Blocked by:** None（can start immediately）
 
-**Status:** done（分支 impl/tf2-wire，提交 9723191；票面这一份与证据随其后一次提交，验收证据见文末 ## Comments）
+**Status:** done（分支 impl/tf2-wire，提交 9723191 + 9cd59f3；票面这一份与证据随其后一次提交，验收证据见文末 ## Comments）
 
 - [x] backlog 抬大（它不在三条声明限额里，契约上不可见）；64 / 100 / 200 / 400 并发下的失败率明显下降，判据从一次真跑里读
-- [ ] 两句拒绝各自具名，并且各有一条判据能造出它（没人开窗口 / 端口一时收不下）—— **不在本分支**：那一句住在包装程序 `mcp/mmdm-mcp.py` 里（"没人开着窗口"与"端口一时收不下"两种成因由它在 connect 失败那一侧分开说），由另一条 lane 做
+- [x] 端口这一侧的"端口一时收不下"那句具名拒绝（`32 connections are already open…`）**必然送达**，并且有一条判据能造出它（改前送达 ~75% / 改后 100%，见下）—— 超出上限的那些拿到的确实是一句**具名拒绝**，不是裸 RST。把"没人开着窗口"与"端口一时收不下"**两种成因分开说**的那半句住在包装程序 `mcp/mmdm-mcp.py` 里，**不在本分支**（另一条 lane）
 - [x] 不新增重试：拒绝仍然具名、不静默重试
 - [x] 反证：把上限改回 8 ⇒ 那条判据必须红
 - [x] 产品字节：否
@@ -54,6 +54,35 @@ level=400  attempted=400  connect_failures=0    refusals=238  answers=64   unrea
 
 还原（`SOMAXCONN`）⇒ 上面第 1 条的 `passed 173`。
 
-**一条如实记下、本票不动它的读数**：四档里还有一批 `unreadable` —— 连上了、只拿到 RST 而不是那句具名拒绝（400 那一档 98 条）。隔离实测（同一个 burst，但每条连接**只连上、只读、不发请求**）⇒ 四百条里 **零条 RST**、四百条全拿到那句"32 connections are already open on this port"。也就是说它是"端口关掉一条**收缓冲里还留着没读的请求字节**的连接"这件事：超限那条**具名拒绝的送达**问题（与票 10 给超时拒绝修的是同一族），与本票的 backlog 正交。本票没改它（不扩范围）；调用方拿到的仍是一句具名的"stopped answering"（包装程序那一侧），不是静默。
+**第二次提交 `9cd59f3`：超限那条具名拒绝要送达**（它让上面那条验收成立）
+
+- 成因（实测隔离）：backlog 抬大之后四档里还有一批 `unreadable` —— 连上了、只拿到 RST 而不是那句具名拒绝（400 那一档 98 条、64 那一档 21 条）。隔离实测（同一个 burst，但每条连接**只连上、只读、不发请求**）⇒ 四百条里**零条 RST**、四百条全拿到那句 "32 connections are already open on this port; this one was not run; nothing was done"。也就是说这条拒绝的**送达**取决于"端口关连接的时候收缓冲里还有没有没读的字节"：超限那条分支**从不读请求**，带着那些字节 close 会被系统换成 RST，刚写出去的拒绝被冲掉。这不是新机制、也不是新限额 —— **票 10 已经给"客户端超时"那条具名拒绝用过同一条路**。
+- 修法：`accept_new()` 那条"名额用完了"的分支跟着 `timeout_clients()` 走**同一条收尾路** —— `clients.back().refused_unfinished = true` ⇒ `write_clients()` 把那句话写完先半关发送那一半（`SD_SEND`），`drain_client()` 再把入站读干才关。没有第二条收尾路。
+- 判据跟着加两档断言：超限那些拿到的必须是那句**具名拒绝**（`refused` + `exit_code 2` + 点名上限），而且 `unreadable` 那一列必须归零（剩下的每一条都点名出来）。
+
+读数（每一档 = attempted / connect_failures / refusals / answers / bad_refusals / unreadable）
+
+```
+改前（SOMAXCONN，无 drain）
+level=64   attempted=64   connect_failures=0   refusals=11   answers=32   bad_refusals=0   unreadable=21
+level=100  attempted=100  connect_failures=0   refusals=40   answers=32   bad_refusals=0   unreadable=28
+level=200  attempted=200  connect_failures=0   refusals=167  answers=32   bad_refusals=0   unreadable=1
+level=400  attempted=400  connect_failures=0   refusals=238  answers=64   bad_refusals=0   unreadable=98
+改后（9cd59f3）
+level=64   attempted=64   connect_failures=0   refusals=32   answers=32   bad_refusals=0   unreadable=0
+level=100  attempted=100  connect_failures=0   refusals=76   answers=24   bad_refusals=0   unreadable=0
+level=200  attempted=200  connect_failures=0   refusals=200  answers=0    bad_refusals=0   unreadable=0
+level=400  attempted=400  connect_failures=0   refusals=368  answers=32   bad_refusals=0   unreadable=0
+```
+
+**它的反证**：把 `refused_unfinished` 那一句摘掉重建 ⇒ `passed 149, failed 1`（`build/test-results/20261008T182725Z-pattern-j8.txt`），点名
+
+```
+400 concurrent connections: 88 of them connected and then got no whole answer at all
+(ConnectionResetError: [WinError 10054] 远程主机强迫关闭了一个现有的连接。) - the refusal written for
+them was replaced by a reset, so the caller sees a bare socket error instead of the named refusal
+```
+
+还原 ⇒ `passed 173, failed 0`（`build/test-results/20261008T182919Z-pattern-j8.txt`）。三个限额的数值与判定点一个字没动；正常路径（回完即关）零新日志零新计数；窗口预算仍 21/21。
 
 **不属于本票的那一半**：`mcp/mmdm-mcp.py` 里"连不上"那句拒绝要写清两种成因（没人开着窗口 / 端口一时收不下）—— 包装程序不是我的文件，由另一条 lane 做。
