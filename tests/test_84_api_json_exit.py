@@ -45,6 +45,7 @@ for _path in (HERE, TOOLS):
         sys.path.insert(0, _path)
 
 import api_doc       # noqa: E402
+import control_port_doc   # noqa: E402
 import portable_common as common   # noqa: E402
 import skill_doc     # noqa: E402
 
@@ -974,6 +975,226 @@ class TheRenderedDocumentTest(unittest.TestCase):
 
     def test_the_document_and_the_exit_agree(self):
         self.assertEqual(api_doc.api_doc_problems(self.payload, self.text), [])
+
+
+class TheControlPortDocumentTest(unittest.TestCase):
+    """从出口渲染出来的那份控制端口文档：与那份 API 文档同一族（不需要包）。
+
+    这里判的是**这一份**自己的形状：十节（五个 op 各一节算一节）、协议号恰好出现一次、那几条数与
+    每一张表都来自出口、两次渲染逐字节相同、恒 LF、没有时间戳与绝对路径，以及**散文源里一个数字
+    都没有**（那几条数与协议号是渲染进去的，不是写进去的）。与出口的双向对账住在
+    control_port_doc.control_port_doc_problems 里（渲染与判据共用那一份形状）。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        _proc, cls.payload = api_exit()
+        cls.block = cls.payload["control_port"]
+        cls.text = control_port_doc.control_port_doc_text(cls.payload)
+
+    def test_rendering_twice_gives_the_same_bytes(self):
+        self.assertEqual(self.text, control_port_doc.control_port_doc_text(self.payload),
+                         "rendering the same exit twice does not give the same bytes => the package cannot"
+                         " be byte-for-byte reproducible")
+
+    def test_the_line_endings_are_lf_only(self):
+        self.assertNotIn("\r", self.text,
+                         "the document holds a CR: the line endings have to stay LF (ADR-0016)")
+
+    def test_no_machine_path_and_no_date_in_the_document(self):
+        needles = common.machine_path_needles()
+        self.assertTrue(needles, "the needles are empty => this criterion spins on nothing")
+        hits = [needle for needle in needles if needle in self.text]
+        self.assertEqual(hits, [], "an absolute path of the build machine showed up in the document: %r"
+                         % hits)
+        dates = re.findall(r"[0-9]{4}-[0-9]{2}-[0-9]{2}|\b[0-9]{2}:[0-9]{2}:[0-9]{2}\b", self.text)
+        self.assertEqual(dates, [], "a date / time of day showed up in the document (no generation time is"
+                         " allowed): %r" % dates)
+
+    def test_the_exit_carries_what_this_document_is_rendered_from(self):
+        """控制组：出口那一块不是空壳，否则下面每一条都会变成空转。"""
+        problems = control_port_problems(self.payload)
+        self.assertEqual(problems, [], "\n".join(problems))
+        self.assertGreaterEqual(len(self.block["ops"]), 5,
+                                "only %d ops were reported" % len(self.block["ops"]))
+        self.assertTrue(self.block["protocol"], "the export reports no protocol at all")
+
+    def test_it_has_the_ten_sections_in_the_pinned_order(self):
+        headings = [line for line in self.text.splitlines()
+                    if line.startswith(control_port_doc.GROUP_PREFIX)]
+        self.assertEqual(len(headings), 10,
+                         "the document has %d sections, the plan has ten: %r" % (len(headings), headings))
+        self.assertEqual(headings, list(control_port_doc.DOC_SECTIONS),
+                         "the document's sections are not the ten the renderer pins, in that order")
+        prose = [line for line in control_port_doc.prose_lines()
+                 if line.startswith(control_port_doc.GROUP_PREFIX)]
+        self.assertEqual(prose, list(control_port_doc.DOC_SECTIONS),
+                         "the prose source's skeleton is not those ten sections in that order (the"
+                         " rendered document's skeleton is the prose's)")
+
+    def test_the_five_ops_are_one_section_each_in_the_export_order(self):
+        rows = self.block["ops"]
+        sections = control_port_doc.op_sections(self.text)
+        self.assertIsNotNone(sections, "the document has no request section at all")
+        self.assertGreaterEqual(len(sections), 5, "only %d request sections: %r"
+                                % (len(sections), [section["op"] for section in sections]))
+        self.assertEqual([section["op"] for section in sections], [row["op"] for row in rows],
+                         "the request sections are not the export's ops in the export's order")
+        for section, row in zip(sections, rows):
+            with self.subTest(op=row["op"]):
+                self.assertEqual(section["summary"], row["summary"],
+                                 "%s is documented with another sentence than the one the export carries"
+                                 % row["op"])
+                self.assertEqual(section["takes"], [str(item) for item in row["takes"]],
+                                 "%s is documented as taking other request fields than the export declares"
+                                 % row["op"])
+                envelope = (control_port_doc.OP_ENVELOPE_CONTROL if row["control"]
+                            else control_port_doc.OP_ENVELOPE_WINDOW)
+                self.assertEqual(section["envelope"], envelope,
+                                 "%s is documented with the other envelope" % row["op"])
+
+    def test_the_protocol_shows_up_exactly_once(self):
+        protocol = self.block["protocol"]
+        self.assertEqual(self.text.count(protocol), 1,
+                         "the protocol literal shows up %d times in the document (exactly the one the"
+                         " export reports is allowed)" % self.text.count(protocol))
+
+    def test_every_number_in_the_document_comes_from_the_export(self):
+        """出口报的那几条数都在文档里，而且文档里没有第二个数字不是出口报过的。"""
+        export_numbers = set(control_port_doc.DIGITS.findall(json.dumps(self.payload)))
+        document_numbers = set(control_port_doc.DIGITS.findall(self.text))
+        self.assertTrue(export_numbers, "the export carries no number at all")
+        self.assertTrue(document_numbers, "the document carries no number at all")
+        for name, value in sorted(control_port_doc.control_port_numbers(self.payload).items()):
+            with self.subTest(number=name):
+                self.assertIn(value, document_numbers,
+                              "%s = %r is not in the document at all" % (name, value))
+        self.assertEqual(sorted(document_numbers - export_numbers), [],
+                         "these numbers are in the document and in no part of the export: %r"
+                         % sorted(document_numbers - export_numbers))
+
+    def test_the_prose_source_carries_no_number_at_all(self):
+        prose = control_port_doc.prose_lines()
+        self.assertTrue(prose, "the prose source is empty")
+        problems = control_port_doc.prose_number_problems(prose)
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_every_table_in_the_document_is_read_back(self):
+        """控制组：上面那几条双向对账真的读到了每一张表的行。"""
+        for key in control_port_doc.FIELD_TABLE_KEYS:
+            with self.subTest(table=key):
+                self.assertTrue(control_port_doc.field_table(self.text, key),
+                                "the document shows no row of %s at all" % key)
+        self.assertTrue(control_port_doc.number_rows(self.text),
+                        "the document shows no number at all")
+        self.assertTrue(control_port_doc.exit_code_rows(self.text),
+                        "the document shows no exit code at all")
+        self.assertTrue(control_port_doc.table_by_header(
+                            self.text, control_port_doc.CONTROL_OP_TABLE_HEADER),
+                        "the document shows no control-class request at all")
+
+    def test_the_document_and_the_exit_agree(self):
+        problems = control_port_doc.control_port_doc_problems(self.payload, self.text)
+        self.assertEqual(problems, [], "\n".join(problems))
+
+
+class TheControlPortDocumentCounterProofTest(unittest.TestCase):
+    """反证：出口变了 / 文档变了 / 散文源里手写了一格数 ⇒ 判据红并点名改坏的是哪一条。"""
+
+    @classmethod
+    def setUpClass(cls):
+        _proc, cls.payload = api_exit()
+        cls.text = control_port_doc.control_port_doc_text(cls.payload)
+
+    def test_the_control_arm_is_silent(self):
+        self.assertEqual(control_port_doc.control_port_doc_problems(self.payload, self.text), [])
+
+    def test_dropping_an_op_from_the_export_turns_it_red_and_names_it(self):
+        payload = copy.deepcopy(self.payload)
+        victim = payload["control_port"]["ops"][0]["op"]
+        payload["control_port"]["ops"] = [row for row in payload["control_port"]["ops"]
+                                          if row["op"] != victim]
+        problems = control_port_doc.control_port_doc_problems(payload, self.text)
+        self.assertTrue(problems, "the export lost a request and the criterion is still green => it spins"
+                                  " on nothing")
+        joined = "\n".join(problems)
+        self.assertIn(victim, joined, "when it goes red it has to name that request: %s" % joined)
+
+    def test_dropping_a_field_from_the_export_turns_it_red_and_names_it(self):
+        payload = copy.deepcopy(self.payload)
+        table = payload["control_port"]["response_fields"]
+        victim = table[0]["name"]
+        payload["control_port"]["response_fields"] = [row for row in table if row["name"] != victim]
+        problems = control_port_doc.control_port_doc_problems(payload, self.text)
+        self.assertTrue(problems, "the export lost a response field and the criterion is still green")
+        joined = "\n".join(problems)
+        self.assertIn(victim, joined, "when it goes red it has to name that field: %s" % joined)
+
+    def test_a_row_that_only_the_document_has_turns_it_red_and_names_it(self):
+        """另一个方向：文档有而出口没有（手抄了一行）。"""
+        text = self.text.replace(control_port_doc.FIELD_TABLE_RULE,
+                                 control_port_doc.FIELD_TABLE_RULE
+                                 + "\n| no_such_field | no | invented |", 1)
+        self.assertNotEqual(text, self.text, "this injection changed no byte => it judges nothing")
+        problems = control_port_doc.control_port_doc_problems(self.payload, text)
+        self.assertTrue(problems, "a field the export does not declare showed up in the document and the"
+                                  " criterion is still green")
+        joined = "\n".join(problems)
+        self.assertIn("no_such_field", joined, joined)
+
+    def test_deleting_a_row_from_the_document_turns_it_red_and_names_it(self):
+        victim = self.payload["control_port"]["response_fields"][0]["name"]
+        lines = self.text.splitlines()
+        index = next((number for number, line in enumerate(lines)
+                      if line.startswith("| %s |" % victim)), None)
+        self.assertIsNotNone(index, "the document has no row for %s at all" % victim)
+        text = "\n".join(lines[:index] + lines[index + 1:]) + "\n"
+        problems = control_port_doc.control_port_doc_problems(self.payload, text)
+        self.assertTrue(problems, "a row the export declares was deleted from the document and the"
+                                  " criterion is still green")
+        joined = "\n".join(problems)
+        self.assertIn(victim, joined, joined)
+
+    def test_one_summary_drifting_turns_it_red_and_names_it(self):
+        victim = self.payload["control_port"]["ops"][0]
+        text = self.text.replace(victim["summary"], "a sentence nobody rendered", 1)
+        self.assertNotEqual(text, self.text, "this injection changed no byte => it judges nothing")
+        problems = control_port_doc.control_port_doc_problems(self.payload, text)
+        self.assertTrue(problems, "one request's sentence drifted from the export and the criterion is"
+                                  " still green")
+        joined = "\n".join(problems)
+        self.assertIn(victim["op"], joined, joined)
+        self.assertIn("control-port-op-summary", joined, joined)
+
+    def test_handing_a_number_into_the_prose_source_turns_it_red_and_names_it(self):
+        """散文里手写一格数（那几条数只许由出口渲染）⇒ 红，并点名那一行与那个数。"""
+        prose = list(control_port_doc.prose_lines())
+        prose.insert(1, "The wire thread polls its sockets every 5000 milliseconds.")
+        text = control_port_doc.control_port_doc_text(self.payload, prose=prose)
+        problems = control_port_doc.control_port_doc_problems(self.payload, text, prose=prose)
+        self.assertTrue(problems, "a number written into the prose is still green => the export is not"
+                                  " the only source of the numbers")
+        joined = "\n".join(problems)
+        self.assertIn("5000", joined, joined)
+        self.assertIn("control-port-prose-number", joined, joined)
+
+    def test_moving_a_section_in_the_prose_source_turns_it_red(self):
+        prose = list(control_port_doc.prose_lines())
+        first = prose.index(control_port_doc.DOC_SECTIONS[7])
+        second = prose.index(control_port_doc.DOC_SECTIONS[8])
+        swapped = prose[:first] + prose[second:] + prose[first:second]
+        text = control_port_doc.control_port_doc_text(self.payload, prose=swapped)
+        problems = control_port_doc.control_port_doc_problems(self.payload, text, prose=swapped)
+        self.assertTrue(problems, "the skeleton moved and the criterion is still green => the ten"
+                                  " sections' order is judged by nothing")
+        self.assertIn("control-port-skeleton", "\n".join(problems))
+
+    def test_a_second_protocol_literal_turns_it_red(self):
+        text = self.text + self.payload["control_port"]["protocol"] + "\n"
+        problems = control_port_doc.control_port_doc_problems(self.payload, text)
+        self.assertTrue(problems, "the document holds a second protocol literal and the criterion is"
+                                  " still green")
+        self.assertIn("control-port-protocol", "\n".join(problems))
 
 
 class TheSessionFamilyIsDocumentedOnceTest(unittest.TestCase):
