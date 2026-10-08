@@ -412,6 +412,78 @@ def send_and_stay_silent(port, body, wait=0.2):
         sock.close()
 
 
+#: 票 06：backlog 那条判据的四档并发。每一档都是**同时**发出去的裸连接 —— 端口那一侧"同时在挂连接
+#: 上限 32"仍然生效，所以超出它的那些会拿到**具名拒绝**（那不是"连不上"），两种要分开数。
+CONCURRENCY_LEVELS = (64, 100, 200, 400)
+#: 一条并发连接最多等多久答案（一句具名拒绝也是答案）。
+BURST_READ_SECONDS = 6.0
+
+
+def burst_once(port, count, read_timeout=BURST_READ_SECONDS):
+    """一次 count 条**同时**连上来的裸连接。-> 读数 dict
+
+    每条连接：connect（**连不上就是这一格要抓的那种失败**）、发一条 status 请求（控制类：端口线程
+    当场答，所以这一档不占窗口线程）、把它拿到的那一串读完、关掉。端口收下了但没跑的（超过它自己那
+    个"同时在挂"上限的）会拿到一句具名拒绝 —— 那是"连上了但没做"，与"连不上"是两件事，分开数。
+    """
+    gate = threading.Barrier(count + 1)      # +1 = 判据自己：让它们尽量**同时**发出去
+    results = []
+    lock = threading.Lock()
+
+    def one():
+        entry = {"kind": "connect-failed", "failure": ""}
+        sock = None
+        gate.wait(timeout=60)
+        try:
+            sock = socket.create_connection(("127.0.0.1", port), timeout=read_timeout)
+        except OSError as exc:
+            entry["failure"] = "%s: %s" % (type(exc).__name__, exc)
+            with lock:
+                results.append(entry)
+            return
+        try:
+            sock.sendall(b'{"op": "status"}' + b"\x00")
+            sock.settimeout(read_timeout)
+            chunks = []
+            while True:
+                chunk = sock.recv(65536)
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                if chunk.endswith(b"\x00"):
+                    break
+            body = b"".join(chunks)
+            if not body.endswith(b"\x00"):
+                entry["kind"] = "unreadable"
+                entry["failure"] = "%d bytes came back, no whole answer" % len(body)
+            else:
+                answer = json.loads(body.rstrip(b"\x00").decode("utf-8"))
+                entry["kind"] = "refusal" if answer.get("refused") else "answer"
+        except (OSError, ValueError) as exc:
+            entry["kind"] = "unreadable"
+            entry["failure"] = "%s: %s" % (type(exc).__name__, exc)
+        finally:
+            try:
+                sock.close()
+            except OSError:
+                pass
+            with lock:
+                results.append(entry)
+
+    threads = [threading.Thread(target=one, daemon=True) for _ in range(count)]
+    for thread in threads:
+        thread.start()
+    gate.wait(timeout=60)
+    for thread in threads:
+        thread.join(timeout=60)
+    return {"attempted": count,
+            "connected": sum(1 for entry in results if entry["kind"] != "connect-failed"),
+            "connect_failures": [entry for entry in results if entry["kind"] == "connect-failed"],
+            "answers": sum(1 for entry in results if entry["kind"] == "answer"),
+            "refusals": sum(1 for entry in results if entry["kind"] == "refusal"),
+            "unreadable": [entry for entry in results if entry["kind"] == "unreadable"]}
+
+
 class Port(object):
     """驱动一个跑着的 mmdm_gui 窗口，它的控制端口就是被驱动的那一面。
 
@@ -2858,6 +2930,10 @@ class TheThreeLimitsExistTest(unittest.TestCase):
     #   客户端超时那一条还多判一层（票 10）：超时那一刻给出的那句**具名拒绝**必须真的送得到对端
     #   （请求分两半发、两半之间隔得比那条限额还久 = 超时的时候只送来了一半），而且那句话自己
     #   说清这条限额管的是"把整条请求送达"、不是"答案最多跑多久"。
+    #
+    #   票 06 另加一条**容量**判据（四档并发连接的裸失败率）：backlog 不在上面那三条限额里，它是收
+    #   连接那一侧的容量，契约上不可见；判据读的是 connect() 抛 OSError 的条数，与"端口收下了但没跑"
+    #   的具名拒绝分开数。
 
     #: 一条超过上限的请求：上限以上、再加一点（判据不依赖上限的具体数值，只依赖「比它大」）。
     @classmethod
@@ -2904,6 +2980,45 @@ class TheThreeLimitsExistTest(unittest.TestCase):
             with self.subTest(field=field):
                 self.assertGreater(int(self.status["limits"][field]), 0,
                                    "%s is not greater than 0 (that is not a limit): %r" % (field, self.status["limits"][field]))
+
+    def test_a_burst_of_concurrent_connections_is_not_refused_by_the_kernel(self):
+        """票 06：四档并发连接里**连不上**的条数（connect 抛 OSError）必须是零。
+
+        它原来只是一条 accept 队列（backlog=8）：一次四百条的并发连接里掉了三百多条，而那些调用方
+        看到的"连不上"与"没人开着窗口"长得一模一样 —— 两种成因分不开。这条判据只读**裸连接失败率**：
+        端口自己那个"同时在挂 32 条"仍然生效，超出它的那些会拿到**具名拒绝**（那是"连上了但没跑"，
+        与"连不上"是两件事）。
+
+        这一跑里还会看到一批 unreadable（连上了、但只拿到 RST 而不是那句拒绝）：那是超限那条拒绝的
+        **送达**问题（端口关掉一条收缓冲里还留着没读的请求字节的连接，系统换成了 RST），与本票的
+        backlog 正交，本票不动它 —— 读数记在票面 Comments 里（隔离实测：同样的连接但**不发请求**时，
+        四百条里零条 RST）。
+        """
+        readings = {}
+        problems = []
+        for level in CONCURRENCY_LEVELS:
+            got = burst_once(self.port.port, level)
+            readings[level] = got
+            if got["connect_failures"]:
+                problems.append(
+                    "%d concurrent connections: %d of them could not even connect (%s) - the kernel's "
+                    "accept queue overflowed, and such a caller cannot tell that apart from 'no window "
+                    "is open'" % (level, len(got["connect_failures"]),
+                                  got["connect_failures"][0]["failure"][:120]))
+        summary = dict(("%d" % level, {"attempted": got["attempted"], "connected": got["connected"],
+                                       "connect_failures": len(got["connect_failures"]),
+                                       "refusals": got["refusals"], "answers": got["answers"],
+                                       "unreadable": len(got["unreadable"])})
+                       for level, got in readings.items())
+        #   点名那几行写在**最后**：结果文件里的 reason 取的是这一串的尾部。
+        self.assertEqual(problems, [],
+                         "the four levels: " + json.dumps(summary) + "\n" + "\n".join(problems))
+        #   端口自己的上限仍然咬得住：四百条那一档里总有一批是**具名拒绝**（不是静默丢掉）。
+        top = readings[CONCURRENCY_LEVELS[-1]]
+        self.assertGreater(top["refusals"], 0,
+                           "not one of %d concurrent connections was refused by name: the cap this port "
+                           "declares has to keep biting, and a refusal is not a silent drop: %s"
+                           % (CONCURRENCY_LEVELS[-1], json.dumps(summary)))
 
     def test_an_over_limit_request_is_refused_by_name(self):
         payload = json.dumps({"op": "run_script",

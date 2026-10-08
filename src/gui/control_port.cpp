@@ -1361,8 +1361,14 @@ struct ControlPort::Impl {
         local.sin_port = htons(static_cast<unsigned short>(wanted_port));
         //   只绑回环：INADDR_ANY（0.0.0.0）会让别的机器连上来，而这一族**没有鉴权**。
         local.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        //   票 06：backlog 是**收连接那一侧的容量**，不是这条线的契约（三条声明限额里没有它，
+        //   control_port_limit_fields() 一个字都不动）。它原来是 8，而实测一次 400 条并发连接里
+        //   有三百多条拿到 WSAECONNREFUSED、64 条那一档也掉十一条 —— 那些调用方看到的是"连不上"，
+        //   与"没人开着窗口"长得一模一样。这里用 SOMAXCONN（这个平台上就是内核自己的上限）：accept
+        //   队列不再是我们自己钉的一个数，而端口自己那个"同时在挂 32 条"仍是唯一**有名字**的上限
+        //   （超出它的那些会被具名拒绝，不是连不上）。
         if (::bind(opened, reinterpret_cast<sockaddr*>(&local), sizeof(local)) != 0 ||
-            ::listen(opened, 8) != 0) {
+            ::listen(opened, SOMAXCONN) != 0) {
             const int failure = WSAGetLastError();
             ::closesocket(opened);
             const std::string why =
