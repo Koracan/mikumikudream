@@ -35,3 +35,4 @@
 - [0031 控制端口有自己的线程与一条串行队列](0031-the-control-port-has-its-own-thread-and-a-serial-queue.md)：控制端口的线那一侧搬出 GUI 线程、执行与响应组装留在 GUI 线程，"忙"从具名拒绝重锚成排队，并多出一类答案不依赖 GUI 线程的控制请求 —— `kill` 的定义只住在这一条。
 - [0032 响应里那一格只有一个意思](0032-one-field-one-meaning.md)：`ok` 一律是「这条请求自己判定的答案是『是』」（跑完了且没被拒）—— 它曾经在两封信封里有两个读法（普通那条路读成「没被拒」），现在统一由唯一一处实现给出，协议号随之升到 `/3`，因为旧号的意思不许被悄悄改写；那个随包客户端只读退出码，所以不受影响。
 - [0033 端口状态是控制类请求](0033-port-status-is-a-control-class-request.md)：`status` 由端口自己答出、答案里不含会话读数（会话读数改由 `session state` / `mmdm.session.state()` 提供），并点名「没人要的活」；`widgets` 不搬进这一族，协议号随之升到 `/4`。
+- [0034 请求以 NUL 结尾就够：客户端不半关](0034-the-request-ends-at-nul-so-the-client-does-not-half-close.md)：半关之后的空闲连接会被环境在 120.0 s 拆掉（实测：不半关空等 700 s 无事、真端口上排队 212.3 s 拿到答案），所以客户端只发"JSON + NUL"、不做 `shutdown(SHUT_WR)`；端口侧应用层心跳与客户端侧 keepalive 都登记为将来项，服务端侧 keepalive 实测无效。
