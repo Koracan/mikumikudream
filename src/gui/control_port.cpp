@@ -762,12 +762,12 @@ struct PortQueue {
     long long cleared = 0;
     long long delivered = 0;
     long long undelivered = 0;
-    //   票 07：写不出去的那两条路各有多少条（dropped 里"写不出去"那一类的细分）。
+    //   写不出去的那两条路各有多少条（dropped 里"写不出去"那一类的细分）。
     long long send_errors = 0;
     long long send_zero = 0;
-    //   票 05：**累计**发现过几条「没人要的」请求 —— 调用方已经关掉它那一半（FIN 读得到），所以没有
+    //   **累计**发现过几条「没人要的」请求 —— 调用方已经关掉它那一半（FIN 读得到），所以没有
     //   人会来读这个答案。它与 dropped（答案写不出去）与 undelivered（连接已经不在了、没人收）各是
-    //   各的数：这一格说的是"谁还在等"，那两格说的是"答案去哪了"（票 07 还要细分）。
+    //   各的数：这一格说的是"谁还在等"，那两格说的是"答案去哪了"。
     long long abandoned = 0;
     long long depth = 0;
     long long waited_ms = 0;
@@ -867,7 +867,7 @@ struct RunningRequest {
     std::string summary;
     std::string peer;
     long long started_ms = 0;
-    //   票 05：这条在跑的请求是不是已经没人要了（调用方走了）。窗口线程取件时从 PendingRequest 带
+    //   这条在跑的请求是不是已经没人要了（调用方走了）。窗口线程取件时从 PendingRequest 带
     //   过来，端口线程按 sequence 找得到它。
     bool abandoned = false;
 };
@@ -886,7 +886,7 @@ struct ControlFacts {
     //   running.active 为假 ⇒ control.running 是 null。
     RunningRequest running;
     long long running_ms = 0;                  // 它已经跑了多久（快照那一刻算好的）
-    //   票 05：**此刻**有几条请求的调用方已经走了（在跑的那条 + 还排着的那几条）。它是"此刻"的
+    //   **此刻**有几条请求的调用方已经走了（在跑的那条 + 还排着的那几条）。它是"此刻"的
     //   读数，与 queue.abandoned 那个累计数各是各的（kill 清掉它们之后这里回到零、那里不回落）。
     long long abandoned = 0;
 };
@@ -961,7 +961,7 @@ struct Client {
     std::string request;
     bool overflow = false;    // 请求超了上限：还在收（客户端要能把请求发完才读得到答复），但不再攒
     bool saw_eof = false;
-    //   票 05：对端的 FIN 已经被读到过（它关掉了写的那一半，不会再有人来读这个答案了）。它只影响
+    //   对端的 FIN 已经被读到过（它关掉了写的那一半，不会再有人来读这个答案了）。它只影响
     //   读数，不影响这条连接怎么收尾 —— 答案照旧写出去（对端可能还在读）。
     bool abandoned = false;
     bool ready = false;       // 一条完整的请求已经在手里（超限那一条是"该答了"）
@@ -969,7 +969,7 @@ struct Client {
     bool answer_pending = false;   // 已经交给窗口线程（执行或具名拒绝），不许再排一次
     //   那条拒绝的理由是「整条请求没送达」（客户端超时那一档）：它只是**停了下来**，随时可能接着写，
     //   所以这一条连接不按"回完即关"关，见写那一侧的注释与 drain_client()。名额用完（超限）那条
-    //   拒绝走在同一种局面里，走的是同一条收尾路（票 06 第二笔）。
+    //   拒绝走在同一种局面里，走的是同一条收尾路。
     bool refused_unfinished = false;
     bool draining = false;         // 发送那一半已经半关（FIN）：只剩把入站读干，读完就关
     bool answered = false;         // 答案已经交回这条连接（回完即关）
@@ -993,7 +993,7 @@ struct PendingRequest {
     long long read_polls = 0;          // 那一刻端口线程的 tick 计数
     long long started_ms = 0;          // 窗口线程把它取出来跑的那一刻（0 = 没跑过）
     long long started_polls = 0;
-    //   票 05：这条请求的调用方已经走了（FIN 读得到）。它随这条请求**进队列**、也随它被取走去跑
+    //   这条请求的调用方已经走了（FIN 读得到）。它随这条请求**进队列**、也随它被取走去跑
     //   （见 answer_one_request），于是"此刻无主"这条读数在排队与在跑两种状态下都读得到。
     bool abandoned = false;
     bool modal_when_read = false;
@@ -1012,7 +1012,7 @@ struct PortCounters {
     long long polls = 0;        // 窗口线程取件流水的次数
     long long served = 0;       // 窗口线程组装过答案的请求数
     long long dropped = 0;      // 没有执行的连接数（超限 / 超时 / 写不出去）
-    //   票 07：上面那个 dropped 是"写不出去"的**总数**，这两格说的是"是哪一种写不出去"：
+    //   上面那个 dropped 是"写不出去"的**总数**，这两格说的是"是哪一种写不出去"：
     //   send() 报错（非 WSAEWOULDBLOCK，例如内存压力下的 WSAENOBUFS）与 send() 返回 0 字节。
     //   两条都各自 ++dropped，也各自 ++自己那一格 —— 于是总数与细分同时读得出来。
     long long send_errors = 0;
@@ -1027,8 +1027,8 @@ struct PortCounters {
     long long cleared = 0;          // 被 kill 清掉、各回一句具名拒绝的排队请求数
     long long delivered = 0;    // 真的写到一条活着的连接上的答案数
     long long undelivered = 0;  // 连接已经不在了、没能写出去的答案数
-    //   票 05：累计发现过几条请求的调用方已经走了（FIN）。与 dropped / undelivered 分开：那两格
-    //   说的是答案去哪了，这一格说的是还有没有人在等（票 07 还要把"写不出去"细分）。
+    //   累计发现过几条请求的调用方已经走了（FIN）。与 dropped / undelivered 分开：那两格
+    //   说的是答案去哪了，这一格说的是还有没有人在等。
     long long abandoned = 0;
 };
 
@@ -1099,7 +1099,7 @@ struct ControlPort::Impl {
     //   可协作取消的长活那一个旗标的持有者（AppSession::request_export_cancel 是任何线程都可以
     //   置的）：端口线程拿到的是这个**指针**，不是窗口对象 —— 端口线程不碰 MainWindow。
     std::atomic<AppSession*> session_for_cancel{nullptr};
-    //   票 07 验收注入：$MMDM_CONTROL_PORT_SEND_FAULT=error,zero ⇒ 头两次"能放"的 send() 各坏一次
+    //   验收注入：$MMDM_CONTROL_PORT_SEND_FAULT=error,zero ⇒ 头两次"能放"的 send() 各坏一次
     //   （error 那一枪报 WSAENOBUFS，zero 那一枪报 0 字节）。它是**判据的**开关，不是产品行为：
     //   填一次、之后只由端口线程读。放过的档位立刻从队头走人，所以同一台窗口随后还能正常服务。
     enum class SendFault { Error, Zero };
@@ -1302,7 +1302,7 @@ struct ControlPort::Impl {
             running.summary = item.summary;
             running.peer = item.peer;
             running.started_ms = item.started_ms;
-            //   票 05：它是不是**在排队的时候**就已经没人要了 —— 这个事实随它一起进 running，
+            //   它是不是**在排队的时候**就已经没人要了 —— 这个事实随它一起进 running，
             //   否则"此刻无主"这条读数会在它被取走的那一刻凭空消失。
             running.abandoned = item.abandoned;
         }
@@ -1380,7 +1380,7 @@ struct ControlPort::Impl {
         local.sin_port = htons(static_cast<unsigned short>(wanted_port));
         //   只绑回环：INADDR_ANY（0.0.0.0）会让别的机器连上来，而这一族**没有鉴权**。
         local.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        //   票 06：backlog 是**收连接那一侧的容量**，不是这条线的契约（三条声明限额里没有它，
+        //   backlog 是**收连接那一侧的容量**，不是这条线的契约（三条声明限额里没有它，
         //   control_port_limit_fields() 一个字都不动）。它原来是 8，而实测一次 400 条并发连接里
         //   有三百多条拿到 WSAECONNREFUSED、64 条那一档也掉十一条 —— 那些调用方看到的是"连不上"，
         //   与"没人开着窗口"长得一模一样。这里用 SOMAXCONN（这个平台上就是内核自己的上限）：accept
@@ -1481,7 +1481,7 @@ struct ControlPort::Impl {
             if (too_many) {
                 clients.back().ready = true;
                 clients.back().answer_pending = true;
-                //   票 06：这条拒绝必须**送得到**。它从不读请求，所以入站一定留着没读的字节 —— 带着
+                //   这条拒绝必须**送得到**。它从不读请求，所以入站一定留着没读的字节 —— 带着
                 //   那些字节 close，系统会把刚写出去的拒绝换成 RST，客户端只拿到一个裸 socket 错误。
                 //   走的就是 timeout_clients() 那条具名拒绝同一条收尾路（写完之后半关发送那一半，再
                 //   由 drain_client() 把入站读干才关），不新开第二条路。
@@ -1652,10 +1652,10 @@ struct ControlPort::Impl {
         }
     }
 
-    //   票 05：调用方还在不在等这条答案。对"答案还没写出去"的连接做一次**非阻塞 peek**（只看不动）：
+    //   调用方还在不在等这条答案。对"答案还没写出去"的连接做一次**非阻塞 peek**（只看不动）：
     //   读到 0 字节 = 对端关掉了写的那一半（FIN）⇒ 那条请求从此**无主**；读到字节 = 还有没读的东西
     //   （**不许消费**，那是别人发来的东西）；WSAEWOULDBLOCK = 现在没得读。别的错误也不在这条路上
-    //   判：不在这里新造死法，发送那一侧的名字是票 07 的事。
+    //   判：不在这里新造死法 —— 发送那一侧失败有它自己的名字。
     void notice_abandoned_requests()
     {
         for (Client& client : clients) {
@@ -1760,7 +1760,7 @@ struct ControlPort::Impl {
         }
     }
 
-    //   票 07：这一次 send 要不要换成一次"失败的发送"。注入只放一枪：放过的档位立刻从队头走人，
+    //   这一次 send 要不要换成一次"失败的发送"。注入只放一枪：放过的档位立刻从队头走人，
     //   于是"第一次能放的那一次"之后这台窗口照旧正常服务（判据把随后那条正常请求当反证）。
     //   返回 true = 这一次是注入的，*result 就是那一次 send 的结果：0 = 零字节那一档；-1 = 错误
     //   那一档（last error 被设成注入的那个码，下面那条路照原样读它，读到的就是那行字里的数）。
@@ -1798,7 +1798,7 @@ struct ControlPort::Impl {
                 if (sent < 0) {
                     const int failure = WSAGetLastError();
                     if (failure == WSAEWOULDBLOCK) break;   // 下一次轮询续写
-                    //   票 07：这条路上今天没有任何一处告诉你发生过 —— 对端手里是**半截响应**，
+                    //   这条路上今天没有任何一处告诉你发生过 —— 对端手里是**半截响应**，
                     //   而错误码（内存压力下的 WSAENOBUFS 之类）只有这里知道。回完即关 ⇒ 那条答案
                     //   永远拼不齐，所以它算一次"写不出去"（dropped），并**另加**自己那一格。
                     {
@@ -2066,7 +2066,7 @@ struct ControlPort::Impl {
             std::lock_guard<std::mutex> lock(mutex);
             facts.running = running;
             facts.running_ms = running.active ? now_ms() - running.started_ms : 0;
-            //   票 05：**此刻**无主的请求数 = 在跑的那条（若它已经无主）+ 还排着的那几条。问的是
+            //   **此刻**无主的请求数 = 在跑的那条（若它已经无主）+ 还排着的那几条。问的是
             //   "谁还在等"，所以它与 queue.abandoned 那个累计数不是一回事（见 ControlFacts）。
             long long unowned = running.active && running.abandoned ? 1 : 0;
             for (const PendingRequest& waiting : queue) {
@@ -2476,7 +2476,7 @@ ControlPortStart ControlPort::start(MainWindow& window, const ControlPortPlan& p
     //   （拿到真的端口号或者一句具名拒绝）。窗口线程从这一刻起只从队列里取请求。
     impl.wanted_port = plan.port;
     impl.source = plan.source;
-    //   票 07 验收注入（判据的开关，不是产品行为）：$MMDM_CONTROL_PORT_SEND_FAULT=error,zero 是一个
+    //   验收注入（判据的开关，不是产品行为）：$MMDM_CONTROL_PORT_SEND_FAULT=error,zero 是一个
     //   逗号分开的队列，按顺序各放一枪 —— 第一次能放的那一次 send() 用掉头一档。认不出来的名字跳过
     //   那一项（它是判据的开关，不是这条线的契约，不该让窗口起不来）。
     //   必须在端口线程起来**之前**填好：这之后只有那条线程读它。
