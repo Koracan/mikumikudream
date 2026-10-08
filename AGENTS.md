@@ -12,9 +12,11 @@ mise run test [--tier full|--no-build] # 日常不带参数执行快速档，发
 mise run test --tier self-test          # 只跑对测试系统自身的测试，改动涉及测试系统时使用
 mise run pack               # 便携构建 + 判据 + zip
 mise run portable-build     # 只构建便携版，不打包
+mise run clean              # 清理 .dsh/ 与 build/ 下的临时文件（白名单之外全删；默认只打印计划）
 ```
 
 - `test` 默认自动构建测试所需产物：快速档与自检档 `build`，全量档 `build` + `portable-build`。如果使用 `--no-build` 跳过自动构建，请提前手动构建所需产物。
+- `clean` 加 `--apply` 才会真执行删除，`--keep` / `--purge` 用来保留一条 / 点名删一条（即使在白名单内）。
 - 任务的声明与全部环境变量默认值在 `mise.toml`；需要分支与退出码的入口逻辑在 `mise-tasks/`（mise 的 file task）。
 
 ## Guidelines
