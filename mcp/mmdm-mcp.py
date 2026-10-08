@@ -30,7 +30,8 @@
                             发一条 run_script，里面调 mmdm.session.<名字>(值 …)：名字与参数个数按
                             声明表校验，值按字面量递进去（于是反斜杠就是反斜杠，不是转义）
     mmdm-mcp py <代码> | - | -- [--script <文件>]
-                            发一条 run_script（内联代码，或一个文件）—— 与 session 那条**同一条**请求
+                            发一条 run_script（内联代码，或一个文件）—— 与 session 那条**同一条**请求；
+                            每个脚本以 import mmdm 开头（模块嵌在那个 exe 里，不用装）
     mmdm-mcp shot <路径>    发一条 run_script，调 mmdm.session.screenshot(路径)：一条会话命令，不新增协议
     mmdm-mcp kill           发一条 {"op":"kill"}：杀掉窗口线程上正在跑的那一条活（恐慌出口）—— 窗口线程
                             被卡住时它是唯一还答得出来的那条控制类请求，不带参数
@@ -125,7 +126,9 @@ def usage_text():
         "                             run one session command of the live session (mmdm.session.<name>);\n"
         "                             the name and how many values it takes are read from the declaration\n"
         "  mmdm-mcp py <code>|-|-- | --script <file>\n"
-        "                             run Python on the live session: inline code, code on stdin, or a file\n"
+        "                             run Python on the live session: inline code, code on stdin, or a file.\n"
+        "                             Every script starts with import mmdm: the module is embedded in\n"
+        "                             the mmdm.exe in this package, so there is nothing to install\n"
         "  mmdm-mcp shot <path>       write the whole window as a PNG (one session command: screenshot)\n"
         "  mmdm-mcp kill              kill the request the window is stuck on and clear the queue waiting\n"
         "                             behind it; the port answers this one even while the window's thread\n"
