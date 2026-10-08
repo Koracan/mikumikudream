@@ -1,0 +1,169 @@
+# MikuMikuDream control port
+
+This file is written by the packager out of the control-port block of the machine-readable export
+that the mmdm.exe in this package prints, so every name and every number below is a name and a
+number that binary really has. Do not edit it: the next build overwrites it.
+
+## What this is
+
+MikuMikuDream opens one control port while the window is up: a listener on the loopback address
+that any program on the same machine may connect to in order to drive the session the user is
+looking at. One connection carries one request and one response, and that is the whole surface.
+
+{{protocol}}
+
+The number the port listens on is not fixed, so the window reports it in three places at once, and
+all three carry one and the same number: the status bar cell, the line the window prints on
+standard output when it starts, and a file it writes into the config directory of its data
+directory, called control-port.json. Read whichever one is convenient. The window removes that file
+when it closes normally, and picks a new number the next time it starts.
+
+The port is shaped by the numbers below as well. They are what this build is running with, and the
+same values are in the port file and in every answer, so a client reads them instead of assuming
+them.
+
+{{numbers}}
+
+## One conversation
+
+One connection carries exactly one request and exactly one response.
+
+- The client connects to the number the window reports.
+- The client sends one JSON request, and a single NUL byte ends it. Closing the writing half of the
+  connection counts as having sent the whole request too, so half-closing is a normal way to say
+  "that is all I have".
+- The port reads that request, runs it, and sends one JSON response, also ended by a single NUL
+  byte.
+- The port closes the connection. There is no second request on the same connection, no handshake
+  before the first one, and no session that outlives the connection.
+
+Nothing is streamed and no partial answer is ever sent: an answer arrives as one piece, or the
+connection fails and no answer arrives at all.
+
+## Writing a request
+
+A request is one JSON object. The table below is the whole vocabulary of member names: a member
+whose name is not in it is refused by name rather than ignored, so a typo is answered instead of
+being quietly dropped.
+
+One member is required - the one that says which request this is. The rest are read by the requests
+that declare them, and one of those arriving with a request that has no use for it is refused by
+name as well. Values are typed: a string where a string is expected, an object where an object is
+expected, and a value of the wrong type is refused by name too.
+
+{{request_fields}}
+
+## The requests
+
+One section below per request this port takes, in the order the binary declares them. Each section
+carries the sentence the binary has for that request, the request fields it takes, and the thread
+that answers it: a request the window's thread answers waits its turn like everything else, and a
+request the wire thread answers does not wait for the window at all. A field a section does not
+list is not merely ignored for that request - it is refused by name.
+
+{{ops}}
+
+## What a response looks like
+
+Every answer is one JSON object whose members are the fields below. An answer to a request that ran
+carries the readings of the session at the moment the request finished; an answer to a request that
+was refused carries the reason instead, and a refusal means nothing was done.
+
+{{response_fields}}
+
+Beyond those members, an answer carries blocks of readings that are not part of the envelope.
+
+The first block appears only in the answer to the request that asks for it: the readings those
+panels hold themselves right now. Every other answer leaves that block out entirely, because
+reading a panel is a request of its own and not something every answer does.
+
+{{widget_fields}}
+
+The second block appears in every answer and says how far the work behind that answer got.
+
+{{status_fields}}
+
+The third block appears in every answer as well: the numbers in force for this connection, so a
+client reads them off the answer instead of guessing them.
+
+{{limit_fields}}
+
+## Queueing and busy
+
+The window's thread answers one request at a time. A request that arrives while one is running is
+not refused: it is read, accepted and queued, requests are run in the order they arrived, and each
+one starts when the one in front of it is done. The window being busy - a modal dialog being up, a
+long export being pumped - is therefore a wait and not an error, and a client can measure that wait
+instead of guessing it, because the counters the port keeps travel with every answer.
+
+Nothing in the queue runs before its turn and nothing in it is dropped in silence. A client that
+cannot wait for its turn stops the work with a request from the class in the next section: that
+class is answered by the wire thread, so it still gets through while the window's thread is stuck
+inside the very request it is meant to stop. A timeout is not that exit; a timeout only gives up on
+the answer.
+
+## Control-class requests
+
+A second class of requests is answered by the wire thread itself, without the window's thread and
+without reading the session. While the window is stuck inside a long request these are the only
+answers that still come out, and a request belongs to this class because it needs nothing the
+window holds - no session reading and no widget reading. The table below says, per request, why it
+cannot simply wait its turn.
+
+{{control_ops}}
+
+Because those answers never read the session, they also never carry the session readings. The
+fields below are absent from them, and absent means absent: not an empty value and not a copy of an
+older answer.
+
+{{control_absent_fields}}
+
+What they carry instead is the port's own account of what it just did - which request it stopped,
+whose it was, how long that one had been running, and how many waiting requests it emptied out of
+the queue. That block is the port's own receipt, not a session reading.
+
+{{control_block_fields}}
+
+## Exit codes
+
+Driving this window through the port and driving the same work from a command line end in one and
+the same verdict, and every front end reports that verdict in the same way. The table below is that
+one mapping: an answer carries the code, so a client that only wants to know whether the request
+was judged yes reads the code instead of parsing text.
+
+{{exit_codes}}
+
+## When a request is wrong
+
+A wrong request is answered rather than dropped, and the answer says which member or which value
+was wrong: a name that is not in the vocabulary, a request that names no operation, a value of the
+wrong type, a request that is not a JSON object at all. Each of those is refused by name, and a
+refusal means that nothing ran and nothing was written.
+
+Two things about the timing and the shape of those answers are worth knowing before writing a
+client.
+
+- The wire layer settles what it can settle before anything is queued: one connection too many, a
+  request larger than the limit in force, a client that did not deliver a whole request in time.
+  Those answers come without the request having run and without it having taken a place in the
+  queue ahead of the requests that will run.
+- Every refusal carries its one sentence twice: once where a run puts what it printed, and once in
+  the member that holds the refusal itself, so a client can show either without reading the other.
+  The member that names the operation is empty when the request never got that far - a request that
+  is not a JSON object, or one whose members do not fit the vocabulary.
+
+## Three facts about this port
+
+These are properties of the port as a whole rather than anything the machine-readable export
+carries, and a client author needs them before relying on this channel.
+
+- There is no authentication here of any kind. A connection is accepted because it arrived on the
+  loopback address, and nothing else is asked of it: no password, no token, no handshake and no
+  notion of who is calling. Any process on this machine that can open a socket - under any account -
+  can connect and drive the session the user is looking at.
+- The listener is bound to the loopback address and to nothing else. Traffic from another machine
+  cannot reach it, and that is the whole of the isolation it has.
+- It is not a security boundary. It establishes no trust and guards nothing, and it separates no
+  two things. All it does is make the session the user has open drivable from a script on the same
+  machine. Do not use it as a sandbox and do not count on it as a line between trust levels: a
+  process that can reach the port can already do whatever that session can do.
