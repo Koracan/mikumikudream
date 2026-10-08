@@ -22,7 +22,7 @@
 
 - **控制组**：判据在控制组上也红 ⇒ 那是仪器的性质。换成相对基线（差分）的判据；不许放宽容差，不许排除出问题的对象。
 - **补丁 / 通道**：逐字节 / 逐位判据的补丁、生成、复制方式单独验一次；凡走 JSON / 文本通道的往返，先问「这条通道会归一化什么」。
-- **现场**：先问「它读的是哪一份现场」；采集 / 现场数据不放工作树（放主树，或用 `$MMDM_GROUND_DIR` 指向）。
+- **现场**：先问「它读的是哪一份现场」；采集 / 现场数据不放工作树（现在唯一读它的是 `tests/test_58_real_mmd_attribution.py` 那条：直连主树的 `.dsh/ground/collect/<样本>/out`，现场不在就打印一行返回）。
 - **环境**：wall-clock 超时在机器睡眠时会凭空触发；复现不出来的「超时红」不当产品缺陷修（三条一起看：手工跑秒级通过 + 整跑 wall-clock 膨胀 + 超时那步是重活）。性能数字在醒着的机器上量并写明前提。
 
 ### 1.4 守卫会变空洞
@@ -38,8 +38,8 @@
 
 - 理由里必须有：缺哪个具体文件 / 目录；找过的全部候选路径（按查找顺序标存在 / 不存在）；取回命令（如 `mise run fetch_vendor_refs`）。逐条理由（用例名 + 理由 + `[SKIP-CENSUS]`）落进 `build/test-results/` 的结果文件，stdout 只报跳过条数与归属，`--verbose` 才把逐条 census 打回 stdout。
 - **该 skip 的场景不许抛异常**：`skipTest()` 只绑在用例**实例**上，从 `setUpClass` 那类「类上的调用点」调它拿到的是函数本身（`TypeError` 而不是跳过）—— helper 收 `case` 参数时一律 `raise unittest.SkipTest(理由)`。
-- 分界只有两份实现：`tests/ground_truth.py`（真值现场）、`tools/vendor_refs.py`（vendor 参考源）。
-- 现场 / 参考源整体不在本机 ⇒ skip（但带上面三样）；显式指定却不在（`explicitly given but not there`，`$MMDM_GROUND_DIR` / `$MMDM_VENDOR_DIR`）⇒ 红；现场在而要用的具体文件不在 ⇒ 红；vendor 参考源缺一份就为那一份 skip，仍进 `[SKIP-CENSUS]`。
+- 分界只有两份实现：`tests/ground_truth.py`（真资产 miku / lamb：缺 ⇒ 红）、`tools/vendor_refs.py`（vendor 参考源：整体不在 ⇒ skip）。
+- 参考源整体不在本机 ⇒ skip（但带上面三样）；显式指定却不在（`explicitly given but not there`，`$MMDM_VENDOR_DIR`）⇒ 红；真资产（miku / lamb）不在 ⇒ 红，不 skip；vendor 参考源缺一份就为那一份 skip，仍进 `[SKIP-CENSUS]`。
 - skip 基线 0 条（带 Qt 构建时：设了 `MMDM_QT_ROOT` 才有 `mmdm_gui.exe`，否则 GUI 的 9 条响亮跳过，不是回归）。
 
 ## 3. 判据之外的规矩

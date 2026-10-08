@@ -266,7 +266,7 @@ const std::vector<ControlPortField>& limit_fields()
 //
 //   答案**不依赖窗口线程**的那一类（kill 是第一条）：它们由端口线程直接答，所以窗口线程被一段
 //   不合作的脚本卡住时还答得出来 —— 这就是这一类存在的全部理由。这张表是那条分界线**唯一**的
-//   写法：哪几条、收什么、以及为什么它必须在这一类里。帮助渲染它，判据也读它。
+//   写法：哪几条、收什么、以及为什么它必须在这一类里。判据读它。
 
 const std::vector<ControlPortControlRequest>& control_requests()
 {
@@ -309,36 +309,16 @@ const std::vector<ControlPortField>& control_block_fields()
     return kFields;
 }
 
-const std::vector<ControlPortNotice>& notices()
-{
-    //   这三句是**这个端口的契约**，帮助与包内 README 各渲染它一次（判据比的是**哪几个 id 在**，
-    //   不是措辞 —— 措辞归用户反馈迭代，这里不许变成一句劝告代替事实）。
-    static const std::vector<ControlPortNotice> kNotices = {
-        {"no-authentication",
-         "there is no authentication: this port has no credential, no token and no login of any "
-         "kind, so any process on this machine can connect and drive this session"},
-        {"loopback-only",
-         "it binds 127.0.0.1 only, so nothing off this machine can reach it"},
-        {"not-a-security-boundary",
-         "it is not a security boundary: it protects nothing, it only makes the same session "
-         "scriptable from this machine"},
-    };
-    return kNotices;
-}
-
 }  // namespace
 
 // ============================ 声明的出口 ============================
 
-const std::vector<ControlPortField>& control_port_request_fields() { return request_fields(); }
-const std::vector<ControlPortField>& control_port_response_fields() { return response_fields(); }
 const std::vector<ControlPortField>& control_port_widget_fields() { return widget_fields(); }
 const std::vector<ControlPortField>& control_port_status_fields() { return status_fields(); }
 const std::vector<ControlPortField>& control_port_limit_fields() { return limit_fields(); }
 const std::vector<ControlPortControlRequest>& control_port_control_requests() { return control_requests(); }
 const std::vector<ControlPortField>& control_port_control_absent_fields() { return control_absent_fields(); }
 const std::vector<ControlPortField>& control_port_control_block_fields() { return control_block_fields(); }
-const std::vector<ControlPortNotice>& control_port_notices() { return notices(); }
 
 //   协议版本：线路那三条契约（一连接一请求、回完即关、只绑回环）都变了才该动它。这里动它是因为
 //   "忙"的**语义**变了（旧版是具名拒绝且不排队，这一版是排队）—— 旧版本的意思不许被悄悄改写，

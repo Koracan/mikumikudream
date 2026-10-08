@@ -98,7 +98,7 @@ OPEN_THE_MODEL = "import mmdm\nmmdm.session.open_model(%r)\nmmdm.session.state()
 OPEN_THE_FIXTURE = ("import mmdm\nmmdm.session.open_model(%r)\nmmdm.session.open_motion(%r)"
                     % (MODEL, MOTION))
 
-#: 响应里那些**必须**在的字段（声明表 src/gui/control_port.cpp 的 control_port_response_fields）。
+#: 响应里那些**必须**在的字段（声明表 src/gui/control_port.cpp 的 response_fields()）。
 RESPONSE_FIELDS = (
     "protocol", "op", "context", "ok", "refused", "exit_code", "status", "duration_ms",
     "text", "traceback", "log", "outputs", "state", "window", "refusal", "queue", "limits",
