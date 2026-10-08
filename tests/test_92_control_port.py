@@ -88,8 +88,9 @@ PORT_LINE = re.compile(r"^\[PORT\] (?P<fields>.*)$")
 #: 偏好开关那份文件（相对便携数据根）与报出端口号那份。
 PREFERENCE_FILE = "control-port"
 PUBLISHED_FILE = "control-port.json"
-#: 这一族线上跑的协议版本（协议里那个名字；忙的语义变了 ⇒ 版本跟着变，旧版本的意思不许被改写）。
-PROTOCOL = "mmdm.control/2"
+#: 这一族线上跑的协议版本（协议里那个名字；一个格子的意思变了 ⇒ 版本跟着变，旧版本的意思不许被
+#: 改写：这一版把 ok 重锚成「这条请求自己判定的是不是『是』」，两封信封同一个答案）。
+PROTOCOL = "mmdm.control/3"
 #: 注入：让「模态挡着」这个局面能被**无头**驱动（产品里那一个 $MMDM_CONTROL_PORT_MODAL）。
 #: 值是那个注入出来的模态对话框自己关掉之前挂多久（毫秒）—— 无头下没有用户去按它。
 MODAL_INJECTION = "MMDM_CONTROL_PORT_MODAL"
@@ -615,6 +616,19 @@ class TheClientGetsAResponseTest(unittest.TestCase):
         self.assertGreater(int(self.response["pid"]), 0,
                            "that is not a process id: %r" % self.response["pid"])
 
+    def test_the_response_and_the_port_file_report_the_same_protocol(self):
+        # 协议号那一格的报出点有两处在判据手里：响应里与端口文件里。两处读的是产品那同一份声明，
+        # 所以它们必须是同一个数 —— 判据侧那份字面量（PROTOCOL）钉住的正是这个数：产品换了号而
+        # 判据没换，这一条就红。
+        published = self.port.port_file
+        self.assertIsNotNone(published, "there is no port file to read the protocol number out of")
+        self.assertEqual(self.response["protocol"], PROTOCOL,
+                         "the response does not report this version of the wire protocol: %r"
+                         % self.response.get("protocol"))
+        self.assertEqual(published.get("protocol"), PROTOCOL,
+                         "the port file does not report this version of the wire protocol: %r"
+                         % published.get("protocol"))
+
     def test_a_field_missing_from_the_response_is_red_and_names_it(self):
         #   反证：把声明表里的某一格从响应里去掉之后，双向判定必须点名它。
         victim = "duration_ms"
@@ -798,6 +812,10 @@ class TheScriptRunsInlineAndByPathTest(unittest.TestCase):
                          % fold(response["refusal"]))
         self.assertFalse(response["refused"], "the script crashed, it was not refused: %s"
                          % fold(response["refusal"]))
+        # 那一格的意思是「这条判定是『是』」，不是「没被拒」：判定否的一条运行必须读到 ok=false。
+        self.assertIs(response["ok"], False,
+                      "a judged-no run has to read ok=false (that cell means 'this verdict is yes'): %r"
+                      % response["ok"])
         self.assertIn("ValueError", response["traceback"],
                       "the traceback cell does not carry the crash: %s" % fold(response["traceback"]))
         self.assertIn(printed, response["text"],
@@ -1982,6 +2000,9 @@ class TheKillRunsWhileTheWindowThreadIsWedgedTest(unittest.TestCase):
     def setUpClass(cls):
         cls.port = Port(label="kill")
         cls.before = cls.port.ask_json({"op": "status"})
+        # 普通那一封上的第三种结局（被拒，退出码 2）：判「两封信封对同一个结局给同一个答案」要用它，
+        # 而它不必等窗口卡住 —— 一个谁都没有的算子名当场被具名拒绝（什么都没做）。
+        cls.unknown_operator = cls.port.ask_json({"op": "run_operator", "operator": UNKNOWN_OPERATOR})
         cls.marker = os.path.join(cls.port.data, "spinning.marker")
         spin = ("import pathlib\n"
                 "pathlib.Path(%r).write_text('spinning')\n"
@@ -2097,6 +2118,8 @@ class TheKillRunsWhileTheWindowThreadIsWedgedTest(unittest.TestCase):
         self.assertEqual(self.spun["exit_code"], 1,
                          "a script that was interrupted is 'ran, judged no': %r" % self.spun["exit_code"])
         self.assertFalse(self.spun["refused"], "the interrupt is not a refusal: %s" % self.spun["refusal"])
+        self.assertIs(self.spun["ok"], False,
+                      "an interrupted run is 'ran, judged no', so ok has to be false: %r" % self.spun["ok"])
         self.assertIn("KeyboardInterrupt", self.spun["traceback"],
                       "the killed script did not end in a traceback: %s" % fold(self.spun["text"]))
 
@@ -2153,6 +2176,36 @@ class TheKillRunsWhileTheWindowThreadIsWedgedTest(unittest.TestCase):
                          "the three cases do not carry the three documented codes")
         self.assertIsNone(self.nothing["control"]["killed"],
                           "the 'nothing was running' answer names a victim: %r" % self.nothing["control"])
+
+    def test_both_envelopes_read_that_one_field_the_same_way(self):
+        # 一条判据直接判这件事：**同一个结局**（退出码, 被拒）落在哪一封信封上，ok 那一格都是同一个
+        # 答案 —— 「这条请求自己判定的是不是『是』」（退出码 0 且没被拒）。这两列是同一个窗口里真的
+        # 报出来的两封信封：普通那一封（status / 崩掉的脚本 / 被拒的算子名）+ 控制类那一封（杀掉了
+        # 一条 / 什么都没在跑 / 被拒的 kill）。
+        cases = (("judged yes (exit_code 0, not refused)", 0, False, self.before, self.kill),
+                 ("judged no (exit_code 1, not refused)", 1, False, self.spun, self.nothing),
+                 ("refused (exit_code 2, refused)", 2, True, self.unknown_operator, self.refused))
+        for name, exit_code, refused, ordinary, control in cases:
+            with self.subTest(outcome=name):
+                for side, response in (("the ordinary envelope", ordinary),
+                                       ("the control-class envelope", control)):
+                    self.assertIsNotNone(response, "%s never answered %s" % (side, name))
+                    self.assertEqual((int(response["exit_code"]), bool(response["refused"])),
+                                     (exit_code, refused),
+                                     "%s did not land on the outcome this pair is about: %r"
+                                     % (side, response))
+                    self.assertIs(response["ok"], exit_code == 0 and not refused,
+                                  "%s: ok is not 'this verdict is yes' (%s): %r"
+                                  % (side, name, response["ok"]))
+                self.assertIs(ordinary["ok"], control["ok"],
+                              "the two envelopes gave two different answers for the same outcome (%s): "
+                              "ordinary %r vs control-class %r" % (name, ordinary["ok"], control["ok"]))
+        # 反证：把普通那条路按旧读法解（"没被拒就是是"）⇒ (1, False) 那一档两封信封立刻分叉，也就是
+        # 上面那条比较真的判得住"两封信封两种读法"这一种偏离。
+        old_reading = not self.spun["refused"]
+        self.assertIsNot(old_reading, self.nothing["ok"],
+                         "the old reading of the ordinary envelope happens to agree with the control-class "
+                         "answer for (1, False) => this criterion cannot tell the two readings apart")
 
     def test_with_nobody_asking_the_long_work_was_never_interrupted(self):
         # 反证（"没有执行预算"）：同一条窗口里刚发生过一次打断，而这一次**没有人要求** —— 那段 1.5 秒

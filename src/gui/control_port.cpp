@@ -703,6 +703,17 @@ struct PortOutcome {
     std::string refusal;
 };
 
+//   ok 那一格的**唯一**实现：这条请求自己判定的答案是「是」—— 它跑完了（退出码 0）而且没被拒。
+//   两封信封都只调这一处，「同一个结局在两封信封上给出同一个答案」因此是**结构上**成立的：改这一格
+//   的意思，两条路一起动，不会留下第二份还按旧读法解的副本。
+bool outcome_judged_yes(const PortOutcome& outcome)
+{
+    return outcome.exit_code == 0 && !outcome.refused;
+}
+
+//   上面那个判定在 JSON 里的那一格：true / false 只有这一处生成得出来。
+const char* ok_json(const PortOutcome& outcome) { return outcome_judged_yes(outcome) ? "true" : "false"; }
+
 std::string status_bits_json()
 {
     //   状态位为「延迟完成」留位：每个答案都在它那条请求跑完之后才组装，所以恒为 finished / true /
@@ -787,7 +798,7 @@ std::string response_json(const MainWindow& window, const PortOutcome& outcome, 
     out += json::quote("protocol") + ":" + json::quote(control_port_protocol());
     out += "," + json::quote("op") + ":" + json::quote(outcome.op);
     out += "," + json::quote("context") + ":" + json::quote(outcome.context);
-    out += "," + json::quote("ok") + ":" + std::string(outcome.refused ? "false" : "true");
+    out += "," + json::quote("ok") + ":" + ok_json(outcome);
     out += "," + json::quote("refused") + ":" + std::string(outcome.refused ? "true" : "false");
     out += "," + json::quote("exit_code") + ":" + json::integer(outcome.exit_code);
     out += "," + json::quote("status") + ":" + status_bits_json();
@@ -852,7 +863,8 @@ struct ControlFacts {
 //   log / outputs / traceback）—— 它们在这条路上是"没有"，而且这条线程**取不到**它们，所以
 //   「不许是上一次的旧值」是结构上成立的，不是靠纪律守出来的。
 //
-//   ok 在这一族里就是**判定**：0 = judged yes，其余（1 判定否 / 2 被拒）都是 false。
+//   ok 那一格不由这里解释：它由两封信封共用的那一个判定给出（见 outcome_judged_yes），这一族
+//   因此没有第二种读法。
 std::string control_response_json(const PortOutcome& outcome, long long duration_ms, const PortQueue& queue,
                                   const ControlFacts& facts, int port)
 {
@@ -860,8 +872,7 @@ std::string control_response_json(const PortOutcome& outcome, long long duration
     out += json::quote("protocol") + ":" + json::quote(control_port_protocol());
     out += "," + json::quote("op") + ":" + json::quote(outcome.op);
     out += "," + json::quote("context") + ":" + json::quote(outcome.context);
-    out += "," + json::quote("ok") + ":" +
-           std::string(outcome.exit_code == 0 && !outcome.refused ? "true" : "false");
+    out += "," + json::quote("ok") + ":" + ok_json(outcome);
     out += "," + json::quote("refused") + ":" + std::string(outcome.refused ? "true" : "false");
     out += "," + json::quote("exit_code") + ":" + json::integer(outcome.exit_code);
     out += "," + json::quote("status") + ":" + status_bits_json();
