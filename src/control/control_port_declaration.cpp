@@ -201,10 +201,11 @@ const std::vector<ControlPortField>& control_port_control_block_fields()
 
 // ============================ 协议号与那几个常量 ============================
 
-//   协议版本：线路那三条契约（一连接一请求、回完即关、只绑回环）都变了才该动它。这里动它是因为
-//   "忙"的**语义**变了（旧版是具名拒绝且不排队，这一版是排队）—— 旧版本的意思不许被悄悄改写，
-//   所以同一条线上跑的是两个名字不同的协议。
-const char* control_port_protocol() { return "mmdm.control/2"; }
+//   协议版本：这个号是这条线**读法**的名字。一个格子的意思变了就必须换号：旧号的意思不许被悄悄
+//   改写，同一个名字因此永远只有一种读法，读旧号的人与读新号的人各读到自己那一份。这一版的读法是
+//   响应里 ok 那一格 = 「这条请求自己判定的答案是『是』」—— 它跑完了（退出码 0）而且没被拒，两封信封
+//   对同一个结局报的都是这一个答案。
+const char* control_port_protocol() { return "mmdm.control/3"; }
 const char* control_port_preference_file_name() { return "control-port"; }
 const char* control_port_published_file_name() { return "control-port.json"; }
 const char* control_port_loopback_address() { return "127.0.0.1"; }
