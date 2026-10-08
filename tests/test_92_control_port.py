@@ -19,6 +19,8 @@
 * 请求里出现**不认识的字段**被**点名**拒绝（拼错的名字不许被静默忽略）。
 * 只绑回环：报出来的绑定地址是 127.0.0.1，而且从本机的**非回环**地址连不上。
 * 闲时不吃主线程：两条请求之间，窗口那几格读数**仍然在推进**（窗口线程取件流水的计数）。
+* **票 01 的客户端形状（裸 socket 那一半）**：仓里这套共用同一形状的客户端**不半关** —— 请求的结束
+  靠它结尾那个 NUL 字节。判据是一台**只收不答**的假服务端在写出答案之前看不到 EOF（不起窗口）。
 * **忙 = 排队**：窗口线程被一条长请求占住时，或者说模态对话框挡着时，端口**不跟着静止** ——
   新连接照样被接受、请求照样被读完、在队伍里看得见（证据是端口线程**自己的**计数，见响应里
   queue 那一格），排队的请求在窗口线程空出来之后按到达顺序跑。这一条是既有那条「忙 = 具名拒绝
@@ -334,6 +336,30 @@ def port_line_fields(line):
     return out
 
 
+def exchange(port, payload, read_timeout=180, half_close=False):
+    """仓里那**一个**裸 socket 客户端的形状：连上、发"请求 + NUL"、**不半关**、读到 EOF。-> bytes
+
+    票 01 / ADR-0034：请求的结束就是那个 NUL 字节。半关（shutdown(SHUT_WR)）只是端口接受的**另一种**
+    结束方式，它会把这条等待答案的连接送进"半关 + 空闲"那个状态 —— 而这台机器/这套环境会在 120.0 s
+    把它拆掉，长活的答案就丢在那里（端口自己照跑到底、照记 delivered）。所以默认**不半关**。
+    half_close 这条开关留着，只给那条专门判"半关也算说完话"的用例（ask_halves(half_close=True)）。
+    """
+    sock = socket.create_connection(("127.0.0.1", port), timeout=read_timeout)
+    try:
+        sock.sendall(payload + b"\x00")
+        if half_close:
+            sock.shutdown(socket.SHUT_WR)
+        chunks = []
+        while True:
+            chunk = sock.recv(65536)
+            if not chunk:
+                break
+            chunks.append(chunk)
+    finally:
+        sock.close()
+    return b"".join(chunks)
+
+
 class Port(object):
     """驱动一个跑着的 mmdm_gui 窗口，它的控制端口就是被驱动的那一面。
 
@@ -413,22 +439,12 @@ class Port(object):
         payload = json.dumps(request).encode("utf-8")
         return self.ask_raw(payload, read_timeout=read_timeout)
 
-    def ask_raw(self, payload, read_timeout=180, half_close=True):
-        """发任意字节（NUL 结尾），收回**全部**字节（响应也以 NUL 结尾）。-> bytes"""
-        sock = socket.create_connection(("127.0.0.1", self.port), timeout=read_timeout)
-        try:
-            sock.sendall(payload + b"\x00")
-            if half_close:
-                sock.shutdown(socket.SHUT_WR)
-            chunks = []
-            while True:
-                chunk = sock.recv(65536)
-                if not chunk:
-                    break
-                chunks.append(chunk)
-        finally:
-            sock.close()
-        return b"".join(chunks)
+    def ask_raw(self, payload, read_timeout=180, half_close=False):
+        """发任意字节（NUL 结尾），收回**全部**字节（响应也以 NUL 结尾）。-> bytes
+
+        形状只有一处实现（见 exchange）：默认**不半关**（票 01）。
+        """
+        return exchange(self.port, payload, read_timeout=read_timeout, half_close=half_close)
 
     def ask_json(self, request, read_timeout=180):
         body = self.ask_raw(json.dumps(request).encode("utf-8"), read_timeout=read_timeout)
@@ -443,7 +459,7 @@ class Port(object):
         try:
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 2048)
             sock.sendall(json.dumps(request).encode("utf-8") + b"\x00")
-            sock.shutdown(socket.SHUT_WR)
+            #   不半关（票 01）：请求的结束靠那个 NUL，答案回完之后由端口关连接。
             chunks = []
             while True:
                 piece = sock.recv(chunk)
@@ -584,6 +600,139 @@ def run_cli(*argv):
 
 def setUpModule():
     _makedirs(TMP)
+
+
+# ============================ 票 01：客户端的形状（不半关） ============================
+
+
+class LateAnsweringPort(object):
+    """一台**只收不答（直到判据看够了）**的假服务端：判"客户端在答案之前有没有把 EOF 送过来"。
+
+    形状：accept 一条连接，**读到那个 NUL 字节为止**（与端口那一侧的协议一致），然后先观察一小段，
+    再把一条最小的答案写出去。观测窗口里客户端如果送来 EOF（recv 返回空），那说明它在等答案之前先
+    半关了 —— 那种形状会把这条连接送进"半关 + 空闲"那个会被环境按 120.0 s 拆掉的状态，答案于是丢在
+    传输里（ADR-0034）。这一条**不起窗口**：它判的是客户端的形状，不是端口的行为。
+    """
+
+    #: 写答案之前观察多久（半关的客户端在这个窗口里就会把 EOF 送到）。
+    OBSERVE_SECONDS = 1.0
+
+    def __init__(self):
+        self.sock = socket.socket()
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(4)
+        self.port = self.sock.getsockname()[1]
+        self.received = b""
+        self.request_complete = threading.Event()
+        self.observed = threading.Event()
+        self.eof_before_the_answer = None
+        self._thread = threading.Thread(target=self._serve, daemon=True)
+        self._thread.start()
+
+    def close(self):
+        try:
+            self.sock.close()
+        except OSError:
+            pass
+        self._thread.join(timeout=5)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc):
+        self.close()
+        return False
+
+    def _serve(self):
+        conn = None
+        try:
+            self.sock.settimeout(60)
+            conn, _peer = self.sock.accept()
+            conn.settimeout(60)
+            while b"\x00" not in self.received:      # 请求的结束就是那个 NUL，不靠对端半关
+                chunk = conn.recv(65536)
+                if not chunk:
+                    break
+                self.received += chunk
+            self.request_complete.set()
+            #   答之前那一次观察：**一次**读，等满那个窗口。读超时 = 对端在等答案（正确形状）；
+            #   读到空串 = 它在答案写出来之前就把 EOF 送来了。
+            self.eof_before_the_answer = False
+            conn.settimeout(self.OBSERVE_SECONDS)
+            try:
+                chunk = conn.recv(65536)
+            except socket.timeout:
+                chunk = None
+            if chunk == b"":
+                self.eof_before_the_answer = True
+            elif chunk:
+                self.received += chunk
+            self.observed.set()
+            answer = {"protocol": PROTOCOL, "op": "status", "ok": True, "exit_code": 0,
+                      "text": "the answer this port writes late"}
+            conn.sendall(json.dumps(answer).encode("utf-8") + b"\x00")
+        except OSError:
+            self.request_complete.set()
+            self.observed.set()
+        finally:
+            if conn is not None:
+                try:
+                    conn.close()
+                except OSError:
+                    pass
+
+
+class TheClientKeepsTheConnectionOpenUntilTheAnswerTest(unittest.TestCase):
+    # 票 01（裸 socket 那一半）/ ADR-0034：一次请求 = 连上、发"请求 + NUL"、**不半关**、读到 EOF。
+    #
+    # 判据的形状是行为：一台只收不答的假服务端在写出答案**之前**看不到 EOF。今天（半关）会红；
+    # 改完（只以 NUL 结尾）就是绿。它不起窗口，所以进快档。
+
+    def observe(self, ask):
+        """跑一次客户端（后台线程），返回 (写答案之前看到 EOF 了吗, 客户端收回来的字节)。"""
+        with LateAnsweringPort() as server:
+            got = {}
+
+            def body():
+                got["body"] = ask(server.port)
+
+            thread = threading.Thread(target=body, daemon=True)
+            thread.start()
+            complete = server.request_complete.wait(30)
+            observed = server.observed.wait(30)
+            eof = server.eof_before_the_answer
+            thread.join(timeout=30)
+        if not complete or not observed:
+            self.fail("the fake server never read a whole request (%r) or never reached its observation "
+                      "window (%r): nothing exercised this criterion" % (complete, observed))
+        return eof, got.get("body")
+
+    @staticmethod
+    def ask_the_way_this_family_does(port):
+        """**这一族共用的那一个**客户端（Port.ask_raw 的实现），不跑 __init__（这一条不起窗口）。"""
+        probe = Port.__new__(Port)
+        probe.port = port
+        return probe.ask_raw(b'{"op": "status"}')
+
+    def test_the_shared_client_shape_does_not_half_close(self):
+        eof, body = self.observe(self.ask_the_way_this_family_does)
+        self.assertIsNotNone(body, "the client never got an answer back from the fake server")
+        self.assertEqual(json.loads(body.rstrip(b"\x00").decode("utf-8"))["op"], "status",
+                         "what came back is not the answer to the request: %r" % body[-120:])
+        self.assertFalse(eof,
+                         "the client sent EOF (it half-closed) **before** the answer was written: that is "
+                         "the shape that puts a waiting connection into the state this environment drops "
+                         "after two minutes, and the answer is lost there (ADR-0034). A request ends at its "
+                         "NUL byte, not at shutdown(SHUT_WR).")
+
+    def test_a_client_that_half_closes_is_red(self):
+        #   反证（同一条判据的负控）：只把那一次 shutdown 加回来 —— 同一个假服务端在写答案之前就看得到
+        #   EOF，所以上面那条判据判的正是那一次系统调用，不是别的什么。
+        eof, body = self.observe(lambda port: exchange(port, b'{"op": "status"}', half_close=True))
+        self.assertIsNotNone(body, "the half-closing client never got an answer either")
+        self.assertTrue(eof, "a client that half-closes is still judged as not having sent EOF => this "
+                             "criterion spins on nothing")
 
 
 # ============================ 一条连接、一个请求、一条响应 ============================
