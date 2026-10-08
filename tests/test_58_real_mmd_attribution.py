@@ -237,22 +237,15 @@ class IngestCensusTest(unittest.TestCase):
               % (len(rows), len(BONES_ALL), FRAMES[0], FRAMES[1], oc.provenance_schema(provenance),
                  ", ".join(sorted(names))))
 
-    def test_zero_edit_against_the_collected_site_when_present(self):
-        site = os.path.join(ROOT, ".dsh", "ground", "collect", SAMPLE, "out")
-        if not os.path.isdir(site):
-            print("[INFO] the collection site is not on this machine (%s) => only the chain inside the repository is checked (that is exactly the dependency the ingest is there to remove)" % site)
-            return
-        for name, digest in (("oracle.jsonl", ORACLE_JSONL_SHA256),
-                             ("provenance.json", PROVENANCE_SHA256)):
-            with open(os.path.join(site, name), "rb") as handle:
-                raw = handle.read()
-            with open(os.path.join(DIR, name), "rb") as handle:
-                ingested = handle.read()
-            self.assertEqual(raw, ingested, "%s: the ingested copy and the collection site are not byte for byte the same" % name)
-            self.assertEqual(hashing.sha256_bytes(raw), digest, name)
+    def test_the_ingested_provenance_carries_no_ingest_block(self):
+        # 采集现场（.dsh/ground/collect/<样本>/out）入库后就清掉了：这条原来先比「仓库那份 == 现场那份」，
+        # 而材料**就是**现场那份拷贝 —— 现场不存在了，那种比对在任何机器上都再也比不出东西（原来「不在本机就
+        # 打印一行返回」是最坏的那种绿）。留下仓库里那一半，它仍有牙：零改动入库的语义面就是
+        # 「provenance 里没有 ingest 块」。逐字节那一半由同模块
+        # test_the_ingested_bytes_are_pinned_and_the_shape_is_v2 的两处 sha256 判着（牙齿没松）。
         provenance = oc.load_json(os.path.join(DIR, "provenance.json"))
         self.assertNotIn("ingest", provenance, "the ingest changed nothing => there must be no ingest block")
-        print("[INFO] the collection site is present: oracle.jsonl / provenance.json are byte for byte the same; the provenance has no ingest block")
+        print("[t58] %s: the ingested provenance carries no ingest block (the zero-edit ingest)" % SAMPLE)
 
 
 class AttributionWitnessTest(unittest.TestCase):

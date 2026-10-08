@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""`.dsh/<子路径>` 定位的**唯一**实现 —— 五类第三方资源（tda / vendor / qt / ground / lamb）的寻址顺序只写在这里。
+"""`.dsh/<子路径>` 定位的**唯一**实现 —— 六类第三方资源（tda / vendor / qt / ground / lamb / embed）的寻址顺序只写在这里。
 
 ## 这是什么
 
-第三方资源**不能入库**（模型/动作的分发条件 / 体积 / 许可），只能放在 `.dsh/` 下（各机器一份）。五类消费者各要一份：
+第三方资源**不能入库**（模型/动作的分发条件 / 体积 / 许可），只能放在 `.dsh/` 下（各机器一份）。六类消费者各要一份：
 
   | 子路径 | 谁在要 | 缺了怎么办 |
   |---|---|---|
@@ -12,7 +12,7 @@
   | `.dsh/lamb/lamb-long.vmd` | 需要标准动作的用例（`tests/ground_truth.py` 的 `require_lamb`） | **红** + 下载入口与密码指引（**不许** skip） |
   | `.dsh/vendor/**` | `tools/vendor_refs.py` 的契约表（三个 vendor 校验脚本 + saba harness） | **响亮 skip** + 取回命令 |
   | `.dsh/qt/<版本>/<arch>` | GUI 目标（`tools/verify_qt.py` / `MMDM_QT_ROOT`） | **响亮 skip** + `mise run fetch_qt` |
-  | `.dsh/ground/**` | 采集现场（缓冲，入库后清掉）。**没有定位器消费者**：`tests/test_02_dsh_root.py` 拿它当示例子路径判候选顺序，`tests/test_58_real_mmd_attribution.py` 的那一条直连 `.dsh/ground/collect/<样本>/out` | 无所谓（没有契约判它红 / skip） |
+  | `.dsh/ground/**` | 采集现场（缓冲，入库后清掉）。**没有定位器消费者**：`tests/test_02_dsh_root.py` 拿它当示例子路径判候选顺序 | 无所谓（没有契约判它红 / skip） |
   | `.dsh/embed/**` | 便携打包要的官方 embeddable CPython 归档（`tools/python_embed.py`） | **响亮 skip** + `mise run fetch_python_embed` |
 
 （票 50 加的 lamb 那一行就在上面；它与 tda 同档 —— **缺 ⇒ 红**。）
@@ -71,7 +71,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 #: 它不是"资源在哪"的答案，答案由候选顺序决定。
 REPO_ROOT = os.path.dirname(HERE)
 
-#: `.dsh/` 下的五类资源（子路径的第一段）。
+#: `.dsh/` 下的六类资源（子路径的第一段）。
 SUB_TDA = "tda"
 SUB_VENDOR = "vendor"
 SUB_QT = "qt"

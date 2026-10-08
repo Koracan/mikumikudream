@@ -8,7 +8,7 @@
 |---|---|---|---|
 | (a) 一次性 | `.dsh/wt/**`、`.dsh/spike/**`、`.dsh/*.log`、主树 `build/**` | 不可以 | 无所谓 |
 | (b) 第三方、不能入库 | `.dsh/tda/**`、`.dsh/lamb/**`、`.dsh/embed/**`、`.dsh/qt/**`、`.dsh/vendor/**` | 可以（唯一允许的外部依赖） | 见 §0.1 |
-| (c) 入库前的缓冲 | `.dsh/ground/**`（`collect*/`、`oracle/`、第三方真值） | 不可以（缓冲只能被消费） | 无所谓（没有契约判它；`tests/test_58_real_mmd_attribution.py` 现场那条不在时打印一行返回） |
+| (c) 入库前的缓冲 | `.dsh/ground/**`（`collect*/`、`oracle/`、第三方真值） | 不可以（缓冲只能被消费） | 无所谓（没有契约判它；树里也没有一条判据读它） |
 
 ## 0.1 (b) 缺失时：按「这份东西干什么用」分两条
 
@@ -38,5 +38,5 @@
 ## 2. 例外
 
 - 主树 `build/**` 属 (a)，但陈旧守卫依赖主树 `build/*.exe`（守卫的职责正是发现它旧了）。
-- (c) 现在没有契约消费者：`tests/test_58_real_mmd_attribution.py` 现场那条不在时打印一行返回（它要的真值不可入库）。
+- (c) 现在没有契约消费者，树里也没有一条判据读它：`tests/test_58_real_mmd_attribution.py` 那条现场比对已随现场一起删掉（它要的真值不可入库）。
 - `.dsh/` 里现在有什么：看盘（`ls .dsh`）；取回命令与 pin 见 `docs/build/vendor-refs.md`。
