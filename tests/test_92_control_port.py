@@ -89,8 +89,9 @@ PORT_LINE = re.compile(r"^\[PORT\] (?P<fields>.*)$")
 PREFERENCE_FILE = "control-port"
 PUBLISHED_FILE = "control-port.json"
 #: 这一族线上跑的协议版本（协议里那个名字；一个格子的意思变了 ⇒ 版本跟着变，旧版本的意思不许被
-#: 改写：这一版把 ok 重锚成「这条请求自己判定的是不是『是』」，两封信封同一个答案）。
-PROTOCOL = "mmdm.control/3"
+#: 改写）。/3 那一版把 ok 重锚成「这条请求自己判定的是不是『是』」（两封信封同一个答案）；/4 动的是
+#: status 进控制类 —— 同一个 op 名底下那一封从"带会话读数的普通答案"变成"控制类那一封"。
+PROTOCOL = "mmdm.control/4"
 #: 注入：让「模态挡着」这个局面能被**无头**驱动（产品里那一个 $MMDM_CONTROL_PORT_MODAL）。
 #: 值是那个注入出来的模态对话框自己关掉之前挂多久（毫秒）—— 无头下没有用户去按它。
 MODAL_INJECTION = "MMDM_CONTROL_PORT_MODAL"
@@ -115,9 +116,13 @@ QUEUE_FIELDS = ("polls", "accepted", "received", "queued", "started", "answers",
 #: 「窗口线程真的跑过东西」才有的那几格。它们在这条路上必须是"没有"，不是上一次的旧值。
 CONTROL_ABSENT_FIELDS = ("state", "window", "log", "outputs", "traceback")
 #: 控制类回答**多出来**的那一块（声明表 control_port_control_block_fields）。
-CONTROL_BLOCK_FIELDS = ("killed", "cleared")
+CONTROL_BLOCK_FIELDS = ("killed", "cleared", "running")
 #: control.killed 那一格里的那几格：哪条请求、谁的、跑了多久。
 KILLED_FIELDS = ("op", "connection", "peer", "running_ms")
+#: control.running 那几格：与 control.killed **同形**（读的是同一处事实的那一条），所以名字也是同一组。
+RUNNING_FIELDS = KILLED_FIELDS
+#: 控制类那一封的字段集合：声明表那几格 − 那几格会话读数 + 那一块 control。status 与 kill 都答这一封。
+CONTROL_ANSWER_FIELDS = tuple(sorted((set(RESPONSE_FIELDS) - set(CONTROL_ABSENT_FIELDS)) | {"control"}))
 #: 状态位（为「延迟完成」留位：这一版每个答案都在它那条请求跑完之后才发出去）。去掉任何一格，
 #: 那条长任务判据就会红。
 STATUS_FIELDS = ("state", "complete", "deferred")
@@ -171,12 +176,49 @@ def queueing_problems(response, want_modal, min_wait_ms, min_waited_polls=0):
     return problems
 
 
+def named_request_problems(value, what):
+    """一格「点名一条请求」的读数：**null**（没有），或者同形的四格（哪条请求、谁的、跑了多久）。
+
+    只有这两个形状 —— 多一格、少一格、换成一个数都点名。control.killed 与 control.running 走同一处。
+    """
+    if value is None:
+        return []
+    if not isinstance(value, dict):
+        return ["%s is neither null nor an object: %r" % (what, value)]
+    return set_problems(KILLED_FIELDS, sorted(value.keys()), "a field of %s" % what)
+
+
+def running_problems(response, min_running_ms=1):
+    """「此刻在跑的是哪一条」那一格（control.running）：四格齐全，而且说得清哪条请求 / 谁的 / 跑了多久。
+
+    它读的是与 kill 那一格**同一处**事实（窗口线程取件时写的），所以这不是第二份记账；null 的意思是
+    「没有在跑」（这一条判据用在有活在跑的时刻，所以 null 在这里是红的）。
+    """
+    problems = []
+    running = (response.get("control") or {}).get("running")
+    if not isinstance(running, dict):
+        return ["control.running does not name the request that is running now: %r (null is 'none is "
+                "running' - something is running here)" % (running,)]
+    problems += set_problems(RUNNING_FIELDS, sorted(running.keys()), "a field of control.running")
+    if not str(running.get("op") or "").strip():
+        problems.append("control.running names no request ('which request is running'): %r" % (running,))
+    if int(running.get("connection") or 0) <= 0:
+        problems.append("control.running names no connection (whose request it is): %r" % (running,))
+    if not str(running.get("peer") or "").strip():
+        problems.append("control.running names no peer for it: %r" % (running,))
+    if int(running.get("running_ms") or -1) < min_running_ms:
+        problems.append("control.running does not say how long it had been running (%r ms, expected at "
+                        "least %d)" % (running.get("running_ms"), min_running_ms))
+    return problems
+
+
 def control_class_problems(response):
     """一条**控制类**回答：一格会话读数都不带，而且那一块自证的字据形状对。
 
     「没有」是判出来的东西：那几格**不在**响应里。带上一次回答里的 state / window（那正是"旧值"
     那一种失败）在这里必然红 —— 这正是这一族存在的理由：窗口线程被卡住时这条回答由端口线程组装，
-    它根本取不到那些读数。
+    它根本取不到那些读数。control 那一块里那两格「点名一条请求」的读数（kill 杀掉了谁 / 此刻在跑的
+    是哪条）各自只许是 null 或那四格。
     """
     problems = []
     for field in CONTROL_ABSENT_FIELDS:
@@ -190,19 +232,16 @@ def control_class_problems(response):
                         "readings): %r" % (block,))
         return problems
     problems += set_problems(CONTROL_BLOCK_FIELDS, sorted(block.keys()), "a field of the control block")
-    killed = block.get("killed")
-    if killed is not None and not isinstance(killed, dict):
-        problems.append("control.killed is neither null nor an object: %r" % (killed,))
-    elif isinstance(killed, dict):
-        problems += set_problems(KILLED_FIELDS, sorted(killed.keys()), "a field of control.killed")
+    problems += named_request_problems(block.get("killed"), "control.killed")
+    problems += named_request_problems(block.get("running"), "control.running")
     return problems
 
 
 def bypass_problems(response):
-    """「kill **绕过队列**」：它由端口线程当场答（等的那两格是 0），不是排进队伍里等到的。
+    """「这条控制类回答**绕过队列**」：它由端口线程当场答（等的那两格是 0），不是排进队伍里等到的。
 
-    把它排进队列 = 排在被它要杀的那条活后面 = 等于没做，所以那两格必须都是 0；而"端口线程自己答过
-    控制类请求"这件事必须看得见（queue.control_answers）。
+    排进队列 = 排在那条占着窗口线程的活后面 = 等于答不出来，所以那两格必须都是 0；而"端口线程自己
+    答过控制类请求"这件事必须看得见（queue.control_answers）。
     """
     problems = []
     queue = response.get("queue") or {}
@@ -210,9 +249,9 @@ def bypass_problems(response):
         problems.append("queue.control_answers=%r: the wire thread did not answer a control-class request "
                         "itself" % queue.get("control_answers"))
     if int(queue.get("waited_polls", -1)) != 0:
-        problems.append("queue.waited_polls=%r: this one waited for the window's thread - a kill queued "
-                        "behind the very thing it has to kill is the same as not doing it"
-                        % queue.get("waited_polls"))
+        problems.append("queue.waited_polls=%r: this one waited for the window's thread - a control-class "
+                        "request queued behind the very thing it has to answer through is the same as not "
+                        "being answerable" % queue.get("waited_polls"))
     if int(queue.get("waited_ms", -1)) != 0:
         problems.append("queue.waited_ms=%r: same (it never entered the queue)" % queue.get("waited_ms"))
     return problems
@@ -557,6 +596,9 @@ class TheClientGetsAResponseTest(unittest.TestCase):
     def setUpClass(cls):
         cls.port = Port(label="basic")
         cls.response = cls.port.ask_json({"op": "status"})
+        #   普通那一封的样本：一条**窗口线程答的**读数请求（status 现在答的是控制类那一封，它不带
+        #   会话读数，所以"声明表那几格"这条要在一条普通答案上判）。
+        cls.widgets = cls.port.ask_json({"op": WIDGET_OP})
 
     @classmethod
     def tearDownClass(cls):
@@ -580,7 +622,13 @@ class TheClientGetsAResponseTest(unittest.TestCase):
                         % self.response.get("refusal"))
 
     def test_the_declared_response_fields_are_exactly_the_fields_that_came_back(self):
-        problems = set_problems(RESPONSE_FIELDS, sorted(self.response.keys()), "a field of the response")
+        #   status 答的是控制类那一封：字段 == 声明表 − 会话读数 + control（集合，不判顺序）。
+        problems = set_problems(CONTROL_ANSWER_FIELDS, sorted(self.response.keys()),
+                                "a field of a status answer (a control-class answer)")
+        self.assertEqual(problems, [], "%s" % problems)
+        #   普通那一封逐格等于声明表：样本是一条窗口线程答的读数请求（它按需多带一块 widgets）。
+        problems = set_problems(sorted(set(RESPONSE_FIELDS) | {WIDGET_OP}), sorted(self.widgets.keys()),
+                                "a field of an ordinary answer (widgets)")
         self.assertEqual(problems, [], "%s" % problems)
 
     def test_all_three_reporting_places_name_the_same_port(self):
@@ -589,7 +637,9 @@ class TheClientGetsAResponseTest(unittest.TestCase):
         published = self.port.port_file
         self.assertIsNotNone(published, "there is no %s in the portable data directory (reporting place three): %s"
                              % (PUBLISHED_FILE, os.listdir(os.path.join(self.port.data, "config"))))
-        statusbar = self.response["window"]["statusbar_port"]
+        #   状态栏那一格是**窗口线程**的活读数，所以它只在一条窗口线程答的答案里（status 不带会话读数，
+        #   它连 window 那一块都没有）。
+        statusbar = self.widgets["window"]["statusbar_port"]
         wanted = str(line["port"])
         self.assertEqual(str(published["port"]), wanted,
                          "the number in the port file %r is not the same as the one on the stdout line %r"
@@ -633,8 +683,8 @@ class TheClientGetsAResponseTest(unittest.TestCase):
         #   反证：把声明表里的某一格从响应里去掉之后，双向判定必须点名它。
         victim = "duration_ms"
         trimmed = {key: value for key, value in self.response.items() if key != victim}
-        problems = set_problems(RESPONSE_FIELDS, sorted(trimmed.keys()),
-                                "the fields of the response (after dropping %r)" % victim)
+        problems = set_problems(CONTROL_ANSWER_FIELDS, sorted(trimmed.keys()),
+                                "the fields of a status answer (after dropping %r)" % victim)
         self.assertTrue(problems, "after dropping one field the two-way verdict is still green => it spins on nothing")
         self.assertIn(victim, " ".join(problems))
 
@@ -896,7 +946,9 @@ class ThePortsInvokeEditLandsOnTheOneUndoStackTest(unittest.TestCase):
         cls.before_bones = cls.bones_bytes("before")
         #   ① 反方向：一个**不**改编辑数据的算子，它跑过之后撤销栈上一格都不许有。
         cls.read_only = cls.port.ask_json(cls.read_only_request())
-        cls.after_read_only = cls.port.ask_json({"op": "status"})
+        #   会话读数改从一条**普通的**（窗口线程答的）请求读：status 现在是控制类，它一格会话读数
+        #   都不带。
+        cls.after_read_only = cls.port.ask_json({"op": WIDGET_OP})
         cls.undo_with_nothing_to_undo = cls.undo_and_state()
         #   ② 改编辑数据的那一个：一条请求 = 一步撤销，而且这一步看得见。
         cls.edit = cls.port.ask_json(cls.edit_request())
@@ -908,7 +960,7 @@ class ThePortsInvokeEditLandsOnTheOneUndoStackTest(unittest.TestCase):
         cls.after_undo_bones = cls.bones_bytes("after-undo")
         #   ④ 反方向（第二趟）：栈里还留着一格（游标 0）时再跑一个不写编辑数据的算子 ⇒ 深度不动。
         cls.read_only_again = cls.port.ask_json(cls.read_only_request())
-        cls.after_read_only_again = cls.port.ask_json({"op": "status"})
+        cls.after_read_only_again = cls.port.ask_json({"op": WIDGET_OP})
 
     @classmethod
     def tearDownClass(cls):
@@ -1367,7 +1419,8 @@ class TheRefusalsDidNothingTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.port = Port(label="refusal")
-        cls.before = cls.port.ask_json({"op": "status"})
+        #   会话读数只住在窗口线程答的那些答案里（status 是控制类，不带它们）。
+        cls.before = cls.port.ask_json({"op": WIDGET_OP})
         cls.product = os.path.join(cls.port.data, "must-not-appear.vmd")
         base = {"model": MODEL, "motion": MOTION, "bone": BONE, "frame": "7",
                 "translation": "1,2,3", "rotation": "0,0,0,1", "output": cls.product}
@@ -1381,7 +1434,7 @@ class TheRefusalsDidNothingTest(unittest.TestCase):
                                            "params": bad_param})
         cls.out_of_range = cls.port.ask_json({"op": "run_operator", "operator": "version",
                                               "context": "sideways"})
-        cls.after = cls.port.ask_json({"op": "status"})
+        cls.after = cls.port.ask_json({"op": WIDGET_OP})
 
     @classmethod
     def tearDownClass(cls):
@@ -1542,9 +1595,11 @@ class TheIdleWindowStillAdvancesTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.port = Port(label="idle")
-        cls.first = cls.port.ask_json({"op": "status"})
+        #   那几格是**窗口线程**的活读数，所以两条样本都是窗口线程答的普通请求（status 是控制类，
+        #   它的答案里根本没有 window 那一块）。
+        cls.first = cls.port.ask_json({"op": WIDGET_OP})
         time.sleep(0.6)
-        cls.second = cls.port.ask_json({"op": "status"})
+        cls.second = cls.port.ask_json({"op": WIDGET_OP})
 
     @classmethod
     def tearDownClass(cls):
@@ -1708,7 +1763,8 @@ class TheBusyWindowDoesNotFreezeThePortTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.port = Port(label="busy-port")
-        cls.idle = cls.port.ask_json({"op": "status"})
+        #   基线：一条窗口线程答的普通请求（它同时带着端口线程那一格计数与窗口自己的 tick 计数）。
+        cls.idle = cls.port.ask_json({"op": WIDGET_OP})
 
         # ---- ① 一条睡着的脚本占住窗口线程，第二条连接在这期间进来 ----
         answers = {}
@@ -1873,7 +1929,10 @@ class TheControlClassCarriesNoSessionReadingsTest(unittest.TestCase):
         cls.takes_nothing = cls.port.ask_json({"op": "kill", "script": "1 + 1"})
         # 表外的字段 ⇒ 同样是具名拒绝。
         cls.unknown_field = cls.port.ask_json({"op": "kill", "definitely_not_a_field": 1})
-        cls.after = cls.port.ask_json({"op": "status"})
+        #   status 也进了这一类（票 04）：它由端口线程答，所以它那一封同样一格会话读数都不带。
+        cls.status = cls.port.ask_json({"op": "status"})
+        #   普通那一封（带会话读数与活控件读数的）从一条窗口线程答的读数请求里读。
+        cls.after = cls.port.ask_json({"op": WIDGET_OP})
 
     @classmethod
     def tearDownClass(cls):
@@ -1889,18 +1948,43 @@ class TheControlClassCarriesNoSessionReadingsTest(unittest.TestCase):
 
     def test_the_control_class_answer_carries_no_session_reading(self):
         for name, response in (("nothing was running", self.nothing),
-                               ("the request was refused", self.takes_nothing)):
+                               ("the request was refused", self.takes_nothing),
+                               ("a status request", self.status)):
             with self.subTest(case=name):
                 problems = control_class_problems(response)
                 self.assertEqual(problems, [], "%s" % problems)
 
     def test_its_field_set_is_the_declared_response_minus_the_readings(self):
         # 集合是**声明**出来的：响应的字段 == 声明表那几格 − 那几格会话读数 + 那一块 control。
-        # 少一格、多一格都点名。
-        expected = sorted((set(RESPONSE_FIELDS) - set(CONTROL_ABSENT_FIELDS)) | {"control"})
-        problems = set_problems(expected, sorted(self.nothing.keys()),
-                                "a field of a control-class answer")
-        self.assertEqual(problems, [], "%s" % problems)
+        # 少一格、多一格都点名。这一类里的两条（kill 与 status）答的是同一封信封。
+        for name, response in (("a kill answer", self.nothing), ("a status answer", self.status)):
+            with self.subTest(case=name):
+                problems = set_problems(CONTROL_ANSWER_FIELDS, sorted(response.keys()),
+                                        "a field of a control-class answer")
+                self.assertEqual(problems, [], "%s" % problems)
+
+    def test_a_named_request_cell_that_is_not_one_of_the_two_shapes_is_red(self):
+        # 反证：control 里那两格「点名一条请求」的读数（killed / running）只能两形状之一 —— null，
+        # 或者 op / connection / peer / running_ms。多一格、少一格、换成一个数都必须点名。
+        long = {"op": "run_script", "connection": 1, "peer": "127.0.0.1:1", "running_ms": 5}
+        short = {"op": "run_script", "connection": 1, "peer": "127.0.0.1:1"}
+        shapes = (dict(long, extra_cell=1), short, 7)
+        for field in ("killed", "running"):
+            for shape in shapes:
+                with self.subTest(field=field, shape=shape):
+                    broken = dict(self.nothing)
+                    broken["control"] = dict(self.nothing["control"], **{field: shape})
+                    problems = control_class_problems(broken)
+                    self.assertTrue(problems, "control.%s=%r is still green => that shape has to be judged"
+                                    % (field, shape))
+                    self.assertIn(field, " ".join(problems))
+        # 控制组：null 与那四格两形状都是绿（红的是第三个形状，不是这两格本身）。
+        for field in ("killed", "running"):
+            for shape in (None, long):
+                with self.subTest(field=field, shape=shape):
+                    good = dict(self.nothing)
+                    good["control"] = dict(self.nothing["control"], **{field: shape})
+                    self.assertEqual(control_class_problems(good), [])
 
     def test_a_stale_reading_in_a_control_class_answer_is_red(self):
         # 反证：把上一次那条普通回答里的 state / window 贴进 kill 的回答里（"旧值"那一种失败）
@@ -1917,8 +2001,8 @@ class TheControlClassCarriesNoSessionReadingsTest(unittest.TestCase):
     def test_a_control_answer_without_its_control_block_is_red(self):
         # 反证：把那一块自证的字据拿掉 ⇒ 集合那条必须红。
         stripped = {key: value for key, value in self.nothing.items() if key != "control"}
-        expected = sorted((set(RESPONSE_FIELDS) - set(CONTROL_ABSENT_FIELDS)) | {"control"})
-        problems = set_problems(expected, sorted(stripped.keys()), "a field of a control-class answer")
+        problems = set_problems(CONTROL_ANSWER_FIELDS, sorted(stripped.keys()),
+                                "a field of a control-class answer")
         self.assertTrue(problems, "after dropping the control block the two-way verdict is still green => "
                                   "it spins on nothing")
         self.assertIn("control", " ".join(problems))
@@ -1987,6 +2071,10 @@ class TheKillRunsWhileTheWindowThreadIsWedgedTest(unittest.TestCase):
     # （不等那段循环结束），杀掉正在跑的那一条、清空队列（每条各回一句具名拒绝：什么都没做），并且
     # **点名**它杀掉了什么（哪条请求、谁的、跑了多久）。
     #
+    # 同一个局面里还判**票 04 那一格**：一条 status 也由端口线程当场答出（同一个 5 s 口径），答案里
+    # 没有会话读数，而它的 control.running **点名**了此刻在跑的那一条（与 kill 那一格同形、同一处
+    # 事实）。反证：把那一行改回非控制类 ⇒ 它得等那段死循环，这一条必须红。
+    #
     # 这一段是**真的**把窗口卡住：那一段脚本先写一个标记文件再死循环，判据等标记出现（标记出现就说
     # 明窗口线程已经在里面了）才发 kill。杀完之后窗口必须**又响应**。
 
@@ -1995,11 +2083,15 @@ class TheKillRunsWhileTheWindowThreadIsWedgedTest(unittest.TestCase):
     #: 那两条排队的请求：窗口线程被占住，它们只能在队伍里等。
     QUEUED_ONE = "import mmdm\nmmdm.session.state()\n"
     QUEUED_TWO = "2 + 2"
+    #: 那一条控制类请求（票 04）：窗口被占住时它由端口线程当场答出，并**点名**在跑的那一条。
+    #: 阈值沿用 kill 的既有口径（5 s）。
+    STATUS_WITHIN_SECONDS = 5.0
 
     @classmethod
     def setUpClass(cls):
         cls.port = Port(label="kill")
-        cls.before = cls.port.ask_json({"op": "status"})
+        #   普通那一封的样本：一条窗口线程答的读数请求（status 现在答的是控制类那一封）。
+        cls.before = cls.port.ask_json({"op": WIDGET_OP})
         # 普通那一封上的第三种结局（被拒，退出码 2）：判「两封信封对同一个结局给同一个答案」要用它，
         # 而它不必等窗口卡住 —— 一个谁都没有的算子名当场被具名拒绝（什么都没做）。
         cls.unknown_operator = cls.port.ask_json({"op": "run_operator", "operator": UNKNOWN_OPERATOR})
@@ -2037,6 +2129,21 @@ class TheKillRunsWhileTheWindowThreadIsWedgedTest(unittest.TestCase):
         cls.refused = cls.port.ask_json({"op": "kill", "script": "1 + 1"}, read_timeout=60)
         cls.still_wedged_after_the_refusal = cls.spin_thread.is_alive()
 
+        # 票 04 那一格：窗口被占住时一条 status 由端口线程当场答出，并**点名**此刻在跑的那一条。
+        # 它排在那两条之后、kill 之前 —— 这一刻窗口线程真的卡在那段死循环里，队伍里真的排着两条。
+        # 读超时给足阈值再多几秒：那一行被改回非控制类时这里拿到的是一条**具名**的失败（下面那条
+        # 判据会说清"它等了"），而不是把整跑挂在一条永远等不到的连接上。
+        began = time.time()
+        cls.wedged_status = None
+        cls.wedged_status_failure = ""
+        try:
+            cls.wedged_status = cls.port.ask_json({"op": "status"},
+                                                  read_timeout=cls.STATUS_WITHIN_SECONDS + 3.0)
+        except OSError as exc:
+            cls.wedged_status_failure = "%s: %s" % (type(exc).__name__, exc)
+        cls.wedged_status_seconds = time.time() - began
+        cls.still_wedged_after_the_status = cls.spin_thread.is_alive()
+
         began = time.time()
         cls.kill = cls.port.ask_json({"op": "kill"}, read_timeout=60)
         cls.kill_seconds = time.time() - began
@@ -2072,6 +2179,75 @@ class TheKillRunsWhileTheWindowThreadIsWedgedTest(unittest.TestCase):
         self.assertTrue(self.wedged,
                         "the run-away script had already been answered before the kill went out (this class "
                         "judges nothing)")
+
+    # ---- ④b 窗口被占住时那条 status：当场答出，并点名在跑的那一条（票 04） ----
+
+    def the_wedged_status(self):
+        """窗口被占住时那条 status 的答案（它没答出来 = 它等了，那正是这条判据要抓的那件事）。"""
+        self.assertIsNotNone(
+            self.wedged_status,
+            "the status never came back while the window's thread was stuck in an endless loop (%.1fs): it "
+            "waited for the request in front of it instead of being answered on the wire thread%s"
+            % (self.wedged_status_seconds,
+               (" - " + self.wedged_status_failure) if self.wedged_status_failure else ""))
+        return self.wedged_status
+
+    def test_the_status_is_answered_while_the_window_thread_is_stuck(self):
+        # 旧语义的读数（实测）：同一条请求会等到那段死循环结束，queue.waited_ms=118815。现在它由端口
+        # 线程当场答出 —— 阈值沿用 kill 那条 5 s 口径。
+        self.assertTrue(self.still_wedged_after_the_status,
+                        "the run-away script had already been answered before the status went out, so this "
+                        "criterion judges nothing")
+        self.the_wedged_status()
+        self.assertEqual(self.wedged_status["exit_code"], 0,
+                         "the status was not judged yes: %s"
+                         % fold(self.wedged_status.get("refusal") or self.wedged_status["text"]))
+        self.assertFalse(self.wedged_status["refused"],
+                         "the status was refused: %s" % self.wedged_status["refusal"])
+        self.assertLess(self.wedged_status_seconds, self.STATUS_WITHIN_SECONDS,
+                        "the status took %.1fs while the window's thread was stuck in an endless loop (a "
+                        "status that waits for the request in front of it cannot tell 'busy' from 'dead'): "
+                        "revert that row to a non-control-class request and this has to go red"
+                        % self.wedged_status_seconds)
+        problems = control_class_problems(self.wedged_status)
+        self.assertEqual(problems, [], "%s" % problems)
+        problems = bypass_problems(self.wedged_status)
+        self.assertEqual(problems, [], "%s" % problems)
+
+    def test_the_status_names_the_request_that_is_running(self):
+        problems = running_problems(self.the_wedged_status(),
+                                    min_running_ms=int(self.MARK_AFTER_SECONDS * 1000))
+        self.assertEqual(problems, [], "%s" % problems)
+        running = self.wedged_status["control"]["running"]
+        self.assertEqual(running["op"], "run_script", "the status names the wrong request: %r" % (running,))
+        # 同一处事实，不是第二份记账：kill 稍后杀的那条与这条 status 点名的是**同一条请求**。
+        killed = self.kill["control"]["killed"]
+        self.assertEqual(int(killed["connection"]), int(running["connection"]),
+                         "the status and the kill name two different requests for one and the same running "
+                         "one (%r vs %r): that reading is one fact, not a second mechanism" % (running, killed))
+        self.assertEqual(str(killed["op"]), str(running["op"]),
+                         "the two readings name different ops for one and the same running request: %r vs %r"
+                         % (running, killed))
+
+    def test_a_status_that_waited_its_turn_is_red(self):
+        # 反证：把这一条当成"排进队伍里等到的"（旧语义）⇒ 那两格立刻红。
+        queued_like = dict(self.wedged_status)
+        queued_like["queue"] = dict(self.wedged_status["queue"])
+        queued_like["queue"]["waited_polls"] = 7
+        queued_like["queue"]["waited_ms"] = 350
+        queued_like["queue"]["control_answers"] = 0
+        self.assertTrue(bypass_problems(queued_like),
+                        "after putting the status in the queue that criterion is still green => it spins on "
+                        "nothing")
+
+    def test_a_status_that_names_no_running_request_is_red(self):
+        # 反证：一条什么也没点名的 status（running 是 null）⇒ 点名那条必须红并点名那一格。
+        silent = dict(self.the_wedged_status())
+        silent["control"] = dict(self.wedged_status["control"], running=None)
+        problems = running_problems(silent)
+        self.assertTrue(problems, "a status that names nothing while one is running is still green => that "
+                                  "criterion spins on nothing")
+        self.assertIn("running", " ".join(problems))
 
     def test_the_kill_was_answered_while_the_window_thread_was_stuck(self):
         self.assertFalse(self.kill["refused"], "the kill itself was refused: %s" % self.kill["refusal"])
@@ -2180,8 +2356,8 @@ class TheKillRunsWhileTheWindowThreadIsWedgedTest(unittest.TestCase):
     def test_both_envelopes_read_that_one_field_the_same_way(self):
         # 一条判据直接判这件事：**同一个结局**（退出码, 被拒）落在哪一封信封上，ok 那一格都是同一个
         # 答案 —— 「这条请求自己判定的是不是『是』」（退出码 0 且没被拒）。这两列是同一个窗口里真的
-        # 报出来的两封信封：普通那一封（status / 崩掉的脚本 / 被拒的算子名）+ 控制类那一封（杀掉了
-        # 一条 / 什么都没在跑 / 被拒的 kill）。
+        # 报出来的两封信封：普通那一封（widgets / 崩掉的脚本 / 被拒的算子名）+ 控制类那一封（status /
+        # 杀掉了 / 什么都没在跑 / 被拒的 kill）。
         cases = (("judged yes (exit_code 0, not refused)", 0, False, self.before, self.kill),
                  ("judged no (exit_code 1, not refused)", 1, False, self.spun, self.nothing),
                  ("refused (exit_code 2, refused)", 2, True, self.unknown_operator, self.refused))
@@ -2715,12 +2891,13 @@ class TheLargeResponseArrivesWholeTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.port = Port(label="large-response")
-        cls.before = cls.port.ask_json({"op": "status"})
+        #   那两格是窗口线程的 tick 计数：从窗口线程答的普通请求里读（status 不带 window 那一块）。
+        cls.before = cls.port.ask_json({"op": WIDGET_OP})
         started = time.time()
         #   慢读者：一次读完的话 socket 缓冲就把几 MB 收完了，partial-send 那一档根本走不到。
         cls.body = cls.port.ask_slow({"op": "run_script", "script": "'z' * %d" % cls.PAYLOAD})
         cls.elapsed = time.time() - started
-        cls.after = cls.port.ask_json({"op": "status"})
+        cls.after = cls.port.ask_json({"op": WIDGET_OP})
 
     @classmethod
     def tearDownClass(cls):

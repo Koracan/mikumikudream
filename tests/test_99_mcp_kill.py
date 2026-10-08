@@ -16,10 +16,15 @@
   （哪条、谁的、跑了多久）；被打断的那段脚本带着 traceback 结束；窗口随后**又响应**。
 * **没在跑时不许静默成功**：退出码 1（跑了，判定否），回答里那一格杀掉了什么是 null、正文把这句话
   说清楚，而且退出码不是 0。
-* **与「现在是什么」配合**：杀之前，一条真的在飞的活能让排在它后面的 status 读数说得出「刚才有别
-  的东西在跑」（等的那两格），而端口线程自己的计数说得出「有一条正在跑、有一条在队伍里」；杀之后
-  的 status 说得出端口静下来了（没有在飞的活、队列空了），杀之前排着的那条请求各拿到一句具名拒绝。
-  调用方**不需要先知道**是哪一条在跑：串行队列至多一条在跑，而点名那件事由端口写、不由这一份写。
+* **与「现在是什么」配合（票 04 重锚）**：status 是**控制类**请求 —— 它由端口线程当场答出，所以
+  一条真的在飞的活**不挡**它：它当场答，并在 control.running 里**点名**此刻在跑的那一条（哪条请求、
+  谁的、跑了多久 —— 与 kill 那一格同形、读的是同一处事实）。窗口线程被死循环卡住时它照样在阈值内
+  答出，点的就是那段死循环。杀完之后它说得出端口静下来了（running 为 null、在飞的活为零、队列空了），
+  而杀之前排着的那条**普通**请求各拿到一句具名拒绝。调用方**不需要先知道**是哪一条在跑：串行队列
+  至多一条在跑，而点名那件事由端口写、不由这一份写。
+* **会话读数不在这条路上**：status 的答案里没有 state / window / log / outputs / traceback（会话读数
+  改由一条会话命令 session state 提供，那是另一条缝上的事）。这里要读窗口自己的读数（例如
+  window.event_polls）时，走一条 **widgets** 请求 —— 那是窗口线程答的普通答案。
 
 harness：包形状的一棵树（`<TMP>/package/mmdm.exe` + `mcp/`）—— 包装程序自己找路（包根 = 它上一级）
 靠的就是它；判据用**跑这一套判据的那个 CPython** 起 `mmdm-mcp.py`（包装程序只用标准库），数据根用
@@ -42,6 +47,8 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 from test_92_control_port import Port             # noqa: E402 —— 既有那个裸 socket 客户端（真窗口）
+from test_92_control_port import control_class_problems   # noqa: E402 —— 控制类那一封信封的判定
+from test_92_control_port import running_problems         # noqa: E402 —— control.running 那一格的判定
 
 import tmp_root
 
@@ -100,6 +107,11 @@ def request_bytes(document):
     return json.dumps(document, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
 
 
+#: 一条**窗口线程**答的读数请求（状态栏那一格 / 事件轮询计数只在它里面）：status 是控制类请求，
+#: 它的答案里没有 window 那一块。包装程序没有这条动词，所以走那条"原样发一条请求"的管子。
+WIDGETS_REQUEST = request_bytes({"op": "widgets"})
+
+
 def stage_package():
     """包形状的一棵树：<TMP>/package/mmdm.exe + <TMP>/package/mcp/。"""
     if os.path.isdir(PACKAGE):
@@ -150,11 +162,15 @@ def fixed_answer(exit_code, killed=None, protocol=DECOY_PROTOCOL):
 
 
 def relay_once(target, request):
-    """把一串字节原样送到 target，把它吐回来的**全部**字节收完（一次调用 = 一条连接）。"""
+    """把一串字节原样送到 target，把它吐回来的**全部**字节收完（一次调用 = 一条连接）。
+
+    形状与仓里那套裸 socket 客户端**一致**（票 01 / ADR-0034）：**不半关** —— 请求的结束靠它结尾那个
+    NUL 字节，不靠 shutdown(SHUT_WR)。半关会把等待中的连接送进一个会被环境按 120.0 s 拆掉的状态，
+    而答案就丢在那里；"两个客户端形状一致"那条判据也要求这里跟着走同一个形状。
+    """
     sock = socket.create_connection(target, timeout=180)
     try:
         sock.sendall(request)
-        sock.shutdown(socket.SHUT_WR)
         chunks = []
         while True:
             chunk = sock.recv(65536)
@@ -220,7 +236,9 @@ class StubPort(object):
         try:
             conn.settimeout(300)
             request = b""
-            while True:
+            #   票 01 / ADR-0034：请求的结束就是那个 NUL 字节。客户端的形状是"发完请求就等答案"，
+            #   **不半关** —— 所以这里读到 NUL 就收工（等着对端关掉写的那一半会永远等不到）。
+            while b"\x00" not in request:
                 chunk = conn.recv(65536)
                 if not chunk:
                     break
@@ -433,21 +451,26 @@ class TheKillEndsTheWedgedWindowTest(unittest.TestCase):
     字节转给真端口，于是「包装程序的 stdout == 端口真的吐出来的那串字节」是可判的。
 
     顺序：
-      ① 闲的时候一条 status（基线）；
-      ② 一段**有界**的长活真的在飞时，排在它后面的 status 说得出「刚才有别的东西在跑」；
+      ① 闲的时候一条 status（基线：没有在跑的，running 为 null）；
+      ② 一段**有界**的长活真的在飞时，一条 status **当场**答出（不等它）并在 running 里点名了在飞的
+         那一条；
       ③ 一段不合作的死循环把窗口线程**真的**卡住（标记文件出现 = 它已经在里面了），并让它后面排上
-         一条请求；
+         一条**普通**请求（它会一直排在队伍里，直到 kill 把它清掉）；
+      ③b 死循环卡着的时候，一条 status 照样在阈值内答出并点名那条死循环；
       ④ 杀之前看一眼：能答的只有控制类请求 —— 一条被拒的 kill 由端口线程当场答，它那几格计数说得出
          「有一条正在跑、有一条在队伍里」（**不需要**先知道是哪一条）；
       ⑤ 那一条命令：`mmdm-mcp kill`；
-      ⑥ 杀完之后：被打断的那段脚本带着 traceback 结束、队伍里那条拿到具名拒绝、status 说端口静下来了；
+      ⑥ 杀完之后：被打断的那段脚本带着 traceback 结束、队伍里那条拿到具名拒绝、status 说端口静下来了
+         （running 为 null、没有在飞的活、队列空了），窗口自己的读数从一条 widgets 请求里读；
       ⑦ 再杀一次：什么都没在跑 ⇒ 退出码 1。
     """
 
     #: 标记出现之后再等这么久才发 kill：好让「它跑了多久」那一格有一个下界（不许是 0）。
     MARK_AFTER_SECONDS = 1.0
-    #: 那一段有界的长活跑多久：排在它后面的 status 必须等够这段里的绝大部分。
+    #: 那一段有界的长活跑多久：它还在飞的时候那条 status 必须已经答出来了（旧语义下它会等满这一段）。
     LONG_TASK_SECONDS = 2.5
+    #: 控制类那两条（status / 被拒的 kill）的阈值：沿用 kill 的既有口径（5 s）。
+    CONTROL_WITHIN_SECONDS = 5.0
     #: 等端口线程把排队的那条读完（它每 50 ms 一格）。
     QUEUE_SETTLE_SECONDS = 1.0
 
@@ -466,8 +489,11 @@ class TheKillEndsTheWedgedWindowTest(unittest.TestCase):
         # ---- ① 闲的时候：没有在飞的活 ----
         cls.before_proc, cls.before_request, cls.before_answer = cls.call(["status"])
         cls.before = parse_json(cls.before_proc.stdout)
+        #   窗口自己的读数（event_polls / statusbar_port）只在窗口线程答的答案里：status 不带 window，
+        #   所以基线那一份从这个 verb 里读。
+        cls.before_widgets_proc, cls.before_widgets_answer, cls.before_widgets = cls.widgets()
 
-        # ---- ② 一段有界的长活：它真的在飞的时候，排在它后面的 status 说得出「刚才有别的东西在跑」 ----
+        # ---- ② 一段有界的长活：它真的在飞的时候，一条 status **当场**答出并点名了在飞的那一条 ----
         cls.long_marker = os.path.join(TMP, "markers", "long-task.marker")
         _remove(cls.long_marker)
         long_code = ("import pathlib, time\n"
@@ -477,7 +503,9 @@ class TheKillEndsTheWedgedWindowTest(unittest.TestCase):
                      "    pass\n" % (cls.long_marker, cls.LONG_TASK_SECONDS))
         cls.long_result = cls.call_in_thread("long task", ["py", long_code])
         cls.long_marker_appeared = _wait_for(cls.long_marker, 90)
+        began = time.monotonic()
         cls.inflight_proc, cls.inflight_request, cls.inflight_answer = cls.call(["status"])
+        cls.inflight_seconds = time.monotonic() - began
         cls.inflight = parse_json(cls.inflight_proc.stdout)
         cls.long_result["thread"].join(timeout=180)
         cls.long_proc = cls.long_result.get("proc")
@@ -493,10 +521,17 @@ class TheKillEndsTheWedgedWindowTest(unittest.TestCase):
         cls.spin_marker_appeared = _wait_for(cls.spin_marker, 90)
         time.sleep(cls.MARK_AFTER_SECONDS)
 
-        # 杀之前排着的那一条：窗口线程被占住，它只能在队伍里等。
-        cls.waiting_result = cls.call_in_thread("waiting request", ["status"], timeout=180)
+        # 杀之前排着的那一条：窗口线程被占住，它只能在队伍里等。它是一条**普通**请求 —— status 现在
+        # 是控制类，排队等这件事它已经做不到了（那正是票 04 要的）。
+        cls.waiting_result = cls.call_in_thread("waiting request", ["py", "1 + 1\n"], timeout=180)
         time.sleep(cls.QUEUE_SETTLE_SECONDS)
         cls.wedged_before_the_kill = cls.spin_result["thread"].is_alive()
+
+        # ③b 死循环卡着的时候那一条 status：由端口线程当场答出，并点名那段死循环。
+        began = time.monotonic()
+        cls.wedged_proc, cls.wedged_request, cls.wedged_answer = cls.call(["status"])
+        cls.wedged_seconds = time.monotonic() - began
+        cls.wedged = parse_json(cls.wedged_proc.stdout)
 
         # ---- ④ 杀之前看一眼：控制类请求那时还答得出来（它那几格计数说得出在飞的那些活） ----
         #   排队那条什么时候真的被端口读完，是端口自己的节奏（它每 50 ms 一格），所以这里**等到它
@@ -530,6 +565,7 @@ class TheKillEndsTheWedgedWindowTest(unittest.TestCase):
         # ---- ⑥ 杀完之后：端口静下来了、队列空了，窗口又响应了 ----
         cls.after_proc, cls.after_request, cls.after_answer = cls.call(["status"])
         cls.after = parse_json(cls.after_proc.stdout)
+        cls.after_widgets_proc, cls.after_widgets_answer, cls.after_widgets = cls.widgets()
 
         # ---- ⑦ 再杀一次：什么都没在跑 ----
         cls.nothing_proc, cls.nothing_request, cls.nothing_answer = cls.call(["kill"])
@@ -580,6 +616,16 @@ class TheKillEndsTheWedgedWindowTest(unittest.TestCase):
         out["thread"] = thread
         return out
 
+    @classmethod
+    def widgets(cls):
+        """一条**窗口线程**答的读数请求（event_polls / 状态栏那一格只在它里面）。-> (proc, 答案字节, dict)
+
+        包装程序没有这条动词（它是窗口那一侧的读数，不是它自己的一条命令），所以走那条"原样发一条
+        请求"的管子：与它那些动词同一份形状，答案是端口那一串字节。
+        """
+        proc, _request, answer = cls.call(["request", "--"], stdin=WIDGETS_REQUEST)
+        return proc, answer, parse_json(proc.stdout)
+
     # ---- 控制组：卡不住的话这几条判的就是空 ----
 
     def test_the_window_thread_really_was_wedged_when_the_kill_went_out(self):
@@ -602,9 +648,9 @@ class TheKillEndsTheWedgedWindowTest(unittest.TestCase):
                 self.assertNotIn("error", result, "%s: %s" % (name, result.get("error")))
                 self.assertIsNotNone(result.get("proc"), "%s never came back at all" % name)
 
-    # ---- ②④⑥ status：在飞 / 静下来 / 队伍空了 ----
+    # ---- ①②③b④⑥ status：空闲 / 在飞（当场答）/ 被卡住（当场答）/ 静下来 ----
 
-    def test_a_status_said_something_was_in_flight_and_then_that_the_port_was_quiet(self):
+    def test_the_baseline_status_says_nothing_is_running(self):
         before = self.before["queue"]
         self.assertEqual(self.before["exit_code"], 0, "the baseline status was refused: %s"
                          % fold(self.before.get("text")))
@@ -612,24 +658,64 @@ class TheKillEndsTheWedgedWindowTest(unittest.TestCase):
                          % before)
         self.assertEqual(int(before["started"]), int(before["answers"]),
                          "something was already in flight before this class started: %r" % before)
+        self.assertIsNone(self.before["control"]["running"],
+                          "nothing was in flight, so control.running must be null - 'none' is null, never "
+                          "the previous answer's value: %r" % self.before["control"])
+        self.assertEqual(control_class_problems(self.before), [])
 
-        # 那一段时间里**真的**有一条活在飞：排在它后面的 status 等了那一段里的绝大部分。
-        inflight = self.inflight["queue"]
-        self.assertEqual(self.inflight_proc.returncode, 0, "the status that waited was refused: %s"
+    def test_a_status_answers_at_once_while_a_bounded_long_task_is_in_flight(self):
+        # 旧语义的读数（实测）：同一条 status 排在那条 2.5 秒的活后面，等满它才答。现在它由端口线程
+        # 当场答出 —— 判的是"它根本没有进过队列"，不是一个墙上时钟的绝对值。
+        queue = self.inflight["queue"]
+        self.assertFalse(self.inflight.get("refused"), "the in-flight status was refused: %s"
+                         % fold(self.inflight.get("refusal")))
+        self.assertEqual(self.inflight_proc.returncode, 0, "the status that answered at once failed: %s"
                          % fold(as_text(self.inflight_proc.stderr)))
-        self.assertGreaterEqual(int(inflight["waited_ms"]), 1000,
-                                "the status sent while a long request was in flight did not report waiting "
-                                "for it (waited_ms=%r while that request ran %ss): this reading cannot tell "
-                                "'in flight' from 'idle'"
-                                % (inflight.get("waited_ms"), self.LONG_TASK_SECONDS))
-        self.assertGreater(int(inflight["started"]), int(before["started"]),
-                           "the port's own counters did not move while a request was in flight: %r -> %r"
-                           % (before, inflight))
+        self.assertEqual(int(queue["waited_ms"]), 0,
+                         "the status waited %r ms for the request in front of it (a control-class request "
+                         "never enters the queue)" % queue.get("waited_ms"))
+        self.assertEqual(int(queue["waited_polls"]), 0, "same (it bypasses the queue): %r" % queue)
+        self.assertLess(self.inflight_seconds, self.CONTROL_WITHIN_SECONDS,
+                        "the status took %.1fs while that request ran %ss: it cannot have answered on the "
+                        "wire thread" % (self.inflight_seconds, self.LONG_TASK_SECONDS))
+        # 等与身份两样都从 control 块与端口自己的计数里读。
+        self.assertGreater(int(queue["started"]) - int(queue["answers"]), 0,
+                           "the port's own counters do not say a request was in flight: %r" % queue)
+        problems = running_problems(self.inflight)
+        self.assertEqual(problems, [], "%s" % problems)
+        self.assertEqual(self.inflight["control"]["running"]["op"], "run_script",
+                         "the status names the wrong request: %r" % self.inflight["control"])
+        self.assertEqual(control_class_problems(self.inflight), [])
 
-        # 杀完之后：没有在飞的活、队列是空的，而那个"清过"的计数说得出它清过东西。
+    def test_a_status_answers_at_once_while_the_window_thread_is_wedged(self):
+        self.assertTrue(self.wedged_before_the_kill,
+                        "the run-away script had already been answered before this status went out, so "
+                        "this criterion judges nothing")
+        self.assertLess(self.wedged_seconds, self.CONTROL_WITHIN_SECONDS,
+                        "the status took %.1fs while the window's thread was stuck in an endless loop (a "
+                        "status that waits for the thing in front of it cannot tell 'busy' from 'dead')"
+                        % self.wedged_seconds)
+        self.assertEqual(self.wedged["exit_code"], 0,
+                         "the status was not judged yes: %s" % fold(self.wedged.get("text")))
+        problems = control_class_problems(self.wedged)
+        self.assertEqual(problems, [], "%s" % problems)
+        problems = running_problems(self.wedged)
+        self.assertEqual(problems, [], "%s" % problems)
+        self.assertEqual(self.wedged["control"]["running"]["op"], "run_script",
+                         "the status does not name the run-away script: %r" % self.wedged["control"])
+        # 同一处事实，不是第二份记账：kill 稍后杀的那条与这条 status 点名的是**同一条请求**。
+        killed = self.kill["control"]["killed"]
+        self.assertEqual(int(killed["connection"]),
+                         int(self.wedged["control"]["running"]["connection"]),
+                         "the status and the kill name two different requests for one and the same running "
+                         "one: %r vs %r" % (self.wedged["control"]["running"], killed))
+
+    def test_the_status_after_the_kill_says_the_port_is_quiet(self):
         after = self.after["queue"]
         self.assertEqual(self.after["exit_code"], 0,
                          "the window is not answering again after the kill: %s" % fold(self.after.get("text")))
+        self.assertIsNone(self.after["control"]["running"],
+                          "something is still named as running after the kill: %r" % self.after["control"])
         self.assertEqual(int(after["depth"]), 0, "the queue is not empty after the kill: %r" % after)
         self.assertEqual(int(after["started"]), int(after["answers"]),
                          "a request is still in flight after the kill: %r" % after)
@@ -637,9 +723,14 @@ class TheKillEndsTheWedgedWindowTest(unittest.TestCase):
                         "an ordinary status still waited as long as an in-flight one: %r" % after)
         self.assertGreaterEqual(int(after["cleared"]), 1,
                                 "the kill did not clear the request that was waiting behind it: %r" % after)
-        self.assertGreater(int(self.after["window"]["event_polls"]),
-                           int(self.before["window"]["event_polls"]),
-                           "the window's own poll counter did not move across the wedging")
+        self.assertEqual(control_class_problems(self.after), [])
+        # 窗口自己那一格从一条 **widgets** 请求里读：status 的答案里根本没有 window 那一块。
+        before_polls = int((self.before_widgets.get("window") or {}).get("event_polls") or -1)
+        after_polls = int((self.after_widgets.get("window") or {}).get("event_polls") or -1)
+        self.assertGreater(after_polls, before_polls,
+                           "the window's own poll counter did not move across the wedging (%r -> %r): the "
+                           "reason to read it from a widgets request is that it is a live reading"
+                           % (before_polls, after_polls))
 
     def test_before_the_kill_the_ports_own_counters_said_one_was_running(self):
         # 窗口线程被占住时，普通请求只能在队伍里等 —— 能答的只有控制类请求。这条被拒的 kill 就是
@@ -690,12 +781,12 @@ class TheKillEndsTheWedgedWindowTest(unittest.TestCase):
     def test_the_kill_was_assembled_without_reading_this_session(self):
         # 这一族**不带**任何会话读数（那几格只能在窗口线程上取），所以窗口线程被卡住时它照样答得出来。
         # 那一张声明表由票 06 判；这里只用它当"这条答案只能在端口线程上组装"的字据。
-        for field in ("state", "window", "log", "outputs", "traceback"):
-            with self.subTest(field=field):
-                self.assertNotIn(field, self.kill,
-                                 "the kill answer carries %s: a control-class answer reads no session, so "
-                                 "that cell has to be absent (not a stale copy)" % field)
+        problems = control_class_problems(self.kill)
+        self.assertEqual(problems, [], "%s" % problems)
         self.assertIn("control", self.kill)
+        # kill 自己那一封里 running 是 null：那一格取在**处理之后**，而它刚把在跑的那条清掉了。
+        self.assertIsNone(self.kill["control"]["running"],
+                          "the kill's own answer still names something as running: %r" % self.kill["control"])
 
     # ---- ⑥ 被杀的那一段、排队的那一条、窗口又响应了 ----
 
@@ -755,7 +846,10 @@ class TheKillEndsTheWedgedWindowTest(unittest.TestCase):
     def test_the_wrapper_stayed_transparent_on_the_real_port(self):
         for label, proc, answer in (
                 ("the status before", self.before_proc, self.before_answer),
+                ("the widgets reading before", self.before_widgets_proc, self.before_widgets_answer),
                 ("the status while one was in flight", self.inflight_proc, self.inflight_answer),
+                ("the status while the window was wedged", self.wedged_proc, self.wedged_answer),
+                ("the widgets reading after", self.after_widgets_proc, self.after_widgets_answer),
                 ("the refused kill", self.probe_proc, self.probe_answer),
                 ("the kill", self.kill_proc, self.kill_answer),
                 ("the run-away script's own answer", self.spin_proc, self.spin_result.get("answer")),

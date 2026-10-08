@@ -118,9 +118,10 @@ older answer.
 
 {{control_absent_fields}}
 
-What they carry instead is the port's own account of what it just did - which request it stopped,
-whose it was, how long that one had been running, and how many waiting requests it emptied out of
-the queue. That block is the port's own receipt, not a session reading.
+What they carry instead is the port's own account: which request it is running right now, whose it
+is and how long it has been running; which request a stop stopped; and how many waiting requests that
+stop emptied out of the queue. That block is the port's own receipt and not a session reading, so it
+is still there to be read while the window's thread is stuck inside the very request it names.
 
 {{control_block_fields}}
 

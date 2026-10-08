@@ -298,6 +298,9 @@ class TheControlPortIsUsableInTheCleanRoomTest(unittest.TestCase):
                 line = session.stdout_line or {}
                 published = session.port_file
                 response = session.ask_json({"op": "status"})
+                #   状态栏那一格是**窗口线程**的活读数：status 现在是控制类请求，它的答案里没有
+                #   window 那一块，所以那一处从一条 widgets 请求的答案里读（普通答案，照旧带 window）。
+                widgets = session.ask_json({"op": "widgets"})
         finally:
             shutil.rmtree(work, ignore_errors=True)
         wanted = str(line.get("port"))
@@ -305,8 +308,9 @@ class TheControlPortIsUsableInTheCleanRoomTest(unittest.TestCase):
                          "the number in the port file is not the same as the one on that line")
         self.assertEqual(str(response.get("port")), wanted,
                          "the number in the response is not the same as the one on that line")
-        self.assertIn(wanted, str(response.get("window", {}).get("statusbar_port")),
-                      "the port number cannot be read in the status-bar cell %r" % response.get("window", {}))
+        self.assertIn(wanted, str(widgets.get("window", {}).get("statusbar_port")),
+                      "the port number cannot be read in the status-bar cell %r"
+                      % (widgets.get("window") or {}))
 
 
 class TheCounterProofSetTest(unittest.TestCase):
@@ -839,7 +843,10 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
         proc, response = self.call_ok(["status"])
         self.assertFalse(response.get("refused"), "a status request was refused: %r" % response.get("refusal"))
         self.assertEqual(response.get("exit_code"), 0)
-        state = response.get("state") or {}
+        #   会话读数（has_window 那些）**不在** status 的答案里：status 是控制类请求，它一格会话读数
+        #   都不带（那是票 04 的重锚）。它改由一条会话命令来读 —— 也就是 SKILL 指引的那条路。
+        _state_proc, state_response = self.call_session("state")
+        state = state_response.get("state") or {}
         self.assertIs(state.get("has_window"), True,
                       "the window this criterion drives is not a real window (offscreen is a shell): %r" % state)
         self.assertIn("pid=%d" % self.port.proc.pid, proc.stderr.decode("utf-8", "replace"),

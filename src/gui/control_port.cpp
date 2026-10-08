@@ -848,8 +848,19 @@ PortOutcome refusal_outcome(const std::string& op, const std::string& context, c
 
 // ============================ 控制类回答（端口线程上装配） ============================
 
-//   那一块自证的字据（响应里 control 那一格）：端口自己做了什么。killed 为 false ⇒ 那一格是
-//   **null** ——「没有」就是没有，不是上一次的旧值。
+//   窗口线程**此刻在跑哪一条**：kill 要点名它杀掉了什么，控制类回答要报出此刻在跑的是哪一条
+//   （哪条请求、谁的、跑了多久）。串行队列至多一条在跑，所以这里只有一个位置 —— 不需要 job id。
+struct RunningRequest {
+    bool active = false;
+    unsigned long long sequence = 0;
+    std::string op;
+    std::string summary;
+    std::string peer;
+    long long started_ms = 0;
+};
+
+//   那一块自证的字据（响应里 control 那一格）：端口自己做了什么 / 此刻在做什么。killed 与
+//   running.active 为 false ⇒ 那一格是 **null** ——「没有」就是没有，不是上一次的旧值。
 struct ControlFacts {
     bool killed = false;
     std::string killed_op;                     // 杀掉的是哪一条请求（run_script / run_operator / …）
@@ -857,6 +868,11 @@ struct ControlFacts {
     std::string killed_peer;                   // 谁的：对端地址
     long long killed_running_ms = 0;           // 它已经跑了多久
     long long cleared = 0;                     // 清掉了几条排队的（每条各回一句具名拒绝）
+    //   这一刻窗口线程还在跑的那一条（哪条请求、谁的、跑了多久）。它读的是**同一处** running
+    //   （窗口线程取件时置、答完清；kill 也读它）—— 不是新机制，只是把已经在手里的那一格报出来。
+    //   running.active 为假 ⇒ control.running 是 null。
+    RunningRequest running;
+    long long running_ms = 0;                  // 它已经跑了多久（快照那一刻算好的）
 };
 
 //   控制类回答的装配：与 response_json 同一份信封，去掉的正是那几格会话读数（state / window /
@@ -891,6 +907,17 @@ std::string control_response_json(const PortOutcome& outcome, long long duration
         out += "null";
     }
     out += "," + json::quote("cleared") + ":" + json::integer(facts.cleared);
+    out += "," + json::quote("running") + ":";
+    if (facts.running.active) {
+        out += "{" + json::quote("op") + ":" + json::quote(facts.running.op);
+        out += "," + json::quote("connection") + ":" +
+               json::integer(static_cast<long long>(facts.running.sequence));
+        out += "," + json::quote("peer") + ":" + json::quote(facts.running.peer);
+        out += "," + json::quote("running_ms") + ":" + json::integer(facts.running_ms);
+        out += "}";
+    } else {
+        out += "null";
+    }
     out += "}";
     out += "," + json::quote("queue") + ":" + queue_json(queue);
     out += "," + json::quote("limits") + ":" + control_port_limits_json();
@@ -947,17 +974,6 @@ struct PendingRequest {
     long long started_ms = 0;          // 窗口线程把它取出来跑的那一刻（0 = 没跑过）
     long long started_polls = 0;
     bool modal_when_read = false;
-};
-
-//   窗口线程**此刻在跑哪一条**：kill 要点名它杀掉了什么（哪条请求、谁的、跑了多久）。
-//   串行队列至多一条在跑，所以这里只有一个位置 —— 不需要 job id。
-struct RunningRequest {
-    bool active = false;
-    unsigned long long sequence = 0;
-    std::string op;
-    std::string summary;
-    std::string peer;
-    long long started_ms = 0;
 };
 
 //   窗口线程 -> 端口线程的一条：组装好的响应（JSON + NUL）。
@@ -1760,6 +1776,21 @@ struct ControlPort::Impl {
         ++counters.delivered;
     }
 
+    //   status 的契约（**只有这一处定义它**）：报出这个端口是什么 —— 协议 / 三条限额 / 端口号 /
+    //   pid / 地址 / 端口线程自己的计数。它**什么都不跑**（逐 op 表里那一行的摘要自己就是这么写
+    //   的），所以整段跑在端口线程上：窗口线程被卡住时这一条照样答得出来，而答案里一格会话读数
+    //   都不带（这条线程取不到它们）。
+    PortOutcome do_status(const PendingRequest& item)
+    {
+        PortOutcome outcome;
+        outcome.op = item.op;
+        outcome.context = "execute";
+        outcome.exit_code = mmdm::exit_code_judged(true);
+        outcome.text = "the control port on " + std::string(control_port_loopback_address()) +
+                       " answered a status request on the wire thread without running anything";
+        return outcome;
+    }
+
     //   kill 的契约（**只有这一处定义它**，别处不重复）：杀掉**正在跑的那一条** +
     //   **清空队列**（每一条排队的请求各回一句具名拒绝：什么都没做）+ **点名它杀掉了什么**
     //   （哪条请求、谁的、跑了多久）。退出码：杀掉了 = 0；什么都没在跑 = 1（跑了，但判定否）；
@@ -1882,9 +1913,18 @@ struct ControlPort::Impl {
                         control_request_takes_text(item.op) + ", so '" + extra +
                         "' is not its argument (it would be silently ignored, so it is refused); "
                         "nothing was done");
+            } else if (item.op == "status") {
+                outcome = do_status(item);
             } else {
                 outcome = do_kill(item, &facts);
             }
+        }
+        //   这一刻窗口线程还在跑的那一条（若还有）：与 kill 读的是**同一处** running，不是新机制。
+        //   它取在**处理之后**，所以一条 kill 的答案里那一格自然是 null —— 它刚刚把 running 清掉了。
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            facts.running = running;
+            facts.running_ms = running.active ? now_ms() - running.started_ms : 0;
         }
         const PortQueue readings = wire_readings();
         const std::string body =
@@ -1927,11 +1967,6 @@ struct ControlPort::Impl {
         }
         const std::string name = op->text;
         outcome.op = name;
-        if (name == "status") {
-            outcome.text = "the control port on " + std::string(control_port_loopback_address()) +
-                           " answered a status request without running anything";
-            return outcome;
-        }
         //   那条**按需**的只读 op：**窗口线程**上现读那两个控件自己那一份（这条请求跑在窗口
         //   线程上，所以它读到的就是此刻真的在被画的那份 —— 端口线程读控件是跨线程读，不许）。
         //   它什么都不跑 ⇒ 也不推控件（推它的是下面那两条跑过东西的）。
