@@ -467,6 +467,48 @@ class TheCounterProofSetTest(unittest.TestCase):
         rc, lines = deploy_qt.crosscheck(qt_root, exe, base=env)
         self.assertEqual(rc, 0, "after restoring it has to turn green:\n%s" % "\n".join(lines))
 
+    def test_proof_9_dropping_the_row_of_one_language_names_that_language_and_that_sentence(self):
+        """票 06 的反证：把新那一节里某一句从**某一种语言的那一列**里拿掉 ⇒ 红并点名那种语言。
+
+        改坏的是**包内那份界面文案目录**（README 的每一句散文就是从它渲染的）：那一行不见了，那一份
+        README 就不可能还是那一种语言 —— 而"缺一列不回落英文"这件事必须由判据点名，不能靠人眼。
+        断言比"红"更紧一格：同一条红行里要同时出现**那一种语言**与**那一句 key**，所以它不是笼统的
+        "语言对不上"；复原之后必须转绿（同一条判据在两个方向上都真的读数）。
+        """
+        key = "readme.agent.path"          # 票 06 新那一节里的一句（两种语言各一列）
+        languages = common.package_languages()
+        self.assertGreaterEqual(len(languages), 2,
+                                "with only one language this counter-evidence would judge nothing: %r" % (languages,))
+        victim = languages[-1]
+
+        def drop_that_column(tree):
+            path = os.path.join(tree, common.I18N_CATALOG_REL.replace("/", os.sep))
+            with io.open(path, encoding="utf-8", newline="") as handle:
+                rows = handle.read().split(chr(10))
+            row = key + chr(9) + victim + chr(9)
+            kept = [line for line in rows if not line.startswith(row)]
+            if len(kept) != len(rows) - 1:
+                raise AssertionError("the catalog inside the package has no %s row for %s"
+                                     " (the counter-evidence deleted nothing)" % (key, victim))
+            with io.open(path, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(chr(10).join(kept))
+
+        tmp, copy = copy_stage(self.stage)
+        try:
+            drop_that_column(copy)
+            rc, lines = check_portable.check_readme_language_scope(copy)
+            blob = "\n".join(lines)
+            self.assertEqual(rc, 2, "deleting %s from the %s column left the criterion green:\n%s" % (key, victim, blob))
+            naming = [line for line in lines
+                      if line.startswith("[FAIL]") and key in line and victim in line]
+            self.assertTrue(naming,
+                            "the red lines have to name both the language %r and the sentence %r (one red line naming "
+                            "just one of the two is not enough):\n%s" % (victim, key, blob))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        rc, lines = check_portable.check_readme_language_scope(self.stage)
+        self.assertEqual(rc, 0, "after restoring it the criterion has to turn green:\n%s" % "\n".join(lines))
+
 
 # ============================ 票 11：解压即用，agent 也能用（净化环境里用 shim 驱动那个窗口） ============================
 #
