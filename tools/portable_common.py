@@ -806,6 +806,11 @@ CONTROL_PORT_PREFIX = "  - "
 CONTROL_PORT_SEPARATOR = " —— "
 CONTROL_PORT_HEADING_KEY = "readme.control_port.heading"
 CONTROL_PORT_NOTE_PREFIX = "readme.control_port.note."
+#: 这一节里**指路**的那一句（协议本身写在包内那份控制端口文档里，票 06）。
+#: 它**不是**那三条事实之一：id 那一族只有 readme.control_port.note.<id>（control_port_note_ids() 只认那个
+#: 前缀），所以这一句不进那组 id、也不参与 tests/test_93 与 tests/test_82 的那组交叉判据（前者读的
+#: 是那三条 id 的集合，后者读的是 key 集合 —— 它在那里是一条**固定散文**，两种语言各一列）。
+CONTROL_PORT_DOC_KEY = "readme.control_port.doc"
 
 def control_port_note_key(notice_id):
     """那一条 notice 的 key（id 是**稳定名**：它与端口那份契约逐字相同）。"""
@@ -830,14 +835,19 @@ def control_port_lines(ids, language, path=None):
 
 
 def control_port_section(ids, language, path=None):
-    """那一节的全文（标题 + 每一条）：那一句人话按**这一种语言**从目录取。
+    """那一节的全文（标题 + 指路那一句 + 每一条）：每一句按**这一种语言**从目录取。
 
     前后的空行由 README 那个渲染器摆（这一节只是"几行"）。没有那几条就是空串。
+    指路那一句（CONTROL_PORT_DOC_KEY："协议本身写在包内那份文档里"）排在**那几条之前**：它是这一节的
+    引言，而这一节的形状是"标题 + 引言 + bullet 那一族事实"（见 readme_control_port_ids）。
     """
     if not ids:
         return ""
-    return "\n".join([catalog_text(CONTROL_PORT_HEADING_KEY, language, path)] +
-                      control_port_lines(ids, language, path))
+    lines = [catalog_text(CONTROL_PORT_HEADING_KEY, language, path)]
+    pointer = catalog_text(CONTROL_PORT_DOC_KEY, language, path)
+    if pointer:
+        lines.append(pointer)
+    return "\n".join(lines + control_port_lines(ids, language, path))
 
 
 def readme_control_port_ids(text, heading):
@@ -853,7 +863,10 @@ def readme_control_port_ids(text, heading):
         if found is None:
             continue
         if not line.startswith(CONTROL_PORT_PREFIX):
-            if line.strip():
+            #   标题底下、第一条 bullet **之前**可能还有这一节的引言（指路那一句，CONTROL_PORT_DOC_KEY）：
+            #   它属于这一节，但**不是**那几条事实之一 —— 所以在收到第一条 bullet 之前，非 bullet 的非空行
+            #   只是被跳过；收到 bullet 之后，非 bullet 的非空行才是"下一节开始了"。
+            if line.strip() and found:
                 found = None
             continue
         item = line[len(CONTROL_PORT_PREFIX):]

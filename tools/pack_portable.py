@@ -117,7 +117,15 @@ README_HEAD_KEYS = ("readme.intro", "readme.cli.lead", "readme.cli.help", "readm
                     "readme.cli.python_info", "readme.cli.data_dir")
 README_CONTENTS_KEYS = ("readme.contents.heading", "readme.contents.entry_points", "readme.contents.qt",
                         "readme.contents.python", "readme.contents.crt", "readme.contents.licenses",
+                        "readme.contents.docs", "readme.contents.mcp",
                         "readme.contents.manifest")
+#: agent 那一面那一节（票 06）：位置在清单那一节**之后**、数据那一节之前（见 readme_text）。
+#: 它说两件事：包里那个客户端目录（mcp/）进 PATH，以及包里那两份文档复制到 skill 安装位置。
+#: 位置那句话写的是**常见位置**（用户目录下与工作目录下的 .agents/skills/）并以 harness 的实际约定为准
+#: —— 各种 harness 找 skill 的地方不一样，写死一个路径就是把一种约定当成所有约定。
+#: 这一节**只点** SKILL 与 Python API 那两份文档的名字：控制端口那份文档的读者不是 SKILL 的读者
+#: （它的指路那一句在控制端口那一节里，见 common.CONTROL_PORT_DOC_KEY）。
+README_AGENT_KEYS = ("readme.agent.heading", "readme.agent.path", "readme.agent.skill", "readme.agent.where")
 README_DATA_KEYS = ("readme.data.heading", "readme.data.writable", "readme.data.readonly",
                     "readme.data.which")
 
@@ -129,6 +137,9 @@ def readme_text(language, actions, control_port_ids):
     **包里那个二进制自己**报的 app_actions()（调用方先用 check_portable.packaged_actions() 跑一次
     窗口探针把它读回来）—— 于是"文档里写的名字"与"菜单里印的名字"不可能漂成两份（手抄两份的话迟早
     对不上，而"菜单是死项"这件事正是上一轮从包验收底下走过去的那一个）。
+
+    票 06 起它还多一节（README_AGENT_KEYS）：清单那一节之后说 agent 那一面怎么装（把包里的 mcp/ 放进
+    PATH、把包里那两份文档复制到 skill 安装位置），清单里也补上 docs/ 与 mcp/ 两行。
 
     票 02 起，README 的**散文**（每一节的标题、每一句说明、每一条人话）从界面文案目录 i18n/catalog.tsv
     的**这一种语言**那一列取 —— 与窗口里印的菜单名同一份来源。于是 README.txt（en）与
@@ -149,6 +160,8 @@ def readme_text(language, actions, control_port_ids):
              common.walkthrough_section(actions, language),
              "",
              "\n".join(line(key) for key in README_CONTENTS_KEYS),
+             "",
+             "\n".join(line(key) for key in README_AGENT_KEYS),
              "",
              "\n".join(line(key) for key in README_DATA_KEYS),
              "",
