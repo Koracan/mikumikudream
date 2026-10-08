@@ -4,7 +4,7 @@
 
 **Blocked by:** 10、08
 
-**Status:** ready-for-agent
+**Status:** done（合入 f35004d）
 
 ## 验收清单
 

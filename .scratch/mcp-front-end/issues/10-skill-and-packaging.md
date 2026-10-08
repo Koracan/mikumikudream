@@ -4,7 +4,7 @@
 
 **Blocked by:** 03、08
 
-**Status:** ready-for-agent
+**Status:** done（合入 b5f623c）
 
 ## 验收清单
 

@@ -4,7 +4,7 @@
 
 **Blocked by:** None（can start immediately）
 
-**Status:** ready-for-agent
+**Status:** done（合入 506ca8e）
 
 ## 要写下来的三件
 

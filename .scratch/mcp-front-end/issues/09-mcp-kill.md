@@ -4,7 +4,7 @@
 
 **Blocked by:** 06、07
 
-**Status:** ready-for-agent
+**Status:** done（合入 a0d89e3）
 
 ## 验收清单
 

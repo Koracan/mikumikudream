@@ -4,7 +4,7 @@
 
 **Blocked by:** 03（它的文档那一节由 03 建立；这条命令要能在包里查到）
 
-**Status:** ready-for-agent
+**Status:** done（合入 4017ab7）
 
 ## 为什么
 

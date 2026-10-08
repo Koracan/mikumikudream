@@ -6,7 +6,7 @@
 
 **Blocked by:** None（can start immediately）
 
-**Status:** ready-for-agent
+**Status:** done（合入 60609aa）
 
 - [ ] 出口里会话命令的参数是**带说明的对象**（与算子那张同形状），闭集带合法取值；`help edit_pose` 说得出七个分量名与 `value` 的格式
 - [ ] 每条会话命令的声明参数名与它摘要里出现的名字**对得上**（有一条判据钉住这件事）

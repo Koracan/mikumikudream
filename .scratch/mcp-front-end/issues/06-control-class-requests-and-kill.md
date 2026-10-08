@@ -4,7 +4,7 @@
 
 **Blocked by:** 02（要有端口线程才答得出）、04（长活那边要有可置的取消旗标）
 
-**Status:** ready-for-agent
+**Status:** done（合入 ca2c8c0）
 
 ## 验收清单
 

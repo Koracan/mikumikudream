@@ -6,7 +6,7 @@
 
 **Blocked by:** None（can start immediately）
 
-**Status:** ready-for-agent
+**Status:** done（合入 0b728c2）
 
 - [ ] 那条表达式只有**一份**：折叠算子那一处与烘焙那一处调的是同一个符号（不是两份长得像的代码）
 - [ ] 折叠算子那条**被钉死的产物 sha 与字节数原样绿**（判据一个字都不改；红了就是这次抬动改了算术 —— **停下来查，不许重钉那个 sha**）

@@ -4,7 +4,7 @@
 
 **Blocked by:** 02（要有活着的端口与 status）、03（list 与 help 读机器可读出口）
 
-**Status:** ready-for-agent
+**Status:** done（合入 72fd6a9）
 
 ## 验收清单
 

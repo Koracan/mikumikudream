@@ -8,7 +8,7 @@
 
 **Blocked by:** None（can start immediately）
 
-**Status:** ready-for-agent
+**Status:** done（合入 bb45490）
 
 - [ ] `py "print('hello')"` 经端口回来的 `text` 里有 `hello`；包装程序那一格同样有；窗口控制台面板上也看得到
 - [ ] 字节**仍然**到真的标准输出上（脚本入口那条既有判据逐字钉着它 —— 不许破）

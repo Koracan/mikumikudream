@@ -4,7 +4,7 @@
 
 **Blocked by:** 07、05
 
-**Status:** ready-for-agent
+**Status:** done（合入 8645c18）
 
 ## 验收清单
 

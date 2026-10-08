@@ -6,7 +6,7 @@
 
 **Blocked by:** None（can start immediately）
 
-**Status:** ready-for-agent
+**Status:** done（合入 4c459a9）
 
 - [ ] 慢客户端（分两半发、间隔大于那条限额）拿到的必须是**那句 JSON 具名拒绝**（退出码 2 + 点名它拒了什么），不是 socket 错误
 - [ ] 什么都不发的客户端那条既有判据仍然绿（超时的意思仍然是"不等它把请求发完"）
