@@ -29,9 +29,13 @@ them.
 One connection carries exactly one request and exactly one response.
 
 - The client connects to the number the window reports.
-- The client sends one JSON request, and a single NUL byte ends it. Closing the writing half of the
-  connection counts as having sent the whole request too, so half-closing is a normal way to say
-  "that is all I have".
+- The client sends one compact JSON request, and a single NUL byte ends it. That NUL byte is the
+  whole of the shape: the client does not shut down the writing half to say it has finished
+  sending, and it has no reason to - it leaves the connection open and reads the answer to its end.
+- Closing the writing half still counts as having sent the whole request, because the port accepts
+  that as well. It is not the shape to write a client in: a connection that has been half-closed
+  and then left idle is dropped by the environment long before a slow answer can come back, and
+  that answer is lost on the way. The request ends at its NUL byte.
 - The port reads that request, runs it, and sends one JSON response, also ended by a single NUL
   byte.
 - The port closes the connection. There is no second request on the same connection, no handshake
@@ -118,9 +122,14 @@ older answer.
 
 {{control_absent_fields}}
 
-What they carry instead is the port's own account of what it just did - which request it stopped,
-whose it was, how long that one had been running, and how many waiting requests it emptied out of
-the queue. That block is the port's own receipt, not a session reading.
+What they carry instead is the port's own account: which request it is running right now, whose it
+is and how long it has been running; which request a stop stopped; how many waiting requests that stop
+emptied out of the queue; and how many requests nobody is waiting for any more, because the caller
+closed its half of the connection while the request was still running or still queued. That last
+number is what tells a client which work is worth stopping by name; it is a reading of its own and
+does not stand for a response that could not be written or one nobody collected. That block is the
+port's own receipt and not a session reading, so it is still there to be read while the window's
+thread is stuck inside the very request it names.
 
 {{control_block_fields}}
 

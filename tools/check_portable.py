@@ -628,11 +628,15 @@ class PackagedPort(object):
 
     # ---- 一次请求 ----
     def ask_json(self, request, read_timeout=PORT_TIMEOUT):
+        """一条请求：连上、发"紧凑 JSON + NUL"、**不半关**、读到 EOF（票 01 / ADR-0034）。
+
+        半关只是端口接受的那**另一种**结束方式：它会把这**条等待答案的连接送进"半关 + 空闲"那个
+        会被环境按 120.0 s 拆掉的状态**，答案于是丢在传输里。请求的结束就是那个 NUL 字节。
+        """
         payload = json.dumps(request).encode("utf-8")
         sock = socket.create_connection(("127.0.0.1", self.port), timeout=read_timeout)
         try:
             sock.sendall(payload + b"\x00")
-            sock.shutdown(socket.SHUT_WR)
             chunks = []
             while True:
                 chunk = sock.recv(65536)

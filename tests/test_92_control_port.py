@@ -19,6 +19,8 @@
 * 请求里出现**不认识的字段**被**点名**拒绝（拼错的名字不许被静默忽略）。
 * 只绑回环：报出来的绑定地址是 127.0.0.1，而且从本机的**非回环**地址连不上。
 * 闲时不吃主线程：两条请求之间，窗口那几格读数**仍然在推进**（窗口线程取件流水的计数）。
+* **票 01 的客户端形状（裸 socket 那一半）**：仓里这套共用同一形状的客户端**不半关** —— 请求的结束
+  靠它结尾那个 NUL 字节。判据是一台**只收不答**的假服务端在写出答案之前看不到 EOF（不起窗口）。
 * **忙 = 排队**：窗口线程被一条长请求占住时，或者说模态对话框挡着时，端口**不跟着静止** ——
   新连接照样被接受、请求照样被读完、在队伍里看得见（证据是端口线程**自己的**计数，见响应里
   queue 那一格），排队的请求在窗口线程空出来之后按到达顺序跑。这一条是既有那条「忙 = 具名拒绝
@@ -26,6 +28,18 @@
 * **控制类请求**（答案**不依赖窗口线程**的那一类，kill 是第一条）由端口线程**直接**答：窗口线程
   被一段不合作的脚本卡住时它照样答得出来，而它的响应**一格会话读数都不带**（那几格是"没有"，不是
   上一次的旧值；它多出来的是那一块自证的 control）。
+* **没人要的活被点名**（票 05）：端口线程每个 tick 对"答案还没写出去"的连接做一次**非阻塞 peek**，
+  对端关掉写的那一半（FIN 读得到 0 字节）就把那条请求标成**无主** —— 不管它是在跑还是还排在队伍里。
+  这个事实进 status 的答案（`control.abandoned` = **此刻**在跑 + 排着的条数）与端口自己那组计数
+  （`queue.abandoned` = **累计**发现过的条数），与"写不出去"（dropped）/"没人收"（undelivered）各是
+  各的数。调用方消失**不取消**那条活（取消的出口只有 kill）—— 这条读数只是让它看得见。同一条收尾
+  路径上的另一半（写不出去要有名字）是票 07。
+* **写不出去要有名字**（本轮票 07）：答案写到一半那条连接死了有**两条**路 —— `send()` 报一个不是
+  WSAEWOULDBLOCK 的错（例如内存压力下的 WSAENOBUFS）、以及 `send()` 返回 **0 字节**。两条都会在对端
+  留下半截响应，而在此之前本仓没有任何一处告诉你发生过。现在两条各有一行自己点名的
+  `[WARN] control_port: …`（错误那一行把 Win32 错误码带出来）、各有一格自己的计数
+  （`queue.send_errors` / `queue.send_zero`，都**另加**进 `dropped` 那个总数）。判据用产品侧那个开关
+  （`$MMDM_CONTROL_PORT_SEND_FAULT=error,zero`）确定性地各造出一次；与票 05 分工：那张管"谁还在等"。
 * **kill**：杀掉正在跑的那一条 + 清空队列（每条排队的请求各回一句具名拒绝：什么都没做）+ **点名**
   它杀掉了什么（哪条请求、谁的、跑了多久）。它**绕过队列**（等的那两格是 0）。退出码：杀掉了 0 /
   什么都没在跑 1 / 被拒 2；被杀的那一段脚本带着 traceback 结束，窗口随后**又响应**。
@@ -89,11 +103,18 @@ PORT_LINE = re.compile(r"^\[PORT\] (?P<fields>.*)$")
 PREFERENCE_FILE = "control-port"
 PUBLISHED_FILE = "control-port.json"
 #: 这一族线上跑的协议版本（协议里那个名字；一个格子的意思变了 ⇒ 版本跟着变，旧版本的意思不许被
-#: 改写：这一版把 ok 重锚成「这条请求自己判定的是不是『是』」，两封信封同一个答案）。
-PROTOCOL = "mmdm.control/3"
+#: 改写）。/3 那一版把 ok 重锚成「这条请求自己判定的是不是『是』」（两封信封同一个答案）；/4 动的是
+#: status 进控制类 —— 同一个 op 名底下那一封从"带会话读数的普通答案"变成"控制类那一封"。
+PROTOCOL = "mmdm.control/4"
 #: 注入：让「模态挡着」这个局面能被**无头**驱动（产品里那一个 $MMDM_CONTROL_PORT_MODAL）。
 #: 值是那个注入出来的模态对话框自己关掉之前挂多久（毫秒）—— 无头下没有用户去按它。
 MODAL_INJECTION = "MMDM_CONTROL_PORT_MODAL"
+#: 注入（本轮票 07）：让那两档"发送中途失败"能被**无头**驱动（产品里那一个
+#: $MMDM_CONTROL_PORT_SEND_FAULT）。取值是逗号分开的一列（error / zero），按顺序**各放一枪** ——
+#: 第一次能放的那一次 send() 用掉头一档，所以同一台窗口随后还能正常服务。
+SEND_FAULT_INJECTION = "MMDM_CONTROL_PORT_SEND_FAULT"
+#: error 那一枪报的那个 Win32 错误码（内存压力那一档）：判据要断言的"那行字里那个数"就是它。
+INJECTED_SEND_ERROR = 10055          # WSAENOBUFS
 #: 一个谁都没有的算子名（判「同一件拒绝在命令行与端口是同一句」时两边用同一个名字）。
 UNKNOWN_OPERATOR = "no_such_operator_at_all"
 #: 把夹具装进会话（端口那一条跑的是**同一个**会话）。
@@ -109,15 +130,19 @@ RESPONSE_FIELDS = (
 )
 #: 响应里 queue 那一格：**端口线程自己的**计数（判「窗口线程被占住时端口还在不在动」靠它）。
 QUEUE_FIELDS = ("polls", "accepted", "received", "queued", "started", "answers", "control_answers",
-                "cleared", "delivered", "undelivered", "depth", "waited_ms", "waited_polls",
-                "modal_when_read")
+                "cleared", "delivered", "undelivered", "send_errors", "send_zero", "abandoned", "depth",
+                "waited_ms", "waited_polls", "modal_when_read")
 #: 控制类回答**没有**的那几格（声明表 control_port_control_absent_fields）：会话读数，以及
 #: 「窗口线程真的跑过东西」才有的那几格。它们在这条路上必须是"没有"，不是上一次的旧值。
 CONTROL_ABSENT_FIELDS = ("state", "window", "log", "outputs", "traceback")
 #: 控制类回答**多出来**的那一块（声明表 control_port_control_block_fields）。
-CONTROL_BLOCK_FIELDS = ("killed", "cleared")
+CONTROL_BLOCK_FIELDS = ("killed", "cleared", "abandoned", "running")
 #: control.killed 那一格里的那几格：哪条请求、谁的、跑了多久。
 KILLED_FIELDS = ("op", "connection", "peer", "running_ms")
+#: control.running 那几格：与 control.killed **同形**（读的是同一处事实的那一条），所以名字也是同一组。
+RUNNING_FIELDS = KILLED_FIELDS
+#: 控制类那一封的字段集合：声明表那几格 − 那几格会话读数 + 那一块 control。status 与 kill 都答这一封。
+CONTROL_ANSWER_FIELDS = tuple(sorted((set(RESPONSE_FIELDS) - set(CONTROL_ABSENT_FIELDS)) | {"control"}))
 #: 状态位（为「延迟完成」留位：这一版每个答案都在它那条请求跑完之后才发出去）。去掉任何一格，
 #: 那条长任务判据就会红。
 STATUS_FIELDS = ("state", "complete", "deferred")
@@ -171,12 +196,78 @@ def queueing_problems(response, want_modal, min_wait_ms, min_waited_polls=0):
     return problems
 
 
+def count_problems(value, what):
+    """一格计数：一个不小于零的整数（bool 不算 —— 它是 int 的子类，但不是一个计数）。"""
+    if isinstance(value, bool) or not isinstance(value, int):
+        return ["%s is not a count (a whole number, zero or more): %r" % (what, value)]
+    if value < 0:
+        return ["%s is negative: %r" % (what, value)]
+    return []
+
+
+def named_request_problems(value, what):
+    """一格「点名一条请求」的读数：**null**（没有），或者同形的四格（哪条请求、谁的、跑了多久）。
+
+    只有这两个形状 —— 多一格、少一格、换成一个数都点名。control.killed 与 control.running 走同一处。
+    """
+    if value is None:
+        return []
+    if not isinstance(value, dict):
+        return ["%s is neither null nor an object: %r" % (what, value)]
+    return set_problems(KILLED_FIELDS, sorted(value.keys()), "a field of %s" % what)
+
+
+def running_problems(response, min_running_ms=1):
+    """「此刻在跑的是哪一条」那一格（control.running）：四格齐全，而且说得清哪条请求 / 谁的 / 跑了多久。
+
+    它读的是与 kill 那一格**同一处**事实（窗口线程取件时写的），所以这不是第二份记账；null 的意思是
+    「没有在跑」（这一条判据用在有活在跑的时刻，所以 null 在这里是红的）。
+    """
+    problems = []
+    running = (response.get("control") or {}).get("running")
+    if not isinstance(running, dict):
+        return ["control.running does not name the request that is running now: %r (null is 'none is "
+                "running' - something is running here)" % (running,)]
+    problems += set_problems(RUNNING_FIELDS, sorted(running.keys()), "a field of control.running")
+    if not str(running.get("op") or "").strip():
+        problems.append("control.running names no request ('which request is running'): %r" % (running,))
+    if int(running.get("connection") or 0) <= 0:
+        problems.append("control.running names no connection (whose request it is): %r" % (running,))
+    if not str(running.get("peer") or "").strip():
+        problems.append("control.running names no peer for it: %r" % (running,))
+    if int(running.get("running_ms") or -1) < min_running_ms:
+        problems.append("control.running does not say how long it had been running (%r ms, expected at "
+                        "least %d)" % (running.get("running_ms"), min_running_ms))
+    return problems
+
+
+def abandoned_problems(response, min_current=1, min_cumulative=1):
+    """票 05：这条回答有没有报出"没人要的活"。-> [点名的行]（空 = 报出来了）
+
+    control.abandoned 是**此刻**无主的条数（在跑 + 排着），queue.abandoned 是端口自己那一侧**累计**
+    发现过的条数 —— 两个都要在，而且各是一个计数（与 dropped / undelivered 同侧读法，但各是各的数）。
+    """
+    problems = []
+    control = response.get("control") or {}
+    problems += count_problems(control.get("abandoned"), "control.abandoned")
+    if isinstance(control.get("abandoned"), int) and not isinstance(control.get("abandoned"), bool):
+        if int(control["abandoned"]) < min_current:
+            problems.append("control.abandoned=%r: nobody is named as unowned although a caller went "
+                            "away (expected at least %d)" % (control.get("abandoned"), min_current))
+    queue = response.get("queue") or {}
+    if int(queue.get("abandoned", -1)) < min_cumulative:
+        problems.append("queue.abandoned=%r: the port's own counter does not say it found a caller gone "
+                        "(expected at least %d)" % (queue.get("abandoned"), min_cumulative))
+    return problems
+
+
 def control_class_problems(response):
     """一条**控制类**回答：一格会话读数都不带，而且那一块自证的字据形状对。
 
     「没有」是判出来的东西：那几格**不在**响应里。带上一次回答里的 state / window（那正是"旧值"
     那一种失败）在这里必然红 —— 这正是这一族存在的理由：窗口线程被卡住时这条回答由端口线程组装，
-    它根本取不到那些读数。
+    它根本取不到那些读数。control 那一块里那两格「点名一条请求」的读数（kill 杀掉了谁 / 此刻在跑的
+    是哪条）各自只许是 null 或那四格。
     """
     problems = []
     for field in CONTROL_ABSENT_FIELDS:
@@ -190,19 +281,18 @@ def control_class_problems(response):
                         "readings): %r" % (block,))
         return problems
     problems += set_problems(CONTROL_BLOCK_FIELDS, sorted(block.keys()), "a field of the control block")
-    killed = block.get("killed")
-    if killed is not None and not isinstance(killed, dict):
-        problems.append("control.killed is neither null nor an object: %r" % (killed,))
-    elif isinstance(killed, dict):
-        problems += set_problems(KILLED_FIELDS, sorted(killed.keys()), "a field of control.killed")
+    problems += named_request_problems(block.get("killed"), "control.killed")
+    problems += named_request_problems(block.get("running"), "control.running")
+    #   票 05：control.abandoned 是"**此刻**有几条请求没人要了"（在跑 + 排着），所以它是个计数。
+    problems += count_problems(block.get("abandoned"), "control.abandoned")
     return problems
 
 
 def bypass_problems(response):
-    """「kill **绕过队列**」：它由端口线程当场答（等的那两格是 0），不是排进队伍里等到的。
+    """「这条控制类回答**绕过队列**」：它由端口线程当场答（等的那两格是 0），不是排进队伍里等到的。
 
-    把它排进队列 = 排在被它要杀的那条活后面 = 等于没做，所以那两格必须都是 0；而"端口线程自己答过
-    控制类请求"这件事必须看得见（queue.control_answers）。
+    排进队列 = 排在那条占着窗口线程的活后面 = 等于答不出来，所以那两格必须都是 0；而"端口线程自己
+    答过控制类请求"这件事必须看得见（queue.control_answers）。
     """
     problems = []
     queue = response.get("queue") or {}
@@ -210,9 +300,9 @@ def bypass_problems(response):
         problems.append("queue.control_answers=%r: the wire thread did not answer a control-class request "
                         "itself" % queue.get("control_answers"))
     if int(queue.get("waited_polls", -1)) != 0:
-        problems.append("queue.waited_polls=%r: this one waited for the window's thread - a kill queued "
-                        "behind the very thing it has to kill is the same as not doing it"
-                        % queue.get("waited_polls"))
+        problems.append("queue.waited_polls=%r: this one waited for the window's thread - a control-class "
+                        "request queued behind the very thing it has to answer through is the same as not "
+                        "being answerable" % queue.get("waited_polls"))
     if int(queue.get("waited_ms", -1)) != 0:
         problems.append("queue.waited_ms=%r: same (it never entered the queue)" % queue.get("waited_ms"))
     return problems
@@ -295,6 +385,153 @@ def port_line_fields(line):
     return out
 
 
+def exchange(port, payload, read_timeout=180, half_close=False):
+    """仓里那**一个**裸 socket 客户端的形状：连上、发"请求 + NUL"、**不半关**、读到 EOF。-> bytes
+
+    票 01 / ADR-0034：请求的结束就是那个 NUL 字节。半关（shutdown(SHUT_WR)）只是端口接受的**另一种**
+    结束方式，它会把这条等待答案的连接送进"半关 + 空闲"那个状态 —— 而这台机器/这套环境会在 120.0 s
+    把它拆掉，长活的答案就丢在那里（端口自己照跑到底、照记 delivered）。所以默认**不半关**。
+    half_close 这条开关留着，只给那条专门判"半关也算说完话"的用例（ask_halves(half_close=True)）。
+    """
+    sock = socket.create_connection(("127.0.0.1", port), timeout=read_timeout)
+    try:
+        sock.sendall(payload + b"\x00")
+        if half_close:
+            sock.shutdown(socket.SHUT_WR)
+        chunks = []
+        while True:
+            chunk = sock.recv(65536)
+            if not chunk:
+                break
+            chunks.append(chunk)
+    finally:
+        sock.close()
+    return b"".join(chunks)
+
+
+def send_and_stay_silent(port, body, wait=0.2):
+    """发一条请求，**不读答案**就把那条连接关掉（close 送出去的是 FIN）。-> None
+
+    票 05 那张判据的前提就是这个"不读"：收缓冲里若留着字（哪怕只有一句拒绝）再关，系统送出去的会是
+    RST，而端口那一侧的 peek 读的是 FIN（读到 0 字节）。wait 是留给端口线程把这条读完的时间（它每
+    50 ms 一格）。
+    """
+    sock = socket.create_connection(("127.0.0.1", port), timeout=10)
+    try:
+        sock.sendall(body.encode("utf-8") + b"\x00")
+        time.sleep(wait)
+    finally:
+        sock.close()
+
+
+def port_warn_lines(port):
+    """这台窗口自己 stderr 里那些**端口自己**写的警告。-> [行]
+
+    启动时还会有别的警告（例如包内那份解释器回落那一行），它们不是这条线在说话 —— 判据只数自己这一族
+    写出来的形状（`[WARN] control_port: …`）。
+    """
+    return [line for line in port.lines if "[WARN] control_port:" in line]
+
+
+def await_port_warns(port, want, seconds=5.0):
+    """等那几行警告顺着 stderr 那根管子到判据手里（等到 want 行，或者到点）。-> [行]"""
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        lines = port_warn_lines(port)
+        if len(lines) >= want:
+            return lines
+        time.sleep(0.05)
+    return port_warn_lines(port)
+
+
+#: 票 07：那两行警告里"写到哪儿为止"那两个数（第几个字节 / 一共几个字节）。
+BYTES_ON_THE_WIRE = re.compile(r"\((\d+) of (\d+) bytes")
+
+
+#: 票 06：backlog 那条判据的四档并发。每一档都是**同时**发出去的裸连接 —— 端口那一侧"同时在挂连接
+#: 上限 32"仍然生效，所以超出它的那些会拿到**具名拒绝**（那不是"连不上"），两种要分开数。
+CONCURRENCY_LEVELS = (64, 100, 200, 400)
+#: 一条并发连接最多等多久答案（一句具名拒绝也是答案）。
+BURST_READ_SECONDS = 6.0
+
+
+def burst_once(port, count, read_timeout=BURST_READ_SECONDS):
+    """一次 count 条**同时**连上来的裸连接。-> 读数 dict
+
+    每条连接：connect（**连不上就是这一格要抓的那种失败**）、发一条 status 请求（控制类：端口线程
+    当场答，所以这一档不占窗口线程）、把它拿到的那一串读完、关掉。端口收下了但没跑的（超过它自己那
+    个"同时在挂"上限的）会拿到一句具名拒绝 —— 那是"连上了但没做"，与"连不上"是两件事，分开数。
+    """
+    gate = threading.Barrier(count + 1)      # +1 = 判据自己：让它们尽量**同时**发出去
+    results = []
+    lock = threading.Lock()
+
+    def one():
+        entry = {"kind": "connect-failed", "failure": ""}
+        sock = None
+        gate.wait(timeout=60)
+        try:
+            sock = socket.create_connection(("127.0.0.1", port), timeout=read_timeout)
+        except OSError as exc:
+            entry["failure"] = "%s: %s" % (type(exc).__name__, exc)
+            with lock:
+                results.append(entry)
+            return
+        try:
+            sock.sendall(b'{"op": "status"}' + b"\x00")
+            sock.settimeout(read_timeout)
+            chunks = []
+            while True:
+                chunk = sock.recv(65536)
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                if chunk.endswith(b"\x00"):
+                    break
+            body = b"".join(chunks)
+            if not body.endswith(b"\x00"):
+                entry["kind"] = "unreadable"
+                entry["failure"] = "%d bytes came back, no whole answer" % len(body)
+            else:
+                answer = json.loads(body.rstrip(b"\x00").decode("utf-8"))
+                sentence = str(answer.get("refusal") or "") + str(answer.get("text") or "")
+                entry["exit_code"] = answer.get("exit_code")
+                entry["names_the_cap"] = "connections are already open" in sentence
+                if not answer.get("refused"):
+                    entry["kind"] = "answer"
+                elif entry["exit_code"] == 2 and entry["names_the_cap"]:
+                    entry["kind"] = "refusal"
+                else:
+                    #   收下了、也说了话，但不是那句**具名的**上限拒绝（退出码不是 2 / 没点名上限）。
+                    entry["kind"] = "bad-refusal"
+                    entry["failure"] = "refused=%r exit_code=%r names_the_cap=%r" % (
+                        answer.get("refused"), answer.get("exit_code"), entry["names_the_cap"])
+        except (OSError, ValueError) as exc:
+            entry["kind"] = "unreadable"
+            entry["failure"] = "%s: %s" % (type(exc).__name__, exc)
+        finally:
+            try:
+                sock.close()
+            except OSError:
+                pass
+            with lock:
+                results.append(entry)
+
+    threads = [threading.Thread(target=one, daemon=True) for _ in range(count)]
+    for thread in threads:
+        thread.start()
+    gate.wait(timeout=60)
+    for thread in threads:
+        thread.join(timeout=60)
+    return {"attempted": count,
+            "connected": sum(1 for entry in results if entry["kind"] != "connect-failed"),
+            "connect_failures": [entry for entry in results if entry["kind"] == "connect-failed"],
+            "answers": sum(1 for entry in results if entry["kind"] == "answer"),
+            "refusals": sum(1 for entry in results if entry["kind"] == "refusal"),
+            "bad_refusals": [entry for entry in results if entry["kind"] == "bad-refusal"],
+            "unreadable": [entry for entry in results if entry["kind"] == "unreadable"]}
+
+
 class Port(object):
     """驱动一个跑着的 mmdm_gui 窗口，它的控制端口就是被驱动的那一面。
 
@@ -310,8 +547,9 @@ class Port(object):
             self.write_preference(preference)
         environ = dict(os.environ)
         #   判据不许继承跑它那台机器上的注入与数据目录：每一格都**点名**给或不给。
-        for name in ("MMDM_CONTROL_PORT_MODAL", "MMDM_UI_LANG", "MMDM_UI_LANG_CLICKS",
-                     "MMDM_FILE_DIALOG_ANSWERS", "MMDM_DATA_DIR", "MMDM_DATA_MODE"):
+        for name in ("MMDM_CONTROL_PORT_MODAL", "MMDM_CONTROL_PORT_SEND_FAULT", "MMDM_UI_LANG",
+                     "MMDM_UI_LANG_CLICKS", "MMDM_FILE_DIALOG_ANSWERS", "MMDM_DATA_DIR",
+                     "MMDM_DATA_MODE"):
             environ.pop(name, None)
         environ["PATH"] = environment.qt_bin + os.pathsep + environ.get("PATH", "")
         environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -374,22 +612,12 @@ class Port(object):
         payload = json.dumps(request).encode("utf-8")
         return self.ask_raw(payload, read_timeout=read_timeout)
 
-    def ask_raw(self, payload, read_timeout=180, half_close=True):
-        """发任意字节（NUL 结尾），收回**全部**字节（响应也以 NUL 结尾）。-> bytes"""
-        sock = socket.create_connection(("127.0.0.1", self.port), timeout=read_timeout)
-        try:
-            sock.sendall(payload + b"\x00")
-            if half_close:
-                sock.shutdown(socket.SHUT_WR)
-            chunks = []
-            while True:
-                chunk = sock.recv(65536)
-                if not chunk:
-                    break
-                chunks.append(chunk)
-        finally:
-            sock.close()
-        return b"".join(chunks)
+    def ask_raw(self, payload, read_timeout=180, half_close=False):
+        """发任意字节（NUL 结尾），收回**全部**字节（响应也以 NUL 结尾）。-> bytes
+
+        形状只有一处实现（见 exchange）：默认**不半关**（票 01）。
+        """
+        return exchange(self.port, payload, read_timeout=read_timeout, half_close=half_close)
 
     def ask_json(self, request, read_timeout=180):
         body = self.ask_raw(json.dumps(request).encode("utf-8"), read_timeout=read_timeout)
@@ -404,7 +632,7 @@ class Port(object):
         try:
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 2048)
             sock.sendall(json.dumps(request).encode("utf-8") + b"\x00")
-            sock.shutdown(socket.SHUT_WR)
+            #   不半关（票 01）：请求的结束靠那个 NUL，答案回完之后由端口关连接。
             chunks = []
             while True:
                 piece = sock.recv(chunk)
@@ -547,6 +775,139 @@ def setUpModule():
     _makedirs(TMP)
 
 
+# ============================ 票 01：客户端的形状（不半关） ============================
+
+
+class LateAnsweringPort(object):
+    """一台**只收不答（直到判据看够了）**的假服务端：判"客户端在答案之前有没有把 EOF 送过来"。
+
+    形状：accept 一条连接，**读到那个 NUL 字节为止**（与端口那一侧的协议一致），然后先观察一小段，
+    再把一条最小的答案写出去。观测窗口里客户端如果送来 EOF（recv 返回空），那说明它在等答案之前先
+    半关了 —— 那种形状会把这条连接送进"半关 + 空闲"那个会被环境按 120.0 s 拆掉的状态，答案于是丢在
+    传输里（ADR-0034）。这一条**不起窗口**：它判的是客户端的形状，不是端口的行为。
+    """
+
+    #: 写答案之前观察多久（半关的客户端在这个窗口里就会把 EOF 送到）。
+    OBSERVE_SECONDS = 1.0
+
+    def __init__(self):
+        self.sock = socket.socket()
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(4)
+        self.port = self.sock.getsockname()[1]
+        self.received = b""
+        self.request_complete = threading.Event()
+        self.observed = threading.Event()
+        self.eof_before_the_answer = None
+        self._thread = threading.Thread(target=self._serve, daemon=True)
+        self._thread.start()
+
+    def close(self):
+        try:
+            self.sock.close()
+        except OSError:
+            pass
+        self._thread.join(timeout=5)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc):
+        self.close()
+        return False
+
+    def _serve(self):
+        conn = None
+        try:
+            self.sock.settimeout(60)
+            conn, _peer = self.sock.accept()
+            conn.settimeout(60)
+            while b"\x00" not in self.received:      # 请求的结束就是那个 NUL，不靠对端半关
+                chunk = conn.recv(65536)
+                if not chunk:
+                    break
+                self.received += chunk
+            self.request_complete.set()
+            #   答之前那一次观察：**一次**读，等满那个窗口。读超时 = 对端在等答案（正确形状）；
+            #   读到空串 = 它在答案写出来之前就把 EOF 送来了。
+            self.eof_before_the_answer = False
+            conn.settimeout(self.OBSERVE_SECONDS)
+            try:
+                chunk = conn.recv(65536)
+            except socket.timeout:
+                chunk = None
+            if chunk == b"":
+                self.eof_before_the_answer = True
+            elif chunk:
+                self.received += chunk
+            self.observed.set()
+            answer = {"protocol": PROTOCOL, "op": "status", "ok": True, "exit_code": 0,
+                      "text": "the answer this port writes late"}
+            conn.sendall(json.dumps(answer).encode("utf-8") + b"\x00")
+        except OSError:
+            self.request_complete.set()
+            self.observed.set()
+        finally:
+            if conn is not None:
+                try:
+                    conn.close()
+                except OSError:
+                    pass
+
+
+class TheClientKeepsTheConnectionOpenUntilTheAnswerTest(unittest.TestCase):
+    # 票 01（裸 socket 那一半）/ ADR-0034：一次请求 = 连上、发"请求 + NUL"、**不半关**、读到 EOF。
+    #
+    # 判据的形状是行为：一台只收不答的假服务端在写出答案**之前**看不到 EOF。今天（半关）会红；
+    # 改完（只以 NUL 结尾）就是绿。它不起窗口，所以进快档。
+
+    def observe(self, ask):
+        """跑一次客户端（后台线程），返回 (写答案之前看到 EOF 了吗, 客户端收回来的字节)。"""
+        with LateAnsweringPort() as server:
+            got = {}
+
+            def body():
+                got["body"] = ask(server.port)
+
+            thread = threading.Thread(target=body, daemon=True)
+            thread.start()
+            complete = server.request_complete.wait(30)
+            observed = server.observed.wait(30)
+            eof = server.eof_before_the_answer
+            thread.join(timeout=30)
+        if not complete or not observed:
+            self.fail("the fake server never read a whole request (%r) or never reached its observation "
+                      "window (%r): nothing exercised this criterion" % (complete, observed))
+        return eof, got.get("body")
+
+    @staticmethod
+    def ask_the_way_this_family_does(port):
+        """**这一族共用的那一个**客户端（Port.ask_raw 的实现），不跑 __init__（这一条不起窗口）。"""
+        probe = Port.__new__(Port)
+        probe.port = port
+        return probe.ask_raw(b'{"op": "status"}')
+
+    def test_the_shared_client_shape_does_not_half_close(self):
+        eof, body = self.observe(self.ask_the_way_this_family_does)
+        self.assertIsNotNone(body, "the client never got an answer back from the fake server")
+        self.assertEqual(json.loads(body.rstrip(b"\x00").decode("utf-8"))["op"], "status",
+                         "what came back is not the answer to the request: %r" % body[-120:])
+        self.assertFalse(eof,
+                         "the client sent EOF (it half-closed) **before** the answer was written: that is "
+                         "the shape that puts a waiting connection into the state this environment drops "
+                         "after two minutes, and the answer is lost there (ADR-0034). A request ends at its "
+                         "NUL byte, not at shutdown(SHUT_WR).")
+
+    def test_a_client_that_half_closes_is_red(self):
+        #   反证（同一条判据的负控）：只把那一次 shutdown 加回来 —— 同一个假服务端在写答案之前就看得到
+        #   EOF，所以上面那条判据判的正是那一次系统调用，不是别的什么。
+        eof, body = self.observe(lambda port: exchange(port, b'{"op": "status"}', half_close=True))
+        self.assertIsNotNone(body, "the half-closing client never got an answer either")
+        self.assertTrue(eof, "a client that half-closes is still judged as not having sent EOF => this "
+                             "criterion spins on nothing")
+
+
 # ============================ 一条连接、一个请求、一条响应 ============================
 
 
@@ -557,6 +918,9 @@ class TheClientGetsAResponseTest(unittest.TestCase):
     def setUpClass(cls):
         cls.port = Port(label="basic")
         cls.response = cls.port.ask_json({"op": "status"})
+        #   普通那一封的样本：一条**窗口线程答的**读数请求（status 现在答的是控制类那一封，它不带
+        #   会话读数，所以"声明表那几格"这条要在一条普通答案上判）。
+        cls.widgets = cls.port.ask_json({"op": WIDGET_OP})
 
     @classmethod
     def tearDownClass(cls):
@@ -580,7 +944,13 @@ class TheClientGetsAResponseTest(unittest.TestCase):
                         % self.response.get("refusal"))
 
     def test_the_declared_response_fields_are_exactly_the_fields_that_came_back(self):
-        problems = set_problems(RESPONSE_FIELDS, sorted(self.response.keys()), "a field of the response")
+        #   status 答的是控制类那一封：字段 == 声明表 − 会话读数 + control（集合，不判顺序）。
+        problems = set_problems(CONTROL_ANSWER_FIELDS, sorted(self.response.keys()),
+                                "a field of a status answer (a control-class answer)")
+        self.assertEqual(problems, [], "%s" % problems)
+        #   普通那一封逐格等于声明表：样本是一条窗口线程答的读数请求（它按需多带一块 widgets）。
+        problems = set_problems(sorted(set(RESPONSE_FIELDS) | {WIDGET_OP}), sorted(self.widgets.keys()),
+                                "a field of an ordinary answer (widgets)")
         self.assertEqual(problems, [], "%s" % problems)
 
     def test_all_three_reporting_places_name_the_same_port(self):
@@ -589,7 +959,9 @@ class TheClientGetsAResponseTest(unittest.TestCase):
         published = self.port.port_file
         self.assertIsNotNone(published, "there is no %s in the portable data directory (reporting place three): %s"
                              % (PUBLISHED_FILE, os.listdir(os.path.join(self.port.data, "config"))))
-        statusbar = self.response["window"]["statusbar_port"]
+        #   状态栏那一格是**窗口线程**的活读数，所以它只在一条窗口线程答的答案里（status 不带会话读数，
+        #   它连 window 那一块都没有）。
+        statusbar = self.widgets["window"]["statusbar_port"]
         wanted = str(line["port"])
         self.assertEqual(str(published["port"]), wanted,
                          "the number in the port file %r is not the same as the one on the stdout line %r"
@@ -629,12 +1001,40 @@ class TheClientGetsAResponseTest(unittest.TestCase):
                          "the port file does not report this version of the wire protocol: %r"
                          % published.get("protocol"))
 
+    def test_the_normal_path_leaves_no_unowned_reading_and_no_new_warning(self):
+        # 票 05 的反证二（常驻）：一条普通请求 —— 发出去、读到答案、回完即关 —— 不许动那一格计数，
+        # 也不许在窗口的 stderr 上留一行。peek 只对"答案还没写出去"的连接动手，这条路上一格都不多。
+        #   只数**端口自己**写的那些警告（它写出来的形状是 "[WARN] control_port: …"）：这台窗口
+        #   启动时还会印别的 [WARN]（例如包内那份解释器回落那一行），而它们与这条判据无关。
+        def port_warnings():
+            return [line for line in self.port.lines if "[WARN] control_port:" in line]
+
+        before = self.port.ask_json({"op": "status"})
+        warnings = port_warnings()
+        response = self.port.ask_json({"op": "run_script", "script": "1 + 1"})
+        after = self.port.ask_json({"op": "status"})
+        time.sleep(0.2)      # 让 stdout/stderr 那根管子把它该收的收完
+        self.assertEqual(response["exit_code"], 0,
+                         "the ordinary request did not run: %s"
+                         % fold(response.get("refusal") or response["text"]))
+        self.assertEqual(int(after["queue"]["abandoned"]), int(before["queue"]["abandoned"]),
+                         "an ordinary request (answer read, connection closed by the port) moved the "
+                         "'nobody is waiting' counter: %r -> %r" % (before["queue"], after["queue"]))
+        self.assertEqual(int(after["queue"]["abandoned"]), 0,
+                         "this window never had a caller walk away, so that counter is not zero: %r"
+                         % after["queue"])
+        self.assertEqual(int(after["control"]["abandoned"]), 0,
+                         "an ordinary request left something unowned: %r" % after["control"])
+        self.assertEqual(port_warnings(), warnings,
+                         "an ordinary request left a new warning line of the port's own on the window's "
+                         "stderr: %s" % fold("\n".join(self.port.lines[-6:])))
+
     def test_a_field_missing_from_the_response_is_red_and_names_it(self):
         #   反证：把声明表里的某一格从响应里去掉之后，双向判定必须点名它。
         victim = "duration_ms"
         trimmed = {key: value for key, value in self.response.items() if key != victim}
-        problems = set_problems(RESPONSE_FIELDS, sorted(trimmed.keys()),
-                                "the fields of the response (after dropping %r)" % victim)
+        problems = set_problems(CONTROL_ANSWER_FIELDS, sorted(trimmed.keys()),
+                                "the fields of a status answer (after dropping %r)" % victim)
         self.assertTrue(problems, "after dropping one field the two-way verdict is still green => it spins on nothing")
         self.assertIn(victim, " ".join(problems))
 
@@ -896,7 +1296,9 @@ class ThePortsInvokeEditLandsOnTheOneUndoStackTest(unittest.TestCase):
         cls.before_bones = cls.bones_bytes("before")
         #   ① 反方向：一个**不**改编辑数据的算子，它跑过之后撤销栈上一格都不许有。
         cls.read_only = cls.port.ask_json(cls.read_only_request())
-        cls.after_read_only = cls.port.ask_json({"op": "status"})
+        #   会话读数改从一条**普通的**（窗口线程答的）请求读：status 现在是控制类，它一格会话读数
+        #   都不带。
+        cls.after_read_only = cls.port.ask_json({"op": WIDGET_OP})
         cls.undo_with_nothing_to_undo = cls.undo_and_state()
         #   ② 改编辑数据的那一个：一条请求 = 一步撤销，而且这一步看得见。
         cls.edit = cls.port.ask_json(cls.edit_request())
@@ -908,7 +1310,7 @@ class ThePortsInvokeEditLandsOnTheOneUndoStackTest(unittest.TestCase):
         cls.after_undo_bones = cls.bones_bytes("after-undo")
         #   ④ 反方向（第二趟）：栈里还留着一格（游标 0）时再跑一个不写编辑数据的算子 ⇒ 深度不动。
         cls.read_only_again = cls.port.ask_json(cls.read_only_request())
-        cls.after_read_only_again = cls.port.ask_json({"op": "status"})
+        cls.after_read_only_again = cls.port.ask_json({"op": WIDGET_OP})
 
     @classmethod
     def tearDownClass(cls):
@@ -1367,7 +1769,8 @@ class TheRefusalsDidNothingTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.port = Port(label="refusal")
-        cls.before = cls.port.ask_json({"op": "status"})
+        #   会话读数只住在窗口线程答的那些答案里（status 是控制类，不带它们）。
+        cls.before = cls.port.ask_json({"op": WIDGET_OP})
         cls.product = os.path.join(cls.port.data, "must-not-appear.vmd")
         base = {"model": MODEL, "motion": MOTION, "bone": BONE, "frame": "7",
                 "translation": "1,2,3", "rotation": "0,0,0,1", "output": cls.product}
@@ -1381,7 +1784,7 @@ class TheRefusalsDidNothingTest(unittest.TestCase):
                                            "params": bad_param})
         cls.out_of_range = cls.port.ask_json({"op": "run_operator", "operator": "version",
                                               "context": "sideways"})
-        cls.after = cls.port.ask_json({"op": "status"})
+        cls.after = cls.port.ask_json({"op": WIDGET_OP})
 
     @classmethod
     def tearDownClass(cls):
@@ -1542,9 +1945,11 @@ class TheIdleWindowStillAdvancesTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.port = Port(label="idle")
-        cls.first = cls.port.ask_json({"op": "status"})
+        #   那几格是**窗口线程**的活读数，所以两条样本都是窗口线程答的普通请求（status 是控制类，
+        #   它的答案里根本没有 window 那一块）。
+        cls.first = cls.port.ask_json({"op": WIDGET_OP})
         time.sleep(0.6)
-        cls.second = cls.port.ask_json({"op": "status"})
+        cls.second = cls.port.ask_json({"op": WIDGET_OP})
 
     @classmethod
     def tearDownClass(cls):
@@ -1708,7 +2113,8 @@ class TheBusyWindowDoesNotFreezeThePortTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.port = Port(label="busy-port")
-        cls.idle = cls.port.ask_json({"op": "status"})
+        #   基线：一条窗口线程答的普通请求（它同时带着端口线程那一格计数与窗口自己的 tick 计数）。
+        cls.idle = cls.port.ask_json({"op": WIDGET_OP})
 
         # ---- ① 一条睡着的脚本占住窗口线程，第二条连接在这期间进来 ----
         answers = {}
@@ -1873,7 +2279,10 @@ class TheControlClassCarriesNoSessionReadingsTest(unittest.TestCase):
         cls.takes_nothing = cls.port.ask_json({"op": "kill", "script": "1 + 1"})
         # 表外的字段 ⇒ 同样是具名拒绝。
         cls.unknown_field = cls.port.ask_json({"op": "kill", "definitely_not_a_field": 1})
-        cls.after = cls.port.ask_json({"op": "status"})
+        #   status 也进了这一类（票 04）：它由端口线程答，所以它那一封同样一格会话读数都不带。
+        cls.status = cls.port.ask_json({"op": "status"})
+        #   普通那一封（带会话读数与活控件读数的）从一条窗口线程答的读数请求里读。
+        cls.after = cls.port.ask_json({"op": WIDGET_OP})
 
     @classmethod
     def tearDownClass(cls):
@@ -1889,18 +2298,43 @@ class TheControlClassCarriesNoSessionReadingsTest(unittest.TestCase):
 
     def test_the_control_class_answer_carries_no_session_reading(self):
         for name, response in (("nothing was running", self.nothing),
-                               ("the request was refused", self.takes_nothing)):
+                               ("the request was refused", self.takes_nothing),
+                               ("a status request", self.status)):
             with self.subTest(case=name):
                 problems = control_class_problems(response)
                 self.assertEqual(problems, [], "%s" % problems)
 
     def test_its_field_set_is_the_declared_response_minus_the_readings(self):
         # 集合是**声明**出来的：响应的字段 == 声明表那几格 − 那几格会话读数 + 那一块 control。
-        # 少一格、多一格都点名。
-        expected = sorted((set(RESPONSE_FIELDS) - set(CONTROL_ABSENT_FIELDS)) | {"control"})
-        problems = set_problems(expected, sorted(self.nothing.keys()),
-                                "a field of a control-class answer")
-        self.assertEqual(problems, [], "%s" % problems)
+        # 少一格、多一格都点名。这一类里的两条（kill 与 status）答的是同一封信封。
+        for name, response in (("a kill answer", self.nothing), ("a status answer", self.status)):
+            with self.subTest(case=name):
+                problems = set_problems(CONTROL_ANSWER_FIELDS, sorted(response.keys()),
+                                        "a field of a control-class answer")
+                self.assertEqual(problems, [], "%s" % problems)
+
+    def test_a_named_request_cell_that_is_not_one_of_the_two_shapes_is_red(self):
+        # 反证：control 里那两格「点名一条请求」的读数（killed / running）只能两形状之一 —— null，
+        # 或者 op / connection / peer / running_ms。多一格、少一格、换成一个数都必须点名。
+        long = {"op": "run_script", "connection": 1, "peer": "127.0.0.1:1", "running_ms": 5}
+        short = {"op": "run_script", "connection": 1, "peer": "127.0.0.1:1"}
+        shapes = (dict(long, extra_cell=1), short, 7)
+        for field in ("killed", "running"):
+            for shape in shapes:
+                with self.subTest(field=field, shape=shape):
+                    broken = dict(self.nothing)
+                    broken["control"] = dict(self.nothing["control"], **{field: shape})
+                    problems = control_class_problems(broken)
+                    self.assertTrue(problems, "control.%s=%r is still green => that shape has to be judged"
+                                    % (field, shape))
+                    self.assertIn(field, " ".join(problems))
+        # 控制组：null 与那四格两形状都是绿（红的是第三个形状，不是这两格本身）。
+        for field in ("killed", "running"):
+            for shape in (None, long):
+                with self.subTest(field=field, shape=shape):
+                    good = dict(self.nothing)
+                    good["control"] = dict(self.nothing["control"], **{field: shape})
+                    self.assertEqual(control_class_problems(good), [])
 
     def test_a_stale_reading_in_a_control_class_answer_is_red(self):
         # 反证：把上一次那条普通回答里的 state / window 贴进 kill 的回答里（"旧值"那一种失败）
@@ -1917,8 +2351,8 @@ class TheControlClassCarriesNoSessionReadingsTest(unittest.TestCase):
     def test_a_control_answer_without_its_control_block_is_red(self):
         # 反证：把那一块自证的字据拿掉 ⇒ 集合那条必须红。
         stripped = {key: value for key, value in self.nothing.items() if key != "control"}
-        expected = sorted((set(RESPONSE_FIELDS) - set(CONTROL_ABSENT_FIELDS)) | {"control"})
-        problems = set_problems(expected, sorted(stripped.keys()), "a field of a control-class answer")
+        problems = set_problems(CONTROL_ANSWER_FIELDS, sorted(stripped.keys()),
+                                "a field of a control-class answer")
         self.assertTrue(problems, "after dropping the control block the two-way verdict is still green => "
                                   "it spins on nothing")
         self.assertIn("control", " ".join(problems))
@@ -1987,6 +2421,10 @@ class TheKillRunsWhileTheWindowThreadIsWedgedTest(unittest.TestCase):
     # （不等那段循环结束），杀掉正在跑的那一条、清空队列（每条各回一句具名拒绝：什么都没做），并且
     # **点名**它杀掉了什么（哪条请求、谁的、跑了多久）。
     #
+    # 同一个局面里还判**票 04 那一格**：一条 status 也由端口线程当场答出（同一个 5 s 口径），答案里
+    # 没有会话读数，而它的 control.running **点名**了此刻在跑的那一条（与 kill 那一格同形、同一处
+    # 事实）。反证：把那一行改回非控制类 ⇒ 它得等那段死循环，这一条必须红。
+    #
     # 这一段是**真的**把窗口卡住：那一段脚本先写一个标记文件再死循环，判据等标记出现（标记出现就说
     # 明窗口线程已经在里面了）才发 kill。杀完之后窗口必须**又响应**。
 
@@ -1995,11 +2433,17 @@ class TheKillRunsWhileTheWindowThreadIsWedgedTest(unittest.TestCase):
     #: 那两条排队的请求：窗口线程被占住，它们只能在队伍里等。
     QUEUED_ONE = "import mmdm\nmmdm.session.state()\n"
     QUEUED_TWO = "2 + 2"
+    #: 那一条控制类请求（票 04）：窗口被占住时它由端口线程当场答出，并**点名**在跑的那一条。
+    #: 阈值沿用 kill 的既有口径（5 s）。
+    STATUS_WITHIN_SECONDS = 5.0
+    #: 票 05：那条调用方走掉之后，留给端口线程几格（每格 50 ms）去读到那个 FIN。
+    ABANDON_SETTLE_SECONDS = 0.3
 
     @classmethod
     def setUpClass(cls):
         cls.port = Port(label="kill")
-        cls.before = cls.port.ask_json({"op": "status"})
+        #   普通那一封的样本：一条窗口线程答的读数请求（status 现在答的是控制类那一封）。
+        cls.before = cls.port.ask_json({"op": WIDGET_OP})
         # 普通那一封上的第三种结局（被拒，退出码 2）：判「两封信封对同一个结局给同一个答案」要用它，
         # 而它不必等窗口卡住 —— 一个谁都没有的算子名当场被具名拒绝（什么都没做）。
         cls.unknown_operator = cls.port.ask_json({"op": "run_operator", "operator": UNKNOWN_OPERATOR})
@@ -2037,6 +2481,39 @@ class TheKillRunsWhileTheWindowThreadIsWedgedTest(unittest.TestCase):
         cls.refused = cls.port.ask_json({"op": "kill", "script": "1 + 1"}, read_timeout=60)
         cls.still_wedged_after_the_refusal = cls.spin_thread.is_alive()
 
+        # 票 05 那一格：一条**没人要的**请求 —— 窗口被占住，它只能在队伍里排着，而它的调用方在答案
+        # 写出来之前就**走掉了**（close 送 FIN）。它要是真的跑了就会留下那个标记文件，所以"标记不在"
+        # 是"kill 把它清掉了"的读数。基线先等到队伍里真的排着那两条（端口自己的 depth）。
+        cls.abandoned_marker = os.path.join(cls.port.data, "abandoned-never-ran.marker")
+        if os.path.exists(cls.abandoned_marker):
+            os.remove(cls.abandoned_marker)
+        deadline = time.time() + 30
+        cls.abandoned_before = None
+        while time.time() < deadline:
+            cls.abandoned_before = cls.port.ask_json({"op": "status"}, read_timeout=60)
+            if int(cls.abandoned_before["queue"]["depth"]) >= 2:
+                break
+            time.sleep(0.1)
+        send_and_stay_silent(cls.port.port, json.dumps(
+            {"op": "run_script",
+             "script": "import pathlib\npathlib.Path(%r).write_text('ran')\n" % cls.abandoned_marker}))
+        time.sleep(cls.ABANDON_SETTLE_SECONDS)
+
+        # 票 04 那一格：窗口被占住时一条 status 由端口线程当场答出，并**点名**此刻在跑的那一条。
+        # 它排在那两条之后、kill 之前 —— 这一刻窗口线程真的卡在那段死循环里，队伍里真的排着两条。
+        # 读超时给足阈值再多几秒：那一行被改回非控制类时这里拿到的是一条**具名**的失败（下面那条
+        # 判据会说清"它等了"），而不是把整跑挂在一条永远等不到的连接上。
+        began = time.time()
+        cls.wedged_status = None
+        cls.wedged_status_failure = ""
+        try:
+            cls.wedged_status = cls.port.ask_json({"op": "status"},
+                                                  read_timeout=cls.STATUS_WITHIN_SECONDS + 3.0)
+        except OSError as exc:
+            cls.wedged_status_failure = "%s: %s" % (type(exc).__name__, exc)
+        cls.wedged_status_seconds = time.time() - began
+        cls.still_wedged_after_the_status = cls.spin_thread.is_alive()
+
         began = time.time()
         cls.kill = cls.port.ask_json({"op": "kill"}, read_timeout=60)
         cls.kill_seconds = time.time() - began
@@ -2072,6 +2549,152 @@ class TheKillRunsWhileTheWindowThreadIsWedgedTest(unittest.TestCase):
         self.assertTrue(self.wedged,
                         "the run-away script had already been answered before the kill went out (this class "
                         "judges nothing)")
+
+    # ---- ④b 窗口被占住时那条 status：当场答出，并点名在跑的那一条（票 04） ----
+
+    def the_wedged_status(self):
+        """窗口被占住时那条 status 的答案（它没答出来 = 它等了，那正是这条判据要抓的那件事）。"""
+        self.assertIsNotNone(
+            self.wedged_status,
+            "the status never came back while the window's thread was stuck in an endless loop (%.1fs): it "
+            "waited for the request in front of it instead of being answered on the wire thread%s"
+            % (self.wedged_status_seconds,
+               (" - " + self.wedged_status_failure) if self.wedged_status_failure else ""))
+        return self.wedged_status
+
+    def test_the_status_is_answered_while_the_window_thread_is_stuck(self):
+        # 旧语义的读数（实测）：同一条请求会等到那段死循环结束，queue.waited_ms=118815。现在它由端口
+        # 线程当场答出 —— 阈值沿用 kill 那条 5 s 口径。
+        self.assertTrue(self.still_wedged_after_the_status,
+                        "the run-away script had already been answered before the status went out, so this "
+                        "criterion judges nothing")
+        self.the_wedged_status()
+        self.assertEqual(self.wedged_status["exit_code"], 0,
+                         "the status was not judged yes: %s"
+                         % fold(self.wedged_status.get("refusal") or self.wedged_status["text"]))
+        self.assertFalse(self.wedged_status["refused"],
+                         "the status was refused: %s" % self.wedged_status["refusal"])
+        self.assertLess(self.wedged_status_seconds, self.STATUS_WITHIN_SECONDS,
+                        "the status took %.1fs while the window's thread was stuck in an endless loop (a "
+                        "status that waits for the request in front of it cannot tell 'busy' from 'dead'): "
+                        "revert that row to a non-control-class request and this has to go red"
+                        % self.wedged_status_seconds)
+        problems = control_class_problems(self.wedged_status)
+        self.assertEqual(problems, [], "%s" % problems)
+        problems = bypass_problems(self.wedged_status)
+        self.assertEqual(problems, [], "%s" % problems)
+
+    def test_the_status_names_the_request_that_is_running(self):
+        problems = running_problems(self.the_wedged_status(),
+                                    min_running_ms=int(self.MARK_AFTER_SECONDS * 1000))
+        self.assertEqual(problems, [], "%s" % problems)
+        running = self.wedged_status["control"]["running"]
+        self.assertEqual(running["op"], "run_script", "the status names the wrong request: %r" % (running,))
+        # 同一处事实，不是第二份记账：kill 稍后杀的那条与这条 status 点名的是**同一条请求**。
+        killed = self.kill["control"]["killed"]
+        self.assertEqual(int(killed["connection"]), int(running["connection"]),
+                         "the status and the kill name two different requests for one and the same running "
+                         "one (%r vs %r): that reading is one fact, not a second mechanism" % (running, killed))
+        self.assertEqual(str(killed["op"]), str(running["op"]),
+                         "the two readings name different ops for one and the same running request: %r vs %r"
+                         % (running, killed))
+
+    def test_a_status_that_waited_its_turn_is_red(self):
+        # 反证：把这一条当成"排进队伍里等到的"（旧语义）⇒ 那两格立刻红。
+        queued_like = dict(self.wedged_status)
+        queued_like["queue"] = dict(self.wedged_status["queue"])
+        queued_like["queue"]["waited_polls"] = 7
+        queued_like["queue"]["waited_ms"] = 350
+        queued_like["queue"]["control_answers"] = 0
+        self.assertTrue(bypass_problems(queued_like),
+                        "after putting the status in the queue that criterion is still green => it spins on "
+                        "nothing")
+
+    def test_a_status_that_names_no_running_request_is_red(self):
+        # 反证：一条什么也没点名的 status（running 是 null）⇒ 点名那条必须红并点名那一格。
+        silent = dict(self.the_wedged_status())
+        silent["control"] = dict(self.wedged_status["control"], running=None)
+        problems = running_problems(silent)
+        self.assertTrue(problems, "a status that names nothing while one is running is still green => that "
+                                  "criterion spins on nothing")
+        self.assertIn("running", " ".join(problems))
+
+    # ---- 票 05：没人要的活被点名（与票 07「写不出去要有名字」互相点名：这张管"谁还在等"） ----
+
+    def test_a_status_names_the_queued_request_nobody_is_waiting_for(self):
+        # 调用方走掉（close 送 FIN）之后，一条 status 必须报出"有一条没人要的" —— 而它还在队伍里排着
+        # （这条判据让那两条普通请求先排好队，再让第三条的调用方消失）。两条读数各司其职：
+        # control.abandoned 是**此刻**无主的条数，queue.abandoned 是**累计**发现过的条数。
+        before = self.abandoned_before
+        self.assertIsNotNone(before, "this criterion never got its baseline status")
+        self.assertEqual(int((before.get("control") or {}).get("abandoned", -1)), 0,
+                         "something was already unowned before this criterion let a caller go: %r"
+                         % (before.get("control"),))
+        self.assertEqual(int(before["queue"]["abandoned"]), 0,
+                         "the cumulative reading was not zero before this criterion let a caller go: %r"
+                         % before["queue"])
+        response = self.the_wedged_status()
+        problems = abandoned_problems(response)
+        self.assertEqual(problems, [], "%s" % problems)
+        self.assertEqual(int(response["control"]["abandoned"]), 1,
+                         "the status names %r unowned requests while exactly one caller went away: %r"
+                         % (response["control"]["abandoned"], response["control"]))
+        self.assertEqual(int(response["queue"]["depth"]), int(before["queue"]["depth"]) + 1,
+                         "the request nobody is waiting for is not the one still sitting in the queue "
+                         "(%r -> %r): the peek must not consume anything, and it must not drop the "
+                         "request either" % (before["queue"], response["queue"]))
+        #   而 running 照旧点名那段死循环：一个是"谁在跑"，一个是"谁还在等"，两条读数同时在场。
+        self.assertEqual((response["control"]["running"] or {}).get("op"), "run_script",
+                         "the running reading was lost while the unowned one was judged: %r"
+                         % (response["control"],))
+        self.assertEqual(int(response["queue"]["started"]) - int(response["queue"]["answers"]), 1,
+                         "the two readings disagree about how many requests are in flight: %r"
+                         % response["queue"])
+
+    def test_the_unowned_request_never_ran(self):
+        # 它被标成无主**不取消**它（取消的出口只有 kill），而这条窗口里 kill 紧跟着就到了 ⇒ 它拿到的
+        # 是具名拒绝、一个字都没跑。它要是跑了，那个标记文件就会出现。
+        self.assertFalse(os.path.exists(self.abandoned_marker),
+                         "the request nobody was waiting for ran anyway (it left its marker): %s"
+                         % self.abandoned_marker)
+
+    def test_the_two_abandoned_readings_are_two_different_things(self):
+        # kill 把那条清掉之后：**此刻**那一格回到零，**累计**那一格不回落 —— 所以它们是两个数，不是
+        # 同一个数的两种写法（前者问"谁还在等"，后者是端口自己的账）。
+        self.assertEqual(int(self.nothing["control"]["abandoned"]), 0,
+                         "something is still unowned after the kill cleared that request: %r"
+                         % self.nothing["control"])
+        self.assertGreaterEqual(int(self.nothing["queue"]["abandoned"]), 1,
+                                "the cumulative reading forgot the caller that went away: %r"
+                                % self.nothing["queue"])
+        self.assertEqual(int(self.after["queue"]["abandoned"]), int(self.nothing["queue"]["abandoned"]),
+                         "the two ordinary answers after the kill disagree about the cumulative reading: "
+                         "%r vs %r" % (self.after["queue"], self.nothing["queue"]))
+
+    def test_a_status_that_names_nobody_unowned_is_red(self):
+        #   反证：把那一格抹成零（= peek 什么都没发现）⇒ 上面那条判据必须红并点名那一格；真读数上是绿的。
+        silent = dict(self.the_wedged_status())
+        silent["control"] = dict(self.wedged_status["control"], abandoned=0)
+        problems = abandoned_problems(silent)
+        self.assertTrue(problems, "a status that reports nobody unowned while a caller is gone is still "
+                                  "green => that criterion spins on nothing")
+        self.assertIn("abandoned", " ".join(problems))
+        self.assertEqual(abandoned_problems(self.the_wedged_status()), [],
+                         "control group: the real reading has to pass that criterion")
+
+    def test_a_named_request_cell_that_is_not_a_count_is_red(self):
+        #   反证：control.abandoned 是"此刻有几条"⇒ 只有计数那一个形状；换成一个 bool / 一个负数
+        #   都必须点名。
+        self.assertEqual(count_problems(2, "control.abandoned"), [],
+                         "control group: a plain count has to pass the shape criterion")
+        for shape in (True, -1, "one", None):
+            with self.subTest(shape=shape):
+                broken = dict(self.nothing)
+                broken["control"] = dict(self.nothing["control"], abandoned=shape)
+                problems = control_class_problems(broken)
+                self.assertTrue(problems, "control.abandoned=%r is still green => that cell has a shape to "
+                                          "judge" % (shape,))
+                self.assertIn("abandoned", " ".join(problems))
 
     def test_the_kill_was_answered_while_the_window_thread_was_stuck(self):
         self.assertFalse(self.kill["refused"], "the kill itself was refused: %s" % self.kill["refusal"])
@@ -2180,8 +2803,8 @@ class TheKillRunsWhileTheWindowThreadIsWedgedTest(unittest.TestCase):
     def test_both_envelopes_read_that_one_field_the_same_way(self):
         # 一条判据直接判这件事：**同一个结局**（退出码, 被拒）落在哪一封信封上，ok 那一格都是同一个
         # 答案 —— 「这条请求自己判定的是不是『是』」（退出码 0 且没被拒）。这两列是同一个窗口里真的
-        # 报出来的两封信封：普通那一封（status / 崩掉的脚本 / 被拒的算子名）+ 控制类那一封（杀掉了
-        # 一条 / 什么都没在跑 / 被拒的 kill）。
+        # 报出来的两封信封：普通那一封（widgets / 崩掉的脚本 / 被拒的算子名）+ 控制类那一封（status /
+        # 杀掉了 / 什么都没在跑 / 被拒的 kill）。
         cases = (("judged yes (exit_code 0, not refused)", 0, False, self.before, self.kill),
                  ("judged no (exit_code 1, not refused)", 1, False, self.spun, self.nothing),
                  ("refused (exit_code 2, refused)", 2, True, self.unknown_operator, self.refused))
@@ -2356,6 +2979,10 @@ class TheThreeLimitsExistTest(unittest.TestCase):
     #   客户端超时那一条还多判一层（票 10）：超时那一刻给出的那句**具名拒绝**必须真的送得到对端
     #   （请求分两半发、两半之间隔得比那条限额还久 = 超时的时候只送来了一半），而且那句话自己
     #   说清这条限额管的是"把整条请求送达"、不是"答案最多跑多久"。
+    #
+    #   票 06 另加一条**容量**判据（四档并发连接的裸失败率）：backlog 不在上面那三条限额里，它是收
+    #   连接那一侧的容量，契约上不可见；判据读的是 connect() 抛 OSError 的条数，与"端口收下了但没跑"
+    #   的具名拒绝分开数。
 
     #: 一条超过上限的请求：上限以上、再加一点（判据不依赖上限的具体数值，只依赖「比它大」）。
     @classmethod
@@ -2402,6 +3029,58 @@ class TheThreeLimitsExistTest(unittest.TestCase):
             with self.subTest(field=field):
                 self.assertGreater(int(self.status["limits"][field]), 0,
                                    "%s is not greater than 0 (that is not a limit): %r" % (field, self.status["limits"][field]))
+
+    def test_a_burst_of_concurrent_connections_is_not_refused_by_the_kernel(self):
+        """票 06：四档并发连接里**连不上**的条数（connect 抛 OSError）必须是零。
+
+        它原来只是一条 accept 队列（backlog=8）：一次四百条的并发连接里掉了三百多条，而那些调用方
+        看到的"连不上"与"没人开着窗口"长得一模一样 —— 两种成因分不开。这条判据只读**裸连接失败率**：
+        端口自己那个"同时在挂 32 条"仍然生效，超出它的那些会拿到**具名拒绝**（那是"连上了但没跑"，
+        与"连不上"是两件事）。
+
+        超出上限的那些拿到的东西也必须是**那句具名拒绝**（refused、退出码 2、点名上限），不是裸
+        RST、也不是一句"stopped answering"：这条拒绝从不读请求，所以带着没读的字节 close 会被系统
+        换成 RST（实测 400 条那一档丢掉 98 条），走的是票 10 给"客户端超时"那条拒绝用过的同一条收尾
+        路（写完之后半关发送那一半，再由 drain_client() 把入站读干才关）。
+        """
+        readings = {}
+        problems = []
+        for level in CONCURRENCY_LEVELS:
+            got = burst_once(self.port.port, level)
+            readings[level] = got
+            if got["connect_failures"]:
+                problems.append(
+                    "%d concurrent connections: %d of them could not even connect (%s) - the kernel's "
+                    "accept queue overflowed, and such a caller cannot tell that apart from 'no window "
+                    "is open'" % (level, len(got["connect_failures"]),
+                                  got["connect_failures"][0]["failure"][:120]))
+            if got["unreadable"]:
+                problems.append(
+                    "%d concurrent connections: %d of them connected and then got no whole answer at all "
+                    "(%s) - the refusal written for them was replaced by a reset, so the caller sees a "
+                    "bare socket error instead of the named refusal (that is the same silence the "
+                    "timeout refusal is not allowed to leave)"
+                    % (level, len(got["unreadable"]), got["unreadable"][0]["failure"][:120]))
+            if got["bad_refusals"]:
+                problems.append(
+                    "%d concurrent connections: %d of them got something that is not the named refusal "
+                    "(%s) - a refusal has to carry exit_code 2 and name the cap"
+                    % (level, len(got["bad_refusals"]), got["bad_refusals"][0]["failure"][:120]))
+        summary = dict(("%d" % level, {"attempted": got["attempted"], "connected": got["connected"],
+                                       "connect_failures": len(got["connect_failures"]),
+                                       "refusals": got["refusals"], "answers": got["answers"],
+                                       "bad_refusals": len(got["bad_refusals"]),
+                                       "unreadable": len(got["unreadable"])})
+                       for level, got in readings.items())
+        #   点名那几行写在**最后**：结果文件里的 reason 取的是这一串的尾部。
+        self.assertEqual(problems, [],
+                         "the four levels: " + json.dumps(summary) + "\n" + "\n".join(problems))
+        #   端口自己的上限仍然咬得住：四百条那一档里总有一批是**具名拒绝**（不是静默丢掉）。
+        top = readings[CONCURRENCY_LEVELS[-1]]
+        self.assertGreater(top["refusals"], 0,
+                           "not one of %d concurrent connections was refused by name: the cap this port "
+                           "declares has to keep biting, and a refusal is not a silent drop: %s"
+                           % (CONCURRENCY_LEVELS[-1], json.dumps(summary)))
 
     def test_an_over_limit_request_is_refused_by_name(self):
         payload = json.dumps({"op": "run_script",
@@ -2715,12 +3394,13 @@ class TheLargeResponseArrivesWholeTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.port = Port(label="large-response")
-        cls.before = cls.port.ask_json({"op": "status"})
+        #   那两格是窗口线程的 tick 计数：从窗口线程答的普通请求里读（status 不带 window 那一块）。
+        cls.before = cls.port.ask_json({"op": WIDGET_OP})
         started = time.time()
         #   慢读者：一次读完的话 socket 缓冲就把几 MB 收完了，partial-send 那一档根本走不到。
         cls.body = cls.port.ask_slow({"op": "run_script", "script": "'z' * %d" % cls.PAYLOAD})
         cls.elapsed = time.time() - started
-        cls.after = cls.port.ask_json({"op": "status"})
+        cls.after = cls.port.ask_json({"op": WIDGET_OP})
 
     @classmethod
     def tearDownClass(cls):
@@ -2825,6 +3505,117 @@ class ThePortUsesTheOneExecutorTest(unittest.TestCase):
             problems.append("the port no longer goes through that one executor (it was swapped for the old "
                             "headless-operators-only path)")
         self.assertTrue(problems, "after switching to the old path that criterion is still green => it spins on nothing")
+
+
+class TheSendFailureHasANameTest(unittest.TestCase):
+    """本轮票 07：答案写到一半那条连接死了，那**两条**静默的路各得一个名字，而且**可分**。
+
+    两条都会在对端留下半截响应（既有事实，不改）；在这一票之前本仓没有任何一处告诉你发生过 —— 上一轮
+    那次「4 MB 响应被截断」事后判不出是谁干的，正是这个缺口。判据拿产品侧那个开关
+    （$MMDM_CONTROL_PORT_SEND_FAULT=error,zero）确定性地把两条各造出一次：各一枪，之后同一台窗口照旧
+    正常服务（那一条正常请求就是"正常路径不许留下新日志、新计数"的反证）。
+
+    读的只有真跑出来的三样东西：窗口自己 stderr 里那两行、端口报出来的那两格计数、以及对端手里那半截
+    字节 —— 三者互相钉：那行字里"写到哪儿为止"的数必须与对端**真收到**的字节数相等，而且小于整条答案的
+    字节数（那才是"半截"）。与票 05 分工：那张管"谁还在等"，这张管"写不出去要有名字"。
+    """
+
+    #: 让那两行警告顺着 stderr 那根管子到判据手里（等它自己出现，不是睡一个拍脑袋的数）。
+    WARN_SECONDS = 5.0
+    #: 正常路径那一条跑完之后的收尾：stderr 那根管子是另一条线程，多给一拍。
+    SETTLE_SECONDS = 0.5
+
+    @classmethod
+    def setUpClass(cls):
+        cls.port = Port(label="send-fault", env={SEND_FAULT_INJECTION: "error,zero"})
+        cls.request = b'{"op": "run_script", "script": "1 + 1"}' + b"\x00"
+        #   ① 第一条请求：这一次 send() 是注入的"错误"那一档 ⇒ 对端手里是半截响应。
+        cls.error_body = cls.port.ask_raw(cls.request, read_timeout=30)
+        #   ② 第二条请求：这一次 send() 是注入的"0 字节"那一档。
+        cls.zero_body = cls.port.ask_raw(cls.request, read_timeout=30)
+        cls.after_arms_lines = await_port_warns(cls.port, 2, cls.WARN_SECONDS)
+        #   ③ 注入已经放完：这一条是**正常路径**（回完即关），它不许留下任何新日志、新计数。
+        cls.normal_body = cls.port.ask_raw(cls.request, read_timeout=30)
+        time.sleep(cls.SETTLE_SECONDS)
+        cls.after_normal_lines = port_warn_lines(cls.port)
+        #   ④ 再要一条**普通**答案把计数读回来：端口那一组计数（queue）与窗口那几格读数在这一封信封里
+        #   同时在。"写不出去的总数"（dropped）一直报在**窗口**那一块，而两条新路的细分报在 queue 那一
+        #   块（与 undelivered 同侧：都是端口线程自己的事实，端口线程答的控制类请求也读得到它们）。
+        cls.reading = cls.port.ask_json({"op": "run_script", "script": "1 + 1"})
+        cls.queue = cls.reading["queue"]
+        cls.dropped = int(cls.reading["window"]["dropped"])
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.port.close()
+
+    def wire_bytes(self, line):
+        """那一行里"写到哪儿为止"那对数：(已经写出去的字节, 整条答案的字节)。"""
+        match = BYTES_ON_THE_WIRE.search(line)
+        self.assertIsNotNone(match, "that line does not say how much of the response was on the wire: %r"
+                             % line)
+        return tuple(int(piece) for piece in match.groups())
+
+    def test_a_send_error_is_named_with_its_number_and_leaves_a_half_response(self):
+        named = [line for line in self.after_arms_lines
+                 if ("Win32 error %d" % INJECTED_SEND_ERROR) in line]
+        self.assertEqual(len(named), 1,
+                         "the window's own stderr does not name the send that failed with its Win32 error "
+                         "(%d); the lines it has: %r" % (INJECTED_SEND_ERROR, self.after_arms_lines))
+        sent, whole = self.wire_bytes(named[0])
+        self.assertEqual(sent, len(self.error_body),
+                         "the line and the caller disagree about how much of that answer went out "
+                         "(%d vs %d bytes): %r" % (sent, len(self.error_body), named[0]))
+        self.assertGreater(whole, sent,
+                           "the caller is not holding a half response (%d of %d bytes): %r"
+                           % (sent, whole, named[0]))
+
+    def test_a_zero_byte_send_gets_a_line_of_its_own(self):
+        error_lines = [line for line in self.after_arms_lines if "Win32 error" in line]
+        others = [line for line in self.after_arms_lines if line not in error_lines]
+        self.assertEqual(len(others), 1,
+                         "a zero-byte send has to be said on a line of its own (folding both deaths into one "
+                         "vague 'the write failed' is what this criterion is against); the lines it has: %r"
+                         % (self.after_arms_lines,))
+        sent, whole = self.wire_bytes(others[0])
+        self.assertEqual(sent, len(self.zero_body),
+                         "the line and the caller disagree about how much of that answer went out "
+                         "(%d vs %d bytes): %r" % (sent, len(self.zero_body), others[0]))
+        self.assertGreater(whole, sent,
+                           "the caller is not holding a half response (%d of %d bytes): %r"
+                           % (sent, whole, others[0]))
+
+    def test_the_two_deaths_are_counted_separately_and_both_count_as_dropped(self):
+        for field in ("send_errors", "send_zero"):
+            with self.subTest(field=field):
+                value = self.queue.get(field)
+                self.assertTrue(isinstance(value, int) and not isinstance(value, bool),
+                                "queue.%s is %r: the two deaths of the sending half have to be readable "
+                                "from the port's own counters: %r" % (field, value, self.queue))
+        self.assertEqual(int(self.queue["send_errors"]), 1,
+                         "queue.send_errors=%r: exactly one send failed with an error on this window (the "
+                         "injected one): %r" % (self.queue["send_errors"], self.queue))
+        self.assertEqual(int(self.queue["send_zero"]), 1,
+                         "queue.send_zero=%r: exactly one send came back with 0 bytes on this window (the "
+                         "injected one), and it must not be mixed into send_errors: %r"
+                         % (self.queue["send_zero"], self.queue))
+        self.assertEqual(self.dropped, int(self.queue["send_errors"]) + int(self.queue["send_zero"]),
+                         "the two new deaths do not also add into dropped (that is the total 'the answer "
+                         "could not be written'): dropped=%d, %r" % (self.dropped, self.queue))
+
+    def test_the_normal_request_after_the_injections_leaves_no_new_line_and_no_new_count(self):
+        self.assertEqual(self.after_normal_lines, self.after_arms_lines,
+                         "the ordinary request after the injections left a new warning line on the window's "
+                         "stderr: %r" % (self.after_normal_lines,))
+        self.assertTrue(self.normal_body.endswith(b"\x00"),
+                        "the ordinary request did not get a whole answer: %r" % self.normal_body[:160])
+        answer = json.loads(self.normal_body.rstrip(b"\x00").decode("utf-8"))
+        self.assertEqual((int(answer["exit_code"]), bool(answer["refused"])), (0, False),
+                         "the ordinary request was not answered normally: %r" % answer)
+        #   ④ 那一份读数就是"这一条正常请求一条也没加"的反证：两格各 1、总数 2。
+        for field in ("send_errors", "send_zero"):
+            self.assertEqual(int(self.queue[field]), 1,
+                             "the ordinary request moved queue.%s: %r" % (field, self.queue))
 
 
 if __name__ == "__main__":

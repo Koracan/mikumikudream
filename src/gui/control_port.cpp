@@ -762,6 +762,13 @@ struct PortQueue {
     long long cleared = 0;
     long long delivered = 0;
     long long undelivered = 0;
+    //   票 07：写不出去的那两条路各有多少条（dropped 里"写不出去"那一类的细分）。
+    long long send_errors = 0;
+    long long send_zero = 0;
+    //   票 05：**累计**发现过几条「没人要的」请求 —— 调用方已经关掉它那一半（FIN 读得到），所以没有
+    //   人会来读这个答案。它与 dropped（答案写不出去）与 undelivered（连接已经不在了、没人收）各是
+    //   各的数：这一格说的是"谁还在等"，那两格说的是"答案去哪了"（票 07 还要细分）。
+    long long abandoned = 0;
     long long depth = 0;
     long long waited_ms = 0;
     long long waited_polls = 0;
@@ -781,6 +788,9 @@ std::string queue_json(const PortQueue& queue)
     out += "," + json::quote("cleared") + ":" + json::integer(queue.cleared);
     out += "," + json::quote("delivered") + ":" + json::integer(queue.delivered);
     out += "," + json::quote("undelivered") + ":" + json::integer(queue.undelivered);
+    out += "," + json::quote("send_errors") + ":" + json::integer(queue.send_errors);
+    out += "," + json::quote("send_zero") + ":" + json::integer(queue.send_zero);
+    out += "," + json::quote("abandoned") + ":" + json::integer(queue.abandoned);
     out += "," + json::quote("depth") + ":" + json::integer(queue.depth);
     out += "," + json::quote("waited_ms") + ":" + json::integer(queue.waited_ms);
     out += "," + json::quote("waited_polls") + ":" + json::integer(queue.waited_polls);
@@ -848,8 +858,22 @@ PortOutcome refusal_outcome(const std::string& op, const std::string& context, c
 
 // ============================ 控制类回答（端口线程上装配） ============================
 
-//   那一块自证的字据（响应里 control 那一格）：端口自己做了什么。killed 为 false ⇒ 那一格是
-//   **null** ——「没有」就是没有，不是上一次的旧值。
+//   窗口线程**此刻在跑哪一条**：kill 要点名它杀掉了什么，控制类回答要报出此刻在跑的是哪一条
+//   （哪条请求、谁的、跑了多久）。串行队列至多一条在跑，所以这里只有一个位置 —— 不需要 job id。
+struct RunningRequest {
+    bool active = false;
+    unsigned long long sequence = 0;
+    std::string op;
+    std::string summary;
+    std::string peer;
+    long long started_ms = 0;
+    //   票 05：这条在跑的请求是不是已经没人要了（调用方走了）。窗口线程取件时从 PendingRequest 带
+    //   过来，端口线程按 sequence 找得到它。
+    bool abandoned = false;
+};
+
+//   那一块自证的字据（响应里 control 那一格）：端口自己做了什么 / 此刻在做什么。killed 与
+//   running.active 为 false ⇒ 那一格是 **null** ——「没有」就是没有，不是上一次的旧值。
 struct ControlFacts {
     bool killed = false;
     std::string killed_op;                     // 杀掉的是哪一条请求（run_script / run_operator / …）
@@ -857,6 +881,14 @@ struct ControlFacts {
     std::string killed_peer;                   // 谁的：对端地址
     long long killed_running_ms = 0;           // 它已经跑了多久
     long long cleared = 0;                     // 清掉了几条排队的（每条各回一句具名拒绝）
+    //   这一刻窗口线程还在跑的那一条（哪条请求、谁的、跑了多久）。它读的是**同一处** running
+    //   （窗口线程取件时置、答完清；kill 也读它）—— 不是新机制，只是把已经在手里的那一格报出来。
+    //   running.active 为假 ⇒ control.running 是 null。
+    RunningRequest running;
+    long long running_ms = 0;                  // 它已经跑了多久（快照那一刻算好的）
+    //   票 05：**此刻**有几条请求的调用方已经走了（在跑的那条 + 还排着的那几条）。它是"此刻"的
+    //   读数，与 queue.abandoned 那个累计数各是各的（kill 清掉它们之后这里回到零、那里不回落）。
+    long long abandoned = 0;
 };
 
 //   控制类回答的装配：与 response_json 同一份信封，去掉的正是那几格会话读数（state / window /
@@ -891,6 +923,18 @@ std::string control_response_json(const PortOutcome& outcome, long long duration
         out += "null";
     }
     out += "," + json::quote("cleared") + ":" + json::integer(facts.cleared);
+    out += "," + json::quote("abandoned") + ":" + json::integer(facts.abandoned);
+    out += "," + json::quote("running") + ":";
+    if (facts.running.active) {
+        out += "{" + json::quote("op") + ":" + json::quote(facts.running.op);
+        out += "," + json::quote("connection") + ":" +
+               json::integer(static_cast<long long>(facts.running.sequence));
+        out += "," + json::quote("peer") + ":" + json::quote(facts.running.peer);
+        out += "," + json::quote("running_ms") + ":" + json::integer(facts.running_ms);
+        out += "}";
+    } else {
+        out += "null";
+    }
     out += "}";
     out += "," + json::quote("queue") + ":" + queue_json(queue);
     out += "," + json::quote("limits") + ":" + control_port_limits_json();
@@ -917,12 +961,15 @@ struct Client {
     std::string request;
     bool overflow = false;    // 请求超了上限：还在收（客户端要能把请求发完才读得到答复），但不再攒
     bool saw_eof = false;
+    //   票 05：对端的 FIN 已经被读到过（它关掉了写的那一半，不会再有人来读这个答案了）。它只影响
+    //   读数，不影响这条连接怎么收尾 —— 答案照旧写出去（对端可能还在读）。
+    bool abandoned = false;
     bool ready = false;       // 一条完整的请求已经在手里（超限那一条是"该答了"）
     long long ready_ms = 0;
     bool answer_pending = false;   // 已经交给窗口线程（执行或具名拒绝），不许再排一次
     //   那条拒绝的理由是「整条请求没送达」（客户端超时那一档）：它只是**停了下来**，随时可能接着写，
-    //   所以这一条连接不按"回完即关"关，见写那一侧的注释与 drain_client()。名额用完那条拒绝走在
-    //   同一种局面里，但那一条的收尾今天一个字都不动（那条拒绝不由这里管）。
+    //   所以这一条连接不按"回完即关"关，见写那一侧的注释与 drain_client()。名额用完（超限）那条
+    //   拒绝走在同一种局面里，走的是同一条收尾路（票 06 第二笔）。
     bool refused_unfinished = false;
     bool draining = false;         // 发送那一半已经半关（FIN）：只剩把入站读干，读完就关
     bool answered = false;         // 答案已经交回这条连接（回完即关）
@@ -946,18 +993,10 @@ struct PendingRequest {
     long long read_polls = 0;          // 那一刻端口线程的 tick 计数
     long long started_ms = 0;          // 窗口线程把它取出来跑的那一刻（0 = 没跑过）
     long long started_polls = 0;
+    //   票 05：这条请求的调用方已经走了（FIN 读得到）。它随这条请求**进队列**、也随它被取走去跑
+    //   （见 answer_one_request），于是"此刻无主"这条读数在排队与在跑两种状态下都读得到。
+    bool abandoned = false;
     bool modal_when_read = false;
-};
-
-//   窗口线程**此刻在跑哪一条**：kill 要点名它杀掉了什么（哪条请求、谁的、跑了多久）。
-//   串行队列至多一条在跑，所以这里只有一个位置 —— 不需要 job id。
-struct RunningRequest {
-    bool active = false;
-    unsigned long long sequence = 0;
-    std::string op;
-    std::string summary;
-    std::string peer;
-    long long started_ms = 0;
 };
 
 //   窗口线程 -> 端口线程的一条：组装好的响应（JSON + NUL）。
@@ -973,6 +1012,11 @@ struct PortCounters {
     long long polls = 0;        // 窗口线程取件流水的次数
     long long served = 0;       // 窗口线程组装过答案的请求数
     long long dropped = 0;      // 没有执行的连接数（超限 / 超时 / 写不出去）
+    //   票 07：上面那个 dropped 是"写不出去"的**总数**，这两格说的是"是哪一种写不出去"：
+    //   send() 报错（非 WSAEWOULDBLOCK，例如内存压力下的 WSAENOBUFS）与 send() 返回 0 字节。
+    //   两条都各自 ++dropped，也各自 ++自己那一格 —— 于是总数与细分同时读得出来。
+    long long send_errors = 0;
+    long long send_zero = 0;
     long long accepted = 0;     // 接受的连接数（端口线程）
     long long received = 0;     // 从线上读完整了的请求数（端口线程）
     long long queued = 0;       // 放进队列等着执行的请求数（端口线程）
@@ -983,6 +1027,9 @@ struct PortCounters {
     long long cleared = 0;          // 被 kill 清掉、各回一句具名拒绝的排队请求数
     long long delivered = 0;    // 真的写到一条活着的连接上的答案数
     long long undelivered = 0;  // 连接已经不在了、没能写出去的答案数
+    //   票 05：累计发现过几条请求的调用方已经走了（FIN）。与 dropped / undelivered 分开：那两格
+    //   说的是答案去哪了，这一格说的是还有没有人在等（票 07 还要把"写不出去"细分）。
+    long long abandoned = 0;
 };
 
 }  // namespace
@@ -1052,6 +1099,11 @@ struct ControlPort::Impl {
     //   可协作取消的长活那一个旗标的持有者（AppSession::request_export_cancel 是任何线程都可以
     //   置的）：端口线程拿到的是这个**指针**，不是窗口对象 —— 端口线程不碰 MainWindow。
     std::atomic<AppSession*> session_for_cancel{nullptr};
+    //   票 07 验收注入：$MMDM_CONTROL_PORT_SEND_FAULT=error,zero ⇒ 头两次"能放"的 send() 各坏一次
+    //   （error 那一枪报 WSAENOBUFS，zero 那一枪报 0 字节）。它是**判据的**开关，不是产品行为：
+    //   填一次、之后只由端口线程读。放过的档位立刻从队头走人，所以同一台窗口随后还能正常服务。
+    enum class SendFault { Error, Zero };
+    std::vector<SendFault> send_faults;
 
     // ================= 两条线程的交界 =================
     mutable std::mutex mutex;
@@ -1136,6 +1188,9 @@ struct ControlPort::Impl {
         out.cleared = counters.cleared;
         out.delivered = counters.delivered;
         out.undelivered = counters.undelivered;
+        out.send_errors = counters.send_errors;
+        out.send_zero = counters.send_zero;
+        out.abandoned = counters.abandoned;
         out.depth = static_cast<long long>(queue.size());
         //   这一条等的那一段：从端口线程读完它，到窗口线程把它取出来跑（没跑过的那种量到这一刻）。
         const long long started_ms = item.started_ms > 0 ? item.started_ms : now_ms();
@@ -1163,6 +1218,9 @@ struct ControlPort::Impl {
         out.cleared = counters.cleared;
         out.delivered = counters.delivered;
         out.undelivered = counters.undelivered;
+        out.send_errors = counters.send_errors;
+        out.send_zero = counters.send_zero;
+        out.abandoned = counters.abandoned;
         out.depth = static_cast<long long>(queue.size());
         out.waited_ms = 0;
         out.waited_polls = 0;
@@ -1244,6 +1302,9 @@ struct ControlPort::Impl {
             running.summary = item.summary;
             running.peer = item.peer;
             running.started_ms = item.started_ms;
+            //   票 05：它是不是**在排队的时候**就已经没人要了 —— 这个事实随它一起进 running，
+            //   否则"此刻无主"这条读数会在它被取走的那一刻凭空消失。
+            running.abandoned = item.abandoned;
         }
         const long long began = now_ms();
         PortOutcome outcome;
@@ -1319,8 +1380,14 @@ struct ControlPort::Impl {
         local.sin_port = htons(static_cast<unsigned short>(wanted_port));
         //   只绑回环：INADDR_ANY（0.0.0.0）会让别的机器连上来，而这一族**没有鉴权**。
         local.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        //   票 06：backlog 是**收连接那一侧的容量**，不是这条线的契约（三条声明限额里没有它，
+        //   control_port_limit_fields() 一个字都不动）。它原来是 8，而实测一次 400 条并发连接里
+        //   有三百多条拿到 WSAECONNREFUSED、64 条那一档也掉十一条 —— 那些调用方看到的是"连不上"，
+        //   与"没人开着窗口"长得一模一样。这里用 SOMAXCONN（这个平台上就是内核自己的上限）：accept
+        //   队列不再是我们自己钉的一个数，而端口自己那个"同时在挂 32 条"仍是唯一**有名字**的上限
+        //   （超出它的那些会被具名拒绝，不是连不上）。
         if (::bind(opened, reinterpret_cast<sockaddr*>(&local), sizeof(local)) != 0 ||
-            ::listen(opened, 8) != 0) {
+            ::listen(opened, SOMAXCONN) != 0) {
             const int failure = WSAGetLastError();
             ::closesocket(opened);
             const std::string why =
@@ -1387,6 +1454,7 @@ struct ControlPort::Impl {
         accept_new();
         read_clients();
         hand_requests_over();
+        notice_abandoned_requests();
         timeout_clients();
         collect_answers();
         write_clients();
@@ -1413,6 +1481,11 @@ struct ControlPort::Impl {
             if (too_many) {
                 clients.back().ready = true;
                 clients.back().answer_pending = true;
+                //   票 06：这条拒绝必须**送得到**。它从不读请求，所以入站一定留着没读的字节 —— 带着
+                //   那些字节 close，系统会把刚写出去的拒绝换成 RST，客户端只拿到一个裸 socket 错误。
+                //   走的就是 timeout_clients() 那条具名拒绝同一条收尾路（写完之后半关发送那一半，再
+                //   由 drain_client() 把入站读干才关），不新开第二条路。
+                clients.back().refused_unfinished = true;
             }
             PendingRequest item;
             item.sequence = client.sequence;
@@ -1579,6 +1652,42 @@ struct ControlPort::Impl {
         }
     }
 
+    //   票 05：调用方还在不在等这条答案。对"答案还没写出去"的连接做一次**非阻塞 peek**（只看不动）：
+    //   读到 0 字节 = 对端关掉了写的那一半（FIN）⇒ 那条请求从此**无主**；读到字节 = 还有没读的东西
+    //   （**不许消费**，那是别人发来的东西）；WSAEWOULDBLOCK = 现在没得读。别的错误也不在这条路上
+    //   判：不在这里新造死法，发送那一侧的名字是票 07 的事。
+    void notice_abandoned_requests()
+    {
+        for (Client& client : clients) {
+            if (client.dead || client.draining || client.abandoned) continue;
+            //   答案已经写出去的那些：没人在等这件事不再有意义（也不该再动那一格计数）。
+            if (!client.answer_pending || client.answered) continue;
+            char peeked = 0;
+            if (::recv(client.socket, &peeked, 1, MSG_PEEK) != 0) continue;
+            //   只有"读得到 0 字节"这一种是 FIN。看一眼就够，所以这一格只置一次；这条连接怎么收尾
+            //   一个字都不改（答案照旧写出去，对端可能只是半关、还在读）。
+            client.abandoned = true;
+            mark_abandoned(client.sequence);
+        }
+    }
+
+    //   这条序号上的请求（在跑的 / 还排着的）被标成无主：同一个调用方只数一次（累计那一格）。
+    void mark_abandoned(unsigned long long sequence)
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        bool counted = false;
+        if (running.active && running.sequence == sequence && !running.abandoned) {
+            running.abandoned = true;
+            counted = true;
+        }
+        for (PendingRequest& waiting : queue) {
+            if (waiting.sequence != sequence || waiting.abandoned) continue;
+            waiting.abandoned = true;
+            counted = true;
+        }
+        if (counted) ++counters.abandoned;
+    }
+
     void timeout_clients()
     {
         const long long clock = now_ms();
@@ -1651,6 +1760,24 @@ struct ControlPort::Impl {
         }
     }
 
+    //   票 07：这一次 send 要不要换成一次"失败的发送"。注入只放一枪：放过的档位立刻从队头走人，
+    //   于是"第一次能放的那一次"之后这台窗口照旧正常服务（判据把随后那条正常请求当反证）。
+    //   返回 true = 这一次是注入的，*result 就是那一次 send 的结果：0 = 零字节那一档；-1 = 错误
+    //   那一档（last error 被设成注入的那个码，下面那条路照原样读它，读到的就是那行字里的数）。
+    bool take_injected_send(int* result)
+    {
+        if (send_faults.empty()) return false;
+        const SendFault fault = send_faults.front();
+        send_faults.erase(send_faults.begin());
+        if (fault == SendFault::Zero) {
+            *result = 0;
+            return true;
+        }
+        ::WSASetLastError(WSAENOBUFS);
+        *result = -1;
+        return true;
+    }
+
     void write_clients()
     {
         //   部分发送**排队**，下一次轮询续写。非阻塞 socket 上用阻塞式 sendall 会在这里抛
@@ -1660,7 +1787,10 @@ struct ControlPort::Impl {
             while (client.sent < client.outgoing.size()) {
                 const std::size_t left = client.outgoing.size() - client.sent;
                 const int chunk = static_cast<int>(left > 0x4000 ? 0x4000 : left);
-                const int sent = ::send(client.socket, client.outgoing.data() + client.sent, chunk, 0);
+                int sent = 0;
+                if (!take_injected_send(&sent)) {
+                    sent = ::send(client.socket, client.outgoing.data() + client.sent, chunk, 0);
+                }
                 if (sent > 0) {
                     client.sent += static_cast<std::size_t>(sent);
                     continue;
@@ -1668,9 +1798,36 @@ struct ControlPort::Impl {
                 if (sent < 0) {
                     const int failure = WSAGetLastError();
                     if (failure == WSAEWOULDBLOCK) break;   // 下一次轮询续写
+                    //   票 07：这条路上今天没有任何一处告诉你发生过 —— 对端手里是**半截响应**，
+                    //   而错误码（内存压力下的 WSAENOBUFS 之类）只有这里知道。回完即关 ⇒ 那条答案
+                    //   永远拼不齐，所以它算一次"写不出去"（dropped），并**另加**自己那一格。
+                    {
+                        std::lock_guard<std::mutex> lock(mutex);
+                        ++counters.dropped;
+                        ++counters.send_errors;
+                    }
+                    std::fprintf(stderr,
+                                 "[WARN] control_port: a response could not be written (%lld of %lld bytes "
+                                 "were on the wire, Win32 error %d); the connection was dropped\n",
+                                 static_cast<long long>(client.sent),
+                                 static_cast<long long>(client.outgoing.size()), failure);
+                    std::fflush(stderr);
                     client.dead = true;
                     break;
                 }
+                //   send() 返回 **0 字节**：不是错误，也不是"写出去了一部分" —— 它单独是一件事，
+                //   所以单独一行、单独一格（与上面那条错误分开数，不许合成一句含糊的"写失败"）。
+                {
+                    std::lock_guard<std::mutex> lock(mutex);
+                    ++counters.dropped;
+                    ++counters.send_zero;
+                }
+                std::fprintf(stderr,
+                             "[WARN] control_port: a response stopped at a zero-byte send (%lld of %lld "
+                             "bytes were on the wire); the connection was dropped\n",
+                             static_cast<long long>(client.sent),
+                             static_cast<long long>(client.outgoing.size()));
+                std::fflush(stderr);
                 client.dead = true;
                 break;
             }
@@ -1758,6 +1915,21 @@ struct ControlPort::Impl {
         client->answered = true;
         std::lock_guard<std::mutex> lock(mutex);
         ++counters.delivered;
+    }
+
+    //   status 的契约（**只有这一处定义它**）：报出这个端口是什么 —— 协议 / 三条限额 / 端口号 /
+    //   pid / 地址 / 端口线程自己的计数。它**什么都不跑**（逐 op 表里那一行的摘要自己就是这么写
+    //   的），所以整段跑在端口线程上：窗口线程被卡住时这一条照样答得出来，而答案里一格会话读数
+    //   都不带（这条线程取不到它们）。
+    PortOutcome do_status(const PendingRequest& item)
+    {
+        PortOutcome outcome;
+        outcome.op = item.op;
+        outcome.context = "execute";
+        outcome.exit_code = mmdm::exit_code_judged(true);
+        outcome.text = "the control port on " + std::string(control_port_loopback_address()) +
+                       " answered a status request on the wire thread without running anything";
+        return outcome;
     }
 
     //   kill 的契约（**只有这一处定义它**，别处不重复）：杀掉**正在跑的那一条** +
@@ -1882,9 +2054,25 @@ struct ControlPort::Impl {
                         control_request_takes_text(item.op) + ", so '" + extra +
                         "' is not its argument (it would be silently ignored, so it is refused); "
                         "nothing was done");
+            } else if (item.op == "status") {
+                outcome = do_status(item);
             } else {
                 outcome = do_kill(item, &facts);
             }
+        }
+        //   这一刻窗口线程还在跑的那一条（若还有）：与 kill 读的是**同一处** running，不是新机制。
+        //   它取在**处理之后**，所以一条 kill 的答案里那一格自然是 null —— 它刚刚把 running 清掉了。
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            facts.running = running;
+            facts.running_ms = running.active ? now_ms() - running.started_ms : 0;
+            //   票 05：**此刻**无主的请求数 = 在跑的那条（若它已经无主）+ 还排着的那几条。问的是
+            //   "谁还在等"，所以它与 queue.abandoned 那个累计数不是一回事（见 ControlFacts）。
+            long long unowned = running.active && running.abandoned ? 1 : 0;
+            for (const PendingRequest& waiting : queue) {
+                if (waiting.abandoned) ++unowned;
+            }
+            facts.abandoned = unowned;
         }
         const PortQueue readings = wire_readings();
         const std::string body =
@@ -1927,11 +2115,6 @@ struct ControlPort::Impl {
         }
         const std::string name = op->text;
         outcome.op = name;
-        if (name == "status") {
-            outcome.text = "the control port on " + std::string(control_port_loopback_address()) +
-                           " answered a status request without running anything";
-            return outcome;
-        }
         //   那条**按需**的只读 op：**窗口线程**上现读那两个控件自己那一份（这条请求跑在窗口
         //   线程上，所以它读到的就是此刻真的在被画的那份 —— 端口线程读控件是跨线程读，不许）。
         //   它什么都不跑 ⇒ 也不推控件（推它的是下面那两条跑过东西的）。
@@ -2293,6 +2476,24 @@ ControlPortStart ControlPort::start(MainWindow& window, const ControlPortPlan& p
     //   （拿到真的端口号或者一句具名拒绝）。窗口线程从这一刻起只从队列里取请求。
     impl.wanted_port = plan.port;
     impl.source = plan.source;
+    //   票 07 验收注入（判据的开关，不是产品行为）：$MMDM_CONTROL_PORT_SEND_FAULT=error,zero 是一个
+    //   逗号分开的队列，按顺序各放一枪 —— 第一次能放的那一次 send() 用掉头一档。认不出来的名字跳过
+    //   那一项（它是判据的开关，不是这条线的契约，不该让窗口起不来）。
+    //   必须在端口线程起来**之前**填好：这之后只有那条线程读它。
+    {
+        const char* listed = std::getenv("MMDM_CONTROL_PORT_SEND_FAULT");
+        const std::string rest = listed != nullptr ? listed : std::string();
+        std::size_t at = 0;
+        while (!rest.empty() && at <= rest.size()) {
+            const std::size_t comma = rest.find(',', at);
+            const std::string piece =
+                rest.substr(at, comma == std::string::npos ? std::string::npos : comma - at);
+            if (piece == "error") impl.send_faults.push_back(Impl::SendFault::Error);
+            else if (piece == "zero") impl.send_faults.push_back(Impl::SendFault::Zero);
+            if (comma == std::string::npos) break;
+            at = comma + 1;
+        }
+    }
     Impl* const port_side = &impl;   // 端口线程按**指针**拿这一份实现：start() 返回后引用就没了
     impl.thread = std::thread([port_side]() { port_side->wire_loop(); });
     {

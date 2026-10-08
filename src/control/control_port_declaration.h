@@ -43,7 +43,7 @@ const std::vector<ControlPortOpDecl>& control_port_ops();
 // ---- 控制类请求：答案**不依赖窗口线程**的那一类 ----
 //
 //   分界线只有一条：这一类的答案**不读会话、不读活控件**，所以它可以在**端口线程上直接答** ——
-//   窗口线程被一条不合作的脚本卡住时，它是唯一还答得出来的东西。kill 是这一类里的第一条。
+//   窗口线程被一条不合作的脚本卡住时，它是唯一还答得出来的东西。status 与 kill 是这一类里的两条。
 //   它们的响应只含 ok / exit_code / refusal / text / control 这类**自证**的东西，
 //   会话读数（state / window / log / outputs / traceback）**一格都不带**：那几格在这条路上是
 //   "没有"，而不是"上一次的旧值"—— 见下面 control_port_control_absent_fields()。
@@ -54,7 +54,7 @@ const std::vector<ControlPortOpDecl>& control_port_ops();
 //   这张表是**派生**出来的（逐 op 表里 control == true 的那几行，连字符串都是同一份），
 //   不是第二份名单。
 struct ControlPortControlRequest {
-    const char* op;        // 这一类里的一条请求（现在只有 kill）
+    const char* op;        // 这一类里的一条请求（status / kill）
     const char* takes;     // 它收哪几个请求字段（逗号分隔；空 = 一个都不收）
     const char* summary;   // 一句英文接口文本
     const char* why;       // 为什么它必须由端口线程直接答（为什么不能在窗口线程上排队）
@@ -87,8 +87,9 @@ const std::vector<ControlPortField>& control_port_limit_fields();
 //   判据按这张表比对响应里真的少了哪几格 ⇒「没有」是**声明出来的**，不是碰巧缺席。
 const std::vector<ControlPortField>& control_port_control_absent_fields();
 
-//   控制类回答**多出来**的那一块（control）：端口自己做了什么 —— 杀掉了哪一条、谁的、跑了
-//   多久，以及清掉了几条排队的。它是自证的字据（端口自己的账），不是会话读数。
+//   控制类回答**多出来**的那一块（control）：端口自己做了什么 —— 此刻在跑的是哪一条、谁的、
+//   跑了多久，kill 杀掉了哪一条，以及它清掉了几条排队的。它是自证的字据（端口自己的账），不是
+//   会话读数。
 const std::vector<ControlPortField>& control_port_control_block_fields();
 
 // ---- 协议号与那几处名字 ----

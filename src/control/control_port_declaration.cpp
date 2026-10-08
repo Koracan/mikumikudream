@@ -38,7 +38,11 @@ const std::vector<ControlPortOpDecl>& control_port_ops()
         {"status",
          "answer with what this port is (protocol, limits, port number, pid, address) without "
          "running anything",
-         "", false, ""},
+         "", true,
+         "its own summary already says it runs nothing: the answer is the port's own account "
+         "(protocol, limits, port number, pid, address, the wire thread's counters), so it is "
+         "assembled on the wire thread and is still there to be read while the window's thread is "
+         "stuck"},
         {"run_operator",
          "run one registry operator in this window's session, through the one operator call the "
          "command line uses",
@@ -195,6 +199,13 @@ const std::vector<ControlPortField>& control_port_control_block_fields()
                           "when nothing was running (null is none, never the previous answer's value)"},
         {"cleared", false, "how many queued requests this kill answered itself with a named refusal "
                            "(nothing was done for them)"},
+        {"abandoned", false, "how many requests nobody is waiting for right now: their caller closed "
+                             "its half of the connection, so no one will read the answer (they are "
+                             "running or still queued). A separate number from a response that could "
+                             "not be written and one nobody collected"},
+        {"running", false, "the request the window's thread is running right now: op / connection / "
+                           "peer / running_ms; null when none is running (the same reading kill "
+                           "names its victim from, not a second mechanism)"},
     };
     return kFields;
 }
@@ -202,10 +213,14 @@ const std::vector<ControlPortField>& control_port_control_block_fields()
 // ============================ 协议号与那几个常量 ============================
 
 //   协议版本：这个号是这条线**读法**的名字。一个格子的意思变了就必须换号：旧号的意思不许被悄悄
-//   改写，同一个名字因此永远只有一种读法，读旧号的人与读新号的人各读到自己那一份。这一版的读法是
-//   响应里 ok 那一格 = 「这条请求自己判定的答案是『是』」—— 它跑完了（退出码 0）而且没被拒，两封信封
-//   对同一个结局报的都是这一个答案。
-const char* control_port_protocol() { return "mmdm.control/3"; }
+//   改写，同一个名字因此永远只有一种读法，读旧号的人与读新号的人各读到自己那一份。
+//   /3 那份读法：响应里 ok 那一格 = 「这条请求自己判定的答案是『是』」—— 它跑完了（退出码 0）而且
+//   没被拒，两封信封对同一个结局报的都是这一个答案（这一条不变）。
+//   /4 动的那一处：**status 是控制类请求** —— 它的答案由端口线程装配，因此一格会话读数都不带
+//   （state / window / log / outputs / traceback），多出来的是那一块 control（此刻在跑的是哪一条
+//   与 kill 杀掉了什么同形）。同一个 op 名在 /3 下读到的是一封带会话读数的普通答案，在 /4 下读到的是
+//   控制类那一封 —— 这是这条线的语义动了一次，所以换号。
+const char* control_port_protocol() { return "mmdm.control/4"; }
 const char* control_port_preference_file_name() { return "control-port"; }
 const char* control_port_published_file_name() { return "control-port.json"; }
 const char* control_port_loopback_address() { return "127.0.0.1"; }
