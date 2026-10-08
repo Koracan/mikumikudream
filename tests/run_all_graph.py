@@ -18,6 +18,7 @@ NINJA_STAMP = "build.ninja"
 SOURCE_DIR_OWNERS = {
     "bake": ("mmdm.exe", "mmdm_gui.exe"),
     "cli": ("mmdm.exe", "mmdm_gui.exe"),
+    "control": ("mmdm.exe", "mmdm_gui.exe"),
     "core": ("mmdm.exe", "mmdm_io_selftest.exe", "motion_sampler_key_order_test.exe",
              "motion_edit_invoke_identity_test.exe", "mmdm_gui.exe"),
     "eval": ("mmdm.exe", "motion_sampler_key_order_test.exe", "motion_edit_invoke_identity_test.exe", "mmdm_gui.exe"),
