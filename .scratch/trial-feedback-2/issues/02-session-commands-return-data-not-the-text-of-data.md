@@ -8,7 +8,7 @@
 
 - [x] `state()` 与其余会话命令在脚本里直接当对象用（下标、键访问都行）；`log()` 仍然是字符串列表 —— 控制台与脚本入口两条缝上都有判据（直接下标、改东西那条命令**自己那条**返回值、log() 的 list of str）
 - [x] 规则只有一条（会话命令返回数据）；"返回 JSON 文本"那句从包内文档里消失，包内文档与机器可读出口仍然同源、双向对账 —— 如实说明：**那句字面的话全仓本来就不存在**（扫了三遍：JSON text / JSON 文本 / json.loads(mmdm.session…）；实际改/加的是**两处**（见 Comments）：`mmdm.session.__doc__` 那一句，以及包内 `docs/PYTHON-API.md` 的会话命令一节里**新加**的一条规则（那一节原本对返回值一个字都没说）。对账仍绿：`test_84_api_json_exit.py` passed 103 / failed 0
-- [x] 解析失败那条路具名，并且有一条判据能把它造出来（可控注入，不靠真信号）—— `$MMDM_SESSION_STATE_JSON`（照 `$MMDM_CONTROL_PORT_MODAL` 的先例）；句子里点名 `session.state:` 与 "it produced is not one JSON object"
+- [x] 解析失败那条路具名，并且有一条判据能把它造出来（可控注入，不靠真信号）—— `$MMDM_SESSION_STATE_JSON`（照 `$MMDM_CONTROL_PORT_MODAL` 的先例）；句子里点名 `session.state:` 与 "it produced is not one JSON object"。**"不是一份对象"两种拼坏法各一档**：读不开的文本（截断的一份对象）与**读得开但那不是对象**的文本（`[1,2]` ⇒ 复核时补的 `PyDict_Check`）
 - [x] 既有调用方与判据全部重锚；反证：把返回值改回文本 ⇒ 必须红 —— 重锚四处（test_91 两处、test_28 一处、test_15 一行）；反证做了两次（成功那一步改回文本 / 整条解析都不做），两次都红并点名 "string indices must be integers, not 'str'"，摘掉之后转绿
 - [x] 产品字节：否（本票只动 C++ 一处 helper + 一处 docstring + 判据 + 一份渲染器里的散文；没有一个产物字节）
 
@@ -24,7 +24,7 @@
 - `tests/test_28_gui_screenshot.py` —— 控制台回显改按 repr 求值（`ast.literal_eval`），顺手删掉随之不用的 `import json`。
 - `tests/test_15_packaged_acceptance_extended.py` —— **一行**重锚（那个文件是另一条 lane 的地盘，见下）。
 - `tests/test_98_mcp_can_act.py` —— 顺手补漏：`relay_once()` 还在半关，摘掉（tech lead 的补充指示）。
-- `tests/run_all_collect.py` —— `test_91_console_and_executor` 的窗口预算 32 → **33**（那一笔是注入那一次：它设了 `$MMDM_SESSION_STATE_JSON`，那个窗口与任何别的运行都共不了，也没有哪一次既有冷启能顺手带上它）。
+- `tests/run_all_collect.py` —— `test_91_console_and_executor` 的窗口预算 32 → **34**（两笔都是注入那两次：各自设了 `$MMDM_SESSION_STATE_JSON`，注入是启动时从环境里读的，所以两种拼坏的文本各需一次真跑；那两个窗口与任何别的运行都共不了，也没有哪一次既有冷启能顺手带上它们）。
 
 **判据一／控制台与脚本入口（复用既有窗口，零新增冷启）**
 
@@ -162,3 +162,43 @@ OK
 - **`tests/test_15…py` 那一行**：按票 01 的边界那个文件是另一条 lane（`impl/tf2-wire`）的地盘，但它是**我这一改会弄红的一处调用点**（`literal_text` 已经求值出对象，再 `json.loads` 会 TypeError），所以只改那一行并带进这一份提交；那边若同时在改同一个类，合的时候以这一行为准即可（一行，注释里写着票号）。
 - **包内那份控制端口文档**与**裸 socket 客户端**（票 01 的另一半）：不在本票范围。
 - **整档全跑**没做（全量档要先 `mise run pack`）；射程自报按本仓规矩用 `--list` 取过（快档 2096 条 / 120 模块、全量档 2493 条 / 137 模块、自检档 15 个模块未跑）。
+**复核补丁／`PyDict_Check`（复核对出来的那处小编号）**
+
+原 helper 只在 `json.loads` 抛异常时拒绝，所以注入 `"[1,2]"`（读得开、但不是一份对象）会被原样交给调用方 —— 那句 is not one JSON object 就不成立了。补上一条 `!PyDict_Check(parsed)` ⇒ `Py_DECREF` + 同一句具名拒绝；注入那三条判据改成**两档**（两种文本各一次真跑，按 `subTest` 分档报）。
+
+绿（两档都过）：
+
+```
+test_that_refusal_is_exit_code_two_and_a_named_type … ok
+test_that_state_read_is_refused_by_name … ok
+test_the_refusal_did_nothing … ok
+Ran 3 tests in 1.785s
+OK
+```
+
+反证（只摘掉那条 `PyDict_Check`，别的不动；第二档必须红、第一档必须仍绿）：
+
+```
+test_that_refusal_is_exit_code_two_and_a_named_type … FAIL
+AssertionError: 'REFUSED 2 ContextRefusedError' not found in 'python console (164 bytes of code): (no output)'
+  : the refusal is not exit_code 2 of the named type: …
+test_that_state_read_is_refused_by_name … FAIL
+AssertionError: '1' != '0' : the injected state text was accepted anyway: python console (20 bytes of code): [1, 2]
+test_the_refusal_did_nothing … ok
+Ran 3 tests in 1.612s
+FAILED (failures=2)
+```
+
+（`[1, 2]` 就是那串数组被原样交出去的证据；第一档仍绿说明这两档各判各的。还原 ⇒ 上面那三条全绿。）
+
+复跑与预算：
+
+```
+mise run test --no-build --pattern "test_91_console_and_executor.py"  -> passed 61, failed 0  (20261008T183744Z-pattern-j8.txt)
+  [MODULE] module=test_91_console_and_executor cases=61 blocks=1 window_cold_starts=34 window_cold_start_budget=34
+mise run test --tier self-test --no-build --pattern "test_run_all_cold_start_budget.py|test_run_all_tiers.py"
+  -> passed 40, failed 0  (20261008T183833Z-pattern-j8.txt)
+```
+
+**复核这一轮没做的**：只重跑了 test_91 那一族与自检档那两条（这一轮的改动只在 C++ 那条 helper 里加了一条类型检查）；test_28 / test_92 / test_84 / test_97|98 的读数取自票 02 上一轮，与这一处无关。
+

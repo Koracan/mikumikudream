@@ -1094,17 +1094,23 @@ class TheCounterProofTest(unittest.TestCase):
 
 
 class TheUnreadableStateTextIsRefusedByNameTest(unittest.TestCase):
-    """喂给解析的那串文本不是一份 JSON 对象 ⇒ **具名拒绝**（ContextRefusedError、exit_code 2），
+    """喂给解析的那串文本**不是一份 JSON 对象** ⇒ **具名拒绝**（ContextRefusedError、exit_code 2），
     而且什么都没做 —— 判在一次真跑上，靠 $MMDM_SESSION_STATE_JSON 这个注入（可控，不靠真信号）。
 
     为什么要这一条：那串字节是**同一个可执行文件自己拼的**，拼坏了是 bug，不许退回一段文本给调用方
     （退回文本会让调用方在下标那一行才炸："string indices must be integers"，而那时离原因很远）。
     正控是同一个命令在**不设注入**的那些类里是绿的（同一个夹具窗口上的控制台读数判据）—— 于是这一条
     判的是注入那一步，不是"这条命令本来就答不出来"。
+
+    "不是一份对象"有两种拼坏法，各判一档（两种各需**自己那一次运行**：注入是启动时从环境里读的）：
+
+    * 解析器**读不开**（一份截断的对象）；
+    * 解析器读得开、但**那不是对象**（一份数组）—— 句子说的是 is not one JSON object，所以这一档
+      不许因为"loads 没抛"就放过去。
     """
 
-    #: 喂给解析那一步的文本：一份**截断**的对象 —— "拼坏了"最像的样子。
-    INJECTED = chr(123) + chr(34) + "frame" + chr(34) + ": 0,"
+    #: 两次注入各一条真跑：文本 + 那一跑的行读数。
+    INJECTED = ("{" + chr(34) + "frame" + chr(34) + ": 0,", "[1,2]")
     #: 把那条拒绝**当场接住**再印出来：类型名 + 它自己的 exit_code（"未捕获 = 进程按这个码退出"
     #: 那份契约里的同一个数）。它只印一行里，所以这条 op 的文本里没有换行。
     CAUGHT = ("exec(" + chr(34) + "try:" + chr(92) + "n    mmdm.session.state()"
@@ -1114,51 +1120,63 @@ class TheUnreadableStateTextIsRefusedByNameTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.proc = run_gui("window_probe", "--profile", "none",
+        cls.runs = []
+        for injected in cls.INJECTED:
+            proc = run_gui("window_probe", "--profile", "none",
                            "--op", "open-model:" + MODEL, "--op", "open-motion:" + MOTION,
                            "--op", CONSOLE_VERB + "import mmdm",
                            "--op", CONSOLE_VERB + "mmdm.session.state()",
                            "--op", CONSOLE_VERB + cls.CAUGHT,
-                           env={"MMDM_SESSION_STATE_JSON": cls.INJECTED})
-        cls.rows = [row for row in step_rows(cls.proc) if row["op"].startswith(CONSOLE_VERB)]
+                           env={"MMDM_SESSION_STATE_JSON": injected})
+            cls.runs.append({"injected": injected, "proc": proc,
+                             "rows": [row for row in step_rows(proc)
+                                      if row["op"].startswith(CONSOLE_VERB)]})
 
-    def refused_row(self):
-        self.assertEqual(len(self.rows), 3,
-                         "the probe has no readings for the three console: ops: %s"
-                         % fold(self.proc.stdout[-3000:]))
-        return self.rows[1]
+    def refused_row(self, run):
+        self.assertEqual(len(run["rows"]), 3,
+                         "the probe has no readings for the three console: ops (injected %r): %s"
+                         % (run["injected"], fold(run["proc"].stdout[-3000:])))
+        return run["rows"][1]
 
     def test_that_state_read_is_refused_by_name(self):
-        row = self.refused_row()
-        self.assertEqual(row["ok"], "0",
-                         "the injected state text was accepted anyway: %s" % fold(row["message"]))
-        self.assertEqual(row["status"], "refused",
-                         "reading a state text that is not one JSON object is not a refusal: %s"
-                         % fold(row["message"]))
-        self.assertIn("session.state:", row["message"],
-                      "the refusal does not name the session command: %s" % fold(row["message"]))
-        self.assertIn("is not one JSON object", row["message"],
-                      "the refusal does not say what is wrong with that text: %s" % fold(row["message"]))
+        for run in self.runs:
+            with self.subTest(injected=run["injected"]):
+                row = self.refused_row(run)
+                self.assertEqual(row["ok"], "0",
+                                 "the injected state text was accepted anyway: %s" % fold(row["message"]))
+                self.assertEqual(row["status"], "refused",
+                                 "reading a state text that is not one JSON object is not a refusal"
+                                 " (injected %r): %s" % (run["injected"], fold(row["message"])))
+                self.assertIn("session.state:", row["message"],
+                              "the refusal does not name the session command: %s" % fold(row["message"]))
+                self.assertIn("is not one JSON object", row["message"],
+                              "the refusal does not say what is wrong with that text: %s" % fold(row["message"]))
 
     def test_the_refusal_did_nothing(self):
-        row = self.refused_row()
-        #   拒绝 = 什么都没做：命令日志只多了那**一行账**（那不是一次会话命令），会话没被动过。
-        self.assertEqual(row["log_delta"], "1",
-                         "the refusal touched the command log: %s" % fold(row["message"]))
-        wanted = (("frame", "0"), ("undo_depth", "0"), ("undo_cursor", "0"),
-                  ("selected_bone", "-1"), ("bones", "4"))
-        for field, value in wanted:
-            self.assertEqual(row["state_fields"].get(field), value,
-                             "the refusal changed the session's %s (a refusal = nothing was done)" % field)
+        for run in self.runs:
+            with self.subTest(injected=run["injected"]):
+                row = self.refused_row(run)
+                #   拒绝 = 什么都没做：命令日志只多了那**一行账**（那不是一次会话命令），会话没被动过。
+                self.assertEqual(row["log_delta"], "1",
+                                 "the refusal touched the command log: %s" % fold(row["message"]))
+                wanted = (("frame", "0"), ("undo_depth", "0"), ("undo_cursor", "0"),
+                          ("selected_bone", "-1"), ("bones", "4"))
+                for field, value in wanted:
+                    self.assertEqual(row["state_fields"].get(field), value,
+                                     "the refusal changed the session's %s (a refusal = nothing was done)" % field)
 
     def test_that_refusal_is_exit_code_two_and_a_named_type(self):
         #   同一个数那条契约用的：未捕获的拒绝让进程按 exit_code 出去（= 2，与命令行那一族同一个数）。
-        row = self.rows[2]
-        self.assertEqual(row["ok"], "1", "the catching op itself did not run: %s" % fold(row["message"]))
-        self.assertIn("REFUSED 2 ContextRefusedError", row["message"],
-                      "the refusal is not exit_code 2 of the named type: %s" % fold(row["message"]))
-        self.assertIn("WHY session.state: the text it produced is not one JSON object", row["message"],
-                      "catching that refusal gives a different sentence: %s" % fold(row["message"]))
+        for run in self.runs:
+            with self.subTest(injected=run["injected"]):
+                row = run["rows"][2]
+                self.assertEqual(row["ok"], "1",
+                                 "the catching op itself did not run: %s" % fold(row["message"]))
+                self.assertIn("REFUSED 2 ContextRefusedError", row["message"],
+                              "the refusal is not exit_code 2 of the named type: %s" % fold(row["message"]))
+                self.assertIn("WHY session.state: the text it produced is not one JSON object",
+                              row["message"],
+                              "catching that refusal gives a different sentence: %s" % fold(row["message"]))
 
 
 if __name__ == "__main__":

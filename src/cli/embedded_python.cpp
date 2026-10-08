@@ -575,9 +575,10 @@ std::string not_one_json_object_refusal(const std::string& name)
 //   自己的 json.loads**（标准库在运行期里），C++ 这边不手搓第二个 JSON 解析器 —— 两份解析器迟早会
 //   漂，而漂掉的那一份给出的对象没人判得出来。
 //
-//   解析不了 = **具名拒绝**（与缺窗口 / 缺会话同一条路：ContextRefusedError、exit_code 2）：那串
-//   字节是同一个可执行文件自己拼的，拼坏了是 bug，**不退回一段文本** —— 退回文本会让调用方在
-//   下标访问那一行才炸（"string indices must be integers"），而那时离原因已经很远了。
+//   解析不了**、或解析得回来但那不是一份对象**（数组 / 数字 / 字符串 / null）= **具名拒绝**（与缺窗口 /
+//   缺会话同一条路：ContextRefusedError、exit_code 2）。那串字节是同一个可执行文件自己拼的，拼坏了是
+//   bug，**不退回一段文本** —— 退回文本（或退回一份数组）会让调用方在下标访问那一行才炸
+//   （"string indices must be integers"），而那时离原因已经很远了。
 PyObject* session_state_object(const std::string& name, const std::string& produced)
 {
     const char* injected = std::getenv(kSessionStateInjection);
@@ -593,6 +594,14 @@ PyObject* session_state_object(const std::string& name, const std::string& produ
     Py_DECREF(json_module);
     if (parsed == nullptr) {
         PyErr_Clear();   // 解析器自己的异常不交给调用方：那句拒绝的措辞只写在这一份里
+        PyErr_SetString(g_context_refused_error, not_one_json_object_refusal(name).c_str());
+        return nullptr;
+    }
+    //   解析得回来**但不是一份对象**（数组 / 数字 / 字符串 / null）走同一条路：那句话说的是
+    //   "is not one JSON object"，所以"解析得开"不算过关 —— 会话状态按定义就是一份对象，
+    //   交一份数组给调用方，他一样要等到自己那一行下标访问才炸。
+    if (!PyDict_Check(parsed)) {
+        Py_DECREF(parsed);
         PyErr_SetString(g_context_refused_error, not_one_json_object_refusal(name).c_str());
         return nullptr;
     }
