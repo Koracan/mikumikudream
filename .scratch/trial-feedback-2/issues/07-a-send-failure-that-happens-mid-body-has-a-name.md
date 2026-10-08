@@ -1,4 +1,4 @@
-# 11: 连接中途发送失败要有名字
+# 07: 连接中途发送失败要有名字
 
 **What to build:** `write_clients()` 里有两条**静默**的关连接路：`send()` 返回**非 WOWOULDBLOCK 的错误**（例如内存压力下的 `WSAENOBUFS`）、
 以及 `send()` 返回 **0 字节** —— 两条都直接 `client.dead = true` 然后 break，**不打日志、不计数**。
@@ -12,7 +12,7 @@
 截断可由「从排队起算的 10 秒发送总预算」产生（已确定性复现，且那条**会**喊），
 但**负载解释不了那次 5 倍越界**（24 个打手 / 6 台窗口只把它抬高 20%）⇒ 最可能就是这两条哑路之一。
 
-**Blocked by:** None（票 10 已合入 4c459a9：「读完再关」的收尾与那道界都做完了）
+**Blocked by:** None（can start immediately；本票是从旧族 trial-feedback 搬来的那一张，它原来的前置票 10 已合入 4c459a9：「读完再关」的收尾与那道界都做完了）
 
 **Status:** ready-for-agent
 
