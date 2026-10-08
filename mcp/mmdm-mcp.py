@@ -20,7 +20,10 @@
 
 命令面（这张表就是全部：每一条动词一行）：
 
-    mmdm-mcp status         发一条 {"op":"status"}；报端口、窗口、会话状态与 pid
+    mmdm-mcp status         发一条 {"op":"status"}：**端口自己**当场答的那一份账（协议、三条限额、
+                            端口号、pid、地址、端口线程自己那组计数，外加"此刻在跑的是哪条、跑了
+                            多久"、有没有没人要的活）—— **不含任何会话读数**；会话读数走
+                            mmdm-mcp session state（一条普通的、排队的会话命令）
     mmdm-mcp list [--all]   算子清单，读 --api-json，**不发请求**（默认只列可见的）
     mmdm-mcp help <名字>    一个算子或一条会话命令，读 --api-json，**不发请求**
     mmdm-mcp request <json>|-|-- 把这条请求原样发出去（- 或 -- = 从 stdin 读；后面那几条动词共用的那根管子）
@@ -115,7 +118,11 @@ def usage_text():
         "It is a client of the control port; it is not an MCP client and not an MCP server (ADR-0029).\n"
         "\n"
         "usage:\n"
-        "  mmdm-mcp status            the port, the window and the session state now, and the window's pid\n"
+        "  mmdm-mcp status            the port's own account, answered by the port itself even while the\n"
+        "                             window is busy: the protocol, the port number, the pid, the address, its\n"
+        "                             three limits and its own counters, and what is running right now - never\n"
+        "                             a session reading. Ask the session itself with 'session state' (an\n"
+        "                             ordinary session command, and it queues like every other one)\n"
         "  mmdm-mcp list [--all]      what can be called: the operator list (only the visible ones by default)\n"
         "  mmdm-mcp help <name>       one operator or one session command\n"
         "  mmdm-mcp request <json>|-|--  send one request verbatim ('-' or '--' reads it from stdin)\n"

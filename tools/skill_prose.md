@@ -18,6 +18,11 @@ The program in this folder is a command-line client of that window's control por
   not repeated here.
 - One call blocks until that window answers. The answer is machine-readable JSON on stdout - the
   window's own bytes, unmodified - and the exit code is the verdict inside that answer.
+- Ask `mmdm-mcp status` first: the port itself answers that one, so it comes back even while the
+  window is busy, and what it reports is the port's own account - the protocol, the port, the pid,
+  the address, its limits, its counters and what is running right now - never a session reading;
+  for the session itself ask `mmdm-mcp session state`, an ordinary session command that queues
+  like any other.
 
 ## Where the interfaces are written down
 
