@@ -42,6 +42,7 @@ import time
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
+import control_port_doc    # noqa: E402
 import deploy_crt          # noqa: E402
 import deploy_qt           # noqa: E402
 import portable_common as common   # noqa: E402
@@ -1596,6 +1597,56 @@ def check_skill_doc(root, payload=None, doc_text=None):
     return 0, lines
 
 
+def check_control_port_doc(root, payload=None):
+    """包里那份控制端口文档 == **包里那个二进制**的 --api-json（逐字节 + 集合双向）。-> (rc, [行])
+
+    与 check_api_doc / check_skill_doc 同一条形状：读的是**包里那个**二进制自己的出口（不是仓库那一份），
+    判的是把那份文档解析回结构之后与出口**双向**对账（五个 op 各一节、每一张字段表、那几条数、控制类那
+    一张表、退出码那一张表、协议号恰好一处 —— 逐条点名），外加逐字节（包内那一份 == 这次渲染出来的那一
+    份）与行尾恒 LF。渲染与判据共用 tools/control_port_doc.py 的一份形状，所以"文档漏了一条 op / 一个
+    字段"只可能以另一种方式发生：判据读的是另一套解析 —— 那正是这一条要挡住的事。
+    """
+    lines = []
+    root = os.path.abspath(root)
+    path = os.path.join(root, control_port_doc.CONTROL_PORT_DOC_PATH.replace("/", os.sep))
+    if not os.path.isfile(path):
+        return 2, ["[FAIL] the package has no %s -- it is the document a reader writes a client for the control "
+                   "port from" % control_port_doc.CONTROL_PORT_DOC_PATH]
+    if payload is None:
+        payload, more = packaged_api_exit(root)
+        lines += more
+        if payload is None:
+            return 2, lines
+    with io.open(path, encoding="utf-8", newline="") as handle:
+        text = handle.read()
+    problems = control_port_doc.control_port_doc_problems(payload, text)
+    if problems:
+        return 2, lines + ["[FAIL] %s" % problem for problem in problems]
+    expected = control_port_doc.control_port_doc_text(payload)
+    if text != expected:
+        differs = [number for number, (left, right) in enumerate(zip(text.splitlines(),
+                                                                   expected.splitlines()), 1)
+                   if left != right][:5]
+        lines.append("[FAIL] %s and the copy that exit renders are **not the same bytes**: they differ from line %s on"
+                     % (control_port_doc.CONTROL_PORT_DOC_PATH, differs or ["the end"]))
+        return 2, lines
+    with open(path, "rb") as handle:
+        raw = handle.read()
+    if b"\r" in raw:
+        lines.append("[FAIL] %s holds a CR: the line endings have to stay LF (the bytes recorded in the manifest must not vary with the platform)"
+                     % control_port_doc.CONTROL_PORT_DOC_PATH)
+        return 2, lines
+    block = control_port_doc.control_port_block(payload)
+    ops = control_port_doc.control_port_ops(payload)
+    lines.append("[OK] %s == that exit (byte for byte + both-way set check: %d requests, %d of them control-class, "
+                 "%d field tables, protocol %s)"
+                 % (control_port_doc.CONTROL_PORT_DOC_PATH, len(ops),
+                    len([row for row in ops if row.get("control")]),
+                    len([key for key in control_port_doc.FIELD_TABLE_KEYS if block.get(key)]),
+                    block.get("protocol")))
+    return 0, lines
+
+
 def check_tree(root, dumpbin=True, needles=None):
     """全部判据。-> (rc, [行], manifest 或 None)。**每一行都以 [OK]/[FAIL] 开头**。"""
     root = os.path.abspath(root)
@@ -1613,6 +1664,7 @@ def check_tree(root, dumpbin=True, needles=None):
                   lambda: check_text_files(root),
                   lambda: check_api_doc(root),
                   lambda: check_skill_doc(root),
+                  lambda: check_control_port_doc(root),
                   lambda: check_forbidden(root),
                   lambda: check_no_machine_paths(root, needles),
                   lambda: check_licenses(root),

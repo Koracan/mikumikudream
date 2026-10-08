@@ -28,6 +28,7 @@ for _path in (HERE, TOOLS):
 
 import api_doc       # noqa: E402
 import check_portable          # noqa: E402
+import control_port_doc      # noqa: E402
 import portable_common as common   # noqa: E402
 import portable_support as support  # noqa: E402
 import skill_doc     # noqa: E402
@@ -75,6 +76,20 @@ def read_skill(tree):
 
 def write_skill(tree, text):
     with io.open(skill_path(tree), "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
+
+
+def control_port_path(tree):
+    return os.path.join(tree, control_port_doc.CONTROL_PORT_DOC_PATH.replace("/", os.sep))
+
+
+def read_control_port(tree):
+    with io.open(control_port_path(tree), encoding="utf-8", newline="") as handle:
+        return handle.read()
+
+
+def write_control_port(tree, text):
+    with io.open(control_port_path(tree), "w", encoding="utf-8", newline="\n") as handle:
         handle.write(text)
 
 
@@ -516,6 +531,142 @@ class TheSkillMatchesTheExitTest(unittest.TestCase):
                              % (heading, landed))
 
 
+class TheControlPortDocumentIsInThePackageTest(unittest.TestCase):
+    """控制端口那一份文档进包（与另两份同层）、进包内清单、进部署白名单的双向核对；行尾落在暂存根那条规则上。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.zip, cls.stage, cls.blob = package_parts(cls)
+
+    def test_the_text_files_and_the_required_ones_agree_with_what_is_on_disk(self):
+        rc, lines = check_portable.check_text_files(self.stage)
+        self.assertEqual(rc, 0, chr(10).join(lines))
+        manifest = common.read_json(os.path.join(self.stage, common.MANIFEST_NAME))
+        rc, lines = check_portable.check_required(self.stage, manifest)
+        self.assertEqual(rc, 0, chr(10).join(lines))
+
+    def test_the_document_is_listed_with_its_component_and_its_reason(self):
+        rel = control_port_doc.CONTROL_PORT_DOC_PATH
+        entry = common.text_file_entry(rel)
+        self.assertIsNotNone(entry, "that table has no %s: without it the control port has no document a client author can read"
+                             % rel)
+        self.assertEqual(entry["origin"], "generated:" + control_port_doc.GENERATED_CONTROL_PORT_DOC,
+                         "it has to be the rendered copy (that document is a product of the export, not prose kept in the tree): %r"
+                         % entry["origin"])
+        self.assertEqual(entry["component"], "docs",
+                         "it belongs to the docs component (it sits next to the other two documents)")
+        self.assertTrue(str(entry.get("why") or "").strip(), "that entry carries no reason")
+        manifest = common.read_json(os.path.join(self.stage, common.MANIFEST_NAME))
+        listed = next((item for item in manifest["files"] if item["path"] == rel), None)
+        self.assertIsNotNone(listed, "the manifest has no %s (a file that does not get into the package is a file nobody can account for)" % rel)
+        self.assertEqual(listed["sha256"], common.sha256_file(control_port_path(self.stage)),
+                         "the sha in the manifest does not match the bytes on disk")
+        self.assertEqual(listed["size"], os.path.getsize(control_port_path(self.stage)))
+        self.assertEqual(listed["component"], "docs")
+        texts = {item["path"]: item for item in manifest.get("text_files") or []}
+        self.assertIn(rel, texts,
+                      "it is not in the text_files section of the manifest (the whitelist and the manifest have to move together)")
+        self.assertTrue(str(texts[rel].get("why") or "").strip(), "that entry in the manifest carries no reason")
+
+    def test_it_sits_next_to_the_other_two_documents(self):
+        for rel in (common.api_doc.API_DOC_PATH, skill_doc.SKILL_DOC_PATH,
+                    control_port_doc.CONTROL_PORT_DOC_PATH):
+            path = os.path.join(self.stage, rel.replace("/", os.sep))
+            self.assertTrue(os.path.isfile(path), "the package has no %s" % rel)
+            self.assertEqual(os.path.dirname(path),
+                             os.path.join(self.stage, control_port_doc.CONTROL_PORT_DOC_DIR),
+                             "%s is not in the same directory as the other two documents" % rel)
+
+    def test_its_line_endings_are_under_the_rule_of_the_staging_root(self):
+        rel = control_port_doc.CONTROL_PORT_DOC_PATH
+        attrs, problem = check_attr(self.stage, rel)
+        self.assertIsNotNone(attrs, "git check-attr cannot say anything: %s" % problem)
+        self.assertIn(attrs["text"], VALID_TEXT,
+                      "the line-ending rule of %s is not certain (text=%s): without a rule it varies with core.autocrlf"
+                      % (rel, attrs["text"]))
+        if attrs["text"] == "set":
+            self.assertIn(attrs["eol"], VALID_EOL,
+                          "%s has text but no eol (text=%s eol=%s): that is still platform dependent"
+                          % (rel, attrs["text"], attrs["eol"]))
+        with open(control_port_path(self.stage), "rb") as handle:
+            raw = handle.read()
+        self.assertNotIn(b"\r", raw,
+                         "the text recorded in the manifest has CRs: its bytes must not vary with the platform")
+
+    def test_the_document_carries_no_timestamp_and_no_machine_path(self):
+        text = read_control_port(self.stage)
+        dates = re.findall(r"[0-9]{4}-[0-9]{2}-[0-9]{2}|\b[0-9]{2}:[0-9]{2}:[0-9]{2}\b", text)
+        self.assertEqual(dates, [], "the document carries a date / a time (no generation time is allowed): %r" % dates)
+        needles = common.machine_path_needles()
+        self.assertTrue(needles, "the needles are empty => this criterion spins on nothing")
+        hits = [needle for needle in needles if needle in text]
+        self.assertEqual(hits, [], "an absolute path of the build machine showed up in the document: %r" % hits)
+
+
+class TheControlPortDocumentMatchesTheExitTest(unittest.TestCase):
+    """包里那份控制端口文档 == **包里那个二进制**的 --api-json（逐字节 + 集合双向）。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.zip, cls.stage, cls.blob = package_parts(cls)
+        cls.payload, cls.more = check_portable.packaged_api_exit(cls.stage)
+
+    def test_the_packaged_binary_answers_the_exit(self):
+        self.assertIsNotNone(self.payload, chr(10).join(self.more))
+        self.assertTrue(control_port_doc.control_port_ops(self.payload),
+                        "that export point reports no request at all")
+
+    def test_the_document_in_the_package_is_that_answer_rendered(self):
+        rc, lines = check_portable.check_control_port_doc(self.stage, payload=self.payload)
+        self.assertEqual(rc, 0, chr(10).join(lines))
+        self.assertEqual(read_control_port(self.stage),
+                         control_port_doc.control_port_doc_text(self.payload),
+                         "the document in the package is not the one that export point rendered")
+
+    def test_the_document_has_exactly_one_section_per_request_the_export_reports(self):
+        sections = control_port_doc.op_sections(read_control_port(self.stage))
+        self.assertIsNotNone(sections, "the document in the package has no %r section"
+                             % control_port_doc.DOC_SECTIONS[3])
+        wanted = sorted(str(row.get("op", "")) for row in control_port_doc.control_port_ops(self.payload))
+        found = sorted(section["op"] for section in sections)
+        problems = []
+        for name in sorted(set(wanted) - set(found)):
+            problems.append("the document in the package has no section for the request %s (the exit point declares it)" % name)
+        for name in sorted(set(found) - set(wanted)):
+            problems.append("the document in the package has a section for %s while the exit point does not declare it" % name)
+        self.assertEqual(problems, [], chr(10).join(problems))
+        self.assertGreaterEqual(len(sections), 3,
+                                "the document has only %d request sections: this criterion is scanning an empty thing" % len(sections))
+
+    def test_every_field_table_matches_the_export_both_ways(self):
+        text = read_control_port(self.stage)
+        block = control_port_doc.control_port_block(self.payload)
+        self.assertTrue(control_port_doc.FIELD_TABLE_KEYS, "the export shape names no field table")
+        for key in control_port_doc.FIELD_TABLE_KEYS:
+            wanted = sorted(str(field.get("name", "")) for field in (block.get(key) or []) if isinstance(field, dict))
+            self.assertTrue(wanted, "the exit point reports no %s at all: %s" % (key, wanted))
+            found = control_port_doc.field_table(text, key)
+            self.assertIsNotNone(found, "the document in the package has no %r section" % (control_port_doc.SECTION_PREFIX + key))
+            self.assertEqual(sorted(found), wanted,
+                             "the %s table of the document in the package and the exit point do not hold the same names" % key)
+
+    def test_a_cr_in_the_packaged_document_is_red_and_names_it(self):
+        """含 CR 即红：渲染出来的那一份恒 LF，所以带 CR 的字节既不是同一串字节、也不许进包。"""
+        rel = control_port_doc.CONTROL_PORT_DOC_PATH
+        tmp, copy = copy_stage(self.stage)
+        try:
+            write_control_port(copy, read_control_port(self.stage).replace(chr(10), chr(13) + chr(10)))
+            refresh_manifest(copy, rel)
+            rc, lines = check_portable.check_control_port_doc(copy, payload=self.payload)
+            blob = chr(10).join(lines)
+            self.assertEqual(rc, 2, "a CR in the packaged document has to be red:\n%s" % blob)
+            self.assertIn(rel, blob, "the red line has to name %s: %s" % (rel, blob))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        rc, lines = check_portable.check_control_port_doc(self.stage, payload=self.payload)
+        self.assertEqual(rc, 0, "the untouched package tree has to turn green:\n%s" % chr(10).join(lines))
+
+
 def refresh_manifest(tree, rel):
     """改了包里某个文件的字节之后，把清单里那一项的大小与 sha 跟上。
 
@@ -649,5 +800,52 @@ class TheCounterProofSetTest(unittest.TestCase):
 
         self.assert_red_then_green(drop_in, "%s/STRay.py" % common.MCP_DIR,
                                    lambda tree: check_portable.check_text_files(tree))
+
+    def test_proof_j_the_whitelist_line_removed_turns_the_two_way_check_red(self):
+        """拿掉随包文本表里那一行 ⇒ 包里有而白名单里没有 ⇒ 红并**点名**那份文档；复原后转绿。
+
+        这一条改的是白名单（不是那棵树）：包里的字节没动，动的是"它还算不算随包文本"。
+        """
+        rel = control_port_doc.CONTROL_PORT_DOC_PATH
+        saved = common.PACKAGE_TEXT_FILES
+        kept = tuple(entry for entry in saved if entry["path"] != rel)
+        self.assertEqual(len(kept), len(saved) - 1,
+                         "that table has no %s to take out (this counter-proof would spin on nothing)" % rel)
+        try:
+            common.PACKAGE_TEXT_FILES = kept
+            rc, lines = check_portable.check_text_files(self.stage)
+            blob = chr(10).join(lines)
+            self.assertEqual(rc, 2, "dropping that line has to be red (the package still holds the document):\n%s" % blob)
+            self.assertIn(rel, blob, "the red line has to name %s:\n%s" % (rel, blob))
+            self.assertIn("the package has %s and the deployment whitelist does not list it" % rel, blob,
+                          "the red line has to say which way is broken:\n%s" % blob)
+        finally:
+            common.PACKAGE_TEXT_FILES = saved
+        rc, lines = check_portable.check_text_files(self.stage)
+        self.assertEqual(rc, 0, "after restoring that line the two-way check has to turn green:\n%s" % chr(10).join(lines))
+
+    def test_proof_k_the_control_port_document_missing_turns_the_whitelist_red(self):
+        """删掉包里那份文档 ⇒ 白名单有而包里没有 ⇒ 红并点名它；复原后（那份副本等价于复原）转绿。"""
+        self.assert_red_then_green(lambda tree: os.remove(control_port_path(tree)),
+                                   control_port_doc.CONTROL_PORT_DOC_PATH,
+                                   lambda tree: check_portable.check_text_files(tree))
+
+    def test_proof_l_the_control_port_document_missing_turns_the_required_items_red(self):
+        tmp, copy = copy_stage(self.stage)
+        try:
+            os.remove(control_port_path(copy))
+            manifest = common.read_json(os.path.join(copy, common.MANIFEST_NAME))
+            rc, lines = check_portable.check_required(copy, manifest)
+            blob = chr(10).join(lines)
+            self.assertEqual(rc, 2, "the required items have to be red once that document is gone:\n%s" % blob)
+            self.assertIn(control_port_doc.CONTROL_PORT_DOC_PATH, blob,
+                          "the red line has to name %s:\n%s" % (control_port_doc.CONTROL_PORT_DOC_PATH, blob))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_proof_m_the_control_port_document_missing_turns_its_own_criterion_red(self):
+        self.assert_red_then_green(lambda tree: os.remove(control_port_path(tree)),
+                                   control_port_doc.CONTROL_PORT_DOC_PATH,
+                                   lambda tree: check_portable.check_control_port_doc(tree))
 
 

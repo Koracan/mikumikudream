@@ -41,6 +41,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 import check_portable        # noqa: E402
+import control_port_doc      # noqa: E402
 import deploy_crt            # noqa: E402
 import deploy_qt             # noqa: E402
 import portable_common as common   # noqa: E402
@@ -304,9 +305,10 @@ def copy_shipped_text_files(stage, lines):
 def place_text_files(stage, stage_root, exe, lines):
     """按 tools/portable_common.py 的 PACKAGE_TEXT_FILES 摆好随包的文本文件。-> (rc, [行], 记录)
 
-    两份文档在同**一趟**里从**同一份出口**产出 ：读一次 `--api-json`（payload）、渲染一次那份
+    三份文档在同**一趟**里从**同一份出口**产出 ：读一次 `--api-json`（payload）、渲染一次那份
     Python API 文档（doc_text），SKILL 数的就是**这一串字节**的行号 —— 两处各读一次出口、各渲染一遍
-    的话，SKILL 里的行号可能指的是另一份文档（那正是"指针"这件事要挡住的那种错）。
+    的话，SKILL 里的行号可能指的是另一份文档（那正是"指针"这件事要挡住的那种错）。控制端口那一份也是
+    这一趟的产物（只要 payload），所以同一个包里的三份文档说的是同一个出口。
     """
     records = []
     payload = None
@@ -352,6 +354,21 @@ def place_text_files(stage, stage_root, exe, lines):
                          "%d pointers, every range starting on that section's own heading)"
                          % (rel, skill_doc.GENERATED_SKILL_DOC, len(text.encode("utf-8")),
                             common.api_doc.API_DOC_PATH, len(skill_doc.skill_pointers(text))))
+        elif origin == "generated:" + control_port_doc.GENERATED_CONTROL_PORT_DOC:
+            #   控制端口那份文档：与上面两份**同一趟、同一份出口**（payload 已经读过就不再跑一次
+            #   --api-json）。正文由渲染器把出口那一块与并排的散文源合起来（tools/control_port_doc.py），
+            #   所以这里只写那一串字节。
+            if payload is None:
+                payload, more = api_exit(exe)
+                lines += more
+                if payload is None:
+                    return 2, lines, records
+            text = control_port_doc.control_port_doc_text(payload)
+            with io.open(target, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(text)
+            lines.append("[INFO] %s <- generated:%s (%d bytes; the same pass and the same export as %s and %s)"
+                         % (rel, control_port_doc.GENERATED_CONTROL_PORT_DOC, len(text.encode("utf-8")),
+                            common.api_doc.API_DOC_PATH, skill_doc.SKILL_DOC_PATH))
         elif origin == "generated:readme":
             # README 的**每一种语言**都在 assemble 那一步渲染好了（它要读菜单清单才能生成那一节）；
             # 这里只把它记进清单与部署白名单（所以包内每一份语言版都在四处那张表里）。
@@ -371,7 +388,7 @@ def place_text_files(stage, stage_root, exe, lines):
             lines.append("[INFO] %s <- %s (copied as it is, bytes already checked)" % (rel, origin))
         else:
             return 2, lines + ["[FAIL] unknown placement %r (the origin of PACKAGE_TEXT_FILES only knows generated:api-json, "
-                               "generated:skill, generated:readme and repo:*)"
+                               "generated:skill, generated:control-port, generated:readme and repo:*)"
                                % origin], records
         records.append({"path": rel, "origin": origin, "sha256": common.sha256_file(target),
                         "size": os.path.getsize(target), "component": entry["component"]})
