@@ -34,3 +34,4 @@
 - [0030 agent 优先，打断是它的配套](0030-agent-first-and-interruption-is-its-counterpart.md)：agent 的命令可以打断用户（模态按类处置、半开手势事务回滚），用户不能中断 agent 的命令 —— 出口是在 harness 侧停掉 agent，窗口侧是 `kill`（它的契约住在控制端口那条 ADR），而这推翻的是导出那条 "NO CANCEL" 写下的三处。
 - [0031 控制端口有自己的线程与一条串行队列](0031-the-control-port-has-its-own-thread-and-a-serial-queue.md)：控制端口的线那一侧搬出 GUI 线程、执行与响应组装留在 GUI 线程，"忙"从具名拒绝重锚成排队，并多出一类答案不依赖 GUI 线程的控制请求 —— `kill` 的定义只住在这一条。
 - [0032 响应里那一格只有一个意思](0032-one-field-one-meaning.md)：`ok` 一律是「这条请求自己判定的答案是『是』」（跑完了且没被拒）—— 它曾经在两封信封里有两个读法（普通那条路读成「没被拒」），现在统一由唯一一处实现给出，协议号随之升到 `/3`，因为旧号的意思不许被悄悄改写；那个随包客户端只读退出码，所以不受影响。
+- [0033 端口状态是控制类请求](0033-port-status-is-a-control-class-request.md)：`status` 由端口自己答出、答案里不含会话读数（会话读数改由 `session state` / `mmdm.session.state()` 提供），并点名「没人要的活」；`widgets` 不搬进这一族，协议号随之升到 `/4`。
