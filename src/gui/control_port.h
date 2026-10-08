@@ -17,6 +17,9 @@
 //        不排队、也不带任何会话读数 —— 窗口线程被一段不合作的脚本卡住时，它是唯一的出口。
 //        这条分界线写成了声明表（control_port_control_requests / _absent_fields / _block_fields），
 //        不靠约定：选错边的请求只在窗口卡住时才暴露。
+//        那张表本身住在 control/control_port_declaration.h（不链 Qt 的那一份）：本文件这一侧只留线
+//        （监听 / accept / 队列 / 线程 / 回信组装 / 偏好开关 / 报告行），而声明与那个机器可读出口
+//        （mmdm --api-json 的 control_port 那一块）读的是同一份。
 //
 //   排队语义（这一份写下来的就是判据要认的）：
 //     · **一次一条**：窗口线程一次只从队列里取一条，跑完（含它内部泵起来的嵌套事件循环）才取下一
@@ -41,6 +44,8 @@
 //   端口号在**三处**报出（状态栏那一格、stdout 一行、便携数据目录里的那个文件），三处是**同一个
 //   数字**：报出由本文件这一处生成（report_line() / write_port_file()），判据因此可以逐字比对。
 
+#include "control/control_port_declaration.h"   // 控制端口的声明（唯一的一份；这个单元不链 Qt）
+
 #include <memory>
 #include <string>
 #include <vector>
@@ -49,70 +54,6 @@ namespace mmdm {
 namespace gui {
 
 class MainWindow;
-
-// ---- 声明表（唯一的一份）：协议拒绝与判据读的都是它 ----
-//
-//   请求里出现**不在这张表里**的字段一律**点名拒绝**（本仓既有不变量：拼错的名字不许被静默忽略）。
-//   这张表是请求词汇**唯一**的一份声明：协议拒绝按它点名、判据按它比对响应里少了哪几格，
-//   所以「表里写了什么」与「协议收什么」不可能漂成两份。
-
-struct ControlPortField {
-    const char* name;
-    bool required;    // 这一族请求里必填的那几格
-    const char* meaning;
-};
-
-//   那条**按需**的只读 op（op=widgets）多出来的那一块：活控件读数（视口自己那份场景、
-//   时间轴面板自己那一份，以及"那一处收尾被跑过几次"）。只有问它的那条请求的答案里有它 ——
-//   别的答案里一格都不带（见 control_port_widget_fields()）。
-const std::vector<ControlPortField>& control_port_widget_fields();
-
-//   状态位：为将来的「延迟完成」留位。每个答案都在它那条请求跑完之后才组装，所以恒为 finished。
-const std::vector<ControlPortField>& control_port_status_fields();
-//   三条限额（请求大小上限 / 客户端超时 / 发送超时）：报出来就是为了**可判**。
-const std::vector<ControlPortField>& control_port_limit_fields();
-
-// ---- 控制类请求：答案**不依赖窗口线程**的那一类 ----
-//
-//   分界线只有一条：这一类的答案**不读会话、不读活控件**，所以它可以在**端口线程上直接答** ——
-//   窗口线程被一条不合作的脚本卡住时，它是唯一还答得出来的东西。kill 是这一类里的第一条。
-//   它们的响应只含 ok / exit_code / refusal / text / control 这类**自证**的东西，
-//   会话读数（state / window / log / outputs / traceback）**一格都不带**：那几格在这条路上是
-//   "没有"，而不是"上一次的旧值"—— 见下面 control_port_control_absent_fields()。
-//
-//   为什么要把这条分界线写成表、而不是靠约定：留给人直觉的话，下一条请求就会凭感觉选边，
-//   而选错的那一边只在窗口卡住时才暴露。
-struct ControlPortControlRequest {
-    const char* op;        // 这一类里的一条请求（现在只有 kill）
-    const char* takes;     // 它收哪几个请求字段（逗号分隔；空 = 一个都不收）
-    const char* summary;   // 一句英文接口文本
-    const char* why;       // 为什么它必须由端口线程直接答（为什么不能在窗口线程上排队）
-};
-const std::vector<ControlPortControlRequest>& control_port_control_requests();
-
-//   控制类回答**不带**的那几格（会话读数，以及"窗口线程真的跑过东西"才有的那几格）。
-//   判据按这张表比对响应里真的少了哪几格 ⇒「没有」是**声明出来的**，不是碰巧缺席。
-const std::vector<ControlPortField>& control_port_control_absent_fields();
-
-//   控制类回答**多出来**的那一块（control）：端口自己做了什么 —— 杀掉了哪一条、谁的、跑了
-//   多久，以及清掉了几条排队的。它是自证的字据（端口自己的账），不是会话读数。
-const std::vector<ControlPortField>& control_port_control_block_fields();
-
-//   端口那三条事实（无鉴权 / 只绑回环 / 不是安全边界）不是 .exe 的调用面：它们的**文字**住在
-//   i18n/catalog.tsv 的 readme.control_port.note.<id> 里（两种语言各一句），读的人是包里那份 README
-//   的读者；判据比的是**集合**（哪几个 id 在不在），不是措辞（tests/test_82 / test_93）。
-const char* control_port_protocol();
-const char* control_port_preference_file_name();   // 相对便携数据根（偏好开关那份）
-const char* control_port_published_file_name();    // 相对便携数据根（报出端口号那份）
-const char* control_port_loopback_address();
-
-std::size_t control_port_max_request_bytes();
-int control_port_client_timeout_ms();
-int control_port_send_timeout_ms();
-int control_port_poll_interval_ms();
-
-std::string control_port_limits_json();   // 那三条，JSON 形态（端口文件与 status 响应都写它）
-std::string control_port_limits_text();   // 那三条，key=value 形态（stdout 那一行）
 
 // ---- 命令行上的那一个偏好开关（全局 flag，不是入口参数） ----
 //

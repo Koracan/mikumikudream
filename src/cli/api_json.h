@@ -4,13 +4,13 @@
 
 namespace mmdm {
 
-// mmdm --api-json 的正文：注册表与会话命令的**机器可读出口**（唯一一份；帮助与包里那份
-//   Python API 文档都是从它渲染的，所以它们不可能与代码漂成两份）。
+// mmdm --api-json 的正文：注册表、会话命令与控制端口**声明**的机器可读出口（唯一一份；帮助与包里
+//   那两份文档都是从它渲染的，所以它们不可能与代码漂成两份）。
 //
 // 形状（kApiJsonSchema 写死在这里；判据按它拒绝别的形状）：
 //
 //   {
-//     "schema": "mmdm.api/1",
+//     "schema": "mmdm.api/2",
 //     "version": "0.1.0",                     <- 构建期注入的 MMDM_VERSION（与 --version 同一份）
 //     "exit_codes": [ {"code", "outcomes", "meaning"} x 4 ],
 //     "python_module": { "name",
@@ -22,15 +22,34 @@ namespace mmdm {
 //     "operators": [ { "name", "summary", "visible", "requires_context",
 //                      "context_requirements": ["window"|"session"|"ik_constraint_graph"],
 //                      "writes_edit_data",
-//                      "params": [ {"name", "required", "takes_value", "help", "values"} ] } ]
+//                      "params": [ {"name", "required", "takes_value", "help", "values"} ] } ],
+//     "control_port": { "protocol",
+//                       "ops": [ {"op", "summary", "takes": [field names], "control", "why"} ],
+//                       "request_fields": [ {"name", "required", "meaning"} ],
+//                       "response_fields": [ {"name", "required", "meaning"} ],
+//                       "widget_fields": [ {"name", "required", "meaning"} ],   <- 按需：只有 op=widgets 的答案带
+//                       "status_fields": [ ... ],                  <- 每个响应都带
+//                       "limit_fields": [ ... ],                   <- 每个响应都带
+//                       "control_absent_fields": [ ... ],          <- 控制类回答**不带**的那几格
+//                       "control_block_fields": [ ... ],            <- 控制类回答**多出来**的那一块
+//                       "limits": {"max_request_bytes", "client_timeout_ms", "send_timeout_ms"},
+//                       "max_clients", "poll_interval_ms" }
+//   }
 //
 //   两张表的 params **同一个形状**（api_json.cpp 里就是同一段渲染）：每个参数一个对象，带一句
 //   help；values 是**合法取值**（空数组 = 这个参数不是闭集）。会话命令那张闭集的那一格是
 //   edit_pose 的 component —— 那七个名字来自 eval/pose_components.h 那一份唯一声明，不是这里抄的。
-//   }
+//
+//   control_port 那一块是控制端口**自己的**词汇表，一个名字都不在这里写：它照搬
+//   control/control_port_declaration.h（不链 Qt 的那一份，窗口那一侧读的也是它）。逐 op 表按声明
+//   顺序列（status / run_operator / run_script / widgets / kill）；takes 是声明里那一格（逗号分隔）
+//   渲染成的字段名数组（**空数组 = 这条 op 一个字段都不收**，与线上控制类请求的 takes 是同一句话）；
+//   why 只对控制类那几条有话说（非控制类留空串）。五张块表与那几条数（含同时在挂的连接上限与轮询
+//   间隔）报的正是端口文件、stdout 那一行与每个响应里在用的那一份。
 //
 // 三条稳定性约定（判据按它们钉住，所以改这里之前先想清楚）
-//   1. **键的顺序写死**（不靠哈希序、不靠结构体内存布局）；
+//   1. **键的顺序写死**（不靠哈希序、不靠结构体内存布局；control_port 那一块的键序照上面那张形状，
+//      逐 op 表的行序与每张表的行序照声明顺序）；
 //   2. **算子按注册表的名字序**排（Registry::names() 已经是排序过的），参数按声明顺序；
 //      会话命令按声明表的行序（那张表是一份写死的字面量，顺序确定）；
 //   3. 字符串只经 json::quote（非法 UTF-8 会被换成 U+FFFD）⇒ 同一次构建跑两次逐字节相同。

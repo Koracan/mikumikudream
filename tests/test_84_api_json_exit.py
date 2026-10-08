@@ -22,6 +22,9 @@
   （判据自己从 `src/cli/embedded_python.cpp` 里读）== 文档那一个 `## Session commands` 一节，
   三份双向；另有一份不在这条链上的读数 —— 执行器真的实现过哪几条，出口与文档都不许漏掉它
   （反证见 TheSessionFamilyCounterProofTest：剥掉一条时这几条判据都红并点名它）。
+* **控制端口那一块**：出口多出 `control_port`（协议号 / 逐 op 表 / 请求与响应字段表 / 五张块表 /
+  三条限额与连接上限、轮询间隔）—— 那一块是控制端口自己的词汇表，形状与自洽在这里判（线那一侧
+  的行为由 tests/test_92 判；名字的另一份期望值也不在这里抄）。
 """
 import ast
 import copy
@@ -57,7 +60,7 @@ BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(BUILD, "mmdm.exe")
 TMP = tmp_root.tmp_dir("t84-api-json")
 
-API_SCHEMA = "mmdm.api/1"
+API_SCHEMA = "mmdm.api/2"
 #: 退出码那四个值（判据自己写一份期望：它来自 ADR-0024 那张表，不是被测代码造出来的）。
 EXIT_CODES = (0, 1, 2, 3)
 #: 单测二进制里那两份声明集合的标记（名字的**另一份**期望值在那里）。
@@ -89,6 +92,170 @@ def empty_cwd(name):
 def api_exit(*argv, cwd=None):
     proc = run_mmdm("--api-json", *argv, cwd=cwd)
     return proc, json.loads(proc.stdout)
+
+
+#: 出口里 control_port 那一块的键（键序写死在 src/cli/api_json.h 那张形状里：这里只钉有哪几把）。
+CONTROL_PORT_KEYS = ("protocol", "ops", "request_fields", "response_fields", "widget_fields",
+                     "status_fields", "limit_fields", "control_absent_fields", "control_block_fields",
+                     "limits", "max_clients", "poll_interval_ms")
+#: 逐 op 表每一行的五格：op 名 / 一句英文接口文本 / 它收的请求字段 / 是不是控制类 / 为什么必须在那一类。
+CONTROL_PORT_OP_KEYS = ("op", "summary", "takes", "control", "why")
+#: 一份字段的声明那三格（请求字段 / 响应字段 / 五张块表**同一个形状**）。
+CONTROL_PORT_FIELD_KEYS = ("name", "required", "meaning")
+#: 那三条限额的键（端口文件与每个响应里印的就是这一组名字）。
+CONTROL_PORT_LIMIT_KEYS = ("max_request_bytes", "client_timeout_ms", "send_timeout_ms")
+#: 五张块表在出口里的键名（控件 / 状态位 / 限额 / 控制类缺席 / 控制类多出）。
+CONTROL_PORT_TABLES = ("widget_fields", "status_fields", "limit_fields",
+                       "control_absent_fields", "control_block_fields")
+
+
+def field_table_problems(label, table):
+    """一张字段表：每条一个对象、三格（名字 / 必填 / 一句说明），名字不重、说明非空。
+
+    三格是**同一个形状**：请求字段、响应字段与五张块表都经这一条判（摆成一样的第二处一定会漂），
+    于是「一块表漏了说明」与「另一块多了第四格」在这里是同一件事。
+    """
+    problems = []
+    if not isinstance(table, list) or not table:
+        return ["%s: it is not a non-empty list of field declarations: %r" % (label, table)]
+    seen = set()
+    for row in table:
+        if not isinstance(row, dict):
+            problems.append("%s: a row is not an object (a bare name cannot carry what the field means):"
+                            " %r" % (label, row))
+            continue
+        if set(row) != set(CONTROL_PORT_FIELD_KEYS):
+            problems.append("%s: a row carries the keys %r, every field declaration carries %r"
+                            % (label, sorted(row), list(CONTROL_PORT_FIELD_KEYS)))
+        name = row.get("name")
+        if not (isinstance(name, str) and name.strip()):
+            problems.append("%s: a row carries no name: %r" % (label, row))
+        elif name in seen:
+            problems.append("%s: the field %s shows up twice" % (label, name))
+        else:
+            seen.add(name)
+        if not isinstance(row.get("required"), bool):
+            problems.append("%s: the required cell of %r is not a boolean: %r"
+                            % (label, name, row.get("required")))
+        if not (isinstance(row.get("meaning"), str) and row["meaning"].strip()):
+            problems.append("%s: the field %r carries no one-sentence meaning: %r"
+                            % (label, name, row.get("meaning")))
+    return problems
+
+
+def ops_table_problems(block):
+    """逐 op 表：每条五格，且它收的字段真的是**请求字段表**里声明过的名字。
+
+    控制类那条分界线也在这里判：控制类的行必须说出「为什么它不能等窗口线程」，非控制类的行必须
+    留空串 —— 这是声明里写下的契约（选错边只在窗口卡住时才暴露，所以它必须是可读的）。
+    """
+    problems = []
+    ops = block.get("ops")
+    if not isinstance(ops, list) or not ops:
+        return ["control-port-ops: the per-op table is not a non-empty list of rows: %r" % (ops,)]
+    declared = block.get("request_fields")
+    known = ({str(row.get("name", "")) for row in declared if isinstance(row, dict)}
+             if isinstance(declared, list) else set())
+    seen = set()
+    controls = []
+    for row in ops:
+        if not isinstance(row, dict):
+            problems.append("control-port-ops: a row is not an object: %r" % (row,))
+            continue
+        if set(row) != set(CONTROL_PORT_OP_KEYS):
+            problems.append("control-port-ops: a row carries the keys %r, every op carries %r"
+                            % (sorted(row), list(CONTROL_PORT_OP_KEYS)))
+        name = row.get("op")
+        if not (isinstance(name, str) and name.strip()):
+            problems.append("control-port-ops: a row carries no op name: %r" % (row,))
+        elif name in seen:
+            problems.append("control-port-ops: the op %s shows up twice" % name)
+        else:
+            seen.add(name)
+        summary = row.get("summary")
+        if not (isinstance(summary, str) and summary.strip()) or "\n" in str(summary):
+            problems.append("control-port-ops: %s carries no one-sentence interface text: %r"
+                            % (name, summary))
+        takes = row.get("takes")
+        if not isinstance(takes, list) or not all(isinstance(item, str) and item.strip()
+                                                  for item in takes):
+            problems.append("control-port-ops: %s does not carry the request fields it takes as a list"
+                            " of names: %r" % (name, takes))
+        else:
+            for item in takes:
+                if known and item not in known:
+                    problems.append("control-port-ops: %s takes the field %s, which the request field"
+                                    " table does not declare" % (name, item))
+        control = row.get("control")
+        if not isinstance(control, bool):
+            problems.append("control-port-ops: the control cell of %s is not a boolean: %r"
+                            % (name, control))
+        elif control:
+            controls.append(name)
+        why = row.get("why")
+        if not isinstance(why, str):
+            problems.append("control-port-ops: the why cell of %s is not a string: %r" % (name, why))
+        elif control is True and not why.strip():
+            problems.append("control-port-ops: %s is a control-class request and its why is empty -- a"
+                            " control-class row has to say why it cannot wait for the window's thread"
+                            % name)
+        elif control is False and why.strip():
+            problems.append("control-port-ops: %s is not a control-class request and it still carries the"
+                            " why %r -- only the control-class rows say why" % (name, why))
+    if not controls:
+        problems.append("control-port-ops: not one op is control-class (nothing answers while the"
+                        " window's thread is stuck)")
+    return problems
+
+
+def control_port_number_problems(block):
+    """那几条数：三条限额、同时在挂的连接上限、轮询间隔 —— 都必须是正整数。"""
+    problems = []
+    limits = block.get("limits")
+    if not isinstance(limits, dict) or set(limits) != set(CONTROL_PORT_LIMIT_KEYS):
+        problems.append("control-port-numbers: the three limits are not the three declared keys %s: %r"
+                        % (list(CONTROL_PORT_LIMIT_KEYS), limits))
+    else:
+        for key in CONTROL_PORT_LIMIT_KEYS:
+            value = limits[key]
+            if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+                problems.append("control-port-numbers: %s is not a positive whole number: %r"
+                                % (key, value))
+    for key in ("max_clients", "poll_interval_ms"):
+        value = block.get(key)
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            problems.append("control-port-numbers: %s is not a positive whole number: %r" % (key, value))
+    return problems
+
+
+def control_port_problems(payload):
+    """出口里 control_port 那一块：形状、自洽与那几条数（一条判词，点名坏掉的是哪一格）。
+
+    判的是形状与集合，**不是措辞**：op 名、字段名、那句说明的文字都不是这里抄的（名字的另一份
+    期望值在实现那一侧，tests/test_92 判线本身）。这里判的是「读它的人能不能拿它拼出一个请求」：
+    逐 op 表每条五格、它收的字段都在请求字段表里、控制类那几条有话说；每张字段表三格且说明非空；
+    那几条数都是正整数。
+    """
+    problems = []
+    block = payload.get("control_port")
+    if not isinstance(block, dict):
+        return ["control-port-block: the exit reports no control_port block at all (expected one object,"
+                " got %r)" % (block,)]
+    for key in CONTROL_PORT_KEYS:
+        if key not in block:
+            problems.append("control-port-block: the block carries no %r (the shape pins these keys: %s)"
+                            % (key, ", ".join(CONTROL_PORT_KEYS)))
+    protocol = block.get("protocol")
+    if not (isinstance(protocol, str) and re.fullmatch(r"mmdm\.control/[0-9]+", protocol)):
+        problems.append("control-port-block: the protocol it reports is not a name of that shape: %r"
+                        % (protocol,))
+    problems += field_table_problems("control-port-request-fields", block.get("request_fields"))
+    problems += field_table_problems("control-port-response-fields", block.get("response_fields"))
+    for key in CONTROL_PORT_TABLES:
+        problems += field_table_problems("control-port-" + key.replace("_", "-"), block.get(key))
+    problems += ops_table_problems(block)
+    problems += control_port_number_problems(block)
+    return problems
 
 
 def payload_operators(payload, visible=None):
@@ -423,6 +590,82 @@ class TheExitItselfTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 2, text_of(proc))
         self.assertIn("takes no arguments", text_of(proc))
         self.assertEqual(proc.stdout, "", "a refusal = nothing was done: stdout must not hold half a JSON\n%s" % proc.stdout)
+
+
+class TheControlPortIsDeclaredOnceTest(unittest.TestCase):
+    """出口里 control_port 那一块：控制端口自己的词汇表（协议号 / 逐 op 表 / 请求与响应字段 /
+    五张块表 / 三条限额与那两个只在实现里存在过的常量 —— 同时在挂的连接上限与轮询间隔）。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        _proc, cls.payload = api_exit()
+
+    def test_the_block_is_shaped_the_way_the_pinned_shape_says(self):
+        problems = control_port_problems(self.payload)
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_the_readings_are_not_empty(self):
+        """控制组：这一块不是一具空壳（文档与别处的判据都从它读，空壳会把它们全变成空转）。"""
+        block = self.payload["control_port"]
+        self.assertGreaterEqual(len(block["ops"]), 5,
+                                "only %d ops were reported: 'what can this port take' would still be a"
+                                " matter of reading the implementation" % len(block["ops"]))
+        self.assertTrue([row for row in block["ops"] if row["control"]],
+                        "not one op is marked control-class: the class that answers while the window's"
+                        " thread is stuck is not readable")
+        self.assertTrue([row for row in block["ops"] if row["takes"]],
+                        "not one op declares a request field, so what an op takes is not readable")
+        for key in CONTROL_PORT_TABLES:
+            self.assertTrue(block.get(key), "the block reports no %s at all" % key)
+        self.assertTrue([row for row in block["ops"] if row["control"] and row["why"]],
+                        "the control-class rows carry no reason why they must not wait for the window's"
+                        " thread")
+        self.assertTrue(block["limits"], "the block reports no limit value at all")
+
+
+class TheControlPortBlockCounterProofTest(unittest.TestCase):
+    """反证：把那一块里的一格改坏 ⇒ 上面那条判据红并点名改坏的是哪一格。"""
+
+    @classmethod
+    def setUpClass(cls):
+        _proc, cls.payload = api_exit()
+
+    def test_the_control_arm_is_silent(self):
+        self.assertEqual(control_port_problems(self.payload), [])
+
+    def test_a_control_class_op_that_lost_its_why_turns_it_red_and_names_it(self):
+        payload = copy.deepcopy(self.payload)
+        victim = next(row for row in payload["control_port"]["ops"] if row["control"])
+        victim["why"] = ""
+        problems = control_port_problems(payload)
+        self.assertTrue(problems, "a control-class op lost the reason it cannot wait for the window's"
+                                  " thread and the criterion is still green => it spins on nothing")
+        self.assertIn(victim["op"], "\n".join(problems),
+                      "when it goes red it has to name that op: %s" % "\n".join(problems))
+
+    def test_a_take_that_is_not_a_declared_request_field_turns_it_red_and_names_it(self):
+        payload = copy.deepcopy(self.payload)
+        row = next(item for item in payload["control_port"]["ops"] if item["takes"])
+        row["takes"] = row["takes"] + ["no_such_request_field"]
+        problems = control_port_problems(payload)
+        self.assertTrue(problems, "an op takes a field the request field table does not declare and the"
+                                  " criterion is still green => it spins on nothing")
+        self.assertIn("no_such_request_field", "\n".join(problems))
+
+    def test_a_limit_that_is_not_a_number_turns_it_red_and_names_it(self):
+        payload = copy.deepcopy(self.payload)
+        payload["control_port"]["limits"]["client_timeout_ms"] = "soon"
+        problems = control_port_problems(payload)
+        self.assertTrue(problems, "a limit that is not a whole number is still green")
+        self.assertIn("client_timeout_ms", "\n".join(problems))
+
+    def test_dropping_a_block_table_turns_it_red_and_names_it(self):
+        payload = copy.deepcopy(self.payload)
+        del payload["control_port"]["control_block_fields"]
+        problems = control_port_problems(payload)
+        self.assertTrue(problems, "a block table the exit owes is gone and the criterion is still green")
+        self.assertIn("control_block_fields", "\n".join(problems))
 
 
 class TheDeclaredSetsAreTwoWayTest(unittest.TestCase):

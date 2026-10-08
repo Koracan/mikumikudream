@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "cli/embedded_python.h"
+#include "control/control_port_declaration.h"
 #include "io/json_writer.h"
 #include "operators/registry.h"
 
@@ -14,7 +15,7 @@
 namespace mmdm {
 namespace {
 
-const char kApiJsonSchema[] = "mmdm.api/1";
+const char kApiJsonSchema[] = "mmdm.api/2";
 
 std::string quoted(const std::string& value) { return json::quote(value); }
 
@@ -183,6 +184,86 @@ void append_session(std::string& out) {
     }
     out += "  ]";
 }
+//   控制端口那一块：协议号 / 逐 op 表 / 请求与响应的字段表 / 五张块表 / 那几条数。它**照搬**
+//   control/control_port_declaration.h 那一份声明（窗口那一侧读的也是它）—— 出口自己一个名字、
+//   一个数字都不写，所以「加一个 op / 改一条限额」只改那一处，而这一块跟着动。
+//
+//   一条 op 的五格：op 名 / 一句英文接口文本 / 它收的那几个**请求字段** / 是不是控制类 / 为什么
+//   必须由端口线程直接答（非控制类留空串）。takes 那一格是声明里那串逗号分隔的名字渲染成的
+//   数组：空数组 = 这条 op 一个字段都不收（与线上那几条控制类请求的 takes 是同一句话）。
+std::string op_object(const ControlPortOpDecl& op) {
+    std::string out = "{\"op\": " + quoted(op.op);
+    out += ", \"summary\": " + quoted(op.summary);
+    out += ", \"takes\": " + string_array(split_csv(op.takes));
+    out += ", \"control\": " + boolean(op.control);
+    out += ", \"why\": " + quoted(op.why) + "}";
+    return out;
+}
+
+//   一份字段的声明（请求字段 / 响应字段 / 各块字段同一个形状）：名字 / 必填 / 它在说什么。
+std::string field_object(const ControlPortField& field) {
+    std::string out = "{\"name\": " + quoted(field.name);
+    out += ", \"required\": " + boolean(field.required);
+    out += ", \"meaning\": " + quoted(field.meaning) + "}";
+    return out;
+}
+
+//   一张表的行：每行一个对象；indent 是行首缩进（收尾那个方括号少两格）。
+void append_rows(std::string& out, const std::vector<std::string>& rows, int indent) {
+    if (rows.empty()) {
+        out += "[]";
+        return;
+    }
+    const std::string pad(static_cast<std::size_t>(indent), ' ');
+    out += "[\n";
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        out += pad + rows[i];
+        out += (i + 1 == rows.size()) ? "\n" : ",\n";
+    }
+    out += pad.substr(2) + "]";
+}
+
+void append_field_table(std::string& out, const std::vector<ControlPortField>& fields) {
+    std::vector<std::string> rows;
+    rows.reserve(fields.size());
+    for (const ControlPortField& field : fields) rows.push_back(field_object(field));
+    append_rows(out, rows, 6);
+}
+
+void append_control_port(std::string& out) {
+    out += "{\n";
+    out += "    \"protocol\": " + quoted(control_port_protocol()) + ",\n";
+    out += "    \"ops\": ";
+    std::vector<std::string> ops;
+    for (const ControlPortOpDecl& op : control_port_ops()) ops.push_back(op_object(op));
+    append_rows(out, ops, 6);
+    out += ",\n";
+    out += "    \"request_fields\": ";
+    append_field_table(out, control_port_request_fields());
+    out += ",\n";
+    out += "    \"response_fields\": ";
+    append_field_table(out, control_port_response_fields());
+    out += ",\n";
+    out += "    \"widget_fields\": ";
+    append_field_table(out, control_port_widget_fields());
+    out += ",\n";
+    out += "    \"status_fields\": ";
+    append_field_table(out, control_port_status_fields());
+    out += ",\n";
+    out += "    \"limit_fields\": ";
+    append_field_table(out, control_port_limit_fields());
+    out += ",\n";
+    out += "    \"control_absent_fields\": ";
+    append_field_table(out, control_port_control_absent_fields());
+    out += ",\n";
+    out += "    \"control_block_fields\": ";
+    append_field_table(out, control_port_control_block_fields());
+    out += ",\n";
+    out += "    \"limits\": " + control_port_limits_json() + ",\n";
+    out += "    \"max_clients\": " + integer(static_cast<int>(control_port_max_clients())) + ",\n";
+    out += "    \"poll_interval_ms\": " + integer(control_port_poll_interval_ms()) + "\n";
+    out += "  }";
+}
 
 }  // namespace
 
@@ -204,6 +285,9 @@ std::string api_json_text() {
     out += ",\n";
     out += "  \"operators\": ";
     append_operators(out);
+    out += ",\n";
+    out += "  \"control_port\": ";
+    append_control_port(out);
     out += "\n}\n";
     return out;
 }

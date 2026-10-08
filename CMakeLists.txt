@@ -31,7 +31,9 @@ add_subdirectory(third_party/bullet-2.76)
 
 # 后续票的模块：目录/CMakeLists.txt 不存在就跳过（并行分支互不冲突，plan §2）。
 # 票 01：runtime = 运行期相对 exe 定位 CPython 运行时（mmdm.exe 与 mmdm_gui.exe 共用一份）。
-foreach(module core runtime io eval physics bake export report fixtures)
+# control = 控制端口的声明表（不链 Qt）：窗口那一侧与 --api-json 那一侧读的是同一份，所以两个
+#           可执行目标都链它，而命令行那个程序仍然不是 Qt 程序。
+foreach(module core runtime io eval physics bake export report fixtures control)
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/${module}/CMakeLists.txt")
     add_subdirectory("src/${module}")
   else()

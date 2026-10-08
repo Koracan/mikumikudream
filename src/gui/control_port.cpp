@@ -48,18 +48,6 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-// ============================ 三条限额 ============================
-//
-//   取值照抄官方那条本机桥接（Blender MCP 的 addon.py：中心定时器每 0.05 s 抽一次命令队列、
-//   每个客户端 socket 一个有限读超时 —— 那两个数在今天的官方源码里就是 0.05 与 1.0）。
-//   请求大小上限与发送超时官方没有给值（它把整条 JSON 攒进 buffer，不设上限），这两条是**这里**
-//   定的契约：报在 stdout 那一行、端口文件与每个响应里，判据因此能判「在用的是这一组数」。
-constexpr std::size_t kMaxRequestBytes = 1024 * 1024;   // 1 MiB
-constexpr int kClientTimeoutMs = 1000;                 // 客户端连上之后多久必须把请求发完
-constexpr int kSendTimeoutMs = 10000;                    // 响应从排队到写完的上限
-constexpr int kPollIntervalMs = 50;                     // 中心轮询的间隔（官方那个 0.05 s）
-constexpr std::size_t kMaxClients = 32;                 // 同时挂着的连接数上限
-
 std::string join_path(const std::string& dir, const std::string& name)
 {
     if (dir.empty()) return std::string();
@@ -171,190 +159,7 @@ std::string peer_name(const sockaddr_in& peer)
     return std::string(host) + ":" + std::to_string(ntohs(peer.sin_port));
 }
 
-// ============================ 声明表 ============================
-
-const std::vector<ControlPortField>& request_fields()
-{
-    //   请求字段就是**协议的全部词汇**：出现表外的字段一律点名拒绝（不静默忽略）。
-    static const std::vector<ControlPortField> kFields = {
-        {"op", true, "which request this is: status / run_operator / run_script / widgets / kill"},
-        {"operator", false, "run_operator: the operator name, the registry's (not an entry's)"},
-        {"params", false, "run_operator: its parameters, named without the -- prefix; "
-                         "an undeclared one is refused by the operator's own parameter table"},
-        {"context", false, "execute (default, needs no interactive context) or invoke "
-                           "(the session, selection and timeline cursor in this window)"},
-        {"script", false, "run_script: the code to run, inline (exactly one of script / script_path)"},
-        {"script_path", false, "run_script: a Python file to run instead of an inline code string"},
-        {"namespace", false, "run_script: fresh (default; a new namespace per request) or "
-                             "reuse (keep this port's namespace between requests)"},
-    };
-    return kFields;
-}
-
-const std::vector<ControlPortField>& response_fields()
-{
-    static const std::vector<ControlPortField> kFields = {
-        {"protocol", false, "the wire protocol this response comes from"},
-        {"op", false, "the request op this response answers"},
-        {"context", false, "the execution context this run used"},
-        {"ok", false, "it ran and judged yes"},
-        {"refused", false, "it was refused: nothing was done"},
-        {"exit_code", false, "the one exit-code mapping (0 judged yes / 1 judged no / 2 refused)"},
-        {"status", false, "the status bits, reserved for deferred completion (see status fields)"},
-        {"duration_ms", false, "how long this run took: on the window's thread, or on the wire "
-                               "thread when a control-class request answered it"},
-        {"text", false, "what this run printed: the operator's log lines, or the script's output"},
-        {"traceback", false, "the Python traceback, when the script itself raised"},
-        {"log", false, "the operator's log lines, one array element each"},
-        {"outputs", false, "the products this run wrote: role / path / bytes / sha256"},
-        {"state", false, "the session state read after the run (the same readings the window shows)"},
-        {"window", false, "live window readings: geometry, poll counter, whether a modal is up"},
-        {"refusal", false, "the one refusal line, verbatim; empty when the run was not refused"},
-        {"queue", false, "the wire thread's own counters, so 'was the port still moving while the "
-                         "window was busy' is a reading and not a sentence"},
-        {"limits", false, "the three limits in force right now"},
-        {"port", false, "the port number (also on the status bar, on stdout and in the port file)"},
-        {"pid", false, "the process id of the window that owns this port (the same number the port "
-                       "file and the startup line already report)"},
-        {"address", false, "the address this port is bound to"},
-        {"authentication", false, "always none: this port has no authentication at all"},
-    };
-    return kFields;
-}
-
-//   那条**按需**的只读 op（widgets）多出来的那一块：这个窗口**此刻**显示的是不是会话此刻
-//   那份 —— 视口自己那份场景（帧号 / 指纹 / 实例数 / 相机矩阵）与时间轴面板自己那一份
-//   （帧号 / 活范围 / 滑块），外加"那一处收尾被跑过几次"。
-//
-//   它是**按需**的：只有问它的那条请求的答案里有这一块，别的答案里一格都不带（它们是读数，
-//   不是信封的一格 —— 塞进每一条答案就是把"读一次"变成"每一条都在读"）。
-const std::vector<ControlPortField>& widget_fields()
-{
-    static const std::vector<ControlPortField> kFields = {
-        {"handovers", true, "how many times these widgets were handed the session's current appearance"},
-        {"viewport", true, "the scene the viewport widget itself holds right now: frame / fingerprint / "
-                           "instances / camera_matrix_sha256"},
-        {"timeline", true, "the timeline panel's own readings: has_session / frame / start_frame / "
-                           "end_frame / slider_value"},
-    };
-    return kFields;
-}
-
-const std::vector<ControlPortField>& status_fields()
-{
-    static const std::vector<ControlPortField> kFields = {
-        {"state", true, "finished or running: an answer only goes out once its request has run, so "
-                         "finished"},
-        {"complete", true, "the result in this response is the whole result"},
-        {"deferred", true, "reserved: true when the work continues after this response "
-                           "(deferred completion is not implemented in this version)"},
-    };
-    return kFields;
-}
-
-const std::vector<ControlPortField>& limit_fields()
-{
-    static const std::vector<ControlPortField> kFields = {
-        {"max_request_bytes", true, "a request larger than this is refused by name"},
-        {"client_timeout_ms", true, "how long a connected client has to deliver its whole request"},
-        {"send_timeout_ms", true, "how long a response has to go out before the connection is dropped"},
-    };
-    return kFields;
-}
-
-// ============================ 控制类请求 ============================
-//
-//   答案**不依赖窗口线程**的那一类（kill 是第一条）：它们由端口线程直接答，所以窗口线程被一段
-//   不合作的脚本卡住时还答得出来 —— 这就是这一类存在的全部理由。这张表是那条分界线**唯一**的
-//   写法：哪几条、收什么、以及为什么它必须在这一类里。判据读它。
-
-const std::vector<ControlPortControlRequest>& control_requests()
-{
-    static const std::vector<ControlPortControlRequest> kRequests = {
-        {"kill", "",
-         "kill the request that is running and clear the queue that is waiting for the window",
-         "it has to answer while the window's thread is stuck: queued behind the very thing it is "
-         "supposed to kill, it would be the same as not doing it at all"},
-    };
-    return kRequests;
-}
-
-//   控制类回答**不带**的那几格：会话读数（只能在窗口线程上现取）与「窗口线程真的跑过东西」才有
-//   的那几格。它们在这条路上是"没有"—— 不在响应里（不是 null，更不是上一次的旧值）。
-const std::vector<ControlPortField>& control_absent_fields()
-{
-    static const std::vector<ControlPortField> kFields = {
-        {"state", false, "the session state read now: a control-class answer never reads the "
-                         "session, so it carries none of it (absent, not a stale copy)"},
-        {"window", false, "the live window readings: same - nothing on the window's thread took part "
-                          "in this answer"},
-        {"log", false, "the session command log lines a run appended: nothing ran, so there are none"},
-        {"outputs", false, "the products a run wrote: nothing ran, so there are none"},
-        {"traceback", false, "the traceback of a script this very request raised: a control-class "
-                             "request runs no script"},
-    };
-    return kFields;
-}
-
-//   控制类回答**多出来**的那一块（control）：端口自己做了什么。它是**自证**的字据（端口自己的账，
-//   不是会话读数）—— 判据按它判「杀掉了哪一条、谁的、跑了多久、清掉了几条」，不判措辞。
-const std::vector<ControlPortField>& control_block_fields()
-{
-    static const std::vector<ControlPortField> kFields = {
-        {"killed", false, "the request this kill killed: op / connection / peer / running_ms; null "
-                          "when nothing was running (null is none, never the previous answer's value)"},
-        {"cleared", false, "how many queued requests this kill answered itself with a named refusal "
-                           "(nothing was done for them)"},
-    };
-    return kFields;
-}
-
 }  // namespace
-
-// ============================ 声明的出口 ============================
-
-const std::vector<ControlPortField>& control_port_widget_fields() { return widget_fields(); }
-const std::vector<ControlPortField>& control_port_status_fields() { return status_fields(); }
-const std::vector<ControlPortField>& control_port_limit_fields() { return limit_fields(); }
-const std::vector<ControlPortControlRequest>& control_port_control_requests() { return control_requests(); }
-const std::vector<ControlPortField>& control_port_control_absent_fields() { return control_absent_fields(); }
-const std::vector<ControlPortField>& control_port_control_block_fields() { return control_block_fields(); }
-
-//   协议版本：线路那三条契约（一连接一请求、回完即关、只绑回环）都变了才该动它。这里动它是因为
-//   "忙"的**语义**变了（旧版是具名拒绝且不排队，这一版是排队）—— 旧版本的意思不许被悄悄改写，
-//   所以同一条线上跑的是两个名字不同的协议。
-const char* control_port_protocol() { return "mmdm.control/2"; }
-const char* control_port_preference_file_name() { return "control-port"; }
-const char* control_port_published_file_name() { return "control-port.json"; }
-const char* control_port_loopback_address() { return "127.0.0.1"; }
-
-std::size_t control_port_max_request_bytes() { return kMaxRequestBytes; }
-int control_port_client_timeout_ms() { return kClientTimeoutMs; }
-int control_port_send_timeout_ms() { return kSendTimeoutMs; }
-int control_port_poll_interval_ms() { return kPollIntervalMs; }
-
-namespace {
-
-std::string limits_json()
-{
-    std::string out = "{";
-    out += "\"max_request_bytes\":" + json::integer(static_cast<long long>(kMaxRequestBytes));
-    out += ",\"client_timeout_ms\":" + json::integer(kClientTimeoutMs);
-    out += ",\"send_timeout_ms\":" + json::integer(kSendTimeoutMs);
-    out += "}";
-    return out;
-}
-
-}  // namespace
-
-std::string control_port_limits_json() { return limits_json(); }
-
-std::string control_port_limits_text()
-{
-    return "max_request_bytes=" + std::to_string(kMaxRequestBytes) +
-           " client_timeout_ms=" + std::to_string(kClientTimeoutMs) +
-           " send_timeout_ms=" + std::to_string(kSendTimeoutMs);
-}
 
 // ============================ 偏好开关 ============================
 
@@ -791,14 +596,14 @@ std::string undeclared_field_refusal(const JsonValue& root)
 {
     for (const auto& pair : root.members) {
         bool declared = false;
-        for (const ControlPortField& field : request_fields()) {
+        for (const ControlPortField& field : control_port_request_fields()) {
             declared = declared || field.name == pair.first;
         }
         if (declared) continue;
         //   拼错的字段**点名拒绝**（本仓既有不变量：静默忽略一个不认识的名字，
         //   会让人以为它生效了）
         return "control_port: refusing: the request has no field named '" + pair.first +
-               "' (it declares: " + declared_field_names(request_fields()) +
+               "' (it declares: " + declared_field_names(control_port_request_fields()) +
                "); an undeclared field would be silently ignored, so it is refused; nothing was done";
     }
     return std::string();
@@ -844,7 +649,7 @@ RequestName name_of(const std::string& text)
 bool is_control_request(const RequestName& name, std::string* op)
 {
     if (name.op.empty()) return false;
-    for (const ControlPortControlRequest& request : control_requests()) {
+    for (const ControlPortControlRequest& request : control_port_control_requests()) {
         if (name.op == request.op) {
             *op = name.op;
             return true;
@@ -856,7 +661,7 @@ bool is_control_request(const RequestName& name, std::string* op)
 //   这一条控制类请求收哪些字段（声明表写的那一串，逗号分隔；空 = 一个都不收）。
 bool control_request_takes(const std::string& op, const std::string& field)
 {
-    for (const ControlPortControlRequest& request : control_requests()) {
+    for (const ControlPortControlRequest& request : control_port_control_requests()) {
         if (op != request.op) continue;
         const std::string list = request.takes;
         std::size_t begin = 0;
@@ -874,7 +679,7 @@ bool control_request_takes(const std::string& op, const std::string& field)
 
 std::string control_request_takes_text(const std::string& op)
 {
-    for (const ControlPortControlRequest& request : control_requests()) {
+    for (const ControlPortControlRequest& request : control_port_control_requests()) {
         if (op != request.op) continue;
         const std::string takes = request.takes;
         return takes.empty() ? std::string("no argument at all") : ("these fields: " + takes);
@@ -1009,7 +814,7 @@ std::string response_json(const MainWindow& window, const PortOutcome& outcome, 
     }
     out += "," + json::quote("refusal") + ":" + json::quote(outcome.refusal);
     out += "," + json::quote("queue") + ":" + queue_json(queue);
-    out += "," + json::quote("limits") + ":" + limits_json();
+    out += "," + json::quote("limits") + ":" + control_port_limits_json();
     out += "," + json::quote("port") + ":" + json::integer(port);
     out += "," + json::quote("pid") + ":" + json::integer(process_id());
     out += "," + json::quote("address") + ":" + json::quote(control_port_loopback_address());
@@ -1077,7 +882,7 @@ std::string control_response_json(const PortOutcome& outcome, long long duration
     out += "," + json::quote("cleared") + ":" + json::integer(facts.cleared);
     out += "}";
     out += "," + json::quote("queue") + ":" + queue_json(queue);
-    out += "," + json::quote("limits") + ":" + limits_json();
+    out += "," + json::quote("limits") + ":" + control_port_limits_json();
     out += "," + json::quote("port") + ":" + json::integer(port);
     out += "," + json::quote("pid") + ":" + json::integer(process_id());
     out += "," + json::quote("address") + ":" + json::quote(control_port_loopback_address());
@@ -1555,7 +1360,7 @@ struct ControlPort::Impl {
             wire_tick();
             std::unique_lock<std::mutex> lock(mutex);
             if (stop_requested) break;
-            wakeup.wait_for(lock, std::chrono::milliseconds(kPollIntervalMs));
+            wakeup.wait_for(lock, std::chrono::milliseconds(control_port_poll_interval_ms()));
             if (stop_requested) break;
         }
         close_all();
@@ -1592,7 +1397,7 @@ struct ControlPort::Impl {
             client.peer = peer_name(peer);
             client.last_progress_ms = now_ms();
             //   名额用完了：具名拒绝 + 关闭（失败要看得见）。它不读请求 —— 反正没人听。
-            const bool too_many = clients.size() >= kMaxClients;
+            const bool too_many = clients.size() >= control_port_max_clients();
             clients.push_back(client);
             if (too_many) {
                 clients.back().ready = true;
@@ -1603,7 +1408,7 @@ struct ControlPort::Impl {
             item.read_ms = now_ms();
             item.modal_when_read = modal.load();
             if (too_many) {
-                item.refusal = "control_port: refusing: " + std::to_string(kMaxClients) +
+                item.refusal = "control_port: refusing: " + std::to_string(control_port_max_clients()) +
                                " connections are already open on this port; this one was not run; "
                                "nothing was done";
             }
@@ -1644,7 +1449,7 @@ struct ControlPort::Impl {
                     if (memchr(buffer, 0, static_cast<std::size_t>(got)) != nullptr) client.ready = true;
                     continue;
                 }
-                if (client.incoming.size() + static_cast<std::size_t>(got) > kMaxRequestBytes) {
+                if (client.incoming.size() + static_cast<std::size_t>(got) > control_port_max_request_bytes()) {
                     client.overflow = true;
                     client.incoming.clear();
                     continue;
@@ -1698,7 +1503,8 @@ struct ControlPort::Impl {
     //   读到的字节一律**丢掉**：这条请求已经具名拒绝过，什么都不做（它**不**进队列）。
     //   什么时候算"读干了"：对端关掉写的那一半（recv 返回 0），或者它终于把整条请求发完（见到结尾
     //   那个 NUL）—— 与超限那条分支等的是同两样东西。它一直写、也不收尾，就一直留着这条连接
-    //   （名额仍受 kMaxClients 管）：这是"那句拒绝必须送得到"要付的价，超限那条分支今天付的是同一笔。
+    //   （名额仍受 control_port_max_clients() 管）：这是"那句拒绝必须送得到"要付的价，超限那条分支
+    //   今天付的是同一笔。
     void drain_client(Client& client)
     {
         char buffer[16384];
@@ -1772,12 +1578,12 @@ struct ControlPort::Impl {
             //   占着一个连接位。它还在写就是有进展（drain_client() 每收到一段字节都把那一格推到当下），
             //   所以"还在把整条请求送完"的客户端照旧留着；停下来了就按**同一个数**收掉，名额还回去。
             if (client.draining) {
-                if (clock - client.last_progress_ms <= kClientTimeoutMs) continue;
+                if (clock - client.last_progress_ms <= control_port_client_timeout_ms()) continue;
                 client.dead = true;
                 continue;
             }
             if (client.ready || client.answer_pending) continue;
-            if (clock - client.last_progress_ms <= kClientTimeoutMs) continue;
+            if (clock - client.last_progress_ms <= control_port_client_timeout_ms()) continue;
             //   客户端连上了却没把一条请求发完：具名拒绝 + 关闭（不静默挂着）—— 收尾那一步走
             //   "半关 + 把入站读干再关"，见 write_clients() 与 drain_client()。
             //   这句话要说清**这条限额管的是什么**：管的是"把整条请求送达"，不是"答案最多跑多久"
@@ -1788,7 +1594,7 @@ struct ControlPort::Impl {
             item.modal_when_read = modal.load();
             item.refusal =
                 "control_port: refusing: the client had not delivered a whole request within " +
-                std::to_string(kClientTimeoutMs) + " ms (" + control_port_limits_text() +
+                std::to_string(control_port_client_timeout_ms()) + " ms (" + control_port_limits_text() +
                 "); that limit is about delivering the request, not about how long the answer may "
                 "run; the connection was dropped and nothing was done";
             {
@@ -1888,7 +1694,7 @@ struct ControlPort::Impl {
             //   已经写完、只是还留着让客户端把该发的发完的那些（draining）不算：这条限额管的是
             //   "响应从排队到写完"，它的响应已经写完了。
             if (client.dead || client.draining || !client.answered) continue;
-            if (clock - client.queued_ms <= kSendTimeoutMs) continue;
+            if (clock - client.queued_ms <= control_port_send_timeout_ms()) continue;
             //   响应写不出去（客户端不收）：到这里就**放弃**并关掉，而不是永远挂着。
             {
                 std::lock_guard<std::mutex> lock(mutex);
@@ -2524,7 +2330,7 @@ ControlPortStart ControlPort::start(MainWindow& window, const ControlPortPlan& p
         body += "," + json::quote("protocol") + ":" + json::quote(control_port_protocol());
         body += "," + json::quote("pid") + ":" + json::quote(pid);
         body += "," + json::quote("authentication") + ":" + json::quote("none");
-        body += "," + json::quote("limits") + ":" + limits_json();
+        body += "," + json::quote("limits") + ":" + control_port_limits_json();
         body += "}\n";
         std::ofstream output(path.c_str(), std::ios::binary | std::ios::trunc);
         if (!output.good()) {
