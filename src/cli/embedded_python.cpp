@@ -560,6 +560,45 @@ namespace {
 //   会话命令都按缺会话具名拒绝 —— 而不是「静默半成功」。
 SessionBinding* g_session_binding = nullptr;
 
+//   验收注入（可控，不靠真信号）：设了它就把喂给解析那一步的那串文本换成它的值 —— 于是「那串不是
+//   一份 JSON 对象」这条路能被**确定性**地造出来（真损坏 / 真信号都没法保证造得出）。它只影响被
+//   显式设置的那一次运行。
+const char kSessionStateInjection[] = "MMDM_SESSION_STATE_JSON";
+
+std::string not_one_json_object_refusal(const std::string& name)
+{
+    return name + ": the text it produced is not one JSON object (this front end builds that text itself,"
+                  " so that is a bug, not a caller error); it is refused rather than handed back as text";
+}
+
+//   会话命令的返回值**只有这一处**实现：那串状态文本 -> 解析好的对象。解析用的是**运行期那个解释器
+//   自己的 json.loads**（标准库在运行期里），C++ 这边不手搓第二个 JSON 解析器 —— 两份解析器迟早会
+//   漂，而漂掉的那一份给出的对象没人判得出来。
+//
+//   解析不了 = **具名拒绝**（与缺窗口 / 缺会话同一条路：ContextRefusedError、exit_code 2）：那串
+//   字节是同一个可执行文件自己拼的，拼坏了是 bug，**不退回一段文本** —— 退回文本会让调用方在
+//   下标访问那一行才炸（"string indices must be integers"），而那时离原因已经很远了。
+PyObject* session_state_object(const std::string& name, const std::string& produced)
+{
+    const char* injected = std::getenv(kSessionStateInjection);
+    const std::string text = injected == nullptr ? produced : std::string(injected);
+    PyObject* json_module = PyImport_ImportModule("json");
+    if (json_module == nullptr) {
+        PyErr_Clear();
+        PyErr_SetString(g_context_refused_error, not_one_json_object_refusal(name).c_str());
+        return nullptr;
+    }
+    PyObject* parsed = PyObject_CallMethod(json_module, "loads", "s#", text.c_str(),
+                                          static_cast<Py_ssize_t>(text.size()));
+    Py_DECREF(json_module);
+    if (parsed == nullptr) {
+        PyErr_Clear();   // 解析器自己的异常不交给调用方：那句拒绝的措辞只写在这一份里
+        PyErr_SetString(g_context_refused_error, not_one_json_object_refusal(name).c_str());
+        return nullptr;
+    }
+    return parsed;
+}
+
 //   mmdm.session.<名字> 的实现：self 是**命令名**（PyCFunction_NewEx 把它绑在描述符上），
 //   参数是位置参数 + 关键字参数（都按 str 收，形状判定与会话名都在会话那一侧做）。
 PyObject* py_session_command(PyObject* self, PyObject* args, PyObject* kwargs)
@@ -573,8 +612,8 @@ PyObject* py_session_command(PyObject* self, PyObject* args, PyObject* kwargs)
         return nullptr;
     }
     if (std::strcmp(command, "state") == 0) {
-        const std::string json = binding->state_json();
-        return PyUnicode_FromString(json.c_str());   // 一个 JSON 文本（标准库在运行期里）
+        //   读状态这条与下面那条通用路径返回**同一件事**：解析好的对象（session_state_object）。
+        return session_state_object(name, binding->state_json());
     }
     if (std::strcmp(command, "log") == 0) {
         PyObject* list = PyList_New(0);
@@ -623,7 +662,9 @@ PyObject* py_session_command(PyObject* self, PyObject* args, PyObject* kwargs)
         PyErr_SetString(g_context_refused_error, result.text.c_str());
         return nullptr;
     }
-    return PyUnicode_FromString(result.state_json.c_str());
+    //   其余每一条会话命令也返回**数据**（跑完之后的会话状态，解析好的对象）—— 规则只有一条：
+    //   会话命令返回数据；唯一的一条例外是上面那个 log()，它返回字符串列表。
+    return session_state_object(name, result.state_json);
 }
 
 //   一个方法描述符，**每一项**都拿它：区分它们的是绑在 self 上的那个命令名，所以「模块里
@@ -657,10 +698,12 @@ void attach_session_namespace(PyObject* module)
     }
     PyObject* doc = PyUnicode_FromString(
         "the session this front end is driving, read and changed the way the window changes it\n"
-        "state() / log() read it now; every other name runs one session command and returns\n"
-        "the state after that command. A command this context cannot run is refused by name\n"
-        "(ContextRefusedError, exit_code 2, nothing done) with the very line the command line\n"
-        "prints for the same refusal.");
+        "state() and every other session command return the session state as DATA - the parsed\n"
+        "object itself, so index it directly (state()[\"frame\"]); log() is the one that returns\n"
+        "the list of strings this session has logged. Text this front end cannot parse back into\n"
+        "that object is refused by name instead of being handed out as text. A command this\n"
+        "context cannot run is refused by name (ContextRefusedError, exit_code 2, nothing done)\n"
+        "with the very line the command line prints for the same refusal.");
     if (doc != nullptr) {
         PyObject_SetAttrString(space, "__doc__", doc);
         Py_DECREF(doc);

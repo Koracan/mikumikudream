@@ -156,11 +156,14 @@ def fixed_answer(exit_code=0, op="run_script"):
 
 
 def relay_once(target, request):
-    """把一串字节原样送到 target，把它吐回来的**全部**字节收完（一次调用 = 一条连接）。"""
+    """把一串字节原样送到 target，把它吐回来的**全部**字节收完（一次调用 = 一条连接）。
+
+    形状与仓里那套客户端一致：转发的那串字节已经带着结尾那个 NUL（假端口收到什么就转发什么），
+    **不半关**（ADR-0034），而端口**回完即关**，所以读到 EOF 就是答案收完了。
+    """
     sock = socket.create_connection(target, timeout=180)
     try:
         sock.sendall(request)
-        sock.shutdown(socket.SHUT_WR)
         chunks = []
         while True:
             chunk = sock.recv(65536)

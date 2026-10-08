@@ -63,6 +63,9 @@ API_DOC_SESSION_LEAD = (
     "Every session command below takes its parameters as positional arguments: every parameter it",
     "lists is required and takes a value. Each section's table says what that parameter means and",
     "the closed set of values it accepts, or %s when it accepts any value." % API_DOC_OPEN_VALUES,
+    "Every one of them returns the session state as data: the parsed object itself, so index it",
+    "directly (state()['frame']). log() is the one exception - it returns the list of strings this",
+    "session has logged.",
 )
 
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 #   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
-import json
+import ast
 import os
 import re
 import shutil
@@ -329,12 +329,16 @@ def session_rows(proc):
 
 
 def session_responses(proc):
-    """每一条会话命令拿到的响应（= 它返回的那个 JSON 文本），按 op 的顺序。"""
+    """每一条会话命令拿到的响应（= 它返回的那个**对象**：面板上回显的是它的 repr），按 op 的顺序。
+
+    票 02 之后会话命令返回数据（不是那串 JSON 的文本），所以这里按 Python 的 repr 求值 ——
+    与 tests/test_15 那条包装程序路线的 literal_text() 是同一个读法。
+    """
     out = []
     for row in session_rows(proc):
         found = re.search(r"\{.*\}", row["message"])
         if found is not None:
-            out.append(json.loads(found.group(0)))
+            out.append(ast.literal_eval(found.group(0)))
     return out
 
 

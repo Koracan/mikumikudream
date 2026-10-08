@@ -901,7 +901,8 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
         proc, response = self.call_ok(["py", "--"], stdin=code.encode("utf-8"))
         self.assertIs((response.get("state") or {}).get("has_window"), True,
                       "the screenshot came from something that is not a real window: %r" % response.get("state"))
-        reported = json.loads(literal_text(response.get("text")))
+        #   票 02：会话命令返回**数据**，所以那一格回显的是那个对象本身（literal_text 按 repr 求值）。
+        reported = literal_text(response.get("text"))
         self.assertEqual(reported.get("sha256"), digest,
                          "the sha256 the session command reported is not the sha256 of the bytes on disk: %r vs %r"
                          % (reported.get("sha256"), digest))
