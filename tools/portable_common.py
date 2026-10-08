@@ -798,12 +798,6 @@ CONTROL_PORT_SEPARATOR = " —— "
 CONTROL_PORT_HEADING_KEY = "readme.control_port.heading"
 CONTROL_PORT_NOTE_PREFIX = "readme.control_port.note."
 
-#: --help 里那一段 notices 的形状（"    <id>: <text>"，四格缩进）：那些 id 仍然从包内那个二进制
-#: **自己报的** --help 里读（判据侧的唯一出口见 tools/check_portable.py 的 control_port_notice_ids）。
-CONTROL_PORT_HELP_PREFIX = "    "
-CONTROL_PORT_HELP_HEADING = "notices:"
-
-
 def control_port_note_key(notice_id):
     """那一条 notice 的 key（id 是**稳定名**：它与端口那份契约逐字相同）。"""
     return CONTROL_PORT_NOTE_PREFIX + notice_id

@@ -482,24 +482,17 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None):
     problems = common.readme_language_problems()
     if problems:
         return 2, lines + problems, None
-    # 控制端口那三条 notice 的**文字**也住在目录里（两种语言各一份）；它们的 **id** 仍然从**包里那个
-    #   二进制自己的 --help** 里读（与菜单那一节同一份来源）：两边的集合必须相同 ⇒ 读不回来 / 目录里
-    #   少一条，都打包红，不产出一个「文档说的那几条与程序自己报的那几条不一样」的包。
-    help_text, help_lines = check_portable.packaged_help(stage, common.package_languages()[0])
-    lines += help_lines
-    if not help_lines:
-        control_port_ids = check_portable.control_port_notice_ids(help_text)
-        if not control_port_ids:
-            return 2, lines + ["[FAIL] the control-port section of the README has to be generated from the notices this GUI reports itself, "
-                               "but --help has no notices section"], None
-        declared = common.control_port_note_ids()
-        if sorted(control_port_ids) != sorted(declared):
-            return 2, lines + ["[FAIL] the control-port notices this GUI reports itself (%s) are not the ones the catalog declares (%s): "
-                               "the README of the package would tell the reader a different set than --help does"
-                               % (", ".join(control_port_ids), ", ".join(declared))], None
-        lines.append("[INFO] the control-port section of the README: the ids come from the --help of this binary itself (%s) and their "
-                     "text (one sentence per language) comes out of %s, the same catalog the window reads"
-                     % (", ".join(control_port_ids), common.I18N_CATALOG_REL))
+    # 控制端口那三条 notice 的**文字与 id 都住在目录里**（readme.control_port.note.<id>，两种语言各一句）：
+    #   控制端口**不是 .exe 的调用面**（没人拿 argv 去调它），所以那几条事实不再印在 --help 里，而由包里
+    #   这份 README 说给读者听。id 与端口那份契约（tests/test_92 的 NOTICE_IDS）由 tests/test_82 双向
+    #   对死；包这一侧由 tests/test_93 判（README 里那几条 == 包内目录声明的那几条 == 契约那几条）。
+    control_port_ids = common.control_port_note_ids()
+    if not control_port_ids:
+        return 2, lines + ["[FAIL] %s declares not a single %s key: the README of the package would not say the three facts "
+                           "about the control port (no authentication / loopback only / not a security boundary)"
+                           % (common.I18N_CATALOG_REL, common.CONTROL_PORT_NOTE_PREFIX)], None
+    lines.append("[INFO] the control-port section of the README comes out of %s (one sentence per language, the same catalog the "
+                 "window reads): %s" % (common.I18N_CATALOG_REL, ", ".join(control_port_ids)))
     for language in common.package_languages():
         actions, action_lines = check_portable.packaged_actions(stage, language)
         lines += action_lines
