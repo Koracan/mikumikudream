@@ -1,6 +1,6 @@
 ---
 name: mikumikudream
-description: Drive the MikuMikuDream editor window the user has open right now - see what it shows, run operators, drive its session, and write its window into a PNG.
+description: Drive the MikuMikuDream(mmdm) editor window the user has open right now - see what it shows, run operators, drive its session, and write its window into a PNG.
 ---
 
 # MikuMikuDream
@@ -11,7 +11,7 @@ The program in this folder is a command-line client of that window's control por
 
 ## How to call it
 
-- Put the folder `<mikumikudream>/mcp` in on `PATH`, then call `mmdm-mcp`.
+- Call `mmdm-mcp`. If the command is not found, inform the user to put the folder `<mikumikudream>/mcp` on `PATH`.
 - It uses the Python runtime that ships in the same package and finds that runtime by itself.
 - Run it with no arguments at all (or with `--help`) and it prints every verb it has, one line
   each, together with the exit codes it uses. The verb list lives there, with that program, and is
