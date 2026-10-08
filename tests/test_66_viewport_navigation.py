@@ -11,10 +11,13 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-if HERE not in sys.path:
-    sys.path.insert(0, HERE)
+TOOLS = os.path.join(ROOT, "tools")
+for _path in (HERE, TOOLS):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
 
 from test_13_gui_shell import gui_environment  # noqa: E402
+import portable_common as common  # noqa: E402 —— 那一节散文的 key 与按语言取法（唯一一份）
 
 FIXTURE_MODEL = "assets/fixtures/single-joint-pendulum.pmx"
 FIXTURE_MOTION = "assets/fixtures/single-joint-pendulum.vmd"
@@ -734,10 +737,19 @@ class ContractTest(ProbeCase):
         self.assertEqual(nav["assembly"], navs(proc)[1]["assembly"], nav["raw"])
 
     def test_the_walkthrough_notes_name_the_navigation(self):
-        with open(os.path.join(ROOT, "tools", "portable_common.py"), encoding="utf-8") as handle:
-            notes = handle.read()
-        self.assertIn("mmdm_action_view_align_camera", notes,
-                      "the prose of the portable package section did not keep up (one more entry in the manifest => packaging goes red)")
+        """这个动作在「怎么用」那一节里有它自己那一句话（票 02 起那一族文案住在目录里）。
+
+        原来这一条读的是 tools/portable_common.py 的 WALKTHROUGH_NOTES（键是稳定名）；票 02 把那些
+        句子按语言搬进 i18n/catalog.tsv，键仍从**稳定名**长出来。判的还是同一件事：少一句 ⇒ 打包红
+        （pack_portable 的 walkthrough_notes_problems），而这里点的是这个动作那一句在不在。
+        """
+        key = common.walkthrough_note_key("mmdm_action_view_align_camera")
+        for language in common.package_languages():
+            with self.subTest(language=language):
+                note = common.catalog_text(key, language)
+                self.assertTrue(str(note or "").strip(),
+                                "the prose of the portable package section did not keep up (%s has no %s row; "
+                                "one more entry in the manifest => packaging goes red)" % (key, language))
 
 
 class RealWindowTest(ProbeCase):
