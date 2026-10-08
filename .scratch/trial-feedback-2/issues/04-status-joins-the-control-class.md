@@ -4,7 +4,7 @@
 
 **Blocked by:** None（can start immediately）
 
-**Status:** done（分支 impl/tf2-wire，提交 ede76a1；票面这一份与证据随其后一次提交，验收证据见文末 ## Comments）
+**Status:** done（端口那一侧合入 b57f62a：ede76a1；用法文本与 SKILL 那一半合入 3466187：8f52030。验收证据见文末 ## Comments）
 
 - [x] 窗口被占住时 `status` 在阈值内答出（沿用 `kill` 那条 5 s 口径），且答案里**没有**会话状态那一块；反证：把它改回非控制类 ⇒ 必须红（老行为实测等到 `waited_ms=118815` 才答）
 - [x] 答案里那一格点名"在跑的是哪条、跑了多久"（复用既有那个事实，不新造机制）

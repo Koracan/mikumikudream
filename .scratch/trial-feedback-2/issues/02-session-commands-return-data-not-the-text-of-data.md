@@ -4,7 +4,7 @@
 
 **Blocked by:** None（can start immediately）
 
-**Status:** done（分支 impl/tf2-client，提交 c2e9620，验收证据见文末 ## Comments）
+**Status:** done（合入 3e28186：实现 c2e9620 + 复核补丁 da59248，票面收账 3981ad1；验收证据见文末 ## Comments）
 
 - [x] `state()` 与其余会话命令在脚本里直接当对象用（下标、键访问都行）；`log()` 仍然是字符串列表 —— 控制台与脚本入口两条缝上都有判据（直接下标、改东西那条命令**自己那条**返回值、log() 的 list of str）
 - [x] 规则只有一条（会话命令返回数据）；"返回 JSON 文本"那句从包内文档里消失，包内文档与机器可读出口仍然同源、双向对账 —— 如实说明：**那句字面的话全仓本来就不存在**（扫了三遍：JSON text / JSON 文本 / json.loads(mmdm.session…）；实际改/加的是**两处**（见 Comments）：`mmdm.session.__doc__` 那一句，以及包内 `docs/PYTHON-API.md` 的会话命令一节里**新加**的一条规则（那一节原本对返回值一个字都没说）。对账仍绿：`test_84_api_json_exit.py` passed 103 / failed 0

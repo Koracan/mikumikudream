@@ -4,7 +4,7 @@
 
 **Blocked by:** 02
 
-**Status:** done（分支 impl/tf2-client，提交 38e4ff6，验收证据见文末 ## Comments）
+**Status:** done（合入 3e28186：实现 38e4ff6，票面收账 effe00a；验收证据见文末 ## Comments）
 
 - [x] 文档里那段示例**原样**（不改一个字）喂给 `py` 能跑通；判据从一次真跑里读结论 —— `tests/test_98_mcp_can_act.py` 的 `TheDocumentedExampleReallyRunsTest`：从 `--api-json` 渲染出文档（同一份渲染器）、取出 `## The module` 下第一个围栏块、逐字喂给包装程序的 `py`（指向那台离屏窗口的数据根），判 rc=0 / `exit_code=0` / 不拒 / 无 traceback / 真的跑在会话上
 - [x] 那句散文住生成器拥有的那一节（`## The module`）；SKILL 仍然只是指针，不许长出第二张表（既有双向判据继续绿）—— 散文与示例都加在 `tools/api_doc.py` 的 `## The module` 那一节里；`tools/skill_prose.md` 一个字没动，SKILL 的行号区间由同一趟的 `skill_doc.py` 从同一串字节重算（`test_84_api_json_exit` 里的 `TheSkillDocumentTest` / `TheSkillPointerCounterProofTest` 绿）
