@@ -31,6 +31,11 @@ API_DOC_ENTRIES_HEADING = "## The module"
 API_DOC_CODES_HEADING = "### Exit codes"
 API_DOC_REFUSALS_HEADING = "### Refusals"
 API_DOC_OPERATORS_HEADING = "## Operators"
+#: 文档里的"组"：一个 `## ` 标题开的那一段，`### ` 那一节属于它上面最近的**一组**。
+#: 为什么要按组分：`dump_bones` 这个名字**两处都用**（一个可见算子、一条会话命令），所以
+#: "这一节的那一句摘要取自出口的哪一块"只能按组分辨，不能只按标题字符串查表 —— 按标题查表的话
+#: 命令那一节会取到算子那一句，而判据必须看得见这件事（见 skill_doc.section_summary / _pointer_problems）。
+API_DOC_GROUP_PREFIX = "## "
 API_DOC_SECTION_PREFIX = "### "
 API_DOC_VERSION_PREFIX = "- tool version: "
 API_DOC_CONTEXT_PREFIX = "execution context: "
@@ -43,22 +48,21 @@ API_DOC_CODE_RULE = "|---|---|---|"
 API_DOC_REFUSAL_HEADER = "| exception | raised when | exit code |"
 API_DOC_REFUSAL_RULE = "|---|---|---|"
 API_DOC_SESSION_HEADING = "## Session commands"
-API_DOC_SESSION_HEADER = "| command | parameters | what it does |"
-API_DOC_SESSION_RULE = "|---|---|---|"
-#: 不收参数的那一格写什么：判据按**这一个词**把它读成"不收参数"（换一个词，两边就读不懂了）。
-API_DOC_NO_PARAMS = "(none)"
-#: 那一节里的**第二张表**：逐参数（每个参数一行：它什么意思、闭集接受哪几个值）。它为什么单独一张：
-#: 命令那一张的参数格按名字列（包内那份索引就是按它数参数个数的），说明与合法取值放这里 —— 一列
-#: 一个意思，判据按**列**读回来，不需要去猜一行文本里哪一段是名字。
-API_DOC_SESSION_PARAM_HEADER = "| command | parameter | what it means | values it takes |"
-API_DOC_SESSION_PARAM_RULE = "|---|---|---|---|"
+#: 会话命令那一族与算子那一族**同形**：每条命令一节（`### <命令名>` + 出口那一句摘要 + 一张
+#: 三列表），于是这一组里不再有"命令总表"与"逐参数表"那两张 —— 旧那两张已经删掉（它们隔得远，
+#: 读一件事要在两张表之间来回拼）。
+API_DOC_SESSION_PARAM_HEADER = "| parameter | what it means | values it takes |"
+API_DOC_SESSION_PARAM_RULE = "|---|---|---|"
+#: 不收参数的那一节写什么：两个族**逐字相同**的那一个词，判据按它把一节读成"不收参数"。
+API_DOC_NO_PARAMETERS = "(no parameters)"
 #: 开放取值（不是闭集）那一格写什么：判据按**这一个词**把它读回"没有闭集"。
 API_DOC_OPEN_VALUES = "(any value)"
-#: 第二张表之前那几句（写死的文本，与渲染同一个文件）。
-API_DOC_SESSION_PARAM_LEAD = (
-    "Every parameter of every session command, one row each. They are all required and take a value",
-    "(the session commands take positional arguments); the last column is the closed set of values the",
-    "parameter accepts, or %s when it accepts any value." % API_DOC_OPEN_VALUES,
+#: 那一族第一个 `### ` 之前那几句（写死的文本，与渲染同一个文件）：「每个参数都必填、都收值」
+#: 在这一族里**只说这一次**，逐条那一节只说它自己（与算子那一族同一条规矩）。
+API_DOC_SESSION_LEAD = (
+    "Every session command below takes its parameters as positional arguments: every parameter it",
+    "lists is required and takes a value. Each section's table says what that parameter means and",
+    "the closed set of values it accepts, or %s when it accepts any value." % API_DOC_OPEN_VALUES,
 )
 
 
@@ -163,24 +167,21 @@ def api_doc_lines(payload):
     out.append("of the session object (%s.session.<name>); a command this context cannot run is" % name)
     out.append("refused by name, and a refusal means nothing was done.")
     out.append("")
-    out += _table(API_DOC_SESSION_HEADER, API_DOC_SESSION_RULE,
-                  [(entry.get("name", ""), session_param_cell(entry.get("params")),
-                    entry.get("summary", ""))
-                   for entry in session_commands(payload)])
-    param_rows = []
+    out += list(API_DOC_SESSION_LEAD)
     for entry in session_commands(payload):
-        for param in (entry.get("params") or []):
-            if not isinstance(param, dict):
-                continue
-            values = [str(value) for value in (param.get("values") or [])]
-            param_rows.append((entry.get("name", ""), param.get("name", ""),
-                               param.get("help", ""),
-                               ", ".join(values) if values else API_DOC_OPEN_VALUES))
-    if param_rows:
         out.append("")
-        out += list(API_DOC_SESSION_PARAM_LEAD)
+        out.append(API_DOC_SECTION_PREFIX + str(entry.get("name", "")))
         out.append("")
-        out += _table(API_DOC_SESSION_PARAM_HEADER, API_DOC_SESSION_PARAM_RULE, param_rows)
+        out.append(str(entry.get("summary", "")))
+        out.append("")
+        params = [param for param in (entry.get("params") or []) if isinstance(param, dict)]
+        if params:
+            out += _table(API_DOC_SESSION_PARAM_HEADER, API_DOC_SESSION_PARAM_RULE,
+                          [(param.get("name", ""), param.get("help", ""),
+                            session_param_values(param.get("values")))
+                           for param in params])
+        else:
+            out.append(API_DOC_NO_PARAMETERS)
     out.append("")
     out.append(API_DOC_OPERATORS_HEADING)
     out.append("")
@@ -207,7 +208,7 @@ def api_doc_lines(payload):
                            param.get("help", ""))
                           for param in params])
         else:
-            out.append("(no parameters)")
+            out.append(API_DOC_NO_PARAMETERS)
     while out and out[-1] == "":
         out.pop()
     return out
@@ -220,8 +221,8 @@ def api_doc_text(payload):
 
 TABLE_HEADERS = (API_DOC_PARAM_HEADER, API_DOC_PARAM_RULE, API_DOC_MODULE_HEADER,
                  API_DOC_MODULE_RULE, API_DOC_CODE_HEADER, API_DOC_CODE_RULE,
-                 API_DOC_REFUSAL_HEADER, API_DOC_REFUSAL_RULE, API_DOC_SESSION_HEADER,
-                 API_DOC_SESSION_RULE, API_DOC_SESSION_PARAM_HEADER, API_DOC_SESSION_PARAM_RULE)
+                 API_DOC_REFUSAL_HEADER, API_DOC_REFUSAL_RULE, API_DOC_SESSION_PARAM_HEADER,
+                 API_DOC_SESSION_PARAM_RULE)
 
 
 def _split_row(line):
@@ -278,57 +279,82 @@ def _fold_line(text):
             .replace(chr(13), " "))
 
 
-def session_param_cell(params):
-    """命令那一张表的参数格：按声明顺序列出**名字**（逗号分隔）；不收参数写 API_DOC_NO_PARAMS。
+def session_param_values(values):
+    """闭集那一格：逐个列出（逗号分隔，**顺序 = 出口那一串**）；不是闭集写 API_DOC_OPEN_VALUES。
 
-    说明与合法取值**不挤在这一格**里：它们在那张逐参数表里（一行一个参数，一列一个意思）。这一格
-    的读法（api_doc_session_commands）因此与既有消费者（包内那份索引按它数参数个数）逐字相同。
+    渲染与判据读的是这一个函数：两处各写一份的话，"闭集变了没重渲"就会变成"判据读不懂自己渲染的
+    那一份"。
     """
-    names = []
-    for param in (params or []):
-        names.append(str(param.get("name", "")) if isinstance(param, dict) else str(param))
-    return ", ".join(names) if names else API_DOC_NO_PARAMS
+    names = [str(value) for value in (values or [])]
+    return ", ".join(names) if names else API_DOC_OPEN_VALUES
 
 
-def session_param_names(cell):
-    """命令表那一格 -> 参数名列表（渲染与判据读的是这一对函数，两处不会各自长成一套）。"""
-    text = str(cell).strip()
-    return [] if text == API_DOC_NO_PARAMS else [part.strip() for part in text.split(",")]
+def _group_lines(text, heading):
+    """heading 那一节到**下一个 `## ` 标题之前**的那几行；heading 不在 -> None。
 
-
-def _table_rows_after_header(text, header):
-    """某一张表的数据行（从它表头那一行往下读到**第一行不是表格行**为止）-> 列表；表头不在 -> None。
-
-    为什么按表头读、不按标题读：会话那一节里有**两张**表（命令一张、逐参数一张），按标题读到下一个
-    标题之前会把参数行当成命令行。表头那一行是渲染与判据共用的常量。
+    组这一层是必需的：`### dump_bones` 这个名字两处都用（算子一处、会话命令一处），
+    按标题字符串在整份文档里找一节会把两处读成一处。
     """
     lines = text.splitlines()
-    if header not in lines:
+    if heading not in lines:
         return None
-    rows = []
-    for line in lines[lines.index(header) + 1:]:
-        stripped = line.strip()
-        if stripped.startswith("|"):
-            rows.extend(_rows_of([line]))
-            continue
-        if rows:
+    out = []
+    for line in lines[lines.index(heading) + 1:]:
+        if line.startswith(API_DOC_GROUP_PREFIX):
             break
-    return rows
+        out.append(line)
+    return out
+
+
+def api_doc_session_sections(text):
+    """`## Session commands` 之下每一节 -> [{名字, 摘要, 参数行}]（顺序 = 文档里的顺序）。
+
+    那一节不在 -> None。**渲染与判据读的是同一组常量**：一节 = `### ` 标题 + 第一个非空行
+    （那一句摘要）+ 一张 API_DOC_SESSION_PARAM_HEADER 开头的三列表（不收参数的那一节写
+    API_DOC_NO_PARAMETERS）。这就是"文档漏了一条命令 / 少了一个参数名"能被判出来的那一半。
+    """
+    block = _group_lines(text, API_DOC_SESSION_HEADING)
+    if block is None:
+        return None
+    sections = []
+    state = None
+    for line in block:
+        stripped = line.strip()
+        if line.startswith(API_DOC_SECTION_PREFIX):
+            state = {"name": line[len(API_DOC_SECTION_PREFIX):].strip(), "summary": "", "rows": []}
+            sections.append(state)
+            continue
+        if state is None:
+            continue
+        if stripped.startswith("|"):
+            if stripped in (API_DOC_SESSION_PARAM_HEADER, API_DOC_SESSION_PARAM_RULE):
+                continue
+            state["rows"].append([_uncell(cell) for cell in _split_row(stripped)])
+        elif stripped and not state["summary"]:
+            state["summary"] = stripped
+    return sections
 
 
 def api_doc_session_rows(text):
-    """那一节命令表 -> {名字: {"params": [参数名], "summary": 那一句}}；那一节不在 -> None。"""
-    if API_DOC_SESSION_HEADING not in text:
-        return None
-    rows = _table_rows_after_header(text, API_DOC_SESSION_HEADER)
-    if rows is None:
+    """那一节 -> {名字: {"params": [参数名], "summary": 那一句, "detail": {参数: (说明, [取值])}}}。
+
+    那一节不在 -> None（判据按 None 报"缺一节"）。参数名的顺序 = 那一张表里的行序；说明与合法取值
+    是**同一张表**的后两列（一列一个意思，判据按列读回来）。
+    """
+    sections = api_doc_session_sections(text)
+    if sections is None:
         return None
     found = {}
-    for cells in rows:
-        if len(cells) < 2:
-            continue
-        found[cells[0]] = {"params": session_param_names(cells[1]),
-                           "summary": cells[2] if len(cells) > 2 else ""}
+    for section in sections:
+        detail = {}
+        for cells in section["rows"]:
+            if len(cells) < 3:
+                continue
+            values = ([] if cells[2] == API_DOC_OPEN_VALUES
+                      else [part.strip() for part in cells[2].split(",") if part.strip()])
+            detail[cells[0]] = (cells[1], values)
+        found[section["name"]] = {"params": list(detail), "summary": section["summary"],
+                                  "detail": detail}
     return found
 
 
@@ -339,19 +365,9 @@ def api_doc_session_commands(text):
 
 
 def api_doc_session_params(text):
-    """那一节逐参数表 -> {命令: {参数: (说明, [合法取值])}}；那张表不在 -> {}。
-
-    这是**判据那一侧**的读法，与 api_doc_lines() 里那一张表的写法共用上面那组常量：合法取值那一列
-    写 API_DOC_OPEN_VALUES = 没有闭集（读回来是空列表）。
-    """
-    found = {}
-    for cells in (_table_rows_after_header(text, API_DOC_SESSION_PARAM_HEADER) or []):
-        if len(cells) < 4:
-            continue
-        values = ([] if cells[3] == API_DOC_OPEN_VALUES
-                  else [part.strip() for part in cells[3].split(",") if part.strip()])
-        found.setdefault(cells[0], {})[cells[1]] = (cells[2], values)
-    return found
+    """文档里那一族逐参数 -> {命令: {参数: (说明, [合法取值])}}；那一节不在 -> {}。"""
+    rows = api_doc_session_rows(text)
+    return {} if rows is None else {name: row["detail"] for name, row in rows.items()}
 
 
 def api_doc_sections(text):
@@ -512,10 +528,11 @@ def _param_detail(entry):
 
 
 def session_section_problems(payload, text):
-    """出口里那一块会话命令 == 文档那一节：名字双向，每条那一行的参数名与摘要逐字，逐参数再双向。
+    """出口里那一块会话命令 == 文档那一组：名字双向，每一条那一节的参数名与摘要逐字，逐参数再双向。
 
-    参数那一层判三样：名字集合（命令表那一格）、**说明**与**合法取值**（逐参数表那两列）。于是
-    "改了出口没重渲文档"与"只改了文档里的说明 / 合法取值"两个方向都红，并点名那一条命令与那一个参数。
+    参数那一层判三样：名字集合与**顺序**（那一节表里的行序）、**说明**与**合法取值**（同表后两列）。
+    于是"改了出口没重渲文档"与"只改了文档里的说明 / 合法取值"两个方向都红，并点名那一条命令与那
+    一个参数。这一节与算子那一族同形 ⇒ 这**一份**读法就是那一节唯一的读法。
     """
     wanted = {}
     for entry in session_commands(payload):

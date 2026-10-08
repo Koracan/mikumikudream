@@ -470,13 +470,22 @@ class TheSkillMatchesTheExitTest(unittest.TestCase):
 
         解析的是**包里那份文档的字节**（api_doc.py 的解析），所以这一条判的是真正发出去的那一对
         文件，而不是仓库里渲染出来的那一份。
+
+        这一节现在**按组**读：`### dump_bones` 这个名字会话命令那一组也用（会话命令那一族
+        也各占一行），只按标题字符串分辨的话，命令那一行会被当成算子那一节。
         """
         doc = read_doc(self.stage)
         shown = api_doc.api_doc_sections(doc)
         wanted = {str(entry.get("name", "")) for entry in api_doc.visible_operators(self.payload)}
         self.assertTrue(wanted, "the packaged binary reports no visible operator: this criterion would spin on nothing")
+        pointers = skill_doc.skill_pointers(read_skill(self.stage))
+        self.assertEqual([heading for heading, _start, _end, _summary in pointers],
+                         [heading for heading, _start, _end in skill_doc.doc_sections(doc)],
+                         "the pointers and the sections of the packaged document are not the same list (or order)")
         checked = []
-        for heading, _start, _end, summary in skill_doc.skill_pointers(read_skill(self.stage)):
+        for (heading, _start, _end, summary), group in zip(pointers, skill_doc.doc_section_groups(doc)):
+            if group != api_doc.API_DOC_OPERATORS_HEADING:
+                continue
             if not heading.startswith(api_doc.API_DOC_SECTION_PREFIX):
                 continue
             name = heading[len(api_doc.API_DOC_SECTION_PREFIX):]

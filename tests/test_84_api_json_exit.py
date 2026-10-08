@@ -856,7 +856,7 @@ class TheSessionFamilyCounterProofTest(unittest.TestCase):
         self.assertIn(self.victim, [entry["name"] for entry in self.payload["session"]],
                       "the exit does not report %s to begin with => this counter-evidence spins on nothing"
                       % self.victim)
-        self.assertIn("| %s |" % self.victim, self.text,
+        self.assertIn(self.victim, api_doc.api_doc_session_commands(self.text) or {},
                       "the control group: the document does not list %s at all" % self.victim)
         self.assertNotIn(self.victim, [entry["name"] for entry in payload["session"]])
         self.assertEqual(len(payload["session"]), len(self.payload["session"]) - 1)
@@ -909,17 +909,21 @@ class TheSessionFamilyCounterProofTest(unittest.TestCase):
         self.assertIn(self.victim, rebuilt_joined)
         self.assertIn("and the document does not report it", rebuilt_joined)
 
-    def test_deleting_the_row_from_the_document_turns_it_red_and_names_it(self):
+    def test_deleting_the_section_from_the_document_turns_it_red_and_names_it(self):
         lines = self.text.splitlines()
-        #   那一节里有**两张**表都点着这一条命令的名字（命令那一行 + 逐参数那几行）：一起删才叫
-        #   "这一条从文档里没了"。删掉的行数由文档自己给出，判据不猜它有几行。
-        victim_rows = [line for line in lines if line.startswith("| %s |" % self.victim)]
-        self.assertGreaterEqual(len(victim_rows), 1,
-                                "the document does not list %s at all => this injection judges nothing"
-                                % self.victim)
-        kept = [line for line in lines if not line.startswith("| %s |" % self.victim)]
-        self.assertEqual(len(kept), len(lines) - len(victim_rows),
-                         "this injection did not drop exactly the rows of that command => it judges nothing")
+        #   这一族现在是**一条命令一节**：删掉那一节（标题到下一个标题之前的最后一个非空行）才叫
+        #   "这一条从文档里没了"。区间由文档自己的形状给出（skill_doc 那一份读法），判据不猜它有几行。
+        found = [(start, end) for (heading, start, end), group in
+                 zip(skill_doc.doc_sections(self.text), skill_doc.doc_section_groups(self.text))
+                 if group == api_doc.API_DOC_SESSION_HEADING
+                 and heading == api_doc.API_DOC_SECTION_PREFIX + self.victim]
+        self.assertEqual(len(found), 1,
+                         "the document does not hold exactly one section for %s => this injection judges"
+                         " nothing: %r" % (self.victim, found))
+        start, end = found[0]
+        kept = lines[:start - 1] + lines[end:]
+        self.assertEqual(len(kept), len(lines) - (end - start + 1),
+                         "this injection did not drop exactly that section => it judges nothing")
         problems = api_doc.api_doc_problems(self.payload, "\n".join(kept) + "\n")
         self.assertTrue(problems, "a session command was dropped from the document and the two sides are"
                                   " still reconciled")
@@ -964,15 +968,23 @@ class TheSessionFamilyCounterProofTest(unittest.TestCase):
         """反证（文档那一侧）手改文档里那一格 ⇒ 红并点名那一条命令与那个参数。"""
         entry = next(item for item in self.payload["session"] if len(item["params"]) > 1)
         victim = entry["params"][-1]["name"]
-        want = "| %s | %s |" % (entry["name"], victim)
-        self.assertIn(want, self.text, "the per-parameter row this injection needs is not in the document")
         lines = self.text.splitlines()
-        touched = [line for line in lines if line.startswith(want)]
-        self.assertEqual(len(touched), 1, "that parameter has more than one row: %r" % touched)
-        edited = "\n".join(("| %s | %s | a sentence no exit reported | (any value) |"
-                            % (entry["name"], victim)) if line.startswith(want) else line
-                           for line in lines) + "\n"
-        problems = api_doc.api_doc_problems(self.payload, edited)
+        #   那一行住在这条命令**自己那一节**里（一列：参数名 / 它什么意思 / 接受哪些取值）：按组把
+        #   那一节切出来，参数名撞车（别的命令也有同名的参数）就不会读错行。
+        found = [(start, end) for (heading, start, end), group in
+                 zip(skill_doc.doc_sections(self.text), skill_doc.doc_section_groups(self.text))
+                 if group == api_doc.API_DOC_SESSION_HEADING
+                 and heading == api_doc.API_DOC_SECTION_PREFIX + entry["name"]]
+        self.assertEqual(len(found), 1,
+                         "the document does not hold exactly one section for %s: %r" % (entry["name"], found))
+        start, end = found[0]
+        want = "| %s |" % victim
+        touched = [index for index in range(start - 1, end) if lines[index].startswith(want)]
+        self.assertEqual(len(touched), 1,
+                         "that parameter has more than one row inside its own section: %r" % touched)
+        edited = list(lines)
+        edited[touched[0]] = "| %s | a sentence no exit reported | (any value) |" % victim
+        problems = api_doc.api_doc_problems(self.payload, "\n".join(edited) + "\n")
         self.assertTrue(problems, "a hand-edited 'what it means' cell and the two sides are still reconciled")
         joined = "\n".join(problems)
         self.assertIn(entry["name"], joined)
@@ -1123,6 +1135,20 @@ class TheSkillDocumentTest(unittest.TestCase):
         self.assertEqual(shown, set(skill_doc.export_sections(self.payload)),
                          "the names in the skill are not the sections that export renders (both directions matter)")
 
+    def pointers_with_their_groups(self):
+        """每一条指针 + 它在文档里的**哪一组**（两份读数都是从**同一份文档**数出来的，逐项对齐）。
+
+        为什么必须有"组"：`### dump_bones` 这个名字**两处都用**（`## Operators` 之下一节、
+        `## Session commands` 之下一节），只按标题字符串分辨的话，命令那一行会被当成算子那一节。
+        """
+        sections = skill_doc.doc_sections(self.doc)
+        groups = skill_doc.doc_section_groups(self.doc)
+        pointers = skill_doc.skill_pointers(self.text)
+        self.assertEqual([heading for heading, _start, _end, _summary in pointers],
+                         [heading for heading, _start, _end in sections],
+                         "the pointers and the sections of the document are not the same list (or order)")
+        return list(zip(pointers, groups))
+
     def test_every_operator_pointer_carries_the_summary_the_document_shows(self):
         """一句话摘要 算子那一节索引行上的那一句 == **文档自己显示的那一句**（逐字，逐算子）。
 
@@ -1133,7 +1159,9 @@ class TheSkillDocumentTest(unittest.TestCase):
         wanted = {str(entry.get("name", "")) for entry in api_doc.visible_operators(self.payload)}
         self.assertTrue(wanted, "that export point reports no visible operator: this criterion would spin on nothing")
         checked = []
-        for heading, _start, _end, summary in skill_doc.skill_pointers(self.text):
+        for (heading, _start, _end, summary), group in self.pointers_with_their_groups():
+            if group != api_doc.API_DOC_OPERATORS_HEADING:
+                continue
             if not heading.startswith(api_doc.API_DOC_SECTION_PREFIX):
                 continue
             name = heading[len(api_doc.API_DOC_SECTION_PREFIX):]
@@ -1146,6 +1174,32 @@ class TheSkillDocumentTest(unittest.TestCase):
             checked.append(name)
         self.assertEqual(sorted(checked), sorted(wanted),
                          "this criterion has to check one summary per visible operator (checked %r)" % sorted(checked))
+
+    def test_every_session_pointer_carries_the_summary_the_document_shows(self):
+        """会话命令那一族同一条规矩（**按组**）：那一行的一句必须是文档那一节**自己**显示的那一句。
+
+        这一条正是`dump_bones`那一处的判据：命令那一节与算子那一节同名，两节各有各的一句；把某一节
+        的摘要取成了另一组的那一句（生成器少给了组信息就是那个病），这里逐字比得出来。
+        """
+        shown = api_doc.api_doc_session_rows(self.doc) or {}
+        wanted = {str(entry.get("name", "")) for entry in api_doc.session_commands(self.payload)}
+        self.assertTrue(wanted, "that export point reports no session command: this criterion would spin on nothing")
+        checked = []
+        for (heading, _start, _end, summary), group in self.pointers_with_their_groups():
+            if group != api_doc.API_DOC_SESSION_HEADING:
+                continue
+            if not heading.startswith(api_doc.API_DOC_SECTION_PREFIX):
+                continue
+            name = heading[len(api_doc.API_DOC_SECTION_PREFIX):]
+            self.assertIn(name, wanted, "the skill names %r as a session command; the export does not" % name)
+            self.assertIn(name, shown, "the document has no section for the session command %s" % name)
+            self.assertEqual(summary, shown[name]["summary"],
+                             "the skill says %s is %r and the document itself shows %r for that session"
+                             " command" % (heading, summary, shown[name]["summary"]))
+            checked.append(name)
+        self.assertEqual(sorted(checked), sorted(wanted),
+                         "this criterion has to check one summary per session command (checked %r)"
+                         % sorted(checked))
 
     def test_it_carries_no_second_table(self):
         """第二份算子表 / 会话命令表不许在这里长出来：表只住在那份文档里。"""
