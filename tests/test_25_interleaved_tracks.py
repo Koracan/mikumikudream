@@ -21,10 +21,12 @@ import hashing  # noqa: E402
 
 import ground_truth as gt  # noqa: E402
 
+import tmp_root
+
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 IO_SELFTEST = os.path.join(ROOT, "build", "mmdm_io_selftest.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
-WORK = os.path.join(ROOT, "build", "t25_interleaved")
+WORK = tmp_root.tmp_dir("t25-interleaved")
 MODEL = os.path.join(FIXTURES, "pendulum-free.pmx")
 
 

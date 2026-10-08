@@ -32,8 +32,10 @@ from test_59_window_wiring import gui_environment, run_raw as run_gui, text_of  
 from test_87_gui_entries import (  # noqa: E402
     GROUP_CALL, GROUP_DECLARATION, PARAM_DECL_ROW, block_after, read_declaration, read_group)
 
+import tmp_root
+
 PARAMS_HEADING = "params:"
-TMP = os.path.join(ROOT, "build", "test-tmp", "t89-session-source-group")
+TMP = tmp_root.tmp_dir("t89-session-source-group")
 
 #   会话来源那三层。每一层回答"哪一族真的实现了这一层"，所以它不是按名字分的组。
 TIERS = ("session_source_params", "session_range_params", "session_load_params")

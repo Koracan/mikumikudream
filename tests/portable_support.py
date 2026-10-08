@@ -21,9 +21,11 @@ import portable_common as common   # noqa: E402
 import python_embed            # noqa: E402
 import verify_qt               # noqa: E402
 
+import tmp_root
+
 PYTHON = sys.executable
 MISE = "mise"
-TMP = os.path.join(ROOT, "build", "test-tmp", "portable")
+TMP = tmp_root.tmp_dir("portable")
 STAGE_ROOT = os.path.join(TMP, "stage")
 DIST = os.path.join(TMP, "dist")
 CLEAN_ROOT = os.path.join(os.environ.get("TEMP") or TMP, "mmdm-portable-accept")

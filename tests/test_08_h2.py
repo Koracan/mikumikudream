@@ -6,10 +6,12 @@ import subprocess
 import sys
 import unittest
 
+import tmp_root
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 PYTHON = sys.executable
-TMP = os.path.join(ROOT, "build", "test-tmp", "t08-h2")
+TMP = tmp_root.tmp_dir("t08-h2")
 MODEL = os.path.join("assets", "fixtures", "single-body-drop.pmx")
 MOTION = os.path.join("assets", "fixtures", "single-body-drop.vmd")
 BASELINE = os.path.join(ROOT, "assets", "oracle", "synthetic", "chain-hang.dump_bones.jsonl")

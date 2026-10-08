@@ -15,6 +15,8 @@ if TOOLS not in sys.path:
 
 import hashing  # noqa: E402
 
+import tmp_root
+
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 LEG_PMX = os.path.join(FIXTURES, "single-leg-ik.pmx")
@@ -22,7 +24,7 @@ LEG_VMD = os.path.join(FIXTURES, "single-leg-ik.vmd")
 OTHER_PMX = os.path.join(FIXTURES, "append-chain.pmx")
 SCRIPT = os.path.join(ROOT, "tools", "fk_ik_edit_pipeline.py")
 TASK = os.path.join(ROOT, "mise-tasks", "fk_ik_edit_pipeline.py")
-TMP = os.path.join(ROOT, "build", "test-tmp", "t11")
+TMP = tmp_root.tmp_dir("t11")
 
 CHAIN = "hip,knee"
 END = "ankle"

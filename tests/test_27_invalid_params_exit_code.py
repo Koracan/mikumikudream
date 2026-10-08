@@ -5,10 +5,12 @@ import shutil
 import subprocess
 import unittest
 
+import tmp_root
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
-TMP = os.path.join(ROOT, "build", "test-tmp", "t27")
+TMP = tmp_root.tmp_dir("t27")
 
 CHAIN = "hip,knee"
 END = "ankle"

@@ -14,14 +14,16 @@ if TOOLS not in sys.path:
 
 import verify_python_pin as pin  # noqa: E402
 
+import tmp_root
+
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
-TMP = os.path.join(ROOT, "build", "test-tmp", "python-home")
+TMP = tmp_root.tmp_dir("python-home")
 #: 这轮跑里 `<前缀>/Lib` 的**唯一一份**物理拷贝。八条用例里六条各造一份"最小运行时"，而
 #: `Lib/` 是**一条不可变的树**（本模块里没有任何一条用例写过它，见 stage_runtime 的注释），
 #: 所以它只搬一遍；每条用例的 `runtime/Lib` 改为一条指向它的**目录联接**（junction），不是拷贝。
 #: 它住在 TMP **外面**：setUpClass 只删 TMP，于是"上一轮留下的东西"从 6 棵物理树变成 6 条联接
 #: （联接本体 0 字节），共享那棵由 stage_shared_lib 连同前缀一起删掉重来。
-SHARED_LIB_ROOT = os.path.join(ROOT, "build", "test-tmp", "python-home-shared")
+SHARED_LIB_ROOT = tmp_root.tmp_dir("python-home-shared")
 SHARED_LIB = os.path.join(SHARED_LIB_ROOT, "Lib")
 RUNTIME_ENV = "MMDM_PYTHON_RUNTIME"
 

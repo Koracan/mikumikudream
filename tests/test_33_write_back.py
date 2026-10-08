@@ -23,7 +23,9 @@ import hashing  # noqa: E402
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 from ground_truth import require_miku  # noqa: E402
 
-TMP = os.path.join(ROOT, "build", "test-tmp", "t33-write-back")
+import tmp_root
+
+TMP = tmp_root.tmp_dir("t33-write-back")
 CLI = os.path.join(ROOT, "build", "mmdm.exe")
 DUMP_SCHEMA = "mmdm_gui.gizmo.dump/1"
 SET_OPERATOR = "motion_set_key"

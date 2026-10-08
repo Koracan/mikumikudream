@@ -17,6 +17,8 @@ if HERE not in sys.path:
 
 from test_13_gui_shell import gui_environment  # noqa: E402
 
+import tmp_root
+
 FIXTURE_MODEL = "assets/fixtures/single-joint-pendulum.pmx"
 FIXTURE_MOTION = "assets/fixtures/single-joint-pendulum.vmd"
 FIXTURE_BONES = 4
@@ -28,7 +30,7 @@ PICK_BONE = 1
 PICK_BONE_NAME = "支点"
 OTHER_BONE_NAME = "棒"
 
-TMP = os.path.join(ROOT, "build", "test-tmp", "t64-window-input-parity")
+TMP = tmp_root.tmp_dir("t64-window-input-parity")
 
 INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_TIMELINE_SHRINK_LAST_FRAME",
               "MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_TIME_BASE",
@@ -499,7 +501,7 @@ class WindowShotTest(ProbeCase):
         self.assertEqual(fields["nonblank"], "true", fields)
 
     def test_the_shot_is_not_a_judgement_and_not_a_baseline(self):
-        self.assertIn(os.path.join(ROOT, "build", "test-tmp"), os.path.abspath(self.out), self.out)
+        self.assertIn(tmp_root.TEST_TMP, os.path.abspath(self.out), self.out)
         tracked = subprocess.run(["git", "ls-files", "--error-unmatch", os.path.relpath(self.out, ROOT)],
                                  capture_output=True, text=True, encoding="utf-8", cwd=ROOT)
         self.assertNotEqual(tracked.returncode, 0,

@@ -16,7 +16,9 @@ if HERE not in sys.path:
 
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 
-TMP = os.path.join(ROOT, "build", "test-tmp", "t19-key-space")
+import tmp_root
+
+TMP = tmp_root.tmp_dir("t19-key-space")
 GUI = os.path.join(ROOT, "build", "mmdm_gui.exe")
 CLI = os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")

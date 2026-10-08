@@ -5,10 +5,12 @@ import struct
 import subprocess
 import unittest
 
+import tmp_root
+
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(REPO_ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(REPO_ROOT, "assets", "fixtures")
-TMP = os.path.join(os.path.dirname(os.path.abspath(MMDM)), "test-tmp")
+TMP = tmp_root.tmp_dir("t11-rest-vs-pose")
 CHAIN = os.path.join(FIXTURES, "chain-hang.pmx")
 CHAIN_VMD = os.path.join(FIXTURES, "chain-hang.vmd")
 FRAMES = 30

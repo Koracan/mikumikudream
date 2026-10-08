@@ -10,6 +10,8 @@ import sys
 import time
 import unittest
 
+import tmp_root
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
@@ -229,6 +231,10 @@ SELF_TEST_ONLY = {
         " build failure path); build-system changes are deliberate and low frequency, so they do not belong in the default pre-commit action",
     "test_tools_mise_test": "mise run test's own contract and its tier orchestration: really run the whole run on a fake repo, judging the"
         " runner's orchestration and its self-reported scope",
+    "test_scratch_files_have_one_root": "the test tree's own landing discipline: the temp root (build/test-tmp) has exactly one"
+        " implementation and not one case lands a scratch name at the root of a build tree. It judges the **test machine** (not the"
+        " product): every rule is broken on purpose in a copy of the surface (a second spelling of the root, a stray landing, a"
+        " rotten exemption / build tree probe), and the full verdict needs one AST pass over tests/ + tools/ + mise-tasks/",
     "test_71_environment_boundary": "tests/run_all.py's worker environment boundary: a case that changes the environment must restore it, so"
         " judging it needs real runs that change the environment inside a worker and the boundary check that catches it",
 }
@@ -299,7 +305,7 @@ PACKAGE_STAGE_ENV = "MMDM_TEST_PACKAGE_STAGE"
 #: 整跑锁（票 05）：同一 checkout 里两份整跑共用 `build/test-tmp/<module>/`，实测第二份会把第一份
 #: 的产物删掉（一条判据假红 + 冷启计数少一次）。锁住在临时目录里，所以**每个 checkout 一把**：
 #: 跨 worktree 各自的 build 目录互不影响（那不是这把锁要管的事）。
-RUN_LOCK_PATH = os.path.join(ROOT, "build", "test-tmp", "run-all.lock")
+RUN_LOCK_PATH = os.path.join(tmp_root.TEST_TMP, "run-all.lock")
 #: 持锁者把自己那把锁的 token 写进**自己的 os.environ**，子进程按例继承 —— 于是「我是持锁者的
 #: 后代」这件事有了一个不依赖进程拓扑、也不依赖 pid 的判法（见 RunLock 的注释）。
 RUN_LOCK_ENV = "MMDM_TEST_RUN_LOCK"

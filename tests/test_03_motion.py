@@ -7,9 +7,11 @@ import glob
 import sys
 import unittest
 
+import tmp_root
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
-BUILD_DIR = os.path.join(ROOT, "build")
+TMP = tmp_root.tmp_dir("t03-motion")
 if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -34,8 +36,8 @@ def inspect_json(model, motion):
 
 
 def write_temp(name, data):
-    os.makedirs(BUILD_DIR, exist_ok=True)
-    path = os.path.join(BUILD_DIR, name)
+    os.makedirs(TMP, exist_ok=True)
+    path = os.path.join(TMP, name)
     with open(path, "wb") as handle:
         handle.write(data)
     return path

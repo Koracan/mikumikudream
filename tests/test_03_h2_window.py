@@ -5,6 +5,8 @@ import subprocess
 import sys
 import unittest
 
+import tmp_root
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 PYTHON = sys.executable
@@ -12,7 +14,7 @@ COMPARE = os.path.join(ROOT, "scripts", "h2_compare.py")
 SYNTHETIC = os.path.join(ROOT, "assets", "oracle", "synthetic")
 BASELINE = os.path.join(SYNTHETIC, "chain-hang.dump_bones.jsonl")
 CONTROL_OURS = os.path.join(SYNTHETIC, "control-ours.jsonl")
-TMP = os.path.join(ROOT, "build", "test-tmp", "t03-h2-window")
+TMP = tmp_root.tmp_dir("t03-h2-window")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 FRAME_ZERO_SENTENCE = "the absolute values of frame 0 are not comparable"
 

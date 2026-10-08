@@ -42,6 +42,8 @@ for extra in (HERE, os.path.join(ROOT, "tools")):
 import ground_truth as gt  # noqa: E402
 import hashing  # noqa: E402
 
+import tmp_root
+
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 MODEL_SHA256 = "01ba8a3ce968fa14e9f9fa7958ca59264edf62bfc8d273e44166e44cdb685a47"
 
@@ -79,8 +81,8 @@ ONE_OFF_SCENE_CONSUMERS = ("test_76_physics_hang", "test_77_physics_invariants")
 CONTROL_MODULE = "test_72_joint_limit_guard"
 CONTROL_TARGET = "RealAssetJointLimitTest"
 
-MISSING_MIKU = os.path.join(ROOT, "build", "test-tmp", "t80-policy", "no-such-dir", "miku.pmx")
-MISSING_LAMB = os.path.join(ROOT, "build", "test-tmp", "t80-policy", "no-such-dir", "lamb-long.vmd")
+MISSING_MIKU = os.path.join(tmp_root.tmp_dir("t80-policy"), "no-such-dir", "miku.pmx")
+MISSING_LAMB = os.path.join(tmp_root.tmp_dir("t80-policy"), "no-such-dir", "lamb-long.vmd")
 
 
 def module_text(name):

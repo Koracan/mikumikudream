@@ -18,6 +18,8 @@ from test_59_window_wiring import (  # noqa: E402
 )
 import ground_truth as gt  # noqa: E402
 
+import tmp_root
+
 FIXTURE_MODEL = "assets/fixtures/single-joint-pendulum.pmx"
 FIXTURE_MOTION = "assets/fixtures/single-joint-pendulum.vmd"
 FIXTURE_MODEL_NAME = "単関節振り子"
@@ -25,8 +27,7 @@ FIXTURE_BONES = 4
 FIXTURE_END = 40
 NOT_A_MODEL = "docs/build/qt-gui.md"
 
-TMP = "build/test-tmp/t60-file-actions"
-TMP_ABS = os.path.join(ROOT, TMP)
+TMP = tmp_root.tmp_dir("t60-file-actions")
 
 ACTIONS = {
     "mmdm_action_new_project": ("mmdm_menu_file", "new_project", 0),
@@ -61,8 +62,8 @@ SAVE_HASH = re.compile(r"sha256=(?P<sha>[0-9a-f]{64})")
 
 
 def work(name, text=None):
-    os.makedirs(TMP_ABS, exist_ok=True)
-    absolute_path = os.path.join(TMP_ABS, name)
+    os.makedirs(TMP, exist_ok=True)
+    absolute_path = os.path.join(TMP, name)
     if os.path.isfile(absolute_path):
         os.remove(absolute_path)
     if text is not None:

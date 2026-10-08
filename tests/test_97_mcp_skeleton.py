@@ -44,7 +44,9 @@ from test_92_control_port import Port                  # noqa: E402 —— 既�
 import portable_common as common                       # noqa: E402 —— 净化环境（唯一一份）
 import python_embed                                    # noqa: E402 —— 包内布局（唯一一份）
 
-TMP = os.path.join(ROOT, "build", "test-tmp", "t97-mcp-skeleton")
+import tmp_root
+
+TMP = tmp_root.tmp_dir("t97-mcp-skeleton")
 STAGE = os.path.join(TMP, "package")
 #: 操作系统自己那几个目录（净化环境里剩下的就是它们）。判据**不给**这个包装程序任何别的东西。
 SYSTEM_PATH = r"C:\Windows\system32;C:\Windows"

@@ -16,13 +16,15 @@ if HERE not in sys.path:
 from test_13_gui_shell import gui_environment  # noqa: E402
 import ground_truth as gt  # noqa: E402
 
+import tmp_root
+
 FIXTURE_MODEL = "assets/fixtures/single-joint-pendulum.pmx"
 FIXTURE_MOTION = "assets/fixtures/single-joint-pendulum.vmd"
 FIXTURE_BONES = 4
 BONE_PIVOT = 1
 FIXTURE_END = 40
 
-TMP = os.path.join(ROOT, "build", "test-tmp", "t62-viewport-timeline")
+TMP = tmp_root.tmp_dir("t62-viewport-timeline")
 
 INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_TIMELINE_SHRINK_LAST_FRAME",
               "MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_TIME_BASE",

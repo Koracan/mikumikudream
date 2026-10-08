@@ -35,7 +35,9 @@ if HERE not in sys.path:
 from test_59_window_wiring import gui_environment  # noqa: E402
 from test_13_gui_shell import launch_key, produces_product, SAME_COMMAND  # noqa: E402
 
-TMP = os.path.join(ROOT, "build", "test-tmp", "t90-console-executor")
+import tmp_root
+
+TMP = tmp_root.tmp_dir("t90-console-executor")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")

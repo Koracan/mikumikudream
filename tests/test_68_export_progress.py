@@ -34,11 +34,13 @@ from test_13_gui_shell import gui_environment  # noqa: E402
 from test_63_export_baked_vmd import cli_bake, sha256_of, absolute, CLI_PRODUCT_NAME  # noqa: E402
 import ground_truth as gt  # noqa: E402
 
+import tmp_root
+
 FIXTURE_MODEL = "assets/fixtures/single-joint-pendulum.pmx"
 FIXTURE_MOTION = "assets/fixtures/single-joint-pendulum.vmd"
 FIXTURE_END = 40
 
-TMP = "build/test-tmp/t68-export-progress"
+TMP = tmp_root.tmp_dir("t68-export-progress")
 
 PROGRESS = re.compile(
     r"^\[PROGRESS\] window op (?P<index>\d+) ticks=(?P<ticks>-?\d+) op_ms=(?P<op_ms>-?\d+) "
@@ -117,7 +119,7 @@ def catalog_text(key, language=UI_LANGUAGE):
 
 def work(name):
     # 交给 exe 的 op 文本按第一个 ':' 切分：路径不许带盘符（会被当成 op 名）。
-    path = os.path.join(ROOT, TMP, name.replace("/", os.sep))
+    path = os.path.join(TMP, name.replace("/", os.sep))
     parent = os.path.dirname(path)
     if parent:
         os.makedirs(parent, exist_ok=True)

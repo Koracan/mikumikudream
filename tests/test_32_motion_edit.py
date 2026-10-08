@@ -6,6 +6,8 @@ import subprocess
 import sys
 import unittest
 
+import tmp_root
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
@@ -14,7 +16,7 @@ if HERE not in sys.path:
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
-WORK = os.path.join(ROOT, "build", "t32_motion_edit")
+WORK = tmp_root.tmp_dir("t32-motion-edit")
 
 # VMD 的字节布局（同 src/io/vmd_file.cpp：签名 30 + 模型名 20 + 骨段计数 4 + 111/条）
 SIGNATURE = b"Vocaloid Motion Data 0002" + b"\x00" * 5

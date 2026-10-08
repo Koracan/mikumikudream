@@ -11,10 +11,12 @@ if HERE not in sys.path:
 
 import ground_truth as gt  # noqa: E402
 
+import tmp_root
+
 BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
 UNIT = os.path.join(BUILD, "motion_edit_invoke_identity_test.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
-WORK = os.path.join(ROOT, "build", "t32_invoke_identity")
+WORK = tmp_root.tmp_dir("t32-invoke-identity")
 
 #: 26 条身份检查 + 18 条算子声明检查（poll / 可见性 / 写编辑数据 / 执行路径 / 上下文副本）。
 EXPECTED_CHECKS = 44

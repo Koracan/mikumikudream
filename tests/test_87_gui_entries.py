@@ -33,8 +33,10 @@ from test_28_gui_screenshot import png_ihdr  # noqa: E402
 from test_59_window_wiring import run_raw as run_gui  # noqa: E402
 from run_all import block  # noqa: E402 —— 块声明的唯一入口（ADR-0027：声明住在模块源码里，runner 不带名单表）
 
+import tmp_root
+
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
-TMP = os.path.join(ROOT, "build", "test-tmp", "t87-gui-entries")
+TMP = tmp_root.tmp_dir("t87-gui-entries")
 DECLARATION = os.path.join(ROOT, "src", "gui", "entries.cpp")
 
 LIST_HEADING = "entries:"

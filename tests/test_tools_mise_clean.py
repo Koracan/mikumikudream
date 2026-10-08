@@ -31,7 +31,8 @@ MISE = "mise"
 #: 假仓库里要放**真的**那几份：入口脚本（整个 mise-tasks/）+ `.dsh` 的名单 + 锁的判据（它按自己
 #: 那棵树算锁文件路径，所以假仓库里那把锁就是它认的那一把）。
 COPIED_TOOLS = ("dsh_root.py",)
-COPIED_TESTS = ("run_all_lock.py", "run_all_collect.py", "run_all_report.py", "run_all_graph.py")
+COPIED_TESTS = ("run_all_lock.py", "run_all_collect.py", "run_all_report.py", "run_all_graph.py",
+                "tmp_root.py")
 
 #: 白名单侧：清理之后必须**还在**的路径（每一条都点名一个理由，见 clean.py 的表）。
 KEEP_FILES = (

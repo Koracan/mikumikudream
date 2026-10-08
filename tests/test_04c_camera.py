@@ -18,8 +18,10 @@ if TOOLS not in sys.path:
 
 import hashing  # noqa: E402
 
+import tmp_root
+
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
-WORK = os.path.join(ROOT, "build", "t04c_camera")
+WORK = tmp_root.tmp_dir("t04c-camera")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 
 AUTHORED = os.path.join(ROOT, "assets", "mmd-authored")

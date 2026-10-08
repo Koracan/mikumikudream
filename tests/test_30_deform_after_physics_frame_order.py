@@ -3,12 +3,14 @@ import os
 import subprocess
 import unittest
 
+import tmp_root
+
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(REPO_ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(REPO_ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "deform-after-physics.pmx")
 MOTION = os.path.join(FIXTURES, "deform-after-physics.vmd")
-TMP = os.path.join(os.path.dirname(os.path.abspath(MMDM)), "test-tmp")
+TMP = tmp_root.tmp_dir("t30-deform-frame-order")
 
 FRAMES = 5
 FLAGGED = 1

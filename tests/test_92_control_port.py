@@ -75,7 +75,9 @@ import check_portable                # noqa: E402
 import portable_common as common         # noqa: E402
 import portable_support as support       # noqa: E402
 
-TMP = os.path.join(ROOT, "build", "test-tmp", "t11-control-port")
+import tmp_root
+
+TMP = tmp_root.tmp_dir("t11-control-port")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")

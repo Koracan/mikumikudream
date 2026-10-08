@@ -36,7 +36,9 @@ PYTHON = os.environ.get("MMDM_PYTHON") or sys.executable
 if FAKE_DIR not in sys.path:
     sys.path.insert(0, FAKE_DIR)
 import fake_mmd_scene as fake_scene  # noqa: E402
-TMP = os.path.join(ROOT, "build", "test-tmp", "t27")
+
+import tmp_root
+TMP = tmp_root.tmp_dir("t27")
 
 SWITCH_KEYS = ("physics_enabled", "morph_weights", "ik_tracks")
 

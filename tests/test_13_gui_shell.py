@@ -14,6 +14,8 @@ if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
 import dsh_root  # noqa: E402
 
+import tmp_root
+
 EXE_ENV = "MMDM_GUI_EXE"
 QT_ENV = "MMDM_QT_ROOT"
 QT_VERSION = "6.11.2"
@@ -22,7 +24,7 @@ QT_ARCH = "msvc2022_64"
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 CHAIN_MODEL = os.path.join(FIXTURES, "chain-hang.pmx")
 CHAIN_MOTION = os.path.join(FIXTURES, "chain-hang.vmd")
-TMP = os.path.join(ROOT, "build", "test-tmp", "t13-gui-shell")
+TMP = tmp_root.tmp_dir("t13-gui-shell")
 
 FETCH_QT = 'mise run fetch_qt'
 BUILD_QT = 'set MMDM_QT_ROOT=<Qt install root> && mise run build'

@@ -7,6 +7,8 @@ import subprocess
 import sys
 import unittest
 
+import tmp_root
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
@@ -15,7 +17,7 @@ if HERE not in sys.path:
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 MODEL = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
 BONE = "支点"
-TMP = os.path.join(ROOT, "build", "test-tmp", "vmd-curve-semantics")
+TMP = tmp_root.tmp_dir("vmd-curve-semantics")
 
 README = os.path.join(ROOT, "src", "io", "README.md")
 

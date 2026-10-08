@@ -16,10 +16,12 @@ if HERE not in sys.path:
 
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 
+import tmp_root
+
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "chain-hang.pmx")
 MOTION = os.path.join(FIXTURES, "chain-hang.vmd")
-TMP = os.path.join(ROOT, "build", "test-tmp", "t14-viewport")
+TMP = tmp_root.tmp_dir("t14-viewport")
 
 CLI_ENV = "MMDM_CLI_EXE"
 FETCH_QT = 'mise run fetch_qt'

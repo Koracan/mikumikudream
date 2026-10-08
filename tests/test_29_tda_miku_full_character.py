@@ -12,10 +12,12 @@ sys.path.insert(0, HERE)
 
 import ground_truth as gt  # noqa: E402
 
+import tmp_root
+
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 FIXTURE_MOTION = os.path.join(FIXTURES, "single-leg-ik.vmd")
-TMP = os.path.join(ROOT, "build", "test-tmp", "t29")
+TMP = tmp_root.tmp_dir("t29")
 
 EXPECTED_NAME = "Tda式ミク・アペンド"
 EXPECTED_VERTICES = 25164

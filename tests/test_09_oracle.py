@@ -25,6 +25,8 @@ FAKE_MMD = os.path.join(FAKE_DIR, "run_fake_export.py")
 if FAKE_DIR not in sys.path:
     sys.path.insert(0, FAKE_DIR)
 import fake_mmd_scene as fake_scene  # noqa: E402
+
+import tmp_root
 COLLECTOR = os.path.join(SCRIPTS, "mmd_oracle_collect.py")
 COMPARE = os.path.join(SCRIPTS, "h2_compare.py")
 FAKE_ORACLE = os.path.join(SCRIPTS, "h2_make_fake_oracle.py")
@@ -32,7 +34,7 @@ FAKE_ORACLE = os.path.join(SCRIPTS, "h2_make_fake_oracle.py")
 # 这**不是**回落：这里要的就是「跑我这份 suite 的那个解释器」，而它由 mise 给（落在 pin 系列内，
 # series 不符时 tests/test_02_python_pin.py 自己会红）。MMDM_PYTHON 是显式覆盖，缺省不猜第二份。
 PYTHON = os.environ.get("MMDM_PYTHON") or sys.executable
-TMP = os.path.join(ROOT, "build", "test-tmp", "t09")
+TMP = tmp_root.tmp_dir("t09")
 
 MODEL_ARGS = ["--amp", "0.6", "--tau", "1.5", "--freq", "1.0", "--bone", "リンク4", "--axis", "y"]
 COMPARE_ARGS = ["--bone", "リンク4", "--axis", "y"]

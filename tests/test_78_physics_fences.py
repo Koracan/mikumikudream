@@ -84,10 +84,12 @@ for extra in (HERE, os.path.join(ROOT, "tools")):
 import fixture_bytes as fb  # noqa: E402
 import pmx_limits  # noqa: E402
 
+import tmp_root
+
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 PROFILE = os.path.join(ROOT, "profiles", "stable.json")
-TMP = os.path.join(ROOT, "build", "test-tmp", "t78-physics-fences")
+TMP = tmp_root.tmp_dir("t78-physics-fences")
 
 PENDULUM = "single-joint-pendulum.pmx"
 TILT = "pendulum-tilt.pmx"

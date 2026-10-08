@@ -16,10 +16,12 @@ for _path in (HERE, TOOLS):
 import portable_support as support      # noqa: E402
 import run_all_harness as harness      # noqa: E402
 
+import tmp_root
+
 PYTHON = sys.executable
 RUN_ALL = os.path.join(HERE, "run_all.py")
-EMPTY_EXE_DIR = os.path.join(ROOT, "build", "test-tmp", "skip-path", "no-portable-build")
-FIXED_EXE_DIR = os.path.join(ROOT, "build", "test-tmp", "skip-path", "portable-build")
+EMPTY_EXE_DIR = os.path.join(tmp_root.tmp_dir("skip-path"), "no-portable-build")
+FIXED_EXE_DIR = os.path.join(tmp_root.tmp_dir("skip-path"), "portable-build")
 
 #: skipTest() 只绑在用例**实例**上：接收者不是 `self` 的调用点在"缺件"场景下会 TypeError / AttributeError。
 #: 名字白名单会被下划线前缀绕开（`_case.skipTest` 里 `case` 前面没有词边界），所以判"不是 self"而不是判几个名字。
@@ -109,7 +111,7 @@ class MissingThingStillSkipsTest(unittest.TestCase):
     def test_the_binary_helpers_of_the_other_modules_accept_a_class_too(self):
         import test_25_interleaved_tracks as t25      # noqa: E402
         import test_31_fold_boundary as t31           # noqa: E402
-        missing = os.path.join(ROOT, "build", "test-tmp", "skip-path", "no-such-exe.exe")
+        missing = os.path.join(tmp_root.tmp_dir("skip-path"), "no-such-exe.exe")
         for helper in (t25.require_binaries, t31.require_binaries):
             with self.assertRaises(unittest.SkipTest) as caught:
                 helper(FakeCaseForClassLevelCalls, missing)

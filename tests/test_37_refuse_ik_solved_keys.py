@@ -19,9 +19,11 @@ import hashing  # noqa: E402
 
 import ground_truth as gt  # noqa: E402
 
+import tmp_root
+
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
-WORK = os.path.join(ROOT, "build", "t37_ik_solved_keys")
+WORK = tmp_root.tmp_dir("t37-ik-solved-keys")
 
 MODEL = os.path.join(FIXTURES, "single-leg-ik.pmx")
 SOURCE = os.path.join(FIXTURES, "single-leg-ik.vmd")

@@ -3,6 +3,8 @@ import os
 import subprocess
 import unittest
 
+import tmp_root
+
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build", "mmdm.exe")
 
@@ -118,7 +120,7 @@ class PhysicsSelftestTest(unittest.TestCase):
 class BatchPythonTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.tmp = os.path.join(os.path.dirname(os.path.abspath(MMDM)), "test-tmp")
+        cls.tmp = tmp_root.tmp_dir("t01-cli")
         os.makedirs(cls.tmp, exist_ok=True)
 
     def write_script(self, name, body):

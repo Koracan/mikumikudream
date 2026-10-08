@@ -7,10 +7,12 @@ import subprocess
 import sys
 import unittest
 
+import tmp_root
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
-TMP = os.path.join(ROOT, "build", "test-tmp", "t18")
+TMP = tmp_root.tmp_dir("t18")
 FIXTURE_PMX = os.path.join(ROOT, "assets", "fixtures", "single-body-drop.pmx")
 ROOT_BONE = "全ての親"
 

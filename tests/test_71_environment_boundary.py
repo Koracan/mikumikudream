@@ -13,8 +13,10 @@ if HERE not in sys.path:
 
 from test_run_all_stale_guard import build_fake_repo, result_body, run_fake  # noqa: E402
 
+import tmp_root
+
 PYTHON = sys.executable
-TMP = os.path.join(ROOT, "build", "test-tmp", "t71-env-boundary")
+TMP = tmp_root.tmp_dir("t71-env-boundary")
 
 # 这两个模块在同一个进程里 exec 采集器（假 mmdbridge），所以它们给采集器准备环境的方式
 # 决定了后面每个模块跑在什么环境里。

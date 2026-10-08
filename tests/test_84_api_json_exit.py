@@ -51,9 +51,11 @@ from test_27_invalid_params_exit_code import help_param_table  # noqa: E402
 from test_83_operator_declarations import run_unit  # noqa: E402
 from test_91_console_and_executor import read_declared_session_commands  # noqa: E402
 
+import tmp_root
+
 BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(BUILD, "mmdm.exe")
-TMP = os.path.join(BUILD, "test-tmp", "t84-api-json")
+TMP = tmp_root.tmp_dir("t84-api-json")
 
 API_SCHEMA = "mmdm.api/1"
 #: 退出码那四个值（判据自己写一份期望：它来自 ADR-0024 那张表，不是被测代码造出来的）。

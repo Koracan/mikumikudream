@@ -18,8 +18,10 @@ if TOOLS not in sys.path:
 
 import hashing  # noqa: E402
 
+import tmp_root
+
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
-TMP = os.path.join(ROOT, "build", "test-tmp", "whole-motion")
+TMP = tmp_root.tmp_dir("whole-motion")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 
 LEG_MODEL = os.path.join(FIXTURES, "single-leg-ik.pmx")
@@ -632,19 +634,19 @@ class MotionHarnessLeavesTheCallersDirectoryAloneTest(MmdmTestCase):
         self.assertEqual(before, after,
                          "the harness created files in the caller's directory: %s" % sorted(set(after) - set(before)))
 
-    def test_every_output_path_of_the_harness_is_under_build(self):
-        # 落点都由 WORK 拼出来（WORK = build/blender-motion-check）：不许有绕开 WORK 的第二处落点。
+    def test_every_output_path_of_the_harness_is_under_the_shared_temp_root(self):
+        # 落点都由 WORK 拼出来（WORK = build/test-tmp/blender-motion-check）：不许有绕开 WORK 的第二处
+        # 落点，也不许自己再拼一份 build/ 下的路径 —— 那个根只有 tests/tmp_root.py 一份实现。
         text = io.open(self.TASK, encoding="utf-8").read()
         hits = re.findall(r"os\.path\.join\(WORK, [^)]+\)", text)
         self.assertGreaterEqual(len(hits), 4, "no landing point was read back (was the entry point changed?): %s" % hits)
-        # build/ 下只允许两个拼法：WORK（落点根）与产物 mmdm.exe。多出来的第三处就是一个
-        # 会把文件写进调用者目录的落点。
+        # build/ 下只允许一个拼法：产物 mmdm.exe。多出来的第二处就是一个会把文件写进调用者目录的落点。
         builders = sorted(line.strip() for line in text.splitlines()
                           if 'os.path.join(ROOT, "build"' in line)
-        self.assertEqual(builders,
-                         sorted(['WORK = os.path.join(ROOT, "build", "blender-motion-check")',
-                                 'mmdm = os.path.join(ROOT, "build", "mmdm.exe")']),
+        self.assertEqual(builders, ['mmdm = os.path.join(ROOT, "build", "mmdm.exe")'],
                          "the places that join ROOT+build differ from what is expected: %s" % builders)
+        self.assertIn('WORK = tmp_root.tmp_dir("blender-motion-check")', text,
+                      "the landing root has to come from the single implementation (tests/tmp_root.py)")
         self.assertGreaterEqual(len(re.findall(r'--(?:out|output)", ', text)), 3,
                                 "the landing spot of --out/--output was not read (was the entry point changed?)")
 

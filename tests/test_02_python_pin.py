@@ -15,8 +15,10 @@ if TOOLS not in sys.path:
 
 import verify_python_pin as pin  # noqa: E402
 
+import tmp_root
+
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
-TMP = os.path.join(ROOT, "build", "test-tmp", "python-pin")
+TMP = tmp_root.tmp_dir("python-pin")
 MISE_TOML = os.path.join(ROOT, "mise.toml")
 MISE_TASKS = os.path.join(ROOT, "mise-tasks")
 PIN_LINE = re.compile(r'^PIN_SERIES = "[^"]*"', re.M)

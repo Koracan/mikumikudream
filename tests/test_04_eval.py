@@ -8,9 +8,11 @@ import subprocess
 import sys
 import unittest
 
+import tmp_root
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
-BUILD = os.path.join(ROOT, "build")
+TMP = tmp_root.tmp_dir("t04-eval")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -88,8 +90,8 @@ def run_mmdm(*argv, timeout=600):
 
 
 def write_build(name, data):
-    os.makedirs(BUILD, exist_ok=True)
-    path = os.path.join(BUILD, name)
+    os.makedirs(TMP, exist_ok=True)
+    path = os.path.join(TMP, name)
     mode = "wb" if isinstance(data, (bytes, bytearray)) else "w"
     with open(path, mode, **({} if "b" in mode else {"encoding": "utf-8"})) as handle:
         handle.write(data)
@@ -97,7 +99,8 @@ def write_build(name, data):
 
 
 def dump_bones(model, out_name, motion=None, start=None, end=None, extra=(), fmt="json"):
-    out = os.path.join(BUILD, out_name)
+    os.makedirs(TMP, exist_ok=True)
+    out = os.path.join(TMP, out_name)
     argv = ["dump_bones", "--model", model, "--output", out, "--format", fmt]
     if motion:
         argv += ["--motion", motion]
@@ -581,15 +584,15 @@ class DumpBonesContractTest(unittest.TestCase):
             self.assertEqual(a["m"], b["m"])
 
     def test_bad_inputs_fail_with_a_message(self):
-        proc = run_mmdm("dump_bones", "--model", os.path.join(BUILD, "no-such-model.pmx"),
-                        "--output", os.path.join(BUILD, "t04_never.jsonl"))
+        proc = run_mmdm("dump_bones", "--model", os.path.join(TMP, "no-such-model.pmx"),
+                        "--output", os.path.join(TMP, "t04_never.jsonl"))
         self.assertNotEqual(proc.returncode, 0)
         self.assertIn("[FAIL]", proc.stderr)
-        proc = run_mmdm("dump_bones", "--model", self.model, "--output", os.path.join(BUILD, "t04_never.jsonl"),
+        proc = run_mmdm("dump_bones", "--model", self.model, "--output", os.path.join(TMP, "t04_never.jsonl"),
                         "--start", "5", "--end", "4")
         self.assertNotEqual(proc.returncode, 0)
         self.assertIn("before --start", proc.stdout + proc.stderr)
-        proc = run_mmdm("dump_bones", "--model", self.model, "--output", os.path.join(BUILD, "t04_never.jsonl"),
+        proc = run_mmdm("dump_bones", "--model", self.model, "--output", os.path.join(TMP, "t04_never.jsonl"),
                         "--format", "xml")
         self.assertNotEqual(proc.returncode, 0)
         self.assertIn("expected json or csv", proc.stdout + proc.stderr)
@@ -802,7 +805,7 @@ def leg_ik_model(name, knee_lower_x, knee_upper_x, loop, angle_limit, ik_bone_na
                 ik_links=[(2, True, (knee_lower_x, 0.0, 0.0), (knee_upper_x, 0.0, 0.0)),
                           (1, False, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0))]),
     ]
-    path = os.path.join(BUILD, "t04_ikparam_%s.pmx" % name)
+    path = os.path.join(TMP, "t04_ikparam_%s.pmx" % name)
     write_pmx(path, bones, vertices=[((0.0, 1.0, 0.0), 0, [(0, 1.0)])], triangles=[(0, 0, 0)],
               model_name="ikparams")
     return path
@@ -920,7 +923,7 @@ def layer_model(name, layer_a, layer_b):
         PmxBone("B", 1, (0.0, 2.0, 0.0), layer=layer_b,
                 flags=PMX_FLAG_APPEND_ROTATE, append_parent=1, append_ratio=0.5),
     ]
-    path = os.path.join(BUILD, "t04_layer_%s.pmx" % name)
+    path = os.path.join(TMP, "t04_layer_%s.pmx" % name)
     write_pmx(path, bones, vertices=[((0.0, 1.0, 0.0), 0, [(0, 1.0)])], triangles=[(0, 0, 0)],
               model_name="layers")
     return path
@@ -961,7 +964,7 @@ def after_physics_model(name, after_physics):
                 append_parent=2, append_ratio=1.0),
         PmxBone("P", 0, (0.0, 1.0, 0.0), flags=PMX_FLAG_APPEND_ROTATE, append_parent=0, append_ratio=0.5),
     ]
-    path = os.path.join(BUILD, "t04_after_%s.pmx" % name)
+    path = os.path.join(TMP, "t04_after_%s.pmx" % name)
     write_pmx(path, bones, vertices=[((0.0, 1.0, 0.0), 0, [(0, 1.0)])], triangles=[(0, 0, 0)],
               model_name="afterphysics")
     return path
@@ -1016,7 +1019,7 @@ def skinning_model():
     ]
     vertices = [(point, skin_type, w) for point in ((0.0, 1.0, 0.0), (0.2, 1.3, -0.4))
                 for skin_type, w in weights]
-    path = os.path.join(BUILD, "t04_skinning.pmx")
+    path = os.path.join(TMP, "t04_skinning.pmx")
     write_pmx(path, bones, vertices=vertices, triangles=[(0, 1, 2)], model_name="skinning")
     return path
 
@@ -1048,8 +1051,8 @@ class SkinningTest(unittest.TestCase):
         ])
         cls.bones_path, _ = dump_bones(cls.model, "t04_skinning.jsonl", cls.motion, 0, 1)
         cls.verts_path, cls.proc = dump_bones(cls.model, "t04_skinning_verts.jsonl", cls.motion, 0, 1,
-                                             extra=["--vertices", os.path.join(BUILD, "t04_skinning_v.jsonl")])
-        cls.verts = read_jsonl(os.path.join(BUILD, "t04_skinning_v.jsonl"))
+                                             extra=["--vertices", os.path.join(TMP, "t04_skinning_v.jsonl")])
+        cls.verts = read_jsonl(os.path.join(TMP, "t04_skinning_v.jsonl"))
 
     def test_vertices_output_shape(self):
         self.assertEqual(len(self.verts), 2)
@@ -1098,14 +1101,14 @@ def key_order_model():
                 ik_target=3, ik_loop=40, ik_limit=2.0,
                 ik_links=[(2, False, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0))]),
     ]
-    path = os.path.join(BUILD, "t12_key_order.pmx")
+    path = os.path.join(TMP, "t12_key_order.pmx")
     write_pmx(path, bones, vertices=[((0.0, 1.0, 0.0), 0, [(0, 1.0)])], triangles=[(0, 0, 0)],
               model_name="keyorder")
     return path
 
 
 def key_order_motion():
-    path = os.path.join(BUILD, "t12_key_order.vmd")
+    path = os.path.join(TMP, "t12_key_order.vmd")
     write_vmd(path, "keyorder",
               bone_keys=[("B", 0, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0), DEFAULT_CURVES),
                          ("B", 20, (2.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0), DEFAULT_CURVES),
@@ -1190,8 +1193,9 @@ def dual_read_motion(source, out_name):
 
 
 def saba_dump(out_name, pmx, vmd, start, end, extra=()):
+    os.makedirs(TMP, exist_ok=True)
     dump_exe, _compare = saba_oracle_paths()
-    out = os.path.join(BUILD, out_name)
+    out = os.path.join(TMP, out_name)
     if os.path.exists(out):
         os.remove(out)
     proc = subprocess.run([dump_exe, "--pmx", pmx, "--vmd", vmd, "--start", str(start), "--end", str(end),
@@ -1203,8 +1207,9 @@ def saba_dump(out_name, pmx, vmd, start, end, extra=()):
 
 
 def oracle_compare(a, b, tol, extra=()):
+    os.makedirs(TMP, exist_ok=True)
     _dump_exe, compare = saba_oracle_paths()
-    report_path = os.path.join(BUILD, "t04_compare_report.json")
+    report_path = os.path.join(TMP, "t04_compare_report.json")
     proc = subprocess.run([saba_python(), compare, a, b, "--tol", repr(tol), "--json", report_path, *extra],
                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800)
     report = json.loads(read_text(report_path))
@@ -1285,7 +1290,7 @@ class SabaPythonResolutionTest(unittest.TestCase):
         self.assertNotIn("Python314", verdict, "no machine path may come back through the back door")
 
     def test_a_prefix_without_a_python_is_red_and_names_that_path(self):
-        empty = os.path.join(BUILD, "test-tmp", "t04-no-such-prefix")
+        empty = tmp_root.tmp_dir("t04-no-such-prefix")
         os.makedirs(empty, exist_ok=True)
         with env_temporarily(**{PYTHON_ROOT_ENV: empty, PYTHON_EXE_ENV: None}):
             with self.assertRaises(AssertionError) as caught:

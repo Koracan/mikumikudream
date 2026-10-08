@@ -58,10 +58,12 @@ import ground_truth as gt  # noqa: E402
 import pmx_limits  # noqa: E402
 import test_73_mode2_angular_guard as t73  # noqa: E402
 
+import tmp_root
+
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 PROFILE = "stable"
 SUBSTEPS = 2
-TMP = os.path.join(ROOT, "build", "test-tmp", "t79-long-range")
+TMP = tmp_root.tmp_dir("t79-long-range")
 
 #: 段：0..3000，每 30 帧采样（101 个采样帧）。
 START = 0

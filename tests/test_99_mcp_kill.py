@@ -43,7 +43,9 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 from test_92_control_port import Port             # noqa: E402 —— 既有那个裸 socket 客户端（真窗口）
 
-TMP = os.path.join(ROOT, "build", "test-tmp", "t99-mcp-kill")
+import tmp_root
+
+TMP = tmp_root.tmp_dir("t99-mcp-kill")
 PACKAGE = os.path.join(TMP, "package")
 CLI = os.path.join(ROOT, "build", "mmdm.exe")
 PORT_FILE_NAME = "control-port.json"

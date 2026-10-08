@@ -16,6 +16,8 @@ if HERE not in sys.path:
 
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 
+import tmp_root
+
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 AUTHORED = os.path.join(ROOT, "assets", "mmd-authored")
 
@@ -34,7 +36,7 @@ MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 MODEL_NO_TRACK = os.path.join(FIXTURES, "pendulum-tilt.pmx")
 CAM_MOTION = os.path.join(FIXTURES, "camera-only.vmd")
 NO_CAM_MOTION = os.path.join(FIXTURES, "pendulum-tilt.vmd")
-TMP = os.path.join(ROOT, "build", "test-tmp", "t34-session-camera")
+TMP = tmp_root.tmp_dir("t34-session-camera")
 CLI = os.path.join(ROOT, "build", "mmdm.exe")
 CLI_ENV = "MMDM_CLI_EXE"
 BUILD = 'set MMDM_QT_ROOT=<Qt root> && mise run build'

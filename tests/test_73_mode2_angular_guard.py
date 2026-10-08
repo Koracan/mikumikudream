@@ -69,6 +69,8 @@ for extra in (HERE, os.path.join(ROOT, "tools")):
 import ground_truth as gt  # noqa: E402
 import pmx_limits  # noqa: E402
 
+import tmp_root
+
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 
 PROFILE = os.path.join(ROOT, "profiles", "stable.json")
@@ -118,7 +120,7 @@ FIRST_FRAME_ANCHOR_TOLERANCE_DEG = 0.05
 #: 那一帧的越界量（度）：盒是 [-30, -3, -5] .. [1, 3, 5]，所以这正是「作者写下的姿态本身不可行」那个数。
 FIRST_FRAME_ANCHOR_EXCESS_DEG = 19.153
 
-TMP = os.path.join(ROOT, "build", "test-tmp", "t73-mode2-angular-guard")
+TMP = tmp_root.tmp_dir("t73-mode2-angular-guard")
 IDENTITY = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
 
 

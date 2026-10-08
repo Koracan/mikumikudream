@@ -16,12 +16,14 @@ if TOOLS not in sys.path:
 
 import hashing  # noqa: E402
 
+import tmp_root
+
 CLI = os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "single-leg-ik.pmx")
 SOURCE = os.path.join(FIXTURES, "single-leg-ik.vmd")
 TOGGLE_OFF = os.path.join(FIXTURES, "ik-toggle-off-nocam.vmd")
-TMP = os.path.join(ROOT, "build", "test-tmp", "t19-fold")
+TMP = tmp_root.tmp_dir("t19-fold")
 GOAL = "0.8,0.45,0"
 EDITED_FRAME = 12
 HIP, KNEE, ANKLE = "左足", "左ひざ", "左足首"

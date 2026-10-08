@@ -53,6 +53,8 @@ from test_13_gui_shell import gui_environment  # noqa: E402
 from test_92_control_port import NOTICE_IDS  # noqa: E402
 import portable_common as common  # noqa: E402 —— 同一份目录的读法与 README 那一族的 key 前缀
 
+import tmp_root
+
 GUI = os.path.join(ROOT, "src", "gui")
 CATALOG_REL = os.path.join("i18n", "catalog.tsv")
 CATALOG = os.path.join(ROOT, CATALOG_REL)
@@ -137,7 +139,7 @@ PROPS_LIVE = re.compile(r"live=\[(?P<live>[^\]]*)\]")
 MIN_SITES = 40
 MIN_STRIPPED_COMMENTS = 200
 
-TMP = os.path.join(ROOT, "build", "test-tmp", "t82-i18n-catalog")
+TMP = tmp_root.tmp_dir("t82-i18n-catalog")
 
 # ================================ 目录（纯文本那一层） ================================
 

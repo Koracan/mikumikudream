@@ -5,9 +5,11 @@ import shutil
 import subprocess
 import unittest
 
+import tmp_root
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
-TMP = os.path.join(ROOT, "build", "test-tmp", "t06-flag-scope")
+TMP = tmp_root.tmp_dir("t06-flag-scope")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 CHAIN = os.path.join(FIXTURES, "chain-hang.pmx")
 CHAIN_MOTION = os.path.join(FIXTURES, "chain-hang.vmd")

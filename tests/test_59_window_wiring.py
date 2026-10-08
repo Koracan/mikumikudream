@@ -15,6 +15,8 @@ if HERE not in sys.path:
 from test_13_gui_shell import gui_environment, launch_key, produces_product, SAME_COMMAND  # noqa: E402
 import ground_truth as gt  # noqa: E402
 
+import tmp_root
+
 FIXTURE_MODEL = "assets/fixtures/single-joint-pendulum.pmx"
 FIXTURE_MOTION = "assets/fixtures/single-joint-pendulum.vmd"
 FIXTURE_MODEL_NAME = "単関節振り子"
@@ -45,7 +47,7 @@ INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_TIMELINE_SHRINK_LAST_FRAME",
               "MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_TIME_BASE",
               "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS")
 
-TMP = os.path.join(ROOT, "build", "test-tmp", "t59-window-wiring")
+TMP = tmp_root.tmp_dir("t59-window-wiring")
 
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 HEX64 = r"[0-9a-f]{64}"

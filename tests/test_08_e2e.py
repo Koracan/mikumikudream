@@ -6,9 +6,11 @@ import subprocess
 import sys
 import unittest
 
+import tmp_root
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
-TMP = os.path.join(ROOT, "build", "test-tmp", "t08-e2e-test")
+TMP = tmp_root.tmp_dir("t08-e2e-test")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = "single-body-drop.pmx"
 MOTION = "single-body-drop.vmd"

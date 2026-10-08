@@ -527,6 +527,20 @@ def self_test(base):
 
 # ==================================== CLI ====================================
 
+def test_tmp_root():
+    """测试临时目录的唯一实现（tests/tmp_root.py）。
+
+    **只在这里 import**：本脚本在假仓库里当 Qt 解析器跑（tests/test_tools_mise_*.py 把 tools/ 照原样
+    复制进那棵树），那棵树里没有 tests/ —— 顶层 import 会让那条路径当场死掉，而它与 --self-test
+    无关。这里只回答「--self-test 的现场放哪儿」。
+    """
+    tests_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tests")
+    if tests_dir not in sys.path:
+        sys.path.insert(0, tests_dir)
+    import tmp_root
+    return tmp_root.TEST_TMP
+
+
 def main(argv):
     parser = argparse.ArgumentParser(description="the pinned Qt install check (ticket 12)")
     parser.add_argument("--root", default=os.environ.get("MMDM_QT_ROOT", ""),
@@ -547,8 +561,7 @@ def main(argv):
     args = parser.parse_args(argv[1:])
 
     if args.self_test:
-        base = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                            "build", "test-tmp", "qt-verify-selftest")
+        base = os.path.join(test_tmp_root(), "qt-verify-selftest")
         return self_test(base)
 
     if args.print_auto_root:

@@ -99,10 +99,12 @@ import dsh_root  # noqa: E402
 import ground_truth as gt  # noqa: E402
 import pmx_limits  # noqa: E402
 
+import tmp_root
+
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 DUMPER = os.path.join(ROOT, "tools", "blender_dump_bones.py")
 COMPARATOR = os.path.join(ROOT, "tools", "compare_bake_blender.py")
-TMP = os.path.join(ROOT, "build", "test-tmp", "t74-mmd-tools-replay")
+TMP = tmp_root.tmp_dir("t74-mmd-tools-replay")
 
 #: Blender 可执行文件的**显式输入**（最高优先，且**权威**：给了就必须能用，给错了是红——既不回落也不 skip）。
 BLENDER_ENV = "MMDM_BLENDER_EXE"

@@ -43,11 +43,13 @@ import fixture_bytes  # noqa: E402  资产读写的唯一实现：判据只读�
 from test_13_gui_shell import (gui_environment, launch_key, produces_product,  # noqa: E402
                                 text_of, SAME_COMMAND)
 
+import tmp_root
+
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 CHAIN = os.path.join(FIXTURES, "chain-hang.pmx")   # 5 个关节，资产自己让其中 4 个越界
-TMP = os.path.join(ROOT, "build", "test-tmp", "t77-physics-invariants")
+TMP = tmp_root.tmp_dir("t77-physics-invariants")
 
 REWIND_FLAG = "world_rewound"
 REWIND_PROSE = "physics world rewound"

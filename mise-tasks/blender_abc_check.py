@@ -19,8 +19,14 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+_TESTS = os.path.join(ROOT, "tests")
+if _TESTS not in sys.path:
+    sys.path.insert(0, _TESTS)
+
+import tmp_root  # noqa: E402 —— 测试临时目录的唯一实现（tests/tmp_root.py），落点不再写第二份
+
 SCRIPT = os.path.join(ROOT, "tests", "blender", "abc_check.py")
-OUTDIR = os.path.join(ROOT, "build", "test-tmp", "abc-blender")
+OUTDIR = tmp_root.tmp_dir("abc-blender")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 ENV_BLENDER = "MMDM_BLENDER_EXE"
 TOL = "1e-5"   # 默认容差；命令行第一个参数可以改它

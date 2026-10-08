@@ -51,7 +51,9 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 from test_13_gui_shell import gui_environment      # noqa: E402 —— 起真窗口那个既有 helper
 from test_92_control_port import Port             # noqa: E402 —— 既有那个裸 socket 客户端（真窗口）
 
-TMP = os.path.join(ROOT, "build", "test-tmp", "t98-mcp-can-act")
+import tmp_root
+
+TMP = tmp_root.tmp_dir("t98-mcp-can-act")
 PACKAGE = os.path.join(TMP, "package")
 CLI = os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")

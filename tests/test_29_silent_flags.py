@@ -8,9 +8,11 @@ import shutil
 import subprocess
 import unittest
 
+import tmp_root
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
-TMP = os.path.join(ROOT, "build", "test-tmp", "t29-silent-flags")
+TMP = tmp_root.tmp_dir("t29-silent-flags")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 PROFILE = os.path.join(ROOT, "profiles", "stable.json")
 DROP = os.path.join(FIXTURES, "single-body-drop.pmx")

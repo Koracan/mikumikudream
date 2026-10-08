@@ -8,12 +8,14 @@ import subprocess
 import sys
 import unittest
 
+import tmp_root
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 PYTHON = sys.executable
 CHECK_DETERMINISM = os.path.join(ROOT, "tools", "check_determinism.py")
 FIXTURE_PMX = os.path.join(ROOT, "assets", "fixtures", "single-body-drop.pmx")
-TMP = os.path.join(ROOT, "build", "test-tmp", "t08")
+TMP = tmp_root.tmp_dir("t08")
 
 SCHEMA = "mmdm.manifest/1"
 

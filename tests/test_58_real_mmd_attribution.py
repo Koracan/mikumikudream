@@ -22,10 +22,12 @@ import hashing  # noqa: E402
 import oracle_common as oc  # noqa: E402
 import test_28_clean_ik_truth_ingest as t28  # noqa: E402
 
+import tmp_root
+
 ORACLE = oc.oracle_dir()
 FIXTURES = oc.fixtures_dir()
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
-TMP = os.path.join(ROOT, "build", "test-tmp", "t58")
+TMP = tmp_root.tmp_dir("t58")
 
 SAMPLE = "t11-two-key-attribution"
 DIR = os.path.join(ORACLE, SAMPLE)

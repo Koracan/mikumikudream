@@ -13,12 +13,14 @@ if HERE not in sys.path:
 
 from test_19_ik_grab_key_space import key_at, run_cli, run_gui, same_f32, vmd_bone_keys  # noqa: E402
 
+import tmp_root
+
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 KEYS_MODEL = os.path.join(FIXTURES, "append-keys.pmx")
 KEYS_MOTION = os.path.join(FIXTURES, "append-keys.vmd")
 TRANS_MODEL = os.path.join(FIXTURES, "append-translate.pmx")
 TRANS_MOTION = os.path.join(FIXTURES, "append-translate.vmd")
-TMP = os.path.join(ROOT, "build", "test-tmp", "t38-translation")
+TMP = tmp_root.tmp_dir("t38-translation")
 FRAME = 20
 TRANSLATION_CHILD = "移動付与子"
 SECOND_CHILD = "移動付与子1"

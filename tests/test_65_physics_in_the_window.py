@@ -23,6 +23,8 @@ from test_13_gui_shell import gui_environment  # noqa: E402
 import ground_truth as gt  # noqa: E402
 import pmx_limits  # noqa: E402
 
+import tmp_root
+
 FIXTURE_MODEL = "assets/fixtures/single-joint-pendulum.pmx"
 FIXTURE_MOTION = "assets/fixtures/single-joint-pendulum.vmd"
 FIXTURE_END = 40
@@ -62,8 +64,7 @@ PRODUCT_ENCODING_TOLERANCE = 1e-5
 #: 取 2 * D：单摆样机留 2.1 倍余量，真资产这一跑越界 4.4 倍。
 MAX_UNITS_RATIO = 2.0
 
-TMP = "build/test-tmp/t65-physics-in-the-window"
-TMP_ABS = os.path.join(ROOT, TMP)
+TMP = tmp_root.tmp_dir("t65-physics-in-the-window")
 
 PHYSICS_LINE = re.compile(
     r"^\[PHYSICS\] window op (?P<index>\d+) has_session=(?P<has_session>[01]) profile=(?P<profile>\S+) "
@@ -93,8 +94,8 @@ def preroll_profile(blend_steps=20, hold_steps=200):
     with open(os.path.join(ROOT, "profiles", "stable.json"), encoding="utf-8") as handle:
         document = json.load(handle)
     document["preroll"] = {"blend_steps": blend_steps, "hold_steps": hold_steps}
-    os.makedirs(TMP_ABS, exist_ok=True)
-    path = os.path.join(TMP_ABS, "preroll-%d-%d.json" % (blend_steps, hold_steps))
+    os.makedirs(TMP, exist_ok=True)
+    path = os.path.join(TMP, "preroll-%d-%d.json" % (blend_steps, hold_steps))
     with open(path, "w", encoding="utf-8", newline="\n") as handle:
         json.dump(document, handle, ensure_ascii=False, indent=2)
     return path
@@ -109,16 +110,16 @@ def gravity_profile(gravity):
     with open(os.path.join(ROOT, "profiles", "stable.json"), encoding="utf-8") as handle:
         document = json.load(handle)
     document["gravity"] = [float(value) for value in gravity]
-    os.makedirs(TMP_ABS, exist_ok=True)
-    path = os.path.join(TMP_ABS, "gravity-%g-%g-%g.json" % tuple(gravity))
+    os.makedirs(TMP, exist_ok=True)
+    path = os.path.join(TMP, "gravity-%g-%g-%g.json" % tuple(gravity))
     with open(path, "w", encoding="utf-8", newline="\n") as handle:
         json.dump(document, handle, ensure_ascii=False, indent=2)
     return repo_relative(path)
 
 
 def work(name):
-    os.makedirs(TMP_ABS, exist_ok=True)
-    path = os.path.join(TMP_ABS, name)
+    os.makedirs(TMP, exist_ok=True)
+    path = os.path.join(TMP, name)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     if os.path.isfile(path):
         os.remove(path)
@@ -386,7 +387,7 @@ class FixturePreviewTest(unittest.TestCase):
 class ExportIsThePhysicsOneTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        os.makedirs(TMP_ABS, exist_ok=True)
+        os.makedirs(TMP, exist_ok=True)
         cls.product_on = work("export/on.vmd")
         cls.product_off = work("export/off.vmd")
         cls.cli_on_dir = TMP + "/export-cli-on"
@@ -682,7 +683,7 @@ class ProfileIdentityTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        os.makedirs(TMP_ABS, exist_ok=True)
+        os.makedirs(TMP, exist_ok=True)
         cls.profile = gravity_profile((0.0, -50.0, 0.0))
         with open(absolute(cls.profile), "rb") as handle:
             cls.profile_sha256 = hashlib.sha256(handle.read()).hexdigest()
@@ -750,7 +751,7 @@ class ProjectGravityIsTheWorldsGravityTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        os.makedirs(TMP_ABS, exist_ok=True)
+        os.makedirs(TMP, exist_ok=True)
         cls.low = gravity_profile((0.0, -50.0, 0.0))         # 与仓库那份只差重力
         cls.saved = work("gravity/session.project.json")
         cls.save = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
@@ -970,8 +971,8 @@ class TheBuiltinFallbackIsTheSameProfileTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.environment = gui_environment()
-        cls.isolated = os.path.join(TMP_ABS, "builtin", "isolated")
-        cls.empty = os.path.join(TMP_ABS, "builtin", "empty-profiles")
+        cls.isolated = os.path.join(TMP, "builtin", "isolated")
+        cls.empty = os.path.join(TMP, "builtin", "empty-profiles")
         os.makedirs(cls.isolated, exist_ok=True)
         os.makedirs(cls.empty, exist_ok=True)
         source = os.path.dirname(cls.environment.exe)

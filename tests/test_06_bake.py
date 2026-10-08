@@ -6,11 +6,13 @@ import sys
 import time
 import unittest
 
+import tmp_root
+
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(REPO_ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(REPO_ROOT, "assets", "fixtures")
 PROFILE = os.path.join(REPO_ROOT, "profiles", "stable.json")
-TMP = os.path.join(os.path.dirname(os.path.abspath(MMDM)), "test-tmp", "t06")
+TMP = tmp_root.tmp_dir("t06")
 
 # 64 字节插值块的规范布局（VMD 格式；同 src/io/vmd_file.cpp 的 canonical_bone_interpolation_block）
 DEFAULT_BLOCK = bytes(

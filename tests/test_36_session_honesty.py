@@ -17,7 +17,9 @@ from test_13_gui_shell import (gui_environment, launch_key, produces_product,  #
                                 text_of, SAME_COMMAND)
 from ground_truth import require_miku  # noqa: E402
 
-TMP = os.path.join(ROOT, "build", "test-tmp", "t36-session-honesty")
+import tmp_root
+
+TMP = tmp_root.tmp_dir("t36-session-honesty")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 CONTENT_MOTION = os.path.join(FIXTURES, "content-rich.vmd")
 TAIL_MOTION = os.path.join(FIXTURES, "shrinkable-tail.vmd")

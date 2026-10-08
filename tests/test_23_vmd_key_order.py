@@ -20,10 +20,12 @@ import hashing  # noqa: E402
 
 import ground_truth as gt  # noqa: E402
 
+import tmp_root
+
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 IO_SELFTEST = os.path.join(ROOT, "build", "mmdm_io_selftest.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
-WORK = os.path.join(ROOT, "build", "t23_vmd_order")
+WORK = tmp_root.tmp_dir("t23-vmd-order")
 
 SAMPLES = (
     "single-body-drop",

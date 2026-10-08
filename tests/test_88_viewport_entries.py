@@ -33,9 +33,11 @@ from test_87_gui_entries import (  # noqa: E402
     read_declaration,
 )
 
+import tmp_root
+
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "chain-hang.pmx")
-TMP = os.path.join(ROOT, "build", "test-tmp", "t88-viewport-entries")
+TMP = tmp_root.tmp_dir("t88-viewport-entries")
 DECLARATION = os.path.join(ROOT, "src", "gui", "entries.cpp")
 RHI_SOURCE = os.path.join(ROOT, "src", "gui", "viewport_rhi.cpp")
 

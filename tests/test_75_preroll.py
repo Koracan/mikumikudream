@@ -41,6 +41,8 @@ import ground_truth as gt  # noqa: E402
 import hashing  # noqa: E402
 import pmx_limits  # noqa: E402
 
+import tmp_root
+
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 
 PROFILE = os.path.join(ROOT, "profiles", "stable.json")
@@ -61,7 +63,7 @@ PREROLL_STEPS = 220
 #: 刚体模式字节：0 = follow-bone，1 = physics，2 = physics-and-bone。
 PHYSICS_MODES = (1, 2)
 
-TMP = os.path.join(ROOT, "build", "test-tmp", "t75-preroll")
+TMP = tmp_root.tmp_dir("t75-preroll")
 
 
 def run_mmdm(*argv, cwd=None, timeout=1800):

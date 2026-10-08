@@ -3,11 +3,13 @@ import os
 import subprocess
 import unittest
 
+import tmp_root
+
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(REPO_ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(REPO_ROOT, "assets", "fixtures")
 MANIFEST = os.path.join(FIXTURES, "manifest.json")
-TMP = os.path.join(os.path.dirname(os.path.abspath(MMDM)), "test-tmp")
+TMP = tmp_root.tmp_dir("t21-eval-probe-selfchecks")
 FRAMES = 30
 SUBSTEPS = 2
 MIN_FIXTURES = 10

@@ -19,6 +19,8 @@ for _path in (HERE, TOOLS):
 from test_13_gui_shell import gui_environment  # noqa: E402
 import portable_common as common  # noqa: E402 —— 那一节散文的 key 与按语言取法（唯一一份）
 
+import tmp_root
+
 FIXTURE_MODEL = "assets/fixtures/single-joint-pendulum.pmx"
 FIXTURE_MOTION = "assets/fixtures/single-joint-pendulum.vmd"
 PICK_MODEL = "assets/fixtures/pendulum-free.pmx"
@@ -32,7 +34,7 @@ MIN_DISTANCE = 5.0
 MAX_DISTANCE = 400.0
 ZOOM_STEP_RATIO = 1.2
 
-TMP = os.path.join(ROOT, "build", "test-tmp", "t66-viewport-navigation")
+TMP = tmp_root.tmp_dir("t66-viewport-navigation")
 
 INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_TIMELINE_SHRINK_LAST_FRAME",
               "MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_TIME_BASE",

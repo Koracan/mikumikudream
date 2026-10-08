@@ -13,9 +13,11 @@ if HERE not in sys.path:
 
 import ground_truth as gt  # noqa: E402
 
+import tmp_root
+
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
-WORK = os.path.join(ROOT, "build", "test-tmp", "fold-boundary")
+WORK = tmp_root.tmp_dir("fold-boundary")
 
 LEG_MODEL = os.path.join(FIXTURES, "single-leg-ik.pmx")
 LEG_MOTION = os.path.join(FIXTURES, "single-leg-ik.vmd")

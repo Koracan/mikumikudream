@@ -40,9 +40,11 @@ if HERE not in sys.path:
 # The one tolerance recipe, the deviation helpers and the VMD parser: imported, never re-implemented.
 import test_06_bake as bake_module  # noqa: E402
 
+import tmp_root
+
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
-WORK = os.path.join(os.path.dirname(os.path.abspath(MMDM)), "test-tmp", "t45-append-source")
+WORK = tmp_root.tmp_dir("t45-append-source")
 
 FIXTURE = "append-physics-host"
 MODEL = os.path.join(FIXTURES, FIXTURE + ".pmx")

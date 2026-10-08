@@ -23,7 +23,9 @@ import hashing  # noqa: E402
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 from ground_truth import require_miku  # noqa: E402
 
-TMP = os.path.join(ROOT, "build", "test-tmp", "t20-project-file")
+import tmp_root
+
+TMP = tmp_root.tmp_dir("t20-project-file")
 CLI = os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 LEG_PMX = os.path.join(FIXTURES, "single-leg-ik.pmx")

@@ -22,11 +22,13 @@ import hashing  # noqa: E402
 import oracle_common as oc
 import test_28_clean_ik_truth_ingest as t28  # noqa: E402
 
+import tmp_root
+
 ORACLE = oc.oracle_dir()
 FIXTURES = oc.fixtures_dir()
 AUTHORED = os.path.join(ROOT, "assets", "mmd-authored")
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
-WORK = os.path.join(ROOT, "build", "t48_ingest_witnesses")
+WORK = tmp_root.tmp_dir("t48-ingest-witnesses")
 
 INGESTED = {
     "append-translate": {

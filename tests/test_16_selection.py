@@ -19,7 +19,9 @@ if HERE not in sys.path:
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 from ground_truth import require_miku  # noqa: E402
 
-TMP = os.path.join(ROOT, "build", "test-tmp", "t16-selection")
+import tmp_root
+
+TMP = tmp_root.tmp_dir("t16-selection")
 MODEL = None
 GUI = os.path.join(ROOT, "build", "mmdm_gui.exe")
 CLI = os.path.join(ROOT, "build", "mmdm.exe")

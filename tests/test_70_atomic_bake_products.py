@@ -34,13 +34,14 @@ from test_13_gui_shell import gui_environment  # noqa: E402
 from test_59_window_wiring import run_probe, text_of, steps  # noqa: E402
 import ground_truth as gt  # noqa: E402
 
+import tmp_root
+
 FIXTURE_MODEL = "assets/fixtures/single-joint-pendulum.pmx"
 FIXTURE_MOTION = "assets/fixtures/single-joint-pendulum.vmd"
 FIXTURE_PRODUCT = "single-joint-pendulum_baked.vmd"
 REAL_PRODUCT = "miku_baked.vmd"
 
-TMP = "build/test-tmp/t70-atomic-bake"
-TMP_ABS = os.path.join(ROOT, TMP)
+TMP = tmp_root.tmp_dir("t70-atomic-bake")
 
 SCRATCH_PREFIX = "mmdm-export-baked-vmd-"
 POLL_INTERVAL = 0.01            # 探针自己睡多久；文件真的在盘上时，一轮还要多花一次读 + sha256
@@ -187,12 +188,12 @@ def read_back_text(path):
 
 
 def work(name):
-    path = os.path.join(TMP_ABS, name)
+    path = os.path.join(TMP, name)
     if os.path.isfile(path):
         os.remove(path)
     if os.path.isdir(path):
         shutil.rmtree(path, ignore_errors=True)
-    os.makedirs(os.path.dirname(path) or TMP_ABS, exist_ok=True)
+    os.makedirs(os.path.dirname(path) or TMP, exist_ok=True)
     return path
 
 
@@ -420,8 +421,8 @@ class ProductLandsAtomicallyTest(unittest.TestCase):
         **交给算子的模型文件在会话装载之后被改写**（save-project 写同一个路径）—— 算子重开模型时读不
         回来，它自己那一行 [FAIL] 里有点名的路径与原因，而 problem 仍然是空的。
         """
-        os.makedirs(TMP_ABS, exist_ok=True)
-        model = os.path.join(TMP_ABS, "clobbered-model.pmx")
+        os.makedirs(TMP, exist_ok=True)
+        model = os.path.join(TMP, "clobbered-model.pmx")
         shutil.copy2(absolute(FIXTURE_MODEL), model)
         relative_model = os.path.relpath(model, ROOT).replace(os.sep, "/")
         product = work("clobbered.vmd")
@@ -490,7 +491,7 @@ class TwoProcessesOneRelativeTargetTest(unittest.TestCase):
             cls.probes.append(start_gui_probe(
                 root, ["open-model:" + cls.model_abs, "open-motion:" + cls.motion_abs,
                        "export-baked-vmd:out.vmd"],
-                os.path.join(TMP_ABS, "probe-%d.log" % index)))
+                os.path.join(TMP, "probe-%d.log" % index)))
         cls.cli_out, _ = cls.cli.communicate(timeout=7200)
         for proc in cls.probes:
             proc.wait(timeout=7200)

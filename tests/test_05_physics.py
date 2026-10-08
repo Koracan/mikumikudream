@@ -6,11 +6,13 @@ import sys
 import tempfile
 import unittest
 
+import tmp_root
+
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(REPO_ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(REPO_ROOT, "assets", "fixtures")
 PROFILE = os.path.join(REPO_ROOT, "profiles", "stable.json")
-TMP = os.path.join(os.path.dirname(os.path.abspath(MMDM)), "test-tmp")
+TMP = tmp_root.tmp_dir("t05-physics")
 if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 

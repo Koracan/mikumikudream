@@ -6,6 +6,8 @@ import subprocess
 import sys
 import unittest
 
+import tmp_root
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
@@ -13,7 +15,7 @@ if HERE not in sys.path:
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 EVAL_SRC = os.path.join(ROOT, "src", "eval")
-WORK = os.path.join(ROOT, "build", "t35_curve_rule")
+WORK = tmp_root.tmp_dir("t35-curve-rule")
 
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "content-rich.pmx")

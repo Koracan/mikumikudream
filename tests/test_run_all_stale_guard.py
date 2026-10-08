@@ -12,11 +12,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import run_all   # noqa: E402
 import run_all_harness as harness  # noqa: E402
 
+import tmp_root
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 RUN_ALL = os.path.join(HERE, "run_all.py")
 PYTHON = sys.executable
-TMP = os.path.join(ROOT, "build", "test-tmp", "d3-stale-guard")
+TMP = tmp_root.tmp_dir("d3-stale-guard")
 
 TRIVIAL_TEST = """import unittest
 

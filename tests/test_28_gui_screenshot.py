@@ -22,13 +22,15 @@ import hashing  # noqa: E402
 
 import dsh_root  # noqa: E402
 
+import tmp_root
+
 EXE_ENV = "MMDM_GUI_EXE"
 QT_ENV = "MMDM_QT_ROOT"
 QT_VERSION = "6.11.2"
 QT_ARCH = "msvc2022_64"
 
 TASK = os.path.join(ROOT, "mise-tasks", "gui_screenshot.py")
-TMP = os.path.join(ROOT, "build", "test-tmp", "t28-gui-screenshot")
+TMP = tmp_root.tmp_dir("t28-gui-screenshot")
 
 def default_screenshot_size():
     """默认截图尺寸的唯一来源：src/gui/screenshot.h 里的那两个常量。"""

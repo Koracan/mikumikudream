@@ -7,10 +7,12 @@ import struct
 import subprocess
 import unittest
 
+import tmp_root
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 BUILD = os.path.join(ROOT, "build")
-TMP = os.path.join(BUILD, "test-tmp", "internal-ik")
+TMP = tmp_root.tmp_dir("internal-ik")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 LEG_MODEL = os.path.join(FIXTURES, "single-leg-ik.pmx")
 

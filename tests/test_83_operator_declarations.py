@@ -16,6 +16,8 @@ import subprocess
 import sys
 import unittest
 
+import tmp_root
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
@@ -30,7 +32,7 @@ MOTION = os.path.join(FIXTURES, "single-leg-ik.vmd")
 BONE = "左足ＩＫ"
 FRAME = "15"
 TRANSLATION = "0.25,-0.5,0.125"
-TMP = os.path.join(BUILD, "test-tmp", "t83-operator-declarations")
+TMP = tmp_root.tmp_dir("t83-operator-declarations")
 WORK = os.path.join(TMP, "unit")
 UNIT_HINT = ("build first (or set MMDM_BUILD): the target is motion_edit_invoke_identity_test, "
              "declared in src/operators/CMakeLists.txt")

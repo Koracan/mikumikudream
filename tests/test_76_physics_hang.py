@@ -120,6 +120,8 @@ import dsh_root  # noqa: E402
 import ground_truth as gt  # noqa: E402
 import pmx_limits  # noqa: E402
 
+import tmp_root
+
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 PROFILE = os.path.join(ROOT, "profiles", "stable.json")
 SUBSTEPS = 2
@@ -127,7 +129,7 @@ END = 120
 #: 稳态窗口：票面口径 f100..f120（动作是静态姿态 + 预滚 20+200 步，所以这条窗口早就是稳态了）。
 STEADY_FROM = 100
 STEADY = tuple(range(STEADY_FROM, END + 1))
-TMP = os.path.join(ROOT, "build", "test-tmp", "t76-physics-hang")
+TMP = tmp_root.tmp_dir("t76-physics-hang")
 
 FIXTURE_MODEL = "assets/fixtures/chain-mode2-hang.pmx"
 FIXTURE_MOTION = "assets/fixtures/chain-mode2-hang.vmd"

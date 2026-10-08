@@ -14,9 +14,11 @@ sys.path.insert(0, HERE)
 
 import ground_truth as gt  # noqa: E402
 
+import tmp_root
+
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
-TMP = os.path.join(ROOT, "build", "test-tmp", "t41-fold")
+TMP = tmp_root.tmp_dir("t41-fold")
 
 EDIT_FRAME = 100
 FLOOR_FRAMES = (25, 50, 75, 100)

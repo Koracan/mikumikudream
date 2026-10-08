@@ -8,9 +8,11 @@ import sys
 import tempfile
 import unittest
 
+import tmp_root
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
-TMP = os.path.join(ROOT, "build", "test-tmp", "t08-h1")
+TMP = tmp_root.tmp_dir("t08-h1")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join("assets", "fixtures", "single-body-drop.pmx")
 MOTION = os.path.join("assets", "fixtures", "single-body-drop.vmd")
@@ -386,7 +388,7 @@ DEGENERATE_MODEL = os.path.join(FIXTURES, "degenerate-clamp.pmx")
 DEGENERATE_MOTION = os.path.join(FIXTURES, "degenerate-clamp.vmd")
 DEGENERATE_PLATE = "薄板"
 DEGENERATE_SPHERE = "貫通球"
-DEGENERATE_TMP = os.path.join(ROOT, "build", "test-tmp", "t55-degenerate")
+DEGENERATE_TMP = tmp_root.tmp_dir("t55-degenerate")
 
 
 def bake_sample(out_dir, model, motion, end=END):

@@ -16,8 +16,10 @@ if TOOLS not in sys.path:
 
 import vendor_refs  # noqa: E402
 
+import tmp_root
+
 PY = sys.executable
-TMP = os.path.join(ROOT, "build", "test-tmp", "vendor-verify")
+TMP = tmp_root.tmp_dir("vendor-verify")
 NANOEM = "verify_nanoem_vendor.py"
 BULLET = "verify_bullet_vendor.py"
 ALEMBIC = "verify_alembic_vendor.py"

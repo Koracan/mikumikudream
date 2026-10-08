@@ -50,6 +50,8 @@ for extra in (HERE, os.path.join(ROOT, "tools")):
 import ground_truth as gt  # noqa: E402
 import pmx_limits  # noqa: E402
 
+import tmp_root
+
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 
 FIXTURE = os.path.join(ROOT, "assets", "fixtures", "chain-pinned")
@@ -94,7 +96,7 @@ MEASURABLE_MODES = (0, 1)
 #: 静置那一跑第 0 帧的骨世界矩阵相对骨架静置的允许偏差（仪器自证用，MMD 单位）。
 REST_SELF_CHECK = 0.01
 
-TMP = os.path.join(ROOT, "build", "test-tmp", "t72-joint-limit-guard")
+TMP = tmp_root.tmp_dir("t72-joint-limit-guard")
 IDENTITY = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
 
 

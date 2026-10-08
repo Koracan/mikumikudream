@@ -20,8 +20,10 @@ import hashing  # noqa: E402
 
 import test_02_fixtures as t02   # noqa: E402
 
+import tmp_root
+
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
-WORK = os.path.join(ROOT, "build", "t_fixture_channel_discipline")
+WORK = tmp_root.tmp_dir("t_fixture_channel_discipline")
 COMMITTED = os.path.join(ROOT, "assets", "fixtures")
 TICK = chr(96)
 

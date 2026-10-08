@@ -24,11 +24,13 @@ import hashing  # noqa: E402
 import ground_truth as gt   # noqa: E402
 import dsh_root             # noqa: E402
 
+import tmp_root
+
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 IO_SELFTEST = os.environ.get("MMDM_IO_SELFTEST") or os.path.join(ROOT, "build", "mmdm_io_selftest.exe")
 MODEL = os.path.join(ROOT, "assets", "fixtures", "single-leg-ik.pmx")
 FIXTURE_MOTION = os.path.join(ROOT, "assets", "fixtures", "single-leg-ik.vmd")
-TMP = os.path.join(ROOT, "build", "test-tmp", "t50")
+TMP = tmp_root.tmp_dir("t50")
 
 LAMB_LONG_BYTES = 1718144
 LAMB_LONG_SHA256 = "90d012e94a8879c77bdc93c63a5dd4ab83f8325325e4666e9147c13a9832e0e2"

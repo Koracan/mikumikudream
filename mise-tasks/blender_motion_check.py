@@ -16,13 +16,17 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-sys.path.insert(0, os.path.join(ROOT, "tools"))
+_TESTS = os.path.join(ROOT, "tests")
+for _path in (os.path.join(ROOT, "tools"), _TESTS):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
 
 import pinned_python  # noqa: E402 —— 比对脚本要跑在 pin 认的那个系列上
+import tmp_root  # noqa: E402 —— 测试临时目录的唯一实现（tests/tmp_root.py），落点不再写第二份
 
 DUMPER = os.path.join(ROOT, "tools", "blender_dump_bones.py")
 COMPARE = os.path.join(ROOT, "tools", "compare_bake_blender.py")
-WORK = os.path.join(ROOT, "build", "blender-motion-check")
+WORK = tmp_root.tmp_dir("blender-motion-check")
 ENV_BLENDER = "MMDM_BLENDER_EXE"
 
 EXIT_OK = 0

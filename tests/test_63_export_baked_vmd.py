@@ -26,6 +26,8 @@ import ground_truth as gt  # noqa: E402
 # 不再抄第二份 —— 否则下一次「判决随负载翻转」会在另一个文件里重演。
 import test_70_atomic_bake_products as atomic_bake  # noqa: E402
 
+import tmp_root
+
 FIXTURE_MODEL = "assets/fixtures/single-joint-pendulum.pmx"
 FIXTURE_MOTION = "assets/fixtures/single-joint-pendulum.vmd"
 FIXTURE_MODEL_NAME = "単関節振り子"
@@ -37,8 +39,7 @@ CLI_PRODUCT_NAME = "single-joint-pendulum_baked.vmd"
 GRAMMAR_HEADING = "op grammar (one --op per operation, run in the order given):"
 REFUSAL_GRAMMAR_MARK = ". Syntax:"
 
-TMP = "build/test-tmp/t63-export-baked-vmd"
-TMP_ABS = os.path.join(ROOT, TMP)
+TMP = tmp_root.tmp_dir("t63-export-baked-vmd")
 
 ACTIONS = {
     "mmdm_action_new_project": ("mmdm_menu_file", "new_project", 0),
@@ -95,8 +96,8 @@ def listing(relative):
 
 
 def work(name):
-    os.makedirs(TMP_ABS, exist_ok=True)
-    path = os.path.join(TMP_ABS, name)
+    os.makedirs(TMP, exist_ok=True)
+    path = os.path.join(TMP, name)
     if os.path.isfile(path):
         os.remove(path)
     if os.path.isdir(path):

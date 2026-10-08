@@ -52,6 +52,7 @@
 6. 共享单例状态（真值现场 / 资源锚点）可读不可改；缺席模拟在副本上做；必须改时先报备（谁 / 多久 / 为什么）、用可逆的原子动作、立刻还原并把「已还原」写进回报。
 7. 要放行用声明式开关（`--allow-stale-binary`）并写理由；不改元数据 / 时间戳 / 环境变量让检查「恰好通过」。
 8. 判字节的检查必须落在有确定行尾规则的路径上（ADR-0016）：`git check-attr text eol -- <path>` 里 `text` 不许 `unspecified`；`text=set` 时 `eol` 必须是 `lf` / `crlf`。判内容就写清判的是内容（解析后比结构 / 数值）。守卫与路径清单在 `tools/check_recorded_bytes_eol.py`。
+9. 用例的 scratch 只有一个落点：`build/test-tmp/<模块>/`，那个根的唯一实现是 `tests/tmp_root.py`（`import tmp_root` 之后 `tmp_root.tmp_dir("<模块>")`）。`build/` 的根上只许有构建产物与 `mise run clean` 白名单里的东西 —— 不然它们就落在 `ls build/` 里，而整跑锁认的也是同一个根。纪律与豁免由 `tests/test_scratch_files_have_one_root.py` 判（**自检档**：它判的是测试机器本身，跑法 `mise run test --tier self-test`）。
 
 ## 4. 跑测试
 

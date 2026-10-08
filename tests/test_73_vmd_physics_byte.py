@@ -14,6 +14,8 @@ if HERE not in sys.path:
 
 import fixture_bytes as fb  # noqa: E402
 
+import tmp_root
+
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 IO_SELFTEST = os.path.join(ROOT, "build", "mmdm_io_selftest.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
@@ -21,7 +23,7 @@ CONTENT_PMX = os.path.join(FIXTURES, "content-rich.pmx")
 CONTENT_VMD = os.path.join(FIXTURES, "content-rich.vmd")
 DROP_PMX = os.path.join(FIXTURES, "single-body-drop.pmx")
 DROP_VMD = os.path.join(FIXTURES, "single-body-drop.vmd")
-WORK = os.path.join(ROOT, "build", "test-tmp", "t73-physics-byte")
+WORK = tmp_root.tmp_dir("t73-physics-byte")
 
 # 骨记录 111 字节：15 名字 + 4 帧 + 12 平移 + 16 旋转 + 64 插值块，块内第 63 字节 = 记录偏移 110。
 VMD_BYTE63 = fb.VMD_INTERPOLATION_OFFSET + 63

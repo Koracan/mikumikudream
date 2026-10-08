@@ -13,6 +13,8 @@ sys.path.insert(0, HERE)
 
 import oracle_common as oc  # noqa: E402
 
+import tmp_root
+
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "single-leg-ik.pmx")
@@ -20,7 +22,7 @@ MOTION = os.path.join(FIXTURES, "single-leg-ik.vmd")
 SAMPLE = os.path.join(oc.oracle_dir(), "single-leg-ik")
 ORACLE_JSONL = os.path.join(SAMPLE, "oracle.jsonl")
 PROVENANCE = os.path.join(SAMPLE, "provenance.json")
-TMP = os.path.join(ROOT, "build", "test-tmp", "t42-ik-oracle-guard")
+TMP = tmp_root.tmp_dir("t42-ik-oracle-guard")
 
 LAST_FRAME = 30
 IK_WINDOW = tuple(range(15, 30))

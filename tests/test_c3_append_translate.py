@@ -18,9 +18,11 @@ if TOOLS not in sys.path:
 
 import hashing  # noqa: E402
 
+import tmp_root
+
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
-TMP = os.path.join(os.path.dirname(os.path.abspath(MMDM)), "test-tmp", "c3")
+TMP = tmp_root.tmp_dir("c3")
 
 MODEL = os.path.join(FIXTURES, "append-translate.pmx")
 MOTION = os.path.join(FIXTURES, "append-translate.vmd")

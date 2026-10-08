@@ -25,10 +25,13 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-if HERE not in sys.path:
-    sys.path.insert(0, HERE)
+_TESTS = os.path.join(ROOT, "tests")
+for _path in (HERE, _TESTS):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
 
 import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
+import tmp_root  # noqa: E402 —— 测试临时目录的唯一实现（tests/tmp_root.py），默认落点读它
 DEFAULT_MMDM = os.path.join(ROOT, "build", "mmdm.exe")
 MANIFEST_SECTIONS = ["tool", "bullet", "conventions", "timeline", "physics", "inputs", "outputs", "operators"]
 
@@ -44,7 +47,7 @@ def run(argv, cwd):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--mmdm", default=DEFAULT_MMDM, help="mmdm.exe (default <repo>/build/mmdm.exe)")
-    parser.add_argument("--out", default=os.path.join(ROOT, "build", "test-tmp", "t08-e2e"),
+    parser.add_argument("--out", default=tmp_root.tmp_dir("t08-e2e"),
                         help="working directory for the whole run (wiped first)")
     parser.add_argument("--json", default=None, help="also write the machine-readable summary here")
     parser.add_argument("--fixture", default="single-body-drop", help="assets/fixtures/<name>.{pmx,vmd}")

@@ -20,7 +20,9 @@ if TOOLS not in sys.path:
 import hashing  # noqa: E402
 
 import ground_truth as gt  # noqa: E402
-TMP = os.path.join(os.path.dirname(os.path.abspath(MMDM)), "test-tmp", "export-abc")
+
+import tmp_root
+TMP = tmp_root.tmp_dir("export-abc")
 PYTHON = sys.executable
 
 OGAWA_MAGIC = b"Ogawa"

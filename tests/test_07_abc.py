@@ -22,6 +22,8 @@ import hashing  # noqa: E402
 
 import ground_truth as gt  # noqa: E402
 
+import tmp_root
+
 OGAWA_MAGIC = b"Ogawa"
 OGAWA_VERSION = b"\xff\x00\x01"
 
@@ -44,7 +46,7 @@ sha256_of = hashing.sha256_file
 class AbcSelftestTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.tmp = os.path.join(os.path.dirname(os.path.abspath(MMDM)), "test-tmp", "abc")
+        cls.tmp = tmp_root.tmp_dir("abc")
         os.makedirs(cls.tmp, exist_ok=True)
 
     def setUp(self):

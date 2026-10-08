@@ -17,8 +17,10 @@ FAKE_RUNNER = os.path.join(FAKE_DIR, "run_fake_export.py")
 if FAKE_DIR not in sys.path:
     sys.path.insert(0, FAKE_DIR)
 import fake_mmd_scene as fake_scene  # noqa: E402
+
+import tmp_root
 PYTHON = sys.executable
-TMP = os.path.join(ROOT, "build", "test-tmp", "t09-vertices")
+TMP = tmp_root.tmp_dir("t09-vertices")
 
 BONES = ["ルート", "リンク0"]
 VERTEX_BUFFERS = [3, 2]

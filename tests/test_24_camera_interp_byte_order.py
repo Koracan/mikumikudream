@@ -17,9 +17,11 @@ if TOOLS not in sys.path:
 
 import hashing  # noqa: E402
 
+import tmp_root
+
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 IO_SELFTEST = os.path.join(ROOT, "build", "mmdm_io_selftest.exe")
-WORK = os.path.join(ROOT, "build", "t24_camera_interp")
+WORK = tmp_root.tmp_dir("t24-camera-interp")
 CAM_AUTHORED_REL = ("cam-authored.vmd",)
 CAM_AUTHORED_2_REL = ("cam-authored-2.vmd",)
 CAM_AUTHORED_SHA = "63d71f8498328b3601057d551db55a716c6eb653d8195310dc7aaad67419b063"
