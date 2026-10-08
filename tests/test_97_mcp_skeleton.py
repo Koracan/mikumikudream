@@ -546,7 +546,9 @@ class NoLiveWindowTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 2, fold(as_text(proc.stderr)))
         self.assertEqual(proc.stdout, b"", "a refusal wrote a reading to stdout: %r" % proc.stdout)
         text = as_text(proc.stderr)
-        self.assertIn("no live window", text, fold(text))
+        #   票 06（包装程序这一半）：这句点的就是**成因一** —— 没有活着的窗口在发布控制端口
+        #   （而不是"端口收不下"，那是另一句里的另一半，见下面那条判据）。
+        self.assertIn("no live window is publishing a control port", text, fold(text))
         self.assertIn(normalized_path(os.path.join(self.data, "config", PORT_FILE_NAME)),
                       normalized_path(text),
                       "the refusal has to name the port file it looked for: %s" % fold(text))
@@ -567,6 +569,53 @@ class NoLiveWindowTest(unittest.TestCase):
                       "the refusal has to name the address it tried: %s" % fold(text))
         self.assertIn("424242", text, "the refusal does not say which window that port file belonged to: %s"
                       % fold(text))
+        #   票 06（包装程序这一半）：连不上有**两种成因**，这一句必须两种都说 —— 指着一位没人监听
+        #   的端口时两种都还在可能里（没人发行过它 / 端口这一刻收不下），不许吞成一句"什么都没有"。
+        self.assertIn("no live window", text,
+                      "the refusal does not name the first cause (no live window is publishing it): %s"
+                      % fold(text))
+        self.assertIn("cannot take this connection", text,
+                      "the refusal does not name the second cause (the port cannot take this connection"
+                      " right now): %s" % fold(text))
+        #   操作系统自己的那几句也还在（成因二那一半的现场证据：是"它拒绝了"还是"超时了"）。
+        try:
+            socket.create_connection(("127.0.0.1", LOSING_PORT), timeout=5)
+            self.fail("something is listening on 127.0.0.1:%d => this criterion cannot be judged"
+                      % LOSING_PORT)
+        except OSError as exc:
+            marker = str(exc).split("]")[0] + "]"
+        self.assertIn(marker, text,
+                      "the refusal dropped the operating system's own words (%r): %s" % (marker, fold(text)))
+
+    def test_one_call_connects_once_and_never_retries(self):
+        #   票 06（包装程序这一半）：**不新增任何重试** —— 一次调用只连一次。两半合起来判：
+        #
+        #   * 行为那一半：一次调用打到假端口上的**连接数** == 1（一个连接 = 一条请求）；
+        #   * 源码那一半：模块里只有**一个** connect，而且它不在任何循环里（重试的写法就是把它放进
+        #     循环）。为什么非读源码不可：连**失败**那条路上"试了几次"从监听那一侧数不到 ——
+        #     没人监听的端口不计数，而"队列满"那个构造在这台机器上不是拒绝、是把 connect 挂着
+        #     （真信号造不出一个便宜且确定的失败计数，见票 06 的 Comments）。
+        with open(os.path.join(ROOT, "mcp", "mmdm-mcp.py"), encoding="utf-8") as handle:
+            tree = ast.parse(handle.read())
+        connects, inside_loops = [], set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and getattr(node.func, "attr", None) == "create_connection":
+                connects.append(node)
+            if isinstance(node, (ast.For, ast.While)):
+                inside_loops.update(ast.dump(inner) for inner in ast.walk(node))
+        self.assertEqual(len(connects), 1,
+                         "the wrapper connects from %d places => 'one call = one connection' is not"
+                         " readable from the source" % len(connects))
+        self.assertNotIn(ast.dump(connects[0]), inside_loops,
+                         "the single connect sits inside a loop => that is a retry")
+        with StubPort(answer=fixed_answer(0)) as stub:
+            write_port_file(self.data, stub.port)
+            proc = run_bash_shim(STAGE, ["status"], data_dir=self.data)
+            connections = len(stub.requests)
+        self.assertEqual(proc.returncode, 0,
+                         "the stub port did not answer that one call: %s" % fold(as_text(proc.stderr)))
+        self.assertEqual(connections, 1,
+                         "one call made %d connections to the port => something retries" % connections)
 
     def test_list_and_help_work_without_a_live_window_and_send_not_a_single_request(self):
         #   判据拿一台站在端口文件那一格上的**假端口**数连接数：哪一条命令发过请求，这里就看得见。

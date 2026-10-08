@@ -248,8 +248,19 @@ def exchange(address, port, payload, path, notes=()):
     try:
         sock = socket.create_connection((address, int(port)))
     except OSError as exc:
-        return None, refuse("nothing is listening at %s:%s (%s)" % (address, port, exc), tried=[path],
-                            notes=notes)
+        #   票 06（包装程序这一半）：连不上有两种成因，这一句**两种都说**，不把"没人开着窗口"与
+        #   "端口这一刻收不下"吞成同一句 —— 判据按这两个标记判（no live window / cannot take this
+        #   connection），并且仍然报出地址:端口、端口文件那条路（tried）与那个 pid（notes）。
+        #   一次调用只连一次：**没有重试**（重试会把"窗口不在了"拖成一段沉默，而沉默不是判定）。
+        #   票 06（包装程序这一半）：连不上有两种成因，这一句**两种都说**，不把"没人开着窗口"与
+        #   "端口这一刻收不下"吞成同一句 —— 判据按这两个标记判（no live window / cannot take this
+        #   connection），并且仍然报出地址:端口、端口文件那条路（tried）与那个 pid（notes）。
+        #   一次调用只连一次：**没有重试**（重试会把"窗口不在了"拖成一段沉默，而沉默不是判定）。
+        return None, refuse("the control port at %s:%s did not take this connection (%s): either no live"
+                            " window is publishing it (that file may be left over from a window that is"
+                            " gone), or the port cannot take this connection right now (its listen"
+                            " queue is full, or it refused this connection)"
+                            % (address, port, exc), tried=[path], notes=notes)
     try:
         # 没有上限 一次调用等到答案为止；kill 才是出口（参照物那个 600s 默认值我们不抄）。
         sock.settimeout(None)
