@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""`.dsh/<子路径>` 定位的**唯一**实现 —— 五类第三方资源（tda / vendor / qt / ground / lamb）的寻址顺序只写在这里。
+"""`.dsh/<子路径>` 定位的**唯一**实现 —— 六类第三方资源（tda / vendor / qt / ground / lamb / embed）的寻址顺序只写在这里。
 
 ## 这是什么
 
