@@ -1462,6 +1462,11 @@ struct ControlPort::Impl {
             if (too_many) {
                 clients.back().ready = true;
                 clients.back().answer_pending = true;
+                //   票 06：这条拒绝必须**送得到**。它从不读请求，所以入站一定留着没读的字节 —— 带着
+                //   那些字节 close，系统会把刚写出去的拒绝换成 RST，客户端只拿到一个裸 socket 错误。
+                //   走的就是 timeout_clients() 那条具名拒绝同一条收尾路（写完之后半关发送那一半，再
+                //   由 drain_client() 把入站读干才关），不新开第二条路。
+                clients.back().refused_unfinished = true;
             }
             PendingRequest item;
             item.sequence = client.sequence;

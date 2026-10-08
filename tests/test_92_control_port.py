@@ -458,7 +458,18 @@ def burst_once(port, count, read_timeout=BURST_READ_SECONDS):
                 entry["failure"] = "%d bytes came back, no whole answer" % len(body)
             else:
                 answer = json.loads(body.rstrip(b"\x00").decode("utf-8"))
-                entry["kind"] = "refusal" if answer.get("refused") else "answer"
+                sentence = str(answer.get("refusal") or "") + str(answer.get("text") or "")
+                entry["exit_code"] = answer.get("exit_code")
+                entry["names_the_cap"] = "connections are already open" in sentence
+                if not answer.get("refused"):
+                    entry["kind"] = "answer"
+                elif entry["exit_code"] == 2 and entry["names_the_cap"]:
+                    entry["kind"] = "refusal"
+                else:
+                    #   收下了、也说了话，但不是那句**具名的**上限拒绝（退出码不是 2 / 没点名上限）。
+                    entry["kind"] = "bad-refusal"
+                    entry["failure"] = "refused=%r exit_code=%r names_the_cap=%r" % (
+                        answer.get("refused"), answer.get("exit_code"), entry["names_the_cap"])
         except (OSError, ValueError) as exc:
             entry["kind"] = "unreadable"
             entry["failure"] = "%s: %s" % (type(exc).__name__, exc)
@@ -481,6 +492,7 @@ def burst_once(port, count, read_timeout=BURST_READ_SECONDS):
             "connect_failures": [entry for entry in results if entry["kind"] == "connect-failed"],
             "answers": sum(1 for entry in results if entry["kind"] == "answer"),
             "refusals": sum(1 for entry in results if entry["kind"] == "refusal"),
+            "bad_refusals": [entry for entry in results if entry["kind"] == "bad-refusal"],
             "unreadable": [entry for entry in results if entry["kind"] == "unreadable"]}
 
 
@@ -2989,10 +3001,10 @@ class TheThreeLimitsExistTest(unittest.TestCase):
         端口自己那个"同时在挂 32 条"仍然生效，超出它的那些会拿到**具名拒绝**（那是"连上了但没跑"，
         与"连不上"是两件事）。
 
-        这一跑里还会看到一批 unreadable（连上了、但只拿到 RST 而不是那句拒绝）：那是超限那条拒绝的
-        **送达**问题（端口关掉一条收缓冲里还留着没读的请求字节的连接，系统换成了 RST），与本票的
-        backlog 正交，本票不动它 —— 读数记在票面 Comments 里（隔离实测：同样的连接但**不发请求**时，
-        四百条里零条 RST）。
+        超出上限的那些拿到的东西也必须是**那句具名拒绝**（refused、退出码 2、点名上限），不是裸
+        RST、也不是一句"stopped answering"：这条拒绝从不读请求，所以带着没读的字节 close 会被系统
+        换成 RST（实测 400 条那一档丢掉 98 条），走的是票 10 给"客户端超时"那条拒绝用过的同一条收尾
+        路（写完之后半关发送那一半，再由 drain_client() 把入站读干才关）。
         """
         readings = {}
         problems = []
@@ -3005,9 +3017,22 @@ class TheThreeLimitsExistTest(unittest.TestCase):
                     "accept queue overflowed, and such a caller cannot tell that apart from 'no window "
                     "is open'" % (level, len(got["connect_failures"]),
                                   got["connect_failures"][0]["failure"][:120]))
+            if got["unreadable"]:
+                problems.append(
+                    "%d concurrent connections: %d of them connected and then got no whole answer at all "
+                    "(%s) - the refusal written for them was replaced by a reset, so the caller sees a "
+                    "bare socket error instead of the named refusal (that is the same silence the "
+                    "timeout refusal is not allowed to leave)"
+                    % (level, len(got["unreadable"]), got["unreadable"][0]["failure"][:120]))
+            if got["bad_refusals"]:
+                problems.append(
+                    "%d concurrent connections: %d of them got something that is not the named refusal "
+                    "(%s) - a refusal has to carry exit_code 2 and name the cap"
+                    % (level, len(got["bad_refusals"]), got["bad_refusals"][0]["failure"][:120]))
         summary = dict(("%d" % level, {"attempted": got["attempted"], "connected": got["connected"],
                                        "connect_failures": len(got["connect_failures"]),
                                        "refusals": got["refusals"], "answers": got["answers"],
+                                       "bad_refusals": len(got["bad_refusals"]),
                                        "unreadable": len(got["unreadable"])})
                        for level, got in readings.items())
         #   点名那几行写在**最后**：结果文件里的 reason 取的是这一串的尾部。
