@@ -762,6 +762,9 @@ struct PortQueue {
     long long cleared = 0;
     long long delivered = 0;
     long long undelivered = 0;
+    //   票 07：写不出去的那两条路各有多少条（dropped 里"写不出去"那一类的细分）。
+    long long send_errors = 0;
+    long long send_zero = 0;
     //   票 05：**累计**发现过几条「没人要的」请求 —— 调用方已经关掉它那一半（FIN 读得到），所以没有
     //   人会来读这个答案。它与 dropped（答案写不出去）与 undelivered（连接已经不在了、没人收）各是
     //   各的数：这一格说的是"谁还在等"，那两格说的是"答案去哪了"（票 07 还要细分）。
@@ -785,6 +788,8 @@ std::string queue_json(const PortQueue& queue)
     out += "," + json::quote("cleared") + ":" + json::integer(queue.cleared);
     out += "," + json::quote("delivered") + ":" + json::integer(queue.delivered);
     out += "," + json::quote("undelivered") + ":" + json::integer(queue.undelivered);
+    out += "," + json::quote("send_errors") + ":" + json::integer(queue.send_errors);
+    out += "," + json::quote("send_zero") + ":" + json::integer(queue.send_zero);
     out += "," + json::quote("abandoned") + ":" + json::integer(queue.abandoned);
     out += "," + json::quote("depth") + ":" + json::integer(queue.depth);
     out += "," + json::quote("waited_ms") + ":" + json::integer(queue.waited_ms);
@@ -963,8 +968,8 @@ struct Client {
     long long ready_ms = 0;
     bool answer_pending = false;   // 已经交给窗口线程（执行或具名拒绝），不许再排一次
     //   那条拒绝的理由是「整条请求没送达」（客户端超时那一档）：它只是**停了下来**，随时可能接着写，
-    //   所以这一条连接不按"回完即关"关，见写那一侧的注释与 drain_client()。名额用完那条拒绝走在
-    //   同一种局面里，但那一条的收尾今天一个字都不动（那条拒绝不由这里管）。
+    //   所以这一条连接不按"回完即关"关，见写那一侧的注释与 drain_client()。名额用完（超限）那条
+    //   拒绝走在同一种局面里，走的是同一条收尾路（票 06 第二笔）。
     bool refused_unfinished = false;
     bool draining = false;         // 发送那一半已经半关（FIN）：只剩把入站读干，读完就关
     bool answered = false;         // 答案已经交回这条连接（回完即关）
@@ -1007,6 +1012,11 @@ struct PortCounters {
     long long polls = 0;        // 窗口线程取件流水的次数
     long long served = 0;       // 窗口线程组装过答案的请求数
     long long dropped = 0;      // 没有执行的连接数（超限 / 超时 / 写不出去）
+    //   票 07：上面那个 dropped 是"写不出去"的**总数**，这两格说的是"是哪一种写不出去"：
+    //   send() 报错（非 WSAEWOULDBLOCK，例如内存压力下的 WSAENOBUFS）与 send() 返回 0 字节。
+    //   两条都各自 ++dropped，也各自 ++自己那一格 —— 于是总数与细分同时读得出来。
+    long long send_errors = 0;
+    long long send_zero = 0;
     long long accepted = 0;     // 接受的连接数（端口线程）
     long long received = 0;     // 从线上读完整了的请求数（端口线程）
     long long queued = 0;       // 放进队列等着执行的请求数（端口线程）
@@ -1089,6 +1099,11 @@ struct ControlPort::Impl {
     //   可协作取消的长活那一个旗标的持有者（AppSession::request_export_cancel 是任何线程都可以
     //   置的）：端口线程拿到的是这个**指针**，不是窗口对象 —— 端口线程不碰 MainWindow。
     std::atomic<AppSession*> session_for_cancel{nullptr};
+    //   票 07 验收注入：$MMDM_CONTROL_PORT_SEND_FAULT=error,zero ⇒ 头两次"能放"的 send() 各坏一次
+    //   （error 那一枪报 WSAENOBUFS，zero 那一枪报 0 字节）。它是**判据的**开关，不是产品行为：
+    //   填一次、之后只由端口线程读。放过的档位立刻从队头走人，所以同一台窗口随后还能正常服务。
+    enum class SendFault { Error, Zero };
+    std::vector<SendFault> send_faults;
 
     // ================= 两条线程的交界 =================
     mutable std::mutex mutex;
@@ -1173,6 +1188,8 @@ struct ControlPort::Impl {
         out.cleared = counters.cleared;
         out.delivered = counters.delivered;
         out.undelivered = counters.undelivered;
+        out.send_errors = counters.send_errors;
+        out.send_zero = counters.send_zero;
         out.abandoned = counters.abandoned;
         out.depth = static_cast<long long>(queue.size());
         //   这一条等的那一段：从端口线程读完它，到窗口线程把它取出来跑（没跑过的那种量到这一刻）。
@@ -1201,6 +1218,8 @@ struct ControlPort::Impl {
         out.cleared = counters.cleared;
         out.delivered = counters.delivered;
         out.undelivered = counters.undelivered;
+        out.send_errors = counters.send_errors;
+        out.send_zero = counters.send_zero;
         out.abandoned = counters.abandoned;
         out.depth = static_cast<long long>(queue.size());
         out.waited_ms = 0;
@@ -1741,6 +1760,24 @@ struct ControlPort::Impl {
         }
     }
 
+    //   票 07：这一次 send 要不要换成一次"失败的发送"。注入只放一枪：放过的档位立刻从队头走人，
+    //   于是"第一次能放的那一次"之后这台窗口照旧正常服务（判据把随后那条正常请求当反证）。
+    //   返回 true = 这一次是注入的，*result 就是那一次 send 的结果：0 = 零字节那一档；-1 = 错误
+    //   那一档（last error 被设成注入的那个码，下面那条路照原样读它，读到的就是那行字里的数）。
+    bool take_injected_send(int* result)
+    {
+        if (send_faults.empty()) return false;
+        const SendFault fault = send_faults.front();
+        send_faults.erase(send_faults.begin());
+        if (fault == SendFault::Zero) {
+            *result = 0;
+            return true;
+        }
+        ::WSASetLastError(WSAENOBUFS);
+        *result = -1;
+        return true;
+    }
+
     void write_clients()
     {
         //   部分发送**排队**，下一次轮询续写。非阻塞 socket 上用阻塞式 sendall 会在这里抛
@@ -1750,7 +1787,10 @@ struct ControlPort::Impl {
             while (client.sent < client.outgoing.size()) {
                 const std::size_t left = client.outgoing.size() - client.sent;
                 const int chunk = static_cast<int>(left > 0x4000 ? 0x4000 : left);
-                const int sent = ::send(client.socket, client.outgoing.data() + client.sent, chunk, 0);
+                int sent = 0;
+                if (!take_injected_send(&sent)) {
+                    sent = ::send(client.socket, client.outgoing.data() + client.sent, chunk, 0);
+                }
                 if (sent > 0) {
                     client.sent += static_cast<std::size_t>(sent);
                     continue;
@@ -1758,9 +1798,36 @@ struct ControlPort::Impl {
                 if (sent < 0) {
                     const int failure = WSAGetLastError();
                     if (failure == WSAEWOULDBLOCK) break;   // 下一次轮询续写
+                    //   票 07：这条路上今天没有任何一处告诉你发生过 —— 对端手里是**半截响应**，
+                    //   而错误码（内存压力下的 WSAENOBUFS 之类）只有这里知道。回完即关 ⇒ 那条答案
+                    //   永远拼不齐，所以它算一次"写不出去"（dropped），并**另加**自己那一格。
+                    {
+                        std::lock_guard<std::mutex> lock(mutex);
+                        ++counters.dropped;
+                        ++counters.send_errors;
+                    }
+                    std::fprintf(stderr,
+                                 "[WARN] control_port: a response could not be written (%lld of %lld bytes "
+                                 "were on the wire, Win32 error %d); the connection was dropped\n",
+                                 static_cast<long long>(client.sent),
+                                 static_cast<long long>(client.outgoing.size()), failure);
+                    std::fflush(stderr);
                     client.dead = true;
                     break;
                 }
+                //   send() 返回 **0 字节**：不是错误，也不是"写出去了一部分" —— 它单独是一件事，
+                //   所以单独一行、单独一格（与上面那条错误分开数，不许合成一句含糊的"写失败"）。
+                {
+                    std::lock_guard<std::mutex> lock(mutex);
+                    ++counters.dropped;
+                    ++counters.send_zero;
+                }
+                std::fprintf(stderr,
+                             "[WARN] control_port: a response stopped at a zero-byte send (%lld of %lld "
+                             "bytes were on the wire); the connection was dropped\n",
+                             static_cast<long long>(client.sent),
+                             static_cast<long long>(client.outgoing.size()));
+                std::fflush(stderr);
                 client.dead = true;
                 break;
             }
@@ -2409,6 +2476,24 @@ ControlPortStart ControlPort::start(MainWindow& window, const ControlPortPlan& p
     //   （拿到真的端口号或者一句具名拒绝）。窗口线程从这一刻起只从队列里取请求。
     impl.wanted_port = plan.port;
     impl.source = plan.source;
+    //   票 07 验收注入（判据的开关，不是产品行为）：$MMDM_CONTROL_PORT_SEND_FAULT=error,zero 是一个
+    //   逗号分开的队列，按顺序各放一枪 —— 第一次能放的那一次 send() 用掉头一档。认不出来的名字跳过
+    //   那一项（它是判据的开关，不是这条线的契约，不该让窗口起不来）。
+    //   必须在端口线程起来**之前**填好：这之后只有那条线程读它。
+    {
+        const char* listed = std::getenv("MMDM_CONTROL_PORT_SEND_FAULT");
+        const std::string rest = listed != nullptr ? listed : std::string();
+        std::size_t at = 0;
+        while (!rest.empty() && at <= rest.size()) {
+            const std::size_t comma = rest.find(',', at);
+            const std::string piece =
+                rest.substr(at, comma == std::string::npos ? std::string::npos : comma - at);
+            if (piece == "error") impl.send_faults.push_back(Impl::SendFault::Error);
+            else if (piece == "zero") impl.send_faults.push_back(Impl::SendFault::Zero);
+            if (comma == std::string::npos) break;
+            at = comma + 1;
+        }
+    }
     Impl* const port_side = &impl;   // 端口线程按**指针**拿这一份实现：start() 返回后引用就没了
     impl.thread = std::thread([port_side]() { port_side->wire_loop(); });
     {

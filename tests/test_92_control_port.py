@@ -34,6 +34,12 @@
   （`queue.abandoned` = **累计**发现过的条数），与"写不出去"（dropped）/"没人收"（undelivered）各是
   各的数。调用方消失**不取消**那条活（取消的出口只有 kill）—— 这条读数只是让它看得见。同一条收尾
   路径上的另一半（写不出去要有名字）是票 07。
+* **写不出去要有名字**（本轮票 07）：答案写到一半那条连接死了有**两条**路 —— `send()` 报一个不是
+  WSAEWOULDBLOCK 的错（例如内存压力下的 WSAENOBUFS）、以及 `send()` 返回 **0 字节**。两条都会在对端
+  留下半截响应，而在此之前本仓没有任何一处告诉你发生过。现在两条各有一行自己点名的
+  `[WARN] control_port: …`（错误那一行把 Win32 错误码带出来）、各有一格自己的计数
+  （`queue.send_errors` / `queue.send_zero`，都**另加**进 `dropped` 那个总数）。判据用产品侧那个开关
+  （`$MMDM_CONTROL_PORT_SEND_FAULT=error,zero`）确定性地各造出一次；与票 05 分工：那张管"谁还在等"。
 * **kill**：杀掉正在跑的那一条 + 清空队列（每条排队的请求各回一句具名拒绝：什么都没做）+ **点名**
   它杀掉了什么（哪条请求、谁的、跑了多久）。它**绕过队列**（等的那两格是 0）。退出码：杀掉了 0 /
   什么都没在跑 1 / 被拒 2；被杀的那一段脚本带着 traceback 结束，窗口随后**又响应**。
@@ -103,6 +109,12 @@ PROTOCOL = "mmdm.control/4"
 #: 注入：让「模态挡着」这个局面能被**无头**驱动（产品里那一个 $MMDM_CONTROL_PORT_MODAL）。
 #: 值是那个注入出来的模态对话框自己关掉之前挂多久（毫秒）—— 无头下没有用户去按它。
 MODAL_INJECTION = "MMDM_CONTROL_PORT_MODAL"
+#: 注入（本轮票 07）：让那两档"发送中途失败"能被**无头**驱动（产品里那一个
+#: $MMDM_CONTROL_PORT_SEND_FAULT）。取值是逗号分开的一列（error / zero），按顺序**各放一枪** ——
+#: 第一次能放的那一次 send() 用掉头一档，所以同一台窗口随后还能正常服务。
+SEND_FAULT_INJECTION = "MMDM_CONTROL_PORT_SEND_FAULT"
+#: error 那一枪报的那个 Win32 错误码（内存压力那一档）：判据要断言的"那行字里那个数"就是它。
+INJECTED_SEND_ERROR = 10055          # WSAENOBUFS
 #: 一个谁都没有的算子名（判「同一件拒绝在命令行与端口是同一句」时两边用同一个名字）。
 UNKNOWN_OPERATOR = "no_such_operator_at_all"
 #: 把夹具装进会话（端口那一条跑的是**同一个**会话）。
@@ -118,8 +130,8 @@ RESPONSE_FIELDS = (
 )
 #: 响应里 queue 那一格：**端口线程自己的**计数（判「窗口线程被占住时端口还在不在动」靠它）。
 QUEUE_FIELDS = ("polls", "accepted", "received", "queued", "started", "answers", "control_answers",
-                "cleared", "delivered", "undelivered", "abandoned", "depth", "waited_ms", "waited_polls",
-                "modal_when_read")
+                "cleared", "delivered", "undelivered", "send_errors", "send_zero", "abandoned", "depth",
+                "waited_ms", "waited_polls", "modal_when_read")
 #: 控制类回答**没有**的那几格（声明表 control_port_control_absent_fields）：会话读数，以及
 #: 「窗口线程真的跑过东西」才有的那几格。它们在这条路上必须是"没有"，不是上一次的旧值。
 CONTROL_ABSENT_FIELDS = ("state", "window", "log", "outputs", "traceback")
@@ -412,6 +424,30 @@ def send_and_stay_silent(port, body, wait=0.2):
         sock.close()
 
 
+def port_warn_lines(port):
+    """这台窗口自己 stderr 里那些**端口自己**写的警告。-> [行]
+
+    启动时还会有别的警告（例如包内那份解释器回落那一行），它们不是这条线在说话 —— 判据只数自己这一族
+    写出来的形状（`[WARN] control_port: …`）。
+    """
+    return [line for line in port.lines if "[WARN] control_port:" in line]
+
+
+def await_port_warns(port, want, seconds=5.0):
+    """等那几行警告顺着 stderr 那根管子到判据手里（等到 want 行，或者到点）。-> [行]"""
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        lines = port_warn_lines(port)
+        if len(lines) >= want:
+            return lines
+        time.sleep(0.05)
+    return port_warn_lines(port)
+
+
+#: 票 07：那两行警告里"写到哪儿为止"那两个数（第几个字节 / 一共几个字节）。
+BYTES_ON_THE_WIRE = re.compile(r"\((\d+) of (\d+) bytes")
+
+
 #: 票 06：backlog 那条判据的四档并发。每一档都是**同时**发出去的裸连接 —— 端口那一侧"同时在挂连接
 #: 上限 32"仍然生效，所以超出它的那些会拿到**具名拒绝**（那不是"连不上"），两种要分开数。
 CONCURRENCY_LEVELS = (64, 100, 200, 400)
@@ -511,8 +547,9 @@ class Port(object):
             self.write_preference(preference)
         environ = dict(os.environ)
         #   判据不许继承跑它那台机器上的注入与数据目录：每一格都**点名**给或不给。
-        for name in ("MMDM_CONTROL_PORT_MODAL", "MMDM_UI_LANG", "MMDM_UI_LANG_CLICKS",
-                     "MMDM_FILE_DIALOG_ANSWERS", "MMDM_DATA_DIR", "MMDM_DATA_MODE"):
+        for name in ("MMDM_CONTROL_PORT_MODAL", "MMDM_CONTROL_PORT_SEND_FAULT", "MMDM_UI_LANG",
+                     "MMDM_UI_LANG_CLICKS", "MMDM_FILE_DIALOG_ANSWERS", "MMDM_DATA_DIR",
+                     "MMDM_DATA_MODE"):
             environ.pop(name, None)
         environ["PATH"] = environment.qt_bin + os.pathsep + environ.get("PATH", "")
         environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -3468,6 +3505,117 @@ class ThePortUsesTheOneExecutorTest(unittest.TestCase):
             problems.append("the port no longer goes through that one executor (it was swapped for the old "
                             "headless-operators-only path)")
         self.assertTrue(problems, "after switching to the old path that criterion is still green => it spins on nothing")
+
+
+class TheSendFailureHasANameTest(unittest.TestCase):
+    """本轮票 07：答案写到一半那条连接死了，那**两条**静默的路各得一个名字，而且**可分**。
+
+    两条都会在对端留下半截响应（既有事实，不改）；在这一票之前本仓没有任何一处告诉你发生过 —— 上一轮
+    那次「4 MB 响应被截断」事后判不出是谁干的，正是这个缺口。判据拿产品侧那个开关
+    （$MMDM_CONTROL_PORT_SEND_FAULT=error,zero）确定性地把两条各造出一次：各一枪，之后同一台窗口照旧
+    正常服务（那一条正常请求就是"正常路径不许留下新日志、新计数"的反证）。
+
+    读的只有真跑出来的三样东西：窗口自己 stderr 里那两行、端口报出来的那两格计数、以及对端手里那半截
+    字节 —— 三者互相钉：那行字里"写到哪儿为止"的数必须与对端**真收到**的字节数相等，而且小于整条答案的
+    字节数（那才是"半截"）。与票 05 分工：那张管"谁还在等"，这张管"写不出去要有名字"。
+    """
+
+    #: 让那两行警告顺着 stderr 那根管子到判据手里（等它自己出现，不是睡一个拍脑袋的数）。
+    WARN_SECONDS = 5.0
+    #: 正常路径那一条跑完之后的收尾：stderr 那根管子是另一条线程，多给一拍。
+    SETTLE_SECONDS = 0.5
+
+    @classmethod
+    def setUpClass(cls):
+        cls.port = Port(label="send-fault", env={SEND_FAULT_INJECTION: "error,zero"})
+        cls.request = b'{"op": "run_script", "script": "1 + 1"}' + b"\x00"
+        #   ① 第一条请求：这一次 send() 是注入的"错误"那一档 ⇒ 对端手里是半截响应。
+        cls.error_body = cls.port.ask_raw(cls.request, read_timeout=30)
+        #   ② 第二条请求：这一次 send() 是注入的"0 字节"那一档。
+        cls.zero_body = cls.port.ask_raw(cls.request, read_timeout=30)
+        cls.after_arms_lines = await_port_warns(cls.port, 2, cls.WARN_SECONDS)
+        #   ③ 注入已经放完：这一条是**正常路径**（回完即关），它不许留下任何新日志、新计数。
+        cls.normal_body = cls.port.ask_raw(cls.request, read_timeout=30)
+        time.sleep(cls.SETTLE_SECONDS)
+        cls.after_normal_lines = port_warn_lines(cls.port)
+        #   ④ 再要一条**普通**答案把计数读回来：端口那一组计数（queue）与窗口那几格读数在这一封信封里
+        #   同时在。"写不出去的总数"（dropped）一直报在**窗口**那一块，而两条新路的细分报在 queue 那一
+        #   块（与 undelivered 同侧：都是端口线程自己的事实，端口线程答的控制类请求也读得到它们）。
+        cls.reading = cls.port.ask_json({"op": "run_script", "script": "1 + 1"})
+        cls.queue = cls.reading["queue"]
+        cls.dropped = int(cls.reading["window"]["dropped"])
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.port.close()
+
+    def wire_bytes(self, line):
+        """那一行里"写到哪儿为止"那对数：(已经写出去的字节, 整条答案的字节)。"""
+        match = BYTES_ON_THE_WIRE.search(line)
+        self.assertIsNotNone(match, "that line does not say how much of the response was on the wire: %r"
+                             % line)
+        return tuple(int(piece) for piece in match.groups())
+
+    def test_a_send_error_is_named_with_its_number_and_leaves_a_half_response(self):
+        named = [line for line in self.after_arms_lines
+                 if ("Win32 error %d" % INJECTED_SEND_ERROR) in line]
+        self.assertEqual(len(named), 1,
+                         "the window's own stderr does not name the send that failed with its Win32 error "
+                         "(%d); the lines it has: %r" % (INJECTED_SEND_ERROR, self.after_arms_lines))
+        sent, whole = self.wire_bytes(named[0])
+        self.assertEqual(sent, len(self.error_body),
+                         "the line and the caller disagree about how much of that answer went out "
+                         "(%d vs %d bytes): %r" % (sent, len(self.error_body), named[0]))
+        self.assertGreater(whole, sent,
+                           "the caller is not holding a half response (%d of %d bytes): %r"
+                           % (sent, whole, named[0]))
+
+    def test_a_zero_byte_send_gets_a_line_of_its_own(self):
+        error_lines = [line for line in self.after_arms_lines if "Win32 error" in line]
+        others = [line for line in self.after_arms_lines if line not in error_lines]
+        self.assertEqual(len(others), 1,
+                         "a zero-byte send has to be said on a line of its own (folding both deaths into one "
+                         "vague 'the write failed' is what this criterion is against); the lines it has: %r"
+                         % (self.after_arms_lines,))
+        sent, whole = self.wire_bytes(others[0])
+        self.assertEqual(sent, len(self.zero_body),
+                         "the line and the caller disagree about how much of that answer went out "
+                         "(%d vs %d bytes): %r" % (sent, len(self.zero_body), others[0]))
+        self.assertGreater(whole, sent,
+                           "the caller is not holding a half response (%d of %d bytes): %r"
+                           % (sent, whole, others[0]))
+
+    def test_the_two_deaths_are_counted_separately_and_both_count_as_dropped(self):
+        for field in ("send_errors", "send_zero"):
+            with self.subTest(field=field):
+                value = self.queue.get(field)
+                self.assertTrue(isinstance(value, int) and not isinstance(value, bool),
+                                "queue.%s is %r: the two deaths of the sending half have to be readable "
+                                "from the port's own counters: %r" % (field, value, self.queue))
+        self.assertEqual(int(self.queue["send_errors"]), 1,
+                         "queue.send_errors=%r: exactly one send failed with an error on this window (the "
+                         "injected one): %r" % (self.queue["send_errors"], self.queue))
+        self.assertEqual(int(self.queue["send_zero"]), 1,
+                         "queue.send_zero=%r: exactly one send came back with 0 bytes on this window (the "
+                         "injected one), and it must not be mixed into send_errors: %r"
+                         % (self.queue["send_zero"], self.queue))
+        self.assertEqual(self.dropped, int(self.queue["send_errors"]) + int(self.queue["send_zero"]),
+                         "the two new deaths do not also add into dropped (that is the total 'the answer "
+                         "could not be written'): dropped=%d, %r" % (self.dropped, self.queue))
+
+    def test_the_normal_request_after_the_injections_leaves_no_new_line_and_no_new_count(self):
+        self.assertEqual(self.after_normal_lines, self.after_arms_lines,
+                         "the ordinary request after the injections left a new warning line on the window's "
+                         "stderr: %r" % (self.after_normal_lines,))
+        self.assertTrue(self.normal_body.endswith(b"\x00"),
+                        "the ordinary request did not get a whole answer: %r" % self.normal_body[:160])
+        answer = json.loads(self.normal_body.rstrip(b"\x00").decode("utf-8"))
+        self.assertEqual((int(answer["exit_code"]), bool(answer["refused"])), (0, False),
+                         "the ordinary request was not answered normally: %r" % answer)
+        #   ④ 那一份读数就是"这一条正常请求一条也没加"的反证：两格各 1、总数 2。
+        for field in ("send_errors", "send_zero"):
+            self.assertEqual(int(self.queue[field]), 1,
+                             "the ordinary request moved queue.%s: %r" % (field, self.queue))
 
 
 if __name__ == "__main__":
