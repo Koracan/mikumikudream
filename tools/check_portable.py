@@ -489,57 +489,6 @@ def packaged_actions(root, language, timeout=WINDOW_PATH_TIMEOUT):
     return actions, []
 
 
-def packaged_help(root, language, timeout=WINDOW_PATH_TIMEOUT):
-    """包里那个 GUI 二进制自己的 --help 文本。-> (文本, [失败行])。
-
-    读不回�� ⇒ 空串 + 点名的失败行（调用方红，不许当成"帮助里没有这一段"）。
-    """
-    exe = os.path.join(os.path.abspath(root), common.GUI_PACKAGE_NAME)
-    if not os.path.isfile(exe):
-        return "", ["[FAIL] reading the help: the package has no %s" % common.GUI_PACKAGE_NAME]
-    work, tried = common.work_dir_outside(common.REPO_ROOT, root)
-    if work is None:
-        return "", ["[FAIL] reading the help: cannot create a working directory outside the package and outside the repository (tried: %s)" % "; ".join(tried)]
-    try:
-        proc = subprocess.run([exe, "--help"], capture_output=True, text=True, encoding="utf-8",
-                              errors="replace", cwd=work, timeout=timeout,
-                              env=common.render_env(language))
-        blob = (proc.stdout or "") + (proc.stderr or "")
-        if proc.returncode != 0:
-            return "", ["[FAIL] %s --help will not run (rc=%d): %s"
-                       % (common.GUI_PACKAGE_NAME, proc.returncode,
-                          blob.strip().replace("\n", " | ")[:400])]
-    except (OSError, subprocess.SubprocessError) as exc:
-        return "", ["[FAIL] %s --help cannot run: %s" % (common.GUI_PACKAGE_NAME, exc)]
-    finally:
-        shutil.rmtree(work, ignore_errors=True)
-    if not blob.strip():
-        return "", ["[FAIL] %s --help printed not a single character" % common.GUI_PACKAGE_NAME]
-    return blob, []
-
-
-def control_port_notice_ids(help_text):
-    """帮助里那一段 notices -> [id]（那一段不在 ⇒ []，调用方据此判红）。
-
-    这是那些 notice id 的**唯一出口**（那个二进制自己报的）—— 与菜单那一节同一条纪律。
-    """
-    ids = []
-    inside = False
-    for line in help_text.splitlines():
-        if line.strip() == common.CONTROL_PORT_HELP_HEADING:
-            inside = True
-            continue
-        if not inside:
-            continue
-        if not line.startswith(common.CONTROL_PORT_HELP_PREFIX):
-            break
-        name, separator, text = line.strip().partition(": ")
-        if not separator or not text.strip():
-            break
-        ids.append(name)
-    return ids
-
-
 # ============================ 包内那个 GUI 的控制端口（票 15 的第三/第四项） ============================
 #
 # 这一族与 check_window_path 同形，但驱动的是**另一条缝**：包里的 GUI 起来就监听一个本机端口，
@@ -1291,12 +1240,32 @@ def check_window_path(root, work_root=None, fixtures=None, timeout=WINDOW_PATH_T
     return rc, lines, blob
 
 
+def package_catalog(root):
+    """包内那份界面文案目录的路径：README 的标题与每一句都从**包里这一份**取（窗口读的是同一个文件）。"""
+    return os.path.join(os.path.abspath(root), common.I18N_CATALOG_REL.replace("/", os.sep))
+
+
+def catalog_row(root, key, language):
+    """包内那份目录里的一句。-> (那一句 或 None, [失败行])
+
+    目录不在 / 读不成形 ⇒ 红并点名（默认参数 path=None 指的是仓库那一份，包内这一份必须显式点名）。
+    """
+    try:
+        return common.catalog_text(key, language, package_catalog(root)), []
+    except ValueError as exc:
+        return None, ["[FAIL] %s" % exc]
+
+
 def check_readme_walkthrough(root, language, actions=None, timeout=WINDOW_PATH_TIMEOUT):
     """包内 README 的"怎么用"那一节 vs 菜单（**同一份来源**），**逐一种语言**判。
 
-    那一节是打包时从**包内那个二进制自己**用**点名的那种语言**报的 app_actions() 渲染出来的（见
-    tools/pack_portable.py 的 assemble），这里再把它与**同一个**报告**双向**对账：少一条、多一条、
-    顺序不对、哪一条没人话，都红并点名是哪一项（手抄两份的话，第一条和第二条永远对不上而没人发现）。
+    那一节的**显示文本**是打包时从**包内那个二进制自己**用**点名的那种语言**报的 app_actions()
+    渲染出来的（见 tools/pack_portable.py 的 assemble），这里再把它与**同一个**报告**双向**对账：
+    少一条、多一条、顺序不对、哪一条没人话，都红并点名是哪一项（手抄两份的话，第一条和第二条永远
+    对不上而没人发现）。
+
+    票 02 起那一节的标题是按语言从目录取的一句，所以判据也从**包内那份目录**取同一个标题来定位
+    （那一节本身没有变：判的还是"文档里印的名字 == 菜单里印的名字"）。
 
     actions=None ⇒ 自己用这一种语言跑一次探针把那张表拿回来（**反证**与独立调用走这条路）。
     -> (rc, [行])
@@ -1312,16 +1281,24 @@ def check_readme_walkthrough(root, language, actions=None, timeout=WINDOW_PATH_T
             text = handle.read()
     except OSError as exc:
         return 2, ["[FAIL] %s is unreadable: %s" % (readme, exc)]
+    heading, problems = catalog_row(root, common.WALKTHROUGH_HEADING_KEY, language)
+    lines += problems
+    if problems:
+        return 2, lines
+    if heading is None:
+        return 2, lines + ["[FAIL] the catalog inside the package has no %s row for %s: that copy of the README was rendered "
+                           "from a catalog that cannot say what that section is called"
+                           % (common.WALKTHROUGH_HEADING_KEY, language)]
     if actions is None:
         actions, more = packaged_actions(root, language, timeout=timeout)
         lines += more
         if not actions:
             return 2, lines
-    bullets = common.readme_walkthrough(text)
+    bullets = common.readme_walkthrough(text, heading)
     if bullets is None:
         return 2, lines + ["[FAIL] %s has no such section (heading: %s) -- how to install a model and a motion after a double click "
                            "lives in it, and without it the user can only guess"
-                           % (readme_name, common.README_WALKTHROUGH_HEADING)]
+                           % (readme_name, heading)]
     got = [label for label, _note in bullets]
     want = [action["label"] for action in actions]
     for label in want:
@@ -1385,17 +1362,19 @@ def check_readmes(root, languages=None, timeout=WINDOW_PATH_TIMEOUT):
     return 0, lines
 
 def check_readme_language_scope(root, languages=None, timeout=WINDOW_PATH_TIMEOUT):
-    """票 15（票 12 的登记项）README 的**按语言范围**被钉死：只有菜单那一节按语言。
+    """README 的**按语言范围**：整份都按语言（票 02 把票 15 那条二选一从 (b) 改成了 (a)）。
 
-    这是票 12 Comments 里那条二选一的**结论**：(b) —— 明确接受「只有菜单那一节按语言」，
-    并让判据**只**判那一节。所以这一条把那个范围变成**可判的事实**，而不是文档里的一句话：
+    票 15 那一条钉的是 (b) —— "只有菜单那一节按语言，散文逐字节相同"。票 02 把散文也翻了
+    （README 的每一句都从包内那份界面文案目录的**这一种语言**那一列取，见 tools/pack_portable.py 的
+    readme_text），所以那一条必须连同文档一起改成 (a) —— 它的注释里当时就写着这句话。判的**还是同一件事**：
+    每一种语言的那一份，读起来就是那一种语言；换的是锚（从"只有菜单那一节不同"改成"每一句都是那一列的话"）。
 
-      ① 每一种语言的那一份，与第一种语言的那一份**逐行**比：**不同**的行必须全部落在菜单那一节里
-         （散文与其余各节逐字节相同 —— 那就是"散文只有中文"这句话的机器形状）；
-      ② 菜单那一节本身仍然与那个二进制用**同一种语言**自己报的菜单逐字一致（check_readmes 判它）。
-
-    不许出现第三种状态：如果哪天有人把散文也按语言翻了，① 会红并点名那些行 —— 那时这条判据
-    要连同文档一起改成 (a)（散文也进一份按语言的来源），而不是让判据假装判了整份。
+    判两向：
+      ① 这一份 README 里，目录中每一条 readme.* 的话都要在**这一种语言**下出现 —— 少一节、少一句 ⇒ 红；
+      ② 反过来，这一份里**不许**出现另一种语言的那一句（那一列与这一列文本不同时才算：品牌名这类两列
+         相同的句子不算）—— 「两份 README 长得一样」正是这一条要挡住的病，而它现在是**机器读数**。
+    菜单那一节仍然由 check_readmes / check_readme_walkthrough 与**那个二进制自己**报的菜单逐字对账
+    （那里的牙齿一个字都没松）。判据读的是**包里那份目录**，不是仓库里那份。
     -> (rc, [行])
     """
     root = os.path.abspath(root)
@@ -1403,50 +1382,54 @@ def check_readme_language_scope(root, languages=None, timeout=WINDOW_PATH_TIMEOU
     lines = []
     if not languages:
         return 2, ["[FAIL] unknown which languages the package holds (the language catalog is unreadable)"]
-    base_language, base_name = languages[0], common.readme_name(languages[0], languages)
-    base_path = os.path.join(root, base_name)
-    if not os.path.isfile(base_path):
-        return 2, ["[FAIL] the package has no %s (the one for language %s)" % (base_name, base_language)]
-    with io.open(base_path, encoding="utf-8", errors="replace") as handle:
-        base_lines = handle.read().splitlines()
-    section = set()
-    inside = False
-    for index, line in enumerate(base_lines):
-        if line.strip() == common.README_WALKTHROUGH_HEADING:
-            inside = True
-        elif inside and line.strip() and not line.startswith("  "):
-            inside = False
-        if inside:
-            section.add(index)
-
-    for language in languages[1:]:
+    if not os.path.isfile(package_catalog(root)):
+        return 2, ["[FAIL] the package has no %s: the prose of the README is rendered out of it, so without it nobody can "
+                   "say which language a copy is in" % common.I18N_CATALOG_REL]
+    try:
+        table = common.catalog_rows(package_catalog(root))
+    except ValueError as exc:
+        return 2, ["[FAIL] %s" % exc]
+    keys = sorted(key for key, _language in table if key.startswith(common.README_KEY_PREFIX))
+    if not keys:
+        return 2, ["[FAIL] the catalog inside the package declares not a single %s key: this criterion would then judge an "
+                   "empty thing" % common.README_KEY_PREFIX]
+    texts = {}
+    for key in keys:
+        for language in languages:
+            row = common.catalog_text(key, language, package_catalog(root))
+            if row is None:
+                lines.append("[FAIL] the catalog inside the package has no %s row for %s: that copy of the README cannot be in "
+                             "that language" % (language, key))
+                continue
+            texts[(key, language)] = row
+    if lines:
+        return 2, lines
+    for language in languages:
         name = common.readme_name(language, languages)
         path = os.path.join(root, name)
         if not os.path.isfile(path):
             lines.append("[FAIL] the README for language %s is not in the package (it should be %s)" % (language, name))
             continue
         with io.open(path, encoding="utf-8", errors="replace") as handle:
-            other = handle.read().splitlines()
-        if len(other) != len(base_lines):
-            lines.append("[FAIL] %s and %s have different line counts (%d vs %d): the per-language scope changed, "
-                         "while the criterion only judges the menu section" % (name, base_name, len(other), len(base_lines)) % (name, base_name, len(other), len(base_lines)))
-            continue
-        outside = [index for index in range(len(base_lines))
-                   if base_lines[index] != other[index] and index not in section]
-        inside_diff = [index for index in section if base_lines[index] != other[index]]
-        for index in outside[:5]:
-            lines.append("[FAIL] line %d of %s differs from %s and it is **not** in the menu section: %r vs %r"
-                         % (name, index + 1, base_name, other[index][:60], base_lines[index][:60]))
-        if len(outside) > 5:
-            lines.append("[FAIL] ... and %d more lines outside the menu section differ too" % (len(outside) - 5) % (len(outside) - 5))
-        if not outside and inside_diff:
-            lines.append("[OK] %s (language %s) and %s are line-for-line identical, **only** the menu section differs (%d lines): "
-                         "the prose and the other sections are the same copy (conclusion (b) of ticket 15: the prose is Chinese only)"
-                         % (name, language, base_name, len(inside_diff)))
+            text = handle.read()
+        for key in keys:
+            want = texts[(key, language)]
+            if want not in text:
+                lines.append("[FAIL] %s does not carry this sentence of the catalog (%s, language %s): the prose of that copy is "
+                             "not the one that language reads: %r" % (name, key, language, want[:60]))
+                continue
+            for other in languages:
+                if other == language:
+                    continue
+                other_text = texts[(key, other)]
+                if other_text != want and other_text in text:
+                    lines.append("[FAIL] %s still carries the sentence of language %s (%s, language %s): %r -- the prose is one "
+                                 "shared copy under two names" % (name, other, key, other, other_text[:60]))
     if any(line.startswith("[FAIL]") for line in lines):
         return 2, lines
-    lines.append("[OK] the per-language scope of the README is pinned: one copy per language, the differences are **only** in the menu section; "
-                 "the prose and the other sections are byte-for-byte identical (the explanatory text of the English copy is still Chinese)")
+    lines.append("[OK] the per-language scope of the README is pinned: every sentence of the prose comes from the column of "
+                 "**that** language in the catalog inside the package, and no copy carries another language's sentence "
+                 "(conclusion (a) of ticket 15, decided by ticket 02: the prose is translated too, not only the menu section)")
     return 0, lines
 
 

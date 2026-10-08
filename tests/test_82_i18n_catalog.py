@@ -1,14 +1,21 @@
 #!/usr/bin/env python3
 """界面文案目录 + tr()：key 集合双向相等、界面文本字面量普查、回落链与「点一下换语言」。
 
-**判据（1）key 集合双向相等**：代码里 tr() 取到的 key 集合 == 目录里的 key 集合。
-多一个或少一个都红，红的话点名那个 key。取 key 的地方有四族，四族都不是手抄的：
+**判据（1）key 集合双向相等**：目录的**每一个** key 都要有调用点问它，代码问的每一个 key 也都要在目录里。
+多一个或少一个都红，红的话点名那个 key。取 key 的地方有五族，五族都不是手抄的：
   * 源码里的 tr("...") 字面量（先剥注释再扫 src/gui 下的 .cpp/.h）；
   * 动作族：key 从**稳定名**长出来（action.<name 去掉 mmdm_action_ 前缀>、action_tip.<同一个后缀>），
     名字从**窗口探针**的 [OK] window action <name> 那几行读；
   * 菜单族（menu.<objectName 去掉 mmdm_menu_ 前缀>）与属性面板的分量族（prop.component.<分量名>）：
     分别从菜单 objectName 与探针 [PROPS] 的 live=[...] 那一串读；
   * language.<code>：语言码那份短名单，目录里多出第三种语言码时双向核对会点名它。
+  * **打包器那一族**（readme.*）：README 的散文与窗口的界面文本读的是**同一份目录**（票 02），所以
+    README 的每一句也在这里两个方向对死。三小族：固定的散文 key 从 tools/ 下那两个文件的字符串
+    字面量里扫（整条就是一个 key 的那些）；每一句人话从**稳定名**长出来（readme.walkthrough.note.<后缀>，
+    后缀与 action. 那一族同一份来源）；控制端口那几条 notice 从**端口那份契约**长出来
+    （readme.control_port.note.<id>，id 是 tests/test_92_control_port.py 的 NOTICE_IDS）。
+    另外：readme.* 的每一条都要有**每一种语言**的那一列 —— 包里一种语言一份 README，缺一列那一份就会
+    回落成英文，两份 README 又变成同一份。
 
 **判据（2）字面量普查（best-effort）**：**src/gui 下每一个装着界面文本调用点的文件**都要扫，
 而那一格上的字面量只许是走 tr() 的 key —— 豁免清单必须是**空的**：窗口文案一条都不许留在代码里
@@ -22,20 +29,29 @@
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 #   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
+import ast
+import io
 import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import tokenize
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-if HERE not in sys.path:
-    sys.path.insert(0, HERE)
+TOOLS = os.path.join(ROOT, "tools")
+for _path in (HERE, TOOLS):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
 
 from test_13_gui_shell import gui_environment  # noqa: E402
+#   端口那份契约（那几条 notice 的 id）：README 那一节的 key 从它长出来。它留在 test_92 里是
+#   因为那里是端口的判据（tests/test_93 的包验收读的也是这一份）—— 目录不许自己声明自己那几条。
+from test_92_control_port import NOTICE_IDS  # noqa: E402
+import portable_common as common  # noqa: E402 —— 同一份目录的读法与 README 那一族的 key 前缀
 
 GUI = os.path.join(ROOT, "src", "gui")
 CATALOG_REL = os.path.join("i18n", "catalog.tsv")
@@ -52,6 +68,10 @@ UI_TEXT_SITES = (
     "new QPushButton", "new QLabel", "setText", "setHeaderLabels",
     "setStatusTip", "setToolTip", "setFormat",
 )
+
+#: 判据（1）第五族扫的那两个文件：README 的散文 key 就写在那里（打包器与它的共享事实）。
+README_SOURCES = (os.path.join("tools", "pack_portable.py"),
+                  os.path.join("tools", "portable_common.py"))
 
 #: 判据（2）扫的文件集，**双向**：装着调用点却不在这里 = 红；在这里却不再有调用点 = 红。
 SCAN_FILES = (
@@ -93,7 +113,9 @@ MENU_PREFIX = "mmdm_menu_"
 MENU_NAMES = ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")
 
 #: tr() 里这两个字面量是**拼接的前缀**，不是 key：完整的 key 从稳定名长出来（见 KeySetTest）。
-PREFIX_KEYS = {"action.", "action_tip.", "menu.", "prop.component."}
+PREFIX_KEYS = {"action.", "action_tip.", "menu.", "prop.component.",
+               #   README 那两族的 key 也是拼出来的（后缀来自稳定名 / notice id），前缀本身不是 key。
+               common.WALKTHROUGH_NOTE_PREFIX, common.CONTROL_PORT_NOTE_PREFIX}
 
 FIXTURE_MODEL = os.path.join("assets", "fixtures", "single-joint-pendulum.pmx")
 FIXTURE_MOTION = os.path.join("assets", "fixtures", "single-joint-pendulum.vmd")
@@ -237,6 +259,46 @@ def menu_keys_from_names(names=MENU_NAMES):
 
 def component_keys_from_names(names):
     return {"prop.component." + name for name in names}
+
+
+def walkthrough_note_keys(names):
+    """README「怎么用」那一节的每一句人话：key 从**稳定名**长出来（与 action. 那一族同一份来源）。"""
+    return {common.WALKTHROUGH_NOTE_PREFIX + key_suffix(name, ACTION_PREFIX)
+            for name in names if name.startswith(ACTION_PREFIX)}
+
+
+def control_port_note_keys(ids):
+    """README「控制端口」那一节的那几条：id 是**端口那份契约**（test_92 的 NOTICE_IDS），不是目录自己说了算。"""
+    return {common.CONTROL_PORT_NOTE_PREFIX + name for name in ids}
+
+
+def python_string_literals(path):
+    """一个 .py 里那些**整条就是一个字符串**的字面量（tokenize 读，注释与 docstring 里的写作不算）。"""
+    with open(path, "r", encoding="utf-8") as handle:
+        source = handle.read()
+    found = []
+    for token in tokenize.generate_tokens(io.StringIO(source).readline):
+        if token.type != tokenize.STRING:
+            continue
+        try:
+            found.append(ast.literal_eval(token.string))
+        except (ValueError, SyntaxError):      # f-string / 拼起来的写作：这里不判它
+            continue
+    return found
+
+
+def packager_readme_keys(root=ROOT):
+    """**打包器**那一族：README 的固定散文 key（tools/ 下那两个文件的字符串字面量里那些 readme.*）。
+
+    只认**整条**就是一个 readme.* key 的字面量：docstring / 注释里提到一个 key 的写法不算（那正是
+    best-effort 的边界，写在模块 docstring 里）。前缀那几个不算 key（它们与动作族一样是拼出来的）。
+    """
+    keys = set()
+    for rel in README_SOURCES:
+        for literal in python_string_literals(os.path.join(root, rel)):
+            if isinstance(literal, str) and re.fullmatch(r"readme\.[A-Za-z0-9_.-]+", literal):
+                keys.add(literal)
+    return keys - PREFIX_KEYS
 
 
 def key_set_verdict(asked, present):
@@ -510,6 +572,23 @@ class CatalogFileTest(unittest.TestCase):
             self.assertTrue(any(key == "language." + code for key, _lang in self.table),
                             "the language.%s entry is not in the catalog: then the status bar cell cannot report which language it is using" % code)
 
+
+    def test_every_readme_sentence_has_a_row_for_every_language(self):
+        """README 那一族（readme.*）**每一种语言都要有那一列**。
+
+        包里的 README 是一种语言一份（读者按自己的区域挑）：缺一列 ⇒ 那一份会回落成英文，两份 README
+        又变成同一份 —— 那正是这一族的 key 进目录要消灭的那件事。窗口那一族不判这一条（tr() 的回落链
+        对窗口是有用的）；README 这一族不许回落。
+        """
+        keys = sorted(key for key in catalog_keys(self.table) if key.startswith(common.README_KEY_PREFIX))
+        self.assertGreaterEqual(len(keys), 30,
+                                "only %d readme.* keys were read: this criterion would judge an empty thing" % len(keys))
+        missing = [(key, code) for key in keys for code in CODE_LANGUAGES
+                   if (key, code) not in self.table]
+        self.assertEqual([], missing,
+                         "these README sentences have no row in that language (that copy of the README would fall back "
+
+                         "to English, while one README per language is the whole point): %s" % missing)
     def test_dropping_one_key_names_it_and_a_dropped_english_row_names_it(self):
         """反证：目录少一整条 key（两行）时「缺英文默认」那一族不该误伤别的 key；
         而只删掉一整条 key 的 en 行时，点名的必须正是它。"""
@@ -582,13 +661,15 @@ class KeySetTest(unittest.TestCase):
         cls.component_names = component_names_of(cls.proc)
 
     def asked_keys(self):
-        """代码里 tr() 取到的 key 集合：字面量那一族 + 三个按稳定名拼出来的族 + 语言码名单。"""
+        """代码 / 打包器问目录要的那些 key：字面量那一族 + 四个按稳定名拼出来的族 + README 那一族。"""
         return ((source_tr_keys() - PREFIX_KEYS)
                 | action_keys_from_names(self.action_names)
                 | menu_keys_from_names()
                 | component_keys_from_names(self.component_names)
-                | {"language." + code for code in CODE_LANGUAGES})
-
+                | {"language." + code for code in CODE_LANGUAGES}
+                | packager_readme_keys()
+                | walkthrough_note_keys(self.action_names)
+                | control_port_note_keys(NOTICE_IDS))
     def test_every_asked_key_is_in_the_catalog_and_no_catalog_key_is_unused(self):
         asked = self.asked_keys()
         present = catalog_keys(self.table)

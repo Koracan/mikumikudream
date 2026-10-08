@@ -576,10 +576,11 @@ class TheHelpLineShapeTest(unittest.TestCase):
 
     def test_the_rules_reach_something_to_judge(self):
         #   下面这些下限量的是"判据还扫得到东西"，不是契约本身。本树此刻（生产者：mmdm_gui --help）
-        #   114 行、最宽一行 180 字节、行首的长名 4 个（--help / --version / --port / --no-port）。
+        #   26 行、最宽一行 130 字节、行首的长名 4 个（--help / --version / --port / --no-port）。
         #   入口清单改成与 CLI 的算子清单同一个形状（名字一行、那一句人话在下一行）之后，清单那一段的行
-        #   变短了、行数翻了一倍；最宽的那一行仍在控制端口那一段里（那一段由 gui/control_port.cpp 的声明表
-        #   渲染，而"控制端口的约定必须写在帮助里"这一条由 test_92 的 TheHelpCarriesTheNoticesTest 钉着）。
+        #   变短了、行数翻了一倍，而**最宽的那一行就在清单里**（那句人话）；票 02 把控制端口那一段从帮助里
+        #   删掉之后，这里最宽的一行从 180 字节降到 130 —— 下界仍然是"这份文本真的有宽度可量"，不是契约。
+        #   控制端口的约定不再由帮助承担：它住在包内 README 与那份界面文案目录里（判在 test_93 / test_82）。
         #   参数名那一半在第二段（mmdm_gui --help <入口>）里，由 test_90 与 test_87 判。
         lines = self.text.split("\n")
         widest = max(len(line.encode("utf-8")) for line in lines)

@@ -159,6 +159,90 @@ prop.state.model	en	model '%1'
 prop.state.model	zh	model '%1'
 prop.state.undo	en	undo %1/%2; %3
 prop.state.undo	zh	撤销 %1/%2；%3
+readme.cli.data_dir	en	    mmdm.exe --data-dir         (where the data directory is and why; it creates it)
+readme.cli.data_dir	zh	    mmdm.exe --data-dir         （数据目录在哪、为什么；会把它建出来）
+readme.cli.help	en	    mmdm.exe --help
+readme.cli.help	zh	    mmdm.exe --help
+readme.cli.lead	en	The command line is mmdm.exe, for example:
+readme.cli.lead	zh	命令行用 mmdm.exe，例如：
+readme.cli.python_info	en	    mmdm.exe --python-info      (which CPython runtime it uses, and why)
+readme.cli.python_info	zh	    mmdm.exe --python-info      （会拿哪一份 CPython 运行时、为什么）
+readme.cli.version	en	    mmdm.exe --version
+readme.cli.version	zh	    mmdm.exe --version
+readme.contents.crt	en	  VC++ runtime                   app-local (in the package root): the target machine needs nothing installed
+readme.contents.crt	zh	  VC++ 运行库                     app-local（根目录），目标机器不用另装
+readme.contents.entry_points	en	  MikuMikuDream.exe / mmdm.exe   the two entry points (GUI and CLI; the CLI does not link Qt)
+readme.contents.entry_points	zh	  MikuMikuDream.exe / mmdm.exe   两个入口（GUI 与 CLI；CLI 不链 Qt）
+readme.contents.heading	en	What is in the package
+readme.contents.heading	zh	包里有什么
+readme.contents.licenses	en	  licenses/                       licences and third-party notices; how to get the Qt sources: licenses/Qt-SOURCE-OFFER.txt
+readme.contents.licenses	zh	  licenses/                       许可与第三方声明；Qt 的源码获取途径见 licenses/Qt-SOURCE-OFFER.txt
+readme.contents.manifest	en	  manifest.json                   the manifest inside the package: the relative path and the sha256 of every file
+readme.contents.manifest	zh	  manifest.json                   包内清单：每个文件的相对路径与 sha256
+readme.contents.python	en	  CPython %cpython                the official embeddable runtime: python3XX.dll in the root, the standard library and ._pth in python/
+readme.contents.python	zh	  CPython %cpython                官方 embeddable 运行时：python3XX.dll 在根目录，标准库与 ._pth 在 python/
+readme.contents.qt	en	  Qt %qt                      the runtime is in the root, the plugins in platforms/ styles/ imageformats/ generic/ tls/ networkinformation/
+readme.contents.qt	zh	  Qt %qt                     运行库在根目录，插件在 platforms/ styles/ imageformats/ generic/ tls/ networkinformation/
+readme.control_port.heading	en	Control port (the GUI opens one at startup)
+readme.control_port.heading	zh	控制端口（GUI 一启动就开着）
+readme.control_port.note.loopback-only	en	it binds **127.0.0.1 only**: nothing off this machine can reach it (the port number is on the status bar, on the startup line of stdout and in the data directory's config\control-port.json)
+readme.control_port.note.loopback-only	zh	它**只绑 127.0.0.1**：别的机器连不上（端口号在状态栏、启动那一行 stdout、以及数据目录 config\control-port.json 里都能看到）
+readme.control_port.note.no-authentication	en	this port has **no authentication**: no credential, no token and no login of any kind - any process on this machine can connect and drive this session
+readme.control_port.note.no-authentication	zh	这个端口**没有鉴权**：没有口令、没有令牌、没有任何登录 —— 本机任何一个进程都能连上来驱动这个会话
+readme.control_port.note.not-a-security-boundary	en	it is **not a security boundary**: it protects nothing, it only makes the same session scriptable from this machine - do not treat it as a layer of isolation
+readme.control_port.note.not-a-security-boundary	zh	它**不是安全边界**：它不挡任何东西，只是让同一个会话在本机可以被脚本驱动 —— 别拿它当隔离层
+readme.data.heading	en	Where the data lives (config / projects / cache)
+readme.data.heading	zh	数据放在哪（配置 / 工程 / 缓存）
+readme.data.readonly	en	  unpacked somewhere **not writable** (Program Files, say) => it falls back to %LOCALAPPDATA%\MikuMikuDream
+readme.data.readonly	zh	  解到**不可写**的地方（例如 Program Files）⇒ 自动落到 %LOCALAPPDATA%\MikuMikuDream
+readme.data.which	en	  in both cases mmdm.exe --data-dir tells you which one is in effect.
+readme.data.which	zh	  两种情况下 mmdm.exe --data-dir 都会告诉你现在生效的是哪一个。
+readme.data.writable	en	  unpacked somewhere **writable**  => the data sits next to the exe: config/ projects/ cache/
+readme.data.writable	zh	  解到**可写**的地方  ⇒ 数据就在 exe 旁边：config/ projects/ cache/
+readme.intro	en	Double-click MikuMikuDream.exe to open the window (it is an editor: the window holds a session of its own).
+readme.intro	zh	双击 MikuMikuDream.exe 打开界面（它就是一个编辑器：窗口自己持有一个会话）。
+readme.no_install	en	Nothing has to be installed: Qt, CPython and the VC++ runtime are all in the package.
+readme.no_install	zh	不需要安装任何东西：Qt、CPython、VC++ 运行库都在包里。
+readme.title	en	MikuMikuDream %version portable (Windows x64)
+readme.title	zh	MikuMikuDream %version 便携版（Windows x64）
+readme.walkthrough.heading	en	Installing a model and a motion (follow along)
+readme.walkthrough.heading	zh	怎么把一个模型和一段动作装上（照着做）
+readme.walkthrough.lead	en	  the name on each line below is the menu item itself (verbatim identical): this section is generated at packaging time out of the menu listing this program reports itself, not copied by hand.
+readme.walkthrough.lead	zh	  下面每一行的名字就是菜单里的那一项（逐字相同）：这一节是打包时从包里这个程序**自己**的菜单清单里生成的，不是人手抄的。
+readme.walkthrough.note.export_baked_vmd	en	bake this session's motion out as a VMD (byte-identical to what the command line mmdm.exe bake writes)
+readme.walkthrough.note.export_baked_vmd	zh	把这个会话的动作烘焙成 VMD 写出来（与命令行 mmdm.exe bake 的产物逐字节相同）
+readme.walkthrough.note.help_about	en	version / Qt (build+runtime) / platform / **licences and where to get the sources** (the set inside the package's licenses/: the MIT text, the third-party notices, Qt's LGPLv3+GPLv3 texts, and the source offer LGPLv3 asks for) - the Help panel and the status bar again
+readme.walkthrough.note.help_about	zh	版本 / Qt（build+runtime）/ 平台 / **许可与源码获取路径**（包内 licenses/ 那一套：MIT 正文、第三方声明、Qt 的 LGPLv3+GPLv3 正文、以及 LGPLv3 要求的源码获取途径）—— 同样进「帮助」面板与状态栏
+readme.walkthrough.note.help_usage	en	show **the same copy as the command line --help** in the Help panel at the bottom of the window (scrollable, selectable), and that status-bar line takes the same text; under a headless (offscreen) run the panel does not light up - the conclusion goes to the status bar and the command log only
+readme.walkthrough.note.help_usage	zh	把**与命令行 --help 同一份**的用法显示在窗口底部的「帮助 / Help」面板里（可滚动、可选中），状态栏那一行也接上同一段文本；无头（offscreen）下不亮面板 —— 结论只进状态栏与命令日志
+readme.walkthrough.note.import_pmx_vmd	en	pick a .pmx to install a model (it is drawn in the viewport and its bones are listed in the outliner); click it once more and pick a .vmd to load motion into this session (there are frames to scrub on the timeline at the bottom)
+readme.walkthrough.note.import_pmx_vmd	zh	选一个 .pmx 装上模型（视口里画出来、大纲里列出骨头）；再点一次、选一个 .vmd，动作就装进这个会话（底部时间轴上有帧可擦了）
+readme.walkthrough.note.keypose	en	click a bone in the outliner on the left first, then write the pose you see at this frame as a key
+readme.walkthrough.note.keypose	zh	先在左边大纲里点一根骨，再把这一帧看见的姿态写成键
+readme.walkthrough.note.new_project	en	clear the session back to an empty window (model / motion / undo stack / selection all go)
+readme.walkthrough.note.new_project	zh	清空会话，回到空窗口（模型 / 动作 / 撤销栈 / 选择都清掉）
+readme.walkthrough.note.open_project	en	open a project file saved earlier: the model references and the embedded motion come back together, and the cursor lands on the frame that was saved
+readme.walkthrough.note.open_project	zh	打开之前保存的工程文件：模型引用与内嵌的动作一起回来，游标落在存盘时那一帧
+readme.walkthrough.note.quit	en	close the window
+readme.walkthrough.note.quit	zh	关掉窗口
+readme.walkthrough.note.redo	en	put back the step that was undone
+readme.walkthrough.note.redo	zh	把撤销掉的那一步再做回来
+readme.walkthrough.note.save_project	en	write the current session out as a project file (the model is referenced by a relative path, the motion is embedded) - pick it up again next time
+readme.walkthrough.note.save_project	zh	把当前会话写成工程文件（模型按相对路径引用、动作内嵌在文件里）—— 下次接着做
+readme.walkthrough.note.undo	en	undo the last edit (one gesture = one step; scrubbing does not enter the undo stack)
+readme.walkthrough.note.undo	zh	退掉上一次编辑（一次手势 = 一步；擦洗不进撤销栈）
+readme.walkthrough.note.view_align_camera	en	align the viewport camera to **the session camera** (the camera track in the motion / the default camera). After turning or pushing the view with the mouse (middle-drag = orbit, shift+middle-drag = pan, wheel = dolly), press it to snap back to the session camera (what is exported is always the session camera - the mouse camera is only how you look, it never enters the project file)
+readme.walkthrough.note.view_align_camera	zh	把视口的相机对齐到**会话相机**（动作里的相机轨 / 默认相机）。用鼠标转过 / 推过视图之后（中键拖 = 轨道旋转、Shift+中键拖 = 平移、滚轮 = 推拉），按一下它就回到会话相机（导出用的永远是会话相机 —— 鼠标那台相机只是「看的方式」，不进工程文件）
+readme.walkthrough.note.view_panels	en	show / hide the panels on the left (outliner + properties)
+readme.walkthrough.note.view_panels	zh	显示 / 隐藏左边的面板（大纲 + 属性）
+readme.walkthrough.note.view_physics	en	turn **this session's** physics preview on / off: on = really advance the physics with the stable profile (the same one the export and the command-line bake use by default), off = pure FK / IK (none). The current state is on that status-bar line (profile= / physics=); flipping it once rebuilds the session with the new profile (the undo stack and the selection are cleared)
+readme.walkthrough.note.view_physics	zh	开 / 关**这个会话的**物理预览：开 = 用 stable 那份 profile 真的推进物理（与导出、与命令行 bake 的默认同一份），关 = 纯 FK / IK（none）。当前状态看状态栏那一行（profile= / physics=）；切一次 = 用新 profile 重建会话（撤销栈与选择清空）
+readme.walkthrough.note.view_timeline	en	show / hide the timeline (dragging its slider is scrubbing)
+readme.walkthrough.note.view_timeline	zh	显示 / 隐藏时间轴（拖它的滑块就是擦洗）
+readme.walkthrough.note.view_viewport	en	show / hide the viewport
+readme.walkthrough.note.view_viewport	zh	显示 / 隐藏视口
+readme.walkthrough.order	en	  the order is the menu order: install the model first, then the motion, then scrub / key / save.
+readme.walkthrough.order	zh	  顺序就是菜单里的顺序：先装上模型，再装上动作，然后擦洗 / 打键 / 存盘。
 selftest.label	en	mmdm_gui self-test
 selftest.label	zh	mmdm_gui 无头自检
 status.control_port	en	Control port: %1

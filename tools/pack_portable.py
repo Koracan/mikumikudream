@@ -12,7 +12,9 @@
   4. VC++ 运行库：从可分发的 Redist 目录取，校验版本规则，然后**全包去重**（票 04）；
   5. 许可与声明（票 07）：Qt 的两份全文 + 本仓库 LICENSE + THIRD_PARTY_NOTICES + CPython 自带的
      LICENSE.txt（原样搬，不另抄） + 我们写的 Qt 源码获取途径；票 06 README 的"怎么用"那一节
-     按**这个二进制自己**报的 app_actions() 生成（读不回那份清单 / 少一句人话 ⇒ 打包红）；
+     按**这个二进制自己**报的 app_actions() 生成（读不回那份清单 / 少一句人话 ⇒ 打包红），
+     而 README 的其余散文与那一节的每一句说明按语言从界面文案目录 i18n/catalog.tsv 取
+     （票 02：一种语言一份 README，缺那一列 ⇒ 打包红，不回落英文）；
   6. 写 `manifest.json`（每个文件的相对路径 + sha256 + 大小 + 组件），然后用
      `tools/check_portable.py` 的**全部判据**判一遍暂存目录 —— 缺一个必需文件就在这里失败，
      **不会**产出一个残缺的 zip；
@@ -108,46 +110,52 @@ def check_portable_build(exe_dir, cli_path):
                % os.path.basename(cli_path)]
 
 
-def readme_text(version, qt_version, python_version, actions, control_port_ids):
-    """面向用户的 README。
+#: README 的版式：那几句一行一行地摆（空串 = 一个空行），以及**哪几句是一节**。
+#: **文案一个字都不在这里** —— 每一句都住在 i18n/catalog.tsv（与窗口的界面文本同一份来源），按语言取。
+README_HEAD_KEYS = ("readme.intro", "readme.cli.lead", "readme.cli.help", "readme.cli.version",
+                    "readme.cli.python_info", "readme.cli.data_dir")
+README_CONTENTS_KEYS = ("readme.contents.heading", "readme.contents.entry_points", "readme.contents.qt",
+                        "readme.contents.python", "readme.contents.crt", "readme.contents.licenses",
+                        "readme.contents.manifest")
+README_DATA_KEYS = ("readme.data.heading", "readme.data.writable", "readme.data.readonly",
+                    "readme.data.which")
 
-    票 06 "怎么把一个模型和一段动作装上（照着做）"那一节是**生成**出来的，而且每一条的
-    显示文本来自**包里那个二进制自己**报的 app_actions()（调用方先用 check_portable.packaged_actions()
-    跑一次 --window-probe 把它读回来）—— 于是"文档里写的名字"与"菜单里印的名字"不可能漂成两份
-    （手抄两份的话迟早对不上，而"菜单是死项"这件事正是上一轮从包验收底下走过去的那一个）。
-    每个动作的**一句人话**写在 tools/portable_common.py 的 WALKTHROUGH_NOTES 里，键是稳定名
-    （mmdm_action_*，不是中文显示文本）：清单里多一项而没有那一句 ⇒ 打包红（逼着人补文档）。
+
+def readme_text(language, actions, control_port_ids):
+    """面向用户的 README，**点名一种语言**的那一份。
+
+    票 06 "怎么把一个模型和一段动作装上（照着做）"那一节的**显示文本**是**生成**出来的，来自
+    **包里那个二进制自己**报的 app_actions()（调用方先用 check_portable.packaged_actions() 跑一次
+    窗口探针把它读回来）—— 于是"文档里写的名字"与"菜单里印的名字"不可能漂成两份（手抄两份的话迟早
+    对不上，而"菜单是死项"这件事正是上一轮从包验收底下走过去的那一个）。
+
+    票 02 起，README 的**散文**（每一节的标题、每一句说明、每一条人话）从界面文案目录 i18n/catalog.tsv
+    的**这一种语言**那一列取 —— 与窗口里印的菜单名同一份来源。于是 README.txt（en）与
+    README.zh.txt（zh）真的是两种语言；缺一列不回落英文，打包时由 common.readme_language_problems()
+    点名（回落就等于两份 README 又变成同一份）。三个会变的事实（版本 / Qt / CPython）是目录里那三个
+    具名格子（%version / %qt / %cpython），填的是 common.readme_fills() 那一份。
     """
-    return """MikuMikuDream %s 便携版（Windows x64）
-%s
+    def line(key):
+        return common.catalog_text(key, language)
 
-双击 MikuMikuDream.exe 打开界面（它就是一个编辑器：窗口自己持有一个会话）。
-命令行用 mmdm.exe，例如：
-    mmdm.exe --help
-    mmdm.exe --version
-    mmdm.exe --python-info      （会拿哪一份 CPython 运行时、为什么）
-    mmdm.exe --data-dir         （数据目录在哪、为什么；会把它建出来）
-
-%s
-包里有什么
-  MikuMikuDream.exe / mmdm.exe   两个入口（GUI 与 CLI；CLI 不链 Qt）
-  Qt %s                     运行库在根目录，插件在 platforms/ styles/ imageformats/
-                                generic/ tls/ networkinformation/
-  CPython %s                官方 embeddable 运行时：python3XX.dll 在根目录，
-                                标准库与 ._pth 在 python/
-  VC++ 运行库                     app-local（根目录），目标机器不用另装
-  licenses/                       许可与第三方声明；Qt 的源码获取途径见 licenses/Qt-SOURCE-OFFER.txt
-  manifest.json                   包内清单：每个文件的相对路径与 sha256
-
-数据放在哪（配置 / 工程 / 缓存）
-  解到**可写**的地方  ⇒ 数据就在 exe 旁边：config/ projects/ cache/
-  解到**不可写**的地方（例如 Program Files）⇒ 自动落到 %%LOCALAPPDATA%%\\MikuMikuDream
-  两种情况下 mmdm.exe --data-dir 都会告诉你现在生效的是哪一个。
-
-不需要安装任何东西：Qt、CPython、VC++ 运行库都在包里。
-%s""" % (version, "=" * (len("MikuMikuDream %s 便携版（Windows x64）" % version)),
-       common.walkthrough_section(actions), qt_version, python_version,
-       common.control_port_section(control_port_ids))
+    title = line("readme.title")
+    # 版式（各节之间的空行、标题下面那条等号线、行首）住在这里；段与段自己起行，读者用眼睛看。
+    parts = [title,
+             "=" * len(title),
+             "",
+             "\n".join(line(key) for key in README_HEAD_KEYS),
+             "",
+             common.walkthrough_section(actions, language),
+             "",
+             "\n".join(line(key) for key in README_CONTENTS_KEYS),
+             "",
+             "\n".join(line(key) for key in README_DATA_KEYS),
+             "",
+             line("readme.no_install")]
+    section = common.control_port_section(control_port_ids, language)
+    if section:
+        parts += ["", section]
+    return "\n".join(parts) + "\n"
 
 
 def qt_source_offer_text(qt_version, whitelist):
@@ -469,20 +477,22 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None):
     #   手抄两份的话迟早漂，而"菜单是死项"正是上一轮从包验收底下走过去的那一个。
     # 每一种语言**各渲染一份**：语言是显式点名的（不点名就渲染 ⇒ 那份字节会跟着构建机的区域走，
     #   而包要装的是**每一种**语言，读者按自己的区域选）。语言那份名单来自包内那份语言目录。
-    # 控制端口那三条 notice 的 id 从**包里那个二进制自己的 --help** 里读（与菜单那一节同一份
-    #   来源）：读不回来 ⇒ 打包红，不产出一个「文档少说了三条」的包。
-    help_text, help_lines = check_portable.packaged_help(stage, common.package_languages()[0])
-    lines += help_lines
-    if not help_lines:
-        control_port_ids = check_portable.control_port_notice_ids(help_text)
-        if not control_port_ids:
-            return 2, lines + ["[FAIL] the control-port section of the README has to be generated from the notices this GUI reports itself, "
-                               "but --help has no notices section"], None
-        problems = common.control_port_notes_problems(control_port_ids)
-        if problems:
-            return 2, lines + problems, None
-        lines.append("[INFO] the control-port section of the README comes from the --help of this binary itself: %s"
-                     % ", ".join(control_port_ids))
+    # 票 02：README 的**散文**（每一节的标题、每一句说明、每一条人话）按语言从**同一份界面文案目录**
+    #   取。缺一列 ⇒ 打包红：回落成英文就等于两份 README 又变成同一份（那正是这一票要消灭的那件事）。
+    problems = common.readme_language_problems()
+    if problems:
+        return 2, lines + problems, None
+    # 控制端口那三条 notice 的**文字与 id 都住在目录里**（readme.control_port.note.<id>，两种语言各一句）：
+    #   控制端口**不是 .exe 的调用面**（没人拿 argv 去调它），所以那几条事实不再印在 --help 里，而由包里
+    #   这份 README 说给读者听。id 与端口那份契约（tests/test_92 的 NOTICE_IDS）由 tests/test_82 双向
+    #   对死；包这一侧由 tests/test_93 判（README 里那几条 == 包内目录声明的那几条 == 契约那几条）。
+    control_port_ids = common.control_port_note_ids()
+    if not control_port_ids:
+        return 2, lines + ["[FAIL] %s declares not a single %s key: the README of the package would not say the three facts "
+                           "about the control port (no authentication / loopback only / not a security boundary)"
+                           % (common.I18N_CATALOG_REL, common.CONTROL_PORT_NOTE_PREFIX)], None
+    lines.append("[INFO] the control-port section of the README comes out of %s (one sentence per language, the same catalog the "
+                 "window reads): %s" % (common.I18N_CATALOG_REL, ", ".join(control_port_ids)))
     for language in common.package_languages():
         actions, action_lines = check_portable.packaged_actions(stage, language)
         lines += action_lines
@@ -492,16 +502,16 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None):
         problems = common.walkthrough_notes_problems([action["name"] for action in actions])
         if problems:
             return 2, lines + problems, None
-        readme = readme_text(version, verify_qt.QT_VERSION, python_embed.SHIPPED_VERSION,
-                             [(action["name"], action["label"]) for action in actions],
+        readme = readme_text(language, [(action["name"], action["label"]) for action in actions],
                              control_port_ids)
         readme_name = common.readme_name(language)
         with io.open(os.path.join(stage, readme_name), "w", encoding="utf-8", newline="\n") as handle:
             handle.write(readme)
         lines.append("[INFO] licenses/Qt-SOURCE-OFFER.txt and %s are generated by the script"
-                     "(language %s; the menu section of the README comes from the %d app_actions() entries this binary reports itself, "
-                     "it names the language when reading it and does not follow the build machine region)"
-                     % (readme_name, language, len(actions)))
+                     "(language %s; the prose of every section comes from that language's column of %s, the menu section from the %d "
+                     "app_actions() entries this binary reports itself, and it names the language when reading it and does not follow "
+                     "the build machine region)"
+                     % (readme_name, language, common.I18N_CATALOG_REL, len(actions)))
     # ---- 7) 随包的文本文件收尾（渲染出来的那份文档 + 把每一条记进清单） ----
     #   渲染的输入是**刚构建出来的那个二进制**的 --api-json（不是手跑一次，也不是上一份产物）。
     rc, more, text_records = place_text_files(stage, stage_root or os.path.dirname(stage),

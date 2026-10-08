@@ -1,6 +1,5 @@
 #include "gui/entries.h"
 
-#include "gui/control_port.h"     // control_port_help_section()：协议那一段由**声明表**渲染
 #include "gui/gizmo.h"            // gizmo_op_syntax_text()：手柄操作器语法的唯一一份
 #include "gui/param_groups.h"    // 参数组：会话来源 / 请求序列 / 输出 / 视口（声明只有那一份）
 #include "gui/rhi_names.h"        // 后端名的接受集合（--backend 那句帮助从这里渲染，不抄第二份）
@@ -460,7 +459,6 @@ std::string help_header_text()
     out += "  --no-port       with no entry: do not listen on a control port for this run\n";
     out += "\n";
     out += entry_list_text();
-    out += control_port_help_section();
     out += "\n(--help reads the entry table and runs nothing; it writes nothing either)\n";
     return out;
 }
