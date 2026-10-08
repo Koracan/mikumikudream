@@ -9,7 +9,7 @@
 - [x] 窗口被占住时 `status` 在阈值内答出（沿用 `kill` 那条 5 s 口径），且答案里**没有**会话状态那一块；反证：把它改回非控制类 ⇒ 必须红（老行为实测等到 `waited_ms=118815` 才答）
 - [x] 答案里那一格点名"在跑的是哪条、跑了多久"（复用既有那个事实，不新造机制）
 - [x] 协议号升到 `/4`，既有那几处断言跟着重锚；`control` 那一块的字段清单双向对账
-- [ ] 用法文本 + SKILL 的一句散文说清 `status` 与 `session state` 的分工；SKILL 不新增名字表 —— **不在本分支**：`mcp/mmdm-mcp.py` 的用法文本与 `tools/skill_prose.md` 那一句由另一条 lane（`impl/tf2-client`）做，集成时勾这一条
+- [x] 用法文本 + SKILL 的一句散文说清 `status` 与 `session state` 的分工；SKILL 不新增名字表 —— **由另一条 lane 补上**（`impl/tf2-client`，提交见下面 Comments 那一小节）；SKILL 仍然只是指针、既有双向判据继续绿
 - [x] 包验收那条链改成从 `session state` 读会话读数（今天它从 `status` 的答案里读）
 - [x] `widgets` 不搬进控制类（它答的是活控件的读数，本来就要窗口线程），并有一条判据看着这件事没被顺手做掉
 - [x] 产品字节：否
@@ -47,4 +47,27 @@
 - `widgets` 一条没动：它的声明与派发原样，`TheWindowFollowsThePortTest` 那一族继续按 `before/after` 的 widgets 读数判它仍是窗口线程答的。
 - `tests/test_15_packaged_acceptance_extended.py`：`test_the_shim_reaches_that_window_and_names_its_pid` 的会话读数改经 shim 跑一条 `session state`；`test_the_three_reporting_places_name_the_same_port` 的 `window.statusbar_port` 改读一条 `widgets` 请求的答案。
 
-**不在本分支的那一半**：`mcp/mmdm-mcp.py` 的用法文本与 `tools/skill_prose.md` 那句分工（另一条 lane）；`tests/test_84_api_json_exit.py` 那一族读出口，自动绿（第 2 条）。
+**不在本分支的那一半**：`mcp/mmdm-mcp.py` 的用法文本与 `tools/skill_prose.md` 那句分工 —— **已由 `impl/tf2-client` 补上**（见下面那一小节）；`tests/test_84_api_json_exit.py` 那一族读出口，自动绿（第 2 条）。
+**用法文本 + SKILL 那一句（包装程序这一侧补上：分支 `impl/tf2-client`）**
+
+票 04 那次改动之后 `status` 是控制类请求（端口自己当场答），答案里**没有**会话状态 —— 而 `mcp/mmdm-mcp.py` 有两处还在说它报会话状态（文件顶部那张动词表与 `usage_text()`）。这一半随票 04 的清单第 4 条在另一条 lane 上收掉：
+
+* `mcp/mmdm-mcp.py` 那两处改成分工写法（一处中文表、一处英文用法，意思一致）：`status` 报的是**端口自己那一份账** —— 协议、三条限额、端口号、pid、地址、端口线程自己那组计数（清掉几条 / 有几条没人要 / 杀过哪一条 / 此刻在跑的是哪条、跑了多久）；**不含任何会话读数**；会话读数走 `mmdm-mcp session state`（一条普通的、排队的会话命令）。
+* `tools/skill_prose.md` 的「How to call it」那一节加**一句**散文说清同一件事（先问 `mmdm-mcp status`，会话本身问 `session state`）；**没有**长出第二张名字表、没有抄那张动词表，SKILL 仍然只是指针。
+
+验收读数（合并 master（fast-forward 到 `3e28186`）之后、重建之后跑的）：
+
+```
+$ mise run test --pattern "test_97_mcp_skeleton.py|test_98_mcp_can_act.py|test_84_api_json_exit.py"
+[RESULT] passed 165, failed 0, errored 0, skipped 0, unknown 0   (elapsed=51.0s)
+[FILE] …\build\test-results\20261008T192108Z-pattern-j8.txt
+[MODULE] module=test_84_api_json_exit cases=103 blocks=1 window_cold_starts=0 window_cold_start_budget=-
+[MODULE] module=test_97_mcp_skeleton  cases=29  blocks=1 window_cold_starts=1 window_cold_start_budget=1
+[MODULE] module=test_98_mcp_can_act   cases=33  blocks=1 window_cold_starts=3 window_cold_start_budget=3
+[OK] tests
+```
+
+（`test_84_api_json_exit` 里那两条 SKILL 判据 `TheSkillDocumentTest` / `TheSkillPointerCounterProofTest` 都在这 103 条里；加那一句之后 `skill_doc.skill_doc_problems(...)` 仍是空表、指针仍是 43 条 —— 散文那几行不是指针行的形状，行号区间一个都没漂。）
+
+另外顺手对过（同一件事实的两处写法，没有新判据）：动词表那一行与 `usage_text()` 那几行现在说的是同一件事 —— 端口自己那份账 + 会话读数走 `session state`，两处都没有再提「会话状态」。
+
