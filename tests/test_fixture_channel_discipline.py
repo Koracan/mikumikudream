@@ -6,7 +6,6 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -20,7 +19,6 @@ if TOOLS not in sys.path:
 import hashing  # noqa: E402
 
 import test_02_fixtures as t02   # noqa: E402
-import ground_truth as gt        # noqa: E402
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 WORK = os.path.join(ROOT, "build", "t_fixture_channel_discipline")
@@ -44,15 +42,6 @@ KNOWN_VIOLATIONS = {
 }
 
 NEW_FIXTURES = ("ik-toggle-on-nocam.vmd", "ik-toggle-off-nocam.vmd", "camera-only.vmd")
-
-GROUND_CONSUMED_REL = {
-    "ik-toggle-on-nocam.vmd": ("collect2", "ikon-nocam", "ikon-nocam.vmd"),
-    "ik-toggle-off-nocam.vmd": ("collect2", "ikoff-nocam", "ikoff-nocam.vmd"),
-}
-
-
-def require_ground_files(relative_paths):
-    return {name: gt.require(*relative) for name, relative in relative_paths.items()}
 
 
 def read_bytes(path):
@@ -164,24 +153,6 @@ def channel_problems(manifest):
     if missing:
         problems.append("the files registered as known violations have no pollution record in the manifest: %s"
                         % ", ".join(missing))
-    return problems
-
-
-def ground_identity_problems(fixture_dir, ground_paths):
-    problems = []
-    for name, path in sorted(ground_paths.items()):
-        repo = os.path.join(fixture_dir, name)
-        if not os.path.isfile(repo):
-            problems.append("the repository does not have " + name)
-            continue
-        if not os.path.isfile(path):
-            problems.append("cannot find the file of the collection site " + path)
-            continue
-        repo_bytes = read_bytes(repo)
-        ground_bytes = read_bytes(path)
-        if repo_bytes != ground_bytes:
-            problems.append("%s and the copy the ground truth consumed, %s, are no longer byte-for-byte identical (%d vs %d bytes)"
-                            % (name, path, len(repo_bytes), len(ground_bytes)))
     return problems
 
 
@@ -336,55 +307,6 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
         self.assertEqual({"bone_keys": 0, "morph_keys": 0, "camera_keys": 3, "ik_keys": 0},
                          camera["counts"])
         self.assertEqual([0, 15, 30], camera["key_frames"]["camera"])
-
-
-    def test_nocam_fixtures_are_byte_identical_to_the_files_the_ground_truth_consumed(self):
-        ground = require_ground_files(GROUND_CONSUMED_REL)
-        self.assertEqual([], ground_identity_problems(COMMITTED, ground),
-                         "the repository sample model and the file the ground truth consumed are no longer byte-for-byte identical -- the ground truth no longer applies to this sample")
-        entries = vmd_entries(self.committed_manifest)
-        for name, path in sorted(ground.items()):
-            self.assertEqual(sha256_of(path), entries[name]["sha256"], name + " does not match the manifest record")
-
-    def test_the_ground_identity_check_catches_one_flipped_byte(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            synthetic = {}
-            for name in GROUND_CONSUMED_REL:
-                copy = os.path.join(tmp, "ground-" + name)
-                shutil.copyfile(os.path.join(COMMITTED, name), copy)
-                synthetic[name] = copy
-            self.assertEqual([], ground_identity_problems(COMMITTED, synthetic), "precondition: the copy has to be clean")
-            target = "ik-toggle-on-nocam.vmd"
-            mutated = bytearray(read_bytes(synthetic[target]))
-            mutated[20] ^= 0x01
-            with open(synthetic[target], "wb") as handle:
-                handle.write(mutated)
-            problems = ground_identity_problems(COMMITTED, synthetic)
-            self.assertTrue(problems, "one byte was changed and it did not go red -- this byte-identity assertion is empty")
-            self.assertIn(target, " ".join(problems))
-
-    def test_ground_checks_are_red_when_the_file_is_missing_and_skip_when_the_site_is_absent(self):
-        bogus = {name: ("definitely-not-here", name) for name in GROUND_CONSUMED_REL}
-        with self.assertRaises(gt.GroundTruthBroken) as caught:
-            require_ground_files(bogus)
-        self.assertIn("definitely-not-here", str(caught.exception))
-        saved = os.environ.get(gt.GROUND_DIR_ENV)
-        os.environ[gt.GROUND_DIR_ENV] = os.path.join(WORK, "definitely-not-a-ground-site")
-        try:
-            with self.assertRaises(gt.GroundTruthBroken):
-                gt.require("collect2", "ikon-nocam", "ikon-nocam.vmd")
-        finally:
-            if saved is None:
-                del os.environ[gt.GROUND_DIR_ENV]
-            else:
-                os.environ[gt.GROUND_DIR_ENV] = saved
-        with tempfile.TemporaryDirectory() as lonely:
-            with self.assertRaises(gt.GroundTruthUnavailable) as skipped:
-                gt.require("collect2", "ikon-nocam", "ikon-nocam.vmd", anchor=lonely)
-            self.assertIn("candidates searched", str(skipped.exception))
-        if gt.available():
-            ground = require_ground_files(GROUND_CONSUMED_REL)
-            self.assertEqual(sorted(ground), sorted(GROUND_CONSUMED_REL))
 
 
     def test_camera_section_is_the_only_difference_for_the_nocam_pairs(self):

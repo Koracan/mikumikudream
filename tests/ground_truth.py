@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
-import argparse
+"""必需但**不可提交**的资产的定位与红契约：`.dsh/tda/miku.pmx` 与 `.dsh/lamb/lamb-long.vmd`。
+
+它们的再分发条件不允许入库，所以只能待在各机的 `.dsh/` 下；需要它们的用例走
+`require_miku()` / `require_lamb()`（缺 ⇒ **红** + 取回入口 + 全部候选，**不许** skip）。
+寻址顺序唯一的实现是 `tools/dsh_root.py`，这里只把结论翻译成红 / 不红。
+"""
 import os
 import sys
-import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(HERE)
@@ -12,148 +16,14 @@ if _TOOLS not in sys.path:
     sys.path.insert(0, _TOOLS)
 import dsh_root  # noqa: E402
 
-GROUND_DIR_ENV = "MMDM_GROUND_DIR"
 ANCESTOR_LOOKUPS = 6
 
 
-class GroundTruthUnavailable(unittest.SkipTest):
-    pass
-
-
-class GroundTruthBroken(AssertionError):
-    pass
-
-
-class GroundSite(object):
-    __slots__ = ("root", "candidates", "override", "main_why")
-
-    def __init__(self, root, candidates, override=None, main_why=None):
-        self.root = root
-        self.candidates = list(candidates)
-        self.override = override
-        self.main_why = main_why
-
-    @property
-    def found(self):
-        return self.root is not None
-
-    def describe(self):
-        head = ("ground-truth site = %s" % self.root) if self.found else "ground-truth site **not found**"
-        if self.override is not None and not self.found:
-            head = ("$%s=%s is not a directory" % (GROUND_DIR_ENV, self.override))
-        return (head + "; candidates searched (in lookup order): " + dsh_root.render(self.candidates)
-                + dsh_root.main_note(self.main_why))
-
-
-def legacy_ground_dir(anchor=REPO_ROOT):
-    return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(anchor))), "ground")
-
-
-def candidates(anchor=REPO_ROOT, main=None):
-    found = dsh_root.candidates(("ground",), anchor=anchor, lookups=ANCESTOR_LOOKUPS, main=main)
-    found.append(("the old layout dirname(dirname(anchor))/ground (depth hardcoded, kept only for compatibility)",
-                  legacy_ground_dir(anchor)))
-    return found
-
-
-def site(anchor=REPO_ROOT):
-    anchor = os.path.abspath(anchor)
-    main = dsh_root.main_checkout(anchor)
-    all_candidates = candidates(anchor, main)
-    override = os.environ.get(GROUND_DIR_ENV)
-    if override:
-        root = os.path.abspath(override)
-        return GroundSite(root if os.path.isdir(root) else None, all_candidates, override=root,
-                          main_why=main[1])
-    for _label, path in all_candidates:
-        if os.path.isdir(path):
-            return GroundSite(path, all_candidates, main_why=main[1])
-    return GroundSite(None, all_candidates, main_why=main[1])
-
-
-def require(*relparts, **kwargs):
-    anchor = kwargs.pop("anchor", REPO_ROOT)
-    env = kwargs.pop("env", None)
-    if kwargs:
-        raise TypeError("require() does not know these arguments: %s" % ", ".join(sorted(kwargs)))
-    if env:
-        declared = os.environ.get(env)
-        if declared:
-            declared = os.path.abspath(declared)
-            if not os.path.isfile(declared):
-                raise GroundTruthBroken(
-                    "$%s=%s points explicitly at a file that does not exist or is not a file (explicitly given but not there = a broken environment, "
-                    "not there is no ground truth). ground-truth site: %s" % (env, declared, site(anchor).describe()))
-            return declared
-    resolved = site(anchor)
-    relative = os.path.join(*relparts) if relparts else ""
-    if resolved.override is not None and not resolved.found:
-        raise GroundTruthBroken(
-            "$%s=%s is not a directory (explicitly given but not there = a broken environment, not no ground truth). The file wanted is ground/%s. %s"
-            % (GROUND_DIR_ENV, resolved.override, relative, resolved.describe()))
-    if not resolved.found:
-        reason = ("the ground-truth site is not on this machine (a clean clone? the capture procedure is in docs/mmd-oracle-refresh.md): "
-                  "the file wanted is ground/%s. %s" % (relative, resolved.describe()))
-        raise GroundTruthUnavailable(reason)
-    path = os.path.join(resolved.root, *relparts)
-    if not os.path.isfile(path):
-        raise GroundTruthBroken(
-            "the ground-truth site is there (%s), but the file this run needs is not: %s. %s -- a site that is there while a specific file is missing is a **broken environment**"
-            "(this used to be a silent skip, so it looked green); complete that file, or point $%s at a site elsewhere."
-            % (resolved.root, path, resolved.describe(), GROUND_DIR_ENV))
-    return path
-
-
-def expected_path(*relparts, **kwargs):
-    anchor = kwargs.pop("anchor", REPO_ROOT)
-    if kwargs:
-        raise TypeError("expected_path() does not know these arguments: %s" % ", ".join(sorted(kwargs)))
-    resolved = site(anchor)
-    root = resolved.root
-    if root is None:
-        root = resolved.override or _expected_root(anchor)
-    return os.path.join(root, *relparts)
-
-
-def _expected_root(anchor=REPO_ROOT):
-    return dsh_root.candidates(("ground",), anchor=anchor, lookups=ANCESTOR_LOOKUPS)[0][1]
-
-
 def dsh_dir(anchor=REPO_ROOT):
-    resolved = site(anchor)
-    if resolved.root:
-        return os.path.dirname(resolved.root)
-    return os.path.dirname(_expected_root(anchor))
-
-
-def available(anchor=REPO_ROOT):
-    return site(anchor).found
-
-
-def main(argv=None):
-    parser = argparse.ArgumentParser(description="prints the ground-truth site location verdict and every candidate")
-    parser.add_argument("--anchor", default=REPO_ROOT, help="which tree to start the search from (default: the repository root of this test tree)")
-    parser.add_argument("--require", action="append", default=[],
-                        help="want a file (relative to the site root, for example collect2/cam-authored.vmd); repeatable")
-    args = parser.parse_args(argv)
-    resolved = site(args.anchor)
-    print("[INFO] anchor = %s" % os.path.abspath(args.anchor))
-    print("[INFO] %s" % resolved.describe())
-    rc = 0
-    for relative in args.require:
-        try:
-            print("[OK] %s" % require(*relative.replace("\\", "/").split("/"), anchor=args.anchor))
-        except unittest.SkipTest as exc:
-            print("[SKIP] %s" % exc)
-            rc = 3
-        except AssertionError as exc:
-            print("[FAIL] %s" % exc)
-            rc = 1
-    return rc
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+    """`.dsh/` 本身（不是它下面的某一类资源）：寻址顺序的第一条自动候选所在的那棵树。"""
+    anchor = os.path.abspath(anchor)
+    main_root, _why = dsh_root.main_checkout(anchor)
+    return os.path.join(main_root or anchor, ".dsh")
 
 
 MIKU_DOWNLOAD_URL = "https://bowlroll.net/file/4576"

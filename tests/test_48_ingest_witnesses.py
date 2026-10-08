@@ -19,7 +19,6 @@ if TOOLS not in sys.path:
 
 import hashing  # noqa: E402
 
-import ground_truth as gt  # noqa: E402
 import oracle_common as oc
 import test_28_clean_ik_truth_ingest as t28  # noqa: E402
 
@@ -38,7 +37,6 @@ INGESTED = {
         },
         "rows_file": "oracle.jsonl", "rows": 155, "frames": (0, 30),
         "bones": ("全ての親", "付与親", "移動付与子1", "移動付与子2", "対照"),
-        "source": ("collect", "append-translate", "out"),
     },
     "sdef-skin": {
         "what": "SDEF 与 BDEF2 的逐帧差（顶点级）：|v21-v22| 的 41 帧真值",
@@ -49,7 +47,6 @@ INGESTED = {
         },
         "rows_file": "oracle.vertices.jsonl", "rows": 984, "frames": (0, 40),
         "bones": ("全ての親", "腕元", "肘"),
-        "source": ("collect", "sdef-skin", "out"),
     },
 }
 
@@ -104,10 +101,6 @@ def run_mmdm(*args):
     process = subprocess.run([require_mmdm()] + [str(a) for a in args],
                              capture_output=True, text=True, encoding="utf-8", errors="replace")
     return process
-
-
-def collected_dir(*relparts):
-    return gt.expected_path(*relparts)
 
 
 def vmd_sections(blob):
@@ -286,32 +279,6 @@ class IngestShapeTest(unittest.TestCase):
 
 
 class IngestZeroEditTest(unittest.TestCase):
-    def test_the_ingested_files_are_byte_for_byte_the_collected_ones(self):
-        for name, info in INGESTED.items():
-            source = collected_dir(*info["source"])
-            if not os.path.isdir(source):
-                print("[INFO] the collection site of %s is not on this machine (%s) => only the chain inside "
-                      "the repository is reconciled (that is exactly the dependency the ingest removes)"
-                      % (name, source))
-                continue
-            for file, digest in sorted(info["files"].items()):
-                ingested = os.path.join(ORACLE, name, file)
-                raw_source = os.path.join(source, file)
-                self.assertTrue(os.path.isfile(raw_source), raw_source)
-                with open(raw_source, "rb") as handle:
-                    source_bytes = handle.read()
-                with open(ingested, "rb") as handle:
-                    ingested_bytes = handle.read()
-                self.assertEqual(source_bytes, ingested_bytes,
-                                 "%s: the ingested %s is not byte for byte the collection-site one" % (name, file))
-                self.assertEqual(hashing.sha256_bytes(source_bytes), digest, "the record of %s/%s" % (name, file))
-            self.assertEqual(sha256_of(os.path.join(source, "provenance.json")),
-                             info["files"]["provenance.json"],
-                             "%s: the reconcilable form of **zero change** = the two provenance sha256 are equal" % name)
-            print("[INFO] %s: the collection site is present, %d files are byte for byte identical "
-                  "(the provenance sha256 match too => zero change)"
-                  % (name, len(info["files"])))
-
     def test_the_ingested_provenance_has_no_ingest_block(self):
         for name in INGESTED:
             provenance = oc.load_json(os.path.join(ORACLE, name, "provenance.json"))

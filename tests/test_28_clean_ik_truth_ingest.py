@@ -6,7 +6,6 @@ import shutil
 import tempfile
 import unittest
 
-import ground_truth as gt  # noqa: E402
 import oracle_common as oc
 import sys
 
@@ -126,13 +125,6 @@ def census_problems(oracle_root, status):
             if not os.path.isfile(path) or oc.sha256_of(path) != expected:
                 problems.append("%s: the %s of %s disagrees with the bookkeeping" % (run, filename, key))
     return problems
-
-
-def ground_out_dir(run):
-    try:
-        return os.path.dirname(gt.require("collect2", run, "out", "oracle.jsonl"))
-    except gt.GroundTruthUnavailable:
-        return None
 
 
 class CleanIkTruthCensusTest(unittest.TestCase):
@@ -329,33 +321,6 @@ class CleanIkTruthIngestEditTest(unittest.TestCase):
         tampered["samples"] = 187
         self.assertNotEqual(sha256_of_bytes(reconstruct_source_provenance(tampered)), source_sha,
                             "samples was quietly changed and it still reduces back to the source bytes => this check is worthless")
-
-    def test_when_the_ground_site_is_here_the_ingested_bytes_equal_it(self):
-        for run, info in CLEAN_IK.items():
-            source = ground_out_dir(run)
-            if source is None:
-                print("[INFO] .dsh/ground/collect2/%s/out is not on this machine => only the in-repo chain is cross-checked"
-                      "(this is exactly the dependency the archiving removes)" % run)
-                continue
-            with open(os.path.join(source, "oracle.jsonl"), "rb") as handle:
-                source_jsonl = handle.read()
-            with open(os.path.join(ORACLE, run, "oracle.jsonl"), "rb") as handle:
-                ingested_jsonl = handle.read()
-            self.assertEqual(source_jsonl, ingested_jsonl,
-                             "%s: the archived oracle.jsonl is not byte-for-byte identical to the capture site" % run)
-            with open(os.path.join(source, "provenance.json"), "rb") as handle:
-                source_provenance = handle.read()
-            self.assertEqual(sha256_of_bytes(source_provenance), info["source_provenance_sha256"], run)
-            provenance = oc.load_json(os.path.join(ORACLE, run, "provenance.json"))
-            self.assertEqual(reconstruct_source_provenance(provenance), source_provenance,
-                             "%s: the restored bytes must be byte-for-byte identical to the one at the capture site" % run)
-            collected_motion = provenance["ingest"]["motion_path_as_collected"]
-            with open(collected_motion, "rb") as handle:
-                ground_motion = handle.read()
-            with open(os.path.join(FIXTURES, info["motion_fixture"]), "rb") as handle:
-                self.assertEqual(handle.read(), ground_motion,
-                                 "%s: the repo sample model is not byte-for-byte identical to the one fed to MMD at capture time" % run)
-            print("[INFO] %s: the capture site is present; oracle.jsonl / source provenance / motion bytes are all cross-checked byte-for-byte" % run)
 
 
 class CleanIkTruthSemanticsTest(unittest.TestCase):

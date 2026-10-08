@@ -63,6 +63,23 @@ def write(path, data):
         handle.write(data)
 
 
+GROUND = ("ground",)
+GROUND_SAMPLE = ("ground", "sample.vmd")
+
+
+def ground_file(anchor):
+    """`.dsh/ground/sample.vmd` 的路径（解析到的那条资源根 + 文件名，与旧 require() 同形状）。"""
+    resolved = dsh_root.site(GROUND, anchor=anchor)
+    return os.path.join(resolved.root, GROUND_SAMPLE[-1]) if resolved.root else None
+
+
+def ground_message(anchor):
+    """ground 那条资源的候选表与结论，形状与 vendor / qt 那两个定位器的消息同族。"""
+    resolved = dsh_root.site(GROUND, anchor=anchor)
+    return ("%s; candidates searched (in lookup order): %s%s"
+            % (resolved.root or "not found", resolved.render(), resolved.main_note()))
+
+
 def first_automatic(cands):
     for label, path in cands:
         if not label.startswith("$"):
@@ -101,12 +118,12 @@ class WorktreeOutsideTheRepositoryTest(unittest.TestCase):
 
     def test_ground_and_miku_resolve_to_the_main_checkout(self):
         with auto_env(self.main):
-            self.assertEqual(gt.require("sample.vmd", anchor=self.wt),
+            self.assertEqual(ground_file(self.wt),
                              os.path.join(self.main, ".dsh", "ground", "sample.vmd"))
             self.assertEqual(gt.require_miku(anchor=self.wt),
                              os.path.join(self.main, ".dsh", "tda", "miku.pmx"))
-            self.assertTrue(gt.site(self.wt).found)
-            self.assertIn("main checkout", gt.site(self.wt).candidates[0][0])
+            self.assertTrue(dsh_root.site(GROUND, anchor=self.wt).found)
+            self.assertIn("main checkout", dsh_root.site(GROUND, anchor=self.wt).candidates[0][0])
 
     def test_vendor_resolves_to_the_main_checkout(self):
         with auto_env(self.main):
@@ -129,7 +146,7 @@ class WorktreeOutsideTheRepositoryTest(unittest.TestCase):
                 ("tda", gt._describe_miku_candidates(self.wt)),
                 ("vendor", vendor_refs.vendor_site(self.wt).describe()),
                 ("qt", dsh_root.render(verify_qt.qt_candidates(anchor=self.wt))),
-                ("ground", gt.site(self.wt).describe()),
+                ("ground", ground_message(self.wt)),
             ]
             by_name = dict(RESOURCES)
             for name, text in described:
@@ -162,7 +179,7 @@ class WorktreeOutsideTheRepositoryTest(unittest.TestCase):
             "MMDM_GROUND_DIR": os.path.join(explicit, "ground"),
         }
         with env(**values):
-            self.assertEqual(gt.require("sample.vmd", anchor=self.wt),
+            self.assertEqual(ground_file(self.wt),
                              os.path.join(explicit, "ground", "sample.vmd"))
             self.assertEqual(gt.require_miku(anchor=self.wt),
                              os.path.join(explicit, "tda", "miku.pmx"))
@@ -171,7 +188,7 @@ class WorktreeOutsideTheRepositoryTest(unittest.TestCase):
             self.assertEqual(verify_qt.qt_root_auto(anchor=self.wt)[0],
                              os.path.join(explicit, "qt", verify_qt.QT_VERSION,
                                           verify_qt.QT_DIR_NAME))
-            self.assertTrue(gt.site(self.wt).candidates[0][0].startswith("$"))
+            self.assertTrue(dsh_root.site(GROUND, anchor=self.wt).candidates[0][0].startswith("$"))
             self.assertTrue(vendor_refs.vendor_site(self.wt).candidates[0][0].startswith("$"))
             self.assertTrue(verify_qt.qt_candidates(anchor=self.wt)[0][0].startswith("$"))
 
@@ -202,7 +219,7 @@ class TheMainCheckoutStepIsLoadBearingTest(unittest.TestCase):
                 return_value=(None, "反证：主检出那一步被拿掉")):
             cands = dsh_root.candidates(("ground",), anchor=self.wt)
             self.assertTrue(all("main checkout" not in label for label, _path in cands), cands)
-            self.assertEqual(gt.require("sample.vmd", anchor=self.wt),
+            self.assertEqual(ground_file(self.wt),
                              os.path.join(self.wt, ".dsh", "ground", "sample.vmd"))
             self.assertEqual(gt.require_miku(anchor=self.wt),
                              os.path.join(self.wt, ".dsh", "tda", "miku.pmx"))
@@ -210,12 +227,12 @@ class TheMainCheckoutStepIsLoadBearingTest(unittest.TestCase):
                              os.path.join(self.wt, ".dsh", "vendor", "nanoem"))
             self.assertEqual(verify_qt.qt_root_auto(anchor=self.wt)[0],
                              os.path.join(self.wt, ".dsh", *QT_SUB))
-            self.assertIn("the main-checkout candidate is unavailable", gt.site(self.wt).describe())
+            self.assertIn("the main-checkout candidate is unavailable", ground_message(self.wt))
             self.assertIn("the main-checkout candidate is unavailable", vendor_refs.vendor_site(self.wt).describe())
             self.assertIn("the main-checkout candidate is unavailable",
                           dsh_root.render(verify_qt.qt_candidates(anchor=self.wt))
                           + dsh_root.main_note(dsh_root.main_checkout(self.wt)[1]))
-            self.assertNotEqual(gt.require("sample.vmd", anchor=self.wt),
+            self.assertNotEqual(ground_file(self.wt),
                                 os.path.join(self.main, ".dsh", "ground", "sample.vmd"))
 
 
