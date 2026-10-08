@@ -199,49 +199,63 @@ I18N_LANGUAGE_ENV = "MMDM_UI_LANG"
 I18N_CATALOG_REL = "i18n/catalog.tsv"
 
 
-def catalog_languages(catalog_path=None):
-    """包内那份语言目录里声明了哪几种语言 —— **按目录自己声明的形状读**。
+def catalog_rows(path=None):
+    """界面文案目录 -> {(key, lang): text}（插入顺序 = 文件里的行序）。
 
-    形状是目录第一行写着的那一句（代码只认这个，目录不让步）：
-      * 空行忽略；首字符是 # 的是注释，忽略；
-      * 数据行是**三个 TAB 分隔的字段** key<TAB>lang<TAB>text —— 第 2 个字段（0 基的 1）是语言；
-      * 值里不许有 TAB / 换行 / 双引号（目录是逐行的文本，探针读数也是逐行的）。
-
-    返回的顺序是**语言在目录里第一次出现的顺序**（目录自己把行排成 en 在 zh 前面），所以
-    「哪一种语言的 README 叫 README.txt」也是目录说了算 —— 工具里没有第二份语言名单。
+    形状的唯一一份读法（窗口那一侧 src/gui/i18n.cpp 读的是同一份形状，tests/test_82 钉的也是它）：
+    '#' 注释与空行忽略，数据行是三个 TAB 分隔的字段 key<TAB>lang<TAB>text，值里不许有 TAB / 换行 /
+    双引号（目录是逐行的文本）。
 
     两件**不许悄悄接受**的事，各自点名是哪一行、为什么：
-      * 目录不在 ⇒ 抛（点名路径与取法）：包里该有哪几种语言由目录说了算，不知道就不能只出一种；
-      * 有一行不像数据行 ⇒ 抛（点名行号、拿到几个字段、那一行）。把坏目录当成「只有一种语言」，
+      * 目录不在 ⇒ 抛（点名路径与取法）：包里该有哪几种语言、README 的每一句长什么样，都由它说了算；
+      * 有一行不像数据行 ⇒ 抛（点名行号、拿到几个字段、那一行）。把坏目录当成「少几句」，
         就是让打包器悄悄少渲染一份 —— 那正是这条判据要挡住的事。
     """
-    path = catalog_path or os.path.join(REPO_ROOT, I18N_CATALOG_REL.replace("/", os.sep))
+    path = path or os.path.join(REPO_ROOT, I18N_CATALOG_REL.replace("/", os.sep))
     if not os.path.isfile(path):
         raise ValueError(
-            "the language catalog is not there: %s -- its language column is the only source of which languages the package should have, it cannot be guessed"
-            "(without it only one language would be rendered, while the user picks by their region): it is in the repository, "
-            "git show master:%s"
-            % (path, I18N_CATALOG_REL))
+            "the language catalog is not there: %s -- it is the only source of the interface text (the window reads it at run time, "
+            "the packer renders one README per language out of it) and it cannot be guessed: it is in the repository, "
+            "git show master:%s" % (path, I18N_CATALOG_REL))
     with io.open(path, encoding="utf-8", errors="strict") as handle:
         rows = handle.read().split(chr(10))
-    order = []
-    problems = []
+    table, problems = {}, []
     for number, row in enumerate(rows, 1):
         if not row.strip() or row.startswith("#"):
             continue
         fields = row.split(chr(9))
-        if len(fields) != 3 or not fields[1].strip():
+        if len(fields) != 3:
             problems.append("line %d: got %d TAB separated fields (expected 3: key<TAB>lang<TAB>text), %r"
                             % (number, len(fields), row[:60]))
             continue
-        language = fields[1].strip()
-        if language not in order:
-            order.append(language)
+        key, language, text = fields[0].strip(), fields[1].strip(), fields[2]
+        if not language:
+            problems.append("line %d: the language field is empty (expected key<TAB>lang<TAB>text), %r"
+                            % (number, row[:60]))
+            continue
+        table[(key, language)] = text
     if problems:
         raise ValueError("the shape of the language catalog %s does not match what it declares itself: %s"
                          % (path, "; ".join(problems)))
+    return table
+
+
+def catalog_languages(catalog_path=None):
+    """包内那份语言目录里声明了哪几种语言 —— **按目录自己声明的形状读**（见 catalog_rows）。
+
+    返回的顺序是**语言在目录里第一次出现的顺序**（目录自己把行排成 en 在 zh 前面），所以
+    「哪一种语言的 README 叫 README.txt」也是目录说了算 —— 工具里没有第二份语言名单。
+
+    目录不在 / 有一行不像数据行 ⇒ 抛（catalog_rows 点名路径与行号）。不知道有哪几种语言就不能
+    只出一种：那是让打包器悄悄少渲染一份，正是这条判据要挡住的事。
+    """
+    order = []
+    for _key, language in catalog_rows(catalog_path):
+        if language not in order:
+            order.append(language)
     if not order:
-        raise ValueError("the language catalog %s holds not a single data line (it declares the shape but gives no content)" % path)
+        raise ValueError("the language catalog %s holds not a single data line (it declares the shape but gives no content)"
+                         % (catalog_path or os.path.join(REPO_ROOT, I18N_CATALOG_REL.replace("/", os.sep))))
     return tuple(order)
 
 
@@ -629,80 +643,108 @@ def work_dir_outside(*excluded):
     return None, tried
 
 
-# ============================ 包内 README 的"怎么用"那一节（票 06） ============================
+# ============================ 包内 README 的散文（票 02：按语言从目录取） ============================
 #
-# 为什么这一段是**生成**的，而且生成源是包里那个二进制自己 
-#   用户拿到包的第一件事是点菜单。文档里写的名字与菜单里印的名字**是两份**的话迟早漂 ——
-#   "菜单是死项"这件事上一轮正是从包验收底下走过去的那一个（见 .scratch/gui-wiring/spec.md）。
-#   于是：显示文本从**包内那个 exe** 的 `--window-probe` 报告里读（`[OK] window action … label=…`
-#   是 app_actions() 的唯一出口），这里只写**每个动作的一句人话**，键是**稳定名**（mmdm_action_*），
-#   不是中文。判据（tools/check_portable.py 的 check_readme_walkthrough）再把这一节与同一份报告
-#   **双向**对账：少一条、多一条、顺序不对、哪一条没人话，都红。
+# 为什么这一段是**生成**的，而且两个来源各管一半：
+#   * 「怎么用」那一节的**显示文本**从**包内那个 exe** 的 `--window-probe` 报告里读
+#     （`[OK] window action … label=…` 是 app_actions() 的唯一出口）—— 用户拿到包的第一件事是点菜单，
+#     文档里写的名字与菜单里印的名字是两份的话迟早漂（"菜单是死项"这件事上一轮正是从包验收底下走过去
+#     的那一个，见 .scratch/gui-wiring/spec.md）。判据（tools/check_portable.py 的
+#     check_readme_walkthrough）再把这一节与同一份报告**双向**对账：少一条、多一条、顺序不对、
+#     哪一条没人话，都红。
+#   * **散文本身**（每一节的标题、每一句引导语、每一条的说明）住在界面文案目录 i18n/catalog.tsv ——
+#     与窗口里印的菜单名**同一份**来源，而且**按语言取**：README.txt（en）与 README.zh.txt（zh）
+#     因此真的是两种语言。键从**稳定名**长出来（mmdm_action_*，不是中文显示文本），所以改一句措辞
+#     不用碰代码。缺一列**不回落英文**：包里一种语言一份，回落就等于两份 README 又变成同一份
+#     （由 readme_language_problems() 在打包时挡下，由 tests/test_82 在目录那一层挡下）。
 
-#: 那一节的标题（生成与判据取的是**同一个**常量）。
-README_WALKTHROUGH_HEADING = "怎么把一个模型和一段动作装上（照着做）"
-#: 每一行的形状："  - <显示文本> —— <人话>"。
+#: README 那一族 key 的前缀（窗口那一族是 action. / menu. / …；这一族只有打包器读）。
+README_KEY_PREFIX = "readme."
+#: 「怎么用」那一节的三句散文。标题按语言取，所以它是 key，不是一个常量。
+WALKTHROUGH_HEADING_KEY = "readme.walkthrough.heading"
+WALKTHROUGH_LEAD_KEY = "readme.walkthrough.lead"
+WALKTHROUGH_ORDER_KEY = "readme.walkthrough.order"
+WALKTHROUGH_NOTE_PREFIX = "readme.walkthrough.note."
+#: 每一行的形状："  - <显示文本> —— <人话>"。分隔符与行首两列相同：它们是**形状**，不是文案。
 README_WALKTHROUGH_PREFIX = "  - "
 README_WALKTHROUGH_SEPARATOR = " —— "
 
-#: 动作稳定名 -> 那一句人话（**键是稳定名**：中文显示文本会变，稳定名不会）。
-#: 双向判：清单里多一项而没有这里的一句 ⇒ 打包**红**（逼着人补文档）；这里有一句而清单里没有 ⇒ 也红。
-WALKTHROUGH_NOTES = {
-    "mmdm_action_new_project":
-        "清空会话，回到空窗口（模型 / 动作 / 撤销栈 / 选择都清掉）",
-    "mmdm_action_import_pmx_vmd":
-        "选一个 .pmx 装上模型（视口里画出来、大纲里列出骨头）；再点一次、选一个 .vmd，"
-        "动作就装进这个会话（底部时间轴上有帧可擦了）",
-    "mmdm_action_open_project":
-        "打开之前保存的工程文件：模型引用与内嵌的动作一起回来，游标落在存盘时那一帧",
-    "mmdm_action_save_project":
-        "把当前会话写成工程文件（模型按相对路径引用、动作内嵌在文件里）—— 下次接着做",
-    "mmdm_action_export_baked_vmd":
-        "把这个会话的动作烘焙成 VMD 写出来（与命令行 mmdm.exe bake 的产物逐字节相同）",
-    "mmdm_action_quit":
-        "关掉窗口",
-    "mmdm_action_undo":
-        "退掉上一次编辑（一次手势 = 一步；擦洗不进撤销栈）",
-    "mmdm_action_redo":
-        "把撤销掉的那一步再做回来",
-    "mmdm_action_keypose":
-        "先在左边大纲里点一根骨，再把这一帧看见的姿态写成键",
-    "mmdm_action_view_viewport":
-        "显示 / 隐藏视口",
-    "mmdm_action_view_timeline":
-        "显示 / 隐藏时间轴（拖它的滑块就是擦洗）",
-    "mmdm_action_view_panels":
-        "显示 / 隐藏左边的面板（大纲 + 属性）",
-    # 票 09 ：新增的一项（动作清单只增）—— 一句人话按"清单里多一项就打包红"那条规矩补上。
-    "mmdm_action_view_physics":
-        "开 / 关**这个会话的**物理预览：开 = 用 stable 那份 profile 真的推进物理（与导出、与命令行 bake 的默认同一份），"
-        "关 = 纯 FK / IK（none）。当前状态看状态栏那一行（profile= / physics=）；切一次 = 用新 profile 重建会话（撤销栈与选择清空）",
-    # 票 10 ：新增的一项（动作清单只增）—— 一句人话按「清单里多一项就打包红」那条规矩补上。
-    "mmdm_action_view_align_camera":
-        "把视口的相机对齐到**会话相机**（动作里的相机轨 / 默认相机）。用鼠标转过 / 推过视图之后"
-        "（中键拖 = 轨道旋转、Shift+中键拖 = 平移、滚轮 = 推拉），按一下它就回到会话相机"
-        "（导出用的永远是会话相机 —— 鼠标那台相机只是「看的方式」，不进工程文件）",
-    # 票 11 ：这两句人话按"点下去看得见什么"改写（原来只有"用法说明"/"版本与平台"六个字，
-    #   而当时点下去其实什么都不显示 —— 本票把"显示"那一步接上之后，说明书要跟着说清看见什么）。
-    "mmdm_action_help_usage":
-        "把**与命令行 --help 同一份**的用法显示在窗口底部的「帮助 / Help」面板里（可滚动、可选中），"
-        "状态栏那一行也接上同一段文本；无头（offscreen）下不亮面板 —— 结论只进状态栏与命令日志",
-    "mmdm_action_help_about":
-        "版本 / Qt（build+runtime）/ 平台 / **许可与源码获取路径**（包内 licenses/ 那一套：MIT 正文、"
-        "第三方声明、Qt 的 LGPLv3+GPLv3 正文、以及 LGPLv3 要求的源码获取途径）—— 同样进「帮助」面板与状态栏",
-}
+def readme_fills():
+    """README 那几句里的**具名格子**（%version / %qt / %cpython）填什么 —— 生成与判据读的是同一份。
+
+    这三个事实各自只有**一个**来源（顶层 CMakeLists / tools/verify_qt.py / tools/python_embed.py）。
+    """
+    import python_embed
+    import verify_qt
+    return {"version": project_version() or "", "qt": verify_qt.QT_VERSION,
+            "cpython": python_embed.SHIPPED_VERSION}
 
 
-def walkthrough_notes_problems(action_names):
-    """这份人话表与动作清单**双向**对账。-> [点名的行]（空 = 一致）"""
-    known = set(action_names)
+def catalog_text(key, language, path=None):
+    """目录里 (key, 语言) 那一句；**没有那一列就是 None**（调用方按"要红"处理）。
+
+    刻意不做英文回落：README 每一种语言都得有那一句，回落只会让两份 README 长得一样。
+    具名格子（%version / %qt / %cpython）在这里填上。
+    """
+    row = catalog_rows(path).get((key, language))
+    if row is None:
+        return None
+    for name, value in readme_fills().items():
+        row = row.replace("%" + name, value)
+    return row
+
+
+def readme_keys(path=None):
+    """目录里 README 那一族的 key（排序后给出）—— README 的那一份来源就是它。"""
+    return tuple(sorted({key for key, _language in catalog_rows(path)
+                         if key.startswith(README_KEY_PREFIX)}))
+
+
+def action_key_suffix(name, prefix="mmdm_action_"):
+    """稳定名 -> key 的那一段后缀（`mmdm_action_view_physics` -> `view_physics`）。"""
+    return name[len(prefix):] if name.startswith(prefix) else name
+
+
+def walkthrough_note_key(action_name):
+    """那一条的 key：从**稳定名**长出来（中文显示文本会变，稳定名不会）。"""
+    return WALKTHROUGH_NOTE_PREFIX + action_key_suffix(action_name)
+
+
+def readme_language_problems(languages=None, path=None):
+    """README 那一族**每一条 key 都要有每一种语言**的那一列。-> [点名的行]（空 = 一致）
+
+    缺一列 ⇒ 那一份 README 会回落成英文（或者印出 key 本身）—— 那是"两份 README 形同虚设"
+    这件事换了个样子回来，所以打包时是**红**，不是回落。
+    """
+    languages = tuple(languages or package_languages())
+    table = catalog_rows(path)
     lines = []
-    for name in sorted(name for name in known if name not in WALKTHROUGH_NOTES):
+    for key in readme_keys(path):
+        for language in languages:
+            if (key, language) not in table:
+                lines.append("[FAIL] %s has no %s row for %s: the %s copy of the README would fall back to English"
+                             " (one README per language, every sentence in its own language)"
+                             % (I18N_CATALOG_REL, language, key, language))
+    return lines
+
+
+def walkthrough_notes_problems(action_names, languages=None, path=None):
+    """目录里那几句人话与动作清单**双向**对账：清单里多一项而没有那一句 ⇒ 红；多一句而没有那一项 ⇒ 也红。"""
+    languages = tuple(languages or package_languages())
+    lines = []
+    asked = {walkthrough_note_key(name) for name in action_names}
+    present = {key for key in readme_keys(path) if key.startswith(WALKTHROUGH_NOTE_PREFIX)}
+    for key in sorted(asked - present):
         lines.append("[FAIL] that README section has no plain sentence for %s (the menu just gained an entry => "
-                     "tools/portable_common.py WALKTHROUGH_NOTES has to follow)" % name)
-    for name in sorted(name for name in WALKTHROUGH_NOTES if name not in known):
-        lines.append("[FAIL] WALKTHROUGH_NOTES has %s but the action listing does not (was that entry removed?)"
-                     % name)
+                     "%s has to follow)" % (key, I18N_CATALOG_REL))
+    for key in sorted(present - asked):
+        lines.append("[FAIL] %s has %s but the action listing does not (was that entry removed?)"
+                     % (I18N_CATALOG_REL, key))
+    for key in sorted(asked):
+        for language in languages:
+            if catalog_text(key, language, path) is None:
+                lines.append("[FAIL] %s has no %s row for %s: that README copy would print the key itself"
+                             % (I18N_CATALOG_REL, language, key))
     return lines
 
 
@@ -712,20 +754,20 @@ def walkthrough_bullet(label, note):
     return README_WALKTHROUGH_PREFIX + label + README_WALKTHROUGH_SEPARATOR + note
 
 
-def walkthrough_lines(actions):
+def walkthrough_lines(actions, language, path=None):
     """actions: [(稳定名, 显示文本)] -> 那一节里的每一条（标题与引导语见 walkthrough_section）。"""
-    return [walkthrough_bullet(label, WALKTHROUGH_NOTES[name]) for name, label in actions]
+    return [walkthrough_bullet(label, catalog_text(walkthrough_note_key(name), language, path))
+            for name, label in actions]
 
 
-def walkthrough_section(actions):
-    """那一节的全文（标题 + 引导语 + 每一条）。actions 的顺序就是菜单里的顺序。"""
-    body = "\n".join(walkthrough_lines(actions))
-    return ("%s\n"
-            "  下面每一行的名字就是菜单里的那一项（逐字相同）：这一节是打包时从包里这个程序"
-            "**自己**的菜单清单里生成的，不是人手抄的。\n"
-            "  顺序就是菜单里的顺序：先装上模型，再装上动作，然后擦洗 / 打键 / 存盘。\n"
-            "\n"
-            "%s\n" % (README_WALKTHROUGH_HEADING, body))
+def walkthrough_section(actions, language, path=None):
+    """那一节的全文（标题 + 引导语 + 每一条）。actions 的顺序就是菜单里的顺序，散文按这一种语言取。"""
+    body = "\n".join(walkthrough_lines(actions, language, path))
+    return "\n".join([catalog_text(WALKTHROUGH_HEADING_KEY, language, path),
+                      catalog_text(WALKTHROUGH_LEAD_KEY, language, path),
+                      catalog_text(WALKTHROUGH_ORDER_KEY, language, path),
+                      "",
+                      body])
 
 
 # ============================ 控制端口的线协议（票 15 在包验收里用） ============================
@@ -740,65 +782,69 @@ LOOPBACK_ADDRESS = "127.0.0.1"
 #: 所以版本跟着升 —— 旧版本的意思不许被悄悄改写。
 PORT_PROTOCOL = "mmdm.control/2"
 
-# ============================ 包内 README 的"控制端口"那一节 ============================
+# ============================ 包内 README 的"控制端口"那一节（票 02：也从目录取） ============================
 #
-# 同一个道理：**这一节是生成的**，生成源是包里那个二进制自己的 `--help` 
-#   端口的那三条事实（没有鉴权 / 只绑回环 / 不是安全边界）住在 C++ 那一份声明表里
-#   （src/gui/control_port.cpp 的 control_port_notices()），帮助把每一条渲染成
-#   "    <id>: <text>"。这里把 **id** 从那份帮助里读回来，只写**每个 id 的一句人话**（中文），
-#   于是「文档说的那几条」与「程序自己报的那几条」是**同一个集合**，多一条少一条都红。
+# 同一个道理：**这一节是生成的**，而它的来源是**目录** —— 不再是二进制 --help 里那一段 notices：
+#   端口的那三条事实（没有鉴权 / 只绑回环 / 不是安全边界）住在 i18n/catalog.tsv 的
+#   readme.control_port.note.<id> 那几条 key 里。于是「README 说的那几条」与「目录声明的那几条」
+#   是**同一个集合**，多一条少一条都红：tests/test_82 把这一族 key 与端口那份契约（tests/test_92
+#   的 NOTICE_IDS）双向对死，tests/test_93 在**包**上判 README 有没有那几条。
+#   为什么不再从 --help 读：控制端口**不是 .exe 的调用面**（没人拿 argv 去调它），它的协议 / notice
+#   文字印在 --help 里是印给错的人看的；读它的人看的是包里这份 README。
 
-#: 那一节的标题（生成与判据取的是**同一个**常量）。
-CONTROL_PORT_HEADING = "控制端口（GUI 一启动就开着）"
-#: 帮助里那一段的形状："    <id>: <text>"（四格缩进）。
-CONTROL_PORT_HELP_PREFIX = "    "
-CONTROL_PORT_HELP_HEADING = "notices:"
-#: README 里每一行的形状："  - <id> —— <人话>"。
+#: README 里每一行的形状："  - <id> —— <人话>"。行首与分隔符两列相同：它们是**形状**，不是文案。
 CONTROL_PORT_PREFIX = "  - "
 CONTROL_PORT_SEPARATOR = " —— "
+CONTROL_PORT_HEADING_KEY = "readme.control_port.heading"
+CONTROL_PORT_NOTE_PREFIX = "readme.control_port.note."
 
-#: notice id -> 那一句人话（键是**稳定 id**，与 C++ 那一份声明表逐字相同）。
-CONTROL_PORT_NOTES = {
-    "no-authentication":
-        "这个端口**没有鉴权**：没有口令、没有令牌、没有任何登录 —— 本机任何一个进程都能连上来"
-        "驱动这个会话",
-    "loopback-only":
-        "它**只绑 127.0.0.1**：别的机器连不上（端口号在状态栏、启动那一行 stdout、"
-        "以及数据目录 config\\control-port.json 里都能看到）",
-    "not-a-security-boundary":
-        "它**不是安全边界**：它不挡任何东西，只是让同一个会话在本机可以被脚本驱动 —— "
-        "别拿它当隔离层",
-}
+#: --help 里那一段 notices 的形状（"    <id>: <text>"，四格缩进）：那些 id 仍然从包内那个二进制
+#: **自己报的** --help 里读（判据侧的唯一出口见 tools/check_portable.py 的 control_port_notice_ids）。
+CONTROL_PORT_HELP_PREFIX = "    "
+CONTROL_PORT_HELP_HEADING = "notices:"
 
 
-def control_port_notes_problems(ids):
-    """双向：二进制报的那些 id 里有没有一句人话（没有 ⇒ 打包红，逼着人补文档）。"""
-    lines = []
-    for name in ids:
-        if not str(CONTROL_PORT_NOTES.get(name, "")).strip():
-            lines.append("[FAIL] the control-port section of the README has no plain sentence for %s (that binary reports this entry itself => "
-                         "the reader should see it)" % name)
-    return lines
+def control_port_note_key(notice_id):
+    """那一条 notice 的 key（id 是**稳定名**：它与端口那份契约逐字相同）。"""
+    return CONTROL_PORT_NOTE_PREFIX + notice_id
 
 
-def control_port_lines(ids):
+def control_port_note_ids(path=None):
+    """README 要写的那几条 notice 的 id —— **目录里那一族 key 自己声明**。
+
+    不再有手抄的 id 名单，也不再有第二份文案：那三条事实的 id 与两种语言的那一句都住在目录里。
+    顺序就是 key 的排序（目录的行按 (key, 语言) 排死），所以生成的字节是确定的。
+    """
+    return tuple(key[len(CONTROL_PORT_NOTE_PREFIX):] for key in readme_keys(path)
+                 if key.startswith(CONTROL_PORT_NOTE_PREFIX))
+
+
+def control_port_lines(ids, language, path=None):
     """[(id, 人话)] -> 那一节里的每一条（id 与人话之间用同一个分隔符，判据按它解析）。"""
-    return [CONTROL_PORT_PREFIX + name + CONTROL_PORT_SEPARATOR + CONTROL_PORT_NOTES[name]
+    return [CONTROL_PORT_PREFIX + name + CONTROL_PORT_SEPARATOR +
+            catalog_text(control_port_note_key(name), language, path)
             for name in ids]
 
 
-def control_port_section(ids):
+def control_port_section(ids, language, path=None):
+    """那一节的全文（标题 + 每一条）：那一句人话按**这一种语言**从目录取。
+
+    前后的空行由 README 那个渲染器摆（这一节只是"几行"）。没有那几条就是空串。
+    """
     if not ids:
         return ""
-    body = "\n".join(control_port_lines(ids))
-    return "\n%s\n%s\n" % (CONTROL_PORT_HEADING, body)
+    return "\n".join([catalog_text(CONTROL_PORT_HEADING_KEY, language, path)] +
+                      control_port_lines(ids, language, path))
 
 
-def readme_control_port_ids(text):
-    """包内 README 那一节 -> [id]（那一节不存在 ⇒ None）。"""
+def readme_control_port_ids(text, heading):
+    """包内 README 那一节 -> [id]（那一节不存在 ⇒ None）。
+
+    标题是按语言从目录取的那一句（同一种语言的那一份 README 里印的就是它），所以由调用方交进来。
+    """
     found = None
     for line in text.splitlines():
-        if line.strip() == CONTROL_PORT_HEADING:
+        if heading and line.strip() == heading:
             found = []
             continue
         if found is None:
@@ -815,16 +861,17 @@ def readme_control_port_ids(text):
     return found
 
 
-def readme_walkthrough(text):
+def readme_walkthrough(text, heading):
     """把 README 里那一节解析成 [(显示文本, 人话)]；没有那一节 ⇒ None。
 
     形状的唯一一份定义在这里：生成（walkthrough_lines）与判据（check_portable 的
     check_readme_walkthrough）都走它 —— 两处各写一份的话，"文档漏了一条"永远判不出来。
+    那一节的标题也是按语言从目录取的（同一个 catalog_text()），所以由调用方交进来。
     """
     lines = text.splitlines()
     start = None
     for index, line in enumerate(lines):
-        if line.strip() == README_WALKTHROUGH_HEADING:
+        if heading and line.strip() == heading:
             start = index
             break
     if start is None:

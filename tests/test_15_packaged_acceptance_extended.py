@@ -247,16 +247,19 @@ class ThePackagedCatalogDrivesTheWindowTest(unittest.TestCase):
                 rc, lines = check_portable.check_catalog_rendering(self.stage, language=language)
                 self.assertEqual(rc, 0, "\n".join(lines))
 
-    def test_the_readme_language_scope_is_exactly_the_menu_section(self):
-        """票 12 那条二选一的**结论**：(b) —— 只有菜单那一节按语言；散文与其余各节逐字节相同。
+    def test_the_readme_prose_of_each_language_is_that_language(self):
+        """票 02 把票 15 那条二选一从 (b) 改成了 (a)：**整份** README 按语言（散文也翻了）。
 
-        判据把那个范围变成可判的事实：不同**只**许落在菜单那一节里。哪天有人把散文也按语言翻了，
-        这条红并点名那些行 —— 那时要连同文档一起改成 (a)，而不是让判据假装判了整份。
+        换的是锚，判的还是同一件事：每一种语言的那一份，读起来就是那一种语言 —— 目录里每一条 readme.*
+        在**这一种语言**下的句子都要在这一份里出现，而**另一列**的那一句不许出现（两份 README 长得一样
+        正是这条要挡住的病，现在是机器读数）。菜单那一节仍然与**那个二进制自己**报的菜单逐字对账
+        （check_readme_walkthrough 一个字都没松）。
         """
         rc, lines = check_portable.check_readme_language_scope(self.stage)
         self.assertEqual(rc, 0, "\n".join(lines))
         blob = "\n".join(lines)
-        self.assertIn("the prose", blob, "the criterion has to **name** that the prose is still Chinese (conclusion (b)):\n%s" % blob)
+        self.assertIn("the prose", blob,
+                      "the criterion has to **name** that it judged the prose of every language (conclusion (a)):\n%s" % blob)
 
 
 class TheControlPortIsUsableInTheCleanRoomTest(unittest.TestCase):

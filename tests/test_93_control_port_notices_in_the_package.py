@@ -37,10 +37,15 @@ class ThePackagedReadmeCarriesTheNoticesTest(unittest.TestCase):
         _zip_path, cls.stage, _blob = support.package_once(cls)
 
     def readme_ids(self, language=None):
+        #   那一节的**标题**按语言从包内那份目录取（票 02 起它是一句按语言的话），所以定位它要读目录。
         languages = common.package_languages()
-        name = common.readme_name(language, languages) if language else common.README_NAME
+        language = language or languages[0]
+        name = common.readme_name(language, languages)
         with open(os.path.join(self.stage, name), encoding="utf-8") as handle:
-            return common.readme_control_port_ids(handle.read())
+            text = handle.read()
+        catalog = os.path.join(self.stage, common.I18N_CATALOG_REL.replace("/", os.sep))
+        heading = common.catalog_text(common.CONTROL_PORT_HEADING_KEY, language, catalog)
+        return common.readme_control_port_ids(text, heading)
 
     def test_every_language_readme_carries_exactly_the_declared_notices(self):
         languages = common.package_languages()
