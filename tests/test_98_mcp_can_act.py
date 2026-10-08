@@ -53,6 +53,8 @@ from test_92_control_port import Port             # noqa: E402 —— 既有那�
 
 import tmp_root
 
+import api_doc   # noqa: E402 —— 包内那份文档的渲染器（与打包那一趟同一份实现）
+
 TMP = tmp_root.tmp_dir("t98-mcp-can-act")
 PACKAGE = os.path.join(TMP, "package")
 CLI = os.path.join(ROOT, "build", "mmdm.exe")
@@ -156,11 +158,14 @@ def fixed_answer(exit_code=0, op="run_script"):
 
 
 def relay_once(target, request):
-    """把一串字节原样送到 target，把它吐回来的**全部**字节收完（一次调用 = 一条连接）。"""
+    """把一串字节原样送到 target，把它吐回来的**全部**字节收完（一次调用 = 一条连接）。
+
+    形状与仓里那套客户端一致：转发的那串字节已经带着结尾那个 NUL（假端口收到什么就转发什么），
+    **不半关**（ADR-0034），而端口**回完即关**，所以读到 EOF 就是答案收完了。
+    """
     sock = socket.create_connection(target, timeout=180)
     try:
         sock.sendall(request)
-        sock.shutdown(socket.SHUT_WR)
         chunks = []
         while True:
             chunk = sock.recv(65536)
@@ -226,8 +231,11 @@ class StubPort(object):
     def _one(self, conn):
         try:
             conn.settimeout(180)
+            #   读到那条请求结尾的 NUL 为止：一次请求的结束靠那个字节，不靠对端把写的那一半关掉
+            #   （ADR-0034）。读到 EOF 的假端口在客户端不再半关之后，会把每一条判据都挂到它自己的
+            #   读超时上。
             request = b""
-            while True:
+            while NUL not in request:
                 chunk = conn.recv(65536)
                 if not chunk:
                     break
@@ -950,6 +958,138 @@ class TheUndoStackMovesTest(unittest.TestCase):
             with self.subTest(field=field):
                 self.assertEqual(now[field], before[field],
                                  "after one undo the %s of the session is not the one it had before" % field)
+
+
+# ============================ 八、文档里那段示例：原样喂给 py，跑给文档自己看 ============================
+
+
+def rendered_api_doc():
+    """包内那份 Python API 文档的文本：同一个出口（`--api-json`）+ 同一份渲染器（打包那一趟用的）。"""
+    proc = subprocess.run([CLI, "--api-json"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          cwd=ROOT, timeout=300)
+    if proc.returncode != 0:
+        raise AssertionError("--api-json answered rc=%s: %s"
+                             % (proc.returncode, fold(as_text(proc.stderr))))
+    return api_doc.api_doc_text(json.loads(proc.stdout.decode("utf-8")))
+
+
+class TheDocumentedExampleReallyRunsTest(unittest.TestCase):
+    """文档里那段示例**原样**（不改一个字、不拼不接）喂给 `py` 能跑通，而且真的跑在这个会话上。
+
+    为什么：那段脚本是 agent 看到的第一份东西，所以它不许只是"看起来对" —— 判据把它从**文档本身**
+    读出来（`## The module` 那一节下第一个围栏块），逐字喂给包装程序，跑给文档自己看。散文
+    （"每个脚本以 import mmdm 开头"）与示例（那两行里就有 import mmdm）**分开判**：说了与照做了
+    是两件事。这一族复用那台离屏窗口，不新起窗口。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.doc = rendered_api_doc()
+        cls.example = api_doc.api_doc_module_example(cls.doc)
+        cls.data = data_dir("doc-example", _OFFSCREEN.port)
+        #   这一族判的是"那段示例真的跑在这个会话上"，所以先把会话开起来（new_project + open_model，
+        #   与别的类同一套做法）—— 本类按字母序排在最前，不能假定窗口里已经有会话。
+        for argv in (["session", "new_project"], ["session", "open_model", MODEL],
+                     ["session", "open_motion", MOTION]):
+            proc = run_mcp(argv, cls.data)
+            if proc.returncode != 0:
+                raise AssertionError("%s did not run (rc=%s): %s"
+                                     % (argv, proc.returncode, fold(as_text(proc.stdout))))
+
+    def example_lines(self):
+        """文档里那段示例的每一行（原样、行序原样）。拿不到就是这一族没得判。"""
+        self.assertIsNotNone(self.example,
+                             "the document has no fenced example under %r"
+                             % api_doc.API_DOC_ENTRIES_HEADING)
+        self.assertTrue(self.example, "the example block under %r is empty"
+                        % api_doc.API_DOC_ENTRIES_HEADING)
+        return list(self.example)
+
+    def module_group(self):
+        group = api_doc._group_lines(self.doc, api_doc.API_DOC_ENTRIES_HEADING)
+        self.assertIsNotNone(group, "the rendered document has no %r section"
+                             % api_doc.API_DOC_ENTRIES_HEADING)
+        return list(group)
+
+    def module_prose(self):
+        """那一节里**散文**那几行（示例那个围栏块与表格行都不算）。"""
+        fenced = [api_doc.API_DOC_CODE_FENCE_LANG, api_doc.API_DOC_CODE_FENCE] + self.example_lines()
+        prose = [line for line in self.module_group()
+                 if line.strip() and not line.startswith("|") and line not in fenced]
+        return " ".join(prose)
+
+    def session_call(self, *argv):
+        return mcp_call(self, ["session"] + list(argv), self.data)
+
+    def test_the_example_is_a_fenced_block_under_the_module_heading(self):
+        #   正控：那一节在、围栏块在、而且读出来就是**两行脚本**（下面那条判据喂进去的就是这几行）。
+        lines = self.example_lines()
+        self.assertEqual(len(lines), 2,
+                         "the documented example is not the two-line script it says it is: %r" % (lines,))
+        self.assertTrue(lines[0].startswith("import "),
+                        "the first line of that example does not import anything: %r" % (lines[0],))
+
+    def test_the_prose_says_every_script_starts_with_import_mmdm(self):
+        #   散文那一句：说了"每个脚本以 import mmdm 开头"这层意思（判的是意思，不判措辞逐字）。
+        prose = self.module_prose()
+        self.assertIn("import mmdm", prose,
+                      "the prose of %r does not mention the import line: %s"
+                      % (api_doc.API_DOC_ENTRIES_HEADING, fold(prose)))
+        self.assertIn("starts", prose.lower(),
+                      "the prose mentions the import line but does not say a script starts with it: %s"
+                      % fold(prose))
+
+    def test_the_example_itself_imports_mmdm(self):
+        #   与上一条**分开判**：散文说了、示例也照做，才是两件事都成立。
+        lines = self.example_lines()
+        self.assertIn("import mmdm", lines,
+                      "the documented example does not start with the import line it is told to use: %r"
+                      % (lines,))
+
+    def test_that_very_example_runs_on_the_live_session(self):
+        #   「原样」是字面意思：喂进去的就是那两行（末尾补一个换行 —— 那是脚本文件的常规收尾）。
+        code = chr(10).join(self.example_lines()) + chr(10)
+        before = state_of(self.session_call("state")).get("frame")
+        #   把会话停在一个**不是刚才那个**的帧上：于是"示例打印的那个数"与"这个会话此刻的读数"对得上
+        #   才有分辨力（印一个常数也过得了的判据不叫判据）。判完还回原处。
+        distinctive = 7 if before != 7 else 9
+        self.session_call("set_frame", str(distinctive))
+        try:
+            proc = run_mcp(["py", code], self.data)
+            blob = "%s / %s" % (fold(as_text(proc.stdout)), fold(as_text(proc.stderr)))
+            self.assertEqual(proc.returncode, 0,
+                             "the documented example did not run under py (rc=%s): %s"
+                             % (proc.returncode, blob))
+            response = parse_json(proc.stdout)
+            self.assertEqual(response["exit_code"], 0,
+                             "the documented example is not a judged-yes run: %s" % blob)
+            self.assertFalse(response["refused"],
+                             "the documented example was refused: %s" % blob)
+            self.assertEqual(str(response.get("traceback") or "").strip(), "",
+                             "the documented example came back with a traceback: %s" % blob)
+            state = state_of(response)
+            self.assertEqual(state.get("has_session"), True,
+                             "the documented example did not run in a session: %s" % fold(str(state)))
+            self.assertEqual(state.get("frame"), distinctive,
+                             "the documented example did not read this session's live state: %s" % blob)
+            self.assertIn(str(distinctive), as_text(response.get("text")),
+                          "the frame the example printed is not the frame the session was on (%r): %r"
+                          % (distinctive, response.get("text")))
+        finally:
+            self.session_call("set_frame", str(before))
+
+    def test_the_py_usage_line_says_the_same_thing(self):
+        #   「不新开第二份说明」：那一句就住在包装程序自己那份用法里（与文档那一句同一个意思）。
+        proc = run_mcp([], self.data)
+        usage = as_text(proc.stdout)
+        self.assertEqual(proc.returncode, 0,
+                         "the usage line is not the judged-yes exit (rc=%s): %s"
+                         % (proc.returncode, fold(as_text(proc.stderr))))
+        self.assertIn("import mmdm", usage,
+                      "the wrapper's own usage does not mention the import line: %s" % fold(usage))
+        self.assertIn("starts with", usage,
+                      "the wrapper's usage mentions the import line but not that a script starts with it: %s"
+                      % fold(usage))
 
 
 if __name__ == "__main__":

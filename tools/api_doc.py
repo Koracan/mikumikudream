@@ -57,12 +57,33 @@ API_DOC_SESSION_PARAM_RULE = "|---|---|---|"
 API_DOC_NO_PARAMETERS = "(no parameters)"
 #: 开放取值（不是闭集）那一格写什么：判据按**这一个词**把它读回"没有闭集"。
 API_DOC_OPEN_VALUES = "(any value)"
+#: 围栏块那两行定界符（渲染与判据读的是同一对常量：判据按"这一节下第一个围栏块"把示例读出来）。
+#: 开头那行带语言标记（`python`），结尾那行只有三个反引号。
+API_DOC_CODE_FENCE = "```"
+API_DOC_CODE_FENCE_LANG = API_DOC_CODE_FENCE + "python"
+#: `## The module` 那一节里那几句 + 一段**原样可跑**的示例（判据把它逐字喂给包装程序的 `py`）。
+#: 那段示例住在一个围栏块里，所以它既要说得对、也要**真的跑得通**：散文说「每个脚本以 import mmdm
+#: 开头」不算数，判据把下面那两行喂进去跑一遍才算。示例用的是票 02 之后的返回类型（会话命令返回
+#: 解析好的对象，直接下标）。
+API_DOC_MODULE_EXAMPLE_LEAD = (
+    "Every script starts with import mmdm: the module is embedded in that binary, so there is",
+    "nothing to install. The two-line script below is the shortest one that really runs:",
+    "",
+    API_DOC_CODE_FENCE_LANG,
+    "import mmdm",
+    chr(112) + "rint(mmdm.session.state()[" + chr(34) + "frame" + chr(34) + "])",
+    API_DOC_CODE_FENCE,
+)
+
 #: 那一族第一个 `### ` 之前那几句（写死的文本，与渲染同一个文件）：「每个参数都必填、都收值」
 #: 在这一族里**只说这一次**，逐条那一节只说它自己（与算子那一族同一条规矩）。
 API_DOC_SESSION_LEAD = (
     "Every session command below takes its parameters as positional arguments: every parameter it",
     "lists is required and takes a value. Each section's table says what that parameter means and",
     "the closed set of values it accepts, or %s when it accepts any value." % API_DOC_OPEN_VALUES,
+    "Every one of them returns the session state as data: the parsed object itself, so index it",
+    "directly (state()['frame']). log() is the one exception - it returns the list of strings this",
+    "session has logged.",
 )
 
 
@@ -130,6 +151,8 @@ def api_doc_lines(payload):
     out.append("mmdm.exe -b --python script.py. Both entries take the operator name as the only")
     out.append("positional argument, the parameters as keyword arguments, and both return the")
     out.append("result dict with the operator name, ok and log.")
+    out.append("")
+    out += list(API_DOC_MODULE_EXAMPLE_LEAD)
     out.append("")
     out += _table(API_DOC_MODULE_HEADER, API_DOC_MODULE_RULE,
                  [(entry.get("name", ""),
@@ -304,6 +327,29 @@ def _group_lines(text, heading):
             break
         out.append(line)
     return out
+
+
+def api_doc_module_example(text):
+    """`## The module` 那一节里**第一个**围栏块的内容（行序原样，围栏那两行不算）；没有 -> None。
+
+    那条判据把这里读出来的每一行**原样**喂给包装程序的 `py`（不拼、不接、不改一个字），
+    所以文档里那段示例就是被判据跑过的那段：这一份只负责读，跑得通跑不通由那一次真跑说了算。
+    """
+    block = _group_lines(text, API_DOC_ENTRIES_HEADING)
+    if block is None:
+        return None
+    out = []
+    inside = False
+    for line in block:
+        stripped = line.strip()
+        if not inside:
+            if stripped.startswith(API_DOC_CODE_FENCE):
+                inside = True
+            continue
+        if stripped == API_DOC_CODE_FENCE:
+            return out
+        out.append(line)
+    return None
 
 
 def api_doc_session_sections(text):

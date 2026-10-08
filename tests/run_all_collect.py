@@ -181,6 +181,10 @@ FULL_TIER_ONLY = {
     "test_62_viewport_timeline_binding": "the window path of the viewport/timeline binding: same, one window cold start per case",
     "test_65_physics_in_the_window": "physics in a real window: one case has to drive a string of ops before it can judge anything, one of the most expensive window paths",
     "test_66_viewport_navigation": "the window path of viewport navigation: same, one window cold start per case",
+    # ---- 真窗口 + 一条 >120 s 的活（那条约 4 分钟）--------------------------------------
+    "test_101_the_queued_request_gets_its_answer": "a real window with a live request that really runs 220 s while a second request queues behind it: it has"
+        " to be judged by the port's own queue.waited_ms being greater than 120000, and that whole scenario takes about four minutes --"
+        " the 120.0 s at which the environment tears down a half-closed idle connection has to fall inside it (ADR-0034)",
     # ---- 需要打包产物的那几条（它要读包里的东西，所以它一在快档，整跑就得先打一次包）--------
     "test_93_control_port_notices_in_the_package": "the control-port section of the README inside the package against that binary's own"
         " --help: the evidence is the **packaged artifact**; in the fast tier it would make the whole run package first and build the portable binary first, every single time, "
@@ -415,7 +419,7 @@ WINDOW_COLD_START_BUDGETS = {
     "test_88_viewport_entries": (28, "the entry points of the viewport family: one window per family reads a string of ops"),
     "test_89_session_source_group": (52, "the session source parameter group: byte-identical commands share one window; the probes with real fixtures get one each"),
     "test_90_help_matches_the_binary": (187, "every long name that starts a line in the help has to **really run the binary once**; per-name verdicts cannot be shared (that per-name-ness is exactly what is being judged)"),
-    "test_91_console_and_executor": (32, "the console and the executor: one window per family reads a string of ops; the console output is fed one line at a time. 32 = 29 + 3 and the 3 are the launches that cannot share a window with anything else: the interpreter captures what the script prints (one window drives the whole string of ops: print, echo, crash, no-stdout, restore) and the script entry prints into its own text (the entry is a process of its own: two launches, one that prints and one that prints then crashes)"),
+    "test_91_console_and_executor": (34, "the console and the executor: one window per family reads a string of ops; the console output is fed one line at a time. 34 = 29 + 3 + 2 and the 3 are the launches that cannot share a window with anything else: the interpreter captures what the script prints (one window drives the whole string of ops: print, echo, crash, no-stdout, restore) and the script entry prints into its own text (the entry is a process of its own: two launches, one that prints and one that prints then crashes); the two that remain are ticket 02's injected runs (each sets $MMDM_SESSION_STATE_JSON to one broken text, and the injection is read from the environment once per launch, so the two texts cannot share a window - and no existing launch can carry either of them)"),
     "test_60_file_actions": (31, "the file-action family: import / export / save-load project; byte-identical commands share one window"),
     "test_61_outliner_and_properties": (22, "outliner and properties: one window per family drives a string of ops and reads them op by op"),
     "test_62_viewport_timeline_binding": (27, "the viewport/timeline binding: one window per family drives a string of ops"),
@@ -429,6 +433,9 @@ WINDOW_COLD_START_BUDGETS = {
     "test_97_mcp_skeleton": (1, "the mcp wrapper: one window process for the whole module (the real-port group shares it); every other case judges the two shims, the named refusals and the byte-for-byte pass-through without any window"),
     "test_98_mcp_can_act": (3, "the mcp verbs that can act: one offscreen window serves the operator / session / script / undo / refusal families, one real-display window proves the screenshot verb really writes that window as a PNG, and one headless script-entry run prints the refusal sentence the wrapper has to pass through"),
     "test_99_mcp_kill": (1, "the wrapper's kill verb: one window process for the whole module - the run-away script that wedges its thread, the kill that is answered anyway, and the status readings before and after all happen on that one window; every other case judges the wire shape and the byte-for-byte pass-through with no window at all"),
+    "test_101_the_queued_request_gets_its_answer": (1, "the wrapper as an external tool: one offscreen window serves the whole scenario -- the one long request that"
+        " occupies the window's thread and the one request that queues behind it are two calls on that one window, and the port's own reading of how long"
+        " the queue waited (queue.waited_ms) comes from that same window"),
 }#: 「窗口冷启」= 一次窗口二进制的进程启动。数它的钩子按**可执行文件名**认（不依赖 PATH /
 #: 环境变量），所以这条判据在任何机器上数的是同一件事。
 WINDOW_BINARY_NAME = "mmdm_gui.exe"

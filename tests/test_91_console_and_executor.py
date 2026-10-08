@@ -15,6 +15,9 @@
   命令行打印的那一行**逐字相同**（两个前端给的是同一段文本）。
 * 执行器**只有一份**：调用点都经它，会话绑定**只有一个入口**；反证是把它换成「只跑无头算子」的
   旧路径时这几条必须红。
+* **会话命令返回数据**（票 02）：state() 与其余会话命令返回**解析好的对象**（下标、键访问直接可用），
+  log() 是唯一的例外（字符串列表）；喂给解析的那串文本不是一份 JSON 对象时是**具名拒绝**
+  （ContextRefusedError、exit_code 2），这条路由 $MMDM_SESSION_STATE_JSON 这个注入从**一次真跑**里造出来。
 
 每个 launcher 都**前置 Qt 的 bin 目录**（environment.qt_bin）：判据不许依赖跑它那台机器的 PATH。
 """
@@ -663,25 +666,49 @@ class TheConsoleDrivesTheSessionInFrontOfTheUserTest(unittest.TestCase):
         #   「改完窗口状态读数跟着变」的另一半：控制台里**读**到的会话状态与窗口那一行 [STEP]
         #   的 state 逐格相同（同一个函数出的读数，不是两份）。裸表达式的值回到面板上，所以
         #   读数是那一句回显，不是散文。
+        #
+        #   票 02：会话命令返回的是**数据**（解析好的对象），所以这里直接下标访问 —— 返回值里不再
+        #   有那串 JSON 的文本（改回文本的话，这几条 op 会在下标那一行炸："string indices must be
+        #   integers"）。同一段代码顺手把另外两件事也判了：改东西的那条命令**自己那条**返回值也是
+        #   数据、而且是改完之后的状态；log() 仍然是字符串列表。
         code = chr(34) + "frame" + chr(34)
         bone = chr(34) + "selected_bone" + chr(34)
-        reader = "json.loads(mmdm.session.state())"
-        proc = opened(CONSOLE_VERB + "import mmdm, json",
+        reader = "mmdm.session.state()"
+        log_kind = ("type(mmdm.session.log()).__name__ + ' ' + "
+                    "str(all(isinstance(line, str) for line in mmdm.session.log()))")
+        proc = opened(CONSOLE_VERB + "import mmdm",
                             CONSOLE_VERB + "mmdm.session.set_frame(5)",
                             CONSOLE_VERB + "mmdm.session.select_bone(2)",
                             CONSOLE_VERB + reader + "[" + code + "]",
-                            CONSOLE_VERB + reader + "[" + bone + "]")
+                            CONSOLE_VERB + reader + "[" + bone + "]",
+                            CONSOLE_VERB + log_kind,
+                            CONSOLE_VERB + "mmdm.session.set_frame(9)[" + code + "]")
         rows = [r for r in step_rows(proc) if r["op"].startswith(CONSOLE_VERB)]
-        self.assertEqual(len(rows), 5, "all five console: ops need readings: %d" % len(rows))
-        window_state = rows[-1]["state_fields"]
-        echoed_frame = rows[-2]["message"]
-        echoed_bone = rows[-1]["message"]
-        self.assertIn(window_state.get("frame"), echoed_frame,
+        self.assertEqual(len(rows), 7, "all seven console: ops need readings: %d" % len(rows))
+        for row in rows:
+            self.assertEqual(row["ok"], "1",
+                             "the console did not run this one: a session command that hands back"
+                             " the text of its data breaks at the subscript itself: %s"
+                             % fold(row["message"]))
+        frame_row = rows[3]
+        bone_row = rows[4]
+        self.assertIn(frame_row["state_fields"].get("frame"), frame_row["message"],
                       "the frame read in the console (%s) differs from the frame on the window [STEP] line: %s"
-                      % (window_state.get("frame"), fold(echoed_frame)))
-        self.assertIn(window_state.get("selected_bone"), echoed_bone,
-                      "the bone selected in the console (%s) differs from selected_bone on the window [STEP] line: %s"
-                      % (window_state.get("selected_bone"), fold(echoed_bone)))
+                      % (frame_row["state_fields"].get("frame"), fold(frame_row["message"])))
+        self.assertIn(bone_row["state_fields"].get("selected_bone"), bone_row["message"],
+                      "the bone selected in the console (%s) differs from selected_bone on the window [STEP]"
+                      " line: %s" % (bone_row["state_fields"].get("selected_bone"), fold(bone_row["message"])))
+        #   log() 是那条规则唯一的例外：它返回字符串列表（不是那串 JSON 的文本，也不是一条字符串）。
+        self.assertIn("list True", rows[5]["message"],
+                      "log() is not a list of strings on the console path: %s" % fold(rows[5]["message"]))
+        #   改东西的那条命令**自己那条**返回值：也是对象，而且是改完之后的状态。
+        panel = console_lines(proc)[rows[-1]["index"]]["text"]
+        self.assertIn("9", [piece.strip() for piece in panel.split(" | ")],
+                      "the value the mutating command returned is not on the console screen: %s"
+                      % fold(panel))
+        self.assertEqual(rows[-1]["state_fields"].get("frame"), "9",
+                         "the frame the command returned is not the state the window reads after it: %s"
+                         % fold(rows[-1]["message"]))
 
 
 class TheMissingWindowIsRefusedByNameTest(unittest.TestCase):
@@ -762,8 +789,10 @@ class TheMissingWindowIsRefusedByNameTest(unittest.TestCase):
 class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
     # 脚本入口以会话来源那份参数组开一个会话，脚本里能对它做窗口能做的事。
 
-    DRIVE = ["import json", "import mmdm", "", "def state():",
-             "    return json.loads(mmdm.session.state())", "",
+    #   票 02：会话命令返回**数据**（解析好的对象），所以 state() 这份小包装直接返回它 ——
+    #   下面每一处 ["..."] 都是下标访问，返回值里没有那串 JSON 的文本。
+    DRIVE = ["import mmdm", "", "def state():",
+             "    return mmdm.session.state()", "",
              "print(\"READ\", state()[\"frame\"], state()[\"bones\"], "
                "      state()[\"has_session\"])",
              "mmdm.session.set_frame(7)", "print(\"SCRUB\", state()[\"frame\"])",
@@ -771,7 +800,12 @@ class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
              "mmdm.session.keypose(None, 3)",
              "print(\"KEYPOSE\", state()[\"undo_depth\"], state()[\"frame\"])",
              "mmdm.session.undo()",
-             "print(\"UNDO\", state()[\"undo_depth\"], state()[\"undo_cursor\"])", ""]
+             "print(\"UNDO\", state()[\"undo_depth\"], state()[\"undo_cursor\"])",
+             #   改东西的那条命令**自己那条**返回值也是数据；值取 3 是因为这个脚本最后停在 frame 3，
+             #   这一行不许把这个脚本的最终读数改掉（同一个类里另一条判据比的就是 frame=3）。
+             "print(\"DATA\", type(state()).__name__, mmdm.session.set_frame(3)[\"frame\"])",
+             "print(\"LOG\", type(mmdm.session.log()).__name__, "
+               "      all(isinstance(line, str) for line in mmdm.session.log()))", ""]
 
     @classmethod
     def setUpClass(cls):
@@ -786,6 +820,15 @@ class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
         for line in ("READ 0 4 True", "SCRUB 7", "SELECT 1", "KEYPOSE 1 3", "UNDO 1 0"):
             self.assertIn(line, self.proc.stdout,
                           "the script-entry side is missing %r: %s" % (line, text_of(self.proc)))
+
+    def test_a_session_command_hands_data_back_and_log_hands_strings(self):
+        #   规则只有一条：会话命令返回**数据**（解析好的对象，直接下标、键访问）；log() 是唯一的
+        #   例外 —— 它返回字符串列表。两条都在**同一个脚本**的打印里判（不新增一次窗口）。
+        self.assertIn("DATA dict 3", self.proc.stdout,
+                      "a session command did not hand data back (or the mutating command's own return"
+                      " is not the state after it ran): %s" % text_of(self.proc))
+        self.assertIn("LOG list True", self.proc.stdout,
+                      "log() is not a list of strings: %s" % text_of(self.proc))
 
     def test_the_session_source_group_really_had_an_effect(self):
         #   「以会话来源那份参数组开一个会话」：模型与动作真的开出来了（骨数与帧范围是真的）。
@@ -1048,6 +1091,92 @@ class TheCounterProofTest(unittest.TestCase):
         self.assertTrue(problems,
                         "after swapping %s for the old headless-operators-only path that criterion is still green => it spins on nothing: %s"
                         % (name, problems))
+
+
+class TheUnreadableStateTextIsRefusedByNameTest(unittest.TestCase):
+    """喂给解析的那串文本**不是一份 JSON 对象** ⇒ **具名拒绝**（ContextRefusedError、exit_code 2），
+    而且什么都没做 —— 判在一次真跑上，靠 $MMDM_SESSION_STATE_JSON 这个注入（可控，不靠真信号）。
+
+    为什么要这一条：那串字节是**同一个可执行文件自己拼的**，拼坏了是 bug，不许退回一段文本给调用方
+    （退回文本会让调用方在下标那一行才炸："string indices must be integers"，而那时离原因很远）。
+    正控是同一个命令在**不设注入**的那些类里是绿的（同一个夹具窗口上的控制台读数判据）—— 于是这一条
+    判的是注入那一步，不是"这条命令本来就答不出来"。
+
+    "不是一份对象"有两种拼坏法，各判一档（两种各需**自己那一次运行**：注入是启动时从环境里读的）：
+
+    * 解析器**读不开**（一份截断的对象）；
+    * 解析器读得开、但**那不是对象**（一份数组）—— 句子说的是 is not one JSON object，所以这一档
+      不许因为"loads 没抛"就放过去。
+    """
+
+    #: 两次注入各一条真跑：文本 + 那一跑的行读数。
+    INJECTED = ("{" + chr(34) + "frame" + chr(34) + ": 0,", "[1,2]")
+    #: 把那条拒绝**当场接住**再印出来：类型名 + 它自己的 exit_code（"未捕获 = 进程按这个码退出"
+    #: 那份契约里的同一个数）。它只印一行里，所以这条 op 的文本里没有换行。
+    CAUGHT = ("exec(" + chr(34) + "try:" + chr(92) + "n    mmdm.session.state()"
+              + chr(92) + "nexcept mmdm.ContextRefusedError as exc:" + chr(92)
+              + "n    print('REFUSED', exc.exit_code, type(exc).__name__)" + chr(92)
+              + "n    print('WHY', str(exc))" + chr(34) + ")")
+
+    @classmethod
+    def setUpClass(cls):
+        cls.runs = []
+        for injected in cls.INJECTED:
+            proc = run_gui("window_probe", "--profile", "none",
+                           "--op", "open-model:" + MODEL, "--op", "open-motion:" + MOTION,
+                           "--op", CONSOLE_VERB + "import mmdm",
+                           "--op", CONSOLE_VERB + "mmdm.session.state()",
+                           "--op", CONSOLE_VERB + cls.CAUGHT,
+                           env={"MMDM_SESSION_STATE_JSON": injected})
+            cls.runs.append({"injected": injected, "proc": proc,
+                             "rows": [row for row in step_rows(proc)
+                                      if row["op"].startswith(CONSOLE_VERB)]})
+
+    def refused_row(self, run):
+        self.assertEqual(len(run["rows"]), 3,
+                         "the probe has no readings for the three console: ops (injected %r): %s"
+                         % (run["injected"], fold(run["proc"].stdout[-3000:])))
+        return run["rows"][1]
+
+    def test_that_state_read_is_refused_by_name(self):
+        for run in self.runs:
+            with self.subTest(injected=run["injected"]):
+                row = self.refused_row(run)
+                self.assertEqual(row["ok"], "0",
+                                 "the injected state text was accepted anyway: %s" % fold(row["message"]))
+                self.assertEqual(row["status"], "refused",
+                                 "reading a state text that is not one JSON object is not a refusal"
+                                 " (injected %r): %s" % (run["injected"], fold(row["message"])))
+                self.assertIn("session.state:", row["message"],
+                              "the refusal does not name the session command: %s" % fold(row["message"]))
+                self.assertIn("is not one JSON object", row["message"],
+                              "the refusal does not say what is wrong with that text: %s" % fold(row["message"]))
+
+    def test_the_refusal_did_nothing(self):
+        for run in self.runs:
+            with self.subTest(injected=run["injected"]):
+                row = self.refused_row(run)
+                #   拒绝 = 什么都没做：命令日志只多了那**一行账**（那不是一次会话命令），会话没被动过。
+                self.assertEqual(row["log_delta"], "1",
+                                 "the refusal touched the command log: %s" % fold(row["message"]))
+                wanted = (("frame", "0"), ("undo_depth", "0"), ("undo_cursor", "0"),
+                          ("selected_bone", "-1"), ("bones", "4"))
+                for field, value in wanted:
+                    self.assertEqual(row["state_fields"].get(field), value,
+                                     "the refusal changed the session's %s (a refusal = nothing was done)" % field)
+
+    def test_that_refusal_is_exit_code_two_and_a_named_type(self):
+        #   同一个数那条契约用的：未捕获的拒绝让进程按 exit_code 出去（= 2，与命令行那一族同一个数）。
+        for run in self.runs:
+            with self.subTest(injected=run["injected"]):
+                row = run["rows"][2]
+                self.assertEqual(row["ok"], "1",
+                                 "the catching op itself did not run: %s" % fold(row["message"]))
+                self.assertIn("REFUSED 2 ContextRefusedError", row["message"],
+                              "the refusal is not exit_code 2 of the named type: %s" % fold(row["message"]))
+                self.assertIn("WHY session.state: the text it produced is not one JSON object",
+                              row["message"],
+                              "catching that refusal gives a different sentence: %s" % fold(row["message"]))
 
 
 if __name__ == "__main__":

@@ -30,7 +30,8 @@
                             发一条 run_script，里面调 mmdm.session.<名字>(值 …)：名字与参数个数按
                             声明表校验，值按字面量递进去（于是反斜杠就是反斜杠，不是转义）
     mmdm-mcp py <代码> | - | -- [--script <文件>]
-                            发一条 run_script（内联代码，或一个文件）—— 与 session 那条**同一条**请求
+                            发一条 run_script（内联代码，或一个文件）—— 与 session 那条**同一条**请求；
+                            每个脚本以 import mmdm 开头（模块嵌在那个 exe 里，不用装）
     mmdm-mcp shot <路径>    发一条 run_script，调 mmdm.session.screenshot(路径)：一条会话命令，不新增协议
     mmdm-mcp kill           发一条 {"op":"kill"}：杀掉窗口线程上正在跑的那一条活（恐慌出口）—— 窗口线程
                             被卡住时它是唯一还答得出来的那条控制类请求，不带参数
@@ -125,7 +126,9 @@ def usage_text():
         "                             run one session command of the live session (mmdm.session.<name>);\n"
         "                             the name and how many values it takes are read from the declaration\n"
         "  mmdm-mcp py <code>|-|-- | --script <file>\n"
-        "                             run Python on the live session: inline code, code on stdin, or a file\n"
+        "                             run Python on the live session: inline code, code on stdin, or a file.\n"
+        "                             Every script starts with import mmdm: the module is embedded in\n"
+        "                             the mmdm.exe in this package, so there is nothing to install\n"
         "  mmdm-mcp shot <path>       write the whole window as a PNG (one session command: screenshot)\n"
         "  mmdm-mcp kill              kill the request the window is stuck on and clear the queue waiting\n"
         "                             behind it; the port answers this one even while the window's thread\n"
@@ -233,19 +236,37 @@ def json_request(document):
 def exchange(address, port, payload, path, notes=()):
     """发一条请求，收回**全部**字节。**不设人为读超时**：真正的出口是 `kill`，不是超时。
 
-    形状与既有那个裸 socket 客户端（tests/test_92_control_port.py 的 Port.ask_raw）逐条相同：
-    连上、发 payload + NUL、半关写、读到 EOF。
+    形状：连上、发 payload + NUL、**不半关**、读到 EOF。请求的结束靠**那个 NUL 字节**，不靠
+    `shutdown(SHUT_WR)`：半关之后的空闲连接会被这台机器/这套环境在 **120.0 s** 拆掉，于是任何一条
+    要等两分钟以上的请求都会丢答案（而端口照跑到底、把答案写进一条没人读的连接）。
+
+    这条**客户端形状**只有一个住处：包内那份控制端口文档的客户端形状那一节（`docs/CONTROL-PORT.md`，
+    打包时渲染自 tools/control_port_prose.md，见它 "One conversation" / "Writing a request" 两节），
+    以及 ADR-0034 "请求以 NUL 结尾就够：客户端不半关"（那条实测与三条替代方案的裁决都住在那两份里）。
+    这一份只照那个形状发请求，不在这里另写一份全文。
     """
     try:
         sock = socket.create_connection((address, int(port)))
     except OSError as exc:
-        return None, refuse("nothing is listening at %s:%s (%s)" % (address, port, exc), tried=[path],
-                            notes=notes)
+        #   票 06（包装程序这一半）：连不上有两种成因，这一句**两种都说**，不把"没人开着窗口"与
+        #   "端口这一刻收不下"吞成同一句 —— 判据按这两个标记判（no live window / cannot take this
+        #   connection），并且仍然报出地址:端口、端口文件那条路（tried）与那个 pid（notes）。
+        #   一次调用只连一次：**没有重试**（重试会把"窗口不在了"拖成一段沉默，而沉默不是判定）。
+        #   票 06（包装程序这一半）：连不上有两种成因，这一句**两种都说**，不把"没人开着窗口"与
+        #   "端口这一刻收不下"吞成同一句 —— 判据按这两个标记判（no live window / cannot take this
+        #   connection），并且仍然报出地址:端口、端口文件那条路（tried）与那个 pid（notes）。
+        #   一次调用只连一次：**没有重试**（重试会把"窗口不在了"拖成一段沉默，而沉默不是判定）。
+        return None, refuse("the control port at %s:%s did not take this connection (%s): either no live"
+                            " window is publishing it (that file may be left over from a window that is"
+                            " gone), or the port cannot take this connection right now (its listen"
+                            " queue is full, or it refused this connection)"
+                            % (address, port, exc), tried=[path], notes=notes)
     try:
         # 没有上限 一次调用等到答案为止；kill 才是出口（参照物那个 600s 默认值我们不抄）。
         sock.settimeout(None)
         sock.sendall(payload + b"\x00")
-        sock.shutdown(socket.SHUT_WR)
+        #   **不半关**：请求的结束靠上面那个 NUL 字节（ADR-0034）。半关之后这条连接处在"半关 +
+        #   空闲"状态，环境会在 120.0 s 把它拆掉，于是等两分钟以上的答案就丢在传输里了。
         chunks = []
         while True:
             chunk = sock.recv(READ_CHUNK)
