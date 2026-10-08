@@ -31,8 +31,8 @@
   什么都没在跑 1 / 被拒 2；被杀的那一段脚本带着 traceback 结束，窗口随后**又响应**。
 * **没有执行预算**：没人在场时活**不会**被自动打断（同一条窗口里，一段 1.5 秒的纯 Python 循环跑
   到底）。
-* 它**固有的**边界写在帮助文本里（包内 README 渲染的是同一段）：打断落在纯 Python 字节码处，阻塞在
-  C 调用里（例如一段长时间的睡眠）杀不掉。
+* 它**固有的**边界如实记着（ADR-0031 与执行器那一份声明）：打断落在纯 Python 字节码处，阻塞在
+  C 调用里（例如一段长时间的睡眠）杀不掉。帮助不再印它 —— 控制端口不是 .exe 的调用面（票 02）。
 * **重入洞按构造消失**：一条端口请求触发导出（它把事件循环泵起来）时另一条连接在场，两条响应各自
   完整、各属各的请求。
 * 请求大小上限 / 客户端超时 / 发送超时三条限额**存在且可判**（超限请求被点名拒绝）。
@@ -42,7 +42,8 @@
   会被系统换成 RST，已经写出去的那句拒绝会被冲掉）；那句话自己还要说清这条限额管的是"把整条请求
   **送达**"，不是"答案最多跑多久"。
 * 偏好开关：写成 off 之后端口不再接受连接（连不上是**看得见**的失败，不是静默）。
-* 帮助与包内 README 都写明：无鉴权、只绑回环、**不是安全边界**（判的是那几条 notice 的**集合**）。
+* 包内 README 写明：无鉴权、只绑回环、**不是安全边界**（那三条由 tests/test_93 在包上判、由
+  tests/test_82 把目录与下面的 NOTICE_IDS 对死；帮助不再印它们）。
 * 端口**只消费票 10 那一个执行器**（控制台 / 脚本入口 / 端口共用它），会话绑定只有一个入口。
 
 每个 launcher 都**前置 Qt 的 bin 目录**（environment.qt_bin）：判据不许依赖跑它那台机器的 PATH。
@@ -121,7 +122,8 @@ LIMIT_FIELDS = ("max_request_bytes", "client_timeout_ms", "send_timeout_ms")
 #: 客户端超时那条拒绝必须说清的**两半**（票 10）：这条限额管的是"把整条请求**送达**"，不是"答案最多
 #: 跑多久"。这里判的是这两层意思在不在那句里（措辞本身不判，换一个说法照样可以绿）。
 DELIVERY_NEEDLES = ("delivering the request", "not about how long")
-#: 帮助与 README 都要说的那几条（id 是稳定名，措辞不判）。
+#: 端口那三条事实的 id（稳定名，措辞不判）：README 那一节就是按这几个 id 渲染的。
+#: 它们留在这里是**端口那份契约**（tests/test_93 拿它与包里 README 对账、tests/test_82 拿它与目录对死）。
 NOTICE_IDS = ("no-authentication", "loopback-only", "not-a-security-boundary")
 
 #: 端口那一处调用「唯一的执行器」的那一行（与控制台、脚本入口共用同一份实现）。
@@ -288,25 +290,6 @@ def port_line_fields(line):
         key, _, value = piece.partition("=")
         out[key] = value
     return out
-
-
-def notice_ids_in_help(text):
-    """帮助里 notices 那一段的 id（那一段不在 ⇒ []）。"""
-    ids = []
-    inside = False
-    for line in text.splitlines():
-        if line.strip() == "notices:":
-            inside = True
-            continue
-        if not inside:
-            continue
-        if not line.startswith("    "):
-            break
-        name, separator, body = line.strip().partition(": ")
-        if not separator or not body.strip():
-            break
-        ids.append(name)
-    return ids
 
 
 class Port(object):
@@ -1026,7 +1009,7 @@ class ThePortsInvokeEditLandsOnTheOneUndoStackTest(unittest.TestCase):
 # ============================ 窗口跟着控制端口走（票 07） ============================
 
 #: 票 07 那条**按需**的只读 op：它答的是「这个窗口此刻显示的是不是会话此刻那份」。
-#: 声明表在 src/gui/control_port.cpp 的 control_port_widget_fields()（帮助渲染的就是它）。
+#: 声明表在 src/gui/control_port.cpp 的 control_port_widget_fields()。
 WIDGET_OP = "widgets"
 #: 它答案里那一块活控件读数，以及那一块里的两半。
 WIDGET_FIELDS = ("handovers", "viewport", "timeline")
@@ -2723,70 +2706,6 @@ class TheLargeResponseArrivesWholeTest(unittest.TestCase):
         except (ValueError, UnicodeDecodeError):
             problems.append("after halving it is no longer one whole JSON")
         self.assertTrue(problems, "a truncated response was judged as passing => it spins on nothing")
-
-
-# ============================ 帮助与 README ============================
-
-
-class TheHelpCarriesTheNoticesTest(unittest.TestCase):
-    # 帮助里写明：无鉴权、只绑回环、不是安全边界（判的是那几条 notice 的**集合**）。
-
-    @classmethod
-    def setUpClass(cls):
-        environment = gui_environment()
-        #   前置 Qt 的 bin 目录（environment.qt_bin）：判据会不会过不许取决于跑它那台机器的 PATH。
-        environ = dict(os.environ)
-        environ["PATH"] = environment.qt_bin + os.pathsep + environ.get("PATH", "")
-        environ["QT_QPA_PLATFORM"] = "offscreen"
-        cls.help = subprocess.run([environment.exe, "--help"], capture_output=True, text=True,
-                                  encoding="utf-8", errors="replace", cwd=ROOT, timeout=300,
-                                  env=environ)
-        cls.ids = notice_ids_in_help(cls.help.stdout)
-
-    def test_the_help_run_itself_is_green(self):
-        self.assertEqual(self.help.returncode, 0, self.help.stdout + self.help.stderr)
-
-    def test_every_declared_notice_is_in_the_help_and_no_other_one_is(self):
-        self.assertTrue(self.ids, "the help has no notices section (%d entries read): %s"
-                        % (len(self.ids), fold(self.help.stdout)))
-        problems = set_problems(NOTICE_IDS, self.ids, "the notices in the help")
-        self.assertEqual(problems, [], "%s" % problems)
-
-    def test_the_help_says_the_port_is_on_by_default_and_how_to_turn_it_off(self):
-        for needle in ("--port", "--no-port", PREFERENCE_FILE, PUBLISHED_FILE,
-                       "max_request_bytes=", "client_timeout_ms=", "send_timeout_ms="):
-            with self.subTest(needle=needle):
-                self.assertIn(needle, self.help.stdout,
-                              "the help has no %r (how would a user know how to use it): %s"
-                              % (needle, fold(self.help.stdout)))
-
-    def test_the_help_writes_down_the_control_class_and_the_boundary_of_kill(self):
-        # 帮助里那一段是**声明表渲染出来的**（包内 README 渲染的是同一段），所以"这一类请求在哪答、
-        # kill 的退出码是什么、它的边界在哪"这三件事判在这里：只判那几句在不在用到的词，不判措辞。
-        for needle in ("control-class", "kill", "kill's exit codes", "pure-Python", "execution budget",
-                       "session readings"):
-            with self.subTest(needle=needle):
-                self.assertIn(needle, self.help.stdout,
-                              "the help does not write down %r (a caller cannot know what this family "
-                              "promises): %s" % (needle, fold(self.help.stdout)))
-
-    def test_the_help_writes_down_the_on_demand_widget_readings_op(self):
-        #   票 07 那一条按需的只读 op 的声明是**渲染**出来的（op 名与那一块里的每一格都在帮助里），
-        #   所以帮助与协议不可能漂成两份；这里判的是它真的印在那儿。
-        needles = ["read-only", WIDGET_OP] + list(WIDGET_FIELDS) + list(WIDGET_VIEWPORT_FIELDS) + \
-                  list(WIDGET_TIMELINE_FIELDS)
-        for needle in needles:
-            with self.subTest(needle=needle):
-                self.assertIn(needle, self.help.stdout,
-                              "the help does not write down %r (a caller cannot know what this op answers): %s"
-                              % (needle, fold(self.help.stdout)))
-
-    def test_dropping_one_notice_from_the_help_is_red_and_names_it(self):
-        victim = NOTICE_IDS[0]
-        trimmed = [name for name in self.ids if name != victim]
-        problems = set_problems(NOTICE_IDS, trimmed, "the notices in the help (after dropping %r)" % victim)
-        self.assertTrue(problems, "after dropping one the two-way verdict is still green => it spins on nothing")
-        self.assertIn(victim, " ".join(problems))
 
 
 # ============================ 一个执行器 ============================

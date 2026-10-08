@@ -99,8 +99,10 @@ const std::vector<ControlPortField>& control_port_control_absent_fields();
 //   多久，以及清掉了几条排队的。它是自证的字据（端口自己的账），不是会话读数。
 const std::vector<ControlPortField>& control_port_control_block_fields();
 
-//   帮助与 README 都要说的那三句（无鉴权 / 只绑回环 / 不是安全边界）。写在这里**一次**，
-//   帮助与包内 README 各渲染它一次，判据比对的是**集合**（哪几个 id 在不在），不是措辞。
+//   端口那三条事实的 id（无鉴权 / 只绑回环 / 不是安全边界）：这是端口**自己**的声明。
+//   它们不再由 --help 渲染（控制端口不是 .exe 的调用面）：读那三句话的人看的是包里那份 README，
+//   而那几句（两种语言各一句）住在 i18n/catalog.tsv 的 readme.control_port.note.<id> 里，
+//   判据比的是**集合**（哪几个 id 在不在），不是措辞（tests/test_82 / test_93）。
 struct ControlPortNotice {
     const char* id;
     const char* text;
@@ -119,7 +121,6 @@ int control_port_poll_interval_ms();
 
 std::string control_port_limits_json();   // 那三条，JSON 形态（端口文件与 status 响应都写它）
 std::string control_port_limits_text();   // 那三条，key=value 形态（stdout 那一行）
-std::string control_port_help_section();  // mmdm_gui --help 里的「control port」那一段
 
 // ---- 命令行上的那一个偏好开关（全局 flag，不是入口参数） ----
 //
