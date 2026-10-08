@@ -22,6 +22,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 import api_doc       # noqa: E402 —— 包内那份 Python API 文档的渲染与判据（唯一一份形状）
+import control_port_doc  # noqa: E402 —— 包内那份控制端口文档的渲染与判据（与那两份同一形状）
 import dsh_root  # noqa: E402 —— 仓库根（.dsh/ 寻址的唯一实现也认这个）
 import skill_doc     # noqa: E402 —— 包内那份 SKILL 的渲染与判据（与那份文档**同一趟**产出）
 
@@ -313,6 +314,14 @@ PACKAGE_TEXT_FILES = (
     dict(path=skill_doc.SKILL_DOC_PATH, origin="generated:" + skill_doc.GENERATED_SKILL_DOC,
          component="docs",
          why="the document an agent reads first, next to the Python API document: the name and the description a harness directory shows, an introduction, and the pointers into ./PYTHON-API.md as line ranges (one line per section of it, no table of its own). Both are rendered in the same packaging pass from the same machine-readable exit of the packaged binary, so the pointers cannot drift from the document beside them."),
+) + (
+    # 票 04：第三份包内文档 —— 与上面两份**同一趟、同一个出口**（mmdm --api-json 的 control_port 那一块
+    #   ＋并排的散文源 tools/control_port_prose.md）。它排在那两份之后：渲染它只需要 payload，而
+    #   payload 是这一趟第一次读出口时就缓存下来的（place_text_files 不会为它再跑一次 --api-json）。
+    dict(path=control_port_doc.CONTROL_PORT_DOC_PATH,
+         origin="generated:" + control_port_doc.GENERATED_CONTROL_PORT_DOC,
+         component="docs",
+         why="the control port's own document, in the same directory as the Python API document and the skill: the wire that lets any script on this machine drive the session in front of the user -- how to find the port number, the shape of one conversation, how to write a request, one section per request, what a response looks like, queueing and busy, control-class requests and kill, the exit codes, what a wrong request gets, and the three facts (no authentication, loopback only, not a security boundary). Without it a client author can only read the implementation. It is rendered from the same machine-readable exit in the same packaging pass as the two documents beside it."),
 ) + tuple(
     # 票 10 agent 那一面（包装程序 + 两个 shim）随包走：用户只把这一层放进 PATH。按字节搬 ——
     #   这两份 shim 的字节就是"跑得起来"本身（bash 那一份在 CRLF 下第一个换行就断）。
