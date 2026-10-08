@@ -71,12 +71,11 @@ MikuMikuDance v9.32 里**照解 IK**，而 `ikoff-nocam.vmd`（只去掉那 3 �
 
 顺带钉住的一条（同样决定「真值是否还适用」）：`ik-toggle-on-nocam.vmd` / `ik-toggle-off-nocam.vmd`
 **不在**冻结名单里（生成器能逐字节重现它们），但它们的字节**就是那两次采集真正消费的输入** ——
-与 `.dsh/ground/collect2/ikon-nocam/ikon-nocam.vmd` / `ikoff-nocam/ikoff-nocam.vmd` **逐字节相同**
-（= manifest 里这两条各自的 `sha256`）。真值「腿动 / 腿不动」对仓库样机适用，靠的就是这条字节同一性；
-生成器一旦改了 IK 段的形状，这条同一性就会断（那时真值不再适用）⇒
-`tests/test_fixture_channel_discipline.py` 里有一条断言直接拿这两份真值文件与仓库样机逐字节比。
-票 28 补一句：这两份真值**已入库** `assets/oracle/ikon-nocam/` 与 `assets/oracle/ikoff-nocam/`
-⇒ 仓库内就有副本，上面这条字节同一性在换机器（没有 `.dsh/ground/collect2/`）时也核对得了。
+与采集当时记下的 `motion.sha256` **逐字节相同**（= manifest 里这两条各自的 `sha256`）。
+真值「腿动 / 腿不动」对仓库样机适用，靠的就是这条字节同一性；生成器一旦改了 IK 段的形状，
+这条同一性就会断（那时真值不再适用）⇒ 判它的是 `tests/test_28_clean_ik_truth_ingest.py` 的
+`CleanIkTruthPinTest`：读已入库的 `assets/oracle/<run>/provenance.json` 里采集当时记下的
+`motion.sha256`，与仓库里那份样机逐字节比 —— 正控绿，翻一位必红（反证就在同一个类里）。
 
 另外记一笔：`camera-only.vmd` **不是**历史负例 —— 它是票 25 在票 24 修好写侧**之前**生成的（生成
 时机早于写侧修复），从未被 MMD 消费过（`assets/oracle/**` 与 `.dsh/ground/**` 都搜不到它），也没有

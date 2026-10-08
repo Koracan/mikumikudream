@@ -50,10 +50,11 @@ namespace gui {
 
 class MainWindow;
 
-// ---- 声明表（唯一的一份）：帮助渲染、协议拒绝与判据读的都是它 ----
+// ---- 声明表（唯一的一份）：协议拒绝与判据读的都是它 ----
 //
 //   请求里出现**不在这张表里**的字段一律**点名拒绝**（本仓既有不变量：拼错的名字不许被静默忽略）。
-//   表与帮助里的那一段是同一份渲染，所以「帮助写了什么」与「协议收什么」不可能漂成两份。
+//   这张表是请求词汇**唯一**的一份声明：协议拒绝按它点名、判据按它比对响应里少了哪几格，
+//   所以「表里写了什么」与「协议收什么」不可能漂成两份。
 
 struct ControlPortField {
     const char* name;
@@ -61,8 +62,6 @@ struct ControlPortField {
     const char* meaning;
 };
 
-const std::vector<ControlPortField>& control_port_request_fields();
-const std::vector<ControlPortField>& control_port_response_fields();
 //   那条**按需**的只读 op（op=widgets）多出来的那一块：活控件读数（视口自己那份场景、
 //   时间轴面板自己那一份，以及"那一处收尾被跑过几次"）。只有问它的那条请求的答案里有它 ——
 //   别的答案里一格都不带（见 control_port_widget_fields()）。
@@ -99,16 +98,9 @@ const std::vector<ControlPortField>& control_port_control_absent_fields();
 //   多久，以及清掉了几条排队的。它是自证的字据（端口自己的账），不是会话读数。
 const std::vector<ControlPortField>& control_port_control_block_fields();
 
-//   端口那三条事实的 id（无鉴权 / 只绑回环 / 不是安全边界）：这是端口**自己**的声明。
-//   它们不再由 --help 渲染（控制端口不是 .exe 的调用面）：读那三句话的人看的是包里那份 README，
-//   而那几句（两种语言各一句）住在 i18n/catalog.tsv 的 readme.control_port.note.<id> 里，
-//   判据比的是**集合**（哪几个 id 在不在），不是措辞（tests/test_82 / test_93）。
-struct ControlPortNotice {
-    const char* id;
-    const char* text;
-};
-const std::vector<ControlPortNotice>& control_port_notices();
-
+//   端口那三条事实（无鉴权 / 只绑回环 / 不是安全边界）不是 .exe 的调用面：它们的**文字**住在
+//   i18n/catalog.tsv 的 readme.control_port.note.<id> 里（两种语言各一句），读的人是包里那份 README
+//   的读者；判据比的是**集合**（哪几个 id 在不在），不是措辞（tests/test_82 / test_93）。
 const char* control_port_protocol();
 const char* control_port_preference_file_name();   // 相对便携数据根（偏好开关那份）
 const char* control_port_published_file_name();    // 相对便携数据根（报出端口号那份）
