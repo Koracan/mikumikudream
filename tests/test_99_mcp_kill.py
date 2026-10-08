@@ -477,6 +477,18 @@ class TheKillEndsTheWedgedWindowTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.port = Port(label="mcp-t99")
+        try:
+            cls.scenario()
+        except BaseException:
+            #   setUpClass 抛出去之后 tearDownClass **不会被调用**（unittest 的约定），而这台窗口会
+            #   一直留着：它锁住 build/mmdm_gui.exe，下一次链接直接 LNK1104（实测）。所以这里先把它
+            #   收掉，再把那个异常原样抛出去。（tests/test_15 那条长场景是同一形状。）
+            cls.port.close()
+            raise
+
+    @classmethod
+    def scenario(cls):
+        """类文档里那段剧情：那台窗口起来之后按顺序跑一遍（setUpClass 只是包着它做回收）。"""
         if cls.port.port is None:
             raise AssertionError("the window did not report a control port: %s"
                                  % fold("\n".join(cls.port.lines)))
