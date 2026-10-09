@@ -474,6 +474,11 @@ WINDOW_COLD_START_BUDGETS = {
         " two selects) so the frame, the world's own sha256s and the bytes to upload can be compared op by op. Two launches is the minimum: the phase"
         " ledger is only readable through the port, and the world's frame and its readings are only printed by the probe. The command line bake that judges"
         " the delivery path is a plain process, not a window"),
+    "test_108_the_packaged_texts_say_what_an_ordinary_answer_carries": (1, "the three texts inside the package say what an ordinary"
+        " answer carries: ONE offscreen window serves the whole module -- the example the document itself shows is fed, verbatim, to"
+        " the wrapper's py verb on that one session, and the criterion compares what it printed with the cells that same session"
+        " really answers with when they are named. The three texts themselves are rendered from --api-json, and that is a plain"
+        " process, not a window; so is every rendering criterion in this module"),
 }#: 「窗口冷启」= 一次窗口二进制的进程启动。数它的钩子按**可执行文件名**认（不依赖 PATH /
 #: 环境变量），所以这条判据在任何机器上数的是同一件事。
 WINDOW_BINARY_NAME = "mmdm_gui.exe"

@@ -75,8 +75,12 @@ API_DOC_MODULE_EXAMPLE_LEAD = (
     API_DOC_CODE_FENCE,
 )
 
-#: 那一族第一个 `### ` 之前那几句（写死的文本，与渲染同一个文件）：「每个参数都必填、都收值」
+#: 那一族第一个 `### ` 之前那几段（写死的文本，与渲染同一个文件）：「每个参数都必填、都收值」
 #: 在这一族里**只说这一次**，逐条那一节只说它自己（与算子那一族同一条规矩）。
+#:
+#: 导语后面还挂着那两段（常规答案里有什么 / 两种预览的分工）与一段**原样可跑**的示例：这两件事是
+#: 整族共有的，塞进逐条命令那一节就不是"一条命令是什么"了；示例也只能住在这里 —— `### ` 一出现，
+#: 读法（api_doc_session_sections）就会把后面那几行当成一条命令的几行。
 API_DOC_SESSION_LEAD = (
     "Every session command below takes its parameters as positional arguments: every parameter it",
     "lists is required and takes a value. Each section's table says what that parameter means and",
@@ -84,6 +88,40 @@ API_DOC_SESSION_LEAD = (
     "Every one of them returns the session state as data: the parsed object itself, so index it",
     "directly (state()['frame']). log() is the one exception - it returns the list of strings this",
     "session has logged.",
+    "",
+    "An ordinary answer carries that state and nothing else that costs something: the digest of the",
+    "session's edit data, the bytes of the product this session's motion would write back and their",
+    "sha, the fingerprint of the batch the viewport would upload, the readings the window's panels",
+    "hold, and how long each phase of the work has taken so far are absent from it. They appear only",
+    "in the answer that names them, and a cell a request did not name is absent too - not an empty",
+    "value and not the copy of an earlier answer - so do not guess when a cell will be there: name it.",
+    "mmdm.session.evidence() produces the edit-data digest and the product's byte count and sha;",
+    "mmdm.session.appearance() produces the upload fingerprint, the frame it is for, and its vertex",
+    "and index counts; the readings the panels hold and the phase accumulations are the control port's",
+    "own on-demand blocks (the widgets request and the phases request).",
+    "",
+    "Which of a session's two previews a reading comes from is the mode the session is in, and the two",
+    "are not interchangeable. The real-time preview is the one you look at: the world continues from",
+    "the state it has and no scrub resets it, so it is what the person editing sees, and a reading",
+    "taken there is not reproducible. The export preview is the one delivery and criteria read: the",
+    "world runs from the start frame to the frame you ask for, so the same reading comes back bit for",
+    "bit. The shortest path to a reproducible reading is therefore to switch the session to the export",
+    "preview first and then ask for it: --preview names the mode when the session is opened (export or",
+    "real-time, and export is the one a session runs unless it is asked for the other), and the mode is",
+    "how the session is looked at - it is not part of the edit data and does not travel in a project",
+    "file.",
+    "",
+    "The script below prints the cells an ordinary answer carries, and then the cells that naming",
+    "those two reads adds to them - exactly the difference the two paragraphs above are about:",
+    "",
+    API_DOC_CODE_FENCE_LANG,
+    "import mmdm",
+    "",
+    "ordinary = set(mmdm.session.state())",
+    "print(sorted(ordinary))",
+    "print(sorted(set(mmdm.session.evidence()) - ordinary))",
+    "print(sorted(set(mmdm.session.appearance()) - ordinary))",
+    API_DOC_CODE_FENCE,
 )
 
 
@@ -329,15 +367,8 @@ def _group_lines(text, heading):
     return out
 
 
-def api_doc_module_example(text):
-    """`## The module` 那一节里**第一个**围栏块的内容（行序原样，围栏那两行不算）；没有 -> None。
-
-    那条判据把这里读出来的每一行**原样**喂给包装程序的 `py`（不拼、不接、不改一个字），
-    所以文档里那段示例就是被判据跑过的那段：这一份只负责读，跑得通跑不通由那一次真跑说了算。
-    """
-    block = _group_lines(text, API_DOC_ENTRIES_HEADING)
-    if block is None:
-        return None
+def _fenced_example(block):
+    """一段（一节的那几行）里**第一个**围栏块的内容（行序原样，围栏那两行不算）；没有 -> None。"""
     out = []
     inside = False
     for line in block:
@@ -350,6 +381,26 @@ def api_doc_module_example(text):
             return out
         out.append(line)
     return None
+
+
+def api_doc_module_example(text):
+    """`## The module` 那一节里**第一个**围栏块的内容（行序原样，围栏那两行不算）；没有 -> None。
+
+    那条判据把这里读出来的每一行**原样**喂给包装程序的 `py`（不拼、不接、不改一个字），
+    所以文档里那段示例就是被判据跑过的那段：这一份只负责读，跑得通跑不通由那一次真跑说了算。
+    """
+    block = _group_lines(text, API_DOC_ENTRIES_HEADING)
+    return None if block is None else _fenced_example(block)
+
+
+def api_doc_session_example(text):
+    """`## Session commands` 那一节里**第一个**围栏块的内容（同一份读法，同一批常量）；没有 -> None。
+
+    那一族里那段示例住在**第一条命令之前**的导语里（每一节自己的那几行里没有围栏块），所以"这一组
+    的第一个围栏块"就是它 —— 判据把它逐字喂给包装程序的 `py`，跑给文档自己看。
+    """
+    block = _group_lines(text, API_DOC_SESSION_HEADING)
+    return None if block is None else _fenced_example(block)
 
 
 def api_doc_session_sections(text):

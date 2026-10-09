@@ -32,6 +32,23 @@ name in it is a name that binary really has. That document is the one place thos
 written down: the module entries, the exit codes, the refusals, the session commands, and one
 section per visible operator. None of it is copied into this file.
 
+An ordinary answer carries the session's state, and the readings that cost something are not in it:
+the digest of the session's edit data, the bytes of the motion it would write back and their sha, the
+fingerprint of the batch the viewport would upload, the readings the panels hold, and how long each
+phase of the work has taken so far are absent. They appear only in the answer that names them - a cell
+nobody named is absent, never the copy of an earlier answer, so do not guess when a cell will be there.
+Naming them means: `mmdm.session.evidence()` for the digest and the product bytes with their sha,
+`mmdm.session.appearance()` for the upload fingerprint with its frame and its vertex and index counts,
+and the control port's own `widgets` and `phases` requests for the panel readings and the phase
+accumulations (that wire has a document of its own beside this file, `./CONTROL-PORT.md`).
+
+A session shows one of two previews, and which one it is decides what a reading means. The real-time
+preview is the one you look at: the world goes on from the state it has, so it is what the person
+editing sees, and it is not reproducible. The export preview is the one delivery and criteria read:
+the same reading comes back bit for bit. The shortest path to a reproducible reading is therefore to
+switch the session to the export preview first and then ask for it - `--preview` names the mode when
+the session is opened, and `export` is what a session runs unless it is asked for the other.
+
 What follows is only an index into it: one line per section of that document, in the order the
 sections appear, giving the range that section occupies in `./PYTHON-API.md` (first line and
 last line) and then one sentence saying what that section is. It is a large file so only read the range you need.

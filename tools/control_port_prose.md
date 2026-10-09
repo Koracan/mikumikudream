@@ -100,6 +100,25 @@ client reads them off the answer instead of guessing them.
 
 {{limit_fields}}
 
+What an answer carries is the session's own state, and nothing else that costs something: the digest
+of the session's edit data, the bytes of the product this session would write back and the sha of
+those bytes, and the fingerprint of the batch the viewport would upload are absent from every answer
+here. They are produced only when a request names them, and a request names them through the script it
+runs (the session commands the Python API document beside this one lists: mmdm.session.evidence() and
+mmdm.session.appearance()). A cell nobody named is absent - not an empty value and not the copy of an
+older answer - so an answer never has to be compared with the one before it to know which cells are
+real. The readings the panels hold and the phase accumulations are the two on-demand blocks above
+(the widgets request and the phases request), and they are absent from every answer that is not the
+one request which asks for them.
+
+Every reading above is read from the preview the session is in. The real-time preview is the one you
+look at: the world continues from the state it has and no scrub resets it, so it is what the person
+editing sees, and a reading taken there is not reproducible. The export preview is the one delivery
+and criteria read: the world runs from the start frame to the frame you ask for, so the same reading
+comes back bit for bit. The shortest path to a reproducible reading is therefore to switch the session
+to the export preview first and then ask for it - the mode is named when the session is opened, and
+export is what a session runs unless it is asked for the other.
+
 ## Queueing and busy
 
 The window's thread answers one request at a time. A request that arrives while one is running is
