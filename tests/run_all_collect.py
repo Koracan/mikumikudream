@@ -479,6 +479,12 @@ WINDOW_COLD_START_BUDGETS = {
         " the wrapper's py verb on that one session, and the criterion compares what it printed with the cells that same session"
         " really answers with when they are named. The three texts themselves are rendered from --api-json, and that is a plain"
         " process, not a window; so is every rendering criterion in this module"),
+    "test_109_the_cost_stops_growing_with_the_project_size": (1, "the cost of one session command stops growing with the project size: one offscreen"
+        " window runs the whole string of readings -- it opens the real model, then for each of the three motion scales (1x / 2x / 4x, built from"
+        " tools/mmd_harness/scale_motion.py into that module's own temp root) it loads the scale's motion, takes three phase brackets over the same"
+        " read-only script and two over the same edit, reading the on-demand phase block before and after each -- and every criterion reads that one"
+        " window's own numbers. One window is the point: the three scales have to be measured on ONE window (a fresh launch per scale would pay the"
+        " window's own warm-up inside the first bracket of each scale and the paired readings would not be comparable), and one bracket is not one window"),
 }#: 「窗口冷启」= 一次窗口二进制的进程启动。数它的钩子按**可执行文件名**认（不依赖 PATH /
 #: 环境变量），所以这条判据在任何机器上数的是同一件事。
 WINDOW_BINARY_NAME = "mmdm_gui.exe"

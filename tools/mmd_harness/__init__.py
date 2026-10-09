@@ -12,6 +12,7 @@ run_08_mmd_flag.py，票 09 的 .dsh/mmd-probe/mmdwin.py + mmd_drive.py + run_on
     vmd.py            VMD 骨键字节（含插值块第 63 字节）
     oracle.py         oracle.jsonl 读侧：逐帧骨世界矩阵 + 两个常用查询
     fixtures.py       合成夹具（1 根骨 + 1 颗动态刚体的最小 PMX + 打了键的 VMD）
+    scale_motion.py   动作侧的倍数样本（同一帧域上 1×/2×/4× 的键数；每个键的值都不同）
     runner.py         一个 case 从头跑到尾 -> run.json
     __main__.py       命令行入口
 
@@ -29,4 +30,4 @@ run_08_mmd_flag.py，票 09 的 .dsh/mmd-probe/mmdwin.py + mmd_drive.py + run_on
   显式给了（--install / $MMDM_MMD_INSTALL）却用不了 ⇒ RED，不回落；
   什么都没给 ⇒ 按 install.SEARCH 找一遍，一条都没找到就指名拒绝。
 """
-__all__ = ["win32", "mmd", "desktop_lock", "install", "vmd", "oracle", "fixtures", "runner"]
+__all__ = ["win32", "mmd", "desktop_lock", "install", "vmd", "oracle", "fixtures", "scale_motion", "runner"]
