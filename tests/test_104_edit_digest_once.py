@@ -125,7 +125,7 @@ class OneEditDigestsTheSameDataOnceTest(unittest.TestCase):
         #   真资产先定位：缺了要红，而红之前不该先付一次窗口冷启。
         cls.model = ground_truth.require_miku()
         cls.motion = ground_truth.require_lamb()
-        cls.port = Port(label="t103-digest-once")
+        cls.port = Port(label="t104-digest-once")
         if cls.port.port is None:
             raise AssertionError("the window opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
@@ -196,15 +196,15 @@ class OneEditDigestsTheSameDataOnceTest(unittest.TestCase):
             "undo_depth_before": int((before_answer.get("state") or {}).get("undo_depth") or 0),
             "undo_depth_after": int((answer.get("state") or {}).get("undo_depth") or 0),
         }
-        print("[T103] bracket %s: %s" % (label, code.replace("\n", " | ")))
-        print("[T103]   duration_ms=%r queue.waited_ms=%r ok=%r refused=%r"
+        print("[T104] bracket %s: %s" % (label, code.replace("\n", " | ")))
+        print("[T104]   duration_ms=%r queue.waited_ms=%r ok=%r refused=%r"
               % (answer.get("duration_ms"), (answer.get("queue") or {}).get("waited_ms"),
                  answer.get("ok"), answer.get("refused")))
         for phase in (DIGEST_PHASE, ENCODE_PHASE, REPLAY_PHASE):
             reading = delta.get(phase) or {}
-            print("[T103]   %-24s calls=%-4s ms=%s"
+            print("[T104]   %-24s calls=%-4s ms=%s"
                   % (phase, reading.get(CALLS_KEY), reading.get(MS_KEY)))
-        print("[T103]   undo_depth %d -> %d state.frame=%r"
+        print("[T104]   undo_depth %d -> %d state.frame=%r"
               % (record["undo_depth_before"], record["undo_depth_after"],
                  (answer.get("state") or {}).get("frame")))
         return record
@@ -214,7 +214,7 @@ class OneEditDigestsTheSameDataOnceTest(unittest.TestCase):
     def test_a_command_that_changed_nothing_computes_no_digest(self):
         #   读数取自**一次真跑**：这台窗口离屏（没有真窗口），会话就开在上面。
         bracket = self.brackets["no change"]
-        print("[T103] the premise: %s, %s cpu(s), offscreen window"
+        print("[T104] the premise: %s, %s cpu(s), offscreen window"
               % (platform.platform(), os.cpu_count()))
         problems = edit_digest_count_problems(bracket["label"], bracket["wanted"], bracket["delta"])
         self.assertEqual(problems, [], "\n".join(problems))

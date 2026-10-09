@@ -45,9 +45,11 @@
 `shrink_last_frame_keys` 与 undo / redo 都**经写回缝**写（缝自己点第 1、3 两下），
 `scene_.models[i].pose` 由求值器写但它**不在摘要里**（`digest_model` 不遍历它），`scene_.physics.gravity` 也不在。
 
-### 1. 判据：`tests/test_103_edit_digest_once.py`（快档，一台离屏窗口跑完整串 op）
+### 1. 判据：`tests/test_104_edit_digest_once.py`（快档，一台离屏窗口跑完整串 op）
 
-`mise run test --no-build --pattern "test_103_edit_digest_once.py" -j 4` ⇒ **4/4 绿**。
+`mise run test --no-build --pattern "test_104_edit_digest_once.py" -j 4` ⇒ **4/4 绿**。
+（编号来历：本模块原来叫 `test_103_edit_digest_once.py`，票 02 先合入、占了 103，所以按合入顺序改成 104 ——
+下面那两段读数里 `[T103]` 那几个标签是当时那份模块自己打出来的，原样留着。）
 括号 = 读一次 `op=phases` → 跑这条括号里的会话命令 → 再读一次，两次之差就是这条命令的账。
 
 机器前提（模块自己打出来的那一行）：醒着的机器，`Windows-11-10.0.29683-SP0` / AMD64 / 14 cpu / 离屏窗口。
@@ -130,7 +132,7 @@ rc=1、两枚摘要与上一条逐位相同）：
 
 ### 3. 反证（**真做**：改坏源码 → 重建 → 跑 → 贴红 → 还原 → 重建；还原后快档 2137/0 绿）
 
-**(a) 摘掉记忆化**（回到"每次都全量重算"）：`test_103` **4/4 红**
+**(a) 摘掉记忆化**（回到"每次都全量重算"）：`test_104` **4/4 红**
 （`20261009T113109Z-pattern-j4.txt`）—— 与改造前的数字逐位对上：
 
 ```
@@ -174,7 +176,7 @@ mise run test --tier self-test                   -> passed 217, failed 0, errore
 ```
 
 （快档从 2133 涨到 2137 = 本票新模块那 4 条。自检档是因为这一票动了 `tests/run_all_collect.py` 的冷启预算表：
-`[MODULE] module=test_103_edit_digest_once cases=4 blocks=1 window_cold_starts=1 window_cold_start_budget=1`。）
+`[MODULE] module=test_104_edit_digest_once cases=4 blocks=1 window_cold_starts=1 window_cold_start_budget=1`。）
 
 ### 5. 账：01 那条相位判据的重锚（**如实记**）
 
