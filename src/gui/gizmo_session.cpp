@@ -1180,9 +1180,12 @@ GizmoOpResult GizmoSession::run_op_inner(const GizmoOp &op, int index) {
     }
     if (op.kind == GizmoOp::Kind::SelectBone) {
         GizmoOpResult result = prepare_result("select_bone", index);
-        std::string error;
-        if (!ensure_frame(&error)) {
-            result.error = error;
+        //   选一根骨要的是**骨架**（下标与名字），不是"求值器停在哪一帧上"：从前这里先走
+        //   ensure_frame()，而它走的是 go_to() 那条路 —— 副作用是把**会话的显示帧**挪到这一帧。
+        //   于是"选骨"这条什么都没改的命令既会让下一个要画的那一方替它重放世界，也会把"你站的
+        //   那一帧"改掉。要画的那一方自己会算它要的那一帧（装配那条路），所以这里只确认会话在。
+        if (!has_session()) {
+            result.error = "[FAIL] gizmo: there is no session yet - selecting a bone reads the skeleton of the open model";
             return result;
         }
         const DeformSkeleton &skeleton = timeline().scene().models[0].skeleton;

@@ -467,6 +467,13 @@ WINDOW_COLD_START_BUDGETS = {
         " milliseconds can be timed in-process with time.perf_counter() -- the control port's duration_ms carries a per-request floor and is a different"
         " account, so that number cannot be read through the port at all. Two launches is the minimum: one window for the answers and the brackets, one"
         " process for the in-process timing"),
+    "test_107_nothing_replays_unless_someone_names_it": (2, "in export preview nothing replays unless a request names it: one offscreen window runs the whole"
+        " string of requests -- it opens the real fixtures, takes one phase bracket each for two commands that changed nothing, then pushes the world away"
+        " (a scrub to a far frame and back, which the frame cache answers) and takes one bracket each for an ordinary command and for the named read that"
+        " has to run the world back to the frame the session stands on -- and ONE window_probe launch runs the same shape on the window path (frame:5, then"
+        " two selects) so the frame, the world's own sha256s and the bytes to upload can be compared op by op. Two launches is the minimum: the phase"
+        " ledger is only readable through the port, and the world's frame and its readings are only printed by the probe. The command line bake that judges"
+        " the delivery path is a plain process, not a window"),
 }#: 「窗口冷启」= 一次窗口二进制的进程启动。数它的钩子按**可执行文件名**认（不依赖 PATH /
 #: 环境变量），所以这条判据在任何机器上数的是同一件事。
 WINDOW_BINARY_NAME = "mmdm_gui.exe"

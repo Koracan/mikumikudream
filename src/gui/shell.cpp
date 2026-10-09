@@ -779,6 +779,9 @@ void MainWindow::apply_outcome(AppOutcome& outcome) {
     //   点名要过的那份结论（命令自己就是"谁在问"）不重复装配。窗口自己的命令路交给那一处的就是
     //   这批判定好的字节（装配没成功 ⇒ 一份空场景）。
     if (!outcome.upload_attempted) session_.name_the_appearance(&outcome);
+    //   属性面板要报的那个姿态读数同理：窗口这一条命令路**当场**问一次（现算），于是"这一条命令
+    //   之后的读音"照旧拿得到，而别的调用方（端口、脚本、命令行）不会被顺手收一笔。
+    outcome.pose = session_.selected_pose();
     show_the_session_now(outcome.upload_ok ? outcome.upload_scene : ViewportScene{});
     apply_view_flags(outcome.views);
     if (QAction* physics = findChild<QAction*>(QString::fromUtf8("mmdm_action_view_physics"))) {
