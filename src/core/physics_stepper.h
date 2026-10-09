@@ -12,6 +12,15 @@
 
 namespace mmdm {
 
+// 世界的起点：这是**一条缝**（世界从哪开始），不是两套实现。步进器只认这一格 —— 从名字到这一格的
+// 那次比较只有一处（gui/timeline.cpp 的 world_start_point_for），于是「世界要不要从头再来」不会在
+// 时间轴那边各判一次、也不会与步进器自己的判断漂开。缺省是 StartFrame：没有显式点名的那几条路
+// （烘焙、物理探针、视口那几条）行为一个字都不动。
+enum class WorldStartPoint {
+    StartFrame,     // 世界的状态 = 从起始帧连续跑到目标帧（回溯即重建，逐位可复现）
+    CurrentState,   // 世界带着此刻的状态继续走（回溯不重置它，结果与"从起始帧跑过来"不是同一份）
+};
+
 struct PhysicsStepContext {
     FrameIndex frame = 0;       // 时间轴帧号（整数帧）
     int substep_index = 0;      // 本帧内的子步序号，[0, substep_count)

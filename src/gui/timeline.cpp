@@ -577,6 +577,26 @@ std::string frame_time_seconds_text(FrameIndex frame, const std::string &time_ba
 int playback_timer_interval_ms() { return 1000 / kTimelineFPS; }
 
 
+// 这一对函数就是那条缝的全部：**从名字到答案**只有这里做一次，答案之后只被读。
+// 不认识的名字**不**退回缺省（拼错一个字母就静默按导出预览跑，是最坏的一种帮忙）：返 false，
+// 由调用方点名拒绝、什么都不做。
+bool world_start_point_for(const std::string &preview, WorldStartPoint *out) {
+    if (preview == kPreviewExport) {
+        if (out != nullptr) *out = WorldStartPoint::StartFrame;
+        return true;
+    }
+    if (preview == kPreviewRealTime) {
+        if (out != nullptr) *out = WorldStartPoint::CurrentState;
+        return true;
+    }
+    return false;
+}
+
+std::string world_start_point_text(WorldStartPoint point) {
+    return point == WorldStartPoint::CurrentState ? std::string("current-state") : std::string("start-frame");
+}
+
+
 // 覆盖面变了就要升版本号：两份口径不同的摘要共用一个名字，同一个字符串会被读成同一件事。
 constexpr const char *kSceneEditDigestVersion = "mmdm.edit-digest/2";
 
@@ -656,6 +676,16 @@ std::string TimelineSession::edit_digest() const {
 TimelineSession::TimelineSession() = default;
 TimelineSession::~TimelineSession() = default;
 
+// 警告的**名字**是一份集合：拿它判「某条警告在不在」就不会去匹配那句话的措辞。
+std::vector<std::string> TimelineSession::warn_codes() const {
+    std::vector<std::string> codes;
+    codes.reserve(warned_.size());
+    for (const auto &entry : warned_) {
+        if (entry.second) codes.push_back(entry.first);
+    }
+    return codes;
+}
+
 void TimelineSession::note_warning(const std::string &code, const std::string &message) {
     if (warned_.insert(std::make_pair(code, true)).second) {
         log_.push_back("[WARN] timeline: " + message);
@@ -691,6 +721,24 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         if (error != nullptr) *error = message;
         return false;
     };
+
+    //   世界的起点在**这里**判一次（整个程序里唯一一处比较预览名字的地方），之后这个会话只读那个答案：
+    //   回溯那一支、编辑之后那一支、以及帧缓存的取舍问的都是同一个 world_starts_over()。
+    //   不认识的名字**不**退回缺省 —— 拼错一个字母就静默按导出预览跑，会让调用方以为自己读的是实时预览。
+    if (!world_start_point_for(request.preview, &world_start_)) {
+        return fail(std::string("--preview '") + request.preview + "' is not one of '" + kPreviewExport +
+                    "' / '" + kPreviewRealTime + "': the world would silently start from the wrong place, so it is"
+                    " refused by name and no session is created");
+    }
+    meta_.preview = request.preview;
+    meta_.world_start = world_start_point_text(world_start_);
+    meta_.log.push_back(
+        "[INFO] timeline: preview '" + request.preview + "' -> the world starts from " + meta_.world_start +
+        (world_starts_over()
+             ? " (a scrub that goes backwards rebuilds the world from the start frame and re-runs continuously to the target;"
+               " the bytes of a frame are a function of the frame number alone, so the frame cache may answer for it)"
+             : " (a scrub never resets the world: it keeps the state it has, and only the target frame is evaluated;"
+               " the frame cache is not consulted, because the bytes of a frame are no longer a function of its number alone)"));
 
     if (request.model_path.empty() && request.project_load_path.empty()) {
         return fail("the timeline needs --model <pmx>: the bone/vertex fingerprints come from the evaluator's own skinning result, and without a model there is no data"
@@ -995,7 +1043,9 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
             // （有工程时这里什么都不做 —— 装载进来的那一格不许被求值改掉）。
             scene_.physics.gravity = inputs.gravity;
         }
-        owned_stepper_ = make_bullet_physics_stepper(world_profile);
+        //   世界从哪开始由**那一个答案**交给步进器（它在 begin_frame 里只读这一格）：步进器不自己
+        //   比较预览的名字，所以「当回溯重建」这件事不会在两处各判一次。
+        owned_stepper_ = make_bullet_physics_stepper(world_profile, world_start_);
 
         meta_.substeps = inputs.substeps;
         meta_.step_seconds = inputs.step_seconds;
@@ -1133,12 +1183,17 @@ bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample)
     const FrameIndex start = static_cast<FrameIndex>(request_.start_frame);
     const FrameIndex phys_before = static_cast<FrameIndex>(world_frame_);
     const bool backwards = world_frame_ != -1 && target < world_frame_;
+    // 世界要不要从头再来：答案只有一处给（open() 判过一次），这里只是问它。
+    const bool starts_over = world_starts_over();
     FrameIndex from = start;
     if (world_frame_ == -1) {
         from = start;   // 第一次：世界还没建起来，从**起始帧**开始连续跑
-    } else if (target >= world_frame_) {
+    } else if (target > world_frame_) {
         from = static_cast<FrameIndex>(world_frame_ + 1);
-    } else {
+    } else if (target == world_frame_) {
+        // 世界已经停在这一帧，而求值器手里那份是**编辑前**算出来的 ⇒ 重算这一帧（世界不动、不重建）。
+        from = target;
+    } else if (starts_over) {
         // 往回擦是「重建 + 连续跑到该帧」：求值器把帧号倒回去之后，物理步进器的 begin_frame 会自己 reset_world() + build()（world-rewound）—— 用它，不绕开它。
         // 不许只算这一帧、也不许把世界留在后头。
         from = start;
@@ -1146,8 +1201,12 @@ bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample)
         log_.push_back("[INFO] timeline: scrubbing backwards (the world is at " + std::to_string(world_frame_) +
                             " frames, the target " + std::to_string(target) + "): the physics world is REBUILT from the start frame (" +
                             std::to_string(start) + ") and runs continuously to the target frame");
+    } else {
+        // 实时预览：世界带着此刻的状态继续走，往回擦也不重置它 —— 只算目标这一帧（一次求值）。
+        // 不记回溯、也不重建：这一段的历史正是这条路要留住的东西。
+        from = target;
     }
-    if (world_frame_ == target) {
+    if (world_frame_ == target && !world_results_stale_) {
         if (sample != nullptr) {
             sample->phys_world_frame = phys_before;
             sample->world_frame_after = static_cast<FrameIndex>(world_frame_);
@@ -1165,8 +1224,12 @@ bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample)
     }
     const bool was_backwards = backwards;
     world_frame_ = target;
+    // 手里那份结果现在真的是这一帧算出来的了。
+    world_results_stale_ = false;
     // 世界重建了没有，只看报告里的**标志**：拿英文散文做子串匹配会把「改一句话」变成「改结论」。
-    if (was_backwards && owned_stepper_ != nullptr) {
+    // 「往回擦了却没重建」只在世界的起点是起始帧时才是故障：实时预览里往回擦**本来就不重建**，
+    // 那时世界继续带着上一段的历史走正是这条路的意义 —— 对那条路发这条警告就是把正常当故障。
+    if (was_backwards && starts_over && owned_stepper_ != nullptr) {
         if (!owned_stepper_->report().world_rewound) {
             note_warning("timeline.rewind_not_reported",
                          "scrubbed back to frame " + std::to_string(target) + ", but the physics stepper did NOT report "
@@ -1212,7 +1275,7 @@ bool TimelineSession::ensure_evaluation_at(FrameIndex frame, std::string *proble
         if (violation_.empty()) violation_ = text;
         log_.push_back(text);
     }
-    if (found == cache_.end() && request_.frame_cache) {
+    if (found == cache_.end() && request_.frame_cache && world_starts_over()) {
         CacheEntry entry;
         entry.frame = frame;
         entry.frames = now;
@@ -1349,6 +1412,7 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
     if (evaluator_ == nullptr) {
         last_error_ = "[FAIL] timeline: a scrub happened before the session was opened";
         sample.cache = "none";
+        sample.evaluations = evaluations_;
         return sample;
     }
     // 越界判据跟的是活范围（Scene::timeline.end），装载记录只作诊断：编辑会让活范围变小，拿记录判会拒绝显示会话自己认为在范围内的帧。
@@ -1360,11 +1424,17 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
                       "] (the timeline has only this segment; an out-of-range scrub must not be silently clamped. The end here is the LIVE range:"
                       " the load record is " + std::to_string(meta_.end_frame) + ", and the two differ after an edit)";
         sample.cache = "out-of-range";
+        sample.evaluations = evaluations_;
         log_.push_back(last_error_);
         return sample;
     }
 
-    if (request_.frame_cache) {
+    //   帧缓存的契约是「这一帧的字节只由帧号决定」（= 从起始帧跑过来那一份），世界从当前状态继续时
+    //   这条契约不再成立：同一个帧号在两次到达之间可以给出不同的字节。所以那条路上**一次都不问它** ——
+    //   命中它就会把世界继续走之后该重算的这一帧换成上一次那份（那是假绿，不是加速）。
+    const bool starts_over = world_starts_over();
+    const bool cache_in_play = request_.frame_cache && starts_over;
+    if (cache_in_play) {
         const int key = cache_lookup_key(frame);
         sample.cache_key_frame = static_cast<FrameIndex>(key);
         const auto found = cache_.find(key);
@@ -1395,21 +1465,30 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
                            std::to_string(key) + " (it records the data of frame " + std::to_string(found->second.frame) +
                            " frames) world=" + std::to_string(world_frame_) + " evaluations=" +
                            std::to_string(evaluations_));
+            sample.evaluations = evaluations_;
             display_frame_ = frame;
             return sample;
         }
     }
 
-    sample.cache = request_.frame_cache ? "miss" : "off";
-    if (request_.frame_cache) cache_misses_++;
-    if (!seek_world(frame, &sample)) return sample;
+    sample.cache = cache_in_play ? "miss" : "off";
+    if (cache_in_play) cache_misses_++;
+    if (!seek_world(frame, &sample)) {
+        sample.evaluations = evaluations_;
+        return sample;
+    }
+    // 这一次请求自己做了几次求值（累计值）：相减就能读「只重算了目标那一帧」这种结论。
+    sample.evaluations = evaluations_;
     sample.frames = fingerprint_frame();
     // 「这一帧真的推进过 substep 没有」是**这一帧**的事实，跟着指纹一起记账：只读的状态查询照抄它，
     // 而不是自己再请求一遍（请求那条路命中缓存时会把这一格留在默认的 false 上）。
     sample.frames.physics_advanced = owned_stepper_ != nullptr && owned_stepper_->last_frame_advanced();
 
+    //   「同一帧第二次算出来必须与第一次逐位相同」这条不变式的前提是「帧号决定字节」—— 世界从起始帧
+    //   跑过来时才成立。世界从当前状态继续时，同一帧号给出另一份字节正是**它要走的路**，把它当故障
+    //   就会把正常读数判成红（这份记账照旧更新，只读的状态查询还要用它）。
     const auto seen = frames_.find(frame);
-    if (seen != frames_.end() && seen->second.fingerprint != sample.frames.fingerprint) {
+    if (starts_over && seen != frames_.end() && seen->second.fingerprint != sample.frames.fingerprint) {
         sample.frame_mismatch = true;
         violation_ = "[FAIL] timeline: after going back to frame " + std::to_string(frame) +
                       " the computed bytes differ from the FIRST time this frame was reached (bone " +
@@ -1428,7 +1507,7 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
     }
     sample.edit_sha256 = edit_digest();
 
-    if (request_.frame_cache) {
+    if (cache_in_play) {
         CacheEntry entry;
         entry.frame = frame;
         entry.frames = sample.frames;
@@ -1498,9 +1577,16 @@ MotionRange TimelineSession::refresh_after_edit() {
     range.cache_entries_dropped = cache_.size();
     cache_.clear();
     frames_.clear();          // 同一帧的"上一次看到的指纹"同理：留着会拿编辑前的字节判 frame_mismatch
-    // 世界也要作废：动画变了，第 N 帧的世界必须从起始帧连续跑到 N 重新得到。
-    // 不能只重算目标那一帧 —— seek_world 在世界已经停在这一帧时一次求值都不做（那是擦洗的正当加速），而编辑之后求值器里那份是编辑前的 ⇒「编辑真的可见」会变成假绿。
-    world_frame_ = -1;
+    // 动画变了，所以这一帧的字节必须重新得到 —— 但**世界从哪开始**是另一件事：
+    //   · 从起始帧跑：世界作废，第 N 帧的世界必须从起始帧连续跑到 N 重新得到；
+    //   · 从当前状态继续：世界留在原地（那正是这条路要留住的东西），只把"求值器手里那份还算数"作废。
+    // 两条都不许交回编辑前的姿态：只作废世界（第一条）或只作废记忆（第二条）都行，**两样都不做**就会
+    // 因为「世界已经停在这一帧」而一次求值都不做，于是拿编辑前的字节当编辑后的（假绿）。
+    if (world_starts_over()) {
+        world_frame_ = -1;
+    } else {
+        world_results_stale_ = true;
+    }
 
     range.stale_after = stale_max_frame_warning(model_motion, camera_motion);
     log_.push_back("[INFO] timeline: the motion range recomputed after the edit: max_frame " +
@@ -1876,6 +1962,7 @@ TimelineRun run_timeline(const TimelineRequest &request) {
     run.cache_hits = session.cache_hits();
     run.cache_misses = session.cache_misses();
     run.rewinds = session.rewinds();
+    run.warn_codes = session.warn_codes();
     run.cache_size = session.cache_size();
     run.ik_graph_constraints = session.has_ik_graph() ? session.ik_graph().constraints.size() : 0;
     run.ik_graph_taken_over = session.has_ik_graph() ? session.ik_graph().takeover.size() : 0;
@@ -2035,6 +2122,16 @@ std::string timeline_run_json(const TimelineRun &run) {
     out += "  \"instances\": 1,\n";
     out += "  \"frame_cache\": " + std::string(run.frame_cache ? "true" : "false") + ",\n";
     out += "  \"cache_corrupt\": " + json::quote(run.cache_corrupt) + ",\n";
+    // 世界的起点这一格如实回显两样：**问了什么**（preview = 那次请求的名字）与**答了什么**
+    // （world_start = 唯一的判定处给出的答案）。只有后者是结论，前者是输入。
+    out += "  \"preview\": " + json::quote(run.preview) + ",\n";
+    out += "  \"world_start\": " + json::quote(run.world_start) + ",\n";
+    out += "  \"warn_codes\": [";
+    for (std::size_t i = 0; i < run.warn_codes.size(); i++) {
+        if (i != 0) out += ", ";
+        out += json::quote(run.warn_codes[i]);
+    }
+    out += "],\n";
     out += "  \"time_base\": " + json::quote(run.time_base) + ",\n";
     out += "  \"write_edit\": " + json::quote(run.write_edit) + ",\n";
     out += "  \"camera_track_source\": " + json::quote(run.camera_track_source) + ",\n";
@@ -2130,6 +2227,7 @@ std::string timeline_run_json(const TimelineRun &run) {
         out += ", \"world_frame_before\": " + json::integer(sample.phys_world_frame);
         out += ", \"world_frame_after\": " + json::integer(sample.world_frame_after);
         out += ", \"rewound\": " + std::string(sample.rewound ? "true" : "false");
+        out += ", \"evaluations\": " + json::integer(sample.evaluations);
         out += ", \"physics_advanced\": " + std::string(sample.physics_advanced ? "true" : "false");
         out += ", \"wrote_edit\": " + std::string(sample.wrote_edit ? "true" : "false");
         out += ", \"frame_mismatch\": " + std::string(sample.frame_mismatch ? "true" : "false");

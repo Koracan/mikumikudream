@@ -32,6 +32,16 @@ std::string start_help()
     return std::string(buffer);
 }
 
+//   --preview：那一列取值与默认值都不是第二份字面量（名字来自 gui/timeline.h 里那两个常量、
+//   默认值来自会话请求自己的字段）—— 这里写的只有"这两个名字是同一个参数的两种取值"这一件事。
+std::string preview_help()
+{
+    return std::string("where the physics world starts from: '") + kPreviewExport +
+           "' runs it continuously from the start frame to the frame asked for (bit-for-bit reproducible), '" +
+           kPreviewRealTime + "' continues from the state it has and no scrub resets it, backwards included (default " +
+           TimelineRequest().preview + ")";
+}
+
 //   --viewport-size：它在视口与手柄两族里是**同一个意思**（视口自己的像素，只喂相机矩阵的
 //   aspect），默认值也不是第二份字面量。
 std::string viewport_size_help()
@@ -89,18 +99,21 @@ const std::vector<EntryParam>& session_range_params()
     return kParams;
 }
 
-// 会话来源，第 3 层：**只有时间轴 / 脚本**那一族实现的那三项。它不接的两族各有理由：
+// 会话来源，第 3 层：**只有时间轴 / 脚本**那一族实现的这几项。它不接的两族各有理由：
 //   · camera-aspect：手柄那一族的画面宽高比**就是** --viewport-size 那一对像素（装配与拾取读的是同一
 //     对数），另立一个 camera-aspect 就是「一个名字两个意思」—— 正是这一组要拆掉的东西；视口那一族
 //     同理，它的宽高比也来自那一对像素。
-//   · project-load / no-frame-cache：手柄与视口两族**没有实现**（工程装载与帧缓存都住在会话装载那条
-//     路上），把它们接过去同样等于声明一个入口不接受的参数。
+//   · project-load / no-frame-cache / preview：手柄与视口两族**没有实现**（工程装载、帧缓存与世界从
+//     哪开始都住在会话装载那条路上），把它们接过去同样等于声明一个入口不接受的参数。
 const std::vector<EntryParam>& session_load_params()
 {
     static const std::vector<EntryParam> kParams = {
         {"project-load", false, true,
          "open the session from this project file instead; every other session-source parameter is inside that "
          "file, so it is refused together with them"},
+        //   世界的起点**不在**工程文件里（它是"看的方式"，不是编辑数据 —— 与编辑器相机同一个形状，
+        //   每次会话回默认），所以它与 project-load 并存，不进那条互斥判决。
+        {"preview", false, true, preview_help()},
         {"no-frame-cache", false, false,
          "turn the frame cache off; it is only an accelerator and every byte of the result stays the same"},
         {"camera-aspect", false, true, aspect_help()},

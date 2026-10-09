@@ -118,6 +118,18 @@ bool timeline_args_from_entry(const std::string &entry, const EntryArgs &parsed,
     if (parsed.has("profile")) request.profile = parsed.value("profile");
     if (parsed.has("ik-graph")) request.ik_graph_path = parsed.value("ik-graph");
     if (parsed.has("no-frame-cache")) request.frame_cache = false;
+    //   世界的起点：两个名字由**那一处**判定（world_start_point_for），这里只把不认识的名字点名拒绝。
+    //   不退回缺省 —— 拼错一个字母就静默按导出预览跑，调用方会以为自己读的是实时预览那一份。
+    if (parsed.has("preview")) {
+        const std::string text = parsed.value("preview");
+        WorldStartPoint point = WorldStartPoint::StartFrame;
+        if (!world_start_point_for(text, &point)) {
+            return refuse(message, "[FAIL] entry '" + entry + "' needs --preview " + kPreviewExport + " or " +
+                                   kPreviewRealTime + " (the two starting points of the world), got '" + text +
+                                   "'; nothing was done");
+        }
+        request.preview = text;
+    }
 
     if (parsed.has("start") || parsed.has("end") || parsed.has("substeps")) {
         for (const char *const name : {"start", "end", "substeps"}) {

@@ -103,6 +103,8 @@ SAMPLE_VALUES = {
     "frame": "0",
     "ik-graph": os.path.join(TMP, "declared-graph.ikgraph"),
     "camera-aspect": "1.6",
+    #   世界的起点给缺省那一格（export）：它也是"这一跑与不带这个参数的跑逐条读数相同"的那一个值。
+    "preview": "export",
     "no-frame-cache": "",   # 开关型参数没有值（这一格只是让它在完备性那一臂里露一次面）
 #   请求序列 / 输出那两组
     "scrub": "0",

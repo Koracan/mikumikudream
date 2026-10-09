@@ -51,6 +51,7 @@ EXPECTED_MEMBERS = {
     "end": ("session_range_params", "范围的末帧"),
     "ik-graph": ("session_range_params", "会话持有的约束图（没有它就没有 IK 接管手势）"),
     "project-load": ("session_load_params", "会话也可以整个来自一份工程文件（那时其余几项互斥）"),
+    "preview": ("session_load_params", "世界的起点：导出预览从起始帧连续跑到你那一帧，实时预览从当前状态继续"),
     "no-frame-cache": ("session_load_params", "帧缓存这个加速器的开关（关掉之后逐位相同）"),
     "camera-aspect": ("session_load_params", "会话相机矩阵用的画面宽高比"),
 }
@@ -85,14 +86,14 @@ NOT_A_TIER = {
     ("viewport_render", "session_range_params"):
         "同上（真窗口渲染那一条也是只看一帧）。",
     ("viewport_dump", "session_load_params"):
-        "这一族没有工程装载、没有帧缓存；它的画面宽高比就是 --viewport-size 那一对像素，所以另立一个 "
-        "camera-aspect 就是「一个名字两个意思」。",
+        "这一族没有工程装载、没有帧缓存、也没有会话的物理世界（世界从哪开始对它无处可用）；它的画面宽高比"
+        "就是 --viewport-size 那一对像素，所以另立一个 camera-aspect 就是「一个名字两个意思」。",
     ("viewport_render", "session_load_params"):
         "同上（真窗口渲染那一条的宽高比也来自那一对像素）。",
     ("gizmo_dump", "session_load_params"):
         "票 07 报的两个阻塞项都在这一层：这一族的宽高比**就是** --viewport-size 那一对像素（装配与拾取"
-        "读的是同一对数），另立一个 camera-aspect 就是「一个名字两个意思」；工程装载与帧缓存这一族"
-        "根本没有实现。",
+        "读的是同一对数），另立一个 camera-aspect 就是「一个名字两个意思」；工程装载、帧缓存与世界从哪"
+        "开始这一族根本没有实现。",
     ("gizmo_probe", "session_load_params"):
         "同上（同一族的无头控件 / 孪生对账那一条）。",
     ("gizmo_window", "session_load_params"):
@@ -100,7 +101,7 @@ NOT_A_TIER = {
     ("window_probe", "session_source_params"):
         "它不建会话：模型 / 动作 / 起始帧三项对它无处可用。",
     ("window_probe", "session_load_params"):
-        "同上：工程装载 / 帧缓存 / 相机宽高比这三项都住在会话装载那条路上，窗口探针没有那条路。",
+        "同上：工程装载 / 帧缓存 / 相机宽高比 / 世界从哪开始这几项都住在会话装载那条路上，窗口探针没有那条路。",
 }
 
 #   「不给 --model 时这一条入口给什么结论」：**每个入口自己的事实**，逐条写清是这一档、为什么。

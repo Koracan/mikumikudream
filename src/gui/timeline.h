@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/physics_stepper.h"   // WorldStartPoint：世界从哪开始的那一格（步进器只认它）
 #include "core/scene.h"
 #include "eval/skeleton_evaluator.h"
 #include "gui/edit_seam.h"
@@ -16,11 +17,23 @@
 
 namespace mmdm {
 
-class PhysicsStepper;
-
 namespace gui {
 
 constexpr const char *kTimelineSchema = "mmdm_gui.timeline.dump/1";
+
+// 预览模式的两个名字（入口 --preview 的那一列取值）。世界从哪开始就是这两个名字的差别：
+// 「导出预览」从起始帧连续跑到你那一帧，所以结果与到达这一帧的路径无关、逐位可复现；
+// 「实时预览」从当前状态继续，切帧（含向后）不重置它。
+constexpr const char *kPreviewExport = "export";
+constexpr const char *kPreviewRealTime = "real-time";
+
+// 预览的名字 -> 世界的起点。**唯一**一处比较这两个名字的地方：入口拿它把不认识的名字点名拒绝
+//（返 false），会话把它的答案存下来，时间轴那几处与物理步进器的入口都照**同一个答案**走 ——
+// 谁都不再自己比较一遍名字，于是这条缝不会在两处各判一次。
+bool world_start_point_for(const std::string &preview, WorldStartPoint *out);
+
+// 那一个答案的人话（"start-frame" / "current-state"）：读数要用它，而不是让读的人去认枚举。
+std::string world_start_point_text(WorldStartPoint point);
 
 
 struct FrameTime {
@@ -80,6 +93,10 @@ struct TimelineRequest {
                                                // 不许在这里写一个常量当默认：同一个具名 profile 在所有入口
                                                // 必须给出同一个离散化，而 N 是那个离散化的一部分。
     bool frame_cache = true;                   // 帧缓存（**只是加速器**；关掉结果逐位相同）
+    // 世界的起点（kPreviewExport / kPreviewRealTime）：导出预览 = 世界从起始帧连续跑到你那一帧；
+    // 实时预览 = 世界从当前状态继续、切帧不重置它。缺省是导出预览，而且**每条入口**的缺省都是它 ——
+    // 「真的有一个窗口」那条判据不属于这一格。
+    std::string preview = kPreviewExport;
     std::string ik_graph_path;
     std::vector<TimelineRequestStep> steps;
 
@@ -116,6 +133,9 @@ struct TimelineFrameSample {
 
     SessionCamera camera;
     std::string camera_matrix_sha256;          // 这台相机在 request.camera_aspect 下的 view+projection 指纹
+    // 这一次请求**自己**做了几次求值（累计值，含之前那些请求）：「只重算了目标那一帧」这种结论
+    // 要靠两次读数相减才读得出来，而读数只能从一次真跑里取。
+    long long evaluations = 0;
 };
 
 struct ProjectEvidence {
@@ -170,6 +190,11 @@ struct TimelineRun {
     double step_seconds = 0.0;
     bool physics_advanced = false;             // 有没有真的物理步进器
     std::string cache_corrupt;                 // 注入状态（如实回显："none" = 没注入）
+    std::string preview;                       // 世界的起点这一格**问了什么**（原样回显那次请求的名字）
+    std::string world_start;                   // 这条缝**答了什么**：start-frame / current-state
+    // 这一跑发出过哪几条**具名**警告（名字，不是散文）：判"某条警告在不在"要能读名字，
+    // 否则判据只能去匹配那句话的措辞 —— 那会把改一句话变成改结论。
+    std::vector<std::string> warn_codes;
     std::string time_base;
     std::string write_edit;                    // 注入状态（如实回显："none" = 没注入）
     std::string camera_track_source;
@@ -279,6 +304,10 @@ public:
     TimelineFrameState frame_state(FrameIndex frame) const;
     int display_frame() const { return display_frame_; }
     int world_frame() const { return world_frame_; }
+    // 「世界要不要从头再来」—— 整个会话里**只有这一处**回答它，答案在 open() 里由 world_start_point_for
+    // 判过一次（那一次也是唯一一处比较预览名字的地方）。回溯那一支、编辑之后那一支、帧缓存的取舍
+    // 与物理步进器的入口问的都是它。
+    bool world_starts_over() const { return world_start_ == WorldStartPoint::StartFrame; }
     bool cache_enabled() const { return request_.frame_cache; }
     std::size_t cache_size() const { return cache_.size(); }
     long long evaluations() const { return evaluations_; }
@@ -288,6 +317,8 @@ public:
     long long edit_records_written() const { return edit_records_written_; }
     const std::string &last_error() const { return last_error_; }
     const std::string &violation() const { return violation_; }
+    // 这一次会话发出过的具名警告（按名字排序：这是一份**集合**，不是一句话的记录）。
+    std::vector<std::string> warn_codes() const;
     const std::vector<std::string> &log() const { return log_; }
     const Scene &scene() const { return scene_; }
     const SkeletonEvaluator &evaluator() const { return *evaluator_; }
@@ -379,7 +410,14 @@ private:
     std::vector<std::string> log_;
     std::map<std::string, bool> warned_;
     int display_frame_ = -1;
-    int world_frame_ = -1;                      // -1 = 世界还没建起来
+    // 世界停在哪一帧（-1 = 世界还没建起来）。世界的起点是 CurrentState 时它是「世界被驱动到过的
+    // 那一帧」，往回擦之后世界并不回到那一帧的状态 —— 哪一条在走，读 world_start 那一格。
+    int world_frame_ = -1;
+    // 求值器手里那份结果还作不作数：编辑换了动画之后，世界留在原地，但手里那份是编辑前算出来的
+    // ⇒ 同一帧也必须重算（世界不动）。
+    bool world_results_stale_ = false;
+    // 唯一那一次比较预览名字的答案（open() 里判一次，之后只读它）。
+    WorldStartPoint world_start_ = WorldStartPoint::StartFrame;
     long long evaluations_ = 0;
     long long cache_hits_ = 0;
     long long cache_misses_ = 0;

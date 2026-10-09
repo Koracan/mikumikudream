@@ -1193,7 +1193,8 @@ void BulletPhysicsStepper::Impl::build_joint(Scene& scene, const PhysicsProfile&
 }
 
 
-BulletPhysicsStepper::BulletPhysicsStepper(const PhysicsProfile& profile) : impl_(new Impl()), profile_(profile) {
+BulletPhysicsStepper::BulletPhysicsStepper(const PhysicsProfile& profile, WorldStartPoint world_start)
+    : impl_(new Impl()), profile_(profile), world_start_(world_start) {
     impl_->substeps = profile_.substeps;
     step_seconds_ = profile_.step_seconds(impl_->substeps);
     report_.substeps = impl_->substeps;
@@ -1237,7 +1238,11 @@ void BulletPhysicsStepper::begin_frame(Scene& scene, FrameIndex frame) {
     //   * 同一帧号**再来一次**，而世界已经走过 substep（世界带着历史，重跑不可能逐位相同）。
     // 反过来：同一帧号、同一水印、世界一步都没走 ⇒ **不重建** —— "再要一次同一帧"本身不是回溯，
     // 把它当回溯只是白扔一次世界状态（判据钉住的正是这一半）。
-    const bool rewound_time = impl_->has_last_frame && frame < impl_->last_frame;
+    //   「帧号倒回去了」这一条只在世界的起点是起始帧时才成立：世界从当前状态继续时，往回擦是**世界
+    //   自己接着走**（它的状态与「从起始帧重放到该帧」本来就不是同一份），把它当回溯就是每次往回擦
+    //   都白扔一次世界状态 —— 而那正是这条路要留住的东西。另外两条判据与世界的起点无关，两种都算。
+    const bool rewound_time = impl_->has_last_frame && frame < impl_->last_frame &&
+                              world_start_ == WorldStartPoint::StartFrame;
     const bool rewound_inputs = impl_->has_last_frame && digest != impl_->built_digest;
     const bool rewound_repeat =
         impl_->has_last_frame && frame == impl_->last_frame && impl_->steps != impl_->steps_at_begin_frame;
@@ -1497,8 +1502,9 @@ PhysicsContactStats BulletPhysicsStepper::contacts() const {
     return stats;
 }
 
-std::unique_ptr<PhysicsStepper> make_bullet_physics_stepper(const PhysicsProfile& profile) {
-    return std::unique_ptr<PhysicsStepper>(new BulletPhysicsStepper(profile));
+std::unique_ptr<PhysicsStepper> make_bullet_physics_stepper(const PhysicsProfile& profile,
+                                                             WorldStartPoint world_start) {
+    return std::unique_ptr<PhysicsStepper>(new BulletPhysicsStepper(profile, world_start));
 }
 
 }  // namespace mmdm

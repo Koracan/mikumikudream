@@ -14,7 +14,7 @@ namespace mmdm {
 
 class BulletPhysicsStepper final : public PhysicsStepper {
 public:
-    explicit BulletPhysicsStepper(const PhysicsProfile& profile);
+    BulletPhysicsStepper(const PhysicsProfile& profile, WorldStartPoint world_start);
     ~BulletPhysicsStepper() override;
 
     void set_substeps(int substeps) override;
@@ -40,6 +40,9 @@ private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
     PhysicsProfile profile_;
+    // 「世界的起点」是这一次会话给的一格，begin_frame 只读它（它不在报告里：报告是物理层的事实，
+    // 而这一格是调用方的选择；把它混进报告会让探针/烘焙的产物跟着动）。
+    WorldStartPoint world_start_ = WorldStartPoint::StartFrame;
     PhysicsRunReport report_;
     double step_seconds_ = 0.0;
 };
