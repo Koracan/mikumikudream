@@ -654,6 +654,8 @@ bool TimelineSession::set_ik_graph_text(const std::string &text, std::string *er
     }
     ik_graph_ = std::move(graph);
     has_ik_graph_ = true;
+    // 图那一半换了 ⇒ 摘要里那一格也换了（这一段是这一半唯一的写点，所以这一笔就在这里记）。
+    note_edit_data_may_have_changed();
     return true;
 }
 
@@ -663,13 +665,19 @@ std::string TimelineSession::edit_graph_slot() const {
 }
 
 std::string TimelineSession::edit_digest() const {
-    // 每一次摘要调用都记一笔：走的是整份 Scene（源字节 / 顶点 / 动作键），是这里最贵的一件事。
+    // 版本没变 ⇒ 被摘要的字节没有可能变过（能改到它们的每一处写都记过一笔，见头文件那条规矩），
+    // 所以记住的那一份就是这一份数据的答案：同一次编辑里同一份数据只算一遍。
+    // 计时点在这一句**之后**：交回记住的那一份不是一次重算，把它记进那一相会把读数本身弄脏。
+    if (digest_version_ == edit_version_) return digest_value_;
+    // 每一次**真的重算**都记一笔：走的是整份 Scene（源字节 / 顶点 / 动作键），是这里最贵的一件事。
     PhaseTimer timer(Phase::EditDigest);
     Digest digest;
     digest.text(kSessionEditDigestVersion);
     digest.text(scene_edit_digest(scene_));   // ① Scene 那一半（含 Scene::camera_keyframes）
     digest.text(edit_graph_slot());           // ② 图那一格（今天 = graph=absent，点名的）
-    return digest.hex();
+    digest_value_ = digest.hex();
+    digest_version_ = edit_version_;
+    return digest_value_;
 }
 
 
@@ -695,6 +703,8 @@ void TimelineSession::note_warning(const std::string &code, const std::string &m
 bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     request_ = request;
     meta_ = TimelineRun{};
+    // 这一次装载会把 scene_ 与图整个换掉（下面那些 push_back / 赋值）⇒ 之前算过的摘要说的不是现在这份数据。
+    note_edit_data_may_have_changed();
     undo_stack_.clear();
     ik_graph_ = IkConstraintGraph{};
     has_ik_graph_ = false;
@@ -1367,6 +1377,8 @@ void TimelineSession::write_edit_record(FrameIndex frame) {
     key.frame = frame;
     track->keyframes.push_back(key);
     model.motion.max_frame = std::max<FrameIndex>(model.motion.max_frame, frame);
+    // 这一笔是**直接**写进 Scene 的（唯一不走那扇门的地方，只有注入会到这里）⇒ 自己记一笔。
+    note_edit_data_may_have_changed();
     edit_records_written_++;
     log_.push_back("[FAIL] timeline: scrubbing to frame " + std::to_string(frame) +
                         " wrote a key into the motion (track '" + track->bone_name + "', now " +
@@ -1573,6 +1585,10 @@ MotionRange TimelineSession::refresh_after_edit() {
                      range.timeline_end_after != range.timeline_end_before);
     if (!scene_.models.empty()) scene_.models[0].motion.max_frame = true_max;
     scene_.timeline.end = true_max;
+    // 这两个都是**被摘要的**字段（动作的末帧与时间轴的末帧）：真的换了才作废那份记住的摘要。
+    // 换了而不作废 ⇒ 后面每一次读都会答回重算之前的那一份；没换就不作废 ⇒ 同一次编辑里那一次
+    // 后面的读不该再算一遍（changed 判的就是这两个值有没有动，所以它不会漏）。
+    if (range.changed) note_edit_data_may_have_changed();
 
     range.cache_entries_dropped = cache_.size();
     cache_.clear();

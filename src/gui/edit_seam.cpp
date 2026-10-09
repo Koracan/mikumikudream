@@ -234,6 +234,17 @@ bool edit_bypass_from_environment(std::string *warn_line) {
     return bypass;
 }
 
+namespace {
+// 一次写回缝的"写完了"：算 before 之后到这里之间，那份可变引用一直在别人手里 —— 它可能被改过。
+// 算 after 之前必须再作废一次那份记住的摘要：少了这一下，after 会答回 before 那一份，于是
+// "数据变了"读成"数据没变"（wrote_edit 假绿），绕开算子那条注入也就再也红不了。
+// 拿与交还各记一笔，所以一条编辑命令的摘要是成对的两遍 —— 前后两块数据各算一遍。
+std::string digest_after_the_write_back(TimelineSession &session) {
+    session.note_edit_data_may_have_changed();
+    return session.edit_digest();
+}
+}  // namespace
+
 EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &request,
                                const mmdm::BoneSelection *selection,
                                const CarrierVerdict *carrier) {
@@ -293,7 +304,7 @@ EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &requ
         ran_operator = (status == InvokeStatus::Ok && result.ok);
     }
 
-    outcome.after_sha256 = session.edit_digest();
+    outcome.after_sha256 = digest_after_the_write_back(session);
     outcome.wrote_edit = (outcome.before_sha256 != outcome.after_sha256);
     outcome.changed = outcome.wrote_edit;
 
@@ -386,7 +397,7 @@ EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore
         ran_operator = outcome.ok;
     }
 
-    outcome.after_sha256 = session.edit_digest();
+    outcome.after_sha256 = digest_after_the_write_back(session);
     outcome.wrote_edit = (outcome.before_sha256 != outcome.after_sha256);
     outcome.changed = outcome.wrote_edit;
 
@@ -497,7 +508,7 @@ EditOutcome apply_takeover_call(TimelineSession &session, const Params &params, 
         ran_operator = (status == InvokeStatus::Ok && result.ok);
     }
 
-    outcome.after_sha256 = session.edit_digest();
+    outcome.after_sha256 = digest_after_the_write_back(session);
     outcome.wrote_edit = (outcome.before_sha256 != outcome.after_sha256);
     outcome.changed = outcome.wrote_edit;
 

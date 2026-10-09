@@ -287,11 +287,20 @@ public:
 
     std::string edit_digest() const;
 
+    // 「这份编辑数据可能变了」：每一次真的可能改到被摘要的字节的写都点这一下。
+    // 只增不减 —— 多点一次只多算一遍摘要，漏点一次就是拿**旧数据**的答案冒充这一份的答案。
+    // 门（scene_for_write_back / ik_graph_for_write_back）自己点**拿**的那一下；**交还**那一下由写的人点。
+    void note_edit_data_may_have_changed() { edit_version_++; }
+
     std::string edit_graph_slot() const;
 
     bool has_ik_graph() const { return has_ik_graph_; }
     const IkConstraintGraph &ik_graph() const { return ik_graph_; }
-    IkConstraintGraph *ik_graph_for_write_back() { return has_ik_graph_ ? &ik_graph_ : nullptr; }
+    // 图是编辑数据的**另一半**（摘要把它算在里面）⇒ 拿到它和拿到 Scene 一样要作废那份记住的摘要。
+    IkConstraintGraph *ik_graph_for_write_back() {
+        note_edit_data_may_have_changed();
+        return has_ik_graph_ ? &ik_graph_ : nullptr;
+    }
     std::string ik_graph_text() const;
     std::string ik_graph_sha256() const;
     // 为什么对账：把 A 的图套到 B 上会静默改坏 B 的动作（ik_constraint_graph_matches_model 的理由）。
@@ -339,7 +348,12 @@ public:
     float camera_aspect() const { return request_.camera_aspect; }
 
     // 谁都不许再开第二个：任何"GUI 里直接改 Scene / Motion / BoneTrack"的代码都是缺陷 ——
-    Scene &scene_for_write_back() { return scene_; }
+    // 而拿到这个可变引用本身就是"这份数据可能变"⇒ 在这里记一笔，于是"能改到它的人都记过"是结构事实，
+    // 不是一条要靠人记住的纪律。记账的代价最多是多算一遍摘要，漏记的代价是交回旧值还说是这一份。
+    Scene &scene_for_write_back() {
+        note_edit_data_may_have_changed();
+        return scene_;
+    }
 
     // **不许**拿编辑数据摘要当代理（摘要不变的一条空记录照样能让 depth 长）。
     EditStack &undo_stack() { return undo_stack_; }
@@ -426,6 +440,11 @@ private:
     std::string last_error_;
     std::string violation_;
     bool write_edit_done_ = false;
+    // 编辑数据摘要的版本号与"记住的那一份"：版本一动，记住的那一份就不再是这一份数据的答案。
+    // 一份值、一个版本 —— 不是一张按版本号存的表，也不是第二份真值。
+    long long edit_version_ = 0;
+    mutable long long digest_version_ = -1;     // -1 = 一次都没算过（版本从 0 起）
+    mutable std::string digest_value_;
     TimelineFrameSample scratch_;               // go_to 的返回值（引用要活着）
 };
 
