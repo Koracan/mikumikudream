@@ -619,7 +619,7 @@ class TheOldFlagParserAndItsExclusionListAreGoneTest(unittest.TestCase):
                       "the argument parsing of this family is supposed to go through the part after the entry declaration")
 
 
-# ============================ 「显示会话此刻的样子」在窗口上只有一处（票 07） ============================
+# ============================ 「显示会话此刻的样子」在窗口上只有一处 ============================
 
 #: 「与手上那份一样就不重传」那一串判据的每一格（逐字）。它只许有**一份**。
 HAND_OVER_CRITERION = (
@@ -631,7 +631,8 @@ HAND_OVER_CRITERION = (
 )
 #: 那一处收尾的本体（shell.cpp 里：一个定义 + 两个调用点）。
 HAND_OVER_FUNCTION = "hand_over_session_scene("
-#: 控制端口那条路进那一处的唯一一个入口（跑过东西的那两条请求各一次）。
+#: 控制端口那条路进那一处的唯一一个入口（**走进来的次数由点名决定**：一条请求里的会话命令
+#: 有没有点名要外观 —— 那是 test_92 那条活读数判的事，这一格只判"入口只有一个"）。
 PORT_ENTRY = "window->show_the_session_now()"
 
 
@@ -704,17 +705,26 @@ def one_place_problems(sources):
         problems.append("the body of %s cannot be located in control_port.cpp (did a signature change?)"
                         % ", ".join(missing))
     else:
-        for name in ("run_operator", "run_script"):
-            count = bodies[name].count(PORT_ENTRY)
-            if count != 1:
-                problems.append("the body of %s reaches the window's one place %d time(s) (expected exactly "
-                                "one: it is one of the two requests that really run something)" % (name, count))
+        #   入口只有**一个**：跑脚本那条路。它答的东西里有可能出现"要上传的那批字节"（哪条会话命令
+        #   点了名），所以它能走到那一处；算子那条路答的是这次跑出来的产物，不是窗口里画的那一份，
+        #   所以它一次都不许进（它进了，每一条 invoke 都会推一次控件）。
+        count = bodies["run_script"].count(PORT_ENTRY)
+        if count != 1:
+            problems.append("the body of run_script reaches the window's one place %d time(s) (expected "
+                            "exactly one: it is the request that can carry a session command naming the "
+                            "appearance)" % count)
+        count = bodies["run_operator"].count(PORT_ENTRY)
+        if count != 0:
+            problems.append("the body of run_operator reaches the window's one place %d time(s) (expected "
+                            "none: an operator call answers with the product it produced, not with the one "
+                            "the window draws)" % count)
         if PORT_ENTRY in bodies["run_request"]:
             problems.append("run_request itself hands the session over: then a status request - and every "
                             "refusal - would move the widgets too")
-    if port.count(PORT_ENTRY) != 2:
-        problems.append("control_port.cpp reaches the window's one place %d time(s) (expected exactly two: "
-                        "run_operator and run_script; a status, a wire-layer refusal and a kill must not)"
+    if port.count(PORT_ENTRY) != 1:
+        problems.append("control_port.cpp reaches the window's one place %d time(s) (expected exactly one: "
+                        "the request that ran a session command naming the appearance; a status, a "
+                        "wire-layer refusal, a kill and an operator call must not)"
                         % port.count(PORT_ENTRY))
     if PORT_ENTRY not in port:
         problems.append("the control port never calls the window's one place (%r): the window would not follow "
@@ -728,6 +738,8 @@ class TheWindowShowsTheSessionInOnePlaceTest(unittest.TestCase):
     那一处 = 时间轴面板挂到活范围与当前帧 + 视口按「与手上那份一样就不重传」收下新场景 +
     两个面板刷新（MainWindow::hand_over_session_scene）。这一条判的是**结构**（读源码）：
     它监视的坏法是"再写一份判据"或"把收尾摘掉 / 挂错地方"，两者都能给出看起来正常的读数。
+    这一格判的是"入口只有一个、它是哪一处"；**哪几条请求真的走进来**（点名的那些）是
+    test_92 那条活读数判的（handover 计数），两份各判一半。
     """
 
     def test_the_criterion_lives_in_one_place_and_both_routes_reach_it(self):

@@ -168,6 +168,19 @@ struct AppEvidence {
     std::string problem;
 };
 
+// 点名要的外观：要上传的那批字节的指纹与形状（全顶点装配 + 顶点与索引各两遍哈希的产物）。
+// 它是**每一帧一份**的读数，不是会话状态的一部分 —— 谁要画、谁要报，谁才付这笔钱。
+struct AppAppearance {
+    bool has_session = false;
+    bool attempted = false;          // 这一份真的走到"装一批字节出来"那一步（没有会话/没有模型 ⇒ false）
+    bool ok = false;
+    int frame = 0;
+    std::size_t vertices = 0;
+    std::size_t indices = 0;
+    std::string fingerprint;         // 装配出来的那批字节的 sha256（"" = 这一份没装配出来）
+    std::string problem;             // 非空 ⇒ ok=false（点名）
+};
+
 struct AppOutcome {
     bool ok = false;
     std::string action;      // 触发它的**动作**稳定名（命令直调时 = 命令名）
@@ -382,6 +395,11 @@ public:
     //   会话命令走 evidence_command()（它把读数交给调用方，好让它进那条命令自己的答案）。
     AppEvidence evidence();
     AppOutcome evidence_command(AppEvidence* reading, const std::string& action = std::string());
+    //   外观同理：只有被点名时才装配。会话命令走 appearance_command()（读数进那一条命令自己的
+    //   答案），窗口那条路（要画的那一份）与探针那条路（要报的那一份）走 name_the_appearance()。
+    AppAppearance appearance();
+    AppOutcome appearance_command(AppAppearance* reading, const std::string& action = std::string());
+    void name_the_appearance(AppOutcome* outcome);
     AppViewCamera view_camera() const;
     void set_profile(const std::string& name);
     const std::string& profile_choice() const { return profile_choice_; }
@@ -462,7 +480,8 @@ private:
     std::string reevaluate_at_the_live_frame();
     // 目标帧不在活范围里时停在起始帧，并把这件事写进结论的消息（**点名**，不静默）。
     void reevaluate_after_edit(AppOutcome* outcome);
-    void fill_upload(AppOutcome* outcome);
+    // 把**已经装出来的**那一批字节写进这份结论（装配本身只有一处：assemble_viewport）。
+    void fill_appearance_from(AppOutcome* outcome, const AppViewport& assembly);
     void fill_edit(AppOutcome* outcome, const GizmoOpResult& result);
     AppOutcome select_index(int index, const char* command, const std::string& action,
                             const std::string& extra);

@@ -75,8 +75,9 @@ public:
     void sync_viewport_to_session();
     //   窗口上「显示会话此刻的样子」只有**这一处** —— 时间轴面板挂到活范围与当前帧、
     //   视口按「与手上那份一样就不重传」收下新场景、两个面板刷新。窗口自己的命令路
-    //   （apply_outcome）与控制端口那条路（经端口真的跑过东西之后）都走它：判据只有一份，
-    //   再抄一份就会漂。这个形态按**会话此刻**的样子现装配一批字节（端口那条路手里没有结论）。
+    //   （apply_outcome）与控制端口那条路（经端口**点名要了外观**之后）都走它：判据只有一份，
+    //   再抄一份就会漂。这个形态按**会话此刻**的样子现装配一批字节（端口那条路手里没有结论）
+    //   —— 所以它只在有人点名时被调（调用方就是那个点名的人）。
     void show_the_session_now();
     bool flush_viewport_uploads(int timeout_ms);
     bool wait_for_viewport_frames(int timeout_ms);
@@ -149,7 +150,9 @@ protected:
 private:
     void build_menus();
     void run_named_action(const QString& name);
-    void apply_outcome(const AppOutcome& outcome);
+    //   结论**按值进出**：窗口要画，所以它点名要那一批字节（AppSession::name_the_appearance），
+    //   而点名的读数写回这份结论里 —— 于是探针读到的就是窗口真的收下的那一批。
+    void apply_outcome(AppOutcome& outcome);
     //   拿到**这一批字节**的那个形态（窗口自己的命令路手里已经有结论里那批判定好的字节）。
     //   两个形态落到的是同一段代码。
     void show_the_session_now(const ViewportScene& next);

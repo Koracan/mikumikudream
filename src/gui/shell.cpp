@@ -409,7 +409,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         loop.exec();
     });
 
-    apply_outcome(AppOutcome{});
+    AppOutcome opened_with_no_session;
+    apply_outcome(opened_with_no_session);   // 建完面板摆一次样子（还没有会话：一份空场景）
     language_hook_ = i18n::on_language_changed([this] { this->retranslate_ui(); });
     retranslate_ui();
 }
@@ -757,7 +758,7 @@ void MainWindow::resizeEvent(QResizeEvent* event) {
     sync_viewport_size();
 }
 
-void MainWindow::apply_outcome(const AppOutcome& outcome) {
+void MainWindow::apply_outcome(AppOutcome& outcome) {
     if (status_ != nullptr) {
         if (outcome.ok) {
             std::string text = "session:" + session_.state_text();
@@ -774,7 +775,10 @@ void MainWindow::apply_outcome(const AppOutcome& outcome) {
             std::fflush(stderr);
         }
     }
-    //   窗口自己的命令路交给那一处的就是结论里这批判定好的字节（装配没成功 ⇒ 一份空场景）。
+    //   窗口**要画**：所以它点名要那一批字节（装配与那几格读数只对点了名的调用方产生）；已经
+    //   点名要过的那份结论（命令自己就是"谁在问"）不重复装配。窗口自己的命令路交给那一处的就是
+    //   这批判定好的字节（装配没成功 ⇒ 一份空场景）。
+    if (!outcome.upload_attempted) session_.name_the_appearance(&outcome);
     show_the_session_now(outcome.upload_ok ? outcome.upload_scene : ViewportScene{});
     apply_view_flags(outcome.views);
     if (QAction* physics = findChild<QAction*>(QString::fromUtf8("mmdm_action_view_physics"))) {

@@ -10,11 +10,12 @@
   动了**恰好一格**、同一帧的骨矩阵不再逐字节相同，**一次** undo 就回到原样；不写编辑数据的算子
   跑一趟，栈上一格都不多。
 * 跑脚本：内联代码与文件路径两种形态都能跑，两条路的响应**逐格相同**。
-* **窗口跟着控制端口走**（票 07）：服务完一条**跑了东西**的请求之后，窗口显示的就是会话此刻的样子
+* **窗口跟着控制端口走**：服务完一条**点名要了外观**的请求之后，窗口显示的就是会话此刻的样子
   —— 判在一条**按需**的只读 op（widgets）报出来的**活控件**读数上（视口自己那份场景的帧号与指纹、
-  时间轴面板自己那一份的帧号 / 活范围 / 滑块）；纯读数的 status、线那一层自己判定的拒绝与控制类的
-  kill **一次都不推**（那条 op 报的 handover 计数就是这几条的读数），而那一块读数**只**在那条请求的
-  答案里有（不是信封的一格）。
+  时间轴面板自己那一份的帧号 / 活范围 / 滑块）；**没人点名的那几条一次都不推**（哪怕它真的跑了
+  东西：纯读数的 status、线那一层自己判定的拒绝、控制类的 kill、以及算子 invoke 那条路 —— 这条
+  路径**默认什么都不算**），那条 op 报的 handover 计数就是这两半的读数，而那一块读数**只**在那条
+  请求的答案里有（不是信封的一格）。
 * 拒绝：不认识的名字 / 参数不合法 / 越界取值一律 rc=2 语义，而且**什么都没做**（不留半个产物）。
 * 请求里出现**不认识的字段**被**点名**拒绝（拼错的名字不许被静默忽略）。
 * 只绑回环：报出来的绑定地址是 127.0.0.1，而且从本机的**非回环**地址连不上。
@@ -1442,20 +1443,22 @@ WIDGET_TIMELINE_FIELDS = ("has_session", "frame", "start_frame", "end_frame", "s
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 
 
-def handover_problems(before, after, ran):
-    """这一条请求把会话此刻的样子交给控件了没有？
+def handover_problems(before, after, named):
+    """这些请求把会话此刻的样子交给控件了没有？
 
-    ran = 这一条**真的跑了东西吗**（run_operator / run_script 是；纯读数的 status、线那一层自己
-    判定的拒绝与控制类的 kill 不是）。跑过 ⇒ 那一处收尾恰好跑一次；没跑过 ⇒ 一次都不许跑。
-    空 = 一致。纯函数：正控与反证各喂一次。
+    named = 这一段里有**几条**请求点名要了外观（那条会话命令自己就是"谁在问"）。点了名 ⇒ 那一处
+    收尾恰好跑一次；没点名 ⇒ 一次都不许跑 —— **哪怕这条请求真的跑了东西**（这一格就是"端口那条
+    路默认什么都不算"的另一半：跑过东西而没人点名的那几条也不推）。空 = 一致。纯函数：正控与
+    反证各喂一次。
     """
     moved = int(after[WIDGET_OP]["handovers"]) - int(before[WIDGET_OP]["handovers"])
-    want = 1 if ran else 0
-    if moved == want:
+    if moved == named:
         return []
-    return ["a request that %s moved the handover count by %d (expected %d): the window %s"
-            % ("ran something" if ran else "ran nothing", moved, want,
-               "did not follow the session" if ran else "was handed the session although it ran nothing")]
+    return ["a request string with %d naming request(s) moved the handover count by %d (expected %d):"
+            " the window %s"
+            % (named, moved, named,
+               "did not follow the session although someone asked for the appearance" if named
+               else "was handed the session although nobody named the appearance")]
 
 
 def widget_readings_problems(before, after, state):
@@ -1526,11 +1529,14 @@ def carried_readings_problems(response):
 class TheWindowFollowsThePortTest(unittest.TestCase):
     """一条经端口改**编辑数据**的请求回来之后，窗口显示的就是会话此刻的样子。
 
-    这台窗口上按顺序跑（每一步 = 请求之前一份读数 + 那条请求 + 之后一份读数，三份都由这个窗口
+    这台窗口上按顺序跑（每一步 = 请求之前一份读数 + 那串请求 + 之后一份读数，三份都由这个窗口
     自己答）：装载（模型 + 动作）、set_frame、status、一条**拼错字段**的 widgets、kill、
-    一条 invoke 的 motion_set_key（真的改了编辑数据）、status、undo。于是同一条判据同时盖住：
+    一条 invoke 的 motion_set_key（真的改了编辑数据）、status、undo —— 每一步里有几条请求点名
+    要了外观（那条会话命令自己就是"谁在问"）就是这一步推控件的次数。于是同一条判据同时盖住：
 
-    * 跑过东西的两条（run_script / run_operator）各推一次控件；纯读数的那几条一次都不推；
+    * **点了名的那几条**各推一次控件（"窗口跟着控制端口走"在点名这条读数上照旧成立）；
+    * 点名的另一半：跑过东西而**没人点名**的那几条（纯读数的 status、被拒的拼错字段、控制类的
+      kill、以及那条算子 invoke）一次都不许推 —— "端口那条路默认什么都不算"；
     * 经端口改过编辑数据之后，那条按需的只读 op 报的视口指纹与时间轴读数**已经是编辑后的**；
     * 随后一条**只读**请求报出同一个读数（不是变了一下又变回去）；
     * 一次 undo 把会话带回原样 ⇒ 视口那份场景**逐字节**回到原样（另有一份实现驱动它：撤销栈）。
@@ -1545,6 +1551,10 @@ class TheWindowFollowsThePortTest(unittest.TestCase):
     EDIT_BONE = "\u5168\u3066\u306e\u89aa"
     EDIT_FRAME = 7
 
+    #: 点名要外观的那条会话命令：它答的东西就是"要上传的那批字节"，所以跑了它的那一步里，
+    #: 那条收尾要把会话此刻的样子交给控件（这就是"窗口跟着控制端口走"今天唯一的入口）。
+    NAMING_COMMAND = "appearance"
+
     @classmethod
     def setUpClass(cls):
         cls.port = Port(label="window-follows")
@@ -1552,27 +1562,39 @@ class TheWindowFollowsThePortTest(unittest.TestCase):
         cls.steps = {}
         #   空窗口那一份也是一条读数：没有会话 ⇒ 视口手里一个场景都没有、时间轴没挂上。
         cls.empty = cls.port.ask_json({"op": WIDGET_OP})
-        cls.step("load", {"op": "run_script", "script": OPEN_THE_FIXTURE}, ran=True)
+        naming = "mmdm.session.%s()" % cls.NAMING_COMMAND
+        cls.step("load", {"op": "run_script",
+                          "script": OPEN_THE_FIXTURE + "\n" + naming}, named=1)
         cls.step("set_frame", {"op": "run_script",
-                               "script": "import mmdm\nmmdm.session.set_frame(%d)" % cls.EDIT_FRAME},
-                 ran=True)
-        cls.step("status", {"op": "status"}, ran=False)
+                               "script": "import mmdm\nmmdm.session.set_frame(%d)\n%s"
+                                         % (cls.EDIT_FRAME, naming)},
+                 named=1)
+        cls.step("status", {"op": "status"}, named=0)
         #   线那一层自己判定的拒绝：表里没有那个字段（拼错的名字不许被静默忽略）。
-        cls.step("misspelled-field", {"op": WIDGET_OP, "widgts": 1}, ran=False)
-        cls.step("kill", {"op": "kill"}, ran=False)
-        cls.step("edit", cls.edit_request(), ran=True)
-        cls.step("status-again", {"op": "status"}, ran=False)
+        cls.step("misspelled-field", {"op": WIDGET_OP, "widgts": 1}, named=0)
+        cls.step("kill", {"op": "kill"}, named=0)
+        #   改编辑数据的那一条（算子那条路）**自己点不了名**：所以它一次都不推；紧接着的那条
+        #   点名请求才是把"编辑后的样子"交给控件的那一步（同一步里的第二条请求）。
+        cls.step("edit", [cls.edit_request(),
+                          {"op": "run_script", "script": "import mmdm\n" + naming}], named=1)
+        cls.step("status-again", {"op": "status"}, named=0)
         cls.step("undo", {"op": "run_script",
-                          "script": "import mmdm\nmmdm.session.undo()\nmmdm.session.state()"}, ran=True)
+                          "script": "import mmdm\nmmdm.session.undo()\n%s" % naming}, named=1)
 
     @classmethod
-    def step(cls, name, request, ran):
-        """一条请求：它之前那份读数、它自己、它之后那份读数（三份都是同一个窗口答的）。"""
+    def step(cls, name, requests, named):
+        """一串请求：它们之前那份读数、它们自己、它们之后那份读数（三份都是同一个窗口答的）。
+
+        named = 这串请求里有几条点名要了外观（端口那条收尾只对点了名的那些推控件）。
+        """
+        if isinstance(requests, dict):
+            requests = [requests]
         before = cls.port.ask_json({"op": WIDGET_OP})
-        response = cls.port.ask_json(request)
+        responses = [cls.port.ask_json(request) for request in requests]
         after = cls.port.ask_json({"op": WIDGET_OP})
-        cls.steps[name] = {"name": name, "request": request, "response": response,
-                           "before": before, "after": after, "ran": ran}
+        cls.steps[name] = {"name": name, "requests": requests, "responses": responses,
+                           "request": requests[-1], "response": responses[-1],
+                           "before": before, "after": after, "named": named}
         return cls.steps[name]
 
     @classmethod
@@ -1677,21 +1699,21 @@ class TheWindowFollowsThePortTest(unittest.TestCase):
         self.assertEqual(int(timeline["slider_value"]), int(timeline["frame"]),
                          "the slider and the panel's frame disagree: %r" % (timeline,))
 
-    def test_only_a_request_that_ran_something_moved_the_widgets(self):
+    def test_only_a_request_that_named_the_appearance_moved_the_widgets(self):
         for name in sorted(self.steps):
             step = self.step_of(name)
             with self.subTest(case=name):
-                problems = handover_problems(step["before"], step["after"], step["ran"])
+                problems = handover_problems(step["before"], step["after"], step["named"])
                 self.assertEqual(problems, [], "%s: %s" % (name, problems))
 
-    def test_the_handover_count_is_the_number_of_requests_that_ran_something(self):
+    def test_the_handover_count_is_the_number_of_requests_that_named_the_appearance(self):
         #   整场对账：那条 op 自己也是只读的，所以它一次都不许加（中间那几条读数都在这里被数了）。
-        ran = sum(1 for step in self.steps.values() if step["ran"])
+        named = sum(int(step["named"]) for step in self.steps.values())
         base = int(self.empty[WIDGET_OP]["handovers"])
         end = int(self.step_of("undo")["after"][WIDGET_OP]["handovers"])
-        self.assertEqual(end, base + ran,
-                         "the widgets were handed over %d time(s) while %d request(s) ran something"
-                         % (end - base, ran))
+        self.assertEqual(end, base + named,
+                         "the widgets were handed over %d time(s) while %d request(s) named the"
+                         " appearance" % (end - base, named))
 
     def test_the_widgets_answer_is_an_ordinary_answer_plus_that_one_block(self):
         expected = sorted(set(RESPONSE_FIELDS) | {WIDGET_OP})
@@ -1735,20 +1757,21 @@ class TheWindowFollowsThePortTest(unittest.TestCase):
         self.assertTrue(problems, "a timeline reading that is not the session's own is still green")
         self.assertIn("end_frame", " ".join(problems))
 
-    def test_a_request_that_ran_something_without_moving_the_widgets_is_red(self):
-        #   这就是「把窗口那一处收尾摘掉」那一种坏法：会话真的改了，控件一格没动。
+    def test_a_named_request_that_did_not_move_the_widgets_is_red(self):
+        #   这就是「把窗口那一处收尾摘掉」那一种坏法：有人点名了，控件一格没动。
         step = self.step_of("edit")
-        problems = handover_problems(step["before"], step["before"], True)
-        self.assertTrue(problems, "a run that did not hand the session over at all is still green")
+        problems = handover_problems(step["before"], step["before"], 2)
+        self.assertTrue(problems, "a request string that named the appearance twice and did not hand the"
+                                  " session over at all is still green")
         self.assertIn("did not follow", " ".join(problems))
 
     def test_a_status_request_that_moved_the_widgets_is_red(self):
         step = self.step_of("status")
         faked = json.loads(json.dumps(step["after"]))
         faked[WIDGET_OP]["handovers"] = int(step["before"][WIDGET_OP]["handovers"]) + 1
-        problems = handover_problems(step["before"], faked, False)
+        problems = handover_problems(step["before"], faked, 0)
         self.assertTrue(problems, "a status request that handed the session over is still green")
-        self.assertIn("ran nothing", " ".join(problems))
+        self.assertIn("nobody named the appearance", " ".join(problems))
 
     def test_an_ordinary_answer_that_carries_the_readings_is_red(self):
         carried = dict(self.step_of("status")["response"])

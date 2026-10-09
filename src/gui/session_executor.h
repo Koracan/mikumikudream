@@ -35,9 +35,17 @@ mmdm::SessionCommandResult run_session_command(AppSession& session, const std::s
 //
 // evidence 非空 ⇒ 这是**点名要证据**的那条命令的答案：多出来的是那三格。别的答案里一格都不带，
 // 所以"常规答案里有没有它"这件事只有一个答案（就是这一格传没传）。
+//
+// appearance 非空 ⇒ 这是**点名要外观**的那条命令的答案：多出来的是装配那几格（指纹 / 帧号 /
+// 顶点 / 索引）。两条点名各管各的：点名了一条不会顺手带上另一条。
 std::string session_state_json(const AppSession& session, bool has_window,
                                const std::string& surface,
-                               const AppEvidence* evidence = nullptr);
+                               const AppEvidence* evidence = nullptr,
+                               const AppAppearance* appearance = nullptr);
+
+//   哪几条会话命令**点名要了外观**（它们答的东西就是"要上传的那批字节"或窗口里画的那一份）：
+//   端口那条收尾（"窗口跟着会话走"）只对点了名的那条请求推，别的一律不装配。
+bool names_the_appearance(const std::string& command);
 
 // 把「一个窗口 / 一个没有窗口的会话」绑成脚本看得见的那一个。
 class WindowSessionBinding : public mmdm::SessionBinding {
@@ -57,11 +65,16 @@ public:
     // 这一次执行在会话命令日志里留下的**恰好一行**（否则「每条 op 恰好一行」那条契约有洞）。
     AppOutcome note(const std::string& code, const mmdm::ScriptReport& report);
 
+    //   这一次执行**点名要过外观**没有：端口那条收尾问的就是它。读走即清（下一次执行重新算），
+    //   所以"这一次"不会读到上一次的答案。
+    bool take_the_naming();
+
 private:
     AppSession* session_ = nullptr;
     MainWindow* window_ = nullptr;
     bool real_window_ = false;
     std::string surface_;
+    bool named_the_appearance_ = false;
 };
 
 // 眼下有没有一个**真**窗口（offscreen 的空壳不算）：控制台、探针与脚本入口问的是这一个函数。

@@ -219,8 +219,15 @@ bool has_a_real_window()
     return QGuiApplication::platformName() != QString::fromUtf8("offscreen");
 }
 
+//   哪几条会话命令点名要了外观：它们答的东西就是要上传的那一批字节（装配与它的指纹），所以
+//   它们要的是那一处收尾。别的命令答的是会话状态 / 姿态 / 证据，与"窗口里画的那一份"无关。
+bool names_the_appearance(const std::string& command)
+{
+    return command == "appearance" || command == "window" || command == "screenshot";
+}
+
 std::string session_state_json(const AppSession& session, bool has_window, const std::string& surface,
-                               const AppEvidence* evidence)
+                               const AppEvidence* evidence, const AppAppearance* appearance)
 {
     //   现读（AppSession::state() 每一次都重新读一遍），不是缓存的一份：脚本、探针与判据
     //   读的是这一个函数，所以三个地方看到的逐字相同。
@@ -281,6 +288,14 @@ std::string session_state_json(const AppSession& session, bool has_window, const
         num("product_bytes", static_cast<long long>(evidence->product_bytes));
         field("product_sha256", evidence->product_sha256);
     }
+    // 点名要外观的那条答案多出来的四格（装配的指纹与形状）：别的答案里它们**缺席**，不是空串，
+    // 也不是上一次装配出来的那几格。
+    if (appearance != nullptr) {
+        field("upload_fingerprint", appearance->fingerprint);
+        num("upload_frame", appearance->frame);
+        num("upload_vertices", static_cast<long long>(appearance->vertices));
+        num("upload_indices", static_cast<long long>(appearance->indices));
+    }
     out += "}";
     return out;
 }
@@ -320,10 +335,13 @@ mmdm::SessionCommandResult run_session_command(
 
     AppOutcome outcome;
     AppEvidence evidence;
-    // 点名的证据是**现算**的（摘要 + 这份动作此刻编码出来的产物），而且只有这一条命令带它出门：
-    // 走别的命令时下面那一格不传，答案里就没有那三格。
+    AppAppearance appearance;
+    // 点名要的那两份读数是**现算**的（证据 = 摘要 + 产物；外观 = 那一批要上传的字节），而且
+    // 各只有那一条命令带出门：走别的命令时下面那两格不传，答案里就没有那几格。
     const bool named_the_evidence = (command == "evidence");
+    const bool named_the_appearance = (command == "appearance");
     if (named_the_evidence) outcome = session.evidence_command(&evidence);
+    else if (named_the_appearance) outcome = session.appearance_command(&appearance);
     else if (command == "new_project") outcome = session.new_project();
     else if (command == "open_model") outcome = session.open_model(args.at(0));
     else if (command == "open_motion") outcome = session.open_motion(args.at(0));
@@ -357,9 +375,10 @@ mmdm::SessionCommandResult run_session_command(
         result.exit_code = mmdm::exit_code_judged(true);
         result.text = fold_line(outcome.message);
     }
-    // 被拒的那条（什么都没做）也不带证据：那一格跟着"这次请求真的答出来了"一起给。
+    // 被拒的那条（什么都没做）也不带读数：那几格跟着"这次请求真的答出来了"一起给。
     result.state_json = session_state_json(session, has_window, "session",
-                                           (named_the_evidence && outcome.ok) ? &evidence : nullptr);
+                                           (named_the_evidence && outcome.ok) ? &evidence : nullptr,
+                                           (named_the_appearance && outcome.ok) ? &appearance : nullptr);
     return result;
 }
 
@@ -393,10 +412,26 @@ std::vector<std::string> WindowSessionBinding::command_log() const
     return session_->command_log();
 }
 
+bool WindowSessionBinding::take_the_naming()
+{
+    const bool named = named_the_appearance_;
+    named_the_appearance_ = false;
+    return named;
+}
+
 mmdm::SessionCommandResult WindowSessionBinding::run(
     const std::string& command, const std::vector<std::string>& positional,
     const std::vector<std::pair<std::string, std::string>>& named)
 {
+    //   这一次执行点了名没有：**只置位、不读走**（读走的是端口那一条收尾），所以一段脚本里
+    //   任何一条命令点了名，这一次执行都算点了名。
+    if (names_the_appearance(command)) {
+        named_the_appearance_ = true;
+        //   它要的那批字节的相机矩阵是按窗口自己的像素算的，所以先让窗口把宽高交给会话 —— 不然
+        //   第一份装配会用会话手上那份还没交过的宽高，画出来的那一份与点下去的那条射线就不是
+        //   同一台相机。
+        if (window_ != nullptr) window_->sync_viewport_size();
+    }
     if (session_ == nullptr) return refused(refuse_missing_session(command));
     if (command == "window") {
         //   「眼前有没有一个窗口」是一个事实，不是一个参数：没有就是**具名拒绝**（说清缺什么），

@@ -460,6 +460,13 @@ WINDOW_COLD_START_BUDGETS = {
         " after each), asks for an ordinary answer again after the naming, and finally loads the reproducible fixture so the named product can be"
         " compared with the bytes the command line writes for the same edit. One window is the point: the two key sets, the two phase brackets and"
         " the product all have to come from ONE session, and a second launch would only re-read the same numbers"),
+    "test_106_the_appearance_leaves_the_ordinary_answer": (2, "the batch of bytes the viewport uploads leaves the ordinary answer, and the number it costs:"
+        " one offscreen window runs the whole string of requests (it opens the real fixtures, reads the cells of an ordinary answer and of the answer to"
+        " the named request, takes one phase bracket over an ordinary command and one over the named request, asks for an ordinary answer again after the"
+        " naming, and reads the live widget readings through the on-demand op), and then ONE more launch runs the python entry headless so the per-call"
+        " milliseconds can be timed in-process with time.perf_counter() -- the control port's duration_ms carries a per-request floor and is a different"
+        " account, so that number cannot be read through the port at all. Two launches is the minimum: one window for the answers and the brackets, one"
+        " process for the in-process timing"),
 }#: 「窗口冷启」= 一次窗口二进制的进程启动。数它的钩子按**可执行文件名**认（不依赖 PATH /
 #: 环境变量），所以这条判据在任何机器上数的是同一件事。
 WINDOW_BINARY_NAME = "mmdm_gui.exe"

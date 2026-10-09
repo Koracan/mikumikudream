@@ -2272,10 +2272,9 @@ struct ControlPort::Impl {
         if (writes_edits && status == mmdm::CallStatus::Ran) {
             refresh_note = window->session().refresh_after_edit();
         }
-        //   这一条**真的跑了东西** ⇒ 窗口跟着会话走（时间轴挂活范围与当前帧、视口收下
-        //   会话此刻那份字节、两个面板刷新）。收尾那一处只有一份（MainWindow::show_the_session_now()）
-        //   —— 窗口自己的命令路走的是同一个函数，这里不是第二份判据。被拒的算子什么都没做 ⇒ 不推。
-        if (status == mmdm::CallStatus::Ran) window->show_the_session_now();
+        //   这一条**不推窗口**：它答的是这次算子跑出来的产物，不是"窗口里画的那一份"—— 算子名
+        //   不是一条会话命令的名字，所以这一次执行里没有谁**点名**要外观。收尾那一处只有一份
+        //   （MainWindow::show_the_session_now()）：点了名的那条请求（run_script，见下）走它。
         outcome.log = result.log;
         outcome.outputs = result.outputs;
         outcome.exit_code = mmdm::exit_code_for(status, result.ok);
@@ -2377,9 +2376,11 @@ struct ControlPort::Impl {
         const mmdm::ScriptReport report = runner.run(code);
         clear_session_binding();
         if (binding != nullptr) binding->note(code, report);
-        //   同一件事的另一半 —— 脚本跑过东西 ⇒ 窗口跟着会话走。没跑起来 / 被拒的那几条
-        //   什么都没做 ⇒ 不推（它就是"只有跑了东西的请求触发它"那一条判据的另一半）。
-        if (report.ran) window->show_the_session_now();
+        //   同一件事的另一半 —— 这一次执行里**有人点名要了外观**（脚本跑了那条会话命令）⇒ 窗口
+        //   跟着会话走：它要画，所以它要那一批字节。别的一律不推（跑过东西而没人点名的那几条
+        //   也算：这一条路径**默认什么都不算**）。读走即清：下一条请求重新算"这一次点了名没有"。
+        const bool named = binding != nullptr && binding->take_the_naming();
+        if (report.ran && named) window->show_the_session_now();
         outcome.text = report.text;
         outcome.traceback = report.traceback;
         outcome.exit_code = report.exit_code;

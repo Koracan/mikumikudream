@@ -518,6 +518,9 @@ const std::vector<SessionCommandDecl>& session_command_decls()
          "the evidence about this session's edit data, produced now because this request names it: the"
          " edit-data digest of the whole scene, and the product this session's motion encodes to right"
          " now - its byte count and the sha256 of those bytes"},
+        {"appearance", "appearance", {},
+         "the batch of bytes the viewport would upload right now, assembled because this request names"
+         " it: the assembly's fingerprint, the frame it is for, and its vertex and index counts"},
         {"new_project", "new_project", {}, "clear the session, the undo stack and the selection"},
         {"open_model", "open_model", {{"path", "the PMX file to open as the session model", ""}},
          "open a PMX as the session model: open_model(path)"},

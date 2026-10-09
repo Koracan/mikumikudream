@@ -760,7 +760,9 @@ AppOutcome AppSession::finish(AppOutcome outcome) {
     // 编辑数据摘要**不在这里算**：这条尾巴是每一条命令都走的，而调用方大多不要它。要它的人点名
     // 走 evidence()（那一条路自己记相位的账），于是"读一次"不会变成"每一条都在读"。
     outcome.pose = read_pose();
-    fill_upload(&outcome);
+    // 视口装配同理，也**不在这里**：这条尾巴每一条命令都走，而"要上传的那批字节"只有要画的窗口
+    // 与要报的调用方才要。谁要，谁点名（name_the_appearance），于是普通答案里那几格是**缺席**
+    // —— 不是上一次的旧值，也不是一份空串。
     return outcome;
 }
 
@@ -809,11 +811,10 @@ AppSession::AppViewport AppSession::assemble_viewport() {
     return result;
 }
 
-void AppSession::fill_upload(AppOutcome *outcome) {
+void AppSession::fill_appearance_from(AppOutcome *outcome, const AppViewport &assembly) {
     outcome->viewport_size_known = viewport_size_known();
     outcome->viewport_width = viewport_width_;
     outcome->viewport_height = viewport_height_;
-    const AppViewport assembly = assemble_viewport();
     if (!assembly.attempted) return;   // 没有会话 / 没有模型：没东西可画（**不是**失败）
     outcome->upload_attempted = true;
     outcome->upload_frame = assembly.frame;
@@ -829,6 +830,72 @@ void AppSession::fill_upload(AppOutcome *outcome) {
         outcome->upload_indices = assembly.scene.instances[0].indices.size();
     }
     outcome->upload_scene = assembly.scene;   // assembly 是 const（拷贝；widget 收的就是它）
+}
+
+//   要画的那一份（窗口）与要报的那一份（探针）走这里：它们**点名**要那一批字节，装配与它报出来
+//   的那几格（指纹 / 帧号 / 顶点 / 索引）才产生。装配本身只有一处（assemble_viewport），这里只是
+//   把它写进这份结论 —— 于是"窗口里画的那一份"与"结论里报的那一份"是同一批字节。
+void AppSession::name_the_appearance(AppOutcome *outcome) {
+    if (outcome == nullptr) return;
+    const AppViewport assembly = assemble_viewport();
+    fill_appearance_from(outcome, assembly);
+}
+
+//   点名要的那个读数（那条会话命令的答案读的是它）：与 name_the_appearance() 是同一次装配的两种
+//   用法 —— 一个写进结论的几格，一个交给调用方。
+AppAppearance AppSession::appearance() {
+    AppAppearance reading;
+    if (session_ == nullptr) return reading;
+    reading.has_session = true;
+    const AppViewport assembly = assemble_viewport();
+    reading.attempted = assembly.attempted;
+    reading.frame = assembly.frame;
+    reading.ok = assembly.ok;
+    reading.problem = assembly.problem;
+    if (!assembly.ok) return reading;
+    reading.fingerprint = assembly.scene.fingerprint;
+    if (!assembly.scene.instances.empty()) {
+        reading.vertices = assembly.scene.instances[0].vertex_count;
+        reading.indices = assembly.scene.instances[0].indices.size();
+    }
+    return reading;
+}
+
+//   那条会话命令：装配**现算**一次，读数交给调用方（好让它进这一条命令自己的答案），命令日志
+//   照常留**恰好一行**。
+AppOutcome AppSession::appearance_command(AppAppearance *reading, const std::string &action) {
+    AppOutcome outcome = begin("appearance", action);
+    const AppAppearance found = appearance();
+    if (reading != nullptr) *reading = found;
+    if (!found.has_session) {
+        outcome.status = "refused";
+        outcome.message = "appearance: there is no session yet (first File -> New Project / Import PMX . VMD)"
+        " - there is no geometry to assemble into the batch of bytes the viewport uploads";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    if (!found.attempted) {
+        outcome.status = "refused";
+        outcome.message = "appearance: this session has no model instance, so there is no geometry to"
+        " assemble: " + found.problem;
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    if (!found.ok) {
+        outcome.status = "refused";
+        outcome.message = "appearance: the batch of bytes the viewport would upload right now cannot be"
+        " assembled: " + found.problem;
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.message = "appearance: frame " + std::to_string(found.frame) + ", " +
+                      std::to_string(found.vertices) + " vertices + " + std::to_string(found.indices) +
+                      " indices, fingerprint " + found.fingerprint +
+                      " (it was assembled because this request named it: the full-vertex skinning and"
+                      " the two hashes of the vertex and of the index bytes are the price)";
+    return finish(std::move(outcome));
 }
 
 AppOutcome AppSession::assemble_viewport_command(const std::string &action) {
@@ -856,6 +923,8 @@ AppOutcome AppSession::assemble_viewport_command(const std::string &action) {
                       assembly.scene.fingerprint + "; camera " + assembly.scene.camera_source +
                       " (from_track=" + (assembly.scene.camera_from_track ? "true" : "false") +
                       ", camera_matrix_sha256=" + assembly.scene.camera_matrix_sha256 + ")";
+    // 这一条命令就是"点名要外观"的那一条：它把**刚装出来的**那一批写进自己的结论（不重装一遍）。
+    fill_appearance_from(&outcome, assembly);
     return finish(std::move(outcome));
 }
 
