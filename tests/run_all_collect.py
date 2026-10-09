@@ -454,6 +454,12 @@ WINDOW_COLD_START_BUDGETS = {
         " answer's own state block) -- and every criterion reads that one window's own numbers. One bracket is not one window: more launches would"
         " only buy the same readings twice, and the three brackets have to run on ONE session to mean anything (a fresh window would reload the"
         " fixtures and start from an empty memory)"),
+    "test_105_evidence_leaves_the_ordinary_answer": (1, "the evidence leaves the ordinary answer: one offscreen window runs the whole string of"
+        " requests -- it opens the real fixtures, reads the cells of an ordinary answer and of the answer to the named request (both from that"
+        " session's own answers), takes one bracket over an ordinary edit and one over the named request (the on-demand phase reading before and"
+        " after each), asks for an ordinary answer again after the naming, and finally loads the reproducible fixture so the named product can be"
+        " compared with the bytes the command line writes for the same edit. One window is the point: the two key sets, the two phase brackets and"
+        " the product all have to come from ONE session, and a second launch would only re-read the same numbers"),
 }#: 「窗口冷启」= 一次窗口二进制的进程启动。数它的钩子按**可执行文件名**认（不依赖 PATH /
 #: 环境变量），所以这条判据在任何机器上数的是同一件事。
 WINDOW_BINARY_NAME = "mmdm_gui.exe"

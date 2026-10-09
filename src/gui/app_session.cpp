@@ -5,6 +5,7 @@
 
 #include "core/file_ops.h"
 #include "eval/pose_components.h"   // 那七个分量名 -> 字段按槽位取（唯一那一份声明）
+#include "gui/edit_seam.h"          // 点名要来的产物读数（product_evidence：那**一个**编码器）
 #include "gui/file_dialogs.h"
 #include "gui/i18n.h"
 #include "gui/phase_ledger.h"   // 分相累计：状态与日志那一相，以及会话换上来时的清零
@@ -756,7 +757,8 @@ AppOutcome AppSession::finish(AppOutcome outcome) {
         log_.back() = outcome.log_line;
     }
     outcome.views = views_;
-    outcome.edit_digest = session_ != nullptr ? session_->edit_digest() : std::string();
+    // 编辑数据摘要**不在这里算**：这条尾巴是每一条命令都走的，而调用方大多不要它。要它的人点名
+    // 走 evidence()（那一条路自己记相位的账），于是"读一次"不会变成"每一条都在读"。
     outcome.pose = read_pose();
     fill_upload(&outcome);
     return outcome;
@@ -2107,9 +2109,7 @@ AppOutcome AppSession::edit_pose(const std::string &component, double value, con
                       std::to_string(result.frame) + " written into the motion (through the operator '" +
                       result.edit.operator_name + "' of the write-back seam: status=" + result.edit.status + ", wrote_edit=" +
                       (result.edit.wrote_edit ? "1" : "0") + ", overwrote " +
-                      (result.edit_has_rotation ? "rotation" : "translation") + " component, product " +
-                      std::to_string(result.edit.product_bytes) + " bytes sha256=" +
-                      result.edit.product_sha256 + "; undo stack depth " +
+                      (result.edit_has_rotation ? "rotation" : "translation") + " component; undo stack depth " +
                       std::to_string(session_->undo_depth()) + " / cursor " +
                       std::to_string(session_->undo_cursor()) + ")";
     return finish(std::move(outcome));
@@ -2153,8 +2153,7 @@ AppOutcome AppSession::keypose(const std::string &bone_name, int frame, const st
     outcome.message = "key pose: bone #" + std::to_string(result.bone) + " " + quote(name) + " frame " +
                       std::to_string(target) + " wrote one key (through the operator '" +
                       result.edit.operator_name + "' of the write-back seam: wrote_edit=" + (result.edit.wrote_edit ? "1" : "0") +
-                      ", product " + std::to_string(result.edit.product_bytes) + " bytes sha256=" +
-                      result.edit.product_sha256 + "; the pose sha256 of this frame " +
+                      "; the pose sha256 of this frame " +
                       result.pose_before_sha256 + " -> " + result.pose_after_sha256 +
                       " (identical => the frame you saw was not changed by this key write); undo stack depth " +
                       std::to_string(session_->undo_depth()) + " / cursor " +
@@ -2234,6 +2233,50 @@ AppPhysics AppSession::physics() {
     evidence.vertex_sha256 = state.frames.vertex_sha256;
     evidence.fingerprint = state.frames.fingerprint;
     return evidence;
+}
+
+// 点名要的证据：摘要 + 这份动作**此刻**编码出来的产物字节与它的 sha256。两样都在这一条路上现算
+// （摘要按版本记忆，产物每次点名都真的编一遍）—— 它们进不了任何别的答案，所以"谁付了这笔钱"就是
+// 谁点了名。
+AppEvidence AppSession::evidence() {
+    AppEvidence evidence;
+    if (session_ == nullptr) return evidence;
+    evidence.has_session = true;
+    evidence.edit_digest = session_->edit_digest();
+    const EditProductEvidence product = product_evidence(*session_);
+    evidence.product_ok = product.ok;
+    evidence.product_bytes = product.bytes;
+    evidence.product_sha256 = product.sha256;
+    evidence.problem = product.problem;
+    return evidence;
+}
+
+// 那条会话命令：读数交给调用方（好让它进这一条命令自己的答案），命令日志照常留**恰好一行**。
+AppOutcome AppSession::evidence_command(AppEvidence *reading, const std::string &action) {
+    AppOutcome outcome = begin("evidence", action);
+    if (session_ == nullptr) {
+        outcome.status = "refused";
+        outcome.message = "evidence: there is no session yet (first File -> New Project / Import PMX . VMD)"
+        " - there is no edit data to digest and no motion to encode into a product";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    const AppEvidence found = evidence();
+    if (reading != nullptr) *reading = found;
+    if (!found.product_ok) {
+        outcome.status = "refused";
+        outcome.message = "evidence: the product this session's motion encodes to right now cannot be"
+        " produced (" + found.problem + "); nothing was done";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.message = "evidence: this session's edit data digests to " + found.edit_digest +
+                      ", and its motion encodes to " + std::to_string(found.product_bytes) +
+                      " bytes, sha256=" + found.product_sha256 +
+                      " (both were produced because this request named them)";
+    return finish(std::move(outcome));
 }
 
 //
@@ -2785,8 +2828,6 @@ void AppSession::fill_edit(AppOutcome *outcome, const GizmoOpResult &result) {
     outcome->edit_operator = result.edit.operator_name;
     outcome->edit_status = result.edit.status;
     outcome->edit_problem = result.edit.problem.empty() ? result.error : result.edit.problem;
-    outcome->edit_product_sha256 = result.edit.product_sha256;
-    outcome->edit_product_bytes = result.edit.product_bytes;
     outcome->edit_has_translation = result.edit_has_translation;
     outcome->edit_has_rotation = result.edit_has_rotation;
     outcome->edit_pose_before_sha256 = result.pose_before_sha256;

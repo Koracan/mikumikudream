@@ -261,8 +261,6 @@ struct UndoOutcome {
     bool graph_restored = false;          // 这一条里有图 delta，而且它经算子成功恢复了
     std::string graph_sha256_before, graph_sha256_after;   // 图文本的 sha256（空 = 会话没有图）
     std::string graph_problem;            // 图那一半被算子拒绝时的点名（非空 ⇒ 这一步没做成）
-    std::size_t product_bytes = 0;        // 最后一次恢复编码出来的产品字节（判据 1/3 比它）
-    std::string product_sha256;
     std::string restore_problem;          // 缝（恢复入口）那一条的 problem（算子拒绝时非空）
     std::string log;                      // 缝的日志（交接点的字据）
 };

@@ -157,6 +157,17 @@ struct AppExportProgressReport {
     long long pumps = 0;
 };
 
+// 点名要的证据：这一份编辑数据的摘要，与这份动作**此刻**编码出来的产物字节数 / sha256。
+// 常规答案里一格都不带 —— 没被点名时它们**缺席**（是没有，不是空串，更不是上一次的旧值）。
+struct AppEvidence {
+    bool has_session = false;
+    std::string edit_digest;
+    bool product_ok = false;         // 产物那一半答得出来（false ⇒ problem 非空，这一半没有值）
+    std::size_t product_bytes = 0;
+    std::string product_sha256;
+    std::string problem;
+};
+
 struct AppOutcome {
     bool ok = false;
     std::string action;      // 触发它的**动作**稳定名（命令直调时 = 命令名）
@@ -196,8 +207,6 @@ struct AppOutcome {
     std::string edit_operator;         // 写回缝交出去的算子名（motion_set_key / …）
     std::string edit_status;           // 缝的 status（ok / bypassed / operator-failed / …）
     std::string edit_problem;          // 缝的点名（非空 ⇒ edit_ok=false）
-    std::string edit_product_sha256;   // 缝编码出来的产品字节（宿主保存的就是它）
-    std::size_t edit_product_bytes = 0;
     std::string edit_pose_before_sha256, edit_pose_after_sha256;   // 同一帧重算前后的姿态（"看得见"的字据）
     bool edit_upload_changed = false;  // 编辑之后要上传的那批字节变了没有
 
@@ -226,8 +235,6 @@ struct AppOutcome {
 
     AppView view_nav;
     GizmoSession::BonePixelProjection bone_pixel;
-
-    std::string edit_digest;
 
     bool export_attempted = false;      // 真的走到了"跑算子"这一步
     bool export_ok = false;
@@ -371,6 +378,10 @@ public:
 
     AppState state() const;
     AppPhysics physics();
+    //   证据只有被点名时才产生：这两条是**同一次**计算的两种用法 —— 探针直接读 evidence()，
+    //   会话命令走 evidence_command()（它把读数交给调用方，好让它进那条命令自己的答案）。
+    AppEvidence evidence();
+    AppOutcome evidence_command(AppEvidence* reading, const std::string& action = std::string());
     AppViewCamera view_camera() const;
     void set_profile(const std::string& name);
     const std::string& profile_choice() const { return profile_choice_; }

@@ -32,8 +32,12 @@ mmdm::SessionCommandResult run_session_command(AppSession& session, const std::s
                                                bool has_window);
 
 // 会话状态的机器可读形态（**现读**，不是缓存的一份）。脚本、探针与判据读的是这一个函数。
+//
+// evidence 非空 ⇒ 这是**点名要证据**的那条命令的答案：多出来的是那三格。别的答案里一格都不带，
+// 所以"常规答案里有没有它"这件事只有一个答案（就是这一格传没传）。
 std::string session_state_json(const AppSession& session, bool has_window,
-                               const std::string& surface);
+                               const std::string& surface,
+                               const AppEvidence* evidence = nullptr);
 
 // 把「一个窗口 / 一个没有窗口的会话」绑成脚本看得见的那一个。
 class WindowSessionBinding : public mmdm::SessionBinding {

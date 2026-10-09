@@ -219,7 +219,8 @@ bool has_a_real_window()
     return QGuiApplication::platformName() != QString::fromUtf8("offscreen");
 }
 
-std::string session_state_json(const AppSession& session, bool has_window, const std::string& surface)
+std::string session_state_json(const AppSession& session, bool has_window, const std::string& surface,
+                               const AppEvidence* evidence)
 {
     //   现读（AppSession::state() 每一次都重新读一遍），不是缓存的一份：脚本、探针与判据
     //   读的是这一个函数，所以三个地方看到的逐字相同。
@@ -273,6 +274,13 @@ std::string session_state_json(const AppSession& session, bool has_window, const
     num("substeps", state.substeps);
     real("step_seconds", state.step_seconds);
     flag("physics", state.physics);
+    // 点名要证据的那条答案多出来的三格。它们**不是**状态的一部分（状态每一份都一样），所以它们
+    // 只能由"这次请求点了名"这件事带进来：没点名时这几格是**缺席**，不是空串、也不是上一次的旧值。
+    if (evidence != nullptr) {
+        field("edit_digest", evidence->edit_digest);
+        num("product_bytes", static_cast<long long>(evidence->product_bytes));
+        field("product_sha256", evidence->product_sha256);
+    }
     out += "}";
     return out;
 }
@@ -311,7 +319,12 @@ mmdm::SessionCommandResult run_session_command(
     }
 
     AppOutcome outcome;
-    if (command == "new_project") outcome = session.new_project();
+    AppEvidence evidence;
+    // 点名的证据是**现算**的（摘要 + 这份动作此刻编码出来的产物），而且只有这一条命令带它出门：
+    // 走别的命令时下面那一格不传，答案里就没有那三格。
+    const bool named_the_evidence = (command == "evidence");
+    if (named_the_evidence) outcome = session.evidence_command(&evidence);
+    else if (command == "new_project") outcome = session.new_project();
     else if (command == "open_model") outcome = session.open_model(args.at(0));
     else if (command == "open_motion") outcome = session.open_motion(args.at(0));
     else if (command == "open_project") outcome = session.open_project(args.at(0));
@@ -344,7 +357,9 @@ mmdm::SessionCommandResult run_session_command(
         result.exit_code = mmdm::exit_code_judged(true);
         result.text = fold_line(outcome.message);
     }
-    result.state_json = session_state_json(session, has_window, "session");
+    // 被拒的那条（什么都没做）也不带证据：那一格跟着"这次请求真的答出来了"一起给。
+    result.state_json = session_state_json(session, has_window, "session",
+                                           (named_the_evidence && outcome.ok) ? &evidence : nullptr);
     return result;
 }
 

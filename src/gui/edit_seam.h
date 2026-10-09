@@ -52,7 +52,7 @@ std::string carrier_identical_text(const CarrierVerdict &verdict);
 struct EditOutcome {
     bool attempted = false;
     bool operator_found = false;         // 注册表里有这个名字
-    bool ok = false;                     // 走完且自洽（含"产品字节编码成功"）
+    bool ok = false;                     // 走完且自洽（算子那一半的结论；产物不在这条路上编）
     std::string operator_name;
     std::string status;                  // ok / unknown-operator / invalid-params / flag-scope-refused / no-invoke
     std::string problem;                 // 拒绝 / 失败的一行点名（裸文本，不含前缀）
@@ -62,9 +62,9 @@ struct EditOutcome {
     bool wrote_edit = false;             // 编辑数据真的变了没有（= 算子真的改了；见下面 changed 的说明）
     bool changed = false;                // 与 wrote_edit 同义（唯一的写者就是算子；这一格是给人读的）
     bool bypassed = false;               // 变了、但算子没跑 ⇒ 有人绕过了缝
-    std::size_t product_bytes = 0;       // 会话自己编码出来的产品字节数（编码器只有一份：eval/vmd_draft.h）
+    std::size_t product_bytes = 0;       // 点名要来的产物字节数（缝自己不编；编码器只有一份：eval/vmd_draft.h）
     std::string product_sha256;          // 它的 sha256（"GUI 写回 == 算子产物"这条判据的通货）
-    std::string product_error;           // 编码失败时的点名（非空 ⇒ ok=false）
+    std::string product_error;           // 点名那一次编不出来时的点名（非空 ⇒ 这一格没有值）
     bool carrier_checked = false;        // 装载时自检跑过（会话给得起结论）
     bool carrier_not_reproducible = false;   // 结论 = 不可复现（"用户没碰过的字节会被改"）
     std::string carrier_problem;         // 那句点名的原文（与日志里那行同字）
@@ -96,6 +96,22 @@ EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &requ
 EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore &restore,
                                   const mmdm::BoneSelection *selection = nullptr,
                                   const CarrierVerdict *carrier = nullptr);
+
+// 产物那一半（整份动作编码成 VMD 字节 + 它的 sha256）的**按需**读数：只有点名要它的请求才走这条路。
+// 与写回那一刻用的是同一个编码器与同一份 sha256 实现 ⇒ 点名读到的就是那条路会写出的那批字节；
+// 没点名时一次都不算 —— 那正是常规命令不再为它付钱的原因。
+struct EditProductEvidence {
+    bool ok = false;
+    std::size_t bytes = 0;
+    std::string sha256;
+    std::string problem;                 // 编不出来时的点名（非空 ⇒ ok=false）
+};
+
+EditProductEvidence product_evidence(const TimelineSession &session);
+
+// 把点名要来的那一份读数放进一次写回的结果里。读它的人必须**点名**：缝自己不再顺手编一遍，
+// 于是「谁读到了产物」这件事在代码里看得见，而不是靠"每条命令都替它算过"。
+void fill_product_evidence(EditOutcome &outcome, const TimelineSession &session);
 
 bool restore_bypass_from_environment(std::string *warn_line);
 

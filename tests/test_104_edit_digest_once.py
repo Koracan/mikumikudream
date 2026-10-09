@@ -12,8 +12,10 @@
 * **什么都没改的命令一遍都不算**：括号里放两条纯读命令（选一根骨、擦到它已经站着的帧）⇒
   edit_digest 的 calls 差必须是 **0**。判据**先把原始数字打出来**，再断言。
 * **一条真的改了值的编辑命令算成对的两遍**：写回前一遍、写回后一遍 ⇒ calls 差必须是 **2**。
-  这条判据同时在判「有没有真的改」：那个括号里 motion_encode 必须真的跑过（只写了编辑数据才有产物编码），
+  这条判据同时在判「有没有真的改」：那个括号里世界必须真的重放过、撤销栈必须真的多了一格，
   所以它不是靠"什么都没发生"凑出来的两遍。
+* **一条常规编辑命令不再编码产物**：同一个括号里 `motion_encode` 的 calls 差必须是 **0**（产物只在
+  点名要它的那条请求上产生；那条读数由 tests/test_105_evidence_leaves_the_ordinary_answer.py 判）。
 * **真的改了才叫改了**：编辑数据没变的那条命令（把同一个值再写一遍）必须一次产物编码都不发生 ——
   那就是 wrote_edit=false 在**一次真跑**里的读数（wrote_edit 的值逐位不变这件事，另一半由既有的
   test_16 / test_17 / test_33 / test_36 判，本模块不重复它）。
@@ -223,12 +225,15 @@ class OneEditDigestsTheSameDataOnceTest(unittest.TestCase):
         bracket = self.brackets["one edit"]
         problems = edit_digest_count_problems(bracket["label"], bracket["wanted"], bracket["delta"])
         self.assertEqual(problems, [], "\n".join(problems))
-        #   这两遍是**真的改了值**的那一种成对：编辑数据变了才会编码产物（写回缝只在那时编码），
-        #   而世界必须从起始帧重放到你站的那一帧。少了这两格，这个括号测的就是"什么都没发生"。
-        self.assertGreaterEqual(calls_of(bracket["delta"], ENCODE_PHASE) or 0, 1,
-                                "this bracket wrote nothing that had to be encoded as a product, so the"
-                                " edit did not really change the edit data and the pair of digests above"
-                                " means nothing: %s" % json.dumps(bracket["delta"]))
+        #   这两遍是**真的改了值**的那一种成对：这个括号里世界真的从起始帧重放到你站的那一帧、
+        #   撤销栈上真的多了一格（下面两格）。少了它们，这个括号测的就是"什么都没发生"。
+        #   产物编码**不在这里**：一条常规编辑命令不再替谁编产物（那笔账归点名要它的请求，
+        #   见 tests/test_105_evidence_leaves_the_ordinary_answer.py），所以这一格现在是 0 ——
+        #   它由"真的改了值"的另外两个读数兜着，不是靠"什么都没发生"凑出来的。
+        self.assertEqual(calls_of(bracket["delta"], ENCODE_PHASE) or 0, 0,
+                         "an ordinary edit command encoded the write-back product: that product is"
+                         " supposed to be produced only when a request names it: %s"
+                         % json.dumps(bracket["delta"]))
         self.assertGreaterEqual(calls_of(bracket["delta"], REPLAY_PHASE) or 0, 1,
                                 "this bracket did not replay the world after the edit, so the edit was"
                                 " not visible: %s" % json.dumps(bracket["delta"]))
@@ -238,7 +243,8 @@ class OneEditDigestsTheSameDataOnceTest(unittest.TestCase):
                                              fold(json.dumps(bracket["answer"]))))
 
     def test_writing_the_same_value_again_encodes_no_product(self):
-        #   wrote_edit 逐位不变的另一半：值没变 ⇒ 一次产物编码都不发生（写回缝只在真的改了时编码）。
+        #   wrote_edit 逐位不变的另一半：把同一个值再写一遍 ⇒ 撤销栈不动（下面那一格判的就是它）。
+        #   产物编码这一格在普通命令上恒为 0（那条路上谁都不编），所以这一条的判别力在撤销深度那一半。
         #   这一格是**真跑的读数**，不是从源码里读出来的结论。
         bracket = self.brackets["the same value again"]
         problems = edit_digest_count_problems(bracket["label"], bracket["wanted"], bracket["delta"])

@@ -200,6 +200,33 @@ const char *edit_operator_name(EditKind kind) {
     return kind == EditKind::Set ? kEditOperatorSetName : kEditOperatorDeleteName;
 }
 
+// 编码与它的 sha256 是同一笔账的两半，所以它们记在**同一相**里：一次点名算一次，分成两次记会把
+// "编了几遍"读成两倍。这条路上没有第二份编码器 —— 用的就是写回那一刻用的那一个。
+EditProductEvidence product_evidence(const TimelineSession &session) {
+    PhaseTimer timer(Phase::MotionEncode);
+    EditProductEvidence evidence;
+    std::vector<std::uint8_t> bytes;
+    std::string error;
+    if (!encode_product(session.scene(), bytes, &error)) {
+        evidence.problem = "the session's motion cannot be encoded into VMD bytes (" + error + ")";
+        return evidence;
+    }
+    evidence.ok = true;
+    evidence.bytes = bytes.size();
+    evidence.sha256 = bytes_sha256(bytes);
+    return evidence;
+}
+
+void fill_product_evidence(EditOutcome &outcome, const TimelineSession &session) {
+    const EditProductEvidence evidence = product_evidence(session);
+    if (!evidence.ok) {
+        outcome.product_error = evidence.problem;
+        return;
+    }
+    outcome.product_bytes = evidence.bytes;
+    outcome.product_sha256 = evidence.sha256;
+}
+
 bool restore_bypass_from_environment(std::string *warn_line) {
     const char *text = std::getenv("MMDM_RESTORE_BYPASS");
     const bool bypass = (text != nullptr && std::strcmp(text, "direct-write") == 0);
@@ -323,23 +350,9 @@ EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &requ
     }
     if (outcome.bypassed) return outcome;
 
-    if (outcome.ok && outcome.wrote_edit) {
-        // 产物那笔账的两半（整份动作编码 + 它的 sha256）在这里**一起**发生 ⇒ 它们记在同一相里，
-        // 一次真改动算一次；分成两次记会把"编码了几遍"读成两倍。
-        PhaseTimer timer(Phase::MotionEncode);
-        std::vector<std::uint8_t> bytes;
-        std::string encode_error;
-        if (!encode_product(scene, bytes, &encode_error)) {
-            outcome.ok = false;
-            outcome.product_error = "write-back seam: encoding the session's motion into VMD bytes failed (" + encode_error + ")";
-            outcome.problem = outcome.product_error;
-            outcome.log += (outcome.log.empty() ? "" : "\n") +
-                           log_line(LogLevel::Fail, outcome.product_error);
-        } else {
-            outcome.product_bytes = bytes.size();
-            outcome.product_sha256 = bytes_sha256(bytes);
-        }
-    }
+    // 产物字节**不在这里编**：走这条路的调用方没有点名要它。要它的人走 product_evidence()（那一个
+    // 编码器），于是"谁为这笔钱付过"在代码里看得见 —— 顺手替每一次真改动算一遍，正是这一族要摘掉的
+    // 那笔与工程规模成正比的固定开销。
     return outcome;
 }
 
@@ -413,20 +426,7 @@ EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore
     }
     if (outcome.bypassed) return outcome;
 
-    if (outcome.ok && outcome.wrote_edit) {
-        PhaseTimer timer(Phase::MotionEncode);   // 与写回那条路同一笔账（编码 + sha256 一起算）
-        std::vector<std::uint8_t> bytes;
-        std::string encode_error;
-        if (!encode_product(scene, bytes, &encode_error)) {
-            outcome.ok = false;
-            outcome.product_error = "write-back seam: encoding the session's motion into VMD bytes failed (" + encode_error + ")";
-            outcome.problem = outcome.product_error;
-            outcome.log += (outcome.log.empty() ? "" : "\n") + log_line(LogLevel::Fail, outcome.product_error);
-        } else {
-            outcome.product_bytes = bytes.size();
-            outcome.product_sha256 = bytes_sha256(bytes);
-        }
-    }
+    // 与写回那条路同一个口径：恢复也不顺手编产物（没点名就不算）。
     return outcome;
 }
 

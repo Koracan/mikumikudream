@@ -1143,7 +1143,6 @@ GizmoOpResult GizmoSession::release() {
          "' transform_sha256=" + result.transform_sha256 + "; write-back seam: operator '" +
          result.edit.operator_name + "' found=" + (result.edit.operator_found ? "1" : "0") +
          " status=" + result.edit.status + " wrote_edit=" + (result.edit.wrote_edit ? "1" : "0") +
-         " product " + std::to_string(result.edit.product_bytes) + " bytes sha256=" + result.edit.product_sha256 +
          " (edit data digest " + result.edit.before_sha256 + " -> " + result.edit.after_sha256 + ")");
     if (result.edit.bypassed) {
         result.ok = false;
@@ -1307,8 +1306,7 @@ GizmoOpResult GizmoSession::run_undo_op(const GizmoOp &op, int index) {
     result.undo_digest_before = outcome.digest_before;
     result.undo_digest_after = outcome.digest_after;
     result.restore_problem = outcome.restore_problem;
-    result.undo_product_bytes = outcome.product_bytes;
-    result.undo_product_sha256 = outcome.product_sha256;
+    // 产物那两格不从这里拿：恢复那条路不编产物（谁点名谁编，见 fill_probe_product_evidence）。
     result.graph_sha_before = outcome.graph_sha256_before;
     result.graph_sha_after = outcome.graph_sha256_after;
     result.graph_slot_before = outcome.graph_sha256_before.empty() ? std::string("graph=absent")
@@ -1351,8 +1349,7 @@ GizmoOpResult GizmoSession::run_undo_op(const GizmoOp &op, int index) {
          " stack depth " + std::to_string(outcome.depth_before) + " -> " + std::to_string(outcome.depth_after) +
          ", cursor " + std::to_string(outcome.cursor_before) + " -> " + std::to_string(outcome.cursor_after) +
          "; visible " + std::to_string(target_frame) + " frames pose " + result.pose_before_sha256 + " -> " +
-         result.pose_after_sha256 + " changed=" + (result.pose_changed ? "true" : "false") + "; product " +
-         std::to_string(outcome.product_bytes) + " bytes sha256=" + outcome.product_sha256 +
+         result.pose_after_sha256 + " changed=" + (result.pose_changed ? "true" : "false") +
          "; the graph half " + (result.graph_sha_before.empty() ? std::string("absent") : result.graph_sha_before) +
          " -> " + (result.graph_sha_after.empty() ? std::string("absent") : result.graph_sha_after) +
          " (restored through the operator=" + (result.graph_restored ? "true" : "false") +
@@ -1452,8 +1449,7 @@ GizmoOpResult GizmoSession::run_edit_op(const GizmoOp &op, int index) {
          std::to_string(result.bone) + " '" + result.bone_name + "' frame=" + std::to_string(op.edit_frame) +
          "; write-back seam: operator '" + result.edit.operator_name + "' found=" +
          (result.edit.operator_found ? "1" : "0") + " status=" + result.edit.status + " wrote_edit=" +
-         (result.edit.wrote_edit ? "1" : "0") + " product " + std::to_string(result.edit.product_bytes) +
-         " bytes sha256=" + result.edit.product_sha256);
+         (result.edit.wrote_edit ? "1" : "0"));
     for (const std::string &line : split(result.edit.log, '\n')) {
         if (!line.empty()) note(line);
     }
@@ -1529,8 +1525,7 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
          vec3_values_to_text(rest_local_translation(skeleton, bone)) +
          "), the key space takes the animated translation; write-back seam:" +
          " the operator '" + result.edit.operator_name + "' status=" + result.edit.status + " wrote_edit=" +
-         (result.edit.wrote_edit ? "1" : "0") + " product " + std::to_string(result.edit.product_bytes) +
-         " bytes sha256=" + result.edit.product_sha256);
+         (result.edit.wrote_edit ? "1" : "0"));
     for (const std::string &line : split(result.edit.log, '\n')) {
         if (!line.empty()) note(line);
     }
@@ -1667,8 +1662,7 @@ GizmoOpResult GizmoSession::edit_pose_component(const GizmoPoseEditRequest &requ
          float_text(key_space.rotate.y) + ", " + float_text(key_space.rotate.z) + ", " +
          float_text(key_space.rotate.w) + ")" + "); write-back seam: operator '" + result.edit.operator_name + "' found=" +
          (result.edit.operator_found ? "1" : "0") + " status=" + result.edit.status + " wrote_edit=" +
-         (result.edit.wrote_edit ? "1" : "0") + " product " + std::to_string(result.edit.product_bytes) +
-         " bytes sha256=" + result.edit.product_sha256);
+         (result.edit.wrote_edit ? "1" : "0"));
     for (const std::string &line : split(result.edit.log, '\n')) {
         if (!line.empty()) note(line);
     }
@@ -1799,6 +1793,22 @@ GizmoOpResult combine_drag_results(const GizmoOpResult &press, const GizmoOpResu
     return combined;
 }
 
+namespace {
+// 探针**点名**要的产物读数（缝自己不编）：这次 op 真的改了编辑数据时，编辑那一半的两格读的是
+// "这条 op 之后那份动作"；撤销那一步之后同理。没改的 op 一格都不带 —— 那一格是**没有**，不是空值。
+void fill_probe_product_evidence(GizmoOpResult &result, const TimelineSession &session) {
+    if (result.edit.ok && result.edit.wrote_edit) {
+        fill_product_evidence(result.edit, session);
+    }
+    if (result.undo_attempted && result.undo_ok) {
+        EditOutcome restored;
+        fill_product_evidence(restored, session);
+        result.undo_product_bytes = restored.product_bytes;
+        result.undo_product_sha256 = restored.product_sha256;
+    }
+}
+}  // namespace
+
 GizmoRun run_gizmo_session(const GizmoSessionRequest &request) {
     GizmoRun run;
     run.model_path = request.model_path;
@@ -1837,7 +1847,9 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request) {
     }
     std::string first_error;
     for (std::size_t i = 0; i < request.ops.size(); i++) {
-        const GizmoOpResult result = session.run_op(request.ops[i], static_cast<int>(i));
+        GizmoOpResult result = session.run_op(request.ops[i], static_cast<int>(i));
+        // 点名的时机就是这里：这条 op 跑完、下一条 op 之前 —— 所以读到的正是"这条 op 之后那份动作"。
+        fill_probe_product_evidence(result, timeline);
         if (!result.ok && first_error.empty()) first_error = result.error;
         if (result.upload_after.attempted && !result.upload_after.ok && run.violation.empty()) {
             run.violation = "after the edit the bytes-to-upload cannot be assembled:" + result.upload_after.error;

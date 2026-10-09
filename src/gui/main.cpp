@@ -683,7 +683,10 @@ void print_gizmo_evidence(mmdm::gui::MainWindow& window, std::size_t index,
             gizmo.upload_evidence(frame, gizmo.viewport_width(), gizmo.viewport_height());
         if (evidence.ok) gizmo_upload = evidence.fingerprint;
     }
-    const bool digest_same = !gizmo_digest.empty() && gizmo_digest == outcome.edit_digest;
+    // 结论那一侧**点名**要证据（编辑数据摘要现读）；缝的收尾不再顺手带它一份，所以这里读不到
+    // "免费的那一份"：探针要它就得自己问一次 —— 两处读数因此是同一条路上的两个独立读数。
+    const std::string named_digest = session.evidence().edit_digest;
+    const bool digest_same = !gizmo_digest.empty() && gizmo_digest == named_digest;
     const bool upload_same =
         !gizmo_upload.empty() && !outcome.upload_fingerprint.empty() &&
         gizmo_upload == outcome.upload_fingerprint;
@@ -691,7 +694,7 @@ void print_gizmo_evidence(mmdm::gui::MainWindow& window, std::size_t index,
                 "gizmo_upload=%s conclusion_upload=%s upload_same=%d edit_attempted=%d edit_wrote=%d "
                 "edit_bypassed=%d edit_operator=%s edit_translation=%d edit_rotation=%d\n",
                 index, gizmo_digest.empty() ? "-" : gizmo_digest.c_str(),
-                outcome.edit_digest.empty() ? "-" : outcome.edit_digest.c_str(), digest_same ? 1 : 0,
+                named_digest.empty() ? "-" : named_digest.c_str(), digest_same ? 1 : 0,
                 gizmo_upload.empty() ? "-" : gizmo_upload.c_str(),
                 outcome.upload_fingerprint.empty() ? "-" : outcome.upload_fingerprint.c_str(),
                 upload_same ? 1 : 0, outcome.edit_attempted ? 1 : 0, outcome.edit_wrote ? 1 : 0,
@@ -727,6 +730,8 @@ void print_navigation_evidence(mmdm::gui::MainWindow& window, std::size_t index,
 {
     const mmdm::gui::AppViewCamera view = window.session().view_camera();
     const mmdm::gui::AppState state = window.session().state();
+    // 这一格也是**点名**要来的（编辑数据摘要现读）：导航那条路不会自己产生它。
+    const std::string named_digest = window.session().evidence().edit_digest;
     const mmdm::gui::Viewport* viewport = window.viewport();
     const mmdm::gui::Viewport::ViewNavigationEvents nav =
         viewport != nullptr ? viewport->view_navigation_events()
@@ -763,7 +768,7 @@ void print_navigation_evidence(mmdm::gui::MainWindow& window, std::size_t index,
                 nav.events - nav_before.events, nav.handled - nav_before.handled,
                 nav.fell_through - nav_before.fell_through, nav.delivery_failures,
                 state.undo_depth, state.undo_cursor,
-                outcome.edit_digest.empty() ? "-" : outcome.edit_digest.c_str());
+                named_digest.empty() ? "-" : named_digest.c_str());
 }
 
 void print_bone_pixel_evidence(mmdm::gui::MainWindow& window, std::size_t index,

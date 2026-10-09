@@ -521,8 +521,6 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction) {
         }
         const BoneKeyRestore restore = restore_target(delta.bone, undo_direction);
         const EditOutcome seam = apply_restore_request(*this, restore, nullptr, &carrier_);
-        out.product_bytes = seam.product_bytes;
-        out.product_sha256 = seam.product_sha256;
         out.log = seam.log;
         if (!seam.ok) {
             out.restore_problem = seam.problem;

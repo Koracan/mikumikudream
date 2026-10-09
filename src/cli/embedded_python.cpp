@@ -514,6 +514,10 @@ const std::vector<SessionCommandDecl>& session_command_decls()
     static const std::vector<SessionCommandDecl> table = {
         {"state", "state", {}, "the live state of this session, read now (not a cached copy)"},
         {"log", "log", {}, "the session command log so far, one line per command"},
+        {"evidence", "evidence", {},
+         "the evidence about this session's edit data, produced now because this request names it: the"
+         " edit-data digest of the whole scene, and the product this session's motion encodes to right"
+         " now - its byte count and the sha256 of those bytes"},
         {"new_project", "new_project", {}, "clear the session, the undo stack and the selection"},
         {"open_model", "open_model", {{"path", "the PMX file to open as the session model", ""}},
          "open a PMX as the session model: open_model(path)"},
