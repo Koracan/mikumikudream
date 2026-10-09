@@ -4,7 +4,7 @@
 
 **Blocked by:** 01（要读数才判得出"遍数降下来了"）
 
-**Status:** done（实现 `55f7f01`，验收证据见文末 ## Comments）
+**Status:** done（实现 `d042397`，基于票 02 合入后的 `eb913b8`；验收证据见文末 ## Comments）
 
 - [x] `wrote_edit` 的值**逐位不变**：真改动为真、无改动为假（既有那批判据全绿）
 - [x] **篡改探测照样红**：那条 `MMDM_EDIT_BYPASS=direct-write` 的注入下，"数据变了而算子一次都没跑"仍然被点名
@@ -15,7 +15,7 @@
 
 ## Comments
 
-**收账（分支 `pcc/03-digest-once`，实现 `55f7f01`；下面每一个数都带生产者）。**
+**收账（分支 `pcc/03-digest-once`，实现 `d042397`（已 rebase 到票 02 合入后的 `eb913b8`）；下面每一个数都带生产者）。**
 
 ### 形状：一个版本号 + 一份记住的摘要
 
@@ -77,27 +77,27 @@
 [T103]   undo_depth 1 -> 1 state.frame=5
 ```
 
-**改造后**（`build/test-results/20261009T114016Z-fast-j8.txt`，快档里那一次真跑）：
+**改造后**（`build/test-results/20261009T115415Z-fast-j8.txt`，票 02 合入、本票 rebase 之后快档里那一次真跑）：
 
 ```
-[T103] bracket no change: mmdm.session.select_bone(1) | mmdm.session.set_frame(5)
-[T103]   duration_ms=206 queue.waited_ms=62 ok=True refused=False
-[T103]   edit_digest              calls=0    ms=0.0
-[T103]   motion_encode            calls=0    ms=0.0
-[T103]   evaluation_replay        calls=4    ms=85.2828
-[T103]   undo_depth 0 -> 0 state.frame=5
-[T103] bracket one edit: mmdm.session.edit_pose('py', 12.3456789)
-[T103]   duration_ms=372 queue.waited_ms=63 ok=True refused=False
-[T103]   edit_digest              calls=2    ms=141.5731
-[T103]   motion_encode            calls=1    ms=20.9925
-[T103]   evaluation_replay        calls=2    ms=82.3936
-[T103]   undo_depth 0 -> 1 state.frame=5
-[T103] bracket the same value again: mmdm.session.edit_pose('py', 12.3456789)
-[T103]   duration_ms=269 queue.waited_ms=0 ok=True refused=False
-[T103]   edit_digest              calls=2    ms=150.7829
-[T103]   motion_encode            calls=0    ms=0.0
-[T103]   evaluation_replay        calls=0    ms=0.0
-[T103]   undo_depth 1 -> 1 state.frame=5
+[T104] bracket no change: mmdm.session.select_bone(1) | mmdm.session.set_frame(5)
+[T104]   duration_ms=168 queue.waited_ms=61 ok=True refused=False
+[T104]   edit_digest              calls=0    ms=0.0
+[T104]   motion_encode            calls=0    ms=0.0
+[T104]   evaluation_replay        calls=4    ms=64.2418
+[T104]   undo_depth 0 -> 0 state.frame=5
+[T104] bracket one edit: mmdm.session.edit_pose('py', 12.3456789)
+[T104]   duration_ms=404 queue.waited_ms=61 ok=True refused=False
+[T104]   edit_digest              calls=2    ms=171.9952
+[T104]   motion_encode            calls=1    ms=24.5043
+[T104]   evaluation_replay        calls=2    ms=82.0888
+[T104]   undo_depth 0 -> 1 state.frame=5
+[T104] bracket the same value again: mmdm.session.edit_pose('py', 12.3456789)
+[T104]   duration_ms=324 queue.waited_ms=61 ok=True refused=False
+[T104]   edit_digest              calls=2    ms=192.729
+[T104]   motion_encode            calls=0    ms=0.0
+[T104]   evaluation_replay        calls=0    ms=0.0
+[T104]   undo_depth 1 -> 1 state.frame=5
 ```
 
 - **什么都没改的命令一遍都不算**：两条纯读命令（选一根骨 + 擦到它已经站着的帧）的 `edit_digest.calls` 差
@@ -130,10 +130,12 @@ rc=1、两枚摘要与上一条逐位相同）：
 [FAIL] gizmo dump: the edit data CHANGED after the write-back (241bf5ac…ee8b -> 06ff26d4…a2f), yet the operator 'motion_set_key' never ran once …
 ```
 
-### 3. 反证（**真做**：改坏源码 → 重建 → 跑 → 贴红 → 还原 → 重建；还原后快档 2137/0 绿）
+### 3. 反证（**真做**：改坏源码 → 重建 → 跑 → 贴红 → 还原 → 重建；还原后快档 2137/0 绿，rebase 后 2148/0 绿）
 
 **(a) 摘掉记忆化**（回到"每次都全量重算"）：`test_104` **4/4 红**
 （`20261009T113109Z-pattern-j4.txt`）—— 与改造前的数字逐位对上：
+（**rebase 之后又原样重跑了一遍这一臂**，怕的就是解冲突时把某一边的意图解丢了却还全绿：
+`20261009T115010Z-pattern-j4.txt` ⇒ 0 绿 4 红、同样是 3 / 5 / 4 遍；改回来之后快档 2148/0 绿。）
 
 ```
 no change:              the edit-data digest was computed 3 time(s) inside this bracket; this edit shape has exactly 0
@@ -166,17 +168,24 @@ the same value again:   the edit-data digest was computed 4 time(s) inside this 
 
 ### 4. 复跑（三条档）
 
+（票 02 合入后这一遍。本票的提交在 `eb913b8` 上 rebase 过：`src/gui/timeline.{h,cpp}` 两边都撞到了同一批函数，解的时候两边意图都留 ——
+`open()` 里 02 的预览判定/回显与这一票在状态重置那一句上的记账互不相干；`refresh_after_edit()` 里
+**世界留不留**看 `world_starts_over()`、**摘要作不作废**看 `range.changed`，两条同时生效。）
+
 ```
 mise run build                                   -> [OK] build/mmdm.exe
-mise run test                                    -> passed 2137, failed 0, errored 0, skipped 0, unknown 0
-                                                    tier=fast jobs=8 elapsed=157.7s perf=5
-                                                    build/test-results/20261009T114016Z-fast-j8.txt
-mise run test --tier self-test                   -> passed 217, failed 0, errored 0, skipped 0, unknown 0
-                                                    build/test-results/20261009T114215Z-self-test-j8.txt
+mise run test                                    -> passed 2148, failed 0, errored 0, skipped 0, unknown 0
+                                                    tier=fast jobs=8 elapsed=158.6s perf=5
+                                                    build/test-results/20261009T115415Z-fast-j8.txt
 ```
 
-（快档从 2133 涨到 2137 = 本票新模块那 4 条。自检档是因为这一票动了 `tests/run_all_collect.py` 的冷启预算表：
-`[MODULE] module=test_104_edit_digest_once cases=4 blocks=1 window_cold_starts=1 window_cold_start_budget=1`。）
+（2148 = 本票合入前的 2133 + 本票新模块那 4 条 + 票 02 那 11 条
+`[MODULE] module=test_103_world_start_points cases=11 blocks=1 window_cold_starts=11 window_cold_start_budget=11`）。
+本票那一条的 `[MODULE]` 行：
+`[MODULE] module=test_104_edit_digest_once cases=4 blocks=1 window_cold_starts=1 window_cold_start_budget=1`。
+自检档（这一票动过 `tests/run_all_collect.py` 的冷启预算表，那一档要跑）rebase 前后各一遍、都 217/0：
+`build/test-results/20261009T114215Z-self-test-j8.txt`（rebase 前）、
+`build/test-results/20261009T115739Z-self-test-j8.txt`（rebase 后）。）
 
 ### 5. 账：01 那条相位判据的重锚（**如实记**）
 
@@ -184,7 +193,8 @@ mise run test --tier self-test                   -> passed 217, failed 0, errore
 （`set_frame: duration_ms=301` 而六相合 `58.011 ms`）—— 这不是账坏了：一条什么都没改的命令不再重算整份摘要，
 而它剩下的耗时是**每次调用**的地板（Python 层 / 端口 / 收尾），地板不进任何相。01 那条判据的下界
 （`sum >= duration/5`）于是在那个括号上判的是地板，不是它要判的东西。所以把那个括号**擦到第 500 帧**
-（相里那一步真的跑 500 帧重放）：`read: 639.267 / 686 = 0.932`、`edit: 1028.163 / 1087 = 0.946`，
+（相里那一步真的跑 500 帧重放）：`read: 628.746 / 690 = 0.911`、`edit: 903.115 / 958 = 0.943`
+（票 02 合入后 `20261009T115415Z-fast-j8.txt` 那一次；rebase 前那一次是 0.932 / 0.946，两遍同量级），
 `tests/test_102_command_phases.py` 6/6 绿，它那条反证臂（六相全零）照样红。判据函数与它的上下界一个字没改。
 
 ### 6. 红线
