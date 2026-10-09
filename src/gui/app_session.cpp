@@ -7,6 +7,7 @@
 #include "eval/pose_components.h"   // 那七个分量名 -> 字段按槽位取（唯一那一份声明）
 #include "gui/file_dialogs.h"
 #include "gui/i18n.h"
+#include "gui/phase_ledger.h"   // 分相累计：状态与日志那一相，以及会话换上来时的清零
 #include "io/json_writer.h"
 #include "io/nanoem_support.h"
 #include "operators/progress.h"
@@ -702,6 +703,9 @@ AppOutcome AppSession::begin(const char *command, const std::string &action) con
 }
 
 AppState AppSession::state() const {
+    // 状态快照是"每条命令的公共尾巴"里的一份：它自己很便宜（读现成的头），但它是每一处收尾都要付的，
+    // 所以它要有自己的读数 —— 便宜不等于看不见。
+    PhaseTimer timer(Phase::StateAndLog);
     AppState state;
     state.commands = log_.size();
     state.selected_bone = selected_bone_index();
@@ -742,10 +746,15 @@ AppOutcome AppSession::finish(AppOutcome outcome) {
                outcome.message + " | " + describe_state(outcome.state);
     };
     outcome.state = state();
-    log_.push_back(compose());
-    outcome.state = state();
-    outcome.log_line = compose();
-    log_.back() = outcome.log_line;
+    {
+        // 日志那一行是"这条命令的结论"的组装（点名前缀 + 消息 + 状态文本），它与状态快照同一笔账：
+        // 两者都是每条命令都要付的尾巴。
+        PhaseTimer timer(Phase::StateAndLog);
+        log_.push_back(compose());
+        outcome.state = state();
+        outcome.log_line = compose();
+        log_.back() = outcome.log_line;
+    }
     outcome.views = views_;
     outcome.edit_digest = session_ != nullptr ? session_->edit_digest() : std::string();
     outcome.pose = read_pose();
@@ -970,6 +979,9 @@ bool AppSession::load_request(const TimelineRequest &request, const std::string 
         gizmo_request_for(*fresh, model_path, viewport_width_, viewport_height_);
     if (!GizmoSession::validate_request(gizmo_request, /*require_ops=*/false, error)) return false;
     session_ = std::move(fresh);
+    // 会话就是在这一行上换掉的（上面任何一条失败都会带着旧会话退回去）⇒ 分相累计在这里清零：
+    // 这份账属于**这个**会话，上一个会话的累计必须跟着它的会话一起消失。
+    phase_totals_reset();
     // unique_ptr 搬的只是所有权 ⇒ 对象地址不变：借给操作器会话的就是这一份（唯一的一份 Scene）。
     gizmo_.adopt(*session_, gizmo_request);
     model_path_ = model_path;
@@ -1049,6 +1061,7 @@ bool AppSession::load_project(const std::string &path, std::string *error,
         gizmo_request_for(*fresh, resolved_model, viewport_width_, viewport_height_);
     if (!GizmoSession::validate_request(gizmo_request, /*require_ops=*/false, error)) return false;
     session_ = std::move(fresh);
+    phase_totals_reset();   // 与另一条装载路同一处语义：换上来的是新会话，账从零开始
     gizmo_.adopt(*session_, gizmo_request);
     project_path_ = path;
     project_format_note_ = session_->project_format();
@@ -1068,6 +1081,7 @@ AppOutcome AppSession::new_project(const std::string &action) {
     AppOutcome outcome = begin("new_project", action);
     const bool had = session_ != nullptr;
     session_.reset();
+    phase_totals_reset();   // 没有会话了 ⇒ 没有东西可归账（留着就会把上一个会话的账读成这个窗口的）
     gizmo_.release_session();
     model_path_.clear();
     motion_path_.clear();

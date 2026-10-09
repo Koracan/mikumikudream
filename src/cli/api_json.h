@@ -28,6 +28,7 @@ namespace mmdm {
 //                       "request_fields": [ {"name", "required", "meaning"} ],
 //                       "response_fields": [ {"name", "required", "meaning"} ],
 //                       "widget_fields": [ {"name", "required", "meaning"} ],   <- 按需：只有 op=widgets 的答案带
+//                       "phase_fields": [ {"name", "required", "meaning"} ],    <- 按需：只有 op=phases 的答案带
 //                       "status_fields": [ ... ],                  <- 每个响应都带
 //                       "limit_fields": [ ... ],                   <- 每个响应都带
 //                       "control_absent_fields": [ ... ],          <- 控制类回答**不带**的那几格
@@ -42,9 +43,9 @@ namespace mmdm {
 //
 //   control_port 那一块是控制端口**自己的**词汇表，一个名字都不在这里写：它照搬
 //   control/control_port_declaration.h（不链 Qt 的那一份，窗口那一侧读的也是它）。逐 op 表按声明
-//   顺序列（status / run_operator / run_script / widgets / kill）；takes 是声明里那一格（逗号分隔）
+//   顺序列（status / run_operator / run_script / widgets / phases / kill）；takes 是声明里那一格（逗号分隔）
 //   渲染成的字段名数组（**空数组 = 这条 op 一个字段都不收**，与线上控制类请求的 takes 是同一句话）；
-//   why 只对控制类那几条有话说（非控制类留空串）。五张块表与那几条数（含同时在挂的连接上限与轮询
+//   why 只对控制类那几条有话说（非控制类留空串）。六张块表与那几条数（含同时在挂的连接上限与轮询
 //   间隔）报的正是端口文件、stdout 那一行与每个响应里在用的那一份。
 //
 // 三条稳定性约定（判据按它们钉住，所以改这里之前先想清楚）

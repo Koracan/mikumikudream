@@ -83,6 +83,14 @@ reading a panel is a request of its own and not something every answer does.
 
 {{widget_fields}}
 
+Another block of that first kind appears in the answer to the request that asks for it as well: how
+long each phase of this session's work has taken so far, as a call count and a total in
+milliseconds. It is a reading of its own for the same reason, and what a caller measures with it is
+the difference between two reads of it: read it, run one command, read it again. Every other answer
+leaves it out entirely.
+
+{{phase_fields}}
+
 The second block appears in every answer and says how far the work behind that answer got.
 
 {{status_fields}}

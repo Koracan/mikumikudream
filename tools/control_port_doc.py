@@ -3,7 +3,7 @@
 """包内那份控制端口文档：**渲染**与**判据**用的同一个形状（一份实现）。
 
 它整份内容只来自两处：mmdm --api-json 报的那一块 control_port（协议号 / 逐 op 表 / 请求字段表 /
-响应字段表 / 五张块表 / 三条限额与那两个只在实现里存在过的常量），以及与渲染器**并排**的散文源
+响应字段表 / 六张块表 / 三条限额与那两个只在实现里存在过的常量），以及与渲染器**并排**的散文源
 tools/control_port_prose.md（骨架那十节，以及出口给不出的那几句话）。**没有生成时间、没有绝对
 路径、恒 LF**，所以同一次构建渲染两次逐字节相同 —— 它才能进便携包而不让包变得不可复现。
 
@@ -67,13 +67,14 @@ SECTION_PREFIX = "### "
 
 # ---- marker：散文源里"这里整段由出口渲染" ----
 #
-#   一行的形状是 {{名字}}。七个表名**就是出口里的键名**（request_fields / response_fields /
-#   widget_fields / status_fields / limit_fields / control_absent_fields / control_block_fields）：
+#   一行的形状是 {{名字}}。八个表名**就是出口里的键名**（request_fields / response_fields /
+#   widget_fields / phase_fields / status_fields / limit_fields / control_absent_fields /
+#   control_block_fields）：
 #   于是"这一张表"在出口里、在渲染里、在判据里是同一个名字，不需要第二份对照表。
 MARKER_PREFIX = "{{"
 MARKER_SUFFIX = "}}"
-FIELD_TABLE_KEYS = ("request_fields", "response_fields", "widget_fields", "status_fields",
-                    "limit_fields", "control_absent_fields", "control_block_fields")
+FIELD_TABLE_KEYS = ("request_fields", "response_fields", "widget_fields", "phase_fields",
+                    "status_fields", "limit_fields", "control_absent_fields", "control_block_fields")
 #: 出口里那两把数的键（名字由出口的形状钉住，见 src/cli/api_json.h）：连接上限与轮询间隔。
 NUMBER_KEYS = ("max_clients", "poll_interval_ms")
 MARKERS = ("protocol", "numbers", "ops", "control_ops", "exit_codes") + FIELD_TABLE_KEYS
@@ -590,7 +591,7 @@ def _op_problems(payload, text):
 
 
 def _field_table_problems(payload, text):
-    """每一张字段表：名字双向、每一格的必填标记与说明逐字（请求 / 响应 / 五张块表同一个形状）。"""
+    """每一张字段表：名字双向、每一格的必填标记与说明逐字（请求 / 响应 / 六张块表同一个形状）。"""
     block = control_port_block(payload)
     problems = []
     for key in FIELD_TABLE_KEYS:

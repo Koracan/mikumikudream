@@ -2,6 +2,7 @@
 
 #include "gui/app_session.h"   // 行的名字与骨数**现读**会话（state() / timeline_session()）
 #include "gui/i18n.h"
+#include "gui/phase_ledger.h"   // 分相累计：整树重建记在大纲那一相里
 
 #include "core/scene.h"        // DeformSkeleton / Bone（行是从会话那份 Scene 现读的）
 
@@ -58,6 +59,8 @@ std::vector<OutlinerPanel::Row> OutlinerPanel::list_rows(AppSession &session) {
 
 void OutlinerPanel::refresh(AppSession &session) {
     if (tree_ == nullptr) return;
+    // 没有控件树就没有重建（上面那一句已经返回）⇒ 计时器摆在它之后，读到的次数与真的重建次数一致。
+    PhaseTimer timer(Phase::OutlineAndLiveRange);
     const std::vector<Row> rows = list_rows(session);
     const int wanted = session.state().selected_bone >= 0 ? session.state().selected_bone + 1 : 0;
     const bool previous = updating_;

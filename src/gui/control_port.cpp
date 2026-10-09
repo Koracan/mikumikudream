@@ -3,6 +3,7 @@
 #include "cli/embedded_python.h"
 #include "gui/app_session.h"
 #include "gui/i18n.h"
+#include "gui/phase_ledger.h"   // 那条按需的相位读数就是它报出来的（累计在窗口线程上）
 #include "gui/session_executor.h"
 #include "gui/shell.h"
 #include "gui/timeline.h"
@@ -695,6 +696,8 @@ struct PortOutcome {
     std::string op;
     //   那一条只读 op 的活控件读数（空 = 这条答案不带它：它只属于问它的那条请求）。
     std::string widgets;
+    //   另一条只读 op 的分相累计读数（同一条口径：空 = 这条答案不带它）。
+    std::string phases;
     std::string context = "execute";
     std::string text;
     std::string traceback;
@@ -829,9 +832,13 @@ std::string response_json(const MainWindow& window, const PortOutcome& outcome, 
            session_state_json(window.session(), has_a_real_window(), "control_port");
     out += "," + json::quote("window") + ":" +
            window_readings_json(window, polls, served, dropped, modal);
-    //   按需的那一块：只有问它的那条请求（op=widgets）才带上（见 control_port_widget_fields）。
+    //   按需的那两块：只有问它的那条请求才带上（见 control_port_widget_fields / control_port_phase_fields）。
+    //   普通答案里一格都不带 —— 它们是读数，不是信封的一格。
     if (!outcome.widgets.empty()) {
         out += "," + json::quote("widgets") + ":" + outcome.widgets;
+    }
+    if (!outcome.phases.empty()) {
+        out += "," + json::quote("phases") + ":" + outcome.phases;
     }
     out += "," + json::quote("refusal") + ":" + json::quote(outcome.refusal);
     out += "," + json::quote("queue") + ":" + queue_json(queue);
@@ -2110,7 +2117,8 @@ struct ControlPort::Impl {
         if (op == nullptr || op->kind != JsonValue::Kind::String) {
             return refusal_outcome("", "execute",
                                    "control_port: refusing: the request has no 'op' field naming what "
-                                   "it wants (one of: status / run_operator / run_script / widgets / kill); "
+                                   "it wants (one of: status / run_operator / run_script / widgets / "
+                                   "phases / kill); "
                                    "nothing was done");
         }
         const std::string name = op->text;
@@ -2125,11 +2133,20 @@ struct ControlPort::Impl {
                            "request ran nothing";
             return outcome;
         }
+        //   另一条按需的只读 op：分相累计。它**什么都不跑**（只把累加器现读一份出来），所以它自己
+        //   不会把那六相推高 —— 否则"这条命令花在哪"就会被读数本身污染。
+        if (name == "phases") {
+            outcome.phases = phase_totals_json();
+            outcome.text = "the per-phase accumulations of this session's work so far (calls and "
+                           "milliseconds for each of the six phases) are in the phases block; this "
+                           "request ran nothing";
+            return outcome;
+        }
         if (name == "run_operator") return run_operator(root);
         if (name == "run_script") return run_script(root);
         return refusal_outcome(name, outcome.context,
                                "control_port: refusing: no request op named '" + name +
-                                   "' (it declares: status / run_operator / run_script / widgets / kill); nothing "
+                                   "' (it declares: status / run_operator / run_script / widgets / phases / kill); nothing "
                                    "was done");
     }
 

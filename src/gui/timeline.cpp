@@ -4,6 +4,7 @@
 #include "core/physics_stepper.h"
 #include "eval/motion_edit.h"
 #include "eval/vmd_draft.h"
+#include "gui/phase_ledger.h"   // 分相累计（谁会出现在读数里由那六个相位名说完）
 #include "io/json_writer.h"
 #include "io/nanoem_support.h"   // io::read_binary_file（读源动作的**原始字节**：自检的判据那一半）
 #include "io/pmx_reader.h"
@@ -642,6 +643,8 @@ std::string TimelineSession::edit_graph_slot() const {
 }
 
 std::string TimelineSession::edit_digest() const {
+    // 每一次摘要调用都记一笔：走的是整份 Scene（源字节 / 顶点 / 动作键），是这里最贵的一件事。
+    PhaseTimer timer(Phase::EditDigest);
     Digest digest;
     digest.text(kSessionEditDigestVersion);
     digest.text(scene_edit_digest(scene_));   // ① Scene 那一半（含 Scene::camera_keyframes）
@@ -1151,9 +1154,14 @@ bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample)
         }
         return true;
     }
-    for (FrameIndex frame = from; frame <= target; frame++) {
-        evaluator_->evaluate(scene_, frame);
-        evaluations_++;
+    {
+        // 计时只盖住**真的跑起来**的那一段：世界已经停在目标帧时上面就返回了，那种一次求值都没有的
+        // 调用不该记成一次重放。
+        PhaseTimer timer(Phase::EvaluationReplay);
+        for (FrameIndex frame = from; frame <= target; frame++) {
+            evaluator_->evaluate(scene_, frame);
+            evaluations_++;
+        }
     }
     const bool was_backwards = backwards;
     world_frame_ = target;
@@ -1215,6 +1223,9 @@ bool TimelineSession::ensure_evaluation_at(FrameIndex frame, std::string *proble
 }
 
 TimelineFrameFingerprints TimelineSession::fingerprint_frame() {
+    // 帧指纹是重放**必然**带来的下一笔（蒙皮 + 几个哈希）：两条重放路径都紧接着调它，所以它与
+    // 重放记在同一相里，读的人看到的是"跑到这一帧要付多少"。
+    PhaseTimer timer(Phase::EvaluationReplay);
     TimelineFrameFingerprints fingerprints;
     for (std::size_t i = 0; i < scene_.models.size(); i++) evaluator_->skin(scene_, i);
     const std::vector<ModelEvaluation> &results = evaluator_->results();
@@ -1439,6 +1450,8 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
 // 真实末帧 = 模型动作全部关键帧（骨/形态/IK）与场景相机轨帧号的最大值；两处共用这一个重算。
 // 为什么算进相机轨：相机段与骨段在同一份 VMD 里，少算一半会让「重算之后自检闭嘴」变成假绿；全部为空 ⇒ 0。
 FrameIndex TimelineSession::true_max_key_frame() const {
+    // 活范围重算要扫全部键；它由编辑收尾那条路触发，与大纲重建记在同一相里。
+    PhaseTimer timer(Phase::OutlineAndLiveRange);
     FrameIndex true_max = 0;
     bool any = false;
     const auto note = [&](FrameIndex frame) {

@@ -2,6 +2,7 @@
 
 #include "eval/ik_constraint_graph.h"
 #include "eval/vmd_draft.h"
+#include "gui/phase_ledger.h"      // 分相累计：这一缝里记的是产物那笔账
 #include "gui/timeline.h"          // TimelineSession（唯一的可变 Scene 出口 + 会话级 edit_digest()）
 #include "io/json_writer.h"
 #include "io/vmd_file.h"           // io::write_vmd_bytes（写字节的唯一实现）
@@ -312,6 +313,9 @@ EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &requ
     if (outcome.bypassed) return outcome;
 
     if (outcome.ok && outcome.wrote_edit) {
+        // 产物那笔账的两半（整份动作编码 + 它的 sha256）在这里**一起**发生 ⇒ 它们记在同一相里，
+        // 一次真改动算一次；分成两次记会把"编码了几遍"读成两倍。
+        PhaseTimer timer(Phase::MotionEncode);
         std::vector<std::uint8_t> bytes;
         std::string encode_error;
         if (!encode_product(scene, bytes, &encode_error)) {
@@ -399,6 +403,7 @@ EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore
     if (outcome.bypassed) return outcome;
 
     if (outcome.ok && outcome.wrote_edit) {
+        PhaseTimer timer(Phase::MotionEncode);   // 与写回那条路同一笔账（编码 + sha256 一起算）
         std::vector<std::uint8_t> bytes;
         std::string encode_error;
         if (!encode_product(scene, bytes, &encode_error)) {

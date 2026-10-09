@@ -26,7 +26,7 @@ std::string op_names_joined(const char* separator)
 //
 //   这个端口收哪几条请求、每条收哪几个字段、哪几条是**控制类**：五格都住在这一处。列在这里的
 //   顺序就是出口报出来的顺序，也是文档那几节的顺序（status / run_operator / run_script /
-//   widgets / kill）—— 与派发那一处的判断顺序一致。
+//   widgets / phases / kill）—— 与派发那一处的判断顺序一致。
 //
 //   takes 一格里写的是**请求字段**的名字（逗号分隔；空 = 一个都不收），与
 //   ControlPortControlRequest::takes 是同一份文字：控制类那一张表就是从这张表里过滤出来的。
@@ -54,6 +54,12 @@ const std::vector<ControlPortOpDecl>& control_port_ops()
         {"widgets",
          "answer with the window's live widget readings (the viewport's own scene and the timeline "
          "panel's own frame / live range / slider) without running anything",
+         "", false, ""},
+        {"phases",
+         "answer with how long each phase of this session's work has taken so far (a call count and a "
+         "total in milliseconds per phase: the edit data digest, the whole-motion encode, the viewport "
+         "assembly, the evaluation replay, the state and log line, the outliner and the live range) "
+         "without running anything",
          "", false, ""},
         {"kill",
          "kill the request that is running and clear the queue that is waiting for the window",
@@ -147,6 +153,32 @@ const std::vector<ControlPortField>& control_port_widget_fields()
                            "instances / camera_matrix_sha256"},
         {"timeline", true, "the timeline panel's own readings: has_session / frame / start_frame / "
                            "end_frame / slider_value"},
+    };
+    return kFields;
+}
+
+//   另一条**按需**的只读 op（phases）多出来的那一块：会话开着的这段时间里，六个相位各被跑过
+//   几次、一共花了多少毫秒。
+//
+//   形状与 widgets 那一块同族：它是**按需**的 —— 只有问它的那条请求的答案里有这一块，别的答案里
+//   一格都不带。它进不了常规答案还有第二个理由：它是一份**累计**读数，塞进每条答案就是把"读一次"
+//   变成"每一条都在读"，而读的人要的是两次读之间的差。
+//
+//   六个名字是稳定名（判据按名字取值，不按位置），两条读数都要：计数回答"同一份东西算了几遍"，
+//   毫秒回答"时间去哪了"。
+const std::vector<ControlPortField>& control_port_phase_fields()
+{
+    static const std::vector<ControlPortField> kFields = {
+        {"edit_digest", true, "every edit-data digest of the whole scene (the source bytes, the vertices "
+                              "and the motion keys it walks are all inside it)"},
+        {"motion_encode", true, "the write-back seam's whole-motion encode into VMD bytes together with "
+                                "the sha256 of those bytes"},
+        {"viewport_assembly", true, "the full-vertex assembly and its fingerprint, including the replay "
+                                    "it triggers when the session is not standing on that frame yet"},
+        {"evaluation_replay", true, "the evaluator replay that runs continuously to a frame, together "
+                                    "with the frame fingerprint that replay implies"},
+        {"state_and_log", true, "the session state snapshot and the log line a command composes"},
+        {"outline_and_live_range", true, "the outliner tree rebuild and the live-range recompute"},
     };
     return kFields;
 }

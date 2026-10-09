@@ -1,6 +1,7 @@
 #include "gui/viewport_scene.h"
 
 #include "eval/skeleton_evaluator.h"
+#include "gui/phase_ledger.h"   // 分相累计：装配（含它顺手触发的那一次重放）记在装配那一相里
 #include "gui/timeline.h"
 #include "io/json_writer.h"
 #include "io/pmx_reader.h"
@@ -476,6 +477,9 @@ std::string viewport_scene_json(const ViewportScene &scene, const ViewportSceneR
 }
 
 ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &request, TimelineSession &session) {
+    // 这一相盖的是整段装配：蒙皮、填缓冲、顶点与索引各两遍哈希、指纹，以及"会话还没站在这一帧上"
+    // 时它会顺手触发的那一次重放（那一次另记在重放那一相里 —— 两笔账各自成立，读的人两边都看得到）。
+    PhaseTimer timer(Phase::ViewportAssembly);
     ViewportScene scene;
     scene.frame = request.frame;
     scene.start_frame = session.meta().start_frame;

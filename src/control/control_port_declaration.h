@@ -77,6 +77,11 @@ const std::vector<ControlPortField>& control_port_response_fields();
 //   别的答案里一格都不带（见 control_port_widget_fields()）。
 const std::vector<ControlPortField>& control_port_widget_fields();
 
+//   另一条**按需**的只读 op（op=phases）多出来的那一块：会话开着的这段时间里六个相位各被跑过几次、
+//   一共花了多少毫秒（编辑数据摘要 / 整份动作编码 / 视口装配 / 求值重放 / 状态与日志 / 大纲与活范围）。
+//   与 widgets 那一块同族：只有问它的那条请求的答案里有它。
+const std::vector<ControlPortField>& control_port_phase_fields();
+
 //   状态位：为将来的「延迟完成」留位。每个答案都在它那条请求跑完之后才组装，所以恒为 finished。
 const std::vector<ControlPortField>& control_port_status_fields();
 

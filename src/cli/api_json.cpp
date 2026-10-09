@@ -247,6 +247,9 @@ void append_control_port(std::string& out) {
     out += "    \"widget_fields\": ";
     append_field_table(out, control_port_widget_fields());
     out += ",\n";
+    out += "    \"phase_fields\": ";
+    append_field_table(out, control_port_phase_fields());
+    out += ",\n";
     out += "    \"status_fields\": ";
     append_field_table(out, control_port_status_fields());
     out += ",\n";

@@ -436,6 +436,10 @@ WINDOW_COLD_START_BUDGETS = {
     "test_101_the_queued_request_gets_its_answer": (1, "the wrapper as an external tool: one offscreen window serves the whole scenario -- the one long request that"
         " occupies the window's thread and the one request that queues behind it are two calls on that one window, and the port's own reading of how long"
         " the queue waited (queue.waited_ms) comes from that same window"),
+    "test_102_command_phases": (1, "the per-phase readings of a command: one offscreen window runs the whole string of ops -- it opens the real"
+        " fixtures, then runs one bracket each for a read command and an edit command, taking the on-demand phase reading before and after each -- and"
+        " every criterion reads that one window's own numbers (the block by name, the set of top-level keys of an ordinary answer, the sum against"
+        " duration_ms, and the accumulation only ever growing). One bracket is not one window: two launches here would only buy the same readings twice"),
 }#: 「窗口冷启」= 一次窗口二进制的进程启动。数它的钩子按**可执行文件名**认（不依赖 PATH /
 #: 环境变量），所以这条判据在任何机器上数的是同一件事。
 WINDOW_BINARY_NAME = "mmdm_gui.exe"

@@ -22,7 +22,7 @@
   （判据自己从 `src/cli/embedded_python.cpp` 里读）== 文档那一个 `## Session commands` 一节，
   三份双向；另有一份不在这条链上的读数 —— 执行器真的实现过哪几条，出口与文档都不许漏掉它
   （反证见 TheSessionFamilyCounterProofTest：剥掉一条时这几条判据都红并点名它）。
-* **控制端口那一块**：出口多出 `control_port`（协议号 / 逐 op 表 / 请求与响应字段表 / 五张块表 /
+* **控制端口那一块**：出口多出 `control_port`（协议号 / 逐 op 表 / 请求与响应字段表 / 六张块表 /
   三条限额与连接上限、轮询间隔）—— 那一块是控制端口自己的词汇表，形状与自洽在这里判（线那一侧
   的行为由 tests/test_92 判；名字的另一份期望值也不在这里抄）。
 """
@@ -97,23 +97,23 @@ def api_exit(*argv, cwd=None):
 
 #: 出口里 control_port 那一块的键（键序写死在 src/cli/api_json.h 那张形状里：这里只钉有哪几把）。
 CONTROL_PORT_KEYS = ("protocol", "ops", "request_fields", "response_fields", "widget_fields",
-                     "status_fields", "limit_fields", "control_absent_fields", "control_block_fields",
-                     "limits", "max_clients", "poll_interval_ms")
+                     "phase_fields", "status_fields", "limit_fields", "control_absent_fields",
+                     "control_block_fields", "limits", "max_clients", "poll_interval_ms")
 #: 逐 op 表每一行的五格：op 名 / 一句英文接口文本 / 它收的请求字段 / 是不是控制类 / 为什么必须在那一类。
 CONTROL_PORT_OP_KEYS = ("op", "summary", "takes", "control", "why")
-#: 一份字段的声明那三格（请求字段 / 响应字段 / 五张块表**同一个形状**）。
+#: 一份字段的声明那三格（请求字段 / 响应字段 / 六张块表**同一个形状**）。
 CONTROL_PORT_FIELD_KEYS = ("name", "required", "meaning")
 #: 那三条限额的键（端口文件与每个响应里印的就是这一组名字）。
 CONTROL_PORT_LIMIT_KEYS = ("max_request_bytes", "client_timeout_ms", "send_timeout_ms")
-#: 五张块表在出口里的键名（控件 / 状态位 / 限额 / 控制类缺席 / 控制类多出）。
-CONTROL_PORT_TABLES = ("widget_fields", "status_fields", "limit_fields",
+#: 六张块表在出口里的键名（控件 / 相位 / 状态位 / 限额 / 控制类缺席 / 控制类多出）。
+CONTROL_PORT_TABLES = ("widget_fields", "phase_fields", "status_fields", "limit_fields",
                        "control_absent_fields", "control_block_fields")
 
 
 def field_table_problems(label, table):
     """一张字段表：每条一个对象、三格（名字 / 必填 / 一句说明），名字不重、说明非空。
 
-    三格是**同一个形状**：请求字段、响应字段与五张块表都经这一条判（摆成一样的第二处一定会漂），
+    三格是**同一个形状**：请求字段、响应字段与六张块表都经这一条判（摆成一样的第二处一定会漂），
     于是「一块表漏了说明」与「另一块多了第四格」在这里是同一件事。
     """
     problems = []
@@ -595,7 +595,7 @@ class TheExitItselfTest(unittest.TestCase):
 
 class TheControlPortIsDeclaredOnceTest(unittest.TestCase):
     """出口里 control_port 那一块：控制端口自己的词汇表（协议号 / 逐 op 表 / 请求与响应字段 /
-    五张块表 / 三条限额与那两个只在实现里存在过的常量 —— 同时在挂的连接上限与轮询间隔）。
+    六张块表 / 三条限额与那两个只在实现里存在过的常量 —— 同时在挂的连接上限与轮询间隔）。
     """
 
     @classmethod
