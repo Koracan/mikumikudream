@@ -13,9 +13,10 @@
 * **常规答案里一格都不带**：判的是**集合** —— 一条 run_script 答案与一条 phases 答案的顶层键集
   之差**只有** phases 这一格；status 与 widgets 的答案里也没有它。
 * **累计，不是逐请求**：同一相位的两条读数在一串读取之间**只增不减**。
-* **同量级**：一个括号里那条命令的 duration_ms 与那六个相位在这段区间里的差之和，先**把原始数字
-  打出来**，再判成对的下界与上界。括号里就是**一条**会话命令。（量在醒着的机器上；这台机器的
-  原始数字就在断言前面那一行。）
+* **同量级**：一个括号里那一条请求的 duration_ms 与那六个相位在这段区间里的差之和，先**把原始
+  数字打出来**，再判成对的下界与上界。括号里那一条读请求 = 挪游标 + 点名要那一帧要画的那批字节
+  （挪游标自己什么都不算，所以耗时的那些步骤只有点名那一步才会进相里）。（量在醒着的机器上；
+  这台机器的原始数字就在断言前面那一行。）
 * **反证能红**：同一条判据函数喂给"累计没了"（六相全零）的一份读数必须红，并点名它判的是什么。
 
 harness 与别处共用：起窗口、发请求、收答案都是 tests/test_92_control_port.py 那个 Port（同一形状，
@@ -43,13 +44,15 @@ PHASES_OP = "phases"
 #: 那两条读数的名字（计数与毫秒）。
 CALLS_KEY = "calls"
 MS_KEY = "ms"
-#: 一个括号里那**一条**会话命令：先切一帧（纯读命令），再改一个键（编辑命令）。
-#: 为什么擦到 500 而不是第 5 帧：一条**什么都没改**的命令不再重算整份编辑数据摘要（同一次编辑里
-#: 同一份数据只算一遍），于是第 5 帧那种擦洗的耗时里，相里那几步只剩装配那几十毫秒 —— 剩下的都是
-#: **每次调用**的地板（Python 层、端口、收尾），而地板不进任何相。那样量出来的比例判的是地板，
-#: 不是这一票要判的读数。擦到第 500 帧之后，这个括号的耗时真的是相里那一步（连续重放到这一帧），
-#: 这条判据量的就又是它本来要量的事了。
-READ_COMMAND = "mmdm.session.set_frame(500)"
+#: 一个括号里那**一条**请求：先挪游标到 500，再点名要那一帧要画的那批字节（读那条路），
+#: 另一条括号改一个键（编辑命令）。
+#: 为什么括号里要带那条**点名**的读：挪游标那条路（set_frame）按规格**什么都不算** —— 世界只在
+#: 有人点名要一个需要它的读数时才走过去。所以"这个括号的耗时花在哪一相上"只有把点名那一步包进来
+#: 才量得到：只挪游标的话，括号里剩下的全是**每次调用**的地板（Python 层、端口、收尾），而地板
+#: 不进任何相，量出来的比例判的是地板。为什么擦到 500 而不是第 5 帧：一条**什么都没改**的命令不再
+#: 重算整份编辑数据摘要，于是近处的擦洗里相里那几步也只剩装配那几十毫秒。到第 500 帧时，这个括号
+#: 的耗时真的是相里那一步（连续重放到这一帧 + 装配），这条判据量的就又是它本来要量的事了。
+READ_COMMAND = "mmdm.session.set_frame(500)\nmmdm.session.appearance()"
 EDIT_COMMAND = "mmdm.session.edit_pose('py', 1.5)"
 SELECT_BONE = "mmdm.session.select_bone(0)"
 #: 计时是毫秒，而 Python 那一层的固定开销也在毫秒量级 ⇒ 太短的命令没有分辨力，先点名它。
@@ -187,7 +190,7 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
         cls.window_state = with_a_session.get("state") or {}
 
         cls.run_command(SELECT_BONE)                       # 编辑那条命令要先有一根选中的骨（括号之外）
-        cls.brackets["read"] = cls.bracket("set_frame", READ_COMMAND)
+        cls.brackets["read"] = cls.bracket("set_frame+appearance", READ_COMMAND)
         cls.brackets["edit"] = cls.bracket("edit_pose", EDIT_COMMAND)
         #   普通答案那几封：一条跑了脚本的、一条按需的控件读数、一条控制类的。
         cls.answers["run_script"] = set(cls.run_command("mmdm.session.state()").keys())

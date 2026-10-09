@@ -1,10 +1,10 @@
 # 06: 导出预览里，没点名就不重放
 
-**What to build:** 在**导出预览**模式下，"世界从起始帧重放到你那一帧"只在**有人点名要读数**时发生；没点名时它停在原地。端口那条路**默认什么都不算**（不建世界、不装配视口、不算摘要、不编码产物）。
+**What to build:** 在**导出预览**模式下，"世界从起始帧重放到你那一帧"只在**有人点名要读数**时发生；没点名时它停在原地。端口那条路**默认什么都不算**（不建世界、不装配视口、不算摘要、不编码产物），只在点名时算。
 
 **Blocked by:** 02
 
-**Status:** done（实现与读数见 ## Comments）
+**Status:** done（实现与读数见 ## Comments；这一版按退回意见把"只挪游标 ≠ 推进世界"分开）
 
 - [x] **形状判据**（快档、秒级）：没点名时世界不动——连续两条"什么都没改"的命令之后，世界的帧号与那份读数不变；**点名时**才重放到你那一帧
 - [x] 一条只读命令不再引发重放：01 那套相位读数里"求值重放"那一相**不增长**
@@ -12,19 +12,33 @@
 - [x] 反证：把"点名才重放"改回"每条都重放"，形状判据必须红
 - [x] 红线：交付那几条路（导出 / 烘焙）照旧自带世界、照旧从起始帧跑到末帧
 - [x] 这一条**不靠斜率**判：位置项在固定帧深上对规模是平的，斜率测不出来——所以它的判据是**形状**
+- [x] **只挪游标的命令不推进世界**（退回补的那一条）：`set_frame` 把游标真的挪到你点的那一帧，而世界的帧号一个数都不动、那一相不增长、状态里那两格**分开报**；**点名**那条路自己把世界带到你那一帧；越界照旧具名拒绝
+- [x] 反证（这一条自己的）：把"set_frame 自己跑世界"放回去，上面那条判据必须红
 
 ## Comments
 
-**两条改动，各自把"没点名的那一笔"从常规命令里拿掉：**
+**分界：只挪游标的命令（`set_frame`）不推进世界；世界只在有人点名要一个需要它的读数时才走过去。**
 
-1. `AppSession::finish()` 不再 `read_pose()`（那条尾巴每一条命令都走）：属性面板那个姿态读数是**现算**的一步（要拿到选中骨此刻的姿态，就得让求值器真的停在这一帧上）。谁要谁点名 —— `MainWindow::apply_outcome()`（窗口这一条命令路，也就是探针那条路）当场问一次 `session_.selected_pose()`，写回同一份结论的 `outcome.pose` 里，所以 `[PROPS]` 那几格的读数逐格不变。
-2. `GizmoSession::run_op_inner` 的 **SelectBone** 那一条不再 `ensure_frame()`：选一根骨要的是**骨架**（下标与名字），不是"求值器停在哪一帧上"，而 `ensure_frame()` 走的是 `go_to()` —— 副作用是把**会话的显示帧**挪到滑动条那一帧。于是"选骨"这条什么都没改的命令会替别人重放世界、也把"你站的那一帧"改掉。
+1. `AppSession::finish()` 不再 `read_pose()`（那条尾巴每一条命令都走）：属性面板那个姿态读数是**现算**的一步，谁要谁点名 —— `MainWindow::apply_outcome()`（窗口这一条命令路，也就是探针那条路）当场问一次 `session_.selected_pose()`，写回同一份结论的 `outcome.pose`。
+2. `GizmoSession::run_op_inner` 的 **SelectBone** 那一条不再 `ensure_frame()`：选一根骨要的是**骨架**（下标与名字），不是"求值器停在哪一帧上"；`ensure_frame()` 走的是 `go_to()`，副作用是把会话的显示帧挪到滑动条那一帧。
+3. **`AppSession::set_frame` 改走新的 `TimelineSession::move_cursor()`（只挪游标）**：越界判据与 `go_to()` 用**同一处**（`frame_in_live_range` / `out_of_range_text`，跳过求值不跳过检查），随后只写 `display_frame_`，**不建世界、不重放、不算这一帧**。谁要这一帧的读数谁点名：装配那条路（`appearance()` / 要画的窗口）走 `ensure_evaluation_at()`，一次**有界**的追赶。
+4. **状态里那两格分开报**：`AppState.world_frame`（世界真的停在哪一帧；-1 = 还没建 / 编辑后作废）跟答案一起出去 —— 不把"这一帧还没算"答成"世界就在这里"。(`set_frame` 的 message 也照实说："the cursor stands at frame N and the world stands at frame M (this frame has NOT been run yet: the world runs when a read that needs it is named)"。）
+5. 窗口那条路（要画的那一份）**自己点名**，所以拖滑块照旧看得见那一帧：探针那一跑的 `[STEP]`/`[PHYSICS]` 读数逐格不变（见 §1）。
 
-**怎么找到的（不靠猜，用相位读数）**：一个括号（读一次 `phases` → 跑**一条**命令 → 再读一次）里，`evaluation_replay` 在普通只读命令上**本来就是 0**（它自己那条 `go_to(0)` 是帧缓存命中）；重放出现在**下一条点名要读的人**身上 —— 序列 `set_frame(600)`（世界自己跑到 600，replay=2）→ `set_frame(5)`（帧缓存答得出，replay=0，世界留在 600）→ 普通命令（frame=**0**、replay=0）→ `appearance()`（frame=0、**replay=2**：窗口要画，它得把世界跑回"你站的那一帧"，而那一帧是别人挪的）。所以"没点名"的那一笔是**挪帧**（+ 尾巴里那次现算），不是那条命令自己的重放循环。
+### 0. 那条"set_frame 到别的帧"的旧读数，现在是什么
+
+| 面 | 这一版之前（cb5d767） | 现在 |
+| --- | --- | --- |
+| 普通 `set_frame(600)`（端口那条路） | `evaluation_replay` **2 次 / 742–853 ms**、cursor 600、世界被推到 600 | **0 次 / 24 ms**、cursor **600**、`world_frame` 留在原处 |
+| 普通 `set_frame(5)`（世界在别处时） | 它自己把世界跑回来 | 0 次；世界一步不动 |
+| 点名 `appearance()`（世界在 5、你站 600） | 0 次（世界早被 set_frame 推过去了） | **2 次**（一次有界的追赶 5→600） |
+| 点名那条答的四格 | 逐位 | **逐位相同**（见 §3） |
+
+规格 §四那句"端口那条路默认什么都不算（不建世界…）"说的就是这个：这条命令不再建世界。
 
 ### 1. 形状判据（窗口那条路）：世界的帧号与那份读数
 
-生产者（两条构建、同一条命令）：
+生产者（同一条命令，两条构建）：
 
 ```
 export PATH=<主检出>/.dsh/qt/6.11.2/msvc2022_64/bin:$PATH; export QT_QPA_PLATFORM=offscreen
@@ -38,39 +52,42 @@ export PATH=<主检出>/.dsh/qt/6.11.2/msvc2022_64/bin:$PATH; export QT_QPA_PLAT
 
 | op | 改动前 frame / upload_frame / upload | 改动后 |
 | --- | --- | --- |
-| `frame:5` | 5 / 5 / `30f4e0d2…4d54` | 同左（不变） |
+| `frame:5` | 5 / 5 / `30f4e0d2…4d54` | 同左（**逐格不变**） |
 | `select:3` | **0 / 0 / `b5f589f1…4638`** | **5 / 5 / `30f4e0d2…4d54`** |
 | `select:4` | **0 / 0 / `b5f589f1…4638`** | **5 / 5 / `30f4e0d2…4d54`** |
 
 世界那一行的四枚 sha256 跟着帧跑（改动前 `world 066d…→fcc6…`、`bone 8a7d…→d00b…`、`pose bdbb…→0ee4…`、`vertex 2d52…→9e45…`；改动后三条 op 逐格相同：`066d… / 8a7d… / bdbb… / 2d52…`）。判据按**格**比（`frame`、world/bone/pose/vertex 四枚 sha256、`upload_frame`、`upload`），不按整行文本比。
+窗口那条路的 `frame:5`（= 挪游标）**自己**也要走世界 —— 但它的 `apply_outcome` 紧接着就点名了，所以 `[PHYSICS]` 那几格与从前逐格相同（上面这张表就是它）。
 
-### 2. 形状判据（端口那条路）：一个括号里求值重放那一相不增长
+### 2. 形状判据（端口那条路）：挪游标 0 次、点名一次有界的追赶
 
-生产者：`python tests/test_107_nothing_replays_unless_someone_names_it.py -v`（原始输出见 §5）；手动那一跑是 `python build/test-tmp/pcc0506/six4.py`。
+生产者：`python tests/test_107_nothing_replays_unless_someone_names_it.py -v`（原始输出见 §5）。
 
-| 命令 | 改动前 frame / replay calls | 改动后 frame / replay calls |
+| 走法（每一步都是"先挪游标、再点名"） | 挪游标：cursor / world / `evaluation_replay` | 点名：world / `evaluation_replay` / duration_ms |
 | --- | --- | --- |
-| `select_bone(2)`（什么都没改） | **0** / 0 | **5** / **0** |
-| `set_frame(5)`（同帧，什么都没改） | 5 / 0 | 5 / 0 |
-| `set_frame(600)`（它自己该跑：世界到 600） | 600 / 2 | 600 / 2 |
-| `set_frame(5)`（帧缓存答得出，世界留在 600） | 5 / 0 | 5 / 0 |
-| `select_bone(3)`（世界在后面时，普通命令） | **0** / 0 | **5** / **0** |
-| `appearance()`（**点名**那条路） | 0 / **2** | **5** / **2** |
+| 到 5（世界在 0） | 5 / 0 / **0 次** | 5 / **2 次** / 59 ms |
+| 到 900（世界在 5） | 900 / 5 / **0 次** | 900 / **2 次** / **1117 ms**（从起始帧走过来那一笔） |
+| 到 100（世界在 900，往回） | 100 / 900 / **0 次** | 100 / **2 次** / 359 ms（导出预览往回 ⇒ **重建**，照旧） |
+| 到 900（世界在 100） | 900 / 100 / **0 次** | 900 / **2 次** / 1117 ms（只补 100→900 那一段） |
+| 到 200（世界在 900，往回） | 200 / 900 / **0 次** | 200 / **2 次** / 335 ms（重建） |
+| 到 800（世界在 200） | 800 / 200 / **0 次** | 800 / **2 次** / 797 ms（只补 200→800） |
+| 到 900（世界在 800） | 900 / 800 / **0 次** | 900 / **2 次** / **195 ms** |
 
-读法：普通命令那两行 `replay` 一直是 0（"没点名就不重放"），而"点名时才重放到你那一帧"在最后一行 —— 世界在 600、你站在 5，只有点名那条路把它跑回 5（`evaluation_replay` 2 次）。改动前那一跑里，**最后一行答的是 frame 0**：那一笔重放是在替"被别人挪过的帧"买单。
+**哪几次付了、付了多少（如实）**：七次点名里每一次都付了自己那一段（上表那一列就是它）—— 0→5 是 5 帧、0→900 是 900 帧、900→100 与 900→200 是**往回**（导出预览按 ADR-0009 重建 + 连续跑到目标帧，帧数就是目标帧本身）、100→900 是 800 帧、200→800 是 600 帧、800→900 是 100 帧。**世界不是"永不重建"**：往回擦仍要重建，这是 02 那条预览语义，06 一个字节都没动它。判据判的形状是：**同一个目标帧（900）第一次（从起始帧起 1117 ms）与最后一次（只补 800→900 那一段 195 ms）差 5.7 倍** ⇒ 追赶只付自己那一段（闸：最后一笔 × 3 ≤ 第一笔；反证臂喂一对等值读数必须红）。
+世界已经在那一帧时点名那条路**一次都不跑**（走法最后一条之后紧接着的那次 `appearance()`：0 次 / 86 ms）。
 
-### 3. 点名那条路的读数逐位不变
+### 3. 逐位相同 + 越界照旧具名拒绝
 
-同一个会话上：点名读一次 → 跑一条什么都没改的命令（`select_bone(2)`）→ 再点名读一次，四格逐位相同：
+同一个会话、同一条命令，两版构建各跑一遍（生产者 `python build/test-tmp/pcc0506/nine.py <exe> <label>`）：
 
-```
-upload_fingerprint=30f4e0d2f9533fd0ec89df4d87f6922bd55c25304a7d3d37d35eb327461d4d54
-upload_frame=5   upload_vertices=25164   upload_indices=100233      （两次一模一样的读数）
-```
+| 那一帧 | 旧（`set_frame` 自己跑世界）答的指纹 | 现在（挪游标 + 点名追赶）答的指纹 |
+| --- | --- | --- |
+| 5 | `30f4e0d2f9533fd0ec89df4d87f6922bd55c25304a7d3d37d35eb327461d4d54` | **同左** |
+| 900 | `a334945c5f3b83a651f6460a384d17cff711839f2eb3eac645f9d2f52e22a8f0` | **同左** |
+| 100 | `f3414bab6147c933a823e9408ba614cf190e21abd465b5ede8df4a25bd03bfd3` | **同左** |
 
-这也是票 05 记下的那一枚指纹（同一个 profile、同一帧）⇒ 06 一个字节都没动它。
-
-进程内（`python` 入口 + `perf_counter`，同一条命令）顺带记一份：`select_bone` 0.074 / 0.028 / 0.086 ms、同帧 `set_frame` 0.035 / 0.039 / 0.043 ms、`appearance()` 14.2 ms（点名），与 05 之后那一跑同量级 —— 那个数在 05 就已经落到个位数毫秒了。
+（`upload_frame` / `upload_vertices=25164` / `upload_indices=100233` 两版也逐位相同。）
+`set_frame(999999)` ⇒ `ok=false`、具名拒绝里报出 `not in [start, end] = [0, 7191]`，**游标与世界都留在原地**、那一相 0 次。
 
 ### 4. 红线：交付那几条路照旧自带世界、照旧从起始帧跑到末帧
 
@@ -88,53 +105,61 @@ manifest physics={"profile_name": "stable", "substeps": 2, "start_frame": 0}
 product chain-hang_baked.vmd bytes=34151 sha256=4827a15c523d7b14f53c49772d442130e87c18f9020828ea9a3929f2e8522408（盘上那份逐位相同）
 ```
 
-这一段没有任何改动（06 没碰交付那几条路），产物的 sha256 与我改动**之前**那一跑逐位相同（`4827a15c…`）。判据判的是形状：`frames == end - start + 1`（整段）、`physics` 那块自己带（profile + substeps + `start_frame == start`）、产物那份文件真的在盘上且 sha256 与 manifest 报的相同。
+这一段没有任何改动（06 没碰交付那几条路），产物的 sha256 与我改动**之前**那一跑逐位相同（`4827a15c…`）。判据判形状：`frames == end - start + 1`（整段）、`physics` 那块自己带（profile + substeps + `start_frame == start`）、产物那份文件真的在盘上且 sha256 与 manifest 报的相同。
 
-### 5. 判据：`tests/test_107_nothing_replays_unless_someone_names_it.py`（快档，7 条）
+### 5. 判据：`tests/test_107_nothing_replays_unless_someone_names_it.py`（快档，10 条）
 
-`mise run test --no-build --pattern "test_107*" -j 4` ⇒ **7/7 绿**；`[MODULE] module=test_107_nothing_replays_unless_someone_names_it cases=7 blocks=1 window_cold_starts=2 window_cold_start_budget=2`（两次冷启：一台离屏窗口跑整串请求 + 一次 `window_probe`；`mmdm bake` 是命令行进程，不进这笔预算）。
+`mise run test --no-build --pattern "test_107*" -j 4` ⇒ **10/10 绿**（`build/test-results/20261009T144456Z-pattern-j4.txt`）；`[MODULE] module=test_107_nothing_replays_unless_someone_names_it cases=10 blocks=1 window_cold_starts=2 window_cold_start_budget=2`（两次冷启：一台离屏窗口跑整串请求 + 一次 `window_probe`；`mmdm bake` 是命令行进程，不进这笔预算）。
+
+判据清单：挪游标不跑世界（含"很远的一帧"那一条：`world != cursor`）／点名那条路一次有界地追到你站的那一帧（世界已在则 0 次）／追赶只付自己那一段（同一个目标帧的两笔账）／越界照旧具名拒绝／什么都没改的命令那一相不增长／点名读数逐位不变／窗口那条路（探针三条 op 逐格相同）／交付那条路（bake 形状）／两条常驻反证臂（挪游标也跑世界 ⇒ 红；点名不跑世界 ⇒ 红）。
 
 ```
-[T107] bracket mmdm.session.select_bone(2): frame=5 duration_ms=22 evaluation_replay={"calls": 0} ...
-[T107] bracket mmdm.session.set_frame(5):   frame=5 duration_ms=21 evaluation_replay={"calls": 0} ...
-[T107] bracket mmdm.session.set_frame(600): frame=600 duration_ms=738 evaluation_replay={"calls": 2} ...
-[T107] bracket mmdm.session.set_frame(5):   frame=5 duration_ms=23 evaluation_replay={"calls": 0} ...
-[T107] bracket mmdm.session.select_bone(2): frame=5 duration_ms=31 evaluation_replay={"calls": 0} ...
-[T107] bracket mmdm.session.appearance():   frame=5 duration_ms=163 evaluation_replay={"calls": 2} viewport_assembly={"calls": 2} ...
-[T107]   op 2 frame:5   step {"upload_frame": "5", "upload": "30f4e0d2…"}  world {"frame": "5", "world_sha256": "066d5d15…", ...}
-[T107]   op 3 select:3  step {"upload_frame": "5", "upload": "30f4e0d2…"}  world {"frame": "5", "world_sha256": "066d5d15…", ...}
-[T107]   op 4 select:4  step {"upload_frame": "5", "upload": "30f4e0d2…"}  world {"frame": "5", "world_sha256": "066d5d15…", ...}
-[T107] bake rc=0 [OK] bake (model '鎖', 7 bones, frames 0..60, profile 'stable' v2, 2 substep(s), physics on)
-[T107] the world was pushed away by mmdm.session.set_frame(600) (replay=2) and answered again by mmdm.session.set_frame(5) (replay=0)
-[T107] the named reading before the command: {… "upload_frame": 5, "upload_vertices": 25164, "upload_indices": 100233}
+[T107] bracket mmdm.session.set_frame(900)        ok=True  cursor=900   world=5     duration_ms=26     replay=0    ...
+[T107] bracket mmdm.session.appearance()          ok=True  cursor=900   world=900   duration_ms=1117   replay=2    ...
+[T107] bracket mmdm.session.set_frame(800)        ok=True  cursor=800   world=200   duration_ms=42     replay=0    ...
+[T107] bracket mmdm.session.appearance()          ok=True  cursor=800   world=800   duration_ms=797    replay=2    ...
+[T107] bracket mmdm.session.set_frame(900)        ok=True  cursor=900   world=800   duration_ms=30     replay=0    ...
+[T107] bracket mmdm.session.appearance()          ok=True  cursor=900   world=900   duration_ms=195    replay=2    ...
+[T107] bracket mmdm.session.set_frame(999999)     ok=False cursor=900   world=900   duration_ms=75     replay=0    ...
+[T107] the two visits to frame 900: from the start frame 1117 ms, from frame 800 195 ms
+[T107] the named reading before the command: {"upload_fingerprint": "30f4e0d2…4d54", "upload_frame": 5, "upload_vertices": 25164, "upload_indices": 100233}
 [T107] the named reading after the command:  {… 同样的四格}
+[T107] probe op 2 frame:5 / op 3 select:3 / op 4 select:4：upload_frame=5、upload=30f4e0d2…、world 066d…/8a7d…/bdbb…/2d52… 三条逐格相同
+[T107] bake rc=0 [OK] bake (model '鎖', 7 bones, frames 0..60, profile 'stable' v2, 2 substep(s), physics on)
 [T107] the premise: Windows-11-10.0.29683-SP0, 14 cpu(s), offscreen window, the real fixtures (miku.pmx / lamb-long.vmd)
 ```
 
-### 6. 反证：把"点名才重放"改回"每条都重放"（真的跑过）
+### 6. 反证（真的跑过，红过的原文）
 
-把 06 的两条改动都放回去（`finish()` 加回 `outcome.pose = read_pose()`、SelectBone 那一条加回 `ensure_frame()`）⇒ **4 条红**，原文（节选）：
+**(a) 退回意见要的那一条**：把"`set_frame` 自己跑世界"放回去（`AppSession::set_frame` 再走 `go_to()`）⇒ **5 条红**：
 
 ```
-[FAIL] test_the_window_keeps_the_frame_and_its_reading_over_two_commands_that_changed_nothing:
-  the window op 'select:3': ... one cell moved: frame was '5' and is now '0'; one cell moved:
-  world_sha256 was '066d5d154a025bd894a17d278825dd9b39c8abc81c6d9d71cc7d323e944db60c' and is now
-  'fcc6893f79131b7f3b9b1a19dd53a076dff81d7d775b90738722062b9ebb7aba'; ... upload_frame was 5 and is now 0
-[FAIL] test_naming_it_runs_the_world_to_the_frame_you_stand_on:
-  0 != 5 : the command that changed nothing moved the frame the session stands on (0 instead of 5)
-[FAIL] test_the_named_reading_is_bit_for_bit_the_same_across_a_command_that_changed_nothing:
-  one cell moved: upload_fingerprint was '30f4e0d2…4d54' and is now 'b5f589f1…4638'; upload_frame was 5 and is now 0
-[FAIL] test_every_command_moving_the_frame_turns_that_criterion_red: the control arm is red to begin with: [... 五格全动 ...]
+[FAIL] test_moving_the_cursor_does_not_run_the_world: moving the cursor to frame 800: moving the cursor
+  left the evaluator replaying 2 time(s) ({"evaluation_replay": {"calls": 2}, ...})
+[FAIL] test_a_command_that_changed_nothing_leaves_the_replay_phase_alone: the command
+  'mmdm.session.set_frame(5)' left the evaluator replaying 2 time(s)
+[FAIL] test_the_catch_up_pays_only_the_segment_it_walks: the second visit to frame 900: the visit that
+  only had to catch up over the last segment cost 202 ms while the first visit (from the start frame)
+  cost 53 ms ... (ratio 3.811 > 3.0)
+[FAIL] test_moving_the_cursor_and_watching_the_world_move_turns_that_criterion_red: the control arm is
+  red to begin with: ['... world_frame was 5 and is now 900 ...']
+[FAIL] test_a_cursor_move_that_answers_the_worlds_frame_turns_the_named_criterion_red: ... the control
+  arm is red to begin with
 ```
 
-**如实记一件**：`test_a_command_that_changed_nothing_leaves_the_replay_phase_alone` 在这一臂里**仍然绿** —— 普通命令自己那条 `go_to(0)` 是帧缓存命中，所以它自己不重放；重放落在**下一条点名要读的人**身上（上面第二条红里的 `appearance()`：frame 0 / replay 2）。这与 §"怎么找到的"是同一件事，也正是这一票判据用**形状**（帧号 + 读数 + 谁付了那一笔）而不是用"这一条命令自己重放了没有"的原因。
+**（b）第一版那两条改动各自的**：回退 SelectBone 的 `ensure_frame` + 收尾的 `read_pose` ⇒ 探针那条判据五格全点名（`frame was '5' and is now '0'` …）、"世界在后面时点名"那条判据红（`0 != 5`）、点名读数那条红（`upload_frame was 5 and is now 0`）。两次都`touch`源文件、重建、跑完还原并重跑成绿（windows-pitfalls 第 1 条）。
 
-**常驻反证臂**（不用重建就能红的那一臂，跟着模块一起留在快档里）：同一条判据函数喂给"帧被挪了"的那一份读数必须红（并点名 `frame` 那一格），喂给"普通命令也在重放 / 点名那条路一次都不跑"的那一份必须红（并点名 `replay`）；两条控制臂先自证本跑读到的真实读数（`frame=5`、普通括号 `replay=0`）本来是绿的。
+### 7. 重锚：`tests/test_102_command_phases.py` 那一条读命令
 
-### 7. 顺带对上的账
+它原来拿 `mmdm.session.set_frame(500)` 当"有真活的读命令"来判"相位和与 duration_ms 同量级"。这一版的规矩里 `set_frame` **什么都不算**（世界只在点名时走过去），于是那个括号里只剩下**每次调用**的地板（Python 层 / 端口 / 收尾），相位和 0.031 ms 对 duration_ms 40 ms ⇒ 那条闸红（这就是它该红的样子：判的已经不是它要判的事）。
+**重锚**（不放松闸门）：括号里那一条请求改成 `set_frame(500)` + `mmdm.session.appearance()`（点名要那一帧要画的那批字节）—— 它判的还是"这条请求的耗时花在哪一相上"（相位和里是真的那几步：连续重放到 500 + 装配），闸门、系数与反证臂一个字都没动。
 
-| 面 | 改动前 | 改动后 |
+### 8. 顺带对上的账
+
+| 面 | 这一版之前 | 现在 |
 | --- | --- | --- |
-| 快档 | 2164 passed（含 106 的 9 条） | **2171 passed / 0 failed**（`build/test-results/20261009T141830Z-fast-j8.txt`） |
-| `[PROPS]` 那几格（探针与我改之前逐格相同） | 见 `test_62/test_41` 的快档绿 | 同左（`apply_outcome` 当场问一次 `selected_pose()` 写回同一份结论） |
+| 快档 | 2171 passed / 0 failed | **2174 passed / 0 failed**（`build/test-results/20261009T144752Z-fast-j8.txt`；恢复那一版之后重跑的） |
+| `tests/test_107` | 7 条 | **10 条**（新增：挪游标不跑世界 / 追赶只付自己那一段 / 越界具名拒绝 + 对应反证臂） |
+| `tests/test_102` | 6 条 | 6 条（读命令那个括号重锚，见 §7） |
+| 会话状态那一格 | 24 格（票 05 的票面记的那个数） | **25 格**：多了 `world_frame`（"世界停在哪一帧"）—— 票 05 那**四格点名读数**的名字与值一个都没变，普通答案多出来的这一格是这一票要的"如实说世界停在哪一帧" |
 | `outcome.pose` 的读者 | 只有探针的 `[PROPS]` 那一处（`src/gui/main.cpp`） | 同左，窗口那条路自己填，别的调用方（端口 / 脚本 / 命令行）不再被顺手收一笔 |

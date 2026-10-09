@@ -1408,6 +1408,44 @@ TimelineFrameState TimelineSession::frame_state(FrameIndex frame) const {
     return state;
 }
 
+// 越界判据跟的是活范围（Scene::timeline.end），装载记录只作诊断：编辑会让活范围变小，拿记录判会拒绝
+// 显示会话自己认为在范围内的帧。挪游标那条路（move_cursor）与求值那条路（go_to）问的是**同一处** ——
+// "跳过求值"不许顺手把越界检查也丢掉。
+bool TimelineSession::frame_in_live_range(FrameIndex frame) const {
+    return frame >= static_cast<FrameIndex>(request_.start_frame) && frame <= scene_.timeline.end;
+}
+
+std::string TimelineSession::out_of_range_text(FrameIndex frame) const {
+    return "[FAIL] timeline: frame " + std::to_string(frame) + " is not in [start, end] = [" +
+           std::to_string(request_.start_frame) + ", " + std::to_string(scene_.timeline.end) +
+           "] (the timeline has only this segment; an out-of-range scrub must not be silently clamped. The end here is the LIVE range:"
+           " the load record is " + std::to_string(meta_.end_frame) + ", and the two differ after an edit)";
+}
+
+//   只挪游标。**不动世界**：不建、不重放、不算这一帧 —— 这一帧的读数谁要谁点名（装配那条路 /
+//   要画的窗口 / 属性面板那一步）。所以那条命令的账里"求值重放"那一相一次都不增长，而"世界还停在
+//   哪一帧"由 world_frame() 如实报出来（不是把游标那一帧答成就是世界的帧）。
+bool TimelineSession::move_cursor(FrameIndex frame) {
+    last_error_.clear();
+    if (evaluator_ == nullptr) {
+        last_error_ = "[FAIL] timeline: a scrub happened before the session was opened";
+        return false;
+    }
+    if (!frame_in_live_range(frame)) {
+        last_error_ = out_of_range_text(frame);
+        log_.push_back(last_error_);
+        return false;
+    }
+    display_frame_ = frame;
+    log_.push_back("[INFO] timeline: frame=" + std::to_string(frame) + " cursor=only world=" +
+                   std::to_string(world_frame_) +
+                   (world_frame_ == static_cast<int>(frame)
+                        ? " (the world is already on this frame)"
+                        : " (the world is NOT on this frame: it runs when a read that needs it is named)") +
+                   " evaluations=" + std::to_string(evaluations_));
+    return true;
+}
+
 const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
     scratch_ = TimelineFrameSample{};
     TimelineFrameSample &sample = scratch_;
@@ -1425,14 +1463,8 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
         sample.evaluations = evaluations_;
         return sample;
     }
-    // 越界判据跟的是活范围（Scene::timeline.end），装载记录只作诊断：编辑会让活范围变小，拿记录判会拒绝显示会话自己认为在范围内的帧。
-    if (frame < static_cast<FrameIndex>(request_.start_frame) ||
-        frame > scene_.timeline.end) {
-        last_error_ = "[FAIL] timeline: frame " + std::to_string(frame) + " is not in [start, end] = [" +
-                      std::to_string(request_.start_frame) + ", " +
-                      std::to_string(scene_.timeline.end) +
-                      "] (the timeline has only this segment; an out-of-range scrub must not be silently clamped. The end here is the LIVE range:"
-                      " the load record is " + std::to_string(meta_.end_frame) + ", and the two differ after an edit)";
+    if (!frame_in_live_range(frame)) {
+        last_error_ = out_of_range_text(frame);
         sample.cache = "out-of-range";
         sample.evaluations = evaluations_;
         log_.push_back(last_error_);

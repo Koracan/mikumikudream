@@ -3,25 +3,22 @@
 # WINDOW-MODULE: 本模块起窗口进程（**两次**：一次 window_probe 的窗口、一次控制端口的离屏窗口），所以它在
 #   tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算 —— 那次冷启数是 worker 数出来的
 #   （数在 subprocess.Popen 那条缝上），不是按耗时估的。交付那条路（mmdm bake）是命令行进程，不进这笔预算。
-"""导出预览里，**没人点名就不重放**：一条什么都没改的命令之后，世界的帧号与那份读数原地不动。
+"""导出预览里，**没人点名就不重放**：挪游标只挪游标，世界只在有人点名要一个需要它的读数时才走过去。
 
 判的是**行为与形状**（这一票不靠斜率：位置项在固定帧深上对规模是平的，斜率测不出来）：
 
-* **窗口那条路**（`window_probe`，一次启动）：连续两条"什么都没改"的 op（`select:3` / `select:4`）之后，
-  世界那一行的 `frame=` 与四枚 sha256（world / bone / pose / vertex）、以及要上传那批字节的
-  `upload_frame=` / `upload=`，必须与**站在那一帧**的那条 op（`frame:5`）逐格相同。世界的帧号与那份
-  读数就是这一行，判据按**格**比，不按整行文本比。
-* **端口那条路**（控制端口，一次启动）：一个括号（读一次相位累计 → 跑**一条**命令 → 再读一次）里
-  `evaluation_replay` 的 calls 差在普通命令上必须是 **0**（这一相是 01 那套账里的"求值重放"）。
-* **点名时才跑到你那一帧**：世界落到你站的帧**后面**时（擦到远处再擦回来，帧缓存那边答得出、世界没动），
-  普通命令照样 0、而且**不会把你站的帧改掉**；点名那条路（`appearance()`）才真的把世界跑回来 —— 它的
-  括号里 `evaluation_replay` **> 0**，而且它答的就是你站的那一帧。
-* **点名那条路的读数逐位不变**：同一个会话上，点名读一次 → 一条什么都没改的命令 → 再点名读一次，
-  四格（`upload_fingerprint` / `upload_frame` / `upload_vertices` / `upload_indices`）逐位相同。
-* **红线**（交付那几条路）：`mmdm bake` 照旧自带世界、照旧从起始帧跑到末帧 —— 判它写出的 manifest：
-  `timeline.start/end/frames` 覆盖整段、`physics` 那块在（profile + substeps + start_frame）、产物那份
-  文件真的在盘上且 sha256 与 manifest 报的相同。
-* **反证能红**：同一条判据函数喂给"每条命令都重放 / 每条命令都改帧"的那一份读数必须红，并点名是哪几格；
+* **挪游标那条路**（`set_frame`）：游标真的到了你点的那一帧（`state.frame` 读得到），而世界的帧号
+  （`state.world_frame`）**一个数都不动**，01 那套相位读数里"求值重放"那一相**不增长** —— 状态里那两格
+  **分开报**，不把"这一帧还没算"答成"世界就在这里"。
+* **点名那条路**（`appearance()`）：世界一次**有界的追赶**到你站的那一帧（那一相增长、且只走它自己那一段），
+  答的就是那一帧、那批字节；世界已经在那一帧时它一次都不跑。
+* **追赶只付自己那一段**：同一个目标帧（900）从起始帧走过去与从 800 走过去，两笔账差一个数量级 —— 世界
+  不会每次都从头重放。（导出预览下**往回**擦仍要**重建**：那一条不变，判据里如实把哪几次付了、付了多少打出来。）
+* **越界照旧具名拒绝**：跳过求值不许把越界检查也丢掉（游标与世界都留在原地）。
+* **窗口那条路**（`window_probe`）：要画的那一方自己点名，所以连续两条"什么都没改"的 op 之后，世界的帧号、
+  四枚 sha256 与要上传那批字节逐格相同（它要画的那一帧照旧看得见）。
+* **红线**（交付那几条路）：`mmdm bake` 照旧自带世界、照旧从起始帧跑到末帧。
+* **反证能红**：同一条判据函数喂给"挪游标也跑世界 / 点名不跑世界"的那一份读数必须红，并点名是哪几格；
   控制臂先自证真实读数本来是绿的。
 
 harness 与别处共用：起窗口、发请求、收答案都是 tests/test_92_control_port.py 那个 Port；窗口探针那一跑
@@ -51,22 +48,30 @@ import tmp_root                                       # noqa: E402
 
 TMP = tmp_root.tmp_dir("t107-export-preview-replay")
 
-#: 记账的那一相（求值重放）与它的计数格、以及两次累计之差里的那一格。
+#: 记账的那一相（求值重放）与它的计数格、以及那条**按需**的只读 op（分相累计）。
 REPLAY_PHASE = "evaluation_replay"
 CALLS_KEY = "calls"
-#: 那条**按需**的只读 op（分相累计）与点名要外观的那条会话命令。
 PHASES_OP = "phases"
+#: 点名要外观的那条会话命令，与它答案里那四格。
 APPEARANCE_COMMAND = "appearance"
-#: 点名那条答案里那四格（判据按名字取，不按位置）。
 APPEARANCE_CELLS = ("upload_fingerprint", "upload_frame", "upload_indices", "upload_vertices")
+#: 会话状态里"世界真的停在哪一帧"那一格（与游标那格分开）。
+WORLD_CELL = "world_frame"
+CURSOR_CELL = "frame"
 
-#: 站在哪一帧、以及把世界甩到后面去的那一对帧（擦到远处再擦回来：帧缓存答得出，世界没动）。
-STANDING_FRAME = 5
-FAR_FRAME = 600
-#: 那两条"什么都没改"的会话命令（同一条命令在两处判据里都用它）。
-ORDINARY_COMMANDS = ("mmdm.session.select_bone(2)", "mmdm.session.set_frame(%d)" % STANDING_FRAME)
+#: 那一串"挪游标/点名"的走法：先站到 5 点名一次（世界从起始帧走到 5），然后
+#: 900（从这里起世界第一次走到它）/ 100（往回 ⇒ 重建）/ 900（只补 100→900 那一段）/
+#: 200（往回 ⇒ 重建）/ 800（只补 200→800）/ 900（只补 800→900：同一目标帧的第二笔账）。
+CURSOR_WALK = (5, 900, 100, 900, 200, 800, 900)
+#: 那两笔"同一个目标帧（900）"的账：第一次从起始帧起、最后一次只补最后一段。
+FAR_FRAME = 900
+NEAR_FRAME = 800
+#: 追赶那一笔的闸：只补自己那一段 ⇒ 最后那一笔远小于第一次那一笔（同一次真跑里的两个数）。
+SEGMENT_RATIO = 3.0
+#: 越界那一条（照旧具名拒绝：游标与世界都留在原地）。
+OUT_OF_RANGE_FRAME = 999999
 #: 探针那串 op：先站到 5，再连着选两根骨（什么都没改）。
-PROBE_FRAME_OP = "frame:%d" % STANDING_FRAME
+PROBE_FRAME_OP = "frame:5"
 PROBE_ORDINARY_OPS = ("select:3", "select:4")
 #: 探针那一行的形状（只取这一票判的那几格）。
 STEP = re.compile(
@@ -118,19 +123,6 @@ def kept_problems(label, standing, after, cells):
             " command that changed nothing, but %s" % (label, "; ".join(problems))]
 
 
-def replay_of(delta):
-    """一个括号里那一相跑了几次；不是一个计数就交回 None（缺格与不是计数分开判）。"""
-    if not isinstance(delta, dict):
-        return None
-    reading = delta.get(REPLAY_PHASE)
-    if not isinstance(reading, dict):
-        return None
-    calls = reading.get(CALLS_KEY)
-    if isinstance(calls, bool) or not isinstance(calls, int):
-        return None
-    return calls
-
-
 def delta_of(before, after):
     """两次累计读数之差：按**名字**减，不假设顺序，也不假设只有六个名字。"""
     delta = {}
@@ -141,37 +133,67 @@ def delta_of(before, after):
     return delta
 
 
-def ordinary_replay_problems(label, delta):
-    """一条只读命令**不**该让求值重放那一相长起来（这就是"没点名就不重放"）。"""
-    calls = replay_of(delta)
-    if calls is None:
-        return ["%s: this bracket carries no call count for %s (the reading is %r)"
-                % (label, REPLAY_PHASE, (delta or {}).get(REPLAY_PHASE))]
-    if calls != 0:
-        return ["%s: a command that changed nothing left the evaluator replaying %d time(s) (%s) - in"
-                " export preview nothing replays unless a request names it"
-                % (label, calls, json.dumps((delta or {}).get(REPLAY_PHASE)))]
-    return []
+def replay_of(delta):
+    """一个括号里那一相跑了几次；不是一个计数就交回 None（缺格与不是计数分开判）。"""
+    if not isinstance(delta, dict) or not isinstance(delta.get(REPLAY_PHASE), dict):
+        return None
+    calls = delta[REPLAY_PHASE].get(CALLS_KEY)
+    return calls if isinstance(calls, int) and not isinstance(calls, bool) else None
 
 
-def named_run_problems(label, ordinary, named, cell):
-    """世界落到后面时：普通命令照样 0、且不把你站的帧改掉；点名那条路才真的跑回来。"""
+def cursor_problems(label, before, after):
+    """挪游标那一笔：游标真的到了，世界一个数都不动，求值重放那一相不增长。"""
     problems = []
-    if ordinary.get("frame") != named.get("frame"):
-        problems.append("%s: the ordinary command stood on frame %r and the named read answered frame"
-                        " %r: a command that changed nothing must not move the frame you stand on"
-                        % (label, ordinary.get("frame"), named.get("frame")))
-    if ordinary.get("replay") != 0:
-        problems.append("%s: the ordinary command replayed %r time(s) while nobody named it"
-                        % (label, ordinary.get("replay")))
-    if not isinstance(named.get("replay"), int) or named.get("replay") <= 0:
-        problems.append("%s: naming it answered for frame %r but replayed %r time(s): the world only"
-                        " runs to the frame you stand on when a request names it"
-                        % (label, named.get("frame"), named.get("replay")))
-    if named.get(cell) != named.get("frame"):
-        problems.append("%s: the named read answered %s=%r while the session stands on frame %r"
-                        % (label, cell, named.get(cell), named.get("frame")))
+    if after.get(CURSOR_CELL) != after.get("target"):
+        problems.append("%s: the cursor was supposed to stand on frame %r and the answer says %r"
+                        % (label, after.get("target"), after.get(CURSOR_CELL)))
+    if after.get(WORLD_CELL) != before.get(WORLD_CELL):
+        problems.append("%s: moving the cursor moved the world too: %s was %r and is now %r (%s)"
+                        % (label, WORLD_CELL, before.get(WORLD_CELL), after.get(WORLD_CELL),
+                           json.dumps(after.get("delta"))))
+    if after.get("replay") != 0:
+        problems.append("%s: moving the cursor left the evaluator replaying %r time(s) (%s) - in export"
+                        " preview a command that only moves the cursor does not run the world"
+                        % (label, after.get("replay"), json.dumps(after.get("delta"))))
     return problems
+
+
+def named_run_problems(label, after):
+    """点名那一笔：世界还没到就一次有界地追赶过去（已经站在那儿就一次都不跑），答的是你站的那一帧。"""
+    problems = []
+    replay = after.get("replay")
+    already_there = after.get("world_before") == after.get(CURSOR_CELL)
+    if not isinstance(replay, int) or (replay != 0 if already_there else replay <= 0):
+        problems.append("%s: naming it answered for frame %r while the world stood on frame %r and"
+                        " %s replayed %r time(s) of %s: naming is what runs the world to the frame the"
+                        " cursor stands on, and only when it is not there yet (state=%s)"
+                        % (label, after.get(CURSOR_CELL), after.get("world_before"),
+                           "it" if already_there else "it should have", replay, REPLAY_PHASE,
+                           json.dumps(after.get("state"))))
+    if after.get(WORLD_CELL) != after.get(CURSOR_CELL):
+        problems.append("%s: after the named read the cursor stands on frame %r while the world stands"
+                        " on frame %r: the named read is supposed to have run it there"
+                        % (label, after.get(CURSOR_CELL), after.get(WORLD_CELL)))
+    if after.get("upload_frame") != after.get(CURSOR_CELL):
+        problems.append("%s: the named read answered upload_frame=%r while the cursor stands on frame"
+                        " %r" % (label, after.get("upload_frame"), after.get(CURSOR_CELL)))
+    return problems
+
+
+def segment_problems(label, first, last, ratio):
+    """同一个目标帧的两笔账：最后一次只补它自己那一段 ⇒ 远小于第一次（从起始帧起那一笔）。"""
+    if not isinstance(first, (int, float)) or not isinstance(last, (int, float)):
+        return ["%s: this run reported no milliseconds for the two visits (%r / %r)"
+                % (label, first, last)]
+    if first <= 0:
+        return ["%s: the first visit reported %r ms; with no cost at all nothing can be compared"
+                % (label, first)]
+    if last * ratio > first:
+        return ["%s: the visit that only had to catch up over the last segment cost %r ms while the"
+                " first visit (from the start frame) cost %r ms: a catch-up is supposed to pay only"
+                " the segment it walks, not the whole range again (ratio %r > %r)"
+                % (label, last, first, round(last / first, 3), ratio)]
+    return []
 
 
 def bake_problems(label, report):
@@ -215,7 +237,7 @@ def bake_problems(label, report):
 
 
 class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
-    """一台离屏窗口 + 一个窗口探针：没点名时世界的帧号与读数原地不动，点名那条路才跑到你站的那一帧。"""
+    """一台离屏窗口 + 一个窗口探针：挪游标只挪游标，世界只在点名时走过去，窗口那条路照旧看得见那一帧。"""
 
     @classmethod
     def setUpClass(cls):
@@ -232,22 +254,39 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
             if not answer.get("ok"):
                 raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
         cls.run_script("mmdm.session.select_bone(0)")
-        cls.run_script("mmdm.session.set_frame(%d)" % STANDING_FRAME)
 
-        #   括号一：两条"什么都没改"的会话命令（同一条命令不许长起求值重放那一相）。
-        cls.ordinary_brackets = [cls.bracket(code) for code in ORDINARY_COMMANDS]
-        #   点名那条读数：同一条命令在**什么都没改**的那条命令前后逐位相同。
+        #   同一条命令在**什么都没改**时的两条判据（票 06 原来那两条，留着）：括号里的求值重放 0，
+        #   点名那条读数在它前后逐位相同。
+        cls.quiet = [cls.bracket("mmdm.session.set_frame(%d)" % CURSOR_WALK[0]),
+                     cls.bracket("mmdm.session.select_bone(2)")]
         cls.named_before = cls.named_cells()
-        cls.between = cls.run_script(ORDINARY_COMMANDS[0])
+        cls.between = cls.run_script("mmdm.session.select_bone(2)")
         cls.named_after = cls.named_cells()
 
-        #   把世界甩到后面去：擦到远处（它自己跑过去），再擦回来（帧缓存答得出、世界没动）。
-        cls.far = cls.bracket("mmdm.session.set_frame(%d)" % FAR_FRAME)
-        cls.back = cls.bracket("mmdm.session.set_frame(%d)" % STANDING_FRAME)
-        #   世界落在后面时：普通命令照样 0，点名那条路才把它跑回来。
-        cls.lag_ordinary = cls.bracket(ORDINARY_COMMANDS[0])
-        cls.lag_named = cls.bracket("mmdm.session.%s()" % APPEARANCE_COMMAND)
-        cls.lag_named["cells"] = cls.named_cells()
+        #   那一串走法：每一步都是「挪游标 + 点名」，两笔账分开读。
+        cls.walk = []
+        for target in CURSOR_WALK:
+            before = cls.snapshot()
+            cursor = cls.bracket("mmdm.session.set_frame(%d)" % target)
+            cursor["target"] = target
+            cursor["before"] = before
+            named = cls.bracket("mmdm.session.%s()" % APPEARANCE_COMMAND)
+            named["target"] = target
+            named["cells"] = cls.named_cells()
+            named["upload_frame"] = (named["cells"] or {}).get("upload_frame")
+            named["duration_ms"] = named["answer"].get("duration_ms")
+            #   这一笔是从哪一帧起跑的（挪游标之后世界停在哪一帧）：世界已经站在目标帧上时它
+            #   一次都不许跑，否则一次有界的追赶。
+            named["world_before"] = cursor["world"]
+            cls.walk.append((cursor, named))
+
+        #   越界那一条：跳过求值不许把越界检查丢掉。
+        cls.out_of_range_before = cls.snapshot()
+        cls.out_of_range = cls.bracket("mmdm.session.set_frame(%d)" % OUT_OF_RANGE_FRAME)
+        cls.out_of_range_after = cls.snapshot()
+
+        #   世界已经站在你那一帧时，点名那条路一次都不该跑。
+        cls.settled = cls.bracket("mmdm.session.%s()" % APPEARANCE_COMMAND)
 
         #   窗口探针那一跑（第二条窗口冷启）：同一串 op 里的三条读数。
         cls.probe = cls.run_probe()
@@ -276,17 +315,30 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
         return block if isinstance(block, dict) else {}
 
     @classmethod
+    def snapshot(cls):
+        """会话此刻那两格（游标 + 世界）**摊平**成一份读数 —— 挪游标那一条判据要的前一份。"""
+        answer = cls.run_script("mmdm.session.state()")
+        state = answer.get("state") or {}
+        return {"state": state, CURSOR_CELL: state.get(CURSOR_CELL),
+                WORLD_CELL: state.get(WORLD_CELL)}
+
+    @classmethod
     def bracket(cls, code):
         """一个括号：读一次、跑**一条**命令、再读一次。原始数字在这里就打出来。"""
         before = cls.phases()
         answer = cls.run_script(code)
         after = cls.phases()
+        state = answer.get("state") or {}
         delta = delta_of(before, after)
-        record = {"code": code, "answer": answer, "delta": delta,
-                  "frame": (answer.get("state") or {}).get("frame"),
-                  "replay": replay_of(delta), "duration_ms": answer.get("duration_ms")}
-        print("[T107] bracket %s: frame=%r duration_ms=%r %s"
-              % (code, record["frame"], record["duration_ms"], json.dumps(delta)))
+        #   那几格**摊平**放进这一条读数里（判据按名字取：frame / world_frame / replay / upload_frame）。
+        record = {"code": code, "answer": answer, "delta": delta, "state": state,
+                  CURSOR_CELL: state.get(CURSOR_CELL), WORLD_CELL: state.get(WORLD_CELL),
+                  "cursor": state.get(CURSOR_CELL), "world": state.get(WORLD_CELL),
+                  "replay": replay_of(delta), "upload_frame": None,
+                  "duration_ms": answer.get("duration_ms")}
+        print("[T107] bracket %-34s ok=%-5s cursor=%-5s world=%-5s duration_ms=%-6s replay=%-4s %s"
+              % (code, answer.get("ok"), record["cursor"], record["world"],
+                 record["duration_ms"], record["replay"], json.dumps(delta)))
         return record
 
     @classmethod
@@ -365,10 +417,10 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
               % (json.dumps(report["timeline"]),
                  json.dumps({name: report["physics"].get(name)
                              for name in ("profile_name", "substeps", "start_frame")})))
+        import hashlib
         for product in report["outputs"]:
             written = os.path.join(output, os.path.basename(product.get("path") or ""))
             if os.path.isfile(written):
-                import hashlib
                 with open(written, "rb") as handle:
                     report["product_sha256"] = hashlib.sha256(handle.read()).hexdigest()
             print("[T107]   product %s bytes=%r sha256=%s on-disk=%s"
@@ -378,17 +430,111 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
 
     # ---- 判据 ----
 
-    def test_the_window_keeps_the_frame_and_its_reading_over_two_commands_that_changed_nothing(self):
-        report = self.probe
+    def test_moving_the_cursor_does_not_run_the_world(self):
         print("[T107] the premise: %s, %s cpu(s), offscreen window, the real fixtures (%s / %s)"
               % (platform.platform(), os.cpu_count(), os.path.basename(self.model),
                  os.path.basename(self.motion)))
+        problems = []
+        for index, target in enumerate(CURSOR_WALK):
+            cursor, _named = self.walk[index]
+            problems += cursor_problems("moving the cursor to frame %d" % target, cursor["before"],
+                                        cursor)
+        self.assertEqual(problems, [], "\n".join(problems))
+        #   移到很远的一帧也一样：游标到了，世界的帧号与那一相都不动。
+        far = self.walk[1][0]
+        print("[T107] the far cursor move: cursor=%r world=%r replay=%r (was world=%r)"
+              % (far["cursor"], far["world"], far["replay"],
+                 (far["before"].get("state") or {}).get(WORLD_CELL)))
+        self.assertNotEqual(far["world"], far["cursor"],
+                            "the far cursor move ended with the world already standing on the cursor"
+                            " frame: the world must not be run by the move itself")
+
+    def test_naming_it_runs_the_world_to_the_frame_the_cursor_stands_on(self):
+        problems = []
+        for index, target in enumerate(CURSOR_WALK):
+            _cursor, named = self.walk[index]
+            problems += named_run_problems("naming the appearance at frame %d" % target, named)
+            self.assertRegex(str((named["cells"] or {}).get("upload_fingerprint")), HEX64,
+                             "the named read at frame %d answered no upload fingerprint: %s"
+                             % (target, json.dumps(named["cells"])))
+        self.assertEqual(problems, [], "\n".join(problems))
+        #   世界已经站在那一帧时，点名那条路一次都不跑（否则它就是在替别人重放）。
+        self.assertEqual(self.settled["replay"], 0,
+                         "a named read with the world already on that frame replayed %r time(s): %s"
+                         % (self.settled["replay"], json.dumps(self.settled["delta"])))
+
+    def test_the_catch_up_pays_only_the_segment_it_walks(self):
+        #   同一个目标帧（900）的两笔账：第一次从起始帧起，最后一次只补 800→900 那一段。
+        first = self.walk[1][1]["duration_ms"]
+        last = self.walk[6][1]["duration_ms"]
+        print("[T107] the two visits to frame %d: from the start frame %r ms, from frame %d %r ms"
+              % (FAR_FRAME, first, NEAR_FRAME, last))
+        for index, (cursor, named) in enumerate(self.walk):
+            print("[T107]   step %d cursor=%-5s world=%-5s cursor-replay=%-4s named-ms=%-7s named-replay=%s"
+                  % (index, cursor["target"], cursor["world"], cursor["replay"],
+                     named["duration_ms"], named["replay"]))
+        problems = segment_problems("the second visit to frame %d" % FAR_FRAME, first, last,
+                                    SEGMENT_RATIO)
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_a_cursor_move_out_of_range_is_still_refused(self):
+        answer = self.out_of_range["answer"]
+        print("[T107] set_frame(%d): ok=%r refused=%r cursor=%r world=%r"
+              % (OUT_OF_RANGE_FRAME, answer.get("ok"), answer.get("refused"),
+                 (self.out_of_range_after.get("state") or {}).get(CURSOR_CELL),
+                 (self.out_of_range_after.get("state") or {}).get(WORLD_CELL)))
+        self.assertFalse(answer.get("ok"), "an out-of-range cursor move was not refused: %s"
+                         % fold(json.dumps(answer)))
+        #   端口那条路把拒绝当成一次"脚本没跑完"：消息在 text 或 traceback 里（拒绝本身有 refused 那一格）。
+        said = str(answer.get("text") or "") + str(answer.get("traceback") or "")
+        self.assertIn("not in [start, end]", said,
+                      "the refusal does not name the range it judged: %s" % fold(json.dumps(answer)))
+        self.assertTrue(answer.get("refused"), "the refusal is not marked as a refusal: %s"
+                        % fold(json.dumps(answer)))
+        before = self.out_of_range_before.get("state") or {}
+        after = self.out_of_range_after.get("state") or {}
+        self.assertEqual(after.get(CURSOR_CELL), before.get(CURSOR_CELL),
+                         "the refused move still moved the cursor: %r -> %r"
+                         % (before.get(CURSOR_CELL), after.get(CURSOR_CELL)))
+        self.assertEqual(after.get(WORLD_CELL), before.get(WORLD_CELL),
+                         "the refused move still moved the world: %r -> %r"
+                         % (before.get(WORLD_CELL), after.get(WORLD_CELL)))
+        self.assertEqual(self.out_of_range["replay"], 0,
+                         "the refused move ran the world: %s" % json.dumps(self.out_of_range["delta"]))
+
+    def test_a_command_that_changed_nothing_leaves_the_replay_phase_alone(self):
+        problems = []
+        for bracket in self.quiet:
+            if bracket["replay"] != 0:
+                problems.append("the command %r left the evaluator replaying %r time(s) (%s) - in"
+                                " export preview nothing replays unless a request names it"
+                                % (bracket["code"], bracket["replay"], json.dumps(bracket["delta"])))
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_the_named_reading_is_bit_for_bit_the_same_across_a_command_that_changed_nothing(self):
+        print("[T107] the named reading before the command: %s" % json.dumps(self.named_before))
+        print("[T107] the named reading after the command:  %s" % json.dumps(self.named_after))
+        problems = kept_problems("the named reading", self.named_before, self.named_after,
+                                 APPEARANCE_CELLS)
+        self.assertEqual(problems, [], "\n".join(problems))
+        self.assertEqual(int(self.named_after.get("upload_frame")), CURSOR_WALK[0],
+                         "the named read answered another frame than the one the cursor stands on:"
+                         " %s" % json.dumps(self.named_after))
+        self.assertGreater(int(self.named_after.get("upload_vertices") or 0), 0,
+                           "the named read answered a batch with no vertex in it: %s"
+                           % json.dumps(self.named_after))
+        self.assertGreater(int(self.named_after.get("upload_indices") or 0), 0,
+                           "the named read answered a batch with no index in it: %s"
+                           % json.dumps(self.named_after))
+
+    def test_the_window_keeps_the_frame_and_its_reading_over_two_commands_that_changed_nothing(self):
+        report = self.probe
         self.assertEqual(report["returncode"], 0,
                          "the window probe did not conclude: %s" % fold(report["text"]))
         standing = report["physics"].get(2) or {}
-        self.assertEqual(int((report["steps"].get(2) or {}).get("upload_frame", -1)), STANDING_FRAME,
-                         "the op that stood on frame %d did not upload that frame: %s"
-                         % (STANDING_FRAME, json.dumps(report["steps"].get(2))))
+        self.assertEqual(int((report["steps"].get(2) or {}).get("upload_frame", -1)), 5,
+                         "the op that stood on frame 5 did not upload that frame: %s"
+                         % json.dumps(report["steps"].get(2)))
         problems = []
         for index, op in ((3, PROBE_ORDINARY_OPS[0]), (4, PROBE_ORDINARY_OPS[1])):
             step = report["steps"].get(index) or {}
@@ -398,48 +544,6 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
                                       UPLOAD_CELLS)
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_a_command_that_changed_nothing_leaves_the_replay_phase_alone(self):
-        problems = []
-        for bracket in self.ordinary_brackets:
-            problems += ordinary_replay_problems("the command %r" % bracket["code"], bracket["delta"])
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_naming_it_runs_the_world_to_the_frame_you_stand_on(self):
-        #   世界甩到后面去的那两条命令先按各自的面貌打出来（一条自己跑、一条靠帧缓存答）。
-        print("[T107] the world was pushed away by %s (replay=%r) and answered again by %s (replay=%r)"
-              % (self.far["code"], self.far["replay"], self.back["code"], self.back["replay"]))
-        problems = ordinary_replay_problems("the command %r" % self.lag_ordinary["code"],
-                                           self.lag_ordinary["delta"])
-        #   点名那条路的读数（那四格）与它那个括号的相位计数合在一处判：一个形状，两条读数。
-        named = dict(self.lag_named)
-        named.update(self.lag_named.get("cells") or {})
-        problems += named_run_problems("naming it", self.lag_ordinary, named, "upload_frame")
-        self.assertEqual(problems, [], "\n".join(problems))
-        self.assertEqual(self.lag_ordinary["frame"], STANDING_FRAME,
-                         "the command that changed nothing moved the frame the session stands on"
-                         " (%r instead of %r): %s"
-                         % (self.lag_ordinary["frame"], STANDING_FRAME,
-                            json.dumps(self.lag_ordinary["answer"].get("state"))))
-
-    def test_the_named_reading_is_bit_for_bit_the_same_across_a_command_that_changed_nothing(self):
-        print("[T107] the named reading before the command: %s" % json.dumps(self.named_before))
-        print("[T107] the named reading after the command:  %s" % json.dumps(self.named_after))
-        problems = kept_problems("the named reading", self.named_before, self.named_after,
-                                 APPEARANCE_CELLS)
-        self.assertEqual(problems, [], "\n".join(problems))
-        self.assertEqual(int(self.named_after.get("upload_frame")), STANDING_FRAME,
-                         "the named read answered another frame than the one the session stands on:"
-                         " %s" % json.dumps(self.named_after))
-        self.assertTrue(HEX64.match(str(self.named_after.get("upload_fingerprint"))),
-                        "the named read answered no upload fingerprint: %s"
-                        % json.dumps(self.named_after))
-        self.assertGreater(int(self.named_after.get("upload_vertices") or 0), 0,
-                           "the named read answered a batch with no vertex in it: %s"
-                           % json.dumps(self.named_after))
-        self.assertGreater(int(self.named_after.get("upload_indices") or 0), 0,
-                           "the named read answered a batch with no index in it: %s"
-                           % json.dumps(self.named_after))
-
     def test_the_delivery_path_still_bakes_the_whole_range_with_its_own_world(self):
         problems = bake_problems("the command line bake", self.bake)
         self.assertEqual(problems, [], "\n".join(problems))
@@ -447,40 +551,38 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
             self.assertTrue(product.get("bytes") or 0,
                             "the bake wrote an empty product: %s" % json.dumps(product))
 
-    def test_every_command_moving_the_frame_turns_that_criterion_red(self):
-        #   反证臂：同一条判据函数喂给"每条命令都改帧"的那一份读数必须红，并点名是哪几格。
-        report = self.probe
-        standing = report["physics"].get(2) or {}
-        control = kept_problems("the window op %r" % PROBE_ORDINARY_OPS[0], standing,
-                                (report["physics"].get(3) or {}), WORLD_CELLS)
+    def test_moving_the_cursor_and_watching_the_world_move_turns_that_criterion_red(self):
+        #   反证臂：同一条判据函数喂给"挪游标也跑世界"的那一份读数必须红，并点名是哪几格。
+        cursor, _named = self.walk[1]
+        control = cursor_problems("moving the cursor to frame %d" % FAR_FRAME, cursor["before"], cursor)
         self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        moved = dict(standing)
-        moved["frame"] = 0
-        problems = kept_problems("the window op %r" % PROBE_ORDINARY_OPS[0], standing, moved,
-                                 WORLD_CELLS)
-        self.assertTrue(problems, "a reading that moved the frame is still judged as fine => this"
-                                  " criterion spins on nothing")
-        self.assertIn("frame", "\n".join(problems),
-                      "when it goes red it has to name the cell it judged: %s" % problems)
-
-    def test_every_command_replaying_turns_the_named_arm_red(self):
-        #   反证臂：那个形状的判据喂给"普通命令也在重放 / 点名那条路一次都不跑"的那一份读数必须红。
-        good = {"frame": STANDING_FRAME, "replay": 0, "upload_frame": STANDING_FRAME,
-                "replay_calls": 2}
-        control = ["%s" % item for item in named_run_problems(
-            "naming it", {"frame": STANDING_FRAME, "replay": 0},
-            {"frame": STANDING_FRAME, "replay": 2, "upload_frame": STANDING_FRAME}, "upload_frame")]
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        problems = named_run_problems(
-            "naming it", {"frame": STANDING_FRAME, "replay": 2},
-            {"frame": STANDING_FRAME, "replay": 0, "upload_frame": STANDING_FRAME}, "upload_frame")
-        self.assertTrue(problems, "an ordinary command that replayed and a named read that did not"
-                                  " are still judged as fine => that criterion spins on nothing")
+        moved = dict(cursor)
+        moved["delta"] = {REPLAY_PHASE: {CALLS_KEY: 2}}
+        moved[WORLD_CELL] = FAR_FRAME
+        problems = cursor_problems("moving the cursor to frame %d" % FAR_FRAME, cursor["before"], moved)
+        self.assertTrue(problems, "a cursor move that ran the world and answered the world's frame is"
+                                  " still judged as fine => this criterion spins on nothing")
+        self.assertIn(WORLD_CELL, "\n".join(problems))
         self.assertIn("replay", "\n".join(problems))
-        #   这一臂的读数取自同一跑：普通命令那个括号里真的报了个 0（控制臂）。
-        measured = replay_of(self.lag_ordinary["delta"])
-        self.assertEqual(measured, 0, "the ordinary bracket in this run reported %r" % (measured,))
-        self.assertTrue(good.get("replay_calls") is not None)
+        #   同一个目标帧那两笔账的那条闸也要能红。
+        problems = segment_problems("the second visit", 1000.0, 1000.0, SEGMENT_RATIO)
+        self.assertTrue(problems, "a catch-up that costs as much as the whole range is still judged as"
+                                  " fine => that criterion spins on nothing")
+
+    def test_a_cursor_move_that_answers_the_worlds_frame_turns_the_named_criterion_red(self):
+        #   反证臂（那条形状）：喂给"点名没跑世界 / 答的不是你站的那一帧"的那一份读数必须红。
+        _cursor, named = self.walk[1]
+        merged = dict(named)
+        merged.update(named.get("cells") or {})
+        control = named_run_problems("naming the appearance at frame %d" % FAR_FRAME, merged)
+        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
+        stale = dict(merged)
+        stale["replay"] = 0
+        stale[WORLD_CELL] = CURSOR_WALK[1] - 1
+        problems = named_run_problems("naming the appearance at frame %d" % FAR_FRAME, stale)
+        self.assertTrue(problems, "a named read that ran nothing and answered another world frame is"
+                                  " still judged as fine => that criterion spins on nothing")
+        self.assertIn("replay", "\n".join(problems))
 
 
 if __name__ == "__main__":

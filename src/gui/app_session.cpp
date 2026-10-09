@@ -728,6 +728,9 @@ AppState AppSession::state() const {
     state.end_frame = static_cast<int>(session_->timeline_end());   // **活**末帧（现读）
     state.load_end_frame = meta.end_frame;                         // 装载记录（诊断）
     state.frame = session_->display_frame();
+    // 世界那一格**分开报**：游标动了不代表世界动了（挪游标那条命令不建世界、不重放），所以
+    // "这一帧算过没有"这个问题的答案在这里，而不是在 frame 那一格里。
+    state.world_frame = session_->world_frame();
     state.undo_depth = session_->undo_depth();
     state.undo_cursor = session_->undo_cursor();
     state.bones = scene.models.empty() ? 0 : scene.models[0].skeleton.bones.size();
@@ -1935,8 +1938,10 @@ AppOutcome AppSession::set_frame(int frame, const std::string &action) {
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    const TimelineFrameSample &sample = session_->go_to(static_cast<FrameIndex>(frame));
-    if (!session_->last_error().empty()) {
+    //   挪游标**不动世界**：谁要这一帧的读数谁点名（要画的窗口点名装配、属身面板点名姿态、导出
+    //   那条路自己点名）。所以这一条命令的账里"求值重放"那一相一次都不增长 —— 规格里"端口那条路
+    //   默认什么都不算"说的就是它。越界判据照旧具名拒绝（跳过求值不跳过检查）。
+    if (!session_->move_cursor(static_cast<FrameIndex>(frame))) {
         outcome.status = "refused";
         outcome.message = "set_frame(" + std::to_string(frame) + ") was refused:" + session_->last_error();
         last_error_ = outcome.message;
@@ -1944,8 +1949,13 @@ AppOutcome AppSession::set_frame(int frame, const std::string &action) {
     }
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "set_frame(" + std::to_string(frame) + "): the session stands at frame " +
-                      std::to_string(session_->display_frame()) + " (cache=" + sample.cache + ")";
+    const int world = session_->world_frame();
+    outcome.message = "set_frame(" + std::to_string(frame) + "): the cursor stands at frame " +
+                      std::to_string(session_->display_frame()) + " and the world stands at frame " +
+                      std::to_string(world) +
+                      (world == session_->display_frame()
+                           ? " (this frame's readings are the ones the world produced)"
+                           : " (this frame has NOT been run yet: the world runs when a read that needs it is named)");
     return finish(std::move(outcome));
 }
 

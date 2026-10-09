@@ -267,6 +267,7 @@ std::string session_state_json(const AppSession& session, bool has_window, const
     field("motion_path", state.motion_path);
     field("model_name", state.model_name);
     num("frame", state.frame);
+    num("world_frame", state.world_frame);
     num("start_frame", state.start_frame);
     num("end_frame", state.end_frame);
     num("undo_depth", static_cast<long long>(state.undo_depth));

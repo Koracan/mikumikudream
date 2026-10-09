@@ -54,7 +54,8 @@ struct AppState {
     std::string model_path;            // 原样回显（相对路径就是相对路径）
     std::string motion_path;
     std::string model_name;            // PMX 里的模型名
-    int frame = -1;                    // 会话现在停在哪一帧（-1 = 还没求值过 / 没有会话）
+    int frame = -1;                    // 游标现在停在哪一帧（-1 = 还没求值过 / 没有会话）
+    int world_frame = -1;              // 世界真的停在哪一帧（-1 = 世界还没建起来 / 编辑之后作废）。与游标分开报：游标可以在别的帧上，而"这一帧算过没有"不许被答成"世界就在这里"。
     int start_frame = 0;
     int end_frame = 0;                 // **活**末帧（Scene::timeline.end；编辑之后它会变）
     int load_end_frame = 0;            // 装载那一刻的末帧；编辑之后会与活末帧不同

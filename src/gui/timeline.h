@@ -307,9 +307,14 @@ public:
     bool ensure_evaluation_at(FrameIndex frame, std::string *problem);
 
     const TimelineFrameSample &go_to(FrameIndex frame);
+    //   只挪游标：把会话立在某一帧上，**不建世界、不重放、不算这一帧**。这一帧的读数谁要谁点名
+    //   （装配那条路 / 要画的窗口 / 属性面板那一步各走自己的路）。越界判据与 go_to 用**同一处**。
+    bool move_cursor(FrameIndex frame);
     const TimelineFrameSample &advance();
     TimelineFrameState frame_state(FrameIndex frame) const;
     int display_frame() const { return display_frame_; }
+    //   世界真的停在哪一帧（-1 = 世界还没建起来）。它与游标是**两件事**：游标可以站在一帧上，而
+    //   世界还在别的帧（或还没建）—— 合成一个格子就把"还没算"答成了"就在这里"。
     int world_frame() const { return world_frame_; }
     // 「世界要不要从头再来」—— 整个会话里**只有这一处**回答它，答案在 open() 里由 world_start_point_for
     // 判过一次（那一次也是唯一一处比较预览名字的地方）。回溯那一支、编辑之后那一支、帧缓存的取舍
@@ -387,6 +392,8 @@ public:
 
 private:
     std::string shrink_line(FrameIndex last, int removed, int refused, const MotionRange &range);
+    bool frame_in_live_range(FrameIndex frame) const;
+    std::string out_of_range_text(FrameIndex frame) const;
     bool seek_world(FrameIndex target, TimelineFrameSample *sample);
     TimelineFrameFingerprints fingerprint_frame();
     int cache_key(FrameIndex frame) const;            // 缓存**写入**的键（永远是帧号本身）
