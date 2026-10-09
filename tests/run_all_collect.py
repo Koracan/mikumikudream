@@ -474,6 +474,12 @@ WINDOW_COLD_START_BUDGETS = {
         " two selects) so the frame, the world's own sha256s and the bytes to upload can be compared op by op. Two launches is the minimum: the phase"
         " ledger is only readable through the port, and the world's frame and its readings are only printed by the probe. The command line bake that judges"
         " the delivery path is a plain process, not a window"),
+    "test_108_the_cost_stops_growing_with_the_project_size": (1, "the cost of one session command stops growing with the project size: one offscreen"
+        " window runs the whole string of readings -- it opens the real model, then for each of the three motion scales (1x / 2x / 4x, built from"
+        " tools/mmd_harness/scale_motion.py into that module's own temp root) it loads the scale's motion, takes three phase brackets over the same"
+        " read-only script and two over the same edit, reading the on-demand phase block before and after each -- and every criterion reads that one"
+        " window's own numbers. One window is the point: the three scales have to be measured on ONE window (a fresh launch per scale would pay the"
+        " window's own warm-up inside the first bracket of each scale and the paired readings would not be comparable), and one bracket is not one window"),
 }#: 「窗口冷启」= 一次窗口二进制的进程启动。数它的钩子按**可执行文件名**认（不依赖 PATH /
 #: 环境变量），所以这条判据在任何机器上数的是同一件事。
 WINDOW_BINARY_NAME = "mmdm_gui.exe"

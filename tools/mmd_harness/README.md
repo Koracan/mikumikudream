@@ -17,6 +17,7 @@
 | `vmd.py` | VMD 骨键字节（含插值块第 63 字节） |
 | `oracle.py` | oracle.jsonl 读侧：逐帧骨世界矩阵 + 轨迹 / 帧区间两个查询 |
 | `fixtures.py` | 合成夹具：1 根骨 + 1 颗动态刚体的最小 PMX + 打了键的 VMD |
+| `scale_motion.py` | 动作侧的倍数样本：同一帧域上任意轨道 × 任意帧数，1× / 2× / 4× 成一家（每个键的值都不同，编辑不会短路） |
 | `runner.py` | 一个 case 从头跑到尾 -> run.json |
 | `__main__.py` | 命令行入口 |
 
