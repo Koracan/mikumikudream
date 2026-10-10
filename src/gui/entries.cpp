@@ -164,9 +164,10 @@ const std::vector<Entry>& table()
         //   手柄的三个形态 = 三个入口。op 脚本是**可重复**的一条参数（一条命令行按顺序跑一串）。
         //   会话来源的前两层（几何 / 动作 / 起始帧 + 末帧 / profile / 子步 / 约束图）与画面宽高都指
         //   param_groups 那份共享声明，于是这三个入口渲染出来的那几行与时间轴那一族**逐字相同**。
-        //   第三层（工程装载 / 帧缓存 / 相机宽高比）这一族**没有实现**，理由写在 tests/test_89 的
-        //   NOT_A_TIER 里 —— 其中相机宽高比这一条的理由是：这一族的宽高比就是
-        //   --viewport-size 那一对像素。
+        //   第三层里这一族实现了**世界从哪开始**（--preview：三个入口各自开一个会话，那一档真的
+        //   流到世界里），所以那**一项**整行读那份共享声明 —— 半层不算一层，理由写在 tests/test_89
+        //   的 NOT_JOINED_YET 里。同一层的工程装载 / 帧缓存 / 相机宽高比这一族没有实现（相机宽高比
+        //   那一条的理由：这一族的宽高比就是 --viewport-size 那一对像素），于是它仍然在 NOT_A_TIER 里。
         {"gizmo_dump", EntryVisibility::Internal,
          "run the gizmo operators over one session with no window and write every result as JSON",
          entry_params({
@@ -176,6 +177,7 @@ const std::vector<Entry>& table()
               "repeat this parameter, run in the order written; " + gizmo_op_syntax_text(), true},
              {"frame", false, true, "the frame this run evaluates (default: the start frame)"},
              {"radius", false, true, gizmo_radius_help()},
+             member_param("session_load_params", "preview"),
          }, session_source_params(), session_range_params(), viewport_params())},
         {"gizmo_probe", EntryVisibility::Internal,
          "feed the same operators to the real viewport widget and to a headless twin, then compare "
@@ -186,6 +188,13 @@ const std::vector<Entry>& table()
               + gizmo_op_syntax_text(), true},
              {"frame", false, true, "the frame this run evaluates (default: the start frame)"},
              {"radius", false, true, gizmo_radius_help()},
+             //   世界从哪开始（--preview）：这一族**真的**实现了它 —— 三个入口各自开一个会话
+             //   （open_own_gizmo_session），那一档由 gui/timeline.h 的 world_start_point_for() 判一次、
+             //   填进 TimelineRequest::preview，于是 --preview real-time 下世界的起点是 current-state。
+             //   整行读那份共享声明（名字 / 必填 / 帮助句一个字都不在这里重写），所以这一行与时间轴那一族
+             //   **逐字相同**。同一层另外三项（工程装载 / 帧缓存 / 相机宽高比）这一族没有实现 ⇒ 接不了整层，
+             //   理由写在 tests/test_89 的 NOT_JOINED_YET（半份那一张）与 NOT_A_TIER（整层不接那一张）里。
+             member_param("session_load_params", "preview"),
          }, session_source_params(), session_range_params(), viewport_params())},
         {"gizmo_window", EntryVisibility::Visible,
          "drive the gizmo in a real window, re-uploading the scene after every edit so the picture "
@@ -200,6 +209,9 @@ const std::vector<Entry>& table()
               "save the frame buffer after the last operator (to look at, not to judge)"},
              {"shot-before", false, true,
               "save the frame buffer before the first operator (to look at)"},
+             //   世界从哪开始（--preview）：与上面那条同一个理由（这一族真的实现了它，整行读那份
+             //   共享声明 ⇒ 这一行与时间轴那一族逐字相同）；真窗口那一条同样是"自己开一个会话"。
+             member_param("session_load_params", "preview"),
          }, session_source_params(), session_range_params(), viewport_params())},
         {"rhi_probe", EntryVisibility::Internal,
          "create the render backend with no window attached and run the same backend verdict the "

@@ -59,6 +59,8 @@ EXPECTED_MEMBERS = {
 #   **接了某一层**的入口：那一层的成员整个拼进它的参数表，于是渲染出来的那几行与别的入口逐字
 #   相同。视口与手柄两族也在里面 —— 它们接的是自己真的实现了的那几层，而不是整份（接了不实现的
 #   那几项就等于在帮助里声明一个入口不接受的参数，那正是票 09 刚拆掉的病）。
+#   半层（只接某一层里的一项）不算接了这一层：它与「一层都不接」是两种缺口，分住下面那两张表
+#   —— 票 03 之后手柄那三族就落在这一档上（第 3 层里它们实现了 --preview，另外三项没有实现）。
 JOINED = {
     "session_source_params": ("python", "timeline_dump", "timeline_window", "timeline_probe",
                               "viewport_dump", "viewport_render",
@@ -75,6 +77,14 @@ NOT_JOINED_YET = {
                     "那句话没有豁免），但这一层还有 substeps / end / ik-graph 三项它没有实现 ⇒ 接不了整层。"
                     "豁免的是「整层」，不是那句话：接进来就得声明三个它不接受的参数。第 1 层与第 3 层它一"
                     "项都不声明（它不建会话），见 NOT_A_TIER。",
+    #   票 03：手柄那一族收下了「世界从哪开始」那一档。它**真的**实现了它（三个入口各自开一个会话，
+    #   open_own_gizmo_session），所以那一项整行读那份共享声明 —— 而同一层的另外三项它没有实现。
+    "gizmo_dump": "它实现了第 3 层里的 --preview（整行读那份共享声明，所以那一行与时间轴那一族"
+                  "**逐字相同**）：这一族的三个入口各自开一个会话，世界从哪开始真的流到世界里去了。"
+                  "同一层还有 project-load / no-frame-cache / camera-aspect 三项它没有实现（它的宽高比就是"
+                  "--viewport-size 那一对像素）⇒ 接不了整层。豁免的是「整层」，不是那一行。",
+    "gizmo_probe": "同上（同一族的无头控件 / 孪生对账那一条：它也开自己的会话，也收 --preview）。",
+    "gizmo_window": "同上（同一族的真窗口那一条：它也开自己的会话，也收 --preview）。",
 }
 
 #   **一层都不接**的族 × 层：逐条写清它为什么不接。票 07 报的两个阻塞项就落在这张表上
@@ -86,18 +96,13 @@ NOT_A_TIER = {
     ("viewport_render", "session_range_params"):
         "同上（真窗口渲染那一条也是只看一帧）。",
     ("viewport_dump", "session_load_params"):
-        "这一族没有工程装载、没有帧缓存、也没有会话的物理世界（世界从哪开始对它无处可用）；它的画面宽高比"
-        "就是 --viewport-size 那一对像素，所以另立一个 camera-aspect 就是「一个名字两个意思」。",
+        "这一族**只装配一帧**：它连会话都不开（没有 TimelineSession、也没有要建的世界），所以「世界从哪"
+        "开始」在它那里无处可用 —— 声明它就是声明一个自己用不到的参数（本仓明令禁止）。同一层的工程装载"
+        "与帧缓存也没有实现；它的画面宽高比就是 --viewport-size 那一对像素，所以另立一个 camera-aspect"
+        "就是「一个名字两个意思」。手柄那三族与它不同：它们各自开一个会话，所以它们**收下**了 --preview"
+        "（见 NOT_JOINED_YET）。",
     ("viewport_render", "session_load_params"):
-        "同上（真窗口渲染那一条的宽高比也来自那一对像素）。",
-    ("gizmo_dump", "session_load_params"):
-        "票 07 报的两个阻塞项都在这一层：这一族的宽高比**就是** --viewport-size 那一对像素（装配与拾取"
-        "读的是同一对数），另立一个 camera-aspect 就是「一个名字两个意思」；工程装载、帧缓存与世界从哪"
-        "开始这一族根本没有实现。",
-    ("gizmo_probe", "session_load_params"):
-        "同上（同一族的无头控件 / 孪生对账那一条）。",
-    ("gizmo_window", "session_load_params"):
-        "同上（同一族的真窗口那一条）。",
+        "同上（真窗口渲染那一条也只是装配一帧：它不建会话、不建世界；宽高比也来自那一对像素）。",
     ("window_probe", "session_source_params"):
         "它不建会话：模型 / 动作 / 起始帧三项对它无处可用。",
     ("window_probe", "session_load_params"):
@@ -487,7 +492,16 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
         #   反证：只接了某一层里**一项**的那一族（窗口探针的 --profile）把那句话改一个词 ——
         #   也就是「自己抄了一份」的最小形状 —— 上面那条必须点名窗口探针、--profile、
         #   第几个字符起漂。
-        victim_entry = sorted(NOT_JOINED_YET)[0]
+        #   票 03 之后这张名单不止一条（手柄那三族也进来了，它们各自声明四项），所以这里**不取排第一
+        #   的那一个**：本条反证的落脚点是"只接了一项"的那一族，按那个性质挑（判据自己的期望值）。
+        singles = [name for name in sorted(NOT_JOINED_YET)
+                   if len(set(self.by_name[name]) & self.every_member()) == 1]
+        self.assertTrue(singles,
+                        "not one family on the 'not joined yet' list declares exactly one group member: this"
+                        " counter-evidence has nowhere to land (the families there: %s)"
+                        % sorted((name, sorted(set(self.by_name[name]) & self.every_member()))
+                                 for name in NOT_JOINED_YET if name in self.by_name))
+        victim_entry = singles[0]
         self.assertIn(victim_entry, self.by_name, "the counter-evidence has to land on a family that really takes exactly one item")
         members = sorted(set(self.by_name[victim_entry]) & set(self.every_member()))
         self.assertEqual(len(members), 1,

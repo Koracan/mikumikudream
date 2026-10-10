@@ -116,6 +116,9 @@ GizmoSessionRequest gizmo_request_for(const TimelineSession &session, const std:
     request.end_frame = -1;   // 用动作的最后一帧
     request.frame = session.display_frame() >= 0 ? session.display_frame() : session.meta().start_frame;
     request.profile = session.meta().profile;
+    //   这一份请求描述的就是**手上这个会话**（下面 adopt 借的也是它），所以"世界从哪开始"这一档原样
+    //   取自它自己那一格：留一个结构里的缺省在这里，就是这一档第二处答案。
+    request.preview = session.meta().preview;
     request.substeps = session.meta().substeps;
     request.width = viewport_width;
     request.height = viewport_height;
