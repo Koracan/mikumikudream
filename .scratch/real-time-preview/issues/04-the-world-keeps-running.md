@@ -114,3 +114,44 @@
 - `tests/test_62…` / `tests/test_66…` 的真窗口那几条本来就跑在 `--profile none` 下（无世界），零改动；
   它们另一处红的是**票 02 漏更的名单数**：动作表 16 变 18（多出两条预览格子的动作），
   `test_61` / `test_62` / `test_66` 三处计数一处都没跟上 —— 本票顺手改齐（这不是本票买的东西）。
+
+## §10 独立复核（tech lead，合并进 main 之后）
+
+* **源码复核**：一个节拍器（`TimelinePanel::tick`）两个互斥分支 —— 播放中推帧、**没播放才轮到常驻那一拍**；
+  装 / 卸常驻那一拍只有 `MainWindow::sync_resident_beat()` 一处（`isVisible() && !isMinimized()` 与
+  "这一格是实时预览 + 世界站在游标那一帧上"两半合成一个答案，`showEvent` / `hideEvent` / `changeEvent` 都走它）；
+  常驻那一拍 = `PhysicsStepper::continue_substeps`（同一帧、不重置、不经过导出策略那三条判定）+
+  `SkeletonEvaluator::republish_after_physics`，不推播放头、不动世界帧号；它有自己的相位名
+  `real_time_world_advance`（相位声明表与"六个 / 七个"的散文一起改对）。模式判断一个字都没进公共结构。
+* **我自己写的探针**（不看车道的判据；真显示控制端口窗口，脚本留在
+  `C:/Users/korac/.playground/real-time-preview-scratch/verify-04/probe_t04.py` 与 `probe_hidden.py`）：
+  * 静置 0.8 s 没人操作：handovers 9 -> 31、`viewport.fingerprint` 在变、**`viewport.frame` 0 -> 0**、
+    `real_time_world_advance` 8 -> 29、**`evaluation_replay` 3 -> 3（冻住）**；
+  * `set_preview('export')` 之后静置 0.8 s：移交与常驻那一相一动不动；切回 real-time 接着走；
+  * `$MMDM_WINDOW_HIDDEN_MS=6000` 那台：藏起来那一段常驻 calls 0 -> 0（移交也不动），窗口回来之后 80 拍，
+    而"把藏起来那段补回来"会给约 182 拍 —— 停得住、回来接着走、**不追补**。
+* **我自己跑过的判据**（车道工作树里）：`test_114` 25 OK、`test_107` 10 OK、`test_102` 6 OK、`test_59` 46 OK。
+* **退回并收口的两条**：
+  1. 常驻每一拍在 `evaluation_replay` 上多记一笔（我的探针量到静置 0.8 s：resident 6 -> 26 而 replay 9 -> 29，
+     那段时间一次重放都没有）。收口 `cff1a9b`：帧指纹那一笔算在哪一相上**由调用方说**（`fingerprint_frame()`
+     不再自带计时器），常驻那一拍在 `real_time_world_advance` 里算一次并存下来、点名（`go_to`）复用它
+     —— 每拍只哈希一遍，而那一笔工时落在"这一拍走了多少"上；导出那条路的记账一个字没变。重跑同一探针 ⇒
+     replay 3 -> 3。
+  2. **整档抓到**：`test_59` 那条"显示会话只有一处"的结构判据数到 `shell.cpp` 里 4 处（期望 3）——
+     第 4 处正是本票新加的 `resident_world_beat`。收口 `33e25f6` 把钉子改成**点名的 1 + 3**（定义恰好一处、
+     三个调用点各自的宿主函数各一处、别处多一处要点名落在哪个函数体里），并补了两条反证；既有两条反证与
+     "那一串判据只许住在 shell.cpp"那半一个字没动。我独立跑 `test_59` = 46 OK。
+* **合并后 main 的快档**：**2275 passed / 0 failed / 0 skipped**（`20261010T132732Z-fast-j8.txt`）；
+  与基线（`20261010T112303Z-fast-j8.txt`，2236）逐模块比过：138 个模块一个不少，
+  只有 `test_113` 0 -> 12、`test_114` 0 -> 25、`test_59` 44 -> 46，**没有模块掉用例**。
+  合并提交：`f69c364`（本票主体）+ `50069f9`（test_59 那条钉子）。
+* **记下来的边（不挡合并）**：
+  * test_61 / test_62 / test_66 的"动作表 16 -> 18"是票 02 漏更的名单数 —— 我在基线上独立复现过 `test_61` 红
+    （`actions=18 != 16`），本票顺手改齐，不是本票买的东西。
+  * `test_110` / `test_64` 的重新锚定是按票 07 的形状做的（显式声明导出预览 / `--profile none`），票 07 可以统一。
+  * `tests/test_15_packaged_acceptance_extended.py`（全量档、要打包）里那条同形判据**还没重新锚定**：
+    本票没改也没验证（票 07 的接缝，票面已经写明）。
+  * 自检档两条红是**基线起**就红的（占位模块被逐条抵账：`test_run_all_tiers`；mmdm.exe 构建图有 `src/gui`
+    而 `SOURCE_DIR_OWNERS` 没有 gui：`test_run_all_stale_guard`）。前一条会随着 114..119 各自落地而消失。
+  * `test_92` 的 `TheKillCancelsTheCancellableLongWorkTest` 有既有的时序竞态（kill 落在烤完之后）：
+    单跑绿、整档可能撞上 —— 与本票无关，撞上时重跑（本族合并后的整档这一次没撞上）。
