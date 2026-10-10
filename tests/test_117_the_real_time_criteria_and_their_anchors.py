@@ -23,16 +23,16 @@
 2. **世界帧号与游标的关系**：实时下世界就在游标那一帧上继续走（两格相等、都不动）；导出下两格
    **可以不同**，而且如实报出（只挪游标的那条命令不碰世界 —— 这是"世界帧号那一格"在导出预览里的定义）。
 3. **产物与模式无关**：**行为**上同一份脚本跑两遍（一遍开场实时、中途切回导出；一遍全程导出），
-   在导出态点名到的 evidence()（编辑数据摘要 / 产物字节 / 产物 sha256）逐位相同；**结构**上产物那条路
+   在导出态点名到的**证据**逐位相同 —— evidence() 的编辑数据摘要 / 产物字节 / 产物 sha256，加上
+   点名要的**外观**（appearance() 的 upload_fingerprint 与 upload_frame）；**结构**上产物那条路
    （bake / 导出 / 那一个编码器）读不到模式这一格（文本判据 + 反证，见
    TheProductPathCannotReadTheModeCellTest）。
 
-## 与票 05 的接缝（如实记下，不写成断言）
-
-同一份脚本的两臂在**导出态点名要的外观**（appearance().upload_fingerprint）今天**并不相同**：
-这一棵树上"切回导出"只改那一格，不重建世界（"切到导出 = 同步重建 + 从起始帧跑到你站的那一帧"是
-票 05 买的）。本模块把这两格如实打出来（那两行 [T117]），**不**把它写成断言 —— 写成断言会在票 05
-落地那一刻反过来红。票 05 落地之后，这两格应当并进上面第 3 条的证据清单里。
+   这一条的两个半边分工写在明处：**产物那三格**在模式上不可达（产物是这份编辑数据的函数，结构那一半
+   钉着那条路读不到模式这一格）；**外观那两格**靠票 05 的"切到导出 = 同步重建 + 从起始帧连续跑到你站的
+   那一帧"（切完那一刻，这一份世界就是"从一开始就在导出"的那一份）。票 05 合进 main 之前，这两格在
+   两臂上并不相同（本票面 §与票 05 的接缝 记过那一跑）；合并之后它们必须逐位相同 —— 这条断言就是
+   那份接缝收口的地方。
 
 ## 三条重建判定（票面第 6 条）
 
@@ -95,6 +95,8 @@ IDLE_S = 0.9
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 #: 点名要的证据那三格（evidence() 的答案里就是这三个名字）。
 EVIDENCE_CELLS = ("edit_digest", "product_bytes", "product_sha256")
+#: 导出态那两臂必须逐位相同的**全部**格：证据三格 + 点名要的外观两格（指纹与它点名的帧号）。
+EXPORT_STATE_CELLS = EVIDENCE_CELLS + ("appearance_in_the_export_state", "appearance_frame_in_the_export_state")
 
 #: 脚本那一臂印出来的那些行（判据读的就是产品自己交出来的那几格）。
 ARM_MARK = "T117-ARM "
@@ -397,7 +399,13 @@ def product_identity_problems(label, arm_a, arm_b):
             problems.append("%s: %s reports no product sha256 (%r)" % (label, name, arm.get("product_sha256")))
         if int(arm.get("product_bytes") or 0) <= 0:
             problems.append("%s: %s reports %r bytes of product" % (label, name, arm.get("product_bytes")))
-    for cell_name in EVIDENCE_CELLS:
+        if not HEX64.match(str(arm.get("appearance_in_the_export_state") or "")):
+            problems.append("%s: %s reports no appearance fingerprint in the export state (%r)"
+                            % (label, name, arm.get("appearance_in_the_export_state")))
+        if arm.get("appearance_frame_in_the_export_state") != STAND_FRAME:
+            problems.append("%s: %s names the appearance for frame %r while the session stands on frame %s"
+                            % (label, name, arm.get("appearance_frame_in_the_export_state"), STAND_FRAME))
+    for cell_name in EXPORT_STATE_CELLS:
         left = arm_a.get(cell_name)
         right = arm_b.get(cell_name)
         if left != right:
@@ -661,6 +669,7 @@ def run_arm(preview, tag):
                 "appearance_in_own_copy": own.get("appearance"),
                 "preview_after": switch.get("preview_after") or exported.get("preview"),
                 "appearance_in_the_export_state": exported.get("appearance"),
+                "appearance_frame_in_the_export_state": exported.get("frame"),
                 "edit_digest": exported.get("edit_digest"),
                 "product_bytes": exported.get("product_bytes"),
                 "product_sha256": exported.get("product_sha256")})
@@ -683,10 +692,11 @@ class TheProductDoesNotDependOnTheCopyTest(unittest.TestCase):
         print("[T117] arm opened in %r: the appearance in its own copy %s, the evidence %s"
               % (cls.all_export.get("preview_before"),
                  str(cls.all_export.get("appearance_in_own_copy"))[:16], evidence_text(cls.all_export)))
-        print("[T117] in the export state the two arms hand over %s and %s (the second one is what ticket 05"
-              " owns: switching to export does not rebuild the world on this tree yet)"
+        print("[T117] in the export state the two arms hand over %s and %s; the evidence and the appearance the"
+              " criterion compares cell by cell are %s"
               % (str(cls.opened_real_time.get("appearance_in_the_export_state"))[:16],
-                 str(cls.all_export.get("appearance_in_the_export_state"))[:16]))
+                 str(cls.all_export.get("appearance_in_the_export_state"))[:16],
+                 json.dumps({name: cls.opened_real_time.get(name) for name in EXPORT_STATE_CELLS}, sort_keys=True)))
 
     def test_the_named_evidence_is_bit_for_bit_the_same_in_the_export_state(self):
         problems = product_identity_problems("the two entry arms", self.opened_real_time, self.all_export)
@@ -713,6 +723,15 @@ class TheProductDoesNotDependOnTheCopyTest(unittest.TestCase):
         problems = product_identity_problems("the two entry arms", self.opened_real_time, missing)
         self.assertTrue(problems, "an arm that reports no evidence at all is still judged as fine")
         self.assertIn("edit_digest", "\n".join(problems))
+        #   再一份：切到导出之后交出来的**外观**不同（那正是票 05 那条接缝没合上时的读数）。
+        stale = dict(self.all_export)
+        stale["appearance_in_the_export_state"] = self.opened_real_time.get("appearance_in_own_copy")
+        problems = product_identity_problems("the two entry arms", self.opened_real_time, stale)
+        self.assertTrue(problems, "two arms that hand over different bytes in the export state are still judged"
+                                  " as fine")
+        joined = "\n".join(problems)
+        self.assertIn("appearance_in_the_export_state", joined)
+        self.assertIn(str(self.opened_real_time.get("appearance_in_own_copy"))[:12], joined)
         #   还有一份：两臂其实不是两份（同一个起点），那这条比较就不是在比"两种模式"。
         same = dict(self.all_export)
         same["preview_before"] = REAL_TIME
