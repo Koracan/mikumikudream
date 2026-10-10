@@ -138,9 +138,13 @@ def run_probe(*ops, **kwargs):
     platform = kwargs.pop("platform", "offscreen")
     extra = kwargs.pop("env", None) or {}
     shot = kwargs.pop("shot", None)
+    #   这一档是**判据显式声明**的（没给就是窗口缺省那一档）：见 NO_WORLD 那一段。
+    profile = kwargs.pop("profile", None)
     if kwargs:
         raise TypeError("run_probe got surplus keyword arguments: %r" % (kwargs,))
     argv = ["window_probe"]
+    if profile is not None:
+        argv += ["--profile", profile]
     for op in ops:
         argv += ["--op", op]
     if shot is not None:
@@ -252,10 +256,22 @@ def _rm(path):
         pass
 
 
-def viewport_size_of(platform):
+#: 真窗口上那几条判据**显式声明**这一档：它们判的是拾取、视口像素与快门报告，与"世界自己在走"无关。
+#: 窗口缺省在这场会话里是稳定档（真的推进物理），而**实时预览**下世界每按一次节拍就把自己交给窗口一次 ——
+#: 探针每一条 op 之后都要比"窗口手里那一批字节"和"这一条 op 的结论那一批"（还比视口那一行里的 scene 读数），
+#: 那两种比法都要求这段时间里**没人**再交一次。所以这一族跑在"没有世界"的那一档下：没有世界就没有常驻推进，
+#: 而这一族要判的东西（拾取命中、像素一个来源、快门报告与盘上那份一致）一条都不靠物理世界。
+NO_WORLD = "none"
+
+
+def viewport_size_of(platform, profile=None):
     """视口尺寸从**一次带会话的探针**里读（不是另一次冒烟）：面板宽度会跟着界面文案走，
-    而拾取判据是在**有会话**那一档布局里跑的 —— 量另一个状态就等于在判「两次启动布局一样」。"""
-    proc = run_probe(*(FIXTURE + ["frame:5"]), platform=platform, timeout=900)
+    而拾取判据是在**有会话**那一档布局里跑的 —— 量另一个状态就等于在判「两次启动布局一样」。
+
+    profile 要给的话，那一次探针也跑在同一档下（见 NO_WORLD）：尺寸本身跟档位无关，但两次启动要是
+    跑在不同的档上，量出来的面板宽度就可能不是拾取那一次的宽度。
+    """
+    proc = run_probe(*(FIXTURE + ["frame:5"]), platform=platform, profile=profile, timeout=900)
     if proc.returncode != 0:
         raise AssertionError("the probe that measures the viewport went red:\n%s" % text_of(proc))
     boxes = re.findall(r"viewport=(\d+)x(\d+)", proc.stdout)
@@ -265,13 +281,15 @@ def viewport_size_of(platform):
     return (int(width), int(height))
 
 
-def pick_pixel(platform):
-    width, height = viewport_size_of(platform)
+def pick_pixel(platform, profile=None):
+    """那根骨在这一档下投影到的像素。profile 不给 = gizmo_dump 自己那一档（缺省：稳定档）。"""
+    width, height = viewport_size_of(platform, profile=profile)
     dump = tmp_path("pick-pixel-%dx%d.json" % (width, height))
-    proc = run_gui("gizmo_dump", "--output", dump, "--model", PICK_MODEL,
-                   "--motion", PICK_MOTION,
-                   "--viewport-size", "%dx%d" % (width, height),
-                   "--op", "select:%d" % PICK_BONE, "--op", "hit:translate:0,0")
+    argv = ["gizmo_dump", "--output", dump, "--model", PICK_MODEL, "--motion", PICK_MOTION]
+    if profile is not None:
+        argv += ["--profile", profile]
+    proc = run_gui(*(argv + ["--viewport-size", "%dx%d" % (width, height),
+                             "--op", "select:%d" % PICK_BONE, "--op", "hit:translate:0,0"]))
     if proc.returncode != 0:
         raise AssertionError("gizmo_dump went red (no projected pixel for that bone):\n%s" % text_of(proc))
     with open(dump, encoding="utf-8") as handle:
@@ -445,10 +463,11 @@ class NewProjectResetTest(ProbeCase):
 class RealWindowPickTest(ProbeCase):
     @classmethod
     def setUpClass(cls):
-        cls.pixel, cls.size = pick_pixel("windows")
+        #   像素与那一台窗口跑在**同一档**下（见 NO_WORLD）：不然量出来的那个点不是窗口里的那个点。
+        cls.pixel, cls.size = pick_pixel("windows", profile=NO_WORLD)
         cls.ops = ["open-model:" + PICK_MODEL, "open-motion:" + PICK_MOTION,
                    "pick:%d,%d" % cls.pixel]
-        cls.proc = run_probe(*cls.ops, platform="windows", timeout=900)
+        cls.proc = run_probe(*cls.ops, platform="windows", profile=NO_WORLD, timeout=900)
         cls.blob = text_of(cls.proc)
 
     def test_the_probe_is_green_and_it_is_a_real_window(self):
@@ -481,7 +500,7 @@ class WindowShotTest(ProbeCase):
         cls.out = tmp_path("window-shot-frame5.png")
         _rm(cls.out)
         cls.ops = FIXTURE + ["frame:5"]
-        cls.proc = run_probe(*cls.ops, platform="windows", shot=cls.out, timeout=900)
+        cls.proc = run_probe(*cls.ops, platform="windows", profile=NO_WORLD, shot=cls.out, timeout=900)
         cls.blob = text_of(cls.proc)
 
     def test_the_real_window_shot_is_written_and_the_report_matches_the_file(self):

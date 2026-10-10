@@ -53,6 +53,12 @@ DISPLAY_PLATFORM = "windows"
 WIDGETS_OP = "widgets"
 VIEWPORT_CELL = "viewport"
 HANDOVERS_CELL = "handovers"
+#: 这一组判据**显式声明**要看哪一份预览：真窗口缺省实时预览，而这一组判的是"端口点名那一次移交"
+#: （第一次快门照的是会话此刻那一份、同一状态下两次照相逐字节相同）—— 那条结论的前提是**没人**在这中间把
+#: 会话交给窗口，而实时预览下世界每按一次节拍就交给窗口一次，那条前提就没了。所以在装载的**同一条请求**
+#: 里把这一格声明成导出预览（ADR-0035：真窗口上读那几格的办法就是先切到导出预览再读）。缺省值不参与。
+EXPORT = "export"
+
 #: 会话命令（这一票唯一那条会写文件的命令）与它印答案那一行的标记。
 SCREENSHOT_COMMAND = "screenshot"
 PRESS_MARKER = "SHOT"
@@ -186,11 +192,15 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
         if cls.port.port is None:
             raise AssertionError("the window opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
-        for label, code in (("open_model", "mmdm.session.open_model(%r)" % MODEL),
-                            ("open_motion", "mmdm.session.open_motion(%r)" % MOTION)):
-            answer = cls.run_script(code)
-            if not answer.get("ok"):
-                raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
+        #   装载（模型 + 动作）与"这一格是导出预览"落在**同一条请求**里：一条请求是原子的，节拍器插不进
+        #   中间 ⇒ 从会话出现的第一刻起它就在导出预览下（世界不会自己往下走，窗口一次都不会被交上去）。
+        #   声明必须跟在**最后一次装载**后面：每一次装载都把这一格翻回缺省（"每次会话回默认"），
+        #   而缺省在真窗口上就是实时预览 —— 那正是这一条判据的前提要掐掉的那一支。
+        cls.opening = cls.run_script("mmdm.session.open_model(%r)\nmmdm.session.open_motion(%r)\n"
+                                     "mmdm.session.set_preview(%r)" % (MODEL, MOTION, EXPORT))
+        if not cls.opening.get("ok"):
+            raise AssertionError("opening the fixture in the export preview did not run: %s"
+                                 % fold(json.dumps(cls.opening)))
         #   前提：到这儿为止没有任何一条请求点名要外观 ⇒ 窗口一次都没被交过（下面那条读数判它）。
         cls.before_anything = cls.widgets()
         #   两次挪游标，各按两次快门：第一次与第二次是这一条判据的两半。
@@ -271,8 +281,12 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
 
     def test_the_window_holds_nothing_until_a_request_names_the_appearance(self):
         """前提：任何快门之前窗口一次都没被交过 —— 所以"第一次按"是**真的**第一次。"""
-        print("[T110] the premise: %s, %s cpu(s), a %s window, the pendulum fixture"
-              % (platform.platform(), os.cpu_count(), DISPLAY_PLATFORM))
+        print("[T110] the premise: %s, %s cpu(s), a %s window, the pendulum fixture, the %s preview"
+              % (platform.platform(), os.cpu_count(), DISPLAY_PLATFORM, EXPORT))
+        self.assertEqual(self.presses[0]["first"]["state"].get("preview"), EXPORT,
+                         "this window is not reading the export preview, so the world would keep handing"
+                         " itself over between the two presses: %s"
+                         % json.dumps(self.presses[0]["first"]["state"], sort_keys=True))
         start = self.before_anything
         print("[T110] the on-demand reading before any press: %s" % json.dumps(start, sort_keys=True))
         viewport = start.get(VIEWPORT_CELL) or {}

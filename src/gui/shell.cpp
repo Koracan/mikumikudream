@@ -9,6 +9,7 @@
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QElapsedTimer>
+#include <QtCore/QEvent>
 #include <QtCore/QEventLoop>
 #include <QtCore/QHash>
 #include <QtCore/QTimer>
@@ -393,6 +394,27 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         }
     }
     {
+        //   测试注入（判据的开关，不是产品行为）：$MMDM_WINDOW_HIDDEN_MS=<n> 让窗口**先隐藏 n 毫秒**再
+        //   显示回来 —— 「不可见即停 / 重新可见后接着走（不追补）」这两半因此能在同一台窗口上判到。
+        //   窗口建好时读一次；n <= 0 / 没设 / 读不成整数 ⇒ 什么都不做（与从前逐字相同）。
+        const char* env = std::getenv("MMDM_WINDOW_HIDDEN_MS");
+        if (env != nullptr && *env != '\0') {
+            char* end = nullptr;
+            const long parsed = std::strtol(env, &end, 10);
+            if (end != nullptr && *end == '\0' && parsed > 0) {
+                hidden_for_ms_ = static_cast<int>(parsed > 600000 ? 600000 : parsed);
+                std::fprintf(stderr,
+                             "[WARN] $MMDM_WINDOW_HIDDEN_MS=%d is injected: this window is hidden as soon as it is"
+                             " built and is shown again after that many milliseconds, so that 'the resident loop stops"
+                             " while the window is not visible' and 'it carries on once the window is visible again'"
+                             " can both be read on ONE window. This is a TEST INJECTION (the counter-proof of the"
+                             " visibility rule), not a normal path.\n",
+                             hidden_for_ms_);
+                std::fflush(stderr);
+            }
+        }
+    }
+    {
         const char* env = std::getenv("MMDM_EXPORT_PROGRESS");
         export_progress_mode_ = (env == nullptr || *env == '\0') ? std::string("on") : std::string(env);
         if (export_progress_mode_ != "off") {
@@ -700,6 +722,70 @@ void MainWindow::show_the_session_now(const ViewportScene& next) {
     }
     hand_over_session_scene(next);
     refresh_panels();
+    //   会话被交上来之后"这一拍该不该有常驻那一半"的答案可能变了（装载了模型 / 换了模式 / 世界刚站到
+    //   游标那一帧上）：装 / 卸只有 sync_resident_beat 那一处判。
+    sync_resident_beat();
+}
+
+//   常驻那一拍（实时预览）。形状是「**一次续走 + 一次点名**」：
+//     * 续走在会话里发生（TimelineSession::continue_the_world_one_beat：同一帧上再走一帧的物理量，
+//       不推播放头、不换世界帧号、不重置世界）；
+//     * 点名就是下面这一次装配 —— 窗口**按需**收下这一拍的世界（与别处同一条移交路、同一个计数）。
+//   为什么这一拍不重复做"推帧"那一半：它只在这一个节拍器的**没播放**分支里被叫到（见 TimelinePanel::tick），
+//   而推帧那条路本身已经把那一帧的物理量带上了 —— 同一个 tick 里两件只会发生一件。
+void MainWindow::resident_world_beat() {
+    if (!session_.resident_world_beat()) return;   // 这一拍什么都没走（不在实时预览 / 世界不在游标那一帧上）
+    sync_viewport_size();                          // 装配要的那一对像素（与每一条命令同一条路）
+    if (viewport_ == nullptr) return;
+    const AppSession::AppViewport assembly = session_.assemble_viewport();
+    if (assembly.ok) hand_over_session_scene(assembly.scene);
+}
+
+//   「窗口不可见即停」的判据落在这里：隐藏与最小化**都算不可见**（最小化时 isVisible() 仍为真，
+//   所以两个都要问 —— 只问其中一个就是把"最小化即停"漏掉）。重新可见之后照常接着走：节拍器漏掉的那
+//   一段现实时间不会被补回来（Qt 只把"该滴答了"交一次，每一拍只走一拍 ⇒ 不追补）。
+bool MainWindow::resident_beat_wanted() const {
+    if (!isVisible() || isMinimized()) return false;
+    return session_.resident_loop_wanted();
+}
+
+//   装 / 卸常驻那一拍只有这一处："这一拍该不该轮到它"的答案变了才动节拍器。卸掉 ⇒ 没播放时节拍器
+//   停转 —— 「切到导出预览循环必停」「没有会话 / 没有模型没有循环」都是这一条。
+void MainWindow::sync_resident_beat() {
+    if (timeline_ == nullptr) return;
+    const bool wanted = resident_beat_wanted();
+    if (wanted == resident_beat_installed_) return;
+    resident_beat_installed_ = wanted;
+    if (wanted) {
+        timeline_->set_resident_beat([this]() { this->resident_world_beat(); });
+    } else {
+        timeline_->set_resident_beat(std::function<void()>());
+    }
+}
+
+//   可见性变了（show / hide / 最小化还原）与"这一拍该不该有"的答案变了是同一个问题：两者都走这一处。
+void MainWindow::showEvent(QShowEvent* event) {
+    QMainWindow::showEvent(event);
+    if (hidden_for_ms_ > 0 && !hidden_scheduled_) {
+        hidden_scheduled_ = true;
+        const int span = hidden_for_ms_;
+        //   这次 show 已经落地之后才隐藏（排在事件循环里），再按那一格定时显示回来。
+        QTimer::singleShot(0, this, [this, span]() {
+            hide();
+            QTimer::singleShot(span, this, [this]() { show(); });
+        });
+    }
+    sync_resident_beat();
+}
+
+void MainWindow::hideEvent(QHideEvent* event) {
+    QMainWindow::hideEvent(event);
+    sync_resident_beat();
+}
+
+void MainWindow::changeEvent(QEvent* event) {
+    QMainWindow::changeEvent(event);
+    if (event != nullptr && event->type() == QEvent::WindowStateChange) sync_resident_beat();
 }
 
 void MainWindow::hand_over_session_scene(const ViewportScene& next) {
@@ -801,6 +887,8 @@ void MainWindow::apply_outcome(AppOutcome& outcome) {
     // 导出结束了（成了、被拒了、或者被取消了）⇒ 那一格连同取消控件一起收起来：留着它就是一个死按钮。
     if (progress_cancel_ != nullptr && !session_.export_in_progress()) progress_cancel_->setVisible(false);
     show_help_payload(outcome);
+    //   每一条命令之后都问一次"这一拍该不该有常驻那一半"（装载 / 切模式 / 挪游标 / 编辑都会改答案）。
+    sync_resident_beat();
 }
 
 void MainWindow::show_help_payload(const AppOutcome& outcome) {

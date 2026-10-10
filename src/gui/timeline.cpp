@@ -4,7 +4,7 @@
 #include "core/physics_stepper.h"
 #include "eval/motion_edit.h"
 #include "eval/vmd_draft.h"
-#include "gui/phase_ledger.h"   // 分相累计（谁会出现在读数里由那六个相位名说完）
+#include "gui/phase_ledger.h"   // 分相累计（谁会出现在读数里由那七个相位名说完）
 #include "io/json_writer.h"
 #include "io/nanoem_support.h"   // io::read_binary_file（读源动作的**原始字节**：自检的判据那一半）
 #include "io/pmx_reader.h"
@@ -1341,6 +1341,51 @@ WorldRebuildReason TimelineSession::advance_world_policy(FrameIndex seed_frame) 
     return world_policy_.apply(*owned_stepper_, scene_, seed_frame, wanted_world_inputs_digest());
 }
 
+bool TimelineSession::world_stands_on_the_cursor() const {
+    // 四个条件缺一不可：没有物理世界（profile none）就没有东西可以推；没有模型就没有世界；
+    // 世界不站在游标那一帧上时接着走的是**另一帧**（那是把世界拖到你没在看的地方，不是常驻）；
+    // 而"求值器手里那份还算数"被作废过（一次编辑之后 —— refresh_after_edit 写下的那一格）时也不许推：
+    // 常驻那条口子绝不能与那一格打架。它的修法是**点名要一次读**（那一次读按导出策略把世界在同一帧上
+    // 重新种下来），而不是让常驻把那一帧悄悄继续走一遍。
+    return owned_stepper_ != nullptr && !scene_.models.empty() && world_frame_ >= 0 &&
+           world_frame_ == display_frame_ && !world_results_stale_;
+}
+
+// 实时预览那一侧的常驻推进：一帧的物理量，走完把这一帧的结果重新算出来。它是"**一次续走**"那一半；
+// 「一次点名」那一半由窗口做（这一拍的世界要交给窗口，移交本来就按需、而且有计数可读）。
+//
+// 为什么步长与 N 直接用 meta_ 里那两个数：它们就是装载时交给求值器与步进器的那一份（resolve_physics_inputs
+// 的答案），所以"步长只能是 1/(30*N)"在这一处不是重新算一遍，而是**同一份**；越界的步长仍然由步进器
+// 那条既有的守卫（bad-step-seconds）挡下，这里不许另立一条尺子。
+//
+// 为什么**不**顺手更新 frames_（"这一帧最后一次看到的指纹"）：那要走 fingerprint_frame()，而它记在
+// 求值重放那一相里 —— 常驻那一笔的耗时必须有自己的名字，不许被记成重放（那条结论会被这一笔污染）。
+// 要画的那批字节由**点名**那一步（窗口的装配）现算并自己记账，两条路各自成立。
+bool TimelineSession::continue_the_world_one_beat() {
+    if (!world_stands_on_the_cursor()) return false;
+    const FrameIndex frame = static_cast<FrameIndex>(world_frame_);
+    bool advanced = false;
+    {
+        PhaseTimer timer(Phase::RealTimeWorldAdvance);
+        owned_stepper_->continue_substeps(scene_, meta_.substeps, meta_.step_seconds);
+        advanced = owned_stepper_->last_frame_advanced();
+        if (advanced) {
+            // 世界刚把结果写进姿态通道，而画的人读的是 results()：这一笔把它重新算出来。
+            evaluator_->republish_after_physics(scene_, frame);
+            // 这一帧的指纹（蒙皮 + 那几个哈希）在**这一相**里算一次并存下来：这一拍的"点名"
+            //（装配 → ensure_evaluation_at → go_to）直接复用它，于是这一笔工时落在"这一拍走了多少"上，
+            // 而不是落在"重放"那一相里 —— 这一拍并没有重放（游标没动、世界没重建）。顺带每拍只哈希一遍。
+            beat_fingerprint_ = fingerprint_frame();
+            beat_fingerprint_frame_ = frame;
+            beat_fingerprint_ready_ = true;
+            // 走到这里"求值器手里那份"本来就是算数的（上面那一格为真才轮到这一拍）：这一句只是把
+            // 这一拍走完之后的结论写清楚 —— 手里这份就是这一刻算出来的那一份。
+            world_results_stale_ = false;
+        }
+    }
+    return advanced;
+}
+
 bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample) {
     const FrameIndex start = static_cast<FrameIndex>(request_.start_frame);
     const FrameIndex phys_before = static_cast<FrameIndex>(world_frame_);
@@ -1374,6 +1419,9 @@ bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample)
         }
         return true;
     }
+    // 世界真的要动了（重建 / 继续走 / 同一帧重算）：那一拍存下来的那一份指纹属于动之前的世界，
+    // 从这一刻起不再作数。
+    beat_fingerprint_ready_ = false;
     {
         // 计时只盖住**真的跑起来**的那一段：世界已经停在目标帧时上面就返回了，那种一次求值都没有的
         // 调用不该记成一次重放。
@@ -1433,7 +1481,12 @@ bool TimelineSession::ensure_evaluation_at(FrameIndex frame, std::string *proble
         }
         return false;
     }
-    const TimelineFrameFingerprints now = fingerprint_frame();
+    TimelineFrameFingerprints now;
+    {
+        // 这一笔与重放记在同一相里（它是重放必然带来的下一笔）。
+        PhaseTimer timer(Phase::EvaluationReplay);
+        now = fingerprint_frame();
+    }
     // 一致性守卫：重算出来的字节必须与缓存里那一份（= 当初连续跑到这一帧的结果）逐位相同；
     // 不同 ⇒ 真缺陷，点名，不静默改用新的那一份（哪一种对不该由这条口子来裁）。
     const auto found = cache_.find(cache_key(frame));
@@ -1456,9 +1509,9 @@ bool TimelineSession::ensure_evaluation_at(FrameIndex frame, std::string *proble
 }
 
 TimelineFrameFingerprints TimelineSession::fingerprint_frame() {
-    // 帧指纹是重放**必然**带来的下一笔（蒙皮 + 几个哈希）：两条重放路径都紧接着调它，所以它与
-    // 重放记在同一相里，读的人看到的是"跑到这一帧要付多少"。
-    PhaseTimer timer(Phase::EvaluationReplay);
+    // **不带计时器**：这一笔算在哪一相上由调用方说（重放那两条路把它记在重放那一相里 ——
+    // 它是重放必然带来的下一笔，读的人看到的是"跑到这一帧要付多少"；实时预览那一拍把它记在
+    // 常驻推进那一相里，因为那一拍没有重放）。每个调用点只套一层计时器。
     TimelineFrameFingerprints fingerprints;
     for (std::size_t i = 0; i < scene_.models.size(); i++) evaluator_->skin(scene_, i);
     const std::vector<ModelEvaluation> &results = evaluator_->results();
@@ -1683,7 +1736,19 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
     }
     // 这一次请求自己做了几次求值（累计值）：相减就能读「只重算了目标那一帧」这种结论。
     sample.evaluations = evaluations_;
-    sample.frames = fingerprint_frame();
+    // 世界从当前状态继续、而且**这一帧的指纹刚刚在常驻那一拍里算过**（世界此刻就站在这一帧上、
+    // 手里那份结果也没被作废）⇒ 直接复用那一份：同一份结果再哈希一遍只会得到同一个数，而那一笔
+    // 工时属于那一拍（它记在 real_time_world_advance 那一相里，不该落在"重放"那一相上 ——
+    // 那段时间里没有一次重放）。一份指纹只认一次：下面两条支路都把它清掉。
+    if (beat_fingerprint_ready_ && beat_fingerprint_frame_ == frame && world_frame_ == frame &&
+        !world_results_stale_) {
+        sample.frames = beat_fingerprint_;
+    } else {
+        // 这条路是"跑到这一帧"那条账的一部分 ⇒ 与重放记在同一相里（与从前逐字相同）。
+        PhaseTimer timer(Phase::EvaluationReplay);
+        sample.frames = fingerprint_frame();
+    }
+    beat_fingerprint_ready_ = false;
     // 「这一帧真的推进过 substep 没有」是**这一帧**的事实，跟着指纹一起记账：只读的状态查询照抄它，
     // 而不是自己再请求一遍（请求那条路命中缓存时会把这一格留在默认的 false 上）。
     sample.frames.physics_advanced = owned_stepper_ != nullptr && owned_stepper_->last_frame_advanced();

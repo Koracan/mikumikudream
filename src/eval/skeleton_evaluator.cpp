@@ -558,6 +558,23 @@ struct Runtime {
     }
 };
 
+//   物理**之后**的那三笔（贴写回 / 算第二遍 / 收集结果）只有这一处实现：evaluate() 与
+//   republish_after_physics() 都从它后面走，于是"结果怎么从姿态通道里来"不会有两份写法。
+void apply_physics_write_back_and_collect(std::vector<Runtime>& runtimes,
+                                         std::vector<ModelEvaluation>* results) {
+    for (Runtime& runtime : runtimes) runtime.apply_physics_pose();
+    for (Runtime& runtime : runtimes) runtime.evaluate_pass(true);
+
+    results->resize(runtimes.size());
+    for (std::size_t i = 0; i < runtimes.size(); i++) {
+        (*results)[i].model_index = i;
+        runtimes[i].collect((*results)[i].bones);
+        (*results)[i].morph_weights = runtimes[i].morph_weights;
+        (*results)[i].skinned_positions.clear();
+        (*results)[i].skinned_normals.clear();
+    }
+}
+
 }  // namespace
 
 SkeletonEvaluator::SkeletonEvaluator(PhysicsStepper* stepper, int substeps, std::string profile_name,
@@ -674,17 +691,27 @@ void SkeletonEvaluator::evaluate(Scene& scene, FrameIndex frame) {
     }
     stepper->end_frame(scene, frame);
 
-    for (Runtime& runtime : runtimes) runtime.apply_physics_pose();
-    for (Runtime& runtime : runtimes) runtime.evaluate_pass(true);
+    apply_physics_write_back_and_collect(runtimes, &results_);
+}
 
-    results_.resize(runtimes.size());
-    for (std::size_t i = 0; i < runtimes.size(); i++) {
-        results_[i].model_index = i;
-        runtimes[i].collect(results_[i].bones);
-        results_[i].morph_weights = runtimes[i].morph_weights;
-        results_[i].skinned_positions.clear();
-        results_[i].skinned_normals.clear();
+//   常驻推进（实时预览）的第二半：世界已经由 PhysicsStepper::continue_substeps 走过这一帧的物理量了，
+//   这一笔只把**这一帧的结果**重新算出来，画的人（results()）因此跟上。
+//
+//   为什么不是再调一次 evaluate()：那一趟会把姿态通道重新发布一遍 —— 而通道里那份物理写回正是这一笔
+//   的输入，发布它等于把刚走出来的世界擦掉；而且 evaluate() 自己会再推进 N 个子步，同一帧的物理就走
+//   了两遍（规格里明写这两件事互斥）。
+//   步骤与 evaluate() 的后半段逐字相同（重新采样这一帧的动作 → 算物理写回之前那一份状态 → 贴写回 →
+//   算第二遍 → 收集），只是**不**发布通道：同一帧 + 同一份写回 ⇒ 同一份结果。
+void SkeletonEvaluator::republish_after_physics(Scene& scene, FrameIndex frame) {
+    std::vector<Runtime> runtimes;
+    runtimes.reserve(scene.models.size());
+    for (std::size_t i = 0; i < scene.models.size(); i++) {
+        ModelInstance& model = scene.models[i];
+        runtimes.emplace_back(model, sampler_for(i, model), &warnings_);
     }
+    for (Runtime& runtime : runtimes) runtime.prepare_frame(frame);
+    for (Runtime& runtime : runtimes) runtime.evaluate_pass(false);
+    apply_physics_write_back_and_collect(runtimes, &results_);
 }
 
 void SkeletonEvaluator::skin(const Scene& scene, std::size_t model_index) {

@@ -797,6 +797,19 @@ AppOutcome AppSession::finish(AppOutcome outcome) {
     return outcome;
 }
 
+//   常驻那一拍：会话这一侧只做"续走"那一半（一次续走），"点名"那一半由窗口做（这一拍的世界要交给
+//   窗口）。导出预览下没有它 —— 这也是"切到导出预览时循环必停"那一半。
+bool AppSession::resident_world_beat() {
+    if (preview_ != kPreviewRealTime) return false;
+    if (session_ == nullptr) return false;
+    return session_->continue_the_world_one_beat();
+}
+
+bool AppSession::resident_loop_wanted() const {
+    if (preview_ != kPreviewRealTime) return false;
+    return session_ != nullptr && session_->world_stands_on_the_cursor();
+}
+
 void AppSession::set_viewport_size(int width, int height) {
     viewport_width_ = width > 0 ? width : 0;
     viewport_height_ = height > 0 ? height : 0;

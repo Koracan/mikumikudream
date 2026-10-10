@@ -386,6 +386,17 @@ public:
     // 判 + 请求：把策略套在步进器上，需要重建就重建。seed_frame 由调用方给（= 这一趟要从哪一帧
     // 连续跑），返回值是真正采取的理由（None = 没有重建）。
     WorldRebuildReason advance_world_policy(FrameIndex seed_frame);
+    // 实时预览那一侧的**常驻推进**：在世界已经站在的那一帧上再走一帧的物理量（N 个子步），并把这一帧
+    // 的结果重新算出来（要画的那批字节读的是它）。它**不**推播放头、**不**换世界帧号、**不**重置世界，
+    // 也**不**经过上面那条策略 —— 那条路上的第三条判定（同一帧重跑而世界已经走过 ⇒ 重建）会把常驻
+    // 走出来的世界当场扔掉。步长与子步数就是这一次会话的那两个数（绝不放大步长；越界的步长仍然由
+    // 步进器那条既有的守卫挡下）。
+    // 返回 true = 这一拍真的走了世界；世界不站在游标那一帧上 / 没有物理世界 / 世界一步都没走 ⇒ false
+    //（那一拍什么都没发生，调用方不该把窗口又交一遍）。
+    bool continue_the_world_one_beat();
+    // 常驻循环那一问：这个世界此刻能不能接着走（有物理世界、有模型、而且它正站在**游标那一帧**上）。
+    // 世界站在别的帧上时接着走的是"你没在看的那一帧"，那不是常驻，是把世界拖走。
+    bool world_stands_on_the_cursor() const;
     bool cache_enabled() const { return request_.frame_cache; }
     std::size_t cache_size() const { return cache_.size(); }
     long long evaluations() const { return evaluations_; }
@@ -461,6 +472,10 @@ private:
     bool frame_in_live_range(FrameIndex frame) const;
     std::string out_of_range_text(FrameIndex frame) const;
     bool seek_world(FrameIndex target, TimelineFrameSample *sample);
+    // 帧指纹 = 蒙皮 + 那几个哈希。它**自己不带计时器**：这笔账算在哪一相上由调用方说（从前它自己记在
+    // 重放那一相里，那是因为两条重放路径都紧跟重放；实时预览那一拍的指纹是**那一拍**的账 —— 那一拍没有
+    // 重放，认在重放那一相里读的人会以为"又重放了一遍"）。所以调用方都在自己的 PhaseTimer 里调它，
+    // 而且只套一层（同一相里嵌套两层会把"几次"数成两倍）。
     TimelineFrameFingerprints fingerprint_frame();
     int cache_key(FrameIndex frame) const;            // 缓存**写入**的键（永远是帧号本身）
     int cache_lookup_key(FrameIndex frame) const;     // 缓存**查询**的键（注入 off-by-one 时 = 帧号 - 1）
@@ -506,6 +521,15 @@ private:
     // 求值器手里那份结果还作不作数：编辑换了动画之后，世界留在原地，但手里那份是编辑前算出来的
     // ⇒ 同一帧也必须重算（世界不动）。
     bool world_results_stale_ = false;
+    // 常驻那一拍刚算出来的帧指纹（蒙皮 + 那几个哈希）：它记在 **real_time_world_advance** 那一相里，
+    // 而这一拍的「点名」（装配那条路 → ensure_evaluation_at → go_to）**复用**它，不再哈希第二遍。
+    // 为什么：那一笔工时属于"这一拍走了多少"；认在重放那一相里，读的人会以为又重放了一遍
+    //（那段时间里游标没动、世界没重建 —— 一次重放都没有）。
+    // 「一份指纹只认一次」：谁用了它、谁重算过它（go_to 的另一条支路 / 世界真的动过的 seek_world），
+    // 都把它清掉 —— 这一格只活在"那一拍刚走完、点名还没来"这一段里。
+    bool beat_fingerprint_ready_ = false;
+    FrameIndex beat_fingerprint_frame_ = -1;
+    TimelineFrameFingerprints beat_fingerprint_;
     // 世界输入注入缝的三个格子（默认关：没有任何注入时导出预览一个字节都不许被它动到）。
     std::string inject_world_input_mode_ = "none";   // "none" / "gravity" / "profile-identity"
     FrameIndex inject_world_input_frame_ = -1;       // -1 = 关

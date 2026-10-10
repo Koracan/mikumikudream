@@ -157,14 +157,14 @@ const std::vector<ControlPortField>& control_port_widget_fields()
     return kFields;
 }
 
-//   另一条**按需**的只读 op（phases）多出来的那一块：会话开着的这段时间里，六个相位各被跑过
+//   另一条**按需**的只读 op（phases）多出来的那一块：会话开着的这段时间里，七个相位各被跑过
 //   几次、一共花了多少毫秒。
 //
 //   形状与 widgets 那一块同族：它是**按需**的 —— 只有问它的那条请求的答案里有这一块，别的答案里
 //   一格都不带。它进不了常规答案还有第二个理由：它是一份**累计**读数，塞进每条答案就是把"读一次"
 //   变成"每一条都在读"，而读的人要的是两次读之间的差。
 //
-//   六个名字是稳定名（判据按名字取值，不按位置），两条读数都要：计数回答"同一份东西算了几遍"，
+//   七个名字是稳定名（判据按名字取值，不按位置），两条读数都要：计数回答"同一份东西算了几遍"，
 //   毫秒回答"时间去哪了"。
 const std::vector<ControlPortField>& control_port_phase_fields()
 {
@@ -179,6 +179,11 @@ const std::vector<ControlPortField>& control_port_phase_fields()
                                     "with the frame fingerprint that replay implies"},
         {"state_and_log", true, "the session state snapshot and the log line a command composes"},
         {"outline_and_live_range", true, "the outliner tree rebuild and the live-range recompute"},
+        {"real_time_world_advance", true, "one beat of the resident advancement of the real-time preview: "
+                                          "the world takes one more frame's worth of physics on the frame it "
+                                          "already stands on, and this frame's result is recomputed. It is "
+                                          "NOT a replay (the cursor does not move and the world is not "
+                                          "rebuilt), so it has its own name"},
     };
     return kFields;
 }

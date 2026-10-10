@@ -500,6 +500,18 @@ WINDOW_COLD_START_BUDGETS = {
         " on ONE session, and the second press of a frame can only be the same bytes as the first if nobody handed the window the session in between."
         " A second launch would only buy the same reading twice. It has to be a real display: offscreen is a shell with no pixels, so that command"
         " refuses by name there and there is no picture to compare (that half is judged elsewhere)"),
+    "test_114_the_world_keeps_running": (2, "in the real-time preview the world keeps running on its own beats: ONE"
+        " **real-display** control port carries the whole family of readings -- it is built hidden for the first seconds"
+        " (the named injection $MMDM_WINDOW_HIDDEN_MS), so 'it stops while the window is not visible' and 'it carries on"
+        " once it is visible again, without making up the time it was stopped' are read on the SAME window, together with"
+        " the standing window that keeps the world running while the cursor does not move, the export preview that keeps"
+        " it still, the scrub / edit / undo / redo that never reset the world, the session that is not there at all, and"
+        " the resident beat's own phase name -- every one of them from that one window's own answers -- plus ONE offscreen"
+        " window_probe that pushes frames with play:<n> and prints, op by op, that the frame moved and that each frame"
+        " carried its own physics. Two launches is the minimum: the phase block is only answered by the control port and"
+        " playback is only driven by the probe's play op, so the two halves of 'one beat, two mutually exclusive"
+        " branches' cannot be read on one window (the exclusive shape itself is pinned as a text criterion, with a"
+        " counter-proof)"),
 }#: 「窗口冷启」= 一次窗口二进制的进程启动。数它的钩子按**可执行文件名**认（不依赖 PATH /
 #: 环境变量），所以这条判据在任何机器上数的是同一件事。
 WINDOW_BINARY_NAME = "mmdm_gui.exe"

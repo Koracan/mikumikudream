@@ -62,6 +62,13 @@ public:
 
     void evaluate(Scene& scene, FrameIndex frame);
 
+    //   物理写回**之后**，把「这一帧的结果」重新算出来：动作按同一帧重新采样一遍（同一帧 ⇒ 同一份
+    //   FK），但**不**重新发布姿态通道 —— 通道里那份物理写回正是这一笔的输入，发布它等于把它擦掉。
+    //   世界不在这里推进：谁推进谁点名（实时预览那条常驻推进走 PhysicsStepper::continue_substeps）。
+    //   它存在的理由：要画的那批字节读的是 results()，而 continue_substeps 只把结果写进姿态通道，
+    //   不重算 results() —— 少这一笔，窗口上的画面就停在上一拍。
+    void republish_after_physics(Scene& scene, FrameIndex frame);
+
     void skin(const Scene& scene, std::size_t model_index);
 
     const std::vector<ModelEvaluation>& results() const { return results_; }
