@@ -2,12 +2,16 @@
 # -*- coding: utf-8 -*-
 """每条会话命令的耗时与相位分布：一份可复跑的基准（取证工具，不是判据）。
 
-这里跑的是**真资产**与一份与那次试用**同形状**的 268 条命令脚本（同帧、同骨、同算式）。它做三件事：
+这里跑的是**真资产**与一份与那次试用**同形状**的 268 条命令脚本（同帧、同骨、同算式）。它做四件事：
 
-1. 把那份脚本写到 --out（下一张票直接读这个文件，不再自己造一份）；
+1. 把那份脚本写到 --out（--script-name 决定文件名，--script-path 指向一份已经在那儿的），
+   --script-only 只做这一步就退：不起窗口、不出读数 —— 验收就是这样把新 API 那一份留在真资产旁边、
+   与那次试用那份并存的；
 2. **一条会话命令一条控制端口请求**地跑完，每条命令前后各读一次那条按需的相位读数（op=phases），
    记下 duration_ms / queue.waited_ms 与两次读的差；
-3. 把全部读数写成一份 JSON，并按 kind 打一张汇总表（条数 / 和 / 均值 / 最大，以及每一相的毫秒和）。
+3. 把全部读数写成一份 JSON，并按 kind 打一张汇总表（条数 / 和 / 均值 / 最大，以及每一相的毫秒和）；
+4. --once：整个脚本作为**一条** run_script 请求跑一遍（那次试用与验收的那个形状），量它的总墙钟，
+   请求前后各读一次相位累计，答案里那一份 state 说明这 268 条真的跑完了。
 
 为什么读数只取自这条缝：duration_ms 是**产品自己**在窗口线程上记的那一段，queue.waited_ms 是端口
 线程记的等的那一段，而相位累计是产品在旁边自己数的 —— 三者都出自**一次真跑**，这里一个都不自己算。
@@ -46,6 +50,8 @@ import verify_qt       # noqa: E402 —— Qt 安装根寻址的唯一实现
 SCRIPT_NAME = "complex_edits.py"
 #: 读数写成的 JSON 的名字。
 READINGS_NAME = "per-command-baseline.json"
+#: --once 那一跑读数写成的 JSON 的名字（与逐条那一份分开，两次跑互不覆盖）。
+ONCE_READINGS_NAME = "one-request-baseline.json"
 #: 一个请求最多等多久（真资产上单条命令可以是秒级）。
 DEFAULT_TIMEOUT_S = 1800.0
 #: 相位读数里那两格的名字（产品那边两条读数都报，这里一条不自己造）。
@@ -341,13 +347,28 @@ def print_summary(rows, summary, phase_totals):
         print("    %-24s %12.3f" % (name, value))
 
 
+def premise_text():
+    """机器前提（两种模式写进 JSON 的同一句）：数字随机器与负载移动，读的是两次跑之间的差。"""
+    return ("measured on an awake machine: %s, %s, %d cpus (numbers move with the machine and with load -"
+            " read a difference across two runs, not an absolute)"
+            % (platform.platform(), platform.machine(), os.cpu_count() or 0))
+
+
+def script_facts(path):
+    """那份脚本的两个事实（票面要记的两格）：sha256 与行数。"""
+    with open(path, encoding="utf-8") as handle:
+        text = handle.read()
+    return hashing.sha256_file(path), len(text.splitlines())
+
+
 # ============================ main ============================
 
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(
-        description="run the 268-command script against the real fixtures, one control-port request"
-                    " per session command, and record each command's duration_ms and phase delta")
+        description="write the 268-command script and run it against the real fixtures: one control-port"
+                    " request per session command (each command's duration_ms and phase delta), or the whole"
+                    " script as ONE run_script request (--once), or just the script file (--script-only)")
     parser.add_argument("--gui", default=os.path.join(REPO_ROOT, "build", "mmdm_gui.exe"),
                         help="the window binary to drive (default: build/mmdm_gui.exe)")
     parser.add_argument("--model", default=None,
@@ -355,6 +376,18 @@ def parse_args(argv=None):
     parser.add_argument("--motion", default=None,
                         help="the VMD to open (default: the locator's .dsh/lamb/lamb-long.vmd)")
     parser.add_argument("--out", required=True, help="the directory the script and the readings land in")
+    parser.add_argument("--script-name", default=SCRIPT_NAME,
+                        help="the file name the script lands under inside --out (default: %s; a name of its own"
+                             " lets a new-API copy sit beside the trial's original without overwriting it)" % SCRIPT_NAME)
+    parser.add_argument("--script-path", default=None,
+                        help="an existing script file to use instead of writing one into --out (the run then reads"
+                             " exactly that file, so the readings name the artifact they came from)")
+    parser.add_argument("--script-only", action="store_true",
+                        help="write the script and stop: no window, no readings (how the acceptance run leaves the"
+                             " script beside the real assets)")
+    parser.add_argument("--once", action="store_true",
+                        help="run the whole script as ONE run_script request (the trial's shape) instead of one"
+                             " request per session command")
     parser.add_argument("--from", dest="first", type=int, default=0,
                         help="start at this command index (default 0; the script file always holds all of them)")
     parser.add_argument("--to", dest="last", type=int, default=None,
@@ -364,15 +397,115 @@ def parse_args(argv=None):
     return parser.parse_args(argv)
 
 
+def run_once(args, cmds, script_path, script_sha256, script_lines, model, motion):
+    """整个脚本作为**一条** run_script 请求跑一遍（那次试用与验收的形状），量它的总墙钟。
+
+    读数只有四个来源，一个都不自己造：这一次请求的墙钟（这里量的）、答案自己的 duration_ms /
+    queue.waited_ms、答案里那一份 state（commands / undo_depth 说明这 268 条真的跑完了）、以及那条按需的
+    phases 读数（请求前后各读一次，差就是这一跑的分相分布）。
+
+    老二进制上没有 phases 那条 op：它的拒绝照原样记进 JSON（读不到就说读不到，不拿 0 冒充）。
+    """
+    out = os.path.abspath(args.out)
+    started = time.time()
+    document = {
+        "tool": "per-command-baseline",
+        "mode": "once",
+        "started_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(started)),
+        "premise": premise_text(),
+        "gui": os.path.abspath(args.gui),
+        "model": os.path.abspath(model),
+        "motion": os.path.abspath(motion),
+        "script": script_path,
+        "script_sha256": script_sha256,
+        "script_lines": script_lines,
+        "plan_commands": len(cmds),
+        "setup": [],
+        "phases_before": {},
+        "phases_after": {},
+        "phases_delta": {},
+        "phases_before_answer": {},
+        "answer": {},
+    }
+    port = None
+    try:
+        port = Port(args.gui, os.path.join(out, "data"), timeout=args.timeout)
+        document["window_lines_at_start"] = port.lines[-3:]
+        for code, kind in (("mmdm.session.open_model(%r)" % model, "open_model"),
+                           ("mmdm.session.open_motion(%r)" % motion, "open_motion")):
+            answer = port.run(code)
+            document["setup"].append({"kind": kind, "code": code,
+                                      "duration_ms": answer.get("duration_ms"),
+                                      "waited_ms": (answer.get("queue") or {}).get("waited_ms"),
+                                      "ok": answer.get("ok"), "refused": answer.get("refused"),
+                                      "text": (answer.get("text") or "")[:400]})
+            if not answer.get("ok"):
+                raise SystemExit("%s failed: %s" % (kind, json.dumps(answer)[:1200]))
+
+        before_answer = port.ask({"op": "phases"})
+        before = before_answer.get("phases")
+        before = before if isinstance(before, dict) else {}
+        document["phases_before"] = before
+        document["phases_before_answer"] = {
+            "ok": before_answer.get("ok"),
+            "refused": before_answer.get("refused"),
+            "refusal": before_answer.get("refusal") or before_answer.get("problem") or "",
+        }
+
+        began = time.time()
+        answer = port.ask({"op": "run_script", "script_path": script_path})
+        wall_s = time.time() - began
+        after = port.phases()
+        document["phases_after"] = after
+        document["phases_delta"] = phase_delta(before, after)
+        document["answer"] = {
+            "ok": answer.get("ok"),
+            "refused": answer.get("refused"),
+            "exit_code": answer.get("exit_code"),
+            "duration_ms": answer.get("duration_ms"),
+            "waited_ms": (answer.get("queue") or {}).get("waited_ms"),
+            "wall_s": round(wall_s, 3),
+            "state": answer.get("state"),
+            "text": answer.get("text") or "",
+            "traceback": answer.get("traceback") or "",
+            "refusal": answer.get("refusal") or "",
+        }
+        if not answer.get("ok"):
+            document["answer"]["problem"] = json.dumps(answer)[:2000]
+    finally:
+        if port is not None:
+            document["window_lines_at_end"] = port.close()[-5:]
+
+    document["elapsed_s"] = round(time.time() - started, 1)
+    readings_path = os.path.join(out, ONCE_READINGS_NAME)
+    with open(readings_path, "w", encoding="utf-8", newline="\n") as handle:
+        json.dump(document, handle, indent=1)
+        handle.write("\n")
+
+    answer = document["answer"]
+    state = answer.get("state") if isinstance(answer.get("state"), dict) else {}
+    #   原始秒数先打，别的话都在它后面。
+    print("[BASELINE] one request: wall_s %.3f" % (answer.get("wall_s") or 0.0))
+    print("[BASELINE] duration_ms %s  queue.waited_ms %s  ok %s  exit_code %s"
+          % (answer.get("duration_ms"), answer.get("waited_ms"), answer.get("ok"), answer.get("exit_code")))
+    print("[BASELINE] state.commands %s  state.undo_depth %s"
+          % (state.get("commands"), state.get("undo_depth")))
+    print("[BASELINE] phases before the request: %s"
+          % ("read" if document["phases_before"] else
+             "the op answered with no block (%s)" % (document["phases_before_answer"].get("refusal") or "no refusal")))
+    for name, reading in sorted(document["phases_delta"].items()):
+        print("[BASELINE]   %-24s calls=%-6d ms=%.3f" % (name, reading[CALLS_KEY], reading[MS_KEY]))
+    if answer.get("traceback"):
+        print("[BASELINE] traceback %s" % answer["traceback"].strip().replace("\n", " | ")[:400])
+    print("[BASELINE] script      %s" % script_path)
+    print("[BASELINE] readings    %s" % readings_path)
+    print("[BASELINE] premise     %s" % document["premise"])
+    print("[BASELINE] elapsed_s   %.1f" % document["elapsed_s"])
+    return 0 if answer.get("ok") else 1
+
+
 def main(argv=None):
     args = parse_args(argv)
-    model = args.model or default_asset(("tda",), "miku.pmx")
-    motion = args.motion or default_asset(("lamb",), "lamb-long.vmd")
-    if not os.path.isfile(args.gui):
-        raise SystemExit("there is no window binary at '%s' (build it first: mise run build)" % args.gui)
-    for label, path in (("--model", model), ("--motion", motion)):
-        if not path or not os.path.isfile(path):
-            raise SystemExit("%s does not name a file that exists (%r); pass it explicitly" % (label, path))
 
     cmds = plan_complex()
     first = max(0, args.first)
@@ -382,25 +515,53 @@ def main(argv=None):
 
     out = os.path.abspath(args.out)
     os.makedirs(out, exist_ok=True)
-    script_path = os.path.join(out, SCRIPT_NAME)
-    with open(script_path, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(script_text(cmds))
+    if args.script_path:
+        script_path = os.path.abspath(args.script_path)
+        if not os.path.isfile(script_path):
+            raise SystemExit("--script-path does not name a file that exists (%r)" % script_path)
+        wrote_script = False
+    else:
+        script_path = os.path.join(out, args.script_name)
+        with open(script_path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(script_text(cmds))
+        wrote_script = True
+    script_sha256, script_lines = script_facts(script_path)
+
+    if args.script_only:
+        #   只写脚本：不起窗口、不出读数 —— 验收把这份脚本留在真资产旁边，与那次试用那份并存。
+        print("[BASELINE] script      %s" % script_path)
+        print("[BASELINE] script_sha256 %s" % script_sha256)
+        print("[BASELINE] script_lines %d" % script_lines)
+        print("[BASELINE] commands    %d" % len(cmds))
+        print("[BASELINE] wrote       %s" % ("yes" if wrote_script else "no (--script-path)"))
+        return 0
+
+    model = args.model or default_asset(("tda",), "miku.pmx")
+    motion = args.motion or default_asset(("lamb",), "lamb-long.vmd")
+    if not os.path.isfile(args.gui):
+        raise SystemExit("there is no window binary at '%s' (build it first: mise run build)" % args.gui)
+    for label, path in (("--model", model), ("--motion", motion)):
+        if not path or not os.path.isfile(path):
+            raise SystemExit("%s does not name a file that exists (%r); pass it explicitly" % (label, path))
+
+    if args.once:
+        return run_once(args, cmds, script_path, script_sha256, script_lines, model, motion)
+
     readings_path = os.path.join(out, READINGS_NAME)
 
     started = time.time()
     started_utc = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(started))
     document = {
         "tool": "per-command-baseline",
+        "mode": "per-command",
         "started_utc": started_utc,
-        "premise": ("measured on an awake machine: %s, %s, %d cpus (numbers move with the machine and"
-                    " with load - read a difference across two runs, not an absolute)" %
-                    (platform.platform(), platform.machine(), os.cpu_count() or 0)),
+        "premise": premise_text(),
         "gui": os.path.abspath(args.gui),
         "model": os.path.abspath(model),
         "motion": os.path.abspath(motion),
         "script": script_path,
-        "script_sha256": hashing.sha256_file(script_path),
-        "script_lines": len(open(script_path, encoding="utf-8").readlines()),
+        "script_sha256": script_sha256,
+        "script_lines": script_lines,
         "plan_commands": len(cmds),
         "ran_from": first,
         "ran_to": last,
