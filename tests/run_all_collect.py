@@ -485,6 +485,13 @@ WINDOW_COLD_START_BUDGETS = {
         " read-only script and two over the same edit, reading the on-demand phase block before and after each -- and every criterion reads that one"
         " window's own numbers. One window is the point: the three scales have to be measured on ONE window (a fresh launch per scale would pay the"
         " window's own warm-up inside the first bracket of each scale and the paired readings would not be comparable), and one bracket is not one window"),
+    "test_111_one_world_machinery_two_policies": (12, "one world-advancement machinery with two policies: every criterion is a "
+        "PAIR of arms and the arms cannot share a launch -- each injection is read from the environment once per process, so "
+        "one window per arm. 8 timeline_dump arms (frame-rewound: export backwards / the direct scrub that is its control / "
+        "real-time / the weakened counter-proof; world-inputs: the control without a seam / injected / injected-none / the "
+        "weakened counter-proof) + 4 script-entry arms (real-time / export / export-started-at-that-frame / the weakened "
+        "counter-proof). The continue-on-the-same-frame criterion and both text criteria start no window at all "
+        "(physics_probe is a plain process)"),
     "test_110_first_press_shows_the_session": (1, "the first press of the shutter after a port-driven cursor move: ONE **real-display** window"
         " runs the whole string of requests -- it opens the pendulum fixture, moves the cursor twice, and presses the shutter twice on each of those"
         " two frames, reading the on-demand widget reading before and after every press -- and every criterion reads that one window's own answers"

@@ -1,6 +1,7 @@
 #pragma once
 
-#include "core/physics_stepper.h"   // WorldStartPoint：世界从哪开始的那一格（步进器只认它）
+#include "core/physics_stepper.h"    // 世界的推进结构（公共结构）；世界起点那一格住在导出策略这一侧
+#include "physics/physics_profile.h"  // 交给步进器的那一份 profile（策略从它算世界输入水印）
 #include "core/scene.h"
 #include "eval/skeleton_evaluator.h"
 #include "gui/edit_seam.h"
@@ -27,13 +28,64 @@ constexpr const char *kTimelineSchema = "mmdm_gui.timeline.dump/1";
 constexpr const char *kPreviewExport = "export";
 constexpr const char *kPreviewRealTime = "real-time";
 
+// 世界的起点：**这个名字与它的两个取值只住在导出预览这一侧**。公共结构（core/physics_stepper.h）
+// 里没有它 —— 那里只有"世界怎么推进"，没有"哪种预览"；「从名字到这一格」的比较也只有一处。
+enum class WorldStartPoint {
+    StartFrame,     // 世界的状态 = 从起始帧连续跑到目标帧（回溯即重建，逐位可复现）
+    CurrentState,   // 世界带着此刻的状态继续走（回溯不重置它，结果与"从起始帧跑过来"不是同一份）
+};
+
 // 预览的名字 -> 世界的起点。**唯一**一处比较这两个名字的地方：入口拿它把不认识的名字点名拒绝
-//（返 false），会话把它的答案存下来，时间轴那几处与物理步进器的入口都照**同一个答案**走 ——
+//（返 false），会话把它的答案存下来，时间轴那几处都照**同一个答案**走 ——
 // 谁都不再自己比较一遍名字，于是这条缝不会在两处各判一次。
 bool world_start_point_for(const std::string &preview, WorldStartPoint *out);
 
 // 那一个答案的人话（"start-frame" / "current-state"）：读数要用它，而不是让读的人去认枚举。
 std::string world_start_point_text(WorldStartPoint point);
+
+// 世界重建的理由（导出路线那三条判定各有一个名字）。它由策略说出来、写进读数，于是"为什么重建了
+// 一次"读得到，不必从散文里猜。
+enum class WorldRebuildReason {
+    None,             // 不重建
+    FrameRewound,     // 帧号倒回去了：这个世界要从起始帧重新连续跑到目标帧
+    InputsChanged,    // 世界输入水印换了：要的世界输入不是当初建库的那一份
+    SameFrameRerun,   // 同一帧号再来一次，而世界已经走过：带着历史重跑不可能逐位相同
+};
+
+std::string world_rebuild_reason_text(WorldRebuildReason reason);
+
+// 导出预览那条策略：「什么时候重建世界」由它判，判完**显式请求**步进器重建 —— physics_stepper.h
+// 里没有这三条判定，谁都不许把它们搬回去。它不看模式的名字，只看两样东西：会话持有的"世界的
+// 起点"那一格，与步进器交出来的读数（core/physics_stepper.h 的 PhysicsWorldReadings）。
+//
+// 三条判定一个都不许弱化（弱化任何一条都会留下一个静默的洞）：
+//   * 帧号倒回去了 —— 世界从起始帧重新连续跑，逐位相同的重放靠它。**只在世界的起点是起始帧时
+//     成立**：世界从当前状态继续时，往回擦是世界自己接着走（它的状态与"从起始帧重放到该帧"本来
+//     就不是同一份），把它当回溯就是每次往回擦都白扔一次世界状态 —— 而那正是那条路要留住的东西；
+//   * 世界输入水印换了 —— 同一帧号换 profile / N / 重力 / 实例摆位。漏掉它，世界会带着上一份
+//     输入的动量继续跑，而读的人看不出自己拿到的不是他要的那个世界；
+//   * 同一帧号再来一次、而世界已经走过 —— 世界带着历史，重跑不可能逐位相同。
+// 反过来：同一帧号、同一水印、世界一步都没走 ⇒ **不**重建："再要一次同一帧"本身不是回溯。
+class ExportWorldPolicy {
+public:
+    explicit ExportWorldPolicy(WorldStartPoint start);
+
+    WorldStartPoint start() const { return start_; }
+    bool starts_over() const { return start_ == WorldStartPoint::StartFrame; }
+
+    // 这一次要不要重建。wanted_inputs_digest = 调用方自己算出来的"这一次要的那一份世界输入"。
+    WorldRebuildReason rebuild_reason(const PhysicsStepper &stepper, FrameIndex target,
+                                     std::uint64_t wanted_inputs_digest) const;
+
+    // 判完就请求：需要的话把这个世界丢掉重建，并返回真正采取的理由（没有重建 = WorldRebuildReason::None）。
+    WorldRebuildReason apply(PhysicsStepper &stepper, Scene &scene, FrameIndex target,
+                             std::uint64_t wanted_inputs_digest);
+
+private:
+    WorldStartPoint start_;
+    // 反证开关点名的、要失效的那一条判定（None = 三条全有效）。它只由判据设，见 timeline.cpp。
+    WorldRebuildReason weakened_ = WorldRebuildReason::None;
+};
 
 
 struct FrameTime {
@@ -121,6 +173,9 @@ struct TimelineFrameSample {
     FrameIndex cache_key_frame = 0;            // 这次用的是哪个缓存键（注入时 != frame，正是要看得见的东西）
     FrameIndex world_frame_after = 0;          // 这一次之后求值器的物理世界停在哪一帧
     bool rewound = false;                      // 这一次真的让物理世界回溯重建了（world-rewound 警告）
+    // 这一次**为什么**重建了世界（"none" = 没有重建）：三条重建判定各有一个名字，读数读它，
+    // 不必从散文里猜。它由导出预览那条策略给出来（core 里没有这三条判定）。
+    std::string world_rebuild_reason = "none";
     bool frame_mismatch = false;               // 同一帧第二次被算出来（回溯之后）与第一次不同 ⇒ 当场红
     bool cache_mismatch = false;               // 缓存交回的是**别的帧**的数据 ⇒ 当场红（缓存不是加速器了）
     bool wrote_edit = false;                   // 这一次真的往编辑数据里写了东西（只有注入会为真）
@@ -317,9 +372,18 @@ public:
     //   世界还在别的帧（或还没建）—— 合成一个格子就把"还没算"答成了"就在这里"。
     int world_frame() const { return world_frame_; }
     // 「世界要不要从头再来」—— 整个会话里**只有这一处**回答它，答案在 open() 里由 world_start_point_for
-    // 判过一次（那一次也是唯一一处比较预览名字的地方）。回溯那一支、编辑之后那一支、帧缓存的取舍
-    // 与物理步进器的入口问的都是它。
-    bool world_starts_over() const { return world_start_ == WorldStartPoint::StartFrame; }
+    // 判过一次（那一次也是唯一一处比较预览名字的地方）。回溯那一支、编辑之后那一支与帧缓存的取舍
+    // 问的都是它；物理层不再问这件事（它只交读数，重建由策略显式请求）。
+    bool world_starts_over() const { return world_policy_.starts_over(); }
+    // 导出预览那条策略（三条重建判定住在它里面）。会话持用"世界的起点"那一格的就是它 ——
+    // 谁要重建世界都得经过它，物理层不自己判。
+    const ExportWorldPolicy &world_policy() const { return world_policy_; }
+    // 这一次要的那一份世界输入的水印（策略拿它和步进器建库时那一份比）。
+    // 只有一处实现：步进器自己也从 physics_world_digest 算，两边必须是同一把尺子。
+    std::uint64_t wanted_world_inputs_digest() const;
+    // 判 + 请求：把策略套在步进器上，需要重建就重建。seed_frame 由调用方给（= 这一趟要从哪一帧
+    // 连续跑），返回值是真正采取的理由（None = 没有重建）。
+    WorldRebuildReason advance_world_policy(FrameIndex seed_frame);
     bool cache_enabled() const { return request_.frame_cache; }
     std::size_t cache_size() const { return cache_.size(); }
     long long evaluations() const { return evaluations_; }
@@ -399,6 +463,8 @@ private:
     int cache_key(FrameIndex frame) const;            // 缓存**写入**的键（永远是帧号本身）
     int cache_lookup_key(FrameIndex frame) const;     // 缓存**查询**的键（注入 off-by-one 时 = 帧号 - 1）
     void note_warning(const std::string &code, const std::string &message);
+    // 测试注入（判据的开关）：在点名的帧上换一处世界输入，看策略是否重建世界。
+    void apply_world_input_injection(FrameIndex frame);
     void write_edit_record(FrameIndex frame);   // 只有注入会调它（反证用；正常路径一次都不进）
     UndoOutcome redo_or_undo(bool undo_direction);
 
@@ -418,6 +484,9 @@ private:
     int project_record_end_ = 0;
     std::string ik_graph_source_;
     std::unique_ptr<PhysicsStepper> owned_stepper_;
+    // 交给步进器的那一份 profile 的副本（重力与身份都定在里面）：策略算"这一次要的世界输入"
+    // 的水印要从它算，而两边必须是同一把尺子。
+    PhysicsProfile world_profile_;
     std::unique_ptr<SkeletonEvaluator> evaluator_;
     struct CacheEntry {
         int frame = 0;                          // 这份数据属于哪一帧（注入 off-by-one 时能看出来）
@@ -435,8 +504,12 @@ private:
     // 求值器手里那份结果还作不作数：编辑换了动画之后，世界留在原地，但手里那份是编辑前算出来的
     // ⇒ 同一帧也必须重算（世界不动）。
     bool world_results_stale_ = false;
-    // 唯一那一次比较预览名字的答案（open() 里判一次，之后只读它）。
-    WorldStartPoint world_start_ = WorldStartPoint::StartFrame;
+    // 世界输入注入缝的三个格子（默认关：没有任何注入时导出预览一个字节都不许被它动到）。
+    std::string inject_world_input_mode_ = "none";   // "none" / "gravity" / "profile-identity"
+    FrameIndex inject_world_input_frame_ = -1;       // -1 = 关
+    bool injected_world_input_ = false;              // 只注入一次
+    // 唯一那一次比较预览名字的答案（open() 里判一次，之后只读它）+ 套在步进器上的那条策略。
+    ExportWorldPolicy world_policy_{WorldStartPoint::StartFrame};
     long long evaluations_ = 0;
     long long cache_hits_ = 0;
     long long cache_misses_ = 0;

@@ -1700,7 +1700,7 @@ class TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest(unittest.TestCase):
 
     红臂（真的会红）：把 begin_frame 的重建判据改回「只看帧号」（`frame <= impl_->last_frame`）⇒
     none 那一跑也报 world_rewound，第一条判据当场红（一次实验的原始输出在回报里；可重放的形状那一半
-    在下面的 TheRebuildRuleIsWrittenOnTheWorldInputsTest）。
+    而**形状那一半**搬到 tests/test_111_one_world_machinery_two_policies.py（三条判定现在住在导出策略里）。
     """
 
     @classmethod
@@ -1826,60 +1826,11 @@ class TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest(unittest.TestCase):
         self.assertEqual(stacked.returncode, 1, text_of(stacked))
         self.assertIn("were both given", text_of(stacked), text_of(stacked))
 
-
-#: begin_frame 的「要不要重建世界」那一段（形状判据与上面那条行为判据互补）。
-STEPPER_SOURCE = "src/physics/bullet_physics_stepper.cpp"
-BEGIN_FRAME_START = "void BulletPhysicsStepper::begin_frame(Scene& scene, FrameIndex frame) {"
-BEGIN_FRAME_END = "void BulletPhysicsStepper::substep(Scene& scene, const PhysicsStepContext& context) {"
-#: 「只看帧号」的写法：它把「同一帧再来一次」当成回溯。
-FRAME_ONLY_ANCHOR = "frame < impl_->last_frame"
-
-
-def begin_frame_body(pairs):
-    text = dict(pairs)[STEPPER_SOURCE]
-    start = text.find(BEGIN_FRAME_START)
-    end = text.find(BEGIN_FRAME_END)
-    if start < 0 or end <= start:
-        raise AssertionError("cannot find the begin_frame passage in %s (the criterion has come adrift from the code)" % STEPPER_SOURCE)
-    return text[start:end]
-
-
-def frame_only_rebuild_offenders(pairs):
-    """重建判据里必须**同时**看得见世界输入水印与「帧号只判严格回溯」这两件事。"""
-    body = begin_frame_body(pairs)
-    problems = []
-    if "built_digest" not in body or "current_world_digest" not in body:
-        problems.append("%s 的 begin_frame 里看不见世界输入水印（built_digest / current_world_digest）："
-                        "重建又回到「只看帧号」那一条判据上了" % STEPPER_SOURCE)
-    if "frame <= impl_->last_frame" in body:
-        problems.append("%s 的 begin_frame 又把「帧号相等」当成回溯（frame <= impl_->last_frame）："
-                        "同一帧号换输入会被静默吃掉" % STEPPER_SOURCE)
-    if FRAME_ONLY_ANCHOR not in body:
-        problems.append("%s 的 begin_frame 里没有严格的时间回溯判据（%r）" % (STEPPER_SOURCE, FRAME_ONLY_ANCHOR))
-    return problems
-
-
-class TheRebuildRuleIsWrittenOnTheWorldInputsTest(unittest.TestCase):
-    """形状那一半：重建判据的**源码文本**里必须有世界输入水印，且帧号只判严格回溯。
-
-    为什么两条都要：行为判据（上面那个类）要在 CLI 上跑；这条把「改回只看帧号」这件事变成一条
-    **可重放**的红臂（在真实文件的文本上做，不动工作树），两者互为对方的见证。
-    """
-
-    def test_the_rebuild_rule_reads_the_world_input_digest(self):
-        pairs = load_pairs(ROOT, (STEPPER_SOURCE,))
-        self.assertEqual(len(pairs), 1, [rel for rel, _t in pairs])
-        offenders = frame_only_rebuild_offenders(pairs)
-        self.assertEqual(offenders, [], "begin_frame 的重建判据不是「世界输入」：\n" + "\n".join(offenders))
-
-    def test_writing_the_frame_number_only_rule_back_is_red_and_names_the_line(self):
-        pairs = load_pairs(ROOT, (STEPPER_SOURCE,))
-        self.assertEqual(frame_only_rebuild_offenders(pairs), [],
-                         "the control group (the untouched file) is already red: this criterion has no discriminating power")
-        patched = patch_pairs(pairs, STEPPER_SOURCE, FRAME_ONLY_ANCHOR, "frame <= impl_->last_frame")
-        offenders = frame_only_rebuild_offenders(patched)
-        self.assertTrue(any("帧号相等" in item for item in offenders),
-                        "把「只看帧号」放回 begin_frame 却没红：%r" % (offenders,))
+#: 那三条重建判定的**形状那一半**搬走了：它们从步进器里搬到了导出预览那条策略（src/gui/timeline.cpp
+#: 的 ExportWorldPolicy），所以「判据的文本里必须有世界输入水印、帧号只判严格回溯」这一条现在判的是
+#: 新家住的那一份文本 —— 它由 real-time-preview 族的票 01 持有（tests/test_111_one_world_machinery_two_policies.py）。
+#: 这里留下的两条判据照旧覆盖**缝的行为**（见上面 TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest）：
+#: 缝换了世界输入之后由它自己请求重建，而 mode=none 那一跑仍然 Byte 级等于不给缝的对照组。
 
 # ------------------------------------------------------------------ 判据：隐式地面（世界里有、资产里没有）
 

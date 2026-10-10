@@ -71,6 +71,9 @@ NOT_PHYSICS_JUDGEMENT = {
     "test_70_atomic_bake_products": "它判烘焙产物的原子写，不判 stepper 的行为",
     "test_06_bake": "它判烘焙产物能不能复现**同一次烘焙**的真值（逐帧逐骨的世界矩阵），不判 stepper 的行为"
         "（--physics on 只是让真资产上这条判据非平凡：一份不含物理的产物什么都验不了）",
+    "test_111_one_world_machinery_two_policies":
+        "它判的是导出预览那条路的世界推进读数（三条重建判定的理由、「在同一帧上续走」那一口），真资产那一臂走的是"
+        " timeline_dump；它也跑 physics_probe，但用的是**合成场景**（判的是公共结构那一口，不是 stepper 在真资产上的行为）",
 }
 
 #: 一次性现场文件（.dsh/tmp/bow.vmd）只有这两个模块读它（test_77 的 mode-2 位置围栏复用 test_76 的

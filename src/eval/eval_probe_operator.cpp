@@ -559,6 +559,17 @@ Operator make_eval_probe_operator() {
         run_pass(scene, evaluator_b, *stepper_b, static_cast<int>(start), static_cast<int>(frames), pass2);
         const CompareResult fresh = compare_passes(pass1, pass2, static_cast<int>(shift_compare));
 
+        // 第三遍用**同一个**步进器重跑同一段帧：帧号倒回去了，所以世界必须重建 —— 而"要不要
+        // 重建"不住在步进器里（公共结构没有那条判定），**调用方**显式请求它。请求不带，第三遍就会
+        // 带着前两遍的物理状态跑，下面的逐位比对当场红。
+        {
+            const PhysicsWorldReadings before = stepper_a->readings();
+            PhysicsWorldRebuildNote note;
+            note.previous_frame = before.world_frame;
+            note.previous_inputs_digest = before.built_inputs_digest;
+            note.wanted_inputs_digest = before.built_inputs_digest;
+            stepper_a->request_rebuild(static_cast<FrameIndex>(start), note);
+        }
         SkeletonEvaluator evaluator_c(stepper_a.get(), inputs.substeps, profile.name, inputs.step_seconds);
         std::vector<FrameSample> pass3;
         run_pass(scene, evaluator_c, *stepper_a, static_cast<int>(start), static_cast<int>(frames), pass3);

@@ -594,6 +594,80 @@ std::string world_start_point_text(WorldStartPoint point) {
     return point == WorldStartPoint::CurrentState ? std::string("current-state") : std::string("start-frame");
 }
 
+// 重建理由的人话：读数与日志都读它，不读枚举、也不读散文。
+std::string world_rebuild_reason_text(WorldRebuildReason reason) {
+    switch (reason) {
+    case WorldRebuildReason::FrameRewound: return std::string("frame-rewound");
+    case WorldRebuildReason::InputsChanged: return std::string("world-inputs-changed");
+    case WorldRebuildReason::SameFrameRerun: return std::string("same-frame-rerun");
+    case WorldRebuildReason::None: break;
+    }
+    return std::string("none");
+}
+
+namespace {
+
+// 反证开关（**只有反证会设它**）：$MMDM_TIMELINE_WEAKEN_REBUILD_JUDGMENT 点名三条重建判定中的一条，
+// 这一条就当场失效。
+//
+// 为什么必须是开关而不是"改坏了再编译"：判定住在产品代码里，改坏再编译只能证明"改坏了会红"，不能证明
+// 判据分辨得出来；开关让同一个二进制上**只有一条**判定失效，于是正控与反证读的是同一份代码、同一条
+// 读数。没设 / 不认识的取值 = 三条全有效（一个拼错的开关不许悄悄改变世界的组成）。
+WorldRebuildReason weakened_rebuild_judgment() {
+    const char *text = std::getenv("MMDM_TIMELINE_WEAKEN_REBUILD_JUDGMENT");
+    if (text == nullptr) return WorldRebuildReason::None;
+    const std::string name(text);
+    if (name == "frame-rewound") return WorldRebuildReason::FrameRewound;
+    if (name == "world-inputs-changed") return WorldRebuildReason::InputsChanged;
+    if (name == "same-frame-rerun") return WorldRebuildReason::SameFrameRerun;
+    return WorldRebuildReason::None;
+}
+
+}  // namespace
+
+ExportWorldPolicy::ExportWorldPolicy(WorldStartPoint start)
+    : start_(start), weakened_(weakened_rebuild_judgment()) {}
+
+// 三条重建判定（导出预览那一侧的唯一一份实现）。步进器只交读数（core/physics_stepper.h 的
+// PhysicsWorldReadings），判定与"请求重建"都在这里 —— 谁把它们搬回物理层，同一条缝就有两处答案。
+WorldRebuildReason ExportWorldPolicy::rebuild_reason(const PhysicsStepper &stepper, FrameIndex target,
+                                                    std::uint64_t wanted_inputs_digest) const {
+    const PhysicsWorldReadings readings = stepper.readings();
+    // 世界还没站到任何一帧上（还没建起来）：建世界是步进器自己的事，不是"重建"的判定。
+    if (readings.world_frame < 0) return WorldRebuildReason::None;
+    WorldRebuildReason reason = WorldRebuildReason::None;
+    // ① 帧号倒回去了。**世界的起点是当前状态时不算**：往回擦是世界自己接着走，把它当回溯就是每次
+    //    往回擦都白扔一次世界状态 —— 而那正是那条路要留住的东西。
+    if (starts_over() && target < readings.world_frame) {
+        reason = WorldRebuildReason::FrameRewound;
+    } else if (wanted_inputs_digest != readings.built_inputs_digest) {
+        // ② 世界输入水印换了（同一帧号换 profile / N / 重力 / 实例摆位）。没有起点条件：两种都算 ——
+        //    拿着上一份输入的动量继续跑，读的人看不出自己拿到的不是他要的那个世界。
+        reason = WorldRebuildReason::InputsChanged;
+    } else if (target == readings.world_frame && readings.steps != readings.steps_at_frame_begin) {
+        // ③ 同一帧号再来一次，而世界已经走过 substep：世界带着历史，重跑不可能逐位相同。
+        //    反过来：世界一步都没走 ⇒ 不重建（"再要一次同一帧"本身不是回溯）。
+        reason = WorldRebuildReason::SameFrameRerun;
+    }
+    // 反证开关：只让点名的那一条失效（判据的正控与反证因此读的是同一份代码）。
+    if (reason != WorldRebuildReason::None && reason == weakened_) return WorldRebuildReason::None;
+    return reason;
+}
+
+WorldRebuildReason ExportWorldPolicy::apply(PhysicsStepper &stepper, Scene &scene, FrameIndex target,
+                                            std::uint64_t wanted_inputs_digest) {
+    const WorldRebuildReason reason = rebuild_reason(stepper, target, wanted_inputs_digest);
+    if (reason == WorldRebuildReason::None) return reason;
+    const PhysicsWorldReadings before = stepper.readings();
+    PhysicsWorldRebuildNote note;
+    note.previous_frame = before.world_frame;                 // 重建之前世界停在哪一帧
+    note.previous_inputs_digest = before.built_inputs_digest; // 旧世界是哪一份输入建起来的
+    note.wanted_inputs_digest = wanted_inputs_digest;         // 这一次要的是哪一份
+    // 显式请求：步进器不自己判"要不要"，它只执行被告知的那个决定。
+    stepper.request_rebuild(target, note);
+    return reason;
+}
+
 
 // 覆盖面变了就要升版本号：两份口径不同的摘要共用一个名字，同一个字符串会被读成同一件事。
 constexpr const char *kSceneEditDigestVersion = "mmdm.edit-digest/2";
@@ -733,13 +807,17 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     //   世界的起点在**这里**判一次（整个程序里唯一一处比较预览名字的地方），之后这个会话只读那个答案：
     //   回溯那一支、编辑之后那一支、以及帧缓存的取舍问的都是同一个 world_starts_over()。
     //   不认识的名字**不**退回缺省 —— 拼错一个字母就静默按导出预览跑，会让调用方以为自己读的是实时预览。
-    if (!world_start_point_for(request.preview, &world_start_)) {
+    //   世界的起点：由名字判一次，答案交给策略持用（它也是三条重建判定的第一处输入）。
+    //   不认识的名字**不**退回缺省 —— 拼错一个字母就静默按导出预览跑，会让调用方以为自己读的是实时预览。
+    WorldStartPoint requested_start = WorldStartPoint::StartFrame;
+    if (!world_start_point_for(request.preview, &requested_start)) {
         return fail(std::string("--preview '") + request.preview + "' is not one of '" + kPreviewExport +
                     "' / '" + kPreviewRealTime + "': the world would silently start from the wrong place, so it is"
                     " refused by name and no session is created");
     }
     meta_.preview = request.preview;
-    meta_.world_start = world_start_point_text(world_start_);
+    world_policy_ = ExportWorldPolicy(requested_start);
+    meta_.world_start = world_start_point_text(world_policy_.start());
     meta_.log.push_back(
         "[INFO] timeline: preview '" + request.preview + "' -> the world starts from " + meta_.world_start +
         (world_starts_over()
@@ -1051,9 +1129,10 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
             // （有工程时这里什么都不做 —— 装载进来的那一格不许被求值改掉）。
             scene_.physics.gravity = inputs.gravity;
         }
-        //   世界从哪开始由**那一个答案**交给步进器（它在 begin_frame 里只读这一格）：步进器不自己
-        //   比较预览的名字，所以「当回溯重建」这件事不会在两处各判一次。
-        owned_stepper_ = make_bullet_physics_stepper(world_profile, world_start_);
+        //   世界只认交给它的这一份 profile（重力与身份都在里面）。**世界从哪开始不交给它** ——
+        //   那一条判定住在策略里（world_policy_），由策略读步进器交出来的读数判完再显式请求重建。
+        world_profile_ = world_profile;
+        owned_stepper_ = make_bullet_physics_stepper(world_profile);
 
         meta_.substeps = inputs.substeps;
         meta_.step_seconds = inputs.step_seconds;
@@ -1089,6 +1168,37 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         meta_.log.push_back("[WARN] timeline: $MMDM_TIMELINE_TIME_BASE=float-fps is injected: frame number -> time became"
         " a FLOATING POINT ACCUMULATION of += 1/fps per frame (it drifts). This is a TEST INJECTION"
         " (counter-proof of the timeline: the time base must go red), not a normal path.");
+    }
+    //   世界输入注入缝（判据的开关）：只在 $MMDM_TIMELINE_INJECT_WORLD_INPUT 点名了时才装上，
+    //   而且帧号必须在活范围里（一个到不了的帧不许看起来像一次干净地跑完）。
+    if (const char *inject_input = std::getenv("MMDM_TIMELINE_INJECT_WORLD_INPUT");
+        inject_input != nullptr && std::strcmp(inject_input, "") != 0) {
+        inject_world_input_mode_ = inject_input;
+        if (inject_world_input_mode_ != "none" && inject_world_input_mode_ != "gravity" &&
+            inject_world_input_mode_ != "profile-identity") {
+            return fail("$MMDM_TIMELINE_INJECT_WORLD_INPUT='" + inject_world_input_mode_ +
+                        "' is not recognised: only 'none' / 'gravity' / 'profile-identity' are (a mistyped value "
+                        "must not be silently ignored)");
+        }
+        const char *inject_frame = std::getenv("MMDM_TIMELINE_INJECT_WORLD_INPUT_FRAME");
+        char *parsed_end = nullptr;
+        const long parsed = std::strtol(inject_frame == nullptr ? "" : inject_frame, &parsed_end, 10);
+        if (inject_frame == nullptr || *inject_frame == '\0' || parsed_end == nullptr || *parsed_end != '\0' ||
+            parsed < 0) {
+            return fail("$MMDM_TIMELINE_INJECT_WORLD_INPUT needs $MMDM_TIMELINE_INJECT_WORLD_INPUT_FRAME to be a "
+                        "non-negative frame number (an injection that names no frame must not look like a clean run)");
+        }
+        inject_world_input_frame_ = static_cast<FrameIndex>(parsed);
+        if (inject_world_input_frame_ < request_.start_frame || inject_world_input_frame_ > end_frame) {
+            return fail("$MMDM_TIMELINE_INJECT_WORLD_INPUT_FRAME=" + std::to_string(parsed) +
+                        " falls outside [start, end] = [" + std::to_string(request_.start_frame) + ", " +
+                        std::to_string(end_frame) + "]: the injection would never reach that frame anyway (a typo "
+                        "must not be silent)");
+        }
+        meta_.log.push_back("[WARN] timeline: $MMDM_TIMELINE_INJECT_WORLD_INPUT=" + inject_world_input_mode_ +
+                            " will fire at frame " + std::to_string(inject_world_input_frame_) +
+                            ". This is a TEST INJECTION (counter-proof of the world-input rebuild judgment), not a "
+                            "normal path.");
     }
     if (request.cache_corrupt == "off-by-one") {
         meta_.log.push_back("[WARN] timeline: $MMDM_TIMELINE_CACHE_CORRUPT=off-by-one is injected: the LOOKUP"
@@ -1187,6 +1297,50 @@ int TimelineSession::cache_lookup_key(FrameIndex frame) const {
     return static_cast<int>(frame);
 }
 
+// 测试注入（判据的开关，不是产品行为）：在点名的帧上换一处世界输入，让「世界输入水印换了必须
+// 重建」这条判定在导出预览这条路上真的可达。生产路径上换一处世界输入 = 换一次会话，所以它不可达 ——
+// 没有这条缝，那条判定只有文字判据、没有会红的反证。
+//
+// 只认点名的那几个名字：不认识的取值一律按没设处理（不许悄悄改变世界的组成）。
+void TimelineSession::apply_world_input_injection(FrameIndex frame) {
+    if (inject_world_input_frame_ < 0 || frame != inject_world_input_frame_) return;
+    if (injected_world_input_) return;
+    injected_world_input_ = true;
+    if (inject_world_input_mode_ == "none") return;
+    PhysicsWorldInputSwap swap;
+    if (inject_world_input_mode_ == "gravity") {
+        swap.has_gravity = true;
+        swap.gravity = world_profile_.gravity;
+        swap.gravity.y += 20.0f;
+        world_profile_.gravity = swap.gravity;
+    } else if (inject_world_input_mode_ == "profile-identity") {
+        swap.has_profile_identity = true;
+        swap.profile_identity = world_profile_.name + "+injected";
+        world_profile_.name = swap.profile_identity;
+    } else {
+        return;
+    }
+    owned_stepper_->inject_world_inputs(swap);
+    log_.push_back("[WARN] timeline: $MMDM_TIMELINE_INJECT_WORLD_INPUT=" + inject_world_input_mode_ +
+                   " is injected at frame " + std::to_string(frame) +
+                   ": ONE world input of this session is deliberately changed, so the export policy must see a"
+                   " different world-input watermark and rebuild the world. This is a TEST INJECTION"
+                   " (counter-proof of the world-input rebuild judgment), not a normal path.");
+}
+
+std::uint64_t TimelineSession::wanted_world_inputs_digest() const {
+    // 没有物理世界（profile none）时没有水印可比：空步进器的读数里那一格恒为 0，这里也答 0 ——
+    // 两把尺子都不存在时不许造一个"看起来比过了"的数出来。
+    if (owned_stepper_ == nullptr) return 0;
+    return physics_world_digest(resolve_physics_inputs(world_profile_, request_.substeps), scene_);
+}
+
+WorldRebuildReason TimelineSession::advance_world_policy(FrameIndex seed_frame) {
+    if (owned_stepper_ == nullptr) return WorldRebuildReason::None;
+    apply_world_input_injection(seed_frame);
+    return world_policy_.apply(*owned_stepper_, scene_, seed_frame, wanted_world_inputs_digest());
+}
+
 bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample) {
     const FrameIndex start = static_cast<FrameIndex>(request_.start_frame);
     const FrameIndex phys_before = static_cast<FrameIndex>(world_frame_);
@@ -1205,7 +1359,6 @@ bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample)
         // 往回擦是「重建 + 连续跑到该帧」：求值器把帧号倒回去之后，物理步进器的 begin_frame 会自己 reset_world() + build()（world-rewound）—— 用它，不绕开它。
         // 不许只算这一帧、也不许把世界留在后头。
         from = start;
-        rewinds_++;
         log_.push_back("[INFO] timeline: scrubbing backwards (the world is at " + std::to_string(world_frame_) +
                             " frames, the target " + std::to_string(target) + "): the physics world is REBUILT from the start frame (" +
                             std::to_string(start) + ") and runs continuously to the target frame");
@@ -1226,6 +1379,15 @@ bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample)
         // 调用不该记成一次重放。
         PhaseTimer timer(Phase::EvaluationReplay);
         for (FrameIndex frame = from; frame <= target; frame++) {
+            // 策略先判再请求：步进器不自己判"要不要重建"，三条判定都在 world_policy_ 里。
+            // 判据用的是步进器交出来的读数，请求走 request_rebuild（显式、带理由）。
+            const WorldRebuildReason rebuilt = advance_world_policy(frame);
+            if (rebuilt != WorldRebuildReason::None) {
+                rewinds_++;
+                log_.push_back("[INFO] timeline: the physics world was rebuilt at frame " +
+                               std::to_string(frame) + " (" + world_rebuild_reason_text(rebuilt) + ")");
+                if (sample != nullptr) sample->world_rebuild_reason = world_rebuild_reason_text(rebuilt);
+            }
             evaluator_->evaluate(scene_, frame);
             evaluations_++;
         }
@@ -2273,6 +2435,7 @@ std::string timeline_run_json(const TimelineRun &run) {
         out += ", \"world_frame_before\": " + json::integer(sample.phys_world_frame);
         out += ", \"world_frame_after\": " + json::integer(sample.world_frame_after);
         out += ", \"rewound\": " + std::string(sample.rewound ? "true" : "false");
+        out += ", \"world_rebuild_reason\": " + json::quote(sample.world_rebuild_reason);
         out += ", \"evaluations\": " + json::integer(sample.evaluations);
         out += ", \"physics_advanced\": " + std::string(sample.physics_advanced ? "true" : "false");
         out += ", \"wrote_edit\": " + std::string(sample.wrote_edit ? "true" : "false");
