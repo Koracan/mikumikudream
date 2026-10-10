@@ -231,3 +231,22 @@ state.commands=273、state.undo_depth=**127**（与票 01 表里那一行逐格�
 * **一条小出入（不挡合并）**：票面验收表写 `test_111` 15 条，整跑里是 **20 条**（模块全绿）——
   数字以整跑为准；票 09 收尾那一轮会再量一遍。
 * **合并**：`ec63d56`。整档与票 09 的收尾同批跑。
+
+### §10.1 tech lead 补的一处锚点（真窗口扫描漏掉的那一条）
+
+* **症状**：整条快速档绿、整条全量档里 `test_66_viewport_navigation.RealWindowTest` **红**（先是
+  "the bytes to upload in the widget (0caae47b…) and the ones in the verdict (ec1b0af6…) are not the same batch"，
+  后来同一串 op 又换成 "Qt did not deliver the synthesized mouse/wheel event"）。
+* **定位（我自己的 A/B，不是猜）**：同一串 `window_probe --op` 命令
+  * 基线二进制 `pre-pcc-mmdm_gui.exe`（家族起点那一份）：**两次都绿**；
+  * 当前二进制：**两次都红**，而且红在**实时预览**上（真窗口的缺省）。
+  机制：真窗口缺省跑实时预览 ⇒ 世界按节拍自己把场景交给窗口，于是"op 判词里该上传的那一批"与
+  "窗口此刻真的攥着的那一批"可以在一拍之间错开，而这条判据要的正是"同一批字节"。
+  这一条**不是**测导航的那几条断言：那几条读的是相机/来源读数，与模式无关。
+* **修法**（照票面第 5 条的规矩，**只动判据**）：`RealWindowTest` 在装载之后显式点一条
+  `set_preview("export")`（声明排在装载**之后** —— 每一次装载都会把那一格翻回缺省；这正是 `test_15`
+  那一步的同一个理由），并把那一串 op 的下标写成具名的（`OPEN_MOTION / DECLARE / PRESS / MOVE …`），
+  免得下次谁再插一笔就得重数。修完 `test_66` 连跑 **3 次全绿**；`test_28 / 62 / 98` 我各跑一遍也都绿
+  （那三条不需要声明）。
+* **诚实的记录**：这是票面第 5 条那条扫描漏掉的一格（"`test_28 / 62 / 66 / 98` 不需要声明"），
+  由 tech lead 在收尾时补上；提交 `0731ce0`。
