@@ -38,6 +38,12 @@ public:
     // 纪律：它**不是**命令（不追加命令日志 —— 一次擦洗只是一次视图刷新），也**不**改编辑数据；
     void set_scrub_callback(std::function<void(int)> callback) { scrub_callback_ = std::move(callback); }
 
+    //   常驻那一拍（实时预览）：**没在播放**时这一滴答做的事由窗口说 —— 它同时看得见"这一格是不是实时
+    //   预览"、"世界站在哪儿"与"窗口可见不可见"。装了它，节拍器在没播放时也转；卸掉它 ⇒ 停
+    //   （导出预览下必停就是这一条）。**同一个 tick 里推帧与常驻互斥**：播放中走推帧那条路，
+    //   没播放才轮到它。
+    void set_resident_beat(std::function<void()> beat);
+
     void set_frame(int frame);            // 擦洗（滑块与代码走同一条路）
     int frame() const { return frame_; }
     void play();                          // 播放：起定时器
@@ -72,6 +78,8 @@ private:
     void apply_frame(int frame, bool sync_slider);
     void refresh();
     void sync_range_from_session();
+    //   节拍器什么时候转：播放中，或者"常驻那一拍"装着（实时预览下没播放也要往下走）。
+    void sync_timer();
 
     QSlider *slider_ = nullptr;
     QToolButton *play_button_ = nullptr;
@@ -85,6 +93,7 @@ private:
     int load_end_frame_ = 0;          // 装载记录（诊断）
     int frame_ = 0;
     bool playing_ = false;
+    std::function<void()> resident_beat_;   // 没播放时的那一拍（空 = 没装：节拍器在没播放时不转）
     std::function<void(int)> scrub_callback_;
     Report report_;
 };

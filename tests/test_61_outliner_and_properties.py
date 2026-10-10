@@ -694,7 +694,8 @@ class KeyposeTest(ProbeCase):
 
     def test_the_action_ledger_moved_exactly_the_one_cell(self):
         found = actions(self.proc)
-        self.assertEqual(len(found), 16, self.blob)
+        #   18 = 16 + 票 02 加的那两条预览格子的动作（导出预览 / 实时预览）。
+        self.assertEqual(len(found), 18, self.blob)
         self.assertIn("mmdm_action_view_align_camera", found, sorted(found))
         self.assertEqual(found["mmdm_action_keypose"]["ticket"], "0",
                          "the ticket number of 'key pose' has to go from 3 to 0: %s" % found["mmdm_action_keypose"])

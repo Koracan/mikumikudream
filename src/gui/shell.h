@@ -109,6 +109,11 @@ public:
     HelpDisplayReport help_display_report() const;
     QString help_panel_text() const;
 
+    //   这一拍该不该有常驻那一半（实时预览 + 世界站在游标那一帧上 + 窗口看得见）：装 / 卸只有这一处判。
+    //   **公开**的理由：会话命令那条路（控制台与控制端口共用的那个执行器绑定）跑完之后也要问一次 ——
+    //   一条 set_preview / set_frame / open_model 就能把答案改掉，而它那条路不经过窗口的命令收尾。
+    void sync_resident_beat();
+
     //   控制端口在状态栏那一格（**报出点之一**）。界面文案走语言目录，端口号本身是接口文本。
     //   关掉端口时这一格说明白「为什么没开」—— 关掉必须是**看得见**的。
     void set_control_port_text(const QString& text);
@@ -146,6 +151,10 @@ public:
 
 protected:
     void resizeEvent(QResizeEvent* event) override;
+    //   窗口可见不可见只有窗口自己知道：常驻那一半的"不可见即停 / 重新可见后接着走"落在这两处。
+    void showEvent(QShowEvent* event) override;
+    void hideEvent(QHideEvent* event) override;
+    void changeEvent(QEvent* event) override;
 
 private:
     void build_menus();
@@ -161,6 +170,12 @@ private:
     void hand_over_session_scene(const ViewportScene& next);
     void show_help_payload(const AppOutcome& outcome);
     void on_export_progress(const AppExportProgress& event);
+    //   常驻那一拍（实时预览）：会话那边**续走一帧的物理量**，然后**按需**把这一拍的世界交给窗口。
+    //   它挂在时间轴面板那**一个**节拍器上，而且只在没播放时才轮到 —— 推帧与常驻互斥。
+    void resident_world_beat();
+    //   这一拍该不该轮到常驻那一半：会话那一格说实时预览、世界站在游标那一帧上，而且**窗口看得见**
+    //   （最小化 / 隐藏 ⇒ 停）。装了它节拍器在没播放时也转；卸掉它 ⇒ 停。
+    bool resident_beat_wanted() const;
     void apply_view_flags(const AppViewFlags& flags);
     void refresh_panels();
 
@@ -169,6 +184,13 @@ private:
     //   那一处被跑过多少次（那条按需的只读 op 报的读数之一）：「只有跑过东西的请求才会
     //   推它」判在它上面，而不是判在实现里。
     std::size_t scene_handovers_ = 0;
+    //   常驻那一拍此刻装没装（装/卸只在 sync_resident_beat 那一处判）。
+    bool resident_beat_installed_ = false;
+    //   测试注入（判据的开关，不是产品行为）：$MMDM_WINDOW_HIDDEN_MS=<n> —— 窗口建好时读一次，先把
+    //   窗口隐藏 n 毫秒再显示回来，于是"不可见即停 / 重新可见后接着走（不追补）"这两半能在**同一台
+    //   窗口**上判到。<= 0 / 没设 / 读不成整数 ⇒ 与从前逐字相同（窗口一建好就是亮的）。
+    int hidden_for_ms_ = 0;
+    bool hidden_scheduled_ = false;
     Viewport* viewport_ = nullptr;
     TimelinePanel* timeline_ = nullptr;
     QDockWidget* dock_outliner_ = nullptr;

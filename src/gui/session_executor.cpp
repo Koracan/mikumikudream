@@ -474,9 +474,18 @@ mmdm::SessionCommandResult WindowSessionBinding::run(
         //   重排都排在事件队列里，抓之前不抽一遍事件，抓到的会是上一批像素。
         QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
         named_the_appearance_ = false;
-        return capture_the_window(*window_, args.at(0), surface_);
+        const mmdm::SessionCommandResult shot = capture_the_window(*window_, args.at(0), surface_);
+        window_->sync_resident_beat();
+        return shot;
     }
-    return run_session_command(*session_, command, positional, named, has_window());
+    const mmdm::SessionCommandResult result =
+        run_session_command(*session_, command, positional, named, has_window());
+    //   一条会话命令就能把"这一拍该不该有常驻那一半"的答案改掉（set_preview / set_frame / open_model /
+    //   open_motion / undo…）：窗口在这里重新问一次。控制台与控制端口**共用这一条绑定**，所以两条路
+    //   都问到了 —— 而这一条路不经过窗口的命令收尾（apply_outcome），少这一下就会"命令改了答案但
+    //   节拍器还停在旧答案上"。
+    window_->sync_resident_beat();
+    return result;
 }
 
 AppOutcome WindowSessionBinding::note(const std::string& code, const mmdm::ScriptReport& report)

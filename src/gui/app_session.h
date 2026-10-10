@@ -415,6 +415,14 @@ public:
     const std::string& profile_choice() const { return profile_choice_; }
     //   会话此刻跑哪一份预览（**这一格**本身）。端口 / 脚本 / 状态栏 / 菜单读写的都是它。
     const std::string& preview_cell() const { return preview_; }
+    //   实时预览那一侧的**常驻那一拍**：世界按节拍再走一帧的物理量（不推播放头、不换世界帧号、不重置）。
+    //   返回 true = 这一拍真的走了世界。**播放中不轮到它**：推帧那一半（时间轴面板的同一滴答）本身
+    //   已经把那一帧的物理量带上了，两件在同一拍里绝不并行。导出预览下没有它。
+    bool resident_world_beat();
+    //   这一会话此刻该不该有那个常驻循环：这一格是实时预览、有会话、而且世界正站在游标那一帧上
+    //   （没有会话 / 没有模型 / 没有物理世界 ⇒ 没有循环）。窗口可见不可见那一半由窗口自己说 ——
+    //   它是窗口的事，会话看不见自己被最小化。
+    bool resident_loop_wanted() const;
     std::string state_text() const;
     const std::vector<std::string>& command_log() const { return log_; }
     AppViewFlags views() const { return views_; }

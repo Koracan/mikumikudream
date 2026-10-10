@@ -85,6 +85,7 @@ void TimelinePanel::attach_session(TimelineSession *session, int start_frame, in
     set_range(start_frame, session != nullptr ? static_cast<int>(session->timeline_end()) : end_frame);
     frame_ = std::max(start_, std::min(end_, initial_frame));
     apply_frame(frame_, /*sync_slider=*/true);
+    sync_timer();
 }
 
 // 为什么是"每次看"而不是"编辑的时候通知"：控件不该知道"谁改了动作"（那是会话/缝的事），
@@ -112,6 +113,7 @@ void TimelinePanel::detach_session() {
     load_end_frame_ = 0;
     playing_ = false;
     if (timer_ != nullptr && timer_->isActive()) timer_->stop();
+    sync_timer();   // 没有会话 ⇒ 停（常驻那一拍也一样：没有会话就没有世界可以走）
     if (slider_ != nullptr) {
         const QSignalBlocker blocker(*slider_);   // 复位不是"人拖了滑块"
         slider_->setRange(0, 0);
@@ -151,13 +153,13 @@ void TimelinePanel::set_frame(int frame) { apply_frame(frame, /*sync_slider=*/tr
 
 void TimelinePanel::play() {
     playing_ = true;
-    if (timer_ != nullptr && !timer_->isActive()) timer_->start();
+    sync_timer();
     refresh();
 }
 
 void TimelinePanel::pause() {
     playing_ = false;
-    if (timer_ != nullptr && timer_->isActive()) timer_->stop();
+    sync_timer();
     refresh();
 }
 
@@ -169,8 +171,32 @@ void TimelinePanel::toggle_play() {
     }
 }
 
+//   节拍器开合的**唯一**一处：播放中要转（推帧），装了常驻那一拍也要转（实时预览下没播放时续走世界）。
+//   不装常驻那一拍 ⇒ 与从前逐字相同：没播放就不转。
+//   「不追补」就落在这里：节拍器漏掉的滴答（卡了 / 窗口不可见那一段 / 最小化那一段）**不会被补回来**，
+//   每一拍只走一拍 —— 落后的现实时间丢掉，步长绝不放大。
+void TimelinePanel::sync_timer() {
+    if (timer_ == nullptr) return;
+    //   常驻那一拍**不**看控件自己有没有挂上会话：挂上是"有人点名要外观"那一步的事（窗口的命令路 /
+    //   端口点名那条收尾），而常驻循环属于会话与窗口 —— 装它的那一刻由窗口说了算，它自己每一拍都会
+    //   先问一遍"这一拍该不该走"。
+    const bool wanted = playing_ || resident_beat_ != nullptr;
+    if (wanted && !timer_->isActive()) timer_->start();
+    if (!wanted && timer_->isActive()) timer_->stop();
+}
+
+void TimelinePanel::set_resident_beat(std::function<void()> beat) {
+    resident_beat_ = std::move(beat);
+    sync_timer();
+}
+
 void TimelinePanel::tick() {
-    if (!playing_) return;   // 暂停之后定时器就算漏了一拍也不许推进（游标留在原地）
+    if (!playing_) {
+        //   没在播放：这一拍轮到常驻那一半（实时预览下续走世界）。推帧那一半在下面那条路上，
+        //   同一个 tick 里只有一件 —— 推帧本身已经把那一帧的物理量带上了，两件都做会走两遍。
+        if (resident_beat_) resident_beat_();
+        return;
+    }
     const int live_end = session_ != nullptr ? static_cast<int>(session_->timeline_end()) : end_;
     if (frame_ >= live_end) {
         pause();

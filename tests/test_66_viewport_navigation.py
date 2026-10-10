@@ -724,7 +724,8 @@ class ContractTest(ProbeCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         found = action_names(proc)
-        self.assertEqual(len(found), 16, sorted(found))
+        #   18 = 16 + 票 02 加的那两条预览格子的动作（导出预览 / 实时预览）。
+        self.assertEqual(len(found), 18, sorted(found))
         line = found.get("mmdm_action_view_align_camera")
         self.assertIsNotNone(line, sorted(found))
         self.assertIn("menu=mmdm_menu_view", line, line)

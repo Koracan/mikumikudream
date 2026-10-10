@@ -7,13 +7,13 @@
 
 判的是**行为与集合**，不判措辞：
 
-* **六个相位按名字读得到**：一台**没有真窗口**的会话（离屏窗口，state.has_window 为假）上，
+* **七个相位按名字读得到**：一台**没有真窗口**的会话（离屏窗口，state.has_window 为假）上，
   那条按需的只读请求（op=phases）报出六个名字各自的**两条**读数 —— 跑过几次（calls）与一共多少
   毫秒（ms）。名字是稳定名，判据按名字取值、不按位置。
 * **常规答案里一格都不带**：判的是**集合** —— 一条 run_script 答案与一条 phases 答案的顶层键集
   之差**只有** phases 这一格；status 与 widgets 的答案里也没有它。
 * **累计，不是逐请求**：同一相位的两条读数在一串读取之间**只增不减**。
-* **同量级**：一个括号里那一条请求的 duration_ms 与那六个相位在这段区间里的差之和，先**把原始
+* **同量级**：一个括号里那一条请求的 duration_ms 与那七个相位在这段区间里的差之和，先**把原始
   数字打出来**，再判成对的下界与上界。括号里那一条读请求 = 挪游标 + 点名要那一帧要画的那批字节
   （挪游标自己什么都不算，所以耗时的那些步骤只有点名那一步才会进相里）。（量在醒着的机器上；
   这台机器的原始数字就在断言前面那一行。）
@@ -36,9 +36,9 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 import ground_truth                                   # noqa: E402 —— 真资产的定位与红契约
 from test_92_control_port import Port                  # noqa: E402 —— 既有那个起真窗口的 harness
 
-#: 那六个相位的稳定名（产品那边同一组名字；判据按名字取值，所以这里也按名字写一份期望）。
+#: 那七个相位的稳定名（产品那边同一组名字；判据按名字取值，所以这里也按名字写一份期望）。
 PHASE_NAMES = ("edit_digest", "motion_encode", "viewport_assembly", "evaluation_replay",
-               "state_and_log", "outline_and_live_range")
+               "state_and_log", "outline_and_live_range", "real_time_world_advance")
 #: 那条按需的只读请求，以及它多出来的那一格的名字。
 PHASES_OP = "phases"
 #: 那两条读数的名字（计数与毫秒）。
@@ -108,7 +108,7 @@ def delta_of(before, after):
 
 
 def phase_sum_ms(delta):
-    """那六个相位在这个括号里的毫秒和（不认识的名字不算进来，它们由名字那一半单独判）。"""
+    """那七个相位在这个括号里的毫秒和（不认识的名字不算进来，它们由名字那一半单独判）。"""
     return round(sum(float((delta.get(name) or {}).get(MS_KEY) or 0.0) for name in PHASE_NAMES), 6)
 
 
@@ -156,7 +156,7 @@ def non_decreasing_problems(earlier, later, label):
 
 
 class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
-    """一台无真窗口的会话上，六个相位按名字读得到；只有问它的那条答案带它；它与 duration_ms 同量级。"""
+    """一台无真窗口的会话上，七个相位按名字读得到；只有问它的那条答案带它；它与 duration_ms 同量级。"""
 
     @classmethod
     def setUpClass(cls):
@@ -255,7 +255,7 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
         #   同一个形状在**没有会话**的时候也成立：那一块不是"会话开起来之后才长出来的一格"。
         problems = reading_problems(self.before_any_session, "a phase reading before any session")
         self.assertEqual(problems, [], "\n".join(problems))
-        print("[T102] the session reads the six phases by name: %s" % json.dumps(self.phase_block))
+        print("[T102] the session reads the seven phases by name: %s" % json.dumps(self.phase_block))
 
     def test_an_ordinary_answer_carries_no_phase_block(self):
         ordinary = self.answers.get("run_script")

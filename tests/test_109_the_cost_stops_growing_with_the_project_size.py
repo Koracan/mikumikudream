@@ -56,9 +56,9 @@ from mmd_harness import scale_motion                   # noqa: E402 —— 动�
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 
-#: 那六个相位的稳定名（产品那边同一组名字；判据按名字取值）。
+#: 那七个相位的稳定名（产品那边同一组名字；判据按名字取值）。
 PHASE_NAMES = ("edit_digest", "motion_encode", "viewport_assembly", "evaluation_replay",
-               "state_and_log", "outline_and_live_range")
+               "state_and_log", "outline_and_live_range", "real_time_world_advance")
 #: 本票判的那四相：今天**不再**跟着工程规模长的那些（一条常规命令里一次都不许出现）。
 SIZE_PHASES = ("edit_digest", "motion_encode", "viewport_assembly", "outline_and_live_range")
 CALLS_KEY = "calls"
