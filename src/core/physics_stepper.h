@@ -112,6 +112,15 @@ public:
     // 要在建世界时就用**同一个固定步长**跑 —— 步长由 N 算出来，绝不做浮点累加。
     virtual void set_substeps(int substeps) { (void)substeps; }
 
+    // 这一次**建世界**带的预滚两段（世界种子的暂态）：0/0 = 世界就是种子那一刻本身 —— 刚体摆在种子
+    // 姿态上、速度为零，一个预滚子步都不跑。与 set_substeps(N) 同一个形状：谁要在下一次建世界 / 重建
+    // **之前**说一次，说完由 build_world / request_rebuild 那两条路用它。
+    //
+    // 交下来的是**两段长度**，不是"哪一份预览"：这里没有模式名、也没有模式值 —— 谁来决定这两段多长
+    // 住在调用方那条策略里（见 gui/timeline.cpp 的 seed_preroll_for）。默认实现什么都不做：没有世界可建
+    // 的空步进器照旧；具体实现自己那一份的缺省值就是 profile 自己那两段（不改这一口时逐位不变）。
+    virtual void set_seed_preroll(int blend_steps, int hold_steps) { (void)blend_steps; (void)hold_steps; }
+
     // 换一处世界输入。**生产路径上一个调用者都没有**：生产路径的输入只由构造函数（profile 身份
     // 与重力）与 set_substeps()（N）给定，换输入就是换一次会话/重建一次世界。
     // 这条口子存在的唯一理由：让「同一帧号换输入必须重建」有一条真的会红的判据

@@ -41,6 +41,19 @@ bool world_start_point_for(const std::string &preview, WorldStartPoint *out);
 // 那一个答案的人话（"start-frame" / "current-state"）：读数要用它，而不是让读的人去认枚举。
 std::string world_start_point_text(WorldStartPoint point);
 
+// 世界种子的**暂态**（预滚那两段）——「这一次建世界带不带暂态、带多长」只有这一处答案：
+//   * 世界的起点是**起始帧**（导出预览）：profile 自己那两段 —— 那份世界的定义就是"从起始帧的姿态
+//     起、跑完预滚、速度为零"，逐位可复现靠它；
+//   * 世界的起点是**当前状态**（实时预览）：0/0 —— 那份世界**没有**播种暂态（刚体摆在建世界那一刻的
+//     姿态上、速度为零），于是它与导出那份第一帧就不同。
+// 交给物理层的只有两段长度（physics_stepper.h 的 set_seed_preroll）：物理层不知道有"模式"这回事。
+struct SeedPreroll {
+    int blend_steps = 0;
+    int hold_steps = 0;
+};
+
+SeedPreroll seed_preroll_for(WorldStartPoint start, const PhysicsProfile &profile);
+
 // 切换这一格（会话在看哪一份预览）之后，**世界那一侧**真的发生了什么。它是切换那条命令的读数：
 // 「切完真的在导出预览」与「切回实时接着走」都从这几个数里读出来，而不是靠一句承诺。
 //
@@ -300,6 +313,11 @@ struct TimelineRun {
     std::size_t camera_keyframes = 0;
     float camera_aspect = 1.6f;
     long long evaluations = 0;                 // 真的调了多少次 evaluate()（缓存加速的**可数**证据）
+    // 这一跑的世界一共走了多少物理步（预滚也算在里面），以及**这一次建世界带的那两段**（种子的暂态）：
+    // 两个数放在一起，"预滚只属于导出那一份"就是一条算术（步数 = 可见帧的 N × 帧数 + 那两段）。
+    long long world_steps = 0;
+    int seed_preroll_blend_steps = 0;
+    int seed_preroll_hold_steps = 0;
     long long cache_hits = 0;
     long long cache_misses = 0;
     long long rewinds = 0;                     // 回溯重建发生了几次
@@ -453,6 +471,10 @@ public:
     bool cache_enabled() const { return request_.frame_cache; }
     std::size_t cache_size() const { return cache_.size(); }
     long long evaluations() const { return evaluations_; }
+    // 这个世界一共走了多少物理步（预滚也算），以及**这一次建世界带的那两段**（种子的暂态）。
+    // 两个数成对读出来，"预滚只属于导出那一份"就是一条算术（步数 = 可见帧的 N × 帧数 + 那两段）。
+    long long world_steps() const;
+    SeedPreroll seed_preroll() const { return seed_preroll_for(world_policy_.start(), world_profile_); }
     long long cache_hits() const { return cache_hits_; }
     long long cache_misses() const { return cache_misses_; }
     long long rewinds() const { return rewinds_; }
@@ -535,6 +557,9 @@ private:
     void note_warning(const std::string &code, const std::string &message);
     // 测试注入（判据的开关）：在点名的帧上换一处世界输入，看策略是否重建世界。
     void apply_world_input_injection(FrameIndex frame);
+    // 把"这一次建世界带的种子暂态"交给步进器（那两段长度由 seed_preroll_for 从世界的起点算出来）。
+    // 每一个**可能建世界**的入口在动手之前都先说一次：装载、策略的每一次应用、重置物理。
+    void apply_seed_preroll();
     void write_edit_record(FrameIndex frame);   // 只有注入会调它（反证用；正常路径一次都不进）
     UndoOutcome redo_or_undo(bool undo_direction);
 
