@@ -631,8 +631,17 @@ HAND_OVER_CRITERION = (
     "viewport_->scene().fingerprint == next.fingerprint",
     "viewport_->scene().camera_matrix_sha256 == next.camera_matrix_sha256",
 )
-#: 那一处收尾的本体（shell.cpp 里：一个定义 + 两个调用点）。
+#: 那一处收尾的本体（shell.cpp 里：一个定义 + **三个**调用点）。
 HAND_OVER_FUNCTION = "hand_over_session_scene("
+#: 那一处的**定义**（唯一一行；调用点不带 "void MainWindow::" 这个头）。
+HAND_OVER_DEFINITION = "void MainWindow::hand_over_session_scene("
+#: 三个调用点各自的**宿主函数**（哪一个函数体里各一处 —— 只数"一共有几处"会把"第四处"藏进任何地方）：
+#:   · sync_viewport_to_session：擦洗那条路收场景。它**不**碰时间轴面板（面板可能挂在别处那个会话上）。
+#:   · show_the_session_now：连时间轴面板一起收的那一处 —— 窗口自己的命令路与控制端口那条路都从这儿进。
+#:   · resident_world_beat：实时预览那一拍的常驻推进按需把**这一拍**的世界交给窗口。它**不动**时间轴
+#:     面板、也**不刷**那两个面板（游标没动，面板上没有东西要跟着动），而且只在一拍真的走过世界时才
+#:     走到这一处（没走世界就直接返回）。
+HAND_OVER_CALLERS = ("sync_viewport_to_session", "show_the_session_now", "resident_world_beat")
 #: 控制端口那条路进那一处的唯一一个入口（**走进来的次数由点名决定**：一条请求里的会话命令
 #: 有没有点名要外观 —— 那是 test_92 那条活读数判的事，这一格只判"入口只有一个"）。
 PORT_ENTRY = "window->show_the_session_now()"
@@ -662,6 +671,30 @@ def slice_between(text, start, end):
     return text[begin:finish]
 
 
+#: shell.cpp 里那一个类每一个成员定义的头（返回值、名字、参数都在这一行里）。
+MEMBER_HEAD = re.compile(r"\n[^\n]*?\bMainWindow::(\w+)\s*\(")
+
+
+def member_body(text, name, owner="MainWindow"):
+    """那一个成员定义的函数体：从它的头起，到下一个成员定义之前。找不到 = None。"""
+    head = "void %s::%s(" % (owner, name)
+    start = text.find(head)
+    if start < 0:
+        return None
+    finish = text.find("\nvoid %s::" % owner, start + len(head))
+    return text[start:] if finish < 0 else text[start:finish]
+
+
+def member_bodies(text, owner="MainWindow"):
+    """每一个成员名字 -> 那一段（同一名字的多个定义拼在一起）。"""
+    heads = [(match.start() + 1, match.group(1)) for match in MEMBER_HEAD.finditer(text)]
+    out = {}
+    for index, (start, name) in enumerate(heads):
+        finish = heads[index + 1][0] if index + 1 < len(heads) else len(text)
+        out[name] = out.get(name, "") + text[start:finish]
+    return out
+
+
 def one_place_problems(sources):
     """「显示会话此刻的样子」在窗口上只有一处、两条路都走它吗？（空 = 一致）
 
@@ -678,12 +711,43 @@ def one_place_problems(sources):
         if hits != ["src/gui/shell.cpp"]:
             problems.append("the 'same bytes, do not send them again' criterion %r lives in %s: only one copy "
                             "is allowed and it belongs in the window's one place" % (needle, hits))
-    #   一处 = 一个定义 + 两个调用点（擦洗那条路收场景，加上"连时间轴面板一起收"的那一处 ——
-    #   窗口自己的命令路与控制端口那条路都从那儿进）。
-    if shell.count(HAND_OVER_FUNCTION) != 3:
-        problems.append("shell.cpp names that one place %d time(s) (expected three: one definition and the two "
-                        "callers - the scrub path's scene hand-over, and the one that also moves the timeline "
-                        "panel, which both routes go through)" % shell.count(HAND_OVER_FUNCTION))
+    #   一处 = 一个定义 + **三个**调用点。三条一起判，缺一条都能藏住第四处：
+    #     ① 总数恰好是 1 + 3（第四个调用点无处可藏）；
+    #     ② 定义恰好一处；
+    #     ③ 三个调用点各在**点名**的那个函数体里（哪三个宿主函数的理由见 HAND_OVER_CALLERS 那一段）；
+    #     ④ 除了那三个宿主与那个定义，别处一个都不许有 —— 多出来的那一处**点名**它落在哪个函数体里。
+    mentions = shell.count(HAND_OVER_FUNCTION)
+    expected = 1 + len(HAND_OVER_CALLERS)
+    if mentions != expected:
+        problems.append("shell.cpp names that one place %d time(s) (expected %d: one definition plus the %d "
+                        "callers %s - the scrub path's scene hand-over, the one that also moves the timeline "
+                        "panel which both routes go through, and the resident beat of the real-time preview)"
+                        % (mentions, expected, len(HAND_OVER_CALLERS), ", ".join(HAND_OVER_CALLERS)))
+    if shell.count(HAND_OVER_DEFINITION) != 1:
+        problems.append("shell.cpp defines that one place %d time(s) (expected exactly one %r)"
+                        % (shell.count(HAND_OVER_DEFINITION), HAND_OVER_DEFINITION))
+    bodies = member_bodies(shell)
+    for host in HAND_OVER_CALLERS:
+        body = bodies.get(host)
+        if body is None:
+            problems.append("the caller %s of that one place cannot be located in shell.cpp (did that function "
+                            "move or get renamed?)" % host)
+            continue
+        count = body.count(HAND_OVER_FUNCTION)
+        if count != 1:
+            problems.append("the caller %s names that one place %d time(s) (expected exactly one: the scrub "
+                            "path's hand-over, the one both routes go through, and the resident beat of the "
+                            "real-time preview)" % (host, count))
+    strays = []
+    for host, body in sorted(bodies.items()):
+        if host == "hand_over_session_scene" or host in HAND_OVER_CALLERS:
+            continue   # 定义本身那一行 / 那三个点名的调用点
+        count = body.count(HAND_OVER_FUNCTION)
+        if count:
+            strays.append("%s (%d time(s))" % (host, count))
+    if strays:
+        problems.append("shell.cpp calls that one place from %s: the only callers allowed are %s"
+                        % (", ".join(strays), ", ".join(HAND_OVER_CALLERS)))
     #   时间轴面板那一半也只有一处（擦洗那条路**不**碰面板：面板可能挂在别处那个会话上）。
     for needle in ("attach_session(", "detach_session()"):
         count = shell.count(needle)
@@ -738,7 +802,10 @@ class TheWindowShowsTheSessionInOnePlaceTest(unittest.TestCase):
     """窗口上「显示会话此刻的样子」只有**一处**，而且窗口自己的命令路与控制端口那条路都走它。
 
     那一处 = 时间轴面板挂到活范围与当前帧 + 视口按「与手上那份一样就不重传」收下新场景 +
-    两个面板刷新（MainWindow::hand_over_session_scene）。这一条判的是**结构**（读源码）：
+    两个面板刷新（MainWindow::hand_over_session_scene）。**三个调用点**都走它，各按自己那条路该做多少做多少：
+    擦洗那条路（sync_viewport_to_session）只收场景、不碰面板；show_the_session_now 连面板一起收（窗口自己的
+    命令路与控制端口那条路都从这儿进）；实时预览那一拍的常驻推进（resident_world_beat）按需把**这一拍**的
+    世界交给窗口，而它**不动**时间轴面板、也**不刷**那两个面板 —— 游标没动。这一条判的是**结构**（读源码）：
     它监视的坏法是"再写一份判据"或"把收尾摘掉 / 挂错地方"，两者都能给出看起来正常的读数。
     这一格判的是"入口只有一个、它是哪一处"；**哪几条请求真的走进来**（点名的那些）是
     test_92 那条活读数判的（handover 计数），两份各判一半。
@@ -747,6 +814,35 @@ class TheWindowShowsTheSessionInOnePlaceTest(unittest.TestCase):
     def test_the_criterion_lives_in_one_place_and_both_routes_reach_it(self):
         problems = one_place_problems(every_gui_source())
         self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_a_fourth_call_site_in_the_window_is_red(self):
+        #   反证：在窗口里再多加一处调用（"顺手也交一次"那一种坏法）⇒ 必须红，而且**点名**它落在哪个
+        #   函数体里，同时说清只许那三处。
+        sources = every_gui_source()
+        shell = sources["src/gui/shell.cpp"]
+        marker = "void MainWindow::apply_outcome(AppOutcome& outcome) {\n"
+        self.assertIn(marker, shell, "the place this counter-evidence injects into moved (no material on this "
+                                     "machine)")
+        sources["src/gui/shell.cpp"] = shell.replace(
+            marker, marker + "    hand_over_session_scene(ViewportScene{});\n", 1)
+        problems = one_place_problems(sources)
+        self.assertTrue(problems, "a fourth call site in the window is still green")
+        joined = " ".join(problems)
+        self.assertIn("apply_outcome", joined)
+        self.assertIn("resident_world_beat", joined)
+
+    def test_a_caller_that_lost_its_call_is_red(self):
+        #   反证：三个调用点里少一个（实时预览那一拍不再把世界交出去）⇒ 必须红，而且点名是哪一个宿主函数。
+        sources = every_gui_source()
+        shell = sources["src/gui/shell.cpp"]
+        body = member_body(shell, "resident_world_beat")
+        self.assertIsNotNone(body, "the resident beat is not in shell.cpp any more (no material on this machine)")
+        self.assertEqual(body.count(HAND_OVER_FUNCTION), 1, body)
+        sources["src/gui/shell.cpp"] = shell.replace(
+            body, body.replace(HAND_OVER_FUNCTION, "/*gone*/(", 1), 1)
+        problems = one_place_problems(sources)
+        self.assertTrue(problems, "a caller that lost its call is still green")
+        self.assertIn("resident_world_beat", " ".join(problems))
 
     def test_a_second_copy_of_the_criterion_is_red(self):
         #   反证：把同一串判据再抄一份到控制端口那一侧 ⇒ 上面那一条必须红并点名那一格。
