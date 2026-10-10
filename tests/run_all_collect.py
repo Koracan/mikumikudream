@@ -479,6 +479,13 @@ WINDOW_COLD_START_BUDGETS = {
         " the wrapper's py verb on that one session, and the criterion compares what it printed with the cells that same session"
         " really answers with when they are named. The three texts themselves are rendered from --api-json, and that is a plain"
         " process, not a window; so is every rendering criterion in this module"),
+    "test_118_the_packaged_texts_say_which_copy": (1, "the three texts inside the package say which of the"
+        " two previews a session is in: ONE offscreen window serves the whole module -- the preview script the"
+        " document itself shows is fed, verbatim, to the wrapper's py verb on that one session, and the"
+        " criterion compares what it printed with the cell that same session really answers with through the"
+        " port (read before and after that run) and with the two names --api-json declares for the switch. The"
+        " three texts themselves are rendered from --api-json, and every rendering / name-reconciliation"
+        " criterion in this module is a plain process, not a window"),
     "test_109_the_cost_stops_growing_with_the_project_size": (1, "the cost of one session command stops growing with the project size: one offscreen"
         " window runs the whole string of readings -- it opens the real model, then for each of the three motion scales (1x / 2x / 4x, built from"
         " tools/mmd_harness/scale_motion.py into that module's own temp root) it loads the scale's motion, takes three phase brackets over the same"
