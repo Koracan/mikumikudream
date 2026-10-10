@@ -166,6 +166,11 @@ struct GizmoSessionRequest {
     int end_frame = -1;                  // -1 = 用动作的最后一帧
     int frame = 0;
     std::string profile = "none";        // 拾取用不到物理；默认空步进器（纯 FK），可 --profile 覆盖
+    //   世界的起点（--preview 那两个名字）。手柄这一族没有"会话此刻那一格"可问（它开的是自己这条
+    //   只读会话）⇒ 不点名时仍是导出预览：世界从起始帧连续跑到点名的那一帧。**取值只有一处判**
+    //   （gui/timeline.h 的 world_start_point_for()）：入口把不认识的名字点名拒绝，这里只把那一格
+    //   原样带过去，谁都不再比较这两个名字。
+    std::string preview = kPreviewExport;
     std::string ik_graph_path;
     int substeps = 0;                    // <= 0 = 没点名：N 取 profile 自己的默认（timeline.cpp）
     int width = 1280;
@@ -181,6 +186,11 @@ struct GizmoRun {
     std::string model_path, motion_path, model_name;
     int frame = 0, start_frame = 0, end_frame = 0;
     std::string profile;
+    //   这一跑看到的是哪一份预览：两格都从**会话自己的 TimelineSession::meta()** 原样取来
+    //   （preview = 问了什么，world_start = 那条缝答了什么），不在这里重新推一遍 —— 推一遍就是
+    //   第二处映射，而这一族要的正是"只有一处"。
+    std::string preview;
+    std::string world_start;
     int width = 0, height = 0;
     float aspect = 1.6f;
     float radius = kBonePickRadius;

@@ -209,6 +209,19 @@ bool gizmo_request_from(const Entry &entry, const EntryArgs &args, GizmoArgs *ou
             out->session.ik_graph_path = text;
             continue;
         }
+        if (name == "preview") {
+            //   世界的起点：两个名字由**那一处**判定（gui/timeline.h 的 world_start_point_for），
+            //   与时间轴那一族走的是同一个函数、同一句拒绝。不认识的名字**点名拒绝** —— 不退回缺省：
+            //   拼错一个字母就静默按导出预览跑，调用方会以为自己跑的是实时预览那一份。
+            WorldStartPoint point = WorldStartPoint::StartFrame;
+            if (!world_start_point_for(text, &point)) {
+                return refuse("needs --preview " + std::string(kPreviewExport) + " or " +
+                              std::string(kPreviewRealTime) +
+                              " (the two starting points of the world), got '" + text + "'");
+            }
+            out->session.preview = text;
+            continue;
+        }
         if (name == "radius") {
             if (!parse_float_arg(text, &out->session.radius) || !(out->session.radius > 0.0f)) {
                 return refuse("needs a number above zero after --radius, got '" + text + "'");
@@ -409,6 +422,9 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
                 " the data path and the picture all use these two numbers) delivery=QtEvent (QApplication::sendEvent)\n",
                 qPrintable(QGuiApplication::platformName()), window.width(), window.height(), request.width,
                 request.height);
+    std::printf("[INFO] gizmo window: preview=%s world_start=%s (this run's own cell: what was asked for and"
+                " what the seam answered - read from the session's own readings, not worked out here)\n",
+                session.meta().preview.c_str(), session.meta().world_start.c_str());
     std::printf("[INFO] gizmo window: upload #%zu fingerprint=%s frame=%d instances=%zu vertices %zu bytes + indices %zu bytes"
     " (the sha256 computed over that same batch of bytes AT THE MOMENT OF UPLOAD)\n",
                 viewport->uploads().size(), viewport->uploads().back().fingerprint.c_str(),
@@ -550,10 +566,13 @@ int run_gizmo_mode(const GizmoArgs &args, int argc, char **argv) {
                                  " it is the written evidence of where the red is)\n");
             return 1;
         }
+        //   这一跑跑的是哪一份预览由它自己报出来（两格取自会话自己的读数，见 GizmoRun 那一段）：
+        //   两种模式各跑一遍同一个脚本时，"这次跑的是哪一份"就在这一行里读，不必从别处推。
         std::printf("[OK] gui gizmo dump: model='%s' frame=%d/%d..%d viewport=%dx%d ops=%d "
-                    "write_back_operator=%s\n",
+                    "write_back_operator=%s preview=%s world_start=%s\n",
                     run.model_name.c_str(), run.frame, run.start_frame, run.end_frame, run.width,
-                    run.height, static_cast<int>(run.results.size()), kEditOperatorName);
+                    run.height, static_cast<int>(run.results.size()), kEditOperatorName,
+                    run.preview.c_str(), run.world_start.c_str());
         for (int i = 0; i < 2; i++) {
             std::fflush(i == 0 ? stdout : stderr);
         }
@@ -619,6 +638,9 @@ int run_gizmo_mode(const GizmoArgs &args, int argc, char **argv) {
     std::printf("[INFO] gizmo probe: - the headless twin (the same GizmoSession implementation, the same set of pixels) -\n");
     print_op_results("gizmo probe twin   | ", twin.results);
 
+    std::printf("[INFO] gizmo probe: preview=%s world_start=%s (the widget path and the twin read the same"
+                " session source, so they are the same two cells - taken from the session's own readings)\n",
+                session.meta().preview.c_str(), session.meta().world_start.c_str());
     const std::size_t count = widget_results.size() < twin.results.size() ? widget_results.size()
                                                                          : twin.results.size();
     if (widget_results.size() != twin.results.size()) {

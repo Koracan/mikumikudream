@@ -473,9 +473,11 @@ void GizmoSession::adopt(TimelineSession &session, const GizmoSessionRequest &re
 
 TimelineRequest timeline_request_of(const GizmoSessionRequest &request) {
     TimelineRequest timeline;
-    // 手柄这一族没有会话那一格可问（它开的是自己那条只读会话）⇒ 缺省就是导出预览：世界从起始帧连续
-    // 跑到点名的那一帧，于是"同一次拖拽写出的字节可复现"在这一族里成立。
-    timeline.preview = kPreviewExport;
+    // 世界的起点**原样**带过去（这就是 --preview 那一档流到会话里的那一处）：名字到策略的映射在
+    // open() 里由 world_start_point_for() 判一次，这里既不比较名字、也不写死任何一份 —— 写死一份
+    // 就等于"这一族只有导出预览"，而这一族今天收得下两种模式的名字。手柄没有会话那一格可问（它开
+    // 的是自己那条只读会话）⇒ 不点名时 request.preview 的缺省就是导出预览（见 gizmo_session.h）。
+    timeline.preview = request.preview;
     timeline.model_path = request.model_path;
     timeline.motion_path = request.motion_path;
     timeline.start_frame = request.start_frame;
@@ -1840,6 +1842,9 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request) {
     run.model_name = session.meta().model_name;
     run.end_frame = session.meta().end_frame;
     run.profile = session.meta().profile;
+    //   这一跑跑的是哪一份预览：读数取自**会话自己**的那两格（它 open() 时判过一次），不在这里重推。
+    run.preview = session.meta().preview;
+    run.world_start = session.meta().world_start;
     run.camera = session.camera();
     run.camera_source = session.camera_source();
     run.camera_from_track = session.camera_from_track();
@@ -1924,6 +1929,9 @@ std::string gizmo_run_json(const GizmoRun &run) {
     out += ",\"start\":" + json::integer(run.start_frame);
     out += ",\"end\":" + json::integer(run.end_frame);
     out += ",\"profile\":" + json::quote(run.profile);
+    //   哪一份预览这一跑跑的是：两格都从会话自己的读数原样搬来（问了什么 / 那条缝答了什么）。
+    out += ",\"preview\":" + json::quote(run.preview);
+    out += ",\"world_start\":" + json::quote(run.world_start);
     out += ",\"viewport\":{\"width\":" + json::integer(run.width) + ",\"height\":" +
            json::integer(run.height) + ",\"aspect\":" + json::number(run.aspect) + "}";
     out += ",\"radius\":" + json::number(run.radius);
