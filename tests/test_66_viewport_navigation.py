@@ -756,11 +756,19 @@ class ContractTest(ProbeCase):
 
 
 class RealWindowTest(ProbeCase):
+    #: 这一串 op 的下标（0 起）：0 = open-model、1 = open-motion、2 = 声明导出预览、3..7 = 五个鼠标动作。
+    OPEN_MOTION, DECLARE, PRESS, MOVE, RELEASE, WHEEL, LEFT_PRESS = 1, 2, 3, 4, 5, 6, 7
     @classmethod
     def setUpClass(cls):
         cls.out = tmp_path("navigation-frame.png")
         _rm(cls.out)
-        cls.ops = FIXTURE + ["view-mouse:press:middle:320,260", "view-mouse:move:430,290",
+        #   这一族要读的是**导出那一份**，显式说出来、不靠缺省值（real-time-preview 票 07 的规矩）：
+        #   这是一台**真窗口**，它缺省跑实时预览 —— 那一份的世界按节拍自己交给窗口，于是"op 说该上传的
+        #   那一批"与"窗口此刻真的攥着的那一批"可以在一拍之间错开（下面那条一致性判据要的是同一批字节）：
+        #   实测这一串 op 在实时预览下稳定红（窗口 0caae47b… vs 判词 ec1b0af6…），而在这一条会话命令之后
+        #   两次都绿。声明**排在装载之后** —— 每一次装载都会把那一格翻回缺省。
+        cls.ops = FIXTURE + ['console:import mmdm;mmdm.session.set_preview("export")',
+                             "view-mouse:press:middle:320,260", "view-mouse:move:430,290",
                              "view-mouse:release:middle", "view-mouse:wheel:3:400,330",
                              "view-mouse:press:left:320,260"]
         cls.proc = run_probe(*cls.ops, platform="windows", shot=cls.out, timeout=900)
@@ -775,23 +783,27 @@ class RealWindowTest(ProbeCase):
 
     def test_the_real_mouse_events_really_reach_the_widget(self):
         self.assertIn("ledger=real", self.blob, self.blob)
+        #   op 号是**下标**（0 起、含装载与那一条声明）：0 = open-model、1 = open-motion、
+        #   2 = 声明导出预览、3..7 = 五个鼠标动作。按名字取，别拿手数出来的数当常量。
         press = self.assert_view_navigation_invariant(
-            self.proc, 2, gesture="orbit", phase="press", button="middle", handled=1,
+            self.proc, self.PRESS, gesture="orbit", phase="press", button="middle", handled=1,
             delivery_failures="0", cameras_matched=True)[1]
         moved = self.assert_view_navigation_invariant(
-            self.proc, 3, gesture="orbit", phase="drag", button="middle", handled=1,
+            self.proc, self.MOVE, gesture="orbit", phase="drag", button="middle", handled=1,
             delivery_failures="0", cameras_matched=True)[1]
-        self.assert_view_navigation_invariant(self.proc, 4, gesture="orbit", phase="release",
+        self.assert_view_navigation_invariant(self.proc, self.RELEASE, gesture="orbit", phase="release",
                                              handled=1, delivery_failures="0")[1]
-        wheeled = self.assert_view_navigation_invariant(self.proc, 5, gesture="zoom", phase="wheel",
+        wheeled = self.assert_view_navigation_invariant(self.proc, self.WHEEL, gesture="zoom", phase="wheel",
                                                       handled=1, delivery_failures="0")[1]
-        left = self.assert_view_navigation_invariant(self.proc, 6, gesture="select", phase="press",
+        left = self.assert_view_navigation_invariant(self.proc, self.LEFT_PRESS, gesture="select", phase="press",
                                                    button="left", handled=0, fell_through=1)[1]
         self.assertNotEqual(press["assembly"], moved["assembly"], moved["raw"])
         self.assertNotEqual(moved["assembly"], wheeled["assembly"], wheeled["raw"])
         self.assertEqual(wheeled["assembly"], left["assembly"], left["raw"])
-        self.assertEqual(navs(self.proc)[2]["session_source"], navs(self.proc)[1]["source"],
-                         navs(self.proc)[2]["raw"])
+        #   这一按把视口切到编辑器相机（source=editor-camera），而**会话自己那一份**没被动过：
+        #   所以拿它跟声明那一笔的 source（还停在会话那一份上）比。
+        self.assertEqual(navs(self.proc)[self.PRESS]["session_source"], navs(self.proc)[self.DECLARE]["source"],
+                         navs(self.proc)[self.PRESS]["raw"])
 
     def test_the_shot_is_written_and_the_report_matches_the_file(self):
         fields = shot_line_of(self.proc)
