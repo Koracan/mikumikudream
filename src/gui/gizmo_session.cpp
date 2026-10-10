@@ -58,6 +58,16 @@ Vec3 world_translation(const Mat4 &matrix) {
     return Vec3{matrix.m[3], matrix.m[7], matrix.m[11]};
 }
 
+//   视口里"拿鼠标改"的那些几何输入（手柄落点 / 枢轴 / 局部空间的基 / 命中测试）读的**那一份**姿态：
+//   物理写回**之前**那一遍（ADR-0036 第 6 条），也就是键空间那一层的世界姿态。它只由（动作，帧号）
+//   决定 ⇒ 同一次编辑在两种模式下写出的字节是同一批，而这条不是约定：这一趟里"画的那一份"
+//   （results()，物理写回之后）根本没有出现在编辑这一侧。
+//   这一处是它**唯一**的入口 —— 起拖那一处与手柄命中那一处都从这儿取，所以"只搬一半"在源码上写不出来
+//   （只搬起拖那一处的话，抓取那条路的命中测试会落在另一遍姿态上，而今天没有任何读数会因此变红）。
+const std::vector<ModelEvaluation> &edit_pose_pass(TimelineSession &session) {
+    return session.evaluator().poses_before_write_back();
+}
+
 Vec3 camera_forward(const CameraParameters &camera, float aspect) {
     const CameraViewProjection cvp = camera_view_projection(camera, aspect);
     const Mat4 world = mat4_inverse_rigid(cvp.view);
@@ -852,12 +862,14 @@ bool GizmoSession::begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOp
         result->error = "[FAIL] gizmo: the session has no model instance";
         return false;
     }
-    const std::vector<ModelEvaluation> &results = timeline().evaluator().results();
-    if (results.empty()) {
+    //   手柄的枢轴与轴系取的是**物理写回之前**那一遍（edit_pose_pass）：键空间那一层的世界姿态，
+    //   与"画的那一份"（results()，物理写回之后）是两回事 —— 实时与导出在那上面本来就不同。
+    const std::vector<ModelEvaluation> &edit_poses = edit_pose_pass(timeline());
+    if (edit_poses.empty()) {
         result->error = "[FAIL] gizmo: the evaluator has no result yet (this frame has not been evaluated)";
         return false;
     }
-    const std::vector<ModelEvaluation> &eval = results;
+    const std::vector<ModelEvaluation> &eval = edit_poses;
     const int selected = selection_.bones.front();
     const DeformSkeleton &skeleton = scene.models[0].skeleton;
     const BonePose &pose = eval[0].bones[static_cast<std::size_t>(selected)];
@@ -945,8 +957,11 @@ GizmoHandleHit GizmoSession::hit_test(float px, float py, GizmoHandleMode mode, 
                     " pick/select a bone first and only then grab a handle (without a bone there is no which-one-was-clicked)";
         return fail(hit);
     }
-    const std::vector<ModelEvaluation> &results = timeline().evaluator().results();
-    if (results.empty()) {
+    //   手柄落点与局部空间的基读的是**物理写回之前**那一遍（edit_pose_pass）：与起拖那一处**同一份**
+    //   姿态 —— 两处各读各的（一处读画的那一份、一处读编辑那一份）不会让任何判据变红，只会让抓取的
+    //   手柄落在另一个地方。命中测试本身用的就是这一份枢轴与基。
+    const std::vector<ModelEvaluation> &edit_poses = edit_pose_pass(timeline());
+    if (edit_poses.empty()) {
         GizmoHandleHit hit;
         hit.error = "[FAIL] gizmo hit: the evaluator has no result yet (this frame has not been evaluated)";
         return fail(hit);
@@ -959,18 +974,18 @@ GizmoHandleHit GizmoSession::hit_test(float px, float py, GizmoHandleMode mode, 
     }
     const int selected = selection_.bones.front();
     const DeformSkeleton &skeleton = scene.models[0].skeleton;
-    if (static_cast<std::size_t>(selected) >= results[0].bones.size() ||
+    if (static_cast<std::size_t>(selected) >= edit_poses[0].bones.size() ||
         static_cast<std::size_t>(selected) >= skeleton.bones.size()) {
         GizmoHandleHit hit;
         hit.error = "[FAIL] gizmo hit: the selected bone index " + std::to_string(selected) + " is out of range";
         return fail(hit);
     }
-    request.pivot = world_translation(results[0].bones[static_cast<std::size_t>(selected)].world);
+    request.pivot = world_translation(edit_poses[0].bones[static_cast<std::size_t>(selected)].world);
     if (grab_spec_.space == GizmoSpace::Local) {
         const Bone &bone = skeleton.bones[static_cast<std::size_t>(selected)];
-        if (bone.parent >= 0 && static_cast<std::size_t>(bone.parent) < results[0].bones.size()) {
+        if (bone.parent >= 0 && static_cast<std::size_t>(bone.parent) < edit_poses[0].bones.size()) {
             request.basis = quat_normalize(
-                quat_from_mat4(results[0].bones[static_cast<std::size_t>(bone.parent)].world));
+                quat_from_mat4(edit_poses[0].bones[static_cast<std::size_t>(bone.parent)].world));
         }
     }
     std::string injection_warning;
@@ -1485,7 +1500,9 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
                        std::to_string(skeleton.bones.size()) + " bones)";
         return result;
     }
-    const std::vector<ModelEvaluation> &results = timeline().evaluator().results();
+    //   打键打的是**键空间那一层的数**（edit_pose_pass：物理写回之前那一遍）—— 与手柄那两处同一份，
+    //   于是"同一个姿态在两种模式下打出同一批字节"不是一句约定。
+    const std::vector<ModelEvaluation> &results = edit_pose_pass(timeline());
     if (results.empty() || static_cast<std::size_t>(bone) >= results[0].bones.size()) {
         result.error = "[FAIL] gizmo: keypose cannot get the evaluated result of frame " + std::to_string(op.edit_frame) + "";
         return result;
@@ -1560,7 +1577,9 @@ GizmoPoseFields GizmoSession::pose_fields(int bone, int frame, std::string *erro
         return fail("[FAIL] gizmo: the bone index " + std::to_string(bone) + " is out of range (this model has " +
                     std::to_string(skeleton.bones.size()) + " bones)");
     }
-    const std::vector<ModelEvaluation> &results = timeline().evaluator().results();
+    //   面板上显示的那几个数就是**键空间那一层**的数（见 pose_component_decls 的七个分量）：读的是
+    //   物理写回之前那一遍（edit_pose_pass），与拿它去改数的那一处同源。
+    const std::vector<ModelEvaluation> &results = edit_pose_pass(timeline());
     if (results.empty() || static_cast<std::size_t>(bone) >= results[0].bones.size()) {
         return fail("[FAIL] gizmo: cannot get frame " + std::to_string(frame) + "");
     }
@@ -1618,7 +1637,9 @@ GizmoOpResult GizmoSession::edit_pose_component(const GizmoPoseEditRequest &requ
         return fail("[FAIL] gizmo: the bone named by the number change '" + request.bone_name + "' is not in the model (this model has " +
                     std::to_string(skeleton.bones.size()) + " bones)");
     }
-    const std::vector<ModelEvaluation> &results = timeline().evaluator().results();
+    //   属性面板改的是**键空间那一层的数**：与拖拽那条路取的是同一份姿态（edit_pose_pass = 物理写回
+    //   之前那一遍）—— 于是同一次编辑在两种模式下写出的字节逐位相同。
+    const std::vector<ModelEvaluation> &results = edit_pose_pass(timeline());
     if (results.empty() || static_cast<std::size_t>(bone) >= results[0].bones.size()) {
         return fail("[FAIL] gizmo: cannot get frame " + std::to_string(request.frame) + "");
     }
