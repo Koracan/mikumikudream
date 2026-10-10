@@ -72,6 +72,13 @@ public:
     void skin(const Scene& scene, std::size_t model_index);
 
     const std::vector<ModelEvaluation>& results() const { return results_; }
+    //   编辑读的那一份：物理写回**之前**那一遍姿态（ADR-0036 第 6 条），也就是键空间那一层的世界姿态。
+    //   它只由（动作，帧号）决定 —— 世界走过多少子步、这一跑是哪一份预览，一个字都不进它；所以视口里
+    //   "拿鼠标改"的几何输入（手柄落点 / 枢轴 / 局部空间的基 / 命中测试）读它，同一次编辑写出的字节
+    //   与模式无关就成了结构上的事，而不是一句约定。画的人读的仍然是 results()（写回之后那一遍）。
+    //   两遍都是同一个 Runtime::collect 收出来的（一处实现）：两遍收的是同一批骨、逐骨一条判据都没有，
+    //   所以"这一遍收哪些骨"不可能是两份答案 —— 给骨头分类这件事因此没有地方可写。
+    const std::vector<ModelEvaluation>& poses_before_write_back() const { return before_write_back_; }
     const std::vector<EvalWarning>& warnings() const { return warnings_; }
     void add_warning(const std::string& code, const std::string& message);
 
@@ -110,7 +117,8 @@ private:
     FrameIndex start_frame_ = kStartFrameAuto;
     bool start_frame_explicit_ = false;
     std::vector<EvalWarning> warnings_;
-    std::vector<ModelEvaluation> results_;
+    std::vector<ModelEvaluation> results_;              // 物理写回**之后**那一遍（画的人读的）
+    std::vector<ModelEvaluation> before_write_back_;    // 物理写回**之前**那一遍（编辑读的，见上面那个访问器）
     // bind 逆必须是资产的静置姿态（saba 的 m_inverseInit 只在建模时算一次、之后不变）。
     std::vector<std::vector<Vec3>> bind_origins_;
 };

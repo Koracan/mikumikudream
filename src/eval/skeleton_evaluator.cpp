@@ -558,13 +558,11 @@ struct Runtime {
     }
 };
 
-//   物理**之后**的那三笔（贴写回 / 算第二遍 / 收集结果）只有这一处实现：evaluate() 与
-//   republish_after_physics() 都从它后面走，于是"结果怎么从姿态通道里来"不会有两份写法。
-void apply_physics_write_back_and_collect(std::vector<Runtime>& runtimes,
-                                         std::vector<ModelEvaluation>* results) {
-    for (Runtime& runtime : runtimes) runtime.apply_physics_pose();
-    for (Runtime& runtime : runtimes) runtime.evaluate_pass(true);
-
+//   收集那一半只有这一处实现：**物理写回之后**那一遍（画的人读的 results()）与**物理写回之前**
+//   那一遍（编辑读的 poses_before_write_back()）都从它走。它逐骨**一条判据都没有** —— 两遍收的是
+//   同一批骨、同一批字段，所以"这一遍收哪些骨"不可能是两份答案，给骨头分类（"控制骨"/"物理骨"）
+//   这件事因此没有地方可写（ADR-0036 第 6 条要的正是这一点）。
+void collect_poses(std::vector<Runtime>& runtimes, std::vector<ModelEvaluation>* results) {
     results->resize(runtimes.size());
     for (std::size_t i = 0; i < runtimes.size(); i++) {
         (*results)[i].model_index = i;
@@ -573,6 +571,15 @@ void apply_physics_write_back_and_collect(std::vector<Runtime>& runtimes,
         (*results)[i].skinned_positions.clear();
         (*results)[i].skinned_normals.clear();
     }
+}
+
+//   物理**之后**的那三笔（贴写回 / 算第二遍 / 收集结果）只有这一处实现：evaluate() 与
+//   republish_after_physics() 都从它后面走，于是"结果怎么从姿态通道里来"不会有两份写法。
+void apply_physics_write_back_and_collect(std::vector<Runtime>& runtimes,
+                                         std::vector<ModelEvaluation>* results) {
+    for (Runtime& runtime : runtimes) runtime.apply_physics_pose();
+    for (Runtime& runtime : runtimes) runtime.evaluate_pass(true);
+    collect_poses(runtimes, results);
 }
 
 }  // namespace
@@ -672,6 +679,11 @@ void SkeletonEvaluator::evaluate(Scene& scene, FrameIndex frame) {
     //    下一步要把它发布给物理。跳过标记骨会让通道里那根骨的位置退化成**父骨**的位置（证据与后果
     for (Runtime& runtime : runtimes) runtime.evaluate_pass(false);
 
+    //    编辑读的那一份就在这一刻收下来：物理还没写回，状态里是**键空间那一层的世界姿态**。
+    //    再往后一步，apply_physics_pose() 会把物理写回的骨的世界改写掉，这一遍就再也取不回来了
+    //    ——（同一帧 + 同一份动作 ⇒ 同一批字节，与这一跑是哪一份预览无关）。
+    collect_poses(runtimes, &before_write_back_);
+
     for (Runtime& runtime : runtimes) runtime.publish_pose(frame);
 
     //   起始帧只是"这次模拟从哪里开始"的记账，它对"这一帧推进多少子步"没有发言权：每一个可见帧都推进 N 个子步，
@@ -711,6 +723,9 @@ void SkeletonEvaluator::republish_after_physics(Scene& scene, FrameIndex frame) 
     }
     for (Runtime& runtime : runtimes) runtime.prepare_frame(frame);
     for (Runtime& runtime : runtimes) runtime.evaluate_pass(false);
+    //    编辑读的那一份与 evaluate() 里那一笔同源、同一时刻（写回之前）：这一拍走完世界，
+    //    编辑手里的几何输入必须跟着这一帧走，否则常驻推进之后手柄会落在上一拍的姿态上。
+    collect_poses(runtimes, &before_write_back_);
     apply_physics_write_back_and_collect(runtimes, &results_);
 }
 

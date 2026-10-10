@@ -520,6 +520,15 @@ WINDOW_COLD_START_BUDGETS = {
         " playback is only driven by the probe's play op, so the two halves of 'one beat, two mutually exclusive"
         " branches' cannot be read on one window (the exclusive shape itself is pinned as a text criterion, with a"
         " counter-proof)"),
+    "test_116_edits_read_the_pose_before_physics": (7, "the viewport's mouse edits read the pose from BEFORE physics writes"
+        " back: THREE arms run the SAME string of ops (two --profile stable -- one per preview name -- and one"
+        " --profile none, which is the independent reference for 'the pass before the write-back' because with no world"
+        " the two passes are one), TWO arms run the SAME named grab gesture -- one per preview name -- and TWO arms run"
+        " the same panel edit through the script entry (one per preview name). Seven launches is the minimum: every"
+        " criterion compares two runs that differ in exactly the --preview word (each run's own readings are that"
+        " comparison's two sides, so no two of them can share a launch), and the no-world arm is the third reading the"
+        " same comparison needs (without it 'the handle reads the pass before the write-back' would have nothing to be"
+        " equal to); the panel arms are the other edit path and each of them is a process of the script entry"),
 }#: 「窗口冷启」= 一次窗口二进制的进程启动。数它的钩子按**可执行文件名**认（不依赖 PATH /
 #: 环境变量），所以这条判据在任何机器上数的是同一件事。
 WINDOW_BINARY_NAME = "mmdm_gui.exe"
