@@ -1133,6 +1133,10 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         //   那一条判定住在策略里（world_policy_），由策略读步进器交出来的读数判完再显式请求重建。
         world_profile_ = world_profile;
         owned_stepper_ = make_bullet_physics_stepper(world_profile);
+        // 装载时就把"这一次建世界带的种子暂态"说一次：世界是在**第一次要点名读**的时候才建起来的
+        //（那一次也走策略那条路、会再说一次），但这两处说的是同一个答案（seed_preroll_for），
+        // 所以步进器手里的那两段从会话存在的那一刻起就是对的。
+        apply_seed_preroll();
 
         meta_.substeps = inputs.substeps;
         meta_.step_seconds = inputs.step_seconds;
@@ -1289,6 +1293,10 @@ SessionCamera TimelineSession::camera_at(FrameIndex frame) const {
     return view_camera_at(scene_.camera_keyframes, camera_source_, frame, editor_camera_);
 }
 
+long long TimelineSession::world_steps() const {
+    return owned_stepper_ != nullptr ? owned_stepper_->readings().steps : 0;
+}
+
 int TimelineSession::cache_key(FrameIndex frame) const { return static_cast<int>(frame); }
 
 // 注入 off-by-one 时用帧号 - 1 的键 ⇒ 往前的每一次擦洗都会命中前一帧，缓存不再是加速器。
@@ -1328,6 +1336,29 @@ void TimelineSession::apply_world_input_injection(FrameIndex frame) {
                    " (counter-proof of the world-input rebuild judgment), not a normal path.");
 }
 
+// 世界种子的暂态（预滚两段）：世界的起点那**一个**答案在这里变成两段长度。为什么只有这一处：
+// 「导出那份从起始帧的姿态起、跑完预滚」与「实时那份不带暂态」是这两份预览的定义，而定义只有一处；
+// 交给物理层的只有两段长度，所以 physics/ 与 core/ 里一个模式名都不需要出现。
+//
+// 它**不进**世界输入水印（physics/physics_inputs.h 里写了为什么）：那两段是"这一份 profile 说世界该
+// 怎么种"的属性，而"这一次建法带不带暂态"是每条策略的建法常数。混进水印会让"切到导出再切回实时"
+// 之后的第一次点名读看见"输入换了"而重建世界 —— 那正好打红"切回实时接着那份世界继续走"。
+SeedPreroll seed_preroll_for(WorldStartPoint start, const PhysicsProfile &profile) {
+    SeedPreroll seed;
+    if (start == WorldStartPoint::StartFrame) {
+        seed.blend_steps = profile.preroll.blend_steps;
+        seed.hold_steps = profile.preroll.hold_steps;
+    }
+    return seed;
+}
+
+// 把这一次的种子暂态交给步进器（0/0 = 不带）。没有步进器（profile none）时没有世界可建，什么都不用说。
+void TimelineSession::apply_seed_preroll() {
+    if (owned_stepper_ == nullptr) return;
+    const SeedPreroll seed = seed_preroll_for(world_policy_.start(), world_profile_);
+    owned_stepper_->set_seed_preroll(seed.blend_steps, seed.hold_steps);
+}
+
 std::uint64_t TimelineSession::wanted_world_inputs_digest() const {
     // 没有物理世界（profile none）时没有水印可比：空步进器的读数里那一格恒为 0，这里也答 0 ——
     // 两把尺子都不存在时不许造一个"看起来比过了"的数出来。
@@ -1338,6 +1369,9 @@ std::uint64_t TimelineSession::wanted_world_inputs_digest() const {
 WorldRebuildReason TimelineSession::advance_world_policy(FrameIndex seed_frame) {
     if (owned_stepper_ == nullptr) return WorldRebuildReason::None;
     apply_world_input_injection(seed_frame);
+    // 先说明"这一次建世界带不带种子的暂态"，再让策略判要不要建：步进器在下一次 begin_frame 里
+    // 用到的就是刚刚交下来的那两段（第一条帧上世界还不存在时建起来的那一次也一样）。
+    apply_seed_preroll();
     const WorldRebuildReason reason =
         world_policy_.apply(*owned_stepper_, scene_, seed_frame, wanted_world_inputs_digest());
     // 那条缝上流过的请求数（读数用）：apply() 真的请求了才 +1（None = 没有请求，什么都没流过去）。
@@ -1439,12 +1473,23 @@ PreviewSwitchReadings TimelineSession::switch_preview(WorldStartPoint point) {
     return readings;
 }
 
-//   重置物理：在当前帧重新播种（丢弃历史）、接着往下走。**不改动作、不改帧号、不进撤销栈**。
+//   重置物理：在**游标那一帧**重新播种（丢弃历史）、接着往下走。**不改动作、不改帧号、不进撤销栈**。
+//
+//   为什么是**游标**那一帧，而不是"世界碰巧停在哪一帧"：会话此刻站在哪一帧才是"当前帧"，而世界可能
+//   落在后头（只挪了游标、还没点名要过读 —— 那种时候游标 5、世界 0）。用户按这一下要的是"从我现在看的
+//   这一帧重新开始"，所以种子取的是**游标那一帧发布的姿态**：请求记在游标那一帧上，紧接着的那一次求值
+//   把那一帧的姿态发布出来，请求就在那一次 begin_frame 里执行 —— 中间那些帧一帧都不跑（不重放 0..F）。
+//
+//   世界还没站到任何一帧上（world_frame_ < 0，还没建过）时照同一个规矩种：那一下就是"在这一帧把世界
+//   建起来"，没有历史可丢，读数里 world_frame=-1->F 如实说出来。没有世界可建（profile none）照旧具名拒绝。
 //
 //   它是**一条显式重建请求**流过那条缝：这里不判"要不要重建"（那是导出策略的回答），只是有人点名要了
 //   这一次。请求在**下一次 begin_frame** 执行（世界的种子是求值器为那一帧发布的姿态，早一步读到的是
 //   上一帧留在通道里的那一份）；紧接着那一次求值就把这一帧走完 —— 于是"接着往下走"是这一条命令里
 //   真的发生的事，不是一句承诺。
+//
+//   种子带不带暂态也在这条命令里说一次（apply_seed_preroll）：实时那份**不跑预滚**，所以重置那一趟重建
+//   从这一帧的姿态起、一个预滚子步都不跑（步数账落到 N，不是 220+N）。
 //
 //   这一笔工时算在**实时世界自己那一拍**（Phase::RealTimeWorldAdvance）上，不算在"重放"那一相里：
 //   这里没有从起始帧重放任何东西（游标没动、起始帧没参与），记成重放会让读那一相的人以为又重放了一遍。
@@ -1459,17 +1504,20 @@ PhysicsResetReadings TimelineSession::reset_physics() {
                            " there is nothing to reseed. Nothing was done.";
         return readings;
     }
-    if (world_frame_ < 0) {
-        readings.problem = "the world is not standing on any frame yet (no world has been built): there is"
-                           " nothing to discard. Name a read that needs this frame first, then reset."
-                           " Nothing was done.";
+    // 在哪一帧重新播种 = **游标那一帧**（会话此刻站着的那一帧）。世界落后时它就是"把世界带到你看着的
+    // 这一帧、在这一帧新种下"，而不是在世界碰巧停着的那一帧上种。
+    const FrameIndex frame = static_cast<FrameIndex>(display_frame_ >= 0 ? display_frame_ : request_.start_frame);
+    if (!frame_in_live_range(frame)) {
+        readings.problem = out_of_range_text(frame);
         return readings;
     }
-    const FrameIndex frame = static_cast<FrameIndex>(world_frame_);
     readings.frame = frame;
     readings.world_frame_before = world_frame_;
     readings.evaluations_before = evaluations_;
     readings.steps_before = owned_stepper_->readings().steps;
+
+    // 这一次建世界**不带种子的暂态**（实时那一份的规矩）：同一个答案 seed_preroll_for，物理层不知道有模式。
+    apply_seed_preroll();
 
     // 那一条请求（显式、带它自己核得过来的事实）：
     const PhysicsWorldReadings before = owned_stepper_->readings();
@@ -2411,6 +2459,12 @@ TimelineRun run_timeline(const TimelineRequest &request) {
     for (const std::string &line : session.log()) run.log.push_back(line);
     if (run.error.empty() && !session.violation().empty()) run.error = session.violation();
     run.evaluations = session.evaluations();
+    run.world_steps = session.world_steps();
+    {
+        const SeedPreroll seed = session.seed_preroll();
+        run.seed_preroll_blend_steps = seed.blend_steps;
+        run.seed_preroll_hold_steps = seed.hold_steps;
+    }
     run.cache_hits = session.cache_hits();
     run.cache_misses = session.cache_misses();
     run.rewinds = session.rewinds();
@@ -2594,6 +2648,11 @@ std::string timeline_run_json(const TimelineRun &run) {
     out += "  \"substeps\": " + json::integer(run.substeps) + ",\n";
     out += "  \"step_seconds\": " + std::string(double_text(run.step_seconds)) + ",\n";
     out += "  \"physics_advanced\": " + std::string(run.physics_advanced ? "true" : "false") + ",\n";
+    // 这一跑的世界走了多少步 + 这一次建世界带的那两段（种子的暂态）：放在一起读，"预滚只属于导出那份"
+    // 是一条算术（步数 = 可见帧的 N × 帧数 + 那两段），而不是一句要靠散文推的话。
+    out += "  \"world_steps\": " + json::integer(run.world_steps) + ",\n";
+    out += "  \"seed_preroll_blend_steps\": " + json::integer(run.seed_preroll_blend_steps) + ",\n";
+    out += "  \"seed_preroll_hold_steps\": " + json::integer(run.seed_preroll_hold_steps) + ",\n";
     out += "  \"evaluations\": " + json::integer(run.evaluations) + ",\n";
     out += "  \"cache_hits\": " + json::integer(run.cache_hits) + ",\n";
     out += "  \"cache_misses\": " + json::integer(run.cache_misses) + ",\n";

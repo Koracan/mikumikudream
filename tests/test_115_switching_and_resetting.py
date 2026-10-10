@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起窗口进程（**五次**），所以它在 tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里
-#   有一笔预算：一台**离屏**控制端口窗口（切到导出 / 切回实时 / 切来切去的幂等 / 重置物理 / 它在导出下具名拒绝
-#   —— 全部在**同一台**窗口的同一条会话上读，因为这几条判据要的正是"同一份世界被切来切去"），**三次**脚本入口
-#   （一次全程导出预览：它是"从会话一开始就在导出预览"那一臂；一次实时预览 + --start 5、一次导出预览 + --start 5：
-#   起始帧那条具名提示的正反两臂），加一次**窗口探针**（菜单那一面：那一项挂的是同一条命令名，点了真的做事，
-#   不在实时预览下同样具名拒绝 —— 这一面只有探针那条路读得到）。五次是这几件事的最小值：那三条臂各自是一份
-#   独立的会话（那条提示与"起点的两臂"都必须从**开场声明**出发），端口那一族必须在同一条会话上，而菜单是
-#   另一个面（它走的是窗口的动作表那条路，不是会话命令那条）。
+# WINDOW-MODULE: 本模块起窗口进程（**八次**），所以它在 tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里
+#   有一笔预算：一台**离屏**控制端口窗口（切到导出 / 切回实时 / 切来切去的幂等 / 重置物理 / 它在导出下具名拒绝 /
+#   世界落后游标时的重置 —— 全部在**同一台**窗口的同一条会话上读，因为这几条判据要的正是"同一份世界被切来切去、
+#   被重置"），**四次**脚本入口（一次全程导出预览：它是"从会话一开始就在导出预览"那一臂；一次实时预览 + --start 5
+#   （既是起始帧那条具名提示的一臂，也是"一个在那一帧被种下的实时世界"那份孪生参照）、一次导出预览 + --start 5：
+#   起始帧那条具名提示的反向那一臂；一次"世界落后游标时重置"：它读重置之后那一帧的字节），加一次**窗口探针**
+#   （菜单那一面：那一项挂的是同一条命令名，点了真的做事，不在实时预览下同样具名拒绝 —— 这一面只有探针那条路
+#   读得到），再加**两次 timeline_dump**（同一个夹具、同一串请求、只差 --preview：预滚两段只属于导出那一份这条
+#   算术要**两条臂各自**的读数 —— 世界的步数账、这一次建世界带的那两段、求值次数、每帧子步数；数据路径没有常驻
+#   那一拍，所以那几个数是确定的）。八次是这几件事的最小值：每一条臂都是一份独立的开场声明或另一条路径
+#   （端口 / 脚本 / 探针 / 数据），端口那一族必须在同一条会话上，而两条 timeline_dump 各自报自己那一份。
 """切模式与重置物理：切到导出**同步**重建、切回实时接着走、重置物理在当前帧重新播种。
 
 判的是**行为与读数**：控制端口那条按需的只读 op（state）、点名的会话命令（dump_bones 写下来的骨矩阵、
@@ -30,6 +33,14 @@ world_start= / reseeded_at= / start_frame_hint=）。不读源码 —— 只有�
 * **重置物理不进撤销栈、不改脏；它只在实时预览下出现**（导出预览下具名拒绝、什么都不做）。
 * **重置物理是"一条请求重建"流过那一条缝**（形状判据 + 反证）。
 * **实时下改起始帧照旧成功，并给一句具名提示**（它此刻不改变你看见的那一份）。
+
+这一票之后补上的两条（收尾补丁）：
+
+* **预滚两段只属于导出那一份的世界种子**：实时那份在建世界前把预滚两段置 0（策略调输入，物理层不知道
+  有模式这回事）⇒ 实时那一趟（第一次建世界 + 重置那一次）一个预滚子步都不跑，而导出那条路一字不变。
+  读数是**一条算术**：世界的步数账 = 可见帧的 N × 帧数 + 这一次建世界带的那两段（实时那份 0+0）。
+* **重置落在游标那一帧上**：世界落后游标（只挪了游标、还没点名要过读）时，重置把世界带到**游标那一帧**、
+  在那一帧新种下、**不重放**中间那些帧（求值只多一次）；帧号 / 动作字节与摘要 / 撤销栈一个都不动。
 
 每条判据都是一个纯函数：喂给真读数必须绿，喂给弄坏的读数必须红并点名它比的是哪两样；控制臂先自证真实读数
 本来是绿的。夹具是仓库里那对单关节摆（4 根骨、0..40 帧）：这一票判的是"世界怎么被切、怎么被重置"，不是资产。
@@ -85,6 +96,13 @@ WORLD_START = "world_start"
 RESEEDED_AT = "reseeded_at"
 HINT = "start_frame_hint"
 START_FRAME_CELL = "start_frame"
+EVALUATIONS = "evaluations"
+#: 种子暂态那一族的读数（timeline_dump 交出来的那一份报告里那几格）。
+WORLD_STEPS = "world_steps"
+SEED_BLEND = "seed_preroll_blend_steps"
+SEED_HOLD = "seed_preroll_hold_steps"
+#: 世界落后游标那一格用的那一帧：只挪游标、世界还在原处（DEEP 就是那一串走法最后站的那一帧）。
+LAG_FRAME = DEEP
 #: 那三条重建判定各自的名字（导出那一侧唯一的一份实现给出来的）。
 REASONS = ("frame-rewound", "world-inputs-changed", "same-frame-rerun")
 
@@ -256,6 +274,148 @@ def must_differ_problems(label, left, right, what, why):
         return ["%s: the two %s readings are the same (%s): %s" % (label, what, str(left)[:16], why)]
     return []
 
+
+
+# ------------------------------------------------------------------ 种子暂态那一族（预滚只属于导出那份）
+
+def preroll_only_belongs_to_export_problems(rt_arm, ex_arm):
+    """**预滚两段只属于导出那一份的世界种子**：两条臂各自的步数账 = 可见帧的 N × 帧数 + 那两段。空 = 一致。
+
+    两条臂读的是 timeline_dump 交出来的同一份报告（同一个夹具、同一串请求、只差 --preview），比的是
+    **这四个数**：世界一共走了多少步、这一次建世界带的那两段（种子的暂态）、求值了几次、每帧几个子步。
+    实时那一份的两段必须是 0+0（没有播种暂态），导出那一份必须不是；而两条臂的步数差必须**恰好**等于
+    那两段之差 —— 这一条把"预滚只属于导出"钉成一条算术，不是一句靠散文推的话。
+
+    边界（判据自己钉住它）：这条算术读的是**一次请求**、而且那一次**只建一次世界**（rewinds=0）的臂 ——
+    那样"世界的步数账"才等于"求值次数 × N + 那两段"（多次请求里有重建、有缓存命中：那几个数是累计的，
+    与"当前这个世界走了多少步"不是一回事）。
+    """
+    problems = []
+    readings = {}
+    for label, arm, want_transient in (("the real-time arm", rt_arm, False),
+                                       ("the export arm", ex_arm, True)):
+        requests = arm.get("requests")
+        rewinds = number_of(arm, "rewinds", None)
+        if not isinstance(requests, list) or len(requests) != 1 or rewinds != 0:
+            problems.append("%s: this arm is not the single-request arm this arithmetic needs (requests=%r"
+                            " rewinds=%r): the step ledger belongs to the CURRENT world, so a run with"
+                            " rebuilds or cache hits reads cumulative numbers"
+                            % (label, None if not isinstance(requests, list) else len(requests), rewinds))
+            continue
+        blend = number_of(arm, SEED_BLEND, None)
+        hold = number_of(arm, SEED_HOLD, None)
+        steps = number_of(arm, WORLD_STEPS, None)
+        evaluations = number_of(arm, "evaluations", None)
+        substeps = number_of(arm, "substeps", None)
+        if None in (blend, hold, steps, evaluations, substeps):
+            problems.append("%s: the run does not report the four numbers this criterion reads (%s=%r %s=%r %s=%r"
+                            " evaluations=%r substeps=%r)"
+                            % (label, WORLD_STEPS, arm.get(WORLD_STEPS), SEED_BLEND, arm.get(SEED_BLEND),
+                               SEED_HOLD, arm.get(SEED_HOLD), arm.get("evaluations"), arm.get("substeps")))
+            continue
+        readings[label] = (blend, hold, steps, evaluations, substeps)
+        expected = evaluations * substeps + blend + hold
+        if steps != expected:
+            problems.append("%s: the world took %d steps while %d evaluation(s) x %d substep(s) + a %d+%d step"
+                            " transient = %d (this criterion compares those two numbers)"
+                            % (label, steps, evaluations, substeps, blend, hold, expected))
+        if want_transient and blend + hold <= 0:
+            problems.append("%s: this run's world was seeded with NO transient (%s=%d %s=%d) while the export copy"
+                            " is defined as running the profile's pre-roll from the start frame: the export bytes"
+                            " would not be the export world"
+                            % (label, SEED_BLEND, blend, SEED_HOLD, hold))
+        if not want_transient and (blend, hold) != (0, 0):
+            problems.append("%s: this run's world was seeded with a %d+%d step transient (%s=%d %s=%d) while the"
+                            " real-time copy carries NO seed transient (its rigid bodies sit on the pose of the"
+                            " frame it was built on, at zero velocity): the real-time copy would then be the"
+                            " export world" % (label, blend, hold, SEED_BLEND, blend, SEED_HOLD, hold))
+    if len(readings) == 2:
+        rt = readings["the real-time arm"]
+        ex = readings["the export arm"]
+        got = ex[2] - rt[2]
+        want = (ex[0] + ex[1]) - (rt[0] + rt[1])
+        if got != want:
+            problems.append("the two arms' step counts differ by %d while the two seed transients differ by %d"
+                            " (real-time %d+%d, export %d+%d): the difference between the two copies must be"
+                            " exactly the export copy's transient"
+                            % (got, want, rt[0], rt[1], ex[0], ex[1]))
+    return problems
+
+
+def reset_at_the_cursor_problems(label, log, before_state, after_state, cursor, substeps):
+    """世界**落后游标**时的重置：种在**游标那一帧**上、不重放中间那些帧、不带种子的暂态。空 = 一致。
+
+    比的是：`reseeded_at` 与游标那一帧、`world_frame` 那对（旧世界那一帧 -> 游标那一帧）、
+    `evaluations` 那对（必须只多一次 —— 一次求值就是"在这一帧重新种下"，重放 0..F 会多出 F+1 次）、
+    以及 `stepper_steps` 那对（落地那一个数必须**恰好是 N**：实时那份不跑预滚，220+N 就是跑过了）。
+    """
+    problems = []
+    got = fields(log)
+    world_before = number_of(before_state, "world_frame", -2)
+    if got.get(RESEEDED_AT) != str(cursor):
+        problems.append("%s: the reset says %s=%r while the session stands on frame %d (the world was at %r):"
+                        " the reseed must land on the frame the session stands on, not on the frame the world"
+                        " happens to be on (this criterion compares those two frames)"
+                        % (label, RESEEDED_AT, got.get(RESEEDED_AT), cursor, world_before))
+    was, now = step_pair(log, WORLD_FRAME)
+    if was != world_before or now != cursor:
+        problems.append("%s: the world frame ledger reads %s=%r while the world was on %r and the cursor is on %d:"
+                        " the world must be brought to the frame the session stands on"
+                        % (label, WORLD_FRAME, got.get(WORLD_FRAME), world_before, cursor))
+    if world_before == cursor:
+        problems.append("%s: this arm is not the lagging one (the world was already on the cursor frame %d):"
+                        " the criterion would spin idle" % (label, cursor))
+    evaluations = step_pair(log, EVALUATIONS)
+    if evaluations[0] is None:
+        problems.append("%s: the reset reports no evaluation ledger (%s=%r): nobody can tell whether the frames"
+                        " between the world and the cursor were replayed"
+                        % (label, EVALUATIONS, got.get(EVALUATIONS)))
+    elif evaluations[1] - evaluations[0] != 1:
+        problems.append("%s: the reset evaluated %d frame(s) (%s=%r): reseeding on the cursor frame is ONE"
+                        " evaluation, a replay from the world's frame would be %d (this criterion compares those"
+                        " two counts)"
+                        % (label, evaluations[1] - evaluations[0], EVALUATIONS, got.get(EVALUATIONS),
+                           cursor - max(world_before, 0) + 1))
+    steps_was, steps_now = step_pair(log, STEPPER_STEPS)
+    if steps_was is None or steps_now is None:
+        problems.append("%s: the reset's step ledger does not read back (%s=%r)"
+                        % (label, STEPPER_STEPS, got.get(STEPPER_STEPS)))
+    else:
+        if steps_now != substeps:
+            problems.append("%s: after the reset the world has taken %d step(s) while this frame is %d substep(s)"
+                            " (%s=%r): the real-time copy carries no seed transient, so a reseed here must land"
+                            " on exactly the substeps of this frame - %d means the pre-roll ran (this criterion"
+                            " compares those two numbers)"
+                            % (label, steps_now, substeps, STEPPER_STEPS, got.get(STEPPER_STEPS), substeps + 220))
+        if steps_now >= steps_was:
+            problems.append("%s: the step ledger did not drop (%s=%r): the world was NOT discarded"
+                            % (label, STEPPER_STEPS, got.get(STEPPER_STEPS)))
+    if got.get(WORLD_START) != CURRENT_STATE:
+        problems.append("%s: the reset says %s=%r - it only does anything in the real-time preview"
+                        % (label, WORLD_START, got.get(WORLD_START)))
+    if number_of(after_state, "frame", -1) != cursor:
+        problems.append("%s: the cursor moved over the reset (%d -> %r): it must not move"
+                        % (label, cursor, after_state.get("frame")))
+    if number_of(after_state, "world_frame", -2) != cursor:
+        problems.append("%s: after the reset the world does not stand on the cursor frame (%r, the cursor is %d)"
+                        % (label, after_state.get("world_frame"), cursor))
+    if (after_state.get("undo_depth"), after_state.get("undo_cursor")) != \
+       (before_state.get("undo_depth"), before_state.get("undo_cursor")):
+        problems.append("%s: the undo stack moved over the reset (%r/%r -> %r/%r): it is NOT an edit"
+                        % (label, before_state.get("undo_depth"), before_state.get("undo_cursor"),
+                           after_state.get("undo_depth"), after_state.get("undo_cursor")))
+    return problems
+
+
+def reset_lands_on_that_frame_problems(label, reset_sha, twin_sha):
+    """重置落在游标那一帧上：这一帧的字节 = **一个在那一帧被种下的实时世界**的字节。空 = 一致。
+
+    "世界落后游标"这件事在字节里看不出来，所以参照是**同一个世界的一份孪生**："一个从那一帧起跑的实时
+    会话"（同一条开场声明、同一份夹具、第一次点名读就在那一帧 ⇒ 世界在那一帧被种下、中间那些帧一帧没跑）。
+    两份逐位相同 ⇒ 重置就是"在这一帧重新种下"；"世界真的换了"由重置自己那份步数账读（落到 N、而且比之前小）。
+    """
+    return list(bit_for_bit_problems(label, reset_sha, twin_sha,
+                                     "frame readings (the reset's frame and a real-time world seeded on it)"))
 
 def reset_problems(label, log, before_state, after_state, digest_before, digest_after,
                    product_before, product_after, sha_before, sha_after):
@@ -448,7 +608,105 @@ def run_port_script(port, code, extra_prints=True):
     return port.ask_json({"op": "run_script", "script": body}, read_timeout=900)
 
 
-#: "从会话一开始就在导出预览"那一臂：两种跑法（先跑哪一类）都要它，所以只建一次（四次冷启预算里的那一次）。
+
+#: 那两条 timeline_dump 的臂（种子暂态那一族）与那一条"世界落后游标"的脚本臂：各建一次。
+_DUMP_ARMS = {}
+_RESET_AT_THE_CURSOR = {}
+_SEEDED_AT_START = {}
+
+
+def run_timeline_dump(tag, preview, scrub):
+    """一次 timeline_dump：那一跑自己的 JSON 报告就是这里的读数来源（数据路径，没有常驻那一拍）。"""
+    os.makedirs(TMP, exist_ok=True)
+    path = os.path.join(TMP, tag + ".json")
+    if os.path.isfile(path):
+        os.remove(path)
+    environment = gui_environment()
+    process_env = dict(os.environ)
+    process_env["PATH"] = environment.qt_bin + os.pathsep + process_env.get("PATH", "")
+    process_env["QT_QPA_PLATFORM"] = "offscreen"
+    proc = subprocess.run([environment.exe, "timeline_dump", "--output", path, "--model", MODEL,
+                           "--motion", MOTION, "--preview", preview, "--scrub", scrub],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          timeout=900, env=process_env, cwd=ROOT)
+    data = None
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+    return proc, data
+
+
+def timeline_dump_arm(preview):
+    """那一跑（同一个夹具、同一串请求、只差 --preview）：读数就是它自己的 JSON 报告。只建一次。"""
+    if preview not in _DUMP_ARMS:
+        proc, data = run_timeline_dump("dump-" + preview, preview, str(LAG_FRAME))
+        if proc.returncode != 0 or data is None:
+            raise AssertionError("the %s timeline_dump arm did not run (rc=%d): %s"
+                                 % (preview, proc.returncode, fold((proc.stdout or "") + (proc.stderr or ""))))
+        _DUMP_ARMS[preview] = data
+    return _DUMP_ARMS[preview]
+
+
+#: "世界落后游标时重置"那一臂的脚本：先点名读一次让世界停在第 0 帧，**只挪游标**到 LAG_FRAME，再重置 ——
+#: 于是种子必须落在游标那一帧上，而中间那些帧一帧都不跑。
+RESET_AT_THE_CURSOR_LINES = [
+    "import mmdm",
+    "import os",
+    "out = os.environ['T115_OUT']",
+    "tag = os.environ['T115_TAG']",
+    "mmdm.session.set_frame(0)",
+    "mmdm.session.appearance()",
+    "mmdm.session.dump_bones(os.path.join(out, tag + '-world-frame.jsonl'))",
+    "mmdm.session.set_frame(LAG_FRAME_VALUE)",
+    "mmdm.session.reset_physics()",
+    "print('LOG ' + mmdm.session.log()[-1])",
+    "mmdm.session.dump_bones(os.path.join(out, tag + '-reset-frame.jsonl'))",
+    "state = mmdm.session.state()",
+    "print('CELL frame=%s world_frame=%s undo_depth=%s undo_cursor=%s'"
+    " % (state['frame'], state['world_frame'], state['undo_depth'], state['undo_cursor']))",
+]
+
+
+def reset_at_the_cursor_arm():
+    """那一条臂（只建一次）：世界落后游标时的重置 —— 那一行日志 + 两份骨矩阵（世界那一帧 / 重置那一帧）。"""
+    if "arm" not in _RESET_AT_THE_CURSOR:
+        os.makedirs(TMP, exist_ok=True)
+        tag = "reset-at-the-cursor"
+        script = os.path.join(TMP, "arm-%s.py" % tag)
+        with open(script, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("\n".join(RESET_AT_THE_CURSOR_LINES).replace("LAG_FRAME_VALUE", str(LAG_FRAME)) + "\n")
+        proc = run_script_entry(["python", "--script", script, "--model", MODEL, "--motion", MOTION,
+                                 "--preview", REAL_TIME],
+                                env={"T115_OUT": TMP, "T115_TAG": tag})
+        blob = (proc.stdout or "") + (proc.stderr or "")
+        if proc.returncode != 0:
+            raise AssertionError("the reset-at-the-cursor arm did not run (rc=%d): %s"
+                                 % (proc.returncode, fold(blob)))
+        reset_path = os.path.join(TMP, tag + "-reset-frame.jsonl")
+        world_path = os.path.join(TMP, tag + "-world-frame.jsonl")
+        _RESET_AT_THE_CURSOR["arm"] = {
+            "proc": proc, "blob": blob,
+            "log": log_line({"text": blob}),
+            "cell": cell_line_fields(blob),
+            "reset_path": reset_path, "world_path": world_path,
+            "reset_sha256": sha256_file(reset_path) if os.path.isfile(reset_path) else "",
+            "world_sha256": sha256_file(world_path) if os.path.isfile(world_path) else "",
+        }
+    return _RESET_AT_THE_CURSOR["arm"]
+
+
+def the_real_time_world_seeded_at_start_arm():
+    """**一个从 NAMED_START 那一帧起跑的实时会话**（第一次点名读就在那一帧）：重置那一族的孪生参照。只建一次。"""
+    if "arm" not in _SEEDED_AT_START:
+        arm = entry_arm("real-time-start-%d" % NAMED_START, REAL_TIME, NAMED_START, False)
+        if arm["proc"].returncode != 0:
+            raise AssertionError("the real-time world seeded at frame %d did not run (rc=%d): %s"
+                                 % (NAMED_START, arm["proc"].returncode, fold(arm["blob"])))
+        _SEEDED_AT_START["arm"] = arm
+    return _SEEDED_AT_START["arm"]
+
+
+#: "从会话一开始就在导出预览"那一臂：两种跑法（先跑哪一类）都要它，所以只建一次。
 _FROM_THE_START = {}
 
 
@@ -528,6 +786,25 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
         cls.refused = cls.script("mmdm.session.reset_physics()")
         cls.after_refusal = cls.script("mmdm.session.state()").get("state") or {}
 
+        # ---- 世界**落后游标**那一格：只挪游标、世界还在原处 —— 重置要种在**游标那一帧**上 ----
+        #   先把世界摆到第 0 帧（点名读一次），再只挪游标：这一步之后 cursor=5 而 world=0，正是那一格。
+        cls.back_for_the_lag = cls.script("mmdm.session.set_preview(%r)" % REAL_TIME)
+        cls.read_at_the_world_frame = cls.script("mmdm.session.set_frame(0)\nmmdm.session.appearance()")
+        cls.lag_world_state = cls.script("mmdm.session.state()").get("state") or {}
+        cls.move_the_cursor = cls.script("mmdm.session.set_frame(%d)" % LAG_FRAME)
+        cls.lag_before = cls.script("mmdm.session.state()").get("state") or {}
+        cls.lag_reset = cls.script("mmdm.session.reset_physics()")
+        cls.lag_reset_log = log_line(cls.lag_reset)
+        cls.lag_after = cls.lag_reset.get("state") or {}
+        cls.lag_undo = cls.script("mmdm.session.undo()")
+
+        for name, answer in (("set_preview(real-time) for the lagging arm", cls.back_for_the_lag),
+                             ("the read at the world frame", cls.read_at_the_world_frame),
+                             ("the cursor move", cls.move_the_cursor),
+                             ("the reset at the cursor frame", cls.lag_reset)):
+            if not answer.get("ok"):
+                raise AssertionError("%s did not run: %s" % (name, fold(json.dumps(answer))))
+
         for name, answer in (("set_preview(real-time)", cls.to_real_time),
                              ("set_preview(export)", cls.to_export),
                              ("set_preview(real-time) again", cls.back),
@@ -543,6 +820,9 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
         print("[T115] the frame-%d bytes: real-time %s | switched once %s | switched twice %s | after the reset %s"
               % (DEEP, sha256_file(cls.rt_path)[:16], sha256_file(cls.switched_path)[:16],
                  sha256_file(cls.switched_again_path)[:16], sha256_file(cls.reset_path)[:16]))
+        print("[T115] the world lagging the cursor: cursor %s world %s -> after the reset cursor %s world %s | %s"
+              % (cls.lag_before.get("frame"), cls.lag_before.get("world_frame"),
+                 cls.lag_after.get("frame"), cls.lag_after.get("world_frame"), fold(cls.lag_reset_log, 500)))
 
     @classmethod
     def tearDownClass(cls):
@@ -682,6 +962,70 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
         third = fields(doctored)
         self.assertNotEqual(first.get(REASON), third.get(REASON),
                             "the two readings this counter-proof compares do not actually differ")
+
+
+    # ---- 判据 4 的另一半：世界**落后游标**时，重置种在**游标那一帧**上 ----
+
+    def test_the_reset_seeds_on_the_frame_the_session_stands_on(self):
+        problems = reset_at_the_cursor_problems("the reset with the world lagging the cursor", self.lag_reset_log,
+                                                self.lag_before, self.lag_after, LAG_FRAME,
+                                                number_of(self.lag_before, "substeps", -1))
+        self.assertEqual(problems, [], "\n".join(problems))
+        self.assertFalse(self.lag_undo.get("ok"),
+                         "the lagging reset left something on the undo stack: %s" % fold(json.dumps(self.lag_undo)))
+        self.assertEqual(number_of(self.lag_world_state, "world_frame", -2), 0,
+                         "the arm is not the lagging one: after the read at frame 0 the world is %r"
+                         % self.lag_world_state.get("world_frame"))
+
+    def test_a_reset_that_seeded_on_the_old_world_frame_turns_that_criterion_red(self):
+        control = reset_at_the_cursor_problems("the reset with the world lagging the cursor", self.lag_reset_log,
+                                               self.lag_before, self.lag_after, LAG_FRAME,
+                                               number_of(self.lag_before, "substeps", -1))
+        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
+        world_before = number_of(self.lag_before, "world_frame", -2)
+        stale = self.lag_reset_log.replace("%s=%d" % (RESEEDED_AT, LAG_FRAME),
+                                           "%s=%d" % (RESEEDED_AT, world_before))
+        self.assertNotEqual(stale, self.lag_reset_log, "the anchor for this counter-proof is not in the reading")
+        problems = reset_at_the_cursor_problems("the reset with the world lagging the cursor", stale,
+                                                self.lag_before, self.lag_after, LAG_FRAME,
+                                                number_of(self.lag_before, "substeps", -1))
+        self.assertTrue(problems, "a reset that seeded on the frame the world happened to be on is still fine")
+        self.assertTrue(problems_named(problems, RESEEDED_AT), "the red does not name %s: %r"
+                        % (RESEEDED_AT, problems))
+        left = self.lag_reset_log.replace("%s=%d->%d" % (WORLD_FRAME, world_before, LAG_FRAME),
+                                          "%s=%d->%d" % (WORLD_FRAME, world_before, world_before))
+        self.assertNotEqual(left, self.lag_reset_log, "the anchor for this counter-proof is not in the reading")
+        problems = reset_at_the_cursor_problems("the reset with the world lagging the cursor", left,
+                                                self.lag_before, self.lag_after, LAG_FRAME,
+                                                number_of(self.lag_before, "substeps", -1))
+        self.assertTrue(problems, "a reset that left the world where it was is still judged as fine")
+        self.assertTrue(problems_named(problems, WORLD_FRAME), "the red does not name %s: %r"
+                        % (WORLD_FRAME, problems))
+
+    def test_a_reset_that_replayed_the_frames_or_ran_the_pre_roll_turns_that_criterion_red(self):
+        substeps = number_of(self.lag_before, "substeps", -1)
+        control = reset_at_the_cursor_problems("the reset with the world lagging the cursor", self.lag_reset_log,
+                                               self.lag_before, self.lag_after, LAG_FRAME, substeps)
+        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
+        evaluations = step_pair(self.lag_reset_log, EVALUATIONS)
+        replayed = self.lag_reset_log.replace("%s=%d->%d" % (EVALUATIONS, evaluations[0], evaluations[1]),
+                                              "%s=%d->%d" % (EVALUATIONS, evaluations[0],
+                                                             evaluations[0] + LAG_FRAME + 1))
+        self.assertNotEqual(replayed, self.lag_reset_log, "the anchor for this counter-proof is not in the reading")
+        problems = reset_at_the_cursor_problems("the reset with the world lagging the cursor", replayed,
+                                                self.lag_before, self.lag_after, LAG_FRAME, substeps)
+        self.assertTrue(problems, "a reset that replayed the frames between the world and the cursor is still fine")
+        self.assertTrue(problems_named(problems, EVALUATIONS), "the red does not name %s: %r"
+                        % (EVALUATIONS, problems))
+        steps = step_pair(self.lag_reset_log, STEPPER_STEPS)
+        preroll = self.lag_reset_log.replace("%s=%d->%d" % (STEPPER_STEPS, steps[0], steps[1]),
+                                             "%s=%d->%d" % (STEPPER_STEPS, steps[0], steps[1] + 220))
+        self.assertNotEqual(preroll, self.lag_reset_log, "the anchor for this counter-proof is not in the reading")
+        problems = reset_at_the_cursor_problems("the reset with the world lagging the cursor", preroll,
+                                                self.lag_before, self.lag_after, LAG_FRAME, substeps)
+        self.assertTrue(problems, "a reset whose world ran the pre-roll is still judged as fine")
+        self.assertTrue(problems_named(problems, STEPPER_STEPS), "the red does not name %s: %r"
+                        % (STEPPER_STEPS, problems))
 
     # ---- 判据 4/5：重置物理 ----
 
@@ -858,7 +1202,7 @@ class TheStartFrameInTheRealTimePreviewTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.from_the_start = the_from_the_start_arm()
-        cls.real_time_named = entry_arm("real-time-start-%d" % NAMED_START, REAL_TIME, NAMED_START, False)
+        cls.real_time_named = the_real_time_world_seeded_at_start_arm()
         cls.export_named = entry_arm("export-start-%d" % NAMED_START, EXPORT, NAMED_START, False)
         for name, arm in (("export-from-the-start", cls.from_the_start),
                           ("real-time with a named start frame", cls.real_time_named),
@@ -1055,6 +1399,72 @@ class TheMenuFaceTest(unittest.TestCase):
                                       silent, self.refused)
         self.assertTrue(problems, "a click whose conclusion names no reseed is still judged as fine")
         self.assertIn(RESEEDED_AT, "\n".join(problems))
+
+# ------------------------------------------------------------------ 种子暂态那一族（预滚只属于导出那份）
+
+class TheSeedTransientTest(unittest.TestCase):
+    """**预滚两段只属于导出那一份的世界种子**：实时那份没有播种暂态，而且它真的没跑过那两段。
+
+    两条臂各自点名：timeline_dump 那两跑（同一个夹具、同一串请求、只差 --preview）读"这一次建世界带的那两段"
+    与世界的步数账；再加一条脚本臂（世界落后游标时的重置）读"重置之后那一帧的字节 = 一个在那一帧被种下的
+    实时世界的字节"。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.rt_dump = timeline_dump_arm(REAL_TIME)
+        cls.ex_dump = timeline_dump_arm(EXPORT)
+        cls.lag = reset_at_the_cursor_arm()
+        cls.seeded_at_start = the_real_time_world_seeded_at_start_arm()
+        print("[T115] the seed transient: real-time steps=%s preroll=(%s,%s) evaluations=%s substeps=%s |"
+              " export steps=%s preroll=(%s,%s) evaluations=%s substeps=%s"
+              % (cls.rt_dump.get(WORLD_STEPS), cls.rt_dump.get(SEED_BLEND), cls.rt_dump.get(SEED_HOLD),
+                 cls.rt_dump.get("evaluations"), cls.rt_dump.get("substeps"),
+                 cls.ex_dump.get(WORLD_STEPS), cls.ex_dump.get(SEED_BLEND), cls.ex_dump.get(SEED_HOLD),
+                 cls.ex_dump.get("evaluations"), cls.ex_dump.get("substeps")))
+        print("[T115] the reset at the cursor frame: %s" % fold(cls.lag["log"], 700))
+        print("[T115] the reset frame's bytes: reset-at-the-cursor %s | a real-time world seeded on that frame %s"
+              " | the world's own frame %s"
+              % (cls.lag["reset_sha256"][:16], cls.seeded_at_start["sha256"][:16],
+                 cls.lag["world_sha256"][:16]))
+
+    def test_the_pre_roll_belongs_to_the_export_copy_only(self):
+        problems = preroll_only_belongs_to_export_problems(self.rt_dump, self.ex_dump)
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_a_real_time_run_that_carried_the_export_transient_turns_that_criterion_red(self):
+        control = preroll_only_belongs_to_export_problems(self.rt_dump, self.ex_dump)
+        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
+        problems = preroll_only_belongs_to_export_problems(self.ex_dump, self.ex_dump)
+        self.assertTrue(problems, "a real-time run that ran the export pre-roll is still judged as fine")
+        self.assertTrue(problems_named(problems, SEED_BLEND) or problems_named(problems, WORLD_STEPS),
+                        "the red does not name the numbers it compared: %r" % (problems,))
+        stripped = dict(self.ex_dump)
+        stripped[SEED_BLEND] = 0
+        stripped[SEED_HOLD] = 0
+        stripped[WORLD_STEPS] = stripped["evaluations"] * stripped["substeps"]
+        problems = preroll_only_belongs_to_export_problems(stripped, stripped)
+        self.assertTrue(problems, "an export run seeded without its transient is still judged as fine")
+        self.assertTrue(problems_named(problems, SEED_BLEND),
+                        "the red does not name the seed transient: %r" % (problems,))
+
+    def test_the_reset_lands_on_that_frame_bit_for_bit(self):
+        problems = reset_lands_on_that_frame_problems("the reset with the world lagging the cursor",
+                                                      self.lag["reset_sha256"], self.seeded_at_start["sha256"])
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_a_reset_that_landed_on_another_frame_turns_that_criterion_red(self):
+        control = reset_lands_on_that_frame_problems("the reset with the world lagging the cursor",
+                                                     self.lag["reset_sha256"], self.seeded_at_start["sha256"])
+        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
+        problems = reset_lands_on_that_frame_problems("the reset with the world lagging the cursor",
+                                                      self.lag["world_sha256"], self.seeded_at_start["sha256"])
+        self.assertTrue(problems, "the world's own frame bytes pass as the reset's frame bytes")
+        joined = "\n".join(problems)
+        self.assertIn(self.lag["world_sha256"][:12], joined)
+        self.assertIn(self.seeded_at_start["sha256"][:12], joined)
+
+
 
 
 if __name__ == "__main__":

@@ -472,7 +472,7 @@ void BulletPhysicsStepper::Impl::preroll(Scene& scene, const PhysicsProfile& pro
 }
 
 // 公共结构那一口：预滚是建世界的一步，也可以单独要一次（世界已经建起来、只想重新种一遍）。
-void BulletPhysicsStepper::preroll(Scene& scene) { impl_->preroll(scene, profile_, report_); }
+void BulletPhysicsStepper::preroll(Scene& scene) { impl_->preroll(scene, seeded_profile(), report_); }
 
 // 隐式地面：**每个物理世界恰好一个**静态平面 body（法线 +Y、constant 0 ⇒ 就是 y = 0 平面），
 // 恒等变换、mass 0、localInertia 0 —— 它不来自任何 PMX、任何场景、任何 profile。
@@ -1214,6 +1214,9 @@ BulletPhysicsStepper::BulletPhysicsStepper(const PhysicsProfile& profile) : impl
     step_seconds_ = profile_.step_seconds(impl_->substeps);
     report_.substeps = impl_->substeps;
     report_.step_seconds = step_seconds_;
+    // 缺省 = profile 自己那两段：没人调 set_seed_preroll() 时这一份世界与改动之前**逐位相同**。
+    seed_preroll_blend_ = profile_.preroll.blend_steps;
+    seed_preroll_hold_ = profile_.preroll.hold_steps;
 }
 
 BulletPhysicsStepper::~BulletPhysicsStepper() = default;
@@ -1227,6 +1230,22 @@ void BulletPhysicsStepper::set_substeps(int substeps) {
     step_seconds_ = profile_.step_seconds(impl_->substeps);
     report_.substeps = impl_->substeps;
     report_.step_seconds = step_seconds_;
+}
+
+// 这一次建世界带的预滚两段（种子的暂态）。负数一律按 0（"不带"）：长度不是一个可以欠着的账。
+void BulletPhysicsStepper::set_seed_preroll(int blend_steps, int hold_steps) {
+    seed_preroll_blend_ = blend_steps > 0 ? blend_steps : 0;
+    seed_preroll_hold_ = hold_steps > 0 ? hold_steps : 0;
+}
+
+// 建世界用的那一份 profile：只有预滚两段换掉。**水印仍然按 profile_ 自己那两段算**（build_world /
+// perform_rebuild 里 current_world_digest 用的是 profile_）—— 为什么种子的暂态不进世界输入水印，
+// 见 physics/physics_inputs.h 里 physics_inputs_digest_of 的那一段。
+PhysicsProfile BulletPhysicsStepper::seeded_profile() const {
+    PhysicsProfile seeded = profile_;
+    seeded.preroll.blend_steps = seed_preroll_blend_;
+    seeded.preroll.hold_steps = seed_preroll_hold_;
+    return seeded;
 }
 
 void BulletPhysicsStepper::inject_world_inputs(const PhysicsWorldInputSwap& swap) {
@@ -1249,7 +1268,9 @@ void BulletPhysicsStepper::build_world(Scene& scene, FrameIndex seed_frame) {
     report_.substeps = impl_->substeps;
     report_.step_seconds = step_seconds_;
     impl_->seed_frame = seed_frame;
-    impl_->build(scene, profile_, report_);
+    // 建世界用的是**有效**那一份（预滚两段 = set_seed_preroll 交下来的那两段）；水印仍然按 profile_
+    // 自己那两段算 —— 那两段是 profile 这一份**输入**的属性，不是这一次建法的属性（见 physics_inputs.h）。
+    impl_->build(scene, seeded_profile(), report_);
     impl_->built_digest = impl_->current_world_digest(scene, profile_);
 }
 
@@ -1265,12 +1286,20 @@ void BulletPhysicsStepper::perform_rebuild(Scene& scene, FrameIndex seed_frame,
     report_.step_seconds = step_seconds_;
     impl_->steps = 0;
     impl_->seed_frame = seed_frame;
-    impl_->build(scene, profile_, report_);
+    impl_->build(scene, seeded_profile(), report_);
     impl_->built_digest = impl_->current_world_digest(scene, profile_);
     // 跨层的结论只有这一处来源：GUI 与 eval_probe 读这个标志，**不再**去匹配下面那句散文
     //（重建发生在哪一帧、之前停在哪一帧、是时间倒回去还是输入换了，仍然只在那句散文里）。
-    report_.world_rewound = true;
-    if (note.previous_frame >= 0 && seed_frame < note.previous_frame) {
+    // 「有没有一个旧世界被丢掉」= 这一格的答案：还没有过世界时（第一次建）不是回溯，也没有"输入换了"
+    // 这回事 —— 那是**一条显式请求把世界建起来**（重置物理在没有世界的会话上就是这一种）。
+    report_.world_rewound = note.previous_frame >= 0;
+    if (note.previous_frame < 0) {
+        impl_->warn_once(
+            "world-first-build",
+            format_text("physics world built at frame %d on an explicit request: there was no world before this one,"
+                        " so nothing was discarded and no rewind happened (this is a first build, not a rebuild)",
+                        static_cast<int>(seed_frame)));
+    } else if (seed_frame < note.previous_frame) {
         impl_->warn_once(
             "world-rewound",
             format_text("physics world rewound: evaluate restarted at frame %d but the previous frame was %d, so "

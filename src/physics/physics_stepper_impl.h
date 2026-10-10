@@ -31,6 +31,8 @@ public:
     PhysicsWorldReadings readings() const override;
 
     void set_substeps(int substeps) override;
+    // 这一次建世界带的预滚两段（种子的暂态；0/0 = 不带）。缺省 = 构造时 profile 自己那两段。
+    void set_seed_preroll(int blend_steps, int hold_steps) override;
     // 注入缝：换一处世界输入。生产路径没有调用者，见 core/physics_stepper.h 的同名声明。
     void inject_world_inputs(const PhysicsWorldInputSwap& swap) override;
 
@@ -48,11 +50,18 @@ public:
 private:
     // 执行重建的那一下（把世界扔掉重建 + 报出 world_rewound 与那一句具名说明）。
     void perform_rebuild(Scene& scene, FrameIndex seed_frame, const PhysicsWorldRebuildNote& note);
+    // 这一次**建世界**用的那一份 profile：与 profile_ 逐字段相同，只有预滚两段换成有效值
+    //（set_seed_preroll 交下来的那两段）。建世界只有这一处入口，于是"带不带种子的暂态"只有一处答案。
+    PhysicsProfile seeded_profile() const;
     struct Impl;
     std::unique_ptr<Impl> impl_;
     PhysicsProfile profile_;
     PhysicsRunReport report_;
     double step_seconds_ = 0.0;
+    // 这一次建世界/重建用的**预滚两段**（种子的暂态）。构造时取 profile 自己那两段，此后只由
+    // set_seed_preroll() 改 —— 它**不进**世界输入水印（见 physics/physics_inputs.h 的那一段说明）。
+    int seed_preroll_blend_ = 0;
+    int seed_preroll_hold_ = 0;
     // 调用方请求的重建：记下它，等下一次 begin_frame 执行（理由见 request_rebuild 的注释）。
     bool rebuild_pending_ = false;
     FrameIndex rebuild_seed_frame_ = -1;

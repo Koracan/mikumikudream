@@ -136,6 +136,18 @@ inline std::uint64_t physics_inputs_digest_of(const PhysicsProfile& profile, con
     hash = digest_mix_float(hash, profile.additional_damping.linear_threshold_sqr);
     hash = digest_mix_float(hash, profile.additional_damping.angular_threshold_sqr);
     hash = digest_mix_u64(hash, profile.joints.disable_collisions_between_linked_bodies ? 1u : 0u);
+    // **profile 自己那两段**（不是"这一次建世界真的跑了几步"）：它回答的是"这一份 profile 说这个世界
+    // 该怎么种"，而"这一次建法带不带种子的暂态"（set_seed_preroll 交下来的那两段）**不进**水印。
+    //
+    // 为什么后者不进：水印是"这一份世界输入换了没有"的那把尺子，而暂态的选择不是会话级的世界输入 ——
+    // 它是每条策略建世界时的**建法**（导出那份照 profile 跑预滚、实时那份不带暂态，两者都是常数）。
+    // 把它混进来会让同一份输入下的两种建法报成"输入换了"：切到导出（那一趟重建带预滚）再切回实时
+    // （那一趟**不重建**、接着那份世界继续走）之后，下一次点名读就会看见"输入换了"而把世界重建一次 ——
+    // 那正好把"切回实时接着那份世界继续走"与"实时下擦洗不重置世界"两条判据打红。
+    //
+    // 于是这把尺子量的仍然是"会话级世界输入"（profile 身份、重力、N、dt、参与实例身份）；判"我手里
+    // 这份世界是不是我要的那一份"时，还有建法那一格在策略那侧（导出那条路换预览时本来就会重建：
+    // 帧号倒回去 / 同一帧世界已经走过，两条判定各有一份读数）。
     hash = digest_mix_u64(hash, static_cast<std::uint64_t>(profile.preroll.blend_steps));
     return digest_mix_u64(hash, static_cast<std::uint64_t>(profile.preroll.hold_steps));
 }

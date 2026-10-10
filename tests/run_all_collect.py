@@ -433,14 +433,17 @@ WINDOW_COLD_START_BUDGETS = {
     "test_97_mcp_skeleton": (1, "the mcp wrapper: one window process for the whole module (the real-port group shares it); every other case judges the two shims, the named refusals and the byte-for-byte pass-through without any window"),
     "test_98_mcp_can_act": (3, "the mcp verbs that can act: one offscreen window serves the operator / session / script / undo / refusal families, one real-display window proves the screenshot verb really writes that window as a PNG, and one headless script-entry run prints the refusal sentence the wrapper has to pass through"),
     "test_99_mcp_kill": (1, "the wrapper's kill verb: one window process for the whole module - the run-away script that wedges its thread, the kill that is answered anyway, and the status readings before and after all happen on that one window; every other case judges the wire shape and the byte-for-byte pass-through with no window at all"),
-    "test_103_world_start_points": (11, "the world's two starting points: every criterion is a **pair of arms** (the same"
+    "test_103_world_start_points": (13, "the world's two starting points: every criterion is a **pair of arms** (the same"
         " string of requests, one word apart: --preview export / --preview real-time) and the opposite arm is that criterion's"
         " own counter-proof, so no two of them can share a window. 11 = 4 (real-time, the same real-time run again for the"
         " 'the same request string is deterministic' reading, export, and the run with no --preview at all) + 1 (the refusal of a"
         " --preview name that is not one of the two) + 3 (one window writes the project file and the next two open it, once per"
         " --preview value - that pair is the reading that the mode is not inside the project file and does not collide with it)"
-        " + 3 (the script entry's three edit arms: real-time / export / export-with-start-at-that-frame, which are each other's"
-        " control group)"),
+        " + 3 (the script entry's three edit arms: real-time / export / real-time-with-start-at-that-frame, which are each other's"
+        " control group) + 2 (the two 'walked forward to that frame' arms: the real-time world's own forward run and the export"
+        " world's own forward run -- the real-time copy and the export copy are two worlds from the first frame (the real-time"
+        " one carries no seed transient), so 'the world kept going' and 'that copy is reproducible' each need a reference on"
+        " **their own path**, not the other preview)"),
     "test_101_the_queued_request_gets_its_answer": (1, "the wrapper as an external tool: one offscreen window serves the whole scenario -- the one long request that"
         " occupies the window's thread and the one request that queues behind it are two calls on that one window, and the port's own reading of how long"
         " the queue waited (queue.waited_ms) comes from that same window"),
@@ -529,21 +532,27 @@ WINDOW_COLD_START_BUDGETS = {
         " comparison's two sides, so no two of them can share a launch), and the no-world arm is the third reading the"
         " same comparison needs (without it 'the handle reads the pass before the write-back' would have nothing to be"
         " equal to); the panel arms are the other edit path and each of them is a process of the script entry"),
-    "test_115_switching_and_resetting": (5, "switching previews and resetting the physics: ONE offscreen control port"
+    "test_115_switching_and_resetting": (8, "switching previews and resetting the physics: ONE offscreen control port"
         " carries the whole family -- the switch to the export preview (a synchronous rebuild plus the continuous run from"
         " the start frame), the switch back that keeps the world, switching back and forth (idempotence), the reset in"
         " place and the named refusal outside the real-time preview -- every one of them on the SAME session, because the"
-        " point is one world being switched and reseeded -- plus THREE script entries, each of which is a different"
+        " point is one world being switched and reseeded -- plus FOUR script entries, each of which is a different"
         " opening declaration and therefore a different session: one run in the export preview from the start (the"
-        " reference the switched session is compared with, bit for bit) and two runs that name a start frame (the"
-        " real-time arm, whose answer must carry the named hint, and the export arm, whose answer must not). The fifth"
-        " launch is the MENU face: ONE window_probe clicks the menu item (it has to carry the same command name, really"
-        " run it, and refuse by name outside the real-time preview) -- that face is only readable on the window ACTIONS"
-        " path, a control port cannot click a menu item."
-        " FIVE launches is the minimum: the arms have to come from DIFFERENT opening declarations (a shared launch cannot"
-        " be in two previews at once), the port readings have to come from ONE session (a fresh launch per switch would"
-        " reset the very state under test), and the menu is another face altogether (the window action table, not the"
-        " session command surface)"),
+        " reference the switched session is compared with, bit for bit), two runs that name a start frame (the"
+        " real-time arm, whose answer must carry the named hint, and the export arm, whose answer must not -- the"
+        " real-time one doubles as the twin of a world seeded on that frame), and one run whose world lags its cursor"
+        " when the reset lands (the bytes of the frame the reset seeded). The seventh launch is the MENU face: ONE"
+        " window_probe clicks the menu item (it has to carry the same command name, really run it, and refuse by name"
+        " outside the real-time preview) -- that face is only readable on the window ACTIONS path, a control port"
+        " cannot click a menu item. The last two are timeline_dump runs that differ only in --preview: the pre-roll"
+        " belongs to the export copy only, and that is one arithmetic over the steps the world took, the two seed"
+        " segments this build carried, the evaluations and the substeps -- each arm reports its own numbers, and the"
+        " data path has no resident beat, so those numbers are determinate."
+        " EIGHT launches is the minimum: every arm is either a different opening declaration or another path (control"
+        " port / script / probe / data), the port readings have to come from ONE session (a fresh launch per switch"
+        " would reset the very state under test), the menu is another face altogether (the window action table, not the"
+        " session command surface), and the two seed-transient arms have to be two runs of the same request (a shared"
+        " launch cannot be in two previews at once)"),
 }#: 「窗口冷启」= 一次窗口二进制的进程启动。数它的钩子按**可执行文件名**认（不依赖 PATH /
 #: 环境变量），所以这条判据在任何机器上数的是同一件事。
 WINDOW_BINARY_NAME = "mmdm_gui.exe"
