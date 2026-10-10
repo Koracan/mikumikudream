@@ -41,6 +41,48 @@ bool world_start_point_for(const std::string &preview, WorldStartPoint *out);
 // 那一个答案的人话（"start-frame" / "current-state"）：读数要用它，而不是让读的人去认枚举。
 std::string world_start_point_text(WorldStartPoint point);
 
+// 切换这一格（会话在看哪一份预览）之后，**世界那一侧**真的发生了什么。它是切换那条命令的读数：
+// 「切完真的在导出预览」与「切回实时接着走」都从这几个数里读出来，而不是靠一句承诺。
+//
+// 切换本身**不判**"要不要重建"：切到导出时这个函数只把"旧世界不算数了"这件事说出来，然后走
+// seek_world 那条既有的重放路 —— 重建由**导出策略**自己判出来并显式请求（同一条缝的同一个判定，
+// 不是第二处）。
+struct PreviewSwitchReadings {
+    bool ok = false;
+    std::string problem;                    // 非空 = 没切成（点名）；调用方不该把这一格落下去
+    std::string from, to;                   // 世界的起点那两份答案（start-frame / current-state）
+    FrameIndex frame = 0;                   // 切换时会话站在哪一帧（世界被带到的那一帧）
+    bool has_world = false;                 // 这一会话到底有没有一个物理世界（profile none ⇒ 没有）
+    bool world_existed_before = false;      // 切换之前世界已经站到某一帧上了
+    bool rebuilt = false;                   // 旧世界真的被丢掉了（一条显式重建请求真的执行过）
+    long long rebuild_requests = 0;         // 这一次切换经由策略发出的重建请求数（导出那一支 = 1）
+    std::string rebuild_reason = "none";    // 那一条真的采取的理由（三条判定之一；实时那一支 = none）
+    bool replayed = false;                  // 世界从起始帧连续跑到了你站的这一帧
+    FrameIndex replay_from = -1;
+    FrameIndex replay_to = -1;
+    int world_frame_before = -1, world_frame_after = -1;   // 世界帧号那一格（步进器交出来的读数）
+    long long steps_before = 0, steps_after = 0;           // 这个世界一共走了多少物理步（预滚也算）
+    long long evaluations_before = 0, evaluations_after = 0;
+    long long rewinds_before = 0, rewinds_after = 0;
+    // 一句人话（读数都在里面，判据按名字取值）：切换那条命令的结论读它。
+    std::string text;
+};
+
+// 重置物理那一侧的读数：**在当前帧重新播种**（丢弃历史）、接着往下走。它**不是**一次编辑：动作一个
+// 字节都不动、帧号不动、不进撤销栈。
+struct PhysicsResetReadings {
+    bool ok = false;
+    std::string problem;                    // 非空 = 没有重置（点名）
+    FrameIndex frame = 0;                   // 在哪一帧重新播种（= 世界站在的那一帧）
+    bool requests = false;                  // 那条**显式重建请求**真的发出去了（PhysicsStepper::request_rebuild）
+    long long rebuild_requests = 0;         // 发出的请求数（恰好一条：重置不是第二次判定）
+    long long requests_total = 0;           // 这一会话上"显式请求重建"一共发过几笔（含策略发的；诊断用）
+    int world_frame_before = -1, world_frame_after = -1;
+    long long steps_before = 0, steps_after = 0;
+    long long evaluations_before = 0, evaluations_after = 0;
+    std::string text;                       // 一句人话（读数都在里面）
+};
+
 // 世界重建的理由（导出路线那三条判定各有一个名字）。它由策略说出来、写进读数，于是"为什么重建了
 // 一次"读得到，不必从散文里猜。
 enum class WorldRebuildReason {
@@ -386,6 +428,17 @@ public:
     // 判 + 请求：把策略套在步进器上，需要重建就重建。seed_frame 由调用方给（= 这一趟要从哪一帧
     // 连续跑），返回值是真正采取的理由（None = 没有重建）。
     WorldRebuildReason advance_world_policy(FrameIndex seed_frame);
+    // **切这一格**（会话此刻在看哪一份预览）落到世界那一侧要做的两件事。它是那条会话命令的实现面：
+    //   * 切到 StartFrame（导出）：**同步**重建 + 从起始帧连续跑到你站的这一帧（含预滚）—— 返回时
+    //     "我在导出预览"就是真的（世界真的站在那一帧上，字节是从起始帧跑过来的那一份）。
+    //   * 切到 CurrentState（实时）：**接着**那份世界继续走 —— 不重建、不重新播种、不动世界帧号。
+    // 这里**不判**"要不要重建"：导出那一支只把"旧世界不算数了"说出来，然后走 seek_world 那条既有
+    // 的重放路，重建由**导出策略**自己判出来并显式请求（同一条缝、同一个判定，不是第二处）。
+    PreviewSwitchReadings switch_preview(WorldStartPoint point);
+    // **重置物理**：在当前帧重新播种（丢弃历史），接着往下走。不改动作、不改帧号、不进撤销栈。
+    // 它是**一条显式重建请求**流过那条缝（PhysicsStepper::request_rebuild）—— 这里不判"要不要重建"
+    // （那是导出策略的事），只是有人点名要求了这一次。
+    PhysicsResetReadings reset_physics();
     // 实时预览那一侧的**常驻推进**：在世界已经站在的那一帧上再走一帧的物理量（N 个子步），并把这一帧
     // 的结果重新算出来（要画的那批字节读的是它）。它**不**推播放头、**不**换世界帧号、**不**重置世界，
     // 也**不**经过上面那条策略 —— 那条路上的第三条判定（同一帧重跑而世界已经走过 ⇒ 重建）会把常驻
@@ -540,6 +593,10 @@ private:
     long long cache_hits_ = 0;
     long long cache_misses_ = 0;
     long long rewinds_ = 0;
+    // 这一会话上"显式请求重建"一共发出过几笔（策略判出来的 + 有人点名要求的那条重置各算一笔）。
+    // 它与 rewinds_ 分开：rewinds_ 只数策略判出来的那些（读数沿用旧语义），这一格数的是那条缝上
+    // 一共流过了几笔请求 —— 重置那一条读数要的就是"它真的从这条缝过了一次"。
+    long long rebuild_requests_ = 0;
     long long edit_records_written_ = 0;
     std::string last_error_;
     std::string violation_;

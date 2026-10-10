@@ -1338,7 +1338,186 @@ std::uint64_t TimelineSession::wanted_world_inputs_digest() const {
 WorldRebuildReason TimelineSession::advance_world_policy(FrameIndex seed_frame) {
     if (owned_stepper_ == nullptr) return WorldRebuildReason::None;
     apply_world_input_injection(seed_frame);
-    return world_policy_.apply(*owned_stepper_, scene_, seed_frame, wanted_world_inputs_digest());
+    const WorldRebuildReason reason =
+        world_policy_.apply(*owned_stepper_, scene_, seed_frame, wanted_world_inputs_digest());
+    // 那条缝上流过的请求数（读数用）：apply() 真的请求了才 +1（None = 没有请求，什么都没流过去）。
+    if (reason != WorldRebuildReason::None) rebuild_requests_++;
+    return reason;
+}
+
+//   切换这一格落到**世界**那一侧。两件事分开写，因为它们对世界做的是两件不同的事：
+//
+//   * 切到导出（世界的起点 = 起始帧）：世界作废（world_frame_ = -1），然后走 seek_world 那条**既有**
+//     的重放路 —— 那是"从起始帧连续跑到目标帧"的唯一实现。重建本身不是在这里判的：重放的第一帧上，
+//     导出策略照它那三条判定看见"帧号倒回去了"（旧世界还在那一帧上，而这一趟从起始帧开始），于是
+//     自己显式请求重建。谁要是把那个判定抄到这里，同一条缝就有两处答案。
+//   * 切回实时（世界的起点 = 当前状态）：**什么都不做** —— 世界带着它此刻的状态继续走。切回来不是
+//     重建、也不是回退；那正是这条路要留住的东西。
+//
+//   两样**记账**跟着换：帧缓存的那些答案与"每一帧最后一次看到的指纹"，它们的前提都是"这一帧的字节
+//   只由帧号决定"（只有导出那份成立）。换过世界那一份之后，同一个帧号给出另一份字节是**正当的**，
+//   留着旧账会把正当的读数判成故障（frame_mismatch）或交回上一份世界的字节。
+PreviewSwitchReadings TimelineSession::switch_preview(WorldStartPoint point) {
+    PreviewSwitchReadings readings;
+    readings.to = world_start_point_text(point);
+    readings.from = world_start_point_text(world_policy_.start());
+    if (evaluator_ == nullptr) {
+        readings.problem = "[FAIL] timeline: there is no session to switch the preview of (open it first)";
+        return readings;
+    }
+    const FrameIndex frame =
+        static_cast<FrameIndex>(display_frame_ >= 0 ? display_frame_ : request_.start_frame);
+    if (!frame_in_live_range(frame)) {
+        readings.problem = out_of_range_text(frame);
+        return readings;
+    }
+    readings.frame = frame;
+    readings.has_world = owned_stepper_ != nullptr;
+    readings.world_existed_before = world_frame_ >= 0;
+    readings.world_frame_before = world_frame_;
+    readings.evaluations_before = evaluations_;
+    readings.rewinds_before = rewinds_;
+    const long long requests_before = rebuild_requests_;
+    if (owned_stepper_ != nullptr) readings.steps_before = owned_stepper_->readings().steps;
+
+    // 答案换成新的那一个：这一行之后 world_starts_over() 说的就是新答案（回溯那一支、编辑之后那一支
+    // 与帧缓存的取舍问的都是它）。
+    world_policy_ = ExportWorldPolicy(point);
+    meta_.world_start = world_start_point_text(point);
+    // 换了世界那一份 ⇒ "每一帧最后一次看到的指纹"那份记账不再属于这一份（它的前提是帧号决定字节）。
+    frames_.clear();
+    beat_fingerprint_ready_ = false;
+
+    if (point == WorldStartPoint::StartFrame) {
+        // 按帧号作答的那些答案属于**上一份**世界：清掉它们，然后走重放那条路（重建由策略请求）。
+        cache_.clear();
+        world_frame_ = -1;
+        world_results_stale_ = false;
+        const TimelineFrameSample &sample = go_to(frame);
+        if (!last_error_.empty()) {
+            readings.problem = last_error_;
+            return readings;
+        }
+        readings.replayed = true;
+        readings.replay_from = static_cast<FrameIndex>(request_.start_frame);
+        readings.replay_to = frame;
+        readings.rebuild_reason = sample.world_rebuild_reason;
+    }
+
+    readings.world_frame_after = world_frame_;
+    readings.evaluations_after = evaluations_;
+    readings.rewinds_after = rewinds_;
+    readings.rebuild_requests = rebuild_requests_ - requests_before;
+    readings.rebuilt = readings.rebuild_requests > 0;
+    if (owned_stepper_ != nullptr) readings.steps_after = owned_stepper_->readings().steps;
+    readings.ok = true;
+    readings.text =
+        std::string(point == WorldStartPoint::StartFrame
+                        ? "the world was REBUILT synchronously and ran continuously from the start frame " +
+                              std::to_string(request_.start_frame) + " to frame " + std::to_string(frame) +
+                              " (the pre-roll is part of that world's seed)"
+                        : "the world was KEPT (it carries the state it has: nothing was reseeded, nothing was"
+                          " replayed, the world frame did not move)") +
+        " | world_rebuilt=" + (readings.rebuilt ? "1" : "0") +
+        " rebuild_requests=" + std::to_string(readings.rebuild_requests) +
+        " rebuild_reason=" + readings.rebuild_reason +
+        " replayed=" + (readings.replayed
+                            ? (std::to_string(readings.replay_from) + "->" + std::to_string(readings.replay_to))
+                            : std::string("none")) +
+        " world_frame=" + std::to_string(readings.world_frame_before) + "->" +
+        std::to_string(readings.world_frame_after) +
+        " stepper_steps=" + std::to_string(readings.steps_before) + "->" +
+        std::to_string(readings.steps_after) +
+        " evaluations=" + std::to_string(readings.evaluations_before) + "->" +
+        std::to_string(readings.evaluations_after) +
+        " rewinds=" + std::to_string(readings.rewinds_before) + "->" +
+        std::to_string(readings.rewinds_after) +
+        " has_world=" + (readings.has_world ? "1" : "0") +
+        " world_start=" + readings.to;
+    log_.push_back("[INFO] timeline: preview switch (world start " + readings.from + " -> " + readings.to + "): " +
+                   readings.text);
+    return readings;
+}
+
+//   重置物理：在当前帧重新播种（丢弃历史）、接着往下走。**不改动作、不改帧号、不进撤销栈**。
+//
+//   它是**一条显式重建请求**流过那条缝：这里不判"要不要重建"（那是导出策略的回答），只是有人点名要了
+//   这一次。请求在**下一次 begin_frame** 执行（世界的种子是求值器为那一帧发布的姿态，早一步读到的是
+//   上一帧留在通道里的那一份）；紧接着那一次求值就把这一帧走完 —— 于是"接着往下走"是这一条命令里
+//   真的发生的事，不是一句承诺。
+//
+//   这一笔工时算在**实时世界自己那一拍**（Phase::RealTimeWorldAdvance）上，不算在"重放"那一相里：
+//   这里没有从起始帧重放任何东西（游标没动、起始帧没参与），记成重放会让读那一相的人以为又重放了一遍。
+PhysicsResetReadings TimelineSession::reset_physics() {
+    PhysicsResetReadings readings;
+    if (evaluator_ == nullptr) {
+        readings.problem = "[FAIL] timeline: there is no session to reset the physics of (open it first)";
+        return readings;
+    }
+    if (owned_stepper_ == nullptr) {
+        readings.problem = "this session has no physics world at all (profile 'none' -> an empty stepper):"
+                           " there is nothing to reseed. Nothing was done.";
+        return readings;
+    }
+    if (world_frame_ < 0) {
+        readings.problem = "the world is not standing on any frame yet (no world has been built): there is"
+                           " nothing to discard. Name a read that needs this frame first, then reset."
+                           " Nothing was done.";
+        return readings;
+    }
+    const FrameIndex frame = static_cast<FrameIndex>(world_frame_);
+    readings.frame = frame;
+    readings.world_frame_before = world_frame_;
+    readings.evaluations_before = evaluations_;
+    readings.steps_before = owned_stepper_->readings().steps;
+
+    // 那一条请求（显式、带它自己核得过来的事实）：
+    const PhysicsWorldReadings before = owned_stepper_->readings();
+    PhysicsWorldRebuildNote note;
+    note.previous_frame = before.world_frame;                  // 重建之前世界停在哪一帧
+    note.previous_inputs_digest = before.built_inputs_digest;   // 旧世界是哪一份输入建起来的
+    note.wanted_inputs_digest = wanted_world_inputs_digest();   // 这一次要的是哪一份
+    owned_stepper_->request_rebuild(frame, note);
+    readings.requests = true;
+    rebuild_requests_++;
+    readings.rebuild_requests = 1;
+
+    // 这一笔工时与常驻那一拍记在同一相里（都是"实时世界自己的推进"，都不是重放）。
+    {
+        PhaseTimer timer(Phase::RealTimeWorldAdvance);
+        evaluator_->evaluate(scene_, frame);   // 请求在这里执行（种子 = 这一帧发布的姿态），并照常走完这一帧
+        evaluations_++;
+        // 这一帧的字节在新世界里重新得到 —— 与常驻那一拍同一个形状：在这一相里算一次并存下来，
+        // 免得紧接着的"点名"（go_to）再哈希一遍、把这一笔记到别处去。
+        beat_fingerprint_ = fingerprint_frame();
+        beat_fingerprint_.physics_advanced = owned_stepper_->last_frame_advanced();
+        beat_fingerprint_frame_ = frame;
+        beat_fingerprint_ready_ = true;
+    }
+    world_frame_ = static_cast<int>(frame);
+    world_results_stale_ = false;
+    frames_.clear();                 // 其余帧那份"最后一次看到的指纹"属于**被丢掉的那个世界**
+    frames_[frame] = beat_fingerprint_;
+    readings.world_frame_after = world_frame_;
+    readings.evaluations_after = evaluations_;
+    readings.requests_total = rebuild_requests_;
+    readings.steps_after = owned_stepper_->readings().steps;
+    readings.ok = true;
+    readings.text = "the world was DISCARDED and reseeded at frame " + std::to_string(frame) +
+                    " (from that frame's own pose - the frame the session stands on, frame number unchanged)" +
+                    " and it carried on: this frame's physics was taken on that frame again" +
+                    " | reseeded_at=" + std::to_string(frame) +
+                    " rebuild_requests=" + std::to_string(readings.rebuild_requests) +
+                    " requests_total=" + std::to_string(readings.requests_total) +
+                    " world_frame=" + std::to_string(readings.world_frame_before) + "->" +
+                    std::to_string(readings.world_frame_after) +
+                    " stepper_steps=" + std::to_string(readings.steps_before) + "->" +
+                    std::to_string(readings.steps_after) +
+                    " evaluations=" + std::to_string(readings.evaluations_before) + "->" +
+                    std::to_string(readings.evaluations_after) +
+                    " world_start=" + world_start_point_text(world_policy_.start());
+    log_.push_back("[INFO] timeline: reset physics: " + readings.text);
+    return readings;
 }
 
 bool TimelineSession::world_stands_on_the_cursor() const {

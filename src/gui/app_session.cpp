@@ -82,6 +82,25 @@ std::string describe_state(const AppState &state) {
     return text;
 }
 
+// 起始帧这一格在**实时预览**下要说清的一件事（具名、带数）：它此刻**不决定你看见的那一份**。
+//
+// 为什么要有：起始帧是"世界从这一帧连续跑到你站的那一帧"那条路的起点，而只有**导出预览**那条路是那条路。
+// 实时预览里世界带着它自己的状态继续走（切帧含向后都不重置），所以这个帧号此刻不改变你看见的那一份 ——
+// 它决定的是这一会话时间轴的下界，以及这个世界**第一次**被建起来时的种子。
+//
+// 这条提示**具名**：一句话里带上那个名字与那几个数（start_frame_hint=…、start_frame=<n>、
+// world_start=current-state），读的人（判据、agent）按名字与数读它，不按措辞。导出预览下它**不出现**：
+// 那条路上起始帧就是决定性的那一格，说"它不决定"是假话。
+std::string start_frame_hint(const AppState &state) {
+    if (state.preview != kPreviewRealTime) return std::string();
+    return " | start_frame_hint=timeline.start_frame_does_not_decide_the_copy start_frame=" +
+           std::to_string(state.start_frame) + " world_start=" +
+           world_start_point_text(WorldStartPoint::CurrentState) +
+           " (in the real-time preview the start frame does not decide the copy you are looking at right now:"
+           " the world keeps the state it has and is not replayed from it; the start frame is the low end of"
+           " the range and the seed of this session's first world)";
+}
+
 std::string lower_extension(const std::string &path) {
     const std::size_t slash = path.find_last_of("/\\");
     const std::size_t dot = path.find_last_of('.');
@@ -291,6 +310,13 @@ const std::vector<AppAction> &app_actions() {
          "View: real-time preview - the world keeps going with the state it has and is not reproducible;"
          " editing is what looks at this one. The live cell is in the preview= field of the status bar line.",
          kPreviewRealTime},
+        //   重置物理：人点的是**同一条命令名**（reset_physics），菜单上那一项与 agent 发的那一条是同一处
+        //   实现。它只在实时预览下做事 —— 导出预览下点名拒绝（那一格此刻是什么也一起说出来）。
+        {"mmdm_action_view_reset_physics", "mmdm_menu_view", "Reset Physics", "reset_physics", 0, false,
+         "View: reset physics - discard the world's history and reseed it on the frame the session stands on"
+         " (the frame number does not move, the motion is untouched, and this is not an edit). It only does"
+         " anything in the real-time preview: the export preview replays from the start frame on every read,"
+         " so it has no history to discard there.", ""},
         {"mmdm_action_help_usage", "mmdm_menu_help", "用法", "help_usage", 0, false, "Help：用法"},
         {"mmdm_action_help_about", "mmdm_menu_help", "关于", "help_about", 0, false,
          "Help：关于（版本与平台）"},
@@ -1156,7 +1182,7 @@ AppOutcome AppSession::open_request(const TimelineRequest &request, const std::s
                       "' motion '" + (motion_path_.empty() ? std::string("<none>") : motion_path_) +
                       "' frames " + std::to_string(session_->meta().start_frame) + ".." +
                       std::to_string(static_cast<int>(session_->timeline_end())) + " profile '" +
-                      profile_choice_ + "'";
+                      profile_choice_ + "'" + start_frame_hint(state());
     return finish(std::move(outcome));
 }
 
@@ -1289,7 +1315,8 @@ AppOutcome AppSession::do_open_model(const std::string &resolved, const std::str
     outcome.message = "opening model " + quote(resolved) + ": model name " + quote(now.model_name) + ", " +
                       std::to_string(now.bones) + " bones" +
                       (now.has_motion ? ("; the motion that is already open " + quote(now.motion_path) + " is kept as it was")
-                                      : "; there is no motion yet");
+                                      : "; there is no motion yet") +
+                      start_frame_hint(now);
     return finish(std::move(outcome));
 }
 
@@ -1333,7 +1360,7 @@ AppOutcome AppSession::do_open_motion(const std::string &resolved, const std::st
     outcome.status = "ok";
     outcome.message = "opening motion " + quote(resolved) + ": frame " + std::to_string(now.start_frame) + ".." +
                       std::to_string(now.end_frame) + " (" + std::to_string(now.end_frame + 1) +
-                      " frames; the end frame is the LIVE range)";
+                      " frames; the end frame is the LIVE range)" + start_frame_hint(now);
     return finish(std::move(outcome));
 }
 
@@ -1420,7 +1447,8 @@ AppOutcome AppSession::open_project(const std::string &path, const std::string &
                       quote(model_path_) + "), " + std::to_string(now.bones) + " bones, frame " +
                       std::to_string(now.start_frame) + ".." + std::to_string(now.end_frame) +
                       " (LIVE range; the load record load_end=" + std::to_string(now.load_end_frame) +
-                      "), standing at frame " + std::to_string(now.frame) + " frame" + project_frame_note_;
+                      "), standing at frame " + std::to_string(now.frame) + " frame" + project_frame_note_ +
+                      start_frame_hint(now);
     return finish(std::move(outcome));
 }
 
@@ -2502,8 +2530,10 @@ AppOutcome AppSession::toggle_physics(const std::string &action) {
 // 切这一格 = **设值**（不是取反）：名字合法就落下去，不合法就点名拒绝、什么都不做、**不退回缺省**。
 // 为什么不是取反：调用方不该先知道此刻是哪一份才能说出切完是哪一份。
 //
-// 这一步**不算一次编辑**：不进撤销栈、不改脏、不动编辑数据一个字节，也不重建会话（切过去之后世界怎么
-// 跟上那条路由别处负责）。它改的只有"下一次装载跑哪一份预览"与读数里那一格。
+// 这一步**不算一次编辑**：不进撤销栈、不改脏、不动编辑数据一个字节，也不重建会话。但它**会**把世界
+// 带到这一格该在的地方（那是这一格的意义）：切到导出 = **同步**重建 + 从起始帧连续跑到你站的这一帧
+// （含预滚）—— 这条命令返回时"我在导出预览"就是真的；切回实时 = 接着那份世界继续走（不重新播种）。
+// 两件事都住在会话里（世界怎么推进是它的账），这里只把读数接进这一条命令的结论。
 AppOutcome AppSession::set_preview(const std::string &name, const std::string &action) {
     AppOutcome outcome = begin("set_preview", action);
     // 名字到策略的映射只有一处（world_start_point_for）：这里只问一次，答案同时就是"这个名字合法吗"。
@@ -2517,13 +2547,74 @@ AppOutcome AppSession::set_preview(const std::string &name, const std::string &a
         return finish(std::move(outcome));
     }
     const std::string from = preview_;
+    // 世界那一侧先跟上，这一格才落下去：落下了而世界没跟上，就是"说是在导出预览、交出来的却是另一份"
+    // —— 那正是这一族要消灭的那种读数。没有会话时没有世界可带（这一格照样落下去：装载时由它定）。
+    PreviewSwitchReadings moved;
+    if (session_ != nullptr) {
+        moved = session_->switch_preview(point);
+        if (!moved.ok) {
+            outcome.status = "refused";
+            outcome.message = "set_preview: the session cannot move the world to the '" + name +
+                              "' preview:" + moved.problem +
+                              " - the cell is STILL '" + preview_ + "' (the two must agree: a cell that says"
+                              " one thing while the world is the other is exactly what must not happen).";
+            last_error_ = outcome.message;
+            return finish(std::move(outcome));
+        }
+    }
     preview_ = name;
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message = "set_preview: this session is now in the '" + name + "' preview (was '" + from +
-                      "'; the world starts from " + world_start_point_text(point) +
-                      ") - it is NOT an edit: no undo-stack entry, no dirty flag, and the cell does not travel"
+                      "'; the world starts from " + world_start_point_text(point) + ") - " +
+                      (moved.ok ? moved.text
+                                : std::string("there is no session yet, so there is no world to bring along"
+                                              " (the cell decides what the next load runs)")) +
+                      " | it is NOT an edit: no undo-stack entry, no dirty flag, and the cell does not travel"
                       " with the project (the next load runs this preview; reopening a project returns to the default).";
+    return finish(std::move(outcome));
+}
+
+// 重置物理 = 一条**会话命令**（人点菜单与 agent 发命令走的是同一处实现）：在当前帧重新播种（丢弃历史）、
+// 接着往下走。动作的字节与它的摘要一个字节都不变、帧号不变、不进撤销栈、不改脏。
+//
+// **只在实时预览下做事**：导出预览里每一次"要世界的读"都是从起始帧重放出来的那一份，它没有"自己的历史"
+// 可言 —— 那里点名拒绝（说清这一格此刻是什么、以及那个名字），什么都不做。
+AppOutcome AppSession::reset_physics(const std::string &action) {
+    AppOutcome outcome = begin("reset_physics", action);
+    if (session_ == nullptr) {
+        outcome.status = "refused";
+        outcome.message = "reset physics: there is no session yet (first new project / import PMX . VMD /"
+                          " open project) - there is no world to reseed. Nothing was done.";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    if (preview_ != kPreviewRealTime) {
+        outcome.status = "refused";
+        outcome.message = "reset physics: this session is in the '" + preview_ + "' preview and only the '" +
+                          kPreviewRealTime + "' preview has a world that carries its own history - in the '" +
+                          preview_ + "' preview every read that needs the world replays it from the start frame,"
+                          " so there is nothing to reseed. Nothing was done (switch with set_preview('" +
+                          kPreviewRealTime + "') first).";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    const PhysicsResetReadings reset = session_->reset_physics();
+    if (!reset.ok) {
+        outcome.status = "refused";
+        outcome.message = "reset physics: " + reset.problem;
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    outcome.ok = true;
+    outcome.status = "ok";
+    // 三个"不变"写在结论里（它们与帧号、动作字节、撤销栈三件事各对应一格读数）。
+    const AppState now = state();
+    outcome.message = "reset physics: " + reset.text +
+                      " | it is NOT an edit and it moves nothing else: the motion is untouched (the action"
+                      " bytes and their digest are one and the same), the cursor stays at frame " +
+                      std::to_string(now.frame) + ", the undo stack is untouched (depth " +
+                      std::to_string(now.undo_depth) + ", cursor " + std::to_string(now.undo_cursor) + ")";
     return finish(std::move(outcome));
 }
 
@@ -3118,6 +3209,7 @@ AppOutcome AppSession::trigger_action(const AppAction &action) {
     if (command == "align_camera") return align_camera(name);
     //   收参数的那条命令：值就在动作声明里（AppAction::value），与脚本 / 端口给的是同一格。
     if (command == "set_preview") return set_preview(action.value, name);
+    if (command == "reset_physics") return reset_physics(name);
     AppOutcome outcome = begin(command.c_str(), name);
     outcome.status = "refused";
     outcome.message = "the action " + quote(name) + " received the command " + quote(command) +
