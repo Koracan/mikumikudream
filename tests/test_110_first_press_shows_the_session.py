@@ -1,0 +1,392 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+# WINDOW-MODULE: 本模块起窗口进程（**一次**：一台**真显示**的窗口串行地跑完整串请求），所以它在
+#   tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算 —— 那次冷启数是 worker 数出来
+#   的（数在 subprocess.Popen 那条缝上），不是按耗时估的。这一笔买的就是唯一那一台窗口：截图必须是
+#   一台真窗口（offscreen 的空壳一个像素都没有，那条命令按缺窗口具名拒绝）。
+"""按下快门那一刻，照片照的是**会话此刻**的样子 —— 第一次按也一样。
+
+判的是**行为与形状**（读数只来自这一跑自己交出来的答案、盘上那串字节，以及那条按需的只读 op）：
+
+* **第一次按就是会话此刻那一帧**：经端口把游标挪到某一帧之后，**紧接着**按下的第一次快门写出来的
+  字节，与同一状态下再按一次写出来的**逐字节相同**（同一个动作 ⇒ 同一批字节）。顺序反过来的话
+  （"这一次点名要了外观"那条收尾留在整条请求**之后**），第一次快门照的是一棵**还没被交过**会话的
+  窗口树，两串字节当场不同。这一条在**两帧**上各读一次（40 / 0），所以它不是一次巧合。
+* **照片真的是那一帧的函数**：两帧上写出来的字节彼此不同（否则"按两次相同"这句话可以靠一张永远
+  不变的图满足），而且那两串都不是空的。
+* **窗口那一面**：那条按需的只读 op（widgets）报的视口那一格，在第一次快门**之后**就站在会话此刻
+  那一帧上、指纹是 64 位十六进制、至少一个实例；而"交了几次"（handovers）在**一次**点名请求上恰好
+  动一格 —— 这一半钉住"不是交两遍"：那条命令自己交过之后，端口那条收尾不该再交一次。
+* **产品自己那一格**：每条答案里报的 sha256 / 字节数 / 那一对宽高就是盘上那份 PNG 的（判据自己按
+  tools/hashing.py 算一遍、自己读 IHDR）；响应的 state 说这是**真窗口**、窗口那一对几何不是 0。
+* **反证能红**：同一条判据函数喂给"第一次照的是没被交过的窗口 / 交了两遍 / 两帧同一张图"的读数必须红，
+  并点名它比的是哪两串字节；控制臂先自证真实读数本来是绿的。
+
+harness 与别处共用：起窗口、发请求、收答案都是 tests/test_92_control_port.py 那个 Port（同一形状，
+一台窗口跑完整串请求）；真显示那一档与 tests/test_98 里 shot 那条判据同一个写法。夹具是仓库里那对
+单关节摆（动作只有 0 与 40 两帧，摆过去一定换一帧姿态）—— 这一条判的不是资产。
+"""
+import json
+import os
+import platform
+import re
+import struct
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+for _path in (HERE, os.path.join(ROOT, "tools")):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
+
+from test_92_control_port import Port                 # noqa: E402 —— 既有那个起真窗口的 harness
+
+import hashing                                        # noqa: E402 —— 盘上那份字节的 sha256（唯一一份实现）
+import tmp_root                                       # noqa: E402
+
+TMP = tmp_root.tmp_dir("t110-first-press")
+
+#: 真显示那一档：截图的像素只有真窗口才有（offscreen 的空壳没有像素，那条命令按缺窗口具名拒绝）。
+DISPLAY_PLATFORM = "windows"
+#: 那条**按需**的只读 op（活控件读数）与它那块里的两半。
+WIDGETS_OP = "widgets"
+VIEWPORT_CELL = "viewport"
+HANDOVERS_CELL = "handovers"
+#: 会话命令（这一票唯一那条会写文件的命令）与它印答案那一行的标记。
+SCREENSHOT_COMMAND = "screenshot"
+PRESS_MARKER = "SHOT"
+#: 那一段脚本：跑那条会话命令，把它返回的那个对象**原样**印出来（判据读的就是产品自己的读数）。
+PRESS_SCRIPT = ("import json\n"
+                "import mmdm\n"
+                "print('%s', json.dumps(mmdm.session.%s(%%r), sort_keys=True))\n"
+                % (PRESS_MARKER, SCREENSHOT_COMMAND))
+#: 夹具（单关节摆：动作只有 0 与 40 两个关键帧）与两次挪游标落的帧。
+FIXTURES = os.path.join(ROOT, "assets", "fixtures")
+MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
+MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
+STAND_FRAME = 40
+OTHER_FRAME = 0
+#: 视口那份场景的指纹（一个 sha256 的十六进制形态）。
+HEX64 = re.compile(r"^[0-9a-f]{64}$")
+PNG_MAGIC = bytes([137, 80, 78, 71, 13, 10, 26, 10])
+
+
+def fold(text, limit=1200):
+    joined = " / ".join(line.strip() for line in (text or "").split("\n") if line.strip())
+    return joined[:limit]
+
+
+def as_int(value, fallback):
+    """一格整数读数：不是整数（含 bool）就交回 fallback —— **不许**用 or，0 是一个真的读数。"""
+    return int(value) if isinstance(value, int) and not isinstance(value, bool) else fallback
+
+
+def png_size(path):
+    """PNG 的 IHDR 里那一对宽高（判据自己读字节，不问产品）。"""
+    with open(path, "rb") as handle:
+        head = handle.read(24)
+    if head[:8] != PNG_MAGIC or head[12:16] != b"IHDR":
+        raise AssertionError("%s is not a PNG (first bytes: %r)" % (path, head[:16]))
+    return struct.unpack(">II", head[16:24])
+
+
+def press_problems(label, press):
+    """一条答案自己报的那几格 vs 盘上那份字节（空 = 一致）。"""
+    problems = []
+    reported = press.get("reported") or {}
+    if not reported:
+        return ["%s: the session command answered no object at all (%s)"
+                % (label, fold(json.dumps(press.get("answer") or {})))]
+    path = press["path"]
+    if not os.path.isfile(path):
+        return ["%s: the press answered rc=%r and wrote nothing to %s (%s)"
+                % (label, (press.get("answer") or {}).get("exit_code"), path,
+                   fold(json.dumps(reported, sort_keys=True)))]
+    on_disk = press.get("on_disk") or hashing.sha256_file(path)
+    if reported.get("sha256") != on_disk:
+        problems.append("%s: the answer reports sha256 %r while the bytes on disk are %r (%s)"
+                        % (label, reported.get("sha256"), on_disk, os.path.basename(path)))
+    size = os.path.getsize(path)
+    if int(reported.get("bytes") or -1) != size:
+        problems.append("%s: the answer reports %r bytes while the file is %d bytes"
+                        % (label, reported.get("bytes"), size))
+    if (int(reported.get("width") or 0), int(reported.get("height") or 0)) != png_size(path):
+        problems.append("%s: the answer reports %rx%r while that PNG is %dx%d"
+                        % (label, reported.get("width"), reported.get("height"), *png_size(path)))
+    return problems
+
+
+def same_bytes_problems(label, first, second):
+    """同一个状态下按两次写出来的两串字节：必须逐字节相同（空 = 一致）。纯函数：正控与反证各喂一次。"""
+    problems = []
+    left = str((first.get("reported") or {}).get("sha256") or "")
+    right = str((second.get("reported") or {}).get("sha256") or "")
+    if not left or not right:
+        return ["%s: one of the two presses reports no sha256 at all (%r vs %r)"
+                % (label, left, right)]
+    if left != right:
+        problems.append("%s: the first press wrote %s and a second press in the same state wrote %s"
+                        " (%s vs %s): the first picture is not the session's state as it stands now"
+                        % (label, left, right, os.path.basename(first["path"]),
+                           os.path.basename(second["path"])))
+    disk_left = str(first.get("on_disk") or "")
+    disk_right = str(second.get("on_disk") or "")
+    if disk_left and disk_right and disk_left != disk_right:
+        problems.append("%s: the two files on disk differ as well (%s vs %s)"
+                        % (label, disk_left, disk_right))
+    return problems
+
+
+def frame_dependence_problems(label, first, other):
+    """两帧上写出来的字节必须不同：不然"按两次相同"这句话可以靠一张永远不变的图满足。"""
+    if (first.get("reported") or {}).get("sha256") != (other.get("reported") or {}).get("sha256"):
+        return []
+    return ["%s: the two frames wrote the same bytes (%s): the picture does not follow the frame the"
+            " session stands on" % (label, (first.get("reported") or {}).get("sha256"))]
+
+
+def handover_problems(label, before, after, wanted):
+    """这一段请求把会话交给控件**几次**：点名一次 ⇒ 恰好交一次（那条命令自己交过就不许再交）。"""
+    moved = int(after.get(HANDOVERS_CELL) or 0) - int(before.get(HANDOVERS_CELL) or 0)
+    if moved == wanted:
+        return []
+    return ["%s: the hand-over count moved by %d over %d naming request(s) (expected %d): %s -> %s"
+            % (label, moved, wanted, wanted, before.get(HANDOVERS_CELL), after.get(HANDOVERS_CELL))]
+
+
+def window_standing_problems(label, widgets, state):
+    """窗口那一面：视口那一格此刻就是会话此刻那一帧、指纹非空、至少一个实例（空 = 一致）。"""
+    problems = []
+    viewport = widgets.get(VIEWPORT_CELL)
+    if not isinstance(viewport, dict):
+        return ["%s: the on-demand reading carries no viewport at all: %s"
+                % (label, json.dumps(widgets, sort_keys=True))]
+    fingerprint = str(viewport.get("fingerprint") or "")
+    if not HEX64.match(fingerprint):
+        problems.append("%s: the viewport holds no scene of its own (fingerprint=%r)"
+                        % (label, viewport.get("fingerprint")))
+    else:
+        if int(viewport.get("instances") or 0) < 1:
+            problems.append("%s: the scene the viewport holds has no instance in it: %s"
+                            % (label, json.dumps(viewport)))
+        if as_int(viewport.get("frame"), -1) != as_int(state.get("frame"), -2):
+            problems.append("%s: the viewport's own scene is frame %s while the session stands at %s"
+                            % (label, viewport.get("frame"), state.get("frame")))
+    return problems
+
+
+class TheFirstPressShowsTheSessionTest(unittest.TestCase):
+    """一台真显示窗口上：挪一次游标，**第一次**快门写出来的就是会话此刻那一帧的字节。"""
+
+    @classmethod
+    def setUpClass(cls):
+        os.makedirs(TMP, exist_ok=True)
+        cls.port = Port(label="t110-first-press", env={"QT_QPA_PLATFORM": DISPLAY_PLATFORM})
+        if cls.port.port is None:
+            raise AssertionError("the window opened no control port at all: %s"
+                                 % fold("\n".join(cls.port.lines)))
+        for label, code in (("open_model", "mmdm.session.open_model(%r)" % MODEL),
+                            ("open_motion", "mmdm.session.open_motion(%r)" % MOTION)):
+            answer = cls.run_script(code)
+            if not answer.get("ok"):
+                raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
+        #   前提：到这儿为止没有任何一条请求点名要外观 ⇒ 窗口一次都没被交过（下面那条读数判它）。
+        cls.before_anything = cls.widgets()
+        #   两次挪游标，各按两次快门：第一次与第二次是这一条判据的两半。
+        cls.presses = [cls.press_of("frame 40", STAND_FRAME, "at-40"),
+                       cls.press_of("frame 0", OTHER_FRAME, "at-0")]
+
+    @classmethod
+    def tearDownClass(cls):
+        if getattr(cls, "port", None) is not None:
+            cls.port.close()
+
+    # ---- 这一台窗口上的几件小事（只有一处实现，判据不自己拼请求）----
+
+    @classmethod
+    def ask(cls, request):
+        return cls.port.ask_json(request, read_timeout=900)
+
+    @classmethod
+    def run_script(cls, code):
+        return cls.ask({"op": "run_script", "script": "import mmdm\n" + code})
+
+    @classmethod
+    def widgets(cls):
+        """那条**按需**的只读 op：窗口自己手里那份场景与"交过几次"。"""
+        block = cls.ask({"op": WIDGETS_OP}).get(WIDGETS_OP)
+        return block if isinstance(block, dict) else {}
+
+    @classmethod
+    def printed(cls, answer, marker):
+        for line in (answer.get("text") or "").splitlines():
+            if line.startswith(marker + " "):
+                return json.loads(line[len(marker) + 1:])
+        raise AssertionError("the script printed no %s line: %s"
+                             % (marker, fold(json.dumps(answer))))
+
+    @classmethod
+    def press(cls, path):
+        """按一次快门：那条会话命令的答案自己印出来，判据读的就是它（盘上那份另算一遍）。"""
+        if os.path.isfile(path):
+            os.remove(path)
+        answer = cls.ask({"op": "run_script", "script": PRESS_SCRIPT % path})
+        reported = cls.printed(answer, PRESS_MARKER)
+        record = {"path": path, "answer": answer, "reported": reported,
+                  "state": answer.get("state") or {}}
+        record["on_disk"] = hashing.sha256_file(path) if os.path.isfile(path) else ""
+        print("[T110] press %-16s reported sha256=%s bytes=%-7s %sx%s; on disk sha256=%s (%s bytes)"
+              % (os.path.basename(path), reported.get("sha256"), reported.get("bytes"),
+                 reported.get("width"), reported.get("height"), record["on_disk"],
+                 os.path.getsize(path) if os.path.isfile(path) else -1))
+        return record
+
+    @classmethod
+    def press_of(cls, label, frame, stem):
+        """挪一次游标（端口驱动），然后按两次快门，前后各读一次那条按需的读数。"""
+        moved = cls.run_script("mmdm.session.set_frame(%d)" % frame)
+        if not moved.get("ok"):
+            raise AssertionError("the cursor move to frame %d did not run: %s"
+                                 % (frame, fold(json.dumps(moved))))
+        before = cls.widgets()
+        first = cls.press(os.path.join(TMP, stem + "-first.png"))
+        after_the_first = cls.widgets()
+        second = cls.press(os.path.join(TMP, stem + "-second.png"))
+        after_the_second = cls.widgets()
+        record = {"label": label, "frame": frame, "moved": moved.get("state") or {},
+                  "before": before, "first": first, "after_the_first": after_the_first,
+                  "second": second, "after_the_second": after_the_second}
+        print("[T110] cursor -> frame %-3s session says frame=%s end_frame=%s; handovers %s -> %s -> %s"
+              % (frame, record["moved"].get("frame"), record["moved"].get("end_frame"),
+                 before.get(HANDOVERS_CELL), after_the_first.get(HANDOVERS_CELL),
+                 after_the_second.get(HANDOVERS_CELL)))
+        print("[T110]   viewport before the first press: %s"
+              % json.dumps((before.get(VIEWPORT_CELL) or {}), sort_keys=True))
+        print("[T110]   viewport after the first press:  %s"
+              % json.dumps((after_the_first.get(VIEWPORT_CELL) or {}), sort_keys=True))
+        return record
+
+    # ---- 判据 ----
+
+    def test_the_window_holds_nothing_until_a_request_names_the_appearance(self):
+        """前提：任何快门之前窗口一次都没被交过 —— 所以"第一次按"是**真的**第一次。"""
+        print("[T110] the premise: %s, %s cpu(s), a %s window, the pendulum fixture"
+              % (platform.platform(), os.cpu_count(), DISPLAY_PLATFORM))
+        start = self.before_anything
+        print("[T110] the on-demand reading before any press: %s" % json.dumps(start, sort_keys=True))
+        viewport = start.get(VIEWPORT_CELL) or {}
+        self.assertEqual(str(viewport.get("fingerprint") or ""), "",
+                         "the viewport already holds a batch of bytes before any request named the"
+                         " appearance => this criterion cannot tell the first press from the second: %s"
+                         % json.dumps(start, sort_keys=True))
+        self.assertEqual(int(viewport.get("instances") or 0), 0,
+                         "the viewport holds an instance before any request named the appearance: %s"
+                         % json.dumps(start, sort_keys=True))
+        problems = window_standing_problems("the first press on frame 40",
+                                            self.presses[0]["after_the_first"],
+                                            self.presses[0]["first"]["state"])
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_the_first_press_after_a_cursor_move_writes_the_sessions_own_state(self):
+        """核心：两次挪游标之后**各自第一次**按的快门，都与同一状态下的第二次逐字节相同。"""
+        problems = []
+        for record in self.presses:
+            label = "the first press after the cursor moved to %s" % record["label"]
+            problems += same_bytes_problems(label, record["first"], record["second"])
+            #   那一格自己也要说得清是哪一帧：这条请求跑在会话此刻那一帧上。
+            self.assertEqual(as_int(record["first"]["state"].get("frame"), -1), record["frame"],
+                             "%s: the request ran while the session stood on frame %r, not %r"
+                             % (label, record["first"]["state"].get("frame"), record["frame"]))
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_the_picture_follows_the_frame_the_cursor_moved_to(self):
+        """两帧上写出来的字节彼此不同：照片是**那一帧**的函数，不是一张永远不变的图。"""
+        first = self.presses[0]["first"]
+        other = self.presses[1]["first"]
+        print("[T110] frame %d wrote %s (%s bytes); frame %d wrote %s (%s bytes)"
+              % (STAND_FRAME, first["reported"].get("sha256"),
+                 os.path.getsize(first["path"]) if os.path.isfile(first["path"]) else -1,
+                 OTHER_FRAME, other["reported"].get("sha256"),
+                 os.path.getsize(other["path"]) if os.path.isfile(other["path"]) else -1))
+        problems = frame_dependence_problems("the first press on frame %d against frame %d"
+                                            % (STAND_FRAME, OTHER_FRAME), first, other)
+        for record in self.presses:
+            size = os.path.getsize(record["first"]["path"]) if os.path.isfile(record["first"]["path"]) else 0
+            if size <= 0:
+                problems.append("the press on %s wrote an empty file" % record["label"])
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_every_press_reports_the_bytes_it_wrote_and_they_come_from_a_real_window(self):
+        problems = []
+        for record in self.presses:
+            for which in ("first", "second"):
+                label = "the %s press after the cursor moved to %s" % (which, record["label"])
+                press = record[which]
+                problems += press_problems(label, press)
+                state = press["state"]
+                if state.get("has_window") is not True:
+                    problems.append("%s: this answer does not come from a real window: %s"
+                                    % (label, json.dumps(state, sort_keys=True)))
+                reported = press["reported"]
+                if (int(reported.get("window_width") or 0), int(reported.get("window_height") or 0)) == (0, 0):
+                    problems.append("%s: the window geometry in the answer is 0x0: %s"
+                                    % (label, json.dumps(reported, sort_keys=True)))
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_the_window_is_handed_the_session_once_per_press(self):
+        """点名那条命令自己把窗口交掉 ⇒ 端口那条收尾不许再交一次（交两次这一格会走两格）。"""
+        problems = []
+        for record in self.presses:
+            label = "the first press after the cursor moved to %s" % record["label"]
+            problems += handover_problems(label, record["before"], record["after_the_first"], 1)
+            problems += handover_problems("the second press after the cursor moved to %s" % record["label"],
+                                          record["after_the_first"], record["after_the_second"], 1)
+            #   而且那份交给窗口的东西就是**会话此刻**那一帧（指纹与帧号都现读）。
+            problems += window_standing_problems(label, record["after_the_first"],
+                                                 record["first"]["state"])
+            problems += window_standing_problems("the second press after the cursor moved to %s"
+                                                  % record["label"], record["after_the_second"],
+                                                 record["second"]["state"])
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_a_first_press_that_photographs_an_unhanded_window_turns_that_criterion_red(self):
+        #   反证臂：同一条判据函数喂给"第一次照的是还没被交过的窗口"那份读数必须红，并点名两串字节。
+        record = self.presses[0]
+        control = same_bytes_problems("the first press after the cursor moved to %s" % record["label"],
+                                      record["first"], record["second"])
+        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
+        stale = dict(record["first"])
+        stale["reported"] = dict(record["first"]["reported"])
+        stale["reported"]["sha256"] = "0" * 64
+        problems = same_bytes_problems("the first press after the cursor moved to %s" % record["label"],
+                                       stale, record["second"])
+        self.assertTrue(problems, "a first press that photographed a window nobody had handed the"
+                                  " session to is still judged as fine => this criterion spins on"
+                                  " nothing")
+        self.assertIn("0" * 64, "\n".join(problems))
+        self.assertIn(str(record["second"]["reported"].get("sha256")), "\n".join(problems))
+
+    def test_handing_the_window_twice_and_a_picture_that_ignores_the_frame_turn_those_criteria_red(self):
+        #   反证臂（另外两条）：交两遍那一格、以及两帧写出同一张图，都必须红。
+        record = self.presses[0]
+        control = handover_problems("the first press", record["before"], record["after_the_first"], 1)
+        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
+        twice = dict(record["after_the_first"])
+        twice[HANDOVERS_CELL] = int(record["after_the_first"].get(HANDOVERS_CELL) or 0) + 2
+        problems = handover_problems("the first press", record["before"], twice, 1)
+        self.assertTrue(problems, "a request that was handed the session twice is still judged as fine"
+                                  " => that criterion spins on nothing")
+        self.assertIn(str(twice[HANDOVERS_CELL]), "\n".join(problems))
+        frozen = dict(record["second"])
+        frozen["reported"] = dict(record["first"]["reported"])
+        problems = frame_dependence_problems("the first press on frame %d against frame %d"
+                                            % (STAND_FRAME, OTHER_FRAME), record["first"], frozen)
+        self.assertTrue(problems, "two frames that wrote the same picture are still judged as fine =>"
+                                  " that criterion spins on nothing")
+        self.assertEqual(frame_dependence_problems("the control arm", record["first"],
+                                                   self.presses[1]["first"]), [])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

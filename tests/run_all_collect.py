@@ -485,6 +485,13 @@ WINDOW_COLD_START_BUDGETS = {
         " read-only script and two over the same edit, reading the on-demand phase block before and after each -- and every criterion reads that one"
         " window's own numbers. One window is the point: the three scales have to be measured on ONE window (a fresh launch per scale would pay the"
         " window's own warm-up inside the first bracket of each scale and the paired readings would not be comparable), and one bracket is not one window"),
+    "test_110_first_press_shows_the_session": (1, "the first press of the shutter after a port-driven cursor move: ONE **real-display** window"
+        " runs the whole string of requests -- it opens the pendulum fixture, moves the cursor twice, and presses the shutter twice on each of those"
+        " two frames, reading the on-demand widget reading before and after every press -- and every criterion reads that one window's own answers"
+        " plus the PNGs it wrote. One window is the point: the reading is that all four presses (and the unhanded reading taken before them) happen"
+        " on ONE session, and the second press of a frame can only be the same bytes as the first if nobody handed the window the session in between."
+        " A second launch would only buy the same reading twice. It has to be a real display: offscreen is a shell with no pixels, so that command"
+        " refuses by name there and there is no picture to compare (that half is judged elsewhere)"),
 }#: 「窗口冷启」= 一次窗口二进制的进程启动。数它的钩子按**可执行文件名**认（不依赖 PATH /
 #: 环境变量），所以这条判据在任何机器上数的是同一件事。
 WINDOW_BINARY_NAME = "mmdm_gui.exe"

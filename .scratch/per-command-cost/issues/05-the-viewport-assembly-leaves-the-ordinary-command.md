@@ -148,3 +148,52 @@ export PATH=<主检出>/.dsh/qt/6.11.2/msvc2022_64/bin:$PATH; export QT_QPA_PLAT
 ### 8. 一处诚实记下的读数移动
 
 同一台离屏窗口上，改动前 `widgets` 报的视口相机矩阵是 `3bac2570…`、改动后是 `b563f3bb…`（**字节指纹逐位相同**，只有相机矩阵那一格动了）。原因是那一格按装配时的宽高比算：改动前每一条请求的收尾都会把窗口的宽高交给会话，改动后只有点名的请求交 —— 第一次交之前那次装配用的是会话手上那份（还没交过）的宽高。新模块判的两处一致（点名那条答的指纹 == 窗口自己那份场景的指纹）与既有判据都不读那一格（`test_92` 只判它是一个 sha256）。这一格**没有**被拿来做这一票的判据；如实记在这里。
+
+### 9. 全量档查出来的那一条：按下快门那一刻，窗口还**没被交过**（快档为什么看不见它）
+
+**红的那一条**：`tests/test_15_packaged_acceptance_extended.py::TheAgentDrivesThatWindowThroughTheShimTest::test_the_bytes_that_window_hands_over_are_fingerprinted` —— 全量档 **2584 通过 / 1 红**（`build/test-results/20261010T042236Z-full-j8.txt`）。它单独就能复现（46 s）：
+
+```
+mise run test --no-build --pattern 'test_15_packaged_acceptance_extended.py' -j 2
+AssertionError: '6dcaee48...' != '2e0572c4...'
+: the sha256 the session command reported is not the sha256 of the bytes on disk
+```
+
+`shot <路径>` 写出来的那张图与紧接着由 `py` 跑的同一条会话命令写出来的那张**不是同一批字节**：第一张的 sha 每次都不一样，第二张稳定。
+
+**快档为什么看不见它**：这一族在快档里的判据读的全是**读数**，不是**像素** —— `test_105/106/107` 读端口那条路的答案（点名那四格、`widgets` 报的"窗口手里那份场景"的指纹、相位累计），`test_59/61/62/64/66` 读窗口自己那条命令路的 `[STEP]` / `[VIEWPORT]` 行。两边读的都是 `ViewportScene::fingerprint`，而**两种写法下它都是对的**：错的是**像素什么时候落下去**。唯一一读像素的判据（`test_15`）住在全量档：它要**打包产物**（快档不打包），所以快档里它一次都没跑过。
+
+**改的是什么**：`session screenshot`（`shot` 那个动词走的就是它）在抓之前自己把会话交给窗口（`MainWindow::show_the_session_now()`），这一次点名就地付掉、端口那条收尾不再交第二遍；并且抓之前抽一遍事件（`QCoreApplication::processEvents`）—— 交出去的那批字节排在事件队列里（视口那份场景的 GPU 上传与面板重排都是），不抽事件的话抓到的仍是上一批像素（实测：只把次序换过来那一版，第一次快门 63748 字节、视口一片空；第二次 84385 字节、画着模型）。详见票 06 §7。
+
+**红/绿原文**（同一个工作树、两条构建；反证那一版 = 把推送挪回"整条请求之后"，也就是这一票改动之前的那一版）：
+
+红（`build/test-results/20261010T045623Z-pattern-j2.txt`，`[RESULT] passed 5, failed 2`）：
+
+```
+[FAIL] test_110_first_press_shows_the_session.TheFirstPressShowsTheSessionTest.test_the_first_press_after_a_cursor_move_writes_the_sessions_own_state:
+the first press after the cursor moved to frame 40: the first press wrote ffcbc51cff3c305b96cca7ee442c2369ffa74aea456c3e6b1d1889b78b7e959d and a second press in the same state wrote c38d92f64af20c2d176bca46dc260c835434f9869cda356f1d2a2b1029e2b26f (at-40-first.png vs at-40-second.png): the first picture is not the session's state as it stands now
+the first press after the cursor moved to frame 40: the two files on disk differ as well (ffcbc51c… vs c38d92f6…)
+the first press after the cursor moved to frame 0: the first press wrote c38d92f64af20c2d176bca46dc260c835434f9869cda356f1d2a2b1029e2b26f and a second press in the same state wrote 53f1828db067fa1a3ed8813199b695f67b1ae8cc0549c2e2880cb4540bbb49f0 (at-0-first.png vs at-0-second.png): the first picture is not the session's state as it stands now
+the first press after the cursor moved to frame 0: the two files on disk differ as well (c38d92f6… vs 53f1828d…)
+[FAIL] test_110_...test_a_first_press_that_photographs_an_unhanded_window_turns_that_criterion_red: the control arm is red to begin with: [...]
+```
+
+那四行里最直白的一条：挪回帧 0 之后**第一次**按快门写出来的字节（`c38d92f6…`）与帧 40 的**第二次**快门**逐字节相同** —— 窗口还停在帧 40 那张画上（照片落后整个交接一步）。
+
+绿（同一份源码重建之后：新判据 `build/test-results/20261010T044628Z-pattern-j2.txt` 与 `20261010T044846Z-pattern-j2.txt`；全量档那一条 `build/test-results/20261010T045503Z-pattern-j2.txt`）：
+
+```
+[RESULT] passed 7, failed 0, errored 0, skipped 0, unknown 0
+[T110] press at-40-first.png  reported sha256=48ba56b3604d6b0f39dad8932b72e0843ea9c9e132b5abd30ea4a00ef75dd36d bytes=84297 1280x800; on disk sha256=48ba56b3… (84297 bytes)
+[T110] press at-40-second.png reported sha256=48ba56b3604d6b0f39dad8932b72e0843ea9c9e132b5abd30ea4a00ef75dd36d bytes=84297 1280x800; on disk sha256=48ba56b3… (84297 bytes)
+[T110] cursor -> frame 40  session says frame=40 end_frame=40; handovers 1 -> 2 -> 3
+[T110]   viewport before the first press: {"camera_matrix_sha256": "", "fingerprint": "", "frame": 0, "instances": 0}
+[T110]   viewport after the first press:  {"camera_matrix_sha256": "885b5487…", "fingerprint": "a7960d8b…", "frame": 40, "instances": 1}
+[T110] press at-0-first.png   reported sha256=afcc857a5d74f2ba62c494d2d797625cd62654156e2195ab27da9bd3ed26c00b bytes=80210
+[T110] press at-0-second.png  reported sha256=afcc857a5d74f2ba62c494d2d797625cd62654156e2195ab27da9bd3ed26c00b bytes=80210
+[RESULT] passed 37, failed 0, errored 0, skipped 0, unknown 0   ← 全量档那条判据（46.8 s）
+```
+
+**这一票新增的那条常驻判据**：`tests/test_110_first_press_shows_the_session.py`（快档，7 条，一台**真显示**窗口，预算 1）。它判两帧（40 / 落回 0）上"挪一次游标之后**第一次**按的快门 == 同一状态的第二次"，外加"两帧写出来的字节彼此不同"（否则"两次相同"可以靠一张永远不变的图满足）、"那条按需的只读 op 报的视口就是会话此刻那一帧、指纹是 sha256、至少一个实例"、"`handovers` 一次点名走一格"（不是交两遍）、以及三条常驻反证臂（第一次照的是没被交过的窗口 / 交了两遍 / 两帧同一张图 ⇒ 必须红）。机器前提由模块自己先打出来（`Windows-11-10.0.29683-SP0, 14 cpu(s), a windows window, the pendulum fixture`）。
+
+**整跑**：快档 **2195 通过 / 0 红**（`build/test-results/20261010T050625Z-fast-j8.txt`，`-j 8` 175.7 s；新判据那一格 `[MODULE] ... cases=7 blocks=1 window_cold_starts=1 window_cold_start_budget=1`），全量档那条判据所在模块 **37/37 绿**（`build/test-results/20261010T045503Z-pattern-j2.txt`，46.8 s）。受这一票改动的既有判据三条都绿：`test_92` 的"窗口跟着端口走"（含 `handovers` 那个计数）、`test_28` 的会话截图那一组、`test_98` 的"经包装程序改一次动作、那张 PNG 跟着变"。

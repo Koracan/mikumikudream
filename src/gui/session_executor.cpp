@@ -3,6 +3,8 @@
 #include "gui/screenshot.h"
 #include "gui/shell.h"
 
+#include <QtCore/QCoreApplication>
+#include <QtCore/QEventLoop>
 #include <QtCore/QString>
 #include <QtGui/QGuiApplication>
 #include <QtWidgets/QMainWindow>
@@ -221,6 +223,8 @@ bool has_a_real_window()
 
 //   哪几条会话命令点名要了外观：它们答的东西就是要上传的那一批字节（装配与它的指纹），所以
 //   它们要的是那一处收尾。别的命令答的是会话状态 / 姿态 / 证据，与"窗口里画的那一份"无关。
+//   抓窗口那条命令也在这一组里（它要的就是那一批字节），但它**自己**手里就是那个窗口：它那一次
+//   交给窗口的时机与别处不同（见 .cpp 里那条命令自己的分支），所以它不走端口那条收尾。
 bool names_the_appearance(const std::string& command)
 {
     return command == "appearance" || command == "window" || command == "screenshot";
@@ -454,6 +458,17 @@ mmdm::SessionCommandResult WindowSessionBinding::run(
         const Collected args = collect(command, positional, named);
         if (!args.ok) return refused(args.problem);
         if (!has_window()) return refused(refuse_missing_window(command));
+        //   为什么**先推后抓**：照片是证据，它照的必须是会话此刻的样子。抓取拿的是窗口此刻真的
+        //   画着的那一份，而「这一次点名要了外观」那条收尾住在端口那一侧、跑在整条请求**之后**
+        //   —— 顺序反过来的话，第一张照片照的会是一棵**还没被交过**会话的窗口树（第二张才稳定）。
+        //   所以这里在抓之前就把会话交给窗口：这是这一条命令手里那个窗口，交给它的那一次点名
+        //   就在这里付掉了，端口那条收尾不必再交一遍（不然同一批字节会被交两次，"交了几次"
+        //   那条读数也跟着多一格）。
+        window_->show_the_session_now();
+        //   为什么还要抽一遍事件：交给窗口的那一份字节要**真的**落到像素上才算交过 —— 上传与面板
+        //   重排都排在事件队列里，抓之前不抽一遍事件，抓到的会是上一批像素。
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+        named_the_appearance_ = false;
         return capture_the_window(*window_, args.at(0), surface_);
     }
     return run_session_command(*session_, command, positional, named, has_window());
