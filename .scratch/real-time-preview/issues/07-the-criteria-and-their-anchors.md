@@ -80,7 +80,10 @@
 | `python tests/test_64_window_input_parity.py` | 23 passed / 0 failed（18 s） |
 | `mise run test --pattern "test_117_*"` | passed 15 / failed 0 / errored 0 / skipped 0 / unknown 0，结果文件 `build/test-results/20261010T151016Z-pattern-j8.txt`（`[MODULE] … window_cold_starts=3 window_cold_start_budget=3`） |
 
-八条命令逐条跑过（原始输出 `build/test-tmp/t117-acceptance.log`），合计 126 条用例全绿；
+八条命令逐条跑过（原始输出 `build/test-tmp/t117-acceptance.log`），合计 126 条用例全绿；**票 08 合进 main 之后又整跑了一遍**
+（`build/test-tmp/t117-acceptance2.log`，逐条同样全绿；那一次的 `mise run test --pattern "test_117_*"` 结果文件是
+`build/test-results/20261010T153021Z-pattern-j8.txt`，同样是 `passed 15 / failed 0 / unknown 0` 与
+`window_cold_starts=3`）；
 
 ### 268 两臂与相位表（收尾读数，不是快档判据；交给票 09）
 
