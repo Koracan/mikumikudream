@@ -7,6 +7,7 @@
 #include "gui/session_camera.h"
 #include "eval/ik_constraint_graph.h"
 #include "gui/undo.h"
+#include "gui/preview_modes.h"    // 预览模式的两个名字（入口参数表与会话命令声明表引的是同一份）
 #include "gui/project_file.h"
 
 #include <cstddef>
@@ -21,11 +22,8 @@ namespace gui {
 
 constexpr const char *kTimelineSchema = "mmdm_gui.timeline.dump/1";
 
-// 预览模式的两个名字（入口 --preview 的那一列取值）。世界从哪开始就是这两个名字的差别：
-// 「导出预览」从起始帧连续跑到你那一帧，所以结果与到达这一帧的路径无关、逐位可复现；
-// 「实时预览」从当前状态继续，切帧（含向后）不重置它。
-constexpr const char *kPreviewExport = "export";
-constexpr const char *kPreviewRealTime = "real-time";
+// 世界从哪开始就是这两个预览名字的差别：「导出预览」从起始帧连续跑到你那一帧，所以结果与到达
+// 这一帧的路径无关、逐位可复现；「实时预览」从当前状态继续，切帧（含向后）不重置它。
 
 // 预览的名字 -> 世界的起点。**唯一**一处比较这两个名字的地方：入口拿它把不认识的名字点名拒绝
 //（返 false），会话把它的答案存下来，时间轴那几处与物理步进器的入口都照**同一个答案**走 ——
@@ -94,8 +92,12 @@ struct TimelineRequest {
                                                // 必须给出同一个离散化，而 N 是那个离散化的一部分。
     bool frame_cache = true;                   // 帧缓存（**只是加速器**；关掉结果逐位相同）
     // 世界的起点（kPreviewExport / kPreviewRealTime）：导出预览 = 世界从起始帧连续跑到你那一帧；
-    // 实时预览 = 世界从当前状态继续、切帧不重置它。缺省是导出预览，而且**每条入口**的缺省都是它 ——
-    // 「真的有一个窗口」那条判据不属于这一格。
+    // 实时预览 = 世界从当前状态继续、切帧不重置它。
+    //
+    // 这是**开场声明**（入口参数 --preview 落在这格），不是会话此刻的那一格：会话此刻跑哪一份预览
+    // 是会话状态的一格（AppSession 的 preview，端口 / 脚本 / 状态栏读的是它），装载时由它填进这里。
+    // 没有会话那一格可问的路（数据路径、手柄）缺省导出预览；脚本入口不点名时这一格是**空的**，
+    // 意思是"会话那一格自己定"（那条缺省规则见 gui/preview_modes.h）。
     std::string preview = kPreviewExport;
     std::string ik_graph_path;
     std::vector<TimelineRequestStep> steps;

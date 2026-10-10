@@ -32,14 +32,18 @@ std::string start_help()
     return std::string(buffer);
 }
 
-//   --preview：那一列取值与默认值都不是第二份字面量（名字来自 gui/timeline.h 里那两个常量、
-//   默认值来自会话请求自己的字段）—— 这里写的只有"这两个名字是同一个参数的两种取值"这一件事。
+//   --preview：那一列取值与默认值都不是第二份字面量（名字来自 gui/preview_modes.h 那两个常量）—— 这里
+//   写的只有"这两个名字是同一个参数的两种取值"这一件事。**默认值不印在这里**：它是会话那一格的事
+//   （有真窗口且画得出来 ⇒ 实时预览，否则 ⇒ 导出预览），印一个字面量就会变成第二份真相。
 std::string preview_help()
 {
-    return std::string("where the physics world starts from: '") + kPreviewExport +
-           "' runs it continuously from the start frame to the frame asked for (bit-for-bit reproducible), '" +
-           kPreviewRealTime + "' continues from the state it has and no scrub resets it, backwards included (default " +
-           TimelineRequest().preview + ")";
+    return std::string("which preview this session is in: '") + kPreviewExport +
+           "' runs the world continuously from the start frame to the frame asked for (bit-for-bit reproducible; "
+           "what delivery and criteria read), '" + kPreviewRealTime +
+           "' continues from the state it has and no scrub resets it, backwards included (the one you look at). "
+           "Not given: a session with a real window that can really draw runs the real-time preview, any other "
+           "session runs the export preview. The live cell is session state and set_preview changes it: it is not "
+           "the project's.";
 }
 
 //   --viewport-size：它在视口与手柄两族里是**同一个意思**（视口自己的像素，只喂相机矩阵的

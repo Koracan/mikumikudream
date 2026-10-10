@@ -473,6 +473,9 @@ void GizmoSession::adopt(TimelineSession &session, const GizmoSessionRequest &re
 
 TimelineRequest timeline_request_of(const GizmoSessionRequest &request) {
     TimelineRequest timeline;
+    // 手柄这一族没有会话那一格可问（它开的是自己那条只读会话）⇒ 缺省就是导出预览：世界从起始帧连续
+    // 跑到点名的那一帧，于是"同一次拖拽写出的字节可复现"在这一族里成立。
+    timeline.preview = kPreviewExport;
     timeline.model_path = request.model_path;
     timeline.motion_path = request.motion_path;
     timeline.start_frame = request.start_frame;

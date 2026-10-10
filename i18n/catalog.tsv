@@ -41,6 +41,10 @@ action.view_panels	en	Panels
 action.view_panels	zh	面板
 action.view_physics	en	Physics Preview
 action.view_physics	zh	物理预览
+action.view_preview_export	en	Export Preview
+action.view_preview_export	zh	导出预览
+action.view_preview_real_time	en	Real-time Preview
+action.view_preview_real_time	zh	实时预览
 action.view_timeline	en	Timeline
 action.view_timeline	zh	时间轴
 action.view_viewport	en	Viewport
@@ -73,6 +77,10 @@ action_tip.view_panels	en	View: show/hide the panels (the outliner and the prope
 action_tip.view_panels	zh	View：面板（大纲 + 属性两个 dock）的显隐
 action_tip.view_physics	en	View: physics preview (on/off). It switches the session profile: on = stable (physics really advances), off = none (pure FK/IK). The current state is in the profile= / physics= fields of the status bar and in Help -> About.
 action_tip.view_physics	zh	View：物理预览（开/关）。切的是**会话的** profile：开 = stable（kAppSessionProfileDefault，真的推进物理）；关 = none（纯 FK/IK）。当前状态见状态栏那一行的 profile= / physics= 两格，以及 Help → 关于。
+action_tip.view_preview_export	en	View: export preview (the world runs continuously from the start frame to the frame you stand on, bit-for-bit reproducible; delivery and criteria read this one). The current state is in the preview= cell of the status bar line.
+action_tip.view_preview_export	zh	View：导出预览（世界从起始帧连续跑到你站的那一帧，逐位可复现；交付与判据读的就是这一份）。当前状态见状态栏那一行的 preview= 一格。
+action_tip.view_preview_real_time	en	View: real-time preview (the world keeps going with the state it has and is not reproducible; editing is what looks at this one). The current state is in the preview= cell of the status bar line.
+action_tip.view_preview_real_time	zh	View：实时预览（世界带着此刻的状态继续走，不可复现；编辑时看的就是这一份）。当前状态见状态栏那一行的 preview= 一格。
 action_tip.view_timeline	en	View: show/hide the timeline
 action_tip.view_timeline	zh	View：时间轴的显隐
 action_tip.view_viewport	en	View: show/hide the viewport
@@ -251,6 +259,10 @@ readme.walkthrough.note.view_panels	en	show / hide the panels on the left (outli
 readme.walkthrough.note.view_panels	zh	显示 / 隐藏左边的面板（大纲 + 属性）
 readme.walkthrough.note.view_physics	en	turn **this session's** physics preview on / off: on = really advance the physics with the stable profile (the same one the export and the command-line bake use by default), off = pure FK / IK (none). The current state is on that status-bar line (profile= / physics=); flipping it once rebuilds the session with the new profile (the undo stack and the selection are cleared)
 readme.walkthrough.note.view_physics	zh	开 / 关**这个会话的**物理预览：开 = 用 stable 那份 profile 真的推进物理（与导出、与命令行 bake 的默认同一份），关 = 纯 FK / IK（none）。当前状态看状态栏那一行（profile= / physics=）；切一次 = 用新 profile 重建会话（撤销栈与选择清空）
+readme.walkthrough.note.view_preview_export	en	switch this session to the **export preview**: the world runs continuously from the start frame to the frame you stand on, bit for bit reproducible - what delivery and the criteria read. The live cell is in the preview= field of the status bar line.
+readme.walkthrough.note.view_preview_export	zh	把这个会话切到**导出预览**：世界从起始帧连续跑到你站的那一帧，逐位可复现 —— 交付与判据读的就是这一份。此刻这一格见状态栏那一行的 preview= 一格。
+readme.walkthrough.note.view_preview_real_time	en	switch this session to the **real-time preview**: the world keeps going with the state it has and is not reproducible - editing is what looks at this one. The live cell is in the preview= field of the status bar line.
+readme.walkthrough.note.view_preview_real_time	zh	把这个会话切到**实时预览**：世界带着此刻的状态继续走，不可复现 —— 编辑时看的就是这一份。此刻这一格见状态栏那一行的 preview= 一格。
 readme.walkthrough.note.view_timeline	en	show / hide the timeline (dragging its slider is scrubbing)
 readme.walkthrough.note.view_timeline	zh	显示 / 隐藏时间轴（拖它的滑块就是擦洗）
 readme.walkthrough.note.view_viewport	en	show / hide the viewport

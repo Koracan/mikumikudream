@@ -685,7 +685,7 @@ class KeySetTest(unittest.TestCase):
         self.assertGreaterEqual(len(asked), 70,
                                 "too few keys were picked up (%d): the scan or the action/component list came back empty, this criterion would spin idle"
                                 % len(asked))
-        self.assertEqual(len(self.action_names), 16,
+        self.assertEqual(len(self.action_names), 18,
                          "the number of actions the probe reports changed (%d): the keys of the action and action_tip families grow out of them"
                          % len(self.action_names))
         self.assertEqual(sorted(self.component_names),

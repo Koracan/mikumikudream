@@ -38,6 +38,8 @@ ACTIONS = {
     "mmdm_action_view_panels": ("mmdm_menu_view", "toggle_panels", 0),
     "mmdm_action_view_physics": ("mmdm_menu_view", "toggle_physics", 0),
     "mmdm_action_view_align_camera": ("mmdm_menu_view", "align_camera", 0),
+    "mmdm_action_view_preview_export": ("mmdm_menu_view", "set_preview", 0),
+    "mmdm_action_view_preview_real_time": ("mmdm_menu_view", "set_preview", 0),
     "mmdm_action_help_usage": ("mmdm_menu_help", "help_usage", 0),
     "mmdm_action_help_about": ("mmdm_menu_help", "help_about", 0),
 }
