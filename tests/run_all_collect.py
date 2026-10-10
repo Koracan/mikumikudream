@@ -536,6 +536,18 @@ WINDOW_COLD_START_BUDGETS = {
         " comparison's two sides, so no two of them can share a launch), and the no-world arm is the third reading the"
         " same comparison needs (without it 'the handle reads the pass before the write-back' would have nothing to be"
         " equal to); the panel arms are the other edit path and each of them is a process of the script entry"),
+    "test_117_the_real_time_criteria_and_their_anchors": (3, "the criteria of this family and their anchors: every"
+        " criterion reads on-demand READINGS (the viewport fingerprint, the hand-over count, the phase names, the world"
+        " frame, the session state, and the two things a request can name -- appearance() and evidence()); not one of"
+        " them reads pixels, so the fast tier never has to wait for a window's pixels (the pixel one is in the full"
+        " tier, in the packaged acceptance, and pixels lag one event-loop round). Three launches is the minimum: ONE"
+        " **real-display** control port (the real-time preview's own beats: the named appearance and the hand-over"
+        " count move while the cursor, the viewport's frame and the world frame do not, the world frame stays ON the"
+        " cursor's frame, and after switching to the export preview a cursor move leaves the two cells apart -- all of"
+        " them from that one window's own on-demand readings) plus TWO script-entry arms of ONE and the same script"
+        " (--preview real-time, then switching to export halfway / --preview export all the way): each arm's own"
+        " evidence is that comparison's two sides, so no two of them can share a launch. The two text criteria and the"
+        " three counter-proofs of the product path start no window at all"),
     "test_115_switching_and_resetting": (5, "switching previews and resetting the physics: ONE offscreen control port"
         " carries the whole family -- the switch to the export preview (a synchronous rebuild plus the continuous run from"
         " the start frame), the switch back that keeps the world, switching back and forth (idempotence), the reset in"

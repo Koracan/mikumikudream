@@ -786,14 +786,21 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
         return self.call_ok(["session", name] + [str(value) for value in values])
 
     def drive(self):
-        """按 SKILL 的索引把那个窗口驱动一遍（清空 -> 装载模型 -> 装载动作 -> 擦到中间某一帧）。
+        """按 SKILL 的索引把那个窗口驱动一遍（清空 -> 装载模型 -> 装载动作 -> 声明导出预览 -> 擦到某一帧）。
 
         每一步都留下它的响应：这一族判的就是**会话状态**与**字节的 sha256**。
+
+        **显式声明这一族要看哪一份**（real-time-preview 票 07）：这是一台**真窗口**，它缺省跑实时预览，
+        而下面那两条"同一个状态按两次快门逐字节相同"的判据（截图那一条与哈希那一条）的前提是**没人**在这
+        中间把会话交给窗口 —— 实时预览下世界每按一次节拍就交给窗口一次，那条前提就没有了。所以这里在装载
+        动作**之后**（每一次装载都会把这一格翻回缺省）点上 set_preview('export') 这条会话命令：缺省值
+        不参与，这一族读的就是**导出那一份**。它排在 set_frame **之前**，于是 steps[-1] 仍然是那次擦洗。
         """
         steps = []
         for name, values in (("new_project", ()),
                              ("open_model", (self.fixtures[check_portable.WINDOW_PATH_MODEL],)),
                              ("open_motion", (self.fixtures[check_portable.WINDOW_PATH_MOTION],)),
+                             ("set_preview", ("export",)),
                              ("set_frame", (self.scrub,))):
             proc, response = self.call_session(name, values)
             steps.append((name, values, proc, response))
