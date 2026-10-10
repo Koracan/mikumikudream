@@ -205,3 +205,14 @@ TypeError: the JSON object must be str, bytes or bytearray, not dict
 * **没有加任何用例**：本票只在验收跑一遍（规格 §五：真脚本只在验收跑一遍、不进测试）。
 * **没进仓库**：那份脚本与全部原始读数都住在仓库外（`C:/Users/korac/.playground/per-command-cost-acceptance/`）；进仓库的只有票面与 `tools/per_command_baseline.py` 那四个开关。
 * **没做的**：全量档（`--tier full`）没跑；基线臂只跑一次整段（票面要的形状），没有把它拆成 268 条再跑一遍。
+
+### 10. 独立复核（tech lead，在最终树上重测，与上面那条读数无关的第二次）
+
+整族合入并在 `main` 上跑完全量档（2592/0）与自检档（217/0）之后，我在**同一台空闲机器**上把两条臂各重跑了一遍，用的还是那份脚本（sha256 `3fa16fac…`）与同一条 `--once` 形状：
+
+| 臂 | 二进制 | 墙钟 s | duration_ms | ok / 退出码 | commands | undo_depth |
+| --- | --- | --- | --- | --- | --- | --- |
+| 基线（`.dsh/tmp/pre-pcc-mmdm_gui.exe`） | 改动前那份 | **197.535** | 197400 | true / 0 | 273 | 127 |
+| 当前（`main` 现建） | `build/mmdm_gui.exe` | **144.767** | 144653 | true / 0 | 273 | 131 |
+
+比例 **1.3645**（按 `duration_ms` 1.3646）⇒ 闸 ≥1.25 **过**。当前臂六相合 144242.3 ms = `duration_ms` 的 **99.7%**（`evaluation_replay` 100319.5 / `edit_digest` 37721.7 / `viewport_assembly` 6192.0 / 其余 <10 ms），与上面那条读数的结论一致；基线臂读不到相位（那条 op 在改动前不存在，具名拒绝照记，没有当成 0）。生产者：`python tools/per_command_baseline.py --once --gui <exe> --script-path C:/Users/korac/.playground/complex_edits_268_current_api.py --out <dir>`；机器前提同上（Windows-11-10.0.29683-SP0 / AMD64 / 14 cpus，醒着、无别的负载）。
