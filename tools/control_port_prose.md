@@ -119,6 +119,28 @@ comes back bit for bit. The shortest path to a reproducible reading is therefore
 to the export preview first and then ask for it - the mode is named when the session is opened, and
 export is what a session runs unless it is asked for the other.
 
+The switch itself is the session command set_preview, which the Python API document beside this one
+lists: it sets the value it is given and never toggles, and a name that is not one of the two is
+refused by name instead of falling back to the default. The window's View menu carries that same
+command, and the entry parameter --preview declares the mode when the session is opened. A session
+whose window is a real one this platform can actually draw in opens in the real-time preview; every
+other session, and so every session driven through this port on a machine with no such window, opens
+in the export preview.
+
+Switching to the export preview is synchronous: the session rebuilds the world and runs it from the
+start frame to the frame the session stands on, pre-roll included, and the answer comes back when
+that run has finished. That is what a client is waiting for, and it is the one wait a switch is worth.
+Switching back to the real-time preview pays none of it: the world carries on from the state it has,
+and going there and back leaves the export preview's readings exactly where they were.
+
+Editing means the same thing in both previews: the same edit writes the same bytes, bit for bit, so
+the real-time preview cannot reach the product that delivery reads. The named command reset_physics
+discards the world's history and reseeds the world on the frame the session stands on, then carries
+on: it does not touch the motion, it does not move the frame number, and it is not an edit, so no
+undo entry appears. It does something only in the real-time preview, because the export preview runs
+from the start frame again on every read and has no history to discard there; outside the real-time
+preview the command is refused by name.
+
 ## Queueing and busy
 
 The window's thread answers one request at a time. A request that arrives while one is running is

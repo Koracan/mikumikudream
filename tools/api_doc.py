@@ -111,8 +111,32 @@ API_DOC_SESSION_LEAD = (
     "how the session is looked at - it is not part of the edit data and does not travel in a project",
     "file.",
     "",
-    "The script below prints the cells an ordinary answer carries, and then the cells that naming",
-    "those two reads adds to them - exactly the difference the two paragraphs above are about:",
+    "That mode is a cell of the session's own state, and three entries say it the same way: the entry",
+    "parameter --preview declares it when the session is opened, the session command set_preview sets",
+    "it (it sets the value it is given and never toggles, and a name that is not one of the two is",
+    "refused by name instead of falling back to the default), and the window's View menu carries that",
+    "same command. A session whose window is a real one this platform can actually draw in opens in",
+    "the real-time preview; every other session, and so every headless session, opens in the export",
+    "preview.",
+    "",
+    "Switching to the export preview is synchronous and the command answers when the work is done: the",
+    "session rebuilds the world and runs it from the start frame to the frame the session stands on,",
+    "pre-roll included. That is what a caller is waiting for, and the answer names it, so nobody has to",
+    "read a picture that has gone quiet. Switching back to the real-time preview pays none of that: the",
+    "world carries on from the state it has, and going there and back leaves the export preview's",
+    "readings exactly where they were.",
+    "",
+    "Editing means the same thing in both previews: the same edit writes the same bytes, bit for bit,",
+    "so the real-time preview cannot reach the product - delivery and the bake read the export preview,",
+    "and that holds whatever the session's own screen is showing. reset_physics is the other session",
+    "command here: it discards the world's history and reseeds the world on the frame the session",
+    "stands on, then carries on. It does not touch the motion, it does not move the frame number, and",
+    "it is not an edit, so it leaves no undo entry. It does something only in the real-time preview:",
+    "the export preview runs from the start frame again on every read, so it has no history to discard",
+    "there and the command is refused by name.",
+    "",
+    "The first script below prints the cells an ordinary answer carries, and then the cells that naming",
+    "those two reads adds to them - exactly the difference the first two paragraphs above are about:",
     "",
     API_DOC_CODE_FENCE_LANG,
     "import mmdm",
@@ -121,6 +145,19 @@ API_DOC_SESSION_LEAD = (
     "print(sorted(ordinary))",
     "print(sorted(set(mmdm.session.evidence()) - ordinary))",
     "print(sorted(set(mmdm.session.appearance()) - ordinary))",
+    API_DOC_CODE_FENCE,
+    "",
+    "The second script below reads and moves that mode cell, so which preview a session is in is",
+    "something a script asks the session for instead of something it is told about in a comment:",
+    "",
+    API_DOC_CODE_FENCE_LANG,
+    "import mmdm",
+    "",
+    "print(mmdm.session.state()[" + chr(34) + "preview" + chr(34) + "])",
+    "mmdm.session.set_preview(" + chr(34) + "real-time" + chr(34) + ")",
+    "print(mmdm.session.state()[" + chr(34) + "preview" + chr(34) + "])",
+    "mmdm.session.set_preview(" + chr(34) + "export" + chr(34) + ")",
+    "print(mmdm.session.state()[" + chr(34) + "preview" + chr(34) + "])",
     API_DOC_CODE_FENCE,
 )
 
@@ -367,20 +404,33 @@ def _group_lines(text, heading):
     return out
 
 
-def _fenced_example(block):
-    """一段（一节的那几行）里**第一个**围栏块的内容（行序原样，围栏那两行不算）；没有 -> None。"""
-    out = []
-    inside = False
+def _fenced_examples(block):
+    """一段（一族的那几行）里**每一个**围栏块的内容（行序原样，围栏那两行不算）；没有 -> []。
+
+    一段里可以不止一个围栏块：那一族的导语现在挂着两个（读那些格的、与读这一格模式的），
+    所以"取第几个"单独写成一层（_fenced_example / api_doc_session_preview_example），
+    两个读法共用这一份扫描。
+    """
+    blocks = []
+    current = None
     for line in block:
         stripped = line.strip()
-        if not inside:
+        if current is None:
             if stripped.startswith(API_DOC_CODE_FENCE):
-                inside = True
+                current = []
             continue
         if stripped == API_DOC_CODE_FENCE:
-            return out
-        out.append(line)
-    return None
+            blocks.append(current)
+            current = None
+            continue
+        current.append(line)
+    return blocks
+
+
+def _fenced_example(block):
+    """一段里**第一个**围栏块的内容（行序原样，围栏那两行不算）；没有 -> None。"""
+    blocks = _fenced_examples(block)
+    return blocks[0] if blocks else None
 
 
 def api_doc_module_example(text):
@@ -401,6 +451,19 @@ def api_doc_session_example(text):
     """
     block = _group_lines(text, API_DOC_SESSION_HEADING)
     return None if block is None else _fenced_example(block)
+
+
+def api_doc_session_preview_example(text):
+    """那一节导语里**第二个**围栏块的内容（那一格模式：读它、切它）；不到两个 -> None。
+
+    与第一段（点名那两样多出来的格）分开取：判据把两段各自**逐字**喂给包装程序的 `py`，
+    所以"哪一段是判据跑过的那一段"必须由这一个读法说清，而不是按围栏块在文本里的位置现猜。
+    """
+    block = _group_lines(text, API_DOC_SESSION_HEADING)
+    if block is None:
+        return None
+    blocks = _fenced_examples(block)
+    return blocks[1] if len(blocks) > 1 else None
 
 
 def api_doc_session_sections(text):

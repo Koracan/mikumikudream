@@ -72,6 +72,37 @@ DELIVER = ("deliver", "delivery", "criteria", "criterion", "judge", "reproducib"
 #: 「可复现」这一层意思。
 REPRODUCIBLE = ("reproducib", "bit for bit", "bit-for-bit", "same reading", "same bytes")
 
+# ---- 票 08（两种预览说清"你看的是哪一份"）那几句要用的同义词表 ----
+#: 「菜单」这一层意思。
+MENU = ("menu",)
+#: 「设值、不是取反」这一层意思。
+SETS = ("set the value", "sets the value", "sets it", "sets that", "set it to", "assign",
+        "sets the mode")
+TOGGLES = ("toggle", "invert", "flip", "complement")
+#: 「点名拒绝」与「不退回缺省」这两层意思。
+REFUSED = ("refused by name", "refused", "rejected", "rejects", "refusal")
+UNKNOWN = ("not one of the two", "unknown", "unrecognised", "unrecognized", "a name it does not know",
+           "nonsense name")
+FALLBACK = ("falling back", "fall back", "fallback", "default")
+#: 「缺省按有没有真窗口分」这一层意思。
+REAL_WINDOW = ("real window", "real one this platform", "window is a real one", "can actually draw",
+               "can draw", "real display", "headless")
+DEFAULT = ("opens in", "starts in", "default", "runs unless")
+#: 「切到导出是同步的、等一次重放（含预滚）」这一层意思。
+SYNCHRONOUS = ("synchronous", "synchronously", "waits", "wait for", "before the command answers",
+               "answers when the work is done", "answers when it is done", "comes back when")
+REBUILD = ("rebuild", "replay", "runs it from the start frame", "from the start frame")
+PREROLL = ("pre-roll", "preroll", "pre roll")
+#: 「同一次编辑写同样的字节、实时进不了产物」这一层意思。
+SAME_BYTES = ("same bytes", "bit for bit", "bit-for-bit", "identical bytes", "the same bytes")
+PRODUCT = ("product", "delivery", "bake", "write back")
+NEVER_REACHES = ("never reach", "cannot reach", "does not reach", "never pollute", "cannot pollute",
+                 "never touches", "cannot touch")
+#: 「重置物理做什么」这一层意思。
+DISCARD = ("discard", "history", "reseed", "reseeded", "seed")
+MOTION = ("motion",)
+NO_UNDO = ("no undo", "not an edit", "undo entry", "undo stack", "leaves no undo")
+
 #: 三份文本各自必须说出的那几件事：一条 claim = (那句话是什么, 那几项要求)。
 #: 要求 = ("all", 名字...) 那几串必须都在这一段里；("any", 说法...) 至少一个在（大小写不敏感）。
 #: 为什么按段判：一段里说全一句才算说了这件事 —— 名字在一段、意思在另一段，读的人拼不出来。
@@ -88,6 +119,30 @@ CLAIMS = (
      (("all", ("real-time", "export")), ("any", LOOK), ("any", DELIVER))),
     ("the shortest path to a reproducible reading is the export preview first, then the reading",
      (("all", ("export",)), ("any", ("first", "before")), ("any", REPRODUCIBLE))),
+    # ---- 票 08：三份文本还要说清"你看的此刻是哪一份"（这七句与 test_118 那一条判据判的是同一批
+    #      句子；这里进的是**这一族那一张"每句话都要在三份里都说"的清单**，判词与反证臂与上面六条
+    #      共用同一份实现）。----
+    ("which copy you are looking at: the export preview is the reproducible one delivery and criteria"
+     " read, the real-time preview is the one you look at and is not reproducible",
+     (("all", ("real-time", "export")), ("any", LOOK), ("any", DELIVER), ("any", REPRODUCIBLE))),
+    ("the switch is a session command that sets the value it is given (never a toggle), the window's"
+     " menu carries the same command, and --preview declares the mode when the session is opened",
+     (("all", ("set_preview", "--preview")), ("any", MENU), ("any", SETS), ("any", TOGGLES))),
+    ("a preview name that is not one of the two is refused by name instead of falling back to the"
+     " default",
+     (("any", REFUSED), ("any", UNKNOWN), ("any", FALLBACK))),
+    ("a session whose window is a real one this platform can draw in opens in the real-time preview,"
+     " and every other session opens in the export preview",
+     (("all", ("real-time", "export")), ("any", REAL_WINDOW), ("any", DEFAULT))),
+    ("switching to the export preview synchronously rebuilds the world and runs it from the start"
+     " frame to the frame the session stands on, pre-roll included, before the command answers",
+     (("all", ("export",)), ("any", SYNCHRONOUS), ("any", REBUILD), ("any", PREROLL))),
+    ("the same edit writes the same bytes in both previews, so the real-time preview never reaches"
+     " the product delivery reads",
+     (("any", SAME_BYTES), ("any", ("edit",)), ("any", PRODUCT), ("any", NEVER_REACHES))),
+    ("reset_physics discards the world's history, reseeds it on the frame the session stands on, and"
+     " does not touch the motion, does not move the frame number and leaves no undo entry",
+     (("all", ("reset_physics",)), ("any", DISCARD), ("any", MOTION), ("any", NO_UNDO))),
 )
 
 
