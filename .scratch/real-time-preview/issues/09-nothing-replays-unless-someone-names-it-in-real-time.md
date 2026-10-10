@@ -65,6 +65,7 @@
 | `python tests/test_112_the_mode_is_a_session_cell.py` | 23 passed / 0 failed（5.5 s） |
 | `python tests/test_116_edits_read_the_pose_before_physics.py` | 20 passed / 0 failed（9.3 s） |
 | `mise run test --pattern "test_119_*"` | passed 14 / failed 0 / errored 0 / skipped 0 / unknown 0，结果文件 `build/test-results/20261010T162115Z-pattern-j8.txt`（`[MODULE] … window_cold_starts=2 window_cold_start_budget=2`） |
+| 同上，**在提交 `b7f137e` 上整条重跑一遍** | `mise run build` rc=0；test_119 **14 passed**（15.7 s）/ test_114 25 passed（20.5 s）/ test_112 23 passed（5.5 s）/ test_116 20 passed（9.9 s）；`mise run test --pattern "test_119_*"` → passed 14 / failed 0，结果文件 `build/test-results/20261010T162527Z-pattern-j8.txt`（`window_cold_starts=2 window_cold_start_budget=2`）；逐条输出 `build/test-tmp/t119-acceptance3/` |
 
 **既有判据一条都没放松**：本票不改产品代码，不动任何既有判据，只加一个新模块与它自己在冷启预算表里的那一行；
 `test_114 / test_112 / test_116` 逐条跑过、数字与本族之前逐条一致（分母用例数未动：25 / 23 / 20）。
