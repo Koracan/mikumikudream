@@ -643,9 +643,9 @@ class ContractTest(ProbeCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         found = actions(proc)
-        #   18 = 16 + 票 02 加的那两条预览格子的动作（导出预览 / 实时预览）。这一格数的不是"改了没有"，
-        #   而是"名单还是那一份"：多一条少一条都要在这里现出来。
-        self.assertEqual(len(found), 18, sorted(found))
+        #   19 = 16 + 票 02 加的那两条预览格子的动作（导出预览 / 实时预览）+ 票 05 加的重置物理。
+        #   这一格数的不是"改了没有"，而是"名单还是那一份"：多一条少一条都要在这里现出来。
+        self.assertEqual(len(found), 19, sorted(found))
         self.assertIn("mmdm_action_view_align_camera", found, sorted(found))
         self.assertEqual(found["mmdm_action_export_baked_vmd"]["ticket"], "0",
                          found["mmdm_action_export_baked_vmd"])

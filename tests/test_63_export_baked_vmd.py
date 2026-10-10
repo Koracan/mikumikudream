@@ -56,6 +56,10 @@ ACTIONS = {
     "mmdm_action_view_panels": ("mmdm_menu_view", "toggle_panels", 0),
     "mmdm_action_view_physics": ("mmdm_menu_view", "toggle_physics", 0),
     "mmdm_action_view_align_camera": ("mmdm_menu_view", "align_camera", 0),
+    #   票 02 加的两条预览格子动作 + 票 05 加的重置物理（票 02 漏更了这一份账，票 05 顺手改齐）。
+    "mmdm_action_view_preview_export": ("mmdm_menu_view", "set_preview", 0),
+    "mmdm_action_view_preview_real_time": ("mmdm_menu_view", "set_preview", 0),
+    "mmdm_action_view_reset_physics": ("mmdm_menu_view", "reset_physics", 0),
     "mmdm_action_help_usage": ("mmdm_menu_help", "help_usage", 0),
     "mmdm_action_help_about": ("mmdm_menu_help", "help_about", 0),
 }
@@ -598,8 +602,11 @@ class ContractTest(unittest.TestCase):
             self.assertNotIn("（票", fields["label"],
                              "the display text of %s still carries a fossilised suffix: %s"
                              % (name, fields))
-        self.assertEqual(len([n for n, s in ACTIONS.items() if s[2] == 0]), 16,
-                         "after ticket 10 there should be 16 entries with ticket=0 (the old 15 plus the new align-session-camera one)")
+        #   19 = the 16 that were ticket=0 after ticket 10 + the two preview-cell entries (ticket 02) + reset physics
+        #   (ticket 05); the same list as the other ledgers (test_59/60/61/62/64/66/82).
+        self.assertEqual(len([n for n, s in ACTIONS.items() if s[2] == 0]), 19,
+                         "every entry of the action ledger must be ticket=0 by now (the old 15 plus align-session-camera,"
+                         " the two preview cells and reset physics)")
         # 显示文本（label=）走语言目录、随语言变 ⇒ 这一条改判**稳定读数**：那一项的稳定名、命令、
         # 所在菜单（措辞不判，也不跟机器区域走）。
         export_baked = found["mmdm_action_export_baked_vmd"]
