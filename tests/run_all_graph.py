@@ -24,7 +24,9 @@ SOURCE_DIR_OWNERS = {
     "eval": ("mmdm.exe", "motion_sampler_key_order_test.exe", "motion_edit_invoke_identity_test.exe", "mmdm_gui.exe"),
     "export": ("mmdm.exe", "mmdm_gui.exe"),
     "fixtures": ("mmdm.exe", "mmdm_io_selftest.exe", "mmdm_gui.exe"),
-    "gui": ("mmdm_gui.exe",),
+    #   src/gui 里那两个预览名字（gui/preview_modes.h）也是命令行那条路的一份：嵌入式 Python 的
+    #   set_preview 闭集就引它（src/cli/embedded_python.cpp），所以 mmdm.exe 的构建图里也有这一格。
+    "gui": ("mmdm.exe", "mmdm_gui.exe"),
     "io": ("mmdm.exe", "mmdm_io_selftest.exe", "motion_sampler_key_order_test.exe",
            "motion_edit_invoke_identity_test.exe", "mmdm_gui.exe"),
     "operators": ("mmdm.exe", "mmdm_io_selftest.exe", "motion_sampler_key_order_test.exe",
