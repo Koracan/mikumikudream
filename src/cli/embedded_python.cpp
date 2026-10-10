@@ -9,6 +9,7 @@
 
 #include "core/app_paths.h"
 #include "eval/pose_components.h"   // 七个姿态分量名（唯一一份）：edit_pose 的 component 那一格就是它
+#include "gui/preview_modes.h"   // 预览模式的两个名字（入口参数表引的是同一份）：set_preview 的闭集
 #include "operators/registry.h"
 #include "runtime/runtime_home.h"
 
@@ -511,6 +512,10 @@ const std::vector<SessionCommandDecl>& session_command_decls()
     //   eval/pose_components.h（cli 与 gui 两边都 include 它），这里只是把那一份拼成声明里的那一格
     //   ⇒ 「声明里的合法取值」与「界面上的拒绝文本」读的是同一个符号，不是两处各写一遍。
     static const std::string pose_components = pose_component_names_text(",");
+    //   预览模式那一格的合法取值：两个名字来自 gui/preview_modes.h（入口参数表引的是同一份），闭集就写
+    //   在这里 ⇒ --api-json 报得出这一列，端口 / 脚本 / MCP 也就都读得到它。
+    static const std::string preview_names =
+        std::string(gui::kPreviewExport) + "," + gui::kPreviewRealTime;
     static const std::vector<SessionCommandDecl> table = {
         {"state", "state", {}, "the live state of this session, read now (not a cached copy)"},
         {"log", "log", {}, "the session command log so far, one line per command"},
@@ -557,6 +562,11 @@ const std::vector<SessionCommandDecl>& session_command_decls()
          "what the window in front of this session shows; refused by name when there is none"},
         {"screenshot", "screenshot", {{"path", "where to write the PNG of the whole window", ""}},
          "write the whole window in front of this session as a PNG: screenshot(path)"},
+        {"set_preview", "set_preview", {{"name", "which preview this session is in: export (bit-for-bit "
+                                          "reproducible, what delivery and criteria read) or real-time (the one "
+                                          "you look at, it keeps going and is not reproducible)",
+                                        preview_names.c_str()}},
+         "set which preview this session is in: set_preview(name)"},
     };
     return table;
 }

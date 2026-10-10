@@ -24,6 +24,9 @@ struct AppAction {
     int ticket;              // 0 = 已实现；非 0 = 留给将来（触发时**点名拒绝**，不是死项）
     bool separator_before;   // 这一项之前加一条分隔线（File 的「退出」）
     const char* what;        // 人话（报告里点名用）
+    //   收参数的那几条命令（实参写在这一格里）：菜单项挂的是**同一个命令名**，值与脚本 / 端口
+    //   给的是同一格，于是"人点一下"与"agent 发一条"是同一处实现，不是两条。
+    const char* value = "";
 };
 
 const std::vector<AppAction>& app_actions();
@@ -72,6 +75,9 @@ struct AppState {
     int substeps = 0;
     double step_seconds = 0.0;
     bool physics = false;
+    //   此刻这一格：这个会话在看哪一份预览（kPreviewExport / kPreviewRealTime）。它是**会话状态**
+    //   的一格，不是每次运行的一个参数：端口、脚本、状态栏与菜单读写的都是它，而它不跟工程走。
+    std::string preview;
 };
 
 struct AppPose {
@@ -367,6 +373,9 @@ public:
     //   导出 —— 每一次导出在起步时清一次旗标。
     void request_export_cancel();
     AppOutcome toggle_physics(const std::string& action = std::string());
+    //   切这一格：一条**设值**的命令（不是取反）。不认识的名字点名拒绝、什么都不做、不退回缺省。
+    //   切换不算一次编辑：不进撤销栈、不改脏、也不跟工程走（重新装载回缺省）。
+    AppOutcome set_preview(const std::string& name, const std::string& action = std::string());
     void carry_session_log(AppOutcome &outcome);
     AppOutcome dump_bones(const std::string& path, const std::string& action = std::string());
     AppOutcome set_frame(int frame, const std::string& action = std::string());
@@ -404,6 +413,8 @@ public:
     AppViewCamera view_camera() const;
     void set_profile(const std::string& name);
     const std::string& profile_choice() const { return profile_choice_; }
+    //   会话此刻跑哪一份预览（**这一格**本身）。端口 / 脚本 / 状态栏 / 菜单读写的都是它。
+    const std::string& preview_cell() const { return preview_; }
     std::string state_text() const;
     const std::vector<std::string>& command_log() const { return log_; }
     AppViewFlags views() const { return views_; }
@@ -504,6 +515,9 @@ private:
     GizmoSession gizmo_;
     std::string profile_choice_;
     std::string physics_profile_;
+    //   会话此刻在看哪一份预览（kPreviewExport / kPreviewRealTime）。装载那一刻由缺省规则或开场
+    //   声明定下来；此后只有 set_preview 改它。它**不是**编辑数据：不进撤销栈、不写进工程文件。
+    std::string preview_;
     std::string model_path_;          // 已打开的模型（相对/绝对都原样留着）
     std::string motion_path_;         // 已打开的动作（"" = 没有）
     std::string project_path_;

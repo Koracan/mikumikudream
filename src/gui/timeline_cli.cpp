@@ -129,6 +129,10 @@ bool timeline_args_from_entry(const std::string &entry, const EntryArgs &parsed,
                                    "'; nothing was done");
         }
         request.preview = text;
+    } else if (entry == "python") {
+        //   脚本入口把这一格**空着**交给会话：没点名时由会话那一格自己定（构造时按"有没有真窗口且画得
+        //   出来"定下来）。数据 / 探针 / 真窗口那三条路没有会话那一格可问，所以它们的缺省仍是导出预览。
+        request.preview.clear();
     }
 
     if (parsed.has("start") || parsed.has("end") || parsed.has("substeps")) {

@@ -486,6 +486,9 @@ void MainWindow::build_menus() {
         action->setObjectName(QString::fromUtf8(spec.name));
         action->setStatusTip(i18n::action_tip(spec.name));
         if (std::string(spec.command) == "toggle_physics") action->setCheckable(true);
+        //   预览模式那两项挂的是同一条命令（set_preview）⇒ 一组可选中的项，勾的是会话此刻那一格
+        //   （apply_outcome 里照那一格打勾）。值写在 AppAction::value 里，不在这条回调里判。
+        if (std::string(spec.command) == "set_preview") action->setCheckable(true);
         const QString name = action->objectName();
         QObject::connect(action, &QAction::triggered, this, [this, name]() {
             this->run_named_action(name);
@@ -786,6 +789,13 @@ void MainWindow::apply_outcome(AppOutcome& outcome) {
     apply_view_flags(outcome.views);
     if (QAction* physics = findChild<QAction*>(QString::fromUtf8("mmdm_action_view_physics"))) {
         physics->setChecked(session_.physics().stepper);
+    }
+    //   菜单上那两项的勾跟着**会话那一格**走：端口 / 脚本 / 状态栏读的是同一格，所以勾不可能与它不一致。
+    for (const AppAction& spec : app_actions()) {
+        if (std::string(spec.command) != "set_preview") continue;
+        if (QAction* item = findChild<QAction*>(QString::fromUtf8(spec.name))) {
+            item->setChecked(session_.preview_cell() == spec.value);
+        }
     }
     if (progress_ != nullptr && !session_.export_in_progress()) progress_->setVisible(false);
     // 导出结束了（成了、被拒了、或者被取消了）⇒ 那一格连同取消控件一起收起来：留着它就是一个死按钮。

@@ -286,6 +286,8 @@ std::string session_state_json(const AppSession& session, bool has_window, const
     num("substeps", state.substeps);
     real("step_seconds", state.step_seconds);
     flag("physics", state.physics);
+    //   预览模式那一格：端口读到的与脚本、状态栏读到的**是同一格**（AppSession::state() 里的那一格）。
+    field("preview", state.preview);
     // 点名要证据的那条答案多出来的三格。它们**不是**状态的一部分（状态每一份都一样），所以它们
     // 只能由"这次请求点了名"这件事带进来：没点名时这几格是**缺席**，不是空串、也不是上一次的旧值。
     if (evidence != nullptr) {
@@ -363,6 +365,9 @@ mmdm::SessionCommandResult run_session_command(
     //   "None" / "" = 用会话当前选中那根骨（与菜单那条路同一个约定）。
     else if (command == "keypose") {
         outcome = session.keypose(args.at(0) == "None" ? std::string() : args.at(0), frame);
+    } else if (command == "set_preview") {
+        //   与菜单同一个命令名、同一处实现：AppSession::set_preview（值不合法 ⇒ 具名拒绝，什么都不做）。
+        outcome = session.set_preview(args.at(0));
     } else {
         return refused("session." + command + ": no session command has that name; nothing was done");
     }

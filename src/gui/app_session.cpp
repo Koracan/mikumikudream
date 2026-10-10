@@ -9,6 +9,11 @@
 #include "gui/file_dialogs.h"
 #include "gui/i18n.h"
 #include "gui/phase_ledger.h"   // 分相累计：状态与日志那一相，以及会话换上来时的清零
+// 预览模式那一格的缺省规则要问的两个读数：有没有真窗口（has_a_real_window）、这个平台画不画得出来
+// （rhi_can_arrive）。两个都是**已经存在**的那一格，这里不另立一个判据。
+#include "gui/preview_modes.h"
+#include "gui/session_executor.h"
+#include "gui/viewport_rhi.h"
 #include "io/json_writer.h"
 #include "io/nanoem_support.h"
 #include "operators/progress.h"
@@ -71,6 +76,9 @@ std::string describe_state(const AppState &state) {
     text += " profile_origin=" + (state.profile_origin.empty() ? "-" : state.profile_origin);
     text += " physics=" + std::string(state.physics ? "on" : "off");
     text += " substeps=" + std::to_string(state.substeps);
+    //   状态栏那一行最后多出来的这一格：此刻在看哪一份预览。端口 / 脚本 / 状态栏读的是同一格
+    //   （都是 state() 里的这一格），所以三处不可能给出两个答案。
+    text += " preview=" + (state.preview.empty() ? std::string("-") : state.preview);
     return text;
 }
 
@@ -269,6 +277,17 @@ const std::vector<AppAction> &app_actions() {
         {"mmdm_action_view_align_camera", "mmdm_menu_view", "对齐会话相机", "align_camera", 0, false,
          "View：把视口的相机对齐到**会话相机**（动作里的相机轨 / 默认相机）—— 用鼠标转过/推过视图"
          "（中键轨道 / Shift+中键平移 / 滚轮推拉）之后，按一下它就回到会话相机"},
+        //   预览模式：两项挂的是**同一条命令**（set_preview），值就写在声明里。人点一下与 agent 发一条
+        //   会话命令走的是同一处实现（AppSession::set_preview），菜单文案与提示走目录（i18n）。
+        {"mmdm_action_view_preview_export", "mmdm_menu_view", "Export Preview", "set_preview", 0, false,
+         "View: export preview - the world runs continuously from the start frame to the frame you stand on,"
+         " bit-for-bit reproducible; delivery and criteria read this one. The live cell is in the preview="
+         " field of the status bar line.",
+         kPreviewExport},
+        {"mmdm_action_view_preview_real_time", "mmdm_menu_view", "Real-time Preview", "set_preview", 0, false,
+         "View: real-time preview - the world keeps going with the state it has and is not reproducible;"
+         " editing is what looks at this one. The live cell is in the preview= field of the status bar line.",
+         kPreviewRealTime},
         {"mmdm_action_help_usage", "mmdm_menu_help", "用法", "help_usage", 0, false, "Help：用法"},
         {"mmdm_action_help_about", "mmdm_menu_help", "关于", "help_about", 0, false,
          "Help：关于（版本与平台）"},
@@ -687,7 +706,10 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
 
 
 AppSession::AppSession()
-    : profile_choice_(kAppSessionProfileDefault), physics_profile_(kAppSessionProfileDefault) {}
+    : profile_choice_(kAppSessionProfileDefault), physics_profile_(kAppSessionProfileDefault),
+      // 这一格的缺省**只在这里定一次**：有真窗口且这个平台真的画得出来 ⇒ 实时预览，否则 ⇒ 导出预览。
+      // MainWindow 只在 QApplication 之后构造，所以这两个读数在这里问得到。
+      preview_(default_preview_name(has_a_real_window() && rhi_can_arrive())) {}
 AppSession::~AppSession() = default;
 
 // 探针的 --profile：名字合法性由调用方判；这里只记下来，并记住切回物理时用哪一个（none 不是物理那一支 ⇒ 用默认）。
@@ -711,6 +733,10 @@ AppState AppSession::state() const {
     state.commands = log_.size();
     state.selected_bone = selected_bone_index();
     state.selected_bone_name = selected_bone_name();
+    //   预览模式这一格住在会话这一层，不住在 TimelineSession 里：它是"看的方式"，而世界怎么推进由
+    //   装载那一刻那一格决定（TimelineRequest::preview）。所以**没有会话时它照样答得出来** —— 这一步
+    //   必须在"没有会话就返回"之前，否则空会话里这一格是空的。
+    state.preview = preview_;
     if (session_ == nullptr) return state;
 
     const TimelineRun &meta = session_->meta();
@@ -1022,6 +1048,9 @@ bool AppSession::load(const std::string &model_path, const std::string &motion_p
     request.end_frame = -1;
     request.frame_cache = !window_no_frame_cache();
     request.profile = profile_choice_;
+    // 世界的起点由**会话那一格**定（不是这里的一个常量）：这一格是 set_preview / 开场声明 / 缺省规则
+    // 共同的那一格，装载只是把它交给世界。
+    request.preview = preview_;
     request.camera_aspect = kAppSessionAspect;
     return load_request(request, model_path, error);
 }
@@ -1031,9 +1060,17 @@ bool AppSession::load(const std::string &model_path, const std::string &motion_p
 //   然后交给它 —— 于是那十项在这个入口里也真的有效果（收下却不用就是静默忽略）。
 bool AppSession::load_request(const TimelineRequest &request, const std::string &model_path,
                               std::string *error) {
+    // 这一格在**这一处**落下去：请求点名了哪一份就按那一份，否则按缺省规则（那条规则只有一份实现，
+    // 见 gui/preview_modes.h）。装载只是把它交给世界；此后它只由 set_preview / 开新会话改变。
+    TimelineRequest opening = request;
+    if (opening.preview.empty()) {
+        opening.preview = default_preview_name(has_a_real_window() && rhi_can_arrive());
+    }
     // 装进一个新对象，成功了才换上来：装载失败（文件不在 / 读不动）时旧会话原样留着 —— 半个产物不许留在窗口里。
     auto fresh = std::make_unique<TimelineSession>();
-    if (!fresh->open(request, error)) return false;
+    if (!fresh->open(opening, error)) return false;
+    // 装载成功了这一格才落下去：失败时旧会话与这一格都原样留着（不许留下"选了却没生效"的状态）。
+    preview_ = opening.preview;
     // 装载完先求值到起始帧：交出去的那批字节必须属于会话当前那一帧。
     fresh->go_to(static_cast<FrameIndex>(fresh->meta().start_frame));
     if (!fresh->last_error().empty()) {
@@ -1071,10 +1108,26 @@ AppOutcome AppSession::open_request(const TimelineRequest &request, const std::s
     //   会话用哪个 profile 是**装载那一刻**定的（与菜单里「物理预览」切 profile 那条路同一个
     //   约定）：先落到 profile_choice_，再装。
     if (!request.profile.empty()) profile_choice_ = request.profile;
+    //   脚本入口开的也是一个**新**会话 ⇒ 没点名时这一格回到缺省；点名的那一份由下面落到会话里。
+    TimelineRequest opening = request;
+    if (!opening.preview.empty()) {
+        WorldStartPoint point = WorldStartPoint::StartFrame;
+        if (!world_start_point_for(opening.preview, &point)) {
+            outcome.status = "refused";
+            outcome.message = "open session: --preview '" + opening.preview + "' is not one of the two previews ('" +
+                              kPreviewExport + "' / '" + kPreviewRealTime + "') - nothing was done.";
+            last_error_ = outcome.message;
+            return finish(std::move(outcome));
+        }
+        preview_ = opening.preview;
+    } else {
+        // 工程文件里没有这一格 ⇒ 开工程也回到缺省（与 GUI 那条路同一个约定）。
+        preview_ = default_preview_name(has_a_real_window() && rhi_can_arrive());
+    }
     std::string error;
-    const bool loaded = !request.project_load_path.empty()
-                              ? load_project(request.project_load_path, &error, request.profile)
-                              : load_request(request, request.model_path, &error);
+    const bool loaded = !opening.project_load_path.empty()
+                              ? load_project(opening.project_load_path, &error, opening.profile)
+                              : load_request(opening, opening.model_path, &error);
     if (!loaded) {
         outcome.status = "refused";
         outcome.message = error;
@@ -1100,6 +1153,9 @@ bool AppSession::load_project(const std::string &path, std::string *error,
     request.frame_cache = true;
     request.profile = profile_choice_;
     request.profile_override = profile_override;
+    // 工程文件里**没有**预览模式这一格（它是"看的方式"，与编辑器相机同一个形状）⇒ 装载时这一格由会话
+    // 自己那一格定，于是"关掉工程再开"回到的是缺省，不是文件里存着的什么东西。
+    request.preview = preview_;
     request.camera_aspect = kAppSessionAspect;
 
     auto fresh = std::make_unique<TimelineSession>();
@@ -1166,6 +1222,8 @@ AppOutcome AppSession::new_project(const std::string &action) {
     project_reference_note_.clear();
     project_frame_note_.clear();
     last_error_.clear();
+    // 这一格跟着会话走，不跟着工程走 ⇒ 新工程回到缺省（这条规则只有一处：default_preview_name）。
+    preview_ = default_preview_name(has_a_real_window() && rhi_can_arrive());
     outcome.ok = true;
     outcome.status = "ok";
     // 命令日志不清空：它是探针数这一项接上了没有的仪器，不是会话状态的一部分。
@@ -1196,8 +1254,13 @@ AppOutcome AppSession::do_open_model(const std::string &resolved, const std::str
     AppOutcome outcome = begin("open_model", action);
     outcome.file_path = resolved;
     outcome.notes = std::move(notes);
+    // 这是一个**新**会话 ⇒ 这一格回到缺省（与编辑器相机同一个形状：它是"看的方式"，不跨会话）。
+    // 切 profile 是同一个会话重建，它不走这里。装载失败 ⇒ 原样退回。
+    const std::string previous_preview = preview_;
+    preview_ = default_preview_name(has_a_real_window() && rhi_can_arrive());
     std::string error;
     if (!load(resolved, motion_path_, &error)) {
+        preview_ = previous_preview;
         outcome.status = "refused";
         outcome.message = "opening model " + quote(resolved) + " failed:" + error;
         last_error_ = outcome.message;
@@ -1238,8 +1301,12 @@ AppOutcome AppSession::do_open_motion(const std::string &resolved, const std::st
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
+    // 装一个动作也是**新**会话（世界从起始帧重新跑起来）⇒ 这一格回到缺省；失败 ⇒ 原样退回。
+    const std::string previous_preview = preview_;
+    preview_ = default_preview_name(has_a_real_window() && rhi_can_arrive());
     std::string error;
     if (!load(model_path_, resolved, &error)) {
+        preview_ = previous_preview;
         outcome.status = "refused";
         outcome.message = "opening motion " + quote(resolved) + " failed:" + error;
         last_error_ = outcome.message;
@@ -1316,8 +1383,13 @@ AppOutcome AppSession::open_project(const std::string &path, const std::string &
     outcome.notes = notes;
     outcome.file_source = origin.source;
     outcome.file_from_queue = origin.from_queue;
+    // 开一个工程是**新**会话，而工程文件里没有这一格（它是"看的方式"）⇒ 回到缺省。判据钉的就是这一条：
+    // 关掉工程再开，读到的是缺省，不是上一次切过的值。失败 ⇒ 原样退回。
+    const std::string previous_preview = preview_;
+    preview_ = default_preview_name(has_a_real_window() && rhi_can_arrive());
     std::string error;
     if (!load_project(resolved, &error)) {
+        preview_ = previous_preview;
         outcome.status = "refused";
         outcome.message = "opening project " + quote(resolved) + " failed:" + error;
         last_error_ = outcome.message;
@@ -2411,6 +2483,34 @@ AppOutcome AppSession::toggle_physics(const std::string &action) {
     return finish(std::move(outcome));
 }
 
+// 切这一格 = **设值**（不是取反）：名字合法就落下去，不合法就点名拒绝、什么都不做、**不退回缺省**。
+// 为什么不是取反：调用方不该先知道此刻是哪一份才能说出切完是哪一份。
+//
+// 这一步**不算一次编辑**：不进撤销栈、不改脏、不动编辑数据一个字节，也不重建会话（切过去之后世界怎么
+// 跟上那条路由别处负责）。它改的只有"下一次装载跑哪一份预览"与读数里那一格。
+AppOutcome AppSession::set_preview(const std::string &name, const std::string &action) {
+    AppOutcome outcome = begin("set_preview", action);
+    // 名字到策略的映射只有一处（world_start_point_for）：这里只问一次，答案同时就是"这个名字合法吗"。
+    WorldStartPoint point = WorldStartPoint::StartFrame;
+    if (!world_start_point_for(name, &point)) {
+        outcome.status = "refused";
+        outcome.message = "set_preview: '" + name + "' is not one of the two previews ('" + kPreviewExport +
+                          "' / '" + kPreviewRealTime + "') - nothing was done and the cell is STILL '" +
+                          preview_ + "' (an unknown name is refused by name; it never falls back to the default).";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    const std::string from = preview_;
+    preview_ = name;
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.message = "set_preview: this session is now in the '" + name + "' preview (was '" + from +
+                      "'; the world starts from " + world_start_point_text(point) +
+                      ") - it is NOT an edit: no undo-stack entry, no dirty flag, and the cell does not travel"
+                      " with the project (the next load runs this preview; reopening a project returns to the default).";
+    return finish(std::move(outcome));
+}
+
 //
 // 写的是这个会话的求值器在此刻那一帧算出来的每骨世界矩阵，与 CLI 的 dump_bones --format json 同一批字段、同一份数值格式 ⇒ 两条独立出口可以逐位对账。
 //
@@ -3000,6 +3100,8 @@ AppOutcome AppSession::trigger_action(const AppAction &action) {
     if (command == "toggle_panels") return toggle_view("panels", name);
     if (command == "toggle_physics") return toggle_physics(name);
     if (command == "align_camera") return align_camera(name);
+    //   收参数的那条命令：值就在动作声明里（AppAction::value），与脚本 / 端口给的是同一格。
+    if (command == "set_preview") return set_preview(action.value, name);
     AppOutcome outcome = begin(command.c_str(), name);
     outcome.status = "refused";
     outcome.message = "the action " + quote(name) + " received the command " + quote(command) +
