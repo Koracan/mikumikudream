@@ -441,27 +441,30 @@ def edit_arm(name, *, preview, start=None, env=None):
 class TheSameFrameRerunJudgmentTest(unittest.TestCase):
     """Criterion: the same frame number asked again, and the world already stepped it, must be rebuilt.
 
-    Shape: three arms of the same string of session commands, one word apart (--preview / --start).
+    Shape: four arms of the same string of session commands, one word apart (--preview / --start).
     After the edit the world stands on the frame it is on, and re-reading that frame is the same frame
     number asked again:
       * export (start 0): the edit invalidates the world, so it replays continuously from the start frame;
-      * real-time: the world stays, and the same-frame-rerun judgment re-seeds it ON THAT FRAME;
-      * export (start = that frame): the world was seeded on that frame to begin with, so it is the
-        byte-for-byte twin of the real-time arm.
-    The counter-proof weakens only that one judgment: the real-time arm no longer re-seeds, so its bytes
-    differ from the third arm -- red.
+      * real-time (start 0): the world stays, and the same-frame-rerun judgment re-seeds it ON THAT FRAME;
+      * real-time (start = that frame): a world seeded on that frame to begin with, so it is the byte-for-byte
+        twin of the real-time arm after the edit.
+    The twin is a **real-time** arm, not an export one: the real-time copy carries no seed transient while the
+    export copy runs the profile's pre-roll from the start frame (spec section 2), so the two previews are two
+    worlds from the first frame -- an export arm seeded on that frame would differ for a reason that has nothing
+    to do with this judgment. The counter-proof weakens only that one judgment: the real-time arm no longer
+    re-seeds, so its bytes differ from the twin -- red.
     """
 
     @classmethod
     def setUpClass(cls):
         cls.rt = edit_arm("edit-rt", preview="real-time")
         cls.ex = edit_arm("edit-ex", preview="export")
-        cls.here = edit_arm("edit-here", preview="export", start=EDIT_FRAME)
+        cls.here = edit_arm("edit-here", preview="real-time", start=EDIT_FRAME)
         cls.weakened = edit_arm("edit-rt-weakened", preview="real-time",
                                 env={WEAKEN_ENV: "same-frame-rerun"})
         for arm in (cls.rt, cls.ex, cls.here, cls.weakened):
             assert arm["proc"].returncode == 0, text_of(arm["proc"])
-        print("[T111] same-frame-rerun: rt %s | export %s | start-at-frame %s | weakened %s"
+        print("[T111] same-frame-rerun: rt %s | export %s | real-time seeded at that frame %s | weakened %s"
               % (cls.rt["after_sha256"][:16], cls.ex["after_sha256"][:16],
                  cls.here["after_sha256"][:16], cls.weakened["after_sha256"][:16]))
 
@@ -472,10 +475,19 @@ class TheSameFrameRerunJudgmentTest(unittest.TestCase):
                 self.assertNotEqual(arm["after_sha256"], arm["before_sha256"],
                                     "%s: the frame still holds the bytes from before the edit" % name)
 
-    def test_the_two_arms_are_the_same_world_before_the_edit(self):
-        self.assertEqual(self.rt["before_sha256"], self.ex["before_sha256"],
-                         "the two paths are not the same world before the edit, so comparing them after it "
-                         "would not mean anything")
+    def test_the_two_previews_are_two_worlds_from_the_first_frame(self):
+        #   实时那份没有播种暂态，导出那份跑完 profile 的预滚 ⇒ 两条路从第一帧起就是两份世界（规格 §二）。
+        #   这条读数也是下面那条判据为什么拿**实时**那一臂当孪生、而不拿导出那一臂当孪生的原因。
+        self.assertNotEqual(self.rt["before_sha256"], self.ex["before_sha256"],
+                            "the real-time copy and the export copy came out the same before the edit: one of "
+                            "the two is not doing what it says (the real-time world carries no seed transient)")
+
+    def test_the_twin_arm_is_not_trivially_the_same_world(self):
+        #   控制组：改之前，"从起始帧跑过来"那一份与"站在那一帧起跑"那一份**不是**同一批字节 ——
+        #   否则改之后那句"等于站在那一帧起跑的那一份"是在空转。
+        self.assertNotEqual(self.rt["before_sha256"], self.here["before_sha256"],
+                            "the replayed world and the world seeded on that frame are the same before the "
+                            "edit, so the equality after it would not mean anything")
 
     def test_the_realtime_world_is_reseeded_on_the_frame_it_stands_on(self):
         self.assertEqual(self.rt["after_sha256"], self.here["after_sha256"],

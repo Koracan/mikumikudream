@@ -561,7 +561,7 @@ struct Runtime {
 //   收集那一半只有这一处实现：**物理写回之后**那一遍（画的人读的 results()）与**物理写回之前**
 //   那一遍（编辑读的 poses_before_write_back()）都从它走。它逐骨**一条判据都没有** —— 两遍收的是
 //   同一批骨、同一批字段，所以"这一遍收哪些骨"不可能是两份答案，给骨头分类（"控制骨"/"物理骨"）
-//   这件事因此没有地方可写（ADR-0036 第 6 条要的正是这一点）。
+//   这件事因此没有地方可写 —— 这正是这条要求的目的。
 void collect_poses(std::vector<Runtime>& runtimes, std::vector<ModelEvaluation>* results) {
     results->resize(runtimes.size());
     for (std::size_t i = 0; i < runtimes.size(); i++) {

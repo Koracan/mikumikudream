@@ -192,13 +192,23 @@ class TheTwoStartingPointsTest(unittest.TestCase):
                                             "--scrub", "%d,%d" % (BACKWARDS_FROM, BACKWARDS_TO))
         cls.proc_default, cls.default = timeline_dump("default",
                                                       "--scrub", "%d,%d" % (BACKWARDS_FROM, BACKWARDS_TO))
+        #   两条"**一路往前跑到这一帧**"的臂（同一份建法、同一个世界，只是走法不同）：它们是"往后擦到这一帧"
+        #   那两条读数的参照 —— 实时那份与导出那份**不是同一份世界**（实时那份没有播种暂态，见规格 §二），
+        #   所以"世界真的接着走了"不能再拿另一条预览当参照，只能拿**同一条路**往前走一次当参照。
+        cls.proc_rt_forward, cls.rt_forward = timeline_dump("rt-forward", "--preview", PREVIEW_REALTIME,
+                                                            "--scrub", str(BACKWARDS_TO))
+        cls.proc_ex_forward, cls.ex_forward = timeline_dump("ex-forward", "--preview", PREVIEW_EXPORT,
+                                                            "--scrub", str(BACKWARDS_TO))
         for proc, data in ((cls.proc_rt, cls.rt), (cls.proc_rt_again, cls.rt_again),
-                           (cls.proc_ex, cls.ex), (cls.proc_default, cls.default)):
+                           (cls.proc_ex, cls.ex), (cls.proc_default, cls.default),
+                           (cls.proc_rt_forward, cls.rt_forward), (cls.proc_ex_forward, cls.ex_forward)):
             assert proc.returncode == 0 and data is not None, text_of(proc)
         print("[T103] real-time   : %s" % describe(cls.rt))
         print("[T103] real-time #2: %s" % describe(cls.rt_again))
         print("[T103] export      : %s" % describe(cls.ex))
         print("[T103] default     : %s" % describe(cls.default))
+        print("[T103] real-time forward to frame %d: %s" % (BACKWARDS_TO, describe(cls.rt_forward)))
+        print("[T103] export forward to frame %d   : %s" % (BACKWARDS_TO, describe(cls.ex_forward)))
 
     # ---- 那一个答案要读得出来 ----
 
@@ -285,16 +295,24 @@ class TheTwoStartingPointsTest(unittest.TestCase):
                          "(it evaluated %d frames)" % evaluations_delta(data))
 
     def test_the_world_really_keeps_going(self):
-        #   两条路的**第一段**是同一次连续跑（同一个世界、同一批字节）——这是控制组。
-        self.assertEqual(fingerprints(self.rt)[:-1], fingerprints(self.ex)[:-1],
-                         "the two paths already differ before the backwards scrub: %s"
-                         % [(a[:16], b[:16]) for a, b in zip(fingerprints(self.rt),
-                                                              fingerprints(self.ex))])
-        #   往回擦之后，同一个帧号给出的是**另一份**字节：世界带着它自己的历史继续走了。
-        self.assertNotEqual(fingerprints(self.rt)[-1], fingerprints(self.ex)[-1],
-                            "the real-time path produced the export path's bytes at frame %d, so the world did "
-                            "not keep going (both are %s)"
+        #   控制组：**同一条路、同一份建法**的两条走法 —— 一路往前跑到这一帧（世界从起始帧连续跑过来）
+        #   vs 往后擦到这一帧（世界带着自己的历史继续走）。两者必须不同，否则"世界真的接着走了"读不出来。
+        #   （从前这条控制组拿导出那一臂当参照；实时那份改成"没有播种暂态"之后，两条预览从第一帧起就是
+        #   两份世界 —— 拿另一条预览当参照会让这条判据空转，见下面那条读数。）
+        self.assertNotEqual(fingerprints(self.rt)[-1], fingerprints(self.rt_forward)[0],
+                            "the real-time path gave the same bytes at frame %d whether it walked there "
+                            "forwards or scrubbed back to it (%s): the world did not keep its history"
                             % (BACKWARDS_TO, fingerprints(self.rt)[-1][:16]))
+        #   导出那条路自己的可复现性照旧：往后擦到这一帧 = 往前跑到这一帧（同一个世界、同一批字节）。
+        self.assertEqual(fingerprints(self.ex)[-1], fingerprints(self.ex_forward)[0],
+                         "the export path gave different bytes at frame %d depending on how it got there "
+                         "(%s vs %s): that copy is defined as reproducible"
+                         % (BACKWARDS_TO, fingerprints(self.ex)[-1][:16], fingerprints(self.ex_forward)[0][:16]))
+        #   两条预览**不是**同一份世界（实时那份没有播种暂态）—— 这正是上面那条控制组换了参照的原因。
+        self.assertNotEqual(fingerprints(self.rt)[0], fingerprints(self.ex)[0],
+                            "the real-time copy and the export copy came out the same at frame %d (%s): one of "
+                            "the two is not doing what it says (the real-time world carries no seed transient)"
+                            % (BACKWARDS_FROM, fingerprints(self.rt)[0][:16]))
 
     def test_the_realtime_readings_repeat_run_to_run(self):
         #   实时预览**不可复现**的定义是「与到达这一帧的路径无关」不成立，不是「每次跑都不一样」：
@@ -312,10 +330,11 @@ class TheEditTest(unittest.TestCase):
 
     三条臂，同一串会话命令，只差 --preview / --start：
 
-    * 实时（起始帧 0）与导出（起始帧 0）：改之前那份读数必须**逐字节相同**（同一串命令、同一个世界）
-      —— 这是控制组；改之后那两份读数必须不同（实时那条路没有把世界送回起始帧重放）。
-    * 「起始帧 = 20 的导出」那一臂：改完之后它与**实时**那一臂逐字节相同 ⇒ 实时那条路上这次编辑之后的
-      世界就是"站在那一帧上起跑"的那个世界（它停在原地，没有被送回起始帧）。
+    * 实时（起始帧 0）与导出（起始帧 0）：改之前那份读数**不是**同一批字节 —— 实时那份没有播种暂态
+      （规格 §二），导出那份跑完 profile 的预滚，两条路从第一帧起就是两份世界。这条读数本身就是判据。
+    * 「起始帧 = 20 的**实时**」那一臂（一个在那一帧被种下的实时世界）：改完之后它与**实时**那一臂逐字节
+      相同 ⇒ 实时那条路上这次编辑之后的世界就是"站在那一帧上起跑"的那个世界（它停在原地，没有被送回
+      起始帧重放）；而它与**导出**那一臂不同 ⇒ 那不是导出那条路的重放。
     * 前后相比必须变 ⇒ 这次编辑**看得见**（三条臂都判，否则「看得见」可以靠某一条的巧合过掉）。
 
     说清的边界：步进器自己那条「同一帧号再来一次而世界已经走过」的判据在两条路上**都还在**，所以编辑
@@ -326,7 +345,9 @@ class TheEditTest(unittest.TestCase):
     def setUpClass(cls):
         cls.rt = edit_arm("edit-rt", preview=PREVIEW_REALTIME)
         cls.ex = edit_arm("edit-ex", preview=PREVIEW_EXPORT)
-        cls.here = edit_arm("edit-here", preview=PREVIEW_EXPORT, start=20)
+        #   参照臂是**同一个世界的一份孪生**：一个在那一帧被种下的实时世界（同一条开场声明、第一次点名读
+        #   就在那一帧）。它不能是导出那一臂 —— 那份世界带着预滚，与实时那份从第一帧起就不同。
+        cls.here = edit_arm("edit-here", preview=PREVIEW_REALTIME, start=20)
         for arm in (cls.rt, cls.ex, cls.here):
             assert arm["proc"].returncode == 0, text_of(arm["proc"])
         print("[T103] edit arm real-time (start  0): before=%s after=%s"
@@ -336,11 +357,21 @@ class TheEditTest(unittest.TestCase):
         print("[T103] edit arm export    (start 20): before=%s after=%s"
               % (cls.here["before_sha256"][:16], cls.here["after_sha256"][:16]))
 
-    def test_the_control_arm_is_the_same_world_before_the_edit(self):
-        self.assertTrue(self.rt["before_sha256"], "the bone exit wrote nothing")
-        self.assertEqual(self.rt["before_sha256"], self.ex["before_sha256"],
-                         "the two paths are not the same world before the edit, so comparing them after it "
-                         "would not mean anything")
+    def test_the_two_previews_are_two_worlds_from_the_first_frame(self):
+        #   实时那份**没有播种暂态**（规格 §二），导出那份从起始帧跑完 profile 的预滚 ⇒ 两条路从第一帧起
+        #   就是两份世界。这条读数也是上面那条判据为什么不能再拿导出那一臂当参照的原因。
+        self.assertTrue(self.rt["before_sha256"] and self.ex["before_sha256"], "the bone exit wrote nothing")
+        self.assertNotEqual(self.rt["before_sha256"], self.ex["before_sha256"],
+                            "the real-time copy and the export copy came out the same before the edit: one of "
+                            "the two paths is not doing what it says (the real-time world carries no seed "
+                            "transient, the export one runs the profile's pre-roll)")
+
+    def test_the_reference_arm_is_not_trivially_the_same_world(self):
+        #   控制组：改之前，"从起始帧跑过来"那一份与"站在这一帧起跑"那一份**不是**同一批字节 ——
+        #   否则改之后那句"等于站在这一帧起跑的那一份"是在空转。
+        self.assertNotEqual(self.rt["before_sha256"], self.here["before_sha256"],
+                            "the replayed world and the world seeded on that frame are the same before the "
+                            "edit, so the equality after it would not mean anything")
 
     def test_the_edit_is_visible_afterwards(self):
         for name, arm in (("real-time", self.rt), ("export", self.ex), ("start 20", self.here)):
@@ -350,12 +381,15 @@ class TheEditTest(unittest.TestCase):
                                     "visible (that is the pre-edit pose handed back)" % name)
 
     def test_an_edit_does_not_send_the_world_back_to_the_start_frame(self):
+        #   实时那条路：改完之后世界在**它站的那一帧**上被重新种下 ⇒ 与"站在那一帧起跑的实时会话"逐字节相同
+        #   （一个从起始帧重放 0..20 的世界给不出这一批字节）。
+        self.assertEqual(self.rt["after_sha256"], self.here["after_sha256"],
+                         "after the edit the real-time world is not the world of a session that starts at the "
+                         "frame it stands on: the world was sent back to the start frame and replayed")
+        #   而它也不是导出那条路的重放（那条路送回起始帧、带着预滚重跑 0..20）。
         self.assertNotEqual(self.rt["after_sha256"], self.ex["after_sha256"],
                             "the real-time path produced the export path's bytes after the edit: the world was "
                             "sent back to the start frame and replayed")
-        self.assertEqual(self.rt["after_sha256"], self.here["after_sha256"],
-                         "after the edit the real-time world is neither the export replay's nor the world of a "
-                         "session that starts at the frame it stands on")
 
 
 if __name__ == "__main__":
