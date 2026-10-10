@@ -116,3 +116,28 @@
   （RHI 那一关先拒）。它们收不收 `--preview` 由 `test_90` 真跑着判。
 * 缺省仍是导出预览（这一族没有"会话此刻那一格"可问）。GUI 那条借会话的路把借来的那一格带上，但
   "真窗口的手柄会话跟不跟会话那一格"不属于本票。
+
+## §10 独立复核（tech lead，合并进 main 之后）
+
+* **源码复核**：三个手柄入口各拼的是一行 `member_param("session_load_params", "preview")`（整行取自那份共享声明，
+  与时间轴那族同一行、没有第二句手写帮助）；名字到策略的映射只有 `world_start_point_for()` 一处
+  （`timeline_request_of()` 里原先写死的 `kPreviewExport` 已经没了）；报告的两格
+  （`preview` / `world_start`）取的是 `TimelineSession::meta()` 自己那两格，不是在入口处重新推一遍；
+  `viewport_dump` / `viewport_render` **没有**声明这一档（它们只装配一帧、连会话都不开）—— 理由写在
+  `tests/test_89` 的 `NOT_A_TIER` 里，是实话。`test_89` 把"半层"（只接某一层里的一项）与"一层都不接"
+  分成两张表，反证的落脚点也从"名单里排第一的那一族"改成"只接了一项的那一族"（那张名单不止一条了）。
+* **我自己跑的（不用车道的判据）**，在车道工作树的 `build/` 二进制上：
+  * `gizmo_dump --help` 里 `--preview` 那一行与 `timeline_dump --help` 那一行**逐字相同**（只有列宽与 usage 行
+    随各自参数集不同，那不是含义）；
+  * 同一个脚本（`--op pick:640,400`）两种模式各跑一遍：收尾行与 JSON 都是
+    `preview=export world_start=start-frame` / `preview=real-time world_start=current-state`；
+  * `--preview nope`：rc=2、什么都没做，那一句是
+    `[FAIL] entry 'gizmo_dump' needs --preview export or real-time (the two starting points of the world), got 'nope'; nothing was done`。
+  * `python tests/test_113_the_viewport_entries_take_the_preview.py` 我自己跑过：12 passed / 0 failed。
+* **合并进 main 之后的整跑**（`20a2f84`）：`mise run test --pattern "test_87_*|test_88_*|test_89_*|test_90_*|test_103_*|test_113_*"`
+  ⇒ **114 passed / 0 failed**（`20261010T124919Z-pattern-j8.txt`）。冷启预算按 worker 自己的计数器对上了：
+  `test_87` 532/532、`test_90` 196/196、`test_113` 7/7、`test_88` 28/28、`test_89` 52/52、`test_103` 11/11
+  —— 本票改的那三个数字是真的，不是把预算放宽。
+* **记下来的边（不挡合并）**：`gizmo_probe` / `gizmo_window` 各印自己那一份模式，但**没有判据读它们**（离屏走到那一步之前
+  RHI 先拒）；它们收不收 `--preview` 由 `test_90` 真跑着判。拖拽的"跨模式字节逐位相同"那条覆盖不在本票
+  （票 06 / 07 的接缝，票面已经写明）。
