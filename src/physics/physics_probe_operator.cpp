@@ -484,6 +484,18 @@ public:
     }
 
     void end_frame(Scene& scene, FrameIndex frame) override { inner_.end_frame(scene, frame); }
+    void continue_substeps(Scene& scene, int count, double step_seconds) override {
+        inner_.continue_substeps(scene, count, step_seconds);
+    }
+
+    // 公共结构其余几口原样转手：装饰器只负责注入，不负责改世界的形状。
+    void build_world(Scene& scene, FrameIndex seed_frame) override { inner_.build_world(scene, seed_frame); }
+    void request_rebuild(FrameIndex seed_frame, const PhysicsWorldRebuildNote& note) override {
+        inner_.request_rebuild(seed_frame, note);
+    }
+    void reset_world() override { inner_.reset_world(); }
+    void preroll(Scene& scene) override { inner_.preroll(scene); }
+    PhysicsWorldReadings readings() const override { return inner_.readings(); }
 
     const PhysicsRunReport& report() const override { return inner_.report(); }
     long long steps() const override { return inner_.steps(); }
@@ -554,6 +566,17 @@ public:
         if (!applied_ && frame >= inject_frame_) {
             applied_ = true;
             apply_once();
+            // 判定不住在步进器里（公共结构没有"要不要重建"这一条），所以**缝自己扮演调用方**：
+            // 它换了世界输入，于是它显式请求重建 —— 这正是导出预览那条策略在做的事。水印没有变
+            // （mode=none）时什么都不请求：同一帧号 + 同一水印 + 世界一步都没走 ⇒ 不重建。
+            if (after_digest_ != before_digest_) {
+                PhysicsWorldReadings before = inner_.readings();
+                PhysicsWorldRebuildNote note;
+                note.previous_frame = before.world_frame;
+                note.previous_inputs_digest = before.built_inputs_digest;
+                note.wanted_inputs_digest = after_digest_;
+                inner_.request_rebuild(frame, note);
+            }
             inner_.begin_frame(scene, frame);   // 第二次：**同一个帧号** —— 判据在这里生效
             rewound_ = inner_.report().world_rewound;
             observed_ = true;
@@ -563,6 +586,18 @@ public:
     void substep(Scene& scene, const PhysicsStepContext& context) override { inner_.substep(scene, context); }
 
     void end_frame(Scene& scene, FrameIndex frame) override { inner_.end_frame(scene, frame); }
+    void continue_substeps(Scene& scene, int count, double step_seconds) override {
+        inner_.continue_substeps(scene, count, step_seconds);
+    }
+
+    // 公共结构其余几口原样转手：这条缝只注入"换一处输入"与"谁来请求重建"，不改世界的形状。
+    void build_world(Scene& scene, FrameIndex seed_frame) override { inner_.build_world(scene, seed_frame); }
+    void request_rebuild(FrameIndex seed_frame, const PhysicsWorldRebuildNote& note) override {
+        inner_.request_rebuild(seed_frame, note);
+    }
+    void reset_world() override { inner_.reset_world(); }
+    void preroll(Scene& scene) override { inner_.preroll(scene); }
+    PhysicsWorldReadings readings() const override { return inner_.readings(); }
 
     const PhysicsRunReport& report() const override { return inner_.report(); }
     long long steps() const override { return inner_.steps(); }
@@ -642,6 +677,12 @@ Operator make_physics_probe_operator() {
          "frame the --inject_input_change seam fires on (default: the second visible frame when the run has one, "
          "else the first). A frame outside [start, start+frames-1] is refused: an injection that cannot be reached "
          "must not look like a clean run"},
+         {"continue_substeps", false, true,
+          "after the driven frames, take k MORE substeps on the frame the world is already on (continue on the same "
+          "frame: k substeps, no reset, no frame change). 0 = off (default). The readings after it (world frame, "
+          "stepper steps, world_rewound) are what the criterion reads: a reset would re-run the pre-roll and report "
+          "a rewind, and the world frame would move. No production entry point reaches this seam yet: the resident "
+          "loop is the one that will call it"},
         {"corrupt_nan", false, true,
          "after the scene is built, put a non-finite number into it (the first rigid body's rest origin of every "
          "instance -- the measured side of the joint-box check), so the joint-box check has to count NaN as out of "
@@ -781,6 +822,13 @@ Operator make_physics_probe_operator() {
             // 一个开关点了名却没有人用：它必须说出来，不许看起来像一次干净跑。
             return fail("--inject_input_frame needs --inject_input_change: on its own it names the frame of a seam "
                         "that is not there");
+        }
+        // 「在同一帧上继续走」那一条缝（--continue_substeps k）：可见帧跑完之后再走 k 个子步。
+        int continue_substeps = 0;
+        if (const std::string* value = param(params, "continue_substeps")) {
+            if (!parse_int(*value, continue_substeps) || continue_substeps < 0 || continue_substeps > 1024) {
+                return fail("--continue_substeps must be an integer in [0, 1024], got '" + *value + "'");
+            }
         }
         int inject_input_frame = -1;   // -1 = 没给（用下面那个默认帧）；给了就必须是个真的帧号
         if (param(params, "inject_input_frame") != nullptr) {
@@ -1091,6 +1139,8 @@ Operator make_physics_probe_operator() {
             if (include_bones) sample.bones = stepper.report().bones;
             samples.push_back(std::move(sample));
         };
+        PhysicsWorldReadings continue_readings;
+        long long continue_delta = -1;
         const PhysicsDriverResult run = drive_physics(*driven, scene, config);
         // 每一个可见帧都推进 N 个子步：跑过的步数必须正好等于 frames*N，没有"跳过"这一栏。
         if (run.steps != static_cast<long long>(frames) * substeps) {
@@ -1113,6 +1163,23 @@ Operator make_physics_probe_operator() {
                             static_cast<unsigned long long>(input_injector->before_digest()),
                             static_cast<unsigned long long>(input_injector->after_digest()),
                             input_injector->rewound() ? 1 : 0)));
+        }
+        // 「在同一帧上继续走」那一条缝：可见帧跑完之后，在**世界已经在的那一帧**上再走 k 个子步。
+        // 结论读三个数：世界帧号一格不动、步数恰好 +k、world_rewound 仍为假（重置会重跑预滚并报回溯）。
+        if (continue_substeps > 0) {
+            const PhysicsWorldReadings before_continue = stepper.readings();
+            driven->continue_substeps(scene, continue_substeps, inputs.step_seconds);
+            const PhysicsWorldReadings after_continue = stepper.readings();
+            log.push_back(log_line(
+                LogLevel::Info,
+                format_text("continue-substeps seam: k=%d world_frame=%d (unchanged) steps %lld -> %lld "
+                            "(delta %lld) world_rewound=%d",
+                            continue_substeps, static_cast<int>(after_continue.world_frame),
+                            before_continue.steps, after_continue.steps,
+                            after_continue.steps - before_continue.steps,
+                            stepper.report().world_rewound ? 1 : 0)));
+            continue_readings = after_continue;
+            continue_delta = after_continue.steps - before_continue.steps;
         }
         const PhysicsRunReport& report = stepper.report();
         const PhysicsContactStats contacts = stepper.contacts();
@@ -1379,6 +1446,10 @@ Operator make_physics_probe_operator() {
                     ",\"substeps\":" + jint(inputs.substeps) + ",\"steps\":" + jint(run.steps) +
                     ",\"preroll_steps\":" + jint(report.settling.steps) +
                     ",\"stepper_steps\":" + jint(stepper.steps()) +
+                    // 「在同一帧上继续走」那一条缝的读数（没给 --continue_substeps 时 k=0，三个数都是缺省）。
+                    ",\"continue_substeps\":" + jint(continue_substeps) +
+                    ",\"continue_world_frame\":" + jint(continue_readings.world_frame) +
+                    ",\"continue_steps_delta\":" + jint(continue_delta) +
                     ",\"step_seconds\":" + jnum(run.step_seconds) + ",\"dt_text\":" + jstr(dt_text) + "}";
             json += ",\"solver\":{\"iterations\":" + jint(profile.solver.iterations) +
                     ",\"split_impulse\":" + jbool(profile.solver.split_impulse) +

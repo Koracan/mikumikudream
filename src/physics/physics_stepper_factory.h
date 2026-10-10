@@ -9,9 +9,8 @@
 
 namespace mmdm {
 
-// 世界从哪开始由**调用方**交进来（缺省 = 从起始帧跑，也就是除了点名实时预览那一条会话之外的全
-// 部调用点）：步进器不自己判这件事，否则同一条缝就有了第二处判定。
-std::unique_ptr<PhysicsStepper> make_bullet_physics_stepper(
-    const PhysicsProfile& profile, WorldStartPoint world_start = WorldStartPoint::StartFrame);
+// 世界从哪开始**不**由这里收进来：公共结构不认识任何一方的名字，那条判定住在调用方那一侧
+// （导出预览的策略，src/gui/timeline.cpp）。步进器只管把世界按交给它的那一份 profile 建起来。
+std::unique_ptr<PhysicsStepper> make_bullet_physics_stepper(const PhysicsProfile& profile);
 
 }  // namespace mmdm

@@ -262,14 +262,15 @@ struct BulletPhysicsStepper::Impl {
 
     bool built = false;
     bool advanced_this_frame = false;
-    // 上一次 begin_frame 之后世界走了几步（对 watermarks 那一半见下）："同一帧号再来一次，而世界
-    // 已经走过"是**必须**重建的一种情形 —— 世界带着历史，重跑不可能逐位相同。
+    // 上一次 begin_frame 之后世界走了几步。"同一帧号再来一次、而世界已经走过"是**必须**重建的
+    // 一种情形（世界带着历史，重跑不可能逐位相同）—— 这条判定住在导出预览那条策略里，它读的
+    // 就是这一格（见 core/physics_stepper.h 的 PhysicsWorldReadings）。
     long long steps_at_begin_frame = 0;
     // 建这个世界用的那一份**世界输入水印**（profile 身份 + 帧率 + N + dt + 重力 ⊕ 参与实例的身份）。
     // 它取代了"帧号是唯一的失效判据"：帧号只是这件事的一半（时间倒回去了没有），
-    // 另一半是"要的世界输入还是不是当初建库的那一份"。
+    // 另一半是"要的世界输入还是不是当初建库的那一份"。策略拿它和"这一次要的那一份"比。
     std::uint64_t built_digest = 0;
-    // 上一帧的帧号：求值把时间倒回去（重跑同一段帧）时要重建世界，否则第二次跑会带着第一次的物理状态。
+    // 世界帧号那一格：世界此刻站在这一个帧号上（has_last_frame 为假 = 世界还没站到任何一帧上）。
     FrameIndex last_frame = 0;
     bool has_last_frame = false;
     std::vector<std::string> warnings;
@@ -322,6 +323,8 @@ struct BulletPhysicsStepper::Impl {
     void capture_blend_target(Scene& scene);
     void apply_blend_pose(double progress);
     void run_preroll(Scene& scene, const PhysicsProfile& profile, PhysicsRunReport& report);
+    // 预滚那一程（世界种子的一部分）。它从 build() 里被叫一次，也是公共结构单独交出的一口。
+    void preroll(Scene& scene, const PhysicsProfile& profile, PhysicsRunReport& report);
     JointBoxSnapshot current_box_snapshot(Scene& scene);
     void build_body(Scene& scene, const PhysicsProfile& profile, std::size_t model_index, int rigid_body_index,
                     PhysicsRunReport& report);
@@ -331,6 +334,8 @@ struct BulletPhysicsStepper::Impl {
 
     // 这一次**要**的那个世界（水印）：由当前的 profile/N 与场景的参与实例身份算出来。
     // 为什么住在这里：只有步进器同时握着这三样（profile 的那一份副本、当前的 N、场景）。
+    // 调用方那一侧的策略也拿它和 built_digest 比（它自己的那一份要从同一个函数算，否则两边
+    // 的水印不是同一把尺子）。
     std::uint64_t current_world_digest(const Scene& scene, const PhysicsProfile& profile) const;
 
     const btTransform& instance_of(std::size_t model) const {
@@ -437,26 +442,37 @@ void BulletPhysicsStepper::Impl::build(Scene& scene, const PhysicsProfile& profi
     }
 
     built = true;
-    if (preroll_on) {
-        run_preroll(scene, profile, report);
-    } else {
-        // 预滚关闭 = 长度 0 + 0：世界就是种子那一刻（刚体摆在建世界那一刻的姿态、速度为零），
-        // 所以"预滚结束帧"的快照就是种子本身，而收敛残差是"没跑过"，不是"量到 0"。
-        report.settling.blend_steps = 0;
-        report.settling.hold_steps = 0;
-        report.settling.steps = 0;
-        for (const auto& binding : bindings) {
-            if (binding->mode != RigidBodyMode::Physics && binding->mode != RigidBodyMode::PhysicsAndBone) {
-                continue;
-            }
-            ++report.settling.dynamic_bodies;
-        }
-        report.preroll_end.frame = static_cast<long long>(seed_frame);
-        report.preroll_end.boxes = current_box_snapshot(scene);
-        report.has_preroll_end = true;
-    }
+    preroll(scene, profile, report);
     want_start_snapshot = true;
 }
+
+// 预滚（世界种子的一部分）：profile 说开着才跑混合段 + 保持段，关掉（两段都是 0）时世界就是种子
+// 那一刻本身。它是建世界的一步，也是公共结构单独交出的一口 —— 谁要"把世界重新种一遍"都走同一条路。
+void BulletPhysicsStepper::Impl::preroll(Scene& scene, const PhysicsProfile& profile,
+                                         PhysicsRunReport& report) {
+    const bool preroll_on = profile.preroll.blend_steps > 0 || profile.preroll.hold_steps > 0;
+    if (preroll_on) {
+        run_preroll(scene, profile, report);
+        return;
+    }
+    // 预滚关闭 = 长度 0 + 0：世界就是种子那一刻（刚体摆在建世界那一刻的姿态、速度为零），
+    // 所以"预滚结束帧"的快照就是种子本身，而收敛残差是"没跑过"，不是"量到 0"。
+    report.settling.blend_steps = 0;
+    report.settling.hold_steps = 0;
+    report.settling.steps = 0;
+    for (const auto& binding : bindings) {
+        if (binding->mode != RigidBodyMode::Physics && binding->mode != RigidBodyMode::PhysicsAndBone) {
+            continue;
+        }
+        ++report.settling.dynamic_bodies;
+    }
+    report.preroll_end.frame = static_cast<long long>(seed_frame);
+    report.preroll_end.boxes = current_box_snapshot(scene);
+    report.has_preroll_end = true;
+}
+
+// 公共结构那一口：预滚是建世界的一步，也可以单独要一次（世界已经建起来、只想重新种一遍）。
+void BulletPhysicsStepper::preroll(Scene& scene) { impl_->preroll(scene, profile_, report_); }
 
 // 隐式地面：**每个物理世界恰好一个**静态平面 body（法线 +Y、constant 0 ⇒ 就是 y = 0 平面），
 // 恒等变换、mass 0、localInertia 0 —— 它不来自任何 PMX、任何场景、任何 profile。
@@ -1193,8 +1209,7 @@ void BulletPhysicsStepper::Impl::build_joint(Scene& scene, const PhysicsProfile&
 }
 
 
-BulletPhysicsStepper::BulletPhysicsStepper(const PhysicsProfile& profile, WorldStartPoint world_start)
-    : impl_(new Impl()), profile_(profile), world_start_(world_start) {
+BulletPhysicsStepper::BulletPhysicsStepper(const PhysicsProfile& profile) : impl_(new Impl()), profile_(profile) {
     impl_->substeps = profile_.substeps;
     step_seconds_ = profile_.step_seconds(impl_->substeps);
     report_.substeps = impl_->substeps;
@@ -1216,8 +1231,8 @@ void BulletPhysicsStepper::set_substeps(int substeps) {
 
 void BulletPhysicsStepper::inject_world_inputs(const PhysicsWorldInputSwap& swap) {
     // 注入缝：把"这一次世界真的用的输入"换成另一份。它改的是 profile_ 这一份**副本** ——
-    // 建世界的重力与水印里的 profile 身份都从它出发，所以下一次 begin_frame 算出来的水印就与建库
-    // 时记下的那一份不同 ⇒ 世界重建（begin_frame 的那三条判据）。
+    // 建世界的重力与水印里的 profile 身份都从它出发，所以 readings() 交出去的水印就与建库时记下的
+    // 那一份不同 ⇒ 调用方那条策略会看到"世界输入换了"并请求重建（判定在它那一侧，不在这里）。
     // 不碰 substeps / step_seconds_：N 那一半走的是生产 API（set_substeps），水印跟着它走。
     if (swap.has_gravity) profile_.gravity = swap.gravity;
     if (swap.has_profile_identity) profile_.name = swap.profile_identity;
@@ -1227,70 +1242,83 @@ bool BulletPhysicsStepper::last_frame_advanced() const {
     return impl_ != nullptr && impl_->advanced_this_frame;
 }
 
+void BulletPhysicsStepper::build_world(Scene& scene, FrameIndex seed_frame) {
+    // 建世界：从 seed_frame 的姿态种下、跑完预滚、速度为零（见 Impl::build 与 preroll）。
+    // 水印在 build 之后算：build 只读场景的身份那几格，不会把它算的那一份改掉。
+    report_ = PhysicsRunReport{};
+    report_.substeps = impl_->substeps;
+    report_.step_seconds = step_seconds_;
+    impl_->seed_frame = seed_frame;
+    impl_->build(scene, profile_, report_);
+    impl_->built_digest = impl_->current_world_digest(scene, profile_);
+}
+
+// 重建真正执行的那一下（把此刻这个世界整个丢掉，按这一次要的世界输入从头再来）。
+// 重建的输入只有场景数据与 profile，所以重建本身是确定的；重建之后世界就是"第一次跑"的
+// 那个世界（逐位相同的重跑靠这一条）。
+void BulletPhysicsStepper::perform_rebuild(Scene& scene, FrameIndex seed_frame,
+                                          const PhysicsWorldRebuildNote& note) {
+    impl_->reset_world();
+    impl_->has_last_frame = false;
+    report_ = PhysicsRunReport{};
+    report_.substeps = impl_->substeps;
+    report_.step_seconds = step_seconds_;
+    impl_->steps = 0;
+    impl_->seed_frame = seed_frame;
+    impl_->build(scene, profile_, report_);
+    impl_->built_digest = impl_->current_world_digest(scene, profile_);
+    // 跨层的结论只有这一处来源：GUI 与 eval_probe 读这个标志，**不再**去匹配下面那句散文
+    //（重建发生在哪一帧、之前停在哪一帧、是时间倒回去还是输入换了，仍然只在那句散文里）。
+    report_.world_rewound = true;
+    if (note.previous_frame >= 0 && seed_frame < note.previous_frame) {
+        impl_->warn_once(
+            "world-rewound",
+            format_text("physics world rewound: evaluate restarted at frame %d but the previous frame was %d, so "
+                        "the physics world was rebuilt from its initial state (this pass therefore reproduces a first "
+                        "pass over the same frames bit-for-bit; discarding the world state is the whole point of the "
+                        "rewind)",
+                        static_cast<int>(seed_frame), static_cast<int>(note.previous_frame)));
+    } else {
+        // 时间**没有**倒回去，是世界输入换了（或同一帧、世界已经走过）。为什么值得单独一句话：
+        // 这两件事的修法完全不同 —— 倒回去要重放，输入换了要拿新输入重新种世界。
+        impl_->warn_once(
+            "world-inputs-changed",
+            format_text("physics world rebuilt at frame %d: the world inputs it was built with are not the ones "
+                        "asked for now (world inputs 0x%016llx -> 0x%016llx; the frame number did not go "
+                        "backwards, it was %d), so the world was discarded and rebuilt from its initial state "
+                        "under the new inputs -- this pass therefore reproduces a first pass under them "
+                        "bit-for-bit",
+                        static_cast<int>(seed_frame),
+                        static_cast<unsigned long long>(note.previous_inputs_digest),
+                        static_cast<unsigned long long>(note.wanted_inputs_digest),
+                        static_cast<int>(note.previous_frame)));
+    }
+}
+
+void BulletPhysicsStepper::request_rebuild(FrameIndex seed_frame, const PhysicsWorldRebuildNote& note) {
+    // 调用方（策略）**显式请求**重建：步进器不自己判"要不要"，它只执行被告知的那个决定。
+    //
+    // 为什么是"下一次 begin_frame 时执行"而不是立刻执行：世界的种子是**求值器为那一帧发布的姿态**
+    // （预滚的目标就从那里取）。立刻重建读到的还是上一帧留在通道里的姿态，于是同一个请求会种出
+    // 另一个世界 —— 而那正是逐位重放要消灭的东西。所以请求先记下，等姿态发布完再执行。
+    rebuild_pending_ = true;
+    rebuild_seed_frame_ = seed_frame;
+    rebuild_note_ = note;
+}
+
+void BulletPhysicsStepper::reset_world() { impl_->reset_world(); }
+
 void BulletPhysicsStepper::begin_frame(Scene& scene, FrameIndex frame) {
-    // 这一次**要**的那个世界（水印）。帧号只是这件事的一半：另一半是世界输入
-    //（profile 身份 + 帧率 + N + dt + 重力，再加上参与实例的身份）。
-    const std::uint64_t digest = impl_->current_world_digest(scene, profile_);
-    // 「世界必须重建」的三条，缺一条都会留下一个静默的洞：
-    //   * 帧号倒回去了（时间倒回；今天就有这一条，逐位相同的重跑靠它）；
-    //   * 世界输入水印换了（同一帧号换 profile / N / 重力 / 实例摆位 —— 今天**完全无感**，
-    //     世界会带着上一份输入的动量继续跑）；
-    //   * 同一帧号**再来一次**，而世界已经走过 substep（世界带着历史，重跑不可能逐位相同）。
-    // 反过来：同一帧号、同一水印、世界一步都没走 ⇒ **不重建** —— "再要一次同一帧"本身不是回溯，
-    // 把它当回溯只是白扔一次世界状态（判据钉住的正是这一半）。
-    //   「帧号倒回去了」这一条只在世界的起点是起始帧时才成立：世界从当前状态继续时，往回擦是**世界
-    //   自己接着走**（它的状态与「从起始帧重放到该帧」本来就不是同一份），把它当回溯就是每次往回擦
-    //   都白扔一次世界状态 —— 而那正是这条路要留住的东西。另外两条判据与世界的起点无关，两种都算。
-    const bool rewound_time = impl_->has_last_frame && frame < impl_->last_frame &&
-                              world_start_ == WorldStartPoint::StartFrame;
-    const bool rewound_inputs = impl_->has_last_frame && digest != impl_->built_digest;
-    const bool rewound_repeat =
-        impl_->has_last_frame && frame == impl_->last_frame && impl_->steps != impl_->steps_at_begin_frame;
-    if (!impl_->built) {
-        report_ = PhysicsRunReport{};
-        report_.substeps = impl_->substeps;
-        report_.step_seconds = step_seconds_;
-        impl_->seed_frame = frame;
-        impl_->build(scene, profile_, report_);
-        impl_->built_digest = digest;
-    } else if (rewound_time || rewound_inputs || rewound_repeat) {
-        // 重建的输入只有场景数据与 profile，所以重建本身是确定的；重建之后世界就是"第一次跑"的
-        // 那个世界（逐位相同的重跑靠这一条）。
-        const FrameIndex previous = impl_->last_frame;
-        const std::uint64_t previous_digest = impl_->built_digest;
-        impl_->reset_world();
-        impl_->has_last_frame = false;
-        report_ = PhysicsRunReport{};
-        report_.substeps = impl_->substeps;
-        report_.step_seconds = step_seconds_;
-        impl_->steps = 0;
-        impl_->seed_frame = frame;
-        impl_->build(scene, profile_, report_);
-        impl_->built_digest = digest;
-        // 跨层的结论只有这一处来源：GUI 与 eval_probe 读这个标志，**不再**去匹配下面那句散文
-        //（重建发生在哪一帧、之前停在哪一帧、是时间倒回去还是输入换了，仍然只在那句散文里）。
-        report_.world_rewound = true;
-        if (rewound_time) {
-            impl_->warn_once(
-                "world-rewound",
-                format_text("physics world rewound: evaluate restarted at frame %d but the previous frame was %d, so "
-                            "the physics world was rebuilt from its initial state (this pass therefore reproduces a first "
-                            "pass over the same frames bit-for-bit; discarding the world state is the whole point of the "
-                            "rewind)",
-                            static_cast<int>(frame), static_cast<int>(previous)));
-        } else {
-            // 时间**没有**倒回去，是世界输入换了（或同一帧、世界已经走过）。为什么值得单独一句话：
-            // 这两件事的修法完全不同 —— 倒回去要重放，输入换了要拿新输入重新种世界。
-            impl_->warn_once(
-                "world-inputs-changed",
-                format_text("physics world rebuilt at frame %d: the world inputs it was built with are not the ones "
-                            "asked for now (world inputs 0x%016llx -> 0x%016llx; the frame number did not go "
-                            "backwards, it was %d), so the world was discarded and rebuilt from its initial state "
-                            "under the new inputs -- this pass therefore reproduces a first pass under them "
-                            "bit-for-bit",
-                            static_cast<int>(frame), static_cast<unsigned long long>(previous_digest),
-                            static_cast<unsigned long long>(digest), static_cast<int>(previous)));
-        }
+    // 两个"把世界摆好"的分支，都不是「要不要重建」那三条判定：
+    //   * 调用方请求了重建（策略判完三条判定之后调的 request_rebuild）⇒ 在这里执行 —— 姿态已经
+    //     发布了，种子取的是这一帧的那一份；
+    //   * 世界还不存在 ⇒ 建它。这是没有选择的一步：一步都走不了的世界，除了建起来没有第二条路。
+    // 谁要是把三条判定搬回这里，同一条缝就有两处答案。
+    if (rebuild_pending_) {
+        rebuild_pending_ = false;
+        perform_rebuild(scene, rebuild_seed_frame_, rebuild_note_);
+    } else if (!impl_->built) {
+        build_world(scene, frame);
     }
     impl_->last_frame = frame;
     impl_->has_last_frame = true;
@@ -1299,6 +1327,60 @@ void BulletPhysicsStepper::begin_frame(Scene& scene, FrameIndex frame) {
 
     impl_->refresh_bone_poses(scene);
     impl_->place_kinematic_bodies();
+}
+
+// 反证开关（**只有反证会设它**）：$MMDM_PHYSICS_CONTINUE_RESETS=1 时，「在同一帧上续走」那一条
+// 口**先把世界扔掉重建**。为什么要它：这条口的全部意义就是"不重置"，而"不重置"这件事在它自己
+// 工作正常时是静默的 —— 没有一条会红的反证，判据就看不出这一口有没有退化成"重置 + 重放"。
+// 只认 "1"：别的取值（包括未设置）一律按没设处理。
+bool continue_resets_red_arm() {
+    static const bool set = [] {
+        const char* text = std::getenv("MMDM_PHYSICS_CONTINUE_RESETS");
+        return text != nullptr && std::strcmp(text, "1") == 0;
+    }();
+    return set;
+}
+
+void BulletPhysicsStepper::continue_substeps(Scene& scene, int count, double step_seconds) {
+    // 「在同一帧上继续走」：世界已经站在它那一帧上，再走 count 个子步并发布。不重置、不换帧、
+    // 不改世界帧号那一格 —— 它是"再要一次同一帧"这件事的另一半答案（导出那条路对同一帧重跑
+    // 的答案是重建，这一条路的答案是接着走）。
+    if (count <= 0) return;   // 一个子步都不走：没有新东西可发布
+    if (continue_resets_red_arm()) {
+        // 反证专用：把这一口退化成"重置 + 重放"（先把世界扔掉重建，再照常走那 k 个子步），
+        // 于是"续走不重置"那条判据当场红。
+        const FrameIndex seed = impl_->has_last_frame ? impl_->last_frame : 0;
+        PhysicsWorldRebuildNote note;
+        note.previous_frame = seed;
+        perform_rebuild(scene, seed, note);
+    }
+    if (!impl_->built) {
+        impl_->warn_once("continue-without-world",
+                         "continue_substeps() was called before the world was built: there is nothing to continue "
+                         "on, so no substep is taken (build_world() first)");
+        return;
+    }
+    const FrameIndex frame = impl_->has_last_frame ? impl_->last_frame : 0;
+    for (int index = 0; index < count; ++index) {
+        PhysicsStepContext context;
+        context.frame = frame;
+        context.substep_index = index;
+        context.substep_count = count;
+        context.step_seconds = step_seconds;
+        substep(scene, context);
+    }
+    end_frame(scene, frame);
+}
+
+PhysicsWorldReadings BulletPhysicsStepper::readings() const {
+    PhysicsWorldReadings out;
+    if (impl_ == nullptr) return out;
+    out.has_world = impl_->built;
+    out.world_frame = impl_->has_last_frame ? impl_->last_frame : -1;
+    out.steps = impl_->steps;
+    out.steps_at_frame_begin = impl_->steps_at_begin_frame;
+    out.built_inputs_digest = impl_->built_digest;
+    return out;
 }
 
 void BulletPhysicsStepper::substep(Scene& scene, const PhysicsStepContext& context) {
@@ -1502,9 +1584,7 @@ PhysicsContactStats BulletPhysicsStepper::contacts() const {
     return stats;
 }
 
-std::unique_ptr<PhysicsStepper> make_bullet_physics_stepper(const PhysicsProfile& profile,
-                                                             WorldStartPoint world_start) {
-    return std::unique_ptr<PhysicsStepper>(new BulletPhysicsStepper(profile, world_start));
+std::unique_ptr<PhysicsStepper> make_bullet_physics_stepper(const PhysicsProfile& profile) {
+    return std::unique_ptr<PhysicsStepper>(new BulletPhysicsStepper(profile));
 }
-
 }  // namespace mmdm

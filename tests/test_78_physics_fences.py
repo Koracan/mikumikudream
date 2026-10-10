@@ -767,7 +767,12 @@ class GuardTest(unittest.TestCase):
                             "the seam does not name what was injected this time:\n%s" % text)
             self.assertEqual(sorted(control.keys() - {"_stdout"}), sorted(report.keys() - {"_stdout"}),
                              "%s: the injection changed the JSON key set of --output" % mode)
-            self.assertEqual(control["run"], report["run"], "%s: the injection changed that run's bookkeeping" % mode)
+            # 驱动器自己的账（帧数 / N / 步数 / 步长）一步都不许动；stepper_steps 是**世界**自己的账，
+            # 它按世界说的记 —— 注入真的多走了一步（no-begin-frame 那一枪强制世界先走一步），所以它会
+            # 多一。判它"不动"就是判"注入没有到达世界"，那是反过来的判据。
+            ledger = lambda run: {k: v for k, v in run["run"].items() if k != "stepper_steps"}
+            self.assertEqual(ledger(control), ledger(report),
+                             "%s: the injection changed that run's bookkeeping" % mode)
             print("[T78] injection %s -> %s" % (mode, hits[0][:150]))
 
     def test_a_misspelled_injection_mode_is_refused_by_name(self):
