@@ -567,6 +567,13 @@ const std::vector<SessionCommandDecl>& session_command_decls()
                                           "you look at, it keeps going and is not reproducible)",
                                         preview_names.c_str()}},
          "set which preview this session is in: set_preview(name)"},
+        //   重置物理：一条会话命令（人点菜单与 agent 发命令是同一处实现）。它只在实时预览下做事 ——
+        //   导出预览下具名拒绝，所以这里不必再声明一个"什么时候可用"的格子。
+        {"reset_physics", "reset_physics", {},
+         "discard the physics world's history and reseed it on the frame the session stands on, then carry on:"
+         " the frame number does not move, the motion is untouched, and it is not an edit (no undo entry)."
+         " It only does anything in the real-time preview: the export preview replays from the start frame on"
+         " every read, so it has no history to discard there (reset_physics)"},
     };
     return table;
 }

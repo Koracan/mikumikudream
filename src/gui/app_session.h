@@ -376,6 +376,10 @@ public:
     //   切这一格：一条**设值**的命令（不是取反）。不认识的名字点名拒绝、什么都不做、不退回缺省。
     //   切换不算一次编辑：不进撤销栈、不改脏、也不跟工程走（重新装载回缺省）。
     AppOutcome set_preview(const std::string& name, const std::string& action = std::string());
+    //   重置物理：在当前帧重新播种（丢弃历史）、接着往下走。它**不是**一次编辑（不进撤销栈、不改脏、
+    //   动作的字节与摘要一个字节不变）、**不动帧号**，而且**只在实时预览下做事** —— 导出预览下点名拒绝
+    //   （那条路上每一次"要世界的读"都是从起始帧重放，没有一份留有历史的世界可重置）。
+    AppOutcome reset_physics(const std::string& action = std::string());
     void carry_session_log(AppOutcome &outcome);
     AppOutcome dump_bones(const std::string& path, const std::string& action = std::string());
     AppOutcome set_frame(int frame, const std::string& action = std::string());

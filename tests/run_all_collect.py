@@ -541,6 +541,21 @@ WINDOW_COLD_START_BUDGETS = {
         " (--preview real-time, then switching to export halfway / --preview export all the way): each arm's own"
         " evidence is that comparison's two sides, so no two of them can share a launch. The two text criteria and the"
         " three counter-proofs of the product path start no window at all"),
+    "test_115_switching_and_resetting": (5, "switching previews and resetting the physics: ONE offscreen control port"
+        " carries the whole family -- the switch to the export preview (a synchronous rebuild plus the continuous run from"
+        " the start frame), the switch back that keeps the world, switching back and forth (idempotence), the reset in"
+        " place and the named refusal outside the real-time preview -- every one of them on the SAME session, because the"
+        " point is one world being switched and reseeded -- plus THREE script entries, each of which is a different"
+        " opening declaration and therefore a different session: one run in the export preview from the start (the"
+        " reference the switched session is compared with, bit for bit) and two runs that name a start frame (the"
+        " real-time arm, whose answer must carry the named hint, and the export arm, whose answer must not). The fifth"
+        " launch is the MENU face: ONE window_probe clicks the menu item (it has to carry the same command name, really"
+        " run it, and refuse by name outside the real-time preview) -- that face is only readable on the window ACTIONS"
+        " path, a control port cannot click a menu item."
+        " FIVE launches is the minimum: the arms have to come from DIFFERENT opening declarations (a shared launch cannot"
+        " be in two previews at once), the port readings have to come from ONE session (a fresh launch per switch would"
+        " reset the very state under test), and the menu is another face altogether (the window action table, not the"
+        " session command surface)"),
 }#: 「窗口冷启」= 一次窗口二进制的进程启动。数它的钩子按**可执行文件名**认（不依赖 PATH /
 #: 环境变量），所以这条判据在任何机器上数的是同一件事。
 WINDOW_BINARY_NAME = "mmdm_gui.exe"

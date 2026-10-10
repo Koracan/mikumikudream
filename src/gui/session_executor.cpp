@@ -368,6 +368,9 @@ mmdm::SessionCommandResult run_session_command(
     } else if (command == "set_preview") {
         //   与菜单同一个命令名、同一处实现：AppSession::set_preview（值不合法 ⇒ 具名拒绝，什么都不做）。
         outcome = session.set_preview(args.at(0));
+    } else if (command == "reset_physics") {
+        //   与菜单同一个命令名、同一处实现：AppSession::reset_physics（只在实时预览下做事，别处具名拒绝）。
+        outcome = session.reset_physics();
     } else {
         return refused("session." + command + ": no session command has that name; nothing was done");
     }

@@ -45,6 +45,8 @@ action.view_preview_export	en	Export Preview
 action.view_preview_export	zh	导出预览
 action.view_preview_real_time	en	Real-time Preview
 action.view_preview_real_time	zh	实时预览
+action.view_reset_physics	en	Reset Physics
+action.view_reset_physics	zh	重置物理
 action.view_timeline	en	Timeline
 action.view_timeline	zh	时间轴
 action.view_viewport	en	Viewport
@@ -81,6 +83,8 @@ action_tip.view_preview_export	en	View: export preview (the world runs continuou
 action_tip.view_preview_export	zh	View：导出预览（世界从起始帧连续跑到你站的那一帧，逐位可复现；交付与判据读的就是这一份）。当前状态见状态栏那一行的 preview= 一格。
 action_tip.view_preview_real_time	en	View: real-time preview (the world keeps going with the state it has and is not reproducible; editing is what looks at this one). The current state is in the preview= cell of the status bar line.
 action_tip.view_preview_real_time	zh	View：实时预览（世界带着此刻的状态继续走，不可复现；编辑时看的就是这一份）。当前状态见状态栏那一行的 preview= 一格。
+action_tip.view_reset_physics	en	View: reset physics (discard the world's history and reseed it on the frame the session stands on: the frame number does not move, the motion is untouched, and it is not an edit). It only does anything in the real-time preview - the export preview replays from the start frame on every read, so it has no history to discard there. The live cell is in the preview= field of the status bar line.
+action_tip.view_reset_physics	zh	View：重置物理（丢弃世界的历史，在会话此刻站的那一帧上重新播种：帧号不动、动作一个字节不动、不算一次编辑）。它只在实时预览下做事 —— 导出预览里每一次需要世界的读都从起始帧重放，那里没有历史可丢。当前这一格见状态栏那一行的 preview= 一格。
 action_tip.view_timeline	en	View: show/hide the timeline
 action_tip.view_timeline	zh	View：时间轴的显隐
 action_tip.view_viewport	en	View: show/hide the viewport
@@ -263,6 +267,8 @@ readme.walkthrough.note.view_preview_export	en	switch this session to the **expo
 readme.walkthrough.note.view_preview_export	zh	把这个会话切到**导出预览**：世界从起始帧连续跑到你站的那一帧，逐位可复现 —— 交付与判据读的就是这一份。此刻这一格见状态栏那一行的 preview= 一格。
 readme.walkthrough.note.view_preview_real_time	en	switch this session to the **real-time preview**: the world keeps going with the state it has and is not reproducible - editing is what looks at this one. The live cell is in the preview= field of the status bar line.
 readme.walkthrough.note.view_preview_real_time	zh	把这个会话切到**实时预览**：世界带着此刻的状态继续走，不可复现 —— 编辑时看的就是这一份。此刻这一格见状态栏那一行的 preview= 一格。
+readme.walkthrough.note.view_reset_physics	en	discard the physics world's history and reseed it on the frame you are standing on, then carry on (the frame number does not move, the motion is untouched, and it is not an edit). It only does anything in the real-time preview - the export preview replays from the start frame on every read, so it has no history to discard there. The live cell is in the preview= field of the status bar line.
+readme.walkthrough.note.view_reset_physics	zh	丢弃物理世界的历史，在你此刻站的那一帧上重新播种，然后接着往下走（帧号不动、动作一个字节不动、不算一次编辑）。它只在实时预览下做事 —— 导出预览里每一次需要世界的读都从起始帧重放，那里没有历史可丢。此刻这一格见状态栏那一行的 preview= 一格。
 readme.walkthrough.note.view_timeline	en	show / hide the timeline (dragging its slider is scrubbing)
 readme.walkthrough.note.view_timeline	zh	显示 / 隐藏时间轴（拖它的滑块就是擦洗）
 readme.walkthrough.note.view_viewport	en	show / hide the viewport
