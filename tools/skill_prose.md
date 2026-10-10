@@ -41,6 +41,26 @@ the same reading comes back bit for bit. The shortest path to a reproducible rea
 switch the session to the export preview first and then ask for it - `--preview` names the mode when
 the session is opened, and `export` is what a session runs unless it is asked for the other.
 
+That mode is a cell of the session's own state, and three entries say it the same way: `--preview`
+declares it when the session is opened, the session command `set_preview` sets it (it sets the value
+it is given and never toggles, and a name that is not one of the two is refused by name instead of
+falling back to the default), and the window's View menu carries that same command. A session whose
+window is a real one this platform can actually draw in opens in the real-time preview; every other
+session opens in the export preview.
+
+Switching to the export preview is synchronous and the command answers when the work is done: the
+session rebuilds the world and runs it from the start frame to the frame the session stands on,
+pre-roll included. That is what a caller is waiting for, so nobody has to read a picture that has
+gone quiet. Switching back to the real-time preview pays none of that: the world carries on from the
+state it has, and going there and back leaves the export preview's readings exactly where they were.
+
+Editing means the same thing in both previews: the same edit writes the same bytes, bit for bit, so
+the real-time preview cannot reach the product - delivery and the bake read the export preview. The
+other command here is `reset_physics`: it discards the world's history and reseeds the world on the
+frame the session stands on, then carries on. It does not touch the motion, it does not move the
+frame number, and it is not an edit, so it leaves no undo entry. It does something only in the
+real-time preview, and is refused by name elsewhere.
+
 ## Where the interfaces are written down
 
 `./PYTHON-API.md` sits next to this file. Both were written in one and the same packaging pass,
