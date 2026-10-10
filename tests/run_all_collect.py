@@ -572,6 +572,16 @@ WINDOW_COLD_START_BUDGETS = {
         " would reset the very state under test), the menu is another face altogether (the window action table, not the"
         " session command surface), and the two seed-transient arms have to be two runs of the same request (a shared"
         " launch cannot be in two previews at once)"),
+    "test_119_nothing_replays_unless_named_in_real_time": (2, "in the real-time preview no command pays the"
+        " replay-to-your-frame account any more, and the export path still pays it honestly: TWO offscreen control"
+        " ports, one per preview, and each of them runs the whole small script (three frames far apart, a real edit"
+        " at each, and the named read that follows it) ONE REQUEST PER COMMAND, reading the on-demand phase block"
+        " before and after every command -- the two arms are one and the same script one word apart (the declared"
+        " copy), so no two of them can share a launch. TWO launches is the minimum: one window cannot be in both"
+        " previews at once, and every reading this criterion compares is that run's own numbers (the per-command"
+        " phase deltas, and the product the script names at the end of each arm). The minute-long 268-command arms"
+        " are ticket 09's ticket readings, not a fast-tier case"),
+
 }#: 「窗口冷启」= 一次窗口二进制的进程启动。数它的钩子按**可执行文件名**认（不依赖 PATH /
 #: 环境变量），所以这条判据在任何机器上数的是同一件事。
 WINDOW_BINARY_NAME = "mmdm_gui.exe"
