@@ -72,3 +72,25 @@
   属于把它们接到会话上的那一票。
 - `tools/skill_prose.md` / `tools/control_port_prose.md` 里"export is what a session runs unless it is
   asked for the other"这句现在只对**没有真窗口**的会话成立（票 08 那一族改这三份随包文本）。
+
+## §10 独立复核（tech lead）
+
+* **源码复核**：两个名字与缺省规则只有一份（`gui/preview_modes.h`，入口参数表与会话命令声明表
+  都引它）；这一格的读写只有 `AppSession` 一处；`set_preview` 是设值、不认识的名字点名拒绝且
+  不退回缺省；切换不进撤销栈、不改脏、不写进工程文件。`--preview` 的解析与拒绝文本在
+  `timeline_cli.cpp` 与 main **逐字相同**（diff 比对过：本票只在那里加了 python 入口的"空着
+  交给会话"一支）。
+* **`test_112` 在车道工作树里自己跑过**：23 passed / 0 failed。
+* **我自己写的探针**（不用车道的判据；离屏控制端口 + 脚本入口双臂，共 16 项全 OK）：离屏缺省
+  `export`；`set_preview('real-time')` 后这一格 = `real-time` 且 `undo_depth/undo_cursor`
+  一格不动；`set_preview('nonsense')` 具名拒绝（refused、exit_code 2、句子里同时点名坏名字、
+  两个合法名字与此刻仍是 `real-time`），拒完这一格不变；`save_project` 写出的文件里没有
+  `preview` 成员，重开后这一格回缺省 `export`；脚本入口 `--preview real-time`（带 --model）
+  rc=0 且脚本自己印出 `CELL real-time`；`--preview realtime` rc=2 且拒绝句与解析处那一句
+  逐字相同；无头默认 `CELL export`；`--api-json`（CLI 二进制）报出 `set_preview` 且闭集
+  `["export", "real-time"]`。探针脚本留在
+  `C:/Users/korac/.playground/real-time-preview-scratch/verify-02/probe_t02.py`。
+* **一条记下来的边**（不挡合并）：脚本入口给 `--preview <name>` 但**不给 --model** 时那条
+  EMPTY-session 分支不把开场声明落到这一格（单元格停在构造缺省）——"装载那一刻才落格"，  空会话没有装载，而之后任何 `open_model` 都按本票规则回缺省。带 --model 的路（本票判据钉的、
+  也是上族量两条臂用的形状）不受影响。
+* **合并后 main 的快档**：2236 passed / 0 failed（`20261010T112303Z-fast-j8.txt`）。

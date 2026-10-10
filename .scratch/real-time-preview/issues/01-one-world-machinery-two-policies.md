@@ -73,3 +73,22 @@
 `test_16/17/18` 先后出现过 "QRhiWidget: No QRhi"、"连接被积极拒绝"、`rc=1` 空输出这类**窗口启动失败**，
 每次落在不同模块、单跑必绿（本票据机时 `mise run test` 有 2211 passed / 0 failed 的干净一跑，结果文件
 `build/test-results/20261010T102351Z-fast-j8.txt`）。它们是 GPU/进程创建争用，不碰产物字节、不碰读数。
+
+## §10 独立复核（tech lead，在合并后的 main 上/车道工作树里）
+
+* **源码复核**：公共结构只剩建世界 / 重置 / 走子步 / 预滚 / 报告 + 世界帧号那一格；`WorldStartPoint`
+  与三条重建判定都不在里面（在合并后的树上自己 grep 过：`src/core/physics_stepper.h` 与
+  `src/physics/*` 里没有模式名、没有模式值）。三条判定在 `ExportWorldPolicy::rebuild_reason`，
+  与改动前的三个布尔逐条等价（`world_frame < 0` ⇔ 旧的 `!has_last_frame`；`starts_over() &&
+  target < world_frame` ⇔ 旧的 `world_start_ == StartFrame` 那一条；另两条无条件，同旧）。
+* **`test_111` 在车道工作树里自己跑过**：20 passed / 0 failed。
+* **我自己重跑了两臂 268 条命令**（`tools/per_command_baseline.py --once`，真资产 miku + lamb-long，
+  同一份脚本 sha256 `3fa16fac…`；基线臂 = 抢救出来的 `pre-pcc-mmdm_gui.exe`）：两台二进制
+  （wall 180.0 s / 148.1 s 同机压下）的**每一个可比格子相同**——`ok/refused/exit_code/refusal/
+  traceback`、`state` 除下面三条外的全部 23 格、两条 setup 的 ok/refused/text。三条差都已裁决：
+  `undo_depth/undo_cursor` 127→131（上一族 §5.2 的裁决，继承而非新差异）、`world_frame`
+  （上一族新加的那一格，基线二进制没有）、`phases_*`（基线二进制上没有这个 op，它按设计拒绝）。
+  我的原始输出与比较脚本：`C:/Users/korac/.playground/real-time-preview-scratch/verify-01/`。
+* **合并后 main 的快档**：2236 passed / 0 failed / 0 errored / 0 skipped
+  （`build/test-results/20261010T112303Z-fast-j8.txt`）。中间一跑 `test_98_mcp_can_act` 红过一次，
+  是本票票面记过的窗口启动争用那一类；单跑 33/33 绿，重跑整档干净。
