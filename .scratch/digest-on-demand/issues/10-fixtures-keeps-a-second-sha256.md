@@ -1,5 +1,7 @@
 # 10: `src/fixtures/` 里还住着**第二份** sha256 实现
 
+**Status:** open（欠账，未开工）
+
 **登记来源：** 票 04 的回报（它试过、验证过、按判据裁决**整份还原**了）。
 
 **问题：** `src/fixtures/fixture_specs.cpp` 自带一整份 sha256（struct + 64 个常量）＋ 包装 `sha256_hex()`，被 `fixtures_operator.cpp` 用来算写出的夹具文件的 sha。它**不在** `tools/check_sha256_implementations.py` 的扫描面里（那条守卫只扫 `tools/`/`tests/`/`scripts/` 的 *.py），也没有任何判据看着它 —— 而"全仓只有一份 sha256 实现"这句话今天只对 Python 面成立。

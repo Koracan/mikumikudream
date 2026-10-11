@@ -4,7 +4,7 @@
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent → **决定：不做**（读数与依据见下）
+**Status:** landed（决定：不做 —— 读数与依据见下；bench 那格字面量修复也落在这一票）
 
 - [x] 重量读数落在票面（带前提：哪一份二进制、什么负载、机器当时在干什么）。
 - [x] 决定写清楚：做 / 不做，依据是哪个数。
@@ -157,3 +157,10 @@
 * **正控 2：记录字节一条不动。** 写出那一族（manifest 每一格 / 产物与证据 / 夹具 / 截图）的字节与它们的 sha 一格不许动：`mise run pack` 的 zip 与 `manifest.json` 每一格 sha 逐条对账，字节墙 0 条不同。
 * **反证：喂坏一位必须红。** 把实现的某一轮常数 / 某一处置换改坏 ⇒ "值与参照逐位相同"那条判据必须红并点名（期望的 64 位、拿到的那一个）；两个实现（标量与 SIMD）在同一次跑里对同一批字节交回的值必须逐位相同。
 * **口径**：C++ 面"唯一一份 sha256 实现"那句话要么在那一票里变成可判的（像 Python 面 `tools/check_sha256_implementations.py` 那样），要么显式登记这次是特例。
+
+## Comments
+
+- 落地：分支 `feat/dod-06-faster-hash-implementation`（`5a5634d` + `a1b9887`），已 fast-forward 进 main。
+- 两个提交：`5a5634d` = `benchmarks/cost_vs_project_size.py` 里 `edit_excess_over_digest_growth` 的 `command` 那格改回**字面量**（票 02 改过它、当时没能实测；改前收集器读 AST 拒绝整跑，**exit 13、一条没量、不写结果文件**；改后与 `edit_command_line()` 逐字相同、`identity_problems()` 当场对账，只有那一格）；`a1b9887` = 票面读数 + 决定。
+- **范围裁决（tech lead）**：那格字面量修复**算本票**（它是"把 bench 跑出来"的前置，也是票 02 欠下的账），不另立票。
+- 复核（tech lead）：`--tier self-test` 在合并后的 main 上 `256 passed / 0 failed`（`build/test-results/20261011T181152Z-self-test-j8.txt`，这一档就是读数机器那半边）；值逐位不变的正控在最终 main 上再跑一遍：`edit_data 922f2b9c…e418`、`viewport_batch 30f4e0d2…4d54`、帧 5 `84586212…5c43` 与未改动的基逐字相同。

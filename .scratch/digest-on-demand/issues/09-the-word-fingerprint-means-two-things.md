@@ -1,5 +1,7 @@
 # 09: `fingerprint` 这一个词今天指两件事（身份 / 内容摘要）
 
+**Status:** open（欠账，未开工）
+
 **登记来源：** 票 04 的回报（它按票面只改了 `timeline_panel.h` 那个名不副实的 `edit_sha256`，其余同族名字没动）。
 
 **问题：** `viewport` 那一族里 `fingerprint` 同时指两件事：
