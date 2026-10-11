@@ -24,6 +24,7 @@ mise run clean              # 清理 .dsh/ 与 build/ 下的临时文件（白�
 
 ## Guidelines
 
+- 哲学，与用户要求同等效力: `PHILOSOPHY.md`.
 - 架构决策记录的目录 `docs/adr/summary.md`.
 - 测试准则 `docs/agents/test-disciplines.md`.
 - 如何使用临时文件夹 `.dsh/`：`docs/agents/dsh-layout.md`
