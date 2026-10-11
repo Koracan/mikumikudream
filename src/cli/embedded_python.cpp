@@ -10,6 +10,7 @@
 #include "core/app_paths.h"
 #include "eval/pose_components.h"   // 七个姿态分量名（唯一一份）：edit_pose 的 component 那一格就是它
 #include "gui/preview_modes.h"   // 预览模式的两个名字（入口参数表引的是同一份）：set_preview 的闭集
+#include "operators/content_digest.h"   // 摘要算子的名字与作用域闭集（digest 那一格就是它）
 #include "operators/registry.h"
 #include "runtime/runtime_home.h"
 
@@ -516,6 +517,11 @@ const std::vector<SessionCommandDecl>& session_command_decls()
     //   在这里 ⇒ --api-json 报得出这一列，端口 / 脚本 / MCP 也就都读得到它。
     static const std::string preview_names =
         std::string(gui::kPreviewExport) + "," + gui::kPreviewRealTime;
+    //   摘要算子的作用域那三个名字（唯一一份住在 operators/content_digest.h）：digest 的 scope 那一格
+    //   就是它，而实现里认作用域读的是同一份符号（digest_scope_slot）。
+    static const std::string digest_scopes = digest_scope_names_text(",");
+    //   上下文那一格的用法与 keypose 的 "None" 同一个约定：None = 这一格没点名（用会话此刻那一份）。
+    static const std::string digest_preview_names = preview_names + ",None";
     static const std::vector<SessionCommandDecl> table = {
         {"state", "state", {}, "the live state of this session, read now (not a cached copy)"},
         {"log", "log", {}, "the session command log so far, one line per command"},
@@ -526,6 +532,23 @@ const std::vector<SessionCommandDecl>& session_command_decls()
         {"appearance", "appearance", {},
          "the batch of bytes the viewport would upload right now, assembled because this request names"
          " it: the assembly's fingerprint, the frame it is for, and its vertex and index counts"},
+        //   摘要算子那条会话命令（本仓唯一按请求算内容摘要的地方的对外那一面，ADR-0038 第 2 条）：
+        //   作用域是**闭集**（那几个名字与算子实现读的是同一份符号），另外三格是**钉子** ——
+        //   点名了就必须与会话说的一致，对不上具名拒绝；没点名（None）就用会话此刻那一份。
+        {"digest", "digest", {
+             {"scope", "which bytes of this session to digest (the content digest = sha256, 64 hex digits)"
+                       " - the same three scopes the content_digest operator declares",
+              digest_scopes.c_str()},
+             {"frame", "the frame this digest is about, as a whole number, or None for the frame this"
+                       " session stands on (a frame the session does not stand on is refused by name)", ""},
+             {"start_frame", "the start frame this digest is about, as a whole number, or None for this"
+                             " session's own start frame (a different one is refused by name)", ""},
+             {"preview", "the preview this digest is about, or None for the preview this session is in"
+                         " (the other one is refused by name)", digest_preview_names.c_str()},
+         },
+         "the content digest (sha256) of the bytes of one scope of this session, computed by the"
+         " content_digest operator because this request names it: digest(scope, frame, start_frame,"
+         " preview)"},
         {"new_project", "new_project", {}, "clear the session, the undo stack and the selection"},
         {"open_model", "open_model", {{"path", "the PMX file to open as the session model", ""}},
          "open a PMX as the session model: open_model(path)"},

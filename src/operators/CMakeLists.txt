@@ -2,6 +2,10 @@ add_library(mmdm_operators STATIC
   registry.cpp
   version_operator.cpp
   physics_selftest_operator.cpp
+  # 摘要算子：它的作用域取值表（content_digest.cpp）与它自己（content_digest_operator.cpp）
+  # 都住在这里 —— cli 的会话命令声明表与 gui 的实现读的是同一份符号（见 content_digest.h）。
+  content_digest.cpp
+  content_digest_operator.cpp
 )
 
 mmdm_apply_common_settings(mmdm_operators)

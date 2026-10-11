@@ -2,6 +2,7 @@
 
 #include "cli/embedded_python.h"
 #include "gui/app_session.h"
+#include "gui/digest_sources.h"   // 摘要算子的宿主视图（run_operator 那条 invoke 路也借它）
 #include "gui/i18n.h"
 #include "gui/phase_ledger.h"   // 那条按需的相位读数就是它报出来的（累计在窗口线程上）
 #include "gui/session_executor.h"
@@ -829,7 +830,8 @@ std::string response_json(const MainWindow& window, const PortOutcome& outcome, 
     }
     out += "]";
     out += "," + json::quote("state") + ":" +
-           session_state_json(window.session(), has_a_real_window(), "control_port");
+           session_state_json(window.session(), has_a_real_window(), "control_port", nullptr, nullptr,
+                              nullptr);
     out += "," + json::quote("window") + ":" +
            window_readings_json(window, polls, served, dropped, modal);
     //   按需的那两块：只有问它的那条请求才带上（见 control_port_widget_fields / control_port_phase_fields）。
@@ -1099,6 +1101,9 @@ struct ControlPort::Impl {
     bool busy = false;              // 一条请求正在这个线程上跑（含它泵起来的嵌套事件循环）
     std::atomic<bool> modal{false}; // 「此刻有没有模态」：窗口线程写，端口线程读
     mmdm::BoneSelection selected;   // 借给这一次调用的选择（现读，不缓存）
+    //   借给这一次调用的摘要宿主视图（摘要算子那三个作用域各自由谁喂字节）。与 selected 同一种
+    //   形状：它是 Impl 的成员，所以借出去的那一份活到这次调用结束。
+    AppSessionDigests digests;
     //   解释器里此刻**真的有一段 Python 在跑**吗：窗口线程写，端口线程读。kill 只在它为真时发
     //   那一次解释器中断 —— 否则那一次中断会落在**下一条**执行上（一次没人按过的打断变成静默
     //   状态，正是本仓在别处反复拒绝的那种失败模式）。
@@ -2189,6 +2194,10 @@ struct ControlPort::Impl {
         context.frame = static_cast<mmdm::FrameIndex>(session.state().frame);
         context.journal = &timeline->undo_stack();
         context.ik_graph = timeline->ik_graph_for_write_back();
+        //   摘要算子要的那几份字节也借给这次调用：它借的是同一个会话（三份值都由会话手里那份
+        //   代码喂出来）。这里不做形状判定 —— 那件事在算子的声明与实现里。
+        digests = AppSessionDigests(&session);
+        context.digest_sources = &digests;
         return context;
     }
 

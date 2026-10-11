@@ -175,6 +175,16 @@ struct AppEvidence {
     std::string problem;
 };
 
+// 点名要的摘要：这一请求算出来的那 64 位**内容摘要**，以及它属于哪个作用域。
+// 常规答案里一格都不带 —— 没被点名时它们**缺席**（是没有，不是空串，更不是上一次的旧值）。
+struct AppDigest {
+    bool has_session = false;
+    std::string scope;      // 作用域取值：operators/content_digest.h 那一份闭集里的一个
+    std::string value;      // 那 64 位 hex（"" = 这一份没算出来）
+    int frame = -1;         // 这一份是关于哪一帧的（-1 = 这个作用域与"某一帧"无关，或没算出来）
+    std::string problem;    // 非空 ⇒ 没算出来（具名）
+};
+
 // 点名要的外观：要上传的那批字节的指纹与形状（全顶点装配 + 顶点与索引各两遍哈希的产物）。
 // 它是**每一帧一份**的读数，不是会话状态的一部分 —— 谁要画、谁要报，谁才付这笔钱。
 struct AppAppearance {
@@ -413,6 +423,12 @@ public:
     //   答案），窗口那条路（要画的那一份）与探针那条路（要报的那一份）走 name_the_appearance()。
     AppAppearance appearance();
     AppOutcome appearance_command(AppAppearance* reading, const std::string& action = std::string());
+    //   摘要同理：只有被点名时才由**摘要算子**算（本仓唯一按请求算内容摘要的地方，ADR-0038 第 2 条）。
+    //   这条会话命令**自己不算摘要** —— 绕过算子直接调 edit_digest() 就是第二条缝。它只把声明里那
+    //   四格原样交给算子，再把算子交回来的那 64 位放进这一条命令自己的答案里。
+    AppOutcome digest_command(const std::string& scope, const std::string& frame,
+                              const std::string& start_frame, const std::string& preview,
+                              AppDigest* reading, const std::string& action = std::string());
     void name_the_appearance(AppOutcome* outcome);
     AppViewCamera view_camera() const;
     void set_profile(const std::string& name);

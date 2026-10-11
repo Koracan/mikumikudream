@@ -736,18 +736,28 @@ std::string TimelineSession::edit_graph_slot() const {
     return "graph=" + ik_graph_sha256();
 }
 
-std::string TimelineSession::edit_digest() const {
-    // 版本没变 ⇒ 被摘要的字节没有可能变过（能改到它们的每一处写都记过一笔，见头文件那条规矩），
-    // 所以记住的那一份就是这一份数据的答案：同一次编辑里同一份数据只算一遍。
-    // 计时点在这一句**之后**：交回记住的那一份不是一次重算，把它记进那一相会把读数本身弄脏。
-    if (digest_version_ == edit_version_) return digest_value_;
-    // 每一次**真的重算**都记一笔：走的是整份 Scene（源字节 / 顶点 / 动作键），是这里最贵的一件事。
+//   整份编辑数据摘要的**唯一**一处拼装：喂什么字节、什么顺序就是这一段（本票一个字节都不许改）。
+//   两个入口共用它，差的只是"这一次省不省"：
+//     * edit_digest()      —— 版本没变就交回记住的那一份（同一次编辑里同一份数据只算一遍）；
+//     * edit_digest_now()  —— **当场算一遍**（摘要算子点名要这份数据时走的就是它）。
+//   把它写第二遍（哪怕逐字照抄）就是第二份"值的定义"，两处迟早会漂。
+std::string TimelineSession::edit_digest_now() const {
+    // 每一次真的算都记一笔：走的是整份 Scene（源字节 / 顶点 / 动作键），是这里最贵的一件事。
     PhaseTimer timer(Phase::EditDigest);
     Digest digest;
     digest.text(kSessionEditDigestVersion);
     digest.text(scene_edit_digest(scene_));   // ① Scene 那一半（含 Scene::camera_keyframes）
     digest.text(edit_graph_slot());           // ② 图那一格（今天 = graph=absent，点名的）
-    digest_value_ = digest.hex();
+    return digest.hex();
+}
+
+std::string TimelineSession::edit_digest() const {
+    // 版本没变 ⇒ 被摘要的字节没有可能变过（能改到它们的每一处写都记过一笔，见头文件那条规矩），
+    // 所以记住的那一份就是这一份数据的答案：同一次编辑里同一份数据只算一遍。
+    // 计时点在下面那一句**之后**（在 edit_digest_now() 里面）：交回记住的那一份不是一次重算，
+    // 把它记进那一相会把读数本身弄脏。
+    if (digest_version_ == edit_version_) return digest_value_;
+    digest_value_ = edit_digest_now();
     digest_version_ = edit_version_;
     return digest_value_;
 }

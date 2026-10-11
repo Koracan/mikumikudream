@@ -231,7 +231,8 @@ bool names_the_appearance(const std::string& command)
 }
 
 std::string session_state_json(const AppSession& session, bool has_window, const std::string& surface,
-                               const AppEvidence* evidence, const AppAppearance* appearance)
+                               const AppEvidence* evidence, const AppAppearance* appearance,
+                               const AppDigest* digest)
 {
     //   现读（AppSession::state() 每一次都重新读一遍），不是缓存的一份：脚本、探针与判据
     //   读的是这一个函数，所以三个地方看到的逐字相同。
@@ -303,6 +304,13 @@ std::string session_state_json(const AppSession& session, bool has_window, const
         num("upload_vertices", static_cast<long long>(appearance->vertices));
         num("upload_indices", static_cast<long long>(appearance->indices));
     }
+    // 点名要摘要的那条答案多出来的两/三格：算出来的是哪个作用域的那 64 位，以及（这个作用域与
+    // "某一帧"有关时）它是哪一帧的。编辑数据那一份与帧无关 ⇒ 那一格**缺席**，不是 -1。
+    if (digest != nullptr) {
+        field("digest_scope", digest->scope);
+        field("digest_value", digest->value);
+        if (digest->frame >= 0) num("digest_frame", digest->frame);
+    }
     out += "}";
     return out;
 }
@@ -343,12 +351,20 @@ mmdm::SessionCommandResult run_session_command(
     AppOutcome outcome;
     AppEvidence evidence;
     AppAppearance appearance;
-    // 点名要的那两份读数是**现算**的（证据 = 摘要 + 产物；外观 = 那一批要上传的字节），而且
-    // 各只有那一条命令带出门：走别的命令时下面那两格不传，答案里就没有那几格。
+    AppDigest digest;
+    // 点名要的那三份读数是**现算**的（证据 = 摘要 + 产物；外观 = 那一批要上传的字节；摘要 =
+    // 摘要算子按作用域交回来的那 64 位），而且各只有那一条命令带出门：走别的命令时下面那几格不传，
+    // 答案里就没有它们。
     const bool named_the_evidence = (command == "evidence");
     const bool named_the_appearance = (command == "appearance");
+    const bool named_the_digest = (command == "digest");
     if (named_the_evidence) outcome = session.evidence_command(&evidence);
     else if (named_the_appearance) outcome = session.appearance_command(&appearance);
+    //   摘要那条命令：四格按**声明**取（作用域 + 三个上下文钉子），原样交给摘要算子 ——
+    //   这条命令自己不算摘要，也不做任何形状判定（那都是算子声明里的事实）。
+    else if (command == "digest") {
+        outcome = session.digest_command(args.at(0), args.at(1), args.at(2), args.at(3), &digest);
+    }
     else if (command == "new_project") outcome = session.new_project();
     else if (command == "open_model") outcome = session.open_model(args.at(0));
     else if (command == "open_motion") outcome = session.open_motion(args.at(0));
@@ -391,7 +407,8 @@ mmdm::SessionCommandResult run_session_command(
     // 被拒的那条（什么都没做）也不带读数：那几格跟着"这次请求真的答出来了"一起给。
     result.state_json = session_state_json(session, has_window, "session",
                                            (named_the_evidence && outcome.ok) ? &evidence : nullptr,
-                                           (named_the_appearance && outcome.ok) ? &appearance : nullptr);
+                                           (named_the_appearance && outcome.ok) ? &appearance : nullptr,
+                                           (named_the_digest && outcome.ok) ? &digest : nullptr);
     return result;
 }
 
@@ -416,7 +433,7 @@ std::string WindowSessionBinding::state_json() const
         return "{\"surface\":\"" + json::quote(surface_) + "\",\"has_window\":" +
                (has_window() ? "true" : "false") + ",\"has_session\":false}";
     }
-    return session_state_json(*session_, has_window(), surface_);
+    return session_state_json(*session_, has_window(), surface_, nullptr, nullptr, nullptr);
 }
 
 std::vector<std::string> WindowSessionBinding::command_log() const

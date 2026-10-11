@@ -97,6 +97,30 @@ struct IkTakeoverRestore {
 // eval -> operators/registry.h 这一条）。
 struct IkConstraintGraph;
 
+//   摘要算子（operators/content_digest_operator.cpp）要的那三份字节**都不在 Scene 里**：
+//   整份编辑数据的口径含「图那一格」与版本前缀（只有会话知道）、视口那一批要先装配出来
+//   （蒙皮 + 填缓冲）、某一帧要读会话记住的那一帧的指纹。而算子层看不见会话（上面那条规矩）。
+//   所以宿主把这一份**只读视图**借进来 —— 与 EditJournal / Selection 同一种形状：接口住在这里，
+//   实现住在能同时看见会话与算子声明的那一层（gui/digest_sources.cpp）。
+//
+//   为什么这三份值由宿主给、而不是算子自己算：值的定义（喂什么字节、什么顺序）是**契约**，
+//   今天产出这三份值的三处代码都住在 gui（TimelineSession::edit_digest / 装配 / 帧指纹）——
+//   算子照抄一遍就是第二份定义，两处迟早会漂（ADR-0038 第 2 与第 5 条）。
+//
+//   空 = 这个前端给不出摘要（没有会话）：算子**具名拒绝**，不许答一份空摘要。
+struct DigestSources {
+    virtual ~DigestSources() = default;
+    // 会话此刻的三格。算子的上下文参数是**钉子**：点名了就必须与会话说的一致，对不上就具名拒绝
+    // （静默用会话那一份顶替会让调用方以为自己要的那一份被算出来了）。
+    virtual int current_frame() const = 0;    // 游标停在哪一帧；-1 = 还没求值过
+    virtual int start_frame() const = 0;
+    virtual std::string preview() const = 0;  // 会话此刻在看哪一份预览（那两个名字之一）
+    // 三个作用域各自的喂字节入口。false + 一句点名 = 这一份算不出来（越界 / 没有模型 / …）。
+    virtual bool edit_data(std::string* hex, std::string* problem) = 0;
+    virtual bool viewport_batch(std::string* hex, std::string* problem) = 0;
+    virtual bool one_frame(int frame, std::string* hex, std::string* problem) = 0;
+};
+
 struct InteractionContext {
     Scene* scene = nullptr;                    // 非空 = 会话可用
     std::size_t active_model = 0;              // 改哪个模型实例（动作挂在 ModelInstance::motion）
@@ -113,6 +137,10 @@ struct InteractionContext {
     const BoneKeyRestore* restore = nullptr;
 
     const IkTakeoverRestore* takeover_restore = nullptr;
+
+    //   摘要算子的宿主视图（上面那一段）。它**不是**"会话"：算子的三个作用域各自要什么、
+    //   怎么喂字节，由宿主实现说了算（算子只认作用域名字与那三个上下文钉子）。
+    DigestSources* digest_sources = nullptr;
 };
 
 }  // namespace mmdm

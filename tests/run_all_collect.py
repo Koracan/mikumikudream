@@ -579,6 +579,15 @@ WINDOW_COLD_START_BUDGETS = {
         " previews at once, and every reading this criterion compares is that run's own numbers (the per-command"
         " phase deltas, and the product the script names at the end of each arm). The minute-long 268-command arms"
         " are ticket 09's ticket readings, not a fast-tier case"),
+    "test_121_the_digest_operator": (3, "the digest operator (the one place that computes a content digest on"
+        " request): one offscreen window runs the whole string of requests -- the three scopes against the values"
+        " today's producers hand over (read from that same session), the two phase brackets (a command that"
+        " changed nothing, and the digest request), the two pin refusals, the unknown scope, and the before / after"
+        " of one real edit -- one timeline_dump launch reads the full 64 digits of that frame's fingerprint (the"
+        " port has no reading for it: the frame fingerprint is printed by the timeline dump only), and one"
+        " window_probe launch runs the third face (the console entry, i.e. the very same run_session_command, on its"
+        " own session). Three launches is the minimum: the port's fixtures, the dump's frame fingerprint and the"
+        " console's own session cannot be the same process, and every criterion reads those runs' own numbers"),
 
 }#: 「窗口冷启」= 一次窗口二进制的进程启动。数它的钩子按**可执行文件名**认（不依赖 PATH /
 #: 环境变量），所以这条判据在任何机器上数的是同一件事。

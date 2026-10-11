@@ -5,6 +5,7 @@
 
 #include "core/file_ops.h"
 #include "eval/pose_components.h"   // 那七个分量名 -> 字段按槽位取（唯一那一份声明）
+#include "gui/digest_sources.h"    // 摘要算子的宿主视图（三个作用域各自由谁喂字节）
 #include "gui/edit_seam.h"          // 点名要来的产物读数（product_evidence：那**一个**编码器）
 #include "gui/file_dialogs.h"
 #include "gui/i18n.h"
@@ -16,6 +17,7 @@
 #include "gui/viewport_rhi.h"
 #include "io/json_writer.h"
 #include "io/nanoem_support.h"
+#include "operators/content_digest.h"   // 摘要算子的名字与作用域闭集（声明与实现读同一份）
 #include "operators/progress.h"
 #include "operators/registry.h"
 #include "gui/usage_text.h"
@@ -116,6 +118,21 @@ std::string without_fail_prefix(const std::string &text) {
     const std::string prefix = "[FAIL] ";
     if (text.compare(0, prefix.size(), prefix) == 0) return text.substr(prefix.size());
     return text;
+}
+
+// 算子的判词**就是它自己那一行**（本仓的接口文本住在算子那一侧）：这里只把标记前缀去掉 —— 结论
+// 那一行的标记由 finish() 加，一条消息里出现两个标记会读成两条结论。[FAIL] 先取（判否时那一行才是结论）。
+std::string operator_verdict_text(const std::vector<std::string> &lines) {
+    for (const std::string &line : lines) {
+        if (line.compare(0, 7, "[FAIL] ") == 0) return line.substr(7);
+    }
+    if (lines.empty()) return std::string();
+    const std::string &line = lines.back();
+    for (const char *marker : {"[OK] ", "[INFO] ", "[WARN] "}) {
+        const std::string prefix(marker);
+        if (line.compare(0, prefix.size(), prefix) == 0) return line.substr(prefix.size());
+    }
+    return line;
 }
 
 std::vector<std::string> dialog_notes(const FileDialogResult &answer) {
@@ -2473,6 +2490,79 @@ AppOutcome AppSession::evidence_command(AppEvidence *reading, const std::string 
                       ", and its motion encodes to " + std::to_string(found.product_bytes) +
                       " bytes, sha256=" + found.product_sha256 +
                       " (both were produced because this request named them)";
+    return finish(std::move(outcome));
+}
+
+//
+// 点名要的摘要（会话命令 digest）：**由摘要算子算** —— 本仓唯一按请求算内容摘要的地方
+//（ADR-0038 第 2 条）。这条命令自己一个字节都不喂：三个作用域各自的喂法住在 digest_sources.cpp
+// 那一份宿主视图里（与今天产这三个值的是同一处代码、同一个顺序）。
+//
+// 它只做三件事：把声明里那四格原样交给算子、把这一次借的宿主视图挂上、把算子交回来的那 64 位
+// 放进这一条命令自己的答案。**绕过算子直接调 edit_digest() 就是第二条缝**，所以这里的
+// call_operator() 不是可有可无的一层。
+AppOutcome AppSession::digest_command(const std::string &scope, const std::string &frame,
+                                      const std::string &start_frame, const std::string &preview,
+                                      AppDigest *reading, const std::string &action) {
+    AppOutcome outcome = begin("digest", action);
+    AppDigest found;
+    found.has_session = session_ != nullptr;
+    if (session_ == nullptr) {
+        outcome.status = "refused";
+        outcome.message = "digest: there is no session yet (first File -> New Project / Import PMX . VMD)"
+                          " - there are no bytes to digest";
+        last_error_ = outcome.message;
+        if (reading != nullptr) *reading = found;
+        return finish(std::move(outcome));
+    }
+    AppSessionDigests sources(this);
+    Params params;
+    params["scope"] = scope;
+    //   "None"（与空串）都是"这一格没点名"：这一族既有的写法（会话命令 keypose 用的是同一个约定）。
+    //   算子那边对它的处理与这里一致（没点名 = 用会话此刻那一份；点名了 = 钉子，对不上就拒绝）。
+    if (!frame.empty() && frame != "None") params["frame"] = frame;
+    if (!start_frame.empty() && start_frame != "None") params["start_frame"] = start_frame;
+    if (!preview.empty() && preview != "None") params["preview"] = preview;
+
+    //   这一次借给算子的交互上下文：会话的场景（算子的 poll 问的就是它）与摘要的宿主视图。
+    //   借用只活到这次调用结束（sources 是这条命令本地的）。走 scene_for_write_back() 那一扇门
+    //   是既有纪律（拿到可变引用本身就是"这份数据可能变"，代价是多算一遍摘要，漏记的代价是拿旧值
+    //   冒充这一份）；而这条命令真正算的那一份是**当场**算的，不受那一笔记账影响。
+    InteractionContext ctx;
+    ctx.scene = &session_->scene_for_write_back();
+    ctx.active_model = 0;
+    ctx.frame = static_cast<FrameIndex>(session_->display_frame());
+    ctx.digest_sources = &sources;
+
+    OperatorResult result;
+    std::string problem;
+    const CallStatus status = call_operator(kContentDigestOperatorName, params, result,
+                                            ExecutionPath::Invoke, &ctx, &problem);
+    const bool refused = status != CallStatus::Ran || !result.ok;
+    if (refused) {
+        const std::string why = operator_verdict_text(result.log);
+        outcome.status = "refused";
+        outcome.message = !why.empty()
+                              ? why
+                              : (problem.empty()
+                                     ? ("digest: the content digest operator '" + std::string(kContentDigestOperatorName) +
+                                        "' did not run, so no digest was computed")
+                                     : ("digest: " + problem + " (nothing was computed)"));
+        last_error_ = outcome.message;
+        if (reading != nullptr) *reading = found;
+        return finish(std::move(outcome));
+    }
+    found.scope = scope;
+    found.value = sources.last_value();
+    //   这一份是关于哪一帧的："某一帧"就是点名的那一帧，"视口那一批字节"是会话此刻那一帧，
+    //   编辑数据与帧无关（那一格缺席）。
+    if (found.scope != std::string(kDigestScopeEditData)) {
+        found.frame = session_->display_frame();
+    }
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.message = operator_verdict_text(result.log);
+    if (reading != nullptr) *reading = found;
     return finish(std::move(outcome));
 }
 

@@ -37,11 +37,13 @@ mmdm::SessionCommandResult run_session_command(AppSession& session, const std::s
 // 所以"常规答案里有没有它"这件事只有一个答案（就是这一格传没传）。
 //
 // appearance 非空 ⇒ 这是**点名要外观**的那条命令的答案：多出来的是装配那几格（指纹 / 帧号 /
-// 顶点 / 索引）。两条点名各管各的：点名了一条不会顺手带上另一条。
+// 顶点 / 索引）。digest 非空 ⇒ 这是**点名要摘要**的那条命令的答案：多出来的是作用域与那 64 位
+// （与帧有关的两个作用域再带上它是哪一帧的）。三次点名各管各的：点名了一条不会顺手带上另一条。
 std::string session_state_json(const AppSession& session, bool has_window,
                                const std::string& surface,
                                const AppEvidence* evidence = nullptr,
-                               const AppAppearance* appearance = nullptr);
+                               const AppAppearance* appearance = nullptr,
+                               const AppDigest* digest = nullptr);
 
 //   哪几条会话命令**点名要了外观**（它们答的东西就是"要上传的那批字节"或窗口里画的那一份）：
 //   端口那条收尾（"窗口跟着会话走"）只对点了名的那条请求推，别的一律不装配。
