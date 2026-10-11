@@ -492,7 +492,8 @@ bool probe_is_headless()
 }
 
 void print_viewport_evidence(mmdm::gui::MainWindow& window, std::size_t index,
-                             const mmdm::gui::AppOutcome& outcome, bool headless, bool flushed)
+                             const mmdm::gui::AppOutcome& outcome, bool headless, bool flushed,
+                             const std::string& conclusion_batch_sha256)
 {
     mmdm::gui::Viewport* viewport = window.viewport();
     const mmdm::gui::MainWindow::ViewportLedger ledger = window.viewport_ledger();
@@ -504,10 +505,8 @@ void print_viewport_evidence(mmdm::gui::MainWindow& window, std::size_t index,
                                                                      : std::string();
     //   这一行在**探针**里读，而探针就是"点名要这些字节"的那一类入口：承认了要看那 64 位，
     //   就自己付这一遍。**产品那条路不付**：常驻那一拍与普通命令都不经过这里，
-    //   装配自己一个字节都不喂给 sha256。
-    const std::string batch_sha256 = outcome.upload_scene.ok
-                                         ? viewport_scene_fingerprint(outcome.upload_scene)
-                                         : std::string();
+    //   装配自己一个字节都不喂给 sha256。这一趟里点名要它的不止这一行（[GIZMO] 那一行也要），
+    //   所以那一遍由调用方算一次、两条结论行共用这一份值（同一个几何哈希不在同一趟里算两遍）。
     const std::string aspect = outcome.upload_scene.aspect > 0.0f ? number_text(outcome.upload_scene.aspect)
                                                                   : std::string();
     const std::string camera = outcome.upload_scene.camera_matrix_sha256;
@@ -517,7 +516,7 @@ void print_viewport_evidence(mmdm::gui::MainWindow& window, std::size_t index,
                 static_cast<int>(index), width, height, window.session().state().frame, scene_frame,
                 scene_upload.empty() ? "-" : scene_upload.c_str(), outcome.upload_frame,
                 outcome.upload_fingerprint.empty() ? "-" : outcome.upload_fingerprint.c_str(),
-                batch_sha256.empty() ? "-" : batch_sha256.c_str(),
+                conclusion_batch_sha256.empty() ? "-" : conclusion_batch_sha256.c_str(),
                 aspect.empty() ? "-" : aspect.c_str(), camera.empty() ? "-" : camera.c_str(),
                 ledger.uploads, ledger.last_fingerprint.empty() ? "-" : ledger.last_fingerprint.c_str(),
                 ledger.last_scene_frame, ledger.last_vertex_bytes,
@@ -678,7 +677,8 @@ void print_outline_evidence(mmdm::gui::MainWindow& window, std::size_t index,
 }
 
 void print_gizmo_evidence(mmdm::gui::MainWindow& window, std::size_t index,
-                          const mmdm::gui::AppOutcome& outcome)
+                          const mmdm::gui::AppOutcome& outcome,
+                          const std::string& conclusion_upload_sha256)
 {
     mmdm::gui::AppSession& session = window.session();
     mmdm::gui::GizmoSession& gizmo = session.gizmo();
@@ -704,9 +704,12 @@ void print_gizmo_evidence(mmdm::gui::MainWindow& window, std::size_t index,
         mmdm::gui::named_edit_data_digest(*session.timeline_session(), &named_digest, &named_problem);
     }
     const bool digest_same = !gizmo_digest.empty() && gizmo_digest == named_digest;
+    //   两侧是不是同一批**字节**：比的是两枚**内容摘要** —— 算子会话那一侧的是 gizmo_upload，
+    //   窗口结论那一侧的是结论那一行上的 conclusion_batch_sha256（调用方算一次，两条结论行共用；
+    //   那一格就在同一趟的 [VIEWPORT] 行上，所以这里不再往这一行里塞第二份）。
     const bool upload_same =
-        !gizmo_upload.empty() && !outcome.upload_fingerprint.empty() &&
-        gizmo_upload == outcome.upload_fingerprint;
+        !gizmo_upload.empty() && !conclusion_upload_sha256.empty() &&
+        gizmo_upload == conclusion_upload_sha256;
     std::printf("[GIZMO] window op %zu gizmo_digest=%s conclusion_digest=%s digest_same=%d "
                 "gizmo_upload=%s conclusion_upload=%s upload_same=%d edit_attempted=%d edit_wrote=%d "
                 "edit_bypassed=%d edit_operator=%s edit_translation=%d edit_rotation=%d\n",
@@ -1205,12 +1208,15 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
         print_physics_evidence(window, i);
         print_panel_evidence(window, i, outcome);
         print_outline_evidence(window, i, outcome);
-        print_gizmo_evidence(window, i, outcome);
+        //   这一批字节的**内容摘要**：算一遍，两条结论行（[GIZMO] 与 [VIEWPORT]）读同一份值。
+        const std::string conclusion_upload_sha256 =
+            outcome.upload_scene.ok ? viewport_scene_fingerprint(outcome.upload_scene) : std::string();
+        print_gizmo_evidence(window, i, outcome, conclusion_upload_sha256);
         bool flushed = false;
         if (!headless && window.viewport() != nullptr && window.viewport()->scene_dirty()) {
             flushed = window.flush_viewport_uploads(kWindowProbeWaitMillis);
         }
-        print_viewport_evidence(window, i, outcome, headless, flushed);
+        print_viewport_evidence(window, i, outcome, headless, flushed, conclusion_upload_sha256);
         print_timeline_evidence(window, i);
         print_timeline_live_evidence(window, i);
         print_pixels_evidence(window, i, outcome);
