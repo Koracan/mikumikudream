@@ -13,16 +13,16 @@
 一台窗口 = 一条臂；两条臂跑的是**同一份小脚本**（同一串命令、同一份编辑值），只差开场声明那一个字
 （set_preview(<名字>)），所以两条臂互为对照。
 
-这一票买的四样：
+这一票留下的三样（票 04：那四条**比例** —— 实时那条路不随帧深长、导出那条路要长、两条臂相差、
+实时那条路的增长份额 —— 连同它们的控制臂与反证臂搬进了
+benchmarks/nothing_replays_unless_named_in_real_time.py，因为那一族的结论建在产品自己量的墙钟上，
+而 bench 才是那样的地方；这里留下的判据一条都不读时长）：
 
-1. **实时那条路不付那一笔**：世界已经站在你那一帧上（先挪游标 + 点名要一次外观把它走到那儿），此后在同
-   一帧上改一次编辑数据，evaluation_replay 那一相**不随这一帧有多深而涨** —— 那是"重放到你站的那一帧"
-   这笔账的形状（连续跑 depth+1 帧），不是"再算一帧"的形状。
-2. **导出那条路如实付**：同一串命令、同一个入口，那一相**真的涨**，而且涨得随帧深而变（从起始帧连续跑
-   到光标那一帧）。
-3. **两条臂之间的差**：同一个深帧上，该付的那条路比不付的那条贵若干倍。
-4. **实时那份不产生产物**：同一份脚本跑完之后点名要的产物摘要（evidence() 的 product_sha256 /
-   product_bytes）与**全程导出**那一次逐位相同（两条臂各一次真跑）。
+1. **实时那份不产生产物**：同一份脚本跑完之后点名要的产物摘要（evidence() 的 product_sha256 /
+   product_bytes）与**全程导出**那一次逐位相同（两条臂各一次真跑）—— 判的是**字节**，不是时长。
+2. **两条臂真的是两份世界**（控制组）：没有这一条，"产物摘要逐位相同"可能只是"什么都没发生"。
+3. **前提**：这一臂真的是它声明的那一份、这几条编辑命令**真的改了编辑数据**（edit_digest 那一相的调用数，
+   是个**计数**）、读点名到的是它自己那一帧。
 
 读数怎么摊：每一步 = **一条编辑命令 + 紧跟它的那次点名读**（appearance()），括号是"编辑命令之前读一次
 相位、读之后（也就是那次点名读之后）再读一次"。这一笔账落在这一对里的哪一条请求上**不进判据**：产品今天
@@ -30,9 +30,10 @@
 （实测：导出的编辑命令那一条就付掉了整笔重放，紧跟的那次读是 0），别的形状（将来把它挪到那次读上）照样
 判得出来 —— 判的是"这一对花了多少"，不是"哪一条请求花的"。每一条请求自己的差还是逐条打出来（"逐条对"）。
 
-反证每条都有：同一个判据函数喂给**弄坏的相位读数**必须红，并在那句话里点名它比的是**哪两个数**
-（相名 + 两次累计读数）；控制臂先自证真读数本来是绿的。四条反证臂：实时那条路开始重放（喂导出那一份）、
-导出那条路不再付（喂实时那一份）、两条臂一样贵、以及一臂交了另一份产物。
+反证每条都有：控制臂先在真读数上自证绿，再把**弄坏的读数**喂给同一条判据函数 —— 它必须红并点名它比
+的是什么。留在这里的反证臂：一臂的编辑"摘要一遍都没重算"（前提）、一臂交了另一份产物、一臂一格产物都没有、
+以及两条臂交了同一批字节。那四条比例的**反证臂**（把两条臂喂成同一份读数）跟它们一起搬到了 bench 那一侧
+的待测项里（同一批判据函数的自证 CLI）。
 
 前提：真资产 miku.pmx + lamb-long.vmd（缺 ⇒ 红，不 skip —— 这一族判的是产品，不是工具链）。
 """
@@ -79,18 +80,9 @@ EDIT_VALUES = (5.0, 7.0, 9.0)
 #: 一条请求最多等多久（真资产上一条编辑命令是秒级：一次重建 + 一段重放）。
 READ_TIMEOUT_S = 900
 
-#: 闸门（**比例**，不是绝对毫秒：数字随机器与负载移动，读的是两条臂之间的差）。
-#:   实测（这一棵树、这个二进制、醒着的机器，三次跑）：实时那条臂那一步 157 / 204 / 169 ms（浅 / 中 / 深），
-#:   深比浅 1.07（另两跑 0.86 与 1.11）；导出那条臂 102 / 479 / 936 ms，深比浅 9.2（另两跑 7.5 与 9.5）。所以：
-#:   * 不付的那条路：深帧那一步 ≤ 浅帧那一步的 2.5 倍（实测 1.07，留 2.3 倍余量）；
-#:   * 该付的那条路：深帧 ≥ 浅帧的 4 倍（实测 9.5，留 2.4 倍余量）；
-#:   * 同一个深帧上两条臂相差 ≥ 4 倍（实测 7.2）；
-#:   * 不付的那条路的"增长"只能是该付的那条路增长的 1/4 以下（实测 10/682 ≈ 0.015，余量最大的一条，
-#:     也是"实时那条路没有在重放"最直接的那一句）。
-FLAT_RATIO = 2.5
-GROWTH_RATIO = 4.0
-APART_RATIO = 4.0
-GROWTH_SHARE = 0.25
+#: 那四个**比例**闸门（FLAT_RATIO / GROWTH_RATIO / APART_RATIO / GROWTH_SHARE）连同它们的实测余量
+#: 一起搬进了 benchmarks/nothing_replays_unless_named_in_real_time.py（票 04：阈值逐字搬，一个都不动）——
+#: 那一族判的是墙钟，依 ADR-0037 住在 bench 里。
 
 #: 脚本自己印出来的那两行点名的读数（判据读的就是产品自己交出来的那几格）。
 APPEARANCE_MARK = "T119-APPEARANCE "
@@ -171,111 +163,6 @@ def step_ms(step):
     """一步那一笔的毫秒；那一相读不到就是 None。"""
     reading = step.get("replay")
     return None if reading is None else float(reading[MS_KEY])
-
-
-def growth_problems(label, steps, relation, ratio):
-    """同一相在几步上的读数：该付的那条路要随帧深涨，不付的那条路不许涨。空 = 一致。
-
-    relation="grows"          —— 帧最深那一步 ≥ 帧最浅那一步的 ratio 倍（那条路真的从起始帧跑到了你站的帧）；
-    relation="does-not-grow"  —— 帧最深那一步 ≤ 帧最浅那一步的 ratio 倍（那一笔不随帧深增长）。
-
-    每一步的读数是"编辑命令 + 紧跟它的那次点名读"合起来的那一笔（见模块 docstring）：这一笔落在两条请求里的
-    哪一条不进这条判据。
-    """
-    if len(steps) < 2:
-        return ["%s: this criterion compares the shallowest step with the deepest one and there are %d step(s)"
-                % (label, len(steps))]
-    shallow = steps[0]
-    deep = steps[-1]
-    thin = step_ms(shallow)
-    thick = step_ms(deep)
-    if thin is None or thick is None:
-        return ["%s: the phase %s was not read on both ends of this comparison: %s (at frame %s) and %s (at"
-                " frame %s) - a number that was never read cannot be compared with anything"
-                % (label, REPLAY_PHASE, phase_text(REPLAY_PHASE, shallow.get("replay")), shallow.get("frame"),
-                   phase_text(REPLAY_PHASE, deep.get("replay")), deep.get("frame"))]
-    if relation == "does-not-grow":
-        if thick > ratio * thin:
-            return ["%s: the phase %s grew with the frame the cursor stands on: at frame %s one edit cost %s ms"
-                    " (%s) and at frame %s the same edit cost %s ms (%s) - %.2fx, and %s is supposed to stay put"
-                    " over the frame depth in this preview (the world already stands on that frame, so an edit"
-                    " on it is one frame's worth of work, not a replay from the start frame to it)"
-                    % (label, REPLAY_PHASE, shallow.get("frame"), thin,
-                       phase_text(REPLAY_PHASE, shallow.get("replay")), deep.get("frame"), thick,
-                       phase_text(REPLAY_PHASE, deep.get("replay")),
-                       (thick / thin) if thin > 0 else float("inf"), REPLAY_PHASE)]
-    elif relation == "grows":
-        if thick <= 0 or thin <= 0 or thick < ratio * thin:
-            return ["%s: the phase %s did not grow with the frame the cursor stands on: at frame %s one edit"
-                    " cost %s ms (%s) and at frame %s it cost %s ms (%s) - %.2fx, and this preview is supposed"
-                    " to run the world from the start frame to the frame you stand on (that is the account it"
-                    " owes; if it stopped paying it, this criterion has to say so)"
-                    % (label, REPLAY_PHASE, shallow.get("frame"), thin,
-                       phase_text(REPLAY_PHASE, shallow.get("replay")), deep.get("frame"), thick,
-                       phase_text(REPLAY_PHASE, deep.get("replay")),
-                       (thick / thin) if thin > 0 else float("inf"))]
-    else:
-        raise ValueError("unknown relation %r" % (relation,))
-    return []
-
-
-def apart_problems(label, flat_steps, paying_steps, ratio):
-    """同一个深帧上两条臂相差多少：不付的那条必须比该付的那条便宜 ratio 倍以上。空 = 一致。"""
-    if not flat_steps or not paying_steps:
-        return ["%s: one of the two arms carries no step at all (%d / %d)"
-                % (label, len(flat_steps), len(paying_steps))]
-    flat = flat_steps[-1]
-    paying = paying_steps[-1]
-    if flat.get("frame") != paying.get("frame"):
-        return ["%s: the two arms are not read at the same frame (%r / %r): two numbers from two different"
-                " frames are not a comparison" % (label, flat.get("frame"), paying.get("frame"))]
-    cheap = step_ms(flat)
-    dear = step_ms(paying)
-    if cheap is None or dear is None:
-        return ["%s: at frame %s the phase %s was not read on both arms (%s / %s)"
-                % (label, flat.get("frame"), REPLAY_PHASE,
-                   phase_text(REPLAY_PHASE, flat.get("replay")),
-                   phase_text(REPLAY_PHASE, paying.get("replay")))]
-    if dear < ratio * cheap:
-        return ["%s: at frame %s the arm that does not pay the replay cost %s ms (%s) while the arm that does"
-                " pay cost %s ms (%s) - only %.2fx apart, and the two are supposed to be %s times apart (the"
-                " one runs the world from the start frame to that frame, the other does not)"
-                % (label, flat.get("frame"), cheap, phase_text(REPLAY_PHASE, flat.get("replay")), dear,
-                   phase_text(REPLAY_PHASE, paying.get("replay")),
-                   (dear / cheap) if cheap > 0 else float("inf"), ratio)]
-    return []
-
-
-def growth_share_problems(label, flat_steps, paying_steps, share):
-    """不付的那条路的"增长"只能是该付的那条路增长的 share 分之一以下。空 = 一致。
-
-    这一条是"实时那条路没有在重放"最直接的那一句：两条臂跑的是同一串命令、同两个帧深，所以"帧深带来的
-    增长"在两条臂上本该一个有一个没有。该付的那条路**一点都没涨**时这条判据也红（没有可比的增长）。
-    """
-    if len(flat_steps) < 2 or len(paying_steps) < 2:
-        return ["%s: one of the two arms carries fewer than two steps (%d / %d)"
-                % (label, len(flat_steps), len(paying_steps))]
-    flat_thin, flat_thick = step_ms(flat_steps[0]), step_ms(flat_steps[-1])
-    pay_thin, pay_thick = step_ms(paying_steps[0]), step_ms(paying_steps[-1])
-    if None in (flat_thin, flat_thick, pay_thin, pay_thick):
-        return ["%s: the phase %s was not read on all four ends of this comparison (%r / %r / %r / %r)"
-                % (label, REPLAY_PHASE, flat_thin, flat_thick, pay_thin, pay_thick)]
-    paying_growth = pay_thick - pay_thin
-    flat_growth = flat_thick - flat_thin
-    if paying_growth <= 0:
-        return ["%s: the arm that owes the replay recorded no growth at all over the frame depth (%s ms at"
-                " frame %s -> %s ms at frame %s): there is nothing to compare the other arm's growth with, and"
-                " this criterion cannot be green on a reading where the account it is about never moved"
-                % (label, pay_thin, paying_steps[0].get("frame"), pay_thick, paying_steps[-1].get("frame"))]
-    if flat_growth > share * paying_growth:
-        return ["%s: the arm that does not owe the replay grew by %s ms over the frame depth (%s ms at frame %s"
-                " -> %s ms at frame %s) while the arm that owes it grew by %s ms - that is %.2f of it, and it is"
-                " supposed to be at most %.2f: a growth that size is the replay-to-your-frame account itself,"
-                " not one frame's worth of work (the phase named here is %s)"
-                % (label, flat_growth, flat_thin, flat_steps[0].get("frame"), flat_thick,
-                   flat_steps[-1].get("frame"), paying_growth, flat_growth / paying_growth, share,
-                   REPLAY_PHASE)]
-    return []
 
 
 def product_identity_problems(label, arm_a, arm_b):
@@ -575,92 +462,6 @@ class TheSmallScriptInTheTwoPreviewsTest(unittest.TestCase):
         self.assertTrue(problems, "an arm whose edits recomputed the edit data zero times is still taken as a"
                                   " premise: %r" % (problems,))
         self.assertIn(DIGEST_PHASE, "\n".join(problems))
-
-    # ---- 判据 1：实时那条路不付那一笔（那一相不随帧深增长）
-
-    def test_the_real_time_arm_does_not_pay_the_replay_to_its_frame(self):
-        problems = growth_problems("the arm opened in the real-time preview", self.real_time["steps"],
-                                   "does-not-grow", FLAT_RATIO)
-        self.assertEqual(problems, [], "\n".join(problems))
-        self.assertEqual(self.real_time["preview"], REAL_TIME)
-
-    def test_a_real_time_arm_that_replayed_from_the_start_frame_turns_that_criterion_red(self):
-        #   反证臂：把导出那一份读数喂给同一条判据函数 —— 那条路真的在重放到你站的那一帧 ⇒ 必须红，
-        #   并点名它比的是哪两个数（相名 + 两次读数差的那两个毫秒数）。
-        control = growth_problems("the arm opened in the real-time preview", self.real_time["steps"],
-                                  "does-not-grow", FLAT_RATIO)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        paying = list(self.export["steps"])
-        problems = growth_problems("the arm opened in the real-time preview", paying, "does-not-grow", FLAT_RATIO)
-        self.assertTrue(problems, "an arm whose edit read replayed from the start frame to the frame it stands"
-                                  " on is still judged as not paying it: %r" % (problems,))
-        joined = "\n".join(problems)
-        self.assertIn(REPLAY_PHASE, joined)
-        self.assertIn("%s" % step_ms(paying[-1]), joined)
-        self.assertIn("%s" % step_ms(paying[0]), joined)
-        #   同一个形状喂给"增长份额"那条判据也一样：那条路自己的增长就是这笔账。
-        problems = growth_share_problems("the two arms", paying, self.export["steps"], GROWTH_SHARE)
-        self.assertTrue(problems, "an arm whose growth equals the paying arm's growth is still judged as not"
-                                  " paying it: %r" % (problems,))
-        self.assertIn(REPLAY_PHASE, "\n".join(problems))
-
-    # ---- 判据 2：导出那条路如实付
-
-    def test_the_export_arm_pays_the_replay_to_its_frame(self):
-        problems = growth_problems("the arm opened in the export preview", self.export["steps"],
-                                   "grows", GROWTH_RATIO)
-        self.assertEqual(problems, [], "\n".join(problems))
-        self.assertEqual(self.export["preview"], EXPORT)
-
-    def test_an_export_arm_that_stopped_paying_turns_that_criterion_red(self):
-        control = growth_problems("the arm opened in the export preview", self.export["steps"],
-                                  "grows", GROWTH_RATIO)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        flat = list(self.real_time["steps"])
-        problems = growth_problems("the arm opened in the export preview", flat, "grows", GROWTH_RATIO)
-        self.assertTrue(problems, "an export arm that paid the same at a shallow frame and a deep one is still"
-                                  " judged as paying the replay: %r" % (problems,))
-        joined = "\n".join(problems)
-        self.assertIn(REPLAY_PHASE, joined)
-        self.assertIn("%s" % step_ms(flat[-1]), joined)
-
-    # ---- 判据 3：同一个深帧上两条臂相差若干倍
-
-    def test_the_two_arms_are_apart_at_the_deep_frame(self):
-        problems = apart_problems("the two arms", self.real_time["steps"], self.export["steps"], APART_RATIO)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_two_arms_that_cost_the_same_turn_that_criterion_red(self):
-        control = apart_problems("the two arms", self.real_time["steps"], self.export["steps"], APART_RATIO)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        #   喂给"两条臂一样贵"的那一份读数：把该付那一条的深帧读数换成不付那一条的。
-        same = [dict(step) for step in self.export["steps"]]
-        same[-1]["replay"] = dict(self.real_time["steps"][-1]["replay"])
-        problems = apart_problems("the two arms", self.real_time["steps"], same, APART_RATIO)
-        self.assertTrue(problems, "two arms that cost the same at the deep frame are still judged as apart: %r"
-                                  % (problems,))
-        joined = "\n".join(problems)
-        self.assertIn(REPLAY_PHASE, joined)
-        self.assertIn("%s" % step_ms(same[-1]), joined)
-
-    def test_the_real_time_arms_growth_is_a_share_of_the_export_arms(self):
-        problems = growth_share_problems("the two arms", self.real_time["steps"], self.export["steps"],
-                                         GROWTH_SHARE)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_an_arm_whose_growth_is_the_paying_arms_turns_that_criterion_red(self):
-        control = growth_share_problems("the two arms", self.real_time["steps"], self.export["steps"],
-                                        GROWTH_SHARE)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        #   喂给"不付的那条路自己也涨了这么多"的那一份读数（它的增长 = 该付那条的增长）。
-        copy = [dict(step) for step in self.real_time["steps"]]
-        copy[-1]["replay"] = dict(self.export["steps"][-1]["replay"])
-        problems = growth_share_problems("the two arms", copy, self.export["steps"], GROWTH_SHARE)
-        self.assertTrue(problems, "an arm whose growth equals the paying arm's is still judged as not paying: %r"
-                                  % (problems,))
-        joined = "\n".join(problems)
-        self.assertIn(REPLAY_PHASE, joined)
-        self.assertIn("%s" % (step_ms(copy[-1]) - step_ms(copy[0])), joined)
 
     # ---- 判据 4：实时那份不产生产物（点名到的产物摘要与全程导出那一次相同）
 
