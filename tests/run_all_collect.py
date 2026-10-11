@@ -195,9 +195,10 @@ FULL_TIER_ONLY = {
         "the evidence is the **packaged artifact**, so it goes into the full tier together with the other packaging criteria",
 }
 
-#: 自检档**只收集**的模块：模块名 -> 它判什么 + 为什么贵。被测对象是测试/构建入口机器本身
-#: （runner、mise 入口点），不是产品；它们**既不进快档也不进全量档**（三档集合并集恰好覆盖
-#: tests/test_*.py，双向判）。每条的模块真实存在、理由非空由 registry_problems() 钉住
+#: 自检档**只收集**的模块：模块名 -> 它判什么 + 为什么贵。被测对象是**仓库里非产品的那一半**
+#: （测试机器 + 读数机器：runner、mise 入口点、bench 的机器面），不是产品；它们**既不进快档
+#: 也不进全量档**（三档集合并集恰好覆盖 tests/test_*.py，双向判）。每条的模块真实存在、
+#: 理由非空由 registry_problems() 钉住
 #: （它跟着 TIER_SCOPE 走，本表进了 TIER_SCOPE 就自动被覆盖）；「哪些模块算自检」另由模块
 #: 源码里那句 SELF-TEST-MODULE: 标记自报，与本表**双向**判（漏登记 / 多登记 / 被测入口为空
 #: 都红并点名，见 self_test_registry_problems()）。
@@ -239,7 +240,7 @@ SELF_TEST_ONLY = {
         " implementation and not one case lands a scratch name at the root of a build tree. It judges the **test machine** (not the"
         " product): every rule is broken on purpose in a copy of the surface (a second spelling of the root, a stray landing, a"
         " rotten exemption / build tree probe), and the full verdict needs one AST pass over tests/ + tools/ + mise-tasks/",
-    "test_run_all_bench_machine_face": "bench's own machine face (ADR-0037 moved the self-test tier's scope from the test machine to the non-product half of the repository): the bench entry point's CLI and its exit-code segment, the bench runner's CLI, the two result files one run leaves, and the collection really being two items that did not run in parallel -- the two seams are the bench entry point and the bench runner CLI, and every criterion really runs the runner on a fake bench tree",
+    "test_run_all_bench_machine_face": "bench's own machine face (bench is the readings machine: the other half of the repository's non-product side): the bench entry point's CLI and its exit-code segment, the bench runner's CLI, the two result files one run leaves, and the collection really being two items that did not run in parallel -- the two seams are the bench entry point and the bench runner CLI, and every criterion really runs the runner on a fake bench tree",
     "test_71_environment_boundary": "tests/run_all.py's worker environment boundary: a case that changes the environment must restore it, so"
         " judging it needs real runs that change the environment inside a worker and the boundary check that catches it",
 }
