@@ -20,3 +20,7 @@
 - 复核（tech lead，自己写的脚本、同一括号、不加插桩）：未改动那份 build `viewport_assembly` 17.89 + `real_time_world_advance` 9.18 ms/拍 → main 上 **2.80 + 1.39 ms/拍**；`evaluation_replay` 两边都是 0。
 - 具名检查（回擦逐位不变 / 缓存交回另一帧）点名时才跑，红臂仍能红并点名；身份做常量 ⇒ 新判据 `test_110` 的那条"常驻那一拍不是冻的"必须红（实现者自己发现该洞并补的判据）。
 - 集成：main 上 `mise run test` 快档 2365 绿（`build/test-results/20261011T131205Z-fast-j8.txt`）。
+
+## Comments（续）
+
+- 返工（票 04 的第一次 `mise run pack` 抓到）：`tools/check_portable.py` 那两条窗口路径判据仍把 `[STEP] upload=` 当**内容**读，而它自本票起是身份串（含只增的 `sequence`/`edit` 计数器）⇒ 同一帧两次读必然不等、打包不产 zip。已在 `.dsh/wt/dod-03b`（分支 `feat/dod-03b-pack-criteria-name-the-bytes`）按本票在 `test_107` 用过的同一形状改判。

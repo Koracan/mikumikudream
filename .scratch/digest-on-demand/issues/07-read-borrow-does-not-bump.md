@@ -9,7 +9,7 @@
 
 **Blocked by:** 02, 03
 
-**Status:** claimed
+**Status:** landed
 
 - [ ] 求摘要（**算子入口**与 **`digest` 会话命令**两条路各一次）前后：`edit_version` 一格**不动**（贴原始读数：timeline dump 每一条请求的 `edit_identity`、面板那一行、以及 `test_15` 那条"一次 scrub 里 `edit_version` 不变"的判据仍绿）。
 - [ ] 反证：真的改了值的那一次编辑之后 `edit_version` 必须涨（把编辑那一下的记账摘掉 ⇒ 判据红并点名），即"读不动、写照旧动"两个方向都被守住。
@@ -21,3 +21,13 @@
 
 - 这一票**不是**"让求摘要变快"，也不是改摘要的值：它只把"读"与"可能写"这两件事在类型上分开。
 - 别把 `note_edit_data_may_have_changed()` 从写的那条路上摘掉：漏记一次 = 拿旧数据的答案冒充这一份的答案。
+
+## Comments
+
+- 落地：分支 `feat/dod-07-read-borrow-does-not-bump`（`f33dc61`，rebase 后 `9c42986`），已 fast-forward 进 main。
+- 形状：`InteractionContext` 分成 `scene`（可变借用）/ `scene_read`（const 视图），图那一半同一种分法；借哪一份由**算子自己的声明** `Operator::writes_edit_data` 决定（新文件 `src/gui/session_borrow.{h,cpp}`），写的人那两笔记账一个字没摘；`registry.cpp` 的 poll 改成"两格任一非空即算有"，具名拒绝文本一字未动。
+- 复核（tech lead，自己跑的 `timeline_dump`，不是复述它的自测）：
+  - 干净那一跑（这一跑自己点名了两次编辑数据摘要）：三条请求 `edit_version=1` **逐字相同**，`edit_before == edit_after = 922f2b9c…`、`edit_unchanged=True` ⇒ **读不动**。
+  - 对照（`MMDM_TIMELINE_WRITE_EDIT=1` 真写了一次）：`edit_version` 1 → 2、点名摘要 `922f2b9c…` → `55a58d0b…` ⇒ **写照旧动**。
+  - main 上点名判据 82/82 绿（`test_107` / `test_15` / `test_104` / `test_121` / `test_27`，`build/test-results/20261011T140346Z-pattern-j8.txt`）。
+- `test_107` 把票 03 拿掉的那一半**加回**：身份那一格与点名要出来的内容摘要在同一批读数上一起判，并新增"真编辑必须让身份涨"与两个方向的反证臂。
