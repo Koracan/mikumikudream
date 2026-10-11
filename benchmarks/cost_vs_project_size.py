@@ -38,10 +38,18 @@ tests/test_109_the_cost_stops_growing_with_the_project_size.py 的**快档**里 
 ## 交回 runner 的那一份声明
 
 run() 交回 {"command": ..., "preview": ..., "world_frame": ..., "start_frame": ..., "readings": {...}}：
-command 与声明里那一格逐字相同（它是这一条待测项**自己的**命令行 —— benchmarks/run_bench.py 的
---_item 那一格；被量二进制不在这里，它在一次跑的**文件头**，见 exe-sha256）。
-readings["duration_ms"] 是**最大那一档**上那条命令的墙钟读数；三档各自那一条、样本的键数与判据自己用
-的那两个差各自成格，读的人不必猜。
+
+* command = 这一条读数**所量的那几条产品命令的逐字文本**（一行；产品那一侧的现场就在这一格里，
+  spec user story 27：「每个待测项点得出来它量的是产品的哪一格」）。它必须与声明里那一格逐字相同
+  —— runner 拿这一格当身份（对不上就把那条读数标 invalid），所以本模块**只有一处**写它：
+  BENCH_ITEMS 里那一格；run() 交回的是 declared_command() 读回来的同一个字符串，而本条目真的跑了
+  哪几条命令由 command_line_of_*() 逐字拼出来、与它当场对账（对不上就红，见 identity_problems()）。
+  多行脚本按 \\n 拼成一行（这套命令的线上形态是一段脚本，读的人要能一眼看完）。
+* 本条待测项**自己的**命令行不占这一格（那一格是给读结果文件的人回到产品用的）：它在读数里，
+  key = item_argv。
+* readings["duration_ms"] 是**最大那一档**上那条命令的墙钟读数；三档各自那一条、样本的键数与判据自己
+  用的那两个差各自成格，读的人不必猜。编辑那一条 min-of-N 的**胜者**也在读数里逐字点名
+  （reported_edit_call / reported_edit_repeat），因为胜者的实参随机器变、装不进源码里的字面量。
 """
 import json
 import os
@@ -231,7 +239,7 @@ class Session(object):
         block = self.ask({"op": "phases"}).get("phases")
         return block if isinstance(block, dict) else {}
 
-    def bracket(self, label, code, wrote=None):
+    def bracket(self, label, code, wrote=None, repeat=None):
         """一个括号：读一次相位账、跑那段脚本、再读一次。原始读数在这里就打出来。"""
         before = self.phases()
         answer = self.run_command(code)
@@ -239,7 +247,7 @@ class Session(object):
         delta = delta_of(before, after)
         state = answer.get("state") or {}
         digest = delta.get("edit_digest") or {}
-        record = {"label": label, "code": code, "wrote": wrote,
+        record = {"label": label, "code": code, "wrote": wrote, "repeat": repeat,
                   "duration_ms": answer.get("duration_ms"),
                   "waited_ms": (answer.get("queue") or {}).get("waited_ms"),
                   "ok": answer.get("ok"),
@@ -271,7 +279,7 @@ def measure_one_scale(session, model, record):
     #   每一次编辑写的是**另一个**值：写回缝在值没变时会短路，那一段测的就不是编辑了。
     edits = [session.bracket("%s edit[%d]" % (label, i),
                              "mmdm.session.edit_pose(%r, %r)" % (EDIT_COMPONENT, edit_value(i)),
-                             wrote=edit_value(i))
+                             wrote=edit_value(i), repeat=i)
              for i in range(EDIT_REPEATS)]
     return {"label": label, "record": record, "reads": reads, "edits": edits}
 
@@ -325,18 +333,55 @@ def summarize_arms(what, control, red):
 
 
 def self_command(item_name):
-    """本条目**自己的**逐字命令行：benchmarks/run_bench.py 的 --_item 那一格。
+    """本条目**自己的**逐字命令行（读数格 item_argv；**不占** command 那一格 —— 那一格是产品的现场）。
 
     解释器那一格拼的是 python（这台机器上真正用的是 mise 供的那一个 —— 源码里的字符串字面量装不下
-    机器自己的路径）。文件改名 / 条目改名 ⇒ 这一格与声明里那一格对不上，runner 会把那条读数标 invalid
-    并把两个字符串都点名出来：漂了是响的，不是静的。
+    机器自己的路径）。
     """
     return "python benchmarks/run_bench.py --_item %s:%s" % (MODULE, item_name)
+
+
+def declared_command(item_name):
+    """声明里那一格的**唯一**一份：run() 交回的就是它（结果文件里那一行与源码里的字面量因此不可能漂）。"""
+    for entry in BENCH_ITEMS:
+        if entry["name"] == item_name:
+            return entry["command"]
+    raise AssertionError("this module declares no item named %r (it declares: %s)"
+                         % (item_name, ", ".join(entry["name"] for entry in BENCH_ITEMS)))
+
+
+def read_command_line():
+    """这一条待测项真的跑的那几条**产品**命令（逐字、一行）：三档跑的都是同一段小脚本。"""
+    return READ_SCRIPT.replace("\n", " | ")
+
+
+def edit_command_line():
+    """编辑那一条真的跑的那几条**产品**命令（逐字、一行）：一个括号一笔编辑，它们的实参各不相同。"""
+    return " | ".join("mmdm.session.edit_pose(%r, %r)" % (EDIT_COMPONENT, edit_value(i))
+                      for i in range(EDIT_REPEATS))
+
+
+def identity_problems(item_name, ran_line):
+    """这一条读数**量的是产品的哪一格**：真的跑的那几条命令必须与声明里那一格逐字相同。-> [problem, ...]
+
+    判据里的读数与这一格说的是同一件事 —— 它错了，那条读数的身份就错了，所以本条目自己先红（不把
+    一个身份不对的读数交上去让 runner 去标 invalid、让读的人猜是哪一边漂了）。
+    """
+    declared = declared_command(item_name)
+    if ran_line == declared:
+        return []
+    return ["%s: the product commands this item really ran are not the ones its declaration spells: ran %r,"
+            " declared %r (the declaration is the identity a reader follows back to the product, so the two"
+            " may not drift)" % (item_name, ran_line, declared)]
 
 
 def read_only_command_slope():
     """待测项之一：同一段只读脚本在三档规模上的斜率（同一台窗口 / 同一次跑内的两臂之差）。"""
     family = measure_family("bench-read-only-slope")
+    #   身份与读数说的是同一件事：真的跑的那几条产品命令必须与声明里那一格逐字相同。
+    identity = identity_problems("read_only_command_slope", read_command_line())
+    if identity:
+        raise AssertionError("this item's identity is broken: %s" % " | ".join(identity))
     points = [(scale["label"], scale["record"]["keys"],
                cheapest(scale["reads"], "duration_ms")["duration_ms"]) for scale in family["scales"]]
     ordered = sorted(points, key=lambda point: point[1])
@@ -365,7 +410,7 @@ def read_only_command_slope():
     readings = {"duration_ms": arm["duration_ms"],
                 "ceiling_us_per_key": MAX_READ_SLOPE_US_PER_KEY,
                 "reads_per_scale": READ_REPEATS,
-                "session_command": READ_SCRIPT.replace("\n", " | "),
+                "item_argv": self_command("read_only_command_slope"),
                 "tracks": family["scales"][0]["record"]["tracks"],
                 "span": family["scales"][0]["record"]["span"]}
     for label, keys, milliseconds in ordered:
@@ -374,7 +419,7 @@ def read_only_command_slope():
     for earlier, later in zip(ordered, ordered[1:]):
         readings["slope_us_per_key_%s_to_%s" % (earlier[0], later[0])] = round(
             slope_us_per_key((earlier[1], earlier[2]), (later[1], later[2])), 6)
-    return {"command": self_command("read_only_command_slope"),
+    return {"command": declared_command("read_only_command_slope"),
             "preview": arm.get("preview"), "world_frame": arm.get("world_frame"),
             "start_frame": arm.get("start_frame"), "readings": readings}
 
@@ -382,13 +427,18 @@ def read_only_command_slope():
 def edit_excess_over_digest_growth():
     """待测项之二：编辑命令除摘要之外那笔账的涨幅对摘要自己涨幅的比例（同一次跑内的两臂之比）。"""
     family = measure_family("bench-edit-excess")
+    #   身份与读数说的是同一件事：真的跑的那几条产品命令必须与声明里那一格逐字相同。
+    identity = identity_problems("edit_excess_over_digest_growth", edit_command_line())
+    if identity:
+        raise AssertionError("this item's identity is broken: %s" % " | ".join(identity))
     points = []
     for scale in family["scales"]:
         bracket = cheapest(scale["edits"], "duration_ms")
         points.append((scale["label"], scale["record"]["keys"], bracket["duration_ms"],
                        bracket["digest_ms"]))
     ordered = sorted(points, key=lambda point: point[1])
-    arm = cheapest(biggest_scale(family["scales"])["edits"], "duration_ms")
+    reported = biggest_scale(family["scales"])          # 交回的那条读数来自哪一档
+    arm = cheapest(reported["edits"], "duration_ms")     # 以及那一档上 min-of-N 的胜者
     premise = key_axis_problems(points)
     control = edit_excess_problems("the edit command", points, EDIT_EXCESS_FRACTION)
     red = edit_excess_problems("an edit from before the change", BEFORE_EDIT_POINTS,
@@ -418,7 +468,11 @@ def edit_excess_over_digest_growth():
                 "edit_excess_fraction": EDIT_EXCESS_FRACTION,
                 "edits_per_scale": EDIT_REPEATS,
                 "edit_value": arm.get("wrote"),
-                "session_command": "mmdm.session.edit_pose(%r, %r)" % (EDIT_COMPONENT, arm.get("wrote")),
+                #   min-of-N 的胜者是哪一笔：它的实参随机器变，装不进源码里的字面量，所以在读数里点名。
+                "reported_edit_call": "mmdm.session.edit_pose(%r, %r)" % (EDIT_COMPONENT, arm.get("wrote")),
+                "reported_edit_repeat": arm.get("repeat"),
+                "reported_edit_scale": reported["label"],
+                "item_argv": self_command("edit_excess_over_digest_growth"),
                 "tracks": family["scales"][0]["record"]["tracks"],
                 "span": family["scales"][0]["record"]["span"]}
     for label, keys, duration, digest in ordered:
@@ -431,7 +485,7 @@ def edit_excess_over_digest_growth():
         readings["digest_growth_ms"] = round(last[3] - first[3], 3)
         readings["excess_growth_ms"] = round((last[2] - last[3]) - (first[2] - first[3]), 3)
         readings["allowed_excess_growth_ms"] = round(EDIT_EXCESS_FRACTION * (last[3] - first[3]), 3)
-    return {"command": self_command("edit_excess_over_digest_growth"),
+    return {"command": declared_command("edit_excess_over_digest_growth"),
             "preview": arm.get("preview"), "world_frame": arm.get("world_frame"),
             "start_frame": arm.get("start_frame"), "readings": readings}
 
@@ -445,7 +499,7 @@ BENCH_ITEMS = (
                " 2x / 4x motion scale (15038 / 30076 / 60152 keys, one shared frame domain), the least of 3"
                " brackets each; the criterion is the us/key slope between two of those scales (ceiling 0.5),"
                " never an absolute number",
-               "python benchmarks/run_bench.py --_item cost_vs_project_size:read_only_command_slope",
+               "mmdm.session.select_bone(0) | mmdm.session.set_frame(0)",
                read_only_command_slope),
     bench_item("edit_excess_over_digest_growth",
                "the contract this reads: an edit pays the edit-data digest (before / after, it must) and no"
@@ -454,6 +508,6 @@ BENCH_ITEMS = (
                " window at 1x / 2x / 4x motion scale, the least of 2 brackets each; the criterion is the"
                " growth of duration_ms - edit_digest.ms against the digest's own growth (at most 0.25 x it),"
                " never an absolute number",
-               "python benchmarks/run_bench.py --_item cost_vs_project_size:edit_excess_over_digest_growth",
+               "mmdm.session.edit_pose('py', 12.3456789) | mmdm.session.edit_pose('py', 12.3457789)",
                edit_excess_over_digest_growth),
 )
