@@ -122,7 +122,14 @@ struct DigestSources {
 };
 
 struct InteractionContext {
-    Scene* scene = nullptr;                    // 非空 = 会话可用
+    //   「这个前端有没有会话」与「给不给可变引用」是**两件事**，各占一格：
+    //     * scene      = **可变**借用。拿到它就是"这份数据可能变"（那一扇门自己记一笔），所以它只给
+    //                    声明了 writes_edit_data 的算子 —— 借哪一份由**算子自己的声明**决定，宿主里
+    //                    没有"哪些算子只读"的名单（名单一长出来就会与声明漂）；
+    //     * scene_read = **只读**视图。要一个会话的算子都有它；读类算子只拿得到它，于是"读一次"
+    //                    结构上写不了，也就不会涨编辑版本号（身份那一格因此不因为有人读过而不同）。
+    Scene* scene = nullptr;
+    const Scene* scene_read = nullptr;
     std::size_t active_model = 0;              // 改哪个模型实例（动作挂在 ModelInstance::motion）
     FrameIndex frame = 0;                      // 时间轴游标（诊断/日志用；t16 的 display_frame）
     EditJournal* journal = nullptr;            // 空 = 不记录（无头 execute）
@@ -130,7 +137,9 @@ struct InteractionContext {
     //     不放 Scene —— 依赖方向不允许（mmdm_core 不能依赖 mmdm_eval）。
     //   * 谁写它：**只能通过算子**（ik_takeover 的核心是唯一的标记写点）—— 与"动动作必须走算子"同一条
     //   * 空 = 这个会话没有约束图：交互入口必须**点名拒绝**，不许假装接管成功。
+    //   图是编辑数据的另一半 ⇒ 与 Scene 同一种分法：可变那份只给声明了 writes_edit_data 的算子。
     IkConstraintGraph* ik_graph = nullptr;
+    const IkConstraintGraph* ik_graph_read = nullptr;
 
     //   读它）。为什么载荷走这里而不是字符串参数表：整条记录含 64 字节原字节与非规范字段，
     //   放不进参数表，而**参数表一旦公开就是承诺**。

@@ -65,10 +65,15 @@ std::function<std::string(const Params&, const InteractionContext*)> needs_conte
     return [requirements, operator_name](const Params&, const InteractionContext* context) -> std::string {
         if (requirements == 0) return {};
         if (context == nullptr) return missing_context_reason(kNeedsWindow, operator_name);
-        if ((requirements & kNeedsSession) != 0 && context->scene == nullptr) {
+        //   「要一个会话」问的是**有没有会话**，不是"有没有可变引用"：只借到只读视图的算子照样有会话
+        //   （读类算子拿到的就是只读那一格），于是它照样能跑；可变引用给不给是另一件事（算子自己的
+        //   writes_edit_data 说了算，宿主照它借）。
+        if ((requirements & kNeedsSession) != 0 && context->scene == nullptr &&
+            context->scene_read == nullptr) {
             return missing_context_reason(kNeedsSession, operator_name);
         }
-        if ((requirements & kNeedsIkConstraintGraph) != 0 && context->ik_graph == nullptr) {
+        if ((requirements & kNeedsIkConstraintGraph) != 0 && context->ik_graph == nullptr &&
+            context->ik_graph_read == nullptr) {
             return missing_context_reason(kNeedsIkConstraintGraph, operator_name);
         }
         return {};

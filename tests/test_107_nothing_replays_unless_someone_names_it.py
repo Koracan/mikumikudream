@@ -90,18 +90,30 @@ WORLD_CELLS = ("frame", "world_sha256", "bone_sha256", "pose_sha256", "vertex_sh
 #: 那一行里**点名**求出来的那一格（每条 op 都有一行）：装配出来的那批字节的内容摘要。
 VIEWPORT = re.compile(r"^\[VIEWPORT\] window op (?P<index>[0-9]+) .*"
                       r"conclusion_batch_sha256=(?P<batch_sha256>[^ ]+) ")
-#: 要上传那批字节那**两格**：帧号，与那批字节本身（点名要出来的那 64 位）。
-#: 为什么不比 [STEP] 行上那一格 upload=：它现在是那一批的**身份**（帧号 / 起始帧 /
-#: 预览态 / 会话侧序号 / 编辑版本号 / 条数），而它里面 sequence / edit 两格是会话侧的
-#: **保守记号**（"这份编辑数据可能变过"，只增不减）—— 而探针自己每条 op 都点名
-#: 要一次编辑数据摘要（那一格也是一次"拿了可变引用"），于是它们会走；而字节本身走不走
-#: 由后面那 64 位说话 —— “什么都没改”这件事读的就是它。
-UPLOAD_CELLS = ("upload_frame", "batch_sha256")
+#: 要上传那批字节那**三格**：帧号、那一批的**身份**（[STEP] 行上那一格 upload=），与那批字节本身的
+#: **内容摘要**（点名要出来的那 64 位）。两者都在同一批读数上判：身份回答"还是不是那一批"
+#:（帧号 / 起始帧 / 预览态 / 会话侧序号 / 编辑版本号 / 条数），内容摘要回答"那几个字节是不是同一份"。
+#:   身份那一格为什么能一起判：**读**一条请求不涨身份里任何一格 —— 探针每条 op 都点名要一次编辑
+#:   数据摘要，而点名要摘要是一条只读请求（它一个字节都不写编辑数据），于是编辑版本号不动。
+#:   它一动，这一批字节就会只因为"中途有没有人读过一份摘要"而被说成另一批 —— 帧缓存条目与上传
+#:   去重读的就是这一格，而"什么都没改"这件事要由它和后面那 64 位一起说话。
+UPLOAD_CELLS = ("upload_frame", "upload", "batch_sha256")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 #: 那一批要上传的字节的**身份**（它不是内容摘要）。
 BATCH_IDENTITY = re.compile(
     r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/sequence:\d+/edit:\d+/instances:\d+"
     r"/vertices:\d+/indices:\d+$")
+#: 身份那一格里的**编辑版本号**那一格（帧缓存条目、面板那一行、每条请求的读数读的就是它）。
+EDIT_VERSION = re.compile(r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/sequence:\d+/edit:(?P<edit>\d+)/")
+#: 那一条真的改了值的编辑（写一个与它此刻不同的数；选中骨由这一族自己先选好）。
+EDIT_COMPONENT = "py"
+EDIT_VALUE = 12.3456789
+#: 读写那几对读数落在哪一帧：便宜又确定的一帧（编辑与点名的读都在它上面）。
+READ_FRAME = 5
+#: 那两条**只读**的路（各点一次名要一份摘要）：会话命令那条路与算子入口那条路。
+READ_ARMS = ("the session command", "the operator entry")
+#: 那一条真的改了值的编辑（身份那一格必须涨的那一半）。
+EDIT_ARM = "a real edit"
 
 #: 交付那条路：命令行 bake（它自带世界、自己从起始帧跑到末帧）。
 BAKE_FIXTURE_MODEL = "assets/fixtures/chain-hang.pmx"
@@ -132,6 +144,43 @@ def kept_problems(label, standing, after, cells):
         return []
     return ["%s: the frame the world stands on and its own reading are supposed to stay put over a"
             " command that changed nothing, but %s" % (label, "; ".join(problems))]
+
+
+def edit_version_of(identity):
+    """身份那一格里的编辑版本号；那一格不在就交回 None（缺格与"那个数是 0"分开判）。"""
+    match = EDIT_VERSION.match(str(identity or ""))
+    return int(match.group("edit")) if match else None
+
+
+def read_kept_problems(label, before, after):
+    """一条**只读**请求（点名要一份摘要）前后：身份那一格的编辑版本号必须原地不动。-> [problem, ...]"""
+    was = edit_version_of(before)
+    now = edit_version_of(after)
+    if was is None or now is None:
+        return ["%s: the identity this read is judged on carries no edit version (%r -> %r)"
+                % (label, before, after)]
+    if now == was:
+        return []
+    return ["%s: naming a digest moved the identity's edit version from %d to %d (%r -> %r): the edit version"
+            " is bumped by a WRITE, and a request that only names a digest writes nothing - with this cell"
+            " moving, the frame cache and the upload de-duplication would call the same bytes another batch"
+            " only because somebody read a digest in between"
+            % (label, was, now, before, after)]
+
+
+def edit_moved_problems(label, before, after):
+    """一条**真的改了值**的编辑前后：身份那一格的编辑版本号必须涨（写照旧动）。-> [problem, ...]"""
+    was = edit_version_of(before)
+    now = edit_version_of(after)
+    if was is None or now is None:
+        return ["%s: the identity this edit is judged on carries no edit version (%r -> %r)"
+                % (label, before, after)]
+    if now > was:
+        return []
+    return ["%s: the edit changed the edit data and the identity's edit version stayed at %d (it was %d)"
+            " (%r -> %r): the cell that says WHICH edit data these bytes belong to did not move, so the frame"
+            " cache and the upload de-duplication would keep answering with the bytes of the old batch"
+            % (label, now, was, before, after)]
 
 
 def delta_of(before, after):
@@ -288,6 +337,34 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
         #   交付那条路（命令行进程，不进窗口预算）。
         cls.bake = cls.run_bake()
 
+        #   读写那一对读数（都在同一台会话上、都在下面这一帧上）：**点名要一份摘要**是只读请求 ——
+        #   会话命令那条路与**算子入口**那条路各点一次，身份那一格（编辑版本号）必须一动不动；而一条
+        #   **真的改了值**的编辑必须让那一格涨。两半都在同一处读：身份来自点名要来的外观，值来自
+        #   点名要来的编辑数据摘要。
+        cls.readings = {}
+        cls.run_script("mmdm.session.select_bone(0)")
+        cls.bracket("mmdm.session.set_frame(%d)" % READ_FRAME)
+        command_arm = cls.readings[READ_ARMS[0]] = {}
+        command_arm["before_identity"] = cls.identity_text()
+        command_arm["before_digest"] = cls.named_digest("DIGEST")
+        command_arm["after_identity"] = cls.identity_text()
+        command_arm["after_digest"] = cls.named_digest("DIGEST")
+        operator_arm = cls.readings[READ_ARMS[1]] = {}
+        operator_arm["before_identity"] = cls.identity_text()
+        operator_arm["answer"] = cls.ask({"op": "run_operator", "context": "invoke",
+                                          "operator": "content_digest",
+                                          "params": {"scope": "edit_data"}})
+        operator_arm["after_identity"] = cls.identity_text()
+        edit_arm = cls.readings[EDIT_ARM] = {}
+        edit_arm["before_identity"] = cls.identity_text()
+        edit_arm["before_digest"] = cls.named_digest("DIGEST")
+        edit_arm["edit"] = cls.run_script("mmdm.session.edit_pose(%r, %r)"
+                                          % (EDIT_COMPONENT, EDIT_VALUE))
+        edit_arm["after_identity"] = cls.identity_text()
+        edit_arm["after_digest"] = cls.named_digest("DIGEST")
+        for label, arm in sorted(cls.readings.items()):
+            print("[T107] %s: identity %s -> %s" % (label, arm["before_identity"], arm["after_identity"]))
+
     @classmethod
     def tearDownClass(cls):
         if getattr(cls, "port", None) is not None:
@@ -334,6 +411,29 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
               % (code, answer.get("ok"), record["cursor"], record["world"],
                  record["duration_ms"], record["replay"], json.dumps(delta)))
         return record
+
+    @classmethod
+    def printed(cls, answer, marker):
+        """脚本打的那一行（marker + 一份 JSON 对象）：判据只读产品自己交出来的读数。"""
+        for line in (answer.get("text") or "").splitlines():
+            if line.startswith(marker + " "):
+                return json.loads(line[len(marker) + 1:])
+        raise AssertionError("the script printed no %s line: %s" % (marker, fold(json.dumps(answer))))
+
+    @classmethod
+    def identity_text(cls):
+        """点名要一次外观，交回那一批的**身份**（与 [STEP] 那一格 upload= 同一个来源）。"""
+        answer = cls.run_script("import json\nprint('IDENTITY',"
+                                " json.dumps(mmdm.session.appearance(), sort_keys=True))")
+        return str(cls.printed(answer, "IDENTITY").get("upload_fingerprint") or "")
+
+    @classmethod
+    def named_digest(cls, mark):
+        """点名要一份编辑数据摘要（**会话命令**那条路）：交回那 64 位。"""
+        answer = cls.run_script("import json\nprint(%r,"
+                                " json.dumps(mmdm.session.digest('edit_data', 'None', 'None', 'None'),"
+                                " sort_keys=True))" % mark)
+        return str(cls.printed(answer, mark).get("digest_value") or "")
 
     @classmethod
     def named_cells(cls):
@@ -426,6 +526,66 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
         return report
 
     # ---- 判据 ----
+
+    def test_naming_a_digest_does_not_move_the_identity_cell(self):
+        #   读不动：两条只读请求（会话命令那条路与算子入口那条路）前后，身份那一格的编辑版本号
+        #   逐字不变。
+        problems = []
+        for label in READ_ARMS:
+            arm = self.readings[label]
+            problems += read_kept_problems("naming a digest through %s" % label,
+                                           arm["before_identity"], arm["after_identity"])
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_the_named_digest_of_the_same_bytes_is_bit_for_bit_the_same(self):
+        #   同一批读数上同时判的另一半：那两次点名要出来的内容摘要**逐位相同**（读一次摘要不改任何字节）。
+        arm = self.readings[READ_ARMS[0]]
+        print("[T107] the two named digests around a read: %s -> %s"
+              % (arm["before_digest"], arm["after_digest"]))
+        for value in (arm["before_digest"], arm["after_digest"]):
+            self.assertRegex(value, HEX64, "a named digest is not a sha256: %r" % (value,))
+        self.assertEqual(arm["before_digest"], arm["after_digest"],
+                         "reading a digest changed the digest of the same bytes: the two named requests"
+                         " answered %r and %r" % (arm["before_digest"], arm["after_digest"]))
+        answer = self.readings[READ_ARMS[1]]["answer"]
+        self.assertTrue(answer.get("ok"),
+                        "the operator entry did not run: %s" % fold(json.dumps(answer)))
+
+    def test_a_real_edit_moves_the_identity_cell(self):
+        #   写照旧动：一条真的改了值的编辑之后，身份那一格的编辑版本号必须涨，而那两次点名的摘要
+        #   必须**不同**（否则上面那条判的是一个与编辑无关的数）。
+        arm = self.readings[EDIT_ARM]
+        print("[T107] the edit: named digest %s -> %s" % (arm["before_digest"], arm["after_digest"]))
+        self.assertTrue((arm["edit"] or {}).get("ok"),
+                        "the edit did not run: %s" % fold(json.dumps(arm["edit"])))
+        problems = edit_moved_problems("a real edit", arm["before_identity"], arm["after_identity"])
+        self.assertEqual(problems, [], "\n".join(problems))
+        self.assertNotEqual(arm["before_digest"], arm["after_digest"],
+                            "that edit was supposed to change a value, yet the two named digests are the"
+                            " same (%s): the control above would spin on nothing" % arm["after_digest"])
+
+    def test_that_identity_cell_criterion_goes_red_in_both_directions(self):
+        #   反证臂（两个方向都判）：同一条判据函数喂给"读一次也把那一格推走了"与"改了值而那一格不动"
+        #   的那两份读数必须红并点名；控制臂先自证真实读数本来是绿的。
+        read_arm = self.readings[READ_ARMS[0]]
+        control = read_kept_problems("the read", read_arm["before_identity"], read_arm["after_identity"])
+        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
+        edit_arm = self.readings[EDIT_ARM]
+        control = edit_moved_problems("the edit", edit_arm["before_identity"], edit_arm["after_identity"])
+        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
+        version = edit_version_of(read_arm["before_identity"])
+        self.assertIsNotNone(version, "the identity carries no edit version to build the counter-evidence with:"
+                                      " %r" % read_arm["before_identity"])
+        moved = str(read_arm["before_identity"]).replace("edit:%d" % version, "edit:%d" % (version + 1), 1)
+        problems = read_kept_problems("a read that bumped it", read_arm["before_identity"], moved)
+        self.assertTrue(problems, "a read request that moved the edit version is still judged as fine =>"
+                                  " this criterion spins on nothing")
+        self.assertIn("edit version", "\n".join(problems))
+        problems = edit_moved_problems("an edit that did not move it", edit_arm["before_identity"],
+                                       edit_arm["before_identity"])
+        self.assertTrue(problems, "an edit that left the edit version alone is still judged as fine =>"
+                                  " this criterion spins on nothing")
+        self.assertIn("edit version", "\n".join(problems))
 
     def test_moving_the_cursor_does_not_run_the_world(self):
         print("[T107] the premise: %s, %s cpu(s), offscreen window, the real fixtures (%s / %s)"

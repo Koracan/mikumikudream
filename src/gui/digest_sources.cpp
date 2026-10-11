@@ -1,6 +1,7 @@
 #include "gui/digest_sources.h"
 
 #include "gui/app_session.h"
+#include "gui/session_borrow.h"   // 借哪一份场景由算子自己的声明决定（读的人只拿只读视图）
 #include "gui/timeline.h"
 #include "operators/content_digest.h"   // 作用域那三个名字（唯一一份）
 #include "operators/registry.h"         // call_operator：点名要摘要走的就是那条算子
@@ -209,8 +210,10 @@ bool named_edit_data_digest(TimelineSession &session, std::string *hex, std::str
     Params params;
     params["scope"] = kDigestScopeEditData;
     InteractionContext ctx;
-    //   poll 问的是"会话在不在"：拿可变引用本身就是"这份数据可能变"（与那条会话命令同一条纪律）。
-    ctx.scene = &session.scene_for_write_back();
+    //   poll 问的是"会话在不在"，而"给不给可变引用"是另一件事：摘要算子不写编辑数据，所以它借到的
+    //   只有只读视图 —— 点名要一份摘要是**只读**请求，它不涨编辑版本号（借哪一份问的是算子自己的
+    //   声明，不在这里抄一份名单）。
+    borrow_session_for_operator(kContentDigestOperatorName, &session, &ctx);
     ctx.active_model = 0;
     ctx.frame = static_cast<FrameIndex>(session.display_frame());
     ctx.digest_sources = &sources;

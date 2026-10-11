@@ -5,6 +5,7 @@
 #include "gui/digest_sources.h"   // 摘要算子的宿主视图（run_operator 那条 invoke 路也借它）
 #include "gui/i18n.h"
 #include "gui/phase_ledger.h"   // 那条按需的相位读数就是它报出来的（累计在窗口线程上）
+#include "gui/session_borrow.h"   // 借哪一份场景由算子自己的声明决定（读的人只拿只读视图）
 #include "gui/session_executor.h"
 #include "gui/shell.h"
 #include "gui/timeline.h"
@@ -2175,8 +2176,10 @@ struct ControlPort::Impl {
     }
 
     //   交互上下文：窗口里那个会话的一次**便宜借用视图**（会话、选择、时间轴游标）。
-    //   没有会话时它就是一个**答复**（scene 为空 ⇒ 算子自己的 poll 点名缺什么），不是没填的字段。
-    mmdm::InteractionContext borrow_context()
+    //   没有会话时它就是一个**答复**（两格场景都空 ⇒ 算子自己的 poll 点名缺什么），不是没填的字段。
+    //   借**哪一份**场景问的是算子自己的声明（写的人拿可变引用、读的人只有只读视图）：这一处不再
+    //   自己抄一份"哪些算子只读"的名单，也不再对读的请求记那笔"数据可能变了"。
+    mmdm::InteractionContext borrow_context(const std::string& operator_name)
     {
         mmdm::InteractionContext context;
         selected = mmdm::BoneSelection();
@@ -2189,11 +2192,10 @@ struct ControlPort::Impl {
         context.selection = &selected;
         TimelineSession* timeline = session.timeline_session();
         if (timeline == nullptr) return context;
-        context.scene = &timeline->scene_for_write_back();
+        mmdm::gui::borrow_session_for_operator(operator_name, timeline, &context);
         context.active_model = 0;
         context.frame = static_cast<mmdm::FrameIndex>(session.state().frame);
         context.journal = &timeline->undo_stack();
-        context.ik_graph = timeline->ik_graph_for_write_back();
         //   摘要算子要的那几份字节也借给这次调用：它借的是同一个会话（三份值都由会话手里那份
         //   代码喂出来）。这里不做形状判定 —— 那件事在算子的声明与实现里。
         digests = AppSessionDigests(&session);
@@ -2249,7 +2251,7 @@ struct ControlPort::Impl {
         mmdm::InteractionContext borrowed;
         mmdm::InteractionContext* context = nullptr;
         if (outcome.context == "invoke") {
-            borrowed = borrow_context();
+            borrowed = borrow_context(name->text);
             context = &borrowed;
         }
         mmdm::OperatorResult result;

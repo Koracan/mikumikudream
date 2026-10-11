@@ -13,6 +13,7 @@
 // 预览模式那一格的缺省规则要问的两个读数：有没有真窗口（has_a_real_window）、这个平台画不画得出来
 // （rhi_can_arrive）。两个都是**已经存在**的那一格，这里不另立一个判据。
 #include "gui/preview_modes.h"
+#include "gui/session_borrow.h"   // 借哪一份场景由算子自己的声明决定（读的人只拿只读视图）
 #include "gui/session_executor.h"
 #include "gui/viewport_rhi.h"
 #include "io/json_writer.h"
@@ -2526,12 +2527,12 @@ AppOutcome AppSession::digest_command(const std::string &scope, const std::strin
     if (!start_frame.empty() && start_frame != "None") params["start_frame"] = start_frame;
     if (!preview.empty() && preview != "None") params["preview"] = preview;
 
-    //   这一次借给算子的交互上下文：会话的场景（算子的 poll 问的就是它）与摘要的宿主视图。
-    //   借用只活到这次调用结束（sources 是这条命令本地的）。走 scene_for_write_back() 那一扇门
-    //   是既有纪律（拿到可变引用本身就是"这份数据可能变"，代价是多算一遍摘要，漏记的代价是拿旧值
-    //   冒充这一份）；而这条命令真正算的那一份是**当场**算的，不受那一笔记账影响。
+    //   这一次借给算子的交互上下文：会话的场景与摘要的宿主视图。借用只活到这次调用结束（sources
+    //   是这条命令本地的）。**借哪一份场景问的是算子自己的声明**：摘要算子一个字节都不写，于是它
+    //   拿到的只有只读视图 —— 点名要一份摘要是一条只读请求，它不涨编辑版本号，身份那一格也就不
+    //   因为"中途有人求过摘要"而不同。
     InteractionContext ctx;
-    ctx.scene = &session_->scene_for_write_back();
+    borrow_session_for_operator(kContentDigestOperatorName, session_.get(), &ctx);
     ctx.active_model = 0;
     ctx.frame = static_cast<FrameIndex>(session_->display_frame());
     ctx.digest_sources = &sources;
