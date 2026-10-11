@@ -4,7 +4,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** landed
 
 - [ ] 相位账 `edit_digest` 那一格：一条只读命令的括号里 `calls == 0`，一条真改值的编辑命令的括号里也 `calls == 0`（贴原始读数行）。
 - [ ] 装载那一路也归零（每次装载约 107 ms 不再付）；装载日志那一格与既有判据的基准值改成**判据自己求**。
@@ -12,3 +12,11 @@
 - [ ] 帧缓存条目改**身份**（帧号 + 起始帧 + 预览态 + 会话序号 + 编辑版本号）；缓存命中/失效的既有判据仍绿。
 - [ ] `test_104` 那条"这份摘要算了几遍"倒转成"**默认路径 0 遍**"，并带上它自己的反证（喂一份"顺手算了一遍"的读数必须红）。
 - [ ] 回报贴：三条括号的相位读数、篡改探测的原始输出、`test_104` 倒转前后的两次输出。
+
+## Comments
+
+- 落地：分支 `feat/dod-02-edits-and-loads-stop-digesting`（`f1e58a0` 产品 + `6bfad3c` 判据），已 fast-forward 进 main。
+- `wrote_edit` / `changed` 的 no-op 语义**逐位不变**：改由算子自报（`OperatorResult::changed_edit_data`，`motion_edit.cpp` 的 `out.changed` / 接管那半比图文本）回答；三条注入各自显式定下 `bypassed=true / ok=false` 并点名 expected/actual。
+- 摘要只在点名那一族请求（dump / 探针）里前后各求一次，且**经算子**（`named_edit_data_digest`）；`session evidence` 不再带摘要格。
+- 复核（tech lead）：三作用域值与未改动那份 build **逐位相同**；`test_104` / `test_105` / `test_15` / `test_33` / `test_17` 共 89/89 绿；相位账一次真跑：只读 0 / 真编辑 0 / 装载 0 / `digest` 请求 1。快档 2363、自检档 250 全绿。
+- `test_17_undo.py` 那条 `PENDULUM_EDIT_DIGEST_AFTER_TICKET_17` 常数**没有重钉**（值未变）。

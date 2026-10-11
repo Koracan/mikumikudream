@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** landed
 
 - [ ] 算子有声明：名字、作用域取值、上下文参数（帧号、起始帧、预览态一类）、退出口与判词；帮助文本用英文；**作用域取值是声明里的一份**，不许在实现里各写一遍。
 - [ ] 三个作用域各自的**值与今天逐位相同**（正控：以今天那几处产出的值当参照逐位比对；判据里不许出现"新算一遍自己比自己"）。
@@ -16,3 +16,10 @@
 
 - 值的定义（喂什么字节、什么顺序）是**契约**，本票一个字都不改；要改它属于"记录值重钉"那一类，另立一票。
 - 这条算子是后面几票**唯一的缝**：其余一切判据都通过它拿摘要。
+
+## Comments
+
+- 落地：分支 `feat/dod-01-digest-operator`（`dfb815f` + `71d88dd`），已 fast-forward 进 main。新判据 `tests/test_121_the_digest_operator.py`（10 条）。
+- 复核（tech lead，独立于实现者的自测）：另开一棵 **未改动** 的工作树（detached `4904178`）建了一份对照二进制，同一份会话上取三个作用域 —— `edit_data` `922f2b9c…e418` / `viewport_batch` `30f4e0d2…4d54` / 第 5 帧 `84586212…5c43`：改动前那两处出口、改动后那两处出口、以及新 `digest` 命令，**四者逐位相同**。
+- `test_104` 的期望值本票一个字未动（4/4 绿）；相位账：只读括号 `edit_digest calls=0`、`digest` 括号非零。
+- 层向：接口 `struct DigestSources` 住 `src/operators/interaction_context.h`，实现住 `src/gui/digest_sources.cpp`；会话命令经 `call_operator` 走算子，自己不算摘要。

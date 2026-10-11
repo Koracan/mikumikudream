@@ -4,7 +4,7 @@
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 包装只剩一份接口；"sha256 只有一个实现"那条对账判据仍绿。
 - [ ] 相位账每一格的措辞与代码实际做的事一致（`viewport_assembly` 那一格不再说"含指纹"）。

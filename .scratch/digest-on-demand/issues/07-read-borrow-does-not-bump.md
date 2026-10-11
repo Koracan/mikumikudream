@@ -9,7 +9,7 @@
 
 **Blocked by:** 02, 03
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 求摘要（**算子入口**与 **`digest` 会话命令**两条路各一次）前后：`edit_version` 一格**不动**（贴原始读数：timeline dump 每一条请求的 `edit_identity`、面板那一行、以及 `test_15` 那条"一次 scrub 里 `edit_version` 不变"的判据仍绿）。
 - [ ] 反证：真的改了值的那一次编辑之后 `edit_version` 必须涨（把编辑那一下的记账摘掉 ⇒ 判据红并点名），即"读不动、写照旧动"两个方向都被守住。
