@@ -59,32 +59,28 @@ def environment_value(value):
 
 
 def environment_boundary_reason(label, changed):
-    return ("the environment did not go back to what it was before module %s ran: %s. A case that changed the environment must restore it in a finally / with block, "
+    return ("the environment did not go back to what it was before this case ran (module %s): %s. A case that changed the environment must restore it in a finally / with block, "
             "and keys that did not exist before have to be deleted again (otherwise nobody knows what environment the later modules ran in)."
             % (label, "; ".join("%s was %s before, %s after"
                                 % (key, environment_value(old), environment_value(new))
                                 for key, old, new in changed)))
 
 
-class ModuleBoundaryCase(unittest.TestCase):
-    # 借一条用例的身分承载判决：这样判词才会和真用例一样被点名打印出来。
-    def __init__(self, label):
-        super().__init__("runTest")
-        self.label = label
-
-    def runTest(self):
-        pass
-
-    def id(self):
-        return "%s.environment_boundary" % self.label
-
-    def __str__(self):
-        return "%s (module boundary)" % self.label
-
-
 class EnvironmentBoundarySuite(unittest.TestSuite):
-    def __init__(self, tests, label):
-        super().__init__(list(tests))
+    """一层**逐用例**的环境边界：契约是「改了环境的**那条用例**自己把它放回去」。
+
+    判决落在**真凶那条用例**身上 —— 它的 [CASE] 行记失败。以前这里借一条虚构用例的身份
+    (`<模块>.environment_boundary`) 承载这一条判决：那个名字不在收集名单里，于是按名字查判决的
+    那一层（一条用例一行的 [CASE] 行、[RUN] 的五个计数）把它当作「没有判决的用例 = 通过」，
+    一条真的失败从账上消失、只留在转录里。边界按用例算之后这件事在结构上不会发生：被判的就是
+    `result.failures` 里的那条真用例，它的名字就是收集名单里的名字。
+
+    标签给的是模块名（判词要点得到是哪个模块改的），用例名在 [FAIL] 行上。
+    """
+
+    def __init__(self, case, label):
+        super().__init__([case])
+        self.case = case
         self.label = label
 
     def run(self, result, debug=False):
@@ -95,7 +91,7 @@ class EnvironmentBoundarySuite(unittest.TestSuite):
             try:
                 raise AssertionError(environment_boundary_reason(self.label, changed))
             except AssertionError:
-                result.addFailure(ModuleBoundaryCase(self.label), sys.exc_info())
+                result.addFailure(self.case, sys.exc_info())
 
 
 class TimedTextResult(unittest.TextTestResult):
@@ -150,12 +146,12 @@ def module_label(suite):
 
 
 def guarded_suite(suite):
+    """每条用例自己一层环境边界（判决于是落在它身上），类与方法的分组不参与这件事。"""
     guarded = []
     for group in suite:
-        if isinstance(group, unittest.TestSuite):
-            guarded.append(EnvironmentBoundarySuite(group, module_label(group)))
-        else:
-            guarded.append(EnvironmentBoundarySuite([group], module_label([group])))
+        cases = iter_cases(group) if isinstance(group, unittest.TestSuite) else [group]
+        for case in cases:
+            guarded.append(EnvironmentBoundarySuite(case, module_label([case])))
     return unittest.TestSuite(guarded)
 
 
@@ -855,6 +851,67 @@ def case_name(case):
         except Exception:      # noqa: BLE001 —— 判据自己的 id() 不该把整跑带崩
             pass
     return str(case)
+
+
+def is_subtest(case):
+    """unittest 的**子测试**对象（`with self.subTest(...)` 里的那一条）。
+
+    按类名与模块名认它：`unittest.case._SubTest` 从来不是公开 API，但 import 一个私有名字比认这个
+    形状更不稳；它的形状（一个 test_case + 一段描述）十多年没变过。
+
+    认不出来**也不会静默**：判决会落在一个不是用例的名字上，那一块的结论于是作废并点名
+    （run_all_report.unattributed_verdicts），而不是记在「查不到的用例 = 通过」上。
+    """
+    cls = type(case)
+    return cls.__name__ == "_SubTest" and getattr(cls, "__module__", "") == "unittest.case"
+
+
+def subtest_of(case):
+    """-> (这条判决属于**哪条用例**, 它是哪一个子测试)，不是子测试时给 None。
+
+    `result.failures` / `errors` / `skipped` 里装的可能是子测试对象，而它的 id() 是「外层用例名 +
+    子测试描述」（例如 `...test_a (i=2)`）：那个名字**不在收集名单里**。按名字查判决的那一层
+    （[CASE] 行与 [RUN] 的五个计数）于是把它记成「没有判决的用例 = 通过」，一条真的失败从账上
+    消失、只留在转录的 [FAIL] 行里。判决归外层用例，子测试的描述留在同一行的理由里。
+    """
+    if not is_subtest(case):
+        return None
+    owner = case_name(case.test_case)
+    ident = case_name(case)
+    return owner, (ident[len(owner):].strip() if ident.startswith(owner) else ident)
+
+
+def class_id(case):
+    """unittest 认一个类的那个名字（与 `unittest.util.strclass` 同一个形状：模块名 + 限定名）。
+
+    类级判决的 holder 里装的就是它（`setUpClass (mod.Class)`），所以那一层的判决要按名字对回
+    它管的那几条用例。
+    """
+    cls = type(case)
+    return "%s.%s" % (getattr(cls, "__module__", ""),
+                      getattr(cls, "__qualname__", getattr(cls, "__name__", "?")))
+
+
+def holder_cases(case, cases):
+    """一条**类 / 模块级**判决管着哪些用例 -> 那几条用例名；不是这种判决、或者一条都对不上时给 None。
+
+    unittest 把 `setUpClass` / `setUpModule` 的结论也当一条判决交回来（`setUpClass (mod.Class)`
+    这种 holder）：它既不是用例也不是子测试，管的是那一层的**所有**用例（那一层整个没跑）。一条用例
+    的判决要落在它自己那一行上，所以这里把它摊成那一层每条用例各一条 —— 否则那些用例在 [CASE] 行上
+    看起来像「通过了」，而「缺件」这件事于是变成绿。
+
+    cases 是这一块**交回来的**那些用例（名字 + 类名，见 run_all_worker）。一条都对不上时给 None：
+    落不到任何用例上的判决要走「这一块的结论作废」那条路，账不许把它悄悄丢掉。
+    """
+    if isinstance(case, unittest.TestCase):
+        return None
+    method, _, tail = case_name(case).partition(" (")
+    parent = tail[:-1] if tail.endswith(")") else tail
+    if method == "setUpModule":
+        owners = [name for name, _class_of in cases]
+    else:
+        owners = [name for name, class_of in cases if class_of == parent]
+    return owners or None
 
 
 def case_count(n):

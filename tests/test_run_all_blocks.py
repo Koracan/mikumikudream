@@ -475,6 +475,13 @@ class OneBlockDiesTest(unittest.TestCase):
         self.assertIn("passed 3", harness.result_line(proc),
                       "alpha's two cases plus the other module's one: %s" % harness.result_line(proc))
         self.assertIn("unknown 1", harness.result_line(proc), harness.result_line(proc))
+        #   而**没人判过的那一条**不许在 [CASE] 行上说「通过」：行的账与 [RUN] 的计数是同一份账。
+        rows = {row["case"]: row for row in harness.case_rows(body)}
+        self.assertEqual(rows["test_aaa_blocks.ProbeTest.test_case_2"]["status"], "unknown",
+                         "a case inside the dead block was never judged: %s" % rows)
+        self.assertIn("died with rc=3", rows["test_aaa_blocks.ProbeTest.test_case_2"]["reason"], rows)
+        self.assertEqual([row["status"] for row in rows.values()].count("pass"), 3, rows)
+        self.assertEqual(harness.account(body)["problems"], [])
 
     def test_a_timeout_destroys_only_its_own_block(self):
         module = self.CRASH_IN_BETA.replace(
@@ -584,6 +591,10 @@ class BudgetIsSummedAcrossBlocksTest(unittest.TestCase):
                          "the count is the **sum over the blocks**: %s" % body)
         self.assertEqual(int(named.group("budget")), 1)
         self.assertIn("unknown 2", harness.result_line(proc), harness.result_line(proc))
+        #   模块的结论作废 ⇒ 它那两条用例的行也记未判定（不许说「通过」），账与计数同源。
+        self.assertEqual(sorted(row["status"] for row in harness.case_rows(body)
+                                if row["module"] == "test_zzz_window"),
+                         ["unknown", "unknown"], harness.result_body(proc))
         rows = [row for row in module_rows(body) if row["module"] == "test_zzz_window"]
         self.assertEqual(rows[0]["cold"], "2", "the module row shows the cross-block sum: %s" % rows)
         self.assertIn("test_zzz_window", proc.stdout, "the naming has to land on stdout")

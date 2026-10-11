@@ -10,6 +10,10 @@
   * 把某条用例的耗时字段抽掉 ⇒ 读那个字段的判定必须**红**并点名是哪个模块哪条用例；
   * 某个模块的窗口冷启次数被抬过预算 ⇒ 整跑红、那个模块的结论作废、结果文件点名它
     （那一族在 test_run_all_cold_start_budget.py 里）。
+
+**[CASE] 行的账与 [RUN] 的五个计数是同一份账**（TheCaseAccountIsTheRunCountsTest）：按 [CASE] 行
+grep 判决不会漏、也不会多。子测试的判决属于**外层用例**（它自己那一行），块/模块的结论作废时块内
+用例逐条记 not-run / unknown，异配置产物那一块的行记 not-run —— 一条用例的判决**只**由这两件事决定。
 """
 import json
 import os
@@ -272,6 +276,256 @@ class OneLinePerCaseWithAnElapsedTest(unittest.TestCase):
         #   整行被摘掉也是同一种坏法（一条用例不再有一行）：行数对不上，同样红。
         self.assertTrue(case_row_problems([row for row in rows if row is not victim], 5),
                         "one [CASE] line short must go red too")
+
+
+#: 一个用例里带子测试的假模块：子测试的失败 / 出错 / 跳过都是**外层用例**的判决，各一条 [CASE] 行。
+SUBTEST_VERDICTS = '''import unittest
+
+
+class SubTestProbeTest(unittest.TestCase):
+    def test_case_fails_inside_a_subtest(self):
+        with self.subTest(i=2):
+            self.assertEqual(2, 1)
+
+    def test_case_errors_inside_a_subtest(self):
+        with self.subTest(i=3):
+            raise RuntimeError("the subtest blew up")
+
+    def test_case_skips_inside_a_subtest(self):
+        with self.subTest(i=4):
+            raise unittest.SkipTest("not here")
+
+    def test_case_is_plainly_green(self):
+        self.assertTrue(True)
+'''
+
+#: 一条用例里**两个**子测试失败（i=1 那条是真的过的）：它仍然只是**一条**失败的用例
+#: （一行、一个计数），而两条失败各自那句理由照旧在转录里（证据不许因为并账就少一条）。
+SUBTEST_FAILS_THREE_TIMES = '''import unittest
+
+
+class ManySubTestsTest(unittest.TestCase):
+    def test_case_0(self):
+        for i in (1, 2, 3):
+            with self.subTest(i=i):
+                self.assertEqual(i, 1)
+
+    def test_case_1(self):
+        self.assertTrue(True)
+'''
+
+#: 一层的**前提**不在：unittest 把 setUpClass / setUpModule 的结论也当一条判决交回来，
+#: 名字是 `setUpClass (mod.Class)` 这种 holder —— 它管的是那一层的**所有**用例（那一层整个没跑）。
+CLASS_LEVEL_SKIP = '''import unittest
+
+
+class SkippedTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        raise unittest.SkipTest("build/portable-build is missing; paths searched: nowhere;"
+                                " fetch back with: mise run portable-build")
+
+    def test_case_0(self):
+        self.assertTrue(True)
+
+    def test_case_1(self):
+        self.assertTrue(True)
+
+
+class RunsTest(unittest.TestCase):
+    def test_case_2(self):
+        self.assertTrue(True)
+'''
+
+#: 模块级的前提（setUpModule）：unittest 的 holder 管的是这个模块的**所有**用例。
+MODULE_LEVEL_SKIP = '''import unittest
+
+
+def setUpModule():
+    raise unittest.SkipTest("the module's premise is missing; paths searched: nowhere")
+
+
+class ATest(unittest.TestCase):
+    def test_case_0(self):
+        self.assertTrue(True)
+
+
+class BTest(unittest.TestCase):
+    def test_case_1(self):
+        self.assertTrue(True)
+'''
+
+CLASS_LEVEL_ERROR = '''import unittest
+
+
+class ExplodingTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        raise RuntimeError("the fixture blew up before any case ran")
+
+    def test_case_0(self):
+        self.assertTrue(True)
+
+    def test_case_1(self):
+        self.assertTrue(True)
+'''
+
+#: 块里的用例在运行时把 worker 干掉：这一块的用例**一条都没被判**。
+#: 它们自己的那一行不许说「通过」（那是漏读的另一种形态），理由也要在行上。
+CRASHING_CASE = '''import os
+import unittest
+
+
+class CrashProbeTest(unittest.TestCase):
+    def test_case_0(self):
+        self.assertTrue(True)
+
+    def test_case_1(self):
+        os._exit(3)
+'''
+
+
+class TheCaseAccountIsTheRunCountsTest(unittest.TestCase):
+    """**按 [CASE] 行 grep 判决不会漏**：[CASE] 的账与 [RUN] 的五个计数是同一份账。
+
+    这一族钉的是那条 bug：一个用例里的子测试失败时，worker 记下的名字是子测试的名字
+    （外层用例名 + 「 (i=2)」），而那个名字不在收集名单里 —— 按名字查判决的那一层于是把它当成
+    「没有判决的用例 = 通过」，[RUN] 说 fail=1 而 2365 条 [CASE] 行里 0 条 status=fail。
+    同样的形态还有：一条用例里多个子测试失败（计数按子测试数、行只有一条）、一层的 setUpClass /
+    setUpModule 的结论（holder 的名字不是用例名，它管的是那一层的**所有**用例）、块/模块的结论作废
+    （unknown 涨、行却说通过）、worker 崩了（行却说通过）、以及一条**落不到任何用例上**的判决。
+    """
+
+    def assert_account_closes(self, proc):
+        """[RUN] 数出来的每一个判决都要有它自己的一行，一行也不许多、取值也不能是别的词。"""
+        account = harness.account(harness.result_body(proc))
+        self.assertEqual(account["problems"], [],
+                         "the [CASE] rows and the [RUN] counts are not one account: %s"
+                         % account["problems"])
+        return account
+
+    def rows_of(self, proc):
+        return {row["case"]: row for row in harness.case_rows(harness.result_body(proc))}
+
+    def test_a_normal_run_has_exactly_one_line_per_verdict(self):
+        repo = harness.make_repo("account-plain", {
+            "test_aaa_green.py": harness.trivial_module(cases=2),
+            "test_bbb_skip.py": SKIPPING,
+            "test_ccc_fail.py": FAILING,
+        })
+        proc = harness.run(repo, "-j", "1")
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        account = self.assert_account_closes(proc)
+        self.assertEqual(account["counts"]["cases"], "6", account["counts"])
+        self.assertEqual(sorted(account["rows"][0]), ["case", "elapsed", "module", "reason", "status"])
+
+    def test_a_subtest_failure_lands_on_its_own_cases_line(self):
+        repo = harness.make_repo("account-subtests", {"test_aaa_subtests.py": SUBTEST_VERDICTS})
+        proc = harness.run(repo, "-j", "1")
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        rows = self.rows_of(proc)
+        failing = "test_aaa_subtests.SubTestProbeTest.test_case_fails_inside_a_subtest"
+        self.assertEqual(rows[failing]["status"], "fail",
+                         "a verdict born inside a subTest belongs to the case that ran it: %s" % rows)
+        self.assertIn("(i=2)", rows[failing]["reason"],
+                      "the line has to say **which** subTest: %s" % rows[failing])
+        self.assertIn("2 != 1", rows[failing]["reason"], rows[failing])
+        #   出错与跳过同样落在外层用例上（同一条缝上的另外两半）。
+        self.assertEqual(rows["test_aaa_subtests.SubTestProbeTest.test_case_errors_inside_a_subtest"]["status"],
+                         "error", rows)
+        self.assertEqual(rows["test_aaa_subtests.SubTestProbeTest.test_case_skips_inside_a_subtest"]["status"],
+                         "skip", rows)
+        self.assertEqual(rows["test_aaa_subtests.SubTestProbeTest.test_case_is_plainly_green"]["status"],
+                         "pass", rows)
+        #   子测试的那句理由照旧逐条在转录里点名（账并回了外层用例，证据一条不少）。
+        body = harness.result_body(proc)
+        for needle in ("[FAIL] test_aaa_subtests.SubTestProbeTest.test_case_fails_inside_a_subtest (i=2):",
+                       "[ERROR] test_aaa_subtests.SubTestProbeTest.test_case_errors_inside_a_subtest (i=3):",
+                       "[SKIP-CENSUS]   test_aaa_subtests.SubTestProbeTest.test_case_skips_inside_a_subtest (i=4) ::"):
+            self.assertIn(needle, body, "the subTest itself still has to be named in full: %s" % body)
+        self.assert_account_closes(proc)
+
+    def test_two_failing_subtests_are_one_failing_case(self):
+        repo = harness.make_repo("account-many-subtests",
+                                 {"test_aaa_subtests.py": SUBTEST_FAILS_THREE_TIMES})
+        proc = harness.run(repo, "-j", "1")
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        account = self.assert_account_closes(proc)
+        self.assertEqual(account["counts"]["fail"], "1",
+                         "one case is one verdict, however many of its subTests failed: %s"
+                         % account["counts"])
+        self.assertEqual(account["counts"]["pass"], "1", account["counts"])
+        body = harness.result_body(proc)
+        self.assertEqual(body.count("[FAIL] test_aaa_subtests.ManySubTestsTest.test_case_0 (i="), 2,
+                         "every failing subTest still gets its own naming line: %s" % body)
+
+    def test_a_case_nobody_judged_does_not_pose_as_a_pass(self):
+        repo = harness.make_repo("account-crash", {"test_aaa_crash.py": CRASHING_CASE})
+        proc = harness.run(repo, "-j", "1")
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        rows = self.rows_of(proc)
+        self.assertEqual([row["status"] for row in rows.values()], ["unknown", "unknown"], rows)
+        self.assertIn("worker 1 died with rc=3", rows["test_aaa_crash.CrashProbeTest.test_case_0"]["reason"],
+                      "the line has to say why it was not judged: %s" % rows)
+        self.assert_account_closes(proc)
+
+    def test_a_class_level_skip_lands_on_every_case_of_that_class(self):
+        repo = harness.make_repo("account-class-skip", {"test_aaa_holder.py": CLASS_LEVEL_SKIP})
+        proc = harness.run(repo, "-j", "1")
+        self.assertEqual(proc.returncode, 0,
+                         "a missing premise is a skip, not a failure: %s" % (proc.stdout + proc.stderr))
+        rows = self.rows_of(proc)
+        self.assertEqual([rows[name]["status"] for name in sorted(rows)],
+                         ["pass", "skip", "skip"],
+                         "the skipped class's cases have to say so one by one: %s" % rows)
+        for name in ("test_aaa_holder.SkippedTest.test_case_0",
+                     "test_aaa_holder.SkippedTest.test_case_1"):
+            self.assertIn("paths searched", rows[name]["reason"],
+                          "the skip reason (with the paths searched) has to land on the line: %s" % rows[name])
+        self.assertIn("[SKIP-CENSUS] skipped 2", harness.result_body(proc),
+                      "the census has to list the two skipped cases")
+        self.assert_account_closes(proc)
+
+    def test_a_module_level_skip_lands_on_every_case_of_that_module(self):
+        repo = harness.make_repo("account-module-skip", {"test_aaa_module.py": MODULE_LEVEL_SKIP})
+        proc = harness.run(repo, "-j", "1")
+        self.assertEqual(proc.returncode, 0,
+                         "a missing premise is a skip, not a failure: %s" % (proc.stdout + proc.stderr))
+        rows = self.rows_of(proc)
+        self.assertEqual(sorted(rows), ["test_aaa_module.ATest.test_case_0",
+                                        "test_aaa_module.BTest.test_case_1"], rows)
+        self.assertEqual({row["status"] for row in rows.values()}, {"skip"}, rows)
+        self.assert_account_closes(proc)
+
+    def test_a_class_level_error_lands_on_every_case_of_that_class(self):
+        repo = harness.make_repo("account-class-error", {"test_aaa_holder.py": CLASS_LEVEL_ERROR})
+        proc = harness.run(repo, "-j", "1")
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        rows = self.rows_of(proc)
+        self.assertEqual([rows[name]["status"] for name in sorted(rows)], ["error", "error"], rows)
+        self.assertIn("the fixture blew up", rows["test_aaa_holder.ExplodingTest.test_case_0"]["reason"], rows)
+        self.assert_account_closes(proc)
+
+    def test_a_verdict_that_belongs_to_no_case_is_named_and_voids_that_block(self):
+        """一条用例一行的账只有在「每条记下的判决都属于某条用例」时才闭合。
+
+        这一条是那条 bug 的**通用形态**（子测试的名字、虚构用例的名字都曾落在这里）：判决既不许被
+        悄悄丢掉，也不许凭空多出一行。它让**那一块**的结论作废，并逐条点名 —— 名字与理由都在。
+        """
+        repo = harness.make_repo("account-unattributed", {"test_aaa_subtests.py": SUBTEST_VERDICTS},
+                                 edits=[('        return [verdict_record(subtest[0], subtest[1], reason)]',
+                                         '        return [verdict_record("test_aaa_subtests.SubTestProbeTest.test_nobody",'
+                                         ' subtest[1], reason)]')])
+        proc = harness.run(repo, "-j", "1")
+        blob = proc.stdout + proc.stderr
+        self.assertEqual(proc.returncode, 1, blob)
+        self.assertIn("test_aaa_subtests.SubTestProbeTest.test_nobody", blob,
+                      "the verdict that landed on no case has to be named: %s" % blob)
+        self.assertIn("2 != 1", blob, "its own reason has to be named too: %s" % blob)
+        rows = self.rows_of(proc)
+        self.assertEqual({row["status"] for row in rows.values()}, {"unknown"},
+                         "the block whose account cannot be closed is void, case by case: %s" % rows)
+        self.assert_account_closes(proc)
 
 
 class TimingsAreAllInTheFileTest(unittest.TestCase):

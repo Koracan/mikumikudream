@@ -14,7 +14,8 @@ import unittest
 
 from run_all_collect import (COLD_START_COMMAND_SAMPLE, DEFAULT_PATTERN, FOREIGN_ENV,
                              TimedTextResult, WINDOW_BINARY_NAME, case_name, guarded_suite,
-                             iter_cases, module_names, module_suite, tier_modules)
+                             class_id, holder_cases, iter_cases, module_names, module_suite,
+                             subtest_of, tier_modules)
 from run_all_plan import declaration_of, partition_fingerprint, partition_problems, plan_blocks
 from run_all_report import flat_reason, reason_first_line
 
@@ -107,6 +108,37 @@ def read_report(path):
         return None
 
 
+def verdict_record(case, subtest, reason):
+    """一条判决记录：`case` 是**判决落在哪条用例上**，`subtest` 是它落在哪一条子测试里（只影响打印）。"""
+    return {"case": case, "subtest": subtest, "reason": reason}
+
+
+def verdict_records(case, reason, cases):
+    """result 交回来的一条判决 -> 报告里的**若干条**判决记录。
+
+    判决落在**哪条用例**上只有三种来源，都收口在这里：
+      * 子测试（`with self.subTest(...)`）：外层用例 —— 它属于它，不是另一条用例；
+      * 类 / 模块级的结论（`setUpClass (mod.Class)` 那种 holder）：那一层**所有**用例各一条；
+      * 普通用例：它自己。
+
+    这是「一条用例一行 + [RUN] 五个计数」那份账的**唯一入口**。名字在这里并回收集名单里的名字，
+    否则按名字查判决的那一层会把这条判决记在「查不到的用例 = 通过」上，一条真的失败就此从账上消失。
+    """
+    owners = holder_cases(case, cases)
+    if owners is not None:
+        return [verdict_record(owner, "", reason) for owner in owners]
+    subtest = subtest_of(case)
+    if subtest is not None:
+        return [verdict_record(subtest[0], subtest[1], reason)]
+    return [verdict_record(case_name(case), "", reason)]
+
+
+def verdict_list(items, reason_of, cases):
+    """result 的那张表（failures / errors / skipped）-> 报告里那张表。"""
+    return [record for item, payload in items
+            for record in verdict_records(item, reason_of(payload), cases)]
+
+
 def parse_shard(text):
     parts = (text or "").split("/")
     if len(parts) != 2:
@@ -192,12 +224,16 @@ def worker_main(args):
 
     suite = module_suite(name)
     # 用例名要在**跑之前**取：unittest 跑完会把 suite 清成 [None, None, ...]，之后再遍历拿不到名字。
-    collected = [case_name(case) for case in iter_cases(suite)]
+    # 类名一起取：类 / 模块级的判决（setUpClass / setUpModule）要按它找回自己管的那几条用例。
+    everything = list(iter_cases(suite))
+    collected = [case_name(case) for case in everything]
     if item["declared"]:
         wanted = set(item["cases"])
         ran = [case for case in collected if case in wanted]
     else:
         ran = collected
+    classes_of = {case_name(case): class_id(case) for case in everything}
+    block_cases = [(case, classes_of.get(case, "")) for case in ran]
     payload = {"module": name, "block": block_name, "pid": os.getpid(), "status": "running",
                "cases": list(ran), "foreign": foreign}
     if drift:
@@ -223,12 +259,9 @@ def worker_main(args):
         "status": "done",
         "run": result.testsRun,
         "ok": result.wasSuccessful(),
-        "failures": [{"case": case_name(case), "reason": reason_first_line(text)}
-                     for case, text in result.failures],
-        "errors": [{"case": case_name(case), "reason": reason_first_line(text)}
-                   for case, text in result.errors],
-        "skipped": [{"case": case_name(case), "reason": flat_reason(reason)}
-                    for case, reason in result.skipped],
+        "failures": verdict_list(result.failures, reason_first_line, block_cases),
+        "errors": verdict_list(result.errors, reason_first_line, block_cases),
+        "skipped": verdict_list(result.skipped, flat_reason, block_cases),
         "case_times": [[case, result.elapsed_of(case)] for case in ran],
         "window_cold_starts": cold.count,
         "window_commands": list(cold.commands),

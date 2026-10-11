@@ -33,6 +33,15 @@ def flat_reason(text):
     return " ".join(str(text or "").split())
 
 
+def verdict_label(item):
+    """一条判决的**签名**：用例名 + 子测试描述。
+
+    子测试是「它落在哪一条子测试里」，不是「另一条用例」—— 判决属于外层用例（item["case"]），
+    描述只跟着这一行走，于是 [FAIL] / [ERROR] / [SKIP-CENSUS] 三处照旧看得到是哪一个子测试。
+    """
+    return ("%s %s" % (item["case"], item.get("subtest") or "")).strip()
+
+
 def utc_stamp():
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
@@ -78,6 +87,29 @@ def block_membership_diff(ran, planned):
     return extra, missing
 
 
+def unattributed_verdicts(entry):
+    """这一块记下的判决里，**落不到它自己任何一条用例上**的那些。
+
+    账是「一条用例一行」：每条记下的判决都要有它自己的那一行。落不到用例上的名字只有一个
+    归宿 —— 这一块的结论作废（见 classify），因为既不能丢（丢了就是「[RUN] 数出来的失败在
+    [CASE] 行里找不到」），也不能凭空多出一行（没有这样一条用例）。
+    """
+    names = set(entry["cases"])
+    found = []
+    for status, items in (("fail", entry["failures"]), ("error", entry["errors"]), ("skip", entry["skipped"])):
+        for item in items:
+            if item["case"] not in names:
+                found.append({"status": status, "case": item["case"],
+                              "subtest": item.get("subtest") or "", "reason": item["reason"]})
+    return found
+
+
+def unattributed_note(item):
+    """一条落不到任何用例上的判决怎么念：名字（含子测试）+ 判决 + 它自己的理由。"""
+    detail = (" " + item["subtest"]) if item["subtest"] else ""
+    return "%s%s (%s): %s" % (item["case"], detail, item["status"], item["reason"])
+
+
 def classify(results, plans):
     """每个**块**的结论，再聚成每个模块的结论（一个模块 = 它声明的块）。
 
@@ -108,6 +140,8 @@ def classify(results, plans):
         #   （未声明的模块 = 一块，没有「计划给它的那一份」，那就不比）。
         extra, missing = (((), ()) if result["planned_cases"] is None
                           else block_membership_diff(entry["cases"], result["planned_cases"]))
+        #   记下的判决里，**落不到这一块任何一条用例上**的那些（见 unattributed_note）。
+        orphans = unattributed_verdicts(entry)
         if entry["drift"]:
             entry["status"] = "drift"
         elif (entry["given"] not in (None, result["module"])
@@ -122,6 +156,13 @@ def classify(results, plans):
             #   两条都逐条点名：否则「跑错了块」这件事在文件里读不出来。
             entry["wrong_cases"] = (list(extra), list(missing))
             entry["status"] = "mismatch"
+        elif orphans:
+            #   一条用例一行的账只有在「每一条记下的判决都属于某条用例」时才闭合。落不到用例上的
+            #   判决既不能被悄悄丢掉（那正是「[RUN] 说 fail=1、而 [CASE] 行里 0 条 status=fail」
+            #   这类 bug），也不该凭空多出一行（没有这样一条用例）。所以这一块的结论作废，逐条
+            #   点名（块内用例记未判定，判决自己那一句也照旧念出来）。
+            entry["unattributed"] = orphans
+            entry["status"] = "unattributed"
         elif report.get("status") != "done" or result["rc"] != 0:
             entry["status"] = "unknown"
         elif entry["hits"]:
@@ -180,12 +221,31 @@ def worker_death_line(entry):
     return how
 
 
+def block_note(block):
+    """一块的结论为什么作废 —— 转录里逐条点名、stdout 的点名、[CASE] 行上的 reason 三处都用这一句。
+
+    同一个事实有三份说法迟早会漂，而「同一件事有两种说法」正是这一族 bug 的土壤：按 [CASE] 行
+    读到的判决与 [RUN] 数出来的判决必须是同一份账。
+    """
+    if block["status"] == "mismatch":
+        return ("worker %d did not run the block it was supposed to (the parent asked for %s / %s,"
+                " the child handed back %s / %s%s)"
+                % (block["slot"], block["module"], block["block"], block["given"], block["given_block"],
+                   wrong_cases_note(block)))
+    if block["status"] == "unattributed":
+        return ("worker %d handed back %d verdict(s) that belong to no case this block ran (%s)"
+                " => which case they belong to is unknown, so this block's verdict is void"
+                % (block["slot"], len(block["unattributed"]),
+                   "; ".join(unattributed_note(item) for item in block["unattributed"])))
+    return "worker %d %s" % (block["slot"], worker_death_line(block))
+
+
 def skip_census(skipped):
     lines = ["[SKIP-CENSUS] skipped %d (a skip is not a failure; rc is decided only by failures / errors / unknowns)" % len(skipped)]
     if not skipped:
         lines.append("[SKIP-CENSUS]   0: every case in this module really ran")
     for item in skipped:
-        lines.append("[SKIP-CENSUS]   %s :: %s" % (item["case"], item["reason"]))
+        lines.append("[SKIP-CENSUS]   %s :: %s" % (verdict_label(item), item["reason"]))
     return lines
 
 
@@ -203,7 +263,12 @@ class ResultRecorder(object):
         [MODULE] … 逐模块：条数、耗时、窗口冷启次数与预算
         [BLOCK]  … **逐块一行**：模块 / 块名 / pid / rc / 耗时 / 用例数
         [PERF]   … **超目标时长的块一行**（提示，不是判据：它不参与任何判决，JSONL 走 kind:"perf"）
-        [CASE]   … **一条用例一行**：稳定前缀 + 模块 + 用例名 + 判决 + 耗时
+        [CASE]   … **一条用例一行**：稳定前缀 + 模块 + 用例名 + 判决 + 耗时（+ 判决的第一条理由）
+
+    判决那一格与 [RUN] 的五个计数**同源**（module_account）：每一个被数出来的判决都有它自己的一行，
+    一行也不多 —— 子测试（`with self.subTest(...)`）归它外层那条用例（理由以子测试的描述开头），
+    块 / 模块的结论作废则块内用例逐条记未判定，跑的是异配置产物那一块记 not-run。按 `status=`
+    grep 判决于是不会漏也不会多。
 
     一条用例为什么值得独占一行：今天那一行是 unittest 的 verbose 行（用例名重复三遍、没有耗时，
     而且与用例自己打印的东西混在一起），所以「这次哪 10 条最慢」只能靠写正则啃散文。
@@ -385,22 +450,17 @@ def block_lines(entry):
                      " => %d cases unknown in this block" % (note, max(1, len(entry["cases"]))))
         for case in entry["cases"] or ["%s (the case list was not handed back)" % entry["block"]]:
             lines.append("[DRIFT]   %s: %s" % (case, note))
-    elif entry["status"] in ("unknown", "mismatch"):
-        note = ("worker %d did not run the block it was supposed to (the parent asked for %s / %s,"
-                " the child handed back %s / %s%s)"
-                % (entry["slot"], entry["module"], entry["block"], entry["given"], entry["given_block"],
-                   wrong_cases_note(entry))
-                if entry["status"] == "mismatch"
-                else "worker %d %s" % (entry["slot"], worker_death_line(entry)))
+    elif entry["status"] in ("unknown", "mismatch", "unattributed"):
+        note = block_note(entry)
         lines.append("[UNKNOWN] %s, %d cases unknown in this block"
                      % (note, max(1, len(entry["cases"]))))
         for case in entry["cases"] or ["%s (the case list was not handed back)" % entry["block"]]:
             lines.append("[UNKNOWN]   %s: %s" % (case, note))
     lines.extend(skip_census(entry["skipped"]))
     for item in entry["failures"]:
-        lines.append("[FAIL] %s: %s" % (item["case"], item["reason"]))
+        lines.append("[FAIL] %s: %s" % (verdict_label(item), item["reason"]))
     for item in entry["errors"]:
-        lines.append("[ERROR] %s: %s" % (item["case"], item["reason"]))
+        lines.append("[ERROR] %s: %s" % (verdict_label(item), item["reason"]))
     lines.append(entry["text"].rstrip("\n"))
     return lines
 
@@ -465,22 +525,76 @@ def cold_start_over_budget(entry):
             % (name, entry["cold_starts"], budget, why)]
 
 
-def case_rows(name, entry):
-    """这个模块**逐条**用例的判决与耗时（一条一行）。判决优先：失败 > 出错 > 跳过 > 通过。"""
-    verdict = {}
-    for item in entry["failures"]:
-        verdict[item["case"]] = ("fail", item["reason"])
-    for item in entry["errors"]:
-        verdict.setdefault(item["case"], ("error", item["reason"]))
-    for item in entry["skipped"]:
-        verdict.setdefault(item["case"], ("skip", item["reason"]))
-    times = entry["case_times"]
+#: 一条 [CASE] 行的判决取值：前五个就是 [RUN] 的五个计数，一一对应；`not-run` 不进任何计数
+#: （它那一块跑的是异配置产物：这个模块不参与计数，所以它的行也不能说「通过」）。
+COUNTED_STATUSES = ("pass", "fail", "error", "skip", "unknown")
+NOT_RUN_STATUS = "not-run"
+#: 块的结论作废的那几种：块内用例逐条记未判定（一条也不许写「通过」）。
+VOID_BLOCK_STATUSES = ("drift", "mismatch", "unknown", "unattributed")
+
+
+def module_void_note(entry):
+    """整个模块的结论作废时的那一句：声明坏了 / 窗口冷启超预算（两件事各自的判词都已经写好了）。"""
+    return "; ".join(list(entry.get("declaration_problems") or []) + cold_start_over_budget(entry))
+
+
+def block_case_verdicts(block, note):
+    """一块**逐条用例**的判决。note 非空 = 这一块的结论作废（没被判过的用例记未判定）。
+
+    一条用例的判决优先：失败 > 出错 > 跳过（unittest 交回来几条算几条：一条用例里三个子测试
+    失败，这一条用例仍然只算**一条**失败的用例 —— 它自己那一行）。
+    """
+    recorded = {}
+    for status, items in (("fail", block["failures"]), ("error", block["errors"]), ("skip", block["skipped"])):
+        for item in items:
+            recorded.setdefault(item["case"], (status, item))
     rows = []
-    for case in entry["cases"]:
-        status, reason = verdict.get(case, ("pass", ""))
-        rows.append({"module": name, "case": case, "status": status,
-                     "elapsed": times.get(case), "reason": reason})
+    for case in block["cases"]:
+        elapsed = block["case_times"].get(case)
+        item = recorded.get(case)
+        if item is not None:
+            status, verdict = item
+            detail = ("%s " % verdict["subtest"]) if verdict.get("subtest") else ""
+            rows.append({"case": case, "status": status,
+                         "reason": flat_reason(detail + verdict["reason"]), "elapsed": elapsed})
+        elif block["status"] == "foreign":
+            rows.append({"case": case, "status": NOT_RUN_STATUS, "reason": "", "elapsed": None})
+        elif note:
+            rows.append({"case": case, "status": "unknown", "reason": note, "elapsed": None})
+        else:
+            rows.append({"case": case, "status": "pass", "reason": "", "elapsed": elapsed})
     return rows
+
+
+def module_account(entry):
+    """一个模块的账 —— **[CASE] 行与 [RUN] 的五个计数都只读这一份**。
+
+    一条用例的判决只有两个来源：
+      * **它自己**被记下的那条判决（失败 > 出错 > 跳过）；子测试的判决在 worker 里就并回了外层
+        用例（run_all_worker.verdict_record），所以这里看到的名字一定有它自己的一行；
+      * 它**跑在什么样的块 / 模块里**：块自己的结论作废（worker 崩了 / 划分漂移 / 跑错块 / 判决
+        落不到用例上）记未判定，模块的结论作废（声明坏了 / 冷启超预算）整个模块记未判定，块跑的是
+        异配置产物记 not-run。
+    剩下的才是通过。判决**只**由这两件事决定，于是「按 [CASE] 行 grep 失败」不会漏掉 [RUN] 数出来
+    的任何一条，反过来也不会多出一行（一行也不许凭空多或少 —— 这是这一层唯一的契约）。
+
+    `orphans` 是「结论作废、而一条用例的名字都没有」的那几块（worker 崩在收集之前）：没有行能承载
+    它，计数要单独记一条未判定，否则「崩在收集之前的模块」会悄悄绿掉。
+    """
+    void = module_void_note(entry)
+    rows = []
+    orphans = 0
+    for block in entry["blocks"]:
+        note = void or (block_note(block) if block["status"] in VOID_BLOCK_STATUSES else "")
+        rows.extend(block_case_verdicts(block, note))
+        if note and not block["cases"]:
+            orphans += 1
+    return {"rows": rows, "orphans": orphans}
+
+
+def case_rows(name, entry):
+    """这个模块**逐条**用例的判决与耗时（一条一行）—— 与 [RUN] 的五个计数同源（module_account）。"""
+    return [dict(row, module=name) for row in module_account(entry)["rows"]]
 
 
 def perf_rows(entries, order, target):

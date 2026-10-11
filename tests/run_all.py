@@ -52,7 +52,6 @@ from run_all_collect import (
     WORKER_TIMEOUT_ENV,
     WORKER_TIMEOUT_SECONDS,
     EnvironmentBoundarySuite,
-    ModuleBoundaryCase,
     TimedTextResult,
     buckets_text,
     case_count,
@@ -139,9 +138,12 @@ from run_all_plan import (
     plan_worker,
 )
 from run_all_report import (
+    COUNTED_STATUSES,
+    NOT_RUN_STATUS,
     ResultRecorder,
     block_lines,
     block_membership_diff,
+    block_note,
     build_header,
     case_rows,
     classify,
@@ -156,6 +158,7 @@ from run_all_report import (
     format_stage_row,
     jsonl_path,
     load_premise,
+    module_account,
     module_lines,
     not_run_text,
     perf_rows,
@@ -166,6 +169,7 @@ from run_all_report import (
     stage_lines,
     stdout_summary,
     utc_stamp,
+    verdict_label,
     worker_death_line,
     wrong_cases_note,
 )
@@ -526,20 +530,16 @@ def whole_run(args):
                 for problem in block["drift"]:
                     unknowns.append(("%s (block %s)" % (name, block["block"]), problem))
                 continue
-            if block["status"] in ("unknown", "mismatch"):
-                note = "worker %d %s" % (block["slot"], worker_death_line(block))
-                if block["status"] == "mismatch":
-                    note = ("worker %d did not run the block it was supposed to"
-                            " (the parent asked for %s / %s, the child handed back %s / %s%s)"
-                            % (block["slot"], block["module"], block["block"],
-                               block["given"], block["given_block"], wrong_cases_note(block)))
+            if block["status"] in ("unknown", "mismatch", "unattributed"):
+                #   点名读的是 block_note() —— 与转录里的逐条点名、[CASE] 行上的 reason 同源。
+                note = block_note(block)
                 for case in block["cases"]:
                     unknowns.append((case, note))
                 continue
             if block["status"] == "foreign":
                 continue
-            failures.extend((item["case"], item["reason"]) for item in block["failures"])
-            errors.extend((item["case"], item["reason"]) for item in block["errors"])
+            failures.extend((verdict_label(item), item["reason"]) for item in block["failures"])
+            errors.extend((verdict_label(item), item["reason"]) for item in block["errors"])
 
     out = stdout_summary(args, actual_jobs, jobs, len(items), len(base), counts, elapsed, path,
                          not_run, failures, errors, unknowns, len(perf))
@@ -560,34 +560,30 @@ def whole_run(args):
 
 
 def summarise(entries, order):
-    counts = {"pass": 0, "fail": 0, "error": 0, "skip": 0, "unknown": 0}
+    """五个计数**只**从 module_account() 那一份账里数出来 —— [CASE] 行读的也是它。
+
+    「按 [CASE] 行 grep 失败会漏」这件事只能有一个修法：**一处分账**。两边各数一遍一定会漂，
+    而漂的就是「[RUN] 说 fail=1，文件里 2365 条 [CASE] 行却 0 条 status=fail」。
+    """
+    #   判决的取值只有这一份（run_all_report.COUNTED_STATUSES）：计数与 [CASE] 行的 status= 同源。
+    counts = {status: 0 for status in COUNTED_STATUSES}
     for name in order:
         entry = entries.get(name)
         if entry is None:
+            #   一块结果都没交回来：这个模块**一条用例的名字都没有**，没有行能承载它 ⇒ 记一条
+            #   未判定（整跑照旧红），不然它会悄悄绿掉。
             counts["unknown"] += 1
-            continue
-        if entry["status"] in ("foreign",):
             continue
         over = cold_start_over_budget(entry)
         if over:
             #   冷启次数是被判出来的：超预算 ⇒ 这一模块的结论**作废**（整片记未判定），不是「记一笔」。
             entry["cold_start_problems"] = over
-            counts["unknown"] += max(1, len(entry["cases"]))
-            continue
-        if entry["status"] == "undeclared":
-            #   声明坏了 => 整模块记未判定（用例照跑，一条不少），并点名是哪一条。
-            counts["unknown"] += max(1, len(entry["cases"]))
-            continue
-        for block in entry["blocks"]:
-            if block["status"] == "ran":
-                bad = len(block["failures"]) + len(block["errors"])
-                counts["fail"] += len(block["failures"])
-                counts["error"] += len(block["errors"])
-                counts["skip"] += len(block["skipped"])
-                counts["pass"] += max(0, block["run"] - bad - len(block["skipped"]))
-            else:
-                #   一块崩了只毁掉这一块：块内用例逐条 unknown，其它块照常计入。
-                counts["unknown"] += max(1, len(block["cases"]))
+        account = module_account(entry)
+        for row in account["rows"]:
+            if row["status"] in counts:
+                counts[row["status"]] += 1
+        #   结论作废、却连一条用例的名字都没有的那几块：没有行能承载，单独记一条未判定。
+        counts["unknown"] += account["orphans"]
     return counts
 
 

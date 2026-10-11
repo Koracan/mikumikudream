@@ -327,6 +327,65 @@ def module_text(body, name):
 ELAPSED_FIELD = re.compile(r"(?<==)\s*[0-9.]+s\b")
 JOBS_FIELD = re.compile(r"(?<=jobs=)\d+")
 
+#: 一条 [CASE] 行：稳定前缀 + 模块 + 用例名 + 判决 + 耗时（+ 可选的理由）。
+CASE_FIELD = re.compile(r"^\[CASE\] module=(?P<module>\S+) case=(?P<case>\S+) status=(?P<status>\S+) "
+                        r"elapsed=(?P<elapsed>\S*)(?: reason=(?P<reason>.*))?$")
+#: [RUN] 那一行尾巴上的五个计数（+ 收集到的条数）。
+RUN_FIELDS = re.compile(r"cases=(?P<cases>\d+) pass=(?P<pass>\d+) fail=(?P<fail>\d+) "
+                        r"error=(?P<error>\d+) skip=(?P<skip>\d+) unknown=(?P<unknown>\d+)$")
+#: 有它自己的一行、但**不进 [RUN] 计数**的那种判决：那一块跑的是异配置产物，整个模块不参与
+#: 任何计数，所以它的行也不能说「通过」。
+NOT_COUNTED_STATUSES = ("not-run",)
+
+
+def case_rows(body):
+    """结果文件里那几行 [CASE]（形状不对的那一行以 {"raw": line} 给出）。"""
+    rows = []
+    for line in body.splitlines():
+        if not line.startswith("[CASE] "):
+            continue
+        match = CASE_FIELD.match(line)
+        rows.append(match.groupdict() if match else {"raw": line})
+    return rows
+
+
+def account(body):
+    """**[CASE] 行的账与 [RUN] 的五个计数是不是同一份账**。
+
+    「按 [CASE] 行 grep 失败会不会漏」就落在这里：[RUN] 数出来的每一个判决都必须有它自己的那一行，
+    反过来一行也不许多（cases= 是收集到的条数），判决取值也只能是那五种（加 not-run，它不进计数）。
+
+    -> {"rows": [...], "counts": {...}, "problems": [...]}
+    """
+    rows = case_rows(body)
+    run = [line for line in body.splitlines() if line.startswith("[RUN] ")]
+    match = RUN_FIELDS.search(run[0]) if run else None
+    counts = match.groupdict() if match else None
+    problems = []
+    if counts is None:
+        return {"rows": rows, "counts": None,
+                "problems": ["there is no [RUN] line to check the [CASE] rows against"]}
+    have = {}
+    for row in rows:
+        if "raw" in row:
+            problems.append("this line is not shaped like a [CASE] row: %s" % row["raw"])
+            continue
+        have[row["status"]] = have.get(row["status"], 0) + 1
+    if len(rows) != int(counts["cases"]):
+        problems.append("the [RUN] line says cases=%s while the file holds %d [CASE] line(s)"
+                        " (every case has exactly one line)" % (counts["cases"], len(rows)))
+    for status, wanted in sorted(counts.items()):
+        if status == "cases":
+            continue
+        if have.get(status, 0) != int(wanted):
+            problems.append("[RUN] says %s=%s while %d [CASE] line(s) say status=%s"
+                            % (status, wanted, have.get(status, 0), status))
+    for status in sorted(have):
+        if status not in counts and status not in NOT_COUNTED_STATUSES:
+            problems.append("%d [CASE] line(s) say status=%s, which is neither one of the five counts"
+                            " on [RUN] nor a declared not-counted status" % (have[status], status))
+    return {"rows": rows, "counts": counts, "problems": problems}
+
 
 def normalise(body):
     """去掉头、每个 [BLOCK] 行、每个 [PERF] 行、**所有耗时字段**与**并发度那一格** —— 剩下的应当与并行度无关。

@@ -9,6 +9,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+import run_all  # noqa: E402
 import run_all_harness as harness  # noqa: E402
 
 PYTHON = sys.executable
@@ -58,6 +59,16 @@ class ForeignBinaryTest(unittest.TestCase):
         self.assertIn("[NOT-RUN] not run: it executed", harness.module_text(body, "test_aaa_window"))
         self.assertIn("mmdm_gui.exe", harness.module_text(body, "test_aaa_window"))
         self.assertNotIn("[NOT-RUN]", harness.module_text(body, "test_bbb_cli"))
+        #   这个模块**不参与任何计数**，所以它那几条用例的行也不能说「通过」：记 not-run
+        #   （一个不进五个计数的判决词），于是「按 [CASE] 行读判决」读到的与 [RUN] 数出来的一致。
+        self.assertIn(run_all.NOT_RUN_STATUS, harness.NOT_COUNTED_STATUSES,
+                      "the reader of the result file and the runner have to agree on which statuses"
+                      " are not one of the [RUN] counts")
+        rows = harness.case_rows(body)
+        self.assertEqual([row["status"] for row in rows if row["module"] == "test_aaa_window"],
+                         [run_all.NOT_RUN_STATUS],
+                         "a module that ran a foreign artifact takes part in nothing: %s" % rows)
+        self.assertEqual(harness.account(body)["problems"], [])
 
     def test_the_same_module_is_judged_once_the_graph_knows_the_binary(self):
         repo = repo_with_a_leftover_gui("known", {
