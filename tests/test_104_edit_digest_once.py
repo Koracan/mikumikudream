@@ -3,24 +3,24 @@
 # WINDOW-MODULE: 本模块起窗口进程（**一次**：整串 op 都跑在同一台窗口上），所以它在
 #   tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算 —— 那次冷启数是 worker 数出来的
 #   （数在 subprocess.Popen 那条缝上），不是按耗时估的。一台窗口跑完整串 op 是这笔预算小的原因。
-"""同一次编辑里，同一份编辑数据摘要算几遍：**数据没动就一遍都不算，真的改了就是成对的两遍**。
+"""默认路径上的编辑数据摘要：**一条都不算**；要它就在那一条请求里点名，而"每次编辑真的改了值"由判据自己点名两次来守。
 
 判的是**行为与集合**，不判措辞：
 
 * 括号 = 读一次相位累计（on-demand 的 op=phases）→ 跑这条括号里的会话命令 → 再读一次；两次之差
   就是这几条命令在这个括号里的开销。见 tests/test_102_command_phases.py（同一个 harness、同一条读数）。
-* **什么都没改的命令一遍都不算**：括号里放两条纯读命令（选一根骨、擦到它已经站着的帧）⇒
-  edit_digest 的 calls 差必须是 **0**。判据**先把原始数字打出来**，再断言。
-* **一条真的改了值的编辑命令算成对的两遍**：写回前一遍、写回后一遍 ⇒ calls 差必须是 **2**。
-  这条判据同时在判「有没有真的改」：那个括号里世界必须真的重放过、撤销栈必须真的多了一格，
-  所以它不是靠"什么都没发生"凑出来的两遍。
-* **一条常规编辑命令不再编码产物**：同一个括号里 `motion_encode` 的 calls 差必须是 **0**（产物只在
+* **默认路径 0 遍**：一条只读命令、一条真的改了值的编辑命令、一条把同一个值再写一遍的命令，
+  edit_digest 的 calls 差都是 **0** —— 这三条都是会话命令，而那份摘要是**另外一条**请求的事。
+  判据**先把原始数字打出来**，再断言。
+* **点名那两次是判据自己求的**：那两个括号里判据先求一次 digest(scope=edit_data)、跑那条编辑、
+  再求一次；两次必须**不同**（no-op 那一条则必须**相同**）。这个括号里的 calls 差因此恰好是
+  **2** —— 对照：算这件事只发生在被点名的括号里。
+* **产品自报必须与它一致**：同一条编辑之后撤销栈必须真的多了一格（产品自己的记账；只有真的改了值
+  才会记）。有人说写了、值没变，与值变了、产品说没写，两个方向都要红并点名。
+* **一条常规编辑命令不再编码产物**：那些括号里 motion_encode 的 calls 差必须是 **0**（产物只在
   点名要它的那条请求上产生；那条读数由 tests/test_105_evidence_leaves_the_ordinary_answer.py 判）。
-* **真的改了才叫改了**：编辑数据没变的那条命令（把同一个值再写一遍）必须一次产物编码都不发生 ——
-  那就是 wrote_edit=false 在**一次真跑**里的读数（wrote_edit 的值逐位不变这件事，另一半由既有的
-  test_16 / test_17 / test_33 / test_36 判，本模块不重复它）。
-* **反证能红**：同一条判据函数喂给"机制被摘掉"的那两份读数（一份是全量重算的旧遍数、一份是
-  "少了作废"的 1）必须红，并点名它判的是哪个括号、期望几个、实际拿到几个。
+* **反证能红**：同一条判据函数喂给顺手算了一遍的读数必须红，并点名它判的是哪个括号、期望几遍、
+  实际拿到几遍；见证那一条的判据函数喂给两个方向的自相矛盾也必须红并点名。
 
 harness 与别处共用：起窗口、发请求、收答案都是 tests/test_92_control_port.py 那个 Port（同一形状，
 一个窗口跑完整串 op）；真资产由 tests/ground_truth.py 定位（缺 ⇒ 红，不 skip）。
@@ -29,6 +29,7 @@ harness 与别处共用：起窗口、发请求、收答案都是 tests/test_92_
 import json
 import os
 import platform
+import re
 import sys
 import unittest
 
@@ -49,18 +50,36 @@ REPLAY_PHASE = "evaluation_replay"
 CALLS_KEY = "calls"
 MS_KEY = "ms"
 
-#: 一条真的改了值的编辑命令里，这份摘要算几遍：写回前一遍、写回后一遍。
-DIGESTS_PER_REAL_EDIT = 2
-#: 什么都没改的命令一遍都不算：数据没动 ⇒ 版本没动 ⇒ 记住的那一份就是答案。
-DIGESTS_PER_NO_CHANGE_COMMAND = 0
+#: 默认路径（任意会话命令）上这份摘要算几遍：**一遍都不算**。改这些字节的只有算子，而算不算
+#: 由有没有人点名它决定 —— 那条请求就是开关。
+DIGESTS_PER_DEFAULT_PATH = 0
+#: 判据自己点名的那个括号里算几遍：前后各一次 ⇒ 恰好两遍（这是对照，不是要求产品去算）。
+DIGESTS_PER_NAMED_PAIR = 2
+
+#: 见证那一段脚本：判据**自己**在编辑前后各点名求一次编辑数据摘要，并把那两条 digest 命令的
+#: 返回值与产品自报的记账一起印出来（撤销深度：产品只有真的改了值才记一格）。
+WITNESS_MARK = "WITNESS "
+WITNESS_SCRIPT = """import json
+import mmdm
+before = mmdm.session.digest(%(scope)r, 'None', 'None', 'None')['digest_value']
+edit = mmdm.session.edit_pose(%(component)r, %(value)r)
+after = mmdm.session.digest(%(scope)r, 'None', 'None', 'None')['digest_value']
+print(%(mark)r + json.dumps({'before': before, 'after': after, 'undo': edit['undo_depth']},
+                            sort_keys=True))
+"""
+EDIT_SCOPE = "edit_data"
+HEX64 = re.compile(r"^[0-9a-f]{64}$")
 
 #: 这台窗口上那串 op 的位置：先擦到一个便宜又确定的帧（括号之外），再各取一个括号。
 WARM_FRAME = 5
 WARMED_BONE = 0
 READ_BRACKET_BONE = 1
-#: 那条真的改了值的编辑：选中骨的这个分量写成一个**与它此刻不同的**值（一个 9 位小数的数不可能撞上）。
+#: 那条真的改了值的编辑：选中骨的这个分量写成一个与它此刻不同的值（一个 9 位小数的数不可能撞上）。
+#: 两个值：第一条编辑写头一个，判据点名那两次写后一个 —— 把同一个值再写一遍就是空操作，
+#: 那一档测的就不是"这条编辑真的改了值"了（no-op 那两档正是拿后一个值再写一遍）。
 EDIT_COMPONENT = "py"
 EDIT_VALUE = 12.3456789
+EDIT_VALUE_AGAIN = 12.3457789
 
 
 def fold(text, limit=1200):
@@ -103,24 +122,60 @@ def delta_of(before, after):
 def edit_digest_count_problems(label, wanted, delta):
     """一个括号里那份编辑数据摘要算了几遍：期望几遍、拿到几遍。
 
-    它只用两次读数之差这一个数，所以把这一份读数换成"机制还在旧形状"的那一份（全量重算 4/5 遍、
-    或者少了作废之后只剩 1 遍），它照样判 —— 反证臂就是这么做的，不必去改产品。
+    它只用两次读数之差这一个数，所以把这一份读数换成顺手算了一遍的那一份（默认路径上 1 遍、
+    或者成对的两遍），它照样判 —— 反证臂就是这么做的，不必去改产品。
     """
     calls = calls_of(delta, DIGEST_PHASE)
     if calls is None:
         return ["%s: this bracket carries no call count for the edit-data digest (the reading for %s is %r)"
                 % (label, DIGEST_PHASE, delta.get(DIGEST_PHASE))]
     if calls != wanted:
-        return ["%s: the edit-data digest was computed %d time(s) inside this bracket; this edit shape has"
-                " exactly %d (%s). More means the same data is still being digested again after it was"
-                " digested once; fewer means the data changed and the digest was NOT recomputed - it is"
-                " answering with a value that belongs to the state before the change"
+        return ["%s: the edit-data digest was computed %d time(s) inside this bracket; this bracket is"
+                " supposed to see exactly %d (%s). More means a command computed a digest nobody asked"
+                " it for (a digest is computed on request only - never as a side effect of another"
+                " command); fewer means the requests that named it did not compute it at all"
                 % (label, calls, wanted, json.dumps(delta.get(DIGEST_PHASE)))]
     return []
 
 
+def witness_problems(label, witness, wanted_changed):
+    """值真的变了没有：判据自己点名求的那两次摘要，与产品自报的记账，必须说同一件事。-> [problem, ...]
+
+    witness = {"before": hex, "after": hex, "undo": int, "undo_before": int}：两条 digest 命令各自的
+    返回值，以及那条编辑之后产品自己的撤销深度与它之前那一格。两个方向都要红并点名：有人说写了、
+    而值没变；值变了、而产品说它没写。
+    """
+    problems = []
+    before = str(witness.get("before") or "")
+    after = str(witness.get("after") or "")
+    undo_after = int(witness.get("undo") or 0)
+    undo_before = int(witness.get("undo_before") or 0)
+    if not HEX64.match(before) or not HEX64.match(after):
+        problems.append("%s: the two digests this criterion named itself are not two sha256 values"
+                        " (%r / %r): without them there is nothing to hold the ledger the product"
+                        " keeps against" % (label, witness.get("before"), witness.get("after")))
+        return problems
+    changed = (before != after)
+    recorded = (undo_after > undo_before)
+    if changed and not recorded:
+        problems.append("%s: the value CHANGED between the two digests this criterion named (%s -> %s),"
+                        " yet the product recorded no edit (its own undo ledger stayed at %d): the value"
+                        " changed and the product says it wrote nothing"
+                        % (label, before[:16], after[:16], undo_after))
+    if recorded and not changed:
+        problems.append("%s: the product recorded an edit (undo depth %d -> %d), yet the value did not"
+                        " change between the two digests this criterion named (both %s): someone says it"
+                        " wrote and the value is the same" % (label, undo_before, undo_after, before[:16]))
+    if changed != wanted_changed:
+        problems.append("%s: this shape is supposed to be %s, and the two named digests say the value %s"
+                        " (%s -> %s)"
+                        % (label, "a real edit" if wanted_changed else "a no-op",
+                           "changed" if changed else "did not change", before[:16], after[:16]))
+    return problems
+
+
 class OneEditDigestsTheSameDataOnceTest(unittest.TestCase):
-    """一台无真窗口的会话上，一条命令里那份编辑数据摘要算几遍 —— 从同一次真跑的相位读数里读。"""
+    """一台无真窗口的会话上，默认路径一条都不算摘要；要它的人点名，判据自己付那两次。"""
 
     @classmethod
     def setUpClass(cls):
@@ -130,9 +185,10 @@ class OneEditDigestsTheSameDataOnceTest(unittest.TestCase):
         cls.port = Port(label="t104-digest-once")
         if cls.port.port is None:
             raise AssertionError("the window opened no control port at all: %s"
-                                 % fold("\n".join(cls.port.lines)))
+                                 % fold(" | ".join(cls.port.lines)))
         cls.brackets = {}
-        cls.answers = {}
+        cls.witness = {}
+        cls.witness_brackets = {}
 
         for label, code in (("open_model", "mmdm.session.open_model(%r)" % cls.model),
                             ("open_motion", "mmdm.session.open_motion(%r)" % cls.motion)):
@@ -147,19 +203,22 @@ class OneEditDigestsTheSameDataOnceTest(unittest.TestCase):
             raise AssertionError("the warm-up scrub did not run: %s" % fold(json.dumps(answer)))
         cls.undo_depth_before_any_edit = int((answer.get("state") or {}).get("undo_depth") or 0)
 
-        #   三个括号：一条什么都没改的纯读（两条命令）、一条真的改了值的编辑、一条把同一个值再写一遍。
+        #   五个括号：两条什么都没改的（只读 / no-op）与一条真的改了值的编辑，默认路径都是 0 遍；
+        #   再加判据**自己点名**求两次的那两个括号（一处真的改了值、一处把同一个值再写一遍）。
         cls.brackets["no change"] = cls.bracket(
             "no change",
             "mmdm.session.select_bone(%d)\nmmdm.session.set_frame(%d)" % (READ_BRACKET_BONE, WARM_FRAME),
-            DIGESTS_PER_NO_CHANGE_COMMAND)
+            DIGESTS_PER_DEFAULT_PATH)
         cls.brackets["one edit"] = cls.bracket(
             "one edit",
             "mmdm.session.edit_pose(%r, %r)" % (EDIT_COMPONENT, EDIT_VALUE),
-            DIGESTS_PER_REAL_EDIT)
+            DIGESTS_PER_DEFAULT_PATH)
+        cls.witness["one edit"] = cls.named_witness("one edit", EDIT_VALUE_AGAIN)
         cls.brackets["the same value again"] = cls.bracket(
             "the same value again",
-            "mmdm.session.edit_pose(%r, %r)" % (EDIT_COMPONENT, EDIT_VALUE),
-            DIGESTS_PER_REAL_EDIT)
+            "mmdm.session.edit_pose(%r, %r)" % (EDIT_COMPONENT, EDIT_VALUE_AGAIN),
+            DIGESTS_PER_DEFAULT_PATH)
+        cls.witness["the same value again"] = cls.named_witness("the same value again", EDIT_VALUE_AGAIN)
 
     @classmethod
     def tearDownClass(cls):
@@ -192,7 +251,11 @@ class OneEditDigestsTheSameDataOnceTest(unittest.TestCase):
         after = after_answer.get(PHASES_OP) or {}
         delta = delta_of(before, after)
         record = {
-            "label": label, "code": code, "answer": answer, "delta": delta, "wanted": wanted,
+            "label": label,
+            "code": code,
+            "answer": answer,
+            "delta": delta,
+            "wanted": wanted,
             "duration_ms": answer.get("duration_ms"),
             "digest_calls": calls_of(delta, DIGEST_PHASE),
             "undo_depth_before": int((before_answer.get("state") or {}).get("undo_depth") or 0),
@@ -211,6 +274,27 @@ class OneEditDigestsTheSameDataOnceTest(unittest.TestCase):
                  (answer.get("state") or {}).get("frame")))
         return record
 
+    @classmethod
+    def named_witness(cls, label, value):
+        """判据自己点名两次的那一个括号：一条 digest -> 那条编辑 -> 再一条 digest。"""
+        code = WITNESS_SCRIPT % {"scope": EDIT_SCOPE, "component": EDIT_COMPONENT, "value": value,
+                                 "mark": WITNESS_MARK}
+        record = cls.bracket(label + " (named twice)", code, DIGESTS_PER_NAMED_PAIR)
+        cls.witness_brackets[label] = record
+        witness = cls.printed(record["answer"], WITNESS_MARK)
+        witness["undo_before"] = record["undo_depth_before"]
+        print("[T104]   witness: before=%s after=%s undo_depth %d -> %d"
+              % (str(witness.get("before"))[:16], str(witness.get("after"))[:16],
+                 record["undo_depth_before"], int(witness.get("undo") or 0)))
+        return witness
+
+    @classmethod
+    def printed(cls, answer, marker):
+        for line in (answer.get("text") or "").splitlines():
+            if line.startswith(marker):
+                return json.loads(line[len(marker):])
+        raise AssertionError("the script printed no %s line: %s" % (marker, fold(json.dumps(answer))))
+
     # ---- 判据 ----
 
     def test_a_command_that_changed_nothing_computes_no_digest(self):
@@ -219,17 +303,14 @@ class OneEditDigestsTheSameDataOnceTest(unittest.TestCase):
         print("[T104] the premise: %s, %s cpu(s), offscreen window"
               % (platform.platform(), os.cpu_count()))
         problems = edit_digest_count_problems(bracket["label"], bracket["wanted"], bracket["delta"])
-        self.assertEqual(problems, [], "\n".join(problems))
+        self.assertEqual(problems, [], " | ".join(problems))
 
-    def test_one_real_edit_computes_the_digest_a_pair_of_times(self):
+    def test_a_real_edit_computes_no_digest_either(self):
+        #   倒转：一条**真的改了值**的编辑命令也一遍都不算（那个值只在被点名时才有）。
+        #   它不是靠什么都没发生凑出来的 0：同一个括号里世界真的重放了、撤销栈真的多了一格。
         bracket = self.brackets["one edit"]
         problems = edit_digest_count_problems(bracket["label"], bracket["wanted"], bracket["delta"])
-        self.assertEqual(problems, [], "\n".join(problems))
-        #   这两遍是**真的改了值**的那一种成对：这个括号里世界真的从起始帧重放到你站的那一帧、
-        #   撤销栈上真的多了一格（下面两格）。少了它们，这个括号测的就是"什么都没发生"。
-        #   产物编码**不在这里**：一条常规编辑命令不再替谁编产物（那笔账归点名要它的请求，
-        #   见 tests/test_105_evidence_leaves_the_ordinary_answer.py），所以这一格现在是 0 ——
-        #   它由"真的改了值"的另外两个读数兜着，不是靠"什么都没发生"凑出来的。
+        self.assertEqual(problems, [], " | ".join(problems))
         self.assertEqual(calls_of(bracket["delta"], ENCODE_PHASE) or 0, 0,
                          "an ordinary edit command encoded the write-back product: that product is"
                          " supposed to be produced only when a request names it: %s"
@@ -239,16 +320,28 @@ class OneEditDigestsTheSameDataOnceTest(unittest.TestCase):
                                 " not visible: %s" % json.dumps(bracket["delta"]))
         self.assertGreater(bracket["undo_depth_after"], bracket["undo_depth_before"],
                            "this edit produced no undo step at all (depth %d -> %d), so it changed"
-                           " nothing: %s" % (bracket["undo_depth_before"], bracket["undo_depth_after"],
-                                             fold(json.dumps(bracket["answer"]))))
+                           " nothing and the zero above would mean nothing: %s"
+                           % (bracket["undo_depth_before"], bracket["undo_depth_after"],
+                              fold(json.dumps(bracket["answer"]))))
 
-    def test_writing_the_same_value_again_encodes_no_product(self):
-        #   wrote_edit 逐位不变的另一半：把同一个值再写一遍 ⇒ 撤销栈不动（下面那一格判的就是它）。
-        #   产物编码这一格在普通命令上恒为 0（那条路上谁都不编），所以这一条的判别力在撤销深度那一半。
-        #   这一格是**真跑的读数**，不是从源码里读出来的结论。
-        bracket = self.brackets["the same value again"]
+    def test_the_witness_of_a_real_edit_is_named_by_this_criterion(self):
+        #   每次编辑真的改了值这一条，由判据自己点名两次来守：那两次必须**不同**，而产品的记账必须
+        #   与它一致。这个括号里 calls 差恰好是 2 —— 那 2 遍正是判据自己那两条 digest 命令
+        #   （对照：算只发生在被点名的括号里）。
+        label = "one edit"
+        bracket = self.witness_brackets[label]
+        problems = edit_digest_count_problems(bracket["label"], DIGESTS_PER_NAMED_PAIR, bracket["delta"])
+        self.assertEqual(problems, [], " | ".join(problems))
+        witness = self.witness[label]
+        problems = witness_problems(label, witness, True)
+        self.assertEqual(problems, [], " | ".join(problems))
+
+    def test_writing_the_same_value_again_is_a_no_op_on_both_sides(self):
+        #   wrote_edit 逐位不变的另一半：把同一个值再写一遍 ⇒ 撤销栈不动、那两次点名求到的值也相同。
+        label = "the same value again"
+        bracket = self.brackets[label]
         problems = edit_digest_count_problems(bracket["label"], bracket["wanted"], bracket["delta"])
-        self.assertEqual(problems, [], "\n".join(problems))
+        self.assertEqual(problems, [], " | ".join(problems))
         self.assertEqual(calls_of(bracket["delta"], ENCODE_PHASE) or 0, 0,
                          "writing the same value again produced a product: the edit data changed, so"
                          " this was a real edit and not the no-change case this bracket is about: %s"
@@ -258,38 +351,54 @@ class OneEditDigestsTheSameDataOnceTest(unittest.TestCase):
                          " data changed: %s" % (bracket["undo_depth_before"],
                                                 bracket["undo_depth_after"],
                                                 fold(json.dumps(bracket["answer"]))))
+        witness = self.witness[label]
+        problems = witness_problems(label, witness, False)
+        self.assertEqual(problems, [], " | ".join(problems))
 
-    def test_a_bracket_with_the_old_shape_of_the_mechanism_turns_that_criterion_red(self):
-        #   反证臂：同一条判据函数，喂给它"机制被摘掉"的那两份读数 —— 它必须红，而且点名它判的是
-        #   哪个括号、期望几个、实际拿到几个。控制臂先自证这个括号本来是绿的。
-        control = edit_digest_count_problems(self.brackets["no change"]["label"],
-                                             DIGESTS_PER_NO_CHANGE_COMMAND,
-                                             self.brackets["no change"]["delta"])
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        control = edit_digest_count_problems(self.brackets["one edit"]["label"],
-                                             DIGESTS_PER_REAL_EDIT,
-                                             self.brackets["one edit"]["delta"])
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
+    def test_a_bracket_that_digested_anyway_turns_that_criterion_red(self):
+        #   反证臂：同一条判据函数，喂给它顺手算了一遍的那一份读数 —— 它必须红，而且点名它判的是
+        #   哪个括号、期望几遍、实际拿到几遍。控制臂先自证这几个括号本来是绿的。
+        for label in ("no change", "one edit", "the same value again"):
+            control = edit_digest_count_problems(self.brackets[label]["label"],
+                                                 DIGESTS_PER_DEFAULT_PATH,
+                                                 self.brackets[label]["delta"])
+            self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
 
-        #   (i) 摘掉记忆化（回到"每次都全量算一遍"）：一条编辑命令 4~5 遍、纯读 1 遍。
-        for label, wanted, calls in (("no change", DIGESTS_PER_NO_CHANGE_COMMAND, 2),
-                                     ("one edit", DIGESTS_PER_REAL_EDIT, 5)):
-            before_after_the_change = {DIGEST_PHASE: {CALLS_KEY: calls, MS_KEY: 1.0}}
-            problems = edit_digest_count_problems(label, wanted, before_after_the_change)
-            self.assertTrue(problems, "%s: a bracket that digested the same data %d time(s) is still"
-                                      " judged as fine => this criterion spins on nothing"
-                            % (label, calls))
-            self.assertIn(label, "\n".join(problems),
+        #   (i) 有人顺手算了一遍（默认路径上正是这一票要摘掉的形状）：必须红并点名。
+        for label in ("no change", "one edit", "the same value again"):
+            reading = {DIGEST_PHASE: {CALLS_KEY: 1, MS_KEY: 1.0}}
+            problems = edit_digest_count_problems(label, DIGESTS_PER_DEFAULT_PATH, reading)
+            self.assertTrue(problems, "%s: a bracket that digested the edit data once is still judged"
+                                      " as fine => this criterion spins on nothing" % label)
+            self.assertIn(label, " | ".join(problems),
                           "when it goes red it has to name the bracket it judged: %s" % problems)
-        #   (ii) 少了作废（数据改了、那份记住的摘要没被作废）：只剩写回前那一遍。
-        for label, wanted in (("one edit", DIGESTS_PER_REAL_EDIT),):
-            missed = {DIGEST_PHASE: {CALLS_KEY: 1, MS_KEY: 1.0}}
-            problems = edit_digest_count_problems(label, wanted, missed)
-            self.assertTrue(problems, "%s: a bracket whose digest was computed once although the data"
-                                      " changed is still judged as fine => this criterion cannot see a"
-                                      " missing invalidation" % label)
-            self.assertIn(label, "\n".join(problems),
-                          "when it goes red it has to name the bracket it judged: %s" % problems)
+            self.assertIn("exactly 0", " | ".join(problems),
+                          "when it goes red it has to say how many it expected: %s" % problems)
+
+    def test_the_witness_criteria_go_red_when_the_two_sides_disagree(self):
+        #   控制臂：那两处真实读数本来是绿的，否则下面这几条反证是空转。
+        for label, wanted in (("one edit", True), ("the same value again", False)):
+            control = witness_problems(label, self.witness[label], wanted)
+            self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
+        real = dict(self.witness["one edit"])
+        #   (i) 有人说写了、而值没变：判据点名的两次相同，而产品的记账动了。
+        told_it_wrote = {"before": real["after"], "after": real["after"],
+                         "undo_before": real["undo_before"], "undo": int(real["undo"]) + 1}
+        problems = witness_problems("one edit", told_it_wrote, True)
+        self.assertTrue(problems, "a reading where the product says it wrote and the value did not"
+                                  " change is still judged as fine => this criterion spins on nothing")
+        self.assertIn("one edit", " | ".join(problems))
+        #   (ii) 值变了、而产品说它没写。
+        recorded_nothing = {"before": real["before"], "after": "0" * 64,
+                            "undo_before": real["undo_before"], "undo": real["undo_before"]}
+        problems = witness_problems("one edit", recorded_nothing, True)
+        self.assertTrue(problems, "a reading where the value changed and the product recorded no edit"
+                                  " is still judged as fine => this criterion spins on nothing")
+        self.assertIn("one edit", " | ".join(problems))
+        #   (iii) 那两次点名根本没交出摘要：也不许当成没变。
+        problems = witness_problems("one edit", {"before": "", "after": ""}, True)
+        self.assertTrue(problems, "a reading with no named digests at all is still judged as fine")
+        self.assertIn("one edit", " | ".join(problems))
 
 
 if __name__ == "__main__":

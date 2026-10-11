@@ -21,8 +21,10 @@ benchmarks/nothing_replays_unless_named_in_real_time.py，因为那一族的结�
 1. **实时那份不产生产物**：同一份脚本跑完之后点名要的产物摘要（evidence() 的 product_sha256 /
    product_bytes）与**全程导出**那一次逐位相同（两条臂各一次真跑）—— 判的是**字节**，不是时长。
 2. **两条臂真的是两份世界**（控制组）：没有这一条，"产物摘要逐位相同"可能只是"什么都没发生"。
-3. **前提**：这一臂真的是它声明的那一份、这几条编辑命令**真的改了编辑数据**（edit_digest 那一相的调用数，
-   是个**计数**）、读点名到的是它自己那一帧。
+3. **前提**：这一臂真的是它声明的那一份、这几条编辑命令**真的改了编辑数据**、读点名到的是它自己那一帧。
+   那一条由判据**自己点名两次**守（编辑那条请求里它前后各求一次编辑数据摘要：两次必须不同），
+   而产品自己的记账（撤销深度）必须与它一致；相位账那一半也读得出来：编辑那条请求里 edit_digest
+   的 calls 差恰好是判据自己那两遍，**别的每一条请求都是 0**（没点名就不算）。
 
 读数怎么摊：每一步 = **一条编辑命令 + 紧跟它的那次点名读**（appearance()），括号是"编辑命令之前读一次
 相位、读之后（也就是那次点名读之后）再读一次"。这一笔账落在这一对里的哪一条请求上**不进判据**：产品今天
@@ -64,8 +66,11 @@ REAL_TIME = "real-time"
 
 #: 那一相的名字（产品那一侧同一组名字）：判据按**名字**取，不按位置。
 REPLAY_PHASE = "evaluation_replay"
-#: "这条命令真的改了编辑数据"那一相（test_104 判过它的遍数；这里拿它当**前提**：这几条命令不是空跑）。
+#: "这条命令真的改了编辑数据"那一相（test_104 判过默认路径的遍数；这里拿它当**前提**：
+#: 这几条命令不是空跑，而除了判据自己点名那两遍之外一条请求都不许算它）。
 DIGEST_PHASE = "edit_digest"
+#: 判据自己点名那两遍（前后各一次，都在编辑那一条请求里）⇒ 那一条请求的 calls 差恰好是这个数。
+DIGESTS_PER_NAMED_EDIT = 2
 CALLS_KEY = "calls"
 MS_KEY = "ms"
 PHASES_OP = "phases"
@@ -84,9 +89,10 @@ READ_TIMEOUT_S = 900
 #: 一起搬进了 benchmarks/nothing_replays_unless_named_in_real_time.py（票 04：阈值逐字搬，一个都不动）——
 #: 那一族判的是墙钟，依 ADR-0037 住在 bench 里。
 
-#: 脚本自己印出来的那两行点名的读数（判据读的就是产品自己交出来的那几格）。
+#: 脚本自己印出来的那几行点名的读数（判据读的就是产品自己交出来的那几格）。
 APPEARANCE_MARK = "T119-APPEARANCE "
 EVIDENCE_MARK = "T119-EVIDENCE "
+EDIT_WITNESS_MARK = "T119-EDIT-WITNESS "
 #: 产物摘要那两格 + 一句判"不是空读数"的话用的十六进制形态。
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 PRODUCT_CELLS = ("product_sha256", "product_bytes")
@@ -227,15 +233,34 @@ def premise_problems(label, arm):
         if not edit.get("ok"):
             problems.append("%s: the edit command at frame %s did not run: %s"
                             % (label, step.get("frame"), fold(edit.get("problem") or "")))
+        #   "这条编辑真的改了值"由判据自己点名那两次守，而产品自己的记账必须与它一致。
         digest = edit.get("digest")
         calls = None if digest is None else digest.get(CALLS_KEY)
-        if not calls:
-            problems.append("%s: the edit command at frame %s recomputed %s %r time(s) (%s): a command that"
-                            " really changes the edit data recomputes it, and this criterion is about the"
-                            " commands that do"
-                            % (label, step.get("frame"), DIGEST_PHASE, calls,
+        if calls != DIGESTS_PER_NAMED_EDIT:
+            problems.append("%s: the edit request at frame %s computed the edit-data digest %r time(s) and"
+                            " not exactly the %d this criterion names itself (%s): the two named requests"
+                            " are the only ones that may compute it"
+                            % (label, step.get("frame"), calls, DIGESTS_PER_NAMED_EDIT,
                                two_readings_text(DIGEST_PHASE, digest,
                                                  "the edit at frame %s" % step.get("frame"))))
+        witness = step.get("witness") or []
+        values = [str((entry or {}).get("digest_value") or "") for entry in witness]
+        undo_before = witness[0].get("undo_depth") if len(witness) == 2 else None
+        undo = witness[1].get("undo_depth") if len(witness) == 2 else None
+        if len(values) != 2 or not all(HEX64.match(value) for value in values):
+            problems.append("%s: the two digests this criterion named around the edit at frame %s are not two"
+                            " sha256 values (%r): without them there is nothing to hold the product's own"
+                            " ledger against" % (label, step.get("frame"), values))
+        elif values[0] == values[1]:
+            problems.append("%s: the two digests this criterion named around the edit at frame %s are EQUAL"
+                            " (%s): the edit changed nothing, so this step is not an edit"
+                            % (label, step.get("frame"), values[0][:16]))
+        if undo_before is None or undo is None:
+            problems.append("%s: the edit at frame %s carries no undo depth on one of the two sides (%r ->"
+                            " %r)" % (label, step.get("frame"), undo_before, undo))
+        elif int(undo) <= int(undo_before):
+            problems.append("%s: the edit at frame %s produced no undo step (depth %r -> %r): it changed"
+                            " nothing" % (label, step.get("frame"), undo_before, undo))
         if step.get("cursor") != step.get("frame"):
             problems.append("%s: the read after the edit at frame %s answered for frame %r"
                             % (label, step.get("frame"), step.get("cursor")))
@@ -261,6 +286,14 @@ def evidence_request():
     return "import json\nprint(%r + json.dumps(mmdm.session.evidence(), sort_keys=True))" % EVIDENCE_MARK
 
 
+def edit_witness_request():
+    """判据自己点名求一次编辑数据摘要（那 64 位），连同产品自报的记账（撤销深度）一起印出来。"""
+    return ("import json\ndigested = mmdm.session.digest('edit_data', 'None', 'None', 'None')\n"
+            "print(%r + json.dumps({'digest_value': digested['digest_value'],\n"
+            "                       'undo_depth': mmdm.session.state()['undo_depth']}, sort_keys=True))"
+            % EDIT_WITNESS_MARK)
+
+
 def entries(preview):
     """那份小脚本一**条请求**一项地摆出来：[{kind, frame, lines}]。
 
@@ -280,8 +313,12 @@ def entries(preview):
             plan.append({"kind": "cursor", "frame": depth,
                          "lines": ["mmdm.session.set_frame(%d)" % depth]})
             plan.append({"kind": "reach", "frame": depth, "lines": [appearance_request()]})
+        #   编辑那一条请求里判据**自己**前后各点名求一次编辑数据摘要：那两次必须不同（"这条编辑真的
+        #   改了值"），而这条请求的 edit_digest calls 差因此恰好是 2 —— 与别的每一条请求的 0 对照。
         plan.append({"kind": "edit", "frame": depth,
-                     "lines": ["mmdm.session.edit_pose(%r, %r)" % (EDIT_COMPONENT, EDIT_VALUES[index])]})
+                     "lines": [edit_witness_request(),
+                               "mmdm.session.edit_pose(%r, %r)" % (EDIT_COMPONENT, EDIT_VALUES[index]),
+                               edit_witness_request()]})
         plan.append({"kind": "read", "frame": depth, "lines": [appearance_request()]})
     plan.append({"kind": "evidence", "frame": DEPTHS[-1], "lines": [evidence_request()]})
     return plan
@@ -305,6 +342,18 @@ def named_of(text, mark):
             except ValueError:
                 return None
     return None
+
+
+def named_all(text, mark):
+    """一条请求的答案里产品自己印出来的**所有**那一行 JSON（数的是行数，不是"有没有"）。"""
+    out = []
+    for line in (text or "").splitlines():
+        if line.startswith(mark):
+            try:
+                out.append(json.loads(line[len(mark):]))
+            except ValueError:
+                out.append(None)
+    return out
 
 
 class Arm(object):
@@ -369,9 +418,11 @@ def run_arm(preview):
                 report["opened"] = row["state"]
             if entry["kind"] == "edit":
                 pending_edit = row
+                row["witness"] = named_all(row["text"], EDIT_WITNESS_MARK)
             if entry["kind"] == "read":
                 report["steps"].append({
                     "frame": entry["frame"], "edit": pending_edit, "read": row,
+                    "witness": (pending_edit or {}).get("witness"),
                     "replay": sum_deltas(pending_edit.get("replay"), row.get("replay")),
                     "cursor": row["state"].get("frame"),
                     "world_frame": row["state"].get("world_frame"),
@@ -383,7 +434,6 @@ def run_arm(preview):
         report.update({"preview": opened.get("preview"), "has_model": opened.get("has_model"),
                        "has_motion": opened.get("has_motion"), "undo_depth": opened.get("undo_depth"),
                        "end_frame": opened.get("end_frame"), "evidence": evidence,
-                       "edit_digest": evidence.get("edit_digest"),
                        "product_bytes": evidence.get("product_bytes"),
                        "product_sha256": evidence.get("product_sha256")})
         report["own_appearance"] = report["steps"][0].get("appearance") if report["steps"] else None
@@ -425,9 +475,15 @@ class TheSmallScriptInTheTwoPreviewsTest(unittest.TestCase):
                       % (step["frame"], (step["replay"] or {}).get(CALLS_KEY), step_ms(step),
                          phase_text(REPLAY_PHASE, (step["replay"] or {}).get("phase_before")),
                          phase_text(REPLAY_PHASE, (step["replay"] or {}).get("phase_after"))))
-            print("[T119] arm %-9s own appearance at frame %s: %s   product: sha256=%s bytes=%s digest=%s"
+            print("[T119] arm %-9s own appearance at frame %s: %s   product: sha256=%s bytes=%s"
                   % (arm["declared"], arm["own_frame"], str(arm["own_appearance"])[:16],
-                     str(arm["product_sha256"])[:16], arm["product_bytes"], str(arm["edit_digest"])[:16]))
+                     str(arm["product_sha256"])[:16], arm["product_bytes"]))
+            for step in arm["steps"]:
+                witness = step.get("witness") or []
+                print("[T119]   the two digests this criterion named around the edit at frame %s: %s -> %s"
+                      % (step["frame"],
+                         str((witness[0] if witness else {}).get("digest_value"))[:16],
+                         str((witness[1] if len(witness) == 2 else {}).get("digest_value"))[:16]))
 
     # ---- 前提（这一臂真的是它声明的那一份，而且这几条命令真的改了编辑数据）----
 
@@ -446,22 +502,41 @@ class TheSmallScriptInTheTwoPreviewsTest(unittest.TestCase):
                              % (arm["declared"], len(arm["steps"]), len(DEPTHS)))
 
     def test_commands_that_changed_nothing_turn_the_premise_red(self):
-        #   反证臂：这条前提判的是"这几条命令真的改了编辑数据"，喂给"摘要一遍都没重算"的读数必须红。
+        #   反证臂：这条前提判的是"这几条命令真的改了编辑数据"，喂给下面那三种读数都必须红并点名。
         control = premise_problems("the real-time arm", self.real_time)
         self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        silent = dict(self.real_time)
-        silent["steps"] = []
-        for step in self.real_time["steps"]:
-            blank = dict(step)
-            blank["edit"] = dict(step["edit"])
+
+        def broken(label, change):
+            arm = dict(self.real_time)
+            arm["steps"] = []
+            for step in self.real_time["steps"]:
+                blank = dict(step)
+                blank["witness"] = [dict(entry) for entry in (step.get("witness") or [])]
+                arm["steps"].append(change(blank))
+            problems = premise_problems(label, arm)
+            self.assertTrue(problems, "%s: that reading is still taken as a premise: %r" % (label, problems))
+            return problems
+
+        #   (i) 判据自己那两条 digest 请求一遍都没算（相位账说 0，而它必须恰好是 2）。
+        def no_digest(blank):
+            blank["edit"] = dict(blank["edit"])
             blank["edit"]["digest"] = {CALLS_KEY: 0, MS_KEY: 0.0,
                                        "phase_before": {CALLS_KEY: 3, MS_KEY: 1.0},
                                        "phase_after": {CALLS_KEY: 3, MS_KEY: 1.0}}
-            silent["steps"].append(blank)
-        problems = premise_problems("the real-time arm", silent)
-        self.assertTrue(problems, "an arm whose edits recomputed the edit data zero times is still taken as a"
-                                  " premise: %r" % (problems,))
-        self.assertIn(DIGEST_PHASE, "\n".join(problems))
+            return blank
+        self.assertIn(DIGEST_PHASE, "\n".join(broken("the edit request computed no digest", no_digest)))
+
+        #   (ii) 那两次点名求到的值**相同**（这条编辑没改值）。
+        def same_value(blank):
+            blank["witness"][1]["digest_value"] = blank["witness"][0]["digest_value"]
+            return blank
+        self.assertIn("EQUAL", "\n".join(broken("the edit changed no value", same_value)))
+
+        #   (iii) 值变了、而产品自己的记账没动。
+        def no_undo(blank):
+            blank["witness"][1]["undo_depth"] = blank["witness"][0]["undo_depth"]
+            return blank
+        self.assertIn("no undo step", "\n".join(broken("the product recorded no edit", no_undo)))
 
     # ---- 判据 4：实时那份不产生产物（点名到的产物摘要与全程导出那一次相同）
 

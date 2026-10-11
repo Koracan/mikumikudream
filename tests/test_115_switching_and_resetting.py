@@ -28,7 +28,8 @@ world_start= / reseeded_at= / start_frame_hint=）。不读源码 —— 只有�
   sha256 两条（它们必须**前后不变** —— 产物与模式无关，那正是那两条读数的意义）。
 * **切回实时接着走、切来切去幂等**：切回实时那一行读数说世界没重建、世界帧号没动、一笔求值都没跑；
   切去导出 -> 切回实时 -> 再切去导出，第三次与第一次**逐位相同**。
-* **重置物理**：动作的字节与它的摘要一个字节都不变、帧号不变、而世界确实变了（世界被丢掉了：步数账
+* **重置物理**：动作的字节与它的摘要一个字节都不变（摘要那条请求**点名**去问 —— 证据那一格里没有它）、
+  帧号不变、而世界确实变了（世界被丢掉了：步数账
   当场落回去、那一帧的字节换了）。
 * **重置物理不进撤销栈、不改脏；它只在实时预览下出现**（导出预览下具名拒绝、什么都不做）。
 * **重置物理是"一条请求重建"流过那一条缝**（形状判据 + 反证）。
@@ -65,6 +66,9 @@ from test_92_control_port import Port           # noqa: E402 —— 既有那个
 import tmp_root                                 # noqa: E402
 
 TMP = tmp_root.tmp_dir("t115-switching-and-resetting")
+
+#: 那 64 位摘要的形态（点名要它的时候判一次：名字对了、值也得是 sha256）。
+HEX64 = re.compile(r"^[0-9a-f]{64}$")
 
 #: 这一格的两个取值（期望值来自 gui/preview_modes.h 那一份声明，不是被测代码自己造出来的）。
 EXPORT = "export"
@@ -745,7 +749,7 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
         cls.before_switch = cls.script("mmdm.session.state()").get("state") or {}
         cls.rt_dump, cls.rt_path = dump("real-time")
         cls.rt_evidence = cls.named("mmdm.session.evidence()")
-        cls.rt_digest = cls.rt_evidence.get("edit_digest")
+        cls.rt_digest = cls.edit_digest()
         cls.rt_product = cls.rt_evidence.get("product_sha256")
 
         # ---- 切到导出（同步）：读数 + 那一帧的字节 ----
@@ -754,7 +758,7 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
         cls.after_export = cls.to_export.get("state") or {}
         cls.switched_dump, cls.switched_path = dump("switched-once")
         cls.switched_evidence = cls.named("mmdm.session.evidence()")
-        cls.switched_digest = cls.switched_evidence.get("edit_digest")
+        cls.switched_digest = cls.edit_digest()
         cls.switched_product = cls.switched_evidence.get("product_sha256")
 
         # ---- 切回实时：读数（接着走、不重建） ----
@@ -776,7 +780,7 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
         cls.after_reset = cls.reset.get("state") or {}
         cls.reset_dump, cls.reset_path = dump("after-reset")
         cls.reset_evidence = cls.named("mmdm.session.evidence()")
-        cls.reset_digest = cls.reset_evidence.get("edit_digest")
+        cls.reset_digest = cls.edit_digest()
         cls.reset_product = cls.reset_evidence.get("product_sha256")
         cls.undo_after_reset = cls.script("mmdm.session.undo()")
 
@@ -832,6 +836,16 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
     @classmethod
     def script(cls, code, extra_prints=True):
         return run_port_script(cls.port, code, extra_prints=extra_prints)
+
+    @classmethod
+    def edit_digest(cls):
+        """编辑数据的那 64 位：**点名**问一次（那条会话命令走摘要算子）—— 证据里没有这一格。"""
+        answer = cls.named("mmdm.session.digest('edit_data', 'None', 'None', 'None')")
+        value = str(answer.get("digest_value") or "")
+        if not HEX64.match(value):
+            raise AssertionError("naming the edit-data digest answered %r, not a sha256: %s"
+                                 % (value, fold(json.dumps(answer))))
+        return value
 
     @classmethod
     def named(cls, code):

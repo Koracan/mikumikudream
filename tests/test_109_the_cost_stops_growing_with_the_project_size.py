@@ -17,14 +17,13 @@ ADR-0037：结论依赖墙钟的判据有自己的入口（`mise run bench`）�
   `viewport_assembly` / `outline_and_live_range` 的 calls 差必须是 **0** —— 这四相正是
   "每条命令都重算一遍与这次改动无关的东西"那笔账（01 的分相读数就是量它的）。判据**先把原始数字打
   出来**，再断言。
-* **每条编辑真的各摘要一遍**：一条真的改了值的编辑命令里 `edit_digest` 的 calls 差必须恰好是 **2**
-  （改前 / 改后两份数据各一遍）—— 那是值契约（`wrote_edit` 与篡改探测都锚在它上面）。耗时因此**不是
-  平的**，也不该假装是平的：那一条（耗时里除摘要之外没有第二笔随键数长的账）是计时判据，主人是上面
-  那一条 bench 待测项。
+* **一条编辑命令也一遍都不算**：一条真的改了值的编辑命令里 `edit_digest` 的 calls 差必须恰好是 **0**
+  —— 那份摘要是另一条点名请求的事（谁点名谁付那笔钱，见 tests/test_104）。耗时因此**不是平的**，
+  也不该假装是平的：编辑那一笔随键数长的账是计时判据，主人是上面那一条 bench 待测项。
 * **每次编辑都是真的编辑**（避开"键值没变会短路"那个坑）：样本里每个键的平移值都由（轨道，键）算出、
   落在 [0, 1) 里，而判据脚本写进去的那个数在 [0, 1) 之外 —— 结构上撞不上；同一次运行的两次编辑写的
   也**不是同一个数**（把同一个值再写一遍是写回缝的短路，那一档测的就不是编辑了）。真跑那一半也读得到：
-  每个编辑括号里撤销深度真的涨一格、摘要真的算两遍。
+  每个编辑括号里撤销深度真的涨一格（产品自己的记账：只有真的改了值才记）。
 * **样本形状**：每轨键数 = 基准 × 倍数、三档共享同一帧域、三档的键数互不相同（那是"两档之间差的只有
   规模"这条前提）。
 * **反证能红**：四相那一条判据函数喂给"改动前那个形状"（每条常规命令：摘要 1 遍、装配 3 次、
@@ -132,7 +131,7 @@ def delta_of(before, after):
 
 
 class TheCostStopsGrowingWithTheProjectSizeTest(unittest.TestCase):
-    """同一份小脚本在 1× / 2× / 4× 动作规模上各跑一次：那四相的 calls、每条编辑真的各摘要一遍、
+    """同一份小脚本在 1× / 2× / 4× 动作规模上各跑一次：那四相的 calls、每条编辑一遍摘要都不算、
     每次编辑真的改了值（撤销深度真的涨）。只读命令的斜率与编辑那笔账的涨幅是**计时判据**，
     它们的主人是 benchmarks/cost_vs_project_size.py。"""
 
@@ -270,8 +269,8 @@ class TheCostStopsGrowingWithTheProjectSizeTest(unittest.TestCase):
         self.assertEqual(len(set(keys)), len(keys),
                          "two scales have the same key count (%s), so the key-count axis is not scaled at"
                          " all and the slope would be divided by zero" % keys)
-        #   每一次编辑都是**真的**编辑（避开"键值没变会短路"那个坑）：撤销深度真的涨一格、
-        #   摘要真的算两遍。这是真跑的读数，不是从样本的构造里推的。
+        #   每一次编辑都是**真的**编辑（避开"键值没变会短路"那个坑）：撤销深度真的涨一格，而
+        #   那条命令一遍摘要都不算（要摘要的人点名）。这是真跑的读数，不是从样本的构造里推的。
         for scale in self.scales:
             depth = 0
             for bracket in scale["edits"]:
@@ -282,9 +281,10 @@ class TheCostStopsGrowingWithTheProjectSizeTest(unittest.TestCase):
                                    " wrote was already there, so this bracket is the short-circuit and"
                                    " not an edit" % (scale["label"], depth, bracket["undo_depth"]))
                 depth = int(bracket["undo_depth"] or 0)
-                self.assertEqual(int((bracket["delta"].get("edit_digest") or {}).get(CALLS_KEY) or 0), 2,
-                                 "an edit in %s digested the edit data %r time(s), not the pair (before /"
-                                 " after) the value contract asks for: %s"
+                self.assertEqual(int((bracket["delta"].get("edit_digest") or {}).get(CALLS_KEY) or 0), 0,
+                                 "an edit in %s digested the edit data %r time(s); an ordinary edit"
+                                 " command computes none (the digest is computed on request only, and the"
+                                 " criterion that names it pays for it): %s"
                                  % (scale["label"],
                                     (bracket["delta"].get("edit_digest") or {}).get(CALLS_KEY),
                                     json.dumps(bracket["delta"])))

@@ -3,7 +3,7 @@
 """一条会话命令的代价不随工程规模长：票 03 从 tests/test_109 搬过来的**计时那一半**。
 
 ADR-0037：结论依赖墙钟的判据有自己的入口（mise run bench），判据只许**同一次跑内的两臂之差**。
-行为那一半（那四相的调用差必须为 0、每条编辑真的各摘要一遍、每次编辑真的改了值、样本形状）留在
+行为那一半（那四相的调用差必须为 0、一条编辑命令一遍摘要都不算、每次编辑真的改了值、样本形状）留在
 tests/test_109_the_cost_stops_growing_with_the_project_size.py 的**快档**里 —— 档位语义一个字没动，
 那一半照旧跑它那一台真窗口。这一份只带**结论依赖墙钟**的那两条：常量、判据函数、控制臂与反证臂照搬，
 一个数都没改（要动任何一个，另立一票并带自己的反证）。
@@ -16,6 +16,9 @@ tests/test_109_the_cost_stops_growing_with_the_project_size.py 的**快档**里 
   （excess_ms = duration_ms - edit_digest.ms）的涨幅必须远小于那份摘要自己的涨幅，闸 =
   EDIT_EXCESS_FRACTION（0.25）× 摘要的涨幅。为什么用比例而不是绝对的微秒 / 键：摘要自己就随键数长
   （它是值契约），两笔账放在同一个比例里判，换一台机器时它们一起变，比例不跟着漂。
+  那两遍摘要**由这个括号自己点名**（digest(scope=edit_data) 前后各一次，同一个括号里量）：
+  一条常规编辑命令自己一遍都不算（ADR-0038：算只发生在被点名的请求里），所以"除摘要之外那笔账"
+  的分母得由这条待测项自己付 —— 判据、闸与控制臂 / 反证臂一个字都没动，动的只是量的那几行命令。
 
 ## 判据的形状（ADR-0037 第 3 条，这一份不许越界）
 
@@ -85,6 +88,18 @@ SPAN = scale_motion.DEFAULT_SPAN                       # 0..7191，与真动作�
 READ_SCRIPT = "mmdm.session.select_bone(0)\nmmdm.session.set_frame(0)"
 #: 编辑那一段：改的是第 0 根骨在当前帧上的平移 y，值由生成器给（与样本里任何值都不同）。
 EDIT_COMPONENT = "py"
+#: 那个括号里**点名**要一份编辑数据摘要的那一条会话命令（前后各一次：它的 64 位就是 excess 的
+#: 那笔账的参照）。一条常规编辑命令自己一遍都不算，所以那两遍由这个括号自己付（与测试那一侧同形）。
+EDIT_DIGEST_CALL = "mmdm.session.digest('edit_data', 'None', 'None', 'None')"
+
+
+def edit_script(repeat):
+    """一个编辑括号里那几行（逐字）：点名求一次摘要 -> 真的改一个值 -> 再点名求一次。"""
+    return "\n".join([EDIT_DIGEST_CALL,
+                      "mmdm.session.edit_pose(%r, %r)" % (EDIT_COMPONENT, edit_value(repeat)),
+                      EDIT_DIGEST_CALL])
+
+
 #: 一个括号重复几次：取**最小的那一次**（干扰最少的那一份读数），**每一次原始读数都打出来**。
 #:
 #: **这个估计量为什么取最小值**（票 06 的具名决定；两条判据共用它）：在这一条命令上，干扰只会**加上去**
@@ -123,7 +138,8 @@ def edit_value(repeat):
 #: select_bone 在 15038 / 30076 / 60152 键上是 127.6 / 168.8 / 226.4 ms），闸是它的零头。
 MAX_READ_SLOPE_US_PER_KEY = 0.5
 
-#: 编辑命令那一半的闸：除了摘要之外那笔账的涨幅，最多只许是那份摘要自己涨幅的这个比例。
+#: 编辑命令那一半的闸：那个括号里除摘要之外那笔账的涨幅，最多只许是那份摘要自己涨幅的这个比例。
+#: （摘要那两遍由括号自己点名求：一条常规编辑命令自己一遍都不算。）
 EDIT_EXCESS_FRACTION = 0.25
 
 #: 反证臂喂进去的"改动前那个形状"：只读命令的逐档读数（生产者 = notes-scale §6 那次真跑，
@@ -297,8 +313,7 @@ def measure_one_scale(session, model, record):
     session.run_command("mmdm.session.set_frame(0)")
     reads = [session.bracket("%s read[%d]" % (label, i), READ_SCRIPT) for i in range(READ_REPEATS)]
     #   每一次编辑写的是**另一个**值：写回缝在值没变时会短路，那一段测的就不是编辑了。
-    edits = [session.bracket("%s edit[%d]" % (label, i),
-                             "mmdm.session.edit_pose(%r, %r)" % (EDIT_COMPONENT, edit_value(i)),
+    edits = [session.bracket("%s edit[%d]" % (label, i), edit_script(i),
                              wrote=edit_value(i), repeat=i)
              for i in range(EDIT_REPEATS)]
     return {"label": label, "record": record, "reads": reads, "edits": edits}
@@ -376,9 +391,10 @@ def read_command_line():
 
 
 def edit_command_line():
-    """编辑那一条真的跑的那几条**产品**命令（逐字、一行）：一个括号一笔编辑，它们的实参各不相同。"""
-    return " | ".join("mmdm.session.edit_pose(%r, %r)" % (EDIT_COMPONENT, edit_value(i))
-                      for i in range(EDIT_REPEATS))
+    """编辑那几条真的跑的那几条**产品**命令（逐字、一行）：每档 %d 个括号，一个括号三行
+    （点名求摘要 / 真的改一个值 / 再点名求一次），实参各不相同。
+    """ % EDIT_REPEATS
+    return " | ".join(edit_script(i).replace("\n", " | ") for i in range(EDIT_REPEATS))
 
 
 def identity_problems(item_name, ran_line):
@@ -446,7 +462,7 @@ def read_only_command_slope():
 
 
 def edit_excess_over_digest_growth():
-    """待测项之二：编辑命令除摘要之外那笔账的涨幅对摘要自己涨幅的比例（同一次跑内的两臂之比）。"""
+    """待测项之二：编辑那个括号里除摘要之外那笔账的涨幅对摘要自己涨幅的比例（同一次跑内的两臂之比）。"""
     family = measure_family("bench-edit-excess")
     #   身份与读数说的是同一件事：真的跑的那几条产品命令必须与声明里那一格逐字相同。
     identity = identity_problems("edit_excess_over_digest_growth", edit_command_line())
@@ -512,9 +528,10 @@ def edit_excess_over_digest_growth():
             "start_frame": arm.get("start_frame"), "readings": readings}
 
 
-#: 编辑那一条的逐字命令行（声明里那一格）是 edit_value(i) 的 repr 逐个拼出来的 —— 第 3、4 个实参因此带着
-#: 浮点的长尾（12.345878899999999）；那不是笔误：这条通道要求**逐字节**相同，identity_problems() 拿它跟
-#: 当场真的跑过的那几条命令对账，对不上就红。
+#: 编辑那几条的逐字命令行（声明里那一格）与编辑括号自己拼（edit_script）：每一笔 edit_pose 的实参是
+#: edit_value(i) 的 repr（第 3、4 笔因此带着浮点的长尾 12.345878899999999），那两行点名求摘要的命令也在
+#: 同一格里 —— 那不是笔误：这条通道要求**逐字节**相同，identity_problems() 拿它跟当场真的跑过的那几条
+#: 命令对账，对不上就红。
 # BENCH-ITEM: read_only_command_slope -- one read-only session command's cost per key across the 1x / 2x / 4x motion scales
 # BENCH-ITEM: edit_excess_over_digest_growth -- the edit work that is NOT the edit-data digest, against that digest's own growth
 BENCH_ITEMS = (
@@ -527,14 +544,13 @@ BENCH_ITEMS = (
                "mmdm.session.select_bone(0) | mmdm.session.set_frame(0)",
                read_only_command_slope),
     bench_item("edit_excess_over_digest_growth",
-               "the contract this reads: an edit pays the edit-data digest (before / after, it must) and no"
-               " SECOND account that grows with the project's size. The two arms are one real edit command"
-               " (it writes a value that was not there, so the digest runs twice) measured on ONE offscreen"
-               " window at 1x / 2x / 4x motion scale, the least of 4 brackets each; the criterion is the"
-               " growth of duration_ms - edit_digest.ms against the digest's own growth (at most 0.25 x it),"
-               " never an absolute number",
-               "mmdm.session.edit_pose('py', 12.3456789) | mmdm.session.edit_pose('py', 12.3457789)"
-               " | mmdm.session.edit_pose('py', 12.345878899999999)"
-               " | mmdm.session.edit_pose('py', 12.345978899999999)",
+               "the contract this reads: an ordinary edit command computes no edit-data digest of its own,"
+               " so the bracket that wants it names it - and beyond that named work the edit pays no SECOND"
+               " account that grows with the project's size. The two arms are one bracket per repeat: a named"
+               " digest, one real edit (it writes a value that was not there) and the digest again, measured on"
+               " ONE offscreen window at 1x / 2x / 4x motion scale, the least of 4 brackets each; the criterion"
+               " is the growth of duration_ms - edit_digest.ms against the digest's own growth (at most 0.25 x"
+               " it), never an absolute number",
+               " | ".join(edit_script(i).replace("\n", " | ") for i in range(EDIT_REPEATS)),
                edit_excess_over_digest_growth),
 )

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起窗口进程（**三次**：一台离屏窗口跑完整串请求、一次 timeline dump 与一次窗口探针
+# WINDOW-MODULE: 本模块起窗口进程（**三次**：一台离屏窗口跑完整串请求、一次 timeline dump（那一跑交出
+#   两份参照值：那一帧的指纹与另一条前端点名求到的编辑数据摘要）与一次窗口探针
 #   —— 后两个也是 mmdm_gui.exe 的一次启动），所以它在 tests/run_all_collect.py 的
 #   WINDOW_COLD_START_BUDGETS 里有一笔预算 —— 那次冷启数是 worker 数出来的（数在 subprocess.Popen
 #   那条缝上），不是按耗时估的。一台窗口跑完整串请求是这笔预算小的原因。
@@ -8,8 +9,8 @@
 
 判的是**行为与集合**，不判措辞：
 
-* **三个作用域的值与今天那几处产出的值逐位相同**（同一次真跑里对着判）：整份编辑数据 == 会话命令
-  `evidence` 的 `edit_digest`；视口那一批字节（装配出来的顶点流 + 索引流）== `appearance` 的
+* **三个作用域的值与今天那几处产出的值逐位相同**（同一次真跑里对着判）：整份编辑数据 == 另一条前端
+  （时间轴 dump 自己点名求到的那一格，两条路各自借一份宿主视图交字节）；视口那一批字节（装配出来的顶点流 + 索引流）== `appearance` 的
   `upload_fingerprint`；某一帧 == timeline dump 的 `requests[].frames.fingerprint`（今天给全 64 位
   的那一份读数）。**判据里没有"新算一遍自己比自己"**：两侧都是产品那一跑自己交出来的读数。
 * **答案里的格子**：`digest_scope` 就是点名的那一个、`digest_value` 是 64 位小写 hex、与帧有关的
@@ -179,11 +180,14 @@ class TheDigestOperatorTest(unittest.TestCase):
             if not answer.get("ok"):
                 raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
 
-        #   今天那两处产出（同一次真跑、同一台会话上读；判据不自己算一份参照值）。
+        #   今天那几处产出（同一次真跑、同一台会话上读；判据不自己算一份参照值）。
+        #   编辑数据那一份来自**另一条前端**：时间轴 dump 自己点名求的那一格（它借的是与会话命令不同的
+        #   一份宿主视图，所以这两处对上不是"自己比自己"）。
+        other = cls.readings_from_the_other_front_end(cls.model, cls.motion)
         cls.today = {
-            EDIT_SCOPE: cls.answer_object("mmdm.session.evidence()").get("edit_digest"),
+            EDIT_SCOPE: other["edit_data"],
             VIEWPORT_SCOPE: cls.answer_object("mmdm.session.appearance()").get("upload_fingerprint"),
-            FRAME_SCOPE: cls.frame_fingerprint_from_today(cls.model, cls.motion),
+            FRAME_SCOPE: other["frame"],
         }
         #   三个作用域各点名一次（这一跑的三份答案就是后面所有判据的读数）。
         for scope in SCOPES:
@@ -273,8 +277,13 @@ class TheDigestOperatorTest(unittest.TestCase):
         return record
 
     @classmethod
-    def frame_fingerprint_from_today(cls, model, motion):
-        """某一帧的**全 64 位**参照值：今天给它的那一份读数（timeline dump 的 requests[].frames）。"""
+    def readings_from_the_other_front_end(cls, model, motion):
+        """**另一条前端**那一跑的两份参照值（一次时间轴 dump 就够，别再起第二个进程）：
+
+        * edit_data：那份 dump 自己点名求到的编辑数据摘要（它与会话命令借的不是同一份宿主视图，
+          所以两边逐位相同这件事才说得过去）；
+        * frame：那一帧的全 64 位指纹（端口那边没有这一格：指纹只由这条前端印出来）。
+        """
         os.makedirs(TMP, exist_ok=True)
         path = os.path.join(TMP, "frame-%d.json" % WARM_FRAME)
         if os.path.isfile(path):
@@ -287,14 +296,15 @@ class TheDigestOperatorTest(unittest.TestCase):
                               capture_output=True, text=True, encoding="utf-8", errors="replace",
                               timeout=1800, env=env, cwd=ROOT)
         if proc.returncode != 0 or not os.path.isfile(path):
-            raise AssertionError("the frame fingerprint this repository hands over today could not be read"
+            raise AssertionError("what this repository hands over today could not be read"
                                  " (timeline_dump rc=%d): %s" % (proc.returncode, fold(proc.stdout + proc.stderr)))
         with open(path, encoding="utf-8") as handle:
             data = json.load(handle)
         hits = [request for request in data["requests"] if request["frame"] == WARM_FRAME]
         if not hits:
             raise AssertionError("the timeline dump carries no request for frame %d" % WARM_FRAME)
-        return hits[-1]["frames"]["fingerprint"]
+        return {"edit_data": data.get("edit_before_sha256"),
+                "frame": hits[-1]["frames"]["fingerprint"]}
 
     @classmethod
     def console_face(cls, model, motion):

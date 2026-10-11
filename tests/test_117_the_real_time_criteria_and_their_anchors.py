@@ -93,7 +93,8 @@ IDLE_S = 0.9
 
 #: 一个 sha256 的十六进制形态（点名要的读数都是它：指纹 / 摘要 / 产物 sha256）。
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
-#: 点名要的证据那三格（evidence() 的答案里就是这三个名字）。
+#: 这一臂点名要来的那三格：证据那两格（evidence() 的 product_bytes / product_sha256）+ 编辑数据
+#: 那一份摘要（**另一条**点名请求，digest(scope=edit_data)，两条臂各自求一次）。
 EVIDENCE_CELLS = ("edit_digest", "product_bytes", "product_sha256")
 #: 导出态那两臂必须逐位相同的**全部**格：证据三格 + 点名要的外观两格（指纹与它点名的帧号）。
 EXPORT_STATE_CELLS = EVIDENCE_CELLS + ("appearance_in_the_export_state", "appearance_frame_in_the_export_state")
@@ -104,7 +105,8 @@ ARM_MARK = "T117-ARM "
 NAMED_MARK = "T117-NAMED "
 
 #: 那一份脚本（**一条**，两条臂跑的是同一份文本；只差入口上 --preview 那一个字）。它的形状是
-#: "开场声明哪一份 -> 站到某一帧 -> 点名要这一份的外观 -> 切回导出 -> 在导出态点名要证据与外观"。
+#: "开场声明哪一份 -> 站到某一帧 -> 点名要这一份的外观 -> 切回导出 -> 在导出态点名要证据、摘要与外观"
+#: （摘要那 64 位由 digest 那条请求给：证据那一格里没有它）。
 ARM_SCRIPT = "\n".join([
     "import json",
     "import mmdm",
@@ -124,6 +126,7 @@ ARM_SCRIPT = "\n".join([
     "after = session.state()",
     "exported = session.appearance()",
     "evidence = session.evidence()",
+    "digest = session.digest('edit_data', 'None', 'None', 'None')",
     "line('opened', {'preview': opened.get('preview'), 'frame': opened.get('frame'),",
     "                'world_frame': opened.get('world_frame')})",
     "line('own-copy', {'preview': own_state.get('preview'), 'appearance': own.get('upload_fingerprint'),",
@@ -131,7 +134,7 @@ ARM_SCRIPT = "\n".join([
     "line('switch', {'ok': switch.get('ok'), 'preview_before': own_state.get('preview'),",
     "                'preview_after': after.get('preview')})",
     "line('exported', {'preview': evidence.get('preview'), 'appearance': exported.get('upload_fingerprint'),",
-    "                  'frame': exported.get('upload_frame'), 'edit_digest': evidence.get('edit_digest'),",
+    "                  'frame': exported.get('upload_frame'), 'edit_digest': digest.get('digest_value'),",
     "                  'product_bytes': evidence.get('product_bytes'),",
     "                  'product_sha256': evidence.get('product_sha256')})",
 ])

@@ -98,8 +98,9 @@ session.set_frame(%(frame)d)
 edit = session.edit_pose(%(component)r, %(value)r)
 evidence = session.evidence()
 appearance = session.appearance()
+digest = session.digest("edit_data", "None", "None", "None")
 print("%(marker)s" + json.dumps({
-    "edit_digest": evidence["edit_digest"],
+    "edit_digest": digest["digest_value"],
     "product_bytes": evidence["product_bytes"],
     "product_sha256": evidence["product_sha256"],
     "assembly_fingerprint": appearance["upload_fingerprint"],
@@ -321,6 +322,8 @@ def gesture_problems(label, left, right):
 def panel_problems(label, left, right):
     """属性面板那一次编辑：产物与摘要逐位相同；而画的那一批字节必须不同。"""
     problems = []
+    #   编辑数据那一格由**点名**求（digest 那条请求）：两条臂各求一次，两次必须逐位相同 ——
+    #   两处读到的都是同一份编辑数据的 64 位。
     for key in ("product_sha256", "product_bytes", "edit_digest", "edit_bone", "edit_frame"):
         was, now = left.get(key), right.get(key)
         if was != now:

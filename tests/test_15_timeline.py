@@ -178,7 +178,7 @@ class TimelineDumpTest(unittest.TestCase):
         for sample in data["requests"]:
             for key in ("kind", "cache", "cache_key_frame", "world_frame_before", "world_frame_after",
                         "rewound", "physics_advanced", "wrote_edit", "frame_mismatch", "cache_mismatch",
-                        "edit_sha256", "time", "frames"):
+                        "edit_identity", "time", "frames"):
                 self.assertIn(key, sample, "the request is missing %s" % key)
             self.assertIn(sample["cache"], ("hit", "miss", "off"))
             for key in ("bone_sha256", "world_sha256", "local_sha256", "vertex_sha256",
@@ -317,7 +317,10 @@ class ScrubInvarianceTest(unittest.TestCase):
             self.assertEqual(on["frame"], off["frame"])
             self.assertEqual(on["frames"], off["frames"],
                              "frame %d: the displayed data with the cache on and with it off are not bit-for-bit identical" % on["frame"])
-            self.assertEqual(on["edit_sha256"], off["edit_sha256"])
+            self.assertEqual(on["edit_identity"], off["edit_identity"],
+                             "the cache-on and the cache-off run name frame %d differently: the cell that"
+                             " says WHICH edit data these bytes belong to must be the same on both sides"
+                             % on["frame"])
 
     def test_cache_hit_returns_exactly_the_fresh_run_bytes(self):
         proc_back, revisit = timeline_dump("revisit-back", "--scrub", "5,3,5")
@@ -448,16 +451,32 @@ class TimeBaseTest(unittest.TestCase):
 
 class EditDataTest(unittest.TestCase):
     def test_scrub_writes_no_edit_data(self):
+        #   那两份摘要由这一族**点名**求（dump 就是那次点名）：装载不再顺手算一遍，所以基准值是
+        #   这一跑自己在这些请求前后各求一次得来的，不是别处塞进来的一格。
         proc, data = timeline_dump("edit-clean", "--scrub", "0,1,2,3,2,1,0")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertTrue(data["edit_unchanged"])
+        self.assertRegex(data["edit_before_sha256"], "^[0-9a-f]{64}$",
+                         "this dump named no digest before its requests, so 'nothing changed' below"
+                         " would be a comparison of two absences")
         self.assertEqual(data["edit_before_sha256"], data["edit_after_sha256"])
         self.assertEqual(data["edit_records_before"], 0)
         self.assertEqual(data["edit_records_after"], 0)
         self.assertFalse(any(s["wrote_edit"] for s in data["requests"]))
+        #   每一格的身份必须说同一件事：这些字节属于同一份编辑数据（同一个会话序号 + 同一个编辑版本号），
+        #   各自的帧号不同正是它该不同的那一部分。
+        versions = set()
         for sample in data["requests"]:
-            self.assertEqual(sample["edit_sha256"], data["edit_before_sha256"],
-                             "the edit data digest changed after frame %d" % sample["frame"])
+            identity = sample["edit_identity"]
+            self.assertRegex(identity, r"^frame=-?\d+ start=-?\d+ preview=\S+ session=\d+ edit_version=\d+$",
+                             "frame %d: the identity cell is not the identity this criterion reads"
+                             % sample["frame"])
+            self.assertIn("frame=%d " % sample["frame"], identity,
+                          "frame %d: the identity does not name the frame it belongs to" % sample["frame"])
+            versions.add(identity.split("edit_version=")[1])
+        self.assertEqual(len(versions), 1,
+                         "the identity changed over a scrub that wrote nothing (edit versions %r): the"
+                         " edit data moved" % sorted(versions))
 
     def test_replay_and_rewind_do_not_touch_edit_data(self):
         proc, data = timeline_dump("edit-rewind", "--play", "0-12")
@@ -476,7 +495,8 @@ class EditDataTest(unittest.TestCase):
                         "(verdict one: it has to be loud): %r"
                         % (data["log"],))
         self.assertFalse(data["edit_unchanged"])
-        self.assertNotEqual(data["edit_before_sha256"], data["edit_after_sha256"])
+        self.assertNotEqual(data["edit_before_sha256"], data["edit_after_sha256"],
+                            "the injection wrote a key, yet the two digests this dump named are equal")
         self.assertEqual(data["edit_records_after"], 1)
         wrote = [s for s in data["requests"] if s["wrote_edit"]]
         self.assertEqual([s["frame"] for s in wrote], [2])

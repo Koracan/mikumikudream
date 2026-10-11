@@ -3,13 +3,14 @@
 # WINDOW-MODULE: 本模块起窗口进程（**一次**：整串请求都跑在同一台窗口上），所以它在
 #   tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算 —— 那次冷启数是 worker 数出来的
 #   （数在 subprocess.Popen 那条缝上），不是按耗时估的。一台窗口跑完整串请求是这笔预算小的原因。
-"""编辑数据摘要与写回产物退出**常规**答案，只有点名那条请求才给 —— 而且点名是一个**名字**。
+"""写回产物退出**常规**答案，只有点名那条请求才给 —— 而且点名是一个**名字**；摘要那 64 位归另一条点名请求。
 
 判的是**行为与集合**，不判措辞：
 
 * **两条答案的键集对着判**（都取自同一次真跑）：一条普通会话命令的答案与那条点名请求的答案，
-  差**恰好**是那三格（`edit_digest` / `product_bytes` / `product_sha256`）。普通答案里一格都不许有
-  它们 —— 判的是**集合**，不是某句话里有没有那个词。
+  差**恰好**是那两格（`product_bytes` / `product_sha256`）。普通答案里一格都不许有它们 ——
+  判的是**集合**，不是某句话里有没有那个词。编辑数据那 64 位不在这一条请求里：它是 `digest`
+  那条请求的事，本模块另外判它不在证据里、而在那条点名请求里（见下面那两条）。
 * **点名那一条的值是真的**：摘要与 sha256 都是 64 位十六进制、字节数大于零（先打原始值再断言）。
 * **点名读到的产物 == 算子那条路产出的字节**（"GUI 写回 == 算子产物"那条读数经点名请求继续活着）：
   同一份夹具、同一组参数，一条走会话（端口的 invoke），一条走命令行（写一个文件），两边逐字节相同。
@@ -52,12 +53,17 @@ ENCODE_PHASE = "motion_encode"
 CALLS_KEY = "calls"
 MS_KEY = "ms"
 
-#: 点名要证据的那条会话命令，以及它多出来的那三格（名字来自产品，判据按名字取值）。
+#: 点名要证据的那条会话命令，以及它多出来的那两格（名字来自产品，判据按名字取值）。
 EVIDENCE_COMMAND = "evidence"
+#: 证据那条请求**不该**带的那一格：编辑数据的摘要归摘要那条请求（本模块判它不在证据里）。
 DIGEST_CELL = "edit_digest"
 BYTES_CELL = "product_bytes"
 SHA_CELL = "product_sha256"
-EVIDENCE_CELLS = (DIGEST_CELL, BYTES_CELL, SHA_CELL)
+EVIDENCE_CELLS = (BYTES_CELL, SHA_CELL)
+#: 摘要那条请求（点名要那 64 位的那一条）与它答出来的那一格。
+DIGEST_COMMAND = "digest"
+DIGEST_VALUE_CELL = "digest_value"
+DIGEST_SCOPE = "edit_data"
 HEX64 = r"^[0-9a-f]{64}$"
 
 #: 这一台窗口上那串请求的位置：先擦到一个便宜又确定的帧（括号之外），编辑那条命令要先有一根选中的骨。
@@ -119,16 +125,25 @@ def delta_of(before, after):
 
 
 def carried_evidence_problems(label, cells):
-    """一个答案里有没有那三格证据：有 ⇒ 点名是哪几格（判**集合**，不判措辞）。
+    """一个答案里有没有证据那两格：有 ⇒ 点名是哪几格（判**集合**，不判措辞）。
 
     它只用一份键集，所以把"证据塞回每一条答案"的那一份喂进来它照样判 —— 反证臂就是这么做的。
     """
     carried = sorted(name for name in EVIDENCE_CELLS if name in set(cells))
     if not carried:
         return []
-    return ["%s carries %s: the evidence about the edit data (the digest and the product of the write-back)"
+    return ["%s carries %s: the evidence about the write-back product (the delivered bytes and their sha)"
             " is supposed to be **absent** from an ordinary answer and produced only when a request names it"
             % (label, ", ".join(carried))]
+
+
+def carried_digest_problems(label, cells):
+    """一个答案里有没有编辑数据那 64 位：有 ⇒ 点名它（那是 digest 那条请求的事）。"""
+    if DIGEST_CELL not in set(cells):
+        return []
+    return ["%s carries %s: the edit data content digest belongs to the request that names it (the %s"
+            " command); the evidence request is about the product the motion encodes to"
+            % (label, DIGEST_CELL, DIGEST_COMMAND)]
 
 
 def named_answer_problems(ordinary, named):
@@ -186,6 +201,10 @@ class TheEvidenceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
         cls.ordinary_keys = sorted(cls.ordinary_answer.keys())
         cls.named_answer = cls.answer_object("mmdm.session.%s()" % EVIDENCE_COMMAND)
         cls.named_keys = sorted(cls.named_answer.keys())
+        #   摘要那 64 位是**另一条**点名请求：它答出来的那一份在这里也读一遍（证据里不许有它）。
+        cls.digest_answer = cls.answer_object(
+            "mmdm.session.%s(%r, 'None', 'None', 'None')" % (DIGEST_COMMAND, DIGEST_SCOPE))
+        cls.digest_keys = sorted(cls.digest_answer.keys())
         #   点名之后再去问一条普通命令：那三格在这里必须是**缺席**（旧值会是上一次的读数）。
         cls.after_the_naming = cls.answer_cells("mmdm.session.set_frame(%d)" % WARM_FRAME)
         #   端口那一封信封自己那一格（state）也是常规答案：它一格证据都不许带。
@@ -289,23 +308,40 @@ class TheEvidenceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
         print("[T105] the premise: %s, %s cpu(s), offscreen window"
               % (platform.platform(), os.cpu_count()))
         print("[T105] an ordinary answer's cells: %s" % json.dumps(self.ordinary_keys))
-        print("[T105] the named request's cells:  %s" % json.dumps(self.named_keys))
-        problems = carried_evidence_problems("an ordinary session command's answer", self.ordinary_keys)
-        problems += carried_evidence_problems("the port answer's state block", self.envelope_cells)
+        print("[T105] the evidence request cells: %s" % json.dumps(self.named_keys))
+        print("[T105] the digest request cells:   %s" % json.dumps(self.digest_keys))
+        problems = carried_evidence_problems("an ordinary session command answer", self.ordinary_keys)
+        problems += carried_evidence_problems("the port answer state block", self.envelope_cells)
+        problems += carried_digest_problems("an ordinary session command answer", self.ordinary_keys)
+        problems += carried_digest_problems("the evidence request answer", self.named_keys)
         self.assertEqual(problems, [], "\n".join(problems))
         problems = named_answer_problems(self.ordinary_keys, self.named_keys)
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_the_named_request_answers_with_the_digest_and_the_product(self):
+    def test_the_named_request_answers_with_the_product_and_not_with_the_digest(self):
         reading = self.named_answer
-        print("[T105] the named request answered: %s"
+        print("[T105] the evidence request answered: %s"
               % json.dumps({name: reading.get(name) for name in EVIDENCE_CELLS}, sort_keys=True))
-        self.assertRegex(str(reading.get(DIGEST_CELL)), HEX64,
-                         "the named request's edit-data digest is not a sha256: %r" % (reading.get(DIGEST_CELL),))
         self.assertRegex(str(reading.get(SHA_CELL)), HEX64,
-                         "the named request's product sha256 is not a sha256: %r" % (reading.get(SHA_CELL),))
+                         "the named request product sha256 is not a sha256: %r" % (reading.get(SHA_CELL),))
         self.assertGreater(int(reading.get(BYTES_CELL) or 0), 0,
                            "the named request reports a product of zero bytes: %r" % (reading,))
+        self.assertNotIn(DIGEST_CELL, reading,
+                         "the evidence request handed out the edit-data digest: that 64-bit value belongs"
+                         " to the request that names it (%s)" % DIGEST_COMMAND)
+
+    def test_the_digest_comes_from_the_request_that_names_it(self):
+        #   摘要那条请求：点名要才给，给的是 64 位小写 hex，而且它**不是**证据那一格。
+        value = str(self.digest_answer.get(DIGEST_VALUE_CELL) or "")
+        print("[T105] the digest request answered scope=%r value=%s"
+              % (self.digest_answer.get("digest_scope"), value))
+        self.assertEqual(self.digest_answer.get("digest_scope"), DIGEST_SCOPE,
+                         "the digest request answered for another scope: %r" % (self.digest_answer,))
+        self.assertRegex(value, HEX64,
+                         "the digest request value is not a sha256: %r" % (value,))
+        self.assertNotIn(DIGEST_VALUE_CELL, self.named_keys,
+                         "the evidence request carries the digest value cell, so the two requests are not"
+                         " two requests after all")
 
     def test_the_named_request_returns_the_product_the_operator_path_produces(self):
         #   同一个算子、同一组参数、同一份输入：会话这一侧点名读到的产物 == 命令行那一侧写出的文件。
@@ -363,12 +399,18 @@ class TheEvidenceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
         self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
 
         every_answer = set(self.ordinary_keys) | set(EVIDENCE_CELLS)
-        problems = carried_evidence_problems("an ordinary session command's answer", every_answer)
-        self.assertTrue(problems, "an answer that carries the digest and the product is still judged as"
-                                  " fine => this criterion spins on nothing")
+        problems = carried_evidence_problems("an ordinary session command answer", every_answer)
+        self.assertTrue(problems, "an answer that carries the product is still judged as fine =>"
+                                  " this criterion spins on nothing")
         for name in EVIDENCE_CELLS:
             self.assertIn(name, "\n".join(problems),
                           "when it goes red it has to name the cell it judged: %s" % problems)
+        #   第二半反证：把编辑数据那一格塞进**证据**那条答案里也必须红（它属于摘要那条请求）。
+        with_the_digest = set(self.named_keys) | {DIGEST_CELL}
+        problems = carried_digest_problems("the evidence request answer", with_the_digest)
+        self.assertTrue(problems, "an evidence answer that carries the edit-data digest is still judged as"
+                                  " fine => this criterion spins on nothing")
+        self.assertIn(DIGEST_CELL, "\n".join(problems))
 
 
 if __name__ == "__main__":
