@@ -358,8 +358,9 @@ bool window_probe_request_from(const mmdm::gui::EntryArgs& args, WindowProbeRequ
 namespace {
 
 //   ② trigger 的那一条结论必须属于**被触发的那个动作**（没接上时 last_outcome() 还是上一条）；
-//   ④ 有要上传的那批字节时，控件里那一份与结论里那一份必须是**同一批字节** —— 比的是两枚**内容摘要**
-//      （身份那一格里有一格是会话侧只增的装配序号，两边差一步是合法的，见下面那条守卫）。
+//   ④ 这条 op 交下去的那批字节必须真的到了控件手里 —— 比的是**交接那一刻**两枚**内容摘要**
+//      （身份那一格里有一格是会话侧只增的装配序号，两边差一步是合法的；为什么不在很久之后再读控件，
+//      见下面那条守卫）。
 struct OpCheck {
     bool ok = false;
     std::string failure;
@@ -367,7 +368,8 @@ struct OpCheck {
 
 OpCheck check_window_op(const mmdm::gui::MainWindow& window, const mmdm::gui::WindowOp& op,
                         std::size_t log_before, std::size_t log_after,
-                        const std::string& conclusion_upload_sha256)
+                        const std::string& conclusion_upload_sha256,
+                        const std::string& widget_upload_sha256)
 {
     OpCheck check;
     const long long delta = static_cast<long long>(log_after) - static_cast<long long>(log_before);
@@ -427,14 +429,15 @@ OpCheck check_window_op(const mmdm::gui::MainWindow& window, const mmdm::gui::Wi
         }
     }
     if (outcome.upload_ok && window.viewport() != nullptr) {
-        //   这一条问的是"控件画的那批字节与结论说的那批字节是不是**同一批字节**" ⇒ 比**内容摘要**。
-        //   不能比身份串：那一格里有一格是会话侧只增的装配序号（常驻那一拍的去重就靠它），窗口手上
-        //   这一批与结论那一批之间差一步装配序号是**合法**的，而那一格之差会把"同一批字节"读成"不是"。
-        //   两枚各算一遍：结论那一枚由调用方算一次传进来（同一趟里 [VIEWPORT] / [GIZMO] 那两行也读它）。
-        const std::string held = viewport_scene_fingerprint(window.viewport()->scene());
-        if (held != conclusion_upload_sha256) {
-            check.failure = "the bytes to upload in the widget (sha256 " + held + ") and the ones in the verdict (sha256 " +
-                            conclusion_upload_sha256 +
+        //   这一条问的是"控件收到了这条 op 交下去的那批字节没有" —— 比**内容摘要**，而且比的是
+        //   **交接那一刻**控件手里那一枚（两枚都由调用方当场读好传进来）。
+        //   不比身份串：那一格里有一格是会话侧只增的装配序号（常驻那一拍的去重就靠它），
+        //   两边差一步装配序号是**合法**的，那一格之差会把"同一批字节"读成"不是"。
+        //   也不在**很久之后**再读一次控件：实时预览下常驻那一拍会把下一拍的世界交给窗口（合法），
+        //   拿那个去比就是拿"另一批"去比"这一批" —— 那是误报，不是这条判据要抓的坏法。
+        if (widget_upload_sha256 != conclusion_upload_sha256) {
+            check.failure = "the bytes to upload in the widget (sha256 " + widget_upload_sha256 +
+                            ") and the ones in the verdict (sha256 " + conclusion_upload_sha256 +
                             ") are not the same batch - the widget and the probe must read the SAME verdict"
                             " (these are the two content digests of those two batches)";
             return check;
@@ -1184,6 +1187,15 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
             window.viewport() != nullptr ? window.viewport()->view_navigation_events()
                                          : mmdm::gui::Viewport::ViewNavigationEvents{};
         const mmdm::gui::AppOutcome& outcome = window.run_window_op(op);
+        //   控件**此刻**手里那一批的**内容摘要** —— 就在这条 op 自己把那一批交下去的那一刻读
+        //   （窗口那条命令路的收尾就是 show_the_session_now(结局那一份)，交完才回到这里）。
+        //   守卫问的是"这条 op 交下去的那一批，控件收到了没有"，不是"这条 op 之后很久控件还拿着它没有"：
+        //   实时预览下常驻那一拍（resident_world_beat）本来就按拍把**又走了一拍**的世界交给窗口，
+        //   于是"op 之后控件手里换成下一拍那一份"是**合法**的，不是这条判据要抓的坏法。
+        const std::string widget_upload_sha256 =
+            outcome.upload_ok && window.viewport() != nullptr
+                ? viewport_scene_fingerprint(window.viewport()->scene())
+                : std::string();
         instrument.disarm();   // 仪器只覆盖"这一条 op 本身"（后面的抽事件/刷新不算法）
         const long long op_ms = instrument.op_ms();
         const std::size_t after = window.session().command_log().size();
@@ -1244,7 +1256,8 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
                          static_cast<int>(i), op.text.c_str(), window.viewport_ledger().uploads);
             failed = true;
         }
-        const OpCheck check = check_window_op(window, op, before, after, conclusion_upload_sha256);
+        const OpCheck check =
+            check_window_op(window, op, before, after, conclusion_upload_sha256, widget_upload_sha256);
         if (!check.ok) {
             std::fprintf(stderr, "[FAIL] window op %d %s: %s\n", static_cast<int>(i), op.text.c_str(),
                          check.failure.c_str());
