@@ -12,7 +12,7 @@
         全量档里 110+ 个模块测的是 build/mmdm.exe，而打包前置阶段喂的是便携那份：**两份都要**。
         只建便携那份，全量档要么被陈旧守卫当场拒，要么在别人刚建的 exe 上跑。
     * --tier self-test      ->  mise run build                （开发版 -> build/mmdm.exe）
-        自检档的判据测的是测试/构建入口机器本身，没有一条消费便携包：只建开发版那一份。
+        自检档的判据测的是**仓库里非产品的那一半**（测试机器 + 读数机器），没有一条消费便携包：只建开发版那一份。
     * --no-build            ->  一次 configure 都不跑；在盘上那份上忠实测
     * --mmdm <exe>          ->  隐含 --no-build（"我自己那份"与"替你构建"是矛盾的），并自己报一行
 
@@ -86,8 +86,8 @@ USAGE = """usage: mise run test [task argument]... [runner argument]...
     --tier fast|full|self-test
                           fast (default) = the fast tier; full = the full tier (release /
                           wrap-up), which also builds the portable variant that the packaging
-                          pre-stage consumes; self-test = the criteria that judge the test /
-                          build entry machine itself (dev variant only)
+                          pre-stage consumes; self-test = the criteria that judge the repository's
+                          non-product half (the test machine + the readings machine), dev variant only
     --jobs N / -j N       worker processes
     --pattern GLOB        run only the matching cases (a segment without a suffix gets .py filled
                           in, and | unions several globs; without it the tier decides)
@@ -209,8 +209,9 @@ def build_plan(task_flags, runner_args):
                 % os.path.abspath(pack_exe_dir())], ["build", "portable-build"]
     if tier == SELF_TEST_TIER:
         return ["tier %s: mise run build (dev -> %s)" % (tier, os.path.abspath(env_build_dir())),
-                "  the %s tier's criteria judge the test/build entry machine itself; not one of"
-                " them consumes the package, so nothing else is built" % tier], ["build"]
+                "  the %s tier's criteria judge the repository's non-product half (the test machine"
+                " + the readings machine); not one of them consumes the package, so nothing else is"
+                " built" % tier], ["build"]
     return ["tier %s: mise run build (dev -> %s)" % (tier, os.path.abspath(env_build_dir())),
             "  the %s tier measures build/%s and consumes no package, so nothing else is built"
             % (tier, EXE_NAME)], ["build"]
