@@ -133,7 +133,7 @@ def calls_of(block, phase):
 
 
 def delta_of(before, after):
-    """两次累计读数之差：按**名字**减，不假设顺序，也不假设只有六个名字。"""
+    """两次累计读数之差：按**名字**减，不假设顺序，也不假设只有这几个名字。"""
     delta = {}
     for name in sorted(set(before) | set(after)):
         was = before.get(name) if isinstance(before.get(name), dict) else {}
