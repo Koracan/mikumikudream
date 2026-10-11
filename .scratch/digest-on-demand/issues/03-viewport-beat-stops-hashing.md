@@ -24,3 +24,11 @@
 ## Comments（续）
 
 - 返工（票 04 的第一次 `mise run pack` 抓到）：`tools/check_portable.py` 那两条窗口路径判据仍把 `[STEP] upload=` 当**内容**读，而它自本票起是身份串（含只增的 `sequence`/`edit` 计数器）⇒ 同一帧两次读必然不等、打包不产 zip。已在 `.dsh/wt/dod-03b`（分支 `feat/dod-03b-pack-criteria-name-the-bytes`）按本票在 `test_107` 用过的同一形状改判。
+
+## Comments（续 2：全量档那一轮的返工）
+
+- **03b**（`8ba56dc`，rebase 后 `8917cdf`）：`tools/check_portable.py` 那 4 条窗口路径判据按本票在 `test_107` 用过的同一形状改判（内容读探针自己点名算出来的 `conclusion_batch_sha256` + 帧号，身份只判形状，缺格是红）；顺手改掉 `tests/test_15`（两处，其中一处自本票起**永远红**、只是快档不收）、`tests/test_59`（两处）、`tests/test_62`（一处）。`mise run pack` 从"不产 zip"变 **rc=0**（zip 29 129 991 B，判据 0 条 FAIL）。
+- **03c**（`912da86`）：全量档那 9 条红里的 6 条（`test_60` 1 / `test_61` 5）+ 另外 6 处**恒真或必红**的读数（`test_62` / `test_65` / `test_66` / `test_116`）一并改成读点名摘要；新增 `tools/window_batch.py`（身份形状与那几格的解析，唯一一份实现，`check_portable` 从它取）。逐处点名表（105 个候选行）在它的回报里。
+- **03d**（`0a9d232`）：产品侧那格恒 0 的 `upload_same`（拿摘要与身份比）改成两枚**内容摘要**比；那一趟的几何哈希只算一遍、两条结论行（`[GIZMO]` / `[VIEWPORT]`）共用。
+- **03e**：`src/gui/main.cpp` 那条 "the widget and the probe must read the SAME verdict" 守卫也在比身份 ⇒ "装配序号差一步、字节相同"被读成缺陷；正在改判为比**内容摘要**（`sequence` 那一格留在身份里：`shell.cpp` 的常驻去重靠它）。
+- 复核（tech lead）：main 上 `test_60/61/62/65/66/80/116` 共 **186/186 绿**；全量档 `2766 例 2765 绿`（唯一那条红就是 03e 要修的那处）。
