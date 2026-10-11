@@ -67,6 +67,7 @@ for _path in (HERE, ROOT, os.path.join(ROOT, "tests"), os.path.join(ROOT, "tools
 import ground_truth                                   # noqa: E402 —— 真资产的定位与红契约
 import tmp_root                                       # noqa: E402 —— 临时文件的唯一落点
 from test_92_control_port import Port                 # noqa: E402 —— 既有那个起真窗口的 harness
+from test_13_gui_shell import gui_environment         # noqa: E402 —— 窗口二进制在哪：只有一份实现
 from mmd_harness import scale_motion                  # noqa: E402 —— 动作侧倍数样本的唯一生成器
 
 from registry import bench_item                       # noqa: E402 —— 待测项那份声明的唯一实现
@@ -439,6 +440,7 @@ def read_only_command_slope():
         readings["slope_us_per_key_%s_to_%s" % (earlier[0], later[0])] = round(
             slope_us_per_key((earlier[1], earlier[2]), (later[1], later[2])), 6)
     return {"command": declared_command("read_only_command_slope"),
+            "guest_exe": os.path.abspath(gui_environment().exe),
             "preview": arm.get("preview"), "world_frame": arm.get("world_frame"),
             "start_frame": arm.get("start_frame"), "readings": readings}
 
@@ -505,6 +507,7 @@ def edit_excess_over_digest_growth():
         readings["excess_growth_ms"] = round((last[2] - last[3]) - (first[2] - first[3]), 3)
         readings["allowed_excess_growth_ms"] = round(EDIT_EXCESS_FRACTION * (last[3] - first[3]), 3)
     return {"command": declared_command("edit_excess_over_digest_growth"),
+            "guest_exe": os.path.abspath(gui_environment().exe),
             "preview": arm.get("preview"), "world_frame": arm.get("world_frame"),
             "start_frame": arm.get("start_frame"), "readings": readings}
 

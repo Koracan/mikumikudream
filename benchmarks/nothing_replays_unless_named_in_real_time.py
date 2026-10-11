@@ -70,6 +70,7 @@ for _path in (HERE, ROOT, os.path.join(ROOT, "tests"), os.path.join(ROOT, "tools
 #: （前提 / 产物身份 / 两份世界）都还住在这里，本模块**import 它**，不抄第二份。
 import test_119_nothing_replays_unless_named_in_real_time as moved  # noqa: E402
 
+from test_13_gui_shell import gui_environment  # noqa: E402 —— 窗口二进制在哪：只有一份实现
 from registry import bench_item  # noqa: E402 —— 待测项的声明只有那一份实现
 
 REAL_TIME = moved.REAL_TIME
@@ -409,7 +410,8 @@ def the_replay_account_in_the_two_previews():
     readings["export.growth_ratio"] = ratio(_last(paying_ms), _first(paying_ms))
     readings["two_arms.apart_ratio"] = ratio(_last(paying_ms), _last(flat_ms))
     readings["real-time.growth_share"] = ratio(_growth(flat_ms), _growth(paying_ms))
-    reading = {"command": ITEM_COMMAND}
+    reading = {"command": ITEM_COMMAND,
+               "guest_exe": os.path.abspath(gui_environment().exe)}
     reading.update(identity_sentences(identities))
     reading["arms"] = identities
     reading["readings"] = readings
