@@ -3,32 +3,36 @@
 # WINDOW-MODULE: 本模块起窗口进程（**一次**：三档规模都跑在同一台窗口上），所以它在
 #   tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算 —— 那次冷启数是 worker 数出来的
 #   （数在 subprocess.Popen 那条缝上），不是按耗时估的。一台窗口跑完三档是这笔预算小的原因。
-"""一条会话命令的代价不再随工程规模长：同一份小脚本在 1× / 2× / 4× 规模上各跑一次，比两次读数。
+"""一条会话命令的代价与工程规模无关：**行为那一半**留在这里，计时那一半搬去了 bench。
 
-判的是**行为与集合**，不判措辞：
+ADR-0037：结论依赖墙钟的判据有自己的入口（`mise run bench`），判据只许同一次跑内的两臂之差。
+所以本文件里那两条**结论依赖墙钟**的判据（只读命令的斜率、编辑命令的 excess 对摘要涨幅的比例）
+连同它们的控制臂与反证臂一起搬进了 `benchmarks/cost_vs_project_size.py`，常量一个没动；本文件留下
+的是**行为那一半**（读的是调用数与撤销深度，不读墙钟），照旧在快档里绿：
 
 * **规模那一档是动作侧**：真资产（miku.pmx：206 骨 / 25164 顶点）当**固定点**，动作按
   tools/mmd_harness/scale_motion.py 造三份**共享同一帧域**（0..7191）的样本，键数 15038 / 30076 / 60152。
   模型侧的倍数样本一份都不造（本票不做），几何那一轴靠"三档用的是同一个模型"固定住。
-* **只读命令的斜率**：同一段小脚本（选一根骨 + 擦到它已经站着的帧）在三档上的 `duration_ms`，
-  逐对算微秒 / 键的斜率。被换掉的那个形状实测是 2.2 µs/键（notes-scale §6 那次真跑），闸是它的零头。
-  **先 print 全部原始数字，再 assert**；量在醒着的机器上（前提在断言前面打出来）。
 * **那几相一个都不动**：一条常规（只读）命令里 `edit_digest` / `motion_encode` /
   `viewport_assembly` / `outline_and_live_range` 的 calls 差必须是 **0** —— 这四相正是
   "每条命令都重算一遍与这次改动无关的东西"那笔账（01 的分相读数就是量它的）。判据**先把原始数字打
   出来**，再断言。
-* **编辑命令：如实记、分开判**。一条真的改了值的编辑命令**必须**把改前 / 改后两份数据各摘要一遍 ——
-  那是值契约（`wrote_edit` 与篡改探测都锚在它上面），所以它的耗时**不是平的**，也不该假装是平的。
-  这里判的是另一半：编辑里除了那份摘要之外**没有第二笔随键数长**的账
-  （`excess_ms = duration_ms - edit_digest.ms` 的涨幅必须远小于那份摘要自己的涨幅）。原始数字全打
-  出来，三格（两档的摘要、两档的 excess）都落在断言前面。
+* **每条编辑真的各摘要一遍**：一条真的改了值的编辑命令里 `edit_digest` 的 calls 差必须恰好是 **2**
+  （改前 / 改后两份数据各一遍）—— 那是值契约（`wrote_edit` 与篡改探测都锚在它上面）。耗时因此**不是
+  平的**，也不该假装是平的：那一条（耗时里除摘要之外没有第二笔随键数长的账）是计时判据，主人是上面
+  那一条 bench 待测项。
 * **每次编辑都是真的编辑**（避开"键值没变会短路"那个坑）：样本里每个键的平移值都由（轨道，键）算出、
   落在 [0, 1) 里，而判据脚本写进去的那个数在 [0, 1) 之外 —— 结构上撞不上；同一次运行的两次编辑写的
   也**不是同一个数**（把同一个值再写一遍是写回缝的短路，那一档测的就不是编辑了）。真跑那一半也读得到：
   每个编辑括号里撤销深度真的涨一格、摘要真的算两遍。
-* **反证能红**：同一条判据函数喂给"改动前那个形状"（只读命令每条约 2.2 µs/键的线性、四相都在动、
-  编辑里多一笔产物编码）必须红，并点名它判的是哪两档、期望多少、实际拿到多少。三条臂的控制组
-  都先自证本次真跑的读数本来是绿的。
+* **样本形状**：每轨键数 = 基准 × 倍数、三档共享同一帧域、三档的键数互不相同（那是"两档之间差的只有
+  规模"这条前提）。
+* **反证能红**：四相那一条判据函数喂给"改动前那个形状"（每条常规命令：摘要 1 遍、装配 3 次、
+  大纲与活范围 1 次）必须红，并点名它判的是哪一相、期望多少、实际拿到多少；控制组先自证本次真跑
+  的读数本来是绿的。
+
+这些判据的输入里**没有墙钟**：读的是相位账的调用数与会话的撤销深度（`duration_ms` 与分相的 `ms`
+是这一跑自己的原始读数，**只打不判**）。档位语义一个字没动，本模块照旧在快档里。
 
 harness 与别处共用：起窗口、发请求、收答案都是 tests/test_92_control_port.py 那个 Port（同一形状，
 一台窗口跑完整串请求）；真资产由 tests/ground_truth.py 定位（缺 ⇒ 红，不 skip）；样本落在
@@ -85,57 +89,17 @@ def edit_value(repeat):
     """第 repeat 次编辑写进去的那个数（每一次都不同，且都在 [0, 1) 之外）。"""
     return scale_motion.PROBE_VALUE + repeat * EDIT_VALUE_STEP
 
-#: 只读命令的斜率闸（微秒 / 键）。被换掉的那个形状实测是 **2.2 µs/键**（notes-scale §6：同一份
-#: select_bone 在 15038 / 30076 / 60152 键上是 127.6 / 168.8 / 226.4 ms），闸是它的零头。
-MAX_READ_SLOPE_US_PER_KEY = 0.5
 
-#: 编辑命令那一半的闸：除了摘要之外那笔账的涨幅，最多只许是那份摘要自己涨幅的这个比例。
-#: 为什么不是一个绝对的 µs/键：摘要自己就随键数长（它是值契约），把两者放在**同一个比例**里判，
-#: 换一台机器时那两笔账一起变，比例不跟着漂。实测见模块自己打出来的那张表。
-EDIT_EXCESS_FRACTION = 0.25
-
-#: 反证臂喂进去的"改动前那个形状"：只读命令的逐档读数（生产者 = notes-scale §6 那次真跑，
-#: 同一份 select_bone / 同一台机器家族 / 同一个模型；15038 / 30076 / 60152 键）。
-BEFORE_READ_POINTS = (("scale-1x", 15038, 127.6), ("scale-2x", 30076, 168.8), ("scale-4x", 60152, 226.4))
 #: 反证臂喂进去的"改动前那个形状"：一条常规命令里的四相 calls
 #: （生产者 = 票 03 / 04 / 05 各自票面里那条"改动前"的读数：摘要每条命令 1 遍、装配 3 次、
 #: 大纲与活范围 1 次）。
 BEFORE_SIZE_PHASE_CALLS = {"edit_digest": 1, "motion_encode": 0, "viewport_assembly": 3,
                            "outline_and_live_range": 1}
-#: 反证臂喂进去的"编辑里多一笔产物编码"：一个编辑括号的 duration_ms / edit_digest.ms
-#: （改动前那个形状：产物编码真的在普通编辑里跑过，而它随键数长 —— 那笔账见票 04 §3 的 30.845 ms / 15k 键）。
-BEFORE_EDIT_POINTS = (("scale-1x", 15038, 200.0, 180.0), ("scale-4x", 60152, 700.0, 360.0))
 
 
 def fold(text, limit=1200):
     joined = " / ".join(line.strip() for line in (text or "").split("\n") if line.strip())
     return joined[:limit]
-
-
-def slope_us_per_key(earlier, later):
-    """两档之间"每条命令的耗时"对"键数"的斜率（微秒 / 键）：(keys, ms) 两点。"""
-    return (later[1] - earlier[1]) * 1000.0 / float(later[0] - earlier[0])
-
-
-def read_slope_problems(label, points, ceiling_us_per_key):
-    """一段只读脚本在两个规模上的斜率：逐对算，任何一对超过闸就点名那一对与两个数。
-
-    points = [(档名, 键数, duration_ms), ...]。它只用**两次读数之差**这一个数，所以把这一份读数换成
-    "改动前那个形状"的那一份（2.2 µs/键），它照样判 —— 反证臂就是这么做的，不必去改产品。
-    """
-    ordered = sorted(points, key=lambda point: point[1])
-    if len(ordered) < 2:
-        return ["%s: %d reading(s) is not a slope (a comparison needs at least two scales)"
-                % (label, len(ordered))]
-    problems = []
-    for earlier, later in zip(ordered, ordered[1:]):
-        slope = slope_us_per_key((earlier[1], earlier[2]), (later[1], later[2]))
-        if slope > ceiling_us_per_key:
-            problems.append("%s: %s -> %s costs %.3f us per key (%d keys: %r ms -> %d keys: %r ms), over"
-                            " the %.3f us/key ceiling: this command's cost still grows with the project's"
-                            " size" % (label, earlier[0], later[0], slope, earlier[1], earlier[2],
-                                       later[1], later[2], ceiling_us_per_key))
-    return problems
 
 
 def size_phase_problems(label, delta, phases):
@@ -156,36 +120,6 @@ def size_phase_problems(label, delta, phases):
     return problems
 
 
-def edit_excess_problems(label, points, fraction):
-    """编辑命令除摘要之外那笔账的涨幅：必须远小于那份摘要自己的涨幅。
-
-    points = [(档名, 键数, duration_ms, edit_digest_ms), ...]。excess = duration_ms - edit_digest_ms。
-    两个规模上各取一份读数，判 excess 的涨幅 <= fraction × 摘要的涨幅。
-    """
-    ordered = sorted(points, key=lambda point: point[1])
-    if len(ordered) < 2:
-        return ["%s: %d reading(s) is not a comparison (an edit needs at least two scales)"
-                % (label, len(ordered))]
-    first, last = ordered[0], ordered[-1]
-    digest_growth = last[3] - first[3]
-    excess_growth = (last[2] - last[3]) - (first[2] - first[3])
-    allowed = fraction * digest_growth
-    if digest_growth <= 0:
-        return ["%s: the digest did not grow at all between %s (%r ms) and %s (%r ms): either the samples"
-                " stopped scaling or the two digests are answering a remembered value"
-                % (label, first[0], first[3], last[0], last[3])]
-    problems = []
-    if excess_growth > allowed:
-        problems.append("%s: an edit pays %.1f ms more than the edit-data digest between %s (%d keys:"
-                        " duration %r ms, digest %r ms) and %s (%d keys: duration %r ms, digest %r ms)"
-                        " - that is %.3f us/key of work that is NOT the digest, over the %.2f x the"
-                        " digest's own growth (%.1f ms) this criterion allows"
-                        % (label, excess_growth, first[0], first[1], first[2], first[3], last[0],
-                           last[1], last[2], last[3],
-                           excess_growth * 1000.0 / float(last[1] - first[1]), fraction, digest_growth))
-    return problems
-
-
 def delta_of(before, after):
     """两次累计读数之差：按**名字**减，不假设顺序，也不假设只有六个名字。"""
     delta = {}
@@ -198,7 +132,9 @@ def delta_of(before, after):
 
 
 class TheCostStopsGrowingWithTheProjectSizeTest(unittest.TestCase):
-    """同一份小脚本在 1× / 2× / 4× 动作规模上各跑一次：只读命令的斜率、那四相的 calls、编辑那笔账。"""
+    """同一份小脚本在 1× / 2× / 4× 动作规模上各跑一次：那四相的 calls、每条编辑真的各摘要一遍、
+    每次编辑真的改了值（撤销深度真的涨）。只读命令的斜率与编辑那笔账的涨幅是**计时判据**，
+    它们的主人是 benchmarks/cost_vs_project_size.py。"""
 
     @classmethod
     def setUpClass(cls):
@@ -254,7 +190,11 @@ class TheCostStopsGrowingWithTheProjectSizeTest(unittest.TestCase):
 
     @classmethod
     def bracket(cls, label, code):
-        """一个括号：读一次、跑那段脚本、再读一次。原始数字在这里就打出来。"""
+        """一个括号：读一次、跑那段脚本、再读一次。原始数字在这里就打出来。
+
+        duration_ms 与分相的 ms 是这一跑自己的原始读数：本模块**只打不判**（判的是 calls 差与撤销
+        深度），计时那两条判据的主人是 benchmarks/cost_vs_project_size.py。
+        """
         before = cls.phases()
         answer = cls.run_command(code)
         after = cls.phases()
@@ -299,15 +239,6 @@ class TheCostStopsGrowingWithTheProjectSizeTest(unittest.TestCase):
                              "mmdm.session.edit_pose(%r, %r)" % (EDIT_COMPONENT, edit_value(i)))
                  for i in range(EDIT_REPEATS)]
         return {"label": label, "record": record, "reads": reads, "edits": edits}
-
-    @classmethod
-    def cheapest(cls, brackets, key):
-        """一组重复读数里最小的那一个（干扰最少的那一份）：交回**那一个括号**。
-
-        为什么不是每一格各取最小：一个括号的 duration_ms 与它自己那两格分相读数必须来自同一次运行
-        （摘要那两遍就在那条命令里），混着取最小的会把两笔账配错，excess 就成了两个括号相减出来的数。
-        """
-        return min(brackets, key=lambda bracket: float(bracket[key]))
 
     # ---- 判据 ----
 
@@ -359,22 +290,6 @@ class TheCostStopsGrowingWithTheProjectSizeTest(unittest.TestCase):
                                     json.dumps(bracket["delta"])))
         self.assertEqual(len(self.scales), len(SCALES), "not every scale was measured")
 
-    def test_the_read_only_command_no_longer_grows_with_the_size(self):
-        #   同一份小脚本在三档上的 duration_ms（每一档取重复里最小的那一次；原始读数都在上面打出来了）。
-        points = [(scale["label"], scale["record"]["keys"],
-                   self.cheapest(scale["reads"], "duration_ms")["duration_ms"]) for scale in self.scales]
-        print("[T109] the read-only command, one point per scale (the least of %d repeats each):"
-              % READ_REPEATS)
-        for label, keys, ms in points:
-            print("[T109]   %-10s keys=%-7d duration_ms=%r" % (label, keys, ms))
-        ordered = sorted(points, key=lambda point: point[1])
-        for earlier, later in zip(ordered, ordered[1:]):
-            print("[T109]   slope %s -> %s = %.4f us/key"
-                  % (earlier[0], later[0],
-                     slope_us_per_key((earlier[1], earlier[2]), (later[1], later[2]))))
-        problems = read_slope_problems("the read-only command", points, MAX_READ_SLOPE_US_PER_KEY)
-        self.assertEqual(problems, [], "\n".join(problems))
-
     def test_the_phases_that_used_to_grow_do_not_move_on_an_ordinary_command(self):
         #   那四相是"每条命令都重算一遍与这次改动无关的东西"那笔账；一条常规命令里一次都不许出现。
         problems = []
@@ -387,44 +302,7 @@ class TheCostStopsGrowingWithTheProjectSizeTest(unittest.TestCase):
                 problems += size_phase_problems(bracket["label"], bracket["delta"], SIZE_PHASES)
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_the_edit_command_pays_the_digest_and_no_other_size_term(self):
-        #   一条真的改了值的编辑命令**必须**把改前 / 改后两份数据各摘要一遍（值契约），所以它的耗时
-        #   不是平的 —— 判的是另一半：除摘要之外那笔账的涨幅必须远小于那两遍摘要自己的涨幅。
-        points = []
-        for scale in self.scales:
-            bracket = self.cheapest(scale["edits"], "duration_ms")
-            points.append((scale["label"], scale["record"]["keys"], bracket["duration_ms"],
-                           bracket["digest_ms"]))
-        print("[T109] the edit command, one point per scale (the least of %d repeats each):" % EDIT_REPEATS)
-        for label, keys, duration, digest in points:
-            print("[T109]   %-10s keys=%-7d duration_ms=%r edit_digest.ms=%r excess_ms=%.1f"
-                  % (label, keys, duration, digest, duration - digest))
-        ordered = sorted(points, key=lambda point: point[1])
-        if len(ordered) >= 2:
-            first, last = ordered[0], ordered[-1]
-            print("[T109]   digest growth=%.1f ms, excess growth=%.1f ms (allowed: %.1f ms = %.2f x the"
-                  " digest's growth; that is %.3f us/key of non-digest work)"
-                  % (last[3] - first[3], (last[2] - last[3]) - (first[2] - first[3]),
-                     EDIT_EXCESS_FRACTION * (last[3] - first[3]), EDIT_EXCESS_FRACTION,
-                     ((last[2] - last[3]) - (first[2] - first[3])) * 1000.0 / float(last[1] - first[1])))
-        problems = edit_excess_problems("the edit command", points, EDIT_EXCESS_FRACTION)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    # ---- 反证臂（常驻：不改产品也能红的那几条）----
-
-    def test_the_read_slope_criterion_is_red_on_the_shape_it_replaced(self):
-        #   同一条判据函数，喂给"改动前那个形状"的那一份读数（2.2 µs/键，生产者 = notes-scale §6）：
-        #   它必须红，而且点名它判的是哪两档、期望多少、实际拿到多少。控制组先自证本次真跑是绿的。
-        measured = [(scale["label"], scale["record"]["keys"],
-                     self.cheapest(scale["reads"], "duration_ms")["duration_ms"])
-                    for scale in self.scales]
-        control = read_slope_problems("the read-only command", measured, MAX_READ_SLOPE_US_PER_KEY)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        problems = read_slope_problems("the read-only command", BEFORE_READ_POINTS, MAX_READ_SLOPE_US_PER_KEY)
-        self.assertTrue(problems, "a command that costs 2.2 us per key is still judged flat => this"
-                                  " criterion spins on nothing")
-        self.assertIn("scale-4x", "\n".join(problems),
-                      "when it goes red it has to name the scales it compared: %s" % problems)
+    # ---- 反证臂（常驻：不改产品也能红的那一条；计时那两条的反证臂跟着它们搬去了 bench）----
 
     def test_the_phase_criterion_is_red_on_the_shape_it_replaced(self):
         #   同一条判据函数，喂给"四相都在动"的那一份读数（每条常规命令：摘要 1 遍、装配 3 次、
@@ -441,23 +319,6 @@ class TheCostStopsGrowingWithTheProjectSizeTest(unittest.TestCase):
                                   " as fine => this criterion spins on nothing")
         self.assertIn("edit_digest", "\n".join(problems),
                       "when it goes red it has to name the phase it judged: %s" % problems)
-
-    def test_the_edit_criterion_is_red_when_a_second_size_term_rides_along(self):
-        #   同一条判据函数，喂给"编辑里又多了一笔随键数长的账"的那一份读数（改动前那个形状：产物编码
-        #   真的在普通编辑里跑过，1× 一遍 ~30 ms、4× 四倍）。控制组先自证本次真跑是绿的。
-        measured = []
-        for scale in self.scales:
-            bracket = self.cheapest(scale["edits"], "duration_ms")
-            measured.append((scale["label"], scale["record"]["keys"], bracket["duration_ms"],
-                             bracket["digest_ms"]))
-        control = edit_excess_problems("the edit command", measured, EDIT_EXCESS_FRACTION)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        problems = edit_excess_problems("an edit from before the change", BEFORE_EDIT_POINTS,
-                                        EDIT_EXCESS_FRACTION)
-        self.assertTrue(problems, "an edit that also re-encodes the whole motion on every edit is judged"
-                                  " as fine => this criterion cannot see a second size term")
-        self.assertIn("scale-4x", "\n".join(problems),
-                      "when it goes red it has to name the scales it compared: %s" % problems)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,459 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""一条会话命令的代价不随工程规模长：票 03 从 tests/test_109 搬过来的**计时那一半**。
+
+ADR-0037：结论依赖墙钟的判据有自己的入口（mise run bench），判据只许**同一次跑内的两臂之差**。
+行为那一半（那四相的调用差必须为 0、每条编辑真的各摘要一遍、每次编辑真的改了值、样本形状）留在
+tests/test_109_the_cost_stops_growing_with_the_project_size.py 的**快档**里 —— 档位语义一个字没动，
+那一半照旧跑它那一台真窗口。这一份只带**结论依赖墙钟**的那两条：常量、判据函数、控制臂与反证臂照搬，
+一个数都没改（要动任何一个，另立一票并带自己的反证）。
+
+## 两条待测项：一条判据一条
+
+* read_only_command_slope：同一段只读脚本（选一根骨 + 擦到它已经站着的帧）在 1x / 2x / 4x 动作规模上
+  的 duration_ms，逐对算微秒 / 键的斜率，闸 = MAX_READ_SLOPE_US_PER_KEY（0.5）。
+* edit_excess_over_digest_growth：一条真的改了值的编辑命令，除那份编辑数据摘要之外的费
+  （excess_ms = duration_ms - edit_digest.ms）的涨幅必须远小于那份摘要自己的涨幅，闸 =
+  EDIT_EXCESS_FRACTION（0.25）× 摘要的涨幅。为什么用比例而不是绝对的微秒 / 键：摘要自己就随键数长
+  （它是值契约），两笔账放在同一个比例里判，换一台机器时它们一起变，比例不跟着漂。
+
+## 判据的形状（ADR-0037 第 3 条，这一份不许越界）
+
+* **同一次跑内的两臂之比**：三档规模在**同一台窗口**上先后量出（一台窗口量一档会让窗口自己的预热落进
+  那一档的第一个括号里，两档就不可比），每一档取重复里**最小的那一次**（min-of-N：干扰最少的那一份）。
+* **绝对读数只记不判**：每一档的 duration_ms、摘要的 ms、样本的键数都进结果文件，判据只用它们之间的
+  差（斜率 / 涨幅差）。**不与存盘基线比**：这一份一次都不读上一次跑的数。
+* 两条判据各带**控制臂**（本次真跑的读数必须绿）与**反证臂**（同一条判据函数喂给「改动前那个形状」
+  必须红，并点名它判的是哪两档、期望多少、实际拿到多少）。反证臂喂的是**上一版那个形状的登记读数**
+  （生产者写在常量旁边），它**不是产品读数**：职分只有一个 —— 证明这条判据还能红。
+
+## 复用，不新造第二份
+
+起窗口 / 发请求 / 收答案 = tests/test_92_control_port.py 的 Port；真资产定位 = tests/ground_truth.py
+（缺 ⇒ **红**，不 skip）；倍数样本 = tools/mmd_harness/scale_motion.py；临时根 = tests/tmp_root.py
+那**一个**（样本落在这个条目自己的临时目录下面）—— 搬了家也不多出第二个落点。bracket()（读一次相位账
+→ 跑那段脚本 → 再读一次）就是**量的那一下**，与留在 test 里的那一半同形，两边的原始读数因此可以直接
+对照。
+
+## 交回 runner 的那一份声明
+
+run() 交回 {"command": ..., "preview": ..., "world_frame": ..., "start_frame": ..., "readings": {...}}：
+command 与声明里那一格逐字相同（它是这一条待测项**自己的**命令行 —— benchmarks/run_bench.py 的
+--_item 那一格；被量二进制不在这里，它在一次跑的**文件头**，见 exe-sha256）。
+readings["duration_ms"] 是**最大那一档**上那条命令的墙钟读数；三档各自那一条、样本的键数与判据自己用
+的那两个差各自成格，读的人不必猜。
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+for _path in (HERE, ROOT, os.path.join(ROOT, "tests"), os.path.join(ROOT, "tools")):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
+
+import ground_truth                                   # noqa: E402 —— 真资产的定位与红契约
+import tmp_root                                       # noqa: E402 —— 临时文件的唯一落点
+from test_92_control_port import Port                 # noqa: E402 —— 既有那个起真窗口的 harness
+from mmd_harness import scale_motion                  # noqa: E402 —— 动作侧倍数样本的唯一生成器
+
+from registry import bench_item                       # noqa: E402 —— 待测项那份声明的唯一实现
+
+#: 本文件的名字（声明里那一格命令行按它拼：改名 ⇒ 与声明对不上 ⇒ runner 把那条读数标 invalid 并点名）。
+MODULE = os.path.splitext(os.path.basename(__file__))[0]
+
+MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
+
+#: 三档规模与它们的键数。**共享同一帧域**（0..7191），所以两档之间的差里没有"帧深"那一项。
+SCALES = scale_motion.DEFAULT_SCALES                   # (1, 2, 4)
+KEYS_PER_TRACK = scale_motion.DEFAULT_KEYS_PER_TRACK   # 1x 每轨 73 个键 ⇒ 206 轨 ⇒ 15038 键
+SPAN = scale_motion.DEFAULT_SPAN                       # 0..7191，与真动作同一条帧域
+#: 那**同一段**小脚本：一条纯读命令（选一根骨 + 擦到它已经站着的帧）。三档跑的字面量逐字相同。
+READ_SCRIPT = "mmdm.session.select_bone(0)\nmmdm.session.set_frame(0)"
+#: 编辑那一段：改的是第 0 根骨在当前帧上的平移 y，值由生成器给（与样本里任何值都不同）。
+EDIT_COMPONENT = "py"
+#: 一个括号重复几次：取最小的那一次（干扰最少的那一份读数），**每一次原始读数都打出来**。
+READ_REPEATS = 3
+EDIT_REPEATS = 2
+#: 每一次编辑写的值 = 生成器那个基准 + 序号 × 这一小步。**每一次都不同**：把同一个值再写一遍是写回缝的
+#: 短路（wrote_edit=false，这一段一个字节都不重算），那一档测的就不是编辑了。同一个序号在三档上写的
+#: 是同一个值 —— "同一段小脚本"这一条因此还是成立的。
+EDIT_VALUE_STEP = 0.0001
+
+#: 相位账里那两格的名字（读数按**名字**取，不按顺序）。
+CALLS_KEY = "calls"
+MS_KEY = "ms"
+
+
+def edit_value(repeat):
+    """第 repeat 次编辑写进去的那个数（每一次都不同，且都在 [0, 1) 之外）。"""
+    return scale_motion.PROBE_VALUE + repeat * EDIT_VALUE_STEP
+
+
+#: 只读命令的斜率闸（微秒 / 键）。被换掉的那个形状实测是 **2.2 µs/键**（notes-scale §6：同一份
+#: select_bone 在 15038 / 30076 / 60152 键上是 127.6 / 168.8 / 226.4 ms），闸是它的零头。
+MAX_READ_SLOPE_US_PER_KEY = 0.5
+
+#: 编辑命令那一半的闸：除了摘要之外那笔账的涨幅，最多只许是那份摘要自己涨幅的这个比例。
+EDIT_EXCESS_FRACTION = 0.25
+
+#: 反证臂喂进去的"改动前那个形状"：只读命令的逐档读数（生产者 = notes-scale §6 那次真跑，
+#: 同一份 select_bone / 同一台机器家族 / 同一个模型；15038 / 30076 / 60152 键）。
+BEFORE_READ_POINTS = (("scale-1x", 15038, 127.6), ("scale-2x", 30076, 168.8), ("scale-4x", 60152, 226.4))
+#: 反证臂喂进去的"编辑里多一笔产物编码"：一个编辑括号的 duration_ms / edit_digest.ms
+#: （改动前那个形状：产物编码真的在普通编辑里跑过，而它随键数长 —— 那笔账见票 04 §3 的 30.845 ms / 15k 键）。
+BEFORE_EDIT_POINTS = (("scale-1x", 15038, 200.0, 180.0), ("scale-4x", 60152, 700.0, 360.0))
+
+
+def fold(text, limit=1200):
+    joined = " / ".join(line.strip() for line in (text or "").split("\n") if line.strip())
+    return joined[:limit]
+
+
+def note(line):
+    """待测项自己的原始输出行（runner 把最后几行抄进结果文件的转录块，红了也在那里看得见）。"""
+    print("[BENCH] " + line, flush=True)
+
+
+def slope_us_per_key(earlier, later):
+    """两档之间"每条命令的耗时"对"键数"的斜率（微秒 / 键）：(keys, ms) 两点。"""
+    return (later[1] - earlier[1]) * 1000.0 / float(later[0] - earlier[0])
+
+
+def read_slope_problems(label, points, ceiling_us_per_key):
+    """一段只读脚本在两个规模上的斜率：逐对算，任何一对超过闸就点名那一对与两个数。-> [problem, ...]
+
+    points = [(档名, 键数, duration_ms), ...]。它只用**两次读数之差**这一个数，所以把它喂成"改动前那个
+    形状"的那一份（2.2 µs/键）照样判 —— 反证臂就是这么做的，不必去改产品。
+    """
+    ordered = sorted(points, key=lambda point: point[1])
+    if len(ordered) < 2:
+        return ["%s: %d reading(s) is not a slope (a comparison needs at least two scales)"
+                % (label, len(ordered))]
+    problems = []
+    for earlier, later in zip(ordered, ordered[1:]):
+        slope = slope_us_per_key((earlier[1], earlier[2]), (later[1], later[2]))
+        if slope > ceiling_us_per_key:
+            problems.append("%s: %s -> %s costs %.3f us per key (%d keys: %r ms -> %d keys: %r ms), over"
+                            " the %.3f us/key ceiling: this command's cost still grows with the project's"
+                            " size" % (label, earlier[0], later[0], slope, earlier[1], earlier[2],
+                                       later[1], later[2], ceiling_us_per_key))
+    return problems
+
+
+def edit_excess_problems(label, points, fraction):
+    """编辑命令除摘要之外那笔账的涨幅：必须远小于那份摘要自己的涨幅。-> [problem, ...]
+
+    points = [(档名, 键数, duration_ms, edit_digest_ms), ...]。excess = duration_ms - edit_digest_ms。
+    两个规模上各取一份读数，判 excess 的涨幅 <= fraction × 摘要的涨幅。
+    """
+    ordered = sorted(points, key=lambda point: point[1])
+    if len(ordered) < 2:
+        return ["%s: %d reading(s) is not a comparison (an edit needs at least two scales)"
+                % (label, len(ordered))]
+    first, last = ordered[0], ordered[-1]
+    digest_growth = last[3] - first[3]
+    excess_growth = (last[2] - last[3]) - (first[2] - first[3])
+    allowed = fraction * digest_growth
+    if digest_growth <= 0:
+        return ["%s: the digest did not grow at all between %s (%r ms) and %s (%r ms): either the samples"
+                " stopped scaling or the two digests are answering a remembered value"
+                % (label, first[0], first[3], last[0], last[3])]
+    problems = []
+    if excess_growth > allowed:
+        problems.append("%s: an edit pays %.1f ms more than the edit-data digest between %s (%d keys:"
+                        " duration %r ms, digest %r ms) and %s (%d keys: duration %r ms, digest %r ms)"
+                        " - that is %.3f us/key of work that is NOT the digest, over the %.2f x the"
+                        " digest's own growth (%.1f ms) this criterion allows"
+                        % (label, excess_growth, first[0], first[1], first[2], first[3], last[0],
+                           last[1], last[2], last[3],
+                           excess_growth * 1000.0 / float(last[1] - first[1]), fraction, digest_growth))
+    return problems
+
+
+def delta_of(before, after):
+    """两次累计读数之差：按**名字**减，不假设顺序，也不假设只有六个名字。"""
+    delta = {}
+    for name in sorted(set(before) | set(after)):
+        was = before.get(name) if isinstance(before.get(name), dict) else {}
+        now = after.get(name) if isinstance(after.get(name), dict) else {}
+        delta[name] = {CALLS_KEY: int(now.get(CALLS_KEY) or 0) - int(was.get(CALLS_KEY) or 0),
+                       MS_KEY: round(float(now.get(MS_KEY) or 0.0) - float(was.get(MS_KEY) or 0.0), 6)}
+    return delta
+
+
+def cheapest(brackets, key):
+    """一组重复读数里最小的那一个（干扰最少的那一份）：交回**那一个括号**。
+
+    为什么不是每一格各取最小：一个括号的 duration_ms 与它自己那两格分相读数必须来自同一次运行
+    （摘要那两遍就在那条命令里），混着取最小的会把两笔账配错，excess 就成了两个括号相减出来的数。
+    """
+    return min(brackets, key=lambda bracket: float(bracket[key]))
+
+
+def inspect_bones(model):
+    """真资产的骨名（按模型里的顺序）：样本的轨道就是它们 —— 几何那一轴因此是本跑的固定点。"""
+    proc = subprocess.run([MMDM, "inspect", "--model", model, "--format", "json"],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if proc.returncode != 0:
+        raise AssertionError("inspecting the real model failed (%d): %s"
+                             % (proc.returncode, fold(proc.stderr or proc.stdout)))
+    entry = json.loads(proc.stdout)["models"][0]
+    return {"model_name": entry["name"], "names": [bone["name"] for bone in entry["bones"]],
+            "bones": len(entry["bones"]), "vertices": entry["counts"]["vertices"]}
+
+
+class Session(object):
+    """一台离屏窗口 + 一个装载好的会话：bracket() 就是量的那一下（与留在 test 里的那一半同形）。
+
+    起窗口 / 发请求 / 收答案都是 tests/test_92_control_port.py 那个 Port（同一形状，一台窗口跑完整串
+    请求）；这一层只把"一个括号"与"相位账"这两件小事写一次，不新造第二份 harness。
+    """
+
+    def __init__(self, label):
+        self.label = label
+        self.port = Port(label=label)
+
+    def close(self):
+        self.port.close()
+
+    def ask(self, request):
+        return self.port.ask_json(request, read_timeout=900)
+
+    def run_command(self, code):
+        return self.ask({"op": "run_script", "script": "import mmdm\n" + code})
+
+    def phases(self):
+        """此刻的相位账（按名字取那几格）。"""
+        block = self.ask({"op": "phases"}).get("phases")
+        return block if isinstance(block, dict) else {}
+
+    def bracket(self, label, code, wrote=None):
+        """一个括号：读一次相位账、跑那段脚本、再读一次。原始读数在这里就打出来。"""
+        before = self.phases()
+        answer = self.run_command(code)
+        after = self.phases()
+        delta = delta_of(before, after)
+        state = answer.get("state") or {}
+        digest = delta.get("edit_digest") or {}
+        record = {"label": label, "code": code, "wrote": wrote,
+                  "duration_ms": answer.get("duration_ms"),
+                  "waited_ms": (answer.get("queue") or {}).get("waited_ms"),
+                  "ok": answer.get("ok"),
+                  "undo_depth": state.get("undo_depth"), "frame": state.get("frame"),
+                  "world_frame": state.get("world_frame"), "start_frame": state.get("start_frame"),
+                  "preview": state.get("preview"),
+                  "delta": delta, "digest_ms": float(digest.get(MS_KEY) or 0.0)}
+        note("bracket %-14s duration_ms=%-6r edit_digest.calls=%-4s edit_digest.ms=%-9s undo_depth=%r"
+             % (label, record["duration_ms"], digest.get(CALLS_KEY), digest.get(MS_KEY),
+                record["undo_depth"]))
+        return record
+
+
+def measure_one_scale(session, model, record):
+    """一档规模：把会话换成这一份样本，再各取若干次只读括号与编辑括号的读数。"""
+    label = record["label"]
+    for code in ("mmdm.session.open_model(%r)" % model,
+                 "mmdm.session.open_motion(%r)" % record["path"]):
+        answer = session.run_command(code)
+        if not answer.get("ok"):
+            raise AssertionError("%s did not run: %s" % (code, fold(json.dumps(answer))))
+    note("scale %s: keys=%d tracks=%d keys/track=%d bytes=%d span=%d"
+         % (label, record["keys"], record["tracks"], record["keys_per_track"], record["bytes"],
+            record["span"]))
+    #   括号之外的两步：选一根骨、擦到它已经站着的帧（世界留在起始帧上不动）。
+    session.run_command("mmdm.session.select_bone(0)")
+    session.run_command("mmdm.session.set_frame(0)")
+    reads = [session.bracket("%s read[%d]" % (label, i), READ_SCRIPT) for i in range(READ_REPEATS)]
+    #   每一次编辑写的是**另一个**值：写回缝在值没变时会短路，那一段测的就不是编辑了。
+    edits = [session.bracket("%s edit[%d]" % (label, i),
+                             "mmdm.session.edit_pose(%r, %r)" % (EDIT_COMPONENT, edit_value(i)),
+                             wrote=edit_value(i))
+             for i in range(EDIT_REPEATS)]
+    return {"label": label, "record": record, "reads": reads, "edits": edits}
+
+
+def measure_family(item_label):
+    """三档规模在**同一台窗口**上各量一遍（换样本 → 选骨 / 擦回起始帧 → 三个只读括号 + 两个编辑括号）。
+
+    一台窗口量一档会让窗口自己的预热落进那一档的第一个括号里，两档就不可比 —— 所以三档共用这一台。
+    样本落在**唯一**那个临时根下面；每一次重跑都从空目录开始（样本是生成的证据，不是随包的资产）。
+    -> {"model", "probe", "scales"}
+    """
+    model = ground_truth.require_miku()
+    probe = inspect_bones(model)
+    note("the fixed point on the geometry axis: %s (%d bones, %d vertices)"
+         % (model, probe["bones"], probe["vertices"]))
+    sample_dir = os.path.join(tmp_root.tmp_dir(item_label), "samples")
+    if os.path.isdir(sample_dir):
+        shutil.rmtree(sample_dir)
+    family = scale_motion.build_scales(sample_dir, probe["names"], model_name=probe["model_name"])
+    session = Session(label=item_label)
+    try:
+        if session.port.port is None:
+            raise AssertionError("the window opened no control port at all: %s"
+                                 % fold(" | ".join(session.port.lines)))
+        scales = [measure_one_scale(session, model, record) for record in family]
+    finally:
+        session.close()
+    return {"model": model, "probe": probe, "scales": scales}
+
+
+def biggest_scale(scales):
+    """键数最多的那一档（它那一条命令的墙钟读数就是这条待测项的 headline 读数）。"""
+    return max(scales, key=lambda scale: scale["record"]["keys"])
+
+
+def key_axis_problems(points):
+    """规模那一轴真的成比例吗（**前提**，不是判据）：两档的键数撞上就没法算斜率。"""
+    keys = sorted(point[1] for point in points)
+    if len(set(keys)) != len(keys):
+        return ["two scales have the same key count (%s), so the key-count axis is not scaled at all and"
+                " a slope would divide by zero" % keys]
+    return []
+
+
+def summarize_arms(what, control, red):
+    """那两条臂的原始判词（控制臂必须空、反证臂必须不空），**这两行是转录里最后能看到的几行之一**。"""
+    note("%s control arm: %d problem(s)%s"
+         % (what, len(control), (" -- " + " | ".join(control)) if control else ""))
+    note("%s red arm (the shape this criterion replaced): %d problem(s)%s"
+         % (what, len(red), (" -- " + " | ".join(red)) if red else ""))
+
+
+def self_command(item_name):
+    """本条目**自己的**逐字命令行：benchmarks/run_bench.py 的 --_item 那一格。
+
+    解释器那一格拼的是 python（这台机器上真正用的是 mise 供的那一个 —— 源码里的字符串字面量装不下
+    机器自己的路径）。文件改名 / 条目改名 ⇒ 这一格与声明里那一格对不上，runner 会把那条读数标 invalid
+    并把两个字符串都点名出来：漂了是响的，不是静的。
+    """
+    return "python benchmarks/run_bench.py --_item %s:%s" % (MODULE, item_name)
+
+
+def read_only_command_slope():
+    """待测项之一：同一段只读脚本在三档规模上的斜率（同一台窗口 / 同一次跑内的两臂之差）。"""
+    family = measure_family("bench-read-only-slope")
+    points = [(scale["label"], scale["record"]["keys"],
+               cheapest(scale["reads"], "duration_ms")["duration_ms"]) for scale in family["scales"]]
+    ordered = sorted(points, key=lambda point: point[1])
+    arm = cheapest(biggest_scale(family["scales"])["reads"], "duration_ms")
+    premise = key_axis_problems(points)
+    control = read_slope_problems("the read-only command", points, MAX_READ_SLOPE_US_PER_KEY)
+    red = read_slope_problems("the shape this criterion replaced", BEFORE_READ_POINTS,
+                              MAX_READ_SLOPE_US_PER_KEY)
+    note("the read-only command, one point per scale (the least of %d repeats each): %s"
+         % (READ_REPEATS, " | ".join("%s keys=%d duration_ms=%r" % point for point in ordered)))
+    note("the read-only command slopes: %s (ceiling %.4f us/key)"
+         % (" | ".join("%s -> %s = %.4f us/key"
+                       % (earlier[0], later[0],
+                          slope_us_per_key((earlier[1], earlier[2]), (later[1], later[2])))
+                       for earlier, later in zip(ordered, ordered[1:])),
+            MAX_READ_SLOPE_US_PER_KEY))
+    summarize_arms("the read-only command", control, red)
+    if premise or control:
+        raise AssertionError("the read-only command's cost still grows with the project's size (this"
+                             " run's own two-arm comparison on one window, the least of %d repeats each):"
+                             " %s" % (READ_REPEATS, " | ".join(premise + control)))
+    if not red:
+        raise AssertionError("a command that costs 2.2 us per key is still judged flat, so this criterion"
+                             " spins on nothing: its red arm is fed %r and came back with no problem at all"
+                             % (BEFORE_READ_POINTS,))
+    readings = {"duration_ms": arm["duration_ms"],
+                "ceiling_us_per_key": MAX_READ_SLOPE_US_PER_KEY,
+                "reads_per_scale": READ_REPEATS,
+                "session_command": READ_SCRIPT.replace("\n", " | "),
+                "tracks": family["scales"][0]["record"]["tracks"],
+                "span": family["scales"][0]["record"]["span"]}
+    for label, keys, milliseconds in ordered:
+        readings["duration_ms_scale_%s" % label] = milliseconds
+        readings["keys_scale_%s" % label] = keys
+    for earlier, later in zip(ordered, ordered[1:]):
+        readings["slope_us_per_key_%s_to_%s" % (earlier[0], later[0])] = round(
+            slope_us_per_key((earlier[1], earlier[2]), (later[1], later[2])), 6)
+    return {"command": self_command("read_only_command_slope"),
+            "preview": arm.get("preview"), "world_frame": arm.get("world_frame"),
+            "start_frame": arm.get("start_frame"), "readings": readings}
+
+
+def edit_excess_over_digest_growth():
+    """待测项之二：编辑命令除摘要之外那笔账的涨幅对摘要自己涨幅的比例（同一次跑内的两臂之比）。"""
+    family = measure_family("bench-edit-excess")
+    points = []
+    for scale in family["scales"]:
+        bracket = cheapest(scale["edits"], "duration_ms")
+        points.append((scale["label"], scale["record"]["keys"], bracket["duration_ms"],
+                       bracket["digest_ms"]))
+    ordered = sorted(points, key=lambda point: point[1])
+    arm = cheapest(biggest_scale(family["scales"])["edits"], "duration_ms")
+    premise = key_axis_problems(points)
+    control = edit_excess_problems("the edit command", points, EDIT_EXCESS_FRACTION)
+    red = edit_excess_problems("an edit from before the change", BEFORE_EDIT_POINTS,
+                               EDIT_EXCESS_FRACTION)
+    note("the edit command, one point per scale (the least of %d repeats each): %s"
+         % (EDIT_REPEATS,
+            " | ".join("%s keys=%d duration_ms=%r edit_digest.ms=%r excess_ms=%.1f"
+                       % (label, keys, duration, digest, duration - digest)
+                       for label, keys, duration, digest in ordered)))
+    if len(ordered) >= 2:
+        first, last = ordered[0], ordered[-1]
+        note("the edit command: digest growth=%.1f ms, excess growth=%.1f ms (allowed %.1f ms = %.2f x"
+             " the digest's growth)"
+             % (last[3] - first[3], (last[2] - last[3]) - (first[2] - first[3]),
+                EDIT_EXCESS_FRACTION * (last[3] - first[3]), EDIT_EXCESS_FRACTION))
+    summarize_arms("the edit command", control, red)
+    if premise or control:
+        raise AssertionError("an edit pays for more than the edit-data digest, and that other account"
+                             " grows with the project's size (this run's own two-arm comparison on one"
+                             " window, the least of %d repeats each): %s"
+                             % (EDIT_REPEATS, " | ".join(premise + control)))
+    if not red:
+        raise AssertionError("an edit that also re-encodes the whole motion on every edit is still judged"
+                             " fine, so this criterion cannot see a second size term: its red arm is fed"
+                             " %r and came back with no problem at all" % (BEFORE_EDIT_POINTS,))
+    readings = {"duration_ms": arm["duration_ms"],
+                "edit_excess_fraction": EDIT_EXCESS_FRACTION,
+                "edits_per_scale": EDIT_REPEATS,
+                "edit_value": arm.get("wrote"),
+                "session_command": "mmdm.session.edit_pose(%r, %r)" % (EDIT_COMPONENT, arm.get("wrote")),
+                "tracks": family["scales"][0]["record"]["tracks"],
+                "span": family["scales"][0]["record"]["span"]}
+    for label, keys, duration, digest in ordered:
+        readings["duration_ms_scale_%s" % label] = duration
+        readings["keys_scale_%s" % label] = keys
+        readings["edit_digest_ms_scale_%s" % label] = digest
+        readings["excess_ms_scale_%s" % label] = round(duration - digest, 3)
+    if len(ordered) >= 2:
+        first, last = ordered[0], ordered[-1]
+        readings["digest_growth_ms"] = round(last[3] - first[3], 3)
+        readings["excess_growth_ms"] = round((last[2] - last[3]) - (first[2] - first[3]), 3)
+        readings["allowed_excess_growth_ms"] = round(EDIT_EXCESS_FRACTION * (last[3] - first[3]), 3)
+    return {"command": self_command("edit_excess_over_digest_growth"),
+            "preview": arm.get("preview"), "world_frame": arm.get("world_frame"),
+            "start_frame": arm.get("start_frame"), "readings": readings}
+
+
+# BENCH-ITEM: read_only_command_slope -- one read-only session command's cost per key across the 1x / 2x / 4x motion scales
+# BENCH-ITEM: edit_excess_over_digest_growth -- the edit work that is NOT the edit-data digest, against that digest's own growth
+BENCH_ITEMS = (
+    bench_item("read_only_command_slope",
+               "the contract this reads: one session command's fixed cost does not grow with the project's"
+               " size. The two arms are the same read-only script measured on ONE offscreen window at 1x /"
+               " 2x / 4x motion scale (15038 / 30076 / 60152 keys, one shared frame domain), the least of 3"
+               " brackets each; the criterion is the us/key slope between two of those scales (ceiling 0.5),"
+               " never an absolute number",
+               "python benchmarks/run_bench.py --_item cost_vs_project_size:read_only_command_slope",
+               read_only_command_slope),
+    bench_item("edit_excess_over_digest_growth",
+               "the contract this reads: an edit pays the edit-data digest (before / after, it must) and no"
+               " SECOND account that grows with the project's size. The two arms are one real edit command"
+               " (it writes a value that was not there, so the digest runs twice) measured on ONE offscreen"
+               " window at 1x / 2x / 4x motion scale, the least of 2 brackets each; the criterion is the"
+               " growth of duration_ms - edit_digest.ms against the digest's own growth (at most 0.25 x it),"
+               " never an absolute number",
+               "python benchmarks/run_bench.py --_item cost_vs_project_size:edit_excess_over_digest_growth",
+               edit_excess_over_digest_growth),
+)
