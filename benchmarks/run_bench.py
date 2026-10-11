@@ -3,8 +3,18 @@
 """bench 的 runner：把 `benchmarks/` 下声明的待测项**严格串行**地跑一遍，留一次跑的读数。
 
 它就是 ADR-0037 里那条「安静括号」：待测项之间**不并行**（bench 自己就是那个括号，快档 / 全档的
-调度一个字不动），**一条待测项一个子进程**，崩了只作废它自己。这一票不搬任何计时判据过来
-（那是后面的票），所以这里**没有任何一行是判决**：绝对量级的读数只记不判。
+调度一个字不动），**一条待测项一个子进程**，崩了只作废它自己。这个 runner 里没有任何一行是判决
+（计时判据是别的票搬进来的事）：绝对量级的读数只记不判。
+
+**前提是硬的、身份是软的**（ADR-0037）：机器前提缺一格 ⇒ 这一跑**拒绝开始**（什么都不量、不进读数、
+不写结果文件，判词点名缺的是哪一格、该给什么）；一条待测项自己的身份（逐字命令行 / 哪一份预览 /
+世界从哪一帧起）缺了 ⇒ 那条读数**进文件但标 invalid** 并带上为什么，同跑其余照出。
+
+**[ITEM] 那一行永远是一行** —— 红了也一样：invalid= 折成一行（换行折成 " | "，带长度上限），完整
+traceback 走 [TRANSCRIPT] 块。一条待测项一行是这份文件的形状，而**红的那一跑**正是最需要按这个形状
+读它的时候。交回读数的条目标 status=measured（invalid= 说这条读数能不能用）；一条读数都没交回的
+（崩了 / 超时）标 status=void，它那一段的 start_ms / end_ms / elapsed 照旧在行里，它崩之前打印过
+什么、抛在哪一帧，在转录块里读得到。
 
 命令行（本文件就是唯一的入口；`mise run bench` 只是它的外壳，见 mise-tasks/bench.py）：
 
@@ -18,9 +28,11 @@
 「登记表坏了」必须分得开）：
 
     0  绿：收齐了，每一条都有一条有效读数
-    10 机器前提缺一项（**保留**：下一票才「缺一项就拒绝跑」，这一票只把前提一次写全）
-    11 一条待测项没交回读数（它崩了 / 超时 / 答案里没有 duration_ms）⇒ 那一条作废，整跑红
-    12 一条待测项的**身份**与它的声明对不上（跑的逐字命令行不是声明里那一个）⇒ 那条读数标 invalid
+    10 机器前提缺一项 ⇒ **拒绝跑**：什么也不量、不进读数、不写结果文件（判词逐格点名缺的是
+       哪一格、该给什么）
+    11 一条待测项没交回读数（它崩了 / 超时 / 答案里没有 duration_ms）⇒ 那一条作废（void），整跑红
+    12 一条待测项的**身份**缺了或与它的声明对不上（逐字命令行 / 哪一份预览 / 世界从哪一帧起）
+       ⇒ 那条读数标 invalid 并带上为什么，同跑其余照出
     13 声明登记表坏了（一条都没收到 / 名字重了 / 有标记没声明 / 有声明没标记）
     14 本 runner 自己的参数被点名拒绝
 """
@@ -66,11 +78,29 @@ EXIT_BAD_ARGUMENTS = 14
 #: 于是「前提缺 / 条目没读数 / 登记表坏了」在两条命令行上是同一个码。两处各自抄一份就会漂。
 BENCH_EXIT_SEGMENT = ((EXIT_PREMISE_MISSING, "a machine premise is missing"),
                       (EXIT_ITEM_VOID, "a benchmark item handed back no reading"),
-                      (EXIT_ITEM_INVALID, "an item's identity disagrees with its declaration"),
+                      (EXIT_ITEM_INVALID, "an item's identity is missing or disagrees with its declaration"),
                       (EXIT_REGISTRY_BROKEN, "the declaration registry is broken"))
 
-#: 这些前提键**每一跑都要在文件头里**（spec §二）。这一票不拿它们卡门，但一个都不能少写。
-PREMISE_KEYS = ("platform", "cpu-count", "cpu-frequency", "power-policy", "machine-awake", "load")
+#: 这些前提键**每一跑都要在文件头里**（spec §二）：量不到一格就拒绝跑，一格都不许少。
+#: cpu-model 不在表里 —— 它只帮读的人认机器，不是判据要的那一格。
+#: exe / exe-sha256 是命令行那一份（--mmdm 那个），window-exe / window-exe-sha256 是窗口那一族
+#: 真正被量的那一份：一份 sha 说不清"这些数是谁产的"（见 benchmarks/premises.py 的抬头）。
+PREMISE_KEYS = ("platform", "cpu-count", "cpu-frequency", "power-policy", "machine-awake", "load",
+                "exe", "exe-sha256", "window-exe", "window-exe-sha256")
+
+#: 一条待测项的**身份**（答案对象里那四格，spec §二）：逐字命令行 + 哪一份预览 + 世界从哪一帧起。
+#: 门的形状只有一条：**这四格在、且非空**。内容是待测项自己的话 —— 一条待测项可以一次跑两条臂，
+#: 所以 preview 写成 "real-time + export"、world_frame 写成 "real-time 600 / export 600" 是合法的；
+#: runner 不要求单值、不要求数值、不解析内容（逐格的机器面读数在 [READING] 行里）。
+#: 缺一个或空串 ⇒ 那条读数进文件但标 invalid 并点出缺的是哪一格（不许当回归依据）。
+IDENTITY_KEYS = (("command", "the verbatim command line it ran"),
+                 ("preview", "which preview the reading was taken on"),
+                 ("world_frame", "which frame of the world it was taken on"),
+                 ("start_frame", "which frame the world started from"))
+
+#: 一条读数**是**用哪一份二进制量出来的。可选的：窗口那一族填它（它才知道自己起的是哪个进程），
+#: 没填就如实写 "-" —— 不许拿缺省那一份冒充"被量的那一份"。
+GUEST_EXE_KEY = "guest_exe"
 
 COMPARE_NOTE = ("nothing to compare this time: bench keeps absolute readings only and judges nothing"
                 " against a stored baseline (ADR-0037)")
@@ -175,40 +205,97 @@ def run_one_item(entry):
               "pid": (payload or {}).get("pid"), "rc": rc,
               "start_ms": start_ms, "end_ms": end_ms, "elapsed": ended - started,
               "readings": 0, "status": "void", "invalid": "", "stdout_tail": _tail_line(stdout),
-              "stderr_tail": _tail_line(stderr)}
+              "stderr_text": stderr[:STDERR_LIMIT], "guest_exe": "-", "preview": "-",
+              "world_frame": "-", "start_frame": "-"}
     if timed_out:
-        record["invalid"] = "the item child timed out: %s" % stderr.strip()
+        record["invalid"] = _fold("the item child timed out: %s" % stderr.strip())
         return record
     if payload is None:
-        record["invalid"] = ("the item child handed back no %s line (rc=%s): %s"
-                             % (ITEM_LINE, rc, _tail_line(stderr) or "(no stderr)"))
+        record["invalid"] = _fold("the item child handed back no %s line (rc=%s): %s"
+                                  % (ITEM_LINE, rc, _tail_line(stderr) or "(no stderr)"))
         return record
     if payload.get("error"):
-        record["invalid"] = payload["error"]
+        record["invalid"] = _fold(payload["error"])
         return record
     record["pid"] = payload.get("pid")
-    command = payload.get("command")
-    if not command or not str(command).strip():
-        record["invalid"] = ("the item child reported no command line it ran (an item's identity"
-                             " carries the verbatim command line)")
-        return record
-    record["ran_command"] = str(command)
+    record["guest_exe"] = _guest_exe(payload)
+    identity, absent = _identity(payload)
+    for key, value in identity.items():
+        if key != "command":
+            record[key] = value
+    if identity.get("command"):
+        record["ran_command"] = str(identity["command"])
     readings = payload.get("readings")
     if not isinstance(readings, dict) or "duration_ms" not in readings:
-        record["invalid"] = ("the item child handed back no duration_ms reading (it ran %r): %s"
-                             % (record["ran_command"],
-                                payload.get("error") or _tail_line(stderr) or "(no reason given)"))
+        #   一条读数都没有 => 这条作废（void）。它连"读数"都算不上，所以身份那几格不在这里判。
+        record["invalid"] = _fold("the item child handed back no duration_ms reading (it ran %r):"
+                                  " %s" % (record.get("ran_command") or "-",
+                                           payload.get("error") or _tail_line(stderr)
+                                           or "(no reason given)"))
         return record
-    if str(record["ran_command"]) != str(entry["command"]):
-        record["invalid"] = ("the command line it ran is not the one its declaration spells: ran %r,"
-                             " declared %r (%s) => this reading is invalid and may not be used as"
-                             " a regression reading"
-                             % (record["ran_command"], entry["command"], entry["where"]))
-        return record
+    #   交回了读数 => 这条读数**进文件**（它的那几个数照写）；身份有毛病只是让它被标 invalid。
     record["status"] = "measured"
     record["readings"] = len(readings)
     record["_readings"] = readings
+    if absent:
+        #   身份是**软**的：这条读数照进文件，但标 invalid 并带上为什么（spec §二）—— 它不许被
+        #   当回归依据，而同跑里其余读数一条不少。
+        key, what = absent
+        record["invalid"] = _fold("missing-premise: the reading declares no %s (%s): an item's"
+                                  " identity is those four cells, each present and non-empty, and"
+                                  " the item child handed back %r => this reading may not be used"
+                                  " as a regression reading" % (key, what, payload.get(key)))
+        return record
+    if str(record["ran_command"]) != str(entry["command"]):
+        record["invalid"] = _fold("the command line it ran is not the one its declaration spells:"
+                                  " ran %r, declared %r (%s) => this reading is invalid and may not"
+                                  " be used as a regression reading"
+                                  % (record["ran_command"], entry["command"], entry["where"]))
+        return record
     return record
+
+
+def _identity(payload):
+    """一条待测项的身份（答案对象里那四格）。-> (有身份的几格, 缺的那一格或 None)
+
+    缺的那一格 = (键, 它是什么)：那一句按这两样点名，读的人不必猜。判的只有"在不在、空不空"：
+    值是什么形状由待测项自己说（两条臂一条读数也合法），**不许**在这里解析或拍平它。
+    """
+    present = {}
+    for key, what in IDENTITY_KEYS:
+        value = payload.get(key)
+        if value is None or not str(value).strip():
+            return present, (key, what)
+        present[key] = value
+    return present, None
+
+
+def _guest_exe(payload):
+    """这条读数是用哪一份二进制量出来的（可选那格）。没填就写 "-"：缺省那一份不许冒充它。"""
+    value = payload.get(GUEST_EXE_KEY)
+    return value.strip() if isinstance(value, str) and value.strip() else "-"
+
+
+#: invalid= 那一格的长度上限：它必须是一行，而一行不能是一整段 traceback（完整的那一段在
+#: [TRANSCRIPT] 块里）。超过就截断并指路。
+INVALID_LIMIT = 400
+
+#: 一条待测项的子进程 stderr 进 [TRANSCRIPT] 的上限（红了的时候它带着完整 traceback）。
+STDERR_LIMIT = 4000
+
+
+def _fold(text, limit=INVALID_LIMIT):
+    """一段可能是多行的判词 -> **一行**：换行折成 " | "，连续空白收紧，再套长度上限。
+
+    为什么必须折：结果文件的形状是"一条待测项一行"（[ITEM] 行），而**红的那一跑**正是最需要
+    按这个形状读它的时候 —— 一整段 traceback 塞进 invalid= 会把那一行摊成十行。
+    """
+    parts = [part.strip() for part in str(text).replace("\r\n", "\n").replace("\r", "\n").split("\n")
+             if part.strip()]
+    folded = " | ".join(" ".join(part.split()) for part in parts)
+    if len(folded) > limit:
+        folded = folded[:limit] + "... (the whole thing is in the [TRANSCRIPT] block)"
+    return folded
 
 
 def _tail_line(text, lines=6):
@@ -247,9 +334,11 @@ def item_main(module_name, item_name):
         outcome = chosen["run"]()
     except Exception as exc:  # noqa: BLE001 —— 待测项崩了也是结论：只作废它自己
         import traceback
+        #   完整的那一段走 **stderr**（父进程逐行放进 [TRANSCRIPT] 块）；交回父进程的那一句只留
+        #   "谁、什么异常、它说的第一句" —— [ITEM] 行必须是一行，红了也一样。
+        traceback.print_exc()
         _say({"item": item_name, "module": module_name, "pid": os.getpid(),
-              "error": "%s raised %s: %s\n%s" % (item_name, type(exc).__name__, exc,
-                                                  traceback.format_exc())})
+              "error": "%s raised %s: %s" % (item_name, type(exc).__name__, exc)})
         return EXIT_ITEM_VOID
     if not isinstance(outcome, dict):
         _say({"item": item_name, "module": module_name, "pid": os.getpid(),
@@ -303,7 +392,22 @@ def whole_run(args):
     if rc != EXIT_OK:
         return rc
     exe = os.path.abspath(args.mmdm or DEFAULT_EXE)
-    premises_ok, premises = _exe_and_premises(exe)
+    rows, absent = _premises(exe)
+    if absent:
+        #   前提是**硬**的（ADR-0037）：缺一格就**拒绝开始** —— 什么都还没量，所以这一跑不进读数、
+        #   不写结果文件；判词逐格点名「缺的是哪一格、该给什么」，退出码是 bench 自己那一段里的
+        #   「前提缺」。
+        for key, need in absent:
+            fail("a machine premise is missing: %s cannot be measured for this run -- %s"
+                 % (key, need))
+        print("[INFO] nothing was measured and no result file was written: a run that is missing a"
+              " machine premise is refused before the first item starts (ADR-0037)")
+        return EXIT_PREMISE_MISSING
+    unwritten = [key for key in PREMISE_KEYS if key not in dict(premises.header(rows))]
+    if unwritten:
+        fail("the bench machine wrote no premise for: %s (a bench run's premises are written once"
+             " and completely; see benchmarks/premises.py)" % ", ".join(unwritten))
+        return EXIT_PREMISE_MISSING
     started = time.time()
     records = []
     #   严格串行：一条跑完才起下一条。这里没有线程池、没有并发上限 —— bench 自己就是那个安静括号。
@@ -317,18 +421,13 @@ def whole_run(args):
         for key in sorted(record.get("_readings") or {}):
             reading_rows.append({"item": record["item"], "key": key,
                                  "value": record["_readings"][key]})
-    measured = [record for record in records if record["status"] == "measured"]
-    header = _header(exe, premises, premises_ok, collected, args)
-    #   前提是**一次写全**的：文件头少了一格就是 bench 自己坏了（不是机器坏了），所以这里红，
-    #   用「前提缺」那一个码。这一票**不**拿机器本身的状态卡门（load= 没声明、机器刚才睡过、
-    #   注册表不说频率都不拒跑）—— 那是下一票的事。
-    missing = [key for key in PREMISE_KEYS if key not in dict(header)]
-    if missing:
-        fail("the bench machine wrote no premise for: %s (a bench run's premises are written"
-             " once and completely; see benchmarks/premises.py)" % ", ".join(missing))
-        return EXIT_PREMISE_MISSING
+    #   有效读数 = 交了读数**且**身份没毛病的那些：invalid 的那几条不算有效（它们照进文件，
+    #   但不许当回归依据）。
+    usable = [record for record in records
+              if record["status"] == "measured" and not record["invalid"]]
+    header = _header(rows, collected, args)
     recorder = bench_report.BenchRecorder(header)
-    recorder.record_run(items=len(records), measured=len(measured),
+    recorder.record_run(items=len(records), measured=len(usable),
                         void=sum(1 for record in records if record["status"] == "void"),
                         invalid=sum(1 for record in records if record["invalid"]),
                         elapsed=elapsed)
@@ -350,12 +449,13 @@ def whole_run(args):
         elif record["invalid"]:
             fail("bench item %s is invalid: %s" % (record["item"], record["invalid"]))
     print("[INFO] %d item(s), %d measured, %d void, %d invalid, elapsed %.3fs"
-          % (len(records), len(measured), sum(1 for record in records
+          % (len(records), len(usable), sum(1 for record in records
                                              if record["status"] == "void"),
              sum(1 for record in records if record["invalid"]), elapsed))
     print("[FILE] %s (one bench run's readings: the machine premises in [HEADER], one [ITEM] line per"
-          " benchmark item with its verbatim command line, and that item's [READING] lines)"
-          % path)
+          " benchmark item with the verbatim command line it ran and which binary its reading came"
+          " from, one [IDENTITY] line with the preview and the world's frames, and that item's"
+          " [READING] lines)" % path)
     print("[FILE] %s (machine readable: produced by the same recorder as the one above, one record per"
           " line)" % twin)
     if any(record["status"] == "void" for record in records):
@@ -365,24 +465,22 @@ def whole_run(args):
     return EXIT_OK
 
 
-def _exe_and_premises(exe):
-    """被量的二进制 + 机器前提（一次写全）。-> (前提齐了吗, [(键, 值)])。"""
-    rows = list(premises.collect(exe))
-    sha_ok, sha = premises.exe_premise(exe)
-    return sha_ok, rows + [("exe", exe), ("exe-sha256", sha)]
+def _premises(exe):
+    """被量的二进制 + 机器前提（一次量全）。-> (每一格, [(缺的键, 该给什么)])。"""
+    rows = premises.collect(exe)
+    return rows, premises.missing(rows)
 
 
-def _header(exe, premises, premises_ok, collected, args):
+def _header(rows, collected, args):
     header = [("label", args.label or DEFAULT_LABEL),
               ("utc", bench_report.utc_stamp()),
               ("benchmarks", os.path.join(ROOT, registry.BENCH_DIRNAME)),
               ("collected", "%d item(s): %s" % (len(collected),
                                                 ", ".join(entry["name"] for entry in collected))),
               ("results", os.path.abspath(args.results or DEFAULT_RESULTS))]
-    header += list(premises)
-    header += [("premises", "written once and complete; this ticket does not gate on them (the next one"
-                            " refuses a run that is missing one)" if premises_ok
-                 else "INCOMPLETE: the measured binary is not on disk (see exe-sha256)"),
+    header += premises.header(rows)
+    header += [("premises", "complete: every machine premise was measured for this run (a run that is"
+                            " missing one is refused before it measures anything, ADR-0037)"),
                ("compare", COMPARE_NOTE)]
     return header
 
@@ -399,8 +497,9 @@ def _transcript(record):
                                        "void (no reading)" if record["status"] == "void"
                                        else "invalid (it may not be used as a regression reading)"))
         lines.append("%s   %s" % (TRANSCRIPT_PREFIX, record["invalid"]))
-    if record["stderr_tail"]:
-        lines.append("%s   stderr tail: %s" % (TRANSCRIPT_PREFIX, record["stderr_tail"]))
+    for chunk in (record.get("stderr_text") or "").splitlines():
+        if chunk.strip():
+            lines.append("%s   stderr: %s" % (TRANSCRIPT_PREFIX, chunk))
     if record["stdout_tail"]:
         lines.append("%s   stdout tail: %s" % (TRANSCRIPT_PREFIX, record["stdout_tail"]))
     return lines

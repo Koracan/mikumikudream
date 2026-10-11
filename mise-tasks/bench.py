@@ -26,16 +26,20 @@ tests/test_run_all_bench_*.py 里（与 tests/test_tools_mise_test.py 判本入�
         1  pinned CPython 不在 / pin 不符 / pin 校验器不在（与测试入口同一件事，同一个码）
         2  构建失败（与测试入口同一件事，同一个码）
         6  参数被点名拒绝（构建参数、不认识的名字、flag 缺值 —— 与测试入口同一族判词）
-       10  a machine premise is missing（机器前提缺一项；**保留**：下一票才「缺一项就拒绝跑」，
-           这一票只把前提一次写全）
+       10  a machine premise is missing（机器前提缺一项 ⇒ **拒绝跑**：什么都不量、不进读数、
+           不写结果文件；判词逐格点名缺的是哪一格、该给什么）
        11  a benchmark item handed back no reading（崩了 / 超时 / 答案里没有 duration_ms）
-       12  an item's identity disagrees with its declaration（逐字命令行不是声明里那一个）
-           ⇒ 读数标 invalid
+       12  an item's identity is missing or disagrees with its declaration（逐字命令行 / 哪一份
+           预览 / 世界从哪一帧起）⇒ 那条读数标 invalid 并带上为什么，同跑其余照出
        13  the declaration registry is broken（一条都没收到 / 名字重了 / 有标记没声明 / 有声明没标记）
        14  the bench runner's own argument refusal
 
     10..14 由 runner 原样转交（那一份表的唯一实现在 benchmarks/run_bench.py 的 BENCH_EXIT_SEGMENT），
     所以「前提缺」与「条目没读数」与「登记表坏了」在两条命令行上是同一个码、同一句判词。
+
+**拒绝跑发生在 runner 里**：前提那一格的唯一实现是 benchmarks/premises.py，而「被量二进制」那一格
+在构建之前根本不存在 —— 所以不带 --no-build 的 mise run bench 会**先付一次构建**再被拒。这是有意的：
+入口不抄第二份前提判定（两处各判一次一定会漂），而这一跑什么也没量、也没写结果文件。
 
 ## 结果落在哪儿
 
@@ -96,8 +100,8 @@ USAGE = """usage: mise run bench [task argument]... [runner argument]...
      %s
    exit codes: 0 green / 1 the pinned CPython is missing or of the wrong series / 2 build failed /
      6 arguments refused by name / 10..14 the bench segment (a missing machine premise / an item
-     that handed back no reading / an item whose identity disagrees with its declaration / the
-     declaration registry / the runner's own argument refusal)
+     that handed back no reading / an item whose identity is missing or disagrees with its
+     declaration / the declaration registry / the runner's own argument refusal)
    no argument = build + one bench run; -h|--help|/? = this text""" % BUILD_HINT
 
 
