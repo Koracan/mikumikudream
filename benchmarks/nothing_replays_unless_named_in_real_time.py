@@ -34,12 +34,24 @@ tests/test_119_nothing_replays_unless_named_in_real_time.py（它留下的行为
 不是这一条待测项自己的 runner 调用。开场那条请求带着随机器而变的绝对路径，它逐字落在读数格 <臂>.script
 指向的那份脚本里（那份脚本就是这一串命令所在的同一份文本）。
 
-## 自证：控制臂 + 反证臂（把这一跑自己的读数重新喂给同一批判据）
+## 控制臂 + 反证臂（**常驻**：每次真跑都当场喂一遍）
+
+这一条待测项每次真跑都拿**它自己这一跑的读数**喂一遍同一批臂（票 03/05 那一族的形状）：
+
+* **控制臂**（5 条）在这一跑的真读数上必须绿：身份声明齐、四条比例各自成立；
+* **反证臂**（5 条）必须红**并点名它比的是哪两个数**（相名 + 那两个毫秒数 / 缺的是哪一格身份）：
+  实时臂喂导出那一份（它开始重放）、导出臂喂实时那一份（它不再付）、该付那条喂不付那条的深帧读数、
+  不付那条喂该付那条的深帧读数、以及把身份那几格摘掉的样子。
+
+判空 = 这一条判据不再能红 ⇒ 守卫变成空转（"spins on nothing"）⇒ 这条待测项作废并点名那一臂；控制臂红了
+也照样作废并点名。两条臂的判词每次真跑都打成转录行（`[BENCH-ARM] control arms: …` /
+`[BENCH-ARM] counter-proof arms: …`），红了从 [ITEM] 行的 invalid 那一格读得到。
+
+存盘的那一份读数也可以**重新**喂一遍（同一份臂表，不是第二份实现）：
 
     python benchmarks/nothing_replays_unless_named_in_real_time.py --against <机读那一份.jsonl>
 
-控制臂必须绿（真读数上四条判据与身份那道门都得过），每条反证臂必须红并点名它比的是哪两个数
-（相名 + 那两个毫秒数 / 缺的是哪一格身份）。任何一条不如预期 ⇒ 退出码非 0。
+任何一条不如预期 ⇒ 那个命令退出码非 0。
 """
 import argparse
 import json
@@ -362,13 +374,18 @@ def run_the_two_arms():
 
 
 def report_lines(arms, identities, readings):
-    """这一条读数自己那几行（进 [TRANSCRIPT] 尾部：红了也看得见判的是哪几个数）。"""
-    for identity, report in zip(identities, arms):
-        print("[BENCH-ARM] %-9s preview=%s start_frame=%s world_frame=%s script=%s (%s lines)"
-              " replay ms %s"
-              % (identity["label"], identity["preview"], identity["start_frame"], identity["world_frame"],
-                 str(report.get("script_sha256"))[:12], report.get("script_lines"),
-                 [step_ms(step) for step in report.get("steps") or []]))
+    """这一条读数自己那几行（进 [TRANSCRIPT] 尾部：红了也看得见判的是哪几个数）。
+
+    行数是**数着来的**：结果文件的转录块只留子进程 stdout 的最后 6 行非空行，而 runner 自己还要占用一行
+    （那条 [BENCH-ITEM]），所以这里只打 2 行 —— 两条臂挤成一行、两组臂挤成另一行，于是"哪一份预览、
+    世界从哪一帧起、四条比例、这一批臂作不作数"在这几行里一个都不少。
+    """
+    print("[BENCH-ARM] %s"
+          % " | ".join("%s preview=%s start_frame=%s world_frame=%s replay ms %s"
+                       % (identity["label"], identity["preview"], identity["start_frame"],
+                          identity["world_frame"],
+                          [step_ms(step) for step in report.get("steps") or []])
+                       for identity, report in zip(identities, arms)))
     print("[BENCH-RATIO] real-time growth=%s (<= %s)  export growth=%s (>= %s)  the two arms apart=%s"
           " (>= %s)  real-time growth share=%s (<= %s)"
           % (readings.get("real-time.growth_ratio"), FLAT_RATIO,
@@ -402,19 +419,20 @@ def the_replay_account_in_the_two_previews():
     #   这里**import 同一份实现**）：没有它，"不随帧深长"可以在一场什么都没发生的跑上绿。
     premise = (moved.premise_problems("the real-time arm", flat)
                + moved.premise_problems("the export arm", paying))
-    criteria = (growth_problems("the arm opened in the real-time preview", flat.get("steps"),
-                                "does-not-grow", FLAT_RATIO)
-                + growth_problems("the arm opened in the export preview", paying.get("steps"),
-                                  "grows", GROWTH_RATIO)
-                + apart_problems("the two arms", flat.get("steps"), paying.get("steps"), APART_RATIO)
-                + growth_share_problems("the two arms", flat.get("steps"), paying.get("steps"),
-                                        GROWTH_SHARE))
+    #   控制臂 + 反证臂**每一次真跑都当场喂一遍**（票 03/05 那一族的形状）：控制臂在这一跑自己的读数上必须
+    #   绿，反证臂必须红并点名它比的是哪两个数。判据一旦判空（不再能红），这一条待测项就作废 —— 守卫变空洞
+    #   是这一族最怕的事，所以它随每一次真跑被判一次，不靠人记得去跑那个自证 CLI。
+    control, reverse = arm_verdicts(flat.get("steps"), paying.get("steps"), reading)
+    for line in arm_lines(control, reverse):
+        print(line)
+    vacuity = arm_vacuity_problems(control, reverse)
     problems = identity_problems(reading) + premise
     if problems:
         return _void(reading, "the reading is invalid: " + " | ".join(problems))
-    if criteria:
-        return _void(reading, "the criterion is red: " + " | ".join(criteria))
-    print("[BENCH-VERDICT] green: the four ratios hold on this run's own two arms")
+    if vacuity:
+        return _void(reading, "the criterion is red: " + " | ".join(vacuity))
+    print("[BENCH-VERDICT] green: the four ratios hold on this run's own two arms, and every counter-proof arm"
+          " still goes red on them")
     return reading
 
 
@@ -467,6 +485,16 @@ def reading_from_readings(readings):
     return reading
 
 
+def stripped_reading(reading):
+    """这条读数把身份那几格摘掉的写法（反证臂：产品没答的格子谁都不许顶）。"""
+    stripped = dict(reading)
+    for key in IDENTITY_KEYS:
+        stripped[key] = None
+    stripped["arms"] = [dict(arm, **{key: None for key in IDENTITY_KEYS})
+                        for arm in reading.get("arms") or []]
+    return stripped
+
+
 def with_deep(arm_steps, source_steps):
     """把一条臂的**深帧那一步**换成另一条臂的（反证臂：两条臂喂成同一份读数）。"""
     copied = [dict(step) for step in arm_steps]
@@ -475,65 +503,114 @@ def with_deep(arm_steps, source_steps):
     return copied
 
 
+def _end_ms(steps, first=False):
+    """几步里的那一端那笔毫秒；没有那一步 / 那一相读不到 ⇒ None（判词照旧点名，不抛异常）。"""
+    if not steps:
+        return None
+    return step_ms(steps[0] if first else steps[-1])
+
+
+def arm_verdicts(flat_steps, paying_steps, reading):
+    """这一跑的两条臂 + 这条读数自己声明的那几格 -> (控制臂, 反证臂)。
+
+    两边的形状一样：{label, what, problems}（反证臂多一格 needles）。**待测项与自证 CLI 读的是同一份表**，
+    所以"这一跑判过什么"与"重新喂一遍判什么"是同一件事，不会两处各写一份。
+
+    控制臂的 problems 必须空（判据在这一跑的真读数上绿）；反证臂的 problems 必须**非空**且点名 needles
+    （相名 + 它比的那两个数），判空了就是空转 —— 见 arm_vacuity_problems()。
+    """
+    fed_flat = with_deep(flat_steps, paying_steps)
+    control = [
+        {"label": "identity-declared",
+         "what": "the reading declares which copy of the preview it read and which frame the world starts"
+                 " from",
+         "problems": identity_problems(reading)},
+        {"label": "real-time-does-not-pay",
+         "what": "the arm opened in the real-time preview does not pay the replay",
+         "problems": growth_problems("the arm opened in the real-time preview", flat_steps,
+                                     "does-not-grow", FLAT_RATIO)},
+        {"label": "export-pays",
+         "what": "the arm opened in the export preview pays the replay",
+         "problems": growth_problems("the arm opened in the export preview", paying_steps,
+                                     "grows", GROWTH_RATIO)},
+        {"label": "two-arms-apart",
+         "what": "the two arms are apart at the deep frame",
+         "problems": apart_problems("the two arms", flat_steps, paying_steps, APART_RATIO)},
+        {"label": "real-time-growth-is-a-share",
+         "what": "the real-time arm's growth is a share of the export arm's",
+         "problems": growth_share_problems("the two arms", flat_steps, paying_steps, GROWTH_SHARE)},
+    ]
+    reverse = [
+        {"label": "fed-the-export-readings",
+         "what": "the real-time arm fed the export arm's whole readings (it replayed from the start frame)",
+         "problems": growth_problems("the arm opened in the real-time preview", paying_steps,
+                                     "does-not-grow", FLAT_RATIO),
+         "needles": [REPLAY_PHASE, str(_end_ms(paying_steps, first=True)), str(_end_ms(paying_steps))]},
+        {"label": "fed-the-real-time-readings",
+         "what": "the export arm fed the real-time arm's whole readings (it stopped paying)",
+         "problems": growth_problems("the arm opened in the export preview", flat_steps, "grows",
+                                     GROWTH_RATIO),
+         "needles": [REPLAY_PHASE, str(_end_ms(flat_steps))]},
+        {"label": "fed-the-cheap-deep-reading",
+         "what": "the paying arm fed the flat arm's deep reading (the two arms cost the same)",
+         "problems": apart_problems("the two arms", flat_steps, with_deep(paying_steps, flat_steps),
+                                    APART_RATIO),
+         "needles": [REPLAY_PHASE, str(_end_ms(flat_steps))]},
+        {"label": "fed-the-dear-deep-reading",
+         "what": "the flat arm fed the paying arm's deep reading (its own growth is the paying growth)",
+         "problems": growth_share_problems("the two arms", fed_flat, paying_steps, GROWTH_SHARE),
+         "needles": [REPLAY_PHASE, str(_growth([step_ms(step) for step in fed_flat]))]},
+        {"label": "identity-stripped",
+         "what": "the reading with its identity stripped (which copy, which frame the world starts from)",
+         "problems": identity_problems(stripped_reading(reading)),
+         "needles": list(IDENTITY_KEYS)},
+    ]
+    return control, reverse
+
+
+def arm_vacuity_problems(control, reverse):
+    """这一批臂作数不作数：控制臂红了 / 反证臂判空 / 反证臂红了却没点名。空 = 都作数。"""
+    problems = []
+    for arm in control:
+        if arm["problems"]:
+            problems.append("the control arm %s came back red (%s): %s"
+                            % (arm["label"], arm["what"], " | ".join(arm["problems"])))
+    for arm in reverse:
+        if not arm["problems"]:
+            problems.append("the counter-proof arm %s spins on nothing: %s can no longer fail on the reading"
+                            " it is about (%s), so this criterion would be green on anything"
+                            % (arm["label"], arm["what"], ITEM_NAME))
+            continue
+        joined = " | ".join(arm["problems"])
+        unnamed = [needle for needle in arm["needles"] if needle not in joined]
+        if unnamed:
+            problems.append("the counter-proof arm %s went red without naming %s: %s"
+                            % (arm["label"], " / ".join(repr(needle) for needle in unnamed), joined))
+    return problems
+
+
+def arm_lines(control, reverse):
+    """那一行转录（两组挤成一行）：每个臂的名字 + 它在这一跑是绿是红（红了也在转录里读得到）。"""
+    return ["[BENCH-ARM] arms: control %s | counter-proof %s"
+            % (" ".join("%s=%s" % (arm["label"], "green" if not arm["problems"] else "RED")
+                        for arm in control),
+               " ".join("%s=%s" % (arm["label"], "red" if arm["problems"] else "GREEN")
+                        for arm in reverse))]
+
+
 def self_check(readings):
-    """控制臂必须绿、反证臂必须红并点名。-> 退出码。"""
+    """**重新**把一份存盘读数喂给同一批臂（待测项自己每次真跑也会喂一遍）。-> 退出码。"""
     flat = steps_of(FLAT_ARM, readings)
     paying = steps_of(PAYING_ARM, readings)
-    reading = reading_from_readings(readings)
-    stripped = dict(reading)
-    for key in IDENTITY_KEYS:
-        stripped[key] = None
-    stripped["arms"] = [dict(arm, **{key: None for key in IDENTITY_KEYS}) for arm in reading["arms"]]
-
-    control = (
-        ("the identity is declared (which copy of the preview, which frame the world starts from)",
-         identity_problems(reading)),
-        ("the arm opened in the real-time preview does not pay the replay",
-         growth_problems("the arm opened in the real-time preview", flat, "does-not-grow", FLAT_RATIO)),
-        ("the arm opened in the export preview pays the replay",
-         growth_problems("the arm opened in the export preview", paying, "grows", GROWTH_RATIO)),
-        ("the two arms are apart at the deep frame",
-         apart_problems("the two arms", flat, paying, APART_RATIO)),
-        ("the real-time arm's growth is a share of the export arm's",
-         growth_share_problems("the two arms", flat, paying, GROWTH_SHARE)),
-    )
-    fed_flat = with_deep(flat, paying)
-    reverse = (
-        ("the real-time arm fed the export arm's whole readings (it replayed from the start frame)",
-         growth_problems("the arm opened in the real-time preview", paying, "does-not-grow", FLAT_RATIO),
-         [REPLAY_PHASE, str(step_ms(paying[0])), str(step_ms(paying[-1]))]),
-        ("the export arm fed the real-time arm's whole readings (it stopped paying)",
-         growth_problems("the arm opened in the export preview", flat, "grows", GROWTH_RATIO),
-         [REPLAY_PHASE, str(step_ms(flat[-1]))]),
-        ("the paying arm fed the flat arm's deep reading (the two arms cost the same)",
-         apart_problems("the two arms", flat, with_deep(paying, flat), APART_RATIO),
-         [REPLAY_PHASE, str(step_ms(flat[-1]))]),
-        ("the flat arm fed the paying arm's deep reading (its own growth is the paying growth)",
-         growth_share_problems("the two arms", fed_flat, paying, GROWTH_SHARE),
-         [REPLAY_PHASE, str(_growth([step_ms(step) for step in fed_flat]))]),
-        ("the reading with its identity stripped (which copy, which frame the world starts from)",
-         identity_problems(stripped), list(IDENTITY_KEYS)),
-    )
-
-    unexpected = []
-    for name, problems in control:
-        green = not problems
+    control, reverse = arm_verdicts(flat, paying, reading_from_readings(readings))
+    for arm in control:
         print("[SELF-CHECK] control %s: %s"
-              % (name, "green" if green else "RED: " + " | ".join(problems)))
-        if not green:
-            unexpected.append("the control arm %r came back red: %s" % (name, " | ".join(problems)))
-    for name, problems, needles in reverse:
-        red = bool(problems)
-        joined = " | ".join(problems)
-        print("[SELF-CHECK] reverse %s: %s" % (name, ("red: " + joined) if red else "GREEN"))
-        if not red:
-            unexpected.append("the counter-proof arm %r came back green: a criterion that cannot fail on the"
-                              " reading it is about is not a criterion" % name)
-            continue
-        unnamed = [needle for needle in needles if needle not in joined]
-        if unnamed:
-            unexpected.append("the counter-proof arm %r went red without naming %s: %s"
-                              % (name, " / ".join(repr(needle) for needle in unnamed), joined))
+              % (arm["what"], "green" if not arm["problems"] else "RED: " + " | ".join(arm["problems"])))
+    for arm in reverse:
+        print("[SELF-CHECK] counter-proof %s: %s"
+              % (arm["what"],
+                 ("red: " + " | ".join(arm["problems"])) if arm["problems"] else "GREEN"))
+    unexpected = arm_vacuity_problems(control, reverse)
     for problem in unexpected:
         fail(problem)
     print("[SELF-CHECK] %d control arm(s) green, %d counter-proof arm(s) red and naming their numbers"
