@@ -2449,14 +2449,13 @@ AppPhysics AppSession::physics() {
     return evidence;
 }
 
-// 点名要的证据：摘要 + 这份动作**此刻**编码出来的产物字节与它的 sha256。两样都在这一条路上现算
-// （摘要按版本记忆，产物每次点名都真的编一遍）—— 它们进不了任何别的答案，所以"谁付了这笔钱"就是
-// 谁点了名。
+// 点名要的证据：这份动作**此刻**编码出来的产物字节与它的 sha256（每次点名都真的编一遍）。
+// 编辑数据那 64 位不在这条路上 —— 它是另一条点名请求（digest）的事，算它的是摘要算子：一条
+// 请求答什么，谁点了名就是谁付了这笔钱。
 AppEvidence AppSession::evidence() {
     AppEvidence evidence;
     if (session_ == nullptr) return evidence;
     evidence.has_session = true;
-    evidence.edit_digest = session_->edit_digest();
     const EditProductEvidence product = product_evidence(*session_);
     evidence.product_ok = product.ok;
     evidence.product_bytes = product.bytes;
@@ -2471,7 +2470,7 @@ AppOutcome AppSession::evidence_command(AppEvidence *reading, const std::string 
     if (session_ == nullptr) {
         outcome.status = "refused";
         outcome.message = "evidence: there is no session yet (first File -> New Project / Import PMX . VMD)"
-        " - there is no edit data to digest and no motion to encode into a product";
+        " - there is no motion to encode into a product";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -2486,10 +2485,9 @@ AppOutcome AppSession::evidence_command(AppEvidence *reading, const std::string 
     }
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "evidence: this session's edit data digests to " + found.edit_digest +
-                      ", and its motion encodes to " + std::to_string(found.product_bytes) +
+    outcome.message = "evidence: this session's motion encodes to " + std::to_string(found.product_bytes) +
                       " bytes, sha256=" + found.product_sha256 +
-                      " (both were produced because this request named them)";
+                      " (produced because this request named it)";
     return finish(std::move(outcome));
 }
 
@@ -2499,7 +2497,7 @@ AppOutcome AppSession::evidence_command(AppEvidence *reading, const std::string 
 // 那一份宿主视图里（与今天产这三个值的是同一处代码、同一个顺序）。
 //
 // 它只做三件事：把声明里那四格原样交给算子、把这一次借的宿主视图挂上、把算子交回来的那 64 位
-// 放进这一条命令自己的答案。**绕过算子直接调 edit_digest() 就是第二条缝**，所以这里的
+// 放进这一条命令自己的答案。**绕过算子直接调 edit_digest_now() 就是第二条缝**，所以这里的
 // call_operator() 不是可有可无的一层。
 AppOutcome AppSession::digest_command(const std::string &scope, const std::string &frame,
                                       const std::string &start_frame, const std::string &preview,

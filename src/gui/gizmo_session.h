@@ -110,7 +110,9 @@ struct GizmoOpResult {
     std::size_t undo_depth_before = 0, undo_depth_after = 0;
     std::size_t undo_cursor_before = 0, undo_cursor_after = 0;
     std::string undo_top_before, undo_top_after;
-    std::string undo_digest_before, undo_digest_after;   // 会话级 edit_digest()（撤销的判据锚在它上面）
+    //   撤销前后那两份编辑数据摘要：由**点名**它的那一族填（探针在这条 op 前后各求一次），
+    //   会话的撤销自身一次都不算 —— 没被点名时它们是缺席（空串 = 没有值）。
+    std::string undo_digest_before, undo_digest_after;
     std::string restore_problem;             // 缝（恢复入口）那一条的 problem（算子拒绝时非空）
     std::size_t undo_product_bytes = 0;      // 恢复之后编码出来的产品字节（判据 1/3 比它）
     std::string undo_product_sha256;
@@ -247,7 +249,6 @@ public:
     int display_frame() const { return timeline().display_frame(); }
     int timeline_end() const { return static_cast<int>(timeline().timeline_end()); }
     const Scene &scene() const { return timeline().scene(); }
-    std::string edit_digest() const { return timeline().edit_digest(); }
     bool has_ik_graph() const { return timeline().has_ik_graph(); }
     std::size_t ik_graph_constraints() const { return timeline().has_ik_graph() ? timeline().ik_graph().constraints.size() : 0; }
     std::size_t ik_graph_taken_over() const { return timeline().has_ik_graph() ? timeline().ik_graph().takeover.size() : 0; }

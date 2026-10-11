@@ -289,10 +289,10 @@ std::string session_state_json(const AppSession& session, bool has_window, const
     flag("physics", state.physics);
     //   预览模式那一格：端口读到的与脚本、状态栏读到的**是同一格**（AppSession::state() 里的那一格）。
     field("preview", state.preview);
-    // 点名要证据的那条答案多出来的三格。它们**不是**状态的一部分（状态每一份都一样），所以它们
-    // 只能由"这次请求点了名"这件事带进来：没点名时这几格是**缺席**，不是空串、也不是上一次的旧值。
+    // 点名要证据的那条答案多出来的两格（这份动作此刻的产物）。它们**不是**状态的一部分（状态每一份
+    // 都一样），所以它们只能由"这次请求点了名"这件事带进来：没点名时这几格是**缺席**，不是空串、
+    // 也不是上一次的旧值。编辑数据那 64 位不在这里 —— 它是摘要那条请求的事。
     if (evidence != nullptr) {
-        field("edit_digest", evidence->edit_digest);
         num("product_bytes", static_cast<long long>(evidence->product_bytes));
         field("product_sha256", evidence->product_sha256);
     }

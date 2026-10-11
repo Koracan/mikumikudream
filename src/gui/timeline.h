@@ -239,7 +239,9 @@ struct TimelineFrameSample {
     bool physics_advanced = false;             // 这一次真的推进过 substep（每一个可见帧都是，含起始帧）
     FrameIndex phys_world_frame = -1;          // 这一次**推进/重建**之前世界停在哪一帧
     TimelineFrameFingerprints frames;
-    std::string edit_sha256;                   // 这一帧之后编辑数据的摘要（逐请求）
+    //   这一格是**身份**，不是内容摘要：帧号 + 起始帧 + 预览态 + 会话序号 + 编辑版本号。
+    //   它回答"这一份是不是那一份"（"变了没有"）；"这几个字节是什么"要另外点名求一份摘要。
+    std::string edit_identity;
     FrameTime time;                            // 帧号 -> 时刻（有理数）
     std::string seconds_text;                  // 时刻的十进制（%.17g）
 
@@ -322,6 +324,8 @@ struct TimelineRun {
     long long cache_misses = 0;
     long long rewinds = 0;                     // 回溯重建发生了几次
     std::size_t cache_size = 0;
+    //   这两格**由点名填**（时间轴 dump 就是那一次点名：它在这些请求的前后各求一次编辑数据摘要）。
+    //   装载不再顺手算一遍：没被点名时它们是缺席（空串 = 没有值，不是"摘要为空"）。
     std::string edit_before_sha256;
     std::string edit_after_sha256;
     bool edit_unchanged = false;
@@ -370,7 +374,6 @@ struct UndoOutcome {
     std::size_t depth_before = 0, depth_after = 0;
     std::size_t cursor_before = 0, cursor_after = 0;
     std::string top_before, top_after;    // 栈顶的**序列化字节**（判据 6 的通货；空 = 没有可撤销的条目）
-    std::string digest_before, digest_after;   // 会话级 edit_digest()（撤销的判据锚在它上面）
     std::size_t model = 0;
     std::string bone;
     int frame = 0;
@@ -400,12 +403,16 @@ public:
     bool open(const TimelineRequest &request, std::string *error);
     const TimelineRun &meta() const { return meta_; }
 
-    std::string edit_digest() const;
-    //   **当场算一遍**（不看版本号、也不更新记住的那一份）：摘要算子点名要这份数据时走这里。
-    //   值的定义与 edit_digest() 逐字节相同 —— 两个入口走的是同一处拼装，差的只是"这一次不省"：
-    //   于是"这一次请求里算了几遍"在相位账 edit_digest 那一格上读得出来，而交回一份记住的旧答案
-    //   会被读成"这一请求一次都没算"（没被点名时那个值不存在）。
+    //   整份编辑数据的内容摘要**只有这一个入口**：摘要算子点名要这份数据时走的就是它，而且它
+    //   **当场算一遍**（本仓没有"记住的那一份"那种捷径 —— 没被点名时那个值不存在，所以也就没有
+    //   "拿上一次的旧值顶替"这种事）。"这一次请求里算了几遍"在相位账 edit_digest 那一格上读得出来。
     std::string edit_digest_now() const;
+    //   帧缓存条目与每条请求那一格的**身份**：帧号 + 起始帧 + 预览态 + 会话序号 + 编辑版本号。
+    //   身份回答"是不是同一份"，不回答"是不是同一批字节"（后者要点名求内容摘要）。
+    std::string frame_identity(FrameIndex frame) const;
+    //   这个会话对象的**第几次装载**（每 open 一次加一）：换过装载的会话是另一份编辑数据，
+    //   身份那一格里要有它，否则两此装载会给出同一个身份。
+    long long session_sequence() const { return session_sequence_; }
 
     // 「这份编辑数据可能变了」：每一次真的可能改到被摘要的字节的写都点这一下。
     // 只增不减 —— 多点一次只多算一遍摘要，漏点一次就是拿**旧数据**的答案冒充这一份的答案。
@@ -591,7 +598,7 @@ private:
     struct CacheEntry {
         int frame = 0;                          // 这份数据属于哪一帧（注入 off-by-one 时能看出来）
         TimelineFrameFingerprints frames;
-        std::string edit_sha256;                // 它被算出来时的编辑数据摘要
+        std::string edit_identity;              // 它被算出来时那一份数据是哪一份（身份，不是摘要）
     };
     std::map<int, CacheEntry> cache_;           // 键 = cache_key(frame)（注入时会错开一位）
     std::map<FrameIndex, TimelineFrameFingerprints> frames_;   // 每一帧**最后一次**看到的指纹
@@ -631,11 +638,11 @@ private:
     std::string last_error_;
     std::string violation_;
     bool write_edit_done_ = false;
-    // 编辑数据摘要的版本号与"记住的那一份"：版本一动，记住的那一份就不再是这一份数据的答案。
-    // 一份值、一个版本 —— 不是一张按版本号存的表，也不是第二份真值。
+    //   编辑数据的版本号：每一次真的可能改到那些字节的写都 +1（见 note_edit_data_may_have_changed）。
+    //   它**不是**摘要的缓存版本，而是身份那一格的成分之一（帧缓存条目与每条请求那一格读它）。
     long long edit_version_ = 0;
-    mutable long long digest_version_ = -1;     // -1 = 一次都没算过（版本从 0 起）
-    mutable std::string digest_value_;
+    // 这个会话对象被装载过几次（身份那一格的成分；见 session_sequence()）。
+    long long session_sequence_ = 0;
     TimelineFrameSample scratch_;               // go_to 的返回值（引用要活着）
 };
 

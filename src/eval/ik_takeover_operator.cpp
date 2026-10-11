@@ -126,6 +126,8 @@ OperatorResult run_ik_takeover_restore_invoke(const Params& params, InteractionC
         ik_takeover_mark_frames(restored, std::vector<FrameIndex>{entry.frame}, entry.has_goal, entry.goal);
     }
     const std::string after = ik_constraint_graph_to_text(restored);
+    // 这一半真的改了图没有：图文本逐字节比（与写回缝那条判据同一把尺子）。
+    result.changed_edit_data = (after != before);
     // ⑤ 恢复的判据：结果必须**逐字节**等于记录 —— 差一位 = 拒绝 + 一个字节都不写。
     if (after != restore.graph_text) {
         std::size_t first = 0;
@@ -240,6 +242,9 @@ OperatorResult run_ik_takeover_invoke(const Params& params, InteractionContext& 
     const std::string text_before = ik_constraint_graph_to_text(*ctx.ik_graph);
     const IkTakeoverOutcome outcome = ik_takeover_mark_frames(*ctx.ik_graph, std::vector<FrameIndex>{frame}, false, Vec3{});
     const std::string text_after = ik_constraint_graph_to_text(*ctx.ik_graph);
+
+    // 这一半真的改了图没有：图文本逐字节比 —— 与"要不要记一笔"读的是同一个事实。
+    result.changed_edit_data = (text_after != text_before);
 
     // 契约同一形状（"没改动的调用一次都不调"）。
     if (ctx.journal != nullptr && text_after != text_before) {

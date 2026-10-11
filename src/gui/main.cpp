@@ -22,6 +22,7 @@
 
 #include "cli/embedded_python.h"
 #include "gui/control_port.h"
+#include "gui/digest_sources.h"
 #include "gui/entries.h"
 #include "gui/gizmo_cli.h"
 #include "gui/i18n.h"
@@ -674,8 +675,12 @@ void print_gizmo_evidence(mmdm::gui::MainWindow& window, std::size_t index,
 {
     mmdm::gui::AppSession& session = window.session();
     mmdm::gui::GizmoSession& gizmo = session.gizmo();
-    const std::string gizmo_digest =
-        gizmo.has_session() ? gizmo.timeline().edit_digest() : std::string();
+    //   窗口这一侧的那一份：会话自己点名求一次（经摘要算子）。
+    std::string gizmo_digest;
+    std::string gizmo_digest_problem;
+    if (gizmo.has_session()) {
+        mmdm::gui::named_edit_data_digest(gizmo.timeline(), &gizmo_digest, &gizmo_digest_problem);
+    }
     const int frame = session.state().frame >= 0 ? session.state().frame : 0;
     std::string gizmo_upload;
     if (gizmo.has_session() && session.state().has_model) {
@@ -683,9 +688,14 @@ void print_gizmo_evidence(mmdm::gui::MainWindow& window, std::size_t index,
             gizmo.upload_evidence(frame, gizmo.viewport_width(), gizmo.viewport_height());
         if (evidence.ok) gizmo_upload = evidence.fingerprint;
     }
-    // 结论那一侧**点名**要证据（编辑数据摘要现读）；缝的收尾不再顺手带它一份，所以这里读不到
-    // "免费的那一份"：探针要它就得自己问一次 —— 两处读数因此是同一条路上的两个独立读数。
-    const std::string named_digest = session.evidence().edit_digest;
+    //   结论那一侧**点名**要那一份摘要：问的是**会话自己那一个**对象（它俩是同一个时两处读数必须
+    //   逐位相同；gizmo 另开一个会话就会当场红）。缝与证据都不再顺手带它，所以这里读不到"免费的
+    //   那一份"：探针要它就得自己问一次，经摘要算子。
+    std::string named_digest;
+    std::string named_problem;
+    if (session.timeline_session() != nullptr) {
+        mmdm::gui::named_edit_data_digest(*session.timeline_session(), &named_digest, &named_problem);
+    }
     const bool digest_same = !gizmo_digest.empty() && gizmo_digest == named_digest;
     const bool upload_same =
         !gizmo_upload.empty() && !outcome.upload_fingerprint.empty() &&
@@ -730,8 +740,12 @@ void print_navigation_evidence(mmdm::gui::MainWindow& window, std::size_t index,
 {
     const mmdm::gui::AppViewCamera view = window.session().view_camera();
     const mmdm::gui::AppState state = window.session().state();
-    // 这一格也是**点名**要来的（编辑数据摘要现读）：导航那条路不会自己产生它。
-    const std::string named_digest = window.session().evidence().edit_digest;
+    //   这一格也是**点名**要来的（经摘要算子）：导航那条路不会自己产生它。
+    std::string named_digest;
+    std::string named_problem;
+    if (window.session().timeline_session() != nullptr) {
+        mmdm::gui::named_edit_data_digest(*window.session().timeline_session(), &named_digest, &named_problem);
+    }
     const mmdm::gui::Viewport* viewport = window.viewport();
     const mmdm::gui::Viewport::ViewNavigationEvents nav =
         viewport != nullptr ? viewport->view_navigation_events()

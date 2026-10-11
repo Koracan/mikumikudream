@@ -164,11 +164,11 @@ struct AppExportProgressReport {
     long long pumps = 0;
 };
 
-// 点名要的证据：这一份编辑数据的摘要，与这份动作**此刻**编码出来的产物字节数 / sha256。
+// 点名要的证据：这份动作**此刻**编码出来的产物字节数 / sha256。
 // 常规答案里一格都不带 —— 没被点名时它们**缺席**（是没有，不是空串，更不是上一次的旧值）。
+// 编辑数据那 64 位**不在这里**：它是另一条点名请求（digest）的事，由摘要算子算。
 struct AppEvidence {
     bool has_session = false;
-    std::string edit_digest;
     bool product_ok = false;         // 产物那一半答得出来（false ⇒ problem 非空，这一半没有值）
     std::size_t product_bytes = 0;
     std::string product_sha256;
@@ -424,7 +424,7 @@ public:
     AppAppearance appearance();
     AppOutcome appearance_command(AppAppearance* reading, const std::string& action = std::string());
     //   摘要同理：只有被点名时才由**摘要算子**算（本仓唯一按请求算内容摘要的地方）。
-    //   这条会话命令**自己不算摘要** —— 绕过算子直接调 edit_digest() 就是第二条缝。它只把声明里那
+    //   这条会话命令**自己不算摘要** —— 绕过算子直接调 edit_digest_now() 就是第二条缝。它只把声明里那
     //   四格原样交给算子，再把算子交回来的那 64 位放进这一条命令自己的答案里。
     AppOutcome digest_command(const std::string& scope, const std::string& frame,
                               const std::string& start_frame, const std::string& preview,

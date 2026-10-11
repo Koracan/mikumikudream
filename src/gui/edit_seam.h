@@ -57,7 +57,9 @@ struct EditOutcome {
     std::string status;                  // ok / unknown-operator / invalid-params / flag-scope-refused / no-invoke
     std::string problem;                 // 拒绝 / 失败的一行点名（裸文本，不含前缀）
     std::string log;                     // 算子 / 拒绝的日志（每行一条，已带前缀）
-    std::string before_sha256;           // 编辑数据只读摘要（会话的 edit_digest()：Scene + 图那一格）
+    //   这两格**不由这条缝填**：要点名它们的人自己求（探针在编辑前后各求一次，走摘要算子）。
+    //   没被点名时它们是缺席（空串 = 没有值，不是"摘要为空"）。
+    std::string before_sha256;
     std::string after_sha256;
     bool wrote_edit = false;             // 编辑数据真的变了没有（= 算子真的改了；见下面 changed 的说明）
     bool changed = false;                // 与 wrote_edit 同义（唯一的写者就是算子；这一格是给人读的）

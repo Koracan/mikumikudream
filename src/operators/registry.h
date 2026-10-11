@@ -35,6 +35,10 @@ struct OperatorResult {
     bool ok = true;
     std::vector<std::string> log;
     std::vector<OperatorOutput> outputs;
+    //   算子**自己报**它有没有真的改到编辑数据。"跑了"与"改了"是两件事：把同一个值再写一遍照样跑完，
+    //   但一个字节都没变 —— 而这件事的答案在算子手里（它本来就判过：只有真的改了才记进撤销栈）。
+    //   宿主据此回答"数据变了没有"，不再靠前后各算一遍内容摘要（摘要只在有人点名要它时才算）。
+    bool changed_edit_data = false;
 };
 
 struct InteractionContext;

@@ -4,6 +4,7 @@
 #include "core/physics_stepper.h"
 #include "eval/motion_edit.h"
 #include "eval/vmd_draft.h"
+#include "gui/digest_sources.h"   // 点名要一份编辑数据摘要（经摘要算子：本仓唯一按请求算内容摘要的地方）
 #include "gui/phase_ledger.h"   // 分相累计（谁会出现在读数里由那七个相位名说完）
 #include "io/json_writer.h"
 #include "io/nanoem_support.h"   // io::read_binary_file（读源动作的**原始字节**：自检的判据那一半）
@@ -465,7 +466,6 @@ UndoOutcome TimelineSession::redo() { return redo_or_undo(false); }
 UndoOutcome TimelineSession::redo_or_undo(bool undo_direction) {
     UndoOutcome out;
     out.attempted = true;
-    out.digest_before = edit_digest();
     out.depth_before = undo_stack_.depth();
     out.cursor_before = undo_stack_.cursor();
     out.top_before = undo_stack_.top_serialized();
@@ -479,7 +479,6 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction) {
         out.depth_after = out.depth_before;
         out.cursor_after = out.cursor_before;
         out.top_after = out.top_before;
-        out.digest_after = out.digest_before;
         return out;
     }
     out.label = entry->label;
@@ -543,7 +542,6 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction) {
     out.cursor_after = undo_stack_.cursor();
     out.top_after = undo_stack_.top_serialized();
     out.graph_sha256_after = ik_graph_sha256();
-    out.digest_after = edit_digest();
     log_.push_back(std::string("[INFO] timeline: ") + action + " '" + out.label + "' graph half: sha256 " +
                    (out.graph_sha256_before.empty() ? std::string("absent") : out.graph_sha256_before) + " -> " +
                    (out.graph_sha256_after.empty() ? std::string("absent") : out.graph_sha256_after) +
@@ -737,10 +735,8 @@ std::string TimelineSession::edit_graph_slot() const {
 }
 
 //   整份编辑数据摘要的**唯一**一处拼装：喂什么字节、什么顺序就是这一段 —— 一个字节都不许改。
-//   两个入口共用它，差的只是"这一次省不省"：
-//     * edit_digest()      —— 版本没变就交回记住的那一份（同一次编辑里同一份数据只算一遍）；
-//     * edit_digest_now()  —— **当场算一遍**（摘要算子点名要这份数据时走的就是它）。
-//   把它写第二遍（哪怕逐字照抄）就是第二份"值的定义"，两处迟早会漂。
+//   它是摘要算子点名时走的那一条，也是这一份数据被算出来的**唯一**入口（没有"记住的那一份"，
+//   也没有第二个算它的地方）。把它写第二遍（哪怕逐字照抄）就是第二份"值的定义"，两处迟早会漂。
 std::string TimelineSession::edit_digest_now() const {
     // 每一次真的算都记一笔：走的是整份 Scene（源字节 / 顶点 / 动作键），是这里最贵的一件事。
     PhaseTimer timer(Phase::EditDigest);
@@ -751,15 +747,13 @@ std::string TimelineSession::edit_digest_now() const {
     return digest.hex();
 }
 
-std::string TimelineSession::edit_digest() const {
-    // 版本没变 ⇒ 被摘要的字节没有可能变过（能改到它们的每一处写都记过一笔，见头文件那条规矩），
-    // 所以记住的那一份就是这一份数据的答案：同一次编辑里同一份数据只算一遍。
-    // 计时点在下面那一句**之后**（在 edit_digest_now() 里面）：交回记住的那一份不是一次重算，
-    // 把它记进那一相会把读数本身弄脏。
-    if (digest_version_ == edit_version_) return digest_value_;
-    digest_value_ = edit_digest_now();
-    digest_version_ = edit_version_;
-    return digest_value_;
+//   帧缓存条目与每条请求那一格的**身份**（不是内容摘要）：帧号 + 起始帧 + 预览态 + 会话序号 +
+//   编辑版本号。它回答"这一份是不是那一份" —— 缓存与失效靠的就是这个答案；"这几个字节是什么"
+//   是另一个问题，那个要有人点名求一份摘要。
+std::string TimelineSession::frame_identity(FrameIndex frame) const {
+    return "frame=" + std::to_string(frame) + " start=" + std::to_string(request_.start_frame) +
+           " preview=" + meta_.preview + " session=" + std::to_string(session_sequence_) +
+           " edit_version=" + std::to_string(edit_version_);
 }
 
 
@@ -784,6 +778,8 @@ void TimelineSession::note_warning(const std::string &code, const std::string &m
 
 bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     request_ = request;
+    //   装载过几次是身份那一格的成分：同一个会话对象被重新装载之后，编辑数据是**另一份**。
+    session_sequence_++;
     meta_ = TimelineRun{};
     // 这一次装载会把 scene_ 与图整个换掉（下面那些 push_back / 赋值）⇒ 之前算过的摘要说的不是现在这份数据。
     note_edit_data_may_have_changed();
@@ -1287,9 +1283,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                             " it is rewritten byte for byte with it, read and write are stable)");
     }
     meta_.edit_graph = edit_graph_slot();
-    meta_.edit_before_sha256 = edit_digest();
-    meta_.log.push_back("[INFO] timeline: edit data (read-only digest) before=" + meta_.edit_before_sha256 + " (" +
-                        meta_.edit_graph + ")");
+    //   装载**不算**内容摘要：那 11 MB 的账只有在有人点名要那 64 位时才付（dump / 探针那一族自己求）。
     meta_.ok = true;
     log_ = meta_.log;
     return true;
@@ -1739,7 +1733,7 @@ bool TimelineSession::ensure_evaluation_at(FrameIndex frame, std::string *proble
         CacheEntry entry;
         entry.frame = frame;
         entry.frames = now;
-        entry.edit_sha256 = edit_digest();
+        entry.edit_identity = frame_identity(frame);
         cache_[cache_key(frame)] = entry;
     }
     return true;
@@ -1935,7 +1929,7 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
         if (found != cache_.end()) {
             sample.cache = "hit";
             sample.frames = found->second.frames;
-            sample.edit_sha256 = found->second.edit_sha256;
+            sample.edit_identity = found->second.edit_identity;
             sample.phys_world_frame = static_cast<FrameIndex>(world_frame_);
             sample.world_frame_after = static_cast<FrameIndex>(world_frame_);
             cache_hits_++;
@@ -2011,13 +2005,13 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
         write_edit_done_ = true;
         sample.wrote_edit = true;
     }
-    sample.edit_sha256 = edit_digest();
+    sample.edit_identity = frame_identity(frame);
 
     if (cache_in_play) {
         CacheEntry entry;
         entry.frame = frame;
         entry.frames = sample.frames;
-        entry.edit_sha256 = sample.edit_sha256;
+        entry.edit_identity = sample.edit_identity;
         cache_[cache_key(frame)] = entry;
     }
     log_.push_back("[INFO] timeline: frame=" + std::to_string(frame) + " cache=" + sample.cache +
@@ -2389,6 +2383,15 @@ TimelineRun run_timeline(const TimelineRequest &request) {
     }
     TimelineRun run = session.meta();
     run.log.clear();
+    //   这一族（数据路径 dump）**点名**要那两份编辑数据摘要：在这些请求的前后各求一次，经摘要算子。
+    //   装载不再顺手算一遍 —— 没被点名时那个值不存在，所以"要基准值"这件事只发生在点名这一族里。
+    std::string named_digest_problem;
+    if (!named_edit_data_digest(session, &run.edit_before_sha256, &named_digest_problem)) {
+        run.ok = false;
+        run.error = "[FAIL] timeline: the edit-data digest this dump names before its requests cannot be"
+                    " computed: " + named_digest_problem;
+        return run;
+    }
     int index = 0;
     const auto push = [&](const TimelineFrameSample &sample, const std::string &kind) {
         TimelineFrameSample copy = sample;
@@ -2484,8 +2487,15 @@ TimelineRun run_timeline(const TimelineRequest &request) {
     run.ik_graph_taken_over = session.has_ik_graph() ? session.ik_graph().takeover.size() : 0;
     run.ik_graph_text_sha256 = session.ik_graph_sha256();
     run.ik_graph_text_bytes = session.has_ik_graph() ? session.ik_graph_text().size() : 0;
-    run.edit_after_sha256 = session.edit_digest();
-    run.edit_unchanged = run.edit_before_sha256 == run.edit_after_sha256;
+    std::string after_digest_problem;
+    const bool named_the_after_digest =
+        named_edit_data_digest(session, &run.edit_after_sha256, &after_digest_problem);
+    //   求不出来就是**红并点名**：拿一份空值去跟 before 比会把"求不出来"读成"数据没变"。
+    run.edit_unchanged = named_the_after_digest && run.edit_before_sha256 == run.edit_after_sha256;
+    if (!named_the_after_digest && run.error.empty()) {
+        run.error = "[FAIL] timeline: the edit-data digest this dump names after its requests cannot be"
+                    " computed: " + after_digest_problem;
+    }
     run.edit_records_before = 0;
     run.edit_records_after = session.edit_records_written();
     run.undo_depth = session.undo_depth();
@@ -2507,12 +2517,12 @@ TimelineRun run_timeline(const TimelineRequest &request) {
                       " evaluations=" + std::to_string(run.evaluations) + " cache hits=" +
                       std::to_string(run.cache_hits) + " misses=" + std::to_string(run.cache_misses) +
                       " size=" + std::to_string(run.cache_size));
-    run.log.push_back("[INFO] timeline: edit data (read-only digest) after=" + run.edit_after_sha256 +
+    run.log.push_back("[INFO] timeline: edit data (digest named by this dump) after=" + run.edit_after_sha256 +
                       " unchanged=" + (run.edit_unchanged ? "true" : "false") + " edit records +" +
                       std::to_string(run.edit_records_after - run.edit_records_before));
     if (run.edit_unchanged) {
-        run.log.push_back("[OK] timeline: the scrub wrote NOT ONE byte of edit data (the read-only digest of the model / motion / rest skeleton / vertices / instance"
-                          " transforms is bit-for-bit unchanged, this run has edit records +" +
+        run.log.push_back("[OK] timeline: the scrub wrote NOT ONE byte of edit data (the digest this dump named before and after the requests covers the model / motion / rest skeleton / vertices / instance"
+                          " transforms and is bit-for-bit unchanged, this run has edit records +" +
                           std::to_string(run.edit_records_after - run.edit_records_before) +
                           " entries - under the injection those were written AT LOAD TIME ($MMDM_TIMELINE_SHRINK_LAST_"
                           "FRAME), not by the scrub)");
@@ -2754,7 +2764,7 @@ std::string timeline_run_json(const TimelineRun &run) {
         out += ", \"wrote_edit\": " + std::string(sample.wrote_edit ? "true" : "false");
         out += ", \"frame_mismatch\": " + std::string(sample.frame_mismatch ? "true" : "false");
         out += ", \"cache_mismatch\": " + std::string(sample.cache_mismatch ? "true" : "false");
-        out += ", \"edit_sha256\": " + json::quote(sample.edit_sha256);
+        out += ", \"edit_identity\": " + json::quote(sample.edit_identity);
         out += ", \"camera\": " + camera_json(sample, run.camera_aspect);
         out += ", \"time\": " + time_json(sample);
         out += ", \"frames\": " + frames_json(sample.frames);
@@ -2804,7 +2814,7 @@ std::string timeline_run_summary(const TimelineRun &run) {
                "\n         fingerprint=" + sample.frames.fingerprint +
                "\n         time=" + std::to_string(sample.time.numerator) + "/" +
                std::to_string(sample.time.denominator) + " seconds=" + sample.seconds_text +
-               " edit_sha256=" + sample.edit_sha256 +
+               " edit_identity=" + sample.edit_identity +
                "\n         camera_source=" + sample.camera.source + " from_track=" +
                (sample.camera.from_track ? "true" : "false") + " camera_frame=" +
                std::to_string(sample.camera.camera.frame) + " look_at=" +

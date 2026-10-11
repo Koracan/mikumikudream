@@ -4,6 +4,7 @@
 #include "eval/ik_takeover.h"
 #include "eval/motion_sampler.h"
 #include "eval/pose_components.h"
+#include "gui/digest_sources.h"     // 点名要一份编辑数据摘要（经摘要算子：本仓唯一按请求算内容摘要的地方）
 #include "gui/viewport_scene.h"
 #include "io/json_writer.h"
 #include "operators/registry.h"     // log_line（日志前缀的唯一实现）
@@ -475,10 +476,9 @@ void GizmoSession::adopt(TimelineSession &session, const GizmoSessionRequest &re
          std::string(kEditOperatorDeleteName) +
          "' (the only write-back seam, gui/edit_seam.h; it goes through the invoke entry - the Scene of the session is lent to the operator,"
          " and the product is written by the session itself with the single encoder in eval/vmd_draft.h); there is no second path that changes data on the GUI side");
-    note("[INFO] gizmo: one session (the session is normalised): this class BORROWS the caller's TimelineSession (the one and only Scene),"
-         " edit_digest=" + timeline().edit_digest() +
-         "; this class does NOT open a second session (the verdict: after one drag timeline().edit_digest() and the digest "
-         " in the window verdict are identical; a second one of its own => that check goes red on the spot)");
+    note("[INFO] gizmo: one session (the session is normalised): this class BORROWS the caller's TimelineSession (the one and only Scene);"
+         " this class does NOT open a second session (a second one of its own would give every reading here a"
+         " different set of bytes, and the two sides could not be compared at all)");
 }
 
 TimelineRequest timeline_request_of(const GizmoSessionRequest &request) {
@@ -1326,8 +1326,6 @@ GizmoOpResult GizmoSession::run_undo_op(const GizmoOp &op, int index) {
     result.undo_cursor_after = outcome.cursor_after;
     result.undo_top_before = outcome.top_before;
     result.undo_top_after = outcome.top_after;
-    result.undo_digest_before = outcome.digest_before;
-    result.undo_digest_after = outcome.digest_after;
     result.restore_problem = outcome.restore_problem;
     // 产物那两格不从这里拿：恢复那条路不编产物（谁点名谁编，见 fill_probe_product_evidence）。
     result.graph_sha_before = outcome.graph_sha256_before;
@@ -1363,8 +1361,8 @@ GizmoOpResult GizmoSession::run_undo_op(const GizmoOp &op, int index) {
     result.pose_changed = (!result.pose_before_sha256.empty() && !result.pose_after_sha256.empty() &&
                            result.pose_before_sha256 != result.pose_after_sha256);
     note(std::string("[INFO] gizmo: ") + (redo ? "redo" : "undo") + " '" + outcome.label + "' (" +
-         std::to_string(outcome.deltas) + " deltas): digest " + outcome.digest_before + " -> " +
-         outcome.digest_after + "; range max_frame " + std::to_string(outcome.range.max_frame_before) + " -> " +
+         std::to_string(outcome.deltas) + " deltas): range max_frame " +
+         std::to_string(outcome.range.max_frame_before) + " -> " +
          std::to_string(outcome.range.max_frame_after) + ", timeline end frame " +
          std::to_string(outcome.range.timeline_end_before) + " -> " +
          std::to_string(outcome.range.timeline_end_after) + " (one refresh_after_edit, with " +
@@ -1872,15 +1870,53 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request) {
     run.camera_matrices = camera_view_projection(run.camera, run.aspect);
     run.camera_matrix_sha256 = session_camera_matrix_sha256(run.camera, run.aspect);
 
-    run.edit_before_sha256 = session.edit_digest();
+    //   这一族（探针 dump）**点名**要编辑数据摘要：编辑与撤销的前后各求一次，经摘要算子。
+    //   缝自己一格都不带 —— 没被点名时那个值不存在，所以"这一跑是拿哪两份数据比的"只在这里成立。
+    std::string named_digest_problem;
+    bool named_before = named_edit_data_digest(timeline, &run.edit_before_sha256, &named_digest_problem);
+    std::string naming_error;
+    if (!named_before) {
+        naming_error = "the edit-data digest this probe names before its first op cannot be computed: " +
+                       named_digest_problem;
+    }
     run.upload_before = session.upload_evidence(request.frame, request.width, request.height);
     if (run.upload_before.attempted && !run.upload_before.ok && run.violation.empty()) {
         run.violation = "cannot assemble the bytes-to-upload (the closed loop is built on it):" + run.upload_before.error;
     }
     std::string first_error;
+    //   所求的那一份交不回来时**响亮**地红：拿一份空值去跟另一份比，会把"求不出来"读成"数据没变"。
+    const auto note_naming_failure = [&](const std::string &text) {
+        if (run.violation.empty()) run.violation = text;
+        if (first_error.empty()) first_error = text;
+    };
+    if (!naming_error.empty()) note_naming_failure(naming_error);
+    //   每一条 op 之后点一次名：它既是这条 op 的"之后那一份"，也是下一条 op 的"之前那一份"
+    //   （两次点名的中间没有第三个人能改到那些字节：改它们的只有算子，而它就在这条 op 里跑过）。
+    //   这一路跟着走的那一份"之上一次点名交回来的值"：它不是 run.edit_before_sha256（那一格是**这一跑
+    //   开始时**那一份，判据拿它当基准），所以另有一格。
+    std::string named_value = run.edit_before_sha256;
+    const auto name_the_digest_after = [&](GizmoOpResult &result) {
+        std::string now;
+        std::string why;
+        if (!named_edit_data_digest(timeline, &now, &why)) {
+            note_naming_failure("the edit-data digest this probe names after op " +
+                                std::to_string(result.index) + " cannot be computed: " + why);
+            return;
+        }
+        if (result.edit.attempted) {
+            result.edit.before_sha256 = named_value;
+            result.edit.after_sha256 = now;
+        }
+        if (result.undo_attempted) {
+            result.undo_digest_before = named_value;
+            result.undo_digest_after = now;
+        }
+        named_value = now;
+    };
     for (std::size_t i = 0; i < request.ops.size(); i++) {
         GizmoOpResult result = session.run_op(request.ops[i], static_cast<int>(i));
         // 点名的时机就是这里：这条 op 跑完、下一条 op 之前 —— 所以读到的正是"这条 op 之后那份动作"。
+        name_the_digest_after(result);
         fill_probe_product_evidence(result, timeline);
         if (!result.ok && first_error.empty()) first_error = result.error;
         if (result.upload_after.attempted && !result.upload_after.ok && run.violation.empty()) {
@@ -1913,8 +1949,13 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request) {
     if (run.upload_after.attempted && !run.upload_after.ok && run.violation.empty()) {
         run.violation = "after the run the bytes-to-upload cannot be assembled:" + run.upload_after.error;
     }
-    run.edit_after_sha256 = session.edit_digest();
-    run.edit_unchanged = (run.edit_before_sha256 == run.edit_after_sha256);
+    std::string after_digest_problem;
+    const bool named_after = named_edit_data_digest(timeline, &run.edit_after_sha256, &after_digest_problem);
+    if (!named_after) {
+        note_naming_failure("the edit-data digest this probe names after its last op cannot be computed: " +
+                            after_digest_problem);
+    }
+    run.edit_unchanged = (named_before && named_after && run.edit_before_sha256 == run.edit_after_sha256);
     run.edit_graph = session.meta().edit_graph;
     run.ik_graph_constraints = session.ik_graph_constraints();
     run.ik_graph_taken_over = session.ik_graph_taken_over();

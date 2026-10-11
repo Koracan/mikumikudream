@@ -6,6 +6,7 @@
 #include "gui/viewport_cli.h"
 #include "gui/viewport_rhi.h"
 #include "io/json_writer.h"
+#include "gui/digest_sources.h"   // 点名要一份编辑数据摘要（经摘要算子：本仓唯一按请求算内容摘要的地方）
 #include "operators/registry.h"   // exit_code_refused()：拒绝 = 2 只有那一份定义
 
 #include <QtCore/QCoreApplication>
@@ -615,7 +616,43 @@ int run_gizmo_mode(const GizmoArgs &args, int argc, char **argv) {
         return 1;
     }
     viewport->set_gizmo_session(&session);
-    const std::vector<GizmoOpResult> widget_results = viewport->run_gizmo_ops(request.ops);
+    //   一次一条 op（与 gizmo_window 那条路同一个形状）：每一条前后各**点名**求一次编辑数据摘要。
+    //   这两格缝自己一格都不带了，而"两条路交出来的读数逐位相同"这一条盖的正是它们 —— 所以两边
+    //   各自点名求自己那一份（widget 这一份问的是**这个**会话对象，headless 那一边问它自己那一个）。
+    std::vector<GizmoOpResult> widget_results;
+    std::string widget_digest = std::string();
+    std::string widget_digest_problem;
+    if (!named_edit_data_digest(timeline, &widget_digest, &widget_digest_problem)) {
+        std::fprintf(stderr, "[FAIL] gizmo probe: the edit-data digest this probe names before the widget ops cannot be computed: %s\n",
+                     widget_digest_problem.c_str());
+        return 1;
+    }
+    for (std::size_t i = 0; i < request.ops.size(); i++) {
+        const GizmoOp &op = request.ops[i];
+        const std::vector<GizmoOpResult> one = viewport->run_gizmo_ops(std::vector<GizmoOp>{op});
+        for (GizmoOpResult result : one) {
+            //   一次一条的走法里那一条的序号是 0；这一串 op 里的位置由这里补上（两者必须对得上：
+            //   探针比的正是"逐条逐位相同"）。
+            result.index = static_cast<int>(i);
+            std::string now;
+            std::string why;
+            if (!named_edit_data_digest(timeline, &now, &why)) {
+                std::fprintf(stderr, "[FAIL] gizmo probe: the edit-data digest this probe names after op %d cannot be computed: %s\n",
+                             result.index, why.c_str());
+                return 1;
+            }
+            if (result.edit.attempted) {
+                result.edit.before_sha256 = widget_digest;
+                result.edit.after_sha256 = now;
+            }
+            if (result.undo_attempted) {
+                result.undo_digest_before = widget_digest;
+                result.undo_digest_after = now;
+            }
+            widget_digest = now;
+            widget_results.push_back(result);
+        }
+    }
     viewport->set_gizmo_session(nullptr);
 
     const GizmoRun twin = run_gizmo_session(request);

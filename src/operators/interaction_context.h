@@ -104,7 +104,7 @@ struct IkConstraintGraph;
 //   实现住在能同时看见会话与算子声明的那一层（gui/digest_sources.cpp）。
 //
 //   为什么这三份值由宿主给、而不是算子自己算：值的定义（喂什么字节、什么顺序）是**契约**，
-//   今天产出这三份值的三处代码都住在 gui（TimelineSession::edit_digest / 装配 / 帧指纹）——
+//   今天产出这三份值的三处代码都住在 gui（TimelineSession::edit_digest_now / 装配 / 帧指纹）——
 //   算子照抄一遍就是第二份定义，两处迟早会漂。
 //
 //   空 = 这个前端给不出摘要（没有会话）：算子**具名拒绝**，不许答一份空摘要。

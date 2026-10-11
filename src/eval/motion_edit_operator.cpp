@@ -188,6 +188,7 @@ OperatorResult run_motion_edit_invoke(BoneKeyEditKind kind, const Params& params
 
     const EditOutcome outcome = apply_bone_key_edit(ctx, kind, edit);
     if (!outcome.ok) return fail(outcome.message);
+    result.changed_edit_data = outcome.changed;
     if (!outcome.changed) {
         result.log.push_back(log_line(LogLevel::Warn,
                                       op + ".unchanged: bone '" + edit.bone + "' frame " + std::to_string(edit.frame) +
@@ -314,6 +315,7 @@ OperatorResult run_motion_edit_execute(BoneKeyEditKind kind, const Params& param
 
     const EditOutcome outcome = apply_bone_key_edit(ctx, kind, edit);
     if (!outcome.ok) return fail(outcome.message);
+    result.changed_edit_data = outcome.changed;
 
     if (have_before && outcome.changed) {
         evaluator.evaluate(scene, request.frame);
@@ -414,6 +416,7 @@ OperatorResult run_motion_restore_invoke(const Params& params, InteractionContex
 
     const EditOutcome outcome = apply_bone_key_restore(ctx, *ctx.restore);
     if (!outcome.ok) return fail(outcome.message);
+    result.changed_edit_data = outcome.changed;
     if (!outcome.changed) {
         result.log.push_back(log_line(LogLevel::Warn,
                                       op + ".unchanged: bone '" + ctx.restore->bone + "' frame " +

@@ -7,7 +7,8 @@ const std::vector<DigestScopeDecl>& digest_scope_decls() {
     //   cli 读不到 gui 的头文件，而会话命令那张声明表在 cli、实现在算子层。
     static const std::vector<DigestScopeDecl> table = {
         {kDigestScopeEditData,
-         "the whole edit data of the session: the same bytes TimelineSession::edit_digest() covers"
+         "the whole edit data of the session (the source bytes, the vertices and the motion keys are all"
+         " inside it)"
          " (every model's source bytes, vertices, indices, morphs, bones, motion keys, the scene camera"
          " keys and the IK constraint graph slot) - the digest of 11.0 MB on the real asset"},
         {kDigestScopeViewportBatch,

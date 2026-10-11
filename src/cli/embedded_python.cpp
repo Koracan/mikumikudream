@@ -526,9 +526,9 @@ const std::vector<SessionCommandDecl>& session_command_decls()
         {"state", "state", {}, "the live state of this session, read now (not a cached copy)"},
         {"log", "log", {}, "the session command log so far, one line per command"},
         {"evidence", "evidence", {},
-         "the evidence about this session's edit data, produced now because this request names it: the"
-         " edit-data digest of the whole scene, and the product this session's motion encodes to right"
-         " now - its byte count and the sha256 of those bytes"},
+         "the product this session's motion encodes to right now, produced because this request names it:"
+         " its byte count and the sha256 of those bytes (the edit data's own content digest is a separate"
+         " named request: digest)"},
         {"appearance", "appearance", {},
          "the batch of bytes the viewport would upload right now, assembled because this request names"
          " it: the assembly's fingerprint, the frame it is for, and its vertex and index counts"},
