@@ -551,6 +551,20 @@ BENCH_ITEMS = (
                " ONE offscreen window at 1x / 2x / 4x motion scale, the least of 4 brackets each; the criterion"
                " is the growth of duration_ms - edit_digest.ms against the digest's own growth (at most 0.25 x"
                " it), never an absolute number",
-               " | ".join(edit_script(i).replace("\n", " | ") for i in range(EDIT_REPEATS)),
+               #   这一格必须是**字面量**：收集器读的是 AST（不 import 本模块），而它同时是这一条读数
+               #   的身份（identity_problems() 拿它与 edit_command_line() 当场对账）。EDIT_REPEATS 或那几个
+               #   实参一改，这里必须跟着改 —— 对不上时那条待测项自己会红并点名两边的字符串。
+               ("mmdm.session.digest('edit_data', 'None', 'None', 'None') | "
+                "mmdm.session.edit_pose('py', 12.3456789) | "
+                "mmdm.session.digest('edit_data', 'None', 'None', 'None') | "
+                "mmdm.session.digest('edit_data', 'None', 'None', 'None') | "
+                "mmdm.session.edit_pose('py', 12.3457789) | "
+                "mmdm.session.digest('edit_data', 'None', 'None', 'None') | "
+                "mmdm.session.digest('edit_data', 'None', 'None', 'None') | "
+                "mmdm.session.edit_pose('py', 12.345878899999999) | "
+                "mmdm.session.digest('edit_data', 'None', 'None', 'None') | "
+                "mmdm.session.digest('edit_data', 'None', 'None', 'None') | "
+                "mmdm.session.edit_pose('py', 12.345978899999999) | "
+                "mmdm.session.digest('edit_data', 'None', 'None', 'None')"),
                edit_excess_over_digest_growth),
 )
