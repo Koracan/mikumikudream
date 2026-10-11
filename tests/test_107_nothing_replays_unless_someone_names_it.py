@@ -12,8 +12,9 @@
   **分开报**，不把"这一帧还没算"答成"世界就在这里"。
 * **点名那条路**（`appearance()`）：世界一次**有界的追赶**到你站的那一帧（那一相增长、且只走它自己那一段），
   答的就是那一帧、那批字节；世界已经在那一帧时它一次都不跑。
-* **追赶只付自己那一段**：同一个目标帧（900）从起始帧走过去与从 800 走过去，两笔账差一个数量级 —— 世界
-  不会每次都从头重放。（导出预览下**往回**擦仍要**重建**：那一条不变，判据里如实把哪几次付了、付了多少打出来。）
+* **（搬走了）段比**：同一个目标帧（900）从起始帧走过去与从 800 走过去那两笔账的**比**是一条只许跑内
+  差分的计时判据，它连同控制臂与反证臂住在 `benchmarks/session_command_cost.py`（导出预览下**往回**擦仍
+  要**重建**：这一条不变）。留在这里的是**调用计数**那一半：世界的帧号、求值重放的次数、越界拒绝。
 * **越界照旧具名拒绝**：跳过求值不许把越界检查也丢掉（游标与世界都留在原地）。
 * **窗口那条路**（`window_probe`）：要画的那一方自己点名，所以连续两条"什么都没改"的 op 之后，世界的帧号、
   四枚 sha256 与要上传那批字节逐格相同（它要画的那一帧照旧看得见）。
@@ -63,11 +64,9 @@ CURSOR_CELL = "frame"
 #: 900（从这里起世界第一次走到它）/ 100（往回 ⇒ 重建）/ 900（只补 100→900 那一段）/
 #: 200（往回 ⇒ 重建）/ 800（只补 200→800）/ 900（只补 800→900：同一目标帧的第二笔账）。
 CURSOR_WALK = (5, 900, 100, 900, 200, 800, 900)
-#: 那两笔"同一个目标帧（900）"的账：第一次从起始帧起、最后一次只补最后一段。
+#: 那两笔账里的**目标帧**（走法里那个 900）；两笔的比那一条判据已经搬走，走法照旧全跑（挪游标那几条
+#: 判据按它逐格判）。
 FAR_FRAME = 900
-NEAR_FRAME = 800
-#: 追赶那一笔的闸：只补自己那一段 ⇒ 最后那一笔远小于第一次那一笔（同一次真跑里的两个数）。
-SEGMENT_RATIO = 3.0
 #: 越界那一条（照旧具名拒绝：游标与世界都留在原地）。
 OUT_OF_RANGE_FRAME = 999999
 #: 探针那串 op：先站到 5，再连着选两根骨（什么都没改）。
@@ -180,22 +179,6 @@ def named_run_problems(label, after):
     return problems
 
 
-def segment_problems(label, first, last, ratio):
-    """同一个目标帧的两笔账：最后一次只补它自己那一段 ⇒ 远小于第一次（从起始帧起那一笔）。"""
-    if not isinstance(first, (int, float)) or not isinstance(last, (int, float)):
-        return ["%s: this run reported no milliseconds for the two visits (%r / %r)"
-                % (label, first, last)]
-    if first <= 0:
-        return ["%s: the first visit reported %r ms; with no cost at all nothing can be compared"
-                % (label, first)]
-    if last * ratio > first:
-        return ["%s: the visit that only had to catch up over the last segment cost %r ms while the"
-                " first visit (from the start frame) cost %r ms: a catch-up is supposed to pay only"
-                " the segment it walks, not the whole range again (ratio %r > %r)"
-                % (label, last, first, round(last / first, 3), ratio)]
-    return []
-
-
 def bake_problems(label, report):
     """交付那条路：自带世界、从起始帧跑到末帧、产物真的在盘上。"""
     problems = []
@@ -274,7 +257,6 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
             named["target"] = target
             named["cells"] = cls.named_cells()
             named["upload_frame"] = (named["cells"] or {}).get("upload_frame")
-            named["duration_ms"] = named["answer"].get("duration_ms")
             #   这一笔是从哪一帧起跑的（挪游标之后世界停在哪一帧）：世界已经站在目标帧上时它
             #   一次都不许跑，否则一次有界的追赶。
             named["world_before"] = cursor["world"]
@@ -463,20 +445,6 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
                          "a named read with the world already on that frame replayed %r time(s): %s"
                          % (self.settled["replay"], json.dumps(self.settled["delta"])))
 
-    def test_the_catch_up_pays_only_the_segment_it_walks(self):
-        #   同一个目标帧（900）的两笔账：第一次从起始帧起，最后一次只补 800→900 那一段。
-        first = self.walk[1][1]["duration_ms"]
-        last = self.walk[6][1]["duration_ms"]
-        print("[T107] the two visits to frame %d: from the start frame %r ms, from frame %d %r ms"
-              % (FAR_FRAME, first, NEAR_FRAME, last))
-        for index, (cursor, named) in enumerate(self.walk):
-            print("[T107]   step %d cursor=%-5s world=%-5s cursor-replay=%-4s named-ms=%-7s named-replay=%s"
-                  % (index, cursor["target"], cursor["world"], cursor["replay"],
-                     named["duration_ms"], named["replay"]))
-        problems = segment_problems("the second visit to frame %d" % FAR_FRAME, first, last,
-                                    SEGMENT_RATIO)
-        self.assertEqual(problems, [], "\n".join(problems))
-
     def test_a_cursor_move_out_of_range_is_still_refused(self):
         answer = self.out_of_range["answer"]
         print("[T107] set_frame(%d): ok=%r refused=%r cursor=%r world=%r"
@@ -564,10 +532,6 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
                                   " still judged as fine => this criterion spins on nothing")
         self.assertIn(WORLD_CELL, "\n".join(problems))
         self.assertIn("replay", "\n".join(problems))
-        #   同一个目标帧那两笔账的那条闸也要能红。
-        problems = segment_problems("the second visit", 1000.0, 1000.0, SEGMENT_RATIO)
-        self.assertTrue(problems, "a catch-up that costs as much as the whole range is still judged as"
-                                  " fine => that criterion spins on nothing")
 
     def test_a_cursor_move_that_answers_the_worlds_frame_turns_the_named_criterion_red(self):
         #   反证臂（那条形状）：喂给"点名没跑世界 / 答的不是你站的那一帧"的那一份读数必须红。
