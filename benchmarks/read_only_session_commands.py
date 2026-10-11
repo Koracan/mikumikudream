@@ -9,6 +9,7 @@ for _path in (HERE, ROOT, os.path.join(ROOT, "tests"), os.path.join(ROOT, "tools
         sys.path.insert(0, _path)
 
 from test_59_window_wiring import FIXTURE_MODEL, FIXTURE_MOTION  # noqa: E402 —— fixture location: one implementation
+from test_13_gui_shell import gui_environment               # noqa: E402 —— which window binary: one implementation
 from test_92_control_port import Port                            # noqa: E402 —— starting the window / sending requests: one implementation
 
 from registry import bench_item  # noqa: E402 —— the item declaration: one implementation
@@ -19,7 +20,8 @@ APPEARANCE_COMMAND = '{"op": "run_script", "script": "import mmdm; mmdm.session.
 EVIDENCE_COMMAND = '{"op": "run_script", "script": "import mmdm; mmdm.session.evidence()"}'
 
 #: 装进会话的那一行（夹具样机 + 动作）：每条读数都从**同一个**装载好的会话上取，
-#: 所以两条读数之间差的是「读什么」，不是「会话里有什么」。
+#: 所以两条读数之间差的是「读什么」，不是「会话里有什么」。会话起的那一份窗口二进制由
+#: test_13_gui_shell 认（bench 不另立一份「窗口在哪」的说法），它也是每条读数如实点名的 guest-exe。
 LOAD_COMMAND = ("import mmdm; mmdm.session.open_model(%r); mmdm.session.open_motion(%r)"
                 % (FIXTURE_MODEL, FIXTURE_MOTION))
 
@@ -43,6 +45,10 @@ def _reading(label, command):
                 "preview": state.get("preview"),
                 "world_frame": state.get("world_frame"),
                 "start_frame": state.get("start_frame"),
+                #   这条读数的墙钟来自**窗口进程**，不是命令行那一份：如实点名它是谁。
+                #   （文件头的 exe / exe-sha256 说的是 --mmdm 那一份，那是入口建出来的命令行版；
+                #   窗口那一族量的是 window-exe 那一份。两份都不能少，否则读的人分不清谁产的数。）
+                "guest_exe": os.path.abspath(gui_environment().exe),
                 "readings": {"duration_ms": answer.get("duration_ms")}}
 
 

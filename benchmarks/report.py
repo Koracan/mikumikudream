@@ -7,9 +7,15 @@
 待测项」正是靠两份一致才答得出来。
 
     行          含义
-    [HEADER]    一次跑的机器前提（写在最前面，一次写全；这一票不拿它卡门）
-    [RUN]       整次跑的耗时、条目数、几个计数
-    [ITEM]      **逐条待测项**：模块、逐字命令行、自己的进程与时段、它的那几个读数
+    [HEADER]    一次跑的机器前提（写在最前面，一次写全；缺一格的跑**根本走不到这里**：它被拒了）
+    [RUN]       整次跑的耗时、条目数、几个计数（measured = **有效**读数：invalid 的那几条不算）
+    [ITEM]      **逐条待测项**：模块、逐字命令行、自己的进程与时段、这条读数**是哪一份二进制**
+                量出来的（guest-exe）、它的那几个读数。**这一行永远是一行**（红了也一样）：
+                invalid= 折成一行，完整 traceback 在 [TRANSCRIPT] 块里。status=measured 是
+                "它交回了读数"（能不能用看 invalid=），status=void 是"一条读数都没交回"
+                （崩了 / 超时；它那一段的 start_ms / end_ms / elapsed 照旧在行里）
+    [IDENTITY]  该条目的**身份**：它真跑的那条逐字命令行 + 哪一份预览 + 世界从哪一帧起
+                （缺的那几格写 "-"；缺身份的读数在 [ITEM] 的 invalid 里点名为什么）
     [READING]   该条目名下的一条读数（至少一条 duration_ms 是真的墙钟）
     [TRANSCRIPT] 逐条待测项的 stdout 尾部（只在人读那一份里）
 
@@ -47,13 +53,25 @@ def format_run_row(row):
             % (row["items"], row["measured"], row["void"], row["invalid"], row["elapsed"]))
 
 
+def shown(value):
+    """0 与空串是**两样东西**：没声明的那几格写 "-"，而 0 帧就是 0（帧 0 是合法的那一帧）。"""
+    return "-" if value is None or value == "" else value
+
+
 def format_item_row(row):
     invalid = row.get("invalid") or "-"
     return ("[ITEM] item=%s module=%s command=%s pid=%s rc=%s start_ms=%s end_ms=%s"
-            " elapsed=%.3fs readings=%d status=%s invalid=%s"
+            " elapsed=%.3fs readings=%d status=%s guest-exe=%s invalid=%s"
             % (row["item"], row["module"], row["command"], row["pid"], row["rc"],
                row["start_ms"], row["end_ms"], row["elapsed"], row["readings"], row["status"],
-               invalid))
+               shown(row.get("guest_exe")), invalid))
+
+
+def format_identity_row(row):
+    """一条待测项的身份：它**真跑**的那条逐字命令行 + 哪一份预览 + 世界从哪一帧起。"""
+    return ("[IDENTITY] item=%s command=%s preview=%s world_frame=%s start_frame=%s"
+            % (row["item"], shown(row.get("ran_command")), shown(row.get("preview")),
+               shown(row.get("world_frame")), shown(row.get("start_frame"))))
 
 
 def format_reading_row(row):
@@ -94,6 +112,7 @@ class BenchRecorder(object):
             by_item.setdefault(row["item"], []).append(row)
         for row in self.items:
             lines.append(format_item_row(row))
+            lines.append(format_identity_row(row))
             for reading in by_item.get(row["item"], []):
                 lines.append(format_reading_row(reading))
         for block in self.transcripts:
