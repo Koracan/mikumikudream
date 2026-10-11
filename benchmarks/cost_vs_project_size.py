@@ -20,7 +20,8 @@ tests/test_109_the_cost_stops_growing_with_the_project_size.py 的**快档**里 
 ## 判据的形状（ADR-0037 第 3 条，这一份不许越界）
 
 * **同一次跑内的两臂之比**：三档规模在**同一台窗口**上先后量出（一台窗口量一档会让窗口自己的预热落进
-  那一档的第一个括号里，两档就不可比），每一档取重复里**最小的那一次**（min-of-N：干扰最少的那一份）。
+  那一档的第一个括号里，两档就不可比），每一档取重复里**最小的那一次**（min-of-N：干扰最少的那一份；为什么
+  取最小值见下面 READ_REPEATS / EDIT_REPEATS 那段注释）。
 * **绝对读数只记不判**：每一档的 duration_ms、摘要的 ms、样本的键数都进结果文件，判据只用它们之间的
   差（斜率 / 涨幅差）。**不与存盘基线比**：这一份一次都不读上一次跑的数。
 * 两条判据各带**控制臂**（本次真跑的读数必须绿）与**反证臂**（同一条判据函数喂给「改动前那个形状」
@@ -83,9 +84,25 @@ SPAN = scale_motion.DEFAULT_SPAN                       # 0..7191，与真动作�
 READ_SCRIPT = "mmdm.session.select_bone(0)\nmmdm.session.set_frame(0)"
 #: 编辑那一段：改的是第 0 根骨在当前帧上的平移 y，值由生成器给（与样本里任何值都不同）。
 EDIT_COMPONENT = "py"
-#: 一个括号重复几次：取最小的那一次（干扰最少的那一份读数），**每一次原始读数都打出来**。
-READ_REPEATS = 3
-EDIT_REPEATS = 2
+#: 一个括号重复几次：取**最小的那一次**（干扰最少的那一份读数），**每一次原始读数都打出来**。
+#:
+#: **这个估计量为什么取最小值**（票 06 的具名决定；两条判据共用它）：在这一条命令上，干扰只会**加上去**
+#: —— 调度器把这一格排到后面、别的进程抢 CPU 与内存带宽、缺页与 IO、频率回落，没有哪一条路径能让一条
+#: 命令**比它自己的费更快**（样本与命令逐字相同，进程也不会偷偷少做）。于是一组重复里的**最小值**是这
+#: 一组里最接近"安静机器上这条命令自己那笔账"的那一份；取平均 / 取中位数 / 取最大值都会把这一段里别人
+#: 的活一起摊进来 —— 那是机器的性质，不是产品的账（ADR-0037 的立场）。判据吃的是**两次读数之差**
+#:（三档规模上的斜率、编辑那笔账的涨幅差），两档上的干扰是各自独立的随机量、落到差上就是噪声，会把
+#: "平的"读成"涨的"：所以取最小值是压这一项噪声的办法，而不是把余量放宽（余量常量这一票一个字节都不
+#: 动）。**加厚**（N 变大）就是给"最小值落在一次没有干扰的括号上"更多机会：min-of-N 对 N 单调不增，
+#: 它在带载时因此更靠近安静值 —— 票 06 的回报里摆的就是这个数（同一次带载读数里 min-of-2 与 min-of-3/4
+#: 各是多少、判据因此从红到绿）。代价是 N 倍括号，这一票把秒数也贴在回报里。
+#:
+#: 取的是**整个括号**里的最小值，不是逐格各取最小值：一个括号的 duration_ms 与它自己那两格分相读数必须
+#: 来自同一次运行（摘要那两遍就在那条命令里），混着取最小的会把两笔账配错，excess 就成了两个括号相减
+#: 出来的数。cheapest() 是这一件事的唯一实现。
+#: 今天这两个数（票 06 加厚：只读 3 -> 4、编辑 2 -> 4）：
+READ_REPEATS = 4
+EDIT_REPEATS = 4
 #: 每一次编辑写的值 = 生成器那个基准 + 序号 × 这一小步。**每一次都不同**：把同一个值再写一遍是写回缝的
 #: 短路（wrote_edit=false，这一段一个字节都不重算），那一档测的就不是编辑了。同一个序号在三档上写的
 #: 是同一个值 —— "同一段小脚本"这一条因此还是成立的。
@@ -183,7 +200,7 @@ def edit_excess_problems(label, points, fraction):
 
 
 def delta_of(before, after):
-    """两次累计读数之差：按**名字**减，不假设顺序，也不假设只有六个名字。"""
+    """两次累计读数之差：按**名字**减，不假设顺序，也不假设只有这几个名字。"""
     delta = {}
     for name in sorted(set(before) | set(after)):
         was = before.get(name) if isinstance(before.get(name), dict) else {}
@@ -198,6 +215,8 @@ def cheapest(brackets, key):
 
     为什么不是每一格各取最小：一个括号的 duration_ms 与它自己那两格分相读数必须来自同一次运行
     （摘要那两遍就在那条命令里），混着取最小的会把两笔账配错，excess 就成了两个括号相减出来的数。
+    为什么是**最小值**（而不是平均 / 中位数 / 最大值）、以及加厚为什么帮得上忙：见上面 READ_REPEATS /
+    EDIT_REPEATS 那段注释。
     """
     return min(brackets, key=lambda bracket: float(bracket[key]))
 
@@ -490,13 +509,16 @@ def edit_excess_over_digest_growth():
             "start_frame": arm.get("start_frame"), "readings": readings}
 
 
+#: 编辑那一条的逐字命令行（声明里那一格）是 edit_value(i) 的 repr 逐个拼出来的 —— 第 3、4 个实参因此带着
+#: 浮点的长尾（12.345878899999999）；那不是笔误：这条通道要求**逐字节**相同，identity_problems() 拿它跟
+#: 当场真的跑过的那几条命令对账，对不上就红。
 # BENCH-ITEM: read_only_command_slope -- one read-only session command's cost per key across the 1x / 2x / 4x motion scales
 # BENCH-ITEM: edit_excess_over_digest_growth -- the edit work that is NOT the edit-data digest, against that digest's own growth
 BENCH_ITEMS = (
     bench_item("read_only_command_slope",
                "the contract this reads: one session command's fixed cost does not grow with the project's"
                " size. The two arms are the same read-only script measured on ONE offscreen window at 1x /"
-               " 2x / 4x motion scale (15038 / 30076 / 60152 keys, one shared frame domain), the least of 3"
+               " 2x / 4x motion scale (15038 / 30076 / 60152 keys, one shared frame domain), the least of 4"
                " brackets each; the criterion is the us/key slope between two of those scales (ceiling 0.5),"
                " never an absolute number",
                "mmdm.session.select_bone(0) | mmdm.session.set_frame(0)",
@@ -505,9 +527,11 @@ BENCH_ITEMS = (
                "the contract this reads: an edit pays the edit-data digest (before / after, it must) and no"
                " SECOND account that grows with the project's size. The two arms are one real edit command"
                " (it writes a value that was not there, so the digest runs twice) measured on ONE offscreen"
-               " window at 1x / 2x / 4x motion scale, the least of 2 brackets each; the criterion is the"
+               " window at 1x / 2x / 4x motion scale, the least of 4 brackets each; the criterion is the"
                " growth of duration_ms - edit_digest.ms against the digest's own growth (at most 0.25 x it),"
                " never an absolute number",
-               "mmdm.session.edit_pose('py', 12.3456789) | mmdm.session.edit_pose('py', 12.3457789)",
+               "mmdm.session.edit_pose('py', 12.3456789) | mmdm.session.edit_pose('py', 12.3457789)"
+               " | mmdm.session.edit_pose('py', 12.345878899999999)"
+               " | mmdm.session.edit_pose('py', 12.345978899999999)",
                edit_excess_over_digest_growth),
 )
