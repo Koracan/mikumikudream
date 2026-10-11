@@ -8,7 +8,7 @@
 判的是**行为与集合**，不判措辞：
 
 * **七个相位按名字读得到**：一台**没有真窗口**的会话（离屏窗口，state.has_window 为假）上，
-  那条按需的只读请求（op=phases）报出六个名字各自的**两条**读数 —— 跑过几次（calls）与一共多少
+  那条按需的只读请求（op=phases）报出七个名字各自的**两条**读数 —— 跑过几次（calls）与一共多少
   毫秒（ms）。名字是稳定名，判据按名字取值、不按位置。
 * **常规答案里一格都不带**：判的是**集合** —— 一条 run_script 答案与一条 phases 答案的顶层键集
   之差**只有** phases 这一格；status 与 widgets 的答案里也没有它。
@@ -61,7 +61,7 @@ def fold(text, limit=1200):
 
 
 def reading_problems(block, label):
-    """一块相位读数：六个名字一个不少，每条两格（计数是不小于零的整数、毫秒是不小于零的数）。"""
+    """一块相位读数：七个名字一个不少，每条两格（计数是不小于零的整数、毫秒是不小于零的数）。"""
     problems = []
     if not isinstance(block, dict):
         return ["%s: there is no phase block at all (%r)" % (label, block)]
@@ -87,7 +87,7 @@ def reading_problems(block, label):
 
 
 def delta_of(before, after):
-    """两次累计读数之差：按**名字**减，不假设顺序，也不假设只有六个名字。"""
+    """两次累计读数之差：按**名字**减，不假设顺序，也不假设只有七个名字。"""
     delta = {}
     for name in sorted(set(before) | set(after)):
         was = before.get(name) if isinstance(before.get(name), dict) else {}
@@ -114,7 +114,7 @@ def non_decreasing_problems(earlier, later, label):
 
 
 class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
-    """一台无真窗口的会话上，七个相位按名字读得到；只有问它的那条答案带它；它与 duration_ms 同量级。"""
+    """一台无真窗口的会话上，七个相位按名字读得到；只有问它的那条答案带它；两条读数在一串读取之间只增不减。"""
 
     @classmethod
     def setUpClass(cls):
@@ -197,7 +197,7 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
 
     # ---- 判据 ----
 
-    def test_a_session_without_a_real_window_reads_the_six_phases_by_name(self):
+    def test_a_session_without_a_real_window_reads_the_seven_phases_by_name(self):
         #   读数取自**一次真跑**：这台窗口离屏（没有真窗口），会话就开在上面。
         self.assertIs(self.window_state.get("has_window"), False,
                       "this window claims a real window is up, so the session under judgement is not"
