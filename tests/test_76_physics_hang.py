@@ -102,7 +102,6 @@
 相关：.scratch/physics-hang/spec.md（现象与机制）、tests/test_72_joint_limit_guard.py（限位盒那一轴）、
 tests/test_73_mode2_angular_guard.py（mode 2 的角限位盒那一轴）。本文件判的是**位置与下垂**这一轴。
 """
-import hashlib
 import json
 import math
 import os
@@ -118,6 +117,7 @@ for _extra in (HERE, os.path.join(ROOT, "tools")):
 
 import dsh_root  # noqa: E402
 import ground_truth as gt  # noqa: E402
+import hashing  # noqa: E402
 import pmx_limits  # noqa: E402
 
 import tmp_root
@@ -176,8 +176,8 @@ def absolute(relative):
 
 
 def sha256_of(path):
-    with open(path, "rb") as handle:
-        return hashlib.sha256(handle.read()).hexdigest()
+    #   盘上那些字节的 sha256（唯一一份实现在 tools/hashing.py；只算字节，不做行尾归一化）。
+    return hashing.sha256_file(path)
 
 
 def distance(a, b):

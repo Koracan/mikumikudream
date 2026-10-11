@@ -47,7 +47,6 @@ world_start= / reseeded_at= / start_frame_hint=）。不读源码 —— 只有�
 本来是绿的。夹具是仓库里那对单关节摆（4 根骨、0..40 帧）：这一票判的是"世界怎么被切、怎么被重置"，不是资产。
 """
 
-import hashlib
 import json
 import os
 import re
@@ -57,9 +56,12 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-if HERE not in sys.path:
-    sys.path.insert(0, HERE)
+TOOLS = os.path.join(ROOT, "tools")
+for _extra in (HERE, TOOLS):
+    if _extra not in sys.path:
+        sys.path.insert(0, _extra)
 
+import hashing  # noqa: E402
 from test_13_gui_shell import gui_environment   # noqa: E402
 from test_92_control_port import Port           # noqa: E402 —— 既有那个起窗口的 harness
 
@@ -180,11 +182,8 @@ def cell_line_fields(blob):
 
 
 def sha256_file(path):
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
+    #   盘上那些字节的 sha256（唯一一份实现在 tools/hashing.py；只算字节，不做行尾归一化）。
+    return hashing.sha256_file(path)
 
 
 def problems_named(problems, token):

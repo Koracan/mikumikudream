@@ -40,7 +40,6 @@ benchmarks/nothing_replays_unless_named_in_real_time.py，因为那一族的结�
 前提：真资产 miku.pmx + lamb-long.vmd（缺 ⇒ 红，不 skip —— 这一族判的是产品，不是工具链）。
 """
 
-import hashlib
 import json
 import os
 import re
@@ -54,6 +53,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 from ground_truth import require_lamb, require_miku      # noqa: E402 —— 真资产的定位与红契约
+import hashing                                          # noqa: E402
 from test_92_control_port import Port                    # noqa: E402 —— 既有那个起真窗口的 harness
 
 import tmp_root                                          # noqa: E402
@@ -405,7 +405,7 @@ def run_arm(preview):
         with open(script, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
         report = {"declared": preview, "script": script,
-                  "script_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+                  "script_sha256": hashing.sha256_bytes(text.encode("utf-8")),
                   "script_lines": len(text.splitlines()),
                   "rows": [], "steps": []}
         pending_edit = None

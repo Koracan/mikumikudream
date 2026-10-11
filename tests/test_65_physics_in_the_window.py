@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 #   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
-import hashlib
 import json
 import shutil
 import math
@@ -21,6 +20,7 @@ for _extra in (HERE, TOOLS):
 from test_59_window_wiring import run_probe, run_raw, text_of, steps, one_step  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
 import ground_truth as gt  # noqa: E402
+import hashing  # noqa: E402
 import pmx_limits  # noqa: E402
 
 import tmp_root
@@ -127,8 +127,8 @@ def work(name):
 
 
 def sha256_of(relative):
-    with open(absolute(relative), "rb") as handle:
-        return hashlib.sha256(handle.read()).hexdigest()
+    #   盘上那些字节的 sha256（唯一一份实现在 tools/hashing.py；只算字节，不做行尾归一化）。
+    return hashing.sha256_file(absolute(relative))
 
 
 def repo_relative(path):
@@ -685,8 +685,7 @@ class ProfileIdentityTest(unittest.TestCase):
     def setUpClass(cls):
         os.makedirs(TMP, exist_ok=True)
         cls.profile = gravity_profile((0.0, -50.0, 0.0))
-        with open(absolute(cls.profile), "rb") as handle:
-            cls.profile_sha256 = hashlib.sha256(handle.read()).hexdigest()
+        cls.profile_sha256 = hashing.sha256_file(absolute(cls.profile))
         cls.product_name = "single-joint-pendulum_baked.vmd"
         cls.gui_product = work("identity/gui.vmd")
         cls.path_dir = TMP + "/identity-path"

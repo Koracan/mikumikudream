@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-import hashlib
 import importlib.util
 import json
 import os
@@ -11,7 +10,12 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-GUARD = os.path.join(ROOT, "tools", "check_recorded_bytes_eol.py")
+TOOLS = os.path.join(ROOT, "tools")
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+GUARD = os.path.join(TOOLS, "check_recorded_bytes_eol.py")
+
+import hashing  # noqa: E402
 
 
 def load_guard():
@@ -167,8 +171,8 @@ class RecordedBytesEolTest(unittest.TestCase):
         # 行尾规则一丢，同一个内容在不同 core.autocrlf 下就有不同的 sha。
         self.assertEqual(document["preroll"], {"blend_steps": 20, "hold_steps": 200})
         # 反证：行尾一换，被记账的那个 sha 就换 —— 这条规则对它不是空转。
-        self.assertNotEqual(hashlib.sha256(raw).hexdigest(),
-                            hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest(),
+        self.assertNotEqual(hashing.sha256_bytes(raw),
+                            hashing.sha256_bytes(raw.replace(b"\r\n", b"\n")),
                             "the line endings changed and the sha did not: this rule has no resolving power for this file")
 
 

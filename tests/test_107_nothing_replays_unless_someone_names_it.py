@@ -44,6 +44,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 import ground_truth                                   # noqa: E402 —— 真资产的定位与红契约
 from test_13_gui_shell import gui_environment         # noqa: E402 —— 窗口二进制与它需要的 Qt bin
 from test_92_control_port import Port                 # noqa: E402 —— 既有那个起真窗口的 harness
+import hashing                                       # noqa: E402
 
 import tmp_root                                       # noqa: E402
 
@@ -514,12 +515,10 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
               % (json.dumps(report["timeline"]),
                  json.dumps({name: report["physics"].get(name)
                              for name in ("profile_name", "substeps", "start_frame")})))
-        import hashlib
         for product in report["outputs"]:
             written = os.path.join(output, os.path.basename(product.get("path") or ""))
             if os.path.isfile(written):
-                with open(written, "rb") as handle:
-                    report["product_sha256"] = hashlib.sha256(handle.read()).hexdigest()
+                report["product_sha256"] = hashing.sha256_file(written)
             print("[T107]   product %s bytes=%r sha256=%s on-disk=%s"
                   % (product.get("path"), product.get("bytes"), product.get("sha256"),
                      report.get("product_sha256")))

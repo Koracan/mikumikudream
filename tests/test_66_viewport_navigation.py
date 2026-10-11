@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 #   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
-import hashlib
 import os
 import re
 import struct
@@ -17,6 +16,7 @@ for _path in (HERE, TOOLS):
         sys.path.insert(0, _path)
 
 from test_13_gui_shell import gui_environment  # noqa: E402
+import hashing  # noqa: E402
 import portable_common as common  # noqa: E402 —— 那一节散文的 key 与按语言取法（唯一一份）
 
 import tmp_root
@@ -208,8 +208,8 @@ def png_ihdr(path):
 
 
 def sha256_of(path):
-    with open(path, "rb") as handle:
-        return hashlib.sha256(handle.read()).hexdigest()
+    #   盘上那些字节的 sha256（唯一一份实现在 tools/hashing.py；只算字节，不做行尾归一化）。
+    return hashing.sha256_file(path)
 
 
 def tmp_path(name):

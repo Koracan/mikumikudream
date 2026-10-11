@@ -33,7 +33,6 @@
  7. **每条 [ITEM] 行说得清这条读数是哪一份二进制量出来的**（guest-exe=），[IDENTITY] 行带着它真跑的
     那条逐字命令行与预览 / 帧；文件头把**两份**二进制各自的 sha 都写下来。
 """
-import hashlib
 import json
 import os
 import re
@@ -51,6 +50,7 @@ for _path in (TOOLS, HERE):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import hashing  # noqa: E402
 import tmp_root  # noqa: E402 —— bench 的临时文件也只落这一个根
 from test_13_gui_shell import EXE_ENV as GUI_EXE_ENV  # noqa: E402
 from test_13_gui_shell import QT_ARCH, QT_ENV, QT_VERSION  # noqa: E402 —— 窗口那一格只有这一份实现
@@ -243,8 +243,7 @@ def replace_identity(repo, old, new):
 
 def sha256_of(path):
     """一个文件的 sha256：期望值来自它的**字节**，不是被测实现算出来的。"""
-    with open(path, "rb") as handle:
-        return hashlib.sha256(handle.read()).hexdigest()
+    return hashing.sha256_file(path)
 
 
 def result_files(results_dir):

@@ -12,7 +12,6 @@ before that rename has to leave neither a product nor half a product behind.
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 #   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
 import ctypes
-import hashlib
 import os
 import re
 import shutil
@@ -27,9 +26,12 @@ from ctypes import wintypes
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-if HERE not in sys.path:
-    sys.path.insert(0, HERE)
+TOOLS = os.path.join(ROOT, "tools")
+for _extra in (HERE, TOOLS):
+    if _extra not in sys.path:
+        sys.path.insert(0, _extra)
 
+import hashing  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
 from test_59_window_wiring import run_probe, text_of, steps  # noqa: E402
 import ground_truth as gt  # noqa: E402
@@ -87,7 +89,7 @@ def observe_product(path, with_blob=False):
         return (OBSERVED_ABSENT, None)
     except OSError as error:
         return (OBSERVED_UNREADABLE, str(error))
-    payload = (len(blob), hashlib.sha256(blob).hexdigest())
+    payload = (len(blob), hashing.sha256_bytes(blob))
     if with_blob:
         return (OBSERVED_BYTES, payload + (blob,))
     return (OBSERVED_BYTES, payload)

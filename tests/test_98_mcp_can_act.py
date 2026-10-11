@@ -30,7 +30,6 @@ harness：包形状的一棵树（`<TMP>/package/mmdm.exe` + `mcp/`）—— 包
 靠的就是它；判据用**跑这一套判据的那个 CPython** 起 `mmdm-mcp.py`（包装程序只用标准库），数据根用
 `$MMDM_DATA_DIR` 指到判据自己造的那一格端口文件。包内那份钉死的解释器与两个 shim 由票 07 的判据管。
 """
-import hashlib
 import json
 import os
 import shutil
@@ -50,6 +49,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 from test_13_gui_shell import gui_environment      # noqa: E402 —— 起真窗口那个既有 helper
 from test_92_control_port import Port             # noqa: E402 —— 既有那个裸 socket 客户端（真窗口）
+import hashing                                    # noqa: E402
 
 import tmp_root
 
@@ -100,8 +100,7 @@ def parse_json(body):
 
 def sha256_file(path):
     """一个文件的 sha256（判"两张 PNG 是不是同一张"用这个，不是文件大小）。"""
-    with open(path, "rb") as handle:
-        return hashlib.sha256(handle.read()).hexdigest()
+    return hashing.sha256_file(path)
 
 
 def request_bytes(document):

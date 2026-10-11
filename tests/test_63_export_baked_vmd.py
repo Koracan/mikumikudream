@@ -2,7 +2,6 @@
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 #   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
 import contextlib
-import hashlib
 import io
 import os
 import re
@@ -14,9 +13,12 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-if HERE not in sys.path:
-    sys.path.insert(0, HERE)
+TOOLS = os.path.join(ROOT, "tools")
+for _extra in (HERE, TOOLS):
+    if _extra not in sys.path:
+        sys.path.insert(0, _extra)
 
+import hashing  # noqa: E402
 from test_59_window_wiring import run_probe, run_raw, text_of, steps, one_step  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
 import ground_truth as gt  # noqa: E402
@@ -527,7 +529,7 @@ class ReadsProductsBackThroughTheOneImplementationTest(unittest.TestCase):
         self.assertEqual(calls, [absolute(relative)],
                          "that read-back did not go through the one implementation (it has its own copy of the"
                           " reading): it read %s" % calls)
-        self.assertEqual(digest, hashlib.sha256(payload).hexdigest(), "what came back is not the digest of that batch of bytes")
+        self.assertEqual(digest, hashing.sha256_bytes(payload), "what came back is not the digest of that batch of bytes")
 
     def test_a_product_that_is_unreadable_for_a_moment_is_read_back_anyway(self):
         payload = bytes(range(256)) * 16
@@ -562,7 +564,7 @@ class ReadsProductsBackThroughTheOneImplementationTest(unittest.TestCase):
         self.assertEqual(state["denials"], 3,
                          "the injected window did not take effect: not all three reads while it was held open"
                          " were unreadable (%d of them)" % state["denials"])
-        self.assertEqual(digest, hashlib.sha256(payload).hexdigest(), "hold for a while and read back, and it is not that batch of bytes")
+        self.assertEqual(digest, hashing.sha256_bytes(payload), "hold for a while and read back, and it is not that batch of bytes")
         self.assertIn(path, transcript.getvalue(), "after the retry it did not report that path in the output (the unreadable was swallowed silently)")
         self.assertIn("was unreadable", transcript.getvalue(), "after the retry it did not report it in the output (the unreadable was swallowed silently)")
 

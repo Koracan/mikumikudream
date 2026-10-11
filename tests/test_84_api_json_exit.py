@@ -28,7 +28,6 @@
 """
 import ast
 import copy
-import hashlib
 import json
 import os
 import re
@@ -48,6 +47,7 @@ import api_doc       # noqa: E402
 import control_port_doc   # noqa: E402
 import portable_common as common   # noqa: E402
 import skill_doc     # noqa: E402
+import hashing       # noqa: E402
 
 # 判据自己那两条共用读法（帮助的入口清单与逐算子参数表）：从既有模块借，**不抄一份**。
 from test_27_invalid_params_exit_code import global_help_operators  # noqa: E402
@@ -583,7 +583,7 @@ class TheExitItselfTest(unittest.TestCase):
     def test_two_runs_are_byte_identical(self):
         first = run_mmdm("--api-json").stdout.encode("utf-8")
         second = run_mmdm("--api-json").stdout.encode("utf-8")
-        self.assertEqual(hashlib.sha256(first).hexdigest(), hashlib.sha256(second).hexdigest(),
+        self.assertEqual(hashing.sha256_bytes(first), hashing.sha256_bytes(second),
                          "two runs of the exit from the same build produce different bytes => the packaged document cannot be byte-for-byte reproducible")
 
     def test_an_extra_argument_is_refused_and_nothing_is_printed(self):
