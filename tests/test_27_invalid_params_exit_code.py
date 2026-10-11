@@ -168,12 +168,13 @@ class PythonRefusalExpressionTest(unittest.TestCase):
 HELP_CWD = os.path.join(TMP, "help-empty-cwd")
 SENTINEL_FLAG = "zzz_not_a_parameter"
 
-#: 算子的名字是兼容性承诺：这份清单就是注册表里那 21 个（含没有参数的 version）。
+#: 算子的名字是兼容性承诺：这份清单就是注册表里那 22 个（含没有参数的 version）。
 #: 它判的是「注册表里有哪些名字」与「每个名字都可被调用」—— 不是「帮助里列了哪些」：
 #: 「内部」入口不进**全局**那份清单（它照样可被调用，--help <它> 照样给完整参数表），
 #: 所以哪几个是内部的由注册表自己的报告（--api-json）说，不在这里手抄第二份名单（抄了就会漂）。
 OPERATOR_NAMES = (
-    "abc_selftest", "bake", "camera_dump", "collapse", "dump_bones", "eval_probe", "export_abc",
+    "abc_selftest", "bake", "camera_dump", "collapse", "content_digest", "dump_bones",
+    "eval_probe", "export_abc",
     "fk_to_ik", "generate_fixtures", "ik_graph_from_model", "ik_takeover", "ik_takeover_probe",
     "inspect", "internal_ik", "motion_delete_key", "motion_restore_record", "motion_set_key",
     "physics_probe", "physics_selftest", "report", "version",

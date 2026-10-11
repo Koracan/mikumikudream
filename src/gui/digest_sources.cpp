@@ -39,8 +39,8 @@ bool AppSessionDigests::edit_data(std::string *hex, std::string *problem) {
         return false;
     }
     //   **当场算一遍**，不走 edit_digest() 那条"版本没变就交回记住的那一份"的捷径：点名要的这一份
-    //   就是这一次请求里算出来的那一份（ADR-0038 第 6 条：没被点名时那个值不存在，读数格不许拿
-    //   上一次的旧值顶替它），相位账 edit_digest 那一格的 calls 也就读得出这一次点名。
+    //   就是这一次请求里算出来的那一份：没被点名时那个值不存在，读数格不许拿上一次的旧值顶替它
+    //   —— 相位账 edit_digest 那一格的 calls 也就读得出这一次点名。
     //   值的定义一个字节都没动：两个入口是同一处拼装（TimelineSession 里那一份唯一的写法）。
     last_value_ = session->edit_digest_now();
     *hex = last_value_;

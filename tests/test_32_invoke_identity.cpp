@@ -137,9 +137,12 @@ void operator_declarations(const std::string& model_path, const std::string& mot
         if (op->writes_edit_data) declared_editors.push_back(name);
         if (op->visibility == mmdm::OperatorVisibility::Internal) declared_internal.push_back(name);
     }
-    const std::vector<std::string> want_poll = {"ik_takeover", "motion_delete_key", "motion_restore_record",
-                                                "motion_set_key"};
-    const std::vector<std::string> want_editors = want_poll;
+    //   这两份**不是**同一份：声明了 poll 的都是要交互上下文的入口，而"改编辑数据"是另一件事 ——
+    //   摘要算子也要一个会话（它也声明 poll），但它一个字节都不写。
+    const std::vector<std::string> want_poll = {"content_digest", "ik_takeover", "motion_delete_key",
+                                                "motion_restore_record", "motion_set_key"};
+    const std::vector<std::string> want_editors = {"ik_takeover", "motion_delete_key",
+                                                   "motion_restore_record", "motion_set_key"};
     const std::vector<std::string> want_internal = {"ik_takeover_probe"};
     check(declared_poll == want_poll, "decl: exactly these entries declare a poll (" + join(declared_poll) + ")");
     check(declared_editors == want_editors,

@@ -2495,7 +2495,7 @@ AppOutcome AppSession::evidence_command(AppEvidence *reading, const std::string 
 
 //
 // 点名要的摘要（会话命令 digest）：**由摘要算子算** —— 本仓唯一按请求算内容摘要的地方
-//（ADR-0038 第 2 条）。这条命令自己一个字节都不喂：三个作用域各自的喂法住在 digest_sources.cpp
+//。这条命令自己一个字节都不喂：三个作用域各自的喂法住在 digest_sources.cpp
 // 那一份宿主视图里（与今天产这三个值的是同一处代码、同一个顺序）。
 //
 // 它只做三件事：把声明里那四格原样交给算子、把这一次借的宿主视图挂上、把算子交回来的那 64 位

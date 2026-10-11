@@ -423,7 +423,7 @@ public:
     //   答案），窗口那条路（要画的那一份）与探针那条路（要报的那一份）走 name_the_appearance()。
     AppAppearance appearance();
     AppOutcome appearance_command(AppAppearance* reading, const std::string& action = std::string());
-    //   摘要同理：只有被点名时才由**摘要算子**算（本仓唯一按请求算内容摘要的地方，ADR-0038 第 2 条）。
+    //   摘要同理：只有被点名时才由**摘要算子**算（本仓唯一按请求算内容摘要的地方）。
     //   这条会话命令**自己不算摘要** —— 绕过算子直接调 edit_digest() 就是第二条缝。它只把声明里那
     //   四格原样交给算子，再把算子交回来的那 64 位放进这一条命令自己的答案里。
     AppOutcome digest_command(const std::string& scope, const std::string& frame,
