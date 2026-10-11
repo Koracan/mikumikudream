@@ -45,7 +45,8 @@ if _HERE not in sys.path:
 import control_port_doc    # noqa: E402
 import deploy_crt          # noqa: E402
 import deploy_qt           # noqa: E402
-import portable_common as common   # noqa: E402
+import portable_common as common
+import window_batch           # 那批字节的两格（身份 / 内容摘要）的解析（唯一一份实现，导入时不读仓库）   # noqa: E402
 import python_embed        # noqa: E402
 import skill_doc           # noqa: E402
 import verify_qt           # noqa: E402
@@ -319,17 +320,10 @@ ACTION_LINE_RE = re.compile(
     r"menu=(?P<menu>\S+) command=(?P<command>\S+) ticket=(?P<ticket>\d+) label=(?P<label>.*)$")
 SUMMARY_RE = re.compile(r"^\[OK\]\s+gui window probe: (?P<tail>.*)$")
 STATE_FIELD_RE = re.compile(r"(?P<key>[a-z_]+)=(?P<value>'[^']*'|\S*)")
-#: 探针每个 op 那一行里**它自己点名算出来**的那 64 位：装配出来、正要上传的那批字节的内容摘要。
-#: （一处拼写：src/gui/main.cpp 那一行；谁改了字段名，下面那三条判据先红。）
-VIEWPORT_RE = re.compile(r"^\[VIEWPORT\] window op (?P<index>\d+) .*?"
-                         r"conclusion_frame=(?P<conclusion_frame>-?\d+) "
-                         r"conclusion_upload=(?P<conclusion_upload>\S+) "
-                         r"conclusion_batch_sha256=(?P<conclusion_batch_sha256>\S+) ")
-#: 那批字节的**身份**那一格的形状（一处拼写：src/gui/viewport_scene.cpp 的 text()）。
-#: 身份是几格数出来的东西（帧号 / 起始帧 / 预览态 / 会话侧序号 / 编辑版本号 / 条数），一个字节都不喂给
-#: sha256 —— 它回答"是不是刚交过来的那一批"，不回答"是哪几个字节"。
-BATCH_IDENTITY_RE = re.compile(r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/sequence:\d+/edit:\d+"
-                               r"/instances:\d+/vertices:\d+/indices:\d+$")
+#: 那一批要上传的字节的两格（身份 / 内容摘要）的解析只有一份实现（tools/window_batch.py）：
+#: 谁改了 [VIEWPORT] 那一行的字段名或身份的形状，下面那三条判据先红。
+BATCH_IDENTITY_RE = window_batch.IDENTITY_RE
+parse_batches = window_batch.parse_batches
 
 
 def parse_state_text(text):
@@ -349,23 +343,6 @@ def parse_steps(blob):
         fields["state_fields"] = parse_state_text(fields["state"])
         records.append(fields)
     return records
-
-
-def parse_batches(blob):
-    """探针的 [VIEWPORT] 行 -> {op 序号: 那几格}（每一行是那一条 op 自己点名算出来的那 64 位）。
-
-    为什么"要上传的那批字节变没变"读的是这一格、不是 [STEP] 行的 upload=：upload= 是那批字节的**身份**
-    （几格数出来的东西，里面两个只增的序号：会话侧序号与编辑版本号）—— 身份回答"是不是刚交过来的那一批"。
-    同一个会话里同一帧读两次，那两个序号往前走，身份就跟着走：于是"字节一模一样"在身份上读不出来，
-    反过来"字节真的换了"也可能被序号盖过去。内容摘要没有这个问题：它只由那批字节里那几个数决定。
-    """
-    rows = {}
-    for line in blob.splitlines():
-        match = VIEWPORT_RE.match(line.strip())
-        if not match:
-            continue
-        rows[int(match.group("index"))] = match.groupdict()
-    return rows
 
 
 def parse_actions(blob):

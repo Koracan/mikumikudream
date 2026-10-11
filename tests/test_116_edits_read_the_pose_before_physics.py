@@ -103,7 +103,9 @@ print("%(marker)s" + json.dumps({
     "edit_digest": digest["digest_value"],
     "product_bytes": evidence["product_bytes"],
     "product_sha256": evidence["product_sha256"],
-    "assembly_fingerprint": appearance["upload_fingerprint"],
+    #   这一格判的是"两个预览下**画的字节**必须不同"⇒ 读**点名**要出来的内容摘要（appearance 的 upload_batch_sha256）。
+    #   不读 upload_fingerprint：那是这一批的**身份**，两个预览的名字/序号本来就不同，拿它比"变没变"永远为真。
+    "assembly_fingerprint": appearance["upload_batch_sha256"],
     "assembly_frame": appearance["upload_frame"],
     "edit_frame": edit["frame"],
     "edit_bone": edit["selected_bone_name"],

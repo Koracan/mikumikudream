@@ -17,6 +17,7 @@ for _path in (HERE, TOOLS):
 
 from test_13_gui_shell import gui_environment  # noqa: E402
 import hashing  # noqa: E402
+import window_batch  # noqa: E402 —— 那批字节的两格（身份 / 内容摘要）只有一份解析实现
 import portable_common as common  # noqa: E402 —— 那一节散文的 key 与按语言取法（唯一一份）
 
 import tmp_root
@@ -165,6 +166,23 @@ def pixel_ofs(proc):
 
 def physics(proc):
     return _line_map(proc, PHYSICS)
+
+
+def batch_digest(proc, index):
+    """那一条 op 的**内容摘要**（探针自己点名算出来的那 64 位），按 op 序号取。
+
+
+    为什么不是 [STEP] 行的 upload=（或同一行上的 viewport=）：那几格是这一批字节的**身份**
+    （帧号 / 起始帧 / 预览态 / 会话侧序号 / 编辑版本号 / 条数）—— 两个只增的序号在里面，每个会话还不一样，
+    拿它判"字节是不是同一批"会恒真或恒假。读不到那一格就是一个失败：缺格不许读成"通过"。
+    """
+    row = window_batch.parse_batches(text_of(proc)).get(index) or {}
+    value = row.get("conclusion_batch_sha256") or "-"
+    if value == "-":
+        raise AssertionError("the probe printed no content digest for op #%d (the reading is"
+                             " conclusion_batch_sha256 on the [VIEWPORT] row):\n%s"
+                             % (index, text_of(proc)[-400:]))
+    return value
 
 
 def pixels_lines(proc):
@@ -377,8 +395,11 @@ class GestureTest(ProbeCase):
         self.assert_camera_changed(self.proc, 2, 1, changed=True)
         self.assertEqual(physics(self.proc)[2]["world_sha256"], physics(self.proc)[1]["world_sha256"],
                          "the camera was turned yet the bone's world matrix changed (is the object moving?): %s" % self.blob)
-        self.assertEqual(steps(self.proc)[2]["upload"], steps(self.proc)[1]["upload"],
-                         "the camera was turned yet the bytes to be uploaded changed: %s" % self.blob)
+        self.assertRegex(steps(self.proc)[2]["upload"], window_batch.IDENTITY_RE,
+                         "the batch cell is not an identity: %s" % self.blob)
+        self.assertEqual(batch_digest(self.proc, 2), batch_digest(self.proc, 1),
+                         "the camera was turned yet the bytes to be uploaded changed (the camera is not part of"
+                         " the batch): %s" % self.blob)
 
     def test_pan_moves_the_pivot_and_keeps_the_angles(self):
         before = navs(self.proc)[2]

@@ -15,6 +15,7 @@ for _extra in (HERE, TOOLS):
         sys.path.insert(0, _extra)
 
 import hashing  # noqa: E402
+import window_batch  # noqa: E402 —— 那批字节的两格（身份 / 内容摘要）只有一份解析实现
 from test_59_window_wiring import (  # noqa: E402
     run_probe, run_raw, text_of, steps, one_step,
 )
@@ -118,6 +119,23 @@ def action_lines(proc):
 
 def last_step(proc):
     return steps(proc)[-1]
+
+
+def batch_digest(proc, index):
+    """那一条 op 的**内容摘要**（探针自己点名算出来的那 64 位），按 op 序号取。
+
+
+    为什么不是 [STEP] 行的 upload=（或同一行上的 viewport=）：那几格是这一批字节的**身份**
+    （帧号 / 起始帧 / 预览态 / 会话侧序号 / 编辑版本号 / 条数）—— 两个只增的序号在里面，每个会话还不一样，
+    拿它判"字节是不是同一批"会恒真或恒假。读不到那一格就是一个失败：缺格不许读成"通过"。
+    """
+    row = window_batch.parse_batches(text_of(proc)).get(index) or {}
+    value = row.get("conclusion_batch_sha256") or "-"
+    if value == "-":
+        raise AssertionError("the probe printed no content digest for op #%d (the reading is"
+                             " conclusion_batch_sha256 on the [VIEWPORT] row):\n%s"
+                             % (index, text_of(proc)[-400:]))
+    return value
 
 
 def assert_named_refusal(test, proc, words=(), path=None, state=None):
@@ -286,8 +304,14 @@ class ProjectCommandsTest(unittest.TestCase):
         self.assertEqual(direct.returncode, 0, text_of(direct))
         from_project = run_probe("open-project:" + self.project)
         self.assertEqual(from_project.returncode, 0, text_of(from_project))
-        self.assertNotEqual(last_step(direct)["upload"], "-", last_step(direct)["raw"])
-        self.assertEqual(last_step(direct)["upload"], last_step(from_project)["upload"],
+        #   两个**会话**（一条是 model+motion，一条是从工程文件读回来的）交出去的字节是不是同一批：
+        #   读探针自己点名算出来的那 64 位。身份那一格只判形状 —— 它回答"是不是刚交过来的那一批"。
+        for proc in (direct, from_project):
+            step = last_step(proc)
+            self.assertRegex(step["upload"], window_batch.IDENTITY_RE,
+                             "the batch cell is not an identity: %s" % step["raw"])
+        self.assertEqual(batch_digest(direct, int(last_step(direct)["index"])),
+                         batch_digest(from_project, int(last_step(from_project)["index"])),
                          "the session opened from the project file has different bytes from the model+motion"
                          " path (did the loading implementation drift?):\n%s\n%s"
                          % (last_step(direct)["raw"], last_step(from_project)["raw"]))

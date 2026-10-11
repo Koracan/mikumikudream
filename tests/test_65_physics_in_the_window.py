@@ -21,6 +21,7 @@ from test_59_window_wiring import run_probe, run_raw, text_of, steps, one_step  
 from test_13_gui_shell import gui_environment  # noqa: E402
 import ground_truth as gt  # noqa: E402
 import hashing  # noqa: E402
+import window_batch  # noqa: E402 —— 那批字节的两格（身份 / 内容摘要）只有一份解析实现
 import pmx_limits  # noqa: E402
 
 import tmp_root
@@ -181,6 +182,22 @@ def last_physics(proc):
     lines = physics_lines(proc)
     return lines[-1] if lines else None
 
+def batch_digest(proc, index):
+    """那一条 op 的**内容摘要**（探针自己点名算出来的那 64 位），按 op 序号取。
+
+
+    为什么不是 [STEP] 行的 upload=（或同一行上的 viewport=）：那几格是这一批字节的**身份**
+    （帧号 / 起始帧 / 预览态 / 会话侧序号 / 编辑版本号 / 条数）—— 两个只增的序号在里面，每个会话还不一样，
+    拿它判"字节是不是同一批"会恒真或恒假。读不到那一格就是一个失败：缺格不许读成"通过"。
+    """
+    row = window_batch.parse_batches(text_of(proc)).get(index) or {}
+    value = row.get("conclusion_batch_sha256") or "-"
+    if value == "-":
+        raise AssertionError("the probe printed no content digest for op #%d (the reading is"
+                             " conclusion_batch_sha256 on the [VIEWPORT] row):\n%s"
+                             % (index, text_of(proc)[-400:]))
+    return value
+
 
 def params_text(step):
     match = PARAMS.search(step["message"])
@@ -293,9 +310,14 @@ def assert_preview_physics_runs(test, on_proc, off_proc, frame, min_units, min_m
                             scale, model_path, min_units))
     step_on = one_step(on_proc, 2)
     step_off = one_step(off_proc, 2)
-    test.assertNotEqual(step_on["upload"], step_off["upload"],
-                        "the bytes (the skinned vertices) that physics on and off hand over are byte-for-byte "
-                        "identical => the picture cannot change: \n %s" % blob)
+    for step in (step_on, step_off):
+        test.assertRegex(step["upload"], window_batch.IDENTITY_RE,
+                         "the batch cell is not an identity: %s" % step["raw"])
+    #   两侧交出去的字节是不是同一批：读各自那条 op 上探针自己点名算出来的那 64 位。身份那一格判不了
+    #   这件事 —— 两个**会话**在同一个帧上可以给出逐字相同的身份（各自的序号恰好走到一起），而字节并不相同。
+    test.assertNotEqual(batch_digest(on_proc, 2), batch_digest(off_proc, 2),
+                        "the bytes (the skinned vertices) that physics on and off hand over are byte-for-byte"
+                        " identical => the picture cannot change: \n %s" % blob)
     return {"worst": worst, "deltas": deltas, "moved": moved, "margin": margin, "on": on, "off": off}
 
 

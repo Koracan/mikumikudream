@@ -11,11 +11,14 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-if HERE not in sys.path:
-    sys.path.insert(0, HERE)
+TOOLS = os.path.join(ROOT, "tools")
+for _extra in (HERE, TOOLS):
+    if _extra not in sys.path:
+        sys.path.insert(0, _extra)
 
 from test_13_gui_shell import gui_environment  # noqa: E402
 import ground_truth as gt  # noqa: E402
+import window_batch  # noqa: E402 —— 那批字节的两格（身份 / 内容摘要）只有一份解析实现
 
 import tmp_root
 
@@ -222,6 +225,47 @@ def steps(proc):
             out[int(fields["index"])] = fields
     return out
 
+def batch_digest(proc, index):
+    """那一条 op 的**内容摘要**（探针自己点名算出来的那 64 位），按 op 序号取。
+
+    为什么不是 [STEP] 行的 upload=（或 [VIEWPORT] 行的 viewport= / conclusion_upload / upload_fingerprint）：
+    那几格是这一批字节的**身份**（帧号 / 起始帧 / 预览态 / 会话侧序号 / 编辑版本号 / 条数）—— 两个只增的
+    序号在里面，且两个会话的序号各走各的 —— 拿它判"字节是不是同一批"会恒真或恒假。读不到那一格就是一个
+    失败：缺格不许读成"通过"。
+    """
+    row = window_batch.parse_batches(text_of(proc)).get(index) or {}
+    value = row.get("conclusion_batch_sha256") or "-"
+    if value == "-":
+        raise AssertionError("the probe printed no content digest for op #%d (the reading is"
+                             " conclusion_batch_sha256 on the [VIEWPORT] row):\n%s"
+                             % (index, text_of(proc)[-400:]))
+    return value
+
+
+def assert_same_bytes_on_both_sides(test, proc, index, gizmo):
+    """会话那两侧（算子会话装的 / 窗口结论报的）必须是**同一批字节**。
+
+    两侧各读一枚**点名算出来**的内容摘要：算子会话那一枚是 [GIZMO] 行的 gizmo_upload=，
+    窗口结论那一枚是 [VIEWPORT] 行的 conclusion_batch_sha256。为什不读产品报的 upload_same：
+    那一格拿"身份"和"摘要"比，恒为 0（产品侧那处欠账见回报）；判的是同一件事，现在才判得动。
+    """
+    step = steps(proc)[index]
+    if step["upload"] == "-":
+        #   这一条 op 根本没有东西可交：两侧都是缺席，不是"读不到"。
+        test.assertEqual(gizmo["gizmo_upload"], "-", gizmo["raw"])
+        return
+    test.assertRegex(step["upload"], window_batch.IDENTITY_RE,
+                     "the batch cell is not an identity: %s" % step["raw"])
+    evidence = gizmo["gizmo_upload"]
+    conclusion = batch_digest(proc, index)
+    test.assertRegex(evidence, r"^%s$" % HEX64,
+                     "the digest the operator session's evidence reports is not a sha256: %r %s"
+                     % (evidence, gizmo["raw"]))
+    test.assertEqual(evidence, conclusion,
+                     "the bytes the operator session assembled (%s) are not the ones the window conclusion"
+                     " reports for op #%d (%s) -- two assemblies over two different Scenes? %s"
+                     % (evidence, index, conclusion, gizmo["raw"]))
+
 
 def panel_lines(proc):
     return _line_map(proc, PROPS)
@@ -358,8 +402,7 @@ class ProbeCase(unittest.TestCase):
             self.assertEqual(gizmo["digest_same"], "1",
                              "the operator-session copy and the window-conclusion copy are not the same digest (two Scenes?): %s"
                              % gizmo["raw"])
-            self.assertEqual(gizmo["upload_same"], "1",
-                             "the bytes the operator session assembled are not the same batch as the ones in the window conclusion: %s" % gizmo["raw"])
+            assert_same_bytes_on_both_sides(self, proc, index, gizmo)
             if self._before_digest is not None:
                 if digest:
                     self.assertRegex(gizmo["gizmo_digest"], r"^%s$" % HEX64, gizmo["raw"])
@@ -400,7 +443,10 @@ class OneSceneTest(ProbeCase):
         self.assertEqual(gizmo["edit_bypassed"], "0", gizmo["raw"])
         self.assertEqual(step["state_fields"]["undo_depth"], "1", step["raw"])
         self.assertEqual(step["state_fields"]["undo_cursor"], "1", step["raw"])
-        self.assertNotEqual(step["upload"], steps(self.proc)[2]["upload"], step["raw"])
+        self.assertRegex(step["upload"], window_batch.IDENTITY_RE, step["raw"])
+        self.assertNotEqual(batch_digest(self.proc, 4), batch_digest(self.proc, 2),
+                            "the drag edited the session, yet the bytes to upload did not change: %s"
+                            % step["raw"])
         live = field_map(panel["live"])["py"]
         conclusion = field_map(panel["conclusion"])["py"]
         self.assertEqual(display_value(live), display_value(conclusion), panel["raw"])
@@ -410,9 +456,8 @@ class OneSceneTest(ProbeCase):
         gizmo = gizmo_lines(self.proc)[4]
         self.assertRegex(gizmo["gizmo_digest"], r"^%s$" % HEX64, gizmo["raw"])
         self.assertEqual(gizmo["digest_same"], "1", gizmo["raw"])
-        self.assertEqual(gizmo["upload_same"], "1", gizmo["raw"])
+        assert_same_bytes_on_both_sides(self, self.proc, 4, gizmo)
         self.assertEqual(gizmo["gizmo_digest"], gizmo["conclusion_digest"], gizmo["raw"])
-        self.assertEqual(gizmo["gizmo_upload"], gizmo["conclusion_upload"], gizmo["raw"])
         self.assertNotEqual(gizmo["gizmo_digest"], gizmo_lines(self.proc)[2]["gizmo_digest"],
                             "the digest is the same before and after the drag => this criterion is empty:\n%s" % gizmo["raw"])
 
@@ -420,7 +465,7 @@ class OneSceneTest(ProbeCase):
         for index in sorted(gizmo_lines(self.proc)):
             gizmo = gizmo_lines(self.proc)[index]
             self.assertEqual(gizmo["digest_same"], "1", gizmo["raw"])
-            self.assertEqual(gizmo["upload_same"], "1", gizmo["raw"])
+            assert_same_bytes_on_both_sides(self, self.proc, index, gizmo)
 
 
 class OutlinerTest(ProbeCase):
@@ -543,7 +588,8 @@ class PropertiesPanelTest(ProbeCase):
         self.assertEqual(gizmo["edit_rotation"], "0", gizmo["raw"])
         self.assertIn("motion_set_key", step["message"], step["raw"])
         self.assertEqual(field_map(panel["live"])["pz"], "2", panel["raw"])
-        self.assertNotEqual(step["upload"], steps(self.proc)[2]["upload"],
+        self.assertRegex(step["upload"], window_batch.IDENTITY_RE, step["raw"])
+        self.assertNotEqual(batch_digest(self.proc, 4), batch_digest(self.proc, 2),
                             "the batch of bytes to upload has to change after the edit: %s" % step["raw"])
 
     def test_undo_brings_the_number_and_the_bytes_back(self):
@@ -553,8 +599,10 @@ class PropertiesPanelTest(ProbeCase):
                          panel["raw"])
         self.assertEqual(gizmo["gizmo_digest"], self._before_digest,
                          "after undo the digest has to be the one from before the edit: %s" % gizmo["raw"])
-        self.assertEqual(step["upload"], steps(self.proc)[2]["upload"],
-                         "after undo the batch of bytes to upload has to be the one from before the edit: %s" % step["raw"])
+        self.assertRegex(step["upload"], window_batch.IDENTITY_RE, step["raw"])
+        self.assertEqual(batch_digest(self.proc, 5), batch_digest(self.proc, 2),
+                         "after undo the batch of bytes to upload has to be the one from before the edit: %s"
+                         % step["raw"])
 
     def test_redo_puts_the_number_back(self):
         _, panel, _, gizmo = self.assert_op_invariant(
@@ -678,8 +726,10 @@ class KeyposeTest(ProbeCase):
         before = field_map(panel_lines(self.proc)[3]["conclusion"])
         after = field_map(panel["conclusion"])
         self.assertEqual(after, before, "keying changed the pose of this frame (which is exactly what keypose must not do)")
-        self.assertEqual(step["upload"], steps(self.proc)[3]["upload"],
-                         "the key that was written equals the pose that is displayed => the batch of bytes to upload must not change: %s" % step["raw"])
+        self.assertRegex(step["upload"], window_batch.IDENTITY_RE, step["raw"])
+        self.assertEqual(batch_digest(self.proc, 4), batch_digest(self.proc, 3),
+                         "the key that was written equals the pose that is displayed => the batch of bytes to"
+                         " upload must not change: %s" % step["raw"])
 
     def test_undo_and_redo_walk_the_existing_stack(self):
         undone, _, _, gizmo = self.assert_op_invariant(

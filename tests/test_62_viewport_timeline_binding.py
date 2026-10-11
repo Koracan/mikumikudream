@@ -196,6 +196,22 @@ def viewports(proc):
     return _line_map(proc, VIEWPORT)
 
 
+def batch_digest(proc, index):
+    """那一条 op 的**内容摘要**（探针自己点名算出来的那 64 位），按 op 序号取。
+
+
+    为什么不是这一行上的 conclusion_upload / upload_fingerprint：那是这一批字节的**身份**
+    （帧号 / 起始帧 / 预览态 / 会话侧序号 / 编辑版本号 / 条数），两个只增的序号在里面 —— 拿它判
+    "字节是不是同一批"会恒真或恒假。读不到那一格就是一个失败：缺格不许读成"通过"。
+    """
+    value = (viewports(proc).get(index) or {}).get("conclusion_batch_sha256") or "-"
+    if value == "-":
+        raise AssertionError("the probe printed no content digest for op #%d (the reading is"
+                             " conclusion_batch_sha256 on the [VIEWPORT] row):\n%s"
+                             % (index, text_of(proc)[-400:]))
+    return value
+
+
 def timelines(proc):
     return _line_map(proc, TIMELINE)
 
@@ -471,8 +487,9 @@ class ScrubbingTest(ProbeCase):
         step = steps(proc)[3]
         self.assertIn("3 ticks", step["message"], step["raw"])
         self.assertIn("5 -> 8", step["message"], step["raw"])
-        self.assertNotEqual(viewports(proc)[2]["conclusion_upload"], play_view["conclusion_upload"],
-                            play_view["raw"])
+        self.assertNotEqual(batch_digest(proc, 3), batch_digest(proc, 2),
+                            "playing on from frame 5 to frame 8 has to hand over other bytes: %s"
+                            % play_view["raw"])
 
     def test_playback_pauses_at_the_live_end(self):
         proc = run_probe(*(FIXTURE + ["frame:%d" % FIXTURE_END, "play:3"]))
@@ -628,12 +645,12 @@ class RealWindowUploadTest(ProbeCase):
         self.assertGreater(uploads[2], uploads[1],
                            "in the real window from open-motion to frame:5 it **did not upload even once** more: %s" % uploads)
         #   这一格判的是"字节跟着帧走"：读的是探针自己点名算出来的那 64 位**内容摘要**。不能读
-        #   upload_fingerprint：那是那一批的**身份**（帧号 / 起始帧 / 预览态 / 会话侧序号 / 编辑版本号 /
-        #   条数），里面两个序号只增不减 —— 同一帧读两次它也会不一样，拿它判"变没变"永远为真。
-        self.assertNotEqual(viewports(proc)[2]["conclusion_batch_sha256"],
-                            viewports(proc)[1]["conclusion_batch_sha256"],
-                            "after scrubbing to frame 5 the bytes to upload did not change (the image did not follow):\n%s"
-                            % viewports(proc)[2]["raw"])
+        #   upload_fingerprint / conclusion_upload：那是那一批的**身份**（帧号 / 起始帧 / 预览态 /
+        #   会话侧序号 / 编辑版本号 / 条数），里面两个序号只增不减 —— 同一帧读两次它也会不一样，
+        #   拿它判"变没变"永远为真。
+        self.assertNotEqual(batch_digest(proc, 2), batch_digest(proc, 1),
+                            "after scrubbing to frame 5 the bytes to upload did not change (the image did not"
+                            " follow):\n%s" % viewports(proc)[2]["raw"])
         ledger_step = steps(proc)[3]
         self.assertEqual(ledger_step["ok"], "1", ledger_step["raw"])
         self.assertIn("really uploaded", ledger_step["message"], ledger_step["raw"])
