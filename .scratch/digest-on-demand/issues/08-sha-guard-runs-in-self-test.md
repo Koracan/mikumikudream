@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** claimed
+**Status:** landed
 
 - [ ] 新增一条**自检档**判据（`tests/test_*.py`，模块顶部带 `SELF-TEST-MODULE:` 标记，并在 `tests/run_all_collect.py` 的 `SELF_TEST_ONLY` 表里登记 —— 两边**双向一致**，快档与全量档都不收它）。形状照 `tests/test_scratch_files_have_one_root.py` 那条先例：**真树**那一条腿 + **副本**上的逐条故障臂（先红 → 修好 → 转绿），并自报扫了多少文件。
 - [ ] 真树上 `python tools/check_sha256_implementations.py` **rc=0**：贴 `--table`（逐文件命中表）与 `--list`（豁免登记表）的原始输出。
@@ -18,3 +18,11 @@
 - 这条守卫的扫描面是 `tools/` + `tests/` + `scripts/` 下的 `*.py`（**盘上的文件**，不是 git 索引 —— 要挡的正是"新写一处、还没进 git"）。
 - C++ 侧那 7 份同形包装的收拢是**另一张票**（04）的事，不在这里做。
 - 别动 `tools/check_portable.py`（03b 在改）与 `tools/api_doc.py`（04 在改）。
+
+## Comments
+
+- 落地：分支 `feat/dod-08-sha-guard-runs-in-self-test`（`6256f69`，rebase 后 `faccc24`），已 fast-forward 进 main。
+- 真树：`python tools/check_sha256_implementations.py` **rc=0**（23 条 [A] 全部处置：21 条走 `tools/hashing.py` 的 `sha256_file`/`sha256_bytes` —— 同一算法同一批字节；2 条按既有形状登记豁免并写明理由与允许数：`tests/run_all_plan.py` 的那份**当场构造的块划分载荷**（planner 必须在没有 `tools/` 的假仓库里可导入）、`tests/test_76_physics_hang.py` 里那句**散文**提示）。
+- 新判据 `tests/test_sha256_guard_runs_in_self_test.py`（6 条，只在自检档收；`SELF_TEST_ONLY` 双向登记）。
+- 复核（tech lead，自己跑的）：main 上守卫 **rc=0**；新模块 6/6 绿；`self_test_registry_problems()==[]` 且"带标记的集合 == 表键集"为真；改动的判据只把"自己那份 `hashlib.sha256`"换成唯一那份实现（逐处看过多份 diff），比较方式与判据形状一处未动。
+- 反证（它给的，三条都真的红过）：副本上注入一条裸调用 ⇒ 点名 `文件:行`；某条豁免 count 多一处/少一处 ⇒ 红；删掉被登记的文件 ⇒ 红。
