@@ -7,6 +7,10 @@
 
 ## 两条规则
 
+扫面 = `tests/` + `tools/` + `mise-tasks/` + `benchmarks/`：bench 的待测项也要用**那一个**
+临时根（`tests/tmp_root.py`），它自己的结果目录 `build/bench-results` 则由规则 [B] 经
+`mise run clean` 的白名单认下 —— 所以这棵树一并进扫面，bench 不许变成第二个 scratch 落点。
+
 * **[A] 只有一处实现**：`<repo>/tests/tmp_root.py` 是那个根的定义处。别的模块要 scratch 就
   `import tmp_root`（`tmp_root.tmp_dir("<模块>")`），不许自己拼 `build` / `test-tmp`。
   扫的是**路径构造**：`os.path.join(...)` 的参数里出现那个根的名字，或者一整个以构建目录名开头、且含
@@ -52,7 +56,7 @@ import tmp_root  # noqa: E402 —— 那个根的唯一实现（本模块要说�
 ROOT = os.path.dirname(HERE)
 
 
-SCAN_DIRS = ("tests", "tools", "mise-tasks")
+SCAN_DIRS = ("tests", "tools", "mise-tasks", "benchmarks")
 
 #: 文档字符串的家：只有它们的第一个字符串语句算散文（别的块里那一句是死代码，照判）。
 DOCSTRING_HOLDERS = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)

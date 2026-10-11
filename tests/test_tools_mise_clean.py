@@ -62,6 +62,7 @@ KEEP_FILES = (
     "build/cache/blob.bin",
     "build/screenshots/mmdm_gui.png",
     "build/test-results/20261008T000000Z-fast-j8.txt",
+    "build/bench-results/20261011T035633Z-bench.txt",
     "build/dist/pkg.zip",
     "build/dist/stage/pkg/mmdm.exe",
     "build/mmdm.exe",

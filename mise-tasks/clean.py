@@ -14,7 +14,8 @@
   只有那一份实现），本文件只补"为什么不能删"；
 * `build/` 的规则分三类：CMake/ninja 自己的名字（删了 = 从零 configure + 全量重编译）、构建产物
   （陈旧守卫判的就是 `build/*.exe` 旧没旧）、以及技术栈产物（`dist` 便携包、`portable-build` 那一份
-  便携构建树、`screenshots`、`test-results`、`config`/`projects`/`cache` 三个开发版自己的数据根
+  便携构建树、`screenshots`、`test-results`、`bench-results`、`config`/`projects`/`cache` 三个
+  开发版自己的数据根
   —— 其中 `build/projects/` 里是**手工存过的工程文件**，删了不可再生）。
 
 ## 两条安全闸
@@ -81,7 +82,7 @@ whitelist (everything else under <repo>/.dsh and <repo>/build is deleted):
   build/{CMakeCache.txt,build.ninja,rules.ninja,cmake_install.cmake,CPackConfig.cmake,
          CPackSourceConfig.cmake,compile_commands.json,.ninja_deps,.ninja_log}
   build/{CMakeFiles,.qt,src,third_party,_deps,i18n,config,projects,cache,dist,screenshots,
-         test-results} and the portable build tree ($MMDM_PACK_EXE_DIR)
+         test-results,bench-results} and the portable build tree ($MMDM_PACK_EXE_DIR)
   the build's own products at the root of each build tree: *.exe *.dll *.pdb *.lib *.exp *.ilk
   (the layout rules only look at the root of a build tree: a scene directory holding a copy of a
   build/ tree is deleted whole instead of being half kept)
@@ -162,6 +163,10 @@ BUILD_KEEP_DIRS = {
     "test-results":
         "the whole run's result files (the evidence channel of ADR-0020): tickets quote these exact"
         " paths, so deleting them is a deliberate act (`--purge build/test-results`)",
+    "bench-results":
+        "one bench run's readings (text + a machine readable twin, ADR-0037): a bench run leaves its premises"
+        " and every item's reading here, and a report quotes the exact path, so deleting it is a"
+        " deliberate act (`--purge build/bench-results`)",
     "dist":
         "the portable package's product directory (the zip + the staging tree; `mise run pack`)",
 }

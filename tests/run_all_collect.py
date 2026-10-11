@@ -239,6 +239,7 @@ SELF_TEST_ONLY = {
         " implementation and not one case lands a scratch name at the root of a build tree. It judges the **test machine** (not the"
         " product): every rule is broken on purpose in a copy of the surface (a second spelling of the root, a stray landing, a"
         " rotten exemption / build tree probe), and the full verdict needs one AST pass over tests/ + tools/ + mise-tasks/",
+    "test_run_all_bench_machine_face": "bench's own machine face (ADR-0037 moved the self-test tier's scope from the test machine to the non-product half of the repository): the bench entry point's CLI and its exit-code segment, the bench runner's CLI, the two result files one run leaves, and the collection really being two items that did not run in parallel -- the two seams are the bench entry point and the bench runner CLI, and every criterion really runs the runner on a fake bench tree",
     "test_71_environment_boundary": "tests/run_all.py's worker environment boundary: a case that changes the environment must restore it, so"
         " judging it needs real runs that change the environment inside a worker and the boundary check that catches it",
 }
