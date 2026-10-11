@@ -327,7 +327,8 @@ def parse_args(argv):
                     help="let a stale binary through explicitly (refused by default; only for the cases where you clearly know what you are doing)")
     ap.add_argument("--tier", choices=TIERS, default=TIER_FAST,
                     help="fast = fast tier (the default); full = full tier (release / wrap-up);"
-                         " self-test = the criteria that judge the test/build entry machine itself")
+                         " self-test = the criteria that judge the repository's non-product half"
+                         " (the test machine + the readings machine)")
     ap.add_argument("-j", "--jobs", type=int, default=None,
                     help="number of concurrent processes (default min(cpu_count, %d)); -j 1 is the serial escape hatch" % DEFAULT_JOBS_CAP)
     ap.add_argument("--verbose", action="store_true",
