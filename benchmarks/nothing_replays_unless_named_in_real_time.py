@@ -30,6 +30,10 @@ tests/test_119_nothing_replays_unless_named_in_real_time.py（它留下的行为
 
 判据只比**同一次跑内的两条臂**；绝对毫秒只记不判（它们进 [READING] 行，不进任何判决）。
 
+**command 那一格**（票 02 的契约）：写的是**这次读数所量的那串产品命令**（逐字，一行，" | " 连起来），
+不是这一条待测项自己的 runner 调用。开场那条请求带着随机器而变的绝对路径，它逐字落在读数格 <臂>.script
+指向的那份脚本里（那份脚本就是这一串命令所在的同一份文本）。
+
 ## 自证：控制臂 + 反证臂（把这一跑自己的读数重新喂给同一批判据）
 
     python benchmarks/nothing_replays_unless_named_in_real_time.py --against <机读那一份.jsonl>
@@ -80,13 +84,27 @@ GROWTH_RATIO = 4.0
 APART_RATIO = 4.0
 GROWTH_SHARE = 0.25
 
-#: 这一条待测项的名字（结果文件里的键）与**逐字那条命令行**。
-#: 它跑的不是一条请求（两条臂各跑一串请求、逐条读相位），所以"逐字命令行"是这个可复现的那一条：
-#: 照着它跑一次就是这一条读数。声明里那一格是**同一串字面量**（registry 读的是源码里的字面量），
-#: 两处漂了由 runner 自己的身份判据当场点名（ran != declared ⇒ 那条读数 invalid）。
+#: 这一条待测项的名字（结果文件里的键）与**逐字那串产品命令**。
+#: 那串命令 = 这一条读数所量的东西，一行、" | " 连起来（顺序就是产品收到它们的顺序）：三个帧深各一条**编辑
+#: 命令** + 紧跟它的那次点名读（那一对就是判据读的那个括号），两个游标跳 + 它们各自的那次点名读（实时那条路
+#: 靠它把世界走到你站的帧上），最后是点名要产物的那次读。两条臂跑的是**同一串**（只差开场声明里 set_preview
+#: 那一个字），所以这一格只有一份；开场那条请求（装载真资产 + 声明哪一份 + 站到浅帧）里带着**随机器而变的
+#: 绝对路径**，它逐字地在读数格 <臂>.script / <臂>.script_sha256 指着的那份脚本里。
+#: 这一格必须是**字面量**（registry 不 import 模块就读声明），两处漂了由 runner 自己的身份判据当场点名。
 ITEM_NAME = "the_replay_account_in_the_two_previews"
-ITEM_COMMAND = ("python benchmarks/run_bench.py --_item nothing_replays_unless_named_in_real_time:"
-                + ITEM_NAME)
+ITEM_COMMAND = (
+"{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.session.edit_pose('py', 5.0)\"} | "
+                "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.session.appearance(), sort_keys=True))\"} | "
+                "{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.session.set_frame(300)\"} | "
+                "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.session.appearance(), sort_keys=True))\"} | "
+                "{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.session.edit_pose('py', 7.0)\"} | "
+                "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.session.appearance(), sort_keys=True))\"} | "
+                "{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.session.set_frame(600)\"} | "
+                "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.session.appearance(), sort_keys=True))\"} | "
+                "{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.session.edit_pose('py', 9.0)\"} | "
+                "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.session.appearance(), sort_keys=True))\"} | "
+                "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-EVIDENCE ' + json.dumps(mmdm.session.evidence(), sort_keys=True))\"}"
+)
 
 #: 这一条读数**必须**声明的那三格（spec 第二章：待测项的身份是软的，缺了标 invalid，
 #: 但不许静默按缺省值算）。preview = 哪一份预览、start_frame = 世界从哪一帧起、
@@ -595,8 +613,17 @@ BENCH_ITEMS = (
                " the replay-to-your-frame account) and in its export reference (which must), plus the four"
                " ratios between them and the identity of both arms (which copy, which frame the world"
                " starts from)",
-               "python benchmarks/run_bench.py --_item nothing_replays_unless_named_in_real_time:"
-               "the_replay_account_in_the_two_previews",
+"{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.session.edit_pose('py', 5.0)\"} | "
+               "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.session.appearance(), sort_keys=True))\"} | "
+               "{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.session.set_frame(300)\"} | "
+               "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.session.appearance(), sort_keys=True))\"} | "
+               "{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.session.edit_pose('py', 7.0)\"} | "
+               "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.session.appearance(), sort_keys=True))\"} | "
+               "{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.session.set_frame(600)\"} | "
+               "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.session.appearance(), sort_keys=True))\"} | "
+               "{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.session.edit_pose('py', 9.0)\"} | "
+               "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.session.appearance(), sort_keys=True))\"} | "
+               "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-EVIDENCE ' + json.dumps(mmdm.session.evidence(), sort_keys=True))\"}",
                the_replay_account_in_the_two_previews),
 )
 
