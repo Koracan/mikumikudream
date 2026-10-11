@@ -358,14 +358,16 @@ bool window_probe_request_from(const mmdm::gui::EntryArgs& args, WindowProbeRequ
 namespace {
 
 //   ② trigger 的那一条结论必须属于**被触发的那个动作**（没接上时 last_outcome() 还是上一条）；
-//   ④ 有要上传的那批字节时，控件里那一份必须与结论里那一份**逐字相同**（"控件与探针读同一份"）。
+//   ④ 有要上传的那批字节时，控件里那一份与结论里那一份必须是**同一批字节** —— 比的是两枚**内容摘要**
+//      （身份那一格里有一格是会话侧只增的装配序号，两边差一步是合法的，见下面那条守卫）。
 struct OpCheck {
     bool ok = false;
     std::string failure;
 };
 
 OpCheck check_window_op(const mmdm::gui::MainWindow& window, const mmdm::gui::WindowOp& op,
-                        std::size_t log_before, std::size_t log_after)
+                        std::size_t log_before, std::size_t log_after,
+                        const std::string& conclusion_upload_sha256)
 {
     OpCheck check;
     const long long delta = static_cast<long long>(log_after) - static_cast<long long>(log_before);
@@ -425,11 +427,16 @@ OpCheck check_window_op(const mmdm::gui::MainWindow& window, const mmdm::gui::Wi
         }
     }
     if (outcome.upload_ok && window.viewport() != nullptr) {
-        const std::string held = window.viewport()->scene().fingerprint;
-        const std::string produced = outcome.upload_scene.fingerprint;
-        if (held != produced) {
-            check.failure = "the bytes to upload in the widget (" + held + ") and the ones in the verdict (" + produced +
-                            ") are not the same batch - the widget and the probe must read the SAME verdict";
+        //   这一条问的是"控件画的那批字节与结论说的那批字节是不是**同一批字节**" ⇒ 比**内容摘要**。
+        //   不能比身份串：那一格里有一格是会话侧只增的装配序号（常驻那一拍的去重就靠它），窗口手上
+        //   这一批与结论那一批之间差一步装配序号是**合法**的，而那一格之差会把"同一批字节"读成"不是"。
+        //   两枚各算一遍：结论那一枚由调用方算一次传进来（同一趟里 [VIEWPORT] / [GIZMO] 那两行也读它）。
+        const std::string held = viewport_scene_fingerprint(window.viewport()->scene());
+        if (held != conclusion_upload_sha256) {
+            check.failure = "the bytes to upload in the widget (sha256 " + held + ") and the ones in the verdict (sha256 " +
+                            conclusion_upload_sha256 +
+                            ") are not the same batch - the widget and the probe must read the SAME verdict"
+                            " (these are the two content digests of those two batches)";
             return check;
         }
     }
@@ -1237,7 +1244,7 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
                          static_cast<int>(i), op.text.c_str(), window.viewport_ledger().uploads);
             failed = true;
         }
-        const OpCheck check = check_window_op(window, op, before, after);
+        const OpCheck check = check_window_op(window, op, before, after, conclusion_upload_sha256);
         if (!check.ok) {
             std::fprintf(stderr, "[FAIL] window op %d %s: %s\n", static_cast<int>(i), op.text.c_str(),
                          check.failure.c_str());
