@@ -71,6 +71,9 @@ ACTION_LINE = re.compile(
 PANEL_LINE = re.compile(r"^\[PANEL\] window properties objectName=(?P<name>\S+) found=(?P<found>[01]) "
                         r"text=(?P<text>.*)$")
 STATE_FIELD = re.compile(r"(?P<key>[a-z_]+)=(?P<value>'[^']*'|\S+)")
+VIEWPORT = re.compile(
+    r"^\[VIEWPORT\] window op (?P<index>\d+) .*?conclusion_frame=(?P<conclusion_frame>-?\d+) "
+    r"conclusion_upload=(?P<conclusion_upload>\S+) conclusion_batch_sha256=(?P<conclusion_batch_sha256>\S+) ")
 ACTION_COUNT = re.compile(r"^\[OK\] gui window probe: actions=(?P<actions>\d+) ops=(?P<ops>\d+) "
                           r"log_lines=(?P<log_lines>\d+)", re.MULTILINE)
 
@@ -155,6 +158,19 @@ def panel_text(proc):
         if match:
             return match.groupdict()
     return None
+
+
+def batch_digests(proc, index):
+    """那个 op 那一行里探针**自己点名算出来**的 64 位：要上传的那批字节的内容摘要。
+
+    为什么不读 [STEP] 行的 upload=：那是那一批的**身份**（帧号 / 起始帧 / 预览态 / 会话侧序号 /
+    编辑版本号 / 条数），里面两个序号只增不减 —— 同一帧读两次它也不一样，拿它判"字节变没变"永远为真。
+    """
+    for line in proc.stdout.splitlines():
+        match = VIEWPORT.match(line.strip())
+        if match and int(match.group("index")) == index:
+            return match.group("conclusion_batch_sha256")
+    raise AssertionError("the probe printed no [VIEWPORT] line for op #%d:\n%s" % (index, text_of(proc)))
 
 
 def one_step(proc, index):
@@ -335,7 +351,7 @@ class SessionStateAndUploadBytesTest(unittest.TestCase):
             self.assertRegex(step["upload"], BATCH_IDENTITY, "the identity of the batch to upload is malformed: %s" % step["raw"])
             self.assertEqual(int(step["upload_frame"]), int(step["state_fields"]["frame"]),
                              "the bytes to upload must belong to the frame the session is currently on: %s" % step["raw"])
-        self.assertNotEqual(first["upload"], second["upload"],
+        self.assertNotEqual(batch_digests(self.proc, 2), batch_digests(self.proc, 3),
                             "the bytes of frame 0 and frame 5 **must** differ (the picture follows the frame):\n%s\n%s"
                             % (first["raw"], second["raw"]))
 
@@ -373,7 +389,7 @@ class SessionStateAndUploadBytesTest(unittest.TestCase):
         frame10 = one_step(proc, 3)
         self.assertGreater(int(frame10["upload_vertices"]), 20000, frame10["raw"])
         self.assertEqual(frame10["viewport"], frame10["upload"], frame10["raw"])
-        self.assertNotEqual(frame0["upload"], frame10["upload"],
+        self.assertNotEqual(batch_digests(proc, 2), batch_digests(proc, 3),
                             "on the real model and the real motion, the bytes of frame 0 and frame 10 must differ:\n%s\n%s"
                             % (frame0["raw"], frame10["raw"]))
 

@@ -156,12 +156,24 @@ class TheWindowPathRunsUnderTheNewEntryNameTest(unittest.TestCase):
         self.assertEqual(len(steps), 8, "the op script of the window path should be 8 entries: %d" % len(steps))
         self.assertIn("has_session", steps[0]["state_fields"],
                       "the session-status cell is not in the reading: %r" % sorted(steps[0]["state_fields"]))
-        fingerprints = [step["upload"] for step in steps]
-        self.assertTrue(any(value not in ("-", "") for value in fingerprints),
-                        "not one op reports the sha256 of the bytes it is supposed to upload: %r" % fingerprints)
-        self.assertGreater(len(set(fingerprints)), 1,
-                           "the upload fingerprint of every op is the same => the half the criterion reads is empty: %r"
-                           % fingerprints)
+        identities = [step["upload"] for step in steps if step["upload"] != "-"]
+        self.assertTrue(identities,
+                        "not one op reports the batch of bytes it is supposed to upload: %r"
+                        % [step["upload"] for step in steps])
+        for step in steps:
+            if step["upload"] == "-":
+                continue
+            self.assertRegex(step["upload"], check_portable.BATCH_IDENTITY_RE,
+                             "the identity of the batch to upload is malformed: upload=%r" % step["upload"])
+        rows = check_portable.parse_batches(blob)
+        digests = [row["conclusion_batch_sha256"] for row in rows.values()
+                   if row["conclusion_batch_sha256"] != "-"]
+        self.assertTrue(digests,
+                        "not one op reports the content digest of the bytes it is supposed to upload: %r"
+                        % [(index, row["conclusion_batch_sha256"]) for index, row in sorted(rows.items())])
+        self.assertGreater(len(set(digests)), 1,
+                           "the content digest of every op is the same => the half the criterion reads is empty: %r"
+                           % digests)
 
     def test_the_legacy_flag_spelling_is_refused_by_the_packaged_binary(self):
         """反向：旧的 flag 形态**不再**被那个二进制接受（rc=2，点名是哪个 flag 不认识）。"""
@@ -968,12 +980,13 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
 
     # ---- 五、要上传的那批字节的 sha256（与 shim 驱动出来的**同一个**会话状态对上）----
 
-    def test_the_bytes_to_upload_are_fingerprinted_for_the_state_the_shim_reached(self):
-        """要上传的那批字节的 sha256 —— 那一格不在端口这条缝上（端口响应的 state 里没有它）。
+    def test_the_bytes_to_upload_are_digested_for_the_state_the_shim_reached(self):
+        """要上传的那批字节的内容摘要 —— 那一格不在端口这条缝上（端口响应的 state 里没有它）。
 
-        它由包内那个二进制**自己的窗口路径**报出来（探针那行的 upload=…）：同一份夹具、同一帧，判据要求
-        两边的**会话状态**是同一件事（模型 / 动作 / 帧 / 末帧 / 骨头数逐格相同），而指纹本身是一位 64 个
-        十六进制字符的 sha256，而且是**帧的函数**（换一帧就换一个 —— 否则它就不是那批字节的指纹）。
+        它由包内那个二进制**自己的窗口路径**报出来：同一份夹具、同一帧，判据要求两边的**会话状态**是同一件事
+        （模型 / 动作 / 帧 / 末帧 / 骨头数逐格相同）。那 64 位由探针自己**点名**算出来，住在 [VIEWPORT] 行的
+        conclusion_batch_sha256 上，是**帧的函数**（换一帧就换一个 —— 否则它就不是那批字节的摘要）；
+        [STEP] 行的 upload= 是那一批的**身份**（几格数出来的东西），判据只判它的形状。
         """
         steps = self.the_drive()
         driven = steps[-1][3].get("state") or {}
@@ -998,14 +1011,15 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
         self.assertEqual(int(last.get("bones") or -1), int(driven.get("bones") or -2),
                          "the window path's bone count is not the shim-driven session's: %r vs %r"
                          % (last.get("bones"), driven.get("bones")))
-        uploads = [step["upload"] for step in probe]
-        for value in uploads:
-            self.assertEqual(len(value), 64, "the bytes to upload are not fingerprinted: %r" % uploads)
-            self.assertTrue(all(character in "0123456789abcdef" for character in value),
-                            "that fingerprint is not a lowercase sha256: %r" % value)
-        self.assertNotEqual(uploads[0], uploads[-1],
-                            "the fingerprint of the bytes to upload did not change when the frame did: %r"
-                            % uploads)
+        #   那 64 位是探针**自己点名算出来**的内容摘要（[VIEWPORT] 行的 conclusion_batch_sha256），
+        #   不是 [STEP] 行的 upload= —— 后者是那一批的**身份**（几格数出来的东西，一个字节都不进哈希）。
+        rows = check_portable.parse_batches(blob)
+        digests = [rows[index]["conclusion_batch_sha256"] for index in sorted(rows)]
+        self.assertEqual(len(digests), len(ops),
+                         "the probe printed %d content digests while the script has %d ops: %s"
+                         % (len(digests), len(ops), blob[-400:]))
+        for value in digests:
+            self.assertEqual(len(value), 64, "the bytes to upload are not digested: %r" % digests)
 
     # ---- 六、两个 shim、以及不发请求的那两条 ----
 

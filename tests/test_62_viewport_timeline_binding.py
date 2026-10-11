@@ -627,9 +627,12 @@ class RealWindowUploadTest(ProbeCase):
             self.assertLessEqual(left, right, "in the real window the upload count must not go backwards: %s" % uploads)
         self.assertGreater(uploads[2], uploads[1],
                            "in the real window from open-motion to frame:5 it **did not upload even once** more: %s" % uploads)
-        self.assertNotEqual(viewports(proc)[2]["upload_fingerprint"],
-                            viewports(proc)[1]["upload_fingerprint"],
-                            "after scrubbing to frame 5 the fingerprint of Viewport::uploads() did not change (the image did not follow):\n%s"
+        #   这一格判的是"字节跟着帧走"：读的是探针自己点名算出来的那 64 位**内容摘要**。不能读
+        #   upload_fingerprint：那是那一批的**身份**（帧号 / 起始帧 / 预览态 / 会话侧序号 / 编辑版本号 /
+        #   条数），里面两个序号只增不减 —— 同一帧读两次它也会不一样，拿它判"变没变"永远为真。
+        self.assertNotEqual(viewports(proc)[2]["conclusion_batch_sha256"],
+                            viewports(proc)[1]["conclusion_batch_sha256"],
+                            "after scrubbing to frame 5 the bytes to upload did not change (the image did not follow):\n%s"
                             % viewports(proc)[2]["raw"])
         ledger_step = steps(proc)[3]
         self.assertEqual(ledger_step["ok"], "1", ledger_step["raw"])

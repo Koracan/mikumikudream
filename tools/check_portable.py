@@ -319,6 +319,17 @@ ACTION_LINE_RE = re.compile(
     r"menu=(?P<menu>\S+) command=(?P<command>\S+) ticket=(?P<ticket>\d+) label=(?P<label>.*)$")
 SUMMARY_RE = re.compile(r"^\[OK\]\s+gui window probe: (?P<tail>.*)$")
 STATE_FIELD_RE = re.compile(r"(?P<key>[a-z_]+)=(?P<value>'[^']*'|\S*)")
+#: 探针每个 op 那一行里**它自己点名算出来**的那 64 位：装配出来、正要上传的那批字节的内容摘要。
+#: （一处拼写：src/gui/main.cpp 那一行；谁改了字段名，下面那三条判据先红。）
+VIEWPORT_RE = re.compile(r"^\[VIEWPORT\] window op (?P<index>\d+) .*?"
+                         r"conclusion_frame=(?P<conclusion_frame>-?\d+) "
+                         r"conclusion_upload=(?P<conclusion_upload>\S+) "
+                         r"conclusion_batch_sha256=(?P<conclusion_batch_sha256>\S+) ")
+#: 那批字节的**身份**那一格的形状（一处拼写：src/gui/viewport_scene.cpp 的 text()）。
+#: 身份是几格数出来的东西（帧号 / 起始帧 / 预览态 / 会话侧序号 / 编辑版本号 / 条数），一个字节都不喂给
+#: sha256 —— 它回答"是不是刚交过来的那一批"，不回答"是哪几个字节"。
+BATCH_IDENTITY_RE = re.compile(r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/sequence:\d+/edit:\d+"
+                               r"/instances:\d+/vertices:\d+/indices:\d+$")
 
 
 def parse_state_text(text):
@@ -338,6 +349,23 @@ def parse_steps(blob):
         fields["state_fields"] = parse_state_text(fields["state"])
         records.append(fields)
     return records
+
+
+def parse_batches(blob):
+    """探针的 [VIEWPORT] 行 -> {op 序号: 那几格}（每一行是那一条 op 自己点名算出来的那 64 位）。
+
+    为什么"要上传的那批字节变没变"读的是这一格、不是 [STEP] 行的 upload=：upload= 是那批字节的**身份**
+    （几格数出来的东西，里面两个只增的序号：会话侧序号与编辑版本号）—— 身份回答"是不是刚交过来的那一批"。
+    同一个会话里同一帧读两次，那两个序号往前走，身份就跟着走：于是"字节一模一样"在身份上读不出来，
+    反过来"字节真的换了"也可能被序号盖过去。内容摘要没有这个问题：它只由那批字节里那几个数决定。
+    """
+    rows = {}
+    for line in blob.splitlines():
+        match = VIEWPORT_RE.match(line.strip())
+        if not match:
+            continue
+        rows[int(match.group("index"))] = match.groupdict()
+    return rows
 
 
 def parse_actions(blob):
@@ -1044,6 +1072,46 @@ def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_sourc
              % (len(steps), len(ops)))
         return lines
 
+    #   ---- 下面三条判据读的就是这里那两格：那一批批字节的**内容摘要**（探针自己点名算的那 64 位）与
+    #   它属于哪一帧。身份那一格（[STEP] 行的 upload=）只判形状：它回答"是不是刚交过来的那一批"，
+    #   里面有只增的序号 ⇒ 同一帧两次读必然不同，拿它比"字节变没变"既会永远红、又会永远绿。
+    batches = parse_batches(blob)
+
+    def batch_digest(index):
+        return (batches.get(index) or {}).get("conclusion_batch_sha256") or "-"
+
+    #   ---- 那三条判据读的四个 op（按 window_path_ops 的顺序点名）：导入之后的第一帧、擦洗到的那一帧、
+    #   回到第 0 帧、存读之后再擦洗到同一帧。别的 op（例如新建工程之后）本来就没有东西可画。
+    READ_OPS = (0, 2, 4, 6)
+    unreadable = [index for index in READ_OPS if batch_digest(index) == "-"]
+    note(not unreadable,
+         "(0) every op reports the content digest of the batch it would upload: %s"
+         % ", ".join("op %d=%s" % (index, batch_digest(index)) for index in range(len(steps))),
+         "(0) the probe printed no content digest for op(s) %s: the three checks below read conclusion_batch_sha256"
+         " on the [VIEWPORT] row of every op these checks read and cannot say anything without it (a cell that"
+         " cannot be read is red here, never a silent pass)" % ", ".join(str(item) for item in unreadable))
+    off_frame = [index for index in range(len(steps))
+                 if (batches.get(index) or {}).get("conclusion_frame") not in (None, steps[index]["upload_frame"])]
+    note(not off_frame,
+         "(0) on every op the batch a content digest belongs to is the batch the [STEP] row talks about"
+         " (conclusion_frame == upload_frame)",
+         "(0) op(s) %s: the [VIEWPORT] row's conclusion_frame disagrees with the [STEP] row's upload_frame -- the"
+         " digest read below would belong to another op's batch" % ", ".join(str(item) for item in off_frame))
+    not_an_identity = [index for index in READ_OPS if BATCH_IDENTITY_RE.match(steps[index]["upload"]) is None]
+    note(not not_an_identity,
+         "(0) the batch cell of every op these checks read is an identity (frame / start frame / preview / session"
+         " sequence / edit version / counts, no digest in it)",
+         "(0) op(s) %s: the batch cell is not an identity: %s -- that cell answers 'is this the batch that was just"
+         " handed over', never 'which bytes are these'"
+         % (", ".join(str(item) for item in not_an_identity),
+            "; ".join("op %d upload=%r" % (item, steps[item]["upload"]) for item in not_an_identity)))
+
+    #   那三条判据要比的四个读数（按 op 序号点名取，读不到就是 "-"）。
+    frame_zero_bytes, frame_zero_frame = batch_digest(0), steps[0]["upload_frame"]
+    scrub_bytes = batch_digest(2)
+    back_zero_bytes = batch_digest(4)
+    scrub_back_bytes = batch_digest(6)
+
     def fields(index):
         step = steps[index]
         return step, {key: value for key, value in step["state_fields"].items()}
@@ -1084,11 +1152,12 @@ def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_sourc
          "① 活末帧 == 动作末帧：end=%s（清单说这份动作的末帧是 %d）" % (state.get("end"), expect_end),
          "① 活末帧 != 动作末帧：end=%s，期望 %d（会话的活末帧是从键重算出来的那个数；"
          "装载记录 load_end=%s 只作诊断）" % (state.get("end"), expect_end, state.get("load_end")))
-    note(step["upload"] != "-",
-         "① 导入之后有东西可画：要上传的那批字节 upload=%s（%s 顶点 / %s 索引）"
-         % (step["upload"], step["upload_vertices"], step["upload_indices"]),
-         "(1) after the import there are **no** bytes to upload (upload=-): the viewport is empty")
-    frame_zero_upload = step["upload"]
+    note(frame_zero_bytes != "-" and BATCH_IDENTITY_RE.match(step["upload"]) is not None,
+         "(1) after the import there is a batch to draw: identity %s (%s vertices / %s indices), and the probe"
+         " computed the content digest of that batch itself: %s"
+         % (step["upload"], step["upload_vertices"], step["upload_indices"], frame_zero_bytes),
+         "(1) after the import there is **no** batch of bytes to draw (upload=%r, conclusion_batch_sha256=%s): the"
+         " viewport is empty" % (step["upload"], frame_zero_bytes))
 
     # ---- ② 擦洗 ⇒ 要上传的那批字节的 sha256 变 ----
     step, state = fields(2)
@@ -1096,11 +1165,11 @@ def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_sourc
          and integer(state.get("frame")) == scrub,
          "(2) scrub to frame %d: ok=1 frame=%s" % (scrub, state.get("frame")),
          "(2) scrubbing to frame %d did not work: ok=%s frame=%s" % (scrub, step["ok"], state.get("frame")))
-    note(step["upload"] not in ("-", frame_zero_upload),
-         "(2) the bytes to upload changed after the scrub: %s -> %s (the picture moves with the frame)"
-         % (frame_zero_upload, step["upload"]),
-         "(2) the bytes to upload did **not** change after the scrub (still %s): the frame changed but the picture did not follow" % step["upload"])
-    scrub_upload = step["upload"]
+    note(scrub_bytes not in ("-", frame_zero_bytes),
+         "(2) the bytes to upload changed after the scrub: %s (frame %s) -> %s (frame %s) -- the picture moves with"
+         " the frame" % (frame_zero_bytes, frame_zero_frame, scrub_bytes, step["upload_frame"]),
+         "(2) the bytes to upload did **not** change after the scrub (conclusion_batch_sha256 still %s, frame %s):"
+         " the frame changed but the picture did not follow" % (scrub_bytes, step["upload_frame"]))
 
     # ---- ③ 工程文件 存 → 读 ----
     step, _state = fields(3)
@@ -1111,11 +1180,14 @@ def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_sourc
          % (step["ok"], step["action"] or "-", step["command"] or "-", step["message"]))
 
     step, state = fields(4)
-    note(step["ok"] == "1" and integer(state.get("frame")) == 0 and step["upload"] == frame_zero_upload,
-         "(3) back at frame 0: the upload is **verbatim identical** to the frame 0 one from before (%s) -- the fingerprint is a function of the frame, it does not wander"
-         % step["upload"],
-         "(3) after going back to frame 0 the upload=%s differs from the frame 0 one %s (is the fingerprint not a function of the frame?)"
-         % (step["upload"], frame_zero_upload))
+    note(step["ok"] == "1" and integer(state.get("frame")) == 0 and back_zero_bytes == frame_zero_bytes
+         and back_zero_bytes != "-",
+         "(3) back at frame 0 the same frame is the same bytes: conclusion_batch_sha256 %s == %s (frame %s)"
+         % (back_zero_bytes, frame_zero_bytes, step["upload_frame"]),
+         "(3) after going back to frame 0 the batch of bytes for that frame changed: conclusion_batch_sha256=%s"
+         " (frame %s) while the frame 0 batch at the start was %s (frame %s) -- the same frame has to be the same"
+         " bytes (the rewind computes them again from the same data)"
+         % (back_zero_bytes, step["upload_frame"], frame_zero_bytes, frame_zero_frame))
 
     step, state = fields(5)
     note(step["ok"] == "1" and step["action"] == "mmdm_action_open_project"
@@ -1136,10 +1208,12 @@ def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_sourc
     note(step["ok"] == "1" and integer(state.get("frame")) == scrub,
          "(3) after save -> load, scrub to frame %d again: ok=1 frame=%s" % (scrub, state.get("frame")),
          "(3) after save -> load, scrubbing to frame %d did not work: ok=%s frame=%s" % (scrub, step["ok"], state.get("frame")))
-    note(step["upload"] == scrub_upload and step["upload"] != "-",
-         "(3) after save -> load the **upload bytes of the same frame are verbatim identical**: %s == %s" % (scrub_upload, step["upload"]),
-         "(3) after save -> load the upload bytes of the same frame differ: before the save %s, read back %s (did the project round trip lose the edit data?)"
-         % (scrub_upload, step["upload"]))
+    note(scrub_back_bytes == scrub_bytes and scrub_back_bytes != "-",
+         "(3) after save -> load the same frame is the same bytes: conclusion_batch_sha256 %s == %s (frame %s)"
+         % (scrub_bytes, scrub_back_bytes, step["upload_frame"]),
+         "(3) after save -> load the batch of bytes for the same frame differs: conclusion_batch_sha256=%s before the"
+         " save, %s after the project was read back (frame %s) -- did the project round trip lose the edit data?"
+         % (scrub_bytes, scrub_back_bytes, step["upload_frame"]))
 
     # ---- ④ 新建工程 ⇒ 会话真的回到空 ----
     step, state = fields(7)
