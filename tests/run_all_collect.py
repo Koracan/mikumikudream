@@ -450,8 +450,8 @@ WINDOW_COLD_START_BUDGETS = {
         " the queue waited (queue.waited_ms) comes from that same window"),
     "test_102_command_phases": (1, "the per-phase readings of a command: one offscreen window runs the whole string of ops -- it opens the real"
         " fixtures, then runs one bracket each for a read command and an edit command, taking the on-demand phase reading before and after each -- and"
-        " every criterion reads that one window's own numbers (the block by name, the set of top-level keys of an ordinary answer, the sum against"
-        " duration_ms, and the accumulation only ever growing). One bracket is not one window: two launches here would only buy the same readings twice"),
+        " every criterion reads that one window's own numbers (the block by name, the set of top-level keys of an ordinary answer, and the"
+        " accumulation only ever growing). One bracket is not one window: two launches here would only buy the same readings twice"),
     "test_104_edit_digest_once": (1, "how many times one edit command digests the same edit data: one offscreen window runs the whole string of ops --"
         " it opens the real fixtures, warms one cheap frame, then takes one bracket each for a command that changed nothing, one that really changed"
         " the edit data, and one that writes the same value again (the on-demand phase reading before and after each, plus the undo depth from the"

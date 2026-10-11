@@ -3,7 +3,7 @@
 # WINDOW-MODULE: 本模块起窗口进程（**一次**：整串 op 都跑在同一台窗口上），所以它在
 #   tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算 —— 那次冷启数是 worker 数出来的
 #   （数在 subprocess.Popen 那条缝上），不是按耗时估的。一台窗口跑完整串 op 是这笔预算小的原因。
-"""一条会话命令的时间花在哪几相上：按需的读数，与它与 duration_ms 的同量级。
+"""一条会话命令的时间花在哪几相上：按需的读数按名字读得到、只增不减，别的答案一格都不带。
 
 判的是**行为与集合**，不判措辞：
 
@@ -13,11 +13,10 @@
 * **常规答案里一格都不带**：判的是**集合** —— 一条 run_script 答案与一条 phases 答案的顶层键集
   之差**只有** phases 这一格；status 与 widgets 的答案里也没有它。
 * **累计，不是逐请求**：同一相位的两条读数在一串读取之间**只增不减**。
-* **同量级**：一个括号里那一条请求的 duration_ms 与那七个相位在这段区间里的差之和，先**把原始
-  数字打出来**，再判成对的下界与上界。括号里那一条读请求 = 挪游标 + 点名要那一帧要画的那批字节
-  （挪游标自己什么都不算，所以耗时的那些步骤只有点名那一步才会进相里）。（量在醒着的机器上；
-  这台机器的原始数字就在断言前面那一行。）
-* **反证能红**：同一条判据函数喂给"累计没了"（六相全零）的一份读数必须红，并点名它判的是什么。
+* **（搬走了）同量级**：一个括号里那一条请求的 duration_ms 与那七个相位在这段区间里的差之和**同量级**
+  —— 那是一条只许跑内差分的计时判据，它连同控制臂与反证臂住在 `benchmarks/session_command_cost.py`。
+  留在这里的是**集合与计数**：七个名字一格不少、只有问它的那条答案带那一块、两条读数只增不减、
+  每个括号至少动了一条。
 
 harness 与别处共用：起窗口、发请求、收答案都是 tests/test_92_control_port.py 那个 Port（同一形状，
 一个窗口跑完整串 op）；真资产由 tests/ground_truth.py 定位（缺 ⇒ 红，不 skip）。
@@ -47,20 +46,13 @@ MS_KEY = "ms"
 #: 一个括号里那**一条**请求：先挪游标到 500，再点名要那一帧要画的那批字节（读那条路），
 #: 另一条括号改一个键（编辑命令）。
 #: 为什么括号里要带那条**点名**的读：挪游标那条路（set_frame）按规格**什么都不算** —— 世界只在
-#: 有人点名要一个需要它的读数时才走过去。所以"这个括号的耗时花在哪一相上"只有把点名那一步包进来
-#: 才量得到：只挪游标的话，括号里剩下的全是**每次调用**的地板（Python 层、端口、收尾），而地板
-#: 不进任何相，量出来的比例判的是地板。为什么擦到 500 而不是第 5 帧：一条**什么都没改**的命令不再
-#: 重算整份编辑数据摘要，于是近处的擦洗里相里那几步也只剩装配那几十毫秒。到第 500 帧时，这个括号
-#: 的耗时真的是相里那一步（连续重放到这一帧 + 装配），这条判据量的就又是它本来要量的事了。
+#: 有人点名要一个需要它的读数时才走过去，所以只挪游标的括号里那一相一次都不会动。为什么擦到 500
+#: 而不是第 5 帧：一条**什么都没改**的命令不再重算整份编辑数据摘要，近处的擦洗里相里那几步也只剩
+#: 装配那几十毫秒；到第 500 帧时相里真的走了一步（连续重放到这一帧 + 装配），"每个括号至少动了一条
+#: 读数"这条判据才不是说空话。（这两笔账的**比**是搬走的那条判据，见模块 docstring。）
 READ_COMMAND = "mmdm.session.set_frame(500)\nmmdm.session.appearance()"
 EDIT_COMMAND = "mmdm.session.edit_pose('py', 1.5)"
 SELECT_BONE = "mmdm.session.select_bone(0)"
-#: 计时是毫秒，而 Python 那一层的固定开销也在毫秒量级 ⇒ 太短的命令没有分辨力，先点名它。
-SHORTEST_USEFUL_DURATION_MS = 5
-#: 「同量级」那条闸：相位和与 duration_ms 各自不许跑到对方的五分之一以下 / 五倍以上（再加上一个
-#: 固定余量，好让 Python / JSON 那一层不计入相位的固定开销不被读成缺陷）。
-MAGNITUDE_FACTOR = 5.0
-MAGNITUDE_SLACK_MS = 50.0
 
 
 def fold(text, limit=1200):
@@ -105,40 +97,6 @@ def delta_of(before, after):
             MS_KEY: round(float(now.get(MS_KEY) or 0.0) - float(was.get(MS_KEY) or 0.0), 6),
         }
     return delta
-
-
-def phase_sum_ms(delta):
-    """那七个相位在这个括号里的毫秒和（不认识的名字不算进来，它们由名字那一半单独判）。"""
-    return round(sum(float((delta.get(name) or {}).get(MS_KEY) or 0.0) for name in PHASE_NAMES), 6)
-
-
-def magnitude_problems(label, duration_ms, total_ms):
-    """一个括号：相位和与那条命令的 duration_ms **同量级**（成对的下界与上界）。
-
-    它只用两个数（产品的 duration_ms 与两次读数之差），所以把这一份读数换成"累计没了"的那一份
-    （全零），这一条就红 —— 反证臂就是这么做的，不必去改产品。
-    """
-    if not isinstance(duration_ms, int) or isinstance(duration_ms, bool):
-        return ["%s: this answer carries no duration_ms to compare against (%r)" % (label, duration_ms)]
-    if duration_ms < SHORTEST_USEFUL_DURATION_MS:
-        return ["%s: the command inside this bracket took %d ms, under the %d ms at which these two"
-                " readings have any resolving power left (the fixed cost of the Python layer is of the"
-                " same order, so the comparison would spin on nothing)"
-                % (label, duration_ms, SHORTEST_USEFUL_DURATION_MS)]
-    problems = []
-    lower = duration_ms / MAGNITUDE_FACTOR
-    upper = duration_ms * MAGNITUDE_FACTOR + MAGNITUDE_SLACK_MS
-    if total_ms < lower:
-        problems.append("%s: the phases account for %.3f ms of a command whose own duration_ms is %d"
-                        " (under a fifth of it: either the accumulation is not there any more, or the"
-                        " command's time is spent somewhere no phase counts)"
-                        % (label, total_ms, duration_ms))
-    if total_ms > upper:
-        problems.append("%s: the phases account for %.3f ms of a command whose own duration_ms is %d"
-                        " (over five times it: a phase is counting work this command did not do, or"
-                        " counting the same work twice)"
-                        % (label, total_ms, duration_ms))
-    return problems
 
 
 def non_decreasing_problems(earlier, later, label):
@@ -226,7 +184,6 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
         after = cls.phases()
         cls.reads.append(("%s: after" % label, after))
         delta = delta_of(before, after)
-        total = phase_sum_ms(delta)
         print("[T102] bracket %s: %s" % (label, code))
         print("[T102]   duration_ms=%r queue.waited_ms=%r ok=%r refused=%r"
               % (answer.get("duration_ms"), (answer.get("queue") or {}).get("waited_ms"),
@@ -235,10 +192,7 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
             reading = delta.get(name) or {}
             print("[T102]   %-24s calls=%-4s ms=%s"
                   % (name, reading.get(CALLS_KEY), reading.get(MS_KEY)))
-        print("[T102]   sum_ms=%.3f duration_ms=%r (sum over duration = %.3f)"
-              % (total, answer.get("duration_ms"),
-                 total / float(answer.get("duration_ms") or 1)))
-        return {"label": label, "code": code, "answer": answer, "delta": delta, "sum_ms": total,
+        return {"label": label, "code": code, "answer": answer, "delta": delta,
                 "duration_ms": answer.get("duration_ms")}
 
     # ---- 判据 ----
@@ -289,27 +243,6 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
                      if int((bracket["delta"].get(phase) or {}).get(CALLS_KEY) or 0) > 0]
             self.assertTrue(moved, "the %s bracket moved not one call count: %s"
                             % (name, json.dumps(bracket["delta"])))
-
-    def test_the_phase_sum_is_the_same_order_of_magnitude_as_the_command(self):
-        problems = []
-        for name, bracket in sorted(self.brackets.items()):
-            print("[T102] %s: duration_ms=%r sum_ms=%.3f" % (name, bracket["duration_ms"],
-                                                            bracket["sum_ms"]))
-            problems += magnitude_problems(name, bracket["duration_ms"], bracket["sum_ms"])
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_a_phase_block_with_no_accumulation_turns_that_criterion_red(self):
-        #   反证臂：同一条判据函数，喂给它"累计没了"的那一份（六相全零、duration_ms 原样）——
-        #   它必须红，而且点名它判的是哪个括号与哪两个数。
-        bracket = self.brackets["read"]
-        control = magnitude_problems(bracket["label"], bracket["duration_ms"], bracket["sum_ms"])
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        vanished = {name: {CALLS_KEY: 0, MS_KEY: 0.0} for name in PHASE_NAMES}
-        problems = magnitude_problems(bracket["label"], bracket["duration_ms"], phase_sum_ms(vanished))
-        self.assertTrue(problems, "a bracket whose accumulation vanished is still judged as fine =>"
-                                  " this criterion spins on nothing")
-        self.assertIn(bracket["label"], "\n".join(problems),
-                      "when it goes red it has to name the bracket it judged: %s" % problems)
 
 
 if __name__ == "__main__":
