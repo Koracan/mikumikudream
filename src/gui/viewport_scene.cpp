@@ -1,12 +1,12 @@
 #include "gui/viewport_scene.h"
 
 #include "eval/skeleton_evaluator.h"
-#include "gui/phase_ledger.h"   // 分相累计：装配（含它顺手触发的那一次重放）记在装配那一相里
+#include "gui/phase_ledger.h"   // 分相累计：装配记在装配那一相里，它顺手触发的那一次重放另记一相
 #include "gui/timeline.h"
 #include "io/json_writer.h"
 #include "io/pmx_reader.h"
 #include "io/vmd_reader.h"
-#include "report/sha256.h"
+#include "report/digest.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -130,19 +130,19 @@ CorruptSpec parse_corrupt_vertex(const std::string &text) {
 }
 
 std::string sha256_of_instance_vertices(const ViewportScene &scene) {
-    Sha256 hash;
+    DigestBuilder digest;
     for (const ViewportInstanceData &data : scene.instances) {
-        if (!data.vertices.empty()) hash.update(data.vertices.data(), data.vertices.size() * sizeof(float));
+        digest.floats(data.vertices.data(), data.vertices.size());
     }
-    return hash.hex_digest();
+    return digest.hex();
 }
 
 std::string sha256_of_instance_indices(const ViewportScene &scene) {
-    Sha256 hash;
+    DigestBuilder digest;
     for (const ViewportInstanceData &data : scene.instances) {
-        if (!data.indices.empty()) hash.update(data.indices.data(), data.indices.size() * sizeof(std::uint32_t));
+        digest.u32(data.indices.data(), data.indices.size());
     }
-    return hash.hex_digest();
+    return digest.hex();
 }
 
 bool fill_instance_data(std::size_t index, const ModelInstance &instance,
@@ -218,28 +218,22 @@ std::string ViewportBatchIdentity::text() const {
 }
 
 std::string viewport_instance_vertex_sha256(const ViewportInstanceData &data) {
-    Sha256 hash;
-    if (!data.vertices.empty()) hash.update(data.vertices.data(), data.vertices.size() * sizeof(float));
-    return hash.hex_digest();
+    return sha256_of_floats(data.vertices.data(), data.vertices.size());
 }
 
 std::string viewport_instance_index_sha256(const ViewportInstanceData &data) {
-    Sha256 hash;
-    if (!data.indices.empty()) {
-        hash.update(data.indices.data(), data.indices.size() * sizeof(std::uint32_t));
-    }
-    return hash.hex_digest();
+    return sha256_of_u32(data.indices.data(), data.indices.size());
 }
 
 std::string viewport_scene_fingerprint(const ViewportScene &scene) {
-    Sha256 hash;
+    DigestBuilder digest;
     for (const ViewportInstanceData &data : scene.instances) {
-        if (!data.vertices.empty()) hash.update(data.vertices.data(), data.vertices.size() * sizeof(float));
+        digest.floats(data.vertices.data(), data.vertices.size());
     }
     for (const ViewportInstanceData &data : scene.instances) {
-        if (!data.indices.empty()) hash.update(data.indices.data(), data.indices.size() * sizeof(std::uint32_t));
+        digest.u32(data.indices.data(), data.indices.size());
     }
-    return hash.hex_digest();
+    return digest.hex();
 }
 
 ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
@@ -511,8 +505,9 @@ std::string viewport_scene_json(const ViewportScene &scene, const ViewportSceneR
 }
 
 ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &request, TimelineSession &session) {
-    // 这一相盖的是整段装配：蒙皮、填缓冲、顶点与索引各两遍哈希、指纹，以及"会话还没站在这一帧上"
-    // 时它会顺手触发的那一次重放（那一次另记在重放那一相里 —— 两笔账各自成立，读的人两边都看得到）。
+    // 这一相盖的是整段装配：蒙皮、填缓冲，以及这一批的**身份**（几格数出来的东西，一个字节都不喂给
+    // sha256）。"会话还没站在这一帧上"时它会顺手触发一次重放，那一次另记在重放那一相里 —— 两笔账
+    // 各自成立，读的人两边都看得到。
     PhaseTimer timer(Phase::ViewportAssembly);
     ViewportScene scene;
     scene.frame = request.frame;

@@ -7,7 +7,7 @@
 #include "io/json_writer.h"
 #include "io/vmd_file.h"           // io::write_vmd_bytes（写字节的唯一实现）
 #include "operators/registry.h"
-#include "report/sha256.h"
+#include "report/digest.h"
 
 #include <cstdint>
 #include <cstdlib>
@@ -57,12 +57,6 @@ std::string joined_log(const std::vector<std::string> &lines) {
         out += line;
     }
     return out;
-}
-
-std::string bytes_sha256(const std::vector<std::uint8_t> &bytes) {
-    Sha256 hash;
-    if (!bytes.empty()) hash.update(bytes.data(), bytes.size());
-    return hash.hex_digest();
 }
 
 bool encode_product(const Scene &scene, std::vector<std::uint8_t> &bytes, std::string *error) {
@@ -213,7 +207,7 @@ EditProductEvidence product_evidence(const TimelineSession &session) {
     }
     evidence.ok = true;
     evidence.bytes = bytes.size();
-    evidence.sha256 = bytes_sha256(bytes);
+    evidence.sha256 = sha256_of_bytes(bytes);
     return evidence;
 }
 
@@ -514,9 +508,7 @@ EditOutcome apply_takeover_call(TimelineSession &session, const Params &params, 
     if (outcome.ok) {
         const std::string text = session.ik_graph_text();
         outcome.product_bytes = text.size();
-        Sha256 hash;
-        if (!text.empty()) hash.update(reinterpret_cast<const std::uint8_t *>(text.data()), text.size());
-        outcome.product_sha256 = hash.hex_digest();
+        outcome.product_sha256 = sha256_of_text(text);
     }
     return outcome;
 }

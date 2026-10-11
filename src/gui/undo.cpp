@@ -1,7 +1,7 @@
 #include "gui/undo.h"
 
 #include "io/json_writer.h"   // json::number（%.9g：float32 逐位往返，与别处的键值文本同一把尺子）
-#include "report/sha256.h"
+#include "report/digest.h"
 
 #include <cstdio>
 #include <utility>
@@ -31,9 +31,7 @@ std::string curve_text(const InterpolationCurve &curve) {
 
 std::string bytes_text(const std::vector<std::uint8_t> &bytes) {
     if (bytes.empty()) return "absent";
-    Sha256 hash;
-    hash.update(bytes.data(), bytes.size());
-    return "len=" + std::to_string(bytes.size()) + ",sha256=" + hash.hex_digest();
+    return "len=" + std::to_string(bytes.size()) + ",sha256=" + sha256_of_bytes(bytes);
 }
 
 std::string key_text(const BoneKeyframe &key) {

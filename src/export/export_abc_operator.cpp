@@ -12,7 +12,7 @@
 #include "physics/physics_profile.h"
 #include "physics/physics_stepper_factory.h"
 #include "report/manifest.h"
-#include "report/sha256.h"
+#include "report/digest.h"
 
 #include <btBulletDynamicsCommon.h>   // BT_BULLET_VERSION：manifest 的 bullet 段来自真正链接进来的 Bullet
 
@@ -82,12 +82,6 @@ long long leading_integer(const std::string& text) {
     long long value = 0;
     for (std::size_t k = i; k < j; k++) value = value * 10 + (text[k] - '0');
     return value;
-}
-
-std::string sha256_of_text(const std::string& text) {
-    Sha256 hash;
-    hash.update(text.data(), text.size());
-    return hash.hex_digest();
 }
 
 bool write_expected_json(const std::string& path, const AbcMeshSpec& spec, const ModelInstance& model,

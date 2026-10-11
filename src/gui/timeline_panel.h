@@ -69,7 +69,7 @@ public:
     std::string fingerprint;
         std::string bone_sha256;
         std::string vertex_sha256;
-        std::string edit_sha256;
+        std::string edit_identity;
         long long edit_records = 0;
         bool has_session = false;
         std::string error;                // 会话报错 / 越界（点名）

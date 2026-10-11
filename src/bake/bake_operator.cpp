@@ -23,7 +23,7 @@
 #include "physics/physics_profile.h"
 #include "physics/physics_stepper_factory.h"
 #include "report/manifest.h"
-#include "report/sha256.h"
+#include "report/digest.h"
 
 #include <LinearMath/btScalar.h>
 
@@ -190,18 +190,6 @@ ManifestJointBoxSnapshot to_manifest_snapshot(const PhysicsFeasibilitySnapshot& 
     out.translation = to_manifest_family(snapshot.boxes.translation);
     out.angular = to_manifest_family(snapshot.boxes.angular);
     return out;
-}
-
-std::string sha256_text(const std::string& text) {
-    Sha256 hash;
-    hash.update(text.data(), text.size());
-    return hash.hex_digest();
-}
-
-std::string sha256_bytes(const std::vector<std::uint8_t>& bytes) {
-    Sha256 hash;
-    if (!bytes.empty()) hash.update(bytes.data(), bytes.size());
-    return hash.hex_digest();
 }
 
 // 产物字节要落在暂存名上，正式名由收尾那一次改名一次性建立 —— 读正式路径的人要么看不见文件，
@@ -1166,7 +1154,7 @@ Operator make_bake_operator() {
 
         // 摘要算在**改名之前**、算在**手里这批字节**上：算子已经不重新打开自己的产物了，
         // 所以"另一个进程恰好占着它"能影响的只剩下面这一次改名。
-        const std::string vmd_sha = sha256_bytes(final_bytes);
+        const std::string vmd_sha = sha256_of_bytes(final_bytes);
         const long long vmd_bytes = static_cast<long long>(final_bytes.size());
         std::string hash_error;
 

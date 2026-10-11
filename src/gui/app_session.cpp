@@ -22,7 +22,7 @@
 #include "operators/progress.h"
 #include "operators/registry.h"
 #include "gui/usage_text.h"
-#include "report/sha256.h"
+#include "report/digest.h"
 
 #include <QtCore/QString>
 #include <QtCore/qglobal.h>       // QT_VERSION_STR（"关于"那一行：编译期版本）
@@ -204,12 +204,6 @@ bool write_binary_bytes(const std::string &path, const void *data, std::size_t s
         return false;
     }
     return true;
-}
-
-std::string sha256_of_bytes(const std::vector<std::uint8_t> &bytes) {
-    Sha256 hash;
-    if (!bytes.empty()) hash.update(bytes.data(), bytes.size());
-    return hash.hex_digest();
 }
 
 // problem 是**入口层**的点名（未知算子 / 参数 / flag 适用域）；算子自己的 execute 判失败时只留一行
@@ -1701,11 +1695,9 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
     std::error_code absolute_error;
     const std::filesystem::path absolute_target = std::filesystem::absolute(fs_target, absolute_error);
     const std::string scratch_key = (absolute_error ? fs_target : absolute_target).u8string();
-    Sha256 scratch_hash;
-    scratch_hash.update(scratch_key.data(), scratch_key.size());
     const std::filesystem::path scratch =
         temp_root /
-        ("mmdm-export-baked-vmd-" + scratch_hash.hex_digest().substr(0, 16) + "-" + unique_suffix("run"));
+        ("mmdm-export-baked-vmd-" + sha256_of_text(scratch_key).substr(0, 16) + "-" + unique_suffix("run"));
     std::filesystem::remove_all(scratch, fs_error);
     std::filesystem::create_directories(scratch, fs_error);
     if (fs_error) {
@@ -2784,9 +2776,7 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
         }
         text += "]}\n";
     }
-    Sha256 hash;
-    if (!text.empty()) hash.update(text.data(), text.size());
-    const std::string digest = hash.hex_digest();
+    const std::string digest = sha256_of_text(text);
     const std::string part_path = path + ".part";
     std::string write_error;
     if (!write_binary_bytes(part_path, text.data(), text.size(), &write_error)) {

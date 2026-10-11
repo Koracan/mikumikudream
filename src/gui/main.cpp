@@ -33,7 +33,7 @@
 #include "gui/shell.h"
 #include "gui/timeline_panel.h"
 #include "gui/usage_text.h"
-#include "report/sha256.h"
+#include "report/digest.h"
 #include "physics/physics_profile.h"
 
 namespace {
@@ -844,14 +844,10 @@ void print_help_evidence(const mmdm::gui::MainWindow& window, std::size_t index,
     if (outcome.help_payload.empty()) return;
     const mmdm::gui::MainWindow::HelpDisplayReport report = window.help_display_report();
     const std::string payload = outcome.help_payload;
-    mmdm::Sha256 payload_hash;
-    payload_hash.update(payload.data(), payload.size());
-    const std::string payload_sha256 = payload_hash.hex_digest();
+    const std::string payload_sha256 = mmdm::sha256_of_text(payload);
     const QString panel = window.help_panel_text();
     const std::string panel_text = panel.toStdString();
-    mmdm::Sha256 panel_hash;
-    panel_hash.update(panel_text.data(), panel_text.size());
-    const std::string panel_text_sha256 = panel_hash.hex_digest();
+    const std::string panel_text_sha256 = mmdm::sha256_of_text(panel_text);
     QStatusBar* bar = window.findChild<QStatusBar*>(QString::fromUtf8("mmdm_statusbar"));
     const QString held = bar != nullptr ? bar->currentMessage() : QString();
     const std::string statusbar = held.toStdString();

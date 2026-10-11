@@ -4,6 +4,7 @@
 #include "io/json_writer.h"
 #include "report/json_reader.h"
 #include "report/sha256.h"
+#include "report/digest.h"
 
 #include <cerrno>
 #include <cmath>
@@ -427,10 +428,7 @@ std::string profile_source_sha256(const PhysicsProfile& profile, std::string* er
     }
     // 内置默认：没有文件字节可 hash，指纹取那份规范文本（数值等价的两个来源**不是**同一个来源，
     // 所以这个数与 profiles/stable.json 的字节指纹不同 —— 这是设计，不是缺陷）。
-    const std::string text = builtin_profile_canonical_text(profile);
-    Sha256 hash;
-    hash.update(text.data(), text.size());
-    return hash.hex_digest();
+    return sha256_of_text(builtin_profile_canonical_text(profile));
 }
 
 bool file_bytes(const std::string& path, long long* out_bytes, std::string* err) {

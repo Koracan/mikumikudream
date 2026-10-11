@@ -3,7 +3,7 @@
 #include "gui/project_file.h"
 
 #include "io/json_writer.h"   // json::number / json::integer（与既有出口同一把尺子：%.9g = float32 逐位往返）
-#include "report/sha256.h"
+#include "report/digest.h"
 
 #include <QtCore/QDir>
 #include <QtCore/QFileInfo>
@@ -27,12 +27,6 @@ int hex_value(char c) {
     if (c >= 'a' && c <= 'f') return c - 'a' + 10;
     if (c >= 'A' && c <= 'F') return c - 'A' + 10;
     return -1;
-}
-
-std::string sha256_of(const std::string &bytes) {
-    Sha256 hash;
-    hash.update(bytes.data(), bytes.size());
-    return hash.hex_digest();
 }
 
 bool utf8_is_valid(const std::string &bytes) {
@@ -1275,7 +1269,7 @@ bool project_write(const ProjectDocument &doc, std::string *out, std::string *er
         add_text_or_hex(&graph, "source", doc.graph.source);
         add_text_or_hex(&graph, "text", doc.graph.bytes);
         add_member(&graph, "bytes", j_int(static_cast<long long>(doc.graph.bytes.size())));
-        add_member(&graph, "sha256", j_string(sha256_of(doc.graph.bytes)));
+        add_member(&graph, "sha256", j_string(sha256_of_text(doc.graph.bytes)));
     }
     add_unknowns(&graph, doc.graph.unknown);
     add_member(&root, "ik_graph", std::move(graph));
@@ -1515,7 +1509,7 @@ bool project_read(const std::string &text, ProjectDocument *out, std::string *er
                             std::to_string(doc.graph.bytes.size()) +
                             ": this file contradicts itself, rather not read than silently use a graph of unknown provenance");
             }
-            const std::string actual = sha256_of(doc.graph.bytes);
+            const std::string actual = sha256_of_text(doc.graph.bytes);
             if (digest != actual) {
                 return fail("ik_graph.sha256=" + digest + " does not match the actual sha256 of the blob=" + actual +
                             ": this file contradicts itself, rather not read than silently use a graph of unknown provenance");

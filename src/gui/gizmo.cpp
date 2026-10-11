@@ -1,7 +1,7 @@
 #include "gui/gizmo.h"
 
 #include "io/json_writer.h"
-#include "report/sha256.h"
+#include "report/digest.h"
 
 #include <cmath>
 #include <cstdlib>
@@ -344,9 +344,7 @@ std::string gizmo_transform_sha256(const GizmoTransform &transform) {
     const float values[7] = {transform.translate.x, transform.translate.y, transform.translate.z,
                              transform.rotate.x,    transform.rotate.y,    transform.rotate.z,
                              transform.rotate.w};
-    Sha256 hash;
-    hash.update(values, sizeof(values));
-    return hash.hex_digest();
+    return sha256_of_floats(values, 7);
 }
 
 std::string gizmo_transform_json(const GizmoTransform &transform) {

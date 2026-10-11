@@ -14,7 +14,7 @@
 #include "physics/physics_profile.h"
 #include "physics/physics_stepper_factory.h"
 #include "report/manifest.h"   // profile_source_sha256：会话交给导出的那个指纹只有这一处实现
-#include "report/sha256.h"
+#include "report/digest.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -2130,12 +2130,6 @@ std::size_t count_unknown_members(const ProjectDocument &doc) {
     return count;
 }
 
-std::string sha256_of_text(const std::string &text) {
-    Sha256 hash;
-    hash.update(text.data(), text.size());
-    return hash.hex_digest();
-}
-
 }  // namespace
 
 // 只保留装载时那份文档里的三样（引用 / 未知成员 / 图 blob 的 source），其余字段一律现填 —— 编辑之后的动作就在 Scene 里。
@@ -2453,11 +2447,10 @@ TimelineRun run_timeline(const TimelineRequest &request) {
                 run.project.write_error = write_error;
                 run.error = write_error;
             } else {
-                Sha256 hash;
-                hash.update(bytes.data(), bytes.size());
+                const std::string motion_sha256 = sha256_of_bytes(bytes);
                 run.project.motion_out_path = request.project_motion_out;
                 run.project.motion_out_bytes = bytes.size();
-                run.project.motion_out_sha256 = hash.hex_digest();
+                run.project.motion_out_sha256 = motion_sha256;
                 run.log.push_back("[INFO] timeline: the MOTION of the session was written as VMD: '" +
                                   request.project_motion_out + "' " + std::to_string(bytes.size()) +
                                   " bytes sha256=" + run.project.motion_out_sha256 +
@@ -2478,10 +2471,9 @@ TimelineRun run_timeline(const TimelineRequest &request) {
                 run.project.write_error = write_error;
                 run.error = write_error;
             } else {
-                Sha256 hash;
-                hash.update(text.data(), text.size());
+                const std::string graph_sha256 = sha256_of_text(text);
                 run.project.graph_out_path = request.project_graph_out;
-                run.project.graph_out_sha256 = hash.hex_digest();
+                run.project.graph_out_sha256 = graph_sha256;
                 run.log.push_back("[INFO] timeline: the GRAPH of the session was written as .ikgraph: '" +
                                   request.project_graph_out + "' " + std::to_string(text.size()) +
                                   " bytes sha256=" + run.project.graph_out_sha256 +
@@ -2526,11 +2518,7 @@ TimelineRun run_timeline(const TimelineRequest &request) {
     {
         const std::string top = session.undo_top_serialized();
         run.undo_top_bytes = top.size();
-        if (!top.empty()) {
-            Sha256 hash;
-            hash.update(top.data(), top.size());
-            run.undo_top_sha256 = hash.hex_digest();
-        }
+        if (!top.empty()) run.undo_top_sha256 = sha256_of_text(top);
     }
     for (const TimelineFrameSample &sample : run.samples) run.frames[sample.frame] = sample.frames;
     run.log.push_back("[INFO] timeline: physics world rewinds=" + std::to_string(run.rewinds) +

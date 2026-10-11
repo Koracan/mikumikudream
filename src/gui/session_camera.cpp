@@ -1,7 +1,7 @@
 #include "gui/session_camera.h"
 
 #include "eval/motion_sampler.h"
-#include "report/sha256.h"
+#include "report/digest.h"
 
 namespace mmdm {
 namespace gui {
@@ -51,9 +51,7 @@ std::string session_camera_matrix_sha256(const CameraParameters &camera, float a
         block[i] = cvp.view.m[i];
         block[16 + i] = cvp.projection.m[i];
     }
-    Sha256 hash;
-    hash.update(block, sizeof(block));
-    return hash.hex_digest();
+    return sha256_of_floats(block, 32);
 }
 
 }  // namespace gui

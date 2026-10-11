@@ -144,7 +144,7 @@ void TimelinePanel::apply_frame(int frame, bool sync_slider) {
         report_.fingerprint = sample.frames.fingerprint;
         report_.bone_sha256 = sample.frames.bone_sha256;
         report_.vertex_sha256 = sample.frames.vertex_sha256;
-        report_.edit_sha256 = sample.edit_identity;
+        report_.edit_identity = sample.edit_identity;
         report_.error = session_->last_error();
     }
     refresh();
@@ -219,7 +219,7 @@ void TimelinePanel::tick() {
     report_.fingerprint = sample.frames.fingerprint;
     report_.bone_sha256 = sample.frames.bone_sha256;
     report_.vertex_sha256 = sample.frames.vertex_sha256;
-    report_.edit_sha256 = sample.edit_identity;
+    report_.edit_identity = sample.edit_identity;
     report_.error = session_->last_error();
     if (slider_ != nullptr && slider_->value() != frame_) {
         const QSignalBlocker blocker(*slider_);

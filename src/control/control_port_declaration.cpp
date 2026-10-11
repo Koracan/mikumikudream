@@ -170,17 +170,23 @@ const std::vector<ControlPortField>& control_port_widget_fields()
 const std::vector<ControlPortField>& control_port_phase_fields()
 {
     static const std::vector<ControlPortField> kFields = {
+        //   这两格里都是**点名才算**的内容摘要：没点名时它们一次都不增长，不是顺手付的尾巴。
         {"edit_digest", true, "every edit-data digest of the whole scene (the source bytes, the vertices "
-                              "and the motion keys it walks are all inside it)"},
+                              "and the motion keys it walks are all inside it), computed only when a "
+                              "request names the digest"},
         {"motion_encode", true, "the write-back seam's whole-motion encode into VMD bytes together with "
-                                "the sha256 of those bytes"},
+                                "the sha256 of those bytes (both halves are one charge, computed only "
+                                "when a request names the product)"},
         //   这一格里**没有内容摘要**：装配只拼身份（几格数），一个字节都不喂给 sha256。
         {"viewport_assembly", true, "the full-vertex assembly and the IDENTITY of the batch it produces, "
                                     "including the replay it triggers when the session is not standing on "
                                     "that frame yet (no content digest is computed here)"},
+        //   重放那一格：指纹只属于**真的重放了**的那一条请求 —— 世界本来就站在那一帧上时那几格是
+        //   缺席（不是上一帧的旧值）。
         {"evaluation_replay", true, "the evaluator replay that runs continuously to a frame, together "
-                                    "with the frame fingerprint that replay implies (that digest is "
-                                    "computed when the replay really ran)"},
+                                    "with the digest of the frame that replay lands on. That digest "
+                                    "exists only when this request really replays: a request that finds "
+                                    "the world already standing on the frame computes no digest at all"},
         {"state_and_log", true, "the session state snapshot and the log line a command composes"},
         {"outline_and_live_range", true, "the outliner tree rebuild and the live-range recompute"},
         {"real_time_world_advance", true, "one beat of the resident advancement of the real-time preview: "
