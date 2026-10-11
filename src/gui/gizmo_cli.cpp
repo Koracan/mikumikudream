@@ -426,8 +426,9 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
     std::printf("[INFO] gizmo window: preview=%s world_start=%s (this run's own cell: what was asked for and"
                 " what the seam answered - read from the session's own readings, not worked out here)\n",
                 session.meta().preview.c_str(), session.meta().world_start.c_str());
-    std::printf("[INFO] gizmo window: upload #%zu fingerprint=%s frame=%d instances=%zu vertices %zu bytes + indices %zu bytes"
-    " (the sha256 computed over that same batch of bytes AT THE MOMENT OF UPLOAD)\n",
+    std::printf("[INFO] gizmo window: upload #%zu identity=%s frame=%d instances=%zu vertices %zu bytes + indices %zu bytes"
+    " (the IDENTITY of that batch - frame / start frame / preview / session sequence / edit version / counts; NOT a content"
+    " digest: the assembly feeds nothing to sha256)\n",
                 viewport->uploads().size(), viewport->uploads().back().fingerprint.c_str(),
                 viewport->uploads().back().frame, viewport->uploads().back().instances,
                 viewport->uploads().back().vertex_bytes, viewport->uploads().back().index_bytes);
@@ -483,10 +484,6 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
                         : "false");
     }
 
-    if (!viewport->report().violation.empty()) {
-        std::fprintf(stderr, "%s\n", viewport->report().violation.c_str());
-        failed = true;
-    }
     if (viewport->gizmo_events().delivery_failures != 0) {
         std::fprintf(stderr, "%s\n", viewport->delivery_failure().c_str());
         failed = true;

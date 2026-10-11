@@ -21,6 +21,8 @@
   tools/hashing.py 算一遍、自己读 IHDR）；响应的 state 说这是**真窗口**、窗口那一对几何不是 0。
 * **反证能红**：同一条判据函数喂给"第一次照的是没被交过的窗口 / 交了两遍 / 两帧同一张图"的读数必须红，
   并点名它比的是哪两串字节；控制臂先自证真实读数本来是绿的。
+* **常驻那一拍不是冻的**：切到实时预览、接着一个命令都不发，窗口手上那一批的**内容摘要**
+  必须在十几拍里变过（两步：交接次数在动 + 交过去的字节在变）—— 身份是常量时它红。
 
 harness 与别处共用：起窗口、发请求、收答案都是 tests/test_92_control_port.py 那个 Port（同一形状，
 一台窗口跑完整串请求）；真显示那一档与 tests/test_98 里 shot 那条判据同一个写法。夹具是仓库里那对
@@ -32,6 +34,7 @@ import platform
 import re
 import struct
 import sys
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -58,6 +61,11 @@ HANDOVERS_CELL = "handovers"
 #: 会话交给窗口，而实时预览下世界每按一次节拍就交给窗口一次，那条前提就没了。所以在装载的**同一条请求**
 #: 里把这一格声明成导出预览（ADR-0035：真窗口上读那几格的办法就是先切到导出预览再读）。缺省值不参与。
 EXPORT = "export"
+#: 常驻那一拍的前提那一格：它与上面那一格是两件事（实时预览下世界每一拍都往前走）。
+REAL_TIME = "real-time"
+#: 常驻那一拍节拍的读数：5 次读、每次间隔 0.25 s（一拍 = 1000/30 ms ⇒ 这一段里走十几拍）。
+BEAT_SAMPLES = 5
+BEAT_GAP_S = 0.25
 
 #: 会话命令（这一票唯一那条会写文件的命令）与它印答案那一行的标记。
 SCREENSHOT_COMMAND = "screenshot"
@@ -75,6 +83,10 @@ STAND_FRAME = 40
 OTHER_FRAME = 0
 #: 视口那份场景的指纹（一个 sha256 的十六进制形态）。
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
+#: 那一批要上传的字节的**身份**（它不是内容摘要）。
+BATCH_IDENTITY = re.compile(
+    r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/sequence:\d+/edit:\d+/instances:\d+"
+    r"/vertices:\d+/indices:\d+$")
 PNG_MAGIC = bytes([137, 80, 78, 71, 13, 10, 26, 10])
 
 
@@ -169,9 +181,14 @@ def window_standing_problems(label, widgets, state):
         return ["%s: the on-demand reading carries no viewport at all: %s"
                 % (label, json.dumps(widgets, sort_keys=True))]
     fingerprint = str(viewport.get("fingerprint") or "")
-    if not HEX64.match(fingerprint):
+    #   两格分开看：身份那一格判形状，内容摘要那一格判 64 位（它是这一条按需读数
+    #   自己点名要的）。
+    if not BATCH_IDENTITY.match(fingerprint):
         problems.append("%s: the viewport holds no scene of its own (fingerprint=%r)"
                         % (label, viewport.get("fingerprint")))
+    elif not HEX64.match(str(viewport.get("batch_sha256") or "")):
+        problems.append("%s: the viewport reading carries no content digest for the batch it holds (%r)"
+                        % (label, viewport.get("batch_sha256")))
     else:
         if int(viewport.get("instances") or 0) < 1:
             problems.append("%s: the scene the viewport holds has no instance in it: %s"
@@ -278,6 +295,54 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
         return record
 
     # ---- 判据 ----
+
+    def test_the_resident_beat_keeps_handing_over_new_bytes(self):
+        """常驻那一拍真的把**新一批字节**交给了窗口（画面不是冻着的）。
+
+        前提：这一条自己把这一格切成实时预览，并让世界站到游标那一帧上（同一条请求里那条点名取外观的命令
+        会顺手把世界带到那里）；接下来**没有人发命令**，只让节拍器跑。
+
+        为什么这一条存在：窗口那一处收尾比的是**身份**（“手上那份就是这一份”）。身份若是常量，
+        去重就一直以为“同一批”、再也不把新场景交上去 —— 画面冻在第一批字节上，而它每一格的形状
+        仍然全部合规。这一条判的就是那个坏法的读数：窗口手上那一批的**内容摘要**必须动。
+        """
+        switched = self.run_script("mmdm.session.set_preview(%r)" % REAL_TIME)
+        self.assertTrue(switched.get("ok"), "switching this window to the real-time preview did not"
+                                            " run: %s" % fold(json.dumps(switched)))
+        #   那条点名取外观的命令会顺手把世界带到游标那一帧上 —— 常驻那一拍的前提就是世界站在游标上。
+        handover = self.run_script("mmdm.session.appearance()")
+        self.assertTrue(handover.get("ok"), "naming the appearance did not run: %s"
+                                            % fold(json.dumps(handover)))
+        state = handover.get("state") or {}
+        state = switched.get("state") or {}
+        self.assertEqual(state.get("preview"), REAL_TIME,
+                         "this window did not end up in the real-time preview, so the resident beat is"
+                         " not the thing being read here: %s" % fold(json.dumps(state, sort_keys=True)))
+        readings = []
+        for index in range(BEAT_SAMPLES):
+            block = self.widgets()
+            viewport = block.get(VIEWPORT_CELL) or {}
+            problems = window_standing_problems("the resident beat, reading %d" % index, block, state)
+            self.assertEqual(problems, [], "\n".join(problems))
+            readings.append({"handovers": block.get(HANDOVERS_CELL),
+                             "frame": viewport.get("frame"),
+                             "identity": viewport.get("fingerprint"),
+                             "batch_sha256": viewport.get("batch_sha256")})
+            if index + 1 < BEAT_SAMPLES:
+                time.sleep(BEAT_GAP_S)
+        for reading in readings:
+            print("[T110] resident beat: handovers=%s frame=%s batch_sha256=%s"
+                  % (reading["handovers"], reading["frame"], reading["batch_sha256"]))
+        digests = [str(reading["batch_sha256"]) for reading in readings]
+        #   两步：先判“拍真的在跑”（交接次数在动），再判“交过去的东西在变”。
+        handed = int(readings[-1]["handovers"] or 0) - int(readings[0]["handovers"] or 0)
+        self.assertGreater(handed, 0, "the resident beat did not hand the session over once while this"
+                                      " window sat in the real-time preview: %s" % json.dumps(readings))
+        self.assertGreater(len(set(digests)), 1,
+                           "the window held one and the same batch of bytes through %d resident beats"
+                           " (%s): the picture is frozen, so the hand-over compared something that never"
+                           " moves (a constant identity would read exactly like this)"
+                           % (handed, json.dumps(readings)))
 
     def test_the_window_holds_nothing_until_a_request_names_the_appearance(self):
         """前提：任何快门之前窗口一次都没被交过 —— 所以"第一次按"是**真的**第一次。"""

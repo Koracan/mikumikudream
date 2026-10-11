@@ -60,7 +60,8 @@ struct GizmoUploadEvidence {
     std::string error;
     int frame = 0;                       // 这一批字节属于哪一帧
     std::size_t instances = 0;           // 实例数（时间轴会话是 1；--viewport-dump 是 2 ⇒ 只比实例 0）
-    std::string fingerprint;             // viewport_scene_fingerprint（**上传的那批字节**的 sha256）
+    //   **点名才算**：上传的那批字节的内容摘要（上一行那三格现算）。装配自己不喂哈希。
+    std::string fingerprint;
     std::size_t vertex_bytes = 0, index_bytes = 0;
     std::string camera_matrix_sha256;    // 相机矩阵指纹（与 --viewport-dump / --gizmo-dump 对账）
     std::string instance0_vertex_sha256, instance0_index_sha256;

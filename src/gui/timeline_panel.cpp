@@ -140,6 +140,7 @@ void TimelinePanel::apply_frame(int frame, bool sync_slider) {
     if (session_ != nullptr) {
         const TimelineFrameSample &sample = session_->go_to(static_cast<FrameIndex>(frame_));
         report_.cache = sample.cache;
+        report_.identity = sample.identity.text();
         report_.fingerprint = sample.frames.fingerprint;
         report_.bone_sha256 = sample.frames.bone_sha256;
         report_.vertex_sha256 = sample.frames.vertex_sha256;
@@ -214,6 +215,7 @@ void TimelinePanel::tick() {
     }
     frame_ = session_->display_frame();
     report_.cache = sample.cache;
+    report_.identity = sample.identity.text();
     report_.fingerprint = sample.frames.fingerprint;
     report_.bone_sha256 = sample.frames.bone_sha256;
     report_.vertex_sha256 = sample.frames.vertex_sha256;
@@ -269,12 +271,12 @@ void TimelinePanel::refresh() {
     }
     if (data_label_ != nullptr) {
         if (session_ != nullptr) {
+            //   这一行显示的是**身份**（这一帧是哪一帧），不是内容摘要：
+            //   它与"..算没算过那几个哈希"无关，于是常驻那一拍上面板重画不再催着谁去算一份摘要。
             data_label_->setText(i18n::tr("timeline.data")
                                      .arg(frame_)
                                      .arg(report_.cache.c_str())
-                                     .arg(QString::fromStdString(report_.bone_sha256.substr(0, 16)))
-                                     .arg(QString::fromStdString(report_.vertex_sha256.substr(0, 16)))
-                                     .arg(QString::fromStdString(report_.fingerprint.substr(0, 16))));
+                                     .arg(QString::fromStdString(report_.identity)));
         } else {
             data_label_->setText(i18n::tr("timeline.data_no_model")
                                      .arg(frame_));
@@ -286,7 +288,7 @@ QString TimelinePanel::report_line() const {
     return QString::fromUtf8(
                "[OK] gui timeline panel: slider=%1 value=%2 frame=%3 start=%4 end=%5 playing=%6 "
                "interval_ms=%7 time=%8 seconds=%9 cache=%10 has_session=%11 edit_records=%12 "
-               "bone=%13 vertex=%14 fingerprint=%15 error=%16 load_end=%17 "
+               "bone=%13 vertex=%14 fingerprint=%15 error=%16 load_end=%17 identity=%18 "
                )
         .arg(slider_ == nullptr ? 0 : 1)
         .arg(report_.slider_value)
@@ -304,7 +306,8 @@ QString TimelinePanel::report_line() const {
         .arg(QString::fromStdString(report_.vertex_sha256))
         .arg(QString::fromStdString(report_.fingerprint))
         .arg(QString::fromStdString(report_.error))
-        .arg(report_.load_end_frame);
+        .arg(report_.load_end_frame)
+        .arg(QString::fromStdString(report_.identity));
 }
 
 }  // namespace gui

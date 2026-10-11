@@ -39,18 +39,6 @@ std::string jmatrix(const Mat4 &matrix) {
     return out;
 }
 
-std::string sha256_floats(const std::vector<float> &values) {
-    Sha256 hash;
-    if (!values.empty()) hash.update(values.data(), values.size() * sizeof(float));
-    return hash.hex_digest();
-}
-
-std::string sha256_u32(const std::vector<std::uint32_t> &values) {
-    Sha256 hash;
-    if (!values.empty()) hash.update(values.data(), values.size() * sizeof(std::uint32_t));
-    return hash.hex_digest();
-}
-
 Mat4 instance_matrix(const InstanceTransform &transform) {
     const InstanceTransformBasis basis = instance_transform_basis(transform);
     Mat4 matrix;   // 默认单位阵
@@ -190,8 +178,8 @@ bool fill_instance_data(std::size_t index, const ModelInstance &instance,
     data->indices = instance.indices;
     data->vertex_count = positions.size();
     data->triangle_count = instance.indices.size() / 3;
-    data->vertex_bytes_sha256 = sha256_floats(data->vertices);
-    data->index_bytes_sha256 = sha256_u32(data->indices);
+    //   这两份内容摘要**不在这里算**：这是每一拍都要走的装配，而它们的读者只有"点名要这两枚值"
+    //   的那两条路（--viewport-dump 与 gizmo 的证据）—— 谁要谁现算，值与这里那批字节逐位对应。
     return true;
 }
 
@@ -200,10 +188,48 @@ void fill_camera(ViewportScene *scene, const SessionCamera &session_camera, floa
     scene->camera_source = session_camera.source;
     scene->camera_from_track = session_camera.from_track;
     scene->matrices = camera_view_projection(scene->camera, aspect);
-    scene->camera_matrix_sha256 = session_camera_matrix_sha256(scene->camera, aspect);
+}
+
+//   这一批的**身份**：几格数出来的东西，一个字节都不喂给 sha256（"字节一模一样"是另一件事，
+//   由点名的那条入口现算）。
+ViewportBatchIdentity identity_of(const ViewportScene &scene, const std::string &preview,
+                                  long long sequence, long long edit_version) {
+    ViewportBatchIdentity identity;
+    identity.frame = scene.frame;
+    identity.start_frame = scene.start_frame;
+    identity.preview = preview;
+    identity.sequence = sequence;
+    identity.edit_version = edit_version;
+    for (const ViewportInstanceData &data : scene.instances) {
+        identity.instances++;
+        identity.vertices += data.vertex_count;
+        identity.indices += data.indices.size();
+    }
+    return identity;
 }
 
 }  // namespace
+
+std::string ViewportBatchIdentity::text() const {
+    return "frame:" + std::to_string(frame) + "/start:" + std::to_string(start_frame) + "/preview:" +
+           preview + "/sequence:" + std::to_string(sequence) + "/edit:" + std::to_string(edit_version) +
+           "/instances:" + std::to_string(instances) + "/vertices:" + std::to_string(vertices) +
+           "/indices:" + std::to_string(indices);
+}
+
+std::string viewport_instance_vertex_sha256(const ViewportInstanceData &data) {
+    Sha256 hash;
+    if (!data.vertices.empty()) hash.update(data.vertices.data(), data.vertices.size() * sizeof(float));
+    return hash.hex_digest();
+}
+
+std::string viewport_instance_index_sha256(const ViewportInstanceData &data) {
+    Sha256 hash;
+    if (!data.indices.empty()) {
+        hash.update(data.indices.data(), data.indices.size() * sizeof(std::uint32_t));
+    }
+    return hash.hex_digest();
+}
 
 std::string viewport_scene_fingerprint(const ViewportScene &scene) {
     Sha256 hash;
@@ -373,8 +399,11 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
                             " the camera_source field and this line both say so.");
     }
     fill_camera(&scene, session_camera, scene.aspect);
+    scene.camera_matrix_sha256 = session_camera_matrix_sha256(scene.camera, scene.aspect);
 
-    scene.fingerprint = viewport_scene_fingerprint(scene);
+    //   这条路没有会话（"预览态"与"编辑版本号"对它不是一回事）⇒ 身份里那两格
+    //   写它自己的名字，其余几格照数（帧 / 起始帧 / 条数）。
+    scene.fingerprint = identity_of(scene, "data-path", 0, 0).text();
 
     scene.log.push_back("[INFO] viewport: model '" + model.name + "' (" +
                         std::to_string(model.vertices.size()) + " vertices, " +
@@ -446,8 +475,10 @@ std::string viewport_scene_json(const ViewportScene &scene, const ViewportSceneR
         out += ", \"vertex_count\": " + json::integer(static_cast<long long>(data.vertex_count));
         out += ", \"triangle_count\": " + json::integer(static_cast<long long>(data.triangle_count));
         out += ", \"index_count\": " + json::integer(static_cast<long long>(data.indices.size()));
-        out += ", \"vertex_bytes_sha256\": " + json::quote(data.vertex_bytes_sha256);
-        out += ", \"index_bytes_sha256\": " + json::quote(data.index_bytes_sha256);
+        //   这两枚是**点名才算**的：这一条 dump 就是点名要它们的那条路，值现算（与下面打出来的
+        //   顶点文本逐位对应）。
+        out += ", \"vertex_bytes_sha256\": " + json::quote(viewport_instance_vertex_sha256(data));
+        out += ", \"index_bytes_sha256\": " + json::quote(viewport_instance_index_sha256(data));
         const std::size_t limit = request.print_vertices > 0
                                       ? static_cast<std::size_t>(request.print_vertices)
                                       : data.vertex_count;
@@ -471,6 +502,9 @@ std::string viewport_scene_json(const ViewportScene &scene, const ViewportSceneR
     out += "  \"index_bytes\": " + json::integer(static_cast<long long>(scene.index_bytes)) + ",\n";
     out += "  \"vertex_bytes_sha256\": " + json::quote(sha256_of_instance_vertices(scene)) + ",\n";
     out += "  \"index_bytes_sha256\": " + json::quote(sha256_of_instance_indices(scene)) + ",\n";
+    //   fingerprint = 这一批的**身份**；batch_sha256 = 它的**内容摘要**（这一条 dump 点名要的那一份，
+    //   值就是喂进去的顶点流 + 索引流）。两者刻意分开：身份回答"是不是同一批"，摘要回答"是哪几个字节"。
+    out += "  \"batch_sha256\": " + json::quote(viewport_scene_fingerprint(scene)) + ",\n";
     out += "  \"fingerprint\": " + json::quote(scene.fingerprint) + "\n";
     out += "}\n";
     return out;
@@ -530,12 +564,17 @@ ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &reque
 
     const SessionCamera camera = session.camera_at(static_cast<FrameIndex>(request.frame));
     fill_camera(&scene, camera, scene.aspect);
+    scene.camera_matrix_sha256 = session.camera_matrix_sha256(static_cast<FrameIndex>(request.frame), scene.aspect);
     if (!camera.from_track) {
         scene.log.push_back("[WARN] viewport: this motion has NOT ONE camera key, so the viewport uses the VMD camera KEY DEFAULTS"
                             " (viewport_default_camera). This is not a default camera that was read, it is no camera that was read"
                             "- the camera_source field and this line both say so.");
     }
-    scene.fingerprint = viewport_scene_fingerprint(scene);
+    //   装配到这里就完了：这一批字节的**身份**是几格数（帧号 + 起始帧 + 预览态 + 会话侧序号 +
+    //   编辑版本号 + 条数）。装配**不算**任何内容摘要 —— 谁要那 64 位谁点名（摘要算子的 viewport_batch
+    //   作用域、appearance 那条命令里的 batch_sha256、gizmo 的证据、--viewport-dump 的 batch_sha256）。
+    scene.fingerprint =
+        identity_of(scene, session.preview_text(), session.content_sequence(), session.edit_version()).text();
     scene.log.push_back("[INFO] viewport(session): the CURRENT evaluation of session frame " + std::to_string(request.frame) + " of the session"
                         " (model '" + world.models[0].name + "', instances " +
                         std::to_string(instance_count) + "); the strips and the fingerprint come from the same assembly implementation"

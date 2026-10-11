@@ -296,10 +296,11 @@ std::string session_state_json(const AppSession& session, bool has_window, const
         num("product_bytes", static_cast<long long>(evidence->product_bytes));
         field("product_sha256", evidence->product_sha256);
     }
-    // 点名要外观的那条答案多出来的四格（装配的指纹与形状）：别的答案里它们**缺席**，不是空串，
-    // 也不是上一次装配出来的那几格。
+    // 点名要外观的那条答案多出来的五格：**身份**（那四格）与**内容摘要**（upload_batch_sha256）。
+    // 别的答案里它们**缺席**，不是空串，也不是上一次装配出来的那几格。
     if (appearance != nullptr) {
         field("upload_fingerprint", appearance->fingerprint);
+        field("upload_batch_sha256", appearance->batch_sha256);
         num("upload_frame", appearance->frame);
         num("upload_vertices", static_cast<long long>(appearance->vertices));
         num("upload_indices", static_cast<long long>(appearance->indices));

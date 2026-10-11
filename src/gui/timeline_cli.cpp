@@ -653,6 +653,9 @@ int run_timeline_mode(const TimelineArgs &args, int argc, char **argv) {
         std::printf("[INFO] gui timeline dump: frame number -> time = frame number/%d (an exact rational, never a floating point accumulation);"
                     " out of range and bad parameters are always named, never silently clamped.\n",
                     run.fps);
+        //   这一行也是一个点名要它的读者 ⇒ 现算（常驻那一拍不算它）。
+        const std::string last_camera_digest =
+            mmdm::gui::session_camera_matrix_sha256(last.camera.camera, run.camera_aspect);
         std::printf("[INFO] gui timeline dump: session camera: camera_track_source=%s camera_keyframes=%zu "
                     "camera_aspect=%s; the last request frame=%d source=%s from_track=%s eye=(%s, %s, %s) "
                     "camera_matrix_sha256=%s\n",
@@ -661,7 +664,7 @@ int run_timeline_mode(const TimelineArgs &args, int argc, char **argv) {
                     static_cast<int>(last.camera.camera.frame), last.camera.source.c_str(),
                     last.camera.from_track ? "true" : "false", json::number(last.camera.camera.eye.x).c_str(),
                     json::number(last.camera.camera.eye.y).c_str(),
-                    json::number(last.camera.camera.eye.z).c_str(), last.camera_matrix_sha256.c_str());
+                    json::number(last.camera.camera.eye.z).c_str(), last_camera_digest.c_str());
         std::fflush(stdout);
         return 0;
     }

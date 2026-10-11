@@ -308,8 +308,16 @@ class ViewportInjectionTest(unittest.TestCase):
         self.assertEqual(proc_b.returncode, 0, text_of(proc_b))
         self.assertIn("MMDM_VIEWPORT_CORRUPT_VERTEX", proc_b.stdout,
                       "the injection is a **test-only deviation** and has to be said out loud in the log:\n%s" % proc_b.stdout)
-        self.assertNotEqual(clean["fingerprint"], dirty["fingerprint"],
-                            "after one skinned vertex is changed the fingerprint (= the sha256 of the uploaded bytes) must change too")
+        #   从前这里比的是 JSON 里的 fingerprint；那一格现在是这一批的**身份**（一个字节都不喂给 sha256），
+        #   而一个顶点动了——身份不该跟着动。"这几个字节是什么"要**点名**问：这一条 dump
+        #   就是点名的人，它多答一格 batch_sha256（喂进去的就是下面那些顶点字节）。
+        self.assertRegex(clean["batch_sha256"], "^[0-9a-f]{64}$", "the named digest is not a sha256: %r" % clean["batch_sha256"])
+        self.assertRegex(dirty["batch_sha256"], "^[0-9a-f]{64}$", "the named digest is not a sha256: %r" % dirty["batch_sha256"])
+        self.assertNotEqual(clean["batch_sha256"], dirty["batch_sha256"],
+                            "after one skinned vertex is changed the named content digest of the whole batch (= the sha256 of the uploaded bytes) must change too")
+        self.assertEqual(clean["fingerprint"], dirty["fingerprint"],
+                         "the identity of the batch moved after one vertex was perturbed: the identity is not the content\n%s\n%s"
+                         % (clean["fingerprint"], dirty["fingerprint"]))
         self.assertEqual(clean["instances"][0]["vertex_count"], dirty["instances"][0]["vertex_count"])
         self.assertEqual(clean["instances"][1], dirty["instances"][1],
                          "the injection must move only the one instance that was named")

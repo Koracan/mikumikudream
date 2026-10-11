@@ -460,9 +460,10 @@ int run_viewport_mode(const ViewportArgs &args, int argc, char **argv) {
                 std::to_string(static_cast<double>(viewport->width()) /
                                std::max(1, viewport->height()))
                     .c_str());
-    std::printf("[INFO] gui viewport render: the upload fingerprint comes from the ViewportScene::instances[i].vertices/indices"
-    " vectors themselves (recomputed over the same batch of bytes after the upload) => being byte-for-byte identical to the"
-    " fingerprint of viewport_dump is what means one and the same data.\n");
+    std::printf("[INFO] gui viewport render: the upload fingerprint is the IDENTITY of that batch (frame / start frame /"
+    " preview / session sequence / edit version / counts) - it answers 'is this the batch that was just handed over', and"
+    " computing it feeds NOT ONE byte to sha256. 'Are these bytes byte-for-byte the same' is another question: it has to be"
+    " NAMED (the probe's per-op reading, the appearance command's batch sha256, --viewport-dump's batch_sha256).\n");
     std::fflush(stdout);
     return 0;
 }

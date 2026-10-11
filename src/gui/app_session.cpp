@@ -913,6 +913,7 @@ void AppSession::fill_appearance_from(AppOutcome *outcome, const AppViewport &as
         return;
     }
     outcome->upload_ok = true;
+    //   身份：这一批是哪一批。它与内容摘要是两件事 —— 后者只在有人点名时算（见 appearance()）。
     outcome->upload_fingerprint = assembly.scene.fingerprint;
     outcome->upload_frame = assembly.scene.frame;
     if (!assembly.scene.instances.empty()) {
@@ -944,6 +945,8 @@ AppAppearance AppSession::appearance() {
     reading.problem = assembly.problem;
     if (!assembly.ok) return reading;
     reading.fingerprint = assembly.scene.fingerprint;
+    //   这一条命令就是点名要它的人 ⇒ 那 64 位在这里现算：喂进去的就是装配出来的那几个 vector。
+    reading.batch_sha256 = viewport_scene_fingerprint(assembly.scene);
     if (!assembly.scene.instances.empty()) {
         reading.vertices = assembly.scene.instances[0].vertex_count;
         reading.indices = assembly.scene.instances[0].indices.size();
@@ -982,9 +985,10 @@ AppOutcome AppSession::appearance_command(AppAppearance *reading, const std::str
     outcome.status = "ok";
     outcome.message = "appearance: frame " + std::to_string(found.frame) + ", " +
                       std::to_string(found.vertices) + " vertices + " + std::to_string(found.indices) +
-                      " indices, fingerprint " + found.fingerprint +
-                      " (it was assembled because this request named it: the full-vertex skinning and"
-                      " the two hashes of the vertex and of the index bytes are the price)";
+                      " indices, identity " + found.fingerprint + ", batch_sha256 " + found.batch_sha256 +
+                      " (it was assembled and its content digest was computed because this request named it:"
+                      " the full-vertex skinning is the price of the assembly, and one more pass over those"
+                      " bytes is the price of the digest)";
     return finish(std::move(outcome));
 }
 
@@ -1009,7 +1013,7 @@ AppOutcome AppSession::assemble_viewport_command(const std::string &action) {
                       " vertices + " +
                       std::to_string(assembly.scene.index_bytes / sizeof(std::uint32_t)) + " indices (" +
                       std::to_string(assembly.scene.vertex_bytes) + " + " +
-                      std::to_string(assembly.scene.index_bytes) + " bytes), fingerprint " +
+                      std::to_string(assembly.scene.index_bytes) + " bytes), identity " +
                       assembly.scene.fingerprint + "; camera " + assembly.scene.camera_source +
                       " (from_track=" + (assembly.scene.camera_from_track ? "true" : "false") +
                       ", camera_matrix_sha256=" + assembly.scene.camera_matrix_sha256 + ")";
@@ -1068,7 +1072,7 @@ AppOutcome AppSession::viewport_ledger(std::size_t uploads, const std::string &f
         outcome.message =
             "the upload ledger (Viewport::uploads()) needs a REAL WINDOW: this is HEADLESS (platform=offscreen) - "
             "the offscreen platform plugin has no RhiBasedRendering capability => the viewport gets no RHI => NOT ONE upload happens,"
-            " so the ledger is necessarily empty. An empty ledger is NOT green (headless, that-the-picture-follows can only be judged by the sha256 of the bytes about to be uploaded)."
+            " so the ledger is necessarily empty. An empty ledger is NOT green (headless, that-the-picture-follows cannot be judged at all: the ledger is written when the GPU really receives a batch)."
             " To read the real ledger: set QT_QPA_PLATFORM=windows and run the same window_probe entry again"
             " (src/gui/main.cpp waits for a REAL upload after every op, then hands the uploads() ledger over here).";
         last_error_ = outcome.message;

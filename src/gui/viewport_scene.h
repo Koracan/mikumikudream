@@ -32,8 +32,28 @@ struct ViewportInstanceData {
     std::vector<std::uint32_t> indices;     // 三角面索引（PMX 原样）
     std::size_t vertex_count = 0;
     std::size_t triangle_count = 0;
+    //   **点名才算**的那两份内容摘要（这一个实例的顶点流 / 索引流）。装配一个字节都不喂给哈希：
+    //   它们由要求这两枚值的那两条路自己现算（--viewport-dump 的数据路径、gizmo 的证据）。
+    //   空 = 这一份没有人点名要（不是"算过、值为空"）。
     std::string vertex_bytes_sha256;
     std::string index_bytes_sha256;
+};
+
+//   这一批要上传的字节的**身份**：回答"这一批是不是刚装配交过来的那一批"。
+//   它**不是内容摘要** —— 不同的字节可以给出同一个身份。想确认"字节一模一样"的地方必须**点名**
+//   （点名的那几条入口自己现算一份内容摘要，见 viewport_scene_fingerprint）。
+//   装配时它只是把几个数拼成一行：**一个字节都不喂给 sha256**。
+struct ViewportBatchIdentity {
+    int frame = 0;                 // 这一批是哪一帧装配出来的
+    int start_frame = 0;           // 起始帧（同一个帧号在别的起点上是另一批）
+    std::string preview;           // 预览态："start-frame" / "current-state" / "data-path"
+    long long sequence = 0;        // 会话侧序号：求值器手里那份结果变过几次（只增不减）
+    long long edit_version = 0;    // 编辑版本号
+    std::size_t instances = 0;     // 实例条数
+    std::size_t vertices = 0;      // 顶点条数
+    std::size_t indices = 0;       // 索引条数
+    //   一行，**没有空白字符**（读数行按空白分列，它要能原样落进一格）。
+    std::string text() const;
 };
 
 struct ViewportScene {
@@ -48,6 +68,8 @@ struct ViewportScene {
     CameraViewProjection matrices;          // 语义参数 → 矩阵（aspect 取上面那个）
     std::string camera_matrix_sha256;
     std::vector<ViewportInstanceData> instances;
+    //   这一批字节的**身份**（ViewportBatchIdentity::text()）—— 不是它的内容摘要。
+    //   窗口那边"手里那份 == 刚交过来的这份"、装配那边"要不要重传"读的都是它。
     std::string fingerprint;
     std::size_t vertex_bytes = 0;
     std::size_t index_bytes = 0;
@@ -81,7 +103,13 @@ ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &reque
 
 std::string viewport_scene_json(const ViewportScene &scene, const ViewportSceneRequest &request);
 
+//   **点名才算**：这一批字节的内容摘要（每个实例的顶点流 + 索引流，按实例序喂进同一个 sha256）。
+//   装配不算它、也不记住它 —— 谁要那 64 位谁现算（值与"喂进去的那批字节"逐位对应）。
 std::string viewport_scene_fingerprint(const ViewportScene &scene);
+
+//   同一个道理的另两枚（单个实例的两条流）：dump 与 gizmo 证据自己现算。
+std::string viewport_instance_vertex_sha256(const ViewportInstanceData &data);
+std::string viewport_instance_index_sha256(const ViewportInstanceData &data);
 
 }  // namespace gui
 }  // namespace mmdm

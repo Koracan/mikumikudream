@@ -502,15 +502,22 @@ void print_viewport_evidence(mmdm::gui::MainWindow& window, std::size_t index,
     const std::string scene_upload =
         viewport != nullptr && !viewport->scene().fingerprint.empty() ? viewport->scene().fingerprint
                                                                      : std::string();
+    //   这一行在**探针**里读，而探针就是"点名要这些字节"的那一类入口：承认了要看那 64 位，
+    //   就自己付这一遍。**产品那条路不付**：常驻那一拍与普通命令都不经过这里，
+    //   装配自己一个字节都不喂给 sha256。
+    const std::string batch_sha256 = outcome.upload_scene.ok
+                                         ? viewport_scene_fingerprint(outcome.upload_scene)
+                                         : std::string();
     const std::string aspect = outcome.upload_scene.aspect > 0.0f ? number_text(outcome.upload_scene.aspect)
                                                                   : std::string();
     const std::string camera = outcome.upload_scene.camera_matrix_sha256;
     std::printf("[VIEWPORT] window op %d viewport=%dx%d session_frame=%d scene_frame=%d scene_upload=%s "
-                "conclusion_frame=%d conclusion_upload=%s aspect=%s camera=%s uploads=%zu "
+                "conclusion_frame=%d conclusion_upload=%s conclusion_batch_sha256=%s aspect=%s camera=%s uploads=%zu "
                 "upload_fingerprint=%s upload_frame=%d upload_vertex_bytes=%zu dirty=%d ledger=%s flushed=%d\n",
                 static_cast<int>(index), width, height, window.session().state().frame, scene_frame,
                 scene_upload.empty() ? "-" : scene_upload.c_str(), outcome.upload_frame,
                 outcome.upload_fingerprint.empty() ? "-" : outcome.upload_fingerprint.c_str(),
+                batch_sha256.empty() ? "-" : batch_sha256.c_str(),
                 aspect.empty() ? "-" : aspect.c_str(), camera.empty() ? "-" : camera.c_str(),
                 ledger.uploads, ledger.last_fingerprint.empty() ? "-" : ledger.last_fingerprint.c_str(),
                 ledger.last_scene_frame, ledger.last_vertex_bytes,

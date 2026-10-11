@@ -185,7 +185,7 @@ struct AppDigest {
     std::string problem;    // 非空 ⇒ 没算出来（具名）
 };
 
-// 点名要的外观：要上传的那批字节的指纹与形状（全顶点装配 + 顶点与索引各两遍哈希的产物）。
+// 点名要的外观：要上传的那批字节的**身份**与形状，以及（点名要它时）它的**内容摘要**。
 // 它是**每一帧一份**的读数，不是会话状态的一部分 —— 谁要画、谁要报，谁才付这笔钱。
 struct AppAppearance {
     bool has_session = false;
@@ -194,7 +194,12 @@ struct AppAppearance {
     int frame = 0;
     std::size_t vertices = 0;
     std::size_t indices = 0;
-    std::string fingerprint;         // 装配出来的那批字节的 sha256（"" = 这一份没装配出来）
+    //   这一批的**身份**（帧号 + 起始帧 + 预览态 + 会话侧序号 + 编辑版本号 + 条数）。
+    //   "" = 这一份没装配出来。它不是内容摘要：不同的字节可以给出同一个身份。
+    std::string fingerprint;
+    //   **点名才算**的内容摘要：那批要上传的字节的 sha256。装配自己不算它，
+    //   这一份被点名要了才现算（同一份喂法，与摘要算子的 viewport_batch 逐位相同）。
+    std::string batch_sha256;
     std::string problem;             // 非空 ⇒ ok=false（点名）
 };
 
@@ -215,7 +220,9 @@ struct AppOutcome {
     bool upload_attempted = false;
     bool upload_ok = false;
     std::string upload_error;          // 装配不出来的点名（非空 ⇒ upload_ok=false）
-    std::string upload_fingerprint;    // = viewport_scene_fingerprint（实例顶点字节 + 索引字节的 sha256）
+    //   要上传的那一批的**身份**（不是内容摘要）：读它的人问的是"窗口手里那份
+    //   是不是刚交过去的那一批"。想确认"字节一模一样"的地方必须点名（per-buffer 那几枚）。
+    std::string upload_fingerprint;
     int upload_frame = 0;
     std::size_t upload_vertices = 0;   // 实例 0 的顶点数
     std::size_t upload_indices = 0;    // 实例 0 的索引数

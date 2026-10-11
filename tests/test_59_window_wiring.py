@@ -53,6 +53,9 @@ INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_TIMELINE_SHRINK_LAST_FRAME",
 TMP = tmp_root.tmp_dir("t59-window-wiring")
 
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
+#: 要上传的那一批的**身份**（几格数出来的东西，一个字节都不喂给 sha256）。
+BATCH_IDENTITY = re.compile(
+    r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/sequence:\d+/edit:\d+/instances:\d+/vertices:\d+/indices:\d+$")
 HEX64 = r"[0-9a-f]{64}"
 
 STEP = re.compile(
@@ -327,7 +330,9 @@ class SessionStateAndUploadBytesTest(unittest.TestCase):
         self.assertEqual(first["state_fields"]["frame"], "0", first["raw"])
         self.assertEqual(second["state_fields"]["frame"], "5", second["raw"])
         for step in (first, second):
-            self.assertRegex(step["upload"], SHA256, "the fingerprint must be a sha256: %s" % step["raw"])
+            #   这一格从前是"那一批字节的 sha256"；现在它是那一批的**身份**（装配不再哈希）
+            #   —— 判据改判它的形状：帧 / 起始帧 / 预览态 / 序号 / 编辑版本号 / 条数 一格不能少。
+            self.assertRegex(step["upload"], BATCH_IDENTITY, "the identity of the batch to upload is malformed: %s" % step["raw"])
             self.assertEqual(int(step["upload_frame"]), int(step["state_fields"]["frame"]),
                              "the bytes to upload must belong to the frame the session is currently on: %s" % step["raw"])
         self.assertNotEqual(first["upload"], second["upload"],

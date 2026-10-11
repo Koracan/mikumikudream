@@ -149,8 +149,9 @@ const std::vector<ControlPortField>& control_port_widget_fields()
 {
     static const std::vector<ControlPortField> kFields = {
         {"handovers", true, "how many times these widgets were handed the session's current appearance"},
-        {"viewport", true, "the scene the viewport widget itself holds right now: frame / fingerprint / "
-                           "instances / camera_matrix_sha256"},
+        {"viewport", true, "the scene the viewport widget itself holds right now: frame / fingerprint "
+                           "(the batch's IDENTITY) / batch_sha256 (that batch's content digest, computed "
+                           "here because this request named it) / instances / camera_matrix_sha256"},
         {"timeline", true, "the timeline panel's own readings: has_session / frame / start_frame / "
                            "end_frame / slider_value"},
     };
@@ -173,17 +174,21 @@ const std::vector<ControlPortField>& control_port_phase_fields()
                               "and the motion keys it walks are all inside it)"},
         {"motion_encode", true, "the write-back seam's whole-motion encode into VMD bytes together with "
                                 "the sha256 of those bytes"},
-        {"viewport_assembly", true, "the full-vertex assembly and its fingerprint, including the replay "
-                                    "it triggers when the session is not standing on that frame yet"},
+        //   这一格里**没有内容摘要**：装配只拼身份（几格数），一个字节都不喂给 sha256。
+        {"viewport_assembly", true, "the full-vertex assembly and the IDENTITY of the batch it produces, "
+                                    "including the replay it triggers when the session is not standing on "
+                                    "that frame yet (no content digest is computed here)"},
         {"evaluation_replay", true, "the evaluator replay that runs continuously to a frame, together "
-                                    "with the frame fingerprint that replay implies"},
+                                    "with the frame fingerprint that replay implies (that digest is "
+                                    "computed when the replay really ran)"},
         {"state_and_log", true, "the session state snapshot and the log line a command composes"},
         {"outline_and_live_range", true, "the outliner tree rebuild and the live-range recompute"},
         {"real_time_world_advance", true, "one beat of the resident advancement of the real-time preview: "
                                           "the world takes one more frame's worth of physics on the frame it "
                                           "already stands on, and this frame's result is recomputed. It is "
                                           "NOT a replay (the cursor does not move and the world is not "
-                                          "rebuilt), so it has its own name"},
+                                          "rebuilt), so it has its own name. This beat computes NO content "
+                                          "digest: the identity it advances is a few numbers"},
     };
     return kFields;
 }

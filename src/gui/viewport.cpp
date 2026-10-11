@@ -218,8 +218,11 @@ bool Viewport::build_resources(QRhiCommandBuffer *cb, std::string *failure) {
     cb->resourceUpdate(batch);
     resources_ready_ = true;
 
+    //   这一批的身份**取装配交进来的那一格**：它就是刚才被交下来的那一批
+    //   （同一份数据、同一次装配）。从前这里把整份几何再哈希一遍，算出来的是同一个值
+    //   —— 那一笔与"这一批是不是刚交过来的那一批"毫无关系。
     UploadRecord record;
-    record.fingerprint = viewport_scene_fingerprint(scene_);
+    record.fingerprint = scene_.fingerprint;
     record.instances = scene_.instances.size();
     record.frame = scene_.frame;
     for (const ViewportInstanceData &data : scene_.instances) {
@@ -298,16 +301,6 @@ void Viewport::render(QRhiCommandBuffer *cb) {
             report_.ok = false;              // 重传失败 = 这一次渲染没成：调用方按已有的口径判红
             report_.failure = failure + "\n       " + rhi_environment_report();
             return;
-        }
-    }
-
-    if (!uploads_.empty()) {
-        const std::string current = viewport_scene_fingerprint(scene_);
-        if (current != uploads_.back().fingerprint) {
-            report_.violation = "[FAIL] viewport: the bytes to draw (" + current +
-                                ") are not the batch uploaded last time (" + uploads_.back().fingerprint +
-                                "): someone replaced the scene without letting the resources be re-uploaded (set_scene() is that path)."
-                                " What was drawn this time is OLD geometry.";
         }
     }
 

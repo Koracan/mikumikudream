@@ -24,7 +24,7 @@
    **可以不同**，而且如实报出（只挪游标的那条命令不碰世界 —— 这是"世界帧号那一格"在导出预览里的定义）。
 3. **产物与模式无关**：**行为**上同一份脚本跑两遍（一遍开场实时、中途切回导出；一遍全程导出），
    在导出态点名到的**证据**逐位相同 —— evidence() 的编辑数据摘要 / 产物字节 / 产物 sha256，加上
-   点名要的**外观**（appearance() 的 upload_fingerprint 与 upload_frame）；**结构**上产物那条路
+   点名要的**外观**（appearance() 的 upload_batch_sha256 与 upload_frame）；**结构**上产物那条路
    （bake / 导出 / 那一个编码器）读不到模式这一格（文本判据 + 反证，见
    TheProductPathCannotReadTheModeCellTest）。
 
@@ -129,11 +129,11 @@ ARM_SCRIPT = "\n".join([
     "digest = session.digest('edit_data', 'None', 'None', 'None')",
     "line('opened', {'preview': opened.get('preview'), 'frame': opened.get('frame'),",
     "                'world_frame': opened.get('world_frame')})",
-    "line('own-copy', {'preview': own_state.get('preview'), 'appearance': own.get('upload_fingerprint'),",
+    "line('own-copy', {'preview': own_state.get('preview'), 'appearance': own.get('upload_batch_sha256'),",
     "                  'frame': own.get('upload_frame')})",
     "line('switch', {'ok': switch.get('ok'), 'preview_before': own_state.get('preview'),",
     "                'preview_after': after.get('preview')})",
-    "line('exported', {'preview': evidence.get('preview'), 'appearance': exported.get('upload_fingerprint'),",
+    "line('exported', {'preview': evidence.get('preview'), 'appearance': exported.get('upload_batch_sha256'),"
     "                  'frame': exported.get('upload_frame'), 'edit_digest': digest.get('digest_value'),",
     "                  'product_bytes': evidence.get('product_bytes'),",
     "                  'product_sha256': evidence.get('product_sha256')})",
@@ -303,7 +303,7 @@ def reading_of(state, widgets, appearance, delta):
         "world_frame": state.get("world_frame"),
         "viewport_frame": viewport_frame_of(widgets),
         "viewport_fingerprint": fingerprint_of(widgets),
-        "appearance": str(appearance.get("upload_fingerprint") or ""),
+        "appearance": str(appearance.get("upload_batch_sha256") or ""),
         "appearance_frame": appearance.get("upload_frame"),
         "handovers": handovers_of(widgets),
         "beats": beats_of(delta),

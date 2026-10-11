@@ -1436,11 +1436,16 @@ class ThePortsInvokeEditLandsOnTheOneUndoStackTest(unittest.TestCase):
 WIDGET_OP = "widgets"
 #: 它答案里那一块活控件读数，以及那一块里的两半。
 WIDGET_FIELDS = ("handovers", "viewport", "timeline")
-WIDGET_VIEWPORT_FIELDS = ("frame", "fingerprint", "instances", "camera_matrix_sha256")
+WIDGET_VIEWPORT_FIELDS = ("frame", "fingerprint", "batch_sha256", "instances",
+                          "camera_matrix_sha256")
 WIDGET_TIMELINE_FIELDS = ("has_session", "frame", "start_frame", "end_frame", "slider_value")
 
 #: 一个 sha256 的十六进制形态（视口那份场景的指纹与相机矩阵都是它）。
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
+#: 那一批要上传的字节的**身份**（它不是内容摘要）。
+BATCH_IDENTITY = re.compile(
+    r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/sequence:\d+/edit:\d+/instances:\d+"
+    r"/vertices:\d+/indices:\d+$")
 
 
 def handover_problems(before, after, named):
@@ -1490,12 +1495,17 @@ def widget_readings_problems(before, after, state):
     if problems:
         return problems
     held_before = ((before or {}).get(WIDGET_OP) or {}).get("viewport") or {}
-    if not HEX64.match(str(viewport["fingerprint"])):
+    if not BATCH_IDENTITY.match(str(viewport["fingerprint"])):
         problems.append("the viewport reports fingerprint=%r: the widget holds no scene of its own"
                         % (viewport["fingerprint"],))
-    elif viewport["fingerprint"] == held_before.get("fingerprint"):
-        problems.append("the viewport still holds the bytes it held before the edit (fingerprint %s): "
-                        "the window did not follow the session" % viewport["fingerprint"])
+    elif not HEX64.match(str(viewport.get("batch_sha256") or "")):
+        problems.append("the viewport reports batch_sha256=%r: that on-demand reading carries no content"
+                        " digest for the batch the widget holds" % (viewport.get("batch_sha256"),))
+    #   "还在手上那份是编辑前的字节"是**内容**问题 ⇒ 比内容摘要，不比身份
+    #   （身份里有编辑版本号：它本来就该在编辑前后不一样）。
+    elif viewport.get("batch_sha256") == held_before.get("batch_sha256"):
+        problems.append("the viewport still holds the bytes it held before the edit (batch_sha256 %s): "
+                        "the window did not follow the session" % viewport.get("batch_sha256"))
     if not HEX64.match(str(viewport["camera_matrix_sha256"])):
         problems.append("the viewport reports camera_matrix_sha256=%r: the scene it holds was not built for "
                         "its own pixels" % (viewport["camera_matrix_sha256"],))
@@ -1678,8 +1688,11 @@ class TheWindowFollowsThePortTest(unittest.TestCase):
         self.assertEqual(undo["response"]["exit_code"], 0,
                          "the undo did not run: %s" % fold(undo["response"].get("refusal")
                                                            or undo["response"]["text"]))
-        before = self.step_of("edit")["before"][WIDGET_OP]["viewport"]["fingerprint"]
-        after = undo["after"][WIDGET_OP]["viewport"]["fingerprint"]
+        #   这一条问的是"逐位回到编辑前那一份"⇒ 读**内容摘要**
+        #   【那一格是这条按需只读 op 自己点名要的】，不读身份：身份里有编辑版本号，
+        #   一次 undo 之后它本来就不等于编辑前那一份。
+        before = self.step_of("edit")["before"][WIDGET_OP]["viewport"]["batch_sha256"]
+        after = undo["after"][WIDGET_OP]["viewport"]["batch_sha256"]
         self.assertEqual(after, before,
                          "one undo did not bring the batch of bytes the viewport holds back to the one it held "
                          "before the edit (%s vs %s): the widget is not showing the session's own bytes"

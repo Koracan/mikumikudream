@@ -56,8 +56,9 @@ bool AppSessionDigests::viewport_batch(std::string *hex, std::string *problem) {
         *problem = "there is no session yet, so there is nothing to assemble";
         return false;
     }
-    //   装配只有一处实现（AppSession::assemble_viewport -> build_viewport_scene_from_session）：
-    //   这里的值与 appearance 那条命令、与窗口收到的那一批字节是同一次装配的同一个值。
+    //   装配只有一处实现（AppSession::assemble_viewport -> build_viewport_scene_from_session），而装配**不算**
+    //   内容摘要（它只拼身份）⇒ 那 64 位在这里现算：喂进去的就是装配出来的
+    //   那几个 vector。这一次点名之前它不存在（装配也不记得一份旧值）。
     const AppSession::AppViewport assembly = session_->assemble_viewport();
     if (!assembly.ok) {
         *problem = assembly.problem.empty() ? std::string("the batch of bytes the viewport would upload cannot"
@@ -65,7 +66,7 @@ bool AppSessionDigests::viewport_batch(std::string *hex, std::string *problem) {
                                             : assembly.problem;
         return false;
     }
-    last_value_ = assembly.scene.fingerprint;
+    last_value_ = viewport_scene_fingerprint(assembly.scene);
     *hex = last_value_;
     return true;
 }

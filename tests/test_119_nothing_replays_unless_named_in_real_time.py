@@ -426,7 +426,7 @@ def run_arm(preview):
                     "replay": sum_deltas(pending_edit.get("replay"), row.get("replay")),
                     "cursor": row["state"].get("frame"),
                     "world_frame": row["state"].get("world_frame"),
-                    "appearance": (named_of(row["text"], APPEARANCE_MARK) or {}).get("upload_fingerprint"),
+                    "appearance": (named_of(row["text"], APPEARANCE_MARK) or {}).get("upload_batch_sha256"),
                 })
         opened = report.get("opened") or {}
         evidence = named_of([row for row in report["rows"] if row["kind"] == "evidence"][0]["text"],

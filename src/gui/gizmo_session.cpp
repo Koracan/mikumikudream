@@ -1781,14 +1781,17 @@ GizmoUploadEvidence upload_evidence_of(const ViewportScene &scene) {
     evidence.error = scene.error;
     evidence.frame = scene.frame;
     evidence.instances = scene.instances.size();
-    evidence.fingerprint = scene.fingerprint;
+    //   这一条就是**点名要那几个字节**的那条路：装配不喂哈希、也不记住一份旧值，
+    //   所以两枚内容摘要在这里现算 —— 值就是装配出来的那几个 vector 的字节（同一份喂法，
+    //   与 --viewport-dump 打出来的那两枚逐位相同）。
+    evidence.fingerprint = viewport_scene_fingerprint(scene);
     evidence.vertex_bytes = scene.vertex_bytes;
     evidence.index_bytes = scene.index_bytes;
     evidence.camera_matrix_sha256 = scene.camera_matrix_sha256;
     if (!scene.instances.empty()) {
         const ViewportInstanceData &first = scene.instances.front();
-        evidence.instance0_vertex_sha256 = first.vertex_bytes_sha256;
-        evidence.instance0_index_sha256 = first.index_bytes_sha256;
+        evidence.instance0_vertex_sha256 = viewport_instance_vertex_sha256(first);
+        evidence.instance0_index_sha256 = viewport_instance_index_sha256(first);
         evidence.instance0_vertex_count = first.vertex_count;
         evidence.instance0_index_count = first.indices.size();
         evidence.instance0_transform = instance_transform_text(first.transform);

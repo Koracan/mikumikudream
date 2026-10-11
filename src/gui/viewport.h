@@ -36,15 +36,17 @@ public:
         bool enforced = false;          // 这一次是否 arm（失败要不要影响退出码）
         std::string line;               // 成功的一行（backend=/adapter=/env.*/fingerprint=…）
         std::string failure;            // 失败的逐条点名（可能多行）；空 = 没失败
-        std::string fingerprint;        // **最后一次上传**那一批字节的指纹（上传时按同一批 vector 算）
+        //   **身份**（不是内容摘要）：**最后一次上传**的那一批是哪一批（装配交过来的那一格，
+        //   它自己一个字节都不算）。
+        std::string fingerprint;
         int frames = 0;                 // render() 真的跑了几帧
         std::size_t uploads = 0;        // 真的建过几次资源：每一次 = 一次上传
-        std::string violation;          // 非空 = 上传的那批字节与"要画的那份"不是同一批（缺陷，调用方判红）
     };
     const Report &report() const { return report_; }
     bool resources_ready() const { return resources_ready_; }
 
     struct UploadRecord {
+        //   这一批的**身份**（= 装配交进来的那一格）：上传这一步一个字节都不喂给 sha256。
         std::string fingerprint;
         std::size_t vertex_bytes = 0;
         std::size_t index_bytes = 0;

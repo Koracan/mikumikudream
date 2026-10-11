@@ -34,12 +34,19 @@ TIME_BASE_INTEGER = "integer-frame-over-integer-fps"
 TIME_BASE_FLOAT = "float-fps"
 FPS = 30
 
+#: 这一帧的**身份**（面板那一行显示的就是它）：几格**数出来**的东西，
+#: 一个字节都不喂给 sha256。
+FRAME_IDENTITY = re.compile(
+    r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/sequence:\d+/edit:\d+/bones:\d+/vertices:\d+$")
+
+
 PANEL_LINE = re.compile(
     r"^\[OK\] gui timeline panel: slider=(?P<slider>\d+) value=(?P<value>-?\d+) frame=(?P<frame>-?\d+) "
     r"start=(?P<start>-?\d+) end=(?P<end>-?\d+) playing=(?P<playing>\d) interval_ms=(?P<interval_ms>\d+) "
     r"time=(?P<time>\S+) seconds=(?P<seconds>\S+) cache=(?P<cache>\S+) has_session=(?P<has_session>\d) "
     r"edit_records=(?P<edit_records>\d+) bone=(?P<bone>\S*) vertex=(?P<vertex>\S*) "
-    r"fingerprint=(?P<fingerprint>\S*) error=(?P<error>.*)$")
+    r"fingerprint=(?P<fingerprint>\S*) error=(?P<error>.*?) load_end=(?P<load_end>-?\d+) "
+    r"identity=(?P<identity>\S*) ?$")
 
 
 def cli_exe_candidates():
@@ -485,7 +492,11 @@ class EditDataTest(unittest.TestCase):
         self.assertEqual(data["edit_records_after"], 0)
 
     def test_write_edit_injection_is_caught(self):
-        proc, data = timeline_dump("edit-inject", "--scrub", "0,1,2",
+        #   这一条括号里同时读两件事："擦洗写了编辑数据"与"囊缓存只是加速器那条
+        #   **具名检查**的反证"。后者靠重访同一帧（帧 2 第一次评估时那条
+        #   注入往动作里写了一个键 ⇒ 5 之后再回到 2 时算出来的字节已经不是第一次
+        #   那一份）；帧缓存必须关掉，不然第二次读到的是缓存里那份、无人重算。
+        proc, data = timeline_dump("edit-inject", "--scrub", "0,1,2,3,2", "--no-frame-cache",
                                    env={"MMDM_TIMELINE_WRITE_EDIT": "2"})
         self.assertEqual(proc.returncode, 1, "the scrub wrote edit data and did not go red: %s" % text_of(proc))
         self.assertIsNotNone(data, "when it goes red the JSON has to be there (it is the evidence of where it went red)")
@@ -501,6 +512,15 @@ class EditDataTest(unittest.TestCase):
         wrote = [s for s in data["requests"] if s["wrote_edit"]]
         self.assertEqual([s["frame"] for s in wrote], [2])
         self.assertIn("edit data", text_of(proc))
+        #   同一个括号里第二件事：那条**具名检查**的反证。
+        #   "回擦到任意帧 == 从起始帧连续跑到该帧"要抓的正是**同一帧号、
+        #   不同字节**这个形状（绿臂在 ScrubInvarianceTest 里：同一括号、没有注入）；
+        #   它只在**点名**的读数上跑，所以这里的红就是它真的在跑的证据。
+        self.assertTrue(any(s["frame_mismatch"] for s in data["requests"]),
+                        "not one request reports frame_mismatch although frame 2 came out different"
+                        " the second time: %s" % text_of(proc))
+        self.assertIn("after going back to frame 2 the computed bytes differ from the FIRST time"
+                      " this frame was reached", text_of(proc))
 
 
 class CacheCorruptionProofTest(unittest.TestCase):
@@ -668,6 +688,10 @@ class TimelineWidgetProbeTest(unittest.TestCase):
             self.assertEqual(state["end"], "40")
             self.assertEqual(state["edit_records"], "0", "the widget is read-only for the session: the edit record has to stay 0")
             self.assertEqual(state["has_session"], "1")
+            #   面板那一行显示的是这一帧的**身份**（帧号 + 起始帧 + 预览态 +
+            #   会话侧序号 + 编辑版本号 + 条数），不是内容摘要 —— 形状逐格判，
+            #   不然"它一直是同一个非空串"也是绿的。
+            self.assertRegex(state["identity"], FRAME_IDENTITY, state["identity"])
         self.assertEqual(states[0]["time"], "5/30")
         self.assertEqual(float(states[0]["seconds"]), 5 / FPS)
 

@@ -32,9 +32,27 @@ INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_TIMELINE_SHRINK_LAST_FRAME",
               "MMDM_TAKEOVER_BYPASS", "MMDM_VIEWPORT_CORRUPT_VERTEX", "MMDM_RHI_BACKEND",
               "MMDM_WINDOW_NO_FRAME_CACHE")
 
-EMPTY_SCENE_FINGERPRINT = hashlib.sha256(b"").hexdigest()
-
 HEX64 = r"[0-9a-f]{64}"
+
+#: 这一批要上传的字节的**身份**（不是内容摘要）：几格数出来的东西，一个字节都不喂给 sha256。
+#: 判它的**形状**（而不只是"非空），否则"两次拿到同一个常量"也会是绿的。
+BATCH_IDENTITY = re.compile(
+    r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/sequence:\d+/edit:\d+/instances:\d+/vertices:\d+/indices:\d+$")
+
+#: 要"字节一模一样"的判据必须**点名**：探针就是点名要这些字节的那一类入口
+#: （它自己付这一遍），它每一条 op 都答一格 conclusion_batch_sha256（内容摘要）。
+#: 身份（scene_upload / conclusion_upload）只回答"是不是同一批" —— 不同的字节可以给出同一个身份。
+
+
+def batch_of(viewport):
+    """这一条 op 交出去的那一批字节的**内容摘要**（没交出去就是 "-"）。"""
+    value = viewport.get("conclusion_batch_sha256")
+    return value if value and value != "-" else "-"
+
+
+def batches(proc):
+    """逐 op 的内容摘要（按 op 序号）。"""
+    return {index: batch_of(line) for index, line in viewports(proc).items()}
 
 STEP = re.compile(
     r"^\[STEP\] window op (?P<index>\d+) (?P<op>\S+) ok=(?P<ok>[01]) status=(?P<status>\S+) "
@@ -47,7 +65,8 @@ VIEWPORT = re.compile(
     r"^\[VIEWPORT\] window op (?P<index>\d+) viewport=(?P<width>\d+)x(?P<height>\d+) "
     r"session_frame=(?P<session_frame>-?\d+) scene_frame=(?P<scene_frame>-?\d+) "
     r"scene_upload=(?P<scene_upload>\S+) conclusion_frame=(?P<conclusion_frame>-?\d+) "
-    r"conclusion_upload=(?P<conclusion_upload>\S+) aspect=(?P<aspect>\S+) camera=(?P<camera>\S+) "
+    r"conclusion_upload=(?P<conclusion_upload>\S+) "
+    r"conclusion_batch_sha256=(?P<conclusion_batch_sha256>\S+) aspect=(?P<aspect>\S+) camera=(?P<camera>\S+) "
     r"uploads=(?P<uploads>\d+) upload_fingerprint=(?P<upload_fingerprint>\S+) "
     r"upload_frame=(?P<upload_frame>-?\d+) upload_vertex_bytes=(?P<upload_vertex_bytes>\d+) "
     r"dirty=(?P<dirty>[01]) ledger=(?P<ledger>\S+) flushed=(?P<flushed>[01])$")
@@ -253,21 +272,21 @@ class ProbeCase(unittest.TestCase):
                           "the naming of op '%s' does not carry '%s' (the failure path must name it):\n%s"
                           % (step["op"], word, step["raw"]))
         session_frame = viewport["session_frame"]
-        if previous is not None and previous["conclusion_upload"] != "-" and \
-                viewport["conclusion_upload"] != "-":
+        #   这一段问的是"字节变了没有"⇒ 读**内容摘要**（探针逐 op 点名要的那一格）；
+        #   身份只回答"是不是同一批"，拿它判"一个字节都没变"会把旧读数当成新的。
+        if previous is not None and batch_of(previous) != "-" and batch_of(viewport) != "-":
             changed = previous["session_frame"] != session_frame
             if expect_bytes_changed is not None:
                 changed = expect_bytes_changed
             if changed:
-                self.assertNotEqual(previous["conclusion_upload"], viewport["conclusion_upload"],
+                self.assertNotEqual(batch_of(previous), batch_of(viewport),
                                     "the session moved from frame %s to frame %s, yet not a single byte of the upload batch changed -- "
                                     "what was handed over is the bytes of the **previous** frame (does set_scene run before the frame number is updated?)\nprevious: %s\n"
                                     "current: %s"
                                     % (previous["session_frame"], session_frame,
                                        previous["raw"], viewport["raw"]))
             elif expect_bytes_changed is False:
-                self.assertEqual(previous["conclusion_upload"], viewport["conclusion_upload"],
-                                 viewport["raw"])
+                self.assertEqual(batch_of(previous), batch_of(viewport), viewport["raw"])
         if step["ok"] == "1" and session_frame != "-1":
             self.assertEqual(viewport["conclusion_frame"], session_frame,
                              "the frame in the conclusion (%s) is not the session's frame right now (%s) -- were the bytes of the **old** frame handed over?\n%s"
@@ -306,14 +325,28 @@ class ProbeCase(unittest.TestCase):
                          % (viewport["scene_upload"], viewport["conclusion_upload"], viewport["raw"]))
         self.assertEqual(step["upload"] != "-", viewport["conclusion_upload"] != "-", step["raw"])
         if viewport["conclusion_upload"] != "-":
-            self.assertRegex(viewport["conclusion_upload"], "^%s$" % HEX64, viewport["raw"])
+            #   conclusion_upload 是那一批的**身份**；它与内容摘要是两格，
+            #   所以两格各自判各自的形状（"两者一样"不会再是绿的）；
+            #   没有字节的那一拍（新建工程）两格都是**缺席**。
+            if viewport["conclusion_upload"] == "-":
+                self.assertEqual(viewport["conclusion_frame"], "0", viewport["raw"])
+            else:
+                self.assertRegex(viewport["conclusion_upload"], BATCH_IDENTITY, viewport["raw"])
+            if batch_of(viewport) != "-":
+                self.assertRegex(batch_of(viewport), "^%s$" % HEX64, viewport["raw"])
             self.assertEqual(viewport["conclusion_upload"], step["upload"], viewport["raw"])
         if ledger is not None:
             self.assertEqual(viewport["ledger"], ledger, viewport["raw"])
         if ledger == "real":
             self.assertEqual(viewport["dirty"], "0", viewport["raw"])
-            self.assertRegex(viewport["upload_fingerprint"], "^%s$" % HEX64, viewport["raw"])
             self.assertGreaterEqual(int(viewport["uploads"]), 1, viewport["raw"])
+            #   从前这里判的是"算出来的那 64 位"；现在它是那一批的**身份**（装配不再哈希）——
+            #   判据改判它的形状：帧 / 起始帧 / 预览态 / 会话侧序号 / 编辑版本号 / 条数 一格不能少，
+            #   而"两次都是同一个常量"不会再是绿的；没有字节的那一拍（新建工程）它是**缺席**。
+            if viewport["upload_fingerprint"] == "-":
+                self.assertEqual(viewport["upload_vertex_bytes"], "0", viewport["raw"])
+            else:
+                self.assertRegex(viewport["upload_fingerprint"], BATCH_IDENTITY, viewport["raw"])
         if scene_upload is not None:
             self.assertEqual(viewport["scene_upload"], scene_upload, viewport["raw"])
         if upload is not None:
@@ -389,27 +422,27 @@ class ScrubbingTest(ProbeCase):
         for index in range(5):
             _, viewport, _ = self.assert_viewport_and_timeline_invariant(
                 proc, index, previous=previous)
-            if viewport["conclusion_upload"] != "-":
-                seen.append(viewport["conclusion_upload"])
+            if batch_of(viewport) != "-":
+                seen.append(batch_of(viewport))
             previous = viewport
         self.assertGreaterEqual(len(set(seen)), 3,
                                 "not a single scrub changed the upload batch (the image does not follow): %s" % seen)
-        self.assertNotEqual(viewports(proc)[2]["conclusion_upload"],
-                            viewports(proc)[3]["conclusion_upload"], "the bytes of frame 5 and frame 9 are the same?")
+        self.assertNotEqual(batch_of(viewports(proc)[2]),
+                            batch_of(viewports(proc)[3]), "the bytes of frame 5 and frame 9 are the same?")
 
     def test_scrubbing_to_n_equals_running_from_the_start_to_n(self):
         direct = run_probe(*(FIXTURE + ["frame:5"]))
         walked = run_probe(*(FIXTURE + ["frame:1", "frame:2", "frame:3", "frame:4", "frame:5"]))
         self.assertEqual(direct.returncode, 0, text_of(direct))
         self.assertEqual(walked.returncode, 0, text_of(walked))
-        self.assertEqual(viewports(direct)[2]["conclusion_upload"],
-                         viewports(walked)[6]["conclusion_upload"],
+        straight = batch_of(viewports(direct)[2])
+        self.assertRegex(straight, "^%s$" % HEX64, viewports(direct)[2]["raw"])
+        self.assertEqual(straight, batch_of(viewports(walked)[6]),
                          "scrubbing straight to frame 5 and walking there yield different bytes:\n%s\n%s"
                          % (viewports(direct)[2]["raw"], viewports(walked)[6]["raw"]))
         rewound = run_probe(*(FIXTURE + ["frame:5", "frame:8", "frame:5"]))
         self.assertEqual(rewound.returncode, 0, text_of(rewound))
-        self.assertEqual(viewports(rewound)[4]["conclusion_upload"],
-                         viewports(direct)[2]["conclusion_upload"],
+        self.assertEqual(batch_of(viewports(rewound)[4]), straight,
                          "after 5 -> 8 -> 5 what was handed over is not the bytes of frame 5 (on a frame-cache hit the evaluator is still sitting on frame 8 "
                          "-- this is exactly the false green this ticket measured on the window path):\n%s" % viewports(rewound)[4]["raw"])
 
@@ -419,8 +452,8 @@ class ScrubbingTest(ProbeCase):
         uncached = run_probe(*(FIXTURE + ops), env={"MMDM_WINDOW_NO_FRAME_CACHE": "1"})
         self.assertEqual(cached.returncode, 0, text_of(cached))
         self.assertEqual(uncached.returncode, 0, text_of(uncached))
-        left = [viewports(cached)[i]["conclusion_upload"] for i in sorted(viewports(cached))]
-        right = [viewports(uncached)[i]["conclusion_upload"] for i in sorted(viewports(uncached))]
+        left = [batch_of(viewports(cached)[i]) for i in sorted(viewports(cached))]
+        right = [batch_of(viewports(uncached)[i]) for i in sorted(viewports(uncached))]
         self.assertEqual(len(left), len(right), text_of(uncached))
         self.assertEqual(left, right,
                          "the upload batch changed after turning the frame cache off (it is only an accelerator):\n%s\n%s"
@@ -479,23 +512,25 @@ class ScrubbingTest(ProbeCase):
             _, viewport, _ = self.assert_viewport_and_timeline_invariant(proc, index, previous=previous)
             previous = viewport
         self.assertIn("bones=206", steps(proc)[0]["state"], steps(proc)[0]["raw"])
-        self.assertNotEqual(viewports(proc)[2]["conclusion_upload"],
-                            viewports(proc)[3]["conclusion_upload"],
+        self.assertNotEqual(batch_of(viewports(proc)[2]), batch_of(viewports(proc)[3]),
                             "the bytes of frame 0 and frame 10 of the real asset are the same?")
 
 
 class EditReassemblyTest(ProbeCase):
     def test_an_edit_and_its_undo_reassemble_at_the_same_frame(self):
+        #   这一条读的是**内容摘要**（探针逐 op 点名要的那一格）："撤销之后逐位回到编辑前
+        #   那一份"只能由内容回答 —— 身份里有编辑版本号，它本来就该在编辑前后不一样。
         proc = run_probe(*(FIXTURE + ["select:%d" % BONE_PIVOT, "frame:0", "pose:pz:2", "undo", "redo"]))
         self.assertEqual(proc.returncode, 0, text_of(proc))
         previous = None
         for index in range(2, 7):
             _, viewport, _ = self.assert_viewport_and_timeline_invariant(proc, index, previous=previous)
             previous = viewport
-        before = viewports(proc)[3]["conclusion_upload"]
-        edited = viewports(proc)[4]["conclusion_upload"]
-        undone = viewports(proc)[5]["conclusion_upload"]
-        redone = viewports(proc)[6]["conclusion_upload"]
+        seen = batches(proc)
+        before = seen[3]
+        edited = seen[4]
+        undone = seen[5]
+        redone = seen[6]
         self.assertNotEqual(before, edited,
                             "after changing a number the upload batch did not change (the edit did not invalidate the cache and the world => "
                             "the image still shows the pre-edit copy):\n%s" % viewports(proc)[4]["raw"])
@@ -513,8 +548,8 @@ class EditReassemblyTest(ProbeCase):
         self.assertIn("assembly: session frame 6", step["message"], step["raw"])
         self.assertIn("viewport %sx%s" % (viewport["width"], viewport["height"]), step["message"],
                       step["raw"])
-        self.assertEqual(viewport["conclusion_upload"], viewports(proc)[2]["conclusion_upload"],
-                         viewport["raw"])
+        #   同一帧，两条 op 都交出去一批 ⇒ 两条都点名要了它的内容摘要，必须一样。
+        self.assertEqual(batch_of(viewport), batch_of(viewports(proc)[2]), viewport["raw"])
 
 
 class FailurePathTest(ProbeCase):
@@ -604,11 +639,11 @@ class RealWindowUploadTest(ProbeCase):
                          viewports(proc)[3]["uploads"], ledger_step["raw"])
         self.assert_viewport_and_timeline_invariant(proc, 5, ledger="real", scene_upload="-",
                                                     timeline_has_session=False)
-        self.assertEqual(viewports(proc)[5]["upload_fingerprint"], EMPTY_SCENE_FINGERPRINT,
-                         "after creating a new project the upload batch is not empty (the old geometry is still there):\n%s"
-                         % viewports(proc)[5]["raw"])
+        #   新工程之后那一批是**空**的 ⇒ 身份那一格也**缺席**：身份不是哈希，
+        #   没有字节就没有身份（从前那一格是 sha256(空) 那个常量：一个真值，却是一份不存在的批次的）。
+        self.assertEqual(viewports(proc)[5]["upload_fingerprint"], "-", viewports(proc)[5]["raw"])
         self.assertEqual(viewports(proc)[5]["upload_vertex_bytes"], "0", viewports(proc)[5]["raw"])
-        self.assertIn(EMPTY_SCENE_FINGERPRINT, steps(proc)[5]["message"], steps(proc)[5]["raw"])
+        self.assertNotRegex(steps(proc)[5]["message"], HEX64, steps(proc)[5]["raw"])
 
     def test_the_real_window_geometry_is_the_widgets_and_the_dump_agrees(self):
         proc = run_probe(*(FIXTURE + ["frame:5"]), platform="windows", timeout=900)

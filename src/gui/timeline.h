@@ -222,6 +222,20 @@ struct TimelineRequest {
     float camera_aspect = 1.6f;
 };
 
+//   这一帧的**身份**：回答"这一帧是哪一帧"，**不**回答"这几个字节是什么"。
+//   与那一批要上传的字节的身份同一个形状：几格**数出来**的东西，一个字节都不喂给 sha256。
+struct TimelineFrameIdentity {
+    FrameIndex frame = 0;          // 这一帧是哪一帧
+    int start_frame = 0;           // 会话的起始帧
+    std::string preview;           // 预览态："start-frame" / "current-state"
+    long long sequence = 0;        // 会话侧序号：求值器手里那份结果变过几次（只增不减）
+    long long edit_version = 0;    // 编辑版本号
+    std::size_t bones = 0;         // 骨条数
+    std::size_t vertices = 0;      // 顶点条数
+    //   一行，**没有空白字符**（读数行按空白分列）。
+    std::string text() const;
+};
+
 struct TimelineFrameSample {
     int request_index = 0;
     std::string kind;                          // "scrub" / "play"
@@ -242,11 +256,18 @@ struct TimelineFrameSample {
     //   这一格是**身份**，不是内容摘要：帧号 + 起始帧 + 预览态 + 会话序号 + 编辑版本号。
     //   它回答"这一份是不是那一份"（"变了没有"）；"这几个字节是什么"要另外点名求一份摘要。
     std::string edit_identity;
+    //   上面那一格回答"哪一次装载 / 哪一个编辑版本"（帧缓存失效靠它）；这一格回答"求值器手里那份
+    //   结果变过没有"（会话侧**内容**序号：算过一次值 / 常驻那一拍真的走过一步 / 世界重建过 / 编辑过），并且带上
+    //   几个条数 —— 面板那一行显示的就是它（它无空格，所以能进按 \S 读的那些格子）。
+    //   两格都是身份，都不是内容摘要。
+    TimelineFrameIdentity identity;
     FrameTime time;                            // 帧号 -> 时刻（有理数）
     std::string seconds_text;                  // 时刻的十进制（%.17g）
 
     SessionCamera camera;
-    std::string camera_matrix_sha256;          // 这台相机在 request.camera_aspect 下的 view+projection 指纹
+    //   这台相机在 request.camera_aspect 下的 view+projection 摘要：**只在有人读它时才算**（dump 那几处
+    //   现算）—— 常驻那一拍不算它（那一拍里没有一个读者）。
+    std::string camera_matrix_sha256;
     // 这一次请求**自己**做了几次求值（累计值，含之前那些请求）：「只重算了目标那一帧」这种结论
     // 要靠两次读数相减才读得出来，而读数只能从一次真跑里取。
     long long evaluations = 0;
@@ -417,7 +438,20 @@ public:
     // 「这份编辑数据可能变了」：每一次真的可能改到被摘要的字节的写都点这一下。
     // 只增不减 —— 多点一次只多算一遍摘要，漏点一次就是拿**旧数据**的答案冒充这一份的答案。
     // 门（scene_for_write_back / ik_graph_for_write_back）自己点**拿**的那一下；**交还**那一下由写的人点。
-    void note_edit_data_may_have_changed() { edit_version_++; }
+    // 它同时是**身份**的一格（这一批字节是哪一份编辑数据算出来的）。
+    void note_edit_data_may_have_changed() {
+        edit_version_++;
+        content_sequence_++;
+    }
+
+    //   视口那一批字节的**身份**里属于会话的那几格（帧号与条数由装配那一侧拼进去）。
+    //   身份回答"这一批是不是刚交过来的那一批"，它一个字节都不喂给 sha256：序号只增不减，
+    //   求过一次值、常驻那一拍真的走过一步、重建过一次世界、编辑过一次，它就跟着变。
+    //   反过来"这几个字节是什么"是**内容摘要**，只在有人点名时算（没点名时那个值不存在）。
+    long long content_sequence() const { return content_sequence_; }
+    long long edit_version() const { return edit_version_; }
+    //   预览态那一格的人话（"start-frame" / "current-state"）：身份的一格，与读数用的是同一份拼写。
+    std::string preview_text() const { return world_start_point_text(world_policy_.start()); }
 
     std::string edit_graph_slot() const;
 
@@ -441,6 +475,9 @@ public:
     bool move_cursor(FrameIndex frame);
     const TimelineFrameSample &advance();
     TimelineFrameState frame_state(FrameIndex frame) const;
+    //   点名那条读数（要这些帧的字节的人）才打开它：打开之后，帧缓存那两条**具名检查**
+    //   跑起来（缓存交回另一帧 / 同一帧第二次算出来的字节不同）；不打开就一次都不跑。
+    void set_named_frame_checks(bool on) { named_frame_checks_ = on; }
     int display_frame() const { return display_frame_; }
     //   世界真的停在哪一帧（-1 = 世界还没建起来）。它与游标是**两件事**：游标可以站在一帧上，而
     //   世界还在别的帧（或还没建）—— 合成一个格子就把"还没算"答成了"就在这里"。
@@ -504,6 +541,10 @@ public:
     }
 
     SessionCamera camera_at(FrameIndex frame) const;
+    //   相机矩阵那一枚（**身份**的一格，也是与拾取对账的那一枚）：装配每一拍都要它，
+    //   而它只由「相机语义参数 + aspect」决定。会话记一份上一枚：那两个都没动时交回同一份
+    //   （同一批字节算第二遍只会得到同一个数）。于是常驻那一拍连这 128 个字节都不喂给 sha256。
+    std::string camera_matrix_sha256(FrameIndex frame, float aspect) const;
     const std::string &camera_source() const { return camera_source_; }
 
     const EditorCamera &editor_camera() const { return editor_camera_; }
@@ -564,6 +605,9 @@ private:
     // 重放，认在重放那一相里读的人会以为"又重放了一遍"）。所以调用方都在自己的 PhaseTimer 里调它，
     // 而且只套一层（同一相里嵌套两层会把"几次"数成两倍）。
     TimelineFrameFingerprints fingerprint_frame();
+    //   这一帧的**身份**：几格数（一个字节都不喂给 sha256）。每一次请求都算得出来，
+    //   与"这一帧的字节算没算过"**无关**。
+    TimelineFrameIdentity frame_identity_cells(FrameIndex frame) const;
     int cache_key(FrameIndex frame) const;            // 缓存**写入**的键（永远是帧号本身）
     int cache_lookup_key(FrameIndex frame) const;     // 缓存**查询**的键（注入 off-by-one 时 = 帧号 - 1）
     void note_warning(const std::string &code, const std::string &message);
@@ -611,15 +655,17 @@ private:
     // 求值器手里那份结果还作不作数：编辑换了动画之后，世界留在原地，但手里那份是编辑前算出来的
     // ⇒ 同一帧也必须重算（世界不动）。
     bool world_results_stale_ = false;
-    // 常驻那一拍刚算出来的帧指纹（蒙皮 + 那几个哈希）：它记在 **real_time_world_advance** 那一相里，
-    // 而这一拍的「点名」（装配那条路 → ensure_evaluation_at → go_to）**复用**它，不再哈希第二遍。
-    // 为什么：那一笔工时属于"这一拍走了多少"；认在重放那一相里，读的人会以为又重放了一遍
-    //（那段时间里游标没动、世界没重建 —— 一次重放都没有）。
-    // 「一份指纹只认一次」：谁用了它、谁重算过它（go_to 的另一条支路 / 世界真的动过的 seek_world），
-    // 都把它清掉 —— 这一格只活在"那一拍刚走完、点名还没来"这一段里。
-    bool beat_fingerprint_ready_ = false;
-    FrameIndex beat_fingerprint_frame_ = -1;
-    TimelineFrameFingerprints beat_fingerprint_;
+    //   帧缓存那条自证从**每帧**改成**具名检查**：点名时跑，不再每帧自证。
+    //   两条检查（：缓存交回的是**别的帧**的数据；"回擦到任意帧 == 从起始帧连续跑到该帧"）
+    //   只认一个开关：开它的人就是"点名要这些帧字节"的那条读数（run_timeline 那条 dump）。
+    //   常驻那一拍与普通命令都不开它 —— 它们不是为了自证那两条性质而存在的。
+    bool named_frame_checks_ = false;
+    //   相机矩阵那一枚的记忆（一条，不是一张表）：密钥 = 那两个矩阵本身 + aspect。
+    //   矩阵一样 ⇒ 值一定一样（值就是那 32 个 float 的 sha256），所以比矩阵就是比那份字节。
+    mutable bool camera_digest_valid_ = false;
+    mutable float camera_digest_aspect_ = 0.0f;
+    mutable CameraViewProjection camera_digest_matrices_;
+    mutable std::string camera_digest_value_;
     // 世界输入注入缝的三个格子（默认关：没有任何注入时导出预览一个字节都不许被它动到）。
     std::string inject_world_input_mode_ = "none";   // "none" / "gravity" / "profile-identity"
     FrameIndex inject_world_input_frame_ = -1;       // -1 = 关
@@ -643,6 +689,10 @@ private:
     long long edit_version_ = 0;
     // 这个会话对象被装载过几次（身份那一格的成分；见 session_sequence()）。
     long long session_sequence_ = 0;
+    // **身份**的会话侧序号：求值器手里那份结果变过几次（求过一次值 / 常驻那一拍真的走过一步 /
+    // 世界重建过一次 / 编辑过一次，各算一次）。只增不减 —— 它重复一个旧值就意味着"这一批还是刚交过来
+    // 的那一批"，而手里的字节可能已经换过了。它一个字节都不喂给 sha256。
+    long long content_sequence_ = 0;
     TimelineFrameSample scratch_;               // go_to 的返回值（引用要活着）
 };
 

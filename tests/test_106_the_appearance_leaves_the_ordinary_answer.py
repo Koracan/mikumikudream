@@ -60,14 +60,22 @@ PHASES_OP = "phases"
 ASSEMBLY_PHASE = "viewport_assembly"
 CALLS_KEY = "calls"
 
-#: 点名要外观的那条会话命令，以及它多出来的那四格（名字来自产品，判据按名字取值）。
+#: 点名要外观的那条会话命令，以及它多出来的五格（名字来自产品，判据按名字取值）：
+#: **身份**那四格（它与每一条命令都不一样：帧号 / 起始帧 / 预览态 / 会话侧序号 / 编辑版本号 / 条数）
+#: 加**内容摘要**那一格—— 后者只在有人点名要它时才算，前者一个字节都不喂给 sha256。
 APPEARANCE_COMMAND = "appearance"
 FINGERPRINT_CELL = "upload_fingerprint"
+BATCH_CELL = "upload_batch_sha256"
 FRAME_CELL = "upload_frame"
 VERTICES_CELL = "upload_vertices"
 INDICES_CELL = "upload_indices"
-APPEARANCE_CELLS = (FINGERPRINT_CELL, FRAME_CELL, VERTICES_CELL, INDICES_CELL)
+APPEARANCE_CELLS = (FINGERPRINT_CELL, BATCH_CELL, FRAME_CELL, VERTICES_CELL, INDICES_CELL)
 HEX64 = r"^[0-9a-f]{64}$"
+#: 那一批要上传的字节的**身份**（它不是内容摘要）：形状逐格判，
+#: 不然"两次都是同一个非空串"也会是绿的。
+BATCH_IDENTITY = re.compile(
+r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/sequence:\d+/edit:\d+/instances:\d+"
+    r"/vertices:\d+/indices:\d+$")
 
 #: 这一台窗口上那串请求的位置：先有一根选中的骨，再擦到一个便宜又确定的帧。
 WARM_FRAME = 5
@@ -152,9 +160,9 @@ def carried_appearance_problems(label, cells):
     carried = sorted(name for name in APPEARANCE_CELLS if name in set(cells))
     if not carried:
         return []
-    return ["%s carries %s: the batch of bytes the viewport uploads (the assembly and its fingerprint)"
-            " is supposed to be **absent** from an ordinary answer and assembled only when a request"
-            " names it" % (label, ", ".join(carried))]
+    return ["%s carries %s: the batch of bytes the viewport uploads (the assembly, its identity and its"
+            " content digest) is supposed to be **absent** from an ordinary answer and assembled only when"
+            " a request names it" % (label, ", ".join(carried))]
 
 
 def named_answer_problems(ordinary, named):
@@ -359,9 +367,13 @@ class TheAppearanceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
     def test_the_named_request_answers_with_the_fingerprint_and_the_shape(self):
         reading = {name: self.named_answer.get(name) for name in APPEARANCE_CELLS}
         print("[T106] the named request answered: %s" % json.dumps(reading, sort_keys=True))
-        self.assertRegex(str(reading.get(FINGERPRINT_CELL)), HEX64,
-                         "the named request's fingerprint is not a sha256: %r"
+        #   两格分开判：fingerprint 是身份，BATCH_CELL 是内容摘要（后者才是那 64 位）。
+        self.assertRegex(str(reading.get(FINGERPRINT_CELL)), BATCH_IDENTITY,
+                         "the named request's fingerprint is not the batch's identity: %r"
                          % (reading.get(FINGERPRINT_CELL),))
+        self.assertRegex(str(reading.get(BATCH_CELL)), HEX64,
+                         "the named request did not answer the content digest of that batch: %r"
+                         % (reading.get(BATCH_CELL),))
         #   它答的那一批字节必须是**你此刻站着的那一帧**的（答案自己那一格就是会话此刻的帧号）。
         self.assertEqual(int(reading.get(FRAME_CELL)), int(self.named_answer.get("frame")),
                          "the named request says the batch is for another frame than the one the"
@@ -378,12 +390,20 @@ class TheAppearanceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
         print("[T106] the named request's fingerprint: %s"
               % self.named_answer.get(FINGERPRINT_CELL))
         print("[T106] the viewport widget's own scene: %s" % json.dumps(viewport))
-        self.assertRegex(str(viewport.get("fingerprint")), HEX64,
+        self.assertRegex(str(viewport.get("fingerprint")), BATCH_IDENTITY,
                          "the viewport widget holds no scene of its own: %r" % (viewport,))
+        #   两道各自说一件事：**身份**相等（是同一批）与**内容摘要**相等（这些字节逐位一样）。
         self.assertEqual(viewport.get("fingerprint"), self.named_answer.get(FINGERPRINT_CELL),
                          "the batch the named request assembled and the one the window holds are not"
-                         " the same bytes: %r vs %r"
+                         " the same one: %r vs %r"
                          % (self.named_answer.get(FINGERPRINT_CELL), viewport.get("fingerprint")))
+        self.assertRegex(str(viewport.get("batch_sha256")), HEX64,
+                         "the window's own reading carries no content digest for the batch it holds: %r"
+                         % (viewport.get("batch_sha256"),))
+        self.assertEqual(viewport.get("batch_sha256"), self.named_answer.get(BATCH_CELL),
+                         "the batch the named request assembled and the one the window holds are not"
+                         " byte-for-byte the same: %r vs %r"
+                         % (self.named_answer.get(BATCH_CELL), viewport.get("batch_sha256")))
         timeline = (self.widgets_after_the_naming or {}).get("timeline") or {}
         self.assertEqual(int(timeline.get("frame")), int(self.named_answer.get("frame")),
                          "the timeline panel is not standing on the frame this batch is for: %r vs"

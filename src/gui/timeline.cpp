@@ -1297,6 +1297,20 @@ SessionCamera TimelineSession::camera_at(FrameIndex frame) const {
     return view_camera_at(scene_.camera_keyframes, camera_source_, frame, editor_camera_);
 }
 
+std::string TimelineSession::camera_matrix_sha256(FrameIndex frame, float aspect) const {
+    const SessionCamera camera = camera_at(frame);
+    const CameraViewProjection matrices = camera_view_projection(camera.camera, aspect);
+    if (camera_digest_valid_ && camera_digest_aspect_ == aspect &&
+        std::memcmp(&camera_digest_matrices_, &matrices, sizeof(matrices)) == 0) {
+        return camera_digest_value_;
+    }
+    camera_digest_valid_ = true;
+    camera_digest_aspect_ = aspect;
+    camera_digest_matrices_ = matrices;
+    camera_digest_value_ = session_camera_matrix_sha256(camera.camera, aspect);
+    return camera_digest_value_;
+}
+
 long long TimelineSession::world_steps() const {
     return owned_stepper_ != nullptr ? owned_stepper_->readings().steps : 0;
 }
@@ -1422,9 +1436,8 @@ PreviewSwitchReadings TimelineSession::switch_preview(WorldStartPoint point) {
     // 与帧缓存的取舍问的都是它）。
     world_policy_ = ExportWorldPolicy(point);
     meta_.world_start = world_start_point_text(point);
-    // 换了世界那一份 ⇒ "每一帧最后一次看到的指纹"那份记账不再属于这一份（它的前提是帧号决定字节）。
+    // 换了世界那一份 ⇒ "每一帧最后一次看到的字节"那份记账不再属于这一份（它的前提是帧号决定字节）。
     frames_.clear();
-    beat_fingerprint_ready_ = false;
 
     if (point == WorldStartPoint::StartFrame) {
         // 按帧号作答的那些答案属于**上一份**世界：清掉它们，然后走重放那条路（重建由策略请求）。
@@ -1539,17 +1552,15 @@ PhysicsResetReadings TimelineSession::reset_physics() {
         PhaseTimer timer(Phase::RealTimeWorldAdvance);
         evaluator_->evaluate(scene_, frame);   // 请求在这里执行（种子 = 这一帧发布的姿态），并照常走完这一帧
         evaluations_++;
-        // 这一帧的字节在新世界里重新得到 —— 与常驻那一拍同一个形状：在这一相里算一次并存下来，
-        // 免得紧接着的"点名"（go_to）再哈希一遍、把这一笔记到别处去。
-        beat_fingerprint_ = fingerprint_frame();
-        beat_fingerprint_.physics_advanced = owned_stepper_->last_frame_advanced();
-        beat_fingerprint_frame_ = frame;
-        beat_fingerprint_ready_ = true;
+        // 新世界的那一份结果是另一次求出来的 ⇒ 身份走一格。这一笔里**不算**这一帧的内容摘要：
+        // 重新播种本身不是一次"有人要看那 64 位"，谁要谁点名。
+        content_sequence_++;
     }
     world_frame_ = static_cast<int>(frame);
     world_results_stale_ = false;
-    frames_.clear();                 // 其余帧那份"最后一次看到的指纹"属于**被丢掉的那个世界**
-    frames_[frame] = beat_fingerprint_;
+    // 其余帧那份"最后一次看到的字节"属于**被丢掉的那个世界**；
+    // 这一帧的这一份由紧接着的点名现算 —— 这里没有人在要它。
+    frames_.clear();
     readings.world_frame_after = world_frame_;
     readings.evaluations_after = evaluations_;
     readings.requests_total = rebuild_requests_;
@@ -1603,12 +1614,11 @@ bool TimelineSession::continue_the_world_one_beat() {
         if (advanced) {
             // 世界刚把结果写进姿态通道，而画的人读的是 results()：这一笔把它重新算出来。
             evaluator_->republish_after_physics(scene_, frame);
-            // 这一帧的指纹（蒙皮 + 那几个哈希）在**这一相**里算一次并存下来：这一拍的"点名"
-            //（装配 → ensure_evaluation_at → go_to）直接复用它，于是这一笔工时落在"这一拍走了多少"上，
-            // 而不是落在"重放"那一相里 —— 这一拍并没有重放（游标没动、世界没重建）。顺带每拍只哈希一遍。
-            beat_fingerprint_ = fingerprint_frame();
-            beat_fingerprint_frame_ = frame;
-            beat_fingerprint_ready_ = true;
+            //   这一拍走出来的字节就是这一批，身份跟着走一格 —— 不写这一格，窗口那边会读到
+            //   "还是刚交过来的那一批"，于是画的是上一拍的几何（那是静默的旧画面，不是省下来的时间）。
+            //   这一拍**一个摘要都不算**：帧指纹（0.66 MB / 那几个哈希）已经不在常驻这一拍的产品路径上，
+            //   谁要它就自己点名（点名的那条入口付它自己那一份）。
+            content_sequence_++;
             // 走到这里"求值器手里那份"本来就是算数的（上面那一格为真才轮到这一拍）：这一句只是把
             // 这一拍走完之后的结论写清楚 —— 手里这份就是这一刻算出来的那一份。
             world_results_stale_ = false;
@@ -1650,9 +1660,6 @@ bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample)
         }
         return true;
     }
-    // 世界真的要动了（重建 / 继续走 / 同一帧重算）：那一拍存下来的那一份指纹属于动之前的世界，
-    // 从这一刻起不再作数。
-    beat_fingerprint_ready_ = false;
     {
         // 计时只盖住**真的跑起来**的那一段：世界已经停在目标帧时上面就返回了，那种一次求值都没有的
         // 调用不该记成一次重放。
@@ -1671,6 +1678,8 @@ bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample)
             evaluations_++;
         }
     }
+    // 求值器手里那份结果换了 ⇒ 身份也换一格（这一批字节已经不是上一批了）。
+    content_sequence_++;
     const bool was_backwards = backwards;
     world_frame_ = target;
     // 手里那份结果现在真的是这一帧算出来的了。
@@ -1712,31 +1721,31 @@ bool TimelineSession::ensure_evaluation_at(FrameIndex frame, std::string *proble
         }
         return false;
     }
-    TimelineFrameFingerprints now;
-    {
-        // 这一笔与重放记在同一相里（它是重放必然带来的下一笔）。
-        PhaseTimer timer(Phase::EvaluationReplay);
-        now = fingerprint_frame();
-    }
-    // 一致性守卫：重算出来的字节必须与缓存里那一份（= 当初连续跑到这一帧的结果）逐位相同；
-    // 不同 ⇒ 真缺陷，点名，不静默改用新的那一份（哪一种对不该由这条口子来裁）。
-    const auto found = cache_.find(cache_key(frame));
-    if (found != cache_.end() && found->second.frames.fingerprint != now.fingerprint) {
-        const std::string text =
-            "[FAIL] timeline: the bytes of the viewport assembly recomputed for frame " + std::to_string(frame) +
-            " differ from the copy in the frame cache (cache " + found->second.frames.fingerprint + " -> recomputed " +
-            now.fingerprint + "): the frame cache is only an accelerator, the two paths must be bit-for-bit identical";
-        if (violation_.empty()) violation_ = text;
-        log_.push_back(text);
-    }
-    if (found == cache_.end() && request_.frame_cache && world_starts_over()) {
-        CacheEntry entry;
-        entry.frame = frame;
-        entry.frames = now;
-        entry.edit_identity = frame_identity(frame);
-        cache_[cache_key(frame)] = entry;
-    }
+    //   走到这里 = 世界本来不站在这一帧上，而这一条请求把它带过来了（重放）。这一帧的字节现在算得出来，
+    //   但**没有人要那 64 位**：装配读的是几何向量、窗口读的是那一批字节本身 —— 所以这里一个哈希都不算。
+    //   "帧缓存只是加速器"（缓存里那一份 == 从起始帧连续跑到这一帧的那一份）由**点名的那条读数**守：
+    //   dump 的两条路（缓存开 / 缓存关）逐位比，以及它逐请求报的 cache_mismatch（见 go_to）。
     return true;
+}
+
+std::string TimelineFrameIdentity::text() const {
+    return "frame:" + std::to_string(frame) + "/start:" + std::to_string(start_frame) + "/preview:" +
+           preview + "/sequence:" + std::to_string(sequence) + "/edit:" + std::to_string(edit_version) +
+           "/bones:" + std::to_string(bones) + "/vertices:" + std::to_string(vertices);
+}
+
+TimelineFrameIdentity TimelineSession::frame_identity_cells(FrameIndex frame) const {
+    TimelineFrameIdentity identity;
+    identity.frame = frame;
+    identity.start_frame = request_.start_frame;
+    identity.preview = world_start_point_text(world_policy_.start());
+    identity.sequence = content_sequence_;
+    identity.edit_version = edit_version_;
+    for (const ModelInstance &model : scene_.models) {
+        identity.bones += model.skeleton.bones.size();
+        identity.vertices += model.vertices.size();
+    }
+    return identity;
 }
 
 TimelineFrameFingerprints TimelineSession::fingerprint_frame() {
@@ -1897,11 +1906,16 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
     TimelineFrameSample &sample = scratch_;
     sample.frame = frame;
     sample.kind = "scrub";
+    //   身份每一次都算得出来（几格数）：读数（面板那一行、探针、提交的帧）靠它。
+    sample.identity = frame_identity_cells(frame);
     sample.time = frame_time(frame);
     sample.seconds_text = frame_time_seconds_text(frame, request_.time_base);
     // 会话相机按 (场景相机轨, 这一帧) 现算，不取自帧缓存 ⇒「缓存只是加速器」对它天然成立。
     sample.camera = camera_at(frame);
-    sample.camera_matrix_sha256 = session_camera_matrix_sha256(sample.camera.camera, request_.camera_aspect);
+    //   矩阵摘要那一格**不在这里算**：常驻那一拍每一拍都要走到这里（装配 → go_to），
+    //   而它的读者只有**点名要帧字节**的那几处（dump 的逐请求 JSON / 文本报告 / 它自己那行
+    //   INFO）—— 它们自己从 sample.camera 与它们自己那个 aspect 现算，值逐位相同。
+    sample.camera_matrix_sha256.clear();
     last_error_.clear();
     if (evaluator_ == nullptr) {
         last_error_ = "[FAIL] timeline: a scrub happened before the session was opened";
@@ -1933,7 +1947,10 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
             sample.phys_world_frame = static_cast<FrameIndex>(world_frame_);
             sample.world_frame_after = static_cast<FrameIndex>(world_frame_);
             cache_hits_++;
-            if (found->second.frame != frame) {
+            //   **具名检查**（点名时跑，不再每帧自证）：缓存交回的是**别的帧**的数据。它比的是两格
+            //   记事（请求的帧号 vs 那一格自己记的帧号），一个字节都不算摘要，所以它只在"有人点名要这一帧
+            //   的字节"的那条读数上跑（run_timeline 那条 dump），常驻那一拍与普通命令一个都不跑。
+            if (named_frame_checks_ && found->second.frame != frame) {
                 sample.cache_mismatch = true;
                 const std::string text = "[FAIL] timeline: the frame cache handed back the data of ANOTHER frame (requested frame " +
                                          std::to_string(frame) + ", the key it hit " + std::to_string(key) +
@@ -1961,44 +1978,43 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
 
     sample.cache = cache_in_play ? "miss" : "off";
     if (cache_in_play) cache_misses_++;
+    const long long evaluations_before_the_seek = evaluations_;
     if (!seek_world(frame, &sample)) {
         sample.evaluations = evaluations_;
         return sample;
     }
     // 这一次请求自己做了几次求值（累计值）：相减就能读「只重算了目标那一帧」这种结论。
     sample.evaluations = evaluations_;
-    // 世界从当前状态继续、而且**这一帧的指纹刚刚在常驻那一拍里算过**（世界此刻就站在这一帧上、
-    // 手里那份结果也没被作废）⇒ 直接复用那一份：同一份结果再哈希一遍只会得到同一个数，而那一笔
-    // 工时属于那一拍（它记在 real_time_world_advance 那一相里，不该落在"重放"那一相上 ——
-    // 那段时间里没有一次重放）。一份指纹只认一次：下面两条支路都把它清掉。
-    if (beat_fingerprint_ready_ && beat_fingerprint_frame_ == frame && world_frame_ == frame &&
-        !world_results_stale_) {
-        sample.frames = beat_fingerprint_;
-    } else {
-        // 这条路是"跑到这一帧"那条账的一部分 ⇒ 与重放记在同一相里（与从前逐字相同）。
+    //   **这一帧的内容摘要在没被点名时不存在**：它只在这一条请求真的把求值器重放到这一帧上时产生
+    //   —— 那时手里这份结果就是这一帧的字节，当场哈希它对得上，而且这一笔算在"跑到这一帧要付多少"里
+    //   （与重放记在同一相）。没有重放（世界本来就站在这一帧上：常驻那一拍点名要写给窗口的那一批、
+    //   一条什么都没改的命令）就**一个字节都不喂给 sha256**，那几格是**缺席**，不是上一次的旧值
+    //   —— 旧值是**另一帧**的字节，拿它顶替是最坏的一种假绿。谁要它谁点名。
+    const bool recomputed = evaluations_ != evaluations_before_the_seek;
+    if (recomputed) {
         PhaseTimer timer(Phase::EvaluationReplay);
         sample.frames = fingerprint_frame();
+        // 「这一帧真的推进过 substep 没有」是**这一帧**的事实，跟着指纹一起记账：只读的状态查询照抄它，
+        // 而不是自己再请求一遍（请求那条路命中缓存时会把这一格留在默认的 false 上）。
+        sample.frames.physics_advanced = owned_stepper_ != nullptr && owned_stepper_->last_frame_advanced();
+        //   **具名检查**（点名时跑，不再每帧自证）："回擦到任意帧 == 从起始帧连续跑到该帧"。
+        //   它的前提是「帧号决定字节」—— 世界从起始帧跑过来时才成立；世界从当前状态
+        //   继续时，同一帧号给出另一份字节正是**它要走的路**，把它当故障就是把正常读数判成红。
+        const auto seen = frames_.find(frame);
+        if (named_frame_checks_ && starts_over && seen != frames_.end() &&
+            seen->second.fingerprint != sample.frames.fingerprint) {
+            sample.frame_mismatch = true;
+            violation_ = "[FAIL] timeline: after going back to frame " + std::to_string(frame) +
+                         " the computed bytes differ from the FIRST time this frame was reached (bone " +
+                         seen->second.bone_sha256 + " -> " + sample.frames.bone_sha256 + ", vertex " +
+                         seen->second.vertex_sha256 + " -> " + sample.frames.vertex_sha256 +
+                         "): the rewind/rebuild did not reproduce the same frame (the"
+                         " any-frame-equals-running-from-the-start-frame rule is violated on the spot)";
+            log_.push_back(violation_);
+        }
+        // 这份记账留给**点名**的只读查询（frame_state）：它记的是"这一帧的字节最后一次被算出来时是哪一份"。
+        frames_[frame] = sample.frames;
     }
-    beat_fingerprint_ready_ = false;
-    // 「这一帧真的推进过 substep 没有」是**这一帧**的事实，跟着指纹一起记账：只读的状态查询照抄它，
-    // 而不是自己再请求一遍（请求那条路命中缓存时会把这一格留在默认的 false 上）。
-    sample.frames.physics_advanced = owned_stepper_ != nullptr && owned_stepper_->last_frame_advanced();
-
-    //   「同一帧第二次算出来必须与第一次逐位相同」这条不变式的前提是「帧号决定字节」—— 世界从起始帧
-    //   跑过来时才成立。世界从当前状态继续时，同一帧号给出另一份字节正是**它要走的路**，把它当故障
-    //   就会把正常读数判成红（这份记账照旧更新，只读的状态查询还要用它）。
-    const auto seen = frames_.find(frame);
-    if (starts_over && seen != frames_.end() && seen->second.fingerprint != sample.frames.fingerprint) {
-        sample.frame_mismatch = true;
-        violation_ = "[FAIL] timeline: after going back to frame " + std::to_string(frame) +
-                      " the computed bytes differ from the FIRST time this frame was reached (bone " +
-                      seen->second.bone_sha256 + " -> " + sample.frames.bone_sha256 + ", vertex " +
-                      seen->second.vertex_sha256 + " -> " + sample.frames.vertex_sha256 +
-                      "): the rewind/rebuild did not reproduce the same frame (the any-frame-equals-running-from-the-start-frame rule of ADR-0009"
-                      " is violated on the spot)";
-        log_.push_back(violation_);
-    }
-    frames_[frame] = sample.frames;
 
     if (request_.write_edit_frame == frame && !write_edit_done_) {
         write_edit_record(frame);
@@ -2007,7 +2023,7 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
     }
     sample.edit_identity = frame_identity(frame);
 
-    if (cache_in_play) {
+    if (recomputed && cache_in_play) {
         CacheEntry entry;
         entry.frame = frame;
         entry.frames = sample.frames;
@@ -2381,6 +2397,10 @@ TimelineRun run_timeline(const TimelineRequest &request) {
         run.error = error;
         return run;
     }
+    //   这一条就是"点名要这些帧的字节"的那条读数 —— 帧缓存那两条具名检查只在它上跑：
+    //   （缓存交回另一帧 / 回擦到任意帧必须与从起始帧连续跑到该帧逐位相同）。
+    //   常驻那一拍与普通命令不跑它们（它们不是为了自证那两条性质而存在的）。
+    session.set_named_frame_checks(true);
     TimelineRun run = session.meta();
     run.log.clear();
     //   这一族（数据路径 dump）**点名**要那两份编辑数据摘要：在这些请求的前后各求一次，经摘要算子。
@@ -2602,7 +2622,8 @@ std::string camera_json(const TimelineFrameSample &sample, float aspect) {
     out += ", \"aspect\": " + json::number(aspect);
     out += ", \"view\": [" + matrix_json(matrices.view) + "]";
     out += ", \"projection\": [" + matrix_json(matrices.projection) + "]";
-    out += ", \"matrix_sha256\": " + json::quote(sample.camera_matrix_sha256);
+    //   这一行就是"点名要它"的那一处：现算（与 sample.camera 里那台相机、这个 aspect 逐位对应）。
+    out += ", \"matrix_sha256\": " + json::quote(session_camera_matrix_sha256(camera, aspect));
     out += "}";
     return out;
 }
@@ -2798,6 +2819,9 @@ std::string timeline_run_summary(const TimelineRun &run) {
     for (const TimelineFrameSample &sample : run.samples) {
         const CameraViewProjection camera_matrices =
             camera_view_projection(sample.camera.camera, run.camera_aspect);
+        //   文本报告这一行也是一个点名要它的读者 ⇒ 现算（与上面那对矩阵同一个相机、同一个 aspect）。
+        const std::string camera_digest =
+            session_camera_matrix_sha256(sample.camera.camera, run.camera_aspect);
         out += "[INFO] timeline: request " + std::to_string(sample.request_index) + " " + sample.kind +
                " frame=" + std::to_string(sample.frame) + " cache=" + sample.cache + " key=" +
                std::to_string(sample.cache_key_frame) + " world=" +
@@ -2826,7 +2850,7 @@ std::string timeline_run_summary(const TimelineRun &run) {
                std::to_string(sample.camera.camera.eye.x) + "," +
                std::to_string(sample.camera.camera.eye.y) + "," +
                std::to_string(sample.camera.camera.eye.z) +
-               "\n         camera_matrix_sha256=" + sample.camera_matrix_sha256 +
+               "\n         camera_matrix_sha256=" + camera_digest +
                "\n         view=[" + matrix_json(camera_matrices.view) + "]" +
                "\n         projection=[" + matrix_json(camera_matrices.projection) + "]\n";
     }

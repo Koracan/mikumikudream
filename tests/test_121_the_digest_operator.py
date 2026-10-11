@@ -10,9 +10,10 @@
 判的是**行为与集合**，不判措辞：
 
 * **三个作用域的值与今天那几处产出的值逐位相同**（同一次真跑里对着判）：整份编辑数据 == 另一条前端
-  （时间轴 dump 自己点名求到的那一格，两条路各自借一份宿主视图交字节）；视口那一批字节（装配出来的顶点流 + 索引流）== `appearance` 的
-  `upload_fingerprint`；某一帧 == timeline dump 的 `requests[].frames.fingerprint`（今天给全 64 位
-  的那一份读数）。**判据里没有"新算一遍自己比自己"**：两侧都是产品那一跑自己交出来的读数。
+  （时间轴 dump 自己点名求到的那一格，两条路各自借一份宿主视图交字节）；视口那一批字节（装配出来的顶点流 + 索引流）==
+  `appearance` 那条命令里点名要出来的那一格 `upload_batch_sha256`（它与装配的身份那一格是两件事）；
+  某一帧 == timeline dump 的 `requests[].frames.fingerprint`（今天给全 64 位的那一份读数）。
+  **判据里没有"新算一遍自己比自己"**：两侧都是产品那一跑自己交出来的读数。
 * **答案里的格子**：`digest_scope` 就是点名的那一个、`digest_value` 是 64 位小写 hex、与帧有关的
   两个作用域带 `digest_frame`（编辑数据那一份与帧无关 ⇒ 那一格**缺席**）。普通答案里这几格一个都没有。
 * **同一输入求两次逐位相同**（内容摘要是字节的函数，不是"这一次"的函数）。
@@ -186,7 +187,9 @@ class TheDigestOperatorTest(unittest.TestCase):
         other = cls.readings_from_the_other_front_end(cls.model, cls.motion)
         cls.today = {
             EDIT_SCOPE: other["edit_data"],
-            VIEWPORT_SCOPE: cls.answer_object("mmdm.session.appearance()").get("upload_fingerprint"),
+            #   视口那一批：那一格是**内容摘要**（装配自己不算摘要，它拼的是身份）——
+            #   值与改动前那一份逐位相同：这一条正控一字未动。
+            VIEWPORT_SCOPE: cls.answer_object("mmdm.session.appearance()").get("upload_batch_sha256"),
             FRAME_SCOPE: other["frame"],
         }
         #   三个作用域各点名一次（这一跑的三份答案就是后面所有判据的读数）。

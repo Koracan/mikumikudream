@@ -87,9 +87,21 @@ PHYSICS = re.compile(
     r"pose_sha256=(?P<pose_sha256>[^ ]+) vertex_sha256=(?P<vertex_sha256>[^ ]+)")
 #: 世界的帧号与"那份读数"（判据按这些**格**比）。
 WORLD_CELLS = ("frame", "world_sha256", "bone_sha256", "pose_sha256", "vertex_sha256")
-#: 要上传那批字节那两格（窗口那条路点名读出来的）。
-UPLOAD_CELLS = ("upload_frame", "upload")
+#: 那一行里**点名**求出来的那一格（每条 op 都有一行）：装配出来的那批字节的内容摘要。
+VIEWPORT = re.compile(r"^\[VIEWPORT\] window op (?P<index>[0-9]+) .*"
+                      r"conclusion_batch_sha256=(?P<batch_sha256>[^ ]+) ")
+#: 要上传那批字节那**两格**：帧号，与那批字节本身（点名要出来的那 64 位）。
+#: 为什么不比 [STEP] 行上那一格 upload=：它现在是那一批的**身份**（帧号 / 起始帧 /
+#: 预览态 / 会话侧序号 / 编辑版本号 / 条数），而它里面 sequence / edit 两格是会话侧的
+#: **保守记号**（"这份编辑数据可能变过"，只增不减）—— 而探针自己每条 op 都点名
+#: 要一次编辑数据摘要（那一格也是一次"拿了可变引用"），于是它们会走；而字节本身走不走
+#: 由后面那 64 位说话 —— “什么都没改”这件事读的就是它。
+UPLOAD_CELLS = ("upload_frame", "batch_sha256")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
+#: 那一批要上传的字节的**身份**（它不是内容摘要）。
+BATCH_IDENTITY = re.compile(
+    r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/sequence:\d+/edit:\d+/instances:\d+"
+    r"/vertices:\d+/indices:\d+$")
 
 #: 交付那条路：命令行 bake（它自带世界、自己从起始帧跑到末帧）。
 BAKE_FIXTURE_MODEL = "assets/fixtures/chain-hang.pmx"
@@ -353,6 +365,9 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
             stepped = STEP.match(line.strip())
             if stepped is not None:
                 steps[int(stepped.group("index"))] = stepped.groupdict()
+            batch = VIEWPORT.match(line.strip())
+            if batch is not None:
+                steps.setdefault(int(batch.group("index")), {})["batch_sha256"] = batch.group("batch_sha256")
             physical = PHYSICS.match(line.strip())
             if physical is not None:
                 physics[int(physical.group("index"))] = physical.groupdict()
@@ -436,8 +451,9 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
         for index, target in enumerate(CURSOR_WALK):
             _cursor, named = self.walk[index]
             problems += named_run_problems("naming the appearance at frame %d" % target, named)
-            self.assertRegex(str((named["cells"] or {}).get("upload_fingerprint")), HEX64,
-                             "the named read at frame %d answered no upload fingerprint: %s"
+            #   两格分开判：身份那一格判形状，内容摘要那一格判 64 位。
+            self.assertRegex(str((named["cells"] or {}).get("upload_fingerprint")), BATCH_IDENTITY,
+                             "the named read at frame %d answered no identity for the batch: %s"
                              % (target, json.dumps(named["cells"])))
         self.assertEqual(problems, [], "\n".join(problems))
         #   世界已经站在那一帧时，点名那条路一次都不跑（否则它就是在替别人重放）。
@@ -511,6 +527,19 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
             problems += kept_problems("the window op %r" % op, report["steps"].get(2) or {}, step,
                                       UPLOAD_CELLS)
         self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_a_batch_that_moved_over_a_command_that_changed_nothing_turns_that_criterion_red(self):
+        #   反证臂：同一个判据函数喂给"那条命令之后那批字节换了"的一对读数必须红、并点名
+        #   是哪一格 —— 不然"帧号没动 + 字节没动"这两格里的后者可以是一个永远相等的空格。
+        standing = dict(self.probe["steps"].get(2) or {})
+        control = kept_problems("the control arm", standing, dict(standing), UPLOAD_CELLS)
+        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
+        moved = dict(standing)
+        moved["batch_sha256"] = "0" * 64
+        problems = kept_problems("a batch that moved", standing, moved, UPLOAD_CELLS)
+        self.assertTrue(problems, "a batch of bytes that changed under a command that changed nothing"
+                                  " is still judged as fine => that criterion spins on nothing")
+        self.assertIn("batch_sha256", "\n".join(problems))
 
     def test_the_delivery_path_still_bakes_the_whole_range_with_its_own_world(self):
         problems = bake_problems("the command line bake", self.bake)

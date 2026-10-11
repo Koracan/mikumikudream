@@ -793,6 +793,9 @@ void MainWindow::hand_over_session_scene(const ViewportScene& next) {
     if (viewport_ != nullptr) {
         // 为什么：set_scene() 会标脏 ⇒ 下一次 render 重建一整批 GPU 缓冲。每一条命令都来一次的话，
         // 那一批缓冲每一条命令都要重建；这几格一样就说明**手上那份就是这一份**（不比指针）。
+        //   这一比的前提是**身份**（帧号 / 起始帧 / 预览态 / 会话侧序号 / 编辑版本号 / 条数）：
+        //   它回答的是"是不是刚交过来的那一批"。"这几个字节是什么"是另一件事，
+        //   要确认"字节一模一样"就得点名（探针那一行自己现算一把才能回答）。
         const bool same = !viewport_->scene_dirty() &&
                           viewport_->scene().frame == next.frame &&
                           viewport_->scene().instances.size() == next.instances.size() &&
@@ -997,7 +1000,12 @@ std::string MainWindow::live_widgets_json() const {
                "," + json::quote("instances") + ":" +
                json::integer(static_cast<long long>(scene.instances.size())) +
                "," + json::quote("camera_matrix_sha256") + ":" +
-               json::quote(scene.camera_matrix_sha256) + "}";
+               json::quote(scene.camera_matrix_sha256);
+        //   这一条 op 就是"点名要这些字节"的那一类入口（按需的只读读数），所以它自己付这一份：
+        //   **控件手上那一批**的内容摘要，值就是它自己那份场景里的顶点流 + 索引流。
+        //   身份（fingerprint 那一格）只回答"是不是刚交过来的那一批" —— 要问"字节一模一样"就读这一格。
+        out += "," + json::quote("batch_sha256") + ":" +
+               json::quote(viewport_scene_fingerprint(scene)) + "}";
     }
     out += "," + json::quote("timeline") + ":";
     if (timeline_ == nullptr) {
