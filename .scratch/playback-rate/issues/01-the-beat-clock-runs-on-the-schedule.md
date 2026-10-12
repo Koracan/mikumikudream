@@ -69,3 +69,17 @@ python .dsh/wt/clock-harness/miku/miku_work.py "$PWD"                # 真资产
 **孔径**（取件流水 50 ms 一格）：6 s ≈ ±0.7%、100 s ≈ ±0.08%、600 s ≈ ±80 ppm ⇒ 判 0.1% 只有 ≥100 s 够用，6 s 那几条只能说明"大致在名义附近"。计时与真窗口类测量要**独占机器**：别的 agent 的编译或窗口会把读数抬高（曾经等 910 s 才等到干净），撞上就作废、留证据重跑。
 
 **两条别重走的更正**：`play:<n>` 是 `timeline_->tick()` 的紧循环、不经过节拍器 ⇒ 它量的是每帧工作量，**不是钟**；"每拍重设定时器 0.4~1.0 ms"与请求间隔、工作量都无关，那是**执行器**的钱不是浪费（"只在间隔变了才重设"那一档更差）。
+
+## Comments
+
+- 落地：分支 `feat/pr-01-the-beat-clock-runs-on-the-schedule`（`bd37f2b` → rebase 到 main 后 `7897b75`，fast-forward 进 main）。改动面 10 个文件、+266/−18。
+- 机制（只动实时预览那条路）：ADR-0040 的决定 1~3 落在 `src/gui/timeline.{h,cpp}` 的四个纯函数（`beat_due_ns` / `beat_interval_ms` / `beat_schedule_lag_ms` / `nominal_beat_period_ms_text`）与 `timeline_panel` 的 `arm_beat_clock` / `advance_beat_schedule`；`Qt::PreciseTimer` 拿掉 15.625 ms 栅格（原型 V5/V6/V8 那一族本来就带它）；日程在**这一拍干完活之后**推进（`tick(); advance_beat_schedule();`）—— 探针那种手动连调 `tick()` 不推日程，`test_114` 的"同一个 tick 里推帧与常驻互斥"形状判据一字未动。算式只有 `timeline.cpp` 那一份（全仓 grep 无第二处）。
+- 三个数（同名同义、两条缝）：面板那一行 `interval_ms=33.3333 beat_count=… schedule_lag_ms=…`（`interval_ms` 改成报**名义节拍周期**）；`op=widgets` 的 `timeline` 那一块同样三格；端口声明表的 `timeline` 那一格与 `test_92` 的字段表跟着改。活窗口那三格真的在动（T01 的读数：`beat_count` 38→70→102→134、`schedule_lag_ms` 恒 0~1）。
+- 纯函数缝：`mmdm_gui.exe timeline_probe`（offscreen、无真窗口）印出钟自己那份日程。复核逐字：`[BEAT] nominal_period_ns=33333333 interval_ms=33.3333 ordinals=0..30 anchor_ns=0` / `due_ns=0,33333333,…,999999990`（30 个间隔之和 = 30 x 33333333）。
+- 判据：既有那条钉 `interval_ms == "33"` 的判据按新含义重写（期望值来自 1000/30 的**定义**）+ 自带反证臂（喂 `"33"` ⇒ 红并点名 `'33'` 与 `'33.3333'`）；纯函数算术判据今天买到的是"那条判据打得进去"（`beat_schedule_problems`），红路径（喂"逐拍累加"那版的值）按票面纪律留给票 02。
+- 读数（T01 自己量，逐字命令与原始行在它的回报里）：≥100 s = 3023 拍 / 100.792 s = **33.341846 ms（+255 ppm = +0.026%）**；卡顿 3 s / 6 s：最大桶 40 拍/秒、最大槽跳变 4 拍、落后 3003.8 / 5983.4 ms（= 占住时长本身），此后 12 s 不涨不被吃掉。
+- **复核（tech lead，在合并后的 main 上重量一遍）**：`7897b75`，exe sha1 `203a43aef4e7da5f25211bb6fcd07ff6e0da7681`；12 连清（55 s）、括号中机器状态干净（0 台别的 mmdm 窗口）；**≥100 s = 3029 拍 / 101.000 s = 33.344359 ms（+330.8 ppm = +0.033%）**，孔径 ±0.08%（±800 ppm）；6 s 三档 33.372 / 33.371 / 33.213 ms（+1167 / +1130 / −3611 ppm，孔径 ±0.7%）；卡顿 3 s：落后 3049.7 ms、最大桶 36 拍/秒、最大槽跳变 4 拍、`caught_up_after_s = null`；卡顿 6 s：落后 6016.8 ms（窗口自报占住 6029 ms）、最大桶 36 拍/秒、12 s 末仍是 6016.8 ms。原始读数 `.dsh/wt/clock-harness/verify-main.log`。
+- 全量档（合并后的 main，`MMDM_TEST_LOAD=idle`）：`[RUN] tier=full jobs=8 elapsed=713.0s cases=2766 pass=2766 fail=0 error=0 skip=0`（`build/test-results/20261012T105617Z-full-j8.txt`）。
+- 两处偏差的裁决：①**重锚形状**（T01 落成"锚 = 现在 − 已走拍数 x 一格"、拍号单调，而不是原型逐字的 `anchor=now; ordinal=0; due=now`）—— **接受**：同一条机制下它满足 ADR-0040 决定 3（重锚到"现在"，不是"现在 + 一格"）与本票的验收（一拍都不补 + 世界落后 = 占住时长本身），而且"已走拍数"因此是单调读数（原型那个 `ordinal = 0` 会与这一格冲突）。②6 s 档 +0.9~1.8 kppm：落在 ±0.7% 孔径内；ADR-0040 §4 本来就写明长括号利率带正偏（机器相关）。
+- 登记（不在本票射程，别顺手改）：`tests/test_114_the_world_keeps_running.py` 第 71 行那句行注释还引着本票删掉的 `playback_timer_interval_ms`（只是注释，那条判据自己绿）；`src/gui/main.cpp:165` 一处 `%d` 配 `qsizetype` 的编译警告来自 `dd4db8a`，与本票无关。
+- 没做到的：无（三条真窗口读数都拿到干净读数；纯函数算术判据的红路径按票面留给票 02）。
