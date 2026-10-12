@@ -78,6 +78,11 @@ RESIDENT_PHASE = "real_time_world_advance"
 REPLAY_PHASE = "evaluation_replay"
 ASSEMBLY_PHASE = "viewport_assembly"
 
+#: 一格名义周期（30fps 的一拍 = 1000/30 ms）。日程落后超过它就说明钟欠它自己的日程一整格。
+ONE_GRID_MS = 33
+#: 名义节拍（拍/秒）。期望值来自**定义**（30），不从被测实现现读。
+NOMINAL_BEATS_PER_S = 30.0
+
 #: 本模块的器械：$MMDM_WINDOW_HIDDEN_MS=<n>。它**先隐藏、后显示回来**，所以"不可见即停"与"重新可见后接着走"
 #: 这两半在同一台窗口上判得到。n 读得大一点：隐藏那一段要盖住下面那几次读取（读之前先看表，落在窗外就是红的）。
 HIDDEN_MS = 9000
@@ -139,6 +144,13 @@ def cell(delta, name):
 def beats_of(delta):
     """这一段里常驻那一拍走了几次（按它自己的名字读）。"""
     return int(cell(delta, RESIDENT_PHASE).get("calls") or 0)
+
+
+def clock_cell(widgets, key, missing=-1):
+    """钟自己的两个数里的一格（`widgets["timeline"][key]`）；取不到就是 missing（不许当成 0）。"""
+    block = widgets.get("timeline")
+    value = (block or {}).get(key) if isinstance(block, dict) else None
+    return int(value) if isinstance(value, int) and not isinstance(value, bool) else missing
 
 
 def injection_lines(lines):
@@ -233,6 +245,43 @@ def resident_phase_problems(label, delta, handovers_moved):
         problems.append("%s: the window was handed the world %d time(s) while the assembly ran %r time(s): the"
                         " naming half of the beat is not the one that handed it over"
                         % (label, handovers_moved, assembly.get("calls")))
+    return problems
+
+
+def the_clocks_own_numbers_problems(label, before, after, phase_beats, gap_s):
+    """钟自己的两个数（已走拍数 / 日程落后）与那一格相位账：三样独立读数必须互相说得通。空 = 一致。
+
+    为什么这么判：
+      * **日程落后 <= 一格**是钟自己报的数。超过一格就意味着它欠自己的日程一整格，而按定义它那时本该
+        重锚到"现在"（欠账丢掉）—— 所以这个数一旦越界，"落后只丢不补"就不是它自己在说的话；
+      * **那两个计数器数的是同一批拍**：相位那一笔（`real_time_world_advance.calls`）与钟自己的已走
+        拍数是两条独立入口上的读数，同一段静置里它们的差只允许是**这一次运行自己量出来的那两小段空档**
+        里跨过去的拍，再加一个小的记账余量（实测 200 拍上差 0~2 拍）。差得更多就是"这两个数数的不是
+        同一件事"：冻结的计数器、翻倍的计数器、中途被重新起锚（清成 0）的计数器都落在这里。
+    """
+    problems = []
+    for read, side in ((before, "before"), (after, "after")):
+        lag = clock_cell(read, "schedule_lag_ms")
+        if lag < 0:
+            problems.append("%s: the %s reading carries no %s at all, so the clock's own promise is not visible"
+                            " in this bracket" % (label, side, "schedule_lag_ms"))
+        elif lag > ONE_GRID_MS:
+            problems.append("%s: the clock reports a schedule lag of %d ms (%s the bracket) while one nominal"
+                            " beat is %d ms: it owes its own schedule more than one whole grid, and at that point"
+                            " it is supposed to have re-anchored to now" % (label, lag, side, BEAT_MS))
+    walked = clock_cell(after, "beat_count") - clock_cell(before, "beat_count")
+    if clock_cell(before, "beat_count") < 0 or clock_cell(after, "beat_count") < 0:
+        problems.append("%s: the clock's own count is not in the widget reading at all (%s -> %s)"
+                        % (label, before.get("timeline"), after.get("timeline")))
+    else:
+        #   这一次运行自己的孔径：两个按需读数之间那两小段空档（毫秒级）里至多跨过几拍，加一个 5% 的
+        #   记账余量 —— 两条入口的计数器都单调，同一段静置里它们数的就是同一批拍。
+        allowance = 3 + int(NOMINAL_BEATS_PER_S * gap_s + 0.999) + int(0.05 * max(0, phase_beats) + 0.999)
+        if abs(walked - phase_beats) > allowance:
+            problems.append("%s: the clock walked %d beat(s) in this bracket while the phase account recorded"
+                            " %d beat(s) (they may differ by at most %d: the two readings are %sms apart and"
+                            " both count one beat per tick): the clock's own count is not the beats this world ran"
+                            % (label, walked, phase_beats, allowance, round(gap_s * 1000.0, 1)))
     return problems
 
 
@@ -449,11 +498,18 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
         #   括号收尾那一次读数自己）。相位的名字那一条判据正是落在这一段上。
         cls.grow_commands_before = cls.state().get("commands")
         cls.grow_phases_before = cls.phases()
+        cls.grow_phases_before_at = time.perf_counter()
         cls.grow_before = cls.widgets()
+        cls.grow_widgets_before_at = time.perf_counter()
         cls.grow_t0 = time.time()
         time.sleep(0.9)
         cls.grow_after = cls.widgets()
+        cls.grow_widgets_after_at = time.perf_counter()
         cls.grow_phases_after = cls.phases()
+        cls.grow_phases_after_at = time.perf_counter()
+        #   两条按需读数之间那两小段空档：钟自己的那两个数与相位账的差只允许是这几毫秒里跨过去的拍。
+        cls.grow_gap_s = ((cls.grow_widgets_before_at - cls.grow_phases_before_at) +
+                          (cls.grow_phases_after_at - cls.grow_widgets_after_at))
         cls.grow_visible_s = time.time() - cls.grow_t0
         cls.grow_delta = phase_delta(cls.grow_phases_before, cls.grow_phases_after)
         cls.grow_commands_after = cls.state().get("commands")
@@ -714,6 +770,54 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
         self.assertIn(RESIDENT_PHASE, "\n".join(problems))
         self.assertEqual(frozen_beats, 0)
 
+    # ---- 钟自己的两个数（已走拍数 / 日程落后）与那一格相位账是三条独立读数
+
+    def test_the_clocks_own_two_numbers_account_for_the_same_beats(self):
+        problems = the_clocks_own_numbers_problems("the visible stretch", self.grow_before, self.grow_after,
+                                                   beats_of(self.grow_delta), self.grow_gap_s)
+        self.assertEqual(problems, [], "\n".join(problems))
+        print("[T114] the clock's own cells over the idle bracket: beat_count %s -> %s, schedule_lag_ms %s ->"
+              " %s, the phase account recorded %d beat(s) over %.2fs (the two readings are %.1f ms apart)"
+              % (clock_cell(self.grow_before, "beat_count"), clock_cell(self.grow_after, "beat_count"),
+                 clock_cell(self.grow_before, "schedule_lag_ms"), clock_cell(self.grow_after,
+                                                                             "schedule_lag_ms"),
+                 beats_of(self.grow_delta), self.grow_visible_s, self.grow_gap_s * 1000.0))
+
+    def test_a_clock_that_is_not_the_beats_turns_that_criterion_red(self):
+        control = the_clocks_own_numbers_problems("the visible stretch", self.grow_before, self.grow_after,
+                                                  beats_of(self.grow_delta), self.grow_gap_s)
+        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
+        beats = beats_of(self.grow_delta)
+        #   ---- 反证甲：钟自己的已走拍数**冻住**了（相位账照旧记了这么多拍）。
+        frozen = dict(self.grow_after)
+        frozen["timeline"] = dict(self.grow_after.get("timeline") or {})
+        frozen["timeline"]["beat_count"] = clock_cell(self.grow_before, "beat_count")
+        problems = the_clocks_own_numbers_problems("the visible stretch", self.grow_before, frozen, beats,
+                                                   self.grow_gap_s)
+        self.assertTrue(problems, "a clock whose own count stood still while %d beat(s) ran is still judged as"
+                                  " fine" % beats)
+        joined = "\n".join(problems)
+        self.assertIn("0 beat(s)", joined, joined)
+        self.assertIn(str(beats), joined, joined)
+        #   ---- 反证乙：钟欠它自己的日程一格以上（日程落后那一格 = 好几格）。
+        late = dict(self.grow_after)
+        late["timeline"] = dict(self.grow_after.get("timeline") or {})
+        late["timeline"]["schedule_lag_ms"] = 10 * ONE_GRID_MS
+        problems = the_clocks_own_numbers_problems("the visible stretch", self.grow_before, late, beats,
+                                                   self.grow_gap_s)
+        self.assertTrue(problems, "a clock that owes its own schedule ten whole grids is still judged as fine")
+        joined = "\n".join(problems)
+        self.assertIn(str(10 * ONE_GRID_MS), joined, joined)
+        self.assertIn(str(BEAT_MS), joined, joined)
+        #   ---- 反证丙：钟自己的那一格整个缺席（"没有这一格"与"这一格是 0"不是一回事）。
+        missing = dict(self.grow_after)
+        missing["timeline"] = dict(self.grow_after.get("timeline") or {})
+        missing["timeline"].pop("schedule_lag_ms", None)
+        problems = the_clocks_own_numbers_problems("the visible stretch", self.grow_before, missing, beats,
+                                                   self.grow_gap_s)
+        self.assertTrue(problems, "a widget reading without the clock's own schedule lag is still judged as"
+                                  " fine")
+        self.assertIn("schedule_lag_ms", "\n".join(problems))
     # ---- 常驻那一笔耗时有自己的名字
 
     def test_the_resident_beat_is_accounted_by_its_own_name_and_not_as_a_replay(self):

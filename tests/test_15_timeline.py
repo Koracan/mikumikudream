@@ -214,6 +214,24 @@ def parse_beat_schedule(text):
     return head, dues, problems
 
 
+def accumulated_and_rounded_schedule(nominal_ns, ordinals, anchor_ns=0):
+    """「逐拍累加 floor(1e9/30) + 每拍把到点时刻四舍五入成整毫秒」那一版日程交出来的到点时刻。
+
+    它就是被否决的那一族（状态量日程 / 固定 33 ms）：拍周期逐拍累加、每一拍再把累积值取整成整毫秒，
+    取整误差于是攒成一个系统项。这里算的是**反证臂**要喂给 beat_schedule_problems 的值 ——
+    被测实现今天走的不是这条算式（它由拍号直接乘出来）。
+    """
+    step = nominal_ns                  # floor(1e9/30)：一拍攒多少纳秒
+    millisecond = 10 ** 6
+    dues = []
+    accumulated = anchor_ns
+    for index in range(ordinals + 1):
+        if index:
+            accumulated += step
+        dues.append(int(round(accumulated / millisecond)) * millisecond)
+    return dues
+
+
 def beat_schedule_problems(nominal_ns, anchor_ns, ordinals, dues):
     """「拍号 -> 到点时刻」的算术：due(k) = 锚 + k x 名义节拍周期。空 = 一致。
 
@@ -808,13 +826,25 @@ class TimelineWidgetProbeTest(unittest.TestCase):
         self.assertEqual(head["interval_ms"], NOMINAL_MS_TEXT,
                          "the schedule line reports interval_ms=%s while one nominal beat is %s ms"
                          % (head["interval_ms"], NOMINAL_MS_TEXT))
-        problems = beat_schedule_problems(int(head["nominal_ns"]), int(head["anchor_ns"]),
-                                          int(head["ordinals"]), dues)
+        nominal_ns = int(head["nominal_ns"])
+        problems = beat_schedule_problems(nominal_ns, int(head["anchor_ns"]), int(head["ordinals"]), dues)
         self.assertEqual(problems, [], "\n".join(problems))
-        #   反证臂（喂"逐拍累加"那版的值：每拍 +33ms 的整毫秒网格）按票 01 的纪律在**票 02** 里补；
-        #   这一条今天买到的是"那条判据打得进去" —— 缝在、名字在、值是真的、算式只有一份。
+        #   反证臂：把日程换成"逐拍累加 floor(1e9/30) + 每拍四舍五入成整毫秒"那一版的值（ADR-0040
+        #   §被否决的里那一族），这条判据必须红，而且要点名它判的是哪两个数 —— 相邻到点时刻之差
+        #   对**一整格名义周期**（33000000 对 33333333），以及前 N 个间隔之和对 N x 名义周期。
+        accumulated = accumulated_and_rounded_schedule(nominal_ns, int(head["ordinals"]))
+        broken = beat_schedule_problems(nominal_ns, 0, int(head["ordinals"]), accumulated)
+        self.assertTrue(broken, "a schedule built by accumulating whole milliseconds is still judged as fine")
+        joined = "\n".join(broken)
+        self.assertIn("33000000 ns", joined, joined)
+        self.assertIn("%d ns" % nominal_ns, joined, joined)
+        self.assertIn("%d ns" % sum(accumulated[index + 1] - accumulated[index]
+                                    for index in range(len(accumulated) - 1)), joined, joined)
+        self.assertIn("%d ns" % ((len(accumulated) - 1) * nominal_ns), joined, joined)
         print("[BEAT] the schedule the clock runs on: %d due(s) from the anchor %s ns, every interval %s ns"
               % (len(dues), head["anchor_ns"], head["nominal_ns"]))
+        print("[BEAT] the counter-proof (accumulate floor(1e9/30) per beat and round every due to whole"
+              " milliseconds) is red on %d count(s):\n%s" % (len(broken), joined))
 
 
 class Ticket13ContractTest(unittest.TestCase):

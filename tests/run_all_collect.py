@@ -589,7 +589,15 @@ WINDOW_COLD_START_BUDGETS = {
         " window_probe launch runs the third face (the console entry, i.e. the very same run_session_command, on its"
         " own session). Three launches is the minimum: the port's fixtures, the dump's frame digest and the"
         " console's own session cannot be the same process, and every criterion reads those runs' own numbers"),
-
+    "test_122_the_beat_clock_keeps_its_schedule": (1, "the beat clock after the window thread was held: ONE"
+        " **real-display** control port carries **both** tiers (3 s and 6 s) -- the thing that holds the window"
+        " thread is a script run on that window's own thread (a run_script with a time.sleep in it, the same"
+        " thing as one long export command), and every cell this criterion reads is that one window's: the phase"
+        " account (op=phases), the clock's own two numbers (op=widgets), the holding script's own report of how"
+        " long it held the thread, and the 12 s of sampling after each release. One launch is the minimum: 'this"
+        " clock, held, comes back without making up the lost time' is one clock's own history, so the two tiers"
+        " have to be the same process -- a second launch would be a different clock (a fresh anchor and a fresh"
+        " beat count) and the reading would be about that one instead"),
 }#: 「窗口冷启」= 一次窗口二进制的进程启动。数它的钩子按**可执行文件名**认（不依赖 PATH /
 #: 环境变量），所以这条判据在任何机器上数的是同一件事。
 WINDOW_BINARY_NAME = "mmdm_gui.exe"
