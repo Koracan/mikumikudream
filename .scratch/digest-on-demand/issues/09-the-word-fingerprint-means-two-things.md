@@ -1,6 +1,6 @@
 # 09: `fingerprint` 这一个词今天指两件事（身份 / 内容摘要）
 
-**Status:** open（欠账，未开工）
+**Status:** landed
 
 **登记来源：** 票 04 的回报（它按票面只改了 `timeline_panel.h` 那个名不副实的 `edit_sha256`，其余同族名字没动）。
 
@@ -14,5 +14,13 @@
 
 **Blocked by:** None ｜ **Status:** open（本次 feature 不做，留给它自己的一票）
 
-- [ ] 名字收拢：内容摘要一族的名字说得出"内容"，身份一族的名字说得出"身份"；线上键一改，判据与作文档一起跟。
-- [ ] 反证：只改名字不改调用点（或只改一半）⇒ 那条按键取值的判据必须红并点名。
+- [x] 名字收拢：内容摘要一族的名字说得出"内容"，身份一族的名字说得出"身份"；线上键一改，判据与作文档一起跟。
+- [x] 反证：只改名字不改调用点（或只改一半）⇒ 那条按键取值的判据必须红并点名。
+
+## Comments
+
+- 落地：分支 `feat/dod-09-fingerprint-becomes-identity-or-digest`（`dd4db8a`，rebase 到 `fc07ebe` 后 fast-forward 进 main）。86 文件、+499/−498。
+- **归零**：`grep -rniI 'fingerprint|指纹' src tools tests docs CONTEXT.md i18n benchmarks` = **0 处**（没有需要登记的例外）。按值分类的逐处点名表在它的回报里（内容摘要 → `digest`，身份 → `identity`）。
+- 反证 ①：只把**读的那一半**留在旧键名 ⇒ 三条判据当场 `KeyError: 'fingerprint'` 点名（臂已撤）。
+- 反证 ②：改名之后三枚摘要**逐位不变**（`edit_data 922f2b9c…e418`、帧 5 `84586212…5c43`、`viewport_batch 30f4e0d2…4d54`）。
+- 复核（tech lead）：合并后在 main 上再跑一次 —— 全量档 `2766/0`（`build/test-results/20261012T060214Z-full-j8.txt`）、零命中、值逐位不变（`.dsh/tmp/verify-01/final-main-09.json`）。
