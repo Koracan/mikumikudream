@@ -4,7 +4,7 @@
 
 **Blocked by:** 03.
 
-**Status:** ready-for-agent
+**Status:** landed（落地：main `77461af`（rebase 进 main 后；分支上原为 `45759f2`）；本票一笔。tech lead 复核：自跑一遍快档 2451/0；另用探针自己驱动了一遍那条不变量——`open_model` / `open_motion` / `set_frame` / `select_bone` / `pose:rx` / `keypose` / 有东西可撤的 `undo` 各让**会话账恰好长一行**（记录 0），面板开关与 `help_usage` 让**记录长一行**（会话账 0），而一次拒绝（`pose:tx` 打在不可平移的骨上）**两列都不长**；`account_lines` 那一格现读着 1/2/3/4。bench 由本票跑（`[OK] bench`，8/8，100.082 s，`state_and_log` calls=19 / ms=0.0521）。验收帐见 Comments）
 
 - [x] 一次会话语义的触发让会话账恰好长一行；窗口自己的事（面板开关、帮助）不长；拒绝不长（什么都没做）。
 - [x] 脚本读得到那一格计数，读不到整份账。
