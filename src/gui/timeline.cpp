@@ -5,7 +5,7 @@
 #include "eval/motion_edit.h"
 #include "eval/vmd_draft.h"
 #include "gui/digest_sources.h"   // 点名要一份编辑数据摘要（经摘要算子：本仓唯一按请求算内容摘要的地方）
-#include "gui/phase_ledger.h"   // 分相累计（谁会出现在读数里由那七个相位名说完）
+#include "gui/phase_ledger.h"   // 分相累计（谁会出现在读数里由那八个相位名说完）
 #include "io/json_writer.h"
 #include "io/nanoem_support.h"   // io::read_binary_file（读源动作的**原始字节**：自检的判据那一半）
 #include "io/pmx_reader.h"

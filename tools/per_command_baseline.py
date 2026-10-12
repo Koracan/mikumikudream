@@ -17,7 +17,7 @@
 线程记的等的那一段，而相位累计是产品在旁边自己数的 —— 三者都出自**一次真跑**，这里一个都不自己算。
 
 相位读数的口径是**两次读的差**（本仓既有的成对读数形状）：读数只按**名字**取，不按位置；所以这里
-不假设那六个相位的顺序，也不假设一共只有六个键 —— 它按名字相减，名字不认识的照原样报出来。
+不假设那八个相位的顺序，也不假设一共只有八个键 —— 它按名字相减，名字不认识的照原样报出来。
 
 它**不进测试**：tests/ 里没有任何一条用例调它，它也不住在 tests/ 下。跑在验收与开发时。
 
@@ -273,7 +273,7 @@ class Port(object):
         return self.ask({"op": "run_script", "script": "import mmdm\n" + code})
 
     def phases(self):
-        """那一条按需的只读请求：六相各被跑过几次、一共多少毫秒（累计值）。"""
+        """那一条按需的只读请求：八相各被跑过几次、一共多少毫秒（累计值）。"""
         answer = self.ask({"op": "phases"})
         block = answer.get("phases")
         return block if isinstance(block, dict) else {}
@@ -290,7 +290,7 @@ class Port(object):
 
 
 def phase_delta(before, after):
-    """两次累计读数之差：按**名字**相减，不假设顺序，也不假设只有六个键。"""
+    """两次累计读数之差：按**名字**相减，不假设顺序，也不假设只有八个键。"""
     delta = {}
     for name in sorted(set(before) | set(after)):
         was = before.get(name) if isinstance(before.get(name), dict) else {}

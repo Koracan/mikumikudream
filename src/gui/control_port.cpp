@@ -2140,7 +2140,7 @@ struct ControlPort::Impl {
             return outcome;
         }
         //   另一条按需的只读 op：分相累计。它**什么都不跑**（只把累加器现读一份出来），所以它自己
-        //   不会把那六相推高 —— 否则"这条命令花在哪"就会被读数本身污染。
+        //   不会把那八相推高 —— 否则"这条命令花在哪"就会被读数本身污染。
         if (name == "phases") {
             outcome.phases = phase_totals_json();
             outcome.text = "the per-phase accumulations of this session's work so far (calls and "
