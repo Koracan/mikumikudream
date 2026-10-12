@@ -12,6 +12,7 @@
 #include "gui/project_file.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <string>
@@ -156,7 +157,26 @@ std::string reading_text(double value);
 std::string display_text(double value);
 std::string frame_time_seconds_text(FrameIndex frame, const std::string &time_base);
 
-int playback_timer_interval_ms();
+//   名义节拍周期：30fps 的一拍 = 1e9/30 纳秒（整数除法只在纳秒上丢 1/3 纳秒）。它是钟与读数的
+//   **同一个**定义：交给 QTimer 的那个整毫秒间隔是从这张日程上算出来的剩余时间，不是这一格。
+constexpr std::int64_t kBeatPeriodNs = 1000000000LL / kTimelineFPS;
+constexpr std::int64_t kBeatNsPerMs = 1000000LL;
+
+//   拍号 -> 到点时刻：due(k) = 锚 + k x 名义节拍周期（整数纳秒）。第 k 拍**该在**这一刻。
+//   钟与读数走的是这**一个**函数：不逐拍累加（每一拍的取整误差会攒成系统项），也不把
+//   "到现在还差多少"写回日程（那会把抖动攒成系统项）。
+std::int64_t beat_due_ns(std::int64_t anchor_ns, std::int64_t ordinal);
+
+//   到点时刻 -> 交给定时器的整毫秒：四舍五入，下限 1ms（0ms 在 Qt 里是"能跑就跑"）。
+//   把日程化成毫秒只发生在这一处。
+int beat_interval_ms(std::int64_t due_ns, std::int64_t now_ns);
+
+//   日程落后（读数，整毫秒）：迟到的那一份；还没到点（due 在将来）= 0 —— 落后是欠账，不是差距。
+int beat_schedule_lag_ms(std::int64_t now_ns, std::int64_t due_ns);
+
+//   名义节拍周期那一格的读数文本（毫秒，四位小数）：它答的是"名义周期是多少"，
+//   不答"这一拍实际等了多久"。
+std::string nominal_beat_period_ms_text();
 
 
 // 「它实际会拿去显示的那份数据」的摘要。四个子摘要各自独立、顺序固定（都按 float32 字节算 sha256）：

@@ -42,7 +42,9 @@ CAM_SOURCE_BYTES = 416
 CAM_FIRST_DIFFERENCE = 367
 PANEL_LINE = re.compile(
     r"^\[OK\] gui timeline panel: slider=(?P<slider>\d+) value=(?P<value>-?\d+) frame=(?P<frame>-?\d+) "
-    r"start=(?P<start>-?\d+) end=(?P<end>-?\d+) playing=(?P<playing>\d) interval_ms=(?P<interval_ms>\d+) "
+    r"start=(?P<start>-?\d+) end=(?P<end>-?\d+) playing=(?P<playing>\d) "
+    r"interval_ms=(?P<interval_ms>\d+\.\d+) beat_count=(?P<beat_count>-?\d+) "
+    r"schedule_lag_ms=(?P<schedule_lag_ms>-?\d+) "
     r"time=(?P<time>\S+) seconds=(?P<seconds>\S+) cache=(?P<cache>\S+) has_session=(?P<has_session>\d) "
     r"edit_records=(?P<edit_records>\d+) bone=(?P<bone>\S*) vertex=(?P<vertex>\S*) "
     r"digest=(?P<digest>\S*) error=(?P<error>.*?) load_end=(?P<load_end>-?\d+) "

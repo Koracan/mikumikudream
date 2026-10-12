@@ -1438,7 +1438,10 @@ WIDGET_OP = "widgets"
 WIDGET_FIELDS = ("handovers", "viewport", "timeline")
 WIDGET_VIEWPORT_FIELDS = ("frame", "identity", "batch_sha256", "instances",
                           "camera_matrix_sha256")
-WIDGET_TIMELINE_FIELDS = ("has_session", "frame", "start_frame", "end_frame", "slider_value")
+#: 那一块里时间轴面板自己那几格，外加**钟自己那三个数**（与面板那一行同名同义）：
+#: 名义节拍周期 / 已走拍数 / 日程落后。`interval_ms` 报的是名义周期（1000/30），不是"这一拍等了多久"。
+WIDGET_TIMELINE_FIELDS = ("has_session", "frame", "start_frame", "end_frame", "slider_value",
+                          "interval_ms", "beat_count", "schedule_lag_ms")
 
 #: 一个 sha256 的十六进制形态（视口那份场景的摘要与相机矩阵都是它）。
 HEX64 = re.compile(r"^[0-9a-f]{64}$")

@@ -153,7 +153,11 @@ const std::vector<ControlPortField>& control_port_widget_fields()
                            "(the batch's IDENTITY) / batch_sha256 (that batch's content digest, computed "
                            "here because this request named it) / instances / camera_matrix_sha256"},
         {"timeline", true, "the timeline panel's own readings: has_session / frame / start_frame / "
-                           "end_frame / slider_value"},
+                           "end_frame / slider_value, plus the beat clock's own three numbers: interval_ms "
+                           "(the nominal beat period in milliseconds, not how long one beat waited), "
+                           "beat_count (how many beats that clock has walked since it was armed) and "
+                           "schedule_lag_ms (how far behind its own schedule it is right now, never more "
+                           "than one period)"},
     };
     return kFields;
 }

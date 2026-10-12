@@ -42,11 +42,26 @@ FRAME_IDENTITY = re.compile(
 
 PANEL_LINE = re.compile(
     r"^\[OK\] gui timeline panel: slider=(?P<slider>\d+) value=(?P<value>-?\d+) frame=(?P<frame>-?\d+) "
-    r"start=(?P<start>-?\d+) end=(?P<end>-?\d+) playing=(?P<playing>\d) interval_ms=(?P<interval_ms>\d+) "
+    r"start=(?P<start>-?\d+) end=(?P<end>-?\d+) playing=(?P<playing>\d) "
+    r"interval_ms=(?P<interval_ms>\d+\.\d+) beat_count=(?P<beat_count>-?\d+) "
+    r"schedule_lag_ms=(?P<schedule_lag_ms>-?\d+) "
     r"time=(?P<time>\S+) seconds=(?P<seconds>\S+) cache=(?P<cache>\S+) has_session=(?P<has_session>\d) "
     r"edit_records=(?P<edit_records>\d+) bone=(?P<bone>\S*) vertex=(?P<vertex>\S*) "
     r"digest=(?P<digest>\S*) error=(?P<error>.*?) load_end=(?P<load_end>-?\d+) "
     r"identity=(?P<identity>\S*) ?$")
+
+
+#: 名义节拍周期（30fps 的一拍）。期望值从**定义**来（1000/30），不从被测代码现读 ——
+#: 整数纳秒那一格是 1e9/30（丢掉的那 1/3 纳秒是定义里的取整），读数是它的毫秒文本。
+NOMINAL_NS = 10 ** 9 // FPS
+NOMINAL_MS_TEXT = "%.4f" % (1000.0 / FPS)
+
+#: 钟自己的日程算术：`timeline_probe` 印的那两行。它们由**钟自己在用的那一个纯函数**打出来
+#: （只吃拍号与锚，不碰控件、不碰定时器），所以判据不需要真窗口就能打到它。
+BEAT_HEAD = re.compile(
+    r"^\[BEAT\] nominal_period_ns=(?P<nominal_ns>-?\d+) interval_ms=(?P<interval_ms>\S+) "
+    r"ordinals=0\.\.(?P<ordinals>\d+) anchor_ns=(?P<anchor_ns>-?\d+)$")
+BEAT_DUES = re.compile(r"^\[BEAT\] due_ns=(?P<dues>-?\d+(?:,-?\d+)*)$")
 
 
 def cli_exe_candidates():
@@ -163,6 +178,65 @@ def panel_states(text):
         if match:
             states.append(match.groupdict())
     return states
+
+
+def beat_period_problems(state, expected=NOMINAL_MS_TEXT):
+    """面板那一格 interval_ms 报的是不是**名义节拍周期**（1000/30 毫秒）。空 = 一致。
+
+    它判的是**两个数**：名义节拍周期（一拍的**定义**）与交给定时器的那个整毫秒剩余时间
+    （日程上的余数，四舍五入过）。把后者当契约读，这一格就从定义变成了实现细节。
+    """
+    reported = state.get("interval_ms")
+    if reported == expected:
+        return []
+    return ["the panel reports interval_ms=%r while one nominal beat is %r (1000/%d ms): that cell is how long a"
+            " beat is by definition, not the whole-millisecond remainder handed to the timer"
+            % (reported, expected, FPS)]
+
+
+def parse_beat_schedule(text):
+    """探针印出来的那张日程 -> (head, dues, problems)。缺了哪一半都点名。"""
+    head, dues = None, None
+    for line in (text or "").splitlines():
+        match = BEAT_HEAD.match(line)
+        if match is not None:
+            head = match.groupdict()
+            continue
+        match = BEAT_DUES.match(line)
+        if match is not None:
+            dues = [int(piece) for piece in match.group("dues").split(",")]
+    problems = []
+    if head is None:
+        problems.append("the probe printed no [BEAT] nominal_period_ns=... line: the beat schedule's arithmetic"
+                        " is not reachable without a window")
+    if dues is None:
+        problems.append("the probe printed no [BEAT] due_ns=... line: there is no schedule to judge")
+    return head, dues, problems
+
+
+def beat_schedule_problems(nominal_ns, anchor_ns, ordinals, dues):
+    """「拍号 -> 到点时刻」的算术：due(k) = 锚 + k x 名义节拍周期。空 = 一致。
+
+    两个数各钉一半：相邻到点时刻之差都是**一整格名义周期**，而且前 N 个间隔之和恰好 = N x 名义节拍周期
+    （"逐拍累加 + 每拍取整"那版日程在这里会偏）。
+    """
+    problems = []
+    if len(dues) != ordinals + 1:
+        problems.append("the schedule carries %d due(s) for the ordinals 0..%d" % (len(dues), ordinals))
+        return problems
+    if dues[0] != anchor_ns:
+        problems.append("the first due is %d ns while the same line names the anchor %d ns" % (dues[0], anchor_ns))
+    intervals = [later - earlier for earlier, later in zip(dues, dues[1:])]
+    off = [(index, value) for index, value in enumerate(intervals) if value != nominal_ns]
+    if off:
+        problems.append("the interval from beat %d to beat %d is %d ns while one nominal beat is %d ns (%d of the"
+                        " %d intervals are off)" % (off[0][0], off[0][0] + 1, off[0][1], nominal_ns, len(off),
+                                                    len(intervals)))
+    total = sum(intervals)
+    if total != len(intervals) * nominal_ns:
+        problems.append("the first %d intervals add up to %d ns while %d nominal beats are %d ns"
+                        % (len(intervals), total, len(intervals), len(intervals) * nominal_ns))
+    return problems
 
 
 class TimelineDumpTest(unittest.TestCase):
@@ -682,8 +756,22 @@ class TimelineWidgetProbeTest(unittest.TestCase):
         self.assertEqual((states[7]["frame"], states[7]["playing"]), ("7", "0"))
         self.assertEqual(states[8]["frame"], "7")
         self.assertEqual(states[9]["frame"], "5")
+        #   钟那三个数里的一格：面板报的必须是**名义节拍周期**（1000/30 = 33.3333），不是
+        #   "交给定时器的那个整毫秒间隔"（33 —— 那是日程上的剩余时间，四舍五入过）。期望值来自
+        #   名义周期的定义，不从被测代码现读。
+        problems = []
         for state in states:
-            self.assertEqual(state["interval_ms"], "33", "the timer tick = 1000/30 = 33ms")
+            problems.extend(beat_period_problems(state))
+        self.assertEqual(problems, [], "\n".join(problems))
+        #   反证臂：喂"定时器那个整毫秒间隔"那一版（33）必须红，而且要点名它判的是哪两个数。
+        as_the_timer_interval = dict(states[0], interval_ms="33")
+        problems = beat_period_problems(as_the_timer_interval)
+        self.assertTrue(problems, "a panel that reports the timer's whole-millisecond interval (33) instead of"
+                                  " the nominal beat period is still judged as green")
+        joined = "\n".join(problems)
+        self.assertIn(NOMINAL_MS_TEXT, joined, joined)
+        self.assertIn("'33'", joined, joined)
+        for state in states:
             self.assertEqual(state["start"], "0")
             self.assertEqual(state["end"], "40")
             self.assertEqual(state["edit_records"], "0", "the widget is read-only for the session: the edit record has to stay 0")
@@ -705,10 +793,28 @@ class TimelineWidgetProbeTest(unittest.TestCase):
         self.assertEqual(states[4]["frame"], "40")
 
     def test_probe_without_session_still_has_the_widget(self):
+        #   这一次输出里有两件事，一次窗口冷启读掉：那几格活控件读数，以及钟自己的**日程算术**
+        #   （"拍号 -> 到点时刻"是纯函数 —— 打它的那两行不碰控件、不碰定时器）。分两次起窗口就是
+        #   用一个窗口一次断言，那正是冷启预算禁的形状。
         proc = run_gui("timeline_probe")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertIn("[OK]   mmdm_timeline [", text_of(proc))
         self.assertEqual(panel_states(text_of(proc))[0]["has_session"], "0")
+        head, dues, problems = parse_beat_schedule(text_of(proc))
+        self.assertEqual(problems, [], "\n".join(problems))
+        self.assertEqual(int(head["nominal_ns"]), NOMINAL_NS,
+                         "the schedule names a nominal beat of %s ns while 1e9/%d is %d ns"
+                         % (head["nominal_ns"], FPS, NOMINAL_NS))
+        self.assertEqual(head["interval_ms"], NOMINAL_MS_TEXT,
+                         "the schedule line reports interval_ms=%s while one nominal beat is %s ms"
+                         % (head["interval_ms"], NOMINAL_MS_TEXT))
+        problems = beat_schedule_problems(int(head["nominal_ns"]), int(head["anchor_ns"]),
+                                          int(head["ordinals"]), dues)
+        self.assertEqual(problems, [], "\n".join(problems))
+        #   反证臂（喂"逐拍累加"那版的值：每拍 +33ms 的整毫秒网格）按票 01 的纪律在**票 02** 里补；
+        #   这一条今天买到的是"那条判据打得进去" —— 缝在、名字在、值是真的、算式只有一份。
+        print("[BEAT] the schedule the clock runs on: %d due(s) from the anchor %s ns, every interval %s ns"
+              % (len(dues), head["anchor_ns"], head["nominal_ns"]))
 
 
 class Ticket13ContractTest(unittest.TestCase):

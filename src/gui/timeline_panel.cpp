@@ -11,6 +11,8 @@
 #include <QtWidgets/QVBoxLayout>
 
 #include <algorithm>
+#include <chrono>
+#include <cstdint>
 #include <string>
 
 namespace mmdm {
@@ -25,6 +27,14 @@ const char *const TimelinePanel::kDataName = "mmdm_timeline_data";
 namespace {
 
 std::string plain(const QString &text) { return text.toUtf8().toStdString(); }
+
+//   日程上的三个时刻（锚 / 到点 / 现在）都是**整数纳秒**：单调钟的纳秒计数（墙钟会被对时挪走，
+//   对"欠了多少"这件事没有意义）。
+std::int64_t steady_ns() {
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(
+               std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+}
 
 }  // namespace
 
@@ -64,8 +74,16 @@ TimelinePanel::TimelinePanel(QWidget *parent) : QWidget(parent) {
     outer->addWidget(data_label_);
 
     timer_ = new QTimer(this);
-    timer_->setInterval(playback_timer_interval_ms());   // 33 ms：**只是 Qt 的节拍**，不参与语义
-    QObject::connect(timer_, &QTimer::timeout, this, [this] { tick(); });
+    //   缺省的 CoarseTimer 在 Windows 上是"可合并定时器"：整毫秒的请求会被抬到系统时钟栅格
+    //   （本机 15.625ms）的整数倍上，于是响的时刻不是日程上的时刻。
+    timer_->setTimerType(Qt::PreciseTimer);
+    timer_->setInterval(beat_interval_ms(kBeatPeriodNs, 0));   // 起拍前的缺省值：一格名义周期（起锚时按日程重设）
+    QObject::connect(timer_, &QTimer::timeout, this, [this] {
+        tick();
+        //   日程在**这一拍干完活之后**推进：这一拍自己花掉的时间算进日程落后里（不是凭空吃掉），
+        //   而探针那种直接连调 tick() 的手动走拍不推日程（否则那 n 拍会把日程推到未来好几秒）。
+        advance_beat_schedule();
+    });
     QObject::connect(play_button_, &QToolButton::clicked, this, [this] { toggle_play(); });
     QObject::connect(slider_, &QSlider::valueChanged, this, [this](int value) {
         if (value == frame_) return;
@@ -181,8 +199,40 @@ void TimelinePanel::sync_timer() {
     //   端口点名那条收尾），而常驻循环属于会话与窗口 —— 装它的那一刻由窗口说了算，它自己每一拍都会
     //   先问一遍"这一拍该不该走"。
     const bool wanted = playing_ || resident_beat_ != nullptr;
-    if (wanted && !timer_->isActive()) timer_->start();
+    if (wanted && !timer_->isActive()) {
+        arm_beat_clock();   // 每一次真的开动节拍器都重新起锚：上一段停掉的那点时间不欠、也不补
+        timer_->start();
+    }
     if (!wanted && timer_->isActive()) timer_->stop();
+}
+
+//   起锚：第 1 拍 = 锚 + 一格名义周期；日子从这一刻重新算（已走拍数也从头数）。
+void TimelinePanel::arm_beat_clock() {
+    if (timer_ == nullptr) return;
+    beat_anchor_ns_ = steady_ns();
+    beat_count_ = 0;
+    schedule_lag_ms_ = 0;
+    timer_->setInterval(beat_interval_ms(beat_due_ns(beat_anchor_ns_, 1), beat_anchor_ns_));
+}
+
+//   这一拍走完了：先把它记进日程（第几号 + 它迟到多少），再交出下一次的间隔。
+//
+//   落后到**一整格**时把日程重锚到"现在"：欠账丢掉，下一拍还只等一格名义周期 —— 绝不连发
+//   （补回来的形状就是"事件循环被占住之后忽然快一阵"）。重锚只挪锚，不重置拍号：已走拍数那一格
+//   数的是钟真的走了几拍，不是"这条日程从哪开始"。
+void TimelinePanel::advance_beat_schedule() {
+    if (timer_ == nullptr) return;
+    const std::int64_t now_ns = steady_ns();
+    const int walked = beat_count_ + 1;
+    const std::int64_t due_ns = beat_due_ns(beat_anchor_ns_, walked);
+    if (now_ns - due_ns >= kBeatPeriodNs) {
+        beat_anchor_ns_ = now_ns - walked * kBeatPeriodNs;   // 第 walked 拍就落在"现在"这一格上
+        schedule_lag_ms_ = 0;
+    } else {
+        schedule_lag_ms_ = beat_schedule_lag_ms(now_ns, due_ns);
+    }
+    beat_count_ = walked;
+    timer_->setInterval(beat_interval_ms(beat_due_ns(beat_anchor_ns_, beat_count_ + 1), now_ns));
 }
 
 void TimelinePanel::set_resident_beat(std::function<void()> beat) {
@@ -235,7 +285,7 @@ void TimelinePanel::refresh() {
     report_.end_frame = end_;
     report_.load_end_frame = load_end_frame_;
     report_.playing = playing_;
-    report_.interval_ms = playback_timer_interval_ms();
+    report_.interval_ms = nominal_beat_period_ms_text();
     report_.has_session = session_ != nullptr;
     report_.slider_value = slider_ == nullptr ? 0 : slider_->value();
     const FrameTime time = frame_time(static_cast<FrameIndex>(frame_));
@@ -287,10 +337,12 @@ void TimelinePanel::refresh() {
 }
 
 QString TimelinePanel::report_line() const {
+    //   钟自己的三个数挨着：名义节拍周期 / 已走拍数 / 日程落后（后两个现问钟要，见 beat_count()）。
     return QString::fromUtf8(
                "[OK] gui timeline panel: slider=%1 value=%2 frame=%3 start=%4 end=%5 playing=%6 "
-               "interval_ms=%7 time=%8 seconds=%9 cache=%10 has_session=%11 edit_records=%12 "
-               "bone=%13 vertex=%14 digest=%15 error=%16 load_end=%17 identity=%18 "
+               "interval_ms=%7 beat_count=%8 schedule_lag_ms=%9 time=%10 seconds=%11 cache=%12 "
+               "has_session=%13 edit_records=%14 bone=%15 vertex=%16 digest=%17 error=%18 load_end=%19 "
+               "identity=%20 "
                )
         .arg(slider_ == nullptr ? 0 : 1)
         .arg(report_.slider_value)
@@ -298,7 +350,9 @@ QString TimelinePanel::report_line() const {
         .arg(report_.start_frame)
         .arg(report_.end_frame)
         .arg(report_.playing ? 1 : 0)
-        .arg(report_.interval_ms)
+        .arg(QString::fromStdString(report_.interval_ms))
+        .arg(beat_count_)
+        .arg(schedule_lag_ms_)
         .arg(QString::fromStdString(report_.time_text))
         .arg(QString::fromStdString(report_.seconds_text))
         .arg(QString::fromStdString(report_.cache))

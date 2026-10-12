@@ -71,6 +71,20 @@ void settle(QApplication &app) {
     for (int round = 0; round < 8; round++) app.processEvents(QEventLoop::AllEvents, 50);
 }
 
+//   节拍钟的日程算术：**只用那条纯函数** —— 不碰控件、不碰定时器，所以它不需要真窗口；
+//   打印出来的就是钟自己调的那一个算式（这里没有第二份）。判据按名字取值（nominal_period_ns / due_ns）。
+void print_beat_schedule() {
+    constexpr int kOrdinals = 30;
+    std::printf("[BEAT] nominal_period_ns=%lld interval_ms=%s ordinals=0..%d anchor_ns=0\n",
+                static_cast<long long>(kBeatPeriodNs), nominal_beat_period_ms_text().c_str(), kOrdinals);
+    std::string dues;
+    for (int ordinal = 0; ordinal <= kOrdinals; ordinal++) {
+        if (ordinal != 0) dues += ",";
+        dues += std::to_string(beat_due_ns(0, ordinal));
+    }
+    std::printf("[BEAT] due_ns=%s\n", dues.c_str());
+}
+
 // 拒绝的那一句只有这一处：入口名、判的是什么、以及「什么都没做」都在这里成型，
 // 退出码由派发处问注册表那唯一一份映射要（拒绝 = 2）。
 bool refuse(std::string *message, std::string text) {
@@ -416,6 +430,7 @@ int run_probe(const TimelineArgs &args, int argc, char **argv) {
         return 1;
     }
 
+    print_beat_schedule();
     std::printf("[INFO] gui timeline probe: below, step by step, the data ACTUALLY DISPLAYED (each line is what the panel really says"
     " at that step; the expected values are judged by the tests outside, the probe only reports facts)\n");
     std::printf("[STEP] opening (with a session attached the cursor is already scrubbed to the first frame of the script)\n");

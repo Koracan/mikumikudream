@@ -52,13 +52,20 @@ public:
     bool playing() const { return playing_; }
     void tick();                          // 定时器的一滴答（探针不依赖真实时间，直接调它）
 
+    //   钟自己那两个数（名义节拍周期那一格在 Report 里，它不是状态而是名义周期的定义）：日程落后与已走
+    //   拍数。读数直接问钟要，不抄进 Report —— 抄一份就会在"没重画的那一段"里说旧话。
+    int schedule_lag_ms() const { return schedule_lag_ms_; }
+    int beat_count() const { return beat_count_; }
+
     struct Report {
         int frame = 0;
         int start_frame = 0;
         int end_frame = 0;                // **活**范围（跟随会话）
         int load_end_frame = 0;           // 装载记录（诊断；编辑之后两者会不同）
         bool playing = false;
-        int interval_ms = 0;
+        //   名义节拍周期（毫秒文本）：**不是**"这一拍实际等了多久" —— 交出去的那个整毫秒间隔
+        //   是日程上的剩余时间，不是契约。钟自己那两个状态数见 beat_count() / schedule_lag_ms()。
+        std::string interval_ms;
         std::string time_text;            // "5/30"（秒是 frame_time_seconds_text 的 %.17g）
         std::string seconds_text;
         std::string cache;                // "hit" / "miss" / "off" / "none"（没有会话）
@@ -84,6 +91,10 @@ private:
     void sync_range_from_session();
     //   节拍器什么时候转：播放中，或者"常驻那一拍"装着（实时预览下没播放也要往下走）。
     void sync_timer();
+    //   起锚（每一次真的开动节拍器）：第 1 拍 = 锚 + 一格名义周期。
+    void arm_beat_clock();
+    //   这一拍走完了：把拍号推一格、按日程重设下一次的间隔（迟到超过一格时把日程重锚到"现在"）。
+    void advance_beat_schedule();
 
     QSlider *slider_ = nullptr;
     QToolButton *play_button_ = nullptr;
@@ -98,6 +109,9 @@ private:
     int frame_ = 0;
     bool playing_ = false;
     std::function<void()> resident_beat_;   // 没播放时的那一拍（空 = 没装：节拍器在没播放时不转）
+    std::int64_t beat_anchor_ns_ = 0;       // 起锚的时刻（steady_clock 纳秒计数；重锚时它跟着日程挪）
+    int beat_count_ = 0;                    // 已走拍数：这一拍是第几号 —— 它就是日程上的拍号
+    int schedule_lag_ms_ = 0;               // 日程落后（读数，永远 <= 一格名义周期）
     std::function<void(int)> scrub_callback_;
     Report report_;
 };

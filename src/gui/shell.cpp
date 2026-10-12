@@ -1017,7 +1017,13 @@ std::string MainWindow::live_widgets_json() const {
                "," + json::quote("frame") + ":" + json::integer(report.frame) +
                "," + json::quote("start_frame") + ":" + json::integer(report.start_frame) +
                "," + json::quote("end_frame") + ":" + json::integer(report.end_frame) +
-               "," + json::quote("slider_value") + ":" + json::integer(report.slider_value) + "}";
+               "," + json::quote("slider_value") + ":" + json::integer(report.slider_value) +
+               //   钟自己的三个数（与面板那一行同名同义）：名义节拍周期 / 已走拍数 / 日程落后。
+               //   后两个现问钟要 —— 它们不是"上一帧画了什么"，抄一份就会在没重画的那一段里说旧话。
+               "," + json::quote("interval_ms") + ":" + json::quote(nominal_beat_period_ms_text()) +
+               "," + json::quote("beat_count") + ":" + json::integer(timeline_->beat_count()) +
+               "," + json::quote("schedule_lag_ms") + ":" + json::integer(timeline_->schedule_lag_ms()) +
+               "}";
     }
     out += "}";
     return out;

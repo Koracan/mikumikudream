@@ -585,7 +585,30 @@ std::string frame_time_seconds_text(FrameIndex frame, const std::string &time_ba
     return reading_text(frame_time_seconds_value(frame, time_base));
 }
 
-int playback_timer_interval_ms() { return 1000 / kTimelineFPS; }
+//   到点时刻由拍号直接算出来：一个乘法，锚是唯一的加数 —— 第 k 拍在任何时候都从锚重新算，
+//   绝不"上一拍 + 一格"（那样每一拍的取整误差会攒成系统项）。
+std::int64_t beat_due_ns(std::int64_t anchor_ns, std::int64_t ordinal) {
+    return anchor_ns + ordinal * kBeatPeriodNs;
+}
+
+//   把日程化成毫秒只有这一个动作：四舍五入。下限 1ms —— 定时器收 0ms 是"能跑就跑"，
+//   那会让欠账以连发的形式还回去。
+int beat_interval_ms(std::int64_t due_ns, std::int64_t now_ns) {
+    const std::int64_t rounded = (due_ns - now_ns + kBeatNsPerMs / 2) / kBeatNsPerMs;
+    return static_cast<int>(rounded < 1 ? 1 : rounded);
+}
+
+int beat_schedule_lag_ms(std::int64_t now_ns, std::int64_t due_ns) {
+    const std::int64_t late_ns = now_ns - due_ns;
+    return late_ns <= 0 ? 0 : static_cast<int>(late_ns / kBeatNsPerMs);
+}
+
+//   四位小数：这一格是给人读的读数（判据按它取值），不是算术的一部分 —— 算术全在纳秒上。
+std::string nominal_beat_period_ms_text() {
+    char buffer[32];
+    std::snprintf(buffer, sizeof(buffer), "%.4f", static_cast<double>(kBeatPeriodNs) / 1000000.0);
+    return std::string(buffer);
+}
 
 
 // 这一对函数就是那条缝的全部：**从名字到答案**只有这里做一次，答案之后只被读。
@@ -1187,8 +1210,9 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
 
     meta_.log.push_back("[INFO] timeline: time base: fps=" + std::to_string(kTimelineFPS) +
                         " integer frames; frame number -> time = frame number / " + std::to_string(kTimelineFPS) +
-                        " (an exact rational, never a floating point accumulation), the timer tick " +
-                        std::to_string(playback_timer_interval_ms()) + " ms only affects Qt's ticking");
+                        " (an exact rational, never a floating point accumulation); the real-time preview's"
+                        " beat clock keeps a schedule on whole nanoseconds and hands the timer the remaining"
+                        " milliseconds of it (the nominal beat period itself is never rounded)");
     if (request.time_base == kTimeBaseFloat) {
         meta_.log.push_back("[WARN] timeline: $MMDM_TIMELINE_TIME_BASE=float-fps is injected: frame number -> time became"
         " a FLOATING POINT ACCUMULATION of += 1/fps per frame (it drifts). This is a TEST INJECTION"
