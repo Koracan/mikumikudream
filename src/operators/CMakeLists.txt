@@ -6,6 +6,9 @@ add_library(mmdm_operators STATIC
   # 都住在这里 —— cli 的会话命令声明表与 gui 的实现读的是同一份符号（见 content_digest.h）。
   content_digest.cpp
   content_digest_operator.cpp
+  # 会话状态那一份的**有类型的来源**（结构 + 声明表 + 唯一那个序列化点）。住这里而不是前端那一侧：
+  # 它说的是会话的形状，而算子层持有会话与全部实现；前端（含不链 Qt 的 mmdm.exe 那一侧）都是读者。
+  session_state.cpp
 )
 
 mmdm_apply_common_settings(mmdm_operators)
@@ -18,6 +21,13 @@ target_compile_definitions(mmdm_operators PRIVATE MMDM_VERSION="${PROJECT_VERSIO
 # （resolve_physics_profile）住在 mmdm_physics，所以这一条边是必需的。它不引入环：
 # mmdm_physics -> {mmdm_core, mmdm_io, bullet276}，没有一条指回 mmdm_operators。
 target_link_libraries(mmdm_operators PUBLIC bullet276 mmdm_core mmdm_physics)
+
+# 票 02 的器械（tests/test_123_session_state_shape.cpp）：会话状态那一份的**形状** —— 它把几份填好的
+# 结构喂给那个唯一序列化点，把文本原样打出来，判据按声明表逐格对账。它只链算子层（不链 Qt）：
+# "这份形状住在算子层那一侧"因此是链接期说了算的，不是靠纪律。
+add_executable(session_state_shape_test "${CMAKE_SOURCE_DIR}/tests/test_123_session_state_shape.cpp")
+mmdm_apply_common_settings(session_state_shape_test)
+target_link_libraries(session_state_shape_test PRIVATE mmdm_operators mmdm_io)
 
 add_executable(motion_edit_invoke_identity_test "${CMAKE_SOURCE_DIR}/tests/test_32_invoke_identity.cpp")
 mmdm_apply_common_settings(motion_edit_invoke_identity_test)

@@ -16,6 +16,7 @@
 
 #include "io/json_writer.h"
 #include "operators/registry.h"
+#include "operators/session_state.h"   // 会话状态那一份**唯一**的有类型的来源（窗口只负责填空）
 
 namespace mmdm {
 namespace gui {
@@ -237,83 +238,63 @@ std::string session_state_json(const AppSession& session, bool has_window, const
     //   现读（AppSession::state() 每一次都重新读一遍），不是缓存的一份：脚本、探针与判据
     //   读的是这一个函数，所以三个地方看到的逐字相同。
     const AppState state = session.state();
-    std::string out = "{";
-    const auto field = [&out](const char* name, const std::string& value, bool last = false) {
-        if (!out.empty() && out[out.size() - 1] != '{') out += ",";
-        out += json::quote(name);
-        out += ":";
-        out += json::quote(value);
-        (void)last;
-    };
-    const auto flag = [&out](const char* name, bool value) {
-        if (out[out.size() - 1] != '{') out += ",";
-        out += json::quote(name);
-        out += ":";
-        out += value ? "true" : "false";
-    };
-    const auto num = [&out](const char* name, long long value) {
-        if (out[out.size() - 1] != '{') out += ",";
-        out += json::quote(name);
-        out += ":";
-        out += json::integer(value);
-    };
-    const auto real = [&out](const char* name, double value) {
-        if (out[out.size() - 1] != '{') out += ",";
-        out += json::quote(name);
-        out += ":";
-        out += json::number(value);
-    };
-    field("surface", surface);
-    flag("has_window", has_window);
-    flag("has_session", state.has_session);
-    flag("has_model", state.has_model);
-    flag("has_motion", state.has_motion);
-    field("model_path", state.model_path);
-    field("motion_path", state.motion_path);
-    field("model_name", state.model_name);
-    num("frame", state.frame);
-    num("world_frame", state.world_frame);
-    num("start_frame", state.start_frame);
-    num("end_frame", state.end_frame);
-    num("undo_depth", static_cast<long long>(state.undo_depth));
-    num("undo_cursor", static_cast<long long>(state.undo_cursor));
-    num("selected_bone", state.selected_bone);
-    field("selected_bone_name", state.selected_bone_name);
-    num("bones", static_cast<long long>(state.bones));
-    num("commands", static_cast<long long>(state.commands));
-    flag("from_project", state.from_project);
-    field("project_path", state.project_path);
-    field("profile", state.profile);
-    num("substeps", state.substeps);
-    real("step_seconds", state.step_seconds);
-    flag("physics", state.physics);
-    //   预览模式那一格：端口读到的与脚本、状态栏读到的**是同一格**（AppSession::state() 里的那一格）。
-    field("preview", state.preview);
-    // 点名要证据的那条答案多出来的两格（这份动作此刻的产物）。它们**不是**状态的一部分（状态每一份
-    // 都一样），所以它们只能由"这次请求点了名"这件事带进来：没点名时这几格是**缺席**，不是空串、
-    // 也不是上一次的旧值。编辑数据那 64 位不在这里 —— 它是摘要那条请求的事。
+    //   这一侧只做一件事：把会话现读出来的那些格子**填进**那份有类型的来源（operators/session_state.h）。
+    //   文本由它唯一那个序列化点交出来 —— 格子数、键序与"哪几格什么时候缺席"住在那儿，不住在这里：
+    //   前端再拼一遍就是同一个事实的第二处来源。
+    mmdm::SessionStateCells cells;
+    cells.has_model = state.has_model;
+    cells.has_motion = state.has_motion;
+    cells.model_path = state.model_path;
+    cells.motion_path = state.motion_path;
+    cells.model_name = state.model_name;
+    cells.frame = state.frame;
+    cells.world_frame = state.world_frame;
+    cells.start_frame = state.start_frame;
+    cells.end_frame = state.end_frame;
+    cells.undo_depth = static_cast<long long>(state.undo_depth);
+    cells.undo_cursor = static_cast<long long>(state.undo_cursor);
+    cells.selected_bone = state.selected_bone;
+    cells.selected_bone_name = state.selected_bone_name;
+    cells.bones = static_cast<long long>(state.bones);
+    cells.commands = static_cast<long long>(state.commands);
+    cells.from_project = state.from_project;
+    cells.project_path = state.project_path;
+    cells.profile = state.profile;
+    cells.substeps = state.substeps;
+    cells.step_seconds = state.step_seconds;
+    cells.physics = state.physics;
+    cells.preview = state.preview;
+    mmdm::SessionState answer;
+    answer.surface = surface;
+    answer.has_window = has_window;
+    answer.has_session = state.has_session;
+    answer.cells = &cells;
+    //   点名要的那三族：空指针 = 这一条请求没点名要它 ⇒ 那几格**缺席**（不是空串、不是上一次的旧值）。
+    //   编辑数据那 64 位不在这里 —— 它是摘要那条请求的事。
+    mmdm::SessionEvidence named_evidence;
     if (evidence != nullptr) {
-        num("product_bytes", static_cast<long long>(evidence->product_bytes));
-        field("product_sha256", evidence->product_sha256);
+        named_evidence.product_bytes = static_cast<long long>(evidence->product_bytes);
+        named_evidence.product_sha256 = evidence->product_sha256;
+        answer.evidence = &named_evidence;
     }
-    // 点名要外观的那条答案多出来的五格：**身份**（那四格）与**内容摘要**（upload_batch_sha256）。
-    // 别的答案里它们**缺席**，不是空串，也不是上一次装配出来的那几格。
+    mmdm::SessionAppearance named_appearance;
     if (appearance != nullptr) {
-        field("upload_identity", appearance->identity);
-        field("upload_batch_sha256", appearance->batch_sha256);
-        num("upload_frame", appearance->frame);
-        num("upload_vertices", static_cast<long long>(appearance->vertices));
-        num("upload_indices", static_cast<long long>(appearance->indices));
+        named_appearance.identity = appearance->identity;
+        named_appearance.batch_sha256 = appearance->batch_sha256;
+        named_appearance.frame = appearance->frame;
+        named_appearance.vertices = static_cast<long long>(appearance->vertices);
+        named_appearance.indices = static_cast<long long>(appearance->indices);
+        answer.appearance = &named_appearance;
     }
-    // 点名要摘要的那条答案多出来的两/三格：算出来的是哪个作用域的那 64 位，以及（这个作用域与
-    // "某一帧"有关时）它是哪一帧的。编辑数据那一份与帧无关 ⇒ 那一格**缺席**，不是 -1。
+    mmdm::SessionDigest named_digest;
     if (digest != nullptr) {
-        field("digest_scope", digest->scope);
-        field("digest_value", digest->value);
-        if (digest->frame >= 0) num("digest_frame", digest->frame);
+        //   这个作用域与"某一帧"无关时 frame < 0 ⇒ digest_frame 那一格缺席（不是 -1）。
+        named_digest.scope = digest->scope;
+        named_digest.value = digest->value;
+        named_digest.frame = digest->frame;
+        answer.digest = &named_digest;
     }
-    out += "}";
-    return out;
+    return mmdm::session_state_text(answer);
 }
 
 mmdm::SessionCommandResult run_session_command(
@@ -430,9 +411,13 @@ std::string WindowSessionBinding::surface() const { return surface_; }
 
 std::string WindowSessionBinding::state_json() const
 {
+    //   没有会话对象：这份答案就只有信封那三格（"会话自己"那 22 格整个**缺席**）—— 走的是同一个
+    //   序列化点，所以"这三格长成什么形状"也只有一处。
     if (session_ == nullptr) {
-        return "{\"surface\":\"" + json::quote(surface_) + "\",\"has_window\":" +
-               (has_window() ? "true" : "false") + ",\"has_session\":false}";
+        mmdm::SessionState answer;
+        answer.surface = surface_;
+        answer.has_window = has_window();
+        return mmdm::session_state_text(answer);
     }
     return session_state_json(*session_, has_window(), surface_, nullptr, nullptr, nullptr);
 }
