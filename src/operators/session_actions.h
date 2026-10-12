@@ -1,6 +1,8 @@
-//   会话上的**动作**只有一份实现：它住在界面层（那里同时有会话与窗口）。算子层够到它的办法是这个
-//   借用接口 —— 与 EditJournal / DigestSources 同一种形状：接口住算子层，实现住能同时看见会话与
-//   窗口的那一层。于是"这条动作真的落到会话上了"不是两处对齐出来的，而是同一次调用。
+//   会话这一族（会驱动会话的那些动作，以及点名才给的那几条读数）只有一份实现：它住在界面层
+//   （那里同时有会话与窗口）。算子层够到它的办法是这个借用接口 —— 与 EditJournal / DigestSources
+//   同一种形状：接口住算子层，实现住能同时看见会话与窗口的那一层。于是"这条命令真的落到会话上了"
+//   不是两处对齐出来的，而是同一次调用：一行命令跑一遍，答案（结论 + 它自己产出的那份文档）就是
+//   两个面各自交出去的那一份。
 //
 //   宿主为空**是一个答复**（这个前端没有能动的会话），不是没填的字段：算子的 poll 据此具名拒绝。
 #pragma once
@@ -11,11 +13,14 @@
 
 namespace mmdm {
 
-//   一次动作的答案：结论（人读的那一句）与那份会话状态（旧面拿它当自己的数据）。
+//   一条命令的答案：结论（人读的那一句）与**这一次运行产出的那份文档**（旧面拿它当自己的数据，
+//   算子面的答案也拿它当数据那一半 —— 两条面交的是同一次运行的那一份）。
 struct SessionActionAnswer {
     bool refused = false;      // 拒绝 = 什么都没做
     std::string text;          // 接口文本（英文）：结论；拒绝时**逐字**就是那一句具名拒绝
-    std::string state_json;    // 跑完之后**现读**的会话状态（一个 JSON 对象的文本）
+    //   那份文档：会话状态（**现读**，跑完之后的那一刻），加上这一条请求点名要的那几族读数多出来
+    //   的格子（别的族一格都不带）。哪几格什么时候在读数那个**唯一**的序列化点说。
+    std::string state_json;
 };
 
 class SessionActions {
@@ -35,11 +40,6 @@ public:
     virtual std::string refusal(const std::string& label, const std::string& action,
                                 const std::vector<std::string>& positional,
                                 const std::vector<std::pair<std::string, std::string>>& named) const = 0;
-
-    //   会话状态那一份现在长什么样（宿主现读、唯一那个序列化点的产物）：算子答案的数据那一半
-    //   就是它。为什么要在这里读而不是拿 run() 的答案：答案里的 surface 那一格说的是**哪个前端
-    //   的哪条面**（旧面那条面就叫 session），而算子面答的是这个前端此刻的会话。
-    virtual std::string state_json() const = 0;
 };
 
 }  // namespace mmdm

@@ -70,8 +70,8 @@ std::string session_state_json(const AppSession& session, bool has_window,
 //   端口那条收尾（"窗口跟着会话走"）只对点了名的那条请求推，别的一律不装配。
 bool names_the_appearance(const std::string& command);
 
-//   会话动作那个**宿主**：算子层那个借用接口（mmdm::SessionActions）的实现，也是旧面那条绑定
-//   手里那一份。两条面的差别只有"谁在问"那两格 —— 实现、账与那份数据只有一份。
+//   会话那一族那个**宿主**：算子层那个借用接口（mmdm::SessionActions）的实现，也是旧面那条绑定
+//   手里那一份。两条面的差别只有"谁在问"那两格 —— 实现、账与那份答案只有一份。
 class WindowSessionActions : public mmdm::SessionActions {
 public:
     WindowSessionActions(AppSession* session, MainWindow* window, bool real_window, std::string surface);
@@ -83,7 +83,10 @@ public:
     std::string refusal(const std::string& label, const std::string& action,
                         const std::vector<std::string>& positional,
                         const std::vector<std::pair<std::string, std::string>>& named) const override;
-    std::string state_json() const override;
+    //   会话状态那一份现在长什么样（宿主现读、唯一那个序列化点的产物）：**旧面那条绑定**问的就是
+    //   它（mmdm.session.state() 与那一封信封的 state 那一格），不是算子答案的数据那一半 ——
+    //   后者是"这一次运行产出的那份文档"（见 session_family.cpp 那一处）。
+    std::string state_json() const;
     //   眼前有没有一个**真**窗口（离屏那个空壳不算）：它是个事实，不是这次调用的参数 —— 那两条
     //   答"眼前这个窗口"的动作按它具名拒绝（拒绝的句子仍来自那唯一一处实现）。
     bool has_window() const;

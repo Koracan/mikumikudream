@@ -25,7 +25,8 @@ namespace mmdm {
 enum class SessionRowKind { Action, NamedReading, Count };
 
 //   「这一行需要什么交互上下文」：
-//     * None    —— 不需要**现成**的会话（它自己造一个），但要在交互上下文里；
+//     * None    —— 不需要**现成**的会话（它自己造一个，或者它答的就是那份文档本身），但要在交互
+//                  上下文里；
 //     * Session —— 需要一个现成的会话；
 //     * Window  —— 需要一个**真**窗口（离屏那个空壳不算）。
 //

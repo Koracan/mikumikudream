@@ -14,9 +14,6 @@ namespace {
 
 //   「它还没有算子面」那一格说的话。撞名那一条写在**表里**（不是等注册的时候才发现注册表
 //   留下了先注册者）：注册表里已经有的那个 dump_bones 是另一件事，两者不是同一个产品。
-const char* const kReadingFaceNote =
-    "a named reading: this row answers a request for one reading of the session rather than driving it,"
-    " so it is not registered with the actions";
 const char* const kCountFaceNote =
     "the count of this session's own account: it has no reader on the script side (only that one number),"
     " so it never becomes an operator";
@@ -39,19 +36,24 @@ const std::vector<SessionRowDecl>& session_rows() {
     //   上下文那一格的用法与 keypose 的 "None" 同一个约定：None = 这一格没点名（用会话此刻那一份）。
     static const std::string digest_preview_names = preview_names + ",None";
     static const std::vector<SessionRowDecl> table = {
+        //   四条点名读数各注册一条算子：名字就是这一行的稳定名 —— "点名"就是点这条算子的名字，
+        //   不给算子结果加"可选块"那一维。名字住在**这一列**（算子面的注册、旧面那一族命名空间与
+        //   机读出口都从同一张表长出来），所以"有哪几条读数"没有第二份名单。
+        //   读状态那一条的上下文是 None：它答的是那份会话状态文档本身，不必先有一个现成的会话
+        //   （"还没有会话"也在那份文档里，它自己就说着这一格）。
         {"state", "state", {}, "the live state of this session, read now (not a cached copy)",
-         SessionRowKind::NamedReading, SessionRowContext::None, false, "", kReadingFaceNote},
+         SessionRowKind::NamedReading, SessionRowContext::None, false, "state", ""},
         {"log", "log", {}, "the session command log so far, one line per command",
          SessionRowKind::Count, SessionRowContext::None, false, "", kCountFaceNote},
         {"evidence", "evidence", {},
          "the product this session's motion encodes to right now, produced because this request names it:"
          " its byte count and the sha256 of those bytes (the edit data's own content digest is a separate"
          " named request: digest)",
-         SessionRowKind::NamedReading, SessionRowContext::Session, false, "", kReadingFaceNote},
+         SessionRowKind::NamedReading, SessionRowContext::Session, false, "evidence", ""},
         {"appearance", "appearance", {},
          "the batch of bytes the viewport would upload right now, assembled because this request names"
          " it: the assembly's identity, the frame it is for, and its vertex and index counts",
-         SessionRowKind::NamedReading, SessionRowContext::Session, false, "", kReadingFaceNote},
+         SessionRowKind::NamedReading, SessionRowContext::Session, false, "appearance", ""},
         //   摘要那一条：作用域是**闭集**，另外三格是**钉子** —— 点名了就必须与会话说的一致，
         //   对不上具名拒绝；没点名（None）就用会话此刻那一份。
         {"digest", "digest", {
@@ -68,7 +70,7 @@ const std::vector<SessionRowDecl>& session_rows() {
          "the content digest (sha256) of the bytes of one scope of this session, computed by the"
          " content_digest operator because this request names it: digest(scope, frame, start_frame,"
          " preview)",
-         SessionRowKind::NamedReading, SessionRowContext::Session, false, "", kReadingFaceNote},
+         SessionRowKind::NamedReading, SessionRowContext::Session, false, "digest", ""},
         //   下面那四条**造**一个会话：所以"还没有会话"不是它们的拒绝理由（那是静默拒绝 —— 新建
         //   工程之后当然还没有会话）。它们的算子面也不需要现成的会话，只要在一个交互上下文里。
         {"new_project", "new_project", {}, "clear the session, the undo stack and the selection",
@@ -172,10 +174,16 @@ std::vector<std::pair<std::string, std::string>> named_params(const Params& para
     return std::vector<std::pair<std::string, std::string>>(params.begin(), params.end());
 }
 
-//   一条会话动作的算子入口：把它收到的参数原样交给宿主（它才是那**一份**实现），把答案里的结论
-//   放进日志、把那份会话状态放进数据那一半。
-OperatorResult invoke_the_session_action(const SessionRowDecl& row, const Params& params,
-                                         InteractionContext& ctx) {
+//   一行会话面的算子入口：把它收到的参数原样交给宿主（它才是那**一份**实现），把答案里的结论放进
+//   日志那一格，把**这次运行自己产出的那份文档**放进数据那一格。
+//
+//   为什么是"这次运行产出的"、不是"宿主现读的那一份"：点名要的那几族读数只在这条命令跑起来的那
+//   一次里被算出来（编码产物 / 装配视口 / 摘要各只算一遍，见那一份**唯一**的序列化点），所以那份
+//   文档就是这些读数被算出来的那一刻留下的东西 —— 换一条命令去读会话，那些格子**缺席**（不是空串、
+//   不是上一次的旧值）。命令那一族与读数那一族走的是同一条路：算子层只说"这一行的命令跑一遍，把
+//   它交出来的那份文档带上"，别的形状（哪几格在）由那个序列化点说。
+OperatorResult invoke_the_session_row(const SessionRowDecl& row, const Params& params,
+                                      InteractionContext& ctx) {
     OperatorResult out;
     if (ctx.session_actions == nullptr) {
         //   这个前端没有能动的会话：同一句具名理由（那三句只有一处实现）。
@@ -187,10 +195,10 @@ OperatorResult invoke_the_session_action(const SessionRowDecl& row, const Params
         ctx.session_actions->run(row.operator_face, row.command, {}, named_params(params));
     out.ok = !answer.refused;
     out.log = {log_line(answer.refused ? LogLevel::Fail : LogLevel::Ok, answer.text)};
-    //   数据那一半：宿主现读的那一份会话状态。**拒绝的那一次也交**（它说的是"这个会话现在长这样"，
-    //   一个字节都没动），因为"声明带数据却交不出"在两个出口那里是一条具名拒绝 —— 拒绝本来就不带
-    //   答案，没有理由让那条规矩把一次正常的拒绝报成拼坏的文本。
-    out.data_json = ctx.session_actions->state_json();
+    //   数据那一半：**拒绝的那一次也交**（它说的是"这个会话现在长这样"，一个字节都没动），因为
+    //   "声明带数据却交不出"在两个出口那里是一条具名拒绝 —— 拒绝本来就不带答案，没有理由让那条
+    //   规矩把一次正常的拒绝报成拼坏的文本。
+    out.data_json = answer.state_json;
     return out;
 }
 
@@ -234,7 +242,7 @@ Operator make_session_action(const SessionRowDecl& row) {
     //   撤销栈、收尾、重算都是它的事），而这一格说的是"算子手里的那份场景可能变"，借出去的可变
     //   引用与端口那条事务都跟着它走；这一族一个字节都不碰那份场景。
     op.invoke = [&row](const Params& params, InteractionContext& ctx) {
-        return invoke_the_session_action(row, params, ctx);
+        return invoke_the_session_row(row, params, ctx);
     };
     return op;
 }

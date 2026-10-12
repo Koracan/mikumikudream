@@ -633,9 +633,30 @@ class NoLiveWindowTest(unittest.TestCase):
                              % stub.requests)
         self.assertTrue(parse_json(listed.stdout).get("operators"))
         self.assertEqual(parse_json(helped.stdout).get("name"), "bake")
-        self.assertEqual(parse_json(session.stdout)["help"][0]["kind"], "session",
-                         "help did not answer for the session command 'state': %s"
+        #   state 这个名字**两族里都有**（它就是那一条会话命令，也是一条算子）：这一条判的是
+        #   "help 从出口渲染"，所以逐族对账，而不是"某个名字恰好只在一族里"。出口由**同一个** exe
+        #   自己答（这里另跑一次 --api-json 就是那一份的出处）；help 里缺一族、或与出口对不上，都要点名。
+        api = parse_json(subprocess.run([os.path.join(STAGE, "mmdm.exe"), "--api-json"],
+                                        stdout=subprocess.PIPE, timeout=120).stdout)
+        declared = {"operator": [entry for entry in api["operators"] if entry.get("name") == "state"],
+                    "session": [entry for entry in api["session"] if entry.get("name") == "state"]}
+        answered = parse_json(session.stdout)["help"]
+        self.assertEqual(sorted(entry.get("kind") for entry in answered),
+                         sorted(kind for kind, entries in declared.items() if entries),
+                         "help did not answer for every kind this name really has in --api-json: %s"
                          % fold(as_text(session.stdout)))
+        for kind, entries in sorted(declared.items()):
+            if not entries:
+                continue
+            entry = [item for item in answered if item.get("kind") == kind][0]
+            with self.subTest(kind=kind):
+                self.assertEqual(entry.get("name"), "state")
+                self.assertEqual(entry.get("summary"), entries[0].get("summary"),
+                                 "the " + kind + " help does not carry the summary of that entry in the"
+                                 " export")
+                self.assertEqual(entry.get("params"), entries[0].get("params"),
+                                 "the " + kind + " help does not carry the parameter table of that entry in"
+                                 " the export")
 
     def test_the_operator_list_defaults_to_the_visible_ones(self):
         #   两读对账：--all 报的必须**正好**是机器可读出口里声明的那些，默认那一份正好是其中 visible

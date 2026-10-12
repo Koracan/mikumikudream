@@ -35,6 +35,20 @@ std::string refuse_missing_window(const SessionCaller& caller)
     return mmdm::no_window_refusal(caller.label);
 }
 
+//   「这一行要不要一份**现成**的会话」：这两样都由声明回答，这里只是把那两列读成一句话。
+//     * 那一列写着 Session 的（改会话的那些动作与三条贵读数）：要；
+//     * 自己**造**会话的那四条：不要 —— 新建工程之后当然还没有会话（那是静默拒绝）；
+//     * 读状态那一条：不要 —— 它答的就是那份状态文档本身，而"还没有会话"正是它里面的一格
+//       （has_session），要一份现成的会话才肯答就成了"问它有没有会话得先有会话"；
+//     * 答眼前那个窗口的两条：不要（它们读的是窗口，不是会话里头的什么东西）。
+//   表里没有这一行时按最严的那一档：按名字拒的那一句由下面那一段自己说（这里不替它猜）。
+bool needs_an_existing_session(const mmdm::SessionRowDecl* row)
+{
+    if (row == nullptr) return true;
+    if (row->creates_the_session) return false;
+    return row->context == mmdm::SessionRowContext::Session;
+}
+
 //   参数按**声明**取：命令名与参数名都读算子层那一张声明表（operators/session_family.h），
 //   所以「那一族写着收哪几个」与「这里读哪几个」不可能漂成两份。关键字按名字填，位置参数按
 //   声明顺序补齐。拒绝文本里的名字是调用方给的那个标签。
@@ -296,12 +310,9 @@ std::string session_action_refusal(const AppSession* session, const SessionCalle
     const Collected args = collect(caller, command, positional, named);
     if (!args.ok) return args.problem;
     const mmdm::SessionRowDecl* row = mmdm::find_session_row(command);
-    //   「还没有会话」不是**造会话**那几条的拒绝理由（那是静默拒绝：新建工程之后当然还没有会话），
-    //   也不是答眼前那个**窗口**那两条的（它们读的是窗口，不是会话里头的什么东西）。其余每一条都
-    //   要一个现成的会话。
-    const bool answers_the_window = row != nullptr && row->context == mmdm::SessionRowContext::Window;
-    if (!session->has_session() && !answers_the_window &&
-        (row == nullptr || !row->creates_the_session)) {
+    //   「这个前端还没有会话」不是**不要现成会话**那几行的拒绝理由：那一问只有一处实现
+    //   （needs_an_existing_session，读的就是声明里那两列）。
+    if (needs_an_existing_session(row) && !session->has_session()) {
         return refuse_missing_session(caller);
     }
     //   形状判定：取值不合法就是**拒绝**（什么都没做），不进会话。
@@ -366,7 +377,19 @@ mmdm::SessionCommandResult run_session_command(
     const bool named_the_evidence = (command == "evidence");
     const bool named_the_appearance = (command == "appearance");
     const bool named_the_digest = (command == "digest");
-    if (named_the_evidence) outcome = session.evidence_command(&evidence);
+    //   读状态那一条：它答的就是那份会话状态文档**本身**（下面收尾那一处交的就是它），所以这一条
+    //   命令没有第二件要算的事。它也因此与别人有两处不同：读一次不碰会话、也不在会话那本账上留
+    //   一行（旧面那条 state() 走的就是这条路：直接把这份文档交出去，它不是一条会改会话的命令）。
+    //   结论那一句**读声明表里那一句人话**（算子面的 summary 与它是同一份），不在这里写第二遍。
+    if (command == "state") {
+        const mmdm::SessionRowDecl* row = mmdm::find_session_row(command);
+        outcome.ok = true;
+        outcome.status = "ok";
+        //   到不了 row == nullptr（上面那一段前置判定已经按表问过一次）；真到了也只是那一句人话
+        //   是空的，而这份文档照旧交出去。
+        outcome.message = caller.label + ": " + (row != nullptr ? row->doc : std::string());
+    }
+    else if (named_the_evidence) outcome = session.evidence_command(&evidence);
     else if (named_the_appearance) outcome = session.appearance_command(&appearance);
     //   摘要那条命令：四格按**声明**取（作用域 + 三个上下文钉子），原样交给摘要算子 ——
     //   这条命令自己不算摘要，也不做任何形状判定（那都是算子声明里的事实）。
@@ -470,6 +493,13 @@ mmdm::SessionActionAnswer WindowSessionActions::run(
     const std::string& label, const std::string& action, const std::vector<std::string>& positional,
     const std::vector<std::pair<std::string, std::string>>& named)
 {
+    //   点名要外观的那几条（"哪几条"只有那一处判定：names_the_appearance）要的是**窗口自己的像素**：
+    //   与旧面那条入口同一件事、同一个理由 —— 命令之前先把真控件的宽高交给会话。不然算子面答出来
+    //   的与旧面答出来的不是同一批字节（装配的相机矩阵是按那一对算的），而"谁在问"不该把答案的
+    //   字节也换掉。
+    //   旧面那一侧还置了"这一次执行点了名"那一位（端口那条收尾据此把窗口推给会话）：算子面**不置**
+    //   它 —— 一条 run_operator 不是一次脚本执行，那一位会被**下一条**脚本当成自己点的名。
+    if (names_the_appearance(action) && window_ != nullptr) window_->sync_viewport_size();
     const SessionCaller caller{label, surface_};
     const mmdm::SessionCommandResult result = run_the_action(caller, action, positional, named);
     mmdm::SessionActionAnswer answer;
