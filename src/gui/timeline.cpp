@@ -51,13 +51,6 @@ bool write_binary_file(const std::string &path, const void *data, std::size_t si
     return true;
 }
 
-// 时刻的十进制文本：保留一位小数。
-std::string double_text(double value) {
-    char buffer[64];
-    std::snprintf(buffer, sizeof(buffer), "%.1f", value);
-    return buffer;
-}
-
 // 摘要按字段逐个喂，绝不喂结构体的原始字节（那会带进填充字节）：整数按大端 8 字节、float 按它的位模式（逐位可比）、字符串/数组带长度前缀。
 class Digest {
 public:
@@ -558,16 +551,38 @@ FrameTime frame_time(FrameIndex frame) {
     return time;
 }
 
-std::string frame_time_seconds_text(FrameIndex frame, const std::string &time_base) {
+// 机读的十进制文本：%.17g 是 double 逐位往返的最大十进制位数。探针、dump 与日志里的**读数**都走这一条
+// 路 —— 读数丢精度就是把读数改成了"给人看的文本"（判据按精确值读，会当场红）。
+std::string reading_text(double value) {
+    char buffer[64];
+    std::snprintf(buffer, sizeof(buffer), "%.17g", value);
+    return buffer;
+}
+
+// 显示用的十进制文本：给人看的一位小数。**只有界面那条路用它**；上面那条读数路上一处都不许有它。
+std::string display_text(double value) {
+    char buffer[64];
+    std::snprintf(buffer, sizeof(buffer), "%.1f", value);
+    return buffer;
+}
+
+// 帧号 -> 秒：这里是**唯一**一处把帧号变成那个数的地方（两种时间基准都在这一处）。
+double frame_time_seconds_value(FrameIndex frame, const std::string &time_base) {
     if (time_base == kTimeBaseFloat) {
         // 测试注入：按「每帧 += 1/fps」累加 —— 它会漂移，正是「帧号 -> 时刻不许依赖浮点 fps」要抓的东西。
         const double step = 1.0 / static_cast<double>(kTimelineFPS);
         double seconds = 0.0;
         for (FrameIndex f = 0; f < frame; f++) seconds += step;
-        return double_text(seconds);
+        return seconds;
     }
     const FrameTime time = frame_time(frame);
-    return double_text(static_cast<double>(time.numerator) / static_cast<double>(time.denominator));
+    return static_cast<double>(time.numerator) / static_cast<double>(time.denominator);
+}
+
+// 机读文本：帧号 -> 秒 -> 逐位往返的十进制。界面要显示这一个数时自己走 display_text 去格式化，
+// 值仍然出自上面那**一个**函数（一处算值、两处格式化）。
+std::string frame_time_seconds_text(FrameIndex frame, const std::string &time_base) {
+    return reading_text(frame_time_seconds_value(frame, time_base));
 }
 
 int playback_timer_interval_ms() { return 1000 / kTimelineFPS; }
@@ -1149,9 +1164,9 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         meta_.log.push_back("[INFO] timeline: physics: profile '" + loaded.profile.name + "' (" +
                             loaded.profile.origin_name() + "), " + std::to_string(substeps) +
                             " substep(s), step_seconds=" +
-                            double_text(inputs.step_seconds) +
-                            ", gravity=" + double_text(inputs.gravity.x) + "/" + double_text(inputs.gravity.y) +
-                            "/" + double_text(inputs.gravity.z) + " (" + inputs.gravity_source + ")" +
+                            reading_text(inputs.step_seconds) +
+                            ", gravity=" + reading_text(inputs.gravity.x) + "/" + reading_text(inputs.gravity.y) +
+                            "/" + reading_text(inputs.gravity.z) + " (" + inputs.gravity_source + ")" +
                             " -> physics really advances and the write-back lands on the pose channels (every visible frame, the start frame included, advances N substeps)");
     } else {
         meta_.profile = "none";
@@ -2675,7 +2690,7 @@ std::string timeline_run_json(const TimelineRun &run) {
     out += "  \"profile\": " + json::quote(run.profile) + ",\n";
     out += "  \"profile_origin\": " + json::quote(run.profile_origin) + ",\n";
     out += "  \"substeps\": " + json::integer(run.substeps) + ",\n";
-    out += "  \"step_seconds\": " + std::string(double_text(run.step_seconds)) + ",\n";
+    out += "  \"step_seconds\": " + std::string(reading_text(run.step_seconds)) + ",\n";
     out += "  \"physics_advanced\": " + std::string(run.physics_advanced ? "true" : "false") + ",\n";
     // 这一跑的世界走了多少步 + 这一次建世界带的那两段（种子的暂态）：放在一起读，"预滚只属于导出那份"
     // 是一条算术（步数 = 可见帧的 N × 帧数 + 那两段），而不是一句要靠散文推的话。

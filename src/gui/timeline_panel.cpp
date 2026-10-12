@@ -241,6 +241,10 @@ void TimelinePanel::refresh() {
     const FrameTime time = frame_time(static_cast<FrameIndex>(frame_));
     report_.time_text = std::to_string(time.numerator) + "/" + std::to_string(time.denominator);
     report_.seconds_text = frame_time_seconds_text(static_cast<FrameIndex>(frame_), kTimeBaseInteger);
+    //   上面那一格是**读数**（探针按它判，逐位往返）；标签是给人看的，所以这里另走显示那条格式化 ——
+    //   值仍然是 frame_time_seconds_value 那一个（一处算值、两处格式化）。
+    const std::string seconds_display =
+        display_text(frame_time_seconds_value(static_cast<FrameIndex>(frame_), kTimeBaseInteger));
     report_.edit_records = session_ == nullptr ? 0 : session_->edit_records_written();
     if (session_ == nullptr) report_.cache = "none";
 
@@ -261,7 +265,7 @@ void TimelinePanel::refresh() {
     }
     if (time_label_ != nullptr) {
         time_label_->setText(i18n::tr("timeline.time")
-                                 .arg(report_.seconds_text.c_str())
+                                 .arg(seconds_display.c_str())
                                  .arg(kTimelineFPS));
     }
     if (play_button_ != nullptr) {

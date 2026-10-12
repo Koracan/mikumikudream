@@ -150,6 +150,10 @@ FrameTime frame_time(FrameIndex frame);
 
 constexpr const char *kTimeBaseInteger = "integer-frame-over-integer-fps";
 constexpr const char *kTimeBaseFloat = "float-fps";
+double frame_time_seconds_value(FrameIndex frame, const std::string &time_base);
+//   读数的十进制文本（逐位往返）与只给界面看的十进制文本（一位小数）是两件事：**一处算值、两处格式化**。
+std::string reading_text(double value);
+std::string display_text(double value);
 std::string frame_time_seconds_text(FrameIndex frame, const std::string &time_base);
 
 int playback_timer_interval_ms();
@@ -262,7 +266,7 @@ struct TimelineFrameSample {
     //   两格都是身份，都不是内容摘要。
     TimelineFrameIdentity identity;
     FrameTime time;                            // 帧号 -> 时刻（有理数）
-    std::string seconds_text;                  // 时刻的十进制（%.17g）
+    std::string seconds_text;                  // 时刻的**读数**文本（逐位往返；界面显示时另走 display_text）
 
     SessionCamera camera;
     //   这台相机在 request.camera_aspect 下的 view+projection 摘要：**只在有人读它时才算**（dump 那几处
