@@ -900,16 +900,19 @@ class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
         self.assertIn("LOG_DELTA 0", proc.stdout,
                       "the refusal touched the session command log (a refusal = nothing was done): %s" % text_of(proc))
 
+#   声明表住在**算子层**（会话上那一族名字的唯一出处）：命令名与它收哪几个参数都读那一张，
+#   旧面那族命名空间与机读出口那一块都渲染自它。
 DECLARED_ROW = re.compile(r'^\s*\{"(?P<name>[a-z][a-z0-9_]*)", "[a-z][a-z0-9_]*", ', re.M)
-DECLARATION = os.path.join(ROOT, "src", "cli", "embedded_python.cpp")
+DECLARATION = os.path.join(ROOT, "src", "operators", "session_family.cpp")
+DECLARATION_BEGIN = "const std::vector<SessionRowDecl>& session_rows()"
 
 
 def read_declared_session_commands(path=DECLARATION):
     # mmdm.session 上那些方法的**声明**。模块的方法表由这一张表生成（PyInit_mmdm 里那一段
     # 按它建属性），所以它就是「模块里真的有这些」的那一份，不是判据自己抄的名录。
     body = read(path)
-    block = body.split("const std::vector<SessionCommandDecl>& session_command_decls()", 1)[1]
-    block = block.split("\n};", 1)[0]
+    block = body.split(DECLARATION_BEGIN, 1)[1]
+    block = block.split("};\n    return table;", 1)[0]
     return [row.group("name") for row in DECLARED_ROW.finditer(block)]
 
 

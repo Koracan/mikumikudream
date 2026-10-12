@@ -2,7 +2,6 @@
 
 #include "cli/embedded_python.h"
 #include "gui/app_session.h"
-#include "gui/digest_sources.h"   // 摘要算子的宿主视图（run_operator 那条 invoke 路也借它）
 #include "gui/i18n.h"
 #include "gui/phase_ledger.h"   // 那条按需的相位读数就是它报出来的（累计在窗口线程上）
 #include "gui/session_borrow.h"   // 借哪一份场景由算子自己的声明决定（读的人只拿只读视图）
@@ -1127,10 +1126,6 @@ struct ControlPort::Impl {
     QTimer drain_timer;             // 窗口线程的取件流水（不许每请求一个定时器）
     bool busy = false;              // 一条请求正在这个线程上跑（含它泵起来的嵌套事件循环）
     std::atomic<bool> modal{false}; // 「此刻有没有模态」：窗口线程写，端口线程读
-    mmdm::BoneSelection selected;   // 借给这一次调用的选择（现读，不缓存）
-    //   借给这一次调用的摘要宿主视图（摘要算子那三个作用域各自由谁喂字节）。与 selected 同一种
-    //   形状：它是 Impl 的成员，所以借出去的那一份活到这次调用结束。
-    AppSessionDigests digests;
     //   解释器里此刻**真的有一段 Python 在跑**吗：窗口线程写，端口线程读。kill 只在它为真时发
     //   那一次解释器中断 —— 否则那一次中断会落在**下一条**执行上（一次没人按过的打断变成静默
     //   状态，正是本仓在别处反复拒绝的那种失败模式）。
@@ -2201,31 +2196,16 @@ struct ControlPort::Impl {
         return false;
     }
 
-    //   交互上下文：窗口里那个会话的一次**便宜借用视图**（会话、选择、时间轴游标）。
-    //   没有会话时它就是一个**答复**（两格场景都空 ⇒ 算子自己的 poll 点名缺什么），不是没填的字段。
-    //   借**哪一份**场景问的是算子自己的声明（写的人拿可变引用、读的人只有只读视图）：这一处不再
-    //   自己抄一份"哪些算子只读"的名单，也不再对读的请求记那笔"数据可能变了"。
+    //   交互上下文：窗口里那个会话的一次**便宜借用视图**。摆它的只有**一处**（那条借条）——
+    //   窗口控制台 / 脚本入口那条 Python 出口借的是同一个地方，所以一个算子在两条路上看到的
+    //   是同一个答复（会话与场景、选择、时间轴游标、事务、摘要的宿主视图、以及会话动作那个宿主）。
+    //   没有会话时它就是一个**答复**（那几格都空 ⇒ 算子自己的 poll 点名缺什么），不是没填的字段。
+    //   借**哪一份**场景问的是算子自己的声明（写的人拿可变引用、读的人只有只读视图）：这一处不
+    //   自己抄一份"哪些算子只读"的名单，也不对读的请求记那笔"数据可能变了"。
     mmdm::InteractionContext borrow_context(const std::string& operator_name)
     {
         mmdm::InteractionContext context;
-        selected = mmdm::BoneSelection();
-        AppSession& session = window->session();
-        const int bone = session.state().selected_bone;
-        if (bone >= 0) {
-            selected.model = 0;
-            selected.bones.push_back(static_cast<std::size_t>(bone));
-        }
-        context.selection = &selected;
-        TimelineSession* timeline = session.timeline_session();
-        if (timeline == nullptr) return context;
-        mmdm::gui::borrow_session_for_operator(operator_name, timeline, &context);
-        context.active_model = 0;
-        context.frame = static_cast<mmdm::FrameIndex>(session.state().frame);
-        context.journal = &timeline->undo_stack();
-        //   摘要算子要的那几份字节也借给这次调用：它借的是同一个会话（三份值都由会话手里那份
-        //   代码喂出来）。这里不做形状判定 —— 那件事在算子的声明与实现里。
-        digests = AppSessionDigests(&session);
-        context.digest_sources = &digests;
+        if (binding != nullptr) binding->borrow_interaction_context(operator_name, &context);
         return context;
     }
 

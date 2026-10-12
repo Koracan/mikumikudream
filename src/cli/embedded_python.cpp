@@ -8,9 +8,7 @@
 #include <vector>
 
 #include "core/app_paths.h"
-#include "eval/pose_components.h"   // 七个姿态分量名（唯一一份）：edit_pose 的 component 那一格就是它
-#include "gui/preview_modes.h"   // 预览模式的两个名字（入口参数表引的是同一份）：set_preview 的闭集
-#include "operators/content_digest.h"   // 摘要算子的名字与作用域闭集（digest 那一格就是它）
+#include "operators/interaction_context.h"   // 这一次调用借的那份上下文（算子层的借用接口）
 #include "operators/registry.h"
 #include "runtime/runtime_home.h"
 
@@ -36,6 +34,11 @@ PyObject* g_invalid_params_error = nullptr;
 PyObject* g_unknown_operator_error = nullptr;
 PyObject* g_context_refused_error = nullptr;
 PyObject* g_refusal_types = nullptr;   // (上面四个,) —— "这是不是拒绝"只问这一句
+
+//   一次执行所绑的会话。空 = 这个前端压根没有会话（命令行那个程序就是这样），于是每一条旧面
+//   命令都按缺会话具名拒绝，**算子的交互入口**也拿不到交互上下文（同一句具名拒绝）——
+//   而不是「静默半成功」。
+SessionBinding* g_session_binding = nullptr;
 
 //   模块初始化时把 mmdm.session 装上去（函数体在下面那一段；这里先声明，因为 PyInit 在前）。
 void attach_session_namespace(PyObject* module);
@@ -327,10 +330,19 @@ PyObject* py_invoke_operator(PyObject* /*self*/, PyObject* args, PyObject* kwarg
     Params params;
     if (!params_from_kwargs(kwargs, params)) return nullptr;
 
-    // 这一批前端没有窗口：context 传空指针就是「没有窗口」这个答复，算子的 poll 会点名它。
+    //   这一次调用借的那份上下文：**有会话绑定的前端**（窗口控制台 / 脚本入口）从那次绑定借一份
+    //   —— 哪几格由 gui/session_borrow.cpp 那一处说，控制端口的 invoke 路借的是同一个地方，所以
+    //   一个算子在两条路上看到的是同一个答复。没有绑定的那一侧（命令行那个程序）传空指针，那是
+    //   "这个前端没有窗口"这个答复，算子自己的 poll 照旧具名拒绝。
+    InteractionContext borrowed;
+    InteractionContext* context = nullptr;
+    if (g_session_binding != nullptr) {
+        g_session_binding->borrow_interaction_context(name, &borrowed);
+        context = &borrowed;
+    }
     OperatorResult result;
     std::string problem;
-    switch (const CallStatus status = call_operator(name, params, result, ExecutionPath::Invoke, nullptr, &problem);
+    switch (const CallStatus status = call_operator(name, params, result, ExecutionPath::Invoke, context, &problem);
            status) {
         case CallStatus::UnknownOperator:
             raise_refusal(g_unknown_operator_error, name, result);
@@ -521,113 +533,11 @@ std::string no_session_refusal(const std::string& what) { return no_session_refu
 
 std::string no_window_refusal(const std::string& what) { return no_window_refusal_impl(what); }
 
-const std::vector<SessionCommandDecl>& session_command_decls()
-{
-    //   name = Python 那一侧的属性名；command = 会话命令稳定名（与窗口 op / AppOutcome::command
-    //   同一族）；doc = 一句英文接口文本。方法表由这张表**生成** ⇒ 「模块里真的有这些」与
-    //   「声明说有这些」只有一个答案。
-    //
-    //   每个参数那一格的三样：名字 / 一句说明 / 闭集的合法取值（空 = 不是闭集）。收参数的那几条，
-    //   doc 里写出的签名必须与这里的参数名**逐字对上**（判据钉着这件事：声明说收 path，摘要里就
-    //   不许出现别的名字）。
-    //
-    //   edit_pose 的 component 是**闭集**，合法取值就是那七个姿态分量名 —— 名字唯一那一份住在
-    //   eval/pose_components.h（cli 与 gui 两边都 include 它），这里只是把那一份拼成声明里的那一格
-    //   ⇒ 「声明里的合法取值」与「界面上的拒绝文本」读的是同一个符号，不是两处各写一遍。
-    static const std::string pose_components = pose_component_names_text(",");
-    //   预览模式那一格的合法取值：两个名字来自 gui/preview_modes.h（入口参数表引的是同一份），闭集就写
-    //   在这里 ⇒ --api-json 报得出这一列，端口 / 脚本 / MCP 也就都读得到它。
-    static const std::string preview_names =
-        std::string(gui::kPreviewExport) + "," + gui::kPreviewRealTime;
-    //   摘要算子的作用域那三个名字（唯一一份住在 operators/content_digest.h）：digest 的 scope 那一格
-    //   就是它，而实现里认作用域读的是同一份符号（digest_scope_slot）。
-    static const std::string digest_scopes = digest_scope_names_text(",");
-    //   上下文那一格的用法与 keypose 的 "None" 同一个约定：None = 这一格没点名（用会话此刻那一份）。
-    static const std::string digest_preview_names = preview_names + ",None";
-    static const std::vector<SessionCommandDecl> table = {
-        {"state", "state", {}, "the live state of this session, read now (not a cached copy)"},
-        {"log", "log", {}, "the session command log so far, one line per command"},
-        {"evidence", "evidence", {},
-         "the product this session's motion encodes to right now, produced because this request names it:"
-         " its byte count and the sha256 of those bytes (the edit data's own content digest is a separate"
-         " named request: digest)"},
-        {"appearance", "appearance", {},
-         "the batch of bytes the viewport would upload right now, assembled because this request names"
-         " it: the assembly's identity, the frame it is for, and its vertex and index counts"},
-        //   摘要算子那条会话命令（本仓唯一按请求算内容摘要的地方的对外那一面）：
-        //   作用域是**闭集**（那几个名字与算子实现读的是同一份符号），另外三格是**钉子** ——
-        //   点名了就必须与会话说的一致，对不上具名拒绝；没点名（None）就用会话此刻那一份。
-        {"digest", "digest", {
-             {"scope", "which bytes of this session to digest (the content digest = sha256, 64 hex digits)"
-                       " - the same three scopes the content_digest operator declares",
-              digest_scopes.c_str()},
-             {"frame", "the frame this digest is about, as a whole number, or None for the frame this"
-                       " session stands on (a frame the session does not stand on is refused by name)", ""},
-             {"start_frame", "the start frame this digest is about, as a whole number, or None for this"
-                             " session's own start frame (a different one is refused by name)", ""},
-             {"preview", "the preview this digest is about, or None for the preview this session is in"
-                         " (the other one is refused by name)", digest_preview_names.c_str()},
-         },
-         "the content digest (sha256) of the bytes of one scope of this session, computed by the"
-         " content_digest operator because this request names it: digest(scope, frame, start_frame,"
-         " preview)"},
-        {"new_project", "new_project", {}, "clear the session, the undo stack and the selection"},
-        {"open_model", "open_model", {{"path", "the PMX file to open as the session model", ""}},
-         "open a PMX as the session model: open_model(path)"},
-        {"open_motion", "open_motion", {{"path", "the VMD file to load into the session", ""}},
-         "load a VMD into the session: open_motion(path)"},
-        {"open_project", "open_project", {{"path", "the project file to open as the session", ""}},
-         "open a project file as the session: open_project(path)"},
-        {"save_project", "save_project", {{"path", "where to write the project file", ""}},
-         "write the session to a project file: save_project(path)"},
-        {"export_baked_vmd", "export_baked_vmd", {{"path", "where to write the baked VMD", ""}},
-         "bake the session motion and write it as a VMD: export_baked_vmd(path)"},
-        {"dump_bones", "dump_bones", {{"path", "where to write the JSONL of this session's bones", ""}},
-         "write this session bones as JSONL: dump_bones(path)"},
-        {"set_frame", "set_frame", {{"frame", "the frame to scrub to, as a whole number", ""}},
-         "scrub the session to a frame: set_frame(frame)"},
-        {"select_bone", "select_bone", {
-             {"index", "the bone index to select, as a whole number (0 is the first bone in the model)", ""},
-         },
-         "select a bone by index: select_bone(index)"},
-        {"select_model", "select_model", {}, "select the model itself (no bone)"},
-        {"edit_pose", "edit_pose", {
-             {"component", "which pose component of the selected bone to set", pose_components.c_str()},
-             {"value", "the new value of that component, as a decimal number", ""},
-         },
-         "set one pose component of the selected bone: edit_pose(component, value)"},
-        {"keypose", "keypose", {
-             {"bone", "the bone name to write the key on, or None for the bone selected in the session", ""},
-             {"frame", "the frame to write the key at, as a whole number", ""},
-         },
-         "write the pose at a frame as a key: keypose(bone, frame)"},
-        {"undo", "undo", {}, "undo one step of the session undo stack"},
-        {"redo", "redo", {}, "redo one step of the session undo stack"},
-        {"window", "window", {},
-         "what the window in front of this session shows; refused by name when there is none"},
-        {"screenshot", "screenshot", {{"path", "where to write the PNG of the whole window", ""}},
-         "write the whole window in front of this session as a PNG: screenshot(path)"},
-        {"set_preview", "set_preview", {{"name", "which preview this session is in: export (bit-for-bit "
-                                          "reproducible, what delivery and criteria read) or real-time (the one "
-                                          "you look at, it keeps going and is not reproducible)",
-                                        preview_names.c_str()}},
-         "set which preview this session is in: set_preview(name)"},
-        //   重置物理：一条会话命令（人点菜单与 agent 发命令是同一处实现）。它只在实时预览下做事 ——
-        //   导出预览下具名拒绝，所以这里不必再声明一个"什么时候可用"的格子。
-        {"reset_physics", "reset_physics", {},
-         "discard the physics world's history and reseed it on the frame the session stands on, then carry on:"
-         " the frame number does not move, the motion is untouched, and it is not an edit (no undo entry)."
-         " It only does anything in the real-time preview: the export preview replays from the start frame on"
-         " every read, so it has no history to discard there (reset_physics)"},
-    };
-    return table;
-}
+//   会话上那一族名字的**唯一**声明表住在算子层（operators/session_family.h）：这个命名空间与
+//   机读出口那一块都渲染自它，所以"模块里真的有这些"与"声明说有这些"只有一个答案。这里不留
+//   第二份 —— 同一件事的第二处声明迟早会与第一处漂开。
 
 namespace {
-
-//   一次执行所绑的会话。空 = 这个前端压根没有会话（mmdm.exe 那一边就是这样），于是每一条
-//   会话命令都按缺会话具名拒绝 —— 而不是「静默半成功」。
-SessionBinding* g_session_binding = nullptr;
 
 //   验收注入（可控，不靠真信号）：设了它就把喂给解析那一步的那串文本换成它的值 —— 于是「那串不是
 //   一份 JSON 对象」这条路能被**确定性**地造出来（真损坏 / 真信号都没法保证造得出）。它只影响被
@@ -746,7 +656,7 @@ PyObject* py_session_command(PyObject* self, PyObject* args, PyObject* kwargs)
 }
 
 //   一个方法描述符，**每一项**都拿它：区分它们的是绑在 self 上的那个命令名，所以「模块里
-//   真的有这些方法」与 session_command_decls() 是同一份声明生成的。
+//   真的有这些方法」与算子层那一张声明表是同一份生成的。
 PyMethodDef kSessionMethod = {
     "session_command",
     reinterpret_cast<PyCFunction>(reinterpret_cast<void (*)()>(py_session_command)),
@@ -762,15 +672,15 @@ void attach_session_namespace(PyObject* module)
 {
     PyObject* space = PyModule_New("mmdm.session");
     if (space == nullptr) return;
-    for (const SessionCommandDecl& decl : session_command_decls()) {
-        PyObject* command = PyUnicode_FromString(decl.command);
+    for (const SessionRowDecl& row : session_rows()) {
+        PyObject* command = PyUnicode_FromString(row.command.c_str());
         if (command == nullptr) break;
         PyObject* method = PyCFunction_NewEx(&kSessionMethod, command, module);
         Py_DECREF(command);
         if (method == nullptr) break;
-        //   逐条的那一句文档住在声明表里（session_command_decls()），不进 __doc__：
+        //   逐条的那一句文档住在声明表里，不进 __doc__：
         //   builtin_function_or_method 的 __doc__ 不可写，硬写会让整个模块初始化崩。
-        const int put = PyObject_SetAttrString(space, decl.name, method);
+        const int put = PyObject_SetAttrString(space, row.name.c_str(), method);
         Py_DECREF(method);
         if (put != 0) break;
     }

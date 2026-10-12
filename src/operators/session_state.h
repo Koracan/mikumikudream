@@ -50,6 +50,14 @@ struct SessionCellDecl {
 };
 const std::vector<SessionCellDecl>& session_state_cells();
 
+//   会话"在看哪一份预览"那一格的**两个取值**（那一格就是 Preview）。它们住这里而不住前端那一侧：
+//   这一格是**会话**的一格，而算子层持着会话；反过来的话（算子层去读界面层那一份常量）下面的层
+//   就依赖了上面的层。前端那一侧（含不链 Qt 的命令行程序）都是它们的读者，读的是同一份。
+//     * 导出预览：世界从起始帧连续跑到你站的那一帧，逐位可复现（交付与判据读的那一份）；
+//     * 实时预览：世界带着此刻的状态继续走，不可复现（编辑时看的那一份）。
+constexpr const char* kPreviewExport = "export";
+constexpr const char* kPreviewRealTime = "real-time";
+
 //   会话自己那 22 格的值（**现读**出来的一份，不是缓存的一份）。
 struct SessionStateCells {
     bool has_model = false;

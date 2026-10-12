@@ -38,6 +38,9 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import tmp_root   # noqa: E402 —— 用例的 scratch 只有一个落点（build/test-tmp/<模块>/）
+#   会话上那一族动作的算子面**从算子层那一张声明表里读**（不是这里抄的一份名单）：票 03 起
+#   产品里真的有声明者，而"哪些算子面算这一族"这件事只有一个出处。
+from test_124_session_actions_are_operators import parse_rows as session_rows  # noqa: E402
 
 BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(BUILD, "mmdm.exe")
@@ -202,6 +205,11 @@ def declared_names(rows):
     return sorted(str(entry.get("name", "")) for entry in rows if entry.get(CELL) is True)
 
 
+def session_action_faces():
+    """会话上那一族动作的算子面（表里有算子面的那些行）：这一族是本仓唯一的产品声明者。"""
+    return sorted(row["face"] for row in session_rows() if row["face"])
+
+
 class TheAnswerCellIsOneDeclarationTest(unittest.TestCase):
     """器械自己那三条算子：三个交付点各被真的驱动一次，而且声明是唯一的门。"""
 
@@ -238,18 +246,21 @@ class TheAnswerCellIsOneDeclarationTest(unittest.TestCase):
         for name in INSTRUMENTS:
             with self.subTest(instrument=name):
                 self.assertIn(name, self.table, "the instrument's own entry %s is not in its registry table" % name)
-        self.assertEqual(declared_names(self.payload.get("operators") or []), sorted(DECLARING_INSTRUMENTS),
-                         "the entries that declare the data half are not the ones this instrument owns:"
-                         " a product operator declared it, and ticket 01 says not one does yet")
+        self.assertEqual(declared_names(self.payload.get("operators") or []),
+                         sorted(DECLARING_INSTRUMENTS + tuple(session_action_faces())),
+                         "the entries that declare the data half are neither this instrument's own three nor"
+                         " the session actions its registry carries")
 
-    def test_a_product_operator_keeps_todays_answer(self):
-        #   产品侧那一份声明：今天一条都不带数据（出口里每一格都是 false）。
+    def test_the_product_declarers_are_the_session_actions(self):
+        #   产品侧那一份声明：带数据那一半的**就是**会话上那一族动作（表里有算子面的那些行）——
+        #   多一条少一条都点名，所以"产品里今天没有声明者"这句话变成"声明者就是这一族"。
         product = dict((name, value) for name, value in self.table.items() if name not in INSTRUMENTS)
         self.assertTrue(product, "the instrument's registry carries no product operator at all => this criterion"
                                  " would spin on nothing:\n%s" % fold(self.text))
-        self.assertEqual([name for name, value in sorted(product.items()) if value], [],
-                         "a product operator declares that its answer carries data; ticket 01 says not one does"
-                         " yet, so every front end's conclusion is unchanged by construction")
+        self.assertEqual([name for name, value in sorted(product.items()) if value], session_action_faces(),
+                         "the product operators that declare the data half are not the session actions (the"
+                         " declaration table's rows that have an operator face)")
+        self.assertTrue(session_action_faces(), "the declaration table declares no action face at all")
 
 
 class TheShippedExitAgreesWithTheRegistryTest(unittest.TestCase):
@@ -281,8 +292,9 @@ class TheShippedExitAgreesWithTheRegistryTest(unittest.TestCase):
         #   --api-json 只读注册表：它照样不执行任何算子，只给出口那一份（票 01 不许改它的别的形状）。
         self.assertEqual(self.exit_proc.stdout.count("\"" + CELL + "\""), len(self.payload.get("operators") or []),
                          "the exit does not carry the %s cell exactly once per operator" % CELL)
-        self.assertEqual(declared_names(self.payload.get("operators") or []), [],
-                         "a shipped operator declares the data half today; ticket 01 says not one does yet")
+        self.assertEqual(declared_names(self.payload.get("operators") or []), session_action_faces(),
+                         "the shipped exit's declaring set is not the session actions: either a product"
+                         " operator declared the data half without being one of them, or one of them is missing")
 
 
 class TheAgreementCanGoRedTest(unittest.TestCase):

@@ -8,7 +8,9 @@
 #include "io/vmd_file.h"
 #include "io/vmd_reader.h"
 #include "operators/registry.h"
+#include "operators/session_family.h"   // 那一族动作的算子面（声明表本身，不是这里抄的一份名单）
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
@@ -139,8 +141,16 @@ void operator_declarations(const std::string& model_path, const std::string& mot
     }
     //   这两份**不是**同一份：声明了 poll 的都是要交互上下文的入口，而"改编辑数据"是另一件事 ——
     //   摘要算子也要一个会话（它也声明 poll），但它一个字节都不写。
-    const std::vector<std::string> want_poll = {"content_digest", "ik_takeover", "motion_delete_key",
-                                                "motion_restore_record", "motion_set_key"};
+    //
+    //   会话上那一族动作**也是**要交互上下文的入口（它们要一个窗口的会话），而"哪些行有算子面"
+    //   读的是算子层那一张声明表本身：这里再抄一份名单就是第二份会漂的名单，而那张表就是这一族
+    //   唯一的声明。
+    std::vector<std::string> want_poll = {"content_digest", "ik_takeover", "motion_delete_key",
+                                          "motion_restore_record", "motion_set_key"};
+    for (const mmdm::SessionRowDecl& row : mmdm::session_rows()) {
+        if (!row.operator_face.empty()) want_poll.push_back(row.operator_face);
+    }
+    std::sort(want_poll.begin(), want_poll.end());
     const std::vector<std::string> want_editors = {"ik_takeover", "motion_delete_key",
                                                    "motion_restore_record", "motion_set_key"};
     const std::vector<std::string> want_internal = {"ik_takeover_probe"};

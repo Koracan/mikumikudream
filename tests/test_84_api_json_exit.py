@@ -1745,6 +1745,21 @@ class TheSkillPointerCounterProofTest(unittest.TestCase):
                                             self.doc if doc is None else doc,
                                             self.text if text is None else text)
 
+    def one_pointer_name(self):
+        """挑一节**名字唯一**的当那一条指针的落点。
+
+        有的名字两处都用（会话那一族的 `dump_bones` / `window` 与算子各有一节），它们本来就有两条
+        指针 —— 拿它们当"一条指针"的反证会一次删掉两行，判的就不是这件事了。所以这里**先自证**
+        这个名字只有一条指针，再把它交给注入。
+        """
+        counts = {}
+        for heading, _start, _end in self.sections:
+            counts[heading] = counts.get(heading, 0) + 1
+        for heading, _start, _end in reversed(self.sections):
+            if counts[heading] == 1:
+                return heading
+        self.fail("every section name appears twice: this counter-proof cannot name one single pointer")
+
     def test_the_control_arm_is_silent(self):
         self.assertEqual(self.problems(), [])
 
@@ -1779,7 +1794,7 @@ class TheSkillPointerCounterProofTest(unittest.TestCase):
         self.assertIn("fake_probe", joined, "when it goes red it has to name that name: %s" % joined)
 
     def test_dropping_one_name_from_the_skill_turns_it_red_and_names_it(self):
-        victim = self.sections[-1][0]
+        victim = self.one_pointer_name()
         kept = [line for line in self.text.splitlines()
                 if not line.startswith(skill_doc.SKILL_POINTER_PREFIX + victim)]
         self.assertEqual(len(kept), len(self.text.splitlines()) - 1,
@@ -1804,7 +1819,7 @@ class TheSkillPointerCounterProofTest(unittest.TestCase):
         注入落在 SKILL 那一侧：区间没动、名字也没动，动的只有那一句话 —— 于是红的必须是摘要那一条，
         不是落点或集合那几条。
         """
-        victim = self.sections[-1][0]
+        victim = self.one_pointer_name()
         found = [item for item in skill_doc.skill_pointers(self.text) if item[0] == victim]
         self.assertEqual(len(found), 1, "the skill has no single pointer for %r: %r" % (victim, found))
         heading, start, end, summary = found[0]

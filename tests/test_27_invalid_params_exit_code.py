@@ -168,16 +168,21 @@ class PythonRefusalExpressionTest(unittest.TestCase):
 HELP_CWD = os.path.join(TMP, "help-empty-cwd")
 SENTINEL_FLAG = "zzz_not_a_parameter"
 
-#: 算子的名字是兼容性承诺：这份清单就是注册表里那 22 个（含没有参数的 version）。
+#: 算子的名字是兼容性承诺：这份清单就是注册表里那 39 个（含没有参数的 version）。
 #: 它判的是「注册表里有哪些名字」与「每个名字都可被调用」—— 不是「帮助里列了哪些」：
 #: 「内部」入口不进**全局**那份清单（它照样可被调用，--help <它> 照样给完整参数表），
 #: 所以哪几个是内部的由注册表自己的报告（--api-json）说，不在这里手抄第二份名单（抄了就会漂）。
+#: 会话上那一族动作（最后那三行）也在这一份里：它们的名字与参数的**声明**住在算子层的声明表
+#: 里（tests/test_124 对着机读出口逐行判它），而这一份判的是它们真的进了注册表、真的可被调用。
 OPERATOR_NAMES = (
     "abc_selftest", "bake", "camera_dump", "collapse", "content_digest", "dump_bones",
-    "eval_probe", "export_abc",
+    "edit_pose", "eval_probe", "export_abc", "export_baked_vmd",
     "fk_to_ik", "generate_fixtures", "ik_graph_from_model", "ik_takeover", "ik_takeover_probe",
-    "inspect", "internal_ik", "motion_delete_key", "motion_restore_record", "motion_set_key",
-    "physics_probe", "physics_selftest", "report", "version",
+    "inspect", "internal_ik", "keypose", "motion_delete_key", "motion_restore_record",
+    "motion_set_key", "new_project", "open_model", "open_motion", "open_project",
+    "physics_probe", "physics_selftest", "redo", "report", "reset_physics",
+    "save_project", "screenshot", "select_bone", "select_model", "set_frame",
+    "set_preview", "undo", "version", "window",
 )
 
 #: 内部入口跑一次要的那些参数（一份自检算子的实参）：判据要能调它 ⇒ 它必须真的跑得起来。
@@ -293,7 +298,8 @@ class HelpSurfaceTest(unittest.TestCase):
             self.assertNotIn(name, listed,
                              "the internal entry %s must not appear in the global listing: %s" % (name, proc.stdout))
         self.assertEqual(sorted(listed + internal), sorted(OPERATOR_NAMES),
-                         "visible + internal has to be exactly those 21 (both directions): %r" % sorted(listed + internal))
+                         "visible + internal has to be exactly those %d (both directions): %r"
+                         % (len(OPERATOR_NAMES), sorted(listed + internal)))
         self.assertNotIn("params:", proc.stdout, "the global help has the parameter-table section again: %s" % proc.stdout)
         self.assertEqual(help_param_table(proc.stdout), {},
                          "the global help has per-parameter lines: %s" % proc.stdout)

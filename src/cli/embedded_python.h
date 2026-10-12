@@ -14,6 +14,9 @@ typedef struct _object PyObject;
 #include <vector>
 
 #include "operators/registry.h"
+//   会话上那一族名字的**唯一**声明表住在算子层：旧面这个命名空间与机读出口那一块都渲染自它
+//   （不是第二份声明），而"哪一条动作要什么上下文"那一列就是算子自己的声明。
+#include "operators/session_family.h"
 #include "runtime/runtime_home.h"
 
 namespace mmdm {
@@ -93,11 +96,17 @@ public:
     virtual std::string surface() const = 0;
     virtual std::string state_json() const = 0;
     virtual std::vector<std::string> command_log() const = 0;
-    //   位置参数与关键字参数分开给：命令收哪几个参数是**声明**（session_command_decls），
+    //   位置参数与关键字参数分开给：命令收哪几个参数是**声明**（算子层那张表，session_rows()），
     //   形状判定与实现在会话那一侧做，这一侧不猜。
     virtual SessionCommandResult run(const std::string& command,
                                      const std::vector<std::string>& positional,
                                      const std::vector<std::pair<std::string, std::string>>& named) = 0;
+
+    //   这一次算子调用借的那份交互上下文：**只有一处**说它带哪几格（gui/session_borrow.cpp 那条
+    //   借条），而控制端口的 invoke 路借的是同一个地方 —— 于是"一个算子在这个前端看到什么"在两条
+    //   路上是同一个答复。没有会话的那一侧（命令行那个程序）没有绑定 ⇒ 算子的 poll 照旧具名拒绝。
+    virtual void borrow_interaction_context(const std::string& operator_name,
+                                           InteractionContext* context) = 0;
 };
 
 void set_session_binding(SessionBinding* binding);
@@ -107,28 +116,6 @@ void clear_session_binding();
 // 命令行、在控制台、在端口上是逐字相同的那一句。前端要报缺什么就问这两句，不要自己写。
 std::string no_session_refusal(const std::string& what);
 std::string no_window_refusal(const std::string& what);
-
-// mmdm.session 上那些方法的**唯一**声明：Python 那一侧的名字、会话命令稳定名、每条命令收哪几个
-// 参数（每个参数一句说明，闭集带合法取值）、文档句。方法表由这张表**生成**（PyInit_mmdm 里那一段），
-// 所以「模块里真的有这些」与「声明说这些」不可能漂成两份。
-//
-//   参数那一层为什么要带说明与合法取值：mmdm --api-json 把这张表渲染成机器可读的那一块，算子那张
-//   表每个参数是一个对象（名字 / 必填 / 收不收值 / 说明），而只报参数**名字**的那一张让消费者说不
-//   出 component 的七个合法取值、也说不出 value 是什么格式。两张表现在**同一个形状**（见
-//   src/cli/api_json.cpp 的 append_param_rows），闭集那一格带 values。
-struct SessionParamDecl {
-    const char* name;     // 参数名（关键字参数也按这个名字匹配：session_executor.cpp 按声明取）
-    const char* help;     // 一句英文说明：这个参数要什么、什么格式
-    const char* values;   // **闭集**的合法取值（逗号分隔，按顺序）；空 = 不是闭集
-};
-
-struct SessionCommandDecl {
-    const char* name;      // mmdm.session.<这个>
-    const char* command;   // 会话命令稳定名（与窗口 op / AppOutcome::command 同一族）
-    std::vector<SessionParamDecl> params;   // 这一条收哪几个参数（按顺序）；空 = 不收参数
-    const char* doc;       // 一句英文接口文本；收参数的那几条在句子里写出签名 <command>(<参数名>, ...)
-};
-const std::vector<SessionCommandDecl>& session_command_decls();
 
 // ---- 执行器：窗口里的控制台、将来的控制端口、命令行上的脚本入口**共用这一个** ----
 

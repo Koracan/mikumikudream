@@ -1,0 +1,262 @@
+#include "operators/session_family.h"
+
+#include <cstdio>
+#include <utility>
+
+#include "eval/pose_components.h"        // 七个姿态分量名（唯一一份）：edit_pose 那一格的闭集就是它
+#include "operators/content_digest.h"    // 摘要算子的三个作用域（唯一一份）：digest 的 scope
+#include "operators/interaction_context.h"
+#include "operators/registry.h"
+#include "operators/session_state.h"     // 两个预览名字（唯一一份）：set_preview 的闭集
+
+namespace mmdm {
+namespace {
+
+//   「它还没有算子面」那一格说的话。撞名那一条写在**表里**（不是等注册的时候才发现注册表
+//   留下了先注册者）：注册表里已经有的那个 dump_bones 是另一件事，两者不是同一个产品。
+const char* const kReadingFaceNote =
+    "a named reading: this row answers a request for one reading of the session rather than driving it,"
+    " so it is not registered with the actions";
+const char* const kCountFaceNote =
+    "the count of this session's own account: it has no reader on the script side (only that one number),"
+    " so it never becomes an operator";
+const char* const kAlreadyTakenFaceNote =
+    "the registry already has the visible operator dump_bones (it walks a model through a motion and"
+    " writes every bone's world matrix per frame), which is not what this row does (it writes the bones"
+    " of the motion this session stands on); one declaration cannot carry two different parameter tables"
+    " under one name, so this row keeps the old face only";
+
+}  // namespace
+
+const std::vector<SessionRowDecl>& session_rows() {
+    //   每一条参数那一格的三样与旧面那张表逐字相同：名字 / 一句说明 / 闭集的合法取值（空 = 不是闭集）。
+    //   收参数的那几行在 doc 里写出的签名必须与这里的参数名**逐字对上**（机读出口那一块与它自己的
+    //   摘要按名字对账）。
+    static const std::string pose_components = pose_component_names_text(",");
+    static const std::string preview_names =
+        std::string(kPreviewExport) + "," + kPreviewRealTime;
+    static const std::string digest_scopes = digest_scope_names_text(",");
+    //   上下文那一格的用法与 keypose 的 "None" 同一个约定：None = 这一格没点名（用会话此刻那一份）。
+    static const std::string digest_preview_names = preview_names + ",None";
+    static const std::vector<SessionRowDecl> table = {
+        {"state", "state", {}, "the live state of this session, read now (not a cached copy)",
+         SessionRowKind::NamedReading, SessionRowContext::None, false, "", kReadingFaceNote},
+        {"log", "log", {}, "the session command log so far, one line per command",
+         SessionRowKind::Count, SessionRowContext::None, false, "", kCountFaceNote},
+        {"evidence", "evidence", {},
+         "the product this session's motion encodes to right now, produced because this request names it:"
+         " its byte count and the sha256 of those bytes (the edit data's own content digest is a separate"
+         " named request: digest)",
+         SessionRowKind::NamedReading, SessionRowContext::Session, false, "", kReadingFaceNote},
+        {"appearance", "appearance", {},
+         "the batch of bytes the viewport would upload right now, assembled because this request names"
+         " it: the assembly's identity, the frame it is for, and its vertex and index counts",
+         SessionRowKind::NamedReading, SessionRowContext::Session, false, "", kReadingFaceNote},
+        //   摘要那一条：作用域是**闭集**，另外三格是**钉子** —— 点名了就必须与会话说的一致，
+        //   对不上具名拒绝；没点名（None）就用会话此刻那一份。
+        {"digest", "digest", {
+             {"scope", "which bytes of this session to digest (the content digest = sha256, 64 hex digits)"
+                       " - the same three scopes the content_digest operator declares",
+              digest_scopes},
+             {"frame", "the frame this digest is about, as a whole number, or None for the frame this"
+                       " session stands on (a frame the session does not stand on is refused by name)", ""},
+             {"start_frame", "the start frame this digest is about, as a whole number, or None for this"
+                             " session's own start frame (a different one is refused by name)", ""},
+             {"preview", "the preview this digest is about, or None for the preview this session is in"
+                         " (the other one is refused by name)", digest_preview_names},
+         },
+         "the content digest (sha256) of the bytes of one scope of this session, computed by the"
+         " content_digest operator because this request names it: digest(scope, frame, start_frame,"
+         " preview)",
+         SessionRowKind::NamedReading, SessionRowContext::Session, false, "", kReadingFaceNote},
+        //   下面那四条**造**一个会话：所以"还没有会话"不是它们的拒绝理由（那是静默拒绝 —— 新建
+        //   工程之后当然还没有会话）。它们的算子面也不需要现成的会话，只要在一个交互上下文里。
+        {"new_project", "new_project", {}, "clear the session, the undo stack and the selection",
+         SessionRowKind::Action, SessionRowContext::None, true, "new_project", ""},
+        {"open_model", "open_model", {{"path", "the PMX file to open as the session model", ""}},
+         "open a PMX as the session model: open_model(path)",
+         SessionRowKind::Action, SessionRowContext::None, true, "open_model", ""},
+        {"open_motion", "open_motion", {{"path", "the VMD file to load into the session", ""}},
+         "load a VMD into the session: open_motion(path)",
+         SessionRowKind::Action, SessionRowContext::None, true, "open_motion", ""},
+        {"open_project", "open_project", {{"path", "the project file to open as the session", ""}},
+         "open a project file as the session: open_project(path)",
+         SessionRowKind::Action, SessionRowContext::None, true, "open_project", ""},
+        {"save_project", "save_project", {{"path", "where to write the project file", ""}},
+         "write the session to a project file: save_project(path)",
+         SessionRowKind::Action, SessionRowContext::Session, false, "save_project", ""},
+        {"export_baked_vmd", "export_baked_vmd", {{"path", "where to write the baked VMD", ""}},
+         "bake the session motion and write it as a VMD: export_baked_vmd(path)",
+         SessionRowKind::Action, SessionRowContext::Session, false, "export_baked_vmd", ""},
+        //   这一行的稳定名与注册表里一条既有算子**撞名**，而它们不是同一个产品：写在表里，
+        //   由声明说出来（注册表撞名会保留先注册者 ⇒ 照表注册会把这一行静默丢掉）。
+        {"dump_bones", "dump_bones", {{"path", "where to write the JSONL of this session's bones", ""}},
+         "write this session bones as JSONL: dump_bones(path)",
+         SessionRowKind::Action, SessionRowContext::Session, false, "", kAlreadyTakenFaceNote},
+        {"set_frame", "set_frame", {{"frame", "the frame to scrub to, as a whole number", ""}},
+         "scrub the session to a frame: set_frame(frame)",
+         SessionRowKind::Action, SessionRowContext::Session, false, "set_frame", ""},
+        {"select_bone", "select_bone", {
+             {"index", "the bone index to select, as a whole number (0 is the first bone in the model)", ""},
+         },
+         "select a bone by index: select_bone(index)",
+         SessionRowKind::Action, SessionRowContext::Session, false, "select_bone", ""},
+        {"select_model", "select_model", {}, "select the model itself (no bone)",
+         SessionRowKind::Action, SessionRowContext::Session, false, "select_model", ""},
+        {"edit_pose", "edit_pose", {
+             {"component", "which pose component of the selected bone to set", pose_components},
+             {"value", "the new value of that component, as a decimal number", ""},
+         },
+         "set one pose component of the selected bone: edit_pose(component, value)",
+         SessionRowKind::Action, SessionRowContext::Session, false, "edit_pose", ""},
+        {"keypose", "keypose", {
+             {"bone", "the bone name to write the key on, or None for the bone selected in the session", ""},
+             {"frame", "the frame to write the key at, as a whole number", ""},
+         },
+         "write the pose at a frame as a key: keypose(bone, frame)",
+         SessionRowKind::Action, SessionRowContext::Session, false, "keypose", ""},
+        {"undo", "undo", {}, "undo one step of the session undo stack",
+         SessionRowKind::Action, SessionRowContext::Session, false, "undo", ""},
+        {"redo", "redo", {}, "redo one step of the session undo stack",
+         SessionRowKind::Action, SessionRowContext::Session, false, "redo", ""},
+        //   下面两条答的是**眼前那个窗口**：没有真窗口就是具名拒绝（离屏那个空壳不算，这一条是
+        //   个动态事实，见 SessionRowContext::Window）。
+        {"window", "window", {},
+         "what the window in front of this session shows; refused by name when there is none",
+         SessionRowKind::Action, SessionRowContext::Window, false, "window", ""},
+        {"screenshot", "screenshot", {{"path", "where to write the PNG of the whole window", ""}},
+         "write the whole window in front of this session as a PNG: screenshot(path)",
+         SessionRowKind::Action, SessionRowContext::Window, false, "screenshot", ""},
+        {"set_preview", "set_preview", {{"name", "which preview this session is in: export (bit-for-bit "
+                                          "reproducible, what delivery and criteria read) or real-time (the one "
+                                          "you look at, it keeps going and is not reproducible)",
+                                        preview_names}},
+         "set which preview this session is in: set_preview(name)",
+         SessionRowKind::Action, SessionRowContext::Session, false, "set_preview", ""},
+        //   重置物理：人点菜单与 agent 发命令是同一处实现。它只在实时预览下做事 —— 导出预览下
+        //   具名拒绝，所以这里不必再声明一个"什么时候可用"的格子。
+        {"reset_physics", "reset_physics", {},
+         "discard the physics world's history and reseed it on the frame the session stands on, then carry on:"
+         " the frame number does not move, the motion is untouched, and it is not an edit (no undo entry)."
+         " It only does anything in the real-time preview: the export preview replays from the start frame on"
+         " every read, so it has no history to discard there (reset_physics)",
+         SessionRowKind::Action, SessionRowContext::Session, false, "reset_physics", ""},
+    };
+    return table;
+}
+
+const SessionRowDecl* find_session_row(const std::string& command) {
+    for (const SessionRowDecl& row : session_rows()) {
+        if (row.command == command) return &row;
+    }
+    return nullptr;
+}
+
+namespace {
+
+//   表里那一列 -> 交互上下文那几位。三个值都带 kNeedsWindow：这几行都是交互入口，"有一个交互
+//   上下文"是它们的共同前提。要一个**现成会话**的只有 Session 那几行 —— Window 那两条答的是眼前
+//   那个窗口（它是不是**真**窗口是 poll 当场问的那一次动态判定，不进这几位）。
+unsigned requirements_of(SessionRowContext context) {
+    switch (context) {
+        case SessionRowContext::Session:
+            return kNeedsWindow | kNeedsSession;
+        case SessionRowContext::Window:
+        case SessionRowContext::None:
+            break;
+    }
+    return kNeedsWindow;
+}
+
+std::vector<std::pair<std::string, std::string>> named_params(const Params& params) {
+    return std::vector<std::pair<std::string, std::string>>(params.begin(), params.end());
+}
+
+//   一条会话动作的算子入口：把它收到的参数原样交给宿主（它才是那**一份**实现），把答案里的结论
+//   放进日志、把那份会话状态放进数据那一半。
+OperatorResult invoke_the_session_action(const SessionRowDecl& row, const Params& params,
+                                         InteractionContext& ctx) {
+    OperatorResult out;
+    if (ctx.session_actions == nullptr) {
+        //   这个前端没有能动的会话：同一句具名理由（那三句只有一处实现）。
+        out.ok = false;
+        out.log = {log_line(LogLevel::Fail, missing_context_reason(kNeedsSession, row.operator_face))};
+        return out;
+    }
+    const SessionActionAnswer answer =
+        ctx.session_actions->run(row.operator_face, row.command, {}, named_params(params));
+    out.ok = !answer.refused;
+    out.log = {log_line(answer.refused ? LogLevel::Fail : LogLevel::Ok, answer.text)};
+    //   数据那一半：宿主现读的那一份会话状态。**拒绝的那一次也交**（它说的是"这个会话现在长这样"，
+    //   一个字节都没动），因为"声明带数据却交不出"在两个出口那里是一条具名拒绝 —— 拒绝本来就不带
+    //   答案，没有理由让那条规矩把一次正常的拒绝报成拼坏的文本。
+    out.data_json = ctx.session_actions->state_json();
+    return out;
+}
+
+//   一条会话动作的算子：名字 / 一句人话 / 它收哪几个参数都读那一行，三件事的声明也写在同一个地方。
+Operator make_session_action(const SessionRowDecl& row) {
+    Operator op;
+    op.name = row.operator_face;
+    op.summary = row.doc;
+    for (const SessionRowParam& param : row.params) {
+        OperatorParam spec;
+        spec.name = param.name;
+        // 收参数的那几行每一格都要给（旧面那一条路也是收齐了才跑），闭集那一列照抄声明的取值。
+        spec.required = true;
+        spec.takes_value = true;
+        spec.help = param.help;
+        spec.values = param.values;
+        op.params.push_back(spec);
+    }
+    //   **一个入口**：这条动作要一个窗口的会话，所以没有无头 execute —— 命令行那个程序里它该是
+    //   "这个前端没有这条入口"（rc=3），不是"跑了但判定否"（那会说成做过什么）。
+    declare_context(op, requirements_of(row.context));
+    const auto needs_the_context = op.poll;   // declare_context 填的那一份（唯一写法）
+    const std::string name = op.name;
+    const std::string command = row.command;
+    op.poll = [needs_the_context, name, command](const Params& params, const InteractionContext* context) {
+        //   一问"这个上下文里能跑吗"（那几位与机读出口报的是同一个值），二问"这一次调用会被拒绝吗"
+        //   —— 后者问的是实现里**同一段前置判定**，所以拒绝在算子面上也是"什么都没做"，而不是跑完了
+        //   才发现判定否。
+        if (const std::string reason =
+                needs_the_context ? needs_the_context(params, context) : std::string();
+            !reason.empty()) {
+            return reason;
+        }
+        if (context == nullptr) return std::string();   // 上面那一位已经点过名了
+        if (context->session_actions == nullptr) return missing_context_reason(kNeedsSession, name);
+        return context->session_actions->refusal(name, command, {}, named_params(params));
+    };
+    //   答案带数据那一半：这一族的每一条答案都要交那份会话状态（见上面那一处）。
+    op.answer_carries_data = true;
+    //   它**不**声明 writes_edit_data：这条动作改的是会话（会话自己那一份实现里已经记过账 ——
+    //   撤销栈、收尾、重算都是它的事），而这一格说的是"算子手里的那份场景可能变"，借出去的可变
+    //   引用与端口那条事务都跟着它走；这一族一个字节都不碰那份场景。
+    op.invoke = [&row](const Params& params, InteractionContext& ctx) {
+        return invoke_the_session_action(row, params, ctx);
+    };
+    return op;
+}
+
+//   照表注册：一行有算子面的就注册一条。撞名会让这一行**静默消失**（注册表保留先注册者，名字是
+//   承诺），所以这里把注册不上的当场报出来 —— 而"声明过的算子面都真的在注册表里"这件事另有判据
+//   对着机读出口读（那是注册的**结果**，不是这里的返回值）。
+bool register_the_session_faces() {
+    bool all = true;
+    for (const SessionRowDecl& row : session_rows()) {
+        if (row.operator_face.empty()) continue;
+        if (add_operator(make_session_action(row))) continue;
+        all = false;
+        std::fprintf(stderr,
+                     "[FAIL] the session declaration names the operator face %s and the registry did not take"
+                     " it (that name was already registered; the first one is kept)\n",
+                     row.operator_face.c_str());
+    }
+    return all;
+}
+
+const bool k_session_faces_registered = register_the_session_faces();
+
+}  // namespace
+}  // namespace mmdm

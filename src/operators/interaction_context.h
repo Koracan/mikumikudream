@@ -7,6 +7,7 @@
 #pragma once
 
 #include "core/scene.h"
+#include "operators/session_actions.h"
 
 #include <cstddef>
 #include <string>
@@ -150,6 +151,11 @@ struct InteractionContext {
     //   摘要算子的宿主视图（上面那一段）。它**不是**"会话"：算子的三个作用域各自要什么、
     //   怎么喂字节，由宿主实现说了算（算子只认作用域名字与那三个上下文钉子）。
     DigestSources* digest_sources = nullptr;
+
+    //   会话上那些**动作**的宿主（上面那一段）：那族动作只有一份实现，它住在界面层（那里同时有
+    //   会话与窗口）。空 = 这个前端没有能动的会话（命令行那个程序就是这样）⇒ 算子自己的 poll
+    //   具名拒绝，一个字节都不做。摆进这个上下文的每一格（含这一格怎么被拿到）只有一处说。
+    SessionActions* session_actions = nullptr;
 };
 
 }  // namespace mmdm

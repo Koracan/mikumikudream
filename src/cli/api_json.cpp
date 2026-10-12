@@ -89,7 +89,10 @@ void append_params(std::string& out, const Operator& op) {
     std::vector<std::string> rows;
     rows.reserve(op.params.size());
     for (const OperatorParam& param : op.params) {
-        rows.push_back(param_object(param.name, param.required, param.takes_value, param.help, {}));
+        //   闭集那一列是**声明**里就带着的（算子自己写的那一串，取自取值唯一那一份符号）⇒
+        //   出口报的就是它，不是出口自己拼的第二份名单。
+        rows.push_back(param_object(param.name, param.required, param.takes_value, param.help,
+                                    split_csv(param.values.c_str())));
     }
     append_param_rows(out, rows);
 }
@@ -158,14 +161,15 @@ void append_python_module(std::string& out) {
 }
 
 //   会话命令那一族（mmdm.session.*）：脚本与外部驱动方真正用来驱动会话的那些名字。
-//   渲染自 session_command_decls() 那一份声明表 ⇒「模块里真的有这些」与「出口报这些」只有一个答案。
+//   渲染自算子层那一份声明表（operators/session_family.h 的 session_rows()）⇒「那一族真的有这些」
+//   与「出口报这些」只有一个答案。
 //
 //   参数那一格与算子那张**同一个形状**（见 param_object / append_param_rows）：每个参数一个对象，
 //   带一句说明；闭集那一格带合法取值（edit_pose 的 component 就是那七个姿态分量名，名字来自
 //   eval/pose_components.h 那一份唯一声明，这里不抄）。会话命令的参数都是位置参数 ⇒ 必填、都收值
 //   （个数与名字由声明表定，判据在 session_executor.cpp），所以那两位今天恒为 true。
 void append_session(std::string& out) {
-    const std::vector<SessionCommandDecl>& commands = session_command_decls();
+    const std::vector<SessionRowDecl>& commands = session_rows();
     out += "[\n";
     for (std::size_t i = 0; i < commands.size(); ++i) {
         out += "    {\n";
@@ -173,10 +177,9 @@ void append_session(std::string& out) {
         out += "      \"params\": ";
         std::vector<std::string> rows;
         rows.reserve(commands[i].params.size());
-        for (const SessionParamDecl& param : commands[i].params) {
-            rows.push_back(param_object(param.name, true, true,
-                                        param.help == nullptr ? std::string() : param.help,
-                                        split_csv(param.values)));
+        for (const SessionRowParam& param : commands[i].params) {
+            rows.push_back(param_object(param.name, true, true, param.help,
+                                        split_csv(param.values.c_str())));
         }
         append_param_rows(out, rows);
         out += ",\n";

@@ -20,6 +20,9 @@ struct OperatorParam {
     bool required = false;
     bool takes_value = true;  // false = 开关型参数
     std::string help;
+    //   **闭集**的合法取值（逗号分隔，按顺序）；空 = 这个参数不是闭集。它是**声明**：帮助、
+    //   机读出口与那份文档报的都是这一串，取值本身来自各自唯一那一份符号（这里不抄一份名字）。
+    std::string values;
 };
 
 // 算子**自己报出**它写了什么。前端不许"输出目录里现成的那个文件就算结果"：并发或上次残留时

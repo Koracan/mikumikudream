@@ -9,6 +9,9 @@ add_library(mmdm_operators STATIC
   # 会话状态那一份的**有类型的来源**（结构 + 声明表 + 唯一那个序列化点）。住这里而不是前端那一侧：
   # 它说的是会话的形状，而算子层持有会话与全部实现；前端（含不链 Qt 的 mmdm.exe 那一侧）都是读者。
   session_state.cpp
+  # 会话上那一族名字的**唯一**声明表 + 照它注册的那些算子（一条动作一个算子）。旧面那一族命名
+  # 空间与机读出口那一块都渲染自它；住前端那一侧就是让一个前端拥有所有人共用的形状。
+  session_family.cpp
 )
 
 mmdm_apply_common_settings(mmdm_operators)
@@ -20,7 +23,10 @@ target_compile_definitions(mmdm_operators PRIVATE MMDM_VERSION="${PROJECT_VERSIO
 # physics_selftest 现在会解析 --profile（常量与 profile 不一致时点名拒绝）：那一份解析器
 # （resolve_physics_profile）住在 mmdm_physics，所以这一条边是必需的。它不引入环：
 # mmdm_physics -> {mmdm_core, mmdm_io, bullet276}，没有一条指回 mmdm_operators。
-target_link_libraries(mmdm_operators PUBLIC bullet276 mmdm_core mmdm_physics)
+# 声明表里那几个**闭集**的合法取值拼自各自唯一那一份符号：七个姿态分量名住在 mmdm_eval
+# （eval/pose_components.h），所以这一条边是必需的。它不引入环：mmdm_eval 只 include 算子层的
+# 头文件（不链它），没有一条边指回 mmdm_operators。
+target_link_libraries(mmdm_operators PUBLIC bullet276 mmdm_core mmdm_physics mmdm_eval)
 
 # 票 02 的器械（tests/test_123_session_state_shape.cpp）：会话状态那一份的**形状** —— 它把几份填好的
 # 结构喂给那个唯一序列化点，把文本原样打出来，判据按声明表逐格对账。它只链算子层（不链 Qt）：

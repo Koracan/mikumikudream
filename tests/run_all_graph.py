@@ -30,9 +30,10 @@ SOURCE_DIR_OWNERS = {
     "export": ("mmdm.exe", "mmdm_gui.exe", "operator_answer_carries_data_test.exe"),
     "fixtures": ("mmdm.exe", "mmdm_io_selftest.exe", "mmdm_gui.exe",
                  "operator_answer_carries_data_test.exe"),
-    #   src/gui 里那两个预览名字（gui/preview_modes.h）也是命令行那条路的一份：嵌入式 Python 的
-    #   set_preview 闭集就引它（src/cli/embedded_python.cpp），所以 mmdm.exe 的构建图里也有这一格。
-    "gui": ("mmdm.exe", "mmdm_gui.exe", "operator_answer_carries_data_test.exe"),
+    #   src/gui 只由**窗口那个程序**读：两个预览名字与"这一会话缺省跑哪一份"都搬到了算子层
+    #   （operators/session_state.h），所以命令行那个程序与照它配方编出来的那两个器械的图里
+    #   一格 gui 都没有 —— "算子层不读界面层"这件事因此是构建图说了算的，不是靠纪律。
+    "gui": ("mmdm_gui.exe",),
     "io": ("mmdm.exe", "mmdm_io_selftest.exe", "motion_sampler_key_order_test.exe",
            "motion_edit_invoke_identity_test.exe", "mmdm_gui.exe",
            "operator_answer_carries_data_test.exe", "session_state_shape_test.exe"),
