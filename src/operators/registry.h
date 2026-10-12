@@ -39,6 +39,11 @@ struct OperatorResult {
     //   但一个字节都没变 —— 而这件事的答案在算子手里（它本来就判过：只有真的改了才记进撤销栈）。
     //   宿主据此回答"数据变了没有"，不再靠前后各算一遍内容摘要（摘要只在有人点名要它时才算）。
     bool changed_edit_data = false;
+    //   答案的**数据那一半**：在边界上就是**一份 JSON 文本**（一份对象）。空 = 这一份答案不带它。
+    //   它与 log 平行：log 是人读的，这一格是给脚本下标的（前端把它解析成对象交出去）。
+    //   交不交出去由算子自己的声明说了算（见下面 Operator::answer_carries_data）——
+    //   声明为假时前端一格都不许带，哪怕这里被填了。
+    std::string data_json;
 };
 
 struct InteractionContext;
@@ -76,6 +81,11 @@ struct Operator {
     // （宿主据此决定要不要留一条撤销）、以及在这个上下文里能不能跑。
     OperatorVisibility visibility = OperatorVisibility::Visible;
     bool writes_edit_data = false;
+    //   这条算子的答案**带不带数据那一半**（OperatorResult::data_json）。声明住在这里、不住在
+    //   前端：前端各列一张"哪些算子带数据"的名单，那就有两张会漂的名单；而这件事的**唯一**出处
+    //   就是算子自己这一格 —— Python 出口与端口照它决定交不交那一格，机器可读的出口
+    //   （--api-json）报的也是它。默认 false：没声明的算子那一格一格都没有，行为逐字节不变。
+    bool answer_carries_data = false;
     // poll：空串 = 能跑；非空 = **一行**具名理由（点名缺什么），且**不执行**
     // （拒绝 = 什么都没做）。它只在 invoke 路径上被问：execute 本来就不需要交互上下文。
     std::function<std::string(const Params&, const InteractionContext*)> poll;

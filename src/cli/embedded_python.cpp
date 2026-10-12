@@ -147,7 +147,13 @@ bool params_from_kwargs(PyObject* kwargs, Params& out) {
     return true;
 }
 
-PyObject* make_result_dict(const std::string& name, const OperatorResult& result) {
+//   一段文本 -> 解析好的**一份对象**：全仓只有一处（会话状态那一份与算子的答案那一半各调它一次），
+//   所以"这段不是一份 JSON 对象"在每个出口都是同一句具名拒绝。定义在下面（与那句话住在一起）。
+PyObject* parse_one_json_object(const std::string& name, const std::string& text);
+
+//   answer_ran：这一份 dict 是**算子真的跑过**的那条路（拒绝那三条路是 false）。答案的数据那一半
+//   只在跑过的那条路上交出去：拒绝 = 什么都没做，那一格也就没有（它不属于"拒绝"这一份的形状）。
+PyObject* make_result_dict(const std::string& name, const OperatorResult& result, bool answer_ran = false) {
     PyObject* dict = PyDict_New();
     if (dict == nullptr) return nullptr;
     PyObject* log = PyList_New(0);
@@ -176,6 +182,21 @@ PyObject* make_result_dict(const std::string& name, const OperatorResult& result
     PyDict_SetItemString(dict, "log", log);
     Py_DECREF(py_name);
     Py_DECREF(log);
+    //   数据那一半：**只有声明了它的算子**（注册表上那一份声明，不重名）而且这一跑真的跑过才带。
+    //   交出去的是**解析好的对象**，不是那段文本 —— 与 mmdm.session 读会话状态走的是**同一处**
+    //   解析（parse_one_json_object），所以"这段不是一份 JSON 对象"在每个出口都是同一句具名拒绝。
+    if (answer_ran) {
+        const Operator* declaration = Registry::instance().find(name);
+        if (declaration != nullptr && declaration->answer_carries_data) {
+            PyObject* data = parse_one_json_object(name, result.data_json);
+            if (data == nullptr) {
+                Py_DECREF(dict);
+                return nullptr;
+            }
+            PyDict_SetItemString(dict, "data", data);
+            Py_DECREF(data);
+        }
+    }
     return dict;
 }
 
@@ -285,7 +306,7 @@ PyObject* run_operator_from_python(PyObject* args, PyObject* kwargs) {
         raise_operator_failure(name, result);
         return nullptr;
     }
-    return make_result_dict(name, result);
+    return make_result_dict(name, result, /*answer_ran=*/true);
 }
 
 PyObject* py_execute_operator(PyObject* /*self*/, PyObject* args, PyObject* kwargs) {
@@ -336,7 +357,7 @@ PyObject* py_invoke_operator(PyObject* /*self*/, PyObject* args, PyObject* kwarg
         raise_operator_failure(name, result);
         return nullptr;
     }
-    return make_result_dict(name, result);
+    return make_result_dict(name, result, /*answer_ran=*/true);
 }
 
 PyMethodDef kMethods[] = {
@@ -618,18 +639,16 @@ std::string not_one_json_object_refusal(const std::string& name)
                   " so that is a bug, not a caller error); it is refused rather than handed back as text";
 }
 
-//   会话命令的返回值**只有这一处**实现：那串状态文本 -> 解析好的对象。解析用的是**运行期那个解释器
-//   自己的 json.loads**（标准库在运行期里），C++ 这边不手搓第二个 JSON 解析器 —— 两份解析器迟早会
-//   漂，而漂掉的那一份给出的对象没人判得出来。
+//   「一段文本 -> 解析好的一份对象」**只有这一处**实现（会话命令的返回值与算子答案的数据那一半
+//   各调它一次）。解析用的是**运行期那个解释器自己的 json.loads**（标准库在运行期里），C++ 这边
+//   不手搓第二个 JSON 解析器 —— 两份解析器迟早会漂，而漂掉的那一份给出的对象没人判得出来。
 //
 //   解析不了**、或解析得回来但那不是一份对象**（数组 / 数字 / 字符串 / null）= **具名拒绝**（与缺窗口 /
 //   缺会话同一条路：ContextRefusedError、exit_code 2）。那串字节是同一个可执行文件自己拼的，拼坏了是
 //   bug，**不退回一段文本** —— 退回文本（或退回一份数组）会让调用方在下标访问那一行才炸
 //   （"string indices must be integers"），而那时离原因已经很远了。
-PyObject* session_state_object(const std::string& name, const std::string& produced)
+PyObject* parse_one_json_object(const std::string& name, const std::string& text)
 {
-    const char* injected = std::getenv(kSessionStateInjection);
-    const std::string text = injected == nullptr ? produced : std::string(injected);
     PyObject* json_module = PyImport_ImportModule("json");
     if (json_module == nullptr) {
         PyErr_Clear();
@@ -653,6 +672,14 @@ PyObject* session_state_object(const std::string& name, const std::string& produ
         return nullptr;
     }
     return parsed;
+}
+
+//   会话状态那一份：在**同一处解析**之上多一格"验收注入"（可控地把那串文本换掉，好确定性地造出
+//   "不是一份 JSON 对象"那条路）。它只影响被显式设置的那一次运行。
+PyObject* session_state_object(const std::string& name, const std::string& produced)
+{
+    const char* injected = std::getenv(kSessionStateInjection);
+    return parse_one_json_object(name, injected == nullptr ? produced : std::string(injected));
 }
 
 //   mmdm.session.<名字> 的实现：self 是**命令名**（PyCFunction_NewEx 把它绑在描述符上），

@@ -48,6 +48,7 @@ EXTRA_LINKED_EXES = {
     "mmdm_io_selftest.exe": "the selftest exe of src/io: it does not go into the package, but it is linked by the same link edge as the shipped products",
     "motion_sampler_key_order_test.exe": "the key-order selftest exe: a selftest inside src/eval, it does not go into the package",
     "motion_edit_invoke_identity_test.exe": "the invoke-identity selftest exe: a selftest inside src/operators, it does not go into the package",
+    "operator_answer_carries_data_test.exe": "ticket 01's instrument: it owns the operators whose answer carries the data half and drives the registry, the --api-json rendering and the Python exit end to end (it links the two front-end source files and Python, exactly like mmdm.exe). It does not go into the package",
 }
 
 

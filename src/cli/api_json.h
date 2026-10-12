@@ -21,7 +21,7 @@ namespace mmdm {
 //                    "summary" } ],
 //     "operators": [ { "name", "summary", "visible", "requires_context",
 //                      "context_requirements": ["window"|"session"|"ik_constraint_graph"],
-//                      "writes_edit_data",
+//                      "writes_edit_data", "answer_carries_data",
 //                      "params": [ {"name", "required", "takes_value", "help", "values"} ] } ],
 //     "control_port": { "protocol",
 //                       "ops": [ {"op", "summary", "takes": [field names], "control", "why"} ],

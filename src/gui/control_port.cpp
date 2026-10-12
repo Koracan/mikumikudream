@@ -151,6 +151,14 @@ bool declares_edit_writes(const std::string& name)
     return declaration != nullptr && declaration->writes_edit_data;
 }
 
+//   同一条规矩的另一半：这条算子的答案带不带**数据那一半**。问的是同一份注册表声明
+//   （--api-json 报的也是它），所以这里不另建名单 —— 端口不该自己知道"哪些算子带数据"。
+bool declares_data_answer(const std::string& name)
+{
+    const mmdm::Operator* declaration = mmdm::Registry::instance().find(name);
+    return declaration != nullptr && declaration->answer_carries_data;
+}
+
 //   「谁的」= 对端地址：这个端口**没有鉴权**，所以一条请求的身份只能是它那条连接（序号 + 地址）。
 //   kill 点名它杀掉的那一条时要说出这一格。
 std::string peer_name(const sockaddr_in& peer)
@@ -700,6 +708,9 @@ struct PortOutcome {
     std::string widgets;
     //   另一条只读 op 的分相累计读数（同一条口径：空 = 这条答案不带它）。
     std::string phases;
+    //   算子答案的**数据那一半**（一份 JSON 值，原样嵌进信封，不是引号字符串）。空 = 这条答案不带
+    //   它：只有**声明了**带数据的算子（Operator::answer_carries_data）跑出来的答案才带。
+    std::string data;
     std::string context = "execute";
     std::string text;
     std::string traceback;
@@ -842,6 +853,11 @@ std::string response_json(const MainWindow& window, const PortOutcome& outcome, 
     }
     if (!outcome.phases.empty()) {
         out += "," + json::quote("phases") + ":" + outcome.phases;
+    }
+    //   第三格按需的：声明了带数据的算子跑出来的答案才带它（见 PortOutcome::data）。别的答案里
+    //   一格都不带 —— 它跟着"这一次调用真的跑过、而且那条算子声明带它"一起给，不是信封的固定一格。
+    if (!outcome.data.empty()) {
+        out += "," + json::quote("data") + ":" + outcome.data;
     }
     out += "," + json::quote("refusal") + ":" + json::quote(outcome.refusal);
     out += "," + json::quote("queue") + ":" + queue_json(queue);
@@ -2288,6 +2304,12 @@ struct ControlPort::Impl {
         //   （MainWindow::show_the_session_now()）：点了名的那条请求（run_script，见下）走它。
         outcome.log = result.log;
         outcome.outputs = result.outputs;
+        //   答案的数据那一半：**声明**说带才带（问的是注册表上那一份），而值就在**这次调用**的结果里
+        //   —— call_operator() 是整份赋值（out = op->execute(...)），上一次的旧值没有留下的路。
+        //   取值那一格用的是算子报出来的原样文本（raw 嵌进信封，不是引号字符串）。
+        outcome.data = (status == mmdm::CallStatus::Ran && declares_data_answer(name->text))
+                           ? result.data_json
+                           : std::string();
         outcome.exit_code = mmdm::exit_code_for(status, result.ok);
         outcome.refused = outcome.exit_code == mmdm::exit_code_refused();
         std::string text;

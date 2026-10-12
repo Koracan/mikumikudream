@@ -16,25 +16,33 @@ BUILD_DESCRIPTION_SUFFIXES = (".cmake",)
 NINJA_STAMP = "build.ninja"
 
 SOURCE_DIR_OWNERS = {
-    "bake": ("mmdm.exe", "mmdm_gui.exe"),
-    "cli": ("mmdm.exe", "mmdm_gui.exe"),
-    "control": ("mmdm.exe", "mmdm_gui.exe"),
+    #   operator_answer_carries_data_test.exe（票 01 的器械）链的是**与 mmdm.exe 同一批目录**：
+    #   它照 mmdm.exe 的配方编译 src/cli 那两个前端源文件、链同一组模块库与 Python 本身，所以它在
+    #   每一格里与 mmdm.exe 同进同出（图上的 1331 个节点算出来的就是这 13 个目录）。
+    "bake": ("mmdm.exe", "mmdm_gui.exe", "operator_answer_carries_data_test.exe"),
+    "cli": ("mmdm.exe", "mmdm_gui.exe", "operator_answer_carries_data_test.exe"),
+    "control": ("mmdm.exe", "mmdm_gui.exe", "operator_answer_carries_data_test.exe"),
     "core": ("mmdm.exe", "mmdm_io_selftest.exe", "motion_sampler_key_order_test.exe",
-             "motion_edit_invoke_identity_test.exe", "mmdm_gui.exe"),
-    "eval": ("mmdm.exe", "motion_sampler_key_order_test.exe", "motion_edit_invoke_identity_test.exe", "mmdm_gui.exe"),
-    "export": ("mmdm.exe", "mmdm_gui.exe"),
-    "fixtures": ("mmdm.exe", "mmdm_io_selftest.exe", "mmdm_gui.exe"),
+             "motion_edit_invoke_identity_test.exe", "mmdm_gui.exe",
+             "operator_answer_carries_data_test.exe"),
+    "eval": ("mmdm.exe", "motion_sampler_key_order_test.exe", "motion_edit_invoke_identity_test.exe",
+             "mmdm_gui.exe", "operator_answer_carries_data_test.exe"),
+    "export": ("mmdm.exe", "mmdm_gui.exe", "operator_answer_carries_data_test.exe"),
+    "fixtures": ("mmdm.exe", "mmdm_io_selftest.exe", "mmdm_gui.exe",
+                 "operator_answer_carries_data_test.exe"),
     #   src/gui 里那两个预览名字（gui/preview_modes.h）也是命令行那条路的一份：嵌入式 Python 的
     #   set_preview 闭集就引它（src/cli/embedded_python.cpp），所以 mmdm.exe 的构建图里也有这一格。
-    "gui": ("mmdm.exe", "mmdm_gui.exe"),
+    "gui": ("mmdm.exe", "mmdm_gui.exe", "operator_answer_carries_data_test.exe"),
     "io": ("mmdm.exe", "mmdm_io_selftest.exe", "motion_sampler_key_order_test.exe",
-           "motion_edit_invoke_identity_test.exe", "mmdm_gui.exe"),
+           "motion_edit_invoke_identity_test.exe", "mmdm_gui.exe",
+           "operator_answer_carries_data_test.exe"),
     "operators": ("mmdm.exe", "mmdm_io_selftest.exe", "motion_sampler_key_order_test.exe",
-                  "motion_edit_invoke_identity_test.exe", "mmdm_gui.exe"),
+                  "motion_edit_invoke_identity_test.exe", "mmdm_gui.exe",
+                  "operator_answer_carries_data_test.exe"),
     "physics": ("mmdm.exe", "motion_sampler_key_order_test.exe", "motion_edit_invoke_identity_test.exe",
-                "mmdm_gui.exe"),
-    "report": ("mmdm.exe", "mmdm_gui.exe"),
-    "runtime": ("mmdm.exe", "mmdm_gui.exe"),
+                "mmdm_gui.exe", "operator_answer_carries_data_test.exe"),
+    "report": ("mmdm.exe", "mmdm_gui.exe", "operator_answer_carries_data_test.exe"),
+    "runtime": ("mmdm.exe", "mmdm_gui.exe", "operator_answer_carries_data_test.exe"),
 }
 
 NINJA_ENV = "MMDM_NINJA"

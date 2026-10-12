@@ -32,3 +32,45 @@ endif()
 # 为什么不是加一个 *_test.exe：tests/run_all.py 的 SOURCE_DIR_OWNERS 要求每个
 # build/*.exe 都在那张表里登记，而 ik_takeover_probe 住在已经登记过的
 # mmdm.exe 的构建图里 —— 不新增二进制、也就不必改那份登记表。
+
+# 票 01 的器械（tests/test_122_operator_answer_carries_data.cpp）：它自己 owning 三条"答案带不带
+# 数据那一半"的算子，并把那三个交付点各真的驱动一次 —— 注册表上的声明、--api-json 的逐算子那一格、
+# 以及 Python 出口（真解释器跑出来的一份 dict）。所以它要**照着 mmdm.exe 的配方**链前端那两个源
+# 文件与 Python 本身（见 src/cli/CMakeLists.txt），不是第二套配方：同一份 embedded_python.cpp、
+# 同一份 api_json.cpp，于是判据驱动的是产品里那一条路。
+# 为什么这条器械值得一个自己的二进制：它 owning 的算子**不在**产品注册表里（票 01 是"先扩"，
+# 今天没有一条产品算子该带数据），而注册进产品会让四类前端的结论各变一行。
+get_property(MMDM_MODULE_LIBS GLOBAL PROPERTY MMDM_MODULE_LIBS)
+set(MMDM_T122_LIBS mmdm_operators ${MMDM_MODULE_LIBS})
+add_executable(operator_answer_carries_data_test
+  "${CMAKE_SOURCE_DIR}/tests/test_122_operator_answer_carries_data.cpp"
+  "${CMAKE_SOURCE_DIR}/src/cli/embedded_python.cpp"
+  "${CMAKE_SOURCE_DIR}/src/cli/api_json.cpp")
+mmdm_apply_common_settings(operator_answer_carries_data_test)
+target_compile_definitions(operator_answer_carries_data_test PRIVATE MMDM_VERSION="${PROJECT_VERSION}")
+target_link_libraries(operator_answer_carries_data_test PRIVATE ${MMDM_T122_LIBS})
+if(MSVC)
+  foreach(lib IN LISTS MMDM_T122_LIBS)
+    target_link_options(operator_answer_carries_data_test PRIVATE "/WHOLEARCHIVE:$<TARGET_FILE:${lib}>")
+  endforeach()
+endif()
+
+find_package(Python3 COMPONENTS Development REQUIRED)
+target_link_libraries(operator_answer_carries_data_test PRIVATE Python3::Python)
+if(NOT MMDM_PYTHON_ROOT)
+  set(MMDM_PYTHON_ROOT "${Python3_ROOT_DIR}")
+endif()
+if(NOT MMDM_PYTHON_ROOT OR NOT IS_DIRECTORY "${MMDM_PYTHON_ROOT}")
+  message(FATAL_ERROR
+    "需要 MMDM_PYTHON_ROOT（Python 安装前缀，用作解释器 home）。tools/build.bat 会传，或自己 -DMMDM_PYTHON_ROOT=...")
+endif()
+mmdm_apply_baked_python_home(operator_answer_carries_data_test)
+if(WIN32)
+  file(GLOB MMDM_T122_PYTHON_DLLS "${MMDM_PYTHON_ROOT}/python3*.dll" "${MMDM_PYTHON_ROOT}/DLLs/python3*.dll")
+  foreach(dll IN LISTS MMDM_T122_PYTHON_DLLS)
+    add_custom_command(TARGET operator_answer_carries_data_test POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${dll}"
+              "$<TARGET_FILE_DIR:operator_answer_carries_data_test>"
+      COMMENT "copy ${dll} next to operator_answer_carries_data_test.exe")
+  endforeach()
+endif()

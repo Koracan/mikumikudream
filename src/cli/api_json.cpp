@@ -110,6 +110,8 @@ void append_operators(std::string& out) {
         out += "      \"context_requirements\": " +
                string_array(context_requirement_names(op->context_requirements)) + ",\n";
         out += "      \"writes_edit_data\": " + boolean(op->writes_edit_data) + ",\n";
+        //   答案带不带数据那一半：读的是算子自己那一格声明（不另列名单）。
+        out += "      \"answer_carries_data\": " + boolean(op->answer_carries_data) + ",\n";
         out += "      \"params\": ";
         append_params(out, *op);
         out += "\n    }";
