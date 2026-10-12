@@ -2144,7 +2144,7 @@ struct ControlPort::Impl {
         if (name == "phases") {
             outcome.phases = phase_totals_json();
             outcome.text = "the per-phase accumulations of this session's work so far (calls and "
-                           "milliseconds for each of the seven phases) are in the phases block; this "
+                           "milliseconds for each of the eight phases) are in the phases block; this "
                            "request ran nothing";
             return outcome;
         }

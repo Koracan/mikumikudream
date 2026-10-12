@@ -1,6 +1,7 @@
 #include "gui/shell.h"
 
 #include "gui/i18n.h"
+#include "gui/phase_ledger.h"   // 常驻那一拍"交给窗口"那一段的计时（唯一那份计时帮手）
 #include "gui/session_executor.h"
 #include "gui/timeline_panel.h"
 #include "gui/usage_text.h"
@@ -738,7 +739,13 @@ void MainWindow::resident_world_beat() {
     sync_viewport_size();                          // 装配要的那一对像素（与每一条命令同一条路）
     if (viewport_ == nullptr) return;
     const AppSession::AppViewport assembly = session_.assemble_viewport();
-    if (assembly.ok) hand_over_session_scene(assembly.scene);
+    if (!assembly.ok) return;
+    //   这一拍的后半段（《交给窗口 + 画出去》）：上面那一次装配是它自己的那一相，这里是剩下那一半 ——
+    //   交给视口控件，以及它触发的那一次真的画（那一次在**后面**的事件循环回合里，由 render 记）。
+    //   这一拍刚把世界走了一格、身份跟着走了一格，所以交下去的必定是另一批（不是"同一批"）。
+    viewport_->arm_beat_present();
+    PhaseTimer timer(Phase::ViewportBeatPresent);
+    hand_over_session_scene(assembly.scene);
 }
 
 //   「窗口不可见即停」的判据落在这里：隐藏与最小化**都算不可见**（最小化时 isVisible() 仍为真，

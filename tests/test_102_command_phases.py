@@ -7,22 +7,30 @@
 
 判的是**行为与集合**，不判措辞：
 
-* **七个相位按名字读得到**：一台**没有真窗口**的会话（离屏窗口，state.has_window 为假）上，
-  那条按需的只读请求（op=phases）报出七个名字各自的**两条**读数 —— 跑过几次（calls）与一共多少
+* **八个相位按名字读得到**：一台**没有真窗口**的会话（离屏窗口，state.has_window 为假）上，
+  那条按需的只读请求（op=phases）报出八个名字各自的**两条**读数 —— 跑过几次（calls）与一共多少
   毫秒（ms）。名字是稳定名，判据按名字取值、不按位置。
+* **名字与声明逐字一致**：这一台会话答出来的名字、端口声明表（`mmdm --api-json` 的
+  `control_port.phase_fields`）里的名字、以及本模块写下的那份期望，三者是**同一组**。生成的端口
+  文档就是从这一份出口渲染的（包里那一份的逐字节对账由打包那一族判）。
 * **常规答案里一格都不带**：判的是**集合** —— 一条 run_script 答案与一条 phases 答案的顶层键集
   之差**只有** phases 这一格；status 与 widgets 的答案里也没有它。
 * **累计，不是逐请求**：同一相位的两条读数在一串读取之间**只增不减**。
-* **（搬走了）同量级**：一个括号里那一条请求的 duration_ms 与那七个相位在这段区间里的差之和**同量级**
+* **（搬走了）同量级**：一个括号里那一条请求的 duration_ms 与那八个相位在这段区间里的差之和**同量级**
   —— 那是一条只许跑内差分的计时判据，它连同控制臂与反证臂住在 `benchmarks/session_command_cost.py`。
-  留在这里的是**集合与计数**：七个名字一格不少、只有问它的那条答案带那一块、两条读数只增不减、
+  留在这里的是**集合与计数**：八个名字一格不少、只有问它的那条答案带那一块、两条读数只增不减、
   每个括号至少动了一条。
+* **无名那一段看得见新那一相**（纯函数 + 喂坏读数）：每拍**无名**那一段 = 每拍进程 CPU − 有名各相
+  之和；把 `viewport_beat_present` 记成 0 的那一份读数必须让这一相重新掉回无名里。它判的是**读数的
+  形状**（这一相真的在有名的那一半里，不是加了一格空读数），不是机器上那一段有多大 —— 那一段的大小
+  是墙钟结论，住 bench 与真资产括号（ADR-0037 / ADR-0040 决定 5），不进这条预算。
 
 harness 与别处共用：起窗口、发请求、收答案都是 tests/test_92_control_port.py 那个 Port（同一形状，
 一个窗口跑完整串 op）；真资产由 tests/ground_truth.py 定位（缺 ⇒ 红，不 skip）。
 """
 import json
 import os
+import subprocess
 import sys
 import unittest
 
@@ -35,14 +43,23 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 import ground_truth                                   # noqa: E402 —— 真资产的定位与红契约
 from test_92_control_port import Port                  # noqa: E402 —— 既有那个起真窗口的 harness
 
-#: 那七个相位的稳定名（产品那边同一组名字；判据按名字取值，所以这里也按名字写一份期望）。
+#: 那八个相位的稳定名（产品那边同一组名字；判据按名字取值，所以这里也按名字写一份期望）。
+#: 最后那一个就是常驻那一拍里"交给窗口 + 画出去"那半：它今天不再是无名的那一段，所以它有一个名字。
 PHASE_NAMES = ("edit_digest", "motion_encode", "viewport_assembly", "evaluation_replay",
-               "state_and_log", "outline_and_live_range", "real_time_world_advance")
+               "state_and_log", "outline_and_live_range", "real_time_world_advance",
+               "viewport_beat_present")
+#: 常驻那一拍里"交给窗口 + 画出去"那一半的名字（上面那份期望里最后那一个，单独取出来按名字用）。
+PRESENT_PHASE = "viewport_beat_present"
 #: 那条按需的只读请求，以及它多出来的那一格的名字。
 PHASES_OP = "phases"
 #: 那两条读数的名字（计数与毫秒）。
 CALLS_KEY = "calls"
 MS_KEY = "ms"
+#: 命令行那一侧（只读声明表，一个窗口都不起）：`mmdm --api-json` 是控制端口声明的机器可读出口，
+#: 生成的端口文档就是从它渲染的。
+CLI = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
+#: 相位声明在出口里的位置：control_port → phase_fields（每条三格：name / required / meaning）。
+DECLARED_PHASE_TABLE = "phase_fields"
 #: 一个括号里那**一条**请求：先挪游标到 500，再点名要那一帧要画的那批字节（读那条路），
 #: 另一条括号改一个键（编辑命令）。
 #: 为什么括号里要带那条**点名**的读：挪游标那条路（set_frame）按规格**什么都不算** —— 世界只在
@@ -61,7 +78,7 @@ def fold(text, limit=1200):
 
 
 def reading_problems(block, label):
-    """一块相位读数：七个名字一个不少，每条两格（计数是不小于零的整数、毫秒是不小于零的数）。"""
+    """一块相位读数：八个名字一个不少，每条两格（计数是不小于零的整数、毫秒是不小于零的数）。"""
     problems = []
     if not isinstance(block, dict):
         return ["%s: there is no phase block at all (%r)" % (label, block)]
@@ -87,7 +104,7 @@ def reading_problems(block, label):
 
 
 def delta_of(before, after):
-    """两次累计读数之差：按**名字**减，不假设顺序，也不假设只有七个名字。"""
+    """两次累计读数之差：按**名字**减，不假设顺序，也不假设一共几个名字。"""
     delta = {}
     for name in sorted(set(before) | set(after)):
         was = before.get(name) if isinstance(before.get(name), dict) else {}
@@ -97,6 +114,72 @@ def delta_of(before, after):
             MS_KEY: round(float(now.get(MS_KEY) or 0.0) - float(was.get(MS_KEY) or 0.0), 6),
         }
     return delta
+
+
+def declared_phase_names_problems(label, declared, expected):
+    """声明表里的相位名单与这一份期望必须是**同一组**名字（少一个、多一个都点名）。空 = 一致。"""
+    problems = []
+    missing = sorted(set(expected) - set(declared))
+    extra = sorted(set(declared) - set(expected))
+    if missing:
+        problems.append("%s: the names this criterion expects are missing over there: %s (it declares %s)"
+                        % (label, missing, sorted(declared)))
+    if extra:
+        problems.append("%s: it declares names this criterion does not expect: %s (it declares %s)"
+                        % (label, extra, sorted(declared)))
+    return problems
+
+
+def read_declared_phase_names():
+    """`mmdm --api-json` 里那一份相位声明（控制端口收什么，第一次不读实现就读得到）。"""
+    proc = subprocess.run([CLI, "--api-json"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          encoding="utf-8", errors="replace", timeout=300)
+    if proc.returncode != 0:
+        raise AssertionError("--api-json answered rc=%s: %s" % (proc.returncode, fold(proc.stderr)))
+    payload = json.loads(proc.stdout)
+    table = ((payload.get("control_port") or {}).get(DECLARED_PHASE_TABLE)) or []
+    if not isinstance(table, list):
+        raise AssertionError("the control port's %s is not a table of field declarations (%r)"
+                             % (DECLARED_PHASE_TABLE, table))
+    return [str(row.get("name") or "") for row in table if isinstance(row, dict)]
+
+
+def named_ms(delta):
+    """这一段读数里**有名**各相的毫秒和（按名字一个一个读；缺格当 0，不假设一共几个名字）。"""
+    return sum(float((delta.get(name) or {}).get(MS_KEY) or 0.0) for name in delta)
+
+
+def unnamed_ms_per_beat(cpu_ms, delta, beats):
+    """每拍**无名**那一段 = 每拍进程 CPU − 有名各相之和。两个数都是喂进来的读数。"""
+    return round((float(cpu_ms) - named_ms(delta)) / float(beats), 6)
+
+
+def the_present_half_names_money_problems(label, cpu_ms, beats, delta):
+    """把"画出去那半"那一相记成 0 之后，无名那一段必须**重新出现**它自己那一段大小。
+
+    射程：这条判的是**读数的形状**能看见这件事 —— 那一相真的被算进了有名的一半（不是加了一格空
+    读数），而且无名那一段真的因此变小。它不判机器上那一段有多大：那是墙钟结论，住 bench 与真资产
+    括号（ADR-0037 / ADR-0040 决定 5）。
+    """
+    reading = delta.get(PRESENT_PHASE)
+    if not isinstance(reading, dict):
+        return ["%s: this reading carries no %s at all (it carries %s), so the half that hands the beat"
+                " over and draws it is not named anywhere" % (label, PRESENT_PHASE, sorted(delta))]
+    present_ms = float(reading.get(MS_KEY) or 0.0)
+    if present_ms <= 0.0:
+        return ["%s: %s recorded %r over this stretch: a phase recorded as 0 leaves the unnamed band"
+                " exactly where it was, so the money this beat spends on presenting is invisible again"
+                " (%s)" % (label, PRESENT_PHASE, reading.get(MS_KEY), json.dumps(reading))]
+    problems = []
+    with_it = unnamed_ms_per_beat(cpu_ms, delta, beats)
+    blanked = dict(delta, **{PRESENT_PHASE: {CALLS_KEY: 0, MS_KEY: 0.0}})
+    without = unnamed_ms_per_beat(cpu_ms, blanked, beats)
+    per_beat = round(present_ms / float(beats), 6)
+    if abs(round(without - with_it, 6) - per_beat) > 1e-6:
+        problems.append("%s: blanking %s out grows the unnamed band by %r ms per beat while that phase"
+                        " recorded %r ms over %r beat(s) (%r ms per beat): the band is not that sum"
+                        % (label, PRESENT_PHASE, round(without - with_it, 6), present_ms, beats, per_beat))
+    return problems
 
 
 def non_decreasing_problems(earlier, later, label):
@@ -114,7 +197,7 @@ def non_decreasing_problems(earlier, later, label):
 
 
 class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
-    """一台无真窗口的会话上，七个相位按名字读得到；只有问它的那条答案带它；两条读数在一串读取之间只增不减。"""
+    """一台无真窗口的会话上，八个相位按名字读得到；只有问它的那条答案带它；两条读数在一串读取之间只增不减；名字与声明同一组。"""
 
     @classmethod
     def setUpClass(cls):
@@ -197,7 +280,7 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
 
     # ---- 判据 ----
 
-    def test_a_session_without_a_real_window_reads_the_seven_phases_by_name(self):
+    def test_a_session_without_a_real_window_reads_the_eight_phases_by_name(self):
         #   读数取自**一次真跑**：这台窗口离屏（没有真窗口），会话就开在上面。
         self.assertIs(self.window_state.get("has_window"), False,
                       "this window claims a real window is up, so the session under judgement is not"
@@ -209,7 +292,7 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
         #   同一个形状在**没有会话**的时候也成立：那一块不是"会话开起来之后才长出来的一格"。
         problems = reading_problems(self.before_any_session, "a phase reading before any session")
         self.assertEqual(problems, [], "\n".join(problems))
-        print("[T102] the session reads the seven phases by name: %s" % json.dumps(self.phase_block))
+        print("[T102] the session reads the eight phases by name: %s" % json.dumps(self.phase_block))
 
     def test_an_ordinary_answer_carries_no_phase_block(self):
         ordinary = self.answers.get("run_script")
@@ -243,6 +326,87 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
                      if int((bracket["delta"].get(phase) or {}).get(CALLS_KEY) or 0) > 0]
             self.assertTrue(moved, "the %s bracket moved not one call count: %s"
                             % (name, json.dumps(bracket["delta"])))
+
+    def test_the_names_are_the_ones_the_declaration_declares(self):
+        #   三条缝上的同一组名字：这一份期望、端口声明表（--api-json，生成的端口文档就是从它渲染的）、
+        #   以及这一台会话真的答出来的那一块。反证臂：把声明里的新那一相拿掉，这条必须红并点名它。
+        declared = read_declared_phase_names()
+        print("[T102] the declaration declares these phase names: %s" % json.dumps(sorted(declared)))
+        problems = declared_phase_names_problems("the port declaration (mmdm --api-json)",
+                                                declared, PHASE_NAMES)
+        self.assertEqual(problems, [], "\n".join(problems))
+        self.assertEqual(sorted(self.phase_block), sorted(PHASE_NAMES),
+                         "the answer carries %s while this criterion expects %s"
+                         % (sorted(self.phase_block), sorted(PHASE_NAMES)))
+        self.assertIn(PRESENT_PHASE, self.phase_block,
+                      "the half of one beat that hands the world over and draws it is read out of the"
+                      " accumulations by name too: %s" % json.dumps(self.phase_block))
+        counter = declared_phase_names_problems(
+            "a declaration that has no name for the present half",
+            [name for name in declared if name != PRESENT_PHASE], PHASE_NAMES)
+        self.assertTrue(counter, "a declaration without %s is judged as fine => this criterion spins on"
+                                 " nothing" % PRESENT_PHASE)
+        self.assertIn(PRESENT_PHASE, "\n".join(counter),
+                      "when it goes red it has to name the phase that is missing: %s" % counter)
+
+
+class ThePresentHalfComesOutOfTheUnnamedBandTest(unittest.TestCase):
+    """每拍**无名**那一段 = 每拍进程 CPU − 有名各相之和：新那一相必须真的把那一半从无名里挪走。
+
+    这里喂进来的是**读数**：进程外那台量尺（GetProcessTimes 差 ÷ 拍数）与相位块都是喂进来的数，
+    所以这条判的是**读数的形状**（那一相真的在有名的那一半里，不是加了一格空读数），不是机器上那段
+    有多大 —— 那一段的大小是墙钟结论，住 bench 与真资产括号（ADR-0037 / ADR-0040 决定 5）。
+    """
+
+    #: 喂进来的形状：票 01「收尾后重量」那一节的量级（每拍工作 ≈4.2 ms、每拍进程 CPU ≈7.3 ms）。
+    #: 它们是这一条判据的**输入**，不是本模块在机器上量到的东西。
+    BEATS = 180
+    CPU_MS_PER_BEAT = 7.3
+    NAMED_MS_PER_BEAT = {"real_time_world_advance": 3.9, "viewport_assembly": 0.3, PRESENT_PHASE: 1.6}
+
+    @classmethod
+    def fed(cls, present_ms_per_beat):
+        """一份喂进来的读数：那三相按每拍的大小摊到这一段上，别的相一格不占。"""
+        delta = {}
+        for name in PHASE_NAMES:
+            per_beat = cls.NAMED_MS_PER_BEAT.get(name, 0.0)
+            if name == PRESENT_PHASE:
+                per_beat = present_ms_per_beat
+            delta[name] = {CALLS_KEY: cls.BEATS, MS_KEY: round(per_beat * cls.BEATS, 6)}
+        return delta
+
+    def test_the_present_half_comes_out_of_the_unnamed_band(self):
+        #   控制臂：这一相记着自己那一段 ⇒ 无名那一段比"它记成 0"的那一份小，而且小的正好是它。
+        delta = self.fed(self.NAMED_MS_PER_BEAT[PRESENT_PHASE])
+        problems = the_present_half_names_money_problems("a fed reading", self.CPU_MS_PER_BEAT * self.BEATS,
+                                                         self.BEATS, delta)
+        self.assertEqual(problems, [], "\n".join(problems))
+        with_it = unnamed_ms_per_beat(self.CPU_MS_PER_BEAT * self.BEATS, delta, self.BEATS)
+        without = unnamed_ms_per_beat(self.CPU_MS_PER_BEAT * self.BEATS,
+                                      dict(delta, **{PRESENT_PHASE: {CALLS_KEY: 0, MS_KEY: 0.0}}),
+                                      self.BEATS)
+        print("[T102] the unnamed band of the fed reading: %.3f ms/beat with %s named, %.3f ms/beat with"
+              " it recorded as 0 (fed readings, not this machine)" % (with_it, PRESENT_PHASE, without))
+
+    def test_a_present_half_recorded_as_zero_puts_that_money_back_into_the_unnamed_band(self):
+        #   反证臂：同一份读数，只有这一相记成 0（别的一格都不动）⇒ 这一条必须红并点名它。
+        delta = self.fed(0.0)
+        problems = the_present_half_names_money_problems("a fed reading whose present half is 0",
+                                                         self.CPU_MS_PER_BEAT * self.BEATS, self.BEATS, delta)
+        self.assertTrue(problems, "a phase recorded as 0 ms is judged as naming the money: %s"
+                        % json.dumps(delta))
+        self.assertIn(PRESENT_PHASE, "\n".join(problems),
+                      "when it goes red it has to name the phase it judged: %s" % problems)
+        print("[T102] counter-proof arm: red as it must be -- %s" % fold("\n".join(problems)))
+
+    def test_a_reading_without_that_phase_at_all_is_red_too(self):
+        #   第二张坏读数：那一格整个缺席（相位账里没有这个名字）。同一件事的另一面。
+        delta = {name: reading for name, reading in self.fed(1.6).items() if name != PRESENT_PHASE}
+        problems = the_present_half_names_money_problems("a fed reading that has no such phase",
+                                                         self.CPU_MS_PER_BEAT * self.BEATS, self.BEATS, delta)
+        self.assertTrue(problems, "a reading that carries no %s at all is judged as fine" % PRESENT_PHASE)
+        self.assertIn(PRESENT_PHASE, "\n".join(problems),
+                      "when it goes red it has to name the phase that is missing: %s" % problems)
 
 
 if __name__ == "__main__":

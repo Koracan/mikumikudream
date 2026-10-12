@@ -26,6 +26,10 @@ public:
     void set_scene(ViewportScene scene);
     const ViewportScene &scene() const { return scene_; }
 
+    //   常驻那一拍把这一批交给窗口：它触发的**下一次**真的画（render）记进 viewport_beat_present。
+    //   画出去是后面那个事件循环回合里的事，所以那一格要在它真的发生的地方读（见 render）。
+    void arm_beat_present() { beat_present_pending_ = true; }
+
     void set_rhi_policy(const RhiRequest &request, bool enforce);
     bool enforced() const { return enforce_; }
     const RhiRequest &rhi_request() const { return request_; }
@@ -121,6 +125,7 @@ private:
     Report report_;
     bool resources_ready_ = false;
     bool resources_dirty_ = true;
+    bool beat_present_pending_ = false;   // 常驻那一拍交下来的那一批还没画出去
     std::vector<UploadRecord> uploads_;
     std::vector<QRhiBuffer *> vertex_buffers_;
     std::vector<QRhiBuffer *> index_buffers_;

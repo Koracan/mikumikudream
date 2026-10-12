@@ -77,9 +77,9 @@ const std::vector<ControlPortField>& control_port_response_fields();
 //   别的答案里一格都不带（见 control_port_widget_fields()）。
 const std::vector<ControlPortField>& control_port_widget_fields();
 
-//   另一条**按需**的只读 op（op=phases）多出来的那一块：会话开着的这段时间里七个相位各被跑过几次、
+//   另一条**按需**的只读 op（op=phases）多出来的那一块：会话开着的这段时间里八个相位各被跑过几次、
 //   一共花了多少毫秒（编辑数据摘要 / 整份动作编码 / 视口装配 / 求值重放 / 状态与日志 / 大纲与活范围
-//   / 实时预览那一拍常驻推进）。
+//   / 实时预览那一拍常驻推进 / 那半"交给窗口与画出去"）。
 //   与 widgets 那一块同族：只有问它的那条请求的答案里有它。
 const std::vector<ControlPortField>& control_port_phase_fields();
 

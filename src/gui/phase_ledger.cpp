@@ -22,6 +22,7 @@ const char *const kPhaseNames[kPhaseCount] = {
     "edit_digest", "motion_encode", "viewport_assembly",
     "evaluation_replay", "state_and_log", "outline_and_live_range",
     "real_time_world_advance",
+    "viewport_beat_present",
 };
 
 int index_of(Phase phase) { return static_cast<int>(phase); }

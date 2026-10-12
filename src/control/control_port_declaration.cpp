@@ -58,8 +58,9 @@ const std::vector<ControlPortOpDecl>& control_port_ops()
         {"phases",
          "answer with how long each phase of this session's work has taken so far (a call count and a "
          "total in milliseconds per phase: the edit data digest, the whole-motion encode, the viewport "
-         "assembly, the evaluation replay, the state and log line, the outliner and the live range) "
-         "without running anything",
+         "assembly, the evaluation replay, the state and log line, the outliner and the live range, "
+         "the resident beat of the real-time preview and the half of that beat that hands it over and "
+         "draws it) without running anything",
          "", false, ""},
         {"kill",
          "kill the request that is running and clear the queue that is waiting for the window",
@@ -162,14 +163,14 @@ const std::vector<ControlPortField>& control_port_widget_fields()
     return kFields;
 }
 
-//   另一条**按需**的只读 op（phases）多出来的那一块：会话开着的这段时间里，七个相位各被跑过
+//   另一条**按需**的只读 op（phases）多出来的那一块：会话开着的这段时间里，八个相位各被跑过
 //   几次、一共花了多少毫秒。
 //
 //   形状与 widgets 那一块同族：它是**按需**的 —— 只有问它的那条请求的答案里有这一块，别的答案里
 //   一格都不带。它进不了常规答案还有第二个理由：它是一份**累计**读数，塞进每条答案就是把"读一次"
 //   变成"每一条都在读"，而读的人要的是两次读之间的差。
 //
-//   七个名字是稳定名（判据按名字取值，不按位置），两条读数都要：计数回答"同一份东西算了几遍"，
+//   八个名字是稳定名（判据按名字取值，不按位置），两条读数都要：计数回答"同一份东西算了几遍"，
 //   毫秒回答"时间去哪了"。
 const std::vector<ControlPortField>& control_port_phase_fields()
 {
@@ -199,6 +200,14 @@ const std::vector<ControlPortField>& control_port_phase_fields()
                                           "NOT a replay (the cursor does not move and the world is not "
                                           "rebuilt), so it has its own name. This beat computes NO content "
                                           "digest: the identity it advances is a few numbers"},
+        //   常驻那一拍的后半段：交给窗口（视口控件收下这一批）与画出去（它触发的下一次 render）。两段各
+        //   记一次调用（一拍两次），毫秒是两段之和；画出去那一段按它真的发生的位置记账。
+        {"viewport_beat_present", true, "the present half of one beat of the resident real-time preview: the "
+                                        "assembled batch is handed to the window's viewport widget, and that "
+                                        "widget draws the batch in the event loop turn that follows. Both "
+                                        "halves are charged here (two timed sections per beat, one total in "
+                                        "milliseconds), and the drawing is measured where it really happens"
+                                        " - not as an empty call that only asks for a repaint"},
     };
     return kFields;
 }
