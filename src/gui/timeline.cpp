@@ -51,10 +51,10 @@ bool write_binary_file(const std::string &path, const void *data, std::size_t si
     return true;
 }
 
-// 时刻的十进制文本：%.17g 是 double 逐位往返的最大十进制位数。
+// 时刻的十进制文本：保留一位小数。
 std::string double_text(double value) {
     char buffer[64];
-    std::snprintf(buffer, sizeof(buffer), "%.17g", value);
+    std::snprintf(buffer, sizeof(buffer), "%.1g", value);
     return buffer;
 }
 

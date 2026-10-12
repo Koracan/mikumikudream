@@ -7,7 +7,7 @@
 # 行按 (key, lang) 排死、en 在 zh 前面：这份文件逐字节可复现，行尾恒 LF
 #（行尾规则在本目录的 .gitattributes 里，见 ADR-0016）。
 #
-# 这一份管的是**窗口这一层**的全部界面文本：菜单与动作（含状态提示）、面板与窗口标题、
+# 这一份管的是窗口这一层的全部界面文本：菜单与动作（含状态提示）、面板与窗口标题、
 # 按钮与树表头、状态栏语言格，以及时间轴 / 属性面板 / 大纲面板自己印在控件上的那几句。
 # 导出那一格的文案是独立的两条 key：export.progress.cancel 是进度条那一句里的尾注、export.cancel
 # 与 export.cancel_tooltip 是进度旁边那个取消控件自己那两句 —— 判据（tests/test_68_export_progress.py）
@@ -52,13 +52,13 @@ action.view_timeline	zh	时间轴
 action.view_viewport	en	Viewport
 action.view_viewport	zh	视口
 action_tip.export_baked_vmd	en	File: export a baked VMD (runs bake through the operator entry so the session motion collapses into pure FK; the product is byte-identical to the CLI command)
-action_tip.export_baked_vmd	zh	File：导出烘焙 VMD（把这个会话的动作经**算子入口**跑 bake 塌陷成纯 FK；产物与 CLI 那条命令**逐字节相同**）
+action_tip.export_baked_vmd	zh	File：导出烘焙 VMD（把这个会话的动作经算子入口跑 bake 塌陷成纯 FK；产物与 CLI 那条命令逐字节相同）
 action_tip.help_about	en	Help: about (version and platform)
 action_tip.help_about	zh	Help：关于（版本与平台）
 action_tip.help_usage	en	Help: usage
 action_tip.help_usage	zh	Help：用法
 action_tip.import_pmx_vmd	en	File: import PMX / VMD (one dialog; the filter takes *.pmx and *.vmd; the extension decides: PMX starts a new session and loads the model, VMD loads motion into the current session)
-action_tip.import_pmx_vmd	zh	File：导入 PMX / VMD（**一个**对话框，过滤器收 *.pmx 与 *.vmd；按扩展名分支：PMX ⇒ 新会话 + 装上模型，VMD ⇒ 装进当前会话的动作）
+action_tip.import_pmx_vmd	zh	File：导入 PMX / VMD（一个对话框，过滤器收 *.pmx 与 *.vmd；按扩展名分支：PMX ⇒ 新会话 + 装上模型，VMD ⇒ 装进当前会话的动作）
 action_tip.keypose	en	Edit: key pose (write the pose you see at this frame as a key; pose edits and the write-back seam are ticket 03)
 action_tip.keypose	zh	Edit：打关键帧（把这一帧看见的姿态写成键；位姿就地编辑 + 写回缝 = 票 03）
 action_tip.new_project	en	File: new project (clears the session, the undo stack and the selection back to empty)
@@ -74,11 +74,11 @@ action_tip.save_project	zh	File：保存工程（走既有的工程文件实现�
 action_tip.undo	en	Edit: undo (one gesture = one step)
 action_tip.undo	zh	Edit：撤销（一次手势 = 一步）
 action_tip.view_align_camera	en	View: align the viewport camera to the session camera (the camera track in the motion / the default camera) - after orbiting, panning or zooming with the mouse, press it to snap back
-action_tip.view_align_camera	zh	View：把视口的相机对齐到**会话相机**（动作里的相机轨 / 默认相机）—— 用鼠标转过/推过视图（中键轨道 / Shift+中键平移 / 滚轮推拉）之后，按一下它就回到会话相机
+action_tip.view_align_camera	zh	View：把视口的相机对齐到会话相机（动作里的相机轨 / 默认相机）—— 用鼠标转过/推过视图（中键轨道 / Shift+中键平移 / 滚轮推拉）之后，按一下它就回到会话相机
 action_tip.view_panels	en	View: show/hide the panels (the outliner and the properties docks)
 action_tip.view_panels	zh	View：面板（大纲 + 属性两个 dock）的显隐
 action_tip.view_physics	en	View: physics preview (on/off). It switches the session profile: on = stable (physics really advances), off = none (pure FK/IK). The current state is in the profile= / physics= fields of the status bar and in Help -> About.
-action_tip.view_physics	zh	View：物理预览（开/关）。切的是**会话的** profile：开 = stable（kAppSessionProfileDefault，真的推进物理）；关 = none（纯 FK/IK）。当前状态见状态栏那一行的 profile= / physics= 两格，以及 Help → 关于。
+action_tip.view_physics	zh	View：物理预览（开/关）。切的是会话的 profile：开 = stable（kAppSessionProfileDefault，真的推进物理）；关 = none（纯 FK/IK）。当前状态见状态栏那一行的 profile= / physics= 两格，以及 Help → 关于。
 action_tip.view_preview_export	en	View: export preview (the world runs continuously from the start frame to the frame you stand on, bit-for-bit reproducible; delivery and criteria read this one). The current state is in the preview= cell of the status bar line.
 action_tip.view_preview_export	zh	View：导出预览（世界从起始帧连续跑到你站的那一帧，逐位可复现；交付与判据读的就是这一份）。当前状态见状态栏那一行的 preview= 一格。
 action_tip.view_preview_real_time	en	View: real-time preview (the world keeps going with the state it has and is not reproducible; editing is what looks at this one). The current state is in the preview= cell of the status bar line.
@@ -96,11 +96,11 @@ console.run	zh	运行
 dock.console	en	Python console
 dock.console	zh	Python 控制台
 dock.help	en	Help
-dock.help	zh	帮助 / Help
+dock.help	zh	帮助
 dock.outliner	en	Outliner
-dock.outliner	zh	大纲 / Outliner
+dock.outliner	zh	大纲
 dock.properties	en	Properties
-dock.properties	zh	属性 / Properties
+dock.properties	zh	属性
 export.cancel	en	Cancel
 export.cancel	zh	取消
 export.cancel_tooltip	en	Cancel this export: it stops at the next frame boundary, nothing half-written is left on disk, and the file that was already there is untouched byte for byte
@@ -112,7 +112,7 @@ export.progress.format	zh	导出烘焙 VMD：%v/%m 帧（%1）
 export.progress.format_done	en	Export baked VMD: %1/%2 frames baked · %3 (%4)
 export.progress.format_done	zh	导出烘焙 VMD：%1/%2 帧已烘完 · %3（%4）
 export.progress.tooltip	en	Export baked VMD progress: the number and the bar both count FRAMES; after the frames are baked there is one more step - deriving the interpolation curves of the per-frame dense bones and encoding the product - and it is ONE step that names itself and says which of its steps it is at (1/1), not a percentage of the frames: what it costs is not proportional to the frame count, so spreading it over the frames would be an invented percentage. CANCEL - the control next to this cell stops the export at the next frame boundary and leaves no half product behind.
-export.progress.tooltip	zh	导出烘焙 VMD 的进度：数字与进度条量的都是**帧**；帧烘完之后还有一步 —— 给逐帧稠密的骨派生插值曲线并编码产物 —— 那**一步**报的是它自己的阶段名 + 第几步（1/1），不是帧的百分比：它的花销与帧数不成比例，摊到帧上就是编一个假百分比。可取消 —— 这一格旁边的取消控件在下一个帧边界上把它停下，盘上不留半个产物
+export.progress.tooltip	zh	导出烘焙 VMD 的进度：数字与进度条量的都是帧；帧烘完之后还有一步 —— 给逐帧稠密的骨派生插值曲线并编码产物 —— 那一步报的是它自己的阶段名 + 第几步（1/1），不是帧的百分比：它的花销与帧数不成比例，摊到帧上就是编一个假百分比。可取消 —— 这一格旁边的取消控件在下一个帧边界上把它停下，盘上不留半个产物
 export.stage.finalize	en	Finalize the product
 export.stage.finalize	zh	收尾落盘
 export.stage.round	en	 round %1/%2
@@ -140,7 +140,7 @@ outliner.row.bone_ik	zh	骨（IK）
 outliner.row.model	en	PMX model
 outliner.row.model	zh	PMX 模型
 prop.component.px	en	Position X (key space: one of the three numbers in a VMD key)
-prop.component.px	zh	位置 X（键空间：VMD 键里的那三个数之一）
+prop.component.px	zh	位置 X
 prop.component.py	en	Position Y
 prop.component.py	zh	位置 Y
 prop.component.pz	en	Position Z
@@ -158,7 +158,7 @@ prop.no_bone	zh	未选中骨
 prop.no_session	en	No session yet: File -> New Project / Import PMX / VMD
 prop.no_session	zh	还没有会话：File → 新建工程 / 导入 PMX · VMD
 prop.pose_line	en	bone #%1 '%2' position / rotation at frame %3 (key space: these are the numbers that get written back)
-prop.pose_line	zh	骨 #%1 '%2' 第 %3 帧的位置 / 旋转（键空间：写回去的就是这些数）
+prop.pose_line	zh	骨 #%1 '%2' 第 %3 帧的位置 / 旋转
 prop.pose_unreadable	en	the pose cannot be read
 prop.pose_unreadable	zh	位姿读不出来
 prop.selected_bone	en	Selected bone #%1 '%2'
@@ -175,8 +175,8 @@ readme.agent.heading	en	Using the package from an agent (the client folder and t
 readme.agent.heading	zh	让 agent 用上这个包（客户端目录与 skill）
 readme.agent.path	en	  put the mcp/ folder on PATH: it holds the wrapper program (mmdm-mcp.py) and the two shims (mmdm-mcp, mmdm-mcp.ps1) that let an agent drive this session.
 readme.agent.path	zh	  把 mcp/ 这个目录放进 PATH：里面是那个包装程序（mmdm-mcp.py）与两个 shim（mmdm-mcp、mmdm-mcp.ps1），agent 靠它们驱动眼前这个会话。
-readme.agent.skill	en	  copy the two documents that ship in the package into the place your harness reads skills from: docs/SKILL.md (the document an agent reads first) and docs/PYTHON-API.md (the Python API document it points into).
-readme.agent.skill	zh	  把包里那两份文档复制到你 harness 读 skill 的位置：docs/SKILL.md（agent 先读的那一份）与 docs/PYTHON-API.md（它指向的那份 Python API 说明）。
+readme.agent.skill	en	  copy the two documents that ship in the package into the place your harness reads skills from: docs/SKILL.md and docs/PYTHON-API.md.
+readme.agent.skill	zh	  把包里那两份文档复制到你 harness 读 skill 的位置：docs/SKILL.md 与 docs/PYTHON-API.md。
 readme.agent.where	en	  the usual place for a skill is .agents/skills/ under your home directory, or .agents/skills/ under the working directory - follow whatever your harness actually does.
 readme.agent.where	zh	  那个位置常见是用户目录下的 .agents/skills/，或者工作目录下的 .agents/skills/ —— 以你 harness 的实际约定为准。
 readme.cli.data_dir	en	    mmdm.exe --data-dir         (where the data directory is and why; it creates it)
@@ -191,8 +191,8 @@ readme.cli.version	en	    mmdm.exe --version
 readme.cli.version	zh	    mmdm.exe --version
 readme.contents.crt	en	  VC++ runtime                   app-local (in the package root): the target machine needs nothing installed
 readme.contents.crt	zh	  VC++ 运行库                     app-local（根目录），目标机器不用另装
-readme.contents.docs	en	  docs/                           the documents that ship with the package: SKILL.md and PYTHON-API.md (for an agent and its harness) and CONTROL-PORT.md (the wire protocol)
-readme.contents.docs	zh	  docs/                           随包的文档：SKILL.md 与 PYTHON-API.md（给 agent 和它的 harness 用）、以及 CONTROL-PORT.md（线协议）
+readme.contents.docs	en	  docs/                           the documents that ship with the package: SKILL.md and PYTHON-API.md and CONTROL-PORT.md
+readme.contents.docs	zh	  docs/                           随包的文档：SKILL.md 与 PYTHON-API.md、以及 CONTROL-PORT.md
 readme.contents.entry_points	en	  MikuMikuDream.exe / mmdm.exe   the two entry points (GUI and CLI; the CLI does not link Qt)
 readme.contents.entry_points	zh	  MikuMikuDream.exe / mmdm.exe   两个入口（GUI 与 CLI；CLI 不链 Qt）
 readme.contents.heading	en	What is in the package
@@ -211,42 +211,42 @@ readme.control_port.doc	en	  the wire protocol itself is written up in the docum
 readme.control_port.doc	zh	  线协议本身写在包内那份文档里：docs/CONTROL-PORT.md（端口号在哪报出、一次对话的形状、每条请求与响应的每一个字段）。
 readme.control_port.heading	en	Control port (the GUI opens one at startup)
 readme.control_port.heading	zh	控制端口（GUI 一启动就开着）
-readme.control_port.note.loopback-only	en	it binds **127.0.0.1 only**: nothing off this machine can reach it (the port number is on the status bar, on the startup line of stdout and in the data directory's config\control-port.json)
-readme.control_port.note.loopback-only	zh	它**只绑 127.0.0.1**：别的机器连不上（端口号在状态栏、启动那一行 stdout、以及数据目录 config\control-port.json 里都能看到）
-readme.control_port.note.no-authentication	en	this port has **no authentication**: no credential, no token and no login of any kind - any process on this machine can connect and drive this session
-readme.control_port.note.no-authentication	zh	这个端口**没有鉴权**：没有口令、没有令牌、没有任何登录 —— 本机任何一个进程都能连上来驱动这个会话
-readme.control_port.note.not-a-security-boundary	en	it is **not a security boundary**: it protects nothing, it only makes the same session scriptable from this machine - do not treat it as a layer of isolation
-readme.control_port.note.not-a-security-boundary	zh	它**不是安全边界**：它不挡任何东西，只是让同一个会话在本机可以被脚本驱动 —— 别拿它当隔离层
+readme.control_port.note.loopback-only	en	it binds 127.0.0.1 only: nothing off this machine can reach it (the port number is on the status bar, on the startup line of stdout and in the data directory's config\control-port.json)
+readme.control_port.note.loopback-only	zh	它只绑 127.0.0.1：别的机器连不上（端口号在状态栏、启动那一行 stdout、以及数据目录 config\control-port.json 里都能看到）
+readme.control_port.note.no-authentication	en	this port has no authentication: no credential, no token and no login of any kind - any process on this machine can connect and drive this session
+readme.control_port.note.no-authentication	zh	这个端口没有鉴权：没有口令、没有令牌、没有任何登录 —— 本机任何一个进程都能连上来驱动这个会话
+readme.control_port.note.not-a-security-boundary	en	it is not a security boundary: it protects nothing, it only makes the same session scriptable from this machine - do not treat it as a layer of isolation
+readme.control_port.note.not-a-security-boundary	zh	它不是安全边界：它不挡任何东西，只是让同一个会话在本机可以被脚本驱动 —— 别拿它当隔离层
 readme.data.heading	en	Where the data lives (config / projects / cache)
 readme.data.heading	zh	数据放在哪（配置 / 工程 / 缓存）
-readme.data.readonly	en	  unpacked somewhere **not writable** (Program Files, say) => it falls back to %LOCALAPPDATA%\MikuMikuDream
-readme.data.readonly	zh	  解到**不可写**的地方（例如 Program Files）⇒ 自动落到 %LOCALAPPDATA%\MikuMikuDream
+readme.data.readonly	en	  unpacked somewhere not writable (Program Files, say) => it falls back to %LOCALAPPDATA%\MikuMikuDream
+readme.data.readonly	zh	  解到不可写的地方（例如 Program Files）⇒ 自动落到 %LOCALAPPDATA%\MikuMikuDream
 readme.data.which	en	  in both cases mmdm.exe --data-dir tells you which one is in effect.
 readme.data.which	zh	  两种情况下 mmdm.exe --data-dir 都会告诉你现在生效的是哪一个。
-readme.data.writable	en	  unpacked somewhere **writable**  => the data sits next to the exe: config/ projects/ cache/
-readme.data.writable	zh	  解到**可写**的地方  ⇒ 数据就在 exe 旁边：config/ projects/ cache/
+readme.data.writable	en	  unpacked somewhere writable  => the data sits next to the exe: config/ projects/ cache/
+readme.data.writable	zh	  解到可写的地方  ⇒ 数据就在 exe 旁边：config/ projects/ cache/
 readme.intro	en	Double-click MikuMikuDream.exe to open the window (it is an editor: the window holds a session of its own).
-readme.intro	zh	双击 MikuMikuDream.exe 打开界面（它就是一个编辑器：窗口自己持有一个会话）。
+readme.intro	zh	双击 MikuMikuDream.exe 打开界面
 readme.no_install	en	Nothing has to be installed: Qt, CPython and the VC++ runtime are all in the package.
 readme.no_install	zh	不需要安装任何东西：Qt、CPython、VC++ 运行库都在包里。
 readme.title	en	MikuMikuDream %version portable (Windows x64)
 readme.title	zh	MikuMikuDream %version 便携版（Windows x64）
 readme.walkthrough.heading	en	Installing a model and a motion (follow along)
 readme.walkthrough.heading	zh	怎么把一个模型和一段动作装上（照着做）
-readme.walkthrough.lead	en	  the name on each line below is the menu item itself (verbatim identical): this section is generated at packaging time out of the menu listing this program reports itself, not copied by hand.
-readme.walkthrough.lead	zh	  下面每一行的名字就是菜单里的那一项（逐字相同）：这一节是打包时从包里这个程序**自己**的菜单清单里生成的，不是人手抄的。
+readme.walkthrough.lead	en	  the name on each line below is the menu item itself: this section is generated at packaging time out of the menu listing this program reports itself.
+readme.walkthrough.lead	zh	  下面每一行的名字就是菜单里的那一项：这一节是打包时从包里这个程序自己的菜单清单里生成的
 readme.walkthrough.note.export_baked_vmd	en	bake this session's motion out as a VMD (byte-identical to what the command line mmdm.exe bake writes)
 readme.walkthrough.note.export_baked_vmd	zh	把这个会话的动作烘焙成 VMD 写出来（与命令行 mmdm.exe bake 的产物逐字节相同）
-readme.walkthrough.note.help_about	en	version / Qt (build+runtime) / platform / **licences and where to get the sources** (the set inside the package's licenses/: the MIT text, the third-party notices, Qt's LGPLv3+GPLv3 texts, and the source offer LGPLv3 asks for) - the Help panel and the status bar again
-readme.walkthrough.note.help_about	zh	版本 / Qt（build+runtime）/ 平台 / **许可与源码获取路径**（包内 licenses/ 那一套：MIT 正文、第三方声明、Qt 的 LGPLv3+GPLv3 正文、以及 LGPLv3 要求的源码获取途径）—— 同样进「帮助」面板与状态栏
-readme.walkthrough.note.help_usage	en	show **the same copy as the command line --help** in the Help panel at the bottom of the window (scrollable, selectable), and that status-bar line takes the same text; under a headless (offscreen) run the panel does not light up - the conclusion goes to the status bar and the command log only
-readme.walkthrough.note.help_usage	zh	把**与命令行 --help 同一份**的用法显示在窗口底部的「帮助 / Help」面板里（可滚动、可选中），状态栏那一行也接上同一段文本；无头（offscreen）下不亮面板 —— 结论只进状态栏与命令日志
+readme.walkthrough.note.help_about	en	version / Qt / platform / licences and where to get the sources
+readme.walkthrough.note.help_about	zh	版本 / Qt/ 平台 / 许可与源码获取路径
+readme.walkthrough.note.help_usage	en	show the same copy as the command line --help in the Help panel at the bottom of the window (scrollable, selectable), and that status-bar line takes the same text; under a headless (offscreen) run the panel does not light up - the conclusion goes to the status bar and the command log only
+readme.walkthrough.note.help_usage	zh	把与命令行 --help 同一份的用法显示在窗口底部的「帮助 / Help」面板里（可滚动、可选中），状态栏那一行也接上同一段文本；无头（offscreen）下不亮面板 —— 结论只进状态栏与命令日志
 readme.walkthrough.note.import_pmx_vmd	en	pick a .pmx to install a model (it is drawn in the viewport and its bones are listed in the outliner); click it once more and pick a .vmd to load motion into this session (there are frames to scrub on the timeline at the bottom)
 readme.walkthrough.note.import_pmx_vmd	zh	选一个 .pmx 装上模型（视口里画出来、大纲里列出骨头）；再点一次、选一个 .vmd，动作就装进这个会话（底部时间轴上有帧可擦了）
 readme.walkthrough.note.keypose	en	click a bone in the outliner on the left first, then write the pose you see at this frame as a key
 readme.walkthrough.note.keypose	zh	先在左边大纲里点一根骨，再把这一帧看见的姿态写成键
-readme.walkthrough.note.new_project	en	clear the session back to an empty window (model / motion / undo stack / selection all go)
-readme.walkthrough.note.new_project	zh	清空会话，回到空窗口（模型 / 动作 / 撤销栈 / 选择都清掉）
+readme.walkthrough.note.new_project	en	clear the session
+readme.walkthrough.note.new_project	zh	清空会话
 readme.walkthrough.note.open_project	en	open a project file saved earlier: the model references and the embedded motion come back together, and the cursor lands on the frame that was saved
 readme.walkthrough.note.open_project	zh	打开之前保存的工程文件：模型引用与内嵌的动作一起回来，游标落在存盘时那一帧
 readme.walkthrough.note.quit	en	close the window
@@ -257,16 +257,16 @@ readme.walkthrough.note.save_project	en	write the current session out as a proje
 readme.walkthrough.note.save_project	zh	把当前会话写成工程文件（模型按相对路径引用、动作内嵌在文件里）—— 下次接着做
 readme.walkthrough.note.undo	en	undo the last edit (one gesture = one step; scrubbing does not enter the undo stack)
 readme.walkthrough.note.undo	zh	退掉上一次编辑（一次手势 = 一步；擦洗不进撤销栈）
-readme.walkthrough.note.view_align_camera	en	align the viewport camera to **the session camera** (the camera track in the motion / the default camera). After turning or pushing the view with the mouse (middle-drag = orbit, shift+middle-drag = pan, wheel = dolly), press it to snap back to the session camera (what is exported is always the session camera - the mouse camera is only how you look, it never enters the project file)
-readme.walkthrough.note.view_align_camera	zh	把视口的相机对齐到**会话相机**（动作里的相机轨 / 默认相机）。用鼠标转过 / 推过视图之后（中键拖 = 轨道旋转、Shift+中键拖 = 平移、滚轮 = 推拉），按一下它就回到会话相机（导出用的永远是会话相机 —— 鼠标那台相机只是「看的方式」，不进工程文件）
+readme.walkthrough.note.view_align_camera	en	align the viewport camera to the session camera (the camera track in the motion / the default camera). After turning or pushing the view with the mouse (middle-drag = orbit, shift+middle-drag = pan, wheel = dolly), press it to snap back to the session camera (what is exported is always the session camera - the mouse camera is only how you look, it never enters the project file)
+readme.walkthrough.note.view_align_camera	zh	把视口的相机对齐到会话相机（动作里的相机轨 / 默认相机）。用鼠标转过 / 推过视图之后（中键拖 = 轨道旋转、Shift+中键拖 = 平移、滚轮 = 推拉），按一下它就回到会话相机（导出用的永远是会话相机 —— 鼠标那台相机只是「看的方式」，不进工程文件）
 readme.walkthrough.note.view_panels	en	show / hide the panels on the left (outliner + properties)
 readme.walkthrough.note.view_panels	zh	显示 / 隐藏左边的面板（大纲 + 属性）
-readme.walkthrough.note.view_physics	en	turn **this session's** physics preview on / off: on = really advance the physics with the stable profile (the same one the export and the command-line bake use by default), off = pure FK / IK (none). The current state is on that status-bar line (profile= / physics=); flipping it once rebuilds the session with the new profile (the undo stack and the selection are cleared)
-readme.walkthrough.note.view_physics	zh	开 / 关**这个会话的**物理预览：开 = 用 stable 那份 profile 真的推进物理（与导出、与命令行 bake 的默认同一份），关 = 纯 FK / IK（none）。当前状态看状态栏那一行（profile= / physics=）；切一次 = 用新 profile 重建会话（撤销栈与选择清空）
-readme.walkthrough.note.view_preview_export	en	switch this session to the **export preview**: the world runs continuously from the start frame to the frame you stand on, bit for bit reproducible - what delivery and the criteria read. The live cell is in the preview= field of the status bar line.
-readme.walkthrough.note.view_preview_export	zh	把这个会话切到**导出预览**：世界从起始帧连续跑到你站的那一帧，逐位可复现 —— 交付与判据读的就是这一份。此刻这一格见状态栏那一行的 preview= 一格。
-readme.walkthrough.note.view_preview_real_time	en	switch this session to the **real-time preview**: the world keeps going with the state it has and is not reproducible - editing is what looks at this one. The live cell is in the preview= field of the status bar line.
-readme.walkthrough.note.view_preview_real_time	zh	把这个会话切到**实时预览**：世界带着此刻的状态继续走，不可复现 —— 编辑时看的就是这一份。此刻这一格见状态栏那一行的 preview= 一格。
+readme.walkthrough.note.view_physics	en	turn this session's physics preview on / off: on = really advance the physics with the stable profile (the same one the export and the command-line bake use by default), off = pure FK / IK (none). The current state is on that status-bar line (profile= / physics=); flipping it once rebuilds the session with the new profile (the undo stack and the selection are cleared)
+readme.walkthrough.note.view_physics	zh	开 / 关这个会话的物理预览：开 = 用 stable 那份 profile 真的推进物理（与导出、与命令行 bake 的默认同一份），关 = 纯 FK / IK（none）。当前状态看状态栏那一行（profile= / physics=）；切一次 = 用新 profile 重建会话（撤销栈与选择清空）
+readme.walkthrough.note.view_preview_export	en	switch this session to the export preview: the world runs continuously from the start frame to the frame you stand on, bit for bit reproducible - what delivery and the criteria read. The live cell is in the preview= field of the status bar line.
+readme.walkthrough.note.view_preview_export	zh	把这个会话切到导出预览：世界从起始帧连续跑到你站的那一帧，逐位可复现 —— 交付与判据读的就是这一份。此刻这一格见状态栏那一行的 preview= 一格。
+readme.walkthrough.note.view_preview_real_time	en	switch this session to the real-time preview: the world keeps going with the state it has and is not reproducible - editing is what looks at this one. The live cell is in the preview= field of the status bar line.
+readme.walkthrough.note.view_preview_real_time	zh	把这个会话切到实时预览：世界带着此刻的状态继续走，不可复现 —— 编辑时看的就是这一份。此刻这一格见状态栏那一行的 preview= 一格。
 readme.walkthrough.note.view_reset_physics	en	discard the physics world's history and reseed it on the frame you are standing on, then carry on (the frame number does not move, the motion is untouched, and it is not an edit). It only does anything in the real-time preview - the export preview replays from the start frame on every read, so it has no history to discard there. The live cell is in the preview= field of the status bar line.
 readme.walkthrough.note.view_reset_physics	zh	丢弃物理世界的历史，在你此刻站的那一帧上重新播种，然后接着往下走（帧号不动、动作一个字节不动、不算一次编辑）。它只在实时预览下做事 —— 导出预览里每一次需要世界的读都从起始帧重放，那里没有历史可丢。此刻这一格见状态栏那一行的 preview= 一格。
 readme.walkthrough.note.view_timeline	en	show / hide the timeline (dragging its slider is scrubbing)
@@ -292,20 +292,20 @@ timeline.frame	zh	帧 %1 / [%2..%3]
 timeline.hint	en	Timeline: drag the slider to scrub frame by frame, or press play (the data comes from the evaluator; headless exit --timeline-dump)
 timeline.hint	zh	时间轴：拖动滑块逐帧擦洗，或点播放（数据来自求值器，无头出口 --timeline-dump）
 timeline.no_session	en	No session: File -> New Project / Import PMX / VMD (the timeline only reads the session; without one there are no frames to scrub)
-timeline.no_session	zh	没有会话：File → 新建工程 / 导入 PMX · VMD（时间轴只读会话，没有会话就没有可擦洗的帧）
+timeline.no_session	zh	没有会话：文件 → 新建工程 / 导入 PMX · VMD
 timeline.no_session_short	en	No session
 timeline.no_session_short	zh	没有会话
 timeline.pause	en	Pause
 timeline.pause	zh	暂停
 timeline.play	en	Play
 timeline.play	zh	播放
-timeline.play_tooltip	en	Play / pause (each tick advances one frame; %1 ms)
-timeline.play_tooltip	zh	播放 / 暂停（每一滴答推进一帧；%1 ms）
-timeline.time	en	t = %1 s (= %2 frames / %3 fps)
-timeline.time	zh	t = %1 s（= %2 帧 / %3 fps）
+timeline.play_tooltip	en	Play / Pause
+timeline.play_tooltip	zh	播放 / 暂停
+timeline.time	en	t = %1 s (%3 fps)
+timeline.time	zh	t = %1 s（%3 fps）
 view.console	en	Python Console
 view.console	zh	Python 控制台
 view.console_tip	en	View: show/hide the Python console panel (hidden by default). It runs on the session in this window, shares one executor with the script entry, and keeps its namespace between executions.
-view.console_tip	zh	View：显示 / 隐藏 Python 控制台面板（默认隐藏）。它跑在这个窗口的会话上，与脚本入口**共用同一个执行器**，命名空间在多次执行之间保持。
+view.console_tip	zh	View：显示 / 隐藏 Python 控制台面板（默认隐藏）。它跑在这个窗口的会话上，与脚本入口共用同一个执行器，命名空间在多次执行之间保持。
 window.title	en	MikuMikuDream
 window.title	zh	MikuMikuDream

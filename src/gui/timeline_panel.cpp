@@ -263,7 +263,6 @@ void TimelinePanel::refresh() {
     if (time_label_ != nullptr) {
         time_label_->setText(i18n::tr("timeline.time")
                                  .arg(report_.seconds_text.c_str())
-                                 .arg(frame_)
                                  .arg(kTimelineFPS));
     }
     if (play_button_ != nullptr) {
