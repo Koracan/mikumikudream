@@ -593,8 +593,8 @@ const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
         }
         case WindowOpKind::ViewportLedger: {
             const ViewportLedger ledger = viewport_ledger();
-            outcome = session_.viewport_ledger(ledger.uploads, ledger.first_fingerprint,
-                                               ledger.last_fingerprint, ledger.last_scene_frame,
+            outcome = session_.viewport_ledger(ledger.uploads, ledger.first_identity,
+                                               ledger.last_identity, ledger.last_scene_frame,
                                                ledger.last_vertex_bytes);
             break;
         }
@@ -799,7 +799,7 @@ void MainWindow::hand_over_session_scene(const ViewportScene& next) {
         const bool same = !viewport_->scene_dirty() &&
                           viewport_->scene().frame == next.frame &&
                           viewport_->scene().instances.size() == next.instances.size() &&
-                          viewport_->scene().fingerprint == next.fingerprint &&
+                          viewport_->scene().identity == next.identity &&
                           viewport_->scene().camera_matrix_sha256 == next.camera_matrix_sha256;
         if (!same) viewport_->set_scene(next);
     }
@@ -838,8 +838,8 @@ MainWindow::ViewportLedger MainWindow::viewport_ledger() const {
     const std::vector<Viewport::UploadRecord>& records = viewport_->uploads();
     ledger.uploads = records.size();
     if (records.empty()) return ledger;
-    ledger.first_fingerprint = records.front().fingerprint;
-    ledger.last_fingerprint = records.back().fingerprint;
+    ledger.first_identity = records.front().identity;
+    ledger.last_identity = records.back().identity;
     ledger.last_scene_frame = records.back().frame;
     ledger.last_vertex_bytes = records.back().vertex_bytes;
     return ledger;
@@ -996,16 +996,16 @@ std::string MainWindow::live_widgets_json() const {
     } else {
         const ViewportScene& scene = viewport_->scene();
         out += "{" + json::quote("frame") + ":" + json::integer(scene.frame) +
-               "," + json::quote("fingerprint") + ":" + json::quote(scene.fingerprint) +
+               "," + json::quote("identity") + ":" + json::quote(scene.identity) +
                "," + json::quote("instances") + ":" +
                json::integer(static_cast<long long>(scene.instances.size())) +
                "," + json::quote("camera_matrix_sha256") + ":" +
                json::quote(scene.camera_matrix_sha256);
         //   这一条 op 就是"点名要这些字节"的那一类入口（按需的只读读数），所以它自己付这一份：
         //   **控件手上那一批**的内容摘要，值就是它自己那份场景里的顶点流 + 索引流。
-        //   身份（fingerprint 那一格）只回答"是不是刚交过来的那一批" —— 要问"字节一模一样"就读这一格。
+        //   身份（identity 那一格）只回答"是不是刚交过来的那一批" —— 要问"字节一模一样"就读这一格。
         out += "," + json::quote("batch_sha256") + ":" +
-               json::quote(viewport_scene_fingerprint(scene)) + "}";
+               json::quote(viewport_scene_digest(scene)) + "}";
     }
     out += "," + json::quote("timeline") + ":";
     if (timeline_ == nullptr) {

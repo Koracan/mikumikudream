@@ -148,7 +148,7 @@ class TheWindowPathRunsUnderTheNewEntryNameTest(unittest.TestCase):
     def test_the_window_path_criterion_still_judges_state_and_the_uploaded_sha256(self):
         """形状不变：check_window_path 判的那两样读数（会话状态 / upload 的 sha256）还在。
 
-        upload 的指纹必须**随帧变**，否则「判据读的那一半」已经空了。
+        upload 那一批的**内容摘要**必须**随帧变**，否则「判据读的那一半」已经空了。
         """
         rc, lines, blob = check_portable.check_window_path(self.stage)
         self.assertEqual(rc, 0, "\n".join(lines))
@@ -905,7 +905,7 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
 
     # ---- 四、字节的 sha256（这条缝上真的过手的那两批）----
 
-    def test_the_bytes_that_window_hands_over_are_fingerprinted(self):
+    def test_the_bytes_that_window_hands_over_are_read_by_digest(self):
         """那个窗口自己的像素：shot 写出来的 PNG 与**会话命令自己报的**那一格逐字相同。
 
         两读对账：判据按盘上那份字节算一遍（唯一一份 sha256 实现在 tools/hashing.py），产品在响应里报的

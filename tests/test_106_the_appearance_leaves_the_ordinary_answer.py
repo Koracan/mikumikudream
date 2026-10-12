@@ -9,12 +9,12 @@
 判的是**行为与集合**，不判措辞：
 
 * **两条答案的键集对着判**（都取自同一次真跑）：一条普通会话命令的答案与那条点名要外观的请求的
-  答案，差**恰好**是那四格（`upload_fingerprint` / `upload_frame` / `upload_vertices` /
+  答案，差**恰好**是那四格（`upload_identity` / `upload_frame` / `upload_vertices` /
   `upload_indices`）。普通答案里一格都不许有它们 —— 判的是**集合**，不是某句话里有没有那个词。
 * **活控件读数同理**：那条**按需**的只读 op（`widgets`）报的那一块只在问它的那条答案里；普通答案
-  与它差**恰好**是那一格。两处报出同一批字节：点名那条答案里的指纹与控件**自己**手里那份场景的
-  指纹必须逐位相同（一个是会话现装出来的，一个是窗口真的收下的）。
-* **点名那条的值是真的**：指纹是 64 位十六进制、帧号是会话此刻那一帧、顶点与索引都大于零
+  与它差**恰好**是那一格。两处报出同一批字节：点名那条答案里的身份与控件**自己**手里那份场景的
+  身份必须逐位相同（一个是会话现装出来的，一个是窗口真的收下的）。
+* **点名那条的值是真的**：那一格是 64 位十六进制（点名才算的内容摘要）、帧号是会话此刻那一帧、顶点与索引都大于零
   （先打原始值再断言）。
 * **没点名 ⇒ 缺席，不是旧值**：点名之后再去问一条普通命令，那四格是**没有**。
 * **相位**：一个括号（读一次相位累计 → 跑一条命令 → 再读一次）里 `viewport_assembly` 的 calls 差：
@@ -56,7 +56,7 @@ TMP = tmp_root.tmp_dir("t106-appearance-leaves")
 WIDGETS_OP = "widgets"
 #: 另一条按需的只读 op：分相累计。
 PHASES_OP = "phases"
-#: 记账的那一相（装配与它的指纹）。
+#: 记账的那一相（装配与它的身份）。
 ASSEMBLY_PHASE = "viewport_assembly"
 CALLS_KEY = "calls"
 
@@ -64,12 +64,12 @@ CALLS_KEY = "calls"
 #: **身份**那四格（它与每一条命令都不一样：帧号 / 起始帧 / 预览态 / 会话侧序号 / 编辑版本号 / 条数）
 #: 加**内容摘要**那一格—— 后者只在有人点名要它时才算，前者一个字节都不喂给 sha256。
 APPEARANCE_COMMAND = "appearance"
-FINGERPRINT_CELL = "upload_fingerprint"
+IDENTITY_CELL = "upload_identity"
 BATCH_CELL = "upload_batch_sha256"
 FRAME_CELL = "upload_frame"
 VERTICES_CELL = "upload_vertices"
 INDICES_CELL = "upload_indices"
-APPEARANCE_CELLS = (FINGERPRINT_CELL, BATCH_CELL, FRAME_CELL, VERTICES_CELL, INDICES_CELL)
+APPEARANCE_CELLS = (IDENTITY_CELL, BATCH_CELL, FRAME_CELL, VERTICES_CELL, INDICES_CELL)
 HEX64 = r"^[0-9a-f]{64}$"
 #: 那一批要上传的字节的**身份**（它不是内容摘要）：形状逐格判，
 #: 不然"两次都是同一个非空串"也会是绿的。
@@ -247,7 +247,7 @@ class TheAppearanceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
         #   两个括号：一条什么都没改的读命令、一条点名要外观的请求。
         cls.brackets = {}
         cls.brackets["an ordinary command"] = cls.bracket("an ordinary command", ORDINARY_COMMAND)
-        #   点名那一条紧接着读一次控件读数：窗口真的收下的那一批就是它自己手里那份场景的指纹。
+        #   点名那一条紧接着读一次控件读数：窗口真的收下的那一批就是它自己手里那份场景的身份。
         cls.named_bracket = cls.brackets["the appearance named"] = cls.bracket(
             "the appearance named", NAMED_COMMAND)
         cls.widgets_after_the_naming = cls.ask({"op": WIDGETS_OP}).get(WIDGETS_OP) or {}
@@ -340,7 +340,7 @@ class TheAppearanceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
 
     # ---- 判据 ----
 
-    def test_an_ordinary_answer_carries_no_upload_fingerprint_and_no_widget_readings(self):
+    def test_an_ordinary_answer_carries_no_upload_identity_and_no_widget_readings(self):
         #   读数取自**一次真跑**：这台窗口离屏，会话就开在上面。
         print("[T106] the premise: %s, %s cpu(s), offscreen window"
               % (platform.platform(), os.cpu_count()))
@@ -364,13 +364,13 @@ class TheAppearanceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
                          "the live widget readings block does not carry the three parts it is supposed"
                          " to: %s" % json.dumps(self.widgets))
 
-    def test_the_named_request_answers_with_the_fingerprint_and_the_shape(self):
+    def test_the_named_request_answers_with_the_identity_and_the_shape(self):
         reading = {name: self.named_answer.get(name) for name in APPEARANCE_CELLS}
         print("[T106] the named request answered: %s" % json.dumps(reading, sort_keys=True))
-        #   两格分开判：fingerprint 是身份，BATCH_CELL 是内容摘要（后者才是那 64 位）。
-        self.assertRegex(str(reading.get(FINGERPRINT_CELL)), BATCH_IDENTITY,
-                         "the named request's fingerprint is not the batch's identity: %r"
-                         % (reading.get(FINGERPRINT_CELL),))
+        #   两格分开判：身份那一格是身份，BATCH_CELL 是内容摘要（后者才是那 64 位）。
+        self.assertRegex(str(reading.get(IDENTITY_CELL)), BATCH_IDENTITY,
+                         "the named request's identity cell is not the batch's identity: %r"
+                         % (reading.get(IDENTITY_CELL),))
         self.assertRegex(str(reading.get(BATCH_CELL)), HEX64,
                          "the named request did not answer the content digest of that batch: %r"
                          % (reading.get(BATCH_CELL),))
@@ -387,16 +387,16 @@ class TheAppearanceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
     def test_the_named_read_and_the_window_report_the_same_batch(self):
         #   两处报出同一批字节：会话现装出来的那一份（点名那条答的）与窗口**自己**手里那份场景。
         viewport = (self.widgets_after_the_naming or {}).get("viewport") or {}
-        print("[T106] the named request's fingerprint: %s"
-              % self.named_answer.get(FINGERPRINT_CELL))
+        print("[T106] the named request's identity: %s"
+              % self.named_answer.get(IDENTITY_CELL))
         print("[T106] the viewport widget's own scene: %s" % json.dumps(viewport))
-        self.assertRegex(str(viewport.get("fingerprint")), BATCH_IDENTITY,
+        self.assertRegex(str(viewport.get("identity")), BATCH_IDENTITY,
                          "the viewport widget holds no scene of its own: %r" % (viewport,))
         #   两道各自说一件事：**身份**相等（是同一批）与**内容摘要**相等（这些字节逐位一样）。
-        self.assertEqual(viewport.get("fingerprint"), self.named_answer.get(FINGERPRINT_CELL),
+        self.assertEqual(viewport.get("identity"), self.named_answer.get(IDENTITY_CELL),
                          "the batch the named request assembled and the one the window holds are not"
                          " the same one: %r vs %r"
-                         % (self.named_answer.get(FINGERPRINT_CELL), viewport.get("fingerprint")))
+                         % (self.named_answer.get(IDENTITY_CELL), viewport.get("identity")))
         self.assertRegex(str(viewport.get("batch_sha256")), HEX64,
                          "the window's own reading carries no content digest for the batch it holds: %r"
                          % (viewport.get("batch_sha256"),))
@@ -456,7 +456,7 @@ class TheAppearanceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
 
         every_answer = set(self.ordinary_keys) | set(APPEARANCE_CELLS)
         problems = carried_appearance_problems("an ordinary session command's answer", every_answer)
-        self.assertTrue(problems, "an answer that carries the fingerprint and the shape of the batch"
+        self.assertTrue(problems, "an answer that carries the identity and the shape of the batch"
                                   " is still judged as fine => this criterion spins on nothing")
         for name in APPEARANCE_CELLS:
             self.assertIn(name, "\n".join(problems),

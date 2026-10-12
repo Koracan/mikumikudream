@@ -58,7 +58,7 @@
   这正是这条决定要否掉的形状。"每块能无头调用"是**必要条件**，不是交付。
 * **把业务逻辑写在菜单回调里**（面板 / 视口直接改 Scene、直接调物理）：会让"点了才会跑"的代码
   永远不被判据执行，而且与本仓的 ADR-0007（算子才是 API）、"唯一写回点"直接冲突。
-* **靠"人点一遍 + 截图"当验收**：不可复现、换机器就假红；本仓的纪律是判会话状态与字节指纹
+* **靠"人点一遍 + 截图"当验收**：不可复现、换机器就假红；本仓的纪律是判会话状态与字节摘要
   （判据 = `--smoke-test` + `--window-probe`，截图只给眼睛）。
 * **只把便携包验收扩到"跑 `--window-probe`，但直接调命令"**（用 `open-model:` 这种 op 绕开菜单）：
   那样"菜单有没有接上"仍然没人判 —— 死项可以继续藏在包验收底下（它就是上一轮的形状）。
@@ -87,8 +87,8 @@
 
 上面「补记（票 09）」写着「导出的就是窗口里跑过的那一份：导出按**会话的** profile / substeps 传参」。那句承诺原来只传一个**名字** —— 名字会重新解析，同名的另一份文件就漂到别处（配方与读数：`.scratch/physics-structure/evidence/profile-identity-hole.md`；窗口用路径给的那一份、导出的 bake 解析到仓库那份，两条路都自称 `profile=stable`，没有一步报错）。今天传的是**身份**：
 
-- 会话记下解析到的那一份的**路径**（来自内置默认时记本次请求的那个拼写）与**该文件字节的 sha256**（`src/gui/timeline.h:160-165`、`src/gui/timeline.cpp:970-979`；指纹只有一处实现：`report/manifest.cpp` 的 `profile_source_sha256`）；
+- 会话记下解析到的那一份的**路径**（来自内置默认时记本次请求的那个拼写）与**该文件字节的 sha256**（`src/gui/timeline.h:160-165`、`src/gui/timeline.cpp:970-979`；这个来源摘要只有一处实现：`report/manifest.cpp` 的 `profile_source_sha256`）；
 - 导出把这两个值交给 `bake`（`src/gui/app_session.cpp:1417-1421`），`bake` 逐位校验、不匹配**点名拒绝**、一个字节都不写（`src/bake/bake_operator.cpp:558-581`）；
 - 「按名字解析」的两处静默行为同时收掉：名字查不到**点名拒绝**（`src/physics/physics_profile.cpp:466-475`），「用内置」必须是显式拼写 `stable` / `builtin` / `builtin-mmd`（名单一份：`src/physics/physics_profile.cpp:570-573` 与 `src/gui/main.cpp:399-408` 共用），`none` 在只认 Profile 的入口上点名拒绝并指向该入口自己的开关（`src/physics/physics_profile.cpp:456-465`）。
 
-**是否改变产物语义：是**（B 类）—— 只在「窗口用路径给 Profile」「名字打错」「用内置」这几条路上；默认输入下的成功产物逐字节不变（字节墙 `--check` 17 条产物 0 条不同）。判据：`tests/test_65_physics_in_the_window.py` 的导出臂改成「会话解析到的那一份 + 它的指纹」，`tests/test_05_profile.py` 的两条回退臂改成「点名拒绝」并加一条内置拼写的正控（理由写在用例里）。
+**是否改变产物语义：是**（B 类）—— 只在「窗口用路径给 Profile」「名字打错」「用内置」这几条路上；默认输入下的成功产物逐字节不变（字节墙 `--check` 17 条产物 0 条不同）。判据：`tests/test_65_physics_in_the_window.py` 的导出臂改成「会话解析到的那一份 + 它的来源摘要」，`tests/test_05_profile.py` 的两条回退臂改成「点名拒绝」并加一条内置拼写的正控（理由写在用例里）。

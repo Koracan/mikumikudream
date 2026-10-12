@@ -118,7 +118,7 @@ void TimelinePanel::detach_session() {
         slider_->setRange(0, 0);
         slider_->setValue(0);
     }
-    report_ = Report{};   // 上一帧的 cache / 指纹 / 错误一个都不留（没有会话 ⇒ cache="none"）
+    report_ = Report{};   // 上一帧的 cache / 摘要 / 错误一个都不留（没有会话 ⇒ cache="none"）
     refresh();
 }
 
@@ -140,7 +140,7 @@ void TimelinePanel::apply_frame(int frame, bool sync_slider) {
         const TimelineFrameSample &sample = session_->go_to(static_cast<FrameIndex>(frame_));
         report_.cache = sample.cache;
         report_.identity = sample.identity.text();
-        report_.fingerprint = sample.frames.fingerprint;
+        report_.digest = sample.frames.digest;
         report_.bone_sha256 = sample.frames.bone_sha256;
         report_.vertex_sha256 = sample.frames.vertex_sha256;
         report_.edit_identity = sample.edit_identity;
@@ -215,7 +215,7 @@ void TimelinePanel::tick() {
     frame_ = session_->display_frame();
     report_.cache = sample.cache;
     report_.identity = sample.identity.text();
-    report_.fingerprint = sample.frames.fingerprint;
+    report_.digest = sample.frames.digest;
     report_.bone_sha256 = sample.frames.bone_sha256;
     report_.vertex_sha256 = sample.frames.vertex_sha256;
     report_.edit_identity = sample.edit_identity;
@@ -290,7 +290,7 @@ QString TimelinePanel::report_line() const {
     return QString::fromUtf8(
                "[OK] gui timeline panel: slider=%1 value=%2 frame=%3 start=%4 end=%5 playing=%6 "
                "interval_ms=%7 time=%8 seconds=%9 cache=%10 has_session=%11 edit_records=%12 "
-               "bone=%13 vertex=%14 fingerprint=%15 error=%16 load_end=%17 identity=%18 "
+               "bone=%13 vertex=%14 digest=%15 error=%16 load_end=%17 identity=%18 "
                )
         .arg(slider_ == nullptr ? 0 : 1)
         .arg(report_.slider_value)
@@ -306,7 +306,7 @@ QString TimelinePanel::report_line() const {
         .arg(static_cast<qlonglong>(report_.edit_records))
         .arg(QString::fromStdString(report_.bone_sha256))
         .arg(QString::fromStdString(report_.vertex_sha256))
-        .arg(QString::fromStdString(report_.fingerprint))
+        .arg(QString::fromStdString(report_.digest))
         .arg(QString::fromStdString(report_.error))
         .arg(report_.load_end_frame)
         .arg(QString::fromStdString(report_.identity));

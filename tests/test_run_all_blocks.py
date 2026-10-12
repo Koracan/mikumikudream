@@ -748,9 +748,9 @@ class BlockOrderIsNotTheContractTest(unittest.TestCase):
         self.assertIn("passed 4", harness.result_line(proc), harness.result_line(proc))
 
     def test_reordering_is_still_accepted_by_the_declaration_itself(self):
-        """顺序变了，声明本身照样成立：runner 收下的成员**集合**与顺序无关（指纹按集合比）。"""
+        """顺序变了，声明本身照样成立：runner 收下的成员**集合**与顺序无关（摘要按集合比）。"""
         module = self.swapped_module()
-        repo = harness.make_repo("order-fingerprint", {"test_aaa_blocks.py": module})
+        repo = harness.make_repo("order-digest", {"test_aaa_blocks.py": module})
         proc = harness.run(repo, "-j", "4")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         body = harness.result_body(proc)
@@ -860,7 +860,7 @@ def block_partition():
               "what the parent and the worker think about how many blocks there are and what each holds: drift has to be"
               " red and named, a block that ran another block's cases has to be named case by case, while the order"
               " the members are written in is not the contract (three cases pin that half). Each of the six makes its"
-              " own fake repo (drift / wrong-block / steal-cases / order-swapped / order-swapped-all / order-fingerprint)."
+              " own fake repo (drift / wrong-block / steal-cases / order-swapped / order-swapped-all / order-digest)."
               " These cases' product paths do not intersect and they share no mutable state.",
               ParentAndWorkerMustAgreeTest
               .test_a_partition_that_drifts_between_the_parent_and_the_worker_is_red_and_named,

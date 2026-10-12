@@ -428,7 +428,7 @@ def window_path_ops(inbox, project, scrub):
         "trigger:mmdm_action_import_pmx_vmd",       # ① 菜单：导入 VMD（队列 #2 = 动作）
         "frame:%d" % scrub,                         # ② 擦洗（不是 0、也不是末帧）
         "trigger:mmdm_action_save_project",         # ③ 菜单：保存工程（队列 #3 = 工程文件）
-        "frame:0",                                  #    回到第 0 帧（第 1 步的指纹应当逐字回来）
+        "frame:0",                                  #    回到第 0 帧（第 1 步的内容摘要应当逐字回来）
         "trigger:mmdm_action_open_project",         # ③ 菜单：打开工程（队列 #4 = 同一个文件）
         "frame:%d" % scrub,                         # ③ 同一帧、同一批字节，必须逐字相同
         "trigger:mmdm_action_new_project",          # ④ 菜单：新建工程（会话真的回到空）
@@ -1292,7 +1292,7 @@ def check_window_path(root, work_root=None, fixtures=None, timeout=WINDOW_PATH_T
     rc = 2 if any(line.startswith("[FAIL]") for line in lines) else 0
     if rc == 0:
         lines.append("[OK] the window path works (sanitized environment, cwd outside the package, inputs carried in from outside):"
-                     "import -> scrub -> save/load project -> new, the session state and the upload fingerprint both line up")
+                     "import -> scrub -> save/load project -> new, the session state and the upload identity both line up")
     return rc, lines, blob
 
 

@@ -129,7 +129,7 @@ std::string scene_summary(const ViewportScene &scene) {
            " instances=" + int_text(static_cast<long long>(scene.instances.size())) +
            " vertices=" + int_text(static_cast<long long>(vertices)) +
            " triangles=" + int_text(static_cast<long long>(triangles)) +
-           " fingerprint=" + scene.fingerprint;
+           " identity=" + scene.identity;
 }
 
 void print_backend_notes(const ViewportArgs &args) {
@@ -455,14 +455,14 @@ int run_viewport_mode(const ViewportArgs &args, int argc, char **argv) {
     }
 
     std::printf("[OK] gui viewport render: platform=%s size=%dx%d backend=%s frames=%d submitted=%d "
-                "uploaded_fingerprint=%s viewport_pixels=%dx%d aspect=%s\n",
+                "uploaded_identity=%s viewport_pixels=%dx%d aspect=%s\n",
                 QGuiApplication::platformName().toStdString().c_str(), window.width(), window.height(),
-                args.request.name.c_str(), report.frames, submitted, report.fingerprint.c_str(),
+                args.request.name.c_str(), report.frames, submitted, report.identity.c_str(),
                 viewport->width(), viewport->height(),
                 std::to_string(static_cast<double>(viewport->width()) /
                                std::max(1, viewport->height()))
                     .c_str());
-    std::printf("[INFO] gui viewport render: the upload fingerprint is the IDENTITY of that batch (frame / start frame /"
+    std::printf("[INFO] gui viewport render: the uploaded identity is the IDENTITY of that batch (frame / start frame /"
     " preview / session sequence / edit version / counts) - it answers 'is this the batch that was just handed over', and"
     " computing it feeds NOT ONE byte to sha256. 'Are these bytes byte-for-byte the same' is another question: it has to be"
     " NAMED (the probe's per-op reading, the appearance command's batch sha256, --viewport-dump's batch_sha256).\n");

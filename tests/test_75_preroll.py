@@ -9,7 +9,7 @@ tests/test_73_mode2_angular_guard.py，关节限位那族在 tests/test_72_joint
      相同。控制骨 = 既不是模式 1/2 刚体的宿主、也不在它们的子树里、也不是 deform_after_physics 的骨
      —— 集合由资产的 PMX 字节算出来（不是从产物反推），并且要点名「物理确实碰不到的骨」与
      「物理碰得到的骨」两批都不为空，否则这条相等是空转的。
-  2. **完整有效输入集**：manifest 记 profile 的来源指纹与来源、子步、重力、起始帧、预滚两段长度，
+  2. **完整有效输入集**：manifest 记 profile 的来源摘要与来源、子步、重力、起始帧、预滚两段长度，
      以及每一项是从 profile 来还是被命令行覆写过；覆写不改变 profile 名。
   3. **收敛诊断**：预滚结束时动态刚体的最大线/角速度与预滚期间逐帧最大位移出现在 manifest 里；
      它只报不判（这一条只断言它被记下来、并且换输入时它的数会动）。
@@ -238,7 +238,7 @@ class ManifestAccountingTest(unittest.TestCase):
         self.assertEqual(inputs["profile_version"], physics["profile_version"])
         self.assertEqual(inputs["profile_sha256"], physics["profile_sha256"])
         self.assertEqual(inputs["profile_sha256"], sha256_of(PROFILE),
-                         "the source fingerprint of the profile is not the sha256 of that file's bytes")
+                         "the source digest of the profile is not the sha256 of that file's bytes")
         self.assertEqual(inputs["profile_source"], "file")
         self.assertNotEqual(inputs["profile_origin"], "")
         self.assertEqual(inputs["substeps"], SUBSTEPS)
@@ -426,7 +426,7 @@ class ZeroZeroLeavesTheProductsAloneTest(unittest.TestCase):
         cls.model_path = os.path.join(ROOT, "assets", "fixtures", "chain-pinned.pmx")
         cls.motion = os.path.join(ROOT, "assets", "fixtures", "chain-pinned.vmd")
         # 两跑用的是**同一份** profile（它就是那份写着 0 + 0 的），差别只有一个开关：第二跑把同样的
-        # 0 + 0 再显式写一遍。这样"除了来源那一项，记账逐字段相同"这句话还能原样成立（profile 指纹
+        # 0 + 0 再显式写一遍。这样"除了来源那一项，记账逐字段相同"这句话还能原样成立（profile 摘要
         # 也一样，因为两份是同一个文件）。
         zero = zero_preroll_profile()
         cls.plain = bake("zero-plain", cls.model_path, cls.motion, end=20, profile=zero)

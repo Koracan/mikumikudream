@@ -34,11 +34,11 @@ public:
         bool attempted = false;         // initialize() 被调用过（= 真的走到了 RHI）
         bool ok = false;                // 后端断言 + 资源创建都成了
         bool enforced = false;          // 这一次是否 arm（失败要不要影响退出码）
-        std::string line;               // 成功的一行（backend=/adapter=/env.*/fingerprint=…）
+        std::string line;               // 成功的一行（backend=/adapter=/env.*/scene_identity=…）
         std::string failure;            // 失败的逐条点名（可能多行）；空 = 没失败
         //   **身份**（不是内容摘要）：**最后一次上传**的那一批是哪一批（装配交过来的那一格，
         //   它自己一个字节都不算）。
-        std::string fingerprint;
+        std::string identity;
         int frames = 0;                 // render() 真的跑了几帧
         std::size_t uploads = 0;        // 真的建过几次资源：每一次 = 一次上传
     };
@@ -47,7 +47,7 @@ public:
 
     struct UploadRecord {
         //   这一批的**身份**（= 装配交进来的那一格）：上传这一步一个字节都不喂给 sha256。
-        std::string fingerprint;
+        std::string identity;
         std::size_t vertex_bytes = 0;
         std::size_t index_bytes = 0;
         std::size_t instances = 0;

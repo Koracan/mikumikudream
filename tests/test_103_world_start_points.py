@@ -132,8 +132,8 @@ def timeline_dump(name, *argv, **kwargs):
     return proc, data
 
 
-def fingerprints(data):
-    return [request["frames"]["fingerprint"] for request in data["requests"]]
+def digests(data):
+    return [request["frames"]["digest"] for request in data["requests"]]
 
 
 def evaluations_delta(data):
@@ -149,10 +149,10 @@ def warned(data, code):
 def describe(data):
     rows = []
     for request in data["requests"]:
-        rows.append("frame=%d evaluations=%d world=%d->%d rewound=%s cache=%s fingerprint=%s"
+        rows.append("frame=%d evaluations=%d world=%d->%d rewound=%s cache=%s digest=%s"
                     % (request["frame"], request["evaluations"], request["world_frame_before"],
                        request["world_frame_after"], request["rewound"], request["cache"],
-                       request["frames"]["fingerprint"][:16]))
+                       request["frames"]["digest"][:16]))
     return ("preview=%s world_start=%s rewinds=%d evaluations=%d cache_hits=%d warn_codes=%s | %s"
             % (data["preview"], data["world_start"], data["rewinds"], data["evaluations"],
                data["cache_hits"], data["warn_codes"], " ; ".join(rows)))
@@ -221,10 +221,10 @@ class TheTwoStartingPointsTest(unittest.TestCase):
         #   缺省**不是**第二个起点：不给 --preview 的那一跑与点名 export 的那一跑逐条读数相同。
         self.assertEqual(self.default["preview"], PREVIEW_EXPORT, self.default["preview"])
         self.assertEqual(self.default["world_start"], WORLD_START_FRAME, self.default["world_start"])
-        self.assertEqual(fingerprints(self.default), fingerprints(self.ex),
+        self.assertEqual(digests(self.default), digests(self.ex),
                          "the default run is not the export path any more: %s"
-                         % [(a[:16], b[:16]) for a, b in zip(fingerprints(self.default),
-                                                              fingerprints(self.ex))])
+                         % [(a[:16], b[:16]) for a, b in zip(digests(self.default),
+                                                              digests(self.ex))])
         self.assertEqual((self.default["rewinds"], [r["evaluations"] for r in self.default["requests"]]),
                          (self.ex["rewinds"], [r["evaluations"] for r in self.ex["requests"]]),
                          "the default run and the export run do not agree on what the world did")
@@ -298,25 +298,25 @@ class TheTwoStartingPointsTest(unittest.TestCase):
         #   vs 往后擦到这一帧（世界带着自己的历史继续走）。两者必须不同，否则"世界真的接着走了"读不出来。
         #   （从前这条控制组拿导出那一臂当参照；实时那份改成"没有播种暂态"之后，两条预览从第一帧起就是
         #   两份世界 —— 拿另一条预览当参照会让这条判据空转，见下面那条读数。）
-        self.assertNotEqual(fingerprints(self.rt)[-1], fingerprints(self.rt_forward)[0],
+        self.assertNotEqual(digests(self.rt)[-1], digests(self.rt_forward)[0],
                             "the real-time path gave the same bytes at frame %d whether it walked there "
                             "forwards or scrubbed back to it (%s): the world did not keep its history"
-                            % (BACKWARDS_TO, fingerprints(self.rt)[-1][:16]))
+                            % (BACKWARDS_TO, digests(self.rt)[-1][:16]))
         #   导出那条路自己的可复现性照旧：往后擦到这一帧 = 往前跑到这一帧（同一个世界、同一批字节）。
-        self.assertEqual(fingerprints(self.ex)[-1], fingerprints(self.ex_forward)[0],
+        self.assertEqual(digests(self.ex)[-1], digests(self.ex_forward)[0],
                          "the export path gave different bytes at frame %d depending on how it got there "
                          "(%s vs %s): that copy is defined as reproducible"
-                         % (BACKWARDS_TO, fingerprints(self.ex)[-1][:16], fingerprints(self.ex_forward)[0][:16]))
+                         % (BACKWARDS_TO, digests(self.ex)[-1][:16], digests(self.ex_forward)[0][:16]))
         #   两条预览**不是**同一份世界（实时那份没有播种暂态）—— 这正是上面那条控制组换了参照的原因。
-        self.assertNotEqual(fingerprints(self.rt)[0], fingerprints(self.ex)[0],
+        self.assertNotEqual(digests(self.rt)[0], digests(self.ex)[0],
                             "the real-time copy and the export copy came out the same at frame %d (%s): one of "
                             "the two is not doing what it says (the real-time world carries no seed transient)"
-                            % (BACKWARDS_FROM, fingerprints(self.rt)[0][:16]))
+                            % (BACKWARDS_FROM, digests(self.rt)[0][:16]))
 
     def test_the_realtime_readings_repeat_run_to_run(self):
         #   实时预览**不可复现**的定义是「与到达这一帧的路径无关」不成立，不是「每次跑都不一样」：
         #   同一串请求下这条路给出的每一个数都是确定的（这条臂量的是这件事，不是墙钟）。
-        self.assertEqual(fingerprints(self.rt_again), fingerprints(self.rt))
+        self.assertEqual(digests(self.rt_again), digests(self.rt))
         self.assertEqual([(r["evaluations"], r["world_frame_before"], r["world_frame_after"], r["rewound"])
                           for r in self.rt_again["requests"]],
                          [(r["evaluations"], r["world_frame_before"], r["world_frame_after"], r["rewound"])

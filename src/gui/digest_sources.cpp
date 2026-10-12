@@ -67,7 +67,7 @@ bool AppSessionDigests::viewport_batch(std::string *hex, std::string *problem) {
                                             : assembly.problem;
         return false;
     }
-    last_value_ = viewport_scene_fingerprint(assembly.scene);
+    last_value_ = viewport_scene_digest(assembly.scene);
     *hex = last_value_;
     return true;
 }
@@ -84,7 +84,7 @@ bool AppSessionDigests::one_frame(int frame, std::string *hex, std::string *prob
         return false;
     }
     const FrameIndex target = static_cast<FrameIndex>(frame);
-    //   先确保求值器真的站在这一帧上（与骨骼出口同一条做法）：否则交回来的指纹可能属于别的一帧。
+    //   先确保求值器真的站在这一帧上（与骨骼出口同一条做法）：否则交回来的摘要可能属于别的一帧。
     //   世界已经在那一帧上时这一步什么都不做（缓存命中 / 世界就站在那里），它**不推播放头**。
     std::string why;
     if (!session->ensure_evaluation_at(target, &why)) {
@@ -98,18 +98,18 @@ bool AppSessionDigests::one_frame(int frame, std::string *hex, std::string *prob
                         : ("frame " + std::to_string(session->display_frame()))) +
                    ", but what has to be digested is frame " + std::to_string(frame) +
                    ": ask for the frame the session stands on (scrub there with session set_frame first) -"
-                   " handing out the fingerprint of another frame is the hardest kind of false green";
+                   " handing out the digest of another frame is the hardest kind of false green";
         return false;
     }
-    //   会话自己记住的那一帧指纹：时间轴面板那一行与 [PHYSICS] 的 world/bone/pose/vertex 读的是同一份
+    //   会话自己记住的那一帧摘要：时间轴面板那一行与 [PHYSICS] 的 world/bone/pose/vertex 读的是同一份
     //   （frame_state 只读，一次求值都不做）。
     const TimelineFrameState state = session->frame_state(target);
     if (!state.present) {
-        *problem = "frame " + std::to_string(frame) + " has no remembered fingerprints in this session, so"
+        *problem = "frame " + std::to_string(frame) + " has no remembered digests in this session, so"
                    " there is nothing to digest for it (it was never evaluated)";
         return false;
     }
-    last_value_ = state.frames.fingerprint;
+    last_value_ = state.frames.digest;
     *hex = last_value_;
     return true;
 }
@@ -178,11 +178,11 @@ bool TimelineSessionDigests::one_frame(int frame, std::string *hex, std::string 
     }
     const TimelineFrameState state = session_->frame_state(target);
     if (!state.present) {
-        *problem = "frame " + std::to_string(frame) + " has no remembered fingerprints in this session, so"
+        *problem = "frame " + std::to_string(frame) + " has no remembered digests in this session, so"
                    " there is nothing to digest for it (it was never evaluated)";
         return false;
     }
-    last_value_ = state.frames.fingerprint;
+    last_value_ = state.frames.digest;
     *hex = last_value_;
     return true;
 }

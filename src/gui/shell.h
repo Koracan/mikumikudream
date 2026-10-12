@@ -83,8 +83,8 @@ public:
     bool wait_for_viewport_frames(int timeout_ms);
     struct ViewportLedger {
         std::size_t uploads = 0;
-        std::string first_fingerprint;
-        std::string last_fingerprint;
+        std::string first_identity;
+        std::string last_identity;
         int last_scene_frame = 0;
         std::size_t last_vertex_bytes = 0;
     };
@@ -122,7 +122,7 @@ public:
     QString statusbar_message() const;
 
     //   那条**按需**的只读 op（控制端口的 widgets）报的活控件读数：视口自己那份场景
-    //   （帧号 / 指纹 / 实例数 / 相机矩阵）与时间轴面板自己那一份（帧号 / 活范围 / 滑块），
+    //   （帧号 / 身份 / 实例数 / 相机矩阵）与时间轴面板自己那一份（帧号 / 活范围 / 滑块），
     //   外加「那一处」被跑过多少次。它们只住在那条请求的答案里 —— 不是信封的一格，别的答案里没有。
     std::string live_widgets_json() const;
 

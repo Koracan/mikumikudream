@@ -488,10 +488,10 @@ OpCheck check_window_op(const mmdm::gui::MainWindow& window, const mmdm::gui::Wi
     return check;
 }
 
-std::string viewport_fingerprint(const mmdm::gui::MainWindow& window)
+std::string viewport_identity(const mmdm::gui::MainWindow& window)
 {
     if (window.viewport() == nullptr) return std::string();
-    return window.viewport()->scene().fingerprint;
+    return window.viewport()->scene().identity;
 }
 
 std::string number_text(double value);
@@ -511,7 +511,7 @@ void print_viewport_evidence(mmdm::gui::MainWindow& window, std::size_t index,
     const int height = viewport != nullptr ? viewport->height() : 0;
     const int scene_frame = viewport != nullptr ? viewport->scene().frame : -1;
     const std::string scene_upload =
-        viewport != nullptr && !viewport->scene().fingerprint.empty() ? viewport->scene().fingerprint
+        viewport != nullptr && !viewport->scene().identity.empty() ? viewport->scene().identity
                                                                      : std::string();
     //   这一行在**探针**里读，而探针就是"点名要这些字节"的那一类入口：承认了要看那 64 位，
     //   就自己付这一遍。**产品那条路不付**：常驻那一拍与普通命令都不经过这里，
@@ -522,13 +522,13 @@ void print_viewport_evidence(mmdm::gui::MainWindow& window, std::size_t index,
     const std::string camera = outcome.upload_scene.camera_matrix_sha256;
     std::printf("[VIEWPORT] window op %d viewport=%dx%d session_frame=%d scene_frame=%d scene_upload=%s "
                 "conclusion_frame=%d conclusion_upload=%s conclusion_batch_sha256=%s aspect=%s camera=%s uploads=%zu "
-                "upload_fingerprint=%s upload_frame=%d upload_vertex_bytes=%zu dirty=%d ledger=%s flushed=%d\n",
+                "upload_identity=%s upload_frame=%d upload_vertex_bytes=%zu dirty=%d ledger=%s flushed=%d\n",
                 static_cast<int>(index), width, height, window.session().state().frame, scene_frame,
                 scene_upload.empty() ? "-" : scene_upload.c_str(), outcome.upload_frame,
-                outcome.upload_fingerprint.empty() ? "-" : outcome.upload_fingerprint.c_str(),
+                outcome.upload_identity.empty() ? "-" : outcome.upload_identity.c_str(),
                 conclusion_batch_sha256.empty() ? "-" : conclusion_batch_sha256.c_str(),
                 aspect.empty() ? "-" : aspect.c_str(), camera.empty() ? "-" : camera.c_str(),
-                ledger.uploads, ledger.last_fingerprint.empty() ? "-" : ledger.last_fingerprint.c_str(),
+                ledger.uploads, ledger.last_identity.empty() ? "-" : ledger.last_identity.c_str(),
                 ledger.last_scene_frame, ledger.last_vertex_bytes,
                 viewport != nullptr && viewport->scene_dirty() ? 1 : 0,
                 headless ? "unavailable(offscreen)" : "real", flushed ? 1 : 0);
@@ -703,7 +703,7 @@ void print_gizmo_evidence(mmdm::gui::MainWindow& window, std::size_t index,
     if (gizmo.has_session() && session.state().has_model) {
         const mmdm::gui::GizmoUploadEvidence evidence =
             gizmo.upload_evidence(frame, gizmo.viewport_width(), gizmo.viewport_height());
-        if (evidence.ok) gizmo_upload = evidence.fingerprint;
+        if (evidence.ok) gizmo_upload = evidence.digest;
     }
     //   结论那一侧**点名**要那一份摘要：问的是**会话自己那一个**对象（它俩是同一个时两处读数必须
     //   逐位相同；gizmo 另开一个会话就会当场红）。缝与证据都不再顺手带它，所以这里读不到"免费的
@@ -726,7 +726,7 @@ void print_gizmo_evidence(mmdm::gui::MainWindow& window, std::size_t index,
                 index, gizmo_digest.empty() ? "-" : gizmo_digest.c_str(),
                 named_digest.empty() ? "-" : named_digest.c_str(), digest_same ? 1 : 0,
                 gizmo_upload.empty() ? "-" : gizmo_upload.c_str(),
-                outcome.upload_fingerprint.empty() ? "-" : outcome.upload_fingerprint.c_str(),
+                outcome.upload_identity.empty() ? "-" : outcome.upload_identity.c_str(),
                 upload_same ? 1 : 0, outcome.edit_attempted ? 1 : 0, outcome.edit_wrote ? 1 : 0,
                 outcome.edit_bypassed ? 1 : 0,
                 outcome.edit_operator.empty() ? "-" : outcome.edit_operator.c_str(),
@@ -1194,7 +1194,7 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
         //   于是"op 之后控件手里换成下一拍那一份"是**合法**的，不是这条判据要抓的坏法。
         const std::string widget_upload_sha256 =
             outcome.upload_ok && window.viewport() != nullptr
-                ? viewport_scene_fingerprint(window.viewport()->scene())
+                ? viewport_scene_digest(window.viewport()->scene())
                 : std::string();
         instrument.disarm();   // 仪器只覆盖"这一条 op 本身"（后面的抽事件/刷新不算法）
         const long long op_ms = instrument.op_ms();
@@ -1206,8 +1206,8 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
                     static_cast<int>(i), op.text.c_str(), outcome.ok ? 1 : 0, outcome.status.c_str(),
                     outcome.action.c_str(), outcome.command.c_str(),
                     static_cast<long long>(after) - static_cast<long long>(before), after,
-                    outcome.upload_fingerprint.empty() ? "-" : outcome.upload_fingerprint.c_str(),
-                    viewport_fingerprint(window).empty() ? "-" : viewport_fingerprint(window).c_str(),
+                    outcome.upload_identity.empty() ? "-" : outcome.upload_identity.c_str(),
+                    viewport_identity(window).empty() ? "-" : viewport_identity(window).c_str(),
                     outcome.upload_vertices, outcome.upload_indices, outcome.upload_frame,
                     window.session().state_text().c_str(),
                     outcome.upload_error.empty() ? "-" : outcome.upload_error.c_str(),
@@ -1229,7 +1229,7 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
         print_outline_evidence(window, i, outcome);
         //   这一批字节的**内容摘要**：算一遍，两条结论行（[GIZMO] 与 [VIEWPORT]）读同一份值。
         const std::string conclusion_upload_sha256 =
-            outcome.upload_scene.ok ? viewport_scene_fingerprint(outcome.upload_scene) : std::string();
+            outcome.upload_scene.ok ? viewport_scene_digest(outcome.upload_scene) : std::string();
         print_gizmo_evidence(window, i, outcome, conclusion_upload_sha256);
         bool flushed = false;
         if (!headless && window.viewport() != nullptr && window.viewport()->scene_dirty()) {
@@ -1282,7 +1282,7 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
     std::printf("%s\n", qPrintable(mmdm::gui::i18n_tip_report(window, QString::fromUtf8("window i18n after-ops"))));
     std::fflush(stdout);
 
-    const std::string final_upload = viewport_fingerprint(window);
+    const std::string final_upload = viewport_identity(window);
     std::printf("[STATE] window app-session %s upload=%s\n", window.session().state_text().c_str(),
                 final_upload.empty() ? "-" : final_upload.c_str());
     std::fflush(stdout);
@@ -1350,14 +1350,14 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
                     " hands over in a real window). To read the real ledger: set QT_QPA_PLATFORM=windows and run the same command again"
                     " (after every op the probe waits for a REAL upload, then prints a [VIEWPORT] line + the ledger op).\n");
     } else {
-        std::printf("[INFO] gui window probe: real window (platform=%s) - uploads=%zu, first fingerprint %s,"
-                    " last fingerprint %s (fingerprints changed=%s). The ledger comes from Viewport::uploads(): every record is the"
+        std::printf("[INFO] gui window probe: real window (platform=%s) - uploads=%zu, first identity %s,"
+                    " last identity %s (identities changed=%s). The ledger comes from Viewport::uploads(): every record is the"
                     " sha256 computed over that same batch of bytes AT THE MOMENT OF UPLOAD.\n",
                     qPrintable(QGuiApplication::platformName()), final_ledger.uploads,
-                    final_ledger.first_fingerprint.empty() ? "-" : final_ledger.first_fingerprint.c_str(),
-                    final_ledger.last_fingerprint.empty() ? "-" : final_ledger.last_fingerprint.c_str(),
-                    (!final_ledger.first_fingerprint.empty() &&
-                     final_ledger.first_fingerprint != final_ledger.last_fingerprint)
+                    final_ledger.first_identity.empty() ? "-" : final_ledger.first_identity.c_str(),
+                    final_ledger.last_identity.empty() ? "-" : final_ledger.last_identity.c_str(),
+                    (!final_ledger.first_identity.empty() &&
+                     final_ledger.first_identity != final_ledger.last_identity)
                         ? "true"
                         : "false");
     }

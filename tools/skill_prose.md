@@ -26,11 +26,11 @@ MikuMikuDream is a editor for MikuMikuDance data: models, motions, physics, baki
 
 An ordinary answer carries the session's state, and the readings that cost something are not in it:
 the digest of the session's edit data, the bytes of the motion it would write back and their sha, the
-fingerprint of the batch the viewport would upload, the readings the panels hold, and how long each
+identity of the batch the viewport would upload, the readings the panels hold, and how long each
 phase of the work has taken so far are absent. They appear only in the answer that names them - a cell
 nobody named is absent, never the copy of an earlier answer, so do not guess when a cell will be there.
 Naming them means: `mmdm.session.evidence()` for the digest and the product bytes with their sha,
-`mmdm.session.appearance()` for the upload fingerprint with its frame and its vertex and index counts,
+`mmdm.session.appearance()` for the upload identity with its frame and its vertex and index counts,
 and the control port's own `widgets` and `phases` requests for the panel readings and the phase
 accumulations.
 

@@ -240,11 +240,11 @@ class SessionCameraMatchesCameraDump(CameraComparison):
             print("[INFO] t34 frame=%d camera_dump view=%r" % (frame, self.rows[frame]["view"]))
             self.assert_same_camera(sample["camera"], self.rows[frame], context)
 
-    def test_the_printed_fingerprint_is_the_sha256_of_the_printed_matrices(self):
+    def test_the_printed_digest_is_the_sha256_of_the_printed_matrices(self):
         for sample in self.data["requests"]:
             self.assertEqual(sample["camera"]["matrix_sha256"],
                              camera_matrix_sha256(sample["camera"]["view"], sample["camera"]["projection"]),
-                             "the camera matrix fingerprint of frame %d is not the sha256 of the two matrices it printed itself"
+                             "the camera matrix digest of frame %d is not the sha256 of the two matrices it printed itself"
                              % sample["frame"])
 
 
@@ -394,7 +394,7 @@ class ViewportEqualsPickingTest(CameraComparison):
         self.assert_same_matrix(self.pick["camera"]["projection"], row["projection"],
                                 "the projection of the picking", "vs camera_dump")
         self.assertEqual(self.vp["camera_matrix_sha256"], self.pick["camera_matrix_sha256"],
-                         "the viewport and the picking report different camera matrix fingerprints => they are not the same camera")
+                         "the viewport and the picking report different camera matrix digests => they are not the same camera")
         self.assertEqual(self.vp["camera_matrix_sha256"],
                          camera_matrix_sha256(self.vp["view"], self.vp["projection"]))
 

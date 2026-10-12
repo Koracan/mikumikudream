@@ -13,9 +13,9 @@ const std::vector<DigestScopeDecl>& digest_scope_decls() {
          " keys and the IK constraint graph slot) - the digest of 11.0 MB on the real asset"},
         {kDigestScopeViewportBatch,
          "the batch of bytes the viewport would upload: the assembled vertex stream followed by the index"
-         " stream of every instance, exactly the bytes behind viewport_scene_fingerprint()"},
+         " stream of every instance, exactly the bytes behind viewport_scene_digest()"},
         {kDigestScopeFrame,
-         "one frame: the value fingerprint_frame() hands to the panel and to the frame cache for that"
+         "one frame: the value digest_frame() hands to the panel and to the frame cache for that"
          " frame (skinned bones, skinned vertices and normals, the pose channel, and the frame digest"
          " those six are combined into)"},
     };

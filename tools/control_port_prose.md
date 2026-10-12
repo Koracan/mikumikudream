@@ -102,7 +102,7 @@ client reads them off the answer instead of guessing them.
 
 What an answer carries is the session's own state, and nothing else that costs something: the digest
 of the session's edit data, the bytes of the product this session would write back and the sha of
-those bytes, and the fingerprint of the batch the viewport would upload are absent from every answer
+those bytes, and the identity of the batch the viewport would upload are absent from every answer
 here. They are produced only when a request names them, and a request names them through the script it
 runs (the session commands the Python API document beside this one lists: mmdm.session.evidence() and
 mmdm.session.appearance()). A cell nobody named is absent - not an empty value and not the copy of an

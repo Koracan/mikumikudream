@@ -16,7 +16,7 @@ from run_all_collect import (COLD_START_COMMAND_SAMPLE, DEFAULT_PATTERN, FOREIGN
                              TimedTextResult, WINDOW_BINARY_NAME, case_name, guarded_suite,
                              class_id, holder_cases, iter_cases, module_names, module_suite,
                              subtest_of, tier_modules)
-from run_all_plan import declaration_of, partition_fingerprint, partition_problems, plan_blocks
+from run_all_plan import declaration_of, partition_digest, partition_problems, plan_blocks
 from run_all_report import flat_reason, reason_first_line
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -172,15 +172,15 @@ def plan_items(base, plans):
 
 
 def partition_drift(module_name, expected, outcome):
-    """worker 自己再算一遍分块，与父进程交给它的那一份逐字核对（指纹不同 = 漂移）。
+    """worker 自己再算一遍分块，与父进程交给它的那一份逐字核对（摘要不同 = 漂移）。
 
     漂移要红并点名：一份划分在规划阶段算两次而两次不同，说明它依赖了运行时状态
     （文件、环境变量、时钟……），于是「这一块跑哪些用例」这件事本身是随机的。
     """
-    mine = partition_fingerprint(module_name, outcome["blocks"])
+    mine = partition_digest(module_name, outcome["blocks"])
     if expected and mine != expected:
         return ["%s: the parent and this worker disagree about the block partition"
-                " (parent fingerprint %s, this worker %s): the declaration has to be pure and"
+                " (parent digest %s, this worker %s): the declaration has to be pure and"
                 " independent of run order, otherwise \"which cases this block runs\" is a coin flip"
                 % (module_name, expected[:12], mine[:12])]
     problems = partition_problems(module_name, outcome["blocks"], outcome["cases"])

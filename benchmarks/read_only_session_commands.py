@@ -53,7 +53,7 @@ def _reading(label, command):
 
 
 def read_only_appearance():
-    """视口此刻那一份外观指纹（只读）。"""
+    """视口此刻那一份外观身份（只读）。"""
     return _reading("bench-appearance", APPEARANCE_COMMAND)
 
 
@@ -62,7 +62,7 @@ def read_only_evidence():
     return _reading("bench-evidence", EVIDENCE_COMMAND)
 
 
-# BENCH-ITEM: read_only_appearance -- the viewport fingerprint the session would upload right now, read through the control port
+# BENCH-ITEM: read_only_appearance -- the viewport identity the session would upload right now, read through the control port
 # BENCH-ITEM: read_only_evidence -- the digest of the session's edit data and the product bytes it would write back, read through the control port
 BENCH_ITEMS = (
     bench_item("read_only_appearance",

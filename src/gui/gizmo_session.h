@@ -61,9 +61,9 @@ struct GizmoUploadEvidence {
     int frame = 0;                       // 这一批字节属于哪一帧
     std::size_t instances = 0;           // 实例数（时间轴会话是 1；--viewport-dump 是 2 ⇒ 只比实例 0）
     //   **点名才算**：上传的那批字节的内容摘要（上一行那三格现算）。装配自己不喂哈希。
-    std::string fingerprint;
+    std::string digest;
     std::size_t vertex_bytes = 0, index_bytes = 0;
-    std::string camera_matrix_sha256;    // 相机矩阵指纹（与 --viewport-dump / --gizmo-dump 对账）
+    std::string camera_matrix_sha256;    // 相机矩阵摘要（与 --viewport-dump / --gizmo-dump 对账）
     std::string instance0_vertex_sha256, instance0_index_sha256;
     std::size_t instance0_vertex_count = 0, instance0_index_count = 0;
     std::string instance0_transform;
@@ -123,7 +123,7 @@ struct GizmoOpResult {
     std::size_t cache_entries_dropped = 0;
     std::string stale_max_frame_before;    // 重算**之前**独立判据（eval/motion_edit.h）的点名（空 = 本来就一致）
     std::string stale_max_frame_after;     // 重算**之后**（非空 = 会话的重算没做对 ⇒ 判红）
-    std::string pose_before_sha256;        // 同一帧（这一次 op 的帧）重算前后的姿态指纹
+    std::string pose_before_sha256;        // 同一帧（这一次 op 的帧）重算前后的姿态摘要
     std::string pose_after_sha256;
     std::string bone_world_before;         // 那根骨的世界矩阵（%.9g 十六个数，与 CLI 的 motion_edit.eval 行同格式）
     std::string bone_world_after;
@@ -201,7 +201,7 @@ struct GizmoRun {
     std::string camera_source;           // "motion(<路径>)" / "vmd-key-defaults"（"读到"还是"没读到"，说清楚）
     bool camera_from_track = false;
     CameraViewProjection camera_matrices;   // 这一跑 aspect 下的 view/projection（与视口对账的那两个矩阵）
-    std::string camera_matrix_sha256;       // 上面那两个矩阵的 sha256（"是不是同一台相机"的一句话指纹）
+    std::string camera_matrix_sha256;       // 上面那两个矩阵的 sha256（"是不是同一台相机"的一句话摘要）
     std::string edit_before_sha256, edit_after_sha256;
     bool edit_unchanged = false;
     std::string edit_graph;
@@ -342,7 +342,7 @@ private:
     void run_takeover_for(GizmoOpResult &result, const TakeoverSubject &subject, int frame,
                           const mmdm::BoneSelection &view);
     mmdm::BoneSelection selection_view() const;
-    std::string pose_fingerprint_at(int frame, int bone, std::string *bone_world);
+    std::string pose_digest_at(int frame, int bone, std::string *bone_world);
     void fill_range_after_edit(GizmoOpResult &result);
     bool pixel_ray(float px, float py, Ray *out, std::string *error) const;
     SessionCamera camera_view() const;

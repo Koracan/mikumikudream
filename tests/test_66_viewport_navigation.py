@@ -295,7 +295,7 @@ class ProbeCase(unittest.TestCase):
             self.assertEqual(nav["widget_camera"], assembly,
                              "the camera the widget holds (%s) and the one in the conclusion (%s) are not the same one — the "
                              "picture will not follow the camera (the set_scene de-duplication of ticket 04 has to count the "
-                             "camera matrix fingerprint):\n%s"
+                             "camera matrix digest):\n%s"
                              % (nav["widget_camera"], assembly, nav["raw"]))
         if gesture is not None:
             self.assertEqual(nav["gesture"], gesture,

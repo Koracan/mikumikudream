@@ -444,13 +444,13 @@ EXPECTED_VISIBILITY = {
     "timeline_dump": "internal",
     "timeline_probe": "internal",
     "viewport_render": "visible",  # 用户自己会敲的那一条：开真窗口把视口画一遍看结果
-    "viewport_dump": "internal",   # 验收用的数据路径：几何/矩阵/指纹逐位对账靠它
+    "viewport_dump": "internal",   # 验收用的数据路径：几何/矩阵/摘要逐位对账靠它
     "rhi_probe": "internal",       # 验收用的后端探针：同一套后端判定，不占用户的注意力
     #   窗口验收那条路：op 脚本是**协议注入**（合成鼠标、按像素拾取、逐行大纲…），它不是用户
     #   自己会敲的东西，所以是内部入口 —— 注册、照样可被调用，只是不进 --help 的清单。
     "window_probe": "internal",
     #   手柄的三个形态：真窗口那一条是用户自己会开的（拖手柄、画面跟着动）；数据路径与无头
-    #   控件/孪生对账是验收器械（JSON 报告、逐位指纹），可被调用但不占用户的注意力。
+    #   控件/孪生对账是验收器械（JSON 报告、逐位摘要），可被调用但不占用户的注意力。
     "gizmo_window": "visible",
     "gizmo_dump": "internal",
     "gizmo_probe": "internal",

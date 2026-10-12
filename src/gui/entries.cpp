@@ -113,7 +113,7 @@ const std::vector<Entry>& table()
         //   （那些参数在它那里无处可用 —— 收下却不用就是静默忽略，这里一律点名拒绝）。
         {"timeline_dump", EntryVisibility::Internal,
          "run the timeline with no display and write the data it would display as one JSON report: "
-         "every request's frame, the bone / vertex / normal / pose fingerprints, cache hit or miss, "
+         "every request's frame, the bone / vertex / normal / pose digests, cache hit or miss, "
          "where the physics world stopped and whether it was rebuilt",
          entry_params({
              {"output", true, true, "where that JSON report is written"},
@@ -149,7 +149,7 @@ const std::vector<Entry>& table()
          }, session_source_params(), viewport_params())},
         {"viewport_render", EntryVisibility::Visible,
          "open a real window, draw the viewport in it, and report the backend, the frames and the "
-         "uploaded fingerprint",
+         "uploaded identity",
          //   --model 在这一族是**必填**的（没有模型就装不出场景），而那是**这个入口自己的事实**：
          //   它在取值期点名拒绝（gui/viewport_cli.cpp），不是共享声明里那个所有族共用的 bool。
          entry_params({

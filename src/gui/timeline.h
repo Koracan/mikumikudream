@@ -159,15 +159,15 @@ std::string frame_time_seconds_text(FrameIndex frame, const std::string &time_ba
 int playback_timer_interval_ms();
 
 
-// 「它实际会拿去显示的那份数据」的指纹。四个子摘要各自独立、顺序固定（都按 float32 字节算 sha256）：
-struct TimelineFrameFingerprints {
-    std::string bone_sha256;    // 每骨 (world + local) 32 个 float32 —— "骨"的一句话指纹
+// 「它实际会拿去显示的那份数据」的摘要。四个子摘要各自独立、顺序固定（都按 float32 字节算 sha256）：
+struct TimelineFrameDigests {
+    std::string bone_sha256;    // 每骨 (world + local) 32 个 float32 —— "骨"的一句话摘要
     std::string world_sha256;   // 每骨**只**取 world（16 个 float32，顺序 = 骨下标）：与 dump_bones 的
     std::string local_sha256;   // 每骨**只**取 local（16 个 float32，模型空间、相对父骨）
     std::string vertex_sha256;
     std::string normal_sha256;
     std::string pose_sha256;
-    std::string fingerprint;
+    std::string digest;
     std::size_t bone_count = 0;
     std::size_t vertex_count = 0;
     // 「这一帧真的推进过 substep 没有」也是这一帧的事实：只读的状态查询照抄它，而不是自己再请求一遍
@@ -180,7 +180,7 @@ struct TimelineFrameFingerprints {
 struct TimelineFrameState {
     bool present = false;
     FrameIndex frame = 0;
-    TimelineFrameFingerprints frames;
+    TimelineFrameDigests frames;
 };
 
 
@@ -256,7 +256,7 @@ struct TimelineFrameSample {
     bool wrote_edit = false;                   // 这一次真的往编辑数据里写了东西（只有注入会为真）
     bool physics_advanced = false;             // 这一次真的推进过 substep（每一个可见帧都是，含起始帧）
     FrameIndex phys_world_frame = -1;          // 这一次**推进/重建**之前世界停在哪一帧
-    TimelineFrameFingerprints frames;
+    TimelineFrameDigests frames;
     //   这一格是**身份**，不是内容摘要：帧号 + 起始帧 + 预览态 + 会话序号 + 编辑版本号。
     //   它回答"这一份是不是那一份"（"变了没有"）；"这几个字节是什么"要另外点名求一份摘要。
     std::string edit_identity;
@@ -320,7 +320,7 @@ struct TimelineRun {
     // 而同名的另一份文件就漂到别处去了。来自文件 = 那条路径；来自内置默认 = 本次请求的那个拼写
     // （文档化的 stable / builtin / builtin-mmd：在同一套查找下它仍然解析到内置默认）。
     std::string profile_handover;
-    // 那一份的**来源指纹**（来自文件 = 文件字节的 sha256；来自内置默认 = 规范文本的 sha256）。
+    // 那一份的**来源摘要**（来自文件 = 文件字节的 sha256；来自内置默认 = 规范文本的 sha256）。
     std::string profile_sha256;
     // **有效重力**（T07）：这一次世界真的用的那一个。导出要把它一起交给 bake —— 否则窗口跑 -50、
     // 导出跑 -98，又是"两条路两个世界"。
@@ -373,7 +373,7 @@ struct TimelineRun {
     int live_max_frame = 0;
     ProjectEvidence project;
     std::vector<TimelineFrameSample> samples;  // 每个请求一条（播放会展开成逐帧）
-    std::map<int, TimelineFrameFingerprints> frames;
+    std::map<int, TimelineFrameDigests> frames;
     std::vector<std::string> log;              // "[INFO] / [WARN]" 行（调用方原样打出来）
 };
 
@@ -604,11 +604,11 @@ private:
     bool frame_in_live_range(FrameIndex frame) const;
     std::string out_of_range_text(FrameIndex frame) const;
     bool seek_world(FrameIndex target, TimelineFrameSample *sample);
-    // 帧指纹 = 蒙皮 + 那几个哈希。它**自己不带计时器**：这笔账算在哪一相上由调用方说（从前它自己记在
-    // 重放那一相里，那是因为两条重放路径都紧跟重放；实时预览那一拍的指纹是**那一拍**的账 —— 那一拍没有
+    // 帧摘要 = 蒙皮 + 那几个哈希。它**自己不带计时器**：这笔账算在哪一相上由调用方说（从前它自己记在
+    // 重放那一相里，那是因为两条重放路径都紧跟重放；实时预览那一拍的摘要是**那一拍**的账 —— 那一拍没有
     // 重放，认在重放那一相里读的人会以为"又重放了一遍"）。所以调用方都在自己的 PhaseTimer 里调它，
     // 而且只套一层（同一相里嵌套两层会把"几次"数成两倍）。
-    TimelineFrameFingerprints fingerprint_frame();
+    TimelineFrameDigests digest_frame();
     //   这一帧的**身份**：几格数（一个字节都不喂给 sha256）。每一次请求都算得出来，
     //   与"这一帧的字节算没算过"**无关**。
     TimelineFrameIdentity frame_identity_cells(FrameIndex frame) const;
@@ -645,11 +645,11 @@ private:
     std::unique_ptr<SkeletonEvaluator> evaluator_;
     struct CacheEntry {
         int frame = 0;                          // 这份数据属于哪一帧（注入 off-by-one 时能看出来）
-        TimelineFrameFingerprints frames;
+        TimelineFrameDigests frames;
         std::string edit_identity;              // 它被算出来时那一份数据是哪一份（身份，不是摘要）
     };
     std::map<int, CacheEntry> cache_;           // 键 = cache_key(frame)（注入时会错开一位）
-    std::map<FrameIndex, TimelineFrameFingerprints> frames_;   // 每一帧**最后一次**看到的指纹
+    std::map<FrameIndex, TimelineFrameDigests> frames_;   // 每一帧**最后一次**看到的摘要
     std::vector<std::string> log_;
     std::map<std::string, bool> warned_;
     int display_frame_ = -1;

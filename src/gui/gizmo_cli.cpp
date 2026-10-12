@@ -327,7 +327,7 @@ std::string window_op_line(const GizmoOpResult &result) {
                 " pixels/tolerance " + json::number(result.handle_hit.tolerance_pixels) + "]";
     }
     if (result.upload_after.attempted && result.edit.wrote_edit) {
-        line += " upload " + result.upload_before.fingerprint + " -> " + result.upload_after.fingerprint +
+        line += " upload " + result.upload_before.digest + " -> " + result.upload_after.digest +
                 " changed=" + std::string(result.upload_changed ? "true" : "false");
     }
     if (result.pose_changed) line += " visible=true";
@@ -429,7 +429,7 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
     std::printf("[INFO] gizmo window: upload #%zu identity=%s frame=%d instances=%zu vertices %zu bytes + indices %zu bytes"
     " (the IDENTITY of that batch - frame / start frame / preview / session sequence / edit version / counts; NOT a content"
     " digest: the assembly feeds nothing to sha256)\n",
-                viewport->uploads().size(), viewport->uploads().back().fingerprint.c_str(),
+                viewport->uploads().size(), viewport->uploads().back().identity.c_str(),
                 viewport->uploads().back().frame, viewport->uploads().back().instances,
                 viewport->uploads().back().vertex_bytes, viewport->uploads().back().index_bytes);
 
@@ -465,7 +465,7 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
             failed = true;
             continue;
         }
-        if (next.fingerprint == viewport->scene().fingerprint) continue;   // 这一条没改字节（例如拾取）
+        if (next.identity == viewport->scene().identity) continue;   // 这一条没改字节（例如拾取）
         viewport->set_scene(next);
         if (!wait_for_upload(viewport, uploads_before + 1, app, kWindowWaitMillis)) {
             std::fprintf(stderr,
@@ -475,11 +475,11 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
             failed = true;
             continue;
         }
-        std::printf("[INFO] gizmo window: after op %zu reassembled and re-uploaded: upload #%zu fingerprint=%s -> upload #%zu fingerprint=%s"
+        std::printf("[INFO] gizmo window: after op %zu reassembled and re-uploaded: upload #%zu identity=%s -> upload #%zu identity=%s"
         " (changed=%s; the same frame, the batch after the session was re-evaluated)\n",
-                    i, uploads_before, viewport->uploads()[uploads_before - 1].fingerprint.c_str(),
-                    viewport->uploads().size(), viewport->uploads().back().fingerprint.c_str(),
-                    (viewport->uploads()[uploads_before - 1].fingerprint != viewport->uploads().back().fingerprint)
+                    i, uploads_before, viewport->uploads()[uploads_before - 1].identity.c_str(),
+                    viewport->uploads().size(), viewport->uploads().back().identity.c_str(),
+                    (viewport->uploads()[uploads_before - 1].identity != viewport->uploads().back().identity)
                         ? "true"
                         : "false");
     }
@@ -500,17 +500,17 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
         std::printf("%s\n", shot.line.toStdString().c_str());
     }
 
-    std::string fingerprints;
+    std::string identities;
     for (const Viewport::UploadRecord &record : viewport->uploads()) {
-        if (!fingerprints.empty()) fingerprints += " -> ";
-        fingerprints += record.fingerprint;
+        if (!identities.empty()) identities += " -> ";
+        identities += record.identity;
     }
-    std::printf("[OK] gui gizmo window: platform=%s viewport=%dx%d uploaded %zu times (fingerprint %s; changed=%s)"
+    std::printf("[OK] gui gizmo window: platform=%s viewport=%dx%d uploaded %zu times (identity %s; changed=%s)"
     " ops=%zu delivery failures=%d frames=%d submitted=%d\n",
                 qPrintable(QGuiApplication::platformName()), request.width, request.height,
-                viewport->uploads().size(), fingerprints.c_str(),
-                (viewport->uploads().size() >= 2 && viewport->uploads().front().fingerprint !=
-                                                        viewport->uploads().back().fingerprint)
+                viewport->uploads().size(), identities.c_str(),
+                (viewport->uploads().size() >= 2 && viewport->uploads().front().identity !=
+                                                        viewport->uploads().back().identity)
                     ? "true"
                     : "false",
                 request.ops.size(), viewport->gizmo_events().delivery_failures, viewport->report().frames,
@@ -701,7 +701,7 @@ int run_gizmo_mode(const GizmoArgs &args, int argc, char **argv) {
             return 1;
         }
     }
-    std::printf("[OK] gui gizmo probe: headless == GUI (the transform fingerprints + verdicts + write-back conclusions of %d ops are bit-for-bit identical;"
+    std::printf("[OK] gui gizmo probe: headless == GUI (the transform digests + verdicts + write-back conclusions of %d ops are bit-for-bit identical;"
                 " the widget path really was fed %d mouse events) same=true\n",
                 static_cast<int>(count), viewport->gizmo_events().events);
     std::fflush(stdout);

@@ -155,7 +155,7 @@ class ViewportDataPathTest(unittest.TestCase):
         self.assertEqual(len(data["view"]), 16)
         self.assertEqual(len(data["projection"]), 16)
         for key in ("frame", "start_frame", "aspect", "camera_source", "camera", "vertex_format",
-                    "vertex_stride_bytes", "fingerprint", "vertex_bytes_sha256"):
+                    "vertex_stride_bytes", "identity", "vertex_bytes_sha256"):
             self.assertIn(key, data, "the dump schema is missing the field %s:\n%s" % (key, blob))
         for camera_key in ("frame", "look_at", "angle", "distance", "fov", "perspective", "eye"):
             self.assertIn(camera_key, data["camera"], "the camera semantic parameter %s is missing (the export contract of ticket 04)" % camera_key)
@@ -168,7 +168,7 @@ class ViewportDataPathTest(unittest.TestCase):
             self.assertGreater(instance["triangle_count"], 0)
             self.assertEqual(len(instance["vertices"]), instance["vertex_count"],
                              "--print-vertices 0 = print all")
-        self.assertIn("fingerprint=", proc.stdout, "the report line has to carry the fingerprint:\n%s" % blob)
+        self.assertIn("identity=", proc.stdout, "the report line has to carry the batch identity:\n%s" % blob)
 
     def test_dump_vertices_are_the_same_skinning_result_as_dump_bones_vertices(self):
         frame = 5
@@ -232,8 +232,8 @@ class ViewportDataPathTest(unittest.TestCase):
         self.assertNotEqual([round(v, 3) for v in p0[0]], [round(v, 3) for v in p1[0]],
                             "after a 90 degree turn about Y the vertices must differ clearly")
 
-    def test_fingerprint_is_the_sha256_of_the_dumped_vertex_bytes(self):
-        proc, data, _path = dump_json("fingerprint.json", "--print-vertices", "0")
+    def test_the_report_line_carries_the_identity_the_dump_printed(self):
+        proc, data, _path = dump_json("identity.json", "--print-vertices", "0")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         for instance in data["instances"]:
             self.assertEqual(vertex_sha256(instance["vertices"]),
@@ -242,8 +242,8 @@ class ViewportDataPathTest(unittest.TestCase):
                              "dumped (the text is an exact float32 round trip, so this has to be bit for bit "
                              "equal)"
                              % instance["index"])
-        self.assertIn("fingerprint=" + data["fingerprint"], proc.stdout,
-                      "the fingerprint in the report line has to be exactly the one in the JSON:\n%s" % proc.stdout)
+        self.assertIn("identity=" + data["identity"], proc.stdout,
+                      "the identity in the report line has to be exactly the one in the JSON:\n%s" % proc.stdout)
 
     def test_camera_matrices_match_the_camera_dump_export_path(self):
         width, height = 1280, 800
@@ -300,7 +300,7 @@ class ViewportInjectionTest(unittest.TestCase):
     def setUpClass(cls):
         os.makedirs(TMP, exist_ok=True)
 
-    def test_injection_moves_exactly_one_vertex_and_changes_the_fingerprint(self):
+    def test_injection_moves_exactly_one_vertex_and_changes_the_digest(self):
         proc_a, clean, _path_a = dump_json("inject-clean.json", "--print-vertices", "0")
         proc_b, dirty, _path_b = dump_json("inject-dirty.json", "--print-vertices", "0",
                                            env={"MMDM_VIEWPORT_CORRUPT_VERTEX": "0:3:100,0,0"})
@@ -308,16 +308,16 @@ class ViewportInjectionTest(unittest.TestCase):
         self.assertEqual(proc_b.returncode, 0, text_of(proc_b))
         self.assertIn("MMDM_VIEWPORT_CORRUPT_VERTEX", proc_b.stdout,
                       "the injection is a **test-only deviation** and has to be said out loud in the log:\n%s" % proc_b.stdout)
-        #   从前这里比的是 JSON 里的 fingerprint；那一格现在是这一批的**身份**（一个字节都不喂给 sha256），
+        #   从前这里比的是 JSON 里的 identity；那一格现在是这一批的**身份**（一个字节都不喂给 sha256），
         #   而一个顶点动了——身份不该跟着动。"这几个字节是什么"要**点名**问：这一条 dump
         #   就是点名的人，它多答一格 batch_sha256（喂进去的就是下面那些顶点字节）。
         self.assertRegex(clean["batch_sha256"], "^[0-9a-f]{64}$", "the named digest is not a sha256: %r" % clean["batch_sha256"])
         self.assertRegex(dirty["batch_sha256"], "^[0-9a-f]{64}$", "the named digest is not a sha256: %r" % dirty["batch_sha256"])
         self.assertNotEqual(clean["batch_sha256"], dirty["batch_sha256"],
                             "after one skinned vertex is changed the named content digest of the whole batch (= the sha256 of the uploaded bytes) must change too")
-        self.assertEqual(clean["fingerprint"], dirty["fingerprint"],
+        self.assertEqual(clean["identity"], dirty["identity"],
                          "the identity of the batch moved after one vertex was perturbed: the identity is not the content\n%s\n%s"
-                         % (clean["fingerprint"], dirty["fingerprint"]))
+                         % (clean["identity"], dirty["identity"]))
         self.assertEqual(clean["instances"][0]["vertex_count"], dirty["instances"][0]["vertex_count"])
         self.assertEqual(clean["instances"][1], dirty["instances"][1],
                          "the injection must move only the one instance that was named")

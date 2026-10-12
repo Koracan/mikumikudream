@@ -41,7 +41,7 @@ struct ViewportInstanceData {
 
 //   这一批要上传的字节的**身份**：回答"这一批是不是刚装配交过来的那一批"。
 //   它**不是内容摘要** —— 不同的字节可以给出同一个身份。想确认"字节一模一样"的地方必须**点名**
-//   （点名的那几条入口自己现算一份内容摘要，见 viewport_scene_fingerprint）。
+//   （点名的那几条入口自己现算一份内容摘要，见 viewport_scene_digest）。
 //   装配时它只是把几个数拼成一行：**一个字节都不喂给 sha256**。
 struct ViewportBatchIdentity {
     int frame = 0;                 // 这一批是哪一帧装配出来的
@@ -70,7 +70,7 @@ struct ViewportScene {
     std::vector<ViewportInstanceData> instances;
     //   这一批字节的**身份**（ViewportBatchIdentity::text()）—— 不是它的内容摘要。
     //   窗口那边"手里那份 == 刚交过来的这份"、装配那边"要不要重传"读的都是它。
-    std::string fingerprint;
+    std::string identity;
     std::size_t vertex_bytes = 0;
     std::size_t index_bytes = 0;
     std::vector<std::string> log;           // [INFO]/[WARN] 行（调用方原样打出来）
@@ -105,7 +105,7 @@ std::string viewport_scene_json(const ViewportScene &scene, const ViewportSceneR
 
 //   **点名才算**：这一批字节的内容摘要（每个实例的顶点流 + 索引流，按实例序喂进同一个 sha256）。
 //   装配不算它、也不记住它 —— 谁要那 64 位谁现算（值与"喂进去的那批字节"逐位对应）。
-std::string viewport_scene_fingerprint(const ViewportScene &scene);
+std::string viewport_scene_digest(const ViewportScene &scene);
 
 //   同一个道理的另两枚（单个实例的两条流）：dump 与 gizmo 证据自己现算。
 std::string viewport_instance_vertex_sha256(const ViewportInstanceData &data);

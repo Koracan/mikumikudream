@@ -210,7 +210,7 @@ def two_worlds_problems(label, arm_a, arm_b):
             ("the arm opened in the export preview", str(arm_b.get("own_appearance") or "")))
     for name, value in pair:
         if not HEX64.match(value):
-            problems.append("%s: %s reports no appearance fingerprint (%r)" % (label, name, value))
+            problems.append("%s: %s reports no appearance identity (%r)" % (label, name, value))
     if pair[0][1] and pair[0][1] == pair[1][1]:
         problems.append("%s: the two arms hand over the very same batch of bytes (%s) at frame %s after the"
                         " same string of commands: the two previews are not two worlds here, so 'the product is"
@@ -269,7 +269,7 @@ def premise_problems(label, arm):
                             " this criterion compares the frames the world already stands on"
                             % (label, step.get("cursor"), step.get("world_frame")))
         if not HEX64.match(str(step.get("appearance") or "")):
-            problems.append("%s: the read after the edit at frame %s answered no upload fingerprint (%r)"
+            problems.append("%s: the read after the edit at frame %s answered no upload identityint (%r)"
                             % (label, step.get("frame"), step.get("appearance")))
     return problems
 

@@ -45,7 +45,7 @@ PANEL_LINE = re.compile(
     r"start=(?P<start>-?\d+) end=(?P<end>-?\d+) playing=(?P<playing>\d) interval_ms=(?P<interval_ms>\d+) "
     r"time=(?P<time>\S+) seconds=(?P<seconds>\S+) cache=(?P<cache>\S+) has_session=(?P<has_session>\d) "
     r"edit_records=(?P<edit_records>\d+) bone=(?P<bone>\S*) vertex=(?P<vertex>\S*) "
-    r"fingerprint=(?P<fingerprint>\S*) error=(?P<error>.*?) load_end=(?P<load_end>-?\d+) "
+    r"digest=(?P<digest>\S*) error=(?P<error>.*?) load_end=(?P<load_end>-?\d+) "
     r"identity=(?P<identity>\S*) ?$")
 
 
@@ -71,7 +71,7 @@ def resolve_cli_exe():
                 % (CLI_ENV, path, "\n".join("  %d) %s -> %s" % (i + 1, p, n)
                                           for i, (p, n, _e) in enumerate(candidates))))
     raise unittest.SkipTest(
-        "%s is missing (the bone/vertex fingerprints of the timeline have to be reconciled against the **existing** CLI exit dump_bones, so this case needs it).\n"
+        "%s is missing (the bone/vertex digests of the timeline have to be reconciled against the **existing** CLI exit dump_bones, so this case needs it).\n"
         "     candidates looked at (in order):\n%s\n"
         "     how to get it: %s  then %s"
         % (os.path.join(ROOT, "build", "mmdm.exe"),
@@ -152,8 +152,8 @@ def frames_of(data, frame):
     return hits[-1]["frames"] if hits else None
 
 
-def fingerprint_map(data):
-    return {s["frame"]: s["frames"]["fingerprint"] for s in data["requests"]}
+def digest_map(data):
+    return {s["frame"]: s["frames"]["digest"] for s in data["requests"]}
 
 
 def panel_states(text):
@@ -189,10 +189,10 @@ class TimelineDumpTest(unittest.TestCase):
                 self.assertIn(key, sample, "the request is missing %s" % key)
             self.assertIn(sample["cache"], ("hit", "miss", "off"))
             for key in ("bone_sha256", "world_sha256", "local_sha256", "vertex_sha256",
-                        "normal_sha256", "pose_sha256", "fingerprint", "bone_count", "vertex_count"):
+                        "normal_sha256", "pose_sha256", "digest", "bone_count", "vertex_count"):
                 self.assertIn(key, sample["frames"])
             for digest in ("bone_sha256", "world_sha256", "local_sha256", "vertex_sha256",
-                           "normal_sha256", "pose_sha256", "fingerprint"):
+                           "normal_sha256", "pose_sha256", "digest"):
                 self.assertRegex(sample["frames"][digest], r"^[0-9a-f]{64}$", digest)
             self.assertEqual(sample["frames"]["bone_count"], 4, "single-joint-pendulum has 4 bones")
             self.assertEqual(sample["frames"]["vertex_count"], 24)
@@ -222,15 +222,15 @@ class TimelineDumpTest(unittest.TestCase):
         self.assertEqual(proc_stable.returncode, 0, text_of(proc_stable))
         self.assertEqual(proc_none.returncode, 0, text_of(proc_none))
         # 新契约：起始帧不再是例外，它推进 N 个子步，所以它的输出与纯 FK/IK 那份**不同**
-        # （实测 fingerprint 73fefd7f… vs b45d6bf2…）。
+        # （实测 digest 73fefd7f… vs b45d6bf2…）。
         self.assertTrue(stable["requests"][0]["physics_advanced"],
                         "the start frame advances a substep too: physics_advanced has to be true")
         self.assertNotEqual(stable["requests"][0]["frames"],
                             none["requests"][0]["frames"],
                             "physics really has to advance on the start frame: the start frame with physics must not be bit-for-bit equal to the pure FK/IK one")
         self.assertTrue(stable["requests"][1]["physics_advanced"], "from frame 1 on, physics really has to advance")
-        self.assertNotEqual(stable["requests"][1]["frames"]["fingerprint"],
-                            none["requests"][1]["frames"]["fingerprint"],
+        self.assertNotEqual(stable["requests"][1]["frames"]["digest"],
+                            none["requests"][1]["frames"]["digest"],
                             "frame 1 with physics and frame 1 in pure FK have to differ (otherwise physics never ran)")
 
     def test_start_frame_is_respected_not_implicitly_zero(self):
@@ -242,8 +242,8 @@ class TimelineDumpTest(unittest.TestCase):
         # 两个 --start 在帧 3 上的字节必须不同（否则它就是在用隐式的 0），实测 40a8fba9… vs 6861603b…。
         self.assertTrue(from_three["requests"][0]["physics_advanced"],
                         "frame 3 of --start 3 is the start frame and it advances N substeps as usual")
-        self.assertNotEqual(from_zero["requests"][0]["frames"]["fingerprint"],
-                            from_three["requests"][0]["frames"]["fingerprint"],
+        self.assertNotEqual(from_zero["requests"][0]["frames"]["digest"],
+                            from_three["requests"][0]["frames"]["digest"],
                             "the start frame is not really pinned (two --start values give the same data => it is using an implicit 0)")
 
     def test_vertex_and_world_digests_match_dump_bones(self):
@@ -289,8 +289,8 @@ class ScrubInvarianceTest(unittest.TestCase):
         play_fp = frames_of(play, target)
         jump_fp = frames_of(jump, target)
         back_fp = frames_of(back, target)
-        detail = ("sequential playback fingerprint=%s\ndirect seek fingerprint=%s\nseek forward then back fingerprint=%s"
-                  % (play_fp["fingerprint"], jump_fp["fingerprint"], back_fp["fingerprint"]))
+        detail = ("sequential playback digest=%s\ndirect seek digest=%s\nseek forward then back digest=%s"
+                  % (play_fp["digest"], jump_fp["digest"], back_fp["digest"]))
         self.assertEqual(play_fp, jump_fp, "sequential playback and a direct seek are not bit-for-bit identical: \n " + detail)
         self.assertEqual(play_fp, back_fp, "seek forward and back and a direct seek are not bit-for-bit identical: \n " + detail)
         back_request = [s for s in back["requests"] if s["frame"] == target][-1]
@@ -344,7 +344,7 @@ class ScrubInvarianceTest(unittest.TestCase):
         self.assertLess(revisit["evaluations"], revisit_off["evaluations"],
                         "the cache saved no evaluation at all (%s vs %s): it is not an accelerator"
                         % (revisit["evaluations"], revisit_off["evaluations"]))
-        self.assertEqual(fingerprint_map(revisit), fingerprint_map(revisit_off))
+        self.assertEqual(digest_map(revisit), digest_map(revisit_off))
 
     def test_the_preroll_is_replayed_from_every_path(self):
         """预滚是世界种子的一部分 ：顺序播放 / 直接跳转 / 往回擦 / 关掉帧缓存，四条路的同一帧逐位相同。
@@ -365,7 +365,7 @@ class ScrubInvarianceTest(unittest.TestCase):
         for proc in (proc_play, proc_off, proc_jump, proc_back):
             self.assertEqual(proc.returncode, 0, text_of(proc))
         play_fp = frames_of(play, target)
-        self.assertEqual(fingerprint_map(play), fingerprint_map(uncached),
+        self.assertEqual(digest_map(play), digest_map(uncached),
                          "the bytes of the same frame changed after turning the frame cache off: \n %s" % text_of(proc_off))
         self.assertEqual(play_fp, frames_of(jump, target),
                          "a direct seek and sequential playback are not bit-for-bit identical: \n %s \n %s" % (text_of(proc_play), text_of(proc_jump)))
@@ -386,10 +386,10 @@ class ScrubInvarianceTest(unittest.TestCase):
         self.assertNotEqual(frames_of(play, 0), frames_of(plain, 0),
                             "frame 0 is bit-for-bit identical with the preroll on and with it off => the preroll did not "
                             "get onto this path")
-        print("[T15] the preroll (%s) on four paths: the fingerprint of frame %d = %s (sequential playback / cache off / seek / scrub back are the same); "
+        print("[T15] the preroll (%s) on four paths: the digest of frame %d = %s (sequential playback / cache off / seek / scrub back are the same); "
               "at frame 0 the default preroll %s vs preroll off %s"
-              % (profile, target, play_fp["fingerprint"], play_fp["fingerprint"],
-                 frames_of(plain, 0)["fingerprint"]))
+              % (profile, target, play_fp["digest"], play_fp["digest"],
+                 frames_of(plain, 0)["digest"]))
 
     def test_backwards_scrub_recomputes_the_same_bytes(self):
         proc, data = timeline_dump("rewind-recompute", "--scrub", "5,3,5", "--no-frame-cache")
@@ -537,13 +537,13 @@ class CacheCorruptionProofTest(unittest.TestCase):
                         "(verdict one: it has to be loud): %r"
                         % (data["log"],))
         self.assertTrue(any(s["cache_mismatch"] for s in data["requests"]))
-        corrupted = fingerprint_map(data)
+        corrupted = digest_map(data)
         self.assertEqual(corrupted[1], corrupted[0],
                          "frame 1 did not become the data of frame 0 after the off-by-one injection -- that "
                          "counter-evidence measured nothing")
         proc_direct, direct = timeline_dump("cache-corrupt-direct", "--scrub", "1")
         self.assertEqual(proc_direct.returncode, 0, text_of(proc_direct))
-        self.assertNotEqual(corrupted[1], frames_of(direct, 1)["fingerprint"])
+        self.assertNotEqual(corrupted[1], frames_of(direct, 1)["digest"])
 
     def test_without_injection_variables_the_output_is_the_clean_one(self):
         proc, data = timeline_dump("cache-clean", "--play", "0-8")
@@ -674,7 +674,7 @@ class TimelineWidgetProbeTest(unittest.TestCase):
         self.assertEqual((states[1]["frame"], states[1]["cache"]), ("5", "hit"))
         self.assertEqual((states[2]["frame"], states[2]["cache"]), ("3", "miss"))
         self.assertEqual((states[3]["frame"], states[3]["cache"]), ("5", "hit"))
-        self.assertEqual(states[3]["fingerprint"], states[1]["fingerprint"])
+        self.assertEqual(states[3]["digest"], states[1]["digest"])
         self.assertEqual(states[4]["playing"], "1")
         self.assertEqual(states[5]["frame"], "6")
         self.assertEqual(states[5]["playing"], "1")

@@ -106,7 +106,7 @@ struct AppPhysics {
     std::string local_sha256;
     std::string pose_sha256;
     std::string vertex_sha256;
-    std::string fingerprint;
+    std::string digest;
 };
 
 struct AppView {
@@ -196,7 +196,7 @@ struct AppAppearance {
     std::size_t indices = 0;
     //   这一批的**身份**（帧号 + 起始帧 + 预览态 + 会话侧序号 + 编辑版本号 + 条数）。
     //   "" = 这一份没装配出来。它不是内容摘要：不同的字节可以给出同一个身份。
-    std::string fingerprint;
+    std::string identity;
     //   **点名才算**的内容摘要：那批要上传的字节的 sha256。装配自己不算它，
     //   这一份被点名要了才现算（同一份喂法，与摘要算子的 viewport_batch 逐位相同）。
     std::string batch_sha256;
@@ -222,7 +222,7 @@ struct AppOutcome {
     std::string upload_error;          // 装配不出来的点名（非空 ⇒ upload_ok=false）
     //   要上传的那一批的**身份**（不是内容摘要）：读它的人问的是"窗口手里那份
     //   是不是刚交过去的那一批"。想确认"字节一模一样"的地方必须点名（per-buffer 那几枚）。
-    std::string upload_fingerprint;
+    std::string upload_identity;
     int upload_frame = 0;
     std::size_t upload_vertices = 0;   // 实例 0 的顶点数
     std::size_t upload_indices = 0;    // 实例 0 的索引数
@@ -260,8 +260,8 @@ struct AppOutcome {
     int viewport_width = 0;
     int viewport_height = 0;
     std::size_t upload_records = 0;
-    std::string upload_first_fingerprint;
-    std::string upload_last_fingerprint;
+    std::string upload_first_identity;
+    std::string upload_last_identity;
     int upload_last_scene_frame = 0;
     std::size_t upload_last_vertex_bytes = 0;
     std::string upload_platform;       // 读账本时的平台名（offscreen / windows / …）
@@ -485,8 +485,8 @@ public:
     AppOutcome note_console(const std::string& code, const std::string& verdict, bool ok,
                             const std::string& action = std::string());
 
-    AppOutcome viewport_ledger(std::size_t uploads, const std::string& first_fingerprint,
-                               const std::string& last_fingerprint, int last_scene_frame,
+    AppOutcome viewport_ledger(std::size_t uploads, const std::string& first_identity,
+                               const std::string& last_identity, int last_scene_frame,
                                std::size_t last_vertex_bytes, const std::string& action = std::string());
 
     const std::string& last_error() const { return last_error_; }
@@ -523,7 +523,7 @@ private:
     std::string suggested_export_name() const;
     // 站在活范围里的那一帧上重跑求值；目标帧不在活范围里时停在起始帧，并把这件事写成一句人话
     // 返回（空 = 没话说）。它**不动**帧缓存：撤销那条路的 refresh 已经在 TimelineSession::undo()
-    // 里做过了，再来一次会把「同一帧上一次看到的指纹」也清掉。
+    // 里做过了，再来一次会把「同一帧上一次看到的摘要」也清掉。
     std::string reevaluate_at_the_live_frame();
     // 目标帧不在活范围里时停在起始帧，并把这件事写进结论的消息（**点名**，不静默）。
     void reevaluate_after_edit(AppOutcome* outcome);

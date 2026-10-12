@@ -210,7 +210,7 @@ class IkGrabChannelGuiTest(unittest.TestCase):
         self.assertGreater(abs(amount), 1e-6, "this drag moved nothing (amount ~= 0) => the criterion is vacuous")
         self.assertLess(abs(along - amount), 1e-3 * max(1.0, abs(amount)),
                         "the bone world matrix displacement along the handle axis %.9g disagrees with amount %.9g (the contract does not hold)" % (along, amount))
-        self.assertTrue(result["pose_changed"], "the pose fingerprint did not change => the edit is not visible")
+        self.assertTrue(result["pose_changed"], "the pose digest did not change => the edit is not visible")
         self.assertTrue(result["upload_changed"], "the uploaded bytes did not change => the picture did not follow")
 
         self.assertNotEqual(result["graph_sha_before"], result["graph_sha_after"], "the sha of the graph text did not change")
@@ -262,7 +262,7 @@ class IkGrabChannelGuiTest(unittest.TestCase):
         self.assertFalse(result["edit"]["wrote_edit"])
         self.assertTrue(dump["edit_unchanged"], "the digest of the edit data changed after the refusal => someone wrote something")
         self.assertFalse(result["upload_changed"])
-        self.assertEqual(result["upload_before"]["fingerprint"], result["upload_after"]["fingerprint"])
+        self.assertEqual(result["upload_before"]["digest"], result["upload_after"]["digest"])
         self.assertEqual(result["graph_sha_before"], result["graph_sha_after"])
         self.assertEqual(read_bytes(out_graph), read_bytes(DERIVED), "the graph changed after the refusal")
         self.assertEqual(dump["undo_depth"], 0, "a refused run must not leave an entry on the undo stack")

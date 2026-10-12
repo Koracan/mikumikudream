@@ -531,7 +531,7 @@ const std::vector<SessionCommandDecl>& session_command_decls()
          " named request: digest)"},
         {"appearance", "appearance", {},
          "the batch of bytes the viewport would upload right now, assembled because this request names"
-         " it: the assembly's fingerprint, the frame it is for, and its vertex and index counts"},
+         " it: the assembly's identity, the frame it is for, and its vertex and index counts"},
         //   摘要算子那条会话命令（本仓唯一按请求算内容摘要的地方的对外那一面）：
         //   作用域是**闭集**（那几个名字与算子实现读的是同一份符号），另外三格是**钉子** ——
         //   点名了就必须与会话说的一致，对不上具名拒绝；没点名（None）就用会话此刻那一份。

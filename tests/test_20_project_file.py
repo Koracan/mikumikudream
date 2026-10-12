@@ -288,7 +288,7 @@ class ProjectRoundTripTest(ProjectFixture):
         self.assertEqual(len(data_a["requests"]), 3, "%r" % (data_a["requests"],))
         for before, after in zip(data_a["requests"], data_b["requests"]):
             self.assertEqual(before["frame"], after["frame"])
-            for field in ("fingerprint", "bone_sha256", "world_sha256", "local_sha256", "vertex_sha256",
+            for field in ("digest", "bone_sha256", "world_sha256", "local_sha256", "vertex_sha256",
                           "normal_sha256", "pose_sha256"):
                 self.assertEqual(before["frames"][field], after["frames"][field],
                                  "frame %d: the %s changed after the save/load round trip: %s -> %s"

@@ -66,7 +66,7 @@ public:
     std::string identity;
     //   它读到的那一帧的**内容摘要**（有就是有、没有就是空）：只进 report_line（诊断那行），
     //   **不**进面板显示的那一行。它不催着谁去算什么：只读那份已经算出来的读数。
-    std::string fingerprint;
+    std::string digest;
         std::string bone_sha256;
         std::string vertex_sha256;
         std::string edit_identity;

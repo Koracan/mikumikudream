@@ -221,7 +221,7 @@ bool has_a_real_window()
     return QGuiApplication::platformName() != QString::fromUtf8("offscreen");
 }
 
-//   哪几条会话命令点名要了外观：它们答的东西就是要上传的那一批字节（装配与它的指纹），所以
+//   哪几条会话命令点名要了外观：它们答的东西就是要上传的那一批字节（装配与它的身份），所以
 //   它们要的是那一处收尾。别的命令答的是会话状态 / 姿态 / 证据，与"窗口里画的那一份"无关。
 //   抓窗口那条命令也在这一组里（它要的就是那一批字节），但它**自己**手里就是那个窗口：它那一次
 //   交给窗口的时机与别处不同（见 .cpp 里那条命令自己的分支），所以它不走端口那条收尾。
@@ -299,7 +299,7 @@ std::string session_state_json(const AppSession& session, bool has_window, const
     // 点名要外观的那条答案多出来的五格：**身份**（那四格）与**内容摘要**（upload_batch_sha256）。
     // 别的答案里它们**缺席**，不是空串，也不是上一次装配出来的那几格。
     if (appearance != nullptr) {
-        field("upload_fingerprint", appearance->fingerprint);
+        field("upload_identity", appearance->identity);
         field("upload_batch_sha256", appearance->batch_sha256);
         num("upload_frame", appearance->frame);
         num("upload_vertices", static_cast<long long>(appearance->vertices));

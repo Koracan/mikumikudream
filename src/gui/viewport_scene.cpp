@@ -225,7 +225,7 @@ std::string viewport_instance_index_sha256(const ViewportInstanceData &data) {
     return sha256_of_u32(data.indices.data(), data.indices.size());
 }
 
-std::string viewport_scene_fingerprint(const ViewportScene &scene) {
+std::string viewport_scene_digest(const ViewportScene &scene) {
     DigestBuilder digest;
     for (const ViewportInstanceData &data : scene.instances) {
         digest.floats(data.vertices.data(), data.vertices.size());
@@ -397,7 +397,7 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
 
     //   这条路没有会话（"预览态"与"编辑版本号"对它不是一回事）⇒ 身份里那两格
     //   写它自己的名字，其余几格照数（帧 / 起始帧 / 条数）。
-    scene.fingerprint = identity_of(scene, "data-path", 0, 0).text();
+    scene.identity = identity_of(scene, "data-path", 0, 0).text();
 
     scene.log.push_back("[INFO] viewport: model '" + model.name + "' (" +
                         std::to_string(model.vertices.size()) + " vertices, " +
@@ -415,13 +415,13 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
                         (scene.camera.perspective ? "true" : "false") + " eye=" + jvec3(scene.camera.eye) +
                         " aspect=" + json::number(scene.aspect) +
                         " camera_matrix_sha256=" + scene.camera_matrix_sha256 +
-                        " (the viewport and the pick use the same session camera; this fingerprint is the one reconciled against the pick)");
+                        " (the viewport and the pick use the same session camera; this identity is the one reconciled against the pick)");
     scene.log.push_back(std::string("[INFO] viewport: vertex format=") + kViewportVertexFormat +
                         " stride=" + std::to_string(kViewportVertexStride) + " bytes, vertices " +
                         std::to_string(scene.vertex_bytes / sizeof(float) / kViewportVertexFloats) +
                         " + indices " + std::to_string(scene.index_bytes / sizeof(std::uint32_t)) +
                         " (" + std::to_string(scene.vertex_bytes) + " + " +
-                        std::to_string(scene.index_bytes) + " bytes), fingerprint=" + scene.fingerprint);
+                        std::to_string(scene.index_bytes) + " bytes), identity=" + scene.identity);
 
     scene.ok = true;
     return scene;
@@ -496,10 +496,10 @@ std::string viewport_scene_json(const ViewportScene &scene, const ViewportSceneR
     out += "  \"index_bytes\": " + json::integer(static_cast<long long>(scene.index_bytes)) + ",\n";
     out += "  \"vertex_bytes_sha256\": " + json::quote(sha256_of_instance_vertices(scene)) + ",\n";
     out += "  \"index_bytes_sha256\": " + json::quote(sha256_of_instance_indices(scene)) + ",\n";
-    //   fingerprint = 这一批的**身份**；batch_sha256 = 它的**内容摘要**（这一条 dump 点名要的那一份，
+    //   identity = 这一批的**身份**；batch_sha256 = 它的**内容摘要**（这一条 dump 点名要的那一份，
     //   值就是喂进去的顶点流 + 索引流）。两者刻意分开：身份回答"是不是同一批"，摘要回答"是哪几个字节"。
-    out += "  \"batch_sha256\": " + json::quote(viewport_scene_fingerprint(scene)) + ",\n";
-    out += "  \"fingerprint\": " + json::quote(scene.fingerprint) + "\n";
+    out += "  \"batch_sha256\": " + json::quote(viewport_scene_digest(scene)) + ",\n";
+    out += "  \"identity\": " + json::quote(scene.identity) + "\n";
     out += "}\n";
     return out;
 }
@@ -568,11 +568,11 @@ ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &reque
     //   装配到这里就完了：这一批字节的**身份**是几格数（帧号 + 起始帧 + 预览态 + 会话侧序号 +
     //   编辑版本号 + 条数）。装配**不算**任何内容摘要 —— 谁要那 64 位谁点名（摘要算子的 viewport_batch
     //   作用域、appearance 那条命令里的 batch_sha256、gizmo 的证据、--viewport-dump 的 batch_sha256）。
-    scene.fingerprint =
+    scene.identity =
         identity_of(scene, session.preview_text(), session.content_sequence(), session.edit_version()).text();
     scene.log.push_back("[INFO] viewport(session): the CURRENT evaluation of session frame " + std::to_string(request.frame) + " of the session"
                         " (model '" + world.models[0].name + "', instances " +
-                        std::to_string(instance_count) + "); the strips and the fingerprint come from the same assembly implementation"
+                        std::to_string(instance_count) + "); the strips and the identity come from the same assembly implementation"
                         " (fill_instance_data)");
     scene.log.push_back("[INFO] viewport(session): camera source=" + scene.camera_source + " from_track=" +
                         (scene.camera_from_track ? "true" : "false") + " aspect=" +
@@ -581,7 +581,7 @@ ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &reque
                         std::to_string(scene.vertex_bytes / sizeof(float) / kViewportVertexFloats) +
                         " + indices " + std::to_string(scene.index_bytes / sizeof(std::uint32_t)) + " (" +
                         std::to_string(scene.vertex_bytes) + " + " + std::to_string(scene.index_bytes) +
-                        " bytes), fingerprint=" + scene.fingerprint);
+                        " bytes), identity=" + scene.identity);
     scene.ok = true;
     return scene;
 }

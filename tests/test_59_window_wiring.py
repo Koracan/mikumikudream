@@ -650,7 +650,7 @@ HAND_OVER_CRITERION = (
     "!viewport_->scene_dirty() &&",
     "viewport_->scene().frame == next.frame",
     "viewport_->scene().instances.size() == next.instances.size()",
-    "viewport_->scene().fingerprint == next.fingerprint",
+    "viewport_->scene().identity == next.identity",
     "viewport_->scene().camera_matrix_sha256 == next.camera_matrix_sha256",
 )
 #: 那一处收尾的本体（shell.cpp 里：一个定义 + **三个**调用点）。

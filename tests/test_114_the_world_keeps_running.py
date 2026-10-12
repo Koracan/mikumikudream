@@ -14,7 +14,7 @@
 
 这一票要买的东西（票面八条）：
 
-* **静置时世界在走，而帧号一个字不变**：没人操作的这段时间里视口指纹与移交计数在涨，视口自己那一格与
+* **静置时世界在走，而帧号一个字不变**：没人操作的这段时间里视口身份与移交计数在涨，视口自己那一格与
   世界帧号都不动。反证：喂给"什么都没动"的读数必须红。
 * **一个循环、两件事互斥**：播放推帧（那一帧的物理量跟着来）、非播放且这一格是实时预览时才续走世界。
   前者读窗口探针（帧号真的走、那一帧真的推进过 substeps、字节换了），后者读控制端口（续走那一笔有自己的
@@ -22,7 +22,7 @@
 * **不读挂钟、不追补**：落后就落后。读数只能解释成"按可见的节拍走了几步"——反证是"把停住那一段补回来"的那份读数，它必须红。
 * **不可见（隐藏 / 最小化）即停，重新可见后接着走**：本模块的器械是 $MMDM_WINDOW_HIDDEN_MS=<n>
   （窗口建好时读一次：先把窗口隐藏 n 毫秒再显示回来，stderr 上有一行 [WARN] ... is a TEST INJECTION ...）。
-  隐藏的那一段里什么都不涨（指纹、移交、相位三样都不动），显示回来之后接着走 —— 而且只按可见的节拍走。
+  隐藏的那一段里什么都不涨（身份、移交、相位三样都不动），显示回来之后接着走 —— 而且只按可见的节拍走。
 * **导出预览下必停**：切到导出之后同样静置什么都不涨；切回实时接着走。
 * **没有会话 / 没有模型时没有循环**：新建工程之后（会话清空）静置什么都不涨，而同一台窗口上重新装载
   之后又涨 —— 所以上面那条红的是"没有会话"，不是"循环坏了"。（"没有模型"与"没有会话"是同一个可达形状：
@@ -105,8 +105,8 @@ def viewport_of(widgets):
     return block if isinstance(block, dict) else {}
 
 
-def fingerprint_of(widgets):
-    return str(viewport_of(widgets).get("fingerprint") or "")
+def identity_of(widgets):
+    return str(viewport_of(widgets).get("identity") or "")
 
 
 def viewport_frame_of(widgets):
@@ -158,17 +158,17 @@ def number_of(state, key, missing):
 # ------------------------------------------------------------------ 纯判据函数
 
 def stopped_problems(label, before, after, delta):
-    """循环该停着的时候：视口指纹、移交计数、这一拍自己的相位三样一个都不许动。空 = 一致。"""
+    """循环该停着的时候：视口身份、移交计数、这一拍自己的相位三样一个都不许动。空 = 一致。"""
     problems = []
     moved = handovers_of(after) - handovers_of(before)
     if moved != 0:
         problems.append("%s: the hand-over count moved by %d while nothing should be running (%s -> %s)"
                         % (label, moved, handovers_of(before), handovers_of(after)))
-    if fingerprint_of(before) != fingerprint_of(after):
+    if identity_of(before) != identity_of(after):
         problems.append("%s: the batch of bytes the viewport holds changed (%s -> %s) although nothing should"
                         " be running: the world kept going"
-                        % (label, fingerprint_of(before)[:12] or "(none)",
-                           fingerprint_of(after)[:12] or "(none)"))
+                        % (label, identity_of(before)[:12] or "(none)",
+                           identity_of(after)[:12] or "(none)"))
     if viewport_frame_of(before) != viewport_frame_of(after):
         problems.append("%s: the viewport's own frame moved (%s -> %s) although nothing should be running"
                         % (label, viewport_frame_of(before), viewport_frame_of(after)))
@@ -179,7 +179,7 @@ def stopped_problems(label, before, after, delta):
 
 
 def resident_growth_problems(label, before, after, delta):
-    """循环该走着的时候：指纹与移交在涨，而帧号一个字不变。返回 (problems, beats)。空 = 一致。"""
+    """循环该走着的时候：身份与移交在涨，而帧号一个字不变。返回 (problems, beats)。空 = 一致。"""
     problems = []
     beats = beats_of(delta)
     moved = handovers_of(after) - handovers_of(before)
@@ -189,9 +189,9 @@ def resident_growth_problems(label, before, after, delta):
     if moved <= 0:
         problems.append("%s: the hand-over count did not move (%s -> %s): the window was never handed the world"
                         " this beat produced" % (label, handovers_of(before), handovers_of(after)))
-    if fingerprint_of(before) == fingerprint_of(after):
+    if identity_of(before) == identity_of(after):
         problems.append("%s: the viewport holds the same batch of bytes as before (%s) although the world kept"
-                        " running" % (label, fingerprint_of(after)[:12] or "(none)"))
+                        " running" % (label, identity_of(after)[:12] or "(none)"))
     if viewport_frame_of(before) != viewport_frame_of(after):
         problems.append("%s: the viewport's own frame moved (%s -> %s): the world running must not push the cursor"
                         % (label, viewport_frame_of(before), viewport_frame_of(after)))
@@ -520,10 +520,10 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
         print("[T114] the load landed at %.2fs, the last hidden reading at %.2fs, the bracket was done at %.2fs,"
               " the window was visible again at %.2fs (it was hidden for the first %d ms)"
               % (cls.hidden_at, cls.hidden_seen_at, cls.bracket_done_at, cls.visible_since, HIDDEN_MS))
-        print("[T114] hidden: handovers %s -> %s, fingerprint %s -> %s"
+        print("[T114] hidden: handovers %s -> %s, identity %s -> %s"
               % (handovers_of(cls.hidden_before), handovers_of(cls.hidden_after),
-                 fingerprint_of(cls.hidden_before)[:12] or "(none)",
-                 fingerprint_of(cls.hidden_after)[:12] or "(none)"))
+                 identity_of(cls.hidden_before)[:12] or "(none)",
+                 identity_of(cls.hidden_after)[:12] or "(none)"))
         print("[T114] the bracket that pushes a frame (while hidden): replay calls %d, resident calls %d,"
               " cursor %r -> %r, world frame %r"
               % (cell(cls.bracket_delta, REPLAY_PHASE)["calls"], beats_of(cls.bracket_delta),
@@ -622,7 +622,7 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
         self.assertIn("7", "\n".join(problems))
         drifted = dict(self.hidden_after)
         drifted["viewport"] = dict(viewport_of(self.hidden_after))
-        drifted["viewport"]["fingerprint"] = "f" * 64
+        drifted["viewport"]["identity"] = "f" * 64
         problems = stopped_problems("the window while it is hidden", self.hidden_before, drifted, self.hidden_delta)
         self.assertTrue(problems, "a hidden window whose viewport moved on is still judged as fine")
         self.assertIn("f" * 12, "\n".join(problems))

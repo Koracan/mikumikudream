@@ -130,7 +130,7 @@ from run_all_plan import (
     marker_comment_line,
     method_owner,
     normalise_block,
-    partition_fingerprint,
+    partition_digest,
     partition_problems,
     _tail_line,
     plan_blocks,
@@ -247,7 +247,7 @@ def run_one_block(slot, item, index, total, plans, args, mmdm, report_path, fore
             "--mmdm", mmdm, "--pattern", args.pattern or DEFAULT_PATTERN, "--tier", args.tier,
             "--_shard", "%d/%d" % (index, total),
             "--_block", item["block"],
-            "--_fp", (plans.get(name) or {}).get("fingerprint") or "",
+            "--_fp", (plans.get(name) or {}).get("digest") or "",
             "--_report", report_path]
     if args.pattern is not None:
         argv.append("--_pattern-override")

@@ -18,7 +18,7 @@
 * **截图走会话命令**：`shot <路径>` 与 `session screenshot <路径>` 发出去的是同一串字节（不新增协议）；
   真显示窗口上它真的写出那张 PNG（尺寸 = 那个窗口自己的尺寸），离屏窗口上它是**缺窗口**的具名拒绝。
 * **那台真显示窗口跟着端口走**（票 07）：经包装程序改一次动作之后，它自己写出来的 PNG 与改之前
-  **字节不同**（判据复用它这台窗口，零新增冷启），而那条按需的只读 op（widgets）报的视口指纹
+  **字节不同**（判据复用它这台窗口，零新增冷启），而那条按需的只读 op（widgets）报的视口身份
   也跟着动了 —— 两面一起判：读数说"视口收下了会话此刻的字节"，产品说"屏幕上那张图真的变了"。
 * **同一句拒绝**：缺会话 / 缺窗口 / 不认识的名字，那三句都取自**唯一一份**实现 —— 判据把包装程序的
   回应与命令行（`mmdm.exe -b --python` / 窗口的脚本入口 / `mmdm.exe <算子>`）打印的那一句逐字节比。
@@ -718,7 +718,7 @@ class TheWindowFollowsThePortTest(unittest.TestCase):
     复用**既有**那台真显示窗口（_DISPLAY：零新增窗口冷启），它有真端口，也就是"用户眼前那个窗口"
     本身。两面一起判，缺一条都不够：
 
-    * **读数那一面**：那条按需的只读 op（widgets）报的视口指纹在改之前与改之后不同 —— 视口自己
+    * **读数那一面**：那条按需的只读 op（widgets）报的视口身份在改之前与改之后不同 —— 视口自己
       那份场景真的收下了会话此刻的字节（grab() 抓不到 GPU 画出来的那张画，所以"屏幕上变了"这句
       话只能由 PNG 那一面说，而"视口收下了新字节"由这一面说）；
     * **产品那一面**：窗口自己写出来的那张 PNG 的 sha256 不同（两个读数都印在失败信息里）。
@@ -761,22 +761,22 @@ class TheWindowFollowsThePortTest(unittest.TestCase):
         mcp_call(self, ["shot", after], self.data, timeout=600)
         after_reading = self.widget_reading()
 
-        #   读数那一面：视口自己那份场景的指纹动了。
-        finger_before = before_reading["widgets"]["viewport"]["fingerprint"]
-        finger_after = after_reading["widgets"]["viewport"]["fingerprint"]
-        self.assertNotEqual(finger_before, finger_after,
-                            "the viewport still holds the bytes it held before the change (fingerprint %s): "
-                            "the window did not follow this session" % finger_before)
+        #   读数那一面：视口自己那份场景的身份动了。
+        identity_before = before_reading["widgets"]["viewport"]["identity"]
+        identity_after = after_reading["widgets"]["viewport"]["identity"]
+        self.assertNotEqual(identity_before, identity_after,
+                            "the viewport still holds the bytes it held before the change (identity %s): "
+                            "the window did not follow this session" % identity_before)
 
         #   产品那一面：窗口自己写出来的那张 PNG **字节不同**。
         first, second = sha256_file(before), sha256_file(after)
         self.assertNotEqual(first, second,
                             "the two pictures of that real window are byte for byte the same, although the "
                             "session changed in between:\n"
-                            "  before the change  %s (%d bytes, viewport fingerprint %s)\n"
-                            "  after the change   %s (%d bytes, viewport fingerprint %s)"
-                            % (first, os.path.getsize(before), finger_before,
-                               second, os.path.getsize(after), finger_after))
+                            "  before the change  %s (%d bytes, viewport identity %s)\n"
+                            "  after the change   %s (%d bytes, viewport identity %s)"
+                            % (first, os.path.getsize(before), identity_before,
+                               second, os.path.getsize(after), identity_after))
 
 
 # ============================ 五、那三句拒绝与命令行逐字相同 ============================

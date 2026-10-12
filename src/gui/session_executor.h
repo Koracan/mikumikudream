@@ -36,7 +36,7 @@ mmdm::SessionCommandResult run_session_command(AppSession& session, const std::s
 // evidence 非空 ⇒ 这是**点名要证据**的那条命令的答案：多出来的是产物那两格。别的答案里一格都不带，
 // 所以"常规答案里有没有它"这件事只有一个答案（就是这一格传没传）。
 //
-// appearance 非空 ⇒ 这是**点名要外观**的那条命令的答案：多出来的是装配那几格（指纹 / 帧号 /
+// appearance 非空 ⇒ 这是**点名要外观**的那条命令的答案：多出来的是装配那几格（身份 / 帧号 /
 // 顶点 / 索引）。digest 非空 ⇒ 这是**点名要摘要**的那条命令的答案：多出来的是作用域与那 64 位
 // （与帧有关的两个作用域再带上它是哪一帧的）。三次点名各管各的：点名了一条不会顺手带上另一条。
 std::string session_state_json(const AppSession& session, bool has_window,

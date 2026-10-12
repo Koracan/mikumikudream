@@ -294,7 +294,7 @@ class PickTest(unittest.TestCase):
         self.assertEqual(self.dump["camera_source"], self.vp["camera_source"])
         self.assertFalse(self.dump["camera_from_track"])
         self.assertEqual(self.dump["camera_matrix_sha256"], self.vp["camera_matrix_sha256"],
-                         "the camera matrix fingerprints reported by picking and by the viewport differ => they are not the same camera (ticket 34 item 3)")
+                         "the camera matrix digests reported by picking and by the viewport differ => they are not the same camera (ticket 34 item 3)")
 
     def test_every_candidate_and_the_decision_match_an_independent_recomputation(self):
         hits = misses = bounds_winners = 0
@@ -618,9 +618,9 @@ class HeadlessEqualsGuiTest(unittest.TestCase):
         for index in widget:
             self.assertEqual(widget[index]["kind"], twin[index]["kind"])
             if widget[index]["kind"] == "drag":
-                self.assertIsNotNone(widget[index]["sha"], "op %d (the drag) reports no transform fingerprint" % index)
+                self.assertIsNotNone(widget[index]["sha"], "op %d (the drag) reports no transform digest" % index)
                 self.assertEqual(widget[index]["sha"], twin[index]["sha"],
-                                 "the transform fingerprint of op %d differs between the two paths (headless != GUI)" % index)
+                                 "the transform digest of op %d differs between the two paths (headless != GUI)" % index)
             else:
                 self.assertIsNotNone(widget[index]["bone"], "op %d (the pick) does not report the bone it hit" % index)
             self.assertEqual(widget[index]["bone"], twin[index]["bone"],
@@ -640,7 +640,7 @@ class HeadlessEqualsGuiTest(unittest.TestCase):
             if op["kind"] != "drag":
                 continue
             self.assertEqual(op["transform_sha256"], twin[index]["sha"],
-                             "op %d: the independent gizmo_dump and the probe fingerprints disagree" % index)
+                             "op %d: the independent gizmo_dump and the digests disagree" % index)
 
     def test_widget_pixel_injection_is_caught_and_named(self):
         argv = ["gizmo_probe", "--model", MODEL]

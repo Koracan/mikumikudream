@@ -343,7 +343,7 @@ class EditVisibilityTest(unittest.TestCase):
         result = self.dump["results"][0]
         self.assertEqual(result["frame"], EDIT_FRAME)
         self.assertEqual(result["bone_name"], "センター")
-        self.assertTrue(result["pose_changed"], "after the edit the pose fingerprint of the same frame did not change -- the edit is not visible")
+        self.assertTrue(result["pose_changed"], "after the edit the pose digest of the same frame did not change -- the edit is not visible")
         self.assertNotEqual(result["pose_before_sha256"], result["pose_after_sha256"])
         self.assertNotEqual(result["bone_world_before"], result["bone_world_after"])
         self.assertEqual(len(result["pose_before_sha256"]), 64)

@@ -71,7 +71,7 @@ struct ManifestPhysics {
 };
 
 // 这一次模拟的**完整有效输入集**（值 + 来源）。它与 physics 块里那几个数不是重复：
-// Profile 的指纹是**来源**的指纹、不是数值的指纹，所以「有效值是什么、它从哪来」只能在这里记全。
+// Profile 的摘要是**来源**的摘要、不是数值的摘要，所以「有效值是什么、它从哪来」只能在这里记全。
 // recorded = false 表示这份 manifest **没记过**它（不是"记了 0"）—— 合成时两份都记了才逐项比较。
 struct ManifestPhysicsInputs {
     bool recorded = false;
@@ -148,10 +148,10 @@ std::string forward_slashes(const std::string& path);
 // 失败返回空串并把原因写进 err（err 可为 null）。
 std::string sha256_file(const std::string& path, std::string* err);
 
-// profile 的**来源指纹**（manifest 的 physics.profile_sha256 / physics_inputs.profile_sha256 就是它）：
+// profile 的**来源摘要**（manifest 的 physics.profile_sha256 / physics_inputs.profile_sha256 就是它）：
 //   * 来自文件 ⇒ 文件字节的 sha256；
 //   * 来自内置默认 ⇒ 那套编译进去的值写成的规范文本的 sha256（内置没有字节可 hash）。
-// 为什么它只有这一处：窗口会话要把这个数交给导出（T05 的身份交接：路径 + 指纹 + 有效值），两处各算
+// 为什么它只有这一处：窗口会话要把这个数交给导出（T05 的身份交接：路径 + 来源摘要 + 有效值），两处各算
 // 一次就会漂 —— 而"两个来源数值等价也不是同一个来源"这条纪律靠的正是这个数。
 // 失败返回空串并把原因写进 err（err 可为 null）。
 std::string profile_source_sha256(const PhysicsProfile& profile, std::string* err);

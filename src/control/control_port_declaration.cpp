@@ -140,7 +140,7 @@ const std::vector<ControlPortField>& control_port_response_fields()
 }
 
 //   那条**按需**的只读 op（widgets）多出来的那一块：这个窗口**此刻**显示的是不是会话此刻
-//   那份 —— 视口自己那份场景（帧号 / 指纹 / 实例数 / 相机矩阵）与时间轴面板自己那一份
+//   那份 —— 视口自己那份场景（帧号 / 身份 / 实例数 / 相机矩阵）与时间轴面板自己那一份
 //   （帧号 / 活范围 / 滑块），外加"那一处收尾被跑过几次"。
 //
 //   它是**按需**的：只有问它的那条请求的答案里有这一块，别的答案里一格都不带（它们是读数，
@@ -149,7 +149,7 @@ const std::vector<ControlPortField>& control_port_widget_fields()
 {
     static const std::vector<ControlPortField> kFields = {
         {"handovers", true, "how many times these widgets were handed the session's current appearance"},
-        {"viewport", true, "the scene the viewport widget itself holds right now: frame / fingerprint "
+        {"viewport", true, "the scene the viewport widget itself holds right now: frame / identity "
                            "(the batch's IDENTITY) / batch_sha256 (that batch's content digest, computed "
                            "here because this request named it) / instances / camera_matrix_sha256"},
         {"timeline", true, "the timeline panel's own readings: has_session / frame / start_frame / "
@@ -181,7 +181,7 @@ const std::vector<ControlPortField>& control_port_phase_fields()
         {"viewport_assembly", true, "the full-vertex assembly and the IDENTITY of the batch it produces, "
                                     "including the replay it triggers when the session is not standing on "
                                     "that frame yet (no content digest is computed here)"},
-        //   重放那一格：指纹只属于**真的重放了**的那一条请求 —— 世界本来就站在那一帧上时那几格是
+        //   重放那一格：摘要只属于**真的重放了**的那一条请求 —— 世界本来就站在那一帧上时那几格是
         //   缺席（不是上一帧的旧值）。
         {"evaluation_replay", true, "the evaluator replay that runs continuously to a frame, together "
                                     "with the digest of the frame that replay lands on. That digest "

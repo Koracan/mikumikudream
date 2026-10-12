@@ -24,7 +24,7 @@ world_start= / reseeded_at= / start_frame_hint=）。不读源码 —— 只有�
 * **切到导出：同步完成**。切完那一格就是导出、世界也真的站在你站的那一帧上，而那一行日志当下给出读数
   （世界真的被丢掉了、从起始帧连续跑到你这一帧、走了几笔求值）——不静默卡住。
 * **切到导出之后，点名读到的证据与"从会话一开始就在导出预览"逐位相同**。这里的点名证据是 `dump_bones`
-  写下来的那一份（每骨世界矩阵的 sha256，**帧指纹那一档**），外加 `evidence()` 的编辑摘要与产物
+  写下来的那一份（每骨世界矩阵的 sha256，**帧摘要那一档**），外加 `evidence()` 的编辑摘要与产物
   sha256 两条（它们必须**前后不变** —— 产物与模式无关，那正是那两条读数的意义）。
 * **切回实时接着走、切来切去幂等**：切回实时那一行读数说世界没重建、世界帧号没动、一笔求值都没跑；
   切去导出 -> 切回实时 -> 再切去导出，第三次与第一次**逐位相同**。
@@ -893,7 +893,7 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
         reference = the_from_the_start_arm()
         problems = bit_for_bit_problems("the frame-%d bytes" % DEEP, self.sha(self.switched_path),
                                         reference["sha256"],
-                                        "bone dumps (this family's frame fingerprint)")
+                                        "bone dumps (this family's frame digest)")
         self.assertEqual(problems, [], "\n".join(problems))
         #   控制组：实时那一份在同一个帧号上**不是**这一份（否则上面那条比的是同一个世界，什么都没判）。
         problems = must_differ_problems("the frame-%d bytes" % DEEP, self.sha(self.rt_path),

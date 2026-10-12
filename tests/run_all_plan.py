@@ -327,10 +327,10 @@ def partition_problems(module_name, blocks, cases):
     return problems
 
 
-def partition_fingerprint(module_name, blocks):
-    """一份划分的指纹：块序、块名、理由、**块内用例的集合**。
+def partition_digest(module_name, blocks):
+    """一份划分的摘要：块序、块名、理由、**块内用例的集合**。
 
-    父进程调一次、每条块的 worker 各调一次，三处必须给出同一个指纹 —— 漂移就是指纹不同。
+    父进程调一次、每条块的 worker 各调一次，三处必须给出同一个摘要 —— 漂移就是摘要不同。
 
     块内用例**排序后**进去：契约是成员集合而不是成员顺序，所以一份「同一批用例、顺序写得
     不同」的声明不算漂移。它若不排序，一个只是每次返回顺序不同的声明（迭代一个 set 就会这样）
@@ -421,7 +421,7 @@ def plan_main(names):
     payload = []
     for name in names:
         outcome = declaration_of(name)
-        outcome["fingerprint"] = partition_fingerprint(name, outcome["blocks"])
+        outcome["digest"] = partition_digest(name, outcome["blocks"])
         payload.append(outcome)
     print("[PLAN] " + json.dumps(payload, ensure_ascii=False))
     return 0
@@ -466,7 +466,7 @@ def declared_block_modules(names):
 def plan_blocks(names):
     """**父进程**这一步：算出每个模块的块计划。声明坏了 = 整模块一块 = 今天的行为。
 
-    返回 {模块: {"items": [...], "problems": [...], "cases": [...], "fingerprint": str,
+    返回 {模块: {"items": [...], "problems": [...], "cases": [...], "digest": str,
     "declared": bool}}。任何一条校验不满足 ⇒ problems 非空 ⇒ 这个模块照旧整块跑
     （它的用例一条不少），但它的结论记未判定并点名是哪一条。
     """
@@ -488,6 +488,6 @@ def plan_blocks(names):
                             % (name, type(exc).__name__, exc)]
         usable = not problems and bool(blocks)
         plans[name] = {"items": blocks if usable else [], "problems": problems, "cases": cases,
-                       "fingerprint": (outcome or {}).get("fingerprint") or "",
+                       "digest": (outcome or {}).get("digest") or "",
                        "declared": usable}
     return plans

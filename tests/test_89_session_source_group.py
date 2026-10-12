@@ -113,7 +113,7 @@ NOT_A_TIER = {
 #   判的是行为：真的跑一次二进制读它的退出码、那一行有没有点名 --model、以及磁盘上有没有东西。
 #   refused   = 什么都没做（rc=2，点名 --model，stdout 空，没有产物）
 #   judged_no = 跑了、判定否（rc=1，点名 --model）—— 这一族把「为什么红」写进那份 JSON，它就是字据
-#   runs      = 模型对它可选：这一条不报告那些指纹，没有模型照样跑完
+#   runs      = 模型对它可选：这一条不报告那些摘要，没有模型照样跑完
 #   window    = 这一条打开真窗口等人，不在本判据里真跑（理由逐条写在那一格里）
 NO_MODEL_VERDICT = {
     "viewport_dump": ("refused",
@@ -121,7 +121,7 @@ NO_MODEL_VERDICT = {
     "viewport_render": ("refused",
                         "同上：真窗口渲染也是先装配再画，没有模型就没什么可画的 ⇒ 什么都没做。"),
     "timeline_dump": ("refused",
-                      "这一条报告的指纹全部来自求值器自己的蒙皮，而它也接受 --project-load（同一份会话"
+                      "这一条报告的摘要全部来自求值器自己的蒙皮，而它也接受 --project-load（同一份会话"
                       "的另一个来源）⇒ 没有模型也没有数据时点名拒绝。"),
     "gizmo_dump": ("judged_no",
                    "这一族把「为什么红」写进那份 JSON 报告（它就是字据），所以它跑了、判否 ⇒ rc=1，"
@@ -133,7 +133,7 @@ NO_MODEL_VERDICT = {
     "python": ("runs", "脚本入口的会话可以没有模型，脚本自己决定要什么。"),
     "timeline_window": ("window",
                         "这一条打开真窗口等人（不给 --shot 时它一直待在事件循环里），所以本判据不真跑它；"
-                        "它把模型收为可选，与 timeline_probe / python 同一理由：真窗口那一条不报告指纹。"),
+                        "它把模型收为可选，与 timeline_probe / python 同一理由：真窗口那一条不报告摘要。"),
 }
 
 ROW = re.compile(r"^ {2}(?P<token>--[a-z][a-z0-9-]* <value>|--[a-z][a-z0-9-]* \(flag\))"

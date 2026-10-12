@@ -11,7 +11,7 @@
   跑一趟，栈上一格都不多。
 * 跑脚本：内联代码与文件路径两种形态都能跑，两条路的响应**逐格相同**。
 * **窗口跟着控制端口走**：服务完一条**点名要了外观**的请求之后，窗口显示的就是会话此刻的样子
-  —— 判在一条**按需**的只读 op（widgets）报出来的**活控件**读数上（视口自己那份场景的帧号与指纹、
+  —— 判在一条**按需**的只读 op（widgets）报出来的**活控件**读数上（视口自己那份场景的帧号与身份、
   时间轴面板自己那一份的帧号 / 活范围 / 滑块）；**没人点名的那几条一次都不推**（哪怕它真的跑了
   东西：纯读数的 status、线那一层自己判定的拒绝、控制类的 kill、以及算子 invoke 那条路 —— 这条
   路径**默认什么都不算**），那条 op 报的 handover 计数就是这两半的读数，而那一块读数**只**在那条
@@ -1436,11 +1436,11 @@ class ThePortsInvokeEditLandsOnTheOneUndoStackTest(unittest.TestCase):
 WIDGET_OP = "widgets"
 #: 它答案里那一块活控件读数，以及那一块里的两半。
 WIDGET_FIELDS = ("handovers", "viewport", "timeline")
-WIDGET_VIEWPORT_FIELDS = ("frame", "fingerprint", "batch_sha256", "instances",
+WIDGET_VIEWPORT_FIELDS = ("frame", "identity", "batch_sha256", "instances",
                           "camera_matrix_sha256")
 WIDGET_TIMELINE_FIELDS = ("has_session", "frame", "start_frame", "end_frame", "slider_value")
 
-#: 一个 sha256 的十六进制形态（视口那份场景的指纹与相机矩阵都是它）。
+#: 一个 sha256 的十六进制形态（视口那份场景的摘要与相机矩阵都是它）。
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 #: 那一批要上传的字节的**身份**（它不是内容摘要）。
 BATCH_IDENTITY = re.compile(
@@ -1469,7 +1469,7 @@ def handover_problems(before, after, named):
 def widget_readings_problems(before, after, state):
     """「窗口显示的是不是会话此刻那份」判的那几格（空 = 一致）。
 
-    对账的是**另一份实现**：会话自己报的 state（帧号 / 活范围）。视口指纹那一半的对账是
+    对账的是**另一份实现**：会话自己报的 state（帧号 / 活范围）。视口身份那一半的对账是
     「一次 undo 之后必须逐字节回到改之前」—— 驱动它的是撤销栈，不是那次装配。
     """
     problems = []
@@ -1495,9 +1495,9 @@ def widget_readings_problems(before, after, state):
     if problems:
         return problems
     held_before = ((before or {}).get(WIDGET_OP) or {}).get("viewport") or {}
-    if not BATCH_IDENTITY.match(str(viewport["fingerprint"])):
-        problems.append("the viewport reports fingerprint=%r: the widget holds no scene of its own"
-                        % (viewport["fingerprint"],))
+    if not BATCH_IDENTITY.match(str(viewport["identity"])):
+        problems.append("the viewport reports identity=%r: the widget holds no scene of its own"
+                        % (viewport["identity"],))
     elif not HEX64.match(str(viewport.get("batch_sha256") or "")):
         problems.append("the viewport reports batch_sha256=%r: that on-demand reading carries no content"
                         " digest for the batch the widget holds" % (viewport.get("batch_sha256"),))
@@ -1547,11 +1547,11 @@ class TheWindowFollowsThePortTest(unittest.TestCase):
     * **点了名的那几条**各推一次控件（"窗口跟着控制端口走"在点名这条读数上照旧成立）；
     * 点名的另一半：跑过东西而**没人点名**的那几条（纯读数的 status、被拒的拼错字段、控制类的
       kill、以及那条算子 invoke）一次都不许推 —— "端口那条路默认什么都不算"；
-    * 经端口改过编辑数据之后，那条按需的只读 op 报的视口指纹与时间轴读数**已经是编辑后的**；
+    * 经端口改过编辑数据之后，那条按需的只读 op 报的视口身份与时间轴读数**已经是编辑后的**；
     * 随后一条**只读**请求报出同一个读数（不是变了一下又变回去）；
     * 一次 undo 把会话带回原样 ⇒ 视口那份场景**逐字节**回到原样（另有一份实现驱动它：撤销栈）。
 
-    判的是活控件读数：视口**自己**那份场景（帧号 / 指纹 / 实例数 / 相机矩阵）与时间轴面板
+    判的是活控件读数：视口**自己**那份场景（帧号 / 身份 / 实例数 / 相机矩阵）与时间轴面板
     **自己**那一份（帧号 / 活范围 / 滑块），对账的是会话自己报的 state 与撤销栈的字节。
     """
 
@@ -1623,10 +1623,10 @@ class TheWindowFollowsThePortTest(unittest.TestCase):
         return found
 
     def readings_of(self, response):
-        """那一块里被判的那几格（指纹 / 帧号 / 范围 / 滑块）—— 两份读数比的就是它们。"""
+        """那一块里被判的那几格（身份 / 帧号 / 范围 / 滑块）—— 两份读数比的就是它们。"""
         widgets = response[WIDGET_OP]
         timeline = widgets["timeline"]
-        return (widgets["viewport"]["fingerprint"], widgets["viewport"]["frame"],
+        return (widgets["viewport"]["identity"], widgets["viewport"]["frame"],
                 widgets["viewport"]["instances"],
                 timeline["has_session"], timeline["frame"], timeline["start_frame"],
                 timeline["end_frame"], timeline["slider_value"])

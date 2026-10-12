@@ -7,7 +7,7 @@
 #   真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
 """判据与它们的锚点（real-time-preview 票 07）：把这一族的保证变成会红的东西，并给它们点名读数。
 
-**这一档的每一条判据读的都是点名读数**：视口指纹（widgets.viewport.fingerprint）、移交计数
+**这一档的每一条判据读的都是点名读数**：视口身份（widgets.viewport.identitint）、移交计数
 （widgets.handovers）、相位（op=phases 的名单，按名字取）、世界帧号（state.world_frame）、会话状态
 （state）、以及点名要的两样（appearance() 的外观、evidence() 的证据）。**一条都不读像素**：读像素那条
 属于**全量档**（tests/test_15_packaged_acceptance_extended 在打包产物上驱动一台真窗口按会话命令截图），
@@ -18,7 +18,7 @@
 
 1. **实时预览真的在走**：两张点名的读数在涨（点名要的外观、窗口被交了几次），而**帧号一个字不变**
    （游标 / 视口自己那一格 / 世界帧号三处都不动，而且世界就在游标那一帧上继续走）。票 04 的
-   tests/test_114 已有同形的一条（它读的是视口指纹与相位记账），这一条按**这一族点名的读数**锚住它，
+   tests/test_114 已有同形的一条（它读的是视口身份与相位记账），这一条按**这一族点名的读数**锚住它，
    不去改它那一条。
 2. **世界帧号与游标的关系**：实时下世界就在游标那一帧上继续走（两格相等、都不动）；导出下两格
    **可以不同**，而且如实报出（只挪游标的那条命令不碰世界 —— 这是"世界帧号那一格"在导出预览里的定义）。
@@ -91,12 +91,12 @@ CURSOR_MOVE = 2
 #: 静置一个括号的时长（节拍是 1000/30 ms，这一段里能走二十几拍）。
 IDLE_S = 0.9
 
-#: 一个 sha256 的十六进制形态（点名要的读数都是它：指纹 / 摘要 / 产物 sha256）。
+#: 一个 sha256 的十六进制形态（点名要的读数都是它：摘要 / 产物 sha256）。
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 #: 这一臂点名要来的那三格：证据那两格（evidence() 的 product_bytes / product_sha256）+ 编辑数据
 #: 那一份摘要（**另一条**点名请求，digest(scope=edit_data)，两条臂各自求一次）。
 EVIDENCE_CELLS = ("edit_digest", "product_bytes", "product_sha256")
-#: 导出态那两臂必须逐位相同的**全部**格：证据三格 + 点名要的外观两格（指纹与它点名的帧号）。
+#: 导出态那两臂必须逐位相同的**全部**格：证据三格 + 点名要的外观两格（身份与它点名的帧号）。
 EXPORT_STATE_CELLS = EVIDENCE_CELLS + ("appearance_in_the_export_state", "appearance_frame_in_the_export_state")
 
 #: 脚本那一臂印出来的那些行（判据读的就是产品自己交出来的那几格）。
@@ -259,8 +259,8 @@ def viewport_of(widgets):
     return block if isinstance(block, dict) else {}
 
 
-def fingerprint_of(widgets):
-    return str(viewport_of(widgets).get("fingerprint") or "")
+def identity_of(widgets):
+    return str(viewport_of(widgets).get("identity") or "")
 
 
 def viewport_frame_of(widgets):
@@ -302,7 +302,7 @@ def reading_of(state, widgets, appearance, delta):
         "frame": state.get("frame"),
         "world_frame": state.get("world_frame"),
         "viewport_frame": viewport_frame_of(widgets),
-        "viewport_fingerprint": fingerprint_of(widgets),
+        "viewport_identity": identity_of(widgets),
         "appearance": str(appearance.get("upload_batch_sha256") or ""),
         "appearance_frame": appearance.get("upload_frame"),
         "handovers": handovers_of(widgets),
@@ -403,7 +403,7 @@ def product_identity_problems(label, arm_a, arm_b):
         if int(arm.get("product_bytes") or 0) <= 0:
             problems.append("%s: %s reports %r bytes of product" % (label, name, arm.get("product_bytes")))
         if not HEX64.match(str(arm.get("appearance_in_the_export_state") or "")):
-            problems.append("%s: %s reports no appearance fingerprint in the export state (%r)"
+            problems.append("%s: %s reports no appearance identity in the export state (%r)"
                             % (label, name, arm.get("appearance_in_the_export_state")))
         if arm.get("appearance_frame_in_the_export_state") != STAND_FRAME:
             problems.append("%s: %s names the appearance for frame %r while the session stands on frame %s"
@@ -430,7 +430,7 @@ def two_worlds_problems(label, arm_a, arm_b):
             ("the arm opened in the export preview", str(arm_b.get("appearance_in_own_copy") or "")))
     for name, value in pair:
         if not HEX64.match(value):
-            problems.append("%s: %s reports no appearance fingerprint (%r)" % (label, name, value))
+            problems.append("%s: %s reports no appearance identity (%r)" % (label, name, value))
     if pair[0][1] and pair[0][1] == pair[1][1]:
         problems.append("%s: the two arms hand over the SAME batch of bytes (%s) after the same string of"
                         " commands while each one stands in its own copy: the two previews are not two worlds"
@@ -481,10 +481,10 @@ class TheRealWindowInTheRealTimePreviewTest(unittest.TestCase):
               % (cls.opened.get("preview"), cls.opened.get("frame"), cls.opened.get("world_frame")))
         print("[T117] standing for %.2fs: %s -> %s" % (cls.idle_s, describe(cls.before), describe(cls.after)))
         print("[T117] the resident beat over that stretch: %s call(s) / %r ms, handovers %s -> %s, viewport"
-              " fingerprint %s -> %s" % (cls.after.get("beats"), cls.after.get("beats_ms"),
+              " identity %s -> %s" % (cls.after.get("beats"), cls.after.get("beats_ms"),
                                          cls.before.get("handovers"), cls.after.get("handovers"),
-                                         str(cls.before.get("viewport_fingerprint"))[:12],
-                                         str(cls.after.get("viewport_fingerprint"))[:12]))
+                                         str(cls.before.get("viewport_identity"))[:12],
+                                         str(cls.after.get("viewport_identity"))[:12]))
         print("[T117] switched to %r (ok=%r) and moved the cursor to frame %s: %s"
               % (EXPORT, (cls.to_export.get("ok")), STAND_FRAME + CURSOR_MOVE, describe(cls.after_move)))
 

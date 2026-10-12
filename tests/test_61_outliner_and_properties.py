@@ -228,7 +228,7 @@ def steps(proc):
 def batch_digest(proc, index):
     """那一条 op 的**内容摘要**（探针自己点名算出来的那 64 位），按 op 序号取。
 
-    为什么不是 [STEP] 行的 upload=（或 [VIEWPORT] 行的 viewport= / conclusion_upload / upload_fingerprint）：
+    为什么不是 [STEP] 行的 upload=（或 [VIEWPORT] 行的 viewport= / conclusion_upload / upload_identity）：
     那几格是这一批字节的**身份**（帧号 / 起始帧 / 预览态 / 会话侧序号 / 编辑版本号 / 条数）—— 两个只增的
     序号在里面，且两个会话的序号各走各的 —— 拿它判"字节是不是同一批"会恒真或恒假。读不到那一格就是一个
     失败：缺格不许读成"通过"。

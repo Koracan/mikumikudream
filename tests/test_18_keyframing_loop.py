@@ -232,7 +232,7 @@ class LoopClosedTest(unittest.TestCase):
                          "the bytes to be uploaded **before** the edit differ from the independent producer (the source motion of --viewport-dump)")
         self.assertTrue(self.result["upload_changed"], "the uploaded bytes did not change after the edit (the closed loop is broken)")
         self.assertNotEqual(after["instance0_vertex_sha256"], before["instance0_vertex_sha256"])
-        self.assertNotEqual(after["fingerprint"], before["fingerprint"])
+        self.assertNotEqual(after["digest"], before["digest"])
         self.assertEqual(after["vertex_bytes"], before["vertex_bytes"], "the vertex byte count must not change (the geometry did not change)")
         request = self.result["edit_request"]
         self.assertTrue(request["has_rotation"])
@@ -391,11 +391,11 @@ class KeyingTest(unittest.TestCase):
                             "the pose of that frame did not change after keying -- the edit is not visible")
         self.assertTrue(self.setkey["pose_changed"])
         self.assertTrue(self.setkey["upload_changed"])
-        self.assertNotEqual(self.setkey["upload_before"]["fingerprint"],
-                            self.setkey["upload_after"]["fingerprint"])
+        self.assertNotEqual(self.setkey["upload_before"]["digest"],
+                            self.setkey["upload_after"]["digest"])
         self.assertEqual(self.delkey["pose_after_sha256"], baseline, "the pose did not come back after deleting the key (bit for bit)")
-        self.assertEqual(self.delkey["upload_after"]["fingerprint"],
-                         self.setkey["upload_before"]["fingerprint"],
+        self.assertEqual(self.delkey["upload_after"]["digest"],
+                         self.setkey["upload_before"]["digest"],
                          "the uploaded bytes did not go back to the batch from before keying (bit for bit)")
         self.assertEqual(self.delkey["upload_after"]["instance0_vertex_sha256"],
                          self.setkey["upload_before"]["instance0_vertex_sha256"])

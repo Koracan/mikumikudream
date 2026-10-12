@@ -309,7 +309,7 @@ bool timeline_args_from_entry(const std::string &entry, const EntryArgs &parsed,
         request.project_load_path.empty()) {
         return refuse(message, "[FAIL] entry '" + entry +
                                "' needs --model <file.pmx> or --project-load <file.json>: the bone, "
-                               "vertex and pose fingerprints come from the evaluator's own skinning, and "
+                               "vertex and pose digests come from the evaluator's own skinning, and "
                                "with no model there is no data; nothing was done");
     }
     return true;
@@ -401,7 +401,7 @@ int run_probe(const TimelineArgs &args, int argc, char **argv) {
         {TimelinePanel::kSliderName, "the frame-by-frame scrub slider"},
         {TimelinePanel::kFrameName, "the frame number label"},
         {TimelinePanel::kTimeName, "the time label (the rational mapping frame number -> seconds)"},
-        {TimelinePanel::kDataName, "the data line (frame number / cache / fingerprint)"},
+        {TimelinePanel::kDataName, "the data line (frame number / cache / the frame's digest and the batch's identity)"},
     };
     int missing = 0;
     for (const auto &entry : widgets) {
@@ -646,9 +646,9 @@ int run_timeline_mode(const TimelineArgs &args, int argc, char **argv) {
                     run.end_frame, run.fps, run.samples.size(), run.evaluations, run.cache_hits,
                     run.cache_misses, run.rewinds, run.frame_cache ? "on" : "off",
                     run.edit_unchanged ? "true" : "false", run.edit_records_after, json.size());
-        std::printf("[INFO] gui timeline dump: the last request frame=%d fingerprint=%s bone=%s vertex=%s "
-                    "cache=%s (those three fingerprints are the data it will actually display)\n",
-                    static_cast<int>(last.frame), last.frames.fingerprint.c_str(),
+        std::printf("[INFO] gui timeline dump: the last request frame=%d digest=%s bone=%s vertex=%s "
+                    "cache=%s (those three digests are the data it will actually display)\n",
+                    static_cast<int>(last.frame), last.frames.digest.c_str(),
                     last.frames.bone_sha256.c_str(), last.frames.vertex_sha256.c_str(), last.cache.c_str());
         std::printf("[INFO] gui timeline dump: frame number -> time = frame number/%d (an exact rational, never a floating point accumulation);"
                     " out of range and bad parameters are always named, never silently clamped.\n",

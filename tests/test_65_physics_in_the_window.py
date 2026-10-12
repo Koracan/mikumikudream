@@ -105,7 +105,7 @@ def preroll_profile(blend_steps=20, hold_steps=200):
 def gravity_profile(gravity):
     """仓库那份 profile 的副本，只把重力换成 gravity（**name 仍然是 'stable'**）。
 
-    T05 的构造就是这一份：名字一样、值不同 —— 按名字重新解析会漂到仓库那份，只有按路径（+ 指纹）
+    T05 的构造就是这一份：名字一样、值不同 —— 按名字重新解析会漂到仓库那份，只有按路径（+ 来源摘要）
     才不会漂。T07 用它当"profile 自己的重力"与"工程文件里那一格重力"不同的对照。
     """
     with open(os.path.join(ROOT, "profiles", "stable.json"), encoding="utf-8") as handle:
@@ -266,7 +266,7 @@ def assert_preview_physics_runs(test, on_proc, off_proc, frame, min_units, min_m
     test.assertEqual(int(on["frame"]), frame, on["raw"])
     test.assertEqual(int(off["frame"]), frame, off["raw"])
     test.assertNotEqual(on["world_sha256"], off["world_sha256"],
-                        "physics on and off give exactly the same bone fingerprints on the **same frame** => physics "
+                        "physics on and off give exactly the same bone digests on the **same frame** => physics "
                         "did not get into the evaluated result: %s vs %s"
                         % (on["raw"], off["raw"]))
     test.assertNotEqual(on["bone_sha256"], off["bone_sha256"], "%s vs %s" % (on["raw"], off["raw"]))
@@ -337,7 +337,7 @@ def assert_export_is_the_physics_one(test, gui_proc, product, cli_on_product, cl
     off_sha = sha256_of(cli_off_product)
     params = params_text(step) or ""
     # 重锚（T05）：这里原来钉的是 profile='stable' —— 那是**名字**。会话现在交给导出的是它解析到的
-    # 那一份的**路径 + 来源指纹**：按名字重新解析会让同名的另一份文件悄悄换成另一个世界，那正是本票要
+    # 那一份的**路径 + 来源摘要**：按名字重新解析会让同名的另一份文件悄悄换成另一个世界，那正是本票要
     # 堵的洞。判的东西没有变窄（导出仍必须按**会话的** profile/substeps 传参），只是把"会话的那一份"
     # 从名字改成了它的身份：路径 + 该文件字节的 sha256。
     for expected in ("physics='on'", "substeps='2'",
@@ -678,10 +678,10 @@ class PrerollFaithfulnessTest(unittest.TestCase):
                  os.path.basename(self.zero_profile), plain["world_sha256"]))
 
     def test_the_preroll_really_reaches_the_window(self):
-        """反证：同一帧、同一份资产，只把 profile 换成写着 0 + 0 的那一份（预滚关闭），窗口的骨指纹必须不同。
+        """反证：同一帧、同一份资产，只把 profile 换成写着 0 + 0 的那一份（预滚关闭），窗口的骨摘要必须不同。
 
         重锚（预滚默认落地）：关闭臂原来直接用仓库那份 profile（它带的就是 0 + 0）；现在它带的是交付默认值
-        20 + 200，所以关闭值改从一份写着 0 + 0 的 profile 走 —— 判的量（world/bone 指纹都不许相同）、
+        20 + 200，所以关闭值改从一份写着 0 + 0 的 profile 走 —— 判的量（world/bone 摘要都不许相同）、
         帧号（第 0 帧）与比较方式一个字都没动。
         """
         self.assertEqual(self.plain.returncode, 0, text_of(self.plain))
@@ -1038,7 +1038,7 @@ class TheBuiltinFallbackIsTheSameProfileTest(unittest.TestCase):
             self.assertEqual(named[field], builtin[field],
                              "the built-in fallback and the named stable differ on %s => the two are not the same profile: "
                              "\n   named   %s \n  builtin %s" % (field, named["raw"], builtin["raw"]))
-        print("[T65] built-in fallback: origin=%s and origin=%s have bit-identical world/bone/vertex/pose fingerprints at frame %d "
+        print("[T65] built-in fallback: origin=%s and origin=%s have bit-identical world/bone/vertex/pose digests at frame %d "
               "(world=%s...)" % (builtin["origin"], named["origin"], FIXTURE_FRAME,
                                named["world_sha256"][:16]))
 

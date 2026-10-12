@@ -1029,7 +1029,7 @@ PHYSICS_LINE = re.compile(
 ADVANCED_TEXT = "really advanced substep="
 
 STATE_FRAME = 20
-STATE_FINGERPRINTS = ("world_sha256", "bone_sha256", "pose_sha256", "vertex_sha256")
+STATE_DIGESTS = ("world_sha256", "bone_sha256", "pose_sha256", "vertex_sha256")
 
 
 def physics_lines(proc):
@@ -1046,7 +1046,7 @@ def physics_lines(proc):
 class TheStateQueryIsReadOnlyTest(unittest.TestCase):
     """打开「关于」/ 帮助 / 探针打印是**读**物理状态 —— 读不许推进世界，也不许改会话的结论。
 
-    正控（状态查询前后帧号与那几批指纹不变）：状态查询走 `TimelineSession::frame_state()`
+    正控（状态查询前后帧号与那几批摘要不变）：状态查询走 `TimelineSession::frame_state()`
     （只读：不求解、不重建、不移帧号），不走 `go_to()` 那条**请求**路。同一条命令里
     「擦洗到第 N 帧 → 关于 → 关于 → 再擦洗到第 N 帧」四次读到的必须是同一帧、同一批字节。
 
@@ -1084,7 +1084,7 @@ class TheStateQueryIsReadOnlyTest(unittest.TestCase):
         read = lines[2:]   # 擦洗到第 20 帧 + 两条「关于」+ 再擦洗到第 20 帧
         self.assertEqual([int(line["frame"]) for line in read], [STATE_FRAME] * len(read),
                          "the state query moved the frame number away: %r" % ([line["raw"] for line in read],))
-        for field in STATE_FINGERPRINTS:
+        for field in STATE_DIGESTS:
             values = sorted({line[field] for line in read})
             self.assertEqual(len(values), 1,
                              "%s changed across the state query (the query moved the world): %r"

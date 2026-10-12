@@ -909,7 +909,7 @@ void AppSession::fill_appearance_from(AppOutcome *outcome, const AppViewport &as
     }
     outcome->upload_ok = true;
     //   身份：这一批是哪一批。它与内容摘要是两件事 —— 后者只在有人点名时算（见 appearance()）。
-    outcome->upload_fingerprint = assembly.scene.fingerprint;
+    outcome->upload_identity = assembly.scene.identity;
     outcome->upload_frame = assembly.scene.frame;
     if (!assembly.scene.instances.empty()) {
         outcome->upload_vertices = assembly.scene.instances[0].vertex_count;
@@ -919,7 +919,7 @@ void AppSession::fill_appearance_from(AppOutcome *outcome, const AppViewport &as
 }
 
 //   要画的那一份（窗口）与要报的那一份（探针）走这里：它们**点名**要那一批字节，装配与它报出来
-//   的那几格（指纹 / 帧号 / 顶点 / 索引）才产生。装配本身只有一处（assemble_viewport），这里只是
+//   的那几格（身份 / 帧号 / 顶点 / 索引）才产生。装配本身只有一处（assemble_viewport），这里只是
 //   把它写进这份结论 —— 于是"窗口里画的那一份"与"结论里报的那一份"是同一批字节。
 void AppSession::name_the_appearance(AppOutcome *outcome) {
     if (outcome == nullptr) return;
@@ -939,9 +939,9 @@ AppAppearance AppSession::appearance() {
     reading.ok = assembly.ok;
     reading.problem = assembly.problem;
     if (!assembly.ok) return reading;
-    reading.fingerprint = assembly.scene.fingerprint;
+    reading.identity = assembly.scene.identity;
     //   这一条命令就是点名要它的人 ⇒ 那 64 位在这里现算：喂进去的就是装配出来的那几个 vector。
-    reading.batch_sha256 = viewport_scene_fingerprint(assembly.scene);
+    reading.batch_sha256 = viewport_scene_digest(assembly.scene);
     if (!assembly.scene.instances.empty()) {
         reading.vertices = assembly.scene.instances[0].vertex_count;
         reading.indices = assembly.scene.instances[0].indices.size();
@@ -980,7 +980,7 @@ AppOutcome AppSession::appearance_command(AppAppearance *reading, const std::str
     outcome.status = "ok";
     outcome.message = "appearance: frame " + std::to_string(found.frame) + ", " +
                       std::to_string(found.vertices) + " vertices + " + std::to_string(found.indices) +
-                      " indices, identity " + found.fingerprint + ", batch_sha256 " + found.batch_sha256 +
+                      " indices, identity " + found.identity + ", batch_sha256 " + found.batch_sha256 +
                       " (it was assembled and its content digest was computed because this request named it:"
                       " the full-vertex skinning is the price of the assembly, and one more pass over those"
                       " bytes is the price of the digest)";
@@ -1009,7 +1009,7 @@ AppOutcome AppSession::assemble_viewport_command(const std::string &action) {
                       std::to_string(assembly.scene.index_bytes / sizeof(std::uint32_t)) + " indices (" +
                       std::to_string(assembly.scene.vertex_bytes) + " + " +
                       std::to_string(assembly.scene.index_bytes) + " bytes), identity " +
-                      assembly.scene.fingerprint + "; camera " + assembly.scene.camera_source +
+                      assembly.scene.identity + "; camera " + assembly.scene.camera_source +
                       " (from_track=" + (assembly.scene.camera_from_track ? "true" : "false") +
                       ", camera_matrix_sha256=" + assembly.scene.camera_matrix_sha256 + ")";
     // 这一条命令就是"点名要外观"的那一条：它把**刚装出来的**那一批写进自己的结论（不重装一遍）。
@@ -1056,8 +1056,8 @@ AppOutcome AppSession::note_console(const std::string &code, const std::string &
 
 //
 // 无头下 QRhiWidget 拿不到 RHI ⇒ 一次上传都不会发生：空账本与画面没动在输出里一模一样 ⇒ 在这里点名说清要真窗口，不许当绿。
-AppOutcome AppSession::viewport_ledger(std::size_t uploads, const std::string &first_fingerprint,
-                                       const std::string &last_fingerprint, int last_scene_frame,
+AppOutcome AppSession::viewport_ledger(std::size_t uploads, const std::string &first_identity,
+                                       const std::string &last_identity, int last_scene_frame,
                                        std::size_t last_vertex_bytes, const std::string &action) {
     AppOutcome outcome = begin("upload_ledger", action);
     const std::string platform = QGuiApplication::platformName().toStdString();
@@ -1085,15 +1085,15 @@ AppOutcome AppSession::viewport_ledger(std::size_t uploads, const std::string &f
     outcome.ok = true;
     outcome.status = "ok";
     outcome.upload_records = uploads;
-    outcome.upload_first_fingerprint = first_fingerprint;
-    outcome.upload_last_fingerprint = last_fingerprint;
+    outcome.upload_first_identity = first_identity;
+    outcome.upload_last_identity = last_identity;
     outcome.upload_last_scene_frame = last_scene_frame;
     outcome.upload_last_vertex_bytes = last_vertex_bytes;
-    const bool changed = first_fingerprint != last_fingerprint;
+    const bool changed = first_identity != last_identity;
     outcome.message = "upload ledger (Viewport::uploads(), platform=" + platform + "): really uploaded " +
-                      std::to_string(uploads) + " times; first fingerprint " + first_fingerprint + "; last fingerprint " +
-                      last_fingerprint + " (scene frame " + std::to_string(last_scene_frame) + ", vertices " +
-                      std::to_string(last_vertex_bytes) + " bytes); fingerprints changed=" +
+                      std::to_string(uploads) + " times; first identity " + first_identity + "; last identity " +
+                      last_identity + " (scene frame " + std::to_string(last_scene_frame) + ", vertices " +
+                      std::to_string(last_vertex_bytes) + " bytes); identities changed=" +
                       (changed ? std::string("yes") : std::string("no"));
     return finish(std::move(outcome));
 }
@@ -1734,7 +1734,7 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
     } else {
         params["physics"] = "on";
         // **身份**（T05）：交给算子的是会话**解析到的那一份**（来自文件 = 那条路径；来自内置默认 = 本次
-        // 请求的那个拼写），外加它的来源指纹。只交名字（meta.profile 是 profile 的 name 字段）就等于让
+        // 请求的那个拼写），外加它的来源摘要。只交名字（meta.profile 是 profile 的 name 字段）就等于让
         // 算子按名字重新解析一次 —— 同名的另一份文件会让导出的世界不是窗口里那个。
         params["profile"] = meta.profile_handover.empty() ? meta.profile : meta.profile_handover;
         if (!meta.profile_sha256.empty()) params["profile-sha256"] = meta.profile_sha256;
@@ -2442,7 +2442,7 @@ AppPhysics AppSession::physics() {
     evidence.local_sha256 = state.frames.local_sha256;
     evidence.pose_sha256 = state.frames.pose_sha256;
     evidence.vertex_sha256 = state.frames.vertex_sha256;
-    evidence.fingerprint = state.frames.fingerprint;
+    evidence.digest = state.frames.digest;
     return evidence;
 }
 
@@ -2706,7 +2706,7 @@ AppOutcome AppSession::reset_physics(const std::string &action) {
 //
 // 写的是这个会话的求值器在此刻那一帧算出来的每骨世界矩阵，与 CLI 的 dump_bones --format json 同一批字段、同一份数值格式 ⇒ 两条独立出口可以逐位对账。
 //
-// 物理判据要的是骨级的量（哪根骨、哪一帧、差多少 MMD 单位），而上传指纹只覆盖蒙皮顶点字节 —— 那件事在指纹里看不见。
+// 物理判据要的是骨级的量（哪根骨、哪一帧、差多少 MMD 单位），而上传摘要只覆盖蒙皮顶点字节 —— 那件事在摘要里看不见。
 AppOutcome AppSession::dump_bones(const std::string &path, const std::string &action) {
     AppOutcome outcome = begin("dump_bones", action);
     outcome.bones_dump_attempted = true;

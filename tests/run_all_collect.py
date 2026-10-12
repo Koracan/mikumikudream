@@ -395,7 +395,7 @@ COMPARE_NOTE = ("apart from the [HEADER] section, the elapsed fields on the [RUN
 #: 把某个模块改回「每条断言起一次窗口」，它自己的那笔账立刻超过预算 ⇒ 整跑红并点名它。
 WINDOW_COLD_START_BUDGETS = {
     "test_13_gui_shell": (7, "smoke plus five entry points, one each: version / smoke / screenshot / python script; byte-identical command lines share one launch"),
-    "test_14_viewport": (32, "the readings of the viewport family (geometry / vertices / matrix fingerprints) reconciled bit for bit: one window per family reads a string of ops"),
+    "test_14_viewport": (32, "the readings of the viewport family (geometry / vertices / matrix digests) reconciled bit for bit: one window per family reads a string of ops"),
     "test_15_timeline": (71, "the dumps and probes of the timeline family: byte-identical commands share one window; **the dumps that write products** get one each per frame / per configuration"),
     "test_16_selection": (79, "the selection / gizmo family: one window per family runs that family's whole string of ops, read back op by op; the gizmo export does not share"),
     "test_17_undo": (28, "undo / redo: byte-identical commands share one window"),
@@ -539,7 +539,7 @@ WINDOW_COLD_START_BUDGETS = {
         " same comparison needs (without it 'the handle reads the pass before the write-back' would have nothing to be"
         " equal to); the panel arms are the other edit path and each of them is a process of the script entry"),
     "test_117_the_real_time_criteria_and_their_anchors": (3, "the criteria of this family and their anchors: every"
-        " criterion reads on-demand READINGS (the viewport fingerprint, the hand-over count, the phase names, the world"
+        " criterion reads on-demand READINGS (the viewport identity, the hand-over count, the phase names, the world"
         " frame, the session state, and the two things a request can name -- appearance() and evidence()); not one of"
         " them reads pixels, so the fast tier never has to wait for a window's pixels (the pixel one is in the full"
         " tier, in the packaged acceptance, and pixels lag one event-loop round). Three launches is the minimum: ONE"
@@ -584,10 +584,10 @@ WINDOW_COLD_START_BUDGETS = {
         " request): one offscreen window runs the whole string of requests -- the three scopes against the values"
         " today's producers hand over (read from that same session), the two phase brackets (a command that"
         " changed nothing, and the digest request), the two pin refusals, the unknown scope, and the before / after"
-        " of one real edit -- one timeline_dump launch reads the full 64 digits of that frame's fingerprint (the"
-        " port has no reading for it: the frame fingerprint is printed by the timeline dump only), and one"
+        " of one real edit -- one timeline_dump launch reads the full 64 digits of that frame's digest (the"
+        " port has no reading for it: the frame digest is printed by the timeline dump only), and one"
         " window_probe launch runs the third face (the console entry, i.e. the very same run_session_command, on its"
-        " own session). Three launches is the minimum: the port's fixtures, the dump's frame fingerprint and the"
+        " own session). Three launches is the minimum: the port's fixtures, the dump's frame digest and the"
         " console's own session cannot be the same process, and every criterion reads those runs' own numbers"),
 
 }#: 「窗口冷启」= 一次窗口二进制的进程启动。数它的钩子按**可执行文件名**认（不依赖 PATH /

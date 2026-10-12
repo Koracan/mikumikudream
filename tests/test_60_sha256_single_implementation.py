@@ -67,7 +67,7 @@ class Sha256SingleImplementationTest(unittest.TestCase):
     def test_a_new_bare_implementation_in_tools_is_red_and_names_the_line(self):
         self._write("tools/new_helper.py",
                     "import hashlib" + chr(10) + chr(10) +
-                    "def fingerprint(blob):" + chr(10) +
+                    "def digest(blob):" + chr(10) +
                     "    return " + BARE + "blob).hexdigest()" + chr(10))
         rc, out = run_guard(self.root)
         self.assertNotEqual(0, rc, "a new bare implementation appeared but it did not turn red:\n" + out)
@@ -77,7 +77,7 @@ class Sha256SingleImplementationTest(unittest.TestCase):
     def test_replacing_the_bare_call_with_the_shared_helper_stays_green(self):
         self._write("tools/new_helper.py",
                     "import hashing" + chr(10) + chr(10) +
-                    "def fingerprint(blob):" + chr(10) +
+                    "def digest(blob):" + chr(10) +
                     "    return hashing.sha256_bytes(blob)" + chr(10))
         rc, out = run_guard(self.root)
         self.assertEqual(0, rc, "it uses the single implementation yet was judged red (false red):\n" + out)

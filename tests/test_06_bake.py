@@ -470,7 +470,7 @@ class TestBakeOutputs(unittest.TestCase):
         a = json.load(open(os.path.join(builtin_dir, "manifest.json"), encoding="utf-8"))
         b = json.load(open(os.path.join(named_dir, "manifest.json"), encoding="utf-8"))
         # 重锚：有效输入集（physics_inputs）是新增的那一段，它记的正是**来源** —— "builtin" 与 "file"
-        # 按设计就是不同的两个来源（这也是为什么记账不能只记指纹：内置来源没有文件字节）。所以比较
+        # 按设计就是不同的两个来源（这也是为什么记账不能只记摘要：内置来源没有文件字节）。所以比较
         # 两份 manifest 时把它摘出来单独判：**有效值**必须逐项相同，只有"从哪来"那一组允许不同。
         inputs_builtin = a["physics_inputs"]
         inputs_named = b["physics_inputs"]
@@ -602,11 +602,11 @@ class RealAssetReplayFidelityTest(unittest.TestCase):
         #   这个最坏值在同一天的 7 次读数里**逐位相同**（都是 1.001000e-05）⇒ 它不随机器负载漂。
 
 
-class HandedOverProfileFingerprintTest(unittest.TestCase):
+class HandedOverProfileDigestTest(unittest.TestCase):
     """T05：会话交过来的 sha256 必须与这一次真正读到的那一份逐位相同。
 
     为什么要有这条：窗口可以开着很久，盘上那份 profile 在这期间被改过 —— 导出时"按路径再读一份"
-    会静默换成另一份内容（产物就不再是窗口里看见的那个世界）。指纹对不上就**点名拒绝**：宁可不出
+    会静默换成另一份内容（产物就不再是窗口里看见的那个世界）。摘要对不上就**点名拒绝**：宁可不出
     产物，也不要出一份没人能解释的产物。
     """
 
@@ -615,8 +615,8 @@ class HandedOverProfileFingerprintTest(unittest.TestCase):
         cls.model = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
         cls.motion = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
         cls.dir = case_dir("profile-sha")
-        # 一份**名字相同、值不同**的副本（证据里的构造）：它的字节指纹与仓库那份必然不同，否则
-        # "指纹对不上"那一臂就是空转。
+        # 一份**名字相同、值不同**的副本（证据里的构造）：它的字节摘要与仓库那份必然不同，否则
+        # "摘要对不上"那一臂就是空转。
         cls.profile = os.path.join(cls.dir, "copy-of-stable.json")
         with open(PROFILE, encoding="utf-8") as handle:
             document = json.load(handle)
@@ -626,10 +626,10 @@ class HandedOverProfileFingerprintTest(unittest.TestCase):
         cls.profile_sha = hashing.sha256_file(cls.profile)
         cls.repo_sha = hashing.sha256_file(PROFILE)
         if cls.profile_sha == cls.repo_sha:
-            raise AssertionError("the two profiles have the same fingerprint => the premise of this criterion does not hold")
+            raise AssertionError("the two profiles have the same digest => the premise of this criterion does not hold")
 
     def test_the_manifest_records_the_bytes_of_the_profile_that_was_read(self):
-        # 正控：指纹对上 ⇒ 绿；而且 manifest 记的就是**那份文件字节**的指纹（判据①的记账面）
+        # 正控：摘要对上 ⇒ 绿；而且 manifest 记的就是**那份文件字节**的摘要（判据①的记账面）
         out, _ = bake("profile-sha-ok", self.model, self.motion, 0, 5, "--profile-sha256", self.profile_sha,
                       profile=self.profile)
         with open(os.path.join(out, "manifest.json"), encoding="utf-8") as handle:
@@ -638,8 +638,8 @@ class HandedOverProfileFingerprintTest(unittest.TestCase):
         self.assertEqual(manifest["physics_inputs"]["profile_sha256"], self.profile_sha)
         self.assertEqual(manifest["physics_inputs"]["profile_source"], "file")
 
-    def test_a_fingerprint_that_does_not_match_is_refused_by_name(self):
-        # 反证：指纹对不上（这里给仓库那份的）⇒ 点名拒绝，且一个字节都不写
+    def test_a_digest_that_does_not_match_is_refused_by_name(self):
+        # 反证：摘要对不上（这里给仓库那份的）⇒ 点名拒绝，且一个字节都不写
         out = case_dir("profile-sha-mismatch")
         for name in os.listdir(out):
             os.remove(os.path.join(out, name))
@@ -647,7 +647,7 @@ class HandedOverProfileFingerprintTest(unittest.TestCase):
                            "--start", "0", "--end", "5", "--physics", "on", "--profile", self.profile,
                            "--profile-sha256", self.repo_sha)
         text = combined(process)
-        self.assertNotEqual(process.returncode, 0, "the fingerprints disagree and it is green anyway:\n%s" % text)
+        self.assertNotEqual(process.returncode, 0, "the digests disagree and it is green anyway:\n%s" % text)
         self.assertIn("[FAIL]", text)
         self.assertIn(self.profile, text)
         self.assertIn(self.repo_sha, text)

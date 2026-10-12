@@ -56,7 +56,7 @@ CALLS_KEY = "calls"
 PHASES_OP = "phases"
 #: 点名要外观的那条会话命令，与它答案里那四格。
 APPEARANCE_COMMAND = "appearance"
-APPEARANCE_CELLS = ("upload_fingerprint", "upload_frame", "upload_indices", "upload_vertices")
+APPEARANCE_CELLS = ("upload_identity", "upload_frame", "upload_indices", "upload_vertices")
 #: 会话状态里"世界真的停在哪一帧"那一格（与游标那格分开）。
 WORLD_CELL = "world_frame"
 CURSOR_CELL = "frame"
@@ -426,7 +426,7 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
         """点名要一次外观，交回那一批的**身份**（与 [STEP] 那一格 upload= 同一个来源）。"""
         answer = cls.run_script("import json\nprint('IDENTITY',"
                                 " json.dumps(mmdm.session.appearance(), sort_keys=True))")
-        return str(cls.printed(answer, "IDENTITY").get("upload_fingerprint") or "")
+        return str(cls.printed(answer, "IDENTITY").get("upload_identity") or "")
 
     @classmethod
     def named_digest(cls, mark):
@@ -611,7 +611,7 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
             _cursor, named = self.walk[index]
             problems += named_run_problems("naming the appearance at frame %d" % target, named)
             #   两格分开判：身份那一格判形状，内容摘要那一格判 64 位。
-            self.assertRegex(str((named["cells"] or {}).get("upload_fingerprint")), BATCH_IDENTITY,
+            self.assertRegex(str((named["cells"] or {}).get("upload_identity")), BATCH_IDENTITY,
                              "the named read at frame %d answered no identity for the batch: %s"
                              % (target, json.dumps(named["cells"])))
         self.assertEqual(problems, [], "\n".join(problems))

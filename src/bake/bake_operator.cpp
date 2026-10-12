@@ -215,7 +215,7 @@ void remove_staging_file(const std::string& path) {
 }
 
 // 内置默认的规范文本（`builtin_profile_canonical_text`）住在 physics_profile.cpp：
-// 会话（窗口）与这里各自要算一次同一个指纹，两处各写一份就会漂。
+// 会话（窗口）与这里各自要算一次同一个摘要，两处各写一份就会漂。
 
 
 // ---- 非有限闸门（求值范围那一端）用的判据与反证开关 ----
@@ -562,10 +562,10 @@ Operator make_bake_operator() {
         {"profile", false, true,
          "physics profile name or .json path (default: the built-in equivalent of profiles/stable.json, with a warning)"},
         {"profile-sha256", false, true,
-         "the caller's expectation for the profile's fingerprint (the sha256 of the file's bytes, or of the built-in "
-         "values' canonical text): it must equal the fingerprint of the profile this run actually read, else the bake "
+         "the caller's expectation for the profile's digest (the sha256 of the file's bytes, or of the built-in "
+         "values' canonical text): it must equal the digest of the profile this run actually read, else the bake "
          "refuses instead of baking with a profile nobody asked for. This is how a session hands its profile over "
-         "(path + fingerprint + effective values), so a file that changed since the session resolved it is caught here"},
+         "(path + digest + effective values), so a file that changed since the session resolved it is caught here"},
         {"substeps", false, true,
          "physics substeps per frame (default: the profile's own default); needs --physics on"},
         {"start", false, true,
@@ -678,17 +678,17 @@ Operator make_bake_operator() {
                  "' could not be located as a file, so the built-in default was used instead (see the WARN above)");
         }
 
-        // 调用方交过来的**身份**（T05）：这一趟真正读到的那一份必须与它给的那个指纹逐位相同。窗口可以在
+        // 调用方交过来的**身份**（T05）：这一趟真正读到的那一份必须与它给的那个摘要逐位相同。窗口可以在
         // 盘上那份 profile 被改过之后才导出 —— 那时"按路径再读一份"会静默换成另一份内容，产物就不再是
         // 窗口里看见的那个世界。对不上就点名拒绝，一个字节都不写。
         const std::string expected_profile_sha = get("profile-sha256");
         if (!expected_profile_sha.empty()) {
-            std::string fingerprint_error;
-            const std::string actual_profile_sha = profile_source_sha256(profile, &fingerprint_error);
+            std::string digest_error;
+            const std::string actual_profile_sha = profile_source_sha256(profile, &digest_error);
             if (actual_profile_sha.empty()) {
                 return fail("cannot hash the physics profile this run resolved (" +
                             (profile.source_path.empty() ? std::string("built-in default") : profile.source_path) +
-                            "): " + fingerprint_error);
+                            "): " + digest_error);
             }
             if (actual_profile_sha != expected_profile_sha) {
                 return fail("--profile-sha256 expects " + expected_profile_sha +
@@ -699,7 +699,7 @@ Operator make_bake_operator() {
                             "bytes (the file changed since, or the expectation is wrong); refusing instead of baking "
                             "with a profile nobody asked for");
             }
-            info("bake: the profile fingerprint handed over by the caller matches the one this run read: " +
+            info("bake: the profile digest handed over by the caller matches the one this run read: " +
                  actual_profile_sha);
         }
 
@@ -1255,7 +1255,7 @@ Operator make_bake_operator() {
         manifest.physics.has_start_frame = true;
         manifest.physics.start_frame = start;
 
-        // 指纹只有一处实现（report/manifest.cpp 的 profile_source_sha256）：会话交过来的那个数与这里
+        // 摘要只有一处实现（report/manifest.cpp 的 profile_source_sha256）：会话交过来的那个数与这里
         // 记下的那个数必须是同一条规则算出来的。
         std::string profile_sha = profile_source_sha256(profile, &hash_error);
         if (profile_sha.empty()) {
@@ -1270,7 +1270,7 @@ Operator make_bake_operator() {
         }
         manifest.physics.profile_sha256 = profile_sha;
 
-        // **完整有效输入集**：值 + 来源。Profile 的指纹是**来源**的指纹、不是数值的指纹，
+        // **完整有效输入集**：值 + 来源。Profile 的摘要是**来源**的摘要、不是数值的摘要，
         // 所以"这一次模拟的有效值是什么、它从哪来"只能在这里记全（覆写不改变 profile 名）。
         manifest.physics_inputs.recorded = true;
         manifest.physics_inputs.profile_name = profile.name;

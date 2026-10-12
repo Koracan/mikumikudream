@@ -13,7 +13,7 @@
 #include "physics/physics_inputs.h"
 #include "physics/physics_profile.h"
 #include "physics/physics_stepper_factory.h"
-#include "report/manifest.h"   // profile_source_sha256：会话交给导出的那个指纹只有这一处实现
+#include "report/manifest.h"   // profile_source_sha256：会话交给导出的那个摘要只有这一处实现
 #include "report/digest.h"
 
 #include <algorithm>
@@ -848,7 +848,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                " the frame cache is not consulted, because the bytes of a frame are no longer a function of its number alone)"));
 
     if (request.model_path.empty() && request.project_load_path.empty()) {
-        return fail("the timeline needs --model <pmx>: the bone/vertex fingerprints come from the evaluator's own skinning result, and without a model there is no data"
+        return fail("the timeline needs --model <pmx>: the bone/vertex digests come from the evaluator's own skinning result, and without a model there is no data"
         " (or open a session from a project file with --project-load <file.json>)");
     }
     if (request.start_frame < 0) {
@@ -1125,15 +1125,15 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         meta_.profile = loaded.profile.name;
         meta_.profile_origin = loaded.profile.origin_name();
 
-        // **身份**（T05）：解析到的路径（内置默认没有路径 ⇒ 交本次请求的那个拼写）+ 那一份的来源指纹。
+        // **身份**（T05）：解析到的路径（内置默认没有路径 ⇒ 交本次请求的那个拼写）+ 那一份的来源摘要。
         // 只交名字就等于让导出**按名字重新解析一次** —— 同名的另一份文件会让"窗口里看见的"与"导出的"
         // 变成两个世界（实测：窗口用路径给的那一份，导出却按名字解析到另一份同名文件）。
         meta_.profile_handover = loaded.profile.is_named_file() ? loaded.profile.source_path : request_.profile;
         std::string profile_sha_error;
         meta_.profile_sha256 = profile_source_sha256(loaded.profile, &profile_sha_error);
         if (meta_.profile_sha256.empty()) {
-            return fail("the physics profile '" + request_.profile + "': the source fingerprint of it cannot be computed (" + profile_sha_error +
-                        "): without a fingerprint there is no identity and the export would degrade into resolving by name once again - refused, no session is created.");
+            return fail("the physics profile '" + request_.profile + "': the source digest of it cannot be computed (" + profile_sha_error +
+                        "): without a digest there is no identity and the export would degrade into resolving by name once again - refused, no session is created.");
         }
         // **有效重力**（T07）：重力是一件**世界输入**，由 ResolvedPhysicsInputs 持有。工程文件里那一格
         // 就是用户输入（装载过工程就听它的）；没有工程时才由 profile 提供默认值。
@@ -1421,7 +1421,7 @@ WorldRebuildReason TimelineSession::advance_world_policy(FrameIndex seed_frame) 
 //   * 切回实时（世界的起点 = 当前状态）：**什么都不做** —— 世界带着它此刻的状态继续走。切回来不是
 //     重建、也不是回退；那正是这条路要留住的东西。
 //
-//   两样**记账**跟着换：帧缓存的那些答案与"每一帧最后一次看到的指纹"，它们的前提都是"这一帧的字节
+//   两样**记账**跟着换：帧缓存的那些答案与"每一帧最后一次看到的摘要"，它们的前提都是"这一帧的字节
 //   只由帧号决定"（只有导出那份成立）。换过世界那一份之后，同一个帧号给出另一份字节是**正当的**，
 //   留着旧账会把正当的读数判成故障（frame_mismatch）或交回上一份世界的字节。
 PreviewSwitchReadings TimelineSession::switch_preview(WorldStartPoint point) {
@@ -1615,7 +1615,7 @@ bool TimelineSession::world_stands_on_the_cursor() const {
 // 的答案），所以"步长只能是 1/(30*N)"在这一处不是重新算一遍，而是**同一份**；越界的步长仍然由步进器
 // 那条既有的守卫（bad-step-seconds）挡下，这里不许另立一条尺子。
 //
-// 为什么**不**顺手更新 frames_（"这一帧最后一次看到的指纹"）：那要走 fingerprint_frame()，而它记在
+// 为什么**不**顺手更新 frames_（"这一帧最后一次看到的摘要"）：那要走 digest_frame()，而它记在
 // 求值重放那一相里 —— 常驻那一笔的耗时必须有自己的名字，不许被记成重放（那条结论会被这一笔污染）。
 // 要画的那批字节由**点名**那一步（窗口的装配）现算并自己记账，两条路各自成立。
 bool TimelineSession::continue_the_world_one_beat() {
@@ -1631,7 +1631,7 @@ bool TimelineSession::continue_the_world_one_beat() {
             evaluator_->republish_after_physics(scene_, frame);
             //   这一拍走出来的字节就是这一批，身份跟着走一格 —— 不写这一格，窗口那边会读到
             //   "还是刚交过来的那一批"，于是画的是上一拍的几何（那是静默的旧画面，不是省下来的时间）。
-            //   这一拍**一个摘要都不算**：帧指纹（0.66 MB / 那几个哈希）已经不在常驻这一拍的产品路径上，
+            //   这一拍**一个摘要都不算**：帧摘要（0.66 MB / 那几个哈希）已经不在常驻这一拍的产品路径上，
             //   谁要它就自己点名（点名的那条入口付它自己那一份）。
             content_sequence_++;
             // 走到这里"求值器手里那份"本来就是算数的（上面那一格为真才轮到这一拍）：这一句只是把
@@ -1763,11 +1763,11 @@ TimelineFrameIdentity TimelineSession::frame_identity_cells(FrameIndex frame) co
     return identity;
 }
 
-TimelineFrameFingerprints TimelineSession::fingerprint_frame() {
+TimelineFrameDigests TimelineSession::digest_frame() {
     // **不带计时器**：这一笔算在哪一相上由调用方说（重放那两条路把它记在重放那一相里 ——
     // 它是重放必然带来的下一笔，读的人看到的是"跑到这一帧要付多少"；实时预览那一拍把它记在
     // 常驻推进那一相里，因为那一拍没有重放）。每个调用点只套一层计时器。
-    TimelineFrameFingerprints fingerprints;
+    TimelineFrameDigests digests;
     for (std::size_t i = 0; i < scene_.models.size(); i++) evaluator_->skin(scene_, i);
     const std::vector<ModelEvaluation> &results = evaluator_->results();
 
@@ -1787,12 +1787,12 @@ TimelineFrameFingerprints TimelineSession::fingerprint_frame() {
             bone_hash.update(block, sizeof(block));
             world_hash.update(block, 16 * sizeof(float));
             local_hash.update(block + 16, 16 * sizeof(float));
-            fingerprints.bone_count++;
+            digests.bone_count++;
         }
         if (!results[i].skinned_positions.empty()) {
             position_hash.update(results[i].skinned_positions.data(),
                                  results[i].skinned_positions.size() * sizeof(Vec3));
-            fingerprints.vertex_count += results[i].skinned_positions.size();
+            digests.vertex_count += results[i].skinned_positions.size();
         }
         if (!results[i].skinned_normals.empty()) {
             normal_hash.update(results[i].skinned_normals.data(),
@@ -1804,27 +1804,27 @@ TimelineFrameFingerprints TimelineSession::fingerprint_frame() {
             pose_hash.update(block, sizeof(block));
             const unsigned char driven = pose.physics_driven ? 1u : 0u;
             pose_hash.update(&driven, 1);
-            // 「写回的位置算不算权威」也是通道内容的一部分：模式 2 的骨位置来自父链，不写进指纹就漏了它
+            // 「写回的位置算不算权威」也是通道内容的一部分：模式 2 的骨位置来自父链，不写进摘要就漏了它
             const unsigned char position = pose.physics_position ? 1u : 0u;
             pose_hash.update(&position, 1);
         }
     }
-    fingerprints.bone_sha256 = bone_hash.hex_digest();
-    fingerprints.world_sha256 = world_hash.hex_digest();
-    fingerprints.local_sha256 = local_hash.hex_digest();
-    fingerprints.vertex_sha256 = position_hash.hex_digest();
-    fingerprints.normal_sha256 = normal_hash.hex_digest();
-    fingerprints.pose_sha256 = pose_hash.hex_digest();
+    digests.bone_sha256 = bone_hash.hex_digest();
+    digests.world_sha256 = world_hash.hex_digest();
+    digests.local_sha256 = local_hash.hex_digest();
+    digests.vertex_sha256 = position_hash.hex_digest();
+    digests.normal_sha256 = normal_hash.hex_digest();
+    digests.pose_sha256 = pose_hash.hex_digest();
     Sha256 combined;
-    const std::string joined = std::string("mmdm.timeline.frame/1\nbone:") + fingerprints.bone_sha256 +
-                               "\nworld:" + fingerprints.world_sha256 +
-                               "\nlocal:" + fingerprints.local_sha256 +
-                               "\nvertex:" + fingerprints.vertex_sha256 +
-                               "\nnormal:" + fingerprints.normal_sha256 +
-                               "\npose:" + fingerprints.pose_sha256 + "\n";
+    const std::string joined = std::string("mmdm.timeline.frame/1\nbone:") + digests.bone_sha256 +
+                               "\nworld:" + digests.world_sha256 +
+                               "\nlocal:" + digests.local_sha256 +
+                               "\nvertex:" + digests.vertex_sha256 +
+                               "\nnormal:" + digests.normal_sha256 +
+                               "\npose:" + digests.pose_sha256 + "\n";
     combined.update(joined.data(), joined.size());
-    fingerprints.fingerprint = combined.hex_digest();
-    return fingerprints;
+    digests.digest = combined.hex_digest();
+    return digests;
 }
 
 void TimelineSession::write_edit_record(FrameIndex frame) {
@@ -2008,8 +2008,8 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
     const bool recomputed = evaluations_ != evaluations_before_the_seek;
     if (recomputed) {
         PhaseTimer timer(Phase::EvaluationReplay);
-        sample.frames = fingerprint_frame();
-        // 「这一帧真的推进过 substep 没有」是**这一帧**的事实，跟着指纹一起记账：只读的状态查询照抄它，
+        sample.frames = digest_frame();
+        // 「这一帧真的推进过 substep 没有」是**这一帧**的事实，跟着摘要一起记账：只读的状态查询照抄它，
         // 而不是自己再请求一遍（请求那条路命中缓存时会把这一格留在默认的 false 上）。
         sample.frames.physics_advanced = owned_stepper_ != nullptr && owned_stepper_->last_frame_advanced();
         //   **具名检查**（点名时跑，不再每帧自证）："回擦到任意帧 == 从起始帧连续跑到该帧"。
@@ -2017,7 +2017,7 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
         //   继续时，同一帧号给出另一份字节正是**它要走的路**，把它当故障就是把正常读数判成红。
         const auto seen = frames_.find(frame);
         if (named_frame_checks_ && starts_over && seen != frames_.end() &&
-            seen->second.fingerprint != sample.frames.fingerprint) {
+            seen->second.digest != sample.frames.digest) {
             sample.frame_mismatch = true;
             violation_ = "[FAIL] timeline: after going back to frame " + std::to_string(frame) +
                          " the computed bytes differ from the FIRST time this frame was reached (bone " +
@@ -2050,8 +2050,8 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
                    std::to_string(sample.phys_world_frame) + "->" + std::to_string(sample.world_frame_after) +
                    " rewound=" + (sample.rewound ? "yes" : "no") + " physics_advanced=" +
                    (sample.physics_advanced ? "yes" : "no") + " bone=" + sample.frames.bone_sha256.substr(0, 16) +
-                   " vertex=" + sample.frames.vertex_sha256.substr(0, 16) + " fingerprint=" +
-                   sample.frames.fingerprint.substr(0, 16) + " evaluations=" + std::to_string(evaluations_));
+                   " vertex=" + sample.frames.vertex_sha256.substr(0, 16) + " digest=" +
+                   sample.frames.digest.substr(0, 16) + " evaluations=" + std::to_string(evaluations_));
     display_frame_ = frame;
     return sample;
 }
@@ -2111,7 +2111,7 @@ MotionRange TimelineSession::refresh_after_edit() {
 
     range.cache_entries_dropped = cache_.size();
     cache_.clear();
-    frames_.clear();          // 同一帧的"上一次看到的指纹"同理：留着会拿编辑前的字节判 frame_mismatch
+    frames_.clear();          // 同一帧的"上一次看到的摘要"同理：留着会拿编辑前的字节判 frame_mismatch
     // 动画变了，所以这一帧的字节必须重新得到 —— 但**世界从哪开始**是另一件事：
     //   · 从起始帧跑：世界作废，第 N 帧的世界必须从起始帧连续跑到 N 重新得到；
     //   · 从当前状态继续：世界留在原地（那正是这条路要留住的东西），只把"求值器手里那份还算数"作废。
@@ -2585,14 +2585,14 @@ TimelineRun run_timeline(const TimelineRequest &request) {
 
 namespace {
 
-std::string frames_json(const TimelineFrameFingerprints &frames) {
+std::string frames_json(const TimelineFrameDigests &frames) {
     return "{\"bone_sha256\": " + json::quote(frames.bone_sha256) +
            ", \"world_sha256\": " + json::quote(frames.world_sha256) +
            ", \"local_sha256\": " + json::quote(frames.local_sha256) +
            ", \"vertex_sha256\": " + json::quote(frames.vertex_sha256) +
            ", \"normal_sha256\": " + json::quote(frames.normal_sha256) +
            ", \"pose_sha256\": " + json::quote(frames.pose_sha256) +
-           ", \"fingerprint\": " + json::quote(frames.fingerprint) +
+           ", \"digest\": " + json::quote(frames.digest) +
            ", \"bone_count\": " + json::integer(static_cast<long long>(frames.bone_count)) +
            ", \"vertex_count\": " + json::integer(static_cast<long long>(frames.vertex_count)) + "}";
 }
@@ -2838,7 +2838,7 @@ std::string timeline_run_summary(const TimelineRun &run) {
                "\n         vertex_sha256=" + sample.frames.vertex_sha256 +
                "\n         normal_sha256=" + sample.frames.normal_sha256 +
                "\n         pose_sha256=" + sample.frames.pose_sha256 +
-               "\n         fingerprint=" + sample.frames.fingerprint +
+               "\n         digest=" + sample.frames.digest +
                "\n         time=" + std::to_string(sample.time.numerator) + "/" +
                std::to_string(sample.time.denominator) + " seconds=" + sample.seconds_text +
                " edit_identity=" + sample.edit_identity +

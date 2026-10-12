@@ -8,7 +8,7 @@
 """视口里"拿鼠标改"的几何输入读的是**物理写回之前**那一遍姿态，所以同一次编辑在两种预览下写出同一批字节。
 
 判的是**外部行为与读数**，每一条读数都从**一次真跑**里取：gizmo_dump 的 JSON 报告（手柄命中那一块、
-拾取候选那一块、写回那一块的产物 sha256 与装配指纹）、脚本入口那条会话命令的答案、以及 src/ 上的一处
+拾取候选那一块、写回那一块的产物 sha256 与装配摘要）、脚本入口那条会话命令的答案、以及 src/ 上的一处
 **结构**声明（"这一处只有一处"这种事在读数上不可见，见最后那一条）。不测内部类、不测私有顺序。
 
 这一票要买的东西：
@@ -17,7 +17,7 @@
   它只由（动作，帧号）决定 ⇒ 两种预览下**逐位相同**，而且与 **--profile none**（那一档里两遍本来就是
   同一份）逐位相同。
 * 两种预览下**同一个抓取手势写出的字节逐位相同**：产物 sha256 / 编辑数据摘要 / 命中那根手柄 / 吸附后的
-  量 / 局部空间那三个轴，全都一样；而**画的那一批字节**（装配指纹）照样不同 —— 装配那条路读的仍然是
+  量 / 局部空间那三个轴，全都一样；而**画的那一批字节**（装配摘要）照样不同 —— 装配那条路读的仍然是
   物理写回之后那一遍（票 04/07 的读数因此一格都没动）。
 * **属性面板**（脚本入口那条 edit_pose）同理：两种预览下同一次编辑的产物 sha256 逐位相同。
 * 物理**关**的时候（--profile none）手柄落在**画的那一份**上、逐位相同 —— 也就是与改动前逐位相同
@@ -104,8 +104,8 @@ print("%(marker)s" + json.dumps({
     "product_bytes": evidence["product_bytes"],
     "product_sha256": evidence["product_sha256"],
     #   这一格判的是"两个预览下**画的字节**必须不同"⇒ 读**点名**要出来的内容摘要（appearance 的 upload_batch_sha256）。
-    #   不读 upload_fingerprint：那是这一批的**身份**，两个预览的名字/序号本来就不同，拿它比"变没变"永远为真。
-    "assembly_fingerprint": appearance["upload_batch_sha256"],
+    #   不读 upload_identity：那是这一批的**身份**，两个预览的名字/序号本来就不同，拿它比"变没变"永远为真。
+    "assembly_digest": appearance["upload_batch_sha256"],
     "assembly_frame": appearance["upload_frame"],
     "edit_frame": edit["frame"],
     "edit_bone": edit["selected_bone_name"],
@@ -115,9 +115,9 @@ print("%(marker)s" + json.dumps({
 
 #: 结构判据读的那几处：src/gui/gizmo_session.cpp 里读姿态的函数（按在文件里出现的顺序切段）。
 EDIT_HOSTS = ("begin_drag", "hit_test", "run_keypose_op", "pose_fields", "edit_pose_component")
-DRAWN_HOSTS = ("project_bone_pixel", "pose_fingerprint_at", "press")
+DRAWN_HOSTS = ("project_bone_pixel", "pose_digest_at", "press")
 HOST_HEADS = (("project_bone_pixel", "GizmoSession::BonePixelProjection GizmoSession::project_bone_pixel(int bone)"),
-              ("pose_fingerprint_at", "std::string GizmoSession::pose_fingerprint_at("),
+              ("pose_digest_at", "std::string GizmoSession::pose_digest_at("),
               ("press", "GizmoOpResult GizmoSession::press(float px, float py)"),
               ("begin_drag", "bool GizmoSession::begin_drag("),
               ("hit_test", "GizmoHandleHit GizmoSession::hit_test("),
@@ -236,11 +236,11 @@ def gestures_of(document):
     return None
 
 
-def assembly_fingerprint_of(document):
-    """这一跑最后交出去的那一批字节的指纹（画的那一份；装配那条路）。"""
+def assembly_digest_of(document):
+    """这一跑最后交出去的那一批字节的摘要（画的那一份；装配那条路）。"""
     if not isinstance(document, dict):
         return ""
-    return str((document.get("upload_after") or {}).get("fingerprint") or "")
+    return str((document.get("upload_after") or {}).get("digest") or "")
 
 
 def panel_line(stdout):
@@ -314,10 +314,10 @@ def gesture_problems(label, left, right):
         problems.append("%s: one of the two arms wrote no product at all (this comparison would be 'nothing"
                         " happened' twice): %r / %r"
                         % (label, left.get("product_sha256"), right.get("product_sha256")))
-    if left.get("assembly_fingerprint") == right.get("assembly_fingerprint"):
+    if left.get("assembly_digest") == right.get("assembly_digest"):
         problems.append("%s: the bytes the window would draw are the SAME in both previews (%s): the two"
                         " worlds did not diverge, so 'the edit's bytes agree' means nothing"
-                        % (label, left.get("assembly_fingerprint")))
+                        % (label, left.get("assembly_digest")))
     return problems
 
 
@@ -334,10 +334,10 @@ def panel_problems(label, left, right):
     if not left.get("product_sha256"):
         problems.append("%s: this edit produced no product bytes at all (nothing was written): %r"
                         % (label, left.get("product_sha256")))
-    if left.get("assembly_fingerprint") == right.get("assembly_fingerprint"):
+    if left.get("assembly_digest") == right.get("assembly_digest"):
         problems.append("%s: the bytes the viewport would upload are the SAME in both previews (%s): the two"
                         " worlds did not diverge, so this comparison means nothing"
-                        % (label, left.get("assembly_fingerprint")))
+                        % (label, left.get("assembly_digest")))
     return problems
 
 
@@ -413,7 +413,7 @@ def one_pass_problems(sources):
     if strays:
         problems.append("gizmo_session.cpp reads the edit pose from %s: the only places allowed are %s"
                         % (", ".join(strays), ", ".join(EDIT_HOSTS)))
-    #   ③ 画的那一份只许在点名的那三处被读：它们说的都是"你看见的那份"（骨在哪一像素、姿态指纹、
+    #   ③ 画的那一份只许在点名的那三处被读：它们说的都是"你看见的那份"（骨在哪一像素、姿态摘要、
     #      拾取那一下按像素找骨）。别处再读一次，就是编辑那一侧漏了一处。
     if session.count(DRAWN_CALL) != len(DRAWN_HOSTS):
         problems.append("gizmo_session.cpp reads the drawn pass (%r) %d time(s) (expected exactly %d: %s -"
@@ -679,7 +679,7 @@ class TheSameGestureWritesTheSameBytesTest(unittest.TestCase):
                 "edit_after_sha256": edit.get("after_sha256") or "",
                 "product_sha256": edit.get("product_sha256") or "",
                 "wrote_edit": bool(edit.get("wrote_edit")),
-                "assembly_fingerprint": assembly_fingerprint_of(document)}
+                "assembly_digest": assembly_digest_of(document)}
 
     def test_the_grab_gesture_really_grabbed_a_handle_and_wrote_a_key(self):
         for preview in PREVIEWS:
@@ -724,7 +724,7 @@ class TheSameGestureWritesTheSameBytesTest(unittest.TestCase):
         #   反证（控制组那条）：两条臂画出来的字节一样 ⇒ "编辑写出的字节一样"这句话就没意义了。
         left, right = self.reading(EXPORT), self.reading(REAL_TIME)
         broken = dict(right)
-        broken["assembly_fingerprint"] = left["assembly_fingerprint"]
+        broken["assembly_digest"] = left["assembly_digest"]
         problems = gesture_problems("the same grab gesture", left, broken)
         self.assertTrue(problems, "two arms that draw the same bytes are still judged as two worlds")
         self.assertIn("did not diverge", "\n".join(problems))

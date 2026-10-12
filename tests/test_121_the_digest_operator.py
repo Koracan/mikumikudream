@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程（**三次**：一台离屏窗口跑完整串请求、一次 timeline dump（那一跑交出
-#   两份参照值：那一帧的指纹与另一条前端点名求到的编辑数据摘要）与一次窗口探针
+#   两份参照值：那一帧的摘要与另一条前端点名求到的编辑数据摘要）与一次窗口探针
 #   —— 后两个也是 mmdm_gui.exe 的一次启动），所以它在 tests/run_all_collect.py 的
 #   WINDOW_COLD_START_BUDGETS 里有一笔预算 —— 那次冷启数是 worker 数出来的（数在 subprocess.Popen
 #   那条缝上），不是按耗时估的。一台窗口跑完整串请求是这笔预算小的原因。
@@ -12,7 +12,7 @@
 * **三个作用域的值与今天那几处产出的值逐位相同**（同一次真跑里对着判）：整份编辑数据 == 另一条前端
   （时间轴 dump 自己点名求到的那一格，两条路各自借一份宿主视图交字节）；视口那一批字节（装配出来的顶点流 + 索引流）==
   `appearance` 那条命令里点名要出来的那一格 `upload_batch_sha256`（它与装配的身份那一格是两件事）；
-  某一帧 == timeline dump 的 `requests[].frames.fingerprint`（今天给全 64 位的那一份读数）。
+  某一帧 == timeline dump 的 `requests[].frames.digest`（今天给全 64 位的那一份读数）。
   **判据里没有"新算一遍自己比自己"**：两侧都是产品那一跑自己交出来的读数。
 * **答案里的格子**：`digest_scope` 就是点名的那一个、`digest_value` 是 64 位小写 hex、与帧有关的
   两个作用域带 `digest_frame`（编辑数据那一份与帧无关 ⇒ 那一格**缺席**）。普通答案里这几格一个都没有。
@@ -285,7 +285,7 @@ class TheDigestOperatorTest(unittest.TestCase):
 
         * edit_data：那份 dump 自己点名求到的编辑数据摘要（它与会话命令借的不是同一份宿主视图，
           所以两边逐位相同这件事才说得过去）；
-        * frame：那一帧的全 64 位指纹（端口那边没有这一格：指纹只由这条前端印出来）。
+        * frame：那一帧的全 64 位摘要（端口那边没有这一格：摘要只由这条前端印出来）。
         """
         os.makedirs(TMP, exist_ok=True)
         path = os.path.join(TMP, "frame-%d.json" % WARM_FRAME)
@@ -307,7 +307,7 @@ class TheDigestOperatorTest(unittest.TestCase):
         if not hits:
             raise AssertionError("the timeline dump carries no request for frame %d" % WARM_FRAME)
         return {"edit_data": data.get("edit_before_sha256"),
-                "frame": hits[-1]["frames"]["fingerprint"]}
+                "frame": hits[-1]["frames"]["digest"]}
 
     @classmethod
     def console_face(cls, model, motion):

@@ -538,9 +538,9 @@ std::string current_executable_dir() {
 #endif
 }
 
-// 内置默认那份 profile 的**规范文本**：字段全列、顺序固定，供"内置来源"的指纹用。
+// 内置默认那份 profile 的**规范文本**：字段全列、顺序固定，供"内置来源"的摘要用。
 // （内置默认不是文件，没有字节可 hash；这样「profile 变了 sha 就变」仍然成立，日志里也说清了这一点。）
-// 它只有这一份实现：会话（窗口）与烘焙各自算一次这个指纹，两处各写一遍就会漂。
+// 它只有这一份实现：会话（窗口）与烘焙各自算一次这个摘要，两处各写一遍就会漂。
 std::string builtin_profile_canonical_text(const PhysicsProfile& profile) {
     char buffer[1024];
     std::snprintf(buffer, sizeof(buffer),

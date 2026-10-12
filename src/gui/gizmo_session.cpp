@@ -176,7 +176,7 @@ std::string upload_evidence_json(const GizmoUploadEvidence &evidence) {
     out += ",\"ok\":" + std::string(evidence.ok ? "true" : "false");
     out += ",\"frame\":" + json::integer(evidence.frame);
     out += ",\"instances\":" + json::integer(static_cast<long long>(evidence.instances));
-    out += ",\"fingerprint\":" + json::quote(evidence.fingerprint);
+    out += ",\"digest\":" + json::quote(evidence.digest);
     out += ",\"vertex_bytes\":" + json::integer(static_cast<long long>(evidence.vertex_bytes));
     out += ",\"index_bytes\":" + json::integer(static_cast<long long>(evidence.index_bytes));
     out += ",\"camera_matrix_sha256\":" + json::quote(evidence.camera_matrix_sha256);
@@ -698,7 +698,7 @@ void GizmoSession::run_takeover_for(GizmoOpResult &result, const TakeoverSubject
     }
 }
 
-std::string GizmoSession::pose_fingerprint_at(int frame, int bone, std::string *bone_world) {
+std::string GizmoSession::pose_digest_at(int frame, int bone, std::string *bone_world) {
     const TimelineFrameSample &sample = timeline().go_to(static_cast<FrameIndex>(frame));
     if (bone_world != nullptr) {
         Mat4 world = Mat4{};
@@ -716,14 +716,14 @@ void GizmoSession::fill_range_after_edit(GizmoOpResult &result) {
     const auto finish_upload = [&]() {
         result.upload_after = upload_evidence(result.frame, request_.width, request_.height);
         result.upload_changed = (result.upload_before.ok && result.upload_after.ok &&
-                                 !result.upload_before.fingerprint.empty() &&
-                                 result.upload_before.fingerprint != result.upload_after.fingerprint);
+                                 !result.upload_before.digest.empty() &&
+                                 result.upload_before.digest != result.upload_after.digest);
         if (result.upload_after.attempted && !result.upload_after.ok) {
             note("[FAIL] gizmo: after the edit the bytes-to-upload cannot be assembled:" + result.upload_after.error);
             return;
         }
         note("[INFO] gizmo: the uploaded bytes frame=" + std::to_string(result.upload_after.frame) + " sha256=" +
-             result.upload_before.fingerprint + " -> " + result.upload_after.fingerprint + " changed=" +
+             result.upload_before.digest + " -> " + result.upload_after.digest + " changed=" +
              (result.upload_changed ? "true" : "false") + " (instance 0 vertices sha256=" +
              result.upload_before.instance0_vertex_sha256 + " -> " +
              result.upload_after.instance0_vertex_sha256 + "; " +
@@ -746,7 +746,7 @@ void GizmoSession::fill_range_after_edit(GizmoOpResult &result) {
     result.stale_max_frame_after = range.stale_after;
     evaluated_frame_ = -1;   // 编辑换了动作 ⇒ 本会话"这一帧求过值了"这个判断也作废（下一步必须重求）
     const int frame = result.frame;
-    result.pose_after_sha256 = pose_fingerprint_at(frame, result.bone, &result.bone_world_after);
+    result.pose_after_sha256 = pose_digest_at(frame, result.bone, &result.bone_world_after);
     result.pose_changed = (!result.pose_before_sha256.empty() && !result.pose_after_sha256.empty() &&
                            result.pose_before_sha256 != result.pose_after_sha256);
     note("[INFO] gizmo: edit visible frame=" + std::to_string(frame) + " bone #" + std::to_string(result.bone) +
@@ -1114,7 +1114,7 @@ GizmoOpResult GizmoSession::release() {
     result.bone = selected;
     result.bone_name = bone_name;
     result.frame = request_.frame;
-    result.pose_before_sha256 = pose_fingerprint_at(request_.frame, selected, &result.bone_world_before);
+    result.pose_before_sha256 = pose_digest_at(request_.frame, selected, &result.bone_world_before);
     capture_upload_before(result);
 
     const bool rotates = gizmo_handle_is_rotate(drag_spec_.handle);
@@ -1308,7 +1308,7 @@ GizmoOpResult GizmoSession::run_undo_op(const GizmoOp &op, int index) {
             result.bone_name = subject.bone;
             if (bone >= 0) {
                 result.pose_before_sha256 =
-                    pose_fingerprint_at(target_frame, result.bone, &result.bone_world_before);
+                    pose_digest_at(target_frame, result.bone, &result.bone_world_before);
             }
         }
         capture_upload_before(result);
@@ -1356,7 +1356,7 @@ GizmoOpResult GizmoSession::run_undo_op(const GizmoOp &op, int index) {
 
     evaluated_frame_ = -1;
     if (result.bone >= 0) {
-        result.pose_after_sha256 = pose_fingerprint_at(target_frame, result.bone, &result.bone_world_after);
+        result.pose_after_sha256 = pose_digest_at(target_frame, result.bone, &result.bone_world_after);
     }
     result.pose_changed = (!result.pose_before_sha256.empty() && !result.pose_after_sha256.empty() &&
                            result.pose_before_sha256 != result.pose_after_sha256);
@@ -1379,14 +1379,14 @@ GizmoOpResult GizmoSession::run_undo_op(const GizmoOp &op, int index) {
     const auto finish_upload = [&]() {
         result.upload_after = upload_evidence(target_frame, request_.width, request_.height);
         result.upload_changed = (result.upload_before.ok && result.upload_after.ok &&
-                                 !result.upload_before.fingerprint.empty() &&
-                                 result.upload_before.fingerprint != result.upload_after.fingerprint);
+                                 !result.upload_before.digest.empty() &&
+                                 result.upload_before.digest != result.upload_after.digest);
         if (result.upload_after.attempted && !result.upload_after.ok) {
             note("[FAIL] gizmo: after the undo the bytes-to-upload cannot be assembled:" + result.upload_after.error);
             return;
         }
         note("[INFO] gizmo: the uploaded bytes frame=" + std::to_string(result.upload_after.frame) + " sha256=" +
-             result.upload_before.fingerprint + " -> " + result.upload_after.fingerprint + " changed=" +
+             result.upload_before.digest + " -> " + result.upload_after.digest + " changed=" +
              (result.upload_changed ? "true" : "false"));
     };
     finish_upload();
@@ -1420,7 +1420,7 @@ GizmoOpResult GizmoSession::run_edit_op(const GizmoOp &op, int index) {
     selection_.model = 0;
     selection_.bones.assign(1, bone);
 
-    result.pose_before_sha256 = pose_fingerprint_at(op.edit_frame, result.bone, &result.bone_world_before);
+    result.pose_before_sha256 = pose_digest_at(op.edit_frame, result.bone, &result.bone_world_before);
     capture_upload_before(result);
 
     const TakeoverSubject subject =
@@ -1519,7 +1519,7 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
     result.transform = key_space;
     result.transform_sha256 = gizmo_transform_sha256(key_space);
 
-    result.pose_before_sha256 = pose_fingerprint_at(op.edit_frame, result.bone, &result.bone_world_before);
+    result.pose_before_sha256 = pose_digest_at(op.edit_frame, result.bone, &result.bone_world_before);
     capture_upload_before(result);
 
     EditRequest edit;
@@ -1660,7 +1660,7 @@ GizmoOpResult GizmoSession::edit_pose_component(const GizmoPoseEditRequest &requ
     }
     result.transform = key_space;
     result.transform_sha256 = gizmo_transform_sha256(key_space);
-    result.pose_before_sha256 = pose_fingerprint_at(request.frame, result.bone, &result.bone_world_before);
+    result.pose_before_sha256 = pose_digest_at(request.frame, result.bone, &result.bone_world_before);
     capture_upload_before(result);
 
     EditRequest edit;
@@ -1784,7 +1784,7 @@ GizmoUploadEvidence upload_evidence_of(const ViewportScene &scene) {
     //   这一条就是**点名要那几个字节**的那条路：装配不喂哈希、也不记住一份旧值，
     //   所以两枚内容摘要在这里现算 —— 值就是装配出来的那几个 vector 的字节（同一份喂法，
     //   与 --viewport-dump 打出来的那两枚逐位相同）。
-    evidence.fingerprint = viewport_scene_fingerprint(scene);
+    evidence.digest = viewport_scene_digest(scene);
     evidence.vertex_bytes = scene.vertex_bytes;
     evidence.index_bytes = scene.index_bytes;
     evidence.camera_matrix_sha256 = scene.camera_matrix_sha256;
@@ -1947,8 +1947,8 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request) {
     const int last_frame = session.display_frame() >= 0 ? session.display_frame() : request.frame;
     run.upload_after = session.upload_evidence(last_frame, request.width, request.height);
     run.upload_changed = (run.upload_before.ok && run.upload_after.ok &&
-                          !run.upload_before.fingerprint.empty() &&
-                          run.upload_before.fingerprint != run.upload_after.fingerprint);
+                          !run.upload_before.digest.empty() &&
+                          run.upload_before.digest != run.upload_after.digest);
     if (run.upload_after.attempted && !run.upload_after.ok && run.violation.empty()) {
         run.violation = "after the run the bytes-to-upload cannot be assembled:" + run.upload_after.error;
     }
@@ -2196,8 +2196,8 @@ std::string gizmo_run_summary(const GizmoRun &run) {
                                               "] pose unchanged=" +
                                               (result.pose_before_sha256 == result.pose_after_sha256 ? "true"
                                                                                                      : "false") +
-                                              " upload " + result.upload_before.fingerprint + " -> " +
-                                              result.upload_after.fingerprint + " changed=" +
+                                              " upload " + result.upload_before.digest + " -> " +
+                                              result.upload_after.digest + " changed=" +
                                               (result.upload_changed ? "true" : "false"));
         } else if (result.kind == "hit") {
             const GizmoHandleHit &hit = result.handle_hit;
@@ -2223,8 +2223,8 @@ std::string gizmo_run_summary(const GizmoRun &run) {
                                               " write-back[operator " + result.edit.operator_name + " status=" +
                                               result.edit.status + " wrote_edit=" +
                                               (result.edit.wrote_edit ? "1" : "0") + "]" + " upload " +
-                                              result.upload_before.fingerprint + " -> " +
-                                              result.upload_after.fingerprint + " changed=" +
+                                              result.upload_before.digest + " -> " +
+                                              result.upload_after.digest + " changed=" +
                                               (result.upload_changed ? "true" : "false") + " visible=" +
                                               (result.pose_changed ? "true" : "false"));
         } else if (result.kind == "undo" || result.kind == "redo") {
@@ -2241,8 +2241,8 @@ std::string gizmo_run_summary(const GizmoRun &run) {
                                               (result.pose_changed ? "true" : "false") + " product " +
                                               std::to_string(result.undo_product_bytes) + " bytes sha256=" +
                                               result.undo_product_sha256 + " upload " +
-                                              result.upload_before.fingerprint + " -> " +
-                                              result.upload_after.fingerprint + " changed=" +
+                                              result.upload_before.digest + " -> " +
+                                              result.upload_after.digest + " changed=" +
                                               (result.upload_changed ? "true" : "false"));
         } else if (result.kind == "scrub") {
             line = log_line(LogLevel::Ok, "gizmo op " + std::to_string(result.index) + " scrub: frame=" +
@@ -2262,8 +2262,8 @@ std::string gizmo_run_summary(const GizmoRun &run) {
                                               std::to_string(result.max_frame_before) + "->" +
                                               std::to_string(result.max_frame_after) + " visible=" +
                                               (result.pose_changed ? "true" : "false")) + " upload " +
-                                               result.upload_before.fingerprint + " -> " +
-                                               result.upload_after.fingerprint + " changed=" +
+                                               result.upload_before.digest + " -> " +
+                                               result.upload_after.digest + " changed=" +
                                                (result.upload_changed ? "true" : "false");
         } else {
             line = log_line(LogLevel::Info, "gizmo op " + std::to_string(result.index) + " " + result.kind +

@@ -222,7 +222,7 @@ bool Viewport::build_resources(QRhiCommandBuffer *cb, std::string *failure) {
     //   （同一份数据、同一次装配）。从前这里把整份几何再哈希一遍，算出来的是同一个值
     //   —— 那一笔与"这一批是不是刚交过来的那一批"毫无关系。
     UploadRecord record;
-    record.fingerprint = scene_.fingerprint;
+    record.identity = scene_.identity;
     record.instances = scene_.instances.size();
     record.frame = scene_.frame;
     for (const ViewportInstanceData &data : scene_.instances) {
@@ -231,7 +231,7 @@ bool Viewport::build_resources(QRhiCommandBuffer *cb, std::string *failure) {
     }
     uploads_.push_back(record);
     report_.uploads = uploads_.size();
-    report_.fingerprint = record.fingerprint;
+    report_.identity = record.identity;
     resources_dirty_ = false;
     return true;
 }
@@ -242,7 +242,7 @@ void Viewport::initialize(QRhiCommandBuffer *cb) {
     report_.failure.clear();
     report_.line.clear();
     report_.ok = false;
-    report_.fingerprint.clear();
+    report_.identity.clear();
     reset_resources();
 
     QRhi *graphics = rhi();
@@ -283,7 +283,7 @@ void Viewport::initialize(QRhiCommandBuffer *cb) {
         triangles += data.triangle_count;
     }
     line += " vertices=" + std::to_string(vertices) + " triangles=" + std::to_string(triangles);
-    line += " scene_fingerprint=" + scene_.fingerprint;
+    line += " scene_identity=" + scene_.identity;
     report_.line = line;
 }
 

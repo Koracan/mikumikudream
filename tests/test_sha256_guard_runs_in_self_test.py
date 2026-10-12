@@ -67,7 +67,7 @@ SECOND = [
     "import hashlib",
     "",
     "",
-    "def fingerprint(blob):",
+    "def digest(blob):",
     "    return " + BARE + "blob).hexdigest()",
 ]
 #: 那句话在 SECOND 里的行号。

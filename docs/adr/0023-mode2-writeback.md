@@ -41,7 +41,7 @@ mode-2 骨的世界位置**逐字等于**「父骨（物理开那一趟）的世
 - **`pose_sha256` 把这一位算进去**（它对通道的含义是承重的）：每骨多一个字节。
 - **逐位承诺的边界**：`physics_probe --model`、6 个 `--synthetic`、`physics_selftest`、`dump_bones` 的物理关那一跑
   以及 mode-1 的物理开那一跑都逐位未动；变的是 mode-2 的求值结果本身（就是这次要修的东西）、
-  `eval_probe` 写回自检的口径、以及窗口指纹。
+  `eval_probe` 写回自检的口径、以及窗口那几枚摘要。
 
 ## Considered Options
 

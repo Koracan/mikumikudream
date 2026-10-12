@@ -15,7 +15,7 @@
 * **照片真的是那一帧的函数**：两帧上写出来的字节彼此不同（否则"按两次相同"这句话可以靠一张永远
   不变的图满足），而且那两串都不是空的。
 * **窗口那一面**：那条按需的只读 op（widgets）报的视口那一格，在第一次快门**之后**就站在会话此刻
-  那一帧上、指纹是 64 位十六进制、至少一个实例；而"交了几次"（handovers）在**一次**点名请求上恰好
+  那一帧上、身份是身份串、至少一个实例；而"交了几次"（handovers）在**一次**点名请求上恰好
   动一格 —— 这一半钉住"不是交两遍"：那条命令自己交过之后，端口那条收尾不该再交一次。
 * **产品自己那一格**：每条答案里报的 sha256 / 字节数 / 那一对宽高就是盘上那份 PNG 的（判据自己按
   tools/hashing.py 算一遍、自己读 IHDR）；响应的 state 说这是**真窗口**、窗口那一对几何不是 0。
@@ -81,7 +81,7 @@ MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 STAND_FRAME = 40
 OTHER_FRAME = 0
-#: 视口那份场景的指纹（一个 sha256 的十六进制形态）。
+#: 视口那份场景的身份（身份串的形态；那一批的摘要是 batch_sha256）。
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 #: 那一批要上传的字节的**身份**（它不是内容摘要）。
 BATCH_IDENTITY = re.compile(
@@ -174,18 +174,18 @@ def handover_problems(label, before, after, wanted):
 
 
 def window_standing_problems(label, widgets, state):
-    """窗口那一面：视口那一格此刻就是会话此刻那一帧、指纹非空、至少一个实例（空 = 一致）。"""
+    """窗口那一面：视口那一格此刻就是会话此刻那一帧、身份非空、至少一个实例（空 = 一致）。"""
     problems = []
     viewport = widgets.get(VIEWPORT_CELL)
     if not isinstance(viewport, dict):
         return ["%s: the on-demand reading carries no viewport at all: %s"
                 % (label, json.dumps(widgets, sort_keys=True))]
-    fingerprint = str(viewport.get("fingerprint") or "")
+    identity = str(viewport.get("identity") or "")
     #   两格分开看：身份那一格判形状，内容摘要那一格判 64 位（它是这一条按需读数
     #   自己点名要的）。
-    if not BATCH_IDENTITY.match(fingerprint):
-        problems.append("%s: the viewport holds no scene of its own (fingerprint=%r)"
-                        % (label, viewport.get("fingerprint")))
+    if not BATCH_IDENTITY.match(identity):
+        problems.append("%s: the viewport holds no scene of its own (identity=%r)"
+                        % (label, viewport.get("identity")))
     elif not HEX64.match(str(viewport.get("batch_sha256") or "")):
         problems.append("%s: the viewport reading carries no content digest for the batch it holds (%r)"
                         % (label, viewport.get("batch_sha256")))
@@ -326,7 +326,7 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
             self.assertEqual(problems, [], "\n".join(problems))
             readings.append({"handovers": block.get(HANDOVERS_CELL),
                              "frame": viewport.get("frame"),
-                             "identity": viewport.get("fingerprint"),
+                             "identity": viewport.get("identity"),
                              "batch_sha256": viewport.get("batch_sha256")})
             if index + 1 < BEAT_SAMPLES:
                 time.sleep(BEAT_GAP_S)
@@ -355,7 +355,7 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
         start = self.before_anything
         print("[T110] the on-demand reading before any press: %s" % json.dumps(start, sort_keys=True))
         viewport = start.get(VIEWPORT_CELL) or {}
-        self.assertEqual(str(viewport.get("fingerprint") or ""), "",
+        self.assertEqual(str(viewport.get("identity") or ""), "",
                          "the viewport already holds a batch of bytes before any request named the"
                          " appearance => this criterion cannot tell the first press from the second: %s"
                          % json.dumps(start, sort_keys=True))
@@ -421,7 +421,7 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
             problems += handover_problems(label, record["before"], record["after_the_first"], 1)
             problems += handover_problems("the second press after the cursor moved to %s" % record["label"],
                                           record["after_the_first"], record["after_the_second"], 1)
-            #   而且那份交给窗口的东西就是**会话此刻**那一帧（指纹与帧号都现读）。
+            #   而且那份交给窗口的东西就是**会话此刻**那一帧（身份与帧号都现读）。
             problems += window_standing_problems(label, record["after_the_first"],
                                                  record["first"]["state"])
             problems += window_standing_problems("the second press after the cursor moved to %s"

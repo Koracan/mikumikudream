@@ -67,7 +67,7 @@ VIEWPORT = re.compile(
     r"scene_upload=(?P<scene_upload>\S+) conclusion_frame=(?P<conclusion_frame>-?\d+) "
     r"conclusion_upload=(?P<conclusion_upload>\S+) "
     r"conclusion_batch_sha256=(?P<conclusion_batch_sha256>\S+) aspect=(?P<aspect>\S+) camera=(?P<camera>\S+) "
-    r"uploads=(?P<uploads>\d+) upload_fingerprint=(?P<upload_fingerprint>\S+) "
+    r"uploads=(?P<uploads>\d+) upload_identity=(?P<upload_identity>\S+) "
     r"upload_frame=(?P<upload_frame>-?\d+) upload_vertex_bytes=(?P<upload_vertex_bytes>\d+) "
     r"dirty=(?P<dirty>[01]) ledger=(?P<ledger>\S+) flushed=(?P<flushed>[01])$")
 TIMELINE = re.compile(
@@ -200,7 +200,7 @@ def batch_digest(proc, index):
     """那一条 op 的**内容摘要**（探针自己点名算出来的那 64 位），按 op 序号取。
 
 
-    为什么不是这一行上的 conclusion_upload / upload_fingerprint：那是这一批字节的**身份**
+    为什么不是这一行上的 conclusion_upload / upload_identity：那是这一批字节的**身份**
     （帧号 / 起始帧 / 预览态 / 会话侧序号 / 编辑版本号 / 条数），两个只增的序号在里面 —— 拿它判
     "字节是不是同一批"会恒真或恒假。读不到那一格就是一个失败：缺格不许读成"通过"。
     """
@@ -359,10 +359,10 @@ class ProbeCase(unittest.TestCase):
             #   从前这里判的是"算出来的那 64 位"；现在它是那一批的**身份**（装配不再哈希）——
             #   判据改判它的形状：帧 / 起始帧 / 预览态 / 会话侧序号 / 编辑版本号 / 条数 一格不能少，
             #   而"两次都是同一个常量"不会再是绿的；没有字节的那一拍（新建工程）它是**缺席**。
-            if viewport["upload_fingerprint"] == "-":
+            if viewport["upload_identity"] == "-":
                 self.assertEqual(viewport["upload_vertex_bytes"], "0", viewport["raw"])
             else:
-                self.assertRegex(viewport["upload_fingerprint"], BATCH_IDENTITY, viewport["raw"])
+                self.assertRegex(viewport["upload_identity"], BATCH_IDENTITY, viewport["raw"])
         if scene_upload is not None:
             self.assertEqual(viewport["scene_upload"], scene_upload, viewport["raw"])
         if upload is not None:
@@ -645,7 +645,7 @@ class RealWindowUploadTest(ProbeCase):
         self.assertGreater(uploads[2], uploads[1],
                            "in the real window from open-motion to frame:5 it **did not upload even once** more: %s" % uploads)
         #   这一格判的是"字节跟着帧走"：读的是探针自己点名算出来的那 64 位**内容摘要**。不能读
-        #   upload_fingerprint / conclusion_upload：那是那一批的**身份**（帧号 / 起始帧 / 预览态 /
+        #   upload_identity / conclusion_upload：那是那一批的**身份**（帧号 / 起始帧 / 预览态 /
         #   会话侧序号 / 编辑版本号 / 条数），里面两个序号只增不减 —— 同一帧读两次它也会不一样，
         #   拿它判"变没变"永远为真。
         self.assertNotEqual(batch_digest(proc, 2), batch_digest(proc, 1),
@@ -661,7 +661,7 @@ class RealWindowUploadTest(ProbeCase):
                                                     timeline_has_session=False)
         #   新工程之后那一批是**空**的 ⇒ 身份那一格也**缺席**：身份不是哈希，
         #   没有字节就没有身份（从前那一格是 sha256(空) 那个常量：一个真值，却是一份不存在的批次的）。
-        self.assertEqual(viewports(proc)[5]["upload_fingerprint"], "-", viewports(proc)[5]["raw"])
+        self.assertEqual(viewports(proc)[5]["upload_identity"], "-", viewports(proc)[5]["raw"])
         self.assertEqual(viewports(proc)[5]["upload_vertex_bytes"], "0", viewports(proc)[5]["raw"])
         self.assertNotRegex(steps(proc)[5]["message"], HEX64, steps(proc)[5]["raw"])
 
