@@ -147,8 +147,9 @@ bool params_from_kwargs(PyObject* kwargs, Params& out) {
     return true;
 }
 
-//   一段文本 -> 解析好的**一份对象**：全仓只有一处（会话状态那一份与算子的答案那一半各调它一次），
-//   所以"这段不是一份 JSON 对象"在每个出口都是同一句具名拒绝。定义在下面（与那句话住在一起）。
+//   一段文本 -> 解析好的**一份对象**：全仓只有一处（会话状态那一份与算子的答案那一半各调它一次）。
+//   解析不开时那句具名拒绝住在算子层（与缺窗口 / 缺会话那三句同一处，见 operators/registry.h）：
+//   控制端口也问同一句，所以"不是一份 JSON 对象"在两个出口逐字相同。
 PyObject* parse_one_json_object(const std::string& name, const std::string& text);
 
 //   answer_ran：这一份 dict 是**算子真的跑过**的那条路（拒绝那三条路是 false）。答案的数据那一半
@@ -632,12 +633,6 @@ SessionBinding* g_session_binding = nullptr;
 //   一份 JSON 对象」这条路能被**确定性**地造出来（真损坏 / 真信号都没法保证造得出）。它只影响被
 //   显式设置的那一次运行。
 const char kSessionStateInjection[] = "MMDM_SESSION_STATE_JSON";
-
-std::string not_one_json_object_refusal(const std::string& name)
-{
-    return name + ": the text it produced is not one JSON object (this front end builds that text itself,"
-                  " so that is a bug, not a caller error); it is refused rather than handed back as text";
-}
 
 //   「一段文本 -> 解析好的一份对象」**只有这一处**实现（会话命令的返回值与算子答案的数据那一半
 //   各调它一次）。解析用的是**运行期那个解释器自己的 json.loads**（标准库在运行期里），C++ 这边

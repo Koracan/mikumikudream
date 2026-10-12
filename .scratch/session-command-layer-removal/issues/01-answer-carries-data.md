@@ -46,3 +46,32 @@ mise run test --tier fast --no-build
 ```
 
 （快档收集集 2381 → 2390，多出来的 9 条正是新模块那 9 条；main 上的基线没动。）
+
+
+### 返工（tech lead 复核后收尾）
+
+**问题**：控制端口把 `result.data_json` **原样**嵌进信封，没判它是不是一份 JSON 值 —— 同一段坏文本在 Python 出口是具名拒绝（rc=2、什么都没交出去），在端口出口却会拼出一封**读不回来**的信封：同一个不变量在两个出口给出两个结论，而这正是这一票要消灭的东西。
+
+**修法（两处）**：
+
+1. **那句话只有一处实现**：`not_one_json_object_refusal(what)` 从 `src/cli/embedded_python.cpp` 挪到算子层那唯一一处具名理由旁边 —— 声明在 `src/operators/registry.h`（`missing_context_reason` 下面），定义在 **`src/operators/registry.cpp:68`**（一整行字面量 ⇒ "它只写了一次"按字节可判，与缺窗口/缺会话那三句同一条规矩）。Python 出口与端口出口**都问它**；`what` 是调用方给的名字或标签（Python 出口给算子名 —— 措辞逐字不变；端口给 `control_port: the operator '<名字>'`）。
+2. **端口那个出口判一次**：`is_one_json_object()`（问端口**自己那个**解析器 `JsonReader`，不引第二份解析器）判 `result.data_json` 是不是**一份对象**；声明带数据却交不出（**空串也算**）⇒ 按这条路既有的具名拒绝结束这条答案：`refused=true`、`exit_code=2`、`text`/`refusal` 就是上面那一句，**不许**把那段文本嵌进信封。算子**跑过了**（可能已改会话），所以这一条拒绝照样带着它那一行日志与产物。`src/control/control_port_declaration.h` 与 `--api-json` 那一块一个字没动（不新增第七张按需块表）。
+
+**判据**：
+
+* 器械里那条 BAD 检查改成**逐字比**：Python 出口给出来的那句 == `not_one_json_object_refusal("answer_probe_bad")`（挪窝不许改措辞，两个出口里任何一处自己再写一份都要红），并把那一句打在 `SENTENCE <句>` 那一行上（检查数仍是 11）。
+* 新判据类（同一模块，4 条）：拿`SENTENCE`那一行当针扫 `src/` —— 那句话只写在 `src/operators/registry.cpp` **一处**；扫描面自己报数（≥150 个源文件，且三个相关文件都在面上）；反证：把同一句话抄进一个前端 ⇒ 必须红并点名两处。
+* 端口的**负面分支今天驱动不了**（要真窗口 + 注册表里真的有声明者），所以没有为它造器械；端口的**正面**驱动（真窗口 + 真声明者）由 tech lead 记在票 03 的验收里。
+
+**既有判据**：一条都没改。`tests/test_91_console_and_executor.py`（逐字钉 `WHY session.state: the text it produced is not one JSON object`）61/61 绿、`tests/test_83_operator_declarations.py` 13/13 绿、`tests/test_71`（注释不许点文档）与 `tests/test_94`（CJK 字面量）绿。
+
+**验收**：
+
+```
+mise run build            -> [OK] D:\Koracan\source\cpp\mikumikudream\.dsh\wt\sclr\build\mmdm.exe
+mise run test --tier fast
+[RESULT] passed 2406, failed 0, errored 0, skipped 0, unknown 0 (per-item reasons are in the result file); not run full tier 397 cases (run them with: mise run test --tier full); self-test tier 260 cases (run them with: mise run test --tier self-test); foreign build 0 cases; prestage not run (this run has no module that needs packaged artifacts)
+```
+
+（快档收集集 2402 → 2406，多出来的 4 条正是新判据类那 4 条。）
+

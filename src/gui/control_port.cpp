@@ -570,6 +570,16 @@ const JsonValue* member_of(const JsonValue& object, const std::string& name)
     return nullptr;
 }
 
+//   「这段文本是**一份 JSON 对象**吗」：问的是端口**自己那个**解析器（读请求用的那一个）——
+//   前端不为这件事再引一个解析器（两份解析器迟早会漂）。它只判形状，不解释内容。
+bool is_one_json_object(const std::string& text)
+{
+    JsonValue value;
+    std::string problem;
+    JsonReader reader(text);
+    return reader.parse(&value, &problem) && value.kind == JsonValue::Kind::Object;
+}
+
 std::string string_array_json(const std::vector<std::string>& lines)
 {
     std::string out = "[";
@@ -2307,9 +2317,21 @@ struct ControlPort::Impl {
         //   答案的数据那一半：**声明**说带才带（问的是注册表上那一份），而值就在**这次调用**的结果里
         //   —— call_operator() 是整份赋值（out = op->execute(...)），上一次的旧值没有留下的路。
         //   取值那一格用的是算子报出来的原样文本（raw 嵌进信封，不是引号字符串）。
-        outcome.data = (status == mmdm::CallStatus::Ran && declares_data_answer(name->text))
-                           ? result.data_json
-                           : std::string();
+        const bool carries_data = status == mmdm::CallStatus::Ran && declares_data_answer(name->text);
+        //   取到了先判它是不是**一份 JSON 对象**（空串也算不是）：不是就**不许**嵌进信封 ——
+        //   嵌进去的信封读不回来，而失败会落在离原因很远的地方（读的人要到"解析这封答案"那一行才
+        //   知道）。按这条路既有的具名拒绝结束这条答案：exit_code 2、refused、text 就是那一句
+        //   （那句话只有一处实现，与 Python 出口那一条逐字相同）。算子**跑过了**（它可能已经改了
+        //   会话），所以这一条拒绝照样带着它那一行日志与产物 —— 拒绝说的是这一格交不出去。
+        if (carries_data && !is_one_json_object(result.data_json)) {
+            outcome.refused = true;
+            outcome.exit_code = mmdm::exit_code_refused();
+            outcome.refusal =
+                mmdm::not_one_json_object_refusal("control_port: the operator '" + name->text + "'");
+            outcome.text = outcome.refusal;
+            return outcome;
+        }
+        outcome.data = carries_data ? result.data_json : std::string();
         outcome.exit_code = mmdm::exit_code_for(status, result.ok);
         outcome.refused = outcome.exit_code == mmdm::exit_code_refused();
         std::string text;

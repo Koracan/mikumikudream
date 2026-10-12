@@ -167,6 +167,12 @@ std::function<std::string(const Params&, const InteractionContext*)> needs_conte
 // 在每个前端都是**逐字相同**的那一句，而不是每个前端各写一遍（前端一写就会漂）。
 std::string missing_context_reason(unsigned requirement, const std::string& operator_name);
 
+//   「它交出来的那段文本不是一份 JSON 对象」那一句具名理由的**唯一**实现（与上面那三句同一处）：
+//   两个出口都问它 —— Python 出口把算子的答案解析成对象时、控制端口把那串文本嵌进信封之前。
+//   于是同一件拒绝在两个出口逐字相同；前端各写一份就是第二份会漂的措辞。
+//   what = 调用方给的名字或标签（Python 出口给算子的名字，端口给"哪条请求的哪个算子"）。
+std::string not_one_json_object_refusal(const std::string& what);
+
 // declare_context：声明「我需要交互上下文的哪几样」——**同时**记下那几位与 poll。
 // 工厂里的唯一写法；返回 op.poll，好让工厂把它写在一行上（返回值与 op.poll 是同一个函数对象）。
 std::function<std::string(const Params&, const InteractionContext*)> declare_context(Operator& op,

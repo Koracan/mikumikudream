@@ -93,7 +93,8 @@ const char kScript[] =
     "    mmdm.execute_operator('answer_probe_bad')\n"
     "    print('BAD', 'no refusal at all')\n"
     "except mmdm.ContextRefusedError as exc:\n"
-    "    print('BAD', exc.exit_code, 'not one JSON object' in str(exc))\n";
+    "    print('BAD', exc.exit_code)\n"
+    "    print('WHY', str(exc))\n";
 
 }  // namespace
 
@@ -144,9 +145,14 @@ int main() {
           "decl: an entry that declares nothing keeps today's cells exactly (no key, no empty value)");
     check(has_line(text, "UNDECLARED ['log', 'ok', 'operator']"),
           "decl: the declaration decides, not the slot (a filled slot is not handed out without it)");
-    check(has_line(text, "BAD 2 True"),
+    //   那一句拒绝住在**算子层那一处**（与缺窗口 / 缺会话那三句同一处），Python 出口只是照它交出去：
+    //   所以这里比的是**逐字相等** —— 那句话挪窝不许改措辞，而两个出口里任何一处自己再写一份都要红
+    //   （判据拿这一行当针去扫源码：这句话只写了一次）。
+    const std::string shared_sentence = mmdm::not_one_json_object_refusal("answer_probe_bad");
+    check(has_line(text, "BAD 2") && has_line(text, "WHY " + shared_sentence),
           "decl: a declared answer whose text is not one JSON object is the same named refusal"
-          " (ContextRefusedError, exit_code 2)");
+          " (ContextRefusedError, exit_code 2), and it is that one sentence word for word");
+    std::printf("SENTENCE %s\n", shared_sentence.c_str());
 
     std::printf("%d/%d 检查通过\n", checks - failures, checks);
     return failures == 0 ? 0 : 1;

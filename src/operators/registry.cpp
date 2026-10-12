@@ -60,6 +60,14 @@ std::string missing_context_reason(unsigned requirement, const std::string& oper
     return operator_name + ": refusing: the interactive context is missing something this entry needs";
 }
 
+//   同上：这句话**全仓只写了一次**（一整行字面量 ⇒ "它只写了一次"按字节可判）。
+//   它说的是"这段文本不是一份 JSON 对象"：那串字节是**同一个可执行文件自己拼的**，拼坏了是 bug、
+//   不是调用方的错，所以**拒绝**（exit_code 2），而不是把一段读不回来的文本交出去 —— 交出去会让
+//   失败落在离原因很远的地方（调用方在自己下标访问那一行才炸）。
+std::string not_one_json_object_refusal(const std::string& what) {
+    return what + ": the text it produced is not one JSON object (this front end builds that text itself, so that is a bug, not a caller error); it is refused rather than handed back as text";
+}
+
 std::function<std::string(const Params&, const InteractionContext*)> needs_context(
     unsigned requirements, const std::string& operator_name) {
     return [requirements, operator_name](const Params&, const InteractionContext* context) -> std::string {
