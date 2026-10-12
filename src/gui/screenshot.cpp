@@ -1,8 +1,8 @@
+#include "core/sha256.h"
 #include "gui/screenshot.h"
 
 #include <QtCore/QByteArray>
 #include <QtCore/QBuffer>
-#include <QtCore/QCryptographicHash>
 #include <QtCore/QDir>
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
@@ -176,7 +176,9 @@ ScreenshotOutcome capture_screenshot(QWidget& window, const ScreenshotRequest& r
                                    .arg(display).arg(bytes.size()).arg(on_disk.size()));
         return outcome;
     }
-    const QByteArray sha256 = QCryptographicHash::hash(on_disk, QCryptographicHash::Sha256).toHex();
+    Sha256 hasher;
+    if (!on_disk.isEmpty()) hasher.update(on_disk.constData(), static_cast<std::size_t>(on_disk.size()));
+    const QByteArray sha256 = QByteArray::fromStdString(hasher.hex_digest());
     const ColorStats colors = count_colors(image);
     const QString fontdir = qEnvironmentVariable("QT_QPA_FONTDIR");
 

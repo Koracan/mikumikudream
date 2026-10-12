@@ -1,4 +1,4 @@
-#include "report/sha256.h"
+#include "core/sha256.h"
 
 #include <cstring>
 

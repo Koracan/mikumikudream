@@ -1,5 +1,6 @@
 #include "gui/viewport_cli.h"
 
+#include "core/sha256.h"
 #include "gui/screenshot.h"
 #include "gui/shell.h"
 #include "gui/viewport.h"
@@ -8,7 +9,6 @@
 #include <QtCore/QByteArray>
 #include <QtCore/QCoreApplication>
 #include <QtCore/QEventLoop>
-#include <QtCore/QCryptographicHash>
 #include <QtCore/QDir>
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QFile>
@@ -200,7 +200,9 @@ FramebufferShot save_framebuffer_png(const QImage &image, const QString &path,
         const QRgb *row = reinterpret_cast<const QRgb *>(converted.constScanLine(y));
         for (int x = 0; x < converted.width(); ++x) seen.insert(row[x]);
     }
-    const QByteArray sha256 = QCryptographicHash::hash(on_disk, QCryptographicHash::Sha256).toHex();
+    Sha256 hasher;
+    if (!on_disk.isEmpty()) hasher.update(on_disk.constData(), static_cast<std::size_t>(on_disk.size()));
+    const QByteArray sha256 = QByteArray::fromStdString(hasher.hex_digest());
     outcome.ok = true;
     outcome.line = QString::fromUtf8(
                        "[OK] gui viewport shot: path=%1 size=%2x%3 bytes=%4 sha256=%5 colors=%6 "

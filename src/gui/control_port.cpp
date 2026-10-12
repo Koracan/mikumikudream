@@ -13,7 +13,7 @@
 #include "core/app_paths.h"   // file_exists()：偏好开关那份文件在不在
 #include "io/json_writer.h"
 #include "operators/registry.h"
-#include "report/sha256.h"
+#include "core/sha256.h"
 #include "runtime/data_dirs.h"
 
 #include <QtCore/QElapsedTimer>
