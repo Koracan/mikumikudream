@@ -18,6 +18,25 @@
 
 落地形状已经是量过的原型（“拍号算到点时刻 + 每拍重设 + 落后重锚到 now”）：那个补丁在当前 main 上锚点全命中（`timeline_panel.cpp` +60 / `.h` +9）—— 可以直接拿它当起点，但**判据与读数那一半要按本票重写**。
 
+
+## 收尾后重量（§0.1）：真资产的每拍工作与每拍进程 CPU
+
+前提：main `cdf67be`；被测二进制 `build/mmdm_gui.exe` sha1 `e728f04fea6cd231f42c6d0bce1ecf1378db9163`（构建时刻晚于 `src/` 下每一份输入）；真资产 miku.pmx + lamb-long.vmd；3 x 6 s 括号；机器干净（守卫 12 连清，等了 55 s；三条括号的 machine_before/after 都只有本次那台 `mmdm_gui` 与量尺自己的两个 `python`）。原始读数：`.dsh/wt/clock-harness/miku/miku-work.jsonl`（这一次那 3 条 bracket）、`log-miku.txt`、`machine-miku.log`、`quiet.log`。
+
+| 读数 | `3068221` 上那一档（旧） | 收尾后的 main（本条） | 变化 |
+|---|---|---|---|
+| 每拍工作（resident + assembly） | 3.751 / 4.251 / 4.208 ms（中位 4.21） | **4.336 / 4.447 / 4.410 ms**（中位 4.41） | +0.20 ms |
+| 每拍进程 CPU（进程外 GetProcessTimes 差 ÷ 拍数） | 7.568 / 7.267 / 6.714 ms（中位 7.27） | **8.654 / 8.413 / 6.731 ms**（中位 8.41） | +1.14 ms |
+| 拍周期 | 46.877 / 46.513 / 46.882 ms | **46.155 / 46.156 / 46.156 ms** | −0.72 ms |
+
+分解（本条）：`real_time_world_advance` 1.397 / 1.394 / 1.394 ms/拍 + `viewport_assembly` 2.940 / 3.053 / 3.016 ms/拍；摘要那三相（`edit_digest` / `motion_encode` / `evaluation_replay`）calls 仍是 0。
+
+⇒ **无名那一段（每拍进程 CPU − 每拍工作）从 ≈3.0 ms 涨到 ≈4.0 ms**（旧那一格是 7.27 − 4.21 = 3.06，本条是 8.41 − 4.41 = 4.00），工作仍只占名义周期 33.3333 ms 的 13%。票 01 的读数与验收以**本条**为准；票 03 那一格按本条改口径（它那一票自己再重量一次）。
+
+本档没有归因的：①46.155 ms/拍与旧档 46.88 ms/拍 差 0.72 ms（6 s 孔径 ±0.7%，两条都只说明"大致在 46 那一档"）；②它仍然不是 33.3333 ms —— 粗栅格那一半没有被这一档量到（本档没有换 PreciseTimer / 绝对日程）。
+
+读数里 `exe_sha1` 那一格前面多一个 `\`：那是 `sha1sum` 收到**含反斜杠的绝对路径**时对整行做的转义，不是 sha 的一部分；真值是 `e728f04f…f1378db9163`（另跑一次 `sha1sum build/mmdm_gui.exe` 从主检出根核过）。
+
 ## 复现命令与孔径（持久那一份：原来只有 `.dsh/tmp/` 里的报告记着，而 `mise run clean` 会清它）
 
 器械与脚本现在住 `.dsh/wt/clock-harness/`（在 `mise run clean` 的白名单里，不会被清；在主检出根跑，脚本自己按 AGENTS.md 找仓库根）：
