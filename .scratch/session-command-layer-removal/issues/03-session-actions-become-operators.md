@@ -4,7 +4,7 @@
 
 **Blocked by:** 01, 02.
 
-**Status:** ready-for-agent
+**Status:** landed（落地：main `6e712e5`；本票一笔。tech lead 复核：自跑一遍快档 2420/0；`--api-json` 的 `session` 块与 main **逐字节相同**（7014 字符）、`control_port` 块结构相同、算子 22 → 39 且多出来的正是那 17 条动作、声明带数据的**恰好**是那 17 条；自己另驱动了一遍新面（`select_bone` 拿回可下标的数据、离屏 `screenshot` 具名拒绝 rc=2、`mmdm.exe` 里 `invoke_operator` 具名拒绝 rc=2、CLI 那条 `set_frame` rc=3「这个前端没有这条入口」）。`mise run bench` 由 tech lead 补跑。两个开口已收进票 06 / 票 10，见 Comments 末段）
 
 - [x] 脚本用算子入口调一条会话动作，拿得到会话状态那份数据（可直接下标）。
 - [x] 一封控制端口请求调同一条动作，答案里同时有文本结论与那份数据。
@@ -143,3 +143,29 @@ mise run test --tier fast
 另外两条（因为动了测试机器那两张表）：`mise run test --tier self-test --no-build` ⇒
 `[RESULT] passed 260, failed 0, errored 0, skipped 0, unknown 0`；`mise run portable-build` ⇒
 `[OK]`（新单位在便携构建里也编得过）。
+
+### tech lead 复核对账（独立于上面的自测）
+
+* `mise run test --tier fast`（我自跑）：`passed 2420, failed 0, errored 0, skipped 0, unknown 0`。
+* `--api-json` 与 main 逐字比：`session` 块 7014 字符**逐字节相同**、`control_port` 块解析后相同、
+  `operators` 22 → 39（新增的正是 `edit_pose / export_baked_vmd / keypose / new_project / open_model /
+  open_motion / open_project / redo / reset_physics / save_project / screenshot / select_bone /
+  select_model / set_frame / set_preview / undo / window`），声明 `answer_carries_data` 的**恰好**这 17 条。
+* 另用一段自己的脚本驱动新面：脚本入口里 `mmdm.invoke_operator('select_bone', index='1')` 拿回可下标的 `data`
+  （`selected_bone=1`、骨名读出）；离屏下 `screenshot` 具名拒绝 `ContextRefusedError` / rc=2；`mmdm.exe -b` 里
+  同一句具名拒绝 rc=2；`mmdm set_frame --frame 3` 是 rc=3「这个前端没有这条入口」。
+* **bench 由我补跑**（这笔改在受那条契约守护的路上：`session_executor.cpp` 被重写）：`MMDM_TEST_LOAD='quiet: ...'`
+  下 `mise run bench --no-build` ⇒ `[OK] bench`，8 items / 8 measured / 0 void / 0 invalid，99.1 s；读数在
+  `build/bench-results/20261012T180345Z-bench.txt`（`premises = complete`，两枚 exe 的 sha256 印在 header 里）。
+  两条契约读数是平的：`read_only_command_slope` 的斜率 1x→2x `-0.066 µs/key`、2x→4x `+0.033 µs/key`
+  （`ceiling_us_per_key = 0.5`）；`edit_excess_over_digest_growth` 的超出量落在允许带内（`allowed 46.586 ms`）。
+
+### 两个开口的决议（tech lead）
+
+1. **内容级拒绝在算子面上报 rc=1 而不是 2**（你如实报上来的那条）：**收**，但不是本票的事 ⇒ 落成**票 10**
+   （`10-the-answer-can-say-it-refused.md`，`Blocked by: 04, 05`、`Blocks: 08`）。它必须在旧面删掉之前落地，
+   否则「拒绝必须能被判成什么都没做」这条不变量会随旧面一起消失；我实测到的两条读数写在那张票里。
+2. **`dump_bones` 撞名**：本票这样留（注册面留空 + 表里声明）是对的，**不收**在本票；收口写在**票 06** 的
+   Comments 里（旧面删掉之前必须有人收，两条候选路都写在那一份里）。我另核过：这一行**没有**被静默丢掉——
+   `register_the_session_faces()` 注册不上会往 stderr 打 `[FAIL]`，而表里那一行的 `face_note` 把撞名**声明**
+   出来了（不是运行时才发现）。
