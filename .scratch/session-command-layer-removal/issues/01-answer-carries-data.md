@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** landed（落地：main `4074b3c`；本票两笔 = `2ff73bb` + 收尾 `4074b3c`。tech lead 复核：自跑一遍快档 2406/0；`--api-json` 与 main 逐字比只多出 22 行 `answer_carries_data`；判据有反证臂（摘接线 / 删那行要红并点名）。验收帐见 Comments）
 
 - [x] 一条算子能声明"我的答案带数据"，另一些不声明；两类算子在四类前端上跑出来的结论与改动前逐字相同。
 - [x] 机读出口报得出每条算子的答案里有没有数据那一半，且报的就是注册表上那一份声明（不是第二处手写）。

@@ -4,7 +4,7 @@
 
 **Blocked by:** 01.
 
-**Status:** ready-for-agent
+**Status:** landed（落地：main `4074b3c`；本票一笔 `f497b1c`。tech lead 复核：自跑一遍快档 2406/0；另拿 main 的 mmdm_gui.exe 与这边的 exe 跑同一条 window_probe，KEYS 顺序 / VALS / evidence / appearance / digest / window 六处逐行相同 ⇒ 文本逐字不变这条我自己验过，不只靠既有判据。验收帐见 Comments）
 
 - [x] 那份数据的形状只写在一处（结构 + 枚举）；从结构导出文本只有一个点。
 - [x] 同一条请求交出来的文本与改动前**逐格相同**。
