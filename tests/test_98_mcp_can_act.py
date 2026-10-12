@@ -588,20 +588,31 @@ class TheSameActThroughSessionAndPyTest(unittest.TestCase):
                          "the real window did not take the same act twice: %s / %s"
                          % (fold(as_text(by_session.stderr)), fold(as_text(by_py.stderr))))
         first, second = parse_json(by_session.stdout), parse_json(by_py.stdout)
-        #   两串回应之间有几个**随时刻变的读数**（duration_ms / queue 那几格计数 / 命令条数），所以
-        #   整串逐字节比在这里不可判；可比的是判定、措辞与它们造成的效果。
-        for field in ("op", "context", "exit_code", "refused", "refusal", "text", "traceback", "log"):
+        #   两串回应之间有几个**随时刻变的读数**（duration_ms / queue 那几格计数 / 命令条数 / 那一格
+        #   计数），所以整串逐字节比在这里不可判；可比的是判定、措辞与它们造成的效果。
+        for field in ("op", "context", "exit_code", "refused", "refusal", "text", "traceback"):
             with self.subTest(field=field):
                 self.assertEqual(first.get(field), second.get(field),
                                  "the two routes disagree about %r on the real port: %r vs %r"
                                  % (field, first.get(field), second.get(field)))
+        #   log 那一格两路都要有、而且都是**这一次执行新增的**那一行会话账（行文本里带着那一格
+        #   计数 —— 每执行一次就往上走一格，所以逐字比它比不了；比的是"两路各交回这一行、点的是
+        #   同一个动作"）。
+        for name, answer in (("session", first), ("py", second)):
+            lines = answer.get("log")
+            self.assertEqual(len(lines or []), 1,
+                             "%s: the run answer does not carry exactly this run's one session-account"
+                             " line: %r" % (name, lines))
+            self.assertIn("app-session select_bone", lines[0],
+                          "%s: the line the answer carries does not name the action this run ran: %r"
+                          % (name, lines))
         self.assertEqual(first["state"]["selected_bone"], 1, "the act did not select that bone")
         #   会话读数也要一样。commands 那一格数的是命令日志的行数（每一次执行都往上走），它不是这次
         #   动作的效果；其余每一格都必须是同一次动作留下的同一个状态。
         first_state = dict(first["state"])
         second_state = dict(second["state"])
-        first_state.pop("commands", None)
-        second_state.pop("commands", None)
+        first_state.pop("account_lines", None)
+        second_state.pop("account_lines", None)
         self.assertEqual(first_state, second_state,
                          "the same act left the session in two different states:\n  %r\n  %r"
                          % (first_state, second_state))

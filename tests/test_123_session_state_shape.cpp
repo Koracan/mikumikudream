@@ -41,7 +41,7 @@ mmdm::SessionStateCells filled_cells() {
     cells.selected_bone = 11;
     cells.selected_bone_name = "probe bone";
     cells.bones = 206;
-    cells.commands = 42;
+    cells.account_lines = 42;
     cells.from_project = true;
     cells.project_path = "assets/probe.mmdm.json";
     cells.profile = "builtin-mmd";

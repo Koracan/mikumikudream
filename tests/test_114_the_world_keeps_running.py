@@ -494,9 +494,9 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
         while time.time() - cls.t0 < (HIDDEN_MS / 1000.0) + 0.4:
             time.sleep(0.05)
         cls.visible_since = time.time() - cls.t0
-        #   这一段是**静置一个括号**：括号里只有节拍，一条会话命令都没有（下面那两条读数之差只允许是
-        #   括号收尾那一次读数自己）。相位的名字那一条判据正是落在这一段上。
-        cls.grow_commands_before = cls.state().get("commands")
+        #   这一段是**静置一个括号**：括号里只有节拍，一条**会话动作**都没有（会话账那两格之差必须是 0）
+        #   —— 常驻那一拍自己的账落在**前端记录**里，不进会话账。相位的名字那一条判据正是落在这一段上。
+        cls.grow_commands_before = cls.state().get("account_lines")
         cls.grow_phases_before = cls.phases()
         cls.grow_phases_before_at = time.perf_counter()
         cls.grow_before = cls.widgets()
@@ -512,7 +512,7 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
                           (cls.grow_phases_after_at - cls.grow_widgets_after_at))
         cls.grow_visible_s = time.time() - cls.grow_t0
         cls.grow_delta = phase_delta(cls.grow_phases_before, cls.grow_phases_after)
-        cls.grow_commands_after = cls.state().get("commands")
+        cls.grow_commands_after = cls.state().get("account_lines")
 
         # ---- 切到导出预览：同一台窗口、同一份世界，静置同样什么都不许涨；切回实时再涨，而且不追补。
         cls.to_export = cls.run_script("mmdm.session.set_preview(%r)" % EXPORT)
@@ -822,15 +822,20 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
 
     def test_the_resident_beat_is_accounted_by_its_own_name_and_not_as_a_replay(self):
         moved = handovers_of(self.grow_after) - handovers_of(self.grow_before)
-        #   前提：那一段真的是"静置一个括号" —— 括号里一条会话命令都没跑（两次读数之差只多出收尾
-        #   那一次读数自己）。少了这一条，"重放那一格没动"就可能是"那段时间里根本没人干活"。
+        #   前提：那一段真的是"静置一个括号" —— 括号里一条**会话动作**都没跑（会话账那一格没长）。
+        #   少了这一条，"重放那一格没动"就可能是"那段时间里根本没人干活"；而"真的有人干活"由同一个
+        #   括号里的常驻那一相（resident 的调用数与交接数）判 —— 那笔账住在相位读数与控件读数里，
+        #   不在会话账上（常驻那一拍不是会话上的动作）。
         ran_inside = int(self.grow_commands_after or -1) - int(self.grow_commands_before or -2)
-        self.assertEqual(ran_inside, 1,
-                         "a session command ran inside the 'idle' bracket (commands %r -> %r), so it does not"
+        self.assertEqual(ran_inside, 0,
+                         "a session action ran inside the 'idle' bracket (account_lines %r -> %r), so it does not"
                          " judge a beat-only stretch" % (self.grow_commands_before, self.grow_commands_after))
+        self.assertGreater(moved, 0,
+                           "the resident beat handed over NOT ONE batch inside the bracket: then this stretch"
+                           " judges nothing")
         problems = resident_phase_problems("the visible stretch", self.grow_delta, moved)
         self.assertEqual(problems, [], "\n".join(problems))
-        print("[T114] the idle bracket (beats only, no session command in between): commands %s -> %s,"
+        print("[T114] the idle bracket (beats only, no session command in between): account_lines %s -> %s,"
               " resident calls %d / ms %s, evaluation_replay calls %d"
               % (self.grow_commands_before, self.grow_commands_after, beats_of(self.grow_delta),
                  cell(self.grow_delta, RESIDENT_PHASE)["ms"], cell(self.grow_delta, REPLAY_PHASE)["calls"]))

@@ -7,6 +7,9 @@ namespace mmdm {
 
 //   会话状态那一份（25 格，外加按请求点名才给的那三族读数）的**有类型的来源**。
 //
+//   那 25 格里有**一格**是会话自己那本账的行数（account_lines）：账的内容是会话发生过什么
+//   （真的动了会话的动作各一行），而这一格里只有那个**数** —— 账那一列没有面向脚本的读者。
+//
 //   为什么住算子层（src/operators），不住前端那一侧（src/cli 或 src/gui）：这一份说的是**会话**的
 //   形状 —— 有没有会话、装载了什么、站在哪一帧、撤销到哪里、物理与预览各是什么 —— 而算子层持有
 //   会话与全部实现（上一层只许组合、选路与提问，不许自己实现一份业务），四类前端都是它的读者。住 src/gui 会把
@@ -36,7 +39,7 @@ enum class SessionCell {
     Surface, HasWindow, HasSession,
     HasModel, HasMotion, ModelPath, MotionPath, ModelName,
     Frame, WorldFrame, StartFrame, EndFrame,
-    UndoDepth, UndoCursor, SelectedBone, SelectedBoneName, Bones, Commands,
+    UndoDepth, UndoCursor, SelectedBone, SelectedBoneName, Bones, AccountLines,
     FromProject, ProjectPath, Profile, Substeps, StepSeconds, Physics, Preview,
     ProductBytes, ProductSha256,
     UploadIdentity, UploadBatchSha256, UploadFrame, UploadVertices, UploadIndices,
@@ -74,7 +77,7 @@ struct SessionStateCells {
     long long selected_bone = -1;
     std::string selected_bone_name;
     long long bones = 0;
-    long long commands = 0;
+    long long account_lines = 0;
     bool from_project = false;
     std::string project_path;
     std::string profile;

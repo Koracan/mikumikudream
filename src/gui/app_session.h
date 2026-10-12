@@ -67,7 +67,7 @@ struct AppState {
     int selected_bone = -1;
     std::string selected_bone_name;
     std::size_t bones = 0;             // 模型的骨数（选中骨的下标判据就是它）
-    std::size_t commands = 0;          // 命令日志的行数（现读）
+    std::size_t account_lines = 0;     // 会话自己那本账现在有几行（现读；账的内容见下面 finish() 的分家）
     bool from_project = false;
     std::string project_path;
     std::string profile;
@@ -451,7 +451,15 @@ public:
     //   它是窗口的事，会话看不见自己被最小化。
     bool resident_loop_wanted() const;
     std::string state_text() const;
-    const std::vector<std::string>& command_log() const { return log_; }
+    //   会话账那一列：会话记下**自己发生过什么** —— 真的动了会话的动作各一行。**只追加**，
+    //   永不倒回（探针与控制端口的"这一次长了多少行"都是拿它的**计数差**算的）。
+    //   谁在读：旧面那条读整份账的入口，与控制端口 run 答案里那一段切片（这一次新增的那几行）。
+    //   新面没有整份账的读者 —— 脚本侧只有状态文档里那一格计数（account_lines）。
+    const std::vector<std::string>& session_account() const { return account_; }
+    //   前端记录那一列：这一跑里**这个前端**做了什么。前端自己的事（面板开关、帮助、视角、
+    //   控制台那一笔执行账、探针那份上传账、点名才给的读数…）与**被拒的那一次**都在这里，
+    //   不在会话账上 —— 账上那一行说的是会话真的发生过什么。
+    const std::vector<std::string>& front_end_record() const { return record_; }
     AppViewFlags views() const { return views_; }
     bool has_session() const { return session_ != nullptr; }
     TimelineSession* timeline_session() { return session_.get(); }
@@ -575,7 +583,9 @@ private:
     AppViewFlags views_;
     std::string last_error_;
     FileDialogAnswers dialogs_;
-    std::vector<std::string> log_;    // **只追加**的命令日志（探针数行数用的就是它）
+    //   两列**只追加**的账，各有一个写者（都是 finish()，判哪一列的那一处也在那里）：
+    std::vector<std::string> account_;   // 会话账（真动了会话的动作）
+    std::vector<std::string> record_;    // 前端记录（这个前端自己做的事）
 };
 
 }  // namespace gui

@@ -123,7 +123,9 @@ const std::vector<ControlPortField>& control_port_response_fields()
                                "thread when a control-class request answered it"},
         {"text", false, "what this run printed: the operator's log lines, or the script's output"},
         {"traceback", false, "the Python traceback, when the script itself raised"},
-        {"log", false, "the operator's log lines, one array element each"},
+        {"log", false, "the lines this run added, one array element each: an operator's own log lines,"
+                       " or the **session account** lines a script's run appended (the account is what the"
+                       " session records about itself: one line per action that really acted on it)"},
         {"outputs", false, "the products this run wrote: role / path / bytes / sha256"},
         {"state", false, "the session state read after the run (the same readings the window shows)"},
         {"window", false, "live window readings: geometry, poll counter, whether a modal is up"},
@@ -192,7 +194,11 @@ const std::vector<ControlPortField>& control_port_phase_fields()
                                     "with the digest of the frame that replay lands on. That digest "
                                     "exists only when this request really replays: a request that finds "
                                     "the world already standing on the frame computes no digest at all"},
-        {"state_and_log", true, "the session state snapshot and the log line a command composes"},
+        //   这一相是**每条命令的固定开销**：一次状态快照 + 组装那一行账。分家之后那一行落进
+        //   会话账（真的动了会话的动作）或前端记录（其余），相名字与它的两笔账不变。
+        {"state_and_log", true, "the session state snapshot and the accounting line a command composes"
+                                " (the session's own account when the action really acted, the front-end"
+                                " record otherwise)"},
         {"outline_and_live_range", true, "the outliner tree rebuild and the live-range recompute"},
         {"real_time_world_advance", true, "one beat of the resident advancement of the real-time preview: "
                                           "the world takes one more frame's worth of physics on the frame it "
@@ -243,7 +249,7 @@ const std::vector<ControlPortField>& control_port_control_absent_fields()
                          "session, so it carries none of it (absent, not a stale copy)"},
         {"window", false, "the live window readings: same - nothing on the window's thread took part "
                           "in this answer"},
-        {"log", false, "the session command log lines a run appended: nothing ran, so there are none"},
+        {"log", false, "the session account lines a run appended: nothing ran, so there are none"},
         {"outputs", false, "the products a run wrote: nothing ran, so there are none"},
         {"traceback", false, "the traceback of a script this very request raised: a control-class "
                              "request runs no script"},

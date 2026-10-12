@@ -17,7 +17,7 @@ for _extra in (HERE, TOOLS):
 import hashing  # noqa: E402
 import window_batch  # noqa: E402 —— 那批字节的两格（身份 / 内容摘要）只有一份解析实现
 from test_59_window_wiring import (  # noqa: E402
-    run_probe, run_raw, text_of, steps, one_step,
+    assert_one_accounting_line, run_probe, run_raw, text_of, steps, one_step,
 )
 import ground_truth as gt  # noqa: E402
 
@@ -176,7 +176,8 @@ class ImportPmxVmdTest(unittest.TestCase):
         self.assertEqual((step["ok"], step["status"]), ("1", "ok"), step["raw"])
         self.assertEqual(step["action"], "mmdm_action_import_pmx_vmd", step["raw"])
         self.assertEqual(step["command"], "open_model", step["raw"])
-        self.assertEqual(step["log_delta"], "1", "this entry must make the command log grow by **exactly one line**: %s" % step["raw"])
+        assert_one_accounting_line(self, step, account=1,
+                                   why="importing a PMX opens a session, so this entry **is** a session action: %s" % step["raw"])
         state = step["state_fields"]
         self.assertEqual(state["has_model"], "1", step["raw"])
         self.assertEqual(state["has_motion"], "0", step["raw"])
@@ -206,7 +207,7 @@ class ImportPmxVmdTest(unittest.TestCase):
                           " session' command: %s" % motion_step["raw"])
         self.assertEqual(motion_step["state_fields"]["has_motion"], "1", motion_step["raw"])
         self.assertEqual(motion_step["state_fields"]["end"], str(FIXTURE_END), motion_step["raw"])
-        self.assertEqual(motion_step["log_delta"], "1", motion_step["raw"])
+        assert_one_accounting_line(self, motion_step, account=1, why=motion_step["raw"])
 
     def test_an_unknown_extension_is_refused_by_name_and_leaves_the_session_alone(self):
         proc = run_probe("open-model:" + FIXTURE_MODEL, "trigger:mmdm_action_import_pmx_vmd",
@@ -221,7 +222,7 @@ class ImportPmxVmdTest(unittest.TestCase):
         step = assert_named_refusal(self, proc, words=("no model yet",), path=FIXTURE_MOTION,
                                     state={"has_session": "0", "has_model": "0", "has_motion": "0"})
         self.assertEqual(step["action"], "mmdm_action_import_pmx_vmd", step["raw"])
-        self.assertEqual(step["log_delta"], "1", step["raw"])
+        assert_one_accounting_line(self, step, account=1, why=step["raw"])
 
     def test_the_menu_item_and_the_probe_op_go_through_the_same_wrapper(self):
         proc = run_probe("open-model:", "trigger:mmdm_action_import_pmx_vmd",
@@ -238,7 +239,7 @@ class ImportPmxVmdTest(unittest.TestCase):
         self.assertIn("answer 1/2 of", blob, blob)
         self.assertIn("answer 2/2 of", blob, blob)
         for step in steps(proc):
-            self.assertEqual(step["log_delta"], "1", step["raw"])
+            assert_one_accounting_line(self, step, account=1, why=step["raw"])
 
 
 class ProjectCommandsTest(unittest.TestCase):
@@ -252,7 +253,7 @@ class ProjectCommandsTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, blob)
         step = one_step(proc, 0)
         self.assertEqual((step["ok"], step["status"]), ("1", "ok"), step["raw"])
-        self.assertEqual(step["log_delta"], "1", step["raw"])
+        assert_one_accounting_line(self, step, account=1, why=step["raw"])
         state = step["state_fields"]
         dump_rel = work("project-load.json")
         dump_proc = run_raw("timeline_dump", "--output", dump_rel, "--project-load", self.project,
@@ -359,7 +360,7 @@ class DialogPathTest(unittest.TestCase):
         proc = run_probe("trigger:mmdm_action_import_pmx_vmd", env={"MMDM_FILE_DIALOG_ANSWERS": ";"})
         step = assert_named_refusal(self, proc, words=("is EMPTY", "silently taken for the user cancelling"),
                                     state={"has_session": "0"})
-        self.assertEqual(step["log_delta"], "1", step["raw"])
+        assert_one_accounting_line(self, step, account=1, why=step["raw"])
 
     def test_a_headless_menu_click_without_an_injection_refuses_all_three_by_name(self):
         proc = run_probe("trigger:mmdm_action_import_pmx_vmd", "trigger:mmdm_action_open_project",
@@ -381,7 +382,8 @@ class DialogPathTest(unittest.TestCase):
         for step in steps(proc):
             self.assertEqual(step["ok"], "0", step["raw"])
             self.assertEqual(step["status"], "refused", step["raw"])
-            self.assertEqual(step["log_delta"], "1", step["raw"])
+            #   三个都是具名拒绝（什么都没做）⇒ 会话账一行都不长，那一行账在前端记录里。
+            assert_one_accounting_line(self, step, account=0, why=step["raw"])
         self.assertTrue(status_lines(proc)[2]["statusbar"].startswith("failed:"),
                         "the failure must be written into the status bar: %s" % (status_lines(proc)[2],))
         for entry in dialog_lines(proc):

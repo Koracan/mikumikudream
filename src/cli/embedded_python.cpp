@@ -606,7 +606,7 @@ PyObject* py_session_command(PyObject* self, PyObject* args, PyObject* kwargs)
     if (std::strcmp(command, "log") == 0) {
         PyObject* list = PyList_New(0);
         if (list == nullptr) return nullptr;
-        for (const std::string& line : binding->command_log()) {
+        for (const std::string& line : binding->session_account()) {
             PyObject* item = PyUnicode_FromString(line.c_str());
             if (item == nullptr || PyList_Append(list, item) != 0) {
                 Py_XDECREF(item);
@@ -1198,7 +1198,7 @@ ScriptReport ScriptInterpreter::run(const std::string& code)
     if (PyErr_CheckSignals() != 0) PyErr_Clear();
     SessionBinding* binding = g_session_binding;
     std::vector<std::string> before;
-    if (binding != nullptr) before = binding->command_log();
+    if (binding != nullptr) before = binding->session_account();
     //   这一次回显的东西**只有它自己的**：上一次执行回显过的不许流进来（那是 REPL 的屏幕，
     //   不是这一次的结论）。
     g_display_output.clear();
@@ -1273,10 +1273,10 @@ ScriptReport ScriptInterpreter::run(const std::string& code)
     ++executions_;
 
     if (binding != nullptr) {
-        const std::vector<std::string> after = binding->command_log();
-        report.log_before = before.size();
-        report.log_after = after.size();
-        for (std::size_t i = before.size(); i < after.size(); ++i) report.log.push_back(after[i]);
+        const std::vector<std::string> after = binding->session_account();
+        report.account_before = before.size();
+        report.account_after = after.size();
+        for (std::size_t i = before.size(); i < after.size(); ++i) report.account_lines.push_back(after[i]);
         report.state_json = binding->state_json();
     }
     return report;

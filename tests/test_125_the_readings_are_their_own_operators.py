@@ -541,7 +541,7 @@ class TheReadingsAnswerThroughTheOperatorFaceTest(unittest.TestCase):
 
     def test_the_old_face_and_the_operator_face_answer_the_same_cells(self):
         #   同一个会话状态上，两条面点名的那些格**逐位相同**（同一次运行的那一份文档）。
-        #   比的是"这一条请求点名要的那几格"：surface / commands 那种跟着"谁在问"与账走的格子不在此列。
+        #   比的是"这一条请求点名要的那几格"：surface / account_lines 那种跟着"谁在问"与账走的格子不在此列。
         per_reading = {
             "state": ("frame", "world_frame", "has_session", "has_model", "has_motion", "end_frame",
                       "undo_depth", "preview"),

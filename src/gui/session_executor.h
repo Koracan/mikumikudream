@@ -100,7 +100,7 @@ public:
     bool has_a_session() const;
     const std::string& surface() const { return surface_; }
     //   会话自己那本账（旧面 log() 那一条读的就是它）。
-    std::vector<std::string> command_log() const;
+    std::vector<std::string> session_account() const;
     //   手上那个会话对象（旧面那条绑定的命令记账与日志要用它）。
     AppSession* app_session() const { return session_; }
 
@@ -133,7 +133,7 @@ public:
     bool has_window() const override;
     std::string surface() const override;
     std::string state_json() const override;
-    std::vector<std::string> command_log() const override;
+    std::vector<std::string> session_account() const override;
     mmdm::SessionCommandResult run(const std::string& command,
                                    const std::vector<std::string>& positional,
                                    const std::vector<std::pair<std::string, std::string>>& named) override;

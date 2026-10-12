@@ -79,7 +79,7 @@ print('DATA_FRAME', answer['data']['frame'])
 print('DATA_SURFACE', answer['data']['surface'])
 print('TEXT', answer['log'][0][:60])
 print('OLD_FACE_FRAME', mmdm.session.state()['frame'])
-print('COMMANDS_BEFORE', mmdm.session.state()['commands'])
+print('ACCOUNT_BEFORE', mmdm.session.state()['account_lines'])
 for name, params in (('window', {}), ('screenshot', {'path': 'only-if-real-window.png'})):
     try:
         mmdm.invoke_operator(name, **params)
@@ -88,7 +88,7 @@ for name, params in (('window', {}), ('screenshot', {'path': 'only-if-real-windo
         print('REFUSED', name, exc.exit_code)
     except BaseException as exc:
         print('OTHER', name, type(exc).__name__)
-print('COMMANDS_AFTER', mmdm.session.state()['commands'])
+print('ACCOUNT_AFTER', mmdm.session.state()['account_lines'])
 print('FRAME_AFTER', mmdm.session.state()['frame'])
 '''
 
@@ -549,8 +549,8 @@ class TheScriptDrivesTheSessionThroughTheOperatorTest(unittest.TestCase):
                          % fold(self.proc.stdout + self.proc.stderr))
         self.assertNotIn("NOT_REFUSED", self.fields)
         self.assertNotIn("OTHER", self.fields)
-        #   什么都没做：会话那一格计数与那份状态一个字节都不动。
-        self.assertEqual(self.unique("COMMANDS_BEFORE"), self.unique("COMMANDS_AFTER"),
+        #   什么都没做：会话账那一格计数与那份状态一个字节都不动。
+        self.assertEqual(self.unique("ACCOUNT_BEFORE"), self.unique("ACCOUNT_AFTER"),
                          "a refused action touched the session account: %s"
                          % fold(self.proc.stdout + self.proc.stderr))
         self.assertEqual(self.unique("FRAME_AFTER"), ["5"],
@@ -619,7 +619,7 @@ class TheControlPortAnswersWithBothHalvesTest(unittest.TestCase):
                 self.assertNotIn("data", answer,
                                  "a refused answer carries the data half: %r" % sorted(answer))
                 state = answer.get("state") or {}
-                self.assertEqual(state.get("commands"), before.get("commands"),
+                self.assertEqual(state.get("account_lines"), before.get("account_lines"),
                                  "the refusal touched the session account: %s"
                                  % fold(json.dumps(answer))[:600])
                 self.assertEqual(state.get("frame"), 7, "the refusal moved the session")

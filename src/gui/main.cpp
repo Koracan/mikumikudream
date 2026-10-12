@@ -357,6 +357,7 @@ bool window_probe_request_from(const mmdm::gui::EntryArgs& args, WindowProbeRequ
 
 namespace {
 
+//   ① 这一条 op 恰好写了一行账（会话账 + 前端记录 = 1；面板开关那一条 0，控制台那一条按前端记录判）；
 //   ② trigger 的那一条结论必须属于**被触发的那个动作**（没接上时 last_outcome() 还是上一条）；
 //   ④ 这条 op 交下去的那批字节必须真的到了控件手里 —— 比的是**交接那一刻**两枚**内容摘要**
 //      （身份那一格里有一格是会话侧只增的装配序号，两边差一步是合法的；为什么不在很久之后再读控件，
@@ -367,40 +368,55 @@ struct OpCheck {
 };
 
 OpCheck check_window_op(const mmdm::gui::MainWindow& window, const mmdm::gui::WindowOp& op,
-                        std::size_t log_before, std::size_t log_after,
+                        std::size_t account_before, std::size_t account_after,
+                        std::size_t record_before, std::size_t record_after,
                         const std::string& conclusion_upload_sha256,
                         const std::string& widget_upload_sha256)
 {
     OpCheck check;
-    const long long delta = static_cast<long long>(log_after) - static_cast<long long>(log_before);
+    const long long account = static_cast<long long>(account_after) - static_cast<long long>(account_before);
+    const long long record = static_cast<long long>(record_after) - static_cast<long long>(record_before);
     const mmdm::gui::AppOutcome& outcome = window.last_outcome();
-    //   控制台那一条**不适用**「恰好一行」：动会话的不是这条 op，是那段代码（脚本跑了几条会话
-    //   命令，日志就长几行，外加这一行执行器的账）。它要判的是另一件事：账与命令**都**记上了，
-    //   且行数只增不减（少行 = 有人把记账摘掉了）。所以这里放行，正控由「每一行都来自会话或执行器」。
-    //   面板开关（View → 控制台那一项）也**不动会话** —— 它不是会话命令，所以它一条命令日志
-    //   都不该长。这一档反过来判 delta == 0：长了行就是它偷偷记了账（会话命令与面板开关要分开）。
+    //   这一条 op 往**会话账**（真的动了会话的动作）与**前端记录**（这个前端自己的事）里各添了几行。
+    //   会计分家之后这里判三件事（都按**计数差**，不读行文本）：
+    //
+    //   ① 面板开关（View → 控制台那一项）**不动会话**：它不是会话命令，会话账一行都不该长。
+    //      长了就是它偷偷记了会话的账（会话命令与面板开关要分开）；也因为它根本不经过会话那一层，
+    //      它连一条前端记录都不该长（这一档反过来也判 record == 0）。
+    //   ② 控制台那一条**不适用**「恰好一行」：动会话的不是这条 op，是那段代码（脚本真的跑了几条
+    //      会话动作，会话账就长几行）。它要判的是另一件事：执行器自己那一笔账记上了 —— 那条账
+    //      今天住在**前端记录**里（脚本自己跑的那些动作各有自己的会话账行）。少行 = 有人把记账摘掉了。
+    //   ③ 别的一律"恰好一行账"：合起来（会话账 + 前端记录）必须是 1 —— 一条 op 写一行，两列各归各的。
+    //      这一条仍然是窗口这一摊的**头号判词**：摘掉一个接线、接成空 lambda、忘了记账，三条里任意
+    //      一条都会让这个数变成 0（"这一项根本没接上会话"正是它要抓的）。
+    //   「哪几条该进会话账」由判据（tests/ 与 tools/check_portable.py）逐条钉：探针自己只判合计、
+    //   面板开关那一档与控制台那一档，不去替判据认一份"谁动了会话"的名单。
     if (op.kind == mmdm::gui::WindowOpKind::Trigger &&
         mmdm::gui::find_panel_toggle(op.name) != nullptr) {
-        if (delta != 0) {
-            check.failure = "op '" + op.text + "' made the command log grow by " + std::to_string(delta) +
-                            " lines (expected 0: a panel toggle is not a session command and must not be accounted)";
+        if (account != 0 || record != 0) {
+            check.failure = "op '" + op.text + "' made the session account grow by " + std::to_string(account) +
+                            " lines and the front-end record by " + std::to_string(record) +
+                            " lines (expected 0 and 0: a panel toggle is not a session command and does not"
+                            " go through the session's accounting at all)";
             return check;
         }
         check.ok = true;
         return check;
     }
     if (op.kind == mmdm::gui::WindowOpKind::Console) {
-        if (delta < 1) {
-            check.failure = "op '" + op.text + "' made the command log grow by " + std::to_string(delta) +
-                            " lines (expected at least 1: that one is the executor's ledger)";
+        if (record < 1) {
+            check.failure = "op '" + op.text + "' made the front-end record grow by " + std::to_string(record) +
+                            " lines (expected at least 1: that one is the executor's own ledger; the session"
+                            " account may stay at 0 when the code ran no session action)";
             return check;
         }
         check.ok = true;
         return check;
     }
-    if (delta != 1) {
-        check.failure = "op '" + op.text + "' made the command log grow by " + std::to_string(delta) +
-                        " lines (expected exactly 1): this one is NOT wired to the session"
+    if (account + record != 1) {
+        check.failure = "op '" + op.text + "' added " + std::to_string(account) + " lines to the session account"
+                        " and " + std::to_string(record) + " lines to the front-end record (together expected"
+                        " exactly 1): this one is NOT wired to the session"
                         " (was the connect removed? wired to an empty lambda? did the command forget to account?)."
                         " This is the top verdict of the window work - both counter-proof A (commenting out one connect)"
                         " and counter-proof B (wiring it to an empty lambda) go red on it.";
@@ -1180,7 +1196,11 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
     " and a not-implemented item must name its ticket number are verdicts of the probe itself)\n");
     for (std::size_t i = 0; i < args.ops.size(); ++i) {
         const mmdm::gui::WindowOp& op = args.ops[i];
-        const std::size_t before = window.session().command_log().size();
+        //   这一条 op 各往两本账里添了几行：**会话账**（真的动了会话的动作）与**前端记录**
+        //   （这一跑里这个前端做的事：帮助 / 面板开关 / 视角 / 控制台那一笔执行账…）。
+        //   两条都按**计数差**读（不读行文本：判据不判措辞），合起来是"这一条 op 恰好写了一行账"。
+        const std::size_t account_before = window.session().session_account().size();
+        const std::size_t record_before = window.session().front_end_record().size();
         instrument.reset();
         instrument.arm();
         const mmdm::gui::Viewport::ViewNavigationEvents nav_before =
@@ -1198,14 +1218,19 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
                 : std::string();
         instrument.disarm();   // 仪器只覆盖"这一条 op 本身"（后面的抽事件/刷新不算法）
         const long long op_ms = instrument.op_ms();
-        const std::size_t after = window.session().command_log().size();
+        const std::size_t account_after = window.session().session_account().size();
+        const std::size_t record_after = window.session().front_end_record().size();
         for (const std::string& note : outcome.notes) std::printf("%s\n", note.c_str());
-        std::printf("[STEP] window op %d %s ok=%d status=%s action=%s command=%s log_delta=%lld "
-                    "log_lines=%zu upload=%s viewport=%s upload_vertices=%zu upload_indices=%zu "
+        std::printf("[STEP] window op %d %s ok=%d status=%s action=%s command=%s account_delta=%lld "
+                    "account_lines=%zu record_delta=%lld record_lines=%zu upload=%s viewport=%s "
+                    "upload_vertices=%zu upload_indices=%zu "
                     "upload_frame=%d state=%s upload_error=%s message=%s\n",
                     static_cast<int>(i), op.text.c_str(), outcome.ok ? 1 : 0, outcome.status.c_str(),
                     outcome.action.c_str(), outcome.command.c_str(),
-                    static_cast<long long>(after) - static_cast<long long>(before), after,
+                    static_cast<long long>(account_after) - static_cast<long long>(account_before),
+                    account_after,
+                    static_cast<long long>(record_after) - static_cast<long long>(record_before),
+                    record_after,
                     outcome.upload_identity.empty() ? "-" : outcome.upload_identity.c_str(),
                     viewport_identity(window).empty() ? "-" : viewport_identity(window).c_str(),
                     outcome.upload_vertices, outcome.upload_indices, outcome.upload_frame,
@@ -1257,7 +1282,8 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
             failed = true;
         }
         const OpCheck check =
-            check_window_op(window, op, before, after, conclusion_upload_sha256, widget_upload_sha256);
+            check_window_op(window, op, account_before, account_after, record_before, record_after,
+                            conclusion_upload_sha256, widget_upload_sha256);
         if (!check.ok) {
             std::fprintf(stderr, "[FAIL] window op %d %s: %s\n", static_cast<int>(i), op.text.c_str(),
                          check.failure.c_str());
@@ -1338,9 +1364,10 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
         return 1;
     }
     const mmdm::gui::MainWindow::ViewportLedger final_ledger = window.viewport_ledger();
-    std::printf("[OK] gui window probe: actions=%zu ops=%zu log_lines=%zu viewport=%dx%d uploads=%zu "
-                "ledger=%s (exactly one line per trigger; the session state, the sha256 of the bytes to upload and the real upload ledger are above)\n",
-                mmdm::gui::app_actions().size(), args.ops.size(), window.session().command_log().size(),
+    std::printf("[OK] gui window probe: actions=%zu ops=%zu account_lines=%zu record_lines=%zu viewport=%dx%d uploads=%zu "
+                "ledger=%s (exactly one line per trigger, in the session's own account when the action really acted and in the front-end record otherwise; the session state, the sha256 of the bytes to upload and the real upload ledger are above)\n",
+                mmdm::gui::app_actions().size(), args.ops.size(),
+                window.session().session_account().size(), window.session().front_end_record().size(),
                 window.viewport() != nullptr ? window.viewport()->width() : 0,
                 window.viewport() != nullptr ? window.viewport()->height() : 0, final_ledger.uploads,
                 headless ? "unavailable(offscreen)" : "real");

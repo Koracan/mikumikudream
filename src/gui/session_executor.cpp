@@ -256,7 +256,7 @@ std::string session_state_json(const AppSession& session, bool has_window, const
     cells.selected_bone = state.selected_bone;
     cells.selected_bone_name = state.selected_bone_name;
     cells.bones = static_cast<long long>(state.bones);
-    cells.commands = static_cast<long long>(state.commands);
+    cells.account_lines = static_cast<long long>(state.account_lines);
     cells.from_project = state.from_project;
     cells.project_path = state.project_path;
     cells.profile = state.profile;
@@ -460,10 +460,10 @@ bool WindowSessionActions::take_the_naming()
     return named;
 }
 
-std::vector<std::string> WindowSessionActions::command_log() const
+std::vector<std::string> WindowSessionActions::session_account() const
 {
     if (session_ == nullptr) return std::vector<std::string>();
-    return session_->command_log();
+    return session_->session_account();
 }
 
 std::string WindowSessionActions::state_json() const
@@ -592,9 +592,9 @@ std::string WindowSessionBinding::surface() const { return actions_.surface(); }
 
 std::string WindowSessionBinding::state_json() const { return actions_.state_json(); }
 
-std::vector<std::string> WindowSessionBinding::command_log() const
+std::vector<std::string> WindowSessionBinding::session_account() const
 {
-    return actions_.command_log();
+    return actions_.session_account();
 }
 
 bool WindowSessionBinding::take_the_naming() { return actions_.take_the_naming(); }

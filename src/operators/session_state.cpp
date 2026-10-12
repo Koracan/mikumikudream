@@ -49,7 +49,7 @@ std::string cell_value(const SessionCellDecl& decl, const SessionState& state, c
         case SessionCell::SelectedBone:       return json::integer(cells.selected_bone);
         case SessionCell::SelectedBoneName:   return json::quote(cells.selected_bone_name);
         case SessionCell::Bones:              return json::integer(cells.bones);
-        case SessionCell::Commands:           return json::integer(cells.commands);
+        case SessionCell::AccountLines:       return json::integer(cells.account_lines);
         case SessionCell::FromProject:        return flag(cells.from_project);
         case SessionCell::ProjectPath:        return json::quote(cells.project_path);
         case SessionCell::Profile:            return json::quote(cells.profile);
@@ -97,7 +97,7 @@ const std::vector<SessionCellDecl>& session_state_cells()
         {SessionCell::SelectedBone, "selected_bone", SessionCellWhen::WithTheSession},
         {SessionCell::SelectedBoneName, "selected_bone_name", SessionCellWhen::WithTheSession},
         {SessionCell::Bones, "bones", SessionCellWhen::WithTheSession},
-        {SessionCell::Commands, "commands", SessionCellWhen::WithTheSession},
+        {SessionCell::AccountLines, "account_lines", SessionCellWhen::WithTheSession},
         {SessionCell::FromProject, "from_project", SessionCellWhen::WithTheSession},
         {SessionCell::ProjectPath, "project_path", SessionCellWhen::WithTheSession},
         {SessionCell::Profile, "profile", SessionCellWhen::WithTheSession},

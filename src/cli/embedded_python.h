@@ -95,7 +95,9 @@ public:
     virtual bool has_window() const = 0;
     virtual std::string surface() const = 0;
     virtual std::string state_json() const = 0;
-    virtual std::vector<std::string> command_log() const = 0;
+    //   会话自己那本账（只追加）：旧面那条 log() 读它，控制端口 run 答案里那一段切片也读它
+    //   —— 切片 = 这一次执行**新增**的那几行（前后各读一次，取差）。
+    virtual std::vector<std::string> session_account() const = 0;
     //   位置参数与关键字参数分开给：命令收哪几个参数是**声明**（算子层那张表，session_rows()），
     //   形状判定与实现在会话那一侧做，这一侧不猜。
     virtual SessionCommandResult run(const std::string& command,
@@ -131,9 +133,10 @@ struct ScriptReport {
     std::string text;
     std::string traceback;   // 代码自己抛了才有（Python 的 traceback）
     std::string refusal;     // 拒绝那一句，**逐字**与命令行打印的那一行相同
-    std::size_t log_before = 0;
-    std::size_t log_after = 0;
-    std::vector<std::string> log;   // 这一次往会话命令日志里追加的那几行
+    std::size_t account_before = 0;
+    std::size_t account_after = 0;
+    //   这一次往**会话账**里追加的那几行（前后两个计数也在：读的人不必再数一遍）。
+    std::vector<std::string> account_lines;
     std::string state_json;         // 跑完之后**现读**的会话状态
 };
 

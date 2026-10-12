@@ -17,7 +17,9 @@ for _extra in (HERE, TOOLS):
     if _extra not in sys.path:
         sys.path.insert(0, _extra)
 
-from test_59_window_wiring import run_probe, run_raw, text_of, steps, one_step  # noqa: E402
+from test_59_window_wiring import (  # noqa: E402
+    assert_one_accounting_line, run_probe, run_raw, text_of, steps, one_step,
+)
 from test_13_gui_shell import gui_environment  # noqa: E402
 import ground_truth as gt  # noqa: E402
 import hashing  # noqa: E402
@@ -866,7 +868,10 @@ class FailurePathsTest(unittest.TestCase):
         self.assertEqual(step["command"], "toggle_physics", step["raw"])
         self.assertIn("no session yet", step["message"], step["raw"])
         self.assertEqual(step["state_fields"]["has_session"], "0", step["raw"])
-        self.assertEqual(step["log_delta"], "1", "a refusal has to give exactly one line of command log as well: %s" % step["raw"])
+        #   拒绝 = 什么都没做：会话账一行都不长（那一行账照样有，它落在前端记录里）；
+        #   切物理 profile **真的动了会话**时那一行才进会话账（成功那一条由这一族别处判）。
+        assert_one_accounting_line(self, step, account=1,
+                                   why="a refusal must not grow the session account: %s" % step["raw"])
 
     def test_an_unknown_profile_name_is_refused_by_name(self):
         proc = run_raw("window_probe", "--profile", "does-not-exist-yet",

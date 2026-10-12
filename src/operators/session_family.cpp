@@ -43,7 +43,9 @@ const std::vector<SessionRowDecl>& session_rows() {
         //   （"还没有会话"也在那份文档里，它自己就说着这一格）。
         {"state", "state", {}, "the live state of this session, read now (not a cached copy)",
          SessionRowKind::NamedReading, SessionRowContext::None, false, "state", ""},
-        {"log", "log", {}, "the session command log so far, one line per command",
+        //   这一行的 doc 说的是旧面那条读整份账的入口（mmdm.session.log()）交出来的东西：
+        //   会话自己那本账，真的动了会话的动作各一行（拒绝与"没碰会话的那些"不在里面）。
+        {"log", "log", {}, "the session's own account so far, one line per action that really acted on it",
          SessionRowKind::Count, SessionRowContext::None, false, "", kCountFaceNote},
         {"evidence", "evidence", {},
          "the product this session's motion encodes to right now, produced because this request names it:"

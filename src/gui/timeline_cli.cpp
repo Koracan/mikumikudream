@@ -618,9 +618,9 @@ int run_script_mode(const TimelineArgs &args, int argc, char **argv) {
     if (report.refused && !report.refusal.empty()) {
         std::fprintf(stderr, "%s\n", report.refusal.c_str());
     }
-    std::printf("[INFO] entry 'python': the script ran on this session; session commands=%zu "
+    std::printf("[INFO] entry 'python': the script ran on this session; session account lines=%zu "
                 "undo=%zu/%zu frame=%d\n",
-                binding.command_log().size(), window.session().state().undo_depth,
+                binding.session_account().size(), window.session().state().undo_depth,
                 window.session().state().undo_cursor, window.session().state().frame);
     std::fflush(stdout);
     if (report.exit_code != 0) {

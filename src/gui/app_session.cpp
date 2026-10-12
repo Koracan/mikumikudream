@@ -19,6 +19,7 @@
 #include "io/json_writer.h"
 #include "io/nanoem_support.h"
 #include "operators/content_digest.h"   // 摘要算子的名字与作用域闭集（声明与实现读同一份）
+#include "operators/session_family.h"    // 会话那一族的唯一声明表：会话账与前端记录那条分界读它
 #include "operators/progress.h"
 #include "operators/registry.h"
 #include "gui/usage_text.h"
@@ -71,7 +72,9 @@ std::string describe_state(const AppState &state) {
     text += " selected_bone=" + std::to_string(state.selected_bone);
     text += " selected_name=" + quote(state.selected_bone_name);
     text += " bones=" + std::to_string(state.bones);
-    text += " commands=" + std::to_string(state.commands);
+    //   这一格是会话自己那本账的**行数**（不是行文本）：它是"会话发生过多少事"的计数，
+    //   也是脚本侧唯一读得到的那一格（状态文档里叫 account_lines）。
+    text += " account_lines=" + std::to_string(state.account_lines);
     text += " model=" + quote(state.model_name);
     text += " from_project=" + yes_no(state.from_project);
     text += " project=" + quote(state.project_path);
@@ -771,7 +774,7 @@ AppState AppSession::state() const {
     // 所以它要有自己的读数 —— 便宜不等于看不见。
     PhaseTimer timer(Phase::StateAndLog);
     AppState state;
-    state.commands = log_.size();
+    state.account_lines = account_.size();
     state.selected_bone = selected_bone_index();
     state.selected_bone_name = selected_bone_name();
     //   预览模式这一格住在会话这一层，不住在 TimelineSession 里：它是"看的方式"，而世界怎么推进由
@@ -811,6 +814,46 @@ AppState AppSession::state() const {
 
 std::string AppSession::state_text() const { return describe_state(state()); }
 
+namespace {
+
+//   这一条命令**真的动了会话**吗：会话账上那一行说的是会话真的发生过什么，所以这一问就是
+//   会话账与前端记录那条分界（唯一一处）。两侧都写出来，因为"谁动了会话"这件事没有第二处声明：
+//
+//     * 会话那一族名字（唯一那份声明表：operators/session_family.h）里 kind=Action 的行 ——
+//       除了答"眼前那个窗口"的那两条（window / screenshot 说的是窗口，不是会话）。表里没有
+//       会话名字的那些命令一律**不是**会话上的动作：点名才给的读数不碰会话，面板开关与帮助
+//       是窗口自己的事，控制台那一笔是执行器自己的账，探针那份上传账是窗口自己的读数…
+//     * 没有会话名字、但**真的改了会话**的那几条前端入口（窗口那条输入路、参数组开一个会话、
+//       切会话的物理 profile、时间轴控件自己跑的那一拍）。它们写在这里，因为那一份声明表
+//       只收"会话那一族"的名字；为什么是这几条，写在每一条的注释里。
+//
+//   被拒的那一次（ok=false，包括"跑了但判定否"的那一类）**不进会话账**：拒绝 = 什么都没做。
+//   于是账上每一行都对应一次真的发生了的事。
+bool the_session_is_the_one_it_acts_on(const AppOutcome& outcome) {
+    if (!outcome.ok) return false;   // 拒绝 / 跑了但判定否：什么都没做
+    const mmdm::SessionRowDecl* row = mmdm::find_session_row(outcome.command);
+    if (row != nullptr) {
+        //   会话那一族：动作才算动过会话（读数与那一格计数不碰会话），答窗口那两条不算。
+        return row->kind == mmdm::SessionRowKind::Action &&
+               row->context != mmdm::SessionRowContext::Window;
+    }
+    //   前端那几条**真的改了会话**的入口（没有会话名字 ⇒ 那张表里没有它们）：
+    //     * pick          —— 视口里点一下选中一根骨（命中与"点空了清掉选择"都改会话的选择）；
+    //     * grab_viewport / drag_viewport —— 手柄那一次拖拽真的写回了动作数据；
+    //     * toggle_physics —— 切的是**会话的** profile（菜单上那一项，今天还没有算子面）；
+    //     * playback_ticks —— 时间轴控件自己跑完的那几拍真的把会话推到了另一帧上；
+    //     * open_request  —— 「会话来源」那份参数组开出来的会话（命令行那个脚本入口走它）。
+    static const char* const kAlsoOnTheSession[] = {"pick", "grab_viewport", "drag_viewport",
+                                                    "toggle_physics", "playback_ticks",
+                                                    "open_request"};
+    for (const char* command : kAlsoOnTheSession) {
+        if (outcome.command == command) return true;
+    }
+    return false;
+}
+
+}  // namespace
+
 AppOutcome AppSession::finish(AppOutcome outcome) {
     const auto compose = [&outcome]() {
         return std::string(outcome.ok ? "[OK]" : "[FAIL]") + " app-session " + outcome.command + ": " +
@@ -818,13 +861,13 @@ AppOutcome AppSession::finish(AppOutcome outcome) {
     };
     outcome.state = state();
     {
-        // 日志那一行是"这条命令的结论"的组装（点名前缀 + 消息 + 状态文本），它与状态快照同一笔账：
-        // 两者都是每条命令都要付的尾巴。
+        // 这一行是"这条命令的结论"的组装（点名前缀 + 消息 + 状态文本），它与状态快照同一笔账：
+        // 两者都是每条命令都要付的尾巴。**每一条命令恰好写一行**，进两列里的一列：
+        // 真的动了会话的进会话账，其余（含被拒的那一次）进前端记录 —— 两条路径都只此处一处。
         PhaseTimer timer(Phase::StateAndLog);
-        log_.push_back(compose());
         outcome.state = state();
         outcome.log_line = compose();
-        log_.back() = outcome.log_line;
+        (the_session_is_the_one_it_acts_on(outcome) ? account_ : record_).push_back(outcome.log_line);
     }
     outcome.views = views_;
     // 编辑数据摘要**不在这里算**：这条尾巴是每一条命令都走的，而调用方大多不要它。要它的人点名
@@ -1284,7 +1327,8 @@ AppOutcome AppSession::new_project(const std::string &action) {
     preview_ = default_preview_name(has_a_real_window() && rhi_can_arrive());
     outcome.ok = true;
     outcome.status = "ok";
-    // 命令日志不清空：它是探针数这一项接上了没有的仪器，不是会话状态的一部分。
+    // 两本账都不清空：会话账与前端记录都只追加（"这一项接上了没有"的探针读的是**计数差**，
+    // 清一次会把那一笔读成负数），而它们不是会话状态的一部分。
     outcome.message = had ? "new project: the session went back to empty (model / motion / undo stack / selection all cleared)"
                           : "new project: it was already an empty session (this step is still a command and still records one line)";
     return finish(std::move(outcome));

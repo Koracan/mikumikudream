@@ -2418,6 +2418,9 @@ struct ControlPort::Impl {
         if (report.ran && named) window->show_the_session_now();
         outcome.text = report.text;
         outcome.traceback = report.traceback;
+        //   这一格是**这一次执行新增的会话账行**（前后各读一次会话账，取那一段）—— 落成会话账的
+        //   只有"真的动了会话的动作"，所以脚本没跑会话命令时它是空的（不是整份账，也不是上一次的）。
+        outcome.log = report.account_lines;
         outcome.exit_code = report.exit_code;
         if (report.refused || !report.ran) {
             outcome.refused = report.refused;

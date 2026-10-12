@@ -1264,8 +1264,9 @@ class TheStartFrameInTheRealTimePreviewTest(unittest.TestCase):
 
 PROBE_STEP = re.compile(
     r"^\[STEP\] window op (?P<index>\d+) (?P<op>\S+) ok=(?P<ok>[01]) status=(?P<status>\S+) "
-    r"action=(?P<action>\S+) command=(?P<command>\S+) log_delta=(?P<log_delta>-?\d+) "
-    r"log_lines=(?P<log_lines>\d+) upload=(?P<upload>\S+) viewport=(?P<viewport>\S+) "
+    r"action=(?P<action>\S+) command=(?P<command>\S+) account_delta=(?P<account_delta>-?\d+) "
+    r"account_lines=(?P<account_lines>\d+) record_delta=(?P<record_delta>-?\d+) "
+    r"record_lines=(?P<record_lines>\d+) upload=(?P<upload>\S+) viewport=(?P<viewport>\S+) "
     r"upload_vertices=(?P<upload_vertices>\d+) upload_indices=(?P<upload_indices>\d+) "
     r"upload_frame=(?P<upload_frame>\d+) state=(?P<state>.*?) "
     r"upload_error=(?P<upload_error>.*?) message=(?P<message>.*)$")
@@ -1332,10 +1333,15 @@ def menu_face_problems(label, action, ran, refused):
         if ran.get("action") != RESET_ACTION or ran.get("command") != RESET_COMMAND:
             problems.append("%s: the step after clicking the menu item reports action=%r command=%r, not %r/%r"
                             % (label, ran.get("action"), ran.get("command"), RESET_ACTION, RESET_COMMAND))
-        if ran.get("status") != "ok" or ran.get("log_delta") != "1":
-            problems.append("%s: clicking the menu item in the real-time preview gave status=%r log_delta=%r"
-                            " (it has to really run and add exactly one log line): %s"
-                            % (label, ran.get("status"), ran.get("log_delta"), fold(ran.get("message"), 400)))
+        #   重置物理真的动了会话（在世界里重新播种）⇒ 那一行账在**会话账**里，而且恰好一行。
+        account = int(ran.get("account_delta") or 0)
+        record = int(ran.get("record_delta") or 0)
+        if ran.get("status") != "ok" or account != 1 or account + record != 1:
+            problems.append("%s: clicking the menu item in the real-time preview gave status=%r"
+                            " account_delta=%r record_delta=%r (it has to really run and add exactly one"
+                            " line, to the session's own account): %s"
+                            % (label, ran.get("status"), ran.get("account_delta"), ran.get("record_delta"),
+                               fold(ran.get("message"), 400)))
         if RESEEDED_AT + "=" not in (ran.get("message") or ""):
             problems.append("%s: the click's own conclusion does not name the reseed (%s= ...): %s"
                             % (label, RESEEDED_AT, fold(ran.get("message"), 400)))
@@ -1377,9 +1383,10 @@ class TheMenuFaceTest(unittest.TestCase):
             raise AssertionError("the probe run did not produce the op readings %s (rc=%d): %s"
                                  % (missing, cls.proc.returncode, fold(cls.blob)))
         print("[T115] the menu item %s: %s" % (RESET_ACTION, fold(json.dumps(cls.actions.get(RESET_ACTION, {})), 300)))
-        print("[T115] clicking it in the real-time preview: status=%s log_delta=%s message=%s"
+        print("[T115] clicking it in the real-time preview: status=%s account_delta=%s record_delta=%s message=%s"
               % (None if cls.ran is None else cls.ran.get("status"),
-                 None if cls.ran is None else cls.ran.get("log_delta"),
+                 None if cls.ran is None else cls.ran.get("account_delta"),
+                 None if cls.ran is None else cls.ran.get("record_delta"),
                  fold(None if cls.ran is None else cls.ran.get("message"), 400)))
         print("[T115] clicking it in the export preview: status=%s message=%s"
               % (None if cls.refused is None else cls.refused.get("status"),

@@ -271,8 +271,9 @@ SESSION_BONES = "4"
 
 PROBE_STEP = re.compile(
     r"^\[STEP\] window op (?P<index>\d+) (?P<op>.*?) ok=(?P<ok>[01]) status=(?P<status>\S+) "
-    r"action=(?P<action>\S+) command=(?P<command>\S+) log_delta=(?P<log_delta>-?\d+) "
-    r"log_lines=(?P<log_lines>\d+) .*? state=(?P<state>.*?) upload_error=.*? message=(?P<message>.*)$")
+    r"action=(?P<action>\S+) command=(?P<command>\S+) account_delta=(?P<account_delta>-?\d+) "
+    r"account_lines=(?P<account_lines>\d+) record_delta=(?P<record_delta>-?\d+) "
+    r"record_lines=(?P<record_lines>\d+) .*? state=(?P<state>.*?) upload_error=.*? message=(?P<message>.*)$")
 PROBE_INFO = re.compile(
     r"^\[INFO\] gui window probe: platform=(?P<platform>\S+) window=(?P<width>\d+)x(?P<height>\d+) ")
 STATE_FIELD = re.compile(r"(?P<key>[a-z_]+)=(?P<value>'[^']*'|\S+)")
@@ -642,8 +643,10 @@ class SessionScreenshotWithoutAWindowTest(unittest.TestCase):
         #   拒绝 = 什么都没做：命令日志只多了那**一行**账（控制台这一次执行不是会话命令），
         #   会话没被动过，盘上一个字节都没有。
         self.assertIsNotNone(self.row, self.blob)
-        self.assertEqual(self.row["log_delta"], "1",
-                         "the refusal touched the session command log: %s" % self.blob)
+        #   拒绝 = 什么都没做：会话账一行都不长（控制台这一次执行自己的那一笔账落在前端记录里）。
+        self.assertEqual(self.row["account_delta"], "0",
+                         "the refusal touched the session account: %s" % self.blob)
+        self.assertEqual(self.row["record_delta"], "1", self.blob)
         self.assertEqual(self.row["state_fields"].get("has_session"), "1", self.blob)
         for field, value in (("frame", "0"), ("undo_depth", "0"), ("undo_cursor", "0"),
                              ("selected_bone", "-1"), ("bones", SESSION_BONES)):

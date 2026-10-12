@@ -47,8 +47,9 @@ MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 
 STEP = re.compile(
     r"^\[STEP\] window op (?P<index>\d+) (?P<rest>.*?) ok=(?P<ok>[01]) status=(?P<status>\S+) "
-    r"action=(?P<action>\S+) command=(?P<command>\S+) log_delta=(?P<log_delta>-?\d+) "
-    r"log_lines=(?P<log_lines>\d+) .*? state=(?P<state>.*?) upload_error=.*? message=(?P<message>.*)$")
+    r"action=(?P<action>\S+) command=(?P<command>\S+) account_delta=(?P<account_delta>-?\d+) "
+    r"account_lines=(?P<account_lines>\d+) record_delta=(?P<record_delta>-?\d+) "
+    r"record_lines=(?P<record_lines>\d+) .*? state=(?P<state>.*?) upload_error=.*? message=(?P<message>.*)$")
 CONSOLE_LINE = re.compile(
     r"^\[CONSOLE\] window op (?P<index>\d+) found=(?P<found>[01]) visible=(?P<visible>[01]) "
     r"executions=(?P<executions>-?\d+) text=(?P<text>.*)$")
@@ -320,8 +321,13 @@ class TheNamespacePersistsTest(unittest.TestCase):
                          "every console: op needs a [STEP] line: %d" % len(self.rows))
         for row in self.rows:
             self.assertEqual(row["ok"], "1", "this one did not run: %s" % fold(row["message"]))
-            self.assertGreaterEqual(int(row["log_delta"]), 1,
-                             "every console execution must leave at least one line in the command log (the executor's own bookkeeping): %s"
+            #   执行器自己那一笔账是**前端记录**里的一行（它记的是"这个前端跑了一段代码"）。
+            #   这些代码里一条会话动作都没有 ⇒ 会话账一行都不长（那几行由它们自己各记各的）。
+            self.assertGreaterEqual(int(row["record_delta"]), 1,
+                                    "every console execution must leave at least one line in the front-end"
+                                    " record (the executor's own bookkeeping): %s" % fold(row["message"]))
+            self.assertEqual(row["account_delta"], "0",
+                             "this piece of code ran no session action, yet the session account grew: %s"
                              % fold(row["message"]))
 
     def test_a_variable_from_an_earlier_execution_is_still_visible(self):
@@ -739,9 +745,11 @@ class TheMissingWindowIsRefusedByNameTest(unittest.TestCase):
 
     def test_the_refusal_did_nothing(self):
         line = self.refused_row()
-        #   拒绝 = 什么都没做：命令日志只多了那**一行账**（那不是一次会话命令），会话没被动过。
-        self.assertEqual(line["log_delta"], "1",
-                         "the missing-window refusal touched the command log: %s" % fold(line["message"]))
+        #   拒绝 = 什么都没做：会话账一行都不长（那一行账照样有 —— 它是执行器自己的，落在前端记录里），
+        #   会话没被动过。
+        self.assertEqual(line["account_delta"], "0",
+                         "the missing-window refusal touched the session account: %s" % fold(line["message"]))
+        self.assertEqual(line["record_delta"], "1", fold(line["message"]))
         wanted = (("frame", "0"), ("undo_depth", "0"), ("undo_cursor", "0"),
                   ("selected_bone", "-1"), ("bones", "4"))
         for field, value in wanted:
@@ -1159,9 +1167,11 @@ class TheUnreadableStateTextIsRefusedByNameTest(unittest.TestCase):
         for run in self.runs:
             with self.subTest(injected=run["injected"]):
                 row = self.refused_row(run)
-                #   拒绝 = 什么都没做：命令日志只多了那**一行账**（那不是一次会话命令），会话没被动过。
-                self.assertEqual(row["log_delta"], "1",
-                                 "the refusal touched the command log: %s" % fold(row["message"]))
+                #   拒绝 = 什么都没做：会话账一行都不长（那一行账照样有 —— 它是执行器自己的，
+                #   落在前端记录里），会话没被动过。
+                self.assertEqual(row["account_delta"], "0",
+                                 "the refusal touched the session account: %s" % fold(row["message"]))
+                self.assertEqual(row["record_delta"], "1", fold(row["message"]))
                 wanted = (("frame", "0"), ("undo_depth", "0"), ("undo_cursor", "0"),
                           ("selected_bone", "-1"), ("bones", "4"))
                 for field, value in wanted:

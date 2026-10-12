@@ -1856,7 +1856,7 @@ class TheRefusalsDidNothingTest(unittest.TestCase):
 
     def test_the_session_was_not_touched_by_any_of_them(self):
         for field in ("has_session", "has_model", "frame", "bones", "undo_depth",
-                      "undo_cursor", "selected_bone", "commands"):
+                      "undo_cursor", "selected_bone", "account_lines"):
             with self.subTest(field=field):
                 self.assertEqual(self.before["state"][field], self.after["state"][field],
                                  "the refusal changed the %s of the session (a refusal = nothing was done)" % field)
@@ -2438,7 +2438,7 @@ class TheControlClassCarriesNoSessionReadingsTest(unittest.TestCase):
     def test_the_session_and_the_queue_were_untouched_by_those_three(self):
         # "什么都没做"的字据在**下一次**普通回答里：读数照旧、队伍是空的，而且那块 control **不在**
         # 普通回答里（它只属于端口线程自己答出来的那些）。
-        for field in ("has_session", "has_model", "model_path", "frame", "bones", "undo_depth", "commands"):
+        for field in ("has_session", "has_model", "model_path", "frame", "bones", "undo_depth", "account_lines"):
             with self.subTest(field=field):
                 self.assertEqual(self.after["state"][field], self.loaded["state"][field],
                                  "one of those kills changed the %s of the session (a kill with nothing "

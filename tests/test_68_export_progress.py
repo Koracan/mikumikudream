@@ -353,7 +353,8 @@ def cancel_reading(proc, index, target, before_state):
         "ok": step["ok"],
         "status": step["status"],
         "message": step["message"],
-        "log_delta": int(step["log_delta"]),
+        "accounting_lines": int(step["account_delta"]) + int(step["record_delta"]),
+        "account_delta": int(step["account_delta"]),
         "state": step["state_fields"],
         "before": before_state,
         "progress": progress_of(proc, index),
@@ -446,8 +447,18 @@ def cancel_verdict(reading, target_sha_before, target_existed):
         problems.append("the undo stack moved (depth %s->%s cursor %s->%s): a cancelled export must not leave a half undo point"
                         % (reading["before"].get("undo_depth"), reading["state"].get("undo_depth"),
                            reading["before"].get("undo_cursor"), reading["state"].get("undo_cursor")))
-    if reading["log_delta"] != 1:
-        problems.append("the command log grew by %d lines (expected exactly 1)" % reading["log_delta"])
+    #   一次导出恰好写**一行**账（进度那一格不是一条命令，它一行都不该多出来）。那一行落在哪一列
+    #   看这一次导出真的做了什么：写成了（ok=1）就进**会话账**（导出真的动了会话手上的那份东西）；
+    #   被取消的那一次**什么都没落进会话**（产物没装上、撤销栈没动）⇒ 它那一行进**前端记录**。
+    if reading["accounting_lines"] != 1:
+        problems.append("this op wrote %d accounting line(s) altogether (expected exactly 1)"
+                        % reading["accounting_lines"])
+    else:
+        wanted_account = 1 if reading["ok"] == "1" else 0
+        if reading["account_delta"] != wanted_account:
+            problems.append("this export wrote %d session-account line(s) (expected %d: a written export is a"
+                            " session action, a cancelled one did nothing to the session)"
+                            % (reading["account_delta"], wanted_account))
     return {"ok": not problems, "why": "; ".join(problems)}
 
 
@@ -579,8 +590,10 @@ class ProgressIsRealTest(unittest.TestCase):
 
     def test_the_progress_is_not_a_command(self):
         step = step_of(self.proc)
-        self.assertEqual(step["log_delta"], "1",
-                         "the export made the command log grow by more than one line (did the progress become a command?): %s" % step["raw"])
+        self.assertEqual(int(step["account_delta"]) + int(step["record_delta"]), 1,
+                         "the export wrote more than one accounting line (did the progress become a command?): %s" % step["raw"])
+        self.assertEqual(step["account_delta"], "1",
+                         "this export wrote no session-account line (an export is a session action): %s" % step["raw"])
 
 
 class LongRealBakeStaysResponsiveTest(unittest.TestCase):
@@ -635,7 +648,9 @@ class LongRealBakeStaysResponsiveTest(unittest.TestCase):
         print("[T68] real asset product: %s %d bytes sha256=%s" % (self.product, size, match.group("sha")))
 
     def test_the_progress_is_not_a_command(self):
-        self.assertEqual(step_of(self.proc)["log_delta"], "1", step_of(self.proc)["raw"])
+        step = step_of(self.proc)
+        self.assertEqual(int(step["account_delta"]) + int(step["record_delta"]), 1, step["raw"])
+        self.assertEqual(step["account_delta"], "1", step["raw"])
 
 
 class FailurePathsKeepTheProgressClosedTest(unittest.TestCase):
@@ -763,8 +778,12 @@ class CancelStopsTheExportTest(unittest.TestCase):
         before = step_of(self.proc, CANCELLED_STEP - 1)["state_fields"]
         step = step_of(self.proc, CANCELLED_STEP)
         self.assertEqual((before["undo_depth"], before["undo_cursor"]), ("1", "0"), before)
-        self.assertEqual(step["log_delta"], "1",
-                         "the cancel made the command log grow by more than the one line every command gets: %s" % step["raw"])
+        self.assertEqual(int(step["account_delta"]) + int(step["record_delta"]), 1,
+                         "the cancel wrote more than the one line every command gets: %s" % step["raw"])
+        self.assertEqual(step["account_delta"], "0",
+                         "the cancelled export wrote a session-account line: it installed nothing and left the"
+                         " session untouched, so what happened belongs to the front-end record: %s" % step["raw"])
+        self.assertEqual(step["record_delta"], "1", step["raw"])
         self.assertEqual((step["state_fields"]["undo_depth"], step["state_fields"]["undo_cursor"]),
                          (before["undo_depth"], before["undo_cursor"]),
                          "the cancelled export moved the undo stack (a half undo point): %s" % step["raw"])

@@ -467,13 +467,14 @@ class ContractTest(unittest.TestCase):
         self.assertIn("key widgets=15/15", self.blob, self.blob)
 
     def test_each_help_trigger_still_produces_exactly_one_log_line(self):
-        from test_59_window_wiring import steps
+        from test_59_window_wiring import assert_one_accounting_line, steps
         lines = steps(self.proc)
         self.assertEqual(len(lines), 2, "each of the two triggers wants one [STEP] line:\n%s" % self.blob)
         for step in lines:
-            self.assertEqual(step["log_delta"], "1",
-                             "each trigger produces exactly one command log line (the criterion of ticket 01): %s" % step["raw"])
             self.assertEqual(step["ok"], "1", step["raw"])
+            #   帮助是**窗口自己的事**：它恰好写一行账，而那一行进前端记录，不进会话账。
+            assert_one_accounting_line(self, step, account=0,
+                                       why="help does not touch the session: %s" % step["raw"])
 
 
 

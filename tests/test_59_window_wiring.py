@@ -46,6 +46,89 @@ ACTIONS = {
 }
 NOT_IMPLEMENTED = [name for name, spec in ACTIONS.items() if spec[2] != 0]
 
+#: 每一条窗口 op 的那一行账落在哪一列（1 = 会话账，0 = 前端记录）。按 op 文本的前缀判，
+#: 理由写在这张表里 —— 判据的期望值不许由被测实现自己造，所以这张表就是这一票的口径。
+#:
+#: 会话账那一列说的是**会话真的发生过什么**：装载 / 擦帧 / 选择 / 打键 / 编辑 / 导出（它们真的
+#: 动了会话或会话手上的那份东西）。窗口自己的事（帮助 / 退出 / 面板开关 / 视角 / 时间轴控件自己
+#: 跑的那一拍 / 上传账 / 点名才给的读数 / 控制台那一笔执行账）进**前端记录**。
+ACCOUNT_LINE_BY_OP = (
+    ("open-model:", 1), ("open-motion:", 1), ("open-project:", 1), ("save-project:", 1),
+    ("export-baked-vmd:", 1), ("dump-bones:", 1),
+    ("frame:", 1), ("select:", 1), ("pick:", 1), ("outline:", 1), ("pose:", 1), ("keypose:", 1),
+    ("drag:", 1), ("grab:", 1), ("undo", 1), ("redo", 1),
+    ("assemble", 0), ("ledger", 0),
+    ("orbit:", 0), ("pan:", 0), ("zoom:", 0), ("align-camera", 0), ("pixel-of:", 0),
+    ("view-mouse:", 0),
+    # 时间轴控件自己跑的那几拍**真的把会话推到了另一帧上** ⇒ 它记在会话账上（与"擦帧"同一件事，
+    # 只是驱动它的是控件）；而视角那几条只改窗口看见的东西（会话状态那一份里没有相机这一格）。
+    ("play:", 1),
+)
+
+
+def account_line_of(op, ok=True):
+    """这一条 op 该往**会话账**里加几行。被拒的那一次一律 0（拒绝 = 什么都没做）。
+
+    `trigger:` 那一条按动作名问 ACCOUNT_LINE；`console:` 不在这张表里（那条 op 里跑了几条会话动作
+    由那段代码自己决定），调用方对它另判。
+    """
+    if not ok:
+        return 0
+    if op.startswith("trigger:"):
+        return ACCOUNT_LINE[op.split(":", 1)[1]][0]
+    for prefix, value in ACCOUNT_LINE_BY_OP:
+        if op.startswith(prefix):
+            return value
+    raise AssertionError("this op is not in the account/record table of this module: %r" % op)
+
+
+def assert_one_accounting_line(case, step, *, account, why=""):
+    """这一条 op 恰好写**一行**账，并且那一行落在**指定的那一列**（计数差，不读行文本）。
+
+    `account` 是"这一条 op 真的动了会话"时该有的数（1 = 会话账 / 0 = 前端记录）；**被拒的那一次
+    一律 0** —— 拒绝 = 什么都没做（这一半与"这一项接上了没有"同一条判词）。`why` 是把这个数写在
+    这里的理由（期望值由判据给，不许由被测实现自己造）。
+    """
+    what = step["op"]
+    case.assertEqual(int(step["account_delta"]) + int(step["record_delta"]), 1,
+                     "op %s wrote %s session-account line(s) and %s front-end-record line(s) (expected exactly"
+                     " ONE accounting line altogether) - is this one not wired to the session? %s"
+                     % (what, step["account_delta"], step["record_delta"], why))
+    wanted = account if step["ok"] == "1" else 0
+    case.assertEqual(step["account_delta"], str(wanted),
+                     "op %s wrote %s session-account line(s) (expected %s%s) - %s"
+                     % (what, step["account_delta"], wanted,
+                        "" if step["ok"] == "1" else ": this run was refused, and a refusal did nothing",
+                        why or "the account is what the session records about itself"))
+
+#: 每一项触发**那一行账落在哪一列**（1 = 会话账，0 = 前端记录）。期望值在这里逐条钉死，
+#: 不由被测实现自己造：会话账那一列说的是**会话真的发生过什么**，所以窗口自己的事
+#: （帮助 / 退出 / 面板开关 / 视角）不进它，而真的动了会话的动作都进它。
+#: 一行一件事的判据是 "account_delta == 这一格"（触发被拒时那一格是 0：拒绝 = 什么都没做）。
+ACCOUNT_LINE = {
+    # 会话语义的那些动作：它们真的动了会话
+    "mmdm_action_new_project": (1, "把会话清回空"),
+    "mmdm_action_import_pmx_vmd": (1, "装上一个会话（PMX 或 VMD）"),
+    "mmdm_action_open_project": (1, "用一个工程文件开一个会话"),
+    "mmdm_action_save_project": (1, "把会话写进工程文件（会话从此有一个工程路径）"),
+    "mmdm_action_export_baked_vmd": (1, "把会话的动作烘出来"),
+    "mmdm_action_undo": (1, "走撤销栈"),
+    "mmdm_action_redo": (1, "走重做栈"),
+    "mmdm_action_keypose": (1, "往会话的动作里打一个键"),
+    "mmdm_action_view_physics": (1, "切的是**会话的** profile"),
+    "mmdm_action_view_preview_export": (1, "会话在看哪一份预览（会话状态的一格）"),
+    "mmdm_action_view_preview_real_time": (1, "会话在看哪一份预览（会话状态的一格）"),
+    "mmdm_action_view_reset_physics": (1, "实时预览下重新播种会话的世界（导出预览下它具名拒绝 ⇒ 那一格是 0）"),
+    # 窗口自己的事：会话账一行都不长
+    "mmdm_action_quit": (0, "退出是窗口的事"),
+    "mmdm_action_view_viewport": (0, "面板开关"),
+    "mmdm_action_view_timeline": (0, "面板开关"),
+    "mmdm_action_view_panels": (0, "面板开关"),
+    "mmdm_action_view_align_camera": (0, "视角归窗口（会话状态那一份里没有相机这一格）"),
+    "mmdm_action_help_usage": (0, "帮助是窗口的事"),
+    "mmdm_action_help_about": (0, "帮助是窗口的事"),
+}
+
 INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_TIMELINE_SHRINK_LAST_FRAME",
               "MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_TIME_BASE",
               "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS")
@@ -60,8 +143,9 @@ HEX64 = r"[0-9a-f]{64}"
 
 STEP = re.compile(
     r"^\[STEP\] window op (?P<index>\d+) (?P<op>\S+) ok=(?P<ok>[01]) status=(?P<status>\S+) "
-    r"action=(?P<action>\S+) command=(?P<command>\S+) log_delta=(?P<log_delta>-?\d+) "
-    r"log_lines=(?P<log_lines>\d+) upload=(?P<upload>\S+) viewport=(?P<viewport>\S+) "
+    r"action=(?P<action>\S+) command=(?P<command>\S+) account_delta=(?P<account_delta>-?\d+) "
+    r"account_lines=(?P<account_lines>\d+) record_delta=(?P<record_delta>-?\d+) "
+    r"record_lines=(?P<record_lines>\d+) upload=(?P<upload>\S+) viewport=(?P<viewport>\S+) "
     r"upload_vertices=(?P<upload_vertices>\d+) upload_indices=(?P<upload_indices>\d+) "
     r"upload_frame=(?P<upload_frame>\d+) state=(?P<state>.*?) "
     r"upload_error=(?P<upload_error>.*?) message=(?P<message>.*)$")
@@ -75,7 +159,8 @@ VIEWPORT = re.compile(
     r"^\[VIEWPORT\] window op (?P<index>\d+) .*?conclusion_frame=(?P<conclusion_frame>-?\d+) "
     r"conclusion_upload=(?P<conclusion_upload>\S+) conclusion_batch_sha256=(?P<conclusion_batch_sha256>\S+) ")
 ACTION_COUNT = re.compile(r"^\[OK\] gui window probe: actions=(?P<actions>\d+) ops=(?P<ops>\d+) "
-                          r"log_lines=(?P<log_lines>\d+)", re.MULTILINE)
+                          r"account_lines=(?P<account_lines>\d+) record_lines=(?P<record_lines>\d+)",
+                          re.MULTILINE)
 
 
 def run_probe(*ops, **kwargs):
@@ -257,7 +342,7 @@ class EveryTriggerProducesExactlyOneLogLineTest(unittest.TestCase):
                                   "MMDM_FILE_DIALOG_ANSWERS": answers})
         cls.blob = text_of(cls.proc)
 
-    def test_all_fourteen_triggers_are_green_and_each_grows_the_log_by_exactly_one(self):
+    def test_all_fourteen_triggers_are_green_and_each_writes_exactly_one_line_where_it_belongs(self):
         self.assertEqual(self.proc.returncode, 0,
                          "triggering all 14 menu items must be green (rc=0):\n%s" % self.blob)
         listed = steps(self.proc)
@@ -266,10 +351,23 @@ class EveryTriggerProducesExactlyOneLogLineTest(unittest.TestCase):
                          "the number of triggered menu items is wrong: %d (expected %d)\n%s"
                          % (len(triggered), len(ACTIONS), self.blob))
         for step in triggered:
-            self.assertEqual(step["log_delta"], "1",
-                             "%s: after the trigger the command log grew by %s lines (expected **exactly 1 line**) -- this item is not wired to the session"
+            name = step["op"].split(":", 1)[1]
+            wanted, why = ACCOUNT_LINE[name]
+            if step["ok"] != "1":
+                # 拒绝 = 什么都没做 ⇒ 会话账一行都不长（那条账照样有：它落在前端记录里）。
+                wanted = 0
+                why += "（这一次被拒：什么都没做）"
+            account = int(step["account_delta"])
+            record = int(step["record_delta"])
+            self.assertEqual(account + record, 1,
+                             "%s: this trigger wrote %d session-account line(s) and %d front-end-record line(s)"
+                             " (expected exactly ONE line altogether) -- this item is not wired to the session"
                              " (the criterion and counter-evidence A/B share the same check_window_op()):\n%s"
-                             % (step["op"], step["log_delta"], step))
+                             % (step["op"], account, record, step))
+            self.assertEqual(account, wanted,
+                             "%s: this trigger added %d line(s) to the session account (expected %d: %s)"
+                             " -- the account is what the session records about itself:\n%s"
+                             % (step["op"], account, wanted, why, step))
 
     def test_every_triggered_action_reports_its_own_stable_name(self):
         for step in steps(self.proc):
@@ -306,7 +404,13 @@ class EveryTriggerProducesExactlyOneLogLineTest(unittest.TestCase):
         self.assertIsNotNone(match, self.blob)
         self.assertEqual(int(match.group("actions")), len(ACTIONS), self.blob)
         self.assertEqual(int(match.group("ops")), len(self.ops) + 2, self.blob)
-        self.assertEqual(int(match.group("log_lines")), len(self.ops) + 2, self.blob)
+        # 每一条 op 恰好写**一行**账 —— 两列合起来数（哪一列由上面那张表逐条钉）。
+        self.assertEqual(int(match.group("account_lines")) + int(match.group("record_lines")),
+                         len(self.ops) + 2, self.blob)
+        # 会话账那一列 = 两个装载 + 每一条**真的动了会话**的 op（被拒的那些不进它）。
+        expected_account = sum(account_line_of(step["op"], step["ok"] == "1")
+                               for step in steps(self.proc))
+        self.assertEqual(int(match.group("account_lines")), expected_account, self.blob)
 
 
 class SessionStateAndUploadBytesTest(unittest.TestCase):
@@ -511,7 +615,9 @@ class FileDialogInjectionTest(unittest.TestCase):
         self.assertEqual(one_step(proc, 0)["state_fields"]["model"], FIXTURE_MODEL_NAME, blob)
         self.assertEqual(one_step(proc, 1)["state_fields"]["has_motion"], "1", blob)
         for step in steps(proc):
-            self.assertEqual(step["log_delta"], "1", step["raw"])
+            # 两条 op 都是会话语义的动作（装 PMX / 装动作）⇒ 会话账各长一行。
+            self.assertEqual(step["account_delta"], "1", step["raw"])
+            self.assertEqual(step["record_delta"], "0", step["raw"])
 
     def test_an_empty_answer_queue_is_a_named_refusal(self):
         proc = run_probe("open-model:", env={"MMDM_FILE_DIALOG_ANSWERS": ";"})
@@ -567,16 +673,22 @@ class TheScriptIsOneRepeatableParameterTest(unittest.TestCase):
         self.assertEqual([step["op"] for step in lines], list(ops), blob)
         self.assertEqual(len(lines), 3, blob)
 
-    def test_one_trigger_is_exactly_one_command_log_line(self):
+    def test_one_trigger_is_exactly_one_accounting_line(self):
+        #   一条触发恰好写**一行**账；那一行落在哪一列看它是不是会话语义的动作 —— 这里两条正好
+        #   各占一列：新建工程真的清了会话（会话账），视口开关是窗口自己的事（前端记录）。
         proc = run_probe("trigger:mmdm_action_new_project", "trigger:mmdm_action_view_viewport")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         lines = steps(proc)
         self.assertEqual(len(lines), 2, blob)
         for step in lines:
-            self.assertEqual(step["log_delta"], "1",
-                             "each trigger must add exactly one command log line: %s" % step["raw"])
-        self.assertEqual(lines[-1]["log_lines"], "2", lines[-1]["raw"])
+            self.assertEqual(int(step["account_delta"]) + int(step["record_delta"]), 1,
+                             "each trigger must add exactly one accounting line: %s" % step["raw"])
+        self.assertEqual(lines[0]["account_delta"], "1", lines[0]["raw"])
+        self.assertEqual(lines[1]["account_delta"], "0", lines[1]["raw"])
+        self.assertEqual(lines[1]["record_delta"], "1", lines[1]["raw"])
+        self.assertEqual(lines[-1]["account_lines"], "1", lines[-1]["raw"])
+        self.assertEqual(lines[-1]["record_lines"], "1", lines[-1]["raw"])
 
     def test_a_parameter_that_is_not_declared_repeatable_is_refused_when_given_twice(self):
         #   与上一条成对：op 可重复，别的参数给两次仍然点名拒绝（同一份声明说了算）。

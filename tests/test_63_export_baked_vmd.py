@@ -19,7 +19,9 @@ for _extra in (HERE, TOOLS):
         sys.path.insert(0, _extra)
 
 import hashing  # noqa: E402
-from test_59_window_wiring import run_probe, run_raw, text_of, steps, one_step  # noqa: E402
+from test_59_window_wiring import (  # noqa: E402
+    assert_one_accounting_line, run_probe, run_raw, text_of, steps, one_step,
+)
 from test_13_gui_shell import gui_environment  # noqa: E402
 import ground_truth as gt  # noqa: E402
 
@@ -333,8 +335,8 @@ class ProductMatchesTheCliByteForByteTest(unittest.TestCase):
         step = export_step(proc)
         self.assertEqual(step["action"], "mmdm_action_export_baked_vmd", step["raw"])
         self.assertEqual(step["command"], "export_baked_vmd", step["raw"])
-        self.assertEqual(step["log_delta"], "1", "this entry must make the command log grow by **exactly"
-                         " one line**: %s" % step["raw"])
+        assert_one_accounting_line(self, step, account=1,
+                                   why="an export really acts on the session: %s" % step["raw"])
         self.assertEqual(sha256_of(product), self.cli_sha,
                          "the product of the menu entry differs from the one of the CLI:\n%s" % step["raw"])
         self.assertFalse(os.path.exists(absolute(product + ".part")), "a .part was left behind")
@@ -481,7 +483,7 @@ class FailurePathsTest(unittest.TestCase):
         step = assert_named_refusal(self, proc, words=("is EMPTY", "silently taken for the user cancelling"),
                                     source_sha=self.source_sha)
         self.assertEqual(step["action"], "mmdm_action_export_baked_vmd", step["raw"])
-        self.assertEqual(step["log_delta"], "1", step["raw"])
+        assert_one_accounting_line(self, step, account=1, why=step["raw"])
 
     def test_a_headless_menu_click_without_an_injection_refuses_by_name(self):
         proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
@@ -490,7 +492,7 @@ class FailurePathsTest(unittest.TestCase):
                                                        "a modal dialog is NEVER shown"),
          source_sha=self.source_sha)
         self.assertEqual(step["command"], "export_baked_vmd", step["raw"])
-        self.assertEqual(step["log_delta"], "1", step["raw"])
+        assert_one_accounting_line(self, step, account=1, why=step["raw"])
 
 def action_lines(proc):
     out = {}
@@ -688,7 +690,7 @@ class ContractTest(unittest.TestCase):
         step = export_step(proc)
         self.assertEqual(step["action"], "mmdm_action_export_baked_vmd", step["raw"])
         self.assertEqual(step["ok"], "1", step["raw"])
-        self.assertEqual(step["log_delta"], "1", step["raw"])
+        assert_one_accounting_line(self, step, account=1, why=step["raw"])
         self.assertTrue(os.path.isfile(absolute(product)), blob)
 
 

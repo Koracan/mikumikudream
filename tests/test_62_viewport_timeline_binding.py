@@ -15,6 +15,7 @@ if HERE not in sys.path:
 
 from test_13_gui_shell import gui_environment  # noqa: E402
 import ground_truth as gt  # noqa: E402
+from test_59_window_wiring import account_line_of  # noqa: E402 —— 那一行账落在哪一列（唯一一张逐 op 表）
 
 import tmp_root
 
@@ -56,8 +57,9 @@ def batches(proc):
 
 STEP = re.compile(
     r"^\[STEP\] window op (?P<index>\d+) (?P<op>\S+) ok=(?P<ok>[01]) status=(?P<status>\S+) "
-    r"action=(?P<action>\S+) command=(?P<command>\S+) log_delta=(?P<log_delta>-?\d+) "
-    r"log_lines=(?P<log_lines>\d+) upload=(?P<upload>\S+) viewport=(?P<viewport>\S+) "
+    r"action=(?P<action>\S+) command=(?P<command>\S+) account_delta=(?P<account_delta>-?\d+) "
+    r"account_lines=(?P<account_lines>\d+) record_delta=(?P<record_delta>-?\d+) "
+    r"record_lines=(?P<record_lines>\d+) upload=(?P<upload>\S+) viewport=(?P<viewport>\S+) "
     r"upload_vertices=(?P<upload_vertices>\d+) upload_indices=(?P<upload_indices>\d+) "
     r"upload_frame=(?P<upload_frame>\d+) state=(?P<state>.*?) "
     r"upload_error=(?P<upload_error>.*?) message=(?P<message>.*)$")
@@ -264,7 +266,7 @@ def setUpModule():
 
 class ProbeCase(unittest.TestCase):
     def assert_viewport_and_timeline_invariant(self, proc, index, *, previous=None, ok=True,
-                                               status=None, log_delta="1", words=(),
+                                               status=None, account_delta=None, words=(),
                                                scene_upload=None, upload=None, ledger=None,
                                                timeline_matched=None, timeline_has_session=None,
                                                uploads_after=None, expect_bytes_changed=None,
@@ -277,9 +279,17 @@ class ProbeCase(unittest.TestCase):
         self.assertIsNotNone(viewport, "op #%d is missing its [VIEWPORT] line:\n%s" % (index, blob))
         self.assertIsNotNone(timeline, "op #%d is missing its [TIMELINE] line:\n%s" % (index, blob))
 
-        self.assertEqual(step["log_delta"], log_delta,
-                         "op '%s' grew the command log by %s lines (expected %s) -- is this one not wired to the session?:\n%s"
-                         % (step["op"], step["log_delta"], log_delta, step["raw"]))
+        #   这一条 op 的那一行账落在哪一列（**计数差**，不读行文本）：会话账那一列说的是会话真的发生过
+        #   什么，窗口自己的事进前端记录；期望值来自 test_59 那张逐 op 的表，不来自实现。
+        expected = account_line_of(step["op"], step["ok"] == "1") if account_delta is None else account_delta
+        self.assertEqual(int(step["account_delta"]) + int(step["record_delta"]), 1,
+                         "op '%s' wrote %s session-account line(s) and %s front-end-record line(s) (expected"
+                         " exactly ONE line altogether) - was this one not wired to the session?:\n%s"
+                         % (step["op"], step["account_delta"], step["record_delta"], step["raw"]))
+        self.assertEqual(step["account_delta"], str(expected),
+                         "op '%s' grew the session account by %s lines (expected %s; the front-end record took"
+                         " %s) - the account is what the session records about itself\n%s"
+                         % (step["op"], step["account_delta"], expected, step["record_delta"], step["raw"]))
         self.assertEqual(step["ok"], "1" if ok else "0", step["raw"])
         if status is not None:
             self.assertEqual(step["status"], status, step["raw"])

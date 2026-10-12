@@ -17,6 +17,7 @@ for _path in (HERE, TOOLS):
 
 from test_13_gui_shell import gui_environment  # noqa: E402
 import hashing  # noqa: E402
+from test_59_window_wiring import account_line_of  # noqa: E402 —— 那一行账落在哪一列（唯一一张逐 op 表）
 import window_batch  # noqa: E402 —— 那批字节的两格（身份 / 内容摘要）只有一份解析实现
 import portable_common as common  # noqa: E402 —— 那一节散文的 key 与按语言取法（唯一一份）
 
@@ -47,8 +48,9 @@ HEX64 = r"[0-9a-f]{64}"
 
 STEP = re.compile(
     r"^\[STEP\] window op (?P<index>[0-9]+) (?P<op>[^ ]+) ok=(?P<ok>[01]) status=(?P<status>[^ ]+) "
-    r"action=(?P<action>[^ ]+) command=(?P<command>[^ ]+) log_delta=(?P<log_delta>-?[0-9]+) "
-    r"log_lines=(?P<log_lines>[0-9]+) upload=(?P<upload>[^ ]+) viewport=(?P<viewport>[^ ]+) "
+    r"action=(?P<action>[^ ]+) command=(?P<command>[^ ]+) account_delta=(?P<account_delta>-?[0-9]+) "
+    r"account_lines=(?P<account_lines>[0-9]+) record_delta=(?P<record_delta>-?[0-9]+) "
+    r"record_lines=(?P<record_lines>[0-9]+) upload=(?P<upload>[^ ]+) viewport=(?P<viewport>[^ ]+) "
     r"upload_vertices=(?P<upload_vertices>[0-9]+) upload_indices=(?P<upload_indices>[0-9]+) "
     r"upload_frame=(?P<upload_frame>-?[0-9]+) state=(?P<state>.*?) "
     r"upload_error=(?P<upload_error>.*?) message=(?P<message>.*)$")
@@ -251,7 +253,7 @@ FIXTURE = ["open-model:" + PICK_MODEL, "open-motion:" + PICK_MOTION]
 
 
 class ProbeCase(unittest.TestCase):
-    def assert_view_navigation_invariant(self, proc, index, *, ok=True, status=None, log_delta="1",
+    def assert_view_navigation_invariant(self, proc, index, *, ok=True, status=None, account_delta=None,
                                         gesture=None, active=None, source=None, phase=None, button=None,
                                         words=(), cameras_matched=True, cameras_differ_from_session=None,
                                         nav_events=None, handled=None, fell_through=None,
@@ -262,9 +264,17 @@ class ProbeCase(unittest.TestCase):
         self.assertIsNotNone(step, "the probe printed no [STEP] line for op %d:\n%s" % (index, blob))
         nav = navs(proc).get(index)
         self.assertIsNotNone(nav, "op %d has no [NAV] line (the ticket 10 evidence):\n%s" % (index, blob))
-        self.assertEqual(step["log_delta"], log_delta,
-                         "op '%s' grew the command log by %s lines (expected %s) — is this one not wired to the session?:\n%s"
-                         % (step["op"], step["log_delta"], log_delta, step["raw"]))
+        #   这一条 op 的那一行账落在哪一列（**计数差**，不读行文本）：会话账那一列说的是会话真的发生过
+        #   什么，窗口自己的事进前端记录；期望值来自 test_59 那张逐 op 的表，不来自实现。
+        expected = account_line_of(step["op"], step["ok"] == "1") if account_delta is None else account_delta
+        self.assertEqual(int(step["account_delta"]) + int(step["record_delta"]), 1,
+                         "op '%s' wrote %s session-account line(s) and %s front-end-record line(s) (expected"
+                         " exactly ONE line altogether) - was this one not wired to the session?:\n%s"
+                         % (step["op"], step["account_delta"], step["record_delta"], step["raw"]))
+        self.assertEqual(step["account_delta"], str(expected),
+                         "op '%s' grew the session account by %s lines (expected %s; the front-end record took"
+                         " %s) - the account is what the session records about itself (the view is the window's own business)\n%s"
+                         % (step["op"], step["account_delta"], expected, step["record_delta"], step["raw"]))
         self.assertEqual(step["ok"], "1" if ok else "0", step["raw"])
         if status is not None:
             self.assertEqual(step["status"], status, step["raw"])
