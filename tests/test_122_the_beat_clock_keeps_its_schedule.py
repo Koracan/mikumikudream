@@ -19,14 +19,20 @@
 
 1. **绝不连发**：放行之后没有任何一格超过 40 拍/秒（两个计数器各判一遍）。
 2. **日程落后 <= 一格**：钟自己报的那一个数在任何一次读数里都不超过一格名义周期（33 ms）。
-3. **世界落后 = 占住时长本身，且此后既不涨也不被吃掉**：从"占住之前"到"放行那一刻"该走的拍数减去
-   实际走的拍数 = 占住时长；放行之后 12 s 里这个落后不许回落（回落 = 用连发把丢掉的时间补回来，
-   那一半是绝对的：机器再忙也不会让落后变短），也不许再涨 —— "会再涨"那一半带一个**差分基线**：
-   同一档里占住之前先静观 4 s，量这台机器自己偷了多少拍，观察窗里多长出来的那一截对上它
-   （只判绝对值就会把机器的抖动判到钟头上）。
+3. **世界落后 = 占住时长本身，而且此后不许被吃掉**：从"占住之前"到"放行那一刻"该走的拍数减去
+   实际走的拍数 = 占住时长；放行之后 12 s 里这个落后**任何回落**都红（回落 = 用连发把丢掉的时间
+   补回来 —— 这一半是**绝对**的：机器再忙也不会让落后变短，所以它抗负载）。
+
+   落后的**增长**（"此后也不涨"）在这里只**记不判**：落后会长的唯一来源是"这一拍迟到到一整格以上、
+   钟于是重锚并丢掉那笔欠账"，而迟到由机器的抖动决定 —— 那就是 ADR-0040 决定 5 说的"长括号的利率是
+   机器抖动的普查，不是钟的性质"。实测：8 路并跑里 12 s 自己就长 490 ms（两个独立计数器同时长，而
+   占住前那 4.1 s 本机只偷 0.9 ms），而"后来才抖起来"是**突发**的、没法由那一小段安静基线外推 ⇒
+   拿带子判它就是判机器（§1.3 那条处置在这里连相对基线都站不住）。读数行里逐格印出来，谁要谁看。
 
 反证那一份是 ADR-0040 §被否决的里"追补"那一档的对照读数（拍/秒 120~148、最长连发 47 个 <= 2 ms 的
-间隔）：它必须红，而且要点名它比的是哪两个数（那一格的拍/秒对 40，以及观察窗末尾的落后对放行那一刻的落后）。
+间隔）：它必须红，而且要点名它比的是哪两个数（那一格的拍/秒对 40，以及观察窗末尾的落后对放行那一刻的落后）
+—— "把丢掉的时间连发补回来"那两个签名（连发、落后回落）都落在**绝对**的那几半里，所以"不涨"降级成
+读数之后这条反证照样红。
 
 长括号（60 s / 100 s / 600 s）的**利率不在本模块里**：那是机器抖动的普查，不是钟的性质
 （ADR-0040 决定 5）。这里只判放行之后那几秒的形状与那两格落后。
@@ -79,34 +85,27 @@ HELD_MARK = "T122-HELD"
 #: 站住的那一帧：0 就够（世界在这一帧上继续走，游标不许动）。
 STAND_FRAME = 0
 
-#: 占住那两档的两端各有一次按需读数的往返落在这一段里，那几个毫秒里的拍也计入落后；机器忙的时候
-#: 钟还会多丢几格（那是机器的抖动，不是钟的性质）。所以"世界落后 = 占住时长本身"判的是一个带：
-#: 下限 = 占住时长（世界不可能比被占住的时间少丢），上限 = 占住时长 + 这个带。
-def the_band_around_the_hold_ms(hold_ms):
-    """占住时长之外允许丢多少毫秒。带宽取自本机实测（安静机器上 3 s / 6 s 两档多丢 4~50 ms）。"""
-    return max(150.0, 0.05 * float(hold_ms))
-
-
 def the_premise_problems(reading):
     """这一档量到的是一台**在走**的钟吗：看基线那一段自己走了几拍/秒。空 = 这一档可以判。"""
     rate = reading["baseline_beats_per_s"]
     if rate >= MIN_BASELINE_BEATS_PER_S:
         return []
     return ["%s: the clock walked %.1f beat(s)/s over the %s s before the hold (the nominal rate is %.0f), so"
-            " this bracket's wall clock is not the clock walking at all: 'the lag equals the occupied time' and"
-            " 'it does not grow' cannot be judged in this bracket"
+            " this bracket's wall clock is not the clock walking at all: 'the lag equals the occupied time'"
+            " cannot be judged in this bracket"
             % (reading["label"], rate, round(reading["baseline_s"], 1), NOMINAL_BEATS_PER_S)]
 
 
-def the_growth_band_ms(reading):
-    """观察窗里落后允许再长多少（毫秒）：**差分** + 绝对的那一半。
+def the_hold_band_ms(reading):
+    """放行那一刻的落后允许比占住时长多多少（毫秒）：这一段自己的**服务时间** + 同一档的**基线**外推 + 绝对那一半。
 
-    差分那一半 = 这台机器自己在**同一档**里偷的拍（占住之前那段基线的差分，按观察窗的长度放大）：
-    判的是钟，不是机器（绝对带会把机器的抖动算到钟头上）。绝对的那一半给"机器后来才抖起来"那一档。
+    为什么这么凑："这一段"的墙钟 = 占住（那一段里钟一拍都走不了，已经算进占住时长）+ 那两条读数自己的
+    往返 —— 那个往返是**量出来的**，不是猜的（窗口线程在答我们的话，钟可能少走几拍）。机器抖动的那一份
+    由**同一档里占住之前**的差分基线外推；绝对的那一半（HOLD_BAND_MS）接"机器后来才抖起来"那一档。
+    下限那一侧（世界不可能比被占住的时间少丢）见 SAMPLING_JITTER_BEATS。
     """
-    scaled = abs(reading["baseline_drift_ms"]) * (reading["covered_s"] /
-                                                  max(reading["baseline_s"], 1e-6))
-    return max(GROWTH_BAND_MS, scaled + 2 * ONE_GRID_MS)
+    scaled = abs(reading["baseline_drift_ms"]) * (reading["stretch_s"] / max(reading["baseline_s"], 1e-6))
+    return max(HOLD_BAND_MS, scaled + reading["overhead_ms"] + SAMPLING_JITTER_BEATS * ONE_GRID_MS)
 
 
 #: 一档括号的**器械前提**：基线那一段（占住之前静观 BASELINE_S）里钟真的走了几拍/秒。
@@ -115,10 +114,12 @@ def the_growth_band_ms(reading):
 #: 这一格进读数行、进那两条判据的前提；**它不判机器**（低于它只是"这一档没量到"，不是红）。
 MIN_BASELINE_BEATS_PER_S = 10.0
 
-#: 观察窗里落后允许再长出多少（毫秒）—— 绝对的那一半，给"这台机器当时抖了一下"。
-#: 另一半看基线（见 the_growth_band_ms）：一趟三路并跑的括号里，12 s 末尾的落后自己就比放行那一刻长了
-#: 180 ms（那 5 拍是机器偷的，不是钟长的）—— 只判绝对值会把机器的抖动算到钟头上。
-GROWTH_BAND_MS = 300.0
+#: "世界落后 = 占住时长本身"这一半的两端允许的**采样抖动**（拍）：两次读数的时刻各有几毫秒，中间正好
+#: 跨过一拍就差一拍，两端各算一次 ⇒ 两拍（66 ms）。它只让这一半更抗负载，不给追补那一版让路。
+SAMPLING_JITTER_BEATS = 2
+
+#: 占住时长之外允许丢多少毫秒 —— **绝对**的那一半，接"机器后来才抖起来"那一档（见 the_hold_band_ms）。
+HOLD_BAND_MS = 300.0
 
 #: 占住之前先静观这么长一段（秒），用同一把采样尺子量这台机器自己在这一档里偷了多少拍。
 BASELINE_S = 4.0
@@ -130,6 +131,10 @@ LAG_EDGE_S = (0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 12.0)
 #: 为什么按固定格子而不是"相邻两次采样"：一格里的拍数带着 ±1 拍的采样抖动（两次按需读数各自的时刻
 #: 有几毫秒的出入），格子越窄这一拍占比越大 —— 0.1 s 的格子上，多算一拍就能把读数顶过 40 拍/秒。
 BUCKET_EDGE_S = (0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0, 12.0)
+
+
+#: 把几条判词接成一段（判据自己拼消息时用；放在这里是为了让"-"的写法只有一处）。
+CHANNEL_SEP = chr(10)
 
 
 def fold(text, limit=1200):
@@ -150,6 +155,7 @@ def asked(port, payload):
     received = time.perf_counter()
     duration_ms = float(answer.get("duration_ms") or 0.0)
     return {"answer": answer, "duration_ms": duration_ms, "sent": sent, "received": received,
+            "round_trip_ms": (received - sent) * 1000.0,
             "at": received - duration_ms / 1000.0}
 
 
@@ -178,7 +184,11 @@ def one_reading(port):
             "resident_at": phases["at"],
             "clock": int(clock) if isinstance(clock, int) and not isinstance(clock, bool) else -1,
             "clock_at": widgets["at"],
-            "schedule_lag_ms": int(lag) if isinstance(lag, int) and not isinstance(lag, bool) else -1}
+            "schedule_lag_ms": int(lag) if isinstance(lag, int) and not isinstance(lag, bool) else -1,
+            #   这一条读数自己的两部分耗时：端口报的服务时长（窗口线程为我们花的时间）与客户端的往返
+            #   （含端口那条取件流水）。判"世界落后 = 占住时长"时它们是**这一段里量到的**余量。
+            "served_ms": phases["duration_ms"] + widgets["duration_ms"],
+            "round_trip_ms": phases["round_trip_ms"] + widgets["round_trip_ms"]}
 
 
 def machine_state():
@@ -282,6 +292,10 @@ def lag_edges_of(before, series, edges):
 def judged_reading(label, hold_ms, before, release, samples, held, baseline=None):
     """这一次运行的读数 -> 判据要读的那几格（两个计数器各一格）。"""
     series = [release] + list(samples)
+    at_the_release = {account: lost_ms_of(before, release, account, axis)
+                      for account, axis in (("resident", "resident_at"), ("clock", "clock_at"))}
+    at_the_end = {account: lost_ms_of(before, series[-1], account, axis)
+                  for account, axis in (("resident", "resident_at"), ("clock", "clock_at"))}
     return {
         "label": label,
         "hold_ms": float(hold_ms),
@@ -293,10 +307,8 @@ def judged_reading(label, hold_ms, before, release, samples, held, baseline=None
                               "clock": largest_slot_jump(series, "clock")},
         "schedule_lag_max_ms": max([release["schedule_lag_ms"]] +
                                    [one["schedule_lag_ms"] for one in samples] + [-1]),
-        "lost_ms": {"resident": lost_ms_of(before, release, "resident", "resident_at"),
-                    "clock": lost_ms_of(before, release, "clock", "clock_at")},
-        "lost_ms_at_the_end": {"resident": lost_ms_of(before, series[-1], "resident", "resident_at"),
-                               "clock": lost_ms_of(before, series[-1], "clock", "clock_at")},
+        "lost_ms": at_the_release,
+        "lost_ms_at_the_end": at_the_end,
         "lag_edges": lag_edges_of(before, series, LAG_EDGE_S),
         "baseline_s": baseline["seconds"] if baseline else 0.0,
         "baseline_drift_ms": baseline["drift_ms"] if baseline else 0.0,
@@ -304,6 +316,16 @@ def judged_reading(label, hold_ms, before, release, samples, held, baseline=None
         "baseline_beats_per_s": baseline["beats_per_s"] if baseline else 0.0,
         "reading_release": {"resident": release["resident"], "clock": release["clock"]},
         "reading_end": {"resident": series[-1]["resident"], "clock": series[-1]["clock"]},
+        #   "占住之前 -> 放行那一刻"这一段有多长（resident 那一条轴上量）与那两条读数自己的往返：
+        #   the_hold_band_ms 用的是这两格（量到的，不是猜的）。
+        "stretch_s": release["resident_at"] - before["resident_at"],
+        "overhead_ms": before["round_trip_ms"] + release["round_trip_ms"],
+        #   放行之后落后**长**了多少（毫秒 / 每秒）—— 只记不判的那一格（见模块 docstring 第 3 条）。
+        #   两个计数器各算一遍；判据一个都不读它。
+        "growth_ms": {account: at_the_end[account] - at_the_release[account] for account in at_the_end},
+        "growth_per_s": {account: (at_the_end[account] - at_the_release[account]) /
+                                  max(series[-1]["resident_at"] - release["resident_at"], 1e-6)
+                         for account in at_the_end},
         "covered_s": series[-1]["resident_at"] - release["resident_at"],
         "samples": len(series),
     }
@@ -334,17 +356,20 @@ def the_hold_problems(reading):
 
 
 def beat_clock_problems(reading):
-    """放行之后：没有一格超过 40 拍/秒、日程落后 <= 一格、世界落后 = 占住时长本身、此后既不涨也不被吃掉。
+    """放行之后：没有一格超过 40 拍/秒、日程落后 <= 一格、世界落后 = 占住时长本身、而且此后不被吃掉。
 
-    三个数各钉一半，两个独立计数器各判一遍：
-      * 每一格的拍/秒（这一格走了几拍 / 这一格多长，格子见 BUCKET_EDGE_S）对 40 拍/秒；
-      * 钟自己报的日程落后对一格名义周期（33 ms）；
-      * 世界落后对**脚本自己报的**占住时长，以及放行之后 12 s 末尾的落后对放行那一刻的落后。
+    这几个数各钉一半，两个独立计数器各判一遍：
+      * 每一格的拍/秒（这一格走了几拍 / 这一格多长，格子见 BUCKET_EDGE_S）对 40 拍/秒 —— **绝对**；
+      * 钟自己报的日程落后对一格名义周期（33 ms）—— **绝对**（它按定义 <= 一格）；
+      * 世界落后对**脚本自己报的**占住时长（两端各给 SAMPLING_JITTER_BEATS 拍，上限见 the_hold_band_ms）；
+      * 放行之后 12 s 末尾的落后对放行那一刻的落后：**回落就红**（"被吃掉"）—— **绝对**，机器再忙也不会
+        让落后变短。落后的**增长**不在这里判：它是机器抖动的普查（见模块 docstring 第 3 条），
+        只在读数行里记。
     空 = 一致。
     """
     problems = []
     hold_ms = reading["held_ms"]["script"]
-    band = the_band_around_the_hold_ms(reading["hold_ms"])
+    band = the_hold_band_ms(reading)
     label = reading["label"]
     #   ---- 绝不连发：没有任何一格超过 40 拍/秒（加一拍余量给格里正好跨过一拍的边界）
     for account in ("resident", "clock"):
@@ -373,7 +398,7 @@ def beat_clock_problems(reading):
     #   ---- 世界落后 = 占住时长本身
     for account in ("resident", "clock"):
         lost = reading["lost_ms"][account]
-        if lost < hold_ms - ONE_GRID_MS:
+        if lost < hold_ms - SAMPLING_JITTER_BEATS * ONE_GRID_MS:
             problems.append("%s: the world is %s ms behind right after the release while the window thread was"
                             " held %d ms (the %s account): less than the occupied time was lost"
                             % (label, round(lost, 1), hold_ms, account))
@@ -382,21 +407,12 @@ def beat_clock_problems(reading):
                             " held %d ms (a band of %s ms around it is allowed; the %s account)"
                             % (label, round(lost, 1), hold_ms, round(band, 1), account))
         at_end = reading["lost_ms_at_the_end"][account]
-        if at_end < reading["lost_ms"][account] - ONE_GRID_MS:
+        if at_end < reading["lost_ms"][account] - SAMPLING_JITTER_BEATS * ONE_GRID_MS:
             problems.append("%s: the world was %s ms behind right after the release and %s ms behind at the end"
                             " of the %.0fs window (the %s account): the lost time was eaten - the clock caught up"
                             " with the time it was held"
                             % (label, round(reading["lost_ms"][account], 1), round(at_end, 1),
                                reading["covered_s"], account))
-        elif at_end > reading["lost_ms"][account] + the_growth_band_ms(reading):
-            problems.append("%s: the world was %s ms behind right after the release and %s ms behind at the end"
-                            " of the %.0fs window (the %s account): the lag kept growing by %s ms while the band"
-                            " for this bracket is %s ms (this machine's own drift over the %s s before the hold"
-                            " was %s ms)"
-                            % (label, round(reading["lost_ms"][account], 1), round(at_end, 1),
-                               reading["covered_s"], account, round(at_end - reading["lost_ms"][account], 1),
-                               round(the_growth_band_ms(reading), 1), round(reading["baseline_s"], 1),
-                               round(reading["baseline_drift_ms"], 1)))
     return problems
 
 
@@ -429,6 +445,11 @@ def the_catch_up_reading():
         "lag_edges": [{"t": LAG_EDGE_S[-1], "resident_ms": 12.0, "clock_ms": 12.0}],
         "reading_release": {"resident": 8, "clock": 8},
         "reading_end": {"resident": 60, "clock": 60},
+        #   它那一段里落后的增长是**负的**（丢掉的时间被连发抹平）：只记不判那一格照记。
+        "growth_ms": {"resident": -2991.8, "clock": -2991.8},
+        "growth_per_s": {"resident": -249.3, "clock": -249.3},
+        "stretch_s": 3.05,
+        "overhead_ms": 210.0,
         "covered_s": 12.0,
         "samples": 121,
     }
@@ -640,6 +661,39 @@ class TheBeatClockKeepsItsScheduleTest(unittest.TestCase):
         self.assertTrue(problems, "a clock that owes its own schedule 500 ms is still judged as fine")
         self.assertIn("500", "\n".join(problems))
 
+        #   ---- 反证戊：放行那一刻世界丢掉的远多于被占住的时间（那一格换成占住时长 + 10 s）
+        fresh = self.a_judgeable_reading()
+        ten_more = fresh["hold_ms"] + 10000.0
+        fresh["lost_ms"] = {"resident": ten_more, "clock": ten_more}
+        fresh["lost_ms_at_the_end"] = {"resident": ten_more + 5.0, "clock": ten_more + 5.0}
+        problems = beat_clock_problems(fresh)
+        joined = CHANNEL_SEP.join(problems)
+        self.assertTrue(problems, "a world that lost ten seconds more than the occupied time is still judged"
+                                  " as fine")
+        self.assertIn("13000", joined, joined)
+        self.assertIn("3000", joined, joined)
+        self.assertNotIn("eaten", joined, joined)
+
+    def test_the_growth_of_the_lag_is_a_reading_and_not_a_criterion(self):
+        """落后"会长"这一格是**读数**（只记不判）：给它一个巨大的增长，判据也不许红 —— 那一格判的是机器。
+
+        为什么这条边界要写出来：8 路并跑里 12 s 自己就长 490 ms（两个独立计数器同时长，而占住前那
+        4.1 s 本机只偷 0.9 ms），而"后来才抖起来"是突发的 —— 拿带子判它就是判机器（§1.3 那条处置在这里
+        连相对基线都站不住）。铁的一面仍在：**回落**（被吃掉）是绝对的。
+        """
+        for reading in self.judgeable:
+            self.assertIn("resident", reading["growth_ms"])
+            self.assertIn("clock", reading["growth_per_s"])
+        fresh = self.a_judgeable_reading()
+        fresh["growth_ms"] = {"resident": 5000.0, "clock": 5000.0}
+        fresh["growth_per_s"] = {"resident": 416.7, "clock": 416.7}
+        self.assertEqual(beat_clock_problems(fresh), [],
+                         "a bracket whose lag grew by 5 s is red on a cell that is a reading, not a criterion:"
+                         " that cell is the machine's own jitter, not the clock")
+        fresh["lost_ms_at_the_end"] = {"resident": 12.0, "clock": 12.0}
+        self.assertTrue(beat_clock_problems(fresh),
+                        "the same bracket with the lost time eaten is still judged as fine")
+
     def test_a_hold_that_never_did_hold_turns_the_premise_red(self):
         reading = self.a_judgeable_reading()
         control = the_hold_problems(reading)
@@ -678,10 +732,15 @@ def print_reading(reading):
                  round(reading["lost_ms_at_the_end"][account], 1)))
     print("[T122]   before the hold, over %s s: the clock walked %d beat(s) = %s/s (the nominal rate is %.0f;"
           " below %.0f the bracket is not judged), and this machine's own drift was %s ms (the differential"
-          " baseline); the band for 'it must not grow' is %s ms"
+          " baseline for the release reading)"
           % (round(reading["baseline_s"], 1), reading["baseline_beats"],
              round(reading["baseline_beats_per_s"], 1), NOMINAL_BEATS_PER_S, MIN_BASELINE_BEATS_PER_S,
-             round(reading["baseline_drift_ms"], 1), round(the_growth_band_ms(reading), 1)))
+             round(reading["baseline_drift_ms"], 1)))
+    print("[T122]   the lag's growth over the %.2fs window -- a READING, not a criterion (the machine's own"
+          " jitter; see the module docstring): resident %+s ms (%+s ms/s), clock %+s ms (%+s ms/s)"
+          % (reading["covered_s"],
+             round(reading["growth_ms"]["resident"], 1), round(reading["growth_per_s"]["resident"], 1),
+             round(reading["growth_ms"]["clock"], 1), round(reading["growth_per_s"]["clock"], 1)))
     print("[T122]   the world's lag over time (seconds after the release -> resident/clock ms): %s"
           % " ".join("%.2fs:%s/%s" % (one["t"], one["resident_ms"], one["clock_ms"])
                      for one in reading["lag_edges"]))

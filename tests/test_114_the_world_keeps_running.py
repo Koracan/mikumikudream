@@ -68,7 +68,7 @@ FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 PENDULUM_MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 PENDULUM_MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 
-#: 节拍（毫秒）：产品的那个定时器（gui/timeline.cpp 的 playback_timer_interval_ms = 1000 / kTimelineFPS）。
+#: 一拍（毫秒）：一拍的定义是每秒 30 拍，取整到整毫秒（1000 / 30）。
 #: 期望值从**节拍的定义**来，不是从被测代码现读的那一份（否则"没在走"与"节拍变了"分不开）。
 TIMELINE_FPS = 30
 BEAT_MS = 1000 // TIMELINE_FPS
@@ -124,7 +124,7 @@ def handovers_of(widgets):
 
 
 def phase_delta(before, after):
-    """两次相位读数之差：按**名字**减，不假设顺序、也不假设一共只有七个名字。"""
+    """两次相位读数之差：按**名字**减，不假设顺序，也不假设只有这几个名字。"""
     delta = {}
     for name in sorted(set(before) | set(after)):
         was = before.get(name) if isinstance(before.get(name), dict) else {}
