@@ -4,7 +4,7 @@
 
 **Blocked by:** 03.
 
-**Status:** ready-for-agent
+**Status:** landed（落地：main `fa399b0`；本票一笔。tech lead 复核：自跑一遍快档 2434/0；自己另驱动了一遍四条读数——`state` 那一份**恰好 25 格**，`evidence` 只多 `product_bytes` / `product_sha256`，`appearance` 只多那五格 upload_*，`digest(edit_data)` 只多 `digest_scope` / `digest_value`（与帧无关 ⇒ 无 `digest_frame`）、`digest(frame|viewport_batch)` 那两格加 `digest_frame`；一条动作（`set_frame`）的数据就是那 25 格、一族读数都不多；四条读数各自的数据都含那 25 格。`--api-json`：算子 39 → 43，`log` 仍不是算子，`session` 块与 main 相同。`test_97` 那一处改严了（逐族对账），不是放宽。验收帐见 Comments）
 
 - [x] 四条读数各是一条算子，名字就是点名；不给算子结果加"可选块"这一维。
 - [x] 没点名时那几格**缺席**；点名一条不会顺手把另一条也带出来。
