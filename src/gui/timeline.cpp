@@ -54,7 +54,7 @@ bool write_binary_file(const std::string &path, const void *data, std::size_t si
 // 时刻的十进制文本：保留一位小数。
 std::string double_text(double value) {
     char buffer[64];
-    std::snprintf(buffer, sizeof(buffer), "%.1g", value);
+    std::snprintf(buffer, sizeof(buffer), "%.1f", value);
     return buffer;
 }
 

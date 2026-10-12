@@ -478,7 +478,7 @@ void MainWindow::retranslate_ui() {
         timeline_->set_range(timeline_->start_frame(), timeline_->end_frame());
         if (auto* play = timeline_->findChild<QToolButton*>(
                 QString::fromUtf8("mmdm_timeline_play"))) {
-            play->setToolTip(i18n::tr("timeline.play_tooltip").arg(playback_timer_interval_ms()));
+            play->setToolTip(i18n::tr("timeline.play_tooltip"));
         }
     }
     if (progress_ != nullptr) progress_->setToolTip(i18n::tr("export.progress.tooltip"));

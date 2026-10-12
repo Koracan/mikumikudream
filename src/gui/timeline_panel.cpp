@@ -40,8 +40,7 @@ TimelinePanel::TimelinePanel(QWidget *parent) : QWidget(parent) {
     play_button_ = new QToolButton(this);
     play_button_->setObjectName(QString::fromUtf8(kPlayName));
     play_button_->setText(i18n::tr("timeline.play"));
-    play_button_->setToolTip(i18n::tr("timeline.play_tooltip")
-                                 .arg(playback_timer_interval_ms()));
+    play_button_->setToolTip(i18n::tr("timeline.play_tooltip"));
     row->addWidget(play_button_);
 
     slider_ = new QSlider(Qt::Horizontal, this);
