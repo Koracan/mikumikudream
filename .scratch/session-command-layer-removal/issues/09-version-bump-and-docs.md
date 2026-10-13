@@ -4,7 +4,12 @@
 
 **Blocked by:** 08.
 
-**Status:** ready-for-agent
+**Status:** landed（落地：main `bc1682d8`，一笔）。tech lead 复核（独立于它的自测，在它那棵树上、重放过之后跑的）——
+**快档** `passed 2556, failed 0, errored 0, skipped 0, unknown 0`；**全量档** `[RUN] tier=full jobs=8 elapsed=480.9s cases=2956 pass=2956 fail=0 error=0 skip=0 unknown=0`（**0 unknown** —— 票 08 之前那个被作废的模块已经清干净）；
+`mise run pack` rc=0，且我读到包内三份文本是按**窗口那个程序**那份出口重渲染的（`schema mmdm.api/3, 44 operators, 2 module block(s)`），三条逐字节 + 双向集合判据全 `[OK]`（PYTHON-API：43 visible operators / 189 parameters / 2 module block(s) and **not the deleted 'session' block**；SKILL：50 lines 逐节且每段起在自己的标题上；CONTROL-PORT：6 requests / 2 control-class / 8 field tables / **protocol mmdm.control/5**），zip 也建出来了。
+两个决定我读过并认：① 涨号的两条理由**各自独立**（旧面那一块整个消失 / 那一格的意思从「命令日志的新行」变成「会话账的新行」）——「名字的消失是承诺的消失」；② 渲染源换成**窗口那份出口**（超集，六键逐个相等、只多 `python_module_gui`），并列了另两条路的代价；这一条修掉的是「随包三份文档会把包里同时发出去的界面层模块整个漏掉」这个**真缺陷**。
+那 4 条红转绿：`git diff -- tests/test_108_… tests/test_118_…` **为空**（判据一字未碰），那句话落回存活的 `## The two previews` 一节。
+接手未做（我在收尾那一趟一起收）：`docs/build/portable.md:38,44-46` 与 `tests/run_all_collect.py:253` 那类「从刚构建出来的那个 `mmdm.exe --api-json` 渲染」的措辞**已不再成立**；`benchmarks/*.py` 与若干 tests 注释里仍叫「session command」的那批。
 
 - [x] 机读出口的版本号涨了，且它报的是这一版实际有的东西（旧的会话命令那一块不再出现）。
 - [x] 线上协议号涨了，理由写在决定里：run 答案里那一格的意思变了（会话账，不再是命令日志）。
