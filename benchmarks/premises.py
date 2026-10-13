@@ -26,7 +26,7 @@
   因此说着同一句话，「当时有没有别的活」由跑的人当面声明，不由 runner 自己猜；
 * 被量二进制：**两份**。exe / exe-sha256 是命令行那一份（--mmdm 给的那一个，缺省是入口
   建出来的开发版），window-exe / window-exe-sha256 是**窗口那一族真正被量的那一份**
-  （tests/test_13_gui_shell.py 的 gui_environment()：benchmarks/read_only_session_commands.py
+  （tests/test_13_gui_shell.py 的 gui_environment()：benchmarks/read_only_session_actions.py
   起的就是那种进程）。一份 sha 说不清"这些数是谁产的"：窗口待测项的墙钟来自窗口进程，而 --mmdm
   缺省点的是命令行那一份。两份都记、两份都判 —— 少了哪一份都拒绝跑。
 """

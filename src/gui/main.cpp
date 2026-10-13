@@ -397,7 +397,7 @@ OpCheck check_window_op(const mmdm::gui::MainWindow& window, const mmdm::gui::Wi
         if (account != 0 || record != 0) {
             check.failure = "op '" + op.text + "' made the session account grow by " + std::to_string(account) +
                             " lines and the front-end record by " + std::to_string(record) +
-                            " lines (expected 0 and 0: a panel toggle is not a session command and does not"
+                            " lines (expected 0 and 0: a panel toggle is not an action on the session and does not"
                             " go through the session's accounting at all)";
             return check;
         }
