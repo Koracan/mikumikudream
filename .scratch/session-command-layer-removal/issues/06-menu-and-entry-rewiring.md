@@ -4,7 +4,7 @@
 
 **Blocked by:** 03, 04, 05.
 
-**Status:** ready-for-agent
+**Status:** landed（落地：main `d31ba47`，两笔 —— `cbc15fd` 票 06 本体（已 rebase 到 `f5a427b`）+ `d31ba47` 收账；tech lead 复核（独立于它的自测）：① 自跑快档 **2496 passed / 0 failed / 0 errored / 0 skipped**（`--no-build`，在票的 worktree 里）；② 我**自己**从产品自己的输出读了一遍那张菜单表（`window_probe --op open-model:… --op open-motion:… --op frame:7` 打出的 `[MENU]` 行）：**20 行 = 算子 12 / 脚本 1 / 窗口自己的事 7**，逐行带 `landing` + `target` + `args` + `checkable/checked/enabled` —— 导入两项分别是 `open_model` / `open_motion`（`args=path`，没有按扩展名分流）、保存那一行是 `landing=script target=save_project`、`mmdm_action_view_physics` 是 `landing=operator target=toggle_physics`（票 05 记的那个开口）、两条预览行都是 `landing=operator target=set_preview args=name` 且**导出一项 checked=1**（勾选态读的是会话自己那一格：这个会话开局就在导出预览）；③ `git diff main...sclr/06 -- tests/test_59_window_wiring.py | grep -c check_window_op` = **0** ⇒ 那条"一次点击恰好一行账"的头号判词一字未改；④ `git diff main...sclr/06 -- src/cli/api_json.cpp src/gui/control_port.cpp mcp/` **空** ⇒ 版本字符串与 mcp 一个字节没动（票 09 / 08 的边界守住）；⑤ 它自己报的那次事故我核了：被写坏的夹具 `assets/fixtures/single-joint-pendulum.pmx` 与 main **逐字节相同**（sha256 `04ee089194523b64`，2276 字节）；⑥ rebase 只撞一处注释冲突（两边都留），它自己修掉了一处"自动合并留下的语义残迹"（`all_file_dialog_kinds()` 还列着已被删掉的 `FileDialogKind::ImportPmxVmd`））
 
 - [x] 表里读得出每一行是谁的事；界面层不再直调会话实现。
 - [x] 导入两项各对应一种文件，各点一次都能装上；每一项的结论不再取决于对话框返回了什么。
