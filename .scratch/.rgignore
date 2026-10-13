@@ -1,0 +1,31 @@
+# rg 忽略过期 feature，它们经常不准确、与仓库现状冲突。
+# 刻意想搜就指明路径 rg "pattern" <feature>/
+bench-readings
+cli-bake-pipeline
+cli-help-surface
+cli-session-host
+command-surface
+control-rig
+digest-on-demand
+eol-policy
+fast-tier-latency
+gui-motion-editing
+gui-wiring
+mcp-front-end
+package-docs
+per-command-cost
+physics-collapse
+physics-hang
+physics-preroll
+physics-structure
+playback-rate
+portable-zip
+project-format
+python-pin
+real-time-preview
+surface-cleanup
+test-suite-runtime
+test-tiers
+trial-feedback
+trial-feedback-2
+verify-suite
