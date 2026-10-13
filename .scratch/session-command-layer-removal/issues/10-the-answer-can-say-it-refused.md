@@ -109,3 +109,9 @@ main 的内容上，`test_65_physics_in_the_window.FailurePathsTest.test_switchi
 
 判的还是同一件事（**没有会话时这条动作被具名拒绝**），改后的判词钉三个稳定读数：`toggle_physics`（是谁的拒绝）+ `carries no scene`（缺的是哪一样：没有会话可动；`test_91` 用的是同一个标记）+ `no session to act on`（它说的就是"没有会话"这件事本身）。反证臂一字未动：`ok=0` / `status=refused` / rc≠0 / `has_session=0` / "拒绝 = 会话账一行都不长（那一行账落前端记录）" 都还在。`test_65` 整模块 34 条全绿。
 
+
+- tech lead 复核（`green/full-tier` 落地 `2bed6ca4`）：本条：`test_65` 那句判词按集中后的拒绝句重述（判的还是「没有会话时这条动作被具名拒绝」）。
+  我自己在**落地内容**上整跑了全量档 —— **除票 09 那 4 条散文红之外 0 红 / 0 error / 0 unknown**
+  （读数 `build/test-results/20261013T174555Z-full-j8.txt`：非 pass 只有 `test_108`×2 与 `test_118`×2）；
+  快档整跑前后都是 `passed 2552, failed 4`（同上那 4 条）、自检档 `passed 260`。
+  另：`test_66` 里「同一个数（20）」的来历注释已与 `test_61/62/63` 对齐（同一份按 commit 量的口径），断言一字未动。

@@ -250,3 +250,9 @@ mise run portable-build       -> [OK] D:\Koracan\source\cpp\mikumikudream\.dsh\w
    "没写"与"写了但读数掉了"分得开（`undo` / `redo` 那几行照旧是 0 / `-`）。判据一字未改：这一条判的还是
    "菜单那一项写的确实是可见姿态、写它的是那条写回缝算子"。
 
+
+- tech lead 复核（`green/full-tier` 落地 `2bed6ca4`）：本条：动作账/动作表 19 → 20 的来历，以及那处**产品退化**（菜单「打关键帧」那一下的 `edit_operator` 读数）与修法。
+  我自己在**落地内容**上整跑了全量档 —— **除票 09 那 4 条散文红之外 0 红 / 0 error / 0 unknown**
+  （读数 `build/test-results/20261013T174555Z-full-j8.txt`：非 pass 只有 `test_108`×2 与 `test_118`×2）；
+  快档整跑前后都是 `passed 2552, failed 4`（同上那 4 条）、自检档 `passed 260`。
+  另：`test_66` 里「同一个数（20）」的来历注释已与 `test_61/62/63` 对齐（同一份按 commit 量的口径），断言一字未动。

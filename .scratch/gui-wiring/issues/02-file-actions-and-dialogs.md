@@ -570,3 +570,9 @@ ok=1 cmd=new_project   log_delta=1 upload=-          state=has_session=0 frame=-
 
 跑过的命令与结果：`mise run test --pattern "test_60_file_actions"`（带构建）⇒ `[RESULT] passed 29, failed 0, errored 0, skipped 0, unknown 0`；同一支在结果文件里的那一行就是上面那条 `[MODULE]`（预算 31 时是 `window_cold_starts=34`）。
 
+
+- tech lead 复核（`green/full-tier` 落地 `2bed6ca4`）：本条：`test_60_file_actions` 的窗口预算与重构（34 冷启 → 21，29 条用例一条没少）。
+  我自己在**落地内容**上整跑了全量档 —— **除票 09 那 4 条散文红之外 0 红 / 0 error / 0 unknown**
+  （读数 `build/test-results/20261013T174555Z-full-j8.txt`：非 pass 只有 `test_108`×2 与 `test_118`×2）；
+  快档整跑前后都是 `passed 2552, failed 4`（同上那 4 条）、自检档 `passed 260`。
+  另：`test_66` 里「同一个数（20）」的来历注释已与 `test_61/62/63` 对齐（同一份按 commit 量的口径），断言一字未动。
