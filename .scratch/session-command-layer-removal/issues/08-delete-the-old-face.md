@@ -467,3 +467,6 @@
   window_cold_start_budget=31`（收紧之后的预算一格不差）、
   `[MODULE] module=test_84b_packaged_api_doc cases=54`（含本轮新加的那条反证臂）。
 * 快档那一趟是**同一份树**上跑的（上面那条 `passed 2552, failed 4` 是最终树的读数）。
+* 自检档那一趟（这一轮动了**测试机器**：`tests/run_all_collect.py` 那张冷启预算表与一条理由文本）
+  ⇒ `[RESULT] passed 260, failed 0, errored 0, skipped 0, unknown 0`。
+
