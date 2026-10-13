@@ -100,3 +100,60 @@
   既有键的名字与意思一个都没改。
 * "改名或改行为只改一处"里，**行为**由那条脚本一处说了算；**改名**由那一个常量一处说了算 —— 判据判的是
   两个入口的落点名字相等（身份），不是去数源码里的字符串出现次数。
+
+## Comments（复核后补记：真窗口下"问一句"必须真的能选）
+
+复核认定：只有探针能回答的三分支等于对真正的使用者不存在。改法与"要一个路径"那条**同一个形状**
+（`src/gui/file_dialogs.cpp` 的 `ask_a_question`，三条路）：
+
+* ① 队列装了答复 ⇒ 用它（探针 / 脚本驱动那条路**一个字节没动**）；
+* ② 队列**没装**、**有真窗口** ⇒ 开一个**真模态**问题：按钮就是收进来的那一份 `options`（措辞与顺序
+  都从它出来，**没有**第二张名单，也不给某一个按钮额外的语义）；关掉它（那个 X / Esc）= 没人答
+  ⇒ 具名拒绝（绝不猜成某一支）；真模态那一支留在**界面层**（问人的能力那一处），业务与保存仍然落在那条
+  内置脚本上 —— 两件事一起成立。
+* ③ 队列没装、**没有真窗口**（离屏那个空壳）⇒ 照旧那句具名拒绝（窗口留下、一个字节没动、绝不假装
+  用户取消了）。
+
+"有没有真窗口"只读**那一处**：`has_a_real_window()`（`src/gui/session_executor.cpp`）。顺带把"要一个路径"
+那条里同一件事的第二份写法删掉了（`platform_cannot_show_dialogs()` 是它的补，两个函数都指向同一个平台的
+那一个名字）—— 于是 `file_dialogs.cpp` 里一个平台判断都不再写。**发现但没做**：`src/gui` 里还有三处各自
+比平台名（`main.cpp:518` 的 `--api-json` 无头标志、`shell.cpp:270` 的鼠标投递、`shell.cpp:956` 的帮助面板
+决定）—— 它们是既有的、各自用途与这一票无关，这一票不动它们（也不假装那一层已经只有一处）。
+
+**判据（新增 12 条，模块 24 → 36 条；冷启 8 → 9 次，预算跟着改）**
+
+* **行为（第四条那一台窗口）**：有改动 + **没装**队列 + 离屏 ⇒ 那一下是**具名拒绝**（我改的那句：点名
+  `$MMDM_FILE_DIALOG_ANSWERS` 没装、点名这是无头、"NOT pretended to have cancelled"、并给出两条驱动办法），
+  `[QUIT] … asked=0 branch=- closes=0`，窗口留下（紧跟的那一条 op 照旧 ok=1），**一个答复都没取**。
+  这一跑"跑得完"本身就是离屏下"没有模态"的读数（真开了一个模态 `exec()` 的话它永远不返回）。
+  反证（不另起窗口）：同一份真读数把"问到没有"那一格换成 `cancel` ⇒ 判"问不出口 ⇒ 具名拒绝"的那条必须红
+  并点名那一格。
+* **结构（一个窗口都不起）** `TheModalQuestionIsOnlyReachableWithARealWindowTest`：模态那一支只在
+  `has_a_real_window()` 为真时可达 —— 判的是**那条路的形状**：问一句那条路**恰好读一次** `has_a_real_window()`、
+  它拿 `if (!has_a_real_window()) {` 当闸、`QMessageBox` 在闸**后面**、闸里那一支是**具名拒绝**（有 [FAIL]），
+  而那一处判断仍然说得出自己的意思（它的定义里那个"比平台名"的判断还在、还点着 offscreen）。
+  判的是**代码**（注释里提到那个名字不算：这一条第一版就红在这上面，已经改成先剥注释，剥注释那一份实现
+  只有一个来源 —— test_82）。
+  扫面 = 这一票涉及的那两份文件（`session_executor.cpp` 与 `file_dialogs.cpp`）：别处各自比平台名的地方
+  不在这条判据里（见上面"发现但没做"）。
+  五条反证各拆一处，每条都必须红并点名：把闸换成恒真 / 把闸反过来 / 把模态建在闸前面（`if (false) { QMessageBox box; box.exec(); }`：
+  编译得上的那个形状）/ 让那一处判断永远说有窗口 / 在退出流程那一侧再写一份平台判断。
+
+**复核之后跑过的命令（同一次收口）**
+
+* `mise run build` → rc=0
+* `mise run test --tier fast --no-build` → `[RESULT] passed 2532, failed 0, errored 0, skipped 0, unknown 0`
+  （`build/test-results/20261013T133942Z-fast-j8.txt`；本模块 `cases=36 … window_cold_starts=9 window_cold_start_budget=9`）
+  —— 第一遍它红过一条：`test_82_i18n_catalog` 的**双向**文件集要求"装着 setWindowTitle / setText 调用点的文件
+  必须登记"，于是 `src/gui/file_dialogs.cpp` 按它自己的规矩加进了 `SCAN_FILES`（那一份清单就是为这个留的
+  维护点：它装的是被传进来的接口文本，括号里没有中文字面量，所以扫法在那里是安静的）。
+* `mise run test --tier self-test --no-build` → `[RESULT] passed 260, failed 0, errored 0, skipped 0, unknown 0`
+  （`build/test-results/20261013T132742Z-self-test-j8.txt`）
+* `mise run portable-build` → rc=0（`[OK] …\build\portable-build\mmdm.exe`；动了 `src/gui` 与 `i18n/`）
+* `MMDM_TEST_LOAD="one bench run alone (…)" mise run bench --no-build` → `[RUN]` 那一行是 `8 item(s), 8 measured,
+  0 void, 0 invalid`（rc=0；`build/bench-results/20261013T133352Z-bench.txt`）。
+  **这里有一次要说明的**：同一条命令在同一棵树上先跑过一次，那一次 `edit_excess_over_digest_growth` 交了白卷
+  （`[FAIL] edit_excess_over_digest_growth handed back no reading … an edit pays 38.2 ms more than the edit-data
+  digest between 1x … and 4x …`，rc=11，`build/bench-results/20261013T133036Z-bench.txt`）—— 那一条读数比的是
+  **同一次跑内**两条臂之差，随机器负载漂（这一票一个字节都没动编辑那条路），单独重跑就 8/8 绿。两个结果文件
+  都留在 `build/bench-results/` 里，谁要看都能看见。

@@ -1,19 +1,20 @@
 #include "gui/file_dialogs.h"
 
+#include "gui/session_executor.h"   // has_a_real_window()：「有没有真窗口」那**一处**（这里只读它）
+
 #include <QtCore/QDir>
 #include <QtCore/QFileInfo>
 #include <QtGui/QGuiApplication>
+#include <QtWidgets/QAbstractButton>
 #include <QtWidgets/QFileDialog>
+#include <QtWidgets/QMessageBox>
+#include <QtWidgets/QPushButton>
 
 namespace mmdm {
 namespace gui {
 namespace {
 
 std::string quote(const std::string &text) { return std::string("'") + text + "'"; }
-
-bool platform_cannot_show_dialogs() {
-    return QGuiApplication::platformName() == QLatin1String("offscreen");
-}
 
 std::string report_line(const FileDialogRequest &request, const std::string &source,
                         const std::string &path) {
@@ -159,37 +160,97 @@ std::string declared_file_dialog_kinds() {
 
 ChoiceAnswer ask_a_question(const std::string &question, const std::vector<std::string> &options,
                             FileDialogAnswers *answers) {
+    //   三条路，与"要一个路径"那条（ask_file）同一个形状：
+    //
+    //     ① 队列装了答复 ⇒ 用它（探针 / 脚本驱动的那条路，逐字不动）；
+    //     ② 队列没装、**有真窗口** ⇒ 开一个真模态问题（"退出前问一次"对真正的使用者才成立）；
+    //     ③ 队列没装、没有真窗口（离屏那个空壳）⇒ 具名拒绝：什么都不做，绝不假装用户取消了。
+    //
+    //   「有没有真窗口」只有一处说它：has_a_real_window()（那一个判断只写在它的定义里，这里只读它 ——
+    //   不在这一层再判一次平台名）。真模态那一支的**按钮**从收进来的那一份 options 长出来
+    //   （措辞与顺序都读它，这里不另写第二张名单，也不给某一个按钮额外的语义）。
     ChoiceAnswer result;
     const std::string who = "question (" + question + ")";
     std::string answer;
     std::string note;
     std::string error;
-    if (answers == nullptr || !answers->armed()) {
+    if (answers != nullptr && answers->armed()) {
+        if (!answers->next_answer("answer injection", who, &answer, &note, &error)) {
+            result.source = "queue-exhausted";
+            result.error = error;
+            return result;
+        }
+        result.report.push_back(note);
+        if (!is_one_of(options, answer)) {
+            //   拒绝而不是猜：答复不在合法答案里时**不**退回默认值，也不当成"什么都没选"。
+            result.source = "not-an-option";
+            result.error = "[FAIL] " + who + ": the answer " + quote(answer) +
+                           " is not one of the answers this question takes (" + declared_options_text(options) +
+                           "), so nothing was done (this is not the person choosing the last of them)";
+            return result;
+        }
+        result.answered = true;
+        result.option = answer;
+        return result;
+    }
+    if (!has_a_real_window()) {
         result.source = "unarmed";
         result.error = "[FAIL] " + who +
-                       ": nobody can answer this question - the answer queue "
-                       "$MMDM_FILE_DIALOG_ANSWERS is not armed for this run (nothing was fed to it), and "
-                       "asking a person needs a real window's own dialog. To drive this path: set "
-                       "$MMDM_FILE_DIALOG_ANSWERS=<answer>[;<answer>...] (the answers this question takes: " +
-                       declared_options_text(options) + "); nothing was done";
+                       ": nobody can answer this question - this is HEADLESS (platform=" +
+                       QGuiApplication::platformName().toStdString() +
+                       ") and the answer queue $MMDM_FILE_DIALOG_ANSWERS is not armed for this run (nothing"
+                       " was fed to it): under a headless platform a modal question is NEVER shown (nobody can"
+                       " click it and exec() would wait forever, which would turn into a hang rather than a red"
+                       " with a verdict), and the user is NOT pretended to have cancelled. To drive this path:"
+                       " 1) a headless test sets $MMDM_FILE_DIALOG_ANSWERS=<answer>[;<answer>...] to inject the"
+                       " answers (the answers this question takes: " + declared_options_text(options) +
+                       "); 2) under a real window (set QT_QPA_PLATFORM=windows) this one asks a real modal"
+                       " question. Nothing was done";
         return result;
     }
-    if (!answers->next_answer("answer injection", who, &answer, &note, &error)) {
-        result.source = "queue-exhausted";
-        result.error = error;
+    //   真窗口：开一个真模态问题。关掉它（那个 X / Esc）与"选了某一项"分得开：关掉 = 没人答
+    //   （具名拒绝，绝不猜成最后一支）。
+    QMessageBox box;
+    box.setIcon(QMessageBox::Question);
+    box.setWindowTitle(QString::fromUtf8(question.c_str()));
+    box.setText(QString::fromUtf8(question.c_str()));
+    std::vector<std::pair<QAbstractButton *, std::string>> buttons;
+    for (const std::string &option : options) {
+        QPushButton *button = box.addButton(QString::fromUtf8(option.c_str()), QMessageBox::AcceptRole);
+        button->setObjectName(QString::fromUtf8(("mmdm_question_" + option).c_str()));
+        buttons.push_back({button, option});
+    }
+    if (buttons.empty()) {
+        //   一个合法答案都没有 = 这一次问不成立（收进来的那一列是空的：那是调用方的缺陷，
+        //   不是"用户没选"）—— 照旧具名拒绝，不开一个点了也只能关掉的框。
+        result.source = "nothing-to-ask";
+        result.error = "[FAIL] " + who + ": this question was declared with NO legal answer at all, so there is"
+                       " nothing to ask a person (that is a defect in the caller, not the person cancelling);"
+                       " nothing was done";
         return result;
     }
-    result.report.push_back(note);
-    if (!is_one_of(options, answer)) {
-        //   拒绝而不是猜：答复不在合法答案里时**不**退回默认值，也不当成"什么都没选"。
-        result.source = "not-an-option";
-        result.error = "[FAIL] " + who + ": the answer " + quote(answer) +
-                       " is not one of the answers this question takes (" + declared_options_text(options) +
-                       "), so nothing was done (this is not the person choosing the last of them)";
+    box.setDefaultButton(qobject_cast<QPushButton *>(buttons.front().first));
+    box.exec();
+    const QAbstractButton *clicked = box.clickedButton();
+    if (clicked == nullptr) {
+        result.source = "cancel";
+        result.error = "[FAIL] " + who + ": the real modal question was closed without an answer - say so by"
+                       " name, never pretend it succeeded (same rule as the injected queue: no-response is not"
+                       " green); nothing was done";
         return result;
     }
-    result.answered = true;
-    result.option = answer;
+    for (const std::pair<QAbstractButton *, std::string> &pair : buttons) {
+        if (pair.first == clicked) {
+            result.source = "dialog";
+            result.answered = true;
+            result.option = pair.second;
+            return result;
+        }
+    }
+    //   按下的那个不是这一列里的按钮：走不到（按钮就是这一列长出来的）；走不到也要点名。
+    result.source = "not-an-option";
+    result.error = "[FAIL] " + who + ": the modal question answered with a button this question never"
+                   " declared (that is a defect, not a person choosing); nothing was done";
     return result;
 }
 
@@ -210,7 +271,7 @@ FileDialogResult ask_file(const FileDialogRequest &request, FileDialogAnswers *a
         result.from_queue = true;
         result.source = "queue";
         result.notes.push_back(note);
-    } else if (platform_cannot_show_dialogs()) {
+    } else if (!has_a_real_window()) {
         result.source = "offscreen";
         result.error = "[FAIL] file dialog (" + request.what +
                        "): a REAL file dialog is required, but this is HEADLESS (platform=" +

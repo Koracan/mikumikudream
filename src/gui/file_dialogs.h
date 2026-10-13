@@ -51,13 +51,17 @@ bool find_file_dialog_kind(const std::string& name, FileDialogKind* kind);
 // 那一份闭集里的名字（"这个名字不在里面"那一句拒绝要把它们点出来）。
 std::string declared_file_dialog_kinds();
 
-//   「问一句」：一个问题 + 一列合法答案。它与路径那条路**共用同一条答复队列**（驱动方要喂的东西
-//   只有一个来源），没有答复 = 具名拒绝（什么都没做）。答案不在那一列里也点名拒绝，**不**挑一个
-//   能跑下去的解释（"点错了"与"用户选了那一项"必须分得开）。
+//   「问一句」：一个问题 + 一列合法答案。三条路与"要一个路径"那条（ask_file）同一个形状：
+//     ① 队列装了答复 ⇒ 用它（答案与路径那条路**共用同一条**队列：驱动方要喂的东西只有一个来源）；
+//     ② 队列没装、有真窗口 ⇒ 开一个**真模态**问题，按钮就是那一列答案（措辞与顺序都从它出来，
+//        不另写第二张名单）；关掉它 = 没人答（具名拒绝），**不**猜成某一支；
+//     ③ 队列没装、没有真窗口（离屏那个空壳）⇒ 具名拒绝（什么都没做）。
+//   答案不在那一列里也点名拒绝，**不**挑一个能跑下去的解释（"点错了"与"用户选了那一项"必须分得开）。
 struct ChoiceAnswer {
     bool answered = false;
     std::string option;      // answered 时有效：选中的那一个答案
-    std::string source;      // "queue" / "queue-exhausted" / "unarmed" / "not-an-option"
+    std::string source;      // "queue" / "queue-exhausted" / "dialog" / "cancel" / "unarmed" /
+                             // "not-an-option" / "nothing-to-ask"
     std::string error;       // answered=false 时的点名（谁在问 + 为什么 + 怎么办）
     std::vector<std::string> report;   // 要原样打出来的那几行（注入了什么、取了第几个）
 };

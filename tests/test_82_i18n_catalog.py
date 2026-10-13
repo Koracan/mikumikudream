@@ -79,6 +79,9 @@ README_SOURCES = (os.path.join("tools", "pack_portable.py"),
 SCAN_FILES = (
     #   票 11：控制端口在状态栏那一格上写界面文案（tr()），另外那个注入的模态对话框也有窗口标题。
     os.path.join("src", "gui", "control_port.cpp"),
+    #   票 01：问一句那条路在真窗口下开一个真的模态问题（setWindowTitle / setText 两个调用点；
+    #   它装的是**被传进来的**那一份接口文本，所以下面那个"括号里没有中文字面量"扫法在这里是安静的）。
+    os.path.join("src", "gui", "file_dialogs.cpp"),
     os.path.join("src", "gui", "console_panel.cpp"),
     os.path.join("src", "gui", "main.cpp"),
     os.path.join("src", "gui", "outliner.cpp"),
