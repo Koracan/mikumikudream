@@ -92,3 +92,5 @@
 - 「按名字解析」的两处静默行为同时收掉：名字查不到**点名拒绝**（`src/physics/physics_profile.cpp:466-475`），「用内置」必须是显式拼写 `stable` / `builtin` / `builtin-mmd`（名单一份：`src/physics/physics_profile.cpp:570-573` 与 `src/gui/main.cpp:399-408` 共用），`none` 在只认 Profile 的入口上点名拒绝并指向该入口自己的开关（`src/physics/physics_profile.cpp:456-465`）。
 
 **是否改变产物语义：是**（B 类）—— 只在「窗口用路径给 Profile」「名字打错」「用内置」这几条路上；默认输入下的成功产物逐字节不变（字节墙 `--check` 17 条产物 0 条不同）。判据：`tests/test_65_physics_in_the_window.py` 的导出臂改成「会话解析到的那一份 + 它的来源摘要」，`tests/test_05_profile.py` 的两条回退臂改成「点名拒绝」并加一条内置拼写的正控（理由写在用例里）。
+
+**补记（2026-10-13）**：上面第 1 条那句“`MainWindow` 持有 `AppSession` —— 唯一所有者”已由 ADR-0042 修订——会话的持有者搬到了算子层的一个**宿主**，窗口是一台宿主、也是它的一个视图；本条要解决的事（那个能点得动的东西必须存在）不变。
