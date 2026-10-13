@@ -20,14 +20,16 @@
 反证：把第二块摘掉 / 往命令行那一份里塞一个**空**的第二块 / 把入口名改一个字符 / 把那一句拒绝
 换成解释器那句 "No module named" ⇒ 同一个判定必须红并点名它（TheCounterProofTest）。
 """
-# WINDOW-MODULE: 本模块起窗口进程（**两次**），所以它在 tests/run_all_collect.py 的
-#   WINDOW_COLD_START_BUDGETS 里有一笔预算：一次是窗口那个程序的机读出口（mmdm_gui --api-json，
-#   它不建窗口也不起解释器，但它是一次 mmdm_gui.exe 的进程启动），一次是脚本入口
-#   （mmdm_gui python --script：它把两个模块都 import 进来，并真的问一句 / 要一个路径）。
-#   命令行那一侧的三条（--api-json、import 那条脚本）都是普通进程。
+# WINDOW-MODULE: 本模块起窗口进程（**五次**），所以它在 tests/run_all_collect.py 的
+#   WINDOW_COLD_START_BUDGETS 里有一笔预算（那一笔里逐条写了这五次各买什么）：机读出口那次
+#   （mmdm_gui --api-json —— 它不建窗口也不起解释器，但它是一次 mmdm_gui.exe 的进程启动）、脚本入口那次
+#   （mmdm_gui python --script：那一次把两个模块都 import 进来，并真的问一句 / 要一个路径）、
+#   "纯读"那三次（空目录里的出口 / 认不出来的平台名下的出口 + 那条控制组的真窗口入口）。
+#   命令行那一侧的两条（它自己的 --api-json、import 那条脚本）都是普通进程。
 import ast
 import json
 import os
+import shutil
 import subprocess
 import sys
 import unittest
@@ -38,13 +40,14 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+from test_59_window_wiring import gui_environment   # noqa: E402 —— Qt 的 bin 目录只有这一份读法
 from test_59_window_wiring import run_raw as run_gui  # noqa: E402 —— 窗口那条路的启动器只有这一份
 
 import tmp_root                                        # noqa: E402
 
 BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(BUILD, "mmdm.exe")
-TMP = tmp_root.tmp_dir("t127-two-python-exports")
+TMP = tmp_root.tmp_dir("t128-two-python-exports")
 
 #: 出口里那两块的键（形状钉在 src/cli/api_json.h）：算子层那一块、界面层那一块。
 OPERATOR_BLOCK_KEY = "python_module"
@@ -105,6 +108,33 @@ IMPORT_PROBE = ("print('BEFORE')\n"
 
 #: 喂给那两条问题的答复（按顺序）：问一句那条取第一个、要一个路径那条取第二个，第三个越出那一列。
 ASKED_PATH = os.path.join(TMP, "asked-save.project.json")
+#: 一个**认不出来**的平台名：拿它起窗口那条路会死在 Qt 的初始化上，所以"这一跑没建窗口"这件事
+#: 由"它照样是绿的"读出来；同一个名字下真的建窗口的那条路就是这条读数的控制组。
+BLIND_PLATFORM = "no-such-platform-at-all"
+
+
+#: 判据自己设的那几个注入，起窗口之前一律清掉（与 test_59 的 INJECTIONS 同一件事）。
+INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_UI_LANG", "MMDM_UI_LANG_CLICKS")
+
+
+def run_window_in(directory, *argv, env=None, timeout=300):
+    """在本模块自己的那个空目录里起一次窗口二进制（**只**为"它写不写文件"这条读数用）。
+
+    test_59 的启动器把 cwd 钉在仓库根上（它是那一族的读数需要的），而"什么都没写"要在**一个空目录**
+    里看才判得准，所以这一条自己起一次：Qt 的 bin 目录仍然只有那一份读法（gui_environment），
+    注入也照那一族清一遍。
+    """
+    environment = gui_environment()
+    child = dict(os.environ)
+    child["PATH"] = environment.qt_bin + os.pathsep + child.get("PATH", "")
+    child["QT_QPA_PLATFORM"] = "offscreen"
+    for name in INJECTIONS:
+        child.pop(name, None)
+    for name, value in (env or {}).items():
+        child[name] = value
+    return subprocess.run([environment.exe, *argv], capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", timeout=timeout, env=child,
+                          cwd=directory)
 
 
 def run_mmdm(*argv, timeout=600):
@@ -186,31 +216,35 @@ def block_shape_problems(label, block):
 
 
 def layer_problems(cli_payload, gui_payload, ui_name):
-    """哪一个前端有哪一层，读的就是这两份出口。-> [点名的行]（空 = 完全一致）。"""
+    """哪一个前端有哪一层，读的就是这两份出口。-> [点名的行]（空 = 完全一致）。
+
+    "有"与"没有"按**那个键在不在**判：一个空块、一张空表、一个 null 都不是"没有这一层"，
+    它们说的是"有这一层，里面什么都没有"—— 那是另一件事，所以它们一律红。
+    """
     problems = []
-    cli_blocks, gui_blocks = module_blocks(cli_payload), module_blocks(gui_payload)
-    for label, blocks in (("the command line's exit", cli_blocks),
-                          ("the window program's exit", gui_blocks)):
-        if OPERATOR_BLOCK_KEY not in blocks:
+    for label, payload in (("the command line's exit", cli_payload),
+                           ("the window program's exit", gui_payload)):
+        if OPERATOR_BLOCK_KEY not in payload:
             problems.append("%s: it reports no %s block at all (every front end has the operator"
                             " layer's exit)" % (label, OPERATOR_BLOCK_KEY))
-    if UI_BLOCK_KEY not in gui_blocks:
+    if UI_BLOCK_KEY not in gui_payload:
         problems.append("the window program's exit reports no %s block, so 'this front end has both"
                         " layers' cannot be read from it" % UI_BLOCK_KEY)
     else:
         problems += block_shape_problems("the window program's %s" % UI_BLOCK_KEY,
-                                         gui_blocks[UI_BLOCK_KEY])
-        reported = str(gui_blocks[UI_BLOCK_KEY].get("name") or "")
+                                         gui_payload[UI_BLOCK_KEY])
+        block = gui_payload[UI_BLOCK_KEY]
+        reported = str(block.get("name") or "") if isinstance(block, dict) else ""
         if reported != ui_name:
             problems.append("the window program's %s block names %r, and the module that program"
                             " really has is named %r" % (UI_BLOCK_KEY, reported, ui_name))
-    if UI_BLOCK_KEY in cli_blocks:
-        #   缺席就是"没有这一层"：一个空块（哪怕它是一张空表 / 一个空对象）是另一件事 ——
+    if UI_BLOCK_KEY in cli_payload:
+        #   缺席就是"没有这一层"：一个空块（哪怕它是一张空表 / 一个空对象 / 一个 null）是另一件事 ——
         #   它会把"这个前端没有这一层"报成"有这一层，里面什么都没有"。
         problems.append("the command line's exit reports a %s block (%r): that block has to be"
                         " MISSING there - a front end with no window layer has no such module, and an"
                         " empty block would say 'it is there, with nothing in it'"
-                        % (UI_BLOCK_KEY, cli_blocks[UI_BLOCK_KEY]))
+                        % (UI_BLOCK_KEY, cli_payload[UI_BLOCK_KEY]))
     return problems
 
 
@@ -279,11 +313,23 @@ class TheTwoExportsReadings(object):
                         env={"MMDM_FILE_DIALOG_ANSWERS":
                              "save;" + ASKED_PATH + ";nonsense"})
         refused = run_mmdm("-b", "--python", import_probe)
+        #   纯读那三条（各一次进程）：一个**空目录**里的、一个平台名认不出来时的、
+        #   以及那个平台名认不出来时**真的建窗口**那一条路（控制组：它必须起不来）。
+        empty = os.path.join(TMP, "empty-cwd")
+        shutil.rmtree(empty, ignore_errors=True)
+        os.makedirs(empty, exist_ok=True)
+        empty_exit = run_window_in(empty, "--api-json")
+        blind_exit = run_window_in(empty, "--api-json", env={"QT_QPA_PLATFORM": BLIND_PLATFORM})
+        blind_window = run_window_in(empty, "self_test", env={"QT_QPA_PLATFORM": BLIND_PLATFORM})
         cls.cache = {
             "cli_exit": cli_exit,
             "gui_exit": gui_exit,
             "asked": asked,
             "refused": refused,
+            "empty_cwd": empty,
+            "empty_exit": empty_exit,
+            "blind_exit": blind_exit,
+            "blind_window": blind_window,
             "cli_payload": json.loads(cli_exit.stdout),
             "gui_payload": json.loads(gui_exit.stdout),
             "fields": fields_of(asked.stdout),
@@ -332,6 +378,51 @@ class TheFrontEndKnowsItsOwnLayersTest(unittest.TestCase):
                 for line in (proc.stdout or "").splitlines():
                     self.assertFalse(line.startswith(("[OK]", "[INFO]", "[FAIL]")),
                                      "%s exit printed operator run output: %r" % (label, line))
+
+
+class TheExitIsPureReadTest(unittest.TestCase):
+    """机器可读的那一份是**纯读**：不写任何文件、不起解释器、不跑算子、也不建窗口。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.data = TheTwoExportsReadings.readings()
+
+    def test_it_reads_only_and_leaves_nothing_in_an_empty_directory(self):
+        proc = self.data["empty_exit"]
+        self.assertEqual(proc.returncode, 0, text_of(proc))
+        json.loads(proc.stdout)   # 真的把那一份对象写完了（不是半个 JSON）
+        self.assertEqual(os.listdir(self.data["empty_cwd"]), [],
+                         "this exit created files in an empty directory: %s" % self.data["empty_cwd"])
+        self.assertNotIn("embedded CPython", text_of(proc),
+                         "the exit started the embedded interpreter (that line is printed exactly"
+                         " when it starts): %s" % fold(text_of(proc)))
+
+    def test_it_prints_no_operator_output(self):
+        for label, proc in (("the command line's", self.data["cli_exit"]),
+                            ("the window program's", self.data["gui_exit"]),
+                            ("the window program's in an empty directory", self.data["empty_exit"])):
+            with self.subTest(exit=label):
+                self.assertEqual(proc.returncode, 0, text_of(proc))
+                for line in (proc.stdout or "").splitlines():
+                    self.assertFalse(line.startswith(("[OK]", "[INFO]", "[FAIL]")),
+                                     "%s exit printed operator run output: %r" % (label, line))
+
+    def test_it_never_builds_a_window_and_the_control_group_says_that_reading_has_teeth(self):
+        """平台名认不出来时：出口照旧绿且逐字节相同；真建窗口那条路起不来（控制组）。"""
+        control = self.data["blind_window"]
+        self.assertNotEqual(control.returncode, 0,
+                            "the control group (an entry that really builds a window) came up under a"
+                            " platform name Qt cannot initialise (%r) => this reading cannot tell"
+                            " 'no window' from 'a window that happened to work': %s"
+                            % (BLIND_PLATFORM, fold(text_of(control))))
+        blind = self.data["blind_exit"]
+        self.assertEqual(blind.returncode, 0, text_of(blind))
+        self.assertEqual(blind.stdout, self.data["gui_exit"].stdout,
+                         "the exit answered differently under %r, so it touched the window layer:"
+                         " %s" % (BLIND_PLATFORM, fold(text_of(blind))))
+        self.assertEqual(self.data["empty_exit"].stdout, self.data["gui_exit"].stdout,
+                         "the exit answered differently from another working directory: %s"
+                         % fold(text_of(self.data["empty_exit"])))
 
 
 class TheTwoBlocksAreTheModulesThatAreReallyThereTest(unittest.TestCase):
@@ -485,6 +576,15 @@ class TheCounterProofTest(unittest.TestCase):
         problems = layer_problems(payload, self.gui_payload, self.ui_name)
         self.assertTrue(problems, "an empty second block on the command line front end is still green"
                                   " => 'missing' and 'empty' cannot be told apart here")
+        self.assertIn(UI_BLOCK_KEY, "\n".join(problems))
+
+    def test_a_null_second_block_in_the_command_line_exit_turns_it_red(self):
+        """**null** 也不是"缺席"：那个键在那儿就是"有这一层"，必须红。"""
+        payload = json.loads(json.dumps(self.cli_payload))
+        payload[UI_BLOCK_KEY] = None
+        problems = layer_problems(payload, self.gui_payload, self.ui_name)
+        self.assertTrue(problems, "a null second block on the command line front end is still green"
+                                  " => 'missing' and 'null' cannot be told apart here")
         self.assertIn(UI_BLOCK_KEY, "\n".join(problems))
 
     def test_an_entry_nobody_implemented_turns_it_red_and_names_it(self):
