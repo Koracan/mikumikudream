@@ -4,7 +4,7 @@
 
 namespace mmdm {
 
-// mmdm --api-json 的正文：注册表、会话命令与控制端口**声明**的机器可读出口（唯一一份；帮助与包里
+// mmdm --api-json 的正文：注册表（会话上那些动作长出来的算子也在里面）与控制端口**声明**的机器可读出口（唯一一份；帮助与包里
 //   那两份文档都是从它渲染的，所以它们不可能与代码漂成两份）。
 //
 // 形状（kApiJsonSchema 写死在这里；判据按它拒绝别的形状）：
@@ -21,9 +21,6 @@ namespace mmdm {
 //                                                 **整个缺席**（缺席就是"没有"，不是一张空表）。
 //                                                 哪一层在、哪一层不在是**这个前端**的事实，所以
 //                                                 同一个出口在两个 exe 上答的东西不同。
-//     "session": [ { "name",
-//                    "params": [ {"name", "required", "takes_value", "help", "values"} ],
-//                    "summary" } ],
 //     "operators": [ { "name", "summary", "visible", "requires_context",
 //                      "context_requirements": ["window"|"session"|"ik_constraint_graph"],
 //                      "writes_edit_data", "answer_carries_data",
@@ -42,9 +39,9 @@ namespace mmdm {
 //                       "max_clients", "poll_interval_ms" }
 //   }
 //
-//   两张表的 params **同一个形状**（api_json.cpp 里就是同一段渲染）：每个参数一个对象，带一句
-//   help；values 是**合法取值**（空数组 = 这个参数不是闭集）。会话命令那张闭集的那一格是
-//   edit_pose 的 component —— 那七个名字来自 eval/pose_components.h 那一份唯一声明，不是这里抄的。
+//   算子那张表的 params（api_json.cpp 里只有这一处渲染）：每个参数一个对象，带一句 help；
+//   values 是**合法取值**（空数组 = 这个参数不是闭集）。闭集那一格例如 edit_pose 的 component
+//   —— 那七个名字来自 eval/pose_components.h 那一份唯一声明，不是这里抄的。
 //
 //   control_port 那一块是控制端口**自己的**词汇表，一个名字都不在这里写：它照搬
 //   control/control_port_declaration.h（不链 Qt 的那一份，窗口那一侧读的也是它）。逐 op 表按声明
@@ -57,7 +54,7 @@ namespace mmdm {
 //   1. **键的顺序写死**（不靠哈希序、不靠结构体内存布局；control_port 那一块的键序照上面那张形状，
 //      逐 op 表的行序与每张表的行序照声明顺序）；
 //   2. **算子按注册表的名字序**排（Registry::names() 已经是排序过的），参数按声明顺序；
-//      会话命令按声明表的行序（那张表是一份写死的字面量，顺序确定）；
+//      会话上那些动作也是算子，所以它们的行序就是同一个名字序（注册时照声明表那一份进那张表）；
 //   3. 字符串只经 json::quote（非法 UTF-8 会被换成 U+FFFD）⇒ 同一次构建跑两次逐字节相同。
 //
 // 只读：**它不执行任何算子，也不写任何文件**（与 --version / --python-info 同族）。

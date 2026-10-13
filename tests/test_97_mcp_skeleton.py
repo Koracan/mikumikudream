@@ -623,28 +623,36 @@ class NoLiveWindowTest(unittest.TestCase):
             write_port_file(self.data, stub.port)
             listed = run_bash_shim(STAGE, ["list"], data_dir=self.data)
             helped = run_bash_shim(STAGE, ["help", "bake"], data_dir=self.data)
-            session = run_bash_shim(STAGE, ["help", "state"], data_dir=self.data)
-            self.assertEqual([listed.returncode, helped.returncode, session.returncode], [0, 0, 0],
+            state_help = run_bash_shim(STAGE, ["help", "state"], data_dir=self.data)
+            self.assertEqual([listed.returncode, helped.returncode, state_help.returncode], [0, 0, 0],
                              "list / help refused without a live window: %s / %s / %s"
                              % (fold(as_text(listed.stderr)), fold(as_text(helped.stderr)),
-                                fold(as_text(session.stderr))))
+                                fold(as_text(state_help.stderr))))
             self.assertEqual(stub.requests, [],
                              "list / help sent a request (no window is alive, and they must not need one): %r"
                              % stub.requests)
         self.assertTrue(parse_json(listed.stdout).get("operators"))
         self.assertEqual(parse_json(helped.stdout).get("name"), "bake")
-        #   state 这个名字**两族里都有**（它就是那一条会话命令，也是一条算子）：这一条判的是
-        #   "help 从出口渲染"，所以逐族对账，而不是"某个名字恰好只在一族里"。出口由**同一个** exe
-        #   自己答（这里另跑一次 --api-json 就是那一份的出处）；help 里缺一族、或与出口对不上，都要点名。
+        #   【票 08 重锚】从前 state 这个名字**两族里都有**（它既是那一条会话命令、又是一条算子），
+        #   所以这里逐族对账。那一族整族删掉了 ⇒ 今天只剩算子面这一族，而 help 那一份读数里
+        #   "session" 这个 kind **必须没有**（删掉的那条动词在这里也要判缺席）；出口由**同一个**
+        #   exe 自己答（这里另跑一次 --api-json 就是那一份的出处）。
         api = parse_json(subprocess.run([os.path.join(STAGE, "mmdm.exe"), "--api-json"],
                                         stdout=subprocess.PIPE, timeout=120).stdout)
-        declared = {"operator": [entry for entry in api["operators"] if entry.get("name") == "state"],
-                    "session": [entry for entry in api["session"] if entry.get("name") == "state"]}
-        answered = parse_json(session.stdout)["help"]
+        declared = {"operator": [entry for entry in api["operators"] if entry.get("name") == "state"]}
+        answered = parse_json(state_help.stdout)["help"]
         self.assertEqual(sorted(entry.get("kind") for entry in answered),
                          sorted(kind for kind, entries in declared.items() if entries),
                          "help did not answer for every kind this name really has in --api-json: %s"
-                         % fold(as_text(session.stdout)))
+                         % fold(as_text(state_help.stdout)))
+        self.assertNotIn("session", [entry.get("kind") for entry in answered],
+                         "help still answers a session kind for this name (that family is gone): %s"
+                         % fold(as_text(state_help.stdout)))
+        #   那条被删掉的动词本身：rc=3「没有这一条」（它在动词表里的名字也不该再有人答）。
+        gone = run_bash_shim(STAGE, ["session", "state"], data_dir=self.data)
+        self.assertEqual(gone.returncode, 3, "the deleted verb session is still answered: %s"
+                         % fold(as_text(gone.stderr)))
+        self.assertIn("no such entry", as_text(gone.stderr), fold(as_text(gone.stderr)))
         for kind, entries in sorted(declared.items()):
             if not entries:
                 continue

@@ -158,7 +158,7 @@ NOTICE_IDS = ("no-authentication", "loopback-only", "not-a-security-boundary")
 #: 端口那一处调用「唯一的执行器」的那一行（与控制台、脚本入口共用同一份实现）。
 EXECUTOR_CALL = "runner.run(code)"
 EXECUTOR_TYPE = "mmdm::ScriptInterpreter"
-EXECUTOR_BINDING = "set_session_binding("
+EXECUTOR_BINDING = "set_session_access("
 
 
 def fold(text, limit=1400):
@@ -1454,7 +1454,7 @@ BATCH_IDENTITY = re.compile(
 def handover_problems(before, after, named):
     """这些请求把会话此刻的样子交给控件了没有？
 
-    named = 这一段里有**几条**请求点名要了外观（那条会话命令自己就是"谁在问"）。点了名 ⇒ 那一处
+    named = 这一段里有**几条**请求点名要了外观（脚本里点名那条算子就是"谁在问"）。点了名 ⇒ 那一处
     收尾恰好跑一次；没点名 ⇒ 一次都不许跑 —— **哪怕这条请求真的跑了东西**（这一格就是"端口那条
     路默认什么都不算"的另一半：跑过东西而没人点名的那几条也不推）。空 = 一致。纯函数：正控与
     反证各喂一次。
@@ -1545,7 +1545,7 @@ class TheWindowFollowsThePortTest(unittest.TestCase):
     这台窗口上按顺序跑（每一步 = 请求之前一份读数 + 那串请求 + 之后一份读数，三份都由这个窗口
     自己答）：装载（模型 + 动作）、set_frame、status、一条**拼错字段**的 widgets、kill、
     一条 invoke 的 motion_set_key（真的改了编辑数据）、status、undo —— 每一步里有几条请求点名
-    要了外观（那条会话命令自己就是"谁在问"）就是这一步推控件的次数。于是同一条判据同时盖住：
+    要了外观（脚本里点名那条算子就是"谁在问"）就是这一步推控件的次数。于是同一条判据同时盖住：
 
     * **点了名的那几条**各推一次控件（"窗口跟着控制端口走"在点名这条读数上照旧成立）；
     * 点名的另一半：跑过东西而**没人点名**的那几条（纯读数的 status、被拒的拼错字段、控制类的
@@ -1564,7 +1564,7 @@ class TheWindowFollowsThePortTest(unittest.TestCase):
     EDIT_BONE = "\u5168\u3066\u306e\u89aa"
     EDIT_FRAME = 7
 
-    #: 点名要外观的那条会话命令：它答的东西就是"要上传的那批字节"，所以跑了它的那一步里，
+    #: 点名要外观的那条算子：它答的东西就是"要上传的那批字节"，所以跑了它的那一步里，
     #: 那条收尾要把会话此刻的样子交给控件（这就是"窗口跟着控制端口走"今天唯一的入口）。
     NAMING_COMMAND = "appearance"
 
@@ -1575,7 +1575,7 @@ class TheWindowFollowsThePortTest(unittest.TestCase):
         cls.steps = {}
         #   空窗口那一份也是一条读数：没有会话 ⇒ 视口手里一个场景都没有、时间轴没挂上。
         cls.empty = cls.port.ask_json({"op": WIDGET_OP})
-        naming = "mmdm.session.%s()" % cls.NAMING_COMMAND
+        naming = "mmdm.invoke_operator('%s')['data']" % cls.NAMING_COMMAND
         cls.step("load", {"op": "run_script",
                           "script": OPEN_THE_FIXTURE + "\n" + naming}, named=1)
         cls.step("set_frame", {"op": "run_script",

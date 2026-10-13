@@ -45,7 +45,6 @@ SessionAccess* g_session_access = nullptr;
 PythonModuleInit g_ui_module_init = nullptr;
 const std::vector<PythonEntryDecl>* g_ui_module_entries = nullptr;
 const std::vector<PythonRefusalDecl>* g_ui_module_refusals = nullptr;
-void attach_session_namespace(PyObject* module);
 
 const char kModuleDoc[] =
     "mmdm: headless access to MikuMikuDream operators.\n"

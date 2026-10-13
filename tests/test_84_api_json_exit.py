@@ -18,10 +18,11 @@
 * **拒绝类型**：出口报的那些类名与入口名在**真的那个** mmdm 模块里逐个存在（不是抄一份名字）。
 * **文档渲染**：从这份出口渲染出来的那份 Python API 文档逐字节稳定、版本字面量只有一处、
   没有绝对路径、没有日期、行尾恒 LF；以及它与出口**双向**对账（反证见 CounterProofTest）。
-* **会话命令那一族**：出口里那一块 `session`（逐条：名字 / 参数名 / 一句英文接口文本）== 声明表
-  （判据自己从 `src/cli/embedded_python.cpp` 里读）== 文档那一个 `## Session commands` 一节，
-  三份双向；另有一份不在这条链上的读数 —— 执行器真的实现过哪几条，出口与文档都不许漏掉它
-  （反证见 TheSessionFamilyCounterProofTest：剥掉一条时这几条判据都红并点名它）。
+* **那一族（`mmdm.session.*`）在出口与包里那份文档里都不在**（票 08 删掉了那一层）：顶层键集合里
+  没有 `session`、整份文本里也没有那一行，那份文档里没有 `## Session commands` 那一组；反证**留着**
+  （把那一块塞回出口 / 把那一组塞回文档 ⇒ 必须红并点名它，见
+  TheSessionFamilyIsNotExportedTest）。"声明表那一份 == 注册表"这一半住在
+  tests/test_124_session_actions_are_operators.py。
 * **控制端口那一块**：出口多出 `control_port`（协议号 / 逐 op 表 / 请求与响应字段表 / 六张块表 /
   三条限额与连接上限、轮询间隔）—— 那一块是控制端口自己的词汇表，形状与自洽在这里判（线那一侧
   的行为由 tests/test_92 判；名字的另一份期望值也不在这里抄）。
@@ -53,7 +54,6 @@ import hashing       # noqa: E402
 from test_27_invalid_params_exit_code import global_help_operators  # noqa: E402
 from test_27_invalid_params_exit_code import help_param_table  # noqa: E402
 from test_83_operator_declarations import run_unit  # noqa: E402
-from test_91_console_and_executor import read_declared_session_commands  # noqa: E402
 
 import tmp_root
 
@@ -351,205 +351,45 @@ def unit_decl_sets():
     return out
 
 
-#: 那一段脚本读的是**模块里真的有哪几个方法**（属性表），不是判据自己抄的名录。
-SESSION_MODULE_SCRIPT = ("import mmdm\n\n"
-                         "names = sorted(name for name in dir(mmdm.session) if not name.startswith('_'))\n"
-                         "print('SESSION', names)\n")
+#: 那一族（`mmdm.session.*`）在出口里那一块与那份文档里那一组**名字**。票 08 把它连同那个 Python
+#: 命名空间一起删了，所以这一族今天判的就是"**不在**"：顶层键里没有那把键、那份文档里没有那一组。
+#: 判据按这两个名字判缺席（那是那一族自己的名字，不是一份名录）。
+DELETED_EXIT_KEY = "session"
+DELETED_DOC_GROUP = "## Session commands"
+#: 那一族里读数那一条的名字：反证把它塞回那份文档时用的就是它（它在出口里**没有**算子面，
+#: 所以"出口没有的那一节"这句话在那份反证里读得出来）。
+DELETED_DOC_ROW = "log"
+#: 出口顶层那几把键（这一版钉着的那几把）：控制组拿它证明读到的是一份**真的**出口，不是空对象。
+EXIT_TOP_LEVEL_KEYS = ("control_port", "exit_codes", "operators", "python_module", "schema", "version")
 
 
-def run_python_script(name, source):
-    """在**真的那个** exe 里跑一段脚本（走的是命令行脚本入口那条路）。"""
-    os.makedirs(TMP, exist_ok=True)
-    path = os.path.join(TMP, name)
-    with open(path, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(source)
-    return run_mmdm("-b", "--python", path)
-
-
-#: 参数对象那一组键：两张表**同一个形状**（算子那张是这份形状的唯一一份参照，见下面的 key_sets）。
-SESSION_PARAM_MIN_KEYS = ("name", "required", "takes_value", "help", "values")
-
-
-def param_shape_problems(label, name, params, reference_keys):
-    """一条命令 / 一个算子的参数那一格：带说明的对象列表，而且与**另一张表**同一个形状。
-
-    reference_keys = 算子那张表里一个参数对象的键集合（判据从**同一个出口**里读，不抄一份键名）：
-    "两张表同形状"因此是可判的，而不是"读起来像是同一样"。values 那一格是合法取值：空 = 不是闭集。
-    """
+def session_block_problems(payload, text):
+    """出口里那一块不许在：顶层键集合里没有它，整份文本里也没有那一行。空 = 一致。"""
+    keys = set(payload) if isinstance(payload, dict) else set()
     problems = []
-    if not isinstance(params, list):
-        problems.append("%s: %s does not carry its parameters as a list: %r" % (label, name, params))
+    missing = [key for key in EXIT_TOP_LEVEL_KEYS if key not in keys]
+    if missing:
+        problems.append("exit-keys: the export is not the object of keys it is contracted to be (missing %r,"
+                        " it has %r): this criterion would spin on nothing" % (missing, sorted(keys)))
         return problems
-    seen = set()
-    for param in params:
-        if not isinstance(param, dict):
-            problems.append("%s: %s carries a parameter that is not an object (a bare name cannot carry"
-                             " what the parameter means): %r" % (label, name, param))
-            continue
-        param_name = param.get("name")
-        if not (isinstance(param_name, str) and param_name.strip()):
-            problems.append("%s: %s carries a parameter with no name: %r" % (label, name, param))
-        elif " " in param_name:
-            problems.append("%s: the parameter name %r of %s carries a space" % (label, param_name, name))
-        elif param_name in seen:
-            problems.append("%s: %s lists the parameter %s twice" % (label, name, param_name))
-        else:
-            seen.add(param_name)
-        if reference_keys and set(param.keys()) != set(reference_keys):
-            problems.append("%s: the parameter %s of %s carries the keys %r, the other table's parameters"
-                             " carry %r -- the two tables have to be one and the same shape"
-                             % (label, param_name, name, sorted(param), sorted(reference_keys)))
-        if not (isinstance(param.get("help"), str) and param["help"].strip()):
-            problems.append("%s: the parameter %s of %s carries no one-sentence help: %r"
-                             % (label, param_name, name, param.get("help")))
-        values = param.get("values")
-        if not isinstance(values, list) or not all(isinstance(value, str) and value.strip() for value in values):
-            problems.append("%s: the values of the parameter %s of %s are not a list of names: %r"
-                             % (label, param_name, name, values))
+    if DELETED_EXIT_KEY in keys:
+        problems.append("exit-session-block: the machine-readable exit still carries a top-level %r block"
+                        " (this version has no such family)" % DELETED_EXIT_KEY)
+    marker = '"' + DELETED_EXIT_KEY + '":'
+    if marker in text:
+        problems.append("exit-session-line: the machine-readable exit still has a %r line" % marker)
     return problems
 
 
-def session_shape_problems(payload):
-    """出口里那一块 `session` 的形状：一块命令，每一条一个名字 / 参数对象 / 一句英文接口文本。
-
-    名字本身与声明表对不对得上是**另一条**判据（export_session_problems）：这里只判"这一块长成了
-    消费者能读的样子"—— 参数是**带说明的对象**（与算子那张同一个形状），不是一个计数、也不是一串
-    光秃秃的名字（只知道收两个参数就没法真的把调用拼出来，也说不出闭集有哪些合法取值）。
-    """
-    block = payload.get("session")
-    if not isinstance(block, list):
-        return ["session-block: the exit reports no session block at all (expected a list of commands,"
-                 " got %r)" % (block,)]
-    problems = []
-    if not block:
-        problems.append("session-block: the exit reports an empty session block => the document can only"
-                         " list nothing")
-    reference_keys = ()
-    for entry in payload_operators(payload):
-        for param in (entry.get("params") or []):
-            if isinstance(param, dict):
-                reference_keys = tuple(sorted(param))
-                break
-        if reference_keys:
-            break
-    if not reference_keys:
-        problems.append("session-block: the operators' table reports no parameter object at all, so 'the two"
-                         " tables have one shape' cannot be told apart from 'nothing to compare'")
-    seen = set()
-    for entry in block:
-        if not isinstance(entry, dict):
-            problems.append("session-block: one entry is not an object: %r" % (entry,))
-            continue
-        name = str(entry.get("name", ""))
-        if not name:
-            problems.append("session-block: an entry carries no name: %r" % (entry,))
-        elif name in seen:
-            problems.append("session-block: the session command %s shows up twice" % name)
-        else:
-            seen.add(name)
-        problems += param_shape_problems("session-block", name, entry.get("params"), reference_keys)
-        summary = entry.get("summary")
-        if not (isinstance(summary, str) and summary.strip()) or "\n" in str(summary):
-            problems.append("session-block: %s carries no one-sentence interface text: %r" % (name, summary))
-    return problems
-
-
-#: 会话命令声明里那句签名：<命令名>(<参数名>, ...)（判据按它把摘要里的名字读回来，不抄一份名单）。
-SESSION_SIGNATURE = re.compile(r"\b(?P<command>[a-z][a-z0-9_]*)\((?P<params>[^)]*)\)")
-
-
-def param_names_of(entry):
-    """出口里一条命令收的参数名（按声明顺序）—— 不管那一格是对象还是名字都能读。"""
-    names = []
-    for param in (entry.get("params") or []):
-        names.append(str(param.get("name", "")) if isinstance(param, dict) else str(param))
-    return names
-
-
-def summary_signature(entry):
-    """一条会话命令的摘要里写出的签名 -> [参数名]；摘要里没写 <它自己>(...) -> None。"""
-    name = str(entry.get("name", ""))
-    for match in SESSION_SIGNATURE.finditer(str(entry.get("summary", ""))):
-        if match.group("command") == name:
-            text = match.group("params").strip()
-            return [] if not text else [part.strip() for part in text.split(",")]
-    return None
-
-
-def session_summary_problems(payload):
-    """每条会话命令**声明**的参数名 == 它摘要里写出的那对括号里的名字（逐条、按顺序）。
-
-    为什么单列这一条：声明表里同一行有两份文本 —— 参数那一格与 doc 那句 —— 而这两份漂过一次
-    （keypose 声明 bone、摘要写 bone_name_or_None）：照摘要拼调用的消费者就拼错了名字。个数、名字
-    与顺序都要对上，少一个 / 多一个都点名。
-    """
-    problems = []
-    for entry in (payload.get("session") or []):
-        name = str(entry.get("name", ""))
-        declared = param_names_of(entry)
-        found = summary_signature(entry)
-        if not declared:
-            #   不收参数的那几条：摘要里**不该**写出一个签名（写出来了就是漂：声明说零个，摘要说一个）。
-            if found:
-                problems.append("session-summary-signature: %s declares no parameter and its summary shows"
-                                 " the signature %r" % (name, found))
-            continue
-        if found is None:
-            problems.append("session-summary-signature: %s carries no %s(%s) in its one-sentence summary,"
-                             " so a consumer reading it cannot tell what to pass"
-                             % (name, name, ", ".join(declared)))
-        elif found != declared:
-            problems.append("session-summary-signature: %s declares the parameters %r and its summary says"
-                             " %r; the two spellings in one declaration have to be the same names, in order"
-                             % (name, declared, found))
-    return problems
-
-
-def export_session_problems(payload, declared):
-    """出口那一块 == 声明表（判据自己从源码里读的那一份）：名字双向，形状另外判。"""
-    problems = session_shape_problems(payload)
-    block = payload.get("session") if isinstance(payload.get("session"), list) else []
-    reported = [str(entry.get("name", "")) for entry in block if isinstance(entry, dict)]
-    problems += set_problems("session-commands", reported, declared,
-                             "the session commands the declaration table declares == the ones the exit"
-                             " reports (each of them with the parameters it takes)")
-    return problems
-
-
-#: 那个执行器逐条比过会话命令的那一处分派：**实现**那一侧的读数（判据不抄一份名单）。
-SESSION_DISPATCH = os.path.join(ROOT, "src", "gui", "session_executor.cpp")
-SESSION_DISPATCH_ROW = re.compile(r'command\s*==\s*"([a-z][a-z0-9_]*)"')
-
-
-def implemented_session_commands(path=SESSION_DISPATCH):
-    """执行器真的实现过哪几个会话命令（从源码里读出那一处分派比过的名字）。"""
-    with open(path, encoding="utf-8", errors="replace") as handle:
-        return sorted(set(SESSION_DISPATCH_ROW.findall(handle.read())))
-
-
-def implementation_problems(implemented, exported, section):
-    """实现 ⊆ 出口、实现 ⊆ 文档。
-
-    为什么单列这一条：声明表渲染出口、出口渲染文档 —— 这三份读数之间「表里剥掉一行」是**看不见的**
-    （三份会一起少）。不在这条链上的只有实现那一侧，所以它是这件事的见证者。
-    """
-    problems = []
-    for label, names in (("the exit", exported), ("the document", list(section))):
-        for name in sorted(set(implemented) - set(names)):
-            problems.append("session-implementation: the executor implements the session command %s and"
-                             " %s does not report it" % (name, label))
-    return problems
-
-
-def document_session_problems(payload, text):
-    """文档那一节 == 出口：名字双向，每条那一行的参数名与摘要逐字，逐参数（说明 / 合法取值）再双向。
-
-    与 api_doc.session_section_problems 是**同一份实现**（那一节的一致性只有一处写法，文档与出口的
-    对账不能有两套读法）：这里是"文档那一侧"那几条反证的入口。
-    """
-    if api_doc.api_doc_session_commands(text) is None:
-        return ["session-section: the document has no %r section" % api_doc.API_DOC_SESSION_HEADING]
-    return api_doc.session_section_problems(payload, text)
+def session_section_problems(text):
+    """那份文档里那一组不许在。空 = 一致。"""
+    groups = skill_doc.doc_section_groups(text)
+    if not groups:
+        return ["doc-groups: the document has no group at all: this criterion would spin on nothing"]
+    if DELETED_DOC_GROUP in groups:
+        return ["doc-session-section: the document still carries the %r group (this version has no such"
+                " family): %r" % (DELETED_DOC_GROUP, groups)]
+    return []
 
 
 class TheExitItselfTest(unittest.TestCase):
@@ -1197,291 +1037,67 @@ class TheControlPortDocumentCounterProofTest(unittest.TestCase):
         self.assertIn("control-port-protocol", "\n".join(problems))
 
 
-class TheSessionFamilyIsDocumentedOnceTest(unittest.TestCase):
-    """会话命令那一族：出口里的 session 块 == 声明表 == 文档那一节（三份，双向）。
+class TheSessionFamilyIsNotExportedTest(unittest.TestCase):
+    """那一族在机读出口与包里那份文档里**都不在**了（票 08：`mmdm.session.*` 这一层整个消失）。
 
-    为什么这一族要有判据：真正驱动眼前这个会话的就是这些名字（脚本与控制端口说的都是它们），而它们
-    在机器可读出口里与包内那份文档里此前一个字都没有 —— 读文档的人会以为那个模块只有两条入口。
+    【票 08 重锚】从前这一族判的是"出口里那一块 == 声明表 == 文档那一节（三份，双向，另加一份
+    '执行器真的实现过哪几条'的读数）"。那一层删掉之后三份读数里只剩"没有"，所以主张换成**缺席**：
+    顶层键里没有那一块、整份文本里没有那一行、那份文档里没有那一组。反证臂**留着**（把那一块塞回
+    出口 / 把那一组塞回文档 ⇒ 必须红并点名它）。"声明表那一份 == 注册表"这一半今天住在
+    tests/test_124_session_actions_are_operators.py（那一层还在，读的也是同一张表）。
     """
 
     @classmethod
     def setUpClass(cls):
-        _proc, cls.payload = api_exit()
+        cls.proc, cls.payload = api_exit()
+        cls.raw = cls.proc.stdout
         cls.text = api_doc.api_doc_text(cls.payload)
-        cls.declared = read_declared_session_commands()
 
-    def test_the_readings_are_not_empty(self):
-        """控制组：三份读数都读到了东西 —— 否则下面几条都会变成空转。"""
-        self.assertGreaterEqual(len(self.declared), 8,
-                                "only %d session commands were read out of the declaration table"
-                                % len(self.declared))
-        self.assertTrue(api_doc.session_commands(self.payload),
-                        "the exit reports no session command at all")
-        self.assertTrue(api_doc.api_doc_session_commands(self.text),
-                        "the document has no \"## Session commands\" section")
-        self.assertTrue(api_doc.api_doc_session_params(self.text),
-                        "the document shows no per-parameter row at all (what each parameter means and the"
-                        " values it takes): that half of the criterion would spin on nothing")
-
-    def test_the_export_reports_the_whole_declared_family_with_its_parameters(self):
-        problems = export_session_problems(self.payload, self.declared)
+    def test_the_export_has_no_session_block(self):
+        self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
+        problems = session_block_problems(self.payload, self.raw)
         self.assertEqual(problems, [], "\n".join(problems))
-        entries = [entry for entry in self.payload["session"]]
-        self.assertTrue([entry for entry in entries if entry["params"]],
-                        "not one session command reports a parameter: a consumer could not"
-                        " really call any of them")
-        self.assertTrue([param for entry in entries for param in entry["params"] if param.get("values")],
-                        "not one session command declares a closed set of legal values, so the"
-                        " 'a closed set carries its legal values' half of this criterion spins on nothing")
-        self.assertTrue([param for entry in entries for param in entry["params"] if param.get("help")],
-                        "not one session parameter carries a one-sentence help: a consumer learns nothing"
-                        " about what to pass")
-        for entry in entries:
-            for param in entry["params"]:
-                self.assertNotIn(" ", param["name"], "a parameter name carries a space: %r" % (entry,))
+        #   控制组：这一份出口真的是那一份（不是一份空对象把上面两条都变成空转）。
+        self.assertIn("operators", self.payload)
+        self.assertIn("python_module", self.payload)
 
-    def test_every_name_the_export_reports_is_one_the_module_really_has(self):
-        proc = run_python_script("session-surface.py", SESSION_MODULE_SCRIPT)
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        names = None
-        for line in proc.stdout.splitlines():
-            if line.startswith("SESSION "):
-                names = ast.literal_eval(line[len("SESSION "):])
-        self.assertIsNotNone(names, "the script reported no method list for mmdm.session:\n%s"
-                             % text_of(proc))
-        reported = [entry["name"] for entry in self.payload["session"]]
-        problems = set_problems("session-module", reported, names,
-                                "every session command the exit reports is a method the module really"
-                                " has (and the other way round)")
+    def test_the_document_has_no_session_section(self):
+        problems = session_section_problems(self.text)
         self.assertEqual(problems, [], "\n".join(problems))
+        #   控制组：那份文档真的读得到组（不是"一组的影子都没有"）。
+        self.assertGreaterEqual(len(skill_doc.doc_section_groups(self.text)), 2,
+                                "the document has fewer than two groups: this criterion scans an empty thing")
 
-    def test_every_declared_parameter_name_shows_up_in_that_command_summary(self):
-        """声明里那两处文本必须一致 参数的声明名 == 它摘要里写出的签名里的名字（逐条、按顺序）。"""
-        problems = session_summary_problems(self.payload)
-        self.assertEqual(problems, [], "\n".join(problems))
-        self.assertTrue([entry for entry in self.payload["session"] if entry["params"]],
-                        "not one session command declares a parameter, so this criterion spins on nothing")
-
-    def test_the_document_lists_the_whole_family(self):
-        problems = document_session_problems(self.payload, self.text)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_family_the_executor_implements_is_reported_and_documented(self):
-        """声明表之外**还有**一份读数：那个执行器真的实现过哪几条（它才是"真的有的"那一侧）。"""
-        implemented = implemented_session_commands()
-        self.assertGreaterEqual(len(implemented), 8,
-                                "only %d implemented session commands were read out of the dispatcher"
-                                % len(implemented))
-        exported = [entry["name"] for entry in self.payload["session"]]
-        section = api_doc.api_doc_session_commands(self.text) or {}
-        problems = implementation_problems(implemented, exported, section)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_document_and_the_export_agree_on_the_session_family(self):
-        problems = api_doc.api_doc_problems(self.payload, self.text)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-
-class TheSessionFamilyCounterProofTest(unittest.TestCase):
-    """反证：声明表里剥掉一条（出口与文档各是什么读数）⇒ 三条判据都红并点名那一条。
-
-    会话命令那一块是**声明表渲染出来的**，所以「表里少一行」与「出口少一条」是同一件事；注入落在
-    出口这一侧，文档保持剥掉之前的样子 —— 那正是这三份读数必须互相看得见的那件事（判据不能改源码
-    再重建那个 exe）。
-    """
-
-    @classmethod
-    def setUpClass(cls):
-        _proc, cls.payload = api_exit()
-        cls.text = api_doc.api_doc_text(cls.payload)
-        cls.declared = read_declared_session_commands()
-        cls.implemented = implemented_session_commands()
-        #   挑一条**实现里真的在**、而且收参数的会话命令：于是出口欠实现、文档欠出口，两条都在
-        #   跑起来之后才看得见（判据不自己拼一份名单）。
-        with_params = [entry["name"] for entry in cls.payload["session"]
-                       if entry["params"] and entry["name"] in cls.implemented]
-        cls.victim = with_params[0] if with_params else (
-            cls.implemented[0] if cls.implemented else cls.payload["session"][0]["name"])
-
-    def stripped(self):
-        payload = copy.deepcopy(self.payload)
-        payload["session"] = [entry for entry in payload["session"] if entry["name"] != self.victim]
-        return payload
-
-    def test_the_control_arm_is_silent(self):
-        self.assertEqual(export_session_problems(self.payload, self.declared), [])
-        self.assertEqual(document_session_problems(self.payload, self.text), [])
+    def test_the_document_and_the_export_are_still_reconciled(self):
+        #   那一组不在之后，这份出口与那份文档仍然逐条对得上（不是"两边都空"）。
         self.assertEqual(api_doc.api_doc_problems(self.payload, self.text), [])
 
-    def test_the_injection_really_changed_the_export(self):
-        payload = self.stripped()
-        self.assertIn(self.victim, self.declared,
-                      "the counter-evidence picks a command the declaration table does not declare")
-        self.assertIn(self.victim, [entry["name"] for entry in self.payload["session"]],
-                      "the exit does not report %s to begin with => this counter-evidence spins on nothing"
-                      % self.victim)
-        self.assertIn(self.victim, api_doc.api_doc_session_commands(self.text) or {},
-                      "the control group: the document does not list %s at all" % self.victim)
-        self.assertNotIn(self.victim, [entry["name"] for entry in payload["session"]])
-        self.assertEqual(len(payload["session"]), len(self.payload["session"]) - 1)
+    # ---- 反证 ----
 
-    def test_stripping_one_declaration_turns_the_export_red_and_names_it(self):
-        problems = export_session_problems(self.stripped(), self.declared)
-        self.assertTrue(problems, "one row of the declaration table is gone and the export side is still"
-                                  " green => it spins on nothing")
-        self.assertIn(self.victim, "\n".join(problems),
-                      "when it goes red it has to name the missing command:\n%s" % "\n".join(problems))
-
-    def test_stripping_one_declaration_turns_the_document_red_and_names_it(self):
-        problems = document_session_problems(self.stripped(), self.text)
-        self.assertTrue(problems, "the document still lists a command the declaration table lost and this"
-                                  " verdict is still green")
-        self.assertIn(self.victim, "\n".join(problems),
-                      "when it goes red it has to name the missing command:\n%s" % "\n".join(problems))
-
-    def test_stripping_one_declaration_turns_the_reconciliation_red_and_names_it(self):
-        problems = api_doc.api_doc_problems(self.stripped(), self.text)
-        self.assertTrue(problems, "the exit lost a session command and the document was not reconciled"
-                                  " against it => the criterion spins on nothing")
-        joined = "\n".join(problems)
-        self.assertIn(self.victim, joined)
-        self.assertIn("session-command-extra", joined)
-        self.assertEqual(api_doc.api_doc_problems(self.stripped(),
-                                                  api_doc.api_doc_text(self.stripped())), [],
-                         "rendering that same exit once turns it green => the red just now came from the"
-                         " stale document, not from a criterion nothing can satisfy")
-
-    def test_stripping_one_declaration_turns_the_implementation_reading_red_and_names_it(self):
-        self.assertIn(self.victim, self.implemented,
-                      "control group: the executor does not implement %s, so this arm would spin on"
-                      " nothing" % self.victim)
-        payload = self.stripped()
-        exported = [entry["name"] for entry in payload["session"]]
-        problems = implementation_problems(self.implemented, exported,
-                                           api_doc.api_doc_session_commands(self.text) or {})
-        self.assertTrue(problems, "the executor still implements a command the exit dropped and this"
-                                  " verdict is still green")
-        joined = "\n".join(problems)
-        self.assertIn(self.victim, joined,
-                      "when it goes red it has to name the missing command:\n%s" % joined)
-        self.assertIn("and the exit does not report it", joined)
-        #   文档跟着出口一起重建时（打包时就是那样）文档那一侧也欠它 —— 同一条判据的另一半。
-        rebuilt = implementation_problems(self.implemented, exported,
-                                         api_doc.api_doc_session_commands(api_doc.api_doc_text(payload)) or {})
-        self.assertTrue(rebuilt, "the document was rerendered from that same exit and is still green")
-        rebuilt_joined = "\n".join(rebuilt)
-        self.assertIn(self.victim, rebuilt_joined)
-        self.assertIn("and the document does not report it", rebuilt_joined)
-
-    def test_deleting_the_section_from_the_document_turns_it_red_and_names_it(self):
-        lines = self.text.splitlines()
-        #   这一族现在是**一条命令一节**：删掉那一节（标题到下一个标题之前的最后一个非空行）才叫
-        #   "这一条从文档里没了"。区间由文档自己的形状给出（skill_doc 那一份读法），判据不猜它有几行。
-        found = [(start, end) for (heading, start, end), group in
-                 zip(skill_doc.doc_sections(self.text), skill_doc.doc_section_groups(self.text))
-                 if group == api_doc.API_DOC_SESSION_HEADING
-                 and heading == api_doc.API_DOC_SECTION_PREFIX + self.victim]
-        self.assertEqual(len(found), 1,
-                         "the document does not hold exactly one section for %s => this injection judges"
-                         " nothing: %r" % (self.victim, found))
-        start, end = found[0]
-        kept = lines[:start - 1] + lines[end:]
-        self.assertEqual(len(kept), len(lines) - (end - start + 1),
-                         "this injection did not drop exactly that section => it judges nothing")
-        problems = api_doc.api_doc_problems(self.payload, "\n".join(kept) + "\n")
-        self.assertTrue(problems, "a session command was dropped from the document and the two sides are"
-                                  " still reconciled")
-        joined = "\n".join(problems)
-        self.assertIn(self.victim, joined)
-        self.assertIn("session-command-missing", joined)
-
-    def test_dropping_one_parameter_name_turns_it_red_and_names_the_parameter(self):
-        """参数不是「收两个」那个计数：少一个**名字**也要点名（消费者拼不出调用就等于没有参数）。"""
+    def test_a_payload_that_still_carries_the_block_turns_it_red_and_names_it(self):
         payload = copy.deepcopy(self.payload)
-        entry = next(item for item in payload["session"] if len(item["params"]) > 1)
-        victim_param = entry["params"][-1]["name"]
-        entry["params"] = entry["params"][:-1]
-        problems = api_doc.api_doc_problems(payload, self.text)
-        self.assertTrue(problems, "%s lost the parameter %s and the two sides are still reconciled"
-                                  % (entry["name"], victim_param))
+        payload[DELETED_EXIT_KEY] = []
+        doctored = self.raw + '"' + DELETED_EXIT_KEY + '": [],' + chr(10)
+        problems = session_block_problems(payload, doctored)
+        self.assertTrue(problems, "a payload that still carries that block is judged as fine => this"
+                                  " criterion spins on nothing")
         joined = "\n".join(problems)
-        self.assertIn(entry["name"], joined)
-        self.assertIn(victim_param, joined, "when it goes red it has to name that parameter:\n%s" % joined)
+        self.assertIn(DELETED_EXIT_KEY, joined)
+        self.assertIn("exit-session-line", joined)
 
-    def test_changing_one_parameter_help_in_the_export_turns_it_red_and_names_it(self):
-        """反证（出口那一侧）改一个参数的**说明**、文档不重渲 ⇒ 红并点名那一个参数。
-
-        这正是本票第 8 条那个方向：说明长在出口里（页内那份文档是**生成物**），改了出口不改文档
-        必须判得出来。
-        """
-        payload = copy.deepcopy(self.payload)
-        entry = next(item for item in payload["session"] if item["params"])
-        victim = entry["params"][-1]
-        victim["help"] = "a sentence the packaged document does not show"
-        problems = api_doc.api_doc_problems(payload, self.text)
-        self.assertTrue(problems, "%s's parameter %s changed its help and the two sides are still reconciled"
-                                  % (entry["name"], victim["name"]))
-        joined = "\n".join(problems)
-        self.assertIn(entry["name"], joined)
-        self.assertIn(victim["name"], joined, "when it goes red it has to name that parameter:\n%s" % joined)
-        self.assertEqual(api_doc.api_doc_problems(payload, api_doc.api_doc_text(payload)), [],
-                         "rendering that same exit once turns it green => the red just now came from the"
-                         " stale document, not from a criterion nothing can satisfy")
-
-    def test_changing_one_what_it_means_cell_by_hand_turns_it_red_and_names_it(self):
-        """反证（文档那一侧）手改文档里那一格 ⇒ 红并点名那一条命令与那个参数。"""
-        entry = next(item for item in self.payload["session"] if len(item["params"]) > 1)
-        victim = entry["params"][-1]["name"]
-        lines = self.text.splitlines()
-        #   那一行住在这条命令**自己那一节**里（一列：参数名 / 它什么意思 / 接受哪些取值）：按组把
-        #   那一节切出来，参数名撞车（别的命令也有同名的参数）就不会读错行。
-        found = [(start, end) for (heading, start, end), group in
-                 zip(skill_doc.doc_sections(self.text), skill_doc.doc_section_groups(self.text))
-                 if group == api_doc.API_DOC_SESSION_HEADING
-                 and heading == api_doc.API_DOC_SECTION_PREFIX + entry["name"]]
-        self.assertEqual(len(found), 1,
-                         "the document does not hold exactly one section for %s: %r" % (entry["name"], found))
-        start, end = found[0]
-        want = "| %s |" % victim
-        touched = [index for index in range(start - 1, end) if lines[index].startswith(want)]
-        self.assertEqual(len(touched), 1,
-                         "that parameter has more than one row inside its own section: %r" % touched)
-        edited = list(lines)
-        edited[touched[0]] = "| %s | a sentence no exit reported | (any value) |" % victim
-        problems = api_doc.api_doc_problems(self.payload, "\n".join(edited) + "\n")
-        self.assertTrue(problems, "a hand-edited 'what it means' cell and the two sides are still reconciled")
-        joined = "\n".join(problems)
-        self.assertIn(entry["name"], joined)
-        self.assertIn(victim, joined, "when it goes red it has to name that parameter:\n%s" % joined)
-
-    def test_a_summary_naming_another_parameter_turns_it_red_and_names_it(self):
-        """反证 摘要里那个名字与声明那一格不一致 ⇒ 红并点名那条命令（keypose 当初就是这样）。"""
-        payload = copy.deepcopy(self.payload)
-        entry = next(item for item in payload["session"] if len(item["params"]) == 1)
-        entry["summary"] = "%s(another_name)" % entry["name"]
-        problems = session_summary_problems(payload)
-        self.assertTrue(problems, "the declaration and its own summary disagree about the parameter name and"
-                                  " the criterion is still green")
-        joined = "\n".join(problems)
-        self.assertIn(entry["name"], joined)
-        self.assertIn("another_name", joined, "when it goes red it has to name that other name:\n%s" % joined)
-        self.assertNotIn(entry["name"], "\n".join(session_summary_problems(self.payload)),
-                         "control group: the export as it really is does not go red")
-
-    def test_a_command_the_export_does_not_report_turns_it_red_and_names_it(self):
-        payload = copy.deepcopy(self.payload)
-        payload["session"].append({"name": "fake_probe",
-                                   "params": [{"name": "value", "required": True, "takes_value": True,
-                                               "help": "a fake parameter", "values": []}],
-                                   "summary": "a fake session command"})
-        problems = api_doc.api_doc_problems(payload, self.text)
-        self.assertTrue(problems, "the exit gained a session command and the criterion is still green")
-        joined = "\n".join(problems)
-        self.assertIn("fake_probe", joined, "when it goes red it has to name that command: %s" % joined)
-        self.assertIn("session-command-missing", joined)
-        self.assertEqual(api_doc.api_doc_problems(payload, api_doc.api_doc_text(payload)), [],
-                         "rendering that same exit once turns it green")
-
+    def test_a_document_that_still_carries_that_section_turns_it_red_and_names_it(self):
+        doctored = (self.text.rstrip(chr(10)) + chr(10) + chr(10) + DELETED_DOC_GROUP + chr(10) + chr(10)
+                    + api_doc.API_DOC_SECTION_PREFIX + DELETED_DOC_ROW + chr(10) + chr(10)
+                    + "a line that section carried when it was rendered" + chr(10))
+        problems = session_section_problems(doctored)
+        self.assertTrue(problems, "a document that still carries that group is judged as fine => this"
+                                  " criterion spins on nothing")
+        self.assertIn(DELETED_DOC_GROUP, "\n".join(problems))
+        #   同一份文档喂给"文档 == 出口"那条对账：那一族**逐条小节**会被当成"出口没有的那一节"。
+        reconciled = api_doc.api_doc_problems(self.payload, doctored)
+        self.assertTrue(reconciled, "a document that grew sections the export does not report is still"
+                                    " reconciled")
+        self.assertIn(DELETED_DOC_ROW, "\n".join(reconciled))
 
 class CounterProofTest(unittest.TestCase):
     """反证：把「出口变了 / 文档变了」的那一样改坏，判据必须红并点名。"""
@@ -1639,37 +1255,27 @@ class TheSkillDocumentTest(unittest.TestCase):
         self.assertEqual(sorted(checked), sorted(wanted),
                          "this criterion has to check one summary per visible operator (checked %r)" % sorted(checked))
 
-    def test_every_session_pointer_carries_the_summary_the_document_shows(self):
-        """会话命令那一族同一条规矩（**按组**）：那一行的一句必须是文档那一节**自己**显示的那一句。
+    def test_the_skill_points_at_no_deleted_session_section(self):
+        """那一族那一组今天在那份文档里不存在 ⇒ 那份 SKILL 里也不许有一条指着它的指针。
 
-        这一条正是`dump_bones`那一处的判据：命令那一节与算子那一节同名，两节各有各的一句；把某一节
-        的摘要取成了另一组的那一句（生成器少给了组信息就是那个病），这里逐字比得出来。
+        【票 08 重锚】从前这一条判的是"那一族的每一条指针都带文档那一节**自己**显示的那一句"
+        （`dump_bones` 曾两处同名，命令那一节与算子那一节各有一句）。那一组的主体没了
+        （`## Session commands` 那一节不再渲染）⇒ 主张换成**没有那一组**：文档里没有它，那份 SKILL
+        里也没有它。而"每一条指针带的是**它自己那一组**的那一句"仍由上面那条算子判据与
+        pointers_with_their_groups 的逐项对齐钉着。
         """
-        shown = api_doc.api_doc_session_rows(self.doc) or {}
-        wanted = {str(entry.get("name", "")) for entry in api_doc.session_commands(self.payload)}
-        self.assertTrue(wanted, "that export point reports no session command: this criterion would spin on nothing")
-        checked = []
-        for (heading, _start, _end, summary), group in self.pointers_with_their_groups():
-            if group != api_doc.API_DOC_SESSION_HEADING:
-                continue
-            if not heading.startswith(api_doc.API_DOC_SECTION_PREFIX):
-                continue
-            name = heading[len(api_doc.API_DOC_SECTION_PREFIX):]
-            self.assertIn(name, wanted, "the skill names %r as a session command; the export does not" % name)
-            self.assertIn(name, shown, "the document has no section for the session command %s" % name)
-            self.assertEqual(summary, shown[name]["summary"],
-                             "the skill says %s is %r and the document itself shows %r for that session"
-                             " command" % (heading, summary, shown[name]["summary"]))
-            checked.append(name)
-        self.assertEqual(sorted(checked), sorted(wanted),
-                         "this criterion has to check one summary per session command (checked %r)"
-                         % sorted(checked))
+        groups = skill_doc.doc_section_groups(self.doc)
+        self.assertTrue(groups, "the document has no group at all => this criterion would spin on nothing")
+        self.assertNotIn(DELETED_DOC_GROUP, groups,
+                         "the document still carries the %r group: %r" % (DELETED_DOC_GROUP, groups))
+        self.assertNotIn(DELETED_DOC_GROUP, self.text,
+                         "the skill points at the %r group the document does not have" % DELETED_DOC_GROUP)
 
     def test_it_carries_no_second_table(self):
-        """第二份算子表 / 会话命令表不许在这里长出来：表只住在那份文档里。"""
+        """第二份算子表不许在这里长出来：表只住在那份文档里。"""
         for number, line in enumerate(self.text.splitlines(), 1):
             self.assertFalse(line.strip().startswith("|"),
-                             "line %d of the skill is a table row: the operator table and the session-command table live in the document"
+                             "line %d of the skill is a table row: the operator table lives in the document"
                              % number)
         for header in api_doc.TABLE_HEADERS:
             self.assertNotIn(header, self.text, "the skill repeats the table header %r" % header)

@@ -431,36 +431,23 @@ def cmd_request(root, rest):
     return call_port(root, payload)
 
 
-# ============================ 命令面：能动的那四条（算子 / 会话命令 / 脚本 / 截图） ============================
-#
-#   四条动词共用一根管子（call_port + json_request），一条都不新开执行路径：算子那条发 run_operator，
-#   另外三条发 run_script。参数写法一律是**命令行那一套**（agent 学一次就够）：
-#     算子：op <算子> --key value ...（与 `mmdm <算子> --key value ...` 逐条相同），执行上下文按算子
 # ============================ 命令面：能动的那几条（算子 / 脚本 / 杀） ============================
-#     会话命令 / 截图 / 脚本：生成的那段代码与手写的那段**是同一条请求**（所以同一件事经两条路得到
+#
 #   这几条动词共用一根管子（call_port + json_request），一条都不新开执行路径：算子那条发 run_operator，
 #   脚本那条发 run_script。参数写法一律是**命令行那一套**（agent 学一次就够）：
 #     算子：op <算子> --key value ...（与命令行上那条逐条相同），执行上下文按算子**自己**的声明选
 #       （--api-json 的 requires_context / context_requirements），两个显式覆盖能强制一头。
-#     脚本：生成的那段代码与手写的那段**是同一条请求**（所以同一件事经两条路得到逐字节相同的回应）。
+#     脚本：py 送的就是调用方自己写的那一段代码（一段代码 = 一条 run_script 请求，所以两条路得到
+#       逐字节相同的回应）。
+
+
+def api_table(document, key):
+    """那一张算子表 -> {名字: 那一条}；没有名字的条目跳过（字段集合不是这一份该断言的东西）。"""
+    found = {}
     for entry in api_entries(document, key):
         if isinstance(entry, dict) and isinstance(entry.get("name"), str):
             found[entry["name"]] = entry
-    """那一张算子表 -> {名字: 那一条}；没有名字的条目跳过（字段集合不是这一份该断言的东西）。"""
-
-
-def declared_params(entry):
-    """一条声明收哪几个参数：算子那张是对象表、会话命令那张是名字数组 —— 两种读成同一串名字。"""
-    params = entry.get("params")
-    if not isinstance(params, list):
-        return []
-    names = []
-    for item in params:
-        if isinstance(item, str):
-            names.append(item)
-        elif isinstance(item, dict) and isinstance(item.get("name"), str):
-            names.append(item["name"])
-    return names
+    return found
 
 
 def declared_context(entry):
@@ -480,18 +467,6 @@ def declared_context(entry):
 #: 它们指的就是协议里 context 那一格的两个取值。
 EXECUTE_FLAG = "--execute"
 INVOKE_FLAG = "--invoke"
-
-
-def python_literal(value):
-    """一个值 -> 生成那条调用里的**一段字面量**。
-
-    repr() 是唯一一处「把一串字符写回 Python 源码」的实现：引号、换行、非 ASCII 都按它的规矩转义，
-    于是 Windows 路径里的反斜杠**不会**被当成源码的转义（\\t 是路径里的两个字符，不是一个制表符）——
-    这一条最容易写错，写错了路径会静默变成另一个位置。
-    """
-    return repr(value)
-
-
 
 
 def operator_arguments(tokens):
@@ -613,6 +588,7 @@ COMMANDS = {
     "request": cmd_request,
     "op": cmd_op,
     "py": cmd_py,
+    "kill": cmd_kill,
 }
 
 

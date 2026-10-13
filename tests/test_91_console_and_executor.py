@@ -15,15 +15,14 @@
   命令行打印的那一行**逐字相同**（两个前端给的是同一段文本）。
 * 执行器**只有一份**：调用点都经它，会话绑定**只有一个入口**；反证是把它换成「只跑无头算子」的
   旧路径时这几条必须红。
-* **会话命令返回数据**（票 02）：state() 与其余会话命令返回**解析好的对象**（下标、键访问直接可用），
-  log() 是唯一的例外（字符串列表）；喂给解析的那串文本不是一份 JSON 对象时是**具名拒绝**
-  （ContextRefusedError、exit_code 2），这条路由 $MMDM_SESSION_STATE_JSON 这个注入从**一次真跑**里造出来。
+* **会话动作返回数据**（票 02）：state() 与其余会话动作返回**解析好的对象**（下标、键访问直接可用），
+  没有例外；会话自己那本账的行数在状态文档那一格（account_lines）里读得到 —— 那一层里没有"整本账的
+  读者"这一条面（票 08 把它连同那个 Python 命名空间一起删掉了）。
 
 每个 launcher 都**前置 Qt 的 bin 目录**（environment.qt_bin）：判据不许依赖跑它那台机器的 PATH。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 #   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
-import ast
 import os
 import re
 import subprocess
@@ -269,7 +268,7 @@ class TheHeadlessOpFeedsTheConsoleItselfTest(unittest.TestCase):
         self.assertIn("mmdm::ScriptInterpreter interpreter_;", header,
                       "the console panel does not hold that **persistent** namespace (the REPL semantics are gone)")
         panel = read(os.path.join(ROOT, "src", "gui", "console_panel.cpp"))
-        self.assertEqual(panel.count("set_session_binding("), 1,
+        self.assertEqual(panel.count("set_session_access("), 1,
                          "more than one place binds the session => which session this run sees is not the only entry")
 
     def test_running_that_op_is_what_the_panel_shows(self):
@@ -662,7 +661,7 @@ class TheConsoleDrivesTheSessionInFrontOfTheUserTest(unittest.TestCase):
                          "the cursor is wrong after the console undid the step the menu redid (that means two stacks)")
 
     def test_an_export_from_the_console_really_writes_the_product(self):
-        row = [r for r in self.rows if r["op"].startswith("console:mmdm.session.dump_bones")][0]
+        row = [r for r in self.rows if r["op"].startswith("console:mmdm.invoke_operator('dump_bones'")][0]
         self.assertEqual(row["ok"], "1", "the export from the console did not run: %s" % fold(row["message"]))
         self.assertTrue(os.path.isfile(self.bones),
                         "the export from the console wrote no product: %s" % fold(row["message"]))
@@ -673,21 +672,21 @@ class TheConsoleDrivesTheSessionInFrontOfTheUserTest(unittest.TestCase):
         #   的 state 逐格相同（同一个函数出的读数，不是两份）。裸表达式的值回到面板上，所以
         #   读数是那一句回显，不是散文。
         #
-        #   票 02：会话命令返回的是**数据**（解析好的对象），所以这里直接下标访问 —— 返回值里不再
+        #   票 02：会话动作经算子面返回的是**数据**（解析好的对象），所以这里直接下标访问 —— 返回值里不再
         #   有那串 JSON 的文本（改回文本的话，这几条 op 会在下标那一行炸："string indices must be
         #   integers"）。同一段代码顺手把另外两件事也判了：改东西的那条命令**自己那条**返回值也是
-        #   数据、而且是改完之后的状态；log() 仍然是字符串列表。
+        #   数据、而且是改完之后的状态；那一格计数（会话自己那本账有几行）读得到。
         code = chr(34) + "frame" + chr(34)
         bone = chr(34) + "selected_bone" + chr(34)
+        account = chr(34) + "account_lines" + chr(34)
         reader = "mmdm.invoke_operator('state')['data']"
-        log_kind = ("type(mmdm.session.log()).__name__ + ' ' + "
-                    "str(all(isinstance(line, str) for line in mmdm.session.log()))")
+        counter = reader + "[" + account + "]"
         proc = opened(CONSOLE_VERB + "import mmdm",
                             CONSOLE_VERB + "mmdm.invoke_operator('set_frame', frame=5)['data']",
                             CONSOLE_VERB + "mmdm.invoke_operator('select_bone', index=2)['data']",
                             CONSOLE_VERB + reader + "[" + code + "]",
                             CONSOLE_VERB + reader + "[" + bone + "]",
-                            CONSOLE_VERB + log_kind,
+                            CONSOLE_VERB + counter,
                             CONSOLE_VERB + "mmdm.invoke_operator('set_frame', frame=9)['data'][" + code + "]")
         rows = [r for r in step_rows(proc) if r["op"].startswith(CONSOLE_VERB)]
         self.assertEqual(len(rows), 7, "all seven console: ops need readings: %d" % len(rows))
@@ -704,9 +703,17 @@ class TheConsoleDrivesTheSessionInFrontOfTheUserTest(unittest.TestCase):
         self.assertIn(bone_row["state_fields"].get("selected_bone"), bone_row["message"],
                       "the bone selected in the console (%s) differs from selected_bone on the window [STEP]"
                       " line: %s" % (bone_row["state_fields"].get("selected_bone"), fold(bone_row["message"])))
-        #   log() 是那条规则唯一的例外：它返回字符串列表（不是那串 JSON 的文本，也不是一条字符串）。
-        self.assertIn("list True", rows[5]["message"],
-                      "log() is not a list of strings on the console path: %s" % fold(rows[5]["message"]))
+        #   那一格计数（会话自己那本账现在有几行）读得到，而且与控制台那一行 [STEP] 报的
+        #   account_lines 是**同一个数**："账上真的有行"因此是判出来的，不是复述一遍散文。
+        count_row = rows[5]
+        self.assertIn(count_row["state_fields"].get("account_lines"), count_row["message"],
+                      "the account count read in the console (%s) differs from account_lines on the window"
+                      " [STEP] line: %s" % (count_row["state_fields"].get("account_lines"),
+                                             fold(count_row["message"])))
+        self.assertNotEqual(count_row["state_fields"].get("account_lines"), "0",
+                            "the account of this console run has no line at all (%s): 'the account has"
+                            " lines' would then hold for an empty account too"
+                            % fold(count_row["message"]))
         #   改东西的那条命令**自己那条**返回值：也是对象，而且是改完之后的状态。
         panel = console_lines(proc)[rows[-1]["index"]]["text"]
         self.assertIn("9", [piece.strip() for piece in panel.split(" | ")],
@@ -797,7 +804,7 @@ class TheMissingWindowIsRefusedByNameTest(unittest.TestCase):
 class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
     # 脚本入口以会话来源那份参数组开一个会话，脚本里能对它做窗口能做的事。
 
-    #   票 02：会话命令返回**数据**（解析好的对象），所以 state() 这份小包装直接返回它 ——
+    #   票 02：会话动作经算子面返回**数据**（解析好的对象），所以 state() 这份小包装直接返回它 ——
     #   下面每一处 ["..."] 都是下标访问，返回值里没有那串 JSON 的文本。
     DRIVE = ["import mmdm", "", "def state():",
              "    return mmdm.invoke_operator('state')['data']", "",
@@ -812,8 +819,8 @@ class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
              #   改东西的那条命令**自己那条**返回值也是数据；值取 3 是因为这个脚本最后停在 frame 3，
              #   这一行不许把这个脚本的最终读数改掉（同一个类里另一条判据比的就是 frame=3）。
              "print(\"DATA\", type(state()).__name__, mmdm.invoke_operator('set_frame', frame=3)['data'][\"frame\"])",
-             "print(\"LOG\", type(mmdm.session.log()).__name__, "
-               "      all(isinstance(line, str) for line in mmdm.session.log()))", ""]
+             "print(\"ACCOUNT\", type(state()[\"account_lines\"]).__name__, "
+               "      state()[\"account_lines\"])", ""]
 
     @classmethod
     def setUpClass(cls):
@@ -823,20 +830,26 @@ class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
 
     def test_the_run_is_green_and_the_script_ran_on_a_session(self):
         self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
-        self.assertIn("mmdm.session", self.proc.stdout,
-                      "the script entry did not tell the script what the session is called: %s" % text_of(self.proc))
+        self.assertIn("drives it through the operators", self.proc.stdout,
+                      "the script entry does not tell the script how it drives the session (through the"
+                      " operators): %s" % text_of(self.proc))
         for line in ("READ 0 4 True", "SCRUB 7", "SELECT 1", "KEYPOSE 1 3", "UNDO 1 0"):
             self.assertIn(line, self.proc.stdout,
                           "the script-entry side is missing %r: %s" % (line, text_of(self.proc)))
 
-    def test_a_session_command_hands_data_back_and_log_hands_strings(self):
-        #   规则只有一条：会话命令返回**数据**（解析好的对象，直接下标、键访问）；log() 是唯一的
-        #   例外 —— 它返回字符串列表。两条都在**同一个脚本**的打印里判（不新增一次窗口）。
+    def test_a_session_action_hands_data_back_and_the_account_count_is_a_number(self):
+        #   规则只有一条：会话动作经算子面返回**数据**（解析好的对象，直接下标、键访问），没有例外；
+        #   而会话自己那本账的行数是**一个数**（"账上有行"的正控就是它，不是一份整本账的读者）。
+        #   两条都在**同一个脚本**的打印里判（不新增一次窗口）。
         self.assertIn("DATA dict 3", self.proc.stdout,
-                      "a session command did not hand data back (or the mutating command's own return"
+                      "a session action did not hand data back (or the mutating action's own return"
                       " is not the state after it ran): %s" % text_of(self.proc))
-        self.assertIn("LOG list True", self.proc.stdout,
-                      "log() is not a list of strings: %s" % text_of(self.proc))
+        found = re.search(r"^ACCOUNT int (\d+)$", self.proc.stdout, re.M)
+        self.assertIsNotNone(found, "the account count is not a whole number on the script-entry side: %s"
+                             % text_of(self.proc))
+        self.assertGreater(int(found.group(1)), 0,
+                           "the account this script-entry run filled holds no line at all: %s"
+                           % text_of(self.proc))
 
     def test_the_session_source_group_really_had_an_effect(self):
         #   「以会话来源那份参数组开一个会话」：模型与动作真的开出来了（骨数与帧范围是真的）。
@@ -895,78 +908,43 @@ class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
                       "the refusal must name what is missing: %s" % fold(proc.stderr))
 
     def test_a_refusal_caught_inside_the_script_still_left_the_session_alone(self):
-        #   脚本自己把拒绝接住时这一跑判过（rc=0），但**会话一条命令都没多**：拒绝 = 什么都没做。
-        lines = ["import mmdm", "before = len(mmdm.session.log())", "try:",
+        #   脚本自己把拒绝接住时这一跑判过（rc=0），但**会话账一行都没多**：拒绝 = 什么都没做
+        #   （那一格计数是会话自己那本账的行数，正控在下面那一族里判）。
+        lines = ["import mmdm", "def state():", "    return mmdm.invoke_operator('state')['data']",
+                 "before = state()['account_lines']", "try:",
                  "    mmdm.invoke_operator('window')['data']", "    print('WINDOW', 'no refusal')",
                  "except mmdm.ContextRefusedError as exc:", "    print('REFUSED', exc.exit_code)",
-                 "after = len(mmdm.session.log())", "print('LOG_DELTA', after - before)", ""]
+                 "after = state()['account_lines']", "print('LOG_DELTA', after - before)", ""]
         script = script_path("ask-window-caught.py", "\n".join(lines))
         proc = run_gui(SCRIPT_ENTRY, "--script", script, "--model", MODEL, "--motion", MOTION)
         self.assertEqual(proc.returncode, 0, "the script caught the refusal itself => that run passes (rc=0): %s"
                          % text_of(proc))
         self.assertIn("REFUSED 2", proc.stdout, text_of(proc))
         self.assertIn("LOG_DELTA 0", proc.stdout,
-                      "the refusal touched the session command log (a refusal = nothing was done): %s" % text_of(proc))
+                      "the refusal grew the session account (a refusal = nothing was done): %s" % text_of(proc))
 
-#   声明表住在**算子层**（会话上那一族名字的唯一出处）：命令名与它收哪几个参数都读那一张，
-#   旧面那族命名空间与机读出口那一块都渲染自它。
-DECLARED_ROW = re.compile(r'^\s*\{"(?P<name>[a-z][a-z0-9_]*)", "[a-z][a-z0-9_]*", ', re.M)
-DECLARATION = os.path.join(ROOT, "src", "operators", "session_family.cpp")
-DECLARATION_BEGIN = "const std::vector<SessionRowDecl>& session_rows()"
-
-
-def read_declared_session_commands(path=DECLARATION):
-    # mmdm.session 上那些方法的**声明**。模块的方法表由这一张表生成（PyInit_mmdm 里那一段
-    # 按它建属性），所以它就是「模块里真的有这些」的那一份，不是判据自己抄的名录。
-    body = read(path)
-    block = body.split(DECLARATION_BEGIN, 1)[1]
-    block = block.split("};\n    return table;", 1)[0]
-    return [row.group("name") for row in DECLARED_ROW.finditer(block)]
+#   【票 08 重锚，记一行】从前这一族判的是"声明表那一份 == mmdm.session 模块上真的有的那套方法"
+#   （双向）。那个 Python 命名空间整体没了 ⇒ 那一族的主体也就没了：它的两半各自活着，住在别处 ——
+#   "声明表里的每一个名字都在注册表里"住在 tests/test_124_session_actions_are_operators.py，
+#   "那个命名空间不存在"住在 tests/test_131_the_old_face_is_deleted.py（四类前端各一条）。
+#   这一族只留下这一条**判得动**的：参数形状是**声明**的，不在里面的名字一律具名拒绝
+#   （声明表今天住 src/operators/session_decls.cpp，读它的是 tests/test_124 与 tests/test_126）。
 
 
-class TheSessionSurfaceIsDeclaredOnceTest(unittest.TestCase):
-    # mmdm.session 上那些方法：声明的那一份 == 模块里真的有那一份（双向）。
-
-    SURFACE = ("import mmdm\n\nnames = sorted(n for n in dir(mmdm.session) "
-              "if not n.startswith('_'))\nprint('SESSION', names)\n")
-
-    @classmethod
-    def setUpClass(cls):
-        script = script_path("surface.py", cls.SURFACE)
-        cls.proc = run_gui(SCRIPT_ENTRY, "--script", script, "--model", MODEL)
-        cls.declared = read_declared_session_commands()
-
-    def module_names(self):
-        for line in self.proc.stdout.splitlines():
-            if line.startswith("SESSION "):
-                return ast.literal_eval(line[len("SESSION "):])
-        self.fail("the script reported no method set for mmdm.session: %s" % text_of(self.proc))
-
-    def test_the_declared_set_equals_the_module_set(self):
-        self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
-        self.assertTrue(self.declared, "not one session command was read from the declaration table => this criterion becomes a spin")
-        problems = set_problems(self.declared, self.module_names(), "the methods on mmdm.session")
-        self.assertEqual(problems, [], "%s" % problems)
-
-    def test_a_command_with_a_parameter_it_does_not_declare_is_refused_by_name(self):
-        #   参数形状是**声明**的（session_command_decls 里那一格），不在里面的名字一律具名拒绝。
+class TheDeclaredParameterTableIsTheOnlyOneTest(unittest.TestCase):
+    def test_a_parameter_the_operator_does_not_declare_is_refused_by_name(self):
+        #   参数形状是**声明**的（算子那一行的参数表）：不在里面的名字一律具名拒绝 —— 类型与退出码
+        #   就是命令行那条路同一个（InvalidParamsError、exit_code 2），句子点名那个参数。
         lines = ["import mmdm", "try:", "    mmdm.invoke_operator('set_frame', bone=1)['data']",
-                 "    print('ACCEPTED', 'a parameter this command does not declare')",
-                 "except mmdm.ContextRefusedError as exc:",
-                 "    print('REFUSED', exc.exit_code, str(exc))", ""]
+                 "    print('ACCEPTED', 'a parameter this operator does not declare')",
+                 "except mmdm.InvalidParamsError as exc:",
+                 "    print('REFUSED', exc.exit_code, type(exc).__name__, str(exc))", ""]
         script = script_path("bad-parameter.py", chr(10).join(lines))
         proc = run_gui(SCRIPT_ENTRY, "--script", script, "--model", MODEL)
         self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertIn("REFUSED 2", proc.stdout, text_of(proc))
+        self.assertIn("REFUSED 2 InvalidParamsError", proc.stdout, text_of(proc))
         self.assertIn("bone", proc.stdout, "the refusal must name that parameter: %s" % text_of(proc))
 
-    def test_dropping_one_declared_command_is_red_and_names_it(self):
-        victim = self.declared[0]
-        trimmed = [name for name in self.declared if name != victim]
-        problems = set_problems(trimmed, self.declared,
-                                "the methods on mmdm.session (after dropping %r)" % victim)
-        self.assertTrue(problems, "after dropping one the two-way verdict is still green => it spins on nothing")
-        self.assertIn(victim, " ".join(problems))
 
 class TheCodeFeedingVerbLivesBehindTheInternalEntryTest(unittest.TestCase):
     # console:<代码> 这条 op 只在**内部**入口（window_probe）上注册，而且真的有实现。
@@ -1012,7 +990,7 @@ class ThereIsExactlyOneExecutorTest(unittest.TestCase):
     # 控制台、控制端口（将来）与命令行脚本入口**共用一个执行器**：一份实现，不是三条路径。
     #
     # 判的是三样可判的事实：那个执行器的入口在 src/ 下只被**定义**一次；每个调用点都**调到**它；
-    # 会话绑定**只有一个入口**（set_session_binding）。
+    # 会话绑定**只有一个入口**（set_session_access）。
 
     EXECUTOR_DEFINITION = "ScriptReport ScriptInterpreter::run("
     #: 票 11 加进来的第三处调用点：控制端口（src/gui/control_port.cpp）跑脚本时调的是**同一个**
@@ -1053,11 +1031,11 @@ class ThereIsExactlyOneExecutorTest(unittest.TestCase):
         raise AssertionError("no such caller point %r" % rel)
 
     def test_the_session_binding_has_exactly_one_entry_point(self):
-        # 「这一段 Python 看得见哪个会话」只有一个答案：set_session_binding 是**唯一**的入口。
+        # 「这一段 Python 看得见哪个会话」只有一个答案：set_session_access 是**唯一**的入口。
         callers = sorted(rel for rel, body in self.source_files()
-                        if rel.endswith(".cpp") and "set_session_binding(" in body)
+                        if rel.endswith(".cpp") and "set_session_access(" in body)
         #   票 11 加进来的第四处：控制端口也要把「这一次执行看得见哪个会话」交出去，而它走的
-        #   仍然是那**唯一**的入口（set_session_binding），不是自己绑一份。
+        #   仍然是那**唯一**的入口（set_session_access），不是自己绑一份。
         #   票 06 加进来的第五处：一条**内置脚本**（界面层那一族）也要把"这一段跑在哪个会话上"
         #   交给执行器 —— 它走的同样是那**唯一**的入口，不是自己绑一份、也不是第二种执行器。
         self.assertEqual(callers, ["src/cli/embedded_python.cpp", "src/gui/console_panel.cpp",
@@ -1107,92 +1085,13 @@ class TheCounterProofTest(unittest.TestCase):
                         % (name, problems))
 
 
-class TheUnreadableStateTextIsRefusedByNameTest(unittest.TestCase):
-    """喂给解析的那串文本**不是一份 JSON 对象** ⇒ **具名拒绝**（ContextRefusedError、exit_code 2），
-    而且什么都没做 —— 判在一次真跑上，靠 $MMDM_SESSION_STATE_JSON 这个注入（可控，不靠真信号）。
-
-    为什么要这一条：那串字节是**同一个可执行文件自己拼的**，拼坏了是 bug，不许退回一段文本给调用方
-    （退回文本会让调用方在下标那一行才炸："string indices must be integers"，而那时离原因很远）。
-    正控是同一个命令在**不设注入**的那些类里是绿的（同一个夹具窗口上的控制台读数判据）—— 于是这一条
-    判的是注入那一步，不是"这条命令本来就答不出来"。
-
-    "不是一份对象"有两种拼坏法，各判一档（两种各需**自己那一次运行**：注入是启动时从环境里读的）：
-
-    * 解析器**读不开**（一份截断的对象）；
-    * 解析器读得开、但**那不是对象**（一份数组）—— 句子说的是 is not one JSON object，所以这一档
-      不许因为"loads 没抛"就放过去。
-    """
-
-    #: 两次注入各一条真跑：文本 + 那一跑的行读数。
-    INJECTED = ("{" + chr(34) + "frame" + chr(34) + ": 0,", "[1,2]")
-    #: 把那条拒绝**当场接住**再印出来：类型名 + 它自己的 exit_code（"未捕获 = 进程按这个码退出"
-    #: 那份契约里的同一个数）。它只印一行里，所以这条 op 的文本里没有换行。
-    CAUGHT = ("exec(" + chr(34) + "try:" + chr(92) + "n    mmdm.invoke_operator('state')['data']"
-              + chr(92) + "nexcept mmdm.ContextRefusedError as exc:" + chr(92)
-              + "n    print('REFUSED', exc.exit_code, type(exc).__name__)" + chr(92)
-              + "n    print('WHY', str(exc))" + chr(34) + ")")
-
-    @classmethod
-    def setUpClass(cls):
-        cls.runs = []
-        for injected in cls.INJECTED:
-            proc = run_gui("window_probe", "--profile", "none",
-                           "--op", "open-model:" + MODEL, "--op", "open-motion:" + MOTION,
-                           "--op", CONSOLE_VERB + "import mmdm",
-                           "--op", CONSOLE_VERB + "mmdm.invoke_operator('state')['data']",
-                           "--op", CONSOLE_VERB + cls.CAUGHT,
-                           env={"MMDM_SESSION_STATE_JSON": injected})
-            cls.runs.append({"injected": injected, "proc": proc,
-                             "rows": [row for row in step_rows(proc)
-                                      if row["op"].startswith(CONSOLE_VERB)]})
-
-    def refused_row(self, run):
-        self.assertEqual(len(run["rows"]), 3,
-                         "the probe has no readings for the three console: ops (injected %r): %s"
-                         % (run["injected"], fold(run["proc"].stdout[-3000:])))
-        return run["rows"][1]
-
-    def test_that_state_read_is_refused_by_name(self):
-        for run in self.runs:
-            with self.subTest(injected=run["injected"]):
-                row = self.refused_row(run)
-                self.assertEqual(row["ok"], "0",
-                                 "the injected state text was accepted anyway: %s" % fold(row["message"]))
-                self.assertEqual(row["status"], "refused",
-                                 "reading a state text that is not one JSON object is not a refusal"
-                                 " (injected %r): %s" % (run["injected"], fold(row["message"])))
-                self.assertIn("session.state:", row["message"],
-                              "the refusal does not name the session command: %s" % fold(row["message"]))
-                self.assertIn("is not one JSON object", row["message"],
-                              "the refusal does not say what is wrong with that text: %s" % fold(row["message"]))
-
-    def test_the_refusal_did_nothing(self):
-        for run in self.runs:
-            with self.subTest(injected=run["injected"]):
-                row = self.refused_row(run)
-                #   拒绝 = 什么都没做：会话账一行都不长（那一行账照样有 —— 它是执行器自己的，
-                #   落在前端记录里），会话没被动过。
-                self.assertEqual(row["account_delta"], "0",
-                                 "the refusal touched the session account: %s" % fold(row["message"]))
-                self.assertEqual(row["record_delta"], "1", fold(row["message"]))
-                wanted = (("frame", "0"), ("undo_depth", "0"), ("undo_cursor", "0"),
-                          ("selected_bone", "-1"), ("bones", "4"))
-                for field, value in wanted:
-                    self.assertEqual(row["state_fields"].get(field), value,
-                                     "the refusal changed the session's %s (a refusal = nothing was done)" % field)
-
-    def test_that_refusal_is_exit_code_two_and_a_named_type(self):
-        #   同一个数那条契约用的：未捕获的拒绝让进程按 exit_code 出去（= 2，与命令行那一族同一个数）。
-        for run in self.runs:
-            with self.subTest(injected=run["injected"]):
-                row = run["rows"][2]
-                self.assertEqual(row["ok"], "1",
-                                 "the catching op itself did not run: %s" % fold(row["message"]))
-                self.assertIn("REFUSED 2 ContextRefusedError", row["message"],
-                              "the refusal is not exit_code 2 of the named type: %s" % fold(row["message"]))
-                self.assertIn("WHY session.state: the text it produced is not one JSON object",
-                              row["message"],
-                              "catching that refusal gives a different sentence: %s" % fold(row["message"]))
+#   【票 08 重锚，记一行】从前这一族判的是"喂给解析的那串文本不是一份 JSON 对象 ⇒ 具名拒绝"
+#   （ContextRefusedError、exit_code 2），而它靠 $MMDM_SESSION_STATE_JSON 这个**验收注入**从一次真跑
+#   里把那串坏文本造出来 —— 那个注入是旧面那一层的东西（kSessionStateInjection），本票连它一起删了，
+#   所以在控制台这条路上再也造不出那个局面。判的是同一件事，驱动换了一处：同一个交付点的那一条今天
+#   住在 tests/test_122_operator_answer_carries_data（器械在原地造一条"声明带数据、交出来的却不是一份
+#   JSON 对象"的算子，逐字比那一句具名拒绝、退出码 2 与那个类型）。控制台这条路上"拒绝 = 什么都没做"
+#   那一半仍由 TheMissingWindowIsRefusedByNameTest 逐格判着。
 
 
 if __name__ == "__main__":

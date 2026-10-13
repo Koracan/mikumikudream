@@ -4,7 +4,7 @@
 #   一笔预算：一次离屏控制端口（这一格的缺省 / 切换 / 拒绝 / 不算一次编辑 / 与工程文件无关，全部在同一台窗口上）、
 #   一次**真显示**控制端口（真窗口缺省实时预览）、一次离屏窗口探针（GUI 菜单上那个动作 + 状态栏那一格）、以及两次
 #   脚本入口（--preview 点名的那一次、与它点名错的那一次）。冷启的数 worker 里真的数出来（数在 subprocess.Popen 那条缝上）。
-"""预览模式是**会话状态的一格**，切换它是一条会话命令。
+"""预览模式是**会话状态的一格**，切换它是会话上的一条动作（算子面那一条 set_preview）。
 
 判的是**行为与读数**，而且每一条读数都从**一次真跑**里取：控制端口那个窗口自己的答案、窗口探针自己印出来的
 状态行与状态栏那一行、脚本入口自己印出来的那一格、以及 --api-json 那一块。不读源码、不判措辞。
@@ -17,12 +17,12 @@
   有真窗口**且**这个平台真的画得出来的会话缺省**实时预览**（一条单独的真显示窗口把它读出来）。
 * **切换是设值，不是取反**。set_preview(<名字>) 把那一格设成那个名字；不认识的名字**点名拒绝**、什么都不做、
   **不退回缺省**（拒绝句里要点名的东西：那个坏名字、两个合法名字、以及这一格此刻还是什么）。
-* **切换不算一次编辑**。撤销深度与游标一格都不动；命令日志只多一行（它是一条会话命令，不是一次手势）。
+* **切换不算一次编辑**。撤销深度与游标一格都不动；会话账只多一行（它是会话上的一条动作，不是一次手势）。
 * **这一格与工程文件无关**。写出来的工程文件里没有它；关掉工程再开，读到的是**缺省**，不是上一次切过的值
   （编辑器相机那条先例的同一个形状）。
-* **三个入口是同一处实现**。入口参数 --preview（开场声明，名字与拒绝文本一字不改）、会话命令 set_preview
-  （它进声明表，于是随 --api-json 自动可见，端口像跑别条会话命令一样跑它）、GUI 菜单上那个动作（挂的是同一个
-  命令名 set_preview，值写在动作声明里）。
+* **三个入口是同一处实现**。入口参数 --preview（开场声明，名字与拒绝文本一字不改）、算子 set_preview
+  （它进声明表，于是随 --api-json 在算子面里自动可见，端口像跑别条会话动作一样跑它）、GUI 菜单上那个动作
+  （挂的是同一条声明，值写在动作声明里）。
 
 反证三问都答了：每一条判据都是一个纯函数，喂给真读数必须绿、喂给弄坏的读数必须红并点名它比的是什么；控制臂先
 自证真实读数本来是绿的。
@@ -207,14 +207,18 @@ def same_cell_problems(label, readings):
 
 
 def api_json_problems(label, payload):
-    """命令名进了声明表：--api-json 那一块报得出它，而且报得出它的闭集。空 = 一致。"""
+    """命令名进了声明表 ⇒ 算子面报得出它，而且报得出它的闭集。空 = 一致。
+
+    【票 08 重锚】从前这一格读的是出口里 `session` 那一块（旧面那套名字）；那一块没了 ⇒ 读的是
+    `operators` 里那一条算子 —— 它是**同一条声明**交出来的那一面：名字就是这一行的名字。
+    """
     problems = []
-    block = payload.get("session")
+    block = payload.get("operators")
     if not isinstance(block, list) or not block:
-        return ["%s: the exit reports no session command block at all" % label]
+        return ["%s: the exit reports no operator table at all" % label]
     entries = dict((str(entry.get("name")), entry) for entry in block if isinstance(entry, dict))
     if SESSION_COMMAND not in entries:
-        problems.append("%s: the exit does not report the session command %r (it is declared, so it must be"
+        problems.append("%s: the exit does not report the operator %r (it is declared, so it must be"
                         " visible here): %s" % (label, SESSION_COMMAND, sorted(entries)))
         return problems
     params = entries[SESSION_COMMAND].get("params") or []
@@ -277,12 +281,14 @@ def run_api_json():
     return json.loads(proc.stdout)
 
 
+#   这一段只做一件事：把这一格**读出来印一行**，然后**点名**那一条动作（它真的动了一次会话 ⇒
+#   这一次执行在会话账上留下一行，而那一行就在这一跑的答案里 —— 整本账没有一个面向脚本的读者）。
+#   于是"三处读到同一格"的第三个面是**会话自己写的那一行**，不是判据复述一遍脚本手里的变量。
 SCRIPT_PRINTS_THE_CELL = (
     "import mmdm\n"
-    "import os\n"
     "state = mmdm.invoke_operator('state')['data']\n"
     "print('CELL %s' % (state['preview'],))\n"
-    "print('LOG %s' % (mmdm.session.log()[-1],))\n"
+    "mmdm.invoke_operator('set_preview', name=state['preview'])['data']\n"
 )
 
 
@@ -444,7 +450,7 @@ class TheHeadlessSessionTest(unittest.TestCase):
 
     # ---- 三处读到的是同一格 ----
 
-    def test_the_port_the_script_and_the_log_read_the_same_cell(self):
+    def test_the_port_the_script_and_the_account_line_read_the_same_cell(self):
         # 这一条自己切一次：它因此不依赖用例顺序（撤销 / 工程那两条会把这一格带回缺省）。
         switched = self.run_script("mmdm.invoke_operator('set_preview', name=%r)['data']" % REAL_TIME)
         problems = switch_problems("the switch inside this criterion", switched, REAL_TIME)
@@ -453,10 +459,14 @@ class TheHeadlessSessionTest(unittest.TestCase):
         if not answer.get("ok"):
             raise AssertionError("the script did not run: %s" % fold(json.dumps(answer)))
         by_script = self.printed(answer, "CELL").strip()
-        log_line = self.printed(answer, "LOG")
+        #   第三个面：**会话自己写的那一行**（这一次执行新增的会话账行）—— 它在答案里那一段切片里。
+        lines = answer.get("log") or []
+        self.assertEqual(len(lines), 1,
+                         "the answer carries %d session-account line(s) for a run that ran exactly one"
+                         " session action: %r" % (len(lines), lines))
         readings = (("the port answer", cell_of(answer)),
                     ("the script's own state()", by_script),
-                    ("the session's log line", cell_in(log_line)))
+                    ("the session's own account line", cell_in(lines[0])))
         print("[T112] the same cell read by: %s" % (readings,))
         problems = same_cell_problems("the three faces", readings)
         self.assertEqual(problems, [], "\n".join(problems))
@@ -465,16 +475,16 @@ class TheHeadlessSessionTest(unittest.TestCase):
     def test_a_face_that_reads_another_cell_turns_that_criterion_red(self):
         answer = self.run_script(SCRIPT_PRINTS_THE_CELL)
         by_script = self.printed(answer, "CELL").strip()
-        log_line = self.printed(answer, "LOG")
+        lines = answer.get("log") or []
         control = same_cell_problems("the three faces",
                                      (("the port answer", cell_of(answer)),
                                       ("the script's own state()", by_script),
-                                      ("the session's log line", cell_in(log_line))))
+                                      ("the session's own account line", cell_in(lines[0]))))
         self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
         problems = same_cell_problems("the three faces",
                                       (("the port answer", EXPORT),
                                        ("the script's own state()", by_script),
-                                       ("the session's log line", cell_in(log_line))))
+                                       ("the session's own account line", cell_in(lines[0]))))
         self.assertTrue(problems, "a port answer that reports another preview is still judged as fine")
         joined = "\n".join(problems)
         self.assertIn(EXPORT, joined)
@@ -587,7 +597,7 @@ class TheMenuCarriesTheSameCommandTest(unittest.TestCase):
         payload = run_api_json()
         problems = api_json_problems("--api-json", payload)
         self.assertEqual(problems, [], "\n".join(problems))
-        entry = [item for item in payload["session"] if item.get("name") == SESSION_COMMAND][0]
+        entry = [item for item in payload["operators"] if item.get("name") == SESSION_COMMAND][0]
         print("[T112] --api-json reports: %s" % json.dumps(entry, sort_keys=True))
 
     def test_that_verdict_turns_red_when_the_command_is_not_declared(self):
@@ -595,12 +605,13 @@ class TheMenuCarriesTheSameCommandTest(unittest.TestCase):
         control = api_json_problems("--api-json", payload)
         self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
         stripped = dict(payload)
-        stripped["session"] = [item for item in payload["session"] if item.get("name") != SESSION_COMMAND]
+        stripped["operators"] = [item for item in payload["operators"]
+                                 if item.get("name") != SESSION_COMMAND]
         problems = api_json_problems("--api-json", stripped)
-        self.assertTrue(problems, "the exit lost the session command and the criterion is still green")
+        self.assertTrue(problems, "the exit lost this operator and the criterion is still green")
         self.assertIn(SESSION_COMMAND, "\n".join(problems))
         wrong = json.loads(json.dumps(payload))
-        for item in wrong["session"]:
+        for item in wrong["operators"]:
             if item.get("name") == SESSION_COMMAND:
                 item["params"][0]["values"] = [EXPORT]
         problems = api_json_problems("--api-json", wrong)

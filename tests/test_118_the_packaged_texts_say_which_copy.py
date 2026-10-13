@@ -66,10 +66,9 @@ MCP_FILES = ("mmdm-mcp", "mmdm-mcp.ps1", "mmdm-mcp.py")
 FIXTURE_MODEL = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
 FIXTURE_MOTION = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.vmd")
 
-#: 那两段示例在**文档**里的落点（api_doc 读出来的那一段是唯一的取法）。
-EXAMPLE_READERS = (("the module section's two-line script", api_doc.api_doc_module_example),
-                   ("the session section's cells script", api_doc.api_doc_session_example),
-                   ("the session section's preview script", api_doc.api_doc_session_preview_example))
+##   票 08：那两段会话示例（连同它们所在的那一节）删了，所以这里没有"从文档里读那一段"的取法了 ——
+#   这一跑驱动的预览脚本按**出口那一处声明**拼出来，而文档那一半判的是它的**缺席**
+#   （见 deleted_preview_example_problems）。
 
 # ============================ 一层：该说的那件事在不在（与 test_108 同一条规矩）============================
 
@@ -227,13 +226,13 @@ def rendered_texts(payload):
 
 
 def switch_command(payload):
-    """出口里那一处"两个预览名字"的声明：会话命令，收**恰好一个**叫 name 的参数，闭集非空。
+    """出口里那一处"两个预览名字"的声明：算子面上那一条切换，收**恰好一个**叫 name 的参数，闭集非空。
 
     这一处的身份按**形状**认，不按那个字符串：于是"命令改了名 / 闭集少了一个名字"都被
     这一条读法看见（而不是被一份手抄的对照表兜住）。
     """
     found = []
-    for entry in payload.get("session") or []:
+    for entry in payload.get("operators") or []:
         if not isinstance(entry, dict):
             continue
         params = [param for param in (entry.get("params") or []) if isinstance(param, dict)]
@@ -259,14 +258,14 @@ def mode_name_problems(payload, texts):
     """
     found = switch_command(payload)
     if len(found) != 1:
-        return ["the exit declares %d session command(s) with exactly one value-taking parameter named"
+        return ["the exit declares %d operator(s) with exactly one value-taking parameter named"
                 " name, expected exactly one (the preview switch): %r" % (len(found), found)]
     command, declared = found[0]
     problems = []
     for path, text in sorted(texts.items()):
         named = mode_names_in(text)
         for name in sorted(set(named) - set(declared)):
-            problems.append("%s names the preview %r, which --api-json does not declare for the session"
+            problems.append("%s names the preview %r, which --api-json does not declare for the operator"
                             " command %r (it declares %r): a name may not be written a second time by"
                             " hand" % (path, name, command, declared))
         for name in sorted(set(declared) - set(named)):
@@ -274,15 +273,14 @@ def mode_name_problems(payload, texts):
                             " names %r): the text has to name both of the two"
                             % (path, name, command, named))
         if command not in text:
-            problems.append("%s never names the session command %r that --api-json declares for the"
+            problems.append("%s never names the operator %r that --api-json declares for the"
                             " switch (a text that only describes a switch names nothing)" % (path, command))
     return problems
 
 
 # ============================ 三层：文档里那段示例原样喂给 py，与端口读数对账 ============================
 
-#: 那段示例自己点名的名字（示例**逐字**被喂给 py，所以这里读的也是它的原文）。
-SET_PREVIEW_CALL = re.compile(r"set_preview\(\s*(['\"])(?P<name>[^'\"]+)\1\s*\)")
+#   那段脚本自己点名的名字（按**算子面那一句**的写法读：调用方写的就是这一句）。
 
 
 def stage_package():
@@ -313,6 +311,68 @@ def response_of(proc):
         return json.loads(proc.stdout.rstrip(bytes([0])).decode("utf-8"))
     except (ValueError, UnicodeDecodeError):
         return None
+
+
+
+
+#: 票 08 删掉的那一节：渲染出来的文档里不许再有它（那一族整族删了，判词只能判缺席）。
+DELETED_DOC_GROUP = "## Session commands"
+#: 一段预览脚本的形状：按名字切一次预览（算子面上那一句）。文档里剩下的示例不该长这样。
+SET_PREVIEW_CALL = re.compile(r"invoke_operator\(\s*'set_preview'\s*,\s*name=\s*(['\"])(?P<name>[^'\"]+)\1\s*\)")
+#: 这一族判据驱动的脚本的 label（票 08 重锚：它不再指文档里那一节）。
+PREVIEW_SCRIPT_LABEL = "the preview script this criterion drives"
+
+
+def doc_fenced_examples(text):
+    """一份文本里**每一个**围栏块的内容（围栏那两行不算，行序原样）—— 判"文档只剩哪几段示例"用。"""
+    blocks, current = [], None
+    for line in str(text or "").splitlines():
+        stripped = line.strip()
+        if current is None:
+            if stripped.startswith(api_doc.API_DOC_CODE_FENCE):
+                current = []
+            continue
+        if stripped == api_doc.API_DOC_CODE_FENCE:
+            blocks.append(current)
+            current = None
+            continue
+        current.append(line)
+    return blocks
+
+
+def preview_example_from_the_declaration(command, declared):
+    """那段"读这一格、再按名字切两次"的脚本，按**出口那一处声明**拼出来。
+
+    【票 08 重锚】文档里那一段随被删的那一节一起删了；这一段做的是同一件事（读这一格 → 切 → 再读），
+    而且它点名的名字取自声明，不手抄第二份。
+    """
+    lines = ["import mmdm",
+             "print(mmdm.invoke_operator('state')['data']['preview'])"]
+    for name in declared:
+        lines.append("mmdm.invoke_operator('%s', name=%r)['data']" % (command, name))
+        lines.append("print(mmdm.invoke_operator('state')['data']['preview'])")
+    return lines
+
+
+def deleted_preview_example_problems(text):
+    """票 08 删掉的那一节（连同那段预览脚本）在渲染出来的文档里**不许留下痕迹**；留下 -> 点名。
+
+    那一族整族删了，所以判词只能判它的缺席：① 没有那一节的 `##` 标题；② 整篇只剩**一段**围栏示例
+    （`## The module` 那两行脚本），而且它不会切预览（会切预览的那一段正是被删掉的那一段）。
+    """
+    problems = []
+    headings = [line.strip() for line in str(text or "").splitlines()
+                if line.strip().startswith(api_doc.API_DOC_GROUP_PREFIX)]
+    if DELETED_DOC_GROUP in headings:
+        problems.append("the document still renders the deleted group %r" % DELETED_DOC_GROUP)
+    examples = doc_fenced_examples(text)
+    if len(examples) != 1:
+        problems.append("the document shows %d fenced examples; only the one under %r belongs there"
+                        % (len(examples), api_doc.API_DOC_ENTRIES_HEADING))
+    for block in examples:
+        if SET_PREVIEW_CALL.search(chr(10).join(block)):
+            problems.append("a fenced example in the document still switches the preview: %r" % (block,))
+    return problems
 
 
 def example_problems(label, proc):
@@ -496,7 +556,7 @@ class TheNamesComeFromTheOneDeclarationTest(unittest.TestCase):
         self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
         bogus = another_preview_name(self.payload)
         renamed = json.loads(json.dumps(self.payload))
-        for entry in renamed["session"]:
+        for entry in renamed["operators"]:
             for param in entry.get("params") or []:
                 if isinstance(param, dict) and isinstance(param.get("values"), list):
                     param["values"] = [bogus if str(value) in self.declared else value
@@ -515,7 +575,7 @@ class TheNamesComeFromTheOneDeclarationTest(unittest.TestCase):
         control = mode_name_problems(self.payload, self.texts)
         self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
         renamed = json.loads(json.dumps(self.payload))
-        for entry in renamed["session"]:
+        for entry in renamed["operators"]:
             if entry.get("name") == self.command:
                 entry["name"] = self.command + "-renamed"
         problems = mode_name_problems(renamed, rendered_texts(renamed))
@@ -539,7 +599,7 @@ class TheDocumentedPreviewExampleRunsOnTheLiveSessionTest(unittest.TestCase):
         cls.payload = api_exit()
         cls.command, cls.declared = TheNamesComeFromTheOneDeclarationTest.one_declaration(cls.payload)
         cls.doc = api_doc.api_doc_text(cls.payload)
-        cls.example = api_doc.api_doc_session_preview_example(cls.doc)
+        cls.example = preview_example_from_the_declaration(cls.command, cls.declared)
         cls.switches = named_switches(cls.example)
         cls.port = Port(label="t118-docs")
         if cls.port.port is None:
@@ -557,7 +617,7 @@ class TheDocumentedPreviewExampleRunsOnTheLiveSessionTest(unittest.TestCase):
             raise AssertionError("the port could not switch the session: %s" % fold(json.dumps(switched)))
         cls.before = cls.cell_of(cls.run_script("mmdm.invoke_operator('state')['data']"))
         proc = py_run(cls.verbatim(cls.example), cls.port.data)
-        cls.example_problems = example_problems(api_doc.API_DOC_SESSION_HEADING, proc)
+        cls.example_problems = example_problems(PREVIEW_SCRIPT_LABEL, proc)
         cls.response = response_of(proc)
         cls.printed = printed_lines(cls.response)
         cls.after = cls.cell_of(cls.run_script("mmdm.invoke_operator('state')['data']"))
@@ -587,32 +647,53 @@ class TheDocumentedPreviewExampleRunsOnTheLiveSessionTest(unittest.TestCase):
         """文档里那一段的每一行原样接回去（末尾补一个换行 —— 那是脚本文件的常规收尾）。"""
         return chr(10).join(list(lines)) + chr(10)
 
-    def test_the_document_really_shows_the_preview_script(self):
-        #   控制组：那段示例从**渲染出来的文档**里读出来了，而且是一段真的脚本、真的会切。
-        self.assertIsNotNone(self.example, "the document shows no preview example under %r"
-                             % api_doc.API_DOC_SESSION_HEADING)
+    def test_the_document_shows_the_module_example_and_no_deleted_preview_script(self):
+        #   控制组：`## The module` 那一段（两行脚本）还在、读得出来；而票 08 删掉的那一节里那段
+        #   预览脚本不许再有痕迹 —— 那一族整族删了，所以这是判缺席的判词（标题与那一段示例都不在）。
+        module = api_doc.api_doc_module_example(self.doc)
+        self.assertIsNotNone(module, "the document shows no fenced example under %r"
+                             % api_doc.API_DOC_ENTRIES_HEADING)
+        self.assertEqual(len(module), 2,
+                         "the example under %r is not the two-line script it says it is: %r"
+                         % (api_doc.API_DOC_ENTRIES_HEADING, module))
+        problems = deleted_preview_example_problems(self.doc)
+        self.assertEqual(problems, [], "the deleted section left a trace in the document: %s"
+                         % "; ".join(problems))
+        #   这一跑驱动的脚本仍然是一段真的脚本、真的会切（它在文档里没有了，判词这一半判的就是它）。
         self.assertGreaterEqual(len(self.example), 5,
-                                "the preview example is not a script: %r" % (self.example,))
+                                "the preview script is not a script: %r" % (self.example,))
         self.assertEqual(self.example[0], "import mmdm",
-                         "the preview example does not start the way every script does: %r"
+                         "the preview script does not start the way every script does: %r"
                          % (self.example,))
         self.assertGreaterEqual(len(self.switches), 2,
-                                "the preview example does not switch at all: %r" % (self.example,))
+                                "the preview script does not switch at all: %r" % (self.example,))
 
+    def test_a_document_that_still_shows_the_preview_script_is_red_and_names_it(self):
+        """反证臂（常驻）：同一份判词喂给一份"那一节连同那段预览脚本都还在"的文本必须红并点名它。"""
+        tail = chr(10).join([DELETED_DOC_GROUP, "", "### set_preview", "",
+                             api_doc.API_DOC_CODE_FENCE_LANG]
+                            + list(self.example) + [api_doc.API_DOC_CODE_FENCE, ""])
+        problems = deleted_preview_example_problems(self.doc.rstrip() + chr(10) + chr(10) + tail)
+        print("[T118] the counter-proof arm (a document that still shows that script): %s"
+              % fold("; ".join(problems)))
+        self.assertNotEqual(problems, [], "a document that still shows the deleted script passed => this"
+                                          " criterion cannot tell the two apart")
+        joined = chr(10).join(problems)
+        self.assertIn(DELETED_DOC_GROUP, joined, fold(joined))
     def test_the_example_runs_and_prints_the_cells_this_session_really_answers(self):
         self.assertEqual(self.example_problems, [], "\n".join(self.example_problems))
-        problems = example_reading_problems(api_doc.API_DOC_SESSION_HEADING, self.printed, self.before,
+        problems = example_reading_problems(PREVIEW_SCRIPT_LABEL, self.printed, self.before,
                                             self.switches, self.after, self.declared)
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_a_printing_of_another_cell_turns_that_criterion_red(self):
         """反证臂（弄坏的读数）：把第一行换成别的格 ⇒ 红并同时点名它印的与端口读到的。"""
-        control = example_reading_problems(api_doc.API_DOC_SESSION_HEADING, self.printed, self.before,
+        control = example_reading_problems(PREVIEW_SCRIPT_LABEL, self.printed, self.before,
                                            self.switches, self.after, self.declared)
         self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
         wrong = list(self.printed)
         wrong[0] = self.declared[0] if wrong[0] != self.declared[0] else self.declared[-1]
-        problems = example_reading_problems(api_doc.API_DOC_SESSION_HEADING, wrong, self.before,
+        problems = example_reading_problems(PREVIEW_SCRIPT_LABEL, wrong, self.before,
                                             self.switches, self.after, self.declared)
         self.assertTrue(problems, "an example whose first line is not this session's cell is still judged"
                                   " as fine")
@@ -622,7 +703,7 @@ class TheDocumentedPreviewExampleRunsOnTheLiveSessionTest(unittest.TestCase):
 
     def test_an_example_that_reads_a_constant_turns_that_criterion_red(self):
         """反证臂（弄坏的文本）：示例第一行印常数（不是这一格）⇒ 同一条判据必须红并点名两样。"""
-        control = example_reading_problems(api_doc.API_DOC_SESSION_HEADING, self.printed, self.before,
+        control = example_reading_problems(PREVIEW_SCRIPT_LABEL, self.printed, self.before,
                                            self.switches, self.after, self.declared)
         self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
         broken = list(self.example)
@@ -633,9 +714,9 @@ class TheDocumentedPreviewExampleRunsOnTheLiveSessionTest(unittest.TestCase):
         proc = py_run(self.verbatim(broken), self.port.data)
         blob = fold(proc.stdout.decode("utf-8", "replace") + " / "
                     + proc.stderr.decode("utf-8", "replace"))
-        self.assertEqual(example_problems(api_doc.API_DOC_SESSION_HEADING, proc), [],
+        self.assertEqual(example_problems(PREVIEW_SCRIPT_LABEL, proc), [],
                          "the doctored example did not even run: %s" % blob)
-        problems = example_reading_problems(api_doc.API_DOC_SESSION_HEADING, printed_lines(response_of(proc)),
+        problems = example_reading_problems(PREVIEW_SCRIPT_LABEL, printed_lines(response_of(proc)),
                                             self.before, self.switches, self.after, self.declared)
         self.assertTrue(problems, "an example that prints a constant instead of this session's cell is"
                                   " still judged as fine")
@@ -645,12 +726,13 @@ class TheDocumentedPreviewExampleRunsOnTheLiveSessionTest(unittest.TestCase):
 
     def test_an_example_that_switches_nowhere_turns_that_criterion_red(self):
         """反证臂（弄坏的文本）：把某个 set_preview 换成别的名字 ⇒ 那条判据必须红并点名它。"""
-        control = example_reading_problems(api_doc.API_DOC_SESSION_HEADING, self.printed, self.before,
+        control = example_reading_problems(PREVIEW_SCRIPT_LABEL, self.printed, self.before,
                                            self.switches, self.after, self.declared)
         self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
         bogus = another_preview_name(self.payload)
-        doctored = [SET_PREVIEW_CALL.sub("set_preview(%r)" % bogus, line) for line in self.example]
-        problems = example_reading_problems(api_doc.API_DOC_SESSION_HEADING, self.printed, self.before,
+        replacement = "mmdm.invoke_operator('set_preview', name=%r)['data']" % bogus
+        doctored = [SET_PREVIEW_CALL.sub(lambda _match: replacement, line) for line in self.example]
+        problems = example_reading_problems(PREVIEW_SCRIPT_LABEL, self.printed, self.before,
                                             named_switches(doctored), self.after, self.declared)
         self.assertTrue(problems, "an example that switches to a name the export does not declare is still"
                                   " judged as fine")

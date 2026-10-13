@@ -1,27 +1,39 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起窗口进程（一台离屏的、一台真显示的），另跑一次窗口的**脚本入口**当「命令行打印
-#   的那一句」的出处，所以它在 tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-"""mcp 那四条能动的动词（算子 / 会话命令 / 脚本 / 截图）：一个 agent 真的能把眼前那个会话驱动起来。
+# WINDOW-MODULE: 本模块起窗口进程（一台离屏的、一台真显示的），另跑**两次**窗口的**脚本入口**当那两句
+#   具名拒绝（缺窗口 / 缺会话）的出处，所以它在 tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里
+#   有一笔预算。
+"""mcp 那几条能动的动词（算子 / 脚本 / 杀）：一个 agent 真的能把眼前那个会话驱动起来。
 
-判的是**行为与集合**，不判措辞。四条动词各自的形状，以及它们共有的那几条纪律：
+判的是**行为与集合**，不判措辞。每一条动词各自的形状，以及它们共有的那几条纪律：
+
+【票 08】从前这里还有两条动词：`session <名字> 值...`（会话命令按声明顺序的位置参数）与
+`shot <路径>`（`session screenshot` 的快捷）。两条都删了 —— 它们生成的那一段代码今天由调用方
+自己写给 `py`（会话上的动作就是算子面那一条），所以判词反过来判它们的**缺席**：rc=3「没有这一条」，
+而且用法文本末行动词表里没有它们。
 
 * **参数写法与命令行同一种**：`op <算子> --key value ...` 与 `mmdm <算子> --key value ...` 逐条相同
   （`--key=value` 也认；值以 `--` 开头按漏了值算 —— 这两条都是命令行那条实现里的规矩）；
-  `session <名字> [值 ...]` 是会话命令按声明顺序的位置参数；`py` 内联 / 从 stdin / `--script <文件>`；
-  `shot <路径>`。四条都走**同一根管子**（一条请求 = 一条连接 = 一条回应），没有第二条执行路径。
+  `py` 内联 / 从 stdin / `--script <文件>`。它们都走**同一根管子**（一条请求 = 一条连接 = 一条回应），
+  没有第二条执行路径。
+
 * **执行上下文按算子自己的声明选**：--api-json 的 requires_context / context_requirements 说需要交互
   上下文就是 invoke，其余是 execute；两个显式覆盖（--invoke / --execute）各强制一头。判在**线上字节**
   上（假端口把请求原样记下来），并在真端口上两个方向各做一次。
-* **一条请求形状**：`session <名字> 值...` 生成的那段代码与手写的那段是**同一条**请求 —— 假端口上逐
-  字节比请求与回应；真窗口上经一台**记录用的中转**逐字节比请求，并比两次回应的判定与它们造成的效果。
-* **截图走会话命令**：`shot <路径>` 与 `session screenshot <路径>` 发出去的是同一串字节（不新增协议）；
-  真显示窗口上它真的写出那张 PNG（尺寸 = 那个窗口自己的尺寸），离屏窗口上它是**缺窗口**的具名拒绝。
+* **一条请求形状**：那一段手写的代码就是**那条** run_script 请求 —— 假端口上逐字节比请求与回应；
+  真窗口上经一台**记录用的中转**逐字节比请求，并比两次回应的判定与它们造成的效果（`py` 与
+  `request` 两条动词给的是同一串字节）。
+* **截图没有自己的协议**：它经 `py` 送的是一句算子调用 —— 真显示窗口上它真的写出那张 PNG
+  （尺寸 = 那个窗口自己的尺寸），离屏窗口上它是**缺窗口**的具名拒绝。
+
 * **那台真显示窗口跟着端口走**（票 07）：经包装程序改一次动作之后，它自己写出来的 PNG 与改之前
   **字节不同**（判据复用它这台窗口，零新增冷启），而那条按需的只读 op（widgets）报的视口身份
   也跟着动了 —— 两面一起判：读数说"视口收下了会话此刻的字节"，产品说"屏幕上那张图真的变了"。
 * **同一句拒绝**：缺会话 / 缺窗口 / 不认识的名字，那三句都取自**唯一一份**实现 —— 判据把包装程序的
-  回应与命令行（`mmdm.exe -b --python` / 窗口的脚本入口 / `mmdm.exe <算子>`）打印的那一句逐字节比。
+  回应与**另一个前端**打印的那一句逐字节比，而哪一句由**能说出那一句**的前端给：缺窗口与缺会话这两句
+  出自窗口自己的脚本入口（离屏空壳），不认识的名字出自 `mmdm.exe <算子>`。非 Qt 那个前端
+  （`mmdm.exe -b --python`）不持有会话，它说的是**另一句**（整条交互上下文都不在）—— 那一条也判：
+  判的是它与"缺会话"那一句**不是同一句**。
 * **长活等到答案为止**：包装程序没有自己的读超时（真正的出口是 kill）；判据既判「等了够久」，也判真
   窗口上一条睡着的脚本照样把答案带回来。
 * **撤销栈**：经包装程序做的一次改动真的让撤销深度动了，一次撤销把会话读回原状（dump 逐字节相同）。
@@ -67,7 +79,7 @@ BONE = "\u68d2"          # 棒
 PORT_FILE_NAME = "control-port.json"
 #: 一个谁都没有的算子名（命令行与端口两边用同一个名字判「同一句拒绝」）。
 UNKNOWN_OPERATOR = "no_such_operator_at_all"
-#: 一段真的会改东西的会话命令：改一个姿态分量（它写编辑数据 ⇒ 撤销栈会动）。
+#: 一段真的会改东西的会话动作：改一个姿态分量（它写编辑数据 ⇒ 撤销栈会动）。
 EDIT_COMPONENT = "pz"
 EDIT_VALUE = "3.5"
 #: 协议的分隔符（回应以它结尾，它不算回应本体）。
@@ -106,6 +118,30 @@ def sha256_file(path):
 def request_bytes(document):
     """判据自己拼的一条请求（紧凑 JSON、UTF-8、不带结尾 NUL）—— 与裸 socket 客户端同一个约定。"""
     return json.dumps(document, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+
+
+def act(name, **params):
+    """会话上一条动作的手写脚本 + `py` 那条动词（== 从前 `session <名字> 值...` 生成的那一段）。
+
+    【票 08 重锚】`session` 那条动词删掉之后，驱动会话改走 `py`/`op`：这里拼出来的那一段就是
+    这条动作在算子面上的写法（参数名取自声明表那一行），送出去的是同一条 run_script 请求。
+    """
+    named = "".join(", %s=%r" % (key, value) for key, value in params.items())
+    return ["py", "import mmdm\nmmdm.invoke_operator(%r%s)['data']\n" % (name, named)]
+
+
+def shot(path):
+    """截图那一句算子调用 + `py` 那条动词（== 从前 `shot <路径>` 那条快捷动词发出去的那一段）。"""
+    return ["py", "import mmdm\nmmdm.invoke_operator('screenshot', path=%r)['data']\n" % path]
+
+
+def usage_verbs(usage):
+    """用法文本最后那一行报的动词表（按**那一行**读，不按整篇文本里出现过哪些词）。"""
+    for line in (usage or "").splitlines():
+        if line.startswith("The verbs are:"):
+            return sorted(piece.strip().rstrip(".") for piece in line.split(":", 1)[1].split(",")
+                          if piece.strip())
+    return []
 
 
 def stage_package():
@@ -269,13 +305,39 @@ def command_line_unknown_operator(name):
     return lines[0]
 
 
-def command_line_session_refusal():
-    """`mmdm.exe -b --python` 说缺会话那一句：它在 traceback 最后一行里，原样那一句。
+def window_session_refusal():
+    """窗口的**脚本入口**说"缺会话"那一句（会话起来了、里头还没有场景）：原样那一句。
 
-    这条路**没有会话绑定**（非 Qt 那个前端不持有会话），所以每一条会话命令都按缺会话具名拒绝 ——
-    与窗口那条路上的同一件拒绝是同一句（同一份实现）。
+    【票 08 重锚】这条路从前读的是 `mmdm.exe -b --python` 的那一句，而两个前端说的**不是**同一句：
+    非 Qt 那个前端不持有会话，整条交互上下文都不在（ctx == nullptr，"needs a window to run in"），
+    而窗口那条路上上下文在、只是里头的场景是空的（ctx.scene == nullptr，"there is no session to act
+    on"）。判据要判的是「端口那一句 == 另一个前端那一句」，所以这里读那个**真能说出"缺会话"**的前端
+    （窗口自己的脚本入口，与端口是同一份实现的两条路）。
     """
     script = _write_text(os.path.join(TMP, "oracle", "no-session.py"),
+                         "import mmdm\nmmdm.invoke_operator('set_frame', frame=0)['data']\n")
+    environment = gui_environment()
+    env = dict(os.environ)
+    env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
+    env["QT_QPA_PLATFORM"] = "offscreen"
+    for name in ("MMDM_DATA_DIR", "MMDM_DATA_MODE", "MMDM_CONTROL_PORT_MODAL"):
+        env.pop(name, None)
+    proc = subprocess.run([environment.exe, "python", "--script", script], stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, cwd=ROOT, timeout=600, env=env)
+    lines = [line for line in as_text(proc.stderr).splitlines()
+             if line.startswith("[FAIL] ") and "there is no session" in line]
+    if not lines:
+        raise AssertionError("the window's script entry printed no missing-session refusal (rc=%s): %s"
+                             % (proc.returncode, fold(as_text(proc.stderr))))
+    return lines[0]
+
+
+def command_line_context_refusal():
+    """`mmdm.exe -b --python` 说"整条交互上下文都不在"那一句（那条路不持有会话）。
+
+    这**不是**上面那一句（正控）：它点名同一个动作，说的却是另一件拒绝。
+    """
+    script = _write_text(os.path.join(TMP, "oracle", "no-context.py"),
                          "import mmdm\nmmdm.invoke_operator('set_frame', frame=0)['data']\n")
     proc = subprocess.run([CLI, "-b", "--python", script], stdout=subprocess.PIPE,
                           stderr=subprocess.PIPE, cwd=ROOT, timeout=300)
@@ -283,7 +345,7 @@ def command_line_session_refusal():
     for line in as_text(proc.stderr).splitlines():
         if marker in line:
             return line.split(marker, 1)[1].strip()
-    raise AssertionError("the command line did not print the missing-session refusal (rc=%s): %s"
+    raise AssertionError("the command line did not print its own refusal (rc=%s): %s"
                          % (proc.returncode, fold(as_text(proc.stderr))))
 
 
@@ -304,7 +366,8 @@ def command_line_window_refusal():
         env.pop(name, None)
     proc = subprocess.run([environment.exe, "python", "--script", script], stdout=subprocess.PIPE,
                           stderr=subprocess.PIPE, cwd=ROOT, timeout=600, env=env)
-    lines = [line for line in as_text(proc.stderr).splitlines() if line.startswith("session.")]
+    lines = [line for line in as_text(proc.stderr).splitlines()
+             if line.startswith("[FAIL] ") and "needs a window to run in" in line]
     if not lines:
         raise AssertionError("the window's script entry printed no refusal line for a headless screenshot "
                              "(rc=%s): %s" % (proc.returncode, fold(as_text(proc.stderr))))
@@ -313,9 +376,9 @@ def command_line_window_refusal():
 
 # ============================ 模块级的窗口、假端口与那三句 ============================
 
-_OFFSCREEN = None       # 一台离屏窗口：算子 / 会话命令 / 脚本 / 撤销栈 / 缺会话那几条都判在它身上
+_OFFSCREEN = None       # 一台离屏窗口：算子 / 会话动作 / 脚本 / 撤销栈 / 缺会话那几条都判在它身上
 _DISPLAY = None         # 一台真显示的窗口：截图那条动词要**真的**写出那张 PNG
-_ORACLE = {}            # 命令行那三句（同一份实现的另外两个前端）
+_ORACLE = {}            # 那几句具名拒绝（同一份实现的另外几个前端；哪一句由**能说出那一句**的前端给）
 
 
 def setUpModule():
@@ -334,7 +397,8 @@ def setUpModule():
         raise AssertionError("the window on this display did not report a control port: %s"
                              % fold("\n".join(_DISPLAY.lines)))
     _ORACLE["unknown-operator"] = command_line_unknown_operator(UNKNOWN_OPERATOR)
-    _ORACLE["missing-session"] = command_line_session_refusal()
+    _ORACLE["missing-session"] = window_session_refusal()
+    _ORACLE["no-context"] = command_line_context_refusal()
     _ORACLE["missing-window"] = command_line_window_refusal()
 
 
@@ -361,11 +425,17 @@ def mcp_call(test, argv, data, timeout=300):
     return parse_json(proc.stdout)
 
 
-# ============================ 一、四条动词的形状：线上字节说了算（假端口，不需要窗口） ============================
+# ============================ 一、动词的形状：线上字节说了算（假端口，不需要窗口） ============================
 
 
-class TheFourVerbsSpeakTheCommandLinesArgumentsTest(unittest.TestCase):
-    """四条动词都在，而且参数写法与命令行**同一种**：判据读的是**发出去的字节**。"""
+class TheVerbsSpeakTheCommandLinesArgumentsTest(unittest.TestCase):
+    """动词都在、参数写法与命令行**同一种**，而两条被删掉的动词（`session` / `shot`）报「没有这一条」：
+
+    判据读的是**发出去的字节**。
+
+    【票 08 重锚】从前这一类判的是"四条动词（算子 / 会话命令 / 脚本 / 截图）"；会话命令与截图那两条
+    动词本票删了（它们生成的那段代码今天由 `py` 送），所以留下的判词是：那两条**没有**，而会话上
+    的动作经 `py`/`op` 照旧做得到。"""
 
     def setUp(self):
         self.data = os.path.join(TMP, "data", "stub-verbs")
@@ -382,12 +452,12 @@ class TheFourVerbsSpeakTheCommandLinesArgumentsTest(unittest.TestCase):
                          "  got      %r\n  expected %r" % (argv, requests, expected + NUL))
         return proc, answer
 
-    def test_every_verb_exists_and_refuses_a_call_with_no_arguments(self):
-        #   一个不存在的子命令是 rc=3（没有这一条）；这四条**在**，所以它们对「什么都没给」是拒绝
-        #   （rc=2），而且一个连接都不发。
+    def test_every_verb_that_needs_an_argument_refuses_a_call_with_no_arguments(self):
+        #   一个不存在的子命令是 rc=3（没有这一条）；这三条**在**而且各要一样东西，所以它们对
+        #   「什么都没给」是拒绝（rc=2），而且一个连接都不发。
         with StubPort(answer=fixed_answer(0)) as stub:
             write_port_file(self.data, stub.port)
-            for argv in (["op"], ["session"], ["py"], ["shot"]):
+            for argv in (["op"], ["py"], ["request"]):
                 with self.subTest(verb=argv[0]):
                     proc = run_mcp(argv, self.data)
                     self.assertEqual(proc.returncode, 2, "%s with no arguments is not a refusal: %s"
@@ -462,24 +532,26 @@ class TheFourVerbsSpeakTheCommandLinesArgumentsTest(unittest.TestCase):
             self.assertEqual(stub.requests, [], "a broken --key value pair still went on the wire: %r"
                              % stub.requests)
 
-    def test_the_session_verb_generates_the_call_the_declaration_names(self):
+    def test_the_act_the_deleted_verb_generated_goes_through_py(self):
+        #   票 08：`session` 那条动词删了，它生成的那一段代码（就是这里手写的那一段）经 `py` 送出去
+        #   —— 判的仍然是"那段代码 = 那条 run_script 请求"。
         expected = request_bytes({"op": "run_script",
                                   "script": "import mmdm\nmmdm.invoke_operator('set_frame', frame='5')['data']\n"})
-        proc, answer = self.stub_call(["session", "set_frame", "5"], expected, answer_op="run_script")
+        proc, answer = self.stub_call(act("set_frame", frame="5"), expected, answer_op="run_script")
         self.assertEqual(proc.stdout, answer[:-1])
         self.assertEqual(proc.returncode, 0, fold(as_text(proc.stderr)))
-        #   没有参数的那几条：生成的是空括号调用。
+        #   没有参数的那几条：空的参数表。
         expected = request_bytes({"op": "run_script", "script": "import mmdm\nmmdm.invoke_operator('state')['data']\n"})
-        self.stub_call(["session", "state"], expected, answer_op="run_script")
+        self.stub_call(act("state"), expected, answer_op="run_script")
 
     def test_a_windows_path_is_passed_through_as_a_literal(self):
         #   反斜杠不是转义：路径里的 \t / \a / \f 就是两个字符。判据既比线上那一串字节，也把那段
         #   字面量**求值**回来 —— 求值结果必须逐字节等于给进去的那个路径。
         expected = request_bytes({"op": "run_script",
                                   "script": "import mmdm\nmmdm.invoke_operator('open_model', path=%r)['data']\n" % MODEL})
-        proc, _answer = self.stub_call(["session", "open_model", MODEL], expected, answer_op="run_script")
+        proc, _answer = self.stub_call(act("open_model", path=MODEL), expected, answer_op="run_script")
         self.assertEqual(proc.returncode, 0, fold(as_text(proc.stderr)))
-        literal = json.loads(expected.decode("utf-8"))["script"].split("open_model(", 1)[1]
+        literal = json.loads(expected.decode("utf-8"))["script"].split("path=", 1)[1]
         literal = literal.rsplit(")", 1)[0]
         self.assertEqual(eval(literal, {"__builtins__": {}}), MODEL,
                          "the generated call does not evaluate back to the path that was given: %r" % literal)
@@ -488,24 +560,19 @@ class TheFourVerbsSpeakTheCommandLinesArgumentsTest(unittest.TestCase):
                              "the generated call carries a real %s character => a backslash in the path was "
                              "read as an escape: %r" % (name, literal))
 
-    def test_a_session_name_or_a_value_count_the_table_does_not_declare_is_refused(self):
-        with StubPort(answer=fixed_answer(0, op="run_script")) as stub:
+    def test_a_name_the_export_does_not_have_goes_to_the_face_that_refuses_it(self):
+        #   从前 `session <名字>` 在本地查那张声明表（查不到 = rc=3，消息里点名 --api-json）。那条动词
+        #   删掉之后没有第二处查表：`op <名字>` 照发，具名拒绝由那份实现自己给（rc=2，名字在那一句里）。
+        with StubPort(answer=fixed_answer(2)) as stub:
             write_port_file(self.data, stub.port)
-            unknown = run_mcp(["session", "definitely_not_a_session_command"], self.data)
-            self.assertEqual(unknown.returncode, 3, "a name the declaration table does not have is 'no such "
-                             "entry' (rc=3), not a refusal: %s" % fold(as_text(unknown.stderr)))
-            self.assertIn("--api-json", as_text(unknown.stderr),
-                          "the answer has to say which export it looked the name up in: %s"
-                          % fold(as_text(unknown.stderr)))
-            too_many = run_mcp(["session", "state", "extra"], self.data)
-            too_few = run_mcp(["session", "open_model"], self.data)
-            for proc, what in ((too_many, "too many values"), (too_few, "too few values")):
-                with self.subTest(case=what):
-                    self.assertEqual(proc.returncode, 2, "%s is not a refusal: %s"
-                                     % (what, fold(as_text(proc.stderr))))
-                    self.assertIn("[FAIL] mmdm-mcp: refusing:", as_text(proc.stderr))
-                    self.assertEqual(proc.stdout, b"")
-            self.assertEqual(stub.requests, [], "a refused call still went on the wire: %r" % stub.requests)
+            unknown = run_mcp(["op", "definitely_not_an_operator"], self.data)
+            self.assertEqual(unknown.returncode, 2,
+                             "an unknown name is the operator face's own refusal (rc=2), not a local"
+                             " lookup: %s" % fold(as_text(unknown.stderr)))
+            expected = request_bytes({"op": "run_operator", "operator": "definitely_not_an_operator",
+                                      "params": {}, "context": "execute"})
+            self.assertEqual(stub.requests, [expected + NUL],
+                             "the wrapper did not send the name as it was given: %r" % (stub.requests,))
 
     def test_the_py_verb_sends_the_code_the_three_ways_the_command_line_has(self):
         code = "import mmdm\nmmdm.invoke_operator('state')['data']\n"
@@ -519,48 +586,74 @@ class TheFourVerbsSpeakTheCommandLinesArgumentsTest(unittest.TestCase):
         expected = request_bytes({"op": "run_script", "script_path": script})
         self.stub_call(["py", "--script", script], expected, answer_op="run_script")
 
-    def test_the_shot_verb_is_one_session_command_and_nothing_new(self):
-        #   截图那条与 `session screenshot` 发的是**同一串字节** —— 它没有自己的协议。
+    def test_the_shot_shortcut_is_gone_and_the_screenshot_goes_through_py(self):
+        #   票 08：`shot` 与 `session` 两条动词没了（截图那件事没有自己的协议）—— 它经 `py` 送
+        #   那一句算子调用，而请求里只有协议声明的那几格（op / script）。
         path = os.path.join(TMP, "shots", "one.png")
-        expected = request_bytes({"op": "run_script",
-                                  "script": "import mmdm\nmmdm.invoke_operator('screenshot', path=%r)['data']\n" % path})
-        self.stub_call(["shot", path], expected, answer_op="run_script")
-        self.stub_call(["session", "screenshot", path], expected, answer_op="run_script")
-        #   请求里只有协议声明的那几格（op / script），没有新字段。
+        code = "import mmdm\nmmdm.invoke_operator('screenshot', path=%r)['data']\n" % path
+        expected = request_bytes({"op": "run_script", "script": code})
+        proc, _answer = self.stub_call(shot(path), expected, answer_op="run_script")
+        self.assertEqual(proc.returncode, 0, fold(as_text(proc.stderr)))
         declared = {"op", "operator", "params", "context", "script", "script_path", "namespace"}
         self.assertEqual(set(parse_json(expected)), {"op", "script"})
         self.assertTrue(set(parse_json(expected)) <= declared)
+        for verb in ("shot", "session"):
+            with self.subTest(verb=verb):
+                gone = run_mcp([verb], self.data)
+                self.assertEqual(gone.returncode, 3, "%r is not 'no such entry' any more: %s"
+                                 % (verb, fold(as_text(gone.stderr))))
+                self.assertIn("no such entry", as_text(gone.stderr), fold(as_text(gone.stderr)))
+                self.assertEqual(gone.stdout, b"", "%s wrote to stdout although it is not an entry" % verb)
 
+    def test_the_usage_text_lists_no_deleted_verb(self):
+        #   用法文本末行报的就是全部动词（判据按**那一行**读，不按整篇文本里出现过哪些词）。
+        usage = as_text(run_mcp([], self.data).stdout)
+        verbs = usage_verbs(usage)
+        self.assertTrue(verbs, "the usage text reports no verb table at all: %s" % fold(usage))
+        self.assertIn("py", verbs, verbs)
+        self.assertIn("op", verbs, verbs)
+        for gone in ("session", "shot"):
+            self.assertNotIn(gone, verbs, "the usage text still lists the deleted verb %r: %r"
+                             % (gone, verbs))
 
 # ============================ 二、同一件事经两条路：逐字节相同 ============================
 
 
-class TheSameActThroughSessionAndPyTest(unittest.TestCase):
-    """`session <名字> 值...` 与手写的那段 `py` 是**同一条**请求：回应逐字节相同。"""
+class TheSameActThroughTwoVerbsTest(unittest.TestCase):
+    """同一件事经两条动词是**同一条**请求：`py` 拼出来的那串字节 == `request` 原样递进去的那一串。
+
+    【票 08 重锚】从前这两条路是 `session <名字> 值...` 与手写的 `py`（那条动词生成的就是手写的那
+    一段代码）。那条动词删掉之后"同一件事 = 同一串字节"仍然判得动：`py` 那一侧由包装程序拼、
+    `request` 那一侧由调用方原样递进去 —— 而换一个写法就是另一串（那一条反证还在）。
+    """
 
     ACT = "import mmdm\nmmdm.invoke_operator('select_bone', index='1')['data']\n"
+
+    def envelope(self):
+        """`request` 那条动词要递进去的那一串（就是 `py` 拼出来的那一串）。"""
+        return request_bytes({"op": "run_script", "script": self.ACT}).decode("utf-8")
 
     def test_the_two_verbs_put_the_same_bytes_on_the_wire_and_get_the_same_answer(self):
         answer = fixed_answer(0, op="run_script")
         data = os.path.join(TMP, "data", "stub-same-act")
         with StubPort(answer=answer) as stub:
             write_port_file(data, stub.port)
-            by_session = run_mcp(["session", "select_bone", "1"], data)
             by_py = run_mcp(["py", self.ACT], data)
+            by_request = run_mcp(["request", self.envelope()], data)
             requests = list(stub.requests)
         self.assertEqual(len(requests), 2, "the two verbs did not each send one request: %r" % requests)
         self.assertEqual(requests[0], requests[1],
-                         "the same act through 'session' and through 'py' is not the same request:\n"
-                         "  session %r\n  py      %r" % (requests[0], requests[1]))
+                         "the same act through 'py' and through 'request' is not the same request:\n"
+                         "  py      %r\n  request %r" % (requests[0], requests[1]))
         self.assertEqual(requests[0], request_bytes({"op": "run_script", "script": self.ACT}) + NUL,
                          "the request the two verbs agree on is not the shape the declaration says")
-        self.assertEqual(by_session.stdout, by_py.stdout,
+        self.assertEqual(by_py.stdout, by_request.stdout,
                          "the same act came back with different bytes:\n  %r\n  %r"
-                         % (by_session.stdout, by_py.stdout))
-        self.assertEqual(by_session.stdout, answer[:-1], "the answer was rewritten")
-        self.assertEqual([by_session.returncode, by_py.returncode], [0, 0],
+                         % (by_py.stdout, by_request.stdout))
+        self.assertEqual(by_py.stdout, answer[:-1], "the answer was rewritten")
+        self.assertEqual([by_py.returncode, by_request.returncode], [0, 0],
                          "the same act came back with different judgements: %s / %s"
-                         % (fold(as_text(by_session.stderr)), fold(as_text(by_py.stderr))))
+                         % (fold(as_text(by_py.stderr)), fold(as_text(by_request.stderr))))
 
     def test_a_different_spelling_is_a_different_request(self):
         #   反证：把值写成别的字面量，线上那一串就必须**不同** —— 否则上面那条判的是「什么都一样」。
@@ -574,22 +667,22 @@ class TheSameActThroughSessionAndPyTest(unittest.TestCase):
         relay = StubPort(relay_to=("127.0.0.1", _OFFSCREEN.port))
         try:
             data = data_dir("relay-same-act", relay.port)
-            mcp_call(self, ["session", "new_project"], data)
-            mcp_call(self, ["session", "open_model", MODEL], data)
+            mcp_call(self, act("new_project"), data)
+            mcp_call(self, act("open_model", path=MODEL), data)
             before = len(relay.requests)
-            by_session = run_mcp(["session", "select_bone", "1"], data)
             by_py = run_mcp(["py", self.ACT], data)
+            by_request = run_mcp(["request", self.envelope()], data)
             requests = relay.requests[before:]
         finally:
             relay.close()
         self.assertEqual(len(requests), 2, "the relay saw %d requests, not two" % len(requests))
         self.assertEqual(requests[0], requests[1],
-                         "on the real port the same act is not the same request:\n  session %r\n  py      %r"
-                         % (requests[0], requests[1]))
-        self.assertEqual([by_session.returncode, by_py.returncode], [0, 0],
+                         "on the real port the same act is not the same request:\n  py      %r\n"
+                         "  request %r" % (requests[0], requests[1]))
+        self.assertEqual([by_py.returncode, by_request.returncode], [0, 0],
                          "the real window did not take the same act twice: %s / %s"
-                         % (fold(as_text(by_session.stderr)), fold(as_text(by_py.stderr))))
-        first, second = parse_json(by_session.stdout), parse_json(by_py.stdout)
+                         % (fold(as_text(by_py.stderr)), fold(as_text(by_request.stderr))))
+        first, second = parse_json(by_py.stdout), parse_json(by_request.stdout)
         #   两串回应之间有几个**随时刻变的读数**（duration_ms / queue 那几格计数 / 命令条数 / 那一格
         #   计数），所以整串逐字节比在这里不可判；可比的是判定、措辞与它们造成的效果。
         for field in ("op", "context", "exit_code", "refused", "refusal", "text", "traceback"):
@@ -600,7 +693,7 @@ class TheSameActThroughSessionAndPyTest(unittest.TestCase):
         #   log 那一格两路都要有、而且都是**这一次执行新增的**那一行会话账（行文本里带着那一格
         #   计数 —— 每执行一次就往上走一格，所以逐字比它比不了；比的是"两路各交回这一行、点的是
         #   同一个动作"）。
-        for name, answer in (("session", first), ("py", second)):
+        for name, answer in (("py", first), ("request", second)):
             lines = answer.get("log")
             self.assertEqual(len(lines or []), 1,
                              "%s: the run answer does not carry exactly this run's one session-account"
@@ -618,7 +711,6 @@ class TheSameActThroughSessionAndPyTest(unittest.TestCase):
         self.assertEqual(first_state, second_state,
                          "the same act left the session in two different states:\n  %r\n  %r"
                          % (first_state, second_state))
-
 
 # ============================ 三、算子那条动词在真端口上两个方向各做一次 ============================
 
@@ -642,13 +734,13 @@ class TheOperatorVerbActsOnTheWindowTest(unittest.TestCase):
         #   两读对账，说的都是「这个窗口持有的那个会话」：它**没有**拿到 --model / --motion / --output
         #   （那三个是无头那条路上的必需品）却找到了那根骨、也过了帧范围检查 ⇒ 场景只能来自会话；
         #   而把会话清掉之后同一条调用按缺会话具名拒绝。
-        mcp_call(self, ["session", "new_project"], self.data)
+        mcp_call(self, act("new_project"), self.data)
         empty = run_mcp(["op", "motion_set_key", "--bone", BONE, "--frame", "0",
                          "--translation", "1,2,3"], self.data)
         self.assertEqual(empty.returncode, 2, "an operator that needs this window's session ran without one: %s"
                          % fold(as_text(empty.stdout)))
         self.assertTrue(parse_json(empty.stdout)["refused"], fold(as_text(empty.stdout)))
-        mcp_call(self, ["session", "open_model", MODEL], self.data)
+        mcp_call(self, act("open_model", path=MODEL), self.data)
         proc = run_mcp(["op", "motion_set_key", "--bone", BONE, "--frame", "0",
                         "--translation", "1,2,3"], self.data)
         self.assertEqual(proc.returncode, 0, "an operator that needs this window's context did not run: %s / %s"
@@ -683,14 +775,14 @@ def png_size(path):
 
 
 class TheScreenshotVerbWritesTheWindowTest(unittest.TestCase):
-    """`shot <路径>`：真显示窗口上它真的写出一张那个窗口自己的 PNG；离屏空壳上它是缺窗口的具名拒绝。"""
+    """截图那一句算子调用（经 `py` 送）：真显示窗口上它真的写出一张那个窗口自己的 PNG；离屏空壳上它是缺窗口的具名拒绝。"""
 
     def test_it_writes_a_png_the_size_of_that_window(self):
         out = os.path.join(TMP, "shots", "display.png")
         os.makedirs(os.path.dirname(out), exist_ok=True)
         if os.path.isfile(out):
             os.remove(out)
-        proc = run_mcp(["shot", out], data_dir("display", _DISPLAY.port), timeout=600)
+        proc = run_mcp(shot(out), data_dir("display", _DISPLAY.port), timeout=600)
         self.assertEqual(proc.returncode, 0, "the real window refused the screenshot: %s"
                          % fold(as_text(proc.stderr)))
         self.assertTrue(os.path.isfile(out), "the screenshot verb answered rc=0 but wrote nothing: %s"
@@ -709,7 +801,7 @@ class TheScreenshotVerbWritesTheWindowTest(unittest.TestCase):
         os.makedirs(os.path.dirname(out), exist_ok=True)
         if os.path.isfile(out):
             os.remove(out)
-        proc = run_mcp(["shot", out], data_dir("offscreen", _OFFSCREEN.port))
+        proc = run_mcp(shot(out), data_dir("offscreen", _OFFSCREEN.port))
         self.assertEqual(proc.returncode, 2, "a headless shell is not a window, so this is a refusal: %s"
                          % fold(as_text(proc.stderr)))
         response = parse_json(proc.stdout)
@@ -749,13 +841,13 @@ class TheWindowFollowsThePortTest(unittest.TestCase):
         return mcp_call(self, ["request", json.dumps({"op": "widgets"})], self.data)
 
     def test_a_change_through_the_wrapper_moves_that_window_s_pixels(self):
-        mcp_call(self, ["session", "new_project"], self.data)
-        opened = mcp_call(self, ["session", "open_model", MODEL], self.data)
+        mcp_call(self, act("new_project"), self.data)
+        opened = mcp_call(self, act("open_model", path=MODEL), self.data)
         self.assertTrue(state_of(opened)["has_model"],
                         "the model did not open: %s" % fold(json.dumps(opened)))
-        mcp_call(self, ["session", "open_motion", MOTION], self.data)
-        mcp_call(self, ["session", "select_bone", "0"], self.data)
-        mcp_call(self, ["session", "set_frame", "5"], self.data)
+        mcp_call(self, act("open_motion", path=MOTION), self.data)
+        mcp_call(self, act("select_bone", index="0"), self.data)
+        mcp_call(self, act("set_frame", frame="5"), self.data)
 
         before_reading = self.widget_reading()
         before = os.path.join(self.work, "display-before.png")
@@ -763,15 +855,15 @@ class TheWindowFollowsThePortTest(unittest.TestCase):
         for path in (before, after):
             if os.path.isfile(path):
                 os.remove(path)
-        first_shot = mcp_call(self, ["shot", before], self.data, timeout=600)
+        first_shot = mcp_call(self, shot(before), self.data, timeout=600)
         self.assertTrue(state_of(first_shot)["has_window"],
                         "that PNG does not come from a window that is really there: %s"
                         % fold(json.dumps(first_shot)))
 
-        changed = mcp_call(self, ["session", "edit_pose", EDIT_COMPONENT, EDIT_VALUE], self.data)
+        changed = mcp_call(self, act("edit_pose", component=EDIT_COMPONENT, value=EDIT_VALUE), self.data)
         self.assertNotEqual(state_of(changed).get("undo_depth"), None,
                             "the change carries no session readings to judge it with")
-        mcp_call(self, ["shot", after], self.data, timeout=600)
+        mcp_call(self, shot(after), self.data, timeout=600)
         after_reading = self.widget_reading()
 
         #   读数那一面：视口自己那份场景的身份动了。
@@ -813,28 +905,46 @@ class TheRefusalIsTheCommandLinesSentenceTest(unittest.TestCase):
                          "byte for byte the same:\n  port         %r\n  command line %r"
                          % (response["log"][0], _ORACLE["unknown-operator"]))
 
-    def test_a_session_command_without_a_session_is_the_line_the_command_line_prints(self):
+    def test_an_action_without_a_session_is_the_line_the_windows_entry_prints(self):
         #   new_project 清掉会话（它是**造**会话的那几条之一，所以它自己不会被拒），于是紧接着的一条
-        #   会话命令就是「缺会话」那件拒绝。
-        cleared = mcp_call(self, ["session", "new_project"], data_dir("offscreen", _OFFSCREEN.port))
+        #   会话动作就是「缺会话」那件拒绝 —— 端口送回来的那一句与窗口自己的脚本入口印的那一句逐字相同
+        #   （同一份实现的两条路）；非 Qt 那个前端说的是另一句（整条交互上下文都不在），见下一条判据。
+        cleared = mcp_call(self, act("new_project"), data_dir("offscreen", _OFFSCREEN.port))
         self.assertFalse(state_of(cleared)["has_session"], "the session is still there")
-        proc = run_mcp(["session", "set_frame", "0"], data_dir("offscreen", _OFFSCREEN.port))
+        proc = run_mcp(act("set_frame", frame="0"), data_dir("offscreen", _OFFSCREEN.port))
         self.assertEqual(proc.returncode, 2, "a session command without a session is a refusal: %s"
                          % fold(as_text(proc.stderr)))
         response = parse_json(proc.stdout)
         self.assertTrue(response["refused"], fold(as_text(proc.stdout)))
         self.assertEqual(response["refusal"], _ORACLE["missing-session"],
-                         "the missing-session sentence is not the one the command line prints:\n"
+                         "the missing-session sentence is not the one the window's own script entry prints:\n"
                          "  port         %r\n  command line %r"
                          % (response["refusal"], _ORACLE["missing-session"]))
-        self.assertIn("session.set_frame", response["refusal"],
-                      "the refusal has to name the command it refused: %s" % response["refusal"])
+        self.assertIn("set_frame: refusing:", response["refusal"],
+                      "the refusal has to name the action it refused (its operator face): %s"
+                      % response["refusal"])
 
     def test_the_three_sentences_are_three_different_sentences(self):
         #   反证：三句要是同一句，上面那三条比的就只是一句话。
         self.assertEqual(len({_ORACLE["unknown-operator"], _ORACLE["missing-session"],
                               _ORACLE["missing-window"]}), 3,
                          "the three refusals are not three different sentences: %r" % (_ORACLE,))
+
+    def test_there_is_no_session_is_not_the_same_refusal_as_there_is_no_context(self):
+        #   正控（票 08 重锚）：这两件拒绝不是同一句 —— 非 Qt 那个前端不持有会话，整条交互上下文都不在
+        #   （ctx == nullptr）；窗口那条路上上下文在、只是里头没有场景（ctx.scene == nullptr）。所以
+        #   "端口那一句 == 另一个前端那一句"这一条判词必须指定**哪一条前端**能说出那一句：见上面
+        #   window_session_refusal() 的读数。这里把两句话都摆出来，并点名同一件动作。
+        absent = _ORACLE["no-context"]
+        self.assertNotEqual(absent, _ORACLE["missing-session"],
+                            "the two refusals are one sentence, so the reading above cannot tell which"
+                            " front end it came from: %r" % (_ORACLE,))
+        for label, sentence in (("no-context", absent), ("missing-session", _ORACLE["missing-session"])):
+            with self.subTest(reading=label):
+                self.assertIn("set_frame", sentence,
+                              "%s: the refusal does not name the action that was refused: %r"
+                              % (label, sentence))
+                self.assertIn("refusing", sentence, sentence)
 
 
 # ============================ 六、长活等到答案为止 ============================
@@ -850,7 +960,7 @@ class TheWrapperWaitsForALongAnswerTest(unittest.TestCase):
         with StubPort(answer=answer, delay=delay) as stub:
             write_port_file(data, stub.port)
             began = time.monotonic()
-            proc = run_mcp(["session", "state"], data)
+            proc = run_mcp(act("state"), data)
             waited = time.monotonic() - began
         self.assertEqual(proc.returncode, 0, "the wrapper gave up on a slow answer: %s"
                          % fold(as_text(proc.stderr)))
@@ -913,7 +1023,7 @@ class TheTextCellCarriesWhatTheScriptPrintsTest(unittest.TestCase):
 class TheUndoStackMovesTest(unittest.TestCase):
     """agent 的每一次改动都进用户那一条撤销栈：深度真的动了，一次撤销回到原状。
 
-    这条判据走的是**会话命令**那条路（edit_pose：它自己开一次手势事务，所以那条 delta 真的进栈）。
+    这条判据走的是**会话上那条动作**那条路（edit_pose：它自己开一次手势事务，所以那条 delta 真的进栈）。
     经端口跑**算子**的那条路是端口宿主那一半的事（一个声明了 writes_edit_data 的算子要不要被开事务
     包起来、写完之后会话要不要刷新），判在端口那一侧；这一份不替它下结论，也不掩盖它。
     """
@@ -924,13 +1034,13 @@ class TheUndoStackMovesTest(unittest.TestCase):
         os.makedirs(self.work, exist_ok=True)
 
     def test_a_change_moves_the_undo_depth_and_one_undo_puts_the_session_back(self):
-        mcp_call(self, ["session", "new_project"], self.data)
-        opened = mcp_call(self, ["session", "open_model", MODEL], self.data)
+        mcp_call(self, act("new_project"), self.data)
+        opened = mcp_call(self, act("open_model", path=MODEL), self.data)
         self.assertTrue(state_of(opened)["has_model"], "the model did not open: %s" % fold(json.dumps(opened)))
         self.assertEqual(state_of(opened)["model_path"], MODEL,
                          "the path the session reports is not the path that was given (a Windows path with "
                          "backslashes is not an escape): %r" % state_of(opened)["model_path"])
-        mcp_call(self, ["session", "select_bone", "0"], self.data)
+        mcp_call(self, act("select_bone", index="0"), self.data)
 
         before_dump = os.path.join(self.work, "before.jsonl")
         after_dump = os.path.join(self.work, "after.jsonl")
@@ -945,7 +1055,7 @@ class TheUndoStackMovesTest(unittest.TestCase):
         before = state_of(first)
         self.assertTrue(os.path.isfile(before_dump), "dump_bones wrote nothing: %s" % fold(json.dumps(first)))
 
-        changed = mcp_call(self, ["session", "edit_pose", EDIT_COMPONENT, EDIT_VALUE], self.data)
+        changed = mcp_call(self, act("edit_pose", component=EDIT_COMPONENT, value=EDIT_VALUE), self.data)
         after = state_of(changed)
         self.assertGreater(after["undo_depth"], before["undo_depth"],
                            "a change made through the wrapper did not move the undo depth: %d -> %d"
@@ -958,7 +1068,7 @@ class TheUndoStackMovesTest(unittest.TestCase):
         self.assertNotEqual(edited, original,
                             "the change is invisible in the session's own dump => nothing was edited")
 
-        undone = mcp_call(self, ["session", "undo"], self.data)
+        undone = mcp_call(self, act("undo"), self.data)
         restored = state_of(undone)
         self.assertEqual(restored["undo_cursor"], before["undo_cursor"],
                          "one undo did not put the undo cursor back where it was: %d -> %d -> %d"
@@ -968,7 +1078,7 @@ class TheUndoStackMovesTest(unittest.TestCase):
             back = handle.read()
         self.assertEqual(back, original,
                          "one undo did not bring the session back to the state it had before the change")
-        now = state_of(mcp_call(self, ["session", "state"], self.data))
+        now = state_of(mcp_call(self, act("state"), self.data))
         for field in ("has_model", "model_path", "frame", "selected_bone", "selected_bone_name", "bones"):
             with self.subTest(field=field):
                 self.assertEqual(now[field], before[field],
@@ -1004,8 +1114,7 @@ class TheDocumentedExampleReallyRunsTest(unittest.TestCase):
         cls.data = data_dir("doc-example", _OFFSCREEN.port)
         #   这一族判的是"那段示例真的跑在这个会话上"，所以先把会话开起来（new_project + open_model，
         #   与别的类同一套做法）—— 本类按字母序排在最前，不能假定窗口里已经有会话。
-        for argv in (["session", "new_project"], ["session", "open_model", MODEL],
-                     ["session", "open_motion", MOTION]):
+        for argv in (act("new_project"), act("open_model", path=MODEL), act("open_motion", path=MOTION)):
             proc = run_mcp(argv, cls.data)
             if proc.returncode != 0:
                 raise AssertionError("%s did not run (rc=%s): %s"
@@ -1033,8 +1142,9 @@ class TheDocumentedExampleReallyRunsTest(unittest.TestCase):
                  if line.strip() and not line.startswith("|") and line not in fenced]
         return " ".join(prose)
 
-    def session_call(self, *argv):
-        return mcp_call(self, ["session"] + list(argv), self.data)
+    def session_call(self, name, **params):
+        """会话上一条动作（经 py 送出去的那一段手写代码）—— 从前这里走的是 session 那条动词。"""
+        return mcp_call(self, act(name, **params), self.data)
 
     def test_the_example_is_a_fenced_block_under_the_module_heading(self):
         #   正控：那一节在、围栏块在、而且读出来就是**两行脚本**（下面那条判据喂进去的就是这几行）。
@@ -1068,7 +1178,7 @@ class TheDocumentedExampleReallyRunsTest(unittest.TestCase):
         #   把会话停在一个**不是刚才那个**的帧上：于是"示例打印的那个数"与"这个会话此刻的读数"对得上
         #   才有分辨力（印一个常数也过得了的判据不叫判据）。判完还回原处。
         distinctive = 7 if before != 7 else 9
-        self.session_call("set_frame", str(distinctive))
+        self.session_call("set_frame", frame=str(distinctive))
         try:
             proc = run_mcp(["py", code], self.data)
             blob = "%s / %s" % (fold(as_text(proc.stdout)), fold(as_text(proc.stderr)))
@@ -1091,7 +1201,7 @@ class TheDocumentedExampleReallyRunsTest(unittest.TestCase):
                           "the frame the example printed is not the frame the session was on (%r): %r"
                           % (distinctive, response.get("text")))
         finally:
-            self.session_call("set_frame", str(before))
+            self.session_call("set_frame", frame=str(before))
 
     def test_the_py_usage_line_says_the_same_thing(self):
         #   「不新开第二份说明」：那一句就住在包装程序自己那份用法里（与文档那一句同一个意思）。

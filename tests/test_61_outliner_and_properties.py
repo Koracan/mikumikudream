@@ -315,13 +315,18 @@ UNKNOWN_COMPONENT = "zz"
 
 
 def declared_pose_component_values():
-    """edit_pose 的 component 声明的那几个**合法取值**（从 --api-json 读）。-> (名单, 点名的失败)"""
+    """edit_pose 的 component 声明的那几个**合法取值**（从 --api-json 读）。-> (名单, 点名的失败）
+
+    【票 08 重锚】这一行从前在 --api-json 的 'session' 那一族里读；那一族删掉了，会话上这些动作
+    今天就是算子面的那一行（同一个声明表的同一行，改名换姓到 operators 那一族），所以读数改走
+    operators —— 判的事没变：声明里那几个合法取值 = 拒绝文本列出的那几个 = 面板上那几个活字段。
+    """
     proc = subprocess.run([CLI_EXE, "--api-json"], capture_output=True, text=True, encoding="utf-8",
                           errors="replace", timeout=300, cwd=ROOT)
     if proc.returncode != 0:
         return None, "mmdm --api-json went red (rc=%s): %s" % (proc.returncode, text_of(proc)[:300])
     payload = json.loads(proc.stdout)
-    for entry in (payload.get("session") or []):
+    for entry in (payload.get("operators") or []):
         if entry.get("name") != "edit_pose":
             continue
         for param in (entry.get("params") or []):

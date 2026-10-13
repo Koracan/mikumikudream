@@ -370,6 +370,47 @@ A_SCRIPT_THAT_READS_THE_ABSENT_CELL = ("import mmdm",
                                        + "product_sha256" + chr(34) + "])")
 
 
+
+
+#: 票 08 删掉的那一节：渲染出来的文档里不许再有它（那一族整族删了，判词只能判缺席）。
+DELETED_DOC_GROUP = "## Session commands"
+
+
+def doc_fenced_examples(text):
+    """一份文本里**每一个**围栏块的内容（围栏那两行不算，行序原样）—— 判"文档只剩哪几段示例"用。"""
+    blocks, current = [], None
+    for line in str(text or "").splitlines():
+        stripped = line.strip()
+        if current is None:
+            if stripped.startswith(api_doc.API_DOC_CODE_FENCE):
+                current = []
+            continue
+        if stripped == api_doc.API_DOC_CODE_FENCE:
+            blocks.append(current)
+            current = None
+            continue
+        current.append(line)
+    return blocks
+
+
+def deleted_doc_problems(text):
+    """票 08 删掉的那一族在渲染出来的文档里**不许留下痕迹**；留下 -> 点名。
+
+    那一族整族删了，所以判词只能判它的缺席：① 没有那一节的 `##` 标题；② 整篇只剩**一段**围栏示例
+    （`## The module` 那一段两行脚本）—— 被删掉的那一节里那段示例不许还留在文档里。
+    """
+    problems = []
+    headings = [line.strip() for line in str(text or "").splitlines()
+                if line.strip().startswith(api_doc.API_DOC_GROUP_PREFIX)]
+    if DELETED_DOC_GROUP in headings:
+        problems.append("the document still renders the deleted group %r" % DELETED_DOC_GROUP)
+    examples = doc_fenced_examples(text)
+    if len(examples) != 1:
+        problems.append("the document shows %d fenced examples; only the one under %r belongs there"
+                        % (len(examples), api_doc.API_DOC_ENTRIES_HEADING))
+    return problems
+
+
 class TheDocumentedExamplesRunOnTheLiveSessionTest(unittest.TestCase):
     """文档给的那两段示例**原样**喂给 py，跑在一台真的离屏窗口的会话上；印出来的格集对着判。
 
@@ -384,7 +425,6 @@ class TheDocumentedExamplesRunOnTheLiveSessionTest(unittest.TestCase):
         cls.payload = api_exit()
         cls.doc = api_doc.api_doc_text(cls.payload)
         cls.module_example = api_doc.api_doc_module_example(cls.doc)
-        cls.session_example = api_doc.api_doc_session_example(cls.doc)
         cls.port = Port(label="t108-docs")
         if cls.port.port is None:
             raise AssertionError("that window opened no control port at all: %s"
@@ -399,7 +439,8 @@ class TheDocumentedExamplesRunOnTheLiveSessionTest(unittest.TestCase):
                      "appearance": cls.cells_of("mmdm.invoke_operator('appearance')['data']")}
         print("[T108] the premise: this offscreen window drives the session (data=%s)" % cls.port.data)
         print("[T108] the example the module section shows : %r" % (cls.module_example,))
-        print("[T108] the example the session section shows: %r" % (cls.session_example,))
+        print("[T108] the fenced example the document shows under %r: %r"
+              % (api_doc.API_DOC_ENTRIES_HEADING, cls.module_example))
         for key in sorted(cls.cells):
             print("[T108] this session answers naming %-10s with %d cell(s): %s"
                   % (key, len(cls.cells[key]), ", ".join(cls.cells[key])))
@@ -432,19 +473,50 @@ class TheDocumentedExamplesRunOnTheLiveSessionTest(unittest.TestCase):
 
     # ---- 那两段示例自己 ----
 
-    def test_the_document_really_shows_two_fenced_examples(self):
-        #   控制组：两段都从**渲染出来的文档**里读出来了，而且不是空的。
+    def test_the_document_shows_the_module_example_and_no_deleted_section(self):
+        #   控制组：`## The module` 那一段（两行脚本）读得出来、不是空的；而**票 08 删掉的那一节**
+        #   不许再有痕迹 —— 那一族整族删了，所以这是判缺席的判词：没有那一节的标题，整篇也只剩
+        #   这一段围栏示例（被删掉的那一节里那段示例不许还留在文档里）。
         self.assertIsNotNone(self.module_example,
                              "the document shows no fenced example under %r" % api_doc.API_DOC_ENTRIES_HEADING)
         self.assertEqual(len(self.module_example), 2,
                          "the example under %r is not the two-line script it says it is: %r"
                          % (api_doc.API_DOC_ENTRIES_HEADING, self.module_example))
-        self.assertIsNotNone(self.session_example,
-                             "the document shows no fenced example under %r" % api_doc.API_DOC_SESSION_HEADING)
-        self.assertGreaterEqual(len(self.session_example), 2,
-                                "the example under %r is not a script: %r"
-                                % (api_doc.API_DOC_SESSION_HEADING, self.session_example))
+        problems = deleted_doc_problems(self.doc)
+        self.assertEqual(problems, [], "the deleted section left a trace in the document: %s"
+                         % "; ".join(problems))
 
+    def test_a_document_that_still_carries_the_deleted_section_is_red_and_names_it(self):
+        """反证臂（常驻）：同一份判词喂给一份"标题与那段示例都还在"的文本必须红并点名那一节。"""
+        tail = chr(10).join([DELETED_DOC_GROUP, "", "### state", "",
+                             api_doc.API_DOC_CODE_FENCE_LANG,
+                             "import mmdm",
+                             "print(sorted(mmdm.invoke_operator('state')['data']))",
+                             api_doc.API_DOC_CODE_FENCE, ""])
+        problems = deleted_doc_problems(self.doc.rstrip() + chr(10) + chr(10) + tail)
+        print("[T108] the counter-proof arm (a document that still shows that section): %s"
+              % fold("; ".join(problems)))
+        self.assertNotEqual(problems, [], "a document that still shows the deleted section passed => this"
+                                          " criterion cannot tell the two apart")
+        self.assertIn(DELETED_DOC_GROUP, "\n".join(problems), fold("\n".join(problems)))
+
+    def test_naming_a_block_adds_its_cells_and_the_ordinary_answer_is_the_small_one(self):
+        """那两段示例没了，但那两句判词（常规答案带哪几格、点名那两样各多出哪几格）本来是**会话自己
+        答的** —— 判词因此直接读这台会话：常规答案的格集是小的那个，点名之后正好多出它那一块。
+
+        【票 08 重锚】从前这里喂进去的是文档那一节里的示例；文档那一段随那一族一起删了，机器可读出口
+        与这几次真跑没有变，所以判的事原样留在这里读。
+        """
+        ordinary = self.cells["ordinary"]
+        self.assertTrue(ordinary, "this session answers no cell at all: %r" % (self.cells,))
+        for key in ("evidence", "appearance"):
+            with self.subTest(block=key):
+                adds = sorted(set(self.cells[key]) - set(ordinary))
+                self.assertTrue(adds, "naming the %s adds no cell at all on this session: the criterion"
+                                      " has nothing to compare (cells=%r)" % (key, self.cells[key]))
+                self.assertEqual(self.cells[key], sorted(set(ordinary) | set(adds)),
+                                 "naming the %s does not simply add its own block: %r vs %r"
+                                 % (key, self.cells[key], sorted(set(ordinary) | set(adds))))
     def test_the_shortest_example_runs_and_prints_this_session_s_own_frame(self):
         """既有那条先例（## The module 那段两行脚本）在同一台窗口上再跑一次：它印的是会话自己的帧号。"""
         before = self.run_script("mmdm.invoke_operator('state')['data']").get("state") or {}
@@ -466,42 +538,15 @@ class TheDocumentedExamplesRunOnTheLiveSessionTest(unittest.TestCase):
         finally:
             self.run_script("mmdm.invoke_operator('set_frame', frame=%d)['data']" % frame)
 
-    def test_the_naming_example_runs_and_prints_the_cells_this_session_really_answers(self):
-        """新那一段：喂进去的就是文档里那几行，印出来的三行 == 这台会话自己答的三个格集。"""
-        proc = py_run(self.verbatim(self.session_example), self.port.data)
-        blob = fold(proc.stdout.decode("utf-8", "replace") + " / "
-                    + proc.stderr.decode("utf-8", "replace"))
-        problems = example_problems(api_doc.API_DOC_SESSION_HEADING, proc)
-        self.assertEqual(problems, [], "\n".join(problems))
-        printed = printed_lists(response_of(proc))
-        self.assertIsNotNone(printed, "the example printed no list at all: %s" % blob)
-        self.assertEqual(len(printed), 3,
-                         "the example printed %d lists, not the three the document says it prints"
-                         " (an ordinary answer, then what naming the evidence adds, then what naming the"
-                         " appearance adds): %s" % (len(printed), blob))
-        print("[T108] the example printed: %s" % fold(json.dumps(printed), 1200))
-        ordinary = self.cells["ordinary"]
-        self.assertEqual(printed[0], ordinary,
-                         "the first line the example printed is not the cells an ordinary answer carries:"
-                         " %r vs %r" % (printed[0], ordinary))
-        for index, key in ((1, "evidence"), (2, "appearance")):
-            adds = sorted(set(self.cells[key]) - set(ordinary))
-            self.assertEqual(printed[index], adds,
-                             "line %d the example printed is not what naming the %s adds to an ordinary"
-                             " answer: %r vs %r" % (index + 1, key, printed[index], adds))
-            self.assertTrue(adds, "naming the %s adds no cell at all on this session: the criterion has"
-                                  " nothing to compare (cells=%r)" % (key, self.cells[key]))
-
     def test_a_script_that_reads_the_absent_cell_turns_that_criterion_red(self):
         """反证臂（常驻）：同一条判据喂给"读一格常规答案里没有的格"的脚本必须红。
 
-        控制臂先自证：文档里那两段示例本来是绿的 —— 否则这一臂判的是别的东西。
+        控制臂先自证：文档里那一段示例（`## The module` 那两行）本来是绿的 —— 否则这一臂判的是别的东西。
+        （票 08 重锚：从前控制臂有两条 —— 那一段会话示例随那一族一起删了。）
         """
         good = [example_problems(api_doc.API_DOC_ENTRIES_HEADING,
-                                 py_run(self.verbatim(self.module_example), self.port.data)),
-                example_problems(api_doc.API_DOC_SESSION_HEADING,
-                                 py_run(self.verbatim(self.session_example), self.port.data))]
-        self.assertEqual(good, [[], []], "the control arm is red to begin with: %r" % (good,))
+                                 py_run(self.verbatim(self.module_example), self.port.data))]
+        self.assertEqual(good, [[]], "the control arm is red to begin with: %r" % (good,))
         bad = example_problems("a script that reads a cell an ordinary answer does not carry",
                                py_run(self.verbatim(A_SCRIPT_THAT_READS_THE_ABSENT_CELL), self.port.data))
         print("[T108] the counter-proof arm (a script that reads the absent cell): %s" % fold("; ".join(bad)))

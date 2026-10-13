@@ -321,7 +321,7 @@ class TableLocationTest(unittest.TestCase):
         #   flag 适用域（而不是由命令行那条路按名字查表）。
         for path, factory in (("src/report/report_operator.cpp", "report_flag_scope_error"),
                               ("src/bake/bake_operator.cpp", "bake_flag_scope_error"),
-                              ("src/operators/session_family.cpp", "dump_bones_flag_scope_error"),
+                              ("src/operators/session_decls.cpp", "dump_bones_flag_scope_error"),
                               ("src/physics/physics_probe_operator.cpp", "physics_probe_flag_scope_error")):
             text = self.read(path)
             self.assertIn("op.flag_scope_error = %s;" % factory, text,

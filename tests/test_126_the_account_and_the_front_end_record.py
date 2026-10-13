@@ -6,9 +6,10 @@
 
 * 一次会话语义的触发让**会话账**恰好长一行；窗口自己的事（帮助 / 面板开关 / 视角 / 退出）与
   **被拒的那一次**都不进它（拒绝 = 什么都没做）—— 它们那一行账落在**前端记录**里。
-* 脚本读得到状态文档里那一格计数（account_lines），而**新面没有整份账的读者**：会话那一族的
-  计数行没有算子面，注册表里也没有那一条算子；旧面那条读整份账的入口还在（票 08 才删），
-  它是这一组的**正控**（"账上真的有行"不许是空话），也把"那一格计的数就是账的行数"钉住。
+* 脚本读得到状态文档里那一格计数（account_lines），而**这一族里没有"整本账的读者"这一条面**：
+  计数那一行在声明表里没有算子面（为什么没有写在 face_note 那一格），注册表里也没有那一条算子；
+  "账上真的有行"的正控就是那一格计数自己（拿它与这一段执行**新增**的那几行对账 —— 那几行在控制
+  端口 run 答案里，整本账在新面上没有一个读者）。
 * 控制端口 run 答案里那一格是**这一次执行新增的会话账行**（不是整份账，也不是上一次的）。
 * 状态栏读得到最近那一条：会话语义的动作之后它是那一条命令现读出来的会话状态（含那一格计数），
   被拒之后是那句失败。
@@ -41,11 +42,11 @@ MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 
 #: 会话那一族名字的**唯一**声明表（算子层）与那份有类型的来源（状态文档那 25 格）。
-FAMILY_TABLE = os.path.join(ROOT, "src", "operators", "session_family.cpp")
+FAMILY_TABLE = os.path.join(ROOT, "src", "operators", "session_decls.cpp")
 STATE_TABLE = os.path.join(ROOT, "src", "operators", "session_state.cpp")
 #: 那一格计数的名字（状态文档里那一格）。
 COUNT_CELL = "account_lines"
-#: 会话那一族里"那一格计数"那一行的名字（旧面那条读整份账的入口就叫它）。
+#: 会话那一族里"那一格计数"那一行的名字（新面没有读整份账的那条入口，所以这一行没有算子面）。
 COUNT_ROW = "log"
 
 #: 会话语义的触发（菜单项）：每一条都真的动了会话 ⇒ 会话账恰好长一行。
@@ -74,24 +75,45 @@ def read(path):
 
 # ---- 声明表那一侧：从源码读（反证喂的是同一份文本，所以"解析器跳行"能被看见） ----
 
-FAMILY_BEGIN = "const std::vector<SessionRowDecl>& session_rows()"
+FAMILY_BEGIN = "const std::vector<SessionDecl>& session_decls()"
 FAMILY_END = "};\n    return table;"
-#: 一行里这一组要的那几格：名字 / 稳定名 / 那一类 / 要什么上下文 / 算子面。
-#: 别的格（参数表 / 一句人话 / 造不造会话 / 那一格说明）由 tests/test_124 那一支对着机读出口判。
+#: 表里一行起头那一格（**8 个空格**缩进：更深的那几行是参数表里的格子，不算行）。
+FAMILY_ROW_START = re.compile(r'^        \{"(?P<name>[a-z][a-z0-9_]*)", ', re.M)
+#: 一行里这一组要的那几格：那一类 / 要什么上下文 / 造不造会话 / **没有算子面那一格写的话**
+#: （一个字面量，或者表上面那份只有一份的说明符号）。别的格（名字 / 参数表 / 一句人话）由
+#: tests/test_124 那一支对着机读出口判。
 FAMILY_ROW = re.compile(
-    r'\{"(?P<name>[a-z][a-z0-9_]*)",\s*"(?P<command>[a-z][a-z0-9_]*)",.*?'
-    r'SessionRowKind::(?P<kind>\w+),\s*SessionRowContext::(?P<context>\w+),\s*(?P<creates>true|false),\s*'
-    r'"(?P<face>[a-z_0-9]*)",', re.S)
+    r'SessionDeclKind::(?P<kind>\w+),\s*SessionDeclContext::(?P<context>\w+),\s*'
+    r'(?P<creates>true|false),\s*(?:"(?P<note>[^"]*)"|(?P<note_symbol>[A-Za-z_][A-Za-z0-9_]*))', re.S)
 
 
 def family_rows(text=None, path=FAMILY_TABLE):
-    """会话那一族每一行的那几格（名字 / 稳定名 / 那一类 / 上下文 / 算子面）。"""
+    """会话那一族每一行的那几格（名字 / 那一类 / 上下文 / 造不造会话 / 没有算子面那一格写的话）。
+
+    一行 = 从一个 8 个空格缩进的行起头到下一行起头为止（读的是**表自己那一份**，判据不抄名录）。
+    face 那一格由这里算出来：那一格的话非空 = 这一行**没有**算子面（票 08 之后表里只有一个名字列，
+    名字就是这条算子面的名字）。
+    """
     body = read(path) if text is None else text
     if FAMILY_BEGIN not in body:
         raise AssertionError("%s no longer holds %s (the declaration table moved again?)"
                              % (path, FAMILY_BEGIN))
     block = body.split(FAMILY_BEGIN, 1)[1].split(FAMILY_END, 1)[0]
-    rows = [match.groupdict() for match in FAMILY_ROW.finditer(block)]
+    starts = list(FAMILY_ROW_START.finditer(block))
+    rows = []
+    for index, start in enumerate(starts):
+        end = starts[index + 1].start() if index + 1 < len(starts) else len(block)
+        match = FAMILY_ROW.search(block[start.start():end])
+        if match is None:
+            raise AssertionError("the row %r does not declare the cells this criterion reads (%r)"
+                                 % (start.group("name"), block[start.start():end][:120]))
+        row = match.groupdict()
+        row["name"] = start.group("name")
+        #   那一格的话：字面量那一支读 note，表上面那个符号那一支读 note_symbol（sym 的那一份正文由
+        #   别处判）。两个合起来就是这一行的 face_note。
+        row["face_note"] = row["note"] or row["note_symbol"] or ""
+        row["face"] = "" if row["face_note"].strip() else row["name"]
+        rows.append(row)
     if len(rows) < 5:
         raise AssertionError("the declaration table of the session family parsed down to %d rows -"
                              " the parser is skipping rows" % len(rows))
@@ -257,12 +279,13 @@ class TheTwoAccountsTest(unittest.TestCase):
 class TheAccountThroughTheControlPortTest(unittest.TestCase):
     """**一个**离屏控制端口读两件事：脚本侧那一格计数（整份账在新面上没有读者），与 run 答案里那一段切片。"""
 
-    #: 旧面那一条读整份账的入口（正控）+ 新面那一格计数（同一个脚本里各读一次）。
+    #: 脚本侧读得到的那两样（同一个脚本里各读一次）：状态文档里那一格计数（正控："账上有行"），
+    #: 以及这一段执行自己新增的那一行会话账（它在 run 答案里 —— 整本账在新面上没有读者）。
     READER_SCRIPT = ("import mmdm\n"
-                     "lines = mmdm.session.log()\n"
-                     "print('LINES', len(lines))\n"
-                     "print('LAST', lines[-1] if lines else '-')\n"
-                     "print('CELL', mmdm.invoke_operator('state')['data']['%s'])\n" % COUNT_CELL)
+                     "print('CELL', mmdm.invoke_operator('state')['data']['%s'])\n"
+                     "mmdm.invoke_operator('set_frame', frame=3)['data']\n"
+                     "print('CELL_AFTER', mmdm.invoke_operator('state')['data']['%s'])\n"
+                     % (COUNT_CELL, COUNT_CELL))
 
     @classmethod
     def setUpClass(cls):
@@ -306,25 +329,29 @@ class TheAccountThroughTheControlPortTest(unittest.TestCase):
         self.assertEqual(self.open_report.get("exit_code"), 0,
                          fold(json.dumps(self.open_report))[:600])
 
-    def test_a_script_reads_that_one_count_cell_and_it_counts_the_account(self):
-        #   正控：旧面那条读整份账的入口交出来的**行数** == 状态文档里那一格计数（它数的就是账的行数）。
+    def test_a_script_reads_that_one_count_cell_and_this_runs_own_line(self):
+        #   正控：那一格计数在**脚本侧**读得到、而且不为零（"账上有行"不是空话），一条真的动了会话的
+        #   动作让它**恰好**长一；这一跑新增的那一行也从同一个答案里读得到（行的正文不在别处）。
         fields = {}
         for line in (self.reader.get("text") or "").splitlines():
             key, _, value = line.partition(" ")
             if key.isupper():
                 fields.setdefault(key, []).append(value.strip())
-        lines = fields.get("LINES")
         cell = fields.get("CELL")
-        self.assertTrue(lines and cell, "the script read neither the account nor the count cell: %s"
+        after = fields.get("CELL_AFTER")
+        self.assertTrue(cell and after, "the script read no count cell at all: %s"
                         % fold(json.dumps(self.reader)))
-        self.assertTrue(int(lines[0]) > 0,
+        self.assertTrue(int(cell[0]) > 0,
                         "the account is empty although several session actions ran - the count cell would"
                         " then count nothing")
-        self.assertEqual(cell[0], lines[0],
-                         "the count cell does not count the lines the old face's reader returns")
-        self.assertTrue(fields.get("LAST", [""])[0].startswith("[OK] app-session "),
-                        "the account's last line is not one of the actions that really acted: %r"
-                        % (fields.get("LAST"),))
+        self.assertEqual(int(after[0]), int(cell[0]) + 1,
+                         "one action that acted moved the count cell from %s to %s" % (cell[0], after[0]))
+        lines = self.reader.get("log") or []
+        self.assertEqual(len(lines), 1,
+                         "the answer carries %d line(s) for a run that ran exactly one session action: %r"
+                         % (len(lines), lines))
+        self.assertIn("app-session set_frame", lines[0],
+                      "the line this run added does not name the action it ran: %r" % (lines[0],))
 
     def test_that_cell_is_one_number_of_the_state_document(self):
         #   它是一格**计数**：状态文档里关于账的格子只有这一个（名字里带 account 的只有它）。
@@ -341,17 +368,20 @@ class TheAccountThroughTheControlPortTest(unittest.TestCase):
                          % ([row["name"] for row in count_rows],))
         self.assertEqual(count_rows[0]["face"], "",
                          "the count row declares an operator face (%r): that would be a reader for the whole"
-                         " account on the new face" % count_rows[0]["face"])
+                         " account on this face" % count_rows[0]["face"])
+        self.assertTrue(count_rows[0]["face_note"].strip(),
+                        "the count row says nothing about why it has no operator face (that silence is what"
+                        " this criterion is against)")
         self.assertNotIn(COUNT_ROW, self.operators,
                          "the registry has an operator named %r: the whole account has a reader on the new"
                          " face again" % COUNT_ROW)
 
     def test_the_reader_check_goes_red_when_the_count_row_grows_a_face(self):
         #   反证：同一份判据函数、喂一份"那一行填上了算子面"的表 ⇒ 必须红并点名。
-        doctored = read(FAMILY_TABLE).replace('"", kCountFaceNote', '"log", kCountFaceNote')
+        doctored = read(FAMILY_TABLE).replace("false, kCountFaceNote", 'false, ""')
         self.assertNotEqual(doctored, read(FAMILY_TABLE),
-                            "the counter-evidence doctored nothing (the count row no longer ends in the"
-                            " empty face + that note): the arm would spin on nothing")
+                            "the counter-evidence doctored nothing (the count row no longer ends in"
+                            " 'no face + that note'): the arm would spin on nothing")
         self.assertTrue(rows_with_the_reader(family_rows(text=doctored)),
                         "a declaration table where the count row carries the operator face log was not"
                         " caught: this criterion spins on nothing")

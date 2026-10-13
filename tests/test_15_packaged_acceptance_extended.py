@@ -12,7 +12,8 @@
    —— 端口的偏好开关默认开、能连上、跑得通一条请求；偏好开关关掉之后连不上是**看得见的失败**
    （那一行点名原因，且那个端口上真的没人听）。
 4. **净化环境里用 shim 驱动那个窗口**（票 11）：解压出来的包上，一个**只有这个包的 agent** 按 SKILL 的
-   指针读回会话命令表，用包内那三个文件里的 shim 把眼前那个窗口驱动起来（问状态 / 装载 / 擦帧 / 截图 /
+   指针读回**算子**表（票 08：会话命令那一节删了，那些动作就是算子这一节里的行），用包内那三个
+   文件里的 shim 把眼前那个窗口驱动起来（问状态 / 装载 / 擦帧 / 截图 /
    导出），判的是**会话状态**与**字节的 sha256**（那个窗口自己的像素 + 烘焙出来的那份 VMD），并要求
    要上传的那批字节的 sha256 与 shim 驱动出来的**同一个会话状态**对得上。缺一份 SKILL、缺那个 mcp
    目录、或者要靠 PATH 上的解释器才能跑 ⇒ 红（不 skip），每一条都配一条真的跑一遍的反证。
@@ -531,10 +532,10 @@ class TheCounterProofSetTest(unittest.TestCase):
 # 上面三族判的是"控件树建得起来 / 真的出图 / 点得动窗口 / 连得上端口"。这一族判的是**第四个前端**
 # 那一面：一个**只有这个包的 agent** 能不能把眼前那个窗口用起来 —— 它走的正是 SKILL 与 mcp/ 那三个
 # 文件随包发出去之后的那条路（包内那份钉死的 CPython + 两个 shim），而且它**按 SKILL 的索引**去包里
-# 那份 Python API 文档里把"要调哪些会话命令、每一条收几个值"读回来（判据不手抄命令名与参数个数）。
+# 那份 Python API 文档里把"能调哪些算子、每一条收哪几个参数"读回来（判据不手抄名字与参数名）。
 #
 # 判据的形状沿用既有那条窗口路径：**会话状态** + **字节的 sha256**。这条缝上真的过手的字节有两批：
-#   * 那个窗口自己的像素：会话命令 screenshot 的响应里有产品自己算的那一格 sha256 / 字节数 / 尺寸，
+#   * 那个窗口自己的像素：截图那条算子的响应里有产品自己算的那一格 sha256 / 字节数 / 尺寸，
 #     判据按盘上那份 PNG 再算一遍（唯一一份 sha256 实现在 tools/hashing.py），两者必须逐字相同；
 #   * 烘焙出来的那份 VMD：判据自己算，两次导出必须逐字节相同（那批字节是会话的函数，不是时刻的函数）。
 # 视口**要上传的那批字节**的 sha256 不在端口这条缝上（端口响应的 state 里没有那一格 —— 那是协议里的
@@ -545,7 +546,7 @@ class TheCounterProofSetTest(unittest.TestCase):
 # PATH 上只剩 Windows 自己那两个目录（**连 shell 都不在**：bash 与 PowerShell 由判据按绝对路径起，
 # 所以"跑判据这件事自己要的那个 shell"也不必进 PATH），所有 MMDM_* 清空；判据还从**被驱动那个进程
 # 里面**把 PATH 与 MMDM_* 读回来（那是机器读数，不是我们对自己的断言）。唯一的注入是
-# QT_QPA_PLATFORM=windows：截图那条会话命令要的是**真窗口**（离屏是无头空壳 ⇒ 按缺窗口具名拒绝），
+# QT_QPA_PLATFORM=windows：截图那条算子要的是**真窗口**（离屏是无头空壳 ⇒ 按缺窗口具名拒绝），
 # 而"眼前那个窗口"正是这一族要驱动的东西。
 
 #: 净化环境里剩下的那条 PATH —— **唯一一份构造**在 tools/portable_common.py 的 purified_env()，
@@ -560,7 +561,9 @@ MCP_SHIM = "mmdm-mcp"
 MCP_SHIM_PS1 = "mmdm-mcp.ps1"
 PACKAGED_PYTHON = "python/python.exe"
 #: 判据按 SKILL 的指针去那份文档里读的那一节（标题原文，指针的落点就是它）。
-SESSION_HEADING = common.api_doc.API_DOC_SESSION_HEADING
+OPERATORS_HEADING = common.api_doc.API_DOC_OPERATORS_HEADING
+#: 票 08 删掉的那一节（SKILL 的索引不许再指向它）。
+DELETED_SESSION_HEADING = "## Session commands"
 #: 包内必须有的 agent 那一面（SKILL / 两份文档 / 三个 mcp 文件 / 包内那份解释器）。
 AGENT_FILES = ((skill_doc.SKILL_DOC_PATH, common.api_doc.API_DOC_PATH)
                + tuple("%s/%s" % (common.MCP_DIR, name) for name in common.MCP_FILES)
@@ -668,11 +671,14 @@ def agent_files_problems(tree):
     return lines
 
 
-def session_commands_from_the_skill(tree):
-    """按 **SKILL 的指针**去包内那份 Python API 文档里读回会话命令表。-> ({名字: [参数名]}, [点名的行])
+def operators_from_the_skill(tree):
+    """按 **SKILL 的指针**去包内那份 Python API 文档里读回**算子**表。-> ({名字: [参数名]}, [点名的行])
 
-    这是"一个只有包的 agent 用不用得了这份索引"的机器形状：判据**不手抄**命令名与参数个数，它按 SKILL
-    里那一行指针给出的**行号区间**去那份文档里把表读回来（行号指针本身的落点由票 10 的判据钉住）。
+    这是"一个只有包的 agent 用不用得了这份索引"的机器形状：判据**不手抄**算子名与参数名，它按 SKILL
+    里那一行指针给出的**行号区间**去那份文档里把那一节读回来（行号指针本身的落点由票 10 的判据钉住）。
+
+    【票 08 重锚】从前这里读的是"会话命令"那一节。那一族整族删了，而会话上那些动作今天就是算子这一
+    节里的行（同一个声明表的同一行），所以读法与判词原样搬过来 —— 判的是**这一节的指针读得回来**。
     """
     tree = os.path.abspath(tree)
     skill_path = os.path.join(tree, skill_doc.SKILL_DOC_PATH.replace("/", os.sep))
@@ -689,39 +695,50 @@ def session_commands_from_the_skill(tree):
                         for heading, start, end, _summary in skill_doc.skill_pointers(skill_text))
     except ValueError as exc:
         return None, ["[FAIL] %s: %s" % (skill_doc.SKILL_DOC_PATH, exc)]
-    if SESSION_HEADING not in pointers:
-        return None, ["[FAIL] %s carries no pointer line for %r -- an agent that only has this package cannot "
-                      "find the session commands (%d pointers there)"
-                      % (skill_doc.SKILL_DOC_PATH, SESSION_HEADING, len(pointers))]
-    start, end = pointers[SESSION_HEADING]
+    problems = []
+    if DELETED_SESSION_HEADING in pointers:
+        problems.append("[FAIL] %s still points at %r -- that section is gone, so the index sends an agent"
+                        " that only has this package to a section that is not there"
+                        % (skill_doc.SKILL_DOC_PATH, DELETED_SESSION_HEADING))
+    if OPERATORS_HEADING not in pointers:
+        problems.append("[FAIL] %s carries no pointer line for %r -- an agent that only has this package"
+                        " cannot find what it can call (%d pointers there)"
+                        % (skill_doc.SKILL_DOC_PATH, OPERATORS_HEADING, len(pointers)))
+        return None, problems
+    start, end = pointers[OPERATORS_HEADING]
     block = doc_lines[start - 1:end] if 1 <= start <= len(doc_lines) else []
-    if not block or block[0].strip() != SESSION_HEADING:
+    if not block or block[0].strip() != OPERATORS_HEADING:
         landed = block[0] if block else "(past the end of the document)"
-        return None, ["[FAIL] the skill says %r starts on line %d of %s and that line holds %r: the range has to "
-                      "start on that section's own heading"
-                      % (SESSION_HEADING, start, common.api_doc.API_DOC_PATH, landed[:60])]
-    commands = common.api_doc.api_doc_session_commands(chr(10).join(block))
-    if not commands:
-        return None, ["[FAIL] the range the skill points at (%d-%d of %s) holds no session-command table"
-                      % (start, end, common.api_doc.API_DOC_PATH)]
-    return commands, []
+        problems.append("[FAIL] the skill says %r starts on line %d of %s and that line holds %r: the range"
+                        " has to start on that section's own heading"
+                        % (OPERATORS_HEADING, start, common.api_doc.API_DOC_PATH, landed[:60]))
+        return None, problems
+    sections = common.api_doc.api_doc_sections(chr(10).join(block))
+    if not sections:
+        problems.append("[FAIL] the range the skill points at (%d-%d of %s) holds no operator table"
+                        % (start, end, common.api_doc.API_DOC_PATH))
+        return None, problems
+    table = dict((name, list(entry.get("params") or {})) for name, entry in sections.items())
+    return table, problems
 
 
 def agent_package_problems(tree):
-    """这一族的**前门**：包里 agent 那一面都在，而且 SKILL 的索引读得回来。-> [点名的行]（空 = 可以驱动）"""
+    """这一族的**前门**：包里 agent 那一面都在，而且 SKILL 的索引读得回来。-> [点名的行]（空 = 可以驱动）
+
+    两条一起判：① 那一面都在；② 索引本身没有把 agent 指向已经不在了的那一节，而且算子那一节的指针
+    真的落在它自己的标题上（读得回来的表作为返回值，SetUp 里再用一次）。
+    """
     problems = agent_files_problems(tree)
     if problems:
         return problems
-    commands, more = session_commands_from_the_skill(tree)
-    if commands is None:
-        return more
-    return []
+    _table, more = operators_from_the_skill(tree)
+    return more
 
 
 class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
     """票 11 净化环境里，解压出来的包上用 shim 把**那个窗口**驱动起来（会话状态 + 字节的 sha256）。
 
-    一次窗口冷启：一个**真窗口**（QT_QPA_PLATFORM=windows —— 截图那条会话命令要的是眼前那个窗口，
+    一次窗口冷启：一个**真窗口**（QT_QPA_PLATFORM=windows —— 截图那条算子要的是眼前那个窗口，
     离屏是空壳）在净化环境里起来，之后每一条用例都拿 shim 跟它说话。
     """
 
@@ -732,8 +749,8 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
         problems = agent_package_problems(cls.stage)
         if problems:
             raise AssertionError("\n".join(problems))
-        cls.commands, more = session_commands_from_the_skill(cls.stage)
-        if cls.commands is None:
+        cls.operators, more = operators_from_the_skill(cls.stage)
+        if cls.operators is None:
             raise AssertionError("\n".join(more))
         cls.work, tried = common.work_dir_outside(common.REPO_ROOT, cls.stage)
         if cls.work is None:
@@ -787,15 +804,19 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
                             proc.stdout.decode("utf-8", "replace")[-300:]))
         return proc, shim_json(proc)
 
-    def call_session(self, name, values=()):
-        """一条**会话命令**：名字与参数个数都从 SKILL 的索引里读回来（见 setUpClass）。"""
-        declared = self.commands.get(name)
-        self.assertIsNotNone(declared, "%r is not a session command in the table the skill points at: %s"
-                             % (name, sorted(self.commands)))
+    def call_operator(self, name, values=()):
+        """一条**会话上的动作**：名字与参数名都从 SKILL 的索引里读回来（见 setUpClass）。
+
+        票 08：`session` 那条动词删了，会话上这些动作今天就是算子面上那一条 —— 这里经 `py` 送那一段
+        手写代码（与从前那条动词生成的**是同一条**请求，所以这一族读的会话状态一格都没变）。"""
+        declared = self.operators.get(name)
+        self.assertIsNotNone(declared, "%r is not an operator in the table the skill points at: %s"
+                             % (name, sorted(self.operators)))
         self.assertEqual(len(values), len(declared),
                          "the table the skill points at says %r takes %d value(s) (%s); this criterion handed %d"
                          % (name, len(declared), ", ".join(declared) or "none", len(values)))
-        return self.call_ok(["session", name] + [str(value) for value in values])
+        named = "".join(", %s=%r" % (param, value) for param, value in zip(declared, values))
+        return self.call_ok(["py", "import mmdm\nmmdm.invoke_operator(%r%s)['data']\n" % (name, named)])
 
     def drive(self):
         """按 SKILL 的索引把那个窗口驱动一遍（清空 -> 装载模型 -> 装载动作 -> 声明导出预览 -> 擦到某一帧）。
@@ -805,7 +826,7 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
         **显式声明这一族要看哪一份**（real-time-preview 票 07）：这是一台**真窗口**，它缺省跑实时预览，
         而下面那两条"同一个状态按两次快门逐字节相同"的判据（截图那一条与哈希那一条）的前提是**没人**在这
         中间把会话交给窗口 —— 实时预览下世界每按一次节拍就交给窗口一次，那条前提就没有了。所以这里在装载
-        动作**之后**（每一次装载都会把这一格翻回缺省）点上 set_preview('export') 这条会话命令：缺省值
+        动作**之后**（每一次装载都会把这一格翻回缺省）点上 set_preview('export') 这条动作：缺省值
         不参与，这一族读的就是**导出那一份**。它排在 set_frame **之前**，于是 steps[-1] 仍然是那次擦洗。
         """
         steps = []
@@ -814,12 +835,12 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
                              ("open_motion", (self.fixtures[check_portable.WINDOW_PATH_MOTION],)),
                              ("set_preview", ("export",)),
                              ("set_frame", (self.scrub,))):
-            proc, response = self.call_session(name, values)
+            proc, response = self.call_operator(name, values)
             steps.append((name, values, proc, response))
         return steps
 
     def the_drive(self):
-        """驱动一遍（同一个类共用一次：会话命令是幂等的，清空那一步把状态钉死）。"""
+        """驱动一遍（同一个类共用一次：会话上的动作是幂等的，清空那一步把状态钉死）。"""
         if type(self).driven is None:
             type(self).driven = self.drive()
         return type(self).driven
@@ -863,8 +884,8 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
         self.assertFalse(response.get("refused"), "a status request was refused: %r" % response.get("refusal"))
         self.assertEqual(response.get("exit_code"), 0)
         #   会话读数（has_window 那些）**不在** status 的答案里：status 是控制类请求，它一格会话读数
-        #   都不带（那是票 04 的重锚）。它改由一条会话命令来读 —— 也就是 SKILL 指引的那条路。
-        _state_proc, state_response = self.call_session("state")
+        #   都不带（那是票 04 的重锚）。它改由会话上的一条动作来读 —— 也就是 SKILL 指引的那条路。
+        _state_proc, state_response = self.call_operator("state")
         state = state_response.get("state") or {}
         self.assertIs(state.get("has_window"), True,
                       "the window this criterion drives is not a real window (offscreen is a shell): %r" % state)
@@ -906,11 +927,12 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
     # ---- 四、字节的 sha256（这条缝上真的过手的那两批）----
 
     def test_the_bytes_that_window_hands_over_are_read_by_digest(self):
-        """那个窗口自己的像素：shot 写出来的 PNG 与**会话命令自己报的**那一格逐字相同。
+        """那个窗口自己的像素：截图写出来的 PNG 与**产品自己报的**那一格逐字相同。
 
-        两读对账：判据按盘上那份字节算一遍（唯一一份 sha256 实现在 tools/hashing.py），产品在响应里报的
-        是它自己算的那一格。第二张由 py 那条动词走**同一条会话命令**写出来：两串字节必须逐字节相同
-        （同一个动作经两条路 ⇒ 同一批字节；换了编码、换了参数、换了窗口都会当场红）。
+        三读对账：判据按盘上那份字节算一遍（唯一一份 sha256 实现在 tools/hashing.py）／产品在响应里报的
+        那一格／同一条算子的**另一条动词**送出来的第二张。票 08 之后截图就是算子面上那一条（`shot` 那条
+        快捷动词与 `mmdm.session.*` 都没了），所以两条路是 `op`（run_operator）与 `py`（run_script）：
+        同一个动作经两条动词 ⇒ 同一批字节（换了编码、换了参数、换了窗口都会当场红）。
         """
         self.the_drive()
         out = os.path.join(self.work, "out")
@@ -920,17 +942,18 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
         for path in (first, second):
             if os.path.isfile(path):
                 os.remove(path)
-        self.call_ok(["shot", first])
-        self.assertTrue(os.path.isfile(first), "the screenshot verb answered rc=0 and wrote nothing: %s" % first)
+        _proc, response = self.call_ok(["op", "screenshot", "--path", first])
+        self.assertTrue(os.path.isfile(first), "the screenshot operator answered rc=0 and wrote nothing: %s"
+                        % first)
         digest = common.sha256_file(first)
-        code = "__import__('mmdm').session.screenshot(%r)" % second
-        proc, response = self.call_ok(["py", "--"], stdin=code.encode("utf-8"))
+        code = "import mmdm\nprint(mmdm.invoke_operator('screenshot', path=%r)['data'])\n" % second
+        _proc2, again = self.call_ok(["py", "--"], stdin=code.encode("utf-8"))
         self.assertIs((response.get("state") or {}).get("has_window"), True,
                       "the screenshot came from something that is not a real window: %r" % response.get("state"))
-        #   票 02：会话命令返回**数据**，所以那一格回显的是那个对象本身（literal_text 按 repr 求值）。
-        reported = literal_text(response.get("text"))
+        #   票 02：算子返回**数据**，所以那一格回显的是那个对象本身（literal_text 按 repr 求值）。
+        reported = literal_text(again.get("text"))
         self.assertEqual(reported.get("sha256"), digest,
-                         "the sha256 the session command reported is not the sha256 of the bytes on disk: %r vs %r"
+                         "the sha256 the operator reported is not the sha256 of the bytes on disk: %r vs %r"
                          % (reported.get("sha256"), digest))
         self.assertEqual(int(reported.get("bytes") or -1), os.path.getsize(first),
                          "the reported size is not the size of that file: %r vs %d"
@@ -958,7 +981,7 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
         for path in products:
             if os.path.isfile(path):
                 os.remove(path)
-        proc, first = self.call_ok(["session", "export_baked_vmd", products[0]])
+        proc, first = self.call_operator("export_baked_vmd", (products[0],))
         self.assertTrue(os.path.isfile(products[0]),
                         "the export answered rc=0 and wrote nothing: %s / %s"
                         % (proc.stdout.decode("utf-8", "replace")[-200:], products[0]))
@@ -966,7 +989,7 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
             head = handle.read(30)
         self.assertTrue(head.startswith(b"Vocaloid Motion Data"),
                         "the product is not a VMD (first bytes: %r)" % head)
-        self.call_ok(["session", "export_baked_vmd", products[1]])
+        self.call_operator("export_baked_vmd", (products[1],))
         self.assertEqual(common.sha256_file(products[1]), common.sha256_file(products[0]),
                          "two exports of the same session wrote two different batches of bytes")
         state = first.get("state") or {}
@@ -1038,14 +1061,19 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
         names = [entry.get("name") for entry in (listed.get("operators") or [])]
         self.assertTrue(names,
                         "the operator list came back empty: %s" % proc.stdout.decode("utf-8", "replace")[:200])
-        for name in sorted(self.commands)[:3]:
+        for name in sorted(self.operators)[:3]:
             with self.subTest(command=name):
                 proc, helped = self.call_ok(["help", name])
                 self.assertEqual(helped.get("name"), name,
                                  "help answered for another name: %r" % helped.get("name"))
                 kinds = [entry.get("kind") for entry in (helped.get("help") or [])]
-                self.assertIn("session", kinds,
-                              "help does not say that %r is a session command: %r" % (name, kinds))
+                self.assertIn("operator", kinds,
+                              "help does not say that %r is an operator: %r" % (name, kinds))
+                #   票 08：那个名字从前**两族里都有**（会话命令 + 算子）；那一族删了，所以 help 那一份
+                #   读数里"session"这个 kind 不许再有。
+                self.assertNotIn("session", kinds,
+                                 "help still answers a session kind for %r (that family is gone): %r"
+                                 % (name, kinds))
 
     # ---- 七、反证：让 shim 指向一个**错的数据根** ----
 
@@ -1134,7 +1162,7 @@ class TheAgentFrontEndIsNotOptionalTest(unittest.TestCase):
         self.assertIn(skill_doc.SKILL_DOC_PATH, "\n".join(lines))
         #   复原：原来那棵树上这一族的前门是绿的，而且索引读得回来。
         self.assertEqual(agent_package_problems(self.stage), [])
-        self.assertTrue(session_commands_from_the_skill(self.stage)[0])
+        self.assertTrue(operators_from_the_skill(self.stage)[0])
 
     def test_a_missing_mcp_folder_is_red_and_names_it(self):
         """把包里那个 mcp 目录删掉 ⇒ 前门红并点名那三个文件；判据连跑都跑不起来（点名它找的那个 shim）。"""
@@ -1208,7 +1236,7 @@ class TheAgentFrontEndIsNotOptionalTest(unittest.TestCase):
                          % proc.stderr.decode("utf-8", "replace")[-300:])
 
     def test_a_pointer_that_lands_off_the_heading_is_red(self):
-        """反证 把 SKILL 里指向会话命令那一节的区间挪一行 ⇒ 判据读不回来（红并点名它落在哪一行）。
+        """反证 把 SKILL 里指向算子那一节的区间挪一行 ⇒ 判据读不回来（红并点名它落在哪一行）。
 
         索引是这一族唯一的入口：指针歪了，"按 SKILL 去文档里读"这件事必须红，而不是悄悄读到隔壁那一段。
         """
@@ -1216,8 +1244,9 @@ class TheAgentFrontEndIsNotOptionalTest(unittest.TestCase):
         path = os.path.join(tree, skill_doc.SKILL_DOC_PATH.replace("/", os.sep))
         with io.open(path, encoding="utf-8", newline="") as handle:
             text = handle.read()
-        found = [item for item in skill_doc.skill_pointers(text) if item[0] == SESSION_HEADING]
-        self.assertEqual(len(found), 1, "the skill has no single pointer for %r: %r" % (SESSION_HEADING, found))
+        found = [item for item in skill_doc.skill_pointers(text) if item[0] == OPERATORS_HEADING]
+        self.assertEqual(len(found), 1, "the skill has no single pointer for %r: %r"
+                         % (OPERATORS_HEADING, found))
         heading, start, end, summary = found[0]
         head = skill_doc.SKILL_POINTER_PREFIX + heading + skill_doc.SKILL_POINTER_MIDDLE
         tail = skill_doc.SKILL_POINTER_SUMMARY_SEP + summary
@@ -1226,11 +1255,11 @@ class TheAgentFrontEndIsNotOptionalTest(unittest.TestCase):
         self.assertIn(old_line, text, "that pointer line is not where this counter-proof thinks it is")
         with io.open(path, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text.replace(old_line, new_line))
-        commands, more = session_commands_from_the_skill(tree)
-        self.assertIsNone(commands, "a pointer that lands one line off still yielded the table: %r" % commands)
+        table, more = operators_from_the_skill(tree)
+        self.assertIsNone(table, "a pointer that lands one line off still yielded the table: %r" % table)
         self.assertIn("has to start on that section's own heading", "\n".join(more),
                       "the red line does not say that the pointer landed off the heading: %s" % "\n".join(more))
-        self.assertEqual(session_commands_from_the_skill(self.stage)[1], [],
+        self.assertEqual(operators_from_the_skill(self.stage)[1], [],
                          "the untouched skill has to read back clean")
 
 
