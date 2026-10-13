@@ -1509,8 +1509,14 @@ def check_readme_language_scope(root, languages=None, timeout=WINDOW_PATH_TIMEOU
 
 
 def packaged_api_exit(root, timeout=300):
-    """跑包里那个 CLI 的 --api-json（**它自己**的注册表，不是仓库那份）。-> (payload 或 None, [行])"""
-    exe = os.path.join(os.path.abspath(root), common.CLI_PACKAGE_NAME)
+    """跑包里那个**窗口程序**的 --api-json（**它自己**的注册表，不是仓库那份）。-> (payload 或 None, [行])
+
+    为什么问的是窗口那一个：它是包内那两份模块块的**超集**（算子层与界面层），所以"这三份文档说的是
+    包里真有的东西"这句话只对着它才判得全 —— 命令行那一份里界面层那一块整个缺席。三份文档正是打包
+    那一趟从窗口那一份渲染出来的（tools/pack_portable.py 的 api_exit 读的也是它），这里判的就是
+    同一次渲染的产物：包里那个程序的出口 + 同一份渲染器。
+    """
+    exe = os.path.join(os.path.abspath(root), common.GUI_PACKAGE_NAME)
     work, tried = common.work_dir_outside(common.REPO_ROOT, root)
     if work is None:
         return None, ["[FAIL] cannot create a working directory outside the package and outside the repository: %s" % "; ".join(tried)]
@@ -1520,16 +1526,16 @@ def packaged_api_exit(root, timeout=300):
                                   capture_output=True, text=True, encoding="utf-8", errors="replace",
                                   timeout=timeout)
         except (OSError, subprocess.SubprocessError) as exc:
-            return None, ["[FAIL] cannot run %s --api-json: %s" % (common.CLI_PACKAGE_NAME, exc)]
+            return None, ["[FAIL] cannot run %s --api-json: %s" % (common.GUI_PACKAGE_NAME, exc)]
         if proc.returncode != 0:
             blob = (proc.stdout or "") + (proc.stderr or "")
             return None, ["[FAIL] %s --api-json will not run (rc=%d): %s"
-                         % (common.CLI_PACKAGE_NAME, proc.returncode,
+                         % (common.GUI_PACKAGE_NAME, proc.returncode,
                             blob.strip().replace("\n", " | ")[:400])]
         try:
             return json.loads(proc.stdout), []
         except ValueError as exc:
-            return None, ["[FAIL] the output of %s --api-json is not JSON: %s" % (common.CLI_PACKAGE_NAME, exc)]
+            return None, ["[FAIL] the output of %s --api-json is not JSON: %s" % (common.GUI_PACKAGE_NAME, exc)]
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -1569,9 +1575,10 @@ def check_text_files(root):
 
 
 def check_api_doc(root, payload=None):
-    """包里那份 Python API 文档 == **包里那个二进制**的 --api-json。-> (rc, [行])
+    """包里那份 Python API 文档 == **包里那个窗口程序**的 --api-json。-> (rc, [行])
 
-    判的是**集合与逐参数**（双向），外加逐字节：渲染的那一份不许被人手改过。
+    判的是**集合与逐参数**（双向，两块模块各与它自己那一节对账：算子层与界面层），外加逐字节：
+    渲染的那一份不许被人手改过。
     票 08 删掉的那一组（出口顶层那把键 / 文档里那一节）另有一条**消极**判词，它住在
     api_doc.api_doc_problems 里（那把键不参与渲染，逐字节比对看不见它）。
     """
@@ -1607,18 +1614,19 @@ def check_api_doc(root, payload=None):
                      % common.api_doc.API_DOC_PATH)
         return 2, lines
     lines.append("[OK] %s == that exit (byte for byte + both-way set check: %d visible operators, %d parameters,"
-                 " and not the deleted %r block)"
+                 " %d module block(s) and not the deleted %r block)"
                  % (common.api_doc.API_DOC_PATH, len(common.api_doc.visible_operators(payload)),
                     sum(len(entry.get("params") or [])
                         for entry in common.api_doc.visible_operators(payload)),
+                    len([key for key in ("python_module", "python_module_gui") if key in payload]),
                     common.api_doc.DELETED_EXIT_KEY))
     return 0, lines
 
 
 def check_skill_doc(root, payload=None, doc_text=None):
-    """包里那份 SKILL == **包里那个二进制**的 --api-json（逐字节 + 指针双向）。-> (rc, [行])
+    """包里那份 SKILL == **包里那个窗口程序**的 --api-json（逐字节 + 指针双向）。-> (rc, [行])
 
-    与 check_api_doc 同一条形状（读的是**包里那个**二进制自己的出口，不是仓库那一份），但内容不同：
+    与 check_api_doc 同一条形状（读的是**包里那个**程序自己的出口，不是仓库那一份），但内容不同：
     它不逐条对账接口，因为接口只写在那份文档里 —— 它判的是**指针**：SKILL 里出现的名字集合与出口渲染
     出来的那一节的集合**双向**相等、每条指针的区间首行就是那一节的标题、区间数 == 节数，外加逐字节
     （包内那一份 == 这次渲染出来的那一份）与行尾恒 LF。
@@ -1672,9 +1680,9 @@ def check_skill_doc(root, payload=None, doc_text=None):
 
 
 def check_control_port_doc(root, payload=None):
-    """包里那份控制端口文档 == **包里那个二进制**的 --api-json（逐字节 + 集合双向）。-> (rc, [行])
+    """包里那份控制端口文档 == **包里那个窗口程序**的 --api-json（逐字节 + 集合双向）。-> (rc, [行])
 
-    与 check_api_doc / check_skill_doc 同一条形状：读的是**包里那个**二进制自己的出口（不是仓库那一份），
+    与 check_api_doc / check_skill_doc 同一条形状：读的是**包里那个**窗口程序自己的出口（不是仓库那一份），
     判的是把那份文档解析回结构之后与出口**双向**对账（每一条请求各一节、每一张字段表、那几条数、控制类那
     一张表、退出码那一张表、协议号恰好一处 —— 逐条点名），外加逐字节（包内那一份 == 这次渲染出来的那一
     份）与行尾恒 LF。渲染与判据共用 tools/control_port_doc.py 的一份形状，所以"文档漏了一条 op / 一个

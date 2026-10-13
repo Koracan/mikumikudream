@@ -1,8 +1,9 @@
 # MikuMikuDream control port
 
 This file is written by the packager out of the control-port block of the machine-readable export
-that the mmdm.exe in this package prints, so every name and every number below is a name and a
-number that binary really has. Do not edit it: the next build overwrites it.
+that the window program in this package prints (the port is the window's own, and that is the export
+the packager reads for every document in this directory), so every name and every number below is a
+name and a number that binary really has. Do not edit it: the next build overwrites it.
 
 ## What this is
 
@@ -104,10 +105,10 @@ What an answer carries is the session's own state, and nothing else that costs s
 of the session's edit data, the bytes of the product this session would write back and the sha of
 those bytes, and the identity of the batch the viewport would upload are absent from every answer
 here. They are produced only when a request names them, and a request names them through the script it
-runs (the session commands the Python API document beside this one lists: mmdm.session.evidence() and
-mmdm.session.appearance()). A cell nobody named is absent - not an empty value and not the copy of an
-older answer - so an answer never has to be compared with the one before it to know which cells are
-real. The readings the panels hold and the phase accumulations are the two on-demand blocks above
+runs (the operators the Python API document beside this one lists: mmdm.invoke_operator('evidence')
+and mmdm.invoke_operator('appearance')). A cell nobody named is absent - not an empty value and not
+the copy of an older answer - so an answer never has to be compared with the one before it to know
+which cells are real. The readings the panels hold and the phase accumulations are the two on-demand blocks above
 (the widgets request and the phases request), and they are absent from every answer that is not the
 one request which asks for them.
 
@@ -119,7 +120,7 @@ comes back bit for bit. The shortest path to a reproducible reading is therefore
 to the export preview first and then ask for it - the mode is named when the session is opened, and
 export is what a session runs unless it is asked for the other.
 
-The switch itself is the session command set_preview, which the Python API document beside this one
+The switch itself is the operator set_preview, which the Python API document beside this one
 lists: it sets the value it is given and never toggles, and a name that is not one of the two is
 refused by name instead of falling back to the default. The window's View menu carries that same
 command, and the entry parameter --preview declares the mode when the session is opened. A session

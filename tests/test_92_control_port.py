@@ -105,8 +105,9 @@ PREFERENCE_FILE = "control-port"
 PUBLISHED_FILE = "control-port.json"
 #: 这一族线上跑的协议版本（协议里那个名字；一个格子的意思变了 ⇒ 版本跟着变，旧版本的意思不许被
 #: 改写）。/3 那一版把 ok 重锚成「这条请求自己判定的是不是『是』」（两封信封同一个答案）；/4 动的是
-#: status 进控制类 —— 同一个 op 名底下那一封从"带会话读数的普通答案"变成"控制类那一封"。
-PROTOCOL = "mmdm.control/4"
+#: status 进控制类 —— 同一个 op 名底下那一封从"带会话读数的普通答案"变成"控制类那一封"；/5 动的是
+#: run / run_script 答案里 logs 那一格的意思（会话账的新行，不再是命令日志的新行）。
+PROTOCOL = "mmdm.control/5"
 #: 注入：让「模态挡着」这个局面能被**无头**驱动（产品里那一个 $MMDM_CONTROL_PORT_MODAL）。
 #: 值是那个注入出来的模态对话框自己关掉之前挂多久（毫秒）—— 无头下没有用户去按它。
 MODAL_INJECTION = "MMDM_CONTROL_PORT_MODAL"

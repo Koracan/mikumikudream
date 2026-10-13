@@ -10,7 +10,7 @@ namespace mmdm {
 // 形状（kApiJsonSchema 写死在这里；判据按它拒绝别的形状）：
 //
 //   {
-//     "schema": "mmdm.api/2",
+//     "schema": "mmdm.api/3",
 //     "version": "0.1.0",                     <- 构建期注入的 MMDM_VERSION（与 --version 同一份）
 //     "exit_codes": [ {"code", "outcomes", "meaning"} x 4 ],
 //     "python_module": { "name",

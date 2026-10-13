@@ -241,20 +241,38 @@ def copy_licenses(stage, archive):
 # ============================ 随包文本文件（渲染出来的那一份 + 按字节搬的那些） ============================
 
 
-def api_exit(exe, timeout=300):
-    """跑一次**刚构建出来的那个二进制**的 --api-json（注册表的机器可读出口）。
+def qt_bin(qt_root):
+    """那一份 pin 的 Qt 的 bin 目录（那个窗口程序要加载的动态库都在这里）。
 
-    为什么跑的是它自己而不是手跑一次或某份旧的 ：文档与清单的每一行都从这里来；读了别的
-    构建的出口，就等于把上一个构建的声明打进这个包里。净化环境（语言钉死）+ cwd 在包外。
+    为什么要给这个目录：`--api-json` 从**窗口那个程序**读（它是那两份模块块的超集，见 api_exit），
+    而它链着 Qt —— 它在构建目录里跑的时候，自己的目录里没有那些动态库（包内那一份才有，那里是
+    deploy_qt 摆好的位置）。判据那一侧起同一个程序时给的也是这一份（tests 的 gui_environment），
+    所以两处读的是同一个前端、同一份 Qt。
+    """
+    return os.path.join(qt_root, "bin")
+
+
+def api_exit(exe, qt_bin_dir=None, timeout=300):
+    """跑一次**刚构建出来的窗口那个程序**的 --api-json（注册表的机器可读出口）。
+
+    为什么读的是窗口那一份：它是**超集** —— 算子层那一块之外还报界面层那一块，所以"这一版有哪几层"
+    这句话只有它答得全（命令行那一份里界面层那一块整个缺席，于是随包那几份文档会漏掉包里真有的那一个
+    模块）。三份随包文本都从这一份渲染，判据那一侧对着的也是包里那个窗口程序。
+    为什么跑的是刚构建出来的那一个而不是手跑一次或某份旧的：文档与清单的每一行都从这里来；读了别的
+    构建的出口，就等于把上一个构建的声明打进这个包里。净化环境（语言钉死）+ cwd 在包外；
+    那个程序要的 Qt 的 bin 目录由调用方点名（不点名就只看 PATH 上有什么 —— 净化环境里没有 Qt）。
     -> (payload 或 None, [行])
     """
     work, tried = common.work_dir_outside(common.REPO_ROOT)
     if work is None:
         return None, ["[FAIL] cannot create a working directory outside the repository (reading the exit means running that exe there): %s"
                      % "; ".join(tried)]
+    env = common.purified_env()
+    if qt_bin_dir:
+        env["PATH"] = os.path.abspath(qt_bin_dir) + os.pathsep + env["PATH"]
     try:
         try:
-            proc = subprocess.run([exe, "--api-json"], cwd=work, env=common.purified_env(),
+            proc = subprocess.run([exe, "--api-json"], cwd=work, env=env,
                                   capture_output=True, text=True, encoding="utf-8",
                                   errors="replace", timeout=timeout)
         except (OSError, subprocess.SubprocessError) as exc:
@@ -267,8 +285,10 @@ def api_exit(exe, timeout=300):
             payload = json.loads(proc.stdout)
         except ValueError as exc:
             return None, ["[FAIL] the output of %s --api-json is not JSON: %s" % (os.path.basename(exe), exc)]
-        return payload, ["[OK] the machine-readable exit of the registry: %s --api-json (schema %s, %d operators)"
-                         % (os.path.basename(exe), payload.get("schema"), len(payload.get("operators") or []))]
+        return payload, ["[OK] the machine-readable exit of the window program: %s --api-json (schema %s, %d operators,"
+                         " %d module block(s))"
+                         % (os.path.basename(exe), payload.get("schema"), len(payload.get("operators") or []),
+                            len([key for key in ("python_module", "python_module_gui") if key in payload]))]
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -315,13 +335,15 @@ def copy_shipped_text_files(stage, lines):
     return rc
 
 
-def place_text_files(stage, stage_root, exe, lines):
+def place_text_files(stage, stage_root, exe, lines, qt_bin_dir=None):
     """按 tools/portable_common.py 的 PACKAGE_TEXT_FILES 摆好随包的文本文件。-> (rc, [行], 记录)
 
     三份文档在同**一趟**里从**同一份出口**产出 ：读一次 `--api-json`（payload）、渲染一次那份
     Python API 文档（doc_text），SKILL 数的就是**这一串字节**的行号 —— 两处各读一次出口、各渲染一遍
     的话，SKILL 里的行号可能指的是另一份文档（那正是"指针"这件事要挡住的那种错）。控制端口那一份也是
     这一趟的产物（只要 payload），所以同一个包里的三份文档说的是同一个出口。
+    那一份出口是**窗口那个程序**的（exe 由调用方点名）：只有它报得出界面层那一块，于是"这一版有
+    哪几层"这句话在三份文档里与包里真有的东西一致；qt_bin_dir 是它要加载的 Qt 的 bin 目录。
     """
     records = []
     payload = None
@@ -333,7 +355,7 @@ def place_text_files(stage, stage_root, exe, lines):
         origin = entry["origin"]
         if origin == "generated:" + common.api_doc.GENERATED_API_JSON_DOC:
             if payload is None:
-                payload, more = api_exit(exe)
+                payload, more = api_exit(exe, qt_bin_dir)
                 lines += more
                 if payload is None:
                     return 2, lines, records
@@ -348,7 +370,7 @@ def place_text_files(stage, stage_root, exe, lines):
             #   **写出去之前先判一遍指针**（skill_doc 那一份判据）：行号数歪了就打包红、不产出包，
             #   而不是打出一份"指错地方"的 SKILL 让它静默通过。
             if payload is None:
-                payload, more = api_exit(exe)
+                payload, more = api_exit(exe, qt_bin_dir)
                 lines += more
                 if payload is None:
                     return 2, lines, records
@@ -372,7 +394,7 @@ def place_text_files(stage, stage_root, exe, lines):
             #   --api-json）。正文由渲染器把出口那一块与并排的散文源合起来（tools/control_port_doc.py），
             #   所以这里只写那一串字节。
             if payload is None:
-                payload, more = api_exit(exe)
+                payload, more = api_exit(exe, qt_bin_dir)
                 lines += more
                 if payload is None:
                     return 2, lines, records
@@ -543,9 +565,11 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None):
                      "the build machine region)"
                      % (readme_name, language, common.I18N_CATALOG_REL, len(actions)))
     # ---- 7) 随包的文本文件收尾（渲染出来的那份文档 + 把每一条记进清单） ----
-    #   渲染的输入是**刚构建出来的那个二进制**的 --api-json（不是手跑一次，也不是上一份产物）。
+    #   渲染的输入是**刚构建出来的窗口那个程序**的 --api-json（不是手跑一次，也不是上一份产物）：
+    #   只有它那一份报得出界面层那一块，所以"这一版有哪几层"这句话在三份文档里是**超集**那一份的答案。
     rc, more, text_records = place_text_files(stage, stage_root or os.path.dirname(stage),
-                                           exes[common.CLI_PACKAGE_NAME], lines)
+                                           exes[common.GUI_PACKAGE_NAME], lines,
+                                           qt_bin_dir=qt_bin(qt_root))
     lines += more
     if rc != 0:
         return rc, lines, None

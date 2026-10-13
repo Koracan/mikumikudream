@@ -287,7 +287,10 @@ const std::vector<ControlPortField>& control_port_control_block_fields()
 //   （state / window / log / outputs / traceback），多出来的是那一块 control（此刻在跑的是哪一条
 //   与 kill 杀掉了什么同形）。同一个 op 名在 /3 下读到的是一封带会话读数的普通答案，在 /4 下读到的是
 //   控制类那一封 —— 这是这条线的语义动了一次，所以换号。
-const char* control_port_protocol() { return "mmdm.control/4"; }
+//   /5 动的那一处：run / run_script 的答案里 logs 那一格的意思变了 —— 它是**会话账的新行**，不再是
+//   命令日志的新行（会话记下自己发生过什么，前端那一本账是另一份记录）；同一格里那些文本因此换了来源，
+//   旧号下它读到的另一种东西不许被悄悄改写，所以换号。
+const char* control_port_protocol() { return "mmdm.control/5"; }
 const char* control_port_preference_file_name() { return "control-port"; }
 const char* control_port_published_file_name() { return "control-port.json"; }
 const char* control_port_loopback_address() { return "127.0.0.1"; }

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """包里那份 Python API 文档：它在包里、在清单里、在部署白名单的双向核对里，行尾有确定规则，
-以及它与**包里那个二进制**的 --api-json 逐字节一致。
+以及它与**包里那个窗口程序**的 --api-json 逐字节一致（那三份文档由打包那一趟从它渲染 ——
+它是包内那两份模块块的超集，判据这一侧与打包那一侧读的是同一份出口）。
 
 判据的分层（与 spec 的「档位」一致）：
 
@@ -257,7 +258,7 @@ class TheDocumentIsInThePackageTest(unittest.TestCase):
 
 
 class TheDocumentMatchesTheExitTest(unittest.TestCase):
-    """包里那份文档 == **包里那个二进制**的 --api-json（逐字节 + 集合双向）。"""
+    """包里那份文档 == **包里那个窗口程序**的 --api-json（逐字节 + 集合双向）。"""
 
     @classmethod
     def setUpClass(cls):
@@ -459,7 +460,7 @@ class TheAgentFrontEndTravelsWithThePackageTest(unittest.TestCase):
 
 
 class TheSkillMatchesTheExitTest(unittest.TestCase):
-    """包里那份 SKILL == **包里那个二进制**的出口（逐字节 + 指针双向），指针指着包里那份文档。"""
+    """包里那份 SKILL == **包里那个窗口程序**的出口（逐字节 + 指针双向），指针指着包里那份文档。"""
 
     @classmethod
     def setUpClass(cls):
@@ -492,7 +493,7 @@ class TheSkillMatchesTheExitTest(unittest.TestCase):
         doc = read_doc(self.stage)
         shown = api_doc.api_doc_sections(doc)
         wanted = {str(entry.get("name", "")) for entry in api_doc.visible_operators(self.payload)}
-        self.assertTrue(wanted, "the packaged binary reports no visible operator: this criterion would spin on nothing")
+        self.assertTrue(wanted, "the packaged window program reports no visible operator: this criterion would spin on nothing")
         pointers = skill_doc.skill_pointers(read_skill(self.stage))
         self.assertEqual([heading for heading, _start, _end, _summary in pointers],
                          [heading for heading, _start, _end in skill_doc.doc_sections(doc)],
@@ -604,7 +605,7 @@ class TheControlPortDocumentIsInThePackageTest(unittest.TestCase):
 
 
 class TheControlPortDocumentMatchesTheExitTest(unittest.TestCase):
-    """包里那份控制端口文档 == **包里那个二进制**的 --api-json（逐字节 + 集合双向）。"""
+    """包里那份控制端口文档 == **包里那个窗口程序**的 --api-json（逐字节 + 集合双向）。"""
 
     @classmethod
     def setUpClass(cls):

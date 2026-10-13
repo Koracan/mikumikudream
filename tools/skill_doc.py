@@ -3,7 +3,8 @@
 """包内那份 SKILL：**渲染**与**判据**用的同一个形状（一份实现）。
 
 它是本仓的第二份生成文档，与那份 Python API 文档（tools/api_doc.py）**同一趟**产出、读**同一个**
-机器可读出口（`mmdm.exe --api-json`）：SKILL 自己只有 name / description 头（harness 的目录里显示的
+机器可读出口（`MikuMikuDream.exe --api-json`，即包里那个窗口程序那一份：它是两块模块块的超集）：
+SKILL 自己只有 name / description 头（harness 的目录里显示的
 就是这两格）、一段简介、以及**指向 ./PYTHON-API.md 的一行一节索引**（行号区间 + 那一节的一句话摘要）。
 它不写第二份算子表 —— 指针就是那个机制，散文源（tools/skill_prose.md）不是数据的抄本。
 
@@ -78,6 +79,13 @@ SKILL_POINTER_SUMMARY_SEP = ", "
 FIXED_SECTION_SUMMARIES = (
     (api_doc.API_DOC_ENTRIES_HEADING,
      "the module a script imports: its name and the two entry points every operator is called through"),
+    (api_doc.API_DOC_GUI_HEADING,
+     "the second module this package has: the window program's own layer, and what it offers"),
+    (api_doc.API_DOC_READING_HEADING,
+     "what an ordinary answer carries, which readings a request has to name, and why a cell nobody"
+     " named is absent"),
+    (api_doc.API_DOC_PREVIEWS_HEADING,
+     "the copy you look at and the copy delivery reads, how the mode is set and what a switch waits for"),
     (api_doc.API_DOC_CODES_HEADING,
      "the one exit-code table every front end shares, from judged yes to no such entry"),
     (api_doc.API_DOC_REFUSALS_HEADING,

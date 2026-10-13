@@ -305,15 +305,18 @@ def render_env(language, extra=None):
 PACKAGE_TEXT_FILES = (
     dict(path=api_doc.API_DOC_PATH, origin="generated:" + api_doc.GENERATED_API_JSON_DOC,
          component="docs",
-         why="the Python API document inside the package: the rendered result of the machine-readable exit of the registry (mmdm --api-json) -- the module surface"
-             "(two entry points, the four refusals and the exit-code semantics) plus **one section per visible operator**. A user can read it right after unpacking, without going online."),
+         why="the Python API document inside the package: the rendered result of the machine-readable exit of the window program in the package"
+             "(MikuMikuDream.exe --api-json), which is the copy that reports every layer this version has -- the module"
+             " surface (two entry points, the four refusals and the exit-code semantics), the window program's own module, what"
+             " an ordinary answer carries, the two previews, plus **one section per visible operator**. A user can read it"
+             " right after unpacking, without going online."),
 ) + (
     # 票 10 SKILL：与上面那份文档**同一趟生成、同一个出口**渲染出来的第二份文档，写的是简介 +
     #   指向那份文档的**行号区间**（一行一节），自己不含表。它排在那份文档后面：place_text_files 在
     #   一趟里先渲染文档，再把**同一串字节**交给它去数行号（两处不会各自数一遍）。
     dict(path=skill_doc.SKILL_DOC_PATH, origin="generated:" + skill_doc.GENERATED_SKILL_DOC,
          component="docs",
-         why="the document an agent reads first, next to the Python API document: the name and the description a harness directory shows, an introduction, and the pointers into ./PYTHON-API.md as line ranges (one line per section of it, no table of its own). Both are rendered in the same packaging pass from the same machine-readable exit of the packaged binary, so the pointers cannot drift from the document beside them."),
+         why="the document an agent reads first, next to the Python API document: the name and the description a harness directory shows, an introduction, and the pointers into ./PYTHON-API.md as line ranges (one line per section of it, no table of its own). Both are rendered in the same packaging pass from the same machine-readable exit of the package's window program, so the pointers cannot drift from the document beside them."),
 ) + (
     # 票 04：第三份包内文档 —— 与上面两份**同一趟、同一个出口**（mmdm --api-json 的 control_port 那一块
     #   ＋并排的散文源 tools/control_port_prose.md）。它排在那两份之后：渲染它只需要 payload，而
@@ -321,7 +324,7 @@ PACKAGE_TEXT_FILES = (
     dict(path=control_port_doc.CONTROL_PORT_DOC_PATH,
          origin="generated:" + control_port_doc.GENERATED_CONTROL_PORT_DOC,
          component="docs",
-         why="the control port's own document, in the same directory as the Python API document and the skill: the wire that lets any script on this machine drive the session in front of the user -- how to find the port number, the shape of one conversation, how to write a request, one section per request, what a response looks like, queueing and busy, control-class requests and kill, the exit codes, what a wrong request gets, and the three facts (no authentication, loopback only, not a security boundary). Without it a client author can only read the implementation. It is rendered from the same machine-readable exit in the same packaging pass as the two documents beside it."),
+         why="the control port's own document, in the same directory as the Python API document and the skill: the wire that lets any script on this machine drive the session in front of the user -- how to find the port number, the shape of one conversation, how to write a request, one section per request, what a response looks like, queueing and busy, control-class requests and kill, the exit codes, what a wrong request gets, and the three facts (no authentication, loopback only, not a security boundary). Without it a client author can only read the implementation. It is rendered from the same machine-readable exit of the package's window program, in the same packaging pass as the two documents beside it."),
 ) + tuple(
     # 票 10 agent 那一面（包装程序 + 两个 shim）随包走：用户只把这一层放进 PATH。按字节搬 ——
     #   这两份 shim 的字节就是"跑得起来"本身（bash 那一份在 CRLF 下第一个换行就断）。
@@ -789,8 +792,9 @@ def walkthrough_section(actions, language, path=None):
 LOOPBACK_ADDRESS = "127.0.0.1"
 #: 线协议版本（响应里 protocol 那一格）。/3 那一版把 ok 重锚成「这条请求自己判定的答案是不是
 #: 『是』」（两封信封同一个答案）；/4 动的是 status 进控制类 —— 同一个 op 名底下那一封从"带会话读数
-#: 的普通答案"变成"控制类那一封"。版本随这条线的语义动，旧版本的意思不许被悄悄改写。
-PORT_PROTOCOL = "mmdm.control/4"
+#: 的普通答案"变成"控制类那一封"；/5 动的是 run / run_script 答案里 logs 那一格的意思（会话账的新行，
+#: 不再是命令日志的新行）。版本随这条线的语义动，旧版本的意思不许被悄悄改写。
+PORT_PROTOCOL = "mmdm.control/5"
 
 # ============================ 包内 README 的"控制端口"那一节（票 02：也从目录取） ============================
 #

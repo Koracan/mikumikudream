@@ -15,7 +15,7 @@
 namespace mmdm {
 namespace {
 
-const char kApiJsonSchema[] = "mmdm.api/2";
+const char kApiJsonSchema[] = "mmdm.api/3";
 
 std::string quoted(const std::string& value) { return json::quote(value); }
 
