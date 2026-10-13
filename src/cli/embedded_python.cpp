@@ -35,18 +35,16 @@ PyObject* g_unknown_operator_error = nullptr;
 PyObject* g_context_refused_error = nullptr;
 PyObject* g_refusal_types = nullptr;   // (上面四个,) —— "这是不是拒绝"只问这一句
 
-//   一次执行所绑的会话。空 = 这个前端压根没有会话（命令行那个程序就是这样），于是每一条旧面
+//   一次执行所绑的会话。空 = 这个前端压根没有会话（命令行那个程序就是这样），于是每一条
 //   命令都按缺会话具名拒绝，**算子的交互入口**也拿不到交互上下文（同一句具名拒绝）——
 //   而不是「静默半成功」。
-SessionBinding* g_session_binding = nullptr;
+SessionAccess* g_session_access = nullptr;
 
 //   界面层那一层的出口：**登记制**（见 register_ui_python_module）。没有人登记 = 这个前端没有那一层
-//   —— `import mmdm_gui` 于是是那一次具名拒绝，机读出口里那一块整个缺席。
+//   —— import 那个新模块于是是那一次具名拒绝，机读出口里那一块整个缺席。
 PythonModuleInit g_ui_module_init = nullptr;
 const std::vector<PythonEntryDecl>* g_ui_module_entries = nullptr;
 const std::vector<PythonRefusalDecl>* g_ui_module_refusals = nullptr;
-
-//   模块初始化时把 mmdm.session 装上去（函数体在下面那一段；这里先声明，因为 PyInit 在前）。
 void attach_session_namespace(PyObject* module);
 
 const char kModuleDoc[] =
@@ -201,8 +199,8 @@ PyObject* make_result_dict(const std::string& name, const OperatorResult& result
     Py_DECREF(py_name);
     Py_DECREF(log);
     //   数据那一半：**只有声明了它的算子**（注册表上那一份声明，不重名）而且这一跑真的跑过才带。
-    //   交出去的是**解析好的对象**，不是那段文本 —— 与 mmdm.session 读会话状态走的是**同一处**
-    //   解析（parse_one_json_object），所以"这段不是一份 JSON 对象"在每个出口都是同一句具名拒绝。
+    //   交出去的是**解析好的对象**，不是那段文本 —— 那条数据那一半走的是**同一处**解析
+    //   （parse_one_json_object），所以"这段不是一份 JSON 对象"在每个出口都是同一句具名拒绝。
     if (answer_ran) {
         const Operator* declaration = Registry::instance().find(name);
         if (declaration != nullptr && declaration->answer_carries_data) {
@@ -354,10 +352,16 @@ PyObject* py_invoke_operator(PyObject* /*self*/, PyObject* args, PyObject* kwarg
     //   —— 哪几格由 gui/session_borrow.cpp 那一处说，控制端口的 invoke 路借的是同一个地方，所以
     //   一个算子在两条路上看到的是同一个答复。没有绑定的那一侧（命令行那个程序）传空指针，那是
     //   "这个前端没有窗口"这个答复，算子自己的 poll 照旧具名拒绝。
+    //   「这一段脚本点了名没有」（端口那条收尾据此把窗口推给会话）在这里交给前端：判定"哪几条
+    //   点名要外观"只有一处（gui/session_executor.cpp 的 names_the_appearance），而只有**脚本**
+    //   那条路问它 —— 端口自己那条 run_operator 不算（那条路径默认什么都不算，也就不会把"点了名"
+    //   漏给下一条脚本）。
+    if (g_session_access != nullptr) g_session_access->the_script_named(name);
+
     InteractionContext borrowed;
     InteractionContext* context = nullptr;
-    if (g_session_binding != nullptr) {
-        g_session_binding->borrow_interaction_context(name, &borrowed);
+    if (g_session_access != nullptr) {
+        g_session_access->borrow_interaction_context(name, &borrowed);
         context = &borrowed;
     }
     OperatorResult result;
@@ -428,7 +432,6 @@ PyObject* PyInit_mmdm() {
         return nullptr;
     }
     Py_DECREF(defined);
-    attach_session_namespace(module);
     g_flag_scope_error = PyObject_GetAttrString(module, "FlagScopeError");
     g_invalid_params_error = PyObject_GetAttrString(module, "InvalidParamsError");
     g_unknown_operator_error = PyObject_GetAttrString(module, "UnknownOperatorError");
@@ -536,7 +539,7 @@ std::string pth_file_for(const std::string& home, const std::string& abi) {
 }
 
 // ============================================================================
-// mmdm.session：脚本看**那个会话**的那一面（控制台 / 端口 / 脚本入口共用这一份）
+// 缺什么就报什么：这几句话是**那个**前端要交出去的具名拒绝
 // ============================================================================
 
 //   一个会话蕴含一个窗口（窗口持有会话）。所以「缺窗口」「缺会话」这两句拒绝都问注册表那
@@ -558,20 +561,11 @@ std::string no_session_refusal(const std::string& what) { return no_session_refu
 
 std::string no_window_refusal(const std::string& what) { return no_window_refusal_impl(what); }
 
-//   会话上那一族名字的**唯一**声明表住在算子层（operators/session_family.h）：这个命名空间与
-//   机读出口那一块都渲染自它，所以"模块里真的有这些"与"声明说有这些"只有一个答案。这里不留
-//   第二份 —— 同一件事的第二处声明迟早会与第一处漂开。
-
 namespace {
 
-//   验收注入（可控，不靠真信号）：设了它就把喂给解析那一步的那串文本换成它的值 —— 于是「那串不是
-//   一份 JSON 对象」这条路能被**确定性**地造出来（真损坏 / 真信号都没法保证造得出）。它只影响被
-//   显式设置的那一次运行。
-const char kSessionStateInjection[] = "MMDM_SESSION_STATE_JSON";
-
-//   「一段文本 -> 解析好的一份对象」**只有这一处**实现（会话命令的返回值与算子答案的数据那一半
-//   各调它一次）。解析用的是**运行期那个解释器自己的 json.loads**（标准库在运行期里），C++ 这边
-//   不手搓第二个 JSON 解析器 —— 两份解析器迟早会漂，而漂掉的那一份给出的对象没人判得出来。
+//   「一段文本 -> 解析好的一份对象」**只有这一处**实现：算子答案的数据那一半调它。解析用的是
+//   **运行期那个解释器自己的 json.loads**（标准库在运行期里），C++ 这边不手搓第二个 JSON 解析器
+//   —— 两份解析器迟早会漂，而漂掉的那一份给出的对象没人判得出来。
 //
 //   解析不了**、或解析得回来但那不是一份对象**（数组 / 数字 / 字符串 / null）= **具名拒绝**（与缺窗口 /
 //   缺会话同一条路：ContextRefusedError、exit_code 2）。那串字节是同一个可执行文件自己拼的，拼坏了是
@@ -602,127 +596,6 @@ PyObject* parse_one_json_object(const std::string& name, const std::string& text
         return nullptr;
     }
     return parsed;
-}
-
-//   会话状态那一份：在**同一处解析**之上多一格"验收注入"（可控地把那串文本换掉，好确定性地造出
-//   "不是一份 JSON 对象"那条路）。它只影响被显式设置的那一次运行。
-PyObject* session_state_object(const std::string& name, const std::string& produced)
-{
-    const char* injected = std::getenv(kSessionStateInjection);
-    return parse_one_json_object(name, injected == nullptr ? produced : std::string(injected));
-}
-
-//   mmdm.session.<名字> 的实现：self 是**命令名**（PyCFunction_NewEx 把它绑在描述符上），
-//   参数是位置参数 + 关键字参数（都按 str 收，形状判定与会话名都在会话那一侧做）。
-PyObject* py_session_command(PyObject* self, PyObject* args, PyObject* kwargs)
-{
-    const char* command = PyUnicode_AsUTF8(self);
-    if (command == nullptr) return nullptr;
-    const std::string name = std::string("session.") + command;
-    SessionBinding* binding = g_session_binding;
-    if (binding == nullptr) {
-        PyErr_SetString(g_context_refused_error, no_session_refusal(name).c_str());
-        return nullptr;
-    }
-    if (std::strcmp(command, "state") == 0) {
-        //   读状态这条与下面那条通用路径返回**同一件事**：解析好的对象（session_state_object）。
-        return session_state_object(name, binding->state_json());
-    }
-    if (std::strcmp(command, "log") == 0) {
-        PyObject* list = PyList_New(0);
-        if (list == nullptr) return nullptr;
-        for (const std::string& line : binding->session_account()) {
-            PyObject* item = PyUnicode_FromString(line.c_str());
-            if (item == nullptr || PyList_Append(list, item) != 0) {
-                Py_XDECREF(item);
-                Py_DECREF(list);
-                return nullptr;
-            }
-            Py_DECREF(item);
-        }
-        return list;
-    }
-    std::vector<std::string> positional;
-    const Py_ssize_t count = PyTuple_Size(args);
-    for (Py_ssize_t i = 0; i < count; ++i) {
-        PyObject* item = PyObject_Str(PyTuple_GetItem(args, i));
-        if (item == nullptr) return nullptr;
-        const char* text = PyUnicode_AsUTF8(item);
-        if (text != nullptr) positional.push_back(std::string(text));
-        Py_DECREF(item);
-        if (PyErr_Occurred() != nullptr) return nullptr;
-    }
-    std::vector<std::pair<std::string, std::string>> named;
-    if (kwargs != nullptr) {
-        PyObject* key = nullptr;
-        PyObject* value = nullptr;
-        Py_ssize_t pos = 0;
-        while (PyDict_Next(kwargs, &pos, &key, &value)) {
-            PyObject* text = PyObject_Str(value);
-            if (text == nullptr) return nullptr;
-            const char* body = PyUnicode_AsUTF8(text);
-            const char* field = PyUnicode_AsUTF8(key);
-            if (field == nullptr || body == nullptr) {
-                Py_DECREF(text);
-                return nullptr;
-            }
-            named.emplace_back(std::string(field), std::string(body));
-            Py_DECREF(text);
-        }
-    }
-    const SessionCommandResult result = binding->run(command, positional, named);
-    if (result.refused) {
-        PyErr_SetString(g_context_refused_error, result.text.c_str());
-        return nullptr;
-    }
-    //   其余每一条会话命令也返回**数据**（跑完之后的会话状态，解析好的对象）—— 规则只有一条：
-    //   会话命令返回数据；唯一的一条例外是上面那个 log()，它返回字符串列表。
-    return session_state_object(name, result.state_json);
-}
-
-//   一个方法描述符，**每一项**都拿它：区分它们的是绑在 self 上的那个命令名，所以「模块里
-//   真的有这些方法」与算子层那一张声明表是同一份生成的。
-PyMethodDef kSessionMethod = {
-    "session_command",
-    reinterpret_cast<PyCFunction>(reinterpret_cast<void (*)()>(py_session_command)),
-    METH_VARARGS | METH_KEYWORDS,
-    "run one session command on the session this front end is driving",
-};
-
-}  // namespace
-
-namespace {
-
-void attach_session_namespace(PyObject* module)
-{
-    PyObject* space = PyModule_New("mmdm.session");
-    if (space == nullptr) return;
-    for (const SessionRowDecl& row : session_rows()) {
-        PyObject* command = PyUnicode_FromString(row.command.c_str());
-        if (command == nullptr) break;
-        PyObject* method = PyCFunction_NewEx(&kSessionMethod, command, module);
-        Py_DECREF(command);
-        if (method == nullptr) break;
-        //   逐条的那一句文档住在声明表里，不进 __doc__：
-        //   builtin_function_or_method 的 __doc__ 不可写，硬写会让整个模块初始化崩。
-        const int put = PyObject_SetAttrString(space, row.name.c_str(), method);
-        Py_DECREF(method);
-        if (put != 0) break;
-    }
-    PyObject* doc = PyUnicode_FromString(
-        "the session this front end is driving, read and changed the way the window changes it\n"
-        "state() and every other session command return the session state as DATA - the parsed\n"
-        "object itself, so index it directly (state()[\"frame\"]); log() is the one that returns\n"
-        "the list of strings this session has logged. Text this front end cannot parse back into\n"
-        "that object is refused by name instead of being handed out as text. A command this\n"
-        "context cannot run is refused by name (ContextRefusedError, exit_code 2, nothing done)\n"
-        "with the very line the command line prints for the same refusal.");
-    if (doc != nullptr) {
-        PyObject_SetAttrString(space, "__doc__", doc);
-        Py_DECREF(doc);
-    }
-    PyObject_SetAttrString(module, "session", space);
-    Py_DECREF(space);
 }
 
 }  // namespace
@@ -819,9 +692,9 @@ int run_python_script(const std::string& script_path, const std::vector<std::str
 }
 
 
-void set_session_binding(SessionBinding* binding) { g_session_binding = binding; }
-void clear_session_binding() { g_session_binding = nullptr; }
-SessionBinding* bound_session_binding() { return g_session_binding; }
+void set_session_access(SessionAccess* access) { g_session_access = access; }
+void clear_session_access() { g_session_access = nullptr; }
+SessionAccess* bound_session_access() { return g_session_access; }
 
 namespace {
 
@@ -1194,7 +1067,7 @@ ScriptInterpreter::ScriptInterpreter() = default;
 
 ScriptInterpreter::~ScriptInterpreter()
 {
-    clear_session_binding();
+    clear_session_access();
     //   命名空间属于解释器：必须先 DECREF 它，再停解释器。
     if (globals_ != nullptr) Py_DECREF(globals_);
     globals_ = nullptr;
@@ -1239,9 +1112,9 @@ ScriptReport ScriptInterpreter::run(const std::string& code)
     //   取消旗标」是同一条纪律）。到了这一步还挂着的解释器级异常都不是这条执行的，一律清掉：
     //   留着一个挂着的异常比解掉一次没人按过的中断更难查。
     if (PyErr_CheckSignals() != 0) PyErr_Clear();
-    SessionBinding* binding = g_session_binding;
+    SessionAccess* access = g_session_access;
     std::vector<std::string> before;
-    if (binding != nullptr) before = binding->session_account();
+    if (access != nullptr) before = access->session_account();
     //   这一次回显的东西**只有它自己的**：上一次执行回显过的不许流进来（那是 REPL 的屏幕，
     //   不是这一次的结论）。
     g_display_output.clear();
@@ -1315,12 +1188,11 @@ ScriptReport ScriptInterpreter::run(const std::string& code)
     }
     ++executions_;
 
-    if (binding != nullptr) {
-        const std::vector<std::string> after = binding->session_account();
+    if (access != nullptr) {
+        const std::vector<std::string> after = access->session_account();
         report.account_before = before.size();
         report.account_after = after.size();
         for (std::size_t i = before.size(); i < after.size(); ++i) report.account_lines.push_back(after[i]);
-        report.state_json = binding->state_json();
     }
     return report;
 }

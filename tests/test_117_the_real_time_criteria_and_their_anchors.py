@@ -456,8 +456,8 @@ class TheRealWindowInTheRealTimePreviewTest(unittest.TestCase):
         #   最后那一次点名要外观是必要的：世界要等一个**需要它的读**点名才走过去，这一条判的是"世界就站
         #   在游标那一帧上继续走"，所以先把世界走到那一帧上（那一步的读数不参与判据）。
         cls.opened_request = cls.run_script(
-            "mmdm.session.open_model(%r)\nmmdm.session.open_motion(%r)\n"
-            "mmdm.session.set_preview(%r)\nmmdm.session.set_frame(%d)\nmmdm.session.appearance()"
+            "mmdm.invoke_operator('open_model', path=%r)['data']\nmmdm.invoke_operator('open_motion', path=%r)['data']\n"
+            "mmdm.invoke_operator('set_preview', name=%r)['data']\nmmdm.invoke_operator('set_frame', frame=%d)['data']\nmmdm.invoke_operator('appearance')['data']"
             % (PENDULUM_MODEL, PENDULUM_MOTION, REAL_TIME, STAND_FRAME))
         cls.opened = cls.opened_request.get("state") or {}
 
@@ -472,8 +472,8 @@ class TheRealWindowInTheRealTimePreviewTest(unittest.TestCase):
         #   这一读**只读状态**：点名的外观会把世界跑到游标那一帧上，那就把"只挪游标不碰世界"这条读数
         #   自己弄没了（跑世界的是那次点名，不是那次挪动）。
         cls.world_before_move = cls.after.get("world_frame")
-        cls.to_export = cls.run_script("mmdm.session.set_preview(%r)" % EXPORT)
-        cls.moved = cls.run_script("mmdm.session.set_frame(%d)" % (STAND_FRAME + CURSOR_MOVE))
+        cls.to_export = cls.run_script("mmdm.invoke_operator('set_preview', name=%r)['data']" % EXPORT)
+        cls.moved = cls.run_script("mmdm.invoke_operator('set_frame', frame=%d)['data']" % (STAND_FRAME + CURSOR_MOVE))
         cls.after_move_state = cls.state()
         cls.after_move = reading_of(cls.after_move_state, {}, {}, {})
 
@@ -503,7 +503,7 @@ class TheRealWindowInTheRealTimePreviewTest(unittest.TestCase):
 
     @classmethod
     def state(cls):
-        return cls.run_script("mmdm.session.state()").get("state") or {}
+        return cls.run_script("mmdm.invoke_operator('state')['data']").get("state") or {}
 
     @classmethod
     def named(cls, code):
@@ -526,7 +526,7 @@ class TheRealWindowInTheRealTimePreviewTest(unittest.TestCase):
 
     @classmethod
     def appearance(cls):
-        return cls.named("mmdm.session.appearance()")
+        return cls.named("mmdm.invoke_operator('appearance')['data']")
 
     @classmethod
     def reading(cls):

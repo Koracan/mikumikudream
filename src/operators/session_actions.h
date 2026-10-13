@@ -13,8 +13,8 @@
 
 namespace mmdm {
 
-//   一条命令的答案：结论（人读的那一句）与**这一次运行产出的那份文档**（旧面拿它当自己的数据，
-//   算子面的答案也拿它当数据那一半 —— 两条面交的是同一次运行的那一份）。
+//   一条动作的答案：结论（人读的那一句）与**这一次运行产出的那份文档**（算子答案的数据那一半
+//   就是它）。
 struct SessionActionAnswer {
     bool refused = false;      // 拒绝 = 什么都没做
     std::string text;          // 接口文本（英文）：结论；拒绝时**逐字**就是那一句具名拒绝
@@ -27,9 +27,8 @@ class SessionActions {
 public:
     virtual ~SessionActions() = default;
 
-    //   跑一条动作。label = **调用方对自己**的叫法：旧面说 session.<命令>，算子面说算子名。
-    //   实现里一个字节都不许自己拼它 —— 同一件拒绝要说出哪个名字，由调用方那一处说了算（否则
-    //   同一个动作在两个面上有两句名字）。
+    //   跑一条动作。label = **调用方对自己**的叫法（就是那条算子的名字）。
+    //   实现里一个字节都不许自己拼它 —— 同一件拒绝要说出哪个名字，由调用方那一处说了算。
     virtual SessionActionAnswer run(const std::string& label, const std::string& action,
                                     const std::vector<std::string>& positional,
                                     const std::vector<std::pair<std::string, std::string>>& named) = 0;

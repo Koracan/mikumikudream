@@ -82,8 +82,6 @@ FIXED_SECTION_SUMMARIES = (
      "the one exit-code table every front end shares, from judged yes to no such entry"),
     (api_doc.API_DOC_REFUSALS_HEADING,
      "what a refusal means, which exception carries it, and the exit code that exception leaves"),
-    (api_doc.API_DOC_SESSION_HEADING,
-     "the session commands that read and change what the window the user is looking at shows"),
     (api_doc.API_DOC_OPERATORS_HEADING,
      "one section below per visible operator, each with what it does and the parameters it takes"),
 )
@@ -196,18 +194,14 @@ def section_summary(payload, heading, group):
             return sentence
     prefix = api_doc.API_DOC_SECTION_PREFIX
     name = heading[len(prefix):] if heading.startswith(prefix) else ""
-    if name and group == api_doc.API_DOC_SESSION_HEADING:
-        for entry in api_doc.session_commands(payload):
-            if str(entry.get("name", "")) == name:
-                return _one_line(entry.get("summary", ""))
-    elif name and group == api_doc.API_DOC_OPERATORS_HEADING:
+    if name and group == api_doc.API_DOC_OPERATORS_HEADING:
         for entry in api_doc.visible_operators(payload):
             if str(entry.get("name", "")) == name:
                 return _one_line(entry.get("summary", ""))
-    raise ValueError("the skill has no one-line summary for the section %r under %r: a session-command section "
-                     "and an operator section each take it from the machine-readable export and the fixed "
-                     "sections take it from this generator; that heading is none of them, so its index line "
-                     "cannot be rendered" % (heading, group))
+    raise ValueError("the skill has no one-line summary for the section %r under %r: an operator"
+                     " section takes it from the machine-readable export and the fixed sections take it"
+                     " from this generator; that heading is none of them, so its index line cannot be"
+                     " rendered" % (heading, group))
 
 
 def pointer_lines(payload, doc_text):
@@ -374,7 +368,6 @@ def _pointer_problems(payload, doc_text, skill_text):
     doc_lines = doc_text.splitlines()
     #   文档自己显示的那几句：按**组**解析（算子那一组一份读法、会话命令那一组另一份读法）。
     shown_operators = api_doc.api_doc_sections(doc_text)
-    shown_sessions = api_doc.api_doc_session_rows(doc_text) or {}
     for heading, start, end, summary in found:
         queue = occurrences.get(heading)
         if not queue or taken[heading] >= len(queue):
@@ -400,9 +393,6 @@ def _pointer_problems(payload, doc_text, skill_text):
         shown = None
         if name and group == api_doc.API_DOC_OPERATORS_HEADING:
             section = shown_operators.get(name)
-            shown = section["summary"] if section else None
-        elif name and group == api_doc.API_DOC_SESSION_HEADING:
-            section = shown_sessions.get(name)
             shown = section["summary"] if section else None
         if shown is None:
             continue

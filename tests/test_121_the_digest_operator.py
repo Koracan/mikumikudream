@@ -173,10 +173,10 @@ class TheDigestOperatorTest(unittest.TestCase):
             raise AssertionError("the window opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
         cls.answers = {}
-        for label, code in (("open_model", "mmdm.session.open_model(%r)" % cls.model),
-                            ("open_motion", "mmdm.session.open_motion(%r)" % cls.motion),
-                            ("warm frame", "mmdm.session.set_frame(%d)" % WARM_FRAME),
-                            ("select a bone", "mmdm.session.select_bone(%d)" % WARMED_BONE)):
+        for label, code in (("open_model", "mmdm.invoke_operator('open_model', path=%r)['data']" % cls.model),
+                            ("open_motion", "mmdm.invoke_operator('open_motion', path=%r)['data']" % cls.motion),
+                            ("warm frame", "mmdm.invoke_operator('set_frame', frame=%d)['data']" % WARM_FRAME),
+                            ("select a bone", "mmdm.invoke_operator('select_bone', index=%d)['data']" % WARMED_BONE)):
             answer = cls.run_script(code)
             if not answer.get("ok"):
                 raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
@@ -189,7 +189,7 @@ class TheDigestOperatorTest(unittest.TestCase):
             EDIT_SCOPE: other["edit_data"],
             #   视口那一批：那一格是**内容摘要**（装配自己不算摘要，它拼的是身份）——
             #   值与改动前那一份逐位相同：这一条正控一字未动。
-            VIEWPORT_SCOPE: cls.answer_object("mmdm.session.appearance()").get("upload_batch_sha256"),
+            VIEWPORT_SCOPE: cls.answer_object("mmdm.invoke_operator('appearance')['data']").get("upload_batch_sha256"),
             FRAME_SCOPE: other["frame"],
         }
         #   三个作用域各点名一次（这一跑的三份答案就是后面所有判据的读数）。
@@ -206,12 +206,12 @@ class TheDigestOperatorTest(unittest.TestCase):
         cls.brackets = {
             "a command that changed nothing": cls.bracket(
                 "a command that changed nothing",
-                "mmdm.session.select_bone(%d)\nmmdm.session.set_frame(%d)" % (READ_BRACKET_BONE, WARM_FRAME)),
+                "mmdm.invoke_operator('select_bone', index=%d)['data']\nmmdm.invoke_operator('set_frame', frame=%d)['data']" % (READ_BRACKET_BONE, WARM_FRAME)),
             "the digest request": cls.bracket("the digest request", digest_scope_code(EDIT_SCOPE)),
         }
         #   改一个受摘要覆盖的字节：编辑前后各求一次（三个作用域各一对）。
         cls.before_edit = {scope: cls.answer_object(digest_scope_code(scope)) for scope in SCOPES}
-        cls.edit = cls.run_script("mmdm.session.edit_pose(%r, %r)" % (EDIT_COMPONENT, EDIT_VALUE))
+        cls.edit = cls.run_script("mmdm.invoke_operator('edit_pose', component=%r, value=%r)['data']" % (EDIT_COMPONENT, EDIT_VALUE))
         cls.after_edit = {scope: cls.answer_object(digest_scope_code(scope)) for scope in SCOPES}
         #   退出口：不认识的 scope、对不上的帧、对不上的预览。
         cls.unknown_scope = cls.refused_script(digest_scope_code(UNKNOWN_SCOPE))
@@ -220,7 +220,7 @@ class TheDigestOperatorTest(unittest.TestCase):
         cls.pinned_preview = cls.refused_script("mmdm.session.%s(%r, 'None', 'None', %r)"
                                                 % (DIGEST_COMMAND, EDIT_SCOPE, OTHER_PREVIEW))
         #   普通答案里那几格是缺席（键集来自脚本印出来的那份对象）。
-        cls.ordinary = cls.answer_object("mmdm.session.select_bone(0)")
+        cls.ordinary = cls.answer_object("mmdm.invoke_operator('select_bone', index=0)['data']")
         #   第三面：窗口会话命令（控制台那条 console: 路）。
         cls.console = cls.console_face(cls.model, cls.motion)
 
@@ -319,9 +319,9 @@ class TheDigestOperatorTest(unittest.TestCase):
         env["MMDM_DATA_DIR"] = os.path.join(TMP, "probe")
         argv = [environment.exe, "window_probe",
                 "--op", "console:import mmdm",
-                "--op", "console:mmdm.session.open_model(%r)" % model.replace("\\", "/"),
-                "--op", "console:mmdm.session.open_motion(%r)" % motion.replace("\\", "/"),
-                "--op", "console:mmdm.session.set_frame(%d)" % WARM_FRAME,
+                "--op", "console:mmdm.invoke_operator('open_model', path=%r)['data']" % model.replace("\\", "/"),
+                "--op", "console:mmdm.invoke_operator('open_motion', path=%r)['data']" % motion.replace("\\", "/"),
+                "--op", "console:mmdm.invoke_operator('set_frame', frame=%d)['data']" % WARM_FRAME,
                 "--op", "console:print(%r + mmdm.session.%s(%r, 'None', 'None', 'None')['%s'])"
                         % (CONSOLE_MARK, DIGEST_COMMAND, FRAME_SCOPE, VALUE_CELL)]
         proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",

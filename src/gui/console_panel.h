@@ -33,7 +33,7 @@ public:
 
     // 宿主告诉这一层「这一次执行跑在谁身上」。返回空值 = 这个前端没有会话（于是每一条
     // 会话命令按缺会话具名拒绝）。
-    void set_target_provider(std::function<mmdm::SessionBinding*()> provider);
+    void set_target_provider(std::function<mmdm::SessionAccess*()> provider);
 
     // 跑一段代码（面板的「运行」按钮、回车、窗口探针那条 op 都走它 —— 一条路径）。
     mmdm::ScriptReport run(const std::string& code);
@@ -54,7 +54,7 @@ private:
     QPlainTextEdit* output_ = nullptr;
     QLineEdit* input_ = nullptr;
     QToolButton* run_button_ = nullptr;
-    std::function<mmdm::SessionBinding*()> target_provider_;
+    std::function<mmdm::SessionAccess*()> target_provider_;
     mmdm::ScriptInterpreter interpreter_;
     mmdm::ScriptReport last_;
 };

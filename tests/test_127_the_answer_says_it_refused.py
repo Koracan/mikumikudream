@@ -195,7 +195,7 @@ def edit_digest(port):
 
 def open_a_session(port):
     """这一段脚本开一个会话、进导出预览（下面那几处拒绝的**前提**），返回那一刻的状态文档。"""
-    opened = run_script(port, "mmdm.session.open_model(%r)\nmmdm.session.open_motion(%r)\n"
+    opened = run_script(port, "mmdm.invoke_operator('open_model', path=%r)['data']\nmmdm.invoke_operator('open_motion', path=%r)['data']\n"
                         % (MODEL, MOTION))
     if opened.get("exit_code") != 0:
         raise AssertionError("the session could not be opened: %s" % fold(json.dumps(opened)))

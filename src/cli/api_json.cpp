@@ -169,40 +169,6 @@ void append_python_module(std::string& out, const std::string& name,
     out += "  }";
 }
 
-//   会话命令那一族（mmdm.session.*）：脚本与外部驱动方真正用来驱动会话的那些名字。
-//   渲染自算子层那一份声明表（operators/session_family.h 的 session_rows()）⇒「那一族真的有这些」
-//   与「出口报这些」只有一个答案。
-//
-//   参数那一格与算子那张**同一个形状**（见 param_object / append_param_rows）：每个参数一个对象，
-//   带一句说明；闭集那一格带合法取值（edit_pose 的 component 就是那七个姿态分量名，名字来自
-//   eval/pose_components.h 那一份唯一声明，这里不抄）。会话命令的参数都收一个值（个数与名字由
-//   声明表定，判据在 session_executor.cpp），而"必填"那一格照抄声明里那一格：一个名字两条路的那
-//   一行里它是**并集**表 —— 只有"两条路都真的需要"的那几个是必填，命令行那条路自己的要求（例如
-//   --model）由它自己的实现具名拒绝。闭集那一格报的是**这一条路**收的那几个取值（两条路不同的
-//   那一格在声明里也只有一处：参数的 session_values）。
-void append_session(std::string& out) {
-    const std::vector<SessionRowDecl>& commands = session_rows();
-    out += "[\n";
-    for (std::size_t i = 0; i < commands.size(); ++i) {
-        out += "    {\n";
-        out += "      \"name\": " + quoted(commands[i].name) + ",\n";
-        out += "      \"params\": ";
-        std::vector<std::string> rows;
-        rows.reserve(commands[i].params.size());
-        for (const SessionRowParam& param : commands[i].params) {
-            const std::string& values =
-                param.session_values.empty() ? param.values : param.session_values;
-            rows.push_back(param_object(param.name, param.required, true, param.help,
-                                        split_csv(values.c_str())));
-        }
-        append_param_rows(out, rows);
-        out += ",\n";
-        out += "      \"summary\": " + quoted(commands[i].doc) + "\n";
-        out += "    }";
-        out += (i + 1 == commands.size()) ? "\n" : ",\n";
-    }
-    out += "  ]";
-}
 //   控制端口那一块：协议号 / 逐 op 表 / 请求与响应的字段表 / 五张块表 / 那几条数。它**照搬**
 //   control/control_port_declaration.h 那一份声明（窗口那一侧读的也是它）—— 出口自己一个名字、
 //   一个数字都不写，所以「加一个 op / 改一条限额」只改那一处，而这一块跟着动。
@@ -308,9 +274,6 @@ std::string api_json_text() {
         append_python_module(out, ui_python_module_name(), ui_python_module_entries(),
                              ui_python_module_refusals());
     }
-    out += ",\n";
-    out += "  \"session\": ";
-    append_session(out);
     out += ",\n";
     out += "  \"operators\": ";
     append_operators(out);

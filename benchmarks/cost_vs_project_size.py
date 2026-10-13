@@ -85,18 +85,18 @@ SCALES = scale_motion.DEFAULT_SCALES                   # (1, 2, 4)
 KEYS_PER_TRACK = scale_motion.DEFAULT_KEYS_PER_TRACK   # 1x 每轨 73 个键 ⇒ 206 轨 ⇒ 15038 键
 SPAN = scale_motion.DEFAULT_SPAN                       # 0..7191，与真动作同一条帧域
 #: 那**同一段**小脚本：一条纯读命令（选一根骨 + 擦到它已经站着的帧）。三档跑的字面量逐字相同。
-READ_SCRIPT = "mmdm.session.select_bone(0)\nmmdm.session.set_frame(0)"
+READ_SCRIPT = "mmdm.invoke_operator('select_bone', index=0)['data']\nmmdm.invoke_operator('set_frame', frame=0)['data']"
 #: 编辑那一段：改的是第 0 根骨在当前帧上的平移 y，值由生成器给（与样本里任何值都不同）。
 EDIT_COMPONENT = "py"
 #: 那个括号里**点名**要一份编辑数据摘要的那一条会话命令（前后各一次：它的 64 位就是 excess 的
 #: 那笔账的参照）。一条常规编辑命令自己一遍都不算，所以那两遍由这个括号自己付（与测试那一侧同形）。
-EDIT_DIGEST_CALL = "mmdm.session.digest('edit_data', 'None', 'None', 'None')"
+EDIT_DIGEST_CALL = "mmdm.invoke_operator('digest', scope='edit_data', frame='None', start_frame='None', preview='None')['data']"
 
 
 def edit_script(repeat):
     """一个编辑括号里那几行（逐字）：点名求一次摘要 -> 真的改一个值 -> 再点名求一次。"""
     return "\n".join([EDIT_DIGEST_CALL,
-                      "mmdm.session.edit_pose(%r, %r)" % (EDIT_COMPONENT, edit_value(repeat)),
+                      "mmdm.invoke_operator('edit_pose', component=%r, value=%r)['data']" % (EDIT_COMPONENT, edit_value(repeat)),
                       EDIT_DIGEST_CALL])
 
 
@@ -300,8 +300,8 @@ class Session(object):
 def measure_one_scale(session, model, record):
     """一档规模：把会话换成这一份样本，再各取若干次只读括号与编辑括号的读数。"""
     label = record["label"]
-    for code in ("mmdm.session.open_model(%r)" % model,
-                 "mmdm.session.open_motion(%r)" % record["path"]):
+    for code in ("mmdm.invoke_operator('open_model', path=%r)['data']" % model,
+                 "mmdm.invoke_operator('open_motion', path=%r)['data']" % record["path"]):
         answer = session.run_command(code)
         if not answer.get("ok"):
             raise AssertionError("%s did not run: %s" % (code, fold(json.dumps(answer))))
@@ -309,8 +309,8 @@ def measure_one_scale(session, model, record):
          % (label, record["keys"], record["tracks"], record["keys_per_track"], record["bytes"],
             record["span"]))
     #   括号之外的两步：选一根骨、擦到它已经站着的帧（世界留在起始帧上不动）。
-    session.run_command("mmdm.session.select_bone(0)")
-    session.run_command("mmdm.session.set_frame(0)")
+    session.run_command("mmdm.invoke_operator('select_bone', index=0)['data']")
+    session.run_command("mmdm.invoke_operator('set_frame', frame=0)['data']")
     reads = [session.bracket("%s read[%d]" % (label, i), READ_SCRIPT) for i in range(READ_REPEATS)]
     #   每一次编辑写的是**另一个**值：写回缝在值没变时会短路，那一段测的就不是编辑了。
     edits = [session.bracket("%s edit[%d]" % (label, i), edit_script(i),
@@ -506,7 +506,7 @@ def edit_excess_over_digest_growth():
                 "edits_per_scale": EDIT_REPEATS,
                 "edit_value": arm.get("wrote"),
                 #   min-of-N 的胜者是哪一笔：它的实参随机器变，装不进源码里的字面量，所以在读数里点名。
-                "reported_edit_call": "mmdm.session.edit_pose(%r, %r)" % (EDIT_COMPONENT, arm.get("wrote")),
+                "reported_edit_call": "mmdm.invoke_operator('edit_pose', component=%r, value=%r)['data']" % (EDIT_COMPONENT, arm.get("wrote")),
                 "reported_edit_repeat": arm.get("repeat"),
                 "reported_edit_scale": reported["label"],
                 "item_argv": self_command("edit_excess_over_digest_growth"),
@@ -541,7 +541,7 @@ BENCH_ITEMS = (
                " 2x / 4x motion scale (15038 / 30076 / 60152 keys, one shared frame domain), the least of 4"
                " brackets each; the criterion is the us/key slope between two of those scales (ceiling 0.5),"
                " never an absolute number",
-               "mmdm.session.select_bone(0) | mmdm.session.set_frame(0)",
+               "mmdm.invoke_operator('select_bone', index=0)['data'] | mmdm.invoke_operator('set_frame', frame=0)['data']",
                read_only_command_slope),
     bench_item("edit_excess_over_digest_growth",
                "the contract this reads: an ordinary edit command computes no edit-data digest of its own,"
@@ -554,17 +554,17 @@ BENCH_ITEMS = (
                #   这一格必须是**字面量**：收集器读的是 AST（不 import 本模块），而它同时是这一条读数
                #   的身份（identity_problems() 拿它与 edit_command_line() 当场对账）。EDIT_REPEATS 或那几个
                #   实参一改，这里必须跟着改 —— 对不上时那条待测项自己会红并点名两边的字符串。
-               ("mmdm.session.digest('edit_data', 'None', 'None', 'None') | "
-                "mmdm.session.edit_pose('py', 12.3456789) | "
-                "mmdm.session.digest('edit_data', 'None', 'None', 'None') | "
-                "mmdm.session.digest('edit_data', 'None', 'None', 'None') | "
-                "mmdm.session.edit_pose('py', 12.3457789) | "
-                "mmdm.session.digest('edit_data', 'None', 'None', 'None') | "
-                "mmdm.session.digest('edit_data', 'None', 'None', 'None') | "
-                "mmdm.session.edit_pose('py', 12.345878899999999) | "
-                "mmdm.session.digest('edit_data', 'None', 'None', 'None') | "
-                "mmdm.session.digest('edit_data', 'None', 'None', 'None') | "
-                "mmdm.session.edit_pose('py', 12.345978899999999) | "
-                "mmdm.session.digest('edit_data', 'None', 'None', 'None')"),
+               ("mmdm.invoke_operator('digest', scope='edit_data', frame='None', start_frame='None', preview='None')['data'] | "
+                "mmdm.invoke_operator('edit_pose', component='py', value=12.3456789)['data'] | "
+                "mmdm.invoke_operator('digest', scope='edit_data', frame='None', start_frame='None', preview='None')['data'] | "
+                "mmdm.invoke_operator('digest', scope='edit_data', frame='None', start_frame='None', preview='None')['data'] | "
+                "mmdm.invoke_operator('edit_pose', component='py', value=12.3457789)['data'] | "
+                "mmdm.invoke_operator('digest', scope='edit_data', frame='None', start_frame='None', preview='None')['data'] | "
+                "mmdm.invoke_operator('digest', scope='edit_data', frame='None', start_frame='None', preview='None')['data'] | "
+                "mmdm.invoke_operator('edit_pose', component='py', value=12.345878899999999)['data'] | "
+                "mmdm.invoke_operator('digest', scope='edit_data', frame='None', start_frame='None', preview='None')['data'] | "
+                "mmdm.invoke_operator('digest', scope='edit_data', frame='None', start_frame='None', preview='None')['data'] | "
+                "mmdm.invoke_operator('edit_pose', component='py', value=12.345978899999999)['data'] | "
+                "mmdm.invoke_operator('digest', scope='edit_data', frame='None', start_frame='None', preview='None')['data']"),
                edit_excess_over_digest_growth),
 )

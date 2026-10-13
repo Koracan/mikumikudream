@@ -14,9 +14,6 @@ typedef struct _object PyObject;
 #include <vector>
 
 #include "operators/registry.h"
-//   会话上那一族名字的**唯一**声明表住在算子层：旧面这个命名空间与机读出口那一块都渲染自它
-//   （不是第二份声明），而"哪一条动作要什么上下文"那一列就是算子自己的声明。
-#include "operators/session_family.h"
 #include "runtime/runtime_home.h"
 
 namespace mmdm {
@@ -99,46 +96,26 @@ private:
     PyObject* main_module_ = nullptr;
 };
 
-// ---- mmdm.session：脚本看**那个会话**的那一面 ----
+// ---- 一次执行够到的那份会话：脚本里跑一条算子时借到的东西 ----
 //
 // 算子层与 Python 层都不许依赖 GUI 层（mmdm.exe 不链接 Qt），所以这里是**一个抽象**：
-// 绑什么由那一侧给（gui/session_executor.cpp 给的是窗口持有的 AppSession），这一侧只转发。
-// 绑一次执行的会话只有一个入口（set_session_binding）—— 窗口里的控制台、窗口探针那条
-// 「跑代码」的 op、命令行上的脚本入口都经它，所以「一段 Python 看得见哪个会话」只有一个答案。
+// 绑什么由那一侧给（gui/session_executor.cpp 给的是窗口持有的 AppSession），这一侧只转发两件事
+// —— 一次算子调用借的交互上下文，与脚本执行前后读的那本会话账。绑一次执行的会话只有一个入口
+// （set_session_access）—— 窗口里的控制台、窗口探针那条「跑代码」的 op、命令行上的脚本入口都经
+// 它，所以「一段 Python 看得见哪个会话」只有一个答案。
 
-struct SessionCommandResult {
-    bool refused = false;     // 拒绝 = 什么都没做（退出码问那唯一一份映射要）
-    int exit_code = 0;        // 0 / 1 / 2
-    std::string text;         // 接口文本（英文）：结论；拒绝时**逐字**就是拒绝那一句
-    std::string state_json;   // 跑完之后**现读**的会话状态（一个 JSON 对象的文本）
-};
-
-//   「问一句 / 要一个路径」的答复：界面层那一层给脚本的那条能力。**答案由驱动方喂**（今天那条
-//   答案队列），这一侧只把答复原样交出去 —— 它自己不去点对话框、也不猜一个默认答案。
-//   没有答案就是一次**具名拒绝**（拒绝 = 什么都没做）。
-struct UiAskAnswer {
-    bool refused = false;
-    std::string answer;            // 答复：选中的那一个答案 / 一条路径
-    std::string refusal;           // refused 时：那一句具名拒绝（与命令行上说的逐字相同）
-    std::vector<std::string> report;   // 要原样打出来的那几行（谁在问、答案从哪来、取了第几个）
-};
-
-class SessionBinding {
+class SessionAccess {
 public:
-    virtual ~SessionBinding() = default;
-    virtual bool has_session() const = 0;
-    // 眼前有没有一个**真**窗口（无头平台的空壳不算）：没有 ⇒ 要窗口的调用被具名拒绝。
-    virtual bool has_window() const = 0;
-    virtual std::string surface() const = 0;
-    virtual std::string state_json() const = 0;
-    //   会话自己那本账（只追加）：旧面那条 log() 读它，控制端口 run 答案里那一段切片也读它
-    //   —— 切片 = 这一次执行**新增**的那几行（前后各读一次，取差）。
+    virtual ~SessionAccess() = default;
+    //   会话自己那本账（只追加）：控制端口 run 答案里那一段切片读它 —— 切片 = 这一次执行**新增**
+    //   的那几行（前后各读一次，取差）。
     virtual std::vector<std::string> session_account() const = 0;
-    //   位置参数与关键字参数分开给：命令收哪几个参数是**声明**（算子层那张表，session_rows()），
-    //   形状判定与实现在会话那一侧做，这一侧不猜。
-    virtual SessionCommandResult run(const std::string& command,
-                                     const std::vector<std::string>& positional,
-                                     const std::vector<std::pair<std::string, std::string>>& named) = 0;
+
+    //   这一段脚本刚刚跑过的那条算子**点名要了外观**吗：调用方按算子名问，而"哪几条点名要外观"
+    //   只有一个出处（gui/session_executor.cpp 的 names_the_appearance）。脚本那条路用它把"这一段
+    //   脚本点了名"交给前端 —— 端口那条收尾据此把窗口推给会话；端口自己那条 run_operator 不问它
+    //   （那条路径默认什么都不算）。
+    virtual void the_script_named(const std::string& operator_name) = 0;
 
     //   这一次算子调用借的那份交互上下文：**只有一处**说它带哪几格（gui/session_borrow.cpp 那条
     //   借条），而控制端口的 invoke 路借的是同一个地方 —— 于是"一个算子在这个前端看到什么"在两条
@@ -154,12 +131,12 @@ public:
     virtual UiAskAnswer ask_path(const std::string& kind) = 0;
 };
 
-void set_session_binding(SessionBinding* binding);
-void clear_session_binding();
+void set_session_access(SessionAccess* access);
+void clear_session_access();
 
 //   这一次执行绑的那个前端（没有绑定 = 这个前端一个也没绑上）。界面层那个出口问的是它 ——
-//   "这一次执行看得见哪个前端"仍然只有 set_session_binding 那**一个**入口，这里只是读它。
-SessionBinding* bound_session_binding();
+//   "这一次执行看得见哪个前端"仍然只有 set_session_access 那**一个**入口，这里只是读它。
+SessionAccess* bound_session_access();
 
 // 缺会话 / 缺窗口那两句**具名**拒绝：它们问的是注册表那唯一的一份实现，所以同一件拒绝在
 // 命令行、在控制台、在端口上是逐字相同的那一句。前端要报缺什么就问这两句，不要自己写。
@@ -184,7 +161,6 @@ struct ScriptReport {
     std::size_t account_after = 0;
     //   这一次往**会话账**里追加的那几行（前后两个计数也在：读的人不必再数一遍）。
     std::vector<std::string> account_lines;
-    std::string state_json;         // 跑完之后**现读**的会话状态
 };
 
 // 一个**持久命名空间**：第一次执行定义的变量，第二次仍可见（REPL 语义）。

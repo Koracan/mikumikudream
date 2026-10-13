@@ -1,13 +1,12 @@
-//   会话上那一族名字的**唯一**声明表：会驱动 / 会改会话的动作、点名才给的那几条读数、以及那一格
-//   计数，全都在这一张表里。三个读者从它长出来，没有第二处：
+//   会话上的动作、四条点名读数与那一格计数：**唯一**的声明表。三个读者从它长出来，没有第二处：
 //
-//     * **算子面**：每一行有算子面的都注册一条算子（名字就是这一行的稳定名），而"这条动作需要
-//       什么上下文"就是这一列 —— 它同时是算子自己的 poll 与机读出口报的那几位。绝大多数行只有
-//       **交互**那一半；表里也装得下"一个名字两条路"（那一行把无头那一半与这一行装成同一条算子，
-//       参数表是一张**并集**表：哪条路需要哪个参数由参数的 paths 那一格说）；
-//     * **旧面那一族命名空间**与机读出口的 session 块：**渲染自同一张表**（不是第二份声明）；
-//     * **执行那一侧**：命令名与它收哪几个参数都读这里，所以"那一族写着收哪几个"与"实现读哪几个"
-//       不可能漂成两份。
+//     * **算子面**：每一行都注册一条算子（名字就是这一行的 name），而"这条动作需要什么上下文"就是
+//       这一列 —— 它同时是算子自己的 poll 与机读出口报的那几位。绝大多数行只有**交互**那一半；
+//       表里也装得下"一个名字两条路"（那一行把无头那一半与这一行装成同一条算子，参数表是一张
+//       **并集**表：哪条路需要哪个参数由参数的 paths 那一格说）；
+//     * **执行那一侧**：命令名与它收哪几个参数都读这里，所以"声明里写着收哪几个"与"实现读哪几个"
+//       不可能漂成两份；
+//     * 判据与机读出口：这一行有算子面时算子面的名字 / 一句话 / 参数表都出自它。
 //
 //   为什么住算子层（src/operators）：这一族说的是**会话**上的事，而算子层持有会话与全部实现，
 //   四类前端都是它的读者。住前端那一侧等于让一个前端拥有所有人共用的形状（谁都能再抄一份），
@@ -24,14 +23,14 @@ namespace mmdm {
 //     * NamedReading —— 点名才给的那几条读数（状态 / 证据 / 外观 / 摘要）；
 //     * Count        —— 那一格计数（会话自己记下了几行）：它没有面向脚本的读者，也不成为一条
 //                       点名读数。
-enum class SessionRowKind { Action, NamedReading, Count };
+enum class SessionDeclKind { Action, NamedReading, Count };
 
 //   一个参数**在哪一条路上真的会被履行**（按位或）。两条路合成一个名字的那一行里，这张并集参数表
 //   自己说得出来"哪条路需要谁"，而这件事只有一个出处 —— 就是这里。读它的是**这一族的前置判定**
 //   （另一条路上给了它 ⇒ 具名拒绝，不许接受并丢掉）与判据；给**读者**的那一句写在每个参数自己的
 //   help 里（机读出口与那份文档渲染的都是它）。
-enum SessionRowParamPath : unsigned {
-    kOnTheSessionPath = 1u << 0,   // 交互那条路（mmdm.session.* / invoke）会履行它
+enum SessionDeclParamPath : unsigned {
+    kOnTheSessionPath = 1u << 0,   // 交互那条路（invoke）会履行它
     kOnTheHeadlessPath = 1u << 1,  // 命令行那条路（无头 execute）会履行它
     //   交互那条路上它是一根**钉子**（不是"履行"）：点名了就必须与会话说的一致（对不上具名拒绝），
     //   省略 = 用会话此刻那一份。它也不占位置参数（它不是这一条路收的那样东西）。
@@ -39,11 +38,10 @@ enum SessionRowParamPath : unsigned {
 };
 
 //   这一行的算子面由哪一条路（几条路）组成：
-//     * Session  —— 只有交互那一半：照表造一条 invoke-only 的算子，命令行那个程序上它是"这个
-//                   前端没有这条入口"（rc=3）；
-//     * TwoPaths —— 一个名字两条路：无头那一半实现在算子自己那一处（注册那一步把两半装成同一个
-//                   名字下的那一条算子，见 session_family.cpp 里装配那一段）。
-enum class SessionRowFaceKind { Session, TwoPaths };
+//     * Interactive —— 只有交互那一半：命令行那个程序上它是"这个前端没有这条入口"（rc=3）；
+//     * TwoPaths    —— 一个名字两条路：无头那一半实现在算子自己那一处（注册那一步把两半装成同一
+//                      个名字下的那一条算子，见 session_decls.cpp 里装配那一段）。
+enum class SessionDeclFaceKind { Interactive, TwoPaths };
 
 //   「这一行需要什么交互上下文」：
 //     * None    —— 不需要**现成**的会话（它自己造一个，或者它答的就是那份文档本身），但要在交互
@@ -55,9 +53,9 @@ enum class SessionRowFaceKind { Session, TwoPaths };
 //   区别在后两位：Session 那几行还要一个**现成的会话**，Window 那两条不要（它们答的是眼前那个
 //   窗口，不是会话里的东西）。而"眼前有没有一个**真**窗口"是个**动态**事实（离屏的空壳与真窗口
 //   共用同一个平台标志），它由 poll 当场问一次宿主，不进那几位。
-enum class SessionRowContext { None, Session, Window };
+enum class SessionDeclContext { None, Session, Window };
 
-struct SessionRowParam {
+struct SessionDeclParam {
     std::string name;     // 参数名（关键字参数也按这个名字匹配）
     std::string help;     // 一句英文说明：这个参数要什么、什么格式、**哪条路需要它**
     std::string values;   // **闭集**的合法取值（逗号分隔，按顺序）；空 = 不是闭集
@@ -68,30 +66,30 @@ struct SessionRowParam {
     //   两条路都真的需要它（缺 ⇒ 具名拒绝）。只有这一格才配 required：某一条路自己的要求由那一条
     //   路的实现具名拒绝（命令行那条路缺 --model 就是那样），它的说明写在这个参数的 help 里。
     bool required = true;
-    //   这一格是上面那个枚举（哪一条路会履行它）。默认：交互那条路 —— 本表里绝大多数行只有这一半。
+    //   这一格是上面那个枚举（哪一条路会履行它）。默认：交互那条路 —— 本表里绝大多数参数只有这一半。
     unsigned paths = kOnTheSessionPath;
 };
 
-struct SessionRowDecl {
-    std::string name;                     // 旧面那一侧的名字（Python 属性名）
-    std::string command;                  // 稳定名（算子面那个名字就是它）
-    std::vector<SessionRowParam> params;  // 这一行收哪几个参数（按顺序）；空 = 不收参数
-    std::string doc;                      // 一句英文接口文本（算子面的 summary 就是它）
-    SessionRowKind kind = SessionRowKind::Action;
-    SessionRowContext context = SessionRowContext::None;
-    bool creates_the_session = false;     // 这一行**造**一个会话 ⇒「还没有会话」不是它的拒绝理由
-    //   这一行的算子面：空 = 它还没有算子面，为什么没有写在 face_note（非空）。撞名要写在**这里**
-    //   （不是等注册的时候才发现注册表留下了先注册者）。
-    std::string operator_face;
+struct SessionDecl {
+    //   这个东西在会话上叫什么 —— 也就是算子面那一条的名字（注册、poll 里的具名拒绝、机读出口
+    //   报的都由它来）。表里没有第二个名字：一个动作只有一个叫法。
+    std::string name;
+    std::vector<SessionDeclParam> params;  // 这一行收哪几个参数（按顺序）；空 = 不收参数
+    std::string doc;                       // 一句英文接口文本（算子面的 summary 就是它）
+    SessionDeclKind kind = SessionDeclKind::Action;
+    SessionDeclContext context = SessionDeclContext::None;
+    bool creates_the_session = false;      // 这一行**造**一个会话 ⇒「还没有会话」不是它的拒绝理由
+    //   非空 = 这一行**没有**算子面，为什么写在这里（撞名这类事实也要写在**这里**，不是等注册的
+    //   时候才发现注册表留下了先注册者）。空 = 有算子面。
     std::string face_note;
     //   这一行的面有几条路（见上面那个枚举；默认只有交互那一半）。
-    SessionRowFaceKind face_kind = SessionRowFaceKind::Session;
+    SessionDeclFaceKind face_kind = SessionDeclFaceKind::Interactive;
 };
 
 //   按声明顺序（= 机读出口那一块与那份文档的顺序，也是名字/参数读回来时的顺序）。
-const std::vector<SessionRowDecl>& session_rows();
+const std::vector<SessionDecl>& session_decls();
 
-//   稳定名 -> 那一行；nullptr = 没有这个名字（调用方据此具名拒绝，不许静默当成某一行）。
-const SessionRowDecl* find_session_row(const std::string& command);
+//   名字 -> 那一行；nullptr = 没有这个名字（调用方据此具名拒绝，不许静默当成某一行）。
+const SessionDecl* find_session_decl(const std::string& name);
 
 }  // namespace mmdm

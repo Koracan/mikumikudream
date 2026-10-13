@@ -241,9 +241,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     //   绑定是**一次执行**里的事，所以这里给的是一个「这一次绑谁」的提供器；面板与执行器
     //   都在（面板自己不依赖会话怎么来的）。
     console_.reset(new ConsolePanel(this));
-    console_binding_ = std::make_unique<WindowSessionBinding>(&session_, this, has_a_real_window(),
+    console_binding_ = std::make_unique<WindowSessionAccess>(&session_, this, has_a_real_window(),
                                                               std::string("console"));
-    console_->set_target_provider([this]() -> mmdm::SessionBinding* { return console_binding_.get(); });
+    console_->set_target_provider([this]() -> mmdm::SessionAccess* { return console_binding_.get(); });
     addDockWidget(Qt::BottomDockWidgetArea, console_->dock());
     console_->dock()->hide();
 

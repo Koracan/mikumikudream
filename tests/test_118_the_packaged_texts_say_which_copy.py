@@ -545,22 +545,22 @@ class TheDocumentedPreviewExampleRunsOnTheLiveSessionTest(unittest.TestCase):
         if cls.port.port is None:
             raise AssertionError("that window opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
-        for label, code in (("open_model", "mmdm.session.open_model(%r)" % FIXTURE_MODEL),
-                            ("open_motion", "mmdm.session.open_motion(%r)" % FIXTURE_MOTION)):
+        for label, code in (("open_model", "mmdm.invoke_operator('open_model', path=%r)['data']" % FIXTURE_MODEL),
+                            ("open_motion", "mmdm.invoke_operator('open_motion', path=%r)['data']" % FIXTURE_MOTION)):
             answer = cls.run_script(code)
             if not answer.get("ok"):
                 raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
         #   先经端口把这一格设到那个**声明过的**名字上：示例印的第一行因此必须是这一台会话此刻
         #   那一格（印一个常数过不了），而那个名字是从出口取的、不是这里手写的。
-        switched = cls.run_script("mmdm.session.set_preview(%r)" % cls.declared[-1])
+        switched = cls.run_script("mmdm.invoke_operator('set_preview', name=%r)['data']" % cls.declared[-1])
         if not switched.get("ok"):
             raise AssertionError("the port could not switch the session: %s" % fold(json.dumps(switched)))
-        cls.before = cls.cell_of(cls.run_script("mmdm.session.state()"))
+        cls.before = cls.cell_of(cls.run_script("mmdm.invoke_operator('state')['data']"))
         proc = py_run(cls.verbatim(cls.example), cls.port.data)
         cls.example_problems = example_problems(api_doc.API_DOC_SESSION_HEADING, proc)
         cls.response = response_of(proc)
         cls.printed = printed_lines(cls.response)
-        cls.after = cls.cell_of(cls.run_script("mmdm.session.state()"))
+        cls.after = cls.cell_of(cls.run_script("mmdm.invoke_operator('state')['data']"))
         print("[T118] --api-json declares one switch: %s -> %r" % (cls.command, cls.declared))
         print("[T118] the example the document shows : %r" % (cls.example,))
         print("[T118] this session answers %r before the example and %r after it"

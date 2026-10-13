@@ -61,9 +61,9 @@ DIGESTS_PER_NAMED_PAIR = 2
 WITNESS_MARK = "WITNESS "
 WITNESS_SCRIPT = """import json
 import mmdm
-before = mmdm.session.digest(%(scope)r, 'None', 'None', 'None')['digest_value']
-edit = mmdm.session.edit_pose(%(component)r, %(value)r)
-after = mmdm.session.digest(%(scope)r, 'None', 'None', 'None')['digest_value']
+before = mmdm.invoke_operator('digest', scope=%(scope)r, frame='None', start_frame='None', preview='None')['data']['digest_value']
+edit = mmdm.invoke_operator('edit_pose', component=%(component)r, value=%(value)r)['data']
+after = mmdm.invoke_operator('digest', scope=%(scope)r, frame='None', start_frame='None', preview='None')['data']['digest_value']
 print(%(mark)r + json.dumps({'before': before, 'after': after, 'undo': edit['undo_depth']},
                             sort_keys=True))
 """
@@ -190,15 +190,15 @@ class OneEditDigestsTheSameDataOnceTest(unittest.TestCase):
         cls.witness = {}
         cls.witness_brackets = {}
 
-        for label, code in (("open_model", "mmdm.session.open_model(%r)" % cls.model),
-                            ("open_motion", "mmdm.session.open_motion(%r)" % cls.motion)):
+        for label, code in (("open_model", "mmdm.invoke_operator('open_model', path=%r)['data']" % cls.model),
+                            ("open_motion", "mmdm.invoke_operator('open_motion', path=%r)['data']" % cls.motion)):
             answer = cls.run_command(code)
             if not answer.get("ok"):
                 raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
         #   括号之外的三件事：选一根骨（编辑要有一个选中骨）、擦到那个便宜又确定的帧（把它留在
         #   帧缓存里，于是括号里那条 set_frame 是一次命中，不会自己重算一遍），再记下撤销深度。
-        cls.run_command("mmdm.session.select_bone(%d)" % WARMED_BONE)
-        answer = cls.run_command("mmdm.session.set_frame(%d)" % WARM_FRAME)
+        cls.run_command("mmdm.invoke_operator('select_bone', index=%d)['data']" % WARMED_BONE)
+        answer = cls.run_command("mmdm.invoke_operator('set_frame', frame=%d)['data']" % WARM_FRAME)
         if not answer.get("ok"):
             raise AssertionError("the warm-up scrub did not run: %s" % fold(json.dumps(answer)))
         cls.undo_depth_before_any_edit = int((answer.get("state") or {}).get("undo_depth") or 0)
@@ -207,16 +207,16 @@ class OneEditDigestsTheSameDataOnceTest(unittest.TestCase):
         #   再加判据**自己点名**求两次的那两个括号（一处真的改了值、一处把同一个值再写一遍）。
         cls.brackets["no change"] = cls.bracket(
             "no change",
-            "mmdm.session.select_bone(%d)\nmmdm.session.set_frame(%d)" % (READ_BRACKET_BONE, WARM_FRAME),
+            "mmdm.invoke_operator('select_bone', index=%d)['data']\nmmdm.invoke_operator('set_frame', frame=%d)['data']" % (READ_BRACKET_BONE, WARM_FRAME),
             DIGESTS_PER_DEFAULT_PATH)
         cls.brackets["one edit"] = cls.bracket(
             "one edit",
-            "mmdm.session.edit_pose(%r, %r)" % (EDIT_COMPONENT, EDIT_VALUE),
+            "mmdm.invoke_operator('edit_pose', component=%r, value=%r)['data']" % (EDIT_COMPONENT, EDIT_VALUE),
             DIGESTS_PER_DEFAULT_PATH)
         cls.witness["one edit"] = cls.named_witness("one edit", EDIT_VALUE_AGAIN)
         cls.brackets["the same value again"] = cls.bracket(
             "the same value again",
-            "mmdm.session.edit_pose(%r, %r)" % (EDIT_COMPONENT, EDIT_VALUE_AGAIN),
+            "mmdm.invoke_operator('edit_pose', component=%r, value=%r)['data']" % (EDIT_COMPONENT, EDIT_VALUE_AGAIN),
             DIGESTS_PER_DEFAULT_PATH)
         cls.witness["the same value again"] = cls.named_witness("the same value again", EDIT_VALUE_AGAIN)
 

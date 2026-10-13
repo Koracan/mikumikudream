@@ -106,17 +106,17 @@ GROWTH_SHARE = 0.25
 #: 这一格必须是**字面量**（registry 不 import 模块就读声明），两处漂了由 runner 自己的身份判据当场点名。
 ITEM_NAME = "the_replay_account_in_the_two_previews"
 ITEM_COMMAND = (
-"{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.session.edit_pose('py', 5.0)\"} | "
-                "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.session.appearance(), sort_keys=True))\"} | "
-                "{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.session.set_frame(300)\"} | "
-                "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.session.appearance(), sort_keys=True))\"} | "
-                "{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.session.edit_pose('py', 7.0)\"} | "
-                "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.session.appearance(), sort_keys=True))\"} | "
-                "{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.session.set_frame(600)\"} | "
-                "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.session.appearance(), sort_keys=True))\"} | "
-                "{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.session.edit_pose('py', 9.0)\"} | "
-                "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.session.appearance(), sort_keys=True))\"} | "
-                "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-EVIDENCE ' + json.dumps(mmdm.session.evidence(), sort_keys=True))\"}"
+"{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.invoke_operator('edit_pose', component='py', value=5.0)['data']\"} | "
+                "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.invoke_operator('appearance')['data'], sort_keys=True))\"} | "
+                "{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.invoke_operator('set_frame', frame=300)['data']\"} | "
+                "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.invoke_operator('appearance')['data'], sort_keys=True))\"} | "
+                "{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.invoke_operator('edit_pose', component='py', value=7.0)['data']\"} | "
+                "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.invoke_operator('appearance')['data'], sort_keys=True))\"} | "
+                "{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.invoke_operator('set_frame', frame=600)['data']\"} | "
+                "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.invoke_operator('appearance')['data'], sort_keys=True))\"} | "
+                "{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.invoke_operator('edit_pose', component='py', value=9.0)['data']\"} | "
+                "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.invoke_operator('appearance')['data'], sort_keys=True))\"} | "
+                "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-EVIDENCE ' + json.dumps(mmdm.invoke_operator('evidence')['data'], sort_keys=True))\"}"
 )
 
 #: 这一条读数**必须**声明的那三格（spec 第二章：待测项的身份是软的，缺了标 invalid，
@@ -692,17 +692,17 @@ BENCH_ITEMS = (
                " the replay-to-your-frame account) and in its export reference (which must), plus the four"
                " ratios between them and the identity of both arms (which copy, which frame the world"
                " starts from)",
-"{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.session.edit_pose('py', 5.0)\"} | "
-               "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.session.appearance(), sort_keys=True))\"} | "
-               "{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.session.set_frame(300)\"} | "
-               "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.session.appearance(), sort_keys=True))\"} | "
-               "{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.session.edit_pose('py', 7.0)\"} | "
-               "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.session.appearance(), sort_keys=True))\"} | "
-               "{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.session.set_frame(600)\"} | "
-               "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.session.appearance(), sort_keys=True))\"} | "
-               "{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.session.edit_pose('py', 9.0)\"} | "
-               "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.session.appearance(), sort_keys=True))\"} | "
-               "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-EVIDENCE ' + json.dumps(mmdm.session.evidence(), sort_keys=True))\"}",
+"{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.invoke_operator('edit_pose', component='py', value=5.0)['data']\"} | "
+               "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.invoke_operator('appearance')['data'], sort_keys=True))\"} | "
+               "{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.invoke_operator('set_frame', frame=300)['data']\"} | "
+               "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.invoke_operator('appearance')['data'], sort_keys=True))\"} | "
+               "{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.invoke_operator('edit_pose', component='py', value=7.0)['data']\"} | "
+               "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.invoke_operator('appearance')['data'], sort_keys=True))\"} | "
+               "{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.invoke_operator('set_frame', frame=600)['data']\"} | "
+               "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.invoke_operator('appearance')['data'], sort_keys=True))\"} | "
+               "{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.invoke_operator('edit_pose', component='py', value=9.0)['data']\"} | "
+               "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.invoke_operator('appearance')['data'], sort_keys=True))\"} | "
+               "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-EVIDENCE ' + json.dumps(mmdm.invoke_operator('evidence')['data'], sort_keys=True))\"}",
                the_replay_account_in_the_two_previews),
 )
 

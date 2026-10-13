@@ -78,7 +78,7 @@ REPLAY_PHASE = "evaluation_replay"
 #: 是必须的 —— 挪游标那条路按规格什么都不算，世界只在有人点名要一个需要它的读数时才走过去，所以
 #: "这个括号的耗时花在哪一相上"只有把点名那一步包进来才量得到；到第 500 帧时，这个括号的耗时真的是
 #: 相里那一步（连续重放到这一帧 + 装配）。
-READ_COMMAND = "mmdm.session.set_frame(500)\nmmdm.session.appearance()"
+READ_COMMAND = "mmdm.invoke_operator('set_frame', frame=500)['data']\nmmdm.invoke_operator('appearance')['data']"
 #: 那个括号把游标与世界都带到这一帧上（READ_COMMAND 里那个 500）：读数要看得出来量的就是这一笔。
 MAGNITUDE_FRAME = 500
 #: 计时是毫秒，而 Python 那一层的固定开销也在毫秒量级 ⇒ 太短的命令没有分辨力，先点名它。
@@ -90,9 +90,9 @@ MAGNITUDE_SLACK_MS = 50.0
 
 #: 两条待测项逐字发出去的那一行请求（声明里那一格 command 与它逐字相同；runner 的身份检查
 #: —— 跑的那一行与声明里那一行对不上 ⇒ 那条读数标 invalid —— 就是这两份文本不许漂的那道闸）。
-SEGMENT_COMMAND = '{"op": "run_script", "script": "import mmdm\\nmmdm.session.appearance()"}'
-MAGNITUDE_COMMAND = ('{"op": "run_script", "script": "import mmdm\\nmmdm.session.set_frame(500)'
-                     '\\nmmdm.session.appearance()"}')
+SEGMENT_COMMAND = '{"op": "run_script", "script": "import mmdm\\nmmdm.invoke_operator("appearance")["data"]"}'
+MAGNITUDE_COMMAND = ('{"op": "run_script", "script": "import mmdm\\nmmdm.invoke_operator("set_frame", frame=500)["data"]'
+                     '\\nmmdm.invoke_operator("appearance")["data"]"}')
 
 #: 反证那一枪：把一个**弄坏的读数**喂给控制臂（判据必须红并点名那两个数）。取值 = 待测项名。
 #: 它改的是这一跑量出来的读数、不是产品，所以它证明的是"判据真的在判那两个数"。
@@ -196,12 +196,12 @@ def open_the_session(port):
     """一台真窗口上一个装载好的会话：真资产（miku / lamb）+ 一根选中的骨 —— 与那两个模块同一形状。"""
     model = ground_truth.require_miku()
     motion = ground_truth.require_lamb()
-    for label, code in (("open_model", "mmdm.session.open_model(%r)" % model),
-                        ("open_motion", "mmdm.session.open_motion(%r)" % motion)):
+    for label, code in (("open_model", "mmdm.invoke_operator('open_model', path=%r)['data']" % model),
+                        ("open_motion", "mmdm.invoke_operator('open_motion', path=%r)['data']" % motion)):
         answer = ask(port, code)
         if not answer.get("ok"):
             raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
-    ask(port, "mmdm.session.select_bone(0)")
+    ask(port, "mmdm.invoke_operator('select_bone', index=0)['data']")
     return model, motion
 
 
@@ -266,7 +266,7 @@ def segment_ratio_of_the_catch_up():
         open_the_session(port)
         visits = []
         for target in CURSOR_WALK:
-            cursor = ask(port, "mmdm.session.set_frame(%d)" % target)
+            cursor = ask(port, "mmdm.invoke_operator('set_frame', frame=%d)['data']" % target)
             if not cursor.get("ok"):
                 raise AssertionError("the cursor did not move to frame %d: %s"
                                      % (target, fold(json.dumps(cursor))))
@@ -428,14 +428,14 @@ BENCH_ITEMS = (
                "the same target frame visited twice in one run: the duration_ms of the named read"
                " that only had to catch up over 800..900, against its first visit (from the start"
                " frame) — the world pays only the segment it walks",
-               '{"op": "run_script", "script": "import mmdm\\nmmdm.session.appearance()"}',
+               '{"op": "run_script", "script": "import mmdm\\nmmdm.invoke_operator("appearance")["data"]"}',
                segment_ratio_of_the_catch_up),
     bench_item("command_phase_magnitude",
                "one session command's own duration_ms (the control port's account of what the caller"
                " waited for) against the eight phase readings of op=phases over the same bracket"
                " (sum of their ms)",
-               '{"op": "run_script", "script": "import mmdm\\nmmdm.session.set_frame(500)'
-               '\\nmmdm.session.appearance()"}',
+               '{"op": "run_script", "script": "import mmdm\\nmmdm.invoke_operator("set_frame", frame=500)["data"]'
+               '\\nmmdm.invoke_operator("appearance")["data"]"}',
                command_phase_magnitude),
 )
 

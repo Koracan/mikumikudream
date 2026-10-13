@@ -11,7 +11,7 @@
 
 这一族要买的东西：
 
-* **一格，三处读到的是同一个值**。端口答案里的 preview 一格、脚本里 mmdm.session.state() 读到的同一格、
+* **一格，三处读到的是同一个值**。端口答案里的 preview 一格、脚本里 mmdm.invoke_operator('state')['data'] 读到的同一格、
   以及状态栏那一行 / 命令日志里印出来的同一格 —— 三处不可能给出两个答案（它们本来就走同一处实现）。
 * **缺省按平台挣**。没有真窗口的会话（离屏、数据路径）缺省**导出预览**：既有的无头判据一个数都不用改。
   有真窗口**且**这个平台真的画得出来的会话缺省**实时预览**（一条单独的真显示窗口把它读出来）。
@@ -280,7 +280,7 @@ def run_api_json():
 SCRIPT_PRINTS_THE_CELL = (
     "import mmdm\n"
     "import os\n"
-    "state = mmdm.session.state()\n"
+    "state = mmdm.invoke_operator('state')['data']\n"
     "print('CELL %s' % (state['preview'],))\n"
     "print('LOG %s' % (mmdm.session.log()[-1],))\n"
 )
@@ -295,22 +295,22 @@ class TheHeadlessSessionTest(unittest.TestCase):
         cls.port = Port(label="t112-headless")
         if cls.port.port is None:
             raise AssertionError("the window opened no control port at all: %s" % fold("\n".join(cls.port.lines)))
-        for label, code in (("open_model", "mmdm.session.open_model(%r)" % MODEL),
-                            ("open_motion", "mmdm.session.open_motion(%r)" % MOTION)):
+        for label, code in (("open_model", "mmdm.invoke_operator('open_model', path=%r)['data']" % MODEL),
+                            ("open_motion", "mmdm.invoke_operator('open_motion', path=%r)['data']" % MOTION)):
             answer = cls.run_script(code)
             if not answer.get("ok"):
                 raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
         cls.opened = state_of(answer)
         # 切换之前与之后各读一次会话状态：撤销那一判据比的就是这两份。
-        cls.before = state_of(cls.run_script("mmdm.session.state()"))
-        cls.switched = cls.run_script("mmdm.session.set_preview(%r)" % REAL_TIME)
-        cls.refused = cls.run_script("mmdm.session.set_preview('nonsense')")
-        cls.after = state_of(cls.run_script("mmdm.session.state()"))
+        cls.before = state_of(cls.run_script("mmdm.invoke_operator('state')['data']"))
+        cls.switched = cls.run_script("mmdm.invoke_operator('set_preview', name=%r)['data']" % REAL_TIME)
+        cls.refused = cls.run_script("mmdm.invoke_operator('set_preview', name='nonsense')['data']")
+        cls.after = state_of(cls.run_script("mmdm.invoke_operator('state')['data']"))
         # 工程文件那一对判据读的是**同一份**盘上的文件：在这里存一次，两条判据各读一遍。
         cls.project = os.path.join(TMP, "cell-not-in-file.project.json")
         if os.path.isfile(cls.project):
             os.remove(cls.project)
-        saved = cls.run_script("mmdm.session.save_project(%r)" % cls.project)
+        saved = cls.run_script("mmdm.invoke_operator('save_project', path=%r)['data']" % cls.project)
         if not saved.get("ok"):
             raise AssertionError("save_project did not run: %s" % fold(json.dumps(saved)))
         print("[T112] headless: after open=%s after switch=%s after refusal=%s"
@@ -427,7 +427,7 @@ class TheHeadlessSessionTest(unittest.TestCase):
         self.assertIn("preview", "\n".join(problems))
 
     def test_reopening_the_project_returns_to_the_default(self):
-        answer = self.run_script("mmdm.session.open_project(%r)" % self.project)
+        answer = self.run_script("mmdm.invoke_operator('open_project', path=%r)['data']" % self.project)
         self.assertTrue(answer.get("ok"), "open_project did not run: %s" % fold(json.dumps(answer)))
         reading = state_of(answer)
         problems = default_cell_problems("the reopened project", reading, EXPORT)
@@ -446,7 +446,7 @@ class TheHeadlessSessionTest(unittest.TestCase):
 
     def test_the_port_the_script_and_the_log_read_the_same_cell(self):
         # 这一条自己切一次：它因此不依赖用例顺序（撤销 / 工程那两条会把这一格带回缺省）。
-        switched = self.run_script("mmdm.session.set_preview(%r)" % REAL_TIME)
+        switched = self.run_script("mmdm.invoke_operator('set_preview', name=%r)['data']" % REAL_TIME)
         problems = switch_problems("the switch inside this criterion", switched, REAL_TIME)
         self.assertEqual(problems, [], "\n".join(problems))
         answer = self.run_script(SCRIPT_PRINTS_THE_CELL)
@@ -491,7 +491,7 @@ class TheRealWindowTest(unittest.TestCase):
         if cls.port.port is None:
             raise AssertionError("the real-display window opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
-        answer = cls.run_script("mmdm.session.open_model(%r)" % MODEL)
+        answer = cls.run_script("mmdm.invoke_operator('open_model', path=%r)['data']" % MODEL)
         if not answer.get("ok"):
             raise AssertionError("open_model did not run on the real window: %s" % fold(json.dumps(answer)))
         cls.opened = state_of(answer)

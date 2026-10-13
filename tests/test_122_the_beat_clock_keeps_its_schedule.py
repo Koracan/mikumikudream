@@ -467,9 +467,9 @@ class TheBeatClockKeepsItsScheduleTest(unittest.TestCase):
         if cls.port.port is None:
             raise AssertionError("the window opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
-        for label, code in (("open_model", "mmdm.session.open_model(%r)" % PENDULUM_MODEL),
-                            ("open_motion", "mmdm.session.open_motion(%r)" % PENDULUM_MOTION),
-                            ("stand", "mmdm.session.set_frame(%d)" % STAND_FRAME)):
+        for label, code in (("open_model", "mmdm.invoke_operator('open_model', path=%r)['data']" % PENDULUM_MODEL),
+                            ("open_motion", "mmdm.invoke_operator('open_motion', path=%r)['data']" % PENDULUM_MOTION),
+                            ("stand", "mmdm.invoke_operator('set_frame', frame=%d)['data']" % STAND_FRAME)):
             answer = cls.run_script(code)
             if not answer.get("ok"):
                 raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
@@ -502,7 +502,7 @@ class TheBeatClockKeepsItsScheduleTest(unittest.TestCase):
 
     @classmethod
     def state(cls):
-        return cls.run_script("mmdm.session.state()").get("state") or {}
+        return cls.run_script("mmdm.invoke_operator('state')['data']").get("state") or {}
 
     @classmethod
     def sample_for(cls, seconds, start=None):
@@ -524,7 +524,7 @@ class TheBeatClockKeepsItsScheduleTest(unittest.TestCase):
         钟走过的。这不是产品缺陷（那一条由 test_114 判），是这一档没量到：叫一声让窗口重判，
         再量一档。
         """
-        return cls.run_script("mmdm.session.set_frame(%d)" % STAND_FRAME)
+        return cls.run_script("mmdm.invoke_operator('set_frame', frame=%d)['data']" % STAND_FRAME)
 
     @classmethod
     def one_bracket(cls, hold_ms, attempts=2):

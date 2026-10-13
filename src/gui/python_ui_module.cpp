@@ -146,7 +146,7 @@ PyObject* py_ask_choice(PyObject* /*self*/, PyObject* args)
                         "answered; name the answers it takes");
         return nullptr;
     }
-    SessionBinding* binding = bound_session_binding();
+    SessionAccess* binding = bound_session_access();
     if (binding == nullptr) return refuse_without_a_window_layer("mmdm_gui.ask_choice");
     return deliver(binding->ask_choice(asked, answers));
 }
@@ -161,7 +161,7 @@ PyObject* py_ask_path(PyObject* /*self*/, PyObject* args)
     }
     const char* named = PyUnicode_AsUTF8(kind);
     if (named == nullptr) return nullptr;
-    SessionBinding* binding = bound_session_binding();
+    SessionAccess* binding = bound_session_access();
     if (binding == nullptr) return refuse_without_a_window_layer("mmdm_gui.ask_path");
     return deliver(binding->ask_path(named));
 }

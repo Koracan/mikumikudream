@@ -577,8 +577,8 @@ int run_script_mode(const TimelineArgs &args, int argc, char **argv) {
                     "(the frame number and the undo stack are real; there is no geometry)\n");
     }
     window.sync_viewport_size();
-    std::printf("[INFO] entry 'python': the session is open in this process; the script sees it as "
-                "mmdm.session (has_window=%d on platform=%s)\n",
+    std::printf("[INFO] entry 'python': the session is open in this process; the script drives it "
+                "through the operators (has_window=%d on platform=%s)\n",
                 has_a_real_window() ? 1 : 0, qPrintable(QGuiApplication::platformName()));
     std::fflush(stdout);
 
@@ -593,14 +593,14 @@ int run_script_mode(const TimelineArgs &args, int argc, char **argv) {
     const std::string source = QString::fromUtf8(file.readAll()).toStdString();
     file.close();
 
-    WindowSessionBinding binding(&window.session(), &window, has_a_real_window(),
+    WindowSessionAccess binding(&window.session(), &window, has_a_real_window(),
                                  std::string("script_entry"));
     ScriptInterpreter interpreter;
     //   「起没起来」是**这一次执行**的读数（report.ready），不是一个预先的属性：解释器是懒
     //   启动的，预先问只会问出一个「还没起」。
-    set_session_binding(&binding);
+    set_session_access(&binding);
     const ScriptReport report = interpreter.run(source);
-    clear_session_binding();
+    clear_session_access();
     if (!report.ready) {
         std::fprintf(stderr, "[FAIL] %s\n", report.problem.c_str());
         std::fprintf(stderr, "[FAIL] entry 'python': the embedded interpreter does not start, so the "

@@ -657,14 +657,14 @@ RESET_AT_THE_CURSOR_LINES = [
     "import os",
     "out = os.environ['T115_OUT']",
     "tag = os.environ['T115_TAG']",
-    "mmdm.session.set_frame(0)",
-    "mmdm.session.appearance()",
-    "mmdm.session.dump_bones(os.path.join(out, tag + '-world-frame.jsonl'))",
-    "mmdm.session.set_frame(LAG_FRAME_VALUE)",
-    "mmdm.session.reset_physics()",
+    "mmdm.invoke_operator('set_frame', frame=0)['data']",
+    "mmdm.invoke_operator('appearance')['data']",
+    "mmdm.invoke_operator('dump_bones', output=os.path.join(out, tag + '-world-frame.jsonl'))['data']",
+    "mmdm.invoke_operator('set_frame', frame=LAG_FRAME_VALUE)['data']",
+    "mmdm.invoke_operator('reset_physics')['data']",
     "print('LOG ' + mmdm.session.log()[-1])",
-    "mmdm.session.dump_bones(os.path.join(out, tag + '-reset-frame.jsonl'))",
-    "state = mmdm.session.state()",
+    "mmdm.invoke_operator('dump_bones', output=os.path.join(out, tag + '-reset-frame.jsonl'))['data']",
+    "state = mmdm.invoke_operator('state')['data']",
     "print('CELL frame=%s world_frame=%s undo_depth=%s undo_cursor=%s'"
     " % (state['frame'], state['world_frame'], state['undo_depth'], state['undo_cursor']))",
 ]
@@ -732,74 +732,74 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
         cls.port = Port(label="t115-switch")
         if cls.port.port is None:
             raise AssertionError("the window opened no control port at all: %s" % fold("\n".join(cls.port.lines)))
-        answer = cls.script("mmdm.session.open_model(%r)\nmmdm.session.open_motion(%r)" % (MODEL, MOTION),
+        answer = cls.script("mmdm.invoke_operator('open_model', path=%r)['data']\nmmdm.invoke_operator('open_motion', path=%r)['data']" % (MODEL, MOTION),
                             extra_prints=False)
         if not answer.get("ok"):
             raise AssertionError("the fixture did not load: %s" % fold(json.dumps(answer)))
 
         def dump(tag):
             path = os.path.join(TMP, tag + ".jsonl")
-            return cls.script("mmdm.session.dump_bones(%r)" % path), path
+            return cls.script("mmdm.invoke_operator('dump_bones', output=%r)['data']" % path), path
 
         # ---- 实时：那一串走法（世界带着它自己的历史走），然后读这一帧的字节 ----
-        cls.to_real_time = cls.script("mmdm.session.set_preview(%r)" % REAL_TIME)
+        cls.to_real_time = cls.script("mmdm.invoke_operator('set_preview', name=%r)['data']" % REAL_TIME)
         for frame in WALK:
-            cls.script("mmdm.session.set_frame(%d)\nmmdm.session.appearance()" % frame)
-        cls.before_switch = cls.script("mmdm.session.state()").get("state") or {}
+            cls.script("mmdm.invoke_operator('set_frame', frame=%d)['data']\nmmdm.invoke_operator('appearance')['data']" % frame)
+        cls.before_switch = cls.script("mmdm.invoke_operator('state')['data']").get("state") or {}
         cls.rt_dump, cls.rt_path = dump("real-time")
-        cls.rt_evidence = cls.named("mmdm.session.evidence()")
+        cls.rt_evidence = cls.named("mmdm.invoke_operator('evidence')['data']")
         cls.rt_digest = cls.edit_digest()
         cls.rt_product = cls.rt_evidence.get("product_sha256")
 
         # ---- 切到导出（同步）：读数 + 那一帧的字节 ----
-        cls.to_export = cls.script("mmdm.session.set_preview(%r)" % EXPORT)
+        cls.to_export = cls.script("mmdm.invoke_operator('set_preview', name=%r)['data']" % EXPORT)
         cls.to_export_log = log_line(cls.to_export)
         cls.after_export = cls.to_export.get("state") or {}
         cls.switched_dump, cls.switched_path = dump("switched-once")
-        cls.switched_evidence = cls.named("mmdm.session.evidence()")
+        cls.switched_evidence = cls.named("mmdm.invoke_operator('evidence')['data']")
         cls.switched_digest = cls.edit_digest()
         cls.switched_product = cls.switched_evidence.get("product_sha256")
 
         # ---- 切回实时：读数（接着走、不重建） ----
-        cls.back = cls.script("mmdm.session.set_preview(%r)" % REAL_TIME)
+        cls.back = cls.script("mmdm.invoke_operator('set_preview', name=%r)['data']" % REAL_TIME)
         cls.back_log = log_line(cls.back)
         cls.after_back = cls.back.get("state") or {}
 
         # ---- 再切到导出：第三次与第一次逐位相同 ----
-        cls.to_export_again = cls.script("mmdm.session.set_preview(%r)" % EXPORT)
+        cls.to_export_again = cls.script("mmdm.invoke_operator('set_preview', name=%r)['data']" % EXPORT)
         cls.to_export_again_log = log_line(cls.to_export_again)
         cls.switched_again_dump, cls.switched_again_path = dump("switched-twice")
 
         # ---- 切回实时，然后**重置物理** ----
-        cls.back_again = cls.script("mmdm.session.set_preview(%r)" % REAL_TIME)
+        cls.back_again = cls.script("mmdm.invoke_operator('set_preview', name=%r)['data']" % REAL_TIME)
         cls.back_again_log = log_line(cls.back_again)
-        cls.before_reset = cls.script("mmdm.session.state()").get("state") or {}
-        cls.reset = cls.script("mmdm.session.reset_physics()")
+        cls.before_reset = cls.script("mmdm.invoke_operator('state')['data']").get("state") or {}
+        cls.reset = cls.script("mmdm.invoke_operator('reset_physics')['data']")
         cls.reset_log = log_line(cls.reset)
         cls.after_reset = cls.reset.get("state") or {}
         cls.reset_dump, cls.reset_path = dump("after-reset")
-        cls.reset_evidence = cls.named("mmdm.session.evidence()")
+        cls.reset_evidence = cls.named("mmdm.invoke_operator('evidence')['data']")
         cls.reset_digest = cls.edit_digest()
         cls.reset_product = cls.reset_evidence.get("product_sha256")
-        cls.undo_after_reset = cls.script("mmdm.session.undo()")
+        cls.undo_after_reset = cls.script("mmdm.invoke_operator('undo')['data']")
 
         # ---- 导出预览下：同一条命令**具名拒绝** ----
-        cls.to_export_for_the_refusal = cls.script("mmdm.session.set_preview(%r)" % EXPORT)
+        cls.to_export_for_the_refusal = cls.script("mmdm.invoke_operator('set_preview', name=%r)['data']" % EXPORT)
         cls.refusal_state = cls.to_export_for_the_refusal.get("state") or {}
-        cls.refused = cls.script("mmdm.session.reset_physics()")
-        cls.after_refusal = cls.script("mmdm.session.state()").get("state") or {}
+        cls.refused = cls.script("mmdm.invoke_operator('reset_physics')['data']")
+        cls.after_refusal = cls.script("mmdm.invoke_operator('state')['data']").get("state") or {}
 
         # ---- 世界**落后游标**那一格：只挪游标、世界还在原处 —— 重置要种在**游标那一帧**上 ----
         #   先把世界摆到第 0 帧（点名读一次），再只挪游标：这一步之后 cursor=5 而 world=0，正是那一格。
-        cls.back_for_the_lag = cls.script("mmdm.session.set_preview(%r)" % REAL_TIME)
-        cls.read_at_the_world_frame = cls.script("mmdm.session.set_frame(0)\nmmdm.session.appearance()")
-        cls.lag_world_state = cls.script("mmdm.session.state()").get("state") or {}
-        cls.move_the_cursor = cls.script("mmdm.session.set_frame(%d)" % LAG_FRAME)
-        cls.lag_before = cls.script("mmdm.session.state()").get("state") or {}
-        cls.lag_reset = cls.script("mmdm.session.reset_physics()")
+        cls.back_for_the_lag = cls.script("mmdm.invoke_operator('set_preview', name=%r)['data']" % REAL_TIME)
+        cls.read_at_the_world_frame = cls.script("mmdm.invoke_operator('set_frame', frame=0)['data']\nmmdm.invoke_operator('appearance')['data']")
+        cls.lag_world_state = cls.script("mmdm.invoke_operator('state')['data']").get("state") or {}
+        cls.move_the_cursor = cls.script("mmdm.invoke_operator('set_frame', frame=%d)['data']" % LAG_FRAME)
+        cls.lag_before = cls.script("mmdm.invoke_operator('state')['data']").get("state") or {}
+        cls.lag_reset = cls.script("mmdm.invoke_operator('reset_physics')['data']")
         cls.lag_reset_log = log_line(cls.lag_reset)
         cls.lag_after = cls.lag_reset.get("state") or {}
-        cls.lag_undo = cls.script("mmdm.session.undo()")
+        cls.lag_undo = cls.script("mmdm.invoke_operator('undo')['data']")
 
         for name, answer in (("set_preview(real-time) for the lagging arm", cls.back_for_the_lag),
                              ("the read at the world frame", cls.read_at_the_world_frame),
@@ -839,7 +839,7 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
     @classmethod
     def edit_digest(cls):
         """编辑数据的那 64 位：**点名**问一次（那条会话命令走摘要算子）—— 证据里没有这一格。"""
-        answer = cls.named("mmdm.session.digest('edit_data', 'None', 'None', 'None')")
+        answer = cls.named("mmdm.invoke_operator('digest', scope='edit_data', frame='None', start_frame='None', preview='None')['data']")
         value = str(answer.get("digest_value") or "")
         if not HEX64.match(value):
             raise AssertionError("naming the edit-data digest answered %r, not a sha256: %s"
@@ -1167,11 +1167,11 @@ ENTRY_LINES = [
     "import os",
     "out = os.environ['T115_OUT']",
     "tag = os.environ['T115_TAG']",
-    "state = mmdm.session.state()",
+    "state = mmdm.invoke_operator('state')['data']",
     "print('CELL preview=%s start=%s frame=%s' % (state['preview'], state['start_frame'], state['frame']))",
     "WALK",
-    "mmdm.session.dump_bones(os.path.join(out, tag + '.jsonl'))",
-    "state = mmdm.session.state()",
+    "mmdm.invoke_operator('dump_bones', output=os.path.join(out, tag + '.jsonl'))['data']",
+    "state = mmdm.invoke_operator('state')['data']",
     "print('CELL preview=%s start=%s frame=%s' % (state['preview'], state['start_frame'], state['frame']))",
 ]
 
@@ -1191,7 +1191,7 @@ def entry_arm(tag, preview, start, walk):
     """一条脚本入口的臂：开场声明那一份 + 那一串走法 + 一份骨矩阵。读数就是这一跑自己的输出与那个文件。"""
     os.makedirs(TMP, exist_ok=True)
     script = os.path.join(TMP, "arm-%s.py" % tag)
-    walk_code = "".join("mmdm.session.set_frame(%d)\nmmdm.session.appearance()\n" % frame
+    walk_code = "".join("mmdm.invoke_operator('set_frame', frame=%d)['data']\nmmdm.invoke_operator('appearance')['data']\n" % frame
                         for frame in WALK) if walk else ""
     with open(script, "w", encoding="utf-8", newline="\n") as handle:
         handle.write("\n".join(ENTRY_LINES).replace("WALK", walk_code) + "\n")

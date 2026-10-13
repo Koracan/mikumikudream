@@ -18,7 +18,7 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-//   label 是**那一处**的名字：命令行那条入口是 --screenshot，会话命令那条是 session.screenshot
+//   label 是**那一处**的名字：命令行那条入口是 --screenshot，会话上那条动作是 screenshot
 //   （ScreenshotRequest::label 的默认值就是入口那一个）。
 QString fail(const QString& label, const QString& kind, const QString& detail)
 {

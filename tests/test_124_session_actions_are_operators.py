@@ -84,8 +84,8 @@ print('RAN', answer['ok'])
 print('DATA_FRAME', answer['data']['frame'])
 print('DATA_SURFACE', answer['data']['surface'])
 print('TEXT', answer['log'][0][:60])
-print('OLD_FACE_FRAME', mmdm.session.state()['frame'])
-print('ACCOUNT_BEFORE', mmdm.session.state()['account_lines'])
+print('OLD_FACE_FRAME', mmdm.invoke_operator("state")["data"]['frame'])
+print('ACCOUNT_BEFORE', mmdm.invoke_operator("state")["data"]['account_lines'])
 for name, params in (('window', {}), ('screenshot', {'path': 'only-if-real-window.png'})):
     try:
         mmdm.invoke_operator(name, **params)
@@ -94,8 +94,8 @@ for name, params in (('window', {}), ('screenshot', {'path': 'only-if-real-windo
         print('REFUSED', name, exc.exit_code)
     except BaseException as exc:
         print('OTHER', name, type(exc).__name__)
-print('ACCOUNT_AFTER', mmdm.session.state()['account_lines'])
-print('FRAME_AFTER', mmdm.session.state()['frame'])
+print('ACCOUNT_AFTER', mmdm.invoke_operator("state")["data"]['account_lines'])
+print('FRAME_AFTER', mmdm.invoke_operator("state")["data"]['frame'])
 '''
 
 
@@ -833,8 +833,8 @@ class TheControlPortAnswersWithBothHalvesTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.port = Port(label="t124-port")
-        cls.script_report = cls.ask({"op": "run_script", "script": "import mmdm\nmmdm.session.open_model(%r)\n"
-                                                             "mmdm.session.open_motion(%r)\n"
+        cls.script_report = cls.ask({"op": "run_script", "script": "import mmdm\nmmdm.invoke_operator('open_model', path=%r)['data']\n"
+                                                             "mmdm.invoke_operator('open_motion', path=%r)['data']\n"
                                                              % (MODEL, MOTION)})
         cls.answer = cls.ask({"op": "run_operator", "operator": "set_frame",
                               "params": {"frame": "7"}, "context": "invoke"})

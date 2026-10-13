@@ -117,7 +117,7 @@ struct SessionState {
     std::string surface;                 // 这份答案从哪个前端出去（"session" / "console" / …）
     bool has_window = false;
     bool has_session = false;
-    //   空 = 这个前端**没有会话对象**：这份答案只有信封那三格（今天 WindowSessionBinding 那条
+    //   空 = 这个前端**没有会话对象**：这份答案只有信封那三格（今天 WindowSessionAccess 那条
     //   no-session 答案就是它）。它与"会话开着没有"（has_session）是两件事 —— 有会话对象但没
     //   装载过模型时，25 格照旧都在。
     const SessionStateCells* cells = nullptr;

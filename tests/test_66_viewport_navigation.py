@@ -798,7 +798,7 @@ class RealWindowTest(ProbeCase):
         #   那一批"与"窗口此刻真的攥着的那一批"可以在一拍之间错开（下面那条一致性判据要的是同一批字节）：
         #   实测这一串 op 在实时预览下稳定红（窗口 0caae47b… vs 判词 ec1b0af6…），而在这一条会话命令之后
         #   两次都绿。声明**排在装载之后** —— 每一次装载都会把那一格翻回缺省。
-        cls.ops = FIXTURE + ['console:import mmdm;mmdm.session.set_preview("export")',
+        cls.ops = FIXTURE + ['console:import mmdm;mmdm.invoke_operator("set_preview", name="export")["data"]',
                              "view-mouse:press:middle:320,260", "view-mouse:move:430,290",
                              "view-mouse:release:middle", "view-mouse:wheel:3:400,330",
                              "view-mouse:press:left:320,260"]

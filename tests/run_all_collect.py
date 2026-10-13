@@ -449,6 +449,13 @@ WINDOW_COLD_START_BUDGETS = {
         " control arm's launch). ONE window probe drives the console front end's own invoke. ONE offscreen"
         " control port answers run_operator on both paths. The headless path's readings (the recorded"
         " sha256 and the six refusals) start no window at all: mmdm.exe does not link Qt"),
+    "test_131_the_old_face_is_deleted": (3, "the old face is gone: three launches and no two of them can"
+        " share a window. ONE script entry runs the probe (the module's own namespace, one refusal per name"
+        " of the declaration table, then the operator face as the positive control), ONE window probe feeds"
+        " the same probe to the console front end, and ONE offscreen control port runs it as a run_script."
+        " Everything else starts no window at all: the machine-readable exit is read off --api-json, the"
+        " help off --help, and the mcp side off the wrapper's own usage line plus two runs that never"
+        " reach a port (both of those verbs are gone, so they are refused before any request is sent)"),
     "test_89_session_source_group": (52, "the session source parameter group: byte-identical commands share one window; the probes with real fixtures get one each"),
     "test_130_quit_with_save_prompt": (9, "the quit prompt and the one built-in script both entrances use:"
         " eight mmdm_gui.exe launches, and no two of them can share a window. ONE window probe drives the whole"

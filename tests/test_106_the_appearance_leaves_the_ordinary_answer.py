@@ -81,7 +81,7 @@ r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/sequence:\d+/edit:\d+/instances:\d+"
 WARM_FRAME = 5
 WARMED_BONE = 0
 #: 两个括号里那**一条**命令：一条什么都没改的读命令、一条点名要外观的请求。
-ORDINARY_COMMAND = "mmdm.session.select_bone(2)"
+ORDINARY_COMMAND = "mmdm.invoke_operator('select_bone', index=2)['data']"
 NAMED_COMMAND = "mmdm.session.%s()" % APPEARANCE_COMMAND
 #: 进程内那条计时跑里的两条命令（同一条命令在这两条路上量出来的数不是同一笔账，见模块说明）。
 IN_PROCESS_PROFILE = "stable"
@@ -109,7 +109,7 @@ def measured(label, function, *args):
     print("TIME %s %.3f" % (label, (time.perf_counter() - began) * 1000.0))
 
 
-print("SESSION", mmdm.session.state()["frame"], mmdm.session.state()["end_frame"])
+print("SESSION", mmdm.invoke_operator('state')['data']["frame"], mmdm.invoke_operator('state')['data']["end_frame"])
 measured("select_bone", mmdm.session.select_bone, @BONE@)
 measured("same_frame_set_frame", mmdm.session.set_frame, @FRAME@)
 """
@@ -216,14 +216,14 @@ class TheAppearanceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
         if cls.port.port is None:
             raise AssertionError("the window opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
-        for label, code in (("open_model", "mmdm.session.open_model(%r)" % cls.model),
-                            ("open_motion", "mmdm.session.open_motion(%r)" % cls.motion)):
+        for label, code in (("open_model", "mmdm.invoke_operator('open_model', path=%r)['data']" % cls.model),
+                            ("open_motion", "mmdm.invoke_operator('open_motion', path=%r)['data']" % cls.motion)):
             answer = cls.run_script(code)
             if not answer.get("ok"):
                 raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
         #   括号之外的两件事：点名那条命令要先有一根选中的骨，再擦到一个便宜又确定的帧。
-        cls.run_script("mmdm.session.select_bone(%d)" % WARMED_BONE)
-        cls.run_script("mmdm.session.set_frame(%d)" % WARM_FRAME)
+        cls.run_script("mmdm.invoke_operator('select_bone', index=%d)['data']" % WARMED_BONE)
+        cls.run_script("mmdm.invoke_operator('set_frame', frame=%d)['data']" % WARM_FRAME)
 
         #   两条答案的键集：都来自这一台窗口自己交出来的对象（脚本把返回的那份对象原样印出来）。
         cls.ordinary_answer = cls.answer_object(ORDINARY_COMMAND)

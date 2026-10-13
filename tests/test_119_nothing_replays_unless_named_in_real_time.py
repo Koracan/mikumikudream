@@ -279,18 +279,18 @@ def premise_problems(label, arm):
 
 def appearance_request():
     """点名要外观那一条请求：产品把答案印成一行 JSON，判据读的就是那一行。"""
-    return "import json\nprint(%r + json.dumps(mmdm.session.appearance(), sort_keys=True))" % APPEARANCE_MARK
+    return "import json\nprint(%r + json.dumps(mmdm.invoke_operator('appearance')['data'], sort_keys=True))" % APPEARANCE_MARK
 
 
 def evidence_request():
-    return "import json\nprint(%r + json.dumps(mmdm.session.evidence(), sort_keys=True))" % EVIDENCE_MARK
+    return "import json\nprint(%r + json.dumps(mmdm.invoke_operator('evidence')['data'], sort_keys=True))" % EVIDENCE_MARK
 
 
 def edit_witness_request():
     """判据自己点名求一次编辑数据摘要（那 64 位），连同产品自报的记账（撤销深度）一起印出来。"""
-    return ("import json\ndigested = mmdm.session.digest('edit_data', 'None', 'None', 'None')\n"
+    return ("import json\ndigested = mmdm.invoke_operator('digest', scope='edit_data', frame='None', start_frame='None', preview='None')['data']\n"
             "print(%r + json.dumps({'digest_value': digested['digest_value'],\n"
-            "                       'undo_depth': mmdm.session.state()['undo_depth']}, sort_keys=True))"
+            "                       'undo_depth': mmdm.invoke_operator('state')['data']['undo_depth']}, sort_keys=True))"
             % EDIT_WITNESS_MARK)
 
 
@@ -301,23 +301,23 @@ def entries(preview):
     是原子的，节拍插不进中间，所以缺省值不参与。后面每一项就是这个列表里的一项。
     """
     plan = [{"kind": "declare", "frame": DEPTHS[0], "lines": [
-        "mmdm.session.open_model(%r)" % require_miku(),
-        "mmdm.session.open_motion(%r)" % require_lamb(),
-        "mmdm.session.set_preview(%r)" % preview,
-        "mmdm.session.select_bone(%d)" % BONE,
-        "mmdm.session.set_frame(%d)" % DEPTHS[0],
+        "mmdm.invoke_operator('open_model', path=%r)['data']" % require_miku(),
+        "mmdm.invoke_operator('open_motion', path=%r)['data']" % require_lamb(),
+        "mmdm.invoke_operator('set_preview', name=%r)['data']" % preview,
+        "mmdm.invoke_operator('select_bone', index=%d)['data']" % BONE,
+        "mmdm.invoke_operator('set_frame', frame=%d)['data']" % DEPTHS[0],
         appearance_request(),
     ]}]
     for index, depth in enumerate(DEPTHS):
         if index:
             plan.append({"kind": "cursor", "frame": depth,
-                         "lines": ["mmdm.session.set_frame(%d)" % depth]})
+                         "lines": ["mmdm.invoke_operator('set_frame', frame=%d)['data']" % depth]})
             plan.append({"kind": "reach", "frame": depth, "lines": [appearance_request()]})
         #   编辑那一条请求里判据**自己**前后各点名求一次编辑数据摘要：那两次必须不同（"这条编辑真的
         #   改了值"），而这条请求的 edit_digest calls 差因此恰好是 2 —— 与别的每一条请求的 0 对照。
         plan.append({"kind": "edit", "frame": depth,
                      "lines": [edit_witness_request(),
-                               "mmdm.session.edit_pose(%r, %r)" % (EDIT_COMPONENT, EDIT_VALUES[index]),
+                               "mmdm.invoke_operator('edit_pose', component=%r, value=%r)['data']" % (EDIT_COMPONENT, EDIT_VALUES[index]),
                                edit_witness_request()]})
         plan.append({"kind": "read", "frame": depth, "lines": [appearance_request()]})
     plan.append({"kind": "evidence", "frame": DEPTHS[-1], "lines": [evidence_request()]})

@@ -294,26 +294,26 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
         if cls.port.port is None:
             raise AssertionError("the window opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
-        for label, code in (("open_model", "mmdm.session.open_model(%r)" % cls.model),
-                            ("open_motion", "mmdm.session.open_motion(%r)" % cls.motion)):
+        for label, code in (("open_model", "mmdm.invoke_operator('open_model', path=%r)['data']" % cls.model),
+                            ("open_motion", "mmdm.invoke_operator('open_motion', path=%r)['data']" % cls.motion)):
             answer = cls.run_script(code)
             if not answer.get("ok"):
                 raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
-        cls.run_script("mmdm.session.select_bone(0)")
+        cls.run_script("mmdm.invoke_operator('select_bone', index=0)['data']")
 
         #   同一条命令在**什么都没改**时的两条判据（票 06 原来那两条，留着）：括号里的求值重放 0，
         #   点名那条读数在它前后逐位相同。
-        cls.quiet = [cls.bracket("mmdm.session.set_frame(%d)" % CURSOR_WALK[0]),
-                     cls.bracket("mmdm.session.select_bone(2)")]
+        cls.quiet = [cls.bracket("mmdm.invoke_operator('set_frame', frame=%d)['data']" % CURSOR_WALK[0]),
+                     cls.bracket("mmdm.invoke_operator('select_bone', index=2)['data']")]
         cls.named_before = cls.named_cells()
-        cls.between = cls.run_script("mmdm.session.select_bone(2)")
+        cls.between = cls.run_script("mmdm.invoke_operator('select_bone', index=2)['data']")
         cls.named_after = cls.named_cells()
 
         #   那一串走法：每一步都是「挪游标 + 点名」，两笔账分开读。
         cls.walk = []
         for target in CURSOR_WALK:
             before = cls.snapshot()
-            cursor = cls.bracket("mmdm.session.set_frame(%d)" % target)
+            cursor = cls.bracket("mmdm.invoke_operator('set_frame', frame=%d)['data']" % target)
             cursor["target"] = target
             cursor["before"] = before
             named = cls.bracket("mmdm.session.%s()" % APPEARANCE_COMMAND)
@@ -327,7 +327,7 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
 
         #   越界那一条：跳过求值不许把越界检查丢掉。
         cls.out_of_range_before = cls.snapshot()
-        cls.out_of_range = cls.bracket("mmdm.session.set_frame(%d)" % OUT_OF_RANGE_FRAME)
+        cls.out_of_range = cls.bracket("mmdm.invoke_operator('set_frame', frame=%d)['data']" % OUT_OF_RANGE_FRAME)
         cls.out_of_range_after = cls.snapshot()
 
         #   世界已经站在你那一帧时，点名那条路一次都不该跑。
@@ -344,8 +344,8 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
         #   **真的改了值**的编辑必须让那一格涨。两半都在同一处读：身份来自点名要来的外观，值来自
         #   点名要来的编辑数据摘要。
         cls.readings = {}
-        cls.run_script("mmdm.session.select_bone(0)")
-        cls.bracket("mmdm.session.set_frame(%d)" % READ_FRAME)
+        cls.run_script("mmdm.invoke_operator('select_bone', index=0)['data']")
+        cls.bracket("mmdm.invoke_operator('set_frame', frame=%d)['data']" % READ_FRAME)
         command_arm = cls.readings[READ_ARMS[0]] = {}
         command_arm["before_identity"] = cls.identity_text()
         command_arm["before_digest"] = cls.named_digest("DIGEST")
@@ -360,7 +360,7 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
         edit_arm = cls.readings[EDIT_ARM] = {}
         edit_arm["before_identity"] = cls.identity_text()
         edit_arm["before_digest"] = cls.named_digest("DIGEST")
-        edit_arm["edit"] = cls.run_script("mmdm.session.edit_pose(%r, %r)"
+        edit_arm["edit"] = cls.run_script("mmdm.invoke_operator('edit_pose', component=%r, value=%r)['data']"
                                           % (EDIT_COMPONENT, EDIT_VALUE))
         edit_arm["after_identity"] = cls.identity_text()
         edit_arm["after_digest"] = cls.named_digest("DIGEST")
@@ -390,7 +390,7 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
     @classmethod
     def snapshot(cls):
         """会话此刻那两格（游标 + 世界）**摊平**成一份读数 —— 挪游标那一条判据要的前一份。"""
-        answer = cls.run_script("mmdm.session.state()")
+        answer = cls.run_script("mmdm.invoke_operator('state')['data']")
         state = answer.get("state") or {}
         return {"state": state, CURSOR_CELL: state.get(CURSOR_CELL),
                 WORLD_CELL: state.get(WORLD_CELL)}
@@ -426,14 +426,14 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
     def identity_text(cls):
         """点名要一次外观，交回那一批的**身份**（与 [STEP] 那一格 upload= 同一个来源）。"""
         answer = cls.run_script("import json\nprint('IDENTITY',"
-                                " json.dumps(mmdm.session.appearance(), sort_keys=True))")
+                                " json.dumps(mmdm.invoke_operator('appearance')['data'], sort_keys=True))")
         return str(cls.printed(answer, "IDENTITY").get("upload_identity") or "")
 
     @classmethod
     def named_digest(cls, mark):
         """点名要一份编辑数据摘要（**会话命令**那条路）：交回那 64 位。"""
         answer = cls.run_script("import json\nprint(%r,"
-                                " json.dumps(mmdm.session.digest('edit_data', 'None', 'None', 'None'),"
+                                " json.dumps(mmdm.invoke_operator('digest', scope='edit_data', frame='None', start_frame='None', preview='None')['data'],"
                                 " sort_keys=True))" % mark)
         return str(cls.printed(answer, mark).get("digest_value") or "")
 

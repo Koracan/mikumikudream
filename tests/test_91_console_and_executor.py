@@ -605,12 +605,12 @@ class TheConsoleDrivesTheSessionInFrontOfTheUserTest(unittest.TestCase):
         cls.bones = os.path.join(TMP, "console-bones.jsonl")
         cls.ops = [CONSOLE_VERB + code for code in
                          ("import mmdm",
-                          "mmdm.session.set_frame(7)",
-                          "mmdm.session.select_bone(1)",
-                          "mmdm.session.keypose(None, 3)")]
+                          "mmdm.invoke_operator('set_frame', frame=7)['data']",
+                          "mmdm.invoke_operator('select_bone', index=1)['data']",
+                          "mmdm.invoke_operator('keypose', bone=None, frame=3)['data']")]
         cls.ops += ["frame:7", "outline:2", "trigger:mmdm_action_undo",
-                    "console:mmdm.session.dump_bones(%r)" % cls.bones,
-                    "trigger:mmdm_action_redo", "console:mmdm.session.undo()"]
+                    "console:mmdm.invoke_operator('dump_bones', output=%r)['data']" % cls.bones,
+                    "trigger:mmdm_action_redo", "console:mmdm.invoke_operator('undo')['data']"]
         rm(cls.bones)
         cls.proc = opened(*cls.ops)
         cls.rows = step_rows(cls.proc)
@@ -679,16 +679,16 @@ class TheConsoleDrivesTheSessionInFrontOfTheUserTest(unittest.TestCase):
         #   数据、而且是改完之后的状态；log() 仍然是字符串列表。
         code = chr(34) + "frame" + chr(34)
         bone = chr(34) + "selected_bone" + chr(34)
-        reader = "mmdm.session.state()"
+        reader = "mmdm.invoke_operator('state')['data']"
         log_kind = ("type(mmdm.session.log()).__name__ + ' ' + "
                     "str(all(isinstance(line, str) for line in mmdm.session.log()))")
         proc = opened(CONSOLE_VERB + "import mmdm",
-                            CONSOLE_VERB + "mmdm.session.set_frame(5)",
-                            CONSOLE_VERB + "mmdm.session.select_bone(2)",
+                            CONSOLE_VERB + "mmdm.invoke_operator('set_frame', frame=5)['data']",
+                            CONSOLE_VERB + "mmdm.invoke_operator('select_bone', index=2)['data']",
                             CONSOLE_VERB + reader + "[" + code + "]",
                             CONSOLE_VERB + reader + "[" + bone + "]",
                             CONSOLE_VERB + log_kind,
-                            CONSOLE_VERB + "mmdm.session.set_frame(9)[" + code + "]")
+                            CONSOLE_VERB + "mmdm.invoke_operator('set_frame', frame=9)['data'][" + code + "]")
         rows = [r for r in step_rows(proc) if r["op"].startswith(CONSOLE_VERB)]
         self.assertEqual(len(rows), 7, "all seven console: ops need readings: %d" % len(rows))
         for row in rows:
@@ -720,14 +720,14 @@ class TheConsoleDrivesTheSessionInFrontOfTheUserTest(unittest.TestCase):
 class TheMissingWindowIsRefusedByNameTest(unittest.TestCase):
     # 缺窗口是**具名**拒绝（说清缺什么）且**什么都没做**；那一句与命令行打印的逐字相同。
 
-    ASK = "mmdm.session.window()"
+    ASK = "mmdm.invoke_operator('window')['data']"
 
     @classmethod
     def setUpClass(cls):
         cls.proc = opened(CONSOLE_VERB + "import mmdm", CONSOLE_VERB + cls.ASK)
         cls.rows = [row for row in step_rows(cls.proc) if row["op"].startswith(CONSOLE_VERB)]
         cls.panels = console_lines(cls.proc)
-        cls.script = script_path("ask-window-uncaught.py", "import mmdm\n\nmmdm.session.window()\n")
+        cls.script = script_path("ask-window-uncaught.py", "import mmdm\n\nmmdm.invoke_operator('window')['data']\n")
         cls.entry = run_gui(SCRIPT_ENTRY, "--script", cls.script,
                             "--model", MODEL, "--motion", MOTION)
 
@@ -787,7 +787,7 @@ class TheMissingWindowIsRefusedByNameTest(unittest.TestCase):
         self.assertTrue(problems, "after changing one word the verbatim criterion is still green => it spins on nothing")
 
     def test_a_missing_session_is_also_refused_by_name(self):
-        proc = run_ops(CONSOLE_VERB + "import mmdm", CONSOLE_VERB + "mmdm.session.set_frame(3)")
+        proc = run_ops(CONSOLE_VERB + "import mmdm", CONSOLE_VERB + "mmdm.invoke_operator('set_frame', frame=3)['data']")
         row = [r for r in step_rows(proc) if r["op"].startswith(CONSOLE_VERB)][-1]
         self.assertEqual(row["status"], "refused",
                          "with no session that command is not a refusal: %s" % fold(row["message"]))
@@ -800,18 +800,18 @@ class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
     #   票 02：会话命令返回**数据**（解析好的对象），所以 state() 这份小包装直接返回它 ——
     #   下面每一处 ["..."] 都是下标访问，返回值里没有那串 JSON 的文本。
     DRIVE = ["import mmdm", "", "def state():",
-             "    return mmdm.session.state()", "",
+             "    return mmdm.invoke_operator('state')['data']", "",
              "print(\"READ\", state()[\"frame\"], state()[\"bones\"], "
                "      state()[\"has_session\"])",
-             "mmdm.session.set_frame(7)", "print(\"SCRUB\", state()[\"frame\"])",
-             "mmdm.session.select_bone(1)", "print(\"SELECT\", state()[\"selected_bone\"])",
-             "mmdm.session.keypose(None, 3)",
+             "mmdm.invoke_operator('set_frame', frame=7)['data']", "print(\"SCRUB\", state()[\"frame\"])",
+             "mmdm.invoke_operator('select_bone', index=1)['data']", "print(\"SELECT\", state()[\"selected_bone\"])",
+             "mmdm.invoke_operator('keypose', bone=None, frame=3)['data']",
              "print(\"KEYPOSE\", state()[\"undo_depth\"], state()[\"frame\"])",
-             "mmdm.session.undo()",
+             "mmdm.invoke_operator('undo')['data']",
              "print(\"UNDO\", state()[\"undo_depth\"], state()[\"undo_cursor\"])",
              #   改东西的那条命令**自己那条**返回值也是数据；值取 3 是因为这个脚本最后停在 frame 3，
              #   这一行不许把这个脚本的最终读数改掉（同一个类里另一条判据比的就是 frame=3）。
-             "print(\"DATA\", type(state()).__name__, mmdm.session.set_frame(3)[\"frame\"])",
+             "print(\"DATA\", type(state()).__name__, mmdm.invoke_operator('set_frame', frame=3)['data'][\"frame\"])",
              "print(\"LOG\", type(mmdm.session.log()).__name__, "
                "      all(isinstance(line, str) for line in mmdm.session.log()))", ""]
 
@@ -850,10 +850,10 @@ class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
         #   两条路径做**同一串**会话动作（擦帧 / 选中骨 / 打键 / 撤销），读数逐格相同 ——
         #   判的是「同一个会话」，不是「某一条路能跑」。
         window = opened("console:import mmdm",
-                        "console:mmdm.session.set_frame(7)",
-                        "console:mmdm.session.select_bone(1)",
-                        "console:mmdm.session.keypose(None, 3)",
-                        "console:mmdm.session.undo()")
+                        "console:mmdm.invoke_operator('set_frame', frame=7)['data']",
+                        "console:mmdm.invoke_operator('select_bone', index=1)['data']",
+                        "console:mmdm.invoke_operator('keypose', bone=None, frame=3)['data']",
+                        "console:mmdm.invoke_operator('undo')['data']")
         rows = [r for r in step_rows(window) if r["op"].startswith(CONSOLE_VERB)]
         final = rows[-1]["state_fields"]
         wanted = (("frame", "3"), ("selected_bone", "1"), ("undo_depth", "1"),
@@ -897,7 +897,7 @@ class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
     def test_a_refusal_caught_inside_the_script_still_left_the_session_alone(self):
         #   脚本自己把拒绝接住时这一跑判过（rc=0），但**会话一条命令都没多**：拒绝 = 什么都没做。
         lines = ["import mmdm", "before = len(mmdm.session.log())", "try:",
-                 "    mmdm.session.window()", "    print('WINDOW', 'no refusal')",
+                 "    mmdm.invoke_operator('window')['data']", "    print('WINDOW', 'no refusal')",
                  "except mmdm.ContextRefusedError as exc:", "    print('REFUSED', exc.exit_code)",
                  "after = len(mmdm.session.log())", "print('LOG_DELTA', after - before)", ""]
         script = script_path("ask-window-caught.py", "\n".join(lines))
@@ -950,7 +950,7 @@ class TheSessionSurfaceIsDeclaredOnceTest(unittest.TestCase):
 
     def test_a_command_with_a_parameter_it_does_not_declare_is_refused_by_name(self):
         #   参数形状是**声明**的（session_command_decls 里那一格），不在里面的名字一律具名拒绝。
-        lines = ["import mmdm", "try:", "    mmdm.session.set_frame(bone=1)",
+        lines = ["import mmdm", "try:", "    mmdm.invoke_operator('set_frame', bone=1)['data']",
                  "    print('ACCEPTED', 'a parameter this command does not declare')",
                  "except mmdm.ContextRefusedError as exc:",
                  "    print('REFUSED', exc.exit_code, str(exc))", ""]
@@ -1127,7 +1127,7 @@ class TheUnreadableStateTextIsRefusedByNameTest(unittest.TestCase):
     INJECTED = ("{" + chr(34) + "frame" + chr(34) + ": 0,", "[1,2]")
     #: 把那条拒绝**当场接住**再印出来：类型名 + 它自己的 exit_code（"未捕获 = 进程按这个码退出"
     #: 那份契约里的同一个数）。它只印一行里，所以这条 op 的文本里没有换行。
-    CAUGHT = ("exec(" + chr(34) + "try:" + chr(92) + "n    mmdm.session.state()"
+    CAUGHT = ("exec(" + chr(34) + "try:" + chr(92) + "n    mmdm.invoke_operator('state')['data']"
               + chr(92) + "nexcept mmdm.ContextRefusedError as exc:" + chr(92)
               + "n    print('REFUSED', exc.exit_code, type(exc).__name__)" + chr(92)
               + "n    print('WHY', str(exc))" + chr(34) + ")")
@@ -1139,7 +1139,7 @@ class TheUnreadableStateTextIsRefusedByNameTest(unittest.TestCase):
             proc = run_gui("window_probe", "--profile", "none",
                            "--op", "open-model:" + MODEL, "--op", "open-motion:" + MOTION,
                            "--op", CONSOLE_VERB + "import mmdm",
-                           "--op", CONSOLE_VERB + "mmdm.session.state()",
+                           "--op", CONSOLE_VERB + "mmdm.invoke_operator('state')['data']",
                            "--op", CONSOLE_VERB + cls.CAUGHT,
                            env={"MMDM_SESSION_STATE_JSON": injected})
             cls.runs.append({"injected": injected, "proc": proc,

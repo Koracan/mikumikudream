@@ -187,17 +187,17 @@ class TheEvidenceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
         if cls.port.port is None:
             raise AssertionError("the window opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
-        for label, code in (("open_model", "mmdm.session.open_model(%r)" % cls.model),
-                            ("open_motion", "mmdm.session.open_motion(%r)" % cls.motion)):
+        for label, code in (("open_model", "mmdm.invoke_operator('open_model', path=%r)['data']" % cls.model),
+                            ("open_motion", "mmdm.invoke_operator('open_motion', path=%r)['data']" % cls.motion)):
             answer = cls.run_script(code)
             if not answer.get("ok"):
                 raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
         #   括号之外的两件事：编辑那条命令要先有一根选中的骨，再擦到一个便宜又确定的帧。
-        cls.run_script("mmdm.session.select_bone(%d)" % WARMED_BONE)
-        cls.run_script("mmdm.session.set_frame(%d)" % WARM_FRAME)
+        cls.run_script("mmdm.invoke_operator('select_bone', index=%d)['data']" % WARMED_BONE)
+        cls.run_script("mmdm.invoke_operator('set_frame', frame=%d)['data']" % WARM_FRAME)
 
         #   两条答案的键集：都来自这一台窗口自己交出来的对象（脚本把返回的那份对象原样印出来）。
-        cls.ordinary_answer = cls.answer_object("mmdm.session.set_frame(%d)" % WARM_FRAME)
+        cls.ordinary_answer = cls.answer_object("mmdm.invoke_operator('set_frame', frame=%d)['data']" % WARM_FRAME)
         cls.ordinary_keys = sorted(cls.ordinary_answer.keys())
         cls.named_answer = cls.answer_object("mmdm.session.%s()" % EVIDENCE_COMMAND)
         cls.named_keys = sorted(cls.named_answer.keys())
@@ -206,16 +206,16 @@ class TheEvidenceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
             "mmdm.session.%s(%r, 'None', 'None', 'None')" % (DIGEST_COMMAND, DIGEST_SCOPE))
         cls.digest_keys = sorted(cls.digest_answer.keys())
         #   点名之后再去问一条普通命令：那三格在这里必须是**缺席**（旧值会是上一次的读数）。
-        cls.after_the_naming = cls.answer_cells("mmdm.session.set_frame(%d)" % WARM_FRAME)
+        cls.after_the_naming = cls.answer_cells("mmdm.invoke_operator('set_frame', frame=%d)['data']" % WARM_FRAME)
         #   端口那一封信封自己那一格（state）也是常规答案：它一格证据都不许带。
         cls.envelope_cells = sorted((cls.ask({"op": "run_script",
-                                              "script": "import mmdm\nmmdm.session.set_frame(%d)"
+                                              "script": "import mmdm\nmmdm.invoke_operator('set_frame', frame=%d)['data']"
                                                         % WARM_FRAME}).get("state") or {}).keys())
 
         #   两个括号：一条真的改了值的编辑命令、一条点名要证据的请求。
         cls.brackets = {}
         cls.brackets["one edit"] = cls.bracket(
-            "one edit", "mmdm.session.edit_pose(%r, %r)" % (EDIT_COMPONENT, EDIT_VALUE))
+            "one edit", "mmdm.invoke_operator('edit_pose', component=%r, value=%r)['data']" % (EDIT_COMPONENT, EDIT_VALUE))
         cls.brackets["the evidence named"] = cls.bracket(
             "the evidence named",
             "import json\nprint(json.dumps(mmdm.session.%s()))" % EVIDENCE_COMMAND)
@@ -223,7 +223,7 @@ class TheEvidenceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
         #   产物那条判据：换一份**可复现**的动作进这个会话，同一组参数各走一条路。
         cls.product_edit = {"bone": PRODUCT_BONE, "frame": str(PRODUCT_FRAME),
                             "translation": PRODUCT_TRANSLATION, "rotation": PRODUCT_ROTATION}
-        answer = cls.run_script("mmdm.session.open_motion(%r)" % SHIPPED_SOURCE)
+        answer = cls.run_script("mmdm.invoke_operator('open_motion', path=%r)['data']" % SHIPPED_SOURCE)
         if not answer.get("ok"):
             raise AssertionError("the reproducible fixture did not load: %s" % fold(json.dumps(answer)))
         cls.invoke = cls.ask({"op": "run_operator", "operator": SET_OPERATOR, "context": "invoke",

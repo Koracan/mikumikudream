@@ -18,7 +18,7 @@
 #include <vector>
 
 #include "io/json_writer.h"
-#include "operators/session_family.h"    // 那一族名字的**唯一**声明表（命令名与它收哪几个参数）
+#include "operators/session_decls.h"    // 会话上那些动作与四条点名读数的**唯一**声明表（名字与参数）
 #include "operators/session_state.h"     // 会话状态那一份**唯一**的有类型的来源（窗口只负责填空）
 
 namespace mmdm {
@@ -26,8 +26,8 @@ namespace gui {
 namespace {
 
 // 「没有会话」「没有窗口」两句具名拒绝：它们问的是注册表那**唯一**的一份实现（算子的 poll 也问
-// 它），所以同一件拒绝在命令行、在控制台、在端口上是逐字相同的那一句。**叫谁的名字由调用方给**：
-// 旧面说 session.<命令>，算子面说算子名。
+// 它），所以同一件拒绝在命令行、在控制台、在端口上是逐字相同的那一句。**叫谁的名字由调用方给**
+// （就是那条算子的名字）。
 std::string refuse_missing_session(const SessionCaller& caller)
 {
     return mmdm::no_session_refusal(caller.label);
@@ -45,14 +45,14 @@ std::string refuse_missing_window(const SessionCaller& caller)
 //       （has_session），要一份现成的会话才肯答就成了"问它有没有会话得先有会话"；
 //     * 答眼前那个窗口的两条：不要（它们读的是窗口，不是会话里头的什么东西）。
 //   表里没有这一行时按最严的那一档：按名字拒的那一句由下面那一段自己说（这里不替它猜）。
-bool needs_an_existing_session(const mmdm::SessionRowDecl* row)
+bool needs_an_existing_session(const mmdm::SessionDecl* row)
 {
     if (row == nullptr) return true;
     if (row->creates_the_session) return false;
-    return row->context == mmdm::SessionRowContext::Session;
+    return row->context == mmdm::SessionDeclContext::Session;
 }
 
-//   参数按**声明**取：命令名与参数名都读算子层那一张声明表（operators/session_family.h），
+//   参数按**声明**取：命令名与参数名都读算子层那一张声明表（operators/session_decls.h），
 //   所以「那一族写着收哪几个」与「这里读哪几个」不可能漂成两份。关键字按名字填，位置参数按
 //   声明顺序补齐。拒绝文本里的名字是调用方给的那个标签。
 struct Collected {
@@ -62,20 +62,20 @@ struct Collected {
     std::string at(std::size_t index) const { return index < values.size() ? values[index] : std::string(); }
 };
 
-Collected collect(const SessionCaller& caller, const std::string& command,
+Collected collect(const SessionCaller& caller, const std::string& name,
                   const std::vector<std::string>& positional,
                   const std::vector<std::pair<std::string, std::string>>& named)
 {
     Collected out;
-    const mmdm::SessionRowDecl* row = mmdm::find_session_row(command);
+    const mmdm::SessionDecl* row = mmdm::find_session_decl(name);
     if (row == nullptr) {
-        out.problem = caller.label + ": no session command has that name; nothing was done";
+        out.problem = caller.label + ": no action of this session has that name; nothing was done";
         return out;
     }
     //   参数名从声明表的参数逐格取：关键字参数匹配的就是这里这些名字。
     std::vector<std::string> names;
     names.reserve(row->params.size());
-    for (const mmdm::SessionRowParam& param : row->params) names.push_back(param.name);
+    for (const mmdm::SessionDeclParam& param : row->params) names.push_back(param.name);
     out.values.assign(names.size(), std::string());
     std::vector<bool> filled(names.size(), false);
     for (const auto& pair : named) {
@@ -149,19 +149,19 @@ bool parse_double(const std::string& text, double* out)
 }
 
 //   一个参数在哪条路真的会被履行、哪条路上它是一根钉子：读声明表那一行那一格（唯一一处）。
-bool this_path_takes(const mmdm::SessionRowParam& param)
+bool this_path_takes(const mmdm::SessionDeclParam& param)
 {
     return (param.paths & mmdm::kOnTheSessionPath) != 0;
 }
 
-bool this_path_pins_it(const mmdm::SessionRowParam& param)
+bool this_path_pins_it(const mmdm::SessionDeclParam& param)
 {
     return (param.paths & mmdm::kAsAPinOnTheSessionPath) != 0;
 }
 
 //   一行的参数**按名字**取：一个名字两条路的那一行里，位置参数落在哪一个参数上由声明表定，
 //   调度那一处按名字读，不按序号猜。
-std::string value_of(const mmdm::SessionRowDecl* row, const Collected& args, const std::string& name)
+std::string value_of(const mmdm::SessionDecl* row, const Collected& args, const std::string& name)
 {
     if (row == nullptr) return {};
     for (std::size_t k = 0; k < row->params.size() && k < args.values.size(); ++k) {
@@ -183,11 +183,10 @@ bool in_csv_list(const std::string& list, const std::string& value)
     return false;
 }
 
-mmdm::SessionCommandResult refused(const std::string& line)
+mmdm::SessionActionAnswer refused(const std::string& line)
 {
-    mmdm::SessionCommandResult result;
+    mmdm::SessionActionAnswer result;
     result.refused = true;
-    result.exit_code = mmdm::exit_code_refused();
     result.text = line;
     return result;
 }
@@ -212,7 +211,7 @@ std::string without_the_fail_mark(const std::string& text)
 //   「把眼前这个窗口写成 PNG」那条动作。抓取只有一份实现（gui/screenshot.cpp 的
 //   capture_screenshot）；这里只把请求拼出来，再把那几个读数变成响应的字段 —— 与 window 那条
 //   一样，逐次读数搭在返回的 JSON 上（脚本与端口读的就是这一个）。名字由调用方给。
-mmdm::SessionCommandResult capture_the_window(QWidget& window, const std::string& path,
+mmdm::SessionActionAnswer capture_the_window(QWidget& window, const std::string& path,
                                               const SessionCaller& caller)
 {
     if (path.empty()) {
@@ -237,8 +236,7 @@ mmdm::SessionCommandResult capture_the_window(QWidget& window, const std::string
     const long long bytes = static_cast<long long>(shot.bytes);
     const std::string size = std::to_string(shot.width) + "x" + std::to_string(shot.height);
     const std::string grab = std::to_string(shot.grab_width) + "x" + std::to_string(shot.grab_height);
-    mmdm::SessionCommandResult result;
-    result.exit_code = mmdm::exit_code_judged(true);
+    mmdm::SessionActionAnswer result;
     //   path **原样**回显（相对路径就是相对路径）—— 与这一族里另外几条写文件的动作同一种形状。
     //   屏幕的像素比（缩放的显示）上 grab() 交出来的比窗口自己的那一对大，这里**说出来**：
     //   不然调用方分不清"这就是窗口自己那么大"与"抓到的像素被缩到了这么大"。
@@ -285,9 +283,9 @@ bool has_a_real_window()
 //   它们要的是那一处收尾。别的动作答的是会话状态 / 姿态 / 证据，与"窗口里画的那一份"无关。
 //   抓窗口那条动作也在这一组里（它要的就是那一批字节），但它**自己**手里就是那个窗口：它那一次
 //   交给窗口的时机与别处不同（见下面那条动作自己的分支），所以它不走端口那条收尾。
-bool names_the_appearance(const std::string& command)
+bool names_the_appearance(const std::string& name)
 {
-    return command == "appearance" || command == "window" || command == "screenshot";
+    return name == "appearance" || name == "window" || name == "screenshot";
 }
 
 std::string session_state_json(const AppSession& session, bool has_window, const std::string& surface,
@@ -358,7 +356,7 @@ std::string session_state_json(const AppSession& session, bool has_window, const
 }
 
 std::string session_action_refusal(const AppSession* session, const SessionCaller& caller,
-                                   const std::string& command,
+                                   const std::string& name,
                                    const std::vector<std::string>& positional,
                                    const std::vector<std::pair<std::string, std::string>>& named,
                                    bool has_window)
@@ -367,16 +365,16 @@ std::string session_action_refusal(const AppSession* session, const SessionCalle
     //   再看形状、最后看那两条要真窗口的。**这里一个字节都不许改会话** —— 算子面的 poll 问的
     //   就是它，答否就是"什么都没做"。
     if (session == nullptr) return refuse_missing_session(caller);
-    const Collected args = collect(caller, command, positional, named);
+    const Collected args = collect(caller, name, positional, named);
     if (!args.ok) return args.problem;
-    const mmdm::SessionRowDecl* row = mmdm::find_session_row(command);
+    const mmdm::SessionDecl* row = mmdm::find_session_decl(name);
     //   一个名字两条路的那一行：这张参数表是**并集**，所以"这一条路不履行的那些"要给出来 ——
     //   收下不动是禁止的（给开关的人会以为那件事做了）。哪条路收哪个参数只有一个出处：表里
     //   那一格（paths），这一处只是把那一格读成一句话。它排在"碰会话之前"，所以拒绝 = 什么都没做。
     if (row != nullptr) {
         for (std::size_t k = 0; k < row->params.size() && k < args.values.size(); ++k) {
             if (args.values[k].empty()) continue;
-            const mmdm::SessionRowParam& param = row->params[k];
+            const mmdm::SessionDeclParam& param = row->params[k];
             if (this_path_takes(param) || this_path_pins_it(param)) continue;
             return caller.label + ": refusing: --" + param.name + " is a parameter of the headless entry (the"
                                   " one that walks a model file through a motion); this entry writes the frame"
@@ -389,7 +387,7 @@ std::string session_action_refusal(const AppSession* session, const SessionCalle
     if (row != nullptr) {
         for (std::size_t k = 0; k < row->params.size() && k < args.values.size(); ++k) {
             if (args.values[k].empty()) continue;
-            const mmdm::SessionRowParam& param = row->params[k];
+            const mmdm::SessionDeclParam& param = row->params[k];
             if (param.session_values.empty() || param.session_values == param.values) continue;
             if (in_csv_list(param.session_values, args.values[k])) continue;
             return caller.label + ": refusing: --" + param.name + " '" + args.values[k] + "' is not one this"
@@ -407,56 +405,56 @@ std::string session_action_refusal(const AppSession* session, const SessionCalle
     int frame = 0;
     int index = 0;
     double value = 0.0;
-    if (command == "set_frame" && !parse_int(args.at(0), &frame)) {
+    if (name == "set_frame" && !parse_int(args.at(0), &frame)) {
         return caller.label + " needs frame as a decimal integer, got '" + args.at(0) +
                "'; nothing was done";
     }
-    if (command == "select_bone" && (!parse_int(args.at(0), &index) || index < 0)) {
+    if (name == "select_bone" && (!parse_int(args.at(0), &index) || index < 0)) {
         return caller.label + " needs index as a non-negative decimal integer, got '" + args.at(0) +
                "'; nothing was done";
     }
-    if (command == "edit_pose" && !parse_double(args.at(1), &value)) {
+    if (name == "edit_pose" && !parse_double(args.at(1), &value)) {
         return caller.label + " needs value as a decimal number, got '" + args.at(1) +
                "'; nothing was done";
     }
-    if (command == "keypose" && !parse_int(args.at(1), &frame)) {
+    if (name == "keypose" && !parse_int(args.at(1), &frame)) {
         return caller.label + " needs frame as a decimal integer, got '" + args.at(1) +
                "'; nothing was done";
     }
     //   那两条答"眼前这个窗口"的动作要一个**真**窗口：那是个事实，不是一个参数（离屏那个空壳
     //   不算）。抓窗口那条先看窗口再看路径 —— 与它自己的实现同一个顺序。
-    if (row != nullptr && row->context == mmdm::SessionRowContext::Window && !has_window) {
+    if (row != nullptr && row->context == mmdm::SessionDeclContext::Window && !has_window) {
         return refuse_missing_window(caller);
     }
-    if (command == "screenshot" && args.at(0).empty()) {
+    if (name == "screenshot" && args.at(0).empty()) {
         return caller.label + " needs path: a .png file to write the window into "
                               "(an empty path writes nothing); nothing was done";
     }
     return {};
 }
 
-mmdm::SessionCommandResult run_session_command(
-    AppSession& session, const SessionCaller& caller, const std::string& command,
+mmdm::SessionActionAnswer run_session_action(
+    AppSession& session, const SessionCaller& caller, const std::string& name,
     const std::vector<std::string>& positional,
     const std::vector<std::pair<std::string, std::string>>& named, bool has_window)
 {
     const std::string early =
-        session_action_refusal(&session, caller, command, positional, named, has_window);
+        session_action_refusal(&session, caller, name, positional, named, has_window);
     if (!early.empty()) return refused(early);
-    const Collected args = collect(caller, command, positional, named);
+    const Collected args = collect(caller, name, positional, named);
     //   这一行的声明（命令名与它收哪几个参数都读它）：调度那一处要按**名字**取参数值（一个名字
     //   两条路的那一行里，位置参数落在哪一个参数上由表序 + paths 那一格定）。
-    const mmdm::SessionRowDecl* row = mmdm::find_session_row(command);
+    const mmdm::SessionDecl* row = mmdm::find_session_decl(name);
 
     //   形状判定在上面的前置判定里已经过了，这里再解析一次同样的几格（上面的判定是**拒绝**，
     //   这里是给下面那几条路用的值）。
     int frame = 0;
     int index = 0;
     double value = 0.0;
-    if (command == "set_frame") (void)parse_int(args.at(0), &frame);
-    if (command == "select_bone") (void)parse_int(args.at(0), &index);
-    if (command == "edit_pose") (void)parse_double(args.at(1), &value);
-    if (command == "keypose") (void)parse_int(args.at(1), &frame);
+    if (name == "set_frame") (void)parse_int(args.at(0), &frame);
+    if (name == "select_bone") (void)parse_int(args.at(0), &index);
+    if (name == "edit_pose") (void)parse_double(args.at(1), &value);
+    if (name == "keypose") (void)parse_int(args.at(1), &frame);
 
     AppOutcome outcome;
     AppEvidence evidence;
@@ -465,14 +463,14 @@ mmdm::SessionCommandResult run_session_command(
     // 点名要的那三份读数是**现算**的（证据 = 摘要 + 产物；外观 = 那一批要上传的字节；摘要 =
     // 摘要算子按作用域交回来的那 64 位），而且各只有那一条命令带出门：走别的命令时下面那几格不传，
     // 答案里就没有它们。
-    const bool named_the_evidence = (command == "evidence");
-    const bool named_the_appearance = (command == "appearance");
-    const bool named_the_digest = (command == "digest");
+    const bool named_the_evidence = (name == "evidence");
+    const bool named_the_appearance = (name == "appearance");
+    const bool named_the_digest = (name == "digest");
     //   读状态那一条：它答的就是那份会话状态文档**本身**（下面收尾那一处交的就是它），所以这一条
     //   命令没有第二件要算的事。它也因此与别人有两处不同：读一次不碰会话、也不在会话那本账上留
-    //   一行（旧面那条 state() 走的就是这条路：直接把这份文档交出去，它不是一条会改会话的命令）。
+    //   一行（读状态那条动作走的就是这条路：直接把这份文档交出去，它不是一条会改会话的动作）。
     //   结论那一句**读声明表里那一句人话**（算子面的 summary 与它是同一份），不在这里写第二遍。
-    if (command == "state") {
+    if (name == "state") {
         outcome.ok = true;
         outcome.status = "ok";
         //   到不了 row == nullptr（上面那一段前置判定已经按表问过一次）；真到了也只是那一句人话
@@ -483,16 +481,16 @@ mmdm::SessionCommandResult run_session_command(
     else if (named_the_appearance) outcome = session.appearance_command(&appearance);
     //   摘要那条命令：四格按**声明**取（作用域 + 三个上下文钉子），原样交给摘要算子 ——
     //   这条命令自己不算摘要，也不做任何形状判定（那都是算子声明里的事实）。
-    else if (command == "digest") {
+    else if (name == "digest") {
         outcome = session.digest_command(args.at(0), args.at(1), args.at(2), args.at(3), &digest);
     }
-    else if (command == "new_project") outcome = session.new_project();
-    else if (command == "open_model") outcome = session.open_model(args.at(0));
-    else if (command == "open_motion") outcome = session.open_motion(args.at(0));
-    else if (command == "open_project") outcome = session.open_project(args.at(0));
-    else if (command == "save_project") outcome = session.save_project(args.at(0));
-    else if (command == "export_baked_vmd") outcome = session.export_baked_vmd(args.at(0));
-    else if (command == "dump_bones") {
+    else if (name == "new_project") outcome = session.new_project();
+    else if (name == "open_model") outcome = session.open_model(args.at(0));
+    else if (name == "open_motion") outcome = session.open_motion(args.at(0));
+    else if (name == "open_project") outcome = session.open_project(args.at(0));
+    else if (name == "save_project") outcome = session.save_project(args.at(0));
+    else if (name == "export_baked_vmd") outcome = session.export_baked_vmd(args.at(0));
+    else if (name == "dump_bones") {
         //   两条路合一个名字那一行：位置参数落在 output 上（表里它是这一条路收的第一个参数），
         //   而 --model 在这一条路上是一根**钉子**（省略 = 用会话此刻那个模型）：点名了就必须是
         //   这个会话此刻那个模型，对不上具名拒绝、一个字节都不写。那一格由实现自己判 —— 只有宿主
@@ -500,19 +498,19 @@ mmdm::SessionCommandResult run_session_command(
         //   位置、同一个理由。
         outcome = session.dump_bones(value_of(row, args, "output"), std::string(), value_of(row, args, "model"));
     }
-    else if (command == "select_model") outcome = session.select_model();
-    else if (command == "undo") outcome = session.undo();
-    else if (command == "redo") outcome = session.redo();
-    else if (command == "set_frame") outcome = session.set_frame(frame);
-    else if (command == "select_bone") outcome = session.select_bone(index);
-    else if (command == "edit_pose") outcome = session.edit_pose(args.at(0), value);
+    else if (name == "select_model") outcome = session.select_model();
+    else if (name == "undo") outcome = session.undo();
+    else if (name == "redo") outcome = session.redo();
+    else if (name == "set_frame") outcome = session.set_frame(frame);
+    else if (name == "select_bone") outcome = session.select_bone(index);
+    else if (name == "edit_pose") outcome = session.edit_pose(args.at(0), value);
     //   "None" / "" = 用会话当前选中那根骨（与菜单那条路同一个约定）。
-    else if (command == "keypose") {
+    else if (name == "keypose") {
         outcome = session.keypose(args.at(0) == "None" ? std::string() : args.at(0), frame);
-    } else if (command == "set_preview") {
+    } else if (name == "set_preview") {
         //   与菜单同一个命令名、同一处实现：AppSession::set_preview（值不合法 ⇒ 具名拒绝，什么都不做）。
         outcome = session.set_preview(args.at(0));
-    } else if (command == "reset_physics") {
+    } else if (name == "reset_physics") {
         //   与菜单同一个命令名、同一处实现：AppSession::reset_physics（只在实时预览下做事，别处具名拒绝）。
         outcome = session.reset_physics();
     } else if (command == "toggle_physics") {
@@ -520,20 +518,18 @@ mmdm::SessionCommandResult run_session_command(
         //   切一次 = 用新 profile 重建会话；没有会话时具名拒绝）。
         outcome = session.toggle_physics();
     } else {
-        return refused(caller.label + ": no session command has that name; nothing was done");
+        return refused(caller.label + ": no action of this session has that name; nothing was done");
     }
 
     //   结论按那唯一一份状态到退出码的映射分档：动作点名拒绝了 = 什么都没做 = 2。
-    mmdm::SessionCommandResult result;
+    mmdm::SessionActionAnswer result;
     if (!outcome.ok) {
         result.refused = true;
-        result.exit_code = mmdm::exit_code_refused();
         result.text = fold_line(outcome.message.empty()
-                                      ? (caller.label + ": the session command refused it (status " +
+                                      ? (caller.label + ": the action on this session refused it (status " +
                                          outcome.status + "); nothing was done")
                                       : outcome.message);
     } else {
-        result.exit_code = mmdm::exit_code_judged(true);
         result.text = fold_line(outcome.message);
     }
     // 被拒的那条（什么都没做）也不带读数：那几格跟着"这次请求真的答出来了"一起给。
@@ -660,7 +656,7 @@ AppOutcome refuse_the_click(AppSession& session, const AppAction& row, const std
 }
 
 //   一条落在**算子**上的菜单项。
-AppOutcome run_the_operator_row(AppSession& session, WindowSessionBinding& binding,
+AppOutcome run_the_operator_row(AppSession& session, WindowSessionAccess& binding,
                                 const AppAction& row) {
     const std::size_t account_before = session.session_account().size();
     const std::size_t record_before = session.front_end_record().size();
@@ -728,7 +724,7 @@ void fill_the_verdict_of_a_script(AppOutcome *outcome, const mmdm::ScriptReport 
 }
 
 //   一条落在**内置脚本**上的菜单项。
-AppOutcome run_the_script_row(AppSession& session, WindowSessionBinding& binding,
+AppOutcome run_the_script_row(AppSession& session, WindowSessionAccess& binding,
                               const AppAction& row) {
     const std::size_t account_before = session.session_account().size();
     const std::size_t record_before = session.front_end_record().size();
@@ -829,7 +825,7 @@ struct QuitStep {
 };
 
 //   一次退出：问一句（界面层的能力）→ 三支里的一支 → 关窗或留下。返回值就是这一行的结论。
-AppOutcome quit_the_window(AppSession &session, WindowSessionBinding &binding, const AppAction &row) {
+AppOutcome quit_the_window(AppSession &session, WindowSessionAccess &binding, const AppAction &row) {
     const AppState state = session.state();
     QuitStep step;
     step.dirty = state.dirty;
@@ -905,16 +901,16 @@ AppOutcome quit_the_window(AppSession &session, WindowSessionBinding &binding, c
 //   而跑一条脚本要一个绑定）。别的几行不碰会话以外的东西，也不看它。
 struct WindowOwnCommand {
     const char* name;
-    AppOutcome (*run)(AppSession& session, WindowSessionBinding& binding, const AppAction& row);
+    AppOutcome (*run)(AppSession& session, WindowSessionAccess& binding, const AppAction& row);
 };
 
-AppOutcome do_toggle_viewport(AppSession& session, WindowSessionBinding&, const AppAction& row) { return session.toggle_view("viewport", row.name); }
-AppOutcome do_toggle_timeline(AppSession& session, WindowSessionBinding&, const AppAction& row) { return session.toggle_view("timeline", row.name); }
-AppOutcome do_toggle_panels(AppSession& session, WindowSessionBinding&, const AppAction& row) { return session.toggle_view("panels", row.name); }
-AppOutcome do_align_camera(AppSession& session, WindowSessionBinding&, const AppAction& row) { return session.align_camera(row.name); }
-AppOutcome do_help_usage(AppSession& session, WindowSessionBinding&, const AppAction& row) { return session.help_usage(row.name); }
-AppOutcome do_help_about(AppSession& session, WindowSessionBinding&, const AppAction& row) { return session.help_about(row.name); }
-AppOutcome do_quit(AppSession& session, WindowSessionBinding& binding, const AppAction& row) { return quit_the_window(session, binding, row); }
+AppOutcome do_toggle_viewport(AppSession& session, WindowSessionAccess&, const AppAction& row) { return session.toggle_view("viewport", row.name); }
+AppOutcome do_toggle_timeline(AppSession& session, WindowSessionAccess&, const AppAction& row) { return session.toggle_view("timeline", row.name); }
+AppOutcome do_toggle_panels(AppSession& session, WindowSessionAccess&, const AppAction& row) { return session.toggle_view("panels", row.name); }
+AppOutcome do_align_camera(AppSession& session, WindowSessionAccess&, const AppAction& row) { return session.align_camera(row.name); }
+AppOutcome do_help_usage(AppSession& session, WindowSessionAccess&, const AppAction& row) { return session.help_usage(row.name); }
+AppOutcome do_help_about(AppSession& session, WindowSessionAccess&, const AppAction& row) { return session.help_about(row.name); }
+AppOutcome do_quit(AppSession& session, WindowSessionAccess& binding, const AppAction& row) { return quit_the_window(session, binding, row); }
 
 
 
@@ -939,7 +935,7 @@ const WindowOwnCommand* find_window_own_command(const std::string& name) {
 }
 
 //   一条落在**窗口自己**身上的菜单项：它不碰会话（面板开关 / 帮助 / 退出 / 视角）。
-AppOutcome run_the_window_row(AppSession& session, WindowSessionBinding& binding, const AppAction& row) {
+AppOutcome run_the_window_row(AppSession& session, WindowSessionAccess& binding, const AppAction& row) {
     const WindowOwnCommand* own = find_window_own_command(row.command);
     if (own != nullptr) return own->run(session, binding, row);
     return refuse_the_click(session, row,
@@ -989,7 +985,7 @@ const BuiltinScriptDecl* find_builtin_script(const std::string& name) {
     return nullptr;
 }
 
-mmdm::ScriptReport run_builtin_script(const std::string& name, WindowSessionBinding& binding) {
+mmdm::ScriptReport run_builtin_script(const std::string& name, WindowSessionAccess& binding) {
     const BuiltinScriptDecl* script = find_builtin_script(name);
     mmdm::ScriptReport report;
     if (script == nullptr) {
@@ -1000,13 +996,13 @@ mmdm::ScriptReport run_builtin_script(const std::string& name, WindowSessionBind
         return report;
     }
     //   绑一次执行的会话 → 跑 → 解绑（与控制台、命令行上的脚本入口同一条路：执行器只有一份）。
-    mmdm::set_session_binding(&binding);   // binding 是引用：这里要的是那个对象的地址
+    mmdm::set_session_access(&binding);   // binding 是引用：这里要的是那个对象的地址
     report = binding.script_interpreter().run(script->source);
-    mmdm::clear_session_binding();
+    mmdm::clear_session_access();
     return report;
 }
 
-AppOutcome run_menu_action(AppSession& session, WindowSessionBinding& binding, const AppAction& row) {
+AppOutcome run_menu_action(AppSession& session, WindowSessionAccess& binding, const AppAction& row) {
     if (row.ticket != 0) {
         //   还没实现的动作不许是死项：具名拒绝，说清是哪一项（这一条与从前逐字相同）。
         return refuse_the_click(session, row, not_implemented_text(row));
@@ -1029,6 +1025,11 @@ bool WindowSessionActions::has_a_session() const { return session_ != nullptr; }
 
 bool WindowSessionActions::has_window() const { return window_ != nullptr && real_window_; }
 
+void WindowSessionActions::the_script_named(const std::string& /*name*/)
+{
+    named_the_appearance_ = true;
+}
+
 bool WindowSessionActions::take_the_naming()
 {
     const bool named = named_the_appearance_;
@@ -1042,18 +1043,6 @@ std::vector<std::string> WindowSessionActions::session_account() const
     return session_->session_account();
 }
 
-std::string WindowSessionActions::state_json() const
-{
-    //   没有会话对象：这份答案就只有信封那三格（"会话自己"那 22 格整个**缺席**）—— 走的是同一个
-    //   序列化点，所以"这三格长成什么形状"也只有一处。
-    if (session_ == nullptr) {
-        mmdm::SessionState answer;
-        answer.surface = surface_;
-        answer.has_window = has_window();
-        return mmdm::session_state_text(answer);
-    }
-    return session_state_json(*session_, has_window(), surface_, nullptr, nullptr, nullptr);
-}
 
 std::string WindowSessionActions::refusal(
     const std::string& label, const std::string& action, const std::vector<std::string>& positional,
@@ -1070,14 +1059,13 @@ mmdm::SessionActionAnswer WindowSessionActions::run(
     const std::vector<std::pair<std::string, std::string>>& named)
 {
     //   点名要外观的那几条（"哪几条"只有那一处判定：names_the_appearance）要的是**窗口自己的像素**：
-    //   与旧面那条入口同一件事、同一个理由 —— 命令之前先把真控件的宽高交给会话。不然算子面答出来
-    //   的与旧面答出来的不是同一批字节（装配的相机矩阵是按那一对算的），而"谁在问"不该把答案的
-    //   字节也换掉。
-    //   旧面那一侧还置了"这一次执行点了名"那一位（端口那条收尾据此把窗口推给会话）：算子面**不置**
-    //   它 —— 一条 run_operator 不是一次脚本执行，那一位会被**下一条**脚本当成自己点的名。
+    //   跑之前先把真控件的宽高交给会话 —— 不然装配用的相机矩阵是按会话手上那份还没交过的宽高算的
+    //   而"谁在问"不该把答案的字节也换掉。
+    //   它**不置**"这一次执行点了名"那一位：一条 run_operator 不是一次脚本执行，那一位会被**下一条**
+    //   脚本当成自己点的名（脚本那条路问的是 SessionAccess::the_script_named）。
     if (names_the_appearance(action) && window_ != nullptr) window_->sync_viewport_size();
     const SessionCaller caller{label, surface_};
-    const mmdm::SessionCommandResult result = run_the_action(caller, action, positional, named);
+    const mmdm::SessionActionAnswer result = run_the_action(caller, action, positional, named);
     mmdm::SessionActionAnswer answer;
     answer.refused = result.refused;
     answer.text = result.text;
@@ -1085,38 +1073,20 @@ mmdm::SessionActionAnswer WindowSessionActions::run(
     return answer;
 }
 
-mmdm::SessionCommandResult WindowSessionActions::run_as_session_commands(
-    const std::string& command, const std::vector<std::string>& positional,
-    const std::vector<std::pair<std::string, std::string>>& named)
-{
-    //   旧面那一条入口：它叫 session.<命令>，数据里那一格逐字就是 session —— 一个字节都不许
-    //   改（实现、账与那份数据都是同一份，只有"谁在问"那两格不同）。
-    //   这一次执行点了名没有：**只置位、不读走**（读走的是端口那一条收尾），所以一段脚本里任何
-    //   一条这样的命令点了名，这一次执行都算点了名。它要的那批字节的相机矩阵是按窗口自己的像素
-    //   算的，所以先让窗口把宽高交给会话 —— 不然第一份装配会用会话手上那份还没交过的宽高，
-    //   画出来的那一份与点下去的那条射线就不是同一台相机。
-    if (names_the_appearance(command)) {
-        named_the_appearance_ = true;
-        if (window_ != nullptr) window_->sync_viewport_size();
-    }
-    return run_the_action(SessionCaller{"session." + command, "session"}, command, positional, named);
-}
-
-mmdm::SessionCommandResult WindowSessionActions::run_the_action(
-    const SessionCaller& caller, const std::string& command,
+mmdm::SessionActionAnswer WindowSessionActions::run_the_action(
+    const SessionCaller& caller, const std::string& name,
     const std::vector<std::string>& positional,
     const std::vector<std::pair<std::string, std::string>>& named)
 {
     const std::string early =
-        session_action_refusal(session_, caller, command, positional, named, has_window());
+        session_action_refusal(session_, caller, name, positional, named, has_window());
     if (!early.empty()) return refused(early);
-    if (command == "window") {
+    if (name == "window") {
         //   「眼前有没有一个窗口」是一个事实，不是一个参数：没有就是**具名拒绝**（说清缺什么），
         //   而不是给一个看起来成功的读数（缺窗口那一条在**前置判定**里已经拒过了）。
-        const Collected args = collect(caller, command, positional, named);
+        const Collected args = collect(caller, name, positional, named);
         if (!args.ok) return refused(args.problem);
-        mmdm::SessionCommandResult result;
-        result.exit_code = mmdm::exit_code_judged(true);
+        mmdm::SessionActionAnswer result;
         result.text = "the window in front of this session is real; ask the viewport for its pixels";
         const MainWindow::ViewportLedger ledger = window_->viewport_ledger();
         result.state_json = std::string("{\"surface\":") + json::quote(caller.surface) +
@@ -1126,8 +1096,8 @@ mmdm::SessionCommandResult WindowSessionActions::run_the_action(
                            ",\"uploads\":" + json::integer(static_cast<long long>(ledger.uploads)) + "}";
         return result;
     }
-    if (command == "screenshot") {
-        const Collected args = collect(caller, command, positional, named);
+    if (name == "screenshot") {
+        const Collected args = collect(caller, name, positional, named);
         if (!args.ok) return refused(args.problem);
         //   为什么**先推后抓**：照片是证据，它照的必须是会话此刻的样子。抓取拿的是窗口此刻真的
         //   画着的那一份，而「这一次点名要了外观」那条收尾住在端口那一侧、跑在整条请求**之后**
@@ -1140,12 +1110,12 @@ mmdm::SessionCommandResult WindowSessionActions::run_the_action(
         //   重排都排在事件队列里，抓之前不抽一遍事件，抓到的会是上一批像素。
         QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
         named_the_appearance_ = false;
-        const mmdm::SessionCommandResult shot = capture_the_window(*window_, args.at(0), caller);
+        const mmdm::SessionActionAnswer shot = capture_the_window(*window_, args.at(0), caller);
         window_->sync_resident_beat();
         return shot;
     }
-    const mmdm::SessionCommandResult result =
-        run_session_command(*session_, caller, command, positional, named, has_window());
+    const mmdm::SessionActionAnswer result =
+        run_session_action(*session_, caller, name, positional, named, has_window());
     //   一条会话动作就能把"这一拍该不该有常驻那一半"的答案改掉（set_preview / set_frame / open_model /
     //   open_motion / undo…）：窗口在这里重新问一次。控制台与控制端口**共用这一条绑定**，所以两条路
     //   都问到了 —— 而这一条路不经过窗口的命令收尾（apply_outcome），少这一下就会"命令改了答案但
@@ -1154,40 +1124,40 @@ mmdm::SessionCommandResult WindowSessionActions::run_the_action(
     return result;
 }
 
-WindowSessionBinding::WindowSessionBinding(AppSession* session, MainWindow* window, bool real_window,
-                                           std::string surface)
+WindowSessionAccess::WindowSessionAccess(AppSession* session, MainWindow* window, bool real_window,
+                                         std::string surface)
     : actions_(session, window, real_window, std::move(surface)), borrow_(session, &actions_)
 {
 }
 
-bool WindowSessionBinding::has_session() const { return actions_.has_a_session(); }
-
-bool WindowSessionBinding::has_window() const { return actions_.has_window(); }
-
-std::string WindowSessionBinding::surface() const { return actions_.surface(); }
-
-std::string WindowSessionBinding::state_json() const { return actions_.state_json(); }
-
-std::vector<std::string> WindowSessionBinding::session_account() const
+std::vector<std::string> WindowSessionAccess::session_account() const
 {
     return actions_.session_account();
 }
 
-bool WindowSessionBinding::take_the_naming() { return actions_.take_the_naming(); }
+//   脚本里跑过的那条名字点名要了外观吗：判定只有一处（names_the_appearance，"哪几条"就写在它那里），
+//   而这里只做一件事 —— 告诉宿主"这一段脚本点了名"。只有**脚本**那条路问它：端口自己那条
+//   run_operator 不问，所以那个"点了名"的位不会被漏给下一条脚本。
+void WindowSessionAccess::the_script_named(const std::string& operator_name)
+{
+    if (names_the_appearance(operator_name)) actions_.the_script_named(operator_name);
+}
 
-mmdm::ScriptInterpreter& WindowSessionBinding::script_interpreter() {
+mmdm::ScriptInterpreter& WindowSessionAccess::script_interpreter() {
     if (scripts_ == nullptr) scripts_ = std::make_unique<mmdm::ScriptInterpreter>();
     return *scripts_;
 }
 
-void WindowSessionBinding::borrow_interaction_context(const std::string& operator_name,
+bool WindowSessionAccess::take_the_naming() { return actions_.take_the_naming(); }
+
+void WindowSessionAccess::borrow_interaction_context(const std::string& operator_name,
                                                      mmdm::InteractionContext* context)
 {
     if (context == nullptr) return;
     *context = borrow_.borrow(operator_name);
 }
 
-mmdm::UiAskAnswer WindowSessionBinding::ask_choice(const std::string& question,
+mmdm::UiAskAnswer WindowSessionAccess::ask_choice(const std::string& question,
                                                     const std::vector<std::string>& options)
 {
     mmdm::UiAskAnswer out;
@@ -1210,7 +1180,7 @@ mmdm::UiAskAnswer WindowSessionBinding::ask_choice(const std::string& question,
     return out;
 }
 
-mmdm::UiAskAnswer WindowSessionBinding::ask_path(const std::string& kind)
+mmdm::UiAskAnswer WindowSessionAccess::ask_path(const std::string& kind)
 {
     mmdm::UiAskAnswer out;
     AppSession* session = actions_.app_session();
@@ -1240,19 +1210,12 @@ mmdm::UiAskAnswer WindowSessionBinding::ask_path(const std::string& kind)
     return out;
 }
 
-mmdm::SessionCommandResult WindowSessionBinding::run(
-    const std::string& command, const std::vector<std::string>& positional,
-    const std::vector<std::pair<std::string, std::string>>& named)
-{
-    return actions_.run_as_session_commands(command, positional, named);
-}
-
-AppOutcome WindowSessionBinding::note(const std::string& code, const mmdm::ScriptReport& report)
+AppOutcome WindowSessionAccess::note(const std::string& code, const mmdm::ScriptReport& report)
 {
     AppSession* session = actions_.app_session();
     if (session == nullptr) return AppOutcome{};
-    //   这一行**不是**会话命令（会话命令是脚本自己在会话上跑的那些），但每一次执行都要在
-    //   命令日志里留下**恰好一行** —— 否则「每条 op 恰好一行」那条契约有洞。
+    //   这一行**不是**会话上的动作（那些是脚本自己调的那些），但每一次执行都要在前端记录里留下
+    //   **恰好一行** —— 否则「每条 op 恰好一行」那条契约有洞。
     //   三格各管各的（执行器那一侧是一条规则）：拒绝句在 refusal、印出来的东西在 text、崩掉的
     //   那一次自己的 traceback 在 traceback。这一行是**一句话**的结论，所以这里挑那一段：拒绝
     //   就报拒绝句；没拒绝就报印出来的那些；印了东西又崩了的，traceback 追在那一串后面（它才是

@@ -1121,7 +1121,7 @@ struct ScriptRunningFlag {
 struct ControlPort::Impl {
     // ================= 窗口线程那一侧（执行与响应组装） =================
     MainWindow* window = nullptr;
-    std::unique_ptr<WindowSessionBinding> binding;
+    std::unique_ptr<WindowSessionAccess> binding;
     std::unique_ptr<mmdm::ScriptInterpreter> interpreter;   // namespace=reuse 的那一份命名空间
     QTimer drain_timer;             // 窗口线程的取件流水（不许每请求一个定时器）
     bool busy = false;              // 一条请求正在这个线程上跑（含它泵起来的嵌套事件循环）
@@ -2410,12 +2410,12 @@ struct ControlPort::Impl {
             fresh.reset(new mmdm::ScriptInterpreter());
         }
         mmdm::ScriptInterpreter& runner = reuse ? *interpreter : *fresh;
-        set_session_binding(binding.get());
+        set_session_access(binding.get());
         //   「解释器里此刻真的有一段 Python 在跑」：端口线程的 kill 只在它为真时才发那一次
         //   解释器中断（否则那一次中断会落在**下一条**执行上）。它盖住 run() 的整段。
         const ScriptRunningFlag script_running_here(&script_running);
         const mmdm::ScriptReport report = runner.run(code);
-        clear_session_binding();
+        clear_session_access();
         if (binding != nullptr) binding->note(code, report);
         //   同一件事的另一半 —— 这一次执行里**有人点名要了外观**（脚本跑了那条会话命令）⇒ 窗口
         //   跟着会话走：它要画，所以它要那一批字节。别的一律不推（跑过东西而没人点名的那几条
@@ -2579,7 +2579,7 @@ ControlPortStart ControlPort::start(MainWindow& window, const ControlPortPlan& p
         impl.listening = true;
     }
 
-    impl.binding.reset(new WindowSessionBinding(&window.session(), &window, has_a_real_window(),
+    impl.binding.reset(new WindowSessionAccess(&window.session(), &window, has_a_real_window(),
                                                  std::string("control_port")));
 
     //   一个**中心取件流水**（QTimer，不许每请求一个定时器）：窗口线程每轮重算一次「有没有模态」

@@ -262,7 +262,7 @@ class TheAccountThroughTheControlPortTest(unittest.TestCase):
                      "lines = mmdm.session.log()\n"
                      "print('LINES', len(lines))\n"
                      "print('LAST', lines[-1] if lines else '-')\n"
-                     "print('CELL', mmdm.session.state()['%s'])\n" % COUNT_CELL)
+                     "print('CELL', mmdm.invoke_operator('state')['data']['%s'])\n" % COUNT_CELL)
 
     @classmethod
     def setUpClass(cls):
@@ -271,18 +271,18 @@ class TheAccountThroughTheControlPortTest(unittest.TestCase):
         cls.operators = operators_from_the_exit()
         cls.port = Port(label="t126-account")
         cls.open_report = cls.ask({"op": "run_script",
-                                   "script": "import mmdm\nmmdm.session.open_model(%r)\n"
-                                             "mmdm.session.open_motion(%r)\n" % (MODEL, MOTION)})
+                                   "script": "import mmdm\nmmdm.invoke_operator('open_model', path=%r)['data']\n"
+                                             "mmdm.invoke_operator('open_motion', path=%r)['data']\n" % (MODEL, MOTION)})
         cls.reader = cls.ask({"op": "run_script", "script": cls.READER_SCRIPT})
         #   那一段切片：跑一条真的动了会话的动作（前后各读一次那一格计数），再跑一段什么都不动的代码，
         #   最后跑一条**被拒**的动作（越界的帧号）= 什么都没做。
         cls.before = cls.count()
-        cls.acting = cls.ask({"op": "run_script", "script": "import mmdm\nmmdm.session.set_frame(5)\n"})
+        cls.acting = cls.ask({"op": "run_script", "script": "import mmdm\nmmdm.invoke_operator('set_frame', frame=5)['data']\n"})
         cls.after = cls.count()
         cls.idle = cls.ask({"op": "run_script", "script": "import mmdm\nnothing = 1 + 1\n"})
         cls.after_idle = cls.count()
         cls.refusing = cls.ask({"op": "run_script", "script": "import mmdm\n"
-                                                            "mmdm.session.set_frame(-7)\n"})
+                                                            "mmdm.invoke_operator('set_frame', frame=-7)['data']\n"})
         cls.after_refusing = cls.count()
 
     @classmethod

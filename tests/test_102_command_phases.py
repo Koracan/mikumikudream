@@ -67,9 +67,9 @@ DECLARED_PHASE_TABLE = "phase_fields"
 #: 而不是第 5 帧：一条**什么都没改**的命令不再重算整份编辑数据摘要，近处的擦洗里相里那几步也只剩
 #: 装配那几十毫秒；到第 500 帧时相里真的走了一步（连续重放到这一帧 + 装配），"每个括号至少动了一条
 #: 读数"这条判据才不是说空话。（这两笔账的**比**是搬走的那条判据，见模块 docstring。）
-READ_COMMAND = "mmdm.session.set_frame(500)\nmmdm.session.appearance()"
-EDIT_COMMAND = "mmdm.session.edit_pose('py', 1.5)"
-SELECT_BONE = "mmdm.session.select_bone(0)"
+READ_COMMAND = "mmdm.invoke_operator('set_frame', frame=500)['data']\nmmdm.invoke_operator('appearance')['data']"
+EDIT_COMMAND = "mmdm.invoke_operator('edit_pose', component='py', value=1.5)['data']"
+SELECT_BONE = "mmdm.invoke_operator('select_bone', index=0)['data']"
 
 
 def fold(text, limit=1200):
@@ -219,8 +219,8 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
         before_any_session = cls.ask({"op": PHASES_OP})
         cls.answers[PHASES_OP] = set(before_any_session.keys())
         cls.before_any_session = before_any_session.get(PHASES_OP)
-        for label, code in (("open_model", "mmdm.session.open_model(%r)" % cls.model),
-                            ("open_motion", "mmdm.session.open_motion(%r)" % cls.motion)):
+        for label, code in (("open_model", "mmdm.invoke_operator('open_model', path=%r)['data']" % cls.model),
+                            ("open_motion", "mmdm.invoke_operator('open_motion', path=%r)['data']" % cls.motion)):
             answer = cls.run_command(code)
             if not answer.get("ok"):
                 raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
@@ -234,7 +234,7 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
         cls.brackets["read"] = cls.bracket("set_frame+appearance", READ_COMMAND)
         cls.brackets["edit"] = cls.bracket("edit_pose", EDIT_COMMAND)
         #   普通答案那几封：一条跑了脚本的、一条按需的控件读数、一条控制类的。
-        cls.answers["run_script"] = set(cls.run_command("mmdm.session.state()").keys())
+        cls.answers["run_script"] = set(cls.run_command("mmdm.invoke_operator('state')['data']").keys())
         cls.answers["widgets"] = set(cls.ask({"op": "widgets"}).keys())
         cls.answers["status"] = set(cls.ask({"op": "status"}).keys())
 

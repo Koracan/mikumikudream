@@ -74,16 +74,16 @@ def plan_complex():
         cmds.append({"code": code, "frame": frame, "kind": kind})
 
     def sel(i):
-        add("mmdm.session.select_bone(%d)" % i, None, "select_bone")
+        add("mmdm.invoke_operator('select_bone', index=%d)['data']" % i, None, "select_bone")
 
     def fr(f):
-        add("mmdm.session.set_frame(%d)" % f, f, "set_frame")
+        add("mmdm.invoke_operator('set_frame', frame=%d)['data']" % f, f, "set_frame")
 
     def ed(c, v):
-        add("mmdm.session.edit_pose(%r, %r)" % (c, float(v)), None, "edit_pose")
+        add("mmdm.invoke_operator('edit_pose', component=%r, value=%r)['data']" % (c, float(v)), None, "edit_pose")
 
     def key(f):
-        add("mmdm.session.keypose(None, %d)" % f, f, "keypose")
+        add("mmdm.invoke_operator('keypose', bone=None, frame=%d)['data']" % f, f, "keypose")
 
     sel(2)
     for frame in range(0, 61, 10):
@@ -153,10 +153,10 @@ def script_text(cmds):
     """同一份计划写成一份可直接交给会话的 Python 脚本（与那次试用那份同一个骨架）。"""
     lines = ["import math", "import json", "import mmdm", "",
              'print("=== Complex Multi-Bone Edit Script (equivalent shape) ===")',
-             "state = mmdm.session.state()",
+             "state = mmdm.invoke_operator('state')['data']",
              "print('Model: %s, Bones: %s' % (state['model_name'], state['bones']))"]
     lines += [item["code"] for item in cmds]
-    lines += ["state = mmdm.session.state()",
+    lines += ["state = mmdm.invoke_operator('state')['data']",
               "print('Undo depth: %s' % state['undo_depth'])",
               "print('Commands executed: %s' % state['commands'])",
               'print("All edits completed!")']
@@ -431,8 +431,8 @@ def run_once(args, cmds, script_path, script_sha256, script_lines, model, motion
     try:
         port = Port(args.gui, os.path.join(out, "data"), timeout=args.timeout)
         document["window_lines_at_start"] = port.lines[-3:]
-        for code, kind in (("mmdm.session.open_model(%r)" % model, "open_model"),
-                           ("mmdm.session.open_motion(%r)" % motion, "open_motion")):
+        for code, kind in (("mmdm.invoke_operator('open_model', path=%r)['data']" % model, "open_model"),
+                           ("mmdm.invoke_operator('open_motion', path=%r)['data']" % motion, "open_motion")):
             answer = port.run(code)
             document["setup"].append({"kind": kind, "code": code,
                                       "duration_ms": answer.get("duration_ms"),
@@ -573,8 +573,8 @@ def main(argv=None):
     try:
         port = Port(args.gui, os.path.join(out, "data"), timeout=args.timeout)
         document["window_lines_at_start"] = port.lines[-3:]
-        for code, kind in (("mmdm.session.open_model(%r)" % model, "open_model"),
-                           ("mmdm.session.open_motion(%r)" % motion, "open_motion")):
+        for code, kind in (("mmdm.invoke_operator('open_model', path=%r)['data']" % model, "open_model"),
+                           ("mmdm.invoke_operator('open_motion', path=%r)['data']" % motion, "open_motion")):
             answer = port.run(code)
             document["setup"].append({"kind": kind, "code": code,
                                       "duration_ms": answer.get("duration_ms"),

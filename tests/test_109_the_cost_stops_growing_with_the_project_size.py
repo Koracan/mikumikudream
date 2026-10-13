@@ -73,7 +73,7 @@ SCALES = scale_motion.DEFAULT_SCALES                   # (1, 2, 4)
 KEYS_PER_TRACK = scale_motion.DEFAULT_KEYS_PER_TRACK   # 1× 每轨 73 个键 ⇒ 206 轨 ⇒ 15038 键
 SPAN = scale_motion.DEFAULT_SPAN                       # 0..7191，与真动作同一条帧域
 #: 那**同一段**小脚本：一条纯读命令（选一根骨 + 擦到它已经站着的帧）。三档跑的字面量逐字相同。
-READ_SCRIPT = "mmdm.session.select_bone(0)\nmmdm.session.set_frame(0)"
+READ_SCRIPT = "mmdm.invoke_operator('select_bone', index=0)['data']\nmmdm.invoke_operator('set_frame', frame=0)['data']"
 #: 编辑那一段：改的是第 0 根骨在当前帧上的平移 y，值由生成器给（与样本里任何值都不同）。
 EDIT_COMPONENT = "py"
 #: 一个括号重复几次：取最小的那一次（干扰最少的那一份读数），**每一次原始读数都打出来**。
@@ -222,8 +222,8 @@ class TheCostStopsGrowingWithTheProjectSizeTest(unittest.TestCase):
     def measure_one_scale(cls, record):
         """一档规模：把会话换成这一份样本，再各取若干次只读括号与编辑括号的读数。"""
         label = record["label"]
-        for code in ("mmdm.session.open_model(%r)" % cls.model,
-                     "mmdm.session.open_motion(%r)" % record["path"]):
+        for code in ("mmdm.invoke_operator('open_model', path=%r)['data']" % cls.model,
+                     "mmdm.invoke_operator('open_motion', path=%r)['data']" % record["path"]):
             answer = cls.run_command(code)
             if not answer.get("ok"):
                 raise AssertionError("%s did not run: %s" % (code, fold(json.dumps(answer))))
@@ -231,12 +231,12 @@ class TheCostStopsGrowingWithTheProjectSizeTest(unittest.TestCase):
               % (label, record["keys"], record["tracks"], record["keys_per_track"], record["bytes"],
                  record["span"]))
         #   括号之外的两步：选一根骨、擦到它已经站着的帧（世界留在起始帧上不动）。
-        cls.run_command("mmdm.session.select_bone(0)")
-        cls.run_command("mmdm.session.set_frame(0)")
+        cls.run_command("mmdm.invoke_operator('select_bone', index=0)['data']")
+        cls.run_command("mmdm.invoke_operator('set_frame', frame=0)['data']")
         reads = [cls.bracket("%s read[%d]" % (label, i), READ_SCRIPT) for i in range(READ_REPEATS)]
         #   每一次编辑写的是**另一个**值：写回缝在值没变时会短路，那一段测的就不是编辑了。
         edits = [cls.bracket("%s edit[%d]" % (label, i),
-                             "mmdm.session.edit_pose(%r, %r)" % (EDIT_COMPONENT, edit_value(i)))
+                             "mmdm.invoke_operator('edit_pose', component=%r, value=%r)['data']" % (EDIT_COMPONENT, edit_value(i)))
                  for i in range(EDIT_REPEATS)]
         return {"label": label, "record": record, "reads": reads, "edits": edits}
 

@@ -300,7 +300,7 @@ CONSOLE_IMPORT = "console:import mmdm"
 
 def session_shot_op(name):
     """把会话命令交给窗口里那个控制台 —— 它就是那个执行器，会话命令只有这一个入口。"""
-    return "console:mmdm.session.screenshot(%r)" % name
+    return "console:mmdm.invoke_operator('screenshot', path=%r)['data']" % name
 
 
 def probe_window(proc):

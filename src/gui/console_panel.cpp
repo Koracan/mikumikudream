@@ -76,7 +76,7 @@ ConsolePanel::~ConsolePanel()
     //   解释器在它之前就死掉了（成员按声明顺序逆序析构）：析构它会 Finalize 掉 CPython。
 }
 
-void ConsolePanel::set_target_provider(std::function<mmdm::SessionBinding*()> provider)
+void ConsolePanel::set_target_provider(std::function<mmdm::SessionAccess*()> provider)
 {
     target_provider_ = std::move(provider);
 }
@@ -114,10 +114,10 @@ mmdm::ScriptReport ConsolePanel::run(const std::string& code)
 {
     //   绑一次执行的会话 → 跑 → 解绑。三步都在**执行器**之内，所以「跑一段 Python」这条路
     //   只有一条：面板的按钮、探针那条 op、命令行上的脚本入口都从这里过。
-    mmdm::SessionBinding* binding = target_provider_ ? target_provider_() : nullptr;
-    set_session_binding(binding);
+    mmdm::SessionAccess* binding = target_provider_ ? target_provider_() : nullptr;
+    set_session_access(binding);
     last_ = interpreter_.run(code);
-    clear_session_binding();
+    clear_session_access();
 
     append(QString::fromUtf8((">>> " + code).c_str()));
     //   三格的意义是**一条规则**（执行器那一侧没有分支）：refusal = 那**一句**具名拒绝、text =

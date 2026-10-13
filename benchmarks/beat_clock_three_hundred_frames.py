@@ -54,7 +54,7 @@ WALK_TIMEOUT_MS = 20000.0
 COMMAND = '{"op": "phases"}'
 
 #: 装载那对夹具（每条读数都从同一个装载好的会话上取）：这里是逐字交给执行器的那串代码。
-LOAD_COMMAND = "import mmdm; mmdm.session.open_model(%r); mmdm.session.open_motion(%r)" % (
+LOAD_COMMAND = "import mmdm; mmdm.invoke_operator('open_model', path=%r)['data']; mmdm.invoke_operator('open_motion', path=%r)['data']" % (
     FIXTURE_MODEL, FIXTURE_MOTION)
 
 

@@ -19,7 +19,7 @@
   --start/--end 次序与 --format 不认识的取值仍是 rc=1、--profile 读不进来仍是判定否 —— 六条各自
   "一个字节都没写"（盘上不留半个产物）。
 * **交互那条路**：窗口前端里 mmdm.invoke_operator('dump_bones', output=...) 写的是**这个会话此刻
-  那一帧**的每骨世界矩阵；**同一次运行**里旧面 mmdm.session.dump_bones(...) 写出的字节**逐字节
+  那一帧**的每骨世界矩阵；**同一次运行**里旧面 mmdm.invoke_operator('dump_bones', output=...)['data'] 写出的字节**逐字节
   相同**（一份实现、两个面各说自己的名字），两条面的结论除各面自己的名字标签外逐字相同、码相同。
 * **一个名字一张并集参数表**：交互那条路上不成立的那六个开关与 --format csv 一律**具名拒绝**
   （每条都点名那个 flag、并复述"一个字节都没写"），--format json 收下；拒绝之后会话一格没动
@@ -378,7 +378,7 @@ other = os.environ["T129_OTHER"]
 
 
 def state():
-    now = mmdm.session.state()
+    now = mmdm.invoke_operator('state')['data']
     return {key: now[key] for key in ("frame", "account_lines", "bones")}
 
 
@@ -392,10 +392,10 @@ def show(tag, call):
                                     str(exc)))
 
 
-mmdm.session.open_model(model)
-mmdm.session.open_motion(motion)
-mmdm.session.set_frame(3)
-mmdm.session.select_bone(0)
+mmdm.invoke_operator('open_model', path=model)['data']
+mmdm.invoke_operator('open_motion', path=motion)['data']
+mmdm.invoke_operator('set_frame', frame=3)['data']
+mmdm.invoke_operator('select_bone', index=0)['data']
 
 #   无头那条路先跑一次（同一串参数、同一份文件）：它是"读数从文件来"那一侧的对照臂。
 exec_once = os.path.join(out, "exec-before.jsonl")
@@ -405,7 +405,7 @@ show("EXECUTE", lambda: mmdm.execute_operator("dump_bones", model=model, motion=
 new = os.path.join(out, "new.jsonl")
 old = os.path.join(out, "old.jsonl")
 show("INVOKE", lambda: mmdm.invoke_operator("dump_bones", output=new))
-show("OLDFACE", lambda: mmdm.session.dump_bones(old))
+show("OLDFACE", lambda: mmdm.invoke_operator('dump_bones', output=old)['data'])
 print("NEW_FIRST %s" % open(new, encoding="utf-8").readline().strip())
 print("NEW_FRAME %s" % json.loads(open(new, encoding="utf-8").readline())["frame"])
 
@@ -413,12 +413,12 @@ print("NEW_FRAME %s" % json.loads(open(new, encoding="utf-8").readline())["frame
 #   跟着变，而无头那条路再跑一次必须还是同一份字节 —— "两条路的读数从哪儿来"由这一对判。
 edited = os.path.join(out, "edited-op.jsonl")
 edited_old = os.path.join(out, "edited-old.jsonl")
-show("EDIT", lambda: mmdm.session.edit_pose(EDIT_ONE_COMPONENT, EDIT_ONE_VALUE))
+show("EDIT", lambda: mmdm.invoke_operator('edit_pose', component=EDIT_ONE_COMPONENT, value=EDIT_ONE_VALUE)['data'])
 #   改一格之后把它写成**这一帧的键**：这样"这次改动"是会话自己那份数据（盘上那两个文件里没有），
 #   而这一帧的姿势与位移也就跟着变了。
-show("KEY", lambda: mmdm.session.keypose(None, 3))
+show("KEY", lambda: mmdm.invoke_operator('keypose', bone=None, frame=3)['data'])
 show("INVOKE_EDITED", lambda: mmdm.invoke_operator("dump_bones", output=edited))
-show("OLDFACE_EDITED", lambda: mmdm.session.dump_bones(edited_old))
+show("OLDFACE_EDITED", lambda: mmdm.invoke_operator('dump_bones', output=edited_old)['data'])
 exec_again = os.path.join(out, "exec-after.jsonl")
 show("EXECUTE_AGAIN", lambda: mmdm.execute_operator("dump_bones", model=model, motion=motion, start="0",
                                                     end="3", output=exec_again))
@@ -446,9 +446,8 @@ show("PIN_WRONG", lambda: mmdm.invoke_operator("dump_bones", output=os.path.join
                                                model=other))
 #   两条面那两条"同一个拒绝"的读数写**同一个输出路径**：拒绝本来一个字节都不写，而拒绝那一句点名
 #   的就是那个路径 —— 路径不同的话比出来的差异是路径，不是这一条判据要看的东西。
-show("OLDFACE_SWITCH", lambda: mmdm.session.dump_bones(os.path.join(out, "switch-motion.jsonl"),
-                                                       motion="1"))
-show("OLDFACE_PIN", lambda: mmdm.session.dump_bones(os.path.join(out, "wrong.jsonl"), model=other))
+show("OLDFACE_SWITCH", lambda: mmdm.invoke_operator('dump_bones', output=os.path.join(out, "switch-motion.jsonl"), motion="1")['data'])
+show("OLDFACE_PIN", lambda: mmdm.invoke_operator('dump_bones', output=os.path.join(out, "wrong.jsonl"), model=other)['data'])
 print("STATE_AFTER_REFUSALS %s" % json.dumps(state(), sort_keys=True))
 
 print("SHAPE_JSON_WROTE %s" % os.path.isfile(os.path.join(out, "json.jsonl")))
@@ -709,9 +708,9 @@ class TheControlPortAnswersWithBothHalvesTest(unittest.TestCase):
         for path in (cls.invoke_product, cls.execute_product):
             rm(path)
         cls.opened = cls.port.ask_json({"op": "run_script",
-                                        "script": "import mmdm\nmmdm.session.open_model(%r)\n"
-                                                  "mmdm.session.open_motion(%r)\n"
-                                                  "mmdm.session.set_frame(3)\n"
+                                        "script": "import mmdm\nmmdm.invoke_operator('open_model', path=%r)['data']\n"
+                                                  "mmdm.invoke_operator('open_motion', path=%r)['data']\n"
+                                                  "mmdm.invoke_operator('set_frame', frame=3)['data']\n"
                                                   % (SESSION_MODEL, SESSION_MOTION)})
         cls.invoke = cls.port.ask_json({"op": "run_operator", "operator": NAME,
                                         "params": {OUTPUT: cls.invoke_product},

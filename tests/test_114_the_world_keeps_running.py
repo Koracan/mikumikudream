@@ -464,8 +464,8 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
             raise AssertionError("the window opened no control port at all: %s" % fold("\n".join(cls.port.lines)))
         cls.injection_warning = injection_lines(cls.port.lines)
         cls.t0 = time.time()
-        for label, code in (("open_model", "mmdm.session.open_model(%r)" % PENDULUM_MODEL),
-                            ("open_motion", "mmdm.session.open_motion(%r)" % PENDULUM_MOTION)):
+        for label, code in (("open_model", "mmdm.invoke_operator('open_model', path=%r)['data']" % PENDULUM_MODEL),
+                            ("open_motion", "mmdm.invoke_operator('open_motion', path=%r)['data']" % PENDULUM_MOTION)):
             answer = cls.run_script(code)
             if not answer.get("ok"):
                 raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
@@ -484,7 +484,7 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
 
         cls.bracket_phases_before = cls.phases()
         cls.bracket_before_state = cls.state()
-        cls.bracket_answer = cls.run_script("mmdm.session.set_frame(5)\nmmdm.session.appearance()")
+        cls.bracket_answer = cls.run_script("mmdm.invoke_operator('set_frame', frame=5)['data']\nmmdm.invoke_operator('appearance')['data']")
         cls.bracket_after_state = cls.state()
         cls.bracket_phases_after = cls.phases()
         cls.bracket_delta = phase_delta(cls.bracket_phases_before, cls.bracket_phases_after)
@@ -515,7 +515,7 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
         cls.grow_commands_after = cls.state().get("account_lines")
 
         # ---- 切到导出预览：同一台窗口、同一份世界，静置同样什么都不许涨；切回实时再涨，而且不追补。
-        cls.to_export = cls.run_script("mmdm.session.set_preview(%r)" % EXPORT)
+        cls.to_export = cls.run_script("mmdm.invoke_operator('set_preview', name=%r)['data']" % EXPORT)
         cls.export_phases_before = cls.phases()
         cls.export_before = cls.widgets()
         cls.export_t0 = time.time()
@@ -525,7 +525,7 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
         cls.export_stopped_s = time.time() - cls.export_t0
         cls.export_delta = phase_delta(cls.export_phases_before, cls.export_phases_after)
 
-        cls.to_real_time = cls.run_script("mmdm.session.set_preview(%r)" % REAL_TIME)
+        cls.to_real_time = cls.run_script("mmdm.invoke_operator('set_preview', name=%r)['data']" % REAL_TIME)
         cls.resume_phases_before = cls.phases()
         cls.resume_before = cls.widgets()
         cls.resume_t0 = time.time()
@@ -536,17 +536,17 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
         cls.resume_delta = phase_delta(cls.resume_phases_before, cls.resume_phases_after)
 
         # ---- 擦洗 / 编辑 / 撤销 / 重做都不重置世界（世界留在原地，而不是被扔回起始帧）。
-        cls.scrub_answer = cls.run_script("mmdm.session.set_frame(5)\nmmdm.session.appearance()")
+        cls.scrub_answer = cls.run_script("mmdm.invoke_operator('set_frame', frame=5)['data']\nmmdm.invoke_operator('appearance')['data']")
         cls.state_after_scrub = cls.state()
-        cls.select_answer = cls.run_script("mmdm.session.select_bone(0)")
-        cls.edit_answer = cls.run_script("mmdm.session.edit_pose('py', 1.0)")
+        cls.select_answer = cls.run_script("mmdm.invoke_operator('select_bone', index=0)['data']")
+        cls.edit_answer = cls.run_script("mmdm.invoke_operator('edit_pose', component='py', value=1.0)['data']")
         cls.state_after_edit = cls.edit_answer.get("state") or {}
-        cls.undo_answer = cls.run_script("mmdm.session.undo()")
+        cls.undo_answer = cls.run_script("mmdm.invoke_operator('undo')['data']")
         cls.state_after_undo = cls.undo_answer.get("state") or {}
-        cls.redo_answer = cls.run_script("mmdm.session.redo()")
+        cls.redo_answer = cls.run_script("mmdm.invoke_operator('redo')['data']")
         cls.state_after_redo = cls.redo_answer.get("state") or {}
         #   编辑之后"求值器手里那份"作废 ⇒ 常驻那一拍先停着，直到有人点名要一帧（那一次点名就在下面）。
-        cls.after_edit_named = cls.run_script("mmdm.session.appearance()")
+        cls.after_edit_named = cls.run_script("mmdm.invoke_operator('appearance')['data']")
         cls.after_edit_phases_before = cls.phases()
         cls.after_edit_before = cls.widgets()
         time.sleep(0.6)
@@ -555,7 +555,7 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
         cls.after_edit_delta = phase_delta(cls.after_edit_phases_before, cls.after_edit_phases_after)
 
         # ---- 没有会话 / 没有模型：新建工程之后静置什么都不涨，而重新装载之后又涨。
-        cls.new_project = cls.run_script("mmdm.session.new_project()")
+        cls.new_project = cls.run_script("mmdm.invoke_operator('new_project')['data']")
         cls.state_after_new_project = cls.state()
         cls.empty_phases_before = cls.phases()
         cls.empty_before = cls.widgets()
@@ -563,8 +563,8 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
         cls.empty_after = cls.widgets()
         cls.empty_phases_after = cls.phases()
         cls.empty_delta = phase_delta(cls.empty_phases_before, cls.empty_phases_after)
-        cls.reloaded = [cls.run_script("mmdm.session.open_model(%r)" % PENDULUM_MODEL),
-                        cls.run_script("mmdm.session.open_motion(%r)" % PENDULUM_MOTION)]
+        cls.reloaded = [cls.run_script("mmdm.invoke_operator('open_model', path=%r)['data']" % PENDULUM_MODEL),
+                        cls.run_script("mmdm.invoke_operator('open_motion', path=%r)['data']" % PENDULUM_MOTION)]
         cls.reload_phases_before = cls.phases()
         cls.reload_before = cls.widgets()
         time.sleep(0.6)
@@ -630,7 +630,7 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
 
     @classmethod
     def state(cls):
-        return cls.run_script("mmdm.session.state()").get("state") or {}
+        return cls.run_script("mmdm.invoke_operator('state')['data']").get("state") or {}
 
     # ---- 前提：器械真的在、而且是它自己点名的
 
@@ -992,7 +992,7 @@ class TheFramePushCarriesItsPhysicsTest(unittest.TestCase):
         cls.ops = ["console:import mmdm",
                    "open-model:" + PENDULUM_MODEL,
                    "open-motion:" + PENDULUM_MOTION,
-                   "console:mmdm.session.set_preview('real-time')",
+                   "console:mmdm.invoke_operator('set_preview', name='real-time')['data']",
                    "frame:0",
                    "play:%d" % PLAY_TICKS]
         cls.proc = run_probe(*cls.ops)
@@ -1001,7 +1001,7 @@ class TheFramePushCarriesItsPhysicsTest(unittest.TestCase):
         cls.printed_ops = ["console:import",
                            "open-model:" + PENDULUM_MODEL,
                            "open-motion:" + PENDULUM_MOTION,
-                           "console:mmdm.session.set_preview('real-time')",
+                           "console:mmdm.invoke_operator('set_preview', name='real-time')['data']",
                            "frame:0",
                            "play:%d" % PLAY_TICKS]
         cls.steps, cls.physics, cls.timelines = probe_lines(cls.blob)

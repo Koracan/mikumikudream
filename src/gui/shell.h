@@ -48,7 +48,7 @@ class TimelinePanel;
 
 // 控制台那一次执行所绑的会话（gui/session_executor.h 里的那一个）。这里只存一个指针：真正
 // 的类型在 .cpp 里（这个头文件不需要知道执行器怎么实现）。
-class WindowSessionBinding;
+class WindowSessionAccess;
 
 class MainWindow : public QMainWindow {
 public:
@@ -213,7 +213,7 @@ private:
     HelpDisplayReport help_display_;
     QAction* action_console_ = nullptr;
     std::unique_ptr<ConsolePanel> console_;
-    std::unique_ptr<WindowSessionBinding> console_binding_;
+    std::unique_ptr<WindowSessionAccess> console_binding_;
     QProgressBar* progress_ = nullptr;
     QToolButton* progress_cancel_ = nullptr;    // 进度旁边那个「取消」控件（导出期间才亮；点它 = 置会话的取消旗标）
     int cancel_after_events_ = 0;               // $MMDM_EXPORT_CANCEL_AFTER=<n>：第 n 条进度事件之后按一下它（0 = 没人按）

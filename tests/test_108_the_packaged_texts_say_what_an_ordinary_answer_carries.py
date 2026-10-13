@@ -8,8 +8,8 @@
 三份文本（SKILL / PYTHON-API / CONTROL-PORT，同一个出口渲染出来的那一份）各自要说两件事：
 
 * **常规答案里有什么**：就是会话状态 + 这条请求自己的东西；编辑数据摘要、产物字节与 sha、上传身份、
-  活控件读数、逐相累计**不在里面**。它们靠**点名**产生（mmdm.session.evidence() /
-  mmdm.session.appearance() / 控制端口那两个按需 op），而**没点名的那一格是缺席** —— 不是上一份的旧值，
+  活控件读数、逐相累计**不在里面**。它们靠**点名**产生（mmdm.invoke_operator('evidence')['data'] /
+  mmdm.invoke_operator('appearance')['data'] / 控制端口那两个按需 op），而**没点名的那一格是缺席** —— 不是上一份的旧值，
   所以读的人不必猜某一格什么时候在。
 * **两种预览的分工**：看的是实时预览（世界从当前状态继续、不可复现），交付与判据读的是导出预览
   （从起始帧跑到你那一帧、逐位可复现），以及"要一份可复现读数就先把会话切到导出预览、再点名"。
@@ -366,7 +366,7 @@ def printed_lists(response):
 
 #: 反证臂的那一段：读一格常规答案里**没有**的格（文档自己说它要靠点名才有）=> 必须红。
 A_SCRIPT_THAT_READS_THE_ABSENT_CELL = ("import mmdm",
-                                       chr(112) + "rint(mmdm.session.state()[" + chr(34)
+                                       chr(112) + "rint(mmdm.invoke_operator('state')['data'][" + chr(34)
                                        + "product_sha256" + chr(34) + "])")
 
 
@@ -389,14 +389,14 @@ class TheDocumentedExamplesRunOnTheLiveSessionTest(unittest.TestCase):
         if cls.port.port is None:
             raise AssertionError("that window opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
-        for label, code in (("open_model", "mmdm.session.open_model(%r)" % FIXTURE_MODEL),
-                            ("open_motion", "mmdm.session.open_motion(%r)" % FIXTURE_MOTION)):
+        for label, code in (("open_model", "mmdm.invoke_operator('open_model', path=%r)['data']" % FIXTURE_MODEL),
+                            ("open_motion", "mmdm.invoke_operator('open_motion', path=%r)['data']" % FIXTURE_MOTION)):
             answer = cls.run_script(code)
             if not answer.get("ok"):
                 raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
-        cls.cells = {"ordinary": cls.cells_of("mmdm.session.state()"),
-                     "evidence": cls.cells_of("mmdm.session.evidence()"),
-                     "appearance": cls.cells_of("mmdm.session.appearance()")}
+        cls.cells = {"ordinary": cls.cells_of("mmdm.invoke_operator('state')['data']"),
+                     "evidence": cls.cells_of("mmdm.invoke_operator('evidence')['data']"),
+                     "appearance": cls.cells_of("mmdm.invoke_operator('appearance')['data']")}
         print("[T108] the premise: this offscreen window drives the session (data=%s)" % cls.port.data)
         print("[T108] the example the module section shows : %r" % (cls.module_example,))
         print("[T108] the example the session section shows: %r" % (cls.session_example,))
@@ -447,13 +447,13 @@ class TheDocumentedExamplesRunOnTheLiveSessionTest(unittest.TestCase):
 
     def test_the_shortest_example_runs_and_prints_this_session_s_own_frame(self):
         """既有那条先例（## The module 那段两行脚本）在同一台窗口上再跑一次：它印的是会话自己的帧号。"""
-        before = self.run_script("mmdm.session.state()").get("state") or {}
+        before = self.run_script("mmdm.invoke_operator('state')['data']").get("state") or {}
         frame = before.get("frame")
         self.assertIsInstance(frame, int, "this session answers no frame at all: %r" % fold(str(before)))
         #   停在一个**不是**刚才那个帧上：于是"示例印的那个数"与"这个会话此刻的读数"对得上才有分辨力
         #   （印一个常数也过得了的判据不叫判据）。判完还回原处。
         distinctive = 7 if frame != 7 else 9
-        self.run_script("mmdm.session.set_frame(%d)" % distinctive)
+        self.run_script("mmdm.invoke_operator('set_frame', frame=%d)['data']" % distinctive)
         try:
             proc = py_run(self.verbatim(self.module_example), self.port.data)
             blob = fold(proc.stdout.decode("utf-8", "replace") + " / "
@@ -464,7 +464,7 @@ class TheDocumentedExamplesRunOnTheLiveSessionTest(unittest.TestCase):
                           "the example printed something else than the frame this session stands on (%r): %s"
                           % (distinctive, blob))
         finally:
-            self.run_script("mmdm.session.set_frame(%d)" % frame)
+            self.run_script("mmdm.invoke_operator('set_frame', frame=%d)['data']" % frame)
 
     def test_the_naming_example_runs_and_prints_the_cells_this_session_really_answers(self):
         """新那一段：喂进去的就是文档里那几行，印出来的三行 == 这台会话自己答的三个格集。"""

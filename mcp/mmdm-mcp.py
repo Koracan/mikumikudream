@@ -21,21 +21,17 @@
 命令面（这张表就是全部：每一条动词一行）：
 
     mmdm-mcp status         发一条 {"op":"status"}：**端口自己**当场答的那一份账（协议、三条限额、
-                            端口号、pid、地址、端口线程自己那组计数，外加"此刻在跑的是哪条、跑了
-                            多久"、有没有没人要的活）—— **不含任何会话读数**；会话读数走
-                            mmdm-mcp session state（一条普通的、排队的会话命令）
+                            端口号、pid、地址、端口线程自己那组计数，外加"此刻在跑的是哪条、跑了多久"、
+                            有没有没人要的活）—— **不含任何会话读数**；会话上的读数点名要：
+                            mmdm-mcp op state --invoke（一条普通的、排队的请求）
     mmdm-mcp list [--all]   算子清单，读 --api-json，**不发请求**（默认只列可见的）
-    mmdm-mcp help <名字>    一个算子或一条会话命令，读 --api-json，**不发请求**
+    mmdm-mcp help <名字>    一个算子，读 --api-json，**不发请求**
     mmdm-mcp request <json>|-|-- 把这条请求原样发出去（- 或 -- = 从 stdin 读；后面那几条动词共用的那根管子）
     mmdm-mcp op <算子> [--key value ...] [--invoke|--execute]
-                            发一条 run_operator；执行上下文**按算子自己的声明**选（两个覆盖能强制）
-    mmdm-mcp session <名字> [值 ...]
-                            发一条 run_script，里面调 mmdm.session.<名字>(值 …)：名字与参数个数按
-                            声明表校验，值按字面量递进去（于是反斜杠就是反斜杠，不是转义）
+                            发一条 run_operator；执行上下文**按算子自己的声明**选（两个覆盖能强制一头）
     mmdm-mcp py <代码> | - | -- [--script <文件>]
-                            发一条 run_script（内联代码，或一个文件）—— 与 session 那条**同一条**请求；
-                            每个脚本以 import mmdm 开头（模块嵌在那个 exe 里，不用装）
-    mmdm-mcp shot <路径>    发一条 run_script，调 mmdm.session.screenshot(路径)：一条会话命令，不新增协议
+                            发一条 run_script（内联代码，或一个文件）：每个脚本以 import mmdm 开头
+                            （模块嵌在那个 exe 里，不用装），会话上的事全都在算子面那一边
     mmdm-mcp kill           发一条 {"op":"kill"}：杀掉窗口线程上正在跑的那一条活（恐慌出口）—— 窗口线程
                             被卡住时它是唯一还答得出来的那条控制类请求，不带参数
 """
@@ -121,22 +117,18 @@ def usage_text():
         "  mmdm-mcp status            the port's own account, answered by the port itself even while the\n"
         "                             window is busy: the protocol, the port number, the pid, the address, its\n"
         "                             three limits and its own counters, and what is running right now - never\n"
-        "                             a session reading. Ask the session itself with 'session state' (an\n"
-        "                             ordinary session command, and it queues like every other one)\n"
+        "                             a session reading. Ask the session itself with 'op state --invoke' (an\n"
+        "                             ordinary request, and it queues like every other one)\n"
         "  mmdm-mcp list [--all]      what can be called: the operator list (only the visible ones by default)\n"
-        "  mmdm-mcp help <name>       one operator or one session command\n"
+        "  mmdm-mcp help <name>       one operator\n"
         "  mmdm-mcp request <json>|-|--  send one request verbatim ('-' or '--' reads it from stdin)\n"
         "  mmdm-mcp op <operator> [--key value ...] [--invoke|--execute]\n"
         "                             run one operator; the execution context is picked from the operator's\n"
         "                             own declaration, and --invoke / --execute force one of the two\n"
-        "  mmdm-mcp session <name> [value ...]\n"
-        "                             run one session command of the live session (mmdm.session.<name>);\n"
-        "                             the name and how many values it takes are read from the declaration\n"
         "  mmdm-mcp py <code>|-|-- | --script <file>\n"
         "                             run Python on the live session: inline code, code on stdin, or a file.\n"
         "                             Every script starts with import mmdm: the module is embedded in\n"
         "                             the mmdm.exe in this package, so there is nothing to install\n"
-        "  mmdm-mcp shot <path>       write the whole window as a PNG (one session command: screenshot)\n"
         "  mmdm-mcp kill              kill the request the window is stuck on and clear the queue waiting\n"
         "                             behind it; the port answers this one even while the window's thread\n"
         "                             is stuck (0 killed one, 1 nothing was running, 2 refused)\n"
@@ -405,10 +397,9 @@ def cmd_list(root, rest):
 
 
 def cmd_help(root, rest):
-    """逐条帮助：一个算子或一条会话命令，读机器可读出口，**不发请求**。"""
+    """逐条帮助：一个算子，读机器可读出口，**不发请求**。"""
     if len(rest) != 1:
-        return refuse("help takes exactly one name (an operator or a session command); got %d arguments"
-                      % len(rest))
+        return refuse("help takes exactly one operator name; got %d arguments" % len(rest))
     name = rest[0]
     document, code = read_api_json(root)
     if document is None:
@@ -422,13 +413,8 @@ def cmd_help(root, rest):
                           "writes_edit_data": bool(entry.get("writes_edit_data")),
                           "summary": entry.get("summary"),
                           "params": entry.get("params") if isinstance(entry.get("params"), list) else []})
-    for entry in api_entries(document, "session"):
-        if isinstance(entry, dict) and entry.get("name") == name:
-            found.append({"kind": "session", "name": name, "summary": entry.get("summary"),
-                          "params": entry.get("params") if isinstance(entry.get("params"), list) else []})
     if not found:
-        return no_entry("%r is neither an operator nor a session command in %s --api-json"
-                        % (name, cli_exe(root)))
+        return no_entry("%r is not an operator in %s --api-json" % (name, cli_exe(root)))
     return write_document({"schema": SCHEMA_HELP, "name": name, "source": cli_exe(root) + " --api-json",
                            "help": found})
 
@@ -450,18 +436,17 @@ def cmd_request(root, rest):
 #   四条动词共用一根管子（call_port + json_request），一条都不新开执行路径：算子那条发 run_operator，
 #   另外三条发 run_script。参数写法一律是**命令行那一套**（agent 学一次就够）：
 #     算子：op <算子> --key value ...（与 `mmdm <算子> --key value ...` 逐条相同），执行上下文按算子
-#       **自己**的声明选（--api-json 的 requires_context / context_requirements），两个显式覆盖能强制一头。
+# ============================ 命令面：能动的那几条（算子 / 脚本 / 杀） ============================
 #     会话命令 / 截图 / 脚本：生成的那段代码与手写的那段**是同一条请求**（所以同一件事经两条路得到
-#       逐字节相同的回应）；名字与参数个数按声明表校验，值按字面量递进去。
-
-
-def api_table(document, key):
-    """那一张表（operators / session）-> {名字: 那一条}；没有名字的条目跳过（字段集合不是这一份该断言的东西）。"""
-    found = {}
+#   这几条动词共用一根管子（call_port + json_request），一条都不新开执行路径：算子那条发 run_operator，
+#   脚本那条发 run_script。参数写法一律是**命令行那一套**（agent 学一次就够）：
+#     算子：op <算子> --key value ...（与命令行上那条逐条相同），执行上下文按算子**自己**的声明选
+#       （--api-json 的 requires_context / context_requirements），两个显式覆盖能强制一头。
+#     脚本：生成的那段代码与手写的那段**是同一条请求**（所以同一件事经两条路得到逐字节相同的回应）。
     for entry in api_entries(document, key):
         if isinstance(entry, dict) and isinstance(entry.get("name"), str):
             found[entry["name"]] = entry
-    return found
+    """那一张算子表 -> {名字: 那一条}；没有名字的条目跳过（字段集合不是这一份该断言的东西）。"""
 
 
 def declared_params(entry):
@@ -507,9 +492,6 @@ def python_literal(value):
     return repr(value)
 
 
-def session_call(name, values):
-    """一条会话命令 -> 要跑的那段代码（`session` 与 `shot` 共用这一处，不另立第二种形状）。"""
-    return "import mmdm\nmmdm.session.%s(%s)\n" % (name, ", ".join(python_literal(value) for value in values))
 
 
 def operator_arguments(tokens):
@@ -576,37 +558,10 @@ def cmd_op(root, rest):
                                          "context": chosen}))
 
 
-def cmd_session(root, rest):
-    """一条会话命令：`session <名字> [值 ...]` -> 生成一条 run_script（名字与参数个数按声明表校验）。"""
-    if not rest:
-        return refuse("session takes a session command name and its values (session <name> [value ...])")
-    name, values = rest[0], list(rest[1:])
-    document, code = read_api_json(root)
-    if document is None:
-        return code
-    entry = api_table(document, "session").get(name)
-    if entry is None:
-        return no_entry("%r is not a session command in %s --api-json" % (name, cli_exe(root)))
-    declared = declared_params(entry)
-    if len(values) != len(declared):
-        return refuse("session command %r takes %d value%s (%s); got %d"
-                      % (name, len(declared), "" if len(declared) == 1 else "s",
-                         ", ".join(declared) if declared else "none", len(values)))
-    return call_port(root, json_request({"op": "run_script", "script": session_call(name, values)}))
-
-
-def cmd_shot(root, rest):
-    """把眼前那个窗口截下来：`shot <路径>`。走的就是会话命令 screenshot，不新增协议。"""
-    if len(rest) != 1:
-        return refuse("shot takes exactly one path to write the PNG into (shot <path>); got %d arguments"
-                      % len(rest))
-    return cmd_session(root, ["screenshot", rest[0]])
-
-
 def cmd_py(root, rest):
     """一段 Python：`py <代码>` / `py -`（或 `--`，从 stdin 读）/ `py --script <文件>`。
 
-    这一段代码与 `session` 那条生成的是同一条请求（script 那一格），所以两条路是同一个形状。
+    这一段代码与手写的那段是同一条请求（script 那一格），所以两条路是同一个形状。
     """
     if not rest:
         return refuse("py takes inline code, '-' / '--' to read the code from stdin, or --script <file>")
@@ -657,10 +612,7 @@ COMMANDS = {
     "help": cmd_help,
     "request": cmd_request,
     "op": cmd_op,
-    "session": cmd_session,
     "py": cmd_py,
-    "shot": cmd_shot,
-    "kill": cmd_kill,
 }
 
 

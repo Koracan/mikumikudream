@@ -312,10 +312,10 @@ class TheReadingsAnswerThroughTheOperatorFaceTest(unittest.TestCase):
                                  % fold(" | ".join(cls.port.lines)))
         #   一个什么都没装载的会话：读状态那一条在这里就得答得出来（旧面那条 state() 也是）。
         cls.empty = {"operator": cls.operator_answer("state"),
-                     "old_face": cls.old_face_answer("mmdm.session.state()")}
+                     "old_face": cls.old_face_answer("mmdm.invoke_operator('state')['data']")}
         #   装载真资产，再选一根骨、擦到一个便宜又确定的帧（照 test_105 的位置来）。
         cls.load(cls.model, cls.motion)
-        cls.run_script("mmdm.session.select_bone(%d)\nmmdm.session.set_frame(%d)"
+        cls.run_script("mmdm.invoke_operator('select_bone', index=%d)['data']\nmmdm.invoke_operator('set_frame', frame=%d)['data']"
                        % (WARM_BONE, WARM_FRAME))
         cls.old_face = {}
         #   四条读数各一个括号：括号里只有这一条请求，读的就是它自己那几相。
@@ -357,7 +357,7 @@ class TheReadingsAnswerThroughTheOperatorFaceTest(unittest.TestCase):
 
     @classmethod
     def load(cls, model, motion):
-        answer = cls.run_script("mmdm.session.open_model(%r)\nmmdm.session.open_motion(%r)"
+        answer = cls.run_script("mmdm.invoke_operator('open_model', path=%r)['data']\nmmdm.invoke_operator('open_motion', path=%r)['data']"
                                 % (model, motion))
         if answer.get("exit_code") != 0:
             raise AssertionError("the fixtures did not load: %s" % fold(json.dumps(answer)))
@@ -380,7 +380,7 @@ class TheReadingsAnswerThroughTheOperatorFaceTest(unittest.TestCase):
     def old_face_call(cls, reading):
         """旧面那条同名读数（mmdm.session.*）怎么调：摘要那一条按声明补齐四格。"""
         if reading == "digest":
-            return "mmdm.session.digest('edit_data', 'None', 'None', 'None')"
+            return "mmdm.invoke_operator('digest', scope='edit_data', frame='None', start_frame='None', preview='None')['data']"
         return "mmdm.session.%s()" % reading
 
     @classmethod

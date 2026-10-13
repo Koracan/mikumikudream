@@ -83,7 +83,7 @@ const std::vector<Entry>& table()
          "open one session out of the session-source parameters, hand it to one Python script, "
          "and report what that script concluded",
          entry_params({
-             {"script", true, true, "the Python file to run; inside it the session is mmdm.session"},
+             {"script", true, true, "the Python file to run; inside it the session is driven through the operators"},
              {"frame", false, true, "the frame the session opens on (default: the session's first frame)"},
          }, session_source_params(), session_range_params(), session_load_params())},
         {"version", EntryVisibility::Visible,

@@ -213,8 +213,8 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
         #   中间 ⇒ 从会话出现的第一刻起它就在导出预览下（世界不会自己往下走，窗口一次都不会被交上去）。
         #   声明必须跟在**最后一次装载**后面：每一次装载都把这一格翻回缺省（"每次会话回默认"），
         #   而缺省在真窗口上就是实时预览 —— 那正是这一条判据的前提要掐掉的那一支。
-        cls.opening = cls.run_script("mmdm.session.open_model(%r)\nmmdm.session.open_motion(%r)\n"
-                                     "mmdm.session.set_preview(%r)" % (MODEL, MOTION, EXPORT))
+        cls.opening = cls.run_script("mmdm.invoke_operator('open_model', path=%r)['data']\nmmdm.invoke_operator('open_motion', path=%r)['data']\n"
+                                     "mmdm.invoke_operator('set_preview', name=%r)['data']" % (MODEL, MOTION, EXPORT))
         if not cls.opening.get("ok"):
             raise AssertionError("opening the fixture in the export preview did not run: %s"
                                  % fold(json.dumps(cls.opening)))
@@ -272,7 +272,7 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
     @classmethod
     def press_of(cls, label, frame, stem):
         """挪一次游标（端口驱动），然后按两次快门，前后各读一次那条按需的读数。"""
-        moved = cls.run_script("mmdm.session.set_frame(%d)" % frame)
+        moved = cls.run_script("mmdm.invoke_operator('set_frame', frame=%d)['data']" % frame)
         if not moved.get("ok"):
             raise AssertionError("the cursor move to frame %d did not run: %s"
                                  % (frame, fold(json.dumps(moved))))
@@ -306,11 +306,11 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
         去重就一直以为“同一批”、再也不把新场景交上去 —— 画面冻在第一批字节上，而它每一格的形状
         仍然全部合规。这一条判的就是那个坏法的读数：窗口手上那一批的**内容摘要**必须动。
         """
-        switched = self.run_script("mmdm.session.set_preview(%r)" % REAL_TIME)
+        switched = self.run_script("mmdm.invoke_operator('set_preview', name=%r)['data']" % REAL_TIME)
         self.assertTrue(switched.get("ok"), "switching this window to the real-time preview did not"
                                             " run: %s" % fold(json.dumps(switched)))
         #   那条点名取外观的命令会顺手把世界带到游标那一帧上 —— 常驻那一拍的前提就是世界站在游标上。
-        handover = self.run_script("mmdm.session.appearance()")
+        handover = self.run_script("mmdm.invoke_operator('appearance')['data']")
         self.assertTrue(handover.get("ok"), "naming the appearance did not run: %s"
                                             % fold(json.dumps(handover)))
         state = handover.get("state") or {}

@@ -5,7 +5,7 @@
 //
 //   为什么分成两处：这一半要 eval / io / physics 那一层，而"一个名字两条路"这件事要那个名字与那张
 //   表（它们住在算子层）。两半在算子层的注册那一步装成**同一个名字**下的那一条算子（见
-//   src/operators/session_family.cpp 里装配那一段），所以这个头文件是两者之间唯一的交代。
+//   src/operators/session_decls.cpp 里装配那一段），所以这个头文件是两者之间唯一的交代。
 #pragma once
 
 #include "operators/registry.h"

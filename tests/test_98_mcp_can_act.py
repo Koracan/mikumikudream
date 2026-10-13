@@ -276,7 +276,7 @@ def command_line_session_refusal():
     与窗口那条路上的同一件拒绝是同一句（同一份实现）。
     """
     script = _write_text(os.path.join(TMP, "oracle", "no-session.py"),
-                         "import mmdm\nmmdm.session.set_frame(0)\n")
+                         "import mmdm\nmmdm.invoke_operator('set_frame', frame=0)['data']\n")
     proc = subprocess.run([CLI, "-b", "--python", script], stdout=subprocess.PIPE,
                           stderr=subprocess.PIPE, cwd=ROOT, timeout=300)
     marker = "ContextRefusedError: "
@@ -294,7 +294,7 @@ def command_line_window_refusal():
     离屏平台的空壳不算真窗口，所以 screenshot 在这条路上按缺窗口具名拒绝。
     """
     script = _write_text(os.path.join(TMP, "oracle", "no-window.py"),
-                         "import mmdm\nmmdm.session.screenshot(%r)\n"
+                         "import mmdm\nmmdm.invoke_operator('screenshot', path=%r)['data']\n"
                          % os.path.join(TMP, "oracle", "never-written.png"))
     environment = gui_environment()
     env = dict(os.environ)
@@ -464,19 +464,19 @@ class TheFourVerbsSpeakTheCommandLinesArgumentsTest(unittest.TestCase):
 
     def test_the_session_verb_generates_the_call_the_declaration_names(self):
         expected = request_bytes({"op": "run_script",
-                                  "script": "import mmdm\nmmdm.session.set_frame('5')\n"})
+                                  "script": "import mmdm\nmmdm.invoke_operator('set_frame', frame='5')['data']\n"})
         proc, answer = self.stub_call(["session", "set_frame", "5"], expected, answer_op="run_script")
         self.assertEqual(proc.stdout, answer[:-1])
         self.assertEqual(proc.returncode, 0, fold(as_text(proc.stderr)))
         #   没有参数的那几条：生成的是空括号调用。
-        expected = request_bytes({"op": "run_script", "script": "import mmdm\nmmdm.session.state()\n"})
+        expected = request_bytes({"op": "run_script", "script": "import mmdm\nmmdm.invoke_operator('state')['data']\n"})
         self.stub_call(["session", "state"], expected, answer_op="run_script")
 
     def test_a_windows_path_is_passed_through_as_a_literal(self):
         #   反斜杠不是转义：路径里的 \t / \a / \f 就是两个字符。判据既比线上那一串字节，也把那段
         #   字面量**求值**回来 —— 求值结果必须逐字节等于给进去的那个路径。
         expected = request_bytes({"op": "run_script",
-                                  "script": "import mmdm\nmmdm.session.open_model(%r)\n" % MODEL})
+                                  "script": "import mmdm\nmmdm.invoke_operator('open_model', path=%r)['data']\n" % MODEL})
         proc, _answer = self.stub_call(["session", "open_model", MODEL], expected, answer_op="run_script")
         self.assertEqual(proc.returncode, 0, fold(as_text(proc.stderr)))
         literal = json.loads(expected.decode("utf-8"))["script"].split("open_model(", 1)[1]
@@ -508,7 +508,7 @@ class TheFourVerbsSpeakTheCommandLinesArgumentsTest(unittest.TestCase):
             self.assertEqual(stub.requests, [], "a refused call still went on the wire: %r" % stub.requests)
 
     def test_the_py_verb_sends_the_code_the_three_ways_the_command_line_has(self):
-        code = "import mmdm\nmmdm.session.state()\n"
+        code = "import mmdm\nmmdm.invoke_operator('state')['data']\n"
         inline = request_bytes({"op": "run_script", "script": code})
         self.stub_call(["py", code], inline, answer_op="run_script")
         #   从 stdin 读：同一段代码必须是同一串字节（JSON 与多行代码都走不了 argv，这就是那条路）。
@@ -523,7 +523,7 @@ class TheFourVerbsSpeakTheCommandLinesArgumentsTest(unittest.TestCase):
         #   截图那条与 `session screenshot` 发的是**同一串字节** —— 它没有自己的协议。
         path = os.path.join(TMP, "shots", "one.png")
         expected = request_bytes({"op": "run_script",
-                                  "script": "import mmdm\nmmdm.session.screenshot(%r)\n" % path})
+                                  "script": "import mmdm\nmmdm.invoke_operator('screenshot', path=%r)['data']\n" % path})
         self.stub_call(["shot", path], expected, answer_op="run_script")
         self.stub_call(["session", "screenshot", path], expected, answer_op="run_script")
         #   请求里只有协议声明的那几格（op / script），没有新字段。
@@ -538,7 +538,7 @@ class TheFourVerbsSpeakTheCommandLinesArgumentsTest(unittest.TestCase):
 class TheSameActThroughSessionAndPyTest(unittest.TestCase):
     """`session <名字> 值...` 与手写的那段 `py` 是**同一条**请求：回应逐字节相同。"""
 
-    ACT = "import mmdm\nmmdm.session.select_bone('1')\n"
+    ACT = "import mmdm\nmmdm.invoke_operator('select_bone', index='1')['data']\n"
 
     def test_the_two_verbs_put_the_same_bytes_on_the_wire_and_get_the_same_answer(self):
         answer = fixed_answer(0, op="run_script")
@@ -564,7 +564,7 @@ class TheSameActThroughSessionAndPyTest(unittest.TestCase):
 
     def test_a_different_spelling_is_a_different_request(self):
         #   反证：把值写成别的字面量，线上那一串就必须**不同** —— 否则上面那条判的是「什么都一样」。
-        other = request_bytes({"op": "run_script", "script": "import mmdm\nmmdm.session.select_bone(1)\n"})
+        other = request_bytes({"op": "run_script", "script": "import mmdm\nmmdm.invoke_operator('select_bone', index=1)['data']\n"})
         self.assertNotEqual(other + NUL, request_bytes({"op": "run_script", "script": self.ACT}) + NUL,
                             "two different spellings of the same act are already byte-identical => the "
                             "criterion above has no discriminating power")
@@ -941,7 +941,7 @@ class TheUndoStackMovesTest(unittest.TestCase):
         #   dump_bones 那一行的参数表现在是**并集**（一个名字两条路），所以 session 那条动词的
         #   "值个数 == 表里参数个数"这条形状在这里不再是它的调用形状 —— 调用点改成 py 那条动词里
         #   的一句 mmdm.session.dump_bones(...)（旧面那条路，票 08 收口时整体迁到算子面）。
-        first = mcp_call(self, ["py", "import mmdm\nmmdm.session.dump_bones(%r)" % before_dump], self.data)
+        first = mcp_call(self, ["py", "import mmdm\nmmdm.invoke_operator('dump_bones', output=%r)['data']" % before_dump], self.data)
         before = state_of(first)
         self.assertTrue(os.path.isfile(before_dump), "dump_bones wrote nothing: %s" % fold(json.dumps(first)))
 
@@ -950,7 +950,7 @@ class TheUndoStackMovesTest(unittest.TestCase):
         self.assertGreater(after["undo_depth"], before["undo_depth"],
                            "a change made through the wrapper did not move the undo depth: %d -> %d"
                            % (before["undo_depth"], after["undo_depth"]))
-        mcp_call(self, ["py", "import mmdm\nmmdm.session.dump_bones(%r)" % after_dump], self.data)
+        mcp_call(self, ["py", "import mmdm\nmmdm.invoke_operator('dump_bones', output=%r)['data']" % after_dump], self.data)
         with open(after_dump, "rb") as handle:
             edited = handle.read()
         with open(before_dump, "rb") as handle:
@@ -963,7 +963,7 @@ class TheUndoStackMovesTest(unittest.TestCase):
         self.assertEqual(restored["undo_cursor"], before["undo_cursor"],
                          "one undo did not put the undo cursor back where it was: %d -> %d -> %d"
                          % (before["undo_cursor"], after["undo_cursor"], restored["undo_cursor"]))
-        mcp_call(self, ["py", "import mmdm\nmmdm.session.dump_bones(%r)" % undone_dump], self.data)
+        mcp_call(self, ["py", "import mmdm\nmmdm.invoke_operator('dump_bones', output=%r)['data']" % undone_dump], self.data)
         with open(undone_dump, "rb") as handle:
             back = handle.read()
         self.assertEqual(back, original,

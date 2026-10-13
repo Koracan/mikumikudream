@@ -119,8 +119,8 @@ INJECTED_SEND_ERROR = 10055          # WSAENOBUFS
 #: 一个谁都没有的算子名（判「同一件拒绝在命令行与端口是同一句」时两边用同一个名字）。
 UNKNOWN_OPERATOR = "no_such_operator_at_all"
 #: 把夹具装进会话（端口那一条跑的是**同一个**会话）。
-OPEN_THE_MODEL = "import mmdm\nmmdm.session.open_model(%r)\nmmdm.session.state()" % MODEL
-OPEN_THE_FIXTURE = ("import mmdm\nmmdm.session.open_model(%r)\nmmdm.session.open_motion(%r)"
+OPEN_THE_MODEL = "import mmdm\nmmdm.invoke_operator('open_model', path=%r)['data']\nmmdm.invoke_operator('state')['data']" % MODEL
+OPEN_THE_FIXTURE = ("import mmdm\nmmdm.invoke_operator('open_model', path=%r)['data']\nmmdm.invoke_operator('open_motion', path=%r)['data']"
                     % (MODEL, MOTION))
 
 #: 响应里那些**必须**在的字段（声明表 src/gui/control_port.cpp 的 response_fields()）。
@@ -1117,7 +1117,7 @@ class TheOperatorAgreesWithTheCommandLineTest(unittest.TestCase):
 class TheScriptRunsInlineAndByPathTest(unittest.TestCase):
     # 内联代码与文件路径两种形态都能跑，而且两条路的**响应逐格相同**。
 
-    CODE = "import mmdm\nmmdm.session.open_model(%r)\nmmdm.session.state()" % MODEL
+    CODE = "import mmdm\nmmdm.invoke_operator('open_model', path=%r)['data']\nmmdm.invoke_operator('state')['data']" % MODEL
 
     @classmethod
     def setUpClass(cls):
@@ -1334,7 +1334,7 @@ class ThePortsInvokeEditLandsOnTheOneUndoStackTest(unittest.TestCase):
     @classmethod
     def undo_and_state(cls):
         return cls.port.ask_json({"op": "run_script",
-                                  "script": "import mmdm\nmmdm.session.undo()\nmmdm.session.state()"})
+                                  "script": "import mmdm\nmmdm.invoke_operator('undo')['data']\nmmdm.invoke_operator('state')['data']"})
 
     # ---- 会话自己的两份读数 ----
     @classmethod
@@ -1342,7 +1342,7 @@ class ThePortsInvokeEditLandsOnTheOneUndoStackTest(unittest.TestCase):
         """会话自己的字节：把会话存成工程文件，读它的 sha256（编辑真的进了会话才有新字节）。"""
         path = os.path.join(cls.port.data, "invoke-undo-%s.mmdm" % tag)
         response = cls.port.ask_json({"op": "run_script",
-                                      "script": "import mmdm\nmmdm.session.save_project(%r)" % path})
+                                      "script": "import mmdm\nmmdm.invoke_operator('save_project', path=%r)['data']" % path})
         assert response["exit_code"] == 0, "saving the session failed: %s" % fold(response["text"])
         return sha256_file(path)
 
@@ -1351,7 +1351,7 @@ class ThePortsInvokeEditLandsOnTheOneUndoStackTest(unittest.TestCase):
         """同一帧的骨矩阵（这份 dump 只写**当前帧**）：编辑之后必须变，undo 之后必须逐字节回到原样。"""
         path = os.path.join(cls.port.data, "invoke-undo-%s.jsonl" % tag)
         response = cls.port.ask_json({"op": "run_script",
-                                      "script": "import mmdm\nmmdm.session.dump_bones(%r)" % path})
+                                      "script": "import mmdm\nmmdm.invoke_operator('dump_bones', output=%r)['data']" % path})
         assert response["exit_code"] == 0, "dumping the bones failed: %s" % fold(response["text"])
         return sha256_file(path)
 
@@ -1579,7 +1579,7 @@ class TheWindowFollowsThePortTest(unittest.TestCase):
         cls.step("load", {"op": "run_script",
                           "script": OPEN_THE_FIXTURE + "\n" + naming}, named=1)
         cls.step("set_frame", {"op": "run_script",
-                               "script": "import mmdm\nmmdm.session.set_frame(%d)\n%s"
+                               "script": "import mmdm\nmmdm.invoke_operator('set_frame', frame=%d)['data']\n%s"
                                          % (cls.EDIT_FRAME, naming)},
                  named=1)
         cls.step("status", {"op": "status"}, named=0)
@@ -1592,7 +1592,7 @@ class TheWindowFollowsThePortTest(unittest.TestCase):
                           {"op": "run_script", "script": "import mmdm\n" + naming}], named=1)
         cls.step("status-again", {"op": "status"}, named=0)
         cls.step("undo", {"op": "run_script",
-                          "script": "import mmdm\nmmdm.session.undo()\n%s" % naming}, named=1)
+                          "script": "import mmdm\nmmdm.invoke_operator('undo')['data']\n%s" % naming}, named=1)
 
     @classmethod
     def step(cls, name, requests, named):
@@ -2174,7 +2174,7 @@ class TheBusyWindowDoesNotFreezeThePortTest(unittest.TestCase):
         cls.product = os.path.join(cls.port.data, "reentrancy-baked.vmd")
         export_loop = ("import mmdm, time\nt = time.time()\nn = 0\n"
                        "while time.time() - t < %s:\n"
-                       "    mmdm.session.export_baked_vmd(%r)\n"
+                       "    mmdm.invoke_operator('export_baked_vmd', path=%r)['data']\n"
                        "    n += 1\nn" % (cls.EXPORT_SECONDS, cls.product))
         bodies = {}
 
@@ -2470,7 +2470,7 @@ class TheKillRunsWhileTheWindowThreadIsWedgedTest(unittest.TestCase):
     #: 标记出现之后再等这么久才发 kill：好让"它跑了多久"那一格有一个下界（不许是 0）。
     MARK_AFTER_SECONDS = 1.0
     #: 那两条排队的请求：窗口线程被占住，它们只能在队伍里等。
-    QUEUED_ONE = "import mmdm\nmmdm.session.state()\n"
+    QUEUED_ONE = "import mmdm\nmmdm.invoke_operator('state')['data']\n"
     QUEUED_TWO = "2 + 2"
     #: 那一条控制类请求（票 04）：窗口被占住时它由端口线程当场答出，并**点名**在跑的那一条。
     #: 阈值沿用 kill 的既有口径（5 s）。
@@ -2920,8 +2920,8 @@ class TheKillCancelsTheCancellableLongWorkTest(unittest.TestCase):
         cls.port = Port(label="kill-export")
         cls.load = cls.port.ask_json(
             {"op": "run_script",
-             "script": "import mmdm\nmmdm.session.open_model(%r)\nmmdm.session.open_motion(%r)\n"
-                       "mmdm.session.state()" % (cls.EXPORT_MODEL, cls.EXPORT_MOTION)})
+             "script": "import mmdm\nmmdm.invoke_operator('open_model', path=%r)['data']\nmmdm.invoke_operator('open_motion', path=%r)['data']\n"
+                       "mmdm.invoke_operator('state')['data']" % (cls.EXPORT_MODEL, cls.EXPORT_MOTION)})
         cls.marker = os.path.join(cls.port.data, "export-started.marker")
         cls.product = os.path.join(cls.port.data, "killed-baked.vmd")
         cls.plain_product = os.path.join(cls.port.data, "after-the-kill-baked.vmd")
@@ -2932,7 +2932,7 @@ class TheKillCancelsTheCancellableLongWorkTest(unittest.TestCase):
                 os.remove(leftover)
         code = ("import mmdm, pathlib\n"
                 "pathlib.Path(%r).write_text('go')\n"
-                "mmdm.session.export_baked_vmd(%r)\n" % (cls.marker, cls.product))
+                "mmdm.invoke_operator('export_baked_vmd', path=%r)['data']\n" % (cls.marker, cls.product))
         answers = {}
 
         def ask_export():
@@ -2951,7 +2951,7 @@ class TheKillCancelsTheCancellableLongWorkTest(unittest.TestCase):
         # 取消**不留在下一次导出上**：kill 之后没人再要求取消，一次普通导出必须跑完并写出产物。
         cls.plain = cls.port.ask_json(
             {"op": "run_script",
-             "script": "import mmdm\nmmdm.session.export_baked_vmd(%r)" % cls.plain_product},
+             "script": "import mmdm\nmmdm.invoke_operator('export_baked_vmd', path=%r)['data']" % cls.plain_product},
             read_timeout=180)
         cls.after = cls.port.ask_json({"op": "status"})
 
