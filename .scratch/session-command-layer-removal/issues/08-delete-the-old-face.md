@@ -19,3 +19,8 @@
   （票 10 的判据里有 4 处旧面调用，它拿旧面当"同一件拒绝、同码同句"的对照臂），落点是收口后那条面：参数名是 `output`、`--model` 在交互路上是钉子；
   ② 判据模块的号已经动过一次（127 归票 10，票 07 的模块改成 `tests/test_128_two_python_exports.py`）—— 你若要新建模块，号从 129 起；
   ③ 旧面消失之后，`tests/run_all_collect.py` 里那张窗口冷启预算表**按删完之后的实际启动数**改（它自己的机制：多起一次就多一次，别手抄常量）。
+- tech lead 给的"删之前"现场读数（你自己再取一次，别只信这一份；都在 main `9c222f9` 的构建上取，摘要与正文我留在
+  `%TEMP%\payload-before-08-{cli,gui}.json`）：`mmdm.exe --api-json` 的顶层键 7 个（`control_port, exit_codes, operators,
+  python_module, schema, session, version`），`session` 是**一份 23 行的数组**（正文里占约 7184 字符），`operators` 43 条；
+  `mmdm_gui.exe --api-json` 只多一个 `python_module_gui`。删完之后：`session` 这个**键整个不见**、`operators` 少掉"这一行原来靠旧面存在"的那些（数量与理由要写在你的记账里）、
+  其余逐字节不变；四类前端（命令行 / 窗口 / 控制端口 / 脚本）的结论与产物逐字节相同 —— 这一条要用"删前删后各跑一遍同一串命令并比 sha256"来判，不是靠读代码。
