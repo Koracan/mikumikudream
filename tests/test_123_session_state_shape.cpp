@@ -1,4 +1,4 @@
-// 票 02 的器械：会话状态那一份（信封 3 格 + 会话自己 22 格 + 点名才给的三族读数）的**形状**。
+// 票 02 的器械：会话状态那一份（信封 3 格 + 会话自己 23 格 + 点名才给的三族读数）的**形状**。
 //
 // 它只做一件事：把几份填好的结构喂给那个**唯一**的序列化点（operators/session_state.h 的
 // session_state_text），把交出来的文本原样打出来 —— 判据按声明表逐格对账（有哪几格、按什么顺序、
@@ -49,6 +49,7 @@ mmdm::SessionStateCells filled_cells() {
     cells.step_seconds = 0.0125;
     cells.physics = true;
     cells.preview = "real-time";
+    cells.dirty = true;
     return cells;
 }
 
