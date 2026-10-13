@@ -77,7 +77,8 @@ int main() {
     check(unique, "not one cell name is declared twice");
 
     //   没有会话对象那条答案**逐字节**钉在这里：票面点名要它（以及键序）不变 —— 它就是信封那三格
-    //   （WindowSessionBinding::state_json() 那条路交出来的东西）。
+    //   （gui/session_executor.cpp 的 session_state_json() 那条路交出来的东西：每一条会话动作的答案
+    //   与控制端口那一格问的都是它，它把现读的会话填进这里的类型、再由上面那个序列化点交出文本）。
     mmdm::SessionState empty;
     empty.surface = "probe";
     empty.has_window = true;

@@ -40,7 +40,8 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 import tmp_root   # noqa: E402 —— 用例的 scratch 只有一个落点（build/test-tmp/<模块>/）
 #   会话上那一族动作的算子面**从算子层那一张声明表里读**（不是这里抄的一份名单）：票 03 起
 #   产品里真的有声明者，而"哪些算子面算这一族"这件事只有一个出处。
-from test_124_session_actions_are_operators import parse_rows as session_rows  # noqa: E402
+#   读法住在 tests/test_124（那一张表自己的解析器：按声明表的格序读），这里只按名字取那两格。
+from test_124_session_actions_are_operators import parse_rows as declaration_rows  # noqa: E402
 
 BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(BUILD, "mmdm.exe")
@@ -206,8 +207,12 @@ def declared_names(rows):
 
 
 def session_action_faces():
-    """会话上那一族动作的算子面（表里有算子面的那些行）：这一族是本仓唯一的产品声明者。"""
-    return sorted(row["face"] for row in session_rows() if row["face"])
+    """会话上那一族动作的算子面（表里**有算子面**的那些行）：这一族是本仓唯一的产品声明者。
+
+    一个动作只有一个叫法，所以算子面的名字就是那一行的 name；而"这一行没有算子面"由 face_note
+    那一格表达（非空 = 没有面，为什么没有写在那里）。
+    """
+    return sorted(row["name"] for row in declaration_rows() if not row["face_note"])
 
 
 class TheAnswerCellIsOneDeclarationTest(unittest.TestCase):

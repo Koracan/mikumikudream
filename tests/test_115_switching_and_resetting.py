@@ -167,8 +167,20 @@ def step_pair(text, key):
 
 
 def log_line(answer):
-    """这一条脚本印出来的**那一行命令日志**（最后一条命令的）。"""
-    lines = [line[len(LOG_PREFIX):] for line in (answer.get("text") or "").splitlines()
+    """这一跑**新增的会话账行**里的最后一行（= 最后那条命令自己的命令日志那一行）。
+
+    控制端口那条 run_script 的答案里就有这一段切片（跑之前与跑完之后各读一次会话账，取那一段）：
+    它从空开始，所以上一条命令的那一行不会流进来。
+    """
+    lines = answer.get("log")
+    if not isinstance(lines, list) or not lines:
+        return ""
+    return str(lines[-1])
+
+
+def printed_log_line(blob):
+    """脚本自己印出来的那一行 LOG（命令行那条脚本入口：那一跑没有一份答案可读）。"""
+    lines = [line[len(LOG_PREFIX):] for line in (blob or "").splitlines()
              if line.startswith(LOG_PREFIX)]
     return lines[-1] if lines else ""
 
@@ -604,10 +616,9 @@ def one_place_problems(text, machinery):
 PORT_SCRIPT_HEAD = "import mmdm\nimport os\n"
 
 
-def run_port_script(port, code, extra_prints=True):
+def run_port_script(port, code):
+    """一条脚本请求：那一跑新增的会话账行由**答案**交回来（见 log_line），脚本不必自己去够。"""
     body = PORT_SCRIPT_HEAD + code + "\n"
-    if extra_prints:
-        body += "print(%r + mmdm.session.log()[-1])\n" % LOG_PREFIX
     return port.ask_json({"op": "run_script", "script": body}, read_timeout=900)
 
 
@@ -661,8 +672,8 @@ RESET_AT_THE_CURSOR_LINES = [
     "mmdm.invoke_operator('appearance')['data']",
     "mmdm.invoke_operator('dump_bones', output=os.path.join(out, tag + '-world-frame.jsonl'))['data']",
     "mmdm.invoke_operator('set_frame', frame=LAG_FRAME_VALUE)['data']",
-    "mmdm.invoke_operator('reset_physics')['data']",
-    "print('LOG ' + mmdm.session.log()[-1])",
+    "reset = mmdm.invoke_operator('reset_physics')",
+    "print('LOG ' + reset['log'][-1])",
     "mmdm.invoke_operator('dump_bones', output=os.path.join(out, tag + '-reset-frame.jsonl'))['data']",
     "state = mmdm.invoke_operator('state')['data']",
     "print('CELL frame=%s world_frame=%s undo_depth=%s undo_cursor=%s'"
@@ -689,7 +700,7 @@ def reset_at_the_cursor_arm():
         world_path = os.path.join(TMP, tag + "-world-frame.jsonl")
         _RESET_AT_THE_CURSOR["arm"] = {
             "proc": proc, "blob": blob,
-            "log": log_line({"text": blob}),
+            "log": printed_log_line(blob),
             "cell": cell_line_fields(blob),
             "reset_path": reset_path, "world_path": world_path,
             "reset_sha256": sha256_file(reset_path) if os.path.isfile(reset_path) else "",
@@ -732,8 +743,7 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
         cls.port = Port(label="t115-switch")
         if cls.port.port is None:
             raise AssertionError("the window opened no control port at all: %s" % fold("\n".join(cls.port.lines)))
-        answer = cls.script("mmdm.invoke_operator('open_model', path=%r)['data']\nmmdm.invoke_operator('open_motion', path=%r)['data']" % (MODEL, MOTION),
-                            extra_prints=False)
+        answer = cls.script("mmdm.invoke_operator('open_model', path=%r)['data']\nmmdm.invoke_operator('open_motion', path=%r)['data']" % (MODEL, MOTION))
         if not answer.get("ok"):
             raise AssertionError("the fixture did not load: %s" % fold(json.dumps(answer)))
 
@@ -833,8 +843,8 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
             cls.port.close()
 
     @classmethod
-    def script(cls, code, extra_prints=True):
-        return run_port_script(cls.port, code, extra_prints=extra_prints)
+    def script(cls, code):
+        return run_port_script(cls.port, code)
 
     @classmethod
     def edit_digest(cls):

@@ -22,8 +22,8 @@
   ⇒ 具名拒绝并列出那几个合法取值（闭集）。
 * **相位账**：普通（只读）命令那个括号里 `edit_digest` 的 calls 差是 **0**；求摘要那条命令那个括号里
   是 **1** —— 也就是说"算"这件事只发生在被点名的括号里。
-* **三面同值**：脚本（`mmdm.session.digest`）与窗口会话命令（控制台那条 `console:` 路，走的是同一条
-  `run_session_command`）在**同一个会话状态**下给出逐位相同的 64 位。
+* **两面同值**：脚本（`mmdm.invoke_operator('digest', …)`）与控制台那条 `console:` 路（窗口探针）在
+  **同一个会话状态**下给出逐位相同的 64 位 —— 两条路点名的是同一条算子。
 * **反证能红**：同一条判据函数喂给"某个作用域答空 / 少一位 / 换了别的字节 / 换了别的作用域"的那几份
   读数必须红并点名是哪个作用域；控制臂先自证三个真实读数本来是绿的。
 
@@ -103,8 +103,9 @@ def fold(text, limit=1200):
 
 
 def digest_scope_code(scope):
-    """那条会话命令的调用：上下文三格一律 None（用会话此刻那一份）。"""
-    return "mmdm.session.%s(%r, 'None', 'None', 'None')" % (DIGEST_COMMAND, scope)
+    """那条会话动作的调用：作用域照给，三格上下文一律 None（用会话此刻那一份）。"""
+    return ("mmdm.invoke_operator('%s', scope=%r, frame='None', start_frame='None', preview='None')['data']"
+            % (DIGEST_COMMAND, scope))
 
 
 def case_problems(label, scope, answer, frame=None, wanted=None):
@@ -215,10 +216,12 @@ class TheDigestOperatorTest(unittest.TestCase):
         cls.after_edit = {scope: cls.answer_object(digest_scope_code(scope)) for scope in SCOPES}
         #   退出口：不认识的 scope、对不上的帧、对不上的预览。
         cls.unknown_scope = cls.refused_script(digest_scope_code(UNKNOWN_SCOPE))
-        cls.pinned_frame = cls.refused_script("mmdm.session.%s(%r, %r, 'None', 'None')"
-                                              % (DIGEST_COMMAND, FRAME_SCOPE, str(OTHER_FRAME)))
-        cls.pinned_preview = cls.refused_script("mmdm.session.%s(%r, 'None', 'None', %r)"
-                                                % (DIGEST_COMMAND, EDIT_SCOPE, OTHER_PREVIEW))
+        cls.pinned_frame = cls.refused_script(
+            "mmdm.invoke_operator('%s', scope=%r, frame=%r, start_frame='None', preview='None')['data']"
+            % (DIGEST_COMMAND, FRAME_SCOPE, str(OTHER_FRAME)))
+        cls.pinned_preview = cls.refused_script(
+            "mmdm.invoke_operator('%s', scope=%r, frame='None', start_frame='None', preview=%r)['data']"
+            % (DIGEST_COMMAND, EDIT_SCOPE, OTHER_PREVIEW))
         #   普通答案里那几格是缺席（键集来自脚本印出来的那份对象）。
         cls.ordinary = cls.answer_object("mmdm.invoke_operator('select_bone', index=0)['data']")
         #   第三面：窗口会话命令（控制台那条 console: 路）。
@@ -311,7 +314,7 @@ class TheDigestOperatorTest(unittest.TestCase):
 
     @classmethod
     def console_face(cls, model, motion):
-        """控制台那条路（窗口探针的 console: op）：同一条 run_session_command。"""
+        """控制台那条路（窗口探针的 console: op）：点名的是同一条算子。"""
         environment = gui_environment()
         env = dict(os.environ)
         env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
@@ -322,7 +325,8 @@ class TheDigestOperatorTest(unittest.TestCase):
                 "--op", "console:mmdm.invoke_operator('open_model', path=%r)['data']" % model.replace("\\", "/"),
                 "--op", "console:mmdm.invoke_operator('open_motion', path=%r)['data']" % motion.replace("\\", "/"),
                 "--op", "console:mmdm.invoke_operator('set_frame', frame=%d)['data']" % WARM_FRAME,
-                "--op", "console:print(%r + mmdm.session.%s(%r, 'None', 'None', 'None')['%s'])"
+                "--op", "console:print(%r + mmdm.invoke_operator('%s', scope=%r, frame='None',"
+                        " start_frame='None', preview='None')['data']['%s'])"
                         % (CONSOLE_MARK, DIGEST_COMMAND, FRAME_SCOPE, VALUE_CELL)]
         proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
                               errors="replace", timeout=1800, env=env, cwd=ROOT)

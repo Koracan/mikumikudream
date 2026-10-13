@@ -755,8 +755,9 @@ class ContractTest(ProbeCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         found = action_names(proc)
-        #   19 = 16 + 票 02 加的那两条预览格子的动作（导出预览 / 实时预览）+ 票 05 加的重置物理。
-        self.assertEqual(len(found), 19, sorted(found))
+        #   20 = 16 + 票 02 加的那两条预览格子的动作（导出预览 / 实时预览）+ 票 05 加的重置物理
+        #   + 票 06 加的物理预览（那一条切的是**会话的** profile，落在 toggle_physics 那条算子上）。
+        self.assertEqual(len(found), 20, sorted(found))
         line = found.get("mmdm_action_view_align_camera")
         self.assertIsNotNone(line, sorted(found))
         self.assertIn("menu=mmdm_menu_view", line, line)
@@ -796,8 +797,9 @@ class RealWindowTest(ProbeCase):
         #   这一族要读的是**导出那一份**，显式说出来、不靠缺省值（real-time-preview 票 07 的规矩）：
         #   这是一台**真窗口**，它缺省跑实时预览 —— 那一份的世界按节拍自己交给窗口，于是"op 说该上传的
         #   那一批"与"窗口此刻真的攥着的那一批"可以在一拍之间错开（下面那条一致性判据要的是同一批字节）：
-        #   实测这一串 op 在实时预览下稳定红（窗口 0caae47b… vs 判词 ec1b0af6…），而在这一条会话命令之后
-        #   两次都绿。声明**排在装载之后** —— 每一次装载都会把那一格翻回缺省。
+        #   实测这一串 op 在实时预览下稳定红（窗口 0caae47b… vs 判词 ec1b0af6…），而在这一条点名要
+        #   set_preview（控制台那条 console: 路，走的是算子面）之后两次都绿。声明**排在装载之后** ——
+        #   每一次装载都会把那一格翻回缺省。
         cls.ops = FIXTURE + ['console:import mmdm;mmdm.invoke_operator("set_preview", name="export")["data"]',
                              "view-mouse:press:middle:320,260", "view-mouse:move:430,290",
                              "view-mouse:release:middle", "view-mouse:wheel:3:400,330",

@@ -92,13 +92,17 @@ PANEL_MARKER = "T116 "
 PANEL_SCRIPT = """import json
 import mmdm
 
-session = mmdm.session
-session.select_bone(%(bone)d)
-session.set_frame(%(frame)d)
-edit = session.edit_pose(%(component)r, %(value)r)
-evidence = session.evidence()
-appearance = session.appearance()
-digest = session.digest("edit_data", "None", "None", "None")
+
+def session_call(name, **params):
+    return mmdm.invoke_operator(name, **params)["data"]
+
+
+session_call("select_bone", index=%(bone)d)
+session_call("set_frame", frame=%(frame)d)
+edit = session_call("edit_pose", component=%(component)r, value=%(value)r)
+evidence = session_call("evidence")
+appearance = session_call("appearance")
+digest = session_call("digest", scope="edit_data", frame="None", start_frame="None", preview="None")
 print("%(marker)s" + json.dumps({
     "edit_digest": digest["digest_value"],
     "product_bytes": evidence["product_bytes"],

@@ -82,7 +82,7 @@ WARM_FRAME = 5
 WARMED_BONE = 0
 #: 两个括号里那**一条**命令：一条什么都没改的读命令、一条点名要外观的请求。
 ORDINARY_COMMAND = "mmdm.invoke_operator('select_bone', index=2)['data']"
-NAMED_COMMAND = "mmdm.session.%s()" % APPEARANCE_COMMAND
+NAMED_COMMAND = "mmdm.invoke_operator('%s')['data']" % APPEARANCE_COMMAND
 #: 进程内那条计时跑里的两条命令（同一条命令在这两条路上量出来的数不是同一笔账，见模块说明）。
 IN_PROCESS_PROFILE = "stable"
 IN_PROCESS_BONE = 2
@@ -110,8 +110,8 @@ def measured(label, function, *args):
 
 
 print("SESSION", mmdm.invoke_operator('state')['data']["frame"], mmdm.invoke_operator('state')['data']["end_frame"])
-measured("select_bone", mmdm.session.select_bone, @BONE@)
-measured("same_frame_set_frame", mmdm.session.set_frame, @FRAME@)
+measured("select_bone", lambda value: mmdm.invoke_operator('select_bone', index=value)['data'], @BONE@)
+measured("same_frame_set_frame", lambda value: mmdm.invoke_operator('set_frame', frame=value)['data'], @FRAME@)
 """
 IN_PROCESS_SCRIPT = (IN_PROCESS_TEMPLATE.replace("@BONE@", str(IN_PROCESS_BONE))
                      .replace("@FRAME@", str(IN_PROCESS_FRAME)))

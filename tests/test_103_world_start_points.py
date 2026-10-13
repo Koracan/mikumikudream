@@ -55,23 +55,27 @@ EDIT_SCRIPT = r'''
 import os
 import mmdm
 
-session = mmdm.session
+
+def session_call(name, **params):
+    return mmdm.invoke_operator(name, **params)["data"]
+
+
 out = os.environ["T103_DIR"]
 tag = os.environ["T103_TAG"]
 frame = int(os.environ["T103_FRAME"])
 
 # 顺序：先选骨（这一步会把这个会话挪到 gizmo 会话自己那一帧上），再站到要看的那一帧。
-session.select_bone(0)
-state = session.set_frame(frame)
+session_call("select_bone", index=0)
+state = session_call("set_frame", frame=frame)
 print("[t103] frame=%s" % (state["frame"],))
 
 before = os.path.join(out, tag + "-before.jsonl")
 after = os.path.join(out, tag + "-after.jsonl")
-session.dump_bones(before)
-edit = session.edit_pose("py", 1.0)
+session_call("dump_bones", output=before)
+edit = session_call("edit_pose", component="py", value=1.0)
 print("[t103] edit frame=%s undo_depth=%s bone=%s"
       % (edit["frame"], edit["undo_depth"], edit["selected_bone_name"]))
-session.dump_bones(after)
+session_call("dump_bones", output=after)
 print("[t103] before=%s after=%s" % (os.path.getsize(before), os.path.getsize(after)))
 '''
 

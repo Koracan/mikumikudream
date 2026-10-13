@@ -567,8 +567,8 @@ class SessionScreenshotTest(unittest.TestCase):
         answer = self.answers()[0][1]
         self.assertEqual(normalization_problems(answer, window), [])
         arm = "the resampled arm" if answer["normalized"] else "the native arm (no resampling)"
-        print("  [ARMS] session.screenshot on this display: grab() handed over %dx%d, the window is %dx%d"
-              " => %s" % (answer["grab_width"], answer["grab_height"], window[0], window[1], arm))
+        print("  [ARMS] the screenshot session command on this display: grab() handed over %dx%d, the window"
+              " is %dx%d => %s" % (answer["grab_width"], answer["grab_height"], window[0], window[1], arm))
 
         larger = (window[0] * 2, window[1] * 2)
         for where, grab, flag in (("a 100-percent display (grab == window)", window, False),

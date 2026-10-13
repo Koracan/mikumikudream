@@ -199,11 +199,12 @@ class TheEvidenceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
         #   两条答案的键集：都来自这一台窗口自己交出来的对象（脚本把返回的那份对象原样印出来）。
         cls.ordinary_answer = cls.answer_object("mmdm.invoke_operator('set_frame', frame=%d)['data']" % WARM_FRAME)
         cls.ordinary_keys = sorted(cls.ordinary_answer.keys())
-        cls.named_answer = cls.answer_object("mmdm.session.%s()" % EVIDENCE_COMMAND)
+        cls.named_answer = cls.answer_object("mmdm.invoke_operator('%s')['data']" % EVIDENCE_COMMAND)
         cls.named_keys = sorted(cls.named_answer.keys())
         #   摘要那 64 位是**另一条**点名请求：它答出来的那一份在这里也读一遍（证据里不许有它）。
         cls.digest_answer = cls.answer_object(
-            "mmdm.session.%s(%r, 'None', 'None', 'None')" % (DIGEST_COMMAND, DIGEST_SCOPE))
+            "mmdm.invoke_operator('%s', scope=%r, frame='None', start_frame='None', preview='None')['data']"
+            % (DIGEST_COMMAND, DIGEST_SCOPE))
         cls.digest_keys = sorted(cls.digest_answer.keys())
         #   点名之后再去问一条普通命令：那三格在这里必须是**缺席**（旧值会是上一次的读数）。
         cls.after_the_naming = cls.answer_cells("mmdm.invoke_operator('set_frame', frame=%d)['data']" % WARM_FRAME)
@@ -218,7 +219,7 @@ class TheEvidenceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
             "one edit", "mmdm.invoke_operator('edit_pose', component=%r, value=%r)['data']" % (EDIT_COMPONENT, EDIT_VALUE))
         cls.brackets["the evidence named"] = cls.bracket(
             "the evidence named",
-            "import json\nprint(json.dumps(mmdm.session.%s()))" % EVIDENCE_COMMAND)
+            "import json\nprint(json.dumps(mmdm.invoke_operator('%s')['data']))" % EVIDENCE_COMMAND)
 
         #   产物那条判据：换一份**可复现**的动作进这个会话，同一组参数各走一条路。
         cls.product_edit = {"bone": PRODUCT_BONE, "frame": str(PRODUCT_FRAME),
@@ -228,7 +229,7 @@ class TheEvidenceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
             raise AssertionError("the reproducible fixture did not load: %s" % fold(json.dumps(answer)))
         cls.invoke = cls.ask({"op": "run_operator", "operator": SET_OPERATOR, "context": "invoke",
                               "params": cls.product_edit})
-        cls.product_named = cls.answer_object("mmdm.session.%s()" % EVIDENCE_COMMAND)
+        cls.product_named = cls.answer_object("mmdm.invoke_operator('%s')['data']" % EVIDENCE_COMMAND)
         cls.cli_product = os.path.join(TMP, "cli-product.vmd")
         if os.path.isfile(cls.cli_product):
             os.remove(cls.cli_product)

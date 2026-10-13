@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起**四次**窗口进程，所以它在 tests/run_all_collect.py 的
-#   WINDOW_COLD_START_BUDGETS 里有一笔预算：一次脚本入口（两条路都在这一段脚本里跑：两面对同一次
-#   运行、六个开关的拒绝、format 的两个取值、--model 那根钉子的三个取值、以及两条路的答案各交一份
-#   数据），一次同样是脚本入口但**带反证开关**（$MMDM_SESSION_MODEL_NAIL=off —— 开关是进程启动时
-#   读的，所以它不可能与上面那一次共用），一次窗口探针（控制台那个前方端：同一条 invoke 从面板上
-#   跑一遍、读回它交出来的那份数据），一台离屏控制端口（run_operator 的 invoke 与 execute 两条路
-#   各读一次数据那一格）。
+#   WINDOW_COLD_START_BUDGETS 里有一笔预算：一次脚本入口（这一族的两条路都在这一段脚本里跑：六个
+#   开关的拒绝、format 的两个取值、--model 那根钉子的三个取值、以及两条路的答案各交一份数据），
+#   一次同样是脚本入口但**带反证开关**（$MMDM_SESSION_MODEL_NAIL=off —— 开关是进程启动时读的，
+#   所以它不可能与上面那一次共用），一次窗口探针（控制台那个前方端：同一条 invoke 从面板上跑一遍、
+#   读回它交出来的那份数据），一台离屏控制端口（run_operator 的 invoke 与 execute 两条路各读一次
+#   数据那一格，而**同一个名字**在端口面与脚本面各跑一遍：同样的字节、同一句拒绝）。
 """一个名字两条路：dump_bones 的两条路是**同一条算子**（命令行那条 + 交互那条）。
 
 判的是行为与集合：
@@ -19,8 +19,9 @@
   --start/--end 次序与 --format 不认识的取值仍是 rc=1、--profile 读不进来仍是判定否 —— 六条各自
   "一个字节都没写"（盘上不留半个产物）。
 * **交互那条路**：窗口前端里 mmdm.invoke_operator('dump_bones', output=...) 写的是**这个会话此刻
-  那一帧**的每骨世界矩阵；**同一次运行**里旧面 mmdm.invoke_operator('dump_bones', output=...)['data'] 写出的字节**逐字节
-  相同**（一份实现、两个面各说自己的名字），两条面的结论除各面自己的名字标签外逐字相同、码相同。
+  那一帧**的每骨世界矩阵；**同一个名字在两条已发布的前端上**（脚本面 mmdm.invoke_operator 与端口面
+  run_operator，同一次会话、同一帧）写出的字节**逐字节相同**（一份实现、两个面各说自己的名字），
+  两条面的拒绝除各面自己的名字标签外逐字相同、码相同。
 * **一个名字一张并集参数表**：交互那条路上不成立的那六个开关与 --format csv 一律**具名拒绝**
   （每条都点名那个 flag、并复述"一个字节都没写"），--format json 收下；拒绝之后会话一格没动
   （帧号 / 会话账 / 骨的数目）。
@@ -121,6 +122,7 @@ STATE_CELLS = ("frame", "account_lines", "bones")
 #: 端口 run 答案里那几格。
 DATA = "data"
 EXIT_CODE = "exit_code"
+REFUSAL = "refusal"
 TEXT = "text"
 SCRIPT_ENTRY = "python"
 #: 拒绝的码（期望值来自 ADR-0024 那张表，不是被测代码造出来的）。
@@ -214,7 +216,7 @@ def one_refusal(fields, key):
 
 def strip_label(sentence):
     """那一句具名拒绝去掉**各面自己的装饰**：日志那一行的 [FAIL] 标记，以及调用方给的名字标签
-    （旧面说 session.<命令>，算子面说算子名）。剩下的那一句必须是逐字相同的一句。"""
+    （两个面的标签都是那条命令自己的名字）。剩下的那一句必须是逐字相同的一句。"""
     text = sentence
     if text.startswith("[FAIL] "):
         text = text[len("[FAIL] "):]
@@ -403,22 +405,18 @@ show("EXECUTE", lambda: mmdm.execute_operator("dump_bones", model=model, motion=
                                               end="3", output=exec_once))
 
 new = os.path.join(out, "new.jsonl")
-old = os.path.join(out, "old.jsonl")
 show("INVOKE", lambda: mmdm.invoke_operator("dump_bones", output=new))
-show("OLDFACE", lambda: mmdm.invoke_operator('dump_bones', output=old)['data'])
 print("NEW_FIRST %s" % open(new, encoding="utf-8").readline().strip())
 print("NEW_FRAME %s" % json.loads(open(new, encoding="utf-8").readline())["frame"])
 
 #   会话里改一格（改的是**这个会话此刻的状态**，盘上那两个文件没动）：交互那条路写出的字节必须
 #   跟着变，而无头那条路再跑一次必须还是同一份字节 —— "两条路的读数从哪儿来"由这一对判。
 edited = os.path.join(out, "edited-op.jsonl")
-edited_old = os.path.join(out, "edited-old.jsonl")
 show("EDIT", lambda: mmdm.invoke_operator('edit_pose', component=EDIT_ONE_COMPONENT, value=EDIT_ONE_VALUE)['data'])
 #   改一格之后把它写成**这一帧的键**：这样"这次改动"是会话自己那份数据（盘上那两个文件里没有），
 #   而这一帧的姿势与位移也就跟着变了。
 show("KEY", lambda: mmdm.invoke_operator('keypose', bone=None, frame=3)['data'])
 show("INVOKE_EDITED", lambda: mmdm.invoke_operator("dump_bones", output=edited))
-show("OLDFACE_EDITED", lambda: mmdm.invoke_operator('dump_bones', output=edited_old)['data'])
 exec_again = os.path.join(out, "exec-after.jsonl")
 show("EXECUTE_AGAIN", lambda: mmdm.execute_operator("dump_bones", model=model, motion=motion, start="0",
                                                     end="3", output=exec_again))
@@ -444,10 +442,6 @@ show("SWITCH_FORMAT", lambda: mmdm.invoke_operator("dump_bones", output=os.path.
                                                    format="csv"))
 show("PIN_WRONG", lambda: mmdm.invoke_operator("dump_bones", output=os.path.join(out, "wrong.jsonl"),
                                                model=other))
-#   两条面那两条"同一个拒绝"的读数写**同一个输出路径**：拒绝本来一个字节都不写，而拒绝那一句点名
-#   的就是那个路径 —— 路径不同的话比出来的差异是路径，不是这一条判据要看的东西。
-show("OLDFACE_SWITCH", lambda: mmdm.invoke_operator('dump_bones', output=os.path.join(out, "switch-motion.jsonl"), motion="1")['data'])
-show("OLDFACE_PIN", lambda: mmdm.invoke_operator('dump_bones', output=os.path.join(out, "wrong.jsonl"), model=other)['data'])
 print("STATE_AFTER_REFUSALS %s" % json.dumps(state(), sort_keys=True))
 
 print("SHAPE_JSON_WROTE %s" % os.path.isfile(os.path.join(out, "json.jsonl")))
@@ -491,14 +485,11 @@ def setUpModule():
     DRIVE_FIELDS["fields"], DRIVE_FIELDS["stage"] = drive_launch()
 
 class TheTwoPathsAreOneImplementationTest(unittest.TestCase):
-    """同一次运行里两条面：同一批字节、同一句结论（除各面自己的名字标签）、同一个码。"""
+    """这一族两条路的读数：这一帧的字节、这一族交出来的那两份数据、以及这族的拒绝。
 
-    def test_the_two_faces_wrote_the_same_bytes_in_the_same_run(self):
-        fields = DRIVE_FIELDS["fields"]
-        stage = DRIVE_FIELDS["stage"]
-        self.assertEqual(digest_of(stage, "new.jsonl"), digest_of(stage, "old.jsonl"),
-                         "the operator face and the old face wrote different bytes in one run (one name,"
-                         " two faces, one implementation)")
+    两条**已发布的前端**（脚本面与端口面）在同一个名字上是同一份实现这件事另有一个类：它要在
+    **同一个会话**上跑那两面，所以住在 TheControlPortAnswersWithBothHalvesTest 那一台端口上。
+    """
 
     def test_the_product_is_this_sessions_own_frame(self):
         #   写的是**这个会话此刻站的那一帧**（不是从第一帧重放出来的那一份）：帧号那一格就是它，
@@ -516,8 +507,6 @@ class TheTwoPathsAreOneImplementationTest(unittest.TestCase):
         self.assertNotEqual(digest_of(stage, "edited-op.jsonl"), digest_of(stage, "new.jsonl"),
                             "a change made inside the session is invisible in what this entry writes =>"
                             " this entry is not reading this session's state")
-        self.assertEqual(digest_of(stage, "edited-op.jsonl"), digest_of(stage, "edited-old.jsonl"),
-                         "after the change the two faces disagree about the session they just edited")
         self.assertEqual(digest_of(stage, "exec-after.jsonl"), digest_of(stage, "exec-before.jsonl"),
                          "the headless path's bytes moved although the files it reads did not => this pair"
                          " cannot tell the two readings apart (and the session's change is not what the"
@@ -540,19 +529,6 @@ class TheTwoPathsAreOneImplementationTest(unittest.TestCase):
         for cell in ("path", "format", "frames", "bones", "samples", "bytes"):
             self.assertIn(cell, data, "the headless data half lacks %r" % cell)
         self.assertTrue(os.path.isfile(data["path"]), "the data half names a product that is not there")
-
-    def test_a_switch_of_the_other_path_and_the_nail_are_the_same_sentence_on_both_faces(self):
-        #   同一个拒绝在两条面上除**各面自己的名字标签**外逐字相同（一处实现：句子在实现那一处写了一次）。
-        fields = DRIVE_FIELDS["fields"]
-        for pair in (("SWITCH_MOTION", "OLDFACE_SWITCH"), ("PIN_WRONG", "OLDFACE_PIN")):
-            with self.subTest(pair=pair):
-                first = one_refusal(fields, "FACE_" + pair[0])
-                second = one_refusal(fields, "FACE_" + pair[1])
-                self.assertEqual(first[1], second[1],
-                                 "%s and %s report different exit codes: %r vs %r" % (pair[0], pair[1], first, second))
-                self.assertEqual(strip_label(first[2]), strip_label(second[2]),
-                                 "%s and %s do not say the same sentence (apart from the face's own name):"
-                                 " %r vs %r" % (pair[0], pair[1], first[2], second[2]))
 
 
 class TheInteractivePathRefusesWhatItDoesNotHonourTest(unittest.TestCase):
@@ -697,8 +673,40 @@ class TheConsoleHandsOutTheSameShapeTest(unittest.TestCase):
         self.assertTrue(os.path.isfile(self.product), "the console path wrote nothing")
 
 
+#: 端口上那一次脚本（**脚本面**）：同一个命令写一次、两处拒绝各写一次 —— 它印出来的读数与驱动脚本
+#: 同一种形状（READING_ / FACE_ 那两种行），所以判据读它的那几行用的是同一个读法。
+SCRIPT_FACE_PROBE = """
+import json
+
+import mmdm
+
+
+def show(tag, call):
+    try:
+        answer = call()
+        data = answer.get("data") if isinstance(answer, dict) else None
+        print("READING_%s %s" % (tag, json.dumps(data, sort_keys=True)))
+    except BaseException as exc:
+        print("FACE_%s %s %s %r" % (tag, type(exc).__name__, getattr(exc, "exit_code", "<none>"),
+                                    str(exc)))
+
+
+show("BYTES", lambda: mmdm.invoke_operator("dump_bones", output=PRODUCT_PATH))
+show("SWITCH_MOTION", lambda: mmdm.invoke_operator("dump_bones", output=SWITCH_PATH, motion="1"))
+show("PIN_WRONG", lambda: mmdm.invoke_operator("dump_bones", output=PIN_PATH, model=OTHER_MODEL_PATH))
+"""
+
+
+def script_face_probe(product, switch_path, pin_path):
+    return (SCRIPT_FACE_PROBE.replace("PRODUCT_PATH", "%r" % product)
+            .replace("SWITCH_PATH", "%r" % switch_path)
+            .replace("PIN_PATH", "%r" % pin_path)
+            .replace("OTHER_MODEL_PATH", "%r" % OTHER_MODEL))
+
+
 class TheControlPortAnswersWithBothHalvesTest(unittest.TestCase):
-    """控制端口：run_operator 的**两条路**都交一份 JSON 对象（这条算子声明带数据）。"""
+    """控制端口：run_operator 的**两条路**都交一份 JSON 对象（这条算子声明带数据），而这个命令在
+    端口面与脚本面（同一个端口上的 run_script）上是**同一份实现**：同样的字节、同一句拒绝。"""
 
     @classmethod
     def setUpClass(cls):
@@ -719,6 +727,41 @@ class TheControlPortAnswersWithBothHalvesTest(unittest.TestCase):
                                          "params": {"model": SESSION_MODEL, "motion": SESSION_MOTION,
                                                     "start": "0", "end": "2", OUTPUT: cls.execute_product},
                                          "context": "execute"})
+        #   **同一个名字在两个已发布的前端上**（同一个会话、同一个进程）：脚本面走 run_script，端口面走
+        #   run_operator。两面读的是同一份实现，所以"同样的字节"与"同一句拒绝"比的就是这两份读数。
+        #   两条面那两次拒绝写**同一个输出路径**：拒绝本来一个字节都不写，而拒绝那一句点名的就是那个
+        #   路径 —— 路径不同的话比出来的差异是路径，不是这一条判据要看的东西。
+        cls.script_product = os_path("port", "script.jsonl")
+        cls.edited_product = os_path("port", "invoke-edited.jsonl")
+        cls.script_edited_product = os_path("port", "script-edited.jsonl")
+        cls.switch_product = os_path("port", "switch-motion.jsonl")
+        cls.pin_product = os_path("port", "wrong.jsonl")
+        for path in (cls.script_product, cls.edited_product, cls.script_edited_product):
+            rm(path)
+        cls.script_answer = cls.port.ask_json(
+            {"op": "run_script",
+             "script": script_face_probe(cls.script_product, cls.switch_product, cls.pin_product)})
+        cls.script_faces = fields_of(cls.script_answer.get(TEXT) or "")
+        cls.switch_refusal = cls.port.ask_json({"op": "run_operator", "operator": NAME,
+                                                "params": {OUTPUT: cls.switch_product, "motion": "1"},
+                                                "context": "invoke"})
+        cls.pin_refusal = cls.port.ask_json({"op": "run_operator", "operator": NAME,
+                                             "params": {OUTPUT: cls.pin_product, "model": OTHER_MODEL},
+                                             "context": "invoke"})
+        #   会话里改一格（驱动脚本那一次改的是同一格）：改完之后两面写出的还是同一份字节。
+        cls.port.ask_json({"op": "run_script",
+                           "script": "import mmdm\n"
+                                     "mmdm.invoke_operator('select_bone', index=0)['data']\n"
+                                     "mmdm.invoke_operator('edit_pose', component=%r, value=%r)['data']\n"
+                                     "mmdm.invoke_operator('keypose', bone=None, frame=3)['data']"
+                                     % (EDIT_COMPONENT, EDIT_VALUE)})
+        cls.invoke_edited = cls.port.ask_json({"op": "run_operator", "operator": NAME,
+                                               "params": {OUTPUT: cls.edited_product},
+                                               "context": "invoke"})
+        cls.script_edited = cls.port.ask_json(
+            {"op": "run_script",
+             "script": "import mmdm\nmmdm.invoke_operator('dump_bones', output=%r)['data']"
+                       % cls.script_edited_product})
 
     @classmethod
     def tearDownClass(cls):
@@ -727,6 +770,9 @@ class TheControlPortAnswersWithBothHalvesTest(unittest.TestCase):
     def test_the_session_was_open(self):
         self.assertEqual(self.opened.get("exit_code"), 0,
                          "the port's script could not open a session: %s" % fold(json.dumps(self.opened)))
+        #   脚本面那一跑自己也得是绿的：它那三行读数就是下面那两条判据的读数。
+        self.assertEqual(self.script_answer.get(EXIT_CODE), 0,
+                         "the script face's run was not green: %s" % fold(json.dumps(self.script_answer)))
 
     def test_the_invoke_answer_carries_a_data_object(self):
         self.assertEqual(self.invoke.get(EXIT_CODE), 0,
@@ -746,6 +792,46 @@ class TheControlPortAnswersWithBothHalvesTest(unittest.TestCase):
         self.assertEqual(data.get("operation"), NAME, "the port's execute answer is not about this name: %r"
                          % data)
         self.assertTrue(os.path.isfile(self.execute_product), "the port's execute path wrote nothing")
+
+    def test_the_same_command_on_the_two_faces_wrote_the_same_bytes(self):
+        #   同一个名字在两个已发布的前端上（同一次会话、同一帧）写出的字节逐字节相同：一份实现、
+        #   两个面各说自己的名字。
+        for face, path in (("the port face", self.invoke_product), ("the script face", self.script_product)):
+            self.assertTrue(os.path.isfile(path), "%s wrote nothing" % face)
+        self.assertEqual(hashing.sha256_file(self.script_product), hashing.sha256_file(self.invoke_product),
+                         "one name, two faces, one implementation: the two faces wrote different bytes")
+
+    def test_after_a_change_inside_the_session_the_two_faces_agree_again(self):
+        #   会话里改一格之后（驱动脚本那一条判的是"这一格真的进了字节"）：两面写出的还是同一份字节 ——
+        #   "两条面说的是同一件事"在会话动过之后仍然成立。
+        for face, path in (("the port face", self.edited_product),
+                           ("the script face", self.script_edited_product)):
+            self.assertTrue(os.path.isfile(path), "%s wrote nothing after the change" % face)
+        self.assertEqual(hashing.sha256_file(self.edited_product),
+                         hashing.sha256_file(self.script_edited_product),
+                         "after the change the two faces disagree about the session they just edited")
+
+    def test_the_same_refusal_says_the_same_thing_on_the_two_faces(self):
+        #   一件拒绝在两个已发布的面上的对账：码相同、除各面自己的名字标签外那一句逐字相同
+        #   （句子在实现那一处只写了一次）。
+        for label, tag, answer, product in (
+                ("a switch of the headless path", "SWITCH_MOTION", self.switch_refusal, self.switch_product),
+                ("the model nail", "PIN_WRONG", self.pin_refusal, self.pin_product)):
+            with self.subTest(case=label):
+                _name, code, sentence = one_refusal(self.script_faces, "FACE_" + tag)
+                port_code = answer.get(EXIT_CODE)
+                self.assertEqual(code, REFUSED_CODE, "%s: the script face answered %s: %s"
+                                 % (label, code, sentence))
+                self.assertEqual(port_code, REFUSED_CODE, "%s: the port face answered %r: %s"
+                                 % (label, port_code, fold(json.dumps(answer))))
+                self.assertEqual(code, port_code, "%s: the two faces report different codes for one and the"
+                                 " same refusal (%s vs %r)" % (label, code, port_code))
+                self.assertEqual(
+                    strip_label(sentence), strip_label(str(answer.get(REFUSAL) or "")),
+                    "%s: the two faces do not say the same sentence (apart from each face's own name):"
+                    " %r vs %r" % (label, sentence, answer.get(REFUSAL)))
+                self.assertFalse(os.path.isfile(product),
+                                 "%s: a refused call left a product behind (%s)" % (label, product))
 
 
 class TheDeclarationTableSaysWhichPathTakesWhatTest(unittest.TestCase):
@@ -768,16 +854,15 @@ class TheDeclarationTableSaysWhichPathTakesWhatTest(unittest.TestCase):
                          "naming a model must be optional on the interactive path (the headless path's own"
                          " requirement is its own refusal): %r" % params.get(PIN))
 
-    def test_the_session_half_reports_the_same_table(self):
-        block = [entry for entry in self.payload.get("session") or [] if entry.get("name") == NAME]
-        self.assertEqual(len(block), 1, "the exit reports no session entry for %s" % NAME)
-        session_entry = block[0]
-        operator_entry = api_entry(self.payload, NAME)
-        self.assertEqual([param["name"] for param in session_entry.get("params") or []],
-                         [param["name"] for param in operator_entry.get("params") or []],
-                         "one name carries one table: the two blocks of the exit render different lists")
-        self.assertEqual(session_entry.get("summary"), operator_entry.get("summary"),
-                         "one name carries one sentence: the two blocks render different ones")
+    def test_the_exit_reports_this_row_in_exactly_one_block(self):
+        #   一族名字只剩**一个**面：机读出口不再分两块讲同一件事 —— 顶层键集合里没有那个区块，
+        #   而这一行在 operators 那一块里恰好出现一次（"一个名字一张表"的另一半：没有第二处渲染）。
+        self.assertNotIn("session", self.payload,
+                         "the machine-readable exit still reports a block of its own for that family"
+                         " (top-level keys: %s)" % sorted(self.payload))
+        rows = [entry for entry in self.payload.get("operators") or [] if entry.get("name") == NAME]
+        self.assertEqual(len(rows), 1, "the exit reports %s in %d blocks (one name carries one table): %r"
+                         % (NAME, len(rows), rows))
 
 
 if __name__ == "__main__":

@@ -316,7 +316,7 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
             cursor = cls.bracket("mmdm.invoke_operator('set_frame', frame=%d)['data']" % target)
             cursor["target"] = target
             cursor["before"] = before
-            named = cls.bracket("mmdm.session.%s()" % APPEARANCE_COMMAND)
+            named = cls.bracket("mmdm.invoke_operator('%s')['data']" % APPEARANCE_COMMAND)
             named["target"] = target
             named["cells"] = cls.named_cells()
             named["upload_frame"] = (named["cells"] or {}).get("upload_frame")
@@ -331,7 +331,7 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
         cls.out_of_range_after = cls.snapshot()
 
         #   世界已经站在你那一帧时，点名那条路一次都不该跑。
-        cls.settled = cls.bracket("mmdm.session.%s()" % APPEARANCE_COMMAND)
+        cls.settled = cls.bracket("mmdm.invoke_operator('%s')['data']" % APPEARANCE_COMMAND)
 
         #   窗口探针那一跑（第二条窗口冷启）：同一串 op 里的三条读数。
         cls.probe = cls.run_probe()
@@ -440,8 +440,8 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
     @classmethod
     def named_cells(cls):
         """点名那条命令的答案：只要那四格（值原样印出来，判据读的就是它）。"""
-        answer = cls.run_script("import json\nprint('NAMED', json.dumps(mmdm.session.%s(), sort_keys=True))"
-                                % APPEARANCE_COMMAND)
+        answer = cls.run_script("import json\nprint('NAMED', json.dumps(mmdm.invoke_operator('%s')['data'],"
+                                " sort_keys=True))" % APPEARANCE_COMMAND)
         for line in (answer.get("text") or "").splitlines():
             if line.startswith("NAMED "):
                 cells = json.loads(line[6:])

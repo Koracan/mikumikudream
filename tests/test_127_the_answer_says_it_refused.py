@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起**四次**窗口进程，所以它在 tests/run_all_collect.py 的
 #   WINDOW_COLD_START_BUDGETS 里有一笔预算：一台离屏控制端口（一段脚本开一个会话，然后同一串
-#   拒绝在算子面与旧面各跑一遍、端口那一封 run_operator 的答案逐格读），两台**带反证开关**的
+#   拒绝在**脚本面**各跑一遍、端口那一封 run_operator 的答案逐格读），两台**带反证开关**的
 #   同类窗口（各一条红臂：$MMDM_OPERATOR_ANSWER_REFUSAL=drop / force —— 开关是进程启动时读的，
 #   所以它们不可能与上面那一台共用），加一次脚本入口（拒绝从一段脚本里逃出来，读的是**进程码**）。
 """算子的答案能说"这一跑是拒绝（什么都没做）"：拒绝的 rc=2 与"跑了但判定否"的 rc=1 分得开。
@@ -13,10 +13,13 @@
   （帧越界 / 预览名不在那两个里 / 导出预览下的重置物理 / 点名一个会话没站着的帧 / 栈空时撤销），
   经**算子面**跑一遍，答案里 `refused=true`、`exit_code=2`、`ok=false`，
   `refusal` 是那一句具名拒绝、`text` 与它逐字相同、`log` 恰好那一行。
-* **什么都没做**：那五处跑完之后会话状态那一份文档一格不差、会话账那一整本一行不多、撤销栈没动，
+* **什么都没做**：那五处跑完之后会话状态那一份文档一格不差、会话账那一格**计数**一行不多
+  （这本账的正文这一版没有面向脚本的读者：脚本读得到的就是那一格计数）且那一串拒绝自己那一跑
+  在账上一行都没添（那一跑的答案里那段会话账切片是空的）、撤销栈没动，
   而**编辑数据的内容摘要**一个字节都没变（摘要由摘要算子按请求现算）。
-* **与旧面逐字同码**：同一件事在旧面（`mmdm.session.*`）上今天就是 rc=2 —— 同一个会话上两族面报的
-  `exit_code` 相同、那一句具名理由**逐字相同**、连异常类名都相同。
+* **同一条命令的两个已发布面同码同句**：同一件事在**脚本面**（`mmdm.invoke_operator`）与**端口面**
+  （`run_operator`，同一个 `context`）上给出的 `exit_code` 相同（2）、那一句具名理由**逐字相同**
+  —— 脚本面那一句就是端口那一句加上那一行的标记。
 * **Python 面那一格**：这样一次拒绝抛的异常带 `exit_code == 2`、落在**机读出口声明过的**那几个
   拒绝类之一（`--api-json` 的 `python_module.refusals`，每一个都承诺 2），`str(exc)` 与别的算子面
   拒绝同形（就是命令行打印的那一行）；从一段脚本里逃出来的那一次，**进程码**是 2。
@@ -96,7 +99,7 @@ REFUSED_CODE = 2
 #: 人读那一行的标记（`log_line(Fail, ...)` 的形状）：拒绝的 log 恰好一行，就是它加上那一句。
 FAIL_MARK = "[FAIL] "
 
-#: 那几处的名字（会话那一族声明表里的名字，算子面与旧面同名）与两个闭集里的取值。
+#: 那几处的名字（会话那一族声明表里的名字：两个面是同一个名字）与两个闭集里的取值。
 EDIT_SCOPE = "edit_data"
 EXPORT_PREVIEW = "export"
 OUT_OF_RANGE_FRAME = 99999
@@ -132,27 +135,17 @@ def run_script(port, code):
     return ask(port, {"op": "run_script", "script": "import mmdm\n" + code})
 
 
-def fields_of(answer):
-    """一段脚本印出来的 KEY VALUE 行 -> {KEY: [值...]}（值保持字符串，判据自己转）。"""
-    found = {}
-    for line in (answer.get(TEXT) or "").splitlines():
-        key, sep, value = line.partition(" ")
-        if sep and key.isupper():
-            found.setdefault(key, []).append(value.strip())
-    return found
-
-
 def printed_faces(answer):
     """脚本印出来的那几行 -> {(面, 名字): (类名, 码, 那一句或 None)}。
 
-    一行的头两个词是**面**（OP / OLD / NO）与**名字**（那一族的命令名与算子名 —— 两族同名），
+    一行的头两个词是**面**（OP / NO）与**名字**（那一族的命令名：两个面是同一个名字），
     后面是类名 / 码 / 那一句的 repr（repr 里自带空格，所以按头两个词切、剩下那一段整段还原）。
-    两族面各印一行，于是"同一件事在两个面上"是两行可以逐字比的东西。
+    端口那一面（run_operator）不在这几行里 —— 它是同一串请求自己的答案信封，两行各自逐字比。
     """
     out = {}
     for line in (answer.get(TEXT) or "").splitlines():
         parts = line.split(" ")
-        if len(parts) < 3 or parts[0] not in ("OP", "OLD", "NO"):
+        if len(parts) < 3 or parts[0] not in ("OP", "NO"):
             continue
         face, name = parts[0], parts[1]
         if len(parts) == 3:                       # <面> <名字> NOT-REFUSED
@@ -172,13 +165,9 @@ def state_cells(port):
     return data
 
 
-def account_of(port):
-    """会话账那一整本（旧面那条读整份账的入口，到票 08 之前还在）。"""
-    answer = run_script(port, "import json\nprint('ACCOUNT ' + json.dumps(mmdm.session.log()))\n")
-    lines = fields_of(answer).get("ACCOUNT")
-    if not lines:
-        raise AssertionError("the account could not be read: %s" % fold(json.dumps(answer)))
-    return json.loads(lines[0])
+def account_lines_of(port):
+    """会话账那一格的**计数**（状态文档里那一格）：这本账的正文这一版没有面向脚本的读者。"""
+    return state_cells(port).get(ACCOUNT_LINES)
 
 
 def edit_digest(port):
@@ -286,8 +275,8 @@ def nothing_done_problems(label, before, after):
         problems.append("%s: the refused runs moved the session state (cells that differ: %r; before=%r"
                         " after=%r)" % (label, differing, before["state"], after["state"]))
     if before["account"] != after["account"]:
-        problems.append("%s: the refused runs touched the session account (%d lines -> %d lines)"
-                        % (label, len(before["account"]), len(after["account"])))
+        problems.append("%s: the refused runs touched the session account (its line count went %r -> %r)"
+                        % (label, before["account"], after["account"]))
     if before["digest"] != after["digest"]:
         problems.append("%s: the refused runs moved one byte of the edit data (its content digest went"
                         " %s -> %s)" % (label, before["digest"], after["digest"]))
@@ -295,23 +284,23 @@ def nothing_done_problems(label, before, after):
 
 
 def python_script(cases):
-    """一段脚本：同一串拒绝在**算子面**与**旧面**各跑一遍，把两边各自的形状打出来。
+    """一段脚本：那一串拒绝在**脚本面**（算子面）各跑一遍，把这一面各自的形状打出来。
 
-    两族面读的是**同一份实现**，所以这两行就是"逐字同码"那一条的两个读数。
+    另一面（端口那条 run_operator）的读数就是同一串请求自己的答案信封 —— 两边读的是**同一份实现**，
+    所以"同码同句"那一条比的就是这两份读数。
     """
     lines = []
     for name, params, _needle in cases:
         kwargs = "".join(", %s=%r" % (key, value) for key, value in sorted(params.items()))
-        for face, call in (("OP", "mmdm.invoke_operator(%r%s)" % (name, kwargs)),
-                           ("OLD", "mmdm.session.%s(%s)" % (name, kwargs[2:] if kwargs else ""))):
-            lines += [
-                "try:",
-                "    %s" % call,
-                "    print('%s %s NOT-REFUSED')" % (face, name),
-                "except BaseException as exc:",
-                "    print('%s %s %%s %%s %%r' %% (type(exc).__name__,"
-                " getattr(exc, 'exit_code', '<none>'), str(exc)))" % (face, name),
-            ]
+        call = "mmdm.invoke_operator(%r%s)" % (name, kwargs)
+        lines += [
+            "try:",
+            "    %s" % call,
+            "    print('OP %s NOT-REFUSED')" % name,
+            "except BaseException as exc:",
+            "    print('OP %s %%s %%s %%r' %% (type(exc).__name__,"
+            " getattr(exc, 'exit_code', '<none>'), str(exc)))" % name,
+        ]
     kwargs = "".join(", %s=%r" % (key, value) for key, value in sorted(JUDGED_NO_PARAMS.items()))
     lines += [
         "try:",
@@ -343,7 +332,7 @@ def refusal_classes():
 
 
 class TheRefusedRunIsARefusalTest(unittest.TestCase):
-    """算子面那五处拒绝 + 与旧面逐字同码 + Python 面那一格：**一台窗口**上读完整串。"""
+    """算子面那五处拒绝 + 两个已发布面同码同句 + Python 面那一格：**一台窗口**上读完整串。"""
 
     @classmethod
     def setUpClass(cls):
@@ -352,14 +341,15 @@ class TheRefusedRunIsARefusalTest(unittest.TestCase):
         cls.state = open_a_session(cls.port)
         cls.cases = refusal_cases(cls.state)
         cls.judged_no = run_operator(cls.port, JUDGED_NO_OPERATOR, JUDGED_NO_PARAMS, context="execute")
-        cls.before = {"state": cls.state, "account": account_of(cls.port),
+        cls.before = {"state": cls.state, "account": account_lines_of(cls.port),
                       "digest": edit_digest(cls.port)}
         cls.answers = dict((name, run_operator(cls.port, name, params))
                            for name, params, _needle in cls.cases)
         cls.after_state = state_cells(cls.port)
-        cls.after = {"state": cls.after_state, "account": account_of(cls.port),
+        cls.after = {"state": cls.after_state, "account": account_lines_of(cls.port),
                      "digest": edit_digest(cls.port)}
-        cls.faces = printed_faces(run_script(cls.port, python_script(cls.cases)))
+        cls.faces_answer = run_script(cls.port, python_script(cls.cases))
+        cls.faces = printed_faces(cls.faces_answer)
         cls.escape = run_script(cls.port, "mmdm.invoke_operator('set_frame', frame=%r)\n"
                                 % str(OUT_OF_RANGE_FRAME))
         print("[T127] %s (execute): %s" % (JUDGED_NO_OPERATOR, fold(json.dumps(cls.judged_no), 600)))
@@ -386,7 +376,11 @@ class TheRefusedRunIsARefusalTest(unittest.TestCase):
     def test_the_refused_runs_did_nothing(self):
         problems = nothing_done_problems("the five refusals", self.before, self.after)
         self.assertEqual(problems, [], "\n".join(problems))
-        #   那两本账里的会话账那一本：整本逐行相同（它的计数在状态文档里，上面那条把它也判了）。
+        #   那两本账里的会话账那一本：① 那一格计数一格不差（上面那条也判了它）；② 这一串拒绝**自己
+        #   那一跑**在账上一行都没添 —— 端口答案里那段会话账切片是空的（落账的只有真的动了会话的动作，
+        #   拒绝是"什么都没做"）。这一格读数比前后两个计数更强：它是**这一次**，不是两次快照之差。
+        self.assertEqual(self.faces_answer.get(LOG), [],
+                         "the five refusals added an account line: %s" % fold(json.dumps(self.faces_answer)))
         self.assertEqual(self.after_state.get(ACCOUNT_LINES), self.before["state"].get(ACCOUNT_LINES))
         self.assertEqual(self.after_state.get(UNDO_DEPTH), self.before["state"].get(UNDO_DEPTH))
         self.assertEqual(self.after_state.get(UNDO_CURSOR), self.before["state"].get(UNDO_CURSOR))
@@ -421,39 +415,35 @@ class TheRefusedRunIsARefusalTest(unittest.TestCase):
         self.assertIn(REFUSED, " ".join(problems))
 
     def test_the_two_faces_were_both_reached(self):
+        #   两个面：脚本那一面（脚本印出来的那几行）与端口那一面（同一串请求自己的答案信封）。
         for name, _params, _needle in self.cases:
             with self.subTest(case=name):
                 self.assertIn(("OP", name), self.faces, fold(repr(self.faces), 900))
-                self.assertIn(("OLD", name), self.faces, fold(repr(self.faces), 900))
+                self.assertIn(name, self.answers, fold(repr(self.answers), 900))
 
     def test_each_of_them_is_the_same_code_and_the_same_one_sentence_on_both_faces(self):
         problems = []
         for name, _params, _needle in self.cases:
-            op_class, op_code, op_text = self.faces[("OP", name)]
-            old_class, old_code, old_text = self.faces[("OLD", name)]
-            if "NOT-REFUSED" in (op_code, old_code):
-                problems.append("%s: one of the two faces did not refuse at all (operator face %s, old"
-                                " face %s)" % (name, op_code, old_code))
+            _op_class, op_code, op_text = self.faces[("OP", name)]
+            port_code = self.answers[name].get(EXIT_CODE)
+            sentence = str(self.answers[name].get(REFUSAL) or "")
+            if "NOT-REFUSED" in op_code:
+                problems.append("%s: the script face did not refuse at all (%s)" % (name, op_code))
                 continue
-            if int(old_code) != REFUSED_CODE:
-                problems.append("%s: the old face answered %s for this refusal (a refusal means nothing"
-                                " was done: %d)" % (name, old_code, REFUSED_CODE))
-            if int(op_code) != int(old_code):
+            if int(op_code) != REFUSED_CODE:
+                problems.append("%s: the script face answered %s for this refusal (a refusal means"
+                                " nothing was done: %d)" % (name, op_code, REFUSED_CODE))
+            if port_code != REFUSED_CODE:
+                problems.append("%s: the port face answered %r for this refusal (a refusal means nothing"
+                                " was done: %d)" % (name, port_code, REFUSED_CODE))
+            if port_code != int(op_code):
                 problems.append("%s: the two faces answered different codes for one and the same refusal"
-                                " (operator face %s, old face %s)" % (name, op_code, old_code))
-            if op_class != old_class:
-                problems.append("%s: the two faces raise two different classes for one and the same"
-                                " refusal (operator face %s, old face %s)" % (name, op_class, old_class))
-            #   算子面那句文本就是命令行打印的那一行（带那一行的标记），旧面那句是裸的那一句 ——
+                                " (script face %s, port face %r)" % (name, op_code, port_code))
+            #   脚本面那句文本就是命令行打印的那一行（带那一行的标记），端口那一格那句是裸的那一句 ——
             #   两者只差那个标记（比的是"标记 + 同一句"）。
-            if op_text != FAIL_MARK + old_text:
-                problems.append("%s: the operator face does not print the very line of that refusal"
-                                " (%r vs %r)" % (name, op_text, FAIL_MARK + old_text))
-            sentence = old_text
-            refusal = str(self.answers[name].get(REFUSAL) or "")
-            if refusal != sentence:
-                problems.append("%s: the port's refusal sentence and the old face's are not the same"
-                                " sentence (%r vs %r)" % (name, refusal, sentence))
+            if op_text != FAIL_MARK + sentence:
+                problems.append("%s: the script face does not print the very line of that refusal"
+                                " (%r vs %r)" % (name, op_text, FAIL_MARK + sentence))
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_python_class_is_one_of_the_declared_refusal_classes(self):
