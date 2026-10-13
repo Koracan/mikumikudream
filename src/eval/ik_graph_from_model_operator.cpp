@@ -53,9 +53,9 @@ Operator make_ik_graph_from_model_operator() {
         "derive one IK constraint for every enabled IK bone of a model and write them as a constraint graph";
     op.params = {
         {"model", true, true,
-         "PMX/PMD file to read. Its own IK definitions are the only input: every bone with an enabled IK becomes exactly one constraint, in bone index order"},
+         "PMX/PMD file to read. Its own IK definitions are the only input: every bone with an enabled IK becomes exactly one constraint, in bone index order", "", ParamType::Text},
         {"bindings", true, true,
-         "write the constraint graph here (the same project file format that fk_to_ik and ik_takeover write). The graph records which model it was built for, so applying it to another model is refused; no frame is marked as taken over"},
+         "write the constraint graph here (the same project file format that fk_to_ik and ik_takeover write). The graph records which model it was built for, so applying it to another model is refused; no frame is marked as taken over", "", ParamType::Text},
     };
     op.execute = [](const Params& params) -> OperatorResult {
         OperatorResult result;

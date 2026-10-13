@@ -349,10 +349,11 @@ def param_cells(group):
     """参数那一组里逐参数的格 -> [{name, help, values, session_values, required, paths, spelled}]。
 
     参数的形状（按位置）：名字 / 一句说明 / **命令行**那条路的闭集 / **交互**那条路的闭集 /
-    两条路都必填 / 哪一条路会履行它（按位或那几个符号）。后三格与那第三格一样可以省（省了就是
-    声明表默认的那一份：同一个闭集 / 两条路都要 / 只有交互那条路）—— 而**一个名字两条路那些行
-    必须逐格写出来**（见 two_path_problems）：那几行的"哪条路需要谁"就是这一票要判的东西，
-    "少写一格"不许在那里变成"默认值恰好也算过"。spelled = 那后三格写出来了没有。
+    两条路都必填 / 哪一条路会履行它（按位或那几个符号）/ 这个参数收的那一类值（最后一个符号）。
+    中间那三格可以省（省了就是声明表默认的那一份：同一个闭集 / 两条路都要 / 只有交互那条路），
+    而**一个名字两条路那些行必须逐格写出来**（见 two_path_problems）：那几行的"哪条路需要谁"就是
+    这一票要判的东西，"少写一格"不许在那里变成"默认值恰好也算过"。类型那一格则**必须写**（它是
+    这里第一个"没有默认值"的格子）。spelled = 那中间三格写出来了没有。
     """
     out = []
     for raw in braced_blocks(group):
@@ -361,10 +362,16 @@ def param_cells(group):
         strings = [value for kind, value in tokens if kind == "string"]
         if not strings:
             raise AssertionError("a parameter of that group carries no name: %r" % raw[:90])
-        #   末三格从**后面**往前读：说明那一格是好几段相邻的字面量拼起来的，从前数数不准；而
+        #   末四格从**后面**往前读：说明那一格是好几段相邻的字面量拼起来的，从前数数不准；而
         #   闭集那一格既可以是字面量也可以是唯一那份符号（digest 的 scope 就是符号），所以只按
-        #   记号的样子认那三格，不去猜说明在哪结束。
+        #   记号的样子认那几格，不去猜说明在哪结束。类型那一格是**最后一个**记号，而且必须有：
+        #   一个参数没写它收的是哪一类值 = 编译都过不去（那正是这一票要的形状）。
         at = len(tokens) - 1
+        if at < 0 or tokens[at][0] != "word" or not tokens[at][1].startswith("ParamType::"):
+            raise AssertionError("the parameter %r declares no value type as its last cell (got %r)"
+                                 % (strings[0], tokens[at][1] if at >= 0 else None))
+        type_name = tokens[at][1]
+        at -= 1
         paths = []
         while at >= 0 and tokens[at][0] == "word" and (tokens[at][1].startswith("kOn")
                                                        or tokens[at][1].startswith("kAs")):
@@ -385,6 +392,7 @@ def param_cells(group):
                     "session_values": session_values,
                     "required": required,
                     "paths": sorted(paths) if paths else [ON_THE_SESSION_PATH],
+                    "type": type_name,
                     "spelled": bool(paths),
                     "spelled_required": spelled_required,
                     "spelled_session_values": spelled_session_values})

@@ -326,8 +326,20 @@ class PrerollOverrideTest(ProfileCase):
         self.assertNotEqual(plain["frames"][-1], with_preroll["frames"][-1],
                             "after 40 preroll steps the pose of the last frame is bit for bit identical to the one without the preroll => the override never entered the world")
 
+    #: 两族写错法各自的判处（与 test_75_preroll.py 同一个矩阵，这里判的是探针那条通道）：
+    #:   * **形状**那一族（不是"逗号分隔的整数"）由**参数表**在分路之前拒绝 —— 拒绝 = 什么都没做 ⇒ rc=2；
+    #:   * **意思**那一族（形状对了，但不是两段非负整数）由算子自己拒绝 ⇒ rc=1。
+    SHAPE_BAD = ("20,", ",")
+    MEANING_BAD = ("20", "7,-1", "1,2,3")
+
     def test_bad_override_is_refused_by_name(self):
-        for bad in ("20", "20,", ",", "7,-1", "1,2,3"):
+        for bad in self.SHAPE_BAD:
+            with self.subTest(preroll=bad):
+                text = self.probe("preroll-shape-bad", "--synthetic", "three-modes", "--frames", "5",
+                                  "--preroll", bad, expect_ok=False)
+                self.assertIn("--preroll", text)
+                self.assertIn("integers separated by commas", text)
+        for bad in self.MEANING_BAD:
             with self.subTest(preroll=bad):
                 text = self.probe("preroll-bad", "--synthetic", "three-modes", "--frames", "5",
                                   "--preroll", bad, expect_ok=False)

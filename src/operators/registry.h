@@ -5,6 +5,7 @@
 #include <functional>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace mmdm {
@@ -15,7 +16,57 @@ enum class LogLevel { Info, Ok, Warn, Fail };
 
 std::string log_line(LogLevel level, const std::string& text);
 
+//   参数收的那一种值：**闭集**，名字只有这一份。
+//
+//   它是**声明**（帮助、机读出口与随包那两份文本报的都是它），也是**判据**（四条前端照它收或拒）。
+//   命令行、控制端口与脚本出口交进来的都是**文本**（argv 的一段 / JSON 的一个元素 / 一个关键字
+//   参数），这一层判那一段文本是不是这个类型；Python 面还收得到**原生值**（list / dict / 一个
+//   对象），那些先问一句"它能不能代表这个类型" —— 给不出就是一次具名拒绝，**不许**把一个任意
+//   对象 str() 进参数里（['a'] 会变成一根骨的名字，而读的人看不出来）。
+//
+//   保留字 None 是**全仓**"这一格没点名"的写法（可省略的那几根钉子就这么写），所以它不参与类型
+//   判定：收下它，交给算子自己按它的意思处理 —— 那几处自己的具名拒绝一个字都不动。
+enum class ParamType {
+    Text,      // 一段文本：路径 / 名字 / 闭集取值 / 它自己的小语法
+    Integer,   // 一个整数（可选符号 + 十进制数字）
+    Number,    // 一个十进制数（整段就是一个数）
+    Switch,    // 开关：on / off（也收 1/0、true/false、yes/no）
+    Integers,  // 逗号分隔的整数（"0,0"）
+    Numbers,   // 逗号分隔的数（"0,-98,0"）
+};
+
+//   一个类型一个名字：帮助与机读出口报的是**同一串**（出口那一格是 "type": "integer"），而且
+//   每个名字都是**一个词** —— 帮助那张表是按空格读的，带空格的名字在那里读不回来。
+const char* param_type_name(ParamType type);
+
+//   一种**原生值**的种类。只有 Python 面有这一维（别的前端手里本来只有文本），而"哪一个原生值
+//   能代表哪一个类型"是**声明的一部分**、不是某个前端的口味，所以这张表住在这里。
+enum class NativeValueKind { Text, ReservedNone, WholeNumber, Number, Switch, NumberList, Other };
+
+//   这个值能不能代表这个类型：空串 = 可以（前端照这个类型的写法把它写成规范文本）；非空 = **一行**
+//   具名理由。what 是那个值自己的类名（"a list" / "a dict" / "an object of type Foo"）—— 它是
+//   前端才看得见的东西，所以由前端交进来，只进那句理由。
+std::string param_native_problem(const std::string& operator_name, const std::string& param_name,
+                                 ParamType type, NativeValueKind kind, const std::string& what);
+
+//   一段文本是不是这个类型：空串 = 是；非空 = **一行**具名理由。四条前端读的是**同一句**：
+//   命令行与控制端口手里本来就是文本，Python 面把原生值写成规范文本之后走的也是这里。
+std::string param_text_problem(const std::string& operator_name, const std::string& param_name,
+                               ParamType type, const std::string& value);
+
 struct OperatorParam {
+    //   六个位置都**必须**写：一个参数忘了写它收的是哪一类值，编译就过不去 ——
+    //   "每条参数的声明里都读得到类型"这件事由编译器看着，不由人记着（构造函数不是聚合，
+    //   少写一格就是编译错误，而不是悄悄空一格）。
+    OperatorParam(std::string param_name, bool param_required, bool param_takes_value,
+                  std::string param_help, std::string param_values, ParamType param_type)
+        : name(std::move(param_name)),
+          required(param_required),
+          takes_value(param_takes_value),
+          help(std::move(param_help)),
+          values(std::move(param_values)),
+          type(param_type) {}
+
     std::string name;         // 不含 "--"
     bool required = false;
     bool takes_value = true;  // false = 开关型参数
@@ -23,6 +74,8 @@ struct OperatorParam {
     //   **闭集**的合法取值（逗号分隔，按顺序）；空 = 这个参数不是闭集。它是**声明**：帮助、
     //   机读出口与那份文档报的都是这一串，取值本身来自各自唯一那一份符号（这里不抄一份名字）。
     std::string values;
+    //   这个参数收的那一种值（见上）：**每一条**声明都写着它，没有"没写就是文本"那一格。
+    ParamType type;
 };
 
 // 算子**自己报出**它写了什么。前端不许"输出目录里现成的那个文件就算结果"：并发或上次残留时

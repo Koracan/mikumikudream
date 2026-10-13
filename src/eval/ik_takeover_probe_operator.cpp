@@ -86,14 +86,14 @@ Operator make_ik_takeover_probe_operator() {
     op.summary =
         "self-check: run one IK takeover through the window's own entry point and compare what it produces with the command line's";
     op.params = {
-        {"model", true, true, "PMX/PMD file to read: the graph is derived from its own IK bones"},
-        {"motion", true, true, "VMD motion for the session (read only); it must switch the grabbed IK off on --off_frame and on on --frame"},
-        {"chain", true, true, "the IK bone whose translate handle is grabbed"},
-        {"frame", true, true, "a frame where that IK is on: the takeover must show up in the graph"},
-        {"off_frame", true, true, "a frame where that IK is off: the takeover must be refused by name"},
-        {"pre_graph", true, true, "write the derived graph here, before any takeover"},
-        {"invoke_graph", true, true, "write the graph the window's entry point produced here"},
-        {"execute_graph", true, true, "write the graph the command line produced here: the two files must be identical byte for byte"},
+        {"model", true, true, "PMX/PMD file to read: the graph is derived from its own IK bones", "", ParamType::Text},
+        {"motion", true, true, "VMD motion for the session (read only); it must switch the grabbed IK off on --off_frame and on on --frame", "", ParamType::Text},
+        {"chain", true, true, "the IK bone whose translate handle is grabbed", "", ParamType::Text},
+        {"frame", true, true, "a frame where that IK is on: the takeover must show up in the graph", "", ParamType::Integer},
+        {"off_frame", true, true, "a frame where that IK is off: the takeover must be refused by name", "", ParamType::Integer},
+        {"pre_graph", true, true, "write the derived graph here, before any takeover", "", ParamType::Text},
+        {"invoke_graph", true, true, "write the graph the window's entry point produced here", "", ParamType::Text},
+        {"execute_graph", true, true, "write the graph the command line produced here: the two files must be identical byte for byte", "", ParamType::Text},
     };
     op.execute = [](const Params& params) -> OperatorResult {
         Probe probe;

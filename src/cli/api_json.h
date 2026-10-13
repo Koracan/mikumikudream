@@ -10,7 +10,7 @@ namespace mmdm {
 // 形状（kApiJsonSchema 写死在这里；判据按它拒绝别的形状）：
 //
 //   {
-//     "schema": "mmdm.api/3",
+//     "schema": "mmdm.api/4",
 //     "version": "0.1.0",                     <- 构建期注入的 MMDM_VERSION（与 --version 同一份）
 //     "exit_codes": [ {"code", "outcomes", "meaning"} x 4 ],
 //     "python_module": { "name",
@@ -24,7 +24,7 @@ namespace mmdm {
 //     "operators": [ { "name", "summary", "visible", "requires_context",
 //                      "context_requirements": ["window"|"session"|"ik_constraint_graph"],
 //                      "writes_edit_data", "answer_carries_data",
-//                      "params": [ {"name", "required", "takes_value", "help", "values"} ] } ],
+//                      "params": [ {"name", "required", "takes_value", "help", "values", "type"} ] } ],
 //     "control_port": { "protocol",
 //                       "ops": [ {"op", "summary", "takes": [field names], "control", "why"} ],
 //                       "request_fields": [ {"name", "required", "meaning"} ],
@@ -42,6 +42,8 @@ namespace mmdm {
 //   算子那张表的 params（api_json.cpp 里只有这一处渲染）：每个参数一个对象，带一句 help；
 //   values 是**合法取值**（空数组 = 这个参数不是闭集）。闭集那一格例如 edit_pose 的 component
 //   —— 那七个名字来自 eval/pose_components.h 那一份唯一声明，不是这里抄的。
+//   type 是**这个参数收的那一类值**（param_type_name() 的写法：text / integer / number /
+//   switch / integers / numbers）—— 四条前端按它收或拒，帮助报的也是同一个名字。
 //
 //   control_port 那一块是控制端口**自己的**词汇表，一个名字都不在这里写：它照搬
 //   control/control_port_declaration.h（不链 Qt 的那一份，窗口那一侧读的也是它）。逐 op 表按声明

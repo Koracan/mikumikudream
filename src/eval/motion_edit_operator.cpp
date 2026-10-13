@@ -450,17 +450,17 @@ Operator make_motion_set_key_operator() {
         "insert or replace one bone key at (--bone, --frame), leaving every other key untouched";
     op.params = {
         {"model", false, true,
-         "PMX/PMD file to read: needed to name an unknown bone and to evaluate the pose. Required on the command line; the window takes the model from the session"},
+         "PMX/PMD file to read: needed to name an unknown bone and to evaluate the pose. Required on the command line; the window takes the model from the session", "", ParamType::Text},
         {"motion", false, true,
-         "the source VMD motion. Required on the command line; the window takes the motion from the session"},
+         "the source VMD motion. Required on the command line; the window takes the motion from the session", "", ParamType::Text},
         {"output", false, true,
-         "write the edited motion here. Required on the command line; the window leaves saving to the host"},
-        {"bone", true, true, "the bone name, matched the way MMD matches it"},
-        {"frame", true, true, "the frame to key (0 up to the motion's last frame; making a motion longer is a separate operation)"},
+         "write the edited motion here. Required on the command line; the window leaves saving to the host", "", ParamType::Text},
+        {"bone", true, true, "the bone name, matched the way MMD matches it", "", ParamType::Text},
+        {"frame", true, true, "the frame to key (0 up to the motion's last frame; making a motion longer is a separate operation)", "", ParamType::Integer},
         {"translation", false, true,
-         "x,y,z in MMD units, written exactly as given. On an existing key only this part changes; on a new key the rotation is taken from the motion's value at that frame"},
+         "x,y,z in MMD units, written exactly as given. On an existing key only this part changes; on a new key the rotation is taken from the motion's value at that frame", "", ParamType::Numbers},
         {"rotation", false, true,
-         "x,y,z,w quaternion in VMD order, written exactly as given: a degenerate quaternion is refused and one that is not unit length is only warned about. On a new key the translation is taken from the motion's value at that frame. A bone whose rotation comes from the model's own IK at that frame is refused: key the IK bone's handle instead, or fold the segment into plain FK"},
+         "x,y,z,w quaternion in VMD order, written exactly as given: a degenerate quaternion is refused and one that is not unit length is only warned about. On a new key the translation is taken from the motion's value at that frame. A bone whose rotation comes from the model's own IK at that frame is refused: key the IK bone's handle instead, or fold the segment into plain FK", "", ParamType::Numbers},
     };
     op.flag_scope_error = motion_set_key_flag_scope_error;
     declare_context(op, kNeedsWindow | kNeedsSession);   // poll 与 --api-json 读的那几位是同一个值
@@ -478,11 +478,11 @@ Operator make_motion_delete_key_operator() {
     op.summary =
         "delete one bone key at (--bone, --frame), leaving every other key untouched";
     op.params = {
-        {"model", false, true, "PMX/PMD file to read. Required on the command line; the window takes the model from the session"},
-        {"motion", false, true, "the source VMD motion. Required on the command line; the window takes the motion from the session"},
-        {"output", false, true, "write the edited motion here. Required on the command line; the window leaves saving to the host"},
-        {"bone", true, true, "the bone name, matched the way MMD matches it"},
-        {"frame", true, true, "the frame whose key is deleted (0 up to the motion's last frame)"},
+        {"model", false, true, "PMX/PMD file to read. Required on the command line; the window takes the model from the session", "", ParamType::Text},
+        {"motion", false, true, "the source VMD motion. Required on the command line; the window takes the motion from the session", "", ParamType::Text},
+        {"output", false, true, "write the edited motion here. Required on the command line; the window leaves saving to the host", "", ParamType::Text},
+        {"bone", true, true, "the bone name, matched the way MMD matches it", "", ParamType::Text},
+        {"frame", true, true, "the frame whose key is deleted (0 up to the motion's last frame)", "", ParamType::Integer},
     };
     declare_context(op, kNeedsWindow | kNeedsSession);   // poll 与 --api-json 读的那几位是同一个值
     op.writes_edit_data = true;
@@ -499,11 +499,11 @@ Operator make_motion_restore_record_operator() {
     op.summary =
         "put one recorded bone key back exactly as it was recorded";
     op.params = {
-        {"bone", true, true, "the bone name; it must agree with the recorded key, otherwise the restore is refused"},
-        {"frame", true, true, "the frame being restored; it must agree with the recorded key. Unlike motion_set_key there is no upper bound here, because undoing the deletion of a last key has to be able to grow the motion again"},
-        {"model", false, true, "not accepted by the window: it takes the model from the session"},
-        {"motion", false, true, "not accepted by the window: it takes the motion from the session"},
-        {"output", false, true, "not accepted by the window: it leaves saving to the host"},
+        {"bone", true, true, "the bone name; it must agree with the recorded key, otherwise the restore is refused", "", ParamType::Text},
+        {"frame", true, true, "the frame being restored; it must agree with the recorded key. Unlike motion_set_key there is no upper bound here, because undoing the deletion of a last key has to be able to grow the motion again", "", ParamType::Integer},
+        {"model", false, true, "not accepted by the window: it takes the model from the session", "", ParamType::Text},
+        {"motion", false, true, "not accepted by the window: it takes the motion from the session", "", ParamType::Text},
+        {"output", false, true, "not accepted by the window: it leaves saving to the host", "", ParamType::Text},
     };
     // execute 位**故意留空**（invoke-only）：CLI 走 run_operator 会得到 RunStatus::NoExecute（rc=3）。
     declare_context(op, kNeedsWindow | kNeedsSession);   // poll 与 --api-json 读的那几位是同一个值

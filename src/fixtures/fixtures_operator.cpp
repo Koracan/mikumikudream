@@ -598,7 +598,7 @@ Operator make_generate_fixtures_operator() {
     Operator op;
     op.name = "generate_fixtures";
     op.summary = "write a set of small sample models and motions (plus a few deliberately broken files and a manifest)";
-    op.params = {OperatorParam{"output-dir", true, true, "directory to write the samples into (created if it does not exist)"}};
+    op.params = {OperatorParam{"output-dir", true, true, "directory to write the samples into (created if it does not exist)", "", ParamType::Text}};
     op.execute = [](const Params& params) -> OperatorResult {
         OperatorResult result;
         const std::string output_dir = params.at("output-dir");

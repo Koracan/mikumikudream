@@ -157,20 +157,20 @@ Operator make_content_digest_operator() {
     //   声明写在工厂里（"我接受哪几个参数"是算子的事实）。scope 那一格的合法取值逐个来自
     //   digest_scope_decls() —— 与实现认作用域、与会话命令声明表里那一格读的是同一份符号。
     op.params = {
-        {"scope", true, true, digest_scope_help_text()},
+        {"scope", true, true, digest_scope_help_text(), "", ParamType::Text},
         {"frame", false, true,
          "the frame this digest is about, as a whole number, or left out (or None) for the frame the session"
          " stands on. It is a pin: a frame this session does not stand on is refused by name (a digest is"
-         " always the digest of the bytes the session is on)"},
+         " always the digest of the bytes the session is on)", "", ParamType::Integer},
         {"start_frame", false, true,
          "the start frame this digest is about, as a whole number, or left out (or None) for this session's"
          " own start frame. It is a pin: a different one is refused by name (the world of a frame is replayed"
-         " FROM the start frame, so the two are not the same bytes)"},
+         " FROM the start frame, so the two are not the same bytes)", "", ParamType::Integer},
         {"preview", false, true,
          "the preview this digest is about, spelled the way this session spells it (the two names the"
          " preview switch's declaration carries), or left out (or None) for the preview this session is in."
          " It is a pin: the other one is refused by name (the two advance the world differently, so the"
-         " bytes behind this digest differ)"},
+         " bytes behind this digest differ)", "", ParamType::Text},
     };
     //   要一个会话：三个作用域的字节都住在会话里。无头 execute 故意留空 ⇒ CLI 上得到 rc=3
     //（这个前端没有这条入口），而不是一份看起来成功的空摘要。

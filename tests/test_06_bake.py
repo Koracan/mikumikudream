@@ -494,7 +494,10 @@ class TestBakeOutputs(unittest.TestCase):
         cases = [
             (["bake"], "requires --model"),
             (["bake", "--model", model], "requires --output-dir"),
-            (["bake", "--model", model, "--output-dir", TMP, "--physics", "maybe"], "--physics expects"),
+            #   --physics 那一格在声明里是 switch：一段不是开关的文本由**参数表**在分路之前具名拒绝
+            #   （rc=2，什么都没做），落在哪一条路上都一样。判的还是"写错要点名"。
+            (["bake", "--model", model, "--output-dir", TMP, "--physics", "maybe"],
+             "--physics must be a switch"),
             (["bake", "--model", model, "--output-dir", TMP, "--start", "10", "--end", "5"], "before --start"),
             (["bake", "--model", model, "--motion", motion, "--output-dir", TMP, "--profile",
               "no/such/profile.json"], "does not exist"),

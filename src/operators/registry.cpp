@@ -121,6 +121,137 @@ InteractionContext context_copy_with_selection(const InteractionContext& base, c
     return copy;
 }
 
+namespace {
+
+//   「这一格没点名」的写法：全仓只有这一个字（可省略的那几根钉子都这么写）。它**不参与**类型
+//   判定 —— 收下它、交给算子自己按它的意思处理（写错的人照样会在那里被具名拒绝）。
+bool is_reserved_none(const std::string& value) { return value == "None"; }
+
+std::string trimmed(const std::string& value) {
+    const std::size_t first = value.find_first_not_of(" \t");
+    if (first == std::string::npos) return {};
+    const std::size_t last = value.find_last_not_of(" \t");
+    return value.substr(first, last - first + 1);
+}
+
+bool is_whole_number(const std::string& value) {
+    if (value.empty()) return false;
+    std::size_t i = (value[0] == '+' || value[0] == '-') ? 1 : 0;
+    if (i >= value.size()) return false;
+    for (; i < value.size(); ++i) {
+        if (value[i] < '0' || value[i] > '9') return false;
+    }
+    return true;
+}
+
+// 整段就是一个数（前后不许有空白：strtod 会跳过前导空白，那不是"这段文本是一个数"）。
+bool is_number(const std::string& value) {
+    if (value.empty() || value.front() == ' ' || value.back() == ' ') return false;
+    char* end = nullptr;
+    std::strtod(value.c_str(), &end);
+    return end != nullptr && *end == '\0';
+}
+
+// 开关那一列收的字：与各自的实现今天收的同一组（on/off、1/0、true/false、yes/no）。
+bool is_switch(const std::string& value) {
+    return value == "1" || value == "on" || value == "true" || value == "yes" || value == "0" ||
+           value == "off" || value == "false" || value == "no";
+}
+
+// 逗号分隔的那一列：每一段（周围允许空白）都是这种数，段数与含义由算子自己判。
+bool is_number_list(const std::string& value, bool whole_only) {
+    std::size_t start = 0;
+    while (start <= value.size()) {
+        const std::size_t comma = value.find(',', start);
+        const std::string item = trimmed(value.substr(
+            start, comma == std::string::npos ? std::string::npos : comma - start));
+        if (item.empty()) return false;
+        if (whole_only ? !is_whole_number(item) : !is_number(item)) return false;
+        if (comma == std::string::npos) return true;
+        start = comma + 1;
+    }
+    return false;
+}
+
+const char* type_expectation(ParamType type) {
+    switch (type) {
+        case ParamType::Text:     return "text";
+        case ParamType::Integer:  return "an integer";
+        case ParamType::Number:   return "a number";
+        case ParamType::Switch:   return "a switch (on/off, also 1/0)";
+        case ParamType::Integers: return "integers separated by commas";
+        case ParamType::Numbers:  return "numbers separated by commas";
+    }
+    return "text";
+}
+
+}  // namespace
+
+const char* param_type_name(ParamType type) {
+    switch (type) {
+        case ParamType::Text:     return "text";
+        case ParamType::Integer:  return "integer";
+        case ParamType::Number:   return "number";
+        case ParamType::Switch:   return "switch";
+        case ParamType::Integers: return "integers";
+        case ParamType::Numbers:  return "numbers";
+    }
+    return "text";
+}
+
+//   一次不合形状的拒绝：**全仓只有这一句**（四条前端读的都是它，所以同一个输入在四个前端上
+//   连一个字节都不差）。理由里点名三样：哪个参数、它收的是哪一类值、实际拿到的是哪一段文本。
+std::string param_text_problem(const std::string& operator_name, const std::string& param_name,
+                               ParamType type, const std::string& value) {
+    if (type == ParamType::Text) return {};
+    if (is_reserved_none(value)) return {};
+    switch (type) {
+        case ParamType::Integer:
+            if (is_whole_number(value)) return {};
+            break;
+        case ParamType::Number:
+            if (is_number(value)) return {};
+            break;
+        case ParamType::Switch:
+            if (is_switch(value)) return {};
+            break;
+        case ParamType::Integers:
+            if (is_number_list(value, true)) return {};
+            break;
+        case ParamType::Numbers:
+            if (is_number_list(value, false)) return {};
+            break;
+        case ParamType::Text:
+            return {};
+    }
+    return "operator '" + operator_name + "': refusing: --" + param_name + " must be " +
+           type_expectation(type) + " (got '" + value + "'); nothing was done";
+}
+
+//   原生值那一维：Python 面手里那个值自己的种类（list / dict / None / 一个对象）决定它能不能
+//   代表这个类型。命令行与控制端口手里本来就只有文本，所以这一问只有那一个前端会问，而**规则**
+//   住在这里（它是声明的一部分）。收进类型里的那几类由前端写成规范文本，写不出来的一次都不许收。
+std::string param_native_problem(const std::string& operator_name, const std::string& param_name,
+                                 ParamType type, NativeValueKind kind, const std::string& what) {
+    //   None 是"这一格没点名"的写法：它代表任何类型（算子自己按它的意思处理）。
+    if (kind == NativeValueKind::ReservedNone) return {};
+    //   一段文本对每一种类型都收：它就是那个类型自己写下来的样子，形状由上面那一问判。
+    if (kind == NativeValueKind::Text) return {};
+    bool fits = false;
+    switch (type) {
+        case ParamType::Text:         fits = false; break;
+        case ParamType::Integer:  fits = kind == NativeValueKind::WholeNumber || kind == NativeValueKind::Switch; break;
+        case ParamType::Number:       fits = kind == NativeValueKind::WholeNumber || kind == NativeValueKind::Number ||
+                                             kind == NativeValueKind::Switch; break;
+        case ParamType::Switch:       fits = kind == NativeValueKind::Switch || kind == NativeValueKind::WholeNumber; break;
+        case ParamType::Integers: fits = kind == NativeValueKind::NumberList; break;
+        case ParamType::Numbers:      fits = kind == NativeValueKind::NumberList; break;
+    }
+    if (fits) return {};
+    return "operator '" + operator_name + "': refusing: --" + param_name + " must be " +
+           type_expectation(type) + " (got " + what + "); nothing was done";
+}
+
 std::string validate_params(const Operator& op, const Params& params) {
     for (const auto& kv : params) {
         bool declared = false;
@@ -131,6 +262,16 @@ std::string validate_params(const Operator& op, const Params& params) {
     for (const auto& spec : op.params) {
         if (spec.required && params.count(spec.name) == 0)
             return "operator '" + op.name + "' requires --" + spec.name;
+    }
+    //   值的**形状**：声明里那一格说这个参数收的是哪一类值。它判的是**文本**（四条前端手里的
+    //   规范写法）而且与执行路径无关，所以它排在这里 —— 分路之前，两条路问的是同一句。
+    for (const auto& spec : op.params) {
+        const auto it = params.find(spec.name);
+        if (it == params.end()) continue;
+        if (const std::string why = param_text_problem(op.name, spec.name, spec.type, it->second);
+            !why.empty()) {
+            return why;
+        }
     }
     return {};
 }

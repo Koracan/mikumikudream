@@ -170,15 +170,15 @@ Operator make_camera_dump_operator() {
     op.summary = "read a camera motion and write its per-frame camera parameters (position, angle, distance, perspective)";
     op.params = {
         {"motion", true, true,
-         "camera motion (VMD) to read; it must contain at least one camera key"},
-        {"output", true, true, "output file (JSONL for --format json, CSV for --format csv)"},
-        {"format", false, true, "json (default) or csv"},
-        {"start", false, true, "first frame to write (default 0); frames before the first camera key repeat that key's value"},
-        {"end", false, true, "last frame to write (default: the frame of the last camera key)"},
+         "camera motion (VMD) to read; it must contain at least one camera key", "", ParamType::Text},
+        {"output", true, true, "output file (JSONL for --format json, CSV for --format csv)", "", ParamType::Text},
+        {"format", false, true, "json (default) or csv", "", ParamType::Text},
+        {"start", false, true, "first frame to write (default 0); frames before the first camera key repeat that key's value", "", ParamType::Integer},
+        {"end", false, true, "last frame to write (default: the frame of the last camera key)", "", ParamType::Integer},
         {"aspect", false, true,
-         "picture aspect ratio width/height; every row then also carries the view and projection matrices, appended after the semantic fields"},
+         "picture aspect ratio width/height; every row then also carries the view and projection matrices, appended after the semantic fields", "", ParamType::Number},
         {"rewrite", false, true,
-         "also write the camera keys back out as a camera-only VMD (the read-then-write round trip; the light and self-shadow sections are copied through unchanged). A motion that also carries bone, morph or IK keys is refused: an MMD camera motion holds nothing but camera keys"},
+         "also write the camera keys back out as a camera-only VMD (the read-then-write round trip; the light and self-shadow sections are copied through unchanged). A motion that also carries bone, morph or IK keys is refused: an MMD camera motion holds nothing but camera keys", "", ParamType::Text},
     };
     op.execute = [](const Params& params) -> OperatorResult {
         OperatorResult result;

@@ -35,6 +35,10 @@ PyObject* g_unknown_operator_error = nullptr;
 PyObject* g_context_refused_error = nullptr;
 PyObject* g_refusal_types = nullptr;   // (上面四个,) —— "这是不是拒绝"只问这一句
 
+//   一次具名拒绝的那一份答案：唯一那个写法（OperatorResult::refuse）加唯一那一族拒绝类。
+//   声明在这里，因为参数那一侧（它要先问"这个值收不下吗"）比它的定义早。
+void raise_refusal(PyObject* type, const std::string& name, const OperatorResult& result);
+
 //   一次执行所绑的会话。空 = 这个前端压根没有会话（命令行那个程序就是这样），于是每一条
 //   命令都按缺会话具名拒绝，**算子的交互入口**也拿不到交互上下文（同一句具名拒绝）——
 //   而不是「静默半成功」。
@@ -51,6 +55,13 @@ const char kModuleDoc[] =
     "\n"
     "execute_operator(name, **params) -> dict{'operator', 'ok', 'log'}\n"
     "  Runs an operator with pure parameters (the same code path the CLI uses).\n"
+    "  A parameter's value is taken as the type its declaration names (the same\n"
+    "  declaration the CLI reads; --api-json reports it per parameter: text /\n"
+    "  integer / number / switch / integers / numbers). A str is the canonical\n"
+    "  spelling of that type, and a native value of a kind that type takes is\n"
+    "  written out for it (a bool for a switch is on/off, a list of numbers for a\n"
+    "  comma separated one); a value of any other kind is REFUSED by name\n"
+    "  (InvalidParamsError, rc=2) instead of being str()ed into the parameter.\n"
     "  Raises TypeError/KeyError for a bad call, RuntimeError when the operator\n"
     "  reports failure; the RuntimeError carries the result dict in .result.\n"
     "  REFUSALS (nothing was done) are subclasses carrying .exit_code == the\n"
@@ -109,7 +120,8 @@ const char kRefusalTypes[] =
     "\n"
     "\n"
     "class InvalidParamsError(KeyError):\n"
-    "    \"\"\"validate_params refused the call (ticket 27): unknown --param or missing required.\n"
+    "    \"\"\"validate_params refused the call (ticket 27): unknown --param, missing required,\n"
+    "    or a value that is not the type the parameter declares.\n"
     "\n"
     "    The KeyError base is backwards compatibility; the name is the contract.\n"
     "    \"\"\"\n"
@@ -137,8 +149,114 @@ const char kInvalidParamsErrorName[] = "InvalidParamsError";
 const char kUnknownOperatorErrorName[] = "UnknownOperatorError";
 const char kContextRefusedErrorName[] = "ContextRefusedError";
 
-bool params_from_kwargs(PyObject* kwargs, Params& out) {
+//   一个 Python 值自己的类名（只进那句具名拒绝：拒的人要说得出他手里是什么）。
+std::string kind_name(PyObject* value) {
+    if (value == Py_None) return "None";
+    if (PyBool_Check(value)) return "a bool";
+    if (PyUnicode_Check(value)) return "a str";
+    if (PyLong_Check(value)) return "an int";
+    if (PyFloat_Check(value)) return "a float";
+    if (PyList_Check(value)) return "a list";
+    if (PyTuple_Check(value)) return "a tuple";
+    if (PyDict_Check(value)) return "a dict";
+    const char* name = Py_TYPE(value)->tp_name;
+    return name == nullptr ? std::string("an object") : std::string("an object of type ") + name;
+}
+
+//   上面那个类的名字 -> **规则**问的那一维（哪几种值能代表哪一个类型只有一处：算子层的
+//   param_native_problem）。bool 排在 int 前面：PyBool_Check 为真时 PyLong_Check 也为真。
+NativeValueKind kind_of(PyObject* value) {
+    if (value == Py_None) return NativeValueKind::ReservedNone;
+    if (PyBool_Check(value)) return NativeValueKind::Switch;
+    if (PyUnicode_Check(value)) return NativeValueKind::Text;
+    if (PyLong_Check(value)) return NativeValueKind::WholeNumber;
+    if (PyFloat_Check(value)) return NativeValueKind::Number;
+    if (PyList_Check(value) || PyTuple_Check(value)) return NativeValueKind::NumberList;
+    return NativeValueKind::Other;
+}
+
+//   一个数写成**规范文本**：int 走 str（十进制），float 走 repr（最短往返写法，读回来还是同一个数）。
+bool number_text(PyObject* value, std::string* out) {
+    PyObject* text = PyFloat_Check(value) ? PyObject_Repr(value) : PyObject_Str(value);
+    if (text == nullptr) return false;
+    const char* body = PyUnicode_AsUTF8(text);
+    Py_DECREF(text);
+    if (body == nullptr) return false;
+    *out = body;
+    return true;
+}
+
+bool is_a_number_value(PyObject* item) {
+    if (PyBool_Check(item)) return false;   // True 不是一个数：它是一句话（开关那两格里没有它）
+    return PyLong_Check(item) || PyFloat_Check(item);
+}
+
+//   一个关键字参数值 -> 这个参数声明的类型那一段的**规范文本**。给不出就是一次具名拒绝
+//   （problem 非空）：**不许**把一个任意对象 str() 进参数里 —— ['a'] 会变成一根骨名，读的人
+//   看不出来那是被转过的。收得下的那几类由 param_native_problem 那一处规则说（声明的一部分）。
+bool python_param_text(const std::string& operator_name, const OperatorParam& spec, PyObject* value,
+                       std::string* out, std::string* problem) {
+    const NativeValueKind kind = kind_of(value);
+    //   空表不算"一串数"：它写不出任何一段规范文本，所以按"给不出"拒绝，而不是交出空串。
+    if (kind == NativeValueKind::NumberList && PySequence_Size(value) == 0) {
+        *problem = param_native_problem(operator_name, spec.name, spec.type, NativeValueKind::Other,
+                                        "an empty " + kind_name(value));
+        return false;
+    }
+    *problem = param_native_problem(operator_name, spec.name, spec.type, kind, kind_name(value));
+    if (!problem->empty()) return false;
+    switch (kind) {
+        case NativeValueKind::ReservedNone:
+            *out = "None";
+            return true;
+        case NativeValueKind::Text: {
+            const char* body = PyUnicode_AsUTF8(value);
+            if (body == nullptr) return false;
+            *out = body;
+            return true;
+        }
+        case NativeValueKind::Switch:
+            *out = PyObject_IsTrue(value) == 1 ? "on" : "off";
+            return true;
+        case NativeValueKind::WholeNumber:
+        case NativeValueKind::Number:
+            return number_text(value, out);
+        case NativeValueKind::NumberList: {
+            const Py_ssize_t count = PySequence_Size(value);
+            std::string joined;
+            for (Py_ssize_t i = 0; i < count; ++i) {
+                PyObject* item = PySequence_GetItem(value, i);
+                if (item == nullptr) return false;
+                const bool usable = is_a_number_value(item);
+                std::string text;
+                const bool rendered = usable && number_text(item, &text);
+                Py_DECREF(item);
+                if (!rendered) {
+                    //   表里有一个不是数：整份值都交不出规范文本（不挑着写一半）。
+                    *problem = param_native_problem(operator_name, spec.name, spec.type,
+                                                    NativeValueKind::Other,
+                                                    "a " + kind_name(value) + " that is not all numbers");
+                    return false;
+                }
+                if (i != 0) joined += ",";
+                joined += text;
+            }
+            *out = joined;
+            return true;
+        }
+        case NativeValueKind::Other:
+            break;
+    }
+    *out = std::string();
+    return false;
+}
+
+//   关键字参数 -> 参数表。**每个值按它声明的类型收**（见 python_param_text）：收不下就当场
+//   具名拒绝（InvalidParamsError，rc=2，什么都没做），而不是把它 str() 成一个"差不多能用"的值。
+//   参数名没声明的那一格不在这里判：那一跑的结论与命令行逐字相同（参数表校验点名那条名字）。
+bool params_from_kwargs(const std::string& operator_name, PyObject* kwargs, Params& out) {
     if (kwargs == nullptr) return true;
+    const Operator* op = Registry::instance().find(operator_name);
     PyObject* key = nullptr;
     PyObject* value = nullptr;
     Py_ssize_t pos = 0;
@@ -147,16 +265,42 @@ bool params_from_kwargs(PyObject* kwargs, Params& out) {
             PyErr_SetString(PyExc_TypeError, "parameter names must be str");
             return false;
         }
-        PyObject* text = PyObject_Str(value);
-        if (text == nullptr) return false;
         const char* name = PyUnicode_AsUTF8(key);
-        const char* body = PyUnicode_AsUTF8(text);
-        if (name == nullptr || body == nullptr) {
+        if (name == nullptr) return false;
+        const OperatorParam* spec = nullptr;
+        if (op != nullptr) {
+            for (const OperatorParam& param : op->params) {
+                if (param.name == name) {
+                    spec = &param;
+                    break;
+                }
+            }
+        }
+        if (spec == nullptr) {
+            //   没有这一条声明（或者根本没有这个算子）：照旧把值原样交出去，让参数表校验点名它。
+            PyObject* text = PyObject_Str(value);
+            if (text == nullptr) return false;
+            const char* body = PyUnicode_AsUTF8(text);
+            if (body == nullptr) {
+                Py_DECREF(text);
+                return false;
+            }
+            out[name] = body;
             Py_DECREF(text);
+            continue;
+        }
+        std::string body;
+        std::string problem;
+        if (!python_param_text(operator_name, *spec, value, &body, &problem)) {
+            //   一次拒绝的答案**只有一个写法**（那个答案的那三格与人读的那一行同源），
+            //   而 Python 面抛的是**既有的**那一族里"参数表校验没过"那一个类：同一个结论，
+            //   同一个码（2），同一个类名。
+            OperatorResult refused;
+            refused.refuse(problem);
+            raise_refusal(g_invalid_params_error, operator_name, refused);
             return false;
         }
         out[name] = body;
-        Py_DECREF(text);
     }
     return true;
 }
@@ -295,7 +439,7 @@ PyObject* run_operator_from_python(PyObject* args, PyObject* kwargs) {
     if (name == nullptr) return nullptr;
 
     Params params;
-    if (!params_from_kwargs(kwargs, params)) return nullptr;
+    if (!params_from_kwargs(name, kwargs, params)) return nullptr;
 
     // 参数表校验与 flag 适用域都在 mmdm::run_operator() 里判 —— 所以"这个算子不接受这个 flag"
     // 不可能只在命令行上被拦下（改之前 dump_bones/physics_probe 从这里调用是**静默成功**的）。
@@ -345,7 +489,7 @@ PyObject* py_invoke_operator(PyObject* /*self*/, PyObject* args, PyObject* kwarg
     if (name == nullptr) return nullptr;
 
     Params params;
-    if (!params_from_kwargs(kwargs, params)) return nullptr;
+    if (!params_from_kwargs(name, kwargs, params)) return nullptr;
 
     //   这一次调用借的那份上下文：**有会话绑定的前端**（窗口控制台 / 脚本入口）从那次绑定借一份
     //   —— 哪几格由 gui/session_borrow.cpp 那一处说，控制端口的 invoke 路借的是同一个地方，所以

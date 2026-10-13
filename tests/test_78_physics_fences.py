@@ -838,16 +838,22 @@ class GuardTest(unittest.TestCase):
                  sorted({len(f["bones"]) for f in with_bones["frames"]})))
 
     def test_the_two_switches_refuse_impossible_values_by_name(self):
-        """判据 ：--sample_every / --bones / --frames 的非法值点名拒绝（含正控：合法值仍接受）。"""
-        cases = (("--sample_every", "0", "--sample_every must be an integer >= 1"),
-                 ("--sample_every", "-2", "--sample_every must be an integer >= 1"),
-                 ("--sample_every", "x", "--sample_every must be an integer >= 1"),
-                 ("--bones", "2", "--bones must be 1/0"),
-                 ("--frames", "-1", "--frames must be a non-negative integer"))
-        for flag, value, needle in cases:
+        """判据 ：--sample_every / --bones / --frames 的非法值点名拒绝（含正控：合法值仍接受）。
+
+        两族写错法各自的判处，两族都要的点名都判：
+          * 形状那一族（压根不是整数）由**参数表**在分路之前拒绝 —— 拒绝 = 什么都没做 ⇒ rc=2；
+          * 意思那一族（整数，但不是那一个算子收的值）由算子自己拒绝 ⇒ rc=1。
+        """
+        cases = (("--sample_every", "0", 1, "--sample_every must be an integer >= 1"),
+                 ("--sample_every", "-2", 1, "--sample_every must be an integer >= 1"),
+                 ("--sample_every", "x", 2, "--sample_every must be an integer"),
+                 ("--bones", "2", 1, "--bones must be 1/0"),
+                 ("--frames", "-1", 1, "--frames must be a non-negative integer"))
+        for flag, value, code, needle in cases:
             tag = "refuse-" + flag.strip("-") + "-" + value.strip("-")
             proc, text, _report = probe(tag, self.fixture, flag, value, frames="4")
-            self.assertEqual(1, proc.returncode, "%s %s was accepted after all:\n%s" % (flag, value, text))
+            self.assertEqual(code, proc.returncode,
+                             "%s %s was accepted after all:\n%s" % (flag, value, text))
             self.assertIn(needle, text, text)
         _p, _t, ok = probe_ok("refuse-control", self.fixture, "--sample_every", "1", "--bones", "0", frames="4")
         self.assertEqual([0, 1, 2, 3], [frame["frame"] for frame in ok["frames"]])

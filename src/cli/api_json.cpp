@@ -15,7 +15,7 @@
 namespace mmdm {
 namespace {
 
-const char kApiJsonSchema[] = "mmdm.api/3";
+const char kApiJsonSchema[] = "mmdm.api/4";
 
 std::string quoted(const std::string& value) { return json::quote(value); }
 
@@ -56,19 +56,22 @@ std::vector<std::string> split_csv(const char* declared) {
     return values;
 }
 
-//   参数那一格：**两张表同一个形状** —— 每个参数一个对象（名字 / 必填 / 收不收值 / 一句说明 /
-//   合法取值）。算子那张与会话命令那张都经这一个渲染，于是「同形状」这件事是**同一段代码**，
-//   不是两处各自摆成一样（摆成一样的第二处一定会漂）。
+//   参数那一格：每个参数一个对象（名字 / 必填 / 收不收值 / 一句说明 / 合法取值 / 收哪一类值）。
+//   算子的参数与会话上那一族（同一张声明表长出来的算子）都经这一个渲染，于是「同形状」这件事是
+//   **同一段代码**，不是两处各自摆成一样（摆成一样的第二处一定会漂）。
 //
-//   values 空数组 = 这个参数不是闭集（算子那些今天都不是：它们的取值由算子自己判）。闭集的那一
-//   格才是「闭集带合法取值」，而且那些名字不是这里抄的 —— 它们来自它唯一那一份出处。
+//   values 空数组 = 这个参数不是闭集。闭集的那一格才是「闭集带合法取值」，而且那些名字不是这里
+//   抄的 —— 它们来自它唯一那一份出处。type 那一格也一样：名字问 param_type_name()（**那一份**
+//   类型的名字，帮助读的也是它），出口不另起一套机器名。
 std::string param_object(const std::string& name, bool required, bool takes_value,
-                         const std::string& help, const std::vector<std::string>& values) {
+                         const std::string& help, const std::vector<std::string>& values,
+                         ParamType type) {
     std::string out = "{\"name\": " + quoted(name);
     out += ", \"required\": " + boolean(required);
     out += ", \"takes_value\": " + boolean(takes_value);
     out += ", \"help\": " + quoted(help);
-    out += ", \"values\": " + string_array(values) + "}";
+    out += ", \"values\": " + string_array(values);
+    out += ", \"type\": " + quoted(param_type_name(type)) + "}";
     return out;
 }
 
@@ -92,7 +95,7 @@ void append_params(std::string& out, const Operator& op) {
         //   闭集那一列是**声明**里就带着的（算子自己写的那一串，取自取值唯一那一份符号）⇒
         //   出口报的就是它，不是出口自己拼的第二份名单。
         rows.push_back(param_object(param.name, param.required, param.takes_value, param.help,
-                                    split_csv(param.values.c_str())));
+                                    split_csv(param.values.c_str()), param.type));
     }
     append_param_rows(out, rows);
 }

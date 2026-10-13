@@ -526,10 +526,26 @@ class PrerollOverrideTest(unittest.TestCase):
                         "--start", "0", "--end", "10", "--physics", "on", "--profile", PROFILE,
                         "--substeps", str(SUBSTEPS), "--preroll", preroll)
 
-    def test_bad_values_are_refused_by_name(self):
-        for bad in ("20", "20,", ",20", "-1,3", "1,2,3", "a,b", "1 2,3"):
+    #: 两族写错法各自有它的判处，两族都要具名拒绝（这一条判的就是"写错要点名"）：
+    #:   * **形状**那一族（不是"逗号分隔的整数"）由**参数表**在分路之前拒绝 —— 拒绝 = 什么都没做 ⇒ rc=2；
+    #:   * **意思**那一族（形状对了，但不是两段非负整数 / 超了实用上限）由算子自己拒绝 ⇒ rc=1。
+    #: 分开读比"一律非零"强：它同时钉住"这一格收的是哪一类值"与"算子自己判的那一半还在"。
+    SHAPE_BAD = ("20,", ",20", "a,b", "1 2,3")
+    MEANING_BAD = ("20", "1,2,3", "-1,3")
+
+    def test_values_of_the_wrong_shape_are_refused_by_the_declaration(self):
+        for bad in self.SHAPE_BAD:
             with self.subTest(preroll=bad):
-                proc = self.bake_with(bad, "bad-" + bad.replace(",", "_").replace(" ", "_").replace("-", "m"))
+                proc = self.bake_with(bad, "shape-" + bad.replace(",", "_").replace(" ", "_"))
+                text = (proc.stdout or "") + (proc.stderr or "")
+                self.assertEqual(proc.returncode, 2, "--preroll %r was accepted anyway:\n%s" % (bad, text))
+                self.assertIn("--preroll", text, text)
+                self.assertIn("integers separated by commas", text, text)
+
+    def test_values_whose_shape_is_right_are_still_refused_by_name(self):
+        for bad in self.MEANING_BAD:
+            with self.subTest(preroll=bad):
+                proc = self.bake_with(bad, "bad-" + bad.replace(",", "_").replace("-", "m"))
                 text = (proc.stdout or "") + (proc.stderr or "")
                 self.assertEqual(proc.returncode, 1, "--preroll %r was accepted anyway:\n%s" % (bad, text))
                 self.assertIn("--preroll expects <blend_steps>,<hold_steps>", text, text)

@@ -12,20 +12,26 @@
 namespace {
 
 // 稳定性要求（有测试钉着）：参数顺序 = 注册表顺序；列宽只由本算子内最长的名字决定。
+// 第三列是**这个参数收的那一类值**：名字来自 param_type_name() 那一份（机读出口报的也是它），
+// 于是"参数表里读得到类型"在帮助与出口上是同一个名字，不是各写一份。
 void print_param_list(std::ostream& os, const mmdm::Operator& op, const std::string& indent) {
     std::vector<std::string> tokens;
     tokens.reserve(op.params.size());
     std::size_t width = 0;
+    std::size_t kind_width = 0;
     for (const auto& p : op.params) {
         std::string token = "--" + p.name + (p.takes_value ? " <value>" : " (flag)");
         width = std::max(width, token.size());
+        kind_width = std::max(kind_width, std::string(mmdm::param_type_name(p.type)).size());
         tokens.push_back(std::move(token));
     }
     for (std::size_t i = 0; i < op.params.size(); ++i) {
         const mmdm::OperatorParam& p = op.params[i];
+        const std::string kind = mmdm::param_type_name(p.type);
         os << indent << tokens[i] << std::string(width - tokens[i].size() + 2, ' ')
-           << (p.required ? "required" : "optional");
-        if (!p.help.empty()) os << "  " << p.help;
+           << (p.required ? "required" : "optional") << "  " << kind
+           << std::string(kind_width - kind.size() + 2, ' ');
+        if (!p.help.empty()) os << p.help;
         os << "\n";
     }
 }

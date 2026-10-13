@@ -48,8 +48,8 @@ API_DOC_GROUP_PREFIX = "## "
 API_DOC_SECTION_PREFIX = "### "
 API_DOC_VERSION_PREFIX = "- tool version: "
 API_DOC_CONTEXT_PREFIX = "execution context: "
-API_DOC_PARAM_HEADER = "| parameter | required | takes a value | help |"
-API_DOC_PARAM_RULE = "|---|---|---|---|"
+API_DOC_PARAM_HEADER = "| parameter | required | takes a value | type | help |"
+API_DOC_PARAM_RULE = "|---|---|---|---|---|"
 API_DOC_MODULE_HEADER = "| entry | needs an execution context | what it does |"
 API_DOC_MODULE_RULE = "|---|---|---|"
 API_DOC_CODE_HEADER = "| code | outcome | meaning |"
@@ -295,10 +295,13 @@ def api_doc_lines(payload):
         out.append("")
         params = entry.get("params") or []
         if params:
+            #   类型那一列照抄出口那一格（param_type_name() 的写法），渲染侧一个类型名字都不写：
+            #   它是**声明**的一部分，出处只有出口那一处。
             out += _table(API_DOC_PARAM_HEADER, API_DOC_PARAM_RULE,
                          [("--%s" % param.get("name", ""),
                            "yes" if param.get("required") else "no",
                            "yes" if param.get("takes_value") else "no",
+                           str(param.get("type", "")),
                            param.get("help", ""))
                           for param in params])
         else:
@@ -445,8 +448,8 @@ def api_doc_sections(text):
             elif line.strip() and not summary:
                 summary = line.strip()
         for cells in _rows_of(state["block"]):
-            if len(cells) >= 4 and cells[0].startswith("--"):
-                params[cells[0][2:]] = (cells[1], cells[2])
+            if len(cells) >= 5 and cells[0].startswith("--"):
+                params[cells[0][2:]] = (cells[1], cells[2], cells[3])
         sections[name] = {"summary": summary, "context": context, "writes": writes,
                              "params": params}
 
@@ -605,7 +608,8 @@ def _operator_problems(payload, text):
         want_params = {}
         for param in (entry.get("params") or []):
             want_params[str(param.get("name", ""))] = ("yes" if param.get("required") else "no",
-                                                     "yes" if param.get("takes_value") else "no")
+                                                     "yes" if param.get("takes_value") else "no",
+                                                     str(param.get("type", "")))
         for param in sorted(set(want_params) - set(section["params"])):
             problems.append("param-missing: %s does not document the parameter --%s, expected it in"
                              " its parameter table" % (name, param))
@@ -614,9 +618,9 @@ def _operator_problems(payload, text):
                              " declare" % (name, param))
         for param in sorted(set(want_params) & set(section["params"])):
             if section["params"][param] != want_params[param]:
-                problems.append("param-drift: %s --%s is documented as (required, takes a value) = %r,"
-                                 " expected %r" % (name, param, section["params"][param],
-                                                   want_params[param]))
+                problems.append("param-drift: %s --%s is documented as (required, takes a value, type)"
+                                 " = %r, expected %r" % (name, param, section["params"][param],
+                                                         want_params[param]))
     for name in sorted(set(sections) - set(wanted)):
         problems.append("operator-extra: the document has a section for %s, which the exit does not"
                          " report as a visible operator" % name)

@@ -78,9 +78,9 @@ Operator make_physics_selftest_operator() {
     // 由 execute 自己发 WARN —— 这里不是"第二张会漂的清单"，而是"本条按 WARN 处理"的决定本身。
     op.params = {
         {"profile", false, true,
-         "accepted but ignored: this self check always runs its built-in recipe and never reads a profile file, whatever value is given. Use bake, export_abc, dump_bones or physics_probe when a named profile has to be resolved"},
+         "accepted but ignored: this self check always runs its built-in recipe and never reads a profile file, whatever value is given. Use bake, export_abc, dump_bones or physics_probe when a named profile has to be resolved", "", ParamType::Text},
         {"substeps", false, true,
-         "substeps per 30fps frame (1..64, default 2): dt = 1/(30*N)"},
+         "substeps per 30fps frame (1..64, default 2): dt = 1/(30*N)", "", ParamType::Integer},
     };
     op.execute = [](const Params& params) -> OperatorResult {
         Checker c;

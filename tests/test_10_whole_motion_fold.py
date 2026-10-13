@@ -322,10 +322,12 @@ class WholeMotionConversionTest(MmdmTestCase):
         self.assertIn("--goal", mark.stdout)
 
     def test_frame_all_is_refused_by_the_single_frame_form(self):
+        #   --frame 那一格在声明里是整数：一段不是整数的文本由**参数表**在分路之前具名拒绝
+        #   （rc=2：拒绝 = 什么都没做 —— 而 rc=2 的那一行走 stderr，这是既有的那一条约定）。
         graph = build_graph("frame-all")
         mark = take_over(LEG_MODEL, graph, "--motion", LEG_MOTION, "--frame", "all")
         self.assertNotEqual(mark.returncode, 0, mark.stdout + mark.stderr)
-        self.assertIn("--frame", mark.stdout)
+        self.assertIn("--frame", mark.stdout + mark.stderr)
 
     def test_frames_all_refuses_a_motion_without_a_single_keyframe(self):
         empty = write_vmd(tmp_path("empty-motion.vmd"), "左脚ＩＫ")
@@ -486,11 +488,14 @@ class CounterProofTest(MmdmTestCase):
                         "the behaviour of ticket 08: outside the taken-over frames the IK keeps the shape of the source motion (so the consumer solves it)")
 
     def test_the_counter_proof_knob_rejects_a_bad_value(self):
+        #   --pmx_ik_fold 那一格在声明里是 switch：一段不是开关的文本由**参数表**在分路之前具名拒绝
+        #   （rc=2，走 stderr）。判的还是"写错要点名"，只是那句话的出处往前挪了一格：这一格收的是
+        #   哪一类值现在写在声明里，而"哪几个拼法算开关"仍由算子自己判（它更严：只收 on/off）。
         graph = build_graph("bad-fold-value")
         bad = collapse(LEG_MODEL, LEG_MOTION, tmp_path("bad-fold.vmd"), "--bindings", graph,
                        "--pmx_ik_fold", "maybe")
         self.assertNotEqual(bad.returncode, 0, bad.stdout + bad.stderr)
-        self.assertIn("--pmx_ik_fold must be 'on' or 'off'", bad.stdout)
+        self.assertIn("--pmx_ik_fold must be a switch", bad.stdout + bad.stderr)
 
 
 class CounterProofIsSparseOnlyTest(MmdmTestCase):

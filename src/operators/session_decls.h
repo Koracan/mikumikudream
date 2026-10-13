@@ -14,7 +14,10 @@
 #pragma once
 
 #include <string>
+#include <utility>
 #include <vector>
+
+#include "operators/registry.h"   // ParamType：这一张表报的类型与算子那一张是同一份
 
 namespace mmdm {
 
@@ -56,6 +59,20 @@ enum class SessionDeclFaceKind { Interactive, TwoPaths };
 enum class SessionDeclContext { None, Session, Window };
 
 struct SessionDeclParam {
+    //   七个位置都**必须**写：一个参数忘了写它收的是哪一类值，编译就过不去（与算子那一张表的
+    //   参数同一个约定 —— 那条约定由构造函数看着，不由人记着）。前四格是名字与三份说明，
+    //   后三格是"哪条路需要它"与"它收的是哪一类值"。
+    SessionDeclParam(std::string param_name, std::string param_help, std::string param_values,
+                     std::string param_session_values, bool param_required, unsigned param_paths,
+                     ParamType param_type)
+        : name(std::move(param_name)),
+          help(std::move(param_help)),
+          values(std::move(param_values)),
+          session_values(std::move(param_session_values)),
+          required(param_required),
+          paths(param_paths),
+          type(param_type) {}
+
     std::string name;     // 参数名（关键字参数也按这个名字匹配）
     std::string help;     // 一句英文说明：这个参数要什么、什么格式、**哪条路需要它**
     std::string values;   // **闭集**的合法取值（逗号分隔，按顺序）；空 = 不是闭集
@@ -65,9 +82,12 @@ struct SessionDeclParam {
     std::string session_values;
     //   两条路都真的需要它（缺 ⇒ 具名拒绝）。只有这一格才配 required：某一条路自己的要求由那一条
     //   路的实现具名拒绝（命令行那条路缺 --model 就是那样），它的说明写在这个参数的 help 里。
-    bool required = true;
-    //   这一格是上面那个枚举（哪一条路会履行它）。默认：交互那条路 —— 本表里绝大多数参数只有这一半。
-    unsigned paths = kOnTheSessionPath;
+    bool required;
+    //   这一格是上面那个枚举（哪一条路会履行它）。
+    unsigned paths;
+    //   这个参数收的那一种值（见 operators/registry.h 的 ParamType）：与算子那一张表的参数是
+    //   **同一份类型** —— 帮助与机读出口报的是它，四条前端照它收或拒。
+    ParamType type;
 };
 
 struct SessionDecl {

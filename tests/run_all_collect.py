@@ -449,6 +449,14 @@ WINDOW_COLD_START_BUDGETS = {
         " control arm's launch). ONE window probe drives the console front end's own invoke. ONE offscreen"
         " control port answers run_operator on both paths. The headless path's readings (the recorded"
         " sha256 and the six refusals) start no window at all: mmdm.exe does not link Qt"),
+    "test_132_typed_operator_parameters": (2, "the parameter type grid: ONE offscreen control port"
+        " (the same ill-shaped value answered on both execution paths, the same value through the window's"
+        " own script entry on that session, and the 'nothing was done' cells read before and after),"
+        " plus ONE script entry whose refusal escapes (that entry is a process of its own: the escaped"
+        " refusal's code is the process code and cannot be read off the port's window). Everything else in"
+        " this module (the machine-readable exit, every operator's help, both command-line fronts, the"
+        " Python face's own refusals and the one product all three faces have to agree on) starts no"
+        " window at all: mmdm.exe does not link Qt"),
     "test_131_the_old_face_is_deleted": (3, "the old face is gone: three launches and no two of them can"
         " share a window. ONE script entry runs the probe (the module's own namespace, one refusal per name"
         " of the declaration table, then the operator face as the positive control), ONE window probe feeds"

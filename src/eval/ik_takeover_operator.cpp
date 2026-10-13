@@ -429,17 +429,17 @@ Operator make_ik_takeover_operator() {
     op.summary =
         "mark frames of a constraint graph as taken over (optionally moving that frame's IK goal) without touching the motion";
     op.params = {
-        {"model", false, true, "PMX/PMD file to read: the graph is checked against this model before any frame is marked, so a graph built for another model is refused. Needed on the command line; the window takes the model from the session"},
-        {"bindings", false, true, "the constraint graph to update (written by fk_to_ik or ik_graph_from_model). Needed on the command line; the window takes the graph from the session"},
+        {"model", false, true, "PMX/PMD file to read: the graph is checked against this model before any frame is marked, so a graph built for another model is refused. Needed on the command line; the window takes the model from the session", "", ParamType::Text},
+        {"bindings", false, true, "the constraint graph to update (written by fk_to_ik or ik_graph_from_model). Needed on the command line; the window takes the graph from the session", "", ParamType::Text},
         {"motion", false, true,
-         "the source VMD motion; only needed with --frames all, to learn how long the motion is. It is never written"},
-        {"frame", false, true, "one frame to take over, e.g. 12; give exactly one of --frame and --frames"},
+         "the source VMD motion; only needed with --frames all, to learn how long the motion is. It is never written", "", ParamType::Text},
+        {"frame", false, true, "one frame to take over, e.g. 12; give exactly one of --frame and --frames", "", ParamType::Integer},
         {"frames", false, true,
-         "a frame list or range: 0-30, 3,5,7-9 (sorted and deduplicated), or all for every frame of the motion given to --motion. Give exactly one of --frame and --frames, and --goal cannot be combined with a multi-frame list"},
+         "a frame list or range: 0-30, 3,5,7-9 (sorted and deduplicated), or all for every frame of the motion given to --motion. Give exactly one of --frame and --frames, and --goal cannot be combined with a multi-frame list", "", ParamType::Text},
         {"goal", false, true,
-         "the goal point for that one frame, x,y,z in world coordinates (MMD units). Without it the goal is that frame's own end bone position"},
+         "the goal point for that one frame, x,y,z in world coordinates (MMD units). Without it the goal is that frame's own end bone position", "", ParamType::Numbers},
         {"chain", false, true,
-         "which chain this takeover is about (the window's grab-the-IK-bone-handle gesture): the IK bone's own name, a constraint name, or a constraint index. Only that gesture uses it"},
+         "which chain this takeover is about (the window's grab-the-IK-bone-handle gesture): the IK bone's own name, a constraint name, or a constraint index. Only that gesture uses it", "", ParamType::Text},
     };
     declare_context(op, kNeedsWindow | kNeedsSession | kNeedsIkConstraintGraph);   // poll 与 --api-json 读的那几位是同一个值
     op.writes_edit_data = true;

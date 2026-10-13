@@ -361,9 +361,9 @@ Operator make_inspect_operator() {
     op.name = "inspect";
     op.summary = "print what is inside a model: its bones, materials and morphs (and optionally a motion's track counts)";
     op.params = {
-        {"model", true, true, "PMX/PMD file to read"},
-        {"motion", false, true, "VMD motion file to read (optional)"},
-        {"format", false, true, "text (default) or json"},
+        {"model", true, true, "PMX/PMD file to read", "", ParamType::Text},
+        {"motion", false, true, "VMD motion file to read (optional)", "", ParamType::Text},
+        {"format", false, true, "text (default) or json", "", ParamType::Text},
     };
     op.execute = [](const Params& params) -> OperatorResult {
         const auto model_param = params.find("model");

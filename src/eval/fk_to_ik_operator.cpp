@@ -51,22 +51,22 @@ Operator make_fk_to_ik_operator() {
     op.summary =
         "build an IK constraint graph for a motion's bone chain without changing a single key";
     op.params = {
-        {"model", true, true, "PMX/PMD file to read (the chain needs the bone hierarchy and the rest origins)"},
+        {"model", true, true, "PMX/PMD file to read (the chain needs the bone hierarchy and the rest origins)", "", ParamType::Text},
         {"motion", false, true,
-         "VMD motion file to read (optional; it is only read, for the probe at frame 0 and for the last-frame report). Without it the probe starts from the rest pose"},
+         "VMD motion file to read (optional; it is only read, for the probe at frame 0 and for the last-frame report). Without it the probe starts from the rest pose", "", ParamType::Text},
         {"chain", true, true,
-         "the constraint's bones from root to tip, comma separated names or indices (e.g. hip,knee)"},
+         "the constraint's bones from root to tip, comma separated names or indices (e.g. hip,knee)", "", ParamType::Text},
         {"end", true, true,
-         "the chain's end bone (the effector, e.g. ankle); it must be a descendant of the last chain link"},
+         "the chain's end bone (the effector, e.g. ankle); it must be a descendant of the last chain link", "", ParamType::Text},
         {"goal", false, true,
-         "default goal point in world coordinates (MMD units) as x,y,z; give at most one of --goal and --goal_bone"},
+         "default goal point in world coordinates (MMD units) as x,y,z; give at most one of --goal and --goal_bone", "", ParamType::Numbers},
         {"goal_bone", false, true,
-         "default goal bone: its world position becomes the goal point. Giving neither means the goal sits on the frame's own end bone position"},
+         "default goal bone: its world position becomes the goal point. Giving neither means the goal sits on the frame's own end bone position", "", ParamType::Text},
         {"limits", false, true,
-         "per link limit boxes in degrees: semicolon separated bone=lx,ly,lz,ux,uy,uz (three lower bounds then three upper bounds) or bone=off. Naming a bone outside the chain is refused"},
-        {"iterations", false, true, "solver iterations (default 40); our own number, it does not have to match PMX"},
+         "per link limit boxes in degrees: semicolon separated bone=lx,ly,lz,ux,uy,uz (three lower bounds then three upper bounds) or bone=off. Naming a bone outside the chain is refused", "", ParamType::Text},
+        {"iterations", false, true, "solver iterations (default 40); our own number, it does not have to match PMX", "", ParamType::Integer},
         {"bindings", true, true,
-         "write the constraint graph here. It is this tool's own project file (never a PMX or VMD), and deleting it changes nothing: collapsing without it hands the source motion back verbatim"},
+         "write the constraint graph here. It is this tool's own project file (never a PMX or VMD), and deleting it changes nothing: collapsing without it hands the source motion back verbatim", "", ParamType::Text},
     };
     op.execute = [](const Params& params) -> OperatorResult {
         OperatorResult result;
