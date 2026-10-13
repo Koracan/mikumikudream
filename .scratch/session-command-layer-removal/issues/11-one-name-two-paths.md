@@ -26,7 +26,13 @@ flag 适用域（今天那一条判据只说命令行那条路）。
 动词）、`test_103`、`test_111`、`test_115` —— 后面这几个是**物理判据的骨级证据**，所以"数字出自会话自己的
 求值器"这条性质是它们被测的东西，不是实现细节），09（文档会渲染这条并集参数表）。
 
-**Status:** ready-for-agent
+**Status:** landed（落地：main `167b645`，三笔 —— `610812f` 一个名字两条路 + `38c5f8d` 复核后收口 + `167b645` 记账；两次 rebase（票 10 落地时一次、票 06/07 落地后又一次）。tech lead 复核（独立于它的自测）：
+① **我拦下并复核过一个回归**：它第一版把 `Operator::flag_scope_error` 挪进 execute 那一支（理由写成"flag 适用域说的是无头那一跑"），
+于是**整个算子族**在交互那条路上的 flag 适用域判据被关掉了。我在两边各驱动同一份探针拿到读数：不出这一票的树 `invoke_operator("motion_set_key", bone=…, frame="7")`（一个值都不给）是 `FlagScopeError` / `exit_code=2` / 那句"…--translation and --rotation were both omitted…"，
+而它那一版是 **`RAN ok=True` 且日志 `kind=added`（真的写了那一条键）**。修法是"按路问"（签名收进执行路径、`gate()` 两条路都问、`dump_bones` 那条无头专属规则在交互路上让位给更准的那句、`motion_set_key` 那条"值的组合"规则两条路上照旧）；修完我在同一份探针上复核：交互路上又是 `FlagScopeError` / rc=2 / 同一句。
+② 我自跑快档 **2522 passed / 0 failed / 0 errored / 0 skipped**（rebase 之后那一遍，在票的 worktree 里）。
+③ 我自己驱动那条交互路的三件事：省略 `--model` ⇒ 跑得过（用会话此刻那个模型）、点名一个不是这个会话的模型 ⇒ `ContextRefusedError` rc=2 具名拒绝、点无头那条路的开关（`--start`）⇒ `ContextRefusedError` rc=2 且判词写着"a parameter of the headless entry"（**不是静默忽略**）。
+④ 它把那个回归补的判据（两条路各驱动一次"一个值都没给"）与三条现场反证（跳过"按路"那一格 ⇒ 红并点名 `FACE_FLAG_SCOPE_INVOKE is not exactly one line: []`；拿掉无头那条路自己的 `--model` 拒绝 ⇒ `rc=1, expected 2`；把"收下开关不用"写回来 ⇒ 3 条红并点名 `LEFT_BEHIND_SWITCH_START_JSONL`）都跑了、读数都记在本票 Comments 里）
 
 - [x] 命令行那条路逐字节不变：同一份输入、同一串 flag，改动前后两次运行产出**同一个 sha256 的产物**、同一段
       结论文本、rc=0、`[OK]` 那一行的样本数与字节数相同。
