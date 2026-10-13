@@ -27,7 +27,7 @@
 * **反证能红**：同一条判据函数喂给"某个作用域答空 / 少一位 / 换了别的字节 / 换了别的作用域"的那几份
   读数必须红并点名是哪个作用域；控制臂先自证三个真实读数本来是绿的。
 
-读数的取法与 tests/test_105 同一条路：一条会话命令**自己的答案**由脚本把返回的那份对象原样印出来
+读数的取法与 tests/test_105 同一条路：一条算子**自己的答案**由脚本把返回的那份对象原样印出来
 （`ANSWER <json>` 那一行），判据读的就是它 —— 端口的信封那一格（`state`）永远是常规答案。
 harness 与别处共用：起窗口、发请求、收答案都是 tests/test_92_control_port.py 那个 Port（同一形状，
 一个窗口跑完整串请求）；真资产由 tests/ground_truth.py 定位（缺 ⇒ 红，不 skip）。
@@ -54,7 +54,7 @@ import tmp_root                                       # noqa: E402
 TMP = tmp_root.tmp_dir("t121-digest-operator")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 
-#: 那条会话命令与它多出来的三格（名字来自产品，判据按名字取值）。
+#: 那条算子与它多出来的三格（名字来自产品，判据按名字取值）。
 DIGEST_COMMAND = "digest"
 SCOPE_CELL = "digest_scope"
 VALUE_CELL = "digest_value"
@@ -89,7 +89,7 @@ OTHER_PREVIEW = "real-time"
 UNKNOWN_SCOPE = "everything"
 #: 控制台那一段（窗口探针那条 console: 路）打出来的那一行。
 CONSOLE_MARK = "CONSOLE-DIGEST "
-#: 脚本把一条会话命令自己的答案印出来的那一行的标记。
+#: 脚本把一条算子自己的答案印出来的那一行的标记。
 ANSWER_MARK = "ANSWER"
 
 
@@ -109,7 +109,7 @@ def digest_scope_code(scope):
 
 
 def case_problems(label, scope, answer, frame=None, wanted=None):
-    """一条会话命令自己的答案：算出来了没有、是不是 64 位、作用域那一格对不对、与参照值一样吗。
+    """一条算子自己的答案：算出来了没有、是不是 64 位、作用域那一格对不对、与参照值一样吗。
 
     反证臂就是把这个函数喂给"答空 / 少一位 / 另一个作用域的答案"那几份读数（不必去改产品）。
     """
@@ -183,8 +183,8 @@ class TheDigestOperatorTest(unittest.TestCase):
                 raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
 
         #   今天那几处产出（同一次真跑、同一台会话上读；判据不自己算一份参照值）。
-        #   编辑数据那一份来自**另一条前端**：时间轴 dump 自己点名求的那一格（它借的是与会话命令不同的
-        #   一份宿主视图，所以这两处对上不是"自己比自己"）。
+        #   编辑数据那一份来自**另一条前端**：时间轴 dump 自己点名求的那一格（它借的那份宿主视图与那条算子借的
+        #   不是同一份，所以这两处对上不是"自己比自己"）。
         other = cls.readings_from_the_other_front_end(cls.model, cls.motion)
         cls.today = {
             EDIT_SCOPE: other["edit_data"],
@@ -224,7 +224,7 @@ class TheDigestOperatorTest(unittest.TestCase):
             % (DIGEST_COMMAND, EDIT_SCOPE, OTHER_PREVIEW))
         #   普通答案里那几格是缺席（键集来自脚本印出来的那份对象）。
         cls.ordinary = cls.answer_object("mmdm.invoke_operator('select_bone', index=0)['data']")
-        #   第三面：窗口会话命令（控制台那条 console: 路）。
+        #   第三面：窗口里那条算子（控制台那条 console: 路）。
         cls.console = cls.console_face(cls.model, cls.motion)
 
     @classmethod
@@ -251,7 +251,7 @@ class TheDigestOperatorTest(unittest.TestCase):
 
     @classmethod
     def answer_object(cls, code):
-        """一条会话命令**自己的答案**（脚本把返回的那份对象原样印出来，判据读的就是它）。"""
+        """一条算子**自己的答案**（脚本把返回的那份对象原样印出来，判据读的就是它）。"""
         answer = cls.run_script("import json\nprint(%r, json.dumps(%s, sort_keys=True))"
                                 % (ANSWER_MARK, code))
         if not answer.get("ok"):
@@ -286,7 +286,7 @@ class TheDigestOperatorTest(unittest.TestCase):
     def readings_from_the_other_front_end(cls, model, motion):
         """**另一条前端**那一跑的两份参照值（一次时间轴 dump 就够，别再起第二个进程）：
 
-        * edit_data：那份 dump 自己点名求到的编辑数据摘要（它与会话命令借的不是同一份宿主视图，
+        * edit_data：那份 dump 自己点名求到的编辑数据摘要（它借的那份宿主视图与端口上那条算子借的不是同一份，
           所以两边逐位相同这件事才说得过去）；
         * frame：那一帧的全 64 位摘要（端口那边没有这一格：摘要只由这条前端印出来）。
         """
@@ -413,13 +413,13 @@ class TheDigestOperatorTest(unittest.TestCase):
         print("[T121] run_operator %s -> ok=%r refused=%r text=%s"
               % (DIGEST_OPERATOR, self.operator_entry.get("ok"), self.operator_entry.get("refused"),
                  fold(self.operator_entry.get("text"))))
-        #   端口那条 invoke 路的答案里没有会话命令那几格（它不是会话命令），所以这里判的是它真的
-        #   跑过并且点名了那 64 位；那一串与上面那条会话命令逐位相同这件事由那段文本兜着。
+        #   端口那条 invoke 路的答案里没有数据那几格（它答的是这次执行，不是那条算子的答案），所以这里判的是它真的
+        #   跑过并且点名了那 64 位；那一串与上面那条算子逐位相同这件事由那段文本兜着。
         self.assertTrue(self.operator_entry.get("ok"),
                         "the operator entry did not run: %s" % fold(json.dumps(self.operator_entry)))
         value = self.answers[EDIT_SCOPE].get(VALUE_CELL)
         self.assertIn(str(value), self.operator_entry.get("text") or "",
-                      "the operator entry ran but did not name the digest the session command computes")
+                      "the operator entry ran but did not name the digest the script face computed")
 
     def test_the_console_face_computes_the_same_value(self):
         value = self.answers[FRAME_SCOPE].get(VALUE_CELL)
@@ -428,8 +428,8 @@ class TheDigestOperatorTest(unittest.TestCase):
         self.assertTrue(self.console["values"], "the console face printed no digest at all: %s"
                                                 % self.console["tail"])
         self.assertEqual(self.console["values"][-1], value,
-                         "the session command read through the console computed another value (%r) than the"
-                         " same command read through the script face (%r)" % (self.console["values"][-1], value))
+                         "the digest operator read through the console computed another value (%r) than the"
+                         " same operator read through the script face (%r)" % (self.console["values"][-1], value))
 
     def test_the_ordinary_answer_carries_none_of_those_cells(self):
         keys = sorted(self.ordinary.keys())

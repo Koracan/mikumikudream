@@ -14,7 +14,7 @@ from test_92_control_port import Port                            # noqa: E402 �
 
 from registry import bench_item  # noqa: E402 —— the item declaration: one implementation
 
-#: 每一条待测项逐字发送的那一条**只读会话命令**（它同时是声明里那一格 command）。
+#: 每一条待测项逐字发送的那一条**只读点名读数**（它同时是声明里那一格 command）。
 #: 一条一行：逐字命令行要能落进结果文件的一行里，所以它自己不许带换行。
 APPEARANCE_COMMAND = '{"op": "run_script", "script": "import mmdm; mmdm.invoke_operator(\'appearance\')[\'data\']"}'
 EVIDENCE_COMMAND = '{"op": "run_script", "script": "import mmdm; mmdm.invoke_operator(\'evidence\')[\'data\']"}'
@@ -66,12 +66,12 @@ def read_only_evidence():
 # BENCH-ITEM: read_only_evidence -- the digest of the session's edit data and the product bytes it would write back, read through the control port
 BENCH_ITEMS = (
     bench_item("read_only_appearance",
-               "one read-only session command on the real window: the appearance block, and its"
+               "one read-only named reading on the real window: the appearance block, and its"
                " own duration_ms is the reading",
                '{"op": "run_script", "script": "import mmdm; mmdm.invoke_operator(\'appearance\')[\'data\']"}',
                read_only_appearance),
     bench_item("read_only_evidence",
-               "one read-only session command on the real window: the evidence block, and its"
+               "one read-only named reading on the real window: the evidence block, and its"
                " own duration_ms is the reading",
                '{"op": "run_script", "script": "import mmdm; mmdm.invoke_operator(\'evidence\')[\'data\']"}',
                read_only_evidence),

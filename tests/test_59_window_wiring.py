@@ -985,7 +985,7 @@ HAND_OVER_DEFINITION = "void MainWindow::hand_over_session_scene("
 #:     面板、也**不刷**那两个面板（游标没动，面板上没有东西要跟着动），而且只在一拍真的走过世界时才
 #:     走到这一处（没走世界就直接返回）。
 HAND_OVER_CALLERS = ("sync_viewport_to_session", "show_the_session_now", "resident_world_beat")
-#: 控制端口那条路进那一处的唯一一个入口（**走进来的次数由点名决定**：一条请求里的会话命令
+#: 控制端口那条路进那一处的唯一一个入口（**走进来的次数由点名决定**：一条请求里的算子
 #: 有没有点名要外观 —— 那是 test_92 那条活读数判的事，这一格只判"入口只有一个"）。
 PORT_ENTRY = "window->show_the_session_now()"
 
@@ -1114,13 +1114,13 @@ def one_place_problems(sources):
         problems.append("the body of %s cannot be located in control_port.cpp (did a signature change?)"
                         % ", ".join(missing))
     else:
-        #   入口只有**一个**：跑脚本那条路。它答的东西里有可能出现"要上传的那批字节"（哪条会话命令
+        #   入口只有**一个**：跑脚本那条路。它答的东西里有可能出现"要上传的那批字节"（哪条算子
         #   点了名），所以它能走到那一处；算子那条路答的是这次跑出来的产物，不是窗口里画的那一份，
         #   所以它一次都不许进（它进了，每一条 invoke 都会推一次控件）。
         count = bodies["run_script"].count(PORT_ENTRY)
         if count != 1:
             problems.append("the body of run_script reaches the window's one place %d time(s) (expected "
-                            "exactly one: it is the request that can carry a session command naming the "
+                            "exactly one: it is the request that can carry a script naming the "
                             "appearance)" % count)
         count = bodies["run_operator"].count(PORT_ENTRY)
         if count != 0:
@@ -1132,7 +1132,7 @@ def one_place_problems(sources):
                             "refusal - would move the widgets too")
     if port.count(PORT_ENTRY) != 1:
         problems.append("control_port.cpp reaches the window's one place %d time(s) (expected exactly one: "
-                        "the request that ran a session command naming the appearance; a status, a "
+                        "the request that ran a script naming the appearance; a status, a "
                         "wire-layer refusal, a kill and an operator call must not)"
                         % port.count(PORT_ENTRY))
     if PORT_ENTRY not in port:

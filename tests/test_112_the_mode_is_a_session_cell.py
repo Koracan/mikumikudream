@@ -576,7 +576,7 @@ class TheMenuCarriesTheSameCommandTest(unittest.TestCase):
                 self.assertIn(name, self.actions,
                               "the window probe reports no menu action named %r: %s" % (name, sorted(self.actions)))
                 self.assertEqual(self.actions[name], SESSION_COMMAND,
-                                 "the menu action %r runs %r, not the session command %r"
+                                 "the menu action %r runs %r, not the operator %r"
                                  % (name, self.actions[name], SESSION_COMMAND))
 
     def test_the_state_line_and_the_status_bar_read_the_same_cell(self):

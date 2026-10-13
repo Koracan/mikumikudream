@@ -16,7 +16,7 @@
 
 判据分两层，都不锚一整句话、也不锚句子顺序：
 
-* **该说的那件事在不在**：每条 claim 要在**同一段**里同时带上（a）那些**名字**（会话命令名 / op 名 /
+* **该说的那件事在不在**：每条 claim 要在**同一段**里同时带上（a）那些**名字**（算子名 / op 名 /
   模式那两个取值 —— 这是事实），（b）表达那个意思的说法**之一**（同义词表：换一种说法照样绿）。
   "判的是这件事说了没有、不判措辞"与"判得动"之间那条线就是这两样：名字那一半是集合判，说法那一半
   收着一张同义词表，而**摘掉那一段就必须红**（常驻反证臂 + 一次真的红跑）。
@@ -125,8 +125,8 @@ CLAIMS = (
     ("which copy you are looking at: the export preview is the reproducible one delivery and criteria"
      " read, the real-time preview is the one you look at and is not reproducible",
      (("all", ("real-time", "export")), ("any", LOOK), ("any", DELIVER), ("any", REPRODUCIBLE))),
-    ("the switch is a session command that sets the value it is given (never a toggle), the window's"
-     " menu carries the same command, and --preview declares the mode when the session is opened",
+    ("the switch is the set_preview operator that sets the value it is given (never a toggle), the window's"
+     " menu carries the same operator, and --preview declares the mode when the session is opened",
      (("all", ("set_preview", "--preview")), ("any", MENU), ("any", SETS), ("any", TOGGLES))),
     ("a preview name that is not one of the two is refused by name instead of falling back to the"
      " default",

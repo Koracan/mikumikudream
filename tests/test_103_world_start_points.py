@@ -331,7 +331,7 @@ class TheTwoStartingPointsTest(unittest.TestCase):
 class TheEditTest(unittest.TestCase):
     """改一次编辑数据之后：世界不回到起始帧，而这次改动要看得见。
 
-    三条臂，同一串会话命令，只差 --preview / --start：
+    三条臂，同一串会话上的动作，只差 --preview / --start：
 
     * 实时（起始帧 0）与导出（起始帧 0）：改之前那份读数**不是**同一批字节 —— 实时那份没有播种暂态
       （规格 §二），导出那份跑完 profile 的预滚，两条路从第一帧起就是两份世界。这条读数本身就是判据。

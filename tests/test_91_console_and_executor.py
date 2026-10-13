@@ -692,7 +692,7 @@ class TheConsoleDrivesTheSessionInFrontOfTheUserTest(unittest.TestCase):
         self.assertEqual(len(rows), 7, "all seven console: ops need readings: %d" % len(rows))
         for row in rows:
             self.assertEqual(row["ok"], "1",
-                             "the console did not run this one: a session command that hands back"
+                             "the console did not run this one: an operator that hands back"
                              " the text of its data breaks at the subscript itself: %s"
                              % fold(row["message"]))
         frame_row = rows[3]

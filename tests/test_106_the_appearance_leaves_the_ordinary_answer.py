@@ -8,7 +8,7 @@
 
 判的是**行为与集合**，不判措辞：
 
-* **两条答案的键集对着判**（都取自同一次真跑）：一条普通会话命令的答案与那条点名要外观的请求的
+* **两条答案的键集对着判**（都取自同一次真跑）：一条普通会话上的动作的答案与那条点名要外观的请求的
   答案，差**恰好**是那四格（`upload_identity` / `upload_frame` / `upload_vertices` /
   `upload_indices`）。普通答案里一格都不许有它们 —— 判的是**集合**，不是某句话里有没有那个词。
 * **活控件读数同理**：那条**按需**的只读 op（`widgets`）报的那一块只在问它的那条答案里；普通答案
@@ -60,7 +60,7 @@ PHASES_OP = "phases"
 ASSEMBLY_PHASE = "viewport_assembly"
 CALLS_KEY = "calls"
 
-#: 点名要外观的那条会话命令，以及它多出来的五格（名字来自产品，判据按名字取值）：
+#: 点名要外观的那条算子，以及它多出来的五格（名字来自产品，判据按名字取值）：
 #: **身份**那四格（它与每一条命令都不一样：帧号 / 起始帧 / 预览态 / 会话侧序号 / 编辑版本号 / 条数）
 #: 加**内容摘要**那一格—— 后者只在有人点名要它时才算，前者一个字节都不喂给 sha256。
 APPEARANCE_COMMAND = "appearance"
@@ -279,7 +279,7 @@ class TheAppearanceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
 
     @classmethod
     def answer_object(cls, code):
-        """一条会话命令**自己的答案**（脚本把返回的那份对象原样印出来，判据读的就是它）。"""
+        """一条算子**自己的答案**（脚本把返回的那份对象原样印出来，判据读的就是它）。"""
         answer = cls.run_script("import json\nprint('ANSWER', json.dumps(%s, sort_keys=True))" % code)
         if not answer.get("ok"):
             raise AssertionError("the command did not run: %s" % fold(json.dumps(answer)))
@@ -346,7 +346,7 @@ class TheAppearanceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
               % (platform.platform(), os.cpu_count()))
         print("[T106] an ordinary answer's cells: %s" % json.dumps(self.ordinary_keys))
         print("[T106] the named request's cells:  %s" % json.dumps(self.named_keys))
-        problems = carried_appearance_problems("an ordinary session command's answer", self.ordinary_keys)
+        problems = carried_appearance_problems("an ordinary operator answer", self.ordinary_keys)
         problems += carried_appearance_problems("the port answer's state block", self.envelope_state_cells)
         self.assertEqual(problems, [], "\n".join(problems))
         problems = named_answer_problems(self.ordinary_keys, self.named_keys)
@@ -448,14 +448,14 @@ class TheAppearanceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
 
     def test_putting_the_appearance_back_into_every_answer_turns_that_criterion_red(self):
         #   反证臂：同一条判据函数喂给"每条命令都装配"的那一份键集 —— 它必须红，并点名是哪几格。
-        control = carried_appearance_problems("an ordinary session command's answer", self.ordinary_keys)
+        control = carried_appearance_problems("an ordinary operator answer", self.ordinary_keys)
         self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
         control = carried_appearance_problems("the ordinary answer asked after the appearance was named",
                                               self.after_the_naming)
         self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
 
         every_answer = set(self.ordinary_keys) | set(APPEARANCE_CELLS)
-        problems = carried_appearance_problems("an ordinary session command's answer", every_answer)
+        problems = carried_appearance_problems("an ordinary operator answer", every_answer)
         self.assertTrue(problems, "an answer that carries the identity and the shape of the batch"
                                   " is still judged as fine => this criterion spins on nothing")
         for name in APPEARANCE_CELLS:

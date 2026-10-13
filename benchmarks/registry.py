@@ -12,7 +12,7 @@
     # BENCH-ITEM: read_only_widgets -- the live widget readings of the real window
     BENCH_ITEMS = (
         bench_item("read_only_widgets",
-                   "one read-only session command on the real window, read through the control port",
+                   "one read-only named reading on the real window, read through the control port",
                    '{"op": "widgets"}',
                    read_only_widgets),
     )

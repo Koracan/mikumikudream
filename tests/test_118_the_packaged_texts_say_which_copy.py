@@ -9,7 +9,7 @@
 
 * **分工**：实时预览是编辑时看的那一份（世界带着此刻的状态继续走、不可复现），导出预览是交付与判据
   读的那一份（从起始帧连续跑到你站的那一帧、逐位可复现）。
-* **怎么切**：一条会话命令负责设值（设的是它拿到的那个名字、**不是取反**），窗口的菜单挂同一条命令，
+* **怎么切**：一条算子负责设值（设的是它拿到的那个名字、**不是取反**），窗口的菜单挂同一条算子，
   入口参数 --preview 是开场声明。
 * **不认识的名字**：点名拒绝，**不退回缺省**。
 * **缺省**：有真窗口且这个平台画得出来的会话缺省实时预览，其余（含无头）缺省导出预览。
@@ -22,7 +22,7 @@
 判据分三层，每层都有自己的反证（喂弄坏的文本 / 弄坏的读数必须红，并点名它比的是哪两样；控制臂先
 自证真实读数本来是绿的）：
 
-* **该说的那件事在不在**：每条 claim 要在**同一段**里同时带上（a）那些**名字**（会话命令名 / 入口
+* **该说的那件事在不在**：每条 claim 要在**同一段**里同时带上（a）那些**名字**（算子名 / 入口
   参数 / 模式那两个取值 —— 这是事实），（b）表达那个意思的说法**之一**（同义词表）。摘掉那一段就
   必须红并点名那条 claim。
 * **名字不写第二份**：每一份**渲染出来的文本**里出现的模式名（"<名字> preview"）必须正好是
@@ -114,8 +114,8 @@ CLAIMS = (
     ("which copy you are looking at: the export preview is the reproducible one delivery and criteria"
      " read, the real-time preview is the one you look at and is not reproducible",
      (("all", ("real-time", "export")), ("any", LOOK), ("any", DELIVER), ("any", REPRODUCIBLE))),
-    ("the switch is a session command that sets the value it is given (never a toggle), the window's"
-     " menu carries the same command, and --preview declares the mode when the session is opened",
+    ("the switch is the set_preview operator that sets the value it is given (never a toggle), the window's"
+     " menu carries the same operator, and --preview declares the mode when the session is opened",
      (("all", ("set_preview", "--preview")), ("any", MENU), ("any", SETS), ("any", TOGGLES))),
     ("a preview name that is not one of the two is refused by name instead of falling back to the"
      " default",

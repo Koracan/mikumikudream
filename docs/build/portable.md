@@ -35,14 +35,14 @@
     manifest.json           每个文件的相对路径 + 大小 + sha256 + 组件
     README.txt              面向用户（目录里第一种语言；其余每种语言一份 README.<lang>.txt）
     i18n/catalog.tsv        界面文案目录（**按字节搬**，落在 <exe 目录>/i18n/ 里；tr() 按用户区域挑语言）
-    docs/PYTHON-API.md      Python API 说明（**打包时从包里那个 exe 的 --api-json 渲染**，见下）
+    docs/PYTHON-API.md      Python API 说明（**打包时从窗口那个程序的 --api-json 渲染**，见下）
     docs/SKILL.md           SKILL（**同一趟、同一个出口**渲染：指向 PYTHON-API.md 的行号指针，自己不含表）
     docs/CONTROL-PORT.md    控制端口协议说明（**同一趟、同一个出口**渲染；散文源在 tools/ 里，见下）
 
 ## 包内那三份文档都是**生成**的
 
-`docs/` 下那三份（`PYTHON-API.md`、`SKILL.md`、`CONTROL-PORT.md`）都是**打包时**从**刚构建出来的那个**
-`mmdm.exe --api-json` 渲染的，而且是**同一趟、同一个出口**：读一次出口，渲染三份产物（SKILL 里的行号就是
+`docs/` 下那三份（`PYTHON-API.md`、`SKILL.md`、`CONTROL-PORT.md`）都是**打包时**从**刚构建出来的窗口那个程序**
+`MikuMikuDream.exe --api-json` 渲染的，而且是**同一趟、同一个出口**：读一次出口，渲染三份产物（SKILL 里的行号就是
 对着同一趟渲染出来的那份 `PYTHON-API.md` 数的）。那份 Python API 说明整份内容只来自那个出口（注册表的机器
 可读表面：版本 + 每个算子的名字 / 一句摘要 / 参数表 / 可见性 / 是否需要执行上下文 + 模块表面上的两个入口、
 四种拒绝与退出码语义）；控制端口那一份多一个**并排的散文源** `tools/control_port_prose.md`（骨架那十节与出口

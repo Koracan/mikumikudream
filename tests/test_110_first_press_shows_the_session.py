@@ -71,7 +71,7 @@ BEAT_GAP_S = 0.25
 #: 那条声明（算子面收的就是它）。
 SCREENSHOT_COMMAND = "screenshot"
 PRESS_MARKER = "SHOT"
-#: 那一段脚本：经**算子面**跑那条会话命令，把它答案里那份数据（这一跑自己产出的会话状态文档，那几个
+#: 那一段脚本：经**算子面**跑那条算子（`screenshot`），把它答案里那份数据（这一跑自己产出的会话状态文档，那几个
 #: 读数就在里面）**原样**印出来（判据读的就是产品自己的读数）。
 PRESS_SCRIPT = ("import json\n"
                 "import mmdm\n"
@@ -116,7 +116,7 @@ def press_problems(label, press):
     problems = []
     reported = press.get("reported") or {}
     if not reported:
-        return ["%s: the session command answered no object at all (%s)"
+        return ["%s: the operator answered no object at all (%s)"
                 % (label, fold(json.dumps(press.get("answer") or {})))]
     path = press["path"]
     if not os.path.isfile(path):
@@ -257,7 +257,7 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
 
     @classmethod
     def press(cls, path):
-        """按一次快门：那条会话命令的答案自己印出来，判据读的就是它（盘上那份另算一遍）。"""
+        """按一次快门：那条算子的答案自己印出来，判据读的就是它（盘上那份另算一遍）。"""
         if os.path.isfile(path):
             os.remove(path)
         answer = cls.ask({"op": "run_script", "script": PRESS_SCRIPT % path})

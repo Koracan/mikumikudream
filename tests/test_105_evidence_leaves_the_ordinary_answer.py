@@ -7,7 +7,7 @@
 
 判的是**行为与集合**，不判措辞：
 
-* **两条答案的键集对着判**（都取自同一次真跑）：一条普通会话命令的答案与那条点名请求的答案，
+* **两条答案的键集对着判**（都取自同一次真跑）：一条普通会话上的动作的答案与那条点名请求的答案，
   差**恰好**是那两格（`product_bytes` / `product_sha256`）。普通答案里一格都不许有它们 ——
   判的是**集合**，不是某句话里有没有那个词。编辑数据那 64 位不在这一条请求里：它是 `digest`
   那条请求的事，本模块另外判它不在证据里、而在那条点名请求里（见下面那两条）。
@@ -53,7 +53,7 @@ ENCODE_PHASE = "motion_encode"
 CALLS_KEY = "calls"
 MS_KEY = "ms"
 
-#: 点名要证据的那条会话命令，以及它多出来的那两格（名字来自产品，判据按名字取值）。
+#: 点名要证据的那条算子，以及它多出来的那两格（名字来自产品，判据按名字取值）。
 EVIDENCE_COMMAND = "evidence"
 #: 证据那条请求**不该**带的那一格：编辑数据的摘要归摘要那条请求（本模块判它不在证据里）。
 DIGEST_CELL = "edit_digest"
@@ -262,7 +262,7 @@ class TheEvidenceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
 
     @classmethod
     def answer_object(cls, code):
-        """一条会话命令**自己的答案**（脚本把返回的那份对象原样印出来，判据读的就是它）。"""
+        """一条算子**自己的答案**（脚本把返回的那份对象原样印出来，判据读的就是它）。"""
         answer = cls.run_script("import json\nprint('ANSWER', json.dumps(%s, sort_keys=True))" % code)
         if not answer.get("ok"):
             raise AssertionError("the command did not run: %s" % fold(json.dumps(answer)))
@@ -311,9 +311,9 @@ class TheEvidenceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
         print("[T105] an ordinary answer's cells: %s" % json.dumps(self.ordinary_keys))
         print("[T105] the evidence request cells: %s" % json.dumps(self.named_keys))
         print("[T105] the digest request cells:   %s" % json.dumps(self.digest_keys))
-        problems = carried_evidence_problems("an ordinary session command answer", self.ordinary_keys)
+        problems = carried_evidence_problems("an ordinary operator answer", self.ordinary_keys)
         problems += carried_evidence_problems("the port answer state block", self.envelope_cells)
-        problems += carried_digest_problems("an ordinary session command answer", self.ordinary_keys)
+        problems += carried_digest_problems("an ordinary operator answer", self.ordinary_keys)
         problems += carried_digest_problems("the evidence request answer", self.named_keys)
         self.assertEqual(problems, [], "\n".join(problems))
         problems = named_answer_problems(self.ordinary_keys, self.named_keys)
@@ -393,14 +393,14 @@ class TheEvidenceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
 
     def test_putting_the_evidence_back_into_every_answer_turns_that_criterion_red(self):
         #   反证臂：同一条判据函数喂给"把证据塞回每一条答案"的那一份键集 —— 它必须红，并点名是哪几格。
-        control = carried_evidence_problems("an ordinary session command's answer", self.ordinary_keys)
+        control = carried_evidence_problems("an ordinary operator answer", self.ordinary_keys)
         self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
         control = carried_evidence_problems("the ordinary answer asked after the evidence was named",
                                             self.after_the_naming)
         self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
 
         every_answer = set(self.ordinary_keys) | set(EVIDENCE_CELLS)
-        problems = carried_evidence_problems("an ordinary session command answer", every_answer)
+        problems = carried_evidence_problems("an ordinary operator answer", every_answer)
         self.assertTrue(problems, "an answer that carries the product is still judged as fine =>"
                                   " this criterion spins on nothing")
         for name in EVIDENCE_CELLS:

@@ -10,8 +10,8 @@
 **这一档的每一条判据读的都是点名读数**：视口身份（widgets.viewport.identitint）、移交计数
 （widgets.handovers）、相位（op=phases 的名单，按名字取）、世界帧号（state.world_frame）、会话状态
 （state）、以及点名要的两样（appearance() 的外观、evidence() 的证据）。**一条都不读像素**：读像素那条
-属于**全量档**（tests/test_15_packaged_acceptance_extended 在打包产物上驱动一台真窗口按会话命令截图），
-而且像素**落后一个事件循环回合** —— 交付那条会话命令自己先把事件抽一遍再抓（见提交 766d720
+属于**全量档**（tests/test_15_packaged_acceptance_extended 在打包产物上驱动一台真窗口按 `screenshot` 算子截图），
+而且像素**落后一个事件循环回合** —— 交付那条算子自己先把事件抽一遍再抓（见提交 766d720
 "截图先交后抓 / 第一次按快门必须拍到会话此刻那一份"），所以在快档里把像素当读数只会拿到上一拍。
 
 三条判据（每条都带反证；反证喂给同一条判据函数，红里点名它比的是哪两样）：
@@ -101,7 +101,7 @@ EXPORT_STATE_CELLS = EVIDENCE_CELLS + ("appearance_in_the_export_state", "appear
 
 #: 脚本那一臂印出来的那些行（判据读的就是产品自己交出来的那几格）。
 ARM_MARK = "T117-ARM "
-#: 那条会话命令的答案由它自己印出来（端口把会话命令的返回值交给脚本，脚本印成一行 JSON）。
+#: 那条算子的答案由它自己印出来（端口把算子的返回值交给脚本，脚本印成一行 JSON）。
 NAMED_MARK = "T117-NAMED "
 
 #: 那一份脚本（**一条**，两条臂跑的是同一份文本；只差入口上 --preview 那一个字）。它的形状是
@@ -473,7 +473,7 @@ class TheRealWindowInTheRealTimePreviewTest(unittest.TestCase):
         cls.idle_s = time.time() - cls.idle_t0
         cls.after = cls.reading()
 
-        # ---- 导出那一半：切到导出（那条会话命令），再把游标挪几帧 —— 世界不动，两格如实分开。
+        # ---- 导出那一半：切到导出（`set_preview` 那条算子），再把游标挪几帧 —— 世界不动，两格如实分开。
         #   这一读**只读状态**：点名的外观会把世界跑到游标那一帧上，那就把"只挪游标不碰世界"这条读数
         #   自己弄没了（跑世界的是那次点名，不是那次挪动）。
         cls.world_before_move = cls.after.get("world_frame")
@@ -512,7 +512,7 @@ class TheRealWindowInTheRealTimePreviewTest(unittest.TestCase):
 
     @classmethod
     def named(cls, code):
-        """一条会话命令交回的那个对象（脚本印出来、判据读那一行 JSON）。"""
+        """一条算子交回的那个对象（脚本印出来、判据读那一行 JSON）。"""
         answer = cls.run_script("import json\nprint(%r + json.dumps(%s, sort_keys=True))" % (NAMED_MARK, code))
         for line in (answer.get("text") or "").splitlines():
             if line.startswith(NAMED_MARK):

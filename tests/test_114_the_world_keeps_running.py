@@ -838,7 +838,7 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
                            " judges nothing")
         problems = resident_phase_problems("the visible stretch", self.grow_delta, moved)
         self.assertEqual(problems, [], "\n".join(problems))
-        print("[T114] the idle bracket (beats only, no session command in between): account_lines %s -> %s,"
+        print("[T114] the idle bracket (beats only, no session action in between): account_lines %s -> %s,"
               " resident calls %d / ms %s, evaluation_replay calls %d"
               % (self.grow_commands_before, self.grow_commands_after, beats_of(self.grow_delta),
                  cell(self.grow_delta, RESIDENT_PHASE)["ms"], cell(self.grow_delta, REPLAY_PHASE)["calls"]))

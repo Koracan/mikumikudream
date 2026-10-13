@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""一条会话命令的代价不随工程规模长：票 03 从 tests/test_109 搬过来的**计时那一半**。
+"""一条会话上的动作的代价不随工程规模长：票 03 从 tests/test_109 搬过来的**计时那一半**。
 
 ADR-0037：结论依赖墙钟的判据有自己的入口（mise run bench），判据只许**同一次跑内的两臂之差**。
 行为那一半（那四相的调用差必须为 0、一条编辑命令一遍摘要都不算、每次编辑真的改了值、样本形状）留在
@@ -88,7 +88,7 @@ SPAN = scale_motion.DEFAULT_SPAN                       # 0..7191，与真动作�
 READ_SCRIPT = "mmdm.invoke_operator('select_bone', index=0)['data']\nmmdm.invoke_operator('set_frame', frame=0)['data']"
 #: 编辑那一段：改的是第 0 根骨在当前帧上的平移 y，值由生成器给（与样本里任何值都不同）。
 EDIT_COMPONENT = "py"
-#: 那个括号里**点名**要一份编辑数据摘要的那一条会话命令（前后各一次：它的 64 位就是 excess 的
+#: 那个括号里**点名**要一份编辑数据摘要的那一条点名读数（前后各一次：它的 64 位就是 excess 的
 #: 那笔账的参照）。一条常规编辑命令自己一遍都不算，所以那两遍由这个括号自己付（与测试那一侧同形）。
 EDIT_DIGEST_CALL = "mmdm.invoke_operator('digest', scope='edit_data', frame='None', start_frame='None', preview='None')['data']"
 
@@ -532,11 +532,11 @@ def edit_excess_over_digest_growth():
 #: edit_value(i) 的 repr（第 3、4 笔因此带着浮点的长尾 12.345878899999999），那两行点名求摘要的命令也在
 #: 同一格里 —— 那不是笔误：这条通道要求**逐字节**相同，identity_problems() 拿它跟当场真的跑过的那几条
 #: 命令对账，对不上就红。
-# BENCH-ITEM: read_only_command_slope -- one read-only session command's cost per key across the 1x / 2x / 4x motion scales
+# BENCH-ITEM: read_only_command_slope -- one read-only session action's cost per key across the 1x / 2x / 4x motion scales
 # BENCH-ITEM: edit_excess_over_digest_growth -- the edit work that is NOT the edit-data digest, against that digest's own growth
 BENCH_ITEMS = (
     bench_item("read_only_command_slope",
-               "the contract this reads: one session command's fixed cost does not grow with the project's"
+               "the contract this reads: one session action's fixed cost does not grow with the project's"
                " size. The two arms are the same read-only script measured on ONE offscreen window at 1x /"
                " 2x / 4x motion scale (15038 / 30076 / 60152 keys, one shared frame domain), the least of 4"
                " brackets each; the criterion is the us/key slope between two of those scales (ceiling 0.5),"

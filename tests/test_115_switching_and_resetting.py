@@ -13,7 +13,7 @@
 #   （端口 / 脚本 / 探针 / 数据），端口那一族必须在同一条会话上，而两条 timeline_dump 各自报自己那一份。
 """切模式与重置物理：切到导出**同步**重建、切回实时接着走、重置物理在当前帧重新播种。
 
-判的是**行为与读数**：控制端口那条按需的只读 op（state）、点名的会话命令（dump_bones 写下来的骨矩阵、
+判的是**行为与读数**：控制端口那条按需的只读 op（state）、点名的算子（dump_bones 写下来的骨矩阵、
 evidence 的编辑摘要与产物 sha256）、以及那两条命令**自己的命令日志那一行**里的具名读数
 （world_rebuilt= / rebuild_requests= / rebuild_reason= / replayed= / world_frame= / stepper_steps= /
 world_start= / reseeded_at= / start_frame_hint=）。不读源码 —— 只有一条**形状**判据例外（重置物理是
@@ -848,7 +848,7 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
 
     @classmethod
     def edit_digest(cls):
-        """编辑数据的那 64 位：**点名**问一次（那条会话命令走摘要算子）—— 证据里没有这一格。"""
+        """编辑数据的那 64 位：**点名**问一次（那一次点名走摘要算子）—— 证据里没有这一格。"""
         answer = cls.named("mmdm.invoke_operator('digest', scope='edit_data', frame='None', start_frame='None', preview='None')['data']")
         value = str(answer.get("digest_value") or "")
         if not HEX64.match(value):
@@ -858,7 +858,7 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
 
     @classmethod
     def named(cls, code):
-        """某条会话命令**自己交出来的那份对象**（脚本把它原样印出来，判据读的就是它）。"""
+        """某个算子**自己交出来的那份对象**（脚本把它原样印出来，判据读的就是它）。"""
         answer = cls.script("import json\nprint('NAMED ' + json.dumps(%s, sort_keys=True))" % code)
         if not answer.get("ok"):
             raise AssertionError("the named command did not run: %s" % fold(json.dumps(answer)))

@@ -182,8 +182,8 @@ FULL_TIER_ONLY = {
         " to be judged by the port's own queue.waited_ms being greater than 120000, and that whole scenario takes about four minutes --"
         " the 120.0 s at which the environment tears down a half-closed idle connection has to fall inside it (ADR-0034)",
     # ---- 需要打包产物的那几条（它要读包里的东西，所以它一在快档，整跑就得先打一次包）--------
-    "test_93_control_port_notices_in_the_package": "the control-port section of the README inside the package against that binary's own"
-        " --help: the evidence is the **packaged artifact**; in the fast tier it would make the whole run package first and build the portable binary first, every single time, "
+    "test_93_control_port_notices_in_the_package": "the control-port section of the README inside the package against the notice ids the criteria declare (the"
+        " section is generated from the packaged UI catalog): the evidence is the **packaged artifact**; in the fast tier it would make the whole run package first and build the portable binary first, every single time, "
         "while this one judges the release artifact, so it goes into the full tier together with the other packaging criteria",
     "test_15_packaged_acceptance_extended": "the faces of package acceptance: the window path of the new entry name, the document inside the package and that exe's exit codes, "
         "reconciled both ways, a control port that really connects in a sanitized environment, and an agent that drives that same window through the package's own mcp shims in one too "
@@ -250,7 +250,7 @@ PACKAGE_STAGE_CONSUMERS = {
     "test_04_crt_app_local": "it judges that the package may hold exactly one vcruntime; the evidence is the packaged artifact",
     "test_06_portable_package": "it accepts the whole package: unpack, manifest, run the exe inside the package",
     "test_69_strings_point_at_real_things": "it judges that the things the box names really are in the package",
-    "test_84b_packaged_api_doc": "the Python API document inside the package: it judges \"document == that binary's --api-json\""
+    "test_84b_packaged_api_doc": "the Python API document inside the package: it judges \"document == the packaged window program's --api-json\""
         "plus the two-way whitelist of the text shipped with it; the evidence is the packaged artifact (and the packaged exe has to run once)",
     "test_15_packaged_acceptance_extended": "the faces of package acceptance: the window path of the new entry name, the rendering in a sanitized environment using the packaged "
         "UI catalog, a control port that really connects in a sanitized environment, and an agent driving that window through the package's own mcp shims -- every one of them has to **start the packaged exe** (the evidence is the packaged artifact)",
@@ -402,7 +402,7 @@ WINDOW_COLD_START_BUDGETS = {
     "test_18_keyframing_loop": (26, "the keyframing loop: the same op string shares one window"),
     "test_19_ik_grab_key_space": (3, "gizmo key space: one each for the three entry points"),
     "test_20_project_file": (62, "project save/load: one window per family reads a string of ops; the runs that write a new project file each do not share"),
-    "test_28_gui_screenshot": (28, "the screenshot family: one window each for size / font catalogue / written product (each run needs a **new** image), plus the session command that writes the window: one real-window run (the window geometry and the pixels are read together) and one headless run (the refusal)"),
+    "test_28_gui_screenshot": (28, "the screenshot family: one window each for size / font catalogue / written product (each run needs a **new** image), plus the screenshot operator that writes the window: one real-window run (the window geometry and the pixels are read together) and one headless run (the refusal)"),
     "test_29_silent_flags": (6, "silent flags: one per flag"),
     "test_33_write_back": (22, "the write-back family: the same command shares one window"),
     "test_34_session_camera": (17, "session camera: one window reads a string of ops"),
@@ -579,7 +579,7 @@ WINDOW_COLD_START_BUDGETS = {
         " port (read before and after that run) and with the two names --api-json declares for the switch. The"
         " three texts themselves are rendered from --api-json, and every rendering / name-reconciliation"
         " criterion in this module is a plain process, not a window"),
-    "test_109_the_cost_stops_growing_with_the_project_size": (1, "the cost of one session command stops growing with the project size: one offscreen"
+    "test_109_the_cost_stops_growing_with_the_project_size": (1, "the cost of one session action stops growing with the project size: one offscreen"
         " window runs the whole string of readings -- it opens the real model, then for each of the three motion scales (1x / 2x / 4x, built from"
         " tools/mmd_harness/scale_motion.py into that module's own temp root) it loads the scale's motion, takes three phase brackets over the same"
         " read-only script and two over the same edit, reading the on-demand phase block before and after each -- and every criterion reads that one"
@@ -660,7 +660,7 @@ WINDOW_COLD_START_BUDGETS = {
         " EIGHT launches is the minimum: every arm is either a different opening declaration or another path (control"
         " port / script / probe / data), the port readings have to come from ONE session (a fresh launch per switch"
         " would reset the very state under test), the menu is another face altogether (the window action table, not the"
-        " session command surface), and the two seed-transient arms have to be two runs of the same request (a shared"
+        " port's request surface), and the two seed-transient arms have to be two runs of the same request (a shared"
         " launch cannot be in two previews at once)"),
     "test_119_nothing_replays_unless_named_in_real_time": (2, "in the real-time preview no command pays the"
         " replay-to-your-frame account any more, and the export path still pays it honestly: TWO offscreen control"

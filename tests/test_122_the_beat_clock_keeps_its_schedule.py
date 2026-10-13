@@ -518,7 +518,7 @@ class TheBeatClockKeepsItsScheduleTest(unittest.TestCase):
 
     @classmethod
     def revive_the_resident_beat(cls):
-        """让窗口自己重判一次"常驻那一拍该不该装"：一条会话命令就会走到那一处（产品的 sync_resident_beat）。
+        """让窗口自己重判一次"常驻那一拍该不该装"：一次会话上的动作就会走到那一处（产品的 sync_resident_beat）。
 
         窗口不可见 / 世界不在游标上时，窗口把常驻那一拍卸掉 —— 那时钟不走，而这一档的墙钟就不是
         钟走过的。这不是产品缺陷（那一条由 test_114 判），是这一档没量到：叫一声让窗口重判，

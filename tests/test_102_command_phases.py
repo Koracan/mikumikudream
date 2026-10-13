@@ -3,7 +3,7 @@
 # WINDOW-MODULE: 本模块起窗口进程（**一次**：整串 op 都跑在同一台窗口上），所以它在
 #   tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算 —— 那次冷启数是 worker 数出来的
 #   （数在 subprocess.Popen 那条缝上），不是按耗时估的。一台窗口跑完整串 op 是这笔预算小的原因。
-"""一条会话命令的时间花在哪几相上：按需的读数按名字读得到、只增不减，别的答案一格都不带。
+"""一次会话上的动作花在哪几相上：按需的读数按名字读得到、只增不减，别的答案一格都不带。
 
 判的是**行为与集合**，不判措辞：
 
@@ -260,7 +260,7 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
 
     @classmethod
     def bracket(cls, label, code):
-        """一个括号：读一次、跑**一条**会话命令、再读一次。原始数字在这里就打出来。"""
+        """一个括号：读一次、跑**一条**会话上的动作、再读一次。原始数字在这里就打出来。"""
         before = cls.phases()
         cls.reads.append(("%s: before" % label, before))
         answer = cls.run_command(code)

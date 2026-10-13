@@ -442,7 +442,7 @@ def edit_arm(name, *, preview, start=None, env=None):
 class TheSameFrameRerunJudgmentTest(unittest.TestCase):
     """Criterion: the same frame number asked again, and the world already stepped it, must be rebuilt.
 
-    Shape: four arms of the same string of session commands, one word apart (--preview / --start).
+    Shape: four arms of the same string of session actions, one word apart (--preview / --start).
     After the edit the world stands on the frame it is on, and re-reading that frame is the same frame
     number asked again:
       * export (start 0): the edit invalidates the world, so it replays continuously from the start frame;

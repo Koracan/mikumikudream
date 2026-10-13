@@ -54,7 +54,7 @@ TMP = tmp_root.tmp_dir("t107-export-preview-replay")
 REPLAY_PHASE = "evaluation_replay"
 CALLS_KEY = "calls"
 PHASES_OP = "phases"
-#: 点名要外观的那条会话命令，与它答案里那四格。
+#: 点名要外观的那条算子，与它答案里那四格。
 APPEARANCE_COMMAND = "appearance"
 APPEARANCE_CELLS = ("upload_identity", "upload_frame", "upload_indices", "upload_vertices")
 #: 会话状态里"世界真的停在哪一帧"那一格（与游标那格分开）。

@@ -71,6 +71,11 @@ REFUSED_CODE = 2
 INVALID_PARAMS_CLASS = "InvalidParamsError"
 
 
+def setUpModule():
+    #   这一模块自己的 scratch 只有一个落点（tmp_root 只算路径，不建目录）。
+    os.makedirs(TMP, exist_ok=True)
+
+
 def fold(text, limit=900):
     return " / ".join(line.strip() for line in (text or "").split("\n") if line.strip())[:limit]
 

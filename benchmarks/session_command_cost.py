@@ -16,7 +16,7 @@
 * `segment_ratio_of_the_catch_up`：那条点名请求（`appearance`）**自己的 `duration_ms`**（控制端口
   答案里那一格，语义 = "调用方等的那一段"）。同一个目标帧（900）两笔账 —— 从起始帧走过去那一笔，与
   只补 800→900 那一段那一笔 —— 的比就是这一条；那两笔各自的求值重放**调用数**与世界的帧号一并记下。
-* `command_phase_magnitude`：一条会话命令自己的 `duration_ms`，与 `op=phases` 那块读数在同一个
+* `command_phase_magnitude`：一条会话上的动作自己的 `duration_ms`，与 `op=phases` 那块读数在同一个
   括号里的**差之和**（八个相位各自的 `ms` 与 `calls` 逐个进读数行 —— 哪一个相位是这一条量到的东西，
   在读数行里看得见）。
 
@@ -67,7 +67,7 @@ FAR_FRAME = 900
 NEAR_FRAME = 800
 #: 追赶那一笔的闸：只补自己那一段 ⇒ 最后那一笔远小于第一次那一笔（同一次真跑里的两个数）。
 SEGMENT_RATIO = 3.0
-#: 点名要外观的那条会话命令，与它答案里那四格（读数只需要它自己的 duration_ms）。
+#: 点名要外观的那条算子，与它答案里那四格（读数只需要它自己的 duration_ms）。
 APPEARANCE_COMMAND = "appearance"
 #: 记账的那一相（求值重放）：两笔账各自跑了几次。
 REPLAY_PHASE = "evaluation_replay"
@@ -338,7 +338,7 @@ def segment_ratio_of_the_catch_up():
 
 
 def command_phase_magnitude():
-    """一条会话命令自己的 duration_ms 与那八个相位在同一个括号里的差之和。"""
+    """一条会话上的动作自己的 duration_ms 与那八个相位在同一个括号里的差之和。"""
     fault = os.environ.get(FAULT_ENV) == MAGNITUDE_ITEM
     #   同一条红线：声明里那一行、发出去的那一行、判据里那个括号，是同一件事。
     spelled = json.loads(MAGNITUDE_COMMAND)["script"]
@@ -423,7 +423,7 @@ def command_phase_magnitude():
 #   声明放在**最后**：`bench_item` 的第 4 个位置参数是**对象引用**（不是字符串名册），所以那两个函数
 #   必须已经存在。标记与声明两半都有，收集（父进程）一次都不 import 这个模块。
 # BENCH-ITEM: segment_ratio_of_the_catch_up -- the duration_ms of the named read that catches the world up from frame 800 to frame 900, against the first visit to frame 900 (from the start frame), both in this one run
-# BENCH-ITEM: command_phase_magnitude -- one session command's own duration_ms against the sum of the eight phase readings (op=phases) that bracket it, both in this one run
+# BENCH-ITEM: command_phase_magnitude -- one session action's own duration_ms against the sum of the eight phase readings (op=phases) that bracket it, both in this one run
 BENCH_ITEMS = (
     bench_item("segment_ratio_of_the_catch_up",
                "the same target frame visited twice in one run: the duration_ms of the named read"
@@ -432,7 +432,7 @@ BENCH_ITEMS = (
                '{"op": "run_script", "script": "import mmdm\\nmmdm.invoke_operator(\'appearance\')[\'data\']"}',
                segment_ratio_of_the_catch_up),
     bench_item("command_phase_magnitude",
-               "one session command's own duration_ms (the control port's account of what the caller"
+               "one session action's own duration_ms (the control port's account of what the caller"
                " waited for) against the eight phase readings of op=phases over the same bracket"
                " (sum of their ms)",
                '{"op": "run_script", "script": "import mmdm\\nmmdm.invoke_operator(\'set_frame\', frame=500)[\'data\']'

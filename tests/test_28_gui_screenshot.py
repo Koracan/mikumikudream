@@ -258,7 +258,7 @@ def _p(*parts):
 
 
 # ============================================================================
-# 会话命令 screenshot：把**用户眼前那个窗口**写成 PNG
+# 算子 screenshot：把**用户眼前那个窗口**写成 PNG
 # ============================================================================
 #
 # 判据的两半都在**同一次运行**里读：窗口几何是窗口探针报的，像素是那一张图里的。窗口的布局
@@ -299,7 +299,7 @@ CONSOLE_IMPORT = "console:import mmdm"
 
 
 def session_shot_op(name):
-    """把会话命令交给窗口里那个控制台 —— 它就是那个执行器，会话命令只有这一个入口。"""
+    """把会话上的动作交给窗口里那个控制台 —— 它就是那个执行器，会话上的动作只有这一个入口。"""
     return "console:mmdm.invoke_operator('screenshot', path=%r)['data']" % name
 
 
@@ -324,15 +324,15 @@ def step_rows(proc):
 
 
 def session_rows(proc):
-    """控制台上那几条**会话命令**的读数（import 那一条不是会话命令）。"""
+    """控制台上那几条**会话上的动作**的读数（import 那一条不是）。"""
     return [row for row in step_rows(proc)
             if row["op"].startswith("console:") and "screenshot" in row["op"]]
 
 
 def session_responses(proc):
-    """每一条会话命令拿到的响应（= 它返回的那个**对象**：面板上回显的是它的 repr），按 op 的顺序。
+    """每一条会话上的动作拿到的响应（= 它返回的那个**对象**：面板上回显的是它的 repr），按 op 的顺序。
 
-    票 02 之后会话命令返回数据（不是那串 JSON 的文本），所以这里按 Python 的 repr 求值 ——
+    票 02 之后算子返回数据（不是那串 JSON 的文本），所以这里按 Python 的 repr 求值 ——
     与 tests/test_15 那条包装程序路线的 literal_text() 是同一个读法。
     """
     out = []
@@ -493,7 +493,7 @@ class SessionScreenshotTest(unittest.TestCase):
 
     def answers(self):
         self.assertEqual(len(self.responses), 2,
-                         "the two console ops did not both answer (each one is a session command):\n%s"
+                         "the two console ops did not both answer (each one is a session action):\n%s"
                          % self.blob)
         return list(zip((self.PANELS_ON, self.PANELS_OFF), self.responses))
 
@@ -567,7 +567,7 @@ class SessionScreenshotTest(unittest.TestCase):
         answer = self.answers()[0][1]
         self.assertEqual(normalization_problems(answer, window), [])
         arm = "the resampled arm" if answer["normalized"] else "the native arm (no resampling)"
-        print("  [ARMS] the screenshot session command on this display: grab() handed over %dx%d, the window"
+        print("  [ARMS] the screenshot operator on this display: grab() handed over %dx%d, the window"
               " is %dx%d => %s" % (answer["grab_width"], answer["grab_height"], window[0], window[1], arm))
 
         larger = (window[0] * 2, window[1] * 2)
@@ -640,7 +640,7 @@ class SessionScreenshotWithoutAWindowTest(unittest.TestCase):
                       "the refusal does not name what is missing: %s" % self.row["message"])
 
     def test_nothing_was_done_and_no_half_file_is_left(self):
-        #   拒绝 = 什么都没做：命令日志只多了那**一行**账（控制台这一次执行不是会话命令），
+        #   拒绝 = 什么都没做：命令日志只多了那**一行**账（控制台这一次执行不是会话上的动作），
         #   会话没被动过，盘上一个字节都没有。
         self.assertIsNotNone(self.row, self.blob)
         #   拒绝 = 什么都没做：会话账一行都不长（控制台这一次执行自己的那一笔账落在前端记录里）。

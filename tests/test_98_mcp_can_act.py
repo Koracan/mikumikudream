@@ -912,7 +912,7 @@ class TheRefusalIsTheCommandLinesSentenceTest(unittest.TestCase):
         cleared = mcp_call(self, act("new_project"), data_dir("offscreen", _OFFSCREEN.port))
         self.assertFalse(state_of(cleared)["has_session"], "the session is still there")
         proc = run_mcp(act("set_frame", frame="0"), data_dir("offscreen", _OFFSCREEN.port))
-        self.assertEqual(proc.returncode, 2, "a session command without a session is a refusal: %s"
+        self.assertEqual(proc.returncode, 2, "an operator with no session is a refusal: %s"
                          % fold(as_text(proc.stderr)))
         response = parse_json(proc.stdout)
         self.assertTrue(response["refused"], fold(as_text(proc.stdout)))
