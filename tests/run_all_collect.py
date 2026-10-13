@@ -429,6 +429,17 @@ WINDOW_COLD_START_BUDGETS = {
         " control port answers run_script (the account's slice in the run answer, and the count cell read through"
         " the state operator) and one run_operator for that count. Every counter-proof of this module is"
         " arithmetic over those readings and starts no window at all"),
+    "test_127_the_answer_says_it_refused": (4, "the answer's refusal cell: four launches, and no two of them"
+        " can share a window. ONE offscreen control port reads the whole string (a script opens the session,"
+        " the same five refusals run on the operator face and on the old face, the port's run_operator"
+        " answers are read cell by cell, and the same launch answers the judgement arm too). The two"
+        " counter-proof arms each need a window of their own because $MMDM_OPERATOR_ANSWER_REFUSAL is read"
+        " once when the process starts: 'drop' folds that cell away (the shape before this ticket) and"
+        " 'force' dresses a judgement up as a refusal, and neither value can ride along with the control"
+        " arm's launch. The fourth is the script entry, which reads the **process code** of a run whose"
+        " refusal escaped (that entry is a process of its own and its code cannot be read off the port's"
+        " window). The command-line readings of the same cell (rc=1 for a judgement, rc=2 for the injected"
+        " refusal, and which stream the line goes to) start no window at all: mmdm.exe does not link Qt"),
     "test_89_session_source_group": (52, "the session source parameter group: byte-identical commands share one window; the probes with real fixtures get one each"),
     "test_90_help_matches_the_binary": (196, "every long name that starts a line in the help has to **really run the binary once**; per-name verdicts cannot be shared (that per-name-ness is exactly what is being judged). 192 -> 196 with ticket 03: --preview is now declared on the three viewport (gizmo) entries, so it starts a line in the help of three more entries, and each of those names is asked about by really running that entry (+3 probes). The fourth is a control-group probe: the launch ledger does not memoise gizmo_dump (its command line can drive an op / read a real fixture), so every accepted() call on that entry pays its own control -- and that entry now declares one more name (+1). Both numbers were read with the worker's own counter (one run per name, measured: 192 before this ticket, 196 after). Ticket 02's displacement stays in the number: 187 -> 192 when --preview was declared on the session-load tier"),
     "test_91_console_and_executor": (34, "the console and the executor: one window per family reads a string of ops; the console output is fed one line at a time. 34 = 29 + 3 + 2 and the 3 are the launches that cannot share a window with anything else: the interpreter captures what the script prints (one window drives the whole string of ops: print, echo, crash, no-stdout, restore) and the script entry prints into its own text (the entry is a process of its own: two launches, one that prints and one that prints then crashes); the two that remain are ticket 02's injected runs (each sets $MMDM_SESSION_STATE_JSON to one broken text, and the injection is read from the environment once per launch, so the two texts cannot share a window - and no existing launch can carry either of them)"),

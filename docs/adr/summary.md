@@ -25,7 +25,7 @@
 - [0021 物理的目的与判据](0021-physics-purpose-and-criteria.md)：物理的目的是还原 PMX 作者的意图，MMD 物理只是手段、不延伸到它的缺陷；判据是与 MMD 采集对比但 H2 只覆盖稳态，预滚的正当性归 H1，缺陷清单与读取侧限制在此登记。
 - [0022 预滚：物理的初始化过程，不是帧域的一部分](0022-preroll.md)：从建模静置态两端速度为零地缓动到动作在起始帧的姿态、再保持一段，参数计物理步数；起始帧的物理骨输出 = 预滚收敛后的状态，且预滚属于世界种子、重建时必须重放。
 - [0023 mode-2 的写回](0023-mode2-writeback.md)：物理演算＋骨位置对齐的骨，物理只写旋转、位置由物理旋转后的父链逐节给（真 MMD 采集判定）；通道多一位说明位置算不算物理的，产物里 mode-2 的物理落在旋转键上。
-- [0024 refusal has exactly one set of exit codes](0024-refusal-has-exactly-one-set-of-exit-codes.md)：拒绝在所有前端报同一个码，四个值定死为 0 跑完且判过 / 1 跑了但判定否或脚本自崩 / 2 拒绝（什么都没做）/ 3 这个前端没有这条入口；它取代 ADR-0007 第二条补记记下的「退出码仍有两族」，并把「拒绝」从「在哪个阶段被发现」上摘下来。
+- [0024 refusal has exactly one set of exit codes](0024-refusal-has-exactly-one-set-of-exit-codes.md)：拒绝在所有前端报同一个码，四个值定死为 0 跑完且判过 / 1 跑了但判定否或脚本自崩 / 2 拒绝（什么都没做）/ 3 这个前端没有这条入口；它取代 ADR-0007 第二条补记记下的「退出码仍有两族」，并把「拒绝」从「在哪个阶段被发现」上摘下来；补记（2026-10-13）把它落到算子答案那一格上 —— `OperatorResult.refused`（实现自己说「这一跑什么都没做」）在四个前端都报 2，`exit_code_for()` 因此读状态与答案两样。
 - [0025 mmdm_gui's command line is real subcommands, generated from one table in the registry](0025-the-gui-command-line-is-real-subcommands.md)：命令行与 `mmdm` 同形，两段式帮助；入口名、参数表、默认值、可见性与执行上下文是注册表上的一份声明而不是每个前端各写一遍，未声明的参数一律拒绝（码 2），手抄的互斥清单随之消失。
 - [0026 help, README and the Python API doc share one machine-readable source (the registry)](0026-one-machine-readable-source-for-the-docs.md)：帮助、README 与 Python API 文档全部由注册表的那个机器可读出口渲染；选它而不是解析人类文本或从 C++ 源生成，因为只有它回答的是「程序实际有什么」。
 - [0027 a module is the blocks it declares; the runner schedules them](0027-a-module-is-the-blocks-it-declares.md)：调度单位从模块下沉到**块**；模块只声明**独立性**（哪些用例可以重叠、哪些必须同块），调度策略仍然归 runner —— 所以块数不随 `-j` 变、峰值并发仍然由 `-j` 封顶；未声明的模块仍然恰好一块，执行行为逐字不变。它修正 test-suite-runtime「不拆模块」那一条：那条的依据（跨模块环境泄漏、崩溃被限制在一个模块里）只管跨模块，管不到模块内部的并行，而实测里整跑那条尾巴正是模块内部的串行造成的。

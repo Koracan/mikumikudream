@@ -160,11 +160,19 @@ void operator_declarations(const std::string& model_path, const std::string& mot
     check(declared_internal == want_internal,
           "decl: exactly the acceptance instruments are internal (" + join(declared_internal) + ")");
 
-    // 退出码只有一份映射：0 / 1 / 2 / 3。
-    check(mmdm::exit_code_for(mmdm::CallStatus::Ran, true) == 0 &&
-              mmdm::exit_code_for(mmdm::CallStatus::Ran, false) == 1 &&
-              mmdm::exit_code_for(mmdm::CallStatus::ContextRefused, false) == 2 &&
-              mmdm::exit_code_for(mmdm::CallStatus::NoInvoke, false) == 3,
+    // 退出码只有一份映射：0 / 1 / 2 / 3。跑过了那一格看的是**答案**里那两样（判得怎么样、
+    // 以及这一跑是不是拒绝）：判定否与拒绝都让 ok 为 false，而它们是 1 与 2 两档。
+    const mmdm::OperatorResult judged_yes;
+    mmdm::OperatorResult judged_no;
+    judged_no.ok = false;
+    mmdm::OperatorResult refused_by_the_run;
+    refused_by_the_run.ok = false;
+    refused_by_the_run.refused = true;
+    check(mmdm::exit_code_for(mmdm::CallStatus::Ran, judged_yes) == 0 &&
+              mmdm::exit_code_for(mmdm::CallStatus::Ran, judged_no) == 1 &&
+              mmdm::exit_code_for(mmdm::CallStatus::Ran, refused_by_the_run) == 2 &&
+              mmdm::exit_code_for(mmdm::CallStatus::ContextRefused, judged_no) == 2 &&
+              mmdm::exit_code_for(mmdm::CallStatus::NoInvoke, judged_no) == 3,
           "decl: one status -> exit code table (0 judged yes / 1 judged no / 2 refused / 3 no entry)");
 
     // 三种「缺上下文」各有自己的具名理由，三种都能被**同一个**前端 API 问到。
@@ -200,8 +208,9 @@ void operator_declarations(const std::string& model_path, const std::string& mot
         mmdm::call_operator("motion_set_key", edit_params, refused_result, mmdm::ExecutionPath::Invoke, &no_scene,
                             &problem);
     check(refused_status == mmdm::CallStatus::ContextRefused &&
-              mmdm::exit_code_for(refused_status, refused_result.ok) == 2 &&
-              !refused_result.ok && refused_result.log.size() == 1 && refused_result.log.front() ==
+              mmdm::exit_code_for(refused_status, refused_result) == 2 &&
+              !refused_result.ok && refused_result.refused && refused_result.refusal == no_session &&
+              refused_result.log.size() == 1 && refused_result.log.front() ==
               mmdm::log_line(mmdm::LogLevel::Fail, no_session) && problem == no_session,
           "decl: a poll that says no exits 2 with exactly that one line: " + problem);
     check(journal.records.empty() && session_bytes(scene.models[0], camera) == before_refusal,

@@ -40,3 +40,15 @@ The set is a property of the **outcome**, not of where the outcome was detected.
 - **A judgement that is "no" must actually have run.** An operator that decides early it cannot answer yes is refusing, not judging, and reports 2. Otherwise the four values stop saying what they claim to say.
 - **The window shows the same verdict in its own text but exits with no code.** A window is not a process the caller waits on; what it owes a caller is the line, not the integer.
 - **Product semantics: no.** None of the four values changes a byte of a physical product. What changes is the front-end contract — the value a caller reads.
+
+## 补记（2026-10-13）：答案里那一格说「这一跑是拒绝」
+
+上面 Consequences 里那两条 —— 「'Did it do anything?' is code 2」与「判定否必须真的跑过」—— 这条补记把它们落到**实现自己交回来的结论**上：算子答案多一格 `refused`（连同那一句具名理由 `refusal`），它的意思是**这一跑什么都没做**。
+
+为什么需要它：有一类拒绝**只有读了会话才知道做不做得了**（会话动作里帧越界、预览名不在那两个里、导出预览下重置物理、点名一个会话没站着的帧、栈空时撤销）。它们不是解析期判得了的，所以既有的那几个状态都表达不了；今天它们被折进 `ok = false` ⇒ 报 1（Python 面是一个**不带 `exit_code`** 的 `RuntimeError`），而同一件事在旧面是 2。这一格补上的正是那个差。
+
+四个前端读的是**同一份**答案，所以结论只有一处：`exit_code_for()` 现在读状态与答案两样（判定否与拒绝都让 `ok = false`，而它们是 1 与 2 两档）；Python 出口抛的是**既有的**那个「什么都没做」的拒绝类 —— 不新起名字，于是同一个拒绝在两族面上连类名都相同；控制端口的 `refused` 仍然从那个码读出来（它现在读得到那一格了）；窗口那一面本来就把这一次报成 `refused`。
+
+`refused` 只能由**实现**填：它本来就知道自己有没有动过会话。前端不许从措辞里猜（那正是这一条要摘掉的东西），而下层不填那一格的那一跑仍然是 1 —— 判定否与拒绝因此仍然分得开。
+
+今天填这一格的是会话动作那一族（实现把会话命令的答案折成算子答案的那一处）。别的算子在执行期自己点名的失败仍报 1：那是各自的决定，不是这条补记的射程 —— ADR-0007 补记里那笔账因此还挂在原处，直到各自的票去收。

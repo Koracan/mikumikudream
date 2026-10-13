@@ -2312,7 +2312,9 @@ struct ControlPort::Impl {
             return outcome;
         }
         outcome.data = carries_data ? result.data_json : std::string();
-        outcome.exit_code = mmdm::exit_code_for(status, result.ok);
+        //   这一跑报几问的是**那一份**映射：状态 + **答案**两样（判定否与拒绝都让 ok 为 false，
+        //   而它们是 1 与 2 两档）。「被拒」这一位是从那个码读出来的，所以它不可能与码漂开。
+        outcome.exit_code = mmdm::exit_code_for(status, result);
         outcome.refused = outcome.exit_code == mmdm::exit_code_refused();
         std::string text;
         for (const std::string& line : result.log) {
@@ -2326,11 +2328,15 @@ struct ControlPort::Impl {
         }
         outcome.text = text;
         if (outcome.refused) {
+            //   被拒有两条路，理由各在自己那一处：跑之前被拦下的那种在 why 里（gate 交出来的
+            //   那一句），"跑过了但什么都没做"那一次在**答案**里（实现自己交回来的那一句）。
+            //   两条都逐字就是那一句具名拒绝 —— 这里不替它编一句。
+            const std::string named = result.refused ? result.refusal : why;
             outcome.refusal =
-                why.empty() ? ("control_port: the operator '" + name->text + "' refused the call (" +
-                               std::string(mmdm::call_status_name(status)) +
-                               "); nothing was done")
-                            : why;
+                named.empty() ? ("control_port: the operator '" + name->text + "' refused the call (" +
+                                 std::string(mmdm::call_status_name(status)) +
+                                 "); nothing was done")
+                              : named;
             outcome.text = outcome.refusal;
         }
         return outcome;

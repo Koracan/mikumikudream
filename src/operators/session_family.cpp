@@ -189,14 +189,19 @@ OperatorResult invoke_the_session_row(const SessionRowDecl& row, const Params& p
     OperatorResult out;
     if (ctx.session_actions == nullptr) {
         //   这个前端没有能动的会话：同一句具名理由（那三句只有一处实现）。
-        out.ok = false;
-        out.log = {log_line(LogLevel::Fail, missing_context_reason(kNeedsSession, row.operator_face))};
+        out.refuse(missing_context_reason(kNeedsSession, row.operator_face));
         return out;
     }
     const SessionActionAnswer answer =
         ctx.session_actions->run(row.operator_face, row.command, {}, named_params(params));
-    out.ok = !answer.refused;
-    out.log = {log_line(answer.refused ? LogLevel::Fail : LogLevel::Ok, answer.text)};
+    //   实现交回来的那一格（refused）**就是**算子答案里那一格：它本来就知道自己一个字节都没动，
+    //   所以这一跑是拒绝还是"跑了但判定否"不必由前端从措辞里去猜（拒绝报 2、判定否报 1）。
+    if (answer.refused) {
+        out.refuse(answer.text);
+    } else {
+        out.ok = true;
+        out.log = {log_line(LogLevel::Ok, answer.text)};
+    }
     //   数据那一半：**拒绝的那一次也交**（它说的是"这个会话现在长这样"，一个字节都没动），因为
     //   "声明带数据却交不出"在两个出口那里是一条具名拒绝 —— 拒绝本来就不带答案，没有理由让那条
     //   规矩把一次正常的拒绝报成拼坏的文本。

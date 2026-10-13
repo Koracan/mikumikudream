@@ -150,10 +150,14 @@ void append_python_module(std::string& out) {
     out += "    \"refusals\": [\n";
     const std::vector<PythonRefusalDecl>& refusals = python_module_refusals();
     for (std::size_t i = 0; i < refusals.size(); ++i) {
+        //   这一码问的是**那一份**映射（状态 + 答案两样）。这几行对应的状态都不是"跑过了"
+        //   （跑过了那一格由答案说：同一个类还可以由"跑过了但什么都没做"那一次交回来），
+        //   所以这里递一份空答案 —— 这些状态一个字节都不读它。
+        OperatorResult answer;
         out += "      {\"exception\": " + quoted(refusals[i].exception_name);
         out += ", \"base_class\": " + quoted(refusals[i].base_class);
         out += ", \"status\": " + std::string(quoted(call_status_name(refusals[i].status)));
-        out += ", \"exit_code\": " + integer(exit_code_for(refusals[i].status, false)) + "}";
+        out += ", \"exit_code\": " + integer(exit_code_for(refusals[i].status, answer)) + "}";
         out += (i + 1 == refusals.size()) ? "\n" : ",\n";
     }
     out += "    ]\n";

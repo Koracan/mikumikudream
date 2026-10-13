@@ -137,16 +137,22 @@ int run_operator_command(const std::string& name, const mmdm::Params& params) {
                       << "\n";
             break;
         case mmdm::RunStatus::Ok:
+            //   跑过了那一档有两格：判过 / 判定否的日志走 stdout（那是它印出来的东西），**拒绝**
+            //   那一档与别的拒绝一样走 stderr —— rc=2 的行不在 stdout 上，两个码因此连流都不混。
+            if (result.refused) {
+                for (const auto& line : result.log) std::cerr << line << "\n";
+            }
             break;
     }
-    if (status == mmdm::RunStatus::Ok) {
+    if (status == mmdm::RunStatus::Ok && !result.refused) {
         for (const auto& line : result.log) std::cout << line << "\n";
         std::cout.flush();
     }
-    // 「状态 -> 退出码」只有注册表那**一份**（operators/registry.h 的 exit_code_for）：
-    // 这个前端不再自己写一个 2 或 3。call_status_for() 只把 RunStatus 翻译成同一个 CallStatus，
+    // 「这一跑报几」只有注册表那**一份**（operators/registry.h 的 exit_code_for）：它读状态与
+    // **答案**两样 —— 判定否与拒绝都让 ok 为 false，而它们是 1 与 2 两档，所以这一格必须递进去。
+    // 这个前端不再自己写一个 2 或 3：call_status_for() 只把 RunStatus 翻译成同一个 CallStatus，
     // 它不碰码 —— 「拒绝 = 2」的定义因此只有一处。
-    return mmdm::exit_code_for(mmdm::call_status_for(status), result.ok);
+    return mmdm::exit_code_for(mmdm::call_status_for(status), result);
 }
 
 }  // namespace

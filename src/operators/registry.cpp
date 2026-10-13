@@ -3,6 +3,7 @@
 #include "operators/interaction_context.h"
 
 #include <algorithm>
+#include <cstdlib>
 
 namespace mmdm {
 
@@ -15,6 +16,16 @@ std::string log_line(LogLevel level, const std::string& text) {
         case LogLevel::Info: break;
     }
     return std::string("[") + tag + "] " + text;
+}
+
+//   一次拒绝的答案**只有这一种写法**：判定否 + 那一格 + 那一句具名理由 + 人读的那一行（并起来
+//   是同源的：那一行就是 log_line(Fail, refusal)）。它是 refuse 的唯一定义处，所以"拒绝的答案长
+//   什么样"不会在前端各拼一份。
+void OperatorResult::refuse(const std::string& why) {
+    ok = false;
+    refused = true;
+    refusal = why;
+    log.assign(1, log_line(LogLevel::Fail, why));
 }
 
 Registry& Registry::instance() {
@@ -126,6 +137,27 @@ std::string validate_params(const Operator& op, const Params& params) {
 
 namespace {
 
+//   反证开关（**只有反证会设它**）：$MMDM_OPERATOR_ANSWER_REFUSAL 有两个取值，一处开关让"这一跑是
+//   拒绝"那一格失效，两个方向各有一条会红的臂：
+//     * drop  —— 把那一格**折掉**（= 加这一格之前的行为：拒绝与判定否一起报 rc=1）；
+//     * force —— 只要判定否就**冒充**拒绝（= 前端把这两档混成一档的那种坏法：rc=1 那一档消失）。
+//   为什么必须是开关而不是"改坏了再编译"：那一格住在答案里，而四个前端读的是**同一份**答案 ——
+//   开关让同一个二进制上只有这一格失效，于是正控与反证读的是同一份代码、同一条读数。
+//   只认这两个取值：别的取值（包括未设置）一律按没设处理 —— 一个拼错的开关不许悄悄改变结论。
+enum class AnswerRefusalInjection { None, Drop, Force };
+
+AnswerRefusalInjection answer_refusal_injection() {
+    static const AnswerRefusalInjection injected = [] {
+        const char* text = std::getenv("MMDM_OPERATOR_ANSWER_REFUSAL");
+        if (text == nullptr) return AnswerRefusalInjection::None;
+        const std::string name(text);
+        if (name == "drop") return AnswerRefusalInjection::Drop;
+        if (name == "force") return AnswerRefusalInjection::Force;
+        return AnswerRefusalInjection::None;
+    }();
+    return injected;
+}
+
 // 执行之前的全部判定，写在**一处**：名字 -> 参数表 -> flag 适用域 -> 有没有这条入口 -> poll。
 // poll 排在 invoke 位之后、execute/invoke 之前：答否就意味着这一次调用什么都没做。
 CallStatus gate(const std::string& name, const Params& params, ExecutionPath path,
@@ -196,8 +228,13 @@ int exit_code_judged(bool judged_ok) { return judged_ok ? kExitJudgedYes : kExit
 int exit_code_refused() { return kExitRefused; }
 int exit_code_no_entry() { return kExitNoEntry; }
 
-int exit_code_for(CallStatus status, bool judged_ok) {
-    if (status == CallStatus::Ran) return exit_code_judged(judged_ok);
+int exit_code_for(CallStatus status, const OperatorResult& answer) {
+    //   跑过了那一格要看**答案**：判定否是 1，拒绝（什么都没做）是 2 —— 两个都让 ok 为 false，
+    //   所以只递一个 ok 进来就等于把那一格丢了。
+    if (status == CallStatus::Ran) {
+        if (answer.refused) return exit_code_refused();
+        return exit_code_judged(answer.ok);
+    }
     if (status == CallStatus::NoExecute || status == CallStatus::NoInvoke) return exit_code_no_entry();
     return exit_code_refused();
 }
@@ -250,13 +287,44 @@ const char* call_status_name(CallStatus status) {
 
 namespace {
 
-// 落到某一码的那些状态名（" | " 分隔；判否那一行带 judged_ok=false）。
+//   「跑过了」那一维的三个取值：状态是 Ran 时它们才是结局的一部分，而 1 与 2 的差别就在其中两个上
+//   （判定否 / 拒绝）。名字就是机读出口那一列的写法。
+struct RanAnswer {
+    bool ok;
+    bool refused;
+    const char* name;
+};
+const RanAnswer kRanAnswers[] = {
+    {true, false, "Ran (judged yes)"},
+    {false, false, "Ran (judged no)"},
+    {false, true, "Ran (refused)"},
+};
+
+OperatorResult answer_of(bool judged_ok, bool refused) {
+    OperatorResult answer;
+    answer.ok = judged_ok;
+    answer.refused = refused;
+    return answer;
+}
+
+//   落到某一码的那些**结局**名（" | " 分隔）。一个结局 = 状态那一维 + 「跑过了」那一维：Ran 是
+//   唯一两个码都落得下的状态（判定否 = 1、拒绝 = 2），所以它按那一维列三次；别的状态各一次 ——
+//   它们的码在跑起来之前就定了，答案那一维用不上。
+//   这一处与 refusal_decls() 问的是同一份映射、同一份结局名：谁再手写一份，就会与它漂开。
 std::string outcome_names(int code) {
     std::string out;
-    for (CallStatus status : call_status_values()) {
-        if (exit_code_for(status, true) != code && exit_code_for(status, false) != code) continue;
+    const auto add = [&out](const std::string& name) {
         if (!out.empty()) out += " | ";
-        out += call_status_name(status);
+        out += name;
+    };
+    for (CallStatus status : call_status_values()) {
+        if (status == CallStatus::Ran) {
+            for (const RanAnswer& shape : kRanAnswers) {
+                if (exit_code_for(status, answer_of(shape.ok, shape.refused)) == code) add(shape.name);
+            }
+            continue;
+        }
+        if (exit_code_for(status, OperatorResult{}) == code) add(call_status_name(status));
     }
     return out;
 }
@@ -264,10 +332,12 @@ std::string outcome_names(int code) {
 }  // namespace
 
 const std::vector<ExitCodeDecl>& exit_code_decls() {
+    //   四行的 outcome 全是**推导**出来的（0 与 1 也问那一份映射）："Ran (judged yes)" 与
+    //   "Ran (judged no)" 就是那一维的两行答案，而 "Ran (refused)" 说明**同一个状态**也能落到 2 上。
     static const std::vector<ExitCodeDecl> table = {
-        {kExitJudgedYes, "Ran (judged yes)",
+        {kExitJudgedYes, outcome_names(kExitJudgedYes),
          "it ran and the judgement was yes"},
-        {kExitJudgedNo, "Ran (judged no)",
+        {kExitJudgedNo, outcome_names(kExitJudgedNo),
          "it ran, and the judgement was no (a script that crashed on its own is this one too)"},
         {kExitRefused, outcome_names(kExitRefused),
          "it was refused: nothing was done"},
@@ -281,7 +351,16 @@ const std::vector<RefusalDecl>& refusal_decls() {
     static const std::vector<RefusalDecl> table = [] {
         std::vector<RefusalDecl> rows;
         for (CallStatus status : call_status_values()) {
-            const int code = exit_code_for(status, false);
+            if (status == CallStatus::Ran) {
+                //   跑过了那一格也在这一列里：它的答案说"什么都没做"时就是拒绝（判定否那一格不是）。
+                for (const RanAnswer& shape : kRanAnswers) {
+                    const int code = exit_code_for(status, answer_of(shape.ok, shape.refused));
+                    if (code != kExitRefused) continue;
+                    rows.push_back(RefusalDecl{shape.name, code});
+                }
+                continue;
+            }
+            const int code = exit_code_for(status, OperatorResult{});
             if (code != kExitRefused) continue;      // 「是不是拒绝」问的是那一份映射
             rows.push_back(RefusalDecl{call_status_name(status), code});
         }
@@ -297,8 +376,8 @@ CallStatus call_operator(const std::string& name, const Params& params, Operator
     std::string reason;
     const CallStatus status = gate(name, params, path, context, &op, &reason);
     if (status != CallStatus::Ran) {
-        out.ok = false;
-        out.log = {log_line(LogLevel::Fail, reason)};
+        //   一条被拦下的调用的答案与"跑过了但什么都没做"那一次是同一种形状（唯一那个写法）。
+        out.refuse(reason);
         if (problem != nullptr) *problem = reason;
         return status;
     }
@@ -306,6 +385,22 @@ CallStatus call_operator(const std::string& name, const Params& params, Operator
         out = op->invoke(params, *context);
     } else {
         out = op->execute(params);
+    }
+    switch (answer_refusal_injection()) {
+        case AnswerRefusalInjection::Drop:
+            //   加这一格之前的行为：拒绝被折进"跑了但判定否"，于是四个前端都报 1。
+            out.refused = false;
+            out.refusal.clear();
+            break;
+        case AnswerRefusalInjection::Force:
+            //   前端把两档混成一档的那种坏法：只要判定否就冒充"什么都没做"，用的是它自己那一行。
+            if (!out.ok && !out.refused) {
+                out.refused = true;
+                out.refusal = out.log.empty() ? std::string() : out.log.front();
+            }
+            break;
+        case AnswerRefusalInjection::None:
+            break;
     }
     return CallStatus::Ran;
 }

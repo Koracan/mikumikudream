@@ -50,10 +50,10 @@ const char kModuleDoc[] =
     "  Runs an operator with pure parameters (the same code path the CLI uses).\n"
     "  Raises TypeError/KeyError for a bad call, RuntimeError when the operator\n"
     "  reports failure; the RuntimeError carries the result dict in .result.\n"
-    "  Four REFUSALS (the table said no, so execute never ran) are subclasses\n"
-    "  carrying .exit_code == the CLI's rc for that same refusal, with str(exc)\n"
-    "  being the very [FAIL] line the CLI prints and .result the same ok=false\n"
-    "  dict; uncaught, they also exit the batch process with that code:\n"
+    "  REFUSALS (nothing was done) are subclasses carrying .exit_code == the\n"
+    "  CLI's rc for that same refusal, with str(exc) being the very [FAIL] line\n"
+    "  the CLI prints and .result the same ok=false dict; uncaught, they also\n"
+    "  exit the batch process with that code:\n"
     "    FlagScopeError          (RuntimeError) the operator does NOT accept this\n"
     "                            flag combination (rc=2; core/flag_scope.h)\n"
     "    InvalidParamsError   (KeyError)     validate_params refused the call\n"
@@ -61,13 +61,16 @@ const char kModuleDoc[] =
     "    UnknownOperatorError (KeyError)     no operator has that name (rc=2)\n"
     "    ContextRefusedError  (RuntimeError) the operator's own poll says this context\n"
     "                            cannot run it: no window / no session / no IK\n"
-    "                            constraint graph (rc=2)\n"
+    "                            constraint graph (rc=2), or the run itself\n"
+    "                            refused: it ran and its answer says nothing was done\n"
     "invoke_operator(name, **params) -> dict\n"
     "  Runs the INTERACTIVE entry of an operator on this front end's context:\n"
     "  the execution path is a parameter of the call (invoke here, execute\n"
     "  otherwise) and the operator's own poll is asked BEFORE anything runs. A\n"
     "  poll that says no comes back as ContextRefusedError (rc=2) with the\n"
-    "  operator's one named reason, and nothing is executed.\n";
+    "  operator's one named reason, and nothing is executed. The same class and\n"
+    "  the same code come back when the run itself refused: it ran, its own answer\n"
+    "  says nothing was done, and str(exc) is that answer's one named line.\n";
 
 //   * __str__ 是**槽** —— 找到的可调用要不要带 self 调由描述符规则决定；从 C 塞一个 PyCFunction
 //     进 dict，槽会按"无 self"调它（实测：把 len 当 __str__ ⇒ "len() takes exactly one argument
@@ -89,6 +92,11 @@ const char kRefusalTypes[] =
     "    Same exit_code (2) and the same bare text as the other refusals; a\n"
     "    separate name because what is missing is the CONTEXT (no window / no\n"
     "    session / no IK constraint graph), not a flag.\n"
+    "\n"
+    "    The same class and the same code also carry the other way a call is\n"
+    "    refused: it ran, and its own answer says nothing was done (the refusal\n"
+    "    that answer carries is what str(exc) returns). One refusal, one code, one\n"
+    "    name - where it was decided is not the caller's business.\n"
     "    \"\"\"\n"
     "\n"
     "    exit_code = 2\n"
@@ -306,6 +314,12 @@ PyObject* run_operator_from_python(PyObject* args, PyObject* kwargs) {
         case RunStatus::Ok:
             break;
     }
+    //   跑过了那一档有两格，而它们的码不同（拒绝 = 2、判定否 = 1）：那一格就在**答案**里，
+    //   所以这里问的是它，不是 ok。
+    if (result.refused) {
+        raise_refusal(g_context_refused_error, name, result);
+        return nullptr;
+    }
     if (!result.ok) {
         raise_operator_failure(name, result);
         return nullptr;
@@ -365,6 +379,11 @@ PyObject* py_invoke_operator(PyObject* /*self*/, PyObject* args, PyObject* kwarg
             return nullptr;
         case CallStatus::Ran:
             break;
+    }
+    //   同上：跑过了那一档里"这一跑是拒绝"与"跑了但判定否"是两格（2 与 1），而那一格在答案里。
+    if (result.refused) {
+        raise_refusal(g_context_refused_error, name, result);
+        return nullptr;
     }
     if (!result.ok) {
         raise_operator_failure(name, result);

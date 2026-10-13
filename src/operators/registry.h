@@ -47,6 +47,19 @@ struct OperatorResult {
     //   交不交出去由算子自己的声明说了算（见下面 Operator::answer_carries_data）——
     //   声明为假时前端一格都不许带，哪怕这里被填了。
     std::string data_json;
+    //   这一跑是**拒绝**（什么都没做）：判定那一格必为 false，退出码是 2 而不是 1。
+    //   「跑了但判定否」与「拒绝」都让 ok 为 false，而它们是两档 —— 所以这一格必须由**实现**说出来
+    //   （它本来就知道自己一个字节都没动），前端不再从措辞里去猜。
+    bool refused = false;
+    //   拒绝的那一句具名理由，**逐字**就是实现交回来的那一句（空 = 这一跑不是拒绝）。它与 log
+    //   第一行同源：人读的那一行是 log_line(Fail, refusal)。
+    std::string refusal;
+
+    //   把一次拒绝写进这份答案：**唯一**的写法（结论那三格与人读的那一行一起填）——
+    //   于是"一次拒绝的答案长什么样"只有一处，前端不会各拼一份。
+    //   它**不**碰答案里别的格子：拒绝那一次照样可以带那一份数据（它说的是"会话现在长这样"，
+    //   一个字节都没动）。
+    void refuse(const std::string& why);
 };
 
 struct InteractionContext;
@@ -134,9 +147,9 @@ enum class RunStatus {
     FlagScopeRefused,  // 算子声明不接受这个 flag 组合 -> 拒绝，rc=2
     NoExecute,         // 这个算子没有无头 execute()（只预留给交互上下文）-> rc=3，不是"拒绝参数"
 };
-// **「拒绝」= rc=2 只有一份定义**：就是上面那三种状态加交互路上那一种（poll 说不能跑），
-// 换算成退出码只有 exit_code_for() 这一处。CLI 的 rc 与 Python 拒绝类上的
-// 换前端不许换码 —— 否则"参数写错了"与"脚本自己崩了"就混成一类。
+// **「拒绝」= rc=2 只有一份定义**：上面那三种状态（跑之前就定了）、交互路上那一种（poll 说不能跑），
+// 再加**答案那一格**（跑过了，但这一跑什么都没做：out.refused）。换算成退出码只有 exit_code_for()
+// 这一处。CLI 的 rc 与 Python 拒绝类上的 exit_code 都问它 —— 否则"参数写错了"与"脚本自己崩了"就混成一类。
 
 RunStatus run_operator(const std::string& name, const Params& params, OperatorResult& out,
                        std::string* problem = nullptr);
@@ -187,7 +200,7 @@ std::string poll_operator(const std::string& name, const Params& params,
                           const InteractionContext* context = nullptr);
 
 enum class CallStatus {
-    Ran,               // 跑过了；判得怎么样在 out.ok 里（false = 这一跑判定为否）
+    Ran,               // 跑过了；判得怎么样在 out.ok 里，是不是一次拒绝在 out.refused 里
     UnknownOperator,   // 注册表里没有这个名字               -> 拒绝
     InvalidParams,     // 参数表校验没过                     -> 拒绝
     FlagScopeRefused,  // 算子声明不接受这个 flag 组合        -> 拒绝
@@ -208,8 +221,12 @@ int exit_code_judged(bool judged_ok);
 int exit_code_refused();
 int exit_code_no_entry();
 
-// 状态 -> 退出码：由上面那三个拼出来（所以它也是同一份定义，不是第二份）。
-int exit_code_for(CallStatus status, bool judged_ok);
+// 一次调用 -> 退出码：**唯一**回答"这一跑该报几"的读法。状态说这次调用停在哪一处，答案说这一跑
+// 判得怎么样、以及它是不是一次**拒绝**（什么都没做）—— 两样合起来才是那个码（由上面那三个拼出来，
+// 所以它也是同一份定义，不是第二份）。
+// 为什么答案也必须参与：判定否与拒绝都让 out.ok 为 false，而它们是 1 与 2 两档；只递一个 ok 进去
+// 就等于把那一格丢了（那正是这一格加进来之前的行为）。
+int exit_code_for(CallStatus status, const OperatorResult& answer);
 
 // ---- 机器可读的那一份（--api-json 报的就是这几句；人读的接口文本也只在这里写一次） ----
 
@@ -223,9 +240,11 @@ struct ExitCodeDecl {
 };
 const std::vector<ExitCodeDecl>& exit_code_decls();
 
-// 「哪几种状态是拒绝」不是手列的：它**问** exit_code_for()（前提仍是那一份映射）。
+// 「哪几种**结局**是拒绝」不是手列的：它**问** exit_code_for()（前提仍是那一份映射）。
+// 一个结局 = 状态那一维 + 答案那一维（只有 Ran 读答案），所以这一列里既有一个状态名，
+// 也有 "Ran (refused)" 这种写法 —— 它与退出码表那一列的写法是同一份。
 struct RefusalDecl {
-    std::string status;
+    std::string outcome;
     int exit_code;
 };
 const std::vector<RefusalDecl>& refusal_decls();
