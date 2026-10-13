@@ -128,7 +128,10 @@ bool parse_edit_request(BoneKeyEditKind kind, const Params& params, EditRequest&
     return true;
 }
 
-std::string motion_set_key_flag_scope_error(const Params& params) {
+//   这条规则说的是**值的组合**（一个值都没给就写一条件），两条路上都成立：交互那条路照样会
+//   在那个骨、那一帧上写下一条件，而绿色码会被读成一次真发生过的编辑。所以路径这一格在这儿
+//   用不到（不取名 = 明确"用不到"），两条路上都是同一句话、同一个 rc=2。
+std::string motion_set_key_flag_scope_error(const Params& params, const ExecutionPath) {
     const bool has_translation = present(params, "translation") != nullptr;
     const bool has_rotation = present(params, "rotation") != nullptr;
     if (has_translation || has_rotation) return {};

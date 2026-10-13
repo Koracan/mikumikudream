@@ -440,7 +440,7 @@ WINDOW_COLD_START_BUDGETS = {
         " refusal escaped (that entry is a process of its own and its code cannot be read off the port's"
         " window). The command-line readings of the same cell (rc=1 for a judgement, rc=2 for the injected"
         " refusal, and which stream the line goes to) start no window at all: mmdm.exe does not link Qt"),
-    "test_128_one_name_two_paths": (4, "one name with two paths: the four launches cannot share a window."
+    "test_129_one_name_two_paths": (4, "one name with two paths: the four launches cannot share a window."
         " ONE script entry runs both faces of that name in the same session (the bytes they write, the"
         " refused switches of the other path, the shape switch's two values, the pin's three values, and"
         " one answer per path so the data half of each can be read), which is why the window is where the"

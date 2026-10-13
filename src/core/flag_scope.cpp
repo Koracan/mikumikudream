@@ -123,7 +123,8 @@ bool is_mode_selector(const std::string& name) {
 
 }  // namespace
 
-std::string report_flag_scope_error(const Params& params) {
+//   report 只有无头那一半，路径永远是 Execute：这里不按路径分岔（参数不取名 = 明确"用不到"）。
+std::string report_flag_scope_error(const Params& params, const ExecutionPath) {
     unsigned mode = 0;
     if (has_value(params, "manifest")) mode |= kManifest;
     if (has_value(params, "verify")) mode |= kVerify;
@@ -158,7 +159,8 @@ std::string report_flag_scope_error(const Params& params) {
 }
 
 
-std::string bake_flag_scope_error(const Params& params) {
+//   bake 只有无头那一半：同上。
+std::string bake_flag_scope_error(const Params& params, const ExecutionPath) {
     std::vector<std::string> ignored;
     std::string advice;
     // ① --output 与 --output-dir 同时给：算子是"output-dir 优先，否则退回 output"，两个都给它就静默丢掉
@@ -198,7 +200,12 @@ std::string bake_flag_scope_error(const Params& params) {
     return scope_refusal("bake", ignored, advice);
 }
 
-std::string dump_bones_flag_scope_error(const Params& params) {
+std::string dump_bones_flag_scope_error(const Params& params, const ExecutionPath path) {
+    //   这一条说的是**无头那一跑**：不给 --profile 就走 NullPhysicsStepper，"逐帧写出来那一份"与
+    //   不给 --substeps 逐位相同。交互那条路根本不逐帧走动作、也不读 profile，它对这几个参数有
+    //   自己的具名拒绝（说清"那几条是另一条路的选择"、"一个字节都没写"）⇒ 在这里答"没问题"，
+    //   让那条路自己那一句来得更准。
+    if (path != ExecutionPath::Execute) return {};
     std::vector<std::string> ignored;
     // 不给 --profile 就走 NullPhysicsStepper：substeps 只会出现在那条"物理没推进"的 WARN 文字里，
     // dump 出来的逐帧矩阵与不给 --substeps 逐位相同。
@@ -210,7 +217,8 @@ std::string dump_bones_flag_scope_error(const Params& params) {
     return scope_refusal("dump_bones", ignored, "Add --profile <name|path>, or drop --substeps.");
 }
 
-std::string physics_probe_flag_scope_error(const Params& params) {
+//   physics_probe 只有无头那一半：同上。
+std::string physics_probe_flag_scope_error(const Params& params, const ExecutionPath) {
     std::vector<std::string> ignored;
     // --instance_transform **不在**下面任何一张"被丢弃"名单里：它在合成场景与 PMX 场景里
     // 都真的生效（它在两条分支合流之后解析），所以给它是被履行的，不是被静默忽略的。

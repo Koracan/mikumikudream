@@ -1,5 +1,15 @@
 # 11: 一个名字两条路（`dump_bones` 的两条路合成一条算子）
 
+复核后那一轮的四条读数（同一个二进制）：
+
+    $ mise run build                                ->  [OK] build/mmdm.exe
+    $ mise run test --tier fast --no-build          ->  [RESULT] passed 2492, failed 0, errored 0, skipped 0, unknown 0
+    $ mise run test --tier self-test --no-build     ->  [RESULT] passed 260, failed 0, errored 0, skipped 0, unknown 0（[OK] tests）
+    $ MMDM_TEST_LOAD=idle mise run bench --no-build ->  [OK] bench（8 item(s), 8 measured, 0 void, 0 invalid, elapsed 93.235s）
+                                                       读数：build/bench-results/20261013T130135Z-bench.txt
+
+（顺带发现并修掉：§tests/test_129_one_name_two_paths.py§ 原来是**不密闭**的 —— 驱动脚本写在同一个 scratch 目录里，上一跑留下的产物会让"那一跑一个字节都没写"那几条假红（复核那一轮的整跑就是这么红的：§LEFT_BEHIND_SWITCH_START_JSONL§）。现在 §setUpModule§ 先清掉这个模块自己的 scratch，连跑两次都是 25/25 绿。）
+
 **What to build:** 会话命令 `dump_bones(path)` 那条路成为注册表里**既有**算子 `dump_bones` 的交互入口（invoke）：
 同一个名字、同一个产品、两条路。命令行那条路（`--model` + `--motion` + 帧区间 + 物理开关，把一个模型过一遍
 动作、逐帧写出每根骨的世界矩阵）的结论文本与产物**逐字节不变**；交互那条路写的是**这个会话此刻那一帧**的每骨
@@ -124,3 +134,22 @@ bench 那一跑是"我动了每次调用都走的共享路"这条纪律要的（
 * 机读出口那两个块现在渲染的是**同一张并集表**（`required` 逐格相同，取值集按路各报自己那一份）；`tests/test_84_api_json_exit.py` 那条"两块参数对象的键集合必须逐字相同"的约束因此**没有**再加 `paths` 这一格（要加就得给 motion_set_key / delete_key / restore_record / ik_takeover 那些只有一条路的参数也补上，超出本票范围）。表里那一格本身是判据读的源（test_124）。
 * `tools/api_doc.py` / `tools/skill_doc.py` 那个"分组"机制的理由（票面记的、票 09 重渲染会撞到）**没有**改，只把渲染源弄对了：会话表加了 `required` 列、开头那句不再说"列出的每个参数都必填"（现在这条名字有一个可以省掉的参数）。
 * `Status:` 没动（由 tech lead 落）。
+
+### 复核后补记（tech lead 复核那一轮）
+
+1. **拦下来的那个回归（已修）**：上一版把 `op.flag_scope_error` 那一问整块挪进 `execute` 那一支，于是**整个算子族**在交互那条路上的 flag 适用域都不再判了 —— 实测 `motion_set_key` 既不给 `--translation` 也不给 `--rotation` 时，交互那条路上**跑过了**（`RAN ok=True`，日志里它真的在那个骨、那一帧上写了一条件），而那条规则说的是**值的组合**（"绿色码会被读成一次真发生过的编辑"），两条路上都成立。修法：把**路径**收进这一问 —— `Operator::flag_scope_error` 的签名从 `(const Params&)` 改成 `(const Params&, ExecutionPath)`，`gate()` **两条路都问**（`src/operators/registry.cpp`），规则自己按路径答：
+   * `dump_bones_flag_scope_error`（"只在无头那一跑上才谈得上效果"那一族）在交互那条路上答"没问题" —— 那条路对这几个参数有它自己的具名拒绝（`[FAIL] dump_bones: refusing: --start is a parameter of the headless entry …`，这句留着）；`src/core/flag_scope.cpp` 里那一处注释写清了为什么。
+   * `motion_set_key_flag_scope_error`（值的组合那一族）两条路上照旧（同一句话、同一个 rc=2）。
+   * `report` / `bake` / `physics_probe` 只有 execute 那一半，路径永远是 `Execute`（参数不取名 = 用不到）。
+   判据：`tests/test_129_one_name_two_paths.py` 新增 `test_a_rule_about_the_values_themselves_is_asked_on_both_paths`（同一次运行里两条路各读一次 `motion_set_key` 的"一个值都没给"：都是 `FlagScopeError`、rc=2、点名 `--translation`/`--rotation`，两句除各面自己的名字标签外逐字相同）。`test_flag_scope_sinks_into_operators` / `test_27` / `test_11_cli_closure` 一条没放宽（全绿）。
+2. **改号**：`tests/test_128_one_name_two_paths.py` → **`tests/test_129_one_name_two_paths.py`**（与票 07 已落在 main 上的 `test_128_two_python_exports.py` 同号）；连带改了 `tests/run_all_collect.py` 的窗口预算键、模块自己的 scratch 目录名（`t129-…`）与环境变量前缀（`T129_*`）。`grep -rn test_128_one_name_two_paths` 现在 0 处。
+3. **两条反证这一轮现场跑了**（读数见下表）。
+4. **"两条路产物同形"那一格的措辞**（读法被接受，这里把话说清，好让它判的不是巧合）：**数值的渲染是同一处实现** —— 两份产物都走 `src/io/json_writer.{h,cpp}` 的 `json::number`（`%.9g`，float32 十进制逐位往返），一行里的字段名、骨名与帧号也由同一批 `json::quote` / `json::integer` 写。判据因此不只比"长得像"：`test_the_two_paths_write_the_same_shape_on_one_frame` 拿**根骨那一行**（它在两条路上都是单位阵）当读数，要求两份产物那一行**逐字节相同** —— 渲染漂成两份实现就是红。**数值不逐字节相同**是因为两条路真的算了不同的东西：交互那条路写的是这个会话此刻那一帧、由**这个会话自己的求值器**算出（带着这个会话的 profile / substeps / 物理状态），无头那条路是把盘上那两个文件从头过一遍（没有 stepper）；`src/gui/app_session.cpp` 那段注释里"同一批字段、同一份数值格式"说的就是前者，不是数值本身。
+
+现场反证（改一处、跑一次、看着它红、改回；三条都改回并重建后全绿）：
+
+| 反证 | 改的地方 | 红的条数 | 点名的那一句 |
+|---|---|---|---|
+| ① 把"按路"那一格跳过（只在无头那条路上问） | `src/operators/registry.cpp` 的 gate | 1 | `test_a_rule_about_the_values_themselves_is_asked_on_both_paths`: `the reading FACE_FLAG_SCOPE_INVOKE is not exactly one line: []`（交互那条路不再拒绝，那一跑真的动了） |
+| ② 拿掉无头那条路自己的 `--model` 拒绝 | `src/eval/dump_bones_operator.cpp` | 1 | `test_every_refusal_it_had_is_still_a_refusal_with_the_same_code (case='missing --model')`: `rc=1, expected 2` |
+| ③ 把"收下开关不用"写回来（交互路上 `--start` 收下当没看见） | `src/gui/session_executor.cpp` 那条前置判定 | 3 | `test_each_switch_of_the_headless_path_is_a_named_refusal (flag='start')`: `FACE_SWITCH_START is not exactly one line: []`；`test_the_refusals_did_not_move_the_session`；`test_the_refusals_wrote_nothing_at_all (marker='LEFT_BEHIND_SWITCH_START_JSONL')`（那条路真的写了一份产物出来） |

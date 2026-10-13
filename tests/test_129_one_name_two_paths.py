@@ -52,6 +52,7 @@ test_115 的骨级证据就是它），本模块只判形状、身份与拒绝 �
 import ast
 import json
 import os
+import shutil
 import subprocess
 import sys
 import unittest
@@ -78,7 +79,7 @@ SESSION_MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 SESSION_MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 #: 钉子上"另一个模型"：与 SESSION_MODEL 不同的那一份真资产。
 OTHER_MODEL = CLI_MODEL
-TMP = tmp_root.tmp_dir("t128-one-name-two-paths")
+TMP = tmp_root.tmp_dir("t129-one-name-two-paths")
 
 #: 命令行那条路记下来的读数（**加这一票之前**那一个二进制写出的那一份：同一份输入、同一串 flag）。
 #: 它就是"逐字节不变"这句话的读数：换一行求值 / 换一份参数表就会红。
@@ -129,6 +130,10 @@ REFUSED_CODE = 2
 def fold(text, limit=1400):
     joined = " / ".join(line.strip() for line in (text or "").split("\n") if line.strip())
     return joined[:limit]
+
+
+#: 那条"值的组合"规则要的骨名（这个模型的第一根骨；规则在跑之前就答，名字本身只走参数表校验）。
+BONE = "全ての親"
 
 
 def digest_of(stage, name):
@@ -298,6 +303,41 @@ class TheHeadlessPathIsUnchangedTest(unittest.TestCase):
         self.assertEqual([row["frame"] for row in interactive_rows],
                          [row["frame"] for row in headless_rows],
                          "the two paths do not label the frame the same way")
+        #   数值的渲染是**同一处实现**：两份产物都走 io/json_writer 的 json::number（%.9g，float32
+        #   逐位往返）。拿"根骨那一行"当读数：它在两条路上都是单位阵，所以那一行的**每一个字节**都必须
+        #   相同 —— 数值不同是两条路真的算了不同的东西（会话那一侧带的是这个会话自己的物理与求值器），
+        #   渲染不同就是两份实现漂了。
+        first_line = lambda path: open(path, encoding="utf-8").readline().strip()
+        self.assertEqual(first_line(interactive), first_line(cli),
+                         "the root bone's line (the identity matrix on both paths) is not byte for byte the"
+                         " same => the two paths do not render numbers with the one implementation"
+                         " (json::number, src/io/json_writer.cpp)")
+
+    def test_a_rule_about_the_values_themselves_is_asked_on_both_paths(self):
+        #   "flag 适用域"那一问**按路**问，而两族规则要的答案不一样：
+        #   * dump_bones 那条说的是"这几个 flag 只在**无头那一跑**上才谈得上效果"（--substeps 无
+        #     --profile）⇒ 交互那条路上它答"没问题"，因为那条路对这些参数有它自己的具名拒绝
+        #     （上面那一条判的就是那句话）。
+        #   * motion_set_key 那条说的是**值的组合**："--translation 与 --rotation 一个都没给"⇒ 它会
+        #     重写那个键却什么新值都没给，绿色码会被读成一次真发生过的编辑 —— 这条**两条路上都成立**，
+        #     而且交互那条路真的会在那个骨、那一帧上写下一条件。
+        #   这里同一次运行里两条路各读一次：同码、同句（除各面自己的名字标签之外逐字相同）。
+        fields = DRIVE_FIELDS["fields"]
+        invoke = one_refusal(fields, "FACE_FLAG_SCOPE_INVOKE")
+        execute = one_refusal(fields, "FACE_FLAG_SCOPE_EXECUTE")
+        self.assertEqual(invoke[0], "FlagScopeError",
+                         "the interactive path did not refuse a value combination the rule judges: %r"
+                         % (invoke,))
+        self.assertEqual(invoke[1], REFUSED_CODE,
+                         "the interactive path answered %r where a refusal is %d: %s"
+                         % (invoke[1], REFUSED_CODE, invoke[2]))
+        self.assertIn("--translation", invoke[2], "the refusal does not name the values: %r" % (invoke[2],))
+        self.assertIn("--rotation", invoke[2], "the refusal does not name the values: %r" % (invoke[2],))
+        self.assertEqual(execute[0], "FlagScopeError",
+                         "the headless path lost that rule: %r" % (execute,))
+        self.assertEqual(strip_label(invoke[2]), strip_label(execute[2]),
+                         "the same rule says different things on the two paths: %r vs %r"
+                         % (invoke[2], execute[2]))
 
     def test_every_refusal_it_had_is_still_a_refusal_with_the_same_code(self):
         #   逐条：码相同、结论点到该点的那一处、而盘上**一个字节都没写**。
@@ -331,10 +371,10 @@ import os
 
 import mmdm
 
-out = os.environ["T128_DIR"]
-model = os.environ["T128_MODEL"]
-motion = os.environ["T128_MOTION"]
-other = os.environ["T128_OTHER"]
+out = os.environ["T129_DIR"]
+model = os.environ["T129_MODEL"]
+motion = os.environ["T129_MOTION"]
+other = os.environ["T129_OTHER"]
 
 
 def state():
@@ -385,6 +425,12 @@ show("EXECUTE_AGAIN", lambda: mmdm.execute_operator("dump_bones", model=model, m
 
 show("SHAPE_JSON", lambda: mmdm.invoke_operator("dump_bones", output=os.path.join(out, "json.jsonl"),
                                                 format="json"))
+
+#   flag 适用域那一问**按路**问：一条规则说"这几个 flag 只在无头那一跑上才谈得上效果"（dump_bones 的
+#   --substeps 无 --profile），另一条说**值的组合**（motion_set_key 一个值都没给）。后者两条路上都成立
+#   —— 这里同一次运行里两条路各读一次：都必须是同码同句的拒绝。
+show("FLAG_SCOPE_INVOKE", lambda: mmdm.invoke_operator("motion_set_key", bone=BONE_NAME, frame="7"))
+show("FLAG_SCOPE_EXECUTE", lambda: mmdm.execute_operator("motion_set_key", bone=BONE_NAME, frame="7"))
 show("PIN_RIGHT", lambda: mmdm.invoke_operator("dump_bones", output=os.path.join(out, "right.jsonl"),
                                                model=model))
 show("PIN_OMITTED", lambda: mmdm.invoke_operator("dump_bones", output=os.path.join(out, "omitted.jsonl")))
@@ -414,7 +460,7 @@ for name in PRODUCT_LIST:
 DRIVE_FIELDS = {}
 
 
-def drive_launch(env_extra=None, label="t128"):
+def drive_launch(env_extra=None, label="t129"):
     """那一次脚本入口（两条路都在里面跑）：返回它印出来的 KEY VALUE 读数。"""
     stage = os.path.join(TMP, "drive-" + label)
     os.makedirs(stage, exist_ok=True)
@@ -423,9 +469,10 @@ def drive_launch(env_extra=None, label="t128"):
         #   脚本里那两个值由判据这一侧插进去：一份出处（常量），两个地方读的是同一份。
         handle.write(DRIVE.replace("PRODUCT_LIST", repr(list(REFUSED_PRODUCTS)))
                      .replace("EDIT_ONE_COMPONENT", repr(EDIT_COMPONENT))
-                     .replace("EDIT_ONE_VALUE", repr(EDIT_VALUE)))
-    env = {"T128_DIR": stage, "T128_MODEL": SESSION_MODEL, "T128_MOTION": SESSION_MOTION,
-           "T128_OTHER": OTHER_MODEL}
+                     .replace("EDIT_ONE_VALUE", repr(EDIT_VALUE))
+                     .replace("BONE_NAME", repr(BONE)))
+    env = {"T129_DIR": stage, "T129_MODEL": SESSION_MODEL, "T129_MOTION": SESSION_MOTION,
+           "T129_OTHER": OTHER_MODEL}
     if env_extra:
         env.update(env_extra)
     proc = run_gui(SCRIPT_ENTRY, "--script", script, "--model", SESSION_MODEL,
@@ -437,6 +484,11 @@ def drive_launch(env_extra=None, label="t128"):
 
 
 def setUpModule():
+    #   先把这个模块自己的 scratch 清干净：驱动脚本写出来的那几份产物是**读数**，上一跑留下的残留
+    #   会让"那一跑一个字节都没写"那几条在空转之后变成假红（实测：反证那一轮留下的
+    #   switch-start.jsonl 让下一次整跑红在 marker 那一条上）。
+    shutil.rmtree(TMP, ignore_errors=True)
+    os.makedirs(TMP, exist_ok=True)
     DRIVE_FIELDS["fields"], DRIVE_FIELDS["stage"] = drive_launch()
 
 class TheTwoPathsAreOneImplementationTest(unittest.TestCase):
@@ -651,7 +703,7 @@ class TheControlPortAnswersWithBothHalvesTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.port = Port(label="t128-two-paths")
+        cls.port = Port(label="t129-two-paths")
         cls.invoke_product = os_path("port", "invoke.jsonl")
         cls.execute_product = os_path("port", "execute.jsonl")
         for path in (cls.invoke_product, cls.execute_product):

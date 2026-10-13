@@ -112,8 +112,16 @@ struct Operator {
 
     // 声明写在每个算子自己的工厂里（make_*_operator()）——"我接受哪些 flag"是**算子的事实**，
     // 不是命令行前端的事实。表本身只有一份：src/core/flag_scope.{h,cpp}（mmdm_core，所有人的依赖）。
-    // ok=false + 一行 [FAIL]，**不进入 execute**（拒绝 = 什么都没做）。
-    std::function<std::string(const Params&)> flag_scope_error;
+    // ok=false + 一行 [FAIL]，**不进入那一跑**（拒绝 = 什么都没做）。
+    //
+    // **按路**问：第二个参数是这一跑的路径。两族规则在这里合流，而它们要的答案不一样：
+    //   * "这几个 flag 放在一起没有效果，绿色码会被读成一次从来没发生的事"——**值的组合**那一族
+    //     （motion_set_key 的"translation 与 rotation 一个都没给"）：两条路上都成立，与路径无关。
+    //   * "这一跑是**无头那一跑**（把一个文件过一遍），这几个 flag 在那条路上才谈得上效果"那一族
+    //     （dump_bones 的 --substeps 无 --profile）：交互那条路上这些参数由那条路自己**具名拒绝**
+    //     （说清"那几条是另一条路的选择"），所以这条规则在那条路上答"没问题"。
+    //   ⇒ 问的那一处（gate）两条路都问，规则自己按路径决定答不答。
+    std::function<std::string(const Params&, ExecutionPath)> flag_scope_error;
 
     std::function<OperatorResult(const Params&)> execute;
     std::function<OperatorResult(const Params&, InteractionContext&)> invoke;

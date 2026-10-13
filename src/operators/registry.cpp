@@ -171,17 +171,18 @@ CallStatus gate(const std::string& name, const Params& params, ExecutionPath pat
         *reason = why;
         return CallStatus::InvalidParams;
     }
-    //   flag 适用域说的是**无头那一跑**："这几个 flag 放在一起没有效果，于是绿色码会被读成一个
-    //   从来没有判过的结论"。所以它只在**无头那条路**上问：一个名字两条路那一行里，这些 flag 在
-    //   交互那条路上由那一条路自己**具名拒绝**（收下不用是禁止的），那时该报的是"这条路不履行
-    //   它们"，而不是无头那一跑的那句话。
-    if (path == ExecutionPath::Execute) {
-        if ((*op)->flag_scope_error) {
-            if (const std::string why = (*op)->flag_scope_error(params); !why.empty()) {
-                *reason = why;
-                return CallStatus::FlagScopeRefused;
-            }
+    //   flag 适用域**两条路都问**，把路径交给规则自己（见 Operator::flag_scope_error 那段）：
+    //   "值的组合"那一族（motion_set_key 一个值都没给）两条路上都成立 —— 静默成功会让绿色码被读成
+    //   一次从来没发生过的编辑；"这几个 flag 只在无头那一跑上才谈得上效果"那一族（dump_bones 的
+    //   --substeps 无 --profile）在交互那条路上答"没问题"，因为那条路对这些参数有它自己的具名拒绝。
+    //   两条路都判在这里，是为了让"被拒绝的运行"在任何一条路上都不会留下半个产物。
+    if ((*op)->flag_scope_error) {
+        if (const std::string why = (*op)->flag_scope_error(params, path); !why.empty()) {
+            *reason = why;
+            return CallStatus::FlagScopeRefused;
         }
+    }
+    if (path == ExecutionPath::Execute) {
         if (!(*op)->execute) return CallStatus::NoExecute;
         return CallStatus::Ran;
     }
@@ -201,8 +202,8 @@ CallStatus gate(const std::string& name, const Params& params, ExecutionPath pat
 
 }  // namespace
 
-// 特别地：算子注册时的 flag 适用域声明（op.flag_scope_error）在 execute **之前**判 —— 拒绝就意味着
-// execute 一次都没跑，所以"被拒绝的运行"不会留下半个产物。
+// 特别地：算子注册时的 flag 适用域声明（op.flag_scope_error）在**那一跑之前**判（两条路都判）—— 拒绝
+// 就意味着那一跑一次都没跑，所以"被拒绝的运行"不会留下半个产物。
 RunStatus run_operator(const std::string& name, const Params& params, OperatorResult& out,
                        std::string* problem) {
     const CallStatus status = call_operator(name, params, out, ExecutionPath::Execute, nullptr, problem);
