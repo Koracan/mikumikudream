@@ -36,3 +36,94 @@
   python_module, schema, session, version`），`session` 是**一份 23 行的数组**（正文里占约 7184 字符），`operators` 43 条；
   `mmdm_gui.exe --api-json` 只多一个 `python_module_gui`。删完之后：`session` 这个**键整个不见**、`operators` 少掉"这一行原来靠旧面存在"的那些（数量与理由要写在你的记账里）、
   其余逐字节不变；四类前端（命令行 / 窗口 / 控制端口 / 脚本）的结论与产物逐字节相同 —— 这一条要用"删前删后各跑一遍同一串命令并比 sha256"来判，不是靠读代码。
+
+## Comments（实现者记账，票 08 第一轮）
+
+**先记一条** —— 本票在**旧基座**上做完的（见给 tech lead 的说明）：我这一支切自旧票 11（`8c5f2d6`），
+而它**没有**票 06 / 07 / 09 落进 main 的产品改动。`git diff 8c5f2d6 main --stat` = **37 文件 / +2631 −291**：
+`src/gui/python_ui_module.cpp`(+233)、`session_executor.cpp`(+384)、`shell.cpp`(+102)、`shell.h`(+9)、
+`app_session.h`(52)、`file_dialogs.{h,cpp}`(+129)、`main.cpp`(+24)、`tests/test_128_two_python_exports.py`(+615)、
+`tests/test_59_window_wiring.py`(+253)、`tools/check_portable.py`、`tools/cjk_literal_allowlist.jsonl`…
+⇒ 本票的工作已提交在旧基座上（一笔 `e76ea6ef`，随后一笔记账），**重放到 main 的那一步（`git rebase --onto main 8c5f2d6`）
+按 tech lead 的指令暂缓**（等 `quit-with-save-prompt/01` 落 main 之后一次合并 06/07/B 三票，只解一轮冲突）。
+下面所有读数都是在**旧基座**上取的，重放之后必须**重取一次**（这一点不满足之前，勾选项一律不动）。
+
+### 删了什么 / 活了什么
+
+**删掉（四类前端上都不再存在）**
+- 那个 Python 命名空间：`mmdm.session.*` —— `dir(mmdm)` 里没有 `session`（真读数：`HAS-OLD-NAMESPACE False`、
+  `MODULE-ATTRS …invoke_operator`（少了 `session`））；同一个模块在**脚本入口 / 控制台 / 控制端口**三条路上同一结论。
+- `--api-json` 的 `session` 那一块：顶层键集合从 7 个变 **6 个**（少了 `session`），
+  整份文本里 `"session":` 那一行**整个不见**（版本号没动，那是票 09 的）。
+- mcp 的 `session` 与 `shot` 两条动词（`shot` 只是 `session screenshot` 的捷径）：两条都 rc=3 "no such entry"，
+  用法文本末行报的动词表只剩 `kill, list, op, py, request, status, help`。
+- 面向用户的 `session.` 前缀判词：`SessionCaller.label` 现在就是那条算子的名字（`session_executor.cpp`）；
+  帮助里那一句 `the script sees it as mmdm.session` 改成 `the script drives it through the operators`；
+  `entries.cpp` 的 `python` 入口说法同改。
+- 按旧面名字分派/渲染的那几段代码：`attach_session_namespace` / `py_session_command` / `kSessionMethod` /
+  `WindowSessionBinding::run` / `WindowSessionActions::run_as_session_commands` / `kSessionStateInjection`(验收注入) /
+  `append_session`(`--api-json`) / `SessionCommandResult` / `SessionBinding::{run,state_json,has_session,has_window,surface}` /
+  `ScriptReport::state_json` / `api_doc.{session_commands,session_section_problems,api_doc_session_*}` /
+  `skill_doc` 里按组分辨"会话命令那一节"的那一支 / mcp `cmd_session`+`cmd_shot`+`session_call`。
+- 包内那份 PYTHON-API 的渲染器**不再渲染** `## Session commands` 那一组（渲染源那一件事留给票 09）：
+  现在 `## The module` / `### Exit codes` / `### Refusals` / `## Operators` 四组，
+  `api_doc_problems(...) == []` 且 `skill_doc_problems(...) == []`（真跑过，701 行 / 121 行）。
+- `mmdm.session.log()` 落到**没有新面**：那一格计数没有面向脚本的读者（这一版的定论）。
+
+**活下来（一件不少）**
+- 那一张声明表与照它注册的那些算子：文件 `src/operators/session_decls.{h,cpp}`、
+  类型 `SessionDecl / SessionDeclParam / SessionDeclKind / SessionDeclContext / SessionDeclFaceKind / SessionDeclParamPath`、
+  函数 `session_decls() / find_session_decl()`；23 行一行不少（含 `dump_bones` 那条"一个名字两条路"与
+  `log` 那条"没有算子面，为什么"写在 `face_note` 里）。
+- `--api-json` 的 `operators` 一条不少（删前删后都是 43 条：那一族本来就已经注册在同一个注册表里）。
+- 会话本身的名字留着：`AppSession / TimelineSession / SessionActions / SessionBorrow / SessionAccess`（见下条）。
+- 控制台与控制端口那条"窗口跟着会话走"的路：原本靠旧面脚本里点名（`run_as_session_commands` 置位），现在
+  `SessionAccess::the_script_named(operator_name)`（**只有脚本那条路**问它，判定仍是唯一那一处 `names_the_appearance`），
+  端口收尾照旧读走那个位。这是本票唯一一处**行为等价性的重建**（不重建就等于那一条静默失效）。
+
+### 判据逐条（改了哪一条 / 为什么 / 判的是不是同一件事）
+
+1. `tests/test_91_console_and_executor.py` 的 `DECLARATION`：路径 `session_family.cpp` → `session_decls.cpp`，
+   起止标记 `const std::vector<SessionDecl>& session_decls()`，行形状从 9 格改成 7~8 格
+   （`{name, params, doc, kind, context, creates_the_session, face_note[, face_kind]}`；旧面的那一格名字与
+   `operator_face` 那一格合成了一格 `name`）。判的还是同一件事（"声明表是唯一那一份"）。
+2. `tests/test_124_session_actions_are_operators.py` 的小解析器：同上（路径 + 切分标记 + 格数）。
+3. `tests/test_32_invoke_identity.cpp`：读表那一处从 `row.operator_face` 改成"没有算子面 = `face_note` 非空"，
+   名字取 `row.name`。同一件事。
+4. 机械迁移（脚本做的、可复核）：`mmdm.session.NAME(位置参数)` → `mmdm.invoke_operator("NAME", 关键字…)`，
+   参数名按声明表（`dump_bones` 的位置参数落 `output`，`--model` 是钉子）；35 个文件（tests 30 / benchmarks 5 /
+   `tools/per_command_baseline.py`）已过一遍并**逐个 `ast.parse` 过**。
+5. **还没重述的（红）**：`test_91`（`mmdm.session` 模块面那几族判据 + `log()` 那些读数）、`test_92`（信封里的旧面调用）、
+   `test_98`/`test_97`（mcp 的 `session` 动词那一支要改成"没有这条动词"）、`test_105/106/107/110/112/114/115/117/118/119/121/125/126/127`
+   （拼名字 `"mmdm.session.%s()"`、`session = mmdm.session` 别名、`log()[-1]` 那几处）、
+   `test_84` 的 `session` 块那一支、`test_108/118/15` 里围着那份文档"会话命令那一节"的那几条。
+   这些**没有删**，只是还没改成新面 —— 重放之后接着做。
+6. 新建 `tests/test_131_the_old_face_is_deleted.py`（12 条，12/12 绿）：那一族在**四类前端**上都不在（脚本入口 /
+   控制台 / 控制端口 / 机读出口 + mcp + 帮助），且**反证四条**（喂一份顶层键带 `session` 的假取数、喂一个还带着
+   那个命名空间的假模块结论、喂一句还叫 `session.<名字>` 的假拒绝、喂一份少一条读数的取数 ⇒ 各自必须红并点名）；
+   正控是 `state` 那份 25 格文档与 `appearance` 点名多出来的那几格。名字表读的是声明表源码（不抄名录）。
+   预算键已加进 `tests/run_all_collect.py`（3 次冷启：脚本入口 / 探针控制台 / 离屏控制端口）。
+
+### 命令与结果
+
+- `mise run build` ⇒ `[OK] …\build\mmdm.exe`（旧基座）。
+- 删前删后各跑同一串命令（四类前端 × 同一串 23 条动作 + 产物 sha256 + `--api-json` 键集合 + 逐行差分），
+  脚本与读数在 `%TEMP%\t08-readings\{faces.py,before,after}`：
+  - 四类前端的**产物 sha256 逐字节相同**（`baked.vmd / bones.jsonl / project.json / shot.png(MISSING)`，四个前端各自比过）；
+  - 逐行差分只剩三类：① 本票**故意删掉**的那几行（`session` 键、`MODULE-ATTRS` 里的 `session`、
+    脚本入口那句 INFO 的措辞）；② **计时读数**（`[OK] dump_bones (read 0.5 ms …)` vs `0.7 ms`）；
+    ③ `export_baked_vmd` 那句日志里临时目录的随机段/pid。**没有第四类**；
+  - `--api-json`：键集合 7 → 6（少 `session`），`"session":` 行数 1 → 0，其余逐字节不变。
+- `mise run test --tier fast --no-build`（旧基座，机械迁移之后）⇒ **红**：上面第 5 条那批模块还没重述，
+  外加 `test_flag_scope_sinks_into_operators` 还在读旧路径的表源码。
+- `MMDM_TEST_LOAD=… mise run bench --no-build` ⇒ **还没跑**（记账时如实记：`benchmarks/*.py` 五个文件已迁到算子面，
+  但读数要等重放之后跑）。
+
+### 没做的 / 不确定的
+
+- 重放到 main（等 B 票落 main，一次合并三票）+ 重放之后的**全部重跑**（build / fast / self-test / portable-build / bench）。
+- 第 5 条那批模块的重述（含它们里面围着旧面的那几条判据的处置 —— 一律"按新形状重述、不删弱"，逐条记账）。
+- 上面四条勾选项**一条都没勾**：读数与重跑都没满足 `四类前端逐字节相同` 这条纪律的最后一步。
+- 不确定：`SessionAccess`/`WindowSessionAccess` 这两个重命名（`SessionBinding`/`WindowSessionBinding`）算不算
+  "那个层的词" —— 我按"binding 不是那一层的词、被删的是那一套名字"判的，理由是它今天只剩"借上下文 + 报账"两件事；
+  若你认为该保留原名，回退成本很小（纯改名）。
