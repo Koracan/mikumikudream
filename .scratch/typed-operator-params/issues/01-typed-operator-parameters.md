@@ -4,7 +4,12 @@
 
 **Blocked by:** 移除会话命令层的第 09 票（涨号与文档重渲染）。
 
-**Status:** ready-for-agent
+**Status:** landed（落地：main `4b331786`，一笔）。tech lead 复核（独立于它的自测，在它那棵树上整跑）——
+**快档** `passed 2572, failed 0, errored 0, skipped 0, unknown 0`；**全量档** `[RUN] tier=full jobs=8 elapsed=485.6s cases=2972 pass=2972 fail=0 error=0 skip=0 unknown=0`（**0 unknown**）；
+`mise run pack` rc=0，我读到包内三份文本是按**窗口那个程序**那份出口重渲染的（`schema **mmdm.api/4**, 44 operators, 2 module block(s)`），三条逐字节 + 双向集合判据全 `[OK]`（PYTHON-API：43 visible operators / 189 parameters / 2 module block(s)；CONTROL-PORT：`protocol **mmdm.control/5**` **未涨** —— 与它「端口收/发字段一个没动、故不涨」那条决定一致）。
+**我另外核了它自报里风险最高的那一处** ——「6 处既有判据被重钉」：我读了两处最敏感的 diff（`tests/test_08_h2.py` 的 `rc 1 → 2` 与新 needle `--require-h2 must be a switch`；`tests/test_78_physics_fences.py` 把「形状族（压根不是整数）由参数表拒绝 ⇒ rc=2」与「意思族（是整数但不是那算子收的值）由算子拒绝 ⇒ rc=1」各自的码与点名分开写进 docstring 与逐取值），确认是**同一件事被判在更早一处、码更严**（拒绝 = 什么都没做），**没有一处放宽**。同类另四处（`test_06_bake` 的 needle、`test_05_profile`+`test_75_preroll` 的形状/意思两族拆分、`test_10_whole_motion_fold` 改从 stderr 读、`test_124` 的表解析器学会新末格）也都记了改前/改后。
+两个决定我读过并认：① `mmdm.api /3 → /4`（每个参数多一格类型；读旧号的人以为只有「名字/必填/收不收值/说明/闭集」五格）；② `mmdm.control` 停在 `/5`**不涨**（端口收发的字段与 `params` 收的 JSON 种类一格没动，变的只是「哪一个算子的哪一个参数收不下哪段文本」——那是算子自己那份声明的读者，跟着 `mmdm.api` 走）。反证两条都是**真跑真撤**：Python 面改回一律 `str()` ⇒ 4 条红并点名 `'FlagScopeError' != 'InvalidParamsError'`；`motion_set_key.frame` 改 `Text` ⇒ 4 条红并点名 `cli: the refusal does not name 'text'`。
+它如实交代的三条边界我认并记下：① 有几个算子的开关拼法比声明**更窄**（`collapse --pmx_ik_fold` 只收 `on`/`off`）⇒ 统一到声明是那些算子自己的票（ADR-0007 有那笔账「别的算子在执行期自己点名的失败仍报 1」）；② 「整数但语义不合法」（越界/非负/落在 profile 允许集合）与闭集 `values` 仍归算子；③ 返回值那一半本票不动（0041 那一票已经落了它的来源：`data_json` + 每条算子自己的 `answer_carries_data` + 会话状态那份）。另：该 feature 的 `spec.md` **在仓库里不存在**（只有 issue），本票只读了票面。
 
 - [x] 每条算子的参数声明里读得到类型（今天只有名字、是否必填、是否收值、一句说明与闭集取值）。
 - [x] 四条前端对同一个不合形状的输入给出同一个结论（拒绝，码与判词一致）。
