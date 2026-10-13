@@ -43,9 +43,9 @@ bool is_one_of(const std::vector<std::string> &options, const std::string &answe
 //   那个闭集本身：枚举里的每一类各一次。列它的人与按名字找它的人读的都是这一份 —— 闭集加一类
 //   只改这一行（这一类叫什么仍只有 file_dialog_kind_name 那一处知道）。
 const FileDialogKind *all_file_dialog_kinds(std::size_t *count) {
-    static const FileDialogKind kAll[] = {FileDialogKind::ImportPmxVmd, FileDialogKind::OpenModel,
-                                          FileDialogKind::OpenMotion,    FileDialogKind::OpenProject,
-                                          FileDialogKind::SaveProject,   FileDialogKind::ExportBakedVmd};
+    static const FileDialogKind kAll[] = {FileDialogKind::OpenModel,  FileDialogKind::OpenMotion,
+                                          FileDialogKind::OpenProject, FileDialogKind::SaveProject,
+                                          FileDialogKind::ExportBakedVmd};
     if (count != nullptr) *count = sizeof(kAll) / sizeof(kAll[0]);
     return kAll;
 }

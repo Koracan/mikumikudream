@@ -464,11 +464,17 @@ const std::vector<BuiltinScriptDecl>& script_table() {
         {"save_project", OperatorVisibility::Visible,
          "save the session into its project file, asking for a path only when it has none yet",
          "import mmdm\n"
+         "import mmdm_gui\n"
          "\n"
-         "# one action, several steps: ask the session where it already writes, then hand that path\n"
-         "# to the operator - an empty one means 'ask the interface layer for a path'.\n"
+         "# one action, several steps: ask the session where it already writes; only when it has no\n"
+         "# landing place AND there is something to save does this step ask the interface layer for a\n"
+         "# path (the interface layer's own capability: the window's dialogs and this script take their\n"
+         "# answers out of the SAME queue, so what drives one drives the other).\n"
          "_cell = mmdm.invoke_operator('state')['data']\n"
-         "_answer = mmdm.invoke_operator('save_project', path=_cell['project_path'])\n"
+         "_path = _cell['project_path']\n"
+         "if _cell['has_session'] and not _path:\n"
+         "    _path = mmdm_gui.ask_path('save-project')\n"
+         "_answer = mmdm.invoke_operator('save_project', path=_path)\n"
          "# the operator's own conclusion is what this row reports: a script relays, it does not\n"
          "# write a second sentence for the same step.\n"
          "print(_answer['log'][0])\n"},
@@ -659,6 +665,7 @@ AppOutcome do_align_camera(AppSession& session, const AppAction& row) { return s
 AppOutcome do_help_usage(AppSession& session, const AppAction& row) { return session.help_usage(row.name); }
 AppOutcome do_help_about(AppSession& session, const AppAction& row) { return session.help_about(row.name); }
 AppOutcome do_quit(AppSession& session, const AppAction& row) { return session.quit(row.name); }
+
 
 
 const std::vector<WindowOwnCommand>& window_own_commands() {

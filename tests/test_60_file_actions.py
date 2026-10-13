@@ -420,13 +420,12 @@ class DialogPathTest(unittest.TestCase):
             self.assertIn(entry["source"], ("offscreen", "dialog"), entry)
 
     def test_the_same_answer_queue_drives_the_built_in_script_and_the_op(self):
-        """同一条注入队列驱动**菜单那一项**与**旁路 op**：各写一份产物出来，两份必须逐字节相同。
+        """同一条注入队列驱动**菜单那一项**与**旁路 op**：两样读数都要对得上。
 
-        这一条原来读的是那一行 [DIALOG] 读数（面板 / 路径从哪来）。保存工程那条路今天先把"落点"
-        问会话自己（存过一次就存回原处），没有才要一个路径 —— 那一次要路径发生在**算子实现内部**，
-        而算子的答案里没有"我开过哪个对话框"这一格（旧面那条路的结论里才有）。所以这一条改成
-        读**产物**：两个入口各写一份，字节逐位相同 —— 判的还是"同一条队列驱动两个入口"，而它的
-        证据从一行读数换成了产物本身（弱的那一半如实记在票面 Comments 里）。"""
+        ① 那一行 [DIALOG] 读数（哪一个对话框、路径从哪来、过滤器是什么）：保存工程那条内置脚本
+           要一个路径那一步走的就是**界面层那条能力**（脚本里的 `mmdm_gui.ask_path('save-project')`），
+           它取答复的地方与窗口自己点菜单时是**同一条队列** —— 所以那一行读数留在脚本自己的输出里。
+        ② 产物：两个入口各写一份，字节逐位相同 + 脚本报的 sha256 与盘上的一致。"""
         target = work("queue-driven.project.json")
         proc = run_probe("open-model:" + FIXTURE_MODEL, "trigger:mmdm_action_save_project",
                          env={"MMDM_FILE_DIALOG_ANSWERS": target})
@@ -440,7 +439,18 @@ class DialogPathTest(unittest.TestCase):
         self.assertIsNotNone(match, "the save step did not report the product's sha256: %s" % step["raw"])
         self.assertEqual(match.group("sha"), sha256_of(target),
                          "the sha256 the script reported differs from the one on disk: %s" % step["raw"])
-        #   旁路 op 用同一个答案写同一个产物：两条入口的产物逐字节相同。
+        #   ① 那一行 [DIALOG] 读数：脚本要路径那一步走的是界面层那条能力，它自己把这一行报出来
+        #   （路径来自注入队列、要的是 save-project 那一种）——"脚本问的东西与窗口问的东西是同一件"
+        #   在这里读得到，不用去猜。
+        dialogs = dialog_lines(proc)
+        self.assertEqual(len(dialogs), 1,
+                         "the script's 'ask for a path' step left no [DIALOG] reading (that step has to go"
+                         " through the interface layer, which is the one that reports it):\n%s" % blob)
+        self.assertEqual(dialogs[0]["kind"], "save-project", dialogs[0])
+        self.assertEqual(dialogs[0]["source"], "queue",
+                         "the path the script took did not come out of the injected queue: %s" % dialogs[0])
+        self.assertEqual(dialogs[0]["path"], target, dialogs[0])
+        #   ② 旁路 op 用同一个答案写同一个产物：两条入口的产物逐字节相同。
         direct = work("queue-driven-direct.project.json")
         proc2 = run_probe("open-model:" + FIXTURE_MODEL, "save-project:" + direct)
         self.assertEqual(proc2.returncode, 0, text_of(proc2))

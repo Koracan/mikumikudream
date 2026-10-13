@@ -92,11 +92,13 @@
    换的是它们钉的那一项的名字与扩展名那条形状 —— "按扩展名分流"不是判据被删了，是**产品那一件事
    被删了**（票面要求的就是这句）。
 2. `test_60`：`test_the_same_answer_queue_drives_the_menu_item_and_the_op` →
-   `test_the_same_answer_queue_drives_the_built_in_script_and_the_op`：改成读**产物**
-   （菜单那一项写的与旁路 op 写的**逐字节相同** + 脚本自己报的 sha256 与盘上的一致）。
-   为什么：保存那条路"要一个路径"那一步现在开在**算子实现内部**，而算子的答案里没有"我开过哪个
-   对话框"这一格（旧面那条路的 `AppOutcome` 里才有），那行 `[DIALOG]` 读数**没了**（如实记在
-   "没做"里）。判的还是"同一条队列驱动两个入口"，证据从一行读数换成产物本身。
+   `test_the_same_answer_queue_drives_the_built_in_script_and_the_op`：判的两样都读 ——
+   ① 那一行 `[DIALOG]` 读数（哪一个对话框、路径从哪来、`source=queue`）＋
+   ② 产物（菜单那一项写的与旁路 op 写的**逐字节相同** + 脚本自己报的 sha256 与盘上的一致）。
+   （中间一个版本上这一条只读产物：那时"要一个路径"开在**算子实现内部**，而算子的答案里没有
+   "我开过哪个对话框"这一格。rebase 到票 07 之后**要路径那一步回到了脚本里**
+   —— `mmdm_gui.ask_path('save-project')`，界面层那条能力 —— 界面层把那一行报在脚本自己的输出里，
+   所以那一半读数回来了：这一条现在比原来**更强**，不是放宽。）
 3. `test_60`：`test_a_headless_menu_click_without_an_injection_refuses_all_three_by_name` 的保存那一格：
    判词从 `"no session yet"` 换成那条算子自己的缺会话句（`save_project: refusing: ... so there is no
    session to act on and nothing was done`）—— 同一件拒绝**全仓只有一句话**（`missing_context_reason()`），
@@ -135,16 +137,50 @@
    摘掉接线那一条（"点一项 ⇒ 会话账恰好长一行"）在探针那一侧仍是同一条判词（`check_window_op()` 未改），
    票面已有的反证 A/B（注掉一处 connect / 接成空 lambda）照旧打在那上面。
 
-**跑过的命令与结果**
+**rebase 到 `f5a427b`（票 10 + 票 07 落地之后）的重述与重跑读数**
+
+冲突一处（`src/gui/session_executor.cpp` 顶部那句 include：票 07 的注释与我的注释各说了一件事，
+两边都留 = 一句），其余是自动合并。**自动合并的一处语义残迹我自己修了**：
+`src/gui/file_dialogs.cpp` 的 `all_file_dialog_kinds()` 还列着 `FileDialogKind::ImportPmxVmd`
+（票 07 新加的那个闭集按老形状写的，而我把那个枚举项拿掉了 —— 编译期就会断，不只是漂）。
+合出来的形状是"对话框类别是**声明式**的（那一个闭集 + `find_file_dialog_kind` + `declared_file_dialog_kinds`）、
+导入**不再按扩展名分流**"——哪一边都没退回旧形状。
+
+按 tech lead 的要求①改了内置脚本：**"要一个路径"那一步现在走界面层那条能力**
+（`mmdm_gui.ask_path('save-project')` —— 就是票 07 那条共用答复队列 `next_answer()`），
+脚本自己那把路只有一句 `if _cell['has_session'] and not _path:`：有会话且没有落点才问，
+**没有会话时一次都不问**（那一句拒绝仍是那条算子自己的"缺会话"那句 —— 判词只有一处，
+`test_60` 里那条"没有会话时它不去问路径"的判据因此**一个字没改**还成立）。
+②号从 129 起：本票**没有**新建判据模块（菜单那几条加在既有的 `test_59_window_wiring.py` 里），
+`tests/run_all_collect.py` 里只动了我自己那个键（`test_59_window_wiring` 的冷启预算 25 → 26）。
+
+**跑过的命令与结果**（rebase 之后那一轮）
 
 ```
 mise run build                -> [OK] D:\Koracan\source\cpp\mikumikudream\.dsh\wt\t06\build\mmdm.exe
-mise run test --tier fast --no-build
-[RESULT] passed 2457, failed 0, errored 0, skipped 0, unknown 0 (per-item reasons are in the result file); not run full tier 399 cases (run them with: mise run test --tier full); self-test tier 260 cases (run them with: mise run test --tier self-test); foreign build 0 cases; prestage not run (this run has no module that needs packaged artifacts)
+mise run test --tier fast
+[RESULT] passed 2496, failed 0, errored 0, skipped 0, unknown 0 (per-item reasons are in the result file); not run full tier 399 cases (run them with: mise run test --tier full); self-test tier 260 cases (run them with: mise run test --tier self-test); foreign build 0 cases; prestage not run (this run has no module that needs packaged artifacts)
 mise run test --tier self-test --no-build
 [RESULT] passed 260, failed 0, errored 0, skipped 0, unknown 0 (per-item reasons are in the result file)
 mise run portable-build       -> [OK] D:\Koracan\source\cpp\mikumikudream\.dsh\wt\t06\build\portable-build\mmdm.exe
 ```
+
+（rebase 之前那一轮是 `passed 2457 / 260`：条数差是票 10 与票 07 自己的用例进来了。）
+
+**三条反证臂（rebase 之后逐条重做，读数如下）**
+
+* A **勾选态不读下层**：`the_row_is_checked()` 里 `set_preview` 那一支 `return true` ⇒
+  `test_the_checked_state_is_read_from_the_session` 红：
+  `AssertionError: Lists differ: ['1','1'] != ['1','0'] ... : the session starts in the export preview:
+  [MENU] window menu row mmdm_action_view_preview_export ... checked=1`。
+* B **落点指向不存在的算子**：`mmdm_action_view_reset_physics` 的 target 改 `reset_physics_typo` ⇒
+  `TheMenuIsOneReadableTableTest` **2 failures**（`AssertionError: '0' != '1'` 与
+  `AssertionError: 'set_preview' != 'reset_physics_typo' ... the row and the wiring have drifted apart`）。
+* C **改回"菜单直调会话实现"**：预览两行的 landing 改 `Window` + 一个直接调 `session.set_preview()`
+  的窗口处理 ⇒ `TheRowLandsOnTheOperatorAndNotOnTheSessionItselfTest` 红：
+  `AssertionError: Tuples differ: ('1','ok') != ('0','refused')`（没有会话时它静默落下去、账上多一行）。
+
+三条都改回原形状之后：`mise run build` 绿、`test_59_window_wiring` 52 条全绿。
 
 **没做 / 不确定**
 
@@ -153,11 +189,21 @@ mise run portable-build       -> [OK] D:\Koracan\source\cpp\mikumikudream\.dsh\w
   `mise run portable-build`，打包验收那一步留给全量档。
 * **没跑 bench**：本票没动每次调用都走的共享路（`gate()` / `validate_params` / `flag_scope_error`
   一个字没改），票 11 那条注释就是这条纪律的写法。
-* **内置脚本随包形态没做**（一份 .py 随包 + 关字节码写出 + 逐名双向白名单 + 包内清单）：脚本本体
-  今天写在 `builtin_scripts()` 里（编进二进制）。spec 里写着这条形状，但它不在这张票面的勾选项里，
-  也**不确定**归票 07 还是票 09（两票都没写它）—— 我没有替谁决定。
-* **保存那次对话框的 `[DIALOG]` 读数没了**（理由见判据第 2 条）：其余每一条对话框照样有那一行
-  （菜单那一层问的那些、旁路 op 那些）。
+* **内置脚本随包形态没做**（一份 .py 随包 + 关字节码写出 + 逐名双向白名单 + 包内清单）。**今天这一版
+  脚本是怎么被带进二进制的**：源码是一个 C++ **字符串字面量**，写在
+  `src/gui/session_executor.cpp` 的 `script_table()` 里（连同名字、可见性与那一句 doc），编译期就
+  进了 `mmdm_gui.exe`；跑的时候把这个字符串交给那**唯一**一份执行器（`mmdm::ScriptInterpreter`，
+  `src/cli/embedded_python.cpp`），用的是它自己那一个命名空间。**spec 里那条形状还差**：
+  ① 脚本本体作为**一份文件随包**（打包时复制进包，而不是编进二进制）；② 写出时**关字节码**（不让
+  `__pycache__` 这种落产物进包）；③ "哪几条脚本这一版有"的**逐名双向白名单**（包里清单 ↔ 注册表
+  逐名对账，多一条少一条都点名）；④ 包内清单本身。这条形状不在这张票面的勾选项里，我按 tech lead
+  的指示把差的那几步记在这里，**由票 09 收**。
+* **保存那次对话框的 `[DIALOG]` 读数**：中间一个版本上它没了（理由见判据第 2 条），
+  **rebase 到票 07 之后回来了**（要路径那一步在脚本里、走界面层那条能力，界面层自己把那一行报在
+  脚本的输出里）—— 这一条不再算"没做"。
+* **`toggle_physics` 进了旧面的机读块与 mcp 那条动词的视野**（tech lead 自己会核）：rebase 之后的
+  快档 **2496 条全绿、一条都没跟着动** —— 也就是说今天没有任何判据要求旧面那族"只有哪几条"，
+  只有票 08 删整族的时候要处理它。
 * **`set_preview` 没有会话时现在拒绝**（具名、什么都没做）：以前菜单那一项会把那一格先落下去
   （实现允许那样）。这是"菜单落到算子上"的直接后果 —— 那一行的声明写着它要一个现成会话。
   要不要让它"没有会话时也落下去"，是**那一行的声明**要不要改的事，不是接线的事；本票如实钉在
