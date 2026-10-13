@@ -3,7 +3,6 @@
 bench-readings
 cli-bake-pipeline
 cli-help-surface
-cli-session-host
 command-surface
 control-rig
 digest-on-demand
