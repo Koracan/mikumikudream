@@ -607,13 +607,16 @@ class ContractTest(unittest.TestCase):
             self.assertNotIn("（票", fields["label"],
                              "the display text of %s still carries a fossilised suffix: %s"
                              % (name, fields))
-        #   20 = 19 + 1, and both halves were read off the commits (the same account as test_62):
-        #     * the 19 already carried the physics-preview row (gui-wiring 09, 48b721b7: 14 -> 15) and the
-        #       reset-physics row (real-time-preview 05, 64cb775a: 18 -> 19);
-        #     * the +1 is the menu rewiring that split 'import PMX . VMD' into two rows (open_model /
+        #   20 = 19 + 1, both halves measured commit by commit (git log -G on this file, short shas):
+        #     * the 19: 14 (gui-wiring 05, 78e8df7b) -> 15 (the physics-preview row, gui-wiring 09, 48b721b7)
+        #       -> 16 (the align-session-camera row, gui-wiring 10, 51b73c2e) -> 19 (real-time-preview 05,
+        #       64cb775a: the two preview cells landed in real-time-preview 04, cff1a9be, and this module
+        #       caught up with them in that same commit, together with reset physics);
+        #     * the +1: the menu rewiring that split 'import PMX . VMD' into two rows (open_model /
         #       open_motion, session-command-layer-removal 06, cbc15fd0). That ticket brought test_59 / 60 /
-        #       64 / 82 along and missed this module (and test_61 / test_62) - this criterion counts 'the list
-        #       is still the same one', so it should have gone red right then.
+        #       64 / 82 along and missed this module (and test_61 / test_62); test_66 caught up in that
+        #       feature's ticket 08 (66cabea9) and these three caught up on green/full-tier. This criterion
+        #       counts that the list is still the same one, so it should have gone red right then.
         #   the same list and the same number as the other ledgers (test_59/60/61/62/64/66/82).
         self.assertEqual(len([n for n, s in ACTIONS.items() if s[2] == 0]), 20,
                          "every entry of the action ledger must be ticket=0 by now (the old 16 plus align-session-camera,"

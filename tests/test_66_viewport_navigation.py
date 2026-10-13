@@ -755,11 +755,16 @@ class ContractTest(ProbeCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         found = action_names(proc)
-        #   20 = 19 + 1（两截的来历都读过 commit，与 test_61 / test_62 / test_63 同一份口径）：
-        #     * 19 里已经含着物理预览那一行（gui-wiring 09 的 48b721b7 把它从 14 改到 15）与
-        #       重置物理那一行（real-time-preview 05 的 64cb775a，18 -> 19）；
-        #     * +1 是菜单改接线那一票把“导入 PMX · VMD”拆成两项（open_model / open_motion，
-        #       session-command-layer-removal 06 的 cbc15fd0）。
+        #   20 = 19 + 1（来历与 test_61 / test_62 / test_63 同一份口径；每一截都逐个 commit 量过，
+        #   本文件自己那条链是）：
+        #     * 19：16（本模块建起来时就是它，gui-wiring 10 的 51b73c2e —— 物理预览那一行更早就已经在
+        #       里面了：test_61 / test_62 是在 gui-wiring 09 的 48b721b7 上把它从 14 改到 15 的）-> 18
+        #       （预览那两格，real-time-preview 04 的 cff1a9be）-> 19（重置物理，real-time-preview 05 的
+        #       64cb775a）；
+        #     * +1：菜单改接线那一票把“导入 PMX · VMD”拆成两项（open_model / open_motion，
+        #       session-command-layer-removal 06 的 cbc15fd0）—— 本模块由同一 feature 的票 08（66cabea9）
+        #       跟着它补齐，test_61 / test_62 / test_63 在 green/full-tier 上补齐。
+        #   （这一句原来把 +1 说成物理预览那一行：不是 —— 那一行早在 19 里，见上面那几个 commit。）
         self.assertEqual(len(found), 20, sorted(found))
         line = found.get("mmdm_action_view_align_camera")
         self.assertIsNotNone(line, sorted(found))

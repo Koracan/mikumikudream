@@ -256,3 +256,46 @@ mise run portable-build       -> [OK] D:\Koracan\source\cpp\mikumikudream\.dsh\w
   （读数 `build/test-results/20261013T174555Z-full-j8.txt`：非 pass 只有 `test_108`×2 与 `test_118`×2）；
   快档整跑前后都是 `passed 2552, failed 4`（同上那 4 条）、自检档 `passed 260`。
   另：`test_66` 里「同一个数（20）」的来历注释已与 `test_61/62/63` 对齐（同一份按 commit 量的口径），断言一字未动。
+### 全量档收尾（分支 `green/full-tier`）：本票漏掉的两笔
+
+收尾那一票在 main 的内容上量全量档，红里有两处是本票（06）的账：动作账那一格数字，与"菜单那一行
+搬到算子面之后掉了一格写回缝记录"。判据一字未放宽：第 1 条是"跟着产品读数走"，第 2 条是**修产品**。
+
+1. **那三条的动作账本 19 → 20**（`test_61` / `test_62` / `test_63` 各一条 `19 != 20`；判的还是"名单还是那一份"）。
+   20 条今天读得出来，两截来历都读过 commit：19 那一截里**已经**含着物理预览那一行（gui-wiring 09 的
+   `48b721b7`，14 → 15）与重置物理那一行（real-time-preview 05 的 `64cb775a`，18 → 19）；**+1 是本票**把
+   "导入 PMX · VMD"拆成两项（`open_model` / `open_motion`）。本票改齐了 `test_59` / `test_60` / `test_64` / `test_82`
+   （上面第 4 条就是那张 19 → 20 的账），**漏了** `test_61` / `test_62` / `test_63`（`test_66` 由票 08 的
+   `66cabea9` 补齐）。那三条判的就是"名单还是那一份"，所以本票落地那一刻它们就该红；今天把三处的数改到 20，
+   并把这两截来历写进那三处注释（`test_62` 那一条是本票这一截的完整口径）。
+2. **写回缝那一笔（"谁写了编辑数据"）在算子面上掉了 —— 真产品退化，已修**（`test_61` 的 `KeyposeTest` 第 2 条：
+   `test_the_menu_item_writes_the_visible_pose_at_frame_zero`，红在 `edit_operator` 那一格）。
+   本票把菜单那一行的落点从"界面层直调会话实现"改成"递给算子"（验收清单第 1 条要的那件事）之后，
+   `mmdm_action_keypose` 那一下的结论不再由 `AppSession::keypose` 交回来的那份 `AppOutcome` 当结论，而是
+   `run_the_operator_row()` 从答案的文本 + 数据里**重新拼**一份 —— 那一份里 `edit_attempted` / `edit_wrote` /
+   `edit_operator` / `edit_has_translation` / `edit_has_rotation` 那几格是**默认值**，而跑过的实现记下来的东西
+   只落在会话自己那份 outcome 上。于是"打关键帧"这一下明明穿过了写回缝（`motion_set_key` 真的写了键、编辑数据
+   摘要真的变了、`[STEP]` 那一行也写着 `through the operator .motion_set_key.`），窗口那条逐 op 证据行
+   （`[GIZMO]`）却报"什么都没写" —— 缺格被读成了"没写"。读数（同一个窗口、同一串 op，第 4 条 op =
+   `trigger:mmdm_action_keypose`）：
+   * 改前：`[GIZMO] window op 4 ... edit_attempted=0 edit_wrote=0 edit_bypassed=0 edit_operator=- edit_translation=0 edit_rotation=0`
+     （判据就在这一格上红：`+ motion_set_key`）；
+   * 改后：`[GIZMO] window op 4 ... edit_attempted=1 edit_wrote=1 edit_bypassed=0 edit_operator=motion_set_key edit_translation=1 edit_rotation=1`
+     （`test_61` 整模块 40 条全绿；`edit_translation=1 edit_rotation=1` 也正是"打键写的是**整个**姿态"那一格）；
+   * 控制组：把这三笔改动 `git stash` 掉、重建、同一条 op 的读数回到上面那份"改前"，`git stash pop` + 重建
+     之后又是"改后" ⇒ 绿是这三笔带来的。
+   修法（三处，各一处职责）：`AppWriteBack` 那一笔记录落在**会话**上（`src/gui/app_session.h` 的 `AppWriteBack`
+   + `last_write_back()`）；唯一的写者仍是那个从 `GizmoOpResult` 里读缝那几格的地方（`AppSession::fill_edit`，
+   只有真的走到写回那一步才推进世代号）；而唯一把"这一次点击"拼成结论的地方（`src/gui/session_executor.cpp` 的
+   `run_the_operator_row`）**按世代号**把那一笔取回来填进那几格 —— 世代号没动 = 这一下没写编辑数据，所以
+   "没写"与"写了但读数掉了"分得开（`undo` / `redo` 那几行照旧是 0 / `-`）。判据一字未改：这一条判的还是
+   "菜单那一项写的确实是可见姿态、写它的是那条写回缝算子"。
+
+
+补记（同一个数的来历，四处现在是**同一份口径**）：`test_61` / `test_62` / `test_63` / `test_66` 那四处的注释
+各带**自己那条链**的短 sha —— 14（`test_61` 的 `4ce30282` / `test_62` 的 `af136cf9` / `test_63` 的 `78e8df7b`）、
+`test_66` 是 16（`51b73c2e`，它建起来时物理预览那一行就在里面了）-> 15（`48b721b7`）-> 16（`51b73c2e`）-> 18
+（`cff1a9be`）-> 19（`64cb775a`，`test_63` 是 16 -> 19 在`64cb775a`那一步一起补的）-> 20（本票那一截）。
+`test_66` 那处原来把 +1 说成"票 06 加的物理预览"：**那一行早在 19 里**，tech lead 的 `2bed6ca4` 与这一笔
+把四处改对；四处的**判法一个字没动**（只改来历的说法），四支各自的 `--pattern` 读数：`test_61` 40 / `test_62` 23 /
+`test_63` 34 / `test_66` 35，全 0 failed。
