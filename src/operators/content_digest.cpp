@@ -4,7 +4,7 @@ namespace mmdm {
 
 const std::vector<DigestScopeDecl>& digest_scope_decls() {
     //   这一行就是「摘要算子接受哪几个作用域」的唯一来源，住在这里的理由是结构上的：
-    //   cli 读不到 gui 的头文件，而会话命令那张声明表在 cli、实现在算子层。
+    //   会话上那些动作的声明表与摘要的实现那一半分住算子层与 gui 两层，而算子层读不到 gui 的头文件。
     static const std::vector<DigestScopeDecl> table = {
         {kDigestScopeEditData,
          "the whole edit data of the session (the source bytes, the vertices and the motion keys are all"

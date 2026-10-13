@@ -3,7 +3,7 @@
 # 用法：把**这个文件夹**放进 PATH，然后就
 #     mmdm-mcp status                 现在是什么（端口 / 窗口 / 会话状态，外加窗口的 pid）
 #     mmdm-mcp list [--all]           我能调什么（算子清单；默认只列可见的）
-#     mmdm-mcp help <名字>            一个算子或一条会话命令
+#     mmdm-mcp help <名字>            一个算子
 #     mmdm-mcp request '<json>'       把一条请求原样发出去（'{"op":"status"}' 这样写；或 | mmdm-mcp request --）
 #
 # 参数里带双引号的 JSON 在交互式 PowerShell 里要用**单引号**包住那一格（PowerShell 自己的解析规矩）。

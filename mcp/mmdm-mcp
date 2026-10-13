@@ -7,7 +7,7 @@
 # 用法：把**这个文件夹**放进 PATH，然后就
 #     mmdm-mcp status                 现在是什么（端口 / 窗口 / 会话状态，外加窗口的 pid）
 #     mmdm-mcp list [--all]           我能调什么（算子清单；默认只列可见的）
-#     mmdm-mcp help <名字>            一个算子或一条会话命令
+#     mmdm-mcp help <名字>            一个算子
 #     mmdm-mcp request '<json>' | mmdm-mcp request -   把一条请求原样发出去（- 或 -- = 从 stdin 读）
 #
 # 这一份不要求任何配置：没有路径、端口或数据目录要设。$MMDM_DATA_DIR 由包内那个 exe 自己认。

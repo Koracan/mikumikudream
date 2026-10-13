@@ -3,7 +3,7 @@
 // 上面坐着的都是这一份的读者，各人取自己那一格：
 //   * 算子自己的声明（src/operators/content_digest_operator.cpp）：名字、scope 的**合法取值**
 //     与判词 —— 都从这张表拼出来；
-//   * cli 的会话命令声明（src/cli/embedded_python.cpp 的 digest）：scope 那一格的闭集就是
+//   * 会话上那些动作的声明表（src/operators/session_decls.cpp 的 digest）：scope 那一格的闭集就是
 //     这几个名字（digest_scope_names_text(",")）；
 //   * 实现里认作用域：先 `digest_scope_slot()` 取槽位，再按槽位分派，不再抄一份名字 if/else。
 //
@@ -17,7 +17,7 @@
 
 namespace mmdm {
 
-//   摘要算子的稳定名：注册表里的名字，也就是会话命令打出去的那个操作数。
+//   摘要算子的稳定名：注册表里的名字，也就是会话上那些动作打出去的那个操作数。
 constexpr const char* kContentDigestOperatorName = "content_digest";
 
 //   三个作用域。取值是**闭集**：不认识的名字一律具名拒绝，不许静默当成某一个作用域。

@@ -8,7 +8,7 @@
 #include "gui/session_camera.h"
 #include "eval/ik_constraint_graph.h"
 #include "gui/undo.h"
-#include "gui/preview_modes.h"    // 预览模式的两个名字（入口参数表与会话命令声明表引的是同一份）
+#include "gui/preview_modes.h"    // 预览模式的两个名字（入口参数表与会话上那些动作的声明表引的是同一份）
 #include "gui/project_file.h"
 
 #include <cstddef>
@@ -519,7 +519,7 @@ public:
     // 判 + 请求：把策略套在步进器上，需要重建就重建。seed_frame 由调用方给（= 这一趟要从哪一帧
     // 连续跑），返回值是真正采取的理由（None = 没有重建）。
     WorldRebuildReason advance_world_policy(FrameIndex seed_frame);
-    // **切这一格**（会话此刻在看哪一份预览）落到世界那一侧要做的两件事。它是那条会话命令的实现面：
+    // **切这一格**（会话此刻在看哪一份预览）落到世界那一侧要做的两件事。它是那条动作的实现面：
     //   * 切到 StartFrame（导出）：**同步**重建 + 从起始帧连续跑到你站的这一帧（含预滚）—— 返回时
     //     "我在导出预览"就是真的（世界真的站在那一帧上，字节是从起始帧跑过来的那一份）。
     //   * 切到 CurrentState（实时）：**接着**那份世界继续走 —— 不重建、不重新播种、不动世界帧号。

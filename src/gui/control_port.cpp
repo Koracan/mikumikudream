@@ -2290,7 +2290,7 @@ struct ControlPort::Impl {
             refresh_note = window->session().refresh_after_edit();
         }
         //   这一条**不推窗口**：它答的是这次算子跑出来的产物，不是"窗口里画的那一份"—— 算子名
-        //   不是一条会话命令的名字，所以这一次执行里没有谁**点名**要外观。收尾那一处只有一份
+        //   不是一条会话上的动作的名字，所以这一次执行里没有谁**点名**要外观。收尾那一处只有一份
         //   （MainWindow::show_the_session_now()）：点了名的那条请求（run_script，见下）走它。
         outcome.log = result.log;
         outcome.outputs = result.outputs;
@@ -2417,7 +2417,7 @@ struct ControlPort::Impl {
         const mmdm::ScriptReport report = runner.run(code);
         clear_session_access();
         if (binding != nullptr) binding->note(code, report);
-        //   同一件事的另一半 —— 这一次执行里**有人点名要了外观**（脚本跑了那条会话命令）⇒ 窗口
+        //   同一件事的另一半 —— 这一次执行里**有人点名要了外观**（脚本跑了那条动作）⇒ 窗口
         //   跟着会话走：它要画，所以它要那一批字节。别的一律不推（跑过东西而没人点名的那几条
         //   也算：这一条路径**默认什么都不算**）。读走即清：下一条请求重新算"这一次点了名没有"。
         const bool named = binding != nullptr && binding->take_the_naming();
@@ -2425,7 +2425,7 @@ struct ControlPort::Impl {
         outcome.text = report.text;
         outcome.traceback = report.traceback;
         //   这一格是**这一次执行新增的会话账行**（前后各读一次会话账，取那一段）—— 落成会话账的
-        //   只有"真的动了会话的动作"，所以脚本没跑会话命令时它是空的（不是整份账，也不是上一次的）。
+        //   只有"真的动了会话的动作"，所以脚本没跑动作时它是空的（不是整份账，也不是上一次的）。
         outcome.log = report.account_lines;
         outcome.exit_code = report.exit_code;
         if (report.refused || !report.ran) {

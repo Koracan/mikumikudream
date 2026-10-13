@@ -31,7 +31,7 @@ public:
     bool viewport_batch(std::string* hex, std::string* problem) override;
     bool one_frame(int frame, std::string* hex, std::string* problem) override;
 
-    //   这一次点名算出来的那 64 位：会话命令把它放进自己那一封答案里（digest_value 那一格）。
+    //   这一次点名算出来的那 64 位：那条算子把它放进自己那一封答案里（digest_value 那一格）。
     //   它只由上面那三个入口写；调用方在同一次点名之前先清一次，于是读到的**一定**是这一次算的
     //   （不是上一次的旧值 —— 没被点名时它就该是空的）。
     const std::string& last_value() const { return last_value_; }

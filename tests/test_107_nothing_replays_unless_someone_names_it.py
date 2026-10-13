@@ -112,8 +112,8 @@ EDIT_COMPONENT = "py"
 EDIT_VALUE = 12.3456789
 #: 读写那几对读数落在哪一帧：便宜又确定的一帧（编辑与点名的读都在它上面）。
 READ_FRAME = 5
-#: 那两条**只读**的路（各点一次名要一份摘要）：会话命令那条路与算子入口那条路。
-READ_ARMS = ("the session command", "the operator entry")
+#: 那两条**只读**的路（各点一次名要一份摘要）：脚本入口那条路与算子入口那条路。
+READ_ARMS = ("the script face", "the operator entry")
 #: 那一条真的改了值的编辑（身份那一格必须涨的那一半）。
 EDIT_ARM = "a real edit"
 
@@ -340,7 +340,7 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
         cls.bake = cls.run_bake()
 
         #   读写那一对读数（都在同一台会话上、都在下面这一帧上）：**点名要一份摘要**是只读请求 ——
-        #   会话命令那条路与**算子入口**那条路各点一次，身份那一格（编辑版本号）必须一动不动；而一条
+        #   脚本入口那条路与**算子入口**那条路各点一次，身份那一格（编辑版本号）必须一动不动；而一条
         #   **真的改了值**的编辑必须让那一格涨。两半都在同一处读：身份来自点名要来的外观，值来自
         #   点名要来的编辑数据摘要。
         cls.readings = {}
@@ -431,7 +431,7 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
 
     @classmethod
     def named_digest(cls, mark):
-        """点名要一份编辑数据摘要（**会话命令**那条路）：交回那 64 位。"""
+        """点名要一份编辑数据摘要（**脚本入口**那条路）：交回那 64 位。"""
         answer = cls.run_script("import json\nprint(%r,"
                                 " json.dumps(mmdm.invoke_operator('digest', scope='edit_data', frame='None', start_frame='None', preview='None')['data'],"
                                 " sort_keys=True))" % mark)
@@ -528,7 +528,7 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
     # ---- 判据 ----
 
     def test_naming_a_digest_does_not_move_the_identity_cell(self):
-        #   读不动：两条只读请求（会话命令那条路与算子入口那条路）前后，身份那一格的编辑版本号
+        #   读不动：两条只读请求（脚本入口那条路与算子入口那条路）前后，身份那一格的编辑版本号
         #   逐字不变。
         problems = []
         for label in READ_ARMS:

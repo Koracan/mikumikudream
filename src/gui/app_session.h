@@ -492,15 +492,15 @@ public:
     AppState state() const;
     AppPhysics physics();
     //   证据只有被点名时才产生：这两条是**同一次**计算的两种用法 —— 探针直接读 evidence()，
-    //   会话命令走 evidence_command()（它把读数交给调用方，好让它进那条命令自己的答案）。
+    //   算子那条路走 evidence_command()（它把读数交给调用方，好让它进那条命令自己的答案）。
     AppEvidence evidence();
     AppOutcome evidence_command(AppEvidence* reading, const std::string& action = std::string());
-    //   外观同理：只有被点名时才装配。会话命令走 appearance_command()（读数进那一条命令自己的
+    //   外观同理：只有被点名时才装配。算子那条路走 appearance_command()（读数进那一条命令自己的
     //   答案），窗口那条路（要画的那一份）与探针那条路（要报的那一份）走 name_the_appearance()。
     AppAppearance appearance();
     AppOutcome appearance_command(AppAppearance* reading, const std::string& action = std::string());
     //   摘要同理：只有被点名时才由**摘要算子**算（本仓唯一按请求算内容摘要的地方）。
-    //   这条会话命令**自己不算摘要** —— 绕过算子直接调 edit_digest_now() 就是第二条缝。它只把声明里那
+    //   这条算子**自己不算摘要** —— 绕过算子直接调 edit_digest_now() 就是第二条缝。它只把声明里那
     //   四格原样交给算子，再把算子交回来的那 64 位放进这一条命令自己的答案里。
     AppOutcome digest_command(const std::string& scope, const std::string& frame,
                               const std::string& start_frame, const std::string& preview,
@@ -559,7 +559,7 @@ public:
     AppOutcome note_playback(int ticks, int from_frame, int to_frame, int session_frame,
                              const std::string& action = std::string());
 
-    //   控制台那一次执行的**账**。它不是一条会话命令（会话命令是脚本自己在会话上跑的那些），
+    //   控制台那一次执行的**账**。它不是会话上的动作（那些是脚本自己在会话上跑的那些），
     //   但每一次执行都要在命令日志里留下**恰好一行** —— 否则「每条 op 恰好一行」那条契约有洞。
     //   结论与点名文本由调用方给（那是执行器的文本，接口文本，英文）。
     AppOutcome note_console(const std::string& code, const std::string& verdict, bool ok,
@@ -579,7 +579,7 @@ public:
     //   窗口那几条编辑路走 GizmoSession，所以它们各做各的；**控制端口那条 invoke 路**直接调算子，
     //   于是它要的是这**同一个**收尾 —— 不重算的话，同一帧读出来还是编辑前的字节（视图、dump 与
     //   烘焙读的都是它），撤销栈上那一格也留着编辑前的世界。
-    //   它**不记命令日志**：这不是一条会话命令，是执行那一侧的收尾。返回非空 = 那一句点名。
+    //   它**不记命令日志**：这不是会话上的动作，是执行那一侧的收尾。返回非空 = 那一句点名。
     std::string refresh_after_edit();
 
 private:

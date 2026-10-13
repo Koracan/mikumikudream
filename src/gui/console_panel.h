@@ -32,7 +32,7 @@ public:
     QDockWidget* dock() const { return dock_; }
 
     // 宿主告诉这一层「这一次执行跑在谁身上」。返回空值 = 这个前端没有会话（于是每一条
-    // 会话命令按缺会话具名拒绝）。
+    // 会话上的动作按缺会话具名拒绝）。
     void set_target_provider(std::function<mmdm::SessionAccess*()> provider);
 
     // 跑一段代码（面板的「运行」按钮、回车、窗口探针那条 op 都走它 —— 一条路径）。

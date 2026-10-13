@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""每条会话命令的耗时与相位分布：一份可复跑的基准（取证工具，不是判据）。
+"""每条算子的耗时与相位分布：一份可复跑的基准（取证工具，不是判据）。
 
 这里跑的是**真资产**与一份与那次试用**同形状**的 268 条命令脚本（同帧、同骨、同算式）。它做四件事：
 
 1. 把那份脚本写到 --out（--script-name 决定文件名，--script-path 指向一份已经在那儿的），
    --script-only 只做这一步就退：不起窗口、不出读数 —— 验收就是这样把新 API 那一份留在真资产旁边、
    与那次试用那份并存的；
-2. **一条会话命令一条控制端口请求**地跑完，每条命令前后各读一次那条按需的相位读数（op=phases），
+2. **一条算子一条控制端口请求**地跑完，每条算子前后各读一次那条按需的相位读数（op=phases），
    记下 duration_ms / queue.waited_ms 与两次读的差；
 3. 把全部读数写成一份 JSON，并按 kind 打一张汇总表（条数 / 和 / 均值 / 最大，以及每一相的毫秒和）；
 4. --once：整个脚本作为**一条** run_script 请求跑一遍（那次试用与验收的那个形状），量它的总墙钟，
@@ -366,7 +366,7 @@ def script_facts(path):
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(
         description="write the 268-command script and run it against the real fixtures: one control-port"
-                    " request per session command (each command's duration_ms and phase delta), or the whole"
+                    " request per operator (each operator's duration_ms and phase delta), or the whole"
                     " script as ONE run_script request (--once), or just the script file (--script-only)")
     parser.add_argument("--gui", default=os.path.join(REPO_ROOT, "build", "mmdm_gui.exe"),
                         help="the window binary to drive (default: build/mmdm_gui.exe)")
@@ -386,7 +386,7 @@ def parse_args(argv=None):
                              " script beside the real assets)")
     parser.add_argument("--once", action="store_true",
                         help="run the whole script as ONE run_script request (the trial's shape) instead of one"
-                             " request per session command")
+                             " request per operator")
     parser.add_argument("--from", dest="first", type=int, default=0,
                         help="start at this command index (default 0; the script file always holds all of them)")
     parser.add_argument("--to", dest="last", type=int, default=None,

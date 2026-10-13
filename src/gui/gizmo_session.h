@@ -17,7 +17,7 @@ namespace gui {
 constexpr const char *kGizmoSchema = "mmdm_gui.gizmo.dump/1";
 
 //   七个姿态分量名**不在这里**：唯一那一份住在 eval/pose_components.h 的 pose_component_decls()
-//   （Qt 无关层，cli 与 gui 两边都 include 它）。名单住在 gui 里的时候 cli 读不到 ⇒ 会话命令的
+//   （Qt 无关层，cli 与 gui 两边都 include 它）。名单住在 gui 里的时候 cli 读不到 ⇒ 会话上那些动作的
 //   声明只能自己抄一份名字，声明与界面就一定会漂。
 
 struct GizmoPoseFields {

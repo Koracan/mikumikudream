@@ -1055,7 +1055,7 @@ void AppSession::name_the_appearance(AppOutcome *outcome) {
     fill_appearance_from(outcome, assembly);
 }
 
-//   点名要的那个读数（那条会话命令的答案读的是它）：与 name_the_appearance() 是同一次装配的两种
+//   点名要的那个读数（那条算子的答案读的是它）：与 name_the_appearance() 是同一次装配的两种
 //   用法 —— 一个写进结论的几格，一个交给调用方。
 AppAppearance AppSession::appearance() {
     AppAppearance reading;
@@ -1077,7 +1077,7 @@ AppAppearance AppSession::appearance() {
     return reading;
 }
 
-//   那条会话命令：装配**现算**一次，读数交给调用方（好让它进这一条命令自己的答案），命令日志
+//   那条算子：装配**现算**一次，读数交给调用方（好让它进这一条命令自己的答案），命令日志
 //   照常留**恰好一行**。
 AppOutcome AppSession::appearance_command(AppAppearance *reading, const std::string &action) {
     AppOutcome outcome = begin("appearance", action);
@@ -2581,7 +2581,7 @@ AppEvidence AppSession::evidence() {
     return evidence;
 }
 
-// 那条会话命令：读数交给调用方（好让它进这一条命令自己的答案），命令日志照常留**恰好一行**。
+// 那条算子：读数交给调用方（好让它进这一条命令自己的答案），命令日志照常留**恰好一行**。
 AppOutcome AppSession::evidence_command(AppEvidence *reading, const std::string &action) {
     AppOutcome outcome = begin("evidence", action);
     if (session_ == nullptr) {
@@ -2609,7 +2609,7 @@ AppOutcome AppSession::evidence_command(AppEvidence *reading, const std::string 
 }
 
 //
-// 点名要的摘要（会话命令 digest）：**由摘要算子算** —— 本仓唯一按请求算内容摘要的地方
+// 点名要的摘要（算子 digest）：**由摘要算子算** —— 本仓唯一按请求算内容摘要的地方
 //。这条命令自己一个字节都不喂：三个作用域各自的喂法住在 digest_sources.cpp
 // 那一份宿主视图里（与今天产这三个值的是同一处代码、同一个顺序）。
 //
@@ -2633,7 +2633,7 @@ AppOutcome AppSession::digest_command(const std::string &scope, const std::strin
     AppSessionDigests sources(this);
     Params params;
     params["scope"] = scope;
-    //   "None"（与空串）都是"这一格没点名"：这一族既有的写法（会话命令 keypose 用的是同一个约定）。
+    //   "None"（与空串）都是"这一格没点名"：这一族既有的写法（算子 keypose 用的是同一个约定）。
     //   算子那边对它的处理与这里一致（没点名 = 用会话此刻那一份；点名了 = 钉子，对不上就拒绝）。
     if (!frame.empty() && frame != "None") params["frame"] = frame;
     if (!start_frame.empty() && start_frame != "None") params["start_frame"] = start_frame;
@@ -2780,7 +2780,7 @@ AppOutcome AppSession::set_preview(const std::string &name, const std::string &a
     return finish(std::move(outcome));
 }
 
-// 重置物理 = 一条**会话命令**（人点菜单与 agent 发命令走的是同一处实现）：在当前帧重新播种（丢弃历史）、
+// 重置物理 = 一条**会话上的动作**（人点菜单与 agent 发命令走的是同一处实现）：在当前帧重新播种（丢弃历史）、
 // 接着往下走。动作的字节与它的摘要一个字节都不变、帧号不变、不进撤销栈、不改脏。
 //
 // **只在实时预览下做事**：导出预览里每一次"要世界的读"都是从起始帧重放出来的那一份，它没有"自己的历史"

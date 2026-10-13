@@ -22,7 +22,7 @@
 namespace mmdm {
 namespace {
 
-//   "没点名"这一格的写法：空串与 "None" 都算（会话命令那一族沿用 keypose 的 None 约定）。
+//   "没点名"这一格的写法：空串与 "None" 都算（会话上那些动作沿用 keypose 的 None 约定）。
 const std::string* present(const Params& params, const char* key) {
     const auto found = params.find(key);
     if (found == params.end()) return nullptr;
@@ -155,7 +155,7 @@ Operator make_content_digest_operator() {
         "compute the content digest (sha256, 64 hex digits) of the bytes of one scope of this session;"
         " the only place in this repository that computes a content digest on request";
     //   声明写在工厂里（"我接受哪几个参数"是算子的事实）。scope 那一格的合法取值逐个来自
-    //   digest_scope_decls() —— 与实现认作用域、与会话命令声明表里那一格读的是同一份符号。
+    //   digest_scope_decls() —— 与实现认作用域、与会话上那些动作的声明表里那一格读的是同一份符号。
     op.params = {
         {"scope", true, true, digest_scope_help_text(), "", ParamType::Text},
         {"frame", false, true,

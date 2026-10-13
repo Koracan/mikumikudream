@@ -3,7 +3,7 @@ add_library(mmdm_operators STATIC
   version_operator.cpp
   physics_selftest_operator.cpp
   # 摘要算子：它的作用域取值表（content_digest.cpp）与它自己（content_digest_operator.cpp）
-  # 都住在这里 —— cli 的会话命令声明表与 gui 的实现读的是同一份符号（见 content_digest.h）。
+  # 都住在这里 —— 会话上那些动作的声明表与 gui 的实现读的是同一份符号（见 content_digest.h）。
   content_digest.cpp
   content_digest_operator.cpp
   # 会话状态那一份的**有类型的来源**（结构 + 声明表 + 唯一那个序列化点）。住这里而不是前端那一侧：

@@ -41,7 +41,7 @@ std::string string_array(const std::vector<std::string>& values) {
     return out + "]";
 }
 
-//   闭集那一格在声明表里是逗号分隔的一串（会话命令的 edit_pose 就是）⇒ 出口把它渲染成数组：
+//   闭集那一格在声明表里是逗号分隔的一串（算子 edit_pose 就是）⇒ 出口把它渲染成数组：
 //   消费者读到的「合法取值」与那条命令自己读的是同一串名字。
 std::vector<std::string> split_csv(const char* declared) {
     std::vector<std::string> values;
