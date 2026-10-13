@@ -4,7 +4,7 @@
 
 **Blocked by:** 03.
 
-**Status:** ready-for-agent
+**Status:** landed（落地：main `e18f721`，两笔 —— `6c2bd82` 两个出口分家 + `e18f721` 收尾（含 tech lead 复核的三条与改号）；tech lead 复核（独立于它的自测）：① 自跑快档 **2490 passed / 0 failed / 0 errored / 0 skipped**（`--no-build`，在票的 worktree 里）；② 两块两向 —— `mmdm.exe --api-json` 的键只有 `['python_module']`（界面层那一块**整个缺席**），`mmdm_gui.exe --api-json` 是 `['python_module','python_module_gui']` 且第二块的内容就是 `mmdm_gui` 的 `ask_choice` / `ask_path`；③ 窗口那一份的退出码表里码 2 那一行带着票 10 的 `Ran (refused)`（rebase 把两边都合住了）；④ 命令行那个程序里 `mmdm.exe -b --python` 里 `import mmdm_gui` ⇒ rc=1、`ImportError: mmdm_gui: this front end has no window layer`（具名，且不是解释器那句 `No module named`）；⑤ 我自己复了纯读那条：`mmdm_gui.exe --api-json` 只要求 Qt 的动态库能被加载，不建窗口、不起解释器、stdout 就是那份 JSON。判据模块改号为 `tests/test_128_two_python_exports.py`（127 归票 10））
 
 - [x] 命令行那个程序里 import 界面层出口会当场失败，并给出具名的话（说清"这个前端没有窗口那一层"）。
 - [x] 窗口那个程序里两块都在；机读出口分两块报，命令行那一份里第二块缺席。
