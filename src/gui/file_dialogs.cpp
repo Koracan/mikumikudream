@@ -22,6 +22,34 @@ std::string report_line(const FileDialogRequest &request, const std::string &sou
            (path.empty() ? std::string("-") : quote(path));
 }
 
+//   那一列答案的两句话：逐条列出来（"这一问收哪几个答复"），以及"这条答复在不在里面"。两处读的是
+//   同一列，所以"合法答案"只有一处 —— 不存在能与它漂开的第二张名单。
+std::string declared_options_text(const std::vector<std::string> &options) {
+    std::string out;
+    for (const std::string &option : options) {
+        if (!out.empty()) out += ", ";
+        out += option;
+    }
+    return out;
+}
+
+bool is_one_of(const std::vector<std::string> &options, const std::string &answer) {
+    for (const std::string &option : options) {
+        if (option == answer) return true;
+    }
+    return false;
+}
+
+//   那个闭集本身：枚举里的每一类各一次。列它的人与按名字找它的人读的都是这一份 —— 闭集加一类
+//   只改这一行（这一类叫什么仍只有 file_dialog_kind_name 那一处知道）。
+const FileDialogKind *all_file_dialog_kinds(std::size_t *count) {
+    static const FileDialogKind kAll[] = {FileDialogKind::ImportPmxVmd, FileDialogKind::OpenModel,
+                                          FileDialogKind::OpenMotion,    FileDialogKind::OpenProject,
+                                          FileDialogKind::SaveProject,   FileDialogKind::ExportBakedVmd};
+    if (count != nullptr) *count = sizeof(kAll) / sizeof(kAll[0]);
+    return kAll;
+}
+
 }  // namespace
 
 FileDialogRequest file_dialog_request(FileDialogKind kind) {
@@ -113,13 +141,74 @@ bool file_dialog_answer_is_usable(const FileDialogRequest &request, const std::s
     return true;
 }
 
+bool find_file_dialog_kind(const std::string &name, FileDialogKind *kind) {
+    std::size_t count = 0;
+    const FileDialogKind *all = all_file_dialog_kinds(&count);
+    for (std::size_t i = 0; i < count; ++i) {
+        if (name == file_dialog_kind_name(all[i])) {
+            if (kind != nullptr) *kind = all[i];
+            return true;
+        }
+    }
+    return false;
+}
+
+std::string declared_file_dialog_kinds() {
+    std::string out;
+    std::size_t count = 0;
+    const FileDialogKind *all = all_file_dialog_kinds(&count);
+    for (std::size_t i = 0; i < count; ++i) {
+        if (!out.empty()) out += ", ";
+        out += file_dialog_kind_name(all[i]);
+    }
+    return out;
+}
+
+ChoiceAnswer ask_a_question(const std::string &question, const std::vector<std::string> &options,
+                            FileDialogAnswers *answers) {
+    ChoiceAnswer result;
+    const std::string who = "question (" + question + ")";
+    std::string answer;
+    std::string note;
+    std::string error;
+    if (answers == nullptr || !answers->armed()) {
+        result.source = "unarmed";
+        result.error = "[FAIL] " + who +
+                       ": nobody can answer this question - the answer queue "
+                       "$MMDM_FILE_DIALOG_ANSWERS is not armed for this run (nothing was fed to it), and "
+                       "asking a person needs a real window's own dialog. To drive this path: set "
+                       "$MMDM_FILE_DIALOG_ANSWERS=<answer>[;<answer>...] (the answers this question takes: " +
+                       declared_options_text(options) + "); nothing was done";
+        return result;
+    }
+    if (!answers->next_answer("answer injection", who, &answer, &note, &error)) {
+        result.source = "queue-exhausted";
+        result.error = error;
+        return result;
+    }
+    result.report.push_back(note);
+    if (!is_one_of(options, answer)) {
+        //   拒绝而不是猜：答复不在合法答案里时**不**退回默认值，也不当成"什么都没选"。
+        result.source = "not-an-option";
+        result.error = "[FAIL] " + who + ": the answer " + quote(answer) +
+                       " is not one of the answers this question takes (" + declared_options_text(options) +
+                       "), so nothing was done (this is not the person choosing the last of them)";
+        return result;
+    }
+    result.answered = true;
+    result.option = answer;
+    return result;
+}
+
 FileDialogResult ask_file(const FileDialogRequest &request, FileDialogAnswers *answers) {
     FileDialogResult result;
     std::string path;
     if (answers != nullptr && answers->armed()) {
         std::string note;
         std::string error;
-        if (!answers->next(request.what, &path, &note, &error)) {
+        //   那一条路在报告行里的自称："file dialog injection"（这一格的取法只有一处：
+        //   FileDialogAnswers::next_answer，问一句那条路从**同一条队列**取答复）。
+        if (!answers->next_answer("file dialog injection", request.what, &path, &note, &error)) {
             result.source = "queue-exhausted";
             result.error = error;
             result.report = report_line(request, result.source, std::string());

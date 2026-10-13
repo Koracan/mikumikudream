@@ -1,5 +1,6 @@
 #include "gui/session_executor.h"
 
+#include "gui/file_dialogs.h"   // ask_a_question / ask_file：这一层问人的那两条路只有这一处实现
 #include "gui/screenshot.h"
 #include "gui/shell.h"
 
@@ -604,6 +605,59 @@ void WindowSessionBinding::borrow_interaction_context(const std::string& operato
 {
     if (context == nullptr) return;
     *context = borrow_.borrow(operator_name);
+}
+
+mmdm::UiAskAnswer WindowSessionBinding::ask_choice(const std::string& question,
+                                                    const std::vector<std::string>& options)
+{
+    mmdm::UiAskAnswer out;
+    AppSession* session = actions_.app_session();
+    if (session == nullptr) {
+        //   这一次执行连会话对象都没有（没有窗口那一层）：这与"缺窗口"是**同一件事**，所以句子问
+        //   那唯一一份判词，不在这里另写一句。
+        out.refused = true;
+        out.refusal = mmdm::no_window_refusal("mmdm_gui.ask_choice");
+        return out;
+    }
+    const ChoiceAnswer answer = ask_a_question(question, options, &session->dialogs());
+    out.report = answer.report;
+    if (!answer.answered) {
+        out.refused = true;
+        out.refusal = answer.error;
+        return out;
+    }
+    out.answer = answer.option;
+    return out;
+}
+
+mmdm::UiAskAnswer WindowSessionBinding::ask_path(const std::string& kind)
+{
+    mmdm::UiAskAnswer out;
+    AppSession* session = actions_.app_session();
+    if (session == nullptr) {
+        out.refused = true;
+        out.refusal = mmdm::no_window_refusal("mmdm_gui.ask_path");
+        return out;
+    }
+    FileDialogKind dialog_kind = FileDialogKind::OpenModel;
+    if (!find_file_dialog_kind(kind, &dialog_kind)) {
+        out.refused = true;
+        out.refusal = "mmdm_gui.ask_path: no file dialog kind is named '" + kind +
+                      "' (it declares: " + declared_file_dialog_kinds() + "); nothing was done";
+        return out;
+    }
+    //   路径那条路与窗口点菜单那条路是**同一个函数**（ask_file）：过滤条件、默认文件名与"这条路径
+    //   能不能用"的判定都只有一处，所以脚本要到的路径与窗口要到的路径受同一套检查。
+    const FileDialogResult answer = ask_file(file_dialog_request(dialog_kind), &session->dialogs());
+    out.report.push_back(answer.report);
+    out.report.insert(out.report.end(), answer.notes.begin(), answer.notes.end());
+    if (!answer.answered) {
+        out.refused = true;
+        out.refusal = answer.error;
+        return out;
+    }
+    out.answer = answer.path;
+    return out;
 }
 
 mmdm::SessionCommandResult WindowSessionBinding::run(

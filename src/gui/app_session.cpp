@@ -390,16 +390,16 @@ FileDialogAnswers::FileDialogAnswers() {
     }
 }
 
-bool FileDialogAnswers::next(const std::string &what, std::string *path, std::string *note,
-                             std::string *error) {
+bool FileDialogAnswers::next_answer(const std::string &label, const std::string &what,
+                                        std::string *answer, std::string *note, std::string *error) {
     if (!armed_) {
         // 防御性：正常路径上调用方先看 armed()；绕过那一层直接来取答案时，这里照样点名说清怎么办。
         if (error != nullptr) {
             *error = "[FAIL] " + what +
                      ": nobody performed this step - without $MMDM_FILE_DIALOG_ANSWERS injected (armed=false) "
-                     "no path can be taken from the answer queue. To drive this path: set "
-                     "$MMDM_FILE_DIALOG_ANSWERS=<path>[;<path>...] to inject the answers"
-                     " (the only entry point is FileDialogAnswers; under a real window gui/file_dialogs.cpp opens a real QFileDialog).";
+                     "no answer can be taken from the answer queue. To drive this path: set "
+                     "$MMDM_FILE_DIALOG_ANSWERS=<answer>[;<answer>...] to inject the answers"
+                     " (the only entry point is FileDialogAnswers; under a real window gui/file_dialogs.cpp asks the person).";
         }
         return false;
     }
@@ -408,13 +408,14 @@ bool FileDialogAnswers::next(const std::string &what, std::string *path, std::st
             *error = "[FAIL] " + what + ": the answer queue of $MMDM_FILE_DIALOG_ANSWERS=" + quote(raw_) +
                      " is EMPTY (" + std::to_string(taken_) + " already taken, the queue holds " +
                      std::to_string(queue_.size()) + " in total) - an empty queue is a NAMED REFUSAL,"
-                     " it must not be silently taken for the user cancelling (a button that does nothing looks green).";
+                     " it must not be silently taken for the user cancelling or for the user answering"
+                     " nothing (a button that does nothing, or a question that nothing answers, looks green).";
         }
         return false;
     }
-    *path = queue_[taken_++];
+    *answer = queue_[taken_++];
     if (note != nullptr) {
-        *note = "[INFO] file dialog injection:" + what + " -> " + quote(*path) +
+        *note = "[INFO] " + label + ":" + what + " -> " + quote(*answer) +
                 " (answer " + std::to_string(taken_) + "/" +
                 std::to_string(queue_.size()) + " of $MMDM_FILE_DIALOG_ANSWERS)";
     }

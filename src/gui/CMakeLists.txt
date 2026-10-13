@@ -5,7 +5,12 @@ endif()
 
 file(GLOB MMDM_GUI_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
 
-add_executable(mmdm_gui ${MMDM_GUI_SOURCES} "${CMAKE_SOURCE_DIR}/src/cli/embedded_python.cpp")
+#   嵌进来的那两个源文件是**两个前端共用**的那一半（不是第二份实现）：解释器的起停与那两个出口
+#   （embedded_python.cpp）与机器可读的那一份出口（api_json.cpp）。两者都只读注册表与那几张声明表，
+#   `mmdm_gui --api-json` 于是与 `mmdm --api-json` 是**同一份渲染**，差别只在"这个前端有哪几层"。
+add_executable(mmdm_gui ${MMDM_GUI_SOURCES}
+  "${CMAKE_SOURCE_DIR}/src/cli/embedded_python.cpp"
+  "${CMAKE_SOURCE_DIR}/src/cli/api_json.cpp")
 mmdm_apply_common_settings(mmdm_gui)  # /MD（MultiThreadedDLL）+ /utf-8，见 cmake/mmdm_common.cmake
 
 target_compile_definitions(mmdm_gui PRIVATE MMDM_VERSION="${PROJECT_VERSION}")
@@ -79,4 +84,4 @@ endif()
 get_filename_component(_mmdm_qt_root "${Qt6_DIR}/../../.." ABSOLUTE)
 message(STATUS "[INFO] mmdm_gui 运行前把 ${_mmdm_qt_root}/bin 放进 PATH"
                "（发布包则把 Qt6Core/Gui/Widgets 的 DLL 放到 exe 旁边；见 docs/build/qt-gui.md）")
-message(STATUS "embedded CPython home: ${MMDM_PYTHON_ROOT}（mmdm_gui；实现复用 src/cli/embedded_python.cpp）")
+message(STATUS "embedded CPython home: ${MMDM_PYTHON_ROOT}（mmdm_gui；实现复用 src/cli/embedded_python.cpp 与 src/cli/api_json.cpp）")

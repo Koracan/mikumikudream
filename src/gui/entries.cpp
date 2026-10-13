@@ -469,6 +469,8 @@ std::string help_header_text()
     out += "  --version, -v   print this program's version and the Qt version it was built against\n";
     out += "  --port <n>      with no entry: listen on that control port (0 = a free one the system picks)\n";
     out += "  --no-port       with no entry: do not listen on a control port for this run\n";
+    out += "  --api-json      the registry and both Python exits as machine-readable JSON (reads them,\n";
+    out += "                  runs nothing)\n";
     out += "\n";
     out += entry_list_text();
     out += "\n(--help reads the entry table and runs nothing; it writes nothing either)\n";

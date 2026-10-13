@@ -1,0 +1,515 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""两个 Python 出口分家：算子层那一层与界面层那一层各有一个模块。
+
+判的是行为与集合，不判措辞：
+
+* **一个前端有哪两层是行为说了算**：命令行那个程序里 `import mmdm_gui` 在 **import 期**就失败，
+  给的是**具名**的话（说清这个前端没有窗口那一层），而不是解释器那句 "No module named"（那句话
+  分不出"名字打错"与"这一版没有这一层"）；失败之后 import 后面那一句没跑（当场失败 = 那一条路
+  什么都没做）。
+* **机读出口按层报那两块**：算子层那一块每个前端都有；界面层那一块**只有真的有那一层的那个前端**
+  才报 —— 命令行那一份里它**整个缺席**（缺席就是"没有这一层"，不是一张空表）。
+* **两块都真的装上了**：窗口那个程序里两个模块都 import 得进来，而出口报的入口 / 拒绝与那个模块
+  **真的有**的东西**双向**对得上（出口说有的模块里就得有；模块里有的出口就得说）。
+* **界面层那条能力真的能被脚本调用**：问一句 / 要一个路径，答复由**驱动方**喂（与窗口自己点对话框
+  那条路**同一个**答案队列），没答复了、答复不在那一列里、类别名不认识，三样都点名拒绝
+  （拒绝 = 什么都没做，不是"挑一个能跑下去的解释"）。
+* **拒绝只有一族**：两个模块给的是**同一个类对象**，脚本 except 一个名字就接得住两个出口。
+
+反证：把第二块摘掉 / 往命令行那一份里塞一个**空**的第二块 / 把入口名改一个字符 / 把那一句拒绝
+换成解释器那句 "No module named" ⇒ 同一个判定必须红并点名它（TheCounterProofTest）。
+"""
+# WINDOW-MODULE: 本模块起窗口进程（**两次**），所以它在 tests/run_all_collect.py 的
+#   WINDOW_COLD_START_BUDGETS 里有一笔预算：一次是窗口那个程序的机读出口（mmdm_gui --api-json，
+#   它不建窗口也不起解释器，但它是一次 mmdm_gui.exe 的进程启动），一次是脚本入口
+#   （mmdm_gui python --script：它把两个模块都 import 进来，并真的问一句 / 要一个路径）。
+#   命令行那一侧的三条（--api-json、import 那条脚本）都是普通进程。
+import ast
+import json
+import os
+import subprocess
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+for _path in (HERE, os.path.join(ROOT, "tools")):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
+
+from test_59_window_wiring import run_raw as run_gui  # noqa: E402 —— 窗口那条路的启动器只有这一份
+
+import tmp_root                                        # noqa: E402
+
+BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
+MMDM = os.environ.get("MMDM_EXE") or os.path.join(BUILD, "mmdm.exe")
+TMP = tmp_root.tmp_dir("t127-two-python-exports")
+
+#: 出口里那两块的键（形状钉在 src/cli/api_json.h）：算子层那一块、界面层那一块。
+OPERATOR_BLOCK_KEY = "python_module"
+UI_BLOCK_KEY = "python_module_gui"
+#: 那一块的每一块里那三格。
+BLOCK_KEYS = ("name", "entries", "refusals")
+#: 那句"这个前端没有窗口那一层"的**具名事实**：判据按它读"说清了缺的是哪一层"，不抄整句话。
+LAYER_MARK = "window layer"
+#: 解释器自己那句"没有这个名字"：它必须**不是**这一条出口给的话。
+NOT_FOUND_MARK = "No module named"
+#: 脚本入口那一段探针（真跑一次，读回来的都是它自己印的；两个模块的那些名字从**模块本身**读，
+#: 不在这份判据里另抄一张名单）。
+PROBE = r'''
+import types
+
+import mmdm
+import mmdm_gui
+
+
+def surface(module):
+    names = [name for name in dir(module) if not name.startswith("_")]
+    functions = sorted(name for name in names
+                       if isinstance(getattr(module, name), types.BuiltinFunctionType))
+    classes = sorted(name for name in names if isinstance(getattr(module, name), type))
+    return functions, classes
+
+
+print("OPERATOR_NAME", mmdm.__name__)
+print("UI_NAME", mmdm_gui.__name__)
+for label, module in (("OPERATOR", mmdm), ("UI", mmdm_gui)):
+    functions, classes = surface(module)
+    print(label + "_FUNCTIONS", functions)
+    print(label + "_CLASSES", classes)
+print("SAME_REFUSAL_CLASS", int(mmdm_gui.ContextRefusedError is mmdm.ContextRefusedError))
+
+print("CHOICE", mmdm_gui.ask_choice("Save before quitting?", ["save", "discard", "cancel"]))
+print("PATH", mmdm_gui.ask_path("save-project"))
+for label, call in (
+        ("BAD_ANSWER", lambda: mmdm_gui.ask_choice("Save before quitting?",
+                                                   ["save", "discard", "cancel"])),
+        ("NO_ANSWER_LEFT", lambda: mmdm_gui.ask_choice("Save before quitting?",
+                                                       ["save", "discard", "cancel"])),
+        ("UNKNOWN_KIND", lambda: mmdm_gui.ask_path("no-such-dialog-kind"))):
+    try:
+        print(label + "_WENT_THROUGH", call())
+    except mmdm.ContextRefusedError as exc:
+        print(label + "_REFUSED", exc.exit_code)
+        print(label + "_SAID", str(exc))
+    except BaseException as exc:
+        print(label + "_OTHER", type(exc).__name__)
+print("END")
+'''
+
+#: 命令行那一侧那个探针：import 之前印一句、之后印一句 —— "当场失败"于是是**可判**的（后一句没跑）。
+IMPORT_PROBE = ("print('BEFORE')\n"
+                "import mmdm_gui\n"
+                "print('AFTER')\n")
+
+#: 喂给那两条问题的答复（按顺序）：问一句那条取第一个、要一个路径那条取第二个，第三个越出那一列。
+ASKED_PATH = os.path.join(TMP, "asked-save.project.json")
+
+
+def run_mmdm(*argv, timeout=600):
+    os.makedirs(TMP, exist_ok=True)
+    return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", timeout=timeout, cwd=ROOT)
+
+
+def text_of(proc):
+    return (proc.stdout or "") + (proc.stderr or "")
+
+
+def write_probe(name, source):
+    os.makedirs(TMP, exist_ok=True)
+    path = os.path.join(TMP, name)
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(source)
+    return path
+
+
+def fold(text, limit=1400):
+    joined = " / ".join(line.strip() for line in (text or "").split("\n") if line.strip())
+    return joined[:limit]
+
+
+def fields_of(stdout):
+    """脚本印出来的 KEY 值 行 -> {KEY: [值...]}（值保持字符串；同一段文本会被印两遍，取第一条）。"""
+    found = {}
+    for line in (stdout or "").splitlines():
+        key, sep, value = line.partition(" ")
+        if sep and key.isupper():
+            found.setdefault(key, []).append(value.strip())
+    return found
+
+
+def first(fields, key):
+    values = fields.get(key)
+    return values[0] if values else None
+
+
+# ---- 出口那一侧：按层报的那两块 ----
+
+def module_blocks(payload):
+    """出口按层报的那几块 -> {键: 块}：**只收真的报了的那一块**（没报 = 这个前端没有这一层）。"""
+    found = {}
+    for key in (OPERATOR_BLOCK_KEY, UI_BLOCK_KEY):
+        block = payload.get(key)
+        if isinstance(block, dict):
+            found[key] = block
+    return found
+
+
+def block_shape_problems(label, block):
+    """一块的形状：名字 / 入口 / 拒绝三格；入口与拒绝那两行各自的名字不重、非空、且**非空表**。"""
+    problems = []
+    if not isinstance(block, dict):
+        return ["%s: the block is not an object: %r" % (label, block)]
+    if set(block) != set(BLOCK_KEYS):
+        problems.append("%s: the block carries the keys %r, every block carries %r"
+                        % (label, sorted(block), list(BLOCK_KEYS)))
+    if not (isinstance(block.get("name"), str) and block["name"].strip()):
+        problems.append("%s: the block carries no module name: %r" % (label, block.get("name")))
+    for key in ("entries", "refusals"):
+        rows = block.get(key)
+        if not isinstance(rows, list) or not rows:
+            problems.append("%s: %s is not a non-empty list of rows: %r" % (label, key, rows))
+            continue
+        names = []
+        for row in rows:
+            if not isinstance(row, dict):
+                problems.append("%s: a %s row is not an object: %r" % (label, key, row))
+                continue
+            names.append(str(row.get("name") if key == "entries" else row.get("exception")))
+        if len(names) != len(set(names)):
+            problems.append("%s: %s lists a name twice: %r" % (label, key, names))
+        if any(not name.strip() for name in names):
+            problems.append("%s: a %s row carries no name: %r" % (label, key, rows))
+    return problems
+
+
+def layer_problems(cli_payload, gui_payload, ui_name):
+    """哪一个前端有哪一层，读的就是这两份出口。-> [点名的行]（空 = 完全一致）。"""
+    problems = []
+    cli_blocks, gui_blocks = module_blocks(cli_payload), module_blocks(gui_payload)
+    for label, blocks in (("the command line's exit", cli_blocks),
+                          ("the window program's exit", gui_blocks)):
+        if OPERATOR_BLOCK_KEY not in blocks:
+            problems.append("%s: it reports no %s block at all (every front end has the operator"
+                            " layer's exit)" % (label, OPERATOR_BLOCK_KEY))
+    if UI_BLOCK_KEY not in gui_blocks:
+        problems.append("the window program's exit reports no %s block, so 'this front end has both"
+                        " layers' cannot be read from it" % UI_BLOCK_KEY)
+    else:
+        problems += block_shape_problems("the window program's %s" % UI_BLOCK_KEY,
+                                         gui_blocks[UI_BLOCK_KEY])
+        reported = str(gui_blocks[UI_BLOCK_KEY].get("name") or "")
+        if reported != ui_name:
+            problems.append("the window program's %s block names %r, and the module that program"
+                            " really has is named %r" % (UI_BLOCK_KEY, reported, ui_name))
+    if UI_BLOCK_KEY in cli_blocks:
+        #   缺席就是"没有这一层"：一个空块（哪怕它是一张空表 / 一个空对象）是另一件事 ——
+        #   它会把"这个前端没有这一层"报成"有这一层，里面什么都没有"。
+        problems.append("the command line's exit reports a %s block (%r): that block has to be"
+                        " MISSING there - a front end with no window layer has no such module, and an"
+                        " empty block would say 'it is there, with nothing in it'"
+                        % (UI_BLOCK_KEY, cli_blocks[UI_BLOCK_KEY]))
+    return problems
+
+
+def exit_module_names(payload):
+    """出口按层报过的模块名（两块的 name 各一个）："这个前端报了哪几层"只有这一个读法。"""
+    return sorted(str(block.get("name") or "") for block in module_blocks(payload).values())
+
+
+def block_vs_module_problems(label, block, functions, classes):
+    """出口那一块报的入口 / 拒绝 == 那个模块里**真的有**的东西（双向）。"""
+    problems = []
+    wanted_functions = sorted(str(row.get("name", "")) for row in block.get("entries") or []
+                              if isinstance(row, dict))
+    wanted_classes = sorted(str(row.get("exception", "")) for row in block.get("refusals") or []
+                            if isinstance(row, dict))
+    for kind, wanted, got in (("entry", wanted_functions, functions),
+                              ("refusal", wanted_classes, classes)):
+        for name in sorted(set(wanted) - set(got)):
+            problems.append("%s: the exit reports the %s %s and the module does not have it"
+                            % (label, kind, name))
+        for name in sorted(set(got) - set(wanted)):
+            problems.append("%s: the module has the %s %s and the exit does not report it"
+                            % (label, kind, name))
+    return problems
+
+
+def import_refusal_problems(returncode, stdout, stderr):
+    """命令行那个程序里 import 界面层那个出口：当场失败 + 具名的话。-> [点名的行]"""
+    problems = []
+    if returncode == 0:
+        problems.append("importing mmdm_gui on the command line front end went through (rc=0):"
+                        " nothing was refused at all")
+    if "BEFORE" not in (stdout or ""):
+        problems.append("the script's first line did not run, so 'the import failed' cannot be told"
+                        " apart from 'nothing ran'")
+    if "AFTER" in (stdout or ""):
+        problems.append("the line after the import ran: the failure is not at import time")
+    message = stderr or ""
+    if NOT_FOUND_MARK in message:
+        problems.append("the failure says %r, which is the interpreter's own 'no such name'"
+                        " sentence: it cannot tell a misspelled name from 'this version has no such"
+                        " layer'" % NOT_FOUND_MARK)
+    if "mmdm_gui" not in message:
+        problems.append("the failure does not name the module that is not here: %s" % fold(message))
+    if LAYER_MARK not in message:
+        problems.append("the failure does not say which layer this front end has not got (the named"
+                        " fact %r): %s" % (LAYER_MARK, fold(message)))
+    return problems
+
+
+class TheTwoExportsReadings(object):
+    """这一趟的那几份读数（各起一次进程）：两份出口、一次脚本入口、一次命令行上的失败。"""
+
+    cache = None
+
+    @classmethod
+    def readings(cls):
+        if cls.cache is not None:
+            return cls.cache
+        probe = write_probe("ask_probe.py", PROBE)
+        import_probe = write_probe("import_probe.py", IMPORT_PROBE)
+        os.makedirs(TMP, exist_ok=True)
+        cli_exit = run_mmdm("--api-json")
+        gui_exit = run_gui("--api-json")
+        asked = run_gui("python", "--script", probe,
+                        env={"MMDM_FILE_DIALOG_ANSWERS":
+                             "save;" + ASKED_PATH + ";nonsense"})
+        refused = run_mmdm("-b", "--python", import_probe)
+        cls.cache = {
+            "cli_exit": cli_exit,
+            "gui_exit": gui_exit,
+            "asked": asked,
+            "refused": refused,
+            "cli_payload": json.loads(cli_exit.stdout),
+            "gui_payload": json.loads(gui_exit.stdout),
+            "fields": fields_of(asked.stdout),
+        }
+        return cls.cache
+
+
+class TheFrontEndKnowsItsOwnLayersTest(unittest.TestCase):
+    """命令行那一份只有算子层那一块；窗口那一份两块都在（判的是那两块的集合）。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.data = TheTwoExportsReadings.readings()
+        cls.cli_payload = cls.data["cli_payload"]
+        cls.gui_payload = cls.data["gui_payload"]
+        cls.ui_name = first(cls.data["fields"], "UI_NAME") or ""
+
+    def test_the_ui_block_names_the_module_the_window_program_really_has(self):
+        self.assertTrue(self.ui_name, "the probe printed no module name: %s"
+                        % fold(text_of(self.data["asked"])))
+        problems = layer_problems(self.cli_payload, self.gui_payload, self.ui_name)
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_the_command_line_exit_reports_only_the_operator_layer(self):
+        """命令行那一份里按层报过的模块名**只有**算子层那一个（两块的这一侧只有一块）。"""
+        self.assertEqual(exit_module_names(self.cli_payload),
+                         [str(self.cli_payload[OPERATOR_BLOCK_KEY]["name"])],
+                         "the command line's exit reported something other than the one module that"
+                         " front end has: %r" % (exit_module_names(self.cli_payload),))
+        self.assertNotIn(UI_BLOCK_KEY, self.cli_payload)
+
+    def test_the_window_program_reports_two_blocks_and_they_are_two_modules(self):
+        blocks = module_blocks(self.gui_payload)
+        self.assertEqual(sorted(blocks), [OPERATOR_BLOCK_KEY, UI_BLOCK_KEY],
+                         "the window program's exit is not those two blocks: %r" % (sorted(blocks),))
+        names = exit_module_names(self.gui_payload)
+        self.assertEqual(sorted(names),
+                         sorted([self.ui_name, str(self.gui_payload[OPERATOR_BLOCK_KEY]["name"])]),
+                         "the two blocks do not name the two modules that program has: %r" % (names,))
+
+    def test_the_exit_is_read_only_on_this_side_too(self):
+        for label, proc in (("the command line's", self.data["cli_exit"]),
+                            ("the window program's", self.data["gui_exit"])):
+            with self.subTest(exit=label):
+                self.assertEqual(proc.returncode, 0, text_of(proc))
+                for line in (proc.stdout or "").splitlines():
+                    self.assertFalse(line.startswith(("[OK]", "[INFO]", "[FAIL]")),
+                                     "%s exit printed operator run output: %r" % (label, line))
+
+
+class TheTwoBlocksAreTheModulesThatAreReallyThereTest(unittest.TestCase):
+    """出口报的入口 / 拒绝 == 窗口那个程序里那两个模块**真的有**的东西（双向）。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.data = TheTwoExportsReadings.readings()
+        cls.fields = cls.data["fields"]
+
+    def module_names(self, key):
+        value = first(self.fields, key)
+        self.assertIsNotNone(value, "the probe printed no %s line: %s" % (key, fold(text_of(self.data["asked"]))))
+        return sorted(ast.literal_eval(value))
+
+    def test_the_operator_layer_block_is_the_module_that_is_there(self):
+        problems = block_vs_module_problems("mmdm", self.data["gui_payload"][OPERATOR_BLOCK_KEY],
+                                            self.module_names("OPERATOR_FUNCTIONS"),
+                                            self.module_names("OPERATOR_CLASSES"))
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_the_ui_layer_block_is_the_module_that_is_there(self):
+        problems = block_vs_module_problems("mmdm_gui", self.data["gui_payload"][UI_BLOCK_KEY],
+                                            self.module_names("UI_FUNCTIONS"),
+                                            self.module_names("UI_CLASSES"))
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_the_refusal_the_ui_block_names_is_the_operator_layer_class_itself(self):
+        """两个出口给的拒绝是**同一个类对象**：脚本 except 一个名字就接得住两个出口。"""
+        self.assertEqual(first(self.fields, "SAME_REFUSAL_CLASS"), "1",
+                         "mmdm_gui's refusal class is not mmdm's own class object: %s"
+                         % fold(text_of(self.data["asked"])))
+        ui_refusals = [row["exception"] for row in self.data["gui_payload"][UI_BLOCK_KEY]["refusals"]]
+        operator_refusals = [row["exception"] for row in
+                             self.data["gui_payload"][OPERATOR_BLOCK_KEY]["refusals"]
+                             if row["status"] == "ContextRefused"]
+        self.assertEqual(ui_refusals, operator_refusals,
+                         "the ui layer declares a refusal that the operator layer does not declare")
+
+
+class TheCommandLineFrontEndHasNoUiExitTest(unittest.TestCase):
+    """没有窗口那个前端里，界面层那个出口**在 import 期就具名拒绝**。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.data = TheTwoExportsReadings.readings()
+
+    def test_the_import_fails_by_name_and_nothing_after_it_runs(self):
+        proc = self.data["refused"]
+        problems = import_refusal_problems(proc.returncode, proc.stdout, proc.stderr)
+        self.assertEqual(problems, [], "\n".join(problems))
+        self.assertNotEqual(proc.returncode, 0, text_of(proc))
+
+    def test_the_window_program_imports_both_modules(self):
+        """控制组：同一条探针在窗口那个程序里跑到头（否则上面那条对任何东西都成立）。"""
+        self.assertIn("END", self.data["asked"].stdout or "",
+                      "the probe did not run to its end in the window program: %s"
+                      % fold(text_of(self.data["asked"])))
+        self.assertTrue(first(self.data["fields"], "UI_NAME"),
+                        "the window program did not import the ui layer's module: %s"
+                        % fold(text_of(self.data["asked"])))
+
+
+class TheUiLayerCapabilityIsCallableFromAScriptTest(unittest.TestCase):
+    """问一句 / 要一个路径：答复由驱动方喂，没有答复或答复不合规一律点名拒绝。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.data = TheTwoExportsReadings.readings()
+        cls.fields = cls.data["fields"]
+
+    def test_the_question_comes_back_with_the_answer_the_driver_fed(self):
+        self.assertEqual(first(self.fields, "CHOICE"), "save",
+                         "the question did not come back with the answer fed to the queue: %s"
+                         % fold(text_of(self.data["asked"])))
+
+    def test_the_path_is_the_one_the_driver_fed(self):
+        self.assertEqual(first(self.fields, "PATH"), ASKED_PATH,
+                         "the path the script was given is not the one the driver fed: %s"
+                         % fold(text_of(self.data["asked"])))
+
+    def test_an_answer_that_is_not_one_of_the_answers_is_refused_and_named(self):
+        self.assertEqual(first(self.fields, "BAD_ANSWER_REFUSED"), "2",
+                         "an answer outside the closed set was not refused (rc=2): %s"
+                         % fold(text_of(self.data["asked"])))
+        said = first(self.fields, "BAD_ANSWER_SAID") or ""
+        self.assertIn("nonsense", said, "the refusal does not name the answer it judged: %s" % said)
+        for option in ("save", "discard", "cancel"):
+            self.assertIn(option, said,
+                          "the refusal does not name the answers this question takes: %s" % said)
+        self.assertIsNone(first(self.fields, "BAD_ANSWER_WENT_THROUGH"),
+                          "the bad answer was accepted after all: %s" % fold(text_of(self.data["asked"])))
+
+    def test_a_question_with_no_answer_left_is_refused(self):
+        self.assertEqual(first(self.fields, "NO_ANSWER_LEFT_REFUSED"), "2",
+                         "a question with nothing left in the queue was not refused: %s"
+                         % fold(text_of(self.data["asked"])))
+        self.assertIsNone(first(self.fields, "NO_ANSWER_LEFT_WENT_THROUGH"),
+                          "a question with nothing left in the queue was answered: %s"
+                          % fold(text_of(self.data["asked"])))
+
+    def test_a_dialog_kind_that_is_not_declared_is_refused_and_named(self):
+        self.assertEqual(first(self.fields, "UNKNOWN_KIND_REFUSED"), "2",
+                         "an unknown kind of dialog was not refused: %s"
+                         % fold(text_of(self.data["asked"])))
+        said = first(self.fields, "UNKNOWN_KIND_SAID") or ""
+        self.assertIn("no-such-dialog-kind", said,
+                      "the refusal does not name the kind it judged: %s" % said)
+        self.assertIn("save-project", said,
+                      "the refusal does not name the kinds there are: %s" % said)
+
+    def test_no_arm_took_the_other_refusal_route(self):
+        """反证的前提：那三条取的是**拒绝**那一条路（不是"别的异常"），否则上面几条对任何东西成立。"""
+        for label in ("BAD_ANSWER", "NO_ANSWER_LEFT", "UNKNOWN_KIND"):
+            with self.subTest(arm=label):
+                self.assertIsNone(first(self.fields, label + "_OTHER"),
+                                  "%s raised something other than the refusal class: %s"
+                                  % (label, fold(text_of(self.data["asked"]))))
+
+
+class TheCounterProofTest(unittest.TestCase):
+    """反证：把这几条判据要看的每一格弄坏 ⇒ 同一个判定必须红并点名它。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.data = TheTwoExportsReadings.readings()
+        cls.cli_payload = cls.data["cli_payload"]
+        cls.gui_payload = cls.data["gui_payload"]
+        cls.ui_name = first(cls.data["fields"], "UI_NAME") or ""
+
+    def module_names(self, key):
+        value = first(self.data["fields"], key)
+        return sorted(ast.literal_eval(value)) if value else []
+
+    def test_the_control_arm_is_silent(self):
+        self.assertTrue(self.ui_name, "the counter-evidence has no module name to work with")
+        self.assertEqual(layer_problems(self.cli_payload, self.gui_payload, self.ui_name), [])
+
+    def test_taking_the_ui_block_out_of_the_window_exit_turns_it_red_and_names_it(self):
+        payload = json.loads(json.dumps(self.gui_payload))
+        del payload[UI_BLOCK_KEY]
+        problems = layer_problems(self.cli_payload, payload, self.ui_name)
+        self.assertTrue(problems, "a window exit with only one block is still green => this criterion"
+                                  " spins on nothing")
+        self.assertIn(UI_BLOCK_KEY, "\n".join(problems))
+
+    def test_an_empty_block_in_the_command_line_exit_turns_it_red(self):
+        """**空块**不是"缺席"：塞一张空表进去，这条判定必须红。"""
+        payload = json.loads(json.dumps(self.cli_payload))
+        payload[UI_BLOCK_KEY] = {"name": self.ui_name, "entries": [], "refusals": []}
+        problems = layer_problems(payload, self.gui_payload, self.ui_name)
+        self.assertTrue(problems, "an empty second block on the command line front end is still green"
+                                  " => 'missing' and 'empty' cannot be told apart here")
+        self.assertIn(UI_BLOCK_KEY, "\n".join(problems))
+
+    def test_an_entry_nobody_implemented_turns_it_red_and_names_it(self):
+        payload = json.loads(json.dumps(self.gui_payload))
+        victim = payload[UI_BLOCK_KEY]["entries"][0]["name"]
+        payload[UI_BLOCK_KEY]["entries"][0]["name"] = victim + "_not_in_the_module"
+        problems = block_vs_module_problems(
+            "mmdm_gui", payload[UI_BLOCK_KEY],
+            [name for name in self.module_names("UI_FUNCTIONS") if name != victim],
+            self.module_names("UI_CLASSES"))
+        self.assertTrue(problems, "an entry nobody implemented is still green => this criterion spins"
+                                  " on nothing")
+        self.assertIn(victim + "_not_in_the_module", "\n".join(problems))
+
+    def test_the_not_found_sentence_does_not_pass_for_the_named_refusal(self):
+        """那句"没有这个名字"必须被判红：换掉消息文本，同一个判定就要红并点名它。"""
+        real = self.data["refused"]
+        self.assertEqual(import_refusal_problems(real.returncode, real.stdout, real.stderr), [],
+                         "the control arm (the words the product really prints) is already red")
+        problems = import_refusal_problems(1, "BEFORE\n",
+                                           "ImportError: No module named 'mmdm_gui'\n")
+        self.assertTrue(problems, "the interpreter's own 'no such name' sentence passes for the named"
+                                  " refusal => the two cannot be told apart here")
+        self.assertIn(NOT_FOUND_MARK, "\n".join(problems))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

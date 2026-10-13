@@ -16,6 +16,11 @@ namespace mmdm {
 //     "python_module": { "name",
 //                        "entries": [ {"name", "needs_context", "summary"} ],
 //                        "refusals": [ {"exception", "base_class", "status", "exit_code"} ] },
+//     "python_module_gui": { ... }             <- 界面层那一层的出口，**同一个形状**。它只在这个
+//                                                 前端真的有那一层时出现：没有窗口的前端里这一块
+//                                                 **整个缺席**（缺席就是"没有"，不是一张空表）。
+//                                                 哪一层在、哪一层不在是**这个前端**的事实，所以
+//                                                 同一个出口在两个 exe 上答的东西不同。
 //     "session": [ { "name",
 //                    "params": [ {"name", "required", "takes_value", "help", "values"} ],
 //                    "summary" } ],

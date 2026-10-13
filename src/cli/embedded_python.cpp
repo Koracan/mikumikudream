@@ -40,6 +40,12 @@ PyObject* g_refusal_types = nullptr;   // (上面四个,) —— "这是不是�
 //   而不是「静默半成功」。
 SessionBinding* g_session_binding = nullptr;
 
+//   界面层那一层的出口：**登记制**（见 register_ui_python_module）。没有人登记 = 这个前端没有那一层
+//   —— `import mmdm_gui` 于是是那一次具名拒绝，机读出口里那一块整个缺席。
+PythonModuleInit g_ui_module_init = nullptr;
+const std::vector<PythonEntryDecl>* g_ui_module_entries = nullptr;
+const std::vector<PythonRefusalDecl>* g_ui_module_refusals = nullptr;
+
 //   模块初始化时把 mmdm.session 装上去（函数体在下面那一段；这里先声明，因为 PyInit 在前）。
 void attach_session_namespace(PyObject* module);
 
@@ -721,6 +727,24 @@ void attach_session_namespace(PyObject* module)
 
 }  // namespace
 
+namespace {
+
+//   两个出口都登记进 inittab：算子层那一个永远在；界面层那一个在**这个前端有它的时候**是真的，
+//   否则是那一次具名拒绝（import 当场失败，说的不是"这个名字不存在"）。两处起停（脚本入口那条路
+//   与窗口那个长活解释器）共用这一份 ⇒ "这个前端有没有第二层"只有一个答案。
+std::string register_python_modules()
+{
+    if (PyImport_AppendInittab(python_module_name(), PyInit_mmdm) != 0) {
+        return "cannot register the embedded '" + std::string(python_module_name()) + "' module";
+    }
+    if (PyImport_AppendInittab(ui_python_module_name(), ui_python_module_init()) != 0) {
+        return "cannot register the embedded '" + std::string(ui_python_module_name()) + "' module";
+    }
+    return std::string();
+}
+
+}  // namespace
+
 int run_python_script(const std::string& script_path, const std::vector<std::string>& script_args) {
     const PythonRuntime runtime = resolve_python_runtime();
     if (!runtime.error.empty()) {
@@ -764,8 +788,8 @@ int run_python_script(const std::string& script_path, const std::vector<std::str
         Py_ExitStatusException(status);
     }
 
-    if (PyImport_AppendInittab("mmdm", PyInit_mmdm) != 0) {
-        std::fprintf(stderr, "[FAIL] cannot register the embedded 'mmdm' module\n");
+    if (const std::string register_problem = register_python_modules(); !register_problem.empty()) {
+        std::fprintf(stderr, "[FAIL] %s\n", register_problem.c_str());
         std::fclose(fp);
         PyConfig_Clear(&config);
         return exit_code_refused();
@@ -797,6 +821,7 @@ int run_python_script(const std::string& script_path, const std::vector<std::str
 
 void set_session_binding(SessionBinding* binding) { g_session_binding = binding; }
 void clear_session_binding() { g_session_binding = nullptr; }
+SessionBinding* bound_session_binding() { return g_session_binding; }
 
 namespace {
 
@@ -839,8 +864,7 @@ PythonHost::PythonHost()
         problem_ = config_problem;
         return;
     }
-    if (PyImport_AppendInittab("mmdm", PyInit_mmdm) != 0) {
-        const std::string why = "cannot register the embedded 'mmdm' module";
+    if (const std::string why = register_python_modules(); !why.empty()) {
         std::fprintf(stderr, "[FAIL] %s\n", why.c_str());
         PyConfig_Clear(&config);
         problem_ = why;
@@ -1403,6 +1427,66 @@ const std::vector<PythonRefusalDecl>& python_module_refusals() {
         {kContextRefusedErrorName, "RuntimeError", CallStatus::ContextRefused},
     };
     return table;
+}
+
+const PythonRefusalDecl& python_module_refusal(CallStatus status) {
+    for (const PythonRefusalDecl& row : python_module_refusals()) {
+        if (row.status == status) return row;
+    }
+    //   表里没有这一行时给的是**一行空名字**，不是一个猜出来的名字：读的人按"名字为空"当场判得出来
+    //   （机读出口上那一行于是没有类名），"两个出口给了两个拒绝族"那件事瞒不住。
+    static const PythonRefusalDecl kNone{"", "", CallStatus::Ran};
+    return kNone;
+}
+
+// ---- 界面层那一层的出口（`mmdm_gui`）：名字在这里，实现在界面层那一侧 ----
+
+namespace {
+
+//   没有窗口的前端里 `mmdm_gui` 的**那一次拒绝**：import 当场失败，并说清这个前端没有窗口那一层。
+//   它刻意不是 CPython 那句 "No module named ..." —— 那句话把"名字打错"与"这一版没有这一层"说成
+//   同一件事，而这两件事必须分得开。
+PyObject* absent_ui_python_module_init()
+{
+    //   两个模块名都从它们**唯一**那一处取（这里不写第二个字面量：名字改了这句话跟着改）。
+    const std::string sentence =
+        std::string(ui_python_module_name()) +
+        ": this front end has no window layer, so the UI layer's Python exit is not here; the "
+        "operator layer's exit (" + python_module_name() +
+        ") is the only Python exit this front end has. Run the window front end to import this module.";
+    PyErr_SetString(PyExc_ImportError, sentence.c_str());
+    return nullptr;
+}
+
+}  // namespace
+
+const char* ui_python_module_name() { return "mmdm_gui"; }
+
+void register_ui_python_module(PythonModuleInit init, const std::vector<PythonEntryDecl>& entries,
+                               const std::vector<PythonRefusalDecl>& refusals)
+{
+    g_ui_module_init = init;
+    g_ui_module_entries = &entries;
+    g_ui_module_refusals = &refusals;
+}
+
+bool ui_python_module_present() { return g_ui_module_init != nullptr; }
+
+PythonModuleInit ui_python_module_init()
+{
+    return g_ui_module_init != nullptr ? g_ui_module_init : absent_ui_python_module_init;
+}
+
+const std::vector<PythonEntryDecl>& ui_python_module_entries()
+{
+    static const std::vector<PythonEntryDecl> kNone;
+    return g_ui_module_entries != nullptr ? *g_ui_module_entries : kNone;
+}
+
+const std::vector<PythonRefusalDecl>& ui_python_module_refusals()
+{
+    static const std::vector<PythonRefusalDecl> kNone;
+    return g_ui_module_refusals != nullptr ? *g_ui_module_refusals : kNone;
 }
 
 }  // namespace mmdm

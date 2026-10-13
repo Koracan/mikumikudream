@@ -142,6 +142,12 @@ public:
     void borrow_interaction_context(const std::string& operator_name,
                                     mmdm::InteractionContext* context) override;
 
+    //   界面层那一层给脚本的能力（问一句 / 要一个路径）：答复从**这一次会话**手上那条答案队列取，
+    //   所以脚本问的东西与窗口自己点对话框问的东西是同一份实现、同一个答案来源。
+    mmdm::UiAskAnswer ask_choice(const std::string& question,
+                                 const std::vector<std::string>& options) override;
+    mmdm::UiAskAnswer ask_path(const std::string& kind) override;
+
     // 这一次执行在会话命令日志里留下的**恰好一行**（否则「每条 op 恰好一行」那条契约有洞）。
     AppOutcome note(const std::string& code, const mmdm::ScriptReport& report);
 

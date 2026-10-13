@@ -44,6 +44,32 @@ const std::vector<PythonRefusalDecl>& python_module_refusals();
 // 模块名（`import mmdm` 里的那一个）。
 const char* python_module_name();
 
+// ---- 界面层那一层的出口（`mmdm_gui`）：**登记制** ----
+//
+//   两层各自的出口是**两个模块**：算子层那些入口住在上面的 `mmdm` 里，界面层那些入口住在
+//   `mmdm_gui` 里。没有窗口的前端里后者**不存在** —— 它不是"名字不存在"，是一条具名的话
+//   （说清这个前端没有窗口那一层），而机读出口里那一块**整个缺席**（缺席就是"没有"，不是空表）。
+//
+//   名字只有这一处：没有那一层的那个前端照样要说得出来它叫什么。界面层登记的是**它的实现**
+//   （初始化函数与那两张表），命令行那个程序里没有任何人登记，于是它没有那一层。
+typedef PyObject* (*PythonModuleInit)(void);
+
+const char* ui_python_module_name();
+void register_ui_python_module(PythonModuleInit init,
+                               const std::vector<PythonEntryDecl>& entries,
+                               const std::vector<PythonRefusalDecl>& refusals);
+bool ui_python_module_present();
+// 解释器起停读的那一格：初始化函数（没有那一层时给的是**具名拒绝**那一个，import 当场失败）。
+PythonModuleInit ui_python_module_init();
+// 那两张声明表（机读出口那一块渲染的就是它们）。**没有那一层时是空表**：读的人先问 present()——
+// "这个前端没有这一层"不许被报成"有这一层，里面什么都没有"。
+const std::vector<PythonEntryDecl>& ui_python_module_entries();
+const std::vector<PythonRefusalDecl>& ui_python_module_refusals();
+// 一个出口能给的拒绝**不是每个出口一套名字**：算子层那四个类就是全部。按状态取那一行（名字与基类）
+// 的读者问这里，于是"那些名字全仓只写了一次"仍然成立。那一行**不在**表里时给的是一行空名字（不是
+// 一个猜出来的名字）：读的人按"名字为空"当场判得出来，"两个出口给了两个拒绝族"那件事瞒不住。
+const PythonRefusalDecl& python_module_refusal(CallStatus status);
+
 int run_python_script(const std::string& script_path, const std::vector<std::string>& script_args);
 
 std::string prepare_python_config(PyConfig* config, const PythonRuntime& runtime);
@@ -87,6 +113,16 @@ struct SessionCommandResult {
     std::string state_json;   // 跑完之后**现读**的会话状态（一个 JSON 对象的文本）
 };
 
+//   「问一句 / 要一个路径」的答复：界面层那一层给脚本的那条能力。**答案由驱动方喂**（今天那条
+//   答案队列），这一侧只把答复原样交出去 —— 它自己不去点对话框、也不猜一个默认答案。
+//   没有答案就是一次**具名拒绝**（拒绝 = 什么都没做）。
+struct UiAskAnswer {
+    bool refused = false;
+    std::string answer;            // 答复：选中的那一个答案 / 一条路径
+    std::string refusal;           // refused 时：那一句具名拒绝（与命令行上说的逐字相同）
+    std::vector<std::string> report;   // 要原样打出来的那几行（谁在问、答案从哪来、取了第几个）
+};
+
 class SessionBinding {
 public:
     virtual ~SessionBinding() = default;
@@ -109,10 +145,21 @@ public:
     //   路上是同一个答复。没有会话的那一侧（命令行那个程序）没有绑定 ⇒ 算子的 poll 照旧具名拒绝。
     virtual void borrow_interaction_context(const std::string& operator_name,
                                            InteractionContext* context) = 0;
+
+    //   界面层那一层给脚本的能力：问一句（答案必须是 options 里的一个，别的答案点名拒绝而不是
+    //   退回默认值）。这一条与下面那条要的东西是**同一个答案来源**。
+    virtual UiAskAnswer ask_choice(const std::string& question,
+                                   const std::vector<std::string>& options) = 0;
+    //   界面层那一层给脚本的能力：要一个路径（kind 是那一份对话框名字表里的一个）。
+    virtual UiAskAnswer ask_path(const std::string& kind) = 0;
 };
 
 void set_session_binding(SessionBinding* binding);
 void clear_session_binding();
+
+//   这一次执行绑的那个前端（没有绑定 = 这个前端一个也没绑上）。界面层那个出口问的是它 ——
+//   "这一次执行看得见哪个前端"仍然只有 set_session_binding 那**一个**入口，这里只是读它。
+SessionBinding* bound_session_binding();
 
 // 缺会话 / 缺窗口那两句**具名**拒绝：它们问的是注册表那唯一的一份实现，所以同一件拒绝在
 // 命令行、在控制台、在端口上是逐字相同的那一句。前端要报缺什么就问这两句，不要自己写。

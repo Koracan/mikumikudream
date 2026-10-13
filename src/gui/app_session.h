@@ -322,7 +322,12 @@ public:
     std::size_t remaining() const { return queue_.size() - taken_; }
     std::size_t total() const { return queue_.size(); }
     const std::string& raw() const { return raw_; }
-    bool next(const std::string& what, std::string* path, std::string* note, std::string* error);
+    //   队列里的**下一个答复**（原样一个字符串）。"驱动方喂了什么"全仓只有这一条队列：要一个路径
+    //   那条路与问一句那条路都从这里取，所以一个前端要喂的答案只有一个来源。
+    //   label 是那一条路在报告行里的自称（谁在取这一格答复）；队列空了、或没人喂过 = **具名拒绝**
+    //   （什么都不做）—— 不许静默当成"对方什么都没说"。
+    bool next_answer(const std::string& label, const std::string& what, std::string* answer,
+                     std::string* note, std::string* error);
 
 private:
     bool armed_ = false;

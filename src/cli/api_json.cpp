@@ -135,11 +135,17 @@ void append_exit_codes(std::string& out) {
     out += "  ]";
 }
 
-void append_python_module(std::string& out) {
+//   一个 Python 出口那一块：名字 / 入口 / 拒绝。**两层各自的那一块由这一段渲染**（不是两段摆成
+//   一样），所以"同一个形状"是同一份代码，不是两处各自长得像。
+//
+//   refusals 那几行是**声明**（名字与状态），不是算子层那几个类的第二份定义：按状态取名字与基类的
+//   读者问 python_module_refusal()，它读的是声明表那唯一一处。
+void append_python_module(std::string& out, const std::string& name,
+                          const std::vector<PythonEntryDecl>& entries,
+                          const std::vector<PythonRefusalDecl>& refusals) {
     out += "{\n";
-    out += "    \"name\": " + std::string(quoted(python_module_name())) + ",\n";
+    out += "    \"name\": " + std::string(quoted(name)) + ",\n";
     out += "    \"entries\": [\n";
-    const std::vector<PythonEntryDecl>& entries = python_module_entries();
     for (std::size_t i = 0; i < entries.size(); ++i) {
         out += "      {\"name\": " + quoted(entries[i].name);
         out += ", \"needs_context\": " + boolean(entries[i].needs_context);
@@ -148,7 +154,6 @@ void append_python_module(std::string& out) {
     }
     out += "    ],\n";
     out += "    \"refusals\": [\n";
-    const std::vector<PythonRefusalDecl>& refusals = python_module_refusals();
     for (std::size_t i = 0; i < refusals.size(); ++i) {
         //   这一码问的是**那一份**映射（状态 + 答案两样）。这几行对应的状态都不是"跑过了"
         //   （跑过了那一格由答案说：同一个类还可以由"跑过了但什么都没做"那一次交回来），
@@ -290,7 +295,14 @@ std::string api_json_text() {
     append_exit_codes(out);
     out += ",\n";
     out += "  \"python_module\": ";
-    append_python_module(out);
+    append_python_module(out, python_module_name(), python_module_entries(), python_module_refusals());
+    //   界面层那一层的出口：**这个前端真的有它时才报**。没有它时那一块整个缺席 —— 缺席就是"没有"
+    //   这一层，而不是"有这一层，里面什么都没有"（一张空表会把两件事说成一件）。
+    if (ui_python_module_present()) {
+        out += ",\n  \"python_module_gui\": ";
+        append_python_module(out, ui_python_module_name(), ui_python_module_entries(),
+                             ui_python_module_refusals());
+    }
     out += ",\n";
     out += "  \"session\": ";
     append_session(out);

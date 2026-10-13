@@ -20,6 +20,7 @@
 #include <string>
 #include <vector>
 
+#include "cli/api_json.h"        // --api-json 的正文只有一处渲染（与命令行那个程序同一份）
 #include "cli/embedded_python.h"
 #include "gui/control_port.h"
 #include "gui/digest_sources.h"
@@ -1587,6 +1588,22 @@ int main(int argc, char** argv)
             std::fflush(stderr);
             return mmdm::exit_code_refused();
         }
+    }
+
+    //   机器可读的那一份（与命令行那个程序同一份渲染，见 cli/api_json.cpp 那一张形状）：它只读
+    //   注册表与那几张声明表，不建窗口、不起解释器、不执行任何算子，也不写任何文件。
+    //   两个前端上的这一份**答的不一样**：这个前端两层各自的 Python 出口都在，命令行那个前端
+    //   只有算子层那一层 —— "这一版有什么"因此问的是**眼前这个前端**，不是某一台机器上的仓库。
+    if (!args.empty() && args.front() == "--api-json") {
+        if (args.size() != 1) {
+            std::fprintf(stderr, "[FAIL] --api-json takes no arguments\n");
+            std::fflush(stderr);
+            return mmdm::exit_code_refused();
+        }
+        const std::string text = mmdm::api_json_text();
+        std::fwrite(text.data(), 1, text.size(), stdout);
+        std::fflush(stdout);
+        return mmdm::exit_code_judged(true);
     }
 
     const HelpRequest help = parse_help_request(args);
