@@ -607,11 +607,17 @@ class ContractTest(unittest.TestCase):
             self.assertNotIn("（票", fields["label"],
                              "the display text of %s still carries a fossilised suffix: %s"
                              % (name, fields))
-        #   19 = the 16 that were ticket=0 after ticket 10 + the two preview-cell entries (ticket 02) + reset physics
-        #   (ticket 05); the same list as the other ledgers (test_59/60/61/62/64/66/82).
-        self.assertEqual(len([n for n, s in ACTIONS.items() if s[2] == 0]), 19,
-                         "every entry of the action ledger must be ticket=0 by now (the old 15 plus align-session-camera,"
-                         " the two preview cells and reset physics)")
+        #   20 = 19 + 1, and both halves were read off the commits (the same account as test_62):
+        #     * the 19 already carried the physics-preview row (gui-wiring 09, 48b721b7: 14 -> 15) and the
+        #       reset-physics row (real-time-preview 05, 64cb775a: 18 -> 19);
+        #     * the +1 is the menu rewiring that split 'import PMX . VMD' into two rows (open_model /
+        #       open_motion, session-command-layer-removal 06, cbc15fd0). That ticket brought test_59 / 60 /
+        #       64 / 82 along and missed this module (and test_61 / test_62) - this criterion counts 'the list
+        #       is still the same one', so it should have gone red right then.
+        #   the same list and the same number as the other ledgers (test_59/60/61/62/64/66/82).
+        self.assertEqual(len([n for n, s in ACTIONS.items() if s[2] == 0]), 20,
+                         "every entry of the action ledger must be ticket=0 by now (the old 16 plus align-session-camera,"
+                         " the two preview cells, reset physics and the two import entries)")
         # 显示文本（label=）走语言目录、随语言变 ⇒ 这一条改判**稳定读数**：那一项的稳定名、命令、
         # 所在菜单（措辞不判，也不跟机器区域走）。
         export_baked = found["mmdm_action_export_baked_vmd"]

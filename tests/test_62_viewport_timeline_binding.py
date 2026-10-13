@@ -708,9 +708,16 @@ class ContractTest(ProbeCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         found = actions(proc)
-        #   19 = 16 + 票 02 加的那两条预览格子的动作（导出预览 / 实时预览）+ 票 05 加的重置物理。
+        #   20 = 19 + 1，两截的来历都读过 commit：
+        #     * 19 = 17 + 票 02 加的那两条预览格子动作（导出预览 / 实时预览）+ 票 05 加的重置物理
+        #       （real-time-preview 05，64cb775a；物理预览那一行更早就在这 19 里了，见 gui-wiring 09
+        #       的 48b721b7：那一票把这一格从 14 改到 15）；
+        #     * +1 = 菜单改接线那一票把"导入 PMX · VMD"一项拆成**两项**（open_model / open_motion，
+        #       session-command-layer-removal 06 的 cbc15fd0）。那一票改齐了 test_59 / test_60 /
+        #       test_64 / test_82，本模块（以及 test_61 / test_63 / test_66）漏了 —— 这一条判的就是
+        #       "名单还是那一份"，所以它当时就该红，现在跟着产品读数走。
         #   这一格数的不是"改了没有"，而是"名单还是那一份"：多一条少一条都要在这里现出来。
-        self.assertEqual(len(found), 19, sorted(found))
+        self.assertEqual(len(found), 20, sorted(found))
         self.assertIn("mmdm_action_view_align_camera", found, sorted(found))
         self.assertEqual(found["mmdm_action_export_baked_vmd"]["ticket"], "0",
                          found["mmdm_action_export_baked_vmd"])

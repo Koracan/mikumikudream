@@ -3349,6 +3349,18 @@ void AppSession::fill_edit(AppOutcome *outcome, const GizmoOpResult &result) {
     outcome->edit_pose_before_sha256 = result.pose_before_sha256;
     outcome->edit_pose_after_sha256 = result.pose_after_sha256;
     outcome->edit_upload_changed = result.upload_changed;
+    //   缝那一笔另外留在会话上（见 AppWriteBack）：真的要走到写回那一步才记，所以世代号一动就是
+    //   "这一次调用刚穿过缝"。菜单上一行的落点搬到算子面之后，那一下的结论由算子面拼（它看不见缝），
+    //   这一笔就是那条路把"谁写了编辑数据"取回去的地方。
+    if (outcome->edit_attempted) {
+        write_back_.generation += 1;
+        write_back_.attempted = outcome->edit_attempted;
+        write_back_.wrote = outcome->edit_wrote;
+        write_back_.bypassed = outcome->edit_bypassed;
+        write_back_.operator_name = outcome->edit_operator;
+        write_back_.has_translation = outcome->edit_has_translation;
+        write_back_.has_rotation = outcome->edit_has_rotation;
+    }
 }
 
 AppPose AppSession::read_pose() {

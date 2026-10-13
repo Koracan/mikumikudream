@@ -759,9 +759,13 @@ class KeyposeTest(ProbeCase):
 
     def test_the_action_ledger_moved_exactly_the_one_cell(self):
         found = actions(self.proc)
-        #   19 = 16 + 票 02 加的那两条预览格子的动作（导出预览 / 实时预览）+ 票 05 加的重置物理
-        #   （它只在实时预览下做事，但**声明**只有一份：菜单上那一项与那条会话命令是同一个命令名）。
-        self.assertEqual(len(found), 19, self.blob)
+        #   20 = 19 + 1（两截的来历都读过 commit，与 test_62 同一份口径）：
+        #     * 19 里已经含着物理预览那一行（gui-wiring 09 的 48b721b7 把它从 14 改到 15）与
+        #       重置物理那一行（real-time-preview 05 的 64cb775a，18 -> 19）；
+        #     * +1 是菜单改接线那一票把"导入 PMX · VMD"拆成两项（open_model / open_motion，
+        #       session-command-layer-removal 06 的 cbc15fd0）—— 那一票改齐了 test_59 / 60 / 64 / 82，
+        #       本模块（与 test_62 / test_63）漏了。这一条判的是"名单还是那一份"，所以它当时就该红。
+        self.assertEqual(len(found), 20, self.blob)
         self.assertIn("mmdm_action_view_align_camera", found, sorted(found))
         self.assertEqual(found["mmdm_action_keypose"]["ticket"], "0",
                          "the ticket number of 'key pose' has to go from 3 to 0: %s" % found["mmdm_action_keypose"])

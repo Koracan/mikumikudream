@@ -99,3 +99,13 @@ Python 抛出带 `exit_code == 2` 的拒绝类、控制端口 `refused=true`）�
     那条两行跟着改（它不写死名字）。
   * "两族面同一个拒绝类名也相同"这条把本票的决定钉住了；票 08 删旧面之后那半句自然消失（要留判据的话，留
     "落在机读出口声明的那些拒绝类之一"即可）。
+
+### 全量档收尾（分支 `green/full-tier`）：`test_65` 那一句判词按今天的话重述
+
+main 的内容上，`test_65_physics_in_the_window.FailurePathsTest.test_switching_physics_without_a_session_is_refused_by_name` 红：判据找 `no session yet`，而窗口今天报的是
+`toggle_physics: refusing: the interactive context carries no scene (ctx.scene == nullptr), so there is no session to act on and nothing was done`。
+
+为什么话变了（读代码，不猜）：`mmdm_action_view_physics` 那一行的落点是**算子**（`toggle_physics`），所以没有会话时先答的是算子那一侧的**前置判定** —— `call_operator()` 里那位 `needs_context()` 问"这个上下文里能跑吗"（`src/operators/registry.cpp`），答否的那一句来自 `missing_context_reason(kNeedsSession, ...)`；而 `AppSession::toggle_physics()` 自己那句（`physics preview: there is no session yet ...`）这一趟**根本没跑到**（前置判定先拒）。缺窗口 / 缺会话 / 缺约束图那三句全仓只有一处实现、写法是一整行字面量 —— 本票那一族把"这一跑是拒绝、什么都没做"这条不变量钉住的时候定下来的形状 —— 所以判据不该再抄实现里那句旧话。
+
+判的还是同一件事（**没有会话时这条动作被具名拒绝**），改后的判词钉三个稳定读数：`toggle_physics`（是谁的拒绝）+ `carries no scene`（缺的是哪一样：没有会话可动；`test_91` 用的是同一个标记）+ `no session to act on`（它说的就是"没有会话"这件事本身）。反证臂一字未动：`ok=0` / `status=refused` / rc≠0 / `has_session=0` / "拒绝 = 会话账一行都不长（那一行账落前端记录）" 都还在。`test_65` 整模块 34 条全绿。
+

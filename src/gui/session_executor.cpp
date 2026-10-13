@@ -671,6 +671,8 @@ AppOutcome run_the_operator_row(AppSession& session, WindowSessionAccess& bindin
     //   借这一次调用的交互上下文：**只有一处**摆它（那条借条），控制端口与窗口控制台借的是同一处。
     mmdm::InteractionContext borrowed;
     binding.borrow_interaction_context(row.command, &borrowed);
+    //   写回缝的世代号（见 AppWriteBack）：这一下点击到底有没有穿过缝，只有比它才知道。
+    const std::size_t write_back_before = session.last_write_back().generation;
     mmdm::OperatorResult result;
     std::string problem;
     const mmdm::CallStatus status =
@@ -697,6 +699,18 @@ AppOutcome run_the_operator_row(AppSession& session, WindowSessionAccess& bindin
     outcome.file_from_queue = args.from_queue;
     if (!result.ok && one_line_verdict(result.log).empty()) {
         outcome.message = row.command + std::string(": the operator ran and judged it no; nothing was done");
+    }
+    //   写回缝那一笔：算子面拼出来的结论只有答案的文本与数据（它**看不见**缝），而窗口那条逐 op
+    //   的证据行（[GIZMO] 那几格）问的正是"谁写了编辑数据"。世代号一动 = 这一次调用真的穿过了缝，
+    //   于是那几格照着会话上那一笔填；没动 = 这一下没写编辑数据（"没写"与"写了但读数掉了"分得开）。
+    const AppWriteBack& write_back = session.last_write_back();
+    if (write_back.generation != write_back_before) {
+        outcome.edit_attempted = write_back.attempted;
+        outcome.edit_wrote = write_back.wrote;
+        outcome.edit_bypassed = write_back.bypassed;
+        outcome.edit_operator = write_back.operator_name;
+        outcome.edit_has_translation = write_back.has_translation;
+        outcome.edit_has_rotation = write_back.has_rotation;
     }
     //   落了账吗：这条动作自己的实现记过了（会话账或前端记录），所以这里一行都不再添。
     outcome.state = session.state();

@@ -866,7 +866,15 @@ class FailurePathsTest(unittest.TestCase):
         step = one_step(proc, 0)
         self.assertEqual((step["ok"], step["status"]), ("0", "refused"), step["raw"])
         self.assertEqual(step["command"], "toggle_physics", step["raw"])
-        self.assertIn("no session yet", step["message"], step["raw"])
+        #   判的还是同一件事：没有会话时这条动作被**具名**拒绝（不是静默成功，也不是死项）。
+        #   票 10/11 把"缺会话"那一句收到**一处**（operators/registry.cpp 的 missing_context_reason）：
+        #   菜单那一行落点搬到算子面之后，那一行问的就是算子自己那一问，于是判词从实现里那句
+        #   "there is no session yet ..." 变成那一句（test_91 用的是同一个标记）。判据不抄整句，只钉
+        #   三个稳定读数：是谁的拒绝（动作名）、缺的是哪一样（"carries no scene" = 没有会话可动）、
+        #   以及它说的"没有会话可动"这件事本身。
+        self.assertIn("toggle_physics", step["message"], step["raw"])
+        self.assertIn("carries no scene", step["message"], step["raw"])
+        self.assertIn("no session to act on", step["message"], step["raw"])
         self.assertEqual(step["state_fields"]["has_session"], "0", step["raw"])
         #   拒绝 = 什么都没做：会话账一行都不长（那一行账照样有，它落在前端记录里）；
         #   切物理 profile **真的动了会话**时那一行才进会话账（成功那一条由这一族别处判）。

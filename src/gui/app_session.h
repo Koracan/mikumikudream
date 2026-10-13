@@ -352,6 +352,22 @@ struct AppOutcome {
     std::string undo_problem;          // 缝（恢复入口）那一条的 problem（算子拒绝时非空）
 };
 
+//   写回缝最近一次穿过它的那一笔（谁写的 / 写了没有 / 覆盖了哪几个分量）。
+//
+//   为什么它住在会话上、而不是留在那一份 AppOutcome 里：菜单上一行的落点搬到算子面之后，那一下的
+//   结论由算子面从答案的文本与数据里拼（它看不见缝），于是"这一下穿过了写回缝、写它的是哪个算子"
+//   这一格会在结论里**静默缺席**（读成"什么都没写"）。这一笔落在会话上，调用方按**世代号**取：
+//   号没动 = 这一下没穿过缝，"没写"与"写了但读数掉了"于是分得开。
+struct AppWriteBack {
+    std::size_t generation = 0;        // 每真的走到写回那一步 +1（0 = 这个会话还没有穿过缝）
+    bool attempted = false;
+    bool wrote = false;
+    bool bypassed = false;
+    std::string operator_name;         // 缝交出去的算子名（motion_set_key / …）
+    bool has_translation = false;
+    bool has_rotation = false;
+};
+
 // 真对话框会永远等下去（QFileDialog::exec 没人来点）。于是"路径从哪来"这件事有一个**唯一**的入口：
 //   * 队列空了 ⇒ 拒绝，**不许静默当成「用户取消了」**（"点了没反应"会看起来像绿）；
 class FileDialogAnswers {
@@ -516,6 +532,9 @@ public:
     AppViewFlags views() const { return views_; }
     bool has_session() const { return session_ != nullptr; }
     TimelineSession* timeline_session() { return session_.get(); }
+    //   写回缝最近那一笔（见 AppWriteBack 那一处的理由）：调用方比 generation 才知道是不是**这一次**
+    //   穿过的缝，不许把它读成"这一刻是谁写的"。
+    const AppWriteBack& last_write_back() const { return write_back_; }
     GizmoSession& gizmo() { return gizmo_; }
     const GizmoSession& gizmo() const { return gizmo_; }
     AppPose selected_pose();
@@ -609,6 +628,9 @@ private:
 
     std::unique_ptr<TimelineSession> session_;
     GizmoSession gizmo_;
+    //   穿过写回缝的那一笔（世代号 + 那几格，见 AppWriteBack）：fill_edit 是唯一写者 —— 窗口这几条
+    //   编辑路（改一个数 / 打键 / 拖手柄）拿到的都是同一种 GizmoOpResult，缝那几格只有那一次读出。
+    AppWriteBack write_back_;
     std::string profile_choice_;
     std::string physics_profile_;
     //   会话此刻在看哪一份预览（kPreviewExport / kPreviewRealTime）。装载那一刻由缺省规则或开场
