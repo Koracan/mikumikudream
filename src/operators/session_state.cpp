@@ -57,6 +57,7 @@ std::string cell_value(const SessionCellDecl& decl, const SessionState& state, c
         case SessionCell::StepSeconds:        return json::number(cells.step_seconds);
         case SessionCell::Physics:            return flag(cells.physics);
         case SessionCell::Preview:            return json::quote(cells.preview);
+        case SessionCell::Dirty:              return flag(cells.dirty);
         case SessionCell::ProductBytes:       return json::integer(state.evidence->product_bytes);
         case SessionCell::ProductSha256:      return json::quote(state.evidence->product_sha256);
         case SessionCell::UploadIdentity:     return json::quote(state.appearance->identity);
@@ -105,6 +106,7 @@ const std::vector<SessionCellDecl>& session_state_cells()
         {SessionCell::StepSeconds, "step_seconds", SessionCellWhen::WithTheSession},
         {SessionCell::Physics, "physics", SessionCellWhen::WithTheSession},
         {SessionCell::Preview, "preview", SessionCellWhen::WithTheSession},
+        {SessionCell::Dirty, "dirty", SessionCellWhen::WithTheSession},
         {SessionCell::ProductBytes, "product_bytes", SessionCellWhen::WhenEvidenceIsNamed},
         {SessionCell::ProductSha256, "product_sha256", SessionCellWhen::WhenEvidenceIsNamed},
         {SessionCell::UploadIdentity, "upload_identity", SessionCellWhen::WhenAppearanceIsNamed},
@@ -121,7 +123,7 @@ const std::vector<SessionCellDecl>& session_state_cells()
 
 std::string session_state_text(const SessionState& state)
 {
-    //   没有会话对象时那 22 格一个都不看：给 cell_value() 一份空的，好让它按同一条路走。
+    //   没有会话对象时那 23 格一个都不看：给 cell_value() 一份空的，好让它按同一条路走。
     static const SessionStateCells kNoSessionObject;
     const SessionStateCells& cells = state.cells != nullptr ? *state.cells : kNoSessionObject;
     std::string out = "{";

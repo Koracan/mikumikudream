@@ -56,6 +56,23 @@ constexpr float kAppSessionAspect = 1.6f;   // 会话相机默认 aspect（1.6 =
 
 std::string yes_no(bool value) { return value ? "1" : "0"; }
 
+//   $MMDM_SESSION_DIRTY=<off|on>：把保存点那一格按开关钉死（判据的反证臂；见 state()）。
+//   它读一次环境就报一次 [WARN]，免得"这一跑里那一格为什么永远是那个值"要靠猜。
+std::string the_injected_save_point() {
+    const char *value = std::getenv("MMDM_SESSION_DIRTY");
+    if (value == nullptr || *value == '\0') return std::string();
+    static bool warned = false;
+    if (!warned) {
+        warned = true;
+        std::fprintf(stderr,
+                     "[WARN] $MMDM_SESSION_DIRTY=%s is injected: the save point cell of this run is pinned to"
+                     " that value (a TEST INJECTION, not a normal path).\n",
+                     value);
+        std::fflush(stderr);
+    }
+    return std::string(value);
+}
+
 std::string quote(const std::string &text) { return std::string("'") + text + "'"; }
 
 std::string describe_state(const AppState &state) {
@@ -85,6 +102,9 @@ std::string describe_state(const AppState &state) {
     //   状态栏那一行最后多出来的这一格：此刻在看哪一份预览。端口 / 脚本 / 状态栏读的是同一格
     //   （都是 state() 里的这一格），所以三处不可能给出两个答案。
     text += " preview=" + (state.preview.empty() ? std::string("-") : state.preview);
+    //   保存点：有没有未保存的改动（装载之后、存盘成功之后都是 0）。它与状态文档里那一格是**同一个值**
+    //   （两处都读 state() 现算的同一格），所以探针这条状态线与调状态算子读到的不可能不一致。
+    text += " dirty=" + yes_no(state.dirty);
     return text;
 }
 
@@ -326,9 +346,10 @@ const std::vector<AppAction> &app_actions() {
          "File：导出烘焙 VMD（把这个会话的动作经**算子入口**跑 bake 塌陷成纯 FK；产物与 CLI 那条命令"
          "**逐字节相同**）",
          {{"path", AppArgFrom::Path, ""}}},
-        //   退出是窗口的事（QApplication::quit 由窗口那一侧做）：它不碰会话。
+        //   退出是窗口的事：有未保存的改动时**先问一次**（保存 / 不保存 / 取消），"保存"那一支落到
+        //   内置脚本那一族里那条"保存工程"上（与菜单项调的是同一条），最后 QApplication::quit 由窗口那一侧做。
         {"mmdm_action_quit", "mmdm_menu_file", "退出", AppActionLanding::Window, "quit", 0, true,
-         "File：退出（QApplication::quit）", {}},
+         "File：退出（有未保存的改动时先问一次：保存 / 不保存 / 取消）", {}},
         {"mmdm_action_undo", "mmdm_menu_edit", "撤销", AppActionLanding::Operator, "undo", 0, false,
          "Edit：撤销（一次手势 = 一步）", {}},
         {"mmdm_action_redo", "mmdm_menu_edit", "重做", AppActionLanding::Operator, "redo", 0, false,
@@ -485,7 +506,7 @@ std::string window_op_grammar() {
            "orbit:<dx>,<dy> | pan:<dx>,<dy> | zoom:<notches> | align-camera | pixel-of:<bone index> | "
            "view-mouse:press:<left|middle|right>[:shift] | view-mouse:move:<x>,<y> | "
            "view-mouse:release[:<button>] | view-mouse:wheel:<notches>[:<x>,<y>] | "
-           "console:<python code>";
+           "console:<python code> | close-window";
 }
 
 bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) {
@@ -680,6 +701,12 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
         op->kind = WindowOpKind::AlignCamera;
         return true;
     }
+    //   关窗那条路：它真的发一个 Qt 关闭事件（用户按窗口那个 X 时走的就是同一条 closeEvent）——
+    //   探针由此能把"关窗"与"点菜单"两条入口分别驱动，读的是同一份流程读数。
+    if (colon == std::string::npos && head == "close-window") {
+        op->kind = WindowOpKind::CloseWindow;
+        return true;
+    }
     if (head == "pixel-of") {
         int bone = 0;
         if (!parse_int_text(tail, &bone)) {
@@ -860,6 +887,14 @@ AppState AppSession::state() const {
     state.substeps = meta.substeps;
     state.step_seconds = meta.step_seconds;
     state.physics = meta.physics_advanced;
+    //   保存点那一格：现读的比较（此刻的编辑版本号 vs 会话记下的存盘点）。**唯一**一处说它 ——
+    //   流程、状态文档、状态线与判据读的都是这一格。
+    state.dirty = session_->edit_version() != save_point_edit_version_;
+    //   判据的**反证开关**（测试注入，不是产品行为）：它只改这一格的**值** ——
+    //   off = 永远"干净"（危险的那一头：有改动也不问、照样关窗），on = 永远"脏"（装载完就问一次）。
+    const std::string injected_dirty = the_injected_save_point();
+    if (injected_dirty == "off") state.dirty = false;
+    else if (injected_dirty == "on") state.dirty = true;
     return state;
 }
 
@@ -1250,6 +1285,9 @@ bool AppSession::load_request(const TimelineRequest &request, const std::string 
     gizmo_.adopt(*session_, gizmo_request);
     model_path_ = model_path;
     motion_path_ = request.motion_path;
+    //   装载把编辑数据整个换成了新的一份（新会话对象）：存盘点记在**装载完成之后**那一版上 ——
+    //   "装载之后不算脏"就是这一行。
+    save_point_edit_version_ = session_->edit_version();
     return true;
 }
 
@@ -1351,6 +1389,8 @@ bool AppSession::load_project(const std::string &path, std::string *error,
     project_reference_note_ = session_->project_evidence().model_reference;
     model_path_ = resolved_model;
     motion_path_.clear();   // 动作内嵌在工程文件里 ⇒ 没有"动作文件路径"（from_project() 为真）
+    //   与另一条装载路同一处语义：装载完就记存盘点（"装载之后不算脏"）。
+    save_point_edit_version_ = session_->edit_version();
     return true;
 }
 
@@ -1580,6 +1620,9 @@ AppOutcome AppSession::save_project(const std::string &path, const std::string &
         return finish(std::move(outcome));
     }
     project_path_ = resolved;
+    //   存盘成功 ⇒ 存盘点跟到此刻那一版上（"保存成功之后不算脏"）。**失败时一个字节都不记**：
+    //   上面那条失败路原样退回，于是那份改动照旧算未保存。
+    save_point_edit_version_ = session_->edit_version();
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message = "saving project " + quote(resolved) + ":" + std::to_string(evidence.document_bytes) +
@@ -3277,12 +3320,15 @@ AppOutcome AppSession::help_about(const std::string &action) {
     return finish(std::move(outcome));
 }
 
-AppOutcome AppSession::quit(const std::string &action) {
+//   退出那条流程的**账**：窗口自己的事（会话的数据一个字节都不动）⇒ 这一行落在**前端记录**里，
+//   与从前逐字同一个位置。改的只是它如今说得清走到哪一支、窗口关没关。closes 由流程给：
+//   菜单那一下据此调 qApp->quit()，关窗那一下据此 accept / ignore 那个关闭事件。
+AppOutcome AppSession::quit(bool closes, const std::string &note, const std::string &action) {
     AppOutcome outcome = begin("quit", action);
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "quit: the window closed (this line in the command log is the written evidence that quitting is wired up too;"
-                      " the real QApplication::quit is done by the window side)";
+    outcome.window_closes = closes;
+    outcome.message = "quit: " + note;
     return finish(std::move(outcome));
 }
 

@@ -201,6 +201,14 @@ std::string fold_line(const std::string& text)
     return out;
 }
 
+//   [FAIL] 那个标记只加一次：一条结论里出现两个标记会读成两条结论（对话框那一层与这里各剥一次，
+//   两处读的是同一件事：这一个函数就是那**一处**）。
+std::string without_the_fail_mark(const std::string& text)
+{
+    const std::string mark = "[FAIL] ";
+    return text.compare(0, mark.size(), mark) == 0 ? text.substr(mark.size()) : text;
+}
+
 //   「把眼前这个窗口写成 PNG」那条动作。抓取只有一份实现（gui/screenshot.cpp 的
 //   capture_screenshot）；这里只把请求拼出来，再把那几个读数变成响应的字段 —— 与 window 那条
 //   一样，逐次读数搭在返回的 JSON 上（脚本与端口读的就是这一个）。名字由调用方给。
@@ -261,6 +269,11 @@ mmdm::SessionCommandResult capture_the_window(QWidget& window, const std::string
 
 }  // namespace
 
+//   内置脚本那一族里"保存工程"那一个的**名字**（唯一一处写着它的地方）：注册、菜单那一行
+//   （landing=Script 那一行的落点名）与退出流程的保存支读的都是它。于是改一次名只改这一处，
+//   改一次行为本来就只有一处（那条脚本自己）。
+const char *const kSaveProjectScriptName = "save_project";
+
 bool has_a_real_window()
 {
     //   offscreen 是一个**空壳**：它把控件排好版，但一个像素也没画出来，也没有 RHI。
@@ -310,6 +323,7 @@ std::string session_state_json(const AppSession& session, bool has_window, const
     cells.step_seconds = state.step_seconds;
     cells.physics = state.physics;
     cells.preview = state.preview;
+    cells.dirty = state.dirty;
     mmdm::SessionState answer;
     answer.surface = surface;
     answer.has_window = has_window;
@@ -541,7 +555,7 @@ namespace {
 //   （注入队列 / 真对话框），所以驱动它的方式与驱动任何一条探针 op 的方式同形。
 const std::vector<BuiltinScriptDecl>& script_table() {
     static const std::vector<BuiltinScriptDecl> table = {
-        {"save_project", OperatorVisibility::Visible,
+        {kSaveProjectScriptName, OperatorVisibility::Visible,
          "save the session into its project file, asking for a path only when it has none yet",
          "import mmdm\n"
          "import mmdm_gui\n"
@@ -585,8 +599,7 @@ AskedPath ask_for_a_path(AppSession& session, FileDialogKind kind) {
         out.path = answer.path;
         return out;
     }
-    out.refusal = answer.error;
-    if (out.refusal.compare(0, 7, "[FAIL] ") == 0) out.refusal.erase(0, 7);
+    out.refusal = without_the_fail_mark(answer.error);
     return out;
 }
 
@@ -703,6 +716,17 @@ AppOutcome run_the_operator_row(AppSession& session, WindowSessionBinding& bindi
     return outcome;
 }
 
+//   一份脚本报告 -> 这一下的结论那三格：拒绝句在 refusal、起不来在那句 problem、跑了就报它印出来的
+//   那一句（一行一条结论：多行压成一行）。**唯一**一处这个读法 —— 菜单那一行（Script 落点）与退出
+//   流程的保存支读的是同一处（同一条脚本、同一份读法）。
+void fill_the_verdict_of_a_script(AppOutcome *outcome, const mmdm::ScriptReport &report) {
+    outcome->ok = report.ran && !report.refused && report.exit_code == mmdm::exit_code_judged(true);
+    outcome->status = outcome->ok ? "ok" : "refused";
+    outcome->message = !report.refusal.empty() ? report.refusal
+                                               : (report.problem.empty() ? fold_line(report.text)
+                                                                         : report.problem);
+}
+
 //   一条落在**内置脚本**上的菜单项。
 AppOutcome run_the_script_row(AppSession& session, WindowSessionBinding& binding,
                               const AppAction& row) {
@@ -712,13 +736,7 @@ AppOutcome run_the_script_row(AppSession& session, WindowSessionBinding& binding
     AppOutcome outcome;
     outcome.command = row.command;
     outcome.action = row.name;
-    outcome.ok = report.ran && !report.refused && report.exit_code == mmdm::exit_code_judged(true);
-    outcome.status = outcome.ok ? "ok" : "refused";
-    //   三格各管各的：拒绝句在 refusal、起不来在那句 problem、跑了就报它印出来的那一句
-    //   （一行一条结论：多行压成一行）。
-    outcome.message = !report.refusal.empty() ? report.refusal
-                                              : (report.problem.empty() ? fold_line(report.text)
-                                                                        : report.problem);
+    fill_the_verdict_of_a_script(&outcome, report);
     outcome.state = session.state();
     outcome.views = session.views();
     if (the_click_left_no_line(session, account_before, record_before)) {
@@ -729,22 +747,174 @@ AppOutcome run_the_script_row(AppSession& session, WindowSessionBinding& binding
     return outcome;
 }
 
+//   ---- 退出那条流程（菜单那一项与关窗那一处共用这一条）----
+//
+//   三分支住**界面层**：问一句走的是界面层问人的那**一条**能力（答复与窗口自己点的那些对话框来自
+//   同一条 $MMDM_FILE_DIALOG_ANSWERS 队列），而"保存"那一支**落到那条内置脚本上**（那条脚本
+//   自己串算子：先问会话有没有落点、没有才向界面层要一个路径）。两件事因此同时成立：**问的住在
+//   界面层，保存的落在脚本上** —— 界面层只组合、选路与提问，业务还在算子那一侧。
+//
+//   没有未保存的改动时**一次都不问**；问的那一次三支各走到该走的地方：
+//     * save    —— 跑那条脚本；**跑成了才关窗**（保存没成 ⇒ 窗口留下：一份没保存的改动不许被关掉）；
+//     * discard —— 不存，关窗；
+//     * cancel  —— 什么都不做，窗口留下。
+//
+//   "有没有未保存的改动"这一格不是这里算的：它是会话自己的一格（AppSession::state().dirty），
+//   流程只是它的读者（与状态文档、状态栏、脚本读到的是同一格）。
+
+//   判据的**反证开关**（测试注入，不是产品行为）：一条判据要能红，就得有一条"故意弄坏"的路径。
+//     * $MMDM_QUIT_PROMPT=off             —— 摘掉"问一次"那一下（有改动也直接关：那是"少了一步"的形状）；
+//     * $MMDM_QUIT_SAVE_ENTRANCE=operator —— 保存那一支**绕开**那条内置脚本、界面层直接调会话保存
+//       （"两个入口各调一条"就是这个形状：判据读的 landed 那一格会点到它）。
+const char *const kQuitPromptEnv = "MMDM_QUIT_PROMPT";
+const char *const kQuitSaveEntranceEnv = "MMDM_QUIT_SAVE_ENTRANCE";
+const char *const kQuitSaveEntranceOperator = "operator";
+
+std::string injected_quit_switch(const char *name) {
+    const char *value = std::getenv(name);
+    if (value == nullptr || *value == '\0') return std::string();
+    static std::vector<std::string> warned;
+    bool seen = false;
+    for (const std::string &line : warned) {
+        if (line == name) seen = true;
+    }
+    if (!seen) {
+        warned.push_back(name);
+        std::fprintf(stderr,
+                     "[WARN] $%s=%s is injected: this is a TEST INJECTION (the counter-proof of the quit flow),"
+                     " not a normal path - it deliberately breaks 'there are unsaved changes => ask once' or"
+                     " 'the save branch runs that one built-in script'.\n",
+                     name, value);
+        std::fflush(stderr);
+    }
+    return std::string(value);
+}
+
+//   那三个答案：它们同时是**驱动方与这条流程之间的机读值**（注入队列里喂的就是这三个词），所以它们是
+//   稳定的英文小写词，不是显示文本（显示文本随语言走，而这三个词要能被逐字喂进来）。
+const std::vector<std::string> &quit_answers() {
+    static const std::vector<std::string> answers = {"save", "discard", "cancel"};
+    return answers;
+}
+
+//   问的那一句是接口文本（它出现在报告行与拒绝句里，与对话框那一层的 what 同一类）。
+const char *const kQuitQuestion = "Save before quitting?";
+
+//   这一次退出的**读数**：唯一一份 —— [QUIT] 那一行是它印出来的，结论那句人话也是它给的。
+struct QuitStep {
+    bool dirty = false;   // 流程看到的那一格（会话自己现读）
+    bool asked = false;   // 真的问了**一次**吗
+    std::string branch;   // clean / 三个答案之一 / "-"（该问而没问：注入把它摘掉了）
+    std::string landed;   // 保存落在哪：script:<名字> / operator:<名字> / "-"
+    bool closes = false;  // 这一下把窗口关掉吗
+
+    std::string report_line() const {
+        return std::string("[QUIT] quit dirty=") + (dirty ? "1" : "0") + " asked=" + (asked ? "1" : "0") +
+               " branch=" + (branch.empty() ? std::string("-") : branch) + " landed=" +
+               (landed.empty() ? std::string("-") : landed) + " closes=" + (closes ? "1" : "0");
+    }
+    std::string sentence() const {
+        if (branch == "cancel") {
+            return "the person chose 'cancel': the window stays open and not one byte of the session was touched";
+        }
+        if (branch == "discard") {
+            return "the person chose 'discard': the unsaved changes were left behind on purpose and the window closed";
+        }
+        if (branch == "-") {
+            return "there are unsaved changes and they were NOT asked about ($MMDM_QUIT_PROMPT=off is injected, a"
+                   " TEST INJECTION): the window closed anyway";
+        }
+        return "there is nothing unsaved in this session (dirty=0), so the window closed without asking";
+    }
+};
+
+//   一次退出：问一句（界面层的能力）→ 三支里的一支 → 关窗或留下。返回值就是这一行的结论。
+AppOutcome quit_the_window(AppSession &session, WindowSessionBinding &binding, const AppAction &row) {
+    const AppState state = session.state();
+    QuitStep step;
+    step.dirty = state.dirty;
+    std::vector<std::string> notes;
+    if (step.dirty && injected_quit_switch(kQuitPromptEnv) == "off") {
+        step.branch = "-";
+    } else if (step.dirty) {
+        //   问一句：答复从**这一次会话**手上那条队列取（与窗口自己点对话框、与脚本 ask_choice 是同一条）。
+        //   没人能答 / 答复不在那一列里都是**具名拒绝**：这一次退出什么都没做，窗口留下（绝不猜成
+        //   "不保存"、也绝不静默当成用户取消了）。
+        const ChoiceAnswer answer = ask_a_question(kQuitQuestion, quit_answers(), &session.dialogs());
+        notes = answer.report;
+        if (!answer.answered) {
+            step.branch = "-";
+            AppOutcome outcome = session.refuse("quit", row.name, without_the_fail_mark(answer.error));
+            outcome.notes = notes;
+            outcome.notes.push_back(step.report_line());
+            return outcome;
+        }
+        step.asked = true;
+        step.branch = answer.option;
+    } else {
+        step.branch = "clean";
+    }
+
+    if (step.branch == "save") {
+        //   保存那一支：**落到那条内置脚本上** —— 与菜单里"保存工程"是同一个落点（同一个名字、同一个
+        //   注册项、同一处读法），所以改名或改行为只改一处。
+        const std::size_t account_before = session.session_account().size();
+        const std::size_t record_before = session.front_end_record().size();
+        AppOutcome outcome;
+        outcome.command = "quit";
+        outcome.action = row.name;
+        if (injected_quit_switch(kQuitSaveEntranceEnv) == kQuitSaveEntranceOperator) {
+            //   反证开关：绕开那条脚本、界面层直接调会话保存（"两个入口各调一条"的坏形）。
+            step.landed = "operator:" + std::string(kSaveProjectScriptName);
+            const AppOutcome direct = session.save_project(state.project_path, row.name);
+            outcome.ok = direct.ok;
+            outcome.status = direct.status;
+            outcome.message = direct.message;
+        } else {
+            step.landed = "script:" + std::string(kSaveProjectScriptName);
+            const mmdm::ScriptReport report = run_builtin_script(kSaveProjectScriptName, binding);
+            fill_the_verdict_of_a_script(&outcome, report);
+        }
+        //   保存没成 ⇒ 窗口**留下**（那一支自己的 ok 就是那个判定）：一份没保存的改动不许被关掉。
+        step.closes = outcome.ok;
+        if (the_click_left_no_line(session, account_before, record_before)) {
+            //   这一下什么都没落到会话上（那条脚本在碰会话之前就被拒了 / 解释器起不来）：这一下是
+            //   **前端**走的一步 —— 与 Script 落点那一行同一条规则：一次点击恰好留一行账。
+            outcome = refuse_the_click(session, row, outcome.message);
+        }
+        outcome.window_closes = step.closes;
+        outcome.state = session.state();
+        outcome.views = session.views();
+        outcome.notes = notes;
+        outcome.notes.push_back(step.report_line());
+        return outcome;
+    }
+
+    step.closes = step.branch != "cancel";
+    AppOutcome outcome = session.quit(step.closes, step.sentence(), row.name);
+    outcome.notes = notes;
+    outcome.notes.push_back(step.report_line());
+    return outcome;
+}
+
 //   窗口自己那几条命令（面板开关 / 帮助 / 退出 / 视角）：**一张表**说"有哪些、各怎么做"，
 //   而"这一行现在能不能用"与"这一行怎么执行"问的是同一张表 —— 没有第二处名单。
 //
 //   它们是**窗口自己的事**：不碰会话、不经过算子（判掉"能不能用"的是落点在不在）。
+//   签名的第二格是那个**绑定**：只有"退出"那一行看它（保存那一支要落到一条内置脚本上，
+//   而跑一条脚本要一个绑定）。别的几行不碰会话以外的东西，也不看它。
 struct WindowOwnCommand {
     const char* name;
-    AppOutcome (*run)(AppSession& session, const AppAction& row);
+    AppOutcome (*run)(AppSession& session, WindowSessionBinding& binding, const AppAction& row);
 };
 
-AppOutcome do_toggle_viewport(AppSession& session, const AppAction& row) { return session.toggle_view("viewport", row.name); }
-AppOutcome do_toggle_timeline(AppSession& session, const AppAction& row) { return session.toggle_view("timeline", row.name); }
-AppOutcome do_toggle_panels(AppSession& session, const AppAction& row) { return session.toggle_view("panels", row.name); }
-AppOutcome do_align_camera(AppSession& session, const AppAction& row) { return session.align_camera(row.name); }
-AppOutcome do_help_usage(AppSession& session, const AppAction& row) { return session.help_usage(row.name); }
-AppOutcome do_help_about(AppSession& session, const AppAction& row) { return session.help_about(row.name); }
-AppOutcome do_quit(AppSession& session, const AppAction& row) { return session.quit(row.name); }
+AppOutcome do_toggle_viewport(AppSession& session, WindowSessionBinding&, const AppAction& row) { return session.toggle_view("viewport", row.name); }
+AppOutcome do_toggle_timeline(AppSession& session, WindowSessionBinding&, const AppAction& row) { return session.toggle_view("timeline", row.name); }
+AppOutcome do_toggle_panels(AppSession& session, WindowSessionBinding&, const AppAction& row) { return session.toggle_view("panels", row.name); }
+AppOutcome do_align_camera(AppSession& session, WindowSessionBinding&, const AppAction& row) { return session.align_camera(row.name); }
+AppOutcome do_help_usage(AppSession& session, WindowSessionBinding&, const AppAction& row) { return session.help_usage(row.name); }
+AppOutcome do_help_about(AppSession& session, WindowSessionBinding&, const AppAction& row) { return session.help_about(row.name); }
+AppOutcome do_quit(AppSession& session, WindowSessionBinding& binding, const AppAction& row) { return quit_the_window(session, binding, row); }
 
 
 
@@ -769,9 +939,9 @@ const WindowOwnCommand* find_window_own_command(const std::string& name) {
 }
 
 //   一条落在**窗口自己**身上的菜单项：它不碰会话（面板开关 / 帮助 / 退出 / 视角）。
-AppOutcome run_the_window_row(AppSession& session, const AppAction& row) {
+AppOutcome run_the_window_row(AppSession& session, WindowSessionBinding& binding, const AppAction& row) {
     const WindowOwnCommand* own = find_window_own_command(row.command);
-    if (own != nullptr) return own->run(session, row);
+    if (own != nullptr) return own->run(session, binding, row);
     return refuse_the_click(session, row,
                             "the menu row " + std::string(row.name) + " names the window's own command " +
                                 std::string(row.command) +
@@ -844,7 +1014,7 @@ AppOutcome run_menu_action(AppSession& session, WindowSessionBinding& binding, c
     switch (row.landing) {
         case AppActionLanding::Operator: return run_the_operator_row(session, binding, row);
         case AppActionLanding::Script:   return run_the_script_row(session, binding, row);
-        case AppActionLanding::Window:   return run_the_window_row(session, row);
+        case AppActionLanding::Window:   return run_the_window_row(session, binding, row);
     }
     return refuse_the_click(session, row, "the menu row " + std::string(row.name) + " declares no landing");
 }

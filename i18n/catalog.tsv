@@ -69,8 +69,8 @@ action_tip.new_project	en	File: new project (clears the session, the undo stack 
 action_tip.new_project	zh	File：新建工程（把会话、撤销栈、选择都清回空）
 action_tip.open_project	en	File: open a project file (goes through the existing project file implementation; model references resolve relative to the project file and the motion is embedded in it)
 action_tip.open_project	zh	File：打开工程（走既有的工程文件实现；模型引用按相对工程文件解析、动作内嵌在文件里）
-action_tip.quit	en	File: quit (QApplication::quit)
-action_tip.quit	zh	File：退出（QApplication::quit）
+action_tip.quit	en	File: quit (when there are unsaved changes it asks once first: save / discard / cancel)
+action_tip.quit	zh	File：退出（有未保存的改动时先问一次：保存 / 不保存 / 取消）
 action_tip.redo	en	Edit: redo
 action_tip.redo	zh	Edit：重做
 action_tip.save_project	en	File: save the project file (goes through the existing project file implementation; saving is not an undoable action)

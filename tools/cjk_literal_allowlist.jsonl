@@ -542,7 +542,7 @@
 {"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "File：导出烘焙 VMD（把这个会话的动作经**算子入口**跑 bake 塌陷成纯 FK；产物与 CLI 那条命令", "count": 1}
 {"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "**逐字节相同**）", "count": 1}
 {"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "退出", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "File：退出（QApplication::quit）", "count": 1}
+{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "File：退出（有未保存的改动时先问一次：保存 / 不保存 / 取消）", "count": 1}
 {"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "撤销", "count": 1}
 {"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "Edit：撤销（一次手势 = 一步）", "count": 1}
 {"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "重做", "count": 1}

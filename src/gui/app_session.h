@@ -110,6 +110,10 @@ struct AppState {
     //   此刻这一格：这个会话在看哪一份预览（kPreviewExport / kPreviewRealTime）。它是**会话状态**
     //   的一格，不是每次运行的一个参数：端口、脚本、状态栏与菜单读写的都是它，而它不跟工程走。
     std::string preview;
+    //   保存点：这份会话的**编辑数据**比上一次装载 / 上一次存盘成功时更靠后了没有。
+    //   它是**现读**的一格（比较编辑数据的版本号与会话记下的那个存盘点），所以"看过"、"擦了帧"、
+    //   "选了骨"都不算改动 —— 只有真的写到编辑数据的那些步算。
+    bool dirty = false;
 };
 
 struct AppPose {
@@ -242,6 +246,9 @@ struct AppOutcome {
     std::string status;      // "ok" / "refused" / "not-implemented"
     std::string message;     // 点名文本 / 人话（ok 的时候也有一条）
     std::string log_line;    // 追加进命令日志的**恰好一行**（[OK] / [FAIL] 前缀 + state_text()）
+    //   这一下**把窗口关掉**吗（退出那条流程的判定）：菜单那一下据此调 qApp->quit()，关窗那一下据此
+    //   accept / ignore 那个关闭事件。别的行一律 false —— 它是"窗口自己的事"那一类的结论，不是会话的一格。
+    bool window_closes = false;
     std::vector<std::string> notes;
     std::string file_path;
     bool file_from_queue = false;    // 路径来自注入队列（真对话框那条路是 false）
@@ -374,6 +381,7 @@ enum class WindowOpKind {
     Assemble, ViewportLedger, Play,
     ExportBakedVmd,
     DumpBones,
+    CloseWindow,   // 关窗那条路（真的发一个 Qt 关闭事件：closeEvent 里的流程就是用户按那个 X 时走的那一条）
     Console,   // console:<python 代码>：把代码交给窗口里那个控制台（同一个执行器）
     Orbit, Pan, Zoom, AlignCamera, PixelOf, ViewMouse
 };
@@ -460,7 +468,10 @@ public:
     AppOutcome toggle_view(const std::string& which, const std::string& action = std::string());
     AppOutcome help_usage(const std::string& action = std::string());
     AppOutcome help_about(const std::string& action = std::string());
-    AppOutcome quit(const std::string& action = std::string());
+    //   退出那条流程的**账**：它是窗口自己的事（会话的数据一个字节都不动），所以这一行落在前端记录里。
+    //   closes = 这一下真的把窗口关掉（false = 流程走到最后窗口留下）；note = 这一支的具名读数
+    //   （有没有未保存的改动 / 问了一次没有 / 走到哪一支）。**谁问、谁选路**住界面层那一侧（session_executor）。
+    AppOutcome quit(bool closes, const std::string& note, const std::string& action = std::string());
 
     AppState state() const;
     AppPhysics physics();
@@ -606,6 +617,9 @@ private:
     std::string model_path_;          // 已打开的模型（相对/绝对都原样留着）
     std::string motion_path_;         // 已打开的动作（"" = 没有）
     std::string project_path_;
+    //   存盘点：上一次**装载**与上一次**存盘成功**那一刻编辑数据的版本号（子步装载的每一处都记一次）。
+    //   与此刻的编辑版本号一比就是"有没有未保存的改动"那一格（state().dirty，唯一的哪一处判定）。
+    long long save_point_edit_version_ = 0;
     std::string project_format_note_;
     std::string project_reference_note_;
     std::string project_frame_note_;

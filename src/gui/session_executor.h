@@ -33,6 +33,11 @@ struct BuiltinScriptDecl {
     std::string source;                // 脚本本体（Python：只串算子、选路与提问）
 };
 
+//   那一族里"保存工程"那一个的**名字**：它只写在这一处 —— 注册（那一族的声明表）、菜单那一行
+//   （landing=Script 那一行的落点名）与退出流程的保存支读的都是它。改名于是只改这一处，而改行为
+//   本来就只有一处（那条脚本自己）：那两件事实各只有一处来源，才谈得上"两个入口调的是同一条脚本"。
+extern const char* const kSaveProjectScriptName;
+
 //   按声明顺序（= 帮助与文档里的顺序）。
 const std::vector<BuiltinScriptDecl>& builtin_scripts();
 //   nullptr = 没有这个名字（调用方据此具名拒绝，不许静默当成某一条）。

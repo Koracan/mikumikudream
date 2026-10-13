@@ -17,6 +17,7 @@
 #include <QtCore/QStringList>
 #include <QtCore/QThread>
 #include <QtGui/QAction>
+#include <QtGui/QCloseEvent>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QPaintEvent>
 #include <QtGui/QResizeEvent>
@@ -582,7 +583,9 @@ void MainWindow::run_named_action(const QString& name) {
     //   内置脚本的行落在那条脚本上，窗口自己的事留在窗口里。三类的公共收尾是下面那两步。
     last_outcome_ = mmdm::gui::run_menu_action(session_, *console_binding_, *spec);
     apply_outcome(last_outcome_);
-    if (last_outcome_.command == "quit") qApp->quit();
+    //   这一下要不要关窗由**那条流程的判定**说（[OK] / [FAIL] 与它无关：取消也是判定成立的一支）：
+    //   菜单那一下把判定应用成"退出事件循环"，关窗那一下应用成"接受那个关闭事件"（见 closeEvent）。
+    if (last_outcome_.window_closes) qApp->quit();
 }
 
 const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
@@ -674,6 +677,16 @@ const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
             apply_outcome(last_outcome_);
             return last_outcome_;
         }
+        case WindowOpKind::CloseWindow: {
+            //   关窗那一路**真的**发一个 Qt 关闭事件（closeEvent 里跑的就是用户按那个 X 时那一条）。
+            //   这一格的结论 = 那条流程的结论（它已经写进 last_outcome_ 了），这里再把"窗口真的关了
+            //   没有"接上去：那是**活控件读数** —— 流程的判定与控件的实际状态是两件事，判据读两格一致。
+            this->close();
+            last_outcome_.notes.push_back(std::string("[CLOSE] window close-event outcome_closes=") +
+                                          (last_outcome_.window_closes ? "1" : "0") +
+                                          " window_visible=" + (isVisible() ? "1" : "0"));
+            return last_outcome_;
+        }
         case WindowOpKind::Console: {
             //   这一条**就是控制台**：窗口探针把代码交给面板，面板交给那**一个**执行器。
             //   所以「控制台那条判据」判的确实是控制台 —— 换成执行器，它就红。
@@ -699,6 +712,19 @@ bool MainWindow::navigate_view(const ViewNavigationEvent& event) {
     last_outcome_ = session_.navigate_view(event, std::string("mmdm_viewport"));
     apply_outcome(last_outcome_);
     return last_outcome_.view_nav.handled;
+}
+
+//   关窗那一路：真的发一个关闭事件时（用户按那个 X、Alt+F4、或者任何人调 close()）走的就是这里。
+//   它与菜单里那一项**是同一件事**（同一条流程、同一处提问、同一条内置脚本、同一行账），只是最后
+//   那一步由这里应用：判定说关 ⇒ accept（Qt 于是隐藏窗口，最后一个窗口关掉时进程按 Qt 自己的规则退出）；
+//   判定说留下（取消 / 保存没成）⇒ ignore，**窗口与那份改动一个字节都没动**。
+void MainWindow::closeEvent(QCloseEvent* event) {
+    run_named_action(QString::fromUtf8("mmdm_action_quit"));
+    if (last_outcome_.window_closes) {
+        event->accept();
+    } else {
+        event->ignore();
+    }
 }
 
 void MainWindow::sync_viewport_size() {

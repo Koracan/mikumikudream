@@ -15,6 +15,7 @@
 #include <string>
 
 class QAction;
+class QCloseEvent;
 class QDockWidget;
 class QLabel;
 class QMenu;
@@ -151,6 +152,10 @@ public:
 
 protected:
     void resizeEvent(QResizeEvent* event) override;
+    //   关窗那一路（用户按窗口那个 X / Alt+F4 / 任何人调 close()）：它走的是**菜单那一行**那条流程
+    //   （同一条提问、同一条内置脚本、同一处判定），只是最后那一步由这里 accept / ignore 那个事件。
+    //   判定否（取消，或保存没成）时事件被忽略 ⇒ 窗口留下、什么都没做。
+    void closeEvent(QCloseEvent* event) override;
     //   窗口可见不可见只有窗口自己知道：常驻那一半的"不可见即停 / 重新可见后接着走"落在这两处。
     void showEvent(QShowEvent* event) override;
     void hideEvent(QHideEvent* event) override;
