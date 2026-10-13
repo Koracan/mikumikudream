@@ -32,9 +32,9 @@ API_DOC_CODES_HEADING = "### Exit codes"
 API_DOC_REFUSALS_HEADING = "### Refusals"
 API_DOC_OPERATORS_HEADING = "## Operators"
 #: 文档里的"组"：一个 `## ` 标题开的那一段，`### ` 那一节属于它上面最近的**一组**。
-#: 为什么要按组分：`dump_bones` 这个名字**两处都用**（一个可见算子、一条会话命令），所以
-#: "这一节的那一句摘要取自出口的哪一块"只能按组分辨，不能只按标题字符串查表 —— 按标题查表的话
-#: 命令那一节会取到算子那一句，而判据必须看得见这件事（见 skill_doc.section_summary / _pointer_problems）。
+#: 为什么要按组分：一节的身份是（组，标题，区间）—— 标题字符串本身指认不了一节（同一个名字可以
+#: 在两处当标题，`## ` 那一行与它下面某个 `### ` 小节也是两种读法），所以"这一节的那一句摘要取自
+#: 出口的哪一块"按组分辨（见 skill_doc.section_summary / _pointer_problems）。
 API_DOC_GROUP_PREFIX = "## "
 API_DOC_SECTION_PREFIX = "### "
 API_DOC_VERSION_PREFIX = "- tool version: "
@@ -251,12 +251,6 @@ def _table_after(text, heading):
     return rows
 
 
-def _fold_line(text):
-    """一句话折成一行（与 _cell 对换行的处理**同一条规则**）：摘要那一格才能与出口那一句逐字比。"""
-    return (str(text).replace(chr(13) + chr(10), " ").replace(chr(10), " ")
-            .replace(chr(13), " "))
-
-
 def _group_lines(text, heading):
     """heading 那一节到**下一个 `## ` 标题之前**的那几行；heading 不在 -> None。
 
@@ -458,26 +452,42 @@ def _operator_problems(payload, text):
     return problems
 
 
-def _param_detail(entry):
-    """出口里一条会话命令的参数 **->** {名字: (说明, [合法取值])}（名字顺序由列表本身给定）。"""
-    detail = {}
-    for param in (entry.get("params") or []):
-        if not isinstance(param, dict):
-            continue
-        detail[str(param.get("name", ""))] = (str(param.get("help", "")),
-                                              [str(value) for value in (param.get("values") or [])])
-    return detail
+#: 票 08 删掉的那一组：出口顶层那把键与那份文档里那一节。判据按这两个名字判**缺席**
+#: （把那一块塞回出口 / 把那一组塞回文档都必须红并点名，见 _deleted_group_problems）。
+DELETED_EXIT_KEY = "session"
+DELETED_DOC_GROUP = "## Session commands"
+
+
+def _deleted_group_problems(payload, text):
+    """票 08 删掉的那一组**不许回来**。-> [点名的行]（空 = 不在）。
+
+    这一条是**消极**判词：今天没有与之对应的正主张（渲染器不再渲染那一组、出口也不再报它）。
+    它不是空转 —— 那把键**不参与渲染**，"某一份出口又带上了它、渲染出来的字节却一字节不差"
+    这件事逐字节比对看不见，本函数判的就是它。
+    """
+    problems = []
+    keys = set(payload) if isinstance(payload, dict) else set()
+    if DELETED_EXIT_KEY in keys:
+        problems.append("session-block: the exit reports a top-level %r block, and this document has no"
+                        " section for it" % DELETED_EXIT_KEY)
+    marker = '"' + DELETED_EXIT_KEY + '":'
+    if marker in text:
+        problems.append("session-line: the document carries a %r line" % marker)
+    if DELETED_DOC_GROUP in text:
+        problems.append("session-section: the document carries the %r group" % DELETED_DOC_GROUP)
+    return problems
 
 
 def api_doc_problems(payload, text):
     """文档 == 那个出口。-> [点名的行]（空 = 一致；每条都说清判了什么 / 期望 / 实际）。
 
     双向：出口有的可见算子文档里必须有（且**逐参数**对得上），文档有的算子出口里也必须有；
-    会话命令那一节同一条规矩（名字与参数都双向）。
+    另加一条消极判词：票 08 删掉的那一组（出口顶层那把键 / 文档里那一节）不许回来。
     """
     problems = _version_problems(payload, text)
     problems += _module_problems(payload, text)
     problems += _operator_problems(payload, text)
+    problems += _deleted_group_problems(payload, text)
     return problems
 
 

@@ -730,6 +730,20 @@ class TheCounterProofSetTest(unittest.TestCase):
         self.assert_red_then_green(flip_flag, "model",
                                    lambda tree: check_portable.check_api_doc(tree))
 
+    def test_proof_f_the_deleted_section_coming_back_turns_the_judgement_red(self):
+        """票 08 删掉的那一组塞回包里那份文档 ⇒ 红，并点名那一组（消极判词也有反证）。"""
+
+        def put_the_group_back(copy):
+            text = read_doc(copy)
+            at = text.index(api_doc.API_DOC_OPERATORS_HEADING)
+            write_doc(copy, text[:at] + api_doc.DELETED_DOC_GROUP + chr(10) + chr(10)
+                      + api_doc.API_DOC_SECTION_PREFIX + "state" + chr(10) + chr(10)
+                      + "the session state as data" + chr(10) + chr(10) + text[at:])
+            refresh_manifest(copy, common.api_doc.API_DOC_PATH)
+
+        self.assert_red_then_green(put_the_group_back, api_doc.DELETED_DOC_GROUP,
+                                   lambda tree: check_portable.check_api_doc(tree))
+
     def test_proof_c_an_unlisted_file_in_docs_turns_the_whitelist_red(self):
         def drop_in(tree):
             stray = os.path.join(tree, common.api_doc.API_DOC_DIR, "STRay.md")

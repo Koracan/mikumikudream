@@ -90,9 +90,9 @@ MAGNITUDE_SLACK_MS = 50.0
 
 #: 两条待测项逐字发出去的那一行请求（声明里那一格 command 与它逐字相同；runner 的身份检查
 #: —— 跑的那一行与声明里那一行对不上 ⇒ 那条读数标 invalid —— 就是这两份文本不许漂的那道闸）。
-SEGMENT_COMMAND = '{"op": "run_script", "script": "import mmdm\\nmmdm.invoke_operator("appearance")["data"]"}'
-MAGNITUDE_COMMAND = ('{"op": "run_script", "script": "import mmdm\\nmmdm.invoke_operator("set_frame", frame=500)["data"]'
-                     '\\nmmdm.invoke_operator("appearance")["data"]"}')
+SEGMENT_COMMAND = '{"op": "run_script", "script": "import mmdm\\nmmdm.invoke_operator(\'appearance\')[\'data\']"}'
+MAGNITUDE_COMMAND = ('{"op": "run_script", "script": "import mmdm\\nmmdm.invoke_operator(\'set_frame\', frame=500)[\'data\']'
+                     '\\nmmdm.invoke_operator(\'appearance\')[\'data\']"}')
 
 #: 反证那一枪：把一个**弄坏的读数**喂给控制臂（判据必须红并点名那两个数）。取值 = 待测项名。
 #: 它改的是这一跑量出来的读数、不是产品，所以它证明的是"判据真的在判那两个数"。
@@ -257,7 +257,8 @@ def segment_ratio_of_the_catch_up():
     #   声明里那一行（runner 拿它当身份）与判据里那条命令**必须是同一条**：漂了就是这一条读数在量
     #   别的东西，当场说清，不静默。
     spelled = json.loads(SEGMENT_COMMAND)["script"]
-    wanted = "import mmdm\nmmdm.session.%s()" % APPEARANCE_COMMAND
+    #   同一条命令，按**今天那条面**拼出来（票 08 之后它就是一次算子调用：名字 + 那一格数据）。
+    wanted = "import mmdm\nmmdm.invoke_operator('%s')['data']" % APPEARANCE_COMMAND
     if spelled != wanted:
         raise AssertionError("the command line this item declares is not the named read this criterion"
                              " documents: %r vs %r" % (spelled, wanted))
@@ -428,14 +429,14 @@ BENCH_ITEMS = (
                "the same target frame visited twice in one run: the duration_ms of the named read"
                " that only had to catch up over 800..900, against its first visit (from the start"
                " frame) — the world pays only the segment it walks",
-               '{"op": "run_script", "script": "import mmdm\\nmmdm.invoke_operator("appearance")["data"]"}',
+               '{"op": "run_script", "script": "import mmdm\\nmmdm.invoke_operator(\'appearance\')[\'data\']"}',
                segment_ratio_of_the_catch_up),
     bench_item("command_phase_magnitude",
                "one session command's own duration_ms (the control port's account of what the caller"
                " waited for) against the eight phase readings of op=phases over the same bracket"
                " (sum of their ms)",
-               '{"op": "run_script", "script": "import mmdm\\nmmdm.invoke_operator("set_frame", frame=500)["data"]'
-               '\\nmmdm.invoke_operator("appearance")["data"]"}',
+               '{"op": "run_script", "script": "import mmdm\\nmmdm.invoke_operator(\'set_frame\', frame=500)[\'data\']'
+               '\\nmmdm.invoke_operator(\'appearance\')[\'data\']"}',
                command_phase_magnitude),
 )
 

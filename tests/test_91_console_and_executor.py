@@ -1086,8 +1086,8 @@ class TheCounterProofTest(unittest.TestCase):
 
 
 #   【票 08 重锚，记一行】从前这一族判的是"喂给解析的那串文本不是一份 JSON 对象 ⇒ 具名拒绝"
-#   （ContextRefusedError、exit_code 2），而它靠 $MMDM_SESSION_STATE_JSON 这个**验收注入**从一次真跑
-#   里把那串坏文本造出来 —— 那个注入是旧面那一层的东西（kSessionStateInjection），本票连它一起删了，
+#   （ContextRefusedError、exit_code 2），而它靠一个**验收注入**从一次真跑
+#   里把那串坏文本造出来 —— 那个注入是旧面那一层的东西，本票连它一起删了，
 #   所以在控制台这条路上再也造不出那个局面。判的是同一件事，驱动换了一处：同一个交付点的那一条今天
 #   住在 tests/test_122_operator_answer_carries_data（器械在原地造一条"声明带数据、交出来的却不是一份
 #   JSON 对象"的算子，逐字比那一句具名拒绝、退出码 2 与那个类型）。控制台这条路上"拒绝 = 什么都没做"

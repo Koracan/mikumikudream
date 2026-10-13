@@ -16,8 +16,8 @@ from registry import bench_item  # noqa: E402 —— the item declaration: one i
 
 #: 每一条待测项逐字发送的那一条**只读会话命令**（它同时是声明里那一格 command）。
 #: 一条一行：逐字命令行要能落进结果文件的一行里，所以它自己不许带换行。
-APPEARANCE_COMMAND = '{"op": "run_script", "script": "import mmdm; mmdm.invoke_operator("appearance")["data"]"}'
-EVIDENCE_COMMAND = '{"op": "run_script", "script": "import mmdm; mmdm.invoke_operator("evidence")["data"]"}'
+APPEARANCE_COMMAND = '{"op": "run_script", "script": "import mmdm; mmdm.invoke_operator(\'appearance\')[\'data\']"}'
+EVIDENCE_COMMAND = '{"op": "run_script", "script": "import mmdm; mmdm.invoke_operator(\'evidence\')[\'data\']"}'
 
 #: 装进会话的那一行（夹具样机 + 动作）：每条读数都从**同一个**装载好的会话上取，
 #: 所以两条读数之间差的是「读什么」，不是「会话里有什么」。会话起的那一份窗口二进制由
@@ -68,11 +68,11 @@ BENCH_ITEMS = (
     bench_item("read_only_appearance",
                "one read-only session command on the real window: the appearance block, and its"
                " own duration_ms is the reading",
-               '{"op": "run_script", "script": "import mmdm; mmdm.invoke_operator("appearance")["data"]"}',
+               '{"op": "run_script", "script": "import mmdm; mmdm.invoke_operator(\'appearance\')[\'data\']"}',
                read_only_appearance),
     bench_item("read_only_evidence",
                "one read-only session command on the real window: the evidence block, and its"
                " own duration_ms is the reading",
-               '{"op": "run_script", "script": "import mmdm; mmdm.invoke_operator("evidence")["data"]"}',
+               '{"op": "run_script", "script": "import mmdm; mmdm.invoke_operator(\'evidence\')[\'data\']"}',
                read_only_evidence),
 )

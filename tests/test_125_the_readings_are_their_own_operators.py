@@ -51,7 +51,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 import ground_truth                                   # noqa: E402 —— 真资产的定位与红契约
 from test_92_control_port import Port                  # noqa: E402 —— 既有那个起真窗口的 harness
 #   两份**声明**（判据不抄名录）：那一族的行（含 kind 与算子面）与那份有类型的来源的格子时机。
-from test_124_session_actions_are_operators import parse_rows as session_rows  # noqa: E402
+from test_124_session_actions_are_operators import parse_rows as declaration_rows  # noqa: E402
 from test_123_session_state_shape import (             # noqa: E402
     ALWAYS, WHEN_ABOUT_A_FRAME, WHEN_APPEARANCE, WHEN_DIGEST, WHEN_EVIDENCE, WITH_THE_SESSION,
     read_declared_cells,
@@ -240,7 +240,7 @@ class TheReadingDeclarationIsOneTableTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.rows = session_rows()
+        cls.rows = declaration_rows()
         cls.table = read_declared_cells()
         cls.names, cls.owners, cls.problems = timing_owners(cls.rows, cls.table)
         proc = subprocess.run([MMDM, "--api-json"], capture_output=True, text=True, encoding="utf-8",
@@ -309,7 +309,7 @@ class TheReadingsAnswerThroughTheOperatorFaceTest(unittest.TestCase):
         #   真资产先定位：缺了要红，而红之前不该先付一次窗口冷启。
         cls.model = ground_truth.require_miku()
         cls.motion = ground_truth.require_lamb()
-        cls.rows = session_rows()
+        cls.rows = declaration_rows()
         cls.table = read_declared_cells()
         cls.names, cls.owners, cls.problems = timing_owners(cls.rows, cls.table)
         cls.base = family_cells(cls.owners, cls.table, STATE_READING, True)

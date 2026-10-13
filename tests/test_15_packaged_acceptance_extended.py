@@ -816,7 +816,13 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
                          "the table the skill points at says %r takes %d value(s) (%s); this criterion handed %d"
                          % (name, len(declared), ", ".join(declared) or "none", len(values)))
         named = "".join(", %s=%r" % (param, value) for param, value in zip(declared, values))
-        return self.call_ok(["py", "import mmdm\nmmdm.invoke_operator(%r%s)['data']\n" % (name, named)])
+        code = "import mmdm\nmmdm.invoke_operator(%r%s)['data']\n" % (name, named)
+        #   这一段代码走 **stdin**，不走那一格命令行（`py <代码>`）：它带着一个 Windows 路径，而那段
+        #   源码里 %r 转义出来的**成对反斜杠**过不了 msys 那一层 —— bash 把参数交给一个原生 exe 时会把
+        #   成对的反斜杠并成一个，于是窗口那边收到的是源码级坏掉的一段（SyntaxError: truncated
+        #   \UXXXXXXXX escape）：请求照发，判词却成了"这一段跑不起来"。stdin 那一格不经过那条转换
+        #   （两条路发的是同一条请求：run_script 的 script 那一格）。
+        return self.call_ok(["py", "--"], stdin=code.encode("utf-8"))
 
     def drive(self):
         """按 SKILL 的索引把那个窗口驱动一遍（清空 -> 装载模型 -> 装载动作 -> 声明导出预览 -> 擦到某一帧）。

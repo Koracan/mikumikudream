@@ -1572,6 +1572,8 @@ def check_api_doc(root, payload=None):
     """包里那份 Python API 文档 == **包里那个二进制**的 --api-json。-> (rc, [行])
 
     判的是**集合与逐参数**（双向），外加逐字节：渲染的那一份不许被人手改过。
+    票 08 删掉的那一组（出口顶层那把键 / 文档里那一节）另有一条**消极**判词，它住在
+    api_doc.api_doc_problems 里（那把键不参与渲染，逐字节比对看不见它）。
     """
     lines = []
     path = os.path.join(os.path.abspath(root), common.api_doc.API_DOC_PATH.replace("/", os.sep))
@@ -1604,11 +1606,12 @@ def check_api_doc(root, payload=None):
         lines.append("[FAIL] %s holds a CR: the line endings have to stay LF (the bytes recorded in the manifest must not vary with the platform)"
                      % common.api_doc.API_DOC_PATH)
         return 2, lines
-    lines.append("[OK] %s == that exit (byte for byte + both-way set check: %d visible operators, %d parameters, %d session commands)"
+    lines.append("[OK] %s == that exit (byte for byte + both-way set check: %d visible operators, %d parameters,"
+                 " and not the deleted %r block)"
                  % (common.api_doc.API_DOC_PATH, len(common.api_doc.visible_operators(payload)),
                     sum(len(entry.get("params") or [])
                         for entry in common.api_doc.visible_operators(payload)),
-                    len(common.api_doc.session_commands(payload))))
+                    common.api_doc.DELETED_EXIT_KEY))
     return 0, lines
 
 

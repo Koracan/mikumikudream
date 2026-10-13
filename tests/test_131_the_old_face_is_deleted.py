@@ -125,7 +125,7 @@ def environment(extra=None):
     env["QT_QPA_PLATFORM"] = "offscreen"
     env["T08_CALLS"] = json.dumps([[name, dict(params)] for name, params in parameters().items()])
     for name in ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_UI_LANG", "MMDM_UI_LANG_CLICKS",
-                 "MMDM_SESSION_STATE_JSON", "MMDM_OPERATOR_ANSWER_REFUSAL"):
+                 "MMDM_OPERATOR_ANSWER_REFUSAL"):
         env.pop(name, None)
     env.update(extra or {})
     return environment.exe, env
@@ -139,7 +139,6 @@ def run_gui(*argv, **kwargs):
 
 def run_cli(*argv):
     env = dict(os.environ)
-    env.pop("MMDM_SESSION_STATE_JSON", None)
     return subprocess.run([CLI] + list(argv), capture_output=True, text=True, encoding="utf-8",
                           errors="replace", env=env, cwd=ROOT, timeout=300)
 

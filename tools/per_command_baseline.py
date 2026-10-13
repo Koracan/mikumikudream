@@ -212,8 +212,7 @@ class Port(object):
     """起一个窗口、在它自己那个数据根上说话。注入一律清掉：这份读数不许继承本机的开关。"""
 
     INJECTIONS = ("MMDM_CONTROL_PORT_MODAL", "MMDM_CONTROL_PORT_SEND_FAULT", "MMDM_UI_LANG",
-                  "MMDM_UI_LANG_CLICKS", "MMDM_FILE_DIALOG_ANSWERS", "MMDM_DATA_MODE",
-                  "MMDM_SESSION_STATE_JSON")
+                  "MMDM_UI_LANG_CLICKS", "MMDM_FILE_DIALOG_ANSWERS", "MMDM_DATA_MODE")
 
     def __init__(self, gui, data_dir, timeout=DEFAULT_TIMEOUT_S, wait_s=120.0):
         self.gui = gui

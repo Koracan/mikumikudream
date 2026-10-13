@@ -15,8 +15,9 @@
 * **形状住得很低**：交出来的是那一份文本，而**唯一**的序列化点住在算子层（不链 Qt）——
   器械二进制只链 mmdm_operators 就编得出来，所以"算子层读得到这份形状"是链接期说了算的。
 
-声明表按**产品里那一份**读（与 tests/test_91_console_and_executor.py 的 read_declared_session_commands
-同一种读法：判据不抄一份名录），文本取自器械（tests/test_123_session_state_shape.cpp）打出来的那几行；
+声明表按**产品里那一份**读（与 tests/test_124_session_actions_are_operators.py 读
+src/operators/session_decls.cpp 那张表同一种读法：判据不抄一份名录），文本取自器械
+（tests/test_123_session_state_shape.cpp）打出来的那几行；
 真实会话上那一份文本的**值**由既有判据（tests/test_59 / 60 / 92 / 102 / 105 / 106 / 112 / 115 / 121 …）读。
 """
 import json

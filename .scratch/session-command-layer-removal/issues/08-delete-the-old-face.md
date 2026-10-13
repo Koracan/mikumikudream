@@ -323,3 +323,147 @@
   ⇒ **除这四条之外 0 红**（`errored 0`、`skipped 0`、`unknown 0`）。
 * 没跑全量档 / 自检档 / `bench` / `portable-build`（按纪律：全量档那几条既有红与 test_108/118 一样，
   不在本票这一轮的范围里）。
+
+
+## Comments（实现者记账，票 08 第五轮：t08f —— 调用者那一半与那个共享预置阶段）
+
+工作树 `t08f`（分支 `sclr/08f`，切自 `sclr/08`）。这一轮做两件事：① 按"票 08 删掉的那些名字"在全仓找**调用者**，
+逐个处置（产物没了的地方判**消极**主张，原来有反证臂的留住）；② 让 `mise run portable-build` 与全量档那个共享
+预置阶段重新跑得通。**`src/` 一个字节没动**（改动全在 `tools/` / `tests/` / `benchmarks/` 与本票面）。
+
+### 一、硬拦路的那一处（预置阶段崩在 check_api_doc）
+
+`tools/check_portable.py` 的 `check_api_doc` 尾巴上那条 `[OK]` 读数还在问被删掉的那一块：
+`len(common.api_doc.session_commands(payload))` ⇒ `AttributeError`，整跑在 `[STAGE]` 那一步短路，一个模块都没跑。
+
+* **改前判什么**：那句 `[OK]` 报三个读数（可见算子数 / 参数数 / **会话命令条数**）；"出口那一块 == 文档那一节"
+  这件事由 `api_doc.api_doc_problems` 里的 `session_section_problems` 判（名字与参数双向）。
+* **改后判什么**：同一件事 —— 逐字节 + 集合双向 —— 只是那块产物已经没有了，所以它那一半改成**消极**判词：
+  出口顶层**没有**那把 `session` 键、整份文本里**没有** `"session":` 那一行、那份文档里**没有**
+  `## Session commands` 那一组。判词落在 `tools/api_doc.py` 新加的 `_deleted_group_problems`（`api_doc_problems`
+  的第四条），`[OK]` 那一行改读 `api_doc.DELETED_EXIT_KEY`。为什么必须住在 `api_doc_problems` 里而不是只放
+  打包器里：那把键**不参与渲染** ⇒ "出口又带上它、而渲染出来的字节一字节不差"这件事，逐字节比对看不见。
+* **读数**（`build/mmdm.exe`）：
+  * 真出口的顶层键 = `['control_port', 'exit_codes', 'operators', 'python_module', 'schema', 'version']`（6 个，无 `session`）；
+    `api_doc_problems(payload, api_doc_text(payload)) == []`；那份文档里没有那一组（711 行；票 08 那轮记的是 701 行，多出来的
+    是那之后别的票让算子那一节长的）。
+  * **反证①**：把 `session` 键塞回出口、文档一个字节不动 ⇒
+    `["session-block: the exit reports a top-level 'session' block, and this document has no section for it"]`。
+  * **反证②**：把 `## Session commands` 那一组塞回**它原来那个位置**（`## Operators` 之前）⇒
+    `["session-section: the document carries the '## Session commands' group"]`。
+* **包那一头**（`mise run pack` 之后的 `build/dist/stage/…`，三条判据逐条读出来）：
+  ```
+  [OK] docs/PYTHON-API.md == that exit (byte for byte + both-way set check: 43 visible operators, 189 parameters, and not the deleted 'session' block)
+  [OK] docs/SKILL.md == that exit (byte for byte + the pointers both ways: 47 lines, one per section of docs/PYTHON-API.md, every range starting on that section's own heading)
+  [OK] docs/CONTROL-PORT.md == that exit (byte for byte + both-way set check: 6 requests, 2 of them control-class, 8 field tables, protocol mmdm.control/4)
+  ```
+* **新判词的**两条反证臂（这条主张不空转）：
+  * `tests/test_84_api_json_exit.py`：既有的"把那一块塞回出口"那条臂上，把**同一份**出口再喂给
+    `api_doc.api_doc_problems` ⇒ 必须点名 `session-block`（判据一字没改弱，只多判这一样）。
+  * `tests/test_84b_packaged_api_doc.py` 新增 `test_proof_f_the_deleted_section_coming_back_turns_the_judgement_red`：
+    在包的一份副本里把那一组塞回那份文档（同步清单）⇒ `check_api_doc` 必须红并点名 `## Session commands`；
+    复原之后必须绿（`assert_red_then_green` 那条既有形状）。
+
+### 二、逐个调用者（改了哪一处 / 判的是什么）
+
+1. `tools/check_portable.py`：上面那一条 + docstring 补一句那条消极判词住哪儿。**一条判据都没删**。
+2. `tools/api_doc.py`：
+   * `_fold_line` 与 `_param_detail` 是票 08 删掉那一族读者之后**没人调用**的尾巴
+     （`_param_detail` 的 docstring 写的就是"出口里一条会话命令的参数"）：删掉。判什么：不判什么 ——
+     全仓零调用点，改前改后 `api_doc_problems` 的输出一字不差（下面第 3 段那 6 个模块的绿读数就是这条恒等式的读数）。
+   * `API_DOC_GROUP_PREFIX` 那段注释与 `api_doc_problems` 的 docstring：按今天那两组重述（不再说"命令那一节"）。
+   * 新增 `DELETED_EXIT_KEY` / `DELETED_DOC_GROUP` / `_deleted_group_problems`（见上）。
+3. `tools/skill_doc.py`：模块 docstring、`doc_sections` / `doc_section_groups` / `section_summary` /
+   `_pointer_problems` 的 docstring 与两处行内注释按新形状重述（"按组分辨"的理由从"`### dump_bones` 两处都有"
+   改成"一节的身份是（组，标题，区间）"）；**固定那五节 → 四节**（票 08 删掉了一节，这个数跟着产品走）；
+   `_table_problems` 那句英文判词里 "what each operator and each session command takes" 改成
+   "what each operator takes"。判据形状一个字没动，读数：三条 SKILL 判据全绿（见上）。
+4. `benchmarks/session_command_cost.py` —— **票 08 的机械迁移在这里留了两处硬伤，两处都是"一跑就崩"**：
+   * `SEGMENT_COMMAND` / `MAGNITUDE_COMMAND` 与 `BENCH_ITEMS` 里那两条声明：迁移把
+     `mmdm.session.appearance()` 换成 `mmdm.invoke_operator("appearance")["data"]` 时**没转义**嵌在 JSON
+     字符串里的双引号 ⇒ 那两行**根本不是合法 JSON**（`json.loads` 当场 `JSONDecodeError`，控制端口收请求时也
+     解析不了）。**改前**：那两条待测项一跑就炸；**改后**：脚本那一格用单引号
+     （`mmdm.invoke_operator('appearance')['data']`，与 `benchmarks/nothing_replays_unless_named_in_real_time.py`
+     同一形状）。读数：四条请求常量 `json.loads` 全过，`declaration == constant` 四条全 True。
+   * 那条漂移闸（"声明里那一行 == 判据真跑的那条命令"）还按旧面拼 `"import mmdm\nmmdm.session.%s()"` ⇒
+     它 `json.loads` 之后与声明**对不上**。**改前**：这条待测项一跑就 `AssertionError`（它判的是"漂了没有"，
+     而它自己就在漂）；**改后**：按今天那条面拼 `mmdm.invoke_operator('%s')['data']`，判的还是同一件事。
+     读数：`drift gate holds: True`。
+5. `benchmarks/read_only_session_commands.py`：同一处 JSON 转义硬伤（两条只读命令 + 它们那两条声明）。
+6. `tests/test_123_session_state_shape.py`：注释里点的那个读者名（`read_declared_session_commands`）今天
+   不存在了 ⇒ 改指真正读那张表的模块（`tests/test_124` 读 `src/operators/session_decls.cpp`）。
+7. `tests/test_125_the_readings_are_their_own_operators.py`：`from test_124 import parse_rows as session_rows`
+   那个别名就是被删掉的那张表的名字（t08d 已把 `test_122` 的同名别名改成 `declaration_rows`）⇒ 同名改过来。
+   判据一个字没动。
+8. 那个验收注入（`$MMDM_SESSION_STATE_JSON` / 它那个 C++ 常量）票 08 连它一起删了，而清环境那两张名单与一句
+   注记里还留着它的名字 ⇒ 收掉：`tests/test_131_the_old_face_is_deleted.py`（两处）、
+   `tools/per_command_baseline.py`（`INJECTIONS`）、`tests/test_91_console_and_executor.py`（那句重锚注记）。
+   判什么：不判什么（那几行是"清掉可能从本机继承的注入"，产品今天不读那个变量；同一张名单里
+   `MMDM_OPERATOR_ANSWER_REFUSAL` 是活的，不许动）。读数：test_131 12/12、test_91 56/56（见下）。
+9. `tests/run_all_collect.py`：
+   * `test_91_console_and_executor` 的窗口冷启预算：票面那条"旧面消失之后按删完之后的实际启动数改"还没做 ——
+     实际 **31**、表里 34，而这张表**别的每一条都是实际数**（`[MODULE]` 行逐条可查）。**改前**：那张表说这个
+     模块最多起 34 次窗（多出来的 3 次余量是静的，多起一次它也不会红）；**改后**：说它起 31 次、多一次就作废。
+     判的是同一件（worker 在 `Popen` 那条缝上数出来的数），只是把已经不需要的余量收掉；理由里那句分解
+     （34 = 29 + 3 + 2，含两条注入跑）按今天重述。读数：`[MODULE] …case=56 window_cold_starts=31 window_cold_start_budget=31`。
+   * 同表 `test_121` 那条理由里 `run_session_command` 这个已删的名字改成"同一次算子执行"（那个数与判据都没动）。
+10. `tests/test_15_packaged_acceptance_extended.py`：**全量档跑出来的既有红之一 —— 这一条是票 08 的重锚留下的**：
+   * **改前判什么**：那一族按 SKILL 的指针把会话上那几条动作驱动那个真窗口，判的是**会话状态**与**字节的
+     sha256**；而那句驱动代码是**从命令行那一格**递进 shim 的（`py <代码>`）。
+   * **为什么红**：那一段代码里带着一个 Windows 路径，而它的 Python 源码写法里 `%r` 转义出来的**成对反斜杠**
+     过不了 msys 那一层 —— bash 把参数交给一个原生 exe 时会把成对的反斜杠并成一个（实测：送进去
+     `path='C:\\\\…'`、收到 `path='C:\\…'`），于是窗口那边收到的是**源码级坏掉**的一段
+     （`SyntaxError: truncated \UXXXXXXXX escape`）：请求照发、答案是 `exit_code 1`，四条判据全红
+     （`[FAIL] … ['py', "import mmdm\nmmdm.invoke_operator('open_model', path='C:\\Users\\…'`）。
+     从前那条 `session` 动词把路径当**单独一个参数**递，所以没撞上这件事；票 08 换成"一段代码"之后撞上了。
+   * **改后判什么**：同一件事、同一段代码，只换那一格通道：`py --` 从 **stdin** 递（shim 自己的用法文本
+     里就有这条路，同一个类里"按两条动词写同一张 PNG"那一条**本来**就走 stdin）—— 两条路发出去的是**同一条请求**
+     （`run_script` 的 `script` 那一格），命令行那一格不经过 msys 那条转换。
+   * **读数**：`mise run test --tier full --pattern 'test_15_packaged_acceptance_extended.py' --no-build` ⇒
+     `passed 37, failed 0, errored 0, skipped 0, unknown 0`（同一模块在改前那一趟全量档里是 33 绿 / 4 红，
+     四条红全在 `TheAgentDrivesThatWindowThroughTheShimTest`）。
+
+**没动的（有意留着）**：
+
+* `tests/test_108` / `tests/test_118` 那四条红（同一句散文，票 09 的；这一轮判据一个字没碰）。
+* 三份散文源里那几句还写着 `mmdm.session.*` 的话（`tools/skill_prose.md` 32-33 行、
+  `tools/control_port_prose.md` 107-108 行）：那是票 09"按新面重渲染"的事，动了就等于替 09 收红。
+* `docs/adr/*`（0041/0033 与 summary）里对那一族的**历史**叙述：ADR 是记录，票 09 收口时统一重写。
+* `tests/test_28_gui_screenshot.py` 的 `session_rows(proc)` 与 `tests/test_84_api_json_exit.py` 自己的
+  `session_section_problems(text)`：它们是那两个模块**自己的探针 / 判词读法**（不是被删掉的那个实现），
+  t08d 已经逐条判过并留了理由；这一轮我没有第二份证据说它们该改名，所以不动，报在这里。
+
+### 三、整跑读数
+
+* `mise run portable-build` ⇒ 跑到底，`[OK] …\build\portable-build\mmdm.exe`。
+* `mise run pack`（判据 + zip）⇒ rc=0，`[OK] the zip is built: …\build\dist\MikuMikuDream-0.1.0-win64-portable.zip`
+  （71 entries, 29204619 bytes）。全量档那个共享预置阶段（`tests/portable_support.pack_argv()`）走的就是这个脚本，
+  它的 `[STAGE]` 那一段在下面那两趟里都是 `rc=0`。
+* `mise run test --tier fast --no-build` ⇒
+  `[RESULT] passed 2552, failed 4, errored 0, skipped 0, unknown 0 …`，那 4 条正是票 09 的那四条
+  （`test_108` 两条 + `test_118` 两条，同一句散文）。
+* `mise run test --tier full --no-build`（最终树，收口那一趟）⇒
+
+      [RESULT] passed 2918, failed 9, errored 0, skipped 0, unknown 29 (per-item reasons are in the result file); not run self-test tier 260 cases (run them with: mise run test --tier self-test); foreign build 0 cases
+
+  预置阶段那一行：`[STAGE] name=package ran=1 rc=0 elapsed=47.2s command=… tools/pack_portable.py …`（**跑到底了**），
+  里面三条包内文档判据都是 `[OK]`（其中第一条就是本票那处崩溃修好之后的样子：
+  `[OK] docs/PYTHON-API.md == that exit (byte for byte + both-way set check: 43 visible operators, 189 parameters,
+  and not the deleted 'session' block)`）。
+  9 条红逐条归属：
+  * **既有红 5 条**（main 上同样红，判据未动）：`test_61` 两条
+    （`test_the_action_ledger_moved_exactly_the_one_cell` 20 != 19、
+    `test_the_menu_item_writes_the_visible_pose_at_frame_zero`）、`test_62` 一条
+    （`test_the_action_list_is_untouched` 20 != 19）、`test_63` 一条
+    （`test_the_action_ledger_only_changed_the_one_ticket_number` 20 != 19）、`test_65` 一条
+    （`test_switching_physics_without_a_session_is_refused_by_name`：'no session yet' 不在那句里）——
+    前四条是同一件事（票 06 加了 `mmdm_action_view_physics`，动作表 20 条）。
+  * **票 09 的 4 条**（有意留着，判据一字没碰）：`test_108` 两条 + `test_118` 两条。
+  * **`unknown 29`**：`test_60_file_actions` 整模块作废 —— `[MODULE] module=test_60_file_actions … window_cold_starts=34
+    window_cold_start_budget=31`（既有红，main 上也是 34 vs 31）。
+  * **本票这一轮收掉的红**：`test_15_packaged_acceptance_extended` 的四条（见上），收完之后 `test_15`
+    整模块 37/37 绿（上面那趟全量档里它不在红名单里）。
+* 那一趟里另外两条读数：`[MODULE] module=test_91_console_and_executor cases=56 … window_cold_starts=31
+  window_cold_start_budget=31`（收紧之后的预算一格不差）、
+  `[MODULE] module=test_84b_packaged_api_doc cases=54`（含本轮新加的那条反证臂）。
+* 快档那一趟是**同一份树**上跑的（上面那条 `passed 2552, failed 4` 是最终树的读数）。

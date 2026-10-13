@@ -1084,6 +1084,10 @@ class TheSessionFamilyIsNotExportedTest(unittest.TestCase):
         joined = "\n".join(problems)
         self.assertIn(DELETED_EXIT_KEY, joined)
         self.assertIn("exit-session-line", joined)
+        #   同一把键塞回出口、而那份文档一字节都没动：渲染不读那把键，于是"逐字节相同"看不见它 ——
+        #   "文档 == 出口"那条对账自己必须红并点名它（判词在 tools/api_doc.py 的 _deleted_group_problems）。
+        reconciled = api_doc.api_doc_problems(payload, self.text)
+        self.assertIn("session-block", "\n".join(reconciled))
 
     def test_a_document_that_still_carries_that_section_turns_it_red_and_names_it(self):
         doctored = (self.text.rstrip(chr(10)) + chr(10) + chr(10) + DELETED_DOC_GROUP + chr(10) + chr(10)

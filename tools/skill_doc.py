@@ -5,7 +5,7 @@
 它是本仓的第二份生成文档，与那份 Python API 文档（tools/api_doc.py）**同一趟**产出、读**同一个**
 机器可读出口（`mmdm.exe --api-json`）：SKILL 自己只有 name / description 头（harness 的目录里显示的
 就是这两格）、一段简介、以及**指向 ./PYTHON-API.md 的一行一节索引**（行号区间 + 那一节的一句话摘要）。
-它不写第二份算子表或会话命令表 —— 指针就是那个机制，散文源（tools/skill_prose.md）不是数据的抄本。
+它不写第二份算子表 —— 指针就是那个机制，散文源（tools/skill_prose.md）不是数据的抄本。
 
 为什么"渲染"与"判据"必须共用这一份：SKILL 里那些行号是对着**那份文档**数出来的，而文档是 api_doc
 从出口渲染的。判据若另写一套解析，"指针指歪了"永远判不出来 —— 于是这里有
@@ -15,12 +15,12 @@
     都点名）；
   * 每条指针的区间**首行就是那一节的标题**（标题原文，不是它的转述），而且区间数 == 文档里那几节的
     数量、顺序也是文档里的顺序；
-  * 区间末行就是那节真正的最后一行；SKILL 不含表（第二份算子表 / 会话命令表不许在这里长出来）。
-  * 指针上那一句摘要：**算子**与**会话命令**那两族都必须与文档自己显示的那一句逐字相同（判据解析渲染
-    出来的那份文档，不从出口另取一份 —— 两份文档互相对账那种东西不做）；**固定那五节**没有可导出的
-    摘要，那一句写在本文件里（那五节在渲染器里也是固定文本，所以这一句同样漂不了）。
-    一句摘要取自出口的哪一块**按组分辨**：`### dump_bones` 这个名字算子一处、会话命令一处，只按标题
-    字符串查表的话命令那一行会取到算子那一句 —— 所以下标那一节的身份是（组，标题，区间）。
+  * 区间末行就是那节真正的最后一行；SKILL 不含表（第二份算子表不许在这里长出来）。
+  * 指针上那一句摘要：**算子**那一族必须与文档自己显示的那一句逐字相同（判据解析渲染出来的那份
+    文档，不从出口另取一份 —— 两份文档互相对账那种东西不做）；**固定那四节**没有可导出的摘要，
+    那一句写在本文件里（那四节在渲染器里也是固定文本，所以这一句同样漂不了）。
+    一句摘要取自出口的哪一块**按组分辨**：索引上那一节的身份是（组，标题，区间）—— 同名的标题可以
+    有两节，只按标题字符串查表的话两节会读成一节，"这一节取错了"也永远判不出来。
 
 逐字节可复现：没有时间戳、没有绝对路径（构建机路径那一条由 tests 的判据搜针）。行尾由**两棵树各自的
 规则**管住，谁也不靠仓库根通配（ADR-0016）：
@@ -128,9 +128,9 @@ def doc_sections(doc_text):
     """文档里的每一节 -> [(标题, 首行, 末行)]（1 基、闭区间；顺序 = 文档里的顺序）。
 
     末行 = 下一个**同级或更高级**标题之前的**最后一个非空行**（于是区间不含尾部空行）。这一条层级规则
-    是会话命令那一族需要的：`## Session commands` 那一行给出的区间要覆盖它下面那些逐条小节
-    （不然按那一行读回来只有一段导语），而每一条 `### <命令名>` 自己那一行仍然只覆盖它自己那几行
-    —— 会话命令那一族因此与算子那一族一个形状：一族一行、一族里每条各一行。
+    是算子那一族需要的：`## Operators` 那一行给出的区间要覆盖它下面那些逐条小节（不然按那一行读
+    回来只有一段导语），而每一条 `### <算子名>` 自己那一行仍然只覆盖它自己那几行 —— 一族一行、
+    一族里每条各一行。
     """
     lines = doc_text.splitlines()
     heads = [(index, heading_depth(line)) for index, line in enumerate(lines) if is_heading(line)]
@@ -152,8 +152,8 @@ def doc_section_groups(doc_text):
     """`doc_sections()` 每一节所属的组（**逐项对齐**：与它同一份扫描、同一个 is_heading）。
 
     组 = 那一节上面最近的一个 `## ` 标题；`## ` 那一节自己就是它这一组的组名。为什么需要它：
-    `### dump_bones` 这个名字两处都用（`## Operators` 之下一节、`## Session commands` 之下一节），
-    所以"这一节的那一句摘要从哪儿取"只能按组分辨，不能只按标题字符串查表。
+    一节的身份是（组，标题，区间），"这一节的那一句摘要从哪儿取"按组分辨（`## ` 那一行与它下面
+    那些 `### ` 小节在出口里各有各的来源），只按标题字符串查表认不出一节。
     """
     groups = []
     group = ""
@@ -182,11 +182,10 @@ def _one_line(text):
 def section_summary(payload, heading, group):
     """那一节索引行上的那一句话；heading 在 group 这一组里（group = 它上面最近的那个 `## ` 标题）。
 
-    **按组**取：算子那一节读出口 `operators` 里那一条的 `summary`，会话命令那一节读出口
-    `session` 里那一条的 `summary`（都不是另写一句：判据拿它与文档里显示的那一句逐字比）。
-    `### dump_bones` 这个名字两处都用，所以这里必须收组 —— 只按标题查表的话，命令那一节会取到
-    算子那一句，而判据（skill_doc_problems）读的是"文档那一组自己显示的那一句"，立刻红。
-    固定那五节读 FIXED_SECTION_SUMMARIES。三边都不是 ⇒ 抛并点名那个标题与那一组：文档新长出来一节时，
+    **按组**取：算子那一节读出口 `operators` 里那一条的 `summary`（不是另写一句：判据拿它与
+    文档里显示的那一句逐字比）。这里必须收组 —— 只按标题查表认不出一节，判据
+    （skill_doc_problems）读的是"文档那一组自己显示的那一句"，取错了立刻红。
+    固定那四节读 FIXED_SECTION_SUMMARIES。两边都不是 ⇒ 抛并点名那个标题与那一组：文档新长出来一节时，
     它必须先在这个生成器里说清自己是什么，不能悄悄少一句话。
     """
     for known, sentence in FIXED_SECTION_SUMMARIES:
@@ -301,8 +300,7 @@ def _table_problems(skill_text):
     problems = []
     if rows:
         problems.append("skill-table: line %d of the skill is a table row (%r): the tables (what each"
-                         " operator and each session command takes) live in the one document, the skill only"
-                         " points at it"
+                         " operator takes) live in the one document, the skill only points at it"
                          % (rows[0], lines[rows[0] - 1].strip()[:60]))
     for header in api_doc.TABLE_HEADERS:
         if header in lines:
@@ -314,9 +312,8 @@ def _table_problems(skill_text):
 def _pointer_problems(payload, doc_text, skill_text):
     """指针：名字双向、落点、区间数 == 节数，逐节那一句摘要按**组**取自文档自己。
 
-    为什么按组：`### dump_bones` 这个名字**两处都用**（`## Operators` 之下一节、`## Session
-    commands` 之下一节），所以一节的身份不能是那个标题字符串 —— 那样两节会读成一节，"这一组取错了
-    摘要"也永远判不出来。一节的身份是（组，标题，它自己那一段区间）：同名的节可以有两节，判据按文档
+    为什么按组：一节的身份不能是那个标题字符串 —— 那样同名的两节会读成一节，"这一组取错了摘要"
+    也永远判不出来。一节的身份是（组，标题，它自己那一段区间）：同名的节可以有两节，判据按文档
     顺序一节一节对过去，区间也逐个对。
     """
     sections = doc_sections(doc_text)
@@ -366,7 +363,7 @@ def _pointer_problems(payload, doc_text, skill_text):
         group_of.setdefault((heading, start, end), group)
     taken = collections.Counter()
     doc_lines = doc_text.splitlines()
-    #   文档自己显示的那几句：按**组**解析（算子那一组一份读法、会话命令那一组另一份读法）。
+    #   文档自己显示的那几句：按**组**解析（今天只有算子那一组有可解析的摘要）。
     shown_operators = api_doc.api_doc_sections(doc_text)
     for heading, start, end, summary in found:
         queue = occurrences.get(heading)
@@ -385,8 +382,8 @@ def _pointer_problems(payload, doc_text, skill_text):
                              " ends on line %d" % (heading, end, expected_end))
             continue
         #   一句话摘要：那一节在文档里**自己显示**的那一句（不从出口另取一份 —— 那就成了"两份文档互相
-        #   对账"）。取哪一块**按组**：算子那一组读算子那一份解析，会话命令那一组读会话那一份解析。
-        #   固定那五节在文档里没有可解析的 summary，那一句写死在生成器里（见 FIXED_SECTION_SUMMARIES）。
+        #   对账"）。取哪一块**按组**：算子那一组读算子那一份解析（另外那几组是固定文本，没有可解析
+        #   的 summary，它们那一句写死在生成器里，见 FIXED_SECTION_SUMMARIES）。
         group = group_of[(heading, start, end)]
         name = (heading[len(api_doc.API_DOC_SECTION_PREFIX):]
                 if heading.startswith(api_doc.API_DOC_SECTION_PREFIX) else "")
