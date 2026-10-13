@@ -11,7 +11,7 @@ Python 抛出带 `exit_code == 2` 的拒绝类、控制端口 `refused=true`）�
 
 **Blocks:** 08（旧面删掉之前它必须在）。
 
-**Status:** ready-for-agent
+**Status:** landed（落地：main `4bf27c3`；本票一笔。tech lead 复核（独立于它的自测）：① 自跑快档 **2466 passed / 0 failed / 0 errored / 0 skipped**（`build/test-results/20261013T112051Z-fast-j8.txt` 在票的 worktree 里，elapsed 200.7 s）；② `--api-json` 与上一版逐行差分**只有一行** —— 码 2 那行的 `outcomes` 多出 `Ran (refused)`，其余 917 行逐字节相同（refusals 表与 `python_module` 一个字没动）；③ 我自己驱动一遍离屏窗口（`python --script`）：`set_frame(99999)` / `set_preview('no-such-preview')` / 空栈 `undo` 三处，新旧两面**同一个类**（`ContextRefusedError`）、**同一个码**（`exit_code=2`）、同一句具名理由，而**什么都没做**（25 格状态文档逐字节相同、会话账 1 → 1、帧不动的 0）；④ 判定否那一档仍是 1（`mmdm motion_set_key --bone head --frame 1 --translation 0,0,0` ⇒ rc=1，「判定否」与「拒绝」在同一个二进制上分得开））
 
 - [x] 内容级的那三处拒绝在算子面上是**拒绝**：rc=2、什么都没做（会话状态与账都不变），并且与旧面逐字同码；旧面那几行一字不改。
 - [x] Python 侧：这样一次拒绝抛出的异常带 `exit_code == 2`（落在既有的那四个拒绝类之一，还是新起一个名字——这是本票要定的决定，定完要落到 ADR 与 `--api-json` 的 refusals 表那一处）。
