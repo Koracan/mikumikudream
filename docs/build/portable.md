@@ -209,8 +209,8 @@ README 那一族 key 与动作清单 / 端口那份契约的双向对死在 `tes
 
 窗口路径的 op 脚本（**唯一一份** = `check_portable.window_path_ops()`；顺序 = 对话框答案队列的消耗顺序）：
 
-    trigger:mmdm_action_import_pmx_vmd   # 菜单：导入 PMX（答案队列 #1 = 包外那份 .pmx）
-    trigger:mmdm_action_import_pmx_vmd   # 菜单：导入 VMD（#2 = 包外那份 .vmd）
+    trigger:mmdm_action_import_pmx       # 菜单：导入 PMX 模型（答案队列 #1 = 包外那份 .pmx）
+    trigger:mmdm_action_import_vmd       # 菜单：导入 VMD 动作（#2 = 包外那份 .vmd）
     frame:<末帧的一半>                     # 擦洗（末帧 = 资产清单里那份动作的 key_frames 最大值）
     trigger:mmdm_action_save_project     # 菜单：保存工程（#3 = 包外的一个 .project.json）
     frame:0                              # 回到第 0 帧（那一批的内容摘要应当逐字回来）

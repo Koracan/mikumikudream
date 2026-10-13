@@ -439,6 +439,12 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 }
 
 MainWindow::~MainWindow() {
+    //   先断掉"面板可见性变了 ⇒ 重画勾选态"那条线：面板是这个窗口的成员（`console_`），
+    //   它析构时 Qt 还会再发一次 visibilityChanged，而那时 `console_` 已经被销毁了 ——
+    //   回调再读它就是撞在一块已经自由的内存上（退场时崩，正是这一条）。
+    if (console_ != nullptr && console_->dock() != nullptr) {
+        QObject::disconnect(console_->dock(), nullptr, this, nullptr);
+    }
     i18n::forget_language_hook(language_hook_);
 }
 
@@ -508,31 +514,52 @@ void MainWindow::build_menus() {
         QAction* action = menu->addAction(i18n::action_label(spec.name));
         action->setObjectName(QString::fromUtf8(spec.name));
         action->setStatusTip(i18n::action_tip(spec.name));
-        if (std::string(spec.command) == "toggle_physics") action->setCheckable(true);
-        //   预览模式那两项挂的是同一条命令（set_preview）⇒ 一组可选中的项，勾的是会话此刻那一格
-        //   （apply_outcome 里照那一格打勾）。值写在 AppAction::value 里，不在这条回调里判。
-        if (std::string(spec.command) == "set_preview") action->setCheckable(true);
+        //   有没有勾选态由那一行自己说（the_row_is_checkable），勾成什么样由**下层**说
+        //   （sync_menu_states 一处读它）。这一条回调不判任何值。
+        if (the_row_is_checkable(spec)) action->setCheckable(true);
         const QString name = action->objectName();
         QObject::connect(action, &QAction::triggered, this, [this, name]() {
             this->run_named_action(name);
         });
     }
 
-    //   View → 控制台：开合那个可停靠的面板。它**不是**会话命令（会话命令清单 app_actions()
-    //   是「会话上可调用的动作」那一份），所以它是菜单上自己建的那一个 QAction：勾选态就是
-    //   面板此刻亮不亮，改语言时跟着重画。
+    //   View → 控制台：开合那个可停靠的面板。它**不是**会话语义的一行（面板开关是窗口自己的事），
+    //   所以它是菜单上自己建的那一个 QAction。它的勾选态**也**从下层读：读的是那个面板此刻亮不亮
+    //   （面板自己改了可见性也走同一处），不是"这一下被点过没有"。
     if (QMenu* view = menus.value(QString::fromUtf8("mmdm_menu_view"), nullptr);
         view != nullptr) {
         QAction* toggle = view->addAction(i18n::tr("view.console"));
         toggle->setObjectName(QString::fromUtf8("mmdm_action_view_console"));
         toggle->setStatusTip(i18n::tr("view.console_tip"));
         toggle->setCheckable(true);
-        toggle->setChecked(console_ != nullptr && console_->visible());
-        QObject::connect(toggle, &QAction::triggered, this, [this, toggle](bool on) {
+        QObject::connect(toggle, &QAction::triggered, this, [this](bool on) {
             if (console_ != nullptr) console_->set_visible(on);
-            toggle->setChecked(console_ != nullptr && console_->visible());
+            this->sync_menu_states();
         });
+        if (console_ != nullptr && console_->dock() != nullptr) {
+            QObject::connect(console_->dock(), &QDockWidget::visibilityChanged, this,
+                             [this](bool) { this->sync_menu_states(); });
+        }
         action_console_ = toggle;
+    }
+    sync_menu_states();
+}
+
+//   勾选态与可用性**只有这一处写**，而且两样都从**下层读**：
+//     * 会话语义的那几行勾的是**会话自己那一格**（预览 / 物理 profile）—— 窗口、面板、脚本与端口
+//       读的是同一格，所以勾不可能与它不一致；
+//     * 窗口自己的那一行勾的是那个面板此刻亮不亮；
+//     * 可用性 = 落点在不在（算子真的在注册表里 / 脚本真的注册了 / 窗口真的认得那条命令）。
+//       指向不存在的东西的菜单项是**灭的**，而不是点下去什么都不发生。
+void MainWindow::sync_menu_states() {
+    for (const AppAction& spec : app_actions()) {
+        QAction* action = findChild<QAction*>(QString::fromUtf8(spec.name));
+        if (action == nullptr) continue;
+        if (the_row_is_checkable(spec)) action->setChecked(the_row_is_checked(session_, spec));
+        action->setEnabled(the_landing_is_there(spec));
+    }
+    if (action_console_ != nullptr) {
+        action_console_->setChecked(console_ != nullptr && console_->visible());
     }
 }
 
@@ -551,7 +578,9 @@ void MainWindow::run_named_action(const QString& name) {
         apply_outcome(last_outcome_);
         return;
     }
-    last_outcome_ = session_.trigger_action(*spec);
+    //   这一行**是谁的事**由表里那一列说：会话语义的行落在那条算子上（界面层不再直调会话实现），
+    //   内置脚本的行落在那条脚本上，窗口自己的事留在窗口里。三类的公共收尾是下面那两步。
+    last_outcome_ = mmdm::gui::run_menu_action(session_, *console_binding_, *spec);
     apply_outcome(last_outcome_);
     if (last_outcome_.command == "quit") qApp->quit();
 }
@@ -883,16 +912,8 @@ void MainWindow::apply_outcome(AppOutcome& outcome) {
     outcome.pose = session_.selected_pose();
     show_the_session_now(outcome.upload_ok ? outcome.upload_scene : ViewportScene{});
     apply_view_flags(outcome.views);
-    if (QAction* physics = findChild<QAction*>(QString::fromUtf8("mmdm_action_view_physics"))) {
-        physics->setChecked(session_.physics().stepper);
-    }
-    //   菜单上那两项的勾跟着**会话那一格**走：端口 / 脚本 / 状态栏读的是同一格，所以勾不可能与它不一致。
-    for (const AppAction& spec : app_actions()) {
-        if (std::string(spec.command) != "set_preview") continue;
-        if (QAction* item = findChild<QAction*>(QString::fromUtf8(spec.name))) {
-            item->setChecked(session_.preview_cell() == spec.value);
-        }
-    }
+    //   每一条命令之后的重画：勾选态与可用性都从**下层**现读（那一处只有一份说法）。
+    sync_menu_states();
     if (progress_ != nullptr && !session_.export_in_progress()) progress_->setVisible(false);
     // 导出结束了（成了、被拒了、或者被取消了）⇒ 那一格连同取消控件一起收起来：留着它就是一个死按钮。
     if (progress_cancel_ != nullptr && !session_.export_in_progress()) progress_cancel_->setVisible(false);
@@ -1198,6 +1219,45 @@ QString smoke_report(const QMainWindow& window) {
                " key_widgets() in src/gui/shell.cpp):\n")
                .arg(failures.size()).arg(key_widgets().size())
            + failures.join(QString::fromUtf8("\n"));
+}
+
+//   菜单那一张表读得出来的那几格：每一行**是谁的事**、它的落点叫什么名字、它的勾选态与可用性。
+//   行的声明（app_actions()）与这里的读数都是"这一个窗口此刻"的事实 —— 判据不读措辞，只读这几格。
+QString menu_state_report(const QMainWindow& window, const QString& tag) {
+    QStringList lines;
+    QStringList summary;
+    const QString lead = tag.isEmpty() ? QString() : tag + QString::fromUtf8(" ");
+    for (const AppAction& spec : app_actions()) {
+        const char* landing = "operator";
+        if (spec.landing == AppActionLanding::Script) landing = "script";
+        if (spec.landing == AppActionLanding::Window) landing = "window";
+        summary << QString::fromUtf8(landing);
+        //   这一行递给落点的那几个参数名（按声明顺序；空 = 它不收参数）。它与算子自己声明的参数表
+        //   一致靠**行为**判（多一个少一个都当场具名拒绝），这里报的是这一行的读数。
+        QStringList args;
+        for (const AppActionArg& arg : spec.args) args << QString::fromUtf8(arg.name);
+        const QAction* action = window.findChild<QAction*>(QString::fromUtf8(spec.name));
+        const bool checkable = action != nullptr && action->isCheckable();
+        lines << QString::fromUtf8("[MENU] window menu %1row %2 landing=%3 target=%4 args=%5 checkable=%6 checked=%7 enabled=%8")
+                     .arg(lead, QString::fromUtf8(spec.name), QString::fromUtf8(landing),
+                          QString::fromUtf8(spec.command),
+                          args.isEmpty() ? QString::fromUtf8("-") : args.join(QString::fromUtf8(",")))
+                     .arg(checkable ? 1 : 0)
+                     .arg(action != nullptr && action->isChecked() ? 1 : 0)
+                     //   可用性读的是**落点在不在**（不是那个控件此刻亮不亮）：指向不存在的东西的
+                     //   菜单项是灭的，点下去什么都不发生就是死项。
+                     .arg(action != nullptr && action->isEnabled() ? 1 : 0);
+    }
+    const int operators = summary.count(QString::fromUtf8("operator"));
+    const int scripts = summary.count(QString::fromUtf8("script"));
+    const int windows = summary.count(QString::fromUtf8("window"));
+    lines.prepend(QString::fromUtf8("[MENU] window menu %1rows=%2 operator=%3 script=%4 window=%5")
+                      .arg(lead)
+                      .arg(summary.size())
+                      .arg(operators)
+                      .arg(scripts)
+                      .arg(windows));
+    return lines.join(QString::fromUtf8("\n"));
 }
 
 ActionReport action_report(const QMainWindow& window) {

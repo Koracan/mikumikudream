@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 #   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
+import json
 import os
 import re
 import subprocess
@@ -25,7 +26,8 @@ FIXTURE_END = 40
 
 ACTIONS = {
     "mmdm_action_new_project": ("mmdm_menu_file", "new_project", 0),
-    "mmdm_action_import_pmx_vmd": ("mmdm_menu_file", "open_model", 0),
+    "mmdm_action_import_pmx": ("mmdm_menu_file", "open_model", 0),
+    "mmdm_action_import_vmd": ("mmdm_menu_file", "open_motion", 0),
     "mmdm_action_open_project": ("mmdm_menu_file", "open_project", 0),
     "mmdm_action_save_project": ("mmdm_menu_file", "save_project", 0),
     "mmdm_action_export_baked_vmd": ("mmdm_menu_file", "export_baked_vmd", 0),
@@ -108,7 +110,8 @@ def assert_one_accounting_line(case, step, *, account, why=""):
 ACCOUNT_LINE = {
     # 会话语义的那些动作：它们真的动了会话
     "mmdm_action_new_project": (1, "把会话清回空"),
-    "mmdm_action_import_pmx_vmd": (1, "装上一个会话（PMX 或 VMD）"),
+    "mmdm_action_import_pmx": (1, "装上模型（新会话）"),
+    "mmdm_action_import_vmd": (1, "把动作装进当前会话"),
     "mmdm_action_open_project": (1, "用一个工程文件开一个会话"),
     "mmdm_action_save_project": (1, "把会话写进工程文件（会话从此有一个工程路径）"),
     "mmdm_action_export_baked_vmd": (1, "把会话的动作烘出来"),
@@ -320,29 +323,205 @@ class ActionListContractTest(unittest.TestCase):
         self.assertTrue(all(n in self.proc.stdout for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), self.blob)
 
 
+#: 探针那两行菜单读数（建好之后一次、那一串 op 跑完之后再一次）：这一张表读得出来的每一格。
+MENU_ROW = re.compile(r"^\[MENU\] window menu (?:(?P<tag>after-ops) )?row (?P<name>\S+) "
+                      r"landing=(?P<landing>\S+) target=(?P<target>\S+) args=(?P<args>\S+) "
+                      r"checkable=(?P<checkable>[01]) checked=(?P<checked>[01]) enabled=(?P<enabled>[01])$")
+MENU_SUMMARY = re.compile(r"^\[MENU\] window menu (?:(?P<tag>after-ops) )?rows=(?P<rows>\d+) "
+                          r"operator=(?P<operator>\d+) script=(?P<script>\d+) window=(?P<window>\d+)$")
+
+
+def menu_rows(proc, after=False):
+    """菜单那一张表的逐行读数 -> {稳定名: 那一行的几格}。缺一行就是缺一行（由判据点名）。"""
+    out = {}
+    for line in proc.stdout.splitlines():
+        match = MENU_ROW.match(line.strip())
+        if not match:
+            continue
+        fields = match.groupdict()
+        if bool(fields["tag"]) != after:
+            continue
+        fields["raw"] = line.strip()
+        out[fields["name"]] = fields
+    return out
+
+
+#: 机读出口那份算子清单（**另一份读数**：菜单那一行说它落在一条算子上，那个名字就得真的在那份清单里）。
+REGISTRY_EXE = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
+
+
+def registry_operators():
+    proc = subprocess.run([REGISTRY_EXE, "--api-json"], capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", timeout=300, cwd=ROOT)
+    if proc.returncode != 0:
+        raise AssertionError("--api-json does not run (rc=%d): %s" % (proc.returncode, text_of(proc)))
+    return {entry.get("name") for entry in json.loads(proc.stdout).get("operators", [])}
+
+
+def menu_summary(proc, after=False):
+    for line in proc.stdout.splitlines():
+        match = MENU_SUMMARY.match(line.strip())
+        if match and bool(match.group("tag")) == after:
+            return match.groupdict()
+    return None
+
+
+class TheMenuIsOneReadableTableTest(unittest.TestCase):
+    """菜单是界面层**一张表**（与"每一项触发恰好写一行账"同一跑数据）：
+
+    * 每一行说得出它是**谁的事** —— 三类：指向算子 / 指向一条内置脚本入口 / 窗口自己的事；
+    * 落点叫什么名字（target）、递给它哪几个参数（args）也读得到；
+    * 一次触发报出来的 command **就是**那一行写的落点（"这一项真的落到那上面"不是靠读源码猜的）；
+    * 勾选态与可用性从**下层**读：勾的是**会话自己那一格**（切预览之后勾就跟着走），
+      可用性 = 落点在不在（指向不存在的东西的菜单项是灭的，点下去什么都不发生就是死项）。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        run = the_trigger_all_run()   # 与"每一项恰好一行账"那一条读的是**同一次**窗口调用
+        cls.proc = run["proc"]
+        cls.blob = run["blob"]
+        cls.before = menu_rows(cls.proc)
+        cls.after = menu_rows(cls.proc, after=True)
+
+    def test_every_row_of_the_ledger_is_reported_with_its_landing(self):
+        self.assertEqual(sorted(self.before), sorted(ACTIONS),
+                         "the menu table the probe reports and the action ledger do not hold the same rows"
+                         " (both directions):\n%s" % self.blob)
+        summary = menu_summary(self.proc)
+        self.assertIsNotNone(summary, "the probe printed no menu summary line:\n%s" % self.blob)
+        self.assertEqual(int(summary["rows"]), len(ACTIONS), summary)
+        counted = {landing: sum(1 for row in self.before.values() if row["landing"] == landing)
+                   for landing in ("operator", "script", "window")}
+        self.assertEqual({key: int(value) for key, value in counted.items()},
+                         {key: int(summary[key]) for key in counted},
+                         "the summary counts and the rows do not agree: %s" % summary)
+        #   三类都真的有用例：这一列读不出三类就等于菜单这一张表还不是"谁的事"那一张（不是空判）。
+        self.assertEqual(sorted(counted), ["operator", "script", "window"], counted)
+        self.assertGreaterEqual(counted["operator"], 1, counted)
+        self.assertEqual(counted["script"], 1,
+                         "exactly one row lands on a built-in script entry (保存工程 —— 它要串几步): %s" % counted)
+
+    def test_every_landing_is_really_there_and_every_row_is_usable(self):
+        #   可用性 = 落点在不在（这一个数是**下层**给的：算子在注册表里 / 脚本注册过 / 窗口认得那条命令）。
+        #   一个指向不存在的东西的菜单项必须是灭的 —— 点下去什么都不发生就是"死项"。
+        for name, row in sorted(self.before.items()):
+            self.assertEqual(row["enabled"], "1", "this row is disabled: %s" % row["raw"])
+        #   落点在不在这一格与机读出口那份算子清单对账（**另一份读数**，不是同一个函数再问一次）：
+        #   每一行说它落在一条**算子**上，那个名字就必须真的在那份清单里。
+        listed = registry_operators()
+        for name, row in sorted(self.before.items()):
+            if row["landing"] != "operator":
+                continue
+            self.assertIn(row["target"], listed,
+                          "%s says it lands on the operator %s and the registry does not have that name: %s"
+                          % (name, row["target"], row["raw"]))
+
+    def test_the_command_a_trigger_reports_is_the_landing_the_table_names(self):
+        for step in steps(self.proc):
+            if not step["op"].startswith("trigger:"):
+                continue
+            name = step["op"].split(":", 1)[1]
+            self.assertIn(name, self.before, "this row is not in the table: %s" % step["raw"])
+            self.assertEqual(step["command"], self.before[name]["target"],
+                             "the verdict of %s speaks for the command %s and its row names the landing %s"
+                             " -- the row and the wiring have drifted apart: %s"
+                             % (name, step["command"], self.before[name]["target"], step["raw"]))
+
+    def test_the_rows_that_take_a_parameter_say_which_ones(self):
+        #   收参数的那几行把参数名写在表里（args 那一格）：文件那四条要一个路径、打关键帧要骨与帧、
+        #   预览那两格要一个值。参数名与算子声明**一致**由行为判（多一个少一个都当场具名拒绝），
+        #   这一条读的是"这一行收了哪几个"这件事在表里读不读得出来。
+        for name in ("mmdm_action_import_pmx", "mmdm_action_import_vmd",
+                     "mmdm_action_open_project", "mmdm_action_export_baked_vmd"):
+            self.assertEqual(self.before[name]["args"], "path", self.before[name]["raw"])
+        self.assertEqual(self.before["mmdm_action_keypose"]["args"], "bone,frame",
+                         self.before["mmdm_action_keypose"]["raw"])
+        for name in ("mmdm_action_view_preview_export", "mmdm_action_view_preview_real_time"):
+            self.assertEqual(self.before[name]["args"], "name", self.before[name]["raw"])
+        self.assertEqual(self.before["mmdm_action_new_project"]["args"], "-",
+                         self.before["mmdm_action_new_project"]["raw"])
+
+    def test_the_checked_state_is_read_from_the_session(self):
+        #   预览那两格勾的是**会话自己那一格**（窗口、面板、脚本与端口读的是同一格）：
+        #   这一个会话是从导出预览起步的（加载模型时定的），接着那一串 op 里切到了实时预览。
+        self.assertEqual([self.before["mmdm_action_view_preview_export"]["checked"],
+                          self.before["mmdm_action_view_preview_real_time"]["checked"]],
+                         ["1", "0"], "the session starts in the export preview: %s"
+                         % self.before["mmdm_action_view_preview_export"]["raw"])
+        self.assertEqual([self.after["mmdm_action_view_preview_export"]["checked"],
+                          self.after["mmdm_action_view_preview_real_time"]["checked"]],
+                         ["0", "1"], "after switching to the real-time preview the check has to follow the"
+                         " session's own cell (not the item's own bookkeeping): %s"
+                         % self.after["mmdm_action_view_preview_real_time"]["raw"])
+        #   会话那一格自己说的是同一件事（同一个会话、同一次运行里读的）。
+        switch = [step for step in steps(self.proc)
+                  if step["op"] == "trigger:mmdm_action_view_preview_real_time"]
+        self.assertTrue(switch, "the trigger-all string does not switch the preview: %s" % self.blob)
+        self.assertEqual(switch[-1]["state_fields"]["preview"], "real-time", switch[-1]["raw"])
+        #   勾中的每一行都对得上**会话自己**报的那一格（不是"这一项被点过"）：预览那一格是
+        #   real-time（上一次切换的结论），物理那一格看会话此刻报的是 on 还是 off。
+        last = steps(self.proc)[-1]
+        want = {"mmdm_action_view_preview_real_time"}
+        if last["state_fields"]["physics"] == "on":
+            want.add("mmdm_action_view_physics")
+        checked = {name for name, row in self.after.items() if row["checked"] == "1"}
+        self.assertEqual(checked, want,
+                         "the ticked rows have to be exactly the ones the session's own cells name"
+                         " (physics=%s): %s"
+                         % (last["state_fields"]["physics"],
+                            [self.after[name]["raw"] for name in sorted(self.after)]))
+
+
+#: 一次跑完**所有**菜单项的那一次窗口调用。它是**同一份**读数，两个类共用（"每一项恰好写一行账"
+#: 与"菜单那一张表读得出来 / 那一次触发真的落在表里写的那条落点上"）；同一个 argv 起两次窗口
+#: 买不到新信息（模块的冷启预算就是这么算的）。
+_TRIGGER_ALL_RUN = {}
+
+
+def the_trigger_all_run():
+    """-> {proc, blob, ops, project, saved, baked}。只起一次窗口，其余调用复用那一份。"""
+    if _TRIGGER_ALL_RUN:
+        return _TRIGGER_ALL_RUN
+    triggers = ["undo", "redo"] + [name.split("mmdm_action_")[1] for name in ACTIONS
+                                   if name not in ("mmdm_action_undo", "mmdm_action_redo")]
+    ops = [("trigger:mmdm_action_" + name) for name in triggers]
+    ops.insert(ops.index("trigger:mmdm_action_keypose"), "select:0")
+    os.makedirs(TMP, exist_ok=True)
+    project = os.path.join(TMP, "trigger-all.project.json")
+    seed = run_raw("timeline_dump", "--output", os.path.join(TMP, "trigger-all-seed.json"),
+                   "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION, "--profile", "none",
+                   "--scrub", "0", "--project-save", project)
+    if seed.returncode != 0:
+        raise AssertionError("could not build the project file that the open-project action needs:\n%s" % text_of(seed))
+    #   四个答案，按那一串 op 的**消耗顺序**：导入 PMX（#1 模型）、导入 VMD（#2 动作）、
+    #   打开工程（#3 工程文件）、导出烘焙 VMD（#4 产物）。
+    #   保存工程**不在这一串里消耗答案**：它是那一条内置脚本，先问会话自己有没有落点 ——
+    #   上一项"打开工程"刚给会话装上一个路径 ⇒ 它直接存回原处（这就是"只有第一次才问路径"）。
+    answers = ";".join([FIXTURE_MODEL, FIXTURE_MOTION, project,
+                        os.path.join(TMP, "trigger-all-baked.vmd")])
+    proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION, *ops,
+                     env={"MMDM_TIMELINE_SHRINK_LAST_FRAME": "1",
+                          "MMDM_FILE_DIALOG_ANSWERS": answers})
+    _TRIGGER_ALL_RUN.update({"proc": proc, "blob": text_of(proc), "ops": ops,
+                             "project": project,
+                             "saved": os.path.join(TMP, "trigger-all-saved.project.json"),
+                             "baked": os.path.join(TMP, "trigger-all-baked.vmd")})
+    return _TRIGGER_ALL_RUN
+
+
 class EveryTriggerProducesExactlyOneLogLineTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        triggers = ["undo", "redo"] + [name.split("mmdm_action_")[1] for name in ACTIONS
-                                       if name not in ("mmdm_action_undo", "mmdm_action_redo")]
-        cls.ops = [("trigger:mmdm_action_" + name) for name in triggers]
-        cls.ops.insert(cls.ops.index("trigger:mmdm_action_keypose"), "select:0")
-        os.makedirs(TMP, exist_ok=True)
-        cls.project = os.path.join(TMP, "trigger-all.project.json")
-        seed = run_raw("timeline_dump", "--output", os.path.join(TMP, "trigger-all-seed.json"),
-                       "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION, "--profile", "none",
-                       "--scrub", "0", "--project-save", cls.project)
-        if seed.returncode != 0:
-            raise AssertionError("could not build the project file that the open-project action needs:\n%s" % text_of(seed))
-        cls.saved = os.path.join(TMP, "trigger-all-saved.project.json")
-        cls.baked = os.path.join(TMP, "trigger-all-baked.vmd")
-        answers = ";".join([FIXTURE_MODEL, cls.project, cls.saved, cls.baked])
-        cls.proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION, *cls.ops,
-                             env={"MMDM_TIMELINE_SHRINK_LAST_FRAME": "1",
-                                  "MMDM_FILE_DIALOG_ANSWERS": answers})
-        cls.blob = text_of(cls.proc)
+        run = the_trigger_all_run()
+        cls.ops = run["ops"]
+        cls.project = run["project"]
+        cls.saved = run["saved"]
+        cls.baked = run["baked"]
+        cls.proc = run["proc"]
+        cls.blob = run["blob"]
 
-    def test_all_fourteen_triggers_are_green_and_each_writes_exactly_one_line_where_it_belongs(self):
+    def test_every_menu_item_is_green_and_each_writes_exactly_one_line_where_it_belongs(self):
         self.assertEqual(self.proc.returncode, 0,
                          "triggering all 14 menu items must be green (rc=0):\n%s" % self.blob)
         listed = steps(self.proc)
@@ -411,6 +590,36 @@ class EveryTriggerProducesExactlyOneLogLineTest(unittest.TestCase):
         expected_account = sum(account_line_of(step["op"], step["ok"] == "1")
                                for step in steps(self.proc))
         self.assertEqual(int(match.group("account_lines")), expected_account, self.blob)
+
+
+class TheRowLandsOnTheOperatorAndNotOnTheSessionItselfTest(unittest.TestCase):
+    """一行说它落在**算子**上，"这一项的结论是那条算子给的"要有**另一条**会红的路径。
+
+    没有会话时（这个窗口还没装载过任何东西）：那条算子自己的 poll 按**缺会话**具名拒绝、
+    一个字节都没做 —— 会话账一行都不长，这一下记在前端记录里。界面层若是自己调一遍会话实现
+    （把接线摘回"菜单直调会话实现"），这一格会**静默落下去**（预览那一格本来就允许没有会话时
+    先落下），账上还会多一行 —— 那两条都让这一条红。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.proc = run_probe("trigger:mmdm_action_view_preview_real_time")
+        cls.blob = text_of(cls.proc)
+
+    def test_the_verdict_is_the_operators_own_refusal(self):
+        step = one_step(self.proc, 0)
+        self.assertEqual(step["op"], "trigger:mmdm_action_view_preview_real_time", step["raw"])
+        self.assertEqual((step["ok"], step["status"]), ("0", "refused"),
+                         "with no session this row has to end as a NAMED refusal (that is what the operator's"
+                         " own poll says): %s" % step["raw"])
+        self.assertEqual(step["command"], "set_preview", step["raw"])
+        self.assertIn("no session", step["message"], step["raw"])
+        self.assertIn("set_preview", step["message"], step["raw"])
+        self.assertEqual(step["state_fields"]["preview"], "export",
+                         "the preview cell moved on a refusal (nothing may be done): %s" % step["raw"])
+        assert_one_accounting_line(self, step, account=0,
+                                   why="a refusal did nothing to the session, so the one line of this op sits"
+                                       " in the front-end record: %s" % step["raw"])
 
 
 class SessionStateAndUploadBytesTest(unittest.TestCase):

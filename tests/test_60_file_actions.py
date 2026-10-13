@@ -34,7 +34,8 @@ TMP = tmp_root.tmp_dir("t60-file-actions")
 
 ACTIONS = {
     "mmdm_action_new_project": ("mmdm_menu_file", "new_project", 0),
-    "mmdm_action_import_pmx_vmd": ("mmdm_menu_file", "open_model", 0),
+    "mmdm_action_import_pmx": ("mmdm_menu_file", "open_model", 0),
+    "mmdm_action_import_vmd": ("mmdm_menu_file", "open_motion", 0),
     "mmdm_action_open_project": ("mmdm_menu_file", "open_project", 0),
     "mmdm_action_save_project": ("mmdm_menu_file", "save_project", 0),
     "mmdm_action_export_baked_vmd": ("mmdm_menu_file", "export_baked_vmd", 0),
@@ -166,15 +167,18 @@ def make_project(name, frame=5):
     return path, proc
 
 
-class ImportPmxVmdTest(unittest.TestCase):
-    def test_a_pmx_answer_opens_a_new_session_with_the_model(self):
-        proc = run_probe("trigger:mmdm_action_import_pmx_vmd",
+class ImportTest(unittest.TestCase):
+    """导入是**两项**（PMX 一项、VMD 一项）：每一项的落点就是那条算子 —— 按扩展名分流没有了，
+    所以**点的是哪一项**决定跑哪条算子，对话框返回的那个路径决定不了。"""
+
+    def test_the_pmx_entry_opens_a_new_session_with_the_model(self):
+        proc = run_probe("trigger:mmdm_action_import_pmx",
                          env={"MMDM_FILE_DIALOG_ANSWERS": FIXTURE_MODEL})
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         step = one_step(proc, 0)
         self.assertEqual((step["ok"], step["status"]), ("1", "ok"), step["raw"])
-        self.assertEqual(step["action"], "mmdm_action_import_pmx_vmd", step["raw"])
+        self.assertEqual(step["action"], "mmdm_action_import_pmx", step["raw"])
         self.assertEqual(step["command"], "open_model", step["raw"])
         assert_one_accounting_line(self, step, account=1,
                                    why="importing a PMX opens a session, so this entry **is** a session action: %s" % step["raw"])
@@ -185,59 +189,82 @@ class ImportPmxVmdTest(unittest.TestCase):
         self.assertEqual(state["bones"], str(FIXTURE_BONES), step["raw"])
         self.assertIn(FIXTURE_MODEL, step["message"], step["raw"])
 
-    def test_the_one_dialog_accepts_both_extensions_and_branches_by_extension(self):
-        proc = run_probe("trigger:mmdm_action_import_pmx_vmd", "trigger:mmdm_action_import_pmx_vmd",
+    def test_each_entry_asks_for_one_file_and_the_entry_decides_what_runs(self):
+        """两项各点一次：两个对话框各只要**一种**扩展名；而"跑的是哪条算子"由点的那一项决定 ——
+        同一串答案换个扩展名也换不掉它（这正是"取消按扩展名分流"那条要求）。"""
+        proc = run_probe("trigger:mmdm_action_import_pmx", "trigger:mmdm_action_import_vmd",
                          env={"MMDM_FILE_DIALOG_ANSWERS": FIXTURE_MODEL + ";" + FIXTURE_MOTION})
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         dialogs = dialog_lines(proc)
         self.assertEqual(len(dialogs), 2, "two triggers must open **two** dialogs (one each):\n%s" % blob)
-        for entry in dialogs:
-            self.assertEqual(entry["kind"], "import-pmx-vmd", entry)
-            self.assertIn("*.pmx", entry["filter"], entry)
-            self.assertIn("*.vmd", entry["filter"], entry)
-            self.assertEqual(entry["source"], "queue", entry)
+        self.assertEqual([entry["kind"] for entry in dialogs], ["open-model", "open-motion"], dialogs)
+        self.assertEqual([entry["source"] for entry in dialogs], ["queue", "queue"], dialogs)
         self.assertEqual([entry["path"] for entry in dialogs], [FIXTURE_MODEL, FIXTURE_MOTION], dialogs)
+        #   每一项只要**一种**文件：PMX 那一项的过滤器里没有 *.vmd，VMD 那一项里没有 *.pmx。
+        self.assertIn("*.pmx", dialogs[0]["filter"], dialogs[0])
+        self.assertNotIn("*.vmd", dialogs[0]["filter"], dialogs[0])
+        self.assertIn("*.vmd", dialogs[1]["filter"], dialogs[1])
+        self.assertNotIn("*.pmx", dialogs[1]["filter"], dialogs[1])
         model_step = one_step(proc, 0)
         motion_step = one_step(proc, 1)
+        self.assertEqual(model_step["command"], "open_model", model_step["raw"])
         self.assertEqual(model_step["state_fields"]["has_model"], "1", model_step["raw"])
         self.assertEqual(model_step["state_fields"]["has_motion"], "0", model_step["raw"])
-        self.assertEqual(motion_step["command"], "open_motion",
-                         "the .vmd answer of the same dialog must go through the 'load into the current"
-                          " session' command: %s" % motion_step["raw"])
+        self.assertEqual(motion_step["command"], "open_motion", motion_step["raw"])
         self.assertEqual(motion_step["state_fields"]["has_motion"], "1", motion_step["raw"])
         self.assertEqual(motion_step["state_fields"]["end"], str(FIXTURE_END), motion_step["raw"])
         assert_one_accounting_line(self, motion_step, account=1, why=motion_step["raw"])
 
-    def test_an_unknown_extension_is_refused_by_name_and_leaves_the_session_alone(self):
-        proc = run_probe("open-model:" + FIXTURE_MODEL, "trigger:mmdm_action_import_pmx_vmd",
+    def test_a_vmd_fed_to_the_pmx_entry_does_not_load_a_motion(self):
+        """反证那一半：把一份 .vmd 喂给"导入 PMX 模型"那一项，跑的**不是** open_motion ——
+        它由模型那条装载实现具名拒绝，会话一个字节都不动（按扩展名分流回来就会红：那时它会装上动作）。"""
+        proc = run_probe("trigger:mmdm_action_import_pmx",
+                         env={"MMDM_FILE_DIALOG_ANSWERS": FIXTURE_MOTION})
+        step = assert_named_refusal(self, proc, words=("not a PMX",), path=FIXTURE_MOTION,
+                                    state={"has_session": "0", "has_model": "0", "has_motion": "0"})
+        self.assertEqual(step["action"], "mmdm_action_import_pmx", step["raw"])
+        self.assertEqual(step["command"], "open_model", step["raw"])
+        assert_one_accounting_line(self, step, account=0,
+                                   why="a refused import did nothing to the session: %s" % step["raw"])
+
+    def test_a_pmx_fed_to_the_vmd_entry_does_not_open_a_model(self):
+        """另一半：把一份 .pmx 喂给"导入 VMD 动作"那一项，跑的**不是** open_model ——
+        没有会话时它按缺模型具名拒绝（那一条路一眼就能与"装上模型"分开）。"""
+        proc = run_probe("trigger:mmdm_action_import_vmd",
+                         env={"MMDM_FILE_DIALOG_ANSWERS": FIXTURE_MODEL})
+        step = assert_named_refusal(self, proc, words=("no model yet",), path=FIXTURE_MODEL,
+                                    state={"has_session": "0", "has_model": "0", "has_motion": "0"})
+        self.assertEqual(step["action"], "mmdm_action_import_vmd", step["raw"])
+        self.assertEqual(step["command"], "open_motion", step["raw"])
+
+    def test_a_non_pmx_fed_to_the_pmx_entry_is_refused_by_name_and_leaves_the_session_alone(self):
+        proc = run_probe("open-model:" + FIXTURE_MODEL, "trigger:mmdm_action_import_pmx",
                          env={"MMDM_FILE_DIALOG_ANSWERS": NOT_A_MODEL})
-        step = assert_named_refusal(self, proc, words=("is not recognised", "only .pmx"), path=NOT_A_MODEL,
+        step = assert_named_refusal(self, proc, words=("not a PMX",), path=NOT_A_MODEL,
                                     state={"has_model": "1", "model": FIXTURE_MODEL_NAME})
-        self.assertEqual(step["action"], "mmdm_action_import_pmx_vmd", step["raw"])
+        self.assertEqual(step["action"], "mmdm_action_import_pmx", step["raw"])
 
     def test_a_vmd_without_a_model_is_refused_by_name(self):
-        proc = run_probe("trigger:mmdm_action_import_pmx_vmd",
+        proc = run_probe("trigger:mmdm_action_import_vmd",
                          env={"MMDM_FILE_DIALOG_ANSWERS": FIXTURE_MOTION})
         step = assert_named_refusal(self, proc, words=("no model yet",), path=FIXTURE_MOTION,
                                     state={"has_session": "0", "has_model": "0", "has_motion": "0"})
-        self.assertEqual(step["action"], "mmdm_action_import_pmx_vmd", step["raw"])
-        assert_one_accounting_line(self, step, account=1, why=step["raw"])
+        self.assertEqual(step["action"], "mmdm_action_import_vmd", step["raw"])
+        assert_one_accounting_line(self, step, account=0, why=step["raw"])
 
     def test_the_menu_item_and_the_probe_op_go_through_the_same_wrapper(self):
-        proc = run_probe("open-model:", "trigger:mmdm_action_import_pmx_vmd",
-                         env={"MMDM_FILE_DIALOG_ANSWERS": FIXTURE_MODEL + ";" + FIXTURE_MOTION})
+        proc = run_probe("open-model:", "open-motion:", "trigger:mmdm_action_import_pmx",
+                         "trigger:mmdm_action_import_vmd",
+                         env={"MMDM_FILE_DIALOG_ANSWERS": FIXTURE_MODEL + ";" + FIXTURE_MOTION
+                              + ";" + FIXTURE_MODEL + ";" + FIXTURE_MOTION})
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         dialogs = dialog_lines(proc)
-        self.assertEqual(len(dialogs), 2, blob)
-        self.assertEqual(dialogs[0]["kind"], "open-model", dialogs[0])
-        self.assertEqual(dialogs[1]["kind"], "import-pmx-vmd", dialogs[1])
-        self.assertIn("*.pmx", dialogs[0]["filter"], dialogs[0])
-        self.assertNotIn("*.vmd", dialogs[0]["filter"],
-                         "the filter of open-model must not take *.vmd (that is a dialog of the import entry): %s" % (dialogs[0],))
-        self.assertIn("answer 1/2 of", blob, blob)
-        self.assertIn("answer 2/2 of", blob, blob)
+        self.assertEqual([entry["kind"] for entry in dialogs],
+                         ["open-model", "open-motion", "open-model", "open-motion"], dialogs)
+        self.assertIn("answer 1/4 of", blob, blob)
+        self.assertIn("answer 4/4 of", blob, blob)
         for step in steps(proc):
             assert_one_accounting_line(self, step, account=1, why=step["raw"])
 
@@ -318,7 +345,7 @@ class ProjectCommandsTest(unittest.TestCase):
                          % (last_step(direct)["raw"], last_step(from_project)["raw"]))
 
     def test_a_vmd_can_still_be_imported_onto_a_project_session(self):
-        proc = run_probe("open-project:" + self.project, "trigger:mmdm_action_import_pmx_vmd",
+        proc = run_probe("open-project:" + self.project, "trigger:mmdm_action_import_vmd",
                          env={"MMDM_FILE_DIALOG_ANSWERS": FIXTURE_MOTION})
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
@@ -357,13 +384,13 @@ class ProjectCommandsTest(unittest.TestCase):
 
 class DialogPathTest(unittest.TestCase):
     def test_an_empty_answer_queue_is_a_named_refusal(self):
-        proc = run_probe("trigger:mmdm_action_import_pmx_vmd", env={"MMDM_FILE_DIALOG_ANSWERS": ";"})
+        proc = run_probe("trigger:mmdm_action_import_pmx", env={"MMDM_FILE_DIALOG_ANSWERS": ";"})
         step = assert_named_refusal(self, proc, words=("is EMPTY", "silently taken for the user cancelling"),
                                     state={"has_session": "0"})
         assert_one_accounting_line(self, step, account=1, why=step["raw"])
 
     def test_a_headless_menu_click_without_an_injection_refuses_all_three_by_name(self):
-        proc = run_probe("trigger:mmdm_action_import_pmx_vmd", "trigger:mmdm_action_open_project",
+        proc = run_probe("trigger:mmdm_action_import_pmx", "trigger:mmdm_action_open_project",
                          "trigger:mmdm_action_save_project")
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, "clicking a menu headless without an injection must give a non-zero rc:\n%s" % blob)
@@ -375,10 +402,13 @@ class DialogPathTest(unittest.TestCase):
         self.assertIn("Open Project", project_step["message"], project_step["raw"])
         self.assertIn("$MMDM_FILE_DIALOG_ANSWERS", project_step["message"], project_step["raw"])
         save_step = one_step(proc, 2)
-        self.assertIn("no session yet", save_step["message"],
-                      "saving a project with no session names 'no session' first (closer to the truth than"
-                      " 'no dialog'): %s"
-                      % save_step["raw"])
+        #   保存工程是一条**内置脚本**入口（它要串几步）：没有会话时那条算子按具名拒绝结束，
+        #   而且**没有**去问对话框 —— 那两个事实在这里各判一次（"no session yet" 换成那句
+        #   全仓唯一一份的"缺会话"拒绝：同一个不变量在四个前端是同一句话）。
+        self.assertIn("no session", save_step["message"], save_step["raw"])
+        self.assertIn("save_project", save_step["message"], save_step["raw"])
+        self.assertNotIn("file dialog", save_step["message"],
+                         "saving with no session must not ask for a path first: %s" % save_step["raw"])
         for step in steps(proc):
             self.assertEqual(step["ok"], "0", step["raw"])
             self.assertEqual(step["status"], "refused", step["raw"])
@@ -389,17 +419,34 @@ class DialogPathTest(unittest.TestCase):
         for entry in dialog_lines(proc):
             self.assertIn(entry["source"], ("offscreen", "dialog"), entry)
 
-    def test_the_same_answer_queue_drives_the_menu_item_and_the_op(self):
+    def test_the_same_answer_queue_drives_the_built_in_script_and_the_op(self):
+        """同一条注入队列驱动**菜单那一项**与**旁路 op**：各写一份产物出来，两份必须逐字节相同。
+
+        这一条原来读的是那一行 [DIALOG] 读数（面板 / 路径从哪来）。保存工程那条路今天先把"落点"
+        问会话自己（存过一次就存回原处），没有才要一个路径 —— 那一次要路径发生在**算子实现内部**，
+        而算子的答案里没有"我开过哪个对话框"这一格（旧面那条路的结论里才有）。所以这一条改成
+        读**产物**：两个入口各写一份，字节逐位相同 —— 判的还是"同一条队列驱动两个入口"，而它的
+        证据从一行读数换成了产物本身（弱的那一半如实记在票面 Comments 里）。"""
         target = work("queue-driven.project.json")
         proc = run_probe("open-model:" + FIXTURE_MODEL, "trigger:mmdm_action_save_project",
                          env={"MMDM_FILE_DIALOG_ANSWERS": target})
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         self.assertTrue(os.path.isfile(absolute(target)), "the answer from the queue was not really written out:\n%s" % blob)
-        dialogs = dialog_lines(proc)
-        self.assertEqual(len(dialogs), 1, blob)
-        self.assertEqual(dialogs[0]["kind"], "save-project", dialogs[0])
-        self.assertEqual(dialogs[0]["path"], target, dialogs[0])
+        step = one_step(proc, 1)
+        self.assertEqual(step["state_fields"]["project"], target,
+                         "the session did not take the path the queue handed over: %s" % step["raw"])
+        match = SAVE_HASH.search(step["message"])
+        self.assertIsNotNone(match, "the save step did not report the product's sha256: %s" % step["raw"])
+        self.assertEqual(match.group("sha"), sha256_of(target),
+                         "the sha256 the script reported differs from the one on disk: %s" % step["raw"])
+        #   旁路 op 用同一个答案写同一个产物：两条入口的产物逐字节相同。
+        direct = work("queue-driven-direct.project.json")
+        proc2 = run_probe("open-model:" + FIXTURE_MODEL, "save-project:" + direct)
+        self.assertEqual(proc2.returncode, 0, text_of(proc2))
+        self.assertEqual(sha256_of(target), sha256_of(direct),
+                         "the product the menu item wrote and the one the op wrote are not byte-for-byte"
+                         " the same:\n%s\n%s" % (blob, text_of(proc2)))
 
 
 class ErrorSurfaceTest(unittest.TestCase):
@@ -449,7 +496,7 @@ class FailurePathsTest(unittest.TestCase):
 
     def test_a_non_existent_motion_from_the_dialog_is_refused_by_the_wrapper(self):
         missing = TMP + "/no-such-motion-anywhere.vmd"
-        proc = run_probe("open-model:" + FIXTURE_MODEL, "trigger:mmdm_action_import_pmx_vmd",
+        proc = run_probe("open-model:" + FIXTURE_MODEL, "trigger:mmdm_action_import_vmd",
                          env={"MMDM_FILE_DIALOG_ANSWERS": missing})
         assert_named_refusal(self, proc, words=("file dialog", "does not exist"), path=missing,
                              state={"has_model": "1", "has_motion": "0"})
@@ -515,11 +562,12 @@ class ContractTest(unittest.TestCase):
             self.assertEqual(fields["command"], command, "%s is wired to the wrong command: %s" % (name, fields))
             self.assertEqual(int(fields["ticket"]), ticket, "the ticket ledger of %s is wrong: %s" % (name, fields))
             self.assertNotIn("（票", fields["label"], "the display text of %s still carries a fossilised suffix: %s" % (name, fields))
-        #   19 = the 16 that were ticket=0 after ticket 10 + the two preview-cell entries (ticket 02) + reset physics
-        #   (ticket 05). The list is the same shape as the other five ledgers (test_59/61/62/64/66/82).
-        self.assertEqual(len([n for n, s in ACTIONS.items() if s[2] == 0]), 19,
-                         "every entry of the action ledger must be ticket=0 by now (the old 15 plus align-session-camera,"
-                         " the two preview cells and reset physics)")
+        #   20 = the 19 that were ticket=0 before ticket 06 + the one the split added ("导入"从一项变成
+        #   两项：导入 PMX 模型 / 导入 VMD 动作）。The list is the same shape as the other five ledgers
+        #   (test_59/61/62/64/66/82).
+        self.assertEqual(len([n for n, s in ACTIONS.items() if s[2] == 0]), 20,
+                         "every entry of the action ledger must be ticket=0 by now (the old 16 plus "
+                         "align-session-camera, the two preview cells, reset physics and the two import entries)")
 
     def test_the_ticket_05_action_is_now_real_and_has_its_own_judgement(self):
         self.assertEqual(STILL_NOT_IMPLEMENTED, {},

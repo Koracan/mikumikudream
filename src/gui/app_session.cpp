@@ -107,16 +107,6 @@ std::string start_frame_hint(const AppState &state) {
            " the range and the seed of this session's first world)";
 }
 
-std::string lower_extension(const std::string &path) {
-    const std::size_t slash = path.find_last_of("/\\");
-    const std::size_t dot = path.find_last_of('.');
-    if (dot == std::string::npos) return std::string();
-    if (slash != std::string::npos && dot < slash) return std::string();
-    std::string ext = path.substr(dot);
-    for (char &ch : ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-    return ext;
-}
-
 // 日志行自己带 [FAIL] 前缀；不去掉的话结论那一行里会出现两个。
 std::string without_fail_prefix(const std::string &text) {
     const std::string prefix = "[FAIL] ";
@@ -126,7 +116,11 @@ std::string without_fail_prefix(const std::string &text) {
 
 // 算子的判词**就是它自己那一行**（本仓的接口文本住在算子那一侧）：这里只把标记前缀去掉 —— 结论
 // 那一行的标记由 finish() 加，一条消息里出现两个标记会读成两条结论。[FAIL] 先取（判否时那一行才是结论）。
-std::string operator_verdict_text(const std::vector<std::string> &lines) {
+//
+//   一个前端把算子交回来的那几行读成"人读的一句结论"只有这一处（它就是头文件里那个
+//   one_line_verdict）：菜单那一行（算子 / 内置脚本两个落点）与这一族命令问的是同一句，
+//   各写一遍就是两份会漂的读法（一行 [FAIL] 与三行日志读出来的结论就会不一样）。
+std::string one_line_verdict_text(const std::vector<std::string> &lines) {
     for (const std::string &line : lines) {
         if (line.compare(0, 7, "[FAIL] ") == 0) return line.substr(7);
     }
@@ -281,60 +275,105 @@ std::vector<std::string> split_text(const std::string &text, char separator) {
 
 }  // namespace
 
+//   上面那一处（文件内的读法）与头文件里那一份**是同一个实现**：外面（菜单那一行的两个落点、
+//   以及别的单元）问的就是它。名字留在头文件里，是因为"一个前端把算子交回来的几行读成一句结论"
+//   这件事只有这一处 —— 各写一遍就是两份会漂的读法。
+std::string one_line_verdict(const std::vector<std::string> &lines) {
+    return one_line_verdict_text(lines);
+}
 
 const std::vector<AppAction> &app_actions() {
+    //   界面层**唯一**一张菜单表：每一行说三件事 —— 它出现在哪个菜单、它是**谁的事**（landing 那一
+    //   列）、以及它的落点叫**什么名字**（command：算子名 / 内置脚本名 / 窗口处理名）。界面层不再
+    //   自己实现会话上的动作：会话语义的行把名字与参数递给算子那一侧，窗口自己的事留在窗口里。
     static const std::vector<AppAction> actions = {
-        {"mmdm_action_new_project", "mmdm_menu_file", "新建工程", "new_project", 0, false,
-         "File：新建工程（把会话、撤销栈、选择都清回空）"},
-        {"mmdm_action_import_pmx_vmd", "mmdm_menu_file", "导入 PMX · VMD", "open_model", 0, false,
-         "File：导入 PMX / VMD（**一个**对话框，过滤器收 *.pmx 与 *.vmd；按扩展名分支：PMX ⇒ "
-         "新会话 + 装上模型，VMD ⇒ 装进当前会话的动作）"},
-        {"mmdm_action_open_project", "mmdm_menu_file", "Open Project", "open_project", 0, false,
-         "File：打开工程文件（走既有的工程文件实现；模型引用按相对工程文件解析、动作内嵌在文件里）"},
-        {"mmdm_action_save_project", "mmdm_menu_file", "Save Project", "save_project", 0, false,
-         "File：保存工程文件（走既有的工程文件实现；存盘不是可撤销动作）"},
-        {"mmdm_action_export_baked_vmd", "mmdm_menu_file", "Export Baked VMD", "export_baked_vmd", 0, false,
+        // ---- File：会话语义的行都指向**算子**（能指向算子就指向算子）----
+        {"mmdm_action_new_project", "mmdm_menu_file", "新建工程", AppActionLanding::Operator,
+         "new_project", 0, false, "File：新建工程（把会话、撤销栈、选择都清回空）", {}},
+        //   "导入"是**两项**：每一项对应**一种**文件，每一项的落点就是那条算子（装上模型 / 装进动作）。
+        //   按扩展名分流没有了 —— 结论由"点的是哪一项"决定，不由对话框返回的那个路径决定。
+        {"mmdm_action_import_pmx", "mmdm_menu_file", "导入 PMX 模型", AppActionLanding::Operator,
+         "open_model", 0, false,
+         "File：导入 PMX 模型（一个对话框，过滤器只要 *.pmx；要点的是一个模型）",
+         {{"path", AppArgFrom::Path, ""}}},
+        {"mmdm_action_import_vmd", "mmdm_menu_file", "导入 VMD 动作", AppActionLanding::Operator,
+         "open_motion", 0, false,
+         "File：导入 VMD 动作（一个对话框，过滤器只要 *.vmd；要点的是一个动作）",
+         {{"path", AppArgFrom::Path, ""}}},
+        {"mmdm_action_open_project", "mmdm_menu_file", "Open Project", AppActionLanding::Operator,
+         "open_project", 0, false,
+         "File：打开工程文件（走既有的工程文件实现；模型引用按相对工程文件解析、动作内嵌在文件里）",
+         {{"path", AppArgFrom::Path, ""}}},
+        //   保存工程是一条**内置脚本**入口：它要串几步（先问会话自己有没有落点 —— 存过一次就存回原处、
+        //   没有才向界面层要一个路径），而一条算子说不清这件事。它在界面层那一族里按名字注册，
+        //   菜单这一格只写它的名字。
+        {"mmdm_action_save_project", "mmdm_menu_file", "Save Project", AppActionLanding::Script,
+         "save_project", 0, false,
+         "File：保存工程文件（走既有的工程文件实现；存盘不是可撤销动作）", {}},
+        {"mmdm_action_export_baked_vmd", "mmdm_menu_file", "Export Baked VMD",
+         AppActionLanding::Operator, "export_baked_vmd", 0, false,
          "File：导出烘焙 VMD（把这个会话的动作经**算子入口**跑 bake 塌陷成纯 FK；产物与 CLI 那条命令"
-         "**逐字节相同**）"},
-        {"mmdm_action_quit", "mmdm_menu_file", "退出", "quit", 0, true, "File：退出（QApplication::quit）"},
-        {"mmdm_action_undo", "mmdm_menu_edit", "撤销", "undo", 0, false, "Edit：撤销（一次手势 = 一步）"},
-        {"mmdm_action_redo", "mmdm_menu_edit", "重做", "redo", 0, false, "Edit：重做"},
-        {"mmdm_action_keypose", "mmdm_menu_edit", "打关键帧", "keypose", 0, false,
-         "Edit：打关键帧（把这一帧看见的姿态写成键；位姿就地编辑 + 写回缝 = 票 03）"},
-        {"mmdm_action_view_viewport", "mmdm_menu_view", "视口", "toggle_viewport", 0, false,
-         "View：视口的显隐"},
-        {"mmdm_action_view_timeline", "mmdm_menu_view", "时间轴", "toggle_timeline", 0, false,
-         "View：时间轴的显隐"},
-        {"mmdm_action_view_panels", "mmdm_menu_view", "面板", "toggle_panels", 0, false,
-         "View：面板（大纲 + 属性两个 dock）的显隐"},
-        {"mmdm_action_view_physics", "mmdm_menu_view", "物理预览", "toggle_physics", 0, false,
+         "**逐字节相同**）",
+         {{"path", AppArgFrom::Path, ""}}},
+        //   退出是窗口的事（QApplication::quit 由窗口那一侧做）：它不碰会话。
+        {"mmdm_action_quit", "mmdm_menu_file", "退出", AppActionLanding::Window, "quit", 0, true,
+         "File：退出（QApplication::quit）", {}},
+        {"mmdm_action_undo", "mmdm_menu_edit", "撤销", AppActionLanding::Operator, "undo", 0, false,
+         "Edit：撤销（一次手势 = 一步）", {}},
+        {"mmdm_action_redo", "mmdm_menu_edit", "重做", AppActionLanding::Operator, "redo", 0, false,
+         "Edit：重做", {}},
+        //   打关键帧：位姿就是**会话此刻**的那一个（选中的那根骨、站着的那一帧）—— 这两个值从下层
+        //   现取（bone 用那一个约定的 None，frame 用会话自己报的帧号），不在菜单这一侧缓存。
+        {"mmdm_action_keypose", "mmdm_menu_edit", "打关键帧", AppActionLanding::Operator, "keypose",
+         0, false, "Edit：打关键帧（把这一帧看见的姿态写成键）",
+         {{"bone", AppArgFrom::Literal, "None"}, {"frame", AppArgFrom::Frame, ""}}},
+        // ---- View ----
+        {"mmdm_action_view_viewport", "mmdm_menu_view", "视口", AppActionLanding::Window,
+         "toggle_viewport", 0, false, "View：视口的显隐", {}},
+        {"mmdm_action_view_timeline", "mmdm_menu_view", "时间轴", AppActionLanding::Window,
+         "toggle_timeline", 0, false, "View：时间轴的显隐", {}},
+        {"mmdm_action_view_panels", "mmdm_menu_view", "面板", AppActionLanding::Window,
+         "toggle_panels", 0, false, "View：面板（大纲 + 属性两个 dock）的显隐", {}},
+        //   物理预览：切的是**会话的** profile（切一次 = 用新 profile 重建会话），所以它落在那条算子上。
+        //   当前状态从**会话自己**读（面板与状态栏读的是同一格）。
+        {"mmdm_action_view_physics", "mmdm_menu_view", "物理预览", AppActionLanding::Operator,
+         "toggle_physics", 0, false,
          "View：物理预览（开/关）。切的是**会话的** profile：开 = stable（kAppSessionProfileDefault，"
          "真的推进物理）；关 = none（纯 FK/IK）。当前状态见状态栏那一行的 profile= / physics= 两格，"
-         "以及 Help → 关于。"},
-        {"mmdm_action_view_align_camera", "mmdm_menu_view", "对齐会话相机", "align_camera", 0, false,
+         "以及 Help → 关于。",
+         {}},
+        //   视角归窗口：会话状态那一份里没有相机这一格，鼠标导航改的是"看的方式"。
+        {"mmdm_action_view_align_camera", "mmdm_menu_view", "对齐会话相机", AppActionLanding::Window,
+         "align_camera", 0, false,
          "View：把视口的相机对齐到**会话相机**（动作里的相机轨 / 默认相机）—— 用鼠标转过/推过视图"
-         "（中键轨道 / Shift+中键平移 / 滚轮推拉）之后，按一下它就回到会话相机"},
-        //   预览模式：两项挂的是**同一条命令**（set_preview），值就写在声明里。人点一下与 agent 发一条
-        //   会话命令走的是同一处实现（AppSession::set_preview），菜单文案与提示走目录（i18n）。
-        {"mmdm_action_view_preview_export", "mmdm_menu_view", "Export Preview", "set_preview", 0, false,
+         "（中键轨道 / Shift+中键平移 / 滚轮推拉）之后，按一下它就回到会话相机",
+         {}},
+        //   预览模式：两项挂的是**同一条算子**（set_preview），值就写在声明里 —— 人点一下与 agent 发一条
+        //   算子走的是同一处实现，菜单文案与提示走目录（i18n）。
+        {"mmdm_action_view_preview_export", "mmdm_menu_view", "Export Preview",
+         AppActionLanding::Operator, "set_preview", 0, false,
          "View: export preview - the world runs continuously from the start frame to the frame you stand on,"
          " bit-for-bit reproducible; delivery and criteria read this one. The live cell is in the preview="
          " field of the status bar line.",
-         kPreviewExport},
-        {"mmdm_action_view_preview_real_time", "mmdm_menu_view", "Real-time Preview", "set_preview", 0, false,
+         {{"name", AppArgFrom::Literal, kPreviewExport}}},
+        {"mmdm_action_view_preview_real_time", "mmdm_menu_view", "Real-time Preview",
+         AppActionLanding::Operator, "set_preview", 0, false,
          "View: real-time preview - the world keeps going with the state it has and is not reproducible;"
          " editing is what looks at this one. The live cell is in the preview= field of the status bar line.",
-         kPreviewRealTime},
-        //   重置物理：人点的是**同一条命令名**（reset_physics），菜单上那一项与 agent 发的那一条是同一处
+         {{"name", AppArgFrom::Literal, kPreviewRealTime}}},
+        //   重置物理：人点的是**同一条算子**（reset_physics），菜单上那一项与 agent 发的那一条是同一处
         //   实现。它只在实时预览下做事 —— 导出预览下点名拒绝（那一格此刻是什么也一起说出来）。
-        {"mmdm_action_view_reset_physics", "mmdm_menu_view", "Reset Physics", "reset_physics", 0, false,
+        {"mmdm_action_view_reset_physics", "mmdm_menu_view", "Reset Physics",
+         AppActionLanding::Operator, "reset_physics", 0, false,
          "View: reset physics - discard the world's history and reseed it on the frame the session stands on"
          " (the frame number does not move, the motion is untouched, and this is not an edit). It only does"
          " anything in the real-time preview: the export preview replays from the start frame on every read,"
-         " so it has no history to discard there.", ""},
-        {"mmdm_action_help_usage", "mmdm_menu_help", "用法", "help_usage", 0, false, "Help：用法"},
-        {"mmdm_action_help_about", "mmdm_menu_help", "关于", "help_about", 0, false,
-         "Help：关于（版本与平台）"},
+         " so it has no history to discard there.", {}},
+        // ---- Help：窗口自己的事 ----
+        {"mmdm_action_help_usage", "mmdm_menu_help", "用法", AppActionLanding::Window, "help_usage",
+         0, false, "Help：用法", {}},
+        {"mmdm_action_help_about", "mmdm_menu_help", "关于", AppActionLanding::Window, "help_about",
+         0, false, "Help：关于（版本与平台）", {}},
     };
     return actions;
 }
@@ -825,8 +864,9 @@ namespace {
 //       会话名字的那些命令一律**不是**会话上的动作：点名才给的读数不碰会话，面板开关与帮助
 //       是窗口自己的事，控制台那一笔是执行器自己的账，探针那份上传账是窗口自己的读数…
 //     * 没有会话名字、但**真的改了会话**的那几条前端入口（窗口那条输入路、参数组开一个会话、
-//       切会话的物理 profile、时间轴控件自己跑的那一拍）。它们写在这里，因为那一份声明表
-//       只收"会话那一族"的名字；为什么是这几条，写在每一条的注释里。
+//       时间轴控件自己跑的那一拍）。它们写在这里，因为那一份声明表只收"会话那一族"的名字；
+//       为什么是这几条，写在每一条的注释里。切物理 profile 那一条**不在这一份里**：它是那张表
+//       里的一行（toggle_physics），"它真的动了会话"由那一行的 kind 说 —— 那是唯一一处。
 //
 //   被拒的那一次（ok=false，包括"跑了但判定否"的那一类）**不进会话账**：拒绝 = 什么都没做。
 //   于是账上每一行都对应一次真的发生了的事。
@@ -841,12 +881,10 @@ bool the_session_is_the_one_it_acts_on(const AppOutcome& outcome) {
     //   前端那几条**真的改了会话**的入口（没有会话名字 ⇒ 那张表里没有它们）：
     //     * pick          —— 视口里点一下选中一根骨（命中与"点空了清掉选择"都改会话的选择）；
     //     * grab_viewport / drag_viewport —— 手柄那一次拖拽真的写回了动作数据；
-    //     * toggle_physics —— 切的是**会话的** profile（菜单上那一项，今天还没有算子面）；
     //     * playback_ticks —— 时间轴控件自己跑完的那几拍真的把会话推到了另一帧上；
     //     * open_request  —— 「会话来源」那份参数组开出来的会话（命令行那个脚本入口走它）。
     static const char* const kAlsoOnTheSession[] = {"pick", "grab_viewport", "drag_viewport",
-                                                    "toggle_physics", "playback_ticks",
-                                                    "open_request"};
+                                                    "playback_ticks", "open_request"};
     for (const char* command : kAlsoOnTheSession) {
         if (outcome.command == command) return true;
     }
@@ -1437,31 +1475,14 @@ AppOutcome AppSession::open_motion(const std::string &path, const std::string &a
 }
 
 //
-// 一个对话框（过滤器同时收 *.pmx 与 *.vmd），拿到路径后按扩展名分支：别的扩展名点名拒绝 ——
-// 拿 .jpg 去猜「大概想导入模型」是最坏的一种帮忙。
-AppOutcome AppSession::import_file(const std::string &action) {
-    const FileDialogRequest request = file_dialog_request(FileDialogKind::ImportPmxVmd);
-    const FileDialogResult answer = ask_file(request, &dialogs_);
-    if (!answer.answered) return dialog_outcome("open_model", action, answer);
-    const std::string extension = lower_extension(answer.path);
-    if (extension == ".pmx" || extension == ".vmd") {
-        AppOutcome outcome = extension == ".pmx"
-                                 ? do_open_model(answer.path, action, dialog_notes(answer))
-                                 : do_open_motion(answer.path, action, dialog_notes(answer));
-        outcome.file_source = answer.source;
-        outcome.file_from_queue = answer.from_queue;
-        return outcome;
-    }
-    AppOutcome outcome = begin("open_model", action);
-    outcome.file_path = answer.path;
-    outcome.file_source = answer.source + "-unknown-extension";
-    outcome.notes = dialog_notes(answer);
-    outcome.status = "refused";
-    outcome.message = "import PMX . VMD: " + quote(answer.path) + " has the extension " + quote(extension) +
-                      " is not recognised - only .pmx (new session + load the model) and .vmd (load a motion into the current session) are;"
-                      " other formats are out of scope in this round and are not guessed at.";
-    last_error_ = outcome.message;
-    return finish(std::move(outcome));
+//   菜单那一行要一个路径：**这里**是唯一一处把"要哪种文件 / 默认文件名 / 提示语"拼成一份请求的地方。
+//   行的声明只说"这个参数来自用户"，它拿到的就是这一份答案 —— 于是"一个对话框问什么"只有一处出处，
+//   而"结论是哪一条"由那一行自己决定（对话框返回什么不改变它落到哪条算子上）。
+FileDialogResult AppSession::ask_the_user_for_a_path(FileDialogKind kind) {
+    FileDialogRequest request = file_dialog_request(kind);
+    if (kind == FileDialogKind::SaveProject) request.suggested = suggested_project_name();
+    if (kind == FileDialogKind::ExportBakedVmd) request.suggested = suggested_export_name();
+    return ask_file(request, &dialogs_);
 }
 
 // 会话自己的 [WARN]/[FAIL] 也要有一个窗口出口：它们原来只落在 meta().log 里，状态栏与「关于」都看不见。
@@ -2580,7 +2601,7 @@ AppOutcome AppSession::digest_command(const std::string &scope, const std::strin
                                             ExecutionPath::Invoke, &ctx, &problem);
     const bool refused = status != CallStatus::Ran || !result.ok;
     if (refused) {
-        const std::string why = operator_verdict_text(result.log);
+        const std::string why = one_line_verdict_text(result.log);
         outcome.status = "refused";
         outcome.message = !why.empty()
                               ? why
@@ -2601,7 +2622,7 @@ AppOutcome AppSession::digest_command(const std::string &scope, const std::strin
     }
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = operator_verdict_text(result.log);
+    outcome.message = one_line_verdict_text(result.log);
     if (reading != nullptr) *reading = found;
     return finish(std::move(outcome));
 }
@@ -3306,44 +3327,6 @@ int AppSession::selected_bone_index() const {
 
 std::string AppSession::selected_bone_name() const {
     return gizmo_.has_session() ? gizmo_.selected_bone_name() : std::string();
-}
-
-AppOutcome AppSession::trigger_action(const AppAction &action) {
-    const std::string name = action.name;
-    if (action.ticket != 0) {
-        // 还没实现的动作不许是死项：返回 ok=false 并点名说清是哪一项。
-        AppOutcome outcome = begin(action.command, name);
-        outcome.status = "not-implemented";
-        outcome.message = not_implemented_text(action);
-        last_error_ = outcome.message;
-        return finish(std::move(outcome));
-    }
-    const std::string command = action.command;
-    if (command == "new_project") return new_project(name);
-    if (command == "open_model") return import_file(name);                 // 导入 PMX · VMD（一个对话框）
-    if (command == "open_project") return open_project(std::string(), name);   // 打开工程（对话框）
-    if (command == "save_project") return save_project(std::string(), name);   // 保存工程（对话框）
-    if (command == "export_baked_vmd") return export_baked_vmd(std::string(), name);
-    if (command == "undo") return undo(name);
-    if (command == "redo") return redo(name);
-    if (command == "keypose") return keypose(std::string(), -1, name);
-    if (command == "quit") return quit(name);
-    if (command == "help_usage") return help_usage(name);
-    if (command == "help_about") return help_about(name);
-    if (command == "toggle_viewport") return toggle_view("viewport", name);
-    if (command == "toggle_timeline") return toggle_view("timeline", name);
-    if (command == "toggle_panels") return toggle_view("panels", name);
-    if (command == "toggle_physics") return toggle_physics(name);
-    if (command == "align_camera") return align_camera(name);
-    //   收参数的那条命令：值就在动作声明里（AppAction::value），与脚本 / 端口给的是同一格。
-    if (command == "set_preview") return set_preview(action.value, name);
-    if (command == "reset_physics") return reset_physics(name);
-    AppOutcome outcome = begin(command.c_str(), name);
-    outcome.status = "refused";
-    outcome.message = "the action " + quote(name) + " received the command " + quote(command) +
-                      " which the command surface does not implement - the action list and the command surface have drifted (that is a defect, not not-done)";
-    last_error_ = outcome.message;
-    return finish(std::move(outcome));
 }
 
 }  // namespace gui

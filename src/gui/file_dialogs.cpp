@@ -56,19 +56,13 @@ FileDialogRequest file_dialog_request(FileDialogKind kind) {
     FileDialogRequest request;
     request.kind = kind;
     switch (kind) {
-        case FileDialogKind::ImportPmxVmd:
-            request.what = "Import PMX / VMD";
-            request.caption = "导入 PMX · VMD（PMX 模型或 VMD 动作）";
-            request.filter =
-                "模型 / 动作 (*.pmx *.vmd);;PMX 模型 (*.pmx);;VMD 动作 (*.vmd);;全部文件 (*)";
-            break;
         case FileDialogKind::OpenModel:
-            request.what = "Import PMX / VMD: open a model";
+            request.what = "Import PMX: open a model";
             request.caption = "打开 PMX 模型";
             request.filter = "PMX 模型 (*.pmx);;全部文件 (*)";
             break;
         case FileDialogKind::OpenMotion:
-            request.what = "Import PMX / VMD: open a motion";
+            request.what = "Import VMD: open a motion";
             request.caption = "打开 VMD 动作";
             request.filter = "VMD 动作 (*.vmd);;全部文件 (*)";
             break;
@@ -99,7 +93,6 @@ bool is_save_kind(FileDialogKind kind) {
 
 const char *file_dialog_kind_name(FileDialogKind kind) {
     switch (kind) {
-        case FileDialogKind::ImportPmxVmd: return "import-pmx-vmd";
         case FileDialogKind::OpenModel: return "open-model";
         case FileDialogKind::OpenMotion: return "open-motion";
         case FileDialogKind::OpenProject: return "open-project";

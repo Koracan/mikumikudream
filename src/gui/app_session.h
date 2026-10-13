@@ -14,24 +14,56 @@
 namespace mmdm {
 namespace gui {
 
+//   对话框那一族（gui/file_dialogs.h 定义它们；那个头文件反过来要用这个头文件里的
+//   FileDialogAnswers，所以这里只前向声明 —— 值在调用点才需要完整类型）。
+enum class FileDialogKind;
+struct FileDialogResult;
+
 extern const char* const kAppSessionProfileDefault;
+
+//   一行菜单项**是谁的事** —— 界面层那张表的第一列，三类也只有三类：
+//
+//     * Operator —— 落点是一个**算子**（名字就是 command）：界面层只把名字与参数递过去，判定与
+//       实现都住在算子那一侧。**能指向算子就指向算子**；
+//     * Script   —— 落点是一条**内置脚本**入口（名字就是 command）：一条动作要串几步、要按输入
+//       选路、要问一句时落到它（那些事一条算子说不清）；
+//     * Window   —— 窗口自己的事（面板开关、帮助、退出、视角）：它不碰会话，也不经过算子。
+enum class AppActionLanding { Operator, Script, Window };
+
+//   这一行递给落点的那个实参**从哪来**（按算子声明里的顺序，一个参数一格）：
+//
+//     * Literal —— 字面值写在 value 里（单选那一族：预览那两格的值就写在声明里）；
+//     * Path    —— 窗口向用户要一个路径（走那个**唯一**的入口：注入队列 / 真对话框）；
+//     * Frame   —— 会话此刻站着的那一帧（现读，不缓存）。
+enum class AppArgFrom { Literal, Path, Frame };
+
+struct AppActionArg {
+    const char* name;                       // 参数名（与算子声明里的名字逐字相同）
+    AppArgFrom from = AppArgFrom::Literal;  // 这个值从哪来
+    const char* value = "";                 // from == Literal 时的那个值
+};
 
 struct AppAction {
     const char* name;        // 稳定名（= QAction::objectName）
     const char* menu;        // 所属菜单的 objectName（mmdm_menu_file / _edit / _view / _help）
     const char* label;       // 显示文本（中文；不留占位后缀）
-    const char* command;     // 接到的**命令**稳定名（日志/报告里用的就是它）
+    AppActionLanding landing; // 这一行是谁的事（唯一一份说法）
+    const char* command;     // 落点的**稳定名**（算子名 / 内置脚本名 / 窗口处理名）
     int ticket;              // 0 = 已实现；非 0 = 留给将来（触发时**点名拒绝**，不是死项）
     bool separator_before;   // 这一项之前加一条分隔线（File 的「退出」）
     const char* what;        // 人话（报告里点名用）
-    //   收参数的那几条命令（实参写在这一格里）：菜单项挂的是**同一个命令名**，值与脚本 / 端口
-    //   给的是同一格，于是"人点一下"与"agent 发一条"是同一处实现，不是两条。
-    const char* value = "";
+    //   递给落点的实参：空 = 这一行不收参数。值与脚本 / 端口给的是同一格，于是"人点一下"与
+    //   "agent 发一条"落到的是同一条算子入口，不是两条。
+    std::vector<AppActionArg> args;
 };
 
 const std::vector<AppAction>& app_actions();
 const AppAction* find_app_action(const std::string& name);
 std::string not_implemented_text(const AppAction& action);
+
+//   「算子交回来的那几行 -> 人读的一句结论」**唯一**一处读法：判否时那一行才是结论（[FAIL] 先取，
+//   否则取最后一行并去掉标记前缀）。菜单那一行的两个落点与这一族命令问的是同一句。
+std::string one_line_verdict(const std::vector<std::string>& lines);
 
 //   View 菜单上那些**面板开关**。它们动的是「窗口上亮不亮某个面板」，**不是**会话 —— 所以它们
 //   不在 app_actions()（那份清单是「会话上可调用的动作」，命令日志与撤销都按它记账）。窗口探针
@@ -375,12 +407,13 @@ public:
     AppSession();
     ~AppSession();
 
-    AppOutcome trigger_action(const AppAction& action);
     AppOutcome new_project(const std::string& action = std::string());
     AppOutcome open_model(const std::string& path, const std::string& action = std::string());
     AppOutcome open_motion(const std::string& path, const std::string& action = std::string());
-    AppOutcome import_file(const std::string& action = std::string());
     AppOutcome open_project(const std::string& path, const std::string& action = std::string());
+    //   一行菜单项要一个路径时问的就是这里（"要哪种文件 / 默认文件名 / 提示语"只有这一处拼）；
+    //   行的声明只说"这个参数来自用户"，答案由这一个入口给（注入队列 / 真对话框）。
+    FileDialogResult ask_the_user_for_a_path(FileDialogKind kind);
     //   「会话来源」那份参数组解析出来的请求 -> 开一个会话（工程装载那条走它自己的入口）。
     //   命令行的脚本入口用它：所以那十项参数在这个入口里**真的有效果**（收下却不用就是静默忽略）。
     AppOutcome open_request(const TimelineRequest& request, const std::string& action = std::string());

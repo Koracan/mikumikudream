@@ -1058,8 +1058,11 @@ class ThereIsExactlyOneExecutorTest(unittest.TestCase):
                         if rel.endswith(".cpp") and "set_session_binding(" in body)
         #   票 11 加进来的第四处：控制端口也要把「这一次执行看得见哪个会话」交出去，而它走的
         #   仍然是那**唯一**的入口（set_session_binding），不是自己绑一份。
+        #   票 06 加进来的第五处：一条**内置脚本**（界面层那一族）也要把"这一段跑在哪个会话上"
+        #   交给执行器 —— 它走的同样是那**唯一**的入口，不是自己绑一份、也不是第二种执行器。
         self.assertEqual(callers, ["src/cli/embedded_python.cpp", "src/gui/console_panel.cpp",
-                                   "src/gui/control_port.cpp", "src/gui/timeline_cli.cpp"],
+                                   "src/gui/control_port.cpp", "src/gui/session_executor.cpp",
+                                   "src/gui/timeline_cli.cpp"],
                          "the places that bind a session are more or fewer than expected (each frontend binds its own => the binding is not the only entry): %s"
                          % callers)
 

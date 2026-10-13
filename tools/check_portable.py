@@ -425,8 +425,8 @@ def window_path_ops(inbox, project, scrub):
     model = os.path.join(inbox, WINDOW_PATH_MODEL)
     motion = os.path.join(inbox, WINDOW_PATH_MOTION)
     return [
-        "trigger:mmdm_action_import_pmx_vmd",       # ① 菜单：导入 PMX（答案队列 #1 = 模型）
-        "trigger:mmdm_action_import_pmx_vmd",       # ① 菜单：导入 VMD（队列 #2 = 动作）
+        "trigger:mmdm_action_import_pmx",           # ① 菜单：导入 PMX 模型（答案队列 #1 = 模型）
+        "trigger:mmdm_action_import_vmd",           # ① 菜单：导入 VMD 动作（队列 #2 = 动作）
         "frame:%d" % scrub,                         # ② 擦洗（不是 0、也不是末帧）
         "trigger:mmdm_action_save_project",         # ③ 菜单：保存工程（队列 #3 = 工程文件）
         "frame:0",                                  #    回到第 0 帧（第 1 步的内容摘要应当逐字回来）
@@ -1106,7 +1106,7 @@ def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_sourc
 
     # ---- ① 导入：菜单里那两项真的做事（不是死项）----
     step, state = fields(0)
-    note(step["ok"] == "1" and step["action"] == "mmdm_action_import_pmx_vmd"
+    note(step["ok"] == "1" and step["action"] == "mmdm_action_import_pmx"
          and step["command"] == "open_model" and step["account_delta"] == "1",
          "(1) import the PMX (trigger:%s): ok=1 command=open_model account_delta=1" % step["op"],
          "(1) importing the PMX: the verdict of trigger:%s is ok=%s action=%s command=%s account_delta=%s -- "
@@ -1121,7 +1121,7 @@ def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_sourc
             state.get("bones")))
 
     step, state = fields(1)
-    note(step["ok"] == "1" and step["action"] == "mmdm_action_import_pmx_vmd"
+    note(step["ok"] == "1" and step["action"] == "mmdm_action_import_vmd"
          and step["command"] == "open_motion" and step["account_delta"] == "1",
          "① 导入 VMD（trigger:%s）：ok=1 command=open_motion account_delta=1" % step["op"],
          "① 导入 VMD：trigger:%s 的结论是 ok=%s command=%s account_delta=%s"

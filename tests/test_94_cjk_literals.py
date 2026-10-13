@@ -257,8 +257,12 @@ class TheAllowlistTest(unittest.TestCase):
                          {entry["path"] for entry in entries},
                          "where this category lands has changed: either it became empty (ticket 13 closed it) or the manifest has to follow")
         occurrences = sum(entry.get("count", 1) for entry in entries)
-        self.assertEqual(49, occurrences,
-                         "ticket 20 registered 49 interface texts: the measurement is %d (after ticket 13 closes this number has to get smaller, "
+        #   49 -> 48：会话命令层那一族的票 06 把"导入"拆成两项，随之删掉了**合并**那一份界面文案
+        #   （旧的标签 1 条 + 说明 2 段 + 文件对话框的标题 1 条 + 合并过滤器 1 条 = 5 条），换进来
+        #   两项各自的标签 2 条 + 说明 2 段 = 4 条（另有一条说明里那句"票 03"一起删掉）。判的还是
+        #   同一件事：这一类逐条双向对账，数目写在这里，改它必须说明为什么。
+        self.assertEqual(48, occurrences,
+                         "ticket 20 registered 49 interface texts (ticket 06 removed 5 of them and added 4): the measurement is %d (after ticket 13 closes this number has to get smaller, "
                          "and what changes then is this one assertion, not hiding the difference)" % occurrences)
         why = guard.KINDS["gui-widget-copy"]
         self.assertIn("13", why, "the reason of this category has to name ticket 13: %s" % why)

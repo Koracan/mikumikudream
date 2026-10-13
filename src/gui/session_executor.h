@@ -3,6 +3,7 @@
 #include "cli/embedded_python.h"
 #include "gui/app_session.h"
 #include "gui/session_borrow.h"
+#include "operators/registry.h"      // 可见性（Visible / Internal）：内置脚本与算子同一套语义
 #include "operators/session_actions.h"
 
 #include <string>
@@ -13,6 +14,57 @@ namespace mmdm {
 namespace gui {
 
 class MainWindow;
+class WindowSessionBinding;   // 定义在本头文件下面（这里只用它的引用）
+
+// ---- 内置脚本：界面层那一族"一条动作要串几步"的入口 ----
+//
+//   它按名字注册、由**界面层**跑（脚本说的是"这个前端此刻怎么做这件事"），可见性与算子同一套语义
+//   （Visible 进文档与帮助、Internal 只注册不露）。一条动作要串几步 / 要按输入选路 / 要问一句时
+//   落在这里 —— 算子层不许为了它们长出多出来的参数，而界面层不许自己实现一份业务，所以这条脚本
+//   只**串算子、选路与提问**：它调的每一样东西都还是算子。
+//
+//   为什么"问一句"的答案由既有的那个入口喂：路径与答案的喂入口只有一处（FileDialogAnswers /
+//   真对话框，见 gui/file_dialogs.h）—— 于是驱动这条脚本的方式与驱动任何一条探针 op 的方式同形，
+//   脚本不需要长得只有菜单用得到的样子。
+struct BuiltinScriptDecl {
+    std::string name;                  // 稳定名（菜单那一行的 command 就是它）
+    OperatorVisibility visibility = OperatorVisibility::Visible;
+    std::string doc;                   // 一句英文接口文本
+    std::string source;                // 脚本本体（Python：只串算子、选路与提问）
+};
+
+//   按声明顺序（= 帮助与文档里的顺序）。
+const std::vector<BuiltinScriptDecl>& builtin_scripts();
+//   nullptr = 没有这个名字（调用方据此具名拒绝，不许静默当成某一条）。
+const BuiltinScriptDecl* find_builtin_script(const std::string& name);
+
+//   把一条内置脚本跑在这个前端的会话上（脚本自己那一个命名空间，不是控制台的 REPL）。
+//   答案就是执行器那一份报告：结论、拒绝句、以及这一次真的落到会话账上的那几行。
+//   没有这个名字 ⇒ 具名拒绝（什么都不做），不是静默当成某一条。
+mmdm::ScriptReport run_builtin_script(const std::string& name, WindowSessionBinding& binding);
+
+//   把**一行菜单项**落到它的落点上（界面层那张表的 landing 那一列），把结论包成一份 AppOutcome
+//   （状态栏 / 面板 / 探针读的就是它）。三类落点各走各的路，而"这一下到底是哪一条"只由那一行说：
+//
+//     * Operator —— 名字与参数递给**算子**那一条入口（借条摆上下文），界面层不直调会话实现；
+//     * Script   —— 跑那条内置脚本（它自己串算子）；
+//     * Window   —— 窗口自己的事（面板开关 / 帮助 / 退出 / 视角），不碰会话。
+//
+//   一次点击**恰好留一行账**：落到会话上的那些由那条动作自己的实现记（会话账），什么都没落上去的
+//   那一下由这里记（前端记录，说清这一下被拒了）—— 两列都不长说明这一下没留下任何一行。
+AppOutcome run_menu_action(AppSession& session, WindowSessionBinding& binding, const AppAction& row);
+
+// ---- 勾选态与可用性：都从**下层读**（菜单项自己不刷新）----
+//
+//   这一族只有一处说法，因为"哪一行勾的是什么 / 哪一行此刻能不能用"是与行同源的事实：
+//     * the_row_is_checkable —— 会话语义里那几行是有勾选态的（切值 / 开关），其余没有；
+//     * the_row_is_checked    —— 勾的是**会话自己那一格**（窗口、面板、脚本、端口读的是同一格）；
+//     * the_landing_is_there  —— 落点在不在：算子真的在注册表里 / 内置脚本真的注册了 / 窗口真的
+//                               认得那条命令。指向不存在的东西的菜单项必须是**灭的** ——
+//                               点下去什么都不发生，就是"死项"。
+bool the_row_is_checkable(const AppAction& row);
+bool the_row_is_checked(AppSession& session, const AppAction& row);
+bool the_landing_is_there(const AppAction& row);
 
 // ---- 执行器的**宿主**这一半：脚本跑在哪一个会话上 ----
 //
@@ -153,9 +205,14 @@ public:
 
     bool take_the_naming();
 
+    //   内置脚本自己那一个命名空间。懒启动（菜单上没点过它之前，解释器一次都不起），而且**不是**
+    //   控制台那个 REPL：用户在控制台里定义的名字不该漏进一条菜单动作里（看不见的东西）。
+    mmdm::ScriptInterpreter& script_interpreter();
+
 private:
     WindowSessionActions actions_;
     SessionBorrow borrow_;
+    std::unique_ptr<mmdm::ScriptInterpreter> scripts_;
 };
 
 // 眼下有没有一个**真**窗口（offscreen 的空壳不算）：控制台、探针与脚本入口问的是这一个函数。

@@ -350,7 +350,8 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
         shutil.rmtree(work, ignore_errors=True)
         ops = check_portable.window_path_ops(os.path.join(work, "in"),
                                              os.path.join(work, "out", "window-path.project.json"), 1)
-        for needle in ("trigger:mmdm_action_import_pmx_vmd", "trigger:mmdm_action_save_project",
+        for needle in ("trigger:mmdm_action_import_pmx", "trigger:mmdm_action_import_vmd",
+                       "trigger:mmdm_action_save_project",
                        "trigger:mmdm_action_open_project", "trigger:mmdm_action_new_project"):
             self.assertIn(needle, ops,
                           "the window path must be triggered from a **menu entry** (not a bypass around the menu): %r is not in %r"

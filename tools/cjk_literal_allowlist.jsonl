@@ -533,9 +533,10 @@
 {"path": "src/fixtures/fixtures_operator.cpp", "kind": "fixture-data-name", "text": " 帧 ", "count": 1}
 {"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "新建工程", "count": 1}
 {"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "File：新建工程（把会话、撤销栈、选择都清回空）", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "导入 PMX · VMD", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "File：导入 PMX / VMD（**一个**对话框，过滤器收 *.pmx 与 *.vmd；按扩展名分支：PMX ⇒ ", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "新会话 + 装上模型，VMD ⇒ 装进当前会话的动作）", "count": 1}
+{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "导入 PMX 模型", "count": 1}
+{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "File：导入 PMX 模型（一个对话框，过滤器只要 *.pmx；要点的是一个模型）", "count": 1}
+{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "导入 VMD 动作", "count": 1}
+{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "File：导入 VMD 动作（一个对话框，过滤器只要 *.vmd；要点的是一个动作）", "count": 1}
 {"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "File：打开工程文件（走既有的工程文件实现；模型引用按相对工程文件解析、动作内嵌在文件里）", "count": 1}
 {"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "File：保存工程文件（走既有的工程文件实现；存盘不是可撤销动作）", "count": 1}
 {"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "File：导出烘焙 VMD（把这个会话的动作经**算子入口**跑 bake 塌陷成纯 FK；产物与 CLI 那条命令", "count": 1}
@@ -547,7 +548,7 @@
 {"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "重做", "count": 1}
 {"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "Edit：重做", "count": 1}
 {"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "打关键帧", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "Edit：打关键帧（把这一帧看见的姿态写成键；位姿就地编辑 + 写回缝 = 票 03）", "count": 1}
+{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "Edit：打关键帧（把这一帧看见的姿态写成键）", "count": 1}
 {"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "视口", "count": 1}
 {"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "View：视口的显隐", "count": 1}
 {"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "时间轴", "count": 1}
@@ -566,8 +567,6 @@
 {"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "关于", "count": 1}
 {"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "Help：关于（版本与平台）", "count": 1}
 {"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "未命名.project.json", "count": 1}
-{"path": "src/gui/file_dialogs.cpp", "kind": "gui-widget-copy", "text": "导入 PMX · VMD（PMX 模型或 VMD 动作）", "count": 1}
-{"path": "src/gui/file_dialogs.cpp", "kind": "gui-widget-copy", "text": "模型 / 动作 (*.pmx *.vmd);;PMX 模型 (*.pmx);;VMD 动作 (*.vmd);;全部文件 (*)", "count": 1}
 {"path": "src/gui/file_dialogs.cpp", "kind": "gui-widget-copy", "text": "打开 PMX 模型", "count": 1}
 {"path": "src/gui/file_dialogs.cpp", "kind": "gui-widget-copy", "text": "PMX 模型 (*.pmx);;全部文件 (*)", "count": 1}
 {"path": "src/gui/file_dialogs.cpp", "kind": "gui-widget-copy", "text": "打开 VMD 动作", "count": 1}

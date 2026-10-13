@@ -159,6 +159,9 @@ protected:
 private:
     void build_menus();
     void run_named_action(const QString& name);
+    //   勾选态与可用性只有这一处写，而且两样都从下层读（会话语义的行读会话那一格 / 窗口自己的行
+    //   读那个面板 / 可用性读落点在不在）。菜单项自己不刷新自己的状态。
+    void sync_menu_states();
     //   结论**按值进出**：窗口要画，所以它点名要那一批字节（AppSession::name_the_appearance），
     //   而点名的读数写回这份结论里 —— 于是探针读到的就是窗口真的收下的那一批。
     void apply_outcome(AppOutcome& outcome);
@@ -234,6 +237,12 @@ struct ActionReport {
     std::size_t missing = 0;         // 没通过的动作数
 };
 ActionReport action_report(const QMainWindow& window);
+
+//   菜单那一张表**读得出来**的那几格（探针的一行读数）：每一行是谁的事（landing）、它的落点叫什么
+//   名字（target）、它递给落点哪几个参数（args）、以及它的勾选态与可用性此刻是什么。后两样都从
+//   下层现读 —— 判据读的就是这一行。tag 说这一行是什么时候读的（"" = 建好之后那一次；
+//   "after-ops" = 那一串 op 跑完之后再读一次），所以"勾选态跟着会话走"这件事读得到。
+QString menu_state_report(const QMainWindow& window, const QString& tag = QString());
 
 }  // namespace gui
 }  // namespace mmdm

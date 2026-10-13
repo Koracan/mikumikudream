@@ -1177,6 +1177,10 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
 
     const mmdm::gui::ActionReport actions = mmdm::gui::action_report(window);
     std::printf("%s\n", actions.lines.c_str());
+    //   菜单那一张表是谁的事 / 落点叫什么 / 勾了没有 / 能不能用：四格都是"这一个窗口此刻"的读数
+    //   （行那一侧自己不去刷新它们）。
+    std::printf("%s\n", qPrintable(mmdm::gui::menu_state_report(window)));
+    std::fflush(stdout);
     std::printf("%s\n", qPrintable(mmdm::gui::i18n_tip_report(window, QString::fromUtf8("window i18n"))));
     bool failed = false;
     if (!actions.ok) {
@@ -1307,6 +1311,9 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
     // 跑完 op 之后再报一次界面文本：面板里那几句是**有会话时**才刷新的，起步那一次读到的是空会话。
     std::printf("%s\n", qPrintable(mmdm::gui::i18n_report(window, QString::fromUtf8("window i18n after-ops"))));
     std::printf("%s\n", qPrintable(mmdm::gui::i18n_tip_report(window, QString::fromUtf8("window i18n after-ops"))));
+    //   跑完那一串 op 之后再读一次菜单那一张表：勾选态从下层现读这件事在这一行上读得到
+    //   （比如"切到实时预览之后，勾的是实时那一项而不是导出那一项"）。
+    std::printf("%s\n", qPrintable(mmdm::gui::menu_state_report(window, QString::fromUtf8("after-ops"))));
     std::fflush(stdout);
 
     const std::string final_upload = viewport_identity(window);

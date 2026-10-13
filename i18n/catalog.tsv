@@ -19,8 +19,10 @@ action.help_about	en	About
 action.help_about	zh	关于
 action.help_usage	en	Usage
 action.help_usage	zh	用法
-action.import_pmx_vmd	en	Import PMX / VMD
-action.import_pmx_vmd	zh	导入 PMX · VMD
+action.import_pmx	en	Import PMX Model
+action.import_pmx	zh	导入 PMX 模型
+action.import_vmd	en	Import VMD Motion
+action.import_vmd	zh	导入 VMD 动作
 action.keypose	en	Key Pose
 action.keypose	zh	打关键帧
 action.new_project	en	New Project
@@ -57,8 +59,10 @@ action_tip.help_about	en	Help: about (version and platform)
 action_tip.help_about	zh	Help：关于（版本与平台）
 action_tip.help_usage	en	Help: usage
 action_tip.help_usage	zh	Help：用法
-action_tip.import_pmx_vmd	en	File: import PMX / VMD (one dialog; the filter takes *.pmx and *.vmd; the extension decides: PMX starts a new session and loads the model, VMD loads motion into the current session)
-action_tip.import_pmx_vmd	zh	File：导入 PMX / VMD（一个对话框，过滤器收 *.pmx 与 *.vmd；按扩展名分支：PMX ⇒ 新会话 + 装上模型，VMD ⇒ 装进当前会话的动作）
+action_tip.import_pmx	en	File: import a PMX model (one dialog whose filter takes *.pmx only; this entry asks for a model, and which entry you click decides what runs - the path that came back does not)
+action_tip.import_pmx	zh	File：导入 PMX 模型（一个对话框，过滤器只要 *.pmx；这一项要的就是一个模型 —— 结论由点的是哪一项决定，不由对话框返回的路径决定）
+action_tip.import_vmd	en	File: import a VMD motion (one dialog whose filter takes *.vmd only; this entry asks for a motion and loads it into the current session - which entry you click decides what runs)
+action_tip.import_vmd	zh	File：导入 VMD 动作（一个对话框，过滤器只要 *.vmd；这一项要的是一个动作，装进当前会话 —— 结论由点的是哪一项决定）
 action_tip.keypose	en	Edit: key pose (write the pose you see at this frame as a key; pose edits and the write-back seam are ticket 03)
 action_tip.keypose	zh	Edit：打关键帧（把这一帧看见的姿态写成键；位姿就地编辑 + 写回缝 = 票 03）
 action_tip.new_project	en	File: new project (clears the session, the undo stack and the selection back to empty)
@@ -241,8 +245,10 @@ readme.walkthrough.note.help_about	en	version / Qt / platform / licences and whe
 readme.walkthrough.note.help_about	zh	版本 / Qt/ 平台 / 许可与源码获取路径
 readme.walkthrough.note.help_usage	en	show the same copy as the command line --help in the Help panel at the bottom of the window (scrollable, selectable), and that status-bar line takes the same text; under a headless (offscreen) run the panel does not light up - the conclusion goes to the status bar and the command log only
 readme.walkthrough.note.help_usage	zh	把与命令行 --help 同一份的用法显示在窗口底部的「帮助 / Help」面板里（可滚动、可选中），状态栏那一行也接上同一段文本；无头（offscreen）下不亮面板 —— 结论只进状态栏与命令日志
-readme.walkthrough.note.import_pmx_vmd	en	pick a .pmx to install a model (it is drawn in the viewport and its bones are listed in the outliner); click it once more and pick a .vmd to load motion into this session (there are frames to scrub on the timeline at the bottom)
-readme.walkthrough.note.import_pmx_vmd	zh	选一个 .pmx 装上模型（视口里画出来、大纲里列出骨头）；再点一次、选一个 .vmd，动作就装进这个会话（底部时间轴上有帧可擦了）
+readme.walkthrough.note.import_pmx	en	pick a .pmx to install a model (it is drawn in the viewport and its bones are listed in the outliner)
+readme.walkthrough.note.import_pmx	zh	选一个 .pmx 装上模型（视口里画出来、大纲里列出骨头）
+readme.walkthrough.note.import_vmd	en	pick a .vmd to load motion into this session (there are frames to scrub on the timeline at the bottom)
+readme.walkthrough.note.import_vmd	zh	选一个 .vmd 把动作装进这个会话（底部时间轴上有帧可擦了）
 readme.walkthrough.note.keypose	en	click a bone in the outliner on the left first, then write the pose you see at this frame as a key
 readme.walkthrough.note.keypose	zh	先在左边大纲里点一根骨，再把这一帧看见的姿态写成键
 readme.walkthrough.note.new_project	en	clear the session

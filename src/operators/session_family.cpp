@@ -145,6 +145,15 @@ const std::vector<SessionRowDecl>& session_rows() {
          " It only does anything in the real-time preview: the export preview replays from the start frame on"
          " every read, so it has no history to discard there (reset_physics)",
          SessionRowKind::Action, SessionRowContext::Session, false, "reset_physics", ""},
+        //   切会话的物理 profile：它**不是**取反，而是把会话按新 profile 重建（"窗口里看见的"与
+        //   "导出的"永远是同一份）。它改的是会话自己那一格，所以它是一条会话语义的动作 —— 它的算
+        //   子面就是名字本身（菜单上那一项与脚本说的是同一处实现）。
+        {"toggle_physics", "toggle_physics", {},
+         "switch the session's physics profile and REBUILD the session with it: on = the named profile"
+         " (physics really steps), off = none (pure FK/IK); the profile the preview uses and the profile"
+         " the export uses are therefore the same one. The cost stated plainly: a rebuild clears the undo"
+         " stack and the selection and the cursor goes back to the start frame",
+         SessionRowKind::Action, SessionRowContext::Session, false, "toggle_physics", ""},
     };
     return table;
 }

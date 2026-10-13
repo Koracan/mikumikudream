@@ -409,7 +409,7 @@ WINDOW_COLD_START_BUDGETS = {
     "test_36_session_honesty": (11, "session self-report: byte-identical commands share one window; the probes with real fixtures get one each"),
     "test_38_append_translation_key_space": (4, "only one entry point: one per each of the four commands"),
     "test_40_ik_grab_gui": (23, "IK gizmo grabbing: one window per family runs that family's whole string of ops; the gizmo export does not share"),
-    "test_59_window_wiring": (25, "the window-wiring family: one window per family drives a string of ops and reads them op by op (the runs with real fixtures do not share)"),
+    "test_59_window_wiring": (26, "the window-wiring family: one window per family drives a string of ops and reads them op by op (the runs with real fixtures do not share); ticket 06 added one more: 'the row really lands on the operator' is read on a window with NO session (the operator's own refusal, versus the silent fall-through a direct session call would give)"),
     "test_64_window_input_parity": (19, "input parity: one window per family drives a string of ops"),
     "test_67_help_is_visible": (15, "help visibility: byte-identical commands share one window"),
     "test_77_physics_invariants": (7, "physics invariants: byte-identical commands share one window; timeline dumps get one per variant"),
