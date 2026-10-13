@@ -185,6 +185,17 @@ bool window_no_frame_cache() {
     return text != nullptr && *text != '\0' && std::string(text) != "0";
 }
 
+//   反证开关（**只有反证会设它**）：$MMDM_SESSION_MODEL_NAIL=off 把"--model 是一根钉子"那一格
+//   折掉 —— 点名一个别的模型也被静默采用（= 把钉子当装饰的那种坏法，也就是"这一格没实现"的
+//   行为）。只认这一个取值：别的取值（包括未设置）一律按没设处理，一个拼错的开关不许悄悄改结论。
+bool the_model_pin_is_live() {
+    static const bool live = [] {
+        const char *text = std::getenv("MMDM_SESSION_MODEL_NAIL");
+        return text == nullptr || std::string(text) != "off";
+    }();
+    return live;
+}
+
 //
 // 路径按 UTF-8 走 u8path：非 ASCII 路径在 Windows 上也要能开。
 bool write_binary_bytes(const std::string &path, const void *data, std::size_t size,
@@ -2773,7 +2784,11 @@ AppOutcome AppSession::reset_physics(const std::string &action) {
 // 写的是这个会话的求值器在此刻那一帧算出来的每骨世界矩阵，与 CLI 的 dump_bones --format json 同一批字段、同一份数值格式 ⇒ 两条独立出口可以逐位对账。
 //
 // 物理判据要的是骨级的量（哪根骨、哪一帧、差多少 MMD 单位），而上传摘要只覆盖蒙皮顶点字节 —— 那件事在摘要里看不见。
-AppOutcome AppSession::dump_bones(const std::string &path, const std::string &action) {
+//
+// 一个名字两条路：无头那条路（把一个模型文件过一遍动作、逐帧写）实现在算子层那一处，两条路共用
+// 这里这一个结论。交互那条路上 --model 是一根**钉子**（见下面那一格）。
+AppOutcome AppSession::dump_bones(const std::string &path, const std::string &action,
+                                  const std::string &model_pin) {
     AppOutcome outcome = begin("dump_bones", action);
     outcome.bones_dump_attempted = true;
     outcome.bones_dump_path = path;
@@ -2799,6 +2814,24 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
         outcome.message = outcome.bones_dump_problem;
         last_error_ = outcome.message;
         return finish(std::move(outcome));
+    }
+    //   --model 在这一条路上是一根**钉子**，不是装饰：点名了就必须是**这个会话此刻那个模型**
+    //   （省略或 None = 用它）。这一份事实只有这里看得见（这个会话是从哪个文件装起来的），而那根
+    //   钉子管的是"别拿另一个模型的骨架当这个会话的答案"——所以判在一处：点名了、又不是这一个，
+    //   具名拒绝并且一个字节都不写（下面的求值与写盘一步都不走）。
+    if (!model_pin.empty() && the_model_pin_is_live()) {
+        const std::string current_model = state().model_path;
+        if (model_pin != current_model) {
+            outcome.status = "refused";
+            outcome.bones_dump_problem = "the bone exit " + quote(path) + ": --model names " + quote(model_pin) +
+                                         ", which is not the model this session stands on (" + quote(current_model) +
+                                         "); this entry writes the bones of the frame this session stands on, so a"
+                                         " different model would describe a different skeleton."
+                                         " Not one byte was written.";
+            outcome.message = outcome.bones_dump_problem;
+            last_error_ = outcome.message;
+            return finish(std::move(outcome));
+        }
     }
     int frame = session_->display_frame();
     if (frame < 0) frame = session_->meta().start_frame;

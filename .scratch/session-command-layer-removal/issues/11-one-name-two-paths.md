@@ -18,36 +18,36 @@ flag 适用域（今天那一条判据只说命令行那条路）。
 
 **Status:** ready-for-agent
 
-- [ ] 命令行那条路逐字节不变：同一份输入、同一串 flag，改动前后两次运行产出**同一个 sha256 的产物**、同一段
+- [x] 命令行那条路逐字节不变：同一份输入、同一串 flag，改动前后两次运行产出**同一个 sha256 的产物**、同一段
       结论文本、rc=0、`[OK]` 那一行的样本数与字节数相同。
-- [ ] 命令行那条路今天有的拒绝**一条都不许放宽**（逐条给读法）：`--substeps` 无 `--profile` 那条 flag 判据仍是
+- [x] 命令行那条路今天有的拒绝**一条都不许放宽**（逐条给读法）：`--substeps` 无 `--profile` 那条 flag 判据仍是
       rc=2 且 `[FAIL] dump_bones:` 那句**逐字不动**（Python 面同码同文，既有判据钉着）；缺 `--output` 仍是
       `validate_params` 的 rc=2；缺 `--model` 仍是 **rc=2** 的具名拒绝（不许变成 rc=1）；`--start`/`--end` 越界与
       次序、`--format` 不认识的取值、`--profile` 读不进来那一条（`ok=false` + 非零码）各自的结论与码与今天相同。
-- [ ] 交互那条路：窗口前端里 `mmdm.invoke_operator("dump_bones", output=…)` 写出这个会话此刻那一帧的每骨世界矩阵，
+- [x] 交互那条路：窗口前端里 `mmdm.invoke_operator("dump_bones", output=…)` 写出这个会话此刻那一帧的每骨世界矩阵，
       字段与数值格式与 `--format json` **逐字节同形**；数字必须出自**会话自己的求值器** —— 不许在算子层重算一遍，
       也不许物化出动作再喂回命令行那条路（实时预览下"从头重放"与"它此刻站的那一帧"不是同一份，理由就写在那一行
       注释里）。反证：把这条路改成走批量算一遍，判据要红。
-- [ ] 一个动作一份实现、两条面逐字同码：判据**同时**驱动两个面（旧面 `mmdm.session.dump_bones(path)` 到票 08
+- [x] 一个动作一份实现、两条面逐字同码：判据**同时**驱动两个面（旧面 `mmdm.session.dump_bones(path)` 到票 08
       之前还在），同一个会话、同一帧、同一个拒绝情形下，rc 相同、结论那一句除各面自己的名字标签外逐字相同。
-- [ ] 参数表那一格：一个名字一张表，"哪条路需要哪个参数"由**表自己**说得出来（帮助文本逐参数写清；`required` 只留给
+- [x] 参数表那一格：一个名字一张表，"哪条路需要哪个参数"由**表自己**说得出来（帮助文本逐参数写清；`required` 只留给
       两条路都真的需要的 —— 今天 `--model`/`--output` 都是必填，按上面那条 `--model` 只留 `--output`）。判据钉住
       两件事：命令行缺 `--output` ⇒ 具名拒绝 rc=2；交互路**不给** `--model` ⇒ 跑得过。
-- [ ] `--model` 是钉子不是装饰：交互那条路上点名一个**不是**这个会话此刻那个模型的值 ⇒ 具名拒绝、一个字节都不写；
+- [x] `--model` 是钉子不是装饰：交互那条路上点名一个**不是**这个会话此刻那个模型的值 ⇒ 具名拒绝、一个字节都不写；
       省略（或 `None`）⇒ 用会话此刻那个。给两条读法 + 一条反证（把钉子改成静默采用会话那份 ⇒ 红）。
-- [ ] 交互那条路上不成立的开关**不许被静默忽略**：`--motion`/`--start`/`--end`/`--profile`/`--substeps`/`--vertices`
+- [x] 交互那条路上不成立的开关**不许被静默忽略**：`--motion`/`--start`/`--end`/`--profile`/`--substeps`/`--vertices`
       与 `--format csv` 一律**具名拒绝**（说清"那几条是命令行那条路的选择；这条路写的是会话此刻这一帧、物理与会话一致"），
       `--format json` 收下（它写的就是那个形状）。逐条给读法，并且每条都要复述"一个字节都没写"。
-- [ ] `answer_carries_data` 那一格：这条算子声明带数据（交互那条路必须，与那一族一致），而命令行那条路的答案
+- [x] `answer_carries_data` 那一格：这条算子声明带数据（交互那条路必须，与那一族一致），而命令行那条路的答案
       **交得出**一份 JSON 对象 —— 今天它什么都不交，而"声明了却交不出"在两个出口是具名拒绝（`src/cli/embedded_python.cpp:192-202`、
       控制端口同一句）。两条路各给读法，四个前端（CLI / Python / 控制台 / 控制端口）形状一致。
-- [ ] 声明表那一行：`dump_bones` 那一行**声明算子面**（不再是"没有面 + 说明撞名"），注册那一步改成**验收**
+- [x] 声明表那一行：`dump_bones` 那一行**声明算子面**（不再是"没有面 + 说明撞名"），注册那一步改成**验收**
       （那个算子真的提供这一行的入口），撞名那条说明随之消失 —— 但"一行一面 = 同一句话 + 同一张参数表"这条等号
       （`tests/test_124`）要改成**按路**，不许改成"名字在就算"；反证：把表里那一行的面改回空 ⇒ 红并点名；
       票 122 那份"声明带数据的产品算子**就是**这一族"应当自动把它收进去（它从表里长出来），也要钉住这一半。
-- [ ] 四类前端都不许出现"两条名单"：参数表、上下文那几位、带不带数据、'哪条路需要谁'都只能有一处出处
+- [x] 四类前端都不许出现"两条名单"：参数表、上下文那几位、带不带数据、'哪条路需要谁'都只能有一处出处
       （机读出口与文档从它渲染，不许手抄）。
-- [ ] 名字与参数表是承诺：一个名字（`dump_bones`）、输出参数名 `output`、交互路不接 `--model` 之外的那几个开关 ——
+- [x] 名字与参数表是承诺：一个名字（`dump_bones`）、输出参数名 `output`、交互路不接 `--model` 之外的那几个开关 ——
       这三件本票定死，票 08 迁判据、票 09 发文档都跟着它；本票**不**涨版本号。
 
 ## Comments
@@ -79,3 +79,48 @@ flag 适用域（今天那一条判据只说命令行那条路）。
   重渲染是票 09。本票边界内不碰它们。
 - 落地纪律照旧：只在 `.dsh/wt/sclr` 里改；源代码字符串字面量用英文、注释中文照本地风格；src 里的注释不指 ADR 与票号；
   不新增缝；不改弱任何判据（要改就说明改了哪几条、为什么）；一票一笔提交；`## Comments` 里如实记账；`Status:` 由 tech lead 落。
+
+### 票 11 落地记（分支 `sclr/11`）
+
+形状（一句话）：注册表里那一条 `dump_bones` 是**一个名字、一条算子、两个面**：名字 / 一句话 / **一张并集参数表** / 几位上下文都出自声明表那一行（`src/operators/session_family.cpp` 里 `dump_bones` 那一行），无头那一半（`dump_bones_execute`，实现仍住 `src/eval/dump_bones_operator.cpp`）与它的 flag 适用域由**装配那一步**装到同一条算子上（`make_the_two_path_operator`），交互那一半就是那一行自己那条唯一的实现（`invoke_the_session_row`）。
+
+判断与取舍（逐条，含"我为什么没照票面字面做"）：
+
+1. **"验收"那一步我做成"装配 + 两半都在"**：票面写的是"注册表里已经有那个算子，这一步验收它真的提供这一行的入口"。我没照字面去查注册表，因为两个静态初始化器（eval 那一侧、operators 这一侧）的**先后没有保证**（跨翻译单元），早查会把一条正常的算子报成缺一半。所以两半都在**声明表这一侧的注册那一步**装起来，装完就地验收：缺哪一半、名字被占都 `[FAIL]` 并点名那一行；`add_operator` 失败照旧报。
+2. **并集表加了两维**：`SessionRowParam` 多了 `session_values`（两条路闭集不同的那一格；今天只有 `--format`：无头 json|csv、交互 json）与 `paths`（按位或：`kOnTheSessionPath` / `kOnTheHeadlessPath` / `kAsAPinOnTheSessionPath`）；`required` 只留给"两条路都真的需要"（只剩 `--output`）。行序照命令行那条路今天那张表（`--help` 与机读出口的行序不动）；**位置参数只填这条路收的那几个**，所以旧面 14 处 `dump_bones(path)`（位置参数）填到的还是输出那一个。参数名 `path` 是承诺、这一票把它冻结在 `output` 这个名字上。
+3. **`--model` 那根钉子落在宿主实现那一处**（`src/gui/app_session.cpp` 的 `AppSession::dump_bones(path, action, model_pin)`）：判据是"点名一个**不是**这个会话此刻那个模型的值 ⇒ 具名拒绝、一个字节不写"（rc=2）；反证开关 `$MMDM_SESSION_MODEL_NAIL`——与 `digest_command` 里那几根钉子同一个位置、同一个理由：只有宿主知道这个会话此刻是哪个模型。算子层那一侧只有"这条路履行哪些参数"这一条（在 `session_action_refusal` 那一处共享的前置判定里）。
+4. **交互那条路上不成立的开关由那条前置判定具名拒绝**（从表里 `paths` 那一格读出来），每条都复述 not one byte was written；`--format csv` 由 `session_values` 判（同一条路）。
+5. **顺带改了一处共享路**：`gate()` 里 flag 适用域那一问挪进了 **execute 那一支**。"这几个 flag 合起来没有效果、绿色码会被读成一个没判过的结论"说的是**无头那一跑**；一个名字两条路时它在交互那条路上会抢先报那句话，而那条路上该报的是"这条路不履行它们"。命令行与 `execute_operator` 的字面一点没变。
+6. **`answer_carries_data`**：两个面都交得出一份 JSON 对象（无头那条路交"它写了什么"：路径 / 形状 / 帧数 / 骨数 / 样本数 / 字节数；交互那条路交这个会话此刻的状态）——加这一票之前无头那条路什么都不交，而"声明了却交不出"在两个出口是**具名拒绝**。
+7. **声明表那一行**：`face="dump_bones"`、撞名那条说明空了、多一格 `SessionRowFaceKind::TwoPaths`（默认 `Session`，只有两条路那些行写出来）；机读出口把 `required` 与这条路那一份取值集报出来（`src/cli/api_json.cpp`），文档的会话表加了 `required` 那一列（`tools/api_doc.py`）。
+
+判据：新增 / 改动的逐条（改法都写明，没有改弱的理由）：
+
+* **新增** `tests/test_128_one_name_two_paths.py`（23 条 / 四次窗口，已登记进 `tests/run_all_collect.py` 的窗口预算表，键 `test_128_one_name_two_paths`）：命令行那条路逐字节不变（记着改动前那一跑的 sha256 / 字节数 / 样本数）+ 它今天有的六条拒绝逐条（含"缺 `--model` 仍 rc=2 且具名"）+ 两条面在同一次运行里写出同一批字节 + **"读数从哪儿来"那一对**（会话里改一格 ⇒ 交互那条路的字节跟着变，而无头那条路同一串参数再跑一次字节不变）+ 七个开关与那个形状的具名拒绝（每条复述 not one byte was written）+ 拒绝之后会话一格没动 + `--model` 钉子三个取值 + 反证臂（`$MMDM_SESSION_MODEL_NAIL=off`）+ 答案带数据那一格在四个前端（CLI / Python / 控制台 / 控制端口两条路）+ **同一帧上两条路写出的产物字段与数字写法逐字相同**（每行都是 frame/bone/idx/m 那四个键、同一份数字写法、同一批骨；数值**不**逐字节相同 —— 会话那一侧带着这个会话的物理（profile / substeps），无头那一次没有 stepper，这是两条路各自真的需要的东西，写在 `src/gui/app_session.cpp` 那段注释里）。
+* **改** `tests/test_124_session_actions_are_operators.py`：把"一行一面 = 同一句话 + 同一张参数表"这条等号**按路**重新表述（`two_path_problems`：这一行至少有一个参数是这条路收的、至少有一个只有另一条路收、会话那一块在同一行里存在、名字列表逐字相同、`required` 逐格相同、闭集按声明渲染），并把"两条路那一行每个参数的格必须逐格写出来"变成硬要求（少写一格就红）；解析器改成"最后那一格写了才读"（没写 = 声明表默认的那一个：只有交互那一半）；新增反证臂五 / 六 / 七（面改回空、所有参数都标成"只有无头那条路"、闭集改坏）；rc=3 那一条按 `SessionRowFaceKind::Session` 那些行限定，另加"两条路那一行在命令行那个程序里**有**入口"那一条。
+* **改** `tests/test_flag_scope_sinks_into_operators.py::test_every_guarded_operator_declares_its_flag_scope`：`dump_bones` 的装配从 `src/eval/dump_bones_operator.cpp` 挪到了 `src/operators/session_family.cpp`，所以那一行读的文件跟着改（判的还是同一件事：这条算子自己声明它的 flag 适用域）。
+* **改** `tests/test_98_mcp_can_act.py` 两处（都是这条名字的形状变了的直接后果；`mcp/` 按边界没动）：`test_the_operator_verb_sends_the_command_lines_parameter_spelling` 现在点名 `--execute`（它判的是**键的写法**，自动选哪条路由下面那一条判）；撤销栈那一条里的三处调用点从 `session <名字> <值...>` 改成 py 那条动词里的一句 `mmdm.session.dump_bones(...)`（旧面那条路；票 08 收口时整体迁到算子面）。这不是放宽：`session` 那条动词按"值个数 == 表里参数个数"校验，而并集表不是位置签名 —— 那条规则本身没动，旧面那 14 处里的这一处仍然被判着。
+* **没有改弱任何既有判据**；`test_122` / `test_125` / `test_126` / `test_84` / `test_91` / `test_92` / `test_29` 等一行未改、全绿。
+
+命令与读数（都在本工作树 `.dsh/wt/t11` 里跑的）：
+
+    $ mise run build                              ->  [OK] build/mmdm.exe
+    $ mise run test --tier fast --no-build        ->  [RESULT] passed 2491, failed 0, errored 0, skipped 0, unknown 0（elapsed 206.5s）
+    $ mise run test --tier self-test --no-build   ->  [RESULT] passed 260, failed 0, errored 0, skipped 0, unknown 0
+    $ MMDM_TEST_LOAD=idle mise run bench --no-build ->  [OK] bench（8 item(s), 8 measured, 0 void, 0 invalid, elapsed 93.752s）
+                                                       读数：build/bench-results/20261013T122337Z-bench.txt
+
+bench 那一跑是"我动了每次调用都走的共享路"这条纪律要的（`gate()` 里 flag 适用域那一问挪进了 execute 那一支）；被它守护的那几件读数都绿，具体数字在那份文件里。
+
+现场反证（改一处、跑一次、看着它红、改回来）：
+
+* 把交互那条路临时改成"从文件重放"（`src/gui/app_session.cpp` 的 `dump_bones` 开头加一句 `open_motion(state().motion_path)`，跑完改回、不提交）⇒ `tests/test_128_one_name_two_paths.py` **四条红**：`test_this_entry_reads_this_sessions_state_and_the_headless_one_reads_the_files`、`test_the_product_is_this_sessions_own_frame`、`test_the_interactive_answer_carries_the_state_half`、`TheModelPinIsANailTest.test_naming_this_sessions_model_or_leaving_it_out_runs`；改回并重建 ⇒ 23 条全绿。
+* `$MMDM_SESSION_MODEL_NAIL=off` 那一条臂常住在模块里（同一个二进制、两次窗口）：折掉那一格之后点名别的模型被静默采用（那次调用不再拒绝，还交出一份答案）。
+
+没做 / 不确定：
+
+* **mcp 那两个后果没有收口**（票 07 / 08 的地界，`mcp/` 按边界没动）：①`mcp/mmdm-mcp.py` 按 `requires_context` 自动选路，所以这条名字的"命令行式"调用现在走 invoke 并拿到具名拒绝（`--motion` 那一条），要用无头那条路得点名 `--execute`；②`session` 那条动词按"值个数 == 表里参数个数"校验，并集表不是位置签名 ⇒ 这条名字不能再经那条动词调用（改成算子面）。两处都只改了 test_98 里的调用点。
+* **还有两条反证这一轮没有现场跑**（都要改一处源码 + 一次构建）：拿掉无头那条路自己的 `--model` 要求、以及把"收下开关不用"写回去。各自的改法与它会点名的那一条写在 `test_128` 的模块 docstring 里。
+* 机读出口那两个块现在渲染的是**同一张并集表**（`required` 逐格相同，取值集按路各报自己那一份）；`tests/test_84_api_json_exit.py` 那条"两块参数对象的键集合必须逐字相同"的约束因此**没有**再加 `paths` 这一格（要加就得给 motion_set_key / delete_key / restore_record / ik_takeover 那些只有一条路的参数也补上，超出本票范围）。表里那一格本身是判据读的源（test_124）。
+* `tools/api_doc.py` / `tools/skill_doc.py` 那个"分组"机制的理由（票面记的、票 09 重渲染会撞到）**没有**改，只把渲染源弄对了：会话表加了 `required` 列、开头那句不再说"列出的每个参数都必填"（现在这条名字有一个可以省掉的参数）。
+* `Status:` 没动（由 tech lead 落）。

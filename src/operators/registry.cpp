@@ -171,13 +171,17 @@ CallStatus gate(const std::string& name, const Params& params, ExecutionPath pat
         *reason = why;
         return CallStatus::InvalidParams;
     }
-    if ((*op)->flag_scope_error) {
-        if (const std::string why = (*op)->flag_scope_error(params); !why.empty()) {
-            *reason = why;
-            return CallStatus::FlagScopeRefused;
-        }
-    }
+    //   flag 适用域说的是**无头那一跑**："这几个 flag 放在一起没有效果，于是绿色码会被读成一个
+    //   从来没有判过的结论"。所以它只在**无头那条路**上问：一个名字两条路那一行里，这些 flag 在
+    //   交互那条路上由那一条路自己**具名拒绝**（收下不用是禁止的），那时该报的是"这条路不履行
+    //   它们"，而不是无头那一跑的那句话。
     if (path == ExecutionPath::Execute) {
+        if ((*op)->flag_scope_error) {
+            if (const std::string why = (*op)->flag_scope_error(params); !why.empty()) {
+                *reason = why;
+                return CallStatus::FlagScopeRefused;
+            }
+        }
         if (!(*op)->execute) return CallStatus::NoExecute;
         return CallStatus::Ran;
     }

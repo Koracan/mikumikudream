@@ -51,8 +51,10 @@ API_DOC_SESSION_HEADING = "## Session commands"
 #: 会话命令那一族与算子那一族**同形**：每条命令一节（`### <命令名>` + 出口那一句摘要 + 一张
 #: 三列表），于是这一组里不再有"命令总表"与"逐参数表"那两张 —— 旧那两张已经删掉（它们隔得远，
 #: 读一件事要在两张表之间来回拼）。
-API_DOC_SESSION_PARAM_HEADER = "| parameter | what it means | values it takes |"
-API_DOC_SESSION_PARAM_RULE = "|---|---|---|"
+#: 那一族每一行参数的**必填**那一格：一个名字两条路之后，这一族里真的出现了"可以省掉"的参数
+#: （--model 那条路是一根钉子）。它照抄出口里那一格 —— 与算子那张表报的是同一个值。
+API_DOC_SESSION_PARAM_HEADER = "| parameter | what it means | values it takes | required |"
+API_DOC_SESSION_PARAM_RULE = "|---|---|---|---|"
 #: 不收参数的那一节写什么：两个族**逐字相同**的那一个词，判据按它把一节读成"不收参数"。
 API_DOC_NO_PARAMETERS = "(no parameters)"
 #: 开放取值（不是闭集）那一格写什么：判据按**这一个词**把它读回"没有闭集"。
@@ -82,8 +84,12 @@ API_DOC_MODULE_EXAMPLE_LEAD = (
 #: 整族共有的，塞进逐条命令那一节就不是"一条命令是什么"了；示例也只能住在这里 —— `### ` 一出现，
 #: 读法（api_doc_session_sections）就会把后面那几行当成一条命令的几行。
 API_DOC_SESSION_LEAD = (
-    "Every session command below takes its parameters as positional arguments: every parameter it",
-    "lists is required and takes a value. Each section's table says what that parameter means and",
+    "Every session command below takes its parameters as positional arguments, and every parameter it",
+    "lists takes a value; the table says which of them the entry requires (leave out the ones it does",
+    "not require). A parameter whose own sentence says it belongs to the headless entry is not taken by",
+    "this entry at all: naming it is refused by name and nothing is done, so a switch of the command",
+    "line never disappears into a run that looks fine.",
+    "Each section's table says what that parameter means and",
     "the closed set of values it accepts, or %s when it accepts any value." % API_DOC_OPEN_VALUES,
     "Every one of them returns the session state as data: the parsed object itself, so index it",
     "directly (state()['frame']). log() is the one exception - it returns the list of strings this",
@@ -279,7 +285,8 @@ def api_doc_lines(payload):
         if params:
             out += _table(API_DOC_SESSION_PARAM_HEADER, API_DOC_SESSION_PARAM_RULE,
                           [(param.get("name", ""), param.get("help", ""),
-                            session_param_values(param.get("values")))
+                            session_param_values(param.get("values")),
+                            "yes" if param.get("required") else "no")
                            for param in params])
         else:
             out.append(API_DOC_NO_PARAMETERS)

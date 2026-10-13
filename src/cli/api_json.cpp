@@ -175,8 +175,11 @@ void append_python_module(std::string& out, const std::string& name,
 //
 //   参数那一格与算子那张**同一个形状**（见 param_object / append_param_rows）：每个参数一个对象，
 //   带一句说明；闭集那一格带合法取值（edit_pose 的 component 就是那七个姿态分量名，名字来自
-//   eval/pose_components.h 那一份唯一声明，这里不抄）。会话命令的参数都是位置参数 ⇒ 必填、都收值
-//   （个数与名字由声明表定，判据在 session_executor.cpp），所以那两位今天恒为 true。
+//   eval/pose_components.h 那一份唯一声明，这里不抄）。会话命令的参数都收一个值（个数与名字由
+//   声明表定，判据在 session_executor.cpp），而"必填"那一格照抄声明里那一格：一个名字两条路的那
+//   一行里它是**并集**表 —— 只有"两条路都真的需要"的那几个是必填，命令行那条路自己的要求（例如
+//   --model）由它自己的实现具名拒绝。闭集那一格报的是**这一条路**收的那几个取值（两条路不同的
+//   那一格在声明里也只有一处：参数的 session_values）。
 void append_session(std::string& out) {
     const std::vector<SessionRowDecl>& commands = session_rows();
     out += "[\n";
@@ -187,8 +190,10 @@ void append_session(std::string& out) {
         std::vector<std::string> rows;
         rows.reserve(commands[i].params.size());
         for (const SessionRowParam& param : commands[i].params) {
-            rows.push_back(param_object(param.name, true, true, param.help,
-                                        split_csv(param.values.c_str())));
+            const std::string& values =
+                param.session_values.empty() ? param.values : param.session_values;
+            rows.push_back(param_object(param.name, param.required, true, param.help,
+                                        split_csv(values.c_str())));
         }
         append_param_rows(out, rows);
         out += ",\n";

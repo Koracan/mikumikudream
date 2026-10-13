@@ -100,9 +100,15 @@ Collected collect(const SessionCaller& caller, const std::string& command,
             return out;
         }
     }
+    //   位置参数按**声明顺序**填，但只填这一条路真的收的那几个（声明表那一行说谁收它）：一个名字
+    //   两条路的那一行里，位置参数因此落在这一条路收的第一个参数上，命令行那条路的开关不会被一个
+    //   位置值悄悄填上 —— 填上了就会绕过"这条路上它会被具名拒绝"那一条。
     std::size_t next = 0;
     for (const std::string& value : positional) {
-        while (next < names.size() && filled[next]) ++next;
+        while (next < names.size() &&
+               (filled[next] || (row->params[next].paths & mmdm::kOnTheSessionPath) == 0)) {
+            ++next;
+        }
         if (next >= names.size()) {
             out.problem = caller.label + " got " + std::to_string(positional.size()) +
                           " positional values but declares fewer parameters; nothing was done";
@@ -111,8 +117,10 @@ Collected collect(const SessionCaller& caller, const std::string& command,
         out.values[next] = value;
         filled[next] = true;
     }
+    //   必填那一格读声明（只有"两条路都真的需要"的那几个）：某一条路自己的要求由那一条路的实现
+    //   具名拒绝（命令行那条路缺 --model 就是那样），不在这里替它把关。
     for (std::size_t k = 0; k < names.size(); ++k) {
-        if (filled[k]) continue;
+        if (filled[k] || !row->params[k].required) continue;
         out.problem = caller.label + " needs " + names[k] + "; nothing was done";
         return out;
     }
@@ -138,6 +146,41 @@ bool parse_double(const std::string& text, double* out)
     if (end == nullptr || *end != '\0') return false;
     *out = value;
     return true;
+}
+
+//   一个参数在哪条路真的会被履行、哪条路上它是一根钉子：读声明表那一行那一格（唯一一处）。
+bool this_path_takes(const mmdm::SessionRowParam& param)
+{
+    return (param.paths & mmdm::kOnTheSessionPath) != 0;
+}
+
+bool this_path_pins_it(const mmdm::SessionRowParam& param)
+{
+    return (param.paths & mmdm::kAsAPinOnTheSessionPath) != 0;
+}
+
+//   一行的参数**按名字**取：一个名字两条路的那一行里，位置参数落在哪一个参数上由声明表定，
+//   调度那一处按名字读，不按序号猜。
+std::string value_of(const mmdm::SessionRowDecl* row, const Collected& args, const std::string& name)
+{
+    if (row == nullptr) return {};
+    for (std::size_t k = 0; k < row->params.size() && k < args.values.size(); ++k) {
+        if (row->params[k].name == name) return args.values[k];
+    }
+    return {};
+}
+
+bool in_csv_list(const std::string& list, const std::string& value)
+{
+    std::size_t start = 0;
+    while (start <= list.size()) {
+        const std::size_t comma = list.find(',', start);
+        const std::string item = list.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
+        if (item == value) return true;
+        if (comma == std::string::npos) return false;
+        start = comma + 1;
+    }
+    return false;
 }
 
 mmdm::SessionCommandResult refused(const std::string& line)
@@ -313,6 +356,34 @@ std::string session_action_refusal(const AppSession* session, const SessionCalle
     const Collected args = collect(caller, command, positional, named);
     if (!args.ok) return args.problem;
     const mmdm::SessionRowDecl* row = mmdm::find_session_row(command);
+    //   一个名字两条路的那一行：这张参数表是**并集**，所以"这一条路不履行的那些"要给出来 ——
+    //   收下不动是禁止的（给开关的人会以为那件事做了）。哪条路收哪个参数只有一个出处：表里
+    //   那一格（paths），这一处只是把那一格读成一句话。它排在"碰会话之前"，所以拒绝 = 什么都没做。
+    if (row != nullptr) {
+        for (std::size_t k = 0; k < row->params.size() && k < args.values.size(); ++k) {
+            if (args.values[k].empty()) continue;
+            const mmdm::SessionRowParam& param = row->params[k];
+            if (this_path_takes(param) || this_path_pins_it(param)) continue;
+            return caller.label + ": refusing: --" + param.name + " is a parameter of the headless entry (the"
+                                  " one that walks a model file through a motion); this entry writes the frame"
+                                  " this session stands on, with the physics this session has, so it refuses --" +
+                                  param.name + " instead of ignoring it - not one byte was written";
+        }
+    }
+    //   两条路的闭集**不同**的那一格（今天只有 dump_bones 的 --format）：这一条路只收它自己那几个
+    //   取值。闭集相同的那几格不在这里判 —— 那是实现自己的话（它本来就在拒绝值不合法的那些）。
+    if (row != nullptr) {
+        for (std::size_t k = 0; k < row->params.size() && k < args.values.size(); ++k) {
+            if (args.values[k].empty()) continue;
+            const mmdm::SessionRowParam& param = row->params[k];
+            if (param.session_values.empty() || param.session_values == param.values) continue;
+            if (in_csv_list(param.session_values, args.values[k])) continue;
+            return caller.label + ": refusing: --" + param.name + " '" + args.values[k] + "' is not one this"
+                                  " entry writes (it writes " + param.session_values + "); '" + args.values[k] +
+                                  "' is the headless entry's other shape, and this entry writes the shape json"
+                                  " writes - not one byte was written";
+        }
+    }
     //   「这个前端还没有会话」不是**不要现成会话**那几行的拒绝理由：那一问只有一处实现
     //   （needs_an_existing_session，读的就是声明里那两列）。
     if (needs_an_existing_session(row) && !session->has_session()) {
@@ -359,6 +430,9 @@ mmdm::SessionCommandResult run_session_command(
         session_action_refusal(&session, caller, command, positional, named, has_window);
     if (!early.empty()) return refused(early);
     const Collected args = collect(caller, command, positional, named);
+    //   这一行的声明（命令名与它收哪几个参数都读它）：调度那一处要按**名字**取参数值（一个名字
+    //   两条路的那一行里，位置参数落在哪一个参数上由表序 + paths 那一格定）。
+    const mmdm::SessionRowDecl* row = mmdm::find_session_row(command);
 
     //   形状判定在上面的前置判定里已经过了，这里再解析一次同样的几格（上面的判定是**拒绝**，
     //   这里是给下面那几条路用的值）。
@@ -385,7 +459,6 @@ mmdm::SessionCommandResult run_session_command(
     //   一行（旧面那条 state() 走的就是这条路：直接把这份文档交出去，它不是一条会改会话的命令）。
     //   结论那一句**读声明表里那一句人话**（算子面的 summary 与它是同一份），不在这里写第二遍。
     if (command == "state") {
-        const mmdm::SessionRowDecl* row = mmdm::find_session_row(command);
         outcome.ok = true;
         outcome.status = "ok";
         //   到不了 row == nullptr（上面那一段前置判定已经按表问过一次）；真到了也只是那一句人话
@@ -405,7 +478,14 @@ mmdm::SessionCommandResult run_session_command(
     else if (command == "open_project") outcome = session.open_project(args.at(0));
     else if (command == "save_project") outcome = session.save_project(args.at(0));
     else if (command == "export_baked_vmd") outcome = session.export_baked_vmd(args.at(0));
-    else if (command == "dump_bones") outcome = session.dump_bones(args.at(0));
+    else if (command == "dump_bones") {
+        //   两条路合一个名字那一行：位置参数落在 output 上（表里它是这一条路收的第一个参数），
+        //   而 --model 在这一条路上是一根**钉子**（省略 = 用会话此刻那个模型）：点名了就必须是
+        //   这个会话此刻那个模型，对不上具名拒绝、一个字节都不写。那一格由实现自己判 —— 只有宿主
+        //   看得见"这个会话此刻那个模型"（算子层看不见会话），与摘要那条命令那几根钉子是同一个
+        //   位置、同一个理由。
+        outcome = session.dump_bones(value_of(row, args, "output"), std::string(), value_of(row, args, "model"));
+    }
     else if (command == "select_model") outcome = session.select_model();
     else if (command == "undo") outcome = session.undo();
     else if (command == "redo") outcome = session.redo();

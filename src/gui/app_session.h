@@ -436,7 +436,11 @@ public:
     //   （那条路上每一次"要世界的读"都是从起始帧重放，没有一份留有历史的世界可重置）。
     AppOutcome reset_physics(const std::string& action = std::string());
     void carry_session_log(AppOutcome &outcome);
-    AppOutcome dump_bones(const std::string& path, const std::string& action = std::string());
+    //   写这个会话此刻站在那一帧的每骨世界矩阵（与无头那条路同一批字段、同一份数值格式）。
+    //   model_pin = 交互那条路上那根**钉子**：点名了就必须是**这个会话此刻那个模型**（省略 = 用它），
+    //   对不上具名拒绝、一个字节都不写。这一份事实只有这里看得见（这个会话是从哪个模型文件装起来的）。
+    AppOutcome dump_bones(const std::string& path, const std::string& action = std::string(),
+                          const std::string& model_pin = std::string());
     AppOutcome set_frame(int frame, const std::string& action = std::string());
     AppOutcome undo(const std::string& action = std::string());
     AppOutcome redo(const std::string& action = std::string());

@@ -3,6 +3,8 @@
 #include <cstdio>
 #include <utility>
 
+#include "core/flag_scope.h"          // dump_bones 的 flag 适用域（无头那一半自己声明的那一格）
+#include "eval/dump_bones_operator.h"    // 一个名字两条路那一行的**无头那一半**（实现住在它自己那一处）
 #include "eval/pose_components.h"        // 七个姿态分量名（唯一一份）：edit_pose 那一格的闭集就是它
 #include "operators/content_digest.h"    // 摘要算子的三个作用域（唯一一份）：digest 的 scope
 #include "operators/interaction_context.h"
@@ -17,11 +19,6 @@ namespace {
 const char* const kCountFaceNote =
     "the count of this session's own account: it has no reader on the script side (only that one number),"
     " so it never becomes an operator";
-const char* const kAlreadyTakenFaceNote =
-    "the registry already has the visible operator dump_bones (it walks a model through a motion and"
-    " writes every bone's world matrix per frame), which is not what this row does (it writes the bones"
-    " of the motion this session stands on); one declaration cannot carry two different parameter tables"
-    " under one name, so this row keeps the old face only";
 
 }  // namespace
 
@@ -92,11 +89,74 @@ const std::vector<SessionRowDecl>& session_rows() {
         {"export_baked_vmd", "export_baked_vmd", {{"path", "where to write the baked VMD", ""}},
          "bake the session motion and write it as a VMD: export_baked_vmd(path)",
          SessionRowKind::Action, SessionRowContext::Session, false, "export_baked_vmd", ""},
-        //   这一行的稳定名与注册表里一条既有算子**撞名**，而它们不是同一个产品：写在表里，
-        //   由声明说出来（注册表撞名会保留先注册者 ⇒ 照表注册会把这一行静默丢掉）。
-        {"dump_bones", "dump_bones", {{"path", "where to write the JSONL of this session's bones", ""}},
-         "write this session bones as JSONL: dump_bones(path)",
-         SessionRowKind::Action, SessionRowContext::Session, false, "", kAlreadyTakenFaceNote},
+        //   **一个名字两条路**：这一行的稳定名就是注册表里那条既有可见算子的名字，而它今天长出了
+        //   第二条路 —— 交互那条路（写这个会话此刻那一帧）。所以这一行**声明算子面**（不再是"没有
+        //   面 + 说明撞名"），参数表是一张**并集**表：哪一个参数在哪一条路上真的会被履行由参数自己
+        //   那一格说（paths），"两条路都真的需要"只写在 required（于是 --model 不再是必填：命令行
+        //   那条路自己的要求由它自己的实现具名拒绝）。
+        //
+        //   行序照命令行那条路今天那张表（命令行的帮助与机读出口的行序因此不动）；交互那条路收的
+        //   是 output（位置参数也填它 —— 旧面那 14 处是位置参数）、可省的那根钉子 model、以及 format。
+        {"dump_bones", "dump_bones", {
+             {"model",
+              "PMX/PMD file to read. The headless entry needs it: it reads that file and walks it through the"
+              " motion. The interactive entry takes the model from the session and only accepts this parameter"
+              " as a pin: a value that is not the model this session stands on is refused by name",
+              "", "", false, kOnTheHeadlessPath | kAsAPinOnTheSessionPath},
+             {"motion",
+              "VMD motion file to read (optional; without it the model stays at its rest pose). The headless"
+              " entry only: the interactive entry writes the frame this session stands on, so it refuses"
+              " --motion by name instead of ignoring it",
+              "", "", false, kOnTheHeadlessPath},
+             {"start",
+              "first frame to simulate from (default 0): the physics world is seeded for this frame and this"
+              " frame then advances its substeps like every other visible frame, so it means start simulating"
+              " here, not clip out a range -- to clip, evaluate 0..end and cut afterwards. How it is seeded"
+              " depends on the pre-roll: with the pre-roll on, the world is seeded at the modeling rest pose,"
+              " eased to this frame's animated pose and held for the profile's hold steps; with it off (0,0),"
+              " the world is built straight from this frame's pose with zero velocities. The headless entry"
+              " only: the interactive entry writes the one frame this session stands on, so it refuses --start"
+              " by name instead of ignoring it",
+              "", "", false, kOnTheHeadlessPath},
+             {"end",
+              "last frame to write (default: the motion's last key). The headless entry only: the interactive"
+              " entry writes the one frame this session stands on, so it refuses --end by name instead of"
+              " ignoring it",
+              "", "", false, kOnTheHeadlessPath},
+             {"output",
+              "output file (JSONL for --format json, CSV for --format csv). Both entries write it: the headless"
+              " entry writes every frame of the run, the interactive entry writes the frame this session"
+              " stands on",
+              "", "", true, kOnTheSessionPath | kOnTheHeadlessPath},
+             {"format",
+              "json (the shape the interactive entry writes) or csv (the command line's other shape; any other"
+              " value is refused by name on the interactive entry)",
+              "json,csv", "json", false, kOnTheSessionPath | kOnTheHeadlessPath},
+             {"profile",
+              "physics profile name or path; with it the rigid bodies and joints are advanced and the physics"
+              " bones are written back, without it the model is evaluated with FK/IK only. The headless entry"
+              " only: the interactive entry advances the physics this session has, so it refuses --profile by"
+              " name instead of ignoring it",
+              "", "", false, kOnTheHeadlessPath},
+             {"substeps",
+              "physics substeps per frame (default: the profile's own default -- the substep count is the"
+              " physical discretisation, so every entry point has to take the same one from the same profile);"
+              " needs a physics profile, and the value must be one that profile allows. The headless entry"
+              " only: the interactive entry takes its discretisation from the session, so it refuses --substeps"
+              " by name instead of ignoring it",
+              "", "", false, kOnTheHeadlessPath},
+             {"vertices",
+              "optional: also dump per-frame skinned vertices as JSONL ({\"frame\":N,\"count\":V,\"v\":[[x,y,z],...]})."
+              " The headless entry only: the interactive entry writes the bones of the one frame it stands on,"
+              " not a vertex stream, so it refuses --vertices by name instead of ignoring it",
+              "", "", false, kOnTheHeadlessPath},
+         },
+         "walk one model file through a motion and write every bone's world matrix for every frame (the"
+         " headless entry), or write the bones of the frame this session stands on, computed by this session's"
+         " own evaluator (the interactive entry):"
+         " dump_bones(model, motion, start, end, output, format, profile, substeps, vertices)",
+         SessionRowKind::Action, SessionRowContext::Session, false, "dump_bones", "",
+         SessionRowFaceKind::TwoPaths},
         {"set_frame", "set_frame", {{"frame", "the frame to scrub to, as a whole number", ""}},
          "scrub the session to a frame: set_frame(frame)",
          SessionRowKind::Action, SessionRowContext::Session, false, "set_frame", ""},
@@ -218,23 +278,23 @@ OperatorResult invoke_the_session_row(const SessionRowDecl& row, const Params& p
     return out;
 }
 
-//   一条会话动作的算子：名字 / 一句人话 / 它收哪几个参数都读那一行，三件事的声明也写在同一个地方。
-Operator make_session_action(const SessionRowDecl& row) {
+//   一行会话面的算子：名字 / 一句人话 / 参数表都读那一行（一个名字一张表），上下文那几位也读那一列
+//   —— 这一行的**全部声明**只有这一处，两条路的那些行在这上面再加无头那一半。
+Operator make_the_row_operator(const SessionRowDecl& row) {
     Operator op;
     op.name = row.operator_face;
     op.summary = row.doc;
     for (const SessionRowParam& param : row.params) {
         OperatorParam spec;
         spec.name = param.name;
-        // 收参数的那几行每一格都要给（旧面那一条路也是收齐了才跑），闭集那一列照抄声明的取值。
-        spec.required = true;
+        //   这一格照抄声明的 required（只有"两条路都真的需要"的那几个是必填）；参数都要一个值，
+        //   闭集那一列也照抄（那是**命令行**那条路那一格；交互那条路自己的闭集见 session_values）。
+        spec.required = param.required;
         spec.takes_value = true;
         spec.help = param.help;
         spec.values = param.values;
         op.params.push_back(spec);
     }
-    //   **一个入口**：这条动作要一个窗口的会话，所以没有无头 execute —— 命令行那个程序里它该是
-    //   "这个前端没有这条入口"（rc=3），不是"跑了但判定否"（那会说成做过什么）。
     declare_context(op, requirements_of(row.context));
     const auto needs_the_context = op.poll;   // declare_context 填的那一份（唯一写法）
     const std::string name = op.name;
@@ -263,6 +323,27 @@ Operator make_session_action(const SessionRowDecl& row) {
     return op;
 }
 
+//   只有交互那一半的行：它没有无头 execute —— 命令行那个程序里它该是"这个前端没有这条入口"
+//   （rc=3），不是"跑了但判定否"（那会说成做过什么）。
+Operator make_session_action(const SessionRowDecl& row) {
+    return make_the_row_operator(row);
+}
+
+//   一个名字两条路那一行：无头那一半是算子自己那一处（它的实现、它自己的 flag 适用域、以及它那条路
+//   自己点的失败都在那里），交互那一半是这一行。这里把两半装成**同一个名字**下的那一条算子。
+//
+//   为什么两半在这一处装、而不是"算子那一侧先注册、这里再查一遍它真的在"：那两次静态初始化住在
+//   两个翻译单元里（这一层与 eval 那一层），它们的先后没有保证 —— 查早了会把一条正常的算子报成
+//   "缺一半"。所以注册那一步在这里是**验收**：缺哪一半就地报出来（不是静默丢掉），而不是照表再
+//   造一条（注册表只留先注册者，重名那条会被静默丢掉）。
+Operator make_the_two_path_operator(const SessionRowDecl& row) {
+    Operator op = make_the_row_operator(row);
+    //   无头那一半自己声明的东西：它不接受哪些 flag 组合（flag 适用域）由它那一处说。
+    op.flag_scope_error = dump_bones_flag_scope_error;
+    op.execute = dump_bones_execute;
+    return op;
+}
+
 //   照表注册：一行有算子面的就注册一条。撞名会让这一行**静默消失**（注册表保留先注册者，名字是
 //   承诺），所以这里把注册不上的当场报出来 —— 而"声明过的算子面都真的在注册表里"这件事另有判据
 //   对着机读出口读（那是注册的**结果**，不是这里的返回值）。
@@ -270,7 +351,19 @@ bool register_the_session_faces() {
     bool all = true;
     for (const SessionRowDecl& row : session_rows()) {
         if (row.operator_face.empty()) continue;
-        if (add_operator(make_session_action(row))) continue;
+        const bool two_paths = row.face_kind == SessionRowFaceKind::TwoPaths;
+        Operator op = two_paths ? make_the_two_path_operator(row) : make_session_action(row);
+        //   一个名字两条路：两半都必须真的在（交互那一半由这一行给、无头那一半由它自己那一处给）。
+        //   只有交互那一半的行**故意**没有 execute（那是"这个前端没有这条入口"，rc=3）。
+        if (two_paths && (op.execute == nullptr || op.invoke == nullptr)) {
+            all = false;
+            std::fprintf(stderr,
+                         "[FAIL] the session declaration names the operator face %s and one of its halves is"
+                         " missing (execute=%s invoke=%s): one name with two paths has to carry both\n",
+                         row.operator_face.c_str(), op.execute ? "yes" : "no", op.invoke ? "yes" : "no");
+            continue;
+        }
+        if (add_operator(op)) continue;
         all = false;
         std::fprintf(stderr,
                      "[FAIL] the session declaration names the operator face %s and the registry did not take"

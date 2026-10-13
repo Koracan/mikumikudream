@@ -404,8 +404,10 @@ class TheFourVerbsSpeakTheCommandLinesArgumentsTest(unittest.TestCase):
 
     def test_the_operator_verb_sends_the_command_lines_parameter_spelling(self):
         #   `--key value` 与 `--key=value` 是命令行那一条实现里的两种写法，逐条相同。
-        for tokens in (["--model", MODEL, "--frame", "3"],
-                       ["--model=" + MODEL, "--frame=3"]):
+        #   这里点名 --execute：dump_bones 现在是一个名字两条路（它那条声明需要交互上下文），而
+        #   这一条判的是**键的写法**；"自动选哪条路"由下面那一条（按算子的声明）判。
+        for tokens in (["--model", MODEL, "--frame", "3", "--execute"],
+                       ["--model=" + MODEL, "--frame=3", "--execute"]):
             with self.subTest(tokens=tokens):
                 expected = request_bytes({"op": "run_operator", "operator": "dump_bones",
                                           "params": {"model": MODEL, "frame": "3"},
@@ -936,7 +938,10 @@ class TheUndoStackMovesTest(unittest.TestCase):
         for path in (before_dump, after_dump, undone_dump):
             if os.path.isfile(path):
                 os.remove(path)
-        first = mcp_call(self, ["session", "dump_bones", before_dump], self.data)
+        #   dump_bones 那一行的参数表现在是**并集**（一个名字两条路），所以 session 那条动词的
+        #   "值个数 == 表里参数个数"这条形状在这里不再是它的调用形状 —— 调用点改成 py 那条动词里
+        #   的一句 mmdm.session.dump_bones(...)（旧面那条路，票 08 收口时整体迁到算子面）。
+        first = mcp_call(self, ["py", "import mmdm\nmmdm.session.dump_bones(%r)" % before_dump], self.data)
         before = state_of(first)
         self.assertTrue(os.path.isfile(before_dump), "dump_bones wrote nothing: %s" % fold(json.dumps(first)))
 
@@ -945,7 +950,7 @@ class TheUndoStackMovesTest(unittest.TestCase):
         self.assertGreater(after["undo_depth"], before["undo_depth"],
                            "a change made through the wrapper did not move the undo depth: %d -> %d"
                            % (before["undo_depth"], after["undo_depth"]))
-        mcp_call(self, ["session", "dump_bones", after_dump], self.data)
+        mcp_call(self, ["py", "import mmdm\nmmdm.session.dump_bones(%r)" % after_dump], self.data)
         with open(after_dump, "rb") as handle:
             edited = handle.read()
         with open(before_dump, "rb") as handle:
@@ -958,7 +963,7 @@ class TheUndoStackMovesTest(unittest.TestCase):
         self.assertEqual(restored["undo_cursor"], before["undo_cursor"],
                          "one undo did not put the undo cursor back where it was: %d -> %d -> %d"
                          % (before["undo_cursor"], after["undo_cursor"], restored["undo_cursor"]))
-        mcp_call(self, ["session", "dump_bones", undone_dump], self.data)
+        mcp_call(self, ["py", "import mmdm\nmmdm.session.dump_bones(%r)" % undone_dump], self.data)
         with open(undone_dump, "rb") as handle:
             back = handle.read()
         self.assertEqual(back, original,

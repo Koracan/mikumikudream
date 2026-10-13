@@ -66,6 +66,12 @@ BITS_OF_CONTEXT = {"None": ["window"], "Session": ["window", "session"], "Window
 CREATING_NAMES = ("new_project", "open_model", "open_motion", "open_project")
 #: 旧那份名单在 src/ 里留下的名字：它必须整个消失（那是本票要消灭的第二处声明）。
 SECOND_LIST_MARK = "makes_the_session"
+#: 一行那个算子面能有的两种形状（声明里最后一格就是这两个符号之一）。
+FACE_KINDS = ("SessionRowFaceKind::Session", "SessionRowFaceKind::TwoPaths")
+#: 参数那一格里"哪一条路会履行它"那两个符号（按位或；判据按它们把"两条路各收哪些参数"读出来）。
+ON_THE_SESSION_PATH = "kOnTheSessionPath"
+ON_THE_HEADLESS_PATH = "kOnTheHeadlessPath"
+AS_A_PIN_ON_THE_SESSION_PATH = "kAsAPinOnTheSessionPath"
 SOURCE_SUFFIXES = (".cpp", ".h")
 #: 表里那一格说明可以写成一个字面量，也可以写成一个只有一份的符号（那份说明的正文在表上面）。
 CONST_TEXT = re.compile(r'const char\* const (?P<name>[a-zA-Z0-9_]+) =\s*(?P<body>(?:"(?:[^"\\]|\\.)*"\s*)+);')
@@ -213,10 +219,12 @@ def braced_row(raw, name):
     raise AssertionError("the row %r has no closing brace (the declaration table is not readable)" % name)
 
 def parse_rows(text=None):
-    """声明表的每一行 -> [{name, command, params, doc, kind, context, creates, face, note}]。
+    """声明表的每一行 -> [{name, command, params, doc, kind, context, creates, face, note, face_kind,
+    facets}]。
 
     记号的**顺序**就是声明表的形状（名字 / 稳定名 / 参数组 / 人话 / 那一类 / 上下文 / 造不造会话 /
-    算子面 / 那一格说明），所以"少写一格"在这里就会红，而不是静默读少一样。
+    算子面 / 那一格说明 / **这一行的面有几条路**），所以"少写一格"在这里就会红，而不是静默读少一样。
+    facets = 参数那一组里逐参数的格（名字 / 必填 / 哪条路会履行它），也是按位置读的。
     """
     rows = []
     block = table_block(text)
@@ -236,15 +244,24 @@ def parse_rows(text=None):
         #   组成）、那一类、上下文、造不造会话、算子面、那一格说明。最后五格的位置是固定的。
         group_at = [position for position, item in enumerate(tokens) if item[0] == "group"][0]
         tail = tokens[group_at + 1:]
-        if len(tail) < 6 or [item[0] for item in tail[-3:-2]] != ["word"] or \
-                tail[-2][0] != "string" or tail[-1][0] not in ("string", "word") or \
-                tail[-3][0] != "word" or tail[-4][0] != "word" or tail[-5][0] != "word":
-            raise AssertionError("the row %r does not declare the nine cells in order (%r)"
+        #   最后那一格（这一行的面有几条路）**只有两条路那些行**才写出来：绝大多数行只有交互那一半，
+        #   那是声明表默认的那一格（写了也就是把那一个默认说一遍）。写出来的必须是那两个字面量之一。
+        face_kind = "SessionRowFaceKind::Session"
+        cells = list(tail)
+        if cells and cells[-1][0] == "word" and cells[-1][1].startswith("SessionRowFaceKind::"):
+            face_kind = cells.pop()[1]
+        if len(cells) < 6 or cells[-1][0] not in ("string", "word") or cells[-2][0] not in ("string", "word") \
+                or cells[-3][0] != "word" or cells[-4][0] != "word" or cells[-5][0] != "word":
+            raise AssertionError("the row %r does not declare the cells in order (%r)"
                                  % (match.group("name"), [item[0] for item in tail]))
-        if any(item[0] != "string" for item in tail[:-5]):
+        if face_kind not in FACE_KINDS:
+            raise AssertionError("the row %r declares the last cell as %r, which is not one of the two "
+                                 "shapes a face can have (%r)"
+                                 % (match.group("name"), face_kind, sorted(FACE_KINDS)))
+        if any(item[0] != "string" for item in cells[:-5]):
             raise AssertionError("the row %r does not start with one sentence (%r)"
                                  % (match.group("name"), [item[0] for item in tail]))
-        doc = "".join(item[1] for item in tail[:-5])
+        doc = "".join(item[1] for item in cells[:-5])
         kinds = [word for word in words if word.startswith("SessionRowKind::")]
         contexts = [word for word in words if word.startswith("SessionRowContext::")]
         bools = [word for word in words if word in ("true", "false")]
@@ -260,15 +277,116 @@ def parse_rows(text=None):
             "kind": kinds[0].split("::", 1)[1],
             "context": contexts[0].split("::", 1)[1],
             "creates": bools[0] == "true",
-            "face": tail[-2][1],
-            "note": tail[-1][1],
+            "face": cells[-2][1],
+            "note": cells[-1][1],
+            "face_kind": face_kind,
+            "facets": param_cells(groups[0][1]),
         })
     return rows
 
 
+def braced_blocks(group):
+    """那一组**里面**每一个花括号块（参数那一组是 {{...},{...}}；最外层那对是列表的语法）。
+
+    括号配对要跳过字符串与注释（一句说明里可以有花括号、也可以有引号），与 braced_row 同一套读法。
+    """
+    body = group.strip()
+    if not (body.startswith("{") and body.endswith("}")):
+        raise AssertionError("the parameter group is not a braced list: %r" % group[:60])
+
+    def skip_string(text, i):
+        i += 1
+        while i < len(text) and text[i] != '"':
+            i += 2 if text[i] == "\\" else 1
+        return i + 1
+
+    def skip_comment(text, i):
+        end = text.find("\n", i)
+        return len(text) if end < 0 else end
+
+    inner = body[1:-1]
+    blocks = []
+    i = 0
+    while i < len(inner):
+        if inner[i] == '"':
+            i = skip_string(inner, i)
+            continue
+        if inner.startswith("//", i):
+            i = skip_comment(inner, i)
+            continue
+        if inner[i] != "{":
+            i += 1
+            continue
+        depth = 0
+        start = i
+        while i < len(inner):
+            if inner[i] == '"':
+                i = skip_string(inner, i)
+                continue
+            if inner.startswith("//", i):
+                i = skip_comment(inner, i)
+                continue
+            if inner[i] == "{":
+                depth += 1
+            elif inner[i] == "}":
+                depth -= 1
+                if depth == 0:
+                    i += 1
+                    break
+            i += 1
+        blocks.append(inner[start:i])
+    return blocks
+
+
+def param_cells(group):
+    """参数那一组里逐参数的格 -> [{name, help, values, session_values, required, paths, spelled}]。
+
+    参数的形状（按位置）：名字 / 一句说明 / **命令行**那条路的闭集 / **交互**那条路的闭集 /
+    两条路都必填 / 哪一条路会履行它（按位或那几个符号）。后三格与那第三格一样可以省（省了就是
+    声明表默认的那一份：同一个闭集 / 两条路都要 / 只有交互那条路）—— 而**一个名字两条路那些行
+    必须逐格写出来**（见 two_path_problems）：那几行的"哪条路需要谁"就是这一票要判的东西，
+    "少写一格"不许在那里变成"默认值恰好也算过"。spelled = 那后三格写出来了没有。
+    """
+    out = []
+    for raw in braced_blocks(group):
+        #   那个块自己的外层花括号是列表的语法（同一个约定：braced_row 取的是行的正文）。
+        tokens = scan_row(raw[1:-1])
+        strings = [value for kind, value in tokens if kind == "string"]
+        if not strings:
+            raise AssertionError("a parameter of that group carries no name: %r" % raw[:90])
+        #   末三格从**后面**往前读：说明那一格是好几段相邻的字面量拼起来的，从前数数不准；而
+        #   闭集那一格既可以是字面量也可以是唯一那份符号（digest 的 scope 就是符号），所以只按
+        #   记号的样子认那三格，不去猜说明在哪结束。
+        at = len(tokens) - 1
+        paths = []
+        while at >= 0 and tokens[at][0] == "word" and (tokens[at][1].startswith("kOn")
+                                                       or tokens[at][1].startswith("kAs")):
+            paths.append(tokens[at][1])
+            at -= 1
+        spelled_required = at >= 0 and tokens[at][0] == "word" and tokens[at][1] in ("true", "false")
+        required = tokens[at][1] == "true" if spelled_required else True
+        if spelled_required:
+            at -= 1
+        spelled_session_values = at >= 0 and tokens[at][0] == "string"
+        session_values = tokens[at][1] if spelled_session_values else ""
+        #   闭集那一格（命令行那条路那一份）：字面量或唯一那份符号都行 —— digest 的 scope 就是符号，
+        #   所以这里只认"记号在那儿"，不去猜它是什么。
+        values = ""
+        if at - 1 >= 0 and tokens[at - 1][0] in ("string", "word"):
+            values = tokens[at - 1][1]
+        out.append({"name": strings[0], "values": values,
+                    "session_values": session_values,
+                    "required": required,
+                    "paths": sorted(paths) if paths else [ON_THE_SESSION_PATH],
+                    "spelled": bool(paths),
+                    "spelled_required": spelled_required,
+                    "spelled_session_values": spelled_session_values})
+    return out
+
+
 def param_names(group):
     """那一组里的参数名（顺序）。"""
-    return [match.group(1) for match in re.finditer(r'\{\s*"([a-z][a-z0-9_]*)"\s*,', group)]
+    return [cell["name"] for cell in param_cells(group)]
 
 
 # ---- 对账：声明表 × 机读出口 ----
@@ -286,10 +404,13 @@ def face_problems(rows, payload, operators_seen=None):
     """表里那个算子面 == 注册表（名字 / 一句人话 / 参数表 / 那几位），两向。
 
     表里空着算子面的行必须**声明**为什么空着；它那一行也不许在注册表里冒充成"这一行的算子"
-    （撞名那一条要写在表里，而不是让注册表静默留下先注册者）。
+    （撞名那一条要写在表里，而不是让注册表静默留下先注册者）。一个名字两条路那些行另按路判一遍
+    （见 two_path_problems）。
     """
     problems = []
     declared = dict((entry["name"], entry) for entry in payload.get("operators") or [])
+    declared_session = dict((entry["name"], entry) for entry in payload.get("session") or []
+                            if isinstance(entry, dict))
     for row in rows:
         if not row["face"]:
             if not row["note"].strip():
@@ -319,12 +440,78 @@ def face_problems(rows, payload, operators_seen=None):
                                param_names(row["params"])))
         if face_requirements_problems(row, entry):
             problems.append(face_requirements_problems(row, entry))
+        #   **按路**：一个名字两条路那一行的等号（"同一句话 + 同一张参数表"）在两条路上各要成立 ——
+        #   只写着同一个名字不算（那正是"名字在就算"）。
+        if row["face_kind"] == "SessionRowFaceKind::TwoPaths":
+            problems.extend(two_path_problems(row, entry,
+                                              declared_session.get(row["command"])))
     if operators_seen is not None:
         wanted = sorted(row["face"] for row in rows if row["face"])
         got = sorted(operators_seen)
         if wanted != got:
             problems.append("the faces this criterion read out of the source are not the ones it counted"
                             " in the registry: source=%r registry=%r" % (wanted, got))
+    return problems
+
+
+def two_path_problems(row, entry, session_entry):
+    """**按路**说那条"一行一面 = 同一句话 + 同一张参数表"的等号（只有"一个名字两条路"那些行）。
+
+    三条，都要真的判得动：
+      * 这一行说得出**两条路各收哪些参数**：参数那一格至少有一个参数这一条路收（会履行它，或者在
+        这条路上是一根钉子），也至少有一个只有无头那条路收 —— 只写着一个名字（"名字在就算"）红；
+      * **同一张表**在两条路上都看得见：出口的 session 块那一节与注册表那一条报的是同一串参数名，
+        而"必填"那一格两边报的是同一个值（它只有一个出处）；
+      * 两条路的闭集不同的那一格（声明里两个字符串不同）：这个出口报的是**这条路**那一份取值 ——
+        "命令行那条路收 csv、交互那条路只写 json"因此是读得出来的那条读数，不是措辞。
+    """
+    problems = []
+    facets = row["facets"]
+    #   这一行的并集表必须**逐格**写出来（名字两条路都在，而"哪条路需要谁"不许靠默认值恰好也算过）。
+    unspelled = [cell["name"] for cell in facets
+                 if not (cell["spelled"] and cell["spelled_required"] and cell["spelled_session_values"])]
+    if unspelled:
+        problems.append("the row %s declares the operator face %s as one name with two paths and does not"
+                        " spell out the per-parameter cells of %r (a row that carries two paths says which"
+                        " path honors which parameter, cell by cell)"
+                        % (row["command"], row["face"], unspelled))
+    here = [cell["name"] for cell in facets
+            if ON_THE_SESSION_PATH in cell["paths"] or AS_A_PIN_ON_THE_SESSION_PATH in cell["paths"]]
+    headless_only = [cell["name"] for cell in facets
+                     if ON_THE_HEADLESS_PATH in cell["paths"]
+                     and ON_THE_SESSION_PATH not in cell["paths"]
+                     and AS_A_PIN_ON_THE_SESSION_PATH not in cell["paths"]]
+    if not here:
+        problems.append("the row %s declares the operator face %s and not one parameter this path takes:"
+                        " what is left is a name, not the two parameter tables that name promises"
+                        % (row["command"], row["face"]))
+    if not headless_only:
+        problems.append("the row %s declares the operator face %s and not one parameter of the headless"
+                        " entry alone: this is not the 'one name, two paths' it declares itself to be"
+                        % (row["command"], row["face"]))
+    if session_entry is None:
+        problems.append("the row %s declares the operator face %s and the exit's session block does not"
+                        " report that command at all (one name carries one table, and both of its paths"
+                        " are rendered from it)" % (row["command"], row["face"]))
+        return problems
+    reported = [param for param in session_entry.get("params") or []]
+    names_here = [str(param.get("name", "")) for param in reported]
+    if names_here != [cell["name"] for cell in facets]:
+        problems.append("the row %s carries the parameters %r and the exit's session block reports %r for"
+                        " that name: one name carries one table, so the two spellings have to be the same"
+                        " list" % (row["command"], [cell["name"] for cell in facets], names_here))
+        return problems
+    for cell, param in zip(facets, reported):
+        if bool(param.get("required")) != bool(cell["required"]):
+            problems.append("the parameter %s of %s is declared required=%r and the session block reports"
+                            " required=%r (that cell has one source: the declaration)"
+                            % (cell["name"], row["command"], cell["required"], param.get("required")))
+        if cell["session_values"] and cell["session_values"] != cell["values"]:
+            want = [value for value in cell["session_values"].split(",") if value]
+            got = [str(value) for value in param.get("values") or []]
+            if got != want:
+                problems.append("the parameter %s of %s takes %r on this path (declared) and the session"
+                                " block reports %r" % (cell["name"], row["command"], want, got))
     return problems
 
 
@@ -414,10 +601,10 @@ class TheDeclarationIsTheOnlyPlaceTest(unittest.TestCase):
         problems = requirement_problems(self.rows, self.payload)
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_the_third_front_end_has_no_such_entry_for_every_action(self):
-        """命令行那个程序里那族动作**一条也不是**"跑了但判定否"：它是"这个前端没有这条入口"。"""
-        faces = [row for row in self.rows if row["face"]]
-        self.assertTrue(faces, "no action row declares an operator face => this criterion spins on nothing")
+    def test_the_third_front_end_has_no_such_entry_for_the_session_only_actions(self):
+        """命令行那个程序里，**只有交互那一半**的那些动作一条也不是"跑了但判定否"：是"这个前端没有这条入口"。"""
+        faces = [row for row in self.rows if row["face"] and row["face_kind"] == "SessionRowFaceKind::Session"]
+        self.assertTrue(faces, "no session-only row declares an operator face => this criterion spins on nothing")
         for row in faces:
             argv = [MMDM, row["face"]]
             for name in param_names(row["params"]):
@@ -429,6 +616,46 @@ class TheDeclarationIsTheOnlyPlaceTest(unittest.TestCase):
                                  "the command line answered %d for %s (this front end has no such entry is"
                                  " 3; 'it ran and judged no' would be 1): %s"
                                  % (proc.returncode, row["face"], fold(proc.stdout + proc.stderr)))
+
+    def test_the_two_path_row_really_has_an_entry_on_both_paths(self):
+        """**按路**：一个名字两条路那一行在命令行那个程序里**有**入口（不是"没有这条入口"），
+        而它自己那一条路的要求（--model）照样是具名的拒绝。
+
+        这两条合起来才是"两条路都在"：把无头那一半拿掉 ⇒ 这里是 3（而不是"跑了但判定否"）；
+        把交互那一半拿掉 ⇒ 上面那一条行为判据（本票的新模块）红。
+        """
+        rows = [row for row in self.rows if row["face_kind"] == "SessionRowFaceKind::TwoPaths"]
+        self.assertTrue(rows, "no row declares the one name with two paths => this criterion spins on nothing")
+        for row in rows:
+            argv = [MMDM, row["face"]]
+            for name in param_names(row["params"]):
+                argv += ["--" + name, "1"]
+            with self.subTest(operator=row["face"], path="headless"):
+                proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
+                                      errors="replace", timeout=600, cwd=ROOT)
+                self.assertNotEqual(proc.returncode, 3,
+                                    "the command line answered %d for %s: 'this front end has no such"
+                                    " entry' is 3, and this row declares that the headless path is one of"
+                                    " the two it serves: %s"
+                                    % (proc.returncode, row["face"], fold(proc.stdout + proc.stderr)))
+            #   这一条路**自己**需要的那几个参数（这一行说"两条路都真的需要"的那几个之外的那些）：
+            #   给了别的、就是没给 --model ⇒ 具名拒绝（rc=2），而"拒绝"不是"判定否"（rc=1）。
+            required = [cell["name"] for cell in row["facets"] if cell["required"]]
+            self.assertTrue(required, "the two-path row requires nothing at all => nothing to drive with")
+            required_argv = [MMDM, row["face"]]
+            for name in required:
+                required_argv += ["--" + name, "1"]
+            with self.subTest(operator=row["face"], path="required-only"):
+                proc = subprocess.run(required_argv, capture_output=True, text=True, encoding="utf-8",
+                                      errors="replace", timeout=600, cwd=ROOT)
+                self.assertEqual(proc.returncode, 2,
+                                 "the command line answered %d for %s with only its required parameters:"
+                                 " the headless path's own requirement has to be a refusal (2), never 'it"
+                                 " ran and judged no' (1): %s"
+                                 % (proc.returncode, row["face"], fold(proc.stdout + proc.stderr)))
+                self.assertIn("--model", proc.stdout + proc.stderr,
+                              "that refusal has to name the parameter this path needs: %s"
+                              % fold(proc.stdout + proc.stderr))
 
     def test_the_second_list_is_gone_from_the_source(self):
         problems = second_list_problems(ROOT)
@@ -456,7 +683,9 @@ class TheDeclarationIsTheOnlyPlaceTest(unittest.TestCase):
         #   反证三：让一行**没有算子面**的名字在注册表里冒充成"这一行的算子"（声明带数据 + 参数表相同）
         #   ⇒ 必须点名那一行（撞名那一条只许是表里声明的那一种）。
         payload = copy.deepcopy(self.payload)
-        faceless = next(row for row in self.rows if not row["face"] and row["kind"] == "Action")
+        faceless = next((row for row in self.rows if not row["face"]), None)
+        self.assertIsNotNone(faceless, "no faceless row is left in the declaration table => this arm spins"
+                                       " on nothing")
         payload["operators"].append({
             "name": faceless["command"],
             "summary": faceless["doc"],
@@ -489,6 +718,46 @@ class TheDeclarationIsTheOnlyPlaceTest(unittest.TestCase):
         self.assertEqual(len(problems), 2, "the scan named %r (it has to name both the second list and the"
                          " name it is known by)" % (problems,))
         self.assertIn("src/gui/session_executor.cpp", "\n".join(item[0] for item in problems))
+        #   反证五：把"一个名字两条路"那一行的算子面改回**空**（撞名那条说明已经不在了，所以它现在
+        #   是一句没说清的沉默）⇒ 必须点名那一行 —— 收口之后这一行再也不能没有面。
+        rows = [dict(row) for row in self.rows]
+        victim = next((row for row in rows if row["face_kind"] == "SessionRowFaceKind::TwoPaths"), None)
+        self.assertIsNotNone(victim, "no two-path row in the table => this arm spins on nothing")
+        victim["face"] = ""
+        victim["note"] = ""
+        problems = face_problems(rows, self.payload)
+        self.assertTrue(problems, "the two-path row lost its face and says nothing about it, and this"
+                                  " criterion is still green")
+        self.assertIn(victim["command"], "\n".join(problems))
+        #   反证六：把那一行的**两条路**改成只有一条（每个参数都标成"只有无头那条路会履行它"：
+        #   名字还在、面还在，而这一行说的事情已经不是"一个名字两条路"了）⇒ 必须点名那一行。
+        rows = [dict(row) for row in self.rows]
+        victim = next((row for row in rows if row["face_kind"] == "SessionRowFaceKind::TwoPaths"), None)
+        self.assertIsNotNone(victim, "no two-path row in the table => this arm spins on nothing")
+        victim["facets"] = [dict(cell, paths=[ON_THE_HEADLESS_PATH]) for cell in victim["facets"]]
+        problems = face_problems(rows, self.payload)
+        joined = "\n".join(problems)
+        self.assertTrue(problems, "a row that declares its name and only one of its two paths is green =>"
+                                  " this criterion only judges 'the name is there'")
+        self.assertIn(victim["command"], joined)
+        #   反证七：把这条路收的取值那一格（--format 在两个出口各报自己那一份）改坏 ⇒ 必须点名那一个
+        #   参数（"哪条路收哪个取值"是这条路自己的读数，不是措辞）。
+        payload = copy.deepcopy(self.payload)
+        victim = next((row for row in self.rows if row["face_kind"] == "SessionRowFaceKind::TwoPaths"), None)
+        self.assertIsNotNone(victim, "no two-path row in the table => this arm spins on nothing")
+        session_entry = next(entry for entry in payload["session"] if entry["name"] == victim["command"])
+        narrowed = [cell for cell in victim["facets"] if cell["session_values"]
+                    and cell["session_values"] != cell["values"]]
+        self.assertTrue(narrowed, "the two-path row declares no per-path value set => this arm spins on"
+                                  " nothing")
+        for param in session_entry["params"]:
+            if param["name"] == narrowed[0]["name"]:
+                param["values"] = [value for value in
+                                   (narrowed[0]["values"] or "").split(",") if value]
+        problems = face_problems(self.rows, payload)
+        self.assertTrue(problems, "the session block reports the command line's value set for this path and"
+                                  " the criterion is green")
+        self.assertIn(narrowed[0]["name"], "\n".join(problems))
 
 
 class TheScriptDrivesTheSessionThroughTheOperatorTest(unittest.TestCase):
