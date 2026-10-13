@@ -153,3 +153,26 @@ bench 那一跑是"我动了每次调用都走的共享路"这条纪律要的（
 | ① 把"按路"那一格跳过（只在无头那条路上问） | `src/operators/registry.cpp` 的 gate | 1 | `test_a_rule_about_the_values_themselves_is_asked_on_both_paths`: `the reading FACE_FLAG_SCOPE_INVOKE is not exactly one line: []`（交互那条路不再拒绝，那一跑真的动了） |
 | ② 拿掉无头那条路自己的 `--model` 拒绝 | `src/eval/dump_bones_operator.cpp` | 1 | `test_every_refusal_it_had_is_still_a_refusal_with_the_same_code (case='missing --model')`: `rc=1, expected 2` |
 | ③ 把"收下开关不用"写回来（交互路上 `--start` 收下当没看见） | `src/gui/session_executor.cpp` 那条前置判定 | 3 | `test_each_switch_of_the_headless_path_is_a_named_refusal (flag='start')`: `FACE_SWITCH_START is not exactly one line: []`；`test_the_refusals_did_not_move_the_session`；`test_the_refusals_wrote_nothing_at_all (marker='LEFT_BEHIND_SWITCH_START_JSONL')`（那条路真的写了一份产物出来） |
+
+### rebase 到 a2fe39a 之后（复核第二轮）
+
+- **rebase 本身是干净的**：`git rebase main` 一次过，没有冲突文件 —— 票 06/07 与我改的那些位置没有文本交叠。但"没冲突"不等于"两边都在"，所以落完按**内容**逐条核过：`src/operators/session_family.cpp` 里 06 那行 `toggle_physics` 与我这边的 `paths` / `session_values` / `TwoPaths` 都在（那张表既能装一条路也能装两条路）；`src/gui/session_executor.cpp` 里 06 的 `run_menu_action()`、07 的 `ask_choice` / `ask_path` 与我这处的"按路具名拒绝"都在；`src/gui/app_session.{h,cpp}` 里 07 的答复队列 `next_answer`、06 的 `AppActionLanding` 表与我的 `model_pin` 都在；`src/cli/api_json.cpp` 的 `param.required`、`src/gui/file_dialogs.h` 的 `ask_a_question`、`tests/run_all_collect.py` 的 `test_129_one_name_two_paths` 预算键、`tests/test_124…` 的按路那几条也都在。`quit-with-save-prompt/01` 的东西没有出现在这一支上（它还没落 main），没有可丢的。
+- 新 sha：**38c5f8d**（这两笔重放之后；旧 sha `8c5f2d6` 已按排程交给票 08 当基底）。
+
+四条读数（rebase 之后重跑，不许拿旧读数）：
+
+    $ mise run build                                ->  [OK] build/mmdm.exe
+    $ mise run test --tier fast --no-build          ->  [RESULT] passed 2522, failed 0, errored 0, skipped 0, unknown 0（[OK] tests）
+    $ mise run test --tier self-test --no-build     ->  [RESULT] passed 260, failed 0, errored 0, skipped 0, unknown 0（[OK] tests）
+    $ MMDM_TEST_LOAD=idle mise run bench --no-build ->  [OK] bench（8 item(s), 8 measured, 0 void, 0 invalid, elapsed 93.185s）
+                                                       读数：build/bench-results/20261013T132129Z-bench.txt
+
+三条现场反证（rebase 之后按新形状再跑一遍；各改一处、看着它红、改回；三条都改回并重建后整跑 `passed 2522, failed 0`）：
+
+| 反证 | 红的条数 | 点名的那一句 |
+|---|---|---|
+| ① 把"按路"那一格跳过（只在无头那条路上问） | 1 | `test_a_rule_about_the_values_themselves_is_asked_on_both_paths`: `the reading FACE_FLAG_SCOPE_INVOKE is not exactly one line: []` |
+| ② 拿掉无头那条路自己的 `--model` 拒绝 | 1 | `test_every_refusal_it_had_is_still_a_refusal_with_the_same_code (case='missing --model')`: `rc=1, expected 2` |
+| ③ 把"收下开关不用"写回来（交互路上 `--start` 收下当没看见） | 3 | `test_each_switch_of_the_headless_path_is_a_named_refusal (flag='start')`: `FACE_SWITCH_START is not exactly one line: []`；`test_the_refusals_did_not_move_the_session`；`test_the_refusals_wrote_nothing_at_all (marker='LEFT_BEHIND_SWITCH_START_JSONL')` |
+
+记账一处（过程，不在产品里）：反证 ③ 的第一次改动我把 `src/gui/session_executor.cpp`（1107 行）整文件重写，读回来时被行数上限截短了 —— 构建当场报 `C1075`（所以那一次没有取到读数）。用 `git checkout --` 恢复到提交状态、改成定点替换重做，上面那三个读数才是它的。截短的那一版没有进任何提交，工作树现在是干净的（三条反证的改动都已撤掉：`grep -c '反证（临时'` 在那三个文件里都是 0）。
