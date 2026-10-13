@@ -4,7 +4,15 @@
 
 **Blocked by:** 移除会话命令层的第 06 票（菜单与入口改接线）与第 07 票（两个 Python 出口分家）。
 
-**Status:** ready-for-agent
+**Status:** landed（落地：main `4718db3`，三笔 —— `48d9ec3` 退出前询问保存 + `61d9fcc` 判据 + `4718db3` 复核收口；rebase 到 main 之后重跑。tech lead 复核（独立于它的自测）：
+① 自跑快档 **2558 passed / 0 failed / 0 errored / 0 skipped**（rebase 之后那一遍；rebase 之前那一遍是 2532/0）。
+② 我自己驱动了退出那条路的每一支（离屏窗口 + 注入队列）：`cancel` ⇒ `[QUIT] quit dirty=1 asked=1 branch=cancel landed=- closes=0`；`discard` ⇒ `closes=1`；**没保存过的会话**选 `save` ⇒ 先取走三岔答案（1/2），保存那一步再要一次路径（2/2），产出 `quitprobe.mmdm` 4170 字节、`[OK] saving project … sha256=8d2dcd7a…`，`[QUIT] … branch=save **landed=script:save_project** closes=1`。
+③ **已经保存过的会话**（`open-project` 进来、`from_project=1`、真的编辑过 ⇒ `dirty=1`）选 `save` ⇒ **只取走一个答复**（`answer 1/1`，**没有再问路径**），写回**原处**：4180 字节、sha 从 `8d2dcd7a…` 变成 `7fe2611c…`，之后那一格里 `dirty=0`（保存成功 ⇒ 不算脏）。
+④ **关窗**那一路走同一行：`[CLOSE] window close-event outcome_closes=0 window_visible=1`（cancel）与 `outcome_closes=1 window_visible=0`（discard）——"窗口真的关了没有"是活控件读数。
+⑤ 有改动 + **没装队列** + 离屏 ⇒ 具名拒绝，原话含 *"a modal question is NEVER shown … and **the user is NOT pretended to have cancelled**"*，并给出两条驱动办法（正是我要的形状）。
+⑥ 新那一格我自己读过：`dirty=False → 编辑一次 → True`（`undo_depth=1`），保存点是**编辑版本 vs 存盘点**，不是"账行数"。
+⑦ bench 它跑了两遍：一份 `measured=7 void=1 invalid=1`（交白卷的是 `edit_excess_over_digest_growth` —— 同一次跑内两臂之差、随负载漂，而这一票一个字节没动编辑那条路）、一份 `8 measured / 0 void / 0 invalid`；两份都留着，我核过两份的 `load=` 声明与读数行。
+⑧ 它跟着动的既有判据只有一处且是机制驱动：`tests/test_82_i18n_catalog` 的 `SCAN_FILES` 加进 `src/gui/file_dialogs.cpp`（那个文件多了界面文本调用点，那条判据的双向规矩就是这个）——那一处红是我自己在施工中的树上先看到的）
 
 - [x] 没有未保存改动时退出不问；有改动时问一次，三个分支各走到该走的地方。
 - [x] 已经保存过的会话"保存"直接存回原处（不再弹路径对话框）；没保存过的才要路径。
