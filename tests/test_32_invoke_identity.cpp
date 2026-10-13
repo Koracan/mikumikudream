@@ -8,7 +8,7 @@
 #include "io/vmd_file.h"
 #include "io/vmd_reader.h"
 #include "operators/registry.h"
-#include "operators/session_family.h"   // 那一族动作的算子面（声明表本身，不是这里抄的一份名单）
+#include "operators/session_decls.h"   // 那一族动作的算子面（声明表本身，不是这里抄的一份名单）
 
 #include <algorithm>
 #include <cstdint>
@@ -147,8 +147,8 @@ void operator_declarations(const std::string& model_path, const std::string& mot
     //   唯一的声明。
     std::vector<std::string> want_poll = {"content_digest", "ik_takeover", "motion_delete_key",
                                           "motion_restore_record", "motion_set_key"};
-    for (const mmdm::SessionRowDecl& row : mmdm::session_rows()) {
-        if (!row.operator_face.empty()) want_poll.push_back(row.operator_face);
+    for (const mmdm::SessionDecl& row : mmdm::session_decls()) {
+        if (row.face_note.empty()) want_poll.push_back(row.name);
     }
     std::sort(want_poll.begin(), want_poll.end());
     const std::vector<std::string> want_editors = {"ik_takeover", "motion_delete_key",

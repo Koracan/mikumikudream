@@ -104,6 +104,15 @@ private:
 // （set_session_access）—— 窗口里的控制台、窗口探针那条「跑代码」的 op、命令行上的脚本入口都经
 // 它，所以「一段 Python 看得见哪个会话」只有一个答案。
 
+//   「问一句 / 要一个路径」的答复：界面层那一层给脚本的那条能力。**答案由驱动方喂**（今天那条
+//   答案队列），这一侧只把答复原样交出去 —— 它自己不去点对话框、也不猜一个默认答案。
+//   没有答案就是一次**具名拒绝**（拒绝 = 什么都没做）。
+struct UiAskAnswer {
+    bool refused = false;
+    std::string answer;            // 答复：选中的那一个答案 / 一条路径
+    std::string refusal;           // refused 时：那一句具名拒绝（与命令行上说的逐字相同）
+    std::vector<std::string> report;   // 要原样打出来的那几行（谁在问、答案从哪来、取了第几个）
+};
 class SessionAccess {
 public:
     virtual ~SessionAccess() = default;

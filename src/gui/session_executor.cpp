@@ -513,7 +513,7 @@ mmdm::SessionActionAnswer run_session_action(
     } else if (name == "reset_physics") {
         //   与菜单同一个命令名、同一处实现：AppSession::reset_physics（只在实时预览下做事，别处具名拒绝）。
         outcome = session.reset_physics();
-    } else if (command == "toggle_physics") {
+    } else if (name == "toggle_physics") {
         //   与菜单同一个命令名、同一处实现：AppSession::toggle_physics（切的是会话的 profile，
         //   切一次 = 用新 profile 重建会话；没有会话时具名拒绝）。
         outcome = session.toggle_physics();
