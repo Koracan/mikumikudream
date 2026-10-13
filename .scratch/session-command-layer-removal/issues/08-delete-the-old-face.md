@@ -4,7 +4,20 @@
 
 **Blocked by:** 04, 05, 06, 07, 10, 11.
 
-**Status:** ready-for-agent
+**Status:** landed（落地：main `19a3ee3f`）。分支上的账：`db2b753b` 删掉旧面 → `7bc29df6`/`f3484937` 记账 → 两次重放（`61d62aeb`、票 06/07/B 落地后一次）→
+判据重述三块（`a7e21f9f` t08c 主张级 + mcp 两处产品硬伤、`66cabea9` t08d 调用点、`1a2f2308` t08e 合成后做绿）→ `e3e0e553`/`d111f3f8` 调用者那一半与预置阶段 → `19a3ee3f` 票面恢复（重放时被吃掉的一整块记账补回）。
+
+**tech lead 复核（独立于实现者的自测）**：
+① 我自己在四个节点各跑过一遍快档；落地前那一遍是 **`passed 2552, failed 4, errored 0, skipped 0, unknown 0`**，4 条红**就是有意留给票 09 的那四条**（`test_108`×2 + `test_118`×2，同一句散文原来住在被删的那一节里）；**自检档 260 / 0**；`mise run portable-build` 跑到 `[OK] …\build\portable-build\mmdm.exe`，预置阶段 `name=package ran=1 rc=0` 且三条包内文档判据全绿。
+② 我自己从产品输出读的最终读数：`--api-json` 顶层键 **6 个**（`session` 整个不见）、`operators` **44** 条；`--help` 里 `mmdm.session` **0 次**；脚本里 `getattr(mmdm,"session",…)` ⇒ `NO-SUCH-ATTR`；mcp `session`/`shot` 都 `no such entry …（it declares: help, kill, list, op, py, request, status）`；**四类前端逐字节相同** —— CLI `dump_bones` 产物 sha256 `18faf1c0bbc6eb5d`、窗口那条交互路产物 sha256 `2030ebd011e926b1`，两条都与删之前的 main 逐字节相同。
+③ bench 在合成后的树上单独跑过一次（先声明 `load=one bench run alone (…)`）：`8 item(s), 8 measured, 0 void, 0 invalid`（`build/bench-results/20261013T162413Z-bench.txt`）—— 这一票把 `benchmarks/*.py` 五个文件与 `tools/per_command_baseline.py` 的**被测命令声明文本**全换了，属于'被它守护的契约改了'，所以必须跑。
+④ **我拦下/查出并修掉的产品缺陷**（都不是判据问题）：`mcp/mmdm-mcp.py` 被删动词那一次编辑**吃掉了 `api_table()` 的 def 行**（`op`/`request` 一调就 NameError，而 `--help`/`list` 照样绿 ⇒ 只看用法文本的判据发现不了）与 **`COMMANDS` 少了 `kill` 那一行**；`tools/check_portable.py` 还在调已删的 `api_doc.session_commands` ⇒ **预置阶段 AttributeError、全量档一个模块都跑不起来**；`benchmarks/` 两处机械迁移把带双引号的表达式塞进 JSON 字符串**没转义** ⇒ 那几条请求常量根本不是合法 JSON、一跑就 `JSONDecodeError`。
+⑤ **我自己的两个教训（写在这里免得下一个人重犯）**：(a) 我先前把 mcp 那句动词表原样打印出来当证据，却没拿它跟'应该有哪几个动词'对账，于是漏掉了 `kill` —— **读一份清单不等于拿它对账**；(b) 这一票我按'文件清单'分配任务，**漏了四类调用者**（`set_session_binding(` 改名、文档那一节、裸字符串 `"session"`/`"shot"`、`tools/check_portable.py`），后两轮因此改成**按'被删的名字'找调用者**与**按'这一档必须绿'当契约**。
+⑥ rebase 的一处坑（记下来）：`git rebase` 冲突里 `--theirs` 是'正在重放的那一笔的原始版本'，**不等于分支的最终内容** —— 我第一遍解冲突时因此吃掉了 t08c 那一整块记账与我在 main 上写的号更正，核对（段落标题 + 行数 552→472）时发现并从重放前的分支头 `00f5eaed` 整份取回 + 手工补回更正。
+
+**有意留下一段时间的红（不属于本票）**
+- **交给票 09 的四条**：`tests/test_108_…` 与 `tests/test_118_…` 各 2 条（那句 'the same edit writes the same bytes in both previews…' 原来住在被删掉的那一节里；判据一字未改，09 重渲染时补回存活的节）。
+- **全量档既有红（我在 main 的内容上跑干净基线量出来的，与本票无关）**：`test_60_file_actions` **整模块 void**（`started 34 windows (budget 31)`）、`test_61`×2、`test_62`/`test_63`（动作表/账 `20 != 19`，票 06 的 `mmdm_action_view_physics`）、`test_65`（票 10/11 集中拒绝句之后的旧判词）。这四条/五个模块由 tech lead 在本票落地后单独收。
 
 - [ ] 那一族名字在四类前端上都不再存在，且报的是"没有这个名字"，不是含糊的失败。
 - [ ] 代码里不再有那个层的词（含面向用户的 `session.` 前缀判词）；帮助与机读出口里也不再出现。
