@@ -755,8 +755,11 @@ class ContractTest(ProbeCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         found = action_names(proc)
-        #   20 = 16 + 票 02 加的那两条预览格子的动作（导出预览 / 实时预览）+ 票 05 加的重置物理
-        #   + 票 06 加的物理预览（那一条切的是**会话的** profile，落在 toggle_physics 那条算子上）。
+        #   20 = 19 + 1（两截的来历都读过 commit，与 test_61 / test_62 / test_63 同一份口径）：
+        #     * 19 里已经含着物理预览那一行（gui-wiring 09 的 48b721b7 把它从 14 改到 15）与
+        #       重置物理那一行（real-time-preview 05 的 64cb775a，18 -> 19）；
+        #     * +1 是菜单改接线那一票把“导入 PMX · VMD”拆成两项（open_model / open_motion，
+        #       session-command-layer-removal 06 的 cbc15fd0）。
         self.assertEqual(len(found), 20, sorted(found))
         line = found.get("mmdm_action_view_align_camera")
         self.assertIsNotNone(line, sorted(found))
