@@ -67,13 +67,15 @@ REAL_TIME = "real-time"
 BEAT_SAMPLES = 5
 BEAT_GAP_S = 0.25
 
-#: 会话命令（这一票唯一那条会写文件的命令）与它印答案那一行的标记。
+#: 会话面上的那条命令（这一票唯一那条会写文件的命令）与它印答案那一行的标记。参数名 `path` 取自
+#: 那条声明（算子面收的就是它）。
 SCREENSHOT_COMMAND = "screenshot"
 PRESS_MARKER = "SHOT"
-#: 那一段脚本：跑那条会话命令，把它返回的那个对象**原样**印出来（判据读的就是产品自己的读数）。
+#: 那一段脚本：经**算子面**跑那条会话命令，把它答案里那份数据（这一跑自己产出的会话状态文档，那几个
+#: 读数就在里面）**原样**印出来（判据读的就是产品自己的读数）。
 PRESS_SCRIPT = ("import json\n"
                 "import mmdm\n"
-                "print('%s', json.dumps(mmdm.session.%s(%%r), sort_keys=True))\n"
+                "print('%s', json.dumps(mmdm.invoke_operator('%s', path=%%r)['data'], sort_keys=True))\n"
                 % (PRESS_MARKER, SCREENSHOT_COMMAND))
 #: 夹具（单关节摆：动作只有 0 与 40 两个关键帧）与两次挪游标落的帧。
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")

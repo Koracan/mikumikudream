@@ -221,3 +221,105 @@
   形状的问题，记在这里免得下一个人以为是什么约定。
 * `src/cli/embedded_python.cpp:48` 还留着一句 `void attach_session_namespace(PyObject* module);`（全仓无定义、
   无调用）—— 那是旧面的名字，按勾选项 2 该收掉；已在会话里报给 tech lead（派给正在动那个文件的 t08c）。
+
+## Comments（实现者记账，票 08 第四轮：把合成后的快档做绿，t08e）
+
+工作树 `t08e`（分支 `sclr/08e`，切自 `sclr/08`）。合成之后的快档读数是
+`passed 2524, failed 6, errored 26`：其中 **4 条红是故意留给票 09** 的那句散文（test_108 / test_118 各两条，
+判据一字不动、这一轮一个字节都没碰）；剩下的 **26 条 error + 2 条 fail 全是"调用点那一半还没重述"**——
+旧面那一族的名字还留在判据自己的驱动文本 / 行键 / 读法里，于是那些模块在 `setUpClass` 里就炸，
+或者驱动文本跑不起来。这一轮只做这 28 条：没有一条判据被改弱、删掉或放宽。
+
+下面每一条 = 「改前判什么 / 改后判什么 / 读数」。单模块读数是
+`mise run test --pattern "<模块>.py" --no-build`（构建新鲜）；五份一起跑那一次 = 76 个用例 0 红。
+
+1. `tests/test_110_first_press_shows_the_session.py`（**8 条 error → 8 绿**）
+   * **改前**：`PRESS_SCRIPT` 拼的驱动文本是旧面的 `mmdm.session.screenshot(<path>)`（机械迁移漏下的那一处）；
+     脚本入口当场 `AttributeError` ⇒ 八条判据全都读不到 `SHOT` 那一行
+     （`the script printed no SHOT line: … "ok": false, … "exit_code": 1`）。
+   * **改后**：`mmdm.invoke_operator('screenshot', path=…)['data']`。判的还是同一件事：**每一次按下写出来的
+     字节**（答案里那几格 sha256 / 字节数 / 宽高 vs 盘上那份 PNG 自己算一遍）与**来路是真窗口**。
+     这一次重述在读数上是**恒等**的：旧面那条调用返回的就是答案里那份数据
+     （`py_session_command` 交的是 `session_state_object(name, result.state_json)`），换成算子面取的是同一份文档。
+   * **读数**：8/8 绿（窗口冷启 1 ≤ 预算 1）。
+
+2. `tests/test_114_the_world_keeps_running.py`（**1 条 fail → 绿**）
+   * **改前**：`TheFramePushCarriesItsPhysicsTest` 那条"这六条 op 真的按这个顺序跑过"读 `[STEP]` 那一行时
+     op 那一格用的是 `(?P<op>\S+)`。机械迁移把那条 op 从 `console:import mmdm`（第一个词恰好就是判据记下的
+     那个缩写）换成 `console:mmdm.invoke_operator('set_preview', name='real-time')['data']`——**这串带空格**，
+     `\S+` 只读到第一个空格 ⇒ 判据手里成了 `console:mmdm.invoke_operator('set_preview',`，
+     与它自己那份 `printed_ops` 对不上（`"…" not found in {…}`）。
+   * **判的是什么**：那条判据判的是**顺序**（这六条 op 按这个顺序各跑过、而且跑在同一台窗口上），
+     不是"op 文本不许带空格"；产品那一侧印的本来是 `op.text` **原样**，`\S+` 是读法上的一个缩水。
+   * **改后**：op 那一格读到 ` ok=` 之前为止（`(?P<op>.*?) ok=[01] status=\S+`），`printed_ops` 逐条
+     照抄交进去的那一串（含空格）。**比从前更强**：从前只比"第一个词"，现在比交付的整串 op 文本落在它自己的序号上。
+   * **同一类的全仓扫描**：`tests/` 里按空白切 op 那一格的只有本模块（`test_91` 用的是 `(?P<rest>.*?) ok=`，
+     其余模块按前缀 / 子串挑行）⇒ 没有第二处要收。
+   * **读数**：27/27 绿（窗口冷启 2 = 预算 2）。
+
+3. `tests/test_117_the_real_time_criteria_and_their_anchors.py`（**4 条 error → 绿**）
+   * **改前**：`ARM_SCRIPT` 那一条臂的头上是 `session = mmdm.session` + `session.<名字>(…)`——与第 1 条同一种病
+     （机械迁移漏下的调用点）。那条臂进程跑不起来 ⇒ `setUpClass` 里那句断言把这一类全记成 error
+     （`the arm opened-real-time did not run:` 后面跟的是 app-session 的开启读数）。
+   * **改后**：脚本头上是一个 `named(name, **params) -> mmdm.invoke_operator(name, **params)['data']`，
+     每一条会话动作按**算子面**点名字与**参数名**（`select_bone(index=)` / `set_frame(frame=)` /
+     `edit_pose(component=, value=)` / `digest(scope=, frame=, start_frame=, preview=)`）。
+     切预览那一次留着**答案本身**（不取 `['data']`），因为那一行印的 `ok` 那一格问的是"这条请求跑起来了没有"——
+     从前它是旧面那份数据里**没有**的一格（恒为 null），现在是答案上的一格（真的读数）。
+     判的还是同一件事：两条臂在同一串命令之后、**导出态**点名到的证据与外观**逐位相同**，而两条臂自己
+     那一份世界**不同**（控制组）。
+   * **读数**：15/15 绿（窗口冷启 3 = 预算 3；两条臂都真的跑完了）。
+
+4. `tests/test_125_the_readings_are_their_own_operators.py`（**14 条 error → 绿**）
+   * **改前**：① 它自己那几处读表用的是**旧形状的行键**（`row["command"]` / `row["note"]`，那是
+     `SessionRowDecl` 那一版的格子）⇒ 两条类都在 `setUpClass` 里就 `KeyError: 'command'`；
+     ② 那个"两条面同值"的对照臂是旧面 `mmdm.session.*`。
+   * **改后**：① 行键跟到今天的 `SessionDecl`：名字读 `row["name"]`，"有没有算子面"读 `row["face_note"]`
+     （空 = 有，此时 `row["face"]` 就是那个名字）——这一族读法与 `test_122` / `test_124` 那个解析器的
+     接口键名**对死**（`test_122` 用的是同一族读法，这一轮没有让它红）；② 对照臂落到**另一端那条已发布面**
+     （脚本入口的 `mmdm.invoke_operator(…)['data']`，窗口那条 `console:` op 与它共用同一个执行器），
+     参数名与值**从声明表推导**（`params_of`，摘要那一条的四格照声明补齐），不手抄名录。
+     判的还是同一件事：四条读数各有一条读数行、各有一个算子面；格子的归属由两处声明互相判（多一格少一格都红）；
+     同一条读数在**两条面**上答出来的那几格**逐位相同**。测试名与印出来的那几行改成说"script face"
+     ——"旧面"这个名字在判据里已经无从指认了。
+   * **读数**：14/14 绿（窗口冷启 1 = 预算 1）。
+
+5. `tests/test_131_the_old_face_is_deleted.py`（**1 条 fail → 绿**，本票自己的模块）
+   * **改前**：正控那条钉的是那份会话状态文档有 **25** 格（写它时在旧基座上数出来的：信封 3 格 + 会话自己 22 格）。
+   * **改后**：**26**。多出来那一格既不是本票带来的，也不是判据放宽：`git log -S 'SessionCell::Dirty'` 说是
+     **退出前询问保存**那一支（`48d9ec39 qsp: 票 01`，票面写的就是"会话那一格保存点"）落进来的
+     **会话保存点** `dirty`，它落在"会话自己那几格"里（信封 3 + 会话 23 = 26）。
+     判法一字未动：**恰好**是今天那份文档的格数（脚本入口与控制台两条正控读的还是同一个数）。
+   * **一处与票面不同的记账**：tech lead 记的"多出来的那条来自票 06"我这里读到的不是这样——票 06 长大的是
+     **动作那一行**（`test_66` 的 19 → 20，`mmdm_action_view_physics`），不是这份状态文档。
+     `src/operators/session_state.cpp` 的表与旧基座（`8c5f2d6`）逐行比，**只多** `dirty` 那一行。
+   * **读数**：12/12 绿（窗口冷启 3 = 预算 3）。
+
+### 这一轮改了哪些文件
+
+* `tests/test_110_first_press_shows_the_session.py`、`tests/test_114_the_world_keeps_running.py`、
+  `tests/test_117_the_real_time_criteria_and_their_anchors.py`、
+  `tests/test_125_the_readings_are_their_own_operators.py`、`tests/test_131_the_old_face_is_deleted.py`。
+* `src/` **一个字节都没动**：这 28 条全是判据自己的驱动文本 / 行键 / 读法，外加一个跟着产品走的数。
+* 四条故意留红的（test_108 / test_118 各两条，同一句散文）没碰；`Status:` 没动；
+  `mmdm.api` / `mmdm.control` 的版本字符串没动。
+* 做法：`edit` 工具在这个工作树里**能用**（上一轮记的那个 `ReplaceFileW EIO (Win32 1175)` 没在这里复现）；
+  这一轮仍按票面那条纪律做——进程内算出新全文 + 整份写回 + `git diff` 逐文件复核。
+
+### 整跑读数
+
+* **单模块**（五份一起）：`mise run test --pattern "test_110_*.py|test_114_*.py|test_117_*.py|test_125_*.py|test_131_*.py" --no-build`
+  ⇒ `[RESULT] passed 76, failed 0, errored 0, skipped 0, unknown 0`（`[RUN] cases=76 pass=76 fail=0 error=0`）。
+  五个模块的窗口冷启与预算一格不差：110 → 1/1、114 → 2/2、117 → 3/3、125 → 1/1、131 → 3/3。
+* **整档**：`mise run test --tier fast --no-build`（`[INFO] tier=fast jobs=8 pattern=test_*.py elapsed=213.1s`）⇒
+
+      [RESULT] passed 2552, failed 4, errored 0, skipped 0, unknown 0 (per-item reasons are in the result file); not run full tier 399 cases (run them with: mise run test --tier full); self-test tier 260 cases (run them with: mise run test --tier self-test); foreign build 0 cases; prestage not run (this run has no module that needs packaged artifacts)
+
+  （结果文件那一行：`[RUN] tier=fast jobs=8 elapsed=216.5s cases=2556 pass=2552 fail=4 error=0 skip=0 unknown=0`。）
+* 那 4 条红**就是**留给票 09 的那四条（同一句散文：主张那条 + 它的控制臂各两条）：
+  `test_108_the_packaged_texts_say_what_an_ordinary_answer_carries.TheThreeTextsSayWhatAnOrdinaryAnswerCarriesTest.test_every_claim_is_said_in_every_one_of_the_three_texts`、
+  `…test_taking_the_sentence_out_turns_that_criterion_red_and_names_the_claim`、
+  `test_118_the_packaged_texts_say_which_copy.TheThreeTextsSayWhichCopyTest` 的同名两条。
+  ⇒ **除这四条之外 0 红**（`errored 0`、`skipped 0`、`unknown 0`）。
+* 没跑全量档 / 自检档 / `bench` / `portable-build`（按纪律：全量档那几条既有红与 test_108/118 一样，
+  不在本票这一轮的范围里）。

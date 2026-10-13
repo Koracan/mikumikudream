@@ -90,7 +90,10 @@ INJECTION_ENV = "MMDM_WINDOW_HIDDEN_MS"
 INJECTION_MARK = "is a TEST INJECTION"
 
 #: 探针的那几行：一条 op 的结论（它带 state=，里面有 frame= / preview= / has_model=）与这一帧的物理读数。
-STEP_LINE = re.compile(r"^\[STEP\] window op (\d+) (?P<op>\S+) .*?state=(?P<state>.*?) upload_error=")
+#: 那一行里 op 文本是**原样**印出来的（它可以带空格：一个 `console:` 的 op 就是一整段代码），
+#: 所以 op 那一格读到 " ok=" 之前为止 —— 拿 \S+ 读会把一条带空格的 op 切成半个名字。
+STEP_LINE = re.compile(r"^\[STEP\] window op (\d+) (?P<op>.*?) ok=[01] status=\S+ "
+                       r".*?state=(?P<state>.*?) upload_error=")
 PHYSICS_LINE = re.compile(r"^\[PHYSICS\] window op (\d+) ")
 TIMELINE_LINE = re.compile(r"^\[TIMELINE\] window op (\d+) ")
 
@@ -997,8 +1000,9 @@ class TheFramePushCarriesItsPhysicsTest(unittest.TestCase):
                    "play:%d" % PLAY_TICKS]
         cls.proc = run_probe(*cls.ops)
         cls.blob = (cls.proc.stdout or "") + (cls.proc.stderr or "")
-        #   探针印出来的 op 形态（一条 console: 的 op 只印代码的第一个词 —— 那是它自己的缩写，不是判据编的）。
-        cls.printed_ops = ["console:import",
+        #   探针印出来的 op 那一格**就是**交进去的那一串（连里面的空格一起），所以这里逐条照抄它 ——
+        #   判据读的是产品自己印的那一格，不是它替产品编的缩写。
+        cls.printed_ops = ["console:import mmdm",
                            "open-model:" + PENDULUM_MODEL,
                            "open-motion:" + PENDULUM_MOTION,
                            "console:mmdm.invoke_operator('set_preview', name='real-time')['data']",
@@ -1012,8 +1016,8 @@ class TheFramePushCarriesItsPhysicsTest(unittest.TestCase):
 
     def test_the_probe_ran_the_whole_string_and_the_cell_is_real_time(self):
         self.assertEqual(self.proc.returncode, 0, "the window probe went red: %s" % fold(self.blob, 2000))
-        #   探针把 op 印成它自己的缩写形态（一条 console: 的 op 只印代码的第一个词），所以这里按**序号**
-        #   钉住"这六条 op 真的按这个顺序跑过"，而不是拿拼出来的那串文本去比它印出来的那串。
+        #   探针把每一条 op 的文本原样印在 [STEP] 那一行里，所以这里按**序号**钉住"这六条 op 真的按
+        #   这个顺序跑过"，而不是拿拼出来的那串文本去比它印出来的那串。
         for index, printed in enumerate(self.printed_ops):
             self.assertIn(printed, self.index_of, "the probe printed no [STEP] line for %r: %s"
                           % (printed, fold(self.blob, 2000)))

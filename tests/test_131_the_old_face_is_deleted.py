@@ -12,7 +12,7 @@
   * **mcp**：动词表里没有 `session`，也没有拿它当捷径的 `shot`；`mmdm-mcp session state` 与
     `mmdm-mcp shot x.png` 都是 rc=3（没有这一条）；
   * **帮助**：`mmdm.exe --help` 里没有 `mmdm.session` 这个字符串。
-* **算子面活着**（正控）：同一个脚本里 `state` 答得出那份会话状态（25 格）、`appearance` 答得出
+* **算子面活着**（正控）：同一个脚本里 `state` 答得出那份会话状态（今天 26 格）、`appearance` 答得出
   它自己那几格 —— 于是"没有那一族"不是"整个会话面都没了"。
 * **具名拒绝里的名字就是算子名**：声明表里每一条在缺会话时给出的那句拒绝里，不许再出现
   `session.<这条名字>` 这个串（那一族的叫法不许留在面向用户的话里）。
@@ -340,10 +340,15 @@ class TheOldFaceIsGoneTest(unittest.TestCase):
         self.assertIn("DONE", text, "the control port's script did not finish: %r" % text[-400:])
 
     def test_the_operator_face_is_still_there(self):
-        # 正控：没有那一族 ≠ 整个会话面都没了。读到的是**25 格**那份状态文档与外观多出来的那几格。
+        # 正控：没有那一族 ≠ 整个会话面都没了。读到的是**26 格**那份状态文档与外观多出来的那几格。
+        #   这个数是**跟着产品走**的：写这条判据时那份文档是 25 格（信封 3 格 + 会话自己 22 格），
+        #   今天 26 —— 多的那一格是退出前询问保存那一支带进来的**会话保存点**（`dirty`：这份会话的
+        #   编辑数据比上一次装载 / 存盘更靠后了没有），它落在"会话自己那几格"里。
+        #   判法没变：**恰好**是今天那份文档的格数（少一格、多一格都红），下面那两条正控（脚本入口与
+        #   控制台）读的都是同一个数。
         for label, facts in (("script entry", self.readings(self.entry)),
                              ("console", self.readings(self.console))):
-            self.assertEqual(facts["state_keys"], 25,
+            self.assertEqual(facts["state_keys"], 26,
                              "%s: the state operator no longer answers the session state (%r)"
                              % (label, facts["state_keys"]))
             self.assertTrue(facts["appearance"],

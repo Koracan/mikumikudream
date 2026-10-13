@@ -107,26 +107,31 @@ NAMED_MARK = "T117-NAMED "
 #: 那一份脚本（**一条**，两条臂跑的是同一份文本；只差入口上 --preview 那一个字）。它的形状是
 #: "开场声明哪一份 -> 站到某一帧 -> 点名要这一份的外观 -> 切回导出 -> 在导出态点名要证据、摘要与外观"
 #: （摘要那 64 位由 digest 那条请求给：证据那一格里没有它）。
+#: 驱动那一半走的是**算子面**（脚本入口上那条已发布的路）：每一条会话动作点的是这条算子的名字，
+#: 而它答案里那份数据就是会话状态文档（点名要的那几族读数只在点它们的那一次里在）。
+#: 切预览那一次留着答案本身（不取 `['data']`），因为下面印的 'ok' 那一格问的是**这一条请求跑起来了
+#: 没有** —— 那正是答案上的一格；拒绝会让它抛出来，而"抛出来"与"跑起来了"不是同一件读数。
 ARM_SCRIPT = "\n".join([
     "import json",
     "import mmdm",
     "",
-    "session = mmdm.session",
+    "def named(name, **params):",
+    "    return mmdm.invoke_operator(name, **params)['data']",
     "",
     "def line(tag, payload):",
     "    print(" + repr(ARM_MARK) + " + tag + ' ' + json.dumps(payload, sort_keys=True))",
     "",
-    "session.select_bone(0)",
-    "session.set_frame(%d)" % STAND_FRAME,
-    "opened = session.state()",
-    "session.edit_pose('py', 1.0)",
-    "own = session.appearance()",
-    "own_state = session.state()",
-    "switch = session.set_preview('export')",
-    "after = session.state()",
-    "exported = session.appearance()",
-    "evidence = session.evidence()",
-    "digest = session.digest('edit_data', 'None', 'None', 'None')",
+    "named('select_bone', index=0)",
+    "named('set_frame', frame=%d)" % STAND_FRAME,
+    "opened = named('state')",
+    "named('edit_pose', component='py', value=1.0)",
+    "own = named('appearance')",
+    "own_state = named('state')",
+    "switch = mmdm.invoke_operator('set_preview', name='export')",
+    "after = named('state')",
+    "exported = named('appearance')",
+    "evidence = named('evidence')",
+    "digest = named('digest', scope='edit_data', frame='None', start_frame='None', preview='None')",
     "line('opened', {'preview': opened.get('preview'), 'frame': opened.get('frame'),",
     "                'world_frame': opened.get('world_frame')})",
     "line('own-copy', {'preview': own_state.get('preview'), 'appearance': own.get('upload_batch_sha256'),",

@@ -19,9 +19,10 @@
   而另两相 0；点外观 ⇒ viewport_assembly ≥ 1 而另两相 0；点摘要（edit_data）⇒ edit_digest
   **恰好 1**（那就是"一次请求只算一次"）而另两相 0；点状态与两条动作 ⇒ 三相全是 0。
   值也真的产出了（字节数 > 0、两枚 sha256 是 64 位小写 hex、装配报的帧号就是会话此刻那一帧）。
-* **两条面同值**（一次运行的那一份文档）：同一条读数经旧面（mmdm.session.*）与算子面各答一次，
+* **两条面同值**（一次运行的那一份文档）：同一条读数经**算子入口**（控制端口那条 run_operator，
+  context=invoke）与**脚本面**（脚本入口那条 `mmdm.invoke_operator(…)['data']`）各答一次，
   点名的那些格**逐位相同** —— 两个面答的不是"两次各自算出来的两份"，而是同一份实现的那一份。
-* **状态那一条不需要一份现成的会话**：一个什么都没装载的会话上，算子面与旧面答出来的格子集合
+* **状态那一条不需要一份现成的会话**：一个什么都没装载的会话上，算子面与脚本面答出来的格子集合
   相同（"还没有会话"正是那份文档里的一格 has_session）。
 * **反证能红**（都只喂同一组判据函数，不去改产品）：把"每条答案都带上全部三族"的那份键集、
   把"点名的读数什么都没算 / 顺手算了另一族的"那份相位读数、把"一次请求算了两遍摘要"的那个计数
@@ -100,8 +101,12 @@ def fold(text, limit=1400):
 # ---- 声明那一侧：哪几格属于哪一条读数（两处声明互相判，没有第三份名录） ----
 
 def reading_names(rows):
-    """声明表里 kind = NamedReading 的那几条读数（名字 = 那一行的稳定名 = 算子面的名字）。"""
-    return [row["command"] for row in rows if row["kind"] == READING_KIND]
+    """声明表里 kind = NamedReading 的那几条读数（名字 = 那一行的名字 = 算子面的名字）。
+
+    表里一行今天只有一个叫法（那个"旧面的名字"那一格没有了），所以这里读的就是算子面那个名字；
+    "这一行有没有算子面"由 face_note 那一格说（非空 = 没有，那一格写的是为什么没有）。
+    """
+    return [row["name"] for row in rows if row["kind"] == READING_KIND]
 
 
 def timing_owners(rows, table):
@@ -247,7 +252,9 @@ class TheReadingDeclarationIsOneTableTest(unittest.TestCase):
         self.assertEqual(len(self.names), 4,
                          "the session declaration table names %d row(s) as a named reading: %r"
                          % (len(self.names), self.names))
-        faces = dict((row["command"], row["face"]) for row in self.rows if row["kind"] == READING_KIND)
+        #   这一行的名字就是它算子面的名字（face_note 空 = 有算子面）；"没有算子面"那几行另有主
+        #   （tests/test_124 与机读出口逐行对账）。这里问的是：读数那几行报出来的名字就是它自己。
+        faces = dict((row["name"], row["face"]) for row in self.rows if row["kind"] == READING_KIND)
         for reading in self.names:
             with self.subTest(reading=reading):
                 self.assertEqual(faces.get(reading), reading,
@@ -259,11 +266,11 @@ class TheReadingDeclarationIsOneTableTest(unittest.TestCase):
         for row in self.rows:
             if row["kind"] != READING_KIND:
                 continue
-            with self.subTest(reading=row["command"]):
-                self.assertEqual(row["note"], "",
+            with self.subTest(reading=row["name"]):
+                self.assertEqual(row["face_note"], "",
                                  "the reading %s still declares a face note (%r) while its face %s is"
                                  " registered: that cell is 'why this row has no face'"
-                                 % (row["command"], row["note"][:60], row["face"] or "(none)"))
+                                 % (row["name"], row["face_note"][:60], row["face"] or "(none)"))
 
     def test_every_cell_of_the_state_document_belongs_to_exactly_one_reading(self):
         print("[T125] the readings and the timings they own: %r" % (self.owners,))
@@ -310,14 +317,14 @@ class TheReadingsAnswerThroughTheOperatorFaceTest(unittest.TestCase):
         if cls.port.port is None:
             raise AssertionError("the window opened no control port at all: %s"
                                  % fold(" | ".join(cls.port.lines)))
-        #   一个什么都没装载的会话：读状态那一条在这里就得答得出来（旧面那条 state() 也是）。
+        #   一个什么都没装载的会话：读状态那一条在这里就得答得出来（脚本面那一条 state 也是）。
         cls.empty = {"operator": cls.operator_answer("state"),
-                     "old_face": cls.old_face_answer("mmdm.invoke_operator('state')['data']")}
+                     "script": cls.script_face_answer(cls.script_face_call("state"))}
         #   装载真资产，再选一根骨、擦到一个便宜又确定的帧（照 test_105 的位置来）。
         cls.load(cls.model, cls.motion)
         cls.run_script("mmdm.invoke_operator('select_bone', index=%d)['data']\nmmdm.invoke_operator('set_frame', frame=%d)['data']"
                        % (WARM_BONE, WARM_FRAME))
-        cls.old_face = {}
+        cls.script_face = {}
         #   四条读数各一个括号：括号里只有这一条请求，读的就是它自己那几相。
         cls.readings = {}
         for reading in cls.names:
@@ -325,20 +332,20 @@ class TheReadingsAnswerThroughTheOperatorFaceTest(unittest.TestCase):
             about_a_frame = params.get(DIGEST_SCOPE_PARAM) == ABOUT_A_FRAME_SCOPE
             cls.readings[reading] = cls.bracket(reading, reading, params, about_a_frame)
             if reading == STATE_READING:
-                #   状态那一条要与旧面对着判，而那份文档是**现读**的（别的读数跑过之后像 world_frame
-                #   这样的一格会跟着走）⇒ 这一对必须紧挨着取。
-                cls.old_face[reading] = cls.old_face_answer(cls.old_face_call(reading))
+                #   状态那一条要与**另一端**那条面（脚本面）对着判，而那份文档是**现读**的（别的读数
+                #   跑过之后像 world_frame 这样的一格会跟着走）⇒ 这一对必须紧挨着取。
+                cls.script_face[reading] = cls.script_face_answer(cls.script_face_call(reading))
         #   摘要那一条的第二条臂：点名一个"关于某一帧"的作用域（那一格的时机就是这么说的）。
         cls.about_a_frame = cls.bracket("digest (about a frame)", "digest",
                                         cls.params_of("digest", ABOUT_A_FRAME_SCOPE), True)
         #   两条动作（控制组）：它们不是读数，答案里一条读数格子都不许有。
         cls.actions = dict((name, cls.bracket(name, name, params, False)) for name, params in ACTIONS)
-        #   同一个会话状态上，其余三条读数再经旧面（mmdm.session.*）各答一次：那些格必须同值
-        #   （它们都是会话状态的函数：动作跑过之后也还是同一份读数的同一个值）。
+        #   同一个会话状态上，其余三条读数再经脚本面各答一次：那些格必须同值（它们都是会话状态的
+        #   函数：动作跑过之后也还是同一份读数的同一个值）。
         for reading in cls.names:
-            if reading in cls.old_face:
+            if reading in cls.script_face:
                 continue
-            cls.old_face[reading] = cls.old_face_answer(cls.old_face_call(reading))
+            cls.script_face[reading] = cls.script_face_answer(cls.script_face_call(reading))
 
     @classmethod
     def tearDownClass(cls):
@@ -365,7 +372,7 @@ class TheReadingsAnswerThroughTheOperatorFaceTest(unittest.TestCase):
     @classmethod
     def params_of(cls, reading, scope="edit_data"):
         """这一条读数的参数：名字取自声明（算子面的参数表与它逐格相同），值按要点的那一种填。"""
-        row = dict((row["command"], row) for row in cls.rows)[reading]
+        row = dict((row["name"], row) for row in cls.rows)[reading]
         names = re.findall(r'\{\s*"([a-z][a-z0-9_]*)"\s*,', row["params"])
         return dict((name, scope if name == DIGEST_SCOPE_PARAM else "None") for name in names)
 
@@ -377,14 +384,19 @@ class TheReadingsAnswerThroughTheOperatorFaceTest(unittest.TestCase):
         raise AssertionError("the script printed no %s line: %s" % (marker, fold(json.dumps(answer))))
 
     @classmethod
-    def old_face_call(cls, reading):
-        """旧面那条同名读数（mmdm.session.*）怎么调：摘要那一条按声明补齐四格。"""
-        if reading == "digest":
-            return "mmdm.invoke_operator('digest', scope='edit_data', frame='None', start_frame='None', preview='None')['data']"
-        return "mmdm.session.%s()" % reading
+    def script_face_call(cls, reading):
+        """同一条读数在**脚本面**上怎么调（`mmdm.invoke_operator(name, …)['data']`）。
+
+        参数与值取自声明表本身（params_of）：没有参数的那几条就是光点名；摘要那一条四个格子照声明
+        补齐，三格上下文一律 None（= 用会话此刻那一份），与另一条面前面拼的是同一条调用。
+        """
+        params = cls.params_of(reading)
+        rendered = "".join(", %s=%r" % (name, params[name]) for name in sorted(params))
+        return "mmdm.invoke_operator(%r%s)['data']" % (reading, rendered)
 
     @classmethod
-    def old_face_answer(cls, call):
+    def script_face_answer(cls, call):
+        """脚本面那一次调用印出来的那份数据（端口那一侧的答案是另一条面，见 operator_answer）。"""
         answer = cls.run_script("import json\nprint(%r, json.dumps(%s, sort_keys=True))"
                                 % (ANSWER_MARK, call))
         return cls.printed(answer, ANSWER_MARK)
@@ -438,12 +450,12 @@ class TheReadingsAnswerThroughTheOperatorFaceTest(unittest.TestCase):
     def test_the_state_reading_answers_on_a_session_with_nothing_loaded(self):
         #   那一条读的是"这份文档现在长什么样"，所以没有现成会话也得答（"还没有会话"正是文档里的一格）。
         operator = self.empty["operator"]
-        old_face = self.empty["old_face"]
-        print("[T125] an empty session: the operator says has_session=%r and the old face says %r"
-              % (operator["data"].get("has_session"), old_face.get("has_session")))
-        self.assertEqual(operator["cells"], sorted(old_face),
+        script_face = self.empty["script"]
+        print("[T125] an empty session: the operator says has_session=%r and the script face says %r"
+              % (operator["data"].get("has_session"), script_face.get("has_session")))
+        self.assertEqual(operator["cells"], sorted(script_face),
                          "the state reading answers a different document on a session with nothing loaded than"
-                         " the old face does: %r vs %r" % (operator["cells"], sorted(old_face)))
+                         " the script face does: %r vs %r" % (operator["cells"], sorted(script_face)))
         self.assertIs(operator["data"].get("has_session"), False,
                       "the premise of this criterion is a session with nothing loaded: %s"
                       % json.dumps(operator["data"])[:400])
@@ -539,8 +551,10 @@ class TheReadingsAnswerThroughTheOperatorFaceTest(unittest.TestCase):
                          "the digest answered another scope than the one this request named: %s"
                          % json.dumps(about["operator"]["data"])[:400])
 
-    def test_the_old_face_and_the_operator_face_answer_the_same_cells(self):
-        #   同一个会话状态上，两条面点名的那些格**逐位相同**（同一次运行的那一份文档）。
+    def test_the_script_face_and_the_operator_face_answer_the_same_cells(self):
+        #   同一个会话状态上，两条**已发布面**点名的那些格**逐位相同**（同一次运行的那一份文档）：
+        #   一条是控制端口那条算子入口（run_operator，context=invoke），一条是脚本入口那条
+        #   `mmdm.invoke_operator(…)['data']`（窗口那条 console: op 与它共用同一个执行器）。
         #   比的是"这一条请求点名要的那几格"：surface / account_lines 那种跟着"谁在问"与账走的格子不在此列。
         per_reading = {
             "state": ("frame", "world_frame", "has_session", "has_model", "has_motion", "end_frame",
@@ -554,11 +568,11 @@ class TheReadingsAnswerThroughTheOperatorFaceTest(unittest.TestCase):
             names = per_reading.get(reading, ())
             self.assertTrue(names, "this criterion has nothing to compare for %s" % reading)
             here = self.readings[reading]["operator"]["data"]
-            other = self.old_face[reading]
-            print("[T125] %s: the operator face %s | the old face %s"
+            other = self.script_face[reading]
+            print("[T125] %s: the operator face %s | the script face %s"
                   % (reading, json.dumps(dict((name, here.get(name)) for name in names)),
                      json.dumps(dict((name, other.get(name)) for name in names))))
-            problems += same_cells_problems(reading, here, other, names, "operator", "session")
+            problems += same_cells_problems(reading, here, other, names, "operator", "script")
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_envelope_state_never_carries_a_named_family(self):
