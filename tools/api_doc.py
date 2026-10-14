@@ -21,9 +21,10 @@
   * 名字不认识 -> 抛并点名它，且列出它认识的那些（见 MARKERS）：散文源里长出一个新 marker 而渲染器
     不认识它，不能悄悄少渲染一段。
 
-散文源里还有一类**不进这份文档**的话（形状 `<!-- 名字: 那句话 -->`，见 held_lines）：SKILL 索引里
-那四句话（`skill/<entry 名>`，一句话跟着它那一节走）与参数表取值那一栏为空时那一句
-（`values/open`）。它们与这份文档要说的话是两回事，所以不渲染，由各自的读者去读。
+散文源里还有一类话（形状 `<!-- 名字: 那句话 -->`，见 held_lines）：SKILL 索引里那四句话
+（`skill/<entry 名>`，一句话跟着它那一节走）**不进这份文档**，由 SKILL 那一侧的读者去读；参数表
+取值那一栏为空时那一句（`values/open`）**进**这份文档 —— 它是那一类"出口给不出的话"里唯一落进
+表格的一格，读法只有一处（见 open_values_sentence / param_values_cell）。
 
 读散文源时**按行归一化**（`splitlines()`）再用 LF 拼回去，与另外两份散文源（控制端口的、SKILL 的）
 同一形状：同一份内容在任何检出配置下渲染出同一串字节（散文源本身落在 tools/ 那条确定行尾规则下）。
@@ -89,11 +90,16 @@ API_DOC_GROUP_PREFIX = "## "
 API_DOC_SECTION_PREFIX = "### "
 API_DOC_VERSION_PREFIX = "- tool version: "
 API_DOC_CONTEXT_PREFIX = "execution context: "
-#: 参数表那四格。**没有**「收不收值」那一列：类型那一格（text / integer / number / switch /
+#: 参数表那五格。**没有**「收不收值」那一列：类型那一格（text / integer / number / switch /
 #: integers / numbers）已经把它答完了，而这一版两层出口那 197 个参数里 "takes_value": false 一个都没有
-#: —— 那一列因此恒为 yes，恒真的东西不是信息。
-API_DOC_PARAM_HEADER = "| parameter | required | type | help |"
-API_DOC_PARAM_RULE = "|---|---|---|---|"
+#: —— 那一列因此恒为 yes，恒真的东西不是信息。**取值那一栏紧挨类型那一栏**（两栏一起回答"这个参数
+#: 收什么"）：出口声明了闭集就逐个列出（顺序 = 出口的顺序），没声明就写散文源里那一句。渲染器**不替
+#: 任何类型推断取值** —— 开关那一类值的拼法是类型那一票的事，不在这里重现。
+API_DOC_PARAM_HEADER = "| parameter | required | type | values | help |"
+API_DOC_PARAM_RULE = "|---|---|---|---|---|"
+#: 取值那一栏里名字之间的分隔符（渲染与判据读的是**同一个**常量：那两处各自写一个的话，
+#: "名字与顺序"这条对账就会变成"两处各自拼的一种写法"）。
+API_DOC_VALUES_SEPARATOR = ", "
 API_DOC_MODULE_HEADER = "| entry | needs an execution context | what it does |"
 API_DOC_MODULE_RULE = "|---|---|---|"
 API_DOC_CODE_HEADER = "| code | outcome | meaning |"
@@ -132,12 +138,13 @@ MARKERS = (MARKER_VERSION, MARKER_SCHEMA, MARKER_MODULE_ENTRIES, MARKER_EXIT_COD
 #: 出口那一格值那一行的前缀（形状常量：出口只报值，不报这一行长什么样）。
 API_DOC_SCHEMA_PREFIX = "- machine-readable exit schema: "
 
-# ---- 给别处读的那几句话：形状 <!-- 名字: 那句话 -->，**不进这份文档** ----
+# ---- 给别处读的那几句话：形状 <!-- 名字: 那句话 --> ----
 #
-#   * `skill/<entry 名>`：那一条 entry 那一节在 SKILL 索引里的一句话（一句话跟着它那一节走）；
-#   * `values/open`：参数表取值那一栏为空时写的那一句（票 08 那一条把它渲染进表格那一格）。
-# 这两类话与这份文档要说的话是两回事，所以留在这里由各自的读者读（见 held_sentence /
-# entry_note_summaries / open_values_sentence）。
+#   * `skill/<entry 名>`：那一条 entry 那一节在 SKILL 索引里的一句话（一句话跟着它那一节走），
+#     它**不进**这份文档；
+#   * `values/open`：参数表取值那一栏为空时写的那一句（票 08 把它渲染进表格那一格）。
+# 两类话都住在这里，读法各一处：前者见 entry_note_summaries，后者见 open_values_sentence
+# （渲染器与判据读的都是 held_sentence，没有第二份写法）。
 HELD_PREFIX = "<!--"
 HELD_SUFFIX = "-->"
 HELD_KEY_SEPARATOR = ": "
@@ -210,8 +217,34 @@ def held_sentence(key, prose=None):
 
 
 def open_values_sentence(prose=None):
-    """参数表取值那一栏为空时写的那一句（票 08 那一条读它）。"""
+    """参数表取值那一栏为空时写的那一句（渲染器与判据都读它，**只住散文源那一处**）。"""
     return held_sentence(HELD_OPEN_VALUES_KEY, prose)
+
+
+def declared_values(param):
+    """出口给一个参数声明的合法取值 -> [名字]（顺序 = 出口报的顺序；没声明闭集就是空列表）。"""
+    return [str(value) for value in ((param or {}).get("values") or [])]
+
+
+def param_values_cell(param, prose=None):
+    """参数表取值那一栏那一格该写着什么。
+
+    出口声明了闭集 ⇒ 逐个列出（顺序 = 出口的顺序）；没声明 ⇒ 散文源里那一句。这一格**不替任何
+    类型推断取值**：开关那一类值的拼法是类型那一票的事，渲染器不知道也不猜（见 API_DOC_PARAM_HEADER
+    上面那段）。
+    """
+    values = declared_values(param)
+    if values:
+        return API_DOC_VALUES_SEPARATOR.join(values)
+    return open_values_sentence(prose)
+
+
+def values_cell_names(cell):
+    """取值那一栏那一格里列出的名字（判据那一侧读它；空那一格 -> []）。"""
+    text = str(cell or "").strip()
+    if not text:
+        return []
+    return [name.strip() for name in text.split(API_DOC_VALUES_SEPARATOR)]
 
 
 def entry_note_summaries(prose=None):
@@ -287,8 +320,12 @@ def gui_module(payload):
 
 # ============================ 渲染 ============================
 
-def _marker_lines(payload, name):
-    """一个 marker 换成的那几行（**整段**来自出口；名字不认识 -> 抛并点名它认识的那些）。"""
+def _marker_lines(payload, name, prose=None):
+    """一个 marker 换成的那几行（**整段**来自出口；名字不认识 -> 抛并点名它认识的那些）。
+
+    prose 是**这一趟渲染读的那一份**散文源（取值那一栏那句人话住在它里面）：它跟着 doc_lines 那
+    一份走，所以"判据拿给定散文渲染"与"渲染器读磁盘上那份"读的是同一串行。
+    """
     module = payload.get(API_DOC_MODULE_KEY) or {}
     if name == MARKER_VERSION:
         return [API_DOC_VERSION_PREFIX + str(payload.get("version") or "")]
@@ -311,16 +348,18 @@ def _marker_lines(payload, name):
         return _table(API_DOC_REFUSAL_HEADER, API_DOC_REFUSAL_RULE,
                       _refusal_rows(str(gui.get("name") or ""), gui))
     if name == MARKER_OPERATORS:
-        return _operator_section_lines(payload)
+        return _operator_section_lines(payload, prose)
     raise ValueError("the prose source of the Python API document carries the marker %s%s%s, which"
                      " this renderer does not know (it knows: %s)"
                      % (MARKER_PREFIX, name, MARKER_SUFFIX, ", ".join(MARKERS)))
 
 
-def _operator_section_lines(payload):
+def _operator_section_lines(payload, prose=None):
     """逐算子那几节：一节一个标题 + 出口那一句摘要 + 上下文与写入那两行 + 参数表（或"不收参数"）。
 
-    整段由出口渲染（顺序 = 出口报出来的可见算子顺序），那一节的标题也是出口里的名字。
+    整段由出口渲染（顺序 = 出口报出来的可见算子顺序），那一节的标题也是出口里的名字。参数表那五格
+    里，type 与 values 两格也来自出口（values 那一格对没声明闭集的参数是散文源里那一句，见
+    param_values_cell）。
     """
     out = []
     for entry in visible_operators(payload):
@@ -338,11 +377,13 @@ def _operator_section_lines(payload):
         params = entry.get("params") or []
         if params:
             #   类型那一列照抄出口那一格（param_type_name() 的写法），渲染侧一个类型名字都不写：
-            #   它是**声明**的一部分，出处只有出口那一处。
+            #   它是**声明**的一部分，出处只有出口那一处。取值那一列也是：闭集那几个名字照抄出口
+            #   报的顺序，没声明闭集就写散文源里那一句 —— 渲染侧一个取值名字都不写。
             out += _table(API_DOC_PARAM_HEADER, API_DOC_PARAM_RULE,
                           [("--%s" % param.get("name", ""),
                             "yes" if param.get("required") else "no",
                             str(param.get("type", "")),
+                            param_values_cell(param, prose),
                             param.get("help", ""))
                            for param in params])
         else:
@@ -372,8 +413,12 @@ def _region_body(lines, index):
                         MARKER_PREFIX, MARKER_GUI_CLOSE, MARKER_SUFFIX))
 
 
-def _expand(payload, lines):
-    """散文源那几行 -> 文档那几行：marker 换成出口渲染的那一段，给别处读的那几行不进文档。"""
+def _expand(payload, lines, prose):
+    """散文源那几行 -> 文档那几行：marker 换成出口渲染的那一段，给别处读的那几行不进文档。
+
+    lines 与 prose 是**同一串行**：lines 是这一次要展开的那一段（界面层那一组那是它里面的一小段），
+    prose 是整份散文源（取值那一栏那句人话按它读）。
+    """
     out = []
     index = 0
     while index < len(lines):
@@ -390,14 +435,14 @@ def _expand(payload, lines):
             body, index = _region_body(lines, index)
             #   这个前端**真的**报了界面层那一块才渲染这一组：缺席 = 这一版没有这一层（不是空表）。
             if gui_module(payload) is not None:
-                out += _expand(payload, body)
+                out += _expand(payload, body, prose)
             continue
         if name == MARKER_GUI_CLOSE:
             raise ValueError("the prose source carries the marker %s%s%s without the marker %s%s%s"
                              " that has to open it first"
                              % (MARKER_PREFIX, MARKER_GUI_CLOSE, MARKER_SUFFIX,
                                 MARKER_PREFIX, MARKER_GUI_OPEN, MARKER_SUFFIX))
-        out += _marker_lines(payload, name)
+        out += _marker_lines(payload, name, prose)
         index += 1
     return out
 
@@ -408,7 +453,7 @@ def doc_lines(payload, prose=None):
     prose 给定则用给定那一份（判据的反证用它，不必去改磁盘上的散文源）；不给则读散文源那一个文件。
     """
     lines = prose_lines() if prose is None else [str(line) for line in prose]
-    out = _expand(payload, lines)
+    out = _expand(payload, lines, lines)
     while out and out[-1] == "":
         out.pop()
     return out
@@ -446,6 +491,16 @@ def _split_row(line):
     return [cell.strip() for cell in cells]
 
 
+def _is_rule_row(cells):
+    """这一行是不是表格的分隔行（每一格只有横线）。
+
+    为什么除字面量之外还按**形状**认一次：判据的反证会把某一栏从表里删掉（表头与分隔行跟着少一格），
+    那时分隔行不再是渲染器写的那一串 —— 认不出它，它就会被读成一条数据行（"--" 开头），判词里于是
+    多出一堆读表头读出来的噪声。
+    """
+    return bool(cells) and all(cell and set(cell) <= {"-"} for cell in cells)
+
+
 def _rows_of(lines):
     """几行里属于表格的数据行（跳过表头与分隔行；单元已经反转义）。"""
     rows = []
@@ -453,7 +508,10 @@ def _rows_of(lines):
         stripped = line.strip()
         if not stripped.startswith("|") or stripped in TABLE_HEADERS:
             continue
-        rows.append([_uncell(cell) for cell in _split_row(stripped)])
+        cells = _split_row(stripped)
+        if _is_rule_row(cells):
+            continue
+        rows.append([_uncell(cell) for cell in cells])
     return rows
 
 
@@ -531,7 +589,9 @@ def api_doc_module_example(text):
 def api_doc_sections(text):
     """文档解析回结构：{算子名: {"summary", "context", "writes", "params"}}。
 
-    这是**判据那一侧**的读法，与 _operator_section_lines() 的写法共用上面那组常量。
+    这是**判据那一侧**的读法，与 _operator_section_lines() 的写法共用上面那组常量。params 里每个
+    参数是那三格（required / type / **取值那一栏的原文**）—— "这一格少了"与"这一格写着别的名字"
+    不是同一件事，所以那一栏整格留原文，判据按 param_values_cell 算出来的那一格与它逐字比。
     """
     sections = {}
     state = {"name": None, "block": []}
@@ -552,7 +612,9 @@ def api_doc_sections(text):
                 summary = line.strip()
         for cells in _rows_of(state["block"]):
             if len(cells) >= 4 and cells[0].startswith("--"):
-                params[cells[0][2:]] = (cells[1], cells[2])
+                #   那一行少了取值那一栏（四格而不是五格）=> 那一格读成空串，"这一栏不在"于是被
+                #   判成"它写着一格空的"，点名到算子与参数（反证：把那一栏从文档里删掉）。
+                params[cells[0][2:]] = (cells[1], cells[2], cells[3] if len(cells) >= 5 else "")
         sections[name] = {"summary": summary, "context": context, "writes": writes,
                              "params": params}
 
@@ -815,7 +877,34 @@ def _entry_note_problems(payload, text, prose=None):
     return problems
 
 
-def _operator_problems(payload, text):
+def _param_values_problems(op_name, param_name, declared, expected, cell):
+    """参数表取值那一栏那一格与出口声明的取值**双向**对账 -> [点名的行]（空 = 一致）。
+
+    两个方向都判，两条都点名叫得出是**哪个算子的哪个参数**，且期望与实际都打出来：
+
+      * 出口声明了闭集而那一栏与它不一致（少一个名字 / 换一个名字 / 顺序不同 / 那一栏整个不在）
+        ⇒ param-values-drift；
+      * 那一栏列了出口没报的名字（闭集里没有的、或出口整个没声明闭集）⇒ param-values-extra。
+
+    declared 是出口声明的那一串名字（空 = 出口没声明闭集）；expected 是那一格该写着的原文
+    （param_values_cell 算出来的：闭集逐个列出，否则散文源里那一句）；cell 是文档那一格的原文。
+    """
+    got = str(cell or "")
+    expected = str(expected)
+    if got == expected:
+        return []
+    problems = ["param-values-drift: %s --%s is documented with the values %r, expected %r (that cell"
+                " holds the values this exit declares, in the order it declares them)"
+                % (op_name, param_name, got, expected)]
+    extra = [item for item in values_cell_names(got) if item not in declared]
+    if extra:
+        problems.append("param-values-extra: %s --%s is documented with %s, which this exit does not report"
+                        " among the values of that parameter (%r)"
+                        % (op_name, param_name, ", ".join(repr(item) for item in extra), declared))
+    return problems
+
+
+def _operator_problems(payload, text, prose=None):
     sections = api_doc_sections(text)
     wanted = {}
     for entry in visible_operators(payload):
@@ -838,9 +927,13 @@ def _operator_problems(payload, text):
             problems.append("context-drift: %s is documented as needing %r, expected %r"
                              % (name, section["context"], want_context))
         want_params = {}
+        want_values = {}
+        want_declared = {}
         for param in (entry.get("params") or []):
-            want_params[str(param.get("name", ""))] = ("yes" if param.get("required") else "no",
-                                                     str(param.get("type", "")))
+            key = str(param.get("name", ""))
+            want_params[key] = ("yes" if param.get("required") else "no", str(param.get("type", "")))
+            want_values[key] = param_values_cell(param, prose)
+            want_declared[key] = declared_values(param)
         for param in sorted(set(want_params) - set(section["params"])):
             problems.append("param-missing: %s does not document the parameter --%s, expected it in"
                              " its parameter table" % (name, param))
@@ -848,10 +941,12 @@ def _operator_problems(payload, text):
             problems.append("param-extra: %s documents the parameter --%s, which the exit does not"
                              " declare" % (name, param))
         for param in sorted(set(want_params) & set(section["params"])):
-            if section["params"][param] != want_params[param]:
+            got = section["params"][param]
+            if got[:2] != want_params[param]:
                 problems.append("param-drift: %s --%s is documented as (required, type) = %r,"
-                                 " expected %r" % (name, param, section["params"][param],
-                                                   want_params[param]))
+                                 " expected %r" % (name, param, got[:2], want_params[param]))
+            problems += _param_values_problems(name, param, want_declared[param],
+                                               want_values[param], got[2])
     for name in sorted(set(sections) - set(wanted)):
         problems.append("operator-extra: the document has a section for %s, which the exit does not"
                          " report as a visible operator" % name)
@@ -892,6 +987,9 @@ def api_doc_problems(payload, text, prose=None):
     双向：出口有的可见算子文档里必须有（且**逐参数**对得上），文档有的算子出口里也必须有；
     出口报的两块模块（算子层与界面层）各与它自己那一节双向对账 —— 界面层那一块只在出口真的有那一层
     时才出现，所以"这一版有哪几层"这句话在文档里与出口里是同一个答案；
+    **参数表取值那一栏**另有一条双向对账（见 _param_values_problems）：出口声明了闭集而那一栏与它
+    不一致（少一个名字 / 换一个名字 / 顺序不同 / 那一栏整个不在）要红，那一栏列了出口没报的名字也要
+    红，两条都点名是哪个算子的哪个参数；
     另加一条消极判词：票 08 删掉的那一组（出口顶层那把键 / 文档里那一节）不许回来。
 
     prose 给定则散文源那一侧判给定那一份（反证用它，不必去改磁盘上那份散文源）；不给则读
@@ -902,7 +1000,7 @@ def api_doc_problems(payload, text, prose=None):
     problems += _module_problems(payload, text)
     problems += _gui_module_problems(payload, text)
     problems += _entry_note_problems(payload, text, lines)
-    problems += _operator_problems(payload, text)
+    problems += _operator_problems(payload, text, lines)
     problems += _deleted_group_problems(payload, text)
     return problems
 

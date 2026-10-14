@@ -276,6 +276,34 @@ class TheDocumentMatchesTheExitTest(unittest.TestCase):
         self.assertEqual(text, api_doc.api_doc_text(self.payload),
                          "the document in the package is not the one that export point rendered")
 
+    def test_the_values_column_of_the_packaged_document_holds_what_that_exit_declares(self):
+        """包里那份文档的取值那一栏：逐格来自**包里那个**程序的出口（闭集逐个列出，其余是那一句）。
+
+        这一条是票 08 那条判据在**包内那份字节**上的读数：读的是真正发出去的那一份，不是仓库里
+        渲染的那一份。
+        """
+        text = read_doc(self.stage)
+        lines = text.splitlines()
+        self.assertIn(api_doc.API_DOC_PARAM_HEADER, lines,
+                      "the packaged document holds no parameter table header of the pinned five cells: %r"
+                      % api_doc.API_DOC_PARAM_HEADER)
+        self.assertIn(api_doc.API_DOC_PARAM_RULE, lines,
+                      "the packaged document holds no five-cell rule under that header")
+        sections = api_doc.api_doc_sections(text)
+        closed, open_ones = [], []
+        for entry in api_doc.visible_operators(self.payload):
+            for param in entry.get("params") or []:
+                where = "%s --%s" % (entry["name"], param["name"])
+                cell = sections[entry["name"]]["params"][param["name"]][2]
+                self.assertEqual(cell, api_doc.param_values_cell(param),
+                                 "the packaged document shows %s with the values %r, expected %r"
+                                 % (where, cell, api_doc.param_values_cell(param)))
+                (closed if api_doc.declared_values(param) else open_ones).append(where)
+        self.assertGreaterEqual(len(closed), 5,
+                                "only %d parameters with a closed set were read out of the packaged"
+                                " document: this criterion would leave that column unchecked" % len(closed))
+        self.assertTrue(open_ones, "not one parameter without a closed set was read")
+
     def test_the_document_has_exactly_one_section_per_visible_operator(self):
         sections = api_doc.api_doc_sections(read_doc(self.stage))
         visible = sorted(entry["name"] for entry in api_doc.visible_operators(self.payload))
@@ -729,6 +757,39 @@ class TheCounterProofSetTest(unittest.TestCase):
             refresh_manifest(copy, common.api_doc.API_DOC_PATH)
 
         self.assert_red_then_green(flip_flag, "model",
+                                   lambda tree: check_portable.check_api_doc(tree))
+
+    def test_proof_n_the_values_column_deleted_from_the_document_turns_the_judgement_red(self):
+        """反证：把包里那份文档的**取值那一栏**整栏删掉 ⇒ 红并点名那是哪个算子哪个参数。
+
+        注入落在**包里那一份**上：表头与分隔行跟着少一格、每一条参数行少掉第四格 —— 读的人手里那
+        一份于是又答不出"这个参数收什么"（那正是这一票补上的那一栏）。
+        """
+
+        def drop_the_values_column(copy):
+            kept = []
+            for line in read_doc(copy).splitlines():
+                stripped = line.strip()
+                if stripped == api_doc.API_DOC_PARAM_HEADER:
+                    kept.append("| parameter | required | type | help |")
+                    continue
+                if stripped == api_doc.API_DOC_PARAM_RULE:
+                    kept.append("|---|---|---|---|")
+                    continue
+                if stripped.startswith("| --"):
+                    cells = api_doc._split_row(stripped)
+                    kept.append("| " + " | ".join(cells[:3] + cells[4:]) + " |")
+                    continue
+                kept.append(line)
+            write_doc(copy, chr(10).join(kept) + chr(10))
+            refresh_manifest(copy, common.api_doc.API_DOC_PATH)
+
+        victim = next(("%s --%s" % (entry["name"], param["name"])
+                       for entry in api_doc.visible_operators(self.payload)
+                       for param in entry.get("params") or []
+                       if api_doc.declared_values(param)), None)
+        self.assertIsNotNone(victim, "that exit declares no closed set at all: this arm judges nothing")
+        self.assert_red_then_green(drop_the_values_column, victim,
                                    lambda tree: check_portable.check_api_doc(tree))
 
     def test_proof_f_the_deleted_section_coming_back_turns_the_judgement_red(self):

@@ -813,6 +813,92 @@ class TheRenderedDocumentTest(unittest.TestCase):
     def test_the_line_endings_are_lf_only(self):
         self.assertNotIn("\r", self.text, "the document holds a CR: the line endings have to stay LF (ADR-0016)")
 
+    def test_the_parameter_table_carries_the_values_column_beside_the_type_one(self):
+        """那五栏：取值那一栏紧挨类型那一栏（两栏一起回答"这个参数收什么"）。"""
+        lines = self.text.splitlines()
+        self.assertIn(api_doc.API_DOC_PARAM_HEADER, lines,
+                      "the document holds no parameter table header of the pinned five cells: %r"
+                      % api_doc.API_DOC_PARAM_HEADER)
+        at = lines.index(api_doc.API_DOC_PARAM_HEADER)
+        self.assertEqual(lines[at + 1], api_doc.API_DOC_PARAM_RULE,
+                         "the rule under that header is not the five-cell one")
+        cells = [cell.strip() for cell in api_doc.API_DOC_PARAM_HEADER.strip().strip("|").split("|")]
+        self.assertEqual(cells, ["parameter", "required", "type", "values", "help"],
+                         "the parameter table's cells are not those five in that order")
+
+    def test_every_declared_closed_set_is_listed_name_by_name_in_that_order(self):
+        """出口声明了闭集的每一个参数：那一栏逐个列出，名字与顺序与出口相同（读的是文档的字节）。"""
+        sections = api_doc.api_doc_sections(self.text)
+        checked = []
+        for entry in api_doc.visible_operators(self.payload):
+            for param in entry.get("params") or []:
+                declared = api_doc.declared_values(param)
+                if not declared:
+                    continue
+                cell = sections[entry["name"]]["params"][param["name"]][2]
+                self.assertEqual(api_doc.values_cell_names(cell), declared,
+                                 "%s --%s is documented with the values %r and the exit declares %r"
+                                 % (entry["name"], param["name"], cell, declared))
+                checked.append("%s --%s = %s" % (entry["name"], param["name"],
+                                                 api_doc.API_DOC_VALUES_SEPARATOR.join(declared)))
+        self.assertGreaterEqual(len(checked), 5,
+                                "only %d parameters with a closed set were read: this criterion would"
+                                " leave the column it judges unchecked" % len(checked))
+        #   另一个方向：那一栏里**不是**那句"任意值"的每一格，都必须正好是出口声明过的一个闭集
+        #   （文档里有出口没报的取值 ⇒ 这里就红）。
+        sentence = api_doc.open_values_sentence()
+        shown = {section["params"][name][2]
+                 for section in sections.values() for name in section["params"]}
+        declared_cells = {api_doc.API_DOC_VALUES_SEPARATOR.join(declared) for declared in
+                          [api_doc.declared_values(param)
+                           for entry in api_doc.visible_operators(self.payload)
+                           for param in entry.get("params") or []] if declared}
+        self.assertEqual(sorted(shown - {sentence}), sorted(declared_cells),
+                         "the values column carries cells that are neither a closed set this exit declares"
+                         " nor the sentence the prose source holds (readings: %r)" % checked)
+
+    def test_a_parameter_without_a_closed_set_holds_the_sentence_the_prose_source_holds(self):
+        """没声明闭集的那一栏就是散文源里那一句（开关那一类也在里面：渲染器不替类型推断取值）。"""
+        sentence = api_doc.open_values_sentence()
+        self.assertTrue(sentence.strip(), "the prose source holds no sentence for that cell at all")
+        sections = api_doc.api_doc_sections(self.text)
+        switches, open_ones = [], []
+        for entry in api_doc.visible_operators(self.payload):
+            for param in entry.get("params") or []:
+                if api_doc.declared_values(param):
+                    continue
+                open_ones.append("%s --%s" % (entry["name"], param["name"]))
+                if str(param.get("type", "")) == "switch":
+                    switches.append("%s --%s" % (entry["name"], param["name"]))
+                cell = sections[entry["name"]]["params"][param["name"]][2]
+                self.assertEqual(cell, sentence,
+                                 "%s --%s is documented with the values %r, expected the sentence the prose"
+                                 " source holds (%r) -- the renderer infers no values from a type"
+                                 % (entry["name"], param["name"], cell, sentence))
+        self.assertGreaterEqual(len(open_ones), 20,
+                                "only %d parameters without a closed set were read: this criterion is"
+                                " scanning almost nothing" % len(open_ones))
+        self.assertGreaterEqual(len(switches), 5,
+                                "only %d switch parameters were read: the type whose values must not be"
+                                " inferred would have gone unchecked" % len(switches))
+
+    def test_the_open_values_sentence_lives_in_exactly_one_place(self):
+        """那一句人话只住一处（散文源那一行）：渲染器里没有第二份写着它的字面量。"""
+        sentence = api_doc.open_values_sentence()
+        held = [line for line in api_doc.prose_lines()
+                if api_doc.is_held(line) and api_doc.held_key(line) == api_doc.HELD_OPEN_VALUES_KEY]
+        self.assertEqual(len(held), 1,
+                         "the prose source holds %d lines under %r: %r"
+                         % (len(held), api_doc.HELD_OPEN_VALUES_KEY, held))
+        with open(os.path.splitext(api_doc.__file__)[0] + ".py", encoding="utf-8") as handle:
+            source = handle.read()
+        self.assertNotIn(sentence, source,
+                         "the renderer carries a second copy of that sentence (it has to live in the prose"
+                         " source, and be read from there)")
+        self.assertGreaterEqual(self.text.count(sentence), 5,
+                                "that sentence never reached the document: this criterion reads the wrong"
+                                " thing")
+
     def test_the_document_and_the_exit_agree(self):
         self.assertEqual(api_doc.api_doc_problems(self.payload, self.text), [])
 
@@ -1189,6 +1275,67 @@ class CounterProofTest(unittest.TestCase):
         problems = api_doc.api_doc_problems(self.payload, self.text + self.payload["version"] + "\n")
         self.assertTrue(problems, "the document holds a second version literal and the criterion is still green")
         self.assertIn("version-literal", "\n".join(problems))
+
+    # ---- 取值那一栏（票 08）：四个方向都要红，而且都点名是哪个算子哪个参数 ----
+
+    def one_closed_set_parameter(self):
+        """出口第一个声明了闭集的参数 -> (算子, 参数, 那一串名字)。读不到就 fail（不能空转）。"""
+        for entry in api_doc.visible_operators(self.payload):
+            for param in entry.get("params") or []:
+                declared = api_doc.declared_values(param)
+                if declared:
+                    return entry["name"], param["name"], declared
+        self.fail("this exit declares no closed set at all: the counter-evidence would spin on nothing")
+
+    def test_the_control_arm_of_the_values_criterion_is_silent(self):
+        self.assertEqual(api_doc.api_doc_problems(self.payload, self.text), [])
+
+    def test_a_values_cell_that_lost_a_name_turns_it_red_and_names_it(self):
+        """反证②③：把某个参数那一栏里一个名字删掉 ⇒ 红并点名哪个算子哪个参数（期望与实际都打出来）。"""
+        name, param, declared = self.one_closed_set_parameter()
+        expected = api_doc.API_DOC_VALUES_SEPARATOR.join(declared)
+        self.assertIn(expected, self.text,
+                      "the document does not show %s --%s as %r at all: this arm judges nothing"
+                      % (name, param, expected))
+        text = self.text.replace(expected, api_doc.API_DOC_VALUES_SEPARATOR.join(declared[:-1]), 1)
+        self.assertNotEqual(text, self.text, "this injection changed no byte => it judges nothing")
+        problems = api_doc.api_doc_problems(self.payload, text)
+        joined = "\n".join(problems)
+        self.assertTrue(problems, "a name of that closed set was dropped from the document and the"
+                                  " criterion is still green => it spins on nothing")
+        self.assertIn("param-values-drift", joined, joined)
+        self.assertIn(name, joined, "when it goes red it has to name that operator: %s" % joined)
+        self.assertIn("--" + param, joined, "when it goes red it has to name that parameter: %s" % joined)
+        self.assertIn(expected, joined, "the red line has to carry what it expected: %s" % joined)
+
+    def test_a_values_cell_that_grew_a_name_turns_it_red_and_names_it(self):
+        """另一个方向：那一栏列了出口没报的名字 ⇒ 也红并点名那个名字。"""
+        name, param, declared = self.one_closed_set_parameter()
+        expected = api_doc.API_DOC_VALUES_SEPARATOR.join(declared)
+        text = self.text.replace(expected,
+                                 expected + api_doc.API_DOC_VALUES_SEPARATOR + "no_such_value", 1)
+        self.assertNotEqual(text, self.text, "this injection changed no byte => it judges nothing")
+        problems = api_doc.api_doc_problems(self.payload, text)
+        joined = "\n".join(problems)
+        self.assertTrue(problems, "the document lists a value this exit does not declare and the"
+                                  " criterion is still green")
+        self.assertIn("no_such_value", joined, joined)
+        self.assertIn("param-values-extra", joined, joined)
+        self.assertIn(name, joined, "when it goes red it has to name that operator: %s" % joined)
+
+    def test_a_values_cell_that_went_empty_turns_it_red_and_names_it(self):
+        """那一格空了（那一栏还在）⇒ 红并点名：闭集那七个名字一个都不在了。"""
+        name, param, declared = self.one_closed_set_parameter()
+        expected = api_doc.API_DOC_VALUES_SEPARATOR.join(declared)
+        text = self.text.replace("| %s |" % expected, "|  |", 1)
+        self.assertNotEqual(text, self.text, "this injection changed no byte => it judges nothing")
+        problems = api_doc.api_doc_problems(self.payload, text)
+        joined = "\n".join(problems)
+        self.assertTrue(problems, "the values cell of a closed set went empty and the criterion is still"
+                                  " green")
+        self.assertIn("param-values-drift", joined, joined)
+        self.assertIn("--" + param, joined, joined)
+        self.assertIn(expected, joined, joined)
 
 
 
