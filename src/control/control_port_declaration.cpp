@@ -1,5 +1,6 @@
 #include "control/control_port_declaration.h"
 
+#include "control/control_port_interface.h"   // 界面层那一半（哪几条请求、每条带哪一块）
 #include "io/json_writer.h"   // 那三条限额的 JSON 形态（端口文件与 status 响应读的就是它）
 
 #include <string>
@@ -22,50 +23,44 @@ std::string op_names_joined(const char* separator)
 
 }  // namespace
 
-// ============================ 逐 op 表 ============================
+// ============================ 逐 op 表（两半） ============================
 //
-//   这个端口收哪几条请求、每条收哪几个字段、哪几条是**控制类**：五格都住在这一处。列在这里的
-//   顺序就是出口报出来的顺序，也是文档那几节的顺序（status / run_operator / run_script /
-//   widgets / phases / kill / quit）—— 与派发那一处的判断顺序一致。
+//   算子层那一半：线 / 队列 / 信封 / 会话读数 / 控制块，加上下面这四条 —— 每一个宿主都服务它们。
+//   五格都住在这一处。列在这里的顺序就是机读出口报出来的顺序（界面层那一半那几条接在它们后面），
+//   也是那份生成的文档里各节的顺序。
 //
 //   takes 一格里写的是**请求字段**的名字（逗号分隔；空 = 一个都不收），与
 //   ControlPortControlRequest::takes 是同一份文字：控制类那一张表就是从这张表里过滤出来的。
-//   why 只有控制类的行有话说：非控制类留空串（它们本来就要排队等窗口线程）。
+//   why 只有控制类的行有话说：非控制类留空串（它们本来就要排队等宿主那条线程）。
+//
+//   界面层那一半（哪几条请求、每条带哪一块、谁去读它）**不住在这里**：它住在
+//   control_port_interface.h 那一份声明里，由每一个前端在编译期各组合一次 —— 没有界面层的那个
+//   宿主上它是空的，于是那几条请求在下面那张组合表里连一行都没有。
 
-const std::vector<ControlPortOpDecl>& control_port_ops()
+const std::vector<ControlPortOpDecl>& control_port_shared_ops()
 {
     static const std::vector<ControlPortOpDecl> kOps = {
         {"status",
-         "answer with what this port is (protocol, limits, port number, pid, address) without "
-         "running anything",
+         "answer with what this port is (protocol, limits, port number, pid, address, the requests "
+         "this host serves) without running anything",
          "", true,
          "its own summary already says it runs nothing: the answer is the port's own account "
-         "(protocol, limits, port number, pid, address, the wire thread's counters), so it is "
-         "assembled on the wire thread and is still there to be read while the window's thread is "
-         "stuck"},
+         "(protocol, limits, port number, pid, address, the requests this host serves, the wire "
+         "thread's counters), so it is assembled on the wire thread and is still there to be read "
+         "while the host's thread is stuck"},
         {"run_operator",
-         "run one registry operator in this window's session, through the one operator call the "
+         "run one registry operator in this host's session, through the one operator call the "
          "command line uses",
          "operator,params,context", false, ""},
         {"run_script",
-         "run Python code in this window's session, through the one executor the console and the "
+         "run Python code in this host's session, through the one executor the console and the "
          "command line's script entry share",
          "script,script_path,namespace,context", false, ""},
-        {"widgets",
-         "answer with the window's live widget readings (the viewport's own scene and the timeline "
-         "panel's own frame / live range / slider) without running anything",
-         "", false, ""},
-        {"phases",
-         "answer with how long each phase of this session's work has taken so far (a call count and a "
-         "total in milliseconds per phase: the edit data digest, the whole-motion encode, the viewport "
-         "assembly, the evaluation replay, the state and log line, the outliner and the live range, "
-         "the resident beat of the real-time preview and the half of that beat that hands it over and "
-         "draws it) without running anything",
-         "", false, ""},
         {"kill",
-         "kill the request that is running and clear the queue that is waiting for the window",
+         "kill the request that is running and clear the queue that is waiting for the host's "
+         "thread",
          "", true,
-         "it has to answer while the window's thread is stuck: queued behind the very thing it is "
+         "it has to answer while the host's thread is stuck: queued behind the very thing it is "
          "supposed to kill, it would be the same as not doing it at all"},
         //   宿主的生死住端口 —— 这是"让它退"那一条。一条**控制类**请求（答案不带会话读数）：没有
         //   窗口的那台宿主与窗口那一台答的是同一个结局（进程按 rc=0 收摊）。谁发起它、父进程怎么
@@ -81,8 +76,36 @@ const std::vector<ControlPortOpDecl>& control_port_ops()
     return kOps;
 }
 
+namespace {
+
+//   两半接起来的那一张：算子层那一半原样，后面接上界面层那一半（它每行四格，这里补上「不是
+//   控制类」—— 那一层答的每一条都要宿主那条线程现读一份活读数）。没有界面层就没有后面那几行：
+//   那几条请求既不在这一张表里，也不在别的表里。
+std::vector<ControlPortOpDecl> composed_ops()
+{
+    std::vector<ControlPortOpDecl> ops = control_port_shared_ops();
+    const ControlPortInterfaceHalf* half = control_port_interface_half();
+    if (half != nullptr && half->ops != nullptr) {
+        for (const ControlPortInterfaceOpDecl& row : *half->ops) {
+            ops.push_back(ControlPortOpDecl{row.op, row.summary, row.takes, false, ""});
+        }
+    }
+    return ops;
+}
+
+}  // namespace
+
+//   **本宿主服务哪些请求**：两半的组合。只算一次（同一个前端里两半都不变），于是这个顺序与内容
+//   在两条线程上稳定，而「报出来的那一格」与「派发用的那一张」不可能漂成两份 —— 端口状态、点名
+//   拒绝里那份名单、机读出口读的都是这一处。
+const std::vector<ControlPortOpDecl>& control_port_ops()
+{
+    static const std::vector<ControlPortOpDecl> kOps = composed_ops();
+    return kOps;
+}
 //   控制类那一张表：逐 op 表里 control == true 的那几行原样搬过来（连字符串指针都是同一份）——
-//   「哪几条在控制类里、它们收什么、为什么」只有一个答案。
+//   「哪几条在控制类里、它们收什么、为什么」只有一个答案。界面层那一半那几条都不是控制类，
+//   所以这一张表在两台宿主上逐行相同。
 const std::vector<ControlPortControlRequest>& control_port_control_requests()
 {
     static const std::vector<ControlPortControlRequest> kRequests = [] {
@@ -138,26 +161,33 @@ const std::vector<ControlPortField>& control_port_response_fields()
                        " session records about itself: one line per action that really acted on it)"},
         {"outputs", false, "the products this run wrote: role / path / bytes / sha256"},
         {"state", false, "the session state read after the run (the same readings the window shows)"},
-        {"window", false, "live window readings: geometry, poll counter, whether a modal is up"},
+        //   这一格只有**端口状态**那条请求带：它是端口自己的账（这台宿主服务哪些请求），不是会话
+        //   读数，也不是按需的一块 —— 派发用的就是那一张表（同一处来源）。
+        {"ops", false, "the requests this host serves, by name, in the order this port declares them:"
+                       " the same table the dispatch uses, so a name in it is a name this host answers."
+                       " Only the status answer carries this cell"},
         {"refusal", false, "the one refusal line, verbatim; empty when the run was not refused"},
         {"queue", false, "the wire thread's own counters, so 'was the port still moving while the "
-                         "window was busy' is a reading and not a sentence"},
+                         "host's thread was busy' is a reading and not a sentence"},
         {"limits", false, "the three limits in force right now"},
         {"port", false, "the port number (also on the status bar, on stdout and in the port file)"},
-        {"pid", false, "the process id of the window that owns this port (the same number the port "
-                       "file and the startup line already report)"},
+        {"pid", false, "the process id of the process that holds this port (the host: the window when "
+                       "the window is the host, the background process otherwise; the same number the "
+                       "port file and the startup line already report)"},
         {"address", false, "the address this port is bound to"},
         {"authentication", false, "always none: this port has no authentication at all"},
     };
     return kFields;
 }
 
-//   那条**按需**的只读 op（widgets）多出来的那一块：这个窗口**此刻**显示的是不是会话此刻
-//   那份 —— 视口自己那份场景（帧号 / 身份 / 实例数 / 相机矩阵）与时间轴面板自己那一份
-//   （帧号 / 活范围 / 滑块），外加"那一处收尾被跑过几次"。
+//   活控件读数那一块的形状：这个窗口**此刻**显示的是不是会话此刻那份 —— 视口自己那份场景
+//   （帧号 / 身份 / 实例数 / 相机矩阵）与时间轴面板自己那一份（帧号 / 活范围 / 滑块），外加
+//   "那一处收尾被跑过几次"。
 //
-//   它是**按需**的：只有问它的那条请求的答案里有这一块，别的答案里一格都不带（它们是读数，
-//   不是信封的一格 —— 塞进每一条答案就是把"读一次"变成"每一条都在读"）。
+//   它是**一块形状**（信封的词汇，两条宿主上同一份），而"哪一条请求带它、谁去读它"住在界面层
+//   那一半（control_port_interface.h）。它按**需**：只有点名要它的那条请求的答案里有这一块，
+//   别的答案里一格都不带（它是读数，不是信封的一格 —— 塞进每一条答案就是把"读一次"变成"每一条
+//   都在读"）。
 const std::vector<ControlPortField>& control_port_widget_fields()
 {
     static const std::vector<ControlPortField> kFields = {
@@ -175,12 +205,11 @@ const std::vector<ControlPortField>& control_port_widget_fields()
     return kFields;
 }
 
-//   另一条**按需**的只读 op（phases）多出来的那一块：会话开着的这段时间里，八个相位各被跑过
-//   几次、一共花了多少毫秒。
+//   分相累计那一块的形状：会话开着的这段时间里，八个相位各被跑过几次、一共花了多少毫秒。
 //
-//   形状与 widgets 那一块同族：它是**按需**的 —— 只有问它的那条请求的答案里有这一块，别的答案里
-//   一格都不带。它进不了常规答案还有第二个理由：它是一份**累计**读数，塞进每条答案就是把"读一次"
-//   变成"每一条都在读"，而读的人要的是两次读之间的差。
+//   形状与 widgets 那一块同族（同一份共享的词汇）：它是**按需**的 —— 只有点名要它的那条请求的
+//   答案里有这一块，别的答案里一格都不带。它进不了常规答案还有第二个理由：它是一份**累计**读数，
+//   塞进每条答案就是把"读一次"变成"每一条都在读"，而读的人要的是两次读之间的差。
 //
 //   八个名字是稳定名（判据按名字取值，不按位置），两条读数都要：计数回答"同一份东西算了几遍"，
 //   毫秒回答"时间去哪了"。
@@ -228,6 +257,51 @@ const std::vector<ControlPortField>& control_port_phase_fields()
     return kFields;
 }
 
+
+//   窗口读数那一块的形状：宽的高的（活窗口此刻的几何）、宿主那条线程自己的取件计数（它走了几轮、
+//   组装过几条答案、因为超限或超时丢掉过几条），此刻有没有模态挡着，以及状态栏那两格此刻真的
+//   印着什么（活控件读数，不是缓存的一份）。
+//
+//   它与上面两块同族：**一块形状**（共享的词汇）+ 一条**按需**的请求。它不再出现在每一封普通
+//   答案里 —— 那样每答一条都要去读一次活控件，而读它是**点名**才付的钱。
+const std::vector<ControlPortField>& control_port_window_fields()
+{
+    static const std::vector<ControlPortField> kFields = {
+        {"width", true, "the window's width right now"},
+        {"height", true, "the window's height right now"},
+        {"event_polls", true, "how many turns of the host thread's own pick-up loop have run: it keeps "
+                               "ticking while the port is idle, so a stuck thread is visible here"},
+        {"served", true, "how many requests that thread has assembled an answer for"},
+        {"dropped", true, "how many connections were dropped without executing (too many clients, a "
+                           "request over the limit, a client that never finished sending, or an answer "
+                           "that could not be written)"},
+        {"modal", true, "whether a modal dialog is up right now, read off the live widget tree"},
+        {"statusbar", true, "what the status bar holds right now (the live widget reading)"},
+        {"statusbar_port", true, "what the status bar holds right now about this port: one of the three "
+                                  "places the port number is reported"},
+    };
+    return kFields;
+}
+
+// ---- 信封的块词汇（上面那三张形状表各一条）----
+//
+//   名字只写在这一处：界面层那一半那几条请求引用的是下面这三条里的哪一条（所以"一条请求答哪一块"
+//   与"那一块叫什么、什么形状"不会两处各说一遍）。
+const ControlPortBlockDecl kWidgetsBlock = {"widgets", "widget_fields",
+                                          &control_port_widget_fields()};
+const ControlPortBlockDecl kPhasesBlock = {"phases", "phase_fields", &control_port_phase_fields()};
+const ControlPortBlockDecl kWindowBlock = {"window", "window_fields", &control_port_window_fields()};
+
+const ControlPortBlockDecl& control_port_widgets_block() { return kWidgetsBlock; }
+const ControlPortBlockDecl& control_port_phases_block() { return kPhasesBlock; }
+const ControlPortBlockDecl& control_port_window_block() { return kWindowBlock; }
+
+const std::vector<ControlPortBlockDecl>& control_port_blocks()
+{
+    static const std::vector<ControlPortBlockDecl> kBlocks = {kWidgetsBlock, kPhasesBlock, kWindowBlock};
+    return kBlocks;
+}
+
 const std::vector<ControlPortField>& control_port_status_fields()
 {
     static const std::vector<ControlPortField> kFields = {
@@ -250,15 +324,18 @@ const std::vector<ControlPortField>& control_port_limit_fields()
     return kFields;
 }
 
-//   控制类回答**不带**的那几格：会话读数（只能在窗口线程上现取）与「窗口线程真的跑过东西」才有
-//   的那几格。它们在这条路上是"没有"—— 不在响应里（不是 null，更不是上一次的旧值）。
+//   控制类回答**不带**的那几格：会话读数（只能在宿主那条线程上现取）与「宿主那条线程真的跑过
+//   东西」才有的那几格。它们在这条路上是"没有"—— 不在响应里（不是 null，更不是上一次的旧值）。
+//   窗口读数那一块在**每一封**答案里都没有（它是一块按需的读数，只有点名问它的那条请求才带），
+//   所以一条控制类回答里若出现它，只可能是把上一次的旧值贴了进来。
 const std::vector<ControlPortField>& control_port_control_absent_fields()
 {
     static const std::vector<ControlPortField> kFields = {
         {"state", false, "the session state read now: a control-class answer never reads the "
                          "session, so it carries none of it (absent, not a stale copy)"},
-        {"window", false, "the live window readings: same - nothing on the window's thread took part "
-                          "in this answer"},
+        {"window", false, "the live window readings: nothing on the host's thread took part in this "
+                          "answer, and these readings are an on-demand block of a request of their own "
+                          "(absent, not a stale copy)"},
         {"log", false, "the session account lines a run appended: nothing ran, so there are none"},
         {"outputs", false, "the products a run wrote: nothing ran, so there are none"},
         {"traceback", false, "the traceback of a script this very request raised: a control-class "
@@ -302,8 +379,15 @@ const std::vector<ControlPortField>& control_port_control_block_fields()
 //   旧号下它读到的另一种东西不许被悄悄改写，所以换号。
 //
 //   新加的那条控制类请求（quit）**不动这个号**：加一条请求名对读旧号的客户端是**加法的**（它不用
-//   它就看不见），而真正会改答案形状的那几件（会话读数少一格、多按需块、多"本宿主服务哪些请求"）
-//   都还没落地 —— 那几件与这份号的说明、随包文档与 SKILL 的渲染源一起**一次**说清（升号只升一次）。
+//   它就看不见）。
+//
+//   这一版落地的新形状（都写在上面那几张表里，一处来源）：**一台宿主服务哪些请求由它自己那一侧
+//   声明**（算子层那一半 + 界面层那一半，编译期组合：没有界面层的宿主上那几条连表里的一行都没
+//   有）；**普通答案的信封不再带 window 那一块**，它成了一块**按需**的读数（只有点名问它的那条
+//   请求才带，另起一条 op，与 widgets / phases 同族）；**端口状态多一格**说清它服务哪些请求。
+//   这几件都是加法的或"少了本来就该在别处的几格"：同一个名字在两版上读到的意思逐格相同，所以
+//   这个号**在这里不动** —— 这一批的承诺变化与那两个号一次说清是另一件事（随包文档与那份 SKILL
+//   的渲染源跟它一起动）。
 const char* control_port_protocol() { return "mmdm.control/5"; }
 const char* control_port_preference_file_name() { return "control-port"; }
 const char* control_port_published_file_name() { return "control-port.json"; }

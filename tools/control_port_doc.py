@@ -76,14 +76,15 @@ SECTION_PREFIX = "### "
 
 # ---- marker：散文源里"这里整段由出口渲染" ----
 #
-#   一行的形状是 {{名字}}。八个表名**就是出口里的键名**（request_fields / response_fields /
-#   widget_fields / phase_fields / status_fields / limit_fields / control_absent_fields /
-#   control_block_fields）：
+#   一行的形状是 {{名字}}。九个表名**就是出口里的键名**（request_fields / response_fields /
+#   widget_fields / phase_fields / window_fields / status_fields / limit_fields /
+#   control_absent_fields / control_block_fields）：
 #   于是"这一张表"在出口里、在渲染里、在判据里是同一个名字，不需要第二份对照表。
 MARKER_PREFIX = prose_forms.MARKER_PREFIX
 MARKER_SUFFIX = prose_forms.MARKER_SUFFIX
 FIELD_TABLE_KEYS = ("request_fields", "response_fields", "widget_fields", "phase_fields",
-                    "status_fields", "limit_fields", "control_absent_fields", "control_block_fields")
+                    "window_fields", "status_fields", "limit_fields", "control_absent_fields",
+                    "control_block_fields")
 #: 出口里那两把数的键（名字由出口的形状钉住，见 src/cli/api_json.h）：连接上限与轮询间隔。
 NUMBER_KEYS = ("max_clients", "poll_interval_ms")
 MARKERS = ("protocol", "numbers", "ops", "control_ops", "exit_codes") + FIELD_TABLE_KEYS
@@ -182,9 +183,14 @@ def _table(header, rule, rows):
 
 # ============================ 出口那一侧：读法（渲染与判据共用）============================
 
+#: 出口里那两块的名字：算子层那一半（每个前端都有）与界面层那一半（只有真的有那一层的前端才报）。
+OPERATOR_HALF_KEY = "control_port"
+INTERFACE_HALF_KEY = "control_port_interface"
+
+
 def control_port_block(payload):
-    """出口里 control_port 那一块；不是对象 -> 空字典（判据按空报"缺一块"）。"""
-    block = (payload or {}).get("control_port")
+    """出口里 control_port 那一块（算子层那一半）；不是对象 -> 空字典（判据按空报"缺一块"）。"""
+    block = (payload or {}).get(OPERATOR_HALF_KEY)
     return block if isinstance(block, dict) else {}
 
 
@@ -204,9 +210,21 @@ def _field_rows(block, key):
 
 
 def control_port_ops(payload):
-    """出口里逐 op 表那几行（顺序 = 出口报出来的顺序，也就是声明顺序）。"""
-    ops = control_port_block(payload).get("ops")
-    return [row for row in ops if isinstance(row, dict)] if isinstance(ops, list) else []
+    """出口里逐 op 表那几行：**两半合起来**（顺序 = 出口报出来的顺序）。
+
+    出口按"这个前端有哪几层"报两张 op 表：算子层那一半（control_port.ops，每个前端都有）与界面层
+    那一半（control_port_interface.ops，只有真的有那一层的前端才报）。文档是**一份**文档，所以它列的
+    是两半的并 —— 少了界面层那一半的渲染在"这一版这个前端有什么"上就说漏了；而"文档里那几节"与
+    "出口里那几行"之间的双向对账（见 control_port_doc_problems）读的也是这一处，于是两半不会只
+    渲染一半。没有界面层的那个前端里第二张表**整个缺席**，并集因此就是算子层那一半。
+    """
+    rows = []
+    for key in (OPERATOR_HALF_KEY, INTERFACE_HALF_KEY):
+        half = (payload or {}).get(key)
+        ops = half.get("ops") if isinstance(half, dict) else None
+        if isinstance(ops, list):
+            rows += [row for row in ops if isinstance(row, dict)]
+    return rows
 
 
 def control_port_numbers(payload):

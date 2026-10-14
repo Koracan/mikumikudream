@@ -92,6 +92,13 @@ leaves it out entirely.
 
 {{phase_fields}}
 
+A third block of that first kind is the window's own readings: its geometry, the host thread's own
+counters, whether a modal is up right now and what the status bar holds. It is a reading of its own
+for the same reason, and it is asked for by name as well, so every answer that does not ask for it
+leaves it out entirely.
+
+{{window_fields}}
+
 The second block appears in every answer and says how far the work behind that answer got.
 
 {{status_fields}}
@@ -108,9 +115,9 @@ here. They are produced only when a request names them, and a request names them
 runs (the operators the Python API document beside this one lists: mmdm.invoke_operator('evidence')
 and mmdm.invoke_operator('appearance')). A cell nobody named is absent - not an empty value and not
 the copy of an older answer - so an answer never has to be compared with the one before it to know
-which cells are real. The readings the panels hold and the phase accumulations are the two on-demand blocks above
-(the widgets request and the phases request), and they are absent from every answer that is not the
-one request which asks for them.
+which cells are real. The readings the panels hold, the phase accumulations and the window's own
+readings are the three on-demand blocks above (the widgets request, the phases request and the window
+request), and they are absent from every answer that is not the one request which asks for them.
 
 Every reading above is read from the preview the session is in. The real-time preview is the one you
 look at: the world continues from the state it has and no scrub resets it, so it is what the person

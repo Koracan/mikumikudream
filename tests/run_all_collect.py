@@ -442,6 +442,15 @@ WINDOW_COLD_START_BUDGETS = {
         " refusal escaped (that entry is a process of its own and its code cannot be read off the port's"
         " window). The command-line readings of the same cell (rc=1 for a judgement, rc=2 for the injected"
         " refusal, and which stream the line goes to) start no window at all: mmdm.exe does not link Qt"),
+    "test_134_the_port_declares_what_this_host_serves": (2, "what a host serves is declared by that host's"
+        " own side: two launches, and neither can share the other's window. ONE is the window program's"
+        " machine-readable exit (mmdm_gui --api-json) -- it builds no window, but it is one start of that"
+        " exe, and it is the only place the second table (the interface layer's half) can be read from."
+        " The other ONE is an offscreen window with its control port: the status answer of a host that has"
+        " that layer, the three on-demand requests answering with their own blocks, and an ordinary answer"
+        " carrying none of them. The other host (a background host, and the command line's own exit) starts"
+        " mmdm.exe only, which is where the missing half is read from -- mmdm.exe does not link Qt, so those"
+        " readings cost no window cold start at all"),
     "test_129_one_name_two_paths": (4, "one name with two paths: the four launches cannot share a window."
         " ONE script entry runs both faces of that name in the same session (the bytes they write, the"
         " refused switches of the other path, the shape switch's two values, the pin's three values, and"

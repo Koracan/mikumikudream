@@ -26,9 +26,11 @@ pid => 经控制端口问一次（端口状态 + 一条算子；答案里那一�
 不判什么（留给别的票）：
 
 * 窗口那一跑的口径一个字不改（tests/test_92 那一族判的就是它）；
-* 这台宿主上只有界面层答得出来的那几条（widgets / run_script / 会话面那些算子）今天是**具名拒绝**
-  —— 这里只判"它们是拒绝（refused=true、rc=2）、不是空值也不是沉默的默认"。"一台宿主能收什么由
-  它自己那一侧声明"的那张表（没有界面层的宿主上那些条目根本不在表里）是**票 04**；
+* 这台宿主上只有界面层答得出来的那几条（widgets / phases / window）**不在它的表里**：那几条
+  请求得到的是"没有这条请求"那句具名拒绝（它顺带报出这台宿主服务哪些请求），不是空值、也不是
+  沉默的默认 —— 这里判的就是这一条（那句话与端口状态报出的那一格是同一处来源，逐条对账住在
+  tests/test_134_the_port_declares_what_this_host_serves）；op=run_script 在表里，但这一版不把它装
+  到没有界面层的宿主上，它同样是一句具名拒绝；
 * 清队列时每条排队请求各回一句具名拒绝 / 中断正在跑的那条 / 第二次发起点名拒绝 / 陈旧端口文件的
   判活清理是**票 06**（这条路上今天只有最小可用的一份：宿主退出、干净收摊）。
 
@@ -375,6 +377,8 @@ class TheWholePathTest(unittest.TestCase):
         #   实现），读数在它还活着的时候取。
         cls.refusals = {op: cls.host.ask(request) for op, request in
                         (("widgets", {"op": "widgets"}),
+                         ("phases", {"op": "phases"}),
+                         ("window", {"op": "window"}),
                          ("run_script", {"op": "run_script", "script": "print(1)"}))}
         cls.stop_proc = cls.host.stop()
         cls.stop_lines = session_lines(cls.stop_proc.stdout)

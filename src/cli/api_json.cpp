@@ -5,6 +5,7 @@
 
 #include "cli/embedded_python.h"
 #include "control/control_port_declaration.h"
+#include "control/control_port_interface.h"
 #include "io/json_writer.h"
 #include "operators/registry.h"
 
@@ -172,9 +173,9 @@ void append_python_module(std::string& out, const std::string& name,
     out += "  }";
 }
 
-//   控制端口那一块：协议号 / 逐 op 表 / 请求与响应的字段表 / 五张块表 / 那几条数。它**照搬**
-//   control/control_port_declaration.h 那一份声明（窗口那一侧读的也是它）—— 出口自己一个名字、
-//   一个数字都不写，所以「加一个 op / 改一条限额」只改那一处，而这一块跟着动。
+//   控制端口**算子层那一半**：协议号 / 逐 op 表 / 请求与响应的字段表 / 那几张块形状表 / 那几条
+//   数。它**照搬** control/control_port_declaration.h 那一份声明（窗口那一侧读的也是它）—— 出口
+//   自己一个名字、一个数字都不写，所以「加一条 op / 改一条限额」只改那一处，而这一块跟着动。
 //
 //   一条 op 的五格：op 名 / 一句英文接口文本 / 它收的那几个**请求字段** / 是不是控制类 / 为什么
 //   必须由端口线程直接答（非控制类留空串）。takes 那一格是声明里那串逗号分隔的名字渲染成的
@@ -218,13 +219,27 @@ void append_field_table(std::string& out, const std::vector<ControlPortField>& f
     append_rows(out, rows, 6);
 }
 
+//   信封的块词汇里那一条：块的名字 + 它的形状报在哪张表里（两个名字都来自那一份词汇）。
+std::string block_object(const ControlPortBlockDecl& block) {
+    return "{\"name\": " + quoted(block.block) + ", \"fields\": " + quoted(block.fields_key) + "}";
+}
+
 void append_control_port(std::string& out) {
     out += "{\n";
     out += "    \"protocol\": " + quoted(control_port_protocol()) + ",\n";
     out += "    \"ops\": ";
     std::vector<std::string> ops;
-    for (const ControlPortOpDecl& op : control_port_ops()) ops.push_back(op_object(op));
+    for (const ControlPortOpDecl& op : control_port_shared_ops()) ops.push_back(op_object(op));
     append_rows(out, ops, 6);
+    out += ",\n";
+    //   信封的块词汇（一份答案在固定那几格之外还可能带哪几块读数）：共享的那一半，两份出口里一样；
+    //   "哪一条请求带哪一块"报在下面那一块里（interface 那一张表）。
+    out += "    \"blocks\": ";
+    std::vector<std::string> blocks;
+    for (const ControlPortBlockDecl& block : control_port_blocks()) {
+        blocks.push_back(block_object(block));
+    }
+    append_rows(out, blocks, 6);
     out += ",\n";
     out += "    \"request_fields\": ";
     append_field_table(out, control_port_request_fields());
@@ -232,12 +247,12 @@ void append_control_port(std::string& out) {
     out += "    \"response_fields\": ";
     append_field_table(out, control_port_response_fields());
     out += ",\n";
-    out += "    \"widget_fields\": ";
-    append_field_table(out, control_port_widget_fields());
-    out += ",\n";
-    out += "    \"phase_fields\": ";
-    append_field_table(out, control_port_phase_fields());
-    out += ",\n";
+    //   各块的形状：表名与它那几行都从上面那份词汇来（少一块、换个名都会在这一处同时变）。
+    for (const ControlPortBlockDecl& block : control_port_blocks()) {
+        out += "    \"" + std::string(block.fields_key) + "\": ";
+        append_field_table(out, *block.fields);
+        out += ",\n";
+    }
     out += "    \"status_fields\": ";
     append_field_table(out, control_port_status_fields());
     out += ",\n";
@@ -254,6 +269,35 @@ void append_control_port(std::string& out) {
     out += "    \"max_clients\": " + integer(static_cast<int>(control_port_max_clients())) + ",\n";
     out += "    \"poll_interval_ms\": " + integer(control_port_poll_interval_ms()) + "\n";
     out += "  }";
+}
+
+//   控制端口**界面层那一半**：这一层加的那几条请求，每条一行（名字 / 一句英文接口文本 / 它收的
+//   那几个请求字段 / 它的答案多出来的那一块的名字）。它与上面那一块一样照搬声明
+//   （control/control_port_interface.h）—— 出口一个名字都不写。
+//
+//   这一块**整个缺席**在那些没有界面层的前端里（见 api_json_text）：缺席就是"没有这一层"，不是
+//   一张空表。各块的形状报在算子层那一块里（上面那份块词汇说了每一块的形状住在哪个键下）—— 信封的
+//   词汇是共享的那一半，而这里说的是"哪一条请求带哪一块"。
+std::string interface_op_object(const ControlPortInterfaceOpDecl& op) {
+    std::string out = "{\"op\": " + quoted(op.op);
+    out += ", \"summary\": " + quoted(op.summary);
+    out += ", \"takes\": " + string_array(split_csv(op.takes));
+    const char* block = op.block != nullptr && op.block->declared != nullptr
+                            ? op.block->declared->block
+                            : "";
+    out += ", \"block\": " + quoted(block) + "}";
+    return out;
+}
+
+void append_control_port_interface(std::string& out, const ControlPortInterfaceHalf& half) {
+    out += "{\n";
+    out += "    \"ops\": ";
+    std::vector<std::string> ops;
+    if (half.ops != nullptr) {
+        for (const ControlPortInterfaceOpDecl& op : *half.ops) ops.push_back(interface_op_object(op));
+    }
+    append_rows(out, ops, 6);
+    out += "\n  }";
 }
 
 }  // namespace
@@ -283,6 +327,12 @@ std::string api_json_text() {
     out += ",\n";
     out += "  \"control_port\": ";
     append_control_port(out);
+    //   界面层那一半：**这个前端真的有它时才报**，与上面那一块 python_module_gui 同一条口径 ——
+    //   没有它时整块缺席（缺席就是"没有这一层"，而不是"有这一层，里面什么都没有"）。
+    if (const ControlPortInterfaceHalf* half = control_port_interface_half()) {
+        out += ",\n  \"control_port_interface\": ";
+        append_control_port_interface(out, *half);
+    }
     out += "\n}\n";
     return out;
 }

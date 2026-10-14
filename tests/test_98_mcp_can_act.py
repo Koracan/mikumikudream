@@ -791,9 +791,16 @@ class TheScreenshotVerbWritesTheWindowTest(unittest.TestCase):
         self.assertTrue(response["state"]["has_window"],
                         "the response does not come from a window that is really there: %s"
                         % fold(as_text(proc.stdout)))
-        self.assertEqual(png_size(out), (response["window"]["width"], response["window"]["height"]),
-                         "the PNG is not the size of the window this response came from: %s"
-                         % fold(as_text(proc.stdout)))
+        #   窗口那几格是一块**按需**的读数：它不再跟在每一封答案里，所以这里用那条点名它的请求
+        #   （同一根管子、同一个窗口）单独问一次。
+        live = parse_json(run_mcp(["request", '{"op": "window"}'],
+                                  data_dir("display", _DISPLAY.port), timeout=600).stdout)
+        self.assertIsInstance(live.get("window"), dict,
+                              "the window request carries no window block: %s"
+                              % fold(as_text(proc.stdout)))
+        self.assertEqual(png_size(out), (live["window"]["width"], live["window"]["height"]),
+                         "the PNG is not the size of the window that reading came from: %s"
+                         % json.dumps(live["window"]))
         self.assertGreater(os.path.getsize(out), 0)
 
     def test_a_headless_window_refuses_the_screenshot_by_name_and_writes_nothing(self):

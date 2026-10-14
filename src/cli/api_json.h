@@ -25,18 +25,29 @@ namespace mmdm {
 //                      "context_requirements": ["window"|"session"|"ik_constraint_graph"],
 //                      "writes_edit_data", "answer_carries_data",
 //                      "params": [ {"name", "required", "takes_value", "help", "values", "type"} ] } ],
-//     "control_port": { "protocol",
+//     "control_port": { "protocol",                             <- 算子层那一半：每个前端都有它
 //                       "ops": [ {"op", "summary", "takes": [field names], "control", "why"} ],
+//                       "blocks": [ {"name", "fields"} ],         <- 信封的块词汇：一份答案在固定那几
+//                                                                     格之外还可能带哪几块读数，
+//                                                                     以及每块的形状报在哪张表里
+//                                                                     （这一份两份出口里逐条相同）
 //                       "request_fields": [ {"name", "required", "meaning"} ],
 //                       "response_fields": [ {"name", "required", "meaning"} ],
-//                       "widget_fields": [ {"name", "required", "meaning"} ],   <- 按需：只有 op=widgets 的答案带
-//                       "phase_fields": [ {"name", "required", "meaning"} ],    <- 按需：只有 op=phases 的答案带
+//                       "widget_fields": [ {"name", "required", "meaning"} ],   <- widgets 那一块的形状
+//                       "phase_fields": [ {"name", "required", "meaning"} ],    <- phases 那一块的形状
+//                       "window_fields": [ {"name", "required", "meaning"} ],   <- window 那一块的形状
 //                       "status_fields": [ ... ],                  <- 每个响应都带
 //                       "limit_fields": [ ... ],                   <- 每个响应都带
 //                       "control_absent_fields": [ ... ],          <- 控制类回答**不带**的那几格
 //                       "control_block_fields": [ ... ],            <- 控制类回答**多出来**的那一块
 //                       "limits": {"max_request_bytes", "client_timeout_ms", "send_timeout_ms"},
-//                       "max_clients", "poll_interval_ms" }
+//                       "max_clients", "poll_interval_ms" },
+//     "control_port_interface": { "ops": [ {"op", "summary", "takes": [field names], "block"} ] }
+//                                                  <- 界面层那一半：它多出来的那几条请求，
+//                                                     每条带哪一块。它只在这个前端**真的有那一层**
+//                                                     时才出现：没有界面层的前端里这一块**整个
+//                                                     缺席**（缺席就是"没有"，不是一张空表），
+//                                                     而那一层的几条请求在它的表里也一行都没有。
 //   }
 //
 //   算子那张表的 params（api_json.cpp 里只有这一处渲染）：每个参数一个对象，带一句 help；
@@ -47,10 +58,20 @@ namespace mmdm {
 //
 //   control_port 那一块是控制端口**自己的**词汇表，一个名字都不在这里写：它照搬
 //   control/control_port_declaration.h（不链 Qt 的那一份，窗口那一侧读的也是它）。逐 op 表按声明
-//   顺序列（status / run_operator / run_script / widgets / phases / kill）；takes 是声明里那一格（逗号分隔）
-//   渲染成的字段名数组（**空数组 = 这条 op 一个字段都不收**，与线上控制类请求的 takes 是同一句话）；
-//   why 只对控制类那几条有话说（非控制类留空串）。六张块表与那几条数（含同时在挂的连接上限与轮询
-//   间隔）报的正是端口文件、stdout 那一行与每个响应里在用的那一份。
+//   顺序列（算子层那一半那几条：status / run_operator / run_script / kill / quit）；takes 是声明里
+//   那一格（逗号分隔）渲染成的字段名数组（**空数组 = 这条 op 一个字段都不收**，与线上控制类请求的
+//   takes 是同一句话）；why 只对控制类那几条有话说（非控制类留空串）。那几张块形状表与那几条数
+//   （含同时在挂的连接上限与轮询间隔）报的正是端口文件、stdout 那一行与每个响应里在用的那一份。
+//
+//   blocks 那一格是**信封的块词汇**（control_port_blocks()）：一份答案在固定那几格之外还可能带哪几块
+//   读数，每一块的形状报在哪张表里（那几张形状表的键名也从这一份来）—— 它在两份出口里逐条相同，
+//   因为"这个协议的信封能带哪几块"是线那一侧的事实，而"哪几条请求带它们"才是这一台宿主的事
+//   （报在下面那一块里）。
+//
+//   control_port_interface 那一块是**界面层那一半**自己的声明（control_port_interface.h）：哪几条
+//   请求是这一层加的、每条带哪一块。它与算子层那一半一样是**照搬**，而两半的**组合**发生在链接期
+//   （哪一个前端链进哪一份定义）—— 所以"这台宿主服务哪些请求"在这份出口里读得到，而且与端口状态
+//   报出的那一格是同一处来源（两处都是 control_port_ops()）。
 //
 // 三条稳定性约定（判据按它们钉住，所以改这里之前先想清楚）
 //   1. **键的顺序写死**（不靠哈希序、不靠结构体内存布局；control_port 那一块的键序照上面那张形状，

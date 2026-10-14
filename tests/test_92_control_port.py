@@ -20,6 +20,11 @@
 * 请求里出现**不认识的字段**被**点名**拒绝（拼错的名字不许被静默忽略）。
 * 只绑回环：报出来的绑定地址是 127.0.0.1，而且从本机的**非回环**地址连不上。
 * 闲时不吃主线程：两条请求之间，窗口那几格读数**仍然在推进**（窗口线程取件流水的计数）。
+* **一台宿主收什么由它自己那一侧声明**（票 04）：界面层那一半（窗口读数 / 活控件读数 / 分相累计）
+  由界面层声明与实现，宿主在编译期组合进去 —— 有窗口的这一台上那几条**按需**的请求照旧答得出，
+  而没有界面层的那一台（见 tests/test_133）上它们在表里**根本没有**。于是**窗口那几格不再是信封
+  的一格**：它成了一块**按需**的读数（op=window），只有点名问它的那条请求才带（读它要读一次活
+  控件，所以不能每条答案都读）。端口状态多一格说清**本宿主服务哪些请求**。
 * **票 01 的客户端形状（裸 socket 那一半）**：仓里这套共用同一形状的客户端**不半关** —— 请求的结束
   靠它结尾那个 NUL 字节。判据是一台**只收不答**的假服务端在写出答案之前看不到 EOF（不起窗口）。
 * **忙 = 排队**：窗口线程被一条长请求占住时，或者说模态对话框挡着时，端口**不跟着静止** ——
@@ -124,12 +129,17 @@ OPEN_THE_MODEL = "import mmdm\nmmdm.invoke_operator('open_model', path=%r)['data
 OPEN_THE_FIXTURE = ("import mmdm\nmmdm.invoke_operator('open_model', path=%r)['data']\nmmdm.invoke_operator('open_motion', path=%r)['data']"
                     % (MODEL, MOTION))
 
-#: 响应里那些**必须**在的字段（声明表 src/gui/control_port.cpp 的 response_fields()）。
+#: 响应里那些**必须**在的字段（声明表 control_port_response_fields()）。
+#:   窗口读数那一块**不在**这一族里：它是一块**按需**的读数（见 WINDOW_OP），只有点名问它的那条
+#:   请求才带 —— 每一封普通答案里带一份活窗口读数就是把"读一次控件树"变成"每条答案都读一次"。
 RESPONSE_FIELDS = (
     "protocol", "op", "context", "ok", "refused", "exit_code", "status", "duration_ms",
-    "text", "traceback", "log", "outputs", "state", "window", "refusal", "queue", "limits",
+    "text", "traceback", "log", "outputs", "state", "refusal", "queue", "limits",
     "port", "pid", "address", "authentication",
 )
+#: 那一格只有**端口状态**那条请求带：**本宿主服务哪些请求**（一列 op 名，取自派发用的那张同一处表）。
+#: 它不是会话读数、也不是按需的一块 —— 它是端口的自证，所以它只在那一条自证的答案里。
+SERVES_CELL = "ops"
 #: 响应里 queue 那一格：**端口线程自己的**计数（判「窗口线程被占住时端口还在不在动」靠它）。
 QUEUE_FIELDS = ("polls", "accepted", "received", "queued", "started", "answers", "control_answers",
                 "cleared", "delivered", "undelivered", "send_errors", "send_zero", "abandoned", "depth",
@@ -143,8 +153,10 @@ CONTROL_BLOCK_FIELDS = ("killed", "cleared", "abandoned", "running")
 KILLED_FIELDS = ("op", "connection", "peer", "running_ms")
 #: control.running 那几格：与 control.killed **同形**（读的是同一处事实的那一条），所以名字也是同一组。
 RUNNING_FIELDS = KILLED_FIELDS
-#: 控制类那一封的字段集合：声明表那几格 − 那几格会话读数 + 那一块 control。status 与 kill 都答这一封。
+#: 控制类那一封的字段集合：声明表那几格 − 那几格会话读数 + 那一块 control。kill 与 quit 答这一封。
 CONTROL_ANSWER_FIELDS = tuple(sorted((set(RESPONSE_FIELDS) - set(CONTROL_ABSENT_FIELDS)) | {"control"}))
+#: status 那一封：控制类那一封**再多一格**（本宿主服务哪些请求，见 SERVES_CELL）。
+STATUS_ANSWER_FIELDS = tuple(sorted(set(CONTROL_ANSWER_FIELDS) | {SERVES_CELL}))
 #: 状态位（为「延迟完成」留位：这一版每个答案都在它那条请求跑完之后才发出去）。去掉任何一格，
 #: 那条长任务判据就会红。
 STATUS_FIELDS = ("state", "complete", "deferred")
@@ -179,8 +191,13 @@ def set_problems(wanted, got, what):
     return problems
 
 
-def queueing_problems(response, want_modal, min_wait_ms, min_waited_polls=0):
-    """「这一条到底排没排队」：读数全部取自响应里 queue 那一格（端口线程自己的计数）。"""
+def queueing_problems(response, want_modal, min_wait_ms, min_waited_polls=0, window_block=None):
+    """「这一条到底排没排队」：读数全部取自响应里 queue 那一格（端口线程自己的计数）。
+
+    `window_block` 是可选的：那一条**点名问窗口读数**的请求的答案里那一块（它由窗口线程在**模态
+    关掉之后**组装）。给了它，这一条就顺带判"这一条答案不是在对话框还挡着的时候组装的" —— 那一格
+    已经从普通答案里搬进那一块（按需），所以读的是它那一条请求的答案，不是这一条的。
+    """
     problems = []
     if response.get("refused") is not False:
         problems.append("it was refused (%r) instead of being queued" % (response.get("refusal"),))
@@ -193,8 +210,9 @@ def queueing_problems(response, want_modal, min_wait_ms, min_waited_polls=0):
     if int(queue.get("waited_polls", -1)) < min_waited_polls:
         problems.append("queue.waited_polls=%r (expected at least %d)"
                         % (queue.get("waited_polls"), min_waited_polls))
-    if (response.get("window") or {}).get("modal"):
-        problems.append("window.modal=true: this answer was assembled while a dialog was still up")
+    if window_block is not None and window_block.get("modal"):
+        problems.append("window.modal=true: that answer was assembled while a dialog was still up: %r"
+                        % (window_block,))
     return problems
 
 
@@ -923,6 +941,12 @@ class TheClientGetsAResponseTest(unittest.TestCase):
         #   普通那一封的样本：一条**窗口线程答的**读数请求（status 现在答的是控制类那一封，它不带
         #   会话读数，所以"声明表那几格"这条要在一条普通答案上判）。
         cls.widgets = cls.port.ask_json({"op": WIDGET_OP})
+        #   另一封普通答案：那条**点名问窗口读数**的请求（窗口那几格从每一封普通答案里搬进了它 ——
+        #   见下面那一族判据）。
+        cls.window = cls.port.ask_json({"op": WINDOW_OP})
+        #   还有一封**算子**答案（什么都不跑的那条 version）：它也属于"普通那一封"，窗口那几格同样
+        #   一格都不该有。
+        cls.ordinary = cls.port.ask_json({"op": "run_operator", "operator": "version"})
 
     @classmethod
     def tearDownClass(cls):
@@ -946,14 +970,46 @@ class TheClientGetsAResponseTest(unittest.TestCase):
                         % self.response.get("refusal"))
 
     def test_the_declared_response_fields_are_exactly_the_fields_that_came_back(self):
-        #   status 答的是控制类那一封：字段 == 声明表 − 会话读数 + control（集合，不判顺序）。
-        problems = set_problems(CONTROL_ANSWER_FIELDS, sorted(self.response.keys()),
+        #   status 答的是控制类那一封：字段 == 声明表 − 会话读数 + control + 那一格自证（集合，不判顺序）。
+        problems = set_problems(STATUS_ANSWER_FIELDS, sorted(self.response.keys()),
                                 "a field of a status answer (a control-class answer)")
         self.assertEqual(problems, [], "%s" % problems)
         #   普通那一封逐格等于声明表：样本是一条窗口线程答的读数请求（它按需多带一块 widgets）。
         problems = set_problems(sorted(set(RESPONSE_FIELDS) | {WIDGET_OP}), sorted(self.widgets.keys()),
                                 "a field of an ordinary answer (widgets)")
         self.assertEqual(problems, [], "%s" % problems)
+        #   另一条按需的请求同理：它多带的正好是**它自己那一块**（窗口读数）。
+        problems = set_problems(sorted(set(RESPONSE_FIELDS) | {WINDOW_OP}), sorted(self.window.keys()),
+                                "a field of an ordinary answer (window)")
+        self.assertEqual(problems, [], "%s" % problems)
+
+    def test_the_ordinary_answer_leaves_the_window_readings_out_entirely(self):
+        #   票 04 的那一条：窗口那几格**不再**出现在每一封普通答案里，只有点名问它的那条请求才带。
+        #   判的是**集合**：普通那两封（算子那条 runtime 答案与活控件那条读数答案）里一格都不许有它。
+        for label, answer in (("an operator answer", self.ordinary), ("the widgets answer", self.widgets)):
+            with self.subTest(answer=label):
+                self.assertNotIn("window", answer,
+                                 "%s carries the window readings: they are an on-demand block now, so every"
+                                 " answer that does not ask for that block leaves it out (it is a reading"
+                                 " of the live widget tree, not a cell of the envelope): %s"
+                                 % (label, fold(json.dumps(sorted(answer), ensure_ascii=False))))
+
+    def test_the_status_answer_says_which_requests_this_host_serves(self):
+        #   票 04：端口状态多一格 —— **本宿主服务哪些请求**（这台是带窗口的那一台，所以它比没有界面层
+        #   的那一台多出那几条按需的）。它是**一列名字**，而且是这台宿主此刻真的收的那几条。
+        served = self.response.get(SERVES_CELL)
+        self.assertIsInstance(served, list, "the status answer carries no %s list: %s"
+                              % (SERVES_CELL, fold(json.dumps(sorted(self.response), ensure_ascii=False))))
+        for name in served:
+            self.assertIsInstance(name, str, "%s names a non-string: %r" % (SERVES_CELL, name))
+        #   它报的那几条**真的转得动**：随便挑一条它报出来的名字问一次，得到的不该是"没有这条请求"
+        #   （那句拒绝是"这台宿主不收它"），也不该是"参数不对"之类的线与名字无关的拒绝。
+        for name in ("status", "run_operator", "run_script", "kill", "quit", WIDGET_OP, PHASES_OP,
+                     WINDOW_OP):
+            with self.subTest(op=name):
+                self.assertIn(name, served,
+                              "the status answer does not name %r among the requests this host serves: %r"
+                              % (name, served))
 
     def test_all_three_reporting_places_name_the_same_port(self):
         #   三处是**同一个数字**：stdout 那一行、便携数据目录里那个文件、状态栏那一格。
@@ -963,7 +1019,7 @@ class TheClientGetsAResponseTest(unittest.TestCase):
                              % (PUBLISHED_FILE, os.listdir(os.path.join(self.port.data, "config"))))
         #   状态栏那一格是**窗口线程**的活读数，所以它只在一条窗口线程答的答案里（status 不带会话读数，
         #   它连 window 那一块都没有）。
-        statusbar = self.widgets["window"]["statusbar_port"]
+        statusbar = self.window["window"]["statusbar_port"]
         wanted = str(line["port"])
         self.assertEqual(str(published["port"]), wanted,
                          "the number in the port file %r is not the same as the one on the stdout line %r"
@@ -1432,9 +1488,15 @@ class ThePortsInvokeEditLandsOnTheOneUndoStackTest(unittest.TestCase):
 
 # ============================ 窗口跟着控制端口走（票 07） ============================
 
-#: 票 07 那条**按需**的只读 op：它答的是「这个窗口此刻显示的是不是会话此刻那份」。
-#: 声明表在 src/gui/control_port.cpp 的 control_port_widget_fields()。
+#: 那几条**按需**的只读 op：它们各自答一块读数，而那一块只在那条请求的答案里。
+#:   活控件读数（声明表 control_port_widget_fields()）、分相累计（control_port_phase_fields()）、
+#:   窗口读数（control_port_window_fields()）。三块都**不在**每一封普通答案里：读它们要钱。
 WIDGET_OP = "widgets"
+PHASES_OP = "phases"
+WINDOW_OP = "window"
+#: 窗口读数那一块里那几格（引号里是窗口自己那份活读数，不是缓存的一份）。
+WINDOW_FIELDS = ("width", "height", "event_polls", "served", "dropped", "modal", "statusbar",
+                 "statusbar_port")
 #: 它答案里那一块活控件读数，以及那一块里的两半。
 WIDGET_FIELDS = ("handovers", "viewport", "timeline")
 WIDGET_VIEWPORT_FIELDS = ("frame", "identity", "batch_sha256", "instances",
@@ -1985,11 +2047,11 @@ class TheIdleWindowStillAdvancesTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.port = Port(label="idle")
-        #   那几格是**窗口线程**的活读数，所以两条样本都是窗口线程答的普通请求（status 是控制类，
-        #   它的答案里根本没有 window 那一块）。
-        cls.first = cls.port.ask_json({"op": WIDGET_OP})
+        #   那几格是**窗口线程**的活读数，所以两条样本都是**点名问窗口读数**的那条请求（它们由
+        #   窗口线程答，而普通答案里已经没有那一块了）。
+        cls.first = cls.port.ask_json({"op": WINDOW_OP})
         time.sleep(0.6)
-        cls.second = cls.port.ask_json({"op": WIDGET_OP})
+        cls.second = cls.port.ask_json({"op": WINDOW_OP})
 
     @classmethod
     def tearDownClass(cls):
@@ -2046,19 +2108,23 @@ class TheBusyWindowQueuesTheRequestTest(unittest.TestCase):
         def ask_into(key, request):
             answers[key] = cls.port.ask_json(request)
 
+        #   第三条也在对话框还挡着的时候发：它**点名问窗口读数**，于是"这一封答案组装的时候还有没有
+        #   对话框"这件事有一个读数（那一块现在只在那条请求的答案里）。
         threads = [threading.Thread(target=ask_into, args=("ran", {"op": "run_script", "script": "1 + 1"})),
                    threading.Thread(target=ask_into,
                                     args=("refused", {"op": "run_operator",
-                                                      "operator": UNKNOWN_OPERATOR}))]
+                                                      "operator": UNKNOWN_OPERATOR})),
+                   threading.Thread(target=ask_into, args=("window", {"op": WINDOW_OP}))]
         for thread in threads:
             thread.start()
         for thread in threads:
             thread.join()
         cls.ran = answers["ran"]
         cls.refused = answers["refused"]
+        cls.window = answers["window"]
         cls.ran_elapsed = time.time() - cls.started
         #   对话框关掉之后的那一条：它不必再等模态（照样按到达顺序排一条）。
-        cls.after = cls.port.ask_json({"op": "status"})
+        cls.after = cls.port.ask_json({"op": WINDOW_OP})
         cls.cli = run_cli(UNKNOWN_OPERATOR)
 
     @classmethod
@@ -2066,7 +2132,8 @@ class TheBusyWindowQueuesTheRequestTest(unittest.TestCase):
         cls.port.close()
 
     def test_a_request_that_arrives_while_a_modal_is_up_is_queued_not_refused(self):
-        problems = queueing_problems(self.ran, want_modal=True, min_wait_ms=500, min_waited_polls=5)
+        problems = queueing_problems(self.ran, want_modal=True, min_wait_ms=500, min_waited_polls=5,
+                                     window_block=self.window.get("window"))
         self.assertEqual(problems, [], "%s" % problems)
         self.assertFalse(self.ran["refused"], "the request was refused instead of queued: %s"
                          % self.ran["refusal"])
@@ -2077,8 +2144,12 @@ class TheBusyWindowQueuesTheRequestTest(unittest.TestCase):
         self.assertGreaterEqual(self.ran_elapsed, self.MODAL_MS / 1000.0,
                                 "the client had its answer in %.2fs while the injected dialog stays up for %d ms, "
                                 "so this one did not wait for it" % (self.ran_elapsed, self.MODAL_MS))
-        self.assertFalse(self.ran["window"]["modal"],
-                         "the answer was assembled while a dialog was still up: %r" % self.ran["window"])
+        #   这条读数也排过队（它也在对话框还挡着的时候发出去），所以它组装的那一刻对话框已经关掉了
+        #   —— 那一块现在是按需的，读数取自**它自己那一条**请求的答案。
+        self.assertIsInstance(self.window.get("window"), dict,
+                              "the window request got no window block back: %s" % fold(self.window.get("text") or ""))
+        self.assertFalse(self.window["window"]["modal"],
+                         "that answer was assembled while a dialog was still up: %r" % self.window["window"])
 
     def test_the_old_busy_refusal_sentence_is_gone(self):
         #   反锚：旧语义那两句（点名「窗口正忙」/「什么都没排队」）不该再出现在任何一条答复里。
@@ -2090,7 +2161,8 @@ class TheBusyWindowQueuesTheRequestTest(unittest.TestCase):
                                      "%s still carries the old busy refusal: %r" % (name, blob))
 
     def test_the_request_after_the_dialog_runs_without_waiting_for_it(self):
-        problems = queueing_problems(self.after, want_modal=False, min_wait_ms=0)
+        problems = queueing_problems(self.after, want_modal=False, min_wait_ms=0,
+                                     window_block=self.after.get("window"))
         self.assertEqual(problems, [], "%s" % problems)
 
     def test_a_named_refusal_while_a_modal_is_up_is_red(self):
@@ -2153,8 +2225,10 @@ class TheBusyWindowDoesNotFreezeThePortTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.port = Port(label="busy-port")
-        #   基线：一条窗口线程答的普通请求（它同时带着端口线程那一格计数与窗口自己的 tick 计数）。
+        #   基线：一条窗口线程答的请求（它同时带着端口线程那一格计数与窗口自己的 tick 计数）。
         cls.idle = cls.port.ask_json({"op": WIDGET_OP})
+        #   另一次基线：窗口读数那一块（按需 —— 它读的是窗口线程自己的 tick 计数，见下面那一条）。
+        cls.idle_window = cls.port.ask_json({"op": WINDOW_OP})
 
         # ---- ① 一条睡着的脚本占住窗口线程，第二条连接在这期间进来 ----
         answers = {}
@@ -2240,7 +2314,10 @@ class TheBusyWindowDoesNotFreezeThePortTest(unittest.TestCase):
                         % fold(self.queued["state"].get("model_path", "")))
         self.assertEqual(os.path.normpath(self.queued["state"]["model_path"]), os.path.normpath(MODEL),
                          "the model in the answer is not the one this request opened")
-        self.assertGreater(int(self.queued["window"]["event_polls"]), int(self.idle["window"]["event_polls"]),
+        #   窗口那几格现在是**按需**的：那条读数由同一台窗口在**这次请求之后**答出来（它在窗口线程上
+        #   排队，所以它的两个数一个在这次请求之前、一个在它之后）。
+        live = self.port.ask_json({"op": WINDOW_OP})
+        self.assertGreater(int(live["window"]["event_polls"]), int(self.idle_window["window"]["event_polls"]),
                            "the window thread's own tick counter did not move across this trip")
 
     def test_the_long_answer_is_whole_and_belongs_to_its_own_request(self):
@@ -2312,6 +2389,8 @@ class TheControlClassCarriesNoSessionReadingsTest(unittest.TestCase):
     def setUpClass(cls):
         cls.port = Port(label="control-class")
         cls.loaded = cls.port.ask_json({"op": "run_script", "script": OPEN_THE_MODEL})
+        #   窗口那一块的样本（它是**按需**的：普通答案里没有它 —— 下面那条反证要拿一份真的贴进去）。
+        cls.loaded_window = cls.port.ask_json({"op": WINDOW_OP})
         # 什么都没在跑 ⇒ 跑了，但判定否（退出码 1）。
         cls.nothing = cls.port.ask_json({"op": "kill"})
         # 它不收参数 ⇒ 具名拒绝（退出码 2）。给的还是**声明过**的字段名（script），所以这一条判的是
@@ -2334,7 +2413,8 @@ class TheControlClassCarriesNoSessionReadingsTest(unittest.TestCase):
                         "this window has no session readings at all, so 'the answer carries none' has no "
                         "discriminating power: %s" % fold(self.loaded["text"]))
         self.assertIn("state", self.loaded, "the ordinary answer has no state cell to compare against")
-        self.assertIn("window", self.loaded, "the ordinary answer has no window cell to compare against")
+        self.assertIn("window", self.loaded_window,
+                      "the window request got no window block to paste from (the counter-proof below pastes one)")
 
     def test_the_control_class_answer_carries_no_session_reading(self):
         for name, response in (("nothing was running", self.nothing),
@@ -2346,10 +2426,11 @@ class TheControlClassCarriesNoSessionReadingsTest(unittest.TestCase):
 
     def test_its_field_set_is_the_declared_response_minus_the_readings(self):
         # 集合是**声明**出来的：响应的字段 == 声明表那几格 − 那几格会话读数 + 那一块 control。
-        # 少一格、多一格都点名。这一类里的两条（kill 与 status）答的是同一封信封。
-        for name, response in (("a kill answer", self.nothing), ("a status answer", self.status)):
+        # 少一格、多一格都点名。kill 答的是那一封；**端口状态多一格**（本宿主服务哪些请求）。
+        for name, response, wanted in (("a kill answer", self.nothing, CONTROL_ANSWER_FIELDS),
+                                       ("a status answer", self.status, STATUS_ANSWER_FIELDS)):
             with self.subTest(case=name):
-                problems = set_problems(CONTROL_ANSWER_FIELDS, sorted(response.keys()),
+                problems = set_problems(wanted, sorted(response.keys()),
                                         "a field of a control-class answer")
                 self.assertEqual(problems, [], "%s" % problems)
 
@@ -2381,7 +2462,7 @@ class TheControlClassCarriesNoSessionReadingsTest(unittest.TestCase):
         # ⇒ 上面那条必须红，并点名那两格。
         stale = dict(self.nothing)
         stale["state"] = self.loaded["state"]
-        stale["window"] = self.loaded["window"]
+        stale["window"] = self.loaded_window["window"]
         problems = control_class_problems(stale)
         self.assertTrue(problems, "after pasting the previous answer's readings in, that criterion is still "
                                   "green => it spins on nothing")
@@ -2482,8 +2563,10 @@ class TheKillRunsWhileTheWindowThreadIsWedgedTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.port = Port(label="kill")
-        #   普通那一封的样本：一条窗口线程答的读数请求（status 现在答的是控制类那一封）。
+        #   普通那一封的样本：一条窗口线程答的读数请求（status 答的是控制类那一封），以及那条点名问
+        #   窗口读数的请求（窗口那几格在它那一封里）。
         cls.before = cls.port.ask_json({"op": WIDGET_OP})
+        cls.before_window = cls.port.ask_json({"op": WINDOW_OP})
         # 普通那一封上的第三种结局（被拒，退出码 2）：判「两封信封对同一个结局给同一个答案」要用它，
         # 而它不必等窗口卡住 —— 一个谁都没有的算子名当场被具名拒绝（什么都没做）。
         cls.unknown_operator = cls.port.ask_json({"op": "run_operator", "operator": UNKNOWN_OPERATOR})
@@ -2790,7 +2873,8 @@ class TheKillRunsWhileTheWindowThreadIsWedgedTest(unittest.TestCase):
         self.assertEqual(self.after["exit_code"], 0,
                          "the window is not answering again after the kill: %s" % fold(self.after["text"]))
         self.assertIn("state", self.after, "an ordinary answer after a kill lost its readings")
-        self.assertGreater(int(self.after["window"]["event_polls"]), int(self.before["window"]["event_polls"]),
+        live = self.port.ask_json({"op": WINDOW_OP})
+        self.assertGreater(int(live["window"]["event_polls"]), int(self.before_window["window"]["event_polls"]),
                            "the window's own poll counter did not move across this trip")
 
     def test_every_queued_request_got_its_own_named_refusal(self):
@@ -3434,13 +3518,13 @@ class TheLargeResponseArrivesWholeTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.port = Port(label="large-response")
-        #   那两格是窗口线程的 tick 计数：从窗口线程答的普通请求里读（status 不带 window 那一块）。
-        cls.before = cls.port.ask_json({"op": WIDGET_OP})
+        #   那一格是窗口线程自己的 tick 计数：它现在是**按需**的读数（普通答案里没有窗口那几格）。
+        cls.before = cls.port.ask_json({"op": WINDOW_OP})
         started = time.time()
         #   慢读者：一次读完的话 socket 缓冲就把几 MB 收完了，partial-send 那一档根本走不到。
         cls.body = cls.port.ask_slow({"op": "run_script", "script": "'z' * %d" % cls.PAYLOAD})
         cls.elapsed = time.time() - started
-        cls.after = cls.port.ask_json({"op": WIDGET_OP})
+        cls.after = cls.port.ask_json({"op": WINDOW_OP})
 
     @classmethod
     def tearDownClass(cls):
@@ -3578,12 +3662,13 @@ class TheSendFailureHasANameTest(unittest.TestCase):
         cls.normal_body = cls.port.ask_raw(cls.request, read_timeout=30)
         time.sleep(cls.SETTLE_SECONDS)
         cls.after_normal_lines = port_warn_lines(cls.port)
-        #   ④ 再要一条**普通**答案把计数读回来：端口那一组计数（queue）与窗口那几格读数在这一封信封里
-        #   同时在。"写不出去的总数"（dropped）一直报在**窗口**那一块，而两条新路的细分报在 queue 那一
-        #   块（与 undelivered 同侧：都是端口线程自己的事实，端口线程答的控制类请求也读得到它们）。
+        #   ④ 再要两条把计数读回来：端口那一组计数（queue）在**普通**答案里，而窗口那几格（"写不出去
+        #   的总数" dropped 就在这里）现在是**按需**的读数，得点名问它那一条。两条新路的细分报在 queue
+        #   那一块（与 undelivered 同侧：都是端口线程自己的事实，控制类请求也读得到它们）。
         cls.reading = cls.port.ask_json({"op": "run_script", "script": "1 + 1"})
         cls.queue = cls.reading["queue"]
-        cls.dropped = int(cls.reading["window"]["dropped"])
+        cls.window = cls.port.ask_json({"op": WINDOW_OP})["window"]
+        cls.dropped = int(cls.window["dropped"])
 
     @classmethod
     def tearDownClass(cls):

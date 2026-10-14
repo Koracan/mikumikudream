@@ -218,6 +218,9 @@ def export_names(payload):
       * 参数名：**带与不带**那两个横线都收（散文里两种写法都有：`--preview` 与 `preview`）；
       * 闭集取值名（参数自己声明了的 `values`）；
       * 控制端口那几个请求名（`control_port.ops[].op`）；
+      * 信封的块词汇（`control_port.blocks[].name`）：一条**答一块读数**的请求的名字就是它那一块
+        的名字，而这份词汇两份出口里逐条相同（它是线那一侧的字汇），所以没有界面层的前端上也报得出
+        它 —— 散文里写得出这几个名字（行内注入那一半的 op 类找法与此同源）；
       * 每一张字段表的字段名（`*_fields[].name`）与那两条常量的名字（连接上限与轮询间隔）。
 
     **不进**这个集合的：程序名（`mmdm.exe` / `MikuMikuDream.exe`）、包装程序的名字（`mmdm-mcp`）、
@@ -257,6 +260,8 @@ def export_names(payload):
     if isinstance(block, dict):
         for row in block.get("ops") or []:
             add(row, "op")
+        for row in block.get("blocks") or []:
+            add(row, "name")
         for key, table in block.items():
             if not key.endswith("_fields") or not isinstance(table, list):
                 continue
@@ -373,10 +378,19 @@ def _inline_value(payload, key):
 
 
 def _inline_op(payload, key):
-    """控制端口那几个请求名（出口里是 `ops[].op`）。"""
-    for row in _rows(_control_port_block(payload).get("ops")):
+    """控制端口那几个请求名（出口里是 `ops[].op`）。
+
+    一条**答一块读数**的请求（窗口读数 / 活控件读数 / 分相累计）在信封里就是它那一块的名字，而那份
+    块词汇（`blocks[].name`）两份出口里逐条相同 —— 所以这里两处都找：那份词汇报过的名字就是那条
+    请求的名字，而"这一台宿主收不收它"是另一件事（那一件报在 `ops` 里）。
+    """
+    block = _control_port_block(payload)
+    for row in _rows(block.get("ops")):
         if str(row.get("op", "")) == key:
             return str(row.get("op", ""))
+    for row in _rows(block.get("blocks")):
+        if str(row.get("name", "")) == key:
+            return str(row.get("name", ""))
     return None
 
 

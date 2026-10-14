@@ -311,9 +311,10 @@ class TheControlPortIsUsableInTheCleanRoomTest(unittest.TestCase):
                 line = session.stdout_line or {}
                 published = session.port_file
                 response = session.ask_json({"op": "status"})
-                #   状态栏那一格是**窗口线程**的活读数：status 现在是控制类请求，它的答案里没有
-                #   window 那一块，所以那一处从一条 widgets 请求的答案里读（普通答案，照旧带 window）。
-                widgets = session.ask_json({"op": "widgets"})
+                #   状态栏那一格是**窗口线程**的活读数，而窗口那几格是一块**按需**的读数：status 是
+                #   控制类回答（它不带会话读数，也不带窗口读数），widgets 那一条只带它自己那一块，
+                #   所以对窗口读数要单独点名问一次。
+                window = session.ask_json({"op": "window"})
         finally:
             shutil.rmtree(work, ignore_errors=True)
         wanted = str(line.get("port"))
@@ -321,9 +322,9 @@ class TheControlPortIsUsableInTheCleanRoomTest(unittest.TestCase):
                          "the number in the port file is not the same as the one on that line")
         self.assertEqual(str(response.get("port")), wanted,
                          "the number in the response is not the same as the one on that line")
-        self.assertIn(wanted, str(widgets.get("window", {}).get("statusbar_port")),
+        self.assertIn(wanted, str(window.get("window", {}).get("statusbar_port")),
                       "the port number cannot be read in the status-bar cell %r"
-                      % (widgets.get("window") or {}))
+                      % (window.get("window") or {}))
 
 
 class TheCounterProofSetTest(unittest.TestCase):
@@ -968,7 +969,10 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
                          "the reported size is not the size of that PNG")
         self.assertEqual(common.sha256_file(second), digest,
                          "the same act through two verbs wrote two different batches of bytes")
-        live = response.get("window") or {}
+        #   窗口读数是一块**按需**的读数（普通答案里没有它），所以它由那一次点名的请求单独问一次 ——
+        #   同一条 shim、同一个窗口、同一根管子。
+        _live_proc, live_answer = self.call_ok(["request", '{"op": "window"}'])
+        live = live_answer.get("window") or {}
         self.assertEqual((int(reported.get("window_width") or 0), int(reported.get("window_height") or 0)),
                          (int(live.get("width") or 0), int(live.get("height") or 0)),
                          "the window geometry in the response and the one in that reading are not the same")

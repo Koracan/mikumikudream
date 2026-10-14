@@ -108,8 +108,9 @@ def request_bytes(document):
 
 
 #: 一条**窗口线程**答的读数请求（状态栏那一格 / 事件轮询计数只在它里面）：status 是控制类请求，
-#: 它的答案里没有 window 那一块。包装程序没有这条动词，所以走那条"原样发一条请求"的管子。
-WIDGETS_REQUEST = request_bytes({"op": "widgets"})
+#: 而窗口那几格是一块**按需**的读数（普通答案里也没有它）。包装程序没有这条动词，所以走那条
+#: "原样发一条请求"的管子。
+WINDOW_REQUEST = request_bytes({"op": "window"})
 
 
 def stage_package():
@@ -503,7 +504,7 @@ class TheKillEndsTheWedgedWindowTest(unittest.TestCase):
         cls.before = parse_json(cls.before_proc.stdout)
         #   窗口自己的读数（event_polls / statusbar_port）只在窗口线程答的答案里：status 不带 window，
         #   所以基线那一份从这个 verb 里读。
-        cls.before_widgets_proc, cls.before_widgets_answer, cls.before_widgets = cls.widgets()
+        cls.before_window_proc, cls.before_window_answer, cls.before_window = cls.window_reading()
 
         # ---- ② 一段有界的长活：它真的在飞的时候，一条 status **当场**答出并点名了在飞的那一条 ----
         cls.long_marker = os.path.join(TMP, "markers", "long-task.marker")
@@ -577,7 +578,7 @@ class TheKillEndsTheWedgedWindowTest(unittest.TestCase):
         # ---- ⑥ 杀完之后：端口静下来了、队列空了，窗口又响应了 ----
         cls.after_proc, cls.after_request, cls.after_answer = cls.call(["status"])
         cls.after = parse_json(cls.after_proc.stdout)
-        cls.after_widgets_proc, cls.after_widgets_answer, cls.after_widgets = cls.widgets()
+        cls.after_window_proc, cls.after_window_answer, cls.after_window = cls.window_reading()
 
         # ---- ⑦ 再杀一次：什么都没在跑 ----
         cls.nothing_proc, cls.nothing_request, cls.nothing_answer = cls.call(["kill"])
@@ -629,13 +630,13 @@ class TheKillEndsTheWedgedWindowTest(unittest.TestCase):
         return out
 
     @classmethod
-    def widgets(cls):
-        """一条**窗口线程**答的读数请求（event_polls / 状态栏那一格只在它里面）。-> (proc, 答案字节, dict)
+    def window_reading(cls):
+        """一条**点名问窗口读数**的请求（event_polls / 状态栏那一格只在它里面）。-> (proc, 答案字节, dict)
 
         包装程序没有这条动词（它是窗口那一侧的读数，不是它自己的一条命令），所以走那条"原样发一条
         请求"的管子：与它那些动词同一份形状，答案是端口那一串字节。
         """
-        proc, _request, answer = cls.call(["request", "--"], stdin=WIDGETS_REQUEST)
+        proc, _request, answer = cls.call(["request", "--"], stdin=WINDOW_REQUEST)
         return proc, answer, parse_json(proc.stdout)
 
     # ---- 控制组：卡不住的话这几条判的就是空 ----
@@ -736,12 +737,13 @@ class TheKillEndsTheWedgedWindowTest(unittest.TestCase):
         self.assertGreaterEqual(int(after["cleared"]), 1,
                                 "the kill did not clear the request that was waiting behind it: %r" % after)
         self.assertEqual(control_class_problems(self.after), [])
-        # 窗口自己那一格从一条 **widgets** 请求里读：status 的答案里根本没有 window 那一块。
-        before_polls = int((self.before_widgets.get("window") or {}).get("event_polls") or -1)
-        after_polls = int((self.after_widgets.get("window") or {}).get("event_polls") or -1)
+        # 窗口自己那一格从一条**点名问它**的请求里读：status 的答案里根本没有 window 那一块，普通
+        # 答案里也没有（它是一块按需的读数）。
+        before_polls = int((self.before_window.get("window") or {}).get("event_polls") or -1)
+        after_polls = int((self.after_window.get("window") or {}).get("event_polls") or -1)
         self.assertGreater(after_polls, before_polls,
                            "the window's own poll counter did not move across the wedging (%r -> %r): the "
-                           "reason to read it from a widgets request is that it is a live reading"
+                           "reason to read it from the window request is that it is a live reading"
                            % (before_polls, after_polls))
 
     def test_before_the_kill_the_ports_own_counters_said_one_was_running(self):
@@ -858,10 +860,10 @@ class TheKillEndsTheWedgedWindowTest(unittest.TestCase):
     def test_the_wrapper_stayed_transparent_on_the_real_port(self):
         for label, proc, answer in (
                 ("the status before", self.before_proc, self.before_answer),
-                ("the widgets reading before", self.before_widgets_proc, self.before_widgets_answer),
+                ("the window reading before", self.before_window_proc, self.before_window_answer),
                 ("the status while one was in flight", self.inflight_proc, self.inflight_answer),
                 ("the status while the window was wedged", self.wedged_proc, self.wedged_answer),
-                ("the widgets reading after", self.after_widgets_proc, self.after_widgets_answer),
+                ("the window reading after", self.after_window_proc, self.after_window_answer),
                 ("the refused kill", self.probe_proc, self.probe_answer),
                 ("the kill", self.kill_proc, self.kill_answer),
                 ("the run-away script's own answer", self.spin_proc, self.spin_result.get("answer")),

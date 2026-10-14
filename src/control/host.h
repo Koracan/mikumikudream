@@ -43,8 +43,9 @@ public:
     //   **那一格**，不是这条缝。
     virtual std::string session_state_json() = 0;
 
-    //   答案里「window」那一块：宽高 / 取件计数 / 模态 / 状态栏那两格（**活控件读数**，不是缓存
-    //   的一份）：只有界面层拿得到。
+    //   窗口读数那一块（宽高 / 取件计数 / 模态 / 状态栏那两格：**活控件读数**，不是缓存的一份）：
+    //   只有界面层拿得到。它是一块**按需**的读数 —— 只有点名问它的那条请求才带，所以端口核心
+    //   只在那一处问它一次（不是每条答案都问）。
     virtual std::string window_readings_json(long long polls, long long served, long long dropped,
                                              bool modal) = 0;
 
@@ -52,8 +53,7 @@ public:
     //   下没有真的激活，那个函数会答 nullptr，于是无头下这一档会被绕过去。**只有窗口线程**碰控件树。
     virtual bool modal_is_up() = 0;
 
-    //   答案里「widgets」那一块（**按需**：只有点名问它的那条请求才带）：视口与时间轴面板自己那
-    //   一份读数。
+    //   活控件读数那一块（**按需**：只有点名问它的那条请求才带）：视口与时间轴面板自己那一份。
     virtual std::string live_widgets_json() = 0;
 
     //   这一次执行里**有人点名要了外观** ⇒ 窗口跟着会话走。窗口上"显示会话此刻的样子"只有一处

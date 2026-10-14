@@ -1,9 +1,9 @@
 #include "control/control_port.h"
 
 #include "cli/embedded_python.h"      // ScriptInterpreter / SessionAccess / set_session_access
-#include "control/control_port_declaration.h"   // 协议号 / 绑定地址 / 三条限额 / 逐 op 声明表
+#include "control/control_port_declaration.h"   // 协议号 / 绑定地址 / 三条限额 / 两半的逐 op 声明表
+#include "control/control_port_interface.h"        // 界面层那一半（哪几条请求带哪一块、谁去读它）
 #include "session/app_session.h"      // 宿主持有的那一份活会话（借来的指针）
-#include "session/phase_ledger.h"     // 那条按需的分相读数（累计在宿主那条线程上）
 #include "session/session_borrow.h"   // 借哪一份场景由算子自己的声明决定（读的人只拿只读视图）
 #include "session/session_state_json.h"   // state 那一块**唯一**那份共享渲染（没有视图的宿主读它）
 #include "session/timeline.h"         // TimelineSession：改编辑数据那条路要它那个撤销栈
@@ -538,10 +538,14 @@ struct PortOutcome {
     bool refused = false;
     int exit_code = 0;
     std::string op;
-    //   那一条只读 op 的活控件读数（空 = 这条答案不带它：它只属于问它的那条请求）。
-    std::string widgets;
-    //   另一条只读 op 的分相累计读数（同一条口径：空 = 这条答案不带它）。
-    std::string phases;
+    //   这条答案**多带的那一块**读数：名字由界面层那一半的声明给出（一条请求答一块），内容是
+    //   宿主那条线程现读的一份 JSON 对象。空名字 = 这条答案不带按需块（绝大多数答案如此：那一块
+    //   只属于点名问它的那条请求）。
+    std::string on_demand_block;
+    std::string block_json;
+    //   **本宿主服务哪些请求**那一格（只有端口状态那条请求填它）：一列 op 名，取自派发用的那张
+    //   同一处表。空 = 这条答案不带这一格（别的控制类回答与普通回答都不带）。
+    std::string serves;
     //   算子答案的**数据那一半**（一份 JSON 值，原样嵌进信封，不是引号字符串）。空 = 这条答案不带
     //   它：只有**声明了**带数据的算子（Operator::answer_carries_data）跑出来的答案才带。
     std::string data;
@@ -647,9 +651,52 @@ std::string state_block_json(HostView* view, const mmdm::gui::AppSession* sessio
                                          nullptr);
 }
 
+//   「本宿主服务哪些请求」那一格的内容：**同一处来源** —— 派发用的那张表（control_port_ops()，
+//   两半的组合）逐条报出来。所以"报出来的那一格"与"真的收哪几条"不可能漂成两份：它们是同一个
+//   函数的两处读。
+std::string served_ops_json()
+{
+    std::string out = "[";
+    bool first = true;
+    for (const ControlPortOpDecl& op : control_port_ops()) {
+        if (!first) out += ",";
+        first = false;
+        out += json::quote(op.op);
+    }
+    out += "]";
+    return out;
+}
+
+//   这一条请求是不是**界面层那一半**的一条（这个前端组合进那一半时才有；没有界面层的宿主上
+//   一条都没有，那些名字在这张表里也一行都没有）。核心不认得任何一条名字：它问的是声明。
+const ControlPortInterfaceOpDecl* declared_interface_op(const std::string& op)
+{
+    const ControlPortInterfaceHalf* half = control_port_interface_half();
+    if (half == nullptr || half->ops == nullptr) return nullptr;
+    for (const ControlPortInterfaceOpDecl& row : *half->ops) {
+        if (op == row.op) return &row;
+    }
+    return nullptr;
+}
+
+//   一块按需读数的声明（名字 -> 谁去读它），同样问的是界面层那一半。
+const ControlPortInterfaceBlock* declared_interface_block(const std::string& block)
+{
+    const ControlPortInterfaceHalf* half = control_port_interface_half();
+    if (half == nullptr || half->ops == nullptr) return nullptr;
+    for (const ControlPortInterfaceOpDecl& row : *half->ops) {
+        if (row.block != nullptr && row.block->declared != nullptr &&
+            block == row.block->declared->block) {
+            return row.block;
+        }
+    }
+    return nullptr;
+}
+
+//   一封**普通**答案：信封的固定几格 + 活会话读数那一块 + 这条答案自己按需多带的那几块。那一
+//   块按需读数已经在这条路上现读过（见 finish），所以这里只需要把名字与内容放进去。
 std::string response_json(HostView* view, const mmdm::gui::AppSession* session, const PortOutcome& outcome,
-                          long long duration_ms, long long polls, long long served, long long dropped,
-                          bool modal, int port, const PortQueue& queue)
+                          long long duration_ms, int port, const PortQueue& queue)
 {
     std::string out = "{";
     out += json::quote("protocol") + ":" + json::quote(control_port_protocol());
@@ -675,22 +722,14 @@ std::string response_json(HostView* view, const mmdm::gui::AppSession* session, 
     //   会话读数那一块与窗口那一块都**只在宿主那条线程（窗口那一跑就是窗口线程）上取得到**：
     //   这里问的是**视图**（界面层那一份实现），核心不认得它们怎么来的。
     out += "," + json::quote("state") + ":" + state_block_json(view, session);
-    //   窗口那一块是**活窗口**的读数（几何 / 取件计数 / 模态 / 状态栏那两格）：只有接了视图的宿主
-    //   答得出来。没有视图的宿主上它**根本不在这封信封里** —— 不是空值，也不是 0×0 的假读数
-    //   （"一台宿主能收什么由它自己那一侧声明"这件事见 control_port.h 那一段）。
-    if (view != nullptr) {
-        out += "," + json::quote("window") + ":" +
-               view->window_readings_json(polls, served, dropped, modal);
+    //   会话读数那一块**只在宿主那条线程（窗口那一跑就是窗口线程）上取得到**：这里问的是**视图**
+    //   （界面层那一份实现），核心不认得它怎么来的。窗口那几格曾经也在这里（每一封普通答案都带
+    //   一份活窗口读数）—— 它现在是一块**按需**的读数：名字由界面层那一半的声明给出，只有点名问
+    //   它的那条请求才带那一块，别的答案里一格都不带（读它要读一次活控件，所以它按需）。
+    if (!outcome.block_json.empty()) {
+        out += "," + json::quote(outcome.on_demand_block) + ":" + outcome.block_json;
     }
-    //   按需的那两块：只有问它的那条请求才带上（见 control_port_widget_fields / control_port_phase_fields）。
-    //   普通答案里一格都不带 —— 它们是读数，不是信封的一格。
-    if (!outcome.widgets.empty()) {
-        out += "," + json::quote("widgets") + ":" + outcome.widgets;
-    }
-    if (!outcome.phases.empty()) {
-        out += "," + json::quote("phases") + ":" + outcome.phases;
-    }
-    //   第三格按需的：声明了带数据的算子跑出来的答案才带它（见 PortOutcome::data）。别的答案里
+    //   另一格按需的：声明了带数据的算子跑出来的答案才带它（见 PortOutcome::data）。别的答案里
     //   一格都不带 —— 它跟着"这一次调用真的跑过、而且那条算子声明带它"一起给，不是信封的固定一格。
     if (!outcome.data.empty()) {
         out += "," + json::quote("data") + ":" + outcome.data;
@@ -718,19 +757,21 @@ PortOutcome refusal_outcome(const std::string& op, const std::string& context, c
     return outcome;
 }
 
-//   一条**只有视图答得出来**的请求，落在**没有视图的宿主**上（命令行那一跑起的后台宿主）的结局：
-//   **具名拒绝**，什么都没做。
+//   一条**要读活会话那一侧的会话访问**的请求（跑脚本），落在**没有界面层**的宿主上（命令行那一
+//   跑起的后台宿主）的结局：**具名拒绝**，什么都没做。
 //
 //   为什么不是空值、也不是沉默的默认：调用方要能收到"这条请求这里没有"，不必去分辨"是不是空值"，
-//   也不必猜这一版有没有它。今天这句话从这一处说出来；"一台宿主能收什么"要由**按宿主编译期组合**
-//   的声明表来说（没有界面层的宿主上那些条目根本不在表里），届时这句拒绝由那张表长出来 —— 说的是
-//   同一件事，形状更严（见 control_port.h attach_the_view 那一段）。
+//   也不必猜这一版有没有它。它为什么还在表里：跑脚本那一半（解释器与那句会话访问）是**共享**的
+//   一半，只是没有界面层的宿主这一版不装它（把一段脚本绑到一个会话上要的那一层，这一版只有界面
+//   层有）—— 所以它是"在表里、但这一台给一句具名拒绝"，而界面层那几条**根本不在表里**（见下面
+//   declared_interface_op 那一处的说明）。
 PortOutcome needs_a_view_refusal(const std::string& op, const std::string& why)
 {
     return refusal_outcome(op, "execute",
-                           "control_port: refusing: op '" + op + "' is the interface layer's own (" +
-                               why + "), and this host has none (it holds a session and this port, "
-                               "and no window); nothing was done");
+                           "control_port: refusing: op '" + op + "' needs " + why +
+                               ", which this version only builds for a host with an interface layer; "
+                               "this host has none (it holds a session and this port, and no window); "
+                               "nothing was done");
 }
 
 // ============================ 控制类回答（端口线程上装配） ============================
@@ -785,6 +826,11 @@ std::string control_response_json(const PortOutcome& outcome, long long duration
     out += "," + json::quote("refused") + ":" + std::string(outcome.refused ? "true" : "false");
     out += "," + json::quote("exit_code") + ":" + json::integer(outcome.exit_code);
     out += "," + json::quote("status") + ":" + status_bits_json();
+    //   **本宿主服务哪些请求**：只有端口状态那条请求填了它（它是端口的自证：这一台收哪几条），
+    //   别的控制类回答与普通回答都不带这一格。内容与派发用的是同一处（见 served_ops_json）。
+    if (!outcome.serves.empty()) {
+        out += "," + json::quote("ops") + ":" + outcome.serves;
+    }
     out += "," + json::quote("duration_ms") + ":" + json::integer(duration_ms);
     out += "," + json::quote("text") + ":" + json::quote(outcome.text);
     out += "," + json::quote("refusal") + ":" + json::quote(outcome.refusal);
@@ -1101,11 +1147,36 @@ struct ControlPort::Impl {
             served = counters.served;
             dropped = counters.dropped;
         }
-        //   「此刻有没有模态」是**活控件**的读数：没有视图的宿主上没有任何控件能挡着（false），
-        //   所以它不影响取件，也不进那封信封（见上面 window 那一块）。
-        const bool modal_now = window != nullptr && window->modal_is_up();
-        const std::string body = response_json(window, session, outcome, duration_ms, polls, served,
-                                              dropped, modal_now, port, readings) + std::string(1, '\0');
+        PortOutcome final_outcome = outcome;
+        if (!final_outcome.on_demand_block.empty()) {
+            //   这一条点名要的那一块读数：**这一条线程上现读**，而读的是哪一块、谁来读，都由界面层
+            //   那一半的声明说了算（核心认得的是"这一条要带一块"，不是那一块的名字）。
+            const ControlPortInterfaceBlock* block = declared_interface_block(final_outcome.on_demand_block);
+            ControlPortHostReadings host_readings;
+            host_readings.polls = polls;
+            host_readings.served = served;
+            host_readings.dropped = dropped;
+            //   「此刻有没有模态」是**活控件**上的一件事，所以它只在**这一条真的报窗口读数**时现读
+            //   一次（别的答案一格都不读控件树 —— 那正是把窗口那几格搬进按需块的理由）。
+            host_readings.modal = window != nullptr && window->modal_is_up();
+            const std::string json =
+                block != nullptr && block->read != nullptr ? block->read(window, host_readings)
+                                                          : std::string();
+            if (json.empty()) {
+                //   这一台此刻读不出来（端口已经听着了，而窗口还没把视图接上来）：**具名拒绝**，
+                //   什么都没做 —— 不是悄悄给一格空对象，也不是一个沉默的默认。
+                final_outcome =
+                    refusal_outcome(final_outcome.op, final_outcome.context,
+                                    "control_port: refusing: op '" + final_outcome.op +
+                                        "' answers with this host's " + final_outcome.on_demand_block +
+                                        " readings, and this host is not ready to read them right now "
+                                        "(its port is up before the window came up); nothing was done");
+            } else {
+                final_outcome.block_json = json;
+            }
+        }
+        const std::string body = response_json(window, session, final_outcome, duration_ms, port,
+                                              readings) + std::string(1, '\0');
         {
             std::lock_guard<std::mutex> lock(mutex);
             finished.push_back(FinishedAnswer{item.sequence, body});
@@ -1788,15 +1859,19 @@ struct ControlPort::Impl {
     }
 
     //   status 的契约（**只有这一处定义它**）：报出这个端口是什么 —— 协议 / 三条限额 / 端口号 /
-    //   pid / 地址 / 端口线程自己的计数。它**什么都不跑**（逐 op 表里那一行的摘要自己就是这么写
-    //   的），所以整段跑在端口线程上：窗口线程被卡住时这一条照样答得出来，而答案里一格会话读数
-    //   都不带（这条线程取不到它们）。
+    //   pid / 地址 / 端口线程自己的计数，以及**本宿主服务哪些请求**（一列 op 名，取自派发用的那张
+    //   同一处表）。它**什么都不跑**（逐 op 表里那一行的摘要自己就是这么写的），所以整段跑在端口
+    //   线程上：宿主那条线程被卡住时这一条照样答得出来，而答案里一格会话读数都不带（这条线程取
+    //   不到它们）。
     PortOutcome do_status(const PendingRequest& item)
     {
         PortOutcome outcome;
         outcome.op = item.op;
         outcome.context = "execute";
         outcome.exit_code = mmdm::exit_code_judged(true);
+        //   「这台宿主收哪几条」由这一处交出去（内容来自那一张组合表：与派发、与点名拒绝里那份
+        //   名单是同一个函数）。
+        outcome.serves = served_ops_json();
         outcome.text = "the control port on " + std::string(control_port_loopback_address()) +
                        " answered a status request on the wire thread without running anything";
         return outcome;
@@ -2020,27 +2095,19 @@ struct ControlPort::Impl {
         }
         const std::string name = op->text;
         outcome.op = name;
-        //   那条**按需**的只读 op：**窗口线程**上现读那两个控件自己那一份（这条请求跑在窗口
-        //   线程上，所以它读到的就是此刻真的在被画的那份 —— 端口线程读控件是跨线程读，不许）。
-        //   它什么都不跑 ⇒ 也不推控件（推它的是下面那两条跑过东西的）。
-        if (name == "widgets") {
-            //   没有视图的宿主答不出这一条：它读的是**活控件**自己那一份（见 needs_a_view_refusal）。
-            if (window == nullptr) {
-                return needs_a_view_refusal(name, "the viewport and timeline widgets' own readings");
-            }
-            outcome.widgets = window->live_widgets_json();
-            outcome.text = "the window's live widget readings (the viewport's own scene and the timeline "
-                           "panel's own frame / live range / slider) are in the widgets block; this "
-                           "request ran nothing";
-            return outcome;
-        }
-        //   另一条按需的只读 op：分相累计。它**什么都不跑**（只把累加器现读一份出来），所以它自己
-        //   不会把那八相推高 —— 否则"这条命令花在哪"就会被读数本身污染。
-        if (name == "phases") {
-            outcome.phases = mmdm::gui::phase_totals_json();
-            outcome.text = "the per-phase accumulations of this session's work so far (calls and "
-                           "milliseconds for each of the eight phases) are in the phases block; this "
-                           "request ran nothing";
+        //   **界面层那一半**的那几条（窗口读数 / 活控件读数 / 分相累计 ……）：有没有它们由这一台
+        //   宿主组合进来的那一半说了算。核心不认得这些名字，也不认得那些块的名字 —— 它只从声明里
+        //   读到一个事实："这一条点名要一块读数"。那一块由宿主那条线程在答案出口处现读（见 finish：
+        //   读它的是声明里那只手，所以这里读到的就是此刻真的在被画、真的挂着的那些东西）。
+        //
+        //   它们什么都不跑 ⇒ 也不推控件（推它的是下面那两条跑过东西的）。
+        if (const ControlPortInterfaceOpDecl* block_op = declared_interface_op(name)) {
+            outcome.on_demand_block =
+                block_op->block != nullptr && block_op->block->declared != nullptr
+                    ? block_op->block->declared->block
+                    : std::string();
+            outcome.text = std::string(block_op->summary) +
+                           " (this answer carries that block: this request ran nothing)";
             return outcome;
         }
         if (name == "run_operator") return run_operator(root);
@@ -2048,9 +2115,7 @@ struct ControlPort::Impl {
             //   没有界面层的宿主上同进程跑一个脚本这一版不做（spec 的 Out of Scope 第 2 条）：解释器
             //   借的那句会话访问（mmdm::SessionAccess）是**视图**交进来的，这一台上没有 ⇒ 具名拒绝。
             if (window == nullptr) {
-                return needs_a_view_refusal(
-                    name, "the session access a script is bound to, which this version does not build "
-                          "for a host without an interface layer");
+                return needs_a_view_refusal(name, "the session access a script is bound to");
             }
             return run_script(root);
         }

@@ -38,7 +38,17 @@ struct ControlPortOpDecl {
     bool control;          // 是不是**控制类**：答案不依赖窗口线程，由端口线程直接答
     const char* why;       // 为什么它必须由端口线程直接答（非控制类：空串）
 };
+
+//   **本宿主服务哪些请求**：两半的组合 —— 算子层那一半（下面那张表）＋ 界面层那一半
+//   （control_port_interface.h 那一份声明：这个前端链进来哪一份定义，就组合进哪一份）。派发、
+//   点名拒绝里那份名单、端口状态报出的那一格，读的都是这一处 —— 所以"这台宿主能收什么"只有一个
+//   答案，而它就是这一版二进制的事实（没有界面层的宿主上，那一层的几条请求连一行都没有）。
 const std::vector<ControlPortOpDecl>& control_port_ops();
+
+//   算子层那一半本身：每个宿主都有的那几条（线 / 队列 / 信封 / 会话读数 / 控制块 / 端口状态 /
+//   跑算子 / 跑脚本 / 让宿主退出）。机读出口里**第一张** op 表报的就是它 —— 界面层那一半报在
+//   第二张表里，两张表合起来才是本宿主服务的那一张。
+const std::vector<ControlPortOpDecl>& control_port_shared_ops();
 
 // ---- 控制类请求：答案**不依赖窗口线程**的那一类 ----
 //
@@ -72,16 +82,48 @@ const std::vector<ControlPortField>& control_port_request_fields();
 // ---- 响应的字段 ----
 const std::vector<ControlPortField>& control_port_response_fields();
 
-//   那条**按需**的只读 op（op=widgets）多出来的那一块：活控件读数（视口自己那份场景、
-//   时间轴面板自己那一份，以及"那一处收尾被跑过几次"）。只有问它的那条请求的答案里有它 ——
-//   别的答案里一格都不带（见 control_port_widget_fields()）。
+// ---- 各块的形状：**信封的词汇**（每一个宿主都读得到的那一张表）----
+//
+//   信封（以及它下面每一块的形状）是**共享**的那一半：请求 / 响应 / 各块在两条宿主上是同一套
+//   字段，变的只是"哪一条请求带哪一块"（那由两半的 op 表说，见上面）。所以这几张块形状表在这里
+//   声明一次，而"谁来带它、谁去读它"住在界面层那一半（control_port_interface.h）。
+//
+//   活控件读数那一块的形状：视口自己那份场景、时间轴面板自己那一份，以及"那一处收尾被跑过几次"。
+//   它按**需**：只有点名要它的那条请求的答案里有它 —— 别的答案里一格都不带。
 const std::vector<ControlPortField>& control_port_widget_fields();
 
-//   另一条**按需**的只读 op（op=phases）多出来的那一块：会话开着的这段时间里八个相位各被跑过几次、
-//   一共花了多少毫秒（编辑数据摘要 / 整份动作编码 / 视口装配 / 求值重放 / 状态与日志 / 大纲与活范围
-//   / 实时预览那一拍常驻推进 / 那半"交给窗口与画出去"）。
-//   与 widgets 那一块同族：只有问它的那条请求的答案里有它。
+//   分相累计那一块的形状：会话开着的这段时间里八个相位各被跑过几次、一共花了多少毫秒（编辑数据
+//   摘要 / 整份动作编码 / 视口装配 / 求值重放 / 状态与日志 / 大纲与活范围 / 实时预览那一拍常驻
+//   推进 / 那半"交给窗口与画出去"）。与 widgets 那一块同族：只有点名要它的那条请求才带。
 const std::vector<ControlPortField>& control_port_phase_fields();
+
+//   窗口读数那一块的形状：活窗口的宽高、那条线程自己的取件计数、此刻有没有模态挡着，以及状态栏那
+//   两格此刻真的印着什么。它与上面两块同族：**按需** —— 它不再出现在每一封普通答案里（那样每答
+//   一条都要去读一次活控件），只有点名问它的那条请求才带。
+const std::vector<ControlPortField>& control_port_window_fields();
+
+// ---- 信封的**块词汇**：一份答案在固定那几格之外还可能带哪几块读数 ----
+//
+//   一块读数在信封里是一个**具名**的块，而它的形状住在上面那几张块形状表里（机读出口里那几张表的
+//   键名由这一份词汇说了算）。这份词汇是**共享**的那一半：两份出口里逐条相同，因为"这个协议的信封
+//   能带哪几块"是线那一侧的事实。
+//
+//   它**不是**"这台宿主收了什么"：哪一条请求带哪一块（也就是那几条请求在哪台宿主上在不在）由界面层
+//   那一半说（control_port_interface.h）—— 没有界面层的宿主上那几条**请求**不在 op 表里，而这份
+//   词汇照旧在（那些块的形状本来也在：那份生成的文档与判据按名字取它们）。
+struct ControlPortBlockDecl {
+    const char* block;                             // 块的名字（它在答案里那一格的键）
+    const char* fields_key;                        // 它的形状报在哪张表里（机读出口里那个键名）
+    const std::vector<ControlPortField>* fields;   // 那张表本身
+};
+
+//   词汇里全部几条（机读出口按它渲染 blocks 那几行与那几张 <块名>_fields 表，一处都不手抄）。
+const std::vector<ControlPortBlockDecl>& control_port_blocks();
+
+//   词汇里那一块各一条：界面层那一半引用的是**这一条**，所以名字与形状在整份代码里只写一遍。
+const ControlPortBlockDecl& control_port_widgets_block();
+const ControlPortBlockDecl& control_port_phases_block();
+const ControlPortBlockDecl& control_port_window_block();
 
 //   状态位：为将来的「延迟完成」留位。每个答案都在它那条请求跑完之后才组装，所以恒为 finished。
 const std::vector<ControlPortField>& control_port_status_fields();

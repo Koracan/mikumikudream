@@ -1,7 +1,12 @@
 #   session_host.cpp：--session 那一条手势（起一台没有界面层的后台宿主 / 让它退 / 宿主自己那一条）。
 #   它只经 control/host.h 与 control/control_port.h 那两条缝与宿主说话 —— 这一个可执行目标因此
 #   仍然是**不链 Qt** 的那个（库图那一条判据读的就是这里的链接行）。
-add_executable(mmdm main.cpp embedded_python.cpp api_json.cpp session_host.cpp)
+#
+#   control_port_interface.cpp：这个前端**组合进来的界面层那一半** —— 它没有界面层，所以给的是
+#   空的那一份。窗口那个前端链的是 src/gui 那一份，于是"这台宿主服务哪些请求"由**链进哪一个前端**
+#   决定（编译期），而两个前端读的是同一份端口核心。
+add_executable(mmdm main.cpp embedded_python.cpp api_json.cpp session_host.cpp
+  control_port_interface.cpp)
 
 mmdm_apply_common_settings(mmdm)
 
