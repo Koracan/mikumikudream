@@ -37,11 +37,6 @@ add_dependencies(mmdm_gui mmdm_gui_i18n_catalog)
 # **动态链接**（静态链接 Qt 是发布阻断项）。链接 Qt6Core/Gui/Widgets 的导入库，
 target_link_libraries(mmdm_gui PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets)
 
-# 控制端口（gui/control_port.*）用的是 winsock2：它是**系统**库，不进包（不是一份新的运行库）。
-if(WIN32)
-  target_link_libraries(mmdm_gui PRIVATE ws2_32)
-endif()
-
 # 纪律：本目标只借它的 **include 路径**（这是有意识的披露）。
 if(NOT TARGET Qt6::GuiPrivate)
   get_filename_component(_mmdm_qt_cmake_dir "${Qt6_DIR}/.." ABSOLUTE)

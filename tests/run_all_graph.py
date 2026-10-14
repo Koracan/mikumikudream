@@ -49,9 +49,12 @@ SOURCE_DIR_OWNERS = {
     #   照 mmdm.exe 配方编出来的那个器械**不同进同出**：它取那份列表的时点比这个模块的注册早
     #   （那一取住在 src/operators/CMakeLists.txt 里），所以它的图里没有 session —— 这一格由构建图
     #   说了算，于是这里登记成事实，不把期望值写成"应该同进同出"。
+    #   票 02 之后这个器械**也有** session 了：控制端口核心搬进了 mmdm_control，而那个库现在链
+    #   mmdm_session（它要用宿主那一份活会话），器械链 mmdm_control ⇒ 它的图里跟着长出 src/session。
+    #   一格里两种事实都登记下来（谁进了谁的图由构建图说了算）。
     #   反向那一半同样成立：**库里一格 src/gui 都没有**（每个 TU 都不 include 界面层的头），所以
     #   "命令行那个程序的构建图里没有一格界面层"这条既有判据在搬动之后照样成立（不是靠纪律）。
-    "session": ("mmdm.exe", "mmdm_gui.exe"),
+    "session": ("mmdm.exe", "mmdm_gui.exe", "operator_answer_carries_data_test.exe"),
 }
 
 NINJA_ENV = "MMDM_NINJA"

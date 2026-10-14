@@ -234,9 +234,12 @@ const QVector<KeyWidget>& key_widgets() {
 
 //   会话是**宿主**（窗口那一跑）构造的：界面层那几样读数与那一半实现在这一处交进去
 //   （session_host_facts()：有没有真窗口、平台名、用法文本、关于框那两行、问人要一个路径）。
-//   这一步只搬位置，不动"谁持有会话"——窗口仍然持有它（默认窗口持有会话那条口径；将来还会再动这一格）。
+//   宿主是那个"一个进程里至多一台"的东西（SessionHost::the_one，见 control/host.h）：
+//   **窗口在它上面当一个视图**，手里只有它那一份会话的引用 —— "谁持有会话"由类型说，不由窗口说。
 MainWindow::MainWindow(QWidget* parent)
-    : QMainWindow(parent), session_(mmdm::gui::session_host_facts()) {
+    : QMainWindow(parent),
+      host_(mmdm::SessionHost::the_one(mmdm::gui::session_host_facts())),
+      session_(host_.session()) {
     setObjectName(QString::fromUtf8("mmdm_main_window"));
     setWindowTitle(i18n::tr("window.title"));
     resize(1280, 800);

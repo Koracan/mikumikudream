@@ -1,5 +1,6 @@
 #pragma once
 
+#include "control/host.h"   // 宿主：会话由它持有，这个窗口是**附着**在它上面的一个视图
 #include "session/app_session.h"
 #include "gui/console_panel.h"
 #include "gui/outliner.h"
@@ -65,6 +66,11 @@ public:
 
     AppSession& session() { return session_; }
     const AppSession& session() const { return session_; }
+
+    //   宿主（一个进程里至多一台）：这个窗口是**附着**在它上面的一个**视图** —— 会话由宿主持有，
+    //   窗口手里只是它的引用。控制端口那条路（gui/control_port.cpp）从这台宿主上把它接起来；
+    //   一条内置脚本、一次 set_profile 之类要动宿主那一份会话的调用，走的也是这里。
+    mmdm::SessionHost& host() { return host_; }
 
     OutlinerPanel* outliner() const { return outliner_.get(); }
     PropertiesPanel* properties() const { return properties_.get(); }
@@ -187,7 +193,11 @@ private:
     void apply_view_flags(const AppViewFlags& flags);
     void refresh_panels();
 
-    AppSession session_;
+    //   先走的是宿主（会话由它持有），再走的是它那一份会话的引用：两者都与这个窗口同生。
+    //   **一个进程里至多一台宿主**这件事由 SessionHost 那个类型说（见 control/host.h），这里
+    //   不重复一遍纪律。
+    mmdm::SessionHost& host_;
+    AppSession& session_;
     AppOutcome last_outcome_;
     //   那一处被跑过多少次（那条按需的只读 op 报的读数之一）：「只有跑过东西的请求才会
     //   推它」判在它上面，而不是判在实现里。

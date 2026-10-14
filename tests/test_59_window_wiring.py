@@ -1048,7 +1048,7 @@ def one_place_problems(sources):
     problems = []
     shell = sources.get("src/gui/shell.cpp", "")
     header = sources.get("src/gui/shell.h", "")
-    port = sources.get("src/gui/control_port.cpp", "")
+    port = sources.get("src/control/control_port.cpp", "")
     for needle in HAND_OVER_CRITERION:
         hits = [name for name, body in sorted(sources.items()) if needle in body]
         if hits != ["src/gui/shell.cpp"]:
@@ -1190,7 +1190,7 @@ class TheWindowShowsTheSessionInOnePlaceTest(unittest.TestCase):
     def test_a_second_copy_of_the_criterion_is_red(self):
         #   反证：把同一串判据再抄一份到控制端口那一侧 ⇒ 上面那一条必须红并点名那一格。
         sources = every_gui_source()
-        sources["src/gui/control_port.cpp"] += "\n// a second copy of the criterion:\n" + \
+        sources["src/control/control_port.cpp"] += "\n// a second copy of the criterion:\n" + \
             HAND_OVER_CRITERION[0] + "\n" + HAND_OVER_CRITERION[3] + "\n"
         problems = one_place_problems(sources)
         self.assertTrue(problems, "a second copy of that criterion is still green => that criterion spins on "
@@ -1200,7 +1200,7 @@ class TheWindowShowsTheSessionInOnePlaceTest(unittest.TestCase):
     def test_a_port_that_never_calls_the_one_place_is_red(self):
         #   反证：把那两处调用摘掉（今天的控制端口就是这个形状）⇒ 必须红并点名。
         sources = every_gui_source()
-        sources["src/gui/control_port.cpp"] = sources["src/gui/control_port.cpp"].replace(PORT_ENTRY, "")
+        sources["src/control/control_port.cpp"] = sources["src/control/control_port.cpp"].replace(PORT_ENTRY, "")
         problems = one_place_problems(sources)
         self.assertTrue(problems, "a port that never hands the session over is still green")
         self.assertIn("never calls", " ".join(problems))
@@ -1208,11 +1208,11 @@ class TheWindowShowsTheSessionInOnePlaceTest(unittest.TestCase):
     def test_a_request_that_ran_nothing_moving_the_widgets_is_red(self):
         #   反证：把那一处搬进 run_request 的入口（"每条请求都推一次"那一种坏法）⇒ 必须红。
         sources = every_gui_source()
-        body = sources["src/gui/control_port.cpp"]
+        body = sources["src/control/control_port.cpp"]
         marker = "PortOutcome run_request(const std::string& text)\n    {\n"
         self.assertIn(marker, body, "the entry of the request dispatcher moved (this counter-evidence has no "
                                     "material on this machine)")
-        sources["src/gui/control_port.cpp"] = body.replace(marker, marker + "        " + PORT_ENTRY + ";\n", 1)
+        sources["src/control/control_port.cpp"] = body.replace(marker, marker + "        " + PORT_ENTRY + ";\n", 1)
         problems = one_place_problems(sources)
         self.assertTrue(problems, "a request that ran nothing moving the widgets is still green")
         self.assertIn("run_request", " ".join(problems))
