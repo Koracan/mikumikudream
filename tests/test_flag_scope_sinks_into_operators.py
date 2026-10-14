@@ -333,5 +333,148 @@ class TableLocationTest(unittest.TestCase):
                          "the --profile of physics_selftest is a named WARN (rc=0); declaring it a refusal would break the existing cases")
 
 
+
+#   ---- 开关那一类值的 off 那一半：期望值取自**出口**，不在这条判据里再手抄一份名单 ----
+
+
+#: "拒绝"那一档的码（与 CLI / Python 面同一个数）。
+REFUSED = 2
+
+
+def fold(text, limit=220):
+    return " / ".join(line.strip() for line in (text or "").split("\n") if line.strip())[:limit]
+
+
+def gate_switch_halves():
+    """这一类值的两支拼法，取自**闸那句人话**：一次真的 `bake --physics maybe --substeps 1`。
+
+    那句话的形状是 `--physics must be a switch (on/1/true/yes, or off/0/false/no) (got 'maybe')` ——
+    两支都在里面，所以"这一类值收什么"的读法只有一处：出口。-> (on 那一支, off 那一支)
+    """
+    proc = run_mmdm("bake", "--model", DROP, "--physics", "maybe", "--substeps", "1")
+    if proc.returncode != REFUSED:
+        raise AssertionError("the parameter table did not refuse that text (rc=%d): %s"
+                             % (proc.returncode, text_of(proc)))
+    text = text_of(proc)
+    at = text.find("must be a switch (")
+    if at < 0:
+        raise AssertionError("the refusal does not say which kind of value this parameter takes: %s" % fold(text))
+    body = text[at + len("must be a switch ("):]
+    body = body[:body.find(")")] if ")" in body else body
+    halves = {"on": None, "off": None}
+    for group in body.split(", or "):
+        spellings = [piece.strip() for piece in group.split("/") if piece.strip()]
+        for half in halves:
+            if half in spellings:
+                halves[half] = spellings
+    if halves["on"] is None or halves["off"] is None:
+        raise AssertionError("the refusal does not report both halves of this type: %r" % body)
+    return halves["on"], halves["off"]
+
+
+def bake_with_physics_and_substeps(spelling):
+    """一次真的 bake：`--physics <那段文本>` 配 `--substeps 2`。-> (码, 那两行输出)"""
+    target = out_path("scope-physics-%s" % spelling.replace("/", "_"))
+    shutil.rmtree(target, ignore_errors=True)
+    proc = run_mmdm("bake", "--model", DROP, "--output-dir", target, "--profile", PROFILE, "--end", "5",
+                    "--physics", spelling, "--substeps", "2")
+    return proc.returncode, text_of(proc)
+
+
+def off_half_problems(off_spellings, readings):
+    """off 那一半的每一个拼法配 `--substeps`：必须由**这条规则**具名拒掉（点名 `--physics` 与 `--substeps`）。
+
+    漏掉一个拼法的后果不是"少拒一次"：那一跑会按 physics off 走完，而 `--substeps` 只改记账、改不了
+    任何一帧 —— 绿码会被读成"这几个参数被用上了"（这条拒绝存在的理由正是这个）。
+    """
+    problems = []
+    if not off_spellings:
+        problems.append("no off spelling was read from the exit => this criterion judges nothing")
+    for spelling in off_spellings:
+        row = readings.get(spelling)
+        if row is None:
+            problems.append("--physics %r was not read at all" % spelling)
+            continue
+        code, blob = row
+        if code != REFUSED:
+            problems.append("--physics %r with --substeps 2 answered rc=%d instead of being refused with %d: that"
+                            " run takes no substep at all, so --substeps was dropped silently (%s)"
+                            % (spelling, code, REFUSED, fold(blob)))
+            continue
+        if "must be a switch" in blob:
+            problems.append("--physics %r with --substeps 2 was refused by the parameter table instead of by the"
+                            " rule about flags that would have no effect (%s)" % (spelling, fold(blob)))
+            continue
+        for needle in ("--substeps", "--physics"):
+            if needle not in blob:
+                problems.append("refusing --physics %r with --substeps 2 does not name %r (%s)"
+                                % (spelling, needle, fold(blob)))
+    return problems
+
+
+def on_half_problems(on_spellings, readings):
+    """on 那一半的每一个拼法配 `--substeps`：那一跑照旧能跑（`--substeps` 真的会被用上 ⇒ 不许拒绝）。"""
+    problems = []
+    if not on_spellings:
+        problems.append("no on spelling was read from the exit => this criterion judges nothing")
+    for spelling in on_spellings:
+        row = readings.get(spelling)
+        if row is None:
+            problems.append("--physics %r was not read at all" % spelling)
+            continue
+        code, blob = row
+        if code != 0:
+            problems.append("--physics %r with --substeps 2 answered rc=%d: that combination is honored, so it has"
+                            " to run (%s)" % (spelling, code, fold(blob)))
+    return problems
+
+
+class TheOffHalfOfASwitchComesFromTheTypeTest(unittest.TestCase):
+    """off 那一半的拼法不许由这条规则自己抄一份：期望值取自**出口**，读法是把 `--substeps` 一起给。
+
+    这条规则（`src/core/flag_scope.cpp`）判的是"`--physics` 被点成 off 了、而 `--substeps` 因此没有任何
+    效果"。它抄一份 off 名单就会**漂**：表里多一个拼法而抄本没跟上 ⇒ `bake --physics <那个拼法> --substeps …`
+    过闸、按 physics off 跑完，把那几个参数静默丢掉。所以这一条的两支拼法从**闸那句人话**里读
+    （那句话是"这一类值收什么"的唯一出处），并逐个真的跑一次。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.on_spellings, cls.off_spellings = gate_switch_halves()
+        cls.readings = dict((spelling, bake_with_physics_and_substeps(spelling))
+                            for spelling in cls.on_spellings + cls.off_spellings)
+        print("[T06-SCOPE] the exit reports this type as on=%r off=%r; one bake each with --substeps 2 gave %r"
+              % (cls.on_spellings, cls.off_spellings,
+                 dict((spelling, code) for spelling, (code, _blob) in sorted(cls.readings.items()))))
+
+    def test_the_readings_cover_the_two_halves_the_exit_reports(self):
+        self.assertTrue(self.on_spellings and self.off_spellings,
+                        "the exit reported no on/off pair for this type: %r / %r"
+                        % (self.on_spellings, self.off_spellings))
+        self.assertEqual(sorted(self.readings), sorted(self.on_spellings + self.off_spellings))
+
+    def test_every_off_spelling_with_substeps_is_refused_by_the_rule(self):
+        problems = off_half_problems(self.off_spellings, self.readings)
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_every_on_spelling_with_substeps_still_runs(self):
+        problems = on_half_problems(self.on_spellings, self.readings)
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_a_half_list_missing_one_spelling_turns_it_red_and_names_it(self):
+        #   反证（纯函数那一层）：把某一段 off 拼法读成"跑完了"（= 这一处的名单少一个拼法的后果：
+        #   --substeps 被静默丢掉）⇒ 必须红并点名那一段文本。
+        self.assertEqual(off_half_problems(self.off_spellings, self.readings), [],
+                         "the positive control is not green => this counter-evidence proves nothing")
+        spelling = self.off_spellings[-1]
+        broken = dict(self.readings)
+        broken[spelling] = (0, "[OK] bake (model 'x', 3 bones, frames 0..5, profile 'stable' v2,"
+                               " 2 substep(s), physics off)")
+        problems = off_half_problems(self.off_spellings, broken)
+        self.assertTrue(problems, "%r read as a run that dropped --substeps stayed green" % spelling)
+        self.assertIn(spelling, " ".join(problems))
+        self.assertIn("--substeps", " ".join(problems))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -1,4 +1,5 @@
 //   * 初值由调用方注入（--initial：与 VMD 骨键同义的局部欧拉角，外加 twist=：绕「链根→末端」轴后旋）；
+#include "core/switch.h"
 #include "eval/internal_ik.h"
 
 #include "io/json_writer.h"
@@ -225,11 +226,13 @@ Operator make_internal_ik_operator() {
         if (iterations < 1 || iterations > 100000) {
             return fail("--iterations must be in [1, 100000], got " + std::to_string(iterations));
         }
-        std::string pmx_ik = param("pmx_ik");
-        if (pmx_ik.empty()) pmx_ik = "on";
-        if (pmx_ik != "on" && pmx_ik != "off") {
-            return fail("--pmx_ik must be 'on' or 'off', got '" + pmx_ik + "'");
+        //   --pmx_ik 是**开关**：它收的字与闸放行的字是**同一个函数**（那个类型的那张表），不再比闸
+        //   窄。答案与日志里那一格报的仍是这一类值的**规范文本**（on/off）—— 写回只有那一处。
+        Switch pmx_ik_value = Switch::On;
+        if (!parse_switch_or_default(param("pmx_ik"), Switch::On, &pmx_ik_value)) {
+            return fail("--pmx_ik must be 'on' or 'off', got '" + param("pmx_ik") + "'");
         }
+        const std::string pmx_ik = switch_canonical_text(pmx_ik_value);
 
         const bool have_goal = !param("goal").empty();
         const bool have_goal_bone = !param("goal_bone").empty();
@@ -257,7 +260,7 @@ Operator make_internal_ik_operator() {
             if (bone.ik.enabled) ++ik_bones_read;
         }
         std::size_t ik_bones_enabled = ik_bones_read;
-        if (pmx_ik == "off") {
+        if (pmx_ik_value == Switch::Off) {
             for (Bone& bone : const_cast<DeformSkeleton&>(skeleton).bones) {
                 bone.ik.enabled = false;
             }

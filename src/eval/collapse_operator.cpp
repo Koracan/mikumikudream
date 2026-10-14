@@ -1,3 +1,4 @@
+#include "core/switch.h"
 #include "eval/ik_cli_text.h"
 #include "eval/ik_constraint_graph.h"
 #include "eval/ik_pose.h"
@@ -323,12 +324,14 @@ Operator make_collapse_operator() {
         if (initial_source != "source" && initial_source != "cleared") {
             return fail_with("--initial must be 'source' or 'cleared', got '" + initial_source + "'");
         }
-        std::string pmx_ik_fold = ik_trim(param("pmx_ik_fold"));
-        if (pmx_ik_fold.empty()) pmx_ik_fold = "on";
-        if (pmx_ik_fold != "on" && pmx_ik_fold != "off") {
-            return fail_with("--pmx_ik_fold must be 'on' or 'off', got '" + pmx_ik_fold + "'");
+        //   --pmx_ik_fold 是**开关**：它收的字与闸放行的字是**同一个函数**（那个类型的那张表），
+        //   不再比闸窄。日志那一格报的仍是这一类值的**规范文本**（on/off）—— 写回只有那一处。
+        Switch pmx_ik_fold_value = Switch::On;
+        if (!parse_switch_or_default(param("pmx_ik_fold"), Switch::On, &pmx_ik_fold_value)) {
+            return fail_with("--pmx_ik_fold must be 'on' or 'off', got '" + param("pmx_ik_fold") + "'");
         }
-        const bool fold_pmx_ik = pmx_ik_fold == "on";
+        const std::string pmx_ik_fold = switch_canonical_text(pmx_ik_fold_value);
+        const bool fold_pmx_ik = pmx_ik_fold_value == Switch::On;
 
         ModelInstance model;
         std::string error;

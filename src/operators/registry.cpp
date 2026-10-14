@@ -124,9 +124,11 @@ InteractionContext context_copy_with_selection(const InteractionContext& base, c
 
 namespace {
 
-//   「这一格没点名」的写法：全仓只有这一个字（可省略的那几根钉子都这么写）。它**不参与**类型
-//   判定 —— 收下它、交给算子自己按它的意思处理（写错的人照样会在那里被具名拒绝）。
-bool is_reserved_none(const std::string& value) { return value == "None"; }
+//   「这一格没点名」的写法：全仓只有这一个字（可省略的那几根钉子都这么写），而这个字住在
+//   core/switch.h —— 开关那一类值用它判"这一格没点名"（见 parse_switch_or_default），所以这里读的
+//   是同一处，这个字不会漂成两份。它**不参与**类型判定 —— 收下它、交给算子自己按它的意思处理
+//   （写错的人照样会在那里被具名拒绝）。
+bool is_reserved_none(const std::string& value) { return value == reserved_none_text(); }
 
 std::string trimmed(const std::string& value) {
     const std::size_t first = value.find_first_not_of(" \t");

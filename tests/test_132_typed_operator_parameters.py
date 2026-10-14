@@ -5,6 +5,10 @@
 #   与**窗口里的脚本**各跑一遍，两条执行路径各一次，外加"什么都没做"那两格读数与一次真的跑过），
 #   加一次**脚本入口**（mmdm_gui python --script：不合形状的输入从一段脚本里逃出来，读的是**进程码**）。
 #   命令行那一侧只起 mmdm.exe（几次：算子 / -b --python / --help / --api-json），不算窗口。
+#
+#   票 02 加的那一族（一条声明为开关的参数 × 三段文本 × 四条前端）喂进的是**这同两笔**：开关那三格
+#   进那台端口的 run_operator，也进那一段脚本入口（那一段脚本先跑它们、最后那一次照旧不接住），
+#   所以窗口冷启数不变（预算 2/2 已满）。
 """算子的参数写在类型签名里：参数表长出**类型位**，四条前端照它收或拒。
 
 判的是行为与集合，不判措辞。要判的四件事：
@@ -29,6 +33,11 @@
 * **声明为开关的每一条参数收的文本只有一份**（那个类型自己那张表）：这一类值的**八个拼法**都收下，
   别的（大小写不对、空串、别处的写法）都被同一条拒词拒掉，而那句人话**报全了这一类值的拼法**
   —— 收的与说的不可能再分成两份。
+* **一个开关参数上的同一段文本在四条前端上是同一个结论**（票 02）：这条参数（`collapse
+  --pmx_ik_fold`）的实现改读那个类型之后，闸放行的那两个拼法（`1` 那一类）与保留字 `None` 真的
+  被收下（四条前端都跑完：码 0、没有一句拒绝），而一段不是这一类值的文本仍由闸在四条前端上拒成
+  同一个码、同一句话，且那句点名参数与它那一类值。改前这两段文本落在**实现自己**那句拒词上（码 1）
+  —— 那正是"闸放行的"与"实现读得懂的"可以不是一个结论的样例。
 
 产品那一侧的反证是**现场改一处产品源码再构建**（不是这条判据里的开关）：把 Python 面的值转换改回
 "一律 str()" ⇒ 上面第四条那几条红；把 `motion_set_key` 的 `frame` 类型改成 `text` ⇒ 上面第三条
@@ -218,15 +227,14 @@ def python_export_reading():
     return proc.returncode, bare(exception_line_of(proc.stdout + proc.stderr))
 
 
-def window_script_reading():
-    """窗口与探针那条路：mmdm_gui python --script 里**未接住**的一次 invoke。"""
-    script = write_script("window_param_refusal.py",
-                          "import mmdm\n"
-                          "mmdm.invoke_operator(%r%s)\n"
-                          % (CASE_OPERATOR,
-                             "".join(", %s=%r" % (key, value)
-                                     for key, value in sorted(CASE_PARAMS.items()))))
-    proc = run_gui("python", "--script", script)
+def window_script_probe():
+    """窗口那**一笔**冷启：那一段脚本见 window_param_refusal_script()（两族读数共用这一次启动）。"""
+    script = write_script("window_param_refusal.py", window_param_refusal_script())
+    return run_gui("python", "--script", script)
+
+
+def window_script_reading(proc):
+    """窗口与探针那条路：那一段脚本里**未接住**的那一次 invoke（不合形状的整数逃出来，读**进程码**）。"""
     return proc.returncode, bare(exception_line_of(proc.stdout + proc.stderr))
 
 
@@ -507,6 +515,169 @@ def switch_writeback_problems(readings):
     return problems
 
 
+# ---- 一个声明为开关的参数上的同一段文本 × 四条前端（票 02） ----
+
+
+#: 这一条参数在声明里是**开关**，而它的实现改前比闸窄：八个拼法里只收 on/off，别的落在它自己那句
+#: "must be 'on' or 'off'" 上（rc=1）。四条前端读的是同一个入口（这条算子是 execute-only ⇒ 窗口那
+#: 一面走它自己的脚本入口里的 execute，没有第二个入口可走）。
+SWITCH_FRONT_OPERATOR = "collapse"
+SWITCH_FRONT_PARAM = "pmx_ik_fold"
+#: 两条**该被收下**的文本：`1` 那一类拼法（改前落在实现自己的拒词上）与保留字 `None`（"这一格没点名"
+#: ⇒ 走默认值；改前同样是一次执行期失败）。
+SWITCH_FRONT_TAKEN = ("1", "None")
+#: 一条**该被拒**的文本：闸（参数表）那一句。
+SWITCH_FRONT_REFUSED = "maybe"
+SWITCH_FRONT_TEXTS = SWITCH_FRONT_TAKEN + (SWITCH_FRONT_REFUSED,)
+#: 每一段文本的**期望结论**：收下 = 跑完（码 0、没有一句拒绝）；拒绝 = 码 2 且那句点名参数与那一类值。
+#: 期望写在这一侧（它是"这一类值收什么"的承诺），不取自被测实现。
+SWITCH_FRONT_EXPECTATIONS = {"1": "taken", "None": "taken", "maybe": "refused"}
+#: 这一族要**真的跑完**，所以用的是真的能跑起来的资产（不是读不到的路径）。
+SWITCH_FRONT_MODEL = os.path.join(FIXTURES, "single-leg-ik.pmx")
+SWITCH_FRONT_MOTION = os.path.join(FIXTURES, "single-leg-ik.vmd")
+
+
+def switch_front_params(tag, text):
+    return {"model": SWITCH_FRONT_MODEL, "motion": SWITCH_FRONT_MOTION,
+            "output": os.path.join(TMP, "front-%s.vmd" % tag), SWITCH_FRONT_PARAM: text}
+
+
+def switch_front_script_body(prefix):
+    """一段脚本入口：三条文本各跑一次（**接住**），一行 `RESULT <序号> <类名> <码> <<< 那一句 >>>`。
+
+    同一个形状被两条路读：`mmdm.exe -b --python`（脚本出口）与 `mmdm_gui python --script`（窗口那
+    一条路，见 window_param_refusal_script）。码那一格读的是**这一次调用自己的结论**（与命令行的 rc
+    同一个意思）：跑完且判过 0 / 跑了但判定否 1 / 拒绝 2。
+    """
+    body = ["import mmdm", "CASES = []"]
+    for text in SWITCH_FRONT_TEXTS:
+        body.append("CASES.append((%r, %r))" % (text, switch_front_params(prefix + "-" + text, text)))
+    body += [
+        "for index, (text, params) in enumerate(CASES):",
+        "    try:",
+        "        answer = mmdm.execute_operator(%r, **params)" % SWITCH_FRONT_OPERATOR,
+        "        print('RESULT', index, 'ran', 0 if answer.get('ok') else 1, '<<<', '', '>>>')",
+        "    except BaseException as exc:",
+        "        result = getattr(exc, 'result', None)",
+        "        code = getattr(exc, 'exit_code', None)",
+        "        if code is None:",
+        "            code = 0 if (isinstance(result, dict) and result.get('ok')) else 1",
+        "        print('RESULT', index, type(exc).__name__, code, '<<<', str(exc), '>>>')",
+    ]
+    return "\n".join(body) + "\n"
+
+
+def window_param_refusal_script():
+    """窗口那**一笔**冷启里跑的那一段脚本：先跑开关那三格（接住），最后那一次照旧**不接住**。
+
+    最后那一行是票 01 就在读的那一格（不合形状的整数从脚本里逃出来，读的是**进程码**）；开关那三格
+    是票 02 加进来的 —— 喂进**同一段脚本**，所以窗口冷启数不变（预算 2/2 已满）。
+    """
+    return switch_front_script_body("window") + \
+        "mmdm.invoke_operator(%r%s)\n" % (CASE_OPERATOR,
+                                           "".join(", %s=%r" % (key, value)
+                                                   for key, value in sorted(CASE_PARAMS.items())))
+
+
+def switch_front_readings(lines):
+    """`RESULT` 行 -> {文本: (码, 那一句)}。窗口那一条路把脚本的 stdout **回显**一次（脚本只跑了一
+    次），所以读数按序号去重。
+    """
+    rows = {}
+    for line in (lines or "").splitlines():
+        if not line.startswith("RESULT "):
+            continue
+        head, _, tail = line.partition("<<<")
+        parts = head.split()
+        index = int(parts[1])
+        if index in rows:
+            continue
+        sentence = "" if parts[2] == "ran" else bare(tail[:tail.rindex(">>>")] if ">>>" in tail else tail)
+        rows[index] = (int(parts[3]) if parts[3].lstrip("-").isdigit() else -1, sentence)
+    return dict((SWITCH_FRONT_TEXTS[index], rows[index]) for index in sorted(rows)
+                if 0 <= index < len(SWITCH_FRONT_TEXTS))
+
+
+def cli_switch_front_readings():
+    """命令行那条路：三段文本各跑一次真的 collapse -> (码, 那一句 [FAIL])。"""
+    readings = {}
+    for text in SWITCH_FRONT_TEXTS:
+        params = switch_front_params("cli-" + text, text)
+        argv = []
+        for key in sorted(params):
+            argv += ["--" + key, params[key]]
+        proc = run_mmdm(SWITCH_FRONT_OPERATOR, *argv)
+        readings[text] = (proc.returncode, bare(fail_line_of(proc.stdout + proc.stderr)))
+    return readings
+
+
+def python_export_switch_front_readings():
+    """脚本出口那条路（`mmdm.exe -b --python`）：一段脚本跑完三条文本，读它印的 RESULT 行。"""
+    proc = run_mmdm("-b", "--python", write_script("switch-front-export.py", switch_front_script_body("export")))
+    readings = switch_front_readings(proc.stdout)
+    if len(readings) != len(SWITCH_FRONT_TEXTS):
+        raise AssertionError("the script entry answered %d of %d call(s) (rc=%d): %s"
+                             % (len(readings), len(SWITCH_FRONT_TEXTS), proc.returncode,
+                                fold(proc.stdout + proc.stderr)))
+    return readings
+
+
+def port_switch_front_readings(port):
+    """控制端口那条路：同一个算子、同一段文本，一封 run_operator 的答案。"""
+    readings = {}
+    for text in SWITCH_FRONT_TEXTS:
+        answer = port.ask_json({"op": "run_operator", "operator": SWITCH_FRONT_OPERATOR,
+                                "params": switch_front_params("port-" + text, text), "context": "execute"})
+        readings[text] = (int(answer.get("exit_code", -1)), bare(str(answer.get("refusal") or "")))
+    return readings
+
+
+def switch_front_problems(readings, param, type_name):
+    """同一段文本在**四条前端**上得到同一个结论：收下（跑完：码 0、没有一句拒绝）与拒绝
+    （码 2、那一句逐字相同、且点名那条参数与它那一类值）。
+
+    `readings[前端][文本] = (码, 那一句)`。读法不判措辞：拒绝那一句只按"点名了参数与那一类值"读，
+    收下那一档只按"码 0 且没有一句拒绝"读（今天那两段文本各落在实现自己的拒词上：码 1）。
+    """
+    problems = []
+    labels = sorted(readings)
+    if len(labels) < 4:
+        problems.append("only %d front end(s) were read => 'one conclusion at four front ends' judges nothing"
+                        % len(labels))
+        return problems
+    for text in SWITCH_FRONT_TEXTS:
+        rows = dict((label, readings[label].get(text)) for label in labels)
+        unread = sorted(label for label, row in rows.items() if row is None)
+        if unread:
+            problems.append("%r was not read at %s" % (text, unread))
+            continue
+        codes = sorted(set(row[0] for row in rows.values()))
+        if len(codes) != 1:
+            problems.append("the four front ends give different codes for %r: %r"
+                            % (text, dict((label, rows[label][0]) for label in labels)))
+        sentences = sorted(set(row[1] for row in rows.values()))
+        if len(sentences) != 1:
+            problems.append("the four front ends give different sentences for %r: %r"
+                            % (text, dict((label, fold(rows[label][1], 160)) for label in labels)))
+        code, sentence = rows[labels[0]]
+        if SWITCH_FRONT_EXPECTATIONS[text] == "taken":
+            if code != 0 or sentence:
+                problems.append("--%s %r is one of the spellings this type takes, so every front end has to take"
+                                " it and the run has to reach its end (code 0, no refusal at all); they answered"
+                                " %r with %r" % (param, text, code, fold(sentence, 200) or "<no sentence>"))
+            continue
+        if code != REFUSED_CODE:
+            problems.append("--%s %r is not one of the spellings this type takes: every front end has to refuse"
+                            " it with %d, and they answered %r (%s)"
+                            % (param, text, REFUSED_CODE, code, fold(sentence, 200) or "<no sentence>"))
+            continue
+        for needle in ("--" + param, type_name):
+            if needle not in sentence:
+                problems.append("refusing --%s %r does not name %r (%r)"
+                                % (param, text, needle, fold(sentence, 200) or "<no sentence>"))
+    return problems
+
+
 def switch_gate_problems(readings, type_name):
     """声明为开关的每一条参数：那一类值的八个拼法都收下、别的都拒掉，拒词点名参数并报全那些拼法。
 
@@ -637,15 +808,26 @@ class TheHelpRendersTheTypeTheExitDeclaresTest(unittest.TestCase):
 
 
 class TheFourFrontEndsAgreeOnOneIllShapedValueTest(unittest.TestCase):
-    """同一个不合形状的输入在四条前端上是同一个结论（同码同词），且拒绝 = 什么都没做。"""
+    """同一段文本在四条前端上是同一个结论（同码同词）—— 两族：一个不合形状的整数，与一个开关值。
+
+    第二族是票 02 加的：那一段文本（`collapse --pmx_ik_fold 1` 那一类拼法，以及保留字 `None`）改前
+    落在**实现自己**那句拒词上（rc=1），改后真的被收下 ⇒ 四条前端都跑完。它读的是**同两笔**窗口冷启
+    （那台端口 + 那一段脚本入口），所以看不见第三个窗口进程（预算 2/2 已满）。
+    """
 
     @classmethod
     def setUpClass(cls):
         cls.declared = declared_params(api_payload())
         cls.type_name = cls.declared[(CASE_OPERATOR, CASE_PARAM)][0]
+        cls.switch_type_name = cls.declared.get((SWITCH_FRONT_OPERATOR, SWITCH_FRONT_PARAM),
+                                                ("<not declared>",))[0]
         cls.cli = cli_reading()
         cls.python_export = python_export_reading()
-        cls.window_script = window_script_reading()
+        #   窗口那一笔冷启只起**一次**：那一段脚本先跑开关那三格、最后那一次照旧不接住，两族读数
+        #   都从这一次启动里读出来。
+        cls.window_proc = window_script_probe()
+        cls.window_script = window_script_reading(cls.window_proc)
+        cls.window_switch = switch_front_readings(cls.window_proc.stdout)
         cls.port = Port(label="t132-typed-params", env={})
         opened = run_script_in(cls.port,
                                "mmdm.invoke_operator('open_model', path=%r)\n"
@@ -667,6 +849,17 @@ class TheFourFrontEndsAgreeOnOneIllShapedValueTest(unittest.TestCase):
               % (CASE_OPERATOR, CASE_PARAM, CASE_PARAMS[CASE_PARAM],
                  dict((label, (code, fold(sentence, 160))) for label, (code, sentence)
                       in sorted(readings.items()))))
+        #   开关那一族：命令行与脚本出口那两路各自起 mmdm.exe（不算窗口），窗口与端口那两路喂进
+        #   **已经开着的那两个进程**（那一段脚本见 window_param_refusal_script）。
+        cls.switch_readings = {"cli": cli_switch_front_readings(),
+                               "python-export": python_export_switch_front_readings(),
+                               "window-script": cls.window_switch,
+                               "port": port_switch_front_readings(cls.port)}
+        print("[T132] one switch value (%s --%s) x %r at four front ends: %r"
+              % (SWITCH_FRONT_OPERATOR, SWITCH_FRONT_PARAM, list(SWITCH_FRONT_TEXTS),
+                 dict((label, dict((text, (code, fold(sentence, 60)))
+                                   for text, (code, sentence) in sorted(rows.items())))
+                      for label, rows in sorted(cls.switch_readings.items()))))
 
     @classmethod
     def tearDownClass(cls):
@@ -718,6 +911,32 @@ class TheFourFrontEndsAgreeOnOneIllShapedValueTest(unittest.TestCase):
             problems.append("the refused runs changed the edit data (%r -> %r)"
                             % (self.before["digest"], self.after["digest"]))
         self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_the_switch_family_reads_a_parameter_the_declaration_calls_a_switch(self):
+        #   这一族的判据只对"声明里是开关"的参数成立：声明换了类型，它就该红（而不是悄悄变成
+        #   在判别的东西）。
+        self.assertEqual(self.switch_type_name, "switch",
+                         "%s --%s is declared %r: this family only judges a parameter the declaration"
+                         " calls a switch" % (SWITCH_FRONT_OPERATOR, SWITCH_FRONT_PARAM,
+                                              self.switch_type_name))
+
+    def test_a_switch_value_gets_one_conclusion_at_the_four_front_ends(self):
+        problems = switch_front_problems(self.switch_readings, SWITCH_FRONT_PARAM, self.switch_type_name)
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_letting_the_implementation_judge_the_spelling_turns_it_red(self):
+        #   反证（纯函数那一层，两根臂）：把这**两段改前落在实现自己那句拒词上**的文本读回改前那一档
+        #   （码 1、点名那条参数）⇒ 必须红并点名那条参数与那段文本。
+        self.assertEqual(switch_front_problems(self.switch_readings, SWITCH_FRONT_PARAM, self.switch_type_name),
+                         [], "the positive control is not green => this counter-evidence proves nothing")
+        for text in SWITCH_FRONT_TAKEN:
+            broken = dict((label, dict(rows)) for label, rows in self.switch_readings.items())
+            label = sorted(broken)[0]
+            broken[label][text] = (1, "--%s must be 'on' or 'off', got '%s'" % (SWITCH_FRONT_PARAM, text))
+            problems = switch_front_problems(broken, SWITCH_FRONT_PARAM, self.switch_type_name)
+            self.assertTrue(problems, "%r read the way this ticket deletes stayed green" % text)
+            self.assertIn("--" + SWITCH_FRONT_PARAM, " ".join(problems))
+            self.assertIn(text, " ".join(problems))
 
     def test_one_front_end_answering_with_a_conversion_turns_it_red(self):
         #   反证（纯函数那一层）：把某一条读数换成"这值被收下、照写"的样子（= 静默转换那一档）

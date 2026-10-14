@@ -1,3 +1,4 @@
+#include "core/switch.h"
 #include "export/abc_file.h"
 #include "io/pmx_reader.h"
 #include "operators/registry.h"
@@ -230,8 +231,6 @@ bool write_expected_json(const std::string& path, const AbcMeshSpec& spec, const
     return true;
 }
 
-bool is_true(const std::string& s) { return s == "1" || s == "true" || s == "yes" || s == "on"; }
-
 }  // namespace
 
 Operator make_abc_selftest_operator() {
@@ -251,7 +250,13 @@ Operator make_abc_selftest_operator() {
         std::vector<std::string> log;
         const std::string output = params.at("output");
         const std::string expected_file = params.at("expected-file");
-        const bool flip = params.count("flip-winding") != 0 && is_true(params.at("flip-winding"));
+        //   --flip-winding 是**开关**：值由那个类型读（这里不再自己判真假 —— 那会与闸分成两份）。
+        //   "这一格没点名"（缺席 / 空串 / 保留字 None）走默认那一支 —— 假。读不出来的文本到不了这
+        //   里：闸按同一个类型收或拒（这一条参数的声明就是开关）。
+        Switch flip_winding = Switch::Off;
+        parse_switch_or_default(params.count("flip-winding") != 0 ? params.at("flip-winding") : std::string(),
+                                Switch::Off, &flip_winding);
+        const bool flip = flip_winding == Switch::On;
         const bool model_mode = params.count("model") != 0;
 
         MeshData mesh;

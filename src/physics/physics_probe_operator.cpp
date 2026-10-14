@@ -6,6 +6,7 @@
 
 #include "core/flag_scope.h"
 #include "core/instance_transform.h"
+#include "core/switch.h"
 #include "eval/skeleton_evaluator.h"
 #include "io/json_writer.h"
 #include "io/pmx_reader.h"
@@ -49,18 +50,6 @@ bool parse_int(const std::string& text, int& out) {
     if (end == nullptr || *end != '\0') return false;
     out = static_cast<int>(value);
     return true;
-}
-
-bool parse_bool(const std::string& text, bool& out) {
-    if (text == "1" || text == "true" || text == "yes" || text == "on") {
-        out = true;
-        return true;
-    }
-    if (text == "0" || text == "false" || text == "no" || text == "off") {
-        out = false;
-        return true;
-    }
-    return false;
 }
 
 bool parse_vec3(const std::string& text, Vec3& out) {
@@ -774,7 +763,12 @@ Operator make_physics_probe_operator() {
         }
         bool include_bones = true;
         if (const std::string* value = param(params, "bones")) {
-            if (!parse_bool(*value, include_bones)) return fail("--bones must be 1/0, got: " + *value);
+            //   --bones 在声明里是**整数**（不是开关）⇒ 这里读的是那个类型里**裸**的那一问：
+            //   它读不出来的文本（含保留字 None）仍由这里具名拒成 rc=1。"这一格没点名"那个口子是
+            //   **开关参数**的规矩，这条参数还不是开关，所以这里不走它。
+            Switch bones_value = Switch::On;
+            if (!parse_switch(*value, &bones_value)) return fail("--bones must be 1/0, got: " + *value);
+            include_bones = bones_value == Switch::On;
         }
         int keep_instances = 0;   // 0 = 全留（只对合成场景有意义）
         if (const std::string* value = param(params, "instances")) {
@@ -782,14 +776,21 @@ Operator make_physics_probe_operator() {
                 return fail("--instances must be an integer >= 1, got: " + *value);
             }
         }
-        bool corrupt_rest = false;   // 反证开关：刻意改写静置数据，让「静置只读」这条检查变红
+        //   这两条是**开关**：值由那个类型读；"这一格没点名"走默认值（假），与缺席 / 空串是同一条规矩。
+        Switch corrupt_rest_value = Switch::Off;   // 反证开关：刻意改写静置数据，让「静置只读」这条检查变红
         if (const std::string* value = param(params, "corrupt_rest")) {
-            if (!parse_bool(*value, corrupt_rest)) return fail("--corrupt-rest must be 1/0, got: " + *value);
+            if (!parse_switch_or_default(*value, Switch::Off, &corrupt_rest_value)) {
+                return fail("--corrupt-rest must be 1/0, got: " + *value);
+            }
         }
-        bool corrupt_nan = false;   // 反证开关（同类）：真的把 NaN 喂进这条链的量测那一侧，让非有限值闸门红一次
+        const bool corrupt_rest = corrupt_rest_value == Switch::On;
+        Switch corrupt_nan_value = Switch::Off;   // 反证开关（同类）：真的把 NaN 喂进这条链的量测那一侧，让非有限值闸门红一次
         if (const std::string* value = param(params, "corrupt_nan")) {
-            if (!parse_bool(*value, corrupt_nan)) return fail("--corrupt_nan must be 1/0, got: " + *value);
+            if (!parse_switch_or_default(*value, Switch::Off, &corrupt_nan_value)) {
+                return fail("--corrupt_nan must be 1/0, got: " + *value);
+            }
         }
+        const bool corrupt_nan = corrupt_nan_value == Switch::On;
         // 反证开关（同类）：给步进器那三条**入口不可达**的防御性警戒一条红臂。它不进 --output 的 JSON
         //（那会动字节墙里的合成场景产物），只改这一次运行的行为，并在 stdout 点名注入了什么、期望哪条警戒。
         const std::string inject_substep = param_or(params, "inject_substep", "none");

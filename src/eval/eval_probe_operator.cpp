@@ -3,6 +3,7 @@
 #include "eval/skeleton_evaluator.h"
 
 #include "core/instance_transform.h"
+#include "core/switch.h"
 #include "eval/skinning.h"
 #include "io/json_writer.h"
 #include "io/pmx_reader.h"
@@ -135,18 +136,6 @@ bool parse_int(const std::string& text, long long& out) {
     if (end == nullptr || *end != '\0') return false;
     out = value;
     return true;
-}
-
-bool parse_bool(const std::string& text, bool& out) {
-    if (text == "1" || text == "true" || text == "yes" || text == "on") {
-        out = true;
-        return true;
-    }
-    if (text == "0" || text == "false" || text == "no" || text == "off") {
-        out = false;
-        return true;
-    }
-    return false;
 }
 
 struct FrameSample {
@@ -330,10 +319,15 @@ Operator make_eval_probe_operator() {
                 return fail("--shift_compare must be a non-negative integer, got '" + it->second + "'");
             }
         }
-        bool corrupt_rest = false;
+        //   --corrupt_rest 是**开关**：值由那个类型读；"这一格没点名"走默认值（假），与缺席 / 空串
+        //   是同一条规矩（那一条只有 core 那一处实现）。
+        Switch corrupt_rest_value = Switch::Off;
         if (const auto it = params.find("corrupt_rest"); it != params.end() && !it->second.empty()) {
-            if (!parse_bool(it->second, corrupt_rest)) return fail("--corrupt_rest must be 1/0");
+            if (!parse_switch_or_default(it->second, Switch::Off, &corrupt_rest_value)) {
+                return fail("--corrupt_rest must be 1/0");
+            }
         }
+        const bool corrupt_rest = corrupt_rest_value == Switch::On;
 
         std::string profile_request = "stable";
         if (const auto it = params.find("profile"); it != params.end() && !it->second.empty()) {

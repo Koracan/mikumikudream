@@ -6,6 +6,7 @@
 //      MMDBridge issue #3 的双重变换。
 #include "core/file_ops.h"
 #include "core/flag_scope.h"
+#include "core/switch.h"
 #include "eval/append_source.h"
 #include "eval/key_space.h"
 #include "eval/math.h"
@@ -105,18 +106,6 @@ bool parse_int(const std::string& text, long long& out) {
     if (end == nullptr || *end != '\0') return false;
     out = value;
     return true;
-}
-
-bool parse_switch(const std::string& text, bool& out) {
-    if (text == "1" || text == "on" || text == "true" || text == "yes") {
-        out = true;
-        return true;
-    }
-    if (text == "0" || text == "off" || text == "false" || text == "no") {
-        out = false;
-        return true;
-    }
-    return false;
 }
 
 std::string build_kind_text() {
@@ -611,14 +600,18 @@ Operator make_bake_operator() {
         if (output_dir.empty()) output_dir = get("output");
         if (output_dir.empty()) return fail("bake requires --output-dir <dir> (or --output <dir>)");
 
-        bool physics_on = true;
-        if (!get("physics").empty() && !parse_switch(get("physics"), physics_on)) {
+        //   --physics 与 --stamp 是**开关**：值由那个类型读（拼法只有那一处）。"这一格没点名"
+        //   （缺席 / 空串 / 保留字 None）走各自的默认值 —— 那条规矩也只有那一处实现。
+        Switch physics_value = Switch::On;
+        if (!parse_switch_or_default(get("physics"), Switch::On, &physics_value)) {
             return fail("--physics expects on/off (or 1/0), got '" + get("physics") + "'");
         }
-        bool stamp = false;
-        if (!get("stamp").empty() && !parse_switch(get("stamp"), stamp)) {
+        const bool physics_on = physics_value == Switch::On;
+        Switch stamp_value = Switch::Off;
+        if (!parse_switch_or_default(get("stamp"), Switch::Off, &stamp_value)) {
             return fail("--stamp expects 0 or 1, got '" + get("stamp") + "'");
         }
+        const bool stamp = stamp_value == Switch::On;
         const std::string ground_truth_path = get("ground-truth");
 
         ModelInstance model;

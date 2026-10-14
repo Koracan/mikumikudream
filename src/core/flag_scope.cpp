@@ -1,5 +1,7 @@
 #include "core/flag_scope.h"
 
+#include "core/switch.h"
+
 #include <cstddef>
 #include <string>
 #include <vector>
@@ -74,9 +76,15 @@ bool has_value(const Params& params, const char* key) {
     return it != params.end() && !it->second.empty();
 }
 
-// 那条信息该由算子自己报（"--physics expects on/off"），本表不抢。
+// 写错那一段文本该由算子自己报（"--physics expects on/off"），本表不抢。本表只问"这一条**开关**
+// 参数被点成 off 了吗"，而"哪些字算 off"由那个类型说（core/switch.h 那张表）—— 这里不抄第二份名单：
+// 抄一份就会漂，漂的后果是这条拒绝漏掉一个拼法，于是 `--physics <那个拼法> --substeps …` 会过闸、
+// 按 physics off 一路跑完，而 --substeps 只改记账、改不了任何一帧的结果（它被静默丢掉了 —— 这条拒绝
+// 存在的理由正是这个）。表里多一个拼法（或改一个），必须**经同一处**到达这里。
+// 读不出来的文本（含"这一格没点名"的那个字）不是 off：那不是这条规则要拒的组合。
 bool is_explicitly_off(const std::string& text) {
-    return text == "0" || text == "off" || text == "false" || text == "no";
+    Switch value = Switch::On;
+    return parse_switch(text, &value) && value == Switch::Off;
 }
 
 std::string scope_refusal(const std::string& invocation, const std::vector<std::string>& ignored,

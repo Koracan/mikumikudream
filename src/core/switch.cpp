@@ -61,4 +61,15 @@ std::string switch_expectation() {
     return text + ")";
 }
 
+const char* reserved_none_text() { return "None"; }
+
+bool parse_switch_or_default(const std::string& text, Switch fallback, Switch* out) {
+    //   缺席 / 空串与那个保留字是**同一条规矩**：这一格没点名 -> 调用点给的那一支默认值。
+    if (text.empty() || text == reserved_none_text()) {
+        if (out != nullptr) *out = fallback;
+        return true;
+    }
+    return parse_switch(text, out);
+}
+
 }  // namespace mmdm

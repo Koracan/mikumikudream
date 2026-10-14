@@ -1,4 +1,5 @@
 #include "core/flag_scope.h"
+#include "core/switch.h"
 #include "io/json_writer.h"
 #include "operators/registry.h"
 #include "report/compose.h"
@@ -84,18 +85,6 @@ bool parse_double_text(const std::string& text, double* out) {
     if (end == nullptr || *end != '\0') return false;
     *out = value;
     return true;
-}
-
-bool parse_bool_text(const std::string& text, bool* out) {
-    if (text.empty() || text == "1" || text == "true" || text == "yes" || text == "on") {
-        *out = true;
-        return true;
-    }
-    if (text == "0" || text == "false" || text == "no" || text == "off") {
-        *out = false;
-        return true;
-    }
-    return false;
 }
 
 bool parse_artifacts(const std::string& spec, const char* what, std::vector<ManifestEntry>* out, std::string* err) {
@@ -437,14 +426,15 @@ Operator make_report_operator() {
                 return result;
             }
             if (has("operators")) options.extra_operators = split_csv(get("operators"));
-            bool stamp = false;
-            if (has("stamp") && !parse_bool_text(get("stamp"), &stamp)) {
+            //   --stamp 是**开关**：值由那个类型读；"这一格没点名"走默认值（假），与缺席 / 空串同一条规矩。
+            Switch stamp_value = Switch::Off;
+            if (has("stamp") && !parse_switch_or_default(get("stamp"), Switch::Off, &stamp_value)) {
                 const std::string message = "--stamp expects 1 or 0, got '" + get("stamp") + "'";
                 push_fail(result, json_mode, message);
                 if (json_mode) push_json_failure(result, mode, message);
                 return result;
             }
-            options.stamp = stamp;
+            options.stamp = stamp_value == Switch::On;
 
             std::string compose_error;
             std::string compose_info;
@@ -608,12 +598,12 @@ Operator make_report_operator() {
                     return result;
                 }
             }
-            bool absolute_speed = false;
-            if (has("absolute-speed") && !parse_bool_text(get("absolute-speed"), &absolute_speed)) {
+            Switch absolute_speed = Switch::Off;
+            if (has("absolute-speed") && !parse_switch_or_default(get("absolute-speed"), Switch::Off, &absolute_speed)) {
                 reject("--absolute-speed expects 1 or 0, got '" + get("absolute-speed") + "'");
                 return result;
             }
-            options.rig_relative = !absolute_speed;
+            options.rig_relative = absolute_speed != Switch::On;
 
             // "会停/穿透不持续"两条物理稳定性判据不参与判定（报告里仍然如实列出，绝不显示成 PASS）。
             if (has("h1-mode")) {
@@ -633,16 +623,18 @@ Operator make_report_operator() {
                 return result;
             }
 
-            bool stamp = false;
-            if (has("stamp") && !parse_bool_text(get("stamp"), &stamp)) {
+            Switch stamp_value = Switch::Off;
+            if (has("stamp") && !parse_switch_or_default(get("stamp"), Switch::Off, &stamp_value)) {
                 reject("--stamp expects 1 or 0, got '" + get("stamp") + "'");
                 return result;
             }
-            bool require_h2 = false;
-            if (has("require-h2") && !parse_bool_text(get("require-h2"), &require_h2)) {
+            const bool stamp = stamp_value == Switch::On;
+            Switch require_h2_value = Switch::Off;
+            if (has("require-h2") && !parse_switch_or_default(get("require-h2"), Switch::Off, &require_h2_value)) {
                 reject("--require-h2 expects 1 or 0, got '" + get("require-h2") + "'");
                 return result;
             }
+            const bool require_h2 = require_h2_value == Switch::On;
             const H2Status h2 = load_h2_status(manifest_path, has("h2") ? get("h2") : std::string());
 
             // NOT_EXECUTED 都要把 rc 打非零（"没执行"最容易被误当成"没问题"，所以它也算失败）。
@@ -829,11 +821,12 @@ Operator make_report_operator() {
             }
         }
 
-        bool stamp = false;
-        if (has("stamp") && !parse_bool_text(get("stamp"), &stamp)) {
+        Switch stamp_value = Switch::Off;
+        if (has("stamp") && !parse_switch_or_default(get("stamp"), Switch::Off, &stamp_value)) {
             reject("--stamp expects 1 or 0, got '" + get("stamp") + "'");
             return result;
         }
+        const bool stamp = stamp_value == Switch::On;
         if (stamp) manifest.generated_at_utc = utc_now_iso8601();
 
         std::string write_error;
