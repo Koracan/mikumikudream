@@ -946,7 +946,7 @@ class TheOldFlagParserAndItsExclusionListAreGoneTest(unittest.TestCase):
 
     def test_the_entry_table_is_the_only_place_that_declares_this_family_s_parameters(self):
         #   「没有第二份别的族的参数名名单」这一条在**窗口这一族**上的读数：这一族的参数只有入口表
-        #   声明的那三条（--op / --profile / --shot），而 main.cpp 里只剩"声明之后"的解析。
+        #   声明的那三条（--op / --profile / --shot），而 window_probe.cpp 里只剩"声明之后"的解析。
         #   声明有两种拼法，都算数：入口自己写的那一行，或者 member_param(...) 从共享参数组里取的
         #   那一项（--profile 走这一条：这一族实现了会话来源某一层里的 profile，没实现同一层的
         #   substeps / end / ik-graph，所以接不了整层，但那句话仍然读那份共享声明）。
@@ -959,7 +959,7 @@ class TheOldFlagParserAndItsExclusionListAreGoneTest(unittest.TestCase):
                                      for call in from_a_group)
             self.assertTrue(own_row or from_the_shared_group,
                             "the entry table does not declare %r (its own row, or the one taken from the shared parameter group)" % param)
-        body = self.gui_source("main.cpp")
+        body = self.gui_source("window_probe.cpp")
         self.assertIn("window_probe_request_from", body,
                       "the argument parsing of this family is supposed to go through the part after the entry declaration")
 

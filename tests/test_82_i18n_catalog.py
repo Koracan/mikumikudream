@@ -83,7 +83,8 @@ SCAN_FILES = (
     #   它装的是**被传进来的**那一份接口文本，所以下面那个"括号里没有中文字面量"扫法在这里是安静的）。
     os.path.join("src", "gui", "file_dialogs.cpp"),
     os.path.join("src", "gui", "console_panel.cpp"),
-    os.path.join("src", "gui", "main.cpp"),
+    #   进程入口那一族拆开之后，界面文案的两个调用点（自检窗口的标题与标签）住在这里。
+    os.path.join("src", "gui", "entry_commands.cpp"),
     os.path.join("src", "gui", "outliner.cpp"),
     os.path.join("src", "gui", "properties_panel.cpp"),
     os.path.join("src", "gui", "shell.cpp"),
