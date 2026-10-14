@@ -6,7 +6,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** landed（落地：main `df25c4cd`，集成后 main = `f77ac1c0`，一笔 —— 分支 `switch/02-the-operators-read-that-type`；实施读数见文末 ## Comments）。tech lead 复核（独立于它的自测）——**退回一处并补做**：`src/core/flag_scope.cpp` 的 `is_explicitly_off()` 是那张表的**第七处**抄本（规格只数到六处），它决定 `bake --physics <值>` 与 `--substeps`/`--preroll` 同给时那几个参数会不会被静默丢掉 —— 留一份抄本就会漂（表里多一个拼法而抄本没跟上 ⇒ 那几个参数被静默丢掉）。补做后它读类型，并加了一条**期望值从出口读**的判据（闸那句人话里两支都写着），反证（少一个拼法）红并点名 `false`/`no`。**行为**：我的矩阵与票 01 之后那份逐行 diff = **恰好 19 行**（两条窄的六个拼法 + `None` 被收下，判词往后挪一格、`rc` 仍是 1；六条声明为开关的参数上 `None` 走默认），`--bones` 与闸那一侧逐字不变。集成：[RUN] tier=full jobs=8 elapsed=506.2s cases=3022 pass=3022 fail=0 error=0 skip=0 unknown=0（`build/test-results/20261014T125508Z-full-j8.txt`，`[STAGE] name=package ran=1 rc=0`）、[RUN] tier=self-test jobs=8 elapsed=95.5s cases=260 pass=260 fail=0 error=0 skip=0 unknown=0（`build/test-results/20261014T125745Z-self-test-j8.txt`）。
 
 ## 验收清单
 
