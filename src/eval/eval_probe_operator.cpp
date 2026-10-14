@@ -298,7 +298,7 @@ Operator make_eval_probe_operator() {
         {"shift_compare", false, true,
          "compare pass-1 frame i against pass-2 frame i+K instead of i; a K > 0 must fail the check, which is what shows the comparison is not vacuous", "", ParamType::Integer},
         {"corrupt_rest", false, true,
-         "after the passes, deliberately move one rest origin by +1; that must fail the rest-data-unchanged check, which is what shows the check is not vacuous", "", ParamType::Switch},
+         "off (default) = run the passes as they are; on = after the passes, deliberately move one rest origin by +1, which must fail the rest-data-unchanged check (that is what shows the check is not vacuous)", "", ParamType::Switch},
     };
     op.execute = [](const Params& params) -> OperatorResult {
         std::vector<std::string> log;

@@ -193,7 +193,7 @@ Operator make_internal_ik_operator() {
          "per link limit boxes in degrees: semicolon separated bone=lx,ly,lz,ux,uy,uz (three lower bounds then three upper bounds) or bone=off. Links that are not listed have no box", "", ParamType::Text},
         {"iterations", false, true, "solver iterations (default 40); our own number, it does not have to match PMX", "", ParamType::Integer},
         {"pmx_ik", false, true,
-         "off = ignore the model's own IK bones while solving (the file is never changed); the internal solve must give the same answer either way", "", ParamType::Switch},
+         "on (default) = solve with the model's own IK bones in play; off = ignore them while solving (the file is never changed); the internal solve must give the same answer either way", "", ParamType::Switch},
         {"output", false, true,
          "write the JSON result (residual, per link angles, starting and solved pose, warnings) here", "", ParamType::Text},
     };

@@ -1,5 +1,6 @@
 #include "operators/registry.h"
 
+#include "core/switch.h"
 #include "operators/interaction_context.h"
 
 #include <algorithm>
@@ -152,12 +153,6 @@ bool is_number(const std::string& value) {
     return end != nullptr && *end == '\0';
 }
 
-// 开关那一列收的字：与各自的实现今天收的同一组（on/off、1/0、true/false、yes/no）。
-bool is_switch(const std::string& value) {
-    return value == "1" || value == "on" || value == "true" || value == "yes" || value == "0" ||
-           value == "off" || value == "false" || value == "no";
-}
-
 // 逗号分隔的那一列：每一段（周围允许空白）都是这种数，段数与含义由算子自己判。
 bool is_number_list(const std::string& value, bool whole_only) {
     std::size_t start = 0;
@@ -173,12 +168,15 @@ bool is_number_list(const std::string& value, bool whole_only) {
     return false;
 }
 
-const char* type_expectation(ParamType type) {
+//   一句人话："这个参数收的是哪一类值"（拒绝里那句"must be <这句>"）。它按类型逐个写，而**开关那一类
+//   不在这里写**：它的拼法属于那个类型（src/core/switch.h），这句话由它拼出来 —— 收的与说的因此不可能
+//   分成两份（这一句是那个类型的表的函数：表里删掉一个拼法，这句话跟着少一个）。
+std::string type_expectation(ParamType type) {
     switch (type) {
         case ParamType::Text:     return "text";
         case ParamType::Integer:  return "an integer";
         case ParamType::Number:   return "a number";
-        case ParamType::Switch:   return "a switch (on/off, also 1/0)";
+        case ParamType::Switch:   return switch_expectation();
         case ParamType::Integers: return "integers separated by commas";
         case ParamType::Numbers:  return "numbers separated by commas";
     }
@@ -192,7 +190,7 @@ const char* param_type_name(ParamType type) {
         case ParamType::Text:     return "text";
         case ParamType::Integer:  return "integer";
         case ParamType::Number:   return "number";
-        case ParamType::Switch:   return "switch";
+        case ParamType::Switch:   return switch_type_name();
         case ParamType::Integers: return "integers";
         case ParamType::Numbers:  return "numbers";
     }
@@ -213,7 +211,8 @@ std::string param_text_problem(const std::string& operator_name, const std::stri
             if (is_number(value)) return {};
             break;
         case ParamType::Switch:
-            if (is_switch(value)) return {};
+            //   开关那一列收的字只有一处：那个类型自己那张表（见 core/switch.h）。
+            if (parse_switch(value, nullptr)) return {};
             break;
         case ParamType::Integers:
             if (is_number_list(value, true)) return {};

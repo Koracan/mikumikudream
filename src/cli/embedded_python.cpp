@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "core/app_paths.h"
+#include "core/switch.h"
 #include "operators/interaction_context.h"   // 这一次调用借的那份上下文（算子层的借用接口）
 #include "operators/registry.h"
 #include "runtime/runtime_home.h"
@@ -216,7 +217,8 @@ bool python_param_text(const std::string& operator_name, const OperatorParam& sp
             return true;
         }
         case NativeValueKind::Switch:
-            *out = PyObject_IsTrue(value) == 1 ? "on" : "off";
+            //   布尔写成哪段文本由那个类型自己给（core/switch.h）：写回因此只有一处，前端不再抄第二份。
+            *out = switch_canonical_text(PyObject_IsTrue(value) == 1 ? Switch::On : Switch::Off);
             return true;
         case NativeValueKind::WholeNumber:
         case NativeValueKind::Number:

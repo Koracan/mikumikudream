@@ -261,7 +261,7 @@ Operator make_report_operator() {
         {"h2", false, true,
          "only --artifacts: path of the H2 result file (default: h2.json next to the manifest, then the working directory). Missing or empty means the report must say NOT_EXECUTED, never pass", "", ParamType::Text},
         {"require-h2", false, true,
-         "only --artifacts: 1 = also fail the run when H2 is FAIL or NOT_EXECUTED (default 0: the result follows H1 only). NOT_EXECUTED counts as a failure too. The value is recorded in the report as require_h2", "", ParamType::Switch},
+         "only --artifacts: off (default) = the result follows H1 only; on = also fail the run when H2 is FAIL or NOT_EXECUTED (NOT_EXECUTED counts as a failure too). The value is recorded in the report as require_h2", "", ParamType::Switch},
         {"samples", false, true,
          "only --artifacts: use this dump_bones JSONL instead of replaying the baked motion", "", ParamType::Text},
         {"model", false, true, "only --artifacts: use this PMX instead of the one the manifest points at", "", ParamType::Text},
@@ -272,7 +272,7 @@ Operator make_report_operator() {
         {"penetration-tolerance", false, true, "only --artifacts: threshold: depth that counts as a penetration at all (default 0.05)", "", ParamType::Number},
         {"persistent-frames", false, true, "only --artifacts: threshold: longest allowed run of penetrating frames (default 10)", "", ParamType::Integer},
         {"absolute-speed", false, true,
-         "only --artifacts: 1 = judge the convergence on absolute speed instead of speed relative to the root bone (default 0)", "", ParamType::Switch},
+         "only --artifacts: off (default) = judge the convergence on speed relative to the root bone; on = judge it on absolute speed", "", ParamType::Switch},
         {"h1-mode", false, true,
          "only --artifacts: which criteria apply. stability (default) judges all seven; replay is for animation replays, where the two physics stability criteria cannot hold by definition, so they are reported as NOT_APPLICABLE and do not decide the verdict. The thresholds are the same in both modes", "", ParamType::Text},
         {"write-manifest", false, true,
@@ -290,7 +290,7 @@ Operator make_report_operator() {
         {"end", false, true, "last frame, included (required by --write-manifest); --artifacts uses it as the last frame of the judged range", "", ParamType::Integer},
         {"operators", false, true, "only --compose and --write-manifest: comma separated operator names to record", "", ParamType::Text},
         {"stamp", false, true,
-         "only --compose, --artifacts and --write-manifest: 1 = also write generated_at_utc (for people, never part of the determinism check), 0 = default", "", ParamType::Switch},
+         "only --compose, --artifacts and --write-manifest: off (default) = no timestamp; on = also write generated_at_utc (for people, never part of the determinism check)", "", ParamType::Switch},
     };
     op.flag_scope_error = report_flag_scope_error;
     op.execute = [](const Params& params) -> OperatorResult {

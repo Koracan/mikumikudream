@@ -658,7 +658,7 @@ Operator make_physics_probe_operator() {
         {"instance_transform", false, true,
          "per-instance transform: <index>:t=x,y,z[;r=x,y,z,w][;s=x,y,z], entries separated by pipe. p_scene = R * p_model + T (rotate about the model's own origin, then translate). There is no scale: any s other than (1,1,1) is refused", "", ParamType::Text},
         {"corrupt_rest", false, true,
-         "after the scene is built, deliberately move the first bone, rigid body and joint origin of every instance by +1, so the rest-data-unchanged check has to fail", "", ParamType::Switch},
+         "off (default) = run the checks as they are; on = after the scene is built, deliberately move the first bone, rigid body and joint origin of every instance by +1, so the rest-data-unchanged check has to fail", "", ParamType::Switch},
         {"inject_substep", false, true,
          "deliberately hand ONE illegal substep context to the stepper on the first visible frame: none | "
          "no-begin-frame | bad-range | bad-step-seconds | zero-step-seconds | plus-one-ulp (default none). The first "
@@ -684,9 +684,9 @@ Operator make_physics_probe_operator() {
           "a rewind, and the world frame would move. No production entry point reaches this seam yet: the resident "
           "loop is the one that will call it", "", ParamType::Integer},
         {"corrupt_nan", false, true,
-         "after the scene is built, put a non-finite number into it (the first rigid body's rest origin of every "
-         "instance -- the measured side of the joint-box check), so the joint-box check has to count NaN as out of "
-         "range instead of reading it as 'inside the box'", "", ParamType::Switch},
+         "off (default) = run the checks as they are; on = after the scene is built, put a non-finite number into it "
+         "(the first rigid body's rest origin of every instance -- the measured side of the joint-box check), so the "
+         "joint-box check has to count NaN as out of range instead of reading it as 'inside the box'", "", ParamType::Switch},
         {"profile", false, true, "physics profile name or path (default: stable)", "", ParamType::Text},
         {"substeps", false, true, "substeps per 30fps frame; must be one that the profile allows", "", ParamType::Integer},
         {"frames", false, true, "number of frames to simulate (default 90)", "", ParamType::Integer},

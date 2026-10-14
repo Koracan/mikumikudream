@@ -577,7 +577,7 @@ Operator make_bake_operator() {
          "manifest", "", ParamType::Integer},
         {"end", false, true, "last frame to bake (default: the motion's last key)", "", ParamType::Integer},
         {"physics", false, true,
-         "on (default) or off: off drops the physics stepper, so the baked motion carries the FK/IK pose only", "", ParamType::Switch},
+         "on (default) = run the physics stepper, so the baked motion carries what the physics did; off = drop the stepper, so the baked motion carries the FK/IK pose only", "", ParamType::Switch},
         {"gravity", false, true,
          "override the profile's gravity for this run: x,y,z in MMD units (default: the profile's own gravity). The "
          "session hands its **effective** gravity over this way -- the project file's gravity is a real project input, "
@@ -590,7 +590,7 @@ Operator make_bake_operator() {
         {"ground-truth", false, true,
          "also write the evaluated bone world matrices per frame as JSONL (the same layout as dump_bones --format json): what the bake has to reproduce", "", ParamType::Text},
         {"stamp", false, true,
-         "1 = also record generated_at_utc in the manifest (for people, never part of the determinism check); 0 (default) = no timestamp", "", ParamType::Switch},
+         "off (default) = the manifest carries no timestamp; on = also record generated_at_utc in the manifest (for people, never part of the determinism check)", "", ParamType::Switch},
     };
     // （所以像 --output/--output-dir 同时给那样"拒绝 = 什么都没做"，连目录都不会被建出来）。
     op.flag_scope_error = bake_flag_scope_error;

@@ -245,7 +245,7 @@ Operator make_abc_selftest_operator() {
         {"model", false, true,
          "optional PMX path: write the model's rest pose (every frame the same undeformed vertices) instead of the built-in mesh, and add its vertex normals to the JSON", "", ParamType::Text},
         {"flip-winding", false, true,
-         "0 (default) or 1: 1 deliberately writes the opposite winding, so that the winding check has something to catch. The output is then not a correct mesh", "", ParamType::Switch},
+         "off (default) = write the mesh as it is; on = deliberately write the opposite winding, so that the winding check has something to catch (the output is then not a correct mesh)", "", ParamType::Switch},
     };
     op.execute = [](const Params& params) -> OperatorResult {
         std::vector<std::string> log;

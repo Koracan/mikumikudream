@@ -26,6 +26,9 @@
   `str()` 成一个"差不多能用"的文本；收得下的原生值照样写成那一段规范文本，而"写对了"这件事由
   **同一份产品**判：`preroll=[0,0]`（原生值）与 `preroll='0,0'`（规范写法）与命令行上的
   `--preroll 0,0` 三次跑出的报告逐字节相同。
+* **声明为开关的每一条参数收的文本只有一份**（那个类型自己那张表）：这一类值的**八个拼法**都收下，
+  别的（大小写不对、空串、别处的写法）都被同一条拒词拒掉，而那句人话**报全了这一类值的拼法**
+  —— 收的与说的不可能再分成两份。
 
 产品那一侧的反证是**现场改一处产品源码再构建**（不是这条判据里的开关）：把 Python 面的值转换改回
 "一律 str()" ⇒ 上面第四条那几条红；把 `motion_set_key` 的 `frame` 类型改成 `text` ⇒ 上面第三条
@@ -56,6 +59,29 @@ TMP = tmp_root.tmp_dir("t132-typed-params")
 
 #: 这一版**类型位**的闭集（承诺）：出口报的名字落在它里面，拒绝那一句里出现的也是它。
 TYPE_NAMES = ("text", "integer", "number", "switch", "integers", "numbers")
+
+#: "开关"那一类值收下的**八个拼法**：这是这一类值的承诺，写在另一侧（声明表里那一格是空的 ——
+#: 拼法属于类型，不属于哪一条参数），所以期望值写在这里，不取自被测实现。
+SWITCH_SPELLINGS = ("on", "1", "true", "yes", "off", "0", "false", "no")
+#: 不该被收下的那些文本：大小写不对、别处的写法、空串、前后带空白的写法（这一类值不做修剪）。
+SWITCH_OTHER_TEXTS = ("ON", "TRUE", "Yes", "Off", "maybe", "2", "", " on")
+
+#: 走到"值的形状"那一问所需的**其余**参数：闸按"拼错的参数名 -> 必填 -> 每一格的形状"这个次序问，
+#: 所以必填那一格空着就不是在判这个开关了。填的是**读不到的路径**：闸放行之后算子自己会在读盘那一步
+#: 具名拒绝（那一步这一票一个字都没动），于是读到的是"闸放不放行"，而不是"算子跑不跑得动"。
+SWITCH_PROBE_FILLERS = {
+    "abc_selftest": {"output": os.path.join(TMP, "flip-winding.abc"),
+                     "expected-file": os.path.join(TMP, "no-such-expected.json"),
+                     "model": os.path.join(TMP, "no-such-model.pmx")},
+    "bake": {"model": os.path.join(TMP, "no-such-model.pmx")},
+    "collapse": {"model": os.path.join(TMP, "no-such-model.pmx"),
+                 "motion": os.path.join(TMP, "no-such-motion.vmd"),
+                 "output": os.path.join(TMP, "collapse-out.vmd")},
+    "eval_probe": {"model": os.path.join(TMP, "no-such-model.pmx")},
+    "internal_ik": {"model": os.path.join(TMP, "no-such-model.pmx"), "chain": "hip,knee", "end": "ankle"},
+    "physics_probe": {"model": os.path.join(TMP, "no-such-model.pmx")},
+    "report": {"artifacts": os.path.join(TMP, "no-such-manifest.json")},
+}
 
 #: 同一个不合形状的输入，四条前端各跑一遍。`bone` 是必填文本、`frame` 是必填整数，而这一跑的
 #: **值**是那段文本本身（"abc"）。形状那一问排在 flag 适用域与上下文之前 ⇒ 四条路都不需要模型 /
@@ -281,6 +307,66 @@ def run_in_script(port, code):
     raise AssertionError("the script printed no RESULT line: %s" % fold(json.dumps(answer), 700))
 
 
+# ---- 开关那一类值的读法：一次脚本出口把整张表读完，交出 {(算子, 参数): {文本: (读法, 码, 那一句)}} ----
+
+
+def switch_probe_cases(switch_params):
+    """声明为开关的每一条参数 × 每一段文本：一条脚本出口**一次**跑完（闸只有一处，所以不必在四个面上各读一遍）。"""
+    cases, keys = [], {}
+    for operator, param in sorted(switch_params):
+        if operator not in SWITCH_PROBE_FILLERS:
+            raise AssertionError(
+                "no probe args are registered for %s --%s: the gate asks for a missing required argument"
+                " before it ever looks at this one, so the reading would judge nothing" % (operator, param))
+        for text in SWITCH_SPELLINGS + SWITCH_OTHER_TEXTS:
+            params = dict(SWITCH_PROBE_FILLERS[operator], **{param: text})
+            keys[len(cases)] = (operator, param, text)
+            cases.append((operator, params))
+    return cases, keys
+
+
+def switch_gate_readings(switch_params):
+    """每一条开关参数收哪些文本：**闸**那一问，判的是类名与码，不是那句人话的措辞。
+
+    脚本出口上闸的拒绝是 `InvalidParamsError`（那个类就是"参数表校验没过"，`exit_code` 是 2），
+    而闸放行的文本会继续往下跑 —— 落在算子自己的拒绝（另一个类）或者真的跑完（`ran`）上。所以
+    "闸收不收这段文本"读得出来，而且与那句人话怎么写无关。四条前端读的是同一个闸（这一票没动那个
+    次序），所以这一条缝不必在四个面上各读一遍（四条前端同一个结论那一族在本模块里已经判着）。
+    """
+    cases, keys = switch_probe_cases(switch_params)
+    body = ["import mmdm", "CASES = []"]
+    for operator, params in cases:
+        body.append("CASES.append((%r, %r))" % (operator, params))
+    body += [
+        "for index, (operator, params) in enumerate(CASES):",
+        "    try:",
+        "        mmdm.execute_operator(operator, **params)",
+        "        print('RESULT', index, 'ran', '0', '<<<', '', '>>>')",
+        "    except BaseException as exc:",
+        "        print('RESULT', index, type(exc).__name__, getattr(exc, 'exit_code', '<none>'),",
+        "              '<<<', str(exc), '>>>')",
+    ]
+    script = write_script("switch-gate.py", "\n".join(body) + "\n")
+    proc = run_mmdm("-b", "--python", script)
+    answers = {}
+    for line in (proc.stdout or "").splitlines():
+        if not line.startswith("RESULT "):
+            continue
+        head, _, tail = line.partition("<<<")
+        parts = head.split()
+        answers[int(parts[1])] = (parts[2], parts[3],
+                                  bare(tail[:tail.rindex(">>>")] if ">>>" in tail else tail))
+    if len(answers) != len(cases):
+        raise AssertionError("the gate probe answered %d of %d call(s) (rc=%d): %s"
+                             % (len(answers), len(cases), proc.returncode, fold(proc.stdout + proc.stderr)))
+    table = {}
+    for index, (operator, param, text) in keys.items():
+        name, code, sentence = answers[index]
+        verdict = "refused" if name == INVALID_PARAMS_CLASS else "taken"
+        table.setdefault((operator, param), {})[text] = (verdict, code, sentence)
+    return table
+
+
 # ---- 判据的读法（**纯函数**：喂真读数必须绿，喂弄坏的读数必须红并点名） ----
 
 
@@ -367,6 +453,104 @@ def type_name_problems(declared):
 
 def sha256_of(path):
     return hashing.sha256_file(path)
+
+
+# ---- 写回那一处：一个 bool 交给开关参数时写出来的那段文本（由那个类型给） ----
+
+
+def switch_writeback_readings():
+    """一个 bool 交给开关参数时写出来的那段文本：由**算子自己读回去**。
+
+    读的不是"那个类型说了什么"，是它真的被用上了：同一个算子在两支上各跑一次，收尾那行印出来的
+    `pmx_ik_fold=` 后面就是前端写回出来的那段文本（那个算子把收到的文本原样印出来）。
+    """
+    script = write_script("switch-writeback.py",
+                          "import mmdm, os\n"
+                          "ROOT = %r\n"
+                          "TMP = %r\n"
+                          "for label, value in (('false', False), ('true', True)):\n"
+                          "    answer = mmdm.execute_operator(\n"
+                          "        'collapse',\n"
+                          "        model=os.path.join(ROOT, 'assets', 'fixtures', 'single-leg-ik.pmx'),\n"
+                          "        motion=os.path.join(ROOT, 'assets', 'fixtures', 'single-leg-ik.vmd'),\n"
+                          "        output=os.path.join(TMP, 'writeback-' + label + '.vmd'),\n"
+                          "        pmx_ik_fold=value)\n"
+                          "    line = [row for row in answer['log'] if 'pmx_ik_fold=' in row]\n"
+                          "    print('RESULT', label, line[0].rsplit('pmx_ik_fold=', 1)[1].strip()"
+                          " if line else '<no line>')\n" % (ROOT, TMP))
+    proc = run_mmdm("-b", "--python", script)
+    readings = {}
+    for line in (proc.stdout or "").splitlines():
+        if not line.startswith("RESULT "):
+            continue
+        parts = line.split()
+        readings[parts[1]] = parts[2] if len(parts) > 2 else "<nothing>"
+    if sorted(readings) != ["false", "true"]:
+        raise AssertionError("the write-back probe answered %r (rc=%d): %s"
+                             % (readings, proc.returncode, fold(proc.stdout + proc.stderr)))
+    return readings
+
+
+def switch_writeback_problems(readings):
+    """一个 bool 写出来的那段文本：False -> \"off\"、True -> \"on\"（那个类型的**规范文本**）。
+
+    期望是那两段文本本身：这一类值的规范写法是这一类值的承诺（见 SWITCH_SPELLINGS），不由被测实现交出来。
+    """
+    problems = []
+    if len(readings) < 2:
+        problems.append("only %d branch(es) were read => this criterion judges nothing" % len(readings))
+    for native, want in (("false", "off"), ("true", "on")):
+        got = readings.get(native, "<not read>")
+        if got != want:
+            problems.append("a bool %s handed to a switch parameter was written out as %r, and this type writes"
+                            " that branch as %r" % (native, got, want))
+    return problems
+
+
+def switch_gate_problems(readings, type_name):
+    """声明为开关的每一条参数：那一类值的八个拼法都收下、别的都拒掉，拒词点名参数并报全那些拼法。
+
+    `readings[(算子, 参数)][文本] = (读法, 码, 那一句)`，读法两档：`taken`（闸放行了这段文本）与
+    `refused`（闸拒了）。期望值是 SWITCH_SPELLINGS / SWITCH_OTHER_TEXTS 这两份**承诺**（不由被测
+    实现交出来）；那句人话按"点名了哪个参数、哪一类值、报全了哪些拼法"判，措辞本身不写进判据。
+    """
+    problems = []
+    if not readings:
+        problems.append("no parameter is declared as a switch => this criterion judges nothing")
+    for operator, param in sorted(readings):
+        table = readings[(operator, param)]
+        unread = [text for text in SWITCH_SPELLINGS + SWITCH_OTHER_TEXTS if text not in table]
+        if unread:
+            problems.append("%s --%s: %d text(s) were not read at all (%r)"
+                            % (operator, param, len(unread), unread[:4]))
+        for text in SWITCH_SPELLINGS:
+            verdict, code, sentence = table.get(text, ("<not read>", "<none>", ""))
+            if verdict != "taken":
+                problems.append("%s --%s: %r is one of the spellings this type takes, and the gate answered"
+                                " %s/%s (%s)" % (operator, param, text, verdict, code,
+                                                 fold(sentence, 160) or "<no sentence>"))
+        for text in SWITCH_OTHER_TEXTS:
+            verdict, code, sentence = table.get(text, ("<not read>", "<none>", ""))
+            if verdict != "refused":
+                problems.append("%s --%s: %r is not one of the spellings this type takes, and the gate answered"
+                                " %s/%s instead of refusing it with %d (%s)"
+                                % (operator, param, text, verdict, code, REFUSED_CODE,
+                                   fold(sentence, 160) or "<no sentence>"))
+                continue
+            if code != str(REFUSED_CODE):
+                problems.append("%s --%s: refusing %r carries exit_code=%r (a refusal means nothing was done: %d)"
+                                % (operator, param, text, code, REFUSED_CODE))
+            if ("--" + param) not in sentence:
+                problems.append("%s --%s: refusing %r does not name the parameter (%r)"
+                                % (operator, param, text, fold(sentence, 200)))
+            if type_name not in sentence:
+                problems.append("%s --%s: refusing %r does not name the type %r (%r)"
+                                % (operator, param, text, type_name, fold(sentence, 200)))
+            absent = [spelling for spelling in SWITCH_SPELLINGS if spelling not in sentence]
+            if absent:
+                problems.append("%s --%s: refusing %r does not report every spelling of this type: it never"
+                                " reports %r (%r)" % (operator, param, text, absent, fold(sentence, 200)))
+    return problems
 
 
 class TheDeclarationCarriesATypeTest(unittest.TestCase):
@@ -621,6 +805,82 @@ class ThePythonFaceStopsStringifyingEverythingTest(unittest.TestCase):
         problems = kind_refusal_problems(*invoke, "bone", "text")
         self.assertEqual(problems, [], "\n".join(problems))
 
+
+class TheGateTakesEverySpellingOfASwitchTest(unittest.TestCase):
+    """声明为开关的每一条参数：那一类值的八个拼法都收下、别的都拒掉，拒词点名参数并报全那些拼法。
+
+    这一类值的拼法属于**类型**（住在 core 层，声明里那一格因此是空的），所以这一条判的是
+    "闸收的集合" = "那个类型收的集合"，期望值取自这一类值的承诺（见 SWITCH_SPELLINGS），
+    不取自被测实现。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.declared = declared_params(api_payload())
+        cls.switch_params = sorted(key for key, row in cls.declared.items() if row[0] == "switch")
+        cls.type_name = cls.declared[cls.switch_params[0]][0] if cls.switch_params else "switch"
+        cls.readings = switch_gate_readings(cls.switch_params) if cls.switch_params else {}
+        print("[T132] %d switch parameter(s) x %d text(s) were read at the gate (the type that says %r)"
+              % (len(cls.switch_params), len(SWITCH_SPELLINGS) + len(SWITCH_OTHER_TEXTS), cls.type_name))
+
+    def test_the_readings_are_not_empty(self):
+        self.assertTrue(self.switch_params,
+                        "the exit declares no switch parameter => the switch judgement spins on nothing")
+        self.assertEqual(sorted(self.readings), self.switch_params,
+                         "the readings must cover every declared switch parameter")
+
+    def test_every_declared_switch_parameter_takes_the_spellings_and_refuses_the_others(self):
+        problems = switch_gate_problems(self.readings, self.type_name)
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_a_table_missing_one_spelling_turns_it_red_and_names_it(self):
+        #   反证（纯函数那一层，两根臂）：①某条参数上的一个拼法被读成"闸拒了"；②拒词那一句里少报一个
+        #   拼法。两根臂都必须红、并点名那段文本。产品那一侧的同一条反证（把 src/core/switch.cpp 那张
+        #   表改窄一个拼法再构建）记在票面的 Comments 里 —— 真跑真撤。
+        self.assertEqual(switch_gate_problems(self.readings, self.type_name), [],
+                         "the positive control is not green => this counter-evidence proves nothing")
+        operator, param = self.switch_params[0]
+
+        broken = dict((key, dict(rows)) for key, rows in self.readings.items())
+        broken[(operator, param)]["yes"] = ("refused", str(REFUSED_CODE),
+                                            "--%s must be a switch (on/1/true, or off/0/false/no)" % param)
+        problems = switch_gate_problems(broken, self.type_name)
+        self.assertTrue(problems, "a spelling that the gate refuses stayed green")
+        self.assertIn("yes", " ".join(problems))
+        self.assertIn("--" + param, " ".join(problems))
+
+        broken = dict((key, dict(rows)) for key, rows in self.readings.items())
+        text = SWITCH_OTHER_TEXTS[0]
+        verdict, code, sentence = broken[(operator, param)][text]
+        broken[(operator, param)][text] = (verdict, code, sentence.replace("/yes", ""))
+        problems = switch_gate_problems(broken, self.type_name)
+        self.assertTrue(problems, "a refusal that under-reports the spellings stayed green")
+        self.assertIn("yes", " ".join(problems))
+        self.assertIn("--" + param, " ".join(problems))
+
+
+
+class TheBoolWriteBackIsTheTypesOwnTextTest(unittest.TestCase):
+    """开关那一类值的**写回**：一个 bool 写成哪段文本只有一处（那个类型），写出来的是它的规范文本。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.readings = switch_writeback_readings()
+        print("[T132] one bool handed to a switch parameter was written out as %r" % (cls.readings,))
+
+    def test_a_bool_is_written_out_as_the_canonical_text_of_that_type(self):
+        problems = switch_writeback_problems(self.readings)
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_a_write_back_that_is_not_the_canonical_text_turns_it_red_and_names_the_branch(self):
+        #   反证（纯函数那一层）：两支都写成同一段文本（= 写回只认一支的那种坏法）⇒ 必须红并点名那一支。
+        self.assertEqual(switch_writeback_problems(self.readings), [],
+                         "the positive control is not green => this counter-evidence proves nothing")
+        broken = {"true": self.readings["true"], "false": self.readings["true"]}
+        problems = switch_writeback_problems(broken)
+        self.assertTrue(problems, "a write-back that never says 'off' stayed green")
+        self.assertIn("false", " ".join(problems))
+        self.assertIn("off", " ".join(problems))
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
