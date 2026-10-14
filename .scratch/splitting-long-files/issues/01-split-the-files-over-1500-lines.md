@@ -85,10 +85,26 @@ xargs wc -l < /tmp/files.txt | awk '$1 > 1500 && $2 != "total"' | sort -rn
 - **读数**：`mise run build` 绿；快档（我重跑）`2620 / 0 fail / 0 error / 0 unknown`（241.0s）；自检档 `260 / 0`（99.9s）；**集成全量档** `3022 / 0 / 0 / 0 / 0`（`build/test-results/20261014T175626Z-full-j8.txt`）—— `test_65`（只在全量档里）由它看着。
 - 一处事实仍一处：物理世界水印的唯一算法、样机目录 `make_fixtures()` 的唯一顺序出处、探针参数表 / `kProbeOutputSchema` / `op.flag_scope_error`、CJK 登记清单 —— 都各自只有一处（我按 `grep` 核过命名与调用点）。
 
+### 批 2 —— 已落地 main（`595d08b6`，一笔）
+
+| 原文件（拆前） | 拆成 | 最大碎片 |
+|---|---|---|
+| `tests/test_77_physics_invariants.py` 2466 | 9 份判据模块 + 1 份共用仪器（`tests/physics_invariants_support.py` 228，非 `test_*` 名 ⇒ 不进任何档） | 434 |
+
+九份（每份 = 一族，正控与"会红的反证"同族）：`test_77_world_advance` 420（世界的推进与重建）/ `test_77_rewind_and_the_layer` 255（rewind 是标志不是散文 + 跨层只传标志 + 物理开/关共用接口）/ `test_77_non_finite_readings` 376（非有限值在读数里可见）/ `test_77_non_finite_adjacent_holes` 230（相邻的洞）/ `test_77_audit_text` 145（审计正文不许被静默截断）/ `test_77_step_inputs_one_source` 251（dt 与 N 各自只有一个来源）/ `test_77_mode2_writeback` 225（mode-2 写回位置围栏，真资产）/ `test_77_implicit_ground` 296（隐式地面）/ `test_77_probe_world_and_identity` 434（探针那一个入口的三条不变量）。
+
+**lead 独立复核**：
+
+- **逐行核对**：缺的只有散文（2 行小节横幅、各模块自己重写的解说、以及批 1 已改过的那两行 allowlist），**代码行 0 缺失**；用例数 68 → 68。
+- **行数**我自己量的：最大 434，全部 ≤1500，旧的 `test_77_physics_invariants.py` 已经不在了。
+- **判据机器**：窗口冷启预算表旧一行 `7` → 三行 `3 + 2 + 2`（只有声明了 `WINDOW-MODULE` 的那三份登记；另六份一个窗口都不起，双向对账干净）；`test_80` 的两张名单按事实变大（`PHYSICS_MODULES` 三行各点**自己那条**资产臂入口、`ONE_OFF_SCENE_CONSUMERS` 列上那三份）—— 这是"名单按事实变大"，不是把判的东西改小。
+- **读数**：快档 2620/0（245.5s）+ 自检档 260/0（96.6s）+ 集成全量档 3046/0（`20261014T184835Z-full-j8.txt` 那一趟与票 03 一起量的）。
+- 另记：`test_80` 那两条资产臂用例的方法名里还写着 "seven"（拆之前就与 docstring 的八不一致）—— **不改名**（改名会动结果账本里的用例名），留作将来的小事。
+
 ### 队列（按"文件空出来才拆"）
 
-- **批 2（在跑）**：`tests/test_77_physics_invariants.py`（2463）—— 判据模块，所以按"它判的那一族"切、声明与冷启预算跟着模块走、反证臂不拆散。
-- 之后依次等 cli-session-host 放人：03/04 之后的 `src/control/control_port.cpp`（2338）与 `src/gui/main.cpp`（1708）；05 之后的 `src/session/` 那四份（app_session 3446 / timeline 2888 / gizmo_session 2283 / project_file 1534）；06 之后的 `tests/test_92_control_port.py`（3662）；07 之后的 `tools/check_portable.py`（1983）；08 之后的判据那几份（test_115 1501 等）；09 之后的 `tests/test_84_api_json_exit.py`（2003）；10 之后的 `src/cli/embedded_python.cpp`（1509）。
+- **批 3（在跑）**：`tests/test_84_api_json_exit.py`（2003）+ `tests/test_115_switching_and_resetting.py`（1501）—— 两份判据模块，纪律同批 2；外加一笔把 `docs/adr/0007 / 0017 / 0021 / 0022` 里 6 处指向旧 `test_77_physics_invariants.py` 的死链接跟着搬到它现在住的那一份。
+- 之后依次等 cli-session-host 放人：04 之后的 `src/control/control_port.cpp`（2338）与 `src/gui/main.cpp`（1708）；05 之后的 `src/session/` 那四份（app_session 3446 / timeline 2888 / gizmo_session 2283 / project_file 1534）；06 之后的 `tests/test_92_control_port.py`（3662）；07 之后的 `tools/check_portable.py`（1983）；08 之后的判据那几份；10 之后的 `src/cli/embedded_python.cpp`（1509）。
 
 ## Comments
 
