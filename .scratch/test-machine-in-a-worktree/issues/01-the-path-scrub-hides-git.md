@@ -17,7 +17,7 @@ test_28_gui_screenshot.GuiScreenshotTaskTest.test_bat_writes_the_default_product
 
 **Blocked by:** None (can start immediately)
 
-**Status:** done（实施与读数见 ## Comments）
+**Status:** landed（落地：main `92071a53`，一笔）。tech lead 复核（独立于它的自测）——diff 只有那一处夹具（`shutil.which("git")` 那个目录留在 PATH 上 + 注释 + 找不到 git 时如实说清的一行），判词与断言一字未改；我在那棵树里**不带任何环境变量**复跑 `PYTHONPATH=tests python -m unittest test_28_gui_screenshot.GuiScreenshotTaskTest` ⇒ `Ran 4 tests … OK`；集成后这条用例在 `--tier full`（3022/0）与 `--tier self-test`（260/0）里都绿。
 
 ## 验收清单
 
