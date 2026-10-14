@@ -164,9 +164,25 @@ xargs wc -l < /tmp/files.txt | awk '$1 > 1500 && $2 != "total"' | sort -rn
 
 **读数**：快档 2674/0（318.8s）+ 自检档 260/0（126.6s）+ 集成全量档 **3076/0**（554.8s，`build/test-results/20261014T211421Z-full-j8.txt` 那一趟）。
 
+### 批 5（在跑）—— `src/session/` 那四份，一份一笔 commit
+
+**5a —— 已落地 main（`1f1bb032` project_file + `b0b57e87` gizmo）**
+
+| 原文件（拆前） | 拆成 | 最大碎片 |
+|---|---|---|
+| `src/session/project_file.cpp` 1535 | `project_file.cpp` 417（工程那一半：write/read + 十六进制 + 引用路径解析与相对化）+ `project_file_json.cpp` 686（读法那一半：JSON 树 / 解析器 / 逐字段读取器 + 相机与动作两族的 to/from JSON）+ `project_file_internal.h` 544 | 686 |
+| `src/session/gizmo_session.cpp` 2284 | `gizmo_session.cpp` 813（会话本体）+ `gizmo_session_ops.cpp` 1051（操作那一族：press / drag / hit / grab / run_op 与各 op 处理器）+ `gizmo_run.cpp` 483（那一跑与它的两种自述）+ `gizmo_session_internal.h` 48 | 1051 |
+
+- **lead 独立复核**：逐行多集比 —— `project_file` 原 1535 行**缺 3 行**（匿名命名空间两行包装 + 那半句**产品**指针句，它必须"缺"因为它换了住址）、`gizmo_session` 原 2284 行**缺 2 行**（匿名命名空间包装），**两份的代码行 0 缺失**；行数我自己量的，最大 1051，全部 ≤1500。
+- **跟着走的机器**（我逐行读过）：`test_69_strings_point_at_real_things.py` 那句"话里的代码指针必须指到真东西" + 那半句**产品句子**里的源码位置（**我批准**：那句话自己在说"闸门住在哪份文件"，闸门搬了它就得跟着走）；`test_116_edits_read_the_pose_before_physics.py` 那一族改成"读这一族那两份"（三条反证的 source 键跟着被改写的函数搬到 ops 那份，八个宿主函数名与切段针**一字未动**）。
+- **读数**：快档 2700/0（290.0s）+ 自检档 260/0（157.0s）+ 集成全量档（主树，与票 05 的收尾同机跑，读数随后补一笔）。
+- 这一批的教训（记下来给后来的人）：执行者**两次静默退出**（没写收尾消息就断），第二次它自己把现场交代清楚了 —— "三份文件都写完、只差构建/核对/提交"，并且在产品目录里留了一个 `src/session/gizmo_session.cpp.tmpbody` 中间文件。我用"`git status` + `wc -l` 看现场 → 据实选'接着做完'或'撤回重做' → 删残留"这套办法处理掉了，**没有白丢进度**。后来换了一位新执行者做剩下两份，并在派工单里把"做不动了也要报"和"不许在产品目录留中间文件"写成硬条款。
+
+**5b —— 在跑**（新执行者，同一棵树同一分支）：`src/session/timeline.cpp`（2888）与 `src/session/app_session.cpp`（3487）。我额外点名了一处它容易漏的耦合：`tools/cjk_literal_allowlist.jsonl` 里二十多条 `"path": "src/session/app_session.cpp"` 的界面文案条目（`test_82` 与 `test_94` 都读它，`test_94` 还钉着一个文件集合）—— 哪句话搬去哪一份，那条 `path` 就要跟着改；另把剩下 11 处读这两份路径的判据（`switch_reset_support` / `test_111` / `test_117` / `test_129` / `test_77`×3 / `test_91` / `test_94` / `tools/check_portable.py`）逐处点名。
+
 ### 队列（按"文件空出来才拆"）
 
-- **等票 05 / 06 / 07 / 10 放人**：`src/session/app_session.cpp`（3446）、`src/session/timeline.cpp`（2888）、`src/session/gizmo_session.cpp`（2283）、`src/session/project_file.cpp`（1534）归**票 05**；`tests/test_92_control_port.py`（3662）等 05/06 过手；`tools/check_portable.py`（1983）归**票 07**；`src/cli/embedded_python.cpp`（1509）归**票 10**。每空出一份，tech lead 直接喊；
+- **等票 06 / 07 / 10 放人**：`src/session/app_session.cpp`（3446）、`src/session/timeline.cpp`（2888）、`src/session/gizmo_session.cpp`（2283）、`src/session/project_file.cpp`（1534）归**票 05**；`tests/test_92_control_port.py`（3662）等 05/06 过手；`tools/check_portable.py`（1983）归**票 07**；`src/cli/embedded_python.cpp`（1509）归**票 10**。每空出一份，tech lead 直接喊；
 - 到此为止已经拆掉：`src/physics/` 两份、`src/fixtures/fixture_specs.cpp`（批 1）；`tests/test_77_physics_invariants.py`（批 2）；`tests/test_84_api_json_exit.py` + `tests/test_115_switching_and_resetting.py`（批 3）；`src/gui/main.cpp`（批 4a）；`src/control/control_port.cpp`（批 4b）。
 - 之后依次：05 之后的 `src/session/` 那四份（app_session 3446 / timeline 2888 / gizmo_session 2283 / project_file 1534）；06 之后的 `tests/test_92_control_port.py`（3662）；07 之后的 `tools/check_portable.py`（1983）；10 之后的 `src/cli/embedded_python.cpp`（1509）。
 
