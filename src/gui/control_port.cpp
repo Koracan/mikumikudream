@@ -324,8 +324,9 @@ public:
 
     std::string session_state_json() override
     {
-        //   会话状态那一份的**渲染**只有一处（gui/session_executor.cpp 的 session_state_json）：
-        //   端口这条路报的就是它 —— 活会话现读、surface = "control_port"、不问证据 / 外观 / 摘要。
+        //   会话状态那一份的**渲染**只有一处，而且住在会话库那一侧（session/session_state_json.cpp）：
+        //   端口这条路只把自己那两格交进去 —— 活会话现读、surface = "control_port"、不问证据 /
+        //   外观 / 摘要。没有界面层的宿主问的是同一个函数。
         return mmdm::gui::session_state_json(window_.session(), has_a_real_window(),
                                              std::string("control_port"), nullptr, nullptr, nullptr);
     }

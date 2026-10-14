@@ -37,9 +37,10 @@ class HostView {
 public:
     virtual ~HostView() = default;
 
-    //   答案里「state」那一块（会话读数）。今天它由界面层的 session_state_json() 渲染，而那个
-    //   函数住在界面层的 TU 里 —— 所以它经视图进来；"会话里没有窗口这个概念"那一步会把它连同
-    //   has_window 那一格一起收掉。
+    //   答案里「state」那一块（会话读数）。**渲染**住在共享那一半（session/session_state_json.h）：
+    //   视图这一条只负责把**它自己那两格**交出去（有没有真窗口、它自称的 surface），因为那两格是
+    //   "谁在问"的事，不是"这一份长什么样"的事。会话里没有窗口这个概念那一步收掉的是 has_window
+    //   **那一格**，不是这条缝。
     virtual std::string session_state_json() = 0;
 
     //   答案里「window」那一块：宽高 / 取件计数 / 模态 / 状态栏那两格（**活控件读数**，不是缓存

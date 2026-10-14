@@ -3,6 +3,9 @@
 #include "cli/embedded_python.h"
 #include "session/app_session.h"
 #include "session/session_borrow.h"
+//   会话状态那一份的**渲染**住在会话库那一侧（session/session_state_json.h）：给定了那几个 flags
+//   就能直接调用，不需要任何视图。这一份头只把它带进来，界面层不自己拼那份文本。
+#include "session/session_state_json.h"
 #include "operators/registry.h"      // 可见性（Visible / Internal）：内置脚本与算子同一套语义
 #include "operators/session_actions.h"
 
@@ -108,20 +111,6 @@ std::string session_action_refusal(const AppSession* session, const SessionCalle
                                    const std::vector<std::string>& positional,
                                    const std::vector<std::pair<std::string, std::string>>& named,
                                    bool has_window);
-
-// 会话状态的机器可读形态（**现读**，不是缓存的一份）。脚本、探针与判据读的是这一个函数。
-//
-// evidence 非空 ⇒ 这是**点名要证据**的那条动作的答案：多出来的是产物那两格。别的答案里一格都不带，
-// 所以"常规答案里有没有它"这件事只有一个答案（就是这一格传没传）。
-//
-// appearance 非空 ⇒ 这是**点名要外观**的那条动作的答案：多出来的是装配那几格（身份 / 帧号 /
-// 顶点 / 索引）。digest 非空 ⇒ 这是**点名要摘要**的那条动作的答案：多出来的是作用域与那 64 位
-// （与帧有关的两个作用域再带上它是哪一帧的）。三次点名各管各的：点名了一条不会顺手带上另一条。
-std::string session_state_json(const AppSession& session, bool has_window,
-                               const std::string& surface,
-                               const AppEvidence* evidence = nullptr,
-                               const AppAppearance* appearance = nullptr,
-                               const AppDigest* digest = nullptr);
 
 //   哪几条动作**点名要了外观**（它们答的东西就是"要上传的那批字节"或窗口里画的那一份）：端口那条
 //   收尾（"窗口跟着会话走"）只对点了名的那条请求推，别的一律不装配。

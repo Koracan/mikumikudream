@@ -10,8 +10,8 @@
   不是空串、不是 0）；点名要的三族读数（2 / 5 / 3 格）只在**点名要它那一条**答案里 ——
   每一族各单独驱动一次：只点名一族时，别的族一格都不许有（这一票开发时正是"只点了外观"那份
   答案去读了没被点名的证据，判据在这里点的就是它）。
-* **手拼作废**：前端那个文件（src/gui/session_executor.cpp）里不再有那些格子名 —— 有就是同一个
-  事实的第二处来源（反证：往一份副本里塞一格，那条扫描必须点出它）。
+* **手拼作废**：渲染它的那个文件（src/session/session_state_json.cpp）里不再有那些格子名 ——
+  有就是同一个事实的第二处来源（反证：往一份副本里塞一格，那条扫描必须点出它）。
 * **形状住得很低**：交出来的是那一份文本，而**唯一**的序列化点住在算子层（不链 Qt）——
   器械二进制只链 mmdm_operators 就编得出来，所以"算子层读得到这份形状"是链接期说了算的。
 
@@ -40,9 +40,9 @@ BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
 UNIT = os.path.join(BUILD, "session_state_shape_test.exe")
 UNIT_HINT = ("build first (or set MMDM_BUILD): the target is session_state_shape_test,"
              " declared in src/operators/CMakeLists.txt")
-#: 那个唯一序列化点 + 它那张声明表住在哪里（有类型的来源），以及前端那一侧（手拼必须已经不在）。
+#: 那个唯一序列化点 + 它那张声明表住在哪里（有类型的来源），以及渲染那一侧（手拼必须已经不在）。
 DECLARATION = os.path.join(ROOT, "src", "operators", "session_state.cpp")
-FRONT_END = os.path.join(ROOT, "src", "gui", "session_executor.cpp")
+FRONT_END = os.path.join(ROOT, "src", "session", "session_state_json.cpp")
 TMP = tmp_root.tmp_dir("t123-session-state-shape")
 
 #: 声明表里一行的形状（枚举身份 / 交出去的名字 / 时机）；判据按它把产品那一份读回来。
@@ -282,11 +282,11 @@ class TheShapeLivesInOnePlaceTest(unittest.TestCase):
                          % (sorted(set(named) - set(full))))
 
     def test_the_front_end_no_longer_assembles_that_document(self):
-        #   手拼作废的正面证据：前端那个文件里不再有那些格子名（作为键写出来就是第二处来源）。
+        #   手拼作废的正面证据：渲染那个文件里不再有那些格子名（作为键写出来就是第二处来源）。
         names = [name for name, _when, _line in self.table]
         found = hand_built_cells(FRONT_END, names)
-        self.assertEqual(found, [], "src/gui/session_executor.cpp still writes %d of those cells by hand: %s"
-                         % (len(found), ", ".join(found)))
+        self.assertEqual(found, [], "src/session/session_state_json.cpp still writes %d of those cells by "
+                         "hand: %s" % (len(found), ", ".join(found)))
 
 
 class TheShapeCriterionCanGoRedTest(unittest.TestCase):
@@ -348,7 +348,7 @@ class TheShapeCriterionCanGoRedTest(unittest.TestCase):
         stage = os.path.join(TMP, "src-copy")
         shutil.rmtree(stage, ignore_errors=True)
         os.makedirs(stage)
-        copy = os.path.join(stage, "session_executor.cpp")
+        copy = os.path.join(stage, "session_state_json.cpp")
         shutil.copyfile(FRONT_END, copy)
         names = [name for name, _when, _line in self.table]
         victim = "preview"
