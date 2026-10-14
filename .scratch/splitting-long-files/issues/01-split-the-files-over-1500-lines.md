@@ -101,10 +101,33 @@ xargs wc -l < /tmp/files.txt | awk '$1 > 1500 && $2 != "total"' | sort -rn
 - **读数**：快档 2620/0（245.5s）+ 自检档 260/0（96.6s）+ 集成全量档 3046/0（`20261014T184835Z-full-j8.txt` 那一趟与票 03 一起量的）。
 - 另记：`test_80` 那两条资产臂用例的方法名里还写着 "seven"（拆之前就与 docstring 的八不一致）—— **不改名**（改名会动结果账本里的用例名），留作将来的小事。
 
+### 批 3 —— 已落地 main（`446504f8` ADR 指针 / `b2d82602` test_84 / `a1dc7949` test_115 / `094d3383` 跟着走一笔）
+
+**3a. ADR 指针跟着搬**：`docs/adr/0007 / 0017 / 0021 / 0022` 里 14 处指向 `tests/test_77_physics_invariants.py` 的指针改到它现在真正住的那一份（连带行号一起重算）。我核过 `git diff --stat`：**四份一共 11 行**、正文一个字没动、行尾仍是 CRLF。
+
+顺手证伪了两处**本来就漂了**的指针（搬迁之前就漂）：一处 `:1462` 指的类在搬迁前住在 `:1914`；另一处 `:1353` 指的类其实住在 `tests/test_111_one_world_machinery_two_policies.py:625`（**从来不在** test_77 里）。顺带发现一个缺口：**仓里没有判 `docs/**` 指针的机器** —— tech lead 已另开一票收口：`.scratch/docs-pointers-are-checked/issues/01-make-docs-pointers-machine-judged.md`。
+
+**3b. 两份判据模块按族切开**
+
+| 原文件（拆前） | 拆成 | 最大碎片 | 用例数 |
+|---|---|---|---|
+| `tests/test_84_api_json_exit.py` 2010 | 5 份判据模块 + `tests/api_json_support.py` 253（共用仪器） | 638 | 117 → 117 |
+| `tests/test_115_switching_and_resetting.py` 1502 | 4 份判据模块 + `tests/switch_reset_support.py` 356（共用仪器） | 824 | 27 → 27 |
+
+两份都**保留原名**给"主"那一份（`test_84_api_json_exit.py` 是 `tests/run_all_tiers.py` 那条 glob 夹具的样板，改名会连带把两条既有判据的夹具一起换掉）。
+
+**lead 独立复核**：
+
+- **逐行核对**：`test_84` 缺 24 行、`test_115` 缺 40 行 —— 逐行看**全是散文**（原模块 docstring、`# -*- coding: utf-8 -*-`、原来那些窗口声明），**代码行 0 缺失**；用例数 117 → 117、27 → 27。
+- **行数**我自己量的：最大 824，全部 ≤1500。
+- **窗口冷启预算**：`test_115` 那一族旧一行 `8` → 四行 `menu_face 1 / seed_transient 4 / start_frame_hint 3 / switching_and_resetting 2` = **10**（比拆前多 2：`SAME_COMMAND` 的 memo 是**按进程**的 —— 原先同一次跑里被别的臂挡住的几台，拆开后各自起；数来自拆完后那一趟实测，不是把 8 摊开）；四份各自带 `# WINDOW-MODULE` 声明；`test_84` 那五份一个窗口都不起 ⇒ 不登记（双向对账干净）。
+- **两处机器改动**我逐行读了：`tests/run_all_tiers.py` 那条 glob 从 `test_84_*` 收窄成 `test_84_api_json_exit*`（判的东西"后缀不影响收集集"一个字没变，夹具模块名也没换）；`tests/run_all_collect.py` 只改了那一族的预算行。
+- **读数**：快档 2644/0（252.3s）+ 自检档 260/0（126.5s）+ 集成全量档（见本节末那一趟）。
+
 ### 队列（按"文件空出来才拆"）
 
-- **批 3（在跑）**：`tests/test_84_api_json_exit.py`（2003）+ `tests/test_115_switching_and_resetting.py`（1501）—— 两份判据模块，纪律同批 2；外加一笔把 `docs/adr/0007 / 0017 / 0021 / 0022` 里 6 处指向旧 `test_77_physics_invariants.py` 的死链接跟着搬到它现在住的那一份。
-- 之后依次等 cli-session-host 放人：04 之后的 `src/control/control_port.cpp`（2338）与 `src/gui/main.cpp`（1708）；05 之后的 `src/session/` 那四份（app_session 3446 / timeline 2888 / gizmo_session 2283 / project_file 1534）；06 之后的 `tests/test_92_control_port.py`（3662）；07 之后的 `tools/check_portable.py`（1983）；08 之后的判据那几份；10 之后的 `src/cli/embedded_python.cpp`（1509）。
+- **批 4（等 cli-session-host 的票 04 落地）**：`src/control/control_port.cpp`（2338）与 `src/gui/main.cpp`（1708）—— 04 正在改前者（它是那一票的主战场），后者要看 04 有没有碰；这两份一空出来就交出去。
+- 之后依次：05 之后的 `src/session/` 那四份（app_session 3446 / timeline 2888 / gizmo_session 2283 / project_file 1534）；06 之后的 `tests/test_92_control_port.py`（3662）；07 之后的 `tools/check_portable.py`（1983）；10 之后的 `src/cli/embedded_python.cpp`（1509）。
 
 ## Comments
 
