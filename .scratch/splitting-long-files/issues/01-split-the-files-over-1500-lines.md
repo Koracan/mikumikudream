@@ -178,11 +178,23 @@ xargs wc -l < /tmp/files.txt | awk '$1 > 1500 && $2 != "total"' | sort -rn
 - **读数**：快档 2700/0（290.0s）+ 自检档 260/0（157.0s）+ 集成全量档 **3102/0**（592.0s，`build/test-results/20261014T23*-full-j8.txt` 那一趟）。
 - 这一批的教训（记下来给后来的人）：执行者**两次静默退出**（没写收尾消息就断），第二次它自己把现场交代清楚了 —— "三份文件都写完、只差构建/核对/提交"，并且在产品目录里留了一个 `src/session/gizmo_session.cpp.tmpbody` 中间文件。我用"`git status` + `wc -l` 看现场 → 据实选'接着做完'或'撤回重做' → 删残留"这套办法处理掉了，**没有白丢进度**。后来换了一位新执行者做剩下两份，并在派工单里把"做不动了也要报"和"不许在产品目录留中间文件"写成硬条款。
 
-**5b —— 在跑**（新执行者，同一棵树同一分支）：`src/session/timeline.cpp`（2888）与 `src/session/app_session.cpp`（3487）。我额外点名了一处它容易漏的耦合：`tools/cjk_literal_allowlist.jsonl` 里二十多条 `"path": "src/session/app_session.cpp"` 的界面文案条目（`test_82` 与 `test_94` 都读它，`test_94` 还钉着一个文件集合）—— 哪句话搬去哪一份，那条 `path` 就要跟着改；另把剩下 11 处读这两份路径的判据（`switch_reset_support` / `test_111` / `test_117` / `test_129` / `test_77`×3 / `test_91` / `test_94` / `tools/check_portable.py`）逐处点名。
+**5b —— 已落地 main（`161d171a` timeline + `e5df5fa6` app_session）**
+
+| 原文件（拆前） | 拆成 | 最大碎片 |
+|---|---|---|
+| `src/session/timeline.cpp` 2888 | 本体 `timeline.cpp` 973 + `timeline_world.cpp` 512（世界起点那两值 + `ExportWorldPolicy` 三条重建判定 + 预滚 + 注入 + 重置/续走/定位）+ `timeline_edit.cpp` 503（undo/redo + 真末帧重算 + 活范围刷新 + 工程存读）+ `timeline_digest.cpp` 558（Digest 机器 + scene_edit_digest + ik 图 + 帧身份/摘要）+ `timeline_run.cpp` 504（`run_timeline` + 机读出口）+ `timeline_internal.h` 26 | 973 |
+| `src/session/app_session.cpp` 3487 | 本体 `app_session.cpp` 1074 + `app_session_load.cpp` 1022（装载 / 工程 / 导出）+ `app_session_view.cpp` 620（预览装配与播放 + 相机导航）+ `app_session_edit.cpp` 489（编辑与撤销 + 姿态读数）+ `app_session_readings.cpp` 472（physics/evidence/digest 那条算子 + profile 与预览切换 + reset_physics + dump_bones）+ `app_session_internal.h` 79 | 1074 |
+
+- **lead 独立复核**：逐行多集比 —— `timeline` 原 2889 行**缺 0 行**；`app_session` 原 3488 行**缺 2 行**（就是匿名命名空间那一对包装行）；行数我自己量的，最大 1074，全部 ≤1500。
+- 机制与前几批同形：`timeline_detail` / `app_session_detail`（声明在内部头、**定义仍各自只有一处**）+ 各 .cpp 一句 `using namespace` ⇒ 调用点一字未动；没有新增依赖边。`timeline` 那一族跨文件只需要 `write_binary_file` 一个名字。
+- **跟着走的机器**（我逐行读过，都是"指针跟着**函数**走"）：`switch_reset_support.py` 的 `TIMELINE_SOURCE`、`test_111` 的 `POLICY_SOURCE`、`test_117` 的 `PRODUCT_BODIES` 两格（第二格的终点锚点换成同一份里紧随其后的那个函数，取出的文本 **23127 == 23127 字节**逐字相同）、`test_77_rewind_and_the_layer.py` 的 `CONSUMER_FILES`（只指 `timeline_world.cpp`，因为只有它读 `world_rewound`）、`test_77_step_inputs_one_source.py` 的 `DT_ENTRY_FILES`（**按事实变大**到那一族五份，实测 13/13 读得到、0 命中）、`test_94_cjk_literals.py` 的界面文案落点集合（**按事实**多一份 `app_session_load.cpp`，因为"未命名.project.json"跟着 `suggested_project_name` 搬过去了）、`tools/cjk_literal_allowlist.jsonl` 里那一条的 `path`（**这是最容易漏的一处**：那张白名单逐条钉"这句话住在哪一份文件里"，36 条里只有 1 条要动，其余逐条核过）、`test_129`、以及几处源码里的散文指针（`physics_stepper.h` / `physics_stepper_factory.h` / `timeline.h` / `pose_components.h` / `tools/check_portable.py`）。
+- **读数**：快档 2700/0（274.5s 与 273.8s 两趟）+ 自检档 260/0（113.5s）+ 集成全量档（主树）。
+- **一处它据实没做、我认**：`docs/adr/**` 里指向这两份文件的 11 处指针它**没动** —— 逐处核过，那些指针在这一票**之前就已经漂了**（`0017` 说 `frame_state` 的实现住 `timeline.cpp:1267`，实际在今天 `:1886`；`0006/0021` 说"会话把有效重力/两个值交给 bake"住 `app_session.cpp:1412-1421`，而那一带其实是 `load_project`）。机械重算行号会把"本来就漂"盖成"看着对"，所以我把这 11 处的清单转给了 `.scratch/docs-pointers-are-checked/` 那一票（有机器判、先扫现状再立判据）。
 
 ### 队列（按"文件空出来才拆"）
 
-- **等票 06 / 07 / 10 放人**：`src/session/app_session.cpp`（3446）、`src/session/timeline.cpp`（2888）、`src/session/gizmo_session.cpp`（2283）、`src/session/project_file.cpp`（1534）归**票 05**；`tests/test_92_control_port.py`（3662）等 05/06 过手；`tools/check_portable.py`（1983）归**票 07**；`src/cli/embedded_python.cpp`（1509）归**票 10**。每空出一份，tech lead 直接喊；
+- **全仓只剩 3 份长文件（都是代码，且都还在别的票手里）**：`tests/test_92_control_port.py`（3747，等票 06 过手）、`tools/check_portable.py`（1983，归**票 07**）、`src/cli/embedded_python.cpp`（1509，归**票 10**）。每空出一份，tech lead 直接喊；
+- 量法（与票面开头那条同一个命令）：`git ls-files` 去掉 `third_party/i18n/assets/licenses` 后 `xargs wc -l`，>1500 且不是 `.scratch` 里那两份不手写的产物（`physics-preroll/evidence/trajectories.json` 2520 与一张 1503 行的票面）；
 - 到此为止已经拆掉：`src/physics/` 两份、`src/fixtures/fixture_specs.cpp`（批 1）；`tests/test_77_physics_invariants.py`（批 2）；`tests/test_84_api_json_exit.py` + `tests/test_115_switching_and_resetting.py`（批 3）；`src/gui/main.cpp`（批 4a）；`src/control/control_port.cpp`（批 4b）。
 - 之后依次：05 之后的 `src/session/` 那四份（app_session 3446 / timeline 2888 / gizmo_session 2283 / project_file 1534）；06 之后的 `tests/test_92_control_port.py`（3662）；07 之后的 `tools/check_portable.py`（1983）；10 之后的 `src/cli/embedded_python.cpp`（1509）。
 
