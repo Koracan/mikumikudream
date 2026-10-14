@@ -117,7 +117,11 @@ print("%(marker)s" + json.dumps({
 """ % {"bone": PANEL_BONE, "frame": FRAME, "component": PANEL_COMPONENT, "value": PANEL_VALUE,
        "marker": PANEL_MARKER}
 
-#: 结构判据读的那几处：src/session/gizmo_session.cpp 里读姿态的函数（按在文件里出现的顺序切段）。
+#: 这一族那两份（拆开之后：会话本体那一半 + 操作那一族那一半）—— 判的是"这一族里"这件事，
+#: 所以两半都要读进来（切段仍按函数名找，签名一个字没动）。
+GIZMO_HALVES = ("src/session/gizmo_session.cpp", "src/session/gizmo_session_ops.cpp")
+
+#: 结构判据读的那几处：这一族里读姿态的函数（按在文件里出现的顺序切段）。
 EDIT_HOSTS = ("begin_drag", "hit_test", "run_keypose_op", "pose_fields", "edit_pose_component")
 DRAWN_HOSTS = ("project_bone_pixel", "pose_digest_at", "press")
 HOST_HEADS = (("project_bone_pixel", "GizmoSession::BonePixelProjection GizmoSession::project_bone_pixel(int bone)"),
@@ -368,7 +372,7 @@ def slice_body(text, head, stop):
 
 
 def host_bodies(session_source):
-    """gizmo_session.cpp 里读姿态的那几个函数各自的段（头到下一个头）。"""
+    """这一族里读姿态的那几个函数各自的段（头到下一个头）。"""
     positions = [(session_source.find(head), name) for name, head in HOST_HEADS]
     bodies = {}
     for at, name in positions:
@@ -388,16 +392,16 @@ def one_pass_problems(sources):
     没搬）不会有任何行为判据变红，所以"只有一处"只能从源码上判。反证见那几条用例。
     """
     problems = []
-    session = sources.get("src/session/gizmo_session.cpp", "")
+    session = "".join(sources.get(path, "") for path in GIZMO_HALVES)
     evaluator = sources.get("src/eval/skeleton_evaluator.cpp", "")
     header = sources.get("src/eval/skeleton_evaluator.h", "")
 
     #   ① 编辑那一侧只有**一个**入口，而且它读的就是"物理写回之前那一遍"。
     if session.count(EDIT_ENTRY) != 1:
-        problems.append("gizmo_session.cpp defines the edit-side entry of the pose %d time(s) (expected exactly"
+        problems.append("this family defines the edit-side entry of the pose %d time(s) (expected exactly"
                         " one: %r)" % (session.count(EDIT_ENTRY), EDIT_ENTRY))
     if session.count(EDIT_READ) != 1:
-        problems.append("gizmo_session.cpp reads %r %d time(s) (expected exactly one: that entry is the only"
+        problems.append("this family reads %r %d time(s) (expected exactly one: that entry is the only"
                         " place that says WHICH pass the edit reads)" % (EDIT_READ, session.count(EDIT_READ)))
     bodies = host_bodies(session)
     missing = [name for name in EDIT_HOSTS + DRAWN_HOSTS if bodies.get(name) is None]
@@ -409,18 +413,18 @@ def one_pass_problems(sources):
     for host in EDIT_HOSTS:
         count = bodies[host].count(EDIT_CALL)
         if count != 1:
-            problems.append("gizmo_session.cpp's %s reads the edit pose %d time(s) (expected exactly one: the"
+            problems.append("this family's %s reads the edit pose %d time(s) (expected exactly one: the"
                             " handle's pivot/basis in begin_drag, the same in hit_test - the two places the grab"
                             " path goes through - and the key-space numbers of keypose / the panel)"
                             % (host, count))
     strays = [host for host, body in sorted(bodies.items()) if host not in EDIT_HOSTS and EDIT_CALL in body]
     if strays:
-        problems.append("gizmo_session.cpp reads the edit pose from %s: the only places allowed are %s"
+        problems.append("this family reads the edit pose from %s: the only places allowed are %s"
                         % (", ".join(strays), ", ".join(EDIT_HOSTS)))
     #   ③ 画的那一份只许在点名的那三处被读：它们说的都是"你看见的那份"（骨在哪一像素、姿态摘要、
     #      拾取那一下按像素找骨）。别处再读一次，就是编辑那一侧漏了一处。
     if session.count(DRAWN_CALL) != len(DRAWN_HOSTS):
-        problems.append("gizmo_session.cpp reads the drawn pass (%r) %d time(s) (expected exactly %d: %s -"
+        problems.append("this family reads the drawn pass (%r) %d time(s) (expected exactly %d: %s -"
                         " every other pose read in this file is the edit side)"
                         % (DRAWN_CALL, session.count(DRAWN_CALL), len(DRAWN_HOSTS), ", ".join(DRAWN_HOSTS)))
     for host in DRAWN_HOSTS:
@@ -806,13 +810,13 @@ class TheEditReadsOnePosePassTest(unittest.TestCase):
         for host in ("begin_drag", "hit_test"):
             with self.subTest(host=host):
                 sources = source_files()
-                session = sources["src/session/gizmo_session.cpp"]
+                session = sources["src/session/gizmo_session_ops.cpp"]
                 head = dict(HOST_HEADS)[host]
                 at = session.find(head)
                 self.assertTrue(at >= 0, "the host %s cannot be located any more" % host)
                 inside = session.find(EDIT_CALL, at)
                 self.assertTrue(inside >= 0, "this counter-evidence has no material on this machine")
-                sources["src/session/gizmo_session.cpp"] = (session[:inside] + DRAWN_CALL
+                sources["src/session/gizmo_session_ops.cpp"] = (session[:inside] + DRAWN_CALL
                                                         + session[inside + len(EDIT_CALL):])
                 problems = one_pass_problems(sources)
                 self.assertTrue(problems, "a half-moved duplicate (%s) is still judged as one place" % host)
@@ -821,10 +825,10 @@ class TheEditReadsOnePosePassTest(unittest.TestCase):
     def test_a_third_place_reading_the_edit_pose_turns_that_criterion_red(self):
         #   反证②：别处再读一次编辑那一份 ⇒ 红，并点名那一处落在哪个函数里。
         sources = source_files()
-        session = sources["src/session/gizmo_session.cpp"]
+        session = sources["src/session/gizmo_session_ops.cpp"]
         marker = "GizmoOpResult GizmoSession::run_hit_op(const GizmoOp &op, int index) {\n"
         self.assertIn(marker, session, "the function this counter-evidence injects into moved")
-        sources["src/session/gizmo_session.cpp"] = session.replace(
+        sources["src/session/gizmo_session_ops.cpp"] = session.replace(
             marker, marker + "    const auto &extra = " + EDIT_CALL + ";\n", 1)
         problems = one_pass_problems(sources)
         self.assertTrue(problems, "a third place reading the edit pose is still judged as one place")
@@ -833,10 +837,10 @@ class TheEditReadsOnePosePassTest(unittest.TestCase):
     def test_a_drawn_pass_read_left_in_an_edit_host_turns_that_criterion_red(self):
         #   反证③：编辑那一侧（这里用 begin_drag）再读一次"画的那一份" ⇒ 红，并点名那个函数。
         sources = source_files()
-        session = sources["src/session/gizmo_session.cpp"]
+        session = sources["src/session/gizmo_session_ops.cpp"]
         marker = "    drag_request_.pivot = world_translation(pose.world);\n"
         self.assertIn(marker, session, "the pivot line this counter-evidence injects next to moved")
-        sources["src/session/gizmo_session.cpp"] = session.replace(
+        sources["src/session/gizmo_session_ops.cpp"] = session.replace(
             marker, "    const auto &drawn = " + DRAWN_CALL + ";\n" + marker, 1)
         problems = one_pass_problems(sources)
         self.assertTrue(problems, "a drawn-pass read left in begin_drag is still judged as fine")
