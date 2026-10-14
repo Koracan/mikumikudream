@@ -397,7 +397,10 @@ class PatternNormalisationTest(unittest.TestCase):
         self.assertEqual(want, ["test_84_api_json_exit"],
                          "the module this ticket names has to really exist in tests/")
         self.assertEqual(collected_modules("test_84_api_json_exit"), want)
-        self.assertEqual(collected_modules("test_84_*"), want)
+        # 这一条判的是「glob 也收得到同一批」，所以 glob 要**恰好**只盖住这一个模块：
+        # 那一份按族切开之后 test_84_* 底下多了四份兄弟（split 那一票），于是把 glob 收窄到
+        # 这个名字自己的前缀 —— 判的东西（后缀不影响收集集）一个字没变。
+        self.assertEqual(collected_modules("test_84_api_json_exit*"), want)
 
     def test_a_union_collects_every_named_module_and_counts_a_module_once(self):
         first = collected_modules("test_run_all_tiers.py")
