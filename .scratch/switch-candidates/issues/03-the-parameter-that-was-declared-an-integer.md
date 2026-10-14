@@ -4,7 +4,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** landed（落地：main `32658938`，集成后 main = `f77ac1c0`，一笔 —— 分支 `switch/03-the-parameter-that-was-declared-an-integer`；实施读数见文末 ## Comments）。tech lead 复核（独立于它的自测）——矩阵与票 02 之后那份逐行 diff = **恰好 10 行，全在 `physics_probe --bones` 那一节**：`on/off/true/false/yes/no` 六格从「闸按不是整数拒」变成被收下（`rc` 2→1，往后走一格）、`None` 走默认、`maybe`/`True`/空串**码仍是 2** 只换判词；其余 146 行逐字不变；`--api-json` 两行 `bones` 都是 `switch` 且 `values` 空，出口仍是 `mmdm.api/4`。**既有事实（它发现、我也量到）**：`physics_probe` 的声明表里 `bones` 写了两遍（出口 197 行参数 / 196 个（算子,参数）；包内文档 189 行 / 188 个名字）；本票两处都改成开关、**没有去重**（去重会动机读出口与包内文档的字节，是另一件事）。集成：[RUN] tier=full jobs=8 elapsed=506.2s cases=3022 pass=3022 fail=0 error=0 skip=0 unknown=0（`build/test-results/20261014T125508Z-full-j8.txt`，`[STAGE] name=package ran=1 rc=0`）、[RUN] tier=self-test jobs=8 elapsed=95.5s cases=260 pass=260 fail=0 error=0 skip=0 unknown=0（`build/test-results/20261014T125745Z-self-test-j8.txt`）。
 
 ## 验收清单
 
