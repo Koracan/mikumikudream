@@ -21,10 +21,13 @@ playback-rate
 portable-zip
 project-format
 python-pin
+quit-with-save-prompt
 real-time-preview
+session-command-layer-removal
 surface-cleanup
 test-suite-runtime
 test-tiers
 trial-feedback
 trial-feedback-2
+typed-operator-params
 verify-suite
