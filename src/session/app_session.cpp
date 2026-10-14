@@ -1,33 +1,26 @@
 //
 //
 //
-#include "gui/app_session.h"
+#include "session/app_session.h"
 
 #include "core/file_ops.h"
 #include "eval/pose_components.h"   // 那七个分量名 -> 字段按槽位取（唯一那一份声明）
-#include "gui/digest_sources.h"    // 摘要算子的宿主视图（三个作用域各自由谁喂字节）
-#include "gui/edit_seam.h"          // 点名要来的产物读数（product_evidence：那**一个**编码器）
-#include "gui/file_dialogs.h"
-#include "gui/i18n.h"
-#include "gui/phase_ledger.h"   // 分相累计：状态与日志那一相，以及会话换上来时的清零
-// 预览模式那一格的缺省规则要问的两个读数：有没有真窗口（has_a_real_window）、这个平台画不画得出来
-// （rhi_can_arrive）。两个都是**已经存在**的那一格，这里不另立一个判据。
-#include "gui/preview_modes.h"
-#include "gui/session_borrow.h"   // 借哪一份场景由算子自己的声明决定（读的人只拿只读视图）
-#include "gui/session_executor.h"
-#include "gui/viewport_rhi.h"
+#include "session/digest_sources.h"    // 摘要算子的宿主视图（三个作用域各自由谁喂字节）
+#include "session/edit_seam.h"          // 点名要来的产物读数（product_evidence：那**一个**编码器）
+#include "session/file_dialogs.h"      // 对话框那一族的两个类型 + "问人"那一半的签名（实现在界面层）
+#include "session/phase_ledger.h"   // 分相累计：状态与日志那一相，以及会话换上来时的清零
+// 预览模式那一格的缺省规则读 HostFacts::real_window：**宿主**说它在不在一个有窗口的跑里
+// （那两处读数——平台名与平台集成的能力——住界面层，见 gui/session_executor.cpp。
+// 这一格将来会整个收掉）。
+#include "session/preview_modes.h"
+#include "session/session_borrow.h"   // 借哪一份场景由算子自己的声明决定（读的人只拿只读视图）
 #include "io/json_writer.h"
 #include "io/nanoem_support.h"
 #include "operators/content_digest.h"   // 摘要算子的名字与作用域闭集（声明与实现读同一份）
 #include "operators/session_decls.h"    // 会话上那些动作的唯一声明表：会话账与前端记录那条分界读它
 #include "operators/progress.h"
 #include "operators/registry.h"
-#include "gui/usage_text.h"
 #include "report/digest.h"
-
-#include <QtCore/QString>
-#include <QtCore/qglobal.h>       // QT_VERSION_STR（"关于"那一行：编译期版本）
-#include <QtGui/QGuiApplication>  // qVersion() / platformName()
 
 #include <cctype>
 #include <chrono>
@@ -434,17 +427,6 @@ const PanelToggle *find_panel_toggle(const std::string &name) {
     return nullptr;
 }
 
-std::string not_implemented_text(const AppAction &action) {
-    std::string number = std::to_string(action.ticket);
-    if (number.size() < 2) number = "0" + number;
-    // 显示文本与那句人话都走目录（i18n::action_label / action_tip，按稳定名取）：探针那边比的就是
-    // 这一份，两边永远是同一份查表的结果 —— 判据不用钉措辞，界面也不用把文案写两遍。
-    const QString label = i18n::action_label(action.name);
-    const QString what = i18n::action_tip(action.name);
-    return label.toStdString() + ": this is not implemented yet (ticket " + number + ") - " + what.toStdString();
-}
-
-
 FileDialogAnswers::FileDialogAnswers() {
     const char *value = std::getenv("MMDM_FILE_DIALOG_ANSWERS");
     if (value == nullptr || *value == '\0') return;
@@ -827,11 +809,14 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
 }
 
 
-AppSession::AppSession()
-    : profile_choice_(kAppSessionProfileDefault), physics_profile_(kAppSessionProfileDefault),
-      // 这一格的缺省**只在这里定一次**：有真窗口且这个平台真的画得出来 ⇒ 实时预览，否则 ⇒ 导出预览。
-      // MainWindow 只在 QApplication 之后构造，所以这两个读数在这里问得到。
-      preview_(default_preview_name(has_a_real_window() && rhi_can_arrive())) {}
+AppSession::AppSession(HostFacts host)
+    : host_(std::move(host)), profile_choice_(kAppSessionProfileDefault),
+      physics_profile_(kAppSessionProfileDefault),
+      // 这一格的缺省**只在这里定一次**：宿主说它眼前有一个真的、画得出来的窗口 ⇒ 实时预览，否则 ⇒ 导出预览。
+      // "有没有真窗口"是**宿主说的**（HostFacts::real_window）—— 会话库不链 Qt，自己问不到；
+      // 那两处读数住界面层（gui/session_executor.cpp 与 gui/viewport_rhi.cpp）。
+      // 这一格将来会整个收掉：预览初值归会话（导出预览），窗口宿主启动时显式切实时预览。
+      preview_(default_preview_name(host_.real_window)) {}
 AppSession::~AppSession() = default;
 
 // 探针的 --profile：名字合法性由调用方判；这里只记下来，并记住切回物理时用哪一个（none 不是物理那一支 ⇒ 用默认）。
@@ -1188,8 +1173,18 @@ AppOutcome AppSession::viewport_ledger(std::size_t uploads, const std::string &f
                                        const std::string &last_identity, int last_scene_frame,
                                        std::size_t last_vertex_bytes, const std::string &action) {
     AppOutcome outcome = begin("upload_ledger", action);
-    const std::string platform = QGuiApplication::platformName().toStdString();
+    //   平台名由**宿主**说（HostFacts::platform_name）—— 会话库不链 Qt，问它的那一处只有界面层那一个
+    //   实例（gui/session_executor.cpp；将来跟着那一格一起动）。这一份读数（谁真的上传过几次）本来就是窗口
+    //   那一边的东西，所以没有界面层的宿主给它一句具名拒绝，不当绿。
+    const std::string platform = host_.platform_name ? host_.platform_name() : std::string();
     outcome.upload_platform = platform;
+    if (platform.empty()) {
+        outcome.status = "refused";
+        outcome.message = "the upload ledger (Viewport::uploads()) needs a window: this host has no interface layer"
+                          " (there is no window at all), so the ledger cannot be read here; nothing was read.";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
     if (platform == "offscreen") {
         outcome.status = "refused";
         outcome.message =
@@ -1247,10 +1242,10 @@ bool AppSession::load(const std::string &model_path, const std::string &motion_p
 bool AppSession::load_request(const TimelineRequest &request, const std::string &model_path,
                               std::string *error) {
     // 这一格在**这一处**落下去：请求点名了哪一份就按那一份，否则按缺省规则（那条规则只有一份实现，
-    // 见 gui/preview_modes.h）。装载只是把它交给世界；此后它只由 set_preview / 开新会话改变。
+    // 见 session/preview_modes.h）。装载只是把它交给世界；此后它只由 set_preview / 开新会话改变。
     TimelineRequest opening = request;
     if (opening.preview.empty()) {
-        opening.preview = default_preview_name(has_a_real_window() && rhi_can_arrive());
+        opening.preview = default_preview_name(host_.real_window);
     }
     // 装进一个新对象，成功了才换上来：装载失败（文件不在 / 读不动）时旧会话原样留着 —— 半个产物不许留在窗口里。
     auto fresh = std::make_unique<TimelineSession>();
@@ -1311,7 +1306,7 @@ AppOutcome AppSession::open_request(const TimelineRequest &request, const std::s
         preview_ = opening.preview;
     } else {
         // 工程文件里没有这一格 ⇒ 开工程也回到缺省（与 GUI 那条路同一个约定）。
-        preview_ = default_preview_name(has_a_real_window() && rhi_can_arrive());
+        preview_ = default_preview_name(host_.real_window);
     }
     std::string error;
     const bool loaded = !opening.project_load_path.empty()
@@ -1414,7 +1409,7 @@ AppOutcome AppSession::new_project(const std::string &action) {
     project_frame_note_.clear();
     last_error_.clear();
     // 这一格跟着会话走，不跟着工程走 ⇒ 新工程回到缺省（这条规则只有一处：default_preview_name）。
-    preview_ = default_preview_name(has_a_real_window() && rhi_can_arrive());
+    preview_ = default_preview_name(host_.real_window);
     outcome.ok = true;
     outcome.status = "ok";
     // 两本账都不清空：会话账与前端记录都只追加（"这一项接上了没有"的探针读的是**计数差**，
@@ -1449,7 +1444,7 @@ AppOutcome AppSession::do_open_model(const std::string &resolved, const std::str
     // 这是一个**新**会话 ⇒ 这一格回到缺省（与编辑器相机同一个形状：它是"看的方式"，不跨会话）。
     // 切 profile 是同一个会话重建，它不走这里。装载失败 ⇒ 原样退回。
     const std::string previous_preview = preview_;
-    preview_ = default_preview_name(has_a_real_window() && rhi_can_arrive());
+    preview_ = default_preview_name(host_.real_window);
     std::string error;
     if (!load(resolved, motion_path_, &error)) {
         preview_ = previous_preview;
@@ -1473,7 +1468,7 @@ AppOutcome AppSession::do_open_model(const std::string &resolved, const std::str
 AppOutcome AppSession::open_model(const std::string &path, const std::string &action) {
     if (!path.empty()) return do_open_model(path, action, std::vector<std::string>());
     const FileDialogRequest request = file_dialog_request(FileDialogKind::OpenModel);
-    const FileDialogResult answer = ask_file(request, &dialogs_);
+    const FileDialogResult answer = ask_for_a_path(request);
     if (!answer.answered) return dialog_outcome("open_model", action, answer);
     AppOutcome outcome = do_open_model(answer.path, action, dialog_notes(answer));
     outcome.file_source = answer.source;
@@ -1496,7 +1491,7 @@ AppOutcome AppSession::do_open_motion(const std::string &resolved, const std::st
     }
     // 装一个动作也是**新**会话（世界从起始帧重新跑起来）⇒ 这一格回到缺省；失败 ⇒ 原样退回。
     const std::string previous_preview = preview_;
-    preview_ = default_preview_name(has_a_real_window() && rhi_can_arrive());
+    preview_ = default_preview_name(host_.real_window);
     std::string error;
     if (!load(model_path_, resolved, &error)) {
         preview_ = previous_preview;
@@ -1517,7 +1512,7 @@ AppOutcome AppSession::do_open_motion(const std::string &resolved, const std::st
 AppOutcome AppSession::open_motion(const std::string &path, const std::string &action) {
     if (!path.empty()) return do_open_motion(path, action, std::vector<std::string>());
     const FileDialogRequest request = file_dialog_request(FileDialogKind::OpenMotion);
-    const FileDialogResult answer = ask_file(request, &dialogs_);
+    const FileDialogResult answer = ask_for_a_path(request);
     if (!answer.answered) return dialog_outcome("open_motion", action, answer);
     AppOutcome outcome = do_open_motion(answer.path, action, dialog_notes(answer));
     outcome.file_source = answer.source;
@@ -1533,7 +1528,23 @@ FileDialogResult AppSession::ask_the_user_for_a_path(FileDialogKind kind) {
     FileDialogRequest request = file_dialog_request(kind);
     if (kind == FileDialogKind::SaveProject) request.suggested = suggested_project_name();
     if (kind == FileDialogKind::ExportBakedVmd) request.suggested = suggested_export_name();
-    return ask_file(request, &dialogs_);
+    return ask_for_a_path(request);
+}
+
+//   「要一个路径」这条路分两半：注入队列那一半住本库（FileDialogAnswers 是全仓唯一那条队列），
+//   问人那一半住界面层（真对话框 / 无头平台上那几句具名拒绝）—— 由宿主经 HostFacts::ask_a_path
+//   交进来。装了它 ⇒ 交过去（窗口那一跑走的就是今天那条路，逐字相同）；没装 ⇒ 具名拒绝：
+//   这个宿主没有界面层，问不到人（今天还没有这种宿主；将来无窗口的宿主上，要路径的那几条动作
+//   自己收一个路径参数 —— 「要问路径那条动作自己收路径，所以它在没有窗口的宿主上照样可用」）。
+FileDialogResult AppSession::ask_for_a_path(const FileDialogRequest &request) {
+    if (host_.ask_a_path) return host_.ask_a_path(request, &dialogs_);
+    FileDialogResult result;
+    result.source = "no-interface-layer";
+    result.error = "[FAIL] file dialog (" + request.what +
+                   "): nobody can be asked for a path - this host has no interface layer (a real dialog belongs"
+                   " to it, and asking a person belongs to it too), so nothing was done. A path-taking action"
+                   " takes the path itself: drive it with an explicit path instead of asking.";
+    return result;
 }
 
 // 会话自己的 [WARN]/[FAIL] 也要有一个窗口出口：它们原来只落在 meta().log 里，状态栏与「关于」都看不见。
@@ -1548,7 +1559,7 @@ AppOutcome AppSession::open_project(const std::string &path, const std::string &
     FileDialogResult origin;
     if (resolved.empty()) {
         const FileDialogRequest request = file_dialog_request(FileDialogKind::OpenProject);
-        const FileDialogResult answer = ask_file(request, &dialogs_);
+        const FileDialogResult answer = ask_for_a_path(request);
         if (!answer.answered) return dialog_outcome("open_project", action, answer);
         resolved = answer.path;
         notes = dialog_notes(answer);
@@ -1562,7 +1573,7 @@ AppOutcome AppSession::open_project(const std::string &path, const std::string &
     // 开一个工程是**新**会话，而工程文件里没有这一格（它是"看的方式"）⇒ 回到缺省。判据钉的就是这一条：
     // 关掉工程再开，读到的是缺省，不是上一次切过的值。失败 ⇒ 原样退回。
     const std::string previous_preview = preview_;
-    preview_ = default_preview_name(has_a_real_window() && rhi_can_arrive());
+    preview_ = default_preview_name(host_.real_window);
     std::string error;
     if (!load_project(resolved, &error)) {
         preview_ = previous_preview;
@@ -1600,7 +1611,7 @@ AppOutcome AppSession::save_project(const std::string &path, const std::string &
     if (resolved.empty()) {
         FileDialogRequest request = file_dialog_request(FileDialogKind::SaveProject);
         request.suggested = suggested_project_name();
-        const FileDialogResult answer = ask_file(request, &dialogs_);
+        const FileDialogResult answer = ask_for_a_path(request);
         if (!answer.answered) return dialog_outcome("save_project", action, answer);
         resolved = answer.path;
         notes = dialog_notes(answer);
@@ -1741,7 +1752,7 @@ AppOutcome AppSession::export_baked_vmd(const std::string &path, const std::stri
     if (resolved.empty()) {
         FileDialogRequest request = file_dialog_request(FileDialogKind::ExportBakedVmd);
         request.suggested = suggested_export_name();
-        const FileDialogResult answer = ask_file(request, &dialogs_);
+        const FileDialogResult answer = ask_for_a_path(request);
         if (!answer.answered) return dialog_outcome("export_baked_vmd", action, answer);
         resolved = answer.path;
         notes = dialog_notes(answer);
@@ -3086,7 +3097,7 @@ AppOutcome AppSession::align_camera(const std::string &action) {
     const SessionCamera session_view =
         session_->session_camera_only(static_cast<FrameIndex>(frame));
     EditorCamera editor = editor_camera_from(session_view.camera);
-    editor.active = false;       // ← 交出控制权：会话相机在赢（见 gui/session_camera.h 的 view_camera_at）
+    editor.active = false;       // ← 交出控制权：会话相机在赢（见 session/session_camera.h 的 view_camera_at）
     const float aspect = viewport_aspect();
     const bool was_active = session_->editor_camera().active;
     session_->set_editor_camera(editor);
@@ -3210,7 +3221,7 @@ AppOutcome AppSession::pixel_of(int bone, const std::string &action) {
                       std::to_string(projection.width) + "x" + std::to_string(projection.height) +
                       " (camera " + projection.camera_source + ", matrix_sha256=" +
                       projection.camera_matrix_sha256 + "; the only projection implementation is "
-                      "project_world_to_pixel in gui/gizmo.h - the inverse used by picking in gui/selection.h is a SECOND INDEPENDENT implementation)";
+                      "project_world_to_pixel in session/gizmo.h - the inverse used by picking in session/selection.h is a SECOND INDEPENDENT implementation)";
     return finish(std::move(outcome));
 }
 
@@ -3265,11 +3276,22 @@ AppOutcome AppSession::toggle_view(const std::string &which, const std::string &
 //
 // 不许手抄第二份：这里的用法文本与 --help 必须逐字相同（usage_text() 是唯一来源）。
 AppOutcome AppSession::help_usage(const std::string &action) {
+    //   用法文本是**界面层的话**（它那张入口声明表渲染出来的那一份：gui/usage_text.cpp，与
+    //   mmdm_gui --help 逐字同一份）⇒ 由宿主交进来。没有界面层的宿主没有这一份 ⇒ 具名拒绝，不当绿。
+    if (!host_.usage_text) {
+        AppOutcome refused = begin("help_usage", action);
+        refused.status = "refused";
+        refused.message = "Help -> Usage: this host has no interface layer, and the usage text is rendered from"
+                          " its own declaration table (the same one mmdm_gui --help prints) - there is no usage"
+                          " text to show here; nothing was done.";
+        last_error_ = refused.message;
+        return finish(std::move(refused));
+    }
     AppOutcome outcome = begin("help_usage", action);
     outcome.ok = true;
     outcome.status = "ok";
     outcome.help_kind = "usage";
-    outcome.help_payload = usage_text();
+    outcome.help_payload = host_.usage_text();
     outcome.message = "Help -> Usage: the usage text = usage_text() (it is the SAME one that mmdm_gui --help prints;" +
                       std::to_string(outcome.help_payload.size()) +
                       " bytes) - the full text goes into the Help panel and the status bar line (under a headless platform no panel is shown, it is only logged).";
@@ -3293,9 +3315,9 @@ std::string AppSession::about_text() {
     std::string text;
     text += "about MikuMikuDream (the session shell of the default window)\n";
     text += "  version:" + std::string(MMDM_VERSION) + " (the same one mmdm_gui --version reports)\n";
-    text += std::string("  Qt: build ") + QT_VERSION_STR + " / runtime " + qVersion() +
-            " (dynamically linked: an end user can replace the Qt libraries)\n";
-    text += "  platform: " + QGuiApplication::platformName().toStdString() + "\n";
+    //   那两行界面层的读数（Qt 编译期 / 运行期版本与平台名）由**宿主**交进来 —— 会话库不链 Qt，
+    //   问它们的只有界面层那一个实例；没有界面层的宿主没有这两行（"关于"框是窗口那一跑的事）。
+    if (host_.about_environment_lines) text += host_.about_environment_lines();
     text += "  " + physics_state_text() +
             " (View -> Physics Preview can switch it in place; the preview and the export use the same profile)\n";
     text += "  licence: this project is MIT (licenses/LICENSE); the third party notices and the full licence texts are in licenses/THIRD_PARTY_NOTICES\n";

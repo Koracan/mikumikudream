@@ -1,7 +1,7 @@
 #include "gui/shell.h"
 
 #include "gui/i18n.h"
-#include "gui/phase_ledger.h"   // 常驻那一拍"交给窗口"那一段的计时（唯一那份计时帮手）
+#include "session/phase_ledger.h"   // 常驻那一拍"交给窗口"那一段的计时（唯一那份计时帮手）
 #include "gui/session_executor.h"
 #include "gui/timeline_panel.h"
 #include "gui/usage_text.h"
@@ -232,7 +232,11 @@ const QVector<KeyWidget>& key_widgets() {
     return keys;
 }
 
-MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
+//   会话是**宿主**（窗口那一跑）构造的：界面层那几样读数与那一半实现在这一处交进去
+//   （session_host_facts()：有没有真窗口、平台名、用法文本、关于框那两行、问人要一个路径）。
+//   这一步只搬位置，不动"谁持有会话"——窗口仍然持有它（默认窗口持有会话那条口径；将来还会再动这一格）。
+MainWindow::MainWindow(QWidget* parent)
+    : QMainWindow(parent), session_(mmdm::gui::session_host_facts()) {
     setObjectName(QString::fromUtf8("mmdm_main_window"));
     setWindowTitle(i18n::tr("window.title"));
     resize(1280, 800);

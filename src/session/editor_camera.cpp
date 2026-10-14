@@ -1,4 +1,4 @@
-#include "gui/editor_camera.h"
+#include "session/editor_camera.h"
 
 #include <cmath>
 

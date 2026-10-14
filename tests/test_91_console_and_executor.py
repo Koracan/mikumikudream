@@ -979,7 +979,7 @@ class TheCodeFeedingVerbLivesBehindTheInternalEntryTest(unittest.TestCase):
 
     def test_dropping_the_verb_from_the_grammar_is_red(self):
         #   反证：把语法里那一条摘掉之后，「owning entry documents the verb」必须点名它。
-        grammar = read(os.path.join(ROOT, "src", "gui", "app_session.cpp"))
+        grammar = read(os.path.join(ROOT, "src", "session", "app_session.cpp"))
         self.assertIn(CONSOLE_VERB, grammar, "control group: the product does not have this entry to begin with => the counter-evidence spins on nothing")
         trimmed = grammar.replace(CONSOLE_VERB, "removed-on-purpose:")
         self.assertNotIn(CONSOLE_VERB, trimmed, "this sample shows no change => the counter-evidence spins on nothing")

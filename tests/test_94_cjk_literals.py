@@ -175,7 +175,7 @@ class TheScanTest(unittest.TestCase):
     def test_the_verdict_does_not_depend_on_line_endings(self):
         """判的是内容、不是行尾（ADR-0016 那一步的前提）：同一份源码，LF 与 CRLF 两种检出必须给出
         同一份命中集合，否则这条判据就是一条依赖平台的判据。"""
-        for rel in ("src/fixtures/fixture_specs.cpp", "src/gui/app_session.cpp",
+        for rel in ("src/fixtures/fixture_specs.cpp", "src/session/app_session.cpp",
                     "src/io/selftest/pmx_selftest.cpp"):
             body = guard.read_text(os.path.join(ROOT, rel.replace("/", os.sep)))
             self.assertEqual(hits_of(rel, body), hits_of(rel, body.replace("\r\n", "\n")),
@@ -253,7 +253,7 @@ class TheAllowlistTest(unittest.TestCase):
         """
         allowlist = guard.load_allowlist()
         entries = [entry for entry in allowlist if entry["kind"] == "gui-widget-copy"]
-        self.assertEqual({"src/gui/app_session.cpp", "src/gui/file_dialogs.cpp"},
+        self.assertEqual({"src/session/app_session.cpp", "src/session/file_dialogs.cpp"},
                          {entry["path"] for entry in entries},
                          "where this category lands has changed: either it became empty (ticket 13 closed it) or the manifest has to follow")
         occurrences = sum(entry.get("count", 1) for entry in entries)
@@ -281,7 +281,7 @@ class TheAllowlistTest(unittest.TestCase):
     def test_the_scan_reached_every_source_file(self):
         files = guard.source_files()
         self.assertGreaterEqual(len(files), 150, "only %d src/** files were scanned" % len(files))
-        for rel in ("src/fixtures/fixture_specs.cpp", "src/gui/app_session.cpp",
+        for rel in ("src/fixtures/fixture_specs.cpp", "src/session/app_session.cpp",
                     "src/io/selftest/pmx_selftest.cpp", "src/report/h1.cpp",
                     "src/bake/bake_operator.cpp", "src/eval/vmd_draft.h"):
             self.assertTrue(os.path.isfile(os.path.join(ROOT, rel.replace("/", os.sep))),

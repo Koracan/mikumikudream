@@ -160,12 +160,12 @@ class TheLoadLogsPointAtTheirOwnImplementationTest(unittest.TestCase):
 
     def test_the_motion_path_sentence_points_at_its_implementation(self):
         for line in log_lines(self.motion_run, "deliberate difference"):
-            problems = pointer_problems(line, "src/gui/timeline.cpp")
+            problems = pointer_problems(line, "src/session/timeline.cpp")
             self.assertEqual(problems, [], "the pointer in the load log points at nothing: %s\nthe original sentence: %s" % (problems, line))
 
     def test_the_project_path_sentence_points_at_its_implementation(self):
         for line in log_lines(self.load_run, "deliberate difference"):
-            problems = pointer_problems(line, "src/gui/timeline.cpp")
+            problems = pointer_problems(line, "src/session/timeline.cpp")
             self.assertEqual(problems, [], "the pointer in the project-file log points at nothing: %s\nthe original sentence: %s"
                              % (problems, line))
 
@@ -200,11 +200,11 @@ class TheNonFiniteRefusalNamesItsOwnApplicabilityDomainTest(unittest.TestCase):
 
     def test_the_refusal_points_at_the_gate_that_defines_the_domain(self):
         lines = log_lines(self.refused_run, "is not a finite float")
-        problems = pointer_problems(lines[0], "src/gui/project_file.cpp")
+        problems = pointer_problems(lines[0], "src/session/project_file.cpp")
         self.assertEqual(problems, [], "the pointer in the refusal points at nothing: %s\nthe original sentence: %s" % (problems, lines[0]))
-        body = read_text(os.path.join(ROOT, "src", "gui", "project_file.cpp"))
+        body = read_text(os.path.join(ROOT, "src", "session", "project_file.cpp"))
         write_at = body.find("bool project_write(")
-        self.assertNotEqual(write_at, -1, "there is no project_write() in src/gui/project_file.cpp")
+        self.assertNotEqual(write_at, -1, "there is no project_write() in src/session/project_file.cpp")
         self.assertNotEqual(body.find("document_is_finite(doc", write_at), -1,
                             "the gate it points at is not on the write-to-disk path (project_write does not call it)")
 

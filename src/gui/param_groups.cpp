@@ -1,7 +1,7 @@
 #include "gui/param_groups.h"
 
 #include "gui/screenshot.h"   // 画面宽高的默认值住在那儿：这里不写第二份字面量
-#include "gui/timeline.h"     // 会话请求自己的默认值住在那儿：起始帧不是这里第二份字面量
+#include "session/timeline.h"     // 会话请求自己的默认值住在那儿：起始帧不是这里第二份字面量
 
 #include <cstdio>
 #include <cstdlib>
@@ -32,7 +32,7 @@ std::string start_help()
     return std::string(buffer);
 }
 
-//   --preview：那一列取值与默认值都不是第二份字面量（名字来自 gui/preview_modes.h 那两个常量）—— 这里
+//   --preview：那一列取值与默认值都不是第二份字面量（名字来自 session/preview_modes.h 那两个常量）—— 这里
 //   写的只有"这两个名字是同一个参数的两种取值"这一件事。**默认值不印在这里**：它是会话那一格的事
 //   （有真窗口且画得出来 ⇒ 实时预览，否则 ⇒ 导出预览），印一个字面量就会变成第二份真相。
 std::string preview_help()

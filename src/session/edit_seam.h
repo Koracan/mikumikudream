@@ -2,7 +2,7 @@
 #pragma once
 
 #include "core/scene.h"
-#include "gui/gizmo.h"
+#include "session/gizmo.h"
 #include "operators/interaction_context.h"
 
 #include <cstddef>

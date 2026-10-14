@@ -1,14 +1,14 @@
 #include "gui/control_port.h"
 
 #include "cli/embedded_python.h"
-#include "gui/app_session.h"
+#include "session/app_session.h"
 #include "gui/i18n.h"
-#include "gui/phase_ledger.h"   // 那条按需的相位读数就是它报出来的（累计在窗口线程上）
-#include "gui/session_borrow.h"   // 借哪一份场景由算子自己的声明决定（读的人只拿只读视图）
+#include "session/phase_ledger.h"   // 那条按需的相位读数就是它报出来的（累计在窗口线程上）
+#include "session/session_borrow.h"   // 借哪一份场景由算子自己的声明决定（读的人只拿只读视图）
 #include "gui/session_executor.h"
 #include "gui/shell.h"
-#include "gui/timeline.h"
-#include "gui/undo.h"         // EditGesture：改编辑数据的算子在**一个事务**里跑（撤销栈只在事务里收）
+#include "session/timeline.h"
+#include "session/undo.h"         // EditGesture：改编辑数据的算子在**一个事务**里跑（撤销栈只在事务里收）
 #include "core/app_paths.h"   // file_exists()：偏好开关那份文件在不在
 #include "io/json_writer.h"
 #include "operators/registry.h"

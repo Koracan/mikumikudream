@@ -6,7 +6,7 @@
 #include "gui/viewport_cli.h"
 #include "gui/viewport_rhi.h"
 #include "io/json_writer.h"
-#include "gui/digest_sources.h"   // 点名要一份编辑数据摘要（经摘要算子：本仓唯一按请求算内容摘要的地方）
+#include "session/digest_sources.h"   // 点名要一份编辑数据摘要（经摘要算子：本仓唯一按请求算内容摘要的地方）
 #include "operators/registry.h"   // exit_code_refused()：拒绝 = 2 只有那一份定义
 
 #include <QtCore/QCoreApplication>
@@ -211,7 +211,7 @@ bool gizmo_request_from(const Entry &entry, const EntryArgs &args, GizmoArgs *ou
             continue;
         }
         if (name == "preview") {
-            //   世界的起点：两个名字由**那一处**判定（gui/timeline.h 的 world_start_point_for），
+            //   世界的起点：两个名字由**那一处**判定（session/timeline.h 的 world_start_point_for），
             //   与时间轴那一族走的是同一个函数、同一句拒绝。不认识的名字**点名拒绝** —— 不退回缺省：
             //   拼错一个字母就静默按导出预览跑，调用方会以为自己跑的是实时预览那一份。
             WorldStartPoint point = WorldStartPoint::StartFrame;
@@ -517,7 +517,7 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
                 viewport->report().frames);
     std::printf("[INFO] gui gizmo window: the mouse events are delivered by Qt itself (sendEvent -> notify -> override);"
                 " the batch of bytes uploaded after each edit comes from the evaluation of the session's CURRENT frame"
-                " (build_viewport_scene_from_session in gui/viewport_scene.h, the same assembly as --viewport-dump).\n");
+                " (build_viewport_scene_from_session in session/viewport_scene.h, the same assembly as --viewport-dump).\n");
     std::fflush(stdout);
     std::fflush(stderr);
     if (failed) {

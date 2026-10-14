@@ -9,7 +9,7 @@
 """
 import re
 
-#: 那批字节的**身份**那一格的形状（一处拼写：src/gui/viewport_scene.cpp 的 text()）。
+#: 那批字节的**身份**那一格的形状（一处拼写：src/session/viewport_scene.cpp 的 text()）。
 IDENTITY_RE = re.compile(r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/sequence:\d+/edit:\d+"
                          r"/instances:\d+/vertices:\d+/indices:\d+$")
 #: 探针那条 [VIEWPORT] 行里这一票要读的那几格（一处拼写：src/gui/main.cpp 那一行）。

@@ -2,7 +2,7 @@
 
 #include "gui/entries.h"
 #include "gui/viewport_rhi.h"
-#include "gui/viewport_scene.h"
+#include "session/viewport_scene.h"
 
 #include <QImage>
 #include <QString>

@@ -531,52 +531,52 @@
 {"path": "src/fixtures/fixtures_operator.cpp", "kind": "fixture-data-name", "text": "| 文件 | 类型 | 用途 | 服务票 | 计数 | 关键帧（bone/morph/camera/ik） | 备注 |\\n", "count": 1}
 {"path": "src/fixtures/fixtures_operator.cpp", "kind": "fixture-data-name", "text": "\\n## 畸变样本（触发解析失败与警告路径）\\n\\n| 文件 | 用途 | 校验器期望 | 实测 |\\n|---|---|---|---|\\n", "count": 1}
 {"path": "src/fixtures/fixtures_operator.cpp", "kind": "fixture-data-name", "text": " 帧 ", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "新建工程", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "File：新建工程（把会话、撤销栈、选择都清回空）", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "导入 PMX 模型", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "File：导入 PMX 模型（一个对话框，过滤器只要 *.pmx；要点的是一个模型）", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "导入 VMD 动作", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "File：导入 VMD 动作（一个对话框，过滤器只要 *.vmd；要点的是一个动作）", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "File：打开工程文件（走既有的工程文件实现；模型引用按相对工程文件解析、动作内嵌在文件里）", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "File：保存工程文件（走既有的工程文件实现；存盘不是可撤销动作）", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "File：导出烘焙 VMD（把这个会话的动作经**算子入口**跑 bake 塌陷成纯 FK；产物与 CLI 那条命令", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "**逐字节相同**）", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "退出", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "File：退出（有未保存的改动时先问一次：保存 / 不保存 / 取消）", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "撤销", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "Edit：撤销（一次手势 = 一步）", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "重做", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "Edit：重做", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "打关键帧", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "Edit：打关键帧（把这一帧看见的姿态写成键）", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "视口", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "View：视口的显隐", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "时间轴", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "View：时间轴的显隐", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "面板", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "View：面板（大纲 + 属性两个 dock）的显隐", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "物理预览", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "View：物理预览（开/关）。切的是**会话的** profile：开 = stable（kAppSessionProfileDefault，", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "真的推进物理）；关 = none（纯 FK/IK）。当前状态见状态栏那一行的 profile= / physics= 两格，", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "以及 Help → 关于。", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "对齐会话相机", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "View：把视口的相机对齐到**会话相机**（动作里的相机轨 / 默认相机）—— 用鼠标转过/推过视图", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "（中键轨道 / Shift+中键平移 / 滚轮推拉）之后，按一下它就回到会话相机", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "用法", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "Help：用法", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "关于", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "Help：关于（版本与平台）", "count": 1}
-{"path": "src/gui/app_session.cpp", "kind": "gui-widget-copy", "text": "未命名.project.json", "count": 1}
-{"path": "src/gui/file_dialogs.cpp", "kind": "gui-widget-copy", "text": "打开 PMX 模型", "count": 1}
-{"path": "src/gui/file_dialogs.cpp", "kind": "gui-widget-copy", "text": "PMX 模型 (*.pmx);;全部文件 (*)", "count": 1}
-{"path": "src/gui/file_dialogs.cpp", "kind": "gui-widget-copy", "text": "打开 VMD 动作", "count": 1}
-{"path": "src/gui/file_dialogs.cpp", "kind": "gui-widget-copy", "text": "VMD 动作 (*.vmd);;全部文件 (*)", "count": 2}
-{"path": "src/gui/file_dialogs.cpp", "kind": "gui-widget-copy", "text": "打开工程文件", "count": 1}
-{"path": "src/gui/file_dialogs.cpp", "kind": "gui-widget-copy", "text": "工程文件 (*.project.json *.json);;全部文件 (*)", "count": 2}
-{"path": "src/gui/file_dialogs.cpp", "kind": "gui-widget-copy", "text": "保存工程文件", "count": 1}
-{"path": "src/gui/file_dialogs.cpp", "kind": "gui-widget-copy", "text": "未命名.project.json", "count": 1}
-{"path": "src/gui/file_dialogs.cpp", "kind": "gui-widget-copy", "text": "导出烘焙 VMD（产物是一个 .vmd）", "count": 1}
-{"path": "src/gui/file_dialogs.cpp", "kind": "gui-widget-copy", "text": "未命名_baked.vmd", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "新建工程", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "File：新建工程（把会话、撤销栈、选择都清回空）", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "导入 PMX 模型", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "File：导入 PMX 模型（一个对话框，过滤器只要 *.pmx；要点的是一个模型）", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "导入 VMD 动作", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "File：导入 VMD 动作（一个对话框，过滤器只要 *.vmd；要点的是一个动作）", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "File：打开工程文件（走既有的工程文件实现；模型引用按相对工程文件解析、动作内嵌在文件里）", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "File：保存工程文件（走既有的工程文件实现；存盘不是可撤销动作）", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "File：导出烘焙 VMD（把这个会话的动作经**算子入口**跑 bake 塌陷成纯 FK；产物与 CLI 那条命令", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "**逐字节相同**）", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "退出", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "File：退出（有未保存的改动时先问一次：保存 / 不保存 / 取消）", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "撤销", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "Edit：撤销（一次手势 = 一步）", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "重做", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "Edit：重做", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "打关键帧", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "Edit：打关键帧（把这一帧看见的姿态写成键）", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "视口", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "View：视口的显隐", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "时间轴", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "View：时间轴的显隐", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "面板", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "View：面板（大纲 + 属性两个 dock）的显隐", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "物理预览", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "View：物理预览（开/关）。切的是**会话的** profile：开 = stable（kAppSessionProfileDefault，", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "真的推进物理）；关 = none（纯 FK/IK）。当前状态见状态栏那一行的 profile= / physics= 两格，", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "以及 Help → 关于。", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "对齐会话相机", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "View：把视口的相机对齐到**会话相机**（动作里的相机轨 / 默认相机）—— 用鼠标转过/推过视图", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "（中键轨道 / Shift+中键平移 / 滚轮推拉）之后，按一下它就回到会话相机", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "用法", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "Help：用法", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "关于", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "Help：关于（版本与平台）", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "未命名.project.json", "count": 1}
+{"path": "src/session/file_dialogs.cpp", "kind": "gui-widget-copy", "text": "打开 PMX 模型", "count": 1}
+{"path": "src/session/file_dialogs.cpp", "kind": "gui-widget-copy", "text": "PMX 模型 (*.pmx);;全部文件 (*)", "count": 1}
+{"path": "src/session/file_dialogs.cpp", "kind": "gui-widget-copy", "text": "打开 VMD 动作", "count": 1}
+{"path": "src/session/file_dialogs.cpp", "kind": "gui-widget-copy", "text": "VMD 动作 (*.vmd);;全部文件 (*)", "count": 2}
+{"path": "src/session/file_dialogs.cpp", "kind": "gui-widget-copy", "text": "打开工程文件", "count": 1}
+{"path": "src/session/file_dialogs.cpp", "kind": "gui-widget-copy", "text": "工程文件 (*.project.json *.json);;全部文件 (*)", "count": 2}
+{"path": "src/session/file_dialogs.cpp", "kind": "gui-widget-copy", "text": "保存工程文件", "count": 1}
+{"path": "src/session/file_dialogs.cpp", "kind": "gui-widget-copy", "text": "未命名.project.json", "count": 1}
+{"path": "src/session/file_dialogs.cpp", "kind": "gui-widget-copy", "text": "导出烘焙 VMD（产物是一个 .vmd）", "count": 1}
+{"path": "src/session/file_dialogs.cpp", "kind": "gui-widget-copy", "text": "未命名_baked.vmd", "count": 1}
 {"path": "src/io/selftest/pmx_selftest.cpp", "kind": "product-byte-name", "text": "自检モデル", "count": 1}
 {"path": "src/io/selftest/pmx_selftest.cpp", "kind": "product-byte-name", "text": "PMX 写侧自检：用途写在 comment 里", "count": 1}
 {"path": "src/io/selftest/pmx_selftest.cpp", "kind": "product-byte-name", "text": "材質0", "count": 1}

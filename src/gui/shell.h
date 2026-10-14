@@ -1,6 +1,6 @@
 #pragma once
 
-#include "gui/app_session.h"
+#include "session/app_session.h"
 #include "gui/console_panel.h"
 #include "gui/outliner.h"
 #include "gui/properties_panel.h"

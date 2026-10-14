@@ -1,7 +1,7 @@
 #include "gui/properties_panel.h"
 
 #include "eval/pose_components.h"   // 那七个分量名：面板的字段名取自那一份唯一声明
-#include "gui/app_session.h"    // 命令面（edit_pose）+ 会话状态（state_text / selected_pose）
+#include "session/app_session.h"    // 命令面（edit_pose）+ 会话状态（state_text / selected_pose）
 #include "gui/i18n.h"
 
 #include <QtCore/QObject>

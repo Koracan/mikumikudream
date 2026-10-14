@@ -1,11 +1,11 @@
 #pragma once
 
-#include "gui/edit_seam.h"
-#include "gui/gizmo.h"
-#include "gui/selection.h"
-#include "gui/session_camera.h"
-#include "gui/timeline.h"
-#include "gui/viewport_scene.h"
+#include "session/edit_seam.h"
+#include "session/gizmo.h"
+#include "session/selection.h"
+#include "session/session_camera.h"
+#include "session/timeline.h"
+#include "session/viewport_scene.h"
 
 #include <cstddef>
 #include <string>
@@ -171,7 +171,7 @@ struct GizmoSessionRequest {
     std::string profile = "none";        // 拾取用不到物理；默认空步进器（纯 FK），可 --profile 覆盖
     //   世界的起点（--preview 那两个名字）。手柄这一族没有"会话此刻那一格"可问（它开的是自己这条
     //   只读会话）⇒ 不点名时仍是导出预览：世界从起始帧连续跑到点名的那一帧。**取值只有一处判**
-    //   （gui/timeline.h 的 world_start_point_for()）：入口把不认识的名字点名拒绝，这里只把那一格
+    //   （session/timeline.h 的 world_start_point_for()）：入口把不认识的名字点名拒绝，这里只把那一格
     //   原样带过去，谁都不再比较这两个名字。
     std::string preview = kPreviewExport;
     std::string ik_graph_path;

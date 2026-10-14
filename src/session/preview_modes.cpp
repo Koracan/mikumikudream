@@ -1,4 +1,4 @@
-#include "gui/preview_modes.h"
+#include "session/preview_modes.h"
 
 namespace mmdm {
 namespace gui {

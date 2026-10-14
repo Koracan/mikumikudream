@@ -16,7 +16,7 @@
 //   poll 照旧具名拒绝。
 #pragma once
 
-#include "gui/digest_sources.h"
+#include "session/digest_sources.h"
 #include "operators/interaction_context.h"
 
 #include <string>

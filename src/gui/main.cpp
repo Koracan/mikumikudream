@@ -23,11 +23,12 @@
 #include "cli/api_json.h"        // --api-json 的正文只有一处渲染（与命令行那个程序同一份）
 #include "cli/embedded_python.h"
 #include "gui/control_port.h"
-#include "gui/digest_sources.h"
+#include "session/digest_sources.h"
 #include "gui/entries.h"
 #include "gui/gizmo_cli.h"
 #include "gui/i18n.h"
 #include "gui/screenshot.h"
+#include "gui/session_executor.h"   // not_implemented_text：那一条菜单项还没实现时的那一句（界面层的话）
 #include "gui/timeline_cli.h"
 #include "gui/viewport.h"
 #include "gui/viewport_cli.h"
@@ -283,7 +284,7 @@ int runScreenshot(const mmdm::gui::ScreenshotRequest& request, int argc, char** 
 }
 
 // 为什么是"要上传的那批字节"而不是 viewport->uploads()：offscreen 平台插件拿不到 RHI
-//   而"要上传的那批字节"是**同一条装配实现**（gui/viewport_scene.h 的
+//   而"要上传的那批字节"是**同一条装配实现**（session/viewport_scene.h 的
 struct WindowProbeRequest {
     std::vector<mmdm::gui::WindowOp> ops;   // --op 给几次就按顺序跑几次（可重复是入口自己的声明）
     bool profile_given = false;

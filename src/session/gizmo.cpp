@@ -1,4 +1,4 @@
-#include "gui/gizmo.h"
+#include "session/gizmo.h"
 
 #include "io/json_writer.h"
 #include "report/digest.h"

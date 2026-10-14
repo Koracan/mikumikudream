@@ -4,7 +4,7 @@
 #include "core/scene.h"
 #include "eval/camera.h"
 #include "eval/math.h"
-#include "gui/session_camera.h"
+#include "session/session_camera.h"
 
 #include <cstddef>
 #include <cstdint>

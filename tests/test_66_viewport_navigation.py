@@ -310,7 +310,7 @@ class ProbeCase(unittest.TestCase):
         if gesture is not None:
             self.assertEqual(nav["gesture"], gesture,
                              "the gesture of op '%s' is %s (expected %s) — there is exactly one truth table for which key is "
-                             "which gesture (gui/editor_camera.h)\n%s" % (step["op"], nav["gesture"], gesture, nav["raw"]))
+                             "which gesture (session/editor_camera.h)\n%s" % (step["op"], nav["gesture"], gesture, nav["raw"]))
         if active is not None:
             self.assertEqual(nav["active"], "1" if active else "0", nav["raw"])
         if source is not None:

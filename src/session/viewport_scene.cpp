@@ -1,8 +1,8 @@
-#include "gui/viewport_scene.h"
+#include "session/viewport_scene.h"
 
 #include "eval/skeleton_evaluator.h"
-#include "gui/phase_ledger.h"   // 分相累计：装配记在装配那一相里，它顺手触发的那一次重放另记一相
-#include "gui/timeline.h"
+#include "session/phase_ledger.h"   // 分相累计：装配记在装配那一相里，它顺手触发的那一次重放另记一相
+#include "session/timeline.h"
 #include "io/json_writer.h"
 #include "io/pmx_reader.h"
 #include "io/vmd_reader.h"

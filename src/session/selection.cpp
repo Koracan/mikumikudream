@@ -1,4 +1,4 @@
-#include "gui/selection.h"
+#include "session/selection.h"
 
 #include "io/json_writer.h"
 

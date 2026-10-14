@@ -44,7 +44,7 @@ import tmp_root  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t113-viewport-entries")
 
-#: 这一档的两个合法取值（期望值来自 gui/preview_modes.h 那一份声明，不是被测代码自己造出来的）。
+#: 这一档的两个合法取值（期望值来自 session/preview_modes.h 那一份声明，不是被测代码自己造出来的）。
 EXPORT = "export"
 REAL_TIME = "real-time"
 LEGAL = (EXPORT, REAL_TIME)

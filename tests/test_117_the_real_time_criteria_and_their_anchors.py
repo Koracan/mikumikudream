@@ -150,8 +150,8 @@ ARM_SCRIPT = "\n".join([
 PRODUCT_FILES = (
     "src/eval/vmd_draft.h",              # 那**一个** VMD 编码器（reproduce_motion）
     "src/eval/vmd_draft.cpp",
-    "src/gui/edit_seam.h",               # 点名要来的产物读数（product_evidence）
-    "src/gui/edit_seam.cpp",
+    "src/session/edit_seam.h",               # 点名要来的产物读数（product_evidence）
+    "src/session/edit_seam.cpp",
     "src/bake/bake_operator.cpp",        # 交付那条路：算子自带世界、从起始帧跑到末帧
     "src/export/abc_file.h",             # 另一条导出（Alembic）：同一个形状
     "src/export/abc_file.cpp",
@@ -162,11 +162,11 @@ PRODUCT_FILES = (
 #: 产物那条路的**两个函数体**（它们住在还会话/世界的文件里，所以只取那一段文本）：
 #: 每个 = (文件, 起点那一句, 终点那一句, 它是什么)。
 PRODUCT_BODIES = (
-    ("src/gui/timeline.cpp",
+    ("src/session/timeline.cpp",
      "bool TimelineSession::write_motion_bytes(",
      "ProjectEvidence TimelineSession::project_evidence() const {",
      "把这一份会话的动作物化成算子吃的那批字节"),
-    ("src/gui/app_session.cpp",
+    ("src/session/app_session.cpp",
      "AppOutcome AppSession::do_export_baked_vmd(",
      "AppOutcome AppSession::set_frame(int frame, const std::string &action) {",
      "导出那条命令：把物化出来的动作交给算子，再把产物装上盘"),
@@ -785,21 +785,21 @@ class TheProductPathCannotReadTheModeCellTest(unittest.TestCase):
         self.assertEqual(mode_read_offenders(pairs), [],
                          "the control group (the untouched sources) is already red: this criterion has no"
                          " discriminating power")
-        patched = patch_after(pairs, "src/gui/edit_seam.cpp",
+        patched = patch_after(pairs, "src/session/edit_seam.cpp",
                               "EditProductEvidence product_evidence(const TimelineSession &session) {",
                               "    const bool unused = (session.meta().preview == kPreviewRealTime);")
         offenders = mode_read_offenders(patched)
-        self.assertTrue(any(item.startswith("src/gui/edit_seam.cpp:") and "preview" in item
+        self.assertTrue(any(item.startswith("src/session/edit_seam.cpp:") and "preview" in item
                             for item in offenders),
                         "reading the mode cell inside the product evidence did not go red: %r" % (offenders,))
 
     def test_a_mode_read_in_the_materialised_motion_turns_that_criterion_red(self):
         pairs = product_path_pairs()
-        patched = patch_after(pairs, "src/gui/timeline.cpp",
+        patched = patch_after(pairs, "src/session/timeline.cpp",
                               "bool TimelineSession::write_motion_bytes(",
                               "    const bool unused = world_policy_.starts_over();")
         offenders = mode_read_offenders(patched)
-        self.assertTrue(any("src/gui/timeline.cpp [" in item and "world_policy" in item for item in offenders),
+        self.assertTrue(any("src/session/timeline.cpp [" in item and "world_policy" in item for item in offenders),
                         "reading the session's world policy inside the materialised motion did not go red: %r"
                         % (offenders,))
 

@@ -1,8 +1,9 @@
 #pragma once
 
-#include "gui/gizmo_session.h"
-#include "gui/timeline.h"          // TimelineSession（装载 / 逐帧求值 / 撤销栈）+ UndoOutcome
-#include "gui/viewport_scene.h"    // ViewportScene（"要上传的那批字节"）+ build_viewport_scene_from_session
+#include "session/file_dialogs.h"    // 对话框那一族的两个类型 + "问人要一个路径"那一半的签名
+#include "session/gizmo_session.h"
+#include "session/timeline.h"          // TimelineSession（装载 / 逐帧求值 / 撤销栈）+ UndoOutcome
+#include "session/viewport_scene.h"    // ViewportScene（"要上传的那批字节"）+ build_viewport_scene_from_session
 
 #include <atomic>
 #include <cstddef>
@@ -14,11 +15,9 @@
 namespace mmdm {
 namespace gui {
 
-//   对话框那一族（gui/file_dialogs.h 定义它们；那个头文件反过来要用这个头文件里的
-//   FileDialogAnswers，所以这里只前向声明 —— 值在调用点才需要完整类型）。
-enum class FileDialogKind;
-struct FileDialogResult;
-
+//   对话框那一族的两个类型与那个 kind 闭集住 session/file_dialogs.h（与窗口无关的那一半）；
+//   "问人"那一半住界面层（gui/file_dialogs.cpp）。那个头文件反过来要用这个头文件里的
+//   FileDialogAnswers（注入队列的唯一入口），所以上面那个头文件里对它只前向声明。
 extern const char* const kAppSessionProfileDefault;
 
 //   一行菜单项**是谁的事** —— 界面层那张表的第一列，三类也只有三类：
@@ -391,6 +390,29 @@ private:
     std::size_t taken_ = 0;
 };
 
+//   界面层的读数与那一半实现：会话库不链 Qt ⇒ 这几样自己问不到，由**宿主**在构造会话时交进来
+//   （"无窗口宿主的预览默认让宿主说"那条口径）。缺省那一份 = 没有界面层的宿主：那几格空着，
+//   要问人一个路径时给一句具名拒绝（今天还没有这种宿主）。
+//
+//   ① real_window：眼前有一个**真的、画得出来**的窗口吗 —— 缺省预览那一格读它（离屏那个空壳 = false）。
+//      它今天由窗口那一跑算出来：has_a_real_window() && rhi_can_arrive()（gui/session_executor.cpp
+//      与 gui/viewport_rhi.cpp 里那两处，读的是 Qt 平台名与平台集成自报的能力）。**这一格将来会整个
+//      收掉**：那时"有没有真窗口"由宿主的报告说，会话里不再有窗口这个概念（预览初值归会话、
+//      窗口宿主在自己启动时显式切到实时预览）。
+//   ② platform_name：平台名，**只用来报**（拒绝文本里的 platform=…）。全仓问它的那一处只有界面层
+//      那个实例（gui/session_executor.cpp 的 host facts）；这一格将来跟着①一起动。
+//   ③ usage_text：用法文本 —— 界面层的声明表渲染出来的那一份（gui/usage_text.cpp，与 --help 逐字同一份）。
+//   ④ about_environment_lines：关于框里那两行界面层读数（Qt 编译期 / 运行期版本与平台名）。
+//   ⑤ ask_a_path：问人要一个路径那一半（真对话框 / 无头平台上那几句具名拒绝）—— 界面层的实现
+//      （gui/file_dialogs.cpp 的 ask_file），注入队列那一半住本库（FileDialogAnswers）。
+struct HostFacts {
+    bool real_window = false;
+    std::function<std::string()> platform_name;
+    std::function<std::string()> usage_text;
+    std::function<std::string()> about_environment_lines;
+    AskAPerson ask_a_path;
+};
+
 enum class WindowOpKind {
     Trigger, OpenModel, OpenMotion, OpenProject, SaveProject, SetFrame, Undo, Redo, SelectBone,
     Pick, OutlineRow, Pose, KeyPose, Mouse,
@@ -428,7 +450,9 @@ std::string window_op_grammar();
 
 class AppSession {
 public:
-    AppSession();
+    //   宿主把界面层那几样读数与那一半实现交进来（HostFacts 的注释逐格说清是谁的、将来哪一格会动）。
+    //   缺省那一份 = 没有界面层的宿主。
+    explicit AppSession(HostFacts host = HostFacts());
     ~AppSession();
 
     AppOutcome new_project(const std::string& action = std::string());
@@ -585,6 +609,9 @@ public:
 private:
     AppOutcome begin(const char* command, const std::string& action) const;
     AppOutcome finish(AppOutcome outcome);
+    //   「要一个路径」这一条路：装了界面层那一半 ⇒ 交给它（与今天逐字相同的那条路：队列优先、
+    //   真对话框次之、无头平台上一句具名拒绝）；没有界面层的宿主 ⇒ 本库给一句具名拒绝。
+    FileDialogResult ask_for_a_path(const FileDialogRequest& request);
     AppOutcome undo_or_redo(bool undo_direction, const std::string& action);
     bool load(const std::string& model_path, const std::string& motion_path, std::string* error);
     bool load_request(const TimelineRequest& request, const std::string& model_path, std::string* error);
@@ -626,6 +653,7 @@ private:
     int selected_bone_index() const;
     std::string selected_bone_name() const;
 
+    HostFacts host_;                    // 界面层交进来的那几样（上面 HostFacts 那个注释）
     std::unique_ptr<TimelineSession> session_;
     GizmoSession gizmo_;
     //   穿过写回缝的那一笔（世代号 + 那几格，见 AppWriteBack）：fill_edit 是唯一写者 —— 窗口这几条

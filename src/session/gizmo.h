@@ -2,7 +2,7 @@
 
 #include "core/scene.h"
 #include "eval/math.h"
-#include "gui/selection.h"   // Ray（像素 -> 射线的唯一实现）
+#include "session/selection.h"   // Ray（像素 -> 射线的唯一实现）
 
 #include <string>
 #include <vector>

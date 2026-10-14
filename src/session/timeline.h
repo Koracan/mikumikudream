@@ -4,12 +4,12 @@
 #include "physics/physics_profile.h"  // 交给步进器的那一份 profile（策略从它算世界输入水印）
 #include "core/scene.h"
 #include "eval/skeleton_evaluator.h"
-#include "gui/edit_seam.h"
-#include "gui/session_camera.h"
+#include "session/edit_seam.h"
+#include "session/session_camera.h"
 #include "eval/ik_constraint_graph.h"
-#include "gui/undo.h"
-#include "gui/preview_modes.h"    // 预览模式的两个名字（入口参数表与会话上那些动作的声明表引的是同一份）
-#include "gui/project_file.h"
+#include "session/undo.h"
+#include "session/preview_modes.h"    // 预览模式的两个名字（入口参数表与会话上那些动作的声明表引的是同一份）
+#include "session/project_file.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -228,7 +228,7 @@ struct TimelineRequest {
     // 这是**开场声明**（入口参数 --preview 落在这格），不是会话此刻的那一格：会话此刻跑哪一份预览
     // 是会话状态的一格（AppSession 的 preview，端口 / 脚本 / 状态栏读的是它），装载时由它填进这里。
     // 没有会话那一格可问的路（数据路径、手柄）缺省导出预览；脚本入口不点名时这一格是**空的**，
-    // 意思是"会话那一格自己定"（那条缺省规则见 gui/preview_modes.h）。
+    // 意思是"会话那一格自己定"（那条缺省规则见 session/preview_modes.h）。
     std::string preview = kPreviewExport;
     std::string ik_graph_path;
     std::vector<TimelineRequestStep> steps;

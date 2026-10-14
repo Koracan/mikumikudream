@@ -49,6 +49,11 @@ endforeach()
 
 add_subdirectory(src/operators)
 
+# 票 01（clihost）：会话实现搬进一个不链 Qt 的库（src/session）。它在 mmdm_operators 之后、
+# 在下面取 MMDM_MODULE_LIBS 之前加进来 —— 两个程序（mmdm.exe 与 mmdm_gui.exe）因此都链得到它，
+# 而它自己只链算子层那一侧那几个库（见 src/session/CMakeLists.txt）。
+add_subdirectory(src/session)
+
 # 在 add_subdirectory(src/cli) 之前把模块库列表取成普通变量（plan §2）。
 get_property(MMDM_MODULE_LIBS GLOBAL PROPERTY MMDM_MODULE_LIBS)
 add_subdirectory(src/cli)

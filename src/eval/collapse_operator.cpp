@@ -189,9 +189,9 @@ bool write_link_key(BoneKeyGroup& group, FrameIndex frame, const Quat& rotation,
 //   （上面那 6 行一个字不动）：这条路上形态 base 没有单独暴露出来，只能从求值结果里反推；把它当参数
 //   交出去之后，本算子的算术逐位不变。这是有意的 —— 折叠算子产物的 sha256 被钉着
 //   （tests/test_11_cli_closure.py），红了就是抬动改了算术。
-//   为什么**窗口编辑**那一份不并进来：控件给的是**动画通道**上的数（gui/gizmo_session.cpp 的
+//   为什么**窗口编辑**那一份不并进来：控件给的是**动画通道**上的数（session/gizmo_session.cpp 的
 //   key_space_rotation/key_space_translation 直接返回 pose.anim_rotate/anim_translate，写回经
-//   gui/edit_seam.cpp 落到 eval/motion_edit.cpp 的 key.rotation = edit.rotation），那是相反方向的
+//   session/edit_seam.cpp 落到 eval/motion_edit.cpp 的 key.rotation = edit.rotation），那是相反方向的
 //   题 —— 没有「要复现的源姿态」，所以既不反算 base 也不碰 IK，把付与量凑进去反而凭空多付与一次
 //   （gizmo_session.cpp 里记着实测的 16.339 个单位跳变）。本函数解的是「从一个已经合成好的局部姿态
 //   反推键里该写什么」，两条式子看着像，传进来的那一份 local 不是同一类数。

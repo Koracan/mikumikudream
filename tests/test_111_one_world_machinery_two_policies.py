@@ -7,7 +7,7 @@
 1. **公共结构里没有模式**（文本判据）：src/core/physics_stepper.h 与 src/physics/** 里不出现任何一个
    模式名或模式值。反证：把一个模式名注入那份文本 => 红，并点名文件、行与那个词。
 2. **三条重建判定各一条判据**：帧号倒回 / 世界输入水印换了 / 同一帧重跑。三条都从物理层搬到了导出
-   预览那条策略（src/gui/timeline.cpp 的 ExportWorldPolicy），搬完之后一条都不许弱。每条都有：
+   预览那条策略（src/session/timeline.cpp 的 ExportWorldPolicy），搬完之后一条都不许弱。每条都有：
    * 正控（一次真跑的读数：world_rebuild_reason / rewinds / 帧摘要 / 骨矩阵 sha256）；
    * 反证（$MMDM_TIMELINE_WEAKEN_REBUILD_JUDGMENT 点名那一条 => 同一条读数必须变，红里点名判什么）。
 3. **"在同一帧上续走"那一条口**：continue_substeps 在世界已经在的那一帧上再走 k 个子步，**不重置**。
@@ -45,7 +45,7 @@ import tmp_root  # noqa: E402
 TMP = tmp_root.tmp_dir("t111-one-world-machinery")
 
 #: 导出预览那条策略的源码：三条重建判定只住在这里。
-POLICY_SOURCE = "src/gui/timeline.cpp"
+POLICY_SOURCE = "src/session/timeline.cpp"
 
 #: 模式的名字与取值（两个入口名字 + 世界起点的两个取值 + 那个枚举的名字）。判据只认这些**英文**名字：
 #: 注释里的中文说法由评审管，判据不判措辞。

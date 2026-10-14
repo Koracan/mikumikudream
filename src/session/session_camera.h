@@ -5,7 +5,7 @@
 
 #include "core/scene.h"
 #include "eval/camera.h"
-#include "gui/editor_camera.h"
+#include "session/editor_camera.h"
 
 #include <string>
 #include <vector>

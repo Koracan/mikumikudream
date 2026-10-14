@@ -1,18 +1,15 @@
 //
 //
-#include "gui/project_file.h"
+#include "session/project_file.h"
 
 #include "io/json_writer.h"   // json::number / json::integer（与既有出口同一把尺子：%.9g = float32 逐位往返）
 #include "report/digest.h"
-
-#include <QtCore/QDir>
-#include <QtCore/QFileInfo>
-#include <QtCore/QString>
 
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -540,7 +537,7 @@ bool finite_or_fail(const std::string &path, float value, std::string *message) 
     if (message != nullptr) {
         *message = "the field '" + path + "' is not a finite float (NaN/Inf): JSON cannot hold it, so the project file would rather not write it than" +
                    " silently turn it into 0 (the domain is every floating point field that document_is_finite()"
-                   " in src/gui/project_file.cpp checks)";
+                   " in src/session/project_file.cpp checks)";
     }
     return false;
 }
@@ -1178,19 +1175,27 @@ bool project_hex_decode(const std::string &text, std::string *bytes, std::string
 
 const char *project_blob_carrier(const std::string &bytes) { return utf8_is_valid(bytes) ? "text" : "hex"; }
 
+//   两个路径换算（工程文件里"模型引用"那一格就是它们的产物 / 读者）。会话库不链 Qt ⇒ 走
+//   std::filesystem：这是**纯路径算术**，不是界面层的读数，所以它不进 HostFacts。
+//   与从前那两行（QFileInfo + QDir）逐件事对齐：两边都按**当前目录**取绝对路径、都清理成没有多余
+//   分隔符的形状；工程文件里那一格是接口文本 ⇒ 一律写成 '/'（相对的那条与"不同盘根退化成绝对"的
+//   那条都一样）；解析那一条交回**本机**分隔符（Windows 上是 '\\'），因为它的读者是文件系统。
 std::string project_relative_reference(const std::string &from_file, const std::string &target) {
-    const QString from_dir = QFileInfo(QString::fromStdString(from_file)).absolutePath();
-    const QString absolute = QFileInfo(QString::fromStdString(target)).absoluteFilePath();
-    QString relative = QDir(from_dir).relativeFilePath(absolute);
-    relative.replace(QLatin1Char('\\'), QLatin1Char('/'));
-    return relative.toStdString();
+    const std::filesystem::path from_dir =
+        std::filesystem::absolute(from_file).lexically_normal().parent_path();
+    const std::filesystem::path absolute = std::filesystem::absolute(target).lexically_normal();
+    const std::filesystem::path relative = absolute.lexically_relative(from_dir);
+    //   两个根对不上（不同盘）时 relative 是空的 ⇒ 给绝对路径：那一格因此仍然指得到那份文件。
+    return (relative.empty() ? absolute : relative).generic_string();
 }
 
 std::string project_resolve_reference(const std::string &from_file, const std::string &reference) {
-    const QString text = QString::fromStdString(reference);
-    if (QFileInfo(text).isAbsolute()) return QDir::toNativeSeparators(text).toStdString();
-    const QString from_dir = QFileInfo(QString::fromStdString(from_file)).absolutePath();
-    return QDir::toNativeSeparators(QDir(from_dir).absoluteFilePath(text)).toStdString();
+    std::filesystem::path text = std::filesystem::path(reference).lexically_normal();
+    if (text.is_absolute()) return text.make_preferred().string();
+    const std::filesystem::path from_dir =
+        std::filesystem::absolute(from_file).lexically_normal().parent_path();
+    std::filesystem::path resolved = (from_dir / text).lexically_normal();
+    return resolved.make_preferred().string();
 }
 
 bool project_write(const ProjectDocument &doc, std::string *out, std::string *error) {

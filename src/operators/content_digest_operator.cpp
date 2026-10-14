@@ -3,7 +3,7 @@
 //   它自己**不喂字节**：三个作用域今天各自产值的代码住在 gui（整份编辑数据的口径在
 //   TimelineSession::edit_digest_now，视口那一批在装配出来那一刻，某一帧在帧摘要里），算子层看不见
 //   会话（interaction_context.h 那条规矩）。所以字节由宿主借进来的 DigestSources 交（接口住在那
-//   一份里，实现住在 gui/digest_sources.cpp）—— 照抄一遍喂法就是第二份定义，两处迟早会漂。
+//   一份里，实现住在 session/digest_sources.cpp）—— 照抄一遍喂法就是第二份定义，两处迟早会漂。
 //
 //   这个算子管的是**请求的形状**：
 //     * 作用域取值是闭集（只认 operators/content_digest.h 那一份符号，不认识的名字具名拒绝）；

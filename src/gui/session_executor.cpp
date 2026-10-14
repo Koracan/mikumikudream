@@ -1,12 +1,16 @@
 #include "gui/session_executor.h"
 
 #include "gui/file_dialogs.h"   // ask_a_question / ask_file：这一层问人的那两条路只有这一处实现
+#include "gui/i18n.h"           // not_implemented_text 里那两句显示文本（目录里那一份）
 #include "gui/screenshot.h"
 #include "gui/shell.h"
+#include "gui/usage_text.h"     // usage_text()：用法文本的唯一来源（宿主交给会话的那一格）
+#include "gui/viewport_rhi.h"   // rhi_can_arrive()：这个平台真的画得出来吗（平台集成自报的能力）
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QEventLoop>
 #include <QtCore/QString>
+#include <QtCore/qglobal.h>     // QT_VERSION_STR（"关于"框那两行里的编译期版本）
 #include <QtGui/QGuiApplication>
 #include <QtWidgets/QMainWindow>
 #include <QtWidgets/QWidget>
@@ -277,6 +281,50 @@ bool has_a_real_window()
     //   offscreen 是一个**空壳**：它把控件排好版，但一个像素也没画出来，也没有 RHI。
     //   「眼前有没有一个窗口」这件事必须说真话，否则「缺窗口」那条拒绝在无头下会被绕过。
     return QGuiApplication::platformName() != QString::fromUtf8("offscreen");
+}
+
+namespace {
+
+//   "关于"框里那两行界面层的读数：Qt 的编译期 / 运行期版本与平台名。它们从前长在
+//   AppSession::about_text() 里（会话实现搬走那一次交出来的三处 Qt 用法之一）：会话库不链 Qt，
+//   所以它们住界面层，由主交给会话（HostFacts::about_environment_lines），那一段文本的布局不动。
+std::string about_environment_lines()
+{
+    return std::string("  Qt: build ") + QT_VERSION_STR + " / runtime " + qVersion() +
+           " (dynamically linked: an end user can replace the Qt libraries)\n  platform: " +
+           QGuiApplication::platformName().toStdString() + "\n";
+}
+
+}  // namespace
+
+//   **界面层交付给会话的那几样**（逐格的理由见 session/app_session.h 的 HostFacts 那个注释）：
+//   ① 有没有真窗口：has_a_real_window()（唯一那一处说它）加上"这个平台真的画得出来"
+//      （rhi_can_arrive()：平台集成自报的 RhiBasedRendering 能力）—— 两者今天读的都是 Qt 的
+//      平台名 / 平台集成，会话库自己问不到。**这一格将来会整个收掉**（由宿主的报告说）。
+//   ② 平台名与 ④ 那两行里的平台名：全仓问 QGuiApplication::platformName() 的界面层实例就是这里
+//      —— 一处说它，报的那几处（上传账本 / 关于框）读的是同一个来源。**这一格将来跟着一起动。**
+//   ③ 用法文本：gui/usage_text.cpp 那一份（与 mmdm_gui --help 逐字相同）。
+//   ⑤ 问人要一个路径：gui/file_dialogs.cpp 的 ask_file（队列优先、真对话框次之、无头平台拒绝）。
+HostFacts session_host_facts()
+{
+    HostFacts facts;
+    facts.real_window = has_a_real_window() && rhi_can_arrive();
+    facts.platform_name = []() { return QGuiApplication::platformName().toStdString(); };
+    facts.usage_text = []() { return usage_text(); };
+    facts.about_environment_lines = []() { return about_environment_lines(); };
+    facts.ask_a_path = &ask_file;
+    return facts;
+}
+
+//   「这一条菜单项还没实现」那一句（显示文本 + 人话都走目录）：会话实现搬走那一次交出来的
+//   QString 那一处用法 —— 界面层的话住界面层。
+std::string not_implemented_text(const AppAction &action)
+{
+    std::string number = std::to_string(action.ticket);
+    if (number.size() < 2) number = "0" + number;
+    const QString label = i18n::action_label(action.name);
+    const QString what = i18n::action_tip(action.name);
+    return label.toStdString() + ": this is not implemented yet (ticket " + number + ") - " + what.toStdString();
 }
 
 //   哪几条会话动作点名要了外观：它们答的东西就是要上传的那一批字节（装配与它的身份），所以
@@ -1210,9 +1258,10 @@ mmdm::UiAskAnswer WindowSessionAccess::ask_path(const std::string& kind)
                       "' (it declares: " + declared_file_dialog_kinds() + "); nothing was done";
         return out;
     }
-    //   路径那条路与窗口点菜单那条路是**同一个函数**（ask_file）：过滤条件、默认文件名与"这条路径
-    //   能不能用"的判定都只有一处，所以脚本要到的路径与窗口要到的路径受同一套检查。
-    const FileDialogResult answer = ask_file(file_dialog_request(dialog_kind), &session->dialogs());
+    //   路径那条路与窗口点菜单那条路是**同一个入口**（AppSession::ask_the_user_for_a_path → 宿主交进来
+    //   的那一半，即 gui/file_dialogs.cpp 的 ask_file）：过滤条件、默认文件名与"这条路径能不能用"
+    //   的判定都只有一处，所以脚本要到的路径与窗口要到的路径受同一套检查。
+    const FileDialogResult answer = session->ask_the_user_for_a_path(dialog_kind);
     out.report.push_back(answer.report);
     out.report.insert(out.report.end(), answer.notes.begin(), answer.notes.end());
     if (!answer.answered) {

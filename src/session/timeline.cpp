@@ -1,11 +1,11 @@
 //
-#include "gui/timeline.h"
+#include "session/timeline.h"
 
 #include "core/physics_stepper.h"
 #include "eval/motion_edit.h"
 #include "eval/vmd_draft.h"
-#include "gui/digest_sources.h"   // 点名要一份编辑数据摘要（经摘要算子：本仓唯一按请求算内容摘要的地方）
-#include "gui/phase_ledger.h"   // 分相累计（谁会出现在读数里由那八个相位名说完）
+#include "session/digest_sources.h"   // 点名要一份编辑数据摘要（经摘要算子：本仓唯一按请求算内容摘要的地方）
+#include "session/phase_ledger.h"   // 分相累计（谁会出现在读数里由那八个相位名说完）
 #include "io/json_writer.h"
 #include "io/nanoem_support.h"   // io::read_binary_file（读源动作的**原始字节**：自检的判据那一半）
 #include "io/pmx_reader.h"
@@ -976,7 +976,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                     " says it again verbatim - the GUI does NOT refuse to save: destroying what the user just did is worse than a few"
                     " bytes changing while saying so clearly (the CLI motion_set_key does refuse on the same file, that is a deliberate"
                     " difference; the naming on the GUI side is produced by"
-                    " carrier_not_reproducible_text() in src/gui/edit_seam.h). What is compared here is the SOURCE MOTION FILE,"
+                    " carrier_not_reproducible_text() in src/session/edit_seam.h). What is compared here is the SOURCE MOTION FILE,"
                                         " and the motion embedded in the project file is that source AFTER the edits");
                 }
             } else {
@@ -1055,7 +1055,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                                         " the write-back path says it again verbatim - the GUI does NOT refuse to save: destroying what the user"
                                         " just did is worse than a few bytes changing while saying so clearly (the CLI motion_set_key does"
                                         " refuse on the same file, that is a deliberate difference; the naming on the GUI side is produced by "
-                                        "carrier_not_reproducible_text() in src/gui/edit_seam.h)");
+                                        "carrier_not_reproducible_text() in src/session/edit_seam.h)");
                 }
             } else {
                 carrier_.unchecked_reason =
@@ -2389,7 +2389,7 @@ std::string TimelineSession::shrink_line(FrameIndex last, int removed, int refus
                                          const MotionRange &range) {
     return "[WARN] timeline: $MMDM_TIMELINE_SHRINK_LAST_FRAME=1 is injected: the keys on the end frame (frame " +
            std::to_string(last) + ") were deleted" + std::to_string(removed) + " bone keys deleted"
-           " (through the ONLY write-back seam, apply_edit_request in gui/edit_seam.h)" +
+           " (through the ONLY write-back seam, apply_edit_request in session/edit_seam.h)" +
            (refused != 0 ? "; another " + std::to_string(refused) + " entries were refused by the operator (named above)" : "") +
            " => the live range timeline_end " + std::to_string(range.timeline_end_before) + " -> " +
            std::to_string(range.timeline_end_after) + "; the LOAD RECORD end_frame=" +

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "gui/entries.h"
-#include "gui/timeline.h"
+#include "session/timeline.h"
 
 #include <QtCore/QString>
 

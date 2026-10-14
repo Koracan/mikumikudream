@@ -1,6 +1,6 @@
 #pragma once
 
-#include "gui/timeline.h"
+#include "session/timeline.h"
 
 #include <QtCore/QString>
 #include <QtWidgets/QWidget>

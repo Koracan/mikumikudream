@@ -1,9 +1,9 @@
-#include "gui/edit_seam.h"
+#include "session/edit_seam.h"
 
 #include "eval/ik_constraint_graph.h"
 #include "eval/vmd_draft.h"
-#include "gui/phase_ledger.h"      // 分相累计：这一缝里记的是产物那笔账
-#include "gui/timeline.h"          // TimelineSession（唯一的可变 Scene 出口）
+#include "session/phase_ledger.h"      // 分相累计：这一缝里记的是产物那笔账
+#include "session/timeline.h"          // TimelineSession（唯一的可变 Scene 出口）
 #include "io/json_writer.h"
 #include "io/vmd_file.h"           // io::write_vmd_bytes（写字节的唯一实现）
 #include "operators/registry.h"

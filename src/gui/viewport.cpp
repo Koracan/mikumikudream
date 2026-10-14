@@ -1,6 +1,6 @@
 #include "gui/viewport.h"
 
-#include "gui/phase_ledger.h"   // 常驻那一拍"画出去"那一段的计时（唯一那份计时帮手）
+#include "session/phase_ledger.h"   // 常驻那一拍"画出去"那一段的计时（唯一那份计时帮手）
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QPoint>

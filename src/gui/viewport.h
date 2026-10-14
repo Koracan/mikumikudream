@@ -1,9 +1,9 @@
 #pragma once
 
-#include "gui/editor_camera.h"
-#include "gui/gizmo_session.h"
+#include "session/editor_camera.h"
+#include "session/gizmo_session.h"
 #include "gui/viewport_rhi.h"
-#include "gui/viewport_scene.h"
+#include "session/viewport_scene.h"
 
 #include <functional>
 

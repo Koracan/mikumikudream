@@ -1,7 +1,7 @@
 #pragma once
 
 #include "gui/entries.h"        // Entry / EntryArgs：这一族的参数是**声明**出来的，不是手抄的
-#include "gui/gizmo_session.h"
+#include "session/gizmo_session.h"
 
 #include <QString>
 

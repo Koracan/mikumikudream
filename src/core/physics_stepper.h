@@ -6,7 +6,7 @@
 //
 // 这里只有**公共结构**：建世界 / 重置 / 走子步 / 预滚 / 报告，外加世界帧号那一格。两份预览平等地
 // 站在它上面，所以它不认识任何一方的名字：没有一个模式名、没有一个模式值。「要不要重建世界」
-// 也**不**在这里判 —— 那三条判定住在导出预览那条策略里（src/gui/timeline.cpp），它读
+// 也**不**在这里判 —— 那三条判定住在导出预览那条策略里（src/session/timeline.cpp），它读
 // readings() 交出来的那些格子自己判，再用 request_rebuild() 显式请求。判定一旦住进步进器，
 // 同一条缝就有两处答案，而其中一处是谁也不该有的模式判断。
 #pragma once
@@ -117,7 +117,7 @@ public:
     // **之前**说一次，说完由 build_world / request_rebuild 那两条路用它。
     //
     // 交下来的是**两段长度**，不是"哪一份预览"：这里没有模式名、也没有模式值 —— 谁来决定这两段多长
-    // 住在调用方那条策略里（见 gui/timeline.cpp 的 seed_preroll_for）。默认实现什么都不做：没有世界可建
+    // 住在调用方那条策略里（见 session/timeline.cpp 的 seed_preroll_for）。默认实现什么都不做：没有世界可建
     // 的空步进器照旧；具体实现自己那一份的缺省值就是 profile 自己那两段（不改这一口时逐位不变）。
     virtual void set_seed_preroll(int blend_steps, int hold_steps) { (void)blend_steps; (void)hold_steps; }
 

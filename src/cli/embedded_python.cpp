@@ -494,7 +494,7 @@ PyObject* py_invoke_operator(PyObject* /*self*/, PyObject* args, PyObject* kwarg
     if (!params_from_kwargs(name, kwargs, params)) return nullptr;
 
     //   这一次调用借的那份上下文：**有会话绑定的前端**（窗口控制台 / 脚本入口）从那次绑定借一份
-    //   —— 哪几格由 gui/session_borrow.cpp 那一处说，控制端口的 invoke 路借的是同一个地方，所以
+    //   —— 哪几格由 session/session_borrow.cpp 那一处说，控制端口的 invoke 路借的是同一个地方，所以
     //   一个算子在两条路上看到的是同一个答复。没有绑定的那一侧（命令行那个程序）传空指针，那是
     //   "这个前端没有窗口"这个答复，算子自己的 poll 照旧具名拒绝。
     //   「这一段脚本点了名没有」（端口那条收尾据此把窗口推给会话）在这里交给前端：判定"哪几条

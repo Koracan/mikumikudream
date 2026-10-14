@@ -1,4 +1,4 @@
-#include "gui/session_camera.h"
+#include "session/session_camera.h"
 
 #include "eval/motion_sampler.h"
 #include "report/digest.h"

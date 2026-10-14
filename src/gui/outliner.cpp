@@ -1,8 +1,8 @@
 #include "gui/outliner.h"
 
-#include "gui/app_session.h"   // 行的名字与骨数**现读**会话（state() / timeline_session()）
+#include "session/app_session.h"   // 行的名字与骨数**现读**会话（state() / timeline_session()）
 #include "gui/i18n.h"
-#include "gui/phase_ledger.h"   // 分相累计：整树重建记在大纲那一相里
+#include "session/phase_ledger.h"   // 分相累计：整树重建记在大纲那一相里
 
 #include "core/scene.h"        // DeformSkeleton / Bone（行是从会话那份 Scene 现读的）
 

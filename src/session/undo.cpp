@@ -1,4 +1,4 @@
-#include "gui/undo.h"
+#include "session/undo.h"
 
 #include "io/json_writer.h"   // json::number（%.9g：float32 逐位往返，与别处的键值文本同一把尺子）
 #include "report/digest.h"

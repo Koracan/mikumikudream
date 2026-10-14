@@ -303,7 +303,7 @@ WINDOW_PATH_MOTION = "single-body-drop.vmd"
 WINDOW_PATH_PROJECT = "window-path.project.json"
 WINDOW_PATH_TIMEOUT = 900
 FIXTURES_DIR = os.path.join(common.REPO_ROOT, "assets", "fixtures")
-#: 票 01 立的**测试注入**（读它的只有一处：src/gui/app_session.cpp 的 FileDialogAnswers）：
+#: 票 01 立的**测试注入**（读它的只有一处：src/session/app_session.cpp 的 FileDialogAnswers）：
 #: 无头下真对话框没人可点，注入队列就是那条路（与真对话框走的是**同一个**命令）。
 DIALOG_ANSWERS_ENV = "MMDM_FILE_DIALOG_ANSWERS"
 
@@ -328,7 +328,7 @@ parse_batches = window_batch.parse_batches
 
 
 def parse_state_text(text):
-    """会话状态那一行 -> {字段: 值}（引号去掉）。一处拼写：src/gui/app_session.cpp 的 describe_state()。"""
+    """会话状态那一行 -> {字段: 值}（引号去掉）。一处拼写：src/session/app_session.cpp 的 describe_state()。"""
     return {match.group("key"): match.group("value").strip("'")
             for match in STATE_FIELD_RE.finditer(text)}
 
@@ -373,7 +373,7 @@ def fixture_facts(fixtures=None):
     """从**资产自己的清单**取这条判据的期望值。-> ({名字: {path, sha256, end_frame}}, [失败行])
 
     末帧 = 那份 VMD 的 key_frames 里**所有**帧号的最大值（会话的"活末帧"就是从键重算出来的那个数：
-    骨 / 形态 / IK / 相机键都算 —— 见 src/gui/timeline.cpp 的 true_max_key_frame()）。
+    骨 / 形态 / IK / 相机键都算 —— 见 src/session/timeline.cpp 的 true_max_key_frame()）。
     """
     fixtures = fixtures or FIXTURES_DIR
     lines = []

@@ -1,8 +1,8 @@
-#include "gui/digest_sources.h"
+#include "session/digest_sources.h"
 
-#include "gui/app_session.h"
-#include "gui/session_borrow.h"   // 借哪一份场景由算子自己的声明决定（读的人只拿只读视图）
-#include "gui/timeline.h"
+#include "session/app_session.h"
+#include "session/session_borrow.h"   // 借哪一份场景由算子自己的声明决定（读的人只拿只读视图）
+#include "session/timeline.h"
 #include "operators/content_digest.h"   // 作用域那三个名字（唯一一份）
 #include "operators/registry.h"         // call_operator：点名要摘要走的就是那条算子
 

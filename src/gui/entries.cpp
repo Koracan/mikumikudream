@@ -1,10 +1,10 @@
 #include "gui/entries.h"
 
-#include "gui/gizmo.h"            // gizmo_op_syntax_text()：手柄操作器语法的唯一一份
+#include "session/gizmo.h"            // gizmo_op_syntax_text()：手柄操作器语法的唯一一份
 #include "gui/param_groups.h"    // 参数组：会话来源 / 请求序列 / 输出 / 视口（声明只有那一份）
 #include "gui/rhi_names.h"        // 后端名的接受集合（--backend 那句帮助从这里渲染，不抄第二份）
 #include "gui/screenshot.h"       // 宽高的默认值只有一个来源（--size / --viewport-size 从这里取值）
-#include "gui/viewport_scene.h"   // kDefaultInstancesSpec：--instances 的默认值从这里取
+#include "session/viewport_scene.h"   // kDefaultInstancesSpec：--instances 的默认值从这里取
 
 #include "io/json_writer.h"       // 浮点的写法只有一个（--radius 那句帮助里的默认值从这里取）
 
@@ -189,7 +189,7 @@ const std::vector<Entry>& table()
              {"frame", false, true, "the frame this run evaluates (default: the start frame)"},
              {"radius", false, true, gizmo_radius_help()},
              //   世界从哪开始（--preview）：这一族**真的**实现了它 —— 三个入口各自开一个会话
-             //   （open_own_gizmo_session），那一档由 gui/timeline.h 的 world_start_point_for() 判一次、
+             //   （open_own_gizmo_session），那一档由 session/timeline.h 的 world_start_point_for() 判一次、
              //   填进 TimelineRequest::preview，于是 --preview real-time 下世界的起点是 current-state。
              //   整行读那份共享声明（名字 / 必填 / 帮助句一个字都不在这里重写），所以这一行与时间轴那一族
              //   **逐字相同**。同一层另外三项（工程装载 / 帧缓存 / 相机宽高比）这一族没有实现 ⇒ 接不了整层，

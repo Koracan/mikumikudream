@@ -1,11 +1,11 @@
-#include "gui/gizmo_session.h"
+#include "session/gizmo_session.h"
 
 #include "eval/ik_pose.h"
 #include "eval/ik_takeover.h"
 #include "eval/motion_sampler.h"
 #include "eval/pose_components.h"
-#include "gui/digest_sources.h"     // 点名要一份编辑数据摘要（经摘要算子：本仓唯一按请求算内容摘要的地方）
-#include "gui/viewport_scene.h"
+#include "session/digest_sources.h"     // 点名要一份编辑数据摘要（经摘要算子：本仓唯一按请求算内容摘要的地方）
+#include "session/viewport_scene.h"
 #include "io/json_writer.h"
 #include "operators/registry.h"     // log_line（日志前缀的唯一实现）
 
@@ -474,7 +474,7 @@ void GizmoSession::adopt(TimelineSession &session, const GizmoSessionRequest &re
     }
     note("[INFO] gizmo: the write-back goes only through the operator '" + std::string(kEditOperatorSetName) + "' / '" +
          std::string(kEditOperatorDeleteName) +
-         "' (the only write-back seam, gui/edit_seam.h; it goes through the invoke entry - the Scene of the session is lent to the operator,"
+         "' (the only write-back seam, session/edit_seam.h; it goes through the invoke entry - the Scene of the session is lent to the operator,"
          " and the product is written by the session itself with the single encoder in eval/vmd_draft.h); there is no second path that changes data on the GUI side");
     note("[INFO] gizmo: one session (the session is normalised): this class BORROWS the caller's TimelineSession (the one and only Scene);"
          " this class does NOT open a second session (a second one of its own would give every reading here a"

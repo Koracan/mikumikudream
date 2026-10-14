@@ -1,7 +1,7 @@
-#include "gui/session_borrow.h"
+#include "session/session_borrow.h"
 
-#include "gui/app_session.h"            // 会话自己（现读的那些格子）
-#include "gui/timeline.h"               // 两扇门与只读的那两格都住在会话上
+#include "session/app_session.h"            // 会话自己（现读的那些格子）
+#include "session/timeline.h"               // 两扇门与只读的那两格都住在会话上
 #include "operators/registry.h"         // 算子自己声明的 writes_edit_data（借哪一份问的就是它）
 
 namespace mmdm {

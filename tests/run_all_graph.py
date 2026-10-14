@@ -44,6 +44,14 @@ SOURCE_DIR_OWNERS = {
                 "mmdm_gui.exe", "operator_answer_carries_data_test.exe", "session_state_shape_test.exe"),
     "report": ("mmdm.exe", "mmdm_gui.exe", "operator_answer_carries_data_test.exe"),
     "runtime": ("mmdm.exe", "mmdm_gui.exe", "operator_answer_carries_data_test.exe"),
+    #   src/session 是**会话实现那个不链 Qt 的库**（票 01 搬进来的那一批文件）。它挂在两个程序共用
+    #   的模块库列表（MMDM_MODULE_LIBS）上，所以它与 mmdm.exe / mmdm_gui.exe 同进同出。
+    #   照 mmdm.exe 配方编出来的那个器械**不同进同出**：它取那份列表的时点比这个模块的注册早
+    #   （那一取住在 src/operators/CMakeLists.txt 里），所以它的图里没有 session —— 这一格由构建图
+    #   说了算，于是这里登记成事实，不把期望值写成"应该同进同出"。
+    #   反向那一半同样成立：**库里一格 src/gui 都没有**（每个 TU 都不 include 界面层的头），所以
+    #   "命令行那个程序的构建图里没有一格界面层"这条既有判据在搬动之后照样成立（不是靠纪律）。
+    "session": ("mmdm.exe", "mmdm_gui.exe"),
 }
 
 NINJA_ENV = "MMDM_NINJA"

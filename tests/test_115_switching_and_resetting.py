@@ -72,7 +72,7 @@ TMP = tmp_root.tmp_dir("t115-switching-and-resetting")
 #: 那 64 位摘要的形态（点名要它的时候判一次：名字对了、值也得是 sha256）。
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 
-#: 这一格的两个取值（期望值来自 gui/preview_modes.h 那一份声明，不是被测代码自己造出来的）。
+#: 这一格的两个取值（期望值来自 session/preview_modes.h 那一份声明，不是被测代码自己造出来的）。
 EXPORT = "export"
 REAL_TIME = "real-time"
 #: 世界的起点那两个答案（读数里出现的是这一对人话，不是枚举）。
@@ -113,7 +113,7 @@ LAG_FRAME = DEEP
 REASONS = ("frame-rewound", "world-inputs-changed", "same-frame-rerun")
 
 #: 形状那一条读的两处：那条缝的调用点，与重置物理那一段的函数体。
-TIMELINE_SOURCE = "src/gui/timeline.cpp"
+TIMELINE_SOURCE = "src/session/timeline.cpp"
 MACHINERY_SOURCE = "src/core/physics_stepper.h"
 REBUILD_CALLS = (".request_rebuild(", "->request_rebuild(")
 POLICY_HOST = "ExportWorldPolicy::apply"

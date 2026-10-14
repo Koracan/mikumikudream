@@ -1,8 +1,8 @@
 #pragma once
 
 #include "cli/embedded_python.h"
-#include "gui/app_session.h"
-#include "gui/session_borrow.h"
+#include "session/app_session.h"
+#include "session/session_borrow.h"
 #include "operators/registry.h"      // 可见性（Visible / Internal）：内置脚本与算子同一套语义
 #include "operators/session_actions.h"
 
@@ -182,7 +182,7 @@ public:
 
     std::vector<std::string> session_account() const override;
     void the_script_named(const std::string& operator_name) override;
-    //   这一次算子调用借的那份上下文：**只有一处**摆它（gui/session_borrow.cpp 那条借条），
+    //   这一次算子调用借的那份上下文：**只有一处**摆它（session/session_borrow.cpp 那条借条），
     //   控制端口的 invoke 路借的是同一个地方。
     void borrow_interaction_context(const std::string& operator_name,
                                     mmdm::InteractionContext* context) override;
@@ -210,6 +210,16 @@ private:
 
 // 眼下有没有一个**真**窗口（offscreen 的空壳不算）：控制台、探针与脚本入口问的是这一个函数。
 bool has_a_real_window();
+
+//   **界面层交付给会话的那几样**：有没有真窗口、平台名、用法文本、关于框那两行、以及"问人要一个
+//   路径"那一半 —— 会话库（src/session/）不链 Qt，这几样它自己问不到（HostFacts 的注释逐格说清
+//   每一格是谁的）。窗口那一跑在构造会话时把它交进去（gui/shell.cpp 的 MainWindow 构造）。
+HostFacts session_host_facts();
+
+//   「这一条菜单项还没实现」那一句：显示文本与那句人话都走目录（i18n::action_label / action_tip，
+//   按稳定名取）—— 探针那边比的就是这一份，两边永远是同一份查表的结果。它是**界面层的话**
+//   （文案是界面层的事），所以它住界面层：会话库不链 Qt，取不到目录里那两句。
+std::string not_implemented_text(const AppAction& action);
 
 }  // namespace gui
 }  // namespace mmdm
