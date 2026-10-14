@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** landed（2026-10-14 实施；分支 `docs/07-the-prose-moves-into-a-side-by-side-source`，本票一笔提交 —— 渲染器 + 新散文源 + 票面；验收证据见文末 ## Comments）
+**Status:** landed（落地：main `fdb7df5b`，集成后 main = `f77ac1c0`，一笔 —— 分支 `docs/07-the-prose-moves-into-a-side-by-side-source`；实施读数见文末 ## Comments）。tech lead 复核（用**冻住的出口**，不经过它自己那套脚本）——两份冻住的出口（`.dsh/tmp/frozen/api-{cli,gui}.json`）用新渲染器渲染：cli `014fff37…` / gui `fc4fb382…`，与搬源前**逐字节相同**；SKILL 也同（`8eec8817…` / `a7a336d7…`）；未知 marker 抛并点名它（`{{nope}}` 实测）；`tests/test_84_api_json_exit.py` 在我手里 91/91 OK；那条被重锚的反证臂我读过 diff —— 判的还是同一件事（那张表里多留一行），而且多了一条「注入不改文档字节」的对照。集成：[RUN] tier=full jobs=8 elapsed=506.2s cases=3022 pass=3022 fail=0 error=0 skip=0 unknown=0（`build/test-results/20261014T125508Z-full-j8.txt`，`[STAGE] name=package ran=1 rc=0`）、[RUN] tier=self-test jobs=8 elapsed=95.5s cases=260 pass=260 fail=0 error=0 skip=0 unknown=0（`build/test-results/20261014T125745Z-self-test-j8.txt`）。
 
 ## 验收清单
 
