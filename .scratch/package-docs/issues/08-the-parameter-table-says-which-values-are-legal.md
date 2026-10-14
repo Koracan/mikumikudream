@@ -4,7 +4,7 @@
 
 **Blocked by:** 07
 
-**Status:** landed（2026-10-14 实施；分支 `docs/08-the-parameter-table-says-which-values-are-legal`，本票一笔提交 —— 渲染器 + 判据 + 票面；验收证据见文末 ## Comments。**包内文档的文本形状变了（参数表多一栏）**，其余产物字节零变化。）
+**Status:** landed（落地：main `d0b07e3c`，集成后 main = `f77ac1c0`，一笔 —— 分支 `docs/08-the-parameter-table-says-which-values-are-legal`；实施读数见文末 ## Comments。**包内文档的文本形状变了（参数表多一栏）**，其余产物字节零变化）。tech lead 复核——按**分节**读（不按行名）把 **189 行可见参数**逐行与出口那一格比：只有 `physics_probe --bones` 那一对重复行是「两行」（既有事实，见票 03），其余逐行**名字与顺序全同**；五个闭集的名字与顺序逐名逐序相同；11 条开关参数那一栏一律读作那句「任意值」；反证我另跑过两条（出口去掉 `rw` ⇒ 点名 `edit_pose --component`；整栏删掉 ⇒ 188 条判词）；SKILL 的字节一个没动。集成：[RUN] tier=full jobs=8 elapsed=506.2s cases=3022 pass=3022 fail=0 error=0 skip=0 unknown=0（`build/test-results/20261014T125508Z-full-j8.txt`，`[STAGE] name=package ran=1 rc=0`）、[RUN] tier=self-test jobs=8 elapsed=95.5s cases=260 pass=260 fail=0 error=0 skip=0 unknown=0（`build/test-results/20261014T125745Z-self-test-j8.txt`）。
 
 ## 验收清单
 
