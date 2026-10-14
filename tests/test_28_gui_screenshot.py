@@ -909,8 +909,26 @@ class GuiScreenshotTaskTest(unittest.TestCase):
     def test_bat_writes_the_default_product_without_any_qt_on_path(self):
         out = _p("bat-default.png")
         _rm(out)
+        #   这一栏藏的是 **Qt**，不是整台机器。Qt 自动寻找的**第一自动候选是主检出**：
+        #   `<git-common-dir>/..` + `/.dsh/qt/<版本>/<arch>`（tools/dsh_root.py 的寻址顺序 ②，
+        #   也就是 `.git` 所在的那棵树），而把它算出来要跑一次 `git rev-parse`。所以**找到 git 的
+        #   那个目录必须留在 PATH 上** —— 连 git 一起擦掉，这条用例在**工作树**里判的就不是
+        #   "Qt 不在 PATH 上"，而是"没有 git 时能不能找到 Qt"，那是一次与它要判的事无关的红。
+        #   Qt 仍然不在这一栏上：_subprocess_env() 会先把测试自己解析到的 qt_bin 顶到 PATH 上，
+        #   这一栏（作为覆盖）把它整条顶掉。
+        git_exe = shutil.which("git")
+        if git_exe is None:
+            #   找不到 git 就如实说清，**不许**悄悄退回旧行为（那等于把这条用例换成它不想判的那件事）：
+            #   照旧跑下去，红的话还是那同一句判词（"Qt 找不到 … fetch it with: mise run fetch_qt"），
+            #   只是它此刻说的是"没有 git"，不是"没有 Qt"。
+            print("[INFO] no git on PATH: this fixture cannot keep the first automatic Qt candidate "
+                  "(the main checkout's .dsh/qt, computed with git) reachable -- a red from here is "
+                  "about git, not about Qt", file=sys.stderr)
+        scrubbed = [r"C:\Windows\system32", r"C:\Windows"]
+        if git_exe:
+            scrubbed.insert(0, os.path.dirname(git_exe))
         proc = run_task(env={"MMDM_SCREENSHOT_OUT": out,
-                            "PATH": os.pathsep.join([r"C:\Windows\system32", r"C:\Windows"]),
+                            "PATH": os.pathsep.join(scrubbed),
                             "QT_QPA_PLATFORM": None})
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, "the bat has to find Qt on its own (the PATH is scrubbed clean):\n%s" % blob)

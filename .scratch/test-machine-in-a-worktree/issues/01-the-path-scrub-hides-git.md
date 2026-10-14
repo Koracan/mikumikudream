@@ -17,18 +17,18 @@ test_28_gui_screenshot.GuiScreenshotTaskTest.test_bat_writes_the_default_product
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done（实施与读数见 ## Comments）
 
 ## 验收清单
 
-- [ ] PATH 那一栏 = `<找到 git 的那个目录>` + `C:\Windows\system32` + `C:\Windows`（`shutil.which("git")` 取目录；找不到 git 就如实说清并按同一句判词红，不许悄悄退回旧行为）
-- [ ] 那条 PATH 上**仍然没有 Qt**：这条用例的原意不变（`_subprocess_env()` 先把测试自己解析到的 `qt_bin` 顶到 PATH 上，覆盖那一栏把它顶掉）；判词与断言**一个字都不改**
-- [ ] 注释写清为什么那一格必须留：第一自动候选 = 主检出（`.git` 所在那棵树）的 `.dsh/qt`，靠 git 算出来；藏掉它，这条用例判的就是另一件事
-- [ ] 只动这一个测试文件与这张票面；产品代码（`tools/**`、`src/**`、`mise-tasks/**`）一个字不动；也不许把 `MMDM_QT_ROOT` 灌进那条环境去绕
-- [ ] 工作树里：**改前**同一棵树同一条命令红（原样贴）、**改后**绿（原样贴）
-- [ ] 反证（第二次真跑）：把那一格拿掉（还原成 `system32;Windows`）⇒ 工作树里仍然红并点名同一条判词，改回
-- [ ] 主检出里同一条命令仍绿，且那里的绿不靠这一票（对照臂）
-- [ ] 工作树里**不带** `MMDM_QT_ROOT` 的整跑这一条不再红（那一档的读数行写进本票）
+- [x] PATH 那一栏 = `<找到 git 的那个目录>` + `C:\Windows\system32` + `C:\Windows`（`shutil.which("git")` 取目录；找不到 git 就如实说清并按同一句判词红，不许悄悄退回旧行为）
+- [x] 那条 PATH 上**仍然没有 Qt**：这条用例的原意不变（`_subprocess_env()` 先把测试自己解析到的 `qt_bin` 顶到 PATH 上，覆盖那一栏把它顶掉）；判词与断言**一个字都不改**
+- [x] 注释写清为什么那一格必须留：第一自动候选 = 主检出（`.git` 所在那棵树）的 `.dsh/qt`，靠 git 算出来；藏掉它，这条用例判的就是另一件事
+- [x] 只动这一个测试文件与这张票面；产品代码（`tools/**`、`src/**`、`mise-tasks/**`）一个字不动；也不许把 `MMDM_QT_ROOT` 灌进那条环境去绕
+- [x] 工作树里：**改前**同一棵树同一条命令红（原样贴）、**改后**绿（原样贴）
+- [x] 反证（第二次真跑）：把那一格拿掉（还原成 `system32;Windows`）⇒ 工作树里仍然红并点名同一条判词，改回
+- [x] 主检出里同一条命令仍绿，且那里的绿不靠这一票（对照臂）
+- [x] 工作树里**不带** `MMDM_QT_ROOT` 的整跑这一条不再红（那一档的读数行写进本票）
 
 ## Comments
 
@@ -38,3 +38,16 @@ test_28_gui_screenshot.GuiScreenshotTaskTest.test_bat_writes_the_default_product
   ⇒ 同一条命令 30/0。用户判：**这是测试的 bug** —— Qt 自动寻找的首选就是 `.git` 所在目录下的
   `.dsh/qt`，把 git 藏掉使那条首选不可达是夹具的问题，不是产品的问题。
 - 主检出里这条用例一直是绿的（候选 ③ `<anchor>/.dsh/qt` 命中），所以它只在工作树里假红。
+
+- **实施（分支 `tests/28-the-path-scrub-hides-git`，base `ea802eab`；只动这一条用例的夹具）**：那一栏改成
+  `<shutil.which("git")> 所在目录` + `C:\Windows\system32` + `C:\Windows`（`git_exe` 拿不到时如实说清并照旧跑，
+  不悄悄退回旧行为），注释写清为什么那一格必须留（第一自动候选 = 主检出、靠 git 算出来）。读数（全部真跑）：
+  * 改前：`PYTHONPATH=tests python -m unittest test_28_gui_screenshot.GuiScreenshotTaskTest -v` ⇒
+    `Ran 4 tests in 1.420s` / `FAILED (failures=1)`，红的正是 `test_bat_writes_the_default_product_without_any_qt_on_path`，
+    判词 `[FAIL] fetch it with: mise run fetch_qt, then point MMDM_QT_ROOT at that prefix`，候选表里连主检出那一条都没有；
+  * 改后：同一条命令 ⇒ `Ran 4 tests in 2.801s` / `OK`（rc=0，不靠任何环境变量）；
+  * 反证：把那一格拿掉（还原成 `system32;Windows`）⇒ 又红、同一条判词；改回后 `git status --porcelain` 只剩这一处与本票面；
+  * 整跑（不带 `MMDM_QT_ROOT`）：`mise run test -j 4` ⇒
+    `[RUN] tier=fast jobs=4 elapsed=463.4s cases=2580 pass=2580 fail=0 error=0 skip=0 unknown=0`，
+    结果文件 `build/test-results/20261014T111016Z-fast-j4.txt`（本用例 `status=pass elapsed=1.503s`）；
+  * 对照臂（主检出，只读地跑）：同一条命令 ⇒ `Ran 4 tests in 2.545s` / `OK`。
