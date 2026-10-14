@@ -686,7 +686,7 @@ Operator make_physics_probe_operator() {
         {"start", false, true,
          "first frame (default 0): the world is seeded here (at the modeled rest pose when the pre-roll is on, at this frame's pose when it is off), and then this frame advances its substeps like every other visible frame, so it means start simulating here, not clip out a range", "", ParamType::Integer},
         {"sample_every", false, true, "sample the per-frame dump every K frames (default 1)", "", ParamType::Integer},
-        {"bones", false, true, "include per-frame bone poses in the dump (1/0, default 1)", "", ParamType::Integer},
+        {"bones", false, true, "on (default) = the per-frame dump carries the bone poses too; off = it carries the rigid bodies only", "", ParamType::Switch},
         {"instances", false, true,
          "built-in scenes only: keep only the first K instances", "", ParamType::Integer},
         {"output", false, true,
@@ -698,7 +698,7 @@ Operator make_physics_probe_operator() {
          "motion, profile and frame range writes: that is how 'probe and bake are the same world' is judged (byte "
          "for byte, line for line). It is a bake-format exchange file, so it carries bake's format identity and "
          "not the probe's", "", ParamType::Text},
-        {"bones", false, true, "include per-frame bone poses in the dump (1/0, default 1)", "", ParamType::Integer},
+        {"bones", false, true, "on (default) = the per-frame dump carries the bone poses too; off = it carries the rigid bodies only", "", ParamType::Switch},
     };
     // 声明本身也是"哪些 flag 在这个组合下没有效果"的**唯一**出处，不再有 CLI 前端那份 if/else。
     op.flag_scope_error = physics_probe_flag_scope_error;
@@ -761,15 +761,15 @@ Operator make_physics_probe_operator() {
                 return fail("--sample_every must be an integer >= 1, got: " + *value);
             }
         }
-        bool include_bones = true;
+        //   --bones 是**开关**：值由那个类型读，走的是家族其余参数**同一个口子**（parse_switch_or_default）——
+        //   "这一格没点名"（缺席 / 空串 / 保留字 None）走默认那一支（on）。这条规矩只有 core 那一处实现，
+        //   所以这里不再自己写一句拒词：读不出来的文本够不着这里，形状那一关排在分路之前、问的是**同一个
+        //   函数**（闸读的就是这个类型），它已经报了闸那一句、rc=2。
+        Switch bones_value = Switch::On;
         if (const std::string* value = param(params, "bones")) {
-            //   --bones 在声明里是**整数**（不是开关）⇒ 这里读的是那个类型里**裸**的那一问：
-            //   它读不出来的文本（含保留字 None）仍由这里具名拒成 rc=1。"这一格没点名"那个口子是
-            //   **开关参数**的规矩，这条参数还不是开关，所以这里不走它。
-            Switch bones_value = Switch::On;
-            if (!parse_switch(*value, &bones_value)) return fail("--bones must be 1/0, got: " + *value);
-            include_bones = bones_value == Switch::On;
+            (void)parse_switch_or_default(*value, Switch::On, &bones_value);
         }
+        const bool include_bones = bones_value == Switch::On;
         int keep_instances = 0;   // 0 = 全留（只对合成场景有意义）
         if (const std::string* value = param(params, "instances")) {
             if (!parse_int(*value, keep_instances) || keep_instances < 1) {

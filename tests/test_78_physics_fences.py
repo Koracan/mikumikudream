@@ -841,13 +841,16 @@ class GuardTest(unittest.TestCase):
         """判据 ：--sample_every / --bones / --frames 的非法值点名拒绝（含正控：合法值仍接受）。
 
         两族写错法各自的判处，两族都要的点名都判：
-          * 形状那一族（压根不是整数）由**参数表**在分路之前拒绝 —— 拒绝 = 什么都没做 ⇒ rc=2；
-          * 意思那一族（整数，但不是那一个算子收的值）由算子自己拒绝 ⇒ rc=1。
+          * 形状那一族（压根不是这条参数收的那一类值）由**参数表**在分路之前拒绝 —— 拒绝 = 什么都没做
+            ⇒ rc=2（`--sample_every x` 与 `--bones 2` 都住在这一族：后者是一条开关，`2` 不是
+            这一类值的拼法）；
+          * 意思那一族（形状对得上，但不是那一个算子收的值）由算子自己拒绝 ⇒ rc=1（`--sample_every 0`
+            / `--sample_every -2` / `--frames -1` 住在这里）。
         """
         cases = (("--sample_every", "0", 1, "--sample_every must be an integer >= 1"),
                  ("--sample_every", "-2", 1, "--sample_every must be an integer >= 1"),
                  ("--sample_every", "x", 2, "--sample_every must be an integer"),
-                 ("--bones", "2", 1, "--bones must be 1/0"),
+                 ("--bones", "2", 2, "--bones must be a switch (on/1/true/yes, or off/0/false/no)"),
                  ("--frames", "-1", 1, "--frames must be a non-negative integer"))
         for flag, value, code, needle in cases:
             tag = "refuse-" + flag.strip("-") + "-" + value.strip("-")
