@@ -47,7 +47,7 @@ import tmp_root
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 MODEL_SHA256 = "01ba8a3ce968fa14e9f9fa7958ca59264edf62bfc8d273e44166e44cdb685a47"
 
-#: 物理那一族的八个模块 -> 它的**资产臂**入口（类、或 类.方法）。入口必须是"读到资产才跑得下去"
+#: 物理那一族的每一个模块 -> 它的**资产臂**入口（类、或 类.方法）。入口必须是"读到资产才跑得下去"
 #: 的那一个：判据只判这个入口的结论，不判整模块（整模块里有不依赖 .dsh/ 的样机臂）。
 PHYSICS_MODULES = {
     "test_05_physics": "DeterminismTest.test_real_asset_repeat_runs_are_bit_identical",
@@ -57,7 +57,9 @@ PHYSICS_MODULES = {
     "test_74_mmd_tools_replay": "MmdToolsReplayTest",
     "test_75_preroll": "ControlBonesAreUntouchedTest",
     "test_76_physics_hang": "RealAssetHangTest",
-    "test_77_physics_invariants": "Mode2WritebackPositionFenceTest",
+    "test_77_implicit_ground": "TheRealAssetNeverDropsBelowThePlaneTest",
+    "test_77_mode2_writeback": "Mode2WritebackPositionFenceTest",
+    "test_77_probe_world_and_identity": "TheProbeAndTheBakeAreTheSameWorldTest",
 }
 
 #: 读 lamb（标准动作）的那几个（本模块静态对账：与源码里出现 require_lamb 的模块集合一致）。
@@ -76,9 +78,10 @@ NOT_PHYSICS_JUDGEMENT = {
         " timeline_dump；它也跑 physics_probe，但用的是**合成场景**（判的是公共结构那一口，不是 stepper 在真资产上的行为）",
 }
 
-#: 一次性现场文件（.dsh/tmp/bow.vmd）只有这两个模块读它（test_77 的 mode-2 位置围栏复用 test_76 的
-#: require_scene()，所以那一份文件缺时它同样响亮 skip）。
-ONE_OFF_SCENE_CONSUMERS = ("test_76_physics_hang", "test_77_physics_invariants")
+#: 一次性现场文件（.dsh/tmp/bow.vmd）只有这几个模块读它（test_77 那三族都经 test_76 的 require_scene()
+#: 定位它，所以那一份文件缺时它们同样响亮 skip）。
+ONE_OFF_SCENE_CONSUMERS = ("test_76_physics_hang", "test_77_implicit_ground", "test_77_mode2_writeback",
+                           "test_77_probe_world_and_identity")
 
 #: 控制臂：一条**真跑绿**的资产臂（证明 (a)(b) 的红是覆写造成的，不是这些模块本来就红）。
 CONTROL_MODULE = "test_72_joint_limit_guard"
