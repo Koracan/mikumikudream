@@ -1048,7 +1048,7 @@ def one_place_problems(sources):
     problems = []
     shell = sources.get("src/gui/shell.cpp", "")
     header = sources.get("src/gui/shell.h", "")
-    port = sources.get("src/control/control_port.cpp", "")
+    port = sources.get("src/control/control_port_dispatch.cpp", "")
     for needle in HAND_OVER_CRITERION:
         hits = [name for name, body in sorted(sources.items()) if needle in body]
         if hits != ["src/gui/shell.cpp"]:
@@ -1102,16 +1102,16 @@ def one_place_problems(sources):
         problems.append("shell.h declares that one place %d time(s) (expected exactly one declaration)"
                         % header.count(HAND_OVER_FUNCTION))
     bodies = {
-        "run_operator": slice_between(port, "PortOutcome run_operator(const JsonValue& root)",
-                                      "PortOutcome run_script(const JsonValue& root)"),
-        "run_script": slice_between(port, "PortOutcome run_script(const JsonValue& root)",
-                                    "};\n\nControlPort::ControlPort()"),
-        "run_request": slice_between(port, "PortOutcome run_request(const std::string& text)",
-                                     "PortOutcome run_operator(const JsonValue& root)"),
+        "run_operator": slice_between(port, "PortOutcome ControlPort::Impl::run_operator(const JsonValue& root)",
+                                      "PortOutcome ControlPort::Impl::run_script(const JsonValue& root)"),
+        "run_script": slice_between(port, "PortOutcome ControlPort::Impl::run_script(const JsonValue& root)",
+                                    "\n}  // namespace mmdm"),
+        "run_request": slice_between(port, "PortOutcome ControlPort::Impl::run_request(const std::string& text)",
+                                     "PortOutcome ControlPort::Impl::run_operator(const JsonValue& root)"),
     }
     missing = [name for name, body in sorted(bodies.items()) if body is None]
     if missing:
-        problems.append("the body of %s cannot be located in control_port.cpp (did a signature change?)"
+        problems.append("the body of %s cannot be located in control_port_dispatch.cpp (did a signature change?)"
                         % ", ".join(missing))
     else:
         #   入口只有**一个**：跑脚本那条路。它答的东西里有可能出现"要上传的那批字节"（哪条算子
@@ -1131,7 +1131,7 @@ def one_place_problems(sources):
             problems.append("run_request itself hands the session over: then a status request - and every "
                             "refusal - would move the widgets too")
     if port.count(PORT_ENTRY) != 1:
-        problems.append("control_port.cpp reaches the window's one place %d time(s) (expected exactly one: "
+        problems.append("control_port_dispatch.cpp reaches the window's one place %d time(s) (expected exactly one: "
                         "the request that ran a script naming the appearance; a status, a "
                         "wire-layer refusal, a kill and an operator call must not)"
                         % port.count(PORT_ENTRY))
@@ -1190,17 +1190,17 @@ class TheWindowShowsTheSessionInOnePlaceTest(unittest.TestCase):
     def test_a_second_copy_of_the_criterion_is_red(self):
         #   反证：把同一串判据再抄一份到控制端口那一侧 ⇒ 上面那一条必须红并点名那一格。
         sources = every_gui_source()
-        sources["src/control/control_port.cpp"] += "\n// a second copy of the criterion:\n" + \
+        sources["src/control/control_port_dispatch.cpp"] += "\n// a second copy of the criterion:\n" + \
             HAND_OVER_CRITERION[0] + "\n" + HAND_OVER_CRITERION[3] + "\n"
         problems = one_place_problems(sources)
         self.assertTrue(problems, "a second copy of that criterion is still green => that criterion spins on "
                                   "nothing")
-        self.assertIn("control_port.cpp", " ".join(problems))
+        self.assertIn("control_port_dispatch.cpp", " ".join(problems))
 
     def test_a_port_that_never_calls_the_one_place_is_red(self):
         #   反证：把那两处调用摘掉（今天的控制端口就是这个形状）⇒ 必须红并点名。
         sources = every_gui_source()
-        sources["src/control/control_port.cpp"] = sources["src/control/control_port.cpp"].replace(PORT_ENTRY, "")
+        sources["src/control/control_port_dispatch.cpp"] = sources["src/control/control_port_dispatch.cpp"].replace(PORT_ENTRY, "")
         problems = one_place_problems(sources)
         self.assertTrue(problems, "a port that never hands the session over is still green")
         self.assertIn("never calls", " ".join(problems))
@@ -1208,11 +1208,11 @@ class TheWindowShowsTheSessionInOnePlaceTest(unittest.TestCase):
     def test_a_request_that_ran_nothing_moving_the_widgets_is_red(self):
         #   反证：把那一处搬进 run_request 的入口（"每条请求都推一次"那一种坏法）⇒ 必须红。
         sources = every_gui_source()
-        body = sources["src/control/control_port.cpp"]
-        marker = "PortOutcome run_request(const std::string& text)\n    {\n"
+        body = sources["src/control/control_port_dispatch.cpp"]
+        marker = "PortOutcome ControlPort::Impl::run_request(const std::string& text)\n    {\n"
         self.assertIn(marker, body, "the entry of the request dispatcher moved (this counter-evidence has no "
                                     "material on this machine)")
-        sources["src/control/control_port.cpp"] = body.replace(marker, marker + "        " + PORT_ENTRY + ";\n", 1)
+        sources["src/control/control_port_dispatch.cpp"] = body.replace(marker, marker + "        " + PORT_ENTRY + ";\n", 1)
         problems = one_place_problems(sources)
         self.assertTrue(problems, "a request that ran nothing moving the widgets is still green")
         self.assertIn("run_request", " ".join(problems))

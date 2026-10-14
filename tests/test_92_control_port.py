@@ -3595,7 +3595,7 @@ class ThePortUsesTheOneExecutorTest(unittest.TestCase):
 
     def test_the_port_reaches_that_executor_and_binds_the_session_through_it(self):
         sources = dict(self.source_files())
-        body = sources.get("src/control/control_port.cpp", "")
+        body = sources.get("src/control/control_port_dispatch.cpp", "")
         self.assertIn(EXECUTOR_TYPE, body,
                       "the port does not use that one executor type (did it grow an execution path of its own?)")
         self.assertIn(EXECUTOR_CALL, body,
@@ -3606,7 +3606,7 @@ class ThePortUsesTheOneExecutorTest(unittest.TestCase):
     def test_the_port_does_not_build_its_own_interpreter_besides_the_executor_one(self):
         #   「端口每一次请求新建一份命名空间」是用**同一个**执行器对象新建的，不是另一份实现。
         sources = dict(self.source_files())
-        body = sources["src/control/control_port.cpp"]
+        body = sources["src/control/control_port_dispatch.cpp"]
         made = re.findall(r"new " + re.escape(EXECUTOR_TYPE) + r"\(\)", body)
         self.assertTrue(made,
                         "the namespace arm of the port is gone: %s" % fold(body[-2000:]))
@@ -3621,7 +3621,7 @@ class ThePortUsesTheOneExecutorTest(unittest.TestCase):
     def test_swapping_the_executor_for_a_headless_path_is_red(self):
         #   反证：把端口那一处调用换成「只跑无头算子」的旧路径 ⇒ 那两条必须红。
         sources = dict(self.source_files())
-        original = sources["src/control/control_port.cpp"]
+        original = sources["src/control/control_port_dispatch.cpp"]
         swapped = original.replace(EXECUTOR_CALL, "run_headless_operators_only(")
         self.assertNotEqual(swapped, original, "this sample shows no change => the counter-evidence spins on nothing")
         problems = []

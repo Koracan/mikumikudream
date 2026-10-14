@@ -993,11 +993,11 @@ class ThereIsExactlyOneExecutorTest(unittest.TestCase):
     # 会话绑定**只有一个入口**（set_session_access）。
 
     EXECUTOR_DEFINITION = "ScriptReport ScriptInterpreter::run("
-    #: 票 11 加进来的第三处调用点：控制端口（src/control/control_port.cpp）跑脚本时调的是**同一个**
+    #: 票 11 加进来的第三处调用点：控制端口（跑脚本那一份现在住在 src/control/control_port_dispatch.cpp）调的是**同一个**
     #:   执行器（端口自己新起的只是一份**命名空间**，执行器类型与入口都是那一个）。
     CALLERS = (("console", os.path.join("src", "gui", "console_panel.cpp"), "interpreter_.run("),
                ("script_entry", os.path.join("src", "gui", "timeline_cli.cpp"), "interpreter.run("),
-               ("control_port", os.path.join("src", "control", "control_port.cpp"), "runner.run(code)"))
+               ("control_port", os.path.join("src", "control", "control_port_dispatch.cpp"), "runner.run(code)"))
 
     def source_files(self):
         out = []
@@ -1038,7 +1038,7 @@ class ThereIsExactlyOneExecutorTest(unittest.TestCase):
         #   仍然是那**唯一**的入口（set_session_access），不是自己绑一份。
         #   票 06 加进来的第五处：一条**内置脚本**（界面层那一族）也要把"这一段跑在哪个会话上"
         #   交给执行器 —— 它走的同样是那**唯一**的入口，不是自己绑一份、也不是第二种执行器。
-        self.assertEqual(callers, ["src/cli/embedded_python.cpp", "src/control/control_port.cpp",
+        self.assertEqual(callers, ["src/cli/embedded_python.cpp", "src/control/control_port_dispatch.cpp",
                                    "src/gui/console_panel.cpp", "src/gui/session_executor.cpp",
                                    "src/gui/timeline_cli.cpp"],
                          "the places that bind a session are more or fewer than expected (each frontend binds its own => the binding is not the only entry): %s"
