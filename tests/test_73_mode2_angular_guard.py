@@ -97,7 +97,7 @@ ANGLE_ALLOWANCE = math.radians(ANGLE_ALLOWANCE_DEG)
 CONTROL_MARGIN = 0.6
 
 #: **重锚（隐式地面）**：静置起跑那条控制臂的预算。世界现在有一个 y=0 的静态平面（不在任何 PMX 里，
-#: 见 physics/bullet_physics_stepper.cpp 的 build_ground），而这个模型的尾巴（しっぽ１１/１２/１３）
+#: 见 physics/bullet_physics_stepper_assembly.cpp 的 build_ground），而这个模型的尾巴（しっぽ１１/１２/１３）
 #: 在静置姿态下会垂到 y<0 —— 地面把它托住，于是尾巴那几节的角度盒被顶开：实测 0..120 越界
 #: 121/4235 个样本（2.9%）、最坏 22.838 度 @ しっぽ吊 第 51 帧（没有地面时是 0/4235、最坏 3.609 度）。
 #: 这不是仪器或余量的性质，是地面真的托住了尾巴；稳态那一半本来就不由本文件判（见下面那条用例），

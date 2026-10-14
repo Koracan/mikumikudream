@@ -57,7 +57,9 @@ CONSUMER_FILES = ("src/session/timeline.cpp", "src/eval/eval_probe_operator.cpp"
 
 IMPL_HEADER = "physics/physics_stepper_impl.h"
 CONCRETE_TYPE = "BulletPhysicsStepper"
-IMPL_ALLOWED = ("src/physics/bullet_physics_stepper.cpp", "src/physics/physics_stepper_impl.h")
+IMPL_ALLOWED = ("src/physics/bullet_physics_stepper.cpp", "src/physics/bullet_physics_stepper_assembly.cpp",
+                "src/physics/bullet_physics_stepper_preroll.cpp",
+                "src/physics/bullet_physics_stepper_internal.h", "src/physics/physics_stepper_impl.h")
 
 SEARCH_TOKENS = ("find(", "npos", "strstr", "std::search")
 # 命中判定看的是「warnings 所在那一行 ±N 行」：真实的那两处坏法都写成
@@ -1124,7 +1126,8 @@ class TheStateQueryIsReadOnlyTest(unittest.TestCase):
 #: 审计正文（报告里的 warnings / extreme_values）在 src/physics 这两处组装：文字由 format_text 拼。
 #: 命中的形状 = 一个**栈上的定长数组** + 往它里面 snprintf/vsnprintf —— 超长的正文会被静默砍掉尾巴，
 #: 读的人不会知道自己少了半句。
-AUDIT_FILES = ("src/physics/bullet_physics_stepper.cpp", "src/physics/physics_probe_operator.cpp")
+AUDIT_FILES = ("src/physics/bullet_physics_stepper_assembly.cpp", "src/physics/bullet_physics_stepper.cpp",
+              "src/physics/physics_probe_operator.cpp")
 BUFFER_DECL = re.compile(r"\bchar\s+(\w+)\s*\[\s*(\d+)\s*\]")
 WRITE_TOKENS = ("snprintf(", "vsnprintf(")
 #: 命中判定看「这个栈数组所在那一行 ±N 行」：真实的写法是声明与写入各占一行。
@@ -1385,7 +1388,7 @@ class Mode2WritebackPositionFenceTest(unittest.TestCase):
         两者叠加（迭代 1 + --substeps 1）   -> 6.79194673 @右髪６（一次性实验，读数与命令在回报里）
 
     重锚（隐式地面）：世界现在有一个 y=0 的静态平面（不在任何 PMX 里，见
-    physics/bullet_physics_stepper.cpp 的 build_ground），这个模型的尾巴在静置/摆动姿态下会垂到 y<0，
+    physics/bullet_physics_stepper_assembly.cpp 的 build_ground），这个模型的尾巴在静置/摆动姿态下会垂到 y<0，
     地面把它托住 —— 于是这条读数整体变小、最坏那条骨从 しっぽ１３ 换成 左髪８。上面那四个数就是
     重锚后的实测（重锚前的同一组：3.66832726 @しっぽ１３ / 5.88735123 / 12.0899952 / 112.377685）。
 

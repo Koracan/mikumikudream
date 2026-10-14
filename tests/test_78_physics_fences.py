@@ -12,7 +12,7 @@ tests/fixture_bytes.py 的 patched_pmx() 生成，每条判据的 docstring 与�
 
 ## 一、映射（JointMappingTest）
 
-PMX 关节类型字节 0..5 在 src/physics/bullet_physics_stepper.cpp 的 build_joint() 里逐一映射到
+PMX 关节类型字节 0..5 在 src/physics/bullet_physics_stepper_assembly.cpp 的 build_joint() 里逐一映射到
 不同的 Bullet 约束。判据分两层：
 
 1. **报告里的映射名**（每个字节一条）：mapping / type / approximate 必须与 PMX 规范的那张表一致。
