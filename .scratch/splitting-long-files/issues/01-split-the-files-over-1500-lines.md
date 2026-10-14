@@ -66,6 +66,30 @@ xargs wc -l < /tmp/files.txt | awk '$1 > 1500 && $2 != "total"' | sort -rn
 - [ ] 没有一处事实变成两处（点名你核实过的那几处：声明表 / 唯一序列化点 / 唯一入口）。
 - [ ] 登记表更新成"拆完"的形状：哪个文件拆成了哪几个、各多少行。
 
+## 进度（tech lead 记）
+
+### 批 1 —— 已落地 main（`c3766613` 步进器 / `7eeaedbe` 探针 / `9d9909c4` 样机；一笔一个原文件）
+
+| 原文件（拆前） | 拆成（行数） | 最大碎片 |
+|---|---|---|
+| `src/physics/bullet_physics_stepper.cpp` 1619 | `bullet_physics_stepper.cpp` 442（本体）+ `…_assembly.cpp` 694（把世界装出来）+ `…_preroll.cpp` 211（世界从哪份姿态种下去）+ `…_internal.h` 351（三份共用的内部件） | 694 |
+| `src/physics/physics_probe_operator.cpp` 1599 | `physics_probe_operator.cpp` 1182（算子本体 + 参数表）+ `physics_probe_scenes.cpp` 242（六个内建场景）+ `physics_probe_internal.h` 238（内部件） | 1182 |
+| `src/fixtures/fixture_specs.cpp` 2766 | `fixture_specs.cpp` 195（模块面 + 目录）+ `…_builders.cpp` 237 / `…_builders.h` 27（建造原语）+ `…_texts.h` 24 + 五个样机族（`_basic` 650 / `_semantics` 522 / `_reach` 386 / `_content` 568 / `_chain` 379）+ `…_makers.h` 39（27 口 `make_*` 的声明） | 650 |
+
+**lead 独立复核**（不看实现者的话）：
+
+- **逐字搬家**：我按"归一化（去 `inline`、去命名空间限定、压空白）后，原文件每一行的出现次数 ≤ 新文件集合里的次数"逐行核 —— 探针那组与样机那组**缺 0 行**；步进器那组只"缺" 4 行，逐行看全是匿名 namespace 的包裹行（`namespace {` / `}  // namespace` ×2），拆分把它们重排了，**没有一行代码丢失或改写**。
+- **行数**我自己 `wc -l` 量过：这批最大 1182（`physics_probe_operator.cpp`），全部 ≤1500（三条旧文件已经从 >1500 那张表里消失）。
+- **CJK 白名单**：591 条 → 620 条，但按 `(kind, text)` 把 `count` 求和的总额**一个都没变**（我比过：changed=0）—— 条数变多只是同一段文本现在分散在几份文件里。
+- **判据机器只跟着文件搬，没有一条期望值或口径被改**：`test_77` 的 `IMPL_ALLOWED` 加进步进器自己那三份新文件（判的还是"具体类只许出现在它自己的文件里"）；`AUDIT_FILES` 加 `…_assembly.cpp` —— 我核过事实：`format_text` 计数 assembly 7 / stepper 6 / probe 17，而 `_preroll.cpp` 与 `_scenes.cpp` 各 **0**，那两个确实不在审计路径上；`test_81` 的反证锚点 `kTilt30Deg`、`test_24/72/73/78/77` 的注释路径跟着搬。
+- **读数**：`mise run build` 绿；快档（我重跑）`2620 / 0 fail / 0 error / 0 unknown`（241.0s）；自检档 `260 / 0`（99.9s）；**集成全量档** `3022 / 0 / 0 / 0 / 0`（`build/test-results/20261014T175626Z-full-j8.txt`）—— `test_65`（只在全量档里）由它看着。
+- 一处事实仍一处：物理世界水印的唯一算法、样机目录 `make_fixtures()` 的唯一顺序出处、探针参数表 / `kProbeOutputSchema` / `op.flag_scope_error`、CJK 登记清单 —— 都各自只有一处（我按 `grep` 核过命名与调用点）。
+
+### 队列（按"文件空出来才拆"）
+
+- **批 2（在跑）**：`tests/test_77_physics_invariants.py`（2463）—— 判据模块，所以按"它判的那一族"切、声明与冷启预算跟着模块走、反证臂不拆散。
+- 之后依次等 cli-session-host 放人：03/04 之后的 `src/control/control_port.cpp`（2338）与 `src/gui/main.cpp`（1708）；05 之后的 `src/session/` 那四份（app_session 3446 / timeline 2888 / gizmo_session 2283 / project_file 1534）；06 之后的 `tests/test_92_control_port.py`（3662）；07 之后的 `tools/check_portable.py`（1983）；08 之后的判据那几份（test_115 1501 等）；09 之后的 `tests/test_84_api_json_exit.py`（2003）；10 之后的 `src/cli/embedded_python.cpp`（1509）。
+
 ## Comments
 
 - tech lead 记（2026-10-14）：这一票是用户在 `.scratch/cli-session-host/` 进行中加的；它**不进**那个 feature 的依赖链，也不阻塞它。放自己的目录（`.scratch/<feature-slug>/` 一个 effort 一个目录，见 `docs/agents/issue-tracker.md`）；若希望它挂在别的名下，改目录即可，票面内容不受影响。
