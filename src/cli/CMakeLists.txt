@@ -1,4 +1,7 @@
-add_executable(mmdm main.cpp embedded_python.cpp api_json.cpp)
+#   session_host.cpp：--session 那一条手势（起一台没有界面层的后台宿主 / 让它退 / 宿主自己那一条）。
+#   它只经 control/host.h 与 control/control_port.h 那两条缝与宿主说话 —— 这一个可执行目标因此
+#   仍然是**不链 Qt** 的那个（库图那一条判据读的就是这里的链接行）。
+add_executable(mmdm main.cpp embedded_python.cpp api_json.cpp session_host.cpp)
 
 mmdm_apply_common_settings(mmdm)
 

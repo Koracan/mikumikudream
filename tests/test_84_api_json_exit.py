@@ -1635,8 +1635,14 @@ class TheExitCodesHaveOneDefinitionTest(unittest.TestCase):
     SOURCES = ("src/cli/main.cpp", "src/cli/embedded_python.cpp", "src/cli/api_json.cpp")
     #: main() 的返回只许是这几种：注册表那份定义，或者转发给一个同样问那份定义的函数
     #: （run_python_script 自己报的是 Python 前端的退出码，它内部也问同一份定义）。
+    #:
+    #: **票 03 加了一条成员**：run_session_gesture 是 --session 那一条手势的入口，它与 run_batch /
+    #: run_data_dir_command 同族（每一处返回都问 exit_code_judged / exit_code_refused 那一份定义，
+    #: 自己在 cli/session_host.cpp 里一个数字都不写）。这不是重锚：名单里的老成员一个字的读法都没变，
+    #: 变的只是"同族的入口多了一个"，而这个入口的码由同一条判据（下面那三条 in 判定）看着。
     ALLOWED_RETURNS = ("mmdm::exit_code", "mmdm::print_python_info", "run_operator_command",
-                       "run_data_dir_command", "run_batch", "mmdm::run_python_script")
+                       "run_data_dir_command", "run_batch", "mmdm::run_python_script",
+                       "mmdm::run_session_gesture")
     #: bool parse_params() 那个辅助函数的返回值不是进程退出码（它返回「解析成功没有」）。
     BOOL_HELPER_RETURNS = ("true", "false")
 

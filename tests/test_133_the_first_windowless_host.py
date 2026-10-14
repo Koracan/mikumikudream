@@ -1,0 +1,938 @@
+#!/usr/bin/env python3
+"""第一台没有窗口的宿主：起 / 问 / 收，以及这条路上没有 Qt（票 03）。
+
+判的是什么（票面第 5 条那一条判据）：点明"起会话"起一台**后台宿主** => 终端立刻返回、印出端口与
+pid => 经控制端口问一次（端口状态 + 一条算子；答案里那一块**会话状态**是共享那一份渲染）=> 把它
+收掉。整条路只起 mmdm.exe，一个 Qt 进程都不起。
+
+成对交付（docs/agents/test-disciplines.md §1）—— 正控 + 每条都有自己的反证：
+
+* 正控：TheWholePathTest 的每一条读数都取自**一次真的起-问-收**（同一个宿主、同一个端口、同一条
+  连接形状），它绿 = 这条路走通了；
+* 反证（每条都点名判什么 / 期望什么 / 实际拿到什么）：
+  - "父进程有界等待"：让子进程**不发布**端口号（$MMDM_SESSION_HOST_PUBLISH=silent，与
+    $MMDM_CONTROL_PORT_SEND_FAULT 同族的注入）=> 父进程必须报"什么都没发生"（rc=2、stdout 一个
+    字都没有）并且**把那台刚起的子进程收掉**（它报出来的那个 pid 不在了、那个端口没人答应）；
+  - "让它退"：让那条 quit **只答不退**（$MMDM_CONTROL_PORT_QUIT_FAULT=answer-only）=> stop 必须
+    报"跑了但判定否"（rc=1），而不是"走了"（这证明"它真的走了"不是听那封答案自报的）；
+  - "它真的没起窗口"：这台上那台宿主进程的**映像名**必须是 mmdm.exe，而且它**加载的模块**里一个
+    Qt6* 都没有（同一个读数在自己那个 python 进程上必须答出 python.exe 与一列模块 —— 否则这条
+    读数是空转的）；
+  - 库图那一对（判据自己的正反控都在这一模块里，不另起进程）：mmdm.exe 的链接行里 Qt 0 命中，
+    而 mmdm_gui.exe 的链接行里**有** Qt6Core/Gui/Widgets（同一个判定函数喂给它必须红并点名）；
+  - "起会话不作算子"：三条手势名不许出现在注册表那**一份**出口里（同一个读数对 version 这个真
+    算子必须答"在"）。
+
+不判什么（留给别的票）：
+
+* 窗口那一跑的口径一个字不改（tests/test_92 那一族判的就是它）；
+* 这台宿主上只有界面层答得出来的那几条（widgets / run_script / 会话面那些算子）今天是**具名拒绝**
+  —— 这里只判"它们是拒绝（refused=true、rc=2）、不是空值也不是沉默的默认"。"一台宿主能收什么由
+  它自己那一侧声明"的那张表（没有界面层的宿主上那些条目根本不在表里）是**票 04**；
+* 清队列时每条排队请求各回一句具名拒绝 / 中断正在跑的那条 / 第二次发起点名拒绝 / 陈旧端口文件的
+  判活清理是**票 06**（这条路上今天只有最小可用的一份：宿主退出、干净收摊）。
+
+为什么不需要窗口冷启预算（tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS）：本模块只起
+mmdm.exe（上面"映像名 + 加载的模块"那一条就是"它不起窗口"会失败的那条路），一个 mmdm_gui.exe 都
+不起 —— 所以它不写 WINDOW-MODULE 那一句声明、也不占预算表那一笔。它进**默认的快档**
+（run_all_collect 的 rest 组），所以那张表里没有它的一行（档与理由就是这一段）。
+"""
+import contextlib
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import time
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+from run_all import block  # noqa: E402 —— 块声明的唯一入口（ADR-0027：声明住在模块源码里）
+MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
+BUILD_DIR = os.path.dirname(MMDM)
+NINJA = os.path.join(BUILD_DIR, "build.ninja")
+COMPILE_COMMANDS = os.path.join(BUILD_DIR, "compile_commands.json")
+
+#: 报出来那一行的形状（父子两行同一个形状，只有 verb 不同）：address / port / protocol / pid /
+#: authentication（stop 那一行另有 exit_code 与 reason）。
+SESSION_LINE = re.compile(r"^\[SESSION\] (?P<verb>[a-z]+) (?P<fields>.*)$")
+#: 三条手势（产品那一份是 cli/session_host.cpp 的 kGestureNames；这里判的是"它们不作算子"）。
+GESTURES = ("start", "stop", "host")
+#: 那根管子上"宿主发布了端口号"那一行（父进程等的就是它）。
+HOST_VERB = "host"
+#: 时间界的读数：父进程等发布那个界（产品里 kStartWaitMs）与"子进程被收掉"要等的那一小会儿。
+START_WAIT_MS = 5000
+#: 连一个没人听的端口，这台机器上要 ~2 s 才回一个拒绝（不是立刻 RST）=> 判"没人答应"时界给宽一点。
+PROBE_TIMEOUT_S = 10.0
+
+
+def environment(**overrides):
+    """一次调用的环境：**不继承**跑它那台机器上的那些注入与数据目录（每一格点名给或不给）。"""
+    env = dict(os.environ)
+    for name in ("MMDM_SESSION_HOST_PUBLISH", "MMDM_CONTROL_PORT_QUIT_FAULT",
+                 "MMDM_CONTROL_PORT_SEND_FAULT", "MMDM_CONTROL_PORT_MODAL",
+                 "MMDM_DATA_DIR", "MMDM_DATA_MODE", "QT_QPA_PLATFORM", "MMDM_UI_LANG"):
+        env.pop(name, None)
+    for name, value in overrides.items():
+        env[name] = value
+    return env
+
+
+def run_mmdm(*argv, env=None, timeout=180):
+    return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", timeout=timeout, cwd=ROOT,
+                          env=environment() if env is None else env)
+
+
+def fold(text, limit=400):
+    """一行摘要：判词里贴多行输出会被盖住，判据判了什么就看不见了。"""
+    joined = " / ".join(line.strip() for line in (text or "").splitlines() if line.strip())
+    return joined[:limit]
+
+
+def session_lines(text):
+    """stdout 里那几行 [SESSION] ... -> [{"verb": ..., "fields": {...}, "raw": ...}]
+
+    fields 只按 "key=value" 切；reason 那一格带引号与空格，所以它会被切成几段（判据一个字节都不
+    读它 —— 措辞不判）。
+    """
+    found = []
+    for line in (text or "").splitlines():
+        match = SESSION_LINE.match(line.strip())
+        if match is None:
+            continue
+        fields = {}
+        for piece in match.group("fields").split(" "):
+            if "=" not in piece:
+                continue
+            key, _, value = piece.partition("=")
+            fields[key] = value
+        found.append({"verb": match.group("verb"), "fields": fields, "raw": line.strip()})
+    return found
+
+
+def free_port():
+    """这一跑要用的那个端口号：让系统给一个空闲的，然后把它放掉（判据自己不去占住它）。"""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+    sock.close()
+    return port
+
+
+def exchange(port, payload, timeout=30):
+    """一条请求一封答案：请求的结束就是那个 NUL 字节，客户端**不半关**（ADR-0034）。-> dict"""
+    sock = socket.create_connection(("127.0.0.1", port), timeout=timeout)
+    try:
+        sock.sendall(payload + b"\x00")
+        chunks = []
+        while True:
+            chunk = sock.recv(65536)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            if b"\x00" in chunk:
+                break
+    finally:
+        sock.close()
+    body = b"".join(chunks)
+    if not body:
+        raise AssertionError("the port at 127.0.0.1:%d closed without answering" % port)
+    return json.loads(body.split(b"\x00", 1)[0].decode("utf-8"))
+
+
+def ask_the_port(port, request):
+    return exchange(port, json.dumps(request).encode("utf-8"))
+
+
+def port_answers(port, timeout=PROBE_TIMEOUT_S):
+    """那个端口还答不答应：连一次（连得上 = 还在答应）。"""
+    try:
+        sock = socket.create_connection(("127.0.0.1", port), timeout=timeout)
+    except OSError:
+        return False
+    sock.close()
+    return True
+
+
+def tasklist(*argv):
+    return subprocess.run(["tasklist", *argv], capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", timeout=300).stdout
+
+
+def process_row(pid):
+    """那一个进程的一行（映像名 / pid / 会话 / ...）；它不在了 => None。"""
+    out = tasklist("/FI", "PID eq %d" % pid, "/FO", "CSV", "/NH")
+    for line in (out or "").splitlines():
+        cells = [cell.strip().strip('"') for cell in line.split(",")]
+        if len(cells) >= 2 and cells[1] == str(pid):
+            return cells
+    return None
+
+
+def process_image_name(pid):
+    """那个 pid 的**映像名**（不在了 => 空串）。"""
+    row = process_row(pid)
+    return row[0] if row else ""
+
+
+#: "这一格是个模块名"的形状（tasklist 那一行的列数不固定，而模块那一串只有它是可以认的）。
+MODULE_LIKE = re.compile(r"\.(dll|exe|pyd|ocx|sys|drv|whl|winmd)$", re.IGNORECASE)
+
+
+def process_modules(pid):
+    """那个 pid **加载的模块**（DLL 名一列）；不在了 => []。
+
+    tasklist 那一行的列是按逗号切的，而列数随进程变（有的没有"会话 / 内存"那几列，内存那一格自己
+    带逗号），所以这里从第一个**像模块名**的那一格开始收 —— 前面那几格是映像名 / pid / 会话 / 内存。
+    """
+    out = tasklist("/M", "/FI", "PID eq %d" % pid, "/FO", "CSV", "/NH")
+    for line in (out or "").splitlines():
+        cells = [cell.strip().strip('"') for cell in line.split(",")]
+        if len(cells) < 3 or cells[1] != str(pid):
+            continue
+        names = [cell for cell in cells[2:] if MODULE_LIKE.search(cell)]
+        return names
+    return []
+
+
+def kill_process(pid):
+    subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True, text=True,
+                   timeout=300)
+
+
+def await_gone(pid, seconds=10.0):
+    """等那个进程真的不在（收掉子进程那条路的读数）。"""
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        if process_image_name(pid) == "":
+            return True
+        time.sleep(0.1)
+    return process_image_name(pid) == ""
+
+
+class StartedHost(object):
+    """--session start 起出来的那一台：父进程印出来的读数就是这一份。"""
+
+    def __init__(self, line):
+        self.line = line
+        self.fields = line["fields"]
+        self.port = int(self.fields["port"])
+        self.pid = int(self.fields["pid"])
+
+    def ask(self, request):
+        return ask_the_port(self.port, request)
+
+    def stop(self, **kwargs):
+        return run_mmdm("--session", "stop", "--port", str(self.port), **kwargs)
+
+
+@contextlib.contextmanager
+def a_running_host(port=0, env=None, timeout=180):
+    """起一台后台宿主，用它的读数；无论如何**保证它被收掉**（判据红了也不留一台在机器上）。"""
+    proc = run_mmdm("--session", "start", "--port", str(port), env=env, timeout=timeout)
+    started = None
+    lines = [line for line in session_lines(proc.stdout) if line["verb"] == "start"]
+    if proc.returncode == 0 and lines:
+        started = StartedHost(lines[-1])
+    try:
+        if started is None:
+            raise AssertionError(
+                "--session start did not print a start line: rc=%d stdout=%r stderr=%r"
+                % (proc.returncode, fold(proc.stdout), fold(proc.stderr)))
+        yield started
+    finally:
+        if started is not None:
+            #   先礼后兵：一次 stop（正常那一台就此走掉），再不行就 taskkill —— 一条判据红了不该
+            #   在机器上留一台没人要的宿主。
+            try:
+                started.stop(env=env, timeout=120)
+            except (OSError, subprocess.SubprocessError):
+                pass
+            if process_image_name(started.pid) != "":
+                kill_process(started.pid)
+                await_gone(started.pid)
+
+
+# ============================ 这个模块自己起的那些进程（整条路不起窗口那一半读数） ============================
+#
+#   "整条路不起 Qt 进程"在这一侧要有一个**自己会红**的读数，而不是一句注释：数与 runner 自己数的那
+#   一条是**同一个缝**（subprocess.Popen —— tests/run_all_worker.py 的 WindowColdStartCounter），
+#   runner 那份记在结果文件的 [MODULE] ... window_cold_starts=N 上；这里再数一遍，是为了让这条判据
+#   能在它自己那个进程里失败（结果文件是整跑那一侧的账，判据读不到它）。
+#
+#   数得到的是**本模块**起的进程（本模块一次都不起 mmdm_gui.exe）。"产品自己会不会偷偷起一个 Qt
+#   进程"那半边由另外两条读数管着：宿主进程的映像名 + 它加载的模块（TheWholePathTest），以及
+#   mmdm.exe 的链接行里 Qt 0 命中（TheLibraryGraphTest）—— 一个不链 Qt 的程序起不出 Qt 进程。
+
+LAUNCHES = {}
+
+
+class LaunchCounter(object):
+    """本模块起的进程账：每一次 subprocess.Popen 按**映像名**记一笔（只数、不拦）。"""
+
+    def __init__(self):
+        self.real = None
+
+    def note(self, argv):
+        if isinstance(argv, (list, tuple)) and argv and isinstance(argv[0], str):
+            name = os.path.basename(argv[0])
+        elif isinstance(argv, str):
+            name = os.path.basename(argv.split(" ")[0].strip('"'))
+        else:
+            return
+        name = name.lower()
+        LAUNCHES[name] = LAUNCHES.get(name, 0) + 1
+
+    def install(self):
+        real = subprocess.Popen
+        counter = self
+
+        class Counted(real):
+            def __init__(self, *args, **kwargs):
+                counter.note(args[0] if args else kwargs.get("args"))
+                super().__init__(*args, **kwargs)
+
+        subprocess.Popen = Counted
+        self.real = real
+
+    def restore(self):
+        if self.real is not None:
+            subprocess.Popen = self.real
+            self.real = None
+
+
+COUNTER = LaunchCounter()
+
+
+def setUpModule():
+    COUNTER.install()
+
+
+def tearDownModule():
+    COUNTER.restore()
+
+
+def window_launch_problems(launches, least_cli_launches=5):
+    """这一跑起过窗口进程吗（空列表 = 没有）。
+
+    它同时要求**命令行那个程序真的起过几次** —— 否则"没有窗口"这句话落在一个什么进程都没起的账上
+    是空转的（一份数不到东西的账，说它没看见谁都一样）。
+    """
+    problems = []
+    windows = dict((name, count) for name, count in launches.items() if name.startswith("mmdm_gui"))
+    if windows:
+        problems.append("this path started a window process: %s" % windows)
+    if launches.get("mmdm.exe", 0) < least_cli_launches:
+        problems.append("this account saw only %s launch(es) of mmdm.exe (it wants at least %d): it is not "
+                        "counting this path's own processes" % (launches.get("mmdm.exe", 0),
+                                                               least_cli_launches))
+    return problems
+
+
+def declared_protocol():
+    """这个端口该报的那个协议号：读**产品自己那份机读出口**（不在这里手抄一个版本号）。"""
+    proc = run_mmdm("--api-json")
+    if proc.returncode != 0:
+        raise AssertionError("mmdm --api-json is not green (rc=%d): %s"
+                             % (proc.returncode, fold(proc.stderr)))
+    payload = json.loads(proc.stdout)
+    return payload["control_port"]["protocol"]
+
+
+def operator_names():
+    """注册表里那些算子的名字（同一份机读出口）。"""
+    proc = run_mmdm("--api-json")
+    if proc.returncode != 0:
+        raise AssertionError("mmdm --api-json is not green (rc=%d): %s"
+                             % (proc.returncode, fold(proc.stderr)))
+    return sorted(str(row.get("name", "")) for row in json.loads(proc.stdout)["operators"])
+
+
+# ============================ 正控：一次真的 起 -> 问 -> 收 ============================
+
+
+class TheWholePathTest(unittest.TestCase):
+    """整条路：起一台后台宿主、经端口问一次、把它收掉。每条读数都取自**同一个**宿主。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls._context = a_running_host()
+        cls.host = cls._context.__enter__()
+        #   进程那两格读数必须在**它还活着**的时候取（下面那次 stop 之后这个 pid 就没了）。
+        cls.host_image = process_image_name(cls.host.pid)
+        cls.host_modules = process_modules(cls.host.pid)
+        cls.my_image = process_image_name(os.getpid())
+        cls.my_modules = process_modules(os.getpid())
+        cls.status = cls.host.ask({"op": "status"})
+        cls.ordinary = cls.host.ask({"op": "run_operator", "operator": "version"})
+        #   这台宿主答不出的那几条：它们是**具名拒绝**（不接视图的宿主上 widgets 与 run_script 没有
+        #   实现），读数在它还活着的时候取。
+        cls.refusals = {op: cls.host.ask(request) for op, request in
+                        (("widgets", {"op": "widgets"}),
+                         ("run_script", {"op": "run_script", "script": "print(1)"}))}
+        cls.stop_proc = cls.host.stop()
+        cls.stop_lines = session_lines(cls.stop_proc.stdout)
+        cls.pid_was = cls.host.pid
+        cls.port_was = cls.host.port
+        cls.gone = await_gone(cls.pid_was, seconds=15)
+        cls.answers_after_the_stop = port_answers(cls.port_was)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._context.__exit__(None, None, None)
+
+    def test_the_start_line_carries_the_port_and_the_pid(self):
+        fields = self.host.fields
+        missing = [name for name in ("address", "port", "protocol", "pid", "authentication")
+                   if name not in fields]
+        self.assertEqual(missing, [], "the start line does not carry these fields: %s (line %r)"
+                         % (missing, self.host.line["raw"]))
+        self.assertEqual(fields["authentication"], "none",
+                         "the start line says authentication=%r: this port has no authentication at all"
+                         % fields["authentication"])
+        self.assertTrue(1 <= self.host.port <= 65535,
+                        "the printed port %r is not a port number" % fields["port"])
+        self.assertGreater(self.host.pid, 0, "the printed pid %r is not a process id" % fields["pid"])
+        self.assertEqual(self.host_image, "mmdm.exe",
+                         "the process --session start printed (pid %d) is %r, not mmdm.exe: the host has "
+                         "to be this program" % (self.host.pid, self.host_image))
+
+    def test_the_port_status_agrees_with_what_start_printed(self):
+        self.assertEqual(self.status.get("op"), "status")
+        self.assertEqual(self.status.get("protocol"), declared_protocol(),
+                         "status reports protocol %r while the machine-readable exit declares %r"
+                         % (self.status.get("protocol"), declared_protocol()))
+        self.assertEqual(int(self.status.get("port", 0)), self.host.port,
+                         "status reports port %r while start printed %r"
+                         % (self.status.get("port"), self.host.port))
+        self.assertEqual(int(self.status.get("pid", 0)), self.host.pid,
+                         "status reports pid %r while start printed %r"
+                         % (self.status.get("pid"), self.host.pid))
+        #   status 是**控制类**请求：它的答案不带任何会话读数（那几格在这条路上是"没有"）。
+        self.assertNotIn("state", self.status,
+                         "the status answer carries a state block: it is a control-class answer and reads "
+                         "no session (%s)" % fold(json.dumps(sorted(self.status), ensure_ascii=False)))
+        self.assertIn("control", self.status,
+                      "the status answer carries no control block: that is where the port's own account "
+                      "lives (%s)" % fold(json.dumps(sorted(self.status), ensure_ascii=False)))
+
+    def test_the_ordinary_answer_carries_the_shared_session_state_block(self):
+        self.assertTrue(self.ordinary.get("ok"),
+                        "run_operator version is not ok on this host: refused=%r exit_code=%r refusal=%r"
+                        % (self.ordinary.get("refused"), self.ordinary.get("exit_code"),
+                           fold(self.ordinary.get("refusal") or "")))
+        state = self.ordinary.get("state")
+        self.assertIsInstance(state, dict, "the ordinary answer carries no state block: %s"
+                              % fold(json.dumps(sorted(self.ordinary), ensure_ascii=False)))
+        #   surface 说的是"哪条前端在问"（不是"有没有窗口"）：没有界面层的那台宿主交的仍是这个名字
+        #   —— 这一格就是"两台宿主用的是同一份共享渲染"的读数（src/session/session_state_json.*）。
+        self.assertEqual(state.get("surface"), "control_port",
+                         "the state block says surface=%r; the windowless host's surface is still the "
+                         "control port path's name" % state.get("surface"))
+        #   会话状态那一份的形状由 operators/session_state.* 说了算：这里只点名几格**稳定**的格子
+        #   （不在这里抄整张表 —— 那张表会变，而"少了一格"这件事由它自己那一族判据判）。
+        for cell in ("has_session", "frame", "undo_depth", "preview"):
+            self.assertIn(cell, state, "the state block is missing the %r cell: %s"
+                          % (cell, fold(json.dumps(sorted(state), ensure_ascii=False))))
+
+    def test_the_host_process_is_the_non_qt_program(self):
+        """这条路上没有 Qt：宿主进程的映像名是 mmdm.exe，它加载的模块里一个 Qt6* 都没有。"""
+        self.assertEqual(self.host_image, "mmdm.exe",
+                         "the host process is %r, not mmdm.exe" % self.host_image)
+        modules = self.host_modules
+        self.assertTrue(modules, "this reading saw no module at all for pid %d: it would be silent about "
+                                 "Qt either way" % self.host.pid)
+        qt = [module for module in modules if module.lower().startswith("qt")]
+        self.assertEqual(qt, [], "the host process loaded these Qt modules: %s" % qt)
+        #   对照臂：同一个读数在**另一个**进程上必须答得出来（映像名与模块列表都不是空转的）。
+        self.assertTrue(self.my_image.lower().startswith("python"),
+                        "the same reading calls this test process %r" % self.my_image)
+        self.assertTrue(any("python" in module.lower() for module in self.my_modules),
+                        "the same reading found no python module in this test process: it is not really "
+                        "enumerating modules")
+
+    def test_the_ops_only_the_interface_layer_could_answer_are_refused_by_name(self):
+        """票 04 之前的**最小且诚实**那一条：这一台答不出的那几条是具名拒绝，不是空值。"""
+        for op, answer in sorted(self.refusals.items()):
+            with self.subTest(op=op):
+                self.assertIs(answer.get("refused"), True,
+                              "%s was not refused on this host: exit_code=%r refusal=%r"
+                              % (op, answer.get("exit_code"), fold(answer.get("refusal") or "")))
+                self.assertEqual(answer.get("exit_code"), 2,
+                                 "%s was refused with exit_code=%r (a refusal is 2)"
+                                 % (op, answer.get("exit_code")))
+                self.assertIn(op, answer.get("refusal") or "",
+                              "the refusal line does not name %r: %s"
+                              % (op, fold(answer.get("refusal") or "")))
+
+    def test_stop_lets_the_host_go_and_it_is_really_gone(self):
+        self.assertEqual(self.stop_proc.returncode, 0,
+                         "--session stop is not green: rc=%d stdout=%r stderr=%r"
+                         % (self.stop_proc.returncode, fold(self.stop_proc.stdout),
+                            fold(self.stop_proc.stderr)))
+        lines = [line for line in self.stop_lines if line["verb"] == "stop"]
+        self.assertEqual(len(lines), 1,
+                         "stop printed %d [SESSION] stop lines: %r"
+                         % (len(lines), fold(self.stop_proc.stdout)))
+        self.assertEqual(lines[0]["fields"].get("exit_code"), "0",
+                         "the stop line says exit_code=%r: the judgement was that the host went down"
+                         % lines[0]["fields"].get("exit_code"))
+        self.assertEqual(int(lines[0]["fields"].get("port", 0)), self.port_was,
+                         "the stop line names port %r while start printed %r"
+                         % (lines[0]["fields"].get("port"), self.port_was))
+        #   它真的走了：那个 pid 不在了，而且那个端口不再答应（这是读数，不是那封答案里的自报）。
+        self.assertTrue(self.gone, "pid %d is still in the process list after --session stop"
+                        % self.pid_was)
+        self.assertFalse(self.answers_after_the_stop,
+                         "127.0.0.1:%d still answers after --session stop: the host did not go down"
+                         % self.port_was)
+
+
+# ============================ 子进程自己阻塞着跑的那一条（内部那一条手势） ============================
+
+
+class TheHostGestureTest(unittest.TestCase):
+    """--session host 自己：原地阻塞着跑，收到一条具名的 quit 就退出（rc=0）。"""
+
+    def test_the_host_blocks_and_a_named_quit_ends_it(self):
+        port = free_port()
+        proc = subprocess.Popen([MMDM, "--session", "host", "--port", str(port)],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=ROOT,
+                                env=environment(), text=True, encoding="utf-8", errors="replace")
+        try:
+            #   ① 它自己**原地**跑着：终端里再没有别的东西推进它，而端口开始答应。
+            deadline = time.time() + 30
+            while time.time() < deadline and not port_answers(port):
+                self.assertIsNone(proc.poll(), "the host process exited before its port answered")
+                time.sleep(0.05)
+            self.assertTrue(port_answers(port),
+                            "the port %d never started answering while mmdm --session host was running"
+                            % port)
+            self.assertIsNone(proc.poll(), "the host answered and then exited on its own")
+            #   ② 一条**控制类**请求结束它：答案是一整封（NUL 结尾、读得回来），然后它退出 rc=0。
+            answer = exchange(port, b"{\"op\":\"quit\"}")
+            self.assertEqual(answer.get("op"), "quit")
+            self.assertEqual(answer.get("exit_code"), 0, "the quit answer says exit_code=%r"
+                             % answer.get("exit_code"))
+            self.assertNotIn("state", answer,
+                             "the quit answer carries a state block: it is a control-class answer")
+            self.assertEqual(proc.wait(timeout=60), 0,
+                             "mmdm --session host exited with %r after a named quit" % proc.returncode)
+        finally:
+            if proc.poll() is None:
+                kill_process(proc.pid)
+                proc.wait(timeout=60)
+            for stream in (proc.stdout, proc.stderr):
+                if stream is not None:
+                    stream.close()
+
+
+# ============================ 反证：父进程有界等待 ============================
+
+
+class TheBoundedWaitTest(unittest.TestCase):
+    """父进程有界等子进程发布端口号：超时就"什么都没发生"，并把那台刚起的子进程收掉。"""
+
+    def test_the_timeout_says_nothing_happened_and_collects_the_child(self):
+        #   反证：让子进程**不发布**端口号（那台宿主照旧绑着端口跑起来）。父进程那一边一个字节都
+        #   不该说"成了"，而它必须把子进程收掉。
+        port = free_port()
+        env = environment(MMDM_SESSION_HOST_PUBLISH="silent")
+        proc = run_mmdm("--session", "start", "--port", str(port), env=env, timeout=300)
+        self.assertEqual(proc.returncode, 2,
+                         "the bounded wait timed out and --session start reported rc=%d (a refusal is 2): "
+                         "stdout=%r stderr=%r"
+                         % (proc.returncode, fold(proc.stdout), fold(proc.stderr)))
+        self.assertEqual(proc.stdout.strip(), "",
+                         "nothing happened yet the parent printed %r" % fold(proc.stdout))
+        self.assertIn("did not publish its port", proc.stderr,
+                      "the refusal line does not say what happened: %s" % fold(proc.stderr))
+        self.assertIn(str(START_WAIT_MS), proc.stderr,
+                      "the refusal line does not say the bound it waited: %s" % fold(proc.stderr))
+        self.assertIn("nothing was done", proc.stderr,
+                      "the refusal line does not say that nothing was done: %s" % fold(proc.stderr))
+        #   那台刚起的子进程被收掉了：它报出来的那个 pid 不在了，那个端口也没人答应。
+        match = re.search(r"host process (\d+)", proc.stderr)
+        self.assertIsNotNone(match, "the refusal line does not name the pid it collected: %s"
+                             % fold(proc.stderr))
+        victim = int(match.group(1))
+        self.assertTrue(await_gone(victim, seconds=15),
+                        "the host process %d the parent said it killed is still in the process list"
+                        % victim)
+        self.assertFalse(port_answers(port, timeout=5.0),
+                         "127.0.0.1:%d still answers after the timed-out start: the child was not "
+                         "collected" % port)
+
+
+# ============================ 反证：让它退 那一条 ============================
+
+
+class TheQuitReallyGoesTest(unittest.TestCase):
+    """反证：让那条 quit 只答不退 => stop 必须报"跑了但判定否"，而不是听信那封答案。"""
+
+    def test_an_answer_only_quit_reads_as_ran_but_judged_no(self):
+        env = environment(MMDM_CONTROL_PORT_QUIT_FAULT="answer-only")
+        with a_running_host(env=env) as host:
+            proc = host.stop(env=env, timeout=300)
+            self.assertEqual(proc.returncode, 1,
+                             "with an answer-only quit, --session stop reported rc=%d (it ran and the "
+                             "judgement is no = 1): stdout=%r stderr=%r"
+                             % (proc.returncode, fold(proc.stdout), fold(proc.stderr)))
+            lines = [line for line in session_lines(proc.stdout) if line["verb"] == "stop"]
+            self.assertEqual(len(lines), 1, "stop printed %d stop lines: %r"
+                             % (len(lines), fold(proc.stdout)))
+            self.assertEqual(lines[0]["fields"].get("exit_code"), "1",
+                             "the stop line says exit_code=%r while the process code is 1"
+                             % lines[0]["fields"].get("exit_code"))
+            #   那台宿主**还在**（它答了，但没人让它退）：这一条读数就是上面那个 1 的来源。
+            self.assertTrue(port_answers(host.port),
+                            "127.0.0.1:%d stopped answering although the quit was only answered"
+                            % host.port)
+            self.assertTrue(process_image_name(host.pid),
+                            "pid %d is gone although the quit was only answered" % host.pid)
+            #   收拾：这一条臂里那台宿主不听 quit，所以判据自己把它收掉（teardown 那条路也一样）。
+            kill_process(host.pid)
+            self.assertTrue(await_gone(host.pid, seconds=15),
+                            "pid %d could not be collected after the answer-only arm" % host.pid)
+
+
+# ============================ 库图：这条路上没有 Qt（判据自己的正反控都在这一模块里） ============================
+
+
+def ninja_blocks(path):
+    """build.ninja 里每个 build 语句那一段：build 行 + 它下面缩进的那些变量行。-> {目标: 文本}
+
+    形状来自 CMake 的 ninja 生成器（链接行、LINK_LIBRARIES 与那几格都在同一段里）。
+    """
+    blocks = {}
+    target = None
+    with open(path, encoding="utf-8", errors="replace") as handle:
+        for line in handle:
+            match = re.match(r"^build ([^:]+): (.*)$", line.rstrip("\n"))
+            if match is not None:
+                target = match.group(1).strip()
+                blocks.setdefault(target, []).append(line.rstrip("\n"))
+                continue
+            if line.startswith("  ") and target is not None:
+                blocks[target].append(line.rstrip("\n"))
+                continue
+            if line.strip() == "":
+                continue
+            target = None
+    return blocks
+
+
+QT_LIBRARY = re.compile(r"[A-Za-z0-9_.\\/]*Qt6[A-Za-z]*\.lib")
+
+
+def qt_libraries_in(text):
+    """一段链接文本里那些 Qt 导入库（点名用；顺序稳定）。"""
+    return sorted(set(QT_LIBRARY.findall(text or "")))
+
+
+def qt_link_problems(label, text):
+    """那个目标的链接行里有没有 Qt —— 有就点名（空列表 = 没有）。"""
+    hits = qt_libraries_in(text)
+    if not hits:
+        return []
+    return ["%s links Qt: %s" % (label, hits)]
+
+
+def qt_include_problems(commands):
+    """每个编译命令里有没有 Qt 的 include 目录（或者界面层那一份）。-> [问题]
+
+    commands = {源文件: 那条命令行}：参数按空白切，只看 -I / -external:I 那几项 —— 一个端口核心的
+    TU 里出现 Qt 的 include 目录，就是它链上界面层的证据（库图那一句话在这里落成读数）。
+    """
+    problems = []
+    for source, command in sorted(commands.items()):
+        for token in (command or "").split():
+            if not (token.startswith("-I") or token.startswith("-external:I")):
+                continue
+            lowered = token.lower()
+            if "qt" in lowered or "gui" in lowered:
+                problems.append("%s compiles with %s" % (source, token))
+    return problems
+
+
+def compilations_of(path):
+    """compile_commands.json -> {源文件: 命令行}（那条命令就是编译器收到的全部参数）。"""
+    with open(path, encoding="utf-8", errors="replace") as handle:
+        entries = json.load(handle)
+    commands = {}
+    for entry in entries:
+        source = str(entry.get("file", "")).replace("\\", "/").lower()
+        commands[source] = entry.get("command") or " ".join(entry.get("arguments") or [])
+    return commands
+
+
+class TheLibraryGraphTest(unittest.TestCase):
+    """这条路的库图：命令行那个程序（以及端口核心、会话库）都不链 Qt；界面层那一份链。"""
+
+    @classmethod
+    def setUpClass(cls):
+        if not os.path.isfile(NINJA):
+            raise AssertionError("there is no build graph at %s: the link line is the evidence and this "
+                                 "machine has none (build the tree first)" % NINJA)
+        cls.blocks = ninja_blocks(NINJA)
+
+    def block(self, target):
+        text = "\n".join(self.blocks.get(target, []))
+        self.assertTrue(text, "the build graph has no statement for %r: the reading would be vacuous"
+                        % target)
+        return text
+
+    def test_the_command_line_program_links_no_qt(self):
+        problems = qt_link_problems("mmdm.exe", self.block("mmdm.exe"))
+        self.assertEqual(problems, [], "%s" % "; ".join(problems))
+        #   对照臂：同一个判定函数喂给窗口那个程序必须**红**（否则它对任何东西都是绿的 —— 它真的
+        #   看得见 Qt 的时候要看得见）。这一臂同时是这条判据的反证：把它喂进去必须点名那几个库。
+        gui = self.block("mmdm_gui.exe")
+        found = qt_link_problems("mmdm_gui.exe", gui)
+        self.assertTrue(found, "the same reading finds no Qt in mmdm_gui.exe's link line: it cannot see "
+                               "Qt at all, so its verdict on mmdm.exe says nothing")
+        for wanted in ("Qt6Core.lib", "Qt6Widgets.lib"):
+            self.assertIn(wanted, found[0], "the reading names %r but not %r: %s"
+                          % (found[0], wanted, want_text(wanted, gui)))
+
+    def test_the_port_core_and_the_session_library_link_no_qt(self):
+        for target in (r"src\control\mmdm_control.lib", r"src\session\mmdm_session.lib"):
+            with self.subTest(target=target):
+                problems = qt_link_problems(target, self.block(target))
+                self.assertEqual(problems, [], "%s" % "; ".join(problems))
+
+    def test_the_port_core_tus_compile_without_qt_or_the_interface_layer(self):
+        if not os.path.isfile(COMPILE_COMMANDS):
+            raise AssertionError("there is no %s: the compile command is the evidence and this machine "
+                                 "has none (configure the tree first)" % COMPILE_COMMANDS)
+        commands = compilations_of(COMPILE_COMMANDS)
+        self.assertGreater(len(commands), 50,
+                           "only %d translation units are in %s: this reading is walking almost nothing"
+                           % (len(commands), COMPILE_COMMANDS))
+        core = dict((source, command) for source, command in commands.items()
+                    if "/src/control/" in source)
+        self.assertGreaterEqual(len(core), 3,
+                                "only %d port-core translation units were walked: this reading would be "
+                                "vacuous" % len(core))
+        problems = qt_include_problems(core)
+        self.assertEqual(problems, [], "the port core is compiled against Qt: %s" % "; ".join(problems))
+        #   对照臂：同一个判定函数在界面层的 TU 上必须看得见那个 Qt include 目录。
+        gui = dict((source, command) for source, command in commands.items() if "/src/gui/" in source)
+        self.assertTrue(gui, "no interface-layer translation unit was walked: the control arm is missing")
+        self.assertTrue(qt_include_problems(gui),
+                        "the same reading finds no Qt include directory in any of the %d interface-layer "
+                        "translation units: it cannot see one at all" % len(gui))
+
+
+def want_text(wanted, text):
+    """判词里贴那一行（点名用；太长就折一下）。"""
+    for line in (text or "").splitlines():
+        if wanted in line:
+            return fold(line, 220)
+    return fold(text, 220)
+
+
+# ============================ 整条路不起窗口进程 ============================
+
+
+class TheNoWindowProcessTest(unittest.TestCase):
+    """这条路上一个窗口进程都没起（自己的读数 + 两个反证）。"""
+
+    def test_this_path_started_no_window_process(self):
+        #   账是**活的**：它数到了这一块起的那些 mmdm.exe（下面那两个反证判的是同一处读数喂进别的
+        #   账时必须红）。而这一块里一个 mmdm_gui.exe 都没有。
+        problems = window_launch_problems(LAUNCHES)
+        self.assertEqual(problems, [], "%s (the account so far: %s)"
+                         % ("; ".join(problems), LAUNCHES))
+
+    def test_a_doctored_account_with_a_window_launch_goes_red(self):
+        #   反证：同一处判定喂一份"起了 mmdm_gui.exe"的账必须红并点名它。
+        problems = window_launch_problems({"mmdm.exe": 12, "mmdm_gui.exe": 1})
+        self.assertTrue(problems, "an account with a window launch is still green: this criterion cannot "
+                                  "see one")
+        self.assertIn("mmdm_gui.exe", " ".join(problems),
+                      "it goes red without naming the process it saw: %s" % problems)
+
+    def test_an_account_that_started_nothing_reads_as_a_problem(self):
+        #   另一半：一份"什么都没起"的账不许读成"没有窗口进程"（那是空转的那一种绿）。
+        problems = window_launch_problems({})
+        self.assertTrue(problems, "an empty account reads as 'no window process': this criterion would be "
+                                  "silent about anything at all")
+
+
+# ============================ 起会话不作算子 ============================
+
+
+def gesture_as_operator_problems(names):
+    """这三条手势名不许出现在注册表里（它们是命令行自己的入口，不是算子）。"""
+    return ["the gesture name %r is an operator: it would show up in the window menu, the console and "
+            "mcp (Story 19)" % name for name in GESTURES if name in names]
+
+
+class TheGestureIsNotAnOperatorTest(unittest.TestCase):
+    """--session 是命令行**自己的**入口：它不许出现在算子注册表里，但要在帮助里起一行。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.names = operator_names()
+        cls.help_proc = run_mmdm("--help")
+
+    def test_the_gesture_names_are_not_operators(self):
+        self.assertEqual(gesture_as_operator_problems(self.names), [],
+                         "the registry carries a gesture name: %s" % fold(", ".join(self.names)))
+        #   对照臂：同一个读数对一个**真**算子必须答"在"，否则它对任何名单都是绿的。
+        self.assertIn("version", self.names,
+                      "the registry does not carry 'version': this reading is not reading the registry")
+
+    def test_a_doctored_registry_goes_red_and_names_the_gesture(self):
+        #   反证：把其中一条手势名放进名单，同一个判定必须红并点名它。
+        problems = gesture_as_operator_problems(list(self.names) + ["start"])
+        self.assertTrue(problems, "adding a gesture name to the registry is still green: this criterion "
+                                  "is vacuous")
+        self.assertIn("'start'", " ".join(problems), "it goes red without naming the gesture: %s" % problems)
+
+    def test_the_help_carries_the_gesture(self):
+        self.assertEqual(self.help_proc.returncode, 0,
+                         "mmdm --help is not green: rc=%d stderr=%r"
+                         % (self.help_proc.returncode, fold(self.help_proc.stderr)))
+        lines = [line for line in self.help_proc.stdout.splitlines()
+                 if line.strip().startswith("mmdm --session")]
+        self.assertGreaterEqual(len(lines), 2,
+                                "--help carries %d 'mmdm --session' lines: the new gesture has to show up "
+                                "there (it is one of the global options)" % len(lines))
+        joined = " ".join(lines)
+        self.assertIn("--session start", joined, "--help does not carry '--session start': %s" % lines)
+        self.assertIn("--session stop", joined, "--help does not carry '--session stop': %s" % lines)
+
+
+# ============================ 拒绝：不带值 / 认不出来 / 缺 --port ============================
+
+
+class TheNamedRefusalsTest(unittest.TestCase):
+    """手势自己那几张拒绝：每一条都点名、每一条都是 rc=2 而且什么都没做。
+
+    它们的对照臂在 TheWholePathTest 里那条正控：**同一个** --session start（带一个值）rc=0 ——
+    所以这里判的不是"它总是失败"，而是"认不出来的时候它点名拒绝"。
+    """
+
+    def refusal(self, *argv):
+        proc = run_mmdm(*argv, timeout=180)
+        self.assertEqual(proc.returncode, 2,
+                         "%r reported rc=%d (a refusal is 2): stdout=%r stderr=%r"
+                         % (argv, proc.returncode, fold(proc.stdout), fold(proc.stderr)))
+        self.assertEqual(proc.stdout.strip(), "", "%r printed %r on stdout although nothing was done"
+                         % (argv, fold(proc.stdout)))
+        self.assertIn("nothing was done", proc.stderr,
+                      "%r was refused without saying that nothing was done: %s"
+                      % (argv, fold(proc.stderr)))
+        return proc.stderr
+
+    def test_naming_the_gesture_without_a_value_is_refused(self):
+        stderr = self.refusal("--session")
+        for name in GESTURES:
+            self.assertIn(name, stderr, "the refusal of a bare --session does not name %r: %s"
+                          % (name, fold(stderr)))
+
+    def test_a_value_that_is_not_a_gesture_is_refused(self):
+        stderr = self.refusal("--session", "wat")
+        self.assertIn("wat", stderr, "the refusal does not name the value it got: %s" % fold(stderr))
+
+    def test_stop_without_a_port_is_refused(self):
+        stderr = self.refusal("--session", "stop")
+        self.assertIn("--port", stderr, "the refusal does not say what stop needs: %s" % fold(stderr))
+
+    def test_a_port_that_is_not_a_port_number_is_refused(self):
+        for bad in ("nonsense", "99999", ""):
+            with self.subTest(port=bad):
+                proc = run_mmdm("--session", "start", "--port", bad, timeout=180)
+                self.assertEqual(proc.returncode, 2,
+                                 "--session start --port %r reported rc=%d (a refusal is 2): stdout=%r "
+                                 "stderr=%r" % (bad, proc.returncode, fold(proc.stdout),
+                                                fold(proc.stderr)))
+                self.assertEqual(proc.stdout.strip(), "",
+                                 "--session start --port %r printed %r although nothing was done"
+                                 % (bad, fold(proc.stdout)))
+
+    def test_the_same_option_twice_is_refused(self):
+        stderr = self.refusal("--session", "start", "--port", "1", "--port", "2")
+        self.assertIn("--port twice", stderr, "the refusal does not name the doubled option: %s"
+                      % fold(stderr))
+
+    def test_an_option_this_gesture_does_not_take_is_refused(self):
+        stderr = self.refusal("--session", "start", "--wat")
+        self.assertIn("--wat", stderr, "the refusal does not name the option: %s" % fold(stderr))
+
+
+# BLOCK-MODULE: block_partition
+
+
+def block_partition():
+    """本模块的 24 条用例划成四块：一次共享宿主上的读数 / 有界等待那一臂 / 只答不退那一臂 / 其余。
+
+    这份声明只说**独立性**（哪些用例可以重叠），不说调度 —— 块数固定是四、不跟随 -j（ADR-0027）。
+    它跑在规划阶段，所以**纯且廉价**：没有进程、没有文件，只有方法对象引用（改名 / 删用例会在这里
+    当场炸）与每块一条理由。
+
+    四块为什么彼此独立：每一块自己起进程（各自起宿主 / 起 --session host / 只跑 mmdm.exe 的那几条），
+    端口由系统给，本模块**一件产物都不写**（没有临时目录、没有共享路径），也没有共享的可变状态；
+    其中最贵的那两块各自只在等一个**钟界**（父进程那个 5 s 的界、stop 那个 10 s 的地板）。
+    所以四块可以重叠跑，而"这一块跑哪些用例"对每一块都是确定的。
+    """
+    return (
+        block("whole-path",
+              "一次真的**起-问-收**：这一块里的 6 条读数都取自同一台宿主（同一个端口、同一条连接"
+              "形状、同一次 stop），所以它们必须同块。它与另外三块的进程、端口、宿主都不相交"
+              "（本模块不写任何产物）。",
+              TheWholePathTest.test_the_start_line_carries_the_port_and_the_pid,
+              TheWholePathTest.test_the_port_status_agrees_with_what_start_printed,
+              TheWholePathTest.test_the_ordinary_answer_carries_the_shared_session_state_block,
+              TheWholePathTest.test_the_host_process_is_the_non_qt_program,
+              TheWholePathTest.test_the_ops_only_the_interface_layer_could_answer_are_refused_by_name,
+              TheWholePathTest.test_stop_lets_the_host_go_and_it_is_really_gone),
+
+        block("bounded-wait",
+              "父进程**有界等待**那一臂（反证）：它自己要起一台**不发布**端口号的宿主，等父进程那个"
+              " 5 s 的界到点，然后读它收掉的那个 pid 与那个端口。它与另外三块不相交（自己的进程、"
+              "自己的端口），而且是这一族里唯一的**地板**（等一个界，与负载无关）。",
+              TheBoundedWaitTest.test_the_timeout_says_nothing_happened_and_collects_the_child),
+
+        block("quit-really-goes",
+              "让它退那一臂（反证）：它自己要起一台**只答不退**的宿主，等 stop 那个 10 s 的地板到点，"
+              "再自己把它收掉。它与另外三块不相交（自己的进程、自己的端口）。",
+              TheQuitReallyGoesTest.test_an_answer_only_quit_reads_as_ran_but_judged_no),
+
+        block("the-rest",
+              "其余 16 条：--session host 原地阻塞那一条、整条路不起窗口进程那三条、库图那三条、"
+              "起会话不作算子那三条、拒绝那六条。每一条都是自己的进程（有几条连进程都不起，只读"
+              " build.ninja 与 compile_commands.json），彼此独立，与上面三块也不相交。",
+              TheHostGestureTest.test_the_host_blocks_and_a_named_quit_ends_it,
+
+              TheNoWindowProcessTest.test_this_path_started_no_window_process,
+              TheNoWindowProcessTest.test_a_doctored_account_with_a_window_launch_goes_red,
+              TheNoWindowProcessTest.test_an_account_that_started_nothing_reads_as_a_problem,
+
+              TheLibraryGraphTest.test_the_command_line_program_links_no_qt,
+              TheLibraryGraphTest.test_the_port_core_and_the_session_library_link_no_qt,
+              TheLibraryGraphTest.test_the_port_core_tus_compile_without_qt_or_the_interface_layer,
+
+              TheGestureIsNotAnOperatorTest.test_the_gesture_names_are_not_operators,
+              TheGestureIsNotAnOperatorTest.test_a_doctored_registry_goes_red_and_names_the_gesture,
+              TheGestureIsNotAnOperatorTest.test_the_help_carries_the_gesture,
+
+              TheNamedRefusalsTest.test_naming_the_gesture_without_a_value_is_refused,
+              TheNamedRefusalsTest.test_a_value_that_is_not_a_gesture_is_refused,
+              TheNamedRefusalsTest.test_stop_without_a_port_is_refused,
+              TheNamedRefusalsTest.test_a_port_that_is_not_a_port_number_is_refused,
+              TheNamedRefusalsTest.test_the_same_option_twice_is_refused,
+              TheNamedRefusalsTest.test_an_option_this_gesture_does_not_take_is_refused),
+    )
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

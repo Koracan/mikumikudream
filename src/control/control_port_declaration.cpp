@@ -26,7 +26,7 @@ std::string op_names_joined(const char* separator)
 //
 //   这个端口收哪几条请求、每条收哪几个字段、哪几条是**控制类**：五格都住在这一处。列在这里的
 //   顺序就是出口报出来的顺序，也是文档那几节的顺序（status / run_operator / run_script /
-//   widgets / phases / kill）—— 与派发那一处的判断顺序一致。
+//   widgets / phases / kill / quit）—— 与派发那一处的判断顺序一致。
 //
 //   takes 一格里写的是**请求字段**的名字（逗号分隔；空 = 一个都不收），与
 //   ControlPortControlRequest::takes 是同一份文字：控制类那一张表就是从这张表里过滤出来的。
@@ -67,6 +67,16 @@ const std::vector<ControlPortOpDecl>& control_port_ops()
          "", true,
          "it has to answer while the window's thread is stuck: queued behind the very thing it is "
          "supposed to kill, it would be the same as not doing it at all"},
+        //   宿主的生死住端口 —— 这是"让它退"那一条。一条**控制类**请求（答案不带会话读数）：没有
+        //   窗口的那台宿主与窗口那一台答的是同一个结局（进程按 rc=0 收摊）。谁发起它、父进程怎么
+        //   有界等它，住在命令行那一侧（cli/session_host.cpp 的 --session start / stop）。
+        {"quit",
+         "ask this host to go down: it answers, and then it exits",
+         "", true,
+         "it is the one request that ends the thing answering it, so it must not be queued behind "
+         "whatever the host's thread is doing: a host whose port is still there but whose thread is "
+         "stuck would otherwise be a host nobody can stop. Its answer carries no session readings "
+         "(nothing on that thread takes part in it)"},
     };
     return kOps;
 }
@@ -290,6 +300,10 @@ const std::vector<ControlPortField>& control_port_control_block_fields()
 //   /5 动的那一处：run / run_script 的答案里 logs 那一格的意思变了 —— 它是**会话账的新行**，不再是
 //   命令日志的新行（会话记下自己发生过什么，前端那一本账是另一份记录）；同一格里那些文本因此换了来源，
 //   旧号下它读到的另一种东西不许被悄悄改写，所以换号。
+//
+//   新加的那条控制类请求（quit）**不动这个号**：加一条请求名对读旧号的客户端是**加法的**（它不用
+//   它就看不见），而真正会改答案形状的那几件（会话读数少一格、多按需块、多"本宿主服务哪些请求"）
+//   都还没落地 —— 那几件与这份号的说明、随包文档与 SKILL 的渲染源一起**一次**说清（升号只升一次）。
 const char* control_port_protocol() { return "mmdm.control/5"; }
 const char* control_port_preference_file_name() { return "control-port"; }
 const char* control_port_published_file_name() { return "control-port.json"; }

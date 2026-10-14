@@ -1,6 +1,7 @@
 // 这里**只读注册表**，绝不 execute 任何算子 —— help 与 --api-json 都不许有副作用。
 #include "cli/api_json.h"
 #include "cli/embedded_python.h"
+#include "cli/session_host.h"   // --session 那一条手势（命令行自己的入口，不是算子）
 #include "operators/registry.h"
 #include "runtime/data_dirs.h"
 
@@ -75,6 +76,8 @@ void print_usage(std::ostream& os) {
           "  mmdm --python-info                    which CPython runtime this exe will use, and why\n"
           "  mmdm --api-json                      the registry as machine-readable JSON (reads it, runs nothing)\n"
           "  mmdm --data-dir                       where portable data goes (creates it), and why\n"
+          "  mmdm --session start [--port <n>]    start a background host; it prints the port and the pid\n"
+          "  mmdm --session stop --port <n>       ask that host to go down (the number start printed)\n"
           "\n"
           "(--help only reads the operator registry; it never executes an operator)\n"
           "\n"
@@ -272,6 +275,12 @@ int main(int argc, char** argv) {
             return mmdm::exit_code_refused();
         }
         return run_data_dir_command();
+    }
+    //   宿主的生死是**命令行自己的入口**（起会话 / 让它退 / 宿主自己那一条内部手势），
+    //   **不做成算子** —— 进了算子注册表，它就会出现在窗口菜单、控制台与 mcp 里（Story 19）。
+    //   这里的解析与拒绝都在 cli/session_host.cpp 那一处。
+    if (first == "--session") {
+        return mmdm::run_session_gesture(std::vector<std::string>(args.begin() + 1, args.end()));
     }
     if (first == "-b" || first == "--batch") {
         return run_batch(args);
