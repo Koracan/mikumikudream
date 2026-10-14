@@ -37,3 +37,14 @@ Parsing human text can only recover what somebody remembered to type. Its failur
 - **The portable package gains files.** The package is itself a product, so its contents change; what the files mean does not, and the two-way deployment whitelist has to move with them or the "nothing in the package is unexplained" check goes red.
 - **The spelling of the exit is fixed by the change that implements it.** This decision fixes that there is exactly one such exit and what it must carry, not what the flag is called.
 - **Product semantics: no change to any physical product.** PMX, VMD, ABC and manifest bytes are untouched; the growth is in the package's file list.
+
+## Addendum (2026-10-14): the prose source beside the renderer, and what it may carry
+
+Each of the three documents this package ships - the Python API document, the skill, the control-port document - splits its input in two: the machine-readable exit on one side, and a **prose source that sits beside its renderer** on the other. The exit carries every name and every number those documents show; the prose source carries the skeleton, the sentences the exit cannot give, and the examples that have to run.
+
+That arrangement holds on one condition, and the condition is now a criterion instead of a convention: **a prose source writes no name and no number of its own.** A name or a number goes in as a marker the renderer resolves against the exit - `{{name}}` alone on a line where a whole passage is rendered, `{{kind:key}}` inside a sentence - and a marker whose key the exit does not report is an error that names that key. Four criteria hold each prose source to this: its `## ` headings are the section table its own renderer pins (same sections, same order), it carries no digit outside a marker, it carries no table row, and it writes no name the exit declares between backticks - the set of names is built out of the exit, so there is no hand-written list to drift. Those four live in one implementation, read by all three prose sources and by the three renderers that render and judge them.
+
+A fenced code block is the one exception, and it is bounded. An example's value is that it really runs - a criterion feeds those lines to the program unchanged - so the digits and the code names inside it are judged by that execution and not by the shape criteria. A fence that is never closed is red, so the exception cannot quietly grow past the block; a digit or a declared name on a prose line is still red, and that criterion names the line and the name.
+
+This still pins no wording: what is judged is where a name or a number came from, not how the sentence around it reads. What it buys is the one sentence the exit cannot state about itself - every name and every number in those three documents was read from the binary shipped beside them, because a prose source has no other way to carry one.
+

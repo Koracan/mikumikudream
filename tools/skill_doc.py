@@ -23,6 +23,15 @@ SKILL 自己只有 name / description 头（harness 的目录里显示的
     一句摘要取自出口的哪一块**按组分辨**：索引上那一节的身份是（组，标题，区间）—— 同名的标题可以
     有两节，只按标题字符串查表的话两节会读成一节，"这一节取错了"也永远判不出来。
 
+散文源那一半另有四条**结构上的规矩**，三份散文源共用那一处实现（tools/prose_forms.py），判据也读它：
+骨架对账（散文源的 `## ` 标题 == SKILL_SECTIONS）、一个数字都不许有、一行表格都不许有、一个出口
+声明过的名字都不许写成反引号 token —— 名字要么不写、要么经注入进来。句子中间点名与报一个数走
+**行内**那一处注入 `{{类:键}}`（整段那一处是 `{{名字}}` 独占一行；控制端口那份文档是先例），
+它与整段注入同一处实现，回填的是**出口自己报的那一个名字 / 那一个数**（散文写的是"哪一格"）。出口
+里按类与键找不到它的时候：名字那一类回填散文写的那一个、由 prose_forms.inline_problems 判红并点名
+那一行与那个键，数那一类抛并点名它。于是"这份 SKILL 里每一个名字都是那个二进制真的有的"这句话
+由那一组判据钉着。
+
 逐字节可复现：没有时间戳、没有绝对路径（构建机路径那一条由 tests 的判据搜针）。行尾由**两棵树各自的
 规则**管住，谁也不靠仓库根通配（ADR-0016）：
 
@@ -43,6 +52,7 @@ import os
 import re
 
 import api_doc
+import prose_forms
 
 #: 包内路径：与那份文档同层、同一个目录（docs/）。
 SKILL_DOC_DIR = api_doc.API_DOC_DIR
@@ -59,6 +69,11 @@ PROSE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), PROSE_NAME
 
 #: 指的那一份文档（与 SKILL 同层；被复制出去时它们一起走）。
 SKILL_REFERENCE = "./" + api_doc.API_DOC_NAME
+
+#: 骨架（两节，顺序 = 散文源里的顺序 = 渲染出来的那份 SKILL 里的顺序）：名字与顺序钉在这里，"这一
+#: 份 SKILL 有两节、一节不少一节不多、顺序就是这样"这句话才由判据说得出来（散文源给出顺序，这里的
+#: 这一份给出"就是这几节"）。判据是 prose_forms.skeleton_problems（三份散文源同一处实现）。
+SKILL_SECTIONS = ("## How to call it", "## Where the interfaces are written down")
 
 #: frontmatter：harness 的目录里显示的就是这两格。
 SKILL_FRONTMATTER = "---"
@@ -227,9 +242,15 @@ def pointer_lines(payload, doc_text):
             for (heading, start, end), group in zip(sections, groups)]
 
 
-def skill_doc_lines(payload, doc_text):
-    """整份 SKILL 的每一行：散文源 + 空行 + 指针行。"""
-    out = list(prose_lines())
+def skill_doc_lines(payload, doc_text, prose=None):
+    """整份 SKILL 的每一行：散文源（行内注入回填之后）+ 空行 + 指针行。
+
+    散文源里的**行内**注入（`{{类:键}}`，见 prose_forms.expand_inline）在这一步回填成出口自己报的
+    那一个名字：那句人话里点着的名因此与出口对账，而不是抄在散文里。prose 给定则用给定那一份
+    （判据的反证用它，不必去改磁盘上那份散文源）—— 与另外两个渲染器那个口子同形。
+    """
+    out = [prose_forms.expand_inline(payload, line)
+           for line in (prose_lines() if prose is None else prose)]
     while out and not out[-1].strip():
         out.pop()
     out.append("")
@@ -237,9 +258,9 @@ def skill_doc_lines(payload, doc_text):
     return out
 
 
-def skill_doc_text(payload, doc_text):
+def skill_doc_text(payload, doc_text, prose=None):
     """整份 SKILL 的文本（恒为 LF、末尾一个换行）。"""
-    return chr(10).join(skill_doc_lines(payload, doc_text)) + chr(10)
+    return chr(10).join(skill_doc_lines(payload, doc_text, prose)) + chr(10)
 
 
 def _pointer_pattern():
@@ -411,13 +432,35 @@ def _pointer_problems(payload, doc_text, skill_text):
     return problems
 
 
-def skill_doc_problems(payload, doc_text, skill_text):
-    """SKILL == 那份文档 == 那个出口（指针双向）。-> [点名的行]（空 = 一致）。
+def _prose_problems(prose, payload):
+    """散文源那一半的四条（骨架 / 数字 / 表格 / 名字）-> [点名的行]（空 = 一致）。
+
+    四条只许有一处实现，所以它们住在 prose_forms，三个渲染器读的都是那一份；这里只把这一份散文源与
+    这一个出口接上去。骨架那一份钉在 SKILL_SECTIONS；表那一条读 api_doc.TABLE_HEADERS（与
+    _table_problems 判渲染出来的那一份用的是**同一个**表头常量：两处各写一份的话，SKILL 里长出一行
+    表格就看不出是"手抄了那份文档的表"）。
+    """
+    problems = prose_forms.skeleton_problems(SKILL_SECTIONS, prose, "skill")
+    problems += prose_forms.prose_fence_problems(prose, "skill")
+    problems += prose_forms.prose_number_problems(prose, "skill")
+    problems += prose_forms.prose_table_problems(prose, "skill", api_doc.TABLE_HEADERS)
+    problems += prose_forms.prose_name_problems(prose, payload, "skill")
+    #   注入那一半：散文里每一个行内 marker 的键都得在出口里找得到（见 prose_forms.inline_problems）。
+    problems += prose_forms.inline_problems(prose, payload, "skill")
+    return problems
+
+
+def skill_doc_problems(payload, doc_text, skill_text, prose=None):
+    """SKILL == 那份文档 == 那个出口（指针双向），外加散文源那一半的四条。-> [点名的行]（空 = 一致）。
 
     每一条都说清判了什么 / 期望 / 实际。这里**没有**"两份文档互相对账"那样的东西：两份是同一次渲染
     的两个产物；判的是**指针**，以及那一节集合与出口**经那一个渲染器**产出的集合是否同一个。
+    散文源那一侧判的是那四条结构上的规矩（骨架 / 数字 / 表格 / 名字，一个实现住在 prose_forms）：
+    那份 SKILL 里每一个名字与每一个数字都因此证明来自那个出口。prose 给定则判给定那一份。
     """
-    problems = _header_problems(skill_text)
+    lines = prose_lines() if prose is None else [str(line) for line in prose]
+    problems = _prose_problems(lines, payload)
+    problems += _header_problems(skill_text)
     problems += _table_problems(skill_text)
     problems += _pointer_problems(payload, doc_text, skill_text)
     return problems

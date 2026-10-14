@@ -29,20 +29,20 @@ the digest of the session's edit data, the bytes of the motion it would write ba
 identity of the batch the viewport would upload, the readings the panels hold, and how long each
 phase of the work has taken so far are absent. They appear only in the answer that names them - a cell
 nobody named is absent, never the copy of an earlier answer, so do not guess when a cell will be there.
-Naming them means: `mmdm.invoke_operator('evidence')` for the digest and the product bytes with
-their sha, `mmdm.invoke_operator('appearance')` for the upload identity with its frame and its
-vertex and index counts, and the control port's own `widgets` and `phases` requests for the panel
+Naming them means: `{{module:mmdm}}.{{module_entry:invoke_operator}}('{{operator:evidence}}')` for the digest and the product bytes with
+their sha, `{{module:mmdm}}.{{module_entry:invoke_operator}}('{{operator:appearance}}')` for the upload identity with its frame and its
+vertex and index counts, and the control port's own `{{op:widgets}}` and `{{op:phases}}` requests for the panel
 readings and the phase accumulations.
 
 A session shows one of two previews, and which one it is decides what a reading means. The real-time
 preview is the one you look at: the world goes on from the state it has, so it is what the person
 editing sees, and it is not reproducible. The export preview is the one delivery and criteria read:
 the same reading comes back bit for bit. The shortest path to a reproducible reading is therefore to
-switch the session to the export preview first and then ask for it - `--preview` names the mode when
-the session is opened, and `export` is what a session runs unless it is asked for the other.
+switch the session to the export preview first and then ask for it - `{{parameter:preview}}` names the mode when
+the session is opened, and `{{value:export}}` is what a session runs unless it is asked for the other.
 
-That mode is a cell of the session's own state, and three entries say it the same way: `--preview`
-declares it when the session is opened, the operator `set_preview` sets it (it sets the value
+That mode is a cell of the session's own state, and three entries say it the same way: `{{parameter:preview}}`
+declares it when the session is opened, the operator `{{operator:set_preview}}` sets it (it sets the value
 it is given and never toggles, and a name that is not one of the two is refused by name instead of
 falling back to the default), and the window's View menu carries that same command. A session whose
 window is a real one this platform can actually draw in opens in the real-time preview; every other
@@ -56,7 +56,7 @@ state it has, and going there and back leaves the export preview's readings exac
 
 Editing means the same thing in both previews: the same edit writes the same bytes, bit for bit, so
 the real-time preview cannot reach the product - delivery and the bake read the export preview. The
-other command here is `reset_physics`: it discards the world's history and reseeds the world on the
+other command here is `{{operator:reset_physics}}`: it discards the world's history and reseeds the world on the
 frame the session stands on, then carries on. It does not touch the motion, it does not move the
 frame number, and it is not an edit, so it leaves no undo entry. It does something only in the
 real-time preview, and is refused by name elsewhere.

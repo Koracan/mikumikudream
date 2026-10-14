@@ -15,9 +15,16 @@ tools/control_port_prose.md（骨架那十节，以及出口给不出的那几�
 
 散文源那一条规矩是**结构上成立**的：散文里没有一条名字、也没有一个数字 —— 名字与数字整段由出口
 注入（marker 那一行被替换成渲染出来的那一段），所以"散文复述了出口已经声明的东西"在判据上表现为
-两类红：marker 之外**一个数字都不许有**（那几条数与协议号因此写不进去），以及散文里**一行表格都不
-许有**（名字只能经渲染进到文档里）。同一份出口渲染两次逐字节相同那一条，靠的是"没有时间戳、没有
-绝对路径、行尾恒 LF"。
+三类红：marker 之外**一个数字都不许有**（那几条数与协议号因此写不进去）、散文里**一行表格都不许
+有**（名字只能经渲染进到文档里），以及**名字必须来自出口**（散文源里写成反引号的那种 token 认，
+对照集合由出口构造：出口声明过的名字一个都不许手写，要写它就用注入）。同一份出口渲染两次逐字节
+相同那一条，靠的是"没有时间戳、没有绝对路径、行尾恒 LF"。
+
+那四条判据（骨架对账 / 不许有数字 / 不许有表格行 / 名字必须来自出口）与那一处**行内**注入
+（`{{类:键}}`：句子中间点名与报一个数，回填出口自己报的那一个名字 / 那一个数）今天住在
+tools/prose_forms.py，**三份散文源与三个渲染器共读那一处实现**：这一份是先例，另外两份（那份 Python
+API 文档与 SKILL）照同一条形状收严。围栏代码块是那四条里唯一的例外（那段示例真的会被跑，里面的
+数字与代码里的名字不判；例外不许宽出围栏块之外）。
 
 用法：
 
@@ -29,6 +36,8 @@ import io
 import json
 import os
 import re
+
+import prose_forms
 
 # ---- 包内那一份住在哪儿（与那份 Python API 文档、SKILL 同层）----
 
@@ -71,8 +80,8 @@ SECTION_PREFIX = "### "
 #   widget_fields / phase_fields / status_fields / limit_fields / control_absent_fields /
 #   control_block_fields）：
 #   于是"这一张表"在出口里、在渲染里、在判据里是同一个名字，不需要第二份对照表。
-MARKER_PREFIX = "{{"
-MARKER_SUFFIX = "}}"
+MARKER_PREFIX = prose_forms.MARKER_PREFIX
+MARKER_SUFFIX = prose_forms.MARKER_SUFFIX
 FIELD_TABLE_KEYS = ("request_fields", "response_fields", "widget_fields", "phase_fields",
                     "status_fields", "limit_fields", "control_absent_fields", "control_block_fields")
 #: 出口里那两把数的键（名字由出口的形状钉住，见 src/cli/api_json.h）：连接上限与轮询间隔。
@@ -234,15 +243,13 @@ def prose_lines():
 
 
 def is_marker(line):
-    """这一行是不是"这里整段由出口渲染"的那个 marker。"""
-    stripped = str(line).strip()
-    return stripped.startswith(MARKER_PREFIX) and stripped.endswith(MARKER_SUFFIX)
+    """这一行是不是**整段**注入那一处的 marker（`{{名字}}` 独占一行；形状住在 prose_forms）。"""
+    return prose_forms.is_block_marker(line)
 
 
 def marker_name(line):
-    """marker 那一个名字（{{name}} -> name）。"""
-    stripped = str(line).strip()
-    return stripped[len(MARKER_PREFIX):-len(MARKER_SUFFIX)].strip()
+    """整段 marker 那一个名字（{{name}} -> name）。"""
+    return prose_forms.block_marker_name(line)
 
 
 def _protocol_lines(payload):
@@ -339,7 +346,9 @@ def doc_lines(payload, prose=None):
         if is_marker(line):
             out += _marker_lines(payload, marker_name(line))
         else:
-            out.append(line)
+            #   行内那一处注入（`{{类:键}}`，见 prose_forms.expand_inline）：这一份散文源今天一个名字
+            #   与一个数字都没写，所以这里今天什么都不换 —— 形状照样接上，三份散文源同一处实现。
+            out.append(prose_forms.expand_inline(payload, line))
     while out and not out[-1].strip():
         out.pop()
     return out
@@ -454,19 +463,11 @@ def number_rows(text):
 # ============================ 判据 ============================
 
 def _skeleton_problems(prose, text):
-    """那十节：一节不少、一节不多、顺序就是 DOC_SECTIONS（散文源那一份骨架也必须同一条）。"""
-    problems = []
-    found = [line for line in text.splitlines() if line.startswith(GROUP_PREFIX)]
-    if found != list(DOC_SECTIONS):
-        problems.append("control-port-skeleton: the document's sections are %r, this document has"
-                        " exactly %d of them in this order: %r"
-                        % (found, len(DOC_SECTIONS), list(DOC_SECTIONS)))
-    source = [str(line) for line in prose if str(line).startswith(GROUP_PREFIX)]
-    if source != list(DOC_SECTIONS):
-        problems.append("control-port-skeleton: the prose source's sections are %r, they have to be"
-                        " the same %d in the same order: %r"
-                        % (source, len(DOC_SECTIONS), list(DOC_SECTIONS)))
-    return problems
+    """那十节：一节不少、一节不多、顺序就是 DOC_SECTIONS（散文源那一份骨架也必须同一条）。
+
+    一个实现住在 prose_forms.skeleton_problems（三份散文源共用）：这里只把这份节表与这两个读法接上去。
+    """
+    return prose_forms.skeleton_problems(DOC_SECTIONS, prose, "control-port", text)
 
 
 def _marker_problems(prose):
@@ -494,33 +495,42 @@ def prose_number_problems(prose):
     """散文源里**一个数字都不许有**（那几条数与协议号因此写不进散文：它们由出口渲染）。
 
     这是"散文不许手写那一格数"那一半：协议号里也有一个数字，所以同一条判据连着协议号一起判。
-    反证见 tests/test_84_api_json_exit.py 的 TheControlPortDocumentCounterProofTest。
+    一个实现住在 prose_forms.prose_number_problems（三份散文源共用）；反证见
+    tests/test_84_api_json_exit.py 的 TheControlPortDocumentCounterProofTest。
     """
-    problems = []
-    for number, line in enumerate((str(item) for item in prose), 1):
-        found = DIGITS.findall(line)
-        if found:
-            problems.append("control-port-prose-number: line %d of the prose source carries the number"
-                            " %s; the numbers this document shows (the three limits, the connection"
-                            " cap, the poll interval) and the protocol name are rendered from the"
-                            " machine-readable export, not written in the prose: %r"
-                            % (number, ", ".join(found), line.strip()[:80]))
-    return problems
+    return prose_forms.prose_number_problems(prose, "control-port")
+
+
+def _prose_fence_problems(prose):
+    """围栏块那两行成不成对（例外不许宽到盖住散文行；一个实现住在 prose_forms）。"""
+    return prose_forms.prose_fence_problems(prose, "control-port")
+
+
+def _prose_name_problems(prose, payload):
+    """散文源里一个出口声明过的名字都不许有（写成反引号的那种 token 认；一个实现住在 prose_forms）。
+
+    这一份散文源今天一个反引号 token 都没有（名字与数字整段由出口渲染）—— 它是"零名字"那一半的
+    先例；判据照样接上：谁往散文里写回一个名字（例如 `kill`）就红并点名那一行与那个名字。
+    """
+    return prose_forms.prose_name_problems(prose, payload, "control-port")
+
+
+def _prose_marker_problems(prose, payload):
+    """散文里每一个行内 marker 的键都得在出口里找得到（一个实现住在 prose_forms）。
+
+    这一份散文源今天一个行内 marker 都没有；判据照样接上：谁写一个出口不报的键进去，那一条就红
+    并点名那一行与那个键。
+    """
+    return prose_forms.inline_problems(prose, payload, "control-port")
 
 
 def _prose_table_problems(prose):
-    """散文源里**一行表格都不许有**：表整段由出口渲染（名字只能经渲染进到文档里）。"""
-    problems = []
-    for number, line in enumerate((str(item) for item in prose), 1):
-        stripped = line.strip()
-        if stripped.startswith("|"):
-            problems.append("control-port-prose-table: line %d of the prose source is a table row (%r):"
-                            " the tables live in the export and are rendered into the document"
-                            % (number, stripped[:60]))
-        elif stripped in TABLE_HEADERS:
-            problems.append("control-port-prose-table: line %d of the prose source repeats the table"
-                            " header %r: that table belongs to the export" % (number, stripped))
-    return problems
+    """散文源里**一行表格都不许有**：表整段由出口渲染（名字只能经渲染进到文档里）。
+
+    一个实现住在 prose_forms.prose_table_problems（三份散文源共用；表头那一组常量由这边给，
+    因为"这一份文档有哪几张表"是这份渲染器的事实）。
+    """
+    return prose_forms.prose_table_problems(prose, "control-port", TABLE_HEADERS)
 
 
 def _protocol_problems(payload, text):
@@ -732,15 +742,19 @@ def control_port_doc_problems(payload, text, prose=None):
     它收的字段、它走的信封）、每一张字段表（名字双向、必填与说明逐字）、那几条数与每一个数字、
     控制类那一张表、退出码那一张表、协议号恰好一处。
 
-    散文源那两条：marker 每一个恰好一次（名字与数字整段由出口注入），散文源里一个数字都不许有
-    （那几条数与协议号因此写不进散文里）。prose 给定则判给定那一份（反证用它）。
+    散文源那几条：整段 marker 每一个恰好一次、围栏块成对、一个数字都不许有（那几条数与协议号因此
+    写不进散文里）、一行表格都不许有、一个出口声明过的名字都不许写成反引号 token、每一个行内 marker
+    的键都在出口里找得到。prose 给定则判给定那一份（反证用它）。
     """
     lines = prose_lines() if prose is None else [str(line) for line in prose]
     problems = []
     problems += _skeleton_problems(lines, text)
     problems += _marker_problems(lines)
+    problems += _prose_fence_problems(lines)
     problems += prose_number_problems(lines)
     problems += _prose_table_problems(lines)
+    problems += _prose_name_problems(lines, payload)
+    problems += _prose_marker_problems(lines, payload)
     problems += _protocol_problems(payload, text)
     problems += _op_problems(payload, text)
     problems += _field_table_problems(payload, text)

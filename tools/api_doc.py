@@ -29,6 +29,20 @@
 读散文源时**按行归一化**（`splitlines()`）再用 LF 拼回去，与另外两份散文源（控制端口的、SKILL 的）
 同一形状：同一份内容在任何检出配置下渲染出同一串字节（散文源本身落在 tools/ 那条确定行尾规则下）。
 
+散文源那一半另有一组**结构上的规矩**，三份散文源共用那一处实现（tools/prose_forms.py），判据也读它：
+
+  * 骨架对账：散文源的 `## ` 标题（顺序在内）必须等于 API_DOC_SECTIONS；
+  * 一个数字都不许有（marker 之外、围栏块之外）；
+  * 一行表格都不许有；
+  * 一个出口声明过的名字都不许写成反引号 token —— 名字要么不写、要么经注入进来。
+
+句子中间点名与报一个数走**行内**那一处注入 `{{类:键}}`（整段那一处是 `{{名字}}` 独占一行，走上面
+那一族）：它与整段注入同一处实现（prose_forms.expand_inline），回填的是**出口自己报的那一个名字 /
+那一个数**（散文写的是"哪一格"）。出口里按类与键找不到它的时候：名字那一类回填散文写的那一个，
+由 prose_forms.inline_problems 判红并点名那一行与那个键（那份文本里于是写着一个这个二进制没有的
+名字）；数那一类抛并点名它 —— 散文里一个数字都不许有。围栏块里那段示例是那四条里唯一的例外：它
+真的会被跑（判据把围栏块那几行原样喂给程序），里面的数字与代码里的名字因此不判。
+
 为什么"渲染"与"判据"必须共用这一份：文档是从出口渲染的，所以"加一个算子忘了写文档"这件事
 只可能以**另一种**方式发生（判据读的是另一套解析）。两套形状各写一份的话，"文档漏了一个算子"
 永远判不出来 —— 于是这里给出 api_doc_problems(payload, text, prose=None)：它把文档解析回结构，与
@@ -44,6 +58,8 @@
 
 import io
 import os
+
+import prose_forms
 
 #: 包内路径：与 README 同层的一个目录（docs/）。
 API_DOC_DIR = "docs"
@@ -82,6 +98,11 @@ API_DOC_ENTRY_NOTE_GROUPS = ((API_DOC_MODULE_KEY, API_DOC_ENTRIES_HEADING),
 API_DOC_MODULE_GROUPS = tuple(group for _key, group in API_DOC_ENTRY_NOTE_GROUPS)
 #: 模块那一组底下**不是** entry 用法介绍的那两节（它们说的是整块模块，不是某一条 entry）。
 API_DOC_MODULE_OTHER_SECTIONS = (API_DOC_CODES_HEADING, API_DOC_REFUSALS_HEADING)
+#: 骨架（五个组，顺序 = 散文源里的顺序 = 渲染出来的那份文档里的顺序）：名字与顺序都钉在这里，
+#: "这一份文档有五节、一节不少一节不多、顺序就是这样"这句话才由判据说得出来（散文源给出顺序，
+#: 这里的这一份给出"就是这几节"）。判据是 prose_forms.skeleton_problems。
+API_DOC_SECTIONS = (API_DOC_ENTRIES_HEADING, API_DOC_GUI_HEADING, API_DOC_READING_HEADING,
+                    API_DOC_PREVIEWS_HEADING, API_DOC_OPERATORS_HEADING)
 #: 文档里的"组"：一个 `## ` 标题开的那一段，`### ` 那一节属于它上面最近的**一组**。
 #: 为什么要按组分：一节的身份是（组，标题，区间）—— 标题字符串本身指认不了一节（同一个名字可以
 #: 在两处当标题，`## ` 那一行与它下面某个 `### ` 小节也是两种读法），所以"这一节的那一句摘要取自
@@ -116,8 +137,10 @@ API_DOC_CODE_FENCE_LANG = API_DOC_CODE_FENCE + "python"
 
 # ---- marker：散文源里"这一段由出口渲染"（独占一行，形状与那份控制端口文档同一族）----
 
-MARKER_PREFIX = "{{"
-MARKER_SUFFIX = "}}"
+#: 两处形状的外壳与读数都住在 prose_forms（三份散文源共用一处实现）：整段 marker（`{{名字}}` 独占
+#: 一行）与行内 marker（`{{类:键}}`，见那边的 expand_inline）。这里只把名字接下来用。
+MARKER_PREFIX = prose_forms.MARKER_PREFIX
+MARKER_SUFFIX = prose_forms.MARKER_SUFFIX
 #: 出口里那一格值渲染成一行的那两个名字（那一行的前缀是形状常量，值是出口报的）。
 MARKER_VERSION = "version"
 MARKER_SCHEMA = "schema"
@@ -169,15 +192,13 @@ def prose_lines():
 
 
 def is_marker(line):
-    """这一行是不是"这一段由出口渲染"的那个 marker。"""
-    stripped = str(line).strip()
-    return stripped.startswith(MARKER_PREFIX) and stripped.endswith(MARKER_SUFFIX)
+    """这一行是不是**整段**注入那一处的 marker（`{{名字}}` 独占一行；形状住在 prose_forms）。"""
+    return prose_forms.is_block_marker(line)
 
 
 def marker_name(line):
-    """marker 那一个名字（{{name}} -> name）。"""
-    stripped = str(line).strip()
-    return stripped[len(MARKER_PREFIX):-len(MARKER_SUFFIX)].strip()
+    """整段 marker 那一个名字（{{name}} -> name）。"""
+    return prose_forms.block_marker_name(line)
 
 
 def is_held(line):
@@ -427,7 +448,9 @@ def _expand(payload, lines, prose):
             index += 1
             continue
         if not is_marker(line):
-            out.append(line)
+            #   行内那一处注入（`{{类:键}}`）是这一行里唯一会被换掉的东西（名字与数字都回填出口
+            #   自己报的那一个），整段 marker 上面那一支已经处理完了（见 prose_forms.expand_inline）。
+            out.append(prose_forms.expand_inline(payload, line))
             index += 1
             continue
         name = marker_name(line)
@@ -632,6 +655,22 @@ def api_doc_sections(text):
             state["block"].append(line)
     flush()
     return sections
+
+
+def _prose_problems(prose, payload):
+    """散文源那一半的四条（骨架 / 数字 / 表格 / 名字）-> [点名的行]（空 = 一致）。
+
+    四条只许有一处实现，所以它们住在 prose_forms，三个渲染器读的都是那一份；这里只把这一份散文源
+    与这一个出口接上去。骨架那一份钉在 API_DOC_SECTIONS（文档有哪几节是文档的形状，顺序由散文源给）。
+    """
+    problems = prose_forms.skeleton_problems(API_DOC_SECTIONS, prose, "api-doc")
+    problems += prose_forms.prose_fence_problems(prose, "api-doc")
+    problems += prose_forms.prose_number_problems(prose, "api-doc")
+    problems += prose_forms.prose_table_problems(prose, "api-doc", TABLE_HEADERS)
+    problems += prose_forms.prose_name_problems(prose, payload, "api-doc")
+    #   注入那一半：散文里每一个行内 marker 的键都得在出口里找得到（见 prose_forms.inline_problems）。
+    problems += prose_forms.inline_problems(prose, payload, "api-doc")
+    return problems
 
 
 def _version_problems(payload, text):
@@ -996,7 +1035,8 @@ def api_doc_problems(payload, text, prose=None):
     tools/api_doc_prose.md 那一个文件 —— 与 control_port_doc 那个口子同形。
     """
     lines = prose_lines() if prose is None else [str(line) for line in prose]
-    problems = _version_problems(payload, text)
+    problems = _prose_problems(lines, payload)
+    problems += _version_problems(payload, text)
     problems += _module_problems(payload, text)
     problems += _gui_module_problems(payload, text)
     problems += _entry_note_problems(payload, text, lines)

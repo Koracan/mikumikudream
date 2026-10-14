@@ -68,7 +68,7 @@ It needs an execution context. A front end with no window, or one whose session 
 operator, is refused by name (ContextRefusedError) with the operator's own one sentence about
 what is missing, and nothing is executed. An operator that has no interactive entry at all
 raises a RuntimeError saying so instead: this front end offers execute only for it, which is
-exit code 3 rather than a refusal.
+exit code {{exit_code:NoInvoke}} rather than a refusal.
 
 ```python
 import mmdm
