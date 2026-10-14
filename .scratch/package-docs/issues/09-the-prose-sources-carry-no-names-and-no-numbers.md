@@ -4,7 +4,7 @@
 
 **Blocked by:** 07
 
-**Status:** landed（2026-10-14 实施；分支 `docs/09-the-prose-sources-carry-no-names-and-no-numbers`，本票一笔提交 —— 三份散文源 + 三个渲染器 + 一个装共用判据的新模块 + 判据 + ADR 补记 + 词汇表 + 票面；验收证据见文末 ## Comments。**三份随包文本的字节零变化**（SKILL / PYTHON-API / CONTROL-PORT 逐字节同，与两份金标 sha 相同）。）
+**Status:** landed（落地：main `f77ac1c0`，一笔 —— 分支 `docs/09-the-prose-sources-carry-no-names-and-no-numbers`；实施读数见文末 ## Comments。**三份随包文本的字节零变化**）。tech lead 复核——**退回一处并补做**：`docs/adr/0026` 新加那一节的标题前少了空行（与那一份里另外两个 `## ` 标题形状不一致），补上（`git diff` 逐字只有 1 insertion）。逐字节：我从 git 里取出**改动前那一份渲染器**（`44477565` 的 `tools/`），与改动后那一份对**同一份冻住的出口**各渲染一次 ⇒ doc/skill/port 三份 sha **全同**（`a4b08b61…`/`18164bbb…`、`a7a336d7…`/`8eec8817…`、`ee5f9ca9…`）；三份散文源的形态我自己量过（围栏与 marker 之外的数字 0、表格行 0、**反引号 token 与出口名字集合的交集 0**；204/77/228 行）。它那条最小忠实的偏离我认：名字那一类出口不报该键时**回填 + 判词点名**（不当场抛），因为那两条既有反证臂要从改过名的出口渲染，抛会把「红」变成「error」。集成：[RUN] tier=full jobs=8 elapsed=506.2s cases=3022 pass=3022 fail=0 error=0 skip=0 unknown=0（`build/test-results/20261014T125508Z-full-j8.txt`，`[STAGE] name=package ran=1 rc=0`）、[RUN] tier=self-test jobs=8 elapsed=95.5s cases=260 pass=260 fail=0 error=0 skip=0 unknown=0（`build/test-results/20261014T125745Z-self-test-j8.txt`）。
 
 ## 验收清单
 
