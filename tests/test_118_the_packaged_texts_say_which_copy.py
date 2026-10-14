@@ -354,22 +354,42 @@ def preview_example_from_the_declaration(command, declared):
     return lines
 
 
+def declared_example_problems(text):
+    """文档里每一段围栏块都必须是**声明过的那几段** -> [点名的行]。
+
+    【票 N 重锚】这一族从前数的是"整篇只剩**一段**围栏示例"（票 08 删掉的那一族留下的那一段不许
+    回来）。今天文档里声明过的示例不止一段了（模块那一节那两行脚本 + 每条 entry 的用法介绍各一段），
+    所以判词换成**逐段对账**：每一段围栏块都必须是那几段之一 —— 被删掉的那一族那段示例照样藏不进来
+    （它不属于任何一节，也不长这个形状）。
+    """
+    declared = []
+    module_example = api_doc.api_doc_module_example(text)
+    if module_example is not None:
+        declared.append(list(module_example))
+    for _name, section in sorted(api_doc.api_doc_entry_sections(text).items()):
+        if section.get("example"):
+            declared.append(list(section["example"]))
+    problems = []
+    for block in doc_fenced_examples(text):
+        if list(block) not in declared:
+            problems.append("the document shows a fenced example no section of it declares: %r"
+                            % (block,))
+    return problems
+
 def deleted_preview_example_problems(text):
     """票 08 删掉的那一节（连同那段预览脚本）在渲染出来的文档里**不许留下痕迹**；留下 -> 点名。
 
-    那一族整族删了，所以判词只能判它的缺席：① 没有那一节的 `##` 标题；② 整篇只剩**一段**围栏示例
-    （`## The module` 那两行脚本），而且它不会切预览（会切预览的那一段正是被删掉的那一段）。
+    那一族整族删了，所以判词只能判它的缺席：① 没有那一节的 `##` 标题；② 每一段围栏示例都必须是
+    文档**声明过**的那几段（模块那一节那两行脚本 + 每条 entry 的用法介绍各一段）；③ 声明过的那几段
+    里没有一段会切预览（会切预览的那一段正是被删掉的那一段）。
     """
     problems = []
     headings = [line.strip() for line in str(text or "").splitlines()
                 if line.strip().startswith(api_doc.API_DOC_GROUP_PREFIX)]
     if DELETED_DOC_GROUP in headings:
         problems.append("the document still renders the deleted group %r" % DELETED_DOC_GROUP)
-    examples = doc_fenced_examples(text)
-    if len(examples) != 1:
-        problems.append("the document shows %d fenced examples; only the one under %r belongs there"
-                        % (len(examples), api_doc.API_DOC_ENTRIES_HEADING))
-    for block in examples:
+    problems += declared_example_problems(text)
+    for block in doc_fenced_examples(text):
         if SET_PREVIEW_CALL.search(chr(10).join(block)):
             problems.append("a fenced example in the document still switches the preview: %r" % (block,))
     return problems

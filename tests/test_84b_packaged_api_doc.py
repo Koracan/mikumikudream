@@ -725,7 +725,7 @@ class TheCounterProofSetTest(unittest.TestCase):
     def test_proof_b_a_stale_parameter_flag_turns_the_judgement_red(self):
         def flip_flag(copy):
             text = read_doc(copy)
-            write_doc(copy, text.replace("| --model | yes | yes |", "| --model | no | yes |", 1))
+            write_doc(copy, text.replace("| --model | yes | text |", "| --model | no | text |", 1))
             refresh_manifest(copy, common.api_doc.API_DOC_PATH)
 
         self.assert_red_then_green(flip_flag, "model",

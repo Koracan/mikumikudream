@@ -92,7 +92,7 @@ FIXED_SECTION_SUMMARIES = (
      "what a refusal means, which exception carries it, and the exit code that exception leaves"),
     (api_doc.API_DOC_OPERATORS_HEADING,
      "one section below per visible operator, each with what it does and the parameters it takes"),
-)
+) + api_doc.API_DOC_ENTRY_NOTE_SUMMARIES
 
 #: 文档里"一节" = 一个标题行、"一组" = 一个 `## ` 标题开的那一段。两个前缀与渲染器共用 api_doc
 #: 那两个常量（两处各自写一份的话，渲染器换一个前缀，判据就再也读不懂自己渲染出的那一份）。

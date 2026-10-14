@@ -43,13 +43,15 @@
 
 `docs/` 下那三份（`PYTHON-API.md`、`SKILL.md`、`CONTROL-PORT.md`）都是**打包时**从**刚构建出来的窗口那个程序**
 `MikuMikuDream.exe --api-json` 渲染的，而且是**同一趟、同一个出口**：读一次出口，渲染三份产物（SKILL 里的行号就是
-对着同一趟渲染出来的那份 `PYTHON-API.md` 数的）。那份 Python API 说明整份内容只来自那个出口（注册表的机器
-可读表面：版本 + 每个算子的名字 / 一句摘要 / 参数表 / 可见性 / 是否需要执行上下文 + 模块表面上的两个入口、
-四种拒绝与退出码语义）；控制端口那一份多一个**并排的散文源** `tools/control_port_prose.md`（骨架那十节与出口
-给不出的那几句话；名字与数字整段由出口注入，散文里没有一行表、一个数字）。
+对着同一趟渲染出来的那份 `PYTHON-API.md` 数的）。那份 Python API 说明的名字与表整段来自那个出口（注册表的机器
+可读表面：版本 + 每个算子的名字 / 一句摘要 / 参数表 / 可见性 / 是否需要执行上下文 + 两层模块表面各自的入口、
+四种拒绝与退出码语义），另加写死在 `tools/api_doc.py` 里的那几段散文（模块那一节、每条 entry 各自的用法
+介绍与它那段示例、常规答案里有什么、两种预览）；控制端口那一份多一个**并排的散文源** `tools/control_port_prose.md`
+（骨架那十节与出口给不出的那几句话；名字与数字整段由出口注入，散文里没有一行表、一个数字）。
 
 - 每一份都是"渲染与判据共用一份形状"：那份 Python API 文档是 `tools/api_doc.py` 的 `api_doc_text(payload)` /
-  `api_doc_problems(payload, text)`（少一节 / 多一节 / 少一个参数 / 少一个标记都红并点名是哪一条）；SKILL 是
+  `api_doc_problems(payload, text)`（少一节 / 多一节 / 少一个参数 / 少一条 entry 的用法介绍都红并点名是哪一条）；
+  SKILL 是
   `tools/skill_doc.py` 的 `skill_doc_problems(...)`（指针双向）；控制端口那份是 `tools/control_port_doc.py`
   的 `control_port_doc_problems(payload, text)`（集合与逐条摘要双向）。
 - **逐字节可复现**：没有生成时间、没有绝对路径、行尾恒 LF。

@@ -307,7 +307,7 @@ PACKAGE_TEXT_FILES = (
          component="docs",
          why="the Python API document inside the package: the rendered result of the machine-readable exit of the window program in the package"
              "(MikuMikuDream.exe --api-json), which is the copy that reports every layer this version has -- the module"
-             " surface (two entry points, the four refusals and the exit-code semantics), the window program's own module, what"
+             " surface (how a call is written, one section per entry, the four refusals and the exit-code semantics), the window program's own module, what"
              " an ordinary answer carries, the two previews, plus **one section per visible operator**. A user can read it"
              " right after unpacking, without going online."),
 ) + (

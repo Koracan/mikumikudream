@@ -11,7 +11,7 @@
 为什么"渲染"与"判据"必须共用这一份：文档是从出口渲染的，所以"加一个算子忘了写文档"这件事
 只可能以**另一种**方式发生（判据读的是另一套解析）。两套形状各写一份的话，"文档漏了一个算子"
 永远判不出来 —— 于是这里给出 api_doc_problems(payload, text)：它把文档解析回结构，与出口
-**双向**对账（少一节 / 多一节 / 少一个参数 / 少一个必需标记都点名是哪一条）。
+**双向**对账（少一节 / 多一节 / 少一个参数 / 少一条 entry 的用法介绍都点名是哪一条）。
 
 用法：
 
@@ -40,6 +40,16 @@ API_DOC_PREVIEWS_HEADING = "## The two previews"
 #: 界面层那一层的出口那一节：出口**真的报了**那一块（`python_module_gui`）时才渲染 —— 不走窗口的
 #: 前端里它整个缺席，缺席就是"这一版没有这一层"（不是一张空表）。
 API_DOC_GUI_HEADING = "## The window's module"
+#: 出口那两块的键（一个前端有几层是**它自己的事实**：界面层那一块在不走窗口的前端里整个缺席）。
+API_DOC_MODULE_KEY = "python_module"
+API_DOC_GUI_KEY = "python_module_gui"
+#: 那两块在文档里各自那一组：每条 entry 的用法介绍住在那一条 entry 所属的那一组底下。
+API_DOC_ENTRY_NOTE_GROUPS = ((API_DOC_MODULE_KEY, API_DOC_ENTRIES_HEADING),
+                             (API_DOC_GUI_KEY, API_DOC_GUI_HEADING))
+#: 那几个组（= 上面那两对的第二格）：只有这些组底下的小节才是"某一条 entry 的用法介绍"。
+API_DOC_MODULE_GROUPS = tuple(group for _key, group in API_DOC_ENTRY_NOTE_GROUPS)
+#: 模块那一组底下**不是** entry 用法介绍的那两节（它们说的是整块模块，不是某一条 entry）。
+API_DOC_MODULE_OTHER_SECTIONS = (API_DOC_CODES_HEADING, API_DOC_REFUSALS_HEADING)
 #: 文档里的"组"：一个 `## ` 标题开的那一段，`### ` 那一节属于它上面最近的**一组**。
 #: 为什么要按组分：一节的身份是（组，标题，区间）—— 标题字符串本身指认不了一节（同一个名字可以
 #: 在两处当标题，`## ` 那一行与它下面某个 `### ` 小节也是两种读法），所以"这一节的那一句摘要取自
@@ -48,8 +58,11 @@ API_DOC_GROUP_PREFIX = "## "
 API_DOC_SECTION_PREFIX = "### "
 API_DOC_VERSION_PREFIX = "- tool version: "
 API_DOC_CONTEXT_PREFIX = "execution context: "
-API_DOC_PARAM_HEADER = "| parameter | required | takes a value | type | help |"
-API_DOC_PARAM_RULE = "|---|---|---|---|---|"
+#: 参数表那四格。**没有**「收不收值」那一列：类型那一格（text / integer / number / switch /
+#: integers / numbers）已经把它答完了，而这一版两层出口那 197 个参数里 "takes_value": false 一个都没有
+#: —— 那一列因此恒为 yes，恒真的东西不是信息。
+API_DOC_PARAM_HEADER = "| parameter | required | type | help |"
+API_DOC_PARAM_RULE = "|---|---|---|---|"
 API_DOC_MODULE_HEADER = "| entry | needs an execution context | what it does |"
 API_DOC_MODULE_RULE = "|---|---|---|"
 API_DOC_CODE_HEADER = "| code | outcome | meaning |"
@@ -149,6 +162,134 @@ API_DOC_GUI_REFUSAL_LEAD = (
 )
 
 
+#: 四条 entry 的用法介绍：正文 + 一段**原样可跑**的示例（判据把这段示例逐字喂进真程序跑一遍）+
+#: SKILL 索引里那一节的一句话。
+#: 键是（出口那一块的键，entry 的名字）—— **出口报的那个名字**。判据双向对账（见 _entry_note_problems）：
+#: 出口报的每条 entry 都必须在它那一块里有一行、并且在文档里长成它自己那一节（一个 "### <entry>"
+#: 标题）；表里多出一行而出口那一块没报那个名字也必须红。于是"入口表长了一条而文档没介绍它"只有一种
+#: 结局：红并点名那一条。按**块**分是因为一个前端可以整层没有（没有窗口的前端没有界面层那一块，那
+#: 一层那两行介绍在它那里不该被要求存在）。
+#: 正文说的是这四条 entry 各自**怎么用**（参数按什么形式传、答案长什么样、缺什么会被拒绝）——
+#: 那几句话出口里没有对应的格子可给（入口表那一块只有名字、一句摘要与要不要上下文）。
+API_DOC_ENTRY_NOTES = (
+    (API_DOC_MODULE_KEY, "execute_operator",
+     ("execute_operator(name, **params) runs one operator with pure parameters: the path the command",
+      "line takes, and it needs no execution context, so it works in either program this package",
+      "ships. The operator's name is the only positional argument and every parameter is a keyword",
+      "argument, spelled exactly as that operator's own section below spells it (the parameter table",
+      "there, without the two leading dashes). A name that carries a dash therefore goes through a",
+      "dictionary: the parameter abc_selftest declares as --expected-file is passed as",
+      "**{\"expected-file\": \"expected.json\"}**. Each value is taken as the type that declaration",
+      "names: a str is that type's own spelling, and a native value of a kind the type takes is written",
+      "out for it (a bool for a switch is on/off, a list of numbers for a comma separated one), while a",
+      "value of any other kind is refused by name (InvalidParamsError) instead of being str()ed into",
+      "the parameter.",
+      "",
+      "The answer is the result dict with the operator name, ok and log, plus data when the operator's",
+      "own declaration says its answer carries data. A refusal (nothing was done) raises one of the",
+      "exception types above; a run that happened but whose own judgement was no raises a RuntimeError",
+      "carrying that same dict in .result.",
+      ),
+     ("import mmdm",
+      "",
+      "# the name is the only positional argument; substeps is one of the parameters",
+      "# physics_selftest declares, and an integer there is passed as one",
+      "print(mmdm.execute_operator(\"physics_selftest\", substeps=1)[\"ok\"])",
+      ),
+     "how a call is written: the operator's name first, then its parameters as keyword arguments"),
+    (API_DOC_MODULE_KEY, "invoke_operator",
+     ("invoke_operator(name, **params) runs the same operator through this front end's own session",
+      "instead of the path that reads files: the execution path is a parameter of the call, and the",
+      "operator's own poll is asked before anything runs. It is what a session is driven with - the",
+      "window's console, the script entry and the control port all end up here - so the operators that",
+      "only exist on a session (the session's own actions, and the readings that name it) answer",
+      "through it, and the headless entry has no such entry for those names. The name and the",
+      "parameters are passed exactly as above.",
+      "",
+      "It needs an execution context. A front end with no window, or one whose session cannot run that",
+      "operator, is refused by name (ContextRefusedError) with the operator's own one sentence about",
+      "what is missing, and nothing is executed. An operator that has no interactive entry at all",
+      "raises a RuntimeError saying so instead: this front end offers execute only for it, which is",
+      "exit code 3 rather than a refusal.",
+      ),
+     ("import mmdm",
+      "",
+      "# drive this front end's own session through its operators: set the frame, then",
+      "# read it back from the answer the session gives",
+      "mmdm.invoke_operator(\"set_frame\", frame=7)",
+      "print(mmdm.invoke_operator(\"state\")[\"data\"][\"frame\"])",
+      ),
+     "the same call through this front end's own session, and what an operator that cannot run here says"),
+    (API_DOC_GUI_KEY, "ask_choice",
+     ("ask_choice(question, options) -> str asks the person one question whose answers are the ones in",
+      "options, and returns the one that was chosen. The answer is fed by whatever drives this front",
+      "end: an armed answer queue is read first, and otherwise a session whose window is a real one",
+      "this platform can draw in asks the person in that window - the same queue and the same checking",
+      "the window's own question goes through. Nothing is guessed and nothing is defaulted: an answer",
+      "that is not one of the ones you passed is refused by name (ContextRefusedError), and so is a",
+      "call made where this execution has no window layer to ask in. A question with an empty list of",
+      "options is a ValueError instead: that question cannot be answered at all.",
+      ),
+     ("import mmdm_gui",
+      "",
+      "print(mmdm_gui.ask_choice(\"Save before quitting?\", [\"save\", \"discard\", \"cancel\"]))",
+      ),
+     "asking the person one question out of the answers you pass, from a script inside the window"),
+    (API_DOC_GUI_KEY, "ask_path",
+     ("ask_path(kind) -> str asks for one path the way the window's own file dialog does: kind names",
+      "one of the kinds of dialog this window has, and a name that is not one of them is refused by",
+      "name, with the kinds this version declares spelled out in that refusal. The answer comes from",
+      "the same source the window's own dialogs read, and the path is checked by the same code they go",
+      "through, so a file that is not there, or a directory that cannot be written into, is refused by",
+      "name instead of being half-used. Nothing is guessed when there is no answer.",
+      ),
+     ("import mmdm_gui",
+      "",
+      "print(mmdm_gui.ask_path(\"save-project\"))",
+      ),
+     "asking the person for a path, the way the window's own file dialog does"),
+)
+
+
+def _entry_note(key, name):
+    """那一块里那一条 entry 的用法介绍 -> (正文那几行, 示例那几行)；表里没有它 -> (None, None)。"""
+    for known_key, known, prose, example, _sentence in API_DOC_ENTRY_NOTES:
+        if known_key == key and known == name:
+            return prose, example
+    return None, None
+
+
+#: 那四条 entry 介绍那一节在 SKILL 的索引里的一句话（与上面那张表**同一份数据**：名字、正文、示例与
+#: 这一句话同处一处，所以"文档新长出一节"与"索引里那一句话"不会各自长成一套）。
+API_DOC_ENTRY_NOTE_SUMMARIES = tuple(
+    (API_DOC_SECTION_PREFIX + name, sentence)
+    for _key, name, _prose, _example, sentence in API_DOC_ENTRY_NOTES)
+
+
+def _entry_note_lines(key, block):
+    """一个模块块里每条 entry 各自的用法介绍（一节一条：正文 + 一段示例），顺序照出口那张表。
+
+    出口报了而表里没有那一条 -> 这一节**不渲染**（渲染器不替它编一段介绍）：那件事的判词是
+    _entry_note_problems 的 entry-note-missing，红并点名那一条。
+    """
+    out = []
+    for entry in (block.get("entries") or []):
+        name = str(entry.get("name", ""))
+        prose, example = _entry_note(key, name)
+        if prose is None:
+            continue
+        out.append("")
+        out.append(API_DOC_SECTION_PREFIX + name)
+        out.append("")
+        out += list(prose)
+        if example:
+            out.append("")
+            out.append(API_DOC_CODE_FENCE_LANG)
+            out += list(example)
+            out.append(API_DOC_CODE_FENCE)
+    return out
+
+
 def _cell(text):
     """表格单元：转义竖线与反斜杠、压掉换行（注册表里的 help 里真的有竖线与反斜杠）。
 
@@ -206,7 +347,7 @@ def gui_module(payload):
     缺席就是"没有这一层"（不是一个空块、也不是一张空表）：不走窗口的前端里那一块整个不出现，
     于是"这一版有什么"这句话在它上面答不出界面层 —— 那份文档正是由**报得出那一层**的出口渲染的。
     """
-    block = (payload or {}).get("python_module_gui")
+    block = (payload or {}).get(API_DOC_GUI_KEY)
     return block if isinstance(block, dict) else None
 
 
@@ -236,6 +377,7 @@ def api_doc_lines(payload):
     out += list(API_DOC_MODULE_EXAMPLE_LEAD)
     out.append("")
     out += _table(API_DOC_MODULE_HEADER, API_DOC_MODULE_RULE, _module_rows(module))
+    out += _entry_note_lines(API_DOC_MODULE_KEY, module)
     out.append("")
     out.append(API_DOC_CODES_HEADING)
     out.append("")
@@ -263,6 +405,7 @@ def api_doc_lines(payload):
         out += list(API_DOC_GUI_LEAD)
         out.append("")
         out += _table(API_DOC_MODULE_HEADER, API_DOC_MODULE_RULE, _module_rows(gui))
+        out += _entry_note_lines(API_DOC_GUI_KEY, gui)
         out.append("")
         out += list(API_DOC_GUI_REFUSAL_LEAD)
         out.append("")
@@ -300,7 +443,6 @@ def api_doc_lines(payload):
             out += _table(API_DOC_PARAM_HEADER, API_DOC_PARAM_RULE,
                          [("--%s" % param.get("name", ""),
                            "yes" if param.get("required") else "no",
-                           "yes" if param.get("takes_value") else "no",
                            str(param.get("type", "")),
                            param.get("help", ""))
                           for param in params])
@@ -448,8 +590,8 @@ def api_doc_sections(text):
             elif line.strip() and not summary:
                 summary = line.strip()
         for cells in _rows_of(state["block"]):
-            if len(cells) >= 5 and cells[0].startswith("--"):
-                params[cells[0][2:]] = (cells[1], cells[2], cells[3])
+            if len(cells) >= 4 and cells[0].startswith("--"):
+                params[cells[0][2:]] = (cells[1], cells[2])
         sections[name] = {"summary": summary, "context": context, "writes": writes,
                              "params": params}
 
@@ -481,7 +623,7 @@ def _version_problems(payload, text):
 
 
 def _module_problems(payload, text):
-    module = payload.get("python_module") or {}
+    module = payload.get(API_DOC_MODULE_KEY) or {}
     name = str(module.get("name") or "")
     problems = []
     rows = _table_after(text, API_DOC_ENTRIES_HEADING) or []
@@ -583,6 +725,104 @@ def _gui_module_problems(payload, text):
     return problems
 
 
+def api_doc_entry_sections(text):
+    """文档里每条 entry 的用法介绍那一节 -> {entry 名: {"group", "prose", "example"}}。
+
+    这是**判据那一侧**的读法，与 _entry_note_lines() 的写法共用上面那组常量。一节的身份按**组**认：
+    一个模块组底下的 `### ` 小节里，除了 `### Exit codes` 与 `### Refusals` 那两节（它们说的是整块
+    模块），其余每一条都是某一条 entry 的用法介绍 —— 名字本身指认不了一节（算子那一组底下也有
+    `### <名字>` 那样的小节，它们不算数）。example 是那一节里**第一个**围栏块的内容，没有就是 None。
+    """
+    sections = {}
+    group = ""
+    heading = None
+    block = []
+
+    def flush():
+        if heading is None:
+            return
+        blocks = _fenced_examples(block)
+        prose = []
+        inside = False
+        for line in block:
+            stripped = line.strip()
+            if not inside and stripped.startswith(API_DOC_CODE_FENCE):
+                inside = True
+                continue
+            if inside and stripped == API_DOC_CODE_FENCE:
+                inside = False
+                continue
+            if not inside and stripped:
+                prose.append(stripped)
+        sections[heading] = {
+            "group": group,
+            "prose": " ".join(prose),
+            "example": blocks[0] if blocks else None}
+
+    for line in text.splitlines():
+        if line.startswith(API_DOC_GROUP_PREFIX):
+            flush()
+            group = line.strip()
+            heading, block = None, []
+            continue
+        if line.startswith(API_DOC_SECTION_PREFIX):
+            flush()
+            name = line[len(API_DOC_SECTION_PREFIX):].strip()
+            heading = (name if group in API_DOC_MODULE_GROUPS
+                       and line.strip() not in API_DOC_MODULE_OTHER_SECTIONS else None)
+            block = []
+            continue
+        if heading is not None:
+            block.append(line)
+    flush()
+    return sections
+
+
+def _entry_note_problems(payload, text):
+    """每条 entry 与它那一节用法介绍**双向**对账 -> [点名的行]（空 = 一致）。
+
+    三个方向都判：出口报的每条 entry 在它那一组底下必须有一节（正文 + 一段示例）；文档里多出来的
+    那几节（出口没报的名字）必须红；渲染器那张表里的名字出口也得报过（否则那一行是旧的）。
+    """
+    sections = api_doc_entry_sections(text)
+    wanted = {}
+    problems = []
+    for key, group in API_DOC_ENTRY_NOTE_GROUPS:
+        block = payload.get(key) if isinstance(payload, dict) else None
+        #   这个前端整个没有这一层（没有窗口的前端没有界面层那一块）：那一组整块不在文档里，
+        #   所以这里不谈它的 entry 有没有介绍 —— 那是"没有这一层"，见 _gui_module_problems。
+        if not isinstance(block, dict):
+            continue
+        entries = [str(entry.get("name", "")) for entry in (block.get("entries") or [])]
+        for name in entries:
+            wanted[name] = group
+        for known_key, name, _prose, _example, _sentence in API_DOC_ENTRY_NOTES:
+            if known_key == key and name not in entries:
+                problems.append("entry-note-stale: the renderer holds an introduction for %r and the"
+                                " module block %r of this exit does not report that entry"
+                                % (name, key))
+    for name in sorted(wanted):
+        if name not in sections:
+            problems.append("entry-note-missing: the document has no introduction for the module entry"
+                            " %s (this exit reports it, so it takes one %s%s section under %r)"
+                            % (name, API_DOC_SECTION_PREFIX, name, wanted[name]))
+            continue
+        section = sections[name]
+        if section["group"] != wanted[name]:
+            problems.append("entry-note-group: the introduction of the entry %s sits under %r, expected"
+                            " it under %r" % (name, section["group"], wanted[name]))
+        if not section["prose"]:
+            problems.append("entry-note-prose: the introduction of the entry %s carries no prose (a"
+                            " heading and an example do not say how it is called)" % name)
+        if section["example"] is None:
+            problems.append("entry-note-example: the introduction of the entry %s carries no fenced"
+                            " example (each of them shows a call that really runs)" % name)
+    for name in sorted(set(sections) - set(wanted)):
+        problems.append("entry-note-extra: the document introduces the entry %s and no module block of"
+                        " this exit reports that name" % name)
+    return problems
+
+
 def _operator_problems(payload, text):
     sections = api_doc_sections(text)
     wanted = {}
@@ -608,7 +848,6 @@ def _operator_problems(payload, text):
         want_params = {}
         for param in (entry.get("params") or []):
             want_params[str(param.get("name", ""))] = ("yes" if param.get("required") else "no",
-                                                     "yes" if param.get("takes_value") else "no",
                                                      str(param.get("type", "")))
         for param in sorted(set(want_params) - set(section["params"])):
             problems.append("param-missing: %s does not document the parameter --%s, expected it in"
@@ -618,9 +857,9 @@ def _operator_problems(payload, text):
                              " declare" % (name, param))
         for param in sorted(set(want_params) & set(section["params"])):
             if section["params"][param] != want_params[param]:
-                problems.append("param-drift: %s --%s is documented as (required, takes a value, type)"
-                                 " = %r, expected %r" % (name, param, section["params"][param],
-                                                         want_params[param]))
+                problems.append("param-drift: %s --%s is documented as (required, type) = %r,"
+                                 " expected %r" % (name, param, section["params"][param],
+                                                   want_params[param]))
     for name in sorted(set(sections) - set(wanted)):
         problems.append("operator-extra: the document has a section for %s, which the exit does not"
                          " report as a visible operator" % name)
@@ -664,6 +903,7 @@ def api_doc_problems(payload, text):
     problems = _version_problems(payload, text)
     problems += _module_problems(payload, text)
     problems += _gui_module_problems(payload, text)
+    problems += _entry_note_problems(payload, text)
     problems += _operator_problems(payload, text)
     problems += _deleted_group_problems(payload, text)
     return problems

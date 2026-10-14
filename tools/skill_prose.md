@@ -68,9 +68,9 @@ from one and the same machine-readable export - the one the packaged window prog
 (`MikuMikuDream.exe`) prints for `--api-json`, which is the copy that reports every layer this
 version has (`mmdm.exe`, the program with no window, prints the same export with the window
 program's own module left out) - so every name in it is a name that binary really has. That
-document is the one place those interfaces are written down: the modules and their entries, the
-exit codes, the refusals, what an ordinary answer carries, the two previews, and one section per
-visible operator. None of it is copied into this file.
+document is the one place those interfaces are written down: the modules and their entries (and how
+a call is written), the exit codes, the refusals, what an ordinary answer carries, the two previews,
+and one section per visible operator. None of it is copied into this file.
 
 What follows is only an index into it: one line per section of that document, in the order the
 sections appear, giving the range that section occupies in `./PYTHON-API.md` (first line and

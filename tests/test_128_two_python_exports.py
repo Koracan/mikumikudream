@@ -16,6 +16,9 @@
   那条路**同一个**答案队列），没答复了、答复不在那一列里、类别名不认识，三样都点名拒绝
   （拒绝 = 什么都没做，不是"挑一个能跑下去的解释"）。
 * **拒绝只有一族**：两个模块给的是**同一个类对象**，脚本 except 一个名字就接得住两个出口。
+* **文档里那四段示例真的跑**：每条 entry 的用法介绍那一段示例从**渲染出来的那份文档**里读出来、
+  **原样**插进探针跑一遍 —— 于是"入口表说有几条 entry"与"文档说它们怎么用、那几行真跑得起来"由
+  同一次启动读出来（execute_operator 那一段在命令行那个程序里再跑一次，两台程序必须印同一行）。
 
 反证：把第二块摘掉 / 往命令行那一份里塞一个**空**的第二块 / 把入口名改一个字符 / 把那一句拒绝
 换成解释器那句 "No module named" ⇒ 同一个判定必须红并点名它（TheCounterProofTest）。
@@ -23,12 +26,15 @@
 # WINDOW-MODULE: 本模块起窗口进程（**五次**），所以它在 tests/run_all_collect.py 的
 #   WINDOW_COLD_START_BUDGETS 里有一笔预算（那一笔里逐条写了这五次各买什么）：机读出口那次
 #   （mmdm_gui --api-json —— 它不建窗口也不起解释器，但它是一次 mmdm_gui.exe 的进程启动）、脚本入口那次
-#   （mmdm_gui python --script：那一次把两个模块都 import 进来，并真的问一句 / 要一个路径）、
+#   （mmdm_gui python --script：那一次把两个模块都 import 进来，把文档自己那四段示例跑一遍，
+#   并真的问一句 / 要一个路径 —— 示例与那几条拒绝臂共用同一条答案队列）、
 #   "纯读"那三次（空目录里的出口 / 认不出来的平台名下的出口 + 那条控制组的真窗口入口）。
-#   命令行那一侧的两条（它自己的 --api-json、import 那条脚本）都是普通进程。
+#   命令行那一侧的三条（它自己的 --api-json、文档里那段 execute_operator 示例、import 那条脚本）
+#   都是普通进程。
 import ast
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -43,6 +49,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 from test_59_window_wiring import gui_environment   # noqa: E402 —— Qt 的 bin 目录只有这一份读法
 from test_59_window_wiring import run_raw as run_gui  # noqa: E402 —— 窗口那条路的启动器只有这一份
 
+import api_doc                                         # noqa: E402 —— 那份文档的渲染/解析（同一份实现）
 import tmp_root                                        # noqa: E402
 
 BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
@@ -59,8 +66,10 @@ LAYER_MARK = "window layer"
 #: 解释器自己那句"没有这个名字"：它必须**不是**这一条出口给的话。
 NOT_FOUND_MARK = "No module named"
 #: 脚本入口那一段探针（真跑一次，读回来的都是它自己印的；两个模块的那些名字从**模块本身**读，
-#: 不在这份判据里另抄一张名单）。
-PROBE = r'''
+#: 不在这份判据里另抄一张名单）。它分两半：**头**（那几条读数）与**尾**（那三条拒绝臂），中间夹着
+#: **文档自己那四条 entry 的示例**（原样插进去，见 probe_source）—— 于是"这两个模块真的有哪几条
+#: entry"与"文档说那几条 entry 怎么用、那几行真跑得起来"由**同一次**启动读出来。
+PROBE_HEAD = r'''
 import types
 
 import mmdm
@@ -82,7 +91,11 @@ for label, module in (("OPERATOR", mmdm), ("UI", mmdm_gui)):
     print(label + "_FUNCTIONS", functions)
     print(label + "_CLASSES", classes)
 print("SAME_REFUSAL_CLASS", int(mmdm_gui.ContextRefusedError is mmdm.ContextRefusedError))
+'''
 
+#: 探针的尾：文档那四段示例跑完之后的读数与三条拒绝臂（原文与从前逐字相同）。
+PROBE_TAIL = r'''
+print("FRAME_AFTER_THE_EXAMPLES", mmdm.invoke_operator("state")["data"]["frame"])
 print("CHOICE", mmdm_gui.ask_choice("Save before quitting?", ["save", "discard", "cancel"]))
 print("PATH", mmdm_gui.ask_path("save-project"))
 for label, call in (
@@ -101,13 +114,26 @@ for label, call in (
 print("END")
 '''
 
+#: 文档那四段示例在探针里被这两行夹住（这两行只印 entry 的名字，所以"哪一段印的"读得回来）。
+EXAMPLE_BEGIN = "DOC_EXAMPLE_BEGIN"
+EXAMPLE_END = "DOC_EXAMPLE_END"
+#: 产品自己那几行报告（解释器起来了 / 谁在问 / 答复从哪来）都以它开头：它们走的是同一个 stdout。
+PRODUCT_LINE_PREFIX = "["
+#: 那四段示例跑完之后的那一行：这一跑**自己**再读一次会话的帧号（与示例印的那一格是两处读数）。
+FRAME_AFTER = "FRAME_AFTER_THE_EXAMPLES"
+
 #: 命令行那一侧那个探针：import 之前印一句、之后印一句 —— "当场失败"于是是**可判**的（后一句没跑）。
 IMPORT_PROBE = ("print('BEFORE')\n"
                 "import mmdm_gui\n"
                 "print('AFTER')\n")
 
-#: 喂给那两条问题的答复（按顺序）：问一句那条取第一个、要一个路径那条取第二个，第三个越出那一列。
+#: 喂给那几条问题的答复（按顺序）：**文档里那两段示例**先各取一个（问一句取 save、要一个路径取这个
+#: 路径），然后三条拒绝臂各取一个 —— 第三条 'nonsense' 不在那一列答案里，第四条那一次队列已经空了。
 ASKED_PATH = os.path.join(TMP, "asked-save.project.json")
+#: 文档里 invoke_operator 那一段示例要一台**有动作的**会话（它设一个帧号再读回来），所以这一次启动
+#: 拿仓里那份小的、逐字节可复现的夹具开一台会话（物理关掉：那一段示例与物理无关）。
+FIXTURE_MODEL = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
+FIXTURE_MOTION = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.vmd")
 #: 一个**认不出来**的平台名：拿它起窗口那条路会死在 Qt 的初始化上，所以"这一跑没建窗口"这件事
 #: 由"它照样是绿的"读出来；同一个名字下真的建窗口的那条路就是这条读数的控制组。
 BLIND_PLATFORM = "no-such-platform-at-all"
@@ -115,6 +141,70 @@ BLIND_PLATFORM = "no-such-platform-at-all"
 
 #: 判据自己设的那几个注入，起窗口之前一律清掉（与 test_59 的 INJECTIONS 同一件事）。
 INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_UI_LANG", "MMDM_UI_LANG_CLICKS")
+
+
+def rendered_api_doc(payload):
+    """包内那份 Python API 文档的文本：**同一个**出口 + **同一份**渲染器（打包那一趟用的）。
+
+    四条 entry 的用法介绍（连同各自的示例）就住在它里面，而这一族判据要跑的正是它里面那四段示例 ——
+    这里只渲染，不改一个字。
+    """
+    return api_doc.api_doc_text(payload)
+
+
+def documented_examples(text):
+    """文档里每条 entry 的用法介绍那一段示例 -> [(entry 名, [那几行])]，顺序照文档。
+
+    这是"文档自己那几行"的**唯一**取法：判据把它们原样插进探针，不另抄一份脚本、也不改一个字。
+    """
+    found = []
+    for name, section in api_doc.api_doc_entry_sections(text).items():
+        if section.get("example"):
+            found.append((name, list(section["example"])))
+    return found
+
+
+def probe_source(examples):
+    """那一段探针的整段源码：头 + **文档自己那几段示例**（原样）+ 尾。"""
+    parts = [PROBE_HEAD.strip(chr(10)), ""]
+    parts.append("print(%r)" % "DOC_EXAMPLES_BEGIN")
+    for name, lines in examples:
+        parts.append("print(%r)" % (EXAMPLE_BEGIN + " " + name))
+        parts.extend(lines)
+        parts.append("print(%r)" % (EXAMPLE_END + " " + name))
+    parts.append("print(%r)" % "DOC_EXAMPLES_END")
+    parts.append(PROBE_TAIL.strip(chr(10)))
+    return chr(10).join(parts) + chr(10)
+
+
+def example_output(stdout, name):
+    """探针印出来的那一段示例的输出（两行标记之间那几行）-> [行]；那一段没跑到头 -> None。
+
+    **产品自己那几行**（谁在问、答复从哪来、解释器起来了：它们都以一个方括号开头）落的是同一个
+    stdout，所以这里按那个形状把它们滤掉 —— 这一段读的是**脚本自己印的那几行**。
+    """
+    begin, end = EXAMPLE_BEGIN + " " + name, EXAMPLE_END + " " + name
+    lines = str(stdout or "").splitlines()
+    if begin not in lines:
+        return None
+    start = lines.index(begin)
+    if end not in lines[start + 1:]:
+        return None
+    return [line for line in lines[start + 1:lines.index(end, start)]
+            if not line.strip().startswith(PRODUCT_LINE_PREFIX)]
+
+
+def cli_example_source(examples):
+    """命令行那一跑要读的那一段：**文档里 execute_operator 那一段示例**（原样，夹在标记里）。
+
+    夹标记是必需的：命令行那个程序也会印自己那几行报告，而这一跑要比的是**示例自己印的那一行**。
+    没有那一段 -> None（那一次就不跑，也不许拿一个空脚本来冒充它）。
+    """
+    for name, lines in examples:
+        if name == "execute_operator":
+            return (chr(10).join(["print(%r)" % (EXAMPLE_BEGIN + " " + name)] + list(lines)
+                                 + ["print(%r)" % (EXAMPLE_END + " " + name)]) + chr(10))
+    return None
 
 
 def run_window_in(directory, *argv, env=None, timeout=300):
@@ -304,14 +394,23 @@ class TheTwoExportsReadings(object):
     def readings(cls):
         if cls.cache is not None:
             return cls.cache
-        probe = write_probe("ask_probe.py", PROBE)
-        import_probe = write_probe("import_probe.py", IMPORT_PROBE)
         os.makedirs(TMP, exist_ok=True)
         cli_exit = run_mmdm("--api-json")
         gui_exit = run_gui("--api-json")
-        asked = run_gui("python", "--script", probe,
+        #   文档（那四条 entry 的示例住在它里面）由**同一个**出口渲染，然后把那几段示例**原样**插进
+        #   探针：这一次启动既读模块表面，也把文档自己那几行跑一遍。
+        doc = rendered_api_doc(json.loads(gui_exit.stdout))
+        examples = documented_examples(doc)
+        probe = write_probe("ask_probe.py", probe_source(examples))
+        import_probe = write_probe("import_probe.py", IMPORT_PROBE)
+        #   execute_operator 那一段在**命令行那个程序**里也跑一次（它就是"命令行走的那条路"）：
+        #   两台程序印出来的那一行必须是同一行。
+        cli_example = write_probe("execute_example.py", cli_example_source(examples))
+        asked = run_gui("python", "--script", probe, "--model", FIXTURE_MODEL,
+                        "--motion", FIXTURE_MOTION, "--profile", "none",
                         env={"MMDM_FILE_DIALOG_ANSWERS":
-                             "save;" + ASKED_PATH + ";nonsense"})
+                             "save;" + ASKED_PATH + ";save;" + ASKED_PATH + ";nonsense"})
+        cli_ran = run_mmdm("-b", "--python", cli_example)
         refused = run_mmdm("-b", "--python", import_probe)
         #   纯读那三条（各一次进程）：一个**空目录**里的、一个平台名认不出来时的、
         #   以及那个平台名认不出来时**真的建窗口**那一条路（控制组：它必须起不来）。
@@ -326,6 +425,9 @@ class TheTwoExportsReadings(object):
             "gui_exit": gui_exit,
             "asked": asked,
             "refused": refused,
+            "doc": doc,
+            "examples": examples,
+            "cli_ran": cli_ran,
             "empty_cwd": empty,
             "empty_exit": empty_exit,
             "blind_exit": blind_exit,
@@ -543,6 +645,86 @@ class TheUiLayerCapabilityIsCallableFromAScriptTest(unittest.TestCase):
                                   % (label, fold(text_of(self.data["asked"]))))
 
 
+class TheDocumentedExamplesRunOnTheWindowTest(unittest.TestCase):
+    """文档里那四段示例（每条 entry 一段）**原样**喂进窗口那个程序的脚本入口，跑给文档自己看。
+
+    为什么住在这里：这一族判的正是"那个程序里那两个模块真的有哪几条 entry"，而文档里那四段示例就是
+    对着那四条 entry 写的调用 —— 于是"这几条 entry 在"与"文档说它们怎么用、那几行真的跑得起来"由
+    **同一次**启动读出来，不为它另起一台窗口（示例与那几条拒绝臂共用同一条答案队列）。
+
+    分辨力不靠常数：
+
+      * invoke_operator 那一段印的帧号必须正是**它自己设的那个帧**（那个数从示例那几行里读出来，
+        判据不手抄一个数），也正是这一跑随后**自己**读回来的那个帧；
+      * ask_choice / ask_path 那两段印的是**驱动方喂进去的那两个答复**；
+      * execute_operator 那一段在命令行那个程序里再跑一次，两台程序印出来的那一行必须相同。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.data = TheTwoExportsReadings.readings()
+        cls.examples = dict(cls.data["examples"])
+        cls.stdout = cls.data["asked"].stdout or ""
+        cls.fields = cls.data["fields"]
+
+    def output_of(self, name):
+        lines = example_output(self.stdout, name)
+        self.assertIsNotNone(
+            lines, "the %s example the document shows did not run to its end in the window program: %s"
+            % (name, fold(text_of(self.data["asked"]))))
+        return lines
+
+    def test_the_document_shows_one_example_per_entry_and_they_all_ran(self):
+        """控制组：文档读得出那几条 entry 各自的示例，而且四段都跑到了各自那两行标记之间。"""
+        wanted = sorted(entry["name"] for key in (OPERATOR_BLOCK_KEY, UI_BLOCK_KEY)
+                        for entry in self.data["gui_payload"][key]["entries"])
+        self.assertTrue(wanted, "that export reports no module entry at all")
+        self.assertEqual(sorted(self.examples), wanted,
+                         "the document shows examples for %r and that export reports the entries %r"
+                         % (sorted(self.examples), wanted))
+        self.assertIn("DOC_EXAMPLES_END", self.stdout,
+                      "the documented examples did not run to the end: %s"
+                      % fold(text_of(self.data["asked"])))
+        for name in wanted:
+            with self.subTest(example=name):
+                self.assertTrue(self.output_of(name),
+                                "the %s example printed nothing at all: %s"
+                                % (name, fold(text_of(self.data["asked"]))))
+
+    def test_the_execute_example_prints_the_same_line_in_both_programs(self):
+        """同一个出口两个程序：文档里那段 execute_operator 在命令行那个程序里印同一行。"""
+        proc = self.data["cli_ran"]
+        self.assertEqual(proc.returncode, 0,
+                         "the documented execute_operator example did not run on the command line"
+                         " front end (rc=%s): %s" % (proc.returncode, fold(text_of(proc))))
+        printed = example_output(proc.stdout, "execute_operator")
+        self.assertIsNotNone(printed, "the documented example printed nothing on the command line"
+                             " front end: %s" % fold(text_of(proc)))
+        self.assertEqual(printed, self.output_of("execute_operator"),
+                         "the two programs printed different things for the same documented example:"
+                         " %r vs %r" % (printed, self.output_of("execute_operator")))
+
+    def test_the_invoke_example_prints_the_frame_it_set_and_the_session_agrees(self):
+        source = chr(10).join(self.examples["invoke_operator"])
+        asked = re.findall(r"frame=([0-9]+)", source)
+        self.assertEqual(len(asked), 1,
+                         "the documented example has to name exactly one frame it sets: %r" % source)
+        self.assertEqual(self.output_of("invoke_operator"), [asked[0]],
+                         "the documented example printed something else than the frame it set: %s"
+                         % fold(text_of(self.data["asked"])))
+        self.assertEqual(first(self.fields, FRAME_AFTER), asked[0],
+                         "the session does not stand on the frame the documented example set: %s"
+                         % fold(text_of(self.data["asked"])))
+
+    def test_the_two_window_layer_examples_print_the_answers_the_driver_fed(self):
+        self.assertEqual(self.output_of("ask_choice"), ["save"],
+                         "the documented question did not come back with the answer the driver fed: %s"
+                         % fold(text_of(self.data["asked"])))
+        self.assertEqual(self.output_of("ask_path"), [ASKED_PATH],
+                         "the documented path request did not come back with the path the driver fed: %s"
+                         % fold(text_of(self.data["asked"])))
+
+
 class TheCounterProofTest(unittest.TestCase):
     """反证：把这几条判据要看的每一格弄坏 ⇒ 同一个判定必须红并点名它。"""
 
@@ -609,6 +791,23 @@ class TheCounterProofTest(unittest.TestCase):
         self.assertTrue(problems, "the interpreter's own 'no such name' sentence passes for the named"
                                   " refusal => the two cannot be told apart here")
         self.assertIn(NOT_FOUND_MARK, "\n".join(problems))
+
+    def test_an_example_that_did_not_finish_reads_as_a_failed_one(self):
+        """反证：标记那两行缺一半就不算"那一段跑过了"，也不许被读成一张空表。"""
+        self.assertIsNone(example_output(EXAMPLE_BEGIN + " ask_path" + chr(10), "ask_path"),
+                          "an example whose end marker never printed is read as if it had run")
+        self.assertEqual(example_output(EXAMPLE_BEGIN + " ask_path" + chr(10) + "x" + chr(10)
+                                        + EXAMPLE_END + " ask_path" + chr(10), "ask_path"), ["x"],
+                         "the reader cannot even read back the shape it writes")
+
+    def test_a_document_that_shows_no_example_for_an_entry_yields_none(self):
+        """反证：文档少了那一段示例 -> 读法里那一条 entry 的示例不在（不凭空补一段出来）。"""
+        example = self.data["examples"] and dict(self.data["examples"])["invoke_operator"]
+        stripped = self.data["doc"].replace(chr(10).join(example) + chr(10), "", 1)
+        self.assertNotEqual(stripped, self.data["doc"],
+                            "this arm changed nothing => it judges nothing")
+        self.assertNotIn("invoke_operator", [name for name, _lines in documented_examples(stripped)],
+                         "an example the document no longer shows is still handed out to be run")
 
 
 if __name__ == "__main__":

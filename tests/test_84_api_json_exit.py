@@ -1142,8 +1142,33 @@ class CounterProofTest(unittest.TestCase):
         self.assertTrue(problems, "deleting a section of the document and the criterion is still green")
         self.assertIn("bake", "\n".join(problems))
 
+    def test_a_document_that_loses_an_entry_introduction_turns_it_red(self):
+        """文档少一条 entry 的用法介绍 / 多一条出口没报的 entry 的介绍 ⇒ 红并点名那两个名字。"""
+        text = self.text.replace("### execute_operator", "### execute_operator_renamed", 1)
+        self.assertNotEqual(text, self.text,
+                            "this injection did not change a single byte => it judges nothing")
+        problems = api_doc.api_doc_problems(self.payload, text)
+        joined = "\n".join(problems)
+        self.assertIn("entry-note-missing", joined, joined)
+        self.assertIn("execute_operator", joined, joined)
+        self.assertIn("entry-note-extra", joined, joined)
+        self.assertIn("execute_operator_renamed", joined, joined)
+
+    def test_an_introduction_for_an_entry_the_exit_does_not_report_turns_it_red(self):
+        """渲染器那张表里多一行（出口没报那个 entry）⇒ 红并点名它：那张表不许留旧行。"""
+        saved = api_doc.API_DOC_ENTRY_NOTES
+        try:
+            api_doc.API_DOC_ENTRY_NOTES = tuple(saved) + (
+                (api_doc.API_DOC_MODULE_KEY, "fake_entry", ("x",), ("y",), "z"),)
+            problems = api_doc.api_doc_problems(self.payload, api_doc.api_doc_text(self.payload))
+        finally:
+            api_doc.API_DOC_ENTRY_NOTES = saved
+        self.assertTrue(problems, "a stale row in the renderer's table is still green => that"
+                                  " criterion spins on nothing")
+        self.assertIn("fake_entry", "\n".join(problems))
+
     def test_one_parameter_flag_drifting_turns_it_red(self):
-        text = self.text.replace("| --model | yes | yes |", "| --model | no | yes |", 1)
+        text = self.text.replace("| --model | yes | text |", "| --model | no | text |", 1)
         self.assertNotEqual(text, self.text, "this injection did not change a single byte => it judges nothing")
         problems = api_doc.api_doc_problems(self.payload, text)
         self.assertTrue(problems, "one parameter flag was changed and the criterion is still green")
