@@ -48,7 +48,7 @@ Python API 必须能做到 GUI 能做的任何事——动作编辑、烘焙、�
 
 上文 Consequences 说「算子的名称与参数一旦公开就是兼容性承诺，需要像文件格式一样管理版本」。这条补记把**产物**那一半补上：`physics_probe --output` 的 JSON 今天带 `"schema": "mmdm.physics.probe/1"` 与 `"version": 1`，两半**必须一起出现**（只给一半等于没有身份）。旧产物两个都没有 ⇒ 「缺 schema/version」是「旧格式」这一个**确定的**读法。
 
-射程写清楚：**每一份**探针 `--output` 都带它；而 `--ground-truth` 写的是 **bake 的交换格式**（它必须与 `bake --ground-truth` 逐字节相同 —— ADR-0022 那条修订的判据就是这条），所以它自己不带头，身份属于 bake 那一份。判据在 `tests/test_77_physics_invariants.py` 的 `EveryProbeOutputCarriesItsFormatIdentityTest`（形状那一半 + 红臂：摘掉 `version` 就点名少了哪一半）。
+射程写清楚：**每一份**探针 `--output` 都带它；而 `--ground-truth` 写的是 **bake 的交换格式**（它必须与 `bake --ground-truth` 逐字节相同 —— ADR-0022 那条修订的判据就是这条），所以它自己不带头，身份属于 bake 那一份。判据在 `tests/test_77_probe_world_and_identity.py` 的 `EveryProbeOutputCarriesItsFormatIdentityTest`（形状那一半 + 红臂：摘掉 `version` 就点名少了哪一半）。
 
 **产物语义：是**（B 类）：6 条 `probe/synthetic:*` 的 JSON 多了两个顶层字段；摘掉这两个字段之后它们与改动前**逐格相同**（这就是「只是加了身份、没有换世界」的证据）。
 
@@ -64,7 +64,7 @@ Python API 必须能做到 GUI 能做的任何事——动作编辑、烘焙、�
 
 **拒绝落在 rc=1，不是 rc=2** —— 这与上文那段「退出码仍有两族」一致：它发生在**算子执行期**、拒绝的是**已解析的输入**，不是 flag_scope（那一族判的是「被静默忽略的 flag」，这里不是：它被拒绝了）。要把它升成 rc=2 就得声明 `flag_scope_error`，那会打破既有断言 rc=0 的调用方。**不要为了统一而把这条搬进 flag_scope。**
 
-判据：`tests/test_77_physics_invariants.py` 的第三世界那一族（点名 INFO 在每一次跑里都有；四种「读不到 / 一致」仍然 rc=0；常量不一致的一份 → rc=1 且逐项点名）。**产物语义：是**（`physics_selftest` 的 stdout 多一行点名；数值、判定、rc 都不变）。
+判据：`tests/test_77_probe_world_and_identity.py` 的第三世界那一族（点名 INFO 在每一次跑里都有；四种「读不到 / 一致」仍然 rc=0；常量不一致的一份 → rc=1 且逐项点名）。**产物语义：是**（`physics_selftest` 的 stdout 多一行点名；数值、判定、rc 都不变）。
 
 ## Note (2026-10-03): interface text is English and is not translated; window text goes through one catalog
 

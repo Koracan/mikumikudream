@@ -126,7 +126,7 @@ MMD 是手段、不是标准，所以属于它自己的毛病不复制。两条�
 
 ## 修订（2026-10-03）：一次模拟恰有一个 dt 来源
 
-**dt 只有一个来源：`ResolvedPhysicsInputs`**（`src/physics/physics_inputs.h:12-17` 的 `physics` / `substeps` / `frame_rate` / `step_seconds`；`:16` 写着「dt 只有这一个来源」）。六个入口 —— `bake` / `dump_bones` / `eval_probe` / `export_abc` / GUI 会话 / `physics_probe` —— 各自**先 resolve 一次**，再把同一个 `step_seconds` 交给求值器与驱动器（`src/bake/bake_operator.cpp:593`、`src/eval/dump_bones_operator.cpp:204`/`:220`、`src/eval/eval_probe_operator.cpp:415`、`src/export/export_abc_operator.cpp:360`、`src/session/timeline.cpp:935`/`:959`、`src/physics/physics_probe_operator.cpp:568`）。求值器**不再**用仓库的 30fps 常量自己算一遍（`src/eval/skeleton_evaluator.h:46`；没有步进器那一路退回 `resolve_physics_inputs_without_physics()`，仍然是同一个来源，`src/eval/skeleton_evaluator.cpp:520-524`）—— 「求值器按仓库的 30fps 自算、探针按 `profile.frame_rate` 算」正是这条不一致的出处（`src/physics/physics_inputs.h:9-11`）。判据是 `tests/test_77_physics_invariants.py` 的 `OneSourceForTheStepSecondsTest`（`:757`；入口文件清单在 `:737-740`：谁再手写一遍 `1/(frame_rate*N)` 就点名 `文件:行`，反证把 dt 算回去当场红）。
+**dt 只有一个来源：`ResolvedPhysicsInputs`**（`src/physics/physics_inputs.h:12-17` 的 `physics` / `substeps` / `frame_rate` / `step_seconds`；`:16` 写着「dt 只有这一个来源」）。六个入口 —— `bake` / `dump_bones` / `eval_probe` / `export_abc` / GUI 会话 / `physics_probe` —— 各自**先 resolve 一次**，再把同一个 `step_seconds` 交给求值器与驱动器（`src/bake/bake_operator.cpp:593`、`src/eval/dump_bones_operator.cpp:204`/`:220`、`src/eval/eval_probe_operator.cpp:415`、`src/export/export_abc_operator.cpp:360`、`src/session/timeline.cpp:935`/`:959`、`src/physics/physics_probe_operator.cpp:568`）。求值器**不再**用仓库的 30fps 常量自己算一遍（`src/eval/skeleton_evaluator.h:46`；没有步进器那一路退回 `resolve_physics_inputs_without_physics()`，仍然是同一个来源，`src/eval/skeleton_evaluator.cpp:520-524`）—— 「求值器按仓库的 30fps 自算、探针按 `profile.frame_rate` 算」正是这条不一致的出处（`src/physics/physics_inputs.h:9-11`）。判据是 `tests/test_77_step_inputs_one_source.py` 的 `OneSourceForTheStepSecondsTest`（`:67`；入口文件清单在 `:47-50`：谁再手写一遍 `1/(frame_rate*N)` 就点名 `文件:行`，反证把 dt 算回去当场红）。
 
 **射程**：这条只对 `frame_rate != 30` 的 profile 有可见差别 —— `profiles/stable.json` 是 30fps，所以**既有产物一个字节没动**（判官在 T01b 的树上跑过字节墙：`--check --with-real` 17 条产物 0 条不同；A 类票的验收本来就要求它全绿：`.scratch/physics-structure/issues/09-t01b-remaining.md:3`）。
 
@@ -160,9 +160,9 @@ MMD 是手段、不是标准，所以属于它自己的毛病不复制。两条�
 
 - `tests/test_72_joint_limit_guard.py` 的样机 posed 臂：余量 1.0 → **6.0**（只有这一臂：`POSED_FIXTURE_ALLOWANCE`，`:86`）。实测「有地面」盒 1.846 / 分离量 4.218，「没有地面」0.530 / 0.085，而**崩坏那一跑是 61.556 / 62.6065** —— 这条线离解体还有 **10 倍**。
 - `tests/test_73_mode2_angular_guard.py` 的静置控制臂：从「0 越界」改成预算 **130 个样本 / 最坏 25 度**（`:104-105`）。实测 121/4235、最坏 22.838 度 @しっぽ吊（没有地面时 0/4235、3.609 度）；**崩坏那一跑是 267/3535、96.215 度**（7.6%）。稳态对照的松弛样本数 0 → 8。
-- `tests/test_77_physics_invariants.py` 的 mode-2 位置围栏：预算 7.0 → **5.0** 单位（`:796`）。四个实测数：基线 3.66832726 → **2.90830526** @左髪８；`--substeps 1` 5.88735123 → **3.06729289**；迭代 1 12.0899952 → **6.32947324**；迭代 1 + 子步 1 112.377685 → **6.79194673**。5.0 取在两个实测之间（前者在预算内、后者越预算），否则「已知更差的那一跑必须越预算」那半条失去分辨力。
+- `tests/test_77_mode2_writeback.py` 的 mode-2 位置围栏：预算 7.0 → **5.0** 单位（`:47`）。四个实测数：基线 3.66832726 → **2.90830526** @左髪８；`--substeps 1` 5.88735123 → **3.06729289**；迭代 1 12.0899952 → **6.32947324**；迭代 1 + 子步 1 112.377685 → **6.79194673**。5.0 取在两个实测之间（前者在预算内、后者越预算），否则「已知更差的那一跑必须越预算」那半条失去分辨力。
 
-**它的判据（新，`tests/test_77_physics_invariants.py`）**：`TheImplicitGroundIsNamedAndCatchesTest`（`:1462`：被点名 / 会停 / 不许穿透 / 掩码排除不了它 / 六个合成场景 240 帧长跑闸门）与 `TheRealAssetNeverDropsBelowThePlaneTest`（`:1586`：真资产 Miku 不喂动作 300 帧，任何模式 1/2 刚体 y >= -ε）。ε = **0.05** 单位（`:1407`；理由在 `:1403`：实测穿透是 0，0.05 是一次 60Hz 自由落体位移 0.0136 的 3.7 倍、也是最小刚体半径 0.2 的四分之一，而掉穿是这个数的几十倍）。**反证开关**：`$MMDM_PHYSICS_NO_GROUND=1` 只让世界少一个 body（`implicit_ground.present=false`），**只由用例交给那一次子进程**，它自己打一条 WARN 写明「no production entry point sets it」（`src/physics/bullet_physics_stepper.cpp:159-169`、`:452-458`；仓库里 `MMDM_EDIT_BYPASS` / `MMDM_TAKEOVER_BYPASS` / `MMDM_RESTORE_BYPASS` / `MMDM_WINDOW_NO_FRAME_CACHE` 是同一族先例）。
+**它的判据（新，`tests/test_77_implicit_ground.py`）**：`TheImplicitGroundIsNamedAndCatchesTest`（`:108`：被点名 / 会停 / 不许穿透 / 掩码排除不了它 / 六个合成场景 240 帧长跑闸门）与 `TheRealAssetNeverDropsBelowThePlaneTest`（`:232`：真资产 Miku 不喂动作 300 帧，任何模式 1/2 刚体 y >= -ε）。ε = **0.05** 单位（`:53`；理由在 `:46`：实测穿透是 0，0.05 是一次 60Hz 自由落体位移 0.0136 的 3.7 倍、也是最小刚体半径 0.2 的四分之一，而掉穿是这个数的几十倍）。**反证开关**：`$MMDM_PHYSICS_NO_GROUND=1` 只让世界少一个 body（`implicit_ground.present=false`），**只由用例交给那一次子进程**，它自己打一条 WARN 写明「no production entry point sets it」（`src/physics/bullet_physics_stepper.cpp:159-169`、`:452-458`；仓库里 `MMDM_EDIT_BYPASS` / `MMDM_TAKEOVER_BYPASS` / `MMDM_RESTORE_BYPASS` / `MMDM_WINDOW_NO_FRAME_CACHE` 是同一族先例）。
 
 **「这个世界由什么构成」从此有住址。** 正文那张「对外通道登记」讲的是**输入**（哪些外部东西能定义一次模拟）；世界里的**成员**（不在任何资产里的那个地面）住在本 ADR 的修订段 —— 以后再往世界里加隐式成员（或不加），都写在这里，并且都要像这一条一样：有出处、被点名、有会红的判据。
 
@@ -181,7 +181,7 @@ MMD 是手段、不是标准，所以属于它自己的毛病不复制。两条�
 
 **反证开关**（都只认 `"1"`、都自己打一条 WARN、生产入口不设）：`$MMDM_PHYSICS_NO_WRITEBACK_GATE=1`、`$MMDM_BAKE_NO_NONFINITE_GATE=1` —— 它们让「去掉门就红」可以在**同一个二进制**上复现。
 
-**判据**（`tests/test_77_physics_invariants.py`，+19 条）：`TheWriteBackEndHasANonFiniteGateTest`、`TheEvaluationRangeHasANonFiniteGateTest`、`TheSettlingReadingDoesNotEraseANonFiniteMeasurementTest`、`TheRigidBodyCoefficientsAreNamedWhenTheyAreNotFiniteTest`。**判官活体反证**：把两道门从源码里摘掉重编 ⇒ `test_77` 由 70/0 变 **66/4**，红的正是两个家族各自的「点名」与「结果」两条。**产物语义：否**（A 类，墙 21 条产物 0 条不同）—— 变化的都是「输入里已经有非有限值」时才生效的行为。
+**判据**（`tests/test_77_non_finite_readings.py` 与 `tests/test_77_non_finite_adjacent_holes.py`，+19 条）：`TheWriteBackEndHasANonFiniteGateTest`、`TheEvaluationRangeHasANonFiniteGateTest`（住读数那一份）、`TheSettlingReadingDoesNotEraseANonFiniteMeasurementTest`、`TheRigidBodyCoefficientsAreNamedWhenTheyAreNotFiniteTest`（住相邻的洞那一份）。**判官活体反证**：把两道门从源码里摘掉重编 ⇒ `test_77` 由 70/0 变 **66/4**，红的正是两个家族各自的「点名」与「结果」两条。**产物语义：否**（A 类，墙 21 条产物 0 条不同）—— 变化的都是「输入里已经有非有限值」时才生效的行为。
 
 ## 修订（2026-10-03）：同一套引擎数学每件各一处，且约定只有一处
 

@@ -80,7 +80,7 @@
 
 今天：不给 `--substeps` 时 N 取 **Profile 自己的默认** —— `dump_bones` 在加载 Profile 之后取 `loaded.profile.substeps`（`src/eval/dump_bones_operator.cpp:219`）；GUI（窗口 / 时间轴 / gizmo）用 `TimelineRequest.substeps <= 0` 表示**没点名**（`src/session/timeline.h:79-81`、`src/session/gizmo_session.h:173`），由 `timeline.cpp` 取 Profile 的默认（`src/session/timeline.cpp:940-942`、`:958`），会话记的是**有效 N**（`:1014-1015`），所以写出去的工程文件里是真的那个数。**票面说 `export_abc`「同病」已不成立**：它出生那版就走 `profile.substeps`（`src/export/export_abc_operator.cpp:313`；那个 `int substeps = 1` 是**没有 Profile** 那一路），这条改动**一行都没碰它**。
 
-判据：`tests/test_77_physics_invariants.py` 的 `OneProfileOneSubstepCountAtEveryEntryTest`（`:1081`）—— 探针 Profile 的默认刻意不是 2（default=4、allowed 仍是 [1, 2, 4]），六个入口（`dump_bones` / `bake` / `export_abc` / `physics_probe` / `eval_probe` / GUI 时间轴）必须报同一个 4；正控是显式 `--substeps 2` 仍然赢；红臂（改前那一份 exe）是 `{'dump_bones': 1, 'gui-timeline': 2} != 4`。
+判据：`tests/test_77_step_inputs_one_source.py` 的 `OneProfileOneSubstepCountAtEveryEntryTest`（`:209`）—— 探针 Profile 的默认刻意不是 2（default=4、allowed 仍是 [1, 2, 4]），六个入口（`dump_bones` / `bake` / `export_abc` / `physics_probe` / `eval_probe` / GUI 时间轴）必须报同一个 4；正控是显式 `--substeps 2` 仍然赢；红臂（改前那一份 exe）是 `{'dump_bones': 1, 'gui-timeline': 2} != 4`。
 
 **N 的默认值本身（该取几）不在本条的射程** —— 这条只要求「入口之间是同一个」。**是否改变产物语义：是**（对「给了 `--profile` 而不给 `--substeps`」的 `dump_bones` 与 GUI）；默认输入下的既有产物不动（字节墙 `--check` 17 条产物 0 条不同 —— 仓库那份 Profile 的默认恰好是 2，墙里带 Profile 的用例都显式给了 `--substeps 2`）。
 
@@ -92,7 +92,7 @@
 
 `begin_frame` 的三条重建判据（`src/physics/bullet_physics_stepper.cpp:1059-1069`）：帧号**严格**回溯（`frame < last_frame`）、水印换了、或同一帧号**再来一次**而世界已经走过 substep（重跑契约）。反过来：同一帧号 + 同一水印 + 世界一步都没走 ⇒ **不重建** —— 「再要一次同一帧」本身不是回溯，把它当回溯只是白扔一次世界状态。重建时按「时间倒回」与「输入换了」分别记一句 WARN，跨层的结论仍然只读 `PhysicsRunReport.world_rewound`（`src/core/physics_report.h:150`）。
 
-判据（A 类，每一步字节墙 17/0）：`tests/test_77_physics_invariants.py` 的 `TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest`（`:1175`：四条臂 —— `none` 不许重建、`gravity` / `substeps` / `profile-identity` 必须重建且注入之前的帧逐位相同）与 `TheRebuildRuleIsWrittenOnTheWorldInputsTest`（`:1353`：形状守卫，把「只看帧号」写回去就点名 `文件:行`）。红臂由注入缝提供：`physics_probe --inject_input_change <none|gravity|substeps|profile-identity>` + `--inject_input_frame`（`src/physics/physics_probe_operator.cpp:605-616`、`:940-971`；缝自己打一条「故意注入、不在生产路径上」的 WARN，与 `--inject_substep` 叠加时拒绝，`:735-742`）。把重建判据改回「只看帧号」⇒ `none` 那一跑也报 `world_rewound`，第一条判据当场红。
+判据（A 类，每一步字节墙 17/0）：`tests/test_77_world_advance.py` 的 `TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest`（`:267`：四条臂 —— `none` 不许重建、`gravity` / `substeps` / `profile-identity` 必须重建且注入之前的帧逐位相同）与 `tests/test_111_one_world_machinery_two_policies.py` 的 `TheRebuildRuleIsWrittenOnTheWorldInputsTest`（`:625`：形状守卫，把「只看帧号」写回去就点名 `文件:行`）。红臂由注入缝提供：`physics_probe --inject_input_change <none|gravity|substeps|profile-identity>` + `--inject_input_frame`（`src/physics/physics_probe_operator.cpp:605-616`、`:940-971`；缝自己打一条「故意注入、不在生产路径上」的 WARN，与 `--inject_substep` 叠加时拒绝，`:735-742`）。把重建判据改回「只看帧号」⇒ `none` 那一跑也报 `world_rewound`，第一条判据当场红。
 
 ## 修订（2026-10-03）：唯一的世界循环 —— 预滚的目标姿态在三处入口从同一个地方来
 
@@ -103,7 +103,7 @@
 
 生产路径上只有两个调用方，**都给了** `drive_frame`：`src/bake/bake_operator.cpp:273`（bake 的求值范围，T13 从原来那个手写循环改过来）与 `src/physics/physics_probe_operator.cpp:1069`（探针，T13 新加的 `--motion` 才有通道）。「没给」那一支今天没有生产调用方 —— 它是判据「探针与烘焙是同一个世界」的**反证臂**，只有 `$MMDM_PHYSICS_NO_POSE_SEED=1` 能走（`no_pose_seed_red_arm()`，它自己打一条 WARN 写明没有生产入口设它）。
 
-**判据**：`tests/test_77_physics_invariants.py` 的 `TheProbeAndTheBakeAreTheSameWorldTest` —— 真资产 miku + `bow.vmd`、`profile=stable`、`--substeps 2`、0..120：`physics_probe --motion … --ground-truth` 与 `bake --ground-truth` 的逐帧骨世界矩阵 **24926 行逐字节相同**（两边 `sha256 65178eca523e…`）。红臂 = `$MMDM_PHYSICS_NO_POSE_SEED=1`：**4598/24926 行不同**，第一条在第 15 行（帧 0 的 `右胸１`）；判官的活体反证 = 把探针的 `config.drive_frame` 掐掉重编（生产路径）：判据当场红，而字节墙上**恰好**新加的那条 `probe/real-miku-bow/stable` 两个产物变、其余 19 条一字不变。
+**判据**：`tests/test_77_probe_world_and_identity.py` 的 `TheProbeAndTheBakeAreTheSameWorldTest` —— 真资产 miku + `bow.vmd`、`profile=stable`、`--substeps 2`、0..120：`physics_probe --motion … --ground-truth` 与 `bake --ground-truth` 的逐帧骨世界矩阵 **24926 行逐字节相同**（两边 `sha256 65178eca523e…`）。红臂 = `$MMDM_PHYSICS_NO_POSE_SEED=1`：**4598/24926 行不同**，第一条在第 15 行（帧 0 的 `右胸１`）；判官的活体反证 = 把探针的 `config.drive_frame` 掐掉重编（生产路径）：判据当场红，而字节墙上**恰好**新加的那条 `probe/real-miku-bow/stable` 两个产物变、其余 19 条一字不变。
 
 **合成场景上这次改动逐位不变** —— 探针没有给动作时，求值器发布的也是静置姿态，于是「有通道」与「没有通道」是同一个种子。这正是字节墙里 6 条 `probe/synthetic:*` 对这次改动**天生看不见**的原因（它们只因 `--output` 多了格式身份而不同，见 ADR-0007 的补记）；墙上因此补了一条带真资产 + 动作的探针用例。
 
