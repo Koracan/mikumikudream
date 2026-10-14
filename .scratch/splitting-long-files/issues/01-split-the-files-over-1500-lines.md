@@ -144,9 +144,30 @@ xargs wc -l < /tmp/files.txt | awk '$1 > 1500 && $2 != "total"' | sort -rn
 
 **读数**：快档 2644/0（311.0s）+ 自检档 260/0（124.3s）+ 集成全量档 **3046/0**（`20261014T200036Z-full-j8.txt`，596.5s）。窗口冷启一处没变（拆的是 C++ 的装法不是行为）：`test_59` 26 / `test_82` 19 / `test_87` 532 / `test_90` 197 / `test_28` 28 / `test_91` 31 —— 预算不用重锚。
 
+### 批 4b —— 已落地 main（`62f974f1`，一笔）
+
+| 原文件（拆前） | 拆成 | 最大碎片 |
+|---|---|---|
+| `src/control/control_port.cpp` 2543 | 4 份 + 1 份内部头 | 665 |
+
+- `control_port.cpp` 398（服务本体：宿主那条线程那一侧的执行与响应组装 + 对外那几个口）；
+- `control_port_wire.cpp` 665（端口线程那一侧：监听 / accept / 收 / 队列 / 写 / 收摊 / 超时）；
+- `control_port_dispatch.cpp` 583（控制类 `status` / `quit` / `kill` 与派发 `run_operator` / `run_script`）；
+- `control_port_envelope.cpp` 555（请求信封的读法与答案组装：状态位 / 队列读数 / 按需块 / 两种信封）；
+- `control_port_internal.h` 617（`struct ControlPort::Impl` 的定义 + 跨文件助手与结构）。
+
+拆开必须的一步：`Impl` 的定义搬进内部头，成员体按族**逐字保留**（签名行加 `ControlPort::Impl::` 限定）；跨文件助手搬进 `mmdm::control_port_detail`（定义仍各自只有一处），各 `.cpp` 一句 `using namespace` ⇒ **调用点一个字没动**。
+
+**lead 独立复核**：逐行多集比 —— 原 2544 行，缺的只有 **7 行 / 3 种**：`namespace {` ×3 与 `} // namespace` ×3（两行结构包装），加上 `static void set_non_blocking(SOCKET socket)` 少了那个 `static`（搬进具名名字空间后语言要求，定义仍只有一处）。四份 + 内部头行数我自己量的，最大 665，全部 ≤1500。**`control_port_declaration.{h,cpp}` 与 `control_port_interface.h` 一个字没动** —— 那是"声明只有一处"这条性质的证据；"两半走同一条派发路"（核心只读组合表 `control_port_ops()`，不再问"这是界面层那一条吗"）我按代码确认没动。三条判据（`test_59` / `test_91` / `test_92` 的结构那一族）逐行读过：只改"读哪份文件 + 签名加类限定"。
+
+**两处拍板**：① 信封那一层 10 个只被自己用的助手跟着进 `control_port_detail`（不再是文件私有 linkage）**认** —— 保精确 linkage 要在那一份里插 10 组 `namespace { }`（20 行噪声）只换来形式，而"定义各自只有一处"这条真正重要的性质还在；② `control_port_internal.h` 617 行**不切**（头文件、远在票面那条线之内，切它只是搬家）。
+
+**读数**：快档 2674/0（318.8s）+ 自检档 260/0（126.6s）+ 集成全量档（见下一节）。
+
 ### 队列（按"文件空出来才拆"）
 
-- **批 4b（等 cli-session-host 的票 04 落地）**：`src/control/control_port.cpp`（2483）—— 04 是那一票的主战场，等它 rebase 合进 main 再交出去。
+- **等票 05 / 06 / 07 / 10 放人**：`src/session/app_session.cpp`（3446）、`src/session/timeline.cpp`（2888）、`src/session/gizmo_session.cpp`（2283）、`src/session/project_file.cpp`（1534）归**票 05**；`tests/test_92_control_port.py`（3662）等 05/06 过手；`tools/check_portable.py`（1983）归**票 07**；`src/cli/embedded_python.cpp`（1509）归**票 10**。每空出一份，tech lead 直接喊；
+- 到此为止已经拆掉：`src/physics/` 两份、`src/fixtures/fixture_specs.cpp`（批 1）；`tests/test_77_physics_invariants.py`（批 2）；`tests/test_84_api_json_exit.py` + `tests/test_115_switching_and_resetting.py`（批 3）；`src/gui/main.cpp`（批 4a）；`src/control/control_port.cpp`（批 4b）。
 - 之后依次：05 之后的 `src/session/` 那四份（app_session 3446 / timeline 2888 / gizmo_session 2283 / project_file 1534）；06 之后的 `tests/test_92_control_port.py`（3662）；07 之后的 `tools/check_portable.py`（1983）；10 之后的 `src/cli/embedded_python.cpp`（1509）。
 
 ## Comments
