@@ -1,58 +1,35 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起窗口进程（**八次**），所以它在 tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里
-#   有一笔预算：一台**离屏**控制端口窗口（切到导出 / 切回实时 / 切来切去的幂等 / 重置物理 / 它在导出下具名拒绝 /
-#   世界落后游标时的重置 —— 全部在**同一台**窗口的同一条会话上读，因为这几条判据要的正是"同一份世界被切来切去、
-#   被重置"），**四次**脚本入口（一次全程导出预览：它是"从会话一开始就在导出预览"那一臂；一次实时预览 + --start 5
-#   （既是起始帧那条具名提示的一臂，也是"一个在那一帧被种下的实时世界"那份孪生参照）、一次导出预览 + --start 5：
-#   起始帧那条具名提示的反向那一臂；一次"世界落后游标时重置"：它读重置之后那一帧的字节），加一次**窗口探针**
-#   （菜单那一面：那一项挂的是同一条命令名，点了真的做事，不在实时预览下同样具名拒绝 —— 这一面只有探针那条路
-#   读得到），再加**两次 timeline_dump**（同一个夹具、同一串请求、只差 --preview：预滚两段只属于导出那一份这条
-#   算术要**两条臂各自**的读数 —— 世界的步数账、这一次建世界带的那两段、求值次数、每帧子步数；数据路径没有常驻
-#   那一拍，所以那几个数是确定的）。八次是这几件事的最小值：每一条臂都是一份独立的开场声明或另一条路径
-#   （端口 / 脚本 / 探针 / 数据），端口那一族必须在同一条会话上，而两条 timeline_dump 各自报自己那一份。
-"""切模式与重置物理：切到导出**同步**重建、切回实时接着走、重置物理在当前帧重新播种。
+"""切模式与重置物理（一台离屏控制端口窗口上的那一族）：切到导出**同步**重建、切回实时接着走、
+重置物理在当前帧重新播种。
 
-判的是**行为与读数**：控制端口那条按需的只读 op（state）、点名的算子（dump_bones 写下来的骨矩阵、
-evidence 的编辑摘要与产物 sha256）、以及那两条命令**自己的命令日志那一行**里的具名读数
-（world_rebuilt= / rebuild_requests= / rebuild_reason= / replayed= / world_frame= / stepper_steps= /
-world_start= / reseeded_at= / start_frame_hint=）。不读源码 —— 只有一条**形状**判据例外（重置物理是
-"一条显式请求流过那条缝"，不是第二处"决定世界要不要从头再来"的判断），因为"只有一处"这件事读不出来。
+拆自原来那一份 tests/test_115_switching_and_resetting.py（1501 行）：其余几族各自成模块，
+共用的起跑口与臂在 tests/switch_reset_support.py。判的是**行为与读数**：控制端口那条按需的
+只读 op（state）、点名的算子（dump_bones 写下来的骨矩阵、evidence 的编辑摘要与产物 sha256）、
+以及那两条命令**自己的命令日志那一行**里的具名读数（world_rebuilt= / rebuild_requests= /
+rebuild_reason= / replayed= / world_frame= / stepper_steps= / world_start= / reseeded_at= /
+start_frame_hint=）。
 
-这一票要买的东西（票面七条）：
-
-* **切到导出：同步完成**。切完那一格就是导出、世界也真的站在你站的那一帧上，而那一行日志当下给出读数
-  （世界真的被丢掉了、从起始帧连续跑到你这一帧、走了几笔求值）——不静默卡住。
-* **切到导出之后，点名读到的证据与"从会话一开始就在导出预览"逐位相同**。这里的点名证据是 `dump_bones`
-  写下来的那一份（每骨世界矩阵的 sha256，**帧摘要那一档**），外加 `evidence()` 的编辑摘要与产物
-  sha256 两条（它们必须**前后不变** —— 产物与模式无关，那正是那两条读数的意义）。
-* **切回实时接着走、切来切去幂等**：切回实时那一行读数说世界没重建、世界帧号没动、一笔求值都没跑；
-  切去导出 -> 切回实时 -> 再切去导出，第三次与第一次**逐位相同**。
-* **重置物理**：动作的字节与它的摘要一个字节都不变（摘要那条请求**点名**去问 —— 证据那一格里没有它）、
-  帧号不变、而世界确实变了（世界被丢掉了：步数账
-  当场落回去、那一帧的字节换了）。
-* **重置物理不进撤销栈、不改脏；它只在实时预览下出现**（导出预览下具名拒绝、什么都不做）。
-* **重置物理是"一条请求重建"流过那一条缝**（形状判据 + 反证）。
-* **实时下改起始帧照旧成功，并给一句具名提示**（它此刻不改变你看见的那一份）。
-
-这一票之后补上的两条（收尾补丁）：
-
-* **预滚两段只属于导出那一份的世界种子**：实时那份在建世界前把预滚两段置 0（策略调输入，物理层不知道
-  有模式这回事）⇒ 实时那一趟（第一次建世界 + 重置那一次）一个预滚子步都不跑，而导出那条路一字不变。
-  读数是**一条算术**：世界的步数账 = 可见帧的 N × 帧数 + 这一次建世界带的那两段（实时那份 0+0）。
-* **重置落在游标那一帧上**：世界落后游标（只挪了游标、还没点名要过读）时，重置把世界带到**游标那一帧**、
-  在那一帧新种下、**不重放**中间那些帧（求值只多一次）；帧号 / 动作字节与摘要 / 撤销栈一个都不动。
-
-每条判据都是一个纯函数：喂给真读数必须绿，喂给弄坏的读数必须红并点名它比的是哪两样；控制臂先自证真实读数
-本来是绿的。夹具是仓库里那对单关节摆（4 根骨、0..40 帧）：这一票判的是"世界怎么被切、怎么被重置"，不是资产。
+这一份买的东西：
+* 切到导出：同步完成，切完那一格就是导出、世界真的站在你站的那一帧上，而那一行日志当下给出
+  读数（世界真的被丢掉了、从起始帧连续跑到你这一帧、走了几笔求值）—— 不静默卡住；
+* 切到导出之后，点名读到的证据与「从会话一开始就在导出预览」逐位相同（产物与模式无关）；
+* 切回实时接着走、切来切去幂等：第三次与第一次**逐位相同**；
+* 重置物理：动作的字节与它的摘要一个字节都不变（摘要那条请求点名去问）、帧号不变、而世界确实
+  变了（步数账当场落回去、那一帧的字节换了）；
+* 重置物理不进撤销栈、不改脏；它只在实时预览下出现（导出预览下具名拒绝、什么都不做）；
+* 重置物理是「一条请求重建」流过那一条缝（**形状**判据 + 反证：读源码的只有这一条）；
+* 世界落后游标（只挪了游标、还没点名要过读）时重置落在**游标那一帧**上：不重放中间那些帧。
 """
-
+# WINDOW-MODULE: 本模块起窗口进程（一台离屏控制端口窗口，同一条会话上跑一串切换 / 重置 op），所以它在 tests/run_all_collect.py 的
+#   WINDOW_COLD_START_BUDGETS 里有一笔预算；那个数由 worker 真的数出来（数在 subprocess.Popen
+#   那条缝上），不是按耗时估的。
 import json
 import os
 import re
 import subprocess
 import sys
 import unittest
+
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -67,140 +44,45 @@ from test_92_control_port import Port           # noqa: E402 —— 既有那个
 
 import tmp_root                                 # noqa: E402
 
-TMP = tmp_root.tmp_dir("t115-switching-and-resetting")
-
-#: 那 64 位摘要的形态（点名要它的时候判一次：名字对了、值也得是 sha256）。
-HEX64 = re.compile(r"^[0-9a-f]{64}$")
-
-#: 这一格的两个取值（期望值来自 session/preview_modes.h 那一份声明，不是被测代码自己造出来的）。
-EXPORT = "export"
-REAL_TIME = "real-time"
-#: 世界的起点那两个答案（读数里出现的是这一对人话，不是枚举）。
-START_FRAME = "start-frame"
-CURRENT_STATE = "current-state"
-
-#: 夹具（仓里那份小的单关节摆）：这一票判的不是资产。
-FIXTURES = os.path.join(ROOT, "assets", "fixtures")
-MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
-MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
-
-#: 那一串走法（几条臂逐字相同）：站到 5（世界第一次走到它）、往回擦到 2（**实时那条路不重置世界**）、
-#: 再站到 5（世界带着它自己的历史继续）。于是"实时那份在这一帧的字节"与"导出那份在这一帧的字节"不同。
-WALK = (5, 2, 5)
-DEEP = 5
-#: 起始帧那条提示用的那个起点（>=1 才看得出来"它不是 0 那个默认值"）。
-NAMED_START = 5
-
-#: 那两条命令在命令日志里交出来的具名读数（判据按名字取值，不按位置、也不判措辞）。
-REBUILT = "world_rebuilt"
-REQUESTS = "rebuild_requests"
-REASON = "rebuild_reason"
-REPLAYED = "replayed"
-WORLD_FRAME = "world_frame"
-STEPPER_STEPS = "stepper_steps"
-WORLD_START = "world_start"
-RESEEDED_AT = "reseeded_at"
-HINT = "start_frame_hint"
-START_FRAME_CELL = "start_frame"
-EVALUATIONS = "evaluations"
-#: 种子暂态那一族的读数（timeline_dump 交出来的那一份报告里那几格）。
-WORLD_STEPS = "world_steps"
-SEED_BLEND = "seed_preroll_blend_steps"
-SEED_HOLD = "seed_preroll_hold_steps"
-#: 世界落后游标那一格用的那一帧：只挪游标、世界还在原处（DEEP 就是那一串走法最后站的那一帧）。
-LAG_FRAME = DEEP
-#: 那三条重建判定各自的名字（导出那一侧唯一的一份实现给出来的）。
-REASONS = ("frame-rewound", "world-inputs-changed", "same-frame-rerun")
-
-#: 形状那一条读的两处：那条缝的调用点，与重置物理那一段的函数体。
-TIMELINE_SOURCE = "src/session/timeline.cpp"
-MACHINERY_SOURCE = "src/core/physics_stepper.h"
-REBUILD_CALLS = (".request_rebuild(", "->request_rebuild(")
-POLICY_HOST = "ExportWorldPolicy::apply"
-RESET_HOST = "TimelineSession::reset_physics"
-#: 重置那一段里**不许**出现的东西：任何"要不要重建"的判定（那是导出策略的回答）。
-JUDGMENT_TOKENS = ("rebuild_reason(", "advance_world_policy(", "WorldRebuildReason", "starts_over(")
-#: 公共结构里不许出现的模式名（这一族第一条判据的同一个名单；这里是它的一条浅显的钉子）。
-MODE_TOKENS = ("kPreviewExport", "kPreviewRealTime", "WorldStartPoint", "start-frame", "current-state")
-
-#: 脚本自己印出来的那两行（命令行日志那一行 / 这一跑读回来的那一格）。
-LOG_PREFIX = "LOG "
-CELL_PREFIX = "CELL "
-
-
-def fold(text, limit=1400):
-    joined = " / ".join(line.strip() for line in (text or "").split("\n") if line.strip())
-    return joined[:limit]
-
-
-def fields(text):
-    """一行里的 key=value 那几格（值里没有空格）—— 判据按名字取值，不按位置。"""
-    out = {}
-    for piece in (text or "").replace("\n", " ").split():
-        if "=" not in piece:
-            continue
-        key, value = piece.split("=", 1)
-        out[key] = value
-    return out
-
-
-def number_of(block, key, missing):
-    value = block.get(key)
-    if isinstance(value, bool) or value is None:
-        return missing
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return missing
-
-
-def step_pair(text, key):
-    """`<key>=<a>-><b>` 那一对（读不出来 ⇒ (None, None)）。"""
-    raw = fields(text).get(key)
-    if raw is None or "->" not in raw:
-        return (None, None)
-    left, right = raw.split("->", 1)
-    try:
-        return (int(left), int(right))
-    except ValueError:
-        return (None, None)
-
-
-def log_line(answer):
-    """这一跑**新增的会话账行**里的最后一行（= 最后那条命令自己的命令日志那一行）。
-
-    控制端口那条 run_script 的答案里就有这一段切片（跑之前与跑完之后各读一次会话账，取那一段）：
-    它从空开始，所以上一条命令的那一行不会流进来。
-    """
-    lines = answer.get("log")
-    if not isinstance(lines, list) or not lines:
-        return ""
-    return str(lines[-1])
-
-
-def printed_log_line(blob):
-    """脚本自己印出来的那一行 LOG（命令行那条脚本入口：那一跑没有一份答案可读）。"""
-    lines = [line[len(LOG_PREFIX):] for line in (blob or "").splitlines()
-             if line.startswith(LOG_PREFIX)]
-    return lines[-1] if lines else ""
-
-
-def cell_line_fields(blob):
-    """脚本自己印出来的那一行 CELL 读数（这一跑真的读回来的那一格）。"""
-    for line in (blob or "").splitlines():
-        if line.startswith(CELL_PREFIX):
-            return fields(line[len(CELL_PREFIX):])
-    return {}
-
-
-def sha256_file(path):
-    #   盘上那些字节的 sha256（唯一一份实现在 tools/hashing.py；只算字节，不做行尾归一化）。
-    return hashing.sha256_file(path)
-
-
-def problems_named(problems, token):
-    return any(token in problem for problem in problems)
-
+from switch_reset_support import (CURRENT_STATE,
+                               DEEP,
+                               EVALUATIONS,
+                               EXPORT,
+                               HEX64,
+                               JUDGMENT_TOKENS,
+                               LAG_FRAME,
+                               MACHINERY_SOURCE,
+                               MODEL,
+                               MODE_TOKENS,
+                               MOTION,
+                               POLICY_HOST,
+                               REAL_TIME,
+                               REASON,
+                               REASONS,
+                               REBUILD_CALLS,
+                               REBUILT,
+                               REPLAYED,
+                               REQUESTS,
+                               RESEEDED_AT,
+                               RESET_HOST,
+                               ROOT,
+                               START_FRAME,
+                               STEPPER_STEPS,
+                               TIMELINE_SOURCE,
+                               TMP,
+                               WALK,
+                               WORLD_FRAME,
+                               WORLD_START,
+                               bit_for_bit_problems,
+                               fields,
+                               fold,
+                               log_line,
+                               number_of,
+                               problems_named,
+                               run_port_script,
+                               sha256_file,
+                               step_pair,
+                               the_from_the_start_arm)
 
 # ------------------------------------------------------------------ 纯判据函数
 
@@ -269,16 +151,6 @@ def switch_back_problems(label, log, before_state, after_state):
     return problems
 
 
-def bit_for_bit_problems(label, left, right, what):
-    """两份点名读到的字节必须**逐位相同**。空 = 一致。"""
-    if not left or not right:
-        return ["%s: one of the two %s readings is empty (%r / %r): nothing was compared"
-                % (label, what, str(left)[:16], str(right)[:16])]
-    if left != right:
-        return ["%s: the two %s readings differ: %s vs %s (this criterion compares those two, bit for bit)"
-                % (label, what, str(left)[:16], str(right)[:16])]
-    return []
-
 
 def must_differ_problems(label, left, right, what, why):
     """两份点名读到的字节必须**不同**（否则那条判据是在空转）。空 = 一致。"""
@@ -290,71 +162,6 @@ def must_differ_problems(label, left, right, what, why):
     return []
 
 
-
-# ------------------------------------------------------------------ 种子暂态那一族（预滚只属于导出那份）
-
-def preroll_only_belongs_to_export_problems(rt_arm, ex_arm):
-    """**预滚两段只属于导出那一份的世界种子**：两条臂各自的步数账 = 可见帧的 N × 帧数 + 那两段。空 = 一致。
-
-    两条臂读的是 timeline_dump 交出来的同一份报告（同一个夹具、同一串请求、只差 --preview），比的是
-    **这四个数**：世界一共走了多少步、这一次建世界带的那两段（种子的暂态）、求值了几次、每帧几个子步。
-    实时那一份的两段必须是 0+0（没有播种暂态），导出那一份必须不是；而两条臂的步数差必须**恰好**等于
-    那两段之差 —— 这一条把"预滚只属于导出"钉成一条算术，不是一句靠散文推的话。
-
-    边界（判据自己钉住它）：这条算术读的是**一次请求**、而且那一次**只建一次世界**（rewinds=0）的臂 ——
-    那样"世界的步数账"才等于"求值次数 × N + 那两段"（多次请求里有重建、有缓存命中：那几个数是累计的，
-    与"当前这个世界走了多少步"不是一回事）。
-    """
-    problems = []
-    readings = {}
-    for label, arm, want_transient in (("the real-time arm", rt_arm, False),
-                                       ("the export arm", ex_arm, True)):
-        requests = arm.get("requests")
-        rewinds = number_of(arm, "rewinds", None)
-        if not isinstance(requests, list) or len(requests) != 1 or rewinds != 0:
-            problems.append("%s: this arm is not the single-request arm this arithmetic needs (requests=%r"
-                            " rewinds=%r): the step ledger belongs to the CURRENT world, so a run with"
-                            " rebuilds or cache hits reads cumulative numbers"
-                            % (label, None if not isinstance(requests, list) else len(requests), rewinds))
-            continue
-        blend = number_of(arm, SEED_BLEND, None)
-        hold = number_of(arm, SEED_HOLD, None)
-        steps = number_of(arm, WORLD_STEPS, None)
-        evaluations = number_of(arm, "evaluations", None)
-        substeps = number_of(arm, "substeps", None)
-        if None in (blend, hold, steps, evaluations, substeps):
-            problems.append("%s: the run does not report the four numbers this criterion reads (%s=%r %s=%r %s=%r"
-                            " evaluations=%r substeps=%r)"
-                            % (label, WORLD_STEPS, arm.get(WORLD_STEPS), SEED_BLEND, arm.get(SEED_BLEND),
-                               SEED_HOLD, arm.get(SEED_HOLD), arm.get("evaluations"), arm.get("substeps")))
-            continue
-        readings[label] = (blend, hold, steps, evaluations, substeps)
-        expected = evaluations * substeps + blend + hold
-        if steps != expected:
-            problems.append("%s: the world took %d steps while %d evaluation(s) x %d substep(s) + a %d+%d step"
-                            " transient = %d (this criterion compares those two numbers)"
-                            % (label, steps, evaluations, substeps, blend, hold, expected))
-        if want_transient and blend + hold <= 0:
-            problems.append("%s: this run's world was seeded with NO transient (%s=%d %s=%d) while the export copy"
-                            " is defined as running the profile's pre-roll from the start frame: the export bytes"
-                            " would not be the export world"
-                            % (label, SEED_BLEND, blend, SEED_HOLD, hold))
-        if not want_transient and (blend, hold) != (0, 0):
-            problems.append("%s: this run's world was seeded with a %d+%d step transient (%s=%d %s=%d) while the"
-                            " real-time copy carries NO seed transient (its rigid bodies sit on the pose of the"
-                            " frame it was built on, at zero velocity): the real-time copy would then be the"
-                            " export world" % (label, blend, hold, SEED_BLEND, blend, SEED_HOLD, hold))
-    if len(readings) == 2:
-        rt = readings["the real-time arm"]
-        ex = readings["the export arm"]
-        got = ex[2] - rt[2]
-        want = (ex[0] + ex[1]) - (rt[0] + rt[1])
-        if got != want:
-            problems.append("the two arms' step counts differ by %d while the two seed transients differ by %d"
-                            " (real-time %d+%d, export %d+%d): the difference between the two copies must be"
-                            " exactly the export copy's transient"
-                            % (got, want, rt[0], rt[1], ex[0], ex[1]))
-    return problems
 
 
 def reset_at_the_cursor_problems(label, log, before_state, after_state, cursor, substeps):
@@ -422,15 +229,6 @@ def reset_at_the_cursor_problems(label, log, before_state, after_state, cursor, 
     return problems
 
 
-def reset_lands_on_that_frame_problems(label, reset_sha, twin_sha):
-    """重置落在游标那一帧上：这一帧的字节 = **一个在那一帧被种下的实时世界**的字节。空 = 一致。
-
-    "世界落后游标"这件事在字节里看不出来，所以参照是**同一个世界的一份孪生**："一个从那一帧起跑的实时
-    会话"（同一条开场声明、同一份夹具、第一次点名读就在那一帧 ⇒ 世界在那一帧被种下、中间那些帧一帧没跑）。
-    两份逐位相同 ⇒ 重置就是"在这一帧重新种下"；"世界真的换了"由重置自己那份步数账读（落到 N、而且比之前小）。
-    """
-    return list(bit_for_bit_problems(label, reset_sha, twin_sha,
-                                     "frame readings (the reset's frame and a real-time world seeded on it)"))
 
 def reset_problems(label, log, before_state, after_state, digest_before, digest_after,
                    product_before, product_after, sha_before, sha_after):
@@ -497,34 +295,6 @@ def reset_refusal_problems(label, answer, cell, wanted_cell):
                         % (label, wanted_cell, fold(text, 400)))
     return problems
 
-
-def start_frame_hint_problems(label, blob, cell, named_start):
-    """实时下改起始帧照旧成功，且给一句**具名**提示（它此刻不改变你看见的那一份）。空 = 一致。"""
-    problems = []
-    lines = [line for line in (blob or "").splitlines() if HINT in line]
-    if cell == REAL_TIME:
-        if not lines:
-            problems.append("%s: the load answers with no %s line at all, so the start frame %d was taken silently"
-                            " (in this preview it does not decide the copy you are looking at)"
-                            % (label, HINT, named_start))
-            return problems
-        got = fields("\n".join(lines))
-        if got.get(START_FRAME_CELL) != str(named_start):
-            problems.append("%s: the %s line names %s=%r while the session was opened with %d"
-                            % (label, HINT, START_FRAME_CELL, got.get(START_FRAME_CELL), named_start))
-        if got.get(WORLD_START) != CURRENT_STATE:
-            problems.append("%s: the %s line says %s=%r while this preview answers %r"
-                            % (label, HINT, WORLD_START, got.get(WORLD_START), CURRENT_STATE))
-    else:
-        if lines:
-            problems.append("%s: the export preview answered with a %s line (%s): in that preview the start frame IS"
-                            " what decides the copy you look at, so saying otherwise would be a lie"
-                            % (label, HINT, fold(" ".join(lines), 200)))
-    if ("%s %d" % (START_FRAME_CELL, named_start)) not in (blob or "") and \
-       ("frames %d.." % named_start) not in (blob or ""):
-        problems.append("%s: the run does not name the start frame %d anywhere (the load did not land it)"
-                        % (label, named_start))
-    return problems
 
 
 # ------------------------------------------------------------------ 形状那一条（"只有一处"）
@@ -610,128 +380,6 @@ def one_place_problems(text, machinery):
                         % (MACHINERY_SOURCE, ", ".join(offenders)))
     return problems
 
-
-# ------------------------------------------------------------------ 那一台离屏控制端口窗口
-
-PORT_SCRIPT_HEAD = "import mmdm\nimport os\n"
-
-
-def run_port_script(port, code):
-    """一条脚本请求：那一跑新增的会话账行由**答案**交回来（见 log_line），脚本不必自己去够。"""
-    body = PORT_SCRIPT_HEAD + code + "\n"
-    return port.ask_json({"op": "run_script", "script": body}, read_timeout=900)
-
-
-
-#: 那两条 timeline_dump 的臂（种子暂态那一族）与那一条"世界落后游标"的脚本臂：各建一次。
-_DUMP_ARMS = {}
-_RESET_AT_THE_CURSOR = {}
-_SEEDED_AT_START = {}
-
-
-def run_timeline_dump(tag, preview, scrub):
-    """一次 timeline_dump：那一跑自己的 JSON 报告就是这里的读数来源（数据路径，没有常驻那一拍）。"""
-    os.makedirs(TMP, exist_ok=True)
-    path = os.path.join(TMP, tag + ".json")
-    if os.path.isfile(path):
-        os.remove(path)
-    environment = gui_environment()
-    process_env = dict(os.environ)
-    process_env["PATH"] = environment.qt_bin + os.pathsep + process_env.get("PATH", "")
-    process_env["QT_QPA_PLATFORM"] = "offscreen"
-    proc = subprocess.run([environment.exe, "timeline_dump", "--output", path, "--model", MODEL,
-                           "--motion", MOTION, "--preview", preview, "--scrub", scrub],
-                          capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=900, env=process_env, cwd=ROOT)
-    data = None
-    if os.path.isfile(path):
-        with open(path, encoding="utf-8") as handle:
-            data = json.load(handle)
-    return proc, data
-
-
-def timeline_dump_arm(preview):
-    """那一跑（同一个夹具、同一串请求、只差 --preview）：读数就是它自己的 JSON 报告。只建一次。"""
-    if preview not in _DUMP_ARMS:
-        proc, data = run_timeline_dump("dump-" + preview, preview, str(LAG_FRAME))
-        if proc.returncode != 0 or data is None:
-            raise AssertionError("the %s timeline_dump arm did not run (rc=%d): %s"
-                                 % (preview, proc.returncode, fold((proc.stdout or "") + (proc.stderr or ""))))
-        _DUMP_ARMS[preview] = data
-    return _DUMP_ARMS[preview]
-
-
-#: "世界落后游标时重置"那一臂的脚本：先点名读一次让世界停在第 0 帧，**只挪游标**到 LAG_FRAME，再重置 ——
-#: 于是种子必须落在游标那一帧上，而中间那些帧一帧都不跑。
-RESET_AT_THE_CURSOR_LINES = [
-    "import mmdm",
-    "import os",
-    "out = os.environ['T115_OUT']",
-    "tag = os.environ['T115_TAG']",
-    "mmdm.invoke_operator('set_frame', frame=0)['data']",
-    "mmdm.invoke_operator('appearance')['data']",
-    "mmdm.invoke_operator('dump_bones', output=os.path.join(out, tag + '-world-frame.jsonl'))['data']",
-    "mmdm.invoke_operator('set_frame', frame=LAG_FRAME_VALUE)['data']",
-    "reset = mmdm.invoke_operator('reset_physics')",
-    "print('LOG ' + reset['log'][-1])",
-    "mmdm.invoke_operator('dump_bones', output=os.path.join(out, tag + '-reset-frame.jsonl'))['data']",
-    "state = mmdm.invoke_operator('state')['data']",
-    "print('CELL frame=%s world_frame=%s undo_depth=%s undo_cursor=%s'"
-    " % (state['frame'], state['world_frame'], state['undo_depth'], state['undo_cursor']))",
-]
-
-
-def reset_at_the_cursor_arm():
-    """那一条臂（只建一次）：世界落后游标时的重置 —— 那一行日志 + 两份骨矩阵（世界那一帧 / 重置那一帧）。"""
-    if "arm" not in _RESET_AT_THE_CURSOR:
-        os.makedirs(TMP, exist_ok=True)
-        tag = "reset-at-the-cursor"
-        script = os.path.join(TMP, "arm-%s.py" % tag)
-        with open(script, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write("\n".join(RESET_AT_THE_CURSOR_LINES).replace("LAG_FRAME_VALUE", str(LAG_FRAME)) + "\n")
-        proc = run_script_entry(["python", "--script", script, "--model", MODEL, "--motion", MOTION,
-                                 "--preview", REAL_TIME],
-                                env={"T115_OUT": TMP, "T115_TAG": tag})
-        blob = (proc.stdout or "") + (proc.stderr or "")
-        if proc.returncode != 0:
-            raise AssertionError("the reset-at-the-cursor arm did not run (rc=%d): %s"
-                                 % (proc.returncode, fold(blob)))
-        reset_path = os.path.join(TMP, tag + "-reset-frame.jsonl")
-        world_path = os.path.join(TMP, tag + "-world-frame.jsonl")
-        _RESET_AT_THE_CURSOR["arm"] = {
-            "proc": proc, "blob": blob,
-            "log": printed_log_line(blob),
-            "cell": cell_line_fields(blob),
-            "reset_path": reset_path, "world_path": world_path,
-            "reset_sha256": sha256_file(reset_path) if os.path.isfile(reset_path) else "",
-            "world_sha256": sha256_file(world_path) if os.path.isfile(world_path) else "",
-        }
-    return _RESET_AT_THE_CURSOR["arm"]
-
-
-def the_real_time_world_seeded_at_start_arm():
-    """**一个从 NAMED_START 那一帧起跑的实时会话**（第一次点名读就在那一帧）：重置那一族的孪生参照。只建一次。"""
-    if "arm" not in _SEEDED_AT_START:
-        arm = entry_arm("real-time-start-%d" % NAMED_START, REAL_TIME, NAMED_START, False)
-        if arm["proc"].returncode != 0:
-            raise AssertionError("the real-time world seeded at frame %d did not run (rc=%d): %s"
-                                 % (NAMED_START, arm["proc"].returncode, fold(arm["blob"])))
-        _SEEDED_AT_START["arm"] = arm
-    return _SEEDED_AT_START["arm"]
-
-
-#: "从会话一开始就在导出预览"那一臂：两种跑法（先跑哪一类）都要它，所以只建一次。
-_FROM_THE_START = {}
-
-
-def the_from_the_start_arm():
-    if "arm" not in _FROM_THE_START:
-        _FROM_THE_START["arm"] = entry_arm("export-from-the-start", EXPORT, None, True)
-        arm = _FROM_THE_START["arm"]
-        if arm["proc"].returncode != 0:
-            raise AssertionError("the export-from-the-start arm did not run (rc=%d): %s"
-                                 % (arm["proc"].returncode, fold(arm["blob"])))
-    return _FROM_THE_START["arm"]
 
 
 class TheSwitchAndTheResetTest(unittest.TestCase):
@@ -1168,332 +816,6 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
         problems = one_place_problems(text, patched)
         self.assertTrue(problems, "a mode name in the common machinery is still judged as fine")
         self.assertIn(MACHINERY_SOURCE, "\n".join(problems))
-
-
-# ------------------------------------------------------------------ 那三条脚本入口的臂
-
-ENTRY_LINES = [
-    "import mmdm",
-    "import os",
-    "out = os.environ['T115_OUT']",
-    "tag = os.environ['T115_TAG']",
-    "state = mmdm.invoke_operator('state')['data']",
-    "print('CELL preview=%s start=%s frame=%s' % (state['preview'], state['start_frame'], state['frame']))",
-    "WALK",
-    "mmdm.invoke_operator('dump_bones', output=os.path.join(out, tag + '.jsonl'))['data']",
-    "state = mmdm.invoke_operator('state')['data']",
-    "print('CELL preview=%s start=%s frame=%s' % (state['preview'], state['start_frame'], state['frame']))",
-]
-
-
-def run_script_entry(argv, timeout=900, env=None):
-    environment = gui_environment()
-    process_env = dict(os.environ)
-    process_env["PATH"] = environment.qt_bin + os.pathsep + process_env.get("PATH", "")
-    process_env["QT_QPA_PLATFORM"] = "offscreen"
-    for key, value in (env or {}).items():
-        process_env[key] = value
-    return subprocess.run([environment.exe, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, env=process_env, cwd=ROOT)
-
-
-def entry_arm(tag, preview, start, walk):
-    """一条脚本入口的臂：开场声明那一份 + 那一串走法 + 一份骨矩阵。读数就是这一跑自己的输出与那个文件。"""
-    os.makedirs(TMP, exist_ok=True)
-    script = os.path.join(TMP, "arm-%s.py" % tag)
-    walk_code = "".join("mmdm.invoke_operator('set_frame', frame=%d)['data']\nmmdm.invoke_operator('appearance')['data']\n" % frame
-                        for frame in WALK) if walk else ""
-    with open(script, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write("\n".join(ENTRY_LINES).replace("WALK", walk_code) + "\n")
-    argv = ["python", "--script", script, "--model", MODEL, "--motion", MOTION, "--preview", preview]
-    if start is not None:
-        argv += ["--start", str(start)]
-    proc = run_script_entry(argv, env={"T115_OUT": TMP, "T115_TAG": tag})
-    blob = (proc.stdout or "") + (proc.stderr or "")
-    path = os.path.join(TMP, tag + ".jsonl")
-    return {"proc": proc, "blob": blob, "path": path,
-            "sha256": sha256_file(path) if os.path.isfile(path) else ""}
-
-
-class TheStartFrameInTheRealTimePreviewTest(unittest.TestCase):
-    """实时预览下改起始帧**照旧成功**，并给一句具名提示：它此刻不改变你看见的那一份。
-
-    三条臂：全程导出预览（"从会话一开始就在导出"那一份，也是判据 2 的参照）；实时预览 + --start N
-    （提示的那一臂）；导出预览 + --start N（反向那一臂：同一条声明，那条提示**不出现**）。
-    """
-
-    @classmethod
-    def setUpClass(cls):
-        cls.from_the_start = the_from_the_start_arm()
-        cls.real_time_named = the_real_time_world_seeded_at_start_arm()
-        cls.export_named = entry_arm("export-start-%d" % NAMED_START, EXPORT, NAMED_START, False)
-        for name, arm in (("export-from-the-start", cls.from_the_start),
-                          ("real-time with a named start frame", cls.real_time_named),
-                          ("export with a named start frame", cls.export_named)):
-            if arm["proc"].returncode != 0:
-                raise AssertionError("the %s arm did not run (rc=%d): %s"
-                                     % (name, arm["proc"].returncode, fold(arm["blob"])))
-        print("[T115] the export-from-the-start arm: sha=%s" % cls.from_the_start["sha256"][:16])
-        print("[T115] the real-time arm named start frame %d: %s"
-              % (NAMED_START, fold("\n".join([line for line in cls.real_time_named["blob"].splitlines()
-                                               if HINT in line]) or "(no hint line)", 900)))
-
-    def test_the_named_start_frame_still_lands_and_gets_a_named_hint_in_the_real_time_preview(self):
-        problems = start_frame_hint_problems("the real-time arm with a named start frame",
-                                             self.real_time_named["blob"], REAL_TIME, NAMED_START)
-        self.assertEqual(problems, [], "\n".join(problems))
-        cell = cell_line_fields(self.real_time_named["blob"])
-        self.assertEqual(cell.get("preview"), REAL_TIME, self.real_time_named["blob"])
-        self.assertEqual(cell.get("start"), str(NAMED_START), self.real_time_named["blob"])
-        self.assertEqual(cell.get("frame"), str(NAMED_START), self.real_time_named["blob"])
-
-    def test_the_same_declaration_in_the_export_preview_has_no_such_hint(self):
-        problems = start_frame_hint_problems("the export arm with a named start frame",
-                                             self.export_named["blob"], EXPORT, NAMED_START)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_hint_arms_turn_that_criterion_red_when_they_are_swapped(self):
-        control = start_frame_hint_problems("the real-time arm with a named start frame",
-                                            self.real_time_named["blob"], REAL_TIME, NAMED_START)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        swapped = start_frame_hint_problems("the real-time arm with a named start frame",
-                                            self.export_named["blob"], REAL_TIME, NAMED_START)
-        self.assertTrue(problems_named(swapped, HINT),
-                        "a run that never printed the hint passes as the real-time arm: %r" % (swapped,))
-        other = start_frame_hint_problems("the export arm with a named start frame",
-                                          self.real_time_named["blob"], EXPORT, NAMED_START)
-        self.assertTrue(problems_named(other, HINT),
-                        "a run whose answer carries the hint passes as the export arm: %r" % (other,))
-        wrong_start = start_frame_hint_problems("the real-time arm with a named start frame",
-                                                self.real_time_named["blob"], REAL_TIME, NAMED_START + 1)
-        self.assertTrue(problems_named(wrong_start, START_FRAME_CELL),
-                        "a hint that names another start frame is still judged as fine: %r" % (wrong_start,))
-
-
-# ------------------------------------------------------------------ 菜单那一面（GUI 动作表）
-
-PROBE_STEP = re.compile(
-    r"^\[STEP\] window op (?P<index>\d+) (?P<op>\S+) ok=(?P<ok>[01]) status=(?P<status>\S+) "
-    r"action=(?P<action>\S+) command=(?P<command>\S+) account_delta=(?P<account_delta>-?\d+) "
-    r"account_lines=(?P<account_lines>\d+) record_delta=(?P<record_delta>-?\d+) "
-    r"record_lines=(?P<record_lines>\d+) upload=(?P<upload>\S+) viewport=(?P<viewport>\S+) "
-    r"upload_vertices=(?P<upload_vertices>\d+) upload_indices=(?P<upload_indices>\d+) "
-    r"upload_frame=(?P<upload_frame>\d+) state=(?P<state>.*?) "
-    r"upload_error=(?P<upload_error>.*?) message=(?P<message>.*)$")
-PROBE_ACTION = re.compile(
-    r"^\[OK\]\s+window action (?P<name>\S+) found=1 objectName=\S+ menu=(?P<menu>\S+) "
-    r"command=(?P<command>\S+) ticket=(?P<ticket>\d+) label=(?P<label>.*)$")
-
-#: 菜单那一项（人点得到的那一条）与它挂的命令名。
-RESET_ACTION = "mmdm_action_view_reset_physics"
-RESET_COMMAND = "reset_physics"
-RESET_MENU = "mmdm_menu_view"
-
-
-def run_window_probe(*ops, timeout=900):
-    environment = gui_environment()
-    process_env = dict(os.environ)
-    process_env["PATH"] = environment.qt_bin + os.pathsep + process_env.get("PATH", "")
-    process_env["QT_QPA_PLATFORM"] = "offscreen"
-    argv = ["window_probe", "--profile", "stable"]
-    for op in ops:
-        argv += ["--op", op]
-    return subprocess.run([environment.exe, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, env=process_env, cwd=ROOT)
-
-
-def probe_steps(proc):
-    out = {}
-    for line in (proc.stdout or "").splitlines():
-        match = PROBE_STEP.match(line.strip())
-        if match:
-            out[int(match.group("index"))] = match.groupdict()
-    return out
-
-
-def probe_actions(proc):
-    out = {}
-    for line in (proc.stdout or "").splitlines():
-        match = PROBE_ACTION.match(line.strip())
-        if match:
-            out[match.group("name")] = match.groupdict()
-    return out
-
-
-def menu_face_problems(label, action, ran, refused):
-    """菜单那一面：那一项挂的是同一条命令名；点了真的做事；不在实时预览下具名拒绝。空 = 一致。"""
-    problems = []
-    if action is None:
-        problems.append("%s: the window has no %s menu item at all (the action table must carry it: people"
-                        " click it, agents send the same command name)" % (label, RESET_ACTION))
-        return problems
-    if action.get("command") != RESET_COMMAND:
-        problems.append("%s: the menu item %s is wired to the command %r, not %r (the menu path and the session"
-                        " command must be one and the same)"
-                        % (label, RESET_ACTION, action.get("command"), RESET_COMMAND))
-    if action.get("menu") != RESET_MENU:
-        problems.append("%s: the menu item %s sits in %r, not %r"
-                        % (label, RESET_ACTION, action.get("menu"), RESET_MENU))
-    if action.get("ticket") != "0":
-        problems.append("%s: the menu item %s still carries ticket=%r (it is implemented now)"
-                        % (label, RESET_ACTION, action.get("ticket")))
-    if ran is None:
-        problems.append("%s: the trigger of %s produced no step reading at all" % (label, RESET_ACTION))
-    else:
-        if ran.get("action") != RESET_ACTION or ran.get("command") != RESET_COMMAND:
-            problems.append("%s: the step after clicking the menu item reports action=%r command=%r, not %r/%r"
-                            % (label, ran.get("action"), ran.get("command"), RESET_ACTION, RESET_COMMAND))
-        #   重置物理真的动了会话（在世界里重新播种）⇒ 那一行账在**会话账**里，而且恰好一行。
-        account = int(ran.get("account_delta") or 0)
-        record = int(ran.get("record_delta") or 0)
-        if ran.get("status") != "ok" or account != 1 or account + record != 1:
-            problems.append("%s: clicking the menu item in the real-time preview gave status=%r"
-                            " account_delta=%r record_delta=%r (it has to really run and add exactly one"
-                            " line, to the session's own account): %s"
-                            % (label, ran.get("status"), ran.get("account_delta"), ran.get("record_delta"),
-                               fold(ran.get("message"), 400)))
-        if RESEEDED_AT + "=" not in (ran.get("message") or ""):
-            problems.append("%s: the click's own conclusion does not name the reseed (%s= ...): %s"
-                            % (label, RESEEDED_AT, fold(ran.get("message"), 400)))
-    if refused is None:
-        problems.append("%s: clicking %s in the export preview produced no step reading" % (label, RESET_ACTION))
-    else:
-        if refused.get("status") != "refused" or refused.get("ok") != "0":
-            problems.append("%s: clicking %s in the export preview gave status=%r ok=%r (it must be a named"
-                            " refusal there)" % (label, RESET_ACTION, refused.get("status"), refused.get("ok")))
-        message = refused.get("message") or ""
-        if "export" not in message or "real-time" not in message:
-            problems.append("%s: the refusal does not name the preview this session is in (%r) and the one where"
-                            " this command does anything (%r): %s"
-                            % (label, "export", "real-time", fold(message, 400)))
-    return problems
-
-
-class TheMenuFaceTest(unittest.TestCase):
-    """菜单那一面：**人点得到同一条命令名**，而且它在导出预览下同样具名拒绝（一张声明表不能按时态变化）。"""
-
-    @classmethod
-    def setUpClass(cls):
-        ops = ["open-model:" + MODEL, "open-motion:" + MOTION,
-               "trigger:mmdm_action_view_preview_real_time",
-               "trigger:" + RESET_ACTION,
-               "trigger:mmdm_action_view_preview_export",
-               "trigger:" + RESET_ACTION]
-        cls.proc = run_window_probe(*ops)
-        cls.blob = (cls.proc.stdout or "") + (cls.proc.stderr or "")
-        cls.actions = probe_actions(cls.proc)
-        cls.steps = probe_steps(cls.proc)
-        #   op 0/1 = 装载，op 2 = 切到实时，op 3 = 点那一项（真的做事），op 4 = 切回导出，op 5 = 再点一次（具名拒绝）。
-        cls.ran = cls.steps.get(3)
-        cls.refused = cls.steps.get(5)
-        #   这一跑**故意**以一条具名拒绝收尾（导出预览下点那一项），所以探针自己的退出码是 1：这一条判据要的
-        #   读数就是那条拒绝本身（每一条 op 的 status 都在下面逐一比）。缺 op / 崩掉 ⇒ 步骤表里少东西 ⇒ 红。
-        missing = [index for index in (0, 1, 2, 3, 4, 5) if index not in cls.steps]
-        if missing:
-            raise AssertionError("the probe run did not produce the op readings %s (rc=%d): %s"
-                                 % (missing, cls.proc.returncode, fold(cls.blob)))
-        print("[T115] the menu item %s: %s" % (RESET_ACTION, fold(json.dumps(cls.actions.get(RESET_ACTION, {})), 300)))
-        print("[T115] clicking it in the real-time preview: status=%s account_delta=%s record_delta=%s message=%s"
-              % (None if cls.ran is None else cls.ran.get("status"),
-                 None if cls.ran is None else cls.ran.get("account_delta"),
-                 None if cls.ran is None else cls.ran.get("record_delta"),
-                 fold(None if cls.ran is None else cls.ran.get("message"), 400)))
-        print("[T115] clicking it in the export preview: status=%s message=%s"
-              % (None if cls.refused is None else cls.refused.get("status"),
-                 fold(None if cls.refused is None else cls.refused.get("message"), 300)))
-
-    def test_the_menu_item_carries_the_same_command_and_refuses_outside_the_real_time_preview(self):
-        problems = menu_face_problems("the menu item " + RESET_ACTION, self.actions.get(RESET_ACTION),
-                                      self.ran, self.refused)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_a_menu_item_wired_to_another_command_or_a_click_that_did_nothing_turns_that_criterion_red(self):
-        control = menu_face_problems("the menu item " + RESET_ACTION, self.actions.get(RESET_ACTION),
-                                     self.ran, self.refused)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        elsewhere = dict(self.actions.get(RESET_ACTION) or {})
-        elsewhere["command"] = "set_preview"
-        problems = menu_face_problems("the menu item " + RESET_ACTION, elsewhere, self.ran, self.refused)
-        self.assertTrue(problems, "a menu item wired to another command is still judged as fine")
-        self.assertIn(RESET_COMMAND, "\n".join(problems))
-        accepted = dict(self.refused or {})
-        accepted["status"] = "ok"
-        accepted["ok"] = "1"
-        problems = menu_face_problems("the menu item " + RESET_ACTION, self.actions.get(RESET_ACTION),
-                                      self.ran, accepted)
-        self.assertTrue(problems, "a click that was ACCEPTED in the export preview is still judged as fine")
-        self.assertIn("export", "\n".join(problems))
-        silent = dict(self.ran or {})
-        silent["message"] = "reset physics: nothing to say"
-        problems = menu_face_problems("the menu item " + RESET_ACTION, self.actions.get(RESET_ACTION),
-                                      silent, self.refused)
-        self.assertTrue(problems, "a click whose conclusion names no reseed is still judged as fine")
-        self.assertIn(RESEEDED_AT, "\n".join(problems))
-
-# ------------------------------------------------------------------ 种子暂态那一族（预滚只属于导出那份）
-
-class TheSeedTransientTest(unittest.TestCase):
-    """**预滚两段只属于导出那一份的世界种子**：实时那份没有播种暂态，而且它真的没跑过那两段。
-
-    两条臂各自点名：timeline_dump 那两跑（同一个夹具、同一串请求、只差 --preview）读"这一次建世界带的那两段"
-    与世界的步数账；再加一条脚本臂（世界落后游标时的重置）读"重置之后那一帧的字节 = 一个在那一帧被种下的
-    实时世界的字节"。
-    """
-
-    @classmethod
-    def setUpClass(cls):
-        cls.rt_dump = timeline_dump_arm(REAL_TIME)
-        cls.ex_dump = timeline_dump_arm(EXPORT)
-        cls.lag = reset_at_the_cursor_arm()
-        cls.seeded_at_start = the_real_time_world_seeded_at_start_arm()
-        print("[T115] the seed transient: real-time steps=%s preroll=(%s,%s) evaluations=%s substeps=%s |"
-              " export steps=%s preroll=(%s,%s) evaluations=%s substeps=%s"
-              % (cls.rt_dump.get(WORLD_STEPS), cls.rt_dump.get(SEED_BLEND), cls.rt_dump.get(SEED_HOLD),
-                 cls.rt_dump.get("evaluations"), cls.rt_dump.get("substeps"),
-                 cls.ex_dump.get(WORLD_STEPS), cls.ex_dump.get(SEED_BLEND), cls.ex_dump.get(SEED_HOLD),
-                 cls.ex_dump.get("evaluations"), cls.ex_dump.get("substeps")))
-        print("[T115] the reset at the cursor frame: %s" % fold(cls.lag["log"], 700))
-        print("[T115] the reset frame's bytes: reset-at-the-cursor %s | a real-time world seeded on that frame %s"
-              " | the world's own frame %s"
-              % (cls.lag["reset_sha256"][:16], cls.seeded_at_start["sha256"][:16],
-                 cls.lag["world_sha256"][:16]))
-
-    def test_the_pre_roll_belongs_to_the_export_copy_only(self):
-        problems = preroll_only_belongs_to_export_problems(self.rt_dump, self.ex_dump)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_a_real_time_run_that_carried_the_export_transient_turns_that_criterion_red(self):
-        control = preroll_only_belongs_to_export_problems(self.rt_dump, self.ex_dump)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        problems = preroll_only_belongs_to_export_problems(self.ex_dump, self.ex_dump)
-        self.assertTrue(problems, "a real-time run that ran the export pre-roll is still judged as fine")
-        self.assertTrue(problems_named(problems, SEED_BLEND) or problems_named(problems, WORLD_STEPS),
-                        "the red does not name the numbers it compared: %r" % (problems,))
-        stripped = dict(self.ex_dump)
-        stripped[SEED_BLEND] = 0
-        stripped[SEED_HOLD] = 0
-        stripped[WORLD_STEPS] = stripped["evaluations"] * stripped["substeps"]
-        problems = preroll_only_belongs_to_export_problems(stripped, stripped)
-        self.assertTrue(problems, "an export run seeded without its transient is still judged as fine")
-        self.assertTrue(problems_named(problems, SEED_BLEND),
-                        "the red does not name the seed transient: %r" % (problems,))
-
-    def test_the_reset_lands_on_that_frame_bit_for_bit(self):
-        problems = reset_lands_on_that_frame_problems("the reset with the world lagging the cursor",
-                                                      self.lag["reset_sha256"], self.seeded_at_start["sha256"])
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_a_reset_that_landed_on_another_frame_turns_that_criterion_red(self):
-        control = reset_lands_on_that_frame_problems("the reset with the world lagging the cursor",
-                                                     self.lag["reset_sha256"], self.seeded_at_start["sha256"])
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        problems = reset_lands_on_that_frame_problems("the reset with the world lagging the cursor",
-                                                      self.lag["world_sha256"], self.seeded_at_start["sha256"])
-        self.assertTrue(problems, "the world's own frame bytes pass as the reset's frame bytes")
-        joined = "\n".join(problems)
-        self.assertIn(self.lag["world_sha256"][:12], joined)
-        self.assertIn(self.seeded_at_start["sha256"][:12], joined)
-
 
 
 
