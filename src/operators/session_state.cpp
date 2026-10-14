@@ -33,7 +33,6 @@ std::string cell_value(const SessionCellDecl& decl, const SessionState& state, c
 {
     switch (decl.cell) {
         case SessionCell::Surface:            return json::quote(state.surface);
-        case SessionCell::HasWindow:          return flag(state.has_window);
         case SessionCell::HasSession:         return flag(state.has_session);
         case SessionCell::HasModel:           return flag(cells.has_model);
         case SessionCell::HasMotion:          return flag(cells.has_motion);
@@ -82,7 +81,6 @@ const std::vector<SessionCellDecl>& session_state_cells()
     //   亦然）。四类前端读到的是同一串名字与同一串时机。
     static const std::vector<SessionCellDecl> table = {
         {SessionCell::Surface, "surface", SessionCellWhen::Always},
-        {SessionCell::HasWindow, "has_window", SessionCellWhen::Always},
         {SessionCell::HasSession, "has_session", SessionCellWhen::Always},
         {SessionCell::HasModel, "has_model", SessionCellWhen::WithTheSession},
         {SessionCell::HasMotion, "has_motion", SessionCellWhen::WithTheSession},

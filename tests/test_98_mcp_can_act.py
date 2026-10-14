@@ -788,9 +788,12 @@ class TheScreenshotVerbWritesTheWindowTest(unittest.TestCase):
         self.assertTrue(os.path.isfile(out), "the screenshot verb answered rc=0 but wrote nothing: %s"
                         % fold(as_text(proc.stdout)))
         response = parse_json(proc.stdout)
-        self.assertTrue(response["state"]["has_window"],
-                        "the response does not come from a window that is really there: %s"
-                        % fold(as_text(proc.stdout)))
+        #   "有没有真窗口"不在会话状态里（它是**宿主**的事实）：这里直接问那个宿主 —— 要宿主能力的
+        #   那条动作在真窗口上跑（rc=0），在离屏那个空壳上按具名拒绝。
+        self.assertEqual(mcp_call(self, act("window"), data_dir("display", _DISPLAY.port),
+                                  timeout=600).get("exit_code"), 0,
+                         "the response does not come from a window that is really there: %s"
+                         % fold(as_text(proc.stdout)))
         #   窗口那几格是一块**按需**的读数：它不再跟在每一封答案里，所以这里用那条点名它的请求
         #   （同一根管子、同一个窗口）单独问一次。
         live = parse_json(run_mcp(["request", '{"op": "window"}'],
@@ -863,9 +866,11 @@ class TheWindowFollowsThePortTest(unittest.TestCase):
             if os.path.isfile(path):
                 os.remove(path)
         first_shot = mcp_call(self, shot(before), self.data, timeout=600)
-        self.assertTrue(state_of(first_shot)["has_window"],
-                        "that PNG does not come from a window that is really there: %s"
-                        % fold(json.dumps(first_shot)))
+        #   "有没有真窗口"不在会话状态里（它是**宿主**的事实）：这里直接问那个宿主 —— 要宿主能力的
+        #   那条动作在真窗口上跑（rc=0），在离屏那个空壳上按具名拒绝。
+        self.assertEqual(mcp_call(self, act("window"), self.data, timeout=600).get("exit_code"), 0,
+                         "that PNG does not come from a window that is really there: %s"
+                         % fold(json.dumps(first_shot)))
 
         changed = mcp_call(self, act("edit_pose", component=EDIT_COMPONENT, value=EDIT_VALUE), self.data)
         self.assertNotEqual(state_of(changed).get("undo_depth"), None,

@@ -330,20 +330,26 @@ bool ControlPort::Impl::context_of(const JsonValue& root, std::string* context, 
         return false;
     }
 
-    //   交互上下文：窗口里那个会话的一次**便宜借用视图**。摆它的只有**一处**（那条借条）——
+    //   交互上下文：那个会话的一次**便宜借用视图**。摆它的只有**一处**（那条借条）——
     //   窗口控制台 / 脚本入口那条 Python 出口借的是同一个地方，所以一个算子在两条路上看到的
     //   是同一个答复（会话与场景、选择、时间轴游标、事务、摘要的宿主视图、以及会话动作那个宿主）。
     //   没有会话时它就是一个**答复**（那几格都空 ⇒ 算子自己的 poll 点名缺什么），不是没填的字段。
     //   借**哪一份**场景问的是算子自己的声明（写的人拿可变引用、读的人只有只读视图）：这一处不
     //   自己抄一份"哪些算子只读"的名单，也不对读的请求记那笔"数据可能变了"。
+    //
+    //   借**哪条绑条**：接了视图的宿主用视图那一份（界面层那条路的绑条同时带着界面层那几样能力）；
+    //   **没有视图**的宿主（命令行点明"起会话"起的那一台）回落到**会话自己那条借条** —— 摆在上下文
+    //   里的每一格仍然只有一处代码（session/session_borrow.cpp），"这一台没有视图"不等于"这一台没有
+    //   上下文"（只碰会话的那些动作正是靠它才在那台宿主上跑得起来的）。
 mmdm::InteractionContext ControlPort::Impl::borrow_context(const std::string& operator_name)
     {
         mmdm::InteractionContext context;
-        //   借条是界面层那一份实现（视图给的），核心不认识它的类型：这里手上只有那一条接口
-        //   （mmdm::SessionAccess）。没有视图的宿主上这一格是空的 ⇒ 交出去的是一份空上下文
-        //   （那几格都空，算子自己的 poll 会点名缺什么），不是"没填的字段"，也不是一句笼统的失败。
+        //   两个来源、一条实现：视图那一份（界面层交上来的）与**会话自己**那一份（没有界面层的宿主）。
+        //   两条都只是 mmdm::SessionAccess，核心不认识它们的实现，也不自己填任何一格。
         if (mmdm::SessionAccess* access = window != nullptr ? window->session_access() : nullptr) {
             access->borrow_interaction_context(operator_name, &context);
+        } else if (session != nullptr) {
+            session->borrow_interaction_context(operator_name, &context);
         }
         return context;
     }

@@ -5,9 +5,9 @@
 
 namespace mmdm {
 
-//   会话状态那一份（26 格，外加按请求点名才给的那三族读数）的**有类型的来源**。
+//   会话状态那一份（25 格，外加按请求点名才给的那三族读数）的**有类型的来源**。
 //
-//   那 26 格里有**一格**是会话自己那本账的行数（account_lines）：账的内容是会话发生过什么
+//   那 25 格里有**一格**是会话自己那本账的行数（account_lines）：账的内容是会话发生过什么
 //   （真的动了会话的动作各一行），而这一格里只有那个**数** —— 账那一列没有面向脚本的读者。
 //   另一格是**保存点**（dirty）：这份会话的编辑数据比上一次装载 / 上一次存盘时更靠后了没有。
 //   它落在**会话**这一侧，因为它是会话自己的事实（装了什么都不影响它）：装载与存盘成功各记一次
@@ -29,7 +29,7 @@ namespace mmdm {
 //   的那一份去读**没被点名**那一族的值（读到的是一份不存在的证据）。一格一格对着自己那一族的
 //   指针，这件事在构造上就不成立。
 enum class SessionCellWhen {
-    Always,                       // 信封那三格：不管有没有会话都在
+    Always,                       // 信封那两格：不管有没有会话都在
     WithTheSession,               // 会话自己那 23 格：**没有会话对象**时整个缺席（不是空串、不是 0）
     WhenEvidenceIsNamed,          // 点名要证据那一条的答案
     WhenAppearanceIsNamed,        // 点名要外观那一条的答案
@@ -38,8 +38,10 @@ enum class SessionCellWhen {
 };
 
 //   「这一格是哪一格」：枚举给出身份，名字是交出去的那个键。
+//   这一份说的是**会话**：它里面没有「有没有窗口」这个概念 —— 那一格属于宿主（谁在问），不属于会话，
+//   所以它不在这一张表里（从前有一格 has_window：每个宿主把自己那一格交进来，会话自己一无所知）。
 enum class SessionCell {
-    Surface, HasWindow, HasSession,
+    Surface, HasSession,
     HasModel, HasMotion, ModelPath, MotionPath, ModelName,
     Frame, WorldFrame, StartFrame, EndFrame,
     UndoDepth, UndoCursor, SelectedBone, SelectedBoneName, Bones, AccountLines,
@@ -92,7 +94,7 @@ struct SessionStateCells {
     bool dirty = false;
 };
 
-//   点名要的那三族读数：它们**不是**那 26 格的一部分（状态每一份都一样，这三族只属于点了名的那条
+//   点名要的那三族读数：它们**不是**那 25 格的一部分（状态每一份都一样，这三族只属于点了名的那条
 //   请求）。没点名时对应的那个指针是空的 ⇒ 那几格**缺席**（不是空串、不是上一次装配出来的那几格）。
 struct SessionEvidence {
     long long product_bytes = 0;
@@ -115,11 +117,10 @@ struct SessionDigest {
 
 struct SessionState {
     std::string surface;                 // 这份答案从哪个前端出去（"session" / "console" / …）
-    bool has_window = false;
     bool has_session = false;
-    //   空 = 这个前端**没有会话对象**：这份答案只有信封那三格（今天 WindowSessionAccess 那条
+    //   空 = 这个前端**没有会话对象**：这份答案只有信封那两格（今天 WindowSessionAccess 那条
     //   no-session 答案就是它）。它与"会话开着没有"（has_session）是两件事 —— 有会话对象但没
-    //   装载过模型时，25 格照旧都在。
+    //   装载过模型时，那一格里别的 23 格照旧都在。
     const SessionStateCells* cells = nullptr;
     const SessionEvidence* evidence = nullptr;
     const SessionAppearance* appearance = nullptr;

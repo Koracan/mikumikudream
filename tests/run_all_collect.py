@@ -451,6 +451,14 @@ WINDOW_COLD_START_BUDGETS = {
         " carrying none of them. The other host (a background host, and the command line's own exit) starts"
         " mmdm.exe only, which is where the missing half is read from -- mmdm.exe does not link Qt, so those"
         " readings cost no window cold start at all"),
+    "test_135_the_windowless_host_edits": (1, "the session face on a host that has no window: the whole"
+        " chain (load, scrub, edit, undo, export) runs on ONE background host, and every one of those"
+        " readings comes off its control port -- that launch is mmdm.exe, which does not link Qt, so it"
+        " costs no window cold start at all. The other ONE is an offscreen window with its control port,"
+        " and it cannot share anything with the background host: what is read there is that the very same"
+        " refusal is worded word for word the same on the host that does have a window layer (through the"
+        " port path and through the python export path inside that one process), and that the row which"
+        " only needs the session still runs on both hosts"),
     "test_129_one_name_two_paths": (4, "one name with two paths: the four launches cannot share a window."
         " ONE script entry runs both faces of that name in the same session (the bytes they write, the"
         " refused switches of the other path, the shape switch's two values, the pin's three values, and"

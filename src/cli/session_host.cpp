@@ -13,6 +13,7 @@
 #include "control/host.h"                      // 宿主（一个进程里至多一台）与它那两条缝
 #include "operators/registry.h"                // exit_code_* / log_line / LogLevel（各只有一份）
 #include "session/app_session.h"               // HostFacts（缺省那一份 = 没有界面层的宿主）
+#include "session/session_action_host.h"       // 会话动作**只碰会话**的那半（两台宿主共用的那一份实现）
 
 #include <chrono>
 #include <cstdio>
@@ -235,6 +236,14 @@ int run_the_host(const SessionGesture& gesture)
     //   不给人弹对话框）。预览初值因此是会话自己那一份（导出预览）：窗口那一跑在自己启动时显式
     //   切到实时预览，那一步不在命令行这一侧。
     mmdm::SessionHost& host = mmdm::SessionHost::the_one(mmdm::gui::HostFacts());
+    //   **这一台宿主有会话动作那一层**（只碰会话的那些行）：它是会话那一侧那一份实现，与窗口那一台
+    //   用的是**同一个 class**（界面层那一半在那边只是它上面的装饰）。宿主在这一刻把它交进会话 ——
+    //   于是这一台上装模型 / 擦洗 / 编辑 / 撤销 / 导出整条真的跑得起来，而不是"缺会话动作那一层"。
+    //   surface 由**这一侧**说：这条路上只有控制端口在问（窗口那一台有几个前端在问，各说各的）。
+    //   要**宿主能力**的那两行（读眼前那个窗口 / 把它写成 PNG）在这一台上是具名拒绝 —— 那一句仍只有
+    //   一处实现（声明里那一列说它们要那种能力，这一台没有窗口，也没有活控件）。
+    mmdm::gui::SessionActionHost actions(&host.session(), "control_port");
+    host.session().use_the_session_actions(actions);
     mmdm::ControlPort& port = host.port();
 
     const mmdm::PortWireStart wire = port.start_the_wire(gesture.port);

@@ -282,9 +282,16 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
 
     def test_a_session_without_a_real_window_reads_the_eight_phases_by_name(self):
         #   读数取自**一次真跑**：这台窗口离屏（没有真窗口），会话就开在上面。
-        self.assertIs(self.window_state.get("has_window"), False,
-                      "this window claims a real window is up, so the session under judgement is not"
-                      " the one this criterion is about: %s" % fold(json.dumps(self.window_state)))
+        #   "有没有真窗口"**不在**会话状态里（它是**宿主**的事实）⇒ 这条判据问那个宿主：要宿主能力的
+        #   那条动作在离屏那个空壳上按**具名拒绝**（rc=2）—— 于是"这一台不是真窗口"是一格读数，
+        #   而不是少了一格。
+        self.assertNotIn("has_window", self.window_state,
+                         "the session state document still carries the window cell: %s"
+                         % fold(json.dumps(self.window_state)))
+        self.assertEqual(self.ask({"op": "run_operator", "operator": "window",
+                                   "context": "invoke"}).get("exit_code"), 2,
+                         "the window operator did not refuse by name on this offscreen window: %s"
+                         % fold(json.dumps(self.window_state)))
         self.assertIs(self.window_state.get("has_session"), True,
                       "there is no session to read phases for: %s" % fold(json.dumps(self.window_state)))
         problems = reading_problems(self.phase_block, "a phase reading on that session")

@@ -28,8 +28,9 @@ namespace gui {
 // appearance 非空 ⇒ 这是**点名要外观**的那条动作的答案：多出来的是装配那几格（身份 / 帧号 /
 // 顶点 / 索引）。digest 非空 ⇒ 这是**点名要摘要**的那条动作的答案：多出来的是作用域与那 64 位
 // （与帧有关的两个作用域再带上它是哪一帧的）。三次点名各管各的：点名了一条不会顺手带上另一条。
-std::string session_state_json(const AppSession& session, bool has_window,
-                               const std::string& surface,
+//   这里**没有**"有没有真窗口"那一格（哪一个宿主在问都一样）：会话里没有"窗口"这个概念 —— 它是
+//   宿主的事实（谁在问、谁答得出），所以这一份渲染的入参只有"谁在问"（surface）与会话自己。
+std::string session_state_json(const AppSession& session, const std::string& surface,
                                const AppEvidence* evidence = nullptr,
                                const AppAppearance* appearance = nullptr,
                                const AppDigest* digest = nullptr);

@@ -6,6 +6,7 @@
 #include "gui/timeline_panel.h"
 #include "gui/usage_text.h"
 #include "gui/viewport.h"
+#include "gui/viewport_rhi.h"   // rhi_can_arrive()：这个平台真的画得出来（"有真窗口 ⇒ 实时预览"那一句的另一半）
 #include "io/json_writer.h"   // live_widgets_json()：那几格读数按 JSON 交出去（唯一一份拼 JSON 的实现）
 
 #include <QtCore/QCoreApplication>
@@ -240,6 +241,14 @@ MainWindow::MainWindow(QWidget* parent)
     : QMainWindow(parent),
       host_(mmdm::SessionHost::the_one(mmdm::gui::session_host_facts())),
       session_(host_.session()) {
+    //   窗口宿主在**自己启动时**显式说一次："这个会话跑实时预览"。会话自己的初值是导出预览（会话
+    //   里没有"窗口"这个概念，它不知道宿主画不画得出来），所以"眼前有一个真的、画得出来的窗口 ⇒
+    //   实时预览"这条推理**只住在这里**：那两处读数（有没有真窗口、这个平台画不画得出来）都是界面层
+    //   自己的事实。没有真窗口（离屏那个空壳）或平台画不出来时什么都不说 —— 会话留在它自己的初值上，
+    //   那条路上的既有判据因此一个数都不用改。
+    if (has_a_real_window() && rhi_can_arrive()) {
+        session_.the_host_starts_the_session_in(kPreviewRealTime);
+    }
     setObjectName(QString::fromUtf8("mmdm_main_window"));
     setWindowTitle(i18n::tr("window.title"));
     resize(1280, 800);
@@ -633,9 +642,11 @@ const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
         }
         case WindowOpKind::ViewportLedger: {
             const ViewportLedger ledger = viewport_ledger();
+            //   平台名是**这一侧**的事（会话库不链 Qt、也不自己问平台）：读它的人就在这里。
             outcome = session_.viewport_ledger(ledger.uploads, ledger.first_identity,
                                                ledger.last_identity, ledger.last_scene_frame,
-                                               ledger.last_vertex_bytes);
+                                               ledger.last_vertex_bytes,
+                                               QGuiApplication::platformName().toStdString());
             break;
         }
         case WindowOpKind::Orbit: outcome = session_.orbit_view(op.dx, op.dy); break;

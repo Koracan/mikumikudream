@@ -329,16 +329,16 @@ std::string queue_json(const PortQueue& queue)
 //   答案里「state」那一块：接了视图的宿主问**视图**（界面层那一份实现），没有视图的宿主（命令行
 //   那一跑起的后台宿主）由**核心**用同一份共享渲染现读。
 //
-//   渲染只有那一处实现（session/session_state_json.h）：这里交进去的就是**这台宿主自己那两格** ——
-//   has_window=false、surface 仍是这条路的那个名字（surface 说的是"哪条前端在问"，与"有没有窗口"
-//   不是一回事）。**不许**在 cli 那一侧再拼第二份渲染，也不给会话状态多长一格"没有窗口"。
+//   渲染只有那一处实现（session/session_state_json.h）：这里交进去的就是这条路的那个名字
+//   （surface 说的是"哪条前端在问"）。会话状态那一份里没有"有没有窗口"这一格 —— 它是**宿主**的事实，
+//   编译进这份渲染里的那几个 flags 一个都不是它。**不许**在 cli 那一侧再拼第二份渲染，也不给会话
+//   状态多长一格"没有窗口"。
 std::string state_block_json(HostView* view, const mmdm::gui::AppSession* session)
 {
     if (view != nullptr) return view->session_state_json();
     //   谁都没交会话（端口可以不装会话）：这一格是"没有"（空对象），不是上一封的旧值。
     if (session == nullptr) return "{}";
-    return mmdm::gui::session_state_json(*session, false, std::string("control_port"), nullptr, nullptr,
-                                         nullptr);
+    return mmdm::gui::session_state_json(*session, std::string("control_port"), nullptr, nullptr, nullptr);
 }
 
 //   「本宿主服务哪些请求」那一格的内容：**同一处来源** —— 派发用的那张表（control_port_ops()，

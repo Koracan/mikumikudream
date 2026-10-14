@@ -9,9 +9,7 @@
 #include "session/edit_seam.h"          // 点名要来的产物读数（product_evidence：那**一个**编码器）
 #include "session/file_dialogs.h"      // 对话框那一族的两个类型 + "问人"那一半的签名（实现在界面层）
 #include "session/phase_ledger.h"   // 分相累计：状态与日志那一相，以及会话换上来时的清零
-// 预览模式那一格的缺省规则读 HostFacts::real_window：**宿主**说它在不在一个有窗口的跑里
-// （那两处读数——平台名与平台集成的能力——住界面层，见 gui/session_executor.cpp。
-// 这一格将来会整个收掉）。
+// 预览模式那一格的缺省：会话自己那一格（初值 = 导出预览，见 AppSession）。
 #include "session/preview_modes.h"
 #include "session/session_borrow.h"   // 借哪一份场景由算子自己的声明决定（读的人只拿只读视图）
 #include "io/json_writer.h"
@@ -46,6 +44,12 @@ namespace {
 //
 //
 constexpr float kAppSessionAspect = 1.6f;   // 会话相机默认 aspect（1.6 = 1280/800）；不是装配的 aspect——那个来自真实控件像素，只有命令行那两条路用它
+
+//   会话自己那一对像素（**初值**）：没有控件的宿主（命令行那一台宿主）也有一帧要装配、要拾取 ——
+//   有控件的宿主每条命令之前把控件的真实宽高交进来把它盖掉（MainWindow::sync_viewport_size），
+//   而"这个调用方到底交过像素没有"仍然判得出来（交 0x0 就是"没有"）。比例与 kAppSessionAspect 相同。
+constexpr int kAppSessionViewportWidth = 1280;
+constexpr int kAppSessionViewportHeight = 800;
 
 std::string yes_no(bool value) { return value ? "1" : "0"; }
 
@@ -812,12 +816,46 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
 AppSession::AppSession(HostFacts host)
     : host_(std::move(host)), profile_choice_(kAppSessionProfileDefault),
       physics_profile_(kAppSessionProfileDefault),
-      // 这一格的缺省**只在这里定一次**：宿主说它眼前有一个真的、画得出来的窗口 ⇒ 实时预览，否则 ⇒ 导出预览。
-      // "有没有真窗口"是**宿主说的**（HostFacts::real_window）—— 会话库不链 Qt，自己问不到；
-      // 那两处读数住界面层（gui/session_executor.cpp 与 gui/viewport_rhi.cpp）。
-      // 这一格将来会整个收掉：预览初值归会话（导出预览），窗口宿主启动时显式切实时预览。
-      preview_(default_preview_name(host_.real_window)) {}
+      // 这一格的缺省**只在这里定一次**：**导出预览** —— 会话里没有"窗口"这个概念，它不知道宿主
+      // 画不画得出来。真有窗口的宿主在**自己启动时**显式说一次实时预览（the_host_starts_the_session_in）：
+      // "眼前有一个真的、画得出来的窗口 ⇒ 实时预览"这条推理因此只住在界面层那一处，而这一格与
+      // 此后每一次开新会话回到的那一份初值是同一个值（the_sessions_default_preview）。
+      preview_(kPreviewExport), default_preview_(kPreviewExport) {
+    //   会话自己的那一对像素（见上面那两个常量）：没有控件的宿主拿它装配与拾取；有控件的宿主每条
+    //   命令之前用真实的宽高把它盖掉（那一条路逐字不变）。
+    set_viewport_size(kAppSessionViewportWidth, kAppSessionViewportHeight);
+}
 AppSession::~AppSession() = default;
+
+//   宿主在**自己启动时**显式说的那一句（见 app_session.h 那一段）：这个会话跑哪一份预览，而且这
+//   就是它此后每一次开新会话回到的那一份初值。会话自己的初值是导出预览 —— 会话里没有"窗口"这个
+//   概念，所以"眼前有一个真的、画得出来的窗口 ⇒ 实时预览"这条推理只住在界面层那一处。
+//   认识的名字之外什么都不改（这不是一条用户命令：它由界面层在启动时用那两个常量之一说一次；
+//   写错名字时这一格留在会话自己的初值上，而不是落到一格认不出来的值上）。
+void AppSession::the_host_starts_the_session_in(const std::string &preview) {
+    if (preview != kPreviewExport && preview != kPreviewRealTime) return;
+    default_preview_ = preview;
+    preview_ = preview;
+}
+
+//   会话动作那一份实现（**会话那一侧**那半，见 session/session_action_host.h）：没有界面层的宿主
+//   把它交进来。窗口宿主不必交于此处 —— 它的界面层那一半自己手里就有同一份实现的那个实例。
+void AppSession::use_the_session_actions(mmdm::SessionActions &actions) {
+    //   借条里捕获的就是这个指针 ⇒ 换一份时把借条丢掉重建（下一条借它的人拿到的就是新那一份）。
+    session_actions_ = &actions;
+    borrow_.reset();
+}
+
+//   一次算子调用借的那份交互上下文：摆在上下文里的每一格只有一处代码（session/session_borrow.cpp
+//   的 SessionBorrow），这里只是**会话自己那条借条**（界面层那一份借的是它自己那条绑条，两条借的
+//   是同一处实现、借的是同一个会话）。没交过会话动作实现时那一格是空的：算子自己的 poll 据此
+//   具名拒绝 —— 空是**一个答复**（这个前端没有能动的会话），不是没填的字段。
+void AppSession::borrow_interaction_context(const std::string &operator_name,
+                                            mmdm::InteractionContext *context) {
+    if (context == nullptr) return;
+    if (borrow_ == nullptr) borrow_.reset(new SessionBorrow(this, session_actions_));
+    *context = borrow_->borrow(operator_name);
+}
 
 // 探针的 --profile：名字合法性由调用方判；这里只记下来，并记住切回物理时用哪一个（none 不是物理那一支 ⇒ 用默认）。
 void AppSession::set_profile(const std::string& name) {
@@ -991,9 +1029,10 @@ AppSession::AppViewport AppSession::assemble_viewport() {
     if (!viewport_size_known()) {
         result.problem = "the real widget pixels of the viewport have not been handed to the session (now " + std::to_string(viewport_width_) + "x" +
                          std::to_string(viewport_height_) +
-                         "): assembly wants the viewport widget's own width()/height(),"
-                         " putting a constant in its place would be the placeholder 1280x800 - "
-                         "the caller (MainWindow) calls set_viewport_size() before every command.";
+                         "): assembly wants the pixels of the widget it draws into - a host with a widget"
+                         " hands the widget's own width()/height() in before every command, and handing 0x0"
+                         " in is how a caller says it has none (a session whose host has no widget at all"
+                         " keeps its own initial pair).";
         return result;
     }
     SessionSceneRequest request;
@@ -1170,13 +1209,12 @@ AppOutcome AppSession::note_console(const std::string &code, const std::string &
 //
 // 无头下 QRhiWidget 拿不到 RHI ⇒ 一次上传都不会发生：空账本与画面没动在输出里一模一样 ⇒ 在这里点名说清要真窗口，不许当绿。
 AppOutcome AppSession::viewport_ledger(std::size_t uploads, const std::string &first_identity,
-                                       const std::string &last_identity, int last_scene_frame,
-                                       std::size_t last_vertex_bytes, const std::string &action) {
+                                        const std::string &last_identity, int last_scene_frame,
+                                        std::size_t last_vertex_bytes, const std::string &platform,
+                                        const std::string &action) {
     AppOutcome outcome = begin("upload_ledger", action);
-    //   平台名由**宿主**说（HostFacts::platform_name）—— 会话库不链 Qt，问它的那一处只有界面层那一个
-    //   实例（gui/session_executor.cpp；将来跟着那一格一起动）。这一份读数（谁真的上传过几次）本来就是窗口
-    //   那一边的东西，所以没有界面层的宿主给它一句具名拒绝，不当绿。
-    const std::string platform = host_.platform_name ? host_.platform_name() : std::string();
+    //   平台名是**调用方的参数**（读到它的那一侧自己读）：这一份读数（谁真的上传过几次）本来就是
+    //   窗口那一边的东西，所以没有界面层那一层的调用方给它空串 —— 那一格是**具名拒绝**，不当绿。
     outcome.upload_platform = platform;
     if (platform.empty()) {
         outcome.status = "refused";
@@ -1242,10 +1280,10 @@ bool AppSession::load(const std::string &model_path, const std::string &motion_p
 bool AppSession::load_request(const TimelineRequest &request, const std::string &model_path,
                               std::string *error) {
     // 这一格在**这一处**落下去：请求点名了哪一份就按那一份，否则按缺省规则（那条规则只有一份实现，
-    // 见 session/preview_modes.h）。装载只是把它交给世界；此后它只由 set_preview / 开新会话改变。
+    // 见 the_sessions_default_preview）。装载只是把它交给世界；此后它只由 set_preview / 开新会话改变。
     TimelineRequest opening = request;
     if (opening.preview.empty()) {
-        opening.preview = default_preview_name(host_.real_window);
+        opening.preview = the_sessions_default_preview();
     }
     // 装进一个新对象，成功了才换上来：装载失败（文件不在 / 读不动）时旧会话原样留着 —— 半个产物不许留在窗口里。
     auto fresh = std::make_unique<TimelineSession>();
@@ -1264,7 +1302,8 @@ bool AppSession::load_request(const TimelineRequest &request, const std::string 
             *error = "the real widget pixels of the viewport have not been handed to the session (now " + std::to_string(viewport_width_) + "x" +
                      std::to_string(viewport_height_) +
                      "): picking (pixel -> ray) and assembly (the aspect of the camera matrix) use the SAME pair,"
-                     " without it neither can be computed - the caller (MainWindow) calls set_viewport_size() before every command.";
+                     " without it neither can be computed - a host with a widget hands the widget's own"
+                     " width()/height() in before every command, and handing 0x0 in is how it says it has none.";
         }
         return false;
     }
@@ -1306,7 +1345,7 @@ AppOutcome AppSession::open_request(const TimelineRequest &request, const std::s
         preview_ = opening.preview;
     } else {
         // 工程文件里没有这一格 ⇒ 开工程也回到缺省（与 GUI 那条路同一个约定）。
-        preview_ = default_preview_name(host_.real_window);
+        preview_ = the_sessions_default_preview();
     }
     std::string error;
     const bool loaded = !opening.project_load_path.empty()
@@ -1369,7 +1408,8 @@ bool AppSession::load_project(const std::string &path, std::string *error,
             *error = "the real widget pixels of the viewport have not been handed to the session (now " + std::to_string(viewport_width_) + "x" +
                      std::to_string(viewport_height_) +
                      "): picking (pixel -> ray) and assembly (the aspect of the camera matrix) use the SAME pair - "
-                     "the caller (MainWindow) calls set_viewport_size() before every command.";
+                     "a host with a widget hands the widget's own width()/height() in before every command, and"
+                     " handing 0x0 in is how it says it has none.";
         }
         return false;
     }
@@ -1408,8 +1448,9 @@ AppOutcome AppSession::new_project(const std::string &action) {
     project_reference_note_.clear();
     project_frame_note_.clear();
     last_error_.clear();
-    // 这一格跟着会话走，不跟着工程走 ⇒ 新工程回到缺省（这条规则只有一处：default_preview_name）。
-    preview_ = default_preview_name(host_.real_window);
+    // 这一格跟着会话走，不跟着工程走 ⇒ 新工程回到这一会话的缺省预览（那一条规则只有一处：
+    // the_sessions_default_preview）。
+    preview_ = the_sessions_default_preview();
     outcome.ok = true;
     outcome.status = "ok";
     // 两本账都不清空：会话账与前端记录都只追加（"这一项接上了没有"的探针读的是**计数差**，
@@ -1444,7 +1485,7 @@ AppOutcome AppSession::do_open_model(const std::string &resolved, const std::str
     // 这是一个**新**会话 ⇒ 这一格回到缺省（与编辑器相机同一个形状：它是"看的方式"，不跨会话）。
     // 切 profile 是同一个会话重建，它不走这里。装载失败 ⇒ 原样退回。
     const std::string previous_preview = preview_;
-    preview_ = default_preview_name(host_.real_window);
+    preview_ = the_sessions_default_preview();
     std::string error;
     if (!load(resolved, motion_path_, &error)) {
         preview_ = previous_preview;
@@ -1491,7 +1532,7 @@ AppOutcome AppSession::do_open_motion(const std::string &resolved, const std::st
     }
     // 装一个动作也是**新**会话（世界从起始帧重新跑起来）⇒ 这一格回到缺省；失败 ⇒ 原样退回。
     const std::string previous_preview = preview_;
-    preview_ = default_preview_name(host_.real_window);
+    preview_ = the_sessions_default_preview();
     std::string error;
     if (!load(model_path_, resolved, &error)) {
         preview_ = previous_preview;
@@ -1573,7 +1614,7 @@ AppOutcome AppSession::open_project(const std::string &path, const std::string &
     // 开一个工程是**新**会话，而工程文件里没有这一格（它是"看的方式"）⇒ 回到缺省。判据钉的就是这一条：
     // 关掉工程再开，读到的是缺省，不是上一次切过的值。失败 ⇒ 原样退回。
     const std::string previous_preview = preview_;
-    preview_ = default_preview_name(host_.real_window);
+    preview_ = the_sessions_default_preview();
     std::string error;
     if (!load_project(resolved, &error)) {
         preview_ = previous_preview;

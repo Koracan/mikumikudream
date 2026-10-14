@@ -8,6 +8,9 @@
 #include "session/session_state_json.h"
 #include "operators/registry.h"      // 可见性（Visible / Internal）：内置脚本与算子同一套语义
 #include "operators/session_actions.h"
+//   会话动作里**只碰会话**的那半（唯一一份实现，两台宿主共用同一个 class）：界面层这一半是它上面的
+//   装饰 —— 要宿主能力的那两行由这里做，其余全部转交给它。
+#include "session/session_action_host.h"
 
 #include <string>
 #include <utility>
@@ -87,37 +90,21 @@ bool the_landing_is_there(const AppAction& row);
 // 「眼前有没有一个**真**窗口」是独立的一格：无头平台的空壳不算（offscreen 没有像素），
 // 于是「缺窗口」是一次**具名**拒绝，而不是一个看起来成功的读数。
 
-//   一条会话动作的**调用方**那两格：它在具名拒绝里怎么称呼自己（就是那条算子的名字），以及那份
-//   数据里"这份答案从哪个前端出去"那一格。实现里一个字节都不许自己拼这两样 —— 同一件拒绝要说
-//   哪个名字，只有调用方知道。
-struct SessionCaller {
-    std::string label;
-    std::string surface;
-};
-
-// 会驱动会话的那一条 -> 会话上那一份实现。**唯一**的映射：名字与它收哪几个参数都读算子层那一份
-// 声明表（operators/session_decls.h），所以「声明里有什么」与「这里实现了什么」同源。
-mmdm::SessionActionAnswer run_session_action(AppSession& session, const SessionCaller& caller,
-                                             const std::string& name,
-                                             const std::vector<std::string>& positional,
-                                             const std::vector<std::pair<std::string, std::string>>& named,
-                                             bool has_window);
-
-//   一条会话动作在**碰会话之前**就会给出的那些拒绝（空串 = 会跑）：形状 / 缺什么 / 这一刻做不做得了。
-//   一处实现、两个问法 —— 算子自己的 poll 与实现本身都问它，所以"拒绝"也是 rc=2 且真的什么都没做，
-//   而不是跑完才发现判定否。session 可以为空（这个前端没有会话对象）。
-std::string session_action_refusal(const AppSession* session, const SessionCaller& caller,
-                                   const std::string& name,
-                                   const std::vector<std::string>& positional,
-                                   const std::vector<std::pair<std::string, std::string>>& named,
-                                   bool has_window);
-
 //   哪几条动作**点名要了外观**（它们答的东西就是"要上传的那批字节"或窗口里画的那一份）：端口那条
 //   收尾（"窗口跟着会话走"）只对点了名的那条请求推，别的一律不装配。
 bool names_the_appearance(const std::string& name);
 
-//   会驱动会话的那些动作的**宿主**：算子层那个借用接口（mmdm::SessionActions）的实现。这一份实现
-//   就是那**一份**实现（脚本、控制台、端口、命令行上的 invoke 都是它），差别只有"谁在问"那两格。
+//   会驱动会话的那些动作的**宿主**：算子层那个借用接口（mmdm::SessionActions）在**界面层这一侧**
+//   的那一份实现。它不做那些行本身 —— 那是它上面那一条缝的**装饰**：
+//
+//     * 要**宿主能力**的那两行（读眼前那个窗口 / 把它写成 PNG）由这里做：只有这一层手里有那个
+//       窗口与活控件，而"这一台有没有那种能力"（眼前有一个**真**窗口）也只有这里说得出来；
+//     * 其余每一行（装载 / 擦洗 / 编辑 / 撤销 / 导出 / 那几条读数…）**原样转交**给会话那一侧那一份
+//       实现（SessionActionHost，住会话库）—— 没有界面层的宿主用的也是那同一个 class，于是"两处
+//       宿主各写一份"在结构上不成立，四类前端读到的永远是同一份实现。
+//
+//   哪几行要宿主能力**不在这里判**：读的是算子层那一张声明表（operators/session_decls.h 的
+//   requirement 那一列）—— 加一行的时候只改那一处。
 class WindowSessionActions : public mmdm::SessionActions {
 public:
     WindowSessionActions(AppSession* session, MainWindow* window, bool real_window, std::string surface);
@@ -150,8 +137,9 @@ public:
     bool take_the_naming();
 
 protected:
-    //   那**唯一**一条会话动作的实现：调用方那两格 + 名字与参数。
-    mmdm::SessionActionAnswer run_the_action(
+    //   要宿主能力的那两行：调用方那两格 + 名字与参数。跑之前照样问一次那唯一一处前置判定（形状 /
+    //   路径那几条），它们由这一层自己答（这一台有那种能力）。
+    mmdm::SessionActionAnswer run_a_host_capability_action(
         const SessionCaller& caller, const std::string& name,
         const std::vector<std::string>& positional,
         const std::vector<std::pair<std::string, std::string>>& named);
@@ -160,6 +148,9 @@ protected:
     MainWindow* window_ = nullptr;
     bool real_window_ = false;
     std::string surface_;
+    //   会话那一侧那一份实现（**同一个 class**：没有界面层的宿主用的就是它）。只碰会话的那些行
+    //   全部转交给它，包括"这一次到底拒没拒"那一次判定。
+    SessionActionHost session_side_;
     bool named_the_appearance_ = false;
 };
 

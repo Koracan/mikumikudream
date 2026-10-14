@@ -228,7 +228,7 @@ struct TimelineRequest {
     // 这是**开场声明**（入口参数 --preview 落在这格），不是会话此刻的那一格：会话此刻跑哪一份预览
     // 是会话状态的一格（AppSession 的 preview，端口 / 脚本 / 状态栏读的是它），装载时由它填进这里。
     // 没有会话那一格可问的路（数据路径、手柄）缺省导出预览；脚本入口不点名时这一格是**空的**，
-    // 意思是"会话那一格自己定"（那条缺省规则见 session/preview_modes.h）。
+    // 意思是"会话那一格自己定"（那一格与它自己的缺省预览见 session/app_session.h）。
     std::string preview = kPreviewExport;
     std::string ik_graph_path;
     std::vector<TimelineRequestStep> steps;

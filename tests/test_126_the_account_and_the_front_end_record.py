@@ -79,16 +79,18 @@ FAMILY_BEGIN = "const std::vector<SessionDecl>& session_decls()"
 FAMILY_END = "};\n    return table;"
 #: 表里一行起头那一格（**8 个空格**缩进：更深的那几行是参数表里的格子，不算行）。
 FAMILY_ROW_START = re.compile(r'^        \{"(?P<name>[a-z][a-z0-9_]*)", ', re.M)
-#: 一行里这一组要的那几格：那一类 / 要什么上下文 / 造不造会话 / **没有算子面那一格写的话**
-#: （一个字面量，或者表上面那份只有一份的说明符号）。别的格（名字 / 参数表 / 一句人话）由
-#: tests/test_124 那一支对着机读出口判。
+#: 一行里这一组要的那几格：那一类 / 要什么上下文 / **要求那一列** / 造不造会话 / **没有算子面那一格
+#: 写的话**（一个字面量，或者表上面那份只有一份的说明符号）。别的格（名字 / 参数表 / 一句人话）由
+#: tests/test_124 那一支对着机读出口判。这一列的**取值**由 tests/test_135 判（哪几行要宿主能力）。
 FAMILY_ROW = re.compile(
     r'SessionDeclKind::(?P<kind>\w+),\s*SessionDeclContext::(?P<context>\w+),\s*'
+    r'SessionDeclRequirement::(?P<requirement>\w+),\s*'
     r'(?P<creates>true|false),\s*(?:"(?P<note>[^"]*)"|(?P<note_symbol>[A-Za-z_][A-Za-z0-9_]*))', re.S)
 
 
 def family_rows(text=None, path=FAMILY_TABLE):
-    """会话那一族每一行的那几格（名字 / 那一类 / 上下文 / 造不造会话 / 没有算子面那一格写的话）。
+    """会话那一族每一行的那几格（名字 / 那一类 / 上下文 / 要求那一列 / 造不造会话 / 没有算子面那一格
+    写的话）。
 
     一行 = 从一个 8 个空格缩进的行起头到下一行起头为止（读的是**表自己那一份**，判据不抄名录）。
     face 那一格由这里算出来：那一格的话非空 = 这一行**没有**算子面（票 08 之后表里只有一个名字列，

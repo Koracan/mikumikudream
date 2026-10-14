@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""会话状态那一份（26 格 + 点名才给的三族读数）的**形状住在一处**：声明表与交出来的文本逐格对账。
+"""会话状态那一份（25 格 + 点名才给的三族读数）的**形状住在一处**：声明表与交出来的文本逐格对账。
 
 判的是行为与集合，不判措辞：
 
 * **两个方向**：有类型的来源里声明了哪几格（名字 + 时机 + 顺序）== 那个唯一序列化点真的交出来的
   格子。多一格（有人绕过声明表手加一格）与少一格（声明丢了）都红并点名是哪一格，顺序变了也红。
-* **那份 26 格**：有会话对象时是 26 格，没有会话对象时只有信封那三格（"会话自己"那半**缺席**，
+* **那份 25 格**：有会话对象时是 25 格，没有会话对象时只有信封那两格（"会话自己"那半**缺席**，
   不是空串、不是 0）；点名要的三族读数（2 / 5 / 3 格）只在**点名要它那一条**答案里 ——
   每一族各单独驱动一次：只点名一族时，别的族一格都不许有（这一票开发时正是"只点了外观"那份
   答案去读了没被点名的证据，判据在这里点的就是它）。
@@ -58,10 +58,11 @@ WHEN_APPEARANCE = "WhenAppearanceIsNamed"
 WHEN_DIGEST = "WhenDigestIsNamed"
 WHEN_ABOUT_A_FRAME = "WhenTheDigestIsAboutAFrame"
 TIMINGS = (ALWAYS, WITH_THE_SESSION, WHEN_EVIDENCE, WHEN_APPEARANCE, WHEN_DIGEST, WHEN_ABOUT_A_FRAME)
-#: 票面点名的那 26 格（信封 3 + 会话自己 23；第 26 格是保存点 dirty —— 退出前询问保存那一票加的那一格）
-#: —— 票 01 之前这里是 25，改的是**数**不是判法：这一条判的仍是"交出来的正好是声明表算出来的那几格"。
-SESSION_CELLS = 26
-ENVELOPE_CELLS = 3
+#: 那一份点名的格数（信封 2 + 会话自己 23；其中一格是保存点 dirty，另一格是会话自己那本账的行数）。
+#: 改的只是**数**不是判法：这一条判的仍是"交出来的正好是声明表算出来的那几格"。信封那一格少过一个
+#: （从前还有一格"有没有窗口"）：那是**宿主**的事实，会话里没有"窗口"这个概念。
+SESSION_CELLS = 25
+ENVELOPE_CELLS = 2
 EVIDENCE_CELLS = 2
 APPEARANCE_CELLS = 5
 DIGEST_CELLS = 3
@@ -80,7 +81,7 @@ DECL_PREFIX = "decl: "
 EXPECTED_DECL_LINES = (
     "the typed source declares the cells of this document",
     "not one cell name is declared twice",
-    "the no-session answer is still exactly those three cells",
+    "the no-session answer is still exactly those two cells",
 )
 
 
@@ -266,8 +267,8 @@ class TheShapeLivesInOnePlaceTest(unittest.TestCase):
         self.assertIn("digest_frame", self.emitted["every reading named, about a frame"])
         self.assertNotIn("digest_frame", self.emitted["every reading named, not about a frame"])
 
-    def test_the_document_is_those_26_cells(self):
-        #   票面点名的那 26 格：信封 3 + 会话自己 23（含保存点那一格）。
+    def test_the_document_is_those_25_cells(self):
+        #   那一份点名的 25 格：信封 2 + 会话自己 23（含保存点那一格）。
         full = self.emitted["the ordinary answer"]
         self.assertIsNotNone(full)
         self.assertEqual(len(full), SESSION_CELLS, "the ordinary answer is not %d cells (the document grew"

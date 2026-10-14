@@ -1,4 +1,4 @@
-// 票 02 的器械：会话状态那一份（信封 3 格 + 会话自己 23 格 + 点名才给的三族读数）的**形状**。
+// 票 02 的器械：会话状态那一份（信封 2 格 + 会话自己 23 格 + 点名才给的三族读数）的**形状**。
 //
 // 它只做一件事：把几份填好的结构喂给那个**唯一**的序列化点（operators/session_state.h 的
 // session_state_text），把交出来的文本原样打出来 —— 判据按声明表逐格对账（有哪几格、按什么顺序、
@@ -76,15 +76,15 @@ int main() {
     }
     check(unique, "not one cell name is declared twice");
 
-    //   没有会话对象那条答案**逐字节**钉在这里：票面点名要它（以及键序）不变 —— 它就是信封那三格
+    //   没有会话对象那条答案**逐字节**钉在这里（以及键序）—— 它就是信封那两格
     //   （session/session_state_json.cpp 的 session_state_json() 那条路交出来的东西：每一条会话动作的答案
     //   与控制端口那一格问的都是它，它把现读的会话填进这里的类型、再由上面那个序列化点交出文本）。
+    //   那一格"有没有窗口"**不在**这里：会话里没有"窗口"这个概念（它是**宿主**的事实，不是会话的）。
     mmdm::SessionState empty;
     empty.surface = "probe";
-    empty.has_window = true;
     const std::string empty_text = mmdm::session_state_text(empty);
-    check(empty_text == "{\"surface\":\"probe\",\"has_window\":true,\"has_session\":false}",
-          "the no-session answer is still exactly those three cells (" + empty_text + ")");
+    check(empty_text == "{\"surface\":\"probe\",\"has_session\":false}",
+          "the no-session answer is still exactly those two cells (" + empty_text + ")");
 
     //   七份答案（判据按声明表逐格对账；顺序也在文本里，所以它同时钉住键序）。
     //   **每一族各单独来一份**：只点名一族的那份答案里别的族一格都不许有 —— 那几族各有各的指针，
@@ -92,7 +92,6 @@ int main() {
     mmdm::SessionStateCells cells = filled_cells();
     mmdm::SessionState full;
     full.surface = "probe";
-    full.has_window = true;
     full.has_session = true;
     full.cells = &cells;
     print_text("SHAPE-FULL", full);
@@ -113,7 +112,6 @@ int main() {
     digest.frame = -1;   // 这一份与"某一帧"无关
     mmdm::SessionState named;
     named.surface = "probe";
-    named.has_window = true;
     named.has_session = true;
     named.cells = &cells;
     named.evidence = &evidence;

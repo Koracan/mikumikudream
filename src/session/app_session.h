@@ -1,5 +1,7 @@
 #pragma once
 
+#include "operators/interaction_context.h"   // 借出去的那份上下文（那几格只有一处摆）
+#include "operators/session_actions.h"        // 会话动作那一份实现的那个借用接口
 #include "session/file_dialogs.h"    // 对话框那一族的两个类型 + "问人要一个路径"那一半的签名
 #include "session/gizmo_session.h"
 #include "session/timeline.h"          // TimelineSession（装载 / 逐帧求值 / 撤销栈）+ UndoOutcome
@@ -14,6 +16,8 @@
 
 namespace mmdm {
 namespace gui {
+
+class SessionBorrow;   // 那条借条（session/session_borrow.h）：这里只持有它，定义在别处
 
 //   对话框那一族的两个类型与那个 kind 闭集住 session/file_dialogs.h（与窗口无关的那一半）；
 //   "问人"那一半住界面层（gui/file_dialogs.cpp）。那个头文件反过来要用这个头文件里的
@@ -108,6 +112,8 @@ struct AppState {
     bool physics = false;
     //   此刻这一格：这个会话在看哪一份预览（kPreviewExport / kPreviewRealTime）。它是**会话状态**
     //   的一格，不是每次运行的一个参数：端口、脚本、状态栏与菜单读写的都是它，而它不跟工程走。
+    //   初值是**导出预览**（会话自己的初值），只有一个真的有窗口的宿主会在自己启动时显式把它
+    //   说成实时预览（the_host_starts_the_session_in）。
     std::string preview;
     //   保存点：这份会话的**编辑数据**比上一次装载 / 上一次存盘成功时更靠后了没有。
     //   它是**现读**的一格（比较编辑数据的版本号与会话记下的那个存盘点），所以"看过"、"擦了帧"、
@@ -390,24 +396,20 @@ private:
     std::size_t taken_ = 0;
 };
 
-//   界面层的读数与那一半实现：会话库不链 Qt ⇒ 这几样自己问不到，由**宿主**在构造会话时交进来
-//   （"无窗口宿主的预览默认让宿主说"那条口径）。缺省那一份 = 没有界面层的宿主：那几格空着，
-//   要问人一个路径时给一句具名拒绝（今天还没有这种宿主）。
+//   界面层的读数与那一半实现：会话库不链 Qt ⇒ 这几样自己问不到，由**宿主**在构造会话时交进来。
+//   缺省那一份 = 没有界面层的宿主：那几格空着，要问人一个路径时给一句具名拒绝。
 //
-//   ① real_window：眼前有一个**真的、画得出来**的窗口吗 —— 缺省预览那一格读它（离屏那个空壳 = false）。
-//      它今天由窗口那一跑算出来：has_a_real_window() && rhi_can_arrive()（gui/session_executor.cpp
-//      与 gui/viewport_rhi.cpp 里那两处，读的是 Qt 平台名与平台集成自报的能力）。**这一格将来会整个
-//      收掉**：那时"有没有真窗口"由宿主的报告说，会话里不再有窗口这个概念（预览初值归会话、
-//      窗口宿主在自己启动时显式切到实时预览）。
-//   ② platform_name：平台名，**只用来报**（拒绝文本里的 platform=…）。全仓问它的那一处只有界面层
-//      那个实例（gui/session_executor.cpp 的 host facts）；这一格将来跟着①一起动。
-//   ③ usage_text：用法文本 —— 界面层的声明表渲染出来的那一份（gui/usage_text.cpp，与 --help 逐字同一份）。
-//   ④ about_environment_lines：关于框里那两行界面层读数（Qt 编译期 / 运行期版本与平台名）。
-//   ⑤ ask_a_path：问人要一个路径那一半（真对话框 / 无头平台上那几句具名拒绝）—— 界面层的实现
+//   ① usage_text：用法文本 —— 界面层的声明表渲染出来的那一份（gui/usage_text.cpp，与 --help 逐字同一份）。
+//   ② about_environment_lines：关于框里那两行界面层读数（Qt 编译期 / 运行期版本与平台名）。
+//   ③ ask_a_path：问人要一个路径那一半（真对话框 / 无头平台上那几句具名拒绝）—— 界面层的实现
 //      （gui/file_dialogs.cpp 的 ask_file），注入队列那一半住本库（FileDialogAnswers）。
+//
+//   这里**没有**"眼前有没有一个真窗口"那一格，也没有平台名：会话里没有"窗口"这个概念 —— 那一格
+//   属于**宿主**（谁在问、谁答得出），不属于会话。会话交出去的那几份文档因此逐字与"谁在问它"无关；
+//   一个真的有窗口的宿主在**自己启动时**显式说一次"这个会话跑实时预览"（gui/shell.cpp），没有窗口
+//   的宿主什么都不说（会话自己的初值就是导出预览）。平台名那一格跟着它一起收掉了：谁要报它谁自己读
+//   （上传账本那条读数把它当**参数**交进来 —— 读平台名的是界面层自己）。
 struct HostFacts {
-    bool real_window = false;
-    std::function<std::string()> platform_name;
     std::function<std::string()> usage_text;
     std::function<std::string()> about_environment_lines;
     AskAPerson ask_a_path;
@@ -535,6 +537,19 @@ public:
     const std::string& profile_choice() const { return profile_choice_; }
     //   会话此刻跑哪一份预览（**这一格**本身）。端口 / 脚本 / 状态栏 / 菜单读写的都是它。
     const std::string& preview_cell() const { return preview_; }
+    //   宿主在**自己启动时**显式说的那一句：这个会话跑哪一份预览，而且这就是它此后每一次开新会话
+    //   （装载 / 新工程 / 开工程）回到的那一份初值。会话自己的初值是**导出预览**（会话里没有"窗口"
+    //   这个概念），所以"眼前有一个真的、画得出来的窗口 ⇒ 实时预览"这条结论只住在界面层：那里在
+    //   窗口造好之后说这一次。认识的名字之外一律不接受（与 set_preview 同一个闭集）。
+    void the_host_starts_the_session_in(const std::string& preview);
+    //   会话动作那一份实现（**会话那一侧**那半，见 session/session_action_host.h）：没有界面层的
+    //   宿主把它交进来（那一台就这一份）；窗口宿主不必交 —— 它的界面层那一半手里有同一份实现的
+    //   一个实例，并且会把不属于自己的那几行做完再转交给它。
+    void use_the_session_actions(mmdm::SessionActions& actions);
+    //   一次算子调用借的那份交互上下文（**没有界面层**那条路：界面层那一份借的是它自己那条绑条）。
+    //   摆在上下文里的每一格仍然只有一处代码（session/session_borrow.cpp）—— 这里只是会话自己那条
+    //   借条。没交过会话动作实现（或这一台没有会话）时那几格照旧空着：算子自己的 poll 据此具名拒绝。
+    void borrow_interaction_context(const std::string& operator_name, mmdm::InteractionContext* context);
     //   实时预览那一侧的**常驻那一拍**：世界按节拍再走一帧的物理量（不推播放头、不换世界帧号、不重置）。
     //   返回 true = 这一拍真的走了世界。**播放中不轮到它**：推帧那一半（时间轴面板的同一滴答）本身
     //   已经把那一帧的物理量带上了，两件在同一拍里绝不并行。导出预览下没有它。
@@ -589,9 +604,13 @@ public:
     AppOutcome note_console(const std::string& code, const std::string& verdict, bool ok,
                             const std::string& action = std::string());
 
+    //   platform = 读这份账本那一侧的平台名（"offscreen" / "windows" / …）：它是**界面层的事实**
+    //   （读平台名的是那里），所以它当参数交进来 —— 会话库不链 Qt，也不自己问平台。空串 = 调用方
+    //   那边没有界面层那一层（没有窗口 ⇒ 这份账本读不出来，具名拒绝）。
     AppOutcome viewport_ledger(std::size_t uploads, const std::string& first_identity,
                                const std::string& last_identity, int last_scene_frame,
-                               std::size_t last_vertex_bytes, const std::string& action = std::string());
+                               std::size_t last_vertex_bytes, const std::string& platform,
+                               const std::string& action = std::string());
 
     const std::string& last_error() const { return last_error_; }
     FileDialogAnswers& dialogs() { return dialogs_; }
@@ -653,7 +672,19 @@ private:
     int selected_bone_index() const;
     std::string selected_bone_name() const;
 
+    //   这一会话的**缺省预览**：会话自己的初值是导出预览，真有窗口的宿主在启动时说一次实时预览
+    //   （the_host_starts_the_session_in）。开一个**新**会话（装载 / 新工程 / 开工程）时那一格回到的
+    //   就是它 —— **一处**规则（从前那七处各自读"有没有真窗口"再推一次）。
+    const std::string& the_sessions_default_preview() const { return default_preview_; }
+
     HostFacts host_;                    // 界面层交进来的那几样（上面 HostFacts 那个注释）
+    //   这一格的**初值**（见 the_sessions_default_preview）：会话自己的初值是导出预览，真有窗口的
+    //   宿主启动时说一次实时预览（那句话就是它）。
+    std::string default_preview_;
+    //   会话动作那一份实现（没有界面层的宿主交进来的那一份）与它那条借条：借条懒建（没人借过就
+    //   不占地方），而"借哪几格"仍然只有一处代码（session/session_borrow.cpp 的 SessionBorrow）。
+    mmdm::SessionActions* session_actions_ = nullptr;
+    std::unique_ptr<SessionBorrow> borrow_;
     std::unique_ptr<TimelineSession> session_;
     GizmoSession gizmo_;
     //   穿过写回缝的那一笔（世代号 + 那几格，见 AppWriteBack）：fill_edit 是唯一写者 —— 窗口这几条

@@ -405,10 +405,12 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
                 label = "the %s press after the cursor moved to %s" % (which, record["label"])
                 press = record[which]
                 problems += press_problems(label, press)
-                state = press["state"]
-                if state.get("has_window") is not True:
+                #   "有没有真窗口"不在**会话状态**里（它是**宿主**的事实）：这一格今天读的是**这一张
+                #   照片自己那份答案**（界面层那一侧的读数）—— 它说的是"这张照片来自一个真窗口"。
+                reported_window = press["reported"].get("has_window")
+                if reported_window is not True:
                     problems.append("%s: this answer does not come from a real window: %s"
-                                    % (label, json.dumps(state, sort_keys=True)))
+                                    % (label, json.dumps(press["reported"], sort_keys=True)))
                 reported = press["reported"]
                 if (int(reported.get("window_width") or 0), int(reported.get("window_height") or 0)) == (0, 0):
                     problems.append("%s: the window geometry in the answer is 0x0: %s"

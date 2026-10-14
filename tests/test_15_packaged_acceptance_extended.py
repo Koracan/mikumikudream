@@ -890,12 +890,18 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
         proc, response = self.call_ok(["status"])
         self.assertFalse(response.get("refused"), "a status request was refused: %r" % response.get("refusal"))
         self.assertEqual(response.get("exit_code"), 0)
-        #   会话读数（has_window 那些）**不在** status 的答案里：status 是控制类请求，它一格会话读数
-        #   都不带（那是票 04 的重锚）。它改由会话上的一条动作来读 —— 也就是 SKILL 指引的那条路。
+        #   会话读数**不在** status 的答案里：status 是控制类请求，它一格会话读数都不带（那是票 04 的
+        #   重锚）。它改由会话上的一条动作来读 —— 也就是 SKILL 指引的那条路。而"眼前这个窗口是真的吗"
+        #   今天**不在**会话状态里：它是**宿主**的事实 —— 所以这里直接问**那个宿主**：要宿主能力的那条
+        #   动作在真窗口上跑（rc=0），在离屏那个空壳上按具名拒绝（rc=2）。
         _state_proc, state_response = self.call_operator("state")
         state = state_response.get("state") or {}
-        self.assertIs(state.get("has_window"), True,
-                      "the window this criterion drives is not a real window (offscreen is a shell): %r" % state)
+        self.assertNotIn("has_window", state,
+                         "the session state document still carries the window cell: %r" % state)
+        _window_proc, window_response = self.call_operator("window")
+        self.assertEqual(window_response.get("exit_code"), 0,
+                         "the window this criterion drives is not a real window (offscreen is a shell): %r"
+                         % (window_response.get("refusal") or window_response.get("text")))
         self.assertIn("pid=%d" % self.port.proc.pid, proc.stderr.decode("utf-8", "replace"),
                       "the shim did not report the pid of the window it talked to (that window is %d): %s"
                       % (self.port.proc.pid, proc.stderr.decode("utf-8", "replace")[-300:]))
@@ -955,8 +961,9 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
         digest = common.sha256_file(first)
         code = "import mmdm\nprint(mmdm.invoke_operator('screenshot', path=%r)['data'])\n" % second
         _proc2, again = self.call_ok(["py", "--"], stdin=code.encode("utf-8"))
-        self.assertIs((response.get("state") or {}).get("has_window"), True,
-                      "the screenshot came from something that is not a real window: %r" % response.get("state"))
+        self.assertTrue((response.get("data") or {}).get("has_window"),
+                        "the screenshot came from something that is not a real window: %r"
+                        % (response.get("data") or response.get("state")))
         #   票 02：算子返回**数据**，所以那一格回显的是那个对象本身（literal_text 按 repr 求值）。
         reported = literal_text(again.get("text"))
         self.assertEqual(reported.get("sha256"), digest,

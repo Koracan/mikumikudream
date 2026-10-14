@@ -5,7 +5,7 @@
 namespace mmdm {
 namespace gui {
 
-std::string session_state_json(const AppSession& session, bool has_window, const std::string& surface,
+std::string session_state_json(const AppSession& session, const std::string& surface,
                                const AppEvidence* evidence, const AppAppearance* appearance,
                                const AppDigest* digest)
 {
@@ -41,7 +41,6 @@ std::string session_state_json(const AppSession& session, bool has_window, const
     cells.dirty = state.dirty;
     mmdm::SessionState answer;
     answer.surface = surface;
-    answer.has_window = has_window;
     answer.has_session = state.has_session;
     answer.cells = &cells;
     //   点名要的那三族：空指针 = 这一条请求没点名要它 ⇒ 那几格**缺席**（不是空串、不是上一次的旧值）。

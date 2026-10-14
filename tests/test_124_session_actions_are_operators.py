@@ -14,8 +14,9 @@
   **execute** 那条路上是"这个前端没有这条入口"（rc=3），在 invoke 那条路上真的落到会话上。
 * **点名要窗口的那几条**在**没有真窗口**的前端上按具名拒绝（rc=2）结束，且**什么都没做**
   （会话那一格计数与那份状态都不动）—— 同一个前端里另一条动作照样跑得过（控制组）。
-* **"需要什么上下文"只写在一处**：表里那一列与机读出口报的那几位是同一个值；旧的那份第二份
-  名单（按命令名比出来的 makes_the_session）在 src/ 里不再存在，而"两个造会话的名字写在同一行"
+* **"需要什么上下文"只写在一处**：表里那一列与机读出口报的那几位是同一个值；同一行的**要求那一列**
+  （要会话的能力，还是要宿主的能力）也按位置读回来（哪几行要宿主能力由 test_135 那一族判）；旧的那份
+  第二份名单（按命令名比出来的 makes_the_session）在 src/ 里不再存在，而"两个造会话的名字写在同一行"
   这种写法也不会再出现。反证：把任一格弄坏 ⇒ 必须红并点名是哪一行 / 哪一处。
 
 为什么"只写一处"那条判据是**行为 + 结构**两条腿而不是单纯的一句源码扫描：那个决定是一个
@@ -214,7 +215,8 @@ def braced_row(raw, name):
                 #   剩下的东西里（**注释不算**：注释里可以提到任何名字）不许出现另一行的形状：出现
                 #   就说明这一行的括号没配上 ⇒ 报错，而不是静默把下一行读进这一行。
                 code = "\n".join(line.split("//", 1)[0] for line in raw[i + 1:].split("\n"))
-                for shape in ('{"', "SessionDeclKind::", "SessionDeclContext::"):
+                for shape in ('{"', "SessionDeclKind::", "SessionDeclContext::",
+                              "SessionDeclRequirement::"):
                     if shape in code:
                         raise AssertionError("the row %r swallowed what comes after it (%r is in the rest)"
                                              % (name, shape))
@@ -223,12 +225,12 @@ def braced_row(raw, name):
     raise AssertionError("the row %r has no closing brace (the declaration table is not readable)" % name)
 
 def parse_rows(text=None):
-    """声明表的每一行 -> [{name, params, doc, kind, context, creates, face_note, face, face_kind,
+    """声明表的每一行 -> [{name, params, doc, kind, context, requirement, creates, face_note, face, face_kind,
     facets}]。
 
-    记号的**顺序**就是声明表的形状（名字 / 参数组 / 人话 / 那一类 / 上下文 / 造不造会话 /
-    **没有算子面那一格写的话** / **这一行的面有几条路**），所以"少写一格"在这里就会红，而不是静默
-    读少一样。名字那一格就是这条算子面**唯一**的叫法（票 08 之后表里没有第二个名字了）：
+    记号的**顺序**就是声明表的形状（名字 / 参数组 / 人话 / 那一类 / 上下文 / **要求那一列** /
+    造不造会话 / **没有算子面那一格写的话** / **这一行的面有几条路**），所以"少写一格"在这里就会红，
+    而不是静默读少一样。名字那一格就是这条算子面**唯一**的叫法（票 08 之后表里没有第二个名字了）：
     face 是这一行**有算子面时的名字**（没有算子面 = 空串），face_note 是"为什么没有"那句话
     （空 = 有算子面）。这两个键是这一支与别的读表的人（tests/test_122 / 125）之间的接口。
     facets = 参数那一组里逐参数的格（名字 / 必填 / 哪条路会履行它），也是按位置读的。
@@ -257,32 +259,36 @@ def parse_rows(text=None):
         cells = list(tail)
         if cells and cells[-1][0] == "word" and cells[-1][1].startswith("SessionDeclFaceKind::"):
             face_kind = cells.pop()[1]
-        if len(cells) < 4 or cells[-1][0] not in ("string", "word") \
-                or cells[-2][0] != "word" or cells[-3][0] != "word" or cells[-4][0] != "word":
+        if len(cells) < 5 or cells[-1][0] not in ("string", "word") \
+                or cells[-2][0] != "word" or cells[-3][0] != "word" or cells[-4][0] != "word" \
+                or cells[-5][0] != "word":
             raise AssertionError("the row %r does not declare the cells in order (%r)"
                                  % (match.group("name"), [item[0] for item in tail]))
         if face_kind not in FACE_KINDS:
             raise AssertionError("the row %r declares the last cell as %r, which is not one of the two "
                                  "shapes a face can have (%r)"
                                  % (match.group("name"), face_kind, sorted(FACE_KINDS)))
-        if any(item[0] != "string" for item in cells[:-4]):
+        if any(item[0] != "string" for item in cells[:-5]):
             raise AssertionError("the row %r does not start with one sentence (%r)"
                                  % (match.group("name"), [item[0] for item in tail]))
-        doc = "".join(item[1] for item in cells[:-4])
+        doc = "".join(item[1] for item in cells[:-5])
         note = cells[-1][1]
         kinds = [word for word in words if word.startswith("SessionDeclKind::")]
         contexts = [word for word in words if word.startswith("SessionDeclContext::")]
+        requirements = [word for word in words if word.startswith("SessionDeclRequirement::")]
         bools = [word for word in words if word in ("true", "false")]
-        if len(kinds) != 1 or len(contexts) != 1 or len(bools) != 1:
+        if len(kinds) != 1 or len(contexts) != 1 or len(requirements) != 1 or len(bools) != 1:
             raise AssertionError("the row %r does not declare exactly one kind / context / "
-                                 "creates-the-session cell (kinds=%r contexts=%r bools=%r)"
-                                 % (match.group("name"), kinds, contexts, bools))
+                                 "requirement / creates-the-session cell"
+                                 " (kinds=%r contexts=%r requirements=%r bools=%r)"
+                                 % (match.group("name"), kinds, contexts, requirements, bools))
         rows.append({
             "name": strings[0],
             "params": groups[0][1],
             "doc": doc,
             "kind": kinds[0].split("::", 1)[1],
             "context": contexts[0].split("::", 1)[1],
+            "requirement": requirements[0].split("::", 1)[1],
             "creates": bools[0] == "true",
             "face_note": note,
             "face": "" if note.strip() else strings[0],
