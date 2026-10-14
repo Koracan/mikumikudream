@@ -46,7 +46,12 @@ from physics_invariants_support import (MODEL,
 #: 唯一的例外是那两处**定义**（physics_profile.cpp 的 step_seconds、physics_inputs.h 自己）。
 DT_ENTRY_FILES = ("src/eval/skeleton_evaluator.cpp", "src/eval/dump_bones_operator.cpp",
                   "src/eval/eval_probe_operator.cpp", "src/export/export_abc_operator.cpp",
-                  "src/bake/bake_operator.cpp", "src/session/timeline.cpp",
+                  "src/bake/bake_operator.cpp",
+                  #   时间轴那一族拆开之后，这一族里的文本住在这几份文件里 —— 判的还是同一批文本
+                  #   （谁再手写一遍 1/(frame_rate*N) 就点名 文件:行）。
+                  "src/session/timeline.cpp", "src/session/timeline_world.cpp",
+                  "src/session/timeline_edit.cpp", "src/session/timeline_digest.cpp",
+                  "src/session/timeline_run.cpp", "src/session/timeline_internal.h",
                   "src/physics/physics_driver.h", "src/physics/physics_probe_operator.cpp")
 DT_DIVISION = re.compile(r"1\.0?\s*/")
 

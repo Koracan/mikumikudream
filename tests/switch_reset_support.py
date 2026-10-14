@@ -74,7 +74,7 @@ LAG_FRAME = DEEP
 REASONS = ("frame-rewound", "world-inputs-changed", "same-frame-rerun")
 
 #: 形状那一条读的两处：那条缝的调用点，与重置物理那一段的函数体。
-TIMELINE_SOURCE = "src/session/timeline.cpp"
+TIMELINE_SOURCE = "src/session/timeline_world.cpp"
 MACHINERY_SOURCE = "src/core/physics_stepper.h"
 REBUILD_CALLS = (".request_rebuild(", "->request_rebuild(")
 POLICY_HOST = "ExportWorldPolicy::apply"

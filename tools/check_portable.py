@@ -373,7 +373,7 @@ def fixture_facts(fixtures=None):
     """从**资产自己的清单**取这条判据的期望值。-> ({名字: {path, sha256, end_frame}}, [失败行])
 
     末帧 = 那份 VMD 的 key_frames 里**所有**帧号的最大值（会话的"活末帧"就是从键重算出来的那个数：
-    骨 / 形态 / IK / 相机键都算 —— 见 src/session/timeline.cpp 的 true_max_key_frame()）。
+    骨 / 形态 / IK / 相机键都算 —— 见 src/session/timeline_edit.cpp 的 true_max_key_frame()）。
     """
     fixtures = fixtures or FIXTURES_DIR
     lines = []

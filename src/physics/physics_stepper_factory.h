@@ -10,7 +10,7 @@
 namespace mmdm {
 
 // 世界从哪开始**不**由这里收进来：公共结构不认识任何一方的名字，那条判定住在调用方那一侧
-// （导出预览的策略，src/session/timeline.cpp）。步进器只管把世界按交给它的那一份 profile 建起来。
+// （导出预览的策略，src/session/timeline_world.cpp）。步进器只管把世界按交给它的那一份 profile 建起来。
 std::unique_ptr<PhysicsStepper> make_bullet_physics_stepper(const PhysicsProfile& profile);
 
 }  // namespace mmdm

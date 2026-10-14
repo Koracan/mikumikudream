@@ -409,7 +409,7 @@ class TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest(unittest.TestCase):
         self.assertEqual(stacked.returncode, 1, text_of(stacked))
         self.assertIn("were both given", text_of(stacked), text_of(stacked))
 
-#: 那三条重建判定的**形状那一半**搬走了：它们从步进器里搬到了导出预览那条策略（src/session/timeline.cpp
+#: 那三条重建判定的**形状那一半**搬走了：它们从步进器里搬到了导出预览那条策略（src/session/timeline_world.cpp
 #: 的 ExportWorldPolicy），所以「判据的文本里必须有世界输入水印、帧号只判严格回溯」这一条现在判的是
 #: 新家住的那一份文本 —— 它由 real-time-preview 族的票 01 持有（tests/test_111_one_world_machinery_two_policies.py）。
 #: 这里留下的两条判据照旧覆盖**缝的行为**（见上面 TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest）：

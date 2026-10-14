@@ -1,0 +1,503 @@
+//
+#include "session/timeline.h"
+
+#include "core/physics_stepper.h"
+#include "eval/motion_edit.h"
+#include "eval/vmd_draft.h"
+#include "session/digest_sources.h"   // 点名要一份编辑数据摘要（经摘要算子：本仓唯一按请求算内容摘要的地方）
+#include "session/phase_ledger.h"   // 分相累计（谁会出现在读数里由那八个相位名说完）
+#include "io/json_writer.h"
+#include "io/nanoem_support.h"   // io::read_binary_file（读源动作的**原始字节**：自检的判据那一半）
+#include "io/pmx_reader.h"
+#include "io/vmd_reader.h"
+#include "physics/physics_inputs.h"
+#include "physics/physics_profile.h"
+#include "physics/physics_stepper_factory.h"
+#include "report/manifest.h"   // profile_source_sha256：会话交给导出的那个摘要只有这一处实现
+#include "report/digest.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <vector>
+
+
+#include "session/timeline_internal.h"
+
+using namespace mmdm::gui::timeline_detail;
+
+namespace mmdm {
+namespace gui {
+
+
+
+TimelineRun run_timeline(const TimelineRequest &request) {
+    TimelineSession session;
+    std::string error;
+    if (!session.open(request, &error)) {
+        TimelineRun run = session.meta();
+        run.ok = false;
+        run.error = error;
+        return run;
+    }
+    //   这一条就是"点名要这些帧的字节"的那条读数 —— 帧缓存那两条具名检查只在它上跑：
+    //   （缓存交回另一帧 / 回擦到任意帧必须与从起始帧连续跑到该帧逐位相同）。
+    //   常驻那一拍与普通命令不跑它们（它们不是为了自证那两条性质而存在的）。
+    session.set_named_frame_checks(true);
+    TimelineRun run = session.meta();
+    run.log.clear();
+    //   这一族（数据路径 dump）**点名**要那两份编辑数据摘要：在这些请求的前后各求一次，经摘要算子。
+    //   装载不再顺手算一遍 —— 没被点名时那个值不存在，所以"要基准值"这件事只发生在点名这一族里。
+    std::string named_digest_problem;
+    if (!named_edit_data_digest(session, &run.edit_before_sha256, &named_digest_problem)) {
+        run.ok = false;
+        run.error = "[FAIL] timeline: the edit-data digest this dump names before its requests cannot be"
+                    " computed: " + named_digest_problem;
+        return run;
+    }
+    int index = 0;
+    const auto push = [&](const TimelineFrameSample &sample, const std::string &kind) {
+        TimelineFrameSample copy = sample;
+        copy.request_index = index++;
+        copy.kind = kind;
+        run.samples.push_back(copy);
+    };
+    for (const TimelineRequestStep &step : request.steps) {
+        if (run.error.empty()) {
+            if (step.kind == TimelineStepKind::Scrub) {
+                for (FrameIndex frame = step.first; frame <= step.last; frame++) {
+                    push(session.go_to(frame), "scrub");
+                    if (!session.last_error().empty()) run.error = session.last_error();
+                    if (!run.error.empty()) break;
+                }
+            } else {
+                push(session.go_to(step.first), "play");
+                if (!session.last_error().empty()) run.error = session.last_error();
+                while (run.error.empty() && session.display_frame() < static_cast<int>(step.last)) {
+                    push(session.advance(), "play");
+                    if (!session.last_error().empty()) run.error = session.last_error();
+                }
+            }
+        }
+    }
+    run.project = session.project_evidence();
+    if (run.error.empty() && !request.project_save_path.empty()) {
+        session.save_project(request.project_save_path, &run.project);
+    }
+    if (run.error.empty() && !request.project_motion_out.empty()) {
+        std::vector<std::uint8_t> bytes;
+        std::string encode_error;
+        if (!session.write_motion_bytes(&bytes, &encode_error)) {
+            run.project.write_error = encode_error;
+            run.error = encode_error;
+        } else {
+            std::string write_error;
+            if (!write_binary_file(request.project_motion_out, bytes.data(), bytes.size(), &write_error)) {
+                run.project.write_error = write_error;
+                run.error = write_error;
+            } else {
+                const std::string motion_sha256 = sha256_of_bytes(bytes);
+                run.project.motion_out_path = request.project_motion_out;
+                run.project.motion_out_bytes = bytes.size();
+                run.project.motion_out_sha256 = motion_sha256;
+                run.log.push_back("[INFO] timeline: the MOTION of the session was written as VMD: '" +
+                                  request.project_motion_out + "' " + std::to_string(bytes.size()) +
+                                  " bytes sha256=" + run.project.motion_out_sha256 +
+                                  " (the single encoder reproduce_motion, the same implementation as the load self-check and the write-back seam)");
+            }
+        }
+    }
+    if (run.error.empty() && !request.project_graph_out.empty()) {
+        if (!session.has_ik_graph()) {
+            run.project.write_error =
+                "this session has NO constraint graph: --project-write-graph has nothing to write (better write nothing than write an empty file"
+                " passing itself off as the graph)";
+            run.error = run.project.write_error;
+        } else {
+            const std::string text = session.ik_graph_text();
+            std::string write_error;
+            if (!write_binary_file(request.project_graph_out, text.data(), text.size(), &write_error)) {
+                run.project.write_error = write_error;
+                run.error = write_error;
+            } else {
+                const std::string graph_sha256 = sha256_of_text(text);
+                run.project.graph_out_path = request.project_graph_out;
+                run.project.graph_out_sha256 = graph_sha256;
+                run.log.push_back("[INFO] timeline: the GRAPH of the session was written as .ikgraph: '" +
+                                  request.project_graph_out + "' " + std::to_string(text.size()) +
+                                  " bytes sha256=" + run.project.graph_out_sha256 +
+                                  " (the single serialiser ik_constraint_graph_to_text)");
+            }
+        }
+    }
+    for (const std::string &line : session.log()) run.log.push_back(line);
+    if (run.error.empty() && !session.violation().empty()) run.error = session.violation();
+    run.evaluations = session.evaluations();
+    run.world_steps = session.world_steps();
+    {
+        const SeedPreroll seed = session.seed_preroll();
+        run.seed_preroll_blend_steps = seed.blend_steps;
+        run.seed_preroll_hold_steps = seed.hold_steps;
+    }
+    run.cache_hits = session.cache_hits();
+    run.cache_misses = session.cache_misses();
+    run.rewinds = session.rewinds();
+    run.warn_codes = session.warn_codes();
+    run.cache_size = session.cache_size();
+    run.ik_graph_constraints = session.has_ik_graph() ? session.ik_graph().constraints.size() : 0;
+    run.ik_graph_taken_over = session.has_ik_graph() ? session.ik_graph().takeover.size() : 0;
+    run.ik_graph_text_sha256 = session.ik_graph_sha256();
+    run.ik_graph_text_bytes = session.has_ik_graph() ? session.ik_graph_text().size() : 0;
+    std::string after_digest_problem;
+    const bool named_the_after_digest =
+        named_edit_data_digest(session, &run.edit_after_sha256, &after_digest_problem);
+    //   求不出来就是**红并点名**：拿一份空值去跟 before 比会把"求不出来"读成"数据没变"。
+    run.edit_unchanged = named_the_after_digest && run.edit_before_sha256 == run.edit_after_sha256;
+    if (!named_the_after_digest && run.error.empty()) {
+        run.error = "[FAIL] timeline: the edit-data digest this dump names after its requests cannot be"
+                    " computed: " + after_digest_problem;
+    }
+    run.edit_records_before = 0;
+    run.edit_records_after = session.edit_records_written();
+    run.undo_depth = session.undo_depth();
+    run.undo_cursor = session.undo_cursor();
+    run.undo_record_calls = session.undo_record_calls();
+    run.undo_dangling_deltas = session.undo_dangling_deltas();
+    // 栈顶字节现读；空串 = 没有栈顶（depth/cursor 为 0），不是「栈顶是空串」。
+    {
+        const std::string top = session.undo_top_serialized();
+        run.undo_top_bytes = top.size();
+        if (!top.empty()) run.undo_top_sha256 = sha256_of_text(top);
+    }
+    for (const TimelineFrameSample &sample : run.samples) run.frames[sample.frame] = sample.frames;
+    run.log.push_back("[INFO] timeline: physics world rewinds=" + std::to_string(run.rewinds) +
+                      " evaluations=" + std::to_string(run.evaluations) + " cache hits=" +
+                      std::to_string(run.cache_hits) + " misses=" + std::to_string(run.cache_misses) +
+                      " size=" + std::to_string(run.cache_size));
+    run.log.push_back("[INFO] timeline: edit data (digest named by this dump) after=" + run.edit_after_sha256 +
+                      " unchanged=" + (run.edit_unchanged ? "true" : "false") + " edit records +" +
+                      std::to_string(run.edit_records_after - run.edit_records_before));
+    if (run.edit_unchanged) {
+        run.log.push_back("[OK] timeline: the scrub wrote NOT ONE byte of edit data (the digest this dump named before and after the requests covers the model / motion / rest skeleton / vertices / instance"
+                          " transforms and is bit-for-bit unchanged, this run has edit records +" +
+                          std::to_string(run.edit_records_after - run.edit_records_before) +
+                          " entries - under the injection those were written AT LOAD TIME ($MMDM_TIMELINE_SHRINK_LAST_"
+                          "FRAME), not by the scrub)");
+    } else {
+        run.ok = false;
+        run.error = "[FAIL] timeline: the scrub WROTE EDIT DATA (edit digest " + run.edit_before_sha256 + " -> " +
+                    run.edit_after_sha256 + ", edit records +" +
+                    std::to_string(run.edit_records_after - run.edit_records_before) +
+                    "): the ticket forbids this in item 5 (a scrub writes no edit data and does not go on the undo stack)";
+        run.log.push_back(run.error);
+    }
+    if (run.ok) run.ok = run.error.empty();
+    if (run.ok) {
+        for (const TimelineFrameSample &sample : run.samples) {
+            if (sample.frame_mismatch) {
+                run.ok = false;
+                run.error = "[FAIL] timeline: frame " + std::to_string(sample.frame) +
+                            " differ after the rewind from the first time it was reached (see the naming above)";
+                break;
+            }
+            if (sample.cache_mismatch) {
+                run.ok = false;
+                run.error = "[FAIL] timeline: the frame cache handed back the data of another frame (requested frame " +
+                            std::to_string(sample.frame) + ", key " +
+                            std::to_string(sample.cache_key_frame) + "): the cache is only an accelerator,"
+                            " it must return bit for bit the result of running continuously to the requested frame";
+                break;
+            }
+        }
+    }
+    run.carrier = session.carrier();
+    run.live_end_frame = static_cast<int>(session.timeline_end());
+    run.live_max_frame = static_cast<int>(session.motion_end());
+    return run;
+}
+
+
+namespace {
+
+std::string frames_json(const TimelineFrameDigests &frames) {
+    return "{\"bone_sha256\": " + json::quote(frames.bone_sha256) +
+           ", \"world_sha256\": " + json::quote(frames.world_sha256) +
+           ", \"local_sha256\": " + json::quote(frames.local_sha256) +
+           ", \"vertex_sha256\": " + json::quote(frames.vertex_sha256) +
+           ", \"normal_sha256\": " + json::quote(frames.normal_sha256) +
+           ", \"pose_sha256\": " + json::quote(frames.pose_sha256) +
+           ", \"digest\": " + json::quote(frames.digest) +
+           ", \"bone_count\": " + json::integer(static_cast<long long>(frames.bone_count)) +
+           ", \"vertex_count\": " + json::integer(static_cast<long long>(frames.vertex_count)) + "}";
+}
+
+std::string matrix_json(const Mat4 &matrix) {
+    std::string out;
+    for (int i = 0; i < 16; i++) {
+        if (i != 0) out += ",";
+        out += json::number(matrix.m[i]);
+    }
+    return out;
+}
+
+std::string vec3_json(const Vec3 &value) {
+    return "[" + json::number(value.x) + "," + json::number(value.y) + "," + json::number(value.z) + "]";
+}
+
+std::string camera_json(const TimelineFrameSample &sample, float aspect) {
+    const CameraParameters &camera = sample.camera.camera;
+    const CameraViewProjection matrices = camera_view_projection(camera, aspect);
+    std::string out = "{\"source\": " + json::quote(sample.camera.source);
+    out += ", \"from_track\": " + std::string(sample.camera.from_track ? "true" : "false");
+    out += ", \"frame\": " + json::integer(camera.frame);
+    out += ", \"look_at\": " + vec3_json(camera.look_at);
+    out += ", \"angle\": " + vec3_json(camera.angle);
+    out += ", \"distance\": " + json::number(camera.distance);
+    out += ", \"fov\": " + json::number(camera.fov_degrees);
+    out += ", \"perspective\": " + std::string(camera.perspective ? "true" : "false");
+    out += ", \"eye\": " + vec3_json(camera.eye);
+    out += ", \"aspect\": " + json::number(aspect);
+    out += ", \"view\": [" + matrix_json(matrices.view) + "]";
+    out += ", \"projection\": [" + matrix_json(matrices.projection) + "]";
+    //   这一行就是"点名要它"的那一处：现算（与 sample.camera 里那台相机、这个 aspect 逐位对应）。
+    out += ", \"matrix_sha256\": " + json::quote(session_camera_matrix_sha256(camera, aspect));
+    out += "}";
+    return out;
+}
+
+std::string time_json(const TimelineFrameSample &sample) {
+    return "{\"frame\": " + json::integer(sample.frame) +
+           ", \"fps\": " + json::integer(kTimelineFPS) +
+           ", \"numerator\": " + json::integer(sample.time.numerator) +
+           ", \"denominator\": " + json::integer(sample.time.denominator) +
+           ", \"seconds\": " + json::quote(sample.seconds_text) + "}";
+}
+
+}  // namespace
+
+std::string timeline_run_json(const TimelineRun &run) {
+    std::string out;
+    out += "{\n";
+    out += "  \"schema\": " + json::quote(kTimelineSchema) + ",\n";
+    out += "  \"model\": " + json::quote(run.model_path) + ",\n";
+    out += "  \"model_name\": " + json::quote(run.model_name) + ",\n";
+    out += "  \"motion\": " + json::quote(run.motion_path) + ",\n";
+    out += "  \"start_frame\": " + json::integer(run.start_frame) + ",\n";
+    out += "  \"end_frame\": " + json::integer(run.end_frame) + ",\n";
+    out += "  \"live_end_frame\": " + json::integer(run.live_end_frame) + ",\n";
+    out += "  \"live_max_frame\": " + json::integer(run.live_max_frame) + ",\n";
+    out += "  \"carrier\": {";
+    out += "\"checked\": " + std::string(run.carrier.checked ? "true" : "false");
+    out += ", \"ok\": " + std::string(run.carrier.ok ? "true" : "false");
+    out += ", \"matches_source\": " + std::string(run.carrier.matches_source ? "true" : "false");
+    out += ", \"not_reproducible\": " +
+           std::string(run.carrier.not_reproducible() ? "true" : "false");
+    out += ", \"reencoded_bytes\": " +
+           json::integer(static_cast<long long>(run.carrier.reencoded_bytes));
+    out += ", \"source_bytes\": " + json::integer(static_cast<long long>(run.carrier.source_bytes));
+    out += ", \"first_difference\": " +
+           json::integer(static_cast<long long>(run.carrier.first_difference));
+    out += ", \"error\": " + json::quote(run.carrier.error);
+    out += ", \"problem\": " +
+           json::quote(run.carrier.not_reproducible() ? carrier_not_reproducible_text(run.carrier)
+                                                      : std::string());
+    out += ", \"unchecked_reason\": " + json::quote(run.carrier.unchecked_reason) + "},\n";
+    out += "  \"fps\": " + json::integer(run.fps) + ",\n";
+    out += "  \"instances\": 1,\n";
+    out += "  \"frame_cache\": " + std::string(run.frame_cache ? "true" : "false") + ",\n";
+    out += "  \"cache_corrupt\": " + json::quote(run.cache_corrupt) + ",\n";
+    // 世界的起点这一格如实回显两样：**问了什么**（preview = 那次请求的名字）与**答了什么**
+    // （world_start = 唯一的判定处给出的答案）。只有后者是结论，前者是输入。
+    out += "  \"preview\": " + json::quote(run.preview) + ",\n";
+    out += "  \"world_start\": " + json::quote(run.world_start) + ",\n";
+    out += "  \"warn_codes\": [";
+    for (std::size_t i = 0; i < run.warn_codes.size(); i++) {
+        if (i != 0) out += ", ";
+        out += json::quote(run.warn_codes[i]);
+    }
+    out += "],\n";
+    out += "  \"time_base\": " + json::quote(run.time_base) + ",\n";
+    out += "  \"write_edit\": " + json::quote(run.write_edit) + ",\n";
+    out += "  \"camera_track_source\": " + json::quote(run.camera_track_source) + ",\n";
+    out += "  \"camera_keyframes\": " + json::integer(static_cast<long long>(run.camera_keyframes)) + ",\n";
+    out += "  \"camera_aspect\": " + json::number(run.camera_aspect) + ",\n";
+    out += "  \"profile\": " + json::quote(run.profile) + ",\n";
+    out += "  \"profile_origin\": " + json::quote(run.profile_origin) + ",\n";
+    out += "  \"substeps\": " + json::integer(run.substeps) + ",\n";
+    out += "  \"step_seconds\": " + std::string(reading_text(run.step_seconds)) + ",\n";
+    out += "  \"physics_advanced\": " + std::string(run.physics_advanced ? "true" : "false") + ",\n";
+    // 这一跑的世界走了多少步 + 这一次建世界带的那两段（种子的暂态）：放在一起读，"预滚只属于导出那份"
+    // 是一条算术（步数 = 可见帧的 N × 帧数 + 那两段），而不是一句要靠散文推的话。
+    out += "  \"world_steps\": " + json::integer(run.world_steps) + ",\n";
+    out += "  \"seed_preroll_blend_steps\": " + json::integer(run.seed_preroll_blend_steps) + ",\n";
+    out += "  \"seed_preroll_hold_steps\": " + json::integer(run.seed_preroll_hold_steps) + ",\n";
+    out += "  \"evaluations\": " + json::integer(run.evaluations) + ",\n";
+    out += "  \"cache_hits\": " + json::integer(run.cache_hits) + ",\n";
+    out += "  \"cache_misses\": " + json::integer(run.cache_misses) + ",\n";
+    out += "  \"cache_size\": " + json::integer(static_cast<long long>(run.cache_size)) + ",\n";
+    out += "  \"rewinds\": " + json::integer(run.rewinds) + ",\n";
+    out += "  \"edit_before_sha256\": " + json::quote(run.edit_before_sha256) + ",\n";
+    out += "  \"edit_after_sha256\": " + json::quote(run.edit_after_sha256) + ",\n";
+    out += "  \"edit_unchanged\": " + std::string(run.edit_unchanged ? "true" : "false") + ",\n";
+    out += "  \"edit_records_before\": " + json::integer(run.edit_records_before) + ",\n";
+    out += "  \"edit_records_after\": " + json::integer(run.edit_records_after) + ",\n";
+    out += "  \"edit_graph\": " + json::quote(run.edit_graph) + ",\n";
+    out += "  \"ik_graph_constraints\": " + json::integer(static_cast<long long>(run.ik_graph_constraints)) + ",\n";
+    out += "  \"ik_graph_taken_over\": " + json::integer(static_cast<long long>(run.ik_graph_taken_over)) + ",\n";
+    out += "  \"ik_graph_text_bytes\": " + json::integer(static_cast<long long>(run.ik_graph_text_bytes)) + ",\n";
+    out += "  \"ik_graph_text_sha256\": " + json::quote(run.ik_graph_text_sha256) + ",\n";
+    out += "  \"undo_depth\": " + json::integer(static_cast<long long>(run.undo_depth)) + ",\n";
+    out += "  \"undo_cursor\": " + json::integer(static_cast<long long>(run.undo_cursor)) + ",\n";
+    out += "  \"undo_record_calls\": " + json::integer(run.undo_record_calls) + ",\n";
+    out += "  \"undo_dangling_deltas\": " + json::integer(run.undo_dangling_deltas) + ",\n";
+    out += "  \"undo_top_bytes\": " + json::integer(static_cast<long long>(run.undo_top_bytes)) + ",\n";
+    out += "  \"undo_top_sha256\": " + json::quote(run.undo_top_sha256) + ",\n";
+    out += "  \"project\": {";
+    out += "\"loaded\": " + std::string(run.project.loaded ? "true" : "false");
+    out += ", \"saved\": " + std::string(run.project.saved ? "true" : "false");
+    out += ", \"load_path\": " + json::quote(run.project.load_path);
+    out += ", \"save_path\": " + json::quote(run.project.save_path);
+    out += ", \"load_format\": " + json::quote(run.project.load_format);
+    out += ", \"model_reference\": " + json::quote(run.project.model_reference);
+    out += ", \"motion_reference\": " + json::quote(run.project.motion_reference);
+    out += ", \"record_end\": " + json::integer(run.project.record_end);
+    out += ", \"live_end\": " + json::integer(run.project.live_end);
+    out += ", \"document_bytes\": " +
+           json::integer(static_cast<long long>(run.project.document_bytes));
+    out += ", \"document_sha256\": " + json::quote(run.project.document_sha256);
+    out += ", \"stack_depth_before\": " +
+           json::integer(static_cast<long long>(run.project.stack_depth_before));
+    out += ", \"stack_depth_after\": " +
+           json::integer(static_cast<long long>(run.project.stack_depth_after));
+    out += ", \"stack_cursor_before\": " +
+           json::integer(static_cast<long long>(run.project.stack_cursor_before));
+    out += ", \"stack_cursor_after\": " +
+           json::integer(static_cast<long long>(run.project.stack_cursor_after));
+    out += ", \"stack_top_bytes_before\": " +
+           json::integer(static_cast<long long>(run.project.stack_top_bytes_before));
+    out += ", \"stack_top_bytes_after\": " +
+           json::integer(static_cast<long long>(run.project.stack_top_bytes_after));
+    out += ", \"stack_top_sha256_before\": " + json::quote(run.project.stack_top_sha256_before);
+    out += ", \"stack_top_sha256_after\": " + json::quote(run.project.stack_top_sha256_after);
+    out += ", \"preserved_unknown_members\": " +
+           json::integer(static_cast<long long>(run.project.preserved_unknown_members));
+    out += ", \"graph_bytes\": " + json::integer(static_cast<long long>(run.project.graph_bytes));
+    out += ", \"graph_sha256\": " + json::quote(run.project.graph_sha256);
+    out += ", \"graph_carrier\": " + json::quote(run.project.graph_carrier);
+    out += ", \"graph_source\": " + json::quote(run.project.graph_source);
+    out += ", \"bone_keys\": " + json::integer(static_cast<long long>(run.project.bone_keys));
+    out += ", \"morph_keys\": " + json::integer(static_cast<long long>(run.project.morph_keys));
+    out += ", \"ik_keys\": " + json::integer(static_cast<long long>(run.project.ik_keys));
+    out += ", \"camera_keys\": " + json::integer(static_cast<long long>(run.project.camera_keys));
+    out += ", \"raw_name_fields\": " +
+           json::integer(static_cast<long long>(run.project.raw_name_fields));
+    out += ", \"raw_interpolations\": " +
+           json::integer(static_cast<long long>(run.project.raw_interpolations));
+    out += ", \"motion_out_path\": " + json::quote(run.project.motion_out_path);
+    out += ", \"motion_out_bytes\": " +
+           json::integer(static_cast<long long>(run.project.motion_out_bytes));
+    out += ", \"motion_out_sha256\": " + json::quote(run.project.motion_out_sha256);
+    out += ", \"graph_out_path\": " + json::quote(run.project.graph_out_path);
+    out += ", \"graph_out_sha256\": " + json::quote(run.project.graph_out_sha256);
+    out += ", \"write_error\": " + json::quote(run.project.write_error);
+    out += ", \"error\": " + json::quote(run.project.error);
+    out += "},\n";
+    out += "  \"ok\": " + std::string(run.ok ? "true" : "false") + ",\n";
+    out += "  \"error\": " + json::quote(run.error) + ",\n";
+    out += "  \"requests\": [";
+    for (std::size_t i = 0; i < run.samples.size(); i++) {
+        const TimelineFrameSample &sample = run.samples[i];
+        if (i != 0) out += ",";
+        out += "\n    {\"index\": " + json::integer(sample.request_index);
+        out += ", \"kind\": " + json::quote(sample.kind);
+        out += ", \"frame\": " + json::integer(sample.frame);
+        out += ", \"cache\": " + json::quote(sample.cache);
+        out += ", \"cache_key_frame\": " + json::integer(sample.cache_key_frame);
+        out += ", \"world_frame_before\": " + json::integer(sample.phys_world_frame);
+        out += ", \"world_frame_after\": " + json::integer(sample.world_frame_after);
+        out += ", \"rewound\": " + std::string(sample.rewound ? "true" : "false");
+        out += ", \"world_rebuild_reason\": " + json::quote(sample.world_rebuild_reason);
+        out += ", \"evaluations\": " + json::integer(sample.evaluations);
+        out += ", \"physics_advanced\": " + std::string(sample.physics_advanced ? "true" : "false");
+        out += ", \"wrote_edit\": " + std::string(sample.wrote_edit ? "true" : "false");
+        out += ", \"frame_mismatch\": " + std::string(sample.frame_mismatch ? "true" : "false");
+        out += ", \"cache_mismatch\": " + std::string(sample.cache_mismatch ? "true" : "false");
+        out += ", \"edit_identity\": " + json::quote(sample.edit_identity);
+        out += ", \"camera\": " + camera_json(sample, run.camera_aspect);
+        out += ", \"time\": " + time_json(sample);
+        out += ", \"frames\": " + frames_json(sample.frames);
+        out += "}";
+    }
+    out += "\n  ],\n";
+    out += "  \"frames\": {";
+    bool first = true;
+    for (const auto &entry : run.frames) {
+        if (!first) out += ",";
+        first = false;
+        out += "\n    \"" + std::to_string(entry.first) + "\": " + frames_json(entry.second);
+    }
+    out += "\n  },\n";
+    out += "  \"log\": [";
+    for (std::size_t i = 0; i < run.log.size(); i++) {
+        if (i != 0) out += ",";
+        out += "\n    " + json::quote(run.log[i]);
+    }
+    out += "\n  ]\n";
+    out += "}\n";
+    return out;
+}
+
+std::string timeline_run_summary(const TimelineRun &run) {
+    std::string out;
+    for (const std::string &line : run.log) {
+        out += line;
+        out += "\n";
+    }
+    for (const TimelineFrameSample &sample : run.samples) {
+        const CameraViewProjection camera_matrices =
+            camera_view_projection(sample.camera.camera, run.camera_aspect);
+        //   文本报告这一行也是一个点名要它的读者 ⇒ 现算（与上面那对矩阵同一个相机、同一个 aspect）。
+        const std::string camera_digest =
+            session_camera_matrix_sha256(sample.camera.camera, run.camera_aspect);
+        out += "[INFO] timeline: request " + std::to_string(sample.request_index) + " " + sample.kind +
+               " frame=" + std::to_string(sample.frame) + " cache=" + sample.cache + " key=" +
+               std::to_string(sample.cache_key_frame) + " world=" +
+               std::to_string(sample.phys_world_frame) + "->" + std::to_string(sample.world_frame_after) +
+               " rewound=" + (sample.rewound ? "yes" : "no") + " physics_advanced=" +
+               (sample.physics_advanced ? "yes" : "no") + " wrote_edit=" +
+               (sample.wrote_edit ? "yes" : "no") + "\n";
+        out += "         bone_sha256=" + sample.frames.bone_sha256 +
+               "\n         world_sha256=" + sample.frames.world_sha256 +
+               "\n         local_sha256=" + sample.frames.local_sha256 +
+               "\n         vertex_sha256=" + sample.frames.vertex_sha256 +
+               "\n         normal_sha256=" + sample.frames.normal_sha256 +
+               "\n         pose_sha256=" + sample.frames.pose_sha256 +
+               "\n         digest=" + sample.frames.digest +
+               "\n         time=" + std::to_string(sample.time.numerator) + "/" +
+               std::to_string(sample.time.denominator) + " seconds=" + sample.seconds_text +
+               " edit_identity=" + sample.edit_identity +
+               "\n         camera_source=" + sample.camera.source + " from_track=" +
+               (sample.camera.from_track ? "true" : "false") + " camera_frame=" +
+               std::to_string(sample.camera.camera.frame) + " look_at=" +
+               std::to_string(sample.camera.camera.look_at.x) + "," +
+               std::to_string(sample.camera.camera.look_at.y) + "," +
+               std::to_string(sample.camera.camera.look_at.z) + " distance=" +
+               std::to_string(sample.camera.camera.distance) + " fov=" +
+               std::to_string(sample.camera.camera.fov_degrees) + " eye=" +
+               std::to_string(sample.camera.camera.eye.x) + "," +
+               std::to_string(sample.camera.camera.eye.y) + "," +
+               std::to_string(sample.camera.camera.eye.z) +
+               "\n         camera_matrix_sha256=" + camera_digest +
+               "\n         view=[" + matrix_json(camera_matrices.view) + "]" +
+               "\n         projection=[" + matrix_json(camera_matrices.projection) + "]\n";
+    }
+    return out;
+}
+
+
+}  // namespace gui
+}  // namespace mmdm

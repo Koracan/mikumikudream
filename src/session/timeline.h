@@ -137,7 +137,7 @@ public:
 
 private:
     WorldStartPoint start_;
-    // 反证开关点名的、要失效的那一条判定（None = 三条全有效）。它只由判据设，见 timeline.cpp。
+    // 反证开关点名的、要失效的那一条判定（None = 三条全有效）。它只由判据设，见 timeline_world.cpp。
     WorldRebuildReason weakened_ = WorldRebuildReason::None;
 };
 

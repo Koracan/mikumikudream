@@ -10,7 +10,7 @@
      这条负控是必要的：否则 rewound 可能只是「物理开着」的同义语，正控也就没有分辨力。
    * profile=none 那一路必须给同一组键、明确的 false（「物理关」也有报告对象）。
 
-2. 跨层只传标志不传散文（形状）。src/session/timeline.cpp 与 src/eval/eval_probe_operator.cpp 的
+2. 跨层只传标志不传散文（形状）。src/session/timeline_world.cpp 与 src/eval/eval_probe_operator.cpp 的
    rewind 结论只许读报告里的 world_rewound 标志。命中任一条即红，并点名 文件:行：
    * 消费方在**代码或字符串**里出现散文 "physics world rewound"（注释里出现不算：判据不判措辞）；
    * 消费方在**代码**里对 warnings 做子串搜索（find( / npos / strstr / std::search）——
@@ -56,7 +56,7 @@ from physics_invariants_support import (lex_lines,
 
 REWIND_FLAG = "world_rewound"
 REWIND_PROSE = "physics world rewound"
-CONSUMER_FILES = ("src/session/timeline.cpp", "src/eval/eval_probe_operator.cpp")
+CONSUMER_FILES = ("src/session/timeline_world.cpp", "src/eval/eval_probe_operator.cpp")
 
 IMPL_HEADER = "physics/physics_stepper_impl.h"
 CONCRETE_TYPE = "BulletPhysicsStepper"
@@ -192,7 +192,7 @@ class CrossLayerPassesFlagsNotProseTest(unittest.TestCase):
         pairs = load_pairs(ROOT, CONSUMER_FILES)
         self.assertEqual(prose_conclusion_offenders(pairs), [],
                          "the control group (the untouched file) is already red: this criterion has no discriminating power")
-        patched = patch_pairs(pairs, "src/session/timeline.cpp",
+        patched = patch_pairs(pairs, "src/session/timeline_world.cpp",
                               "        if (!owned_stepper_->report().world_rewound) {",
                               '        bool reported = false;\n'
                               '        for (const std::string &line : owned_stepper_->report().warnings) {\n'
@@ -200,7 +200,7 @@ class CrossLayerPassesFlagsNotProseTest(unittest.TestCase):
                               '        }\n'
                               '        if (!reported) {')
         offenders = prose_conclusion_offenders(patched)
-        self.assertTrue(any(o.startswith("src/session/timeline.cpp:") and REWIND_PROSE in o
+        self.assertTrue(any(o.startswith("src/session/timeline_world.cpp:") and REWIND_PROSE in o
                             for o in offenders),
                         "putting the prose match back into the GUI did not go red: %r" % (offenders,))
 

@@ -162,7 +162,7 @@ PRODUCT_FILES = (
 #: 产物那条路的**两个函数体**（它们住在还会话/世界的文件里，所以只取那一段文本）：
 #: 每个 = (文件, 起点那一句, 终点那一句, 它是什么)。
 PRODUCT_BODIES = (
-    ("src/session/timeline.cpp",
+    ("src/session/timeline_edit.cpp",
      "bool TimelineSession::write_motion_bytes(",
      "ProjectEvidence TimelineSession::project_evidence() const {",
      "把这一份会话的动作物化成算子吃的那批字节"),
@@ -795,11 +795,11 @@ class TheProductPathCannotReadTheModeCellTest(unittest.TestCase):
 
     def test_a_mode_read_in_the_materialised_motion_turns_that_criterion_red(self):
         pairs = product_path_pairs()
-        patched = patch_after(pairs, "src/session/timeline.cpp",
+        patched = patch_after(pairs, "src/session/timeline_edit.cpp",
                               "bool TimelineSession::write_motion_bytes(",
                               "    const bool unused = world_policy_.starts_over();")
         offenders = mode_read_offenders(patched)
-        self.assertTrue(any("src/session/timeline.cpp [" in item and "world_policy" in item for item in offenders),
+        self.assertTrue(any("src/session/timeline_edit.cpp [" in item and "world_policy" in item for item in offenders),
                         "reading the session's world policy inside the materialised motion did not go red: %r"
                         % (offenders,))
 
