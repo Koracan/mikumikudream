@@ -9,446 +9,475 @@
 {"path": "src/eval/ik_takeover.cpp", "kind": "mmd-fallback-name", "text": "no chain was named: --chain wants the IK bone's own name (e.g. the model's '左足ＩＫ'), a ", "count": 1}
 {"path": "src/eval/motion_edit.cpp", "kind": "mmd-fallback-name", "text": "ROTATION key is meaningful only on a frame where this IK is switched OFF (this motion's 表示枠 IK ", "count": 1}
 {"path": "src/eval/skeleton_evaluator.cpp", "kind": "mmd-fallback-name", "text": "' appends an external parent (the PMX 外部親 / external-parent field); this build does not evaluate ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "表情", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "テスト押上", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "票 02c：补了 1 个顶点形态 \\\"テスト押上\\\"（顶点 0 沿 +Y 抬 0.05、顶点 5 沿 -Y 压 0.05）", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "与一个 表情 表示枠（元素数 == 形态数）。原因：真实 MMD 9.32 对「0 形态 + 只有 Root 一个", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "表示枠」的模型会在模型信息对话框之后挂住几秒然后退出（真实 MMD 实测；mmd_tools 4.5.14 ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "独立导出的同形状文件一样崩）。这是模型内容完整性问题，不是编码问题。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "（清单见 assets/fixtures/README.md）", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "；本份的 IK 段在相机段之后 ⇒ 真实 MMD 读不到它", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "单刚体下落：地面刚体（模式 0，随根骨刚性平移、在**骨架参照系**内静止）+ 1 动态刚体（模式 1）", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "+ 物理骨骼，检验重力/落地/阻尼与固定步长推进；动作是整机竖直纯平移（向上 0.7 单位/秒，无旋转）", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "口径先说清：地面**不是**“在世界系里静止”，而是“与根骨刚性绑定、在**骨架参照系**内静止” —— ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "H1 的「会停」判据本身就是相对根骨的，两者不是一回事；", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "这也是“世界里绝对静止的地面”与 H1 的那对断言不可能共存的原因。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "这条静止是**构造**上的：地面骨是 全ての親 的直接子骨且局部原点为 (0,0,0)，", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "所以 ground_bone_world ≡ root_world 是恒等式（不是物理的巧合）；动作只有平移分量", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "（旋转是单位四元数），所以地面刚体的世界变换 = root_world * 常量，平台永不倾斜。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "H1 的判据是**相对根骨**的：任何在世界里静止的刚体，其相对速度恰好等于根骨速度，", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "所以「地面在世界上绝对静止」与 H1 的", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "「相对末段速度 < 0.5 且绝对末段峰值 > 0.5」不可能同时成立 —— 整机必须一起平移。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "实测（bake 0..30 + report）：末段相对速度 0.000723、绝对末段峰值 0.701074、最大位移 0.7、", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "最大穿透 0.0252、最长连续穿透 0 帧。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "単体落下", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "用途：", "count": 16}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "全ての親", "count": 18}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "地面", "count": 3}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "落下物", "count": 2}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "材質0", "count": 16}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "单关节摆动：1 静态支点刚体（模式 0）+ 1 动态刚体（模式 1）+ 1 个 P2P 关节，", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "检验关节约束与摆动周期（末端骨 先端 没有刚体，随宿主骨 棒 刚性跟随）", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "票 02 返工：修前这份样机**没有静态支点**，两个动态刚体只用 P2P 互相钉住，", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "于是整条“摆”自由落体（150 帧后整体落到 y = -1207.9），摆不起来。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "现在 支点 是一颗模式 0 的静态球刚体（质量 0，跟骨骼），", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "P2P 把 棒 的支点钉在它上面：单摆从 45 度静止释放，摆长 0.424264、", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "解析周期 2*pi*sqrt(I/(m*g*d)) ≈ 12.7 帧。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "単関節振り子", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "支点", "count": 4}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "棒", "count": 4}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "先端", "count": 2}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "P2Pジョイント", "count": 2}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "链式下垂：1 静态锚 + 5 刚体用关节串起来（Hinge + 4 个 6DOF 弹簧），", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "4 个弹簧的刚度给在竖直（受载）方向上，检验多关节链的下垂与收敛", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "票 02 返工：修前 4 个 6DOF 弹簧的刚度 100 给在 **X 轴**上、旋转刚度 10 给在 X 上，", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "而载荷在竖直方向 ⇒ 竖直方向只剩 ±0.01 的平移限位硬撑，是物理上不可静态支撑的参数组合：", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "实测粘滑极限环（末 60 帧平均速度 0.11、峰值 2.15 单位/帧，240 帧也不静止）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "现在刚度给在 Y 轴（20000，与合成的 chain-clean 同量级），平移限位放宽到 ±0.1，", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "角度方向刚度 100 让摆动衰减。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "鎖", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "アンカー", "count": 9}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "リンク", "count": 4}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "ヒンジ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "スプリング", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "单条腿 IK：髋/膝/足链 + IK 目标骨（左足ＩＫ）+ 膝的角度限制，IK 必须真的能收敛", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "左脚ＩＫ", "count": 2}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "左足", "count": 2}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "左ひざ", "count": 3}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "左足首", "count": 3}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "左つま先", "count": 3}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "左足ＩＫ", "count": 7}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "（票 19 的第一次 IK 对账就栽在这份上）", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "污染记账（plan §21.4 实测）：本份的相机段（3 键）非空，而 IK 段在它**之后** ⇒ ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "真实 MMD 读不到本份的 IK 段（只去掉相机段就翻成「遵守 IK-off」）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "要判 IK 轨是否有效请用 ik-toggle-*-nocam.vmd（与它除相机段外逐字节相同）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "付与/付与親链：4 根骨骼、旋转付与 + 位置付与、付与率不为 1（0.6 / 0.35），检验传播语义", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "付与チェーン", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "親", "count": 3}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "回転付与子", "count": 3}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "移動付与子", "count": 3}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "abcd日本語ですテスト", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "骨骼原名 \\\"", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "\\\" 是 ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": " 字节 CP932，超过 VMD 骨名字段的 15 字节上限：VMD 里只可能出现它的前 ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": " 字节（字符边界截断，放不下的双字节字符整个丢掉），因此这根骨**无法被任何 VMD 引用**", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "（VMD 表达能力的真实限制，不是缺陷）。付与链的动作由原名 \\\"", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "\\\" 承载。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "多模型碰撞对：两份 PMX + 一份动作；两个实例的方块在**出厂位置**就重叠（中心距 0.20、半宽 0.15），", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "所以装进同一个物理世界就会立刻撞上", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "票 02 返工：修前 B 的方块在 x = 1.0（与 A 相距 1.0）而两块都被关节锁住，", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "出厂位置碰不到；票 05 必须把 B 整体平移 -0.85 才撞得上。现在 B 的方块在 x = 0.20，", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "与 A 的方块重叠 0.10；B 的锥形关节帧也落在自己的方块中心上（修前缺 position，", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "关节世界位置是 (0,0,0)，方块会绕着模型原点摆下去）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "衝突対A", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "衝突対B", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "（这是 ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": " 份）", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "ブロック", "count": 2}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "にっこり", "count": 2}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "スライダー", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "コーンツイスト", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "合法的 PMX 2.1：软体段 + Flip/Impulse 形态 + 2 个追加 UV；票 03 读到软体必须发明确警告", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "軟体21", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "布", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "フリップ", "count": 2}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "インパルス", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "票 02c：表情 表示枠的元素数补成 == 形态数（フリップ / インパルス 2 个）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "真实 MMD 9.32 对「0 形态 + 只有 Root 一个表示枠」的模型会在模型信息对话框", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "之后挂住几秒然后退出；2.1 本身仍然被 MMD 按版本拒绝（这份样机就是那个负例）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "軟体", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "振子90", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "移動付与（平移付与）语义：付与親 有**逐帧 VMD 平移**（每帧 +0.3 X）、付与子 完全没有键；", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "付与率 1.0 / 0.5 各一根，另加一根无付与标记的对照骨；判定「父骨的动画平移是否被传给付与子」", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "判什么：付与子1（率 1.0）与 付与子2（率 0.5）的**世界平移**。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "MMD 若把付与親的动画平移传下去，子1 会与付与親同步位移、子2 走一半；", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "若只传「骨骼形态带来的变化」（= 我们现在 apply_append 的实现），", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "三根无键的骨全程不动 ⇒ 两种口径零位移、可直接分辨。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "变量隔离：子1/子2 只开 移動付与（0x0200）、**不开** 回転付与（0x0100），", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "付与親的旋转全程为单位四元数；因此观测到的位移只能来自平移付与。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "対照 骨与子1 左右对称但没有付与标记，是**样机内部负控**（必须全程不动）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "动作是逐帧稠密键（0..30，每帧 +0.3 X）⇒ 插值不参与求值，", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "saba 在这份动作上仍是有效 oracle（plan §17 的有效条件）。本样机**不含**刚体/关节。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "移動付与", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "付与親", "count": 2}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "移動付与子1", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "移動付与子2", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "対照", "count": 2}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "付与子自带**非单位动画键**：付与親 帧 20 转 30°x 且平移到 +0.5x；回転付与子（率 0.6）", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "自己的键 = 45°y、移動付与子（率 0.5）自己的键 = 平移 (0,0,0.25) —— 父骨与子骨的键不同；", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "另加一根与回転付与子逐键相同、但**没有**付与标记的 対照 骨（样机内部负控）", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "判什么：**付与子自己的键非单位**，而且它与付与親的键**不同**。旧样机的付与子", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "（append-chain / append-translate）都是 0 条键 ⇒「付与子的期望值非单位」这条用例", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "在 tracked 样机里一直没有载体，只能靠测试临时自造 VMD（评审看不见、没有 sha 记账）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "判据见 tests/test_39_append_fixture_shape.py（键值非单位 / 付与率非 0 / 父骨与子骨的", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "键不同 / IK 骨数 = 0），反证是「把子骨的键改成单位」与「把付与率改成 0」。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "变量隔离：回転付与子 **只开** 回転付与（0x0100）、移動付与子 **只开** 移動付与（0x0200）", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "—— 两支各自只有一个付与位 ⇒ 观测到的变化只能来自那一支。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "対照 与 回転付与子 **逐键相同**、只有模型里那份付与标记不同，是**样机内部负控**。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "IK 骨 0 根（本份不牵票 37 的 IK 拒绝路径）；模型动作里 0 个相机键（通道纪律）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "键在帧 0 / 20 上，**稀疏** —— 本份不是为真实 MMD 采集造的。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "适用域：本份是为**编辑/求值管线**的结构用例造的，**不**用于任何「跨软件所见即", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "所得」的验收（不拿它去和真实 MMD / 外部工具的渲染或姿态做逐帧一致性的判定）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "付与鍵", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "IK 开关轨对照（全程 enabled=", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "，带 3 键相机段（历史负例）", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "，**不带相机段**（cams=0）", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "）：与另一份的唯一差别是 IK 段，其余键逐字节相同；共用 single-leg-ik.pmx。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "本份的待测通道声明在 manifest 的 measures 字段（ik），段清单在 tracks 字段。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "判什么：与 ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": ".vmd **唯一差别是 IK 段**（", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "除相机段外", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "其余键逐字节相同，用例逐字节比过前缀与 light/shadow/ik 后缀）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "脚链的世界矩阵在帧 0..14 / 帧 30（我们写着关）里是否仍在变化，", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "就是「MMD 到底理不理这个轨」的直接判据。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "本份**带相机段**（cams=3），字节冻结。plan §21.4 实测：非空相机段让真实 MMD ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "读不到它后面的段 ⇒ 本份的 IK 段在 MMD 里**没被读到**，「MMD 照解 IK」因此", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "**不能**当作「MMD 忽略 IK 轨」的证据。要判 IK 轨是否有效，必须用 ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "ik-toggle-on-nocam.vmd / ik-toggle-off-nocam.vmd（与它除相机段外逐字节相同）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "本份**不带相机段**（cams=0）：IK 段之前没有任何非必需段 ⇒ MMD 读得到它。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "这是「IK 开关轨在真实 MMD 里到底算不算数」的**干净单变量对照** —— ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "与 ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": ".vmd 的差别**只有**那 3 键相机段（用例逐字节验证）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "共用 single-leg-ik.pmx（has_pmx=false，所以本仓库里没有同名 PMX）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "IK 段 3 帧（0/15/30）全部写成 enabled=", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": " ⇒ 「全程」而不是原来的 0/1/0。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "通道纪律（plan §21.4 第 8 条）：本份 measures=ik；", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "污染已在 manifest 的 pollution 字段里记账（只有历史负例能这么写，", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "用例把允许写它的文件钉死在清单上）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "它前面没有别的非必需段 —— 生成器与 ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "tests/test_fixture_channel_discipline.py 都会断言这一条。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "物理後変形（0x1000）的两遍次序：一根开标记、一根不开（否则完全相同）的骨各被一个", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "模式 2 刚体驱动，各带一根会形变的下游骨与顶点；判「MMD 在第二遍怎么处理这两根骨」", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "判什么：物理親あり / 下游あり 与 物理親なし / 下游なし 的**世界矩阵逐帧差**。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "两根父骨除 0x1000 以外逐字段相同、刚体参数相同、动作相同，", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "所以差值只能归因于「物理後変形」这个标记。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "为什么是模式 2（不是模式 1）：模式 2 = 物理演算 + ボーン位置合わせ，", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "它每帧都要用**骨骼的姿态**去对齐刚体 —— 「物理後変形」正是在第一遍里", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "**不算**这根骨自己的局部变换，所以两遍次序的差别必然从模式 2 的这条对齐路径上漏出来。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "动作给两根父骨逐帧 +0.04 X（0..1.2），对齐效果足够大。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "写侧不需要任何扩展：0x1000 是 flags 里的一个位，", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "src/io/pmx_file.cpp 的 put_bone 无条件写 u16 flags（见票 C5 的记账）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "物理後変形", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "物理親あり", "count": 2}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "下游あり", "count": 2}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "物理親なし", "count": 2}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "下游なし", "count": 2}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "剛体あり", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "剛体なし", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "含 SDEF 顶点的两骨手肘：顶点 21 = BDEF2(0.5/0.5)、顶点 22 = SDEF(0.5/0.5)，", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "两者静置位置/骨/权重完全相同；动作把 肘 从 0° 逐帧转到 120°，", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "判「MMD 的 SDEF 与 BDEF2 差多少」", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "判什么：顶点 21（BDEF2 0.5/0.5）与顶点 22（SDEF 0.5/0.5）的**逐帧世界坐标差**。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "两个顶点除蒙皮类型与 C/R0/R1 外逐字段相同（同静置位置 (0.35,1,0)、同骨 (1,2)、", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "同权重 0.5/0.5），所以差值就是 SDEF 补正在 MMD 里的实际大小。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "C/R0/R1 取值：C = 肘 的静置原点 (0.5,1,0)；R0 = R1 = 顶点静置位置 (0.35,1,0)。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "理由见 fixture_specs.cpp 的 make_sdef_skin() 注释（照 saba 的 SDEF 公式与 ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "mmd_tools 的导出取法）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "为什么能触发差异：SDEF 与 BDEF2 只在「两根骨的相对旋转大」时分开，", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "而动作把 肘 逐帧转 0°→120°（每帧 3°，41 个键，插值不参与）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "顶点离关节只有 0.15~0.35，旋转 90° 时两条公式的差是同一个量级。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "写侧扩展：为了造这份资产，src/io/pmx_file.cpp 的 put_vertex 新增了 SDEF 分支", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "（此前 SDEF/QDEF 一律 fail）。QDEF 仍然拒绝。SDEF 的字节 = 2 个骨索引 + 权重 + ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "C/R0/R1 各 f3，读回来由 probe.cpp 的 case 3 与 tools/pmx_strict_parser.py 双向核验。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "SDEF肘", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "腕元", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "肘", "count": 2}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "单摆（静置支点 + 摆臂初始水平 90°）：1 静态支点刚体 + 1 动态胶囊 + 1 个 P2P 关节；", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "判「MMD 是否在这条 P2P 链上推进物理」", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "判什么：棒 与 先端 的**逐帧世界旋转/位置**。摆臂初始离重力方向正好 90°、", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "重力矩最大，所以只要 MMD 真的在推进这条链，前几帧就必须甩起来；", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "若真值仍只有几度，就是「这条链在 MMD 里没被推进」的直接证据。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "与既有 single-joint-pendulum 的两点差别（就是缺口 5 要分离的变量）：", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "① 支点**静置**（旧样机的动作在平移+旋转支点，把「锚点在动」与「摆没摆起来」混在一起）；", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "② 初始角从 45° 改成 90°（水平），让重力矩取到最大。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "动作只有帧 0 的两个单位键（支点 + 棒）⇒ 全程常量、插值不参与；", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "支点全程静置是本样机的前提。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "单摆的负控（**去掉 P2P 关节**，只有刚体）：与 pendulum-tilt 除关节数（1 -> 0）外完全相同；", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "判「MMD 在这个模型上到底有没有推进物理」", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "判什么：棒的动态胶囊**没有任何约束**，所以只要 MMD 在推进物理，它必须下落", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "（y 显著下降）。这一份把「物理根本没跑」与「关节/锚点/限位/阻尼语义不同」分开：", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "若 free 会掉而 tilt 不甩 ⇒ 物理在跑，问题在 P2P 语义；若 free 也不掉 ⇒ MMD 在这个模型上没推进物理。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "与 pendulum-tilt 的唯一差别：joints 为空（1 -> 0）。骨/刚体/顶点/形态/动作逐字段相同。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "相机动作（**合法的相机段用法**）：只含相机段 —— 骨键/形态键/IK 段全为空，", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "camera_keys 3 键（帧 0/15/30、非默认距离 -40 与视野角 45、6 条插值曲线不全是默认值）；", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "模型动作**绝不**再带相机帧（见 VmdKind / vmd_class_problem）", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "为什么单独一份：MMD 里相机动作与模型动作是两个文件 —— 「模型动作加相机帧", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "无论如何都不合理」；而且 plan §21.4 的实测证据显示：非空相机段会让 MMD 读不到", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "它后面的段。所以相机段只能按约定单独成文件。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "本份是 measures=camera 的**干净通道**：相机段之前没有任何非空非必需段，", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "之后也没有任何段。用例断言：相机动作里不许有骨/形态/IK 段，", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "模型动作里不许有相机/光照段；违反就没法生成（除非登记为已知违规）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "相机键沿用旧样机那 3 条（distance=-40 非默认、fov=45 非默认、6 条曲线不全是默认值）", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "⇒ 读侧可以在**合法文件**上做逐字段断言，不必再去读那些已知违规的模型动作。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "カメラ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "近可及 IK 的**逐帧稠密目标扫描**（票 43 的 A）：在 single-leg-ik.pmx 上把自带 IK", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "（左足ＩＫ → 左足首、链根 左足）的目标沿固定方向从 d/L=0.60 推到 0.96，把", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "「近可及 ⇒ 我们的解算器步长够不够」采成分布；帧 0..120 每帧一条键（插值不参与）", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "判什么（票 43 的 A，仓库内资产、便宜的那条）：把 左足ＩＫ 的目标逐帧推远，d/L 从 0.60", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "（第 0 帧 = 既有真值已经背过书的内部）走到 0.96（第 120 帧 = 票 42 里 miku 帧 100 所在的那", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "一带）。判据在采集到手之后：从 MMD 自己的矩阵算 |左足首 − 左足ＩＫ| 与膝内角，与我们在", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "**同一份动作**上的逐帧结果按 d/L 分箱比；比之前先按控制组对齐输入（目标骨 左足ＩＫ 与", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "链根 左足 的世界位置）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "排程：d/L(f) = 0.60 + 0.005·min(f,60) + 0.001·max(f-60,0)（f = 0..120）—— 0..60 帧粗扫", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "（0.005/帧，0.60→0.90，两边已经一致的内部）、61..120 帧细扫（0.001/帧，0.90→0.96，", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "票 42 量到的争议带）。逐帧稠密键 ⇒ 插值完全不参与；目标方向 u = 模型空间里从 -Y 向 +Z ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "倾 30°，x 分量恒为 0 ⇒ 目标与链根同处 YZ 平面（膝的单轴限位就是绕 X）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "**不带相机段**（cams=0）：模型动作里带相机帧违反 MMD 的用法约定，而且实测「非空相机段会", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "让 MMD 读不到它后面的段」（plan §21.4）⇒ 相机段会污染后续判断。**不带 IK 段**（ik=0）：", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "本份判的是**模型自带 IK 的解算结果**，写 IK 段等于把票 16 那个未决问题（MMD 理不理 IK 开关", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "轨）混进来；真实 MMD 的模型动作里也**不带 IK 记录**。⇒ 采集前**必须人工在表示枠里确认 ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "左足ＩＫ 是开的**（动作里没有 IK 记录 ⇒ 决定权在模型自己的 IK 状态）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "只背书**机制**：它回答「近可及带里我们的步长够不够」，**不能**外推到 miku 的那一帧", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "（那是 B 那份动作 + 那份模型要说的事，见 miku-leg-ik-near-reach.vmd）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "共用 single-leg-ik.pmx（has_pmx=false ⇒ 本仓库里没有同名 PMX）。L1 / L2 / 链根与 IK 骨", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "原点**从那份 PMX 的骨原点读出来**（不另抄常量）：L1 = |左足→左ひざ| = 0.33、", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "L2 = |左ひざ→左足首| = 0.34、L = 0.67，且 左足 与 左足ＩＫ 的静置原点重合（(0.5,0.75,0)）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "近可及 IK 的**逐帧稠密目标扫描**（票 43 的 B）：为 .dsh/tda/miku.pmx（不入库、自行获取）", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "准备的同一条排程（d/L 0.60→0.96、帧 0..120 每帧一条键），用来判票 42 那一帧", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "（miku 帧 100，d/L=0.960）所在的带", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "判什么（票 43 的 B，要真值、需人操作）：在与票 42 的 miku 帧 100 **同一条 d/L 带**上采一份", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": " miku 的真值，量「近可及 ⇒ 我们的解算器步长够不够」（票 42 在**别的**资产上量到我们 21/21 ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "帧差 >0.05、真 MMD 6/21，且真 MMD 自己也会停短）。判据：从 MMD 自己的矩阵算 ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "|左足首 − 左足ＩＫ| 与膝内角，与我们在**同一份动作**上的逐帧结果按 d/L 分箱比；", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "比之前先按控制组对齐输入。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "这份动作**只对 .dsh/tda/miku.pmx 有意义**：排程与 A 那份逐帧一致，但几何（链根 / IK 骨", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "静置原点 / L1 / L2）取自那份模型自己的骨原点 ⇒ 偏移量按它的尺度放大。常量是**冻住的**", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "（生成器不读本机文件）：左足 (0.896440029, 11.3646402, -0.337760061)、", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "左ひざ (0.972199976, 6.34978008, -0.0174900591)、", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "左足首 (1.01300001, 0.795060158, 0.680529952)、左足ＩＫ (1.01300001, 0.795060039, ", "count": 2}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "0.680530012) ⇒ L1 = 5.025647666、L2 = 5.598554277、L = 10.624201943（票 42 从世界矩阵量到", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": " 5.025647822 / 5.598554333 / 10.624202155 —— 差 2e-7：float32 的世界矩阵 vs 静置原点，", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "同一位量级）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "目标 = 链根 + d·u（u = 模型空间里从 -Y 向 +Z 倾 30°）；", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "d/L(f) = 0.60 + 0.005·min(f,60) + 0.001·max(f-60,0)，f = 0..120。第 120 帧 ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "末帧的 d/L 与票 42 那一帧同带（历史触发点；见证已按政策移除，数字不可再生、不再作为判据）", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "——而且**不是**同一帧、方向也不同：本份的方向是我们自己选的）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "**不带相机段**（0 键）、**不带 IK 段**（0 键）：理由与 A 那份逐字相同（相机段会让 MMD ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "读不到它后面的段；写 IK 段等于把票 16 的未决问题混进来）。⇒ 采集前**必须在 MMD 表示枠里", "count": 2}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "确认相关 IK 全开**（左足ＩＫ / 左つま先ＩＫ）并写进 notes —— 动作里没有 IK 记录，决定权在", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "模型自己的 IK 状态。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "那份模型**不进仓库**（作者许可条項 #1：不得再分发未处理的原始模型；见 ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "tests/ground_truth.py 的「必需但不可提交的资产」一节）；本份动作是我们的字节、可以入库，", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "引用的只是数值事实（骨长）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "Tda式ミク", "count": 3}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "theta 悬崖的**入库资产对照点**（票 43b 的 A-theta10；名字里的 10 = 实测 10.00°）：在 single-leg-ik.pmx 上把自带 IK", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "（左足ＩＫ -> 左足首、链根 左足）的目标沿**离腿轴 10°** 的方向从 d/L=0.60 推到 0.96，", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "并在末段**保持同一个 d/L**（一段窗口）；用来在不需要那份第三方模型的资产上取同形状的对照", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "判什么：票 43b 量到 dispute 的变量不是 d/L 而是 theta（目标方向与腿自身静置轴线的夹角）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "上面那份 single-leg-ik-near-reach.vmd 的 theta = 30°（真 MMD 与我们**都够到**）；", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "本份把它搬到 10°（悬崖边上）。判据：从 MMD 自己的矩阵算 d/L（1e-5 内应等于排程）与 ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "|左足首 − 左足ＩＫ|、膝 bend，与我们**同一份动作**上的逐帧结果按 d/L 分带比；", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "比之前先按控制组对齐输入（目标骨 左足ＩＫ 与链根 左足 的世界位置）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "排程：d/L(f) = 0.60 + 0.005·min(f,60) + 0.001·max(f-60,0)（f = 0..110）、", "count": 2}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "f = 111..120 **保持 0.960**。帧 0..110 与既有两份**逐帧同值**（单变量对照：只有方向不同）；", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "111..120 是 10 帧的**窗口**（10 条键的目标**逐位相同**）—— 它同时是「停点稳不稳定」与", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "「解算器有没有逐帧状态」的判据。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "方向 u = 模型空间里从 -Y 向 +Z 倾 **10°**（x 分量恒为 0）⇒ 目标与链根同处 YZ 平面。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "本资产的静置腿轴**正好**是 -Y ⇒ 本份的 theta = 10°。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "**不带相机段**（0 键）、**不带 IK 段**（0 键）：理由与既有两份逐字相同（相机段会让 MMD ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "确认 左足ＩＫ 是开的**（动作里没有 IK 记录）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "共用 single-leg-ik.pmx（has_pmx=false）；L1 / L2 / 链根与 IK 骨原点**从那份 PMX 的骨原点", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "读出来**：L1 = 0.33、L2 = 0.34、L = 0.67，且 左足 与 左足ＩＫ 的静置原点重合 (0.5, 0.75, 0)。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "票 42 帧 100 的**签名复现输入**（票 43b 的 B-theta3.75）：在 .dsh/tda/miku.pmx（不入库、", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "自行获取）上把 左足ＩＫ 的目标沿**正下方**从 d/L=0.60 推到 0.96，并在 111..120 帧保持 0.960", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "（10 帧窗口）；用来采「真 MMD 在这一格够不够到」——那是判 ①（原生）还是 ②（我们的缺陷）的唯一缺口", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "判什么（这一份是判 ① vs ② 的那一份）：票 43b 量到 dispute 的变量**不是 d/L** 而是 ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "theta（目标方向与腿自身轴线的夹角）。上一轮那份 miku-leg-ik-near-reach.vmd 的 theta = 30°，", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "在那个方向上真 MMD 与我们**都够到**（d/L 带 [0.95,1.0)：MMD 0.011、我们 0.013）；", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "本份把方向搬到正下方 —— 我们自己的 dump 在这里是 res 0.32766 / 膝 bend 15.54°，", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "**正好是票 42 帧 100 的签名**（0.32900 / 15.42°，那一帧的 theta = 9.3°）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "f = 111..120 **保持 0.960**。帧 0..110 与既有两份**逐帧同值**（单变量对照）；", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "111..120 是 10 帧窗口（10 条键的目标**逐位相同**）—— 它同时是「停点稳不稳定」与", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "「解算器有没有逐帧状态」的判据：若 MMD 的逐帧结果在这 10 帧里漂移，那就是状态性证据。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "方向 u = (0, -1, 0)（正下方）。miku 的静置腿轴离 -Y 有 **3.755°**（左足 -> 左ひざ）", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "⇒ 本份的 theta = **3.75°**（**不是**精确共线：我们的膝 bend 15.54° **在**资产限位盒内，", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "与入库资产 A 上那个「精确退化轴」的格不是一回事 —— A 的 theta=0 是自洽违规、没有资格当判据）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "**不带相机段**（0 键）、**不带 IK 段**（0 键）：理由与既有两份逐字相同。⇒ 采集前**必须在 ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "MMD 表示枠里确认相关 IK 全开**（左足ＩＫ / 左つま先ＩＫ）并写进 notes。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "那份模型**不进仓库**（TDA 的 Prohibitions #1；见 tests/ground_truth.py 的「必需但不可", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "提交的资产」一节）。几何常量**冻在生成器里**（生成器不读本机文件）：左足 ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "(0.896440029, 11.3646402, -0.337760061)、左ひざ (0.972199976, 6.34978008, -0.0174900591)、", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "0.680530012) ⇒ L1 = 5.025647666、L2 = 5.598554277、L = 10.624201943。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "theta 悬崖的第二格（票 43b 的 B-theta6.40）：miku 上把 左足ＩＫ 的目标沿**离腿轴 6.40°**", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "（模型空间里从 -Y 倾 10°）的方向推到 d/L=0.96 并保持 111..120 帧；与 theta3p75 那一份一起", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "把悬崖的真 MMD 侧画出来", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "判什么：与 theta3p75 那一份同一件事（theta 是变量），只是取在悬崖的**边上**：", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "我们自己的 dump 在第 120 帧是 res 0.10280 / 膝 bend 28.33°（上一轮 theta=30° 那份是 0.0171）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "两个点 + 上一轮那个 30° 的点，才能看出「我们停短」发生在哪一段 theta 上、真 MMD 又在哪里跟上。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "排程与 theta3p75 那份**逐帧相同**（含 111..120 的 0.960 保持窗口）：d/L 帧 0..110 与既有两份", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "逐帧同值；本份与 theta3p75 那份的**唯一差别是方向**（单变量）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "方向 u = 模型空间里从 -Y 向 +Z 倾 **10°**（x 分量恒为 0）⇒ 目标与链根同处 YZ 平面；", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "miku 的静置腿轴离 -Y 有 3.755° ⇒ 本份的 theta = 6.40°。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "**不带相机段**（0 键）、**不带 IK 段**（0 键）；采集前**必须在 MMD 表示枠里确认相关 IK 全开**", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "（左足ＩＫ / 左つま先ＩＫ）并写进 notes。几何常量与 theta3p75 那份同一组（冻在生成器里，", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "来源见 miku_leg_chain 的注释；那份模型不入库、自行获取）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "内容丰富的**入库动作**样机：16 骨 / 帧域 0..620 / 稀疏与局部稠密并存 / 逐键非默认曲线 / ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "一份动作里同时有付与子自己的键与 IK 链节骨自己的键（只落在 IK 关闭的帧上）/ 记录按帧号铺平", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "（不同骨名交错在一个扁平骨段里）/ 其中一部分键的 64 字节插值块**不是规范块**", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "（我们的读侧必须把原块原样带着）", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "内容豊富", "count": 2}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "センター", "count": 2}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "上半身", "count": 2}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "首", "count": 2}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "頭", "count": 2}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "左腕", "count": 2}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "左ひじ", "count": 2}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "左手首", "count": 2}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "为什么存在（一句话）：我们的读侧与编辑侧必须能在**内容丰富的入库动作**上判事 —— ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "任意骨/任意帧上可能有键、记录顺序是**按帧号铺平的扁平交错**（不是按骨名分组）、", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "64 字节插值块可能**不是规范块**、帧域可能很大。这份样机把这些形状一次性摆在库里。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "（历史触发点；见证已按政策移除，数字不可再生、不再作为判据。）", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "记录顺序 ：骨段里的记录按**帧号**铺平（同一帧上有键的骨挨着出现）—— 这是真实 MMD 的写法，", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "也是我们的读侧必须处理的那一档：读侧要按记录下标（file_record）还原每个键在文件里的槽位，", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "只按「轨内文件顺序」重编码**回不去**原字节。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "非规范插值块 ：一部分键的 64 字节块不是规范块（规范块里固定的那些零位被写脏；曲线字段一个", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "都没动）。理由：真实产物就是这样（历史触发点；见证已按政策移除，数字不可再生、不再作为判据），", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "只有把原块原样带着才能无损交还 ⇒ 编辑/往返判据有载体。byte 63 也在松弛位集合里：它是 VMD 的", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "「物理演算後」位，读侧从 nanoem 拿不到它、只把整块原样带着，写脏它让往返判据在这一位上有一位", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "真实的载体（不是替它解释语义）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "稀疏 + 局部稠密 ：センター 在 480..540 上逐 2 帧一条（稠密），頭 / 左足首 只有帧 0 与 620 ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "两个端点（稀疏）。末帧（620）上**也有键**。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "付与子与 IK 链节 ：回転付与子 / 移動付与子 有**自己的**键（付与率 0.6 / 0.35）；", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "左ひざ / 左足首（IK 链节骨）自己的键只落在帧 0 与 620 —— 那段区间里 IK 是**关**的", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "（IK 打开的关键帧在 300 上），所以键与 IK 解出的姿态不打架。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "服务票：17（撤销）/ 18（关键帧循环）/ 20（工程文件往返）/ 23、25（记录顺序与原字节）/ ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "32（动作编辑）/ 33（写回）/ 35（插入键的曲线规则）/ 36（会话诚实）/ 37（拒给 IK 链节写键）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "退化形状 + 夹取样机：一根**零厚度盒**刚体与一个球**按构造**长期互相穿透（最长穿透对必须被点名）、", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "越界阻尼被夹取并**逐根点名**、合法高档（0.99..1.0）**不许误报**、合法但极端的值（摩擦/弹性 0、", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "超大质量）原样透传", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "退化夾取", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "薄板", "count": 2}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "貫通球", "count": 2}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "角減衰", "count": 2}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "線減衰", "count": 2}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "合法高", "count": 2}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "摩擦零", "count": 2}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "巨質量", "count": 2}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "動作元", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "为什么存在（一句话）：我们的读侧必须处理**退化碰撞体**与**持续穿透**这两档 —— 零厚度盒", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "（某轴半宽恰好 0）按构造必然长期重叠、「穿透不持续」这条判据对它们不适用，所以要**单独点名**", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "而不是当成无害、也不许为它放宽阈值；同时必须能在**库内的字节**上判「越界阻尼被夹取、逐根点名、", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "合法高档不误报」。（历史触发点；见证已按政策移除，数字不可再生、不再作为判据。）", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "零厚度盒 + 持续穿透对（点名）：薄板 的 z 半宽恰好 0（退化），貫通球 的球心在板面上方 0.05、", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "沿 z 偏 0.06 ⇒ 几何穿透深度 0.09 > 默认容差 0.05；两者都是静态（模式 0）⇒ **每一帧**都互相", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "穿透。判据必须点名这一对，并把「非退化口径」与「全口径」的最长持续穿透分开看。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "夹取（逐根点名）：角減衰 的角阻尼 = 2.0、線減衰 的线阻尼 = 1.5 —— 都越过 [0,1]，Bullet ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "夹到 1.0（btRigidBody.cpp:149-153），报告里 file != effective；线阻尼夹到 1.0 的直接物理后果是", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "**每步线速度清零**（悬在空中不掉）。合法高（线 0.9999 / 角 0.99）是**反向对照**：在 [0,1] 里，", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "**不许**被报成夹取。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "合法但极端的值 ：摩擦零（摩擦 0 / 弹性 0）与 巨質量（质量 1e30）原样透传并在报告里点名；", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "引擎对**合法**取值不夹取。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "服务票：05（物理：夹取/极端值/退化形状的行为后果）/ 08（H1：退化形状与最长持续穿透对必须被点名）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "两根键的**曲线归属**采集材料：同一根骨（全ての親）在帧 0 与帧 30 上各一根键，帧 30 绕 +Y 转 90°", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "（另加 2 单位纯 +Y 平移），两根键的 64 字节插值块**在四条通道上都不同**（一强「先慢后跳」、", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "一强「先跳后慢」）⇒ 真 MMD 的逐帧产物能回答「区间由哪一根键的块管辖」；本份**只判结构**，", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "归属等采集回来再判", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "存在的理由（一句话）：我们的读侧必须能判定「两个键之间的区间由**哪一根键**的 64 字节插值块", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "管辖」—— 这条语义只能由真 MMD 的逐帧产物当锚点（自造动作 + 我们自己的解析解对两种归属都能", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "变绿，见本份的判据只判结构）。本份就是那次采集的输入。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "载体与骨 ：模型 = 単脚样机的 PMX（骨 0 = 全ての親，父骨 = -1，**不在任何 IK 链里**）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "为什么不选腿上的骨：那份模型的腿链由 左足ＩＫ 驱动，IK 默认开 ⇒ MMD 会用 IK 的结果覆盖被驱动的", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "腿骨旋转，采到的会是「IK 求解的结果」而不是「曲线的形状」。绕根骨旋转则整模型的世界矩阵都随", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "曲线走。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "关键帧与曲线 ：帧 0（单位姿态）与帧 30（绕 +Y 90°、平移到 (0, 2, 0)）；两根键的块在四条", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "通道上都不同 —— 帧 0 的块是强「先慢后跳」（四个通道都是 x1=110, y1=10, x2=120, y2=120），", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "帧 30 的块是强「先跳后慢」（四个通道都是 x1=10, y1=110, x2=20, y2=120）。两种归属在帧 15 上的", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "差是几十度（旋转）/ 一个多单位（平移），所以一次采集就能分辨。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "段 ：**只有骨键** —— 形态段 / IK 段 / 相机段 / 光照段全空（0 键）。所以采集时不必确认任何", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": " IK 开关；也不会有「非空相机段让它后面的段读不到」那一档。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "判据在哪 ：本份的**结构事实**（键数 = 2 / 骨名 / 帧 0 与 30 / 两个块互不相同 / 三个可选段", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "全空）由 tests/test_55_fixture_shape.py 从**字节**独立钉住，并带一条「把两个块改成相同 ⇒ 必须红」", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "的反证。归属本身**不判**（等人工采集）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "「活范围可收缩」样机：骨键铺到 620（记录按帧号铺平交错、一部分是非规范块）、IK 的关关键落在 ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "**610**（不是末帧）、一条形态键在 **615**；末帧 620 上**只有两条骨键** ⇒ 删掉它们之后活范围真的", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "从 620 掉到 615。另有两条名字段不是合法 CP932 的记录（原名字段必须原样带走）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "为什么存在（一句话）：我们的**活范围**（会话的时间轴末帧 / Motion::max_frame）是**派生量** —— ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "从骨 / 形态 / IK / 相机四类键的最大帧算出来。所以「末帧上的键被删掉之后范围会变小」这件事，", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "只有在**末帧上只剩骨键**时才判得出来：IK 段或形态段只要在末帧上还有键，范围就被它们钉住。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "本份把「可收缩」这件事摆在库里，并把它当判据钉住（见 tests/test_55_fixture_shape.py）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "IK 的关关键为什么在 610 ：IK 段的三条开关键放在 0（关）/ 300（开）/ 610（关）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "**不放在末帧**是有意的：末帧 620 上只有骨键。链节骨（左ひざ / 左足首）自己的键只落在帧 0 上 —— ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "IK 是**开**的那段区间里往链节骨写键会被算子点名拒绝（票 37），所以本份不给它们那一段区间里的键。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "形态键为什么在 615 ：删掉末帧那两条骨键之后，剩下的骨键最高只到 600 ⇒ 活范围的新值", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "**只能**由形态段（615）给出。这条把「活范围要算进形态段」变成一个可判定的数。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "名字段不是合法 CP932 的记录 ：有两条记录的 15 字节名字段不是合法的 CP932 序列（读侧必须把", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "原字节**原样带走**：解码成 UTF-8 再编码回去不是同一批字节）。它们落在帧 605 / 608 上，", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "不在任何一条判据会点到的帧上。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "服务票：17（撤销末帧的键 ⇒ 范围长回去）/ 20（工程文件里的编辑后动作 + 记录 vs 活值）/ ", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "33（范围重算 + 形态段必须计入）/ 36（活帧域收缩）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "关节平移锁死的多节链（4 节刚体，零宽平移限位盒 + 角限位 ±15 度 / ±3 度 + 角刚度 100）", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "从一颗随骨刚体（模式 0）垂下；动作把整条链的起始姿态绕 X 转 180 度（起始姿态 != 静置）。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "判据：每个关节连接的两体不许离开各自的限位盒", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "这条链的两体间距只由关节的平移限位盒决定（lo == hi == 0 ⇒ 钉死），所以", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "「两体在关节坐标系里相对**起始帧姿态**的平移」就是约束的越界量（零点不是静置）：", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "起点姿态 = 静置时最坏越界 0.215 单位（profile 的软约束余量），起点转 180 度后", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "第 120 帧最坏越界 47.95 单位、全程峰值 62.03 单位。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "动作只有首末两个键且同值（姿态保持不动），所以触发的是起始姿态本身。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "ピン留め鎖", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "ピン", "count": 2}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "ジョイント", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "mode 2 的链挂在会弯的父骨下：父骨被动作静态绕 X 转 90 度，5 节自由链（球关节 P2P，", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "没有角限位）必须真的随物理动起来并垂到正下方。控制臂是同形状的另一份，只把", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "链刚体的模式字节从 2 换成 1", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "链刚体的模式字节是本对样机的**唯一**自变量（两份 PMX 只差那 5 个字节、值 1<->2），", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "判据因此能把「mode 2 的位置被钉住」从「物理没跑」里分出来：模式 1 那一份在同一条", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "判据、同一个 profile、同一个帧窗口上是绿的。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "FK 那一跑（--physics off）的方向是可算的：父骨绕 X 转 90 度 ⇒ 链上每节", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "「自己 - 父骨」都指向 -Z，与正下方夹角恰好 90.0 度。", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "垂れ鎖", "count": 1}
-{"path": "src/fixtures/fixture_specs.cpp", "kind": "fixture-data-name", "text": "ボール", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "单刚体下落：地面刚体（模式 0，随根骨刚性平移、在**骨架参照系**内静止）+ 1 动态刚体（模式 1）", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "+ 物理骨骼，检验重力/落地/阻尼与固定步长推进；动作是整机竖直纯平移（向上 0.7 单位/秒，无旋转）", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "口径先说清：地面**不是**“在世界系里静止”，而是“与根骨刚性绑定、在**骨架参照系**内静止” —— ", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "H1 的「会停」判据本身就是相对根骨的，两者不是一回事；", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "这也是“世界里绝对静止的地面”与 H1 的那对断言不可能共存的原因。", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "这条静止是**构造**上的：地面骨是 全ての親 的直接子骨且局部原点为 (0,0,0)，", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "所以 ground_bone_world ≡ root_world 是恒等式（不是物理的巧合）；动作只有平移分量", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "（旋转是单位四元数），所以地面刚体的世界变换 = root_world * 常量，平台永不倾斜。", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "H1 的判据是**相对根骨**的：任何在世界里静止的刚体，其相对速度恰好等于根骨速度，", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "所以「地面在世界上绝对静止」与 H1 的", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "「相对末段速度 < 0.5 且绝对末段峰值 > 0.5」不可能同时成立 —— 整机必须一起平移。", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "实测（bake 0..30 + report）：末段相对速度 0.000723、绝对末段峰值 0.701074、最大位移 0.7、", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "最大穿透 0.0252、最长连续穿透 0 帧。", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "単体落下", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "单关节摆动：1 静态支点刚体（模式 0）+ 1 动态刚体（模式 1）+ 1 个 P2P 关节，", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "检验关节约束与摆动周期（末端骨 先端 没有刚体，随宿主骨 棒 刚性跟随）", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "票 02 返工：修前这份样机**没有静态支点**，两个动态刚体只用 P2P 互相钉住，", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "于是整条“摆”自由落体（150 帧后整体落到 y = -1207.9），摆不起来。", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "现在 支点 是一颗模式 0 的静态球刚体（质量 0，跟骨骼），", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "P2P 把 棒 的支点钉在它上面：单摆从 45 度静止释放，摆长 0.424264、", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "解析周期 2*pi*sqrt(I/(m*g*d)) ≈ 12.7 帧。", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "単関節振り子", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "先端", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "P2Pジョイント", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "链式下垂：1 静态锚 + 5 刚体用关节串起来（Hinge + 4 个 6DOF 弹簧），", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "4 个弹簧的刚度给在竖直（受载）方向上，检验多关节链的下垂与收敛", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "票 02 返工：修前 4 个 6DOF 弹簧的刚度 100 给在 **X 轴**上、旋转刚度 10 给在 X 上，", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "而载荷在竖直方向 ⇒ 竖直方向只剩 ±0.01 的平移限位硬撑，是物理上不可静态支撑的参数组合：", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "实测粘滑极限环（末 60 帧平均速度 0.11、峰值 2.15 单位/帧，240 帧也不静止）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "现在刚度给在 Y 轴（20000，与合成的 chain-clean 同量级），平移限位放宽到 ±0.1，", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "角度方向刚度 100 让摆动衰减。", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "鎖", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "ヒンジ", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "スプリング", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "单条腿 IK：髋/膝/足链 + IK 目标骨（左足ＩＫ）+ 膝的角度限制，IK 必须真的能收敛", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "左脚ＩＫ", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "左足", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "左ひざ", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "左足首", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "左つま先", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "左足ＩＫ", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "（票 19 的第一次 IK 对账就栽在这份上）", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "污染记账（plan §21.4 实测）：本份的相机段（3 键）非空，而 IK 段在它**之后** ⇒ ", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "真实 MMD 读不到本份的 IK 段（只去掉相机段就翻成「遵守 IK-off」）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "要判 IK 轨是否有效请用 ik-toggle-*-nocam.vmd（与它除相机段外逐字节相同）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "付与/付与親链：4 根骨骼、旋转付与 + 位置付与、付与率不为 1（0.6 / 0.35），检验传播语义", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "付与チェーン", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "親", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "回転付与子", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "移動付与子", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "abcd日本語ですテスト", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "骨骼原名 \\\"", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "\\\" 是 ", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": " 字节 CP932，超过 VMD 骨名字段的 15 字节上限：VMD 里只可能出现它的前 ", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": " 字节（字符边界截断，放不下的双字节字符整个丢掉），因此这根骨**无法被任何 VMD 引用**", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "（VMD 表达能力的真实限制，不是缺陷）。付与链的动作由原名 \\\"", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "\\\" 承载。", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "多模型碰撞对：两份 PMX + 一份动作；两个实例的方块在**出厂位置**就重叠（中心距 0.20、半宽 0.15），", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "所以装进同一个物理世界就会立刻撞上", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "票 02 返工：修前 B 的方块在 x = 1.0（与 A 相距 1.0）而两块都被关节锁住，", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "出厂位置碰不到；票 05 必须把 B 整体平移 -0.85 才撞得上。现在 B 的方块在 x = 0.20，", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "与 A 的方块重叠 0.10；B 的锥形关节帧也落在自己的方块中心上（修前缺 position，", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "关节世界位置是 (0,0,0)，方块会绕着模型原点摆下去）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "衝突対A", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "衝突対B", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "（这是 ", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": " 份）", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "スライダー", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "コーンツイスト", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "合法的 PMX 2.1：软体段 + Flip/Impulse 形态 + 2 个追加 UV；票 03 读到软体必须发明确警告", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "軟体21", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "布", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "インパルス", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "票 02c：表情 表示枠的元素数补成 == 形态数（フリップ / インパルス 2 个）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "真实 MMD 9.32 对「0 形态 + 只有 Root 一个表示枠」的模型会在模型信息对话框", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "之后挂住几秒然后退出；2.1 本身仍然被 MMD 按版本拒绝（这份样机就是那个负例）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "軟体", "count": 1}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "地面", "count": 2}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "落下物", "count": 2}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "支点", "count": 2}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "棒", "count": 2}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "リンク", "count": 2}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "ブロック", "count": 2}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "にっこり", "count": 2}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "フリップ", "count": 2}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "アンカー", "count": 6}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "用途：", "count": 7}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "全ての親", "count": 7}
+{"path": "src/fixtures/fixture_specs_basic.cpp", "kind": "fixture-data-name", "text": "材質0", "count": 7}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "振子90", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "先端", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "移動付与（平移付与）语义：付与親 有**逐帧 VMD 平移**（每帧 +0.3 X）、付与子 完全没有键；", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "付与率 1.0 / 0.5 各一根，另加一根无付与标记的对照骨；判定「父骨的动画平移是否被传给付与子」", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "判什么：付与子1（率 1.0）与 付与子2（率 0.5）的**世界平移**。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "MMD 若把付与親的动画平移传下去，子1 会与付与親同步位移、子2 走一半；", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "若只传「骨骼形态带来的变化」（= 我们现在 apply_append 的实现），", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "三根无键的骨全程不动 ⇒ 两种口径零位移、可直接分辨。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "变量隔离：子1/子2 只开 移動付与（0x0200）、**不开** 回転付与（0x0100），", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "付与親的旋转全程为单位四元数；因此观测到的位移只能来自平移付与。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "対照 骨与子1 左右对称但没有付与标记，是**样机内部负控**（必须全程不动）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "动作是逐帧稠密键（0..30，每帧 +0.3 X）⇒ 插值不参与求值，", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "saba 在这份动作上仍是有效 oracle（plan §17 的有效条件）。本样机**不含**刚体/关节。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "移動付与", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "移動付与子1", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "移動付与子2", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "付与子自带**非单位动画键**：付与親 帧 20 转 30°x 且平移到 +0.5x；回転付与子（率 0.6）", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "自己的键 = 45°y、移動付与子（率 0.5）自己的键 = 平移 (0,0,0.25) —— 父骨与子骨的键不同；", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "另加一根与回転付与子逐键相同、但**没有**付与标记的 対照 骨（样机内部负控）", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "判什么：**付与子自己的键非单位**，而且它与付与親的键**不同**。旧样机的付与子", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "（append-chain / append-translate）都是 0 条键 ⇒「付与子的期望值非单位」这条用例", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "在 tracked 样机里一直没有载体，只能靠测试临时自造 VMD（评审看不见、没有 sha 记账）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "判据见 tests/test_39_append_fixture_shape.py（键值非单位 / 付与率非 0 / 父骨与子骨的", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "键不同 / IK 骨数 = 0），反证是「把子骨的键改成单位」与「把付与率改成 0」。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "变量隔离：回転付与子 **只开** 回転付与（0x0100）、移動付与子 **只开** 移動付与（0x0200）", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "—— 两支各自只有一个付与位 ⇒ 观测到的变化只能来自那一支。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "対照 与 回転付与子 **逐键相同**、只有模型里那份付与标记不同，是**样机内部负控**。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "IK 骨 0 根（本份不牵票 37 的 IK 拒绝路径）；模型动作里 0 个相机键（通道纪律）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "键在帧 0 / 20 上，**稀疏** —— 本份不是为真实 MMD 采集造的。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "适用域：本份是为**编辑/求值管线**的结构用例造的，**不**用于任何「跨软件所见即", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "所得」的验收（不拿它去和真实 MMD / 外部工具的渲染或姿态做逐帧一致性的判定）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "付与鍵", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "回転付与子", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "移動付与子", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "IK 开关轨对照（全程 enabled=", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "，带 3 键相机段（历史负例）", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "，**不带相机段**（cams=0）", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "）：与另一份的唯一差别是 IK 段，其余键逐字节相同；共用 single-leg-ik.pmx。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "本份的待测通道声明在 manifest 的 measures 字段（ik），段清单在 tracks 字段。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "判什么：与 ", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": ".vmd **唯一差别是 IK 段**（", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "除相机段外", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "其余键逐字节相同，用例逐字节比过前缀与 light/shadow/ik 后缀）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "脚链的世界矩阵在帧 0..14 / 帧 30（我们写着关）里是否仍在变化，", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "就是「MMD 到底理不理这个轨」的直接判据。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "本份**带相机段**（cams=3），字节冻结。plan §21.4 实测：非空相机段让真实 MMD ", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "读不到它后面的段 ⇒ 本份的 IK 段在 MMD 里**没被读到**，「MMD 照解 IK」因此", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "**不能**当作「MMD 忽略 IK 轨」的证据。要判 IK 轨是否有效，必须用 ", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "ik-toggle-on-nocam.vmd / ik-toggle-off-nocam.vmd（与它除相机段外逐字节相同）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "本份**不带相机段**（cams=0）：IK 段之前没有任何非必需段 ⇒ MMD 读得到它。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "这是「IK 开关轨在真实 MMD 里到底算不算数」的**干净单变量对照** —— ", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "与 ", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": ".vmd 的差别**只有**那 3 键相机段（用例逐字节验证）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "共用 single-leg-ik.pmx（has_pmx=false，所以本仓库里没有同名 PMX）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "IK 段 3 帧（0/15/30）全部写成 enabled=", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": " ⇒ 「全程」而不是原来的 0/1/0。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "通道纪律（plan §21.4 第 8 条）：本份 measures=ik；", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "污染已在 manifest 的 pollution 字段里记账（只有历史负例能这么写，", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "用例把允许写它的文件钉死在清单上）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "它前面没有别的非必需段 —— 生成器与 ", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "tests/test_fixture_channel_discipline.py 都会断言这一条。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "物理後変形（0x1000）的两遍次序：一根开标记、一根不开（否则完全相同）的骨各被一个", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "模式 2 刚体驱动，各带一根会形变的下游骨与顶点；判「MMD 在第二遍怎么处理这两根骨」", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "判什么：物理親あり / 下游あり 与 物理親なし / 下游なし 的**世界矩阵逐帧差**。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "两根父骨除 0x1000 以外逐字段相同、刚体参数相同、动作相同，", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "所以差值只能归因于「物理後変形」这个标记。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "为什么是模式 2（不是模式 1）：模式 2 = 物理演算 + ボーン位置合わせ，", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "它每帧都要用**骨骼的姿态**去对齐刚体 —— 「物理後変形」正是在第一遍里", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "**不算**这根骨自己的局部变换，所以两遍次序的差别必然从模式 2 的这条对齐路径上漏出来。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "动作给两根父骨逐帧 +0.04 X（0..1.2），对齐效果足够大。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "写侧不需要任何扩展：0x1000 是 flags 里的一个位，", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "src/io/pmx_file.cpp 的 put_bone 无条件写 u16 flags（见票 C5 的记账）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "物理後変形", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "地面", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "剛体あり", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "剛体なし", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "含 SDEF 顶点的两骨手肘：顶点 21 = BDEF2(0.5/0.5)、顶点 22 = SDEF(0.5/0.5)，", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "两者静置位置/骨/权重完全相同；动作把 肘 从 0° 逐帧转到 120°，", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "判「MMD 的 SDEF 与 BDEF2 差多少」", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "判什么：顶点 21（BDEF2 0.5/0.5）与顶点 22（SDEF 0.5/0.5）的**逐帧世界坐标差**。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "两个顶点除蒙皮类型与 C/R0/R1 外逐字段相同（同静置位置 (0.35,1,0)、同骨 (1,2)、", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "同权重 0.5/0.5），所以差值就是 SDEF 补正在 MMD 里的实际大小。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "C/R0/R1 取值：C = 肘 的静置原点 (0.5,1,0)；R0 = R1 = 顶点静置位置 (0.35,1,0)。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "理由见 fixture_specs.cpp 的 make_sdef_skin() 注释（照 saba 的 SDEF 公式与 ", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "mmd_tools 的导出取法）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "为什么能触发差异：SDEF 与 BDEF2 只在「两根骨的相对旋转大」时分开，", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "而动作把 肘 逐帧转 0°→120°（每帧 3°，41 个键，插值不参与）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "顶点离关节只有 0.15~0.35，旋转 90° 时两条公式的差是同一个量级。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "写侧扩展：为了造这份资产，src/io/pmx_file.cpp 的 put_vertex 新增了 SDEF 分支", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "（此前 SDEF/QDEF 一律 fail）。QDEF 仍然拒绝。SDEF 的字节 = 2 个骨索引 + 权重 + ", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "C/R0/R1 各 f3，读回来由 probe.cpp 的 case 3 与 tools/pmx_strict_parser.py 双向核验。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "SDEF肘", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "腕元", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "单摆（静置支点 + 摆臂初始水平 90°）：1 静态支点刚体 + 1 动态胶囊 + 1 个 P2P 关节；", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "判「MMD 是否在这条 P2P 链上推进物理」", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "判什么：棒 与 先端 的**逐帧世界旋转/位置**。摆臂初始离重力方向正好 90°、", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "重力矩最大，所以只要 MMD 真的在推进这条链，前几帧就必须甩起来；", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "若真值仍只有几度，就是「这条链在 MMD 里没被推进」的直接证据。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "与既有 single-joint-pendulum 的两点差别（就是缺口 5 要分离的变量）：", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "① 支点**静置**（旧样机的动作在平移+旋转支点，把「锚点在动」与「摆没摆起来」混在一起）；", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "② 初始角从 45° 改成 90°（水平），让重力矩取到最大。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "动作只有帧 0 的两个单位键（支点 + 棒）⇒ 全程常量、插值不参与；", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "支点全程静置是本样机的前提。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "P2Pジョイント", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "单摆的负控（**去掉 P2P 关节**，只有刚体）：与 pendulum-tilt 除关节数（1 -> 0）外完全相同；", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "判「MMD 在这个模型上到底有没有推进物理」", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "判什么：棒的动态胶囊**没有任何约束**，所以只要 MMD 在推进物理，它必须下落", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "（y 显著下降）。这一份把「物理根本没跑」与「关节/锚点/限位/阻尼语义不同」分开：", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "若 free 会掉而 tilt 不甩 ⇒ 物理在跑，问题在 P2P 语义；若 free 也不掉 ⇒ MMD 在这个模型上没推进物理。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "与 pendulum-tilt 的唯一差别：joints 为空（1 -> 0）。骨/刚体/顶点/形态/动作逐字段相同。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "相机动作（**合法的相机段用法**）：只含相机段 —— 骨键/形态键/IK 段全为空，", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "camera_keys 3 键（帧 0/15/30、非默认距离 -40 与视野角 45、6 条插值曲线不全是默认值）；", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "模型动作**绝不**再带相机帧（见 VmdKind / vmd_class_problem）", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "为什么单独一份：MMD 里相机动作与模型动作是两个文件 —— 「模型动作加相机帧", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "无论如何都不合理」；而且 plan §21.4 的实测证据显示：非空相机段会让 MMD 读不到", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "它后面的段。所以相机段只能按约定单独成文件。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "本份是 measures=camera 的**干净通道**：相机段之前没有任何非空非必需段，", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "之后也没有任何段。用例断言：相机动作里不许有骨/形态/IK 段，", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "模型动作里不许有相机/光照段；违反就没法生成（除非登记为已知违规）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "相机键沿用旧样机那 3 条（distance=-40 非默认、fov=45 非默认、6 条曲线不全是默认值）", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "⇒ 读侧可以在**合法文件**上做逐字段断言，不必再去读那些已知违规的模型动作。", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "カメラ", "count": 1}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "支点", "count": 2}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "棒", "count": 2}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "付与親", "count": 2}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "対照", "count": 2}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "物理親あり", "count": 2}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "下游あり", "count": 2}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "物理親なし", "count": 2}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "下游なし", "count": 2}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "肘", "count": 2}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "用途：", "count": 5}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "全ての親", "count": 5}
+{"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "材質0", "count": 5}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "近可及 IK 的**逐帧稠密目标扫描**（票 43 的 A）：在 single-leg-ik.pmx 上把自带 IK", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "（左足ＩＫ → 左足首、链根 左足）的目标沿固定方向从 d/L=0.60 推到 0.96，把", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "「近可及 ⇒ 我们的解算器步长够不够」采成分布；帧 0..120 每帧一条键（插值不参与）", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "判什么（票 43 的 A，仓库内资产、便宜的那条）：把 左足ＩＫ 的目标逐帧推远，d/L 从 0.60", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "（第 0 帧 = 既有真值已经背过书的内部）走到 0.96（第 120 帧 = 票 42 里 miku 帧 100 所在的那", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "一带）。判据在采集到手之后：从 MMD 自己的矩阵算 |左足首 − 左足ＩＫ| 与膝内角，与我们在", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "**同一份动作**上的逐帧结果按 d/L 分箱比；比之前先按控制组对齐输入（目标骨 左足ＩＫ 与", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "链根 左足 的世界位置）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "排程：d/L(f) = 0.60 + 0.005·min(f,60) + 0.001·max(f-60,0)（f = 0..120）—— 0..60 帧粗扫", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "（0.005/帧，0.60→0.90，两边已经一致的内部）、61..120 帧细扫（0.001/帧，0.90→0.96，", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "票 42 量到的争议带）。逐帧稠密键 ⇒ 插值完全不参与；目标方向 u = 模型空间里从 -Y 向 +Z ", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "倾 30°，x 分量恒为 0 ⇒ 目标与链根同处 YZ 平面（膝的单轴限位就是绕 X）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "**不带相机段**（cams=0）：模型动作里带相机帧违反 MMD 的用法约定，而且实测「非空相机段会", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "让 MMD 读不到它后面的段」（plan §21.4）⇒ 相机段会污染后续判断。**不带 IK 段**（ik=0）：", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "本份判的是**模型自带 IK 的解算结果**，写 IK 段等于把票 16 那个未决问题（MMD 理不理 IK 开关", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "轨）混进来；真实 MMD 的模型动作里也**不带 IK 记录**。⇒ 采集前**必须人工在表示枠里确认 ", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "左足ＩＫ 是开的**（动作里没有 IK 记录 ⇒ 决定权在模型自己的 IK 状态）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "只背书**机制**：它回答「近可及带里我们的步长够不够」，**不能**外推到 miku 的那一帧", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "（那是 B 那份动作 + 那份模型要说的事，见 miku-leg-ik-near-reach.vmd）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "共用 single-leg-ik.pmx（has_pmx=false ⇒ 本仓库里没有同名 PMX）。L1 / L2 / 链根与 IK 骨", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "原点**从那份 PMX 的骨原点读出来**（不另抄常量）：L1 = |左足→左ひざ| = 0.33、", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "L2 = |左ひざ→左足首| = 0.34、L = 0.67，且 左足 与 左足ＩＫ 的静置原点重合（(0.5,0.75,0)）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "近可及 IK 的**逐帧稠密目标扫描**（票 43 的 B）：为 .dsh/tda/miku.pmx（不入库、自行获取）", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "准备的同一条排程（d/L 0.60→0.96、帧 0..120 每帧一条键），用来判票 42 那一帧", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "（miku 帧 100，d/L=0.960）所在的带", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "判什么（票 43 的 B，要真值、需人操作）：在与票 42 的 miku 帧 100 **同一条 d/L 带**上采一份", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": " miku 的真值，量「近可及 ⇒ 我们的解算器步长够不够」（票 42 在**别的**资产上量到我们 21/21 ", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "帧差 >0.05、真 MMD 6/21，且真 MMD 自己也会停短）。判据：从 MMD 自己的矩阵算 ", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "|左足首 − 左足ＩＫ| 与膝内角，与我们在**同一份动作**上的逐帧结果按 d/L 分箱比；", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "比之前先按控制组对齐输入。", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "这份动作**只对 .dsh/tda/miku.pmx 有意义**：排程与 A 那份逐帧一致，但几何（链根 / IK 骨", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "静置原点 / L1 / L2）取自那份模型自己的骨原点 ⇒ 偏移量按它的尺度放大。常量是**冻住的**", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "（生成器不读本机文件）：左足 (0.896440029, 11.3646402, -0.337760061)、", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "左ひざ (0.972199976, 6.34978008, -0.0174900591)、", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "0.680530012) ⇒ L1 = 5.025647666、L2 = 5.598554277、L = 10.624201943（票 42 从世界矩阵量到", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": " 5.025647822 / 5.598554333 / 10.624202155 —— 差 2e-7：float32 的世界矩阵 vs 静置原点，", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "同一位量级）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "目标 = 链根 + d·u（u = 模型空间里从 -Y 向 +Z 倾 30°）；", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "d/L(f) = 0.60 + 0.005·min(f,60) + 0.001·max(f-60,0)，f = 0..120。第 120 帧 ", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "末帧的 d/L 与票 42 那一帧同带（历史触发点；见证已按政策移除，数字不可再生、不再作为判据）", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "——而且**不是**同一帧、方向也不同：本份的方向是我们自己选的）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "**不带相机段**（0 键）、**不带 IK 段**（0 键）：理由与 A 那份逐字相同（相机段会让 MMD ", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "确认相关 IK 全开**（左足ＩＫ / 左つま先ＩＫ）并写进 notes —— 动作里没有 IK 记录，决定权在", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "模型自己的 IK 状态。", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "那份模型**不进仓库**（作者许可条項 #1：不得再分发未处理的原始模型；见 ", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "tests/ground_truth.py 的「必需但不可提交的资产」一节）；本份动作是我们的字节、可以入库，", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "引用的只是数值事实（骨长）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "theta 悬崖的**入库资产对照点**（票 43b 的 A-theta10；名字里的 10 = 实测 10.00°）：在 single-leg-ik.pmx 上把自带 IK", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "（左足ＩＫ -> 左足首、链根 左足）的目标沿**离腿轴 10°** 的方向从 d/L=0.60 推到 0.96，", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "并在末段**保持同一个 d/L**（一段窗口）；用来在不需要那份第三方模型的资产上取同形状的对照", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "判什么：票 43b 量到 dispute 的变量不是 d/L 而是 theta（目标方向与腿自身静置轴线的夹角）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "上面那份 single-leg-ik-near-reach.vmd 的 theta = 30°（真 MMD 与我们**都够到**）；", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "本份把它搬到 10°（悬崖边上）。判据：从 MMD 自己的矩阵算 d/L（1e-5 内应等于排程）与 ", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "|左足首 − 左足ＩＫ|、膝 bend，与我们**同一份动作**上的逐帧结果按 d/L 分带比；", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "比之前先按控制组对齐输入（目标骨 左足ＩＫ 与链根 左足 的世界位置）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "f = 111..120 **保持 0.960**。帧 0..110 与既有两份**逐帧同值**（单变量对照：只有方向不同）；", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "111..120 是 10 帧的**窗口**（10 条键的目标**逐位相同**）—— 它同时是「停点稳不稳定」与", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "「解算器有没有逐帧状态」的判据。", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "方向 u = 模型空间里从 -Y 向 +Z 倾 **10°**（x 分量恒为 0）⇒ 目标与链根同处 YZ 平面。", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "本资产的静置腿轴**正好**是 -Y ⇒ 本份的 theta = 10°。", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "**不带相机段**（0 键）、**不带 IK 段**（0 键）：理由与既有两份逐字相同（相机段会让 MMD ", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "确认 左足ＩＫ 是开的**（动作里没有 IK 记录）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "共用 single-leg-ik.pmx（has_pmx=false）；L1 / L2 / 链根与 IK 骨原点**从那份 PMX 的骨原点", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "读出来**：L1 = 0.33、L2 = 0.34、L = 0.67，且 左足 与 左足ＩＫ 的静置原点重合 (0.5, 0.75, 0)。", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "票 42 帧 100 的**签名复现输入**（票 43b 的 B-theta3.75）：在 .dsh/tda/miku.pmx（不入库、", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "自行获取）上把 左足ＩＫ 的目标沿**正下方**从 d/L=0.60 推到 0.96，并在 111..120 帧保持 0.960", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "（10 帧窗口）；用来采「真 MMD 在这一格够不够到」——那是判 ①（原生）还是 ②（我们的缺陷）的唯一缺口", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "判什么（这一份是判 ① vs ② 的那一份）：票 43b 量到 dispute 的变量**不是 d/L** 而是 ", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "theta（目标方向与腿自身轴线的夹角）。上一轮那份 miku-leg-ik-near-reach.vmd 的 theta = 30°，", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "在那个方向上真 MMD 与我们**都够到**（d/L 带 [0.95,1.0)：MMD 0.011、我们 0.013）；", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "本份把方向搬到正下方 —— 我们自己的 dump 在这里是 res 0.32766 / 膝 bend 15.54°，", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "**正好是票 42 帧 100 的签名**（0.32900 / 15.42°，那一帧的 theta = 9.3°）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "f = 111..120 **保持 0.960**。帧 0..110 与既有两份**逐帧同值**（单变量对照）；", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "111..120 是 10 帧窗口（10 条键的目标**逐位相同**）—— 它同时是「停点稳不稳定」与", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "「解算器有没有逐帧状态」的判据：若 MMD 的逐帧结果在这 10 帧里漂移，那就是状态性证据。", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "方向 u = (0, -1, 0)（正下方）。miku 的静置腿轴离 -Y 有 **3.755°**（左足 -> 左ひざ）", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "⇒ 本份的 theta = **3.75°**（**不是**精确共线：我们的膝 bend 15.54° **在**资产限位盒内，", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "与入库资产 A 上那个「精确退化轴」的格不是一回事 —— A 的 theta=0 是自洽违规、没有资格当判据）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "**不带相机段**（0 键）、**不带 IK 段**（0 键）：理由与既有两份逐字相同。⇒ 采集前**必须在 ", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "MMD 表示枠里确认相关 IK 全开**（左足ＩＫ / 左つま先ＩＫ）并写进 notes。", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "那份模型**不进仓库**（TDA 的 Prohibitions #1；见 tests/ground_truth.py 的「必需但不可", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "提交的资产」一节）。几何常量**冻在生成器里**（生成器不读本机文件）：左足 ", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "(0.896440029, 11.3646402, -0.337760061)、左ひざ (0.972199976, 6.34978008, -0.0174900591)、", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "0.680530012) ⇒ L1 = 5.025647666、L2 = 5.598554277、L = 10.624201943。", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "theta 悬崖的第二格（票 43b 的 B-theta6.40）：miku 上把 左足ＩＫ 的目标沿**离腿轴 6.40°**", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "（模型空间里从 -Y 倾 10°）的方向推到 d/L=0.96 并保持 111..120 帧；与 theta3p75 那一份一起", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "把悬崖的真 MMD 侧画出来", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "判什么：与 theta3p75 那一份同一件事（theta 是变量），只是取在悬崖的**边上**：", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "我们自己的 dump 在第 120 帧是 res 0.10280 / 膝 bend 28.33°（上一轮 theta=30° 那份是 0.0171）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "两个点 + 上一轮那个 30° 的点，才能看出「我们停短」发生在哪一段 theta 上、真 MMD 又在哪里跟上。", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "排程与 theta3p75 那份**逐帧相同**（含 111..120 的 0.960 保持窗口）：d/L 帧 0..110 与既有两份", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "逐帧同值；本份与 theta3p75 那份的**唯一差别是方向**（单变量）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "方向 u = 模型空间里从 -Y 向 +Z 倾 **10°**（x 分量恒为 0）⇒ 目标与链根同处 YZ 平面；", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "miku 的静置腿轴离 -Y 有 3.755° ⇒ 本份的 theta = 6.40°。", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "**不带相机段**（0 键）、**不带 IK 段**（0 键）；采集前**必须在 MMD 表示枠里确认相关 IK 全开**", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "（左足ＩＫ / 左つま先ＩＫ）并写进 notes。几何常量与 theta3p75 那份同一组（冻在生成器里，", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "来源见 miku_leg_chain 的注释；那份模型不入库、自行获取）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "左足首 (1.01300001, 0.795060158, 0.680529952)、左足ＩＫ (1.01300001, 0.795060039, ", "count": 2}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "读不到它后面的段；写 IK 段等于把票 16 的未决问题混进来）。⇒ 采集前**必须在 MMD 表示枠里", "count": 2}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "排程：d/L(f) = 0.60 + 0.005·min(f,60) + 0.001·max(f-60,0)（f = 0..110）、", "count": 2}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "Tda式ミク", "count": 3}
+{"path": "src/fixtures/fixture_specs_reach.cpp", "kind": "fixture-data-name", "text": "左足ＩＫ", "count": 3}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "内容丰富的**入库动作**样机：16 骨 / 帧域 0..620 / 稀疏与局部稠密并存 / 逐键非默认曲线 / ", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "一份动作里同时有付与子自己的键与 IK 链节骨自己的键（只落在 IK 关闭的帧上）/ 记录按帧号铺平", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "（不同骨名交错在一个扁平骨段里）/ 其中一部分键的 64 字节插值块**不是规范块**", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "（我们的读侧必须把原块原样带着）", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "左足", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "親", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "回転付与子", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "移動付与子", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "为什么存在（一句话）：我们的读侧与编辑侧必须能在**内容丰富的入库动作**上判事 —— ", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "任意骨/任意帧上可能有键、记录顺序是**按帧号铺平的扁平交错**（不是按骨名分组）、", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "64 字节插值块可能**不是规范块**、帧域可能很大。这份样机把这些形状一次性摆在库里。", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "（历史触发点；见证已按政策移除，数字不可再生、不再作为判据。）", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "记录顺序 ：骨段里的记录按**帧号**铺平（同一帧上有键的骨挨着出现）—— 这是真实 MMD 的写法，", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "也是我们的读侧必须处理的那一档：读侧要按记录下标（file_record）还原每个键在文件里的槽位，", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "只按「轨内文件顺序」重编码**回不去**原字节。", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "非规范插值块 ：一部分键的 64 字节块不是规范块（规范块里固定的那些零位被写脏；曲线字段一个", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "都没动）。理由：真实产物就是这样（历史触发点；见证已按政策移除，数字不可再生、不再作为判据），", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "只有把原块原样带着才能无损交还 ⇒ 编辑/往返判据有载体。byte 63 也在松弛位集合里：它是 VMD 的", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "「物理演算後」位，读侧从 nanoem 拿不到它、只把整块原样带着，写脏它让往返判据在这一位上有一位", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "真实的载体（不是替它解释语义）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "稀疏 + 局部稠密 ：センター 在 480..540 上逐 2 帧一条（稠密），頭 / 左足首 只有帧 0 与 620 ", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "两个端点（稀疏）。末帧（620）上**也有键**。", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "付与子与 IK 链节 ：回転付与子 / 移動付与子 有**自己的**键（付与率 0.6 / 0.35）；", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "左ひざ / 左足首（IK 链节骨）自己的键只落在帧 0 与 620 —— 那段区间里 IK 是**关**的", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "（IK 打开的关键帧在 300 上），所以键与 IK 解出的姿态不打架。", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "服务票：17（撤销）/ 18（关键帧循环）/ 20（工程文件往返）/ 23、25（记录顺序与原字节）/ ", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "32（动作编辑）/ 33（写回）/ 35（插入键的曲线规则）/ 36（会话诚实）/ 37（拒给 IK 链节写键）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "退化形状 + 夹取样机：一根**零厚度盒**刚体与一个球**按构造**长期互相穿透（最长穿透对必须被点名）、", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "越界阻尼被夹取并**逐根点名**、合法高档（0.99..1.0）**不许误报**、合法但极端的值（摩擦/弹性 0、", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "超大质量）原样透传", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "退化夾取", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "動作元", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "为什么存在（一句话）：我们的读侧必须处理**退化碰撞体**与**持续穿透**这两档 —— 零厚度盒", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "（某轴半宽恰好 0）按构造必然长期重叠、「穿透不持续」这条判据对它们不适用，所以要**单独点名**", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "而不是当成无害、也不许为它放宽阈值；同时必须能在**库内的字节**上判「越界阻尼被夹取、逐根点名、", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "合法高档不误报」。（历史触发点；见证已按政策移除，数字不可再生、不再作为判据。）", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "零厚度盒 + 持续穿透对（点名）：薄板 的 z 半宽恰好 0（退化），貫通球 的球心在板面上方 0.05、", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "沿 z 偏 0.06 ⇒ 几何穿透深度 0.09 > 默认容差 0.05；两者都是静态（模式 0）⇒ **每一帧**都互相", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "穿透。判据必须点名这一对，并把「非退化口径」与「全口径」的最长持续穿透分开看。", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "夹取（逐根点名）：角減衰 的角阻尼 = 2.0、線減衰 的线阻尼 = 1.5 —— 都越过 [0,1]，Bullet ", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "夹到 1.0（btRigidBody.cpp:149-153），报告里 file != effective；线阻尼夹到 1.0 的直接物理后果是", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "**每步线速度清零**（悬在空中不掉）。合法高（线 0.9999 / 角 0.99）是**反向对照**：在 [0,1] 里，", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "**不许**被报成夹取。", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "合法但极端的值 ：摩擦零（摩擦 0 / 弹性 0）与 巨質量（质量 1e30）原样透传并在报告里点名；", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "引擎对**合法**取值不夹取。", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "服务票：05（物理：夹取/极端值/退化形状的行为后果）/ 08（H1：退化形状与最长持续穿透对必须被点名）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "两根键的**曲线归属**采集材料：同一根骨（全ての親）在帧 0 与帧 30 上各一根键，帧 30 绕 +Y 转 90°", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "（另加 2 单位纯 +Y 平移），两根键的 64 字节插值块**在四条通道上都不同**（一强「先慢后跳」、", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "一强「先跳后慢」）⇒ 真 MMD 的逐帧产物能回答「区间由哪一根键的块管辖」；本份**只判结构**，", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "归属等采集回来再判", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "存在的理由（一句话）：我们的读侧必须能判定「两个键之间的区间由**哪一根键**的 64 字节插值块", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "管辖」—— 这条语义只能由真 MMD 的逐帧产物当锚点（自造动作 + 我们自己的解析解对两种归属都能", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "变绿，见本份的判据只判结构）。本份就是那次采集的输入。", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "载体与骨 ：模型 = 単脚样机的 PMX（骨 0 = 全ての親，父骨 = -1，**不在任何 IK 链里**）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "为什么不选腿上的骨：那份模型的腿链由 左足ＩＫ 驱动，IK 默认开 ⇒ MMD 会用 IK 的结果覆盖被驱动的", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "腿骨旋转，采到的会是「IK 求解的结果」而不是「曲线的形状」。绕根骨旋转则整模型的世界矩阵都随", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "曲线走。", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "关键帧与曲线 ：帧 0（单位姿态）与帧 30（绕 +Y 90°、平移到 (0, 2, 0)）；两根键的块在四条", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "通道上都不同 —— 帧 0 的块是强「先慢后跳」（四个通道都是 x1=110, y1=10, x2=120, y2=120），", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "帧 30 的块是强「先跳后慢」（四个通道都是 x1=10, y1=110, x2=20, y2=120）。两种归属在帧 15 上的", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "差是几十度（旋转）/ 一个多单位（平移），所以一次采集就能分辨。", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "段 ：**只有骨键** —— 形态段 / IK 段 / 相机段 / 光照段全空（0 键）。所以采集时不必确认任何", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": " IK 开关；也不会有「非空相机段让它后面的段读不到」那一档。", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "判据在哪 ：本份的**结构事实**（键数 = 2 / 骨名 / 帧 0 与 30 / 两个块互不相同 / 三个可选段", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "全空）由 tests/test_55_fixture_shape.py 从**字节**独立钉住，并带一条「把两个块改成相同 ⇒ 必须红」", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "的反证。归属本身**不判**（等人工采集）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "左脚ＩＫ", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "「活范围可收缩」样机：骨键铺到 620（记录按帧号铺平交错、一部分是非规范块）、IK 的关关键落在 ", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "**610**（不是末帧）、一条形态键在 **615**；末帧 620 上**只有两条骨键** ⇒ 删掉它们之后活范围真的", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "从 620 掉到 615。另有两条名字段不是合法 CP932 的记录（原名字段必须原样带走）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "为什么存在（一句话）：我们的**活范围**（会话的时间轴末帧 / Motion::max_frame）是**派生量** —— ", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "从骨 / 形态 / IK / 相机四类键的最大帧算出来。所以「末帧上的键被删掉之后范围会变小」这件事，", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "只有在**末帧上只剩骨键**时才判得出来：IK 段或形态段只要在末帧上还有键，范围就被它们钉住。", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "本份把「可收缩」这件事摆在库里，并把它当判据钉住（见 tests/test_55_fixture_shape.py）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "IK 的关关键为什么在 610 ：IK 段的三条开关键放在 0（关）/ 300（开）/ 610（关）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "**不放在末帧**是有意的：末帧 620 上只有骨键。链节骨（左ひざ / 左足首）自己的键只落在帧 0 上 —— ", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "IK 是**开**的那段区间里往链节骨写键会被算子点名拒绝（票 37），所以本份不给它们那一段区间里的键。", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "形态键为什么在 615 ：删掉末帧那两条骨键之后，剩下的骨键最高只到 600 ⇒ 活范围的新值", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "**只能**由形态段（615）给出。这条把「活范围要算进形态段」变成一个可判定的数。", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "名字段不是合法 CP932 的记录 ：有两条记录的 15 字节名字段不是合法的 CP932 序列（读侧必须把", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "原字节**原样带走**：解码成 UTF-8 再编码回去不是同一批字节）。它们落在帧 605 / 608 上，", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "不在任何一条判据会点到的帧上。", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "服务票：17（撤销末帧的键 ⇒ 范围长回去）/ 20（工程文件里的编辑后动作 + 记录 vs 活值）/ ", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "33（范围重算 + 形态段必须计入）/ 36（活帧域收缩）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "内容豊富", "count": 2}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "用途：", "count": 2}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "左ひざ", "count": 2}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "左足首", "count": 2}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "左つま先", "count": 2}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "センター", "count": 2}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "上半身", "count": 2}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "首", "count": 2}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "頭", "count": 2}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "左腕", "count": 2}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "左ひじ", "count": 2}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "左手首", "count": 2}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "材質0", "count": 2}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "薄板", "count": 2}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "貫通球", "count": 2}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "角減衰", "count": 2}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "線減衰", "count": 2}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "合法高", "count": 2}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "摩擦零", "count": 2}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "巨質量", "count": 2}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "左足ＩＫ", "count": 3}
+{"path": "src/fixtures/fixture_specs_content.cpp", "kind": "fixture-data-name", "text": "全ての親", "count": 4}
+{"path": "src/fixtures/fixture_specs_chain.cpp", "kind": "fixture-data-name", "text": "关节平移锁死的多节链（4 节刚体，零宽平移限位盒 + 角限位 ±15 度 / ±3 度 + 角刚度 100）", "count": 1}
+{"path": "src/fixtures/fixture_specs_chain.cpp", "kind": "fixture-data-name", "text": "从一颗随骨刚体（模式 0）垂下；动作把整条链的起始姿态绕 X 转 180 度（起始姿态 != 静置）。", "count": 1}
+{"path": "src/fixtures/fixture_specs_chain.cpp", "kind": "fixture-data-name", "text": "判据：每个关节连接的两体不许离开各自的限位盒", "count": 1}
+{"path": "src/fixtures/fixture_specs_chain.cpp", "kind": "fixture-data-name", "text": "这条链的两体间距只由关节的平移限位盒决定（lo == hi == 0 ⇒ 钉死），所以", "count": 1}
+{"path": "src/fixtures/fixture_specs_chain.cpp", "kind": "fixture-data-name", "text": "「两体在关节坐标系里相对**起始帧姿态**的平移」就是约束的越界量（零点不是静置）：", "count": 1}
+{"path": "src/fixtures/fixture_specs_chain.cpp", "kind": "fixture-data-name", "text": "起点姿态 = 静置时最坏越界 0.215 单位（profile 的软约束余量），起点转 180 度后", "count": 1}
+{"path": "src/fixtures/fixture_specs_chain.cpp", "kind": "fixture-data-name", "text": "第 120 帧最坏越界 47.95 单位、全程峰值 62.03 单位。", "count": 1}
+{"path": "src/fixtures/fixture_specs_chain.cpp", "kind": "fixture-data-name", "text": "动作只有首末两个键且同值（姿态保持不动），所以触发的是起始姿态本身。", "count": 1}
+{"path": "src/fixtures/fixture_specs_chain.cpp", "kind": "fixture-data-name", "text": "ピン留め鎖", "count": 1}
+{"path": "src/fixtures/fixture_specs_chain.cpp", "kind": "fixture-data-name", "text": "ジョイント", "count": 1}
+{"path": "src/fixtures/fixture_specs_chain.cpp", "kind": "fixture-data-name", "text": "mode 2 的链挂在会弯的父骨下：父骨被动作静态绕 X 转 90 度，5 节自由链（球关节 P2P，", "count": 1}
+{"path": "src/fixtures/fixture_specs_chain.cpp", "kind": "fixture-data-name", "text": "没有角限位）必须真的随物理动起来并垂到正下方。控制臂是同形状的另一份，只把", "count": 1}
+{"path": "src/fixtures/fixture_specs_chain.cpp", "kind": "fixture-data-name", "text": "链刚体的模式字节从 2 换成 1", "count": 1}
+{"path": "src/fixtures/fixture_specs_chain.cpp", "kind": "fixture-data-name", "text": "链刚体的模式字节是本对样机的**唯一**自变量（两份 PMX 只差那 5 个字节、值 1<->2），", "count": 1}
+{"path": "src/fixtures/fixture_specs_chain.cpp", "kind": "fixture-data-name", "text": "判据因此能把「mode 2 的位置被钉住」从「物理没跑」里分出来：模式 1 那一份在同一条", "count": 1}
+{"path": "src/fixtures/fixture_specs_chain.cpp", "kind": "fixture-data-name", "text": "判据、同一个 profile、同一个帧窗口上是绿的。", "count": 1}
+{"path": "src/fixtures/fixture_specs_chain.cpp", "kind": "fixture-data-name", "text": "FK 那一跑（--physics off）的方向是可算的：父骨绕 X 转 90 度 ⇒ 链上每节", "count": 1}
+{"path": "src/fixtures/fixture_specs_chain.cpp", "kind": "fixture-data-name", "text": "「自己 - 父骨」都指向 -Z，与正下方夹角恰好 90.0 度。", "count": 1}
+{"path": "src/fixtures/fixture_specs_chain.cpp", "kind": "fixture-data-name", "text": "垂れ鎖", "count": 1}
+{"path": "src/fixtures/fixture_specs_chain.cpp", "kind": "fixture-data-name", "text": "親", "count": 1}
+{"path": "src/fixtures/fixture_specs_chain.cpp", "kind": "fixture-data-name", "text": "ボール", "count": 1}
+{"path": "src/fixtures/fixture_specs_chain.cpp", "kind": "fixture-data-name", "text": "用途：", "count": 2}
+{"path": "src/fixtures/fixture_specs_chain.cpp", "kind": "fixture-data-name", "text": "全ての親", "count": 2}
+{"path": "src/fixtures/fixture_specs_chain.cpp", "kind": "fixture-data-name", "text": "ピン", "count": 2}
+{"path": "src/fixtures/fixture_specs_chain.cpp", "kind": "fixture-data-name", "text": "材質0", "count": 2}
+{"path": "src/fixtures/fixture_specs_chain.cpp", "kind": "fixture-data-name", "text": "リンク", "count": 2}
+{"path": "src/fixtures/fixture_specs_chain.cpp", "kind": "fixture-data-name", "text": "アンカー", "count": 3}
+{"path": "src/fixtures/fixture_specs_builders.cpp", "kind": "fixture-data-name", "text": "表情", "count": 1}
+{"path": "src/fixtures/fixture_specs_builders.cpp", "kind": "fixture-data-name", "text": "；本份的 IK 段在相机段之后 ⇒ 真实 MMD 读不到它", "count": 1}
+{"path": "src/fixtures/fixture_specs_texts.h", "kind": "fixture-data-name", "text": "テスト押上", "count": 1}
+{"path": "src/fixtures/fixture_specs_texts.h", "kind": "fixture-data-name", "text": "票 02c：补了 1 个顶点形态 \\\"テスト押上\\\"（顶点 0 沿 +Y 抬 0.05、顶点 5 沿 -Y 压 0.05）", "count": 1}
+{"path": "src/fixtures/fixture_specs_texts.h", "kind": "fixture-data-name", "text": "与一个 表情 表示枠（元素数 == 形态数）。原因：真实 MMD 9.32 对「0 形态 + 只有 Root 一个", "count": 1}
+{"path": "src/fixtures/fixture_specs_texts.h", "kind": "fixture-data-name", "text": "表示枠」的模型会在模型信息对话框之后挂住几秒然后退出（真实 MMD 实测；mmd_tools 4.5.14 ", "count": 1}
+{"path": "src/fixtures/fixture_specs_texts.h", "kind": "fixture-data-name", "text": "独立导出的同形状文件一样崩）。这是模型内容完整性问题，不是编码问题。", "count": 1}
+{"path": "src/fixtures/fixture_specs_texts.h", "kind": "fixture-data-name", "text": "模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），", "count": 1}
+{"path": "src/fixtures/fixture_specs_texts.h", "kind": "fixture-data-name", "text": "且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。", "count": 1}
+{"path": "src/fixtures/fixture_specs_texts.h", "kind": "fixture-data-name", "text": "字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造", "count": 1}
+{"path": "src/fixtures/fixture_specs_texts.h", "kind": "fixture-data-name", "text": "（清单见 assets/fixtures/README.md）", "count": 1}
 {"path": "src/fixtures/fixtures_operator.cpp", "kind": "fixture-data-name", "text": "；", "count": 1}
 {"path": "src/fixtures/fixtures_operator.cpp", "kind": "fixture-data-name", "text": " 段 ", "count": 1}
 {"path": "src/fixtures/fixtures_operator.cpp", "kind": "fixture-data-name", "text": "（相机段之后没有别的段）", "count": 1}

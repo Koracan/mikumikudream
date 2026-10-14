@@ -186,7 +186,7 @@ class CameraInterpByteOrderTest(unittest.TestCase):
                                      " writes 14 6b 14 6b (a writer using the intuitive (x1,y1,x2,y2) order would"
                                      " produce 14 14 6b 6b)" % (name, channel, index, hexx(got)))
                     self.assertNotEqual(hexx(got), "14 14 6b 6b")
-        self.assertGreater(default_groups, 0, "is there not one default camera curve in the sample? check fixture_specs.cpp::add_camera_track")
+        self.assertGreater(default_groups, 0, "is there not one default camera curve in the sample? check fixture_specs_builders.cpp::add_camera_track")
 
     def test_our_writer_packs_all_six_camera_groups_in_mmd_tools_order(self):
         checked = 0
