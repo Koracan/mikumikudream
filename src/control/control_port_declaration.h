@@ -183,6 +183,11 @@ const std::vector<ControlPortField>& control_port_control_block_fields();
 //   i18n/catalog.tsv 的 readme.control_port.note.<id> 里（两种语言各一句），读的人是包里那份 README
 //   的读者；判据比的是**集合**（哪几个 id 在不在），不是措辞（tests/test_82 / test_93）。
 const char* control_port_protocol();
+//   「哪条前端在问」那一格上，控制端口这条路**自称的名字**：它是**一个**事实（同一个前端的几处读法
+//   说的是同一个名字），所以只有这一处写着它 —— 端口核心给没有视图那台宿主拼 state 块、窗口那一跑的
+//   两处、以及命令行那台宿主把会话动作交进会话时引的都是它。改名于是只改这一处。
+//   （窗口那一跑还有别的名字：控制台 / 脚本入口 / 探针，各说各的 —— 那几个不在端口这份声明里。）
+constexpr const char* kControlPortSurface = "control_port";
 const char* control_port_preference_file_name();   // 相对便携数据根（偏好开关那份）
 const char* control_port_published_file_name();    // 相对便携数据根（报出端口号那份）
 const char* control_port_loopback_address();

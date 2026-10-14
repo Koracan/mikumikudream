@@ -74,6 +74,7 @@ SHARED_HOST_HEAD = os.path.join(ROOT, "src", "session", "session_action_host.h")
 SHARED_HOST_CPP = os.path.join(ROOT, "src", "session", "session_action_host.cpp")
 CLI_HOST = os.path.join(ROOT, "src", "cli", "session_host.cpp")
 GUI_EXECUTOR = os.path.join(ROOT, "src", "gui", "session_executor.cpp")
+GUI_SHELL = os.path.join(ROOT, "src", "gui", "shell.cpp")
 SESSION_SOURCE = os.path.join(ROOT, "src", "session", "app_session.cpp")
 #: 那几条读数自己的名字（判词里点它）。
 HOST_LINE = "the rows that answer the window in front of this session"
@@ -211,6 +212,9 @@ class TheWholeChainTest(unittest.TestCase):
         cls.opened_motion = ran(cls.host.action("open_motion", {"path": MOTION}), "open_motion")
         cls.scrubbed = ran(cls.host.action("set_frame", {"frame": 5}), "set_frame")
         cls.selected = ran(cls.host.action("select_bone", {"index": 1}), "select_bone")
+        #   一条**只碰会话**的按需读数：装配（那批"要上传的字节"）。它要**同一对像素**（相机矩阵的
+        #   aspect 与拾取用的是同一对，而那一对是这一台宿主自己交的）—— 没交过的话它会具名拒绝。
+        cls.appearance = ran(cls.host.action("appearance"), "appearance")
         cls.before_edit = ran(cls.host.action("evidence"), "evidence (before the edit)")
         cls.edited = ran(cls.host.action("edit_pose", {"component": "rx", "value": 0.25}), "edit_pose")
         cls.after_edit = ran(cls.host.action("evidence"), "evidence (after the edit)")
@@ -271,6 +275,18 @@ class TheWholeChainTest(unittest.TestCase):
         self.assertEqual(len(account_lines_of(self.edited)), 1,
                          "one action left %d line(s) on the session's own account: %r"
                          % (len(account_lines_of(self.edited)), account_lines_of(self.edited)))
+
+    def test_the_assembly_runs_on_the_canvas_this_host_handed_over(self):
+        """装配在这台上跑得起来：那一对像素是**这一台宿主自己交的**（没交过 ⇒ 那句话会是具名拒绝）。"""
+        self.assertGreater(as_int(data_of(self.appearance).get("upload_vertices"), 0), 0,
+                           "the assembly produced no vertices on a host with no window: %s"
+                           % fold(json.dumps(data_of(self.appearance))[:300]))
+        self.assertTrue(data_of(self.appearance).get("upload_batch_sha256"),
+                        "the assembly carries no content digest: %s"
+                        % fold(json.dumps(data_of(self.appearance))[:300]))
+        self.assertIn("vertices", self.appearance.get("text") or "",
+                      "the answer's own line does not report what was assembled: %s"
+                      % fold(self.appearance.get("text") or ""))
 
     def test_the_edit_changed_the_bytes_this_session_encodes_to(self):
         self.assertTrue(data_of(self.before_edit).get("product_sha256"),
@@ -590,6 +606,75 @@ class ThePreviewDefaultTest(unittest.TestCase):
         self.assertEqual(says, ["src/gui/shell.cpp"],
                          "the host that has a real window does not say it (exactly once, and in the"
                          " interface layer) that this session runs the real-time preview: %r" % says)
+
+
+# ============================ 六、画布那一对是宿主的事实 ============================
+
+
+def canvas_problems(session_source=None, cli_source=None):
+    """「这一台按多大的一块画布装配与拾取」那三条读数。空 = 一致。
+
+    * **会话自己不设初值**：它替每一个忘了交像素的调用方发明一对缺省，等于把"忘了交 ⇒ 具名拒绝"
+      那条守卫悄悄撤掉（那条守卫抓的正是这个）；"眼前这块东西多大"是**宿主的事实**。
+    * **没有控件的那台宿主显式交一次**（它有一块自己的画布，而且不会变）。
+    * **界面层那条路逐字不变**：真控件交真实宽高、离屏那个空壳交 0x0。
+    """
+    problems = []
+    session = read(session_source) if session_source else read(SESSION_SOURCE)
+    where = session_source or SESSION_SOURCE
+    head = session.find("AppSession::AppSession(HostFacts host)")
+    tail = session.find("AppSession::~AppSession")
+    if head < 0 or tail < head:
+        problems.append("%s: the session's constructor / destructor cannot be located any more" % where)
+    elif "set_viewport_size" in session[head:tail]:
+        problems.append("%s: the session invents a pair of pixels in its own constructor (that silently"
+                        " disarms the guard which catches a caller that forgot to hand one in)" % where)
+    cli = read(cli_source) if cli_source else read(CLI_HOST)
+    cli_where = cli_source or CLI_HOST
+    if cli.count("set_viewport_size(") != 1:
+        problems.append("%s: this host hands its canvas over %d time(s) (expected exactly one: it has no"
+                        " widget, so that pair does not change)" % (cli_where, cli.count("set_viewport_size(")))
+    shell = read(GUI_SHELL)
+    for shape in ("set_viewport_size(0, 0)", "set_viewport_size(viewport_->width(), viewport_->height())"):
+        if shape not in shell:
+            problems.append("%s: the window no longer hands over %r (the interface layer's own path has"
+                            " to stay word for word the same)" % (GUI_SHELL, shape))
+    return problems
+
+
+class TheCanvasIsTheHostsFactTest(unittest.TestCase):
+    """这一台按多大的一块画布装配与拾取：由**宿主**说，会话自己不发明一对缺省。"""
+
+    def test_the_session_invents_no_default_and_the_host_hands_its_canvas_over(self):
+        problems = canvas_problems()
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_the_counter_proof_a_host_that_stops_handing_it_over_is_named(self):
+        self.assertEqual(canvas_problems(), [], "the control group is red to begin with")
+        text = read(CLI_HOST)
+        stripped = "\n".join(line for line in text.splitlines() if "set_viewport_size(" not in line)
+        self.assertNotEqual(text, stripped, "that host never handed a canvas over => this counter-proof"
+                                           " spins on nothing")
+        stage = os.path.join(TMP, "no-canvas", "session_host.cpp")
+        os.makedirs(os.path.dirname(stage), exist_ok=True)
+        with open(stage, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(stripped)
+        found = canvas_problems(cli_source=stage)
+        self.assertTrue(found, "a host that never hands a canvas over is still judged as fine")
+        self.assertIn(stage, "\n".join(found))
+
+    def test_the_counter_proof_a_session_that_invents_one_is_named(self):
+        text = read(SESSION_SOURCE)
+        anchor = "preview_(kPreviewExport), default_preview_(kPreviewExport) {"
+        self.assertIn(anchor, text, "the session's constructor cannot be located any more")
+        injected = text.replace(anchor, anchor + "\n    set_viewport_size(1280, 800);", 1)
+        stage = os.path.join(TMP, "session-canvas", "app_session.cpp")
+        os.makedirs(os.path.dirname(stage), exist_ok=True)
+        with open(stage, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(injected)
+        found = canvas_problems(session_source=stage)
+        self.assertTrue(found, "a session that invents its own pair of pixels is still judged as fine")
+        self.assertIn(stage, "\n".join(found))
 
 
 if __name__ == "__main__":

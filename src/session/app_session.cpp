@@ -45,12 +45,6 @@ namespace {
 //
 constexpr float kAppSessionAspect = 1.6f;   // 会话相机默认 aspect（1.6 = 1280/800）；不是装配的 aspect——那个来自真实控件像素，只有命令行那两条路用它
 
-//   会话自己那一对像素（**初值**）：没有控件的宿主（命令行那一台宿主）也有一帧要装配、要拾取 ——
-//   有控件的宿主每条命令之前把控件的真实宽高交进来把它盖掉（MainWindow::sync_viewport_size），
-//   而"这个调用方到底交过像素没有"仍然判得出来（交 0x0 就是"没有"）。比例与 kAppSessionAspect 相同。
-constexpr int kAppSessionViewportWidth = 1280;
-constexpr int kAppSessionViewportHeight = 800;
-
 std::string yes_no(bool value) { return value ? "1" : "0"; }
 
 //   $MMDM_SESSION_DIRTY=<off|on>：把保存点那一格按开关钉死（判据的反证臂；见 state()）。
@@ -821,9 +815,10 @@ AppSession::AppSession(HostFacts host)
       // "眼前有一个真的、画得出来的窗口 ⇒ 实时预览"这条推理因此只住在界面层那一处，而这一格与
       // 此后每一次开新会话回到的那一份初值是同一个值（the_sessions_default_preview）。
       preview_(kPreviewExport), default_preview_(kPreviewExport) {
-    //   会话自己的那一对像素（见上面那两个常量）：没有控件的宿主拿它装配与拾取；有控件的宿主每条
-    //   命令之前用真实的宽高把它盖掉（那一条路逐字不变）。
-    set_viewport_size(kAppSessionViewportWidth, kAppSessionViewportHeight);
+    //   这一份会话**没有**一对自己的像素：那一对是**宿主的事实**（谁画、按多大装配），所以它由宿主
+    //   交进来 —— 窗口那一跑每条命令之前交真控件的宽高（MainWindow::sync_viewport_size），没有控件的
+    //   宿主在自己起会话时交它装配用的那块画布。**没交过就是没交过**：装配 / 拾取 / 装载都具名拒绝
+    //   （会话自己发明一对缺省，等于把"这个调用方忘了交"这条守卫悄悄撤掉）。
 }
 AppSession::~AppSession() = default;
 
@@ -1029,10 +1024,11 @@ AppSession::AppViewport AppSession::assemble_viewport() {
     if (!viewport_size_known()) {
         result.problem = "the real widget pixels of the viewport have not been handed to the session (now " + std::to_string(viewport_width_) + "x" +
                          std::to_string(viewport_height_) +
-                         "): assembly wants the pixels of the widget it draws into - a host with a widget"
-                         " hands the widget's own width()/height() in before every command, and handing 0x0"
-                         " in is how a caller says it has none (a session whose host has no widget at all"
-                         " keeps its own initial pair).";
+                         "): assembly wants a pair of pixels for the frame it builds - whoever draws hands"
+                         " the width()/height() of what it draws into in before every command (the window"
+                         " hands the real widget's own pair every command; a host with no widget of its own"
+                         " hands in the canvas it assembles for), and handing 0x0 in is how a caller says it"
+                         " has none.";
         return result;
     }
     SessionSceneRequest request;
@@ -1302,8 +1298,10 @@ bool AppSession::load_request(const TimelineRequest &request, const std::string 
             *error = "the real widget pixels of the viewport have not been handed to the session (now " + std::to_string(viewport_width_) + "x" +
                      std::to_string(viewport_height_) +
                      "): picking (pixel -> ray) and assembly (the aspect of the camera matrix) use the SAME pair,"
-                     " without it neither can be computed - a host with a widget hands the widget's own"
-                     " width()/height() in before every command, and handing 0x0 in is how it says it has none.";
+                     " without it neither can be computed - whoever draws hands the width()/height() of what it"
+                     " draws into in before every command (the window hands the real widget's own pair every"
+                     " command; a host with no widget of its own hands in the canvas it assembles for), and"
+                     " handing 0x0 in is how a caller says it has none.";
         }
         return false;
     }
@@ -1408,8 +1406,10 @@ bool AppSession::load_project(const std::string &path, std::string *error,
             *error = "the real widget pixels of the viewport have not been handed to the session (now " + std::to_string(viewport_width_) + "x" +
                      std::to_string(viewport_height_) +
                      "): picking (pixel -> ray) and assembly (the aspect of the camera matrix) use the SAME pair - "
-                     "a host with a widget hands the widget's own width()/height() in before every command, and"
-                     " handing 0x0 in is how it says it has none.";
+                     "whoever draws hands the width()/height() of what it draws into in before every command"
+                     " (the window hands the real widget's own pair every command; a host with no widget of its"
+                     " own hands in the canvas it assembles for), and handing 0x0 in is how a caller says it has"
+                     " none.";
         }
         return false;
     }

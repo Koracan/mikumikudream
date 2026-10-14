@@ -101,6 +101,13 @@ bool number_field_of(const std::string& line, const char* name, long long* value
     return true;
 }
 
+//   这一台宿主**没有控件，但有一块画布**：装配（相机矩阵的 aspect）与拾取（像素 -> 射线）用**同一对**
+//   像素，而那一对是**宿主的事实**（谁画、按多大画）。所以它在这里被显式地交一次 —— 与窗口那一跑每条
+//   命令之前交真控件的宽高是同一件事；会话自己**不会**发明一对缺省（没交过 ⇒ 装配 / 拾取 / 装载具名
+//   拒绝，那条守卫抓的正是"这个调用方忘了交"）。1.6 与会话相机的那个默认 aspect 同一个比例。
+constexpr int kCanvasWidth = 1280;
+constexpr int kCanvasHeight = 800;
+
 // ============================ 手势与它的那两个开关 ============================
 
 struct SessionGesture {
@@ -242,8 +249,11 @@ int run_the_host(const SessionGesture& gesture)
     //   surface 由**这一侧**说：这条路上只有控制端口在问（窗口那一台有几个前端在问，各说各的）。
     //   要**宿主能力**的那两行（读眼前那个窗口 / 把它写成 PNG）在这一台上是具名拒绝 —— 那一句仍只有
     //   一处实现（声明里那一列说它们要那种能力，这一台没有窗口，也没有活控件）。
-    mmdm::gui::SessionActionHost actions(&host.session(), "control_port");
+    mmdm::gui::SessionActionHost actions(&host.session(), kControlPortSurface);
     host.session().use_the_session_actions(actions);
+    //   这一台按多大的一块画布装配与拾取：由**宿主自己**交出去（上面那两个常量）。只交一次 —— 它
+    //   没有控件，画布不会跟着谁变；窗口那一跑每一刻都可能变，所以那条路每条命令之前交一次。
+    host.session().set_viewport_size(kCanvasWidth, kCanvasHeight);
     mmdm::ControlPort& port = host.port();
 
     const mmdm::PortWireStart wire = port.start_the_wire(gesture.port);

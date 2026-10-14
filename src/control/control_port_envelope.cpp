@@ -338,7 +338,8 @@ std::string state_block_json(HostView* view, const mmdm::gui::AppSession* sessio
     if (view != nullptr) return view->session_state_json();
     //   谁都没交会话（端口可以不装会话）：这一格是"没有"（空对象），不是上一封的旧值。
     if (session == nullptr) return "{}";
-    return mmdm::gui::session_state_json(*session, std::string("control_port"), nullptr, nullptr, nullptr);
+    return mmdm::gui::session_state_json(*session, std::string(kControlPortSurface), nullptr, nullptr,
+                                         nullptr);
 }
 
 //   「本宿主服务哪些请求」那一格的内容：**同一处来源** —— 派发用的那张表（control_port_ops()，
