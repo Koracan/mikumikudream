@@ -2,22 +2,47 @@
 # -*- coding: utf-8 -*-
 """包内那份 Python API 文档：**渲染**与**判据**用的同一个形状（一份实现）。
 
-它整份内容只来自两处：`--api-json` 报的那份 JSON（本文件的 api_doc_text(payload)），以及下面
-写死的英文句子。**打包那一趟读的是窗口那个程序**的那一份（`MikuMikuDream.exe --api-json`）：它是
-两块模块（算子层与界面层）的**超集**，所以"这一版有哪几层"这句话在文档里写得全 —— 命令行那一份里
-界面层那一块整个缺席。**没有生成时间、没有绝对路径、版本字面量只有一处**（= 出口报的那个），
-所以同一次构建渲染两次逐字节相同，它才能进便携包而不让包变得不可复现。
+它整份内容只来自两处：`--api-json` 报的那份 JSON（本文件的 api_doc_text(payload)），以及与渲染器
+**并排**的散文源 tools/api_doc_prose.md。**打包那一趟读的是窗口那个程序**的那一份
+（`MikuMikuDream.exe --api-json`）：它是两块模块（算子层与界面层）的**超集**，所以"这一版有哪几层"
+这句话在文档里写得全 —— 命令行那一份里界面层那一块整个缺席。**没有生成时间、没有绝对路径、版本
+字面量只有一处**（= 出口报的那个），所以同一次构建渲染两次逐字节相同，它才能进便携包而不让包变得
+不可复现。
+
+**这个文件里没有一句人话**：骨架（五个组标题与它下面那几条固定小节的标题，顺序 = 文档顺序）与出口
+给不出的每一句话都住在散文源里；出口注入的地方立 marker（独占一行，形状与那份控制端口文档同一族
+`{{名字}}`）：
+
+  * `{{window_module}}` 与 `{{end_window_module}}` 是**一对**：这一对之间的那几行只在这个前端真的
+    报了界面层那一块（`python_module_gui`）时才渲染 —— 不走窗口的前端里那一组整块不渲染，那正是
+    "这一版没有这一层"，不是一张空表；
+  * 其余那几个名字各换出出口里的一小块（版本与形状号那两行、入口表、退出码表、拒绝表、逐算子那几
+    节）；
+  * 名字不认识 -> 抛并点名它，且列出它认识的那些（见 MARKERS）：散文源里长出一个新 marker 而渲染器
+    不认识它，不能悄悄少渲染一段。
+
+散文源里还有一类**不进这份文档**的话（形状 `<!-- 名字: 那句话 -->`，见 held_lines）：SKILL 索引里
+那四句话（`skill/<entry 名>`，一句话跟着它那一节走）与参数表取值那一栏为空时那一句
+（`values/open`）。它们与这份文档要说的话是两回事，所以不渲染，由各自的读者去读。
+
+读散文源时**按行归一化**（`splitlines()`）再用 LF 拼回去，与另外两份散文源（控制端口的、SKILL 的）
+同一形状：同一份内容在任何检出配置下渲染出同一串字节（散文源本身落在 tools/ 那条确定行尾规则下）。
 
 为什么"渲染"与"判据"必须共用这一份：文档是从出口渲染的，所以"加一个算子忘了写文档"这件事
 只可能以**另一种**方式发生（判据读的是另一套解析）。两套形状各写一份的话，"文档漏了一个算子"
-永远判不出来 —— 于是这里给出 api_doc_problems(payload, text)：它把文档解析回结构，与出口
-**双向**对账（少一节 / 多一节 / 少一个参数 / 少一条 entry 的用法介绍都点名是哪一条）。
+永远判不出来 —— 于是这里给出 api_doc_problems(payload, text, prose=None)：它把文档解析回结构，与
+出口**双向**对账（少一节 / 多一节 / 少一个参数 / 少一条 entry 的用法介绍都点名是哪一条），也与
+散文源对账（散文源里那一条 entry 的用法介绍出口没报 -> 红并点名它）。prose 给定则判给定那一份
+（判据的反证用它，不必去改磁盘上那份散文源）—— 与 control_port_doc 那个口子同形。
 
 用法：
 
     text = api_doc_text(payload)               # 打包时写进暂存目录
     problems = api_doc_problems(payload, text) # 判据（空列表 = 一致）
 """
+
+import io
+import os
 
 #: 包内路径：与 README 同层的一个目录（docs/）。
 API_DOC_DIR = "docs"
@@ -26,6 +51,12 @@ API_DOC_PATH = "%s/%s" % (API_DOC_DIR, API_DOC_NAME)
 
 #: 生成器键（打包脚本按它认"这一份是渲染出来的"；repo:<路径> 那一族是按字节搬）。
 GENERATED_API_JSON_DOC = "api-json"
+
+#: 散文源：与渲染器**并排**（不是 docs/：那里只讲环境与构建；名字按渲染器叫 api_doc_prose.md）。
+#: 它装的是整份文档的骨架（五个组标题与那几条固定小节的标题）与出口给不出的每一句话；名字与
+#: 出口里那些块由 marker 从出口注入（见下面的 MARKERS）。
+PROSE_NAME = "api_doc_prose.md"
+PROSE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), PROSE_NAME)
 
 # ---- 形状（渲染与解析读的是**同一组常量**，所以两处不会各自长成一套）----
 API_DOC_TITLE = "# MikuMikuDream Python API"
@@ -71,223 +102,126 @@ API_DOC_REFUSAL_HEADER = "| exception | raised when | exit code |"
 API_DOC_REFUSAL_RULE = "|---|---|---|"
 #: 不收参数的那一节写什么：判据按它把一节读成'不收参数'。
 API_DOC_NO_PARAMETERS = "(no parameters)"
-#: 开放取值（不是闭集）那一格写什么。
-API_DOC_OPEN_VALUES = "(any value)"
 #: 围栏块那两行定界符（渲染与判据读的是同一对常量：判据按'这一节下第一个围栏块'把示例读出来）。
 #: 开头那行带语言标记（'python'），结尾那行只有三个反引号。
 API_DOC_CODE_FENCE = "```"
 API_DOC_CODE_FENCE_LANG = API_DOC_CODE_FENCE + "python"
 
 
-#: `## The module` 那一节里那几句 + 一段**原样可跑**的示例（判据把它逐字喂给包装程序的 `py`）。
-#: 那段示例住在一个围栏块里，所以它既要说得对、也要**真的跑得通**：散文说「每个脚本以 import mmdm
-#: 开头」不算数，判据把下面那两行喂进去跑一遍才算。示例用的是票 02 之后的返回类型（会话命令返回
-#: 解析好的对象，直接下标）。
-API_DOC_MODULE_EXAMPLE_LEAD = (
-    "Every script starts with import mmdm: the module is embedded in the program, so there is",
-    "nothing to install. The two-line script below is the shortest one that really runs:",
-    "",
-    API_DOC_CODE_FENCE_LANG,
-    "import mmdm",
-    chr(112) + "rint(mmdm.invoke_operator(" + chr(34) + "state" + chr(34) + ")[" + chr(34) + "data" + chr(34) + "][" + chr(34) + "frame" + chr(34) + "])",
-    API_DOC_CODE_FENCE,
-)
+# ---- marker：散文源里"这一段由出口渲染"（独占一行，形状与那份控制端口文档同一族）----
 
-#: `## Reading an answer` 那一节：常规答案里有什么、哪几样要点名才有、没点名的格子是缺席。
-#: 这几句是**会话那一面共有的**，与逐条算子那一节不是同一类东西；它们从前挂在会话命令那一族底下
-#: （那一族随票 08 整族删掉），今天住在这个存活的组里 —— 随包那三份文本要说全的那几句话在这里。
-API_DOC_READING_LEAD = (
-    "An ordinary answer carries the session's state and nothing else that costs something: the digest",
-    "of the session's edit data, the bytes of the product this session's motion would write back and",
-    "their sha, the identity of the batch the viewport would upload, the readings the window's panels",
-    "hold, and how long each phase of the work has taken so far are absent from it. They appear only",
-    "in the answer to a request that names them: mmdm.invoke_operator('evidence')['data'] produces the",
-    "digest with the product's byte count and its sha, mmdm.invoke_operator('appearance')['data']",
-    "produces the identity of the batch it would upload (a few counted cells, not a digest), that",
-    "batch's content digest, the frame it is for, and its vertex and index counts, and the readings the",
-    "panels hold and the phase accumulations are the control port's own on-demand blocks (the widgets",
-    "request and the phases request). A cell a request did not name is absent too - not an empty value",
-    "and not the copy of an earlier answer, because an answer says what the session answers now - so do",
-    "not guess when a cell will be there: name it.",
-)
+MARKER_PREFIX = "{{"
+MARKER_SUFFIX = "}}"
+#: 出口里那一格值渲染成一行的那两个名字（那一行的前缀是形状常量，值是出口报的）。
+MARKER_VERSION = "version"
+MARKER_SCHEMA = "schema"
+#: 那几张表与那一族小节：换出的整段由出口渲染（名字不认识 -> 抛并点名，见 MARKERS）。
+MARKER_MODULE_ENTRIES = "module_entries"
+MARKER_EXIT_CODES = "exit_codes"
+MARKER_MODULE_REFUSALS = "module_refusals"
+MARKER_GUI_ENTRIES = "gui_entries"
+MARKER_GUI_REFUSALS = "gui_refusals"
+MARKER_OPERATORS = "operators"
+#: 界面层那一组那一对标记行：这一对之间的那几行只在这个前端**真的有**那一层时渲染。
+MARKER_GUI_OPEN = "window_module"
+MARKER_GUI_CLOSE = "end_window_module"
+MARKERS = (MARKER_VERSION, MARKER_SCHEMA, MARKER_MODULE_ENTRIES, MARKER_EXIT_CODES,
+           MARKER_MODULE_REFUSALS, MARKER_GUI_ENTRIES, MARKER_GUI_REFUSALS, MARKER_OPERATORS,
+           MARKER_GUI_OPEN, MARKER_GUI_CLOSE)
 
-#: `## The two previews` 那一节：哪一份是看的那一份、哪一份是交付读的那一份、怎么切、切到导出等什么。
-API_DOC_PREVIEWS_LEAD = (
-    "Which of a session's two previews a reading comes from is the mode the session is in, and the two",
-    "are not interchangeable. The real-time preview is the one you look at: the world continues from",
-    "the state it has and no scrub resets it, so it is what the person editing sees, and a reading",
-    "taken there is not reproducible. The export preview is the one delivery and criteria read: the",
-    "world runs from the start frame to the frame you ask for, so the same reading comes back bit for",
-    "bit. The shortest path to a reproducible reading is therefore to switch the session to the export",
-    "preview first and then ask for it.",
-    "",
-    "That mode is a cell of the session's own state, and three entries say it the same way: the entry",
-    "parameter --preview declares it when the session is opened, the operator set_preview sets it (it",
-    "sets the value it is given and never toggles, and a name that is not one of the two is refused by",
-    "name instead of falling back to the default), and the window's View menu carries that same",
-    "operator. A session whose window is a real one this platform can actually draw in opens in the",
-    "real-time preview; every other session, and so every headless session, opens in the export",
-    "preview.",
-    "",
-    "Switching to the export preview is synchronous and the operator answers when the work is done:",
-    "the session rebuilds the world and runs it from the start frame to the frame the session stands",
-    "on, pre-roll included. That is what a caller is waiting for, so nobody has to read a picture that",
-    "has gone quiet. Switching back to the real-time preview pays none of that: the world carries on",
-    "from the state it has, and going there and back leaves the export preview's readings exactly where",
-    "they were.",
-    "",
-    "Editing means the same thing in both previews: the same edit writes the same bytes, bit for bit,",
-    "so the real-time preview cannot reach the product - delivery and the bake read the export preview,",
-    "and that holds whatever the session's own screen is showing. The other operator here is",
-    "reset_physics: it discards the world's history and reseeds the world on the frame the session",
-    "stands on, then carries on. It does not touch the motion, it does not move the frame number, and",
-    "it is not an edit, so it leaves no undo entry. It does something only in the real-time preview,",
-    "and is refused by name elsewhere.",
-)
+#: 出口那一格值那一行的前缀（形状常量：出口只报值，不报这一行长什么样）。
+API_DOC_SCHEMA_PREFIX = "- machine-readable exit schema: "
 
-#: `## The window's module` 那一节那一段（表格整段来自出口那一块）。
-API_DOC_GUI_LEAD = (
-    "This package ships two programs: mmdm.exe, which has no window, and MikuMikuDream.exe, which is",
-    "the one with a window. Both hold the module above; the window program holds a second module",
-    "beside it, mmdm_gui, and that is the layer that asks the person something and waits for the",
-    "answer. This document is rendered from the window program's export, so it is the copy that",
-    "reports both layers: a program with no window reports the first and leaves this one out entirely",
-    "(absent means \"this version has no such layer\", not \"it is here with nothing in it\").",
-)
-
-#: 界面层那一节的拒绝表前面那一句（与模块那一节的 `### Refusals` 同一件事，只是换成那一层的名字）。
-API_DOC_GUI_REFUSAL_LEAD = (
-    "A refusal from that module is one of the exception types below, and it means the same thing:",
-    "nothing was done, and the same exit code comes back.",
-)
+# ---- 给别处读的那几句话：形状 <!-- 名字: 那句话 -->，**不进这份文档** ----
+#
+#   * `skill/<entry 名>`：那一条 entry 那一节在 SKILL 索引里的一句话（一句话跟着它那一节走）；
+#   * `values/open`：参数表取值那一栏为空时写的那一句（票 08 那一条把它渲染进表格那一格）。
+# 这两类话与这份文档要说的话是两回事，所以留在这里由各自的读者读（见 held_sentence /
+# entry_note_summaries / open_values_sentence）。
+HELD_PREFIX = "<!--"
+HELD_SUFFIX = "-->"
+HELD_KEY_SEPARATOR = ": "
+HELD_SKILL_PREFIX = "skill/"
+HELD_OPEN_VALUES_KEY = "values/open"
 
 
-#: 四条 entry 的用法介绍：正文 + 一段**原样可跑**的示例（判据把这段示例逐字喂进真程序跑一遍）+
-#: SKILL 索引里那一节的一句话。
-#: 键是（出口那一块的键，entry 的名字）—— **出口报的那个名字**。判据双向对账（见 _entry_note_problems）：
-#: 出口报的每条 entry 都必须在它那一块里有一行、并且在文档里长成它自己那一节（一个 "### <entry>"
-#: 标题）；表里多出一行而出口那一块没报那个名字也必须红。于是"入口表长了一条而文档没介绍它"只有一种
-#: 结局：红并点名那一条。按**块**分是因为一个前端可以整层没有（没有窗口的前端没有界面层那一块，那
-#: 一层那两行介绍在它那里不该被要求存在）。
-#: 正文说的是这四条 entry 各自**怎么用**（参数按什么形式传、答案长什么样、缺什么会被拒绝）——
-#: 那几句话出口里没有对应的格子可给（入口表那一块只有名字、一句摘要与要不要上下文）。
-API_DOC_ENTRY_NOTES = (
-    (API_DOC_MODULE_KEY, "execute_operator",
-     ("execute_operator(name, **params) runs one operator with pure parameters: the path the command",
-      "line takes, and it needs no execution context, so it works in either program this package",
-      "ships. The operator's name is the only positional argument and every parameter is a keyword",
-      "argument, spelled exactly as that operator's own section below spells it (the parameter table",
-      "there, without the two leading dashes). A name that carries a dash therefore goes through a",
-      "dictionary: the parameter abc_selftest declares as --expected-file is passed as",
-      "**{\"expected-file\": \"expected.json\"}**. Each value is taken as the type that declaration",
-      "names: a str is that type's own spelling, and a native value of a kind the type takes is written",
-      "out for it (a bool for a switch is on/off, a list of numbers for a comma separated one), while a",
-      "value of any other kind is refused by name (InvalidParamsError) instead of being str()ed into",
-      "the parameter.",
-      "",
-      "The answer is the result dict with the operator name, ok and log, plus data when the operator's",
-      "own declaration says its answer carries data. A refusal (nothing was done) raises one of the",
-      "exception types above; a run that happened but whose own judgement was no raises a RuntimeError",
-      "carrying that same dict in .result.",
-      ),
-     ("import mmdm",
-      "",
-      "# the name is the only positional argument; substeps is one of the parameters",
-      "# physics_selftest declares, and an integer there is passed as one",
-      "print(mmdm.execute_operator(\"physics_selftest\", substeps=1)[\"ok\"])",
-      ),
-     "how a call is written: the operator's name first, then its parameters as keyword arguments"),
-    (API_DOC_MODULE_KEY, "invoke_operator",
-     ("invoke_operator(name, **params) runs the same operator through this front end's own session",
-      "instead of the path that reads files: the execution path is a parameter of the call, and the",
-      "operator's own poll is asked before anything runs. It is what a session is driven with - the",
-      "window's console, the script entry and the control port all end up here - so the operators that",
-      "only exist on a session (the session's own actions, and the readings that name it) answer",
-      "through it, and the headless entry has no such entry for those names. The name and the",
-      "parameters are passed exactly as above.",
-      "",
-      "It needs an execution context. A front end with no window, or one whose session cannot run that",
-      "operator, is refused by name (ContextRefusedError) with the operator's own one sentence about",
-      "what is missing, and nothing is executed. An operator that has no interactive entry at all",
-      "raises a RuntimeError saying so instead: this front end offers execute only for it, which is",
-      "exit code 3 rather than a refusal.",
-      ),
-     ("import mmdm",
-      "",
-      "# drive this front end's own session through its operators: set the frame, then",
-      "# read it back from the answer the session gives",
-      "mmdm.invoke_operator(\"set_frame\", frame=7)",
-      "print(mmdm.invoke_operator(\"state\")[\"data\"][\"frame\"])",
-      ),
-     "the same call through this front end's own session, and what an operator that cannot run here says"),
-    (API_DOC_GUI_KEY, "ask_choice",
-     ("ask_choice(question, options) -> str asks the person one question whose answers are the ones in",
-      "options, and returns the one that was chosen. The answer is fed by whatever drives this front",
-      "end: an armed answer queue is read first, and otherwise a session whose window is a real one",
-      "this platform can draw in asks the person in that window - the same queue and the same checking",
-      "the window's own question goes through. Nothing is guessed and nothing is defaulted: an answer",
-      "that is not one of the ones you passed is refused by name (ContextRefusedError), and so is a",
-      "call made where this execution has no window layer to ask in. A question with an empty list of",
-      "options is a ValueError instead: that question cannot be answered at all.",
-      ),
-     ("import mmdm_gui",
-      "",
-      "print(mmdm_gui.ask_choice(\"Save before quitting?\", [\"save\", \"discard\", \"cancel\"]))",
-      ),
-     "asking the person one question out of the answers you pass, from a script inside the window"),
-    (API_DOC_GUI_KEY, "ask_path",
-     ("ask_path(kind) -> str asks for one path the way the window's own file dialog does: kind names",
-      "one of the kinds of dialog this window has, and a name that is not one of them is refused by",
-      "name, with the kinds this version declares spelled out in that refusal. The answer comes from",
-      "the same source the window's own dialogs read, and the path is checked by the same code they go",
-      "through, so a file that is not there, or a directory that cannot be written into, is refused by",
-      "name instead of being half-used. Nothing is guessed when there is no answer.",
-      ),
-     ("import mmdm_gui",
-      "",
-      "print(mmdm_gui.ask_path(\"save-project\"))",
-      ),
-     "asking the person for a path, the way the window's own file dialog does"),
-)
+def prose_lines():
+    """散文源的每一行（**按 splitlines() 归一化**：渲染结果不随检出行尾变）。
 
-
-def _entry_note(key, name):
-    """那一块里那一条 entry 的用法介绍 -> (正文那几行, 示例那几行)；表里没有它 -> (None, None)。"""
-    for known_key, known, prose, example, _sentence in API_DOC_ENTRY_NOTES:
-        if known_key == key and known == name:
-            return prose, example
-    return None, None
-
-
-#: 那四条 entry 介绍那一节在 SKILL 的索引里的一句话（与上面那张表**同一份数据**：名字、正文、示例与
-#: 这一句话同处一处，所以"文档新长出一节"与"索引里那一句话"不会各自长成一套）。
-API_DOC_ENTRY_NOTE_SUMMARIES = tuple(
-    (API_DOC_SECTION_PREFIX + name, sentence)
-    for _key, name, _prose, _example, sentence in API_DOC_ENTRY_NOTES)
-
-
-def _entry_note_lines(key, block):
-    """一个模块块里每条 entry 各自的用法介绍（一节一条：正文 + 一段示例），顺序照出口那张表。
-
-    出口报了而表里没有那一条 -> 这一节**不渲染**（渲染器不替它编一段介绍）：那件事的判词是
-    _entry_note_problems 的 entry-note-missing，红并点名那一条。
+    读的是字节再按行拆：CRLF 的检出与 LF 的检出渲染出**同一串**字节，所以这一份不需要仓库根的
+    行尾规则（那正是 ADR-0016 禁止的那条通配）。散文源不在 ⇒ 抛（点名路径）：那说明打包器少了
+    一半输入，不能悄悄渲染出一份没有骨架的文档。
     """
-    out = []
-    for entry in (block.get("entries") or []):
-        name = str(entry.get("name", ""))
-        prose, example = _entry_note(key, name)
-        if prose is None:
-            continue
-        out.append("")
-        out.append(API_DOC_SECTION_PREFIX + name)
-        out.append("")
-        out += list(prose)
-        if example:
-            out.append("")
-            out.append(API_DOC_CODE_FENCE_LANG)
-            out += list(example)
-            out.append(API_DOC_CODE_FENCE)
-    return out
+    try:
+        with io.open(PROSE_PATH, encoding="utf-8", newline="") as handle:
+            body = handle.read()
+    except OSError as exc:
+        raise ValueError("the prose source of the Python API document is not there (%s): %s"
+                         % (PROSE_PATH, exc))
+    return body.splitlines()
+
+
+def is_marker(line):
+    """这一行是不是"这一段由出口渲染"的那个 marker。"""
+    stripped = str(line).strip()
+    return stripped.startswith(MARKER_PREFIX) and stripped.endswith(MARKER_SUFFIX)
+
+
+def marker_name(line):
+    """marker 那一个名字（{{name}} -> name）。"""
+    stripped = str(line).strip()
+    return stripped[len(MARKER_PREFIX):-len(MARKER_SUFFIX)].strip()
+
+
+def is_held(line):
+    """这一行是不是"这句话是给别处读的、不进这份文档"那一行。"""
+    stripped = str(line).strip()
+    return stripped.startswith(HELD_PREFIX) and stripped.endswith(HELD_SUFFIX)
+
+
+def held_key(line):
+    """那一行那个名字（`<!-- 名字: ... -->` -> 名字）。"""
+    body = str(line).strip()[len(HELD_PREFIX):-len(HELD_SUFFIX)].strip()
+    return body.split(HELD_KEY_SEPARATOR, 1)[0].strip()
+
+
+def held_text(line):
+    """那一行那一句话（`<!-- 名字: ... -->` -> ...）。"""
+    body = str(line).strip()[len(HELD_PREFIX):-len(HELD_SUFFIX)].strip()
+    if HELD_KEY_SEPARATOR not in body:
+        return ""
+    return body.split(HELD_KEY_SEPARATOR, 1)[1].strip()
+
+
+def held_lines(prose=None):
+    """散文源里那几行"这句话是给别处读的" -> [(名字, 那句话)]（顺序 = 散文源里的顺序）。"""
+    lines = prose_lines() if prose is None else [str(line) for line in prose]
+    return [(held_key(line), held_text(line)) for line in lines if is_held(line)]
+
+
+def held_sentence(key, prose=None):
+    """散文源里那个名字底下那一句；那个名字不在 -> 抛并点名它（列出它有的那些名字）。"""
+    found = held_lines(prose)
+    for known, text in found:
+        if known == key:
+            return text
+    raise ValueError("the prose source of the Python API document holds no sentence under %r (it"
+                     " holds: %s)" % (key, ", ".join(name for name, _text in found)))
+
+
+def open_values_sentence(prose=None):
+    """参数表取值那一栏为空时写的那一句（票 08 那一条读它）。"""
+    return held_sentence(HELD_OPEN_VALUES_KEY, prose)
+
+
+def entry_note_summaries(prose=None):
+    """四条模块入口那一节在 SKILL 索引里的一句话 -> ((那一节的标题, 那一句话), ...)。
+
+    它从**散文源**读（一句话跟着它那一节走）：文档与 SKILL 是同一份渲染的两个产物，两者都指着
+    散文源里同一行 —— 于是索引里那一句与文档里那一节不会各自长成一套。
+    """
+    return tuple((API_DOC_SECTION_PREFIX + name[len(HELD_SKILL_PREFIX):], text)
+                 for name, text in held_lines(prose) if name.startswith(HELD_SKILL_PREFIX))
 
 
 def _cell(text):
@@ -351,79 +285,44 @@ def gui_module(payload):
     return block if isinstance(block, dict) else None
 
 
-def api_doc_lines(payload):
-    """整份文档的每一行（渲染的唯一一处实现）。"""
-    module = payload.get("python_module") or {}
-    version = str(payload.get("version") or "")
-    name = str(module.get("name") or "")
-    out = []
-    out.append(API_DOC_TITLE)
-    out.append("")
-    out.append("Generated file: the packager renders it from the --api-json output of the window")
-    out.append("program in this package (MikuMikuDream.exe), whose export is the one that reports every")
-    out.append("layer this version has, so every name below is a name that binary really has. Do not")
-    out.append("edit it - the next build overwrites it.")
-    out.append("")
-    out.append(API_DOC_VERSION_PREFIX + version)
-    out.append("- machine-readable exit schema: %s" % payload.get("schema", ""))
-    out.append("")
-    out.append(API_DOC_ENTRIES_HEADING)
-    out.append("")
-    out.append("The module is named " + name + " and is embedded in both programs this package")
-    out.append("ships, so a script runs with mmdm.exe -b --python script.py. Both entries take the")
-    out.append("operator name as the only positional argument, the parameters as keyword arguments, and")
-    out.append("both return the result dict with the operator name, ok and log.")
-    out.append("")
-    out += list(API_DOC_MODULE_EXAMPLE_LEAD)
-    out.append("")
-    out += _table(API_DOC_MODULE_HEADER, API_DOC_MODULE_RULE, _module_rows(module))
-    out += _entry_note_lines(API_DOC_MODULE_KEY, module)
-    out.append("")
-    out.append(API_DOC_CODES_HEADING)
-    out.append("")
-    out.append("One table, every front end: the code a caller reads does not depend on which front")
-    out.append("end produced it.")
-    out.append("")
-    out += _table(API_DOC_CODE_HEADER, API_DOC_CODE_RULE,
-                 [(row.get("code", ""), row.get("outcomes", ""), row.get("meaning", ""))
-                  for row in (payload.get("exit_codes") or [])])
-    out.append("")
-    out.append(API_DOC_REFUSALS_HEADING)
-    out.append("")
-    out.append("A refusal means nothing was done: no file, no output directory, no edit, no undo")
-    out.append("record. Each refusal is an exception type whose exit_code is the code below, whose")
-    out.append("text is the same line the command line prints, and whose result is the same ok=false")
-    out.append("result. An uncaught refusal ends the process with that code; a caught one leaves the")
-    out.append("exit code to the script.")
-    out.append("")
-    out += _table(API_DOC_REFUSAL_HEADER, API_DOC_REFUSAL_RULE, _refusal_rows(name, module))
-    gui = gui_module(payload)
-    if gui is not None:
-        out.append("")
-        out.append(API_DOC_GUI_HEADING)
-        out.append("")
-        out += list(API_DOC_GUI_LEAD)
-        out.append("")
-        out += _table(API_DOC_MODULE_HEADER, API_DOC_MODULE_RULE, _module_rows(gui))
-        out += _entry_note_lines(API_DOC_GUI_KEY, gui)
-        out.append("")
-        out += list(API_DOC_GUI_REFUSAL_LEAD)
-        out.append("")
-        out += _table(API_DOC_REFUSAL_HEADER, API_DOC_REFUSAL_RULE,
+# ============================ 渲染 ============================
+
+def _marker_lines(payload, name):
+    """一个 marker 换成的那几行（**整段**来自出口；名字不认识 -> 抛并点名它认识的那些）。"""
+    module = payload.get(API_DOC_MODULE_KEY) or {}
+    if name == MARKER_VERSION:
+        return [API_DOC_VERSION_PREFIX + str(payload.get("version") or "")]
+    if name == MARKER_SCHEMA:
+        return [API_DOC_SCHEMA_PREFIX + "%s" % payload.get("schema", "")]
+    if name == MARKER_MODULE_ENTRIES:
+        return _table(API_DOC_MODULE_HEADER, API_DOC_MODULE_RULE, _module_rows(module))
+    if name == MARKER_EXIT_CODES:
+        return _table(API_DOC_CODE_HEADER, API_DOC_CODE_RULE,
+                      [(row.get("code", ""), row.get("outcomes", ""), row.get("meaning", ""))
+                       for row in (payload.get("exit_codes") or [])])
+    if name == MARKER_MODULE_REFUSALS:
+        return _table(API_DOC_REFUSAL_HEADER, API_DOC_REFUSAL_RULE,
+                      _refusal_rows(str(module.get("name") or ""), module))
+    if name == MARKER_GUI_ENTRIES:
+        return _table(API_DOC_MODULE_HEADER, API_DOC_MODULE_RULE,
+                      _module_rows(gui_module(payload) or {}))
+    if name == MARKER_GUI_REFUSALS:
+        gui = gui_module(payload) or {}
+        return _table(API_DOC_REFUSAL_HEADER, API_DOC_REFUSAL_RULE,
                       _refusal_rows(str(gui.get("name") or ""), gui))
-    out.append("")
-    out.append(API_DOC_READING_HEADING)
-    out.append("")
-    out += list(API_DOC_READING_LEAD)
-    out.append("")
-    out.append(API_DOC_PREVIEWS_HEADING)
-    out.append("")
-    out += list(API_DOC_PREVIEWS_LEAD)
-    out.append("")
-    out.append(API_DOC_OPERATORS_HEADING)
-    out.append("")
-    out.append("One section per visible entry. An internal entry (an acceptance instrument) is")
-    out.append("registered and callable, but it is not listed here and not in --help.")
+    if name == MARKER_OPERATORS:
+        return _operator_section_lines(payload)
+    raise ValueError("the prose source of the Python API document carries the marker %s%s%s, which"
+                     " this renderer does not know (it knows: %s)"
+                     % (MARKER_PREFIX, name, MARKER_SUFFIX, ", ".join(MARKERS)))
+
+
+def _operator_section_lines(payload):
+    """逐算子那几节：一节一个标题 + 出口那一句摘要 + 上下文与写入那两行 + 参数表（或"不收参数"）。
+
+    整段由出口渲染（顺序 = 出口报出来的可见算子顺序），那一节的标题也是出口里的名字。
+    """
+    out = []
     for entry in visible_operators(payload):
         out.append("")
         out.append(API_DOC_SECTION_PREFIX + str(entry.get("name", "")))
@@ -431,8 +330,8 @@ def api_doc_lines(payload):
         out.append(str(entry.get("summary", "")))
         out.append("")
         out.append(API_DOC_CONTEXT_PREFIX +
-                     ("required: %s" % ", ".join(entry.get("context_requirements") or [])
-                      if entry.get("requires_context") else "not required"))
+                   ("required: %s" % ", ".join(entry.get("context_requirements") or [])
+                    if entry.get("requires_context") else "not required"))
         out.append("")
         out.append("writes edit data: %s" % ("yes" if entry.get("writes_edit_data") else "no"))
         out.append("")
@@ -441,21 +340,83 @@ def api_doc_lines(payload):
             #   类型那一列照抄出口那一格（param_type_name() 的写法），渲染侧一个类型名字都不写：
             #   它是**声明**的一部分，出处只有出口那一处。
             out += _table(API_DOC_PARAM_HEADER, API_DOC_PARAM_RULE,
-                         [("--%s" % param.get("name", ""),
-                           "yes" if param.get("required") else "no",
-                           str(param.get("type", "")),
-                           param.get("help", ""))
-                          for param in params])
+                          [("--%s" % param.get("name", ""),
+                            "yes" if param.get("required") else "no",
+                            str(param.get("type", "")),
+                            param.get("help", ""))
+                           for param in params])
         else:
             out.append(API_DOC_NO_PARAMETERS)
+    return out
+
+
+def _region_body(lines, index):
+    """`{{window_module}}` 那一对之间的那几行 -> (那几行, 关掉那一对之后的下标)。
+
+    没关上 -> 抛：那一组的边界只有一处，缺了收尾那一行就没有"这一组到哪儿为止"这句话。
+    """
+    body = []
+    depth = 1
+    for position in range(index + 1, len(lines)):
+        line = lines[position]
+        if is_marker(line) and marker_name(line) == MARKER_GUI_OPEN:
+            depth += 1
+        elif is_marker(line) and marker_name(line) == MARKER_GUI_CLOSE:
+            depth -= 1
+            if depth == 0:
+                return body, position + 1
+        body.append(line)
+    raise ValueError("the prose source opens the marker %s%s%s and never closes it (expected %s%s%s"
+                     " later in the file): without that pair there is no \"where this group ends\""
+                     % (MARKER_PREFIX, MARKER_GUI_OPEN, MARKER_SUFFIX,
+                        MARKER_PREFIX, MARKER_GUI_CLOSE, MARKER_SUFFIX))
+
+
+def _expand(payload, lines):
+    """散文源那几行 -> 文档那几行：marker 换成出口渲染的那一段，给别处读的那几行不进文档。"""
+    out = []
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        if is_held(line):
+            index += 1
+            continue
+        if not is_marker(line):
+            out.append(line)
+            index += 1
+            continue
+        name = marker_name(line)
+        if name == MARKER_GUI_OPEN:
+            body, index = _region_body(lines, index)
+            #   这个前端**真的**报了界面层那一块才渲染这一组：缺席 = 这一版没有这一层（不是空表）。
+            if gui_module(payload) is not None:
+                out += _expand(payload, body)
+            continue
+        if name == MARKER_GUI_CLOSE:
+            raise ValueError("the prose source carries the marker %s%s%s without the marker %s%s%s"
+                             " that has to open it first"
+                             % (MARKER_PREFIX, MARKER_GUI_CLOSE, MARKER_SUFFIX,
+                                MARKER_PREFIX, MARKER_GUI_OPEN, MARKER_SUFFIX))
+        out += _marker_lines(payload, name)
+        index += 1
+    return out
+
+
+def doc_lines(payload, prose=None):
+    """整份文档的每一行：散文源那一条骨架 + 每个 marker 换成的那一段（顺序 = 散文源的顺序）。
+
+    prose 给定则用给定那一份（判据的反证用它，不必去改磁盘上的散文源）；不给则读散文源那一个文件。
+    """
+    lines = prose_lines() if prose is None else [str(line) for line in prose]
+    out = _expand(payload, lines)
     while out and out[-1] == "":
         out.pop()
     return out
 
 
-def api_doc_text(payload):
+def api_doc_text(payload, prose=None):
     """整份文档的文本（恒为 LF，末尾一个换行）。"""
-    return chr(10).join(api_doc_lines(payload)) + chr(10)
+    return chr(10).join(doc_lines(payload, prose)) + chr(10)
 
 
 TABLE_HEADERS = (API_DOC_PARAM_HEADER, API_DOC_PARAM_RULE, API_DOC_MODULE_HEADER,
@@ -570,7 +531,7 @@ def api_doc_module_example(text):
 def api_doc_sections(text):
     """文档解析回结构：{算子名: {"summary", "context", "writes", "params"}}。
 
-    这是**判据那一侧**的读法，与 api_doc_lines() 的写法共用上面那组常量。
+    这是**判据那一侧**的读法，与 _operator_section_lines() 的写法共用上面那组常量。
     """
     sections = {}
     state = {"name": None, "block": []}
@@ -778,13 +739,44 @@ def api_doc_entry_sections(text):
     return sections
 
 
-def _entry_note_problems(payload, text):
+def prose_entry_notes(prose=None):
+    """散文源里"某一条 entry 的用法介绍"那些名字 -> [(组, 名字)]（顺序 = 散文源里的顺序）。
+
+    一节的身份是（组，标题）：散文源里 `### <名字>` 那一节是那一条 entry 的介绍，行里的
+    `<!-- skill/<名字>: ... -->` 是它的索引那一句 —— 两者都挂在它上面最近的那个 `## ` 组底下
+    （那正是"一句话跟着它那一节走"这句话可判的地方）。这是**判据那一侧**的读法：渲染器那张
+    "哪条 entry 有介绍"的表搬进散文源之后，那张表就是散文源，所以"表里还留着一条出口不报的
+    entry"按它判（见 _entry_note_problems 的 entry-note-stale）。
+    """
+    lines = prose_lines() if prose is None else [str(line) for line in prose]
+    found = []
+    group = ""
+    for line in lines:
+        if line.startswith(API_DOC_GROUP_PREFIX):
+            group = line.strip()
+            continue
+        if line.startswith(API_DOC_SECTION_PREFIX):
+            #   `### Exit codes` 与 `### Refusals` 说的是整块模块，不是某一条 entry 的介绍。
+            if line.strip() in API_DOC_MODULE_OTHER_SECTIONS:
+                continue
+            found.append((group, line.strip()[len(API_DOC_SECTION_PREFIX):].strip()))
+            continue
+        if is_held(line):
+            key = held_key(line)
+            if key.startswith(HELD_SKILL_PREFIX):
+                found.append((group, key[len(HELD_SKILL_PREFIX):]))
+    return found
+
+
+def _entry_note_problems(payload, text, prose=None):
     """每条 entry 与它那一节用法介绍**双向**对账 -> [点名的行]（空 = 一致）。
 
     三个方向都判：出口报的每条 entry 在它那一组底下必须有一节（正文 + 一段示例）；文档里多出来的
-    那几节（出口没报的名字）必须红；渲染器那张表里的名字出口也得报过（否则那一行是旧的）。
+    那几节（出口没报的名字）必须红；那一条 entry 的介绍出口也得报过（否则那一行是旧的 —— 今天那张
+    表就是散文源，见 prose_entry_notes）。prose 给定则判给定那一份（反证用它）。
     """
     sections = api_doc_entry_sections(text)
+    notes = prose_entry_notes(prose)
     wanted = {}
     problems = []
     for key, group in API_DOC_ENTRY_NOTE_GROUPS:
@@ -796,11 +788,11 @@ def _entry_note_problems(payload, text):
         entries = [str(entry.get("name", "")) for entry in (block.get("entries") or [])]
         for name in entries:
             wanted[name] = group
-        for known_key, name, _prose, _example, _sentence in API_DOC_ENTRY_NOTES:
-            if known_key == key and name not in entries:
-                problems.append("entry-note-stale: the renderer holds an introduction for %r and the"
-                                " module block %r of this exit does not report that entry"
-                                % (name, key))
+        for name in sorted(set(entry for known_group, entry in notes if known_group == group)
+                           - set(entries)):
+            problems.append("entry-note-stale: the prose source holds an introduction for %r and the"
+                            " module block %r of this exit does not report that entry"
+                            % (name, key))
     for name in sorted(wanted):
         if name not in sections:
             problems.append("entry-note-missing: the document has no introduction for the module entry"
@@ -892,18 +884,24 @@ def _deleted_group_problems(payload, text):
     return problems
 
 
-def api_doc_problems(payload, text):
-    """文档 == 那个出口。-> [点名的行]（空 = 一致；每条都说清判了什么 / 期望 / 实际）。
+def api_doc_problems(payload, text, prose=None):
+    """文档 == 那个出口（外加散文源那一侧"这一条 entry 的介绍还在不在"那一条）。
+
+    -> [点名的行]（空 = 一致；每条都说清判了什么 / 期望 / 实际）。
 
     双向：出口有的可见算子文档里必须有（且**逐参数**对得上），文档有的算子出口里也必须有；
     出口报的两块模块（算子层与界面层）各与它自己那一节双向对账 —— 界面层那一块只在出口真的有那一层
     时才出现，所以"这一版有哪几层"这句话在文档里与出口里是同一个答案；
     另加一条消极判词：票 08 删掉的那一组（出口顶层那把键 / 文档里那一节）不许回来。
+
+    prose 给定则散文源那一侧判给定那一份（反证用它，不必去改磁盘上那份散文源）；不给则读
+    tools/api_doc_prose.md 那一个文件 —— 与 control_port_doc 那个口子同形。
     """
+    lines = prose_lines() if prose is None else [str(line) for line in prose]
     problems = _version_problems(payload, text)
     problems += _module_problems(payload, text)
     problems += _gui_module_problems(payload, text)
-    problems += _entry_note_problems(payload, text)
+    problems += _entry_note_problems(payload, text, lines)
     problems += _operator_problems(payload, text)
     problems += _deleted_group_problems(payload, text)
     return problems

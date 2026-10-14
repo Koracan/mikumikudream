@@ -1155,17 +1155,26 @@ class CounterProofTest(unittest.TestCase):
         self.assertIn("execute_operator_renamed", joined, joined)
 
     def test_an_introduction_for_an_entry_the_exit_does_not_report_turns_it_red(self):
-        """渲染器那张表里多一行（出口没报那个 entry）⇒ 红并点名它：那张表不许留旧行。"""
-        saved = api_doc.API_DOC_ENTRY_NOTES
-        try:
-            api_doc.API_DOC_ENTRY_NOTES = tuple(saved) + (
-                (api_doc.API_DOC_MODULE_KEY, "fake_entry", ("x",), ("y",), "z"),)
-            problems = api_doc.api_doc_problems(self.payload, api_doc.api_doc_text(self.payload))
-        finally:
-            api_doc.API_DOC_ENTRY_NOTES = saved
-        self.assertTrue(problems, "a stale row in the renderer's table is still green => that"
-                                  " criterion spins on nothing")
+        """那张表里多留一行（出口没报那个 entry）⇒ 红并点名它：那张表不许留旧行。
+
+        【票 07 重锚】那一条"哪条 entry 有介绍"的表从渲染器搬进了散文源，所以注入点从模块常量改成
+        **给定散文**（api_doc_problems 的 prose 口子）—— 判的还是同一件事：那一行出口没报过。注入
+        落在散文源的一行上，所以它**不改那份文档的字节**（下面那一条对照就是这件事），于是"逐字节
+        相同"看不见它，只有这条对账看得见。
+        """
+        prose = list(api_doc.prose_lines())
+        where = prose.index(api_doc.API_DOC_SECTION_PREFIX + "execute_operator")
+        prose.insert(where + 1, "<!-- skill/fake_entry: one sentence for an entry this exit does not"
+                                " report -->")
+        self.assertEqual(api_doc.api_doc_text(self.payload, prose),
+                         api_doc.api_doc_text(self.payload),
+                         "that stale row changed the document's bytes => this arm is not about"
+                         " the table the criterion reads")
+        problems = api_doc.api_doc_problems(self.payload, api_doc.api_doc_text(self.payload), prose)
+        self.assertTrue(problems, "a stale row in the table is still green => that criterion spins on"
+                                  " nothing")
         self.assertIn("fake_entry", "\n".join(problems))
+        self.assertIn("entry-note-stale", "\n".join(problems))
 
     def test_one_parameter_flag_drifting_turns_it_red(self):
         text = self.text.replace("| --model | yes | text |", "| --model | no | text |", 1)
