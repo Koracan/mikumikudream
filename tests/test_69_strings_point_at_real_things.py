@@ -200,7 +200,7 @@ class TheNonFiniteRefusalNamesItsOwnApplicabilityDomainTest(unittest.TestCase):
 
     def test_the_refusal_points_at_the_gate_that_defines_the_domain(self):
         lines = log_lines(self.refused_run, "is not a finite float")
-        problems = pointer_problems(lines[0], "src/session/project_file.cpp")
+        problems = pointer_problems(lines[0], "src/session/project_file_json.cpp")
         self.assertEqual(problems, [], "the pointer in the refusal points at nothing: %s\nthe original sentence: %s" % (problems, lines[0]))
         body = read_text(os.path.join(ROOT, "src", "session", "project_file.cpp"))
         write_at = body.find("bool project_write(")
