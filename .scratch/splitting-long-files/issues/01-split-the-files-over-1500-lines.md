@@ -124,9 +124,29 @@ xargs wc -l < /tmp/files.txt | awk '$1 > 1500 && $2 != "total"' | sort -rn
 - **两处机器改动**我逐行读了：`tests/run_all_tiers.py` 那条 glob 从 `test_84_*` 收窄成 `test_84_api_json_exit*`（判的东西"后缀不影响收集集"一个字没变，夹具模块名也没换）；`tests/run_all_collect.py` 只改了那一族的预算行。
 - **读数**：快档 2644/0（252.3s）+ 自检档 260/0（126.5s）+ 集成全量档（见本节末那一趟）。
 
+### 批 4a —— 已落地 main（`b03d4c1c`，一笔）
+
+| 原文件（拆前） | 拆成 | 最大碎片 |
+|---|---|---|
+| `src/gui/main.cpp` 1708 | 4 份 + 1 份内部头 | 1168 |
+
+- `main.cpp` 246（进程入口分派 + `--help` 的两段式解析）；
+- `entry_commands.cpp` 239（不是"开窗口"的那几条入口：版本 / 自检 / 冒烟 / Python 脚本 / 截图，以及它们要的那点环境）；
+- `window_probe.cpp` 1168（窗口探针那一跑：把入口参数解析成请求 / 按 op 逐条判 / 把每条的读数打成人读的证据行 / 在离屏窗口里跑完）；
+- `window_launch.cpp` 235（窗口怎么被建起来 + 入口声明表怎么渲染帮助、怎么按 switch 分派）；
+- `main_internal.h` 55（跨文件用到的那 15 个助手 + 探针的请求结构）。
+
+唯一一处 linkage 改动：那 15 个名字从"同一个编译单元的匿名命名空间"搬进 `mmdm::gui::main_detail`（**定义仍各自只有一处**），四个 `.cpp` 各带一句 `using namespace`，所以**调用点一个字没动**；`src/gui/CMakeLists.txt` 是 `file(GLOB … CONFIGURE_DEPENDS)` ⇒ 新 `.cpp` 自动进目标，构建配方没动。
+
+**lead 独立复核**：逐行多集比 —— 原 1709 行**缺 0 行**（连那个匿名命名空间的尾括号都算上了）；行数我自己量的，最大 1168，全部 ≤1500；两条跟着走的机器逐行读过（`test_59` 的指针跟着 `window_probe_request_from` 搬到 `window_probe.cpp`；`test_82` 的 `SCAN_FILES` 那一行按它自己算出来的 `gui_files_with_sites()` 换 —— 那张表是**双向**判，所以没放松）。
+
+**两处拍板**（实现者报上来的）：① `window_probe.cpp` 1168 **不再切**（已满足 ≤1500；再切要把十来处证据打印函数塞进内部头，耦合变多，而"逐 op 检查 + 证据打印"与"那一跑"本来就是同一件事的两半）；② `main_detail` + `using namespace` **维持**（这一票最值钱的属性就是"调用点没动"，那个名字空间是文件局部的、声明就摆在 `main_internal.h`；批 1 用显式限定是因为 `mmdm` 里会撞名，性质不同，不必强求一致）。
+
+**读数**：快档 2644/0（311.0s）+ 自检档 260/0（124.3s）+ 集成全量档 **3046/0**（`20261014T200036Z-full-j8.txt`，596.5s）。窗口冷启一处没变（拆的是 C++ 的装法不是行为）：`test_59` 26 / `test_82` 19 / `test_87` 532 / `test_90` 197 / `test_28` 28 / `test_91` 31 —— 预算不用重锚。
+
 ### 队列（按"文件空出来才拆"）
 
-- **批 4（等 cli-session-host 的票 04 落地）**：`src/control/control_port.cpp`（2338）与 `src/gui/main.cpp`（1708）—— 04 正在改前者（它是那一票的主战场），后者要看 04 有没有碰；这两份一空出来就交出去。
+- **批 4b（等 cli-session-host 的票 04 落地）**：`src/control/control_port.cpp`（2483）—— 04 是那一票的主战场，等它 rebase 合进 main 再交出去。
 - 之后依次：05 之后的 `src/session/` 那四份（app_session 3446 / timeline 2888 / gizmo_session 2283 / project_file 1534）；06 之后的 `tests/test_92_control_port.py`（3662）；07 之后的 `tools/check_portable.py`（1983）；10 之后的 `src/cli/embedded_python.cpp`（1509）。
 
 ## Comments
