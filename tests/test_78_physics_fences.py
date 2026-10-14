@@ -727,7 +727,7 @@ class GuardTest(unittest.TestCase):
 
     #: substep() 那三条**生产路径不可达**的防御性警戒（physics_driver.h:34-41 与
     #: skeleton_evaluator.cpp:568-574 都先 begin_frame()、下标恒合法、step_seconds 恒由 profile 算）：
-    #: 红臂只能由 src/physics/physics_probe_operator.cpp 的 SubstepInjector（--inject_substep）提供。
+    #: 红臂只能由 src/physics/physics_probe_internal.h 的 SubstepInjector（--inject_substep）提供。
     #: 判据按"那条警戒出现了"判，**不按 warnings 总数判** —— no-begin-frame 会连带一条 world-rewound
     #: （世界被迫在 substep() 里建起来），那是注入的必然副作用，不是这条判据要判的东西。
     UNREACHABLE_GUARDS = (

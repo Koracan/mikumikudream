@@ -20,7 +20,7 @@
 
 红臂（都不动工作树：在真实文件的**内存副本**上做）
 -----------------------------------------------
-* 往 src/physics/physics_probe_operator.cpp 里插一份 float 轴四元数构造 + ry*rx*rz -> 点名它那一行；
+* 往 src/physics/physics_probe_scenes.cpp 里插一份 float 轴四元数构造 + ry*rx*rz -> 点名它那一行；
 * 往 src/physics/physics_driver.h 里插一份 elem(k) 分解 -> 点名它那一行；
 * 把已登记那一处的乘积顺序从 ry*rx*rz 改成 ry*rz*rx -> 点名 src/physics/math.h 的约定行。
 
@@ -241,7 +241,7 @@ class OneImplementationPerEngineMathTest(unittest.TestCase):
                          + "\n".join(offenders_now))
 
     def test_a_second_float_euler_to_basis_copy_names_its_line(self):
-        rel = "src/physics/physics_probe_operator.cpp"
+        rel = "src/physics/physics_probe_scenes.cpp"
         line, files = patched(rel, "constexpr float kTilt30Deg", SECOND_FLOAT_COPY.lstrip("\n")
                               + "constexpr float kTilt30Deg")
         hits = offenders(files)

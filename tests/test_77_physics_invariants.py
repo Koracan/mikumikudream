@@ -1687,7 +1687,7 @@ def frame_rows(data):
 class TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest(unittest.TestCase):
     """判据 ：重建世界看的是**世界输入水印**，不是帧号。
 
-    缝的形状（`--inject_input_change`，见 src/physics/physics_probe_operator.cpp 的 InputChangeInjector）：
+    缝的形状（`--inject_input_change`，见 src/physics/physics_probe_internal.h 的 InputChangeInjector）：
     在第 INJECT_INDEX 帧先走一次正常的 begin_frame()，然后在**不改帧号**的前提下换一处输入，再对
     **同一个帧号**调一次 begin_frame()。结论读步进器报告里的 `PhysicsRunReport.world_rewound` 标志与两个
     世界水印（`physics_world_digest`，来源是 `ResolvedPhysicsInputs`）—— 都读字段，不读散文。
@@ -1847,7 +1847,7 @@ class TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest(unittest.TestCase):
 GROUND_SCENE = "collision-demo"          # 掩码把地面排除的那两个球（唯一能分辨「豁免在不在」的合成场景）
 GROUND_SCENES = ("three-modes", "clamp", "extremes", "chain-clean", "pendulum-static", "collision-demo")
 GROUND_FRAMES = 240                      # 与字节墙同一段（不是新造的一段）
-BALL_REST_HEIGHT = 0.2                   # 球的**形状半径**：physics_probe_operator.cpp 的 make_body(..., Vec3{0.2f,
+BALL_REST_HEIGHT = 0.2                   # 球的**形状半径**：physics_probe_scenes.cpp 的 make_body(..., Vec3{0.2f,
                                          # 0, 0}, ...) —— 期望值是场景自己写死的那个半径，不是物理算出来的
 #: ε 的量级与理由（判「掉穿」，不判「接触解算的第几位」）：
 #:   * 今天实测的最坏值是 **+0.2**（= 球半径；静止刚体正正停在半径高度上，穿透是 0），所以 -ε 这一侧本来
