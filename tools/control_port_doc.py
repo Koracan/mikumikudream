@@ -496,7 +496,7 @@ def prose_number_problems(prose):
 
     这是"散文不许手写那一格数"那一半：协议号里也有一个数字，所以同一条判据连着协议号一起判。
     一个实现住在 prose_forms.prose_number_problems（三份散文源共用）；反证见
-    tests/test_84_api_json_exit.py 的 TheControlPortDocumentCounterProofTest。
+    tests/test_84_api_json_documents.py 的 TheControlPortDocumentCounterProofTest。
     """
     return prose_forms.prose_number_problems(prose, "control-port")
 

@@ -8,7 +8,7 @@
 * 快档（这个模块）：需要打包产物，所以缺便携构建时响亮 skip（理由带全部候选路径与取回命令，
   由 tests/portable_support.py 给）。
 * 文档 == 出口那条**集合 + 逐字节**判据在这里跑；渲染器那一半（版本只有一处、没有绝对路径、
-  没有生成时间、行尾恒 LF）不需要包，在 tests/test_84_api_json_exit.py 里判。
+  没有生成时间、行尾恒 LF）不需要包，在 tests/test_84_api_json_documents.py 里判。
 """
 import io
 import json
