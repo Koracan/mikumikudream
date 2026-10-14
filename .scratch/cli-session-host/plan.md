@@ -23,7 +23,8 @@ base 提交：`a9126f84`（工作树干净；设计那批在 `7ac1e050` / `02a74
 
 - 01 **landed**（main `b1a1fe4a`）—— 会话实现住进 `src/session/`（不链 Qt 的 `mmdm_session`）；lead 独立复核：快档 2620/0、全量档 3022/0、自检档 260/0，库图逐条查过。
 - 02 **landed**（main `838b8e4a` + 补账 `3f2cc1e9`）—— 宿主持有会话 + 控制端口 + 串行队列（`src/control/host.*`），端口核心搬进 `src/control/`（不链 Qt），窗口是宿主上的视图；`state` 那块渲染落进共享那一半（`src/session/session_state_json.*`）。lead 独立复核：快档 2620/0、集成全量档 3022/0、自检档 260/0。
-- 03 **在跑**（工作树 `../mmdm-wt-03`，分支 `clihost/03`，从 `3f2cc1e9` 切出）—— 第一台没有窗口的宿主。注：这个 agent 第一次**静默退出**过（未提交的改动留在树里），已唤醒续做。
+- 03 **landed**（main `e40c5040`）—— 第一台没有窗口的宿主：`mmdm --session start|stop|host` 三条手势（不作算子、不带值点名拒绝）、父进程有界等待后印端口与 pid（超时"什么都没发生"并收掉子进程）、无视图宿主上 `state` 走共享渲染、新增控制类 `quit`、新判据 `tests/test_133_the_first_windowless_host.py`（24 例，正控 + 反证 + 对照臂；runner 自己那行 `window_cold_starts=0`）。lead 独立复核：快档 2644/0、自检档 260/0、集成全量档 3046/0。注：这个 agent 第一次**静默退出**过（未提交的改动留在树里），唤醒后续做并交付。
+- 04 **在跑**（工作树 `../mmdm-wt-04`，分支 `clihost/04`，从 `e40c5040` 切出）—— 端口按宿主**编译期组合**界面层那一半。
 - 另有一条**独立**的票在并行跑：`.scratch/splitting-long-files/`（拆 >1500 行的文件，工作树 `../mmdm-wt-split`，分支 `split/01`）—— 它不进本 feature 的依赖链，按"文件不冲突才拆"的节奏由 lead 喂下一批。
 
 ## 现场纪律
