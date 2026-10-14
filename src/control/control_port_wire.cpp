@@ -43,6 +43,10 @@ namespace mmdm {
 
 using namespace mmdm::control_port_detail;
 
+//   收摊那一刻等"手里的答案写出去"的上限（拍数；一拍 = control_port_poll_interval_ms()）。
+//   它只管**已经组装好**的那几条，所以闲时一点都不花。
+constexpr int kShutdownFlushTicks = 20;
+
 void ControlPort::Impl::set_non_blocking(SOCKET socket)
     {
         u_long mode = 1;
@@ -168,7 +172,31 @@ void ControlPort::Impl::wire_loop()
             wakeup.wait_for(lock, std::chrono::milliseconds(control_port_poll_interval_ms()));
             if (stop_requested) break;
         }
+        //   收摊之前把**已经组装好、还没写完**的答案写完：宿主那条线程在"让它退"那一刻交回来的
+        //   那几条（正在被中断的那条请求自己那封答案就在里面）不该跟着连接一起消失 —— 这条线的
+        //   读法是"一封请求一封答案"。它**有界**：一条一直不回来的活不在这里等（它还没组装出
+        //   答案），而写不出去的答案有它自己的名字（dropped / send_errors / undelivered）。
+        //   闲时这一遍立刻返回（没有东西在往出走），所以正常收摊一点都没变慢。
+        for (int flush = 0; opened && flush < kShutdownFlushTicks; ++flush) {
+            if (nothing_is_going_out()) break;
+            wire_tick();
+            if (nothing_is_going_out()) break;
+            std::unique_lock<std::mutex> lock(mutex);
+            wakeup.wait_for(lock, std::chrono::milliseconds(control_port_poll_interval_ms()));
+        }
         close_all();
+    }
+
+    //   还有没有"已经组装好、这一拍还没写完"的答案（见上面收摊那一遍）。一次发送只写它这一拍
+    //   能写的部分，所以一条大答案可能要几拍才写完。
+bool ControlPort::Impl::nothing_is_going_out() const
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (!finished.empty()) return false;
+        for (const Client& client : clients) {
+            if (!client.dead && client.answered && client.sent < client.outgoing.size()) return false;
+        }
+        return true;
     }
 
     //   一次线那一侧的轮询：accept / 收 / 交给队列 / 两条超时 / 收答案 / 写 / 收尸。
@@ -631,9 +659,9 @@ void ControlPort::Impl::mark_the_quit_answer_as_out(unsigned long long sequence)
         quit_cv.notify_all();
     }
 
-    //   端口线程**直接**把一条答案交给它那条连接：控制类回答，以及 kill 清掉的那些排队请求的
-    //   具名拒绝。同一条线程，所以不经过 finished 那条交回的路 —— 窗口线程被卡住时这条路照样
-    //   走得通。回完即关由 write_clients() 照旧负责。
+    //   端口线程**直接**把一条答案交给它那条连接：控制类回答，以及清队列那一刻给每条排队请求的
+    //   具名拒绝（kill 与"让宿主退"那一条读的是同一处）。同一条线程，所以不经过 finished 那条交回
+    //   的路 —— 窗口线程被卡住时这条路照样走得通。回完即关由 write_clients() 照旧负责。
 void ControlPort::Impl::deliver_on_wire(unsigned long long sequence, const std::string& body)
     {
         Client* client = nullptr;

@@ -393,6 +393,15 @@ struct ControlFacts {
     long long abandoned = 0;
 };
 
+//   一次「清空队列 + 中断正在跑的那条」的读数：做这件事的是端口线程（**那一处**实现），
+//   调用方拿它拼自己那句话（kill 说"杀掉了什么"，退出说"这一台要走了，排队的那几条各回了一句"）。
+struct ClearedWork {
+    RunningRequest victim;      // 杀掉的那一条（active == false ⇒ 什么都没在跑）
+    long long cleared = 0;      // 清掉了几条排队的（每一条都当场各回了一句具名拒绝）
+    bool interrupted = false;   // 真的发出了那一次解释器中断（只在解释器里有一段 Python 在跑时才发）
+    std::string victim_text;    // 那一条的人读描述（"哪条请求、谁的、跑了多久"一句话）
+};
+
 struct Client {
     SOCKET socket = INVALID_SOCKET;
     unsigned long long sequence = 0;   // 这条连接的那一条请求 / 答案的序号
@@ -598,10 +607,18 @@ struct ControlPort::Impl {
     void write_clients();
     void apply_send_timeout();
     void reap_dead();
+    //   此刻还有没有**已经组装好、还没写完**的答案（收摊之前那一遍等的是它；只有端口线程问它）。
+    bool nothing_is_going_out() const;
     void mark_the_quit_answer_as_out(unsigned long long sequence);
     void deliver_on_wire(unsigned long long sequence, const std::string& body);
     PortOutcome do_status(const PendingRequest& item);
-    PortOutcome do_quit(const PendingRequest& item);
+    //   「清空队列 + 中断正在跑的那条」只有这一处实现：**退出**（quit）与 kill 是同一类语义
+    //   （绕开队列、每条排队的请求各回一句具名拒绝、正在跑的那条被中断），所以两条路读的是
+    //   同一个函数，不写第二份。why 是那句拒绝里的**原因半句**（谁把它清掉的），由调用方给。
+    ClearedWork clear_the_running_one_and_the_queue(const std::string& why, ControlFacts* facts);
+    //   quit 也是控制类那一封：它自己多带一块 control（此刻在跑的是哪一条 / 清掉了几条），
+    //   与 kill 读的是同一处事实。
+    PortOutcome do_quit(const PendingRequest& item, ControlFacts* facts);
     PortOutcome do_kill(const PendingRequest& item, ControlFacts* facts);
     void answer_control_request(const std::string& text, const PendingRequest& item);
     PortOutcome run_request(const std::string& text);

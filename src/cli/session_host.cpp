@@ -9,9 +9,11 @@
 #endif
 
 #include "control/control_port.h"              // ControlPort / PortWireStart（不链 Qt 的核心那一半）
-#include "control/control_port_declaration.h"  // 协议号 / 绑定地址 / 轮询间隔 / 三条限额
+#include "control/control_port_declaration.h"  // 协议号 / 绑定地址 / 轮询间隔 / 三条限额 / 那份端口文件的名字
 #include "control/host.h"                      // 宿主（一个进程里至多一台）与它那两条缝
+#include "io/json_writer.h"                    // 那份端口文件与窗口那一跑写的是同一个形状
 #include "operators/registry.h"                // exit_code_* / log_line / LogLevel（各只有一份）
+#include "runtime/data_dirs.h"                 // 数据根：那份端口文件住那里（写之前先 ensure_data_dirs）
 #include "session/app_session.h"               // HostFacts（缺省那一份 = 没有界面层的宿主）
 #include "session/session_action_host.h"       // 会话动作**只碰会话**的那半（两台宿主共用的那一份实现）
 
@@ -19,6 +21,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -26,7 +29,24 @@
 namespace mmdm {
 namespace {
 
-// ============================ 这一条路的两个数 ============================
+//   --session 那三条手势（命令行**自己的**入口，不是算子 —— 它们不进窗口菜单、控制台与 mcp）：
+//
+//     * start：在这个程序的**便携数据根**上起一台**后台宿主**（终端立刻返回）。父进程有界等它把
+//       端口号发布出来，然后印出端口与 pid；这个数据根上已经有一台活着的宿主 ⇒ **具名拒绝**；
+//     * stop：让这个数据根上**那一台**宿主退。它**不带端口号**：哪一台由那块文件说
+//       （同一个数据根上至多一台宿主，所以"问谁"只有一种读法）；
+//     * host：宿主自己（内部那一条）：原地阻塞着跑，直到收到一条具名的 quit。
+//
+//   宿主的**生死与可见性**都落在这一份里，靠的是**一份端口文件**（<数据根>/config/ 里那一份，
+//   名字与形状来自 control/control_port_declaration.h —— 窗口那一跑写的是同一份）：宿主起来就写
+//   自己进去、干净退出就收掉它，于是"这个数据根上有没有宿主"与"它是哪一台（端口、pid）"读的是
+//   同一处。那份文件**陈旧**时（连一次问答收不到本方协议号的端口状态）点名清掉它，绝不当成一台
+//   活着的宿主。
+//
+//   宿主没有终端：它的 stdout 是父子之间那根管子、stderr 是 NUL。所以它做过什么读**会话账**，
+//   这里不新增日志文件。
+
+// ============================ 这一条路的三个数 ============================
 
 //   父进程等子进程发布端口号的**界**（毫秒）：它是"有界等待"这一条契约里的那个数 —— 到点就
 //   **什么都没发生**（刚起的那个子进程被收掉、父进程自己不印任何东西、rc=2）。
@@ -75,6 +95,14 @@ void refuse(const std::string& why)
     std::fflush(stderr);
 }
 
+//   一条**发生了但没有拦住什么**的话（清掉一份陈旧的端口文件之类）：走 stderr，带 [WARN] 标记。
+//   它不进 stdout —— 那一路上的行是"这一条手势的读数"，而这一句说的是这之前顺手做掉的一件事。
+void warn(const std::string& what)
+{
+    std::fprintf(stderr, "%s\n", mmdm::log_line(mmdm::LogLevel::Warn, what).c_str());
+    std::fflush(stderr);
+}
+
 std::string port_line(const char* tag, const std::string& address, int port, long long pid)
 {
     std::string line = tag;
@@ -107,6 +135,385 @@ bool number_field_of(const std::string& line, const char* name, long long* value
 //   拒绝，那条守卫抓的正是"这个调用方忘了交"）。1.6 与会话相机的那个默认 aspect 同一个比例。
 constexpr int kCanvasWidth = 1280;
 constexpr int kCanvasHeight = 800;
+
+// ============================ 那根线：一条请求一封答案 ============================
+
+struct PortExchange {
+    bool connected = false;
+    bool answered = false;
+    std::string body;      // 收回来那一封（NUL 之前的部分）
+    std::string problem;
+};
+
+//   socket 库的起停（整段起一次）：这一份里的每一次连接都在这一层里面 —— 每次连完就 WSACleanup
+//   的话，后面那一处判活的 socket 会连创建都失败，而那会被读成"那台宿主走了"（一句没有读数的
+//   断言，正是这一条路最不该有的东西）。
+struct SocketWorld {
+    bool ready = false;
+
+    SocketWorld()
+    {
+        WSADATA startup;
+        ready = ::WSAStartup(MAKEWORD(2, 2), &startup) == 0;
+    }
+    ~SocketWorld()
+    {
+        if (ready) ::WSACleanup();
+    }
+    SocketWorld(const SocketWorld&) = delete;
+    SocketWorld& operator=(const SocketWorld&) = delete;
+};
+
+//   一条请求一封答案：请求的结束就是那个 NUL 字节，客户端**不半关**（半关之后空闲的那条连接会被
+//   环境在两分钟处拆掉）。形态与仓里那套裸 socket 客户端一致。
+PortExchange exchange_with_the_host(int port, const std::string& request)
+{
+    PortExchange out;
+    SOCKET sock = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (sock == INVALID_SOCKET) {
+        out.problem = "no socket could be opened (Win32 error " +
+                      std::to_string(::WSAGetLastError()) + ")";
+        return out;
+    }
+    sockaddr_in target{};
+    target.sin_family = AF_INET;
+    target.sin_port = htons(static_cast<u_short>(port));
+    ::inet_pton(AF_INET, control_port_loopback_address(), &target.sin_addr);
+    if (::connect(sock, reinterpret_cast<sockaddr*>(&target), sizeof(target)) != 0) {
+        const int failure = ::WSAGetLastError();
+        ::closesocket(sock);
+        out.problem = "nothing is listening on " + std::string(control_port_loopback_address()) + ":" +
+                      std::to_string(port) + " (Win32 error " + std::to_string(failure) + ")";
+        return out;
+    }
+    out.connected = true;
+    //   读那一侧的界用**这条线自己那一个数**：响应从排队到写完的上限（三条限额之一）。
+    DWORD timeout = static_cast<DWORD>(control_port_send_timeout_ms());
+    ::setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&timeout),
+                 sizeof(timeout));
+
+    const std::string payload = request + std::string(1, '\0');
+    std::size_t sent = 0;
+    while (sent < payload.size()) {
+        const int wrote =
+            ::send(sock, payload.data() + sent, static_cast<int>(payload.size() - sent), 0);
+        if (wrote <= 0) {
+            out.problem = "the request could not be sent (Win32 error " +
+                          std::to_string(::WSAGetLastError()) + ")";
+            ::closesocket(sock);
+            return out;
+        }
+        sent += static_cast<std::size_t>(wrote);
+    }
+
+    std::string body;
+    char buffer[4096];
+    for (;;) {
+        const int got = ::recv(sock, buffer, sizeof(buffer), 0);
+        if (got <= 0) break;
+        body.append(buffer, static_cast<std::size_t>(got));
+        if (body.find('\0') != std::string::npos) {
+            out.answered = true;
+            body.erase(body.find('\0'));
+            break;
+        }
+        //   这一封不该有这么大：不接着读（那个上限就是这条线自己的请求上限）。
+        if (body.size() > control_port_max_request_bytes()) break;
+    }
+    if (!out.answered && out.problem.empty()) {
+        out.problem = "the port at " + std::string(control_port_loopback_address()) + ":" +
+                      std::to_string(port) + " closed without answering";
+    }
+    out.body = body;
+    ::closesocket(sock);
+    return out;
+}
+
+//   那台宿主走了吗：再连它一次。**只有"这里没人 listen 了"算它走了**（连接被拒）—— 这是"让它退"
+//   这件事的读数，不是那封答案里的自报。
+//
+//   剩下的每一档都说"不知道"（socket 都没建成 / 连接以别的方式失败），而"不知道"按**还在**算：
+//   那一头等的是到点，报的是"跑了但判定为否"。判据不许在没有读数的地方替产品说一句好话。
+bool it_has_gone_away(int port)
+{
+    SOCKET probe = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (probe == INVALID_SOCKET) return false;
+    sockaddr_in target{};
+    target.sin_family = AF_INET;
+    target.sin_port = htons(static_cast<u_short>(port));
+    ::inet_pton(AF_INET, control_port_loopback_address(), &target.sin_addr);
+    const int connected = ::connect(probe, reinterpret_cast<sockaddr*>(&target), sizeof(target));
+    const int failure = connected == 0 ? 0 : ::WSAGetLastError();
+    ::closesocket(probe);
+    return failure == WSAECONNREFUSED;
+}
+
+// ============================ 一份数据根、一台宿主 ============================
+//
+//   宿主在哪儿、还是不是活的：**唯一**一处读法是便携数据根里那份端口文件
+//   （<数据根>/config/<control_port_published_file_name()>）。它是"这个数据根上有一台宿主在服务"
+//   这句话的报出点，读它的人不止这一份代码（包里那个 mcp 客户端读的是同一份、同一个形状）——
+//   所以形状在这里不长第二份：写的就是窗口那一跑写的那几格。
+
+std::string join_path(const std::string& dir, const std::string& name)
+{
+    if (dir.empty()) return std::string();
+    if (name.empty()) return dir;
+    const char last = dir.back();
+    if (last == '/' || last == static_cast<char>(0x5C)) return dir + name;
+    return dir + "/" + name;
+}
+
+//   一份 JSON **对象**里那一格的原样文本（字符串去引号，数就是那串数字）。找不到 / 形状不对 ⇒
+//   false。它**不是**一个通用 JSON 解析器：它只读本方写的那两样（那份端口文件与端口状态那一封
+//   答案），所以不做转义、也不认嵌套。
+bool json_field_of(const std::string& json, const char* name, std::string* value)
+{
+    const std::string needle = std::string("\"") + name + "\"";
+    std::size_t at = 0;
+    for (;;) {
+        at = json.find(needle, at);
+        if (at == std::string::npos) return false;
+        std::size_t cursor = at + needle.size();
+        //   那一格的**名字**后面跟着的必须是 ':'（它也可能是某一段文本里的名字，那就接着往后找）。
+        //   空白照 JSON 收（手写的那一份会带空格；本程序自己写的是紧凑的）。
+        while (cursor < json.size() && json[cursor] == ' ') ++cursor;
+        if (cursor >= json.size() || json[cursor] != ':') {
+            at += needle.size();
+            continue;
+        }
+        ++cursor;
+        while (cursor < json.size() && json[cursor] == ' ') ++cursor;
+        if (cursor >= json.size()) return false;
+        if (json[cursor] == '"') {
+            const std::size_t end = json.find('"', cursor + 1);
+            if (end == std::string::npos) return false;
+            *value = json.substr(cursor + 1, end - cursor - 1);
+            return true;
+        }
+        std::size_t end = cursor;
+        while (end < json.size() && json[end] != ',' && json[end] != '}' && json[end] != ' ' &&
+               json[end] != '\n' && json[end] != '\r') {
+            ++end;
+        }
+        if (end == cursor) return false;
+        *value = json.substr(cursor, end - cursor);
+        return true;
+    }
+}
+
+struct PortFile {
+    bool exists = false;
+    bool readable = false;    // 在、而且读得回来一个端口号
+    std::string path;         // 那一份文件本来的位置（数据根拿不到时是空串）
+    std::string problem;      // exists == true 而 readable == false 时那一句点名
+    int port = 0;
+    long long pid = 0;        // 0 = 那一份里没写（或者写了个读不回来的）
+    std::string protocol;     // 那一份里报的协议号（读得到才有）
+};
+
+PortFile read_the_port_file()
+{
+    PortFile file;
+    const mmdm::DataDirs dirs = mmdm::resolve_data_dirs();
+    if (dirs.root.empty()) {
+        file.problem = dirs.error.empty()
+                           ? std::string("this program reports no portable data root, so there is "
+                                         "nowhere a host could publish itself")
+                           : dirs.error;
+        return file;
+    }
+    file.path = join_path(join_path(dirs.root, "config"), mmdm::control_port_published_file_name());
+    if (::GetFileAttributesA(file.path.c_str()) == INVALID_FILE_ATTRIBUTES) return file;
+    file.exists = true;
+    std::ifstream input(file.path.c_str(), std::ios::binary);
+    if (!input.good()) {
+        file.problem = "the port file " + file.path + " exists but cannot be read";
+        return file;
+    }
+    std::string body;
+    std::getline(input, body, '\0');
+    std::string port_text;
+    if (!json_field_of(body, "port", &port_text)) {
+        file.problem = "the port file " + file.path + " is not one JSON object with a 'port' field, so "
+                       "it says nothing about which host is here (it was written by a host of this "
+                       "program; delete it to start a host here)";
+        return file;
+    }
+    char* end = nullptr;
+    const long number = std::strtol(port_text.c_str(), &end, 10);
+    if (end == port_text.c_str() || *end != '\0' || number <= 0 || number > 65535) {
+        file.problem = "the port file " + file.path + " names the port '" + port_text +
+                       "', which is not a port number (delete it to start a host here)";
+        return file;
+    }
+    file.port = static_cast<int>(number);
+    std::string pid_text;
+    if (json_field_of(body, "pid", &pid_text)) file.pid = std::strtoll(pid_text.c_str(), nullptr, 10);
+    std::string protocol;
+    if (json_field_of(body, "protocol", &protocol)) file.protocol = protocol;
+    file.readable = true;
+    return file;
+}
+
+//   写**自己**那一份：只在宿主真的绑上了端口之后（它上面那几格来自那一次绑定的结论）。
+bool write_the_port_file(const std::string& path, const std::string& address, int port, long long pid,
+                         std::string* problem)
+{
+    if (path.empty()) {
+        *problem = "this program reports no portable data root";
+        return false;
+    }
+    //   仓里既有的规矩：写文件之前先把数据根建出来。
+    const mmdm::DataDirs dirs = mmdm::resolve_data_dirs();
+    std::string ensure_error;
+    if (!mmdm::ensure_data_dirs(dirs, &ensure_error)) {
+        *problem = "the portable data root could not be made ready (" + ensure_error + ")";
+        return false;
+    }
+    std::string body = "{";
+    body += json::quote("address") + ":" + json::quote(address);
+    body += "," + json::quote("port") + ":" + json::integer(port);
+    body += "," + json::quote("protocol") + ":" + json::quote(control_port_protocol());
+    body += "," + json::quote("pid") + ":" + json::quote(std::to_string(pid));
+    body += "," + json::quote("authentication") + ":" + json::quote("none");
+    body += "," + json::quote("limits") + ":" + control_port_limits_json();
+    body += "}\n";
+    std::ofstream output(path.c_str(), std::ios::binary | std::ios::trunc);
+    if (!output.good()) {
+        *problem = "cannot write " + path;
+        return false;
+    }
+    output << body;
+    output.flush();
+    if (!output.good()) {
+        *problem = "cannot write " + path;
+        return false;
+    }
+    return true;
+}
+
+//   收掉那一份端口文件：**只动这一个文件**，而且只当它还是**这一台**写的（端口号对得上、pid 也
+//   对得上）。换了一台宿主之后删掉它的文件，代价是别人看不见那一台。
+bool remove_the_port_file(const std::string& path, int port, long long pid)
+{
+    if (path.empty()) return false;
+    const PortFile file = read_the_port_file();
+    if (!file.readable || file.path != path) return false;
+    if (file.port != port) return false;
+    if (file.pid != 0 && pid != 0 && file.pid != pid) return false;
+    return std::remove(path.c_str()) == 0;
+}
+
+//   连一次问答判活：**只有**收得到一封报着本方协议号的端口状态才算"那里有一台宿主"。陈旧的端口
+//   文件、别人的服务、一个回环上没人听的端口都不算 —— 时间戳与"文件在不在"都不是读数，它们说不
+//   出那一头是谁。**不猜**：读不回来就是判否。
+struct Liveness {
+    bool connected = false;
+    bool answered = false;
+    bool ours = false;
+    std::string protocol_seen;
+    std::string problem;      // 判否时那一句点名（为什么不算活着）
+};
+
+Liveness ask_the_host(int port)
+{
+    Liveness out;
+    const PortExchange exchange = exchange_with_the_host(port, "{\"op\":\"status\"}");
+    out.connected = exchange.connected;
+    out.answered = exchange.answered;
+    out.problem = exchange.problem;
+    if (!exchange.answered) return out;
+    std::string protocol;
+    if (!json_field_of(exchange.body, "protocol", &protocol)) {
+        out.problem = "what answered there is not one port status (it has no protocol field)";
+        return out;
+    }
+    out.protocol_seen = protocol;
+    out.ours = protocol == std::string(control_port_protocol());
+    if (!out.ours) {
+        out.problem = "what answered there reports protocol=" + protocol + ", not " +
+                      std::string(control_port_protocol());
+    }
+    return out;
+}
+
+//   这个数据根上现在有哪一台宿主（问的是那份端口文件 + 一次**连一次问答**的判活）。清掉一份陈旧
+//   文件的那一步也在这里：判否之后立刻清，回答的是**同一个问题**（"这个数据根上有一台活着的宿主
+//   吗"）—— 分成两处的话，两处迟早会有一处忘了清。
+enum class HostHere { NoRoot, NoFile, Unreadable, Stale, Alive };
+
+struct HostLook {
+    HostHere state = HostHere::NoFile;
+    std::string path;
+    int port = 0;
+    long long pid = 0;
+    std::string protocol;
+    Liveness liveness;
+    std::string why;          // 取不到读数时那一句点名（NoRoot / Unreadable）
+    bool cleared = false;     // 那一份陈旧的文件真的被清掉了吗
+};
+
+HostLook look_for_the_host()
+{
+    HostLook look;
+    const PortFile file = read_the_port_file();
+    look.path = file.path;
+    if (file.path.empty()) {
+        look.state = HostHere::NoRoot;
+        look.why = file.problem;
+        return look;
+    }
+    if (!file.exists) {
+        look.state = HostHere::NoFile;
+        return look;
+    }
+    if (!file.readable) {
+        look.state = HostHere::Unreadable;
+        look.why = file.problem;
+        return look;
+    }
+    look.port = file.port;
+    look.pid = file.pid;
+    look.protocol = file.protocol;
+    look.liveness = ask_the_host(file.port);
+    if (look.liveness.ours) {
+        look.state = HostHere::Alive;
+        return look;
+    }
+    look.state = HostHere::Stale;
+    look.cleared = std::remove(file.path.c_str()) == 0;
+    return look;
+}
+
+//   「这个数据根上已经有一台宿主在服务」那一句具名拒绝（两次发起点名拒绝的就是它）。
+std::string already_serving_text(const HostLook& look, const char* gesture)
+{
+    return std::string(gesture) + ": a host is already serving this data root: port=" +
+           std::to_string(look.port) +
+           " pid=" + (look.pid > 0 ? std::to_string(look.pid) : std::string("(not in that file)")) +
+           ", published in " + look.path +
+           (look.protocol.empty() ? std::string() : (", protocol=" + look.protocol)) +
+           "; a second host was not started; nothing was done";
+}
+
+//   「那一份文件陈旧」那一句点名（清掉它这件事要说出来，不能悄悄做掉）。
+std::string stale_file_text(const HostLook& look)
+{
+    std::string what = "the port file " + look.path + " named " +
+                       std::string(control_port_loopback_address()) + ":" + std::to_string(look.port) +
+                       (look.pid > 0 ? (" (pid " + std::to_string(look.pid) + ")") : std::string());
+    std::string why = look.liveness.connected
+                          ? ("nothing answered there as " + std::string(control_port_protocol()) +
+                             (look.liveness.problem.empty() ? std::string()
+                                                            : (" (" + look.liveness.problem + ")")))
+                          : ("no one was listening there" +
+                             (look.liveness.problem.empty() ? std::string()
+                                                            : (" (" + look.liveness.problem + ")")));
+    return what + ", and " + why + "; that stale file was " +
+           (look.cleared ? std::string("removed") : std::string("not removed (deleting it failed)")) +
+           " instead of being trusted";
+}
 
 // ============================ 手势与它的那两个开关 ============================
 
@@ -195,13 +602,15 @@ bool parse_session_gesture(const std::vector<std::string>& args, SessionGesture*
                    "ignored, so they are refused); nothing was done";
         return false;
     }
-    //   stop 必须被告知**哪一台**宿主：今天它是"从 start 印出来的那一行里读端口号"的那一份。
-    //   自己去把宿主找出来的那一份（同一份便携数据根上至多一台后台宿主、第二次发起点名拒绝、
-    //   陈旧端口文件判活清理）不在这里 —— 这一条不为它先做一半。
-    if (gesture->name == "stop" && !gesture->port_given) {
-        *problem = "--session stop needs --port <n>: the number --session start printed with that host's "
-                   "pid (this version is told which host to stop; it does not go looking for one); "
-                   "nothing was done";
+    //   stop **不要端口号** —— 问的是这个数据根上那一台宿主，而它是谁由那份端口文件说
+    //   （同一个数据根上至多一台，所以"哪一台"只有一种读法）。收下 --port 而不理它，就是让一个
+    //   被静默忽略的开关长得像"我点名了那一台"。
+    if (gesture->name == "stop" && gesture->port_given) {
+        *problem = "--session stop does not take --port any more: which host is meant comes from the "
+                   "port file the host published in this program's data root (config/" +
+                   std::string(control_port_published_file_name()) +
+                   "), so there is exactly one reading of it; the number that start printed is no "
+                   "longer how this gesture finds a host; nothing was done";
         return false;
     }
     return true;
@@ -215,6 +624,11 @@ bool parse_session_gesture(const std::vector<std::string>& args, SessionGesture*
 //   是端口那一份声明表里的数）取一条；取件流水本身只有一份（端口核心那一条 drain_once）——
 //   窗口那一跑接的是窗口线程的定时器（gui/control_port.cpp 的 WindowDrain），两处宿主**不各写
 //   一份排水**。
+//
+//   "退"这件事的收尾（清队列时每条排队的请求各回一句具名拒绝、中断正在跑的那一条）**不在这里**：
+//   它落在**发起那一条请求那一侧**（端口线程上的那一条控制类 quit）—— 这条线程此刻可能正卡在
+//   一条不合作的长活里，而收尾的出口必须在那种时刻也说得出来。这里只负责：等那条具名的 quit
+//   答完（答案真的写出去才算），然后把线收回来、把那份端口文件收掉。
 class CliHostDrain final : public mmdm::HostDrain {
 public:
     explicit CliHostDrain(mmdm::ControlPort& port) : port_(port) {}
@@ -224,8 +638,6 @@ public:
         queue_ = &queue;
         for (;;) {
             queue_->drain_once();
-            //   有人点名 quit（而且那封答案真的写出去了）⇒ 收摊。"退"这一件事的收尾（清队列时每条
-            //   排队的请求各回一句具名拒绝、中断正在跑的那一条）就接在这个退出点上。
             if (port_.wait_for_a_named_quit(control_port_poll_interval_ms())) return;
         }
     }
@@ -256,6 +668,29 @@ int run_the_host(const SessionGesture& gesture)
     host.session().set_viewport_size(kCanvasWidth, kCanvasHeight);
     mmdm::ControlPort& port = host.port();
 
+    //   这个数据根上至多一台宿主：父进程已经问过一次，这里**再问一次** —— 两次发起的父进程几乎
+    //   同时看那份文件时，两个子进程都绑得上各自的端口，而那份文件只能写一份。问的是同一处、
+    //   说的也是同一句话（父进程那一次是"起之前"，这一处是"绑之前"）。
+    {
+        const SocketWorld sockets;
+        const HostLook here = look_for_the_host();
+        //   socket 库起不来时这一问本身就答不出来：那就不当"这个数据根上是空的"（一个没有读数的
+        //   空号），而是照旧往下走 —— start_the_wire 那一处读的是同一份结果，它会把"起不来"具名
+        //   说出来（那一句顺着父子那根管子回到父进程手里）。
+        if (sockets.ready) {
+            if (here.state == HostHere::Alive) {
+                say(mmdm::log_line(mmdm::LogLevel::Fail, already_serving_text(here, "--session host")));
+                return mmdm::exit_code_refused();
+            }
+            if (here.state == HostHere::Stale) warn(stale_file_text(here));
+            if (here.state == HostHere::Unreadable) {
+                say(mmdm::log_line(mmdm::LogLevel::Fail,
+                                   std::string("--session host: ") + here.why + "; nothing was done"));
+                return mmdm::exit_code_refused();
+            }
+        }
+    }
+
     const mmdm::PortWireStart wire = port.start_the_wire(gesture.port);
     if (wire.refused) {
         //   开不起来 = **具名拒绝**：什么都不做（宿主不跑），进程按 rc=2 退出。这一句顺着发布那根
@@ -264,7 +699,23 @@ int run_the_host(const SessionGesture& gesture)
         return wire.exit_code;
     }
 
-    //   ---- 发布端口号：父进程有界等的就是这一行 ----
+    //   ---- 报出自己：这个数据根上有一台宿主在服务（那份端口文件） ----
+    //   写在发布那一行**之前**：父进程印出"起成了"的时候，那份文件已经在数据根里了（否则"看见它"
+    //   与"收掉它"这件事有一个看不见的窗口）。
+    const PortFile file = read_the_port_file();
+    std::string write_problem;
+    if (!write_the_port_file(file.path, wire.address, wire.port, current_process_id(),
+                             &write_problem)) {
+        //   报不出自己 = 这个数据根上的宿主看不见、也收不掉 ⇒ 什么都不留：把线收回来，按 rc=2 退出
+        //   （父子那根管子把这一句交回去）。
+        port.stop();
+        say(mmdm::log_line(mmdm::LogLevel::Fail,
+                           "--session host: this host cannot publish itself (" + write_problem +
+                               "), so nothing could see it or ask it to go down; the port was taken "
+                               "down again and nothing is left running"));
+        return mmdm::exit_code_refused();
+    }
+
     //   顺带说明这台宿主没有终端：不新增日志文件（它做过什么读会话账）。发布那一行是**父子之间**
     //   那根管子上的话，不是给人看的一本流水。
     //
@@ -280,9 +731,12 @@ int run_the_host(const SessionGesture& gesture)
     drain.begin(port);
     drain.end();
 
-    //   干净收摊：线那一侧收回来（join 之后监听、连接与 socket 库都收干净了），宿主的会话随
-    //   进程结束一起收掉。那条具名的 quit 已经在端口那一侧答完了（见 wait_for_a_named_quit）。
+    //   干净收摊：先把线那一侧收回来（join 之后监听、连接与 socket 库都收干净了），**再**收掉那份
+    //   端口文件 —— 反过来的话，中间那一段"端口还答着、文件已经不在了"会让下一次发起看不见这一台
+    //   （于是它能起第二台）。宿主退出后不留文件：清的动作只动**那一份**，而且只当它还是这一台写的。
     port.stop();
+    remove_the_port_file(file.path, wire.port, current_process_id());
+    //   宿主的会话随进程结束一起收掉。那条具名的 quit 已经在端口那一侧答完、队列也清了。
     return mmdm::exit_code_judged(true);
 }
 
@@ -371,6 +825,34 @@ Publication wait_for_the_publication(HANDLE read_end, HANDLE child, int wait_ms)
 
 int start_the_host(const SessionGesture& gesture)
 {
+    //   ① 同一份数据根上至多一台后台宿主。第二次发起 = **具名拒绝**（报出已有宿主的端口与 pid），
+    //      绝不静默地起第二台；而一份**陈旧**的端口文件在这里点名清掉（判活那一步在 look 里）。
+    {
+        const SocketWorld sockets;
+        if (!sockets.ready) {
+            //   判活得连一次；连不了的时候**不许**把一份文件当成陈旧的（那一刻它可能正指着一条
+            //   活着的宿主），所以这一条拒绝走的是"什么都没做"那一档。
+            refuse("--session start: the socket library did not start (WSAStartup failed), so this "
+                   "program cannot ask whether a host is already serving this data root; nothing was "
+                   "done");
+            return mmdm::exit_code_refused();
+        }
+        const HostLook here = look_for_the_host();
+        if (here.state == HostHere::Alive) {
+            refuse(already_serving_text(here, "--session start"));
+            return mmdm::exit_code_refused();
+        }
+        if (here.state == HostHere::Unreadable) {
+            refuse(std::string("--session start: ") + here.why + "; nothing was done");
+            return mmdm::exit_code_refused();
+        }
+        if (here.state == HostHere::Stale) warn(stale_file_text(here));
+        if (here.state == HostHere::NoRoot) {
+            refuse(std::string("--session start: ") + here.why + "; nothing was done");
+            return mmdm::exit_code_refused();
+        }
+    }
+
     const std::wstring exe = this_executable();
     if (exe.empty()) {
         refuse("--session start: this program's own path could not be read (GetModuleFileNameW "
@@ -486,131 +968,53 @@ int start_the_host(const SessionGesture& gesture)
 
 // ============================ 让它退：--session stop ============================
 
-struct PortExchange {
-    bool connected = false;
-    bool answered = false;
-    std::string problem;
-};
-
-//   一条请求一封答案：请求的结束就是那个 NUL 字节，客户端**不半关**（半关之后空闲的那条连接会被
-//   环境在两分钟处拆掉）。形态与仓里那套裸 socket 客户端一致。
-//
-//   这一整个手势在**已经起好的** winsock 上跑（WSAStartup / WSACleanup 各只做一次，见
-//   stop_the_host）：每次连完就 WSACleanup，后面那一处判活的 socket 会连创建都失败，而那会被
-//   读成"那台宿主走了"—— 一句没有读数的断言，正是这条路最不该有的东西。
-PortExchange exchange_with_the_host(int port, const std::string& request)
+int stop_the_host()
 {
-    PortExchange out;
-    SOCKET sock = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (sock == INVALID_SOCKET) {
-        out.problem = "no socket could be opened (Win32 error " +
-                      std::to_string(::WSAGetLastError()) + ")";
-        return out;
-    }
-    sockaddr_in target{};
-    target.sin_family = AF_INET;
-    target.sin_port = htons(static_cast<u_short>(port));
-    ::inet_pton(AF_INET, control_port_loopback_address(), &target.sin_addr);
-    if (::connect(sock, reinterpret_cast<sockaddr*>(&target), sizeof(target)) != 0) {
-        const int failure = ::WSAGetLastError();
-        ::closesocket(sock);
-        out.problem = "nothing is listening on " + std::string(control_port_loopback_address()) + ":" +
-                      std::to_string(port) + " (Win32 error " + std::to_string(failure) + ")";
-        return out;
-    }
-    out.connected = true;
-    //   读那一侧的界用**这条线自己那一个数**：响应从排队到写完的上限（三条限额之一）。
-    DWORD timeout = static_cast<DWORD>(control_port_send_timeout_ms());
-    ::setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&timeout),
-                 sizeof(timeout));
-
-    const std::string payload = request + std::string(1, '\0');
-    std::size_t sent = 0;
-    while (sent < payload.size()) {
-        const int wrote =
-            ::send(sock, payload.data() + sent, static_cast<int>(payload.size() - sent), 0);
-        if (wrote <= 0) {
-            out.problem = "the request could not be sent (Win32 error " +
-                          std::to_string(::WSAGetLastError()) + ")";
-            ::closesocket(sock);
-            return out;
-        }
-        sent += static_cast<std::size_t>(wrote);
-    }
-
-    std::string body;
-    char buffer[4096];
-    for (;;) {
-        const int got = ::recv(sock, buffer, sizeof(buffer), 0);
-        if (got <= 0) break;
-        body.append(buffer, static_cast<std::size_t>(got));
-        if (body.find('\0') != std::string::npos) {
-            out.answered = true;
-            break;
-        }
-        //   这一封不该有这么大：不接着读（那个上限就是这条线自己的请求上限）。
-        if (body.size() > control_port_max_request_bytes()) break;
-    }
-    if (!out.answered && out.problem.empty()) {
-        out.problem = "the port at " + std::string(control_port_loopback_address()) + ":" +
-                      std::to_string(port) + " closed without answering";
-    }
-    ::closesocket(sock);
-    return out;
-}
-
-//   那台宿主走了吗：再连它一次。**只有"这里没人 listen 了"算它走了**（连接被拒）—— 这是"让它退"
-//   这件事的读数，不是那封答案里的自报。
-//
-//   剩下的每一档都说"不知道"（socket 都没建成 / 连接以别的方式失败），而"不知道"按**还在**算：
-//   那一头等的是到点，报的是"跑了但判定为否"。判据不许在没有读数的地方替产品说一句好话。
-//
-//   更严的那一份判活（收得到本方协议号的端口状态才算活着；陈旧的端口文件也按同一条判）不在这里：
-//   这一处只问"还答不答应"，所以一个字节都不解析。
-bool it_has_gone_away(int port)
-{
-    SOCKET probe = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (probe == INVALID_SOCKET) return false;
-    sockaddr_in target{};
-    target.sin_family = AF_INET;
-    target.sin_port = htons(static_cast<u_short>(port));
-    ::inet_pton(AF_INET, control_port_loopback_address(), &target.sin_addr);
-    const int connected = ::connect(probe, reinterpret_cast<sockaddr*>(&target), sizeof(target));
-    const int failure = connected == 0 ? 0 : ::WSAGetLastError();
-    ::closesocket(probe);
-    return failure == WSAECONNREFUSED;
-}
-
-int stop_the_host(const SessionGesture& gesture)
-{
-    const int port = gesture.port;
-    //   winsock 整段起一次：下面那条请求与后面那几处判活都在这一层里面（理由见
+    //   winsock 整段起一次：下面那一次判活、那条请求与后面那几处判活都在这一层里面（理由见
     //   exchange_with_the_host 上面那一段）。
-    WSADATA startup;
-    if (::WSAStartup(MAKEWORD(2, 2), &startup) != 0) {
+    const SocketWorld sockets;
+    if (!sockets.ready) {
         refuse("--session stop: the socket library did not start (WSAStartup failed); nothing was done");
         return mmdm::exit_code_refused();
     }
-    //  ① 一条**控制类**请求：quit。它绕过队列（宿主那条线程被卡住时也答得出来），答案不带任何
-    //     会话读数。
+
+    //   ① 问**这个数据根**：那一台宿主是谁。没有文件 / 文件陈旧 / 文件读不回来 —— 三条各有各的
+    //      一句点名，每一条都说清"什么都没做"（一句话都不许长得像"我停掉了它"）。
+    const HostLook here = look_for_the_host();
+    if (here.state == HostHere::NoRoot || here.state == HostHere::Unreadable) {
+        refuse(std::string("--session stop: ") + here.why + "; nothing was done");
+        return mmdm::exit_code_refused();
+    }
+    if (here.state == HostHere::NoFile) {
+        refuse("--session stop: no host is serving this data root (there is no " + here.path +
+               "), so there was nothing to ask; nothing was done");
+        return mmdm::exit_code_refused();
+    }
+    if (here.state == HostHere::Stale) {
+        refuse("--session stop: " + stale_file_text(here) +
+               "; no host was asked to do anything; nothing was done");
+        return mmdm::exit_code_refused();
+    }
+    const int port = here.port;
+
+    //   ② 一条**控制类**请求：quit。它绕过队列（宿主那条线程被卡住时也答得出来），答案不带任何
+    //      会话读数，而它自己那一侧会清队列、中断正在跑的那一条，然后宿主收摊。
     const PortExchange exchange = exchange_with_the_host(port, "{\"op\":\"quit\"}");
     if (!exchange.connected) {
-        ::WSACleanup();
         refuse("--session stop: " + exchange.problem +
                " (no host was asked to do anything; nothing was done)");
         return mmdm::exit_code_refused();
     }
     if (!exchange.answered) {
-        ::WSACleanup();
         refuse("--session stop: " + exchange.problem +
                " (the quit request was not answered, so nothing can be said about that host; nothing "
                "was done)");
         return mmdm::exit_code_refused();
     }
 
-    //  ② 等它真的走。判定看的是那个端口还答不答应，不是那封答案里的自报：
-    //     0 = 它跑了而且判定为是（走了）；1 = 它跑了但判定为否（到点还在答应）。两个码都是
-    //     mmdm::exit_code_judged() 那一份映射里的数。
+    //   ③ 等它真的走。判定看的是那个端口还答不答应，不是那封答案里的自报：
+    //      0 = 它跑了而且判定为是（走了）；1 = 它跑了但判定为否（到点还在答应）。两个码都是
+    //      mmdm::exit_code_judged() 那一份映射里的数。
     const long long deadline = now_ms() + kStopWaitMs;
     bool gone = false;
     for (;;) {
@@ -621,7 +1025,11 @@ int stop_the_host(const SessionGesture& gesture)
         if (now_ms() >= deadline) break;
         std::this_thread::sleep_for(std::chrono::milliseconds(kPollMs));
     }
-    ::WSACleanup();
+
+    //   它走了就把那份端口文件收掉（宿主自己退出时也会收；这里兜的是"它来不及收"那一档）。
+    //   **判定为否的时候一格都不动**：那一台上还有人听着，它的文件是下一个人的唯一凭据。
+    bool file_removed = false;
+    if (gone) file_removed = remove_the_port_file(here.path, here.port, here.pid);
 
     std::string line = kStopLineTag;
     line += "address=" + std::string(control_port_loopback_address());
@@ -631,11 +1039,22 @@ int stop_the_host(const SessionGesture& gesture)
     line += " exit_code=" + std::to_string(gone ? 0 : 1);
     line += " reason=";
     line += '"';
-    line += gone ? "the host was asked by name to exit (op=quit) and the port stopped answering"
+    line += gone ? "the host this data root published was asked by name to exit (op=quit) and the "
+                   "port stopped answering"
                  : "the host answered the quit request but the port did not stop answering within " +
                        std::to_string(kStopWaitMs) + " ms";
     line += '"';
     say(line);
+    //   那份文件在它自己退出时就被收掉了（这里再收一次只是兜底），所以这一句只在**没清掉**、
+    //   而端口已经不再答应的时候说得出口 —— 那是"下一次发起会看见一份陈旧文件"这一件要说的事。
+    if (gone && !file_removed) {
+        const PortFile still_there = read_the_port_file();
+        if (still_there.exists) {
+            warn("--session stop: the host went down but " + still_there.path +
+                 " is still there (it names port=" + std::to_string(still_there.port) +
+                 "); the next start will see it as stale, name it and remove it");
+        }
+    }
     return gone ? mmdm::exit_code_judged(true) : mmdm::exit_code_judged(false);
 }
 
@@ -651,7 +1070,7 @@ int run_session_gesture(const std::vector<std::string>& args)
     }
     if (gesture.name == "host") return run_the_host(gesture);
     if (gesture.name == "start") return start_the_host(gesture);
-    return stop_the_host(gesture);
+    return stop_the_host();
 }
 
 }  // namespace mmdm

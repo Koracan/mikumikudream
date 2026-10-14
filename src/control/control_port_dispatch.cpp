@@ -70,72 +70,84 @@ PortOutcome ControlPort::Impl::do_status(const PendingRequest& item)
     //   答案不带任何会话读数），退出码 0 —— 而**宿主接着就收摊**（宿主的退出循环等的是
     //   wait_for_a_named_quit，那一格要等这条答案真的写出去）。
     //
-    //   今天这一份是**最小可用**的一份：宿主退出、干净收摊。收尾那一半（清队列时每条排队的请求
-    //   各回一句具名拒绝、中断正在跑的那一条、第二次点名、陈旧端口文件的判活清理）不在这里：它接的
-    //   就是这一处置的那一格标志与宿主那条线程上的那个退出点，不另开一条路。
-PortOutcome ControlPort::Impl::do_quit(const PendingRequest& item)
+    //   "退"这件事的收尾就在这一处、也在**这条线程**上：清队列（每条排队的请求各回一句具名拒绝）、
+    //   中断正在跑的那一条。为什么必须在这条线程上：宿主那条线程此刻可能正卡在一条不合作的长活里
+    //   （这正是控制类请求存在的理由），等在它上面收尾等于让排队的那几条调用方一起挂住。它与 kill
+    //   读的是**同一处**（clear_the_running_one_and_the_queue 那一个函数），所以两条路不会漂。
+PortOutcome ControlPort::Impl::do_quit(const PendingRequest& item, ControlFacts* facts)
     {
         //   验收注入（判据的开关，不是产品行为）：$MMDM_CONTROL_PORT_QUIT_FAULT=answer-only ⇒ 这条
         //   quit 照旧答（同一封出口码 0 的答案），但**不点名要宿主退**。它给"它真的走了"那一条留一条
         //   会失败的路：没有它，那一条只看得到"答案收到了"（宿主走没走是另一件事，不在答案里）。
+        //   这一档也**不清队列**：宿主没有要走，那条路就不该做走之前的收尾。
         const char* const injection = std::getenv("MMDM_CONTROL_PORT_QUIT_FAULT");
         const bool answer_only = injection != nullptr && std::string(injection) == "answer-only";
-        if (!answer_only) {
-            {
-                std::lock_guard<std::mutex> lock(mutex);
-                //   谁点的名：只认第一条（两次点名是两封答案，但等的是同一条路 —— 06 会把它收口成
-                //   "第二次发起点名拒绝"那一族）。
-                if (quit_sequence == 0) quit_sequence = item.sequence;
-            }
-            quit_requested.store(true);
-        }
         PortOutcome outcome;
         outcome.op = item.op;
         outcome.context = "execute";
         outcome.exit_code = mmdm::exit_code_judged(true);
-        outcome.text = "control_port: quit ran: this host was asked by name to go down, so this answer "
-                       "goes out and then the host exits";
+        if (answer_only) {
+            outcome.text = "control_port: quit ran: this host was asked by name to go down, so this answer "
+                           "goes out and then the host exits";
+            return outcome;
+        }
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            //   谁点的名：只认第一条（第二条点名也是一封答案，走的是同一条路）。
+            if (quit_sequence == 0) quit_sequence = item.sequence;
+        }
+        quit_requested.store(true);
+        const ClearedWork work = clear_the_running_one_and_the_queue(
+            "the host was asked by name to exit and cleared the queue before this request ran", facts);
+        outcome.text =
+            "control_port: quit ran: this host was asked by name to go down, so this answer goes out and "
+            "then the host exits" +
+            (work.cleared == 0
+                 ? std::string(" (nothing was waiting in the queue)")
+                 : (" (" + std::to_string(work.cleared) +
+                    " request(s) that were waiting were refused by name: nothing was done for them)"));
         return outcome;
     }
 
-    //   kill 的契约（**只有这一处定义它**，别处不重复）：杀掉**正在跑的那一条** +
-    //   **清空队列**（每一条排队的请求各回一句具名拒绝：什么都没做）+ **点名它杀掉了什么**
-    //   （哪条请求、谁的、跑了多久）。退出码：杀掉了 = 0；什么都没在跑 = 1（跑了，但判定否）；
-    //   被拒 = 2。它**绕过队列**（排在被它要杀的那条活后面等于没做），所以整段跑在端口线程上。
-PortOutcome ControlPort::Impl::do_kill(const PendingRequest& item, ControlFacts* facts)
+    //   「杀掉正在跑的那条 + 清空队列」—— **退出**与 kill 是同一类语义，所以只有这一处实现。
+    //   它报出杀掉了什么（哪条请求、谁的、跑了多久）、清掉了几条排队的，把每一条排队请求的具名拒绝
+    //   按各自的连接**当场**送出去（端口线程直接交答案，见 deliver_on_wire），并请那一侧中断正在
+    //   跑的那条。整段都在端口线程上：宿主那条线程被卡住时，这一条照样做得了。
+ClearedWork ControlPort::Impl::clear_the_running_one_and_the_queue(const std::string& why,
+                                                                  ControlFacts* facts)
     {
-        RunningRequest victim;
+        ClearedWork work;
         std::deque<PendingRequest> cleared;
         {
             std::lock_guard<std::mutex> lock(mutex);
-            victim = running;
+            work.victim = running;
             running = RunningRequest();   // 杀掉之后就没有"正在跑"的那一条了
             cleared.swap(queue);          // 清空队列：后面排着的活不会立刻接管同一块画面
             counters.cleared += static_cast<long long>(cleared.size());
         }
-        facts->killed = victim.active;
-        facts->killed_op = victim.op;
-        facts->killed_connection = victim.sequence;
-        facts->killed_peer = victim.peer;
-        facts->killed_running_ms = victim.active ? now_ms() - victim.started_ms : 0;
-        facts->cleared = static_cast<long long>(cleared.size());
+        work.cleared = static_cast<long long>(cleared.size());
+        facts->killed = work.victim.active;
+        facts->killed_op = work.victim.op;
+        facts->killed_connection = work.victim.sequence;
+        facts->killed_peer = work.victim.peer;
+        facts->killed_running_ms = work.victim.active ? now_ms() - work.victim.started_ms : 0;
+        facts->cleared = work.cleared;
+        work.victim_text =
+            "the " + (work.victim.op.empty() ? std::string("unnamed") : work.victim.op) + " request" +
+            (work.victim.summary.empty() ? std::string() : " (" + work.victim.summary + ")") +
+            " from connection " + std::to_string(work.victim.sequence) + " (" + work.victim.peer +
+            "), which had been running for " + std::to_string(facts->killed_running_ms) + " ms";
 
         //   它覆盖**两端**：失控的脚本（发一次解释器中断）与可协作取消的长活（置那个取消旗标，
         //   而那个旗标是任何线程都可以置的）。没有活的时候**什么都不做**。
-        const bool interruptible = victim.active && script_running.load();
-        if (victim.active) {
+        work.interrupted = work.victim.active && script_running.load();
+        if (work.victim.active) {
             mmdm::gui::AppSession* session = session_for_cancel.load();
             if (session != nullptr) session->request_export_cancel();
             //   只在解释器里**真的有一段 Python 在跑**的时候发那一次中断：否则它会落在**下一条**
             //   执行上（一次没人按过的打断变成静默状态）。
-            if (interruptible) mmdm::interrupt_running_script();
+            if (work.interrupted) mmdm::interrupt_running_script();
         }
-
-        const std::string victim_text =
-            "the " + (victim.op.empty() ? std::string("unnamed") : victim.op) + " request" +
-            (victim.summary.empty() ? std::string() : " (" + victim.summary + ")") +
-            " from connection " + std::to_string(victim.sequence) + " (" + victim.peer +
-            "), which had been running for " + std::to_string(facts->killed_running_ms) + " ms";
 
         //   每一条排队的请求各回一句**具名**拒绝：它什么都没做，而且说得出是谁把它清掉的。
         for (const PendingRequest& queued : cleared) {
@@ -144,9 +156,8 @@ PortOutcome ControlPort::Impl::do_kill(const PendingRequest& item, ControlFacts*
             refused.context = "execute";
             refused.refused = true;
             refused.exit_code = mmdm::exit_code_refused();
-            refused.refusal =
-                "control_port: refusing: a kill cleared the queue before this request ran; nothing was "
-                "done (it was waiting behind " + victim_text + ")";
+            refused.refusal = "control_port: refusing: " + why + "; nothing was done (it was waiting "
+                              "behind " + work.victim_text + ")";
             refused.text = refused.refusal;
             const PortQueue readings = killed_wait_readings(queued);
             const std::string body =
@@ -154,32 +165,45 @@ PortOutcome ControlPort::Impl::do_kill(const PendingRequest& item, ControlFacts*
                 std::string(1, '\0');
             deliver_on_wire(queued.sequence, body);
         }
+        return work;
+    }
 
+    //   kill 的契约（**只有这一处定义它**，别处不重复）：杀掉**正在跑的那一条** +
+    //   **清空队列**（每一条排队的请求各回一句具名拒绝：什么都没做）+ **点名它杀掉了什么**
+    //   （哪条请求、谁的、跑了多久）。退出码：杀掉了 = 0；什么都没在跑 = 1（跑了，但判定否）；
+    //   被拒 = 2。它**绕过队列**（排在被它要杀的那条活后面等于没做），所以整段跑在端口线程上。
+    //
+    //   清队列与中断那两件事不在这一份里：它们住在 clear_the_running_one_and_the_queue 那**一处**
+    //   （退出那条路读的也是它）—— kill 这一边说的只是"这一条请求的答案长什么样"。
+PortOutcome ControlPort::Impl::do_kill(const PendingRequest& item, ControlFacts* facts)
+    {
+        const ClearedWork work = clear_the_running_one_and_the_queue(
+            "a kill cleared the queue before this request ran", facts);
         PortOutcome outcome;
         outcome.op = item.op;
         outcome.context = "execute";
-        if (!victim.active) {
+        if (!work.victim.active) {
             outcome.exit_code = mmdm::exit_code_judged(false);
             outcome.text =
                 "control_port: kill ran and the verdict is no: nothing was running on the window's "
                 "thread, so there was nothing to kill" +
-                (cleared.empty()
+                (work.cleared == 0
                      ? std::string(" and nothing was waiting in the queue")
-                     : " (the " + std::to_string(cleared.size()) +
+                     : " (the " + std::to_string(work.cleared) +
                            " request(s) waiting in the queue were refused by name: nothing was done for "
                            "them)");
             return outcome;
         }
         outcome.exit_code = mmdm::exit_code_judged(true);
         outcome.text =
-            "control_port: kill killed " + victim_text + ": " +
-            (interruptible
+            "control_port: kill killed " + work.victim_text + ": " +
+            (work.interrupted
                  ? std::string("a single interpreter interrupt was raised for it")
                  : std::string("it was not running Python, so no interpreter interrupt was raised")) +
             ", and a cancellable long task was asked to cancel itself. " +
-            (cleared.empty()
+            (work.cleared == 0
                  ? std::string("Nothing was waiting in the queue.")
-                 : std::to_string(cleared.size()) +
+                 : std::to_string(work.cleared) +
                        " request(s) that were waiting behind it were refused by name (nothing was done "
                        "for them); the queue is empty now.");
         return outcome;
@@ -224,7 +248,7 @@ void ControlPort::Impl::answer_control_request(const std::string& text, const Pe
             } else if (item.op == "status") {
                 outcome = do_status(item);
             } else if (item.op == "quit") {
-                outcome = do_quit(item);
+                outcome = do_quit(item, &facts);
             } else {
                 outcome = do_kill(item, &facts);
             }

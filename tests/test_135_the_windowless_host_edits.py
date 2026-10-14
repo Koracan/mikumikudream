@@ -153,7 +153,8 @@ class WindowlessHost(object):
                          "params": params or {}})
 
     def stop(self):
-        proc = subprocess.run([MMDM, "--session", "stop", "--port", str(self.port)],
+        """让这一台退：**不带端口号**（哪一台由它自己写下的那份端口文件说，见 test_136）。"""
+        proc = subprocess.run([MMDM, "--session", "stop"],
                               capture_output=True, text=True, encoding="utf-8", errors="replace",
                               timeout=180, cwd=ROOT, env=environment(self.data))
         return proc.returncode

@@ -87,16 +87,19 @@ const std::vector<ControlPortOpDecl>& control_port_shared_ops()
          "", true,
          "it has to answer while the host's thread is stuck: queued behind the very thing it is "
         "supposed to kill, it would be the same as not doing it at all", nullptr},
-        //   宿主的生死住端口 —— 这是"让它退"那一条。一条**控制类**请求（答案不带会话读数）：没有
-        //   窗口的那台宿主与窗口那一台答的是同一个结局（进程按 rc=0 收摊）。谁发起它、父进程怎么
-        //   有界等它，住在命令行那一侧（cli/session_host.cpp 的 --session start / stop）。
+        //   宿主的生死住端口 —— 这是"让它退"那一条。一条**控制类**请求（答案不带会话读数）：它绕
+        //   开队列，做的是"走之前那一步收尾"（清队列时每条排队的请求各回一句具名拒绝、中断正在跑的
+        //   那一条），答案出去之后宿主收摊。谁发起它、父进程怎么有界等它，住在命令行那一侧
+        //   （cli/session_host.cpp 的 --session start / stop）。
         {"quit",
-         "ask this host to go down: it answers, and then it exits",
+         "ask this host to go down: it answers, clears the queue that is waiting (each one refused by "
+         "name), interrupts what is running, and then the host exits",
          "", true,
          "it is the one request that ends the thing answering it, so it must not be queued behind "
          "whatever the host's thread is doing: a host whose port is still there but whose thread is "
-         "stuck would otherwise be a host nobody can stop. Its answer carries no session readings "
-         "(nothing on that thread takes part in it)", nullptr},
+         "stuck would otherwise be a host nobody can stop (and the requests waiting behind that stuck "
+         "one would have nobody left to answer them). Its answer carries no session readings (nothing "
+         "on that thread takes part in it)", nullptr},
     };
     return kOps;
 }

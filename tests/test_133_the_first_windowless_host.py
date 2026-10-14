@@ -5,6 +5,12 @@
 pid => 经控制端口问一次（端口状态 + 一条算子；答案里那一块**会话状态**是共享那一份渲染）=> 把它
 收掉。整条路只起 mmdm.exe，一个 Qt 进程都不起。
 
+**一条臂一个数据根**：宿主的生死那一条契约说"一个便携数据根上至多一台宿主"，于是本模块每一条
+真的起宿主的臂都拿到**自己那一份**数据根（$MMDM_DATA_DIR 指到 build/test-tmp 下它自己那个目录）。
+这不是为了绕开那条契约：反过来，两条臂共用一份根时，第二条"起会话"会被**具名拒绝**（那是契约本
+身），而这里判的是起 / 问 / 收这条路，不是"谁先占住那份根"。让宿主退也**不带端口号** —— 哪一台由
+它自己写下的那份端口文件说（同一份根上只有一台，所以"问谁"只有一种读法）。
+
 成对交付（docs/agents/test-disciplines.md §1）—— 正控 + 每条都有自己的反证：
 
 * 正控：TheWholePathTest 的每一条读数都取自**一次真的起-问-收**（同一个宿主、同一个端口、同一条
@@ -14,7 +20,8 @@ pid => 经控制端口问一次（端口状态 + 一条算子；答案里那一�
     $MMDM_CONTROL_PORT_SEND_FAULT 同族的注入）=> 父进程必须报"什么都没发生"（rc=2、stdout 一个
     字都没有）并且**把那台刚起的子进程收掉**（它报出来的那个 pid 不在了、那个端口没人答应）；
   - "让它退"：让那条 quit **只答不退**（$MMDM_CONTROL_PORT_QUIT_FAULT=answer-only）=> stop 必须
-    报"跑了但判定否"（rc=1），而不是"走了"（这证明"它真的走了"不是听那封答案自报的）；
+    报"跑了但判定否"（rc=1），而不是"走了"（这证明"它真的走了"不是听那封答案自报的）—— 而且那一份
+    端口文件**一个字节都不许动**：那一台上还有人听着，它是下一个人的唯一凭据；
   - "它真的没起窗口"：这台上那台宿主进程的**映像名**必须是 mmdm.exe，而且它**加载的模块**里一个
     Qt6* 都没有（同一个读数在自己那个 python 进程上必须答出 python.exe 与一列模块 —— 否则这条
     读数是空转的）；
@@ -36,8 +43,10 @@ pid => 经控制端口问一次（端口状态 + 一条算子；答案里那一�
   ① 那一块真的回来了，八格的名字与**声明**里那八格逐条相同；② 那半格由窗口线程推进的相位
   （viewport_beat_present：交给窗口 + 画出去）读到的是 **0** —— 那个相位从来没跑过，那是诚实的
   读数，不是"在但拒绝"，也不是那一格被去掉了；
-* 清队列时每条排队请求各回一句具名拒绝 / 中断正在跑的那条 / 第二次发起点名拒绝 / 陈旧端口文件的
-  判活清理是**票 06**（这条路上今天只有最小可用的一份：宿主退出、干净收摊）。
+* 宿主的生死那三条（同一个数据根上至多一台、第二次发起点名拒绝并报出已有宿主的端口与 pid、陈旧
+  端口文件按连一次问答判活之后清掉、让宿主退的时候清队列时每条排队请求各回一句具名拒绝）由
+  tests/test_136_the_host_lives_once_per_data_root.py 判；这里判的只是**起 / 问 / 收**这条路，
+  以及收掉它这一条手势的形状（它不带端口号）。
 
 为什么不需要窗口冷启预算（tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS）：本模块只起
 mmdm.exe（上面"映像名 + 加载的模块"那一条就是"它不起窗口"会失败的那条路），一个 mmdm_gui.exe 都
@@ -48,6 +57,7 @@ import contextlib
 import json
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -60,7 +70,10 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 from run_all import block  # noqa: E402 —— 块声明的唯一入口（ADR-0027：声明住在模块源码里）
+import tmp_root  # noqa: E402 —— 本模块的临时落点（build/test-tmp/，只有这一处实现）
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
+#: 本模块那些数据根住哪里（一条臂一个子目录）。
+TMP = tmp_root.tmp_dir("t133-windowless-host")
 BUILD_DIR = os.path.dirname(MMDM)
 NINJA = os.path.join(BUILD_DIR, "build.ninja")
 COMPILE_COMMANDS = os.path.join(BUILD_DIR, "compile_commands.json")
@@ -72,6 +85,8 @@ SESSION_LINE = re.compile(r"^\[SESSION\] (?P<verb>[a-z]+) (?P<fields>.*)$")
 GESTURES = ("start", "stop", "host")
 #: 那根管子上"宿主发布了端口号"那一行（父进程等的就是它）。
 HOST_VERB = "host"
+#: 宿主报出自己那一份端口文件（相对数据根；产品那份声明里那个名字）。
+PORT_FILE_NAME = "control-port.json"
 #: 时间界的读数：父进程等发布那个界（产品里 kStartWaitMs）与"子进程被收掉"要等的那一小会儿。
 START_WAIT_MS = 5000
 #: 连一个没人听的端口，这台机器上要 ~2 s 才回一个拒绝（不是立刻 RST）=> 判"没人答应"时界给宽一点。
@@ -94,6 +109,27 @@ def run_mmdm(*argv, env=None, timeout=180):
     return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",
                           errors="replace", timeout=timeout, cwd=ROOT,
                           env=environment() if env is None else env)
+
+
+def a_data_root(label):
+    """这一条臂自己的**便携数据根**（宿主的生死那一条契约里那个"一个数据根"就是这个目录）。
+
+    每次从**空的**一份开始：这一跑里那些读数（起没起得来、那份端口文件在不在）读的都是它的内容，
+    而上一跑留下的一份陈旧文件会让这一跑读成别的东西。
+    """
+    root = os.path.join(TMP, label)
+    shutil.rmtree(root, ignore_errors=True)
+    os.makedirs(root)
+    return root
+
+
+def published_file(data):
+    """那一台宿主报出自己那份文件的路径：<数据根>/config/control-port.json。
+
+    拼法照**产品那一侧**：数据根那一节是它自己那个（Windows 上是 '\'），后面两节由它拼上 '/'
+    （窗口那一跑写的是同一条路）。判词要拿它与产品报出来的那一句对得上，所以这里逐字照它的拼法。
+    """
+    return data + "/config/" + PORT_FILE_NAME
 
 
 def fold(text, limit=400):
@@ -226,17 +262,21 @@ def await_gone(pid, seconds=10.0):
 class StartedHost(object):
     """--session start 起出来的那一台：父进程印出来的读数就是这一份。"""
 
-    def __init__(self, line):
+    def __init__(self, line, env=None):
         self.line = line
         self.fields = line["fields"]
         self.port = int(self.fields["port"])
         self.pid = int(self.fields["pid"])
+        #   收掉它那一条手势要问**同一份数据根**（那一台就是它写进那里的），所以这里记着它的环境。
+        self.env = env
 
     def ask(self, request):
         return ask_the_port(self.port, request)
 
     def stop(self, **kwargs):
-        return run_mmdm("--session", "stop", "--port", str(self.port), **kwargs)
+        """让这个数据根上那一台退：**不带端口号** —— 哪一台由那份端口文件说。"""
+        kwargs.setdefault("env", self.env)
+        return run_mmdm("--session", "stop", **kwargs)
 
 
 @contextlib.contextmanager
@@ -246,7 +286,7 @@ def a_running_host(port=0, env=None, timeout=180):
     started = None
     lines = [line for line in session_lines(proc.stdout) if line["verb"] == "start"]
     if proc.returncode == 0 and lines:
-        started = StartedHost(lines[-1])
+        started = StartedHost(lines[-1], env)
     try:
         if started is None:
             raise AssertionError(
@@ -385,7 +425,8 @@ class TheWholePathTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls._context = a_running_host()
+        cls.data = a_data_root("whole-path")
+        cls._context = a_running_host(env=environment(MMDM_DATA_DIR=cls.data))
         cls.host = cls._context.__enter__()
         #   进程那两格读数必须在**它还活着**的时候取（下面那次 stop 之后这个 pid 就没了）。
         cls.host_image = process_image_name(cls.host.pid)
@@ -580,9 +621,11 @@ class TheHostGestureTest(unittest.TestCase):
 
     def test_the_host_blocks_and_a_named_quit_ends_it(self):
         port = free_port()
+        #   这一台也写自己那一份端口文件（它就是这个数据根上的那一台宿主），所以给它自己一份根。
         proc = subprocess.Popen([MMDM, "--session", "host", "--port", str(port)],
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=ROOT,
-                                env=environment(), text=True, encoding="utf-8", errors="replace")
+                                env=environment(MMDM_DATA_DIR=a_data_root("the-host-gesture")),
+                                text=True, encoding="utf-8", errors="replace")
         try:
             #   ① 它自己**原地**跑着：终端里再没有别的东西推进它，而端口开始答应。
             deadline = time.time() + 30
@@ -621,7 +664,8 @@ class TheBoundedWaitTest(unittest.TestCase):
         #   反证：让子进程**不发布**端口号（那台宿主照旧绑着端口跑起来）。父进程那一边一个字节都
         #   不该说"成了"，而它必须把子进程收掉。
         port = free_port()
-        env = environment(MMDM_SESSION_HOST_PUBLISH="silent")
+        env = environment(MMDM_SESSION_HOST_PUBLISH="silent",
+                          MMDM_DATA_DIR=a_data_root("bounded-wait"))
         proc = run_mmdm("--session", "start", "--port", str(port), env=env, timeout=300)
         self.assertEqual(proc.returncode, 2,
                          "the bounded wait timed out and --session start reported rc=%d (a refusal is 2): "
@@ -655,7 +699,8 @@ class TheQuitReallyGoesTest(unittest.TestCase):
     """反证：让那条 quit 只答不退 => stop 必须报"跑了但判定否"，而不是听信那封答案。"""
 
     def test_an_answer_only_quit_reads_as_ran_but_judged_no(self):
-        env = environment(MMDM_CONTROL_PORT_QUIT_FAULT="answer-only")
+        data = a_data_root("quit-really-goes")
+        env = environment(MMDM_CONTROL_PORT_QUIT_FAULT="answer-only", MMDM_DATA_DIR=data)
         with a_running_host(env=env) as host:
             proc = host.stop(env=env, timeout=300)
             self.assertEqual(proc.returncode, 1,
@@ -674,6 +719,10 @@ class TheQuitReallyGoesTest(unittest.TestCase):
                             % host.port)
             self.assertTrue(process_image_name(host.pid),
                             "pid %d is gone although the quit was only answered" % host.pid)
+            #   它那一份端口文件也**不许动**：那一台上还有人听着，它是下一个人的唯一凭据。
+            self.assertTrue(os.path.isfile(published_file(data)),
+                            "the port file of a host that is still up was removed: %s"
+                            % published_file(data))
             #   收拾：这一条臂里那台宿主不听 quit，所以判据自己把它收掉（teardown 那条路也一样）。
             kill_process(host.pid)
             self.assertTrue(await_gone(host.pid, seconds=15),
@@ -921,9 +970,35 @@ class TheNamedRefusalsTest(unittest.TestCase):
         stderr = self.refusal("--session", "wat")
         self.assertIn("wat", stderr, "the refusal does not name the value it got: %s" % fold(stderr))
 
-    def test_stop_without_a_port_is_refused(self):
-        stderr = self.refusal("--session", "stop")
-        self.assertIn("--port", stderr, "the refusal does not say what stop needs: %s" % fold(stderr))
+    def test_stop_takes_no_port_number_and_says_what_it_looked_for(self):
+        """让它退：这条手势**不带端口号**，找不到那一台时点名说清"没有什么被问过"。
+
+        两半一起判（这条手势的两种"没能问成"）：
+        ① 给一个端口号 —— 那个号不再是这条手势找宿主的方式（它读的是宿主写下的那份端口文件），
+           所以它**具名拒绝**，而不是被静默忽略；
+        ② 一份**空的**数据根 —— 一句点名，里面点出它找过的那个文件，而且什么都没留下。
+        对照臂在 TheWholePathTest：同一条 --session stop（不带端口号）在一台真的宿主上 rc=0。
+        """
+        stderr = self.refusal("--session", "stop", "--port", "1")
+        self.assertIn("--port", stderr,
+                      "the refusal does not name the option it does not take: %s" % fold(stderr))
+        stand_in = a_data_root("stop-with-nothing-running")
+        path = published_file(stand_in)
+        self.assertFalse(os.path.exists(path),
+                         "this arm needs a data root nothing has published in: %s is already there"
+                         % path)
+        proc = run_mmdm("--session", "stop", env=environment(MMDM_DATA_DIR=stand_in), timeout=180)
+        self.assertEqual(proc.returncode, 2,
+                         "--session stop with no host running reported rc=%d (a refusal is 2): stdout=%r "
+                         "stderr=%r" % (proc.returncode, fold(proc.stdout), fold(proc.stderr)))
+        self.assertEqual(proc.stdout.strip(), "",
+                         "stop printed %r on stdout although nothing was done" % fold(proc.stdout))
+        self.assertIn("nothing was done", proc.stderr,
+                      "the refusal does not say that nothing was done: %s" % fold(proc.stderr))
+        self.assertIn(path, proc.stderr,
+                      "the refusal does not name the port file it looked for: %s" % fold(proc.stderr))
+        self.assertFalse(os.path.exists(path),
+                         "that refusal left something behind in the data root: %s" % path)
 
     def test_a_port_that_is_not_a_port_number_is_refused(self):
         for bad in ("nonsense", "99999", ""):
@@ -1008,7 +1083,7 @@ def block_partition():
 
               TheNamedRefusalsTest.test_naming_the_gesture_without_a_value_is_refused,
               TheNamedRefusalsTest.test_a_value_that_is_not_a_gesture_is_refused,
-              TheNamedRefusalsTest.test_stop_without_a_port_is_refused,
+              TheNamedRefusalsTest.test_stop_takes_no_port_number_and_says_what_it_looked_for,
               TheNamedRefusalsTest.test_a_port_that_is_not_a_port_number_is_refused,
               TheNamedRefusalsTest.test_the_same_option_twice_is_refused,
               TheNamedRefusalsTest.test_an_option_this_gesture_does_not_take_is_refused),
