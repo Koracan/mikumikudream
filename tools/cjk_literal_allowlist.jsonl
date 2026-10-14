@@ -595,7 +595,7 @@
 {"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "Help：用法", "count": 1}
 {"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "关于", "count": 1}
 {"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "Help：关于（版本与平台）", "count": 1}
-{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "未命名.project.json", "count": 1}
+{"path": "src/session/app_session_load.cpp", "kind": "gui-widget-copy", "text": "未命名.project.json", "count": 1}
 {"path": "src/session/file_dialogs.cpp", "kind": "gui-widget-copy", "text": "打开 PMX 模型", "count": 1}
 {"path": "src/session/file_dialogs.cpp", "kind": "gui-widget-copy", "text": "PMX 模型 (*.pmx);;全部文件 (*)", "count": 1}
 {"path": "src/session/file_dialogs.cpp", "kind": "gui-widget-copy", "text": "打开 VMD 动作", "count": 1}

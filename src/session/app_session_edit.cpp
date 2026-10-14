@@ -1,0 +1,488 @@
+//
+//
+//
+#include "session/app_session.h"
+
+#include "core/file_ops.h"
+#include "eval/pose_components.h"   // 那七个分量名 -> 字段按槽位取（唯一那一份声明）
+#include "session/digest_sources.h"    // 摘要算子的宿主视图（三个作用域各自由谁喂字节）
+#include "session/edit_seam.h"          // 点名要来的产物读数（product_evidence：那**一个**编码器）
+#include "session/file_dialogs.h"      // 对话框那一族的两个类型 + "问人"那一半的签名（实现在界面层）
+#include "session/phase_ledger.h"   // 分相累计：状态与日志那一相，以及会话换上来时的清零
+// 预览模式那一格的缺省：会话自己那一格（初值 = 导出预览，见 AppSession）。
+#include "session/preview_modes.h"
+#include "session/session_borrow.h"   // 借哪一份场景由算子自己的声明决定（读的人只拿只读视图）
+#include "io/json_writer.h"
+#include "io/nanoem_support.h"
+#include "operators/content_digest.h"   // 摘要算子的名字与作用域闭集（声明与实现读同一份）
+#include "operators/session_decls.h"    // 会话上那些动作的唯一声明表：会话账与前端记录那条分界读它
+#include "operators/progress.h"
+#include "operators/registry.h"
+#include "report/digest.h"
+
+#include <cctype>
+#include <chrono>
+#include <cstdlib>
+#include <deque>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <mutex>
+#include <thread>
+#include <utility>
+
+
+
+#include "session/app_session_internal.h"
+
+using namespace mmdm::gui::app_session_detail;
+
+namespace mmdm {
+namespace gui {
+
+AppOutcome AppSession::set_frame(int frame, const std::string &action) {
+    AppOutcome outcome = begin("set_frame", action);
+    if (session_ == nullptr) {
+        outcome.status = "refused";
+        outcome.message = "set_frame(" + std::to_string(frame) +
+                          "): there is no session yet (first new project / import a model) - there is nowhere to put the frame number";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    //   挪游标**不动世界**：谁要这一帧的读数谁点名（要画的窗口点名装配、属身面板点名姿态、导出
+    //   那条路自己点名）。所以这一条命令的账里"求值重放"那一相一次都不增长 —— 规格里"端口那条路
+    //   默认什么都不算"说的就是它。越界判据照旧具名拒绝（跳过求值不跳过检查）。
+    if (!session_->move_cursor(static_cast<FrameIndex>(frame))) {
+        outcome.status = "refused";
+        outcome.message = "set_frame(" + std::to_string(frame) + ") was refused:" + session_->last_error();
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    outcome.ok = true;
+    outcome.status = "ok";
+    const int world = session_->world_frame();
+    outcome.message = "set_frame(" + std::to_string(frame) + "): the cursor stands at frame " +
+                      std::to_string(session_->display_frame()) + " and the world stands at frame " +
+                      std::to_string(world) +
+                      (world == session_->display_frame()
+                           ? " (this frame's readings are the ones the world produced)"
+                           : " (this frame has NOT been run yet: the world runs when a read that needs it is named)");
+    return finish(std::move(outcome));
+}
+
+std::string AppSession::reevaluate_at_the_live_frame() {
+    if (session_ == nullptr) return std::string();
+    const int start = session_->meta().start_frame;
+    const int live_end = static_cast<int>(session_->timeline_end());
+    int target = session_->display_frame();
+    std::string note;
+    if (target < start || target > live_end) {
+        const int old = target;
+        target = start;
+        note = "(this step made the live range [" + std::to_string(start) + ", " +
+               std::to_string(live_end) + "], and the frame it stood at before, " + std::to_string(old) +
+               ", is not inside it => the session stands at the start frame " + std::to_string(start) + ")";
+    }
+    session_->go_to(static_cast<FrameIndex>(target));
+    if (!session_->last_error().empty()) {
+        note += "(the re-evaluation failed:" + session_->last_error() + ")";
+    }
+    return note;
+}
+
+//   撤销那条路的收尾：帧缓存与世界已经在 TimelineSession::undo() 里作废过，这里只把那一帧重跑一遍。
+void AppSession::reevaluate_after_edit(AppOutcome *outcome) {
+    if (outcome == nullptr) return;
+    outcome->message += reevaluate_at_the_live_frame();
+}
+
+//   一次编辑之后的**收尾**（控制端口那条 invoke 路要的就是它）：活范围重算 + 帧缓存与世界作废，
+//   然后站在活范围里的那一帧上重新求值。窗口那几条编辑路各自做这两步（GizmoSession 在 seam 之后
+//   调 timeline 的 refresh_after_edit，再求值那一帧）—— 这一格是同一件事，只是不带命令日志。
+std::string AppSession::refresh_after_edit() {
+    if (session_ == nullptr) return std::string();
+    session_->refresh_after_edit();
+    return reevaluate_at_the_live_frame();
+}
+
+AppOutcome AppSession::undo_or_redo(bool undo_direction, const std::string &action) {
+    const char *command = undo_direction ? "undo" : "redo";
+    AppOutcome outcome = begin(command, action);
+    if (session_ == nullptr) {
+        outcome.status = "refused";
+        outcome.message = std::string(undo_direction ? "undo" : "redo") +
+                          ": there is no session yet (first new project / import a model) - there is no edit to undo";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    const UndoOutcome step = undo_direction ? session_->undo() : session_->redo();
+    outcome.undo_attempted = true;
+    outcome.undo_depth_before = step.depth_before;
+    outcome.undo_depth_after = step.depth_after;
+    outcome.undo_cursor_before = step.cursor_before;
+    outcome.undo_cursor_after = step.cursor_after;
+    outcome.undo_label = step.label;
+    outcome.undo_deltas = step.deltas;
+    outcome.undo_problem = step.problem;
+    if (!step.ok) {
+        outcome.status = "refused";
+        outcome.message = std::string(undo_direction ? "undo" : "redo") + " did not happen:" + step.problem;
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.message = std::string(undo_direction ? "undo" : "redo") + " " + quote(step.label) + ":" +
+                      std::to_string(step.deltas) + " deltas; depth " +
+                      std::to_string(step.depth_before) + " -> " + std::to_string(step.depth_after) +
+                      ", cursor " + std::to_string(step.cursor_before) + " -> " +
+                      std::to_string(step.cursor_after) + " (one step = one gesture)";
+    // 编辑之后帧缓存与世界都作废 ⇒ 同一帧重跑求值，否则上传的是编辑前的字节。
+    reevaluate_after_edit(&outcome);
+    return finish(std::move(outcome));
+}
+
+AppOutcome AppSession::undo(const std::string &action) { return undo_or_redo(true, action); }
+AppOutcome AppSession::redo(const std::string &action) { return undo_or_redo(false, action); }
+
+//
+AppOutcome AppSession::select_index(int index, const char *command, const std::string &action,
+                                    const std::string &extra) {
+    AppOutcome outcome = begin(command, action);
+    if (session_ == nullptr || session_->scene().models.empty()) {
+        outcome.status = "refused";
+        outcome.message = "selected bone #" + std::to_string(index) + ": there is no model yet (a selection is a bone index of the model)";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    const DeformSkeleton &skeleton = session_->scene().models[0].skeleton;
+    const int bones = static_cast<int>(skeleton.bones.size());
+    if (index < 0 || index >= bones) {
+        outcome.status = "refused";
+        outcome.message = "selected bone #" + std::to_string(index) + ": this model has only " + std::to_string(bones) +
+                          " bones (legal indices 0.." + std::to_string(bones - 1) + ") - an out of range index must not be silently clamped";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    if (!gizmo_.has_session()) {
+        outcome.status = "refused";
+        outcome.message = "selected bone #" + std::to_string(index) +
+                          ": the operator session is not attached to this session (that is a defect: the loading path must adopt it)";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    GizmoOp op;
+    op.kind = GizmoOp::Kind::SelectBone;
+    op.bone = index;
+    const GizmoOpResult result = gizmo_.run_op(op, 0);
+    if (!result.ok) {
+        outcome.status = "refused";
+        outcome.message = "selected bone #" + std::to_string(index) + ": the operator session refused:" + result.error;
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.message = "selected bone #" + std::to_string(index) + " " + quote(selected_bone_name()) +
+                      "(a viewport pick and an outline row click land on the SAME selected_bone and the same verdict)" + extra;
+    return finish(std::move(outcome));
+}
+
+AppOutcome AppSession::select_bone(int index, const std::string &action) {
+    return select_index(index, "select_bone", action, std::string());
+}
+
+AppOutcome AppSession::select_model(const std::string &action) {
+    AppOutcome outcome = begin("select_model", action);
+    if (session_ == nullptr || !gizmo_.has_session()) {
+        outcome.status = "refused";
+        outcome.message = "select model: there is no session yet (first File -> New Project / Import PMX . VMD)";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    gizmo_.clear_selection();
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.message = "the MODEL (not a bone) was selected: the bone selection is cleared (selected_bone=-1) - row 0 of the outline is the model row;"
+                      " the viewport and the outline look at that one state";
+    return finish(std::move(outcome));
+}
+
+//
+AppOutcome AppSession::pick(float px, float py, const std::string &action) {
+    AppOutcome outcome = begin("pick", action);
+    outcome.pick_attempted = true;
+    outcome.pick_px = px;
+    outcome.pick_py = py;
+    if (session_ == nullptr || !gizmo_.has_session()) {
+        outcome.status = "refused";
+        outcome.message = "viewport pick (" + number_text(px) + ", " + number_text(py) +
+                          "): there is no session yet (first new project / import a model) - picking wants the bone world positions computed by the evaluator";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    GizmoOp op;
+    op.kind = GizmoOp::Kind::Pick;
+    op.px = px;
+    op.py = py;
+    const GizmoOpResult result = gizmo_.run_op(op, 0);
+    if (!result.ok) {
+        outcome.status = "refused";
+        outcome.message = "viewport pick (" + number_text(px) + ", " + number_text(py) +
+                          ") was refused:" + result.error;
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    const std::string evidence = "; pixel (" + number_text(px) + ", " + number_text(py) + "): candidates " +
+                                 std::to_string(result.candidates) + " bones / hit " +
+                                 std::to_string(result.hits) + " bones, verdict " +
+                                 (result.picked ? (result.source.empty() ? std::string("-") : result.source)
+                                                : std::string("(no criterion hit at all)")) +
+                                 ", t=" + number_text(result.t);
+    if (!result.picked) {
+        gizmo_.clear_selection();
+        outcome.ok = true;
+        outcome.status = "ok";
+        outcome.message = "viewport pick (" + number_text(px) + ", " + number_text(py) + "): no bone was hit" +
+                          evidence + " => the selection is cleared (that is not a failure: clicking empty space selects nothing)";
+        return finish(std::move(outcome));
+    }
+    AppOutcome selected = select_index(result.bone, "pick", action, evidence);
+    selected.pick_attempted = true;
+    selected.pick_hit = true;
+    selected.pick_bone = result.bone;
+    selected.pick_bone_name = result.bone_name;
+    selected.pick_source = result.source;
+    selected.pick_t = result.t;
+    selected.pick_px = px;
+    selected.pick_py = py;
+    selected.pick_candidates = result.candidates;
+    selected.pick_hits = result.hits;
+    return selected;
+}
+
+AppOutcome AppSession::edit_pose(const std::string &component, double value, const std::string &action) {
+    AppOutcome outcome = begin("edit_pose", action);
+    outcome.edit_component = component;
+    outcome.edit_value = value;
+    const std::string what = "change number (" + component + " = " + number_text(value) + ")";
+    if (session_ == nullptr || !gizmo_.has_session()) {
+        outcome.status = "refused";
+        outcome.message = what + ": there is no session yet (first File -> New Project / Import PMX . VMD) - there is no motion to write";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    const std::string bone_name = selected_bone_name();
+    if (bone_name.empty()) {
+        outcome.status = "refused";
+        outcome.message = what + ": NO BONE IS SELECTED YET - on which bone should this number be written?"
+        " (click a bone in the viewport, or click a row in the outline; row 0 of the outline is the MODEL, not a bone)";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    GizmoPoseEditRequest request;
+    request.frame = session_->display_frame();
+    request.bone_name = bone_name;
+    request.component = component;
+    request.value = value;
+    const GizmoOpResult result = gizmo_.edit_pose_component(request, 0);
+    fill_edit(&outcome, result);
+    if (!result.ok) {
+        outcome.status = "refused";
+        outcome.message = what + " was refused:" + result.error;
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.edit_component = component;
+    outcome.edit_value = value;
+    outcome.message = what + ": bone #" + std::to_string(result.bone) + " " + quote(bone_name) + " frame " +
+                      std::to_string(result.frame) + " written into the motion (through the operator '" +
+                      result.edit.operator_name + "' of the write-back seam: status=" + result.edit.status + ", wrote_edit=" +
+                      (result.edit.wrote_edit ? "1" : "0") + ", overwrote " +
+                      (result.edit_has_rotation ? "rotation" : "translation") + " component; undo stack depth " +
+                      std::to_string(session_->undo_depth()) + " / cursor " +
+                      std::to_string(session_->undo_cursor()) + ")";
+    return finish(std::move(outcome));
+}
+
+AppOutcome AppSession::keypose(const std::string &bone_name, int frame, const std::string &action) {
+    AppOutcome outcome = begin("keypose", action);
+    if (session_ == nullptr || !gizmo_.has_session()) {
+        outcome.status = "refused";
+        outcome.message = "key pose: there is no session yet (first File -> New Project / Import PMX . VMD) - there is no motion to write";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    std::string name = bone_name;
+    if (name.empty()) name = selected_bone_name();
+    if (name.empty()) {
+        outcome.status = "refused";
+        outcome.message = "key pose: NO BONE IS SELECTED YET - the pose seen on this frame is to be written as a key on WHICH bone?"
+        " (click a bone in the viewport, or click a row in the outline; row 0 of the outline is the MODEL, not a bone)";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    const int target = frame < 0 ? session_->display_frame() : frame;
+    GizmoOp op;
+    op.kind = GizmoOp::Kind::KeyPose;
+    op.edit_bone = name;
+    op.edit_frame = target;
+    const GizmoOpResult result = gizmo_.run_op(op, 0);
+    fill_edit(&outcome, result);
+    if (!result.ok) {
+        outcome.status = "refused";
+        outcome.message = "key pose (bone '" + name + "' frame " + std::to_string(target) + ") was refused:" +
+                          result.error;
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.edit_bone = name;
+    outcome.edit_frame = target;
+    outcome.message = "key pose: bone #" + std::to_string(result.bone) + " " + quote(name) + " frame " +
+                      std::to_string(target) + " wrote one key (through the operator '" +
+                      result.edit.operator_name + "' of the write-back seam: wrote_edit=" + (result.edit.wrote_edit ? "1" : "0") +
+                      "; the pose sha256 of this frame " +
+                      result.pose_before_sha256 + " -> " + result.pose_after_sha256 +
+                      " (identical => the frame you saw was not changed by this key write); undo stack depth " +
+                      std::to_string(session_->undo_depth()) + " / cursor " +
+                      std::to_string(session_->undo_cursor()) + ")";
+    return finish(std::move(outcome));
+}
+
+AppOutcome AppSession::mouse_op(const GizmoOp &op, const std::string &action) {
+    const char *command = op.kind == GizmoOp::Kind::Grab ? "grab_viewport" : "drag_viewport";
+    AppOutcome outcome = begin(command, action);
+    if (session_ == nullptr || !gizmo_.has_session()) {
+        outcome.status = "refused";
+        outcome.message = std::string("viewport mouse (") + command +
+                          "): there is no session yet (first new project / import a model) - dragging wants the bones computed by the evaluator";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    const GizmoOpResult result = gizmo_.run_op(op, 0);
+    fill_edit(&outcome, result);
+    if (!result.ok) {
+        outcome.status = "refused";
+        outcome.message = std::string("viewport mouse (") + command + "): " + result.error;
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.message = std::string("viewport mouse (") + command + "): pixel (" + number_text(op.x0) + ", " +
+                      number_text(op.y0) + ") -> (" + number_text(op.x1) + ", " + number_text(op.y1) +
+                      "), bone #" + std::to_string(result.bone) + " " + quote(result.bone_name) +
+                      ", handle " + result.axis_name + ", the transform of this drag " + result.transform_sha256 +
+                      "; write-back seam:" + (result.edit.attempted
+                                          ? ("the operator '" + result.edit.operator_name + "' status=" +
+                                             result.edit.status + " wrote_edit=" +
+                                             (result.edit.wrote_edit ? "1" : "0") + " the uploaded bytes changed=" +
+                                             (result.upload_changed ? "1" : "0"))
+                                          : std::string("did NOT REACH THE WRITE-BACK (this grab produced no edit)"));
+    return finish(std::move(outcome));
+}
+
+AppOutcome AppSession::refuse(const std::string &command, const std::string &action,
+                              const std::string &message) {
+    AppOutcome outcome = begin(command.c_str(), action);
+    outcome.status = "refused";
+    outcome.message = message;
+    last_error_ = message;
+    return finish(std::move(outcome));
+}
+
+//
+void AppSession::fill_edit(AppOutcome *outcome, const GizmoOpResult &result) {
+    outcome->edit_attempted = result.edit.attempted;
+    outcome->edit_ok = result.edit.ok;
+    outcome->edit_wrote = result.edit.wrote_edit;
+    outcome->edit_bypassed = result.edit.bypassed || result.takeover.bypassed;
+    outcome->edit_bone = result.bone_name;
+    outcome->edit_bone_index = result.bone;
+    outcome->edit_frame = result.frame;
+    outcome->edit_operator = result.edit.operator_name;
+    outcome->edit_status = result.edit.status;
+    outcome->edit_problem = result.edit.problem.empty() ? result.error : result.edit.problem;
+    outcome->edit_has_translation = result.edit_has_translation;
+    outcome->edit_has_rotation = result.edit_has_rotation;
+    outcome->edit_pose_before_sha256 = result.pose_before_sha256;
+    outcome->edit_pose_after_sha256 = result.pose_after_sha256;
+    outcome->edit_upload_changed = result.upload_changed;
+    //   缝那一笔另外留在会话上（见 AppWriteBack）：真的要走到写回那一步才记，所以世代号一动就是
+    //   "这一次调用刚穿过缝"。菜单上一行的落点搬到算子面之后，那一下的结论由算子面拼（它看不见缝），
+    //   这一笔就是那条路把"谁写了编辑数据"取回去的地方。
+    if (outcome->edit_attempted) {
+        write_back_.generation += 1;
+        write_back_.attempted = outcome->edit_attempted;
+        write_back_.wrote = outcome->edit_wrote;
+        write_back_.bypassed = outcome->edit_bypassed;
+        write_back_.operator_name = outcome->edit_operator;
+        write_back_.has_translation = outcome->edit_has_translation;
+        write_back_.has_rotation = outcome->edit_has_rotation;
+    }
+}
+
+AppPose AppSession::read_pose() {
+    AppPose pose;
+    if (session_ == nullptr || !gizmo_.has_session()) {
+        pose.problem = "no session yet: File -> New Project / Import PMX . VMD";
+        return pose;
+    }
+    const int bone = gizmo_.selected_bone();
+    if (bone < 0) {
+        pose.problem = "no bone selected (click a bone in the viewport, or a row in the outline; row 0 of the outline is the MODEL)";
+        return pose;
+    }
+    const int frame = session_->display_frame();
+    std::string error;
+    const GizmoPoseFields fields = gizmo_.pose_fields(bone, frame, &error);
+    pose.frame = frame;
+    pose.bone = bone;
+    if (!fields.ok) {
+        pose.problem = fields.problem.empty() ? error : fields.problem;
+        return pose;
+    }
+    pose.ok = true;
+    pose.bone_name = fields.bone_name;
+    pose.tx = fields.tx;
+    pose.ty = fields.ty;
+    pose.tz = fields.tz;
+    pose.rx = fields.rx;
+    pose.ry = fields.ry;
+    pose.rz = fields.rz;
+    pose.rw = fields.rw;
+    return pose;
+}
+
+AppPose AppSession::selected_pose() { return read_pose(); }
+
+std::vector<std::pair<std::string, double>> AppPose::components() const {
+    std::vector<std::pair<std::string, double>> out;
+    //   名字 -> 字段**按槽位取**：名字只用来问出槽位（唯一那一份表在 eval/pose_components.h），
+    //   前 pose_translation_component_count() 个槽位是平移、其余是四元数分量 —— 于是这里不再抄
+    //   第二份名字清单（"px" 到 "rw" 那串 if/else 就是漂的种子：表里改一个名字它不会跟着动）。
+    const int translation_slots = pose_translation_component_count();
+    for (std::size_t slot = 0; slot < pose_component_decls().size(); ++slot) {
+        const PoseComponentDecl &component = pose_component_decls()[slot];
+        const int index = static_cast<int>(slot) - (component.rotation ? translation_slots : 0);
+        const double value = component.rotation ? (&rx)[index] : (&tx)[index];
+        out.push_back({component.name, value});
+    }
+    return out;
+}
+
+int AppSession::selected_bone_index() const {
+    return gizmo_.has_session() ? gizmo_.selected_bone() : -1;
+}
+
+std::string AppSession::selected_bone_name() const {
+    return gizmo_.has_session() ? gizmo_.selected_bone_name() : std::string();
+}
+
+
+}  // namespace gui
+}  // namespace mmdm

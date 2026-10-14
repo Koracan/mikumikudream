@@ -253,7 +253,11 @@ class TheAllowlistTest(unittest.TestCase):
         """
         allowlist = guard.load_allowlist()
         entries = [entry for entry in allowlist if entry["kind"] == "gui-widget-copy"]
-        self.assertEqual({"src/session/app_session.cpp", "src/session/file_dialogs.cpp"},
+        #   票 01 把会话本体那一份按族切开之后，这一类里有一条（"未命名.project.json"，它住在
+        #   suggested_project_name 里）跟着落到了 src/session/app_session_load.cpp —— 这一类逐条
+        #   双向对账，落在哪一份文件里是事实，所以这里按事实多一份。
+        self.assertEqual({"src/session/app_session.cpp", "src/session/app_session_load.cpp",
+                          "src/session/file_dialogs.cpp"},
                          {entry["path"] for entry in entries},
                          "where this category lands has changed: either it became empty (ticket 13 closed it) or the manifest has to follow")
         occurrences = sum(entry.get("count", 1) for entry in entries)

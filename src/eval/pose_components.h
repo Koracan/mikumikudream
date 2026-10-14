@@ -8,8 +8,8 @@
 //   * 属性面板那七个数值框（src/gui/properties_panel.cpp 的 build_fields）：**字段名**取自这里
 //     （mmdm_prop_<name>），标签文本走界面文案目录的 prop.component.<name> —— 面板上的那一句
 //     人话**不是**这里给的；
-//   * 「名字 → 姿态字段」那条链（gizmo_session.cpp 的 edit_pose_component 与 app_session.cpp 的
-//     AppPose::components）：先按这里取**槽位**，再按槽位取字段，不再抄一份名字 if/else。
+//   * 「名字 → 姿态字段」那条链（gizmo_session.cpp 的 edit_pose_component 与 app_session_edit.cpp
+//     的 AppPose::components）：先按这里取**槽位**，再按槽位取字段，不再抄一份名字 if/else。
 //
 // 为什么住在这里：src/eval 是 Qt 无关层（src/eval/CMakeLists.txt），命令行与窗口两边都链它
 // （mmdm_register_module(eval)），所以这一份能被两边同时读到，而 gui 的头文件 cli 读不到。

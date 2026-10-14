@@ -36,7 +36,7 @@
 反证（各自驱动**产品自己**，或各自有一条会红的臂）：
 
 * **把交互那条路改成"从文件重放"**（= 物化 + 走无头那一种坏形状：丢掉这个会话此刻那份状态）。
-  现场做过：在 src/session/app_session.cpp 的 dump_bones 开头临时加一句 open_motion(state().motion_path)
+  现场做过：在 src/session/app_session_readings.cpp 的 dump_bones 开头临时加一句 open_motion(state().motion_path)
   （跑完就改回，改动不提交）⇒ 本模块**四条**立刻红并各自点名：判"会话里改了一格之后这条路写出的
   字节必须跟着变"那一条、判"写的是这个会话此刻那一帧"那一条、判答案里那份数据是不是这一帧那一条，
   以及钉子那一条（重放把会话拨回了第 0 帧）。"两条路的分界在读数从哪儿来"就是这一条读出来的。
@@ -97,7 +97,7 @@ SHAPE_ACCEPTED = "json"
 SHAPE_REFUSED = "csv"
 #: 那一句必须复述的话（拒绝 = 一个字节都没写）。
 NOT_ONE_BYTE = "not one byte was written"
-#: 钉子那个反证开关（产品那一侧唯一的读处：src/session/app_session.cpp）。
+#: 钉子那个反证开关（产品那一侧唯一的读处：src/session/app_session_readings.cpp 的 dump_bones）。
 PIN_INJECTION = "MMDM_SESSION_MODEL_NAIL"
 PIN_OFF = "off"
 #: 声明表里那一行的稳定名（两条路共用它）与输出参数名。

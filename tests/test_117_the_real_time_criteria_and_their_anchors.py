@@ -166,9 +166,11 @@ PRODUCT_BODIES = (
      "bool TimelineSession::write_motion_bytes(",
      "ProjectEvidence TimelineSession::project_evidence() const {",
      "把这一份会话的动作物化成算子吃的那批字节"),
-    ("src/session/app_session.cpp",
+    #   终点那一句取的是同一份文件里**紧随其后**的那一个函数（会话那一份拆开之后，导出那条命令后面
+    #   接的是"建议的导出文件名"）：取出来的那一段文本与拆之前逐字相同。
+    ("src/session/app_session_load.cpp",
      "AppOutcome AppSession::do_export_baked_vmd(",
-     "AppOutcome AppSession::set_frame(int frame, const std::string &action) {",
+     "std::string AppSession::suggested_export_name() const {",
      "导出那条命令：把物化出来的动作交给算子，再把产物装上盘"),
 )
 
