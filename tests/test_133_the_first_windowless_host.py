@@ -26,11 +26,16 @@ pid => 经控制端口问一次（端口状态 + 一条算子；答案里那一�
 不判什么（留给别的票）：
 
 * 窗口那一跑的口径一个字不改（tests/test_92 那一族判的就是它）；
-* 这台宿主上只有界面层答得出来的那几条（widgets / phases / window）**不在它的表里**：那几条
-  请求得到的是"没有这条请求"那句具名拒绝（它顺带报出这台宿主服务哪些请求），不是空值、也不是
-  沉默的默认 —— 这里判的就是这一条（那句话与端口状态报出的那一格是同一处来源，逐条对账住在
+* 这台宿主上只有**界面层**答得出来的那两条（widgets / window）**不在它的表里**：那两条请求
+  得到的是"没有这条请求"那句具名拒绝（它顺带报出这台宿主服务哪些请求），不是空值、也不是沉默的
+  默认 —— 这里判的就是这一条（那句话与端口状态报出的那一格是同一处来源，逐条对账住在
   tests/test_134_the_port_declares_what_this_host_serves）；op=run_script 在表里，但这一版不把它装
   到没有界面层的宿主上，它同样是一句具名拒绝；
+* **分相累计（op=phases）在这台宿主上答得出来**：它读的是会话那一侧那份累计账，一个视图都不碰
+  —— 所以它是共享那一半里那条按需 op（与界面层那两条走同一条路，但不需要界面层）。这里判两样：
+  ① 那一块真的回来了，八格的名字与**声明**里那八格逐条相同；② 那半格由窗口线程推进的相位
+  （viewport_beat_present：交给窗口 + 画出去）读到的是 **0** —— 那个相位从来没跑过，那是诚实的
+  读数，不是"在但拒绝"，也不是那一格被去掉了；
 * 清队列时每条排队请求各回一句具名拒绝 / 中断正在跑的那条 / 第二次发起点名拒绝 / 陈旧端口文件的
   判活清理是**票 06**（这条路上今天只有最小可用的一份：宿主退出、干净收摊）。
 
@@ -347,6 +352,22 @@ def declared_protocol():
     return payload["control_port"]["protocol"]
 
 
+#: 那八个相位里**由窗口线程推进**的那一格："交给窗口并画出去"那一半（常驻那一拍里把装配好的
+#: 这一批交给视口控件、再真的画出去）。它的名字来自产品那份累计账（session/phase_ledger.h 里那
+#: 一格），不是这里编的 —— 这一条判据要说的是：没有窗口的宿主上它读 0。
+WINDOW_HALF_PHASE = "viewport_beat_present"
+
+
+def declared_phase_names():
+    """分相累计那一块**声明**的那几格名字（同一份机读出口，不在这里手抄那八个名字）。"""
+    proc = run_mmdm("--api-json")
+    if proc.returncode != 0:
+        raise AssertionError("mmdm --api-json is not green (rc=%d): %s"
+                             % (proc.returncode, fold(proc.stderr)))
+    payload = json.loads(proc.stdout)
+    return [str(row.get("name", "")) for row in payload["control_port"]["phase_fields"]]
+
+
 def operator_names():
     """注册表里那些算子的名字（同一份机读出口）。"""
     proc = run_mmdm("--api-json")
@@ -373,13 +394,15 @@ class TheWholePathTest(unittest.TestCase):
         cls.my_modules = process_modules(os.getpid())
         cls.status = cls.host.ask({"op": "status"})
         cls.ordinary = cls.host.ask({"op": "run_operator", "operator": "version"})
-        #   这台宿主答不出的那几条：它们是**具名拒绝**（不接视图的宿主上 widgets 与 run_script 没有
-        #   实现），读数在它还活着的时候取。
+        #   这台宿主答不出的那几条：它们是**具名拒绝**（不接视图的宿主上 widgets / window 没有实现，
+        #   而同进程跑脚本这一版不装到没有界面层的宿主上），读数在它还活着的时候取。
         cls.refusals = {op: cls.host.ask(request) for op, request in
                         (("widgets", {"op": "widgets"}),
-                         ("phases", {"op": "phases"}),
                          ("window", {"op": "window"}),
                          ("run_script", {"op": "run_script", "script": "print(1)"}))}
+        #   分相累计**不**在这里：它读的是会话那一侧那份累计账（一个视图都不碰），所以这台没有窗口的
+        #   宿主上它答得出来 —— 上面那条 run_operator version 已经把会话来过的那几相推了至少一次。
+        cls.phases = cls.host.ask({"op": "phases"})
         cls.stop_proc = cls.host.stop()
         cls.stop_lines = session_lines(cls.stop_proc.stdout)
         cls.pid_was = cls.host.pid
@@ -460,6 +483,57 @@ class TheWholePathTest(unittest.TestCase):
         self.assertTrue(any("python" in module.lower() for module in self.my_modules),
                         "the same reading found no python module in this test process: it is not really "
                         "enumerating modules")
+
+    def test_the_phases_answer_is_read_on_a_host_with_no_window(self):
+        """分相累计是**共享**那一半的一条按需 op：没有窗口的宿主上它照样答得出（它读会话那份账）。
+
+        判的是"这一条真的转得动"：rc=0、那一块在、它的名字正好是**声明**里的那几格（不在这里手抄
+        那八个名字），每一格是那两条读数（跑过几次 / 一共多少毫秒）。
+        """
+        self.assertIs(self.phases.get("refused"), False,
+                      "phases was refused on a host with no window (%r): it reads the session's own"
+                      " account and needs no view: %s"
+                      % (self.phases.get("refusal") and "refused" or self.phases.get("exit_code"),
+                         fold(self.phases.get("refusal") or self.phases.get("text") or "")))
+        self.assertEqual(self.phases.get("exit_code"), 0,
+                         "the phases answer is not green on this host: %r" % self.phases.get("exit_code"))
+        block = self.phases.get("phases")
+        self.assertIsInstance(block, dict, "the phases answer carries no %r block: %s"
+                              % ("phases", fold(json.dumps(sorted(self.phases), ensure_ascii=False))))
+        self.assertEqual(sorted(block), sorted(declared_phase_names()),
+                         "the phases answer and the declaration do not name the same phases: %s"
+                         % fold(json.dumps(sorted(block), ensure_ascii=False)))
+        for name, cell in sorted(block.items()):
+            with self.subTest(phase=name):
+                self.assertIsInstance(cell, dict, "%s is not one reading: %r" % (name, cell))
+                for field in ("calls", "ms"):
+                    value = cell.get(field)
+                    self.assertIsInstance(value, (int, float), "%s.%s is not a number: %r"
+                                          % (name, field, value))
+                    self.assertIsNot(value, True, "%s.%s is a boolean: %r" % (name, field, value))
+                self.assertGreaterEqual(int(cell.get("calls", -1)), 0,
+                                        "%s.calls is negative: %r" % (name, cell.get("calls")))
+
+    def test_the_phase_that_only_the_window_thread_advances_reads_zero_here(self):
+        """那半格由窗口线程推进的相位，在没有窗口的宿主上读到的是 **0** —— 诚实的一格。
+
+        它不是"在但拒绝"，也不是从块里被去掉的：那个相位**从来没跑过**。控制臂（这一段读数不
+        空转）：同一次读数里至少还有一格被推过 —— 上面那条 run_operator version 走的是会话那一侧
+        的路，所以"全 0"这件事不可能是这条判据的成立方式。
+        """
+        block = self.phases.get("phases") or {}
+        self.assertIn(WINDOW_HALF_PHASE, block,
+                      "the phases block has no %r cell: %s" % (WINDOW_HALF_PHASE,
+                                                               fold(json.dumps(sorted(block)))))
+        moved = {name: int((cell or {}).get("calls", -1)) for name, cell in block.items()
+                 if name != WINDOW_HALF_PHASE}
+        self.assertTrue(any(calls > 0 for calls in moved.values()),
+                        "not one session-side phase moved on this host, so 'the window half-cell is 0'"
+                        " would be true of an idle account and judge nothing: %r" % (moved,))
+        self.assertEqual(int((block.get(WINDOW_HALF_PHASE) or {}).get("calls", -1)), 0,
+                         "the phase that the window thread advances reports %r calls on a host that has no"
+                         " window at all: %r"
+                         % ((block.get(WINDOW_HALF_PHASE) or {}).get("calls"), block.get(WINDOW_HALF_PHASE)))
 
     def test_the_ops_only_the_interface_layer_could_answer_are_refused_by_name(self):
         """票 04 之前的**最小且诚实**那一条：这一台答不出的那几条是具名拒绝，不是空值。"""
@@ -877,7 +951,7 @@ class TheNamedRefusalsTest(unittest.TestCase):
 
 
 def block_partition():
-    """本模块的 24 条用例划成四块：一次共享宿主上的读数 / 有界等待那一臂 / 只答不退那一臂 / 其余。
+    """本模块的 26 条用例划成四块：一次共享宿主上的读数 / 有界等待那一臂 / 只答不退那一臂 / 其余。
 
     这份声明只说**独立性**（哪些用例可以重叠），不说调度 —— 块数固定是四、不跟随 -j（ADR-0027）。
     它跑在规划阶段，所以**纯且廉价**：没有进程、没有文件，只有方法对象引用（改名 / 删用例会在这里
@@ -890,13 +964,16 @@ def block_partition():
     """
     return (
         block("whole-path",
-              "一次真的**起-问-收**：这一块里的 6 条读数都取自同一台宿主（同一个端口、同一条连接"
-              "形状、同一次 stop），所以它们必须同块。它与另外三块的进程、端口、宿主都不相交"
+              "一次真的**起-问-收**：这一块里的 8 条读数都取自同一台宿主（同一个端口、同一条连接"
+              "形状、同一次 stop），所以它们必须同块 —— 分相累计那两条判的就是那台宿主自己那份累计账"
+              "（那条 run_operator version 推过的那几相）。它与另外三块的进程、端口、宿主都不相交"
               "（本模块不写任何产物）。",
               TheWholePathTest.test_the_start_line_carries_the_port_and_the_pid,
               TheWholePathTest.test_the_port_status_agrees_with_what_start_printed,
               TheWholePathTest.test_the_ordinary_answer_carries_the_shared_session_state_block,
               TheWholePathTest.test_the_host_process_is_the_non_qt_program,
+              TheWholePathTest.test_the_phases_answer_is_read_on_a_host_with_no_window,
+              TheWholePathTest.test_the_phase_that_only_the_window_thread_advances_reads_zero_here,
               TheWholePathTest.test_the_ops_only_the_interface_layer_could_answer_are_refused_by_name,
               TheWholePathTest.test_stop_lets_the_host_go_and_it_is_really_gone),
 

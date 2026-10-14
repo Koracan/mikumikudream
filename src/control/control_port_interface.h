@@ -2,8 +2,8 @@
 
 //   控制端口**界面层那一半**：这一层自己声明它往端口上加哪几条请求、每条请求的答案多带哪一块
 //   读数，以及那一块由谁来读。算子层那一半（线 / 队列 / 信封 / 会话读数 / 控制块，以及端口状态 /
-//   跑算子 / 跑脚本 / 让宿主退出那四条）住在 control_port_declaration.h —— 两半都在那里被读到，
-//   而**组合**发生在每一个前端那一侧。
+//   跑算子 / 跑脚本 / 分相累计 / 让宿主退出那几条）住在 control_port_declaration.h —— 两半都在
+//   那里被读到，而**组合**发生在每一个前端那一侧。
 //
 //   组合是**编译期**的：哪一个前端链进了哪一份 control_port_interface_half() 的定义，就决定了
 //   它的端口服务哪些请求 —— 没有界面层的那个前端链进来的是**空的那一半**，于是那一层的几条请求
@@ -20,43 +20,20 @@
 
 namespace mmdm {
 
-class HostView;   // 界面层那一半交上来的活读数住在它身上（control/host.h 的那条缝）
-
-//   宿主那条线程现读一块读数时，端口这一侧交出去的几格：这一封答案自己的计数与「此刻有没有
-//   模态」。window 那一块报的就是它们，所以它们由端口这一侧交进来（只有端口自己有这几个数）。
-struct ControlPortHostReadings {
-    long long polls = 0;
-    long long served = 0;
-    long long dropped = 0;
-    bool modal = false;
-};
-
-//   读一块读数：**宿主那条线程**上现读一份 JSON 对象（与别的块同一个形状）。空串 = 这一台此刻
-//   读不出来（端口已经听着了，而窗口还没把视图接上来）—— 端口据此给一句**具名拒绝**，不是
-//   悄悄给一格空对象。
-typedef std::string (*ControlPortBlockReader)(HostView* view,
-                                              const ControlPortHostReadings& readings);
-
-//   界面层那一半里的一块读数：
-//     * declared —— 这一块在**信封的块词汇**里那一条（名字与形状都住在算子层那一半：见
-//       control_port_declaration.h 的 control_port_blocks）。这一层不抄第二份名字与形状 ——
-//       "一条请求答哪一块"引用的是词汇里那一条本身；
-//     * read     —— 谁去读它（这一层自己的事：只有它拿得到活窗口 / 活控件 / 分相累计）。
-struct ControlPortInterfaceBlock {
-    const ControlPortBlockDecl* declared;
-    ControlPortBlockReader read;
-};
-
 //   这一层加的一条请求，四个格子：名字 / 一句英文接口文本 / 它收哪几个请求字段（逗号分隔，空 =
-//   一个都不收）/ 它的答案多出来的那一块。
+//   一个都不收）/ 它的答案多出来的那一块（名字 / 形状 / 谁去读它三格都在共享那一半的
+//   ControlPortOpBlock 里，见 control_port_declaration.h —— 这一层不抄那一块的名字与形状）。
 //
 //   这一层没有**控制类**的那条分界线：它答的每一条都要在宿主那条线程上现读一份活读数，所以它
-//   排队等宿主那条线程（与端口状态 / 跑算子 / 跑脚本 / 让宿主退出那四条不同类）。
+//   排队等宿主那条线程（与端口状态 / 跑算子 / 跑脚本 / 分相累计 / 让宿主退出那几条不同类）。
+//
+//   读一块读数的那条缝（ControlPortBlockReader 与那几格读数）由共享那一半声明 —— 分相累计那一条
+//   用的是同一个类型，而它一个视图都不碰。
 struct ControlPortInterfaceOpDecl {
     const char* op;
     const char* summary;
     const char* takes;
-    const ControlPortInterfaceBlock* block;
+    const ControlPortOpBlock* block;
 };
 
 struct ControlPortInterfaceHalf {

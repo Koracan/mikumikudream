@@ -27,16 +27,58 @@ struct ControlPortField {
     const char* meaning;
 };
 
-// ---- 逐 op 表：这个端口**收哪几条请求**，每条五格 ----
+// ---- 一块按需读数的**读者**：在宿主那条线程上现读一份 JSON 对象 ----
+//
+//   视图是界面层那条缝（control/host.h 的 HostView）交上来的；**共享那一半**的读者（分相累计那
+//   一条）一个视图都不碰 —— 它读的是会话那一侧的累计账，所以没有界面层的宿主上也读得出来。
+class HostView;
+
+//   一份按需读数的答案里，从端口那一侧交进去的几格：这一封答案自己的计数与「此刻有没有模态」。
+//   window 那一块报的就是它们，所以它们由端口这一侧交进来（只有端口自己有这几个数）。
+struct ControlPortHostReadings {
+    long long polls = 0;
+    long long served = 0;
+    long long dropped = 0;
+    bool modal = false;
+};
+
+//   空串 = 这一台此刻读不出来（端口已经听着了，而窗口还没把视图接上来）—— 端口据此给一句
+//   **具名拒绝**，不是悄悄给一格空对象。
+typedef std::string (*ControlPortBlockReader)(HostView* view,
+                                              const ControlPortHostReadings& readings);
+
+// ---- 一块按需读数的形状：它在信封块词汇里那一条 ----
+//
+//   名字与形状住**共享**那一半（信封的词汇，见下面 control_port_blocks()）；"一份答案能不能带它"
+//   由逐 op 表那一行说（不带块的 op 那一格是 nullptr）。
+struct ControlPortBlockDecl {
+    const char* block;                             // 块的名字（它在答案里那一格的键）
+    const char* fields_key;                        // 它的形状报在哪张表里（机读出口里那个键名）
+    const std::vector<ControlPortField>* fields;   // 那张表本身
+};
+
+// ---- 一条 op 的答案**点名叫一块读数**时的那两件事（大多数 op 不带块 ⇒ nullptr）----
+//
+//     * declared —— 那一块在信封块词汇里那一条（名字与形状都在那里）；
+//     * read     —— 谁去读它。读它的是**声明这一条 op 的那一半**：会话那一侧的累计账（分相累计）
+//                   不需要视图，所以它写在共享那一半；只有界面层拿得到的（活控件 / 窗口）由界面层
+//                   写（见 control_port_interface.h）。
+struct ControlPortOpBlock {
+    const ControlPortBlockDecl* declared;
+    ControlPortBlockReader read;
+};
+
+// ---- 逐 op 表：这个端口**收哪几条请求**，每条五格（外加"带哪一块"那一格）----
 //
 //   这张表是 op 名的**唯一**一份声明：控制类那条分界线（control_port_control_requests）与请求
 //   字段里 op 那一格的说明名单都是从它**派生**的，所以「加一条 op」只改这一处。
 struct ControlPortOpDecl {
-    const char* op;        // 这条请求的名字（派发比的就是它）
-    const char* summary;   // 一句英文接口文本
-    const char* takes;     // 它收哪几个请求字段（逗号分隔；空 = 一个都不收）
-    bool control;          // 是不是**控制类**：答案不依赖窗口线程，由端口线程直接答
-    const char* why;       // 为什么它必须由端口线程直接答（非控制类：空串）
+    const char* op;                  // 这条请求的名字（派发比的就是它）
+    const char* summary;             // 一句英文接口文本
+    const char* takes;               // 它收哪几个请求字段（逗号分隔；空 = 一个都不收）
+    bool control;                    // 是不是**控制类**：答案不依赖窗口线程，由端口线程直接答
+    const char* why;                 // 为什么它必须由端口线程直接答（非控制类：空串）
+    const ControlPortOpBlock* block; // 这条请求的答案多带哪一块（不带 = nullptr）
 };
 
 //   **本宿主服务哪些请求**：两半的组合 —— 算子层那一半（下面那张表）＋ 界面层那一半
@@ -108,19 +150,14 @@ const std::vector<ControlPortField>& control_port_window_fields();
 //   键名由这一份词汇说了算）。这份词汇是**共享**的那一半：两份出口里逐条相同，因为"这个协议的信封
 //   能带哪几块"是线那一侧的事实。
 //
-//   它**不是**"这台宿主收了什么"：哪一条请求带哪一块（也就是那几条请求在哪台宿主上在不在）由界面层
-//   那一半说（control_port_interface.h）—— 没有界面层的宿主上那几条**请求**不在 op 表里，而这份
-//   词汇照旧在（那些块的形状本来也在：那份生成的文档与判据按名字取它们）。
-struct ControlPortBlockDecl {
-    const char* block;                             // 块的名字（它在答案里那一格的键）
-    const char* fields_key;                        // 它的形状报在哪张表里（机读出口里那个键名）
-    const std::vector<ControlPortField>* fields;   // 那张表本身
-};
-
+//   它**不是**"这台宿主收了什么"：哪一条请求带哪一块由**逐 op 表**说（那些行引用词汇里那一条），
+//   而"那几条请求在哪台宿主上在不在"由两半的组合说 —— 没有界面层的宿主上，只有界面层拿得到的那几条
+//   请求不在 op 表里，而这份词汇照旧在（那些块的形状本来也在：那份生成的文档与判据按名字取它们）。
+//
 //   词汇里全部几条（机读出口按它渲染 blocks 那几行与那几张 <块名>_fields 表，一处都不手抄）。
 const std::vector<ControlPortBlockDecl>& control_port_blocks();
 
-//   词汇里那一块各一条：界面层那一半引用的是**这一条**，所以名字与形状在整份代码里只写一遍。
+//   词汇里那一块各一条：逐 op 表那几行引用的是**这一条**，所以名字与形状在整份代码里只写一遍。
 const ControlPortBlockDecl& control_port_widgets_block();
 const ControlPortBlockDecl& control_port_phases_block();
 const ControlPortBlockDecl& control_port_window_block();

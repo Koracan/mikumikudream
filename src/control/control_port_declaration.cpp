@@ -2,6 +2,7 @@
 
 #include "control/control_port_interface.h"   // 界面层那一半（哪几条请求、每条带哪一块）
 #include "io/json_writer.h"   // 那三条限额的 JSON 形态（端口文件与 status 响应读的就是它）
+#include "session/phase_ledger.h"   // 分相累计那一块的读数（会话那一侧的累计账，不链 Qt）
 
 #include <string>
 #include <vector>
@@ -25,9 +26,9 @@ std::string op_names_joined(const char* separator)
 
 // ============================ 逐 op 表（两半） ============================
 //
-//   算子层那一半：线 / 队列 / 信封 / 会话读数 / 控制块，加上下面这四条 —— 每一个宿主都服务它们。
-//   五格都住在这一处。列在这里的顺序就是机读出口报出来的顺序（界面层那一半那几条接在它们后面），
-//   也是那份生成的文档里各节的顺序。
+//   算子层那一半：线 / 队列 / 信封 / 会话读数 / 控制块，加上下面这几条 —— 每一个宿主都服务它们。
+//   每行六格（前五格报在机读出口里，块那一格见下面分相累计那一条）。列在这里的顺序就是机读出口
+//   报出来的顺序（界面层那一半那几条接在它们后面），也是那份生成的文档里各节的顺序。
 //
 //   takes 一格里写的是**请求字段**的名字（逗号分隔；空 = 一个都不收），与
 //   ControlPortControlRequest::takes 是同一份文字：控制类那一张表就是从这张表里过滤出来的。
@@ -36,6 +37,19 @@ std::string op_names_joined(const char* separator)
 //   界面层那一半（哪几条请求、每条带哪一块、谁去读它）**不住在这里**：它住在
 //   control_port_interface.h 那一份声明里，由每一个前端在编译期各组合一次 —— 没有界面层的那个
 //   宿主上它是空的，于是那几条请求在下面那张组合表里连一行都没有。
+
+//   分相累计那一块的读者：它读的是**会话那一侧的累计账**（session/phase_ledger.cpp 的
+//   phase_totals_json），一个视图都不碰 —— 所以这一条读数不需要界面层，没有窗口的宿主上也答得出。
+//   那八个相位里由窗口线程推进的那半格（"交给窗口并画出去"那一相）在那种宿主上读到的就是 0：那个
+//   相位从来没跑过 —— 那是**诚实**的读数，不是"在但拒绝"，也不是把那一格从块里去掉。
+std::string read_the_phases(HostView* view, const ControlPortHostReadings& readings)
+{
+    (void)view;
+    (void)readings;
+    return gui::phase_totals_json();
+}
+
+const ControlPortOpBlock kPhasesOnDemand = {&control_port_phases_block(), &read_the_phases};
 
 const std::vector<ControlPortOpDecl>& control_port_shared_ops()
 {
@@ -47,21 +61,32 @@ const std::vector<ControlPortOpDecl>& control_port_shared_ops()
          "its own summary already says it runs nothing: the answer is the port's own account "
          "(protocol, limits, port number, pid, address, the requests this host serves, the wire "
          "thread's counters), so it is assembled on the wire thread and is still there to be read "
-         "while the host's thread is stuck"},
+         "while the host's thread is stuck", nullptr},
         {"run_operator",
          "run one registry operator in this host's session, through the one operator call the "
          "command line uses",
-         "operator,params,context", false, ""},
+         "operator,params,context", false, "", nullptr},
         {"run_script",
          "run Python code in this host's session, through the one executor the console and the "
          "command line's script entry share",
-         "script,script_path,namespace,context", false, ""},
+         "script,script_path,namespace,context", false, "", nullptr},
+        //   分相累计：这一条**答一块读数**（它自己那一块），所以它是共享那一半里唯一的按需 op。
+        //   它不跑任何东西（也不推控件）—— 那块读数由宿主那条线程在答案出口处现读，而读它的是
+        //   上面那个不碰视图的读者。它与界面层那两条按需请求同族，只是**不需要界面层**：会话自己
+        //   那份工作的账，没有窗口的宿主也读得到。
+        {"phases",
+         "answer with how long each phase of this session's work has taken so far (a call count and a "
+         "total in milliseconds per phase: the edit data digest, the whole-motion encode, the viewport "
+         "assembly, the evaluation replay, the state and log line, the outliner and the live range, the "
+         "resident beat of the real-time preview and the half of that beat that reaches the window) "
+         "without running anything",
+         "", false, "", &kPhasesOnDemand},
         {"kill",
          "kill the request that is running and clear the queue that is waiting for the host's "
          "thread",
          "", true,
          "it has to answer while the host's thread is stuck: queued behind the very thing it is "
-         "supposed to kill, it would be the same as not doing it at all"},
+        "supposed to kill, it would be the same as not doing it at all", nullptr},
         //   宿主的生死住端口 —— 这是"让它退"那一条。一条**控制类**请求（答案不带会话读数）：没有
         //   窗口的那台宿主与窗口那一台答的是同一个结局（进程按 rc=0 收摊）。谁发起它、父进程怎么
         //   有界等它，住在命令行那一侧（cli/session_host.cpp 的 --session start / stop）。
@@ -71,7 +96,7 @@ const std::vector<ControlPortOpDecl>& control_port_shared_ops()
          "it is the one request that ends the thing answering it, so it must not be queued behind "
          "whatever the host's thread is doing: a host whose port is still there but whose thread is "
          "stuck would otherwise be a host nobody can stop. Its answer carries no session readings "
-         "(nothing on that thread takes part in it)"},
+         "(nothing on that thread takes part in it)", nullptr},
     };
     return kOps;
 }
@@ -79,15 +104,15 @@ const std::vector<ControlPortOpDecl>& control_port_shared_ops()
 namespace {
 
 //   两半接起来的那一张：算子层那一半原样，后面接上界面层那一半（它每行四格，这里补上「不是
-//   控制类」—— 那一层答的每一条都要宿主那条线程现读一份活读数）。没有界面层就没有后面那几行：
-//   那几条请求既不在这一张表里，也不在别的表里。
+//   控制类」—— 那一层答的每一条都要宿主那条线程现读一份活读数；"带哪一块"那一格两半都照搬）。
+//   没有界面层就没有后面那几行：那几条请求既不在这一张表里，也不在别的表里。
 std::vector<ControlPortOpDecl> composed_ops()
 {
     std::vector<ControlPortOpDecl> ops = control_port_shared_ops();
     const ControlPortInterfaceHalf* half = control_port_interface_half();
     if (half != nullptr && half->ops != nullptr) {
         for (const ControlPortInterfaceOpDecl& row : *half->ops) {
-            ops.push_back(ControlPortOpDecl{row.op, row.summary, row.takes, false, ""});
+            ops.push_back(ControlPortOpDecl{row.op, row.summary, row.takes, false, "", row.block});
         }
     }
     return ops;

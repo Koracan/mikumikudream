@@ -2,7 +2,6 @@
 
 #include "cli/embedded_python.h"      // ScriptInterpreter / SessionAccess / set_session_access
 #include "control/control_port_declaration.h"   // 协议号 / 绑定地址 / 三条限额 / 两半的逐 op 声明表
-#include "control/control_port_interface.h"        // 界面层那一半（哪几条请求带哪一块、谁去读它）
 #include "session/app_session.h"      // 宿主持有的那一份活会话（借来的指针）
 #include "session/session_borrow.h"   // 借哪一份场景由算子自己的声明决定（读的人只拿只读视图）
 #include "session/session_state_json.h"   // state 那一块**唯一**那份共享渲染（没有视图的宿主读它）
@@ -667,24 +666,23 @@ std::string served_ops_json()
     return out;
 }
 
-//   这一条请求是不是**界面层那一半**的一条（这个前端组合进那一半时才有；没有界面层的宿主上
-//   一条都没有，那些名字在这张表里也一行都没有）。核心不认得任何一条名字：它问的是声明。
-const ControlPortInterfaceOpDecl* declared_interface_op(const std::string& op)
+//   这一条请求**答一块读数**吗（组合表里那一行说它带哪一块）-> 那一行。
+//
+//   核心不认得任何一条名字，也不认得那些块的名字：它读的是**组合表的声明**（"这一条点名要一块
+//   读数"）。两半的行都在这张表里 —— 共享那一半的分相累计与界面层那两条（窗口读数 / 活控件读数）
+//   因此走的是同一条路，而一台宿主上它们各在不在，是那张表本来就说的事。
+const ControlPortOpDecl* declared_on_demand_op(const std::string& op)
 {
-    const ControlPortInterfaceHalf* half = control_port_interface_half();
-    if (half == nullptr || half->ops == nullptr) return nullptr;
-    for (const ControlPortInterfaceOpDecl& row : *half->ops) {
-        if (op == row.op) return &row;
+    for (const ControlPortOpDecl& row : control_port_ops()) {
+        if (op == row.op && row.block != nullptr && row.block->declared != nullptr) return &row;
     }
     return nullptr;
 }
 
-//   一块按需读数的声明（名字 -> 谁去读它），同样问的是界面层那一半。
-const ControlPortInterfaceBlock* declared_interface_block(const std::string& block)
+//   一块按需读数由谁去读（块名 -> 读者），同样问的是**这一台宿主**的那张组合表。
+const ControlPortOpBlock* declared_block_reader(const std::string& block)
 {
-    const ControlPortInterfaceHalf* half = control_port_interface_half();
-    if (half == nullptr || half->ops == nullptr) return nullptr;
-    for (const ControlPortInterfaceOpDecl& row : *half->ops) {
+    for (const ControlPortOpDecl& row : control_port_ops()) {
         if (row.block != nullptr && row.block->declared != nullptr &&
             block == row.block->declared->block) {
             return row.block;
@@ -1151,7 +1149,7 @@ struct ControlPort::Impl {
         if (!final_outcome.on_demand_block.empty()) {
             //   这一条点名要的那一块读数：**这一条线程上现读**，而读的是哪一块、谁来读，都由界面层
             //   那一半的声明说了算（核心认得的是"这一条要带一块"，不是那一块的名字）。
-            const ControlPortInterfaceBlock* block = declared_interface_block(final_outcome.on_demand_block);
+            const ControlPortOpBlock* block = declared_block_reader(final_outcome.on_demand_block);
             ControlPortHostReadings host_readings;
             host_readings.polls = polls;
             host_readings.served = served;
@@ -2101,11 +2099,8 @@ struct ControlPort::Impl {
         //   读它的是声明里那只手，所以这里读到的就是此刻真的在被画、真的挂着的那些东西）。
         //
         //   它们什么都不跑 ⇒ 也不推控件（推它的是下面那两条跑过东西的）。
-        if (const ControlPortInterfaceOpDecl* block_op = declared_interface_op(name)) {
-            outcome.on_demand_block =
-                block_op->block != nullptr && block_op->block->declared != nullptr
-                    ? block_op->block->declared->block
-                    : std::string();
+        if (const ControlPortOpDecl* block_op = declared_on_demand_op(name)) {
+            outcome.on_demand_block = block_op->block->declared->block;
             outcome.text = std::string(block_op->summary) +
                            " (this answer carries that block: this request ran nothing)";
             return outcome;
