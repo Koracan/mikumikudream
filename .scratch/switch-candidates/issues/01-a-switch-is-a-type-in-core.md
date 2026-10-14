@@ -6,7 +6,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** landed（落地：main `3b412182`，集成后 main = `f77ac1c0`，一笔 —— 分支 `switch/01-a-switch-is-a-type-in-core`；实施读数见文末 ## Comments）。tech lead 复核（独立于它的自测）——**出口**：与 base 那份冻住的出口逐格比，只有 **10 条 `help` 格**变了（11 条开关参数里 `collapse --pmx_ik_fold` 那一行本来就是这个形状），`schema`/`operators`/`params`/`values` 一格没动（`mmdm.api/4`、44 算子、197 行参数、13 行 `type=switch` 且 `values` 全空）；**行为**：我自己的 12×12 矩阵（12 条开关参数 × 12 段文本）与 base 逐行 diff = **恰好 30 行**，全部是闸那一句人话（10 条参数 × `maybe`/`True`/空串），`rc` 一个没变（`None` 仍在原地 rc=1）。集成：[RUN] tier=full jobs=8 elapsed=506.2s cases=3022 pass=3022 fail=0 error=0 skip=0 unknown=0（`build/test-results/20261014T125508Z-full-j8.txt`，`[STAGE] name=package ran=1 rc=0`）、[RUN] tier=self-test jobs=8 elapsed=95.5s cases=260 pass=260 fail=0 error=0 skip=0 unknown=0（`build/test-results/20261014T125745Z-self-test-j8.txt`）。
 
 ## 验收清单
 
