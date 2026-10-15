@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately) —— 但有一条**并行约束**（见下），开工前先问 tech lead。
 
-**Status:** ready-for-agent
+**Status:** landed（八批全部落地；登记表清空 —— 代码侧 0 份 >1500 行；逐批复核与读数记在下面 `进度` 一节）
 
 ## 为什么要做
 
