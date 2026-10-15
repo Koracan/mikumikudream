@@ -213,4 +213,8 @@ xargs wc -l < /tmp/files.txt | awk '$1 > 1500 && $2 != "total"' | sort -rn
 
 ## Comments
 
+- tech lead 记（2026-10-15，**口径更正**）：本票批 3 的 3a（`docs/adr/0007 / 0017 / 0021 / 0022` 那 14 处指针**连同行号一起重算**到新家）与批 5 把 11 处已漂指针**交给"让 docs 指针由机器判"那一票** —— 这两处方向**都被用户否掉了**：**"文档会过期"是自然规律，哲学承认并接受**；处置是**删掉副本**（那些 `path:line` 指针），不是把副本改新、更不是给副本加判据（`PHILOSOPHY.md` §「代码是事实，文档是副本」：*"文本一旦成为副本，正确的处置是删掉副本，不是给副本加一条判据"*）。
+  - 因此 `.scratch/docs-pointers-are-checked/` **连目录一起撤了**（那是我立票时没照哲学办）；接手的是 `.scratch/docs-lose-the-pointers/issues/01-delete-the-pointers-in-docs.md`：把 `docs/**` 里全部 `path:line` 的**行号删掉**（今天 130 条），那 11 处与批 3 的 14 处都在它的输入清单里。
+  - 本票"跟着走的机器"那一节（`test_69` 的产品句子指针、`tools/cjk_literal_allowlist.jsonl` 的 `path` 等）**不受影响**：它们钉的是**产品/判据**里的落点，不是 `docs/` 的副本。
+
 - tech lead 记（2026-10-14）：这一票是用户在 `.scratch/cli-session-host/` 进行中加的；它**不进**那个 feature 的依赖链，也不阻塞它。放自己的目录（`.scratch/<feature-slug>/` 一个 effort 一个目录，见 `docs/agents/issue-tracker.md`）；若希望它挂在别的名下，改目录即可，票面内容不受影响。
