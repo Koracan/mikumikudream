@@ -188,7 +188,7 @@ xargs wc -l < /tmp/files.txt | awk '$1 > 1500 && $2 != "total"' | sort -rn
 - **lead 独立复核**：逐行多集比 —— `timeline` 原 2889 行**缺 0 行**；`app_session` 原 3488 行**缺 2 行**（就是匿名命名空间那一对包装行）；行数我自己量的，最大 1074，全部 ≤1500。
 - 机制与前几批同形：`timeline_detail` / `app_session_detail`（声明在内部头、**定义仍各自只有一处**）+ 各 .cpp 一句 `using namespace` ⇒ 调用点一字未动；没有新增依赖边。`timeline` 那一族跨文件只需要 `write_binary_file` 一个名字。
 - **跟着走的机器**（我逐行读过，都是"指针跟着**函数**走"）：`switch_reset_support.py` 的 `TIMELINE_SOURCE`、`test_111` 的 `POLICY_SOURCE`、`test_117` 的 `PRODUCT_BODIES` 两格（第二格的终点锚点换成同一份里紧随其后的那个函数，取出的文本 **23127 == 23127 字节**逐字相同）、`test_77_rewind_and_the_layer.py` 的 `CONSUMER_FILES`（只指 `timeline_world.cpp`，因为只有它读 `world_rewound`）、`test_77_step_inputs_one_source.py` 的 `DT_ENTRY_FILES`（**按事实变大**到那一族五份，实测 13/13 读得到、0 命中）、`test_94_cjk_literals.py` 的界面文案落点集合（**按事实**多一份 `app_session_load.cpp`，因为"未命名.project.json"跟着 `suggested_project_name` 搬过去了）、`tools/cjk_literal_allowlist.jsonl` 里那一条的 `path`（**这是最容易漏的一处**：那张白名单逐条钉"这句话住在哪一份文件里"，36 条里只有 1 条要动，其余逐条核过）、`test_129`、以及几处源码里的散文指针（`physics_stepper.h` / `physics_stepper_factory.h` / `timeline.h` / `pose_components.h` / `tools/check_portable.py`）。
-- **读数**：快档 2700/0（274.5s 与 273.8s 两趟）+ 自检档 260/0（113.5s）+ 集成全量档（主树）。
+- **读数**：快档 2700/0（274.5s 与 273.8s 两趟）+ 自检档 260/0（113.5s）+ 集成全量档 **3102/0**（599.6s）。
 - **一处它据实没做、我认**：`docs/adr/**` 里指向这两份文件的 11 处指针它**没动** —— 逐处核过，那些指针在这一票**之前就已经漂了**（`0017` 说 `frame_state` 的实现住 `timeline.cpp:1267`，实际在今天 `:1886`；`0006/0021` 说"会话把有效重力/两个值交给 bake"住 `app_session.cpp:1412-1421`，而那一带其实是 `load_project`）。机械重算行号会把"本来就漂"盖成"看着对"，所以我把这 11 处的清单转给了 `.scratch/docs-pointers-are-checked/` 那一票（有机器判、先扫现状再立判据）。
 
 ### 队列（按"文件空出来才拆"）
