@@ -198,6 +198,16 @@ xargs wc -l < /tmp/files.txt | awk '$1 > 1500 && $2 != "total"' | sort -rn
 - 到此为止已经拆掉：`src/physics/` 两份、`src/fixtures/fixture_specs.cpp`（批 1）；`tests/test_77_physics_invariants.py`（批 2）；`tests/test_84_api_json_exit.py` + `tests/test_115_switching_and_resetting.py`（批 3）；`src/gui/main.cpp`（批 4a）；`src/control/control_port.cpp`（批 4b）。
 - 之后依次：05 之后的 `src/session/` 那四份（app_session 3446 / timeline 2888 / gizmo_session 2283 / project_file 1534）；06 之后的 `tests/test_92_control_port.py`（3662）；07 之后的 `tools/check_portable.py`（1983）；10 之后的 `src/cli/embedded_python.cpp`（1509）。
 
+### 批 6（`tools/check_portable.py`）—— **已交付、lead 尚未复核**（2026-10-15 关机暂停点）
+
+执行者留下的状态：工作树 `../mmdm-wt-split`（分支 `split/01`）HEAD = `866a3ace`、工作区**干净**、**没有报账**（它被"用户关机器"打断）。它的前一位执行者（上下文用尽）把现场侦察交了出来：机器读处、2397 行的骨架分区、以及它看到的三维概念边界（随包文本与文档 + 自证 / 窗口那一跑与读数 / 两族净化环境跑）。
+
+**这一笔拆成了**（我量的行数）：`tools/check_portable.py` 2398 → 入口 `check_portable.py` 394（保留 `check_tree` / `main` 与那批**名字**的转发）+ `check_portable_docs.py` 247 / `check_portable_host.py` 735 / `check_portable_readme.py` 214 / `check_portable_tree.py` 248 / `check_portable_window.py` 739。全部 ≤1500。
+
+**我的结构复核**（只做了这一层）：逐行多集比 —— 原 2398 行**只差 4 行**（三条搬进入口的 `import … # noqa: E402` 行 + 一行 `sys.exit(main())`）；入口那一份确实从五份 `import` 那些名字（`check_portable_tree` / `_window` / `_host` / `_docs` / `_readme`），也就是说"**随包判据只有一份入口**"这条性质**看起来**保住了。
+
+**恢复时要补的三件事**（这一批不能算完成）：① `mise run build` + 快档 + **自检档**（动了 `tools/`）三档读数；② 我跑一趟 `mise run pack` 确认门槛没断；③ "入口那些名字在 `check_portable` 下仍全部可达"的**证据**（用读数/脚本证明，不靠人看）与逐行核对的缺行清单。
+
 ## Comments
 
 - tech lead 记（2026-10-14）：这一票是用户在 `.scratch/cli-session-host/` 进行中加的；它**不进**那个 feature 的依赖链，也不阻塞它。放自己的目录（`.scratch/<feature-slug>/` 一个 effort 一个目录，见 `docs/agents/issue-tracker.md`）；若希望它挂在别的名下，改目录即可，票面内容不受影响。
