@@ -521,13 +521,18 @@ using namespace control_port_detail;   // 服务本体与它那几样结构在�
 
 struct ControlPort::Impl {
     // ================= 宿主那条线程那一侧（执行与响应组装） =================
-    //   附着在宿主上的**视图**（界面层那一半）：窗口那几样读数、模态、"把会话画出去"与脚本那条
-    //   路的会话访问都问它。这个名字仍然叫 window（端口问的就是"那个窗口"这件事），但它的**类型**
-    //   是 host.h 里那条不链 Qt 的声明 —— 这个 TU 里没有界面层的窗口类型，也没有一格 Qt 头。
+    //   附着在宿主上的**视图**（界面层那一半）：窗口那几样读数、模态、"把会话画出去"、界面层那
+    //   两条问法与前端口记录都问它。这个名字仍然叫 window（端口问的就是"那个窗口"这件事），但它
+    //   的**类型**是 host.h 里那条不链 Qt 的声明 —— 这个 TU 里没有界面层的窗口类型，也没有一格
+    //   Qt 头。
     HostView* window = nullptr;
     //   宿主持有的那一份活会话：核心**不持有**它（宿主持有），这里只借它读会话账、开编辑事务、
     //   以及在 kill 那一刻请它取消那条可协作取消的长活。
     mmdm::gui::AppSession* session = nullptr;
+    //   脚本那条路借的那句会话访问：**宿主**给出它（与会话同一刻交进来），核心同样不持有它。
+    //   它不是视图那一份 —— 没有视图的宿主上这一个指针照样非空，而"这一段 Python 看得见哪个
+    //   会话"因此对两台宿主只有一个答案。
+    mmdm::SessionAccess* session_access = nullptr;
     std::unique_ptr<mmdm::ScriptInterpreter> interpreter;   // namespace=reuse 的那一份命名空间
     bool busy = false;              // 一条请求正在这个线程上跑（含它泵起来的嵌套事件循环）
     std::atomic<bool> modal{false}; // 「此刻有没有模态」：窗口线程写，端口线程读

@@ -154,8 +154,10 @@ protected:
     bool named_the_appearance_ = false;
 };
 
-// 把「一个窗口 / 一个没有窗口的会话」交成脚本那条路够得到的那一份：一次算子调用借的上下文从这里
-// 借，脚本执行前后读的那本会话账也从这里读。
+// 把「一个窗口 / 一个没有窗口的会话」交成**这个前端自己**那条路够得到的那一份：窗口里的控制台、
+// 内置脚本与探针那条 op 都用它（它们各自"谁在问"那一格不同，所以各有一份）。控制端口**不走这一份**
+// —— 那条路借的会话访问**由宿主**给出（control/host_session_access.h），它借的同样是会话自己那条
+// 借条；这一个类只负责把**它自己那一份会话动作宿主**（下面 session_actions()）交进会话。
 class WindowSessionAccess : public mmdm::SessionAccess {
 public:
     WindowSessionAccess(AppSession* session, MainWindow* window, bool real_window, std::string surface);
@@ -163,7 +165,7 @@ public:
     std::vector<std::string> session_account() const override;
     void the_script_named(const std::string& operator_name) override;
     //   这一次算子调用借的那份上下文：**只有一处**摆它（session/session_borrow.cpp 那条借条），
-    //   控制端口的 invoke 路借的是同一个地方。
+    //   本前端的两条路（控制台 / 脚本出口）与宿主那一份会话访问借的是同一个地方。
     void borrow_interaction_context(const std::string& operator_name,
                                     mmdm::InteractionContext* context) override;
 
@@ -172,6 +174,11 @@ public:
     mmdm::UiAskAnswer ask_choice(const std::string& question,
                                  const std::vector<std::string>& options) override;
     mmdm::UiAskAnswer ask_path(const std::string& kind) override;
+
+    //   这一次前端借的**会话动作那一份实现**（界面层那一半的装饰，带着眼前这个窗口）：宿主把它
+    //   交进会话（会话自己那条借条从此指向它），脚本那条路与 invoke 那条路于是看到同一份动作 ——
+    //   "这一段脚本点了名"那一位也在这一份上（抓窗口那条动作当场把它付掉，端口那条收尾读的是它）。
+    mmdm::SessionActions& session_actions() { return actions_; }
 
     // 这一次执行在前端记录里留下的**恰好一行**（否则「每条 op 恰好一行」那条契约有洞）。
     AppOutcome note(const std::string& code, const mmdm::ScriptReport& report);

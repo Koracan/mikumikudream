@@ -297,6 +297,13 @@ void ControlPort::use_the_session(mmdm::gui::AppSession& session)
     impl_->session = &session;
 }
 
+void ControlPort::use_the_session_access(mmdm::SessionAccess& access)
+{
+    //   脚本那条路借的那句会话访问：**宿主**在构造这一条端口的那一刻交（之后不再变）。
+    //   核心不持有它，只借 —— 跑脚本那条路把这一次执行绑给它，算子那条 invoke 路从它借上下文。
+    impl_->session_access = &access;
+}
+
 void ControlPort::attach_the_view(HostView& view)
 {
     //   视图接上（界面层那一半）。宿主那一侧保证它接在**排水开始之前**：那之后取件流水与答案

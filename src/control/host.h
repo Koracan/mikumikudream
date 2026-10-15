@@ -10,8 +10,11 @@
 //   为什么这几样住在一个不链 Qt 的库里（src/control）：分层不依赖由**库图**说 ——
 //   "端口可以不装会话、会话可以没有端口"这两句只有两个库能同时说清。所以这一份里一格 Qt 头都没有、
 //   一格界面层的头都没有：
-//     * 窗口那几样读数（活控件 / 模态 / 会话读数今天那份渲染）与那一处"把会话画出去"由**视图**
-//       交进来（HostView，界面层自己声明与实现）；
+//     * 窗口那几样读数（活控件 / 模态 / 会话读数今天那份渲染）、那一处"把会话画出去"、界面层那一层
+//       给脚本的两条能力（问一句 / 要一个路径）与前端记录由**视图**交进来（HostView，界面层自己
+//       声明与实现）；
+//     * 脚本那条路借的那句**会话访问**由**宿主**自己给出（HostSessionAccess，见
+//       control/host_session_access.h）：它碰的是会话自己那些东西，视图不再交这一份；
 //     * "什么时候把队列里那条请求跑掉"由**排水口**交进来（HostDrain：窗口宿主接在窗口线程的
 //       定时器上，命令行宿主接在自己的主循环上）。
 //   于是端口核心既不认得窗口，也不认得定时器。
@@ -21,12 +24,15 @@
 #include <memory>
 #include <string>
 #include <type_traits>
+#include <vector>
 
 namespace mmdm {
 
 class ControlPort;    // 端口核心（control/control_port.h）：线 / 队列 / 信封 / 控制类 / 派发
 class SessionAccess;  // 脚本那条路的会话访问那一层接口（cli/embedded_python.h）
 struct ScriptReport;  // 执行器交回来的那一份报告（cli/embedded_python.h）
+struct UiAskAnswer;   // "问一句 / 要一个路径"的那一份答复（cli/embedded_python.h）
+class HostSessionAccess;  // 宿主给出的那一份会话访问（control/host_session_access.h）
 
 // ---- 「视图」：附着在宿主上的**窗口那一半**（界面层声明与实现）----
 //
@@ -60,9 +66,15 @@ public:
     //   （MainWindow::show_the_session_now），视图只在**点名了**的那条请求上走它。
     virtual void show_the_session_now() = 0;
 
-    //   脚本那条路的会话访问（界面层那一份实现）：解释器绑它（mmdm::set_session_access 是那**唯一**
-    //   的入口），算子那条 invoke 路借的上下文也从它借。空 = 这一次执行看不见任何会话。
-    virtual mmdm::SessionAccess* session_access() = 0;
+    //   界面层那一层给脚本的两条能力（问一句 / 要一个路径）：答复由**这一层**喂（答案队列 / 真
+    //   对话框），宿主那一份会话访问只把问法转过来。答案的形状是执行器那一侧那一份（UiAskAnswer）：
+    //   它说的就是"答复 / 拒绝 + 要原样打出来的那几行"，这一层不另立一种形状。
+    virtual void ask_choice(const std::string& question, const std::vector<std::string>& options,
+                            mmdm::UiAskAnswer* answer) = 0;
+    virtual void ask_path(const std::string& kind, mmdm::UiAskAnswer* answer) = 0;
+    //   这一段脚本刚刚跑过的那条名字**点名要了外观**吗：判定"哪几条"与那一位都住前端记录这一侧
+    //   （那一位同时也是"把窗口交出去"那条收尾读的那一位），所以它仍由视图记、端口那条收尾问视图。
+    virtual void the_script_named(const std::string& operator_name) = 0;
     //   这一段脚本在这一次执行的前端记录里留下的**恰好一行**。
     virtual void note_the_script_run(const std::string& code, const mmdm::ScriptReport& report) = 0;
     //   这一次执行点名要过外观、而窗口还没被交过没有（读走即清）。
@@ -114,7 +126,13 @@ public:
     mmdm::gui::AppSession& session();
     //   控制端口核心（线 / 队列 / 信封 / 控制类 / 派发），连同那条串行队列。
     ControlPort& port();
-    //   视图附着上来（窗口那一跑在自己的窗口造好之后接一次）。没有视图的宿主照样有会话与端口。
+    //   脚本那条路借的那句**会话访问**：宿主给出它（解释器绑的就是它，算子那条 invoke 路也从它借
+    //   上下文），所以两台宿主上"这一段 Python 看得见哪个会话"只有这一个答案 —— 视图不交这一份。
+    //   窗口那一跑里它把界面层那两条（问一句 / 要一个路径）转发给接上来的视图；没有视图的宿主上
+    //   那两条各给一句具名拒绝，别的都一样。
+    mmdm::SessionAccess& session_access();
+    //   视图附着上来（窗口那一跑在自己的窗口造好之后接一次）：界面层那几样从此问它，而**会话访问**
+    //   仍然是宿主给的这一份。没有视图的宿主照样有会话、端口与会话访问。
     void attach_the_view(HostView& view);
 
     ~SessionHost();
@@ -127,6 +145,8 @@ private:
     SessionHost& operator=(SessionHost&&) = delete;
 
     mmdm::gui::AppSession session_;
+    //   下面这一份借的是上面那个会话（声明顺序就是析构顺序的反面）。
+    std::unique_ptr<HostSessionAccess> session_access_;
     std::unique_ptr<ControlPort> port_;
 };
 

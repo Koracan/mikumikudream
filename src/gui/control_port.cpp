@@ -309,12 +309,13 @@ std::string report_line(bool listening, const std::string& address, int port, co
 // ============================ 视图：窗口那一半（HostView 的实现） ============================
 
 //   **视图**：附着在宿主上的窗口那一半（界面层那一份实现）。它就是**那个窗口** —— 窗口那几样读数、
-//   模态、活控件读数与"把会话画出去"都问它；而脚本那条路的会话访问也活在它身上
-//   （WindowSessionAccess，surface = "control_port"，与窗口里的控制台、探针那条 op 是同一份实现，
-//   差别只在"谁在问"）。端口核心只经 mmdm::HostView 那几条问它：核心既不认得这个类，也不认得 Qt。
+//   模态、活控件读数、"把会话画出去"、界面层那两条问法（问一句 / 要一个路径）与前端口记录都问它。
+//   脚本那条路借的**会话访问不住在这里**：它由宿主给出（control/host_session_access.h），而这一层
+//   把它自己那两条能力经 HostView 那几条交给它。端口核心既不认得这个类，也不认得 Qt。
 //
-//   绑定在构造这一刻就建起来，而视图**只在端口起来了之后**才被造出来（见下面 start() 的顺序）
-//   —— 于是"进到取件流水的每一条请求，绑定都已经在手上"这件事与搬动之前一样。
+//   绑定在构造这一刻就建起来（它带着**这个前端**那一份会话动作宿主，surface = "control_port"），
+//   而视图**只在端口起来了之后**才被造出来（见下面 start() 的顺序）—— 于是"进到取件流水的每一条
+//   请求，这一份绑定都已经在会话里"这件事与搬动之前一样。
 class WindowPortView final : public mmdm::HostView {
 public:
     explicit WindowPortView(MainWindow& window)
@@ -343,7 +344,25 @@ public:
 
     void show_the_session_now() override { window_.show_the_session_now(); }
 
-    mmdm::SessionAccess* session_access() override { return binding_.get(); }
+    //   界面层那一层给脚本的两条能力：答复由**这一层**喂（答案队列 / 真对话框）—— 宿主那一份
+    //   会话访问把问法转到这里，所以脚本问的东西与窗口自己点对话框问的东西是同一份实现。
+    void ask_choice(const std::string& question, const std::vector<std::string>& options,
+                    mmdm::UiAskAnswer* answer) override
+    {
+        if (answer != nullptr) *answer = binding_->ask_choice(question, options);
+    }
+
+    void ask_path(const std::string& kind, mmdm::UiAskAnswer* answer) override
+    {
+        if (answer != nullptr) *answer = binding_->ask_path(kind);
+    }
+
+    //   这一段脚本跑了这条名字：判定"哪几条点名要外观"与那一位都在绑定那一份上（它同时是抓窗口
+    //   那条动作当场付掉、端口那条收尾读走的那一位）。
+    void the_script_named(const std::string& operator_name) override
+    {
+        binding_->the_script_named(operator_name);
+    }
 
     void note_the_script_run(const std::string& code, const mmdm::ScriptReport& report) override
     {
@@ -351,6 +370,10 @@ public:
     }
 
     bool take_the_naming() override { return binding_->take_the_naming(); }
+
+    //   这一台宿主交进会话的那一份**会话动作宿主**：端口那条 invoke 路借的上下文里的就是它
+    //   （界面层这一半的装饰，带着眼前这个窗口）。
+    mmdm::SessionActions& session_actions() { return binding_->session_actions(); }
 
 private:
     MainWindow& window_;
@@ -390,7 +413,8 @@ private:
 struct ControlPort::Impl {
     mmdm::SessionHost* host = nullptr;   // 那一台宿主（一个进程里至多一台）
     MainWindow* window = nullptr;
-    //   附着上去的视图（造它的同一步里把脚本那条路的绑定接上）：端口核心问窗口那几样读数就问它。
+    //   附着上去的视图（造它的同一步里把这一份绑定接上，并把它的动作交进会话）：端口核心问
+    //   窗口那几样读数、界面层那两条问法与"把会话画出去"都问它。
     std::unique_ptr<WindowPortView> view;
     WindowDrain drain;                   // 排水口：窗口线程的定时器
     std::string file;                    // 端口文件（报出之三）：干净退出时删掉
@@ -475,9 +499,13 @@ ControlPortStart ControlPort::start(MainWindow& window, const ControlPortPlan& p
         return started;
     }
 
-    //   视图接上（造它的同一步里把脚本那条路的绑定建起来），**再**把取件流水接上：取件流水一开始
-    //   就可能有请求要答，而那些读数只能在窗口线程上、经这个视图取。
+    //   视图接上（造它的同一步里把**这一次前端**那份会话动作宿主建起来），**再**把取件流水接上：
+    //   取件流水一开始就可能有请求要答，而那些读数只能在窗口线程上、经这个视图取。
     impl.view.reset(new WindowPortView(window));
+    //   控制端口那条 invoke 路与脚本那条路看到的会话动作由**会话自己那条借条**摆：这里把这一份
+    //   （带着眼前这个窗口，surface = "control_port"）交进会话，**然后**才接视图 —— 于是"这一段
+    //   脚本点了名"那一位与本条路跑过的那些动作是同一份上的同一位（抓窗口那条动作当场把它付掉）。
+    impl.host->session().use_the_session_actions(impl.view->session_actions());
     impl.host->attach_the_view(*impl.view);
 
     //   一个**中心取件流水**（排水口，窗口宿主那一份）：窗口线程每轮重算一次「有没有模态」并最多
@@ -558,7 +586,8 @@ void ControlPort::stop()
     Impl& impl = *impl_;
     //   顺序与搬动之前一致：先把取件流水停掉（之后没有谁再动那条队列），再把端口线程收回来
     //   （join 之后它已经把监听、连接与 socket 库全收干净了：关连接只发生在它那一条线程上），
-    //   最后收端口文件、视图（脚本那条路的绑定归它持有）与状态栏那一格。
+    //   最后收端口文件、视图（这一份绑定归它持有，交进会话的也是它）与状态栏那一格 —— 停掉之后
+    //   没有谁再借会话那条借条，所以把这一份留到这一刻收是安全的。
     impl.drain.end();
     if (impl.host != nullptr) impl.host->port().stop();
     if (!impl.file.empty()) {

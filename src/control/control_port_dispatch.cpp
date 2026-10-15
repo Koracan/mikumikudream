@@ -338,8 +338,9 @@ PortOutcome ControlPort::Impl::run_request(const std::string& text)
         }
         if (name == "run_operator") return run_operator(root);
         if (name == "run_script") {
-            //   没有界面层的宿主上同进程跑一个脚本这一版不做（spec 的 Out of Scope 第 2 条）：解释器
-            //   借的那句会话访问（mmdm::SessionAccess）是**视图**交进来的，这一台上没有 ⇒ 具名拒绝。
+            //   没有界面层的宿主这一版不给它装上跑脚本那条路 —— 那条请求在那一台上是**具名拒绝**：
+            //   拒绝的句子是对外承诺的那一句（它说的仍是"这一台不装这条请求"），所以它不跟着这份
+            //   会话访问的来源一起改。
             if (window == nullptr) {
                 return needs_a_view_refusal(name, "the session access a script is bound to");
             }
@@ -377,19 +378,18 @@ bool ControlPort::Impl::context_of(const JsonValue& root, std::string* context, 
     //   借**哪一份**场景问的是算子自己的声明（写的人拿可变引用、读的人只有只读视图）：这一处不
     //   自己抄一份"哪些算子只读"的名单，也不对读的请求记那笔"数据可能变了"。
     //
-    //   借**哪条绑条**：接了视图的宿主用视图那一份（界面层那条路的绑条同时带着界面层那几样能力）；
-    //   **没有视图**的宿主（命令行点明"起会话"起的那一台）回落到**会话自己那条借条** —— 摆在上下文
-    //   里的每一格仍然只有一处代码（session/session_borrow.cpp），"这一台没有视图"不等于"这一台没有
-    //   上下文"（只碰会话的那些动作正是靠它才在那台宿主上跑得起来的）。
+    //   借**哪一份**：**宿主**给出的那句会话访问（use_the_session_access；两台宿主都有这一份），
+    //   它借的就是**会话自己那条借条** —— 摆在上下文里的每一格仍然只有一处代码
+    //   （session/session_borrow.cpp），"这一台有没有界面层"与"这一台有没有上下文"因此是两件事
+    //   （只碰会话的那些动作正是靠它才在没有界面层的宿主上照样跑得起来）。核心不认识那一份的实现，
+    //   也不自己填任何一格。
 mmdm::InteractionContext ControlPort::Impl::borrow_context(const std::string& operator_name)
     {
         mmdm::InteractionContext context;
-        //   两个来源、一条实现：视图那一份（界面层交上来的）与**会话自己**那一份（没有界面层的宿主）。
-        //   两条都只是 mmdm::SessionAccess，核心不认识它们的实现，也不自己填任何一格。
-        if (mmdm::SessionAccess* access = window != nullptr ? window->session_access() : nullptr) {
-            access->borrow_interaction_context(operator_name, &context);
-        } else if (session != nullptr) {
-            session->borrow_interaction_context(operator_name, &context);
+        //   空 = 这一条端口没装会话访问（同一个进程里那两种组合都不至于如此）：那几格都空，算子
+        //   自己的 poll 据此具名拒绝，而不是在这里补一个看起来成功的上下文。
+        if (session_access != nullptr) {
+            session_access->borrow_interaction_context(operator_name, &context);
         }
         return context;
     }
@@ -596,7 +596,10 @@ PortOutcome ControlPort::Impl::run_script(const JsonValue& root)
             fresh.reset(new mmdm::ScriptInterpreter());
         }
         mmdm::ScriptInterpreter& runner = reuse ? *interpreter : *fresh;
-        set_session_access(window->session_access());
+        //   这一次执行绑的那句会话访问**由宿主给**（不是从视图取）：两台宿主上"这一段 Python
+        //   看得见哪个会话"因此是同一个答案，而这一条路里界面层那一侧只剩下那两处收尾
+        //   （前端记录那一行、"把会话显示出来"）。
+        set_session_access(session_access);
         //   「解释器里此刻真的有一段 Python 在跑」：端口线程的 kill 只在它为真时才发那一次
         //   解释器中断（否则那一次中断会落在**下一条**执行上）。它盖住 run() 的整段。
         const ScriptRunningFlag script_running_here(&script_running);

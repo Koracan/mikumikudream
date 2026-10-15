@@ -542,11 +542,13 @@ public:
     //   这个概念），所以"眼前有一个真的、画得出来的窗口 ⇒ 实时预览"这条结论只住在界面层：那里在
     //   窗口造好之后说这一次。认识的名字之外一律不接受（与 set_preview 同一个闭集）。
     void the_host_starts_the_session_in(const std::string& preview);
-    //   会话动作那一份实现（**会话那一侧**那半，见 session/session_action_host.h）：没有界面层的
-    //   宿主把它交进来（那一台就这一份）；窗口宿主不必交 —— 它的界面层那一半手里有同一份实现的
-    //   一个实例，并且会把不属于自己的那几行做完再转交给它。
+    //   会话动作那一份实现（见 session/session_action_host.h）：**每一台宿主**在它自己那一条路
+    //   起来的时候把它交进来 —— 没有界面层那台交的是会话那一侧那一份；窗口那台交的是界面层那一份
+    //   （同一份实现上面的装饰：不属于自己的那几行自己做完，其余转交下去）。于是"这一次调用看得见
+    //   哪一份动作"对每一条前端路只有一个来源，会话自己不当第二个。
     void use_the_session_actions(mmdm::SessionActions& actions);
-    //   一次算子调用借的那份交互上下文（**没有界面层**那条路：界面层那一份借的是它自己那条绑条）。
+    //   一次算子调用借的那份交互上下文：**两条路（脚本那条与 invoke 那条）都借这里** —— 宿主给出的
+    //   那一份会话访问就架在这条借条上（界面层那些前端各自那一份绑条借的是同一个地方）。
     //   摆在上下文里的每一格仍然只有一处代码（session/session_borrow.cpp）—— 这里只是会话自己那条
     //   借条。没交过会话动作实现（或这一台没有会话）时那几格照旧空着：算子自己的 poll 据此具名拒绝。
     void borrow_interaction_context(const std::string& operator_name, mmdm::InteractionContext* context);
