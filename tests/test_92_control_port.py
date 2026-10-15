@@ -116,6 +116,7 @@ from control_port_support import (
     WINDOW_OP,
     NOTICE_IDS,                # noqa: F401 —— test_82 / test_93 从**这一个名字**底下读它
     Port,
+    bypass_problems,          # noqa: F401 —— test_138 从这一个名字底下读它（它的判据在 support 那一份里）
     control_class_problems,   # noqa: F401 —— test_99 同上（它的判据在 support 那一份里）
     exchange,
     fold,
