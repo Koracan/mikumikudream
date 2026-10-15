@@ -30,5 +30,5 @@
 - **`._pth` 必须被读，不是可选优化**：设了 `config.home` 之后 CPython 会**绕过** `._pth` 去算 stock 布局，
   得到空的 `sys.path`，初始化死在 `Failed to import encodings module`。可行的顺序与 CPython 自己的 `Py_Main` 同序：
   先 `config.home`，再 `PyConfig_Read()`，然后按官方语义读 `._pth` 并**追加** `module_search_paths`，最后才 `Py_InitializeFromConfig()`。
-  三条实测证据（同一份 embeddable 包、同一个 exe）见 `src/cli/embedded_python.cpp` 的 `prepare_python_config()`。
+  三条实测证据（同一份 embeddable 包、同一个 exe）见 `prepare_python_config()`（嵌入式解释器那一半）。
 - 用户仍然可以用 `$MMDM_PYTHON_HOME` 覆盖（开发机的既有行为不变）；发布包**不**依赖任何环境变量。
