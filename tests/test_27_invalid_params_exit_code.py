@@ -505,7 +505,8 @@ class StructureTest(unittest.TestCase):
                          "the CLI front end must not assemble that text itself any more (translating it into the rc and the output is enough)")
 
     def test_every_refusal_of_the_python_front_end_is_the_same_expression(self):
-        text = self.read("src/cli/embedded_python.cpp")
+        #   那四个类与那四个 raise 点住同一份里（模块那一面：kRefusalTypes 与两个可调用）。
+        text = self.read("src/cli/embedded_python_module.cpp")
         refusals = ("raise_refusal(g_unknown_operator_error, name, result);",
                     "raise_refusal(g_invalid_params_error, name, result);",
                     "raise_refusal(g_flag_scope_error, name, result);",

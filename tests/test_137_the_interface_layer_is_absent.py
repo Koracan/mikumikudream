@@ -58,7 +58,7 @@ FACT_CARRIERS = {
 }
 #: 那句话的四个**回落**：界面层交进来的东西这里没有时，各报自己的名字，措辞从上面那一处取。
 FACT_SITES = {
-    "src/cli/embedded_python.cpp": "界面层那个 Python 出口（import 期那一次）",
+    "src/cli/embedded_python_module.cpp": "界面层那个 Python 出口（import 期那一次）",
     "src/session/app_session.cpp": "用法文本（Help -> Usage 那条读数）",
     "src/session/app_session_load.cpp": "问人一个路径（对话框那一半）",
     "src/session/app_session_view.cpp": "上传账本（Viewport::uploads()）",

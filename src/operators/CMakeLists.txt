@@ -52,8 +52,8 @@ endif()
 # 票 01 的器械（tests/test_122_operator_answer_carries_data.cpp）：它自己 owning 三条"答案带不带
 # 数据那一半"的算子，并把那三个交付点各真的驱动一次 —— 注册表上的声明、--api-json 的逐算子那一格、
 # 以及 Python 出口（真解释器跑出来的一份 dict）。所以它要**照着 mmdm.exe 的配方**链前端那几个源
-# 文件与 Python 本身（见 src/cli/CMakeLists.txt），不是第二套配方：同一份 embedded_python.cpp、
-# 同一份 api_json.cpp、同一份"这个前端组合进来的界面层那一半"（它没有界面层，与 mmdm.exe 一样给
+# 文件与 Python 本身（见 src/cli/CMakeLists.txt），不是第二套配方：同一批 embedded_python 那几个
+# 文件、同一份 api_json.cpp、同一份"这个前端组合进来的界面层那一半"（它没有界面层，与 mmdm.exe 一样给
 # 空的那一份），于是判据驱动的是产品里那一条路。
 # 为什么这条器械值得一个自己的二进制：它 owning 的算子**不在**产品注册表里（票 01 是"先扩"，
 # 今天没有一条产品算子该带数据），而注册进产品会让四类前端的结论各变一行。
@@ -62,6 +62,8 @@ set(MMDM_T122_LIBS mmdm_operators ${MMDM_MODULE_LIBS})
 add_executable(operator_answer_carries_data_test
   "${CMAKE_SOURCE_DIR}/tests/test_122_operator_answer_carries_data.cpp"
   "${CMAKE_SOURCE_DIR}/src/cli/embedded_python.cpp"
+  "${CMAKE_SOURCE_DIR}/src/cli/embedded_python_module.cpp"
+  "${CMAKE_SOURCE_DIR}/src/cli/embedded_python_host.cpp"
   "${CMAKE_SOURCE_DIR}/src/cli/api_json.cpp"
   "${CMAKE_SOURCE_DIR}/src/cli/control_port_interface.cpp")
 mmdm_apply_common_settings(operator_answer_carries_data_test)

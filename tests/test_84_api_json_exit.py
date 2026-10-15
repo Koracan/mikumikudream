@@ -471,7 +471,11 @@ class TheSessionFamilyIsNotExportedTest(unittest.TestCase):
 class TheExitCodesHaveOneDefinitionTest(unittest.TestCase):
     """技术负责人登记的那一条：CLI 的退出码必须走注册表那**一份**定义。"""
 
-    SOURCES = ("src/cli/main.cpp", "src/cli/embedded_python.cpp", "src/cli/api_json.cpp")
+    SOURCES = ("src/cli/main.cpp", "src/cli/embedded_python.cpp", "src/cli/embedded_python_module.cpp",
+               "src/cli/embedded_python_host.cpp", "src/cli/api_json.cpp")
+    #: 那个「不是拒绝」的哨兵 0 住在这两份里（它跟着函数搬：classify_pending() 在执行器那一份，
+    #: refusal_exit_code() 在解释器与脚本入口那一份）。名单之外的那几份里 0 也在禁列。
+    ZERO_SENTINEL_SOURCES = ("src/cli/embedded_python.cpp", "src/cli/embedded_python_host.cpp")
     #: main() 的返回只许是这几种：注册表那份定义，或者转发给一个同样问那份定义的函数
     #: （run_python_script 自己报的是 Python 前端的退出码，它内部也问同一份定义）。
     #:
@@ -496,14 +500,14 @@ class TheExitCodesHaveOneDefinitionTest(unittest.TestCase):
         """退出码不许以字面量出现在**报进程的码**那条路上。
 
         两档判：main.cpp 与 api_json.cpp（它们只报进程码）里一个数字字面量都不许有；
-        embedded_python.cpp 里 0 是允许的（refusal_exit_code() 的「不是拒绝」那个哨兵值，
-        不是进程码），但 1 / 2 / 3 一律不许 —— 那三个正是「判否 / 拒绝 / 没有这条入口」。
+        ZERO_SENTINEL_SOURCES 那两份里 0 是允许的（「不是拒绝」那个哨兵值，不是进程码），
+        但 1 / 2 / 3 一律不许 —— 那三个正是「判否 / 拒绝 / 没有这条入口」。
         """
         every = re.compile(r"return\s+[0-9]\s*;")
         refusal_codes = re.compile(r"return\s+[123]\s*;")
         hits = []
         for rel, body in sorted(self.texts.items()):
-            pattern = every if rel != "src/cli/embedded_python.cpp" else refusal_codes
+            pattern = refusal_codes if rel in self.ZERO_SENTINEL_SOURCES else every
             found = pattern.search(body)
             if found:
                 hits.append("%s: %s" % (rel, found.group(0)))

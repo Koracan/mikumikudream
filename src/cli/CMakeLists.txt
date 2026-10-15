@@ -6,7 +6,7 @@
 #   空的那一份。窗口那个前端链的是 src/gui 那一份，于是"这台宿主服务哪些请求"由**链进哪一个前端**
 #   决定（编译期），而两个前端读的是同一份端口核心。
 add_executable(mmdm main.cpp embedded_python.cpp api_json.cpp session_host.cpp
-  control_port_interface.cpp)
+  embedded_python_module.cpp embedded_python_host.cpp control_port_interface.cpp)
 
 mmdm_apply_common_settings(mmdm)
 
