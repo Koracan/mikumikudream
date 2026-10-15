@@ -31,7 +31,7 @@ glm / spdlog / sol2+lua / imgui / stb / tinyxfileloader 等」。这条清单**�
   glm / spdlog / sol2+lua / imgui / stb / tinyxfileloader）就不产生我们的分发义务。
 - **MikuMikuFormats 只是只读参考**：读的是 MMDBridge 里**别人目录**下的
   `MikuMikuFormats/{Pmx.h,Pmx.cpp,Vmd.h}`，用来交叉核对字段顺序与分支条件；
-  **从未 vendor、从未链接**，且 `src/io/README.md` 记着「没有直接复制代码」。CC0 本身也不要求署名。
+  **从未 vendor、从未链接**，代码里也没有直接复制它的文本。CC0 本身也不要求署名。
 - **实际 vendored / 链接的第三方变成了另外四个**：Bullet 2.76（zlib）、nanoem（MIT）、
   Alembic 1.8.12（BSD-3-Clause，**不是** MPL）、Imath 3.2.1（BSD-3-Clause，Alembic 的硬依赖，关不掉）；
   GUI 里程碑再加 Qt 6（LGPLv3）。
@@ -66,9 +66,9 @@ glm / spdlog / sol2+lua / imgui / stb / tinyxfileloader 等」。这条清单**�
 
 **触发这一段的证据**（都在仓库里，可复查）：
 
-- **我们的源码自己写着语义来源是 saba**，且多数带**源文件行号引用**：`src/eval/motion_sampler.h:4`
-  「语义来源（剥掉 saba 的 InvZ 镜像后照搬语义）」、`src/eval/motion_sampler.cpp:32`
-  「saba 的 `VMDBezier::FindBezierX`…（**VMDAnimation.cpp:77-99**）」、`src/eval/skeleton_evaluator.cpp:3`
+- **我们的源码自己写着语义来源是 saba**，且多数**点名了 saba 的源文件**：`src/eval/motion_sampler.h`
+  「语义来源（剥掉 saba 的 InvZ 镜像后照搬语义）」、`src/eval/motion_sampler.cpp`
+  「saba 的 `VMDBezier::FindBezierX`…（**VMDAnimation.cpp**）」、`src/eval/skeleton_evaluator.cpp`
   「语义出处（**只搬语义，不搬坐标系**）」。`saba` 在 `src/eval/**` 与 `src/physics/**` **共 48 行**。
 - **ADR-0002 的修订把「求值器以 saba 为起点改写」明确列为「未变的部分」** —— 也就是说，
   上一个修订段那句「saba 与我们无关」**与 ADR-0002 不一致**。

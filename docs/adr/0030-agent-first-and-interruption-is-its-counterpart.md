@@ -25,7 +25,7 @@
 
 `this work offers NO CANCEL` 是一条**做过的决定**，写在三处，要一起翻面：
 
-- **接口文本**：导出进度里那句结论（`src/session/app_session.cpp`）。
+- **接口文本**：导出进度里那句结论。
 - **语言目录**：词条 `export.progress.no_cancel`（en / zh 两条）。
 - **既有判据**：钉着这句结论的那条断言（它从语言目录读同一个词条）。
 

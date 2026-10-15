@@ -50,7 +50,7 @@
 
 ## 修订（2026-10-02）：默认长度取实测 —— 正文那句「各二十个物理步」不够
 
-**正文第 12 行与第 27 行写的是：预滚的默认长度是混合与保持「各二十个物理步」。** 那句话是工程判断，不是实测；本段按实测把它改掉：**交付的默认长度是混合 20 步 + 保持 200 步。**
+**正文里两处写的是：预滚的默认长度是混合与保持「各二十个物理步」。** 那句话是工程判断，不是实测；本段按实测把它改掉：**交付的默认长度是混合 20 步 + 保持 200 步。**
 
 **为什么二十步不够。** 这条 ADR 自己要的效果是「产物开头不再有收敛的甩动」，而判据就是它 —— `tests/test_73_mode2_angular_guard.py`（**引擎口径**的欧拉分解、15 度余量、真资产 `.dsh/tda/miku.pmx` + 长动作 `.dsh/lamb/lamb-long.vmd`、帧 0..120）。把混合固定在 20 步、只动保持段，两段都用**显式覆写**给（默认值一个都没动），独立重测：
 
@@ -78,9 +78,9 @@
 
 原来的形状：`dump_bones` 把默认写死成 1、GUI 写死成 2，而 `bake` / `physics_probe` / `eval_probe` 用 `profile.substeps` —— 同一份 Profile 走两个入口是两个物理离散化，而 `profiles/stable.json` 的 notes 自己写着换了 N 就不要指望逐帧一致（实测：miku + `bow.vmd` 0..120 上 `dump_bones --profile stable` 与 `--substeps 2` 有 **8591/24926** 条 (帧,骨) 矩阵不同、世界位置最坏 **0.986421** 单位 @(f27, idx21)：`.scratch/physics-structure/evidence/substeps-default-divergence.md`）。
 
-今天：不给 `--substeps` 时 N 取 **Profile 自己的默认** —— `dump_bones` 在加载 Profile 之后取 `loaded.profile.substeps`（`src/eval/dump_bones_operator.cpp:219`）；GUI（窗口 / 时间轴 / gizmo）用 `TimelineRequest.substeps <= 0` 表示**没点名**（`src/session/timeline.h:79-81`、`src/session/gizmo_session.h:173`），由 `timeline.cpp` 取 Profile 的默认（`src/session/timeline.cpp:940-942`、`:958`），会话记的是**有效 N**（`:1014-1015`），所以写出去的工程文件里是真的那个数。**票面说 `export_abc`「同病」已不成立**：它出生那版就走 `profile.substeps`（`src/export/export_abc_operator.cpp:313`；那个 `int substeps = 1` 是**没有 Profile** 那一路），这条改动**一行都没碰它**。
+今天：不给 `--substeps` 时 N 取 **Profile 自己的默认** —— `dump_bones` 在加载 Profile 之后取 `loaded.profile.substeps`；GUI（窗口 / 时间轴 / gizmo）用 `TimelineRequest.substeps <= 0` 表示**没点名**，由 `timeline.cpp`（会话那一层）取 Profile 的默认，会话记的是**有效 N**，所以写出去的工程文件里是真的那个数。**票面说 `export_abc`「同病」已不成立**：它出生那版就走 `profile.substeps`（那个 `int substeps = 1` 是**没有 Profile** 那一路），这条改动**一行都没碰它**。
 
-判据：`tests/test_77_step_inputs_one_source.py` 的 `OneProfileOneSubstepCountAtEveryEntryTest`（`:209`）—— 探针 Profile 的默认刻意不是 2（default=4、allowed 仍是 [1, 2, 4]），六个入口（`dump_bones` / `bake` / `export_abc` / `physics_probe` / `eval_probe` / GUI 时间轴）必须报同一个 4；正控是显式 `--substeps 2` 仍然赢；红臂（改前那一份 exe）是 `{'dump_bones': 1, 'gui-timeline': 2} != 4`。
+判据：`tests/test_77_step_inputs_one_source.py` 的 `OneProfileOneSubstepCountAtEveryEntryTest` —— 探针 Profile 的默认刻意不是 2（default=4、allowed 仍是 [1, 2, 4]），六个入口（`dump_bones` / `bake` / `export_abc` / `physics_probe` / `eval_probe` / GUI 时间轴）必须报同一个 4；正控是显式 `--substeps 2` 仍然赢；红臂（改前那一份 exe）是 `{'dump_bones': 1, 'gui-timeline': 2} != 4`。
 
 **N 的默认值本身（该取几）不在本条的射程** —— 这条只要求「入口之间是同一个」。**是否改变产物语义：是**（对「给了 `--profile` 而不给 `--substeps`」的 `dump_bones` 与 GUI）；默认输入下的既有产物不动（字节墙 `--check` 17 条产物 0 条不同 —— 仓库那份 Profile 的默认恰好是 2，墙里带 Profile 的用例都显式给了 `--substeps 2`）。
 
@@ -88,20 +88,20 @@
 
 正文 Consequences 第 1 条写着「世界重建与回溯必须把预滚一起重放」。这条修订说的是**什么时候**必须重建 —— 原来的判据只有帧号，今天多了一条**世界输入水印**。
 
-「世界输入水印」是一个确定纯函数：同一份输入 ⇒ 同一个水印（逐位），换一处输入 ⇒ 换水印。它混进 Profile 的**全部世界输入**（身份：名字 + schema + 版本 + 来源 + 路径；以及重力、求解器、睡眠、附加阻尼、关节、预滚两段）、帧率 / N / dt，再合上**参与实例的身份**（理由段：`src/physics/physics_inputs.h:12-31`；两个函数：`:109-147`。水印只用来比较相等，不进任何产物字节）。**水印里混的是有效重力**（`inputs.gravity`）而不是 `profile.gravity`：重力今天可能来自工程文件里那一格（见 ADR-0021 的通道登记第 6 条），拿 `profile.gravity` 会让「用户改了工程的重力」看不见（`:122-125`）。
+「世界输入水印」是一个确定纯函数：同一份输入 ⇒ 同一个水印（逐位），换一处输入 ⇒ 换水印。它混进 Profile 的**全部世界输入**（身份：名字 + schema + 版本 + 来源 + 路径；以及重力、求解器、睡眠、附加阻尼、关节、预滚两段）、帧率 / N / dt，再合上**参与实例的身份**（水印只用来比较相等，不进任何产物字节）。**水印里混的是有效重力**（`inputs.gravity`）而不是 `profile.gravity`：重力今天可能来自工程文件里那一格（见 ADR-0021 的通道登记第 6 条），拿 `profile.gravity` 会让「用户改了工程的重力」看不见。
 
-`begin_frame` 的三条重建判据（`src/physics/bullet_physics_stepper.cpp:1059-1069`）：帧号**严格**回溯（`frame < last_frame`）、水印换了、或同一帧号**再来一次**而世界已经走过 substep（重跑契约）。反过来：同一帧号 + 同一水印 + 世界一步都没走 ⇒ **不重建** —— 「再要一次同一帧」本身不是回溯，把它当回溯只是白扔一次世界状态。重建时按「时间倒回」与「输入换了」分别记一句 WARN，跨层的结论仍然只读 `PhysicsRunReport.world_rewound`（`src/core/physics_report.h:150`）。
+`begin_frame` 的三条重建判据：帧号**严格**回溯（`frame < last_frame`）、水印换了、或同一帧号**再来一次**而世界已经走过 substep（重跑契约）。反过来：同一帧号 + 同一水印 + 世界一步都没走 ⇒ **不重建** —— 「再要一次同一帧」本身不是回溯，把它当回溯只是白扔一次世界状态。重建时按「时间倒回」与「输入换了」分别记一句 WARN，跨层的结论仍然只读 `PhysicsRunReport.world_rewound`。
 
-判据（A 类，每一步字节墙 17/0）：`tests/test_77_world_advance.py` 的 `TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest`（`:267`：四条臂 —— `none` 不许重建、`gravity` / `substeps` / `profile-identity` 必须重建且注入之前的帧逐位相同）与 `tests/test_111_one_world_machinery_two_policies.py` 的 `TheRebuildRuleIsWrittenOnTheWorldInputsTest`（`:625`：形状守卫，把「只看帧号」写回去就点名 `文件:行`）。红臂由注入缝提供：`physics_probe --inject_input_change <none|gravity|substeps|profile-identity>` + `--inject_input_frame`（`src/physics/physics_probe_operator.cpp:605-616`、`:940-971`；缝自己打一条「故意注入、不在生产路径上」的 WARN，与 `--inject_substep` 叠加时拒绝，`:735-742`）。把重建判据改回「只看帧号」⇒ `none` 那一跑也报 `world_rewound`，第一条判据当场红。
+判据（A 类，每一步字节墙 17/0）：`tests/test_77_world_advance.py` 的 `TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest`（四条臂 —— `none` 不许重建、`gravity` / `substeps` / `profile-identity` 必须重建且注入之前的帧逐位相同）与 `tests/test_111_one_world_machinery_two_policies.py` 的 `TheRebuildRuleIsWrittenOnTheWorldInputsTest`（形状守卫，把「只看帧号」写回去就点名 `文件:行`）。红臂由注入缝提供：`physics_probe --inject_input_change <none|gravity|substeps|profile-identity>` + `--inject_input_frame`（缝自己打一条「故意注入、不在生产路径上」的 WARN，与 `--inject_substep` 叠加时拒绝）。把重建判据改回「只看帧号」⇒ `none` 那一跑也报 `world_rewound`，第一条判据当场红。
 
 ## 修订（2026-10-03）：唯一的世界循环 —— 预滚的目标姿态在三处入口从同一个地方来
 
-正文讲预滚「从建模静置态两端速度为零地缓动到动作在起始帧的姿态」。这条修订点出那件事的**产生者**：世界上只有**一条**循环，`src/physics/physics_driver.h` 的 `drive_physics`（`:35-64`）。它按 `config.drive_frame`（`:24`）分岔：
+正文讲预滚「从建模静置态两端速度为零地缓动到动作在起始帧的姿态」。这条修订点出那件事的**产生者**：世界上只有**一条**循环，`physics_driver` 那一层的 `drive_physics`。它按 `config.drive_frame` 分岔：
 
 - **给了 `drive_frame`**：这一帧由求值器推进 —— `SkeletonEvaluator::evaluate` 先发布本帧的 FK/IK 姿态到 `scene.models[i].pose`，再走完 `begin_frame → N × substep → end_frame`。世界是在第一次 `begin_frame` 里建的，所以建世界那一刻抓到的目标姿态（`capture_blend_target`）就是这一帧的姿态：预滚 = rest → pose。
 - **没给**：驱动器自己调 `begin_frame → substep × N → end_frame`，没有人发布通道 ⇒ 目标姿态退回静置态（`capture_blend_target` 里 `!channel.aligned(...)` 那一支）。
 
-生产路径上只有两个调用方，**都给了** `drive_frame`：`src/bake/bake_operator.cpp:273`（bake 的求值范围，T13 从原来那个手写循环改过来）与 `src/physics/physics_probe_operator.cpp:1069`（探针，T13 新加的 `--motion` 才有通道）。「没给」那一支今天没有生产调用方 —— 它是判据「探针与烘焙是同一个世界」的**反证臂**，只有 `$MMDM_PHYSICS_NO_POSE_SEED=1` 能走（`no_pose_seed_red_arm()`，它自己打一条 WARN 写明没有生产入口设它）。
+生产路径上只有两个调用方，**都给了** `drive_frame`：`bake`（求值范围那一路，T13 从原来那个手写循环改过来）与 `physics_probe`（探针，T13 新加的 `--motion` 才有通道）。「没给」那一支今天没有生产调用方 —— 它是判据「探针与烘焙是同一个世界」的**反证臂**，只有 `$MMDM_PHYSICS_NO_POSE_SEED=1` 能走（`no_pose_seed_red_arm()`，它自己打一条 WARN 写明没有生产入口设它）。
 
 **判据**：`tests/test_77_probe_world_and_identity.py` 的 `TheProbeAndTheBakeAreTheSameWorldTest` —— 真资产 miku + `bow.vmd`、`profile=stable`、`--substeps 2`、0..120：`physics_probe --motion … --ground-truth` 与 `bake --ground-truth` 的逐帧骨世界矩阵 **24926 行逐字节相同**（两边 `sha256 65178eca523e…`）。红臂 = `$MMDM_PHYSICS_NO_POSE_SEED=1`：**4598/24926 行不同**，第一条在第 15 行（帧 0 的 `右胸１`）；判官的活体反证 = 把探针的 `config.drive_frame` 掐掉重编（生产路径）：判据当场红，而字节墙上**恰好**新加的那条 `probe/real-miku-bow/stable` 两个产物变、其余 19 条一字不变。
 
