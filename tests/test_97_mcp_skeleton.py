@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起窗口进程（一次，真窗口那一组共用它），所以它在 tests/run_all_collect.py 的
-#   WINDOW_COLD_START_BUDGETS 里有一笔预算：那次冷启数是 worker 数出来的（数在 subprocess.Popen 那条缝上）。
+# 本模块**不起窗口进程**（票 08 把它那一族判据开在**没有窗口的宿主**上：`mmdm --session start` 起的
+#   mmdm.exe，它不链 Qt），所以它在 tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里**没有**一行
+#   —— 迁移的理由逐条写在那个文件里那张判据宿主分布表上（WINDOWLESS_HOST_MODULES）。
 """mcp 那个包装程序（票 07）：两个 shim、自己找路、透明、没有活窗口就点名拒绝。
 
 判的是**行为与集合**，不判措辞。四条纪律各对应一组判据：
@@ -13,7 +14,7 @@
   判据里的那个包**没有窗口程序**（也没有 Qt），所以「找得到路」不可能靠惊动窗口程序做到；找不到时是
   **点名拒绝**，并且把它试过的**每一个**位置列出来（每一样只有一个位置 —— 没有路径候选表）。
 * **透明**：同一个请求分别经包装程序与裸 socket 客户端发出去，响应**逐字节相同**、退出码相同。
-  真窗口那一半用一台**记录用的中转**证明「包装程序的 stdout == 端口真的吐出来的那串字节」：真端口两次
+  真宿主那一半用一台**记录用的中转**证明「包装程序的 stdout == 端口真的吐出来的那串字节」：真端口两次
   请求之间有几个会变的读数（duration_ms / event_polls / served），所以「发两次比字节」不可判。
 * **没有活窗口**：点名拒绝、rc=2、stdout 一个字节都不写（**不许**退到一个无头会话去做 —— 那会是一个
   看起来成功的读数）。list / help 在没有活窗口时照样工作，而且**一个连接都不发**：判据拿一台站在端口
@@ -22,8 +23,12 @@
   半关之后的空闲连接会被环境在 120.0 s 拆掉，于是一条要等两分钟以上的请求把答案丢在传输里。判据站在
   一台**只收不答**的假服务端上：它在把答案写出去**之前**看对端有没有送 EOF。
 
-七组判据 = 七个类：自己找路 / 两个 shim / 没有活窗口 / 逐字节透明 / 真窗口 / 不设人为读超时 /
+七组判据 = 七个类：自己找路 / 两个 shim / 没有活窗口 / 逐字节透明 / 真宿主 / 不设人为读超时 /
 请求以 NUL 结尾（不半关）。
+
+这一版（票 08）里那一台真宿主**没有窗口**：`mmdm --session start` 起的后台宿主，它一条窗口冷启都不占
+（这个包装程序是**端口**的客户，判的是客户端那一面 —— 它要的两条读数，端口状态与点名跑一条算子，
+一台没有界面层的宿主都答得出来，所以这一族判据搬到这里之后口径一个字不改）。
 """
 import ast
 import json
@@ -44,8 +49,8 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from test_59_window_wiring import gui_environment      # noqa: E402 —— 起真窗口那个既有 helper
-from test_92_control_port import Port                  # noqa: E402 —— 既有那个裸 socket 客户端
+from test_133_the_first_windowless_host import (        # noqa: E402 —— 起/问/收那条缝只有那一份
+    a_running_host, environment as host_environment)
 import portable_common as common                       # noqa: E402 —— 净化环境（唯一一份）
 import python_embed                                    # noqa: E402 —— 包内布局（唯一一份）
 
@@ -748,22 +753,59 @@ class TheResponseComesBackByteForByteTest(unittest.TestCase):
                          "  expected %r" % (proc.stdout, answer[:-1]))
 
 
-# ============================ 五、真窗口：一次冷启，成交与拒绝各判一次 ============================
+# ============================ 五、真宿主：一次冷启，成交与拒绝各判一次 ============================
 
 
-class TheWindowItDrivesTest(unittest.TestCase):
-    """真窗口那一半：本模块**唯一**一次窗口冷启（WINDOW_COLD_START_BUDGETS 里那一笔）。"""
+class HostWithNoWindow(object):
+    """一台**没有窗口**的宿主交出来的那个端口：`mmdm --session start` 起的后台宿主。
+
+    起 / 问 / 收那条缝只有一份实现（tests/test_133_the_first_windowless_host.py），这里**用它**，
+    不另造一套。面与 tests/test_92_control_port.py 的 `Port` 逐条对上（port / data / port_file /
+    proc.pid / ask_raw / close），换掉的只有**起谁**：那一条路上一个 Qt 进程都不起。判据读的所有
+    读数都是这个端口答的（端口状态、裸 socket 那一份、点名一条算子被拒的那一封），所以口径一字未改。
+    """
+
+    def __init__(self, label):
+        self.data = os.path.join(TMP, label, "data")
+        if os.path.isdir(self.data):
+            shutil.rmtree(self.data)
+        os.makedirs(self.data)
+        self._context = a_running_host(env=host_environment(MMDM_DATA_DIR=self.data))
+        self.host = self._context.__enter__()
+        self.port = self.host.port
+        self.proc = self.host            # `.pid` 那一格与真窗口那一条同形（那一份端口文件写的就是它）
+        #   宿主没有终端：它的 stdout 是父子之间那根管子，所以这里没有窗口那一跑的可读行。
+        self.lines = []
+
+    @property
+    def port_file(self):
+        """便携数据根里那份端口文件（两台宿主写的是同一份、同一个形状）。"""
+        path = os.path.join(self.data, "config", PORT_FILE_NAME)
+        if not os.path.isfile(path):
+            return None
+        with open(path, encoding="utf-8") as handle:
+            return json.load(handle)
+
+    def ask_raw(self, payload, read_timeout=180):
+        return raw_request(self.port, payload, timeout=read_timeout)
+
+    def close(self):
+        self._context.__exit__(None, None, None)
+
+
+class TheHostItDrivesTest(unittest.TestCase):
+    """真宿主那一半：本模块**唯一**一次宿主冷启 —— 一台没有窗口的宿主（一个 Qt 进程都不起）。"""
 
     @classmethod
     def setUpClass(cls):
-        cls.port = Port(label="mcp-t97")           # 既有的那条路：起一个真窗口，端口号由产品自己报
+        cls.port = HostWithNoWindow("mcp-t97")     # `--session start`：端口号由那台宿主自己报出来
         if cls.port.port is None:
-            raise AssertionError("the window did not report a control port: %s"
+            raise AssertionError("the host did not report a control port: %s"
                                  % fold("\n".join(cls.port.lines)))
-        cls.data = os.path.join(TMP, "real-window", "data")
+        cls.data = os.path.join(TMP, "real-host", "data")
         published = cls.port.port_file
         if published is None:
-            raise AssertionError("the window published no %s in %s" % (PORT_FILE_NAME, cls.port.data))
+            raise AssertionError("the host published no %s in %s" % (PORT_FILE_NAME, cls.port.data))
         #   判据站在中间：包装程序连的是它，它把同一串字节转给真端口，再把真端口吐回来的那串记下来。
         cls.relay = StubPort(relay_to=("127.0.0.1", cls.port.port))
         write_port_file(cls.data, cls.relay.port, pid=published.get("pid", ""),
@@ -778,7 +820,7 @@ class TheWindowItDrivesTest(unittest.TestCase):
         #   中转是**整个类共用**的（一次冷启那一笔预算），所以每条用例数的是自己那一趟。
         before = len(self.relay.responses)
         proc = run_bash_shim(STAGE, ["status"], data_dir=self.data)
-        self.assertEqual(proc.returncode, 0, "the window refused the status request: %s"
+        self.assertEqual(proc.returncode, 0, "the host refused the status request: %s"
                          % fold(as_text(proc.stderr)))
         self.assertGreater(len(self.relay.responses), before,
                            "the wrapper never reached the port: %s" % fold(as_text(proc.stderr)))
@@ -792,13 +834,13 @@ class TheWindowItDrivesTest(unittest.TestCase):
                          % self.relay.requests[before])
         self.assertEqual(parse_json(proc.stdout).get("exit_code"), 0, "a status request must not be refused")
 
-    def test_status_reports_the_pid_of_that_window(self):
+    def test_status_reports_the_pid_of_that_host(self):
         proc = run_bash_shim(STAGE, ["status"], data_dir=self.data)
         self.assertEqual(proc.returncode, 0, fold(as_text(proc.stderr)))
-        #   pid 只住在端口文件里（响应那一份没有它），而它是用户说「不是这个窗口」时唯一的凭据：
+        #   pid 只住在端口文件里（响应那一份没有它），而它是用户说「不是这一台」时唯一的凭据：
         #   stdout 必须是端口那一串字节（一个字节不动），于是它走 stderr。
         self.assertIn("pid=%d" % self.port.proc.pid, as_text(proc.stderr),
-                      "status does not report the pid of the window it talks to (that window is %d): %s"
+                      "status does not report the pid of the host it talks to (that host is %d): %s"
                       % (self.port.proc.pid, fold(as_text(proc.stderr))))
 
     def test_the_raw_socket_client_gets_the_same_judgement(self):

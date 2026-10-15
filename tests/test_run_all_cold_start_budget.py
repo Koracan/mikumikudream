@@ -104,7 +104,8 @@ MODULE_ROW = re.compile(r"^\[MODULE\] module=(?P<module>\S+) cases=\d+ blocks=(?
 
 def window_repo(name, module_text, budget):
     """一个假仓库：模块起「窗口」，而 runner 的副本里给它装上那一笔预算。"""
-    registry = {"WINDOW_COLD_START_BUDGETS": {"test_zzz_window": (budget, "the budget the fixture gives")}}
+    registry = {"WINDOW_COLD_START_BUDGETS": {"test_zzz_window": (budget, "the budget the fixture gives")},
+                "WINDOW_HOST_REASONS": {"test_zzz_window": "the fixture keeps this module on the window host, and it says so here"}}
     #   ninja=None：不要那份假构建图 —— 它会把夹具里那个「窗口」认成**异配置产物**，
     #   于是这一个模块的结论先被 [NOT-RUN] 作废（另一条守卫在起作用，与本族无关）。
     repo = harness.make_repo(name, {"test_zzz_window.py": module_text}, registries=registry,
@@ -152,6 +153,58 @@ class BudgetTableShapeTest(unittest.TestCase):
             run_all.WINDOW_COLD_START_BUDGETS = saved
         self.assertTrue(any(dropped in problem for problem in problems),
                         "after deleting one budget this criterion is still green => it spins on nothing: %s" % problems)
+
+
+class HostDistributionTableTest(unittest.TestCase):
+    """判据的**宿主分布**（票 08 的迁移清单）：两张表与预算表逐键对上，理由逐条非空。
+
+    这张表是那一票的结论（哪些模块改走没有窗口的宿主、哪些留下），所以它自己也要会红：光写在注释里的
+    清单会漂，而"哪个模块开在哪台宿主上"是判出来的。
+    """
+
+    def test_the_two_tables_cover_the_budget_table_both_ways(self):
+        self.assertEqual(run_all.host_distribution_problems(), [],
+                         "the host-distribution table and the cold-start budget table do not agree "
+                         "(one module, one host)")
+
+    def test_a_module_that_moved_and_kept_its_budget_is_refused(self):
+        """反证：改走没有窗口的宿主那个模块又拿到一条窗口冷启预算 ⇒ 红并点名它（一句话两个去向）。"""
+        moved = sorted(run_all.WINDOWLESS_HOST_MODULES)[0]
+        saved = run_all.WINDOW_COLD_START_BUDGETS
+        table = dict(saved)
+        table[moved] = (1, "a budget a module that moved to the host with no window must not have")
+        run_all.WINDOW_COLD_START_BUDGETS = table
+        try:
+            problems = run_all.host_distribution_problems()
+        finally:
+            run_all.WINDOW_COLD_START_BUDGETS = saved
+        self.assertTrue(any(moved in problem for problem in problems),
+                        "a module registered on both hosts is still green: %s" % problems)
+
+    def test_a_reason_that_is_empty_is_refused(self):
+        """反证：把留下那一份里的一条理由抹空 ⇒ 红并点名那一条（与预算表同一个口径）。"""
+        stayed = sorted(run_all.WINDOW_HOST_REASONS)[0]
+        saved = run_all.WINDOW_HOST_REASONS
+        table = dict(saved)
+        table[stayed] = "   "
+        run_all.WINDOW_HOST_REASONS = table
+        try:
+            problems = run_all.host_distribution_problems()
+        finally:
+            run_all.WINDOW_HOST_REASONS = saved
+        self.assertTrue(any(stayed in problem and "the reason is empty" in problem for problem in problems),
+                        problems)
+
+    def test_a_module_the_table_forgets_is_refused(self):
+        """反证：从「留下」那一份里删掉一个模块 ⇒ 红并点名它（迁移清单不许悄悄少一条）。"""
+        saved = run_all.WINDOW_HOST_REASONS
+        dropped = sorted(saved)[0]
+        run_all.WINDOW_HOST_REASONS = dict((name, why) for name, why in saved.items() if name != dropped)
+        try:
+            problems = run_all.host_distribution_problems()
+        finally:
+            run_all.WINDOW_HOST_REASONS = saved
+        self.assertTrue(any(dropped in problem for problem in problems), problems)
 
 
 class ColdStartIsCountedNotEstimatedTest(unittest.TestCase):

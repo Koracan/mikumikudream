@@ -48,6 +48,8 @@ from run_all_collect import (
     TIER_SELF,
     WINDOW_BINARY_NAME,
     WINDOW_COLD_START_BUDGETS,
+    WINDOW_HOST_REASONS,
+    WINDOWLESS_HOST_MODULES,
     WINDOW_MODULE_MARK,
     WORKER_TIMEOUT_ENV,
     WORKER_TIMEOUT_SECONDS,
@@ -66,6 +68,7 @@ from run_all_collect import (
     environment_value,
     first_case,
     guarded_suite,
+    host_distribution_problems as host_distribution_table_problems,
     iter_cases,
     module_label,
     module_names,
@@ -368,7 +371,21 @@ def cold_start_budget_problems():
         if name not in WINDOW_COLD_START_BUDGETS:
             problems.append("%s: its source declares %s but it registers no window cold-start budget (however many windows it starts now, it will not go red)"
                             % (name, WINDOW_MODULE_MARK))
+    #   判据的**宿主分布**（票 08 的迁移清单）与这张表是同一件事的两面：留下哪些 / 改走哪些，两边逐键
+    #   对账、理由逐条非空。它挂在同一条判定上，于是整跑开头（rc=2）与那台判据机器都收它。
+    problems.extend(host_distribution_problems())
     return problems
+
+
+def host_distribution_problems():
+    """判据的宿主分布那两张表的那条判定（表本身住在 run_all_collect，形状与 registry_problems 同族）。
+
+    这里再包一层是因为**那两张表在这一层也被再绑一次**（与 WINDOW_COLD_START_BUDGETS 一个道理）：
+    判据替换掉 run_all 上这个名字，喂一份坏掉的两张表给这条判定，它的红与绿就判得出来（见
+    tests/test_run_all_cold_start_budget.py 那几条反证）。
+    """
+    return host_distribution_table_problems(WINDOWLESS_HOST_MODULES, WINDOW_HOST_REASONS,
+                                            WINDOW_COLD_START_BUDGETS)
 
 
 def main(argv=None):

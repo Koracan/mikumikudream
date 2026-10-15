@@ -113,7 +113,8 @@ def _write(path, text):
 def without_registries(text):
     """假仓库里没有名单上那些真模块：把这三张表清空（它们钉的是本仓的 tests/ 目录，不是这个夹具）。
     与 tests/test_run_all_stale_guard.py 里那份同源，两边各自钉的是自己的夹具。"""
-    for name in ("FULL_TIER_ONLY", "SELF_TEST_ONLY", "PACKAGE_STAGE_CONSUMERS", "WINDOW_COLD_START_BUDGETS"):
+    for name in ("FULL_TIER_ONLY", "SELF_TEST_ONLY", "PACKAGE_STAGE_CONSUMERS", "WINDOW_COLD_START_BUDGETS",
+                "WINDOWLESS_HOST_MODULES", "WINDOW_HOST_REASONS"):
         if "%s = {}" % name in text:
             continue
         text = re.sub(r"(?ms)^%s = \{.*?\n\}" % name, "%s = {}" % name, text, count=1)
