@@ -710,93 +710,101 @@ WINDOW_COLD_START_BUDGETS = {
 #:   * WINDOWLESS_HOST_MODULES：判的事**只碰会话**的那些模块 —— 它们开在一台**没有窗口**的宿主上
 #:     （`mmdm --session start` 起的 mmdm.exe，一个 Qt 进程都不起），所以预算表里没有它们。理由说的是
 #:     "这一族判据要的那条缝为什么在**另一台**宿主上照样成立"（口径一个字不改）。
-#:   * WINDOW_HOST_REASONS：留在带窗口的宿主上的那些 —— 理由说的是"它要的东西在那台没有窗口的宿主上
-#:     **不存在**"：一条 op 按名字被拒（`run_script`，spec 的 Out of Scope 第 2 条今天不把它装到没有界面层
-#:     的宿主上）、一份按需块根本不在这台的表里（widgets / window）、一份像素或一个活控件读数或一个菜单、
-#:     一个**只住在界面层里**的入口（timeline_dump / gizmo_dump / viewport_dump / python / window_probe …：
-#:     它们不在命令行那个程序的注册表里，也不是那台宿主服务的一条 op）、或者包里的产物。
-#:
-#: **两份表被判**（host_distribution_problems()：漏登记 / 多登记 / 理由为空都红并点名）—— 一份只写在注释里
-#: 的清单迟早会漂，而这张表是这一票的结论，所以它得自己会红（判词住 tests/test_run_all_cold_start_budget.py）。
+#:   * WINDOW_HOST_REASONS：留在带窗口的宿主上的那些 —— 每条理由都**点名它属于哪一类**（以 [类别]
+#:     开头，那五类各自的定义见下面的 WINDOW_HOST_CLASSES）。**只有 [script-blocked] 那一类是等
+#:     票 12/13/14 的**（用户已拍 (A)：给没有窗口的宿主装上脚本入口）；其余四类票 14 也不动。
 WINDOWLESS_HOST_MODULES = {
     "test_97_mcp_skeleton": "the mcp wrapper is a **client of the port**: the only host launch in this module is one live port it talks to through the wrapper, and the two requests it puts on that wire are op=status and one named operator (a refusal arm). A host with no window serves both (its table is status / run_operator / run_script / phases / kill / quit), the readings it takes are that answer's own cells (the same bytes on both hosts), and a host that is not a Qt process means this module starts no window at all - so the criterion reads exactly what it read before, one host over",
 }
 
+#: 类别的**定义**（唯一一份）：每一条留下的理由都以 [类别] 开头，由 host_distribution_problems() 钉住。
+#: **只有 [script-blocked] 那一类是等票 12/13/14 的**（用户已拍 (A)：给没有窗口的宿主装上脚本入口）——
+#: 票 12 把那句会话访问从视图搬到宿主、票 13 让脚本那条请求在那台上真的跑得动，之后**票 14** 按模块搬，
+#: 而这两张表就是它要吃的输入；其余四类票 14 的票面自己点了"不动"（判窗口那一跑 / 判被测形状本身 /
+#: 读数来自界面层里的**进程入口** / 包里的产物）。
+WINDOW_HOST_CLASSES = {
+    "script-blocked": "what it drives is run_script, and a host with no interface layer refuses that op by name today (spec Out of Scope #2). The user has ruled (A): ticket 12 moves that session access from the view to the host and ticket 13 makes the script request really run there - **after that, ticket 14 moves this module**, and this row is the input that ticket needs",
+    "judged-shape": "what it judges is a shape itself (the set of top-level keys of an ordinary answer, or the bracket around one command that is one request): ticket 14 own ticket text keeps these out",
+    "window-run": "what it judges is a window, a live widget, pixels, a screenshot, a menu, geometry or RHI - or the object under test is the window program itself: ticket 14 own ticket text keeps these out",
+    "interface-entry": "its readings come from a **process entry point** that lives in the interface layer only (timeline_dump / gizmo_dump / gizmo_probe / timeline_probe / viewport_dump / viewport_render / rhi_probe / window_probe / python --script / --smoke-test): none of those is an op the host with no window serves, and ticket 13 gives that host the port run_script op - not a process entry",
+    "packaged-artifact": "the evidence is the packaged artifact (the release action), not a running session",
+}
+
 WINDOW_HOST_REASONS = {
-    "test_13_gui_shell": "the object under test is the window program itself: its --smoke-test report (platform name + the key widgets and their sizes), its version and screenshot entry points and its python script entry - none of those exists in a program that has no Qt",
-    "test_14_viewport": "the readings are a viewport's own: the viewport dump's geometry / vertices / matrix digests and the RHI probe are assembled by the widget that uploads them, so they are only readable where that widget is attached",
-    "test_15_timeline": "its readings come from the interface layer's timeline_dump / timeline_probe / timeline_window entry points: none of the three is in the command line program's registry and neither is it an op the windowless host's table serves, so there is no request to send it there",
-    "test_16_selection": "the gizmo family's dumps and probes are interface-layer entry points, and a gizmo reading is a pick against a live viewport (geometry + controls) - neither exists on a host with no window",
-    "test_17_undo": "the undo / redo readings are the timeline bytes and the frame digests a timeline_dump entry prints: that entry lives in the interface layer only, so the windowless host's table has no request that answers it",
-    "test_18_keyframing_loop": "the loop is driven through the gizmo_window / viewport_dump entry points and read off the products those entries write: both entries are interface-layer ones",
-    "test_19_ik_grab_key_space": "its numbers are read off the three gizmo entry points (the drag and the key-space arms): those entry points live in the interface layer",
-    "test_20_project_file": "the project save / load readings come from the timeline_dump entry point plus the window's own project faces (status bar, dialogs, menus): the dump entry is an interface-layer one and the faces are widgets",
-    "test_28_gui_screenshot": "the readings are pixels and the window itself: the three screenshot products (size / font catalogue / written PNG), the geometry-and-pixels run and the headless refusal - a host with no window has no picture to write",
-    "test_29_silent_flags": "the flags under test belong to the window program's own command line (one window per flag): they are parsed by that program before it builds its window",
-    "test_33_write_back": "the write-back family is driven through the gizmo_dump / gizmo_probe entry points (a viewport's mouse edit hand), which are interface-layer ones",
-    "test_34_session_camera": "the camera readings come from the timeline_dump / viewport_dump entries and from the camera menu rows of a live window",
-    "test_36_session_honesty": "the self-report is read off the timeline_probe entry point with real fixtures: that entry is an interface-layer one",
-    "test_38_append_translation_key_space": "each of the four commands is one gizmo entry point run (the key-space append goes through the gizmo family)",
-    "test_40_ik_grab_gui": "the grabbing's readings are the gizmo family's: one window per family drives that family's whole string of ops through those interface-layer entries",
-    "test_59_window_wiring": "the object under test **is** the wiring between a session and its widgets: every reading is a live widget row or the probe's op-by-op lines, and the refusal arm needs a window with no session",
-    "test_64_window_input_parity": "input parity: the readings are what a live window does with mouse and keyboard input, per family",
-    "test_67_help_is_visible": "the readings are the window program's help text and its menu rows (what a user can see and reach in that program)",
-    "test_77_rewind_and_the_layer": "the three arms are three timeline dumps (backwards / forwards / profile=none): timeline_dump is an interface-layer entry point",
-    "test_77_step_inputs_one_source": "one profile one N is read per call by driving the same string of ops; the GUI timeline entry inside that string is the one that starts a window, and it is an interface-layer entry",
-    "test_77_world_advance": "the two arms are two window_probe runs (one per profile), and window_probe is an interface-layer entry point",
-    "test_82_i18n_catalog": "the text catalog is read as the **window program** renders it: one window per language plus the menu rows and a window_probe run",
-    "test_87_gui_entries": "the object under test is the window program's own entry list (the parameter table and the refusals of each of those 18 entries): every reading is one run of that program",
-    "test_88_viewport_entries": "the viewport family's entry points are interface-layer ones and their readings include screenshots of a live viewport",
-    "test_89_session_source_group": "the session's source parameter group is exercised through the window's entries and probes (byte-identical command lines share one window): the entries are interface-layer ones",
-    "test_90_help_matches_the_binary": "every long name that starts a line in the **window program's** help has to really run that binary once; the per-name-ness is exactly what is judged",
-    "test_91_console_and_executor": "the console front end lives in the window (its text is what that window captured), and the executor family is read through window_probe rows",
-    "test_92_control_port": "the port's own criterion anchored on the host that has a window: the live widget readings it takes before and after every request, the kill that ends a run-away script while the window's thread is wedged, the window following the port, and the send-fault window",
-    "test_98_mcp_can_act": "the mcp wrapper's acting verbs put run_script on the wire (op=py is the surviving verb and the deleted one generated the same request), and that op is refused by name on a host with no interface layer; one arm is a real-display window whose pixels have to follow the wrapper's change, and two arms are headless script entries",
-    "test_99_mcp_kill": "the kill verb's own scenario is a run-away **run_script** that wedges the window's thread: that op is refused by name on a host with no interface layer, and the kill contract (interrupt what is running, answer anyway) is judged on that scenario",
-    "test_101_the_queued_request_gets_its_answer": "the scenario needs one request that really runs 220 s inside a window while a second queues behind it (and the environment tears down a half-closed idle connection at 120.0 s inside that window of time): it is judged on the window host and in the full tier",
-    "test_102_command_phases": "the phase brackets are taken around commands sent as run_script requests, and the same session also reads the widgets block: run_script is refused by name on a host with no interface layer and widgets is not in that host's table at all",
-    "test_103_world_start_points": "every criterion is a pair of arms run as timeline_dump requests (the two --preview values, the project file pair, and the script entry's three edit arms): timeline_dump and the script entry are interface-layer entry points",
-    "test_104_edit_digest_once": "the strings of ops it brackets are run_script requests (a read, a real edit, a no-op edit, and the witness that asks for the digest around one edit): sending the same commands as several run_operator requests would change the request shape the brackets are taken over, so the criterion stays where its driver is",
-    "test_105_evidence_leaves_the_ordinary_answer": "the commands are run_script requests and what is judged includes **the set of top-level keys of an ordinary answer** - exchanging that driver for run_operator would judge another answer shape",
-    "test_106_the_appearance_leaves_the_ordinary_answer": "run_script drives the string, the widgets block is read on the same session, and one more launch runs the python entry headless for an in-process timing that the port cannot carry",
-    "test_107_nothing_replays_unless_someone_names_it": "the phase brackets are taken around run_script commands and one more arm is a window_probe launch on the window path (frame:5 and two selects compared op by op)",
-    "test_108_the_packaged_texts_say_what_an_ordinary_answer_carries": "the document's own example is fed verbatim to the wrapper's py verb on one session (run_script), which a host with no interface layer refuses by name",
-    "test_109_the_cost_stops_growing_with_the_project_size": "the three motion scales are measured with run_script brackets on one session (a fresh launch per scale would pay a different warm-up), and run_script is refused by name on a host with no interface layer",
-    "test_110_first_press_shows_the_session": "the reading is four shutter presses on ONE session plus the PNGs they wrote: it has to be a real display (an offscreen shell refuses by name and there is no picture to compare)",
-    "test_111_one_world_machinery_two_policies": "eight of its arms are timeline_dump runs and four are script-entry runs: both are interface-layer entries (one of them is the python script entry), and each arm's injection is read once per process",
-    "test_112_the_mode_is_a_session_cell": "five launches: a real-display port (a real window defaults to the real-time preview), a window_probe that clicks the menu action and reads the status bar, two script-entry runs for the entry parameter, and one offscreen port",
-    "test_113_the_viewport_entries_take_the_preview": "two gizmo_dump runs of the same viewport script, one refused --preview name, and four --help renders of the entries: all of them are interface-layer entry points",
-    "test_114_the_world_keeps_running": "a **real-display** control port carries the family (the hidden-window injection and the resident beat) and one the probe's own play op drives frames: the widgets block and a real display are exactly what a host with no window does not have",
-    "test_115_menu_face": "the reading is a window_probe click on the menu item (that face is only readable through the probe)",
-    "test_115_seed_transient": "the two arms are timeline dumps (same fixture, same request string, only --preview differs) plus two arms that name a frame: timeline_dump is an interface-layer entry point",
-    "test_115_start_frame_hint": "the three arms are script entries with three different opening declarations (the python script entry lives in the interface layer)",
-    "test_115_switching_and_resetting": "both arms drive the session with run_script requests (one scripts the whole family on one session, the other makes the world lag its cursor): that op is refused by name on a host with no interface layer",
-    "test_116_edits_read_the_pose_before_physics": "the three pose arms are gizmo runs and the panel arms are runs of the script entry (one per preview name): both are interface-layer entries",
-    "test_117_the_real_time_criteria_and_their_anchors": "a real-display control port carries the real-time beats and two arms are script-entry runs of one and the same script: the on-demand readings include the widgets block",
-    "test_118_the_packaged_texts_say_which_copy": "same shape as the other packaged-text criterion: the preview script the document shows is fed to the wrapper's py verb on one session (run_script)",
-    "test_119_nothing_replays_unless_named_in_real_time": "each command of the small script is one run_script request and the phase bracket is taken around exactly that request: sending the same ops as run_operator requests would change the per-command request the replay account is read over",
-    "test_121_the_digest_operator": "three launches: one offscreen port (run_script/run_operator), one timeline_dump launch that prints the frame digest the port does not carry, and one window_probe that runs the console face on its own session",
-    "test_122_the_beat_clock_keeps_its_schedule": "the whole reading is one **real-display** control port whose window thread is held by a run_script (two tiers on one and the same clock), and the widgets block carries the clock's own two numbers",
-    "test_124_session_actions_are_operators": "two launches: a script entry (the mmdm module builds the interaction context out of that session binding) and one offscreen port that refuses the two window actions by name - the script entry is an interface-layer one",
-    "test_125_the_readings_are_their_own_operators": "the named readings are warmed and read with run_script requests on one session (and the old face's answer is read on that same session state): run_script is refused by name on a host with no interface layer, so there is no request that would take those readings there",
-    "test_126_the_account_and_the_front_end_record": "two launches: one window probe drives the string and reads the live status-bar cell, and one offscreen port answers run_script (the account's slice in the run answer): both the probe and the script op are interface-layer ones",
-    "test_127_the_answer_says_it_refused": "four launches and no two can share: one offscreen port runs the whole string as scripts, two arms are processes started with $MMDM_OPERATOR_ANSWER_REFUSAL (read once per process), and the fourth is a script entry whose refusal escapes as the process code",
-    "test_128_two_python_exports": "five mmdm_gui.exe launches (the machine-readable exit, the script entry in a working directory, the same exit again under a platform name Qt cannot initialise, and one that really does build a window): the object under test is the window program's python export",
-    "test_129_one_name_two_paths": "four launches: a script entry that runs both faces in one session, one more script entry carrying the pin's counter-proof switch, a window probe that drives the console front end's invoke, and one offscreen port",
-    "test_130_quit_with_save_prompt": "the quit prompt is a modal inside a real window and the menu row is what triggers the built-in script: each of the nine launches reads one step of that one session's own history",
-    "test_131_the_old_face_is_deleted": "three launches: a script entry runs the probe (the declaration table's refusals), a window probe feeds the same probe to the console front end, and one offscreen port runs it as a run_script",
-    "test_132_typed_operator_parameters": "two launches: one offscreen port answers the ill-shaped value on both execution paths, and one script entry makes a refusal escape as the process code (that entry is a process of its own)",
-    "test_134_the_port_declares_what_this_host_serves": "two launches: the window program's machine-readable exit (the interface layer's half of the two tables is only readable there) and one offscreen window with its control port that answers the three on-demand requests - the half that is missing is read from a host that **has** that layer",
-    "test_135_the_windowless_host_edits": "one launch is an offscreen window with its control port: it is the reading that the very same refusal is worded word for word on the host that does have a window layer (through the port path and through the python export path inside that one process)",
-    "test_60_file_actions": "the file-action family runs through the window's own menu rows and dialogs (the [DIALOG] rows are read by op index): menus and dialogs are widgets of a live window",
-    "test_61_outliner_and_properties": "the outliner and the properties panel are widgets: every reading is a live row of those panels plus a screenshot",
-    "test_62_viewport_timeline_binding": "the binding between the viewport and the timeline is a widget-level fact (cursor moves, timeline row, viewport repaint) plus a screenshot",
-    "test_63_export_baked_vmd": "the export is driven and read through the window's menu rows and probes, one window per frame of the bake: the per-frame-ness is what that family judges",
-    "test_65_physics_in_the_window": "physics in the window is read off the window's own rows and probes (every reading is what that live window shows after a string of ops)",
-    "test_66_viewport_navigation": "viewport navigation is mouse and keyboard input into a live viewport plus its screenshot",
-    "test_68_export_progress": "the progress the export reports is the window's own progress row sampled point by point while a live window really exports",
-    "test_69_strings_point_at_real_things": "the readings are the strings a real window names and the package's contents: the box is the window program and its menus",
-    "test_70_atomic_bake_products": "the bake is driven through the window's entries and its status rows, plus the mid-way failure path of a real window run",
+    "test_13_gui_shell": "[window-run] the object under test is the window program itself: its --smoke-test report (platform name + the key widgets and their sizes), its version and screenshot entry points and its python script entry - none of those exists in a program that has no Qt",
+    "test_14_viewport": "[window-run] the readings are a viewport's own: the viewport dump's geometry / vertices / matrix digests and the RHI probe are assembled by the widget that uploads them, so they are only readable where that widget is attached",
+    "test_15_timeline": "[interface-entry] its readings come from the interface layer's timeline_dump / timeline_probe / timeline_window entry points: none of the three is in the command line program's registry and neither is it an op the windowless host's table serves, so there is no request to send it there",
+    "test_16_selection": "[interface-entry] the gizmo family's dumps and probes are interface-layer entry points, and a gizmo reading is a pick against a live viewport (geometry + controls) - neither exists on a host with no window",
+    "test_17_undo": "[interface-entry] the undo / redo readings are the timeline bytes and the frame digests a timeline_dump entry prints: that entry lives in the interface layer only, so the windowless host's table has no request that answers it",
+    "test_18_keyframing_loop": "[interface-entry] the loop is driven through the gizmo_window / viewport_dump entry points and read off the products those entries write: both entries are interface-layer ones",
+    "test_19_ik_grab_key_space": "[interface-entry] its numbers are read off the three gizmo entry points (the drag and the key-space arms): those entry points live in the interface layer",
+    "test_20_project_file": "[interface-entry] the project save / load readings come from the timeline_dump entry point plus the window's own project faces (status bar, dialogs, menus): the dump entry is an interface-layer one and the faces are widgets",
+    "test_28_gui_screenshot": "[window-run] the readings are pixels and the window itself: the three screenshot products (size / font catalogue / written PNG), the geometry-and-pixels run and the headless refusal - a host with no window has no picture to write",
+    "test_29_silent_flags": "[window-run] the flags under test belong to the window program's own command line (one window per flag): they are parsed by that program before it builds its window",
+    "test_33_write_back": "[interface-entry] the write-back family is driven through the gizmo_dump / gizmo_probe entry points (a viewport's mouse edit hand), which are interface-layer ones",
+    "test_34_session_camera": "[interface-entry] the camera readings come from the timeline_dump / viewport_dump entries and from the camera menu rows of a live window",
+    "test_36_session_honesty": "[interface-entry] the self-report is read off the timeline_probe entry point with real fixtures: that entry is an interface-layer one",
+    "test_38_append_translation_key_space": "[interface-entry] each of the four commands is one gizmo entry point run (the key-space append goes through the gizmo family)",
+    "test_40_ik_grab_gui": "[interface-entry] the grabbing's readings are the gizmo family's: one window per family drives that family's whole string of ops through those interface-layer entries",
+    "test_59_window_wiring": "[window-run] the object under test **is** the wiring between a session and its widgets: every reading is a live widget row or the probe's op-by-op lines, and the refusal arm needs a window with no session",
+    "test_64_window_input_parity": "[window-run] input parity: the readings are what a live window does with mouse and keyboard input, per family",
+    "test_67_help_is_visible": "[window-run] the readings are the window program's help text and its menu rows (what a user can see and reach in that program)",
+    "test_77_rewind_and_the_layer": "[interface-entry] the three arms are three timeline dumps (backwards / forwards / profile=none): timeline_dump is an interface-layer entry point",
+    "test_77_step_inputs_one_source": "[interface-entry] one profile one N is read per call by driving the same string of ops; the GUI timeline entry inside that string is the one that starts a window, and it is an interface-layer entry",
+    "test_77_world_advance": "[interface-entry] the two arms are two window_probe runs (one per profile), and window_probe is an interface-layer entry point",
+    "test_82_i18n_catalog": "[window-run] the text catalog is read as the **window program** renders it: one window per language plus the menu rows and a window_probe run",
+    "test_87_gui_entries": "[window-run] the object under test is the window program's own entry list (the parameter table and the refusals of each of those 18 entries): every reading is one run of that program",
+    "test_88_viewport_entries": "[interface-entry] the viewport family's entry points are interface-layer ones and their readings include screenshots of a live viewport",
+    "test_89_session_source_group": "[interface-entry] the session's source parameter group is exercised through the window's entries and probes (byte-identical command lines share one window): the entries are interface-layer ones",
+    "test_90_help_matches_the_binary": "[window-run] every long name that starts a line in the **window program's** help has to really run that binary once; the per-name-ness is exactly what is judged",
+    "test_91_console_and_executor": "[window-run] the console front end lives in the window (its text is what that window captured), and the executor family is read through window_probe rows",
+    "test_92_control_port": "[window-run] the port's own criterion anchored on the host that has a window: the live widget readings it takes before and after every request, the kill that ends a run-away script while the window's thread is wedged, the window following the port, and the send-fault window",
+    "test_98_mcp_can_act": "[window-run] the wrapper's acting verbs put run_script on the wire (op=py is the surviving verb): **ticket 12/13 take that blocker away**. What keeps this module on the window host is its **real-display** arm - it proves the screenshot really writes that window as a PNG and that the pixels follow a change made through the wrapper, and a host with no window has no picture to write",
+    "test_99_mcp_kill": "[script-blocked] the kill verb's own scenario is a run-away **run_script** that wedges the window's thread, and the kill contract (interrupt what is running, answer anyway) is judged on that scenario. **Ticket 12/13 take this blocker away** (a script request will really run on the host with no interface layer) **and ticket 14 moves this module** - this row is its input",
+    "test_101_the_queued_request_gets_its_answer": "[script-blocked] the driver is one long run_script that really runs 220 s while a second request queues behind it, and the port's own queue account (waited_ms > 120000, with the environment's 120.0 s tear-down inside that time) is read off that same host. **Ticket 12/13 take this blocker away and ticket 14 moves this module** - this row is its input",
+    "test_102_command_phases": "[judged-shape] a command here **is** one script request (a read command is several ops in one request), so the request boundary the phase account is read over is the script's own; and the same session also reads the **widgets** block, which a host with no window does not have at all. Two reasons, and ticket 14's own text keeps this kind out",
+    "test_103_world_start_points": "[interface-entry] every criterion is a pair of arms run as timeline_dump requests (the two --preview values, the project file pair, and the script entry's three edit arms): timeline_dump and the script entry are interface-layer entry points",
+    "test_104_edit_digest_once": "[script-blocked] the strings of ops it brackets are run_script requests, and the witness arm reads its two digest values and the undo depth from the lines that script prints: that reading shape survives a host change (the script keeps running, one host over). **Ticket 12/13 take this blocker away and ticket 14 moves this module** - this row is its input",
+    "test_105_evidence_leaves_the_ordinary_answer": "[judged-shape] what is judged includes **the set of top-level keys of an ordinary answer**: that set is the answer's own shape, and ticket 14's own text keeps this kind out (it is not a host question)",
+    "test_106_the_appearance_leaves_the_ordinary_answer": "[window-run] run_script drives the string (ticket 12/13 take that away), but the **widgets** block is read on that same session and one more launch runs the python entry headless for an in-process timing the port cannot carry: a host with no window has neither",
+    "test_107_nothing_replays_unless_someone_names_it": "[window-run] the phase brackets are taken around run_script commands (ticket 12/13 take that away) **and one arm is a window_probe launch** on the window path (frame:5 and two selects compared op by op): window_probe is a process entry point of the interface layer, which ticket 13 does not give that host",
+    "test_108_the_packaged_texts_say_what_an_ordinary_answer_carries": "[script-blocked] the document's own example is fed verbatim to the wrapper's py verb on one live session, i.e. run_script. **Ticket 12/13 take this blocker away and ticket 14 moves this module** - this row is its input",
+    "test_109_the_cost_stops_growing_with_the_project_size": "[script-blocked] the three motion scales are measured with run_script brackets on one session (a fresh launch per scale would pay a different warm-up). **Ticket 12/13 take this blocker away and ticket 14 moves this module** - this row is its input",
+    "test_110_first_press_shows_the_session": "[window-run] the reading is four shutter presses on ONE session plus the PNGs they wrote: it has to be a real display (an offscreen shell refuses by name and there is no picture to compare)",
+    "test_111_one_world_machinery_two_policies": "[interface-entry] eight of its arms are timeline_dump runs and four are script-entry runs: both are interface-layer entries (one of them is the python script entry), and each arm's injection is read once per process",
+    "test_112_the_mode_is_a_session_cell": "[window-run] five launches: a real-display port (a real window defaults to the real-time preview), a window_probe that clicks the menu action and reads the status bar, two script-entry runs for the entry parameter, and one offscreen port",
+    "test_113_the_viewport_entries_take_the_preview": "[interface-entry] two gizmo_dump runs of the same viewport script, one refused --preview name, and four --help renders of the entries: all of them are interface-layer entry points",
+    "test_114_the_world_keeps_running": "[window-run] a **real-display** control port carries the family (the hidden-window injection and the resident beat) and one the probe's own play op drives frames: the widgets block and a real display are exactly what a host with no window does not have",
+    "test_115_menu_face": "[window-run] the reading is a window_probe click on the menu item (that face is only readable through the probe)",
+    "test_115_seed_transient": "[interface-entry] the two arms are timeline dumps (same fixture, same request string, only --preview differs) plus two arms that name a frame: timeline_dump is an interface-layer entry point",
+    "test_115_start_frame_hint": "[interface-entry] the three arms are **script entries** with three different opening declarations (all-export / real-time + --start N / export + --start N): the python script entry is a process entry point of the interface layer, and ticket 13 gives that host the port's run_script op - not that entry",
+    "test_115_switching_and_resetting": "[script-blocked] both arms drive the session with run_script requests (one scripts the whole family on one session, the other makes the world lag its cursor). **Ticket 12/13 take this blocker away and ticket 14 moves this module** - this row is its input",
+    "test_116_edits_read_the_pose_before_physics": "[interface-entry] the three pose arms are gizmo runs and the panel arms are runs of the script entry (one per preview name): both are interface-layer entries",
+    "test_117_the_real_time_criteria_and_their_anchors": "[window-run] a real-display control port carries the real-time beats and two arms are script-entry runs of one and the same script: the on-demand readings include the widgets block",
+    "test_118_the_packaged_texts_say_which_copy": "[script-blocked] the preview script the document itself shows is fed to the wrapper's py verb on one live session (run_script), and the cell it prints is compared with what that session answers through the port. **Ticket 12/13 take this blocker away and ticket 14 moves this module** - this row is its input",
+    "test_119_nothing_replays_unless_named_in_real_time": "[judged-shape] every command of the small script is one request and the phase bracket is taken around exactly that request - the criterion is about **that** boundary (its own text says ONE REQUEST PER COMMAND), and ticket 14's own text keeps this kind out",
+    "test_121_the_digest_operator": "[interface-entry] three launches: one offscreen port whose strings are run_script requests (ticket 12/13 take that away), **one timeline_dump launch** that prints the frame digest the port does not carry, and **one window_probe** that runs the console face on its own session - the last two are interface-layer process entry points, which ticket 13 does not give that host",
+    "test_122_the_beat_clock_keeps_its_schedule": "[window-run] the whole reading is one **real-display** control port whose window thread is held by a run_script (two tiers on one and the same clock), and the widgets block carries the clock's own two numbers",
+    "test_124_session_actions_are_operators": "[interface-entry] two launches: a **script entry** (mmdm_gui python --script: the mmdm module builds the interaction context out of that session binding) and one offscreen port that refuses the two window actions by name. Ticket 13 gives the windowless host the port's run_script op, **not** a process entry, so the entry arm stays",
+    "test_125_the_readings_are_their_own_operators": "[script-blocked] the named readings are warmed and read with run_script requests on one session and two of them come back as the JSON the script prints: that shape survives a host change (the script keeps running, one host over). **Ticket 12/13 take this blocker away and ticket 14 moves this module** - this row is its input",
+    "test_126_the_account_and_the_front_end_record": "[window-run] two launches: one window probe drives the string and reads the live status-bar cell, and one offscreen port answers run_script (the account's slice in the run answer): both the probe and the script op are interface-layer ones",
+    "test_127_the_answer_says_it_refused": "[interface-entry] four launches: one offscreen port runs the whole string as scripts (ticket 12/13 take that away), two arms are processes started with $MMDM_OPERATOR_ANSWER_REFUSAL (read once per process), and the fourth is a **script entry** whose refusal escapes as the process code: that entry is a process entry point, which ticket 13 does not give that host",
+    "test_128_two_python_exports": "[window-run] five mmdm_gui.exe launches (the machine-readable exit, the script entry in a working directory, the same exit again under a platform name Qt cannot initialise, and one that really does build a window): the object under test is the window program's python export",
+    "test_129_one_name_two_paths": "[interface-entry] four launches: two **script entries** (one runs both faces in one session, one carries the pin's counter-proof switch), a **window_probe** that drives the console front end's invoke, and one offscreen port. The entries and the probe are interface-layer process entry points, which ticket 13 does not give that host",
+    "test_130_quit_with_save_prompt": "[window-run] the quit prompt is a modal inside a real window and the menu row is what triggers the built-in script: each of the nine launches reads one step of that one session's own history",
+    "test_131_the_old_face_is_deleted": "[interface-entry] three launches: a **script entry** runs the probe (the declaration table's refusals), a **window_probe** feeds the same probe to the console front end, and one offscreen port runs it as a run_script (ticket 12/13 take that one away; the two process entries stay)",
+    "test_132_typed_operator_parameters": "[interface-entry] two launches: one offscreen port answers the ill-shaped value on both execution paths (it uses run_script too, which ticket 12/13 take away) and one **script entry** whose refusal escapes as the process code: that entry is a process of its own, which ticket 13 does not give that host",
+    "test_134_the_port_declares_what_this_host_serves": "[window-run] two launches: the window program's machine-readable exit (the interface layer's half of the two tables is only readable there) and one offscreen window with its control port that answers the three on-demand requests - the half that is missing is read from a host that **has** that layer",
+    "test_135_the_windowless_host_edits": "[window-run] one launch is an offscreen window with its control port: it is the reading that the very same refusal is worded word for word on the host that does have a window layer (through the port path and through the python export path inside that one process)",
+    "test_60_file_actions": "[window-run] the file-action family runs through the window's own menu rows and dialogs (the [DIALOG] rows are read by op index): menus and dialogs are widgets of a live window",
+    "test_61_outliner_and_properties": "[window-run] the outliner and the properties panel are widgets: every reading is a live row of those panels plus a screenshot",
+    "test_62_viewport_timeline_binding": "[window-run] the binding between the viewport and the timeline is a widget-level fact (cursor moves, timeline row, viewport repaint) plus a screenshot",
+    "test_63_export_baked_vmd": "[window-run] the export is driven and read through the window's menu rows and probes, one window per frame of the bake: the per-frame-ness is what that family judges",
+    "test_65_physics_in_the_window": "[window-run] physics in the window is read off the window's own rows and probes (every reading is what that live window shows after a string of ops)",
+    "test_66_viewport_navigation": "[window-run] viewport navigation is mouse and keyboard input into a live viewport plus its screenshot",
+    "test_68_export_progress": "[window-run] the progress the export reports is the window's own progress row sampled point by point while a live window really exports",
+    "test_69_strings_point_at_real_things": "[packaged-artifact] the readings are the strings a real window names and the package's contents: the box is the window program and its menus",
+    "test_70_atomic_bake_products": "[window-run] the bake is driven through the window's entries and its status rows, plus the mid-way failure path of a real window run",
 }
 
 #: 「窗口冷启」= 一次窗口二进制的进程启动。数它的钩子按**可执行文件名**认（不依赖 PATH /
@@ -855,9 +863,18 @@ def host_distribution_problems(windowless, reasons, budgets):
         if not os.path.isfile(os.path.join(HERE, name + ".py")):
             problems.append("%s: tests/%s.py does not exist (every module in the host-distribution table has to really exist)"
                             % (name, name))
-        if not str(reasons[name] or "").strip():
+        reason = str(reasons[name] or "").strip()
+        if not reason:
             problems.append("%s: the reason is empty (a module that stays on the host with a window has to name what it needs there and the host with no window does not serve)"
                             % name)
+            continue
+        tag = reason[1:].split("]", 1)[0] if reason.startswith("[") and "]" in reason else None
+        if tag not in WINDOW_HOST_CLASSES:
+            problems.append("%s: its reason does not start with one of the known host classes %s (got %r): the migration list has to say which kind of blocker it is"
+                            % (name, sorted(WINDOW_HOST_CLASSES), reason[:60]))
+        elif not reason.split("]", 1)[1].strip():
+            problems.append("%s: its reason is only the class tag [%s] (every entry has to say what that module needs)"
+                            % (name, tag))
     for name in sorted(budgets):
         if name not in reasons:
             problems.append("%s: it has a window cold-start budget but the host-distribution table does not say why it stays there"

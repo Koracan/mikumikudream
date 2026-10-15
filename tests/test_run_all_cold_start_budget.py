@@ -105,7 +105,7 @@ MODULE_ROW = re.compile(r"^\[MODULE\] module=(?P<module>\S+) cases=\d+ blocks=(?
 def window_repo(name, module_text, budget):
     """一个假仓库：模块起「窗口」，而 runner 的副本里给它装上那一笔预算。"""
     registry = {"WINDOW_COLD_START_BUDGETS": {"test_zzz_window": (budget, "the budget the fixture gives")},
-                "WINDOW_HOST_REASONS": {"test_zzz_window": "the fixture keeps this module on the window host, and it says so here"}}
+                "WINDOW_HOST_REASONS": {"test_zzz_window": "[window-run] the fixture keeps this module on the window host, and it says so here"}}
     #   ninja=None：不要那份假构建图 —— 它会把夹具里那个「窗口」认成**异配置产物**，
     #   于是这一个模块的结论先被 [NOT-RUN] 作废（另一条守卫在起作用，与本族无关）。
     repo = harness.make_repo(name, {"test_zzz_window.py": module_text}, registries=registry,
@@ -205,6 +205,34 @@ class HostDistributionTableTest(unittest.TestCase):
         finally:
             run_all.WINDOW_HOST_REASONS = saved
         self.assertTrue(any(dropped in problem for problem in problems), problems)
+
+    def test_a_reason_without_a_class_tag_is_refused(self):
+        """反证：把留下那一份里的一条理由的**类别**抹掉 ⇒ 红并点名（一份说不出类别的清单读不出结论）。"""
+        stayed = sorted(run_all.WINDOW_HOST_REASONS)[0]
+        saved = run_all.WINDOW_HOST_REASONS
+        table = dict(saved)
+        table[stayed] = "some prose with no class tag at all"
+        run_all.WINDOW_HOST_REASONS = table
+        try:
+            problems = run_all.host_distribution_problems()
+        finally:
+            run_all.WINDOW_HOST_REASONS = saved
+        self.assertTrue(any(stayed in problem and "known host classes" in problem for problem in problems),
+                        problems)
+
+    def test_a_reason_that_is_only_a_tag_is_refused(self):
+        """反证：一条理由只写了类别、什么都没说 ⇒ 红并点名。"""
+        stayed = sorted(run_all.WINDOW_HOST_REASONS)[0]
+        saved = run_all.WINDOW_HOST_REASONS
+        table = dict(saved)
+        table[stayed] = "[window-run] "
+        run_all.WINDOW_HOST_REASONS = table
+        try:
+            problems = run_all.host_distribution_problems()
+        finally:
+            run_all.WINDOW_HOST_REASONS = saved
+        self.assertTrue(any(stayed in problem and "only the class tag" in problem for problem in problems),
+                        problems)
 
 
 class ColdStartIsCountedNotEstimatedTest(unittest.TestCase):
