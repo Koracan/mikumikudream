@@ -225,6 +225,19 @@ xargs wc -l < /tmp/files.txt | awk '$1 > 1500 && $2 != "total"' | sort -rn
 - **机器账一并改对**：`WINDOW_COLD_START_BUDGETS` 那一行拆成五行（各带非空理由）、`WINDOW_HOST_REASONS` 那一条拆成五条（都仍 `[window-run]`，逐条说清要窗口的哪一样）；不起窗口的共用件**不声明、不进表**。
 - **它问的四件我全按「留着」拍**：① 拆分与机器账**合成一笔**（`cold_start_budget_problems()` 在每次整跑开头就判，只有拆分没有表的那一刻树就是红的）✓；② 约 24 处 docstring 写着「是 `tests/test_92_control_port.py` 那个 Port」——**留着**（名字仍从入口可达、指的是同一个对象；改它们是 24 个文件的无判据改稿）；③ 入口保留的 `# WINDOW-MODULE:` 与 test_13/14… 那批老模块同形——**留着**（统一比顺手改一处重要）；④ 原文 4 个没人用的 import 原样留在共用件里——**留着**（换来的是 missing = 0 这条干净的账）。
 
+### 批 8 —— 已落地 main（`cbd1f82f`，一笔），**登记表到此清空**
+
+| 原文件（拆前） | 拆成 | 最大碎片 |
+|---|---|---|
+| `src/cli/embedded_python.cpp` 1531 | 执行器 `embedded_python.cpp` 476（那一次执行印出来的东西 + 崩了/拒绝了的分类 + `ScriptInterpreter`（含票 13 新加的 `script_record_line`）+ 打断 + 「这一段代码看得见哪个会话」那一格与它唯一的绑定入口）+ 两个出口那一面 `embedded_python_module.cpp` 683 + 解释器那一半 `embedded_python_host.cpp` 421 + 跨文件三条声明的 `embedded_python_internal.h` 25 | 683 |
+
+- **lead 独立复核**（我自己重算的）：`missing non-blank lines: 0`（原 1405 条非空行，一条不缺）；`ScriptInterpreter::run(` / `script_record_line` / `set_session_access(` **各自只有一处定义**，且都在执行器那一份（票 13 那处没被搬散）；`PyInit_mmdm` 1 处定义 + 1 处 inittab 登记；`kRefusalTypes` 4 处在模块那一份。三份 .cpp + 内部头合计 1605 行（原 1531；差 = 新增的 30 条非空行 + 被复制到多份的 include / namespace 包装行 + 空行）。
+- **它报的唯一一处机制改动我核过**：`g_session_access` / `g_refusal_types` / `PyInit_mmdm` 从那个编译单元的**匿名名字空间**搬进 `mmdm`（声明住内部头，定义仍各自一处），于是**调用点一个字没动**；没有新增依赖边（mmdm.exe 仍不链 Qt）。
+- **它越了我在派工单里划的界（动了 `tests/` 三个文件）—— 我认**：那三处是**被判据按路径 / 标识符钉住的**（`test_27_invalid_params_exit_code` 那四个拒绝类与四个 raise 点、`test_137` 那句回落的载体、`test_84_api_json_exit` 的 `SOURCES` 与哨兵 0 的豁免名单）。不改它们只有两种结果：**要么当场红、要么把判的东西改小**（`test_84` 若不加新两份，`run_python_script` 那条报进程码的路就不再被扫到）—— 后者更坏。它**如实报了这一处**（`tools/` 一字节未动），我按「越界要报、报了我拍」处理 ⇒ **认**。
+- **它留下的那处漂的副本我顺手处置了**（lead 自己动的手，一笔 `docs:`）：`docs/adr/0013` 里「见 `src/cli/embedded_python.cpp` 的 `prepare_python_config()`」—— 那个函数现在住在 `embedded_python_host.cpp`。按本票与 `.scratch/docs-lose-the-pointers/` 同一条口径：**删掉位置、留符号** ⇒ 「见 `prepare_python_config()`（嵌入式解释器那一半）」。**不是**把路径改新（那才是给副本续命）。
+- **读数**：它那棵树上 `mise run build` 绿、快档 **2762/0/0/0/0**、自检档 **266/0/0/0/0**；**我在同一棵树上重跑**同样是 2762/0 与 266/0；主树集成全量档见本节末。
+- **登记表清空（我当场重量过）**：`git ls-files | grep -vE '^(third_party|i18n|assets|licenses)/'` + `wc -l` 之后，全仓 >1500 行的只剩两份，**都是本票定义里不算的**：`.scratch/physics-preroll/evidence/trajectories.json`（2520，现场数据）与 `.scratch/gui-wiring/issues/17-…md`（1503，票面）。**代码侧 0 份**。
+
 ## Comments
 
 - tech lead 记（2026-10-15，**口径更正**）：本票批 3 的 3a（`docs/adr/0007 / 0017 / 0021 / 0022` 那 14 处指针**连同行号一起重算**到新家）与批 5 把 11 处已漂指针**交给"让 docs 指针由机器判"那一票** —— 这两处方向**都被用户否掉了**：**"文档会过期"是自然规律，哲学承认并接受**；处置是**删掉副本**（那些 `path:line` 指针），不是把副本改新、更不是给副本加判据（`PHILOSOPHY.md` §「代码是事实，文档是副本」：*"文本一旦成为副本，正确的处置是删掉副本，不是给副本加一条判据"*）。
