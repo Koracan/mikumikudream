@@ -79,6 +79,13 @@ BONE = "\u68d2"          # 棒
 PORT_FILE_NAME = "control-port.json"
 #: 一个谁都没有的算子名（命令行与端口两边用同一个名字判「同一句拒绝」）。
 UNKNOWN_OPERATOR = "no_such_operator_at_all"
+#: 验收注入（判据的开关，不是产品行为）：让"数据根那句答案送不出去"这个局面能被确定性地造出来。
+#: 两档（同一个开关，与 $MMDM_CONTROL_PORT_SEND_FAULT=error,zero 同形）：**drop** = 一个字都送不出去；
+#: **drop-late** = 前一半送得出去、最后那一句送不出去。它是 $MMDM_CONTROL_PORT_SEND_FAULT /
+#: $MMDM_SESSION_HOST_CLAIM_HOLD 那一族的下一个：**只注入"送达变成否"这一件事**，别的一步不改。
+ANSWER_FAULT = "MMDM_DATA_DIR_ANSWER_FAULT"
+ANSWER_FAULT_DROP = "drop"
+ANSWER_FAULT_DROP_LATE = "drop-late"
 #: 一段真的会改东西的会话动作：改一个姿态分量（它写编辑数据 ⇒ 撤销栈会动）。
 EDIT_COMPONENT = "pz"
 EDIT_VALUE = "3.5"
@@ -155,16 +162,34 @@ def stage_package():
     return PACKAGE
 
 
-def run_mcp(argv, data_dir, stdin=None, timeout=300):
-    """跑一次包装程序（包形状那棵树里的那一份），数据根指到判据自己造的那一格端口文件。"""
+def _judge_env(data_dir, env_extra):
+    """判据自己造的那一份环境：MMDM_* 一律剥掉，只留点名的那几格。
+
+    剥掉是"不许继承跑它那台机器上的注入"；`env_extra` 是**判据点名给的那几格**（例如
+    `$MMDM_DATA_DIR_ANSWER_FAULT`）—— 给不给、给什么，一律写在调用点上。
+    """
     env = dict(os.environ)
     for name in list(env):
         if name.startswith("MMDM_") and name != "MMDM_DATA_DIR":
             env.pop(name, None)
     env["MMDM_DATA_DIR"] = data_dir
+    for name, value in (env_extra or {}).items():
+        env[name] = value
+    return env
+
+
+def run_mcp(argv, data_dir, stdin=None, timeout=300, env_extra=None):
+    """跑一次包装程序（包形状那棵树里的那一份），数据根指到判据自己造的那一格端口文件。"""
     return subprocess.run([sys.executable, os.path.join(PACKAGE, "mcp", "mmdm-mcp.py")] + list(argv),
-                          input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
-                          cwd=TMP, timeout=timeout)
+                          input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          env=_judge_env(data_dir, env_extra), cwd=TMP, timeout=timeout)
+
+
+def run_cli(argv, data_dir, env_extra=None):
+    """跑一次包里那份 `mmdm.exe`（`--data-dir` 那一族的读数从这里来）。"""
+    return subprocess.run([os.path.join(PACKAGE, "mmdm.exe")] + list(argv),
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          env=_judge_env(data_dir, env_extra), cwd=TMP, timeout=300)
 
 
 def write_port_file(data_dir, port, pid="1", address="127.0.0.1", protocol="mmdm.control/999"):
@@ -615,6 +640,114 @@ class TheVerbsSpeakTheCommandLinesArgumentsTest(unittest.TestCase):
         for gone in ("session", "shot"):
             self.assertNotIn(gone, verbs, "the usage text still lists the deleted verb %r: %r"
                              % (gone, verbs))
+
+# ==================== 一之二、数据根那句答案必须**送得到**（rc=0 不许配零字节） ====================
+
+
+class TheDataRootAnswerIsDeliveredTest(unittest.TestCase):
+    """`mmdm.exe --data-dir` 那句答案：写不出去就必须**具名拒绝**，绝不许"判 0 而零字节"。
+
+    包装程序找数据根**只有这一条路**（`config_dir` 读 `--data-dir` 的 config 那一行）。现场那两次
+    负载型假红量到的就是"子进程判 0、答案一个字都没到"（票 01 的现场与侦察）：判据这边一红，
+    而产品那一侧一声不响。所以这一族把那条**不变量**钉死：
+
+        **判定是（rc=0）必须意味着答案已经送出去了。**
+
+    注入那一格 `$MMDM_DATA_DIR_ANSWER_FAULT=drop` 只把"送达"变成否（关掉标准输出那一头），
+    别的一步不改；不注入时那六行人话与 rc=0 照旧（正控）。判据**点名**给这一格，其余
+    MMDM_* 一律剥掉。
+    """
+
+    def setUp(self):
+        self.data = os.path.join(TMP, "data", "answer-delivery")
+        os.makedirs(self.data, exist_ok=True)
+
+    def test_a_healthy_stdout_still_gets_the_config_directory_line(self):
+        #   正控：不注入时它照旧判 0，而且那一行还在 —— 这一条不许因为加固而变。
+        proc = run_cli(["--data-dir"], self.data)
+        self.assertEqual(proc.returncode, 0, "the data-root answer is no longer a judged-yes run: %s"
+                         % fold(as_text(proc.stderr)))
+        self.assertRegex(as_text(proc.stdout), r"(?m)^\[INFO\]\s+config dir:\s*\S",
+                         "the answer no longer carries a config directory line: %s"
+                         % fold(as_text(proc.stdout)))
+
+    def test_an_answer_that_cannot_be_written_is_a_named_refusal(self):
+        #   反证：答案送不出去 ⇒ 具名拒绝 rc=2，而不是"判 0 配零字节"。
+        proc = run_cli(["--data-dir"], self.data, env_extra={ANSWER_FAULT: ANSWER_FAULT_DROP})
+        self.assertEqual(proc.stdout, b"", "a refusal wrote to stdout: %r" % proc.stdout[:200])
+        self.assertEqual(proc.returncode, 2,
+                         "an answer that never got out was not refused by name (rc=%s): %s"
+                         % (proc.returncode, fold(as_text(proc.stderr))))
+        blob = as_text(proc.stderr)
+        self.assertIn("answer could not be written", blob,
+                      "the refusal does not name the lost answer: %s" % fold(blob))
+        self.assertIn("nothing was done", blob, fold(blob))
+
+    def test_an_answer_that_breaks_after_the_first_line_is_a_named_refusal(self):
+        #   第二档：前一半到了、最后那一句没到 —— 也算"答案没送完"，同样具名拒绝；而"数据已经
+        #   建出来"这件事在判词里说清了，不许含糊成"什么都没做"。
+        proc = run_cli(["--data-dir"], self.data,
+                       env_extra={ANSWER_FAULT: ANSWER_FAULT_DROP_LATE})
+        self.assertRegex(as_text(proc.stdout), r"(?m)^\[INFO\]\s+config dir:\s*\S",
+                         "the first half of the answer did not get out although only the tail broke: %s"
+                         % fold(as_text(proc.stdout)))
+        self.assertEqual(proc.returncode, 2,
+                         "a half-delivered answer was not refused (rc=%s): %s"
+                         % (proc.returncode, fold(as_text(proc.stderr))))
+        blob = as_text(proc.stderr)
+        self.assertIn("last line could not be written", blob,
+                      "the refusal does not name which part was lost: %s" % fold(blob))
+        self.assertIn("the data dirs were created", blob, fold(blob))
+
+    def test_an_answer_nobody_is_listening_for_is_a_named_refusal(self):
+        #   不给答案留读者（那一头在子进程写之前就关了）：这一条**不用任何注入**，是纯粹的不变量
+        #   判据 —— "答案送不出去"这件事本身必须让这一条命令判 2 并点名，而不是判 0 配零字节。
+        read_fd, write_fd = os.pipe()
+        try:
+            child = subprocess.Popen([os.path.join(PACKAGE, "mmdm.exe"), "--data-dir"],
+                                     stdout=write_fd, stderr=subprocess.PIPE,
+                                     env=_judge_env(self.data, None), cwd=TMP)
+            os.close(write_fd)
+            write_fd = None
+            os.close(read_fd)
+            read_fd = None
+            err = child.stderr.read()
+            child.stderr.close()
+            rc = child.wait(timeout=300)
+        finally:
+            for fd in (read_fd, write_fd):
+                if fd is not None:
+                    try:
+                        os.close(fd)
+                    except OSError:
+                        pass
+        blob = as_text(err)
+        self.assertEqual(rc, 2,
+                         "an answer nobody could receive left rc=%s (the judged-yes with a lost answer"
+                         " shape): %s" % (rc, fold(blob)))
+        self.assertIn("answer could not be written", blob,
+                      "the refusal does not name the lost answer: %s" % fold(blob))
+
+    def test_the_wrapper_names_what_it_received_when_the_child_cannot_deliver(self):
+        #   包装程序那一半：同一个注入下它必须**响**（rc=2，一个字节的答案都不许当成成功），
+        #   而且 notes 里点名"收到几个字节"与**子进程自己那句理由** —— 下一次现场因此自解释。
+        #   桩端口在场，所以"没加固"的那一版会**一路走到底并判 0**：红点的是这件事。
+        answer = fixed_answer(0, op="run_operator")
+        with StubPort(answer=answer) as stub:
+            write_port_file(self.data, stub.port)
+            proc = run_mcp(["op", "version"], self.data,
+                           env_extra={ANSWER_FAULT: ANSWER_FAULT_DROP})
+        blob = as_text(proc.stderr)
+        self.assertEqual(proc.returncode, 2,
+                         "the wrapper did not refuse although the data-root answer could never be"
+                         " written (rc=%s): %s / %s"
+                         % (proc.returncode, fold(blob), fold(as_text(proc.stdout))))
+        self.assertEqual(proc.stdout, b"", "a refusal wrote to stdout: %r" % proc.stdout[:200])
+        self.assertIn("the answer arrived as", blob,
+                      "the wrapper does not say how many bytes it received: %s" % fold(blob))
+        self.assertIn("answer could not be written", blob,
+                      "the wrapper does not carry the child's own reason: %s" % fold(blob))
+
 
 # ============================ 二、同一件事经两条路：逐字节相同 ============================
 

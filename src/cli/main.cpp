@@ -6,6 +6,9 @@
 #include "runtime/data_dirs.h"
 
 #include <algorithm>
+#include <cerrno>
+#include <cstdlib>
+#include <cstring>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -196,12 +199,60 @@ int run_batch(const std::vector<std::string>& args) {
 
 // （"数据真的落在那儿"这件事要能被判，而不是只看一行声明）。走的是与将来一切写盘路径
 // **同一个** resolve_data_dirs()/ensure_data_dirs()，所以这里说的就是那里做的。
-// 本函数只负责：打出来、建出来、把"建不出来"变成 rc=2（**不是**崩）。
+// 本函数只负责：打出来、建出来、把"建不出来"变成 rc=2（**不是**崩），
+// 并保证**答案真的送出去了**：判定是（rc=0）必须意味着那几行到了调用方手里。
+//
+//   送达为什么要点名核对：这一份里另外两条答案路径（下面的 --api-json 与
+//   run_operator_command）都显式 flush；只有这里以前把六行人话留在流缓冲里、靠 CRT 退出期
+//   那一次 flush 送出去，而它**不被核对** —— "答案一个字都没出去 + 判 0"因此是可能的，
+//   调用方（包内那份 mmdm-mcp）拿到的是**零字节**，只能报"它没说 config 目录"。
+namespace {
+
+bool the_answer_went_out(std::string* why) {
+    std::cout.flush();
+    if (std::cout) return true;
+    const int code = errno;
+    const char* text = std::strerror(code);
+    *why = std::string("stdout took none of it (errno ") + std::to_string(code) + ": " +
+           (text != nullptr ? text : "unknown") + "; failbit=" +
+           std::to_string(static_cast<int>(std::cout.fail())) + " badbit=" +
+           std::to_string(static_cast<int>(std::cout.bad())) + ")";
+    return false;
+}
+
+}  // namespace
+
 int run_data_dir_command() {
+    //   验收注入（判据的开关，不是产品行为）：$MMDM_DATA_DIR_ANSWER_FAULT 只注入"送达变成否"
+    //   这一件事（同一个开关两档，与 $MMDM_CONTROL_PORT_SEND_FAULT=error,zero 同形）：
+    //     drop      —— 一个字都送不出去（写入当场失败）；
+    //     drop-late —— 前一半送得出去、最后那一句（[OK] …）送不出去，于是"最后一行"那道核对
+    //                  也有自己的反证。
+    //   别的一步不改；不注入时这一条命令与从前逐字节相同。
+    //   （与 $MMDM_CONTROL_PORT_SEND_FAULT / $MMDM_SESSION_HOST_CLAIM_HOLD 同族。）
+    const char* const fault = std::getenv("MMDM_DATA_DIR_ANSWER_FAULT");
+    const std::string fault_value = (fault != nullptr) ? std::string(fault) : std::string();
+    const bool answer_never_goes_out = fault_value == "drop";
+    const bool answer_breaks_after_the_first_line = fault_value == "drop-late";
+    if (answer_never_goes_out) {
+        //   把标准输出置成"送不出去"的状态：写进去的字节一个也到不了调用方
+        //   （与 $MMDM_CONTROL_PORT_SEND_FAULT 用注入的错误码造"送不出去"同一族）。
+        std::cout.setstate(std::ios_base::badbit);
+    }
     const mmdm::DataDirs dirs = mmdm::resolve_data_dirs();
     for (const std::string& line : mmdm::render_data_dirs(dirs)) {
         std::cout << line << "\n";
     }
+    std::string why;
+    if (!the_answer_went_out(&why)) {
+        std::cerr << mmdm::log_line(mmdm::LogLevel::Fail,
+                                    "data dirs: the answer could not be written to stdout (" + why +
+                                        "); nothing was done")
+                  << "\n";
+        std::cerr.flush();
+        return mmdm::exit_code_refused();
+    }
+    if (answer_breaks_after_the_first_line) std::cout.setstate(std::ios_base::badbit);
     if (!dirs.error.empty()) {
         std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "data dirs: " + dirs.error) << "\n";
         return mmdm::exit_code_refused();
@@ -212,6 +263,14 @@ int run_data_dir_command() {
         return mmdm::exit_code_refused();
     }
     std::cout << "[OK] data dirs are usable: " << dirs.root << "\n";
+    if (!the_answer_went_out(&why)) {
+        std::cerr << mmdm::log_line(mmdm::LogLevel::Fail,
+                                    "data dirs: the answer's last line could not be written to stdout (" +
+                                        why + "); the data dirs were created")
+                  << "\n";
+        std::cerr.flush();
+        return mmdm::exit_code_refused();
+    }
     return mmdm::exit_code_judged(true);
 }
 

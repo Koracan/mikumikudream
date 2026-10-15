@@ -123,4 +123,103 @@ kill after 0.060s: rc=1 stdout=0 stderr=0 taskkill='SUCCESS: ...'
   再问一次：管道一臂 + 文件一臂，写 `instr-diag-<pid>.json`）。
 * **本票没落任何修复**：现场那两笔的**触发条件仍未钉死**（只在负载下约 1e-3 出现），
   按 diagnosing-bugs 的纪律在这里停下交现场，而不是凭假设改产品。
+## 修复（2026-10-15，同一票）
+
+### 六、落了什么
+
+1. `src/cli/main.cpp` 的 `run_data_dir_command`：答案写完之后**显式 flush 并核对**
+   （`the_answer_went_out`），送不出去 ⇒ **具名拒绝 rc=2**（`data dirs: the answer could not be
+   written to stdout (…); nothing was done`），**不再可能"判 0 而零字节"**。这就是那条不变量：
+   **判定是（rc=0）必须意味着答案已经送出去了。** 六行人话一个字节没动（正控逐字节不变）。
+2. 验收注入（判据的开关，不是产品行为）：`$MMDM_DATA_DIR_ANSWER_FAULT=drop` —— 在**读它的那一处**
+   （`run_data_dir_command` 开头）写清了它是什么、只注入"送达变成否"这一件事；与
+   `$MMDM_CONTROL_PORT_SEND_FAULT` / `$MMDM_SESSION_HOST_CLAIM_HOLD` 同族。
+3. `mcp/mmdm-mcp.py` 的 `config_dir`：拿不到那一行时 notes **永远**点名"收到几个字节"（stdout/stderr
+   各几字节）并附子进程自己那几行 —— 下一次现场自解释，不再只是一句"没有那一行"。
+4. 判据：`tests/test_98_mcp_can_act.py` 新增 `TheDataRootAnswerIsDeliveredTest`（4 条）：
+   正控（健康 stdout 照旧 config 行 + rc=0）、注入臂（rc=2 + 具名）、**不给答案留读者**那一臂
+   （不用任何注入：判的就是不变量本身）、包装程序臂（rc=2，且 notes 里有字节数与子进程那句理由）。
+
+### 七、先红 → 后绿（原始输出）
+
+**红**：把两处产品改动 stash 掉、用**未修复**的 exe，跑
+`mise run test --no-build --allow-stale-binary --pattern test_98_mcp_can_act`
+（`--allow-stale-binary` 的理由：这一趟就是要拿未修复那一版的读数）⇒
+`build/test-results/20261015T115637Z-pattern-j8.txt`，`passed 36, failed 3`：
+
+```
+[FAIL] …TheDataRootAnswerIsDeliveredTest.test_an_answer_nobody_is_listening_for_is_a_named_refusal:
+  AssertionError: 0 != 2 : an answer nobody could receive left rc=0 (the judged-yes with a lost answer shape):
+[FAIL] …TheDataRootAnswerIsDeliveredTest.test_an_answer_that_cannot_be_written_is_a_named_refusal:
+  AssertionError: b'[INFO] data mode: explicit\r\n…793 chars…' != b'' : a refusal wrote to stdout:
+[FAIL] …TheDataRootAnswerIsDeliveredTest.test_the_wrapper_names_what_it_received_when_the_child_cannot_deliver:
+  AssertionError: 0 != 2 : the wrapper did not refuse although the data-root answer could never be written (rc=0):
+```
+
+**绿**：`mise run build` 之后同一趟 ⇒ `build/test-results/20261015T120425Z-pattern-j8.txt`，
+`passed 39, failed 0, errored 0, skipped 0, unknown 0`。
+### 十、两档读数（都是修复后的 exe / 判据）
+
+（读数都取**最后一版代码**：`drop-late` 那一臂加完之后又各跑了一遍。）
+
+* **快档**（安静，`mise run test --no-build`）：`passed 2725, failed 0, errored 0, skipped 0, unknown 0`
+  —— `build/test-results/20261015T124238Z-fast-j8.txt`。
+  （加 `drop-late` 之前那一趟也是 `2724/0`：`build/test-results/20261015T122008Z-fast-j8.txt`；
+  再往前被锤子压出来的那一趟里唯一那条红是
+  `test_99_mcp_kill…test_a_status_answers_at_once_while_a_bounded_long_task_is_in_flight` ⇒
+  `20261015T124238Z` 这一趟安静时为 **绿**。）
+* **自检档**（`mise run test --no-build --tier self-test`）：`passed 260, failed 0, errored 0, skipped 0, unknown 0`
+  —— `build/test-results/20261015T124518Z-self-test-j8.txt`（本票动了 `tests/test_98_mcp_can_act.py`，
+  这一档必跑）。
+* `mise run build` 绿（`logs/build-fix3.log`）。
+* 单模块（判据那一趟）`passed 40, failed 0`：`build/test-results/20261015T123623Z-pattern-j8.txt`。
+
+
+**同一把刻度的三条确定性臂**（`py build/test-tmp/hammer98/measure_flush.py build/mmdm.exe`）：
+
+```
+修前: arm 1 (live pipe)   : rc=0 stdout=697 bytes stderr=0 bytes
+      arm 2 (reader gone) : rc=0 stderr=0 bytes b''      <- 判 0 配零字节、一声不响（现场形状）
+修后: arm 1 (live pipe)   : rc=0 stdout=697 bytes stderr=0 bytes      <- 正控逐字节不变
+      arm 2 (reader gone) : rc=2 stderr=[FAIL] data dirs: the answer could not be written to stdout
+                            (stdout took none of it (errno 22: Invalid argument; failbit=1 badbit=1)); nothing was done
+      arm 3 (ANSWER_FAULT=drop): rc=2 stdout=0 bytes stderr=[FAIL] data dirs: the answer could not be
+                            written to stdout (stdout took none of it (errno 0: No error; failbit=1 badbit=1)); nothing was done
+```
+
+### 八、修复后的负载读数（允许还撞上，但必须每次都**响**）
+
+* **修前**：16 分片 × 350 轮（≈3400 次调用，同机另有一趟快档在跑）撞 **2** 次，两次都**静默**
+  （`stderr` 就是那句 `answered rc=0 without a config directory line`，`notes` 空 ⇒ 零字节）。
+* **修后**（同一把锤子、同一个包形状）：
+  * ① 16 × 300（4800 次调用，同机没有档位）：**0 次**（每片 `rcs {0: 300}`，`bad=0`）；
+  * ② 16 × 250（4000 次调用，**同机另有一趟快档在跑** —— 与修前撞上时同一个条件）：
+    **0 次**（`bad=0`；那趟被压着的快档自己也只红了一条"未修复那一版的 `drop-late` 臂"，
+    见十一）。
+  ⇒ 修后这两趟**没撞上**，所以"每次都是响的"这句在**负载读数里没有实例**；有实例的是**确定性**
+  三条（arm 2 / arm 3 / 判据里那两条）：它们造的就是同一个局面（答案送不出去），修前是
+  `rc=0` 配零字节，修后是**具名拒绝 rc=2**。**这一版不承诺"不再丢"，承诺的是"丢了就响"。**
+
+### 十一、注入的两档与它的反证（第二档刚加）
+
+`$MMDM_DATA_DIR_ANSWER_FAULT` 同一个开关两档（与 `$MMDM_CONTROL_PORT_SEND_FAULT=error,zero` 同形）：
+**drop** = 一个字都送不出去；**drop-late** = 前一半送得出去、最后那一句（`[OK] …`）没送出去。
+第二档是"最后一行"那道核对的反证 —— 没有它，那几行核对就是一条**没有失败路径**的守卫（§1）。
+
+* **先红**（未修复的 exe；红线正是在一趟被锤子压着的快档里撞出来的）——
+  `build/test-results/20261015T123326Z-fast-j8.txt`，`passed 2724, failed 1`：
+
+      [FAIL] …test_an_answer_that_breaks_after_the_first_line_is_a_named_refusal:
+        AssertionError: 0 != 2 : a half-delivered answer was not refused (rc=0):
+
+* **后绿**（`mise run build` 之后）—— 见十（`passed 40, failed 0`）。
+
+### 九、给 lead 另开那张票的两处行号（裸 pid 收尾）
+
+* `tests/test_133_the_first_windowless_host.py:249` —— `subprocess.run(["taskkill", "/F", "/PID", str(pid)], …)`
+* `tools/check_portable_host.py:503` —— 同一形状（`taskkill /F /PID`）
+* 读数（`py build/test-tmp/hammer98/killprobe.py build/mmdm.exe`）：`control: rc=0 stdout=712 stderr=0`；
+  `kill after 0.002s / 0.060s: rc=1 stdout=0 stderr=0 taskkill='SUCCESS: The process with PID … has been terminated.'`
+  ⇒ 健康的子进程被打成一个字节都不剩；高负载下 pid 回收快，这一枪会落到别人刚起的子进程上。
+
 

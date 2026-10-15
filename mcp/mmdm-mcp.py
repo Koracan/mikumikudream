@@ -172,8 +172,15 @@ def config_dir(root):
         match = CONFIG_DIR_LINE.match(line.strip())
         if match is not None:
             return match.group("path"), None
+    #   这一格**永远**要说清"它给了什么"：答案一个字都没到时（实测过：负载下子进程判 0、
+    #   零字节），"没有那一行"与"格式变了"、"送到了半行"从这一句里分不出来 —— 点名收到几个字节
+    #   与子进程自己那几行，下一次现场才是自解释的。产品那一侧的同一条纪律见
+    #   src/cli/main.cpp 的 run_data_dir_command（答案送不出去 ⇒ 它自己具名拒绝，不再判 0）。
+    notes = ["the answer arrived as %d bytes on stdout and %d bytes on stderr"
+             % (len(proc.stdout or b""), len(proc.stderr or b""))]
+    notes.extend(lines[:20])
     return None, refuse("that program's --data-dir answered rc=%d without a config directory line"
-                        % proc.returncode, tried=[exe], notes=lines)
+                        % proc.returncode, tried=[exe], notes=notes)
 
 
 def port_file_path(config):
