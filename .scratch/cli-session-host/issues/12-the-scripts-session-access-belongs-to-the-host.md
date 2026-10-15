@@ -4,7 +4,19 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** landed（落地：main `88536161` 一笔）。**tech lead 复核**：
+
+- **读数**：它那棵树 `mise run build` 绿 + 快档 `2720/0/0/0/0`（463.4s）；我独立重跑快档 `2720/0/0/0/0` + 自检档 `260/0/0/0/0`（175.1s）；**集成全量档** `3145/0`（覆盖票 08/12/10 三笔）。
+- **我自己核的结构**（不听它说）：`grep -rn 'window->session_access()' src` ⇒ **0**；会话访问在 `SessionHost` 里造（`host.cpp:20`）、端口起来时交进去（`host.cpp:27 port_->use_the_session_access`）、读法 `SessionHost::session_access()`（`host.cpp:36`）；新 TU `src/control/host_session_access.{h,cpp}` 只 include 三份项目头 + `<string>`/`<vector>`，`grep -rn '#include *<Q' src/control` ⇒ **0**；**那道闸与那句拒绝在 `control_port_dispatch.cpp:343-346` 原样留着**（我逐字看过 ⇒ "只搬位置、不开口子"这勾成立）。
+- [x] 脚本与算子 invoke 借的会话访问由**宿主**给出、视图接口上不再有它。
+- [x] 有界面层的宿主：跑脚本与 `context=invoke` 的行为与答案**逐字节不变**（它自写 24 条端口问答迁移前后逐格比对 ⇒ `0 of 24 answers moved`，只差 `pid/port/duration_ms/queue.*` 这类跨进程本来就会变的格子）。
+- [x] 没有界面层的宿主：跑脚本**仍然具名拒绝**、一句话不改。
+- [x] 那一份实现不链 Qt、不 include 界面层的头。
+- [x] 其它按宿主组合的条目（窗口读数、活控件读数）两台上的结论一个字不变。
+
+**它的三条反证我认**：R1 改回"从视图取" ⇒ 无窗口那台 invoke 路当场垮（`4 of 9 answers moved`）；R2 搬过去那处链 Qt ⇒ 构建红（`C1083 QtCore/QString`）；R3 断开视图那条缝 ⇒ 窗口那台界面层那一半没了（`8 of 15 moved`）。
+
+**拍板（它问的两件）**：① 那句**字面上已经过时**的拒绝（这一台现在**有**会话访问了，缺的是界面层那一侧）**按票面要求一个字不改、留给票 13** —— 对，就是这个次序；② 界面层那一半仍经 `HostView::ask_choice / ask_path / the_script_named` 转给视图**正是本票票面写的形状** ⇒ **不必**再去动 `mmdm::SessionActions` 的接口（它提议的"13 之前另开一小步"**不做**）。
 
 - [ ] 脚本与算子 invoke 那条路借的会话访问由**宿主**给出，不从视图取；视图的接口上不再有它。
 - [ ] 有界面层的宿主：跑脚本与 `context=invoke` 的算子，行为与答案**逐字节不变**（既有判据全绿）。
