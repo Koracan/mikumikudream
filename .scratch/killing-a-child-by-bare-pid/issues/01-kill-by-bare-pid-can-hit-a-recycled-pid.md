@@ -15,10 +15,20 @@ py build/test-tmp/hammer98/killprobe.py build/mmdm.exe
   taskkill /F /PID <一个健康的子进程>  ⇒  rc=1, 0 B（那个子进程的答案一个字都没出来）
 ```
 
-而仓里真有**按裸 pid** 收尾的地方（两处，都是判据/工具的清理路径）：
+而仓里真有**按裸 pid** 收尾的地方（两处，都是判据/工具的清理路径，行与读数由追查那一票实测给出）：
 
-- `tests/test_133_the_first_windowless_host.py:249`
-- `tools/check_portable_host.py:503`
+- `tests/test_133_the_first_windowless_host.py:249` —— `subprocess.run(["taskkill", "/F", "/PID", str(pid)], …)`
+- `tools/check_portable_host.py:503` —— 同一形状（`taskkill /F /PID`）
+
+`killprobe.py` 的原始读数（对照臂 + 打靶臂）：
+
+```
+control:            rc=0 stdout=712 B stderr=0        （健康子进程的答案照样送达）
+kill after 0.002s:  rc=1 stdout=0 B   stderr=0  taskkill='SUCCESS: The process with PID … has been terminated.'
+kill after 0.060s:  rc=1 stdout=0 B   stderr=0  taskkill='SUCCESS: …'
+```
+
+⇒ 收掉的是**一个健康的、正在写答案的子进程**，它的答案就此永远不会到（`rc=1`、零字节）；而**收谁**只由"`pid` 这个数字现在是谁"决定。
 
 高负载下 **pid 回收极快**（这一台机器上同机跑多条票的树、8 路档位时尤其明显）⇒ 这种收尾可能落到**别人刚起的、恰好复用了同一个 pid 的**子进程上。形状与"子进程的答案没到"同类，所以它会以**假红**的形式出现在别的判据里（甚至可能打断别的树正在跑的构建/档位）。
 
