@@ -193,7 +193,7 @@ xargs wc -l < /tmp/files.txt | awk '$1 > 1500 && $2 != "total"' | sort -rn
 
 ### 队列（按"文件空出来才拆"）
 
-- **全仓只剩 2 份长文件（都是代码，且都还在别的票手里）**：`tests/test_92_control_port.py`（3891，等**票 08** 过手）、`src/cli/embedded_python.cpp`（1509，归**票 10**）。每空出一份，tech lead 直接喊；
+- **全仓只剩 1 份长文件（是代码，且还在别的票手里）**：`src/cli/embedded_python.cpp`（1509，归**票 13** 那条线 —— 13 只在里面加了 24 行一处实现，拆它排在 13 之后）。每空出一份，tech lead 直接喊；
 - 量法（与票面开头那条同一个命令）：`git ls-files` 去掉 `third_party/i18n/assets/licenses` 后 `xargs wc -l`，>1500 且不是 `.scratch` 里那两份不手写的产物（`physics-preroll/evidence/trajectories.json` 2520 与一张 1503 行的票面）；
 - 到此为止已经拆掉：`src/physics/` 两份、`src/fixtures/fixture_specs.cpp`（批 1）；`tests/test_77_physics_invariants.py`（批 2）；`tests/test_84_api_json_exit.py` + `tests/test_115_switching_and_resetting.py`（批 3）；`src/gui/main.cpp`（批 4a）；`src/control/control_port.cpp`（批 4b）。
 - 之后依次：05 之后的 `src/session/` 那四份（app_session 3446 / timeline 2888 / gizmo_session 2283 / project_file 1534）；06 之后的 `tests/test_92_control_port.py`（3662）；07 之后的 `tools/check_portable.py`（1983）；10 之后的 `src/cli/embedded_python.cpp`（1509）。
@@ -210,6 +210,18 @@ xargs wc -l < /tmp/files.txt | awk '$1 > 1500 && $2 != "total"' | sort -rn
 - **读数**：快档 2720/0（333.3s）+ 自检档 260/0（179.5s）+ **`mise run pack` 绿**（"the zip is built"，368.24s）。
 - **主树集成全量档**：`3123 pass / 1 fail`（`build/test-results/20261015T103939Z-full-j8.txt`，8 路）—— 唯一那条红是 `test_98_mcp_can_act` **已知的负载型假红**（判词 `… --data-dir answered rc=0 without a config directory line`，与 `.scratch/the-mcp-stub-loses-requests/` 那张票记的第 1 次同类；当时同机还有三条票的树在构建/跑档位）。**单独重跑两次都绿**（35/0 ×2）；按纪律**不放宽任何东西**，安静时整档重跑一次取干净读数。
 - **判据跟着走**：这一批**没有**改任何判据模块（`tests/*.py` 里读 `check_portable.<名字>` 的地方全都不用动 —— 这正是"把入口保住"那条硬边的价值），所以 `tools/cjk_literal_allowlist.jsonl` 与那几张名单也没动。
+
+### 批 7 —— 已落地 main（`a20f55c6`，一笔）
+
+| 原文件（拆前） | 拆成 | 最大碎片 |
+|---|---|---|
+| `tests/test_92_control_port.py` 3891 | 入口 `test_92_control_port.py` 617 + 共用件 `control_port_support.py` 610（不起窗口、不进任何档）+ `test_92_kill_and_the_control_class.py` 1034 + `test_92_window_follows_the_port.py` 796 + `test_92_limits_and_preferences.py` 640 + `test_92_what_the_port_runs.py` 483 | 1034 |
+
+- **lead 独立复核**（我自己量的）：六份行数如上，**全部 ≤1500**；**逐行多集比 `missing non-blank lines: 0`**；**用例 160 = 25+23+40+44+28**（与拆前相同）；`window_cold_starts` 五份 **4+3+4+4+7 = 22**，与拆前那一行的 **22** 一个数不差（我逐行读过它的结果文件）。
+- **入口那条硬边我另写脚本验过**：仓里 46 处读 `test_92_control_port` 的地方只读七个名字（`Port` / `run_cli` / `sha256_file` / `set_problems` / `NOTICE_IDS` / `control_class_problems` / `running_problems`），逐个 `hasattr` ⇒ **七个全部仍从入口可达**（定义仍各自只有一处，都在 `control_port_support.py`），起窗口那条缝只有一份实现。
+- **读数**：快档第一趟复核撞上一次 `worker 85 died with rc=1`、那一块报 0 例 ⇒ 按纪律**原样重跑**得 `2741/0/0/0/0`（单独重跑 `test_17_undo` 也 20/0 —— 已单独立票 `.scratch/the-runner-worker-dies-under-load/`）+ 自检档 `266/0`；主树集成档见本节末。
+- **机器账一并改对**：`WINDOW_COLD_START_BUDGETS` 那一行拆成五行（各带非空理由）、`WINDOW_HOST_REASONS` 那一条拆成五条（都仍 `[window-run]`，逐条说清要窗口的哪一样）；不起窗口的共用件**不声明、不进表**。
+- **它问的四件我全按「留着」拍**：① 拆分与机器账**合成一笔**（`cold_start_budget_problems()` 在每次整跑开头就判，只有拆分没有表的那一刻树就是红的）✓；② 约 24 处 docstring 写着「是 `tests/test_92_control_port.py` 那个 Port」——**留着**（名字仍从入口可达、指的是同一个对象；改它们是 24 个文件的无判据改稿）；③ 入口保留的 `# WINDOW-MODULE:` 与 test_13/14… 那批老模块同形——**留着**（统一比顺手改一处重要）；④ 原文 4 个没人用的 import 原样留在共用件里——**留着**（换来的是 missing = 0 这条干净的账）。
 
 ## Comments
 
