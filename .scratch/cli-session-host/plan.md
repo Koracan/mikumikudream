@@ -33,6 +33,29 @@ base 提交：`a9126f84`（工作树干净；设计那批在 `7ac1e050` / `02a74
 
 ## 当前状态（2026-10-15 恢复工作之后）
 
+### 2026-10-15 晚 —— 现状（以这一段为准；下面那一段是当时的状态快照）
+
+- **01–13 全部 landed**。本 feature 的依赖链只剩 **14 / 15**（都已派出、在跑），**09 排在 15 之后**（把 15 写的几句一起收进「承诺一次说清」）。
+  - 08 landed（`a3936ae3`）：两张迁移表（`WINDOWLESS_HOST_MODULES` / `WINDOW_HOST_REASONS`）+ 预算表按实测改。
+  - 10 landed（`712f2d5a`）：界面层缺席那句的唯一载体 `missing_interface_layer_reason(what)`，四类前端同码同句，新增 `tests/test_137`。
+  - 12 landed（`88536161`）：脚本借的那句会话访问从视图搬到宿主（`HostSessionAccess`），行为一字不改。
+  - 13 landed（`049cf1ce`）：**无窗口宿主上跑脚本真的跑得动**（脚本驱动宿主自己那份会话）；拒绝的载体换成「那条能力自己按名拒绝」；`kill` 契约与退出码一字未改；新增 `tests/test_138`（21 例）。lead 自己写脚本端到端核过四条；脊梁（两台宿主同一段脚本掩掉 pid/port/duration_ms/queue 后逐字节相同）用**它存下的两份原始答案复算**过。
+  - 09 未动（今天仍是 `mmdm.control/5` / `mmdm.api/4`）。
+- **在飞**：**14**（`../mmdm-wt-14`）、**15**（`../mmdm-wt-15`）—— 共同前置 13 已落地。
+- **今天的读数（main `329c9d77`）**：快档 **2762/0/0/0/0**、集成全量档 **3167/0/0/0/0**、自检档 **266/0/0/0/0**（三档都在批 7 与 13 都合进来之后重跑）。
+- **集成档今天抓到一处跨票交互**：批 7 拆 `test_92_control_port.py` 之后，13 新加的 `test_138` 从**入口**读 `bypass_problems`，而入口的再导出名单是**拆分前那批读点的快照** ⇒ 两票各自绿、合到一起 `ImportError`；lead 补（`76a270c2`）并把形状发给了 14。
+- **并行的独立票（本 feature 之外）今天的状态**：
+  - `.scratch/the-mcp-stub-loses-requests/` **landed**（`8ec85a26`）：`--data-dir` 那条命令的答案送不出去这件事**丢了就响**。
+  - `.scratch/docs-lose-the-pointers/` **landed**（`54e4b538`）：`docs/**` 的 `path:line` **删行号**（不是把副本改新、更不是给副本加判据）；收工后只剩 2 处**非指针**的 `:[0-9]+`，**用户认**。
+  - `src/io/README.md` 与 `tests/test_io_docs_pins.py` **按用户口径删掉**（`409bc2aa`）：**交付的文本是产品的一部分** ⇒ SKILL / 随包 API 文档 / 产品字符串那几条判据**不动**；`test_io_vmd_curve_semantics` 里剩下的那条「头注释必须写明映射」用户裁**不归我们做**、有意留着。
+  - `.scratch/splitting-long-files/`：批 6（`009e4014`）与**批 7**（`a20f55c6`）landed ⇒ **全仓只剩 1 份长文件** `src/cli/embedded_python.cpp`（1509，现在可以拆了）。
+  - `.scratch/killing-a-child-by-bare-pid/`：**排队**（要动的 `tools/check_portable_host.py` 已空出来；不阻塞本 feature）。
+  - `.scratch/the-runner-worker-dies-under-load/`：**今天新开**（整跑 worker 在负载下 `rc=1` 死掉、那一块报 0 例；5 次观察、全部重跑即绿）。
+- **下面那一段是当时的状态快照**（「08/10/12/13 在跑」「01–07 landed」都是那一刻的事实），逐条已被上面这段取代，留着是为了看得见那一天的判断与顺序。
+
+### 2026-10-15 恢复工作之后（当时的快照）
+
+
 - **01–07 全部 landed**（票面 `Status:` 都是 landed，含 lead 读数与拍板）。三级读数：快档 2720/0、全量档 3124/0、自检档 260/0；`mise run pack` 绿。
 - **拆长文件那一票：批 6 已复核并合进 main**（`009e4014`）。前一位执行者做到第 5 批后上下文用尽、**据实报停并交出勘察**；新执行者写到 `866a3ace` 被"用户关机器"打断、没留报账 ⇒ 恢复后由 **lead 自己补齐验收**：逐行多集比只差 4 行；**16 个被读的名字在入口下全部可达**（`test_03_qt_whitelist` 2 + `test_06_portable_package` 12 + `tools/pack_portable.py` 2，逐个 `hasattr` 验过）、`--help` rc=0；快档 2720/0 + 自检档 260/0 + **`mise run pack` 绿**（"the zip is built"，368.24s）。**全仓只剩 2 份长文件**：`tests/test_92_control_port.py`（3891，等 08）、`src/cli/embedded_python.cpp`（1509，等 10）。
 - **用户拍了方向 A（2026-10-15）**：给没有窗口的宿主**装上脚本入口** —— 那条请求在那台上真的跑得动，于是那一大批判据**形状不变**地搬过去。**不取 (B)**（把驱动换成一条命令一封请求）。票 `11-criteria-can-really-move.md` 已 `resolved`，理由写在它的 `## Decision` 里（脚本那条路要的东西本来就该由宿主给：算子那条 invoke 路已经从会话那一侧借了，脚本是**最后一处吊在视图上的缝**）。
