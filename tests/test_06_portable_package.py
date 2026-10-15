@@ -308,6 +308,18 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
                 return line.split(":", 1)[1].strip()
         return None
 
+    def test_the_unpacked_command_line_program_really_is_a_host(self):
+        """票 07：解压出来的那个**命令行**程序在净化环境里真的能当宿主。
+
+        整条路（起会话 -> 经控制端口读一次会话、含装载一个包外带进来的测试样机 -> 把它收掉）
+        判在 tools/check_portable.py 的 check_the_windowless_host_in_a_purified_env() 里，
+        与上面那条窗口路径同一个净化环境、同一份"cwd 与输入都在包外"的纪律，判的是会话读数与
+        端口状态（不看像素、不截图）。它同时是**打包门槛**：这一条不成立，pack_portable 不会打 zip。
+        """
+        rc, lines = check_portable.check_the_windowless_host_in_a_purified_env(
+            self.pkg, work_root=os.path.join(self.clean, "host-path"))
+        self.assertEqual(rc, 0, "\n".join(lines))
+
     def test_a_full_bake_runs_on_inputs_brought_from_outside(self):
         proc = support.run_in(self, [self.cli(), "bake",
                                      "--model", os.path.join(self.inbox, FIXTURE_MODEL),
@@ -536,6 +548,37 @@ class TheCounterProofSetTest(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
         rc, lines = check_portable.check_readmes(self.stage)
         self.assertEqual(rc, 0, "the untouched package tree has to turn green:\n%s" % "\n".join(lines))
+
+    def test_proof_9_blocking_the_data_root_turns_the_windowless_host_criterion_red(self):
+        """票 07 的反证：把包副本的 `config` 那一格堵住（一个同名文件）⇒ 宿主写不了它那份端口文件、起不来。
+
+        `config` 是运行期目录，**不进**文件集合那一张表（见 check_portable.check_tree_matches_manifest
+        的 RUNTIME_DIRS），所以这处坏法只有那条"这个 exe 真的能当宿主"的判据看得见 —— 那正是它要顶着的
+        东西。反证三问：① 它真的动到被测那个数（宿主起不来）；② 只动这一样（别的判据一个都不碰）；
+        ③ 不写那一段判定，这条反证撞不红。
+
+        注意"把 config/ 目录整个**去掉**"**不是**这条反证：产品自己会建它（实测照旧绿），所以这里
+        堵的是"这一格写不进去"，不是"它不在"。
+        """
+        tmp, copy = copy_stage(self.stage)
+        try:
+            with open(os.path.join(copy, "config"), "w", encoding="utf-8", newline="\n") as handle:
+                handle.write("not a directory\n")
+            rc, lines = check_portable.check_the_windowless_host_in_a_purified_env(
+                copy, work_root=os.path.join(tmp, "host-path"))
+            blob = "\n".join(lines)
+            self.assertEqual(rc, 2, "breaking the data root of the unpacked host did not turn that criterion red:\n%s" % blob)
+            self.assertIn(check_portable.PORT_PUBLISHED_FILE, blob,
+                          "the red has to name the port file the host could not write:\n%s" % blob)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        tmp, copy = copy_stage(self.stage)
+        try:
+            rc, lines = check_portable.check_the_windowless_host_in_a_purified_env(
+                copy, work_root=os.path.join(tmp, "host-path"))
+            self.assertEqual(rc, 0, "the untouched copy has to turn green:\n%s" % "\n".join(lines))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
     def test_proof_8_the_window_path_criterion_really_runs_the_binary(self):
         tmp, copy = copy_stage(self.stage)

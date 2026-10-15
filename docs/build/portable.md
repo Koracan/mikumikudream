@@ -202,7 +202,12 @@ README 那一族 key 与动作清单 / 端口那份契约的双向对死在 `tes
 4. **界面文案目录真的被读到了**：每种语言各一次，窗口标题 / 菜单 / 面板标题三处读数 = 包内那份
    `i18n/catalog.tsv` 的文本（不是 key）（`check_catalog_rendering()`）；
 5. **控制端口**：净化环境里默认开、连得上、跑得通一条请求（`check_control_port_in_purified_env()`）；
-   偏好开关 off 之后连不上是**看得见的失败**（`check_control_port_preference_off()`）。
+   偏好开关 off 之后连不上是**看得见的失败**（`check_control_port_preference_off()`）；
+6. **命令行那台宿主**：净化环境里 `mmdm.exe --session start` 起一台后台宿主、经控制端口读一次
+   会话（含把包外带进来的一个测试样机装进去：装载前后那块会话读数的差）、`--session stop`
+   （不带端口号）把它收掉 —— 端口不再答应、那份端口文件不在了
+   （`check_the_windowless_host_in_a_purified_env()`）。**没有窗口也要一个会话**这条路在包里同样成立，
+   与上面那条窗口路径判的是两台不同的宿主。
 
 ⇒ 菜单没接上、或者解压出来连不上的话**打不出包**（不是"先打出来、再等测试发现"）。单跑这几条：
 
@@ -243,5 +248,6 @@ connect** 的构建 ⇒ 探针点名那个菜单项、打包与验收当场红�
     <python> tools\check_portable.py --root <包树> --self-test   # 含窗口路径那棵树 / README 那一节
 
 `tests/test_06_portable_package.py` 的 `TheCounterProofSetTest` 逐条先红后绿（缺 DLL / 开发构建的 exe 混进包 /
-改名 / 版本不符 / 同哈希 / 缺 qoffscreen / mtime 推后仍同哈希 / README 那一节删掉一条 / 窗口路径的 exe 起不来
-⇒ 每条都必须红并点名）；**明细以该文件为准**。
+改名 / 版本不符 / 同哈希 / 缺 qoffscreen / mtime 推后仍同哈希 / README 那一节删掉一条 / 窗口路径的 exe 起不来 /
+把包副本数据根的 `config` 那一格堵住（宿主写不了它那份端口文件）⇒ 每条都必须红并点名）；
+**明细以该文件为准**。

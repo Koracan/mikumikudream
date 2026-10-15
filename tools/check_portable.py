@@ -12,6 +12,8 @@
      translations、dxcompiler.dll、debug DLL）？
   4. 票 06 这棵树**点得动**吗（窗口路径：净化环境里真的 trigger 那几个菜单项），
      而且包内 README 的那一节与**这个二进制自己**报的菜单清单逐字一致？
+  5. 票 07 这棵树里的**命令行程序自己**能当宿主吗（净化环境里起会话 -> 经端口读一次会话、
+     含装载一个测试样机 -> 把它收掉）？
 
 于是本文件只做一件事：给定一棵树，逐条判，**每一条都会红**。打包脚本在打 zip 之前调用它
 （"暂存目录缺一个必需文件 ⇒ 打包失败"就是这条），验收与环境净化后的反证也调用它。
@@ -416,6 +418,42 @@ def fixture_facts(fixtures=None):
     return facts, lines
 
 
+def model_facts(name=WINDOW_PATH_MODEL, fixtures=None):
+    """票 07 那条路关于**测试样机**的期望值，从**资产自己的清单**取。-> ({path, sha256, bones}, [失败行])
+
+    为什么读清单而不是在这里写一个数：装载那条读数要判的是"这棵树真的把这个样机装进会话了"，
+    而这个样机有几个骨是**资产的事实**（assets/fixtures/manifest.json 的 counts.bones）——
+    判据手抄一个 3，资产一改就漂成一句谎话。
+    """
+    fixtures = fixtures or FIXTURES_DIR
+    path = os.path.join(fixtures, name)
+    manifest_path = os.path.join(fixtures, "manifest.json")
+    if not os.path.isfile(manifest_path):
+        return None, ["[FAIL] the source of the expected values is not there: %s (the asset manifest: the bone count and the sha256 both come from it)" % manifest_path]
+    try:
+        manifest = common.read_json(manifest_path)
+    except (ValueError, OSError) as exc:
+        return None, ["[FAIL] %s is unreadable: %s" % (manifest_path, exc)]
+    entry = None
+    for candidate in manifest.get("fixtures", []):
+        if os.path.basename(candidate.get("path", "")) == name:
+            entry = candidate
+            break
+    if entry is None:
+        return None, ["[FAIL] the manifest has no entry for %s (an expected value with no source)" % name]
+    if not os.path.isfile(path):
+        return None, ["[FAIL] the input is not there: %s" % path]
+    digest = common.sha256_file(path)
+    committed = (entry.get("pollution") or {}).get("frozen_sha256") or entry.get("sha256")
+    if committed != digest:
+        return None, ["[FAIL] the bytes of %s are not the ones the manifest says (the anchor of the committed bytes %s, on disk %s)"
+                      % (path, committed, digest)]
+    bones = (entry.get("counts") or {}).get("bones")
+    if not isinstance(bones, int) or isinstance(bones, bool):
+        return None, ["[FAIL] the manifest does not say how many bones %s holds (counts.bones): the loading reading would have no source" % name]
+    return {"path": path, "sha256": digest, "bones": bones}, []
+
+
 def window_path_ops(inbox, project, scrub):
     """这条判据的 op 脚本（**唯一一份**：文档、票面、判据都引它）。
 
@@ -551,6 +589,30 @@ def copy_package_outside(root, work_root):
     return copy
 
 
+def ask_json_at(port, request, read_timeout=PORT_TIMEOUT):
+    """一条请求一封答案：连上、发"紧凑 JSON + NUL"、**不半关**、读到 EOF（票 01 / ADR-0034）。
+
+    半关只是端口接受的**另一种**结束方式：它会把这**条等待答案的连接送进"半关 + 空闲"那个
+    会被环境按 120.0 s 拆掉的状态**，答案于是丢在传输里。请求的结束就是那个 NUL 字节。
+
+    两份前端（界面层那台宿主 / 命令行那台宿主）走的是**同一个**线形状，所以这一个函数是判据这一侧
+    的那一份实现（PackagedPort 与宿主那一族都引它）。
+    """
+    payload = json.dumps(request).encode("utf-8")
+    sock = socket.create_connection(("127.0.0.1", port), timeout=read_timeout)
+    try:
+        sock.sendall(payload + b"\x00")
+        chunks = []
+        while True:
+            chunk = sock.recv(65536)
+            if not chunk:
+                break
+            chunks.append(chunk)
+    finally:
+        sock.close()
+    return json.loads(b"".join(chunks).rstrip(b"\x00").decode("utf-8"))
+
+
 class PackagedPort(object):
     """包内那个 GUI 在**净化环境**里跑起来的那一面：它的端口就是被驱动的那一面。
 
@@ -634,24 +696,8 @@ class PackagedPort(object):
 
     # ---- 一次请求 ----
     def ask_json(self, request, read_timeout=PORT_TIMEOUT):
-        """一条请求：连上、发"紧凑 JSON + NUL"、**不半关**、读到 EOF（票 01 / ADR-0034）。
-
-        半关只是端口接受的那**另一种**结束方式：它会把这**条等待答案的连接送进"半关 + 空闲"那个
-        会被环境按 120.0 s 拆掉的状态**，答案于是丢在传输里。请求的结束就是那个 NUL 字节。
-        """
-        payload = json.dumps(request).encode("utf-8")
-        sock = socket.create_connection(("127.0.0.1", self.port), timeout=read_timeout)
-        try:
-            sock.sendall(payload + b"\x00")
-            chunks = []
-            while True:
-                chunk = sock.recv(65536)
-                if not chunk:
-                    break
-                chunks.append(chunk)
-        finally:
-            sock.close()
-        return json.loads(b"".join(chunks).rstrip(b"\x00").decode("utf-8"))
+        """这个端口上的一条请求：线形状只有一份实现（见 ask_json_at）。"""
+        return ask_json_at(self.port, request, read_timeout)
 
     @staticmethod
     def connect_refused(port, timeout=5):
@@ -922,6 +968,352 @@ def check_control_port_preference_off(root, work_root=None, timeout=PORT_TIMEOUT
         return 2, lines
     lines.append("[OK] the preference switch off is a **visible** failure: that line names the reason and nobody is listening on that port")
     return 0, lines
+
+
+# ============================ 包内那个命令行程序当宿主（票 07） ============================
+#
+# 上面那一族驱动的是**窗口那一台**（GUI 起来自带端口）；这一族驱动的是**另一个入口**：解压出来的
+# 那个命令行程序自己那条起会话的手势（`--session start` / `--session stop`）。为什么它也属于
+# 「包验收」：用户拿到包之后常常**没有窗口也要一个会话**（脚本、外部 agent、自动化），而这条路要
+# 成立得同时满足两件只有在这一层才判得了的事：
+#
+#   ① 那个 exe 在净化环境里自己就是一台宿主 —— 不依赖本机装的 Qt / Python（PATH 上什么都没有）；
+#   ② 它的数据根是**包自己**那一份 —— 解压即用，不往 %LOCALAPPDATA% 里写（净化环境里没有
+#      $MMDM_DATA_DIR，产品按「便携」那条路把数据放在 exe 旁边）。
+#
+# 三条纪律与上面两族同源：
+#   * 净化环境（剥掉 PATH 上的 Qt 与 Python、清空全部 MMDM_*）、cwd 在包外、跑的是**包的一份副本**
+#     （数据根跟着 exe 走 ⇒ 就地跑会在包里写下 config/control-port.json，那是判据改了它判的东西）；
+#   * 期望值来自资产清单（assets/fixtures/manifest.json 的 counts.bones 与 sha256），不在这里手抄；
+#   * 起不来 / 连不上 / 装载不了 / 收不掉 ⇒ **红**（不是 skip）：这条判据的整个意义就是"它真的能用"。
+#
+# 判的是**会话读数与端口状态**（不看像素、不截图，一个 mmdm_gui.exe 都不起）。
+
+#: stdout 那一行 [SESSION] 的形状（产品自己印的 key=value；start / host / stop 三行同一个形状）。
+SESSION_LINE_RE = re.compile(r"^\[SESSION\] (?P<verb>[a-z]+) (?P<fields>.*)$")
+#: `--data-dir` 报出来的那个根（产品自己说的；判据拿它与那棵副本逐字比）。
+DATA_ROOT_LINE_RE = re.compile(r"^\[INFO\] data root: (.+)$", re.M)
+#: 这一族要起两个进程（start 一个、stop 一个，而宿主自己是第一个的子进程），界比上面两族宽一点。
+HOST_PATH_TIMEOUT = 600
+#: 判"那个端口还有人答应吗"的那一次连接：这台机器上连一个没人听的回环端口要 ~2 s 才回拒绝
+#: （不是立刻 RST），所以界给宽一点 —— 那不是放宽判据，是"等一个看得见的拒绝"。
+PORT_PROBE_TIMEOUT = 10
+
+
+def one_line(text, limit=400):
+    """一行摘要：判词里贴多行输出会把别的读数挤掉，判据判了什么就看不见了。"""
+    return " | ".join(line.strip() for line in (text or "").splitlines() if line.strip())[:limit]
+
+
+def session_lines(blob):
+    """那几行 [SESSION] ... -> [{"verb": ..., "fields": {...}, "raw": ...}]。
+
+    fields 只按 "key=value" 切：reason 那一格带引号与空格，于是它会被切成几段 —— 判据一个字节都
+    不读它（措辞只用来报，不用来判）。
+    """
+    found = []
+    for line in (blob or "").splitlines():
+        match = SESSION_LINE_RE.match(line.strip())
+        if match is None:
+            continue
+        fields = {}
+        for piece in match.group("fields").split(" "):
+            if "=" not in piece:
+                continue
+            key, _, value = piece.partition("=")
+            fields[key] = value
+        found.append({"verb": match.group("verb"), "fields": fields, "raw": line.strip()})
+    return found
+
+
+def as_count(value):
+    """那一格当一个计数读（JSON 里的数、那一行里那个数字串都收）；不是数就给 None ——
+    "缺了这一格"与"它是 0"不是同一件事，而这个函数就是那个区别的那一处实现。
+    """
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        return int(value)
+    if isinstance(value, str):
+        try:
+            return int(value.strip())
+        except ValueError:
+            return None
+    return None
+
+
+def reported_data_root(blob):
+    """`--data-dir` 报出来的那个根；找不到给 None（调用方按"它没说出来"处理，不猜）。"""
+    match = DATA_ROOT_LINE_RE.search(blob or "")
+    return match.group(1).strip() if match else None
+
+
+def run_the_packaged_cli(exe, argv, cwd, env=None, timeout=HOST_PATH_TIMEOUT):
+    """跑一次包里那个命令行程序（净化环境 + cwd 在包外）。-> (rc, stdout, stderr)"""
+    try:
+        proc = subprocess.run([exe] + list(argv), cwd=cwd,
+                              env=env if env is not None else common.purified_env(),
+                              capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=timeout)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return 1, "", "cannot run %r: %s" % ([exe] + list(argv), exc)
+    return proc.returncode, proc.stdout or "", proc.stderr or ""
+
+
+def process_is_there(pid):
+    """那个 pid 还在不在进程表里（收掉判据自己起的那台宿主时用；读不到进程表就答"不在"）。"""
+    try:
+        proc = subprocess.run(["tasklist", "/FI", "PID eq %d" % pid, "/FO", "CSV", "/NH"],
+                              capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=300)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    for line in (proc.stdout or "").splitlines():
+        cells = [cell.strip().strip('"') for cell in line.split(",")]
+        if len(cells) >= 2 and cells[1] == str(pid):
+            return True
+    return False
+
+
+def collect_the_host(cli, work_root, pid, timeout=PORT_TIMEOUT):
+    """一条判据红了也不许在机器上留一台没人要的宿主：先礼（那条手势）后兵（taskkill）。"""
+    if not pid or not process_is_there(pid):
+        return
+    run_the_packaged_cli(cli, ["--session", "stop"], work_root, timeout=timeout)
+    if process_is_there(pid):
+        try:
+            subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True, text=True,
+                           timeout=300)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+
+def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=None,
+                                                timeout=HOST_PATH_TIMEOUT):
+    """票 07 净化环境里：解压出来的那个命令行程序**真的能当宿主**。
+
+    整条路：`--session start`（后台宿主，终端立刻返回、印出端口与 pid）=> 经控制端口读一次**会话**
+    （装载包外带进来的那个测试样机：装载前后那一块会话读数的差）=> `--session stop`（**不带端口号**：
+    哪一台由数据根里那份端口文件说）=> 那个端口不再答应、那份文件不在了。
+
+    -> (rc, [行])
+    """
+    root = os.path.abspath(root)
+    lines = ["[INFO] the windowless host: sanitized environment (PATH=%s; no MMDM_* at all); cwd outside the package and outside the repository; it runs a copy of the package and the criterion does not modify the package"
+             % common.purified_env()["PATH"]]
+
+    def note(ok, good, bad):
+        lines.append(("[OK] " + good) if ok else ("[FAIL] " + bad))
+        return ok
+
+    exe = os.path.join(root, common.CLI_PACKAGE_NAME)
+    if not os.path.isfile(exe):
+        return 2, lines + ["[FAIL] the windowless host: the package has no %s (that is the program this criterion drives)"
+                           % common.CLI_PACKAGE_NAME]
+
+    model, more = model_facts(fixtures=fixtures)
+    lines += more
+    if model is None:
+        return 2, lines
+
+    made = work_root is None
+    if made:
+        work_root, tried = common.work_dir_outside(common.REPO_ROOT, root)
+        if work_root is None:
+            return 2, lines + ["[FAIL] the windowless host: cannot create a working directory outside the package and outside the repository -- the premise of this criterion is that the cwd and the data root are outside the repository. Candidates tried: %s"
+                               % "; ".join(tried)]
+    work_root = os.path.abspath(work_root)
+    inside = [tree for tree in (common.REPO_ROOT, root) if common.is_inside(work_root, tree)]
+    if inside:
+        return 2, lines + ["[FAIL] the windowless host: the working directory %s is inside %s" % (work_root, inside[0])]
+
+    copy = None
+    cli = None
+    host_port = None
+    host_pid = None
+    raw = []
+    try:
+        copy = copy_package_outside(root, work_root)
+        cli = os.path.join(copy, common.CLI_PACKAGE_NAME)
+        inbox = os.path.join(work_root, "in")
+        os.makedirs(inbox, exist_ok=True)
+        brought = os.path.join(inbox, os.path.basename(model["path"]))
+        shutil.copyfile(model["path"], brought)
+        port_file = os.path.join(copy, "config", PORT_PUBLISHED_FILE)
+        lines.append("[INFO] the windowless host: working directory %s; the data root is the package's own copy (%s); the test model is carried in from outside the package (%d bones, sha256 %s)"
+                     % (work_root, copy, model["bones"], model["sha256"][:12]))
+
+        #  ① 数据根是**包自己**那一份 —— "解压即用"那句话在判据这一侧就是这个读数。
+        rc, blob, err = run_the_packaged_cli(cli, ["--data-dir"], work_root, timeout=timeout)
+        raw += [blob, err]
+        reported = reported_data_root(blob)
+        note(rc == 0 and reported is not None and os.path.normcase(reported) == os.path.normcase(copy),
+             "the data root is the package's own (the program reports %s)" % reported,
+             "the program (rc=%d) reports the data root %r while the copy of the package is %s -- a package whose data root is not its own is not 'unpack and use': %s"
+             % (rc, reported, copy, one_line(err or blob)))
+
+        #  ② `--session start`：后台宿主，终端立刻返回，印出端口与 pid。
+        start_rc, start_out, start_err = run_the_packaged_cli(cli, ["--session", "start"], work_root,
+                                                             timeout=timeout)
+        raw += [start_out, start_err]
+        starts = [entry for entry in session_lines(start_out) if entry["verb"] == "start"]
+        start = starts[-1] if starts else None
+        start_fields = (start or {}).get("fields") or {}
+        host_port = as_count(start_fields.get("port"))
+        host_pid = as_count(start_fields.get("pid"))
+        missing = [name for name in ("address", "port", "protocol", "pid", "authentication")
+                   if name not in start_fields]
+        started_ok = note(start_rc == 0 and start is not None and not missing,
+                          "--session start started a host and printed its port and pid: %s"
+                          % ((start or {}).get("raw", "")),
+                          "--session start printed no usable start line (rc=%d, stdout=%r, stderr=%r, missing fields=%r):"
+                          " the unpacked command line program cannot hold a session"
+                          % (start_rc, one_line(start_out, 200), one_line(start_err, 300), missing))
+        if start is not None:
+            #   那一行在（哪怕它不完整）才逐格判它 —— 一行都没有的时候上面那一句已经点名了原因，
+            #   再补两句"这一格是 None"只会把真正的读数挤掉。
+            started_ok &= note(isinstance(host_port, int) and 1 <= host_port <= 65535
+                               and isinstance(host_pid, int) and host_pid > 0
+                               and start_fields.get("authentication") == "none",
+                               "the printed port %s and pid %s are numbers, and the line says authentication=%s"
+                               % (start_fields.get("port"), start_fields.get("pid"),
+                                  start_fields.get("authentication")),
+                               "the line does not carry a usable port/pid/authentication: %s"
+                               % one_line(start.get("raw", "")))
+            started_ok &= note(start_fields.get("protocol") == common.PORT_PROTOCOL
+                               and start_fields.get("address") == common.LOOPBACK_ADDRESS,
+                               "the line reports the protocol this port speaks (%s) on the loopback address"
+                               % common.PORT_PROTOCOL,
+                               "the line says protocol=%r address=%r while the wire speaks %s on %s"
+                               % (start_fields.get("protocol"), start_fields.get("address"),
+                                  common.PORT_PROTOCOL, common.LOOPBACK_ADDRESS))
+
+        #  ③ 端口状态：那份文件与那一行说的是同一件事（"这个数据根上有没有宿主"读的就是它）。
+        published = None
+        if os.path.isfile(port_file):
+            try:
+                published = common.read_json(port_file)
+            except (ValueError, OSError):
+                published = None
+        agrees = (isinstance(published, dict)
+                  and str(published.get("port", "")) == str(host_port or "")
+                  and str(published.get("pid", "")) == str(host_pid or "")
+                  and published.get("protocol") == start_fields.get("protocol")
+                  and published.get("address") == common.LOOPBACK_ADDRESS
+                  and published.get("authentication") == "none")
+        note(started_ok and agrees,
+             "the data root publishes the host in %s and that file agrees with the printed line field by field"
+             % PORT_PUBLISHED_FILE,
+             "the data root does not publish the host in %s, or what it says is not what the line said: %r (line %s)"
+             % (port_file, published, one_line((start or {}).get("raw", ""), 160)))
+
+        if not started_ok or not host_port:
+            lines.append("[FAIL] the windowless host: no host came up, so no reading could be taken over its port"
+                         " (the raw run: %s)" % one_line(" / ".join(raw), 500))
+        else:
+            #  ④ 端口状态那条请求：**控制类**回答 —— 它自己那本账在 control 那一块，答案里没有会话读数。
+            status = ask_json_at(host_port, {"op": "status"}, read_timeout=timeout)
+            raw.append(json.dumps(status, ensure_ascii=False))
+            note(status.get("ok") is True and status.get("protocol") == common.PORT_PROTOCOL,
+                 "one status request went through: protocol=%s ok=%s exit_code=%s"
+                 % (status.get("protocol"), status.get("ok"), status.get("exit_code")),
+                 "one status request did not go through: %s"
+                 % one_line(json.dumps(status, ensure_ascii=False), 220))
+            note(as_count(status.get("port")) == host_port and as_count(status.get("pid")) == host_pid,
+                 "the port status reports the same port %s and pid %s the start line printed" % (host_port, host_pid),
+                 "the port status reports port=%r pid=%r while the start line printed %s / %s"
+                 % (status.get("port"), status.get("pid"), host_port, host_pid))
+            note("state" not in status and isinstance(status.get("control"), dict),
+                 "the status answer is a control-class answer: it carries the port's own account and no session readings",
+                 "the status answer carries something else (%s): a control-class answer reads no session"
+                 % one_line(json.dumps(sorted(status), ensure_ascii=False), 200))
+
+            #  ⑤ 会话读数：装载那个测试样机**之前**这一格是空的，装载**之后**它按资产清单说的那个数
+            #     非空 —— 差分就是"真的把它装进会话了"，不是"那条请求答应了"。
+            before = ask_json_at(host_port, {"op": "run_operator", "operator": "state",
+                                             "context": "invoke"}, read_timeout=timeout)
+            raw.append(json.dumps(before, ensure_ascii=False))
+            before_state = before.get("state") if isinstance(before.get("state"), dict) else {}
+            note(before.get("ok") is True and bool(before_state),
+                 "the session can be read over the port before anything is loaded: has_session=%s has_model=%s bones=%s"
+                 % (before_state.get("has_session"), before_state.get("has_model"), before_state.get("bones")),
+                 "the session readings cannot be read over the port (ok=%r state=%r): %s"
+                 % (before.get("ok"), before.get("state"), one_line(json.dumps(before, ensure_ascii=False), 220)))
+            note(before_state.get("has_model") is False and as_count(before_state.get("bones")) == 0,
+                 "nothing is loaded in that reading yet (has_model=false, bones=0): the loading reading below has a baseline",
+                 "the reading taken **before** the model was carried in already says has_model=%r bones=%r: the loading reading below would judge nothing"
+                 % (before_state.get("has_model"), before_state.get("bones")))
+
+            opened = ask_json_at(host_port, {"op": "run_operator", "operator": "open_model",
+                                             "params": {"path": brought}, "context": "invoke"},
+                                 read_timeout=timeout)
+            raw.append(json.dumps(opened, ensure_ascii=False))
+            note(opened.get("ok") is True and opened.get("exit_code") == 0,
+                 "the test model carried in from outside the package was loaded: %s"
+                 % one_line(opened.get("text", ""), 200),
+                 "loading the test model was not green (ok=%r exit_code=%r refused=%r): %s"
+                 % (opened.get("ok"), opened.get("exit_code"), opened.get("refused"),
+                    one_line(json.dumps(opened, ensure_ascii=False), 300)))
+
+            after = ask_json_at(host_port, {"op": "run_operator", "operator": "state",
+                                            "context": "invoke"}, read_timeout=timeout)
+            raw.append(json.dumps(after, ensure_ascii=False))
+            after_state = after.get("state") if isinstance(after.get("state"), dict) else {}
+            note(after_state.get("has_model") is True and as_count(after_state.get("bones")) == model["bones"],
+                 "reading the session over the port now says the model is in it: has_model=true, bones=%s"
+                 " (the count the asset manifest gives)" % model["bones"],
+                 "the session reading after the load says has_model=%r bones=%r while the manifest says %s bones:"
+                 " that model is not really in that session"
+                 % (after_state.get("has_model"), after_state.get("bones"), model["bones"]))
+            note(os.path.normcase(str(after_state.get("model_path", ""))) == os.path.normcase(brought),
+                 "the session names the very file that was carried in from outside the package (%s)" % brought,
+                 "the session names %r as its model while the criterion carried %s in: that is not the file this run fed it"
+                 % (after_state.get("model_path"), brought))
+
+        #  ⑥ 把它收掉：那条手势**不带端口号**（哪一台由数据根里那份端口文件说）。
+        stop_rc, stop_out, stop_err = run_the_packaged_cli(cli, ["--session", "stop"], work_root,
+                                                          timeout=timeout)
+        raw += [stop_out, stop_err]
+        stops = [entry for entry in session_lines(stop_out) if entry["verb"] == "stop"]
+        stop = stops[-1] if stops else None
+        stop_fields = (stop or {}).get("fields") or {}
+        note(stop_rc == 0 and stop is not None and stop_fields.get("exit_code") == "0",
+             "--session stop took that host down without being told a port number (it names port=%s)"
+             % stop_fields.get("port"),
+             "--session stop is not green (rc=%d, stdout=%r, stderr=%r): the host this data root published was not taken down"
+             % (stop_rc, one_line(stop_out, 200), one_line(stop_err, 300)))
+        note(isinstance(host_port, int) and str(stop_fields.get("port", "")) == str(host_port),
+             "the stop line names the port the start line printed (%s): both read the same file" % host_port,
+             "the stop line names port=%r while the start line printed %r" % (stop_fields.get("port"), host_port))
+        #   它真的走了：那个端口不再答应（这一次连接必须**看得见地失败**），那份文件也不在了。
+        #   控制组：上面那几条请求都连在**同一个**端口上 —— 所以"连不上"这次是一个变化，不是碰巧，
+        #   也不是"那个端口本来就不通"。
+        if host_port:
+            refused, why = PackagedPort.connect_refused(host_port, timeout=PORT_PROBE_TIMEOUT)
+            note(refused, "after that gesture nobody is listening on 127.0.0.1:%s any more (%s)" % (host_port, why),
+                 "127.0.0.1:%s still answers after --session stop (%s): the host did not go down" % (host_port, why))
+            note(not os.path.isfile(port_file),
+                 "the host left no %s behind on its way out" % PORT_PUBLISHED_FILE,
+                 "the host is gone and %s is still there: a stale file sends the next reader to a port that no longer exists"
+                 % port_file)
+
+        #  ⑦ 这一跑一个字节都没从仓库里读（cwd 在包外，输入是从包外带进去的那一份）。
+        joined = "\n".join(raw).replace("\\", "/")
+        note(common.REPO_ROOT.replace("\\", "/") not in joined,
+             "nothing in this run names the repository: the host, the inputs and the data root are all outside it",
+             "a repository path shows up in what this run said => it read something out of the repository")
+    finally:
+        if cli is not None:
+            collect_the_host(cli, work_root, host_pid, timeout=timeout)
+        if made:
+            shutil.rmtree(work_root, ignore_errors=True)
+
+    rc = 2 if any(line.startswith("[FAIL]") for line in lines) else 0
+    if rc == 0:
+        lines.append("[OK] the unpacked command line program is a host in the sanitized environment: --session start"
+                     " => the port file and the wire agree => the session readings (a model carried in from outside"
+                     " is really in it) => --session stop takes it down and leaves nothing behind")
+    return rc, lines
 
 
 #: 探针打出的那一行界面读数（[I18N] … titles: …）的形状。与 tests/test_82_i18n_catalog.py
@@ -1800,6 +2192,13 @@ def check_tree(root, dumpbin=True, needles=None):
     lines += more
     if rc != 0:
         return rc, lines, manifest
+    # 票 07：解压出来的那个命令行程序**自己**也要能当宿主（起会话 -> 经端口读一次会话 -> 收掉）。
+    #   与上面两族同一个理由放在最后：它要**真的跑**那棵树里的 exe，而且跑的是命令行那一半
+    #   （窗户那一半在上面几条里已经点过了）。
+    rc, more = check_the_windowless_host_in_a_purified_env(root)
+    lines += more
+    if rc != 0:
+        return rc, lines, manifest
     return 0, lines, manifest
 
 
@@ -1942,6 +2341,21 @@ def self_test(root, needles=None):
             rc, more = check_readme_walkthrough(root, language, actions=actions)
             note(rc == 0, "positive control of counter-evidence 10: the untouched section is verbatim identical to the menu (rc=%d)" % rc,
                  " | ".join(more)[:240])
+        # 票 07 反证⑪：把数据根里 `config` 那一格堵住（放一个同名文件）⇒ 宿主写不了它那份端口
+        #   文件、起不来 ⇒ 那条判据必须红。
+        #   为什么这一处只由那条判据看得见：`config` 是运行期目录，它**不进**文件集合那一张表
+        #   （见 check_tree_matches_manifest 的 RUNTIME_DIRS），所以这条读数是"宿主能不能在**这份**
+        #   数据根上活下来"，不是"包里多了一个文件"。
+        #   （注意"把 config/ 目录整个去掉"**不是**反证：产品自己会建它 —— 实测过，它照旧绿。）
+        tree = fresh("host-without-a-writable-data-root")
+        with io.open(os.path.join(tree, "config"), "w", encoding="utf-8", newline="\n") as h:
+            h.write("not a directory\n")
+        rc, more = check_the_windowless_host_in_a_purified_env(tree)
+        blob = "\n".join(more)
+        note(rc == 2 and PORT_PUBLISHED_FILE in blob,
+             "counter-evidence 11: block the config slot of the data root => the windowless host criterion goes red and names %s (rc=%d)"
+             % (PORT_PUBLISHED_FILE, rc),
+             " | ".join(line for line in more if line.startswith("[FAIL]"))[:300])
         # 反证⑧：改一个**不影响判据**的东西 ⇒ 必须仍然绿（否则判据在乱红）
         def harmless(tree):
             with io.open(os.path.join(tree, "README.txt"), "a", encoding="utf-8", newline="\n") as h:
@@ -1958,7 +2372,7 @@ def self_test(root, needles=None):
     if failures:
         print("[FAIL] %d self-proofs do not hold: %s" % (len(failures), "; ".join(failures)))
         return 1
-    print("[OK] self-proof: the positive control and all 10 counter-evidence cases hold (plus two controls: an edited README has to be caught / the deleted entry has to turn green once restored)")
+    print("[OK] self-proof: the positive control and all 11 counter-evidence cases hold (plus two controls: an edited README has to be caught / the deleted entry has to turn green once restored)")
     return 0
 
 
