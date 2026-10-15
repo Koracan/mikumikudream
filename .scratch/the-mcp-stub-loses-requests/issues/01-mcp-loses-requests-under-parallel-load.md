@@ -4,7 +4,22 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** landed（落地：main `8ec85a26` 两笔：`22f4380e` 侦察 + `8ec85a26` 修复）。**tech lead 复核**（独立于它：自己重跑两档 + **自己写脚本核那条不变量**）：
+
+- **读数**：`mise run build` 绿；快档 `2725/0/0/0/0`（481.9s）+ 自检档 `260/0/0/0/0`（141.6s）；**集成全量档** `passed 3150, failed 0, errored 0, skipped 0, unknown 0`（1000.5s —— 这一趟是在票 08/12/10 之上再叠这一笔）。
+- **我自己写的不变量现场**（`build/test-tmp` 之外、不依赖它的锤子）：活管道 `rc=0 / 672 B`（正控）；**读者没了 ⇒ `rc=2` + 那句点名**（`[FAIL] data dirs: the answer could not be written to stdout (stdout took none of it (errno 22 …)); nothing was done`）—— 修前这一格是**`rc=0` 配零字节、一声不响**；注入 `MMDM_DATA_DIR_ANSWER_FAULT=drop` ⇒ `rc=2 / 0 B`；`drop-late` ⇒ 先送 577 B、最后那句送不出去 ⇒ `rc=2` + 点名。**两边对照，这一票的不变量成立**。
+- **它的先红 → 后绿**：`36 passed / 3 failed`（`…T115637Z-pattern-j8.txt`，含 `0 != 2 : an answer nobody could receive left rc=0 (the judged-yes with a lost answer shape)`）⇒ `40 passed / 0 failed`（`…T123623Z-pattern-j8.txt`）；`drop-late` 那一臂的红撞在一趟被负载压着的快档里。
+- **它据实说的那一句我认**：修后负载读数（16×300 与 16×250，共 8800 次调用）**0 命中** ⇒ "每次都响"在负载读数里**没有实例**，实例来自确定性臂。⇒ 这一票的承诺是 **"丢了就响"，不是"不再丢"** —— 这正是我要的形状。
+- [x] 复现手段写进票面（16 分片 × 350 轮、≈0.06%/次调用 + 两次撞上的原始红）。
+- [x] 根因换成一句可检验的话：**"rc=0（判定是）今天不保证答案送达"** —— `--data-dir` 那六行人话只进流缓冲、全靠 CRT 退出期 flush，而 `main()` 里另外两条答案路径都显式 flush；不变量 = **判定是必须意味着答案已经送出去了**。
+- [x] 修完的先红 / 后绿原始输出 + 两档读数与结果文件（见上）。
+- [x] **没有放宽任何余量、没有跳过任何用例**（它自己的快档里 `test_99` 那条**安静时绿**，那是负载读数不是放宽）。
+
+**拍板**：① 产品修复按"显式 flush + 核对 ⇒ 具名拒绝 rc=2"落（**不许 `rc=0` 配零字节**）；② 注入开关 `MMDM_DATA_DIR_ANSWER_FAULT=drop | drop-late` 照 `MMDM_CONTROL_PORT_SEND_FAULT` 那一族，**两档**（第二档专门给"最后那一句"的核对留一条能失败的守卫）；③ 包装程序那侧 notes **永远**点名"收到几个字节" —— 下一次现场就能自解释。
+
+**同机另有一处同形观察（不同程序，记在这里当旁证）**：2026-10-15 我在票 10 的自检档里撞到 `test_tools_mise_build…test_configure_failure_never_reaches_the_build_step` 红（`'rc=5' not found in ''` —— 那是**子进程一个字节都没吐**），**单独重跑该模块两次都是 22/0**。形状与这一票同类（"孩子的话没到"），但**程序不同**（那是构建入口，不是 `--data-dir`），所以本票的修复**不声称**覆盖它；若它再出现，按"先复现再修"另立一条（把它当**同一族**的第四处观察）。
+
+**留给别的票**：裸 pid 收尾那一处**已另立一票**（`.scratch/killing-a-child-by-bare-pid/`），它给的两处行号（`tests/test_133_the_first_windowless_host.py:249`、`tools/check_portable_host.py:503`）与 `killprobe.py` 的原始读数我已照抄进那张票。
 
 ## 现象（两次观察，都发生在同一台机器 8 路并行、且同时有别的树在构建 / 跑判据时）
 
