@@ -19,9 +19,6 @@ MODEL = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
 BONE = "支点"
 TMP = tmp_root.tmp_dir("vmd-curve-semantics")
 
-README = os.path.join(ROOT, "src", "io", "README.md")
-
-
 # MMD 的 64 字节插值块布局：4 通道滑窗（同 src/io/vmd_file.cpp 的 4x16 rows）
 def default_block(x1, y1, x2, y2):
     rows = [
@@ -128,10 +125,7 @@ class VmdCurveSemanticsTest(unittest.TestCase):
             if "(x/127,y/127)" in text:
                 mentions[os.path.basename(path)] = True
         self.assertEqual(offenders, [], "the wrong y-flipped formula is back in src/io/** (see the file above)")
-        self.assertIn("README.md", mentions, "the README must state the correct mapping")
-        self.assertIn("vmd_file.h", mentions, "the header comment must state the correct mapping too (otherwise it is the next trap)")
-        with open(README, "r", encoding="utf-8") as handle:
-            self.assertIn("y 不反转", handle.read())
+        self.assertIn("vmd_file.h", mentions, "the header comment must state the correct mapping (otherwise it is the next trap)")
 
 
 if __name__ == "__main__":

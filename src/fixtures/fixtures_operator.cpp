@@ -537,7 +537,7 @@ std::string discipline_md(const std::vector<ManifestEntry>& entries, const std::
     out += "  只是锚从「生成器输出」换成了「冻结常量」。\n";
     out += "* ⚠️ 这 9 份**不是模板**：它们相机块里是**旧字节序**（`(x1, y1, x2, y2)`，票 24 之前的写法）。照抄它们\n";
     out += "  的形状写新样机会写出 MMD 不认的相机段；写侧现在的正确顺序见\n";
-    out += "  `tests/test_24_camera_interp_byte_order.py` 与 `src/io/README.md`。\n";
+    out += "  `tests/test_24_camera_interp_byte_order.py`。\n";
     out += "* **每份的原因写在它自己的登记条目里**（manifest 的 `pollution.note`）：本节只做索引，\n";
     out += "  理由不在这一层再抄一份。\n";
     out += "* 登记表（manifest 的 `pollution.frozen_sha256`）是**唯一活副本**：用例从它读，测试里不许再写\n";
