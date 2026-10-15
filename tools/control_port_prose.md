@@ -60,11 +60,18 @@ expected, and a value of the wrong type is refused by name too.
 
 ## The requests
 
-One section below per request this port takes, in the order the binary declares them. Each section
-carries the sentence the binary has for that request, the request fields it takes, and the thread
-that answers it: a request the window's thread answers waits its turn like everything else, and a
-request the wire thread answers does not wait for the window at all. A field a section does not
-list is not merely ignored for that request - it is refused by name.
+Two kinds of host serve this port and this document is written for both of them: the one that shows a
+window in front of the session, and the one that holds a session with no window at all. Who serves a
+request is a line of every section below - the first table the declaration is made of is the one every
+host is built with, the second is the one a front end carries only where that layer is declared - and a
+host answers for itself on that point in the answer to a status request.
+
+The script path is one of the first table's requests, {{op:run_script}}: it runs Python in this host's
+session, so a script runs on a host of either kind.
+
+Each section below carries the sentence the binary has for that request, the request fields it takes,
+who serves it and the thread that answers it. A field a section does not list is not merely ignored
+for that request - it is refused by name.
 
 {{ops}}
 
@@ -151,16 +158,19 @@ preview the command is refused by name.
 
 ## Queueing and busy
 
-The window's thread answers one request at a time. A request that arrives while one is running is
-not refused: it is read, accepted and queued, requests are run in the order they arrived, and each
-one starts when the one in front of it is done. The window being busy - a modal dialog being up, a
-long export being pumped - is therefore a wait and not an error, and a client can measure that wait
-instead of guessing it, because the counters the port keeps travel with every answer.
+Every host hands this port one beat of its own thread - the window host off the timer that runs that
+thread, a host with no window off the loop that keeps it alive - and one and the same place in the
+port takes the next request on that beat. The envelope line under each request is therefore the whole
+of the queueing rule for it: which thread answers it, and what that means for a request that arrives
+while one is running.
 
-Nothing in the queue runs before its turn and nothing in it is dropped in silence. A client that
-cannot wait for its turn stops the work with a request from the class in the next section: that
-class is answered by the wire thread, so it still gets through while the window's thread is stuck
-inside the very request it is meant to stop. A timeout is not that exit; a timeout only gives up on
+What holds that beat up is not a request going wrong: a modal dialog being up, or a long export being
+pumped, holds the queue where it stands until the host's thread is its own again.
+
+A client that cannot wait for its turn does not have to sit there, because the one request that stops
+work already running is {{op:kill}} - the one from the class in the next section that stops it. That
+class is answered by the wire thread, so the stop still gets through while the host's thread is stuck
+inside the very request it is meant to stop. A timeout is not that stop; a timeout only gives up on
 the answer.
 
 ## Control-class requests
@@ -233,3 +243,10 @@ carries, and a client author needs them before relying on this channel.
   two things. All it does is make the session the user has open drivable from a script on the same
   machine. Do not use it as a sandbox and do not count on it as a line between trust levels: a
   process that can reach the port can already do whatever that session can do.
+- The consequence of those three is the one a session's own life has. Starting a session - the
+  window's own, or a background host's - is opening such a port on this machine: while it is up, any
+  process here that can open a socket can run anything in that session, so a session you started and
+  no longer need is a port to take down rather than leave listening. Ask the host to go down
+  ({{op:quit}}), and close the window when the window is what holds the session. Nothing here keeps a
+  log file either: what a session did is in the session's own account, a reading of the run that did
+  it, so there is no second place to go looking for it and nothing left behind to collect.

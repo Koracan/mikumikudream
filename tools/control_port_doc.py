@@ -13,6 +13,13 @@ tools/control_port_prose.md（骨架那十节，以及出口给不出的那几�
 **双向**对账（少一条 op / 多一条 op、少一个字段 / 多一个字段、摘要或说明漂了、少一条数、协议号多
 了一处，都点名是哪一条）。
 
+每一节还有一行**「谁服务它」**，它的来源是出口那**两半的结构**（算子层那一半每个宿主都有，界面层
+那一半只有真的有那一层的前端才报）：于是"脚本在两台宿主上都跑"是这一行渲染出来的，不是散文里手写的
+一句。这一批那两句承诺（脚本那条路每个宿主都服务；停掉正在跑的活只有那一条请求）由
+_the_script_path_and_the_one_cancel_problems 按**集合与行为**钉住（不钉句子怎么写）：声明把跑脚本
+那一行挪出共享那一半、或把"停掉活"那一条的 control 那一格翻掉，随包这一份就跟不下去，判词点名是
+哪一条请求。
+
 散文源那一条规矩是**结构上成立**的：散文里没有一条名字、也没有一个数字 —— 名字与数字整段由出口
 注入（marker 那一行被替换成渲染出来的那一段），所以"散文复述了出口已经声明的东西"在判据上表现为
 三类红：marker 之外**一个数字都不许有**（那几条数与协议号因此写不进去）、散文里**一行表格都不许
@@ -96,21 +103,41 @@ FIELD_TABLE_HEADER = "| field | required | what it means |"
 FIELD_TABLE_RULE = "|---|---|---|"
 NUMBER_TABLE_HEADER = "| number | value | what it decides |"
 NUMBER_TABLE_RULE = "|---|---|---|"
-CONTROL_OP_TABLE_HEADER = "| op | takes | why it cannot wait for the window's thread |"
+CONTROL_OP_TABLE_HEADER = "| op | takes | why it cannot wait for the host's thread |"
 CONTROL_OP_TABLE_RULE = "|---|---|---|"
 EXIT_CODE_TABLE_HEADER = "| code | outcomes | meaning |"
 EXIT_CODE_TABLE_RULE = "|---|---|---|"
 
-#: 逐 op 每一节的那几行：标题 = op 名，接着是出口那一句 summary（逐字），再是它收哪几个请求字段与
-#: 它走哪一封信封（control == true 的走控制类）。
+#: 逐 op 每一节的那几行：标题 = op 名，接着是出口那一句 summary（逐字），再是谁服务它（出口那两半的
+#: 结构）、它收哪几个请求字段、它走哪一封信封（control == true 的走控制类）。
 OP_TAKES_PREFIX = "- request fields it takes: "
 OP_ENVELOPE_PREFIX = "- envelope: "
-OP_WHY_PREFIX = "- why it cannot wait for the window's thread: "
+OP_WHY_PREFIX = "- why it cannot wait for the host's thread: "
 #: 一个字段都不收的那一条写什么（与"收零个字段"是同一句话）。
 OP_NO_FIELDS = "(none)"
-#: 两封信封：控制类由端口线程直接答，其余的在窗口线程上排队。
-OP_ENVELOPE_CONTROL = "the wire thread - it answers without waiting for the window"
-OP_ENVELOPE_WINDOW = "the window's thread - it queues behind whatever is running"
+#: 两封信封：控制类由端口线程直接答，其余的在**宿主那条线程**上等。那一行把等待的形状自己说出来
+#: （串行队列一次一条、按到达顺序）—— "一次一条、跑在宿主那条线程上"因此是**渲染**进来的，不是散文
+#: 里手写的一份：队列只有一处声明（host.h 的 QueueDrainer / HostDrain）、一处实现（drain_once），
+#: 而"这一条走哪封信封"是声明里那一格 control 报的。
+OP_ENVELOPE_CONTROL = "the wire thread - it answers without waiting for the host's thread at all"
+OP_ENVELOPE_WINDOW = ("the host's thread - it takes one request at a time, in the order they arrived,"
+                      " so this one runs when the request in front of it is done")
+#: 逐 op 每一节那一行「谁服务它」：它的来源是出口里那**两半的结构**（算子层那一半每个宿主都有；
+#: 界面层那一半只有真的有那一层的前端才报）。于是"脚本在两台宿主上都跑"是这一行渲染出来的
+#: （跑脚本那一行在共享那一半里），不是散文里手写的一句。
+OP_SERVED_PREFIX = "- served by: "
+OP_SERVED_EVERY_HOST = ("every host - this request is in the table the operator layer declares, so a"
+                        " host with no window serves it too")
+OP_SERVED_THIS_LAYER = ("a front end that declares this layer only - a host that has no such layer"
+                        " does not serve it at all")
+
+#: 这一批的两句承诺（spec 的「谁来跑」）：脚本那条路在**每个宿主都服务**的那一半里；而"停掉正在跑
+#: 的活"只有一条请求 —— 它属于控制类（宿主那条线程卡住时它照答）。文档里那两行是渲染出来的，这里
+#: 按**集合与行为**钉住它们（**不钉措辞**：判的是那两行说的集合与行为）：声明把跑脚本那一行挪出共享
+#: 那一半、或把那一行改个名，或把"停掉活"那一条的 control 那一格翻掉 ⇒ 随包文档那条判据红，并点名
+#: 是哪一条请求。
+SCRIPT_PATH_ON_EVERY_HOST = "run_script"
+THE_ONE_REQUEST_THAT_STOPS_A_RUN = "kill"
 
 #: 那两条常量的"它决定什么"：出口只有名字与值（那三条限额的说明在出口的 limit_fields 里），
 #: 所以这两句写在这里 —— 它们是渲染器自己的文本，与出口里那些名字/数字不是同一类东西。
@@ -218,12 +245,22 @@ def control_port_ops(payload):
     "出口里那几行"之间的双向对账（见 control_port_doc_problems）读的也是这一处，于是两半不会只
     渲染一半。没有界面层的那个前端里第二张表**整个缺席**，并集因此就是算子层那一半。
     """
+    return [row for _half, row in control_port_op_rows(payload)]
+
+
+def control_port_op_rows(payload):
+    """出口里逐 op 那两行表**各自**的那些行 -> [(哪一半的键, 那一行)]（顺序 = 出口报出来的顺序）。
+
+    「哪一半」是**出口的结构**：算子层那一块（control_port.ops）每个宿主都有，界面层那一块
+    （control_port_interface.ops）只有真的有那一层的前端才报。于是"这一条请求是不是每个宿主都服务"
+    是出口自己报得出来的事 —— 文档里每一节那一行「谁服务它」就是从这里渲染的。
+    """
     rows = []
     for key in (OPERATOR_HALF_KEY, INTERFACE_HALF_KEY):
         half = (payload or {}).get(key)
         ops = half.get("ops") if isinstance(half, dict) else None
         if isinstance(ops, list):
-            rows += [row for row in ops if isinstance(row, dict)]
+            rows += [(key, row) for row in ops if isinstance(row, dict)]
     return rows
 
 
@@ -291,15 +328,23 @@ def _field_table_lines(payload, key):
                      _field_rows(control_port_block(payload), key)))
 
 
+def _served_by_line(half, row):
+    """那一节那一行「谁服务它」：**哪一半声明它**（算子层 = 每个宿主都有，界面层 = 只有有那一层的前端）。"""
+    if half == OPERATOR_HALF_KEY:
+        return OP_SERVED_PREFIX + OP_SERVED_EVERY_HOST
+    return OP_SERVED_PREFIX + OP_SERVED_THIS_LAYER
+
+
 def _op_section_lines(payload):
-    """逐 op 那几节：标题 = op 名，介绍 = 出口那一句 summary（逐字），再是字段与信封这两行。"""
+    """逐 op 那几节：标题 = op 名，介绍 = 出口那一句 summary（逐字），再是「谁服务它」与字段、信封那几行。"""
     out = []
-    for row in control_port_ops(payload):
+    for half, row in control_port_op_rows(payload):
         takes = [str(item) for item in (row.get("takes") or [])]
         out.append(SECTION_PREFIX + str(row.get("op", "")))
         out.append("")
         out.append(str(row.get("summary", "")))
         out.append("")
+        out.append(_served_by_line(half, row))
         out.append(OP_TAKES_PREFIX + (", ".join(takes) if takes else OP_NO_FIELDS))
         out.append(OP_ENVELOPE_PREFIX
                    + (OP_ENVELOPE_CONTROL if row.get("control") else OP_ENVELOPE_WINDOW))
@@ -393,11 +438,11 @@ def group_lines(text, heading):
 
 
 def op_sections(text):
-    """## The requests 之下逐 op 那几节 -> [{op, summary, takes, envelope, why}]（顺序 = 文档里）。
+    """## The requests 之下逐 op 那几节 -> [{op, summary, served, takes, envelope, why}]（顺序 = 文档里）。
 
-    那一节不在 -> None。一节 = ### 标题 + 第一个非空行（出口那一句 summary）+ 那两行（收哪几个
-    字段 / 走哪一封信封）+（控制类才有）那一句为什么。这就是"文档漏了一条 op / 少了一个字段 / 走错
-    了信封"能被判出来的那一半。
+    那一节不在 -> None。一节 = ### 标题 + 第一个非空行（出口那一句 summary）+ 那三行（谁服务它 /
+    收哪几个字段 / 走哪一封信封）+（控制类才有）那一句为什么。这就是"文档漏了一条 op / 少了一个字段 /
+    少了一行「谁服务它」/ 走错了信封"能被判出来的那一半。
     """
     block = group_lines(text, DOC_SECTIONS[3])
     if block is None:
@@ -406,14 +451,16 @@ def op_sections(text):
     state = None
     for line in block:
         if line.startswith(SECTION_PREFIX):
-            state = {"op": line[len(SECTION_PREFIX):].strip(), "summary": "", "takes": None,
-                     "envelope": "", "why": None}
+            state = {"op": line[len(SECTION_PREFIX):].strip(), "summary": "", "served": None,
+                     "takes": None, "envelope": "", "why": None}
             sections.append(state)
             continue
         if state is None:
             continue
         stripped = line.strip()
-        if stripped.startswith(OP_TAKES_PREFIX):
+        if stripped.startswith(OP_SERVED_PREFIX):
+            state["served"] = stripped[len(OP_SERVED_PREFIX):]
+        elif stripped.startswith(OP_TAKES_PREFIX):
             rest = stripped[len(OP_TAKES_PREFIX):]
             state["takes"] = ([] if rest == OP_NO_FIELDS
                               else [part.strip() for part in rest.split(",") if part.strip()])
@@ -567,9 +614,11 @@ def _op_problems(payload, text):
     """逐 op：名字双向、顺序 = 出口顺序、每条那一句逐字、它收的字段、它走的信封（控制类的还说为什么）。"""
     wanted = {}
     order = []
-    for row in control_port_ops(payload):
+    halves = {}
+    for half, row in control_port_op_rows(payload):
         name = str(row.get("op", ""))
         wanted[name] = row
+        halves[name] = half
         order.append(name)
     if not wanted:
         return ["control-port-ops: the export reports no op at all, so the document can only list"
@@ -599,6 +648,11 @@ def _op_problems(payload, text):
             problems.append("control-port-op-summary: %s is documented as %r, the export says %r (the"
                             " one-sentence text is the export's, verbatim)"
                             % (name, section["summary"][:60], str(row.get("summary", ""))[:60]))
+        served = OP_SERVED_EVERY_HOST if halves[name] == OPERATOR_HALF_KEY else OP_SERVED_THIS_LAYER
+        if section["served"] != served:
+            problems.append("control-port-op-served: %s is documented as served by %r, the export"
+                            " declares it in the %s table (expected %r)"
+                            % (name, section["served"], halves[name], served))
         takes = [str(item) for item in (row.get("takes") or [])]
         if section["takes"] != takes:
             problems.append("control-port-op-takes: %s is documented as taking %r, the export declares"
@@ -753,12 +807,59 @@ def _exit_code_problems(payload, text):
     return problems
 
 
+def _the_script_path_and_the_one_cancel_problems(text):
+    """那一份文档必须说得出的两件事（判**集合与行为**，不判句子怎么写）-> [点名的行]。
+
+    ① **脚本那条路每个宿主都服务**：跑脚本那一节那一行「谁服务它」必须是"每个宿主"那一个 —— 那一
+       句是这一份文档里"脚本在两台宿主上都跑"的载体（声明把那一行挪出共享那一半，这一份就跟不
+       下去，而这里点名它）；
+    ② **停掉正在跑的活只有那一条请求**：那一节的信封必须是控制类那一封（宿主那条线程卡住时它照
+       答），而且它必须在那张控制类表里出现 —— 声明把那一格翻掉，这一份就跟不下去，这里点名它。
+    """
+    problems = []
+    sections = op_sections(text)
+    if sections is None:
+        return ["control-port-op-served: the document has no %r section at all, so neither the script"
+                " path nor the request that stops a run is rendered anywhere" % DOC_SECTIONS[3]]
+    found = {section["op"]: section for section in sections}
+    section = found.get(SCRIPT_PATH_ON_EVERY_HOST)
+    if section is None:
+        problems.append("control-port-script-path-every-host: the document has no section for the"
+                        " request %s, which runs Python in this host's session - and a host with no"
+                        " window serves it too" % SCRIPT_PATH_ON_EVERY_HOST)
+    elif section["served"] != OP_SERVED_EVERY_HOST:
+        problems.append("control-port-script-path-every-host: %s is documented as served by %r, and it"
+                        " has to be %r: that request runs Python in this host's session, and a host with"
+                        " no window serves it too" % (SCRIPT_PATH_ON_EVERY_HOST, section["served"],
+                                                      OP_SERVED_EVERY_HOST))
+    section = found.get(THE_ONE_REQUEST_THAT_STOPS_A_RUN)
+    if section is None:
+        problems.append("control-port-the-one-cancel: the document has no section for the request %s,"
+                        " which is the one request that stops work already running"
+                        % THE_ONE_REQUEST_THAT_STOPS_A_RUN)
+    elif section["envelope"] != OP_ENVELOPE_CONTROL:
+        problems.append("control-port-the-one-cancel: %s is documented with the envelope %r, and it has"
+                        " to be %r: it is the one request that stops work already running, so it answers"
+                        " while the host's thread is stuck inside it"
+                        % (THE_ONE_REQUEST_THAT_STOPS_A_RUN, section["envelope"], OP_ENVELOPE_CONTROL))
+    else:
+        rows = table_by_header(text, CONTROL_OP_TABLE_HEADER)
+        names = [row[0] for row in rows or []]
+        if THE_ONE_REQUEST_THAT_STOPS_A_RUN not in names:
+            problems.append("control-port-the-one-cancel: the document's control-class table lists %r,"
+                            " and the request that stops work already running has to be one of them"
+                            % (names,))
+    return problems
+
+
 def control_port_doc_problems(payload, text, prose=None):
     """文档 == 那个出口（外加散文源那两条结构上的规矩）。-> [点名的行]（空 = 一致）。
 
     每一条都说清判了什么 / 期望 / 实际：骨架那十节、出口里每一条 op（名字双向、顺序、逐字摘要、
-    它收的字段、它走的信封）、每一张字段表（名字双向、必填与说明逐字）、那几条数与每一个数字、
-    控制类那一张表、退出码那一张表、协议号恰好一处。
+    它在这一份里由谁服务、它收的字段、它走的信封）、每一张字段表（名字双向、必填与说明逐字）、
+    那几条数与每一个数字、控制类那一张表、退出码那一张表、协议号恰好一处，以及这一批的两句承诺
+    （脚本那条路每个宿主都服务；停掉正在跑的活只有那一条请求 —— 见
+    _the_script_path_and_the_one_cancel_problems，判的是集合与行为）。
 
     散文源那几条：整段 marker 每一个恰好一次、围栏块成对、一个数字都不许有（那几条数与协议号因此
     写不进散文里）、一行表格都不许有、一个出口声明过的名字都不许写成反引号 token、每一个行内 marker
@@ -779,6 +880,7 @@ def control_port_doc_problems(payload, text, prose=None):
     problems += _number_problems(payload, text)
     problems += _control_class_problems(payload, text)
     problems += _exit_code_problems(payload, text)
+    problems += _the_script_path_and_the_one_cancel_problems(text)
     return problems
 
 

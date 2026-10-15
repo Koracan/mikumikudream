@@ -24,6 +24,16 @@ MikuMikuDream is a editor for MikuMikuDance data: models, motions, physics, baki
   for the session itself ask one of its operators through that same client (`mmdm-mcp op state`),
   an ordinary request that queues like any other.
 
+What holds that session is not always a window: the person may have the window open, or a host with no
+window may be holding the session and listening on the same port, and either way the same port and the
+same requests are what a client talks to. What a host serves is a request of its own - `{{op:status}}`
+answers it - and the request that runs Python in that host's session is served by every host, with or
+without a window (`{{op:run_script}}`). So a script written for one kind of host runs on the other one,
+and it reaches the session of whichever host you are talking to. A host's thread answers one request at
+a time, in the order the requests arrived, and the only request that stops work already running is
+`{{op:kill}}` - which the wire thread answers, so it still gets through while the host's thread is stuck
+inside the very request it is meant to stop.
+
 An ordinary answer carries the session's state, and the readings that cost something are not in it:
 the digest of the session's edit data, the bytes of the motion it would write back and their sha, the
 identity of the batch the viewport would upload, the readings the panels hold, and how long each
