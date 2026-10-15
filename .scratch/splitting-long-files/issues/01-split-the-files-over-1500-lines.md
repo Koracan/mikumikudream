@@ -207,7 +207,8 @@ xargs wc -l < /tmp/files.txt | awk '$1 > 1500 && $2 != "total"' | sort -rn
 - **这一批的过程值得记一笔**：前一位执行者（做了 5 批之后）上下文用尽、**据实报停并交出勘察**（机器读处、骨架分区、三维概念边界）；我据此**换了新执行者**接着做，它写到了 `866a3ace` 就被"用户关机器"打断、**没有报账**。所以我在恢复后自己把这一批的验收补齐了（见下）。
 - **这一族的硬边**（我在派工单里写死的）：判据与打包入口读的是**`check_portable` 这个名字下面的那些名字**，不是文件 ⇒ 必须保住"**随包判据只有一份入口**"。**证据（我跑的，不是人看）**：把 `tests/test_03_qt_whitelist.py`（2 个名字）、`tests/test_06_portable_package.py`（12 个）、`tools/pack_portable.py`（2 个）里出现的 `check_portable.<名字>` 全抓出来，逐个 `hasattr(模块, 名字)` ⇒ **16 个名字全部可达**（12 个是函数、`PORT_PUBLISHED_FILE` 是那个字符串常量 `'control-port.json'`），`python tools/check_portable.py --help` rc=0。
 - **lead 独立复核**：逐行多集比 —— 原 2398 行**只差 4 行**（三条搬进入口的 `import … # noqa: E402` + 一行 `sys.exit(main())`）；行数我自己量的，最大 739，全部 ≤1500。
-- **读数**：快档 2720/0（333.3s）+ 自检档 260/0（179.5s）+ **`mise run pack` 绿**（"the zip is built"，368.24s）+ 主树集成全量档（见本节末）。
+- **读数**：快档 2720/0（333.3s）+ 自检档 260/0（179.5s）+ **`mise run pack` 绿**（"the zip is built"，368.24s）。
+- **主树集成全量档**：`3123 pass / 1 fail`（`build/test-results/20261015T103939Z-full-j8.txt`，8 路）—— 唯一那条红是 `test_98_mcp_can_act` **已知的负载型假红**（判词 `… --data-dir answered rc=0 without a config directory line`，与 `.scratch/the-mcp-stub-loses-requests/` 那张票记的第 1 次同类；当时同机还有三条票的树在构建/跑档位）。**单独重跑两次都绿**（35/0 ×2）；按纪律**不放宽任何东西**，安静时整档重跑一次取干净读数。
 - **判据跟着走**：这一批**没有**改任何判据模块（`tests/*.py` 里读 `check_portable.<名字>` 的地方全都不用动 —— 这正是"把入口保住"那条硬边的价值），所以 `tools/cjk_literal_allowlist.jsonl` 与那几张名单也没动。
 
 ## Comments
