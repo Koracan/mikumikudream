@@ -235,7 +235,7 @@ xargs wc -l < /tmp/files.txt | awk '$1 > 1500 && $2 != "total"' | sort -rn
 - **它报的唯一一处机制改动我核过**：`g_session_access` / `g_refusal_types` / `PyInit_mmdm` 从那个编译单元的**匿名名字空间**搬进 `mmdm`（声明住内部头，定义仍各自一处），于是**调用点一个字没动**；没有新增依赖边（mmdm.exe 仍不链 Qt）。
 - **它越了我在派工单里划的界（动了 `tests/` 三个文件）—— 我认**：那三处是**被判据按路径 / 标识符钉住的**（`test_27_invalid_params_exit_code` 那四个拒绝类与四个 raise 点、`test_137` 那句回落的载体、`test_84_api_json_exit` 的 `SOURCES` 与哨兵 0 的豁免名单）。不改它们只有两种结果：**要么当场红、要么把判的东西改小**（`test_84` 若不加新两份，`run_python_script` 那条报进程码的路就不再被扫到）—— 后者更坏。它**如实报了这一处**（`tools/` 一字节未动），我按「越界要报、报了我拍」处理 ⇒ **认**。
 - **它留下的那处漂的副本我顺手处置了**（lead 自己动的手，一笔 `docs:`）：`docs/adr/0013` 里「见 `src/cli/embedded_python.cpp` 的 `prepare_python_config()`」—— 那个函数现在住在 `embedded_python_host.cpp`。按本票与 `.scratch/docs-lose-the-pointers/` 同一条口径：**删掉位置、留符号** ⇒ 「见 `prepare_python_config()`（嵌入式解释器那一半）」。**不是**把路径改新（那才是给副本续命）。
-- **读数**：它那棵树上 `mise run build` 绿、快档 **2762/0/0/0/0**、自检档 **266/0/0/0/0**；**我在同一棵树上重跑**同样是 2762/0 与 266/0；主树集成全量档见本节末。
+- **读数**：它那棵树上 `mise run build` 绿、快档 **2762/0/0/0/0**、自检档 **266/0/0/0/0**；**我在同一棵树上重跑**同样是 2762/0 与 266/0；主树集成全量档 **3167 / 0 / 0 / 0 / 0**（880.8s，0 条非 pass，`build/test-results/20261015T174250Z-full-j8.txt`）。
 - **登记表清空（我当场重量过）**：`git ls-files | grep -vE '^(third_party|i18n|assets|licenses)/'` + `wc -l` 之后，全仓 >1500 行的只剩两份，**都是本票定义里不算的**：`.scratch/physics-preroll/evidence/trajectories.json`（2520，现场数据）与 `.scratch/gui-wiring/issues/17-…md`（1503，票面）。**代码侧 0 份**。
 
 ## Comments
