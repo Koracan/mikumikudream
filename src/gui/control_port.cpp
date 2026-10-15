@@ -364,11 +364,6 @@ public:
         binding_->the_script_named(operator_name);
     }
 
-    void note_the_script_run(const std::string& code, const mmdm::ScriptReport& report) override
-    {
-        binding_->note(code, report);
-    }
-
     bool take_the_naming() override { return binding_->take_the_naming(); }
 
     //   这一台宿主交进会话的那一份**会话动作宿主**：端口那条 invoke 路借的上下文里的就是它

@@ -459,6 +459,15 @@ WINDOW_COLD_START_BUDGETS = {
         " refusal is worded word for word the same on the host that does have a window layer (through the"
         " port path and through the python export path inside that one process), and that the row which"
         " only needs the session still runs on both hosts"),
+    "test_138_run_script_really_runs_on_a_windowless_host": (1, "one script, two hosts: the whole point is"
+        " that the SAME script request answers on a host that has no window layer and on one that has it."
+        " The first host is a background host (mmdm.exe --session start), which costs no window cold start"
+        " at all -- and it is where this ticket's own readings live (the script really running and driving"
+        " that host's session, the one capability refusing by name while the request itself runs, and the"
+        " kill that ends a run-away script). The ONE launch is an offscreen window with its control port,"
+        " and it cannot share anything with the background host: 'the two answers are the same byte for"
+        " byte outside the process cells' has to be read from two processes, so a second host is the"
+        " minimum (a fresh launch would be yet another host, not the same one)"),
     "test_129_one_name_two_paths": (4, "one name with two paths: the four launches cannot share a window."
         " ONE script entry runs both faces of that name in the same session (the bytes they write, the"
         " refused switches of the other path, the shape switch's two values, the pin's three values, and"
@@ -731,7 +740,7 @@ WINDOWLESS_HOST_MODULES = {
 #: 而这两张表就是它要吃的输入；其余四类票 14 的票面自己点了"不动"（判窗口那一跑 / 判被测形状本身 /
 #: 读数来自界面层里的**进程入口** / 包里的产物）。
 WINDOW_HOST_CLASSES = {
-    "script-blocked": "what it drives is run_script, and a host with no interface layer refuses that op by name today (spec Out of Scope #2). The user has ruled (A): ticket 12 moves that session access from the view to the host and ticket 13 makes the script request really run there - **after that, ticket 14 moves this module**, and this row is the input that ticket needs",
+    "script-blocked": "what it drives is run_script, and until ticket 13 a host with no interface layer refused that op by name (spec Out of Scope #2, now repealed). Ticket 12 moved that session access from the view to the host and ticket 13 makes the script request really run there, so the blocker itself is **gone**: every row that carries this tag is waiting for ticket 14 to move it (that ticket's own job is the moving - the launch shape, the expected values one byte unchanged, and the budget table re-anchored to the real start count), and each of those rows is that ticket's input",
     "judged-shape": "what it judges is a shape itself (the set of top-level keys of an ordinary answer, or the bracket around one command that is one request): ticket 14 own ticket text keeps these out",
     "window-run": "what it judges is a window, a live widget, pixels, a screenshot, a menu, geometry or RHI - or the object under test is the window program itself: ticket 14 own ticket text keeps these out",
     "interface-entry": "its readings come from a **process entry point** that lives in the interface layer only (timeline_dump / gizmo_dump / gizmo_probe / timeline_probe / viewport_dump / viewport_render / rhi_probe / window_probe / python --script / --smoke-test): none of those is an op the host with no window serves, and ticket 13 gives that host the port run_script op - not a process entry",
@@ -808,6 +817,7 @@ WINDOW_HOST_REASONS = {
     "test_132_typed_operator_parameters": "[interface-entry] two launches: one offscreen port answers the ill-shaped value on both execution paths (it uses run_script too, which ticket 12/13 take away) and one **script entry** whose refusal escapes as the process code: that entry is a process of its own, which ticket 13 does not give that host",
     "test_134_the_port_declares_what_this_host_serves": "[window-run] two launches: the window program's machine-readable exit (the interface layer's half of the two tables is only readable there) and one offscreen window with its control port that answers the three on-demand requests - the half that is missing is read from a host that **has** that layer",
     "test_135_the_windowless_host_edits": "[window-run] one launch is an offscreen window with its control port: it is the reading that the very same refusal is worded word for word on the host that does have a window layer (through the port path and through the python export path inside that one process)",
+    "test_138_run_script_really_runs_on_a_windowless_host": "[window-run] one launch is an offscreen window with its control port: it is the **second** host of 'the same script gives the same conclusion on both hosts' -- the host that has the interface layer. The other host, where this module's own readings come from (the script running, that one capability refusing by name, the kill), is a background host (mmdm.exe), which is not a window process at all. Nothing can be shared between the two: the comparison is between two processes, and the block of window readings is not read here at all",
     "test_60_file_actions": "[window-run] the file-action family runs through the window's own menu rows and dialogs (the [DIALOG] rows are read by op index): menus and dialogs are widgets of a live window",
     "test_61_outliner_and_properties": "[window-run] the outliner and the properties panel are widgets: every reading is a live row of those panels plus a screenshot",
     "test_62_viewport_timeline_binding": "[window-run] the binding between the viewport and the timeline is a widget-level fact (cursor moves, timeline row, viewport repaint) plus a screenshot",

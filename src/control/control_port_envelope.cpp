@@ -447,23 +447,6 @@ PortOutcome refusal_outcome(const std::string& op, const std::string& context, c
     return outcome;
 }
 
-//   一条跑一段脚本的请求落在**没有界面层**的宿主上（命令行那一跑起的后台宿主）的结局：
-//   **具名拒绝**，什么都没做。
-//
-//   为什么不是空值、也不是沉默的默认：调用方要能收到"这条请求这里没有"，不必去分辨"是不是空值"，
-//   也不必猜这一版有没有它。它为什么还在表里：跑脚本那一半（解释器、那句会话访问与那条派发）是
-//   **共享**的一半，只是没有界面层的宿主这一版不把这条路装起来（跑起来那一段要的界面层那两处
-//   收尾这一台没有）—— 所以它是"在表里、但这一台给一句具名拒绝"，而界面层那几条**根本不在表里**
-//   （见下面 declared_interface_op 那一处的说明）。
-PortOutcome needs_a_view_refusal(const std::string& op, const std::string& why)
-{
-    return refusal_outcome(op, "execute",
-                           "control_port: refusing: op '" + op + "' needs " + why +
-                               ", which this version only builds for a host with an interface layer; "
-                               "this host has none (it holds a session and this port, and no window); "
-                               "nothing was done");
-}
-
 // ============================ 控制类回答（端口线程上装配） ============================
 
 //   窗口线程**此刻在跑哪一条**：kill 要点名它杀掉了什么，控制类回答要报出此刻在跑的是哪一条

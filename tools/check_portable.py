@@ -79,7 +79,8 @@ from check_portable_host import (
     PORT_LINE_RE, PORT_PREFERENCE_FILE, PORT_PUBLISHED_FILE, PORT_TIMEOUT,
     port_line_fields, copy_package_outside, ask_json_at, PackagedPort,
     check_control_port_in_purified_env, check_control_port_preference_off, SESSION_LINE_RE, DATA_ROOT_LINE_RE,
-    HOST_PATH_TIMEOUT, PORT_PROBE_TIMEOUT, one_line, session_lines,
+    HOST_PATH_TIMEOUT, PORT_PROBE_TIMEOUT, packaged_script_problems, the_packaged_script,
+    one_line, printed_lines, session_lines,
     as_count, reported_data_root, run_the_packaged_cli, process_is_there,
     collect_the_host, check_the_windowless_host_in_a_purified_env
 )
@@ -106,6 +107,7 @@ __all__ = [
     "check_manifest", "check_no_machine_paths", "check_readme_language_scope", "check_readme_walkthrough",
     "check_readmes", "check_required", "check_skill_doc", "check_text_files",
     "check_the_windowless_host_in_a_purified_env", "check_tree", "check_tree_matches_manifest", "check_window_path",
+    "packaged_script_problems", "printed_lines", "the_packaged_script",
     "check_window_path_entry_name", "collect_the_host", "copy_package_outside", "declared_python_root",
     "fixture_facts", "i18n_titles", "is_qt_debug_dll", "judge_window_path",
     "local_needles", "main", "model_facts", "one_line",

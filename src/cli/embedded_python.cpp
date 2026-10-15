@@ -12,6 +12,7 @@
 #include "operators/interaction_context.h"   // 这一次调用借的那份上下文（算子层的借用接口）
 #include "operators/registry.h"
 #include "runtime/runtime_home.h"
+#include "session/session_action_host.h"     // fold_line：一行账的折法只有那一处（本模块不另写一份）
 
 #ifdef _WIN32
 #include <windows.h>
@@ -1340,6 +1341,30 @@ ScriptReport ScriptInterpreter::run(const std::string& code)
         for (std::size_t i = before.size(); i < after.size(); ++i) report.account_lines.push_back(after[i]);
     }
     return report;
+}
+
+//   一次执行在**前端记录**里留下的那一行：那一段结论怎么挑只有这一处（拒绝句 / 印出来的东西，
+//   崩了就把 traceback 追在后面 / (no output)），"判过吗"读的也是那唯一一份退出码映射。
+mmdm::ScriptRecordLine script_record_line(const std::string& code, const ScriptReport& report)
+{
+    ScriptRecordLine line;
+    line.code = mmdm::gui::fold_line(code);
+    std::string verdict;
+    if (report.refused) {
+        verdict = report.refusal;
+    } else {
+        verdict = report.text;
+        if (!report.traceback.empty()) {
+            if (!verdict.empty() && verdict[verdict.size() - 1] != '\n') verdict += "\n";
+            verdict += report.traceback;
+        }
+    }
+    if (verdict.empty()) verdict = "(no output)";
+    line.verdict = mmdm::gui::fold_line(verdict);
+    //   「判过吗」按那唯一一份状态到退出码的映射：跑完了且退出码是 0 才算判过。脚本自己崩了（rc=1）
+    //   也是「跑了」，但**判定否** ⇒ 那一行是 [FAIL]；拒绝（rc=2）同样是 [FAIL]。
+    line.judged_yes = report.ran && report.exit_code == exit_code_judged(true);
+    return line;
 }
 
 // ============================ 打断正在跑的那一段 Python ============================

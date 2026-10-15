@@ -475,7 +475,6 @@ struct PortCounters {
     long long abandoned = 0;
 };
 
-PortOutcome needs_a_view_refusal(const std::string& op, const std::string& why);
 PortOutcome refusal_outcome(const std::string& op, const std::string& context, const std::string& line);
 RequestName name_of(const std::string& text);
 bool control_request_takes(const std::string& op, const std::string& field);

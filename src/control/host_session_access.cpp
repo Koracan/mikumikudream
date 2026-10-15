@@ -3,12 +3,14 @@
 namespace mmdm {
 namespace {
 
-//   没有界面层那一侧的答复：与"缺那个前端"同一句话（问的是注册表那唯一一份实现），不是另写一句。
+//   没有界面层那一侧的答复：与"这个前端根本没有那一层"同一句话（问的是算子层那**唯一**一份实现），
+//   不是另写一句。它说的就是这个事实本身 —— 这一台没有那一层，所以那一层给脚本的那两条能力不在这里；
+//   不是"在、但这一次拒绝了"，也不是"这一次缺上下文"。
 mmdm::UiAskAnswer no_view_layer(const char* entry)
 {
     mmdm::UiAskAnswer out;
     out.refused = true;
-    out.refusal = mmdm::no_window_refusal(entry);
+    out.refusal = mmdm::missing_interface_layer_reason(entry);
     return out;
 }
 

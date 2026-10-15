@@ -337,15 +337,12 @@ PortOutcome ControlPort::Impl::run_request(const std::string& text)
             return outcome;
         }
         if (name == "run_operator") return run_operator(root);
-        if (name == "run_script") {
-            //   没有界面层的宿主这一版不给它装上跑脚本那条路 —— 那条请求在那一台上是**具名拒绝**：
-            //   拒绝的句子是对外承诺的那一句（它说的仍是"这一台不装这条请求"），所以它不跟着这份
-            //   会话访问的来源一起改。
-            if (window == nullptr) {
-                return needs_a_view_refusal(name, "the session access a script is bound to");
-            }
-            return run_script(root);
-        }
+        //   跑脚本那一半是**共享**的一半（解释器、那句会话访问、这条派发），所以**每一台**宿主都
+        //   真的跑它：这一段 Python 看见的是**这一台自己那份会话**（宿主的会话访问），跑在宿主那条
+        //   线程上、由串行队列一次一条地取。这一台没有界面层时，区别**不在**这条请求上：脚本点到
+        //   界面层那些能力（进口那个出口、问一句 / 要一个路径、要宿主能力的那两行）各按**那一条
+        //   能力**具名拒绝并且什么都没做 —— 见 run_script 那条收尾与 host_session_access.h。
+        if (name == "run_script") return run_script(root);
         return refusal_outcome(name, outcome.context,
                                "control_port: refusing: no request op named '" + name +
                                    "' (it declares: " + declared_op_names_text() +
@@ -597,20 +594,31 @@ PortOutcome ControlPort::Impl::run_script(const JsonValue& root)
         }
         mmdm::ScriptInterpreter& runner = reuse ? *interpreter : *fresh;
         //   这一次执行绑的那句会话访问**由宿主给**（不是从视图取）：两台宿主上"这一段 Python
-        //   看得见哪个会话"因此是同一个答案，而这一条路里界面层那一侧只剩下那两处收尾
-        //   （前端记录那一行、"把会话显示出来"）。
+        //   看得见哪个会话"因此是同一个答案。这一条路里界面层那一侧只剩下一处收尾（"把会话现在
+        //   显示出来"那一推）—— 前端记录那一行不归它（见下面那条收尾）。
         set_session_access(session_access);
         //   「解释器里此刻真的有一段 Python 在跑」：端口线程的 kill 只在它为真时才发那一次
         //   解释器中断（否则那一次中断会落在**下一条**执行上）。它盖住 run() 的整段。
         const ScriptRunningFlag script_running_here(&script_running);
         const mmdm::ScriptReport report = runner.run(code);
         clear_session_access();
-        window->note_the_script_run(code, report);
-        //   同一件事的另一半 —— 这一次执行里**有人点名要了外观**（脚本跑了那条动作）⇒ 窗口
+        //   「这一段执行做了什么」在**会话自己的前端记录**上留**恰好一行**：那一列住在会话上，而
+        //   两台宿主手里是同一份会话（这一份端口借的就是它）—— 所以那一行由**这一侧**写，不是
+        //   "有视图的那台才写"；挑那一段与"判过吗"只有一处实现（执行器那一侧那一份），窗口里那条
+        //   控制台读的也是它。于是"这条请求做了什么"在任何一台宿主上都不会丢。
+        if (session != nullptr) {
+            const mmdm::ScriptRecordLine line = mmdm::script_record_line(code, report);
+            session->note_console(line.code, line.verdict, line.judged_yes);
+        }
+        //   界面层那一侧的那一推：这一次执行里**有人点名要了外观**（脚本跑了那条动作）⇒ 窗口
         //   跟着会话走：它要画，所以它要那一批字节。别的一律不推（跑过东西而没人点名的那几条
         //   也算：这一条路径**默认什么都不算**）。读走即清：下一条请求重新算"这一次点了名没有"。
-        const bool named = window->take_the_naming();
-        if (report.ran && named) window->show_the_session_now();
+        //   没有视图的宿主上这一半有它自己的形状：没有窗口可显示 ⇒ 没有可读走的那一位，也没有
+        //   要推给谁的东西（这一段请求做过什么已经在上面那一行与会话账里了）。所以它只在有视图时走。
+        if (window != nullptr) {
+            const bool named = window->take_the_naming();
+            if (report.ran && named) window->show_the_session_now();
+        }
         outcome.text = report.text;
         outcome.traceback = report.traceback;
         //   这一格是**这一次执行新增的会话账行**（前后各读一次会话账，取那一段）—— 落成会话账的

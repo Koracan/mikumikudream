@@ -6,8 +6,10 @@
 
 * **出口那一面**：一个没有界面层的前端里 import mmdm_gui 在 import 期就失败，给的是**具名**的话
   （说清这个前端没有窗口那一层），而不是解释器那句 "No module named"；失败之后 import 后面那一句
-  没跑（当场失败 = 那一条路什么都没做）。同一件事在那台**没有界面层**的宿主上由 run_script 那一格
-  说：这一版不为没有界面层的那台装那一格，于是按名字拒绝（rc=2），一个字节都没做。
+  没跑（当场失败 = 那一条路什么都没做）。同一件事在那台**没有界面层**的宿主上由**同一段代码**说：
+  那台宿主上跑脚本那条请求**真的跑**（跑脚本那一半是共享的），而这一段代码站到那个出口那一步时，
+  拒绝落在**那一条能力**上 —— import 那一步当场失败、它后面那一句一个字都没跑，而**请求本身不是
+  拒绝**（那一格是"跑了、判定否"：rc=1，不是 2）。
 * **那句话只有一处出处**：那句"这个前端没有窗口那一层"在 src/ 里只写了一次（算子层那一句具名
   理由），界面层那个 Python 出口、用法文本、问人一个路径、上传账本这四个**回落**各自只报自己的名字。
 * **同一件请求在几条前端上同码同句**：要宿主能力的那几行在**命令行脚本**那一面与**没有界面层的
@@ -60,6 +62,8 @@ FACT_SITES = {
     "src/session/app_session.cpp": "用法文本（Help -> Usage 那条读数）",
     "src/session/app_session_load.cpp": "问人一个路径（对话框那一半）",
     "src/session/app_session_view.cpp": "上传账本（Viewport::uploads()）",
+    "src/control/host_session_access.cpp":
+        "宿主那一份会话访问里界面层那两条问法（问一句 / 要一个路径）的回落：没有视图时各报自己的名字",
 }
 #: 那一处实现的**函数名**：一个回落"从那一处来"读的就是它（每个回落各调一次）。
 ONE_SOURCE = "missing_interface_layer_reason("
@@ -69,6 +73,13 @@ HOST_CAPABILITY = "NeedsHostCapability"
 REFUSED_CODE = 2
 #: 那一行标记（命令行那一面自己那个前缀；比的是剥掉它之后那句话本身）。
 FAIL_MARK = "[FAIL] "
+#: 那一段**在那台宿主上**跑的代码：站到界面层那个出口那一步。形状与命令行那一面**同一个** ——
+#: import 那一步**不接住**那次失败，所以"它后面那一句没跑"是可判的。
+HOST_IMPORT_PROBE = ("print('BEFORE')\n"
+                     "import mmdm_gui\n"
+                     "print('AFTER')\n")
+#: 那一段脚本的结局：跑了、判定否（rc=1）。它不是"整条请求被拒"（那是 2）—— 拒绝落在那一条能力上。
+IMPORT_STOPPED_CODE = 1
 
 
 def read(path):
@@ -179,18 +190,38 @@ def absent_exit_problems(returncode, stdout, stderr):
 
 
 def host_exit_problems(answer):
-    """没有界面层的那台宿主上 run_script 那一格：按名字拒绝，说清这一版不为它装那一格。"""
+    """没有界面层的那台宿主上，脚本站到那个出口那一步的读数。
+
+    判两件事：① **请求本身不是拒绝** —— 那条请求真的跑了（跑脚本那一半是共享的），拒绝落在**那一条
+    能力**上；② 那一步给的是**同一句具名的话**（点名那个模块、点名缺的是哪一层，而不是解释器自己那句
+    "No module named"），而且它后面那一句一个字都没跑。
+    """
     problems = []
+    if answer.get("refused"):
+        problems.append("the whole request was refused on a host with no interface layer (exit_code=%r):"
+                        " the refusal has to land on that one capability, not on the request: %s"
+                        % (answer.get("exit_code"), fold(answer.get("refusal") or answer.get("text"))))
     code = as_int(answer.get("exit_code"), -1)
-    if code != REFUSED_CODE:
-        problems.append("run_script on a host with no interface layer answered exit_code=%r (a refusal"
-                        " means nothing was done: %d): %s"
-                        % (answer.get("exit_code"), REFUSED_CODE,
-                           fold(answer.get("refusal") or answer.get("text") or "<nothing>")))
-    sentence = answer.get("refusal") or answer.get("text") or ""
-    if "interface layer" not in sentence:
-        problems.append("that refusal does not name the layer this version does not build for this host: %s"
-                        % fold(sentence))
+    if code != IMPORT_STOPPED_CODE:
+        problems.append("a script whose import of the interface layer's exit failed answered exit_code=%r"
+                        " (ran, judged no: %d): %s"
+                        % (answer.get("exit_code"), IMPORT_STOPPED_CODE, fold(answer.get("text"))))
+    text = answer.get("text") or ""
+    if "BEFORE" not in text:
+        problems.append("the script's first line did not run, so 'the import failed' cannot be told apart"
+                        " from 'nothing ran': %s" % fold(text))
+    if "AFTER" in text:
+        problems.append("the line after that import ran: the failure is not at import time: %s" % fold(text))
+    sentence = (text or "") + "\n" + (answer.get("traceback") or "")
+    if two_exports.NOT_FOUND_MARK in sentence:
+        problems.append("that failure says %r, which is the interpreter's own 'no such name' sentence: it"
+                        " cannot tell a misspelled name from 'this version has no such layer': %s"
+                        % (two_exports.NOT_FOUND_MARK, fold(sentence)))
+    if "mmdm_gui" not in sentence:
+        problems.append("that failure does not name the module that is not here: %s" % fold(sentence))
+    if ABSENT_LAYER_MARK not in sentence:
+        problems.append("that failure does not say which layer this front end has not got (the named fact"
+                        " %r): %s" % (ABSENT_LAYER_MARK, fold(sentence)))
     return problems
 
 
@@ -328,14 +359,15 @@ class TheFrontEndWithNoInterfaceLayerReadings(object):
                 continue
             verdict, name = parts[0].split(" ", 1)
             cli_rows[name] = (0 if verdict == "RAN" else as_int(parts[1], -1), bare(parts[2]))
-        #   没有界面层的那台宿主：控制臂 -> 那几行 -> 同一份状态 -> run_script 那一格 -> 收路径的那条动作。
+        #   没有界面层的那台宿主：控制臂 -> 那几行 -> 同一份状态 -> 那一段站到出口那一步的脚本 ->
+        #   收路径的那条动作。
         host = windowless.WindowlessHost("t137-absent-interface-layer").start()
         try:
             control = host.action("state")
             before = windowless.state_of(control)
             refused = dict((name, host.action(name, windowless.params_for(name))) for name in wants)
             after = windowless.state_of(host.action("state"))
-            script = host.ask({"op": "run_script", "script": "print('RAN')\n"})
+            script = host.ask({"op": "run_script", "script": HOST_IMPORT_PROBE})
             script_after = windowless.state_of(host.action("state"))
             with_path = host.action("open_model", {"path": MODEL})
             model_state = windowless.state_of(host.action("state"))
@@ -362,7 +394,7 @@ class TheFrontEndWithNoInterfaceLayerReadings(object):
 
 
 class ThisFrontEndHasNoInterfaceLayerAtItsExitTest(unittest.TestCase):
-    """出口那一面：命令行那个脚本入口上 import mmdm_gui 当场失败，那台宿主上 run_script 按名字拒绝。"""
+    """出口那一面：命令行那个脚本入口上 import mmdm_gui 当场失败，那台宿主上的同一段代码也一样。"""
 
     @classmethod
     def setUpClass(cls):
@@ -377,11 +409,11 @@ class ThisFrontEndHasNoInterfaceLayerAtItsExitTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
         self.assertNotEqual(proc.returncode, 0, fold(proc.stdout + proc.stderr))
 
-    def test_the_host_with_no_interface_layer_refuses_run_script_by_name(self):
+    def test_the_same_sentence_is_read_at_import_time_on_the_host_with_no_interface_layer(self):
         problems = host_exit_problems(self.data["run_script"])
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_that_run_script_refusal_did_nothing(self):
+    def test_that_import_failure_did_nothing(self):
         problems = nothing_done_problems(self.data["after"], self.data["script_after"])
         self.assertEqual(problems, [], "\n".join(problems))
 
@@ -392,17 +424,28 @@ class ThisFrontEndHasNoInterfaceLayerAtItsExitTest(unittest.TestCase):
                          % fold(self.data["control"].get("refusal") or ""))
 
     def test_the_interpreter_sentence_and_a_toothless_refusal_turn_it_red_and_name_it(self):
-        #   反证（纯函数那一层）：把那两次失败各弄坏一次，同一个判定必须红并点名。
+        #   反证（纯函数那一层）：把这两面各弄坏一处，同一个判定必须红并点名。
         problems = absent_exit_problems(1, "BEFORE\n", "ImportError: No module named 'mmdm_gui'\n")
         self.assertTrue(problems, "the interpreter's own no-such-name sentence passed for the named refusal")
         self.assertIn(two_exports.NOT_FOUND_MARK, "\n".join(problems))
         real = host_exit_problems(self.data["run_script"])
         self.assertEqual(real, [], "the control arm is red to begin with: %s" % real)
-        problems = host_exit_problems(dict(self.data["run_script"], refusal="control_port: refusing: no",
-                                           exit_code=1))
-        self.assertTrue(problems, "a refusal that names no layer and carries another code stayed green")
-        self.assertIn("interface layer", "\n".join(problems))
-        self.assertIn("exit_code", "\n".join(problems))
+        #   那一台宿主上：（a）那句话弄歪成解释器自己那句 /（b）整条请求被拒（这一票之前的形状）/
+        #   （c）import 后面那一句跑了 —— 三处都必须在同一个判定上红并点名。
+        interpreter_sentence = host_exit_problems(dict(self.data["run_script"],
+                                                       traceback="ImportError: No module named 'mmdm_gui'\n"))
+        self.assertTrue(interpreter_sentence, "the interpreter's own no-such-name sentence passed on the"
+                                             " host face too")
+        self.assertIn(two_exports.NOT_FOUND_MARK, "\n".join(interpreter_sentence))
+        whole_request = host_exit_problems(dict(self.data["run_script"], refused=True, exit_code=2,
+                                                refusal="control_port: refusing: op 'run_script' needs the"
+                                                        " session access a script is bound to"))
+        self.assertTrue(whole_request, "a whole-request refusal (the shape this ticket takes away) stayed"
+                                      " green")
+        self.assertIn("the whole request was refused", "\n".join(whole_request))
+        ran_on = host_exit_problems(dict(self.data["run_script"], text="BEFORE\nAFTER\n"))
+        self.assertTrue(ran_on, "a reading where the line after the import ran stayed green")
+        self.assertIn("AFTER", "\n".join(ran_on))
 
 
 class TheSentenceHasOneSourceTest(unittest.TestCase):

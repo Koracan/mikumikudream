@@ -20,8 +20,8 @@
   （不重复）、每一条都在对方那里。它是端口自己的账，而派发用的是同一张表。
 * **没有界面层的那台宿主上，那一层那几条请求不在表里**：问它们得到的是"没有这条请求"那句**具名
   拒绝**（判出来的：rc=2、refused=true、点名那条 op、并报出这台宿主真的服务哪些）—— 不是空值、
-  不是沉默的默认、也不是"在但拒绝"。同一台宿主上 `run_script` 走的是另一条路（它在表里，只是这一版
-  不把它装到没有界面层的宿主上），两种结局在这一模块里分得开。
+  不是沉默的默认、也不是"在但拒绝"。同一台宿主上 `run_script` 走的是另一条路（跑脚本那一半是共享
+  的，它在表里、而且真的跑），两种结局在这一模块里分得开。
 * **有界面层的那台宿主上它们照旧答得出**：那几条**按需**的请求各答出**它自己那一块**，而普通答案里
   那些块一格都不带（读它们要钱，所以只有点名的那一条带）。
 * **反证成对**（每条都点名判什么 / 期望什么 / 实际拿到什么，而且与正控共用同一个判定函数）：第二张表
@@ -379,7 +379,8 @@ class TheWindowlessHostServesTheSharedHalfOnlyTest(unittest.TestCase):
             #   共享那一半里那条**答一块读数**的请求（分相累计）：它读的是会话那一侧的账，不需要
             #   界面层 —— 这台宿主上它真的答得出来（读数里的细节住在 tests/test_133）。
             cls.phases = host.ask({"op": "phases"})
-            #   对照臂：同一条**在表里**的请求在这台宿主上是另一种结局（换了那句话，不是同一个结局）。
+            #   对照臂：同一条**在表里**的请求在这台宿主上真的跑（那几句的句子是"没有这条请求"，而
+            #   这一条有它自己的结局）—— 两种结局在这一模块里分得开。
             cls.script = host.ask({"op": "run_script", "script": "print(1)"})
 
     def test_the_status_names_exactly_what_the_two_tables_declare(self):
@@ -437,17 +438,20 @@ class TheWindowlessHostServesTheSharedHalfOnlyTest(unittest.TestCase):
                                   "the refusal for %s does not report %r among the requests this host"
                                   " serves: %s" % (op, name, fold(sentence)))
 
-    def test_a_request_that_is_in_the_table_refuses_differently(self):
-        #   对照臂：run_script 在表里（上面那一格里有它），它这一版只是不装到没有界面层的宿主上 ——
-        #   那句话与"没有这条请求"不是同一句，所以"不在表里"这个结论有分辨力。
+    def test_a_request_that_is_in_the_table_really_runs_here(self):
+        #   对照臂：run_script 在表里（上面那一格里有它），而它在这一台上**真的跑** —— 它那一句与
+        #   "没有这条请求"不是同一句，所以"不在表里"这个结论有分辨力（那两条的结局不是同一件事）。
         self.assertIn("run_script", self.status.get(SERVES_CELL) or [])
-        self.assertIs(self.script.get("refused"), True,
-                      "run_script ran on a host without an interface layer: %s"
+        self.assertIs(self.script.get("refused"), False,
+                      "run_script was refused on a host without an interface layer: %s"
+                      % fold(self.script.get("refusal") or self.script.get("text") or ""))
+        self.assertEqual(self.script.get("exit_code"), 0,
+                         "run_script did not run on this host: %s" % fold(self.script.get("text") or ""))
+        self.assertIn("1", self.script.get("text") or "",
+                      "the script's own output is not in that answer: %s"
                       % fold(self.script.get("text") or ""))
-        self.assertEqual(self.script.get("exit_code"), 2, "that refusal is not the refusal exit code: %r"
-                         % self.script.get("exit_code"))
         self.assertNotIn("no request op named", self.script.get("refusal") or "",
-                         "run_script is refused as if it were not in the table: %s"
+                         "run_script is answered as if it were not in the table: %s"
                          % fold(self.script.get("refusal") or ""))
 
     def test_a_status_that_names_a_request_this_host_does_not_serve_is_red(self):

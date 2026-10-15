@@ -30,7 +30,6 @@ namespace mmdm {
 
 class ControlPort;    // 端口核心（control/control_port.h）：线 / 队列 / 信封 / 控制类 / 派发
 class SessionAccess;  // 脚本那条路的会话访问那一层接口（cli/embedded_python.h）
-struct ScriptReport;  // 执行器交回来的那一份报告（cli/embedded_python.h）
 struct UiAskAnswer;   // "问一句 / 要一个路径"的那一份答复（cli/embedded_python.h）
 class HostSessionAccess;  // 宿主给出的那一份会话访问（control/host_session_access.h）
 
@@ -75,8 +74,6 @@ public:
     //   这一段脚本刚刚跑过的那条名字**点名要了外观**吗：判定"哪几条"与那一位都住前端记录这一侧
     //   （那一位同时也是"把窗口交出去"那条收尾读的那一位），所以它仍由视图记、端口那条收尾问视图。
     virtual void the_script_named(const std::string& operator_name) = 0;
-    //   这一段脚本在这一次执行的前端记录里留下的**恰好一行**。
-    virtual void note_the_script_run(const std::string& code, const mmdm::ScriptReport& report) = 0;
     //   这一次执行点名要过外观、而窗口还没被交过没有（读走即清）。
     virtual bool take_the_naming() = 0;
 };

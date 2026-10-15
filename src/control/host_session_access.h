@@ -37,7 +37,7 @@ public:
                                     mmdm::InteractionContext* context) override;
 
     //   界面层那一层给脚本的两条能力：答复由视图给（答案队列 / 真对话框）。没有视图的宿主上那两条
-    //   各给一句**具名拒绝**（这一台没有那一层），而不是一个看起来成功的读数。
+    //   各给一句**具名拒绝**（说的就是这个事实：这一台没有那一层），而不是一个看起来成功的读数。
     mmdm::UiAskAnswer ask_choice(const std::string& question,
                                  const std::vector<std::string>& options) override;
     mmdm::UiAskAnswer ask_path(const std::string& kind) override;

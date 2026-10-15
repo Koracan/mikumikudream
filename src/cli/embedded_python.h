@@ -173,6 +173,17 @@ struct ScriptReport {
     std::vector<std::string> account_lines;
 };
 
+//   一次执行在**前端记录**里留下的那一行（那条记录本身住在会话上，写它的是 AppSession::note_console）。
+//   为什么它住在这里：挑那一段只有**一处** —— 拒绝句 / 印出来的东西（崩了就把 traceback 追在后面）/
+//   (no output)，而"判过吗"读的也是那唯一一份状态到退出码的映射。窗口里那条控制台那一笔执行账与
+//   控制端口那条收尾（**两台宿主**走的是同一段代码）读的都是它，于是同一段执行在哪里记下的都是同一行。
+struct ScriptRecordLine {
+    std::string code;      // 折成一行的代码（note_console 那一格）
+    std::string verdict;   // 折成一行的结论
+    bool judged_yes = false;
+};
+ScriptRecordLine script_record_line(const std::string& code, const ScriptReport& report);
+
 // 一个**持久命名空间**：第一次执行定义的变量，第二次仍可见（REPL 语义）。
 // 端口那一份每次新建（控制端口那一族），控制台这一份长活 —— 差别只是命名空间的生命周期，
 // 执行器只有这一个实现：没有「控制台专用」与「命令行专用」的第二条路。

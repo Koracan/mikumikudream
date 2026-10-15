@@ -580,6 +580,39 @@ class TheCounterProofSetTest(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
+    def test_proof_12_a_reading_the_script_arm_cannot_be_green_on(self):
+        """票 13 的反证⑫：那条"随包那个命令行程序真的跑得动一条脚本"的读数，喂坏一份 ⇒ 必须点名。
+
+        同一个判定函数（check_portable.packaged_script_problems 就是正控读的那一个）喂三份坏读数：
+        ① 那条请求没跑（rc=2）；② 脚本自己印的游标不是它擦洗到的那一帧；③ 脚本跑**之前**端口读到
+        的那一格就已经站在那一帧上（"游标真的动了"这条读数空转）。控制组：正控那一份读数必须绿。
+        """
+        model = {"bones": 3}
+        motion = {"end_frame": 40}
+        now = {"exit_code": 0, "refused": False, "log": ["[OK] app-session set_frame: ..."],
+               "text": "BONES 3\nFRAME 20\nEND 40\nMODEL C:/in/m.pmx\nMOTION C:/in/m.vmd\n"}
+        before = {"frame": 0}
+        good = check_portable.packaged_script_problems(now, before, model, motion,
+                                                      "C:/in/m.pmx", "C:/in/m.vmd", 20)
+        self.assertEqual(good, [], "the control arm is red to begin with: %s" % good)
+        refused = check_portable.packaged_script_problems(
+            dict(now, exit_code=2, refused=True, text="", log=[]), before, model, motion,
+            "C:/in/m.pmx", "C:/in/m.vmd", 20)
+        self.assertTrue(refused, "a run_script request that did not run passed => that criterion spins on"
+                                 " nothing")
+        self.assertIn("did not run", "\n".join(refused))
+        wrong_frame = check_portable.packaged_script_problems(
+            dict(now, text=now["text"].replace("FRAME 20", "FRAME 21")), before, model, motion,
+            "C:/in/m.pmx", "C:/in/m.vmd", 20)
+        self.assertTrue(wrong_frame, "a script that printed another cursor passed => 'the scrub moved the"
+                                     " cursor' spins on nothing")
+        self.assertIn("scrub", "\n".join(wrong_frame))
+        already_there = check_portable.packaged_script_problems(now, {"frame": 20}, model, motion,
+                                                               "C:/in/m.pmx", "C:/in/m.vmd", 20)
+        self.assertTrue(already_there, "a reading where the port already stood on that frame passed => the"
+                                       " control ('it moved') spins on nothing")
+        self.assertIn("already stood", "\n".join(already_there))
+
     def test_proof_8_the_window_path_criterion_really_runs_the_binary(self):
         tmp, copy = copy_stage(self.stage)
         try:

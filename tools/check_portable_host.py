@@ -23,7 +23,9 @@ import time
 
 import portable_common as common
 
-from check_portable_window import model_facts
+from check_portable_window import (
+    WINDOW_PATH_MODEL, WINDOW_PATH_MOTION, fixture_facts, model_facts,
+)
 
 
 # ============================ 包内那个 GUI 的控制端口（票 15 的第三/第四项） ============================
@@ -416,11 +418,79 @@ HOST_PATH_TIMEOUT = 600
 #: 判"那个端口还有人答应吗"的那一次连接：这台机器上连一个没人听的回环端口要 ~2 s 才回拒绝
 #: （不是立刻 RST），所以界给宽一点 —— 那不是放宽判据，是"等一个看得见的拒绝"。
 PORT_PROBE_TIMEOUT = 10
+def packaged_script_problems(script, before_state, model, motion, brought, brought_motion, scrub):
+    """那条脚本臂的判定：那一段 Python 真的跑了，而且它读的是**这一台自己那份会话**。-> [点名的行]
+
+    纯函数（喂一份坏读数的人与正控读的是**同一个**判定）：每一条期望值都有自己的出处 —— 骨数与末帧
+    来自资产清单，擦洗那一帧由末帧算出来，而"它看见的就是这条端口上那份会话"由这个函数里那三条
+    对账（模型 / 动作 / 擦洗前后那一格）说。
+    """
+    problems = []
+    if script.get("refused") is not False or as_count(script.get("exit_code")) != 0:
+        problems.append("a run_script request did not run on the packaged host (exit_code=%r refused=%r): %s"
+                        % (script.get("exit_code"), script.get("refused"),
+                           one_line(json.dumps(script, ensure_ascii=False), 300)))
+        return problems
+    printed = printed_lines(script.get("text"))
+    if as_count(printed.get("BONES")) != model["bones"]:
+        problems.append("the script printed bones=%r while the asset manifest says %s: that script is not"
+                        " reading this host's session" % (printed.get("BONES"), model["bones"]))
+    if as_count(printed.get("END")) != int(motion["end_frame"]):
+        problems.append("the script printed end_frame=%r while the asset manifest says %s for the motion this"
+                        " criterion carried in" % (printed.get("END"), motion["end_frame"]))
+    if os.path.normcase(str(printed.get("MODEL", ""))) != os.path.normcase(brought):
+        problems.append("the script read the model %r while the criterion carried %s in: the script and this"
+                        " criterion are not looking at the same session"
+                        % (printed.get("MODEL", ""), brought))
+    if os.path.normcase(str(printed.get("MOTION", ""))) != os.path.normcase(brought_motion):
+        problems.append("the script read the motion %r while the criterion carried %s in: the script and this"
+                        " criterion are not looking at the same session"
+                        % (printed.get("MOTION", ""), brought_motion))
+    if as_count(printed.get("FRAME")) != scrub:
+        problems.append("the script printed frame=%r while the scrub this criterion computed (from the motion's"
+                        " end frame) is %d" % (printed.get("FRAME"), scrub))
+    if as_count(before_state.get("frame")) == scrub:
+        problems.append("the reading taken over the port before that script ran already stood on frame %r, the"
+                        " very frame the script scrubbed to: 'the script moved the cursor' would judge nothing"
+                        % (before_state.get("frame"),))
+    if not any("set_frame" in line for line in script.get("log") or []):
+        problems.append("the run's own account slice does not name the action it ran (log=%r): nothing was"
+                        " recorded about what that script did" % (script.get("log"),))
+    return problems
+
+
+def the_packaged_script(model, motion, scrub):
+    """最后那条臂真的跑的那一段 Python：装载（模型 + 动作）-> 擦洗 -> 点名读数。
+
+    每一格的期望值都有出处：骨数与末帧来自**资产自己的清单**（check_portable_window 那一份读法），
+    擦洗到的那一帧由末帧算出来（与窗口那条路同一个算法），而"它读的是这一台自己那份会话"由随后
+    同一条端口上的读数对账 —— 这一段脚本自己不去盘上读任何东西。
+    """
+    return ("import mmdm\n"
+            "mmdm.invoke_operator('open_model', path=%r)['data']\n"
+            "mmdm.invoke_operator('open_motion', path=%r)['data']\n"
+            "mmdm.invoke_operator('set_frame', frame=%d)['data']\n"
+            "answer = mmdm.invoke_operator('state')['data']\n"
+            "print('BONES', answer['bones'])\n"
+            "print('FRAME', answer['frame'])\n"
+            "print('END', answer['end_frame'])\n"
+            "print('MODEL', answer['model_path'])\n"
+            "print('MOTION', answer['motion_path'])\n" % (model, motion, scrub))
 
 
 def one_line(text, limit=400):
     """一行摘要：判词里贴多行输出会把别的读数挤掉，判据判了什么就看不见了。"""
     return " | ".join(line.strip() for line in (text or "").splitlines() if line.strip())[:limit]
+
+
+def printed_lines(text):
+    """一段脚本印出来的那些 'NAME value' 行 -> {NAME: value}（只读它自己印出来的那个形状）。"""
+    found = {}
+    for line in (text or "").splitlines():
+        name, _, value = line.partition(" ")
+        if name.isupper():
+            found[name] = value.strip()
+    return found
 
 
 def session_lines(blob):
@@ -533,6 +603,13 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
     lines += more
     if model is None:
         return 2, lines
+    #   那条脚本臂还要**动作**那一份样机（装载 -> 擦洗 -> 点名读数里"擦洗"要一条真的活范围）：
+    #   它的末帧与 sha256 同样只有一处读法（资产清单，与窗口那条路读的是同一份）。
+    facts, more = fixture_facts(fixtures=fixtures)
+    lines += more
+    if facts is None:
+        return 2, lines
+    motion = facts[WINDOW_PATH_MOTION]
 
     made = work_root is None
     if made:
@@ -557,6 +634,13 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
         os.makedirs(inbox, exist_ok=True)
         brought = os.path.join(inbox, os.path.basename(model["path"]))
         shutil.copyfile(model["path"], brought)
+        brought_motion = os.path.join(inbox, os.path.basename(motion["path"]))
+        shutil.copyfile(motion["path"], brought_motion)
+        #   擦洗到哪一帧：由**末帧**算出来（与窗口那条路同一个算法），保证它落在活范围里且不是装载后
+        #   那一格 —— 于是"游标真的动了"是可判的。
+        scrub = max(1, int(motion["end_frame"]) // 2)
+        if scrub >= int(motion["end_frame"]):
+            scrub = max(1, int(motion["end_frame"]) - 1)
         port_file = os.path.join(copy, "config", PORT_PUBLISHED_FILE)
         lines.append("[INFO] the windowless host: working directory %s; the data root is the package's own copy (%s); the test model is carried in from outside the package (%d bones, sha256 %s)"
                      % (work_root, copy, model["bones"], model["sha256"][:12]))
@@ -687,6 +771,33 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
                  "the session names the very file that was carried in from outside the package (%s)" % brought,
                  "the session names %r as its model while the criterion carried %s in: that is not the file this run fed it"
                  % (after_state.get("model_path"), brought))
+
+            #  ⑤b 这条路里真的跑得动一条**脚本**：那一段 Python 装载（模型 + 动作）-> 擦洗 -> 点名读数，
+            #     它看见的是**这一台自己那份会话**。读数取自它自己印出来的那几行，再拿**同一条端口**先
+            #     后读回来的会话状态对一遍：装载那两格（骨数 / 末帧）有资产清单当出处，擦洗落在末帧算
+            #     出来的那一帧上、而脚本跑之前端口读到的是**另一格**（所以"游标真的动了"不是空话）。
+            before_script = ask_json_at(host_port, {"op": "run_operator", "operator": "state",
+                                                    "context": "invoke"}, read_timeout=timeout)
+            raw.append(json.dumps(before_script, ensure_ascii=False))
+            before_script_state = (before_script.get("state")
+                                   if isinstance(before_script.get("state"), dict) else {})
+            script = ask_json_at(host_port,
+                                 {"op": "run_script",
+                                  "script": the_packaged_script(brought, brought_motion, scrub)},
+                                 read_timeout=timeout)
+            raw.append(json.dumps(script, ensure_ascii=False))
+            printed = printed_lines(script.get("text"))
+            lines.append("[INFO] the script this host ran (load model + motion => scrub to frame %d => read the"
+                         " session): its own reading says BONES=%s FRAME=%s END=%s"
+                         % (scrub, printed.get("BONES"), printed.get("FRAME"), printed.get("END")))
+            problems = packaged_script_problems(script, before_script_state, model, motion, brought,
+                                               brought_motion, scrub)
+            note(not problems,
+                 "the packaged command line program ran a script over that same port, and that script's own"
+                 " reading is this host's session (bones %s and end frame %s from the asset manifest, cursor"
+                 " scrubbed to frame %d, and the port stood on frame %s before it ran)"
+                 % (model["bones"], motion["end_frame"], scrub, before_script_state.get("frame")),
+                 " | ".join(problems))
 
         #  ⑥ 把它收掉：那条手势**不带端口号**（哪一台由数据根里那份端口文件说）。
         stop_rc, stop_out, stop_err = run_the_packaged_cli(cli, ["--session", "stop"], work_root,

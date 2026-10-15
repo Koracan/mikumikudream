@@ -862,26 +862,10 @@ AppOutcome WindowSessionAccess::note(const std::string& code, const mmdm::Script
     AppSession* session = actions_.app_session();
     if (session == nullptr) return AppOutcome{};
     //   这一行**不是**会话上的动作（那些是脚本自己调的那些），但每一次执行都要在前端记录里留下
-    //   **恰好一行** —— 否则「每条 op 恰好一行」那条契约有洞。
-    //   三格各管各的（执行器那一侧是一条规则）：拒绝句在 refusal、印出来的东西在 text、崩掉的
-    //   那一次自己的 traceback 在 traceback。这一行是**一句话**的结论，所以这里挑那一段：拒绝
-    //   就报拒绝句；没拒绝就报印出来的那些；印了东西又崩了的，traceback 追在那一串后面（它才是
-    //   那一段代码的结论）；什么都没有（没印、没崩、没拒绝）才是 (no output)。
-    std::string verdict;
-    if (report.refused) {
-        verdict = report.refusal;
-    } else {
-        verdict = report.text;
-        if (!report.traceback.empty()) {
-            if (!verdict.empty() && verdict[verdict.size() - 1] != '\n') verdict += "\n";
-            verdict += report.traceback;
-        }
-    }
-    if (verdict.empty()) verdict = "(no output)";
-    //   「判过吗」按那唯一一份状态到退出码的映射：跑完了且退出码是 0 才算判过。脚本自己崩了（rc=1）
-    //   也是「跑了」，但**判定否** ⇒ 那一行是 [FAIL]；拒绝（rc=2）同样是 [FAIL]。
-    const bool judged_yes = report.ran && report.exit_code == mmdm::exit_code_judged(true);
-    return session->note_console(fold_line(code), fold_line(verdict), judged_yes);
+    //   **恰好一行** —— 否则「每条 op 恰好一行」那条契约有洞。挑那一段只有一处实现（执行器那一侧
+    //   那一份，控制端口那条收尾读的也是它），这一层只把挑回来的那两段交给会话。
+    const mmdm::ScriptRecordLine line = mmdm::script_record_line(code, report);
+    return session->note_console(line.code, line.verdict, line.judged_yes);
 }
 
 }  // namespace gui

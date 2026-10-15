@@ -36,8 +36,8 @@ pid => 经控制端口问一次（端口状态 + 一条算子；答案里那一�
 * 这台宿主上只有**界面层**答得出来的那两条（widgets / window）**不在它的表里**：那两条请求
   得到的是"没有这条请求"那句具名拒绝（它顺带报出这台宿主服务哪些请求），不是空值、也不是沉默的
   默认 —— 这里判的就是这一条（那句话与端口状态报出的那一格是同一处来源，逐条对账住在
-  tests/test_134_the_port_declares_what_this_host_serves）；op=run_script 在表里，但这一版不把它装
-  到没有界面层的宿主上，它同样是一句具名拒绝；
+  tests/test_134_the_port_declares_what_this_host_serves）；op=run_script 在表里，而且这一台上**真的
+  跑**（对照臂：同一条在表里的请求是另一种结局，不是同一个）；
 * **分相累计（op=phases）在这台宿主上答得出来**：它读的是会话那一侧那份累计账，一个视图都不碰
   —— 所以它是共享那一半里那条按需 op（与界面层那两条走同一条路，但不需要界面层）。这里判两样：
   ① 那一块真的回来了，八格的名字与**声明**里那八格逐条相同；② 那半格由窗口线程推进的相位
@@ -436,12 +436,14 @@ class TheWholePathTest(unittest.TestCase):
         cls.my_modules = process_modules(os.getpid())
         cls.status = cls.host.ask({"op": "status"})
         cls.ordinary = cls.host.ask({"op": "run_operator", "operator": "version"})
-        #   这台宿主答不出的那几条：它们是**具名拒绝**（不接视图的宿主上 widgets / window 没有实现，
-        #   而同进程跑脚本这一版不装到没有界面层的宿主上），读数在它还活着的时候取。
+        #   这台宿主答不出的那两条界面层请求：它们**不在它的表里**（于是得到的是"没有这条请求"那句
+        #   具名拒绝），读数在它还活着的时候取。
         cls.refusals = {op: cls.host.ask(request) for op, request in
                         (("widgets", {"op": "widgets"}),
-                         ("window", {"op": "window"}),
-                         ("run_script", {"op": "run_script", "script": "print(1)"}))}
+                         ("window", {"op": "window"}))}
+        #   对照臂：同一条**在表里**的请求（跑脚本那一半是共享的）在这一台上真的跑起来 —— 两种结局
+        #   在这一模块里分得开（"不在表里"不是"这一台什么都不跑"）。
+        cls.script = cls.host.ask({"op": "run_script", "script": "print(1)"})
         #   分相累计**不**在这里：它读的是会话那一侧那份累计账（一个视图都不碰），所以这台没有窗口的
         #   宿主上它答得出来 —— 上面那条 run_operator version 已经把会话来过的那几相推了至少一次。
         cls.phases = cls.host.ask({"op": "phases"})
@@ -576,6 +578,27 @@ class TheWholePathTest(unittest.TestCase):
                          "the phase that the window thread advances reports %r calls on a host that has no"
                          " window at all: %r"
                          % ((block.get(WINDOW_HALF_PHASE) or {}).get("calls"), block.get(WINDOW_HALF_PHASE)))
+
+    def test_a_request_that_is_in_the_table_really_runs_here(self):
+        """对照臂：跑脚本那一半是**共享**的一半，这一台上它真的跑（不是"在表里但拒绝"）。
+
+        它把"不在表里"这个结论与"这一台什么都不跑"分开：上面那两条的句子是"没有这条请求"，而
+        这一条有它自己的结局（真的跑出一段 Python）。
+        """
+        #   那一格的名字（本宿主服务哪些请求）读的与 tests/test_134 的 SERVES_CELL 是同一个串。
+        self.assertIn("run_script", self.status.get("ops") or [],
+                      "this host does not say it serves run_script: %r" % (self.status.get("ops"),))
+        self.assertFalse(self.script.get("refused"),
+                         "run_script was refused on a host with no interface layer: %s"
+                         % fold(self.script.get("refusal") or self.script.get("text") or ""))
+        self.assertEqual(self.script.get("exit_code"), 0,
+                         "run_script did not run on this host: %s" % fold(self.script.get("text") or ""))
+        self.assertIn("1", (self.script.get("text") or ""),
+                      "the script's own output is not in the answer: %s"
+                      % fold(self.script.get("text") or ""))
+        self.assertNotIn("no request op named", self.script.get("refusal") or "",
+                         "run_script is answered as if it were not in the table: %s"
+                         % fold(self.script.get("refusal") or ""))
 
     def test_the_ops_only_the_interface_layer_could_answer_are_refused_by_name(self):
         """票 04 之前的**最小且诚实**那一条：这一台答不出的那几条是具名拒绝，不是空值。"""
@@ -1027,7 +1050,7 @@ class TheNamedRefusalsTest(unittest.TestCase):
 
 
 def block_partition():
-    """本模块的 26 条用例划成四块：一次共享宿主上的读数 / 有界等待那一臂 / 只答不退那一臂 / 其余。
+    """本模块的 27 条用例划成四块：一次共享宿主上的读数 / 有界等待那一臂 / 只答不退那一臂 / 其余。
 
     这份声明只说**独立性**（哪些用例可以重叠），不说调度 —— 块数固定是四、不跟随 -j（ADR-0027）。
     它跑在规划阶段，所以**纯且廉价**：没有进程、没有文件，只有方法对象引用（改名 / 删用例会在这里
@@ -1040,10 +1063,10 @@ def block_partition():
     """
     return (
         block("whole-path",
-              "一次真的**起-问-收**：这一块里的 8 条读数都取自同一台宿主（同一个端口、同一条连接"
+              "一次真的**起-问-收**：这一块里的 9 条读数都取自同一台宿主（同一个端口、同一条连接"
               "形状、同一次 stop），所以它们必须同块 —— 分相累计那两条判的就是那台宿主自己那份累计账"
-              "（那条 run_operator version 推过的那几相）。它与另外三块的进程、端口、宿主都不相交"
-              "（本模块不写任何产物）。",
+              "（那条 run_operator version 推过的那几相），而「在表里的那条请求真的跑」这一条拿的是"
+              "同一条端口上那条脚本的答案。它与另外三块的进程、端口、宿主都不相交（本模块不写任何产物）。",
               TheWholePathTest.test_the_start_line_carries_the_port_and_the_pid,
               TheWholePathTest.test_the_port_status_agrees_with_what_start_printed,
               TheWholePathTest.test_the_ordinary_answer_carries_the_shared_session_state_block,
@@ -1051,6 +1074,7 @@ def block_partition():
               TheWholePathTest.test_the_phases_answer_is_read_on_a_host_with_no_window,
               TheWholePathTest.test_the_phase_that_only_the_window_thread_advances_reads_zero_here,
               TheWholePathTest.test_the_ops_only_the_interface_layer_could_answer_are_refused_by_name,
+              TheWholePathTest.test_a_request_that_is_in_the_table_really_runs_here,
               TheWholePathTest.test_stop_lets_the_host_go_and_it_is_really_gone),
 
         block("bounded-wait",
