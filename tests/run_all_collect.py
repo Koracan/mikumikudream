@@ -608,12 +608,6 @@ WINDOW_COLD_START_BUDGETS = {
         " port (read before and after that run) and with the two names --api-json declares for the switch. The"
         " three texts themselves are rendered from --api-json, and every rendering / name-reconciliation"
         " criterion in this module is a plain process, not a window"),
-    "test_109_the_cost_stops_growing_with_the_project_size": (1, "the cost of one session action stops growing with the project size: one offscreen"
-        " window runs the whole string of readings -- it opens the real model, then for each of the three motion scales (1x / 2x / 4x, built from"
-        " tools/mmd_harness/scale_motion.py into that module's own temp root) it loads the scale's motion, takes three phase brackets over the same"
-        " read-only script and two over the same edit, reading the on-demand phase block before and after each -- and every criterion reads that one"
-        " window's own numbers. One window is the point: the three scales have to be measured on ONE window (a fresh launch per scale would pay the"
-        " window's own warm-up inside the first bracket of each scale and the paired readings would not be comparable), and one bracket is not one window"),
     "test_111_one_world_machinery_two_policies": (12, "one world-advancement machinery with two policies: every criterion is a "
         "PAIR of arms and the arms cannot share a launch -- each injection is read from the environment once per process, so "
         "one window per arm. 8 timeline_dump arms (frame-rewound: export backwards / the direct scrub that is its control / "
@@ -729,6 +723,19 @@ WINDOW_COLD_START_BUDGETS = {
 #:     读数来自界面层里的**进程入口**的 / 判被测形状本身的），理由逐条非空、各自点名自己那一类。
 WINDOWLESS_HOST_MODULES = {
     "test_97_mcp_skeleton": "the mcp wrapper is a **client of the port**: the only host launch in this module is one live port it talks to through the wrapper, and the two requests it puts on that wire are op=status and one named operator (a refusal arm). A host with no window serves both (its table is status / run_operator / run_script / phases / kill / quit), the readings it takes are that answer's own cells (the same bytes on both hosts), and a host that is not a Qt process means this module starts no window at all - so the criterion reads exactly what it read before, one host over",
+    "test_109_the_cost_stops_growing_with_the_project_size": "the behaviour half of this family is a"
+        " string of **run_script** requests on ONE session (the real model opened, then for each of the three"
+        " motion scales -- 1x / 2x / 4x, built by tools/mmd_harness/scale_motion.py into that module's own"
+        " temp root -- the scale's motion loaded, three brackets over the same read-only script and two over"
+        " the same edit, each bracket reading the on-demand phase block before and after), and every"
+        " criterion reads that run's own numbers: the phase account's call counts (op=phases) and the undo"
+        " depth out of the answer's own state block. A host with no interface layer really runs that script"
+        " on its own session (the launch is one mmdm.exe, which does not link Qt) and serves the requests"
+        " this module sends (run_script / phases), and the readings it takes are counts, not the window's"
+        " own cells -- so the criterion reads exactly what it read before, one host over. One host is still"
+        " the point: the three scales have to be measured on ONE session (a fresh launch per scale would pay"
+        " a different warm-up inside the first bracket of each scale, and the paired readings would not be"
+        " comparable), and that one launch starts no window at all",
     "test_104_edit_digest_once": "the whole family is one string of **run_script** requests on ONE session"
         " (the real fixtures opened, one cheap frame warmed, then one bracket each for a command that changed"
         " nothing, one that really changed the edit data, and one that writes the same value again), and"
@@ -796,7 +803,6 @@ WINDOW_HOST_REASONS = {
     "test_106_the_appearance_leaves_the_ordinary_answer": "[window-run] run_script drives the string (ticket 12/13 take that away), but the **widgets** block is read on that same session and one more launch runs the python entry headless for an in-process timing the port cannot carry: a host with no window has neither",
     "test_107_nothing_replays_unless_someone_names_it": "[window-run] the phase brackets are taken around run_script commands (ticket 12/13 take that away) **and one arm is a window_probe launch** on the window path (frame:5 and two selects compared op by op): window_probe is a process entry point of the interface layer, which ticket 13 does not give that host",
     "test_108_the_packaged_texts_say_what_an_ordinary_answer_carries": "[script-blocked] the document's own example is fed verbatim to the wrapper's py verb on one live session, i.e. run_script. **Ticket 12/13 take this blocker away and ticket 14 moves this module** - this row is its input",
-    "test_109_the_cost_stops_growing_with_the_project_size": "[script-blocked] the three motion scales are measured with run_script brackets on one session (a fresh launch per scale would pay a different warm-up). **Ticket 12/13 take this blocker away and ticket 14 moves this module** - this row is its input",
     "test_110_first_press_shows_the_session": "[window-run] the reading is four shutter presses on ONE session plus the PNGs they wrote: it has to be a real display (an offscreen shell refuses by name and there is no picture to compare)",
     "test_111_one_world_machinery_two_policies": "[interface-entry] eight of its arms are timeline_dump runs and four are script-entry runs: both are interface-layer entries (one of them is the python script entry), and each arm's injection is read once per process",
     "test_112_the_mode_is_a_session_cell": "[window-run] five launches: a real-display port (a real window defaults to the real-time preview), a window_probe that clicks the menu action and reads the status bar, two script-entry runs for the entry parameter, and one offscreen port",

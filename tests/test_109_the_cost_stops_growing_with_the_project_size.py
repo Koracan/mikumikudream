@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起窗口进程（**一次**：三档规模都跑在同一台窗口上），所以它在
-#   tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算 —— 那次冷启数是 worker 数出来的
-#   （数在 subprocess.Popen 那条缝上），不是按耗时估的。一台窗口跑完三档是这笔预算小的原因。
+# 本模块**不起窗口进程**（票 14 把它那一族判据开在**没有窗口的宿主**上：`mmdm --session start` 起的
+#   mmdm.exe，它不链 Qt），所以它在 tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里**没有**一行
+#   —— 迁移的理由逐条写在那个文件里那张判据宿主分布表上（WINDOWLESS_HOST_MODULES）。
 """一条会话上的动作的代价与工程规模无关：**行为那一半**留在这里，计时那一半搬去了 bench。
 
 ADR-0037：结论依赖墙钟的判据有自己的入口（`mise run bench`），判据只许同一次跑内的两臂之差。
@@ -33,8 +33,9 @@ ADR-0037：结论依赖墙钟的判据有自己的入口（`mise run bench`）�
 这些判据的输入里**没有墙钟**：读的是相位账的调用数与会话的撤销深度（`duration_ms` 与分相的 `ms`
 是这一跑自己的原始读数，**只打不判**）。档位语义一个字没动，本模块照旧在快档里。
 
-harness 与别处共用：起窗口、发请求、收答案都是 tests/test_92_control_port.py 那个 Port（同一形状，
-一台窗口跑完整串请求）；真资产由 tests/ground_truth.py 定位（缺 ⇒ 红，不 skip）；样本落在
+harness 与别处共用：起**没有窗口的宿主**、发请求、收答案都是 tests/windowless_host_support.py 的
+PortOnAHostWithNoWindow（同一形状，一台宿主跑完整串请求）；真资产由 tests/ground_truth.py 定位
+（缺 ⇒ 红，不 skip）；样本落在
 tests/tmp_root.py 那**一个**临时根下面（build/test-tmp/<模块>/samples），不是随包的资产
 （assets/fixtures 那棵树整棵被 test_02 逐字节对死，样本不进那里）。
 """
@@ -54,7 +55,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 import ground_truth                                   # noqa: E402 —— 真资产的定位与红契约
 import tmp_root                                       # noqa: E402 —— 临时文件的唯一落点
-from test_92_control_port import Port                  # noqa: E402 —— 既有那个起真窗口的 harness
+from windowless_host_support import PortOnAHostWithNoWindow   # noqa: E402 —— 那台没有窗口的宿主
 from mmd_harness import scale_motion                   # noqa: E402 —— 动作侧倍数样本的唯一生成器
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
@@ -138,7 +139,7 @@ class TheCostStopsGrowingWithTheProjectSizeTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        #   真资产先定位：缺了要红，而红之前不该先付一次窗口冷启。
+        #   真资产先定位：缺了要红，而红之前不该先把那台宿主起起来。
         cls.model = ground_truth.require_miku()
         cls.probe = cls.inspect_bones(cls.model)
         #   样本落在**唯一**那个临时根下面；每一次重跑都从空目录开始（样本是生成的证据，不是随包的资产）。
@@ -148,9 +149,9 @@ class TheCostStopsGrowingWithTheProjectSizeTest(unittest.TestCase):
             shutil.rmtree(cls.sample_dir)
         cls.family = scale_motion.build_scales(cls.sample_dir, cls.probe["names"],
                                                model_name=cls.probe["model_name"])
-        cls.port = Port(label="t109-cost-stops-growing")
+        cls.port = PortOnAHostWithNoWindow(label="t109-cost-stops-growing")
         if cls.port.port is None:
-            raise AssertionError("the window opened no control port at all: %s"
+            raise AssertionError("the host opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
         cls.scales = []          # 每档一条：样本、会话、只读括号的每一次读数、编辑括号的每一次读数
         for record in cls.family:
@@ -161,7 +162,7 @@ class TheCostStopsGrowingWithTheProjectSizeTest(unittest.TestCase):
         if getattr(cls, "port", None) is not None:
             cls.port.close()
 
-    # ---- 这一台窗口上的几件小事（只有一处实现，判据不自己拼请求）----
+    # ---- 这一台宿主上的几件小事（只有一处实现，判据不自己拼请求）----
 
     @classmethod
     def inspect_bones(cls, model):
@@ -244,7 +245,7 @@ class TheCostStopsGrowingWithTheProjectSizeTest(unittest.TestCase):
 
     def test_the_readings_come_from_one_real_run_on_the_real_fixtures(self):
         #   量在醒着的机器上；这台机器的前提与三档的形状都在断言前面打出来。
-        print("[T109] the premise: %s, %s cpu(s), offscreen window (no real window), an awake machine"
+        print("[T109] the premise: %s, %s cpu(s), a host with no window, an awake machine"
               % (platform.platform(), os.cpu_count()))
         print("[T109] the fixed point on the geometry axis: %s (%d bones, %d vertices)"
               % (self.model, self.probe["bones"], self.probe["vertices"]))
