@@ -271,8 +271,8 @@ AppOutcome AppSession::viewport_ledger(std::size_t uploads, const std::string &f
     outcome.upload_platform = platform;
     if (platform.empty()) {
         outcome.status = "refused";
-        outcome.message = "the upload ledger (Viewport::uploads()) needs a window: this host has no interface layer"
-                          " (there is no window at all), so the ledger cannot be read here; nothing was read.";
+        //   那一句只有一处出处（算子层那一句具名理由）：这里只报"读的是哪一份账"。
+        outcome.message = missing_interface_layer_reason("the upload ledger (Viewport::uploads())");
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }

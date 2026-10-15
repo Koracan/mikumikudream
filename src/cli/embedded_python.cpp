@@ -1460,17 +1460,14 @@ const PythonRefusalDecl& python_module_refusal(CallStatus status) {
 
 namespace {
 
-//   没有窗口的前端里 `mmdm_gui` 的**那一次拒绝**：import 当场失败，并说清这个前端没有窗口那一层。
+//   没有窗口层的前端里 `mmdm_gui` 的**那一次拒绝**：import 当场失败，并说清这个前端没有那一层。
 //   它刻意不是 CPython 那句 "No module named ..." —— 那句话把"名字打错"与"这一版没有这一层"说成
 //   同一件事，而这两件事必须分得开。
+//   那句话本身（以及"这一版把界面层拼进的是链它的那个前端"这个事实）只有**一处**出处：算子层那一句
+//   具名理由。这里只报"是谁在拒绝"，而那个名字同样只有一处（模块名那一处）—— 前端不再自己拼一份。
 PyObject* absent_ui_python_module_init()
 {
-    //   两个模块名都从它们**唯一**那一处取（这里不写第二个字面量：名字改了这句话跟着改）。
-    const std::string sentence =
-        std::string(ui_python_module_name()) +
-        ": this front end has no window layer, so the UI layer's Python exit is not here; the "
-        "operator layer's exit (" + python_module_name() +
-        ") is the only Python exit this front end has. Run the window front end to import this module.";
+    const std::string sentence = missing_interface_layer_reason(ui_python_module_name());
     PyErr_SetString(PyExc_ImportError, sentence.c_str());
     return nullptr;
 }

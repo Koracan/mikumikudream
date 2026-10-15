@@ -363,14 +363,12 @@ FileDialogResult AppSession::ask_the_user_for_a_path(FileDialogKind kind) {
 //   交进来。装了它 ⇒ 交过去（窗口那一跑走的就是今天那条路，逐字相同）；没装 ⇒ 具名拒绝：
 //   这个宿主没有界面层，问不到人（今天还没有这种宿主；将来无窗口的宿主上，要路径的那几条动作
 //   自己收一个路径参数 —— 「要问路径那条动作自己收路径，所以它在没有窗口的宿主上照样可用」）。
+//   那一句只有一处出处（算子层那一句具名理由）：这里只报"问的是哪一类文件"。
 FileDialogResult AppSession::ask_for_a_path(const FileDialogRequest &request) {
     if (host_.ask_a_path) return host_.ask_a_path(request, &dialogs_);
     FileDialogResult result;
     result.source = "no-interface-layer";
-    result.error = "[FAIL] file dialog (" + request.what +
-                   "): nobody can be asked for a path - this host has no interface layer (a real dialog belongs"
-                   " to it, and asking a person belongs to it too), so nothing was done. A path-taking action"
-                   " takes the path itself: drive it with an explicit path instead of asking.";
+    result.error = missing_interface_layer_reason("file dialog (" + request.what + ")");
     return result;
 }
 

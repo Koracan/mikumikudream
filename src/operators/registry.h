@@ -244,6 +244,14 @@ std::function<std::string(const Params&, const InteractionContext*)> needs_conte
 // 在每个前端都是**逐字相同**的那一句，而不是每个前端各写一遍（前端一写就会漂）。
 std::string missing_context_reason(unsigned requirement, const std::string& operator_name);
 
+//   没有界面层那一句的**唯一**实现（与上面那三句同一处）。它说的是**前端**的事实，不是某一次调用
+//   缺了什么：这一版在编译期把界面层拼进链它的那个前端，而问话的这一个没链 —— 于是那一层自己的东西
+//   （它的 Python 出口、它交进来的那几样读数）这里**根本不在**，不是"在，但这一次拒绝了"。
+//   界面层那个 Python 出口、会话库里几处"界面层交进来的读数"的回落、以及声明里写着"要宿主能力"的
+//   那几行，读的都是这一句；前端各写一份就是会漂的第二份措辞。
+//   what = 谁在拒绝（那个模块名 / 那条动作 / 那份读数）。
+std::string missing_interface_layer_reason(const std::string& what);
+
 //   「它交出来的那段文本不是一份 JSON 对象」那一句具名理由的**唯一**实现（与上面那三句同一处）：
 //   两个出口都问它 —— Python 出口把算子的答案解析成对象时、控制端口把那串文本嵌进信封之前。
 //   于是同一件拒绝在两个出口逐字相同；前端各写一份就是第二份会漂的措辞。

@@ -996,9 +996,8 @@ AppOutcome AppSession::help_usage(const std::string &action) {
     if (!host_.usage_text) {
         AppOutcome refused = begin("help_usage", action);
         refused.status = "refused";
-        refused.message = "Help -> Usage: this host has no interface layer, and the usage text is rendered from"
-                          " its own declaration table (the same one mmdm_gui --help prints) - there is no usage"
-                          " text to show here; nothing was done.";
+        //   那一句只有一处出处（算子层那一句具名理由）：这里只报"是谁在拒绝"。
+        refused.message = missing_interface_layer_reason("Help -> Usage");
         last_error_ = refused.message;
         return finish(std::move(refused));
     }

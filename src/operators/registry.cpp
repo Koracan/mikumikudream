@@ -72,6 +72,13 @@ std::string missing_context_reason(unsigned requirement, const std::string& oper
     return operator_name + ": refusing: the interactive context is missing something this entry needs";
 }
 
+//   同上：这一句也**全仓只写了一次**（一整行字面量 ⇒ "它只写了一次"按字节可判）。它说的是**前端**
+//   的事实：界面层是编译期拼进前端的，这一版链的是窗口那个程序，而问话的前端没链 —— 所以那一层
+//   自己的东西这里**根本不在**（不是"在，但这一次拒绝了"）。前端各写一份就是会漂的第二份措辞。
+std::string missing_interface_layer_reason(const std::string& what) {
+    return what + ": refusing: this front end has no window layer at all (this version composes the interface layer into the front end that links it, and the one asking here does not link it), so the interface layer's own things are not here and nothing was done";
+}
+
 //   同上：这句话**全仓只写了一次**（一整行字面量 ⇒ "它只写了一次"按字节可判）。
 //   它说的是"这段文本不是一份 JSON 对象"：那串字节是**同一个可执行文件自己拼的**，拼坏了是 bug、
 //   不是调用方的错，所以**拒绝**（exit_code 2），而不是把一段读不回来的文本交出去 —— 交出去会让
