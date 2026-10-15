@@ -13,12 +13,13 @@
 - **不要**为 docs 写任何判据（本票**不**新增判据、**不**动测试机器）；
 - **要**把那些副本删掉。
 
-## 今天扫出来的现场（前一位执行者扫的，作为工作量输入）
+## 今天扫出来的现场（实测口径）
 
-- `docs/**` 54 份 md，**130 条 `path:line` 指针**（含同行 `:NNN` 续指与 `:A/B` 多点、区间形式）。
-- 其中 **17 条的路径在本树里不存在**（全是**外部源**：saba 的 `MMDIkSolver.cpp` / `PMXFile.cpp`、nanoem 的 `nanoem.c` / `mutable.c` / `ext/mbwc.c` / `nanoem/CMakeLists.txt`、mmd_tools 的 `core/vmd/importer.py`、`.dsh/vendor/saba/...`）。
-- **22 条的行号已越过文件末尾**（例如 `src/session/timeline.cpp` 2888→972、`src/session/app_session.cpp` 3487→1072、`src/physics/bullet_physics_stepper.cpp`→443 行、`tests/test_04_eval.py`→1374 行）—— 这些正是前几批拆长文件之后"副本过期"的现场。
-- 另有拆长文件批 3 里**按新家重算过行号**的 14 处（`docs/adr/0007 / 0017 / 0021 / 0022` 里指向旧 `tests/test_77_physics_invariants.py` 的那些）：那次是"把副本改新"，**同一件事的另一种做法**，本票用同一条口径处置（行号删掉）。
+- 基线（= main 的 docs）：**68 行 / 162 处 `:[0-9]+`**（去重路径组 105、路径型含无扩展名 109、把 `:A/B` 按个数展开 165）。
+  - **更正**：我在上一版票面里写的"54 份 md / 130 条"是**前一位执行者口述的数字**，与本树实测**对不上**（后来按它的口径我自己也量不出那个数）。以**实测的 68 行 / 162 处**为准 —— 这条更正留着，免得下一个人去追一个不存在的数。
+- **外部源 19 组（11 个文件）**：saba 的 `MMDIkSolver.cpp` / `MMDPhysics.cpp`、nanoem 的 `nanoem.c` / `mutable.c` / `ext/mbwc.c` / `nanoem/CMakeLists.txt`、`PMXFile.cpp`、mmd_tools 的 `core/vmd/importer.py`、saba 的 `MMDNode.h` / `VMDAnimation.cpp`。**它们的路径本来就不在本树里**（那是别人的源码树）⇒ 处置是**保留文件名、删掉行号**（那个数字连"对着谁"都说不清）。
+- **越界 16 组**（今天 N > 文件行数）：`src/session/timeline.cpp` 972（票面写 2888→972 的那批）、`src/session/app_session.cpp` 1073、`src/physics/bullet_physics_stepper.cpp` 443、`tests/test_04_eval.py` 1374、`src/gui/main.cpp` 246 等 —— 这些正是前几批拆长文件之后"副本过期"的现场。
+- 另有拆长文件批 3 里**按新家重算过行号**的 15 处（`docs/adr/0017 / 0021 / 0022` 里指向 `tests/test_77_*` 那族判据的）：那次是"把副本改新"，**同一件事的另一种做法**，本票用同一条口径处置（行号删掉）。
 - 以及拆长文件批 5 核出来、**在搬迁之前就已经漂**的 11 处（清单见下"输入"）。
 
 ## 输入清单（前几批核出来的已证伪指针，逐条要收口）
@@ -43,6 +44,20 @@
 - [ ] 上面那份"输入清单"里的 11 处 + 批 3 的 14 处**逐条**交代（原来写什么、现在写成什么）。
 - [ ] **读数**：`mise run build` + 快档 0/0/0（贴结果文件与计数行）—— 这一票理论上不碰判据，但 `docs/**` 是仓的一部分，跑一趟证明没连累别的；若你确实只改了 `docs/` 且没动测试机器，说明一句即可（动了就加 `--tier self-test`）。
 - [ ] **不要**跑 `--tier full`（集成我在主树跑）、**不要**跑 `mise run pack`。
+
+## 已落地（main `TBD` 之前的那一笔：`docs:` commit）
+
+- **12 份 `docs/adr/*.md`** 全改过；行号**一处不留**。`grep -rnE ':[0-9]+' docs` 收工后**只剩 2 行、都不是指针**：`docs/build/portable.md:103` 的 mtime 常量 `1980-01-01 00:00:00` 里的 `:00`、与 `:223` 样例里的 YAML 键值 `frame:0`。**这两行我认**（改它们就是伪造事实）。
+- 处置的三类：**删行号留文件名**（外部源那批）、**换成符号名或"哪一层"的说法**（`scene.physics.gravity` / `ResolvedPhysicsInputs` / `TimelineSession::frame_state()` / `profile_source_sha256` / "会话那一层" / "建输出目录之前" …）、**整个去掉位置**（那句话本来就靠符号说得清）。
+- 输入清单那 11 处 + 批 3 的 15 处**逐条**交代在报账里（原来写什么 → 现在写成什么），我一处一处核过。
+- 顺手多做的一处（超出 `grep` 面、我认）：`docs/adr/0022-preroll.md:53` 的自指行号"正文第 12 行与第 27 行"→"正文里两处"。
+- **另一件事的同一条口径**（我点名的）：`docs/adr/0005…:34`"且 `src/io/README.md` 记着「没有直接复制代码」"→"代码里也没有直接复制它的文本" —— 那个文件当天被删了。
+- 证据：`mise run build` 绿 + 快档 **2746/0/0/0/0**（`build/test-results/20261015T135933Z-fast-j8.txt`），只动 `docs/` ⇒ 没跑自检档。
+
+## 拍板（它问的两件）
+
+1. **`grep` 剩那 2 行**：接受 —— 它们不是指针（一个是时间常量、一个是样例里的键值），改掉才是**伪造事实**。
+2. **票面那组数字**：以实测为准（见上面"更正"那一节），**不成立的是我引的那个数**，不是它漏改。
 
 ## Comments
 
