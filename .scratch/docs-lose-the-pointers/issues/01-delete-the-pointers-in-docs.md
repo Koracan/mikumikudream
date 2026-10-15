@@ -54,6 +54,12 @@
 - **另一件事的同一条口径**（我点名的）：`docs/adr/0005…:34`"且 `src/io/README.md` 记着「没有直接复制代码」"→"代码里也没有直接复制它的文本" —— 那个文件当天被删了。
 - 证据：`mise run build` 绿 + 快档 **2746/0/0/0/0**（`build/test-results/20261015T135933Z-fast-j8.txt`），只动 `docs/` ⇒ 没跑自检档。
 
+## 一处过程账（lead 自己的错，记着免得后来人看 history 时困惑）
+
+- 这一票的两笔 `docs:` commit 是 `1c9416c0`（12 份 ADR）+ `409bc2aa`（跟着走的那几处）。**另外两个被删的文件**（`src/io/README.md`、`tests/test_io_docs_pins.py`）**实际落在 `1c9416c0` 里** —— 因为它们先被我 `git rm` 进了索引，而我那条记账 commit 只 `git add` 了票面、没注意索引里还躺着两条删除，于是被一起收走了（那条 commit 的 message 因此没提它们）。
+- 查法：`git log --oneline --diff-filter=D --name-only -- src/io/README.md tests/test_io_docs_pins.py` ⇒ 指向 `1c9416c0`。
+- 没去重写历史（那两笔之上已经压了两笔、别的树也基于 main），**如实记在这里**；这一票真正的意图（删副本 + 跟着走的机器）两笔合起来是完整的。
+
 ## 拍板（它问的两件）
 
 1. **`grep` 剩那 2 行**：接受 —— 它们不是指针（一个是时间常量、一个是样例里的键值），改掉才是**伪造事实**。
