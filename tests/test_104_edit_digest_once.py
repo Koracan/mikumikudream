@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起窗口进程（**一次**：整串 op 都跑在同一台窗口上），所以它在
-#   tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算 —— 那次冷启数是 worker 数出来的
-#   （数在 subprocess.Popen 那条缝上），不是按耗时估的。一台窗口跑完整串 op 是这笔预算小的原因。
+# 本模块**不起窗口进程**（票 14 把它那一族判据开在**没有窗口的宿主**上：`mmdm --session start` 起的
+#   mmdm.exe，它不链 Qt），所以它在 tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里**没有**一行
+#   —— 迁移的理由逐条写在那个文件里那张判据宿主分布表上（WINDOWLESS_HOST_MODULES）。
 """默认路径上的编辑数据摘要：**一条都不算**；要它就在那一条请求里点名，而"每次编辑真的改了值"由判据自己点名两次来守。
 
 判的是**行为与集合**，不判措辞：
@@ -22,8 +22,9 @@
 * **反证能红**：同一条判据函数喂给顺手算了一遍的读数必须红，并点名它判的是哪个括号、期望几遍、
   实际拿到几遍；见证那一条的判据函数喂给两个方向的自相矛盾也必须红并点名。
 
-harness 与别处共用：起窗口、发请求、收答案都是 tests/test_92_control_port.py 那个 Port（同一形状，
-一个窗口跑完整串 op）；真资产由 tests/ground_truth.py 定位（缺 ⇒ 红，不 skip）。
+harness 与别处共用：起**没有窗口的宿主**、发请求、收答案都是 tests/windowless_host_support.py 的
+PortOnAHostWithNoWindow（同一形状，一台宿主跑完整串 op）；真资产由 tests/ground_truth.py 定位
+（缺 ⇒ 红，不 skip）。
 量在醒着的机器上；这台机器的前提与原始数字都在断言前面打出来。
 """
 import json
@@ -40,7 +41,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import ground_truth                                   # noqa: E402 —— 真资产的定位与红契约
-from test_92_control_port import Port                  # noqa: E402 —— 既有那个起真窗口的 harness
+from windowless_host_support import PortOnAHostWithNoWindow   # noqa: E402 —— 那台没有窗口的宿主
 
 #: 那条按需的只读请求，以及读数里那一格的名字（相位名与两个格名都与产品同一组名字）。
 PHASES_OP = "phases"
@@ -70,7 +71,7 @@ print(%(mark)r + json.dumps({'before': before, 'after': after, 'undo': edit['und
 EDIT_SCOPE = "edit_data"
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 
-#: 这台窗口上那串 op 的位置：先擦到一个便宜又确定的帧（括号之外），再各取一个括号。
+#: 这台宿主上那串 op 的位置：先擦到一个便宜又确定的帧（括号之外），再各取一个括号。
 WARM_FRAME = 5
 WARMED_BONE = 0
 READ_BRACKET_BONE = 1
@@ -179,12 +180,12 @@ class OneEditDigestsTheSameDataOnceTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        #   真资产先定位：缺了要红，而红之前不该先付一次窗口冷启。
+        #   真资产先定位：缺了要红，而红之前不该先把那台宿主起起来。
         cls.model = ground_truth.require_miku()
         cls.motion = ground_truth.require_lamb()
-        cls.port = Port(label="t104-digest-once")
+        cls.port = PortOnAHostWithNoWindow(label="t104-digest-once")
         if cls.port.port is None:
-            raise AssertionError("the window opened no control port at all: %s"
+            raise AssertionError("the host opened no control port at all: %s"
                                  % fold(" | ".join(cls.port.lines)))
         cls.brackets = {}
         cls.witness = {}
@@ -225,7 +226,7 @@ class OneEditDigestsTheSameDataOnceTest(unittest.TestCase):
         if getattr(cls, "port", None) is not None:
             cls.port.close()
 
-    # ---- 这一台窗口上的几件小事（只有一处实现，判据不自己拼请求）----
+    # ---- 这一台宿主上的几件小事（只有一处实现，判据不自己拼请求）----
 
     @classmethod
     def ask(cls, request):
@@ -298,9 +299,9 @@ class OneEditDigestsTheSameDataOnceTest(unittest.TestCase):
     # ---- 判据 ----
 
     def test_a_command_that_changed_nothing_computes_no_digest(self):
-        #   读数取自**一次真跑**：这台窗口离屏（没有真窗口），会话就开在上面。
+        #   读数取自**一次真跑**：这台上没有窗口，会话就开在上面。
         bracket = self.brackets["no change"]
-        print("[T104] the premise: %s, %s cpu(s), offscreen window"
+        print("[T104] the premise: %s, %s cpu(s), a host with no window"
               % (platform.platform(), os.cpu_count()))
         problems = edit_digest_count_problems(bracket["label"], bracket["wanted"], bracket["delta"])
         self.assertEqual(problems, [], " | ".join(problems))

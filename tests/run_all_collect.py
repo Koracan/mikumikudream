@@ -576,12 +576,6 @@ WINDOW_COLD_START_BUDGETS = {
         " fixtures, then runs one bracket each for a read command and an edit command, taking the on-demand phase reading before and after each -- and"
         " every criterion reads that one window's own numbers (the block by name, the set of top-level keys of an ordinary answer, and the"
         " accumulation only ever growing). One bracket is not one window: two launches here would only buy the same readings twice"),
-    "test_104_edit_digest_once": (1, "how many times one edit command digests the same edit data: one offscreen window runs the whole string of ops --"
-        " it opens the real fixtures, warms one cheap frame, then takes one bracket each for a command that changed nothing, one that really changed"
-        " the edit data, and one that writes the same value again (the on-demand phase reading before and after each, plus the undo depth from the"
-        " answer's own state block) -- and every criterion reads that one window's own numbers. One bracket is not one window: more launches would"
-        " only buy the same readings twice, and the three brackets have to run on ONE session to mean anything (a fresh window would reload the"
-        " fixtures and start from an empty memory)"),
     "test_105_evidence_leaves_the_ordinary_answer": (1, "the evidence leaves the ordinary answer: one offscreen window runs the whole string of"
         " requests -- it opens the real fixtures, reads the cells of an ordinary answer and of the answer to the named request (both from that"
         " session's own answers), takes one bracket over an ordinary edit and one over the named request (the on-demand phase reading before and"
@@ -726,12 +720,25 @@ WINDOW_COLD_START_BUDGETS = {
 #:
 #:   * WINDOWLESS_HOST_MODULES：判的事**只碰会话**的那些模块 —— 它们开在一台**没有窗口**的宿主上
 #:     （`mmdm --session start` 起的 mmdm.exe，一个 Qt 进程都不起），所以预算表里没有它们。理由说的是
-#:     "这一族判据要的那条缝为什么在**另一台**宿主上照样成立"（口径一个字不改）。
+#:     "这一族判据要的那条缝为什么在**另一台**宿主上照样成立"（口径一个字不改）。票 08 搬的是
+#:     "形状不变就能搬"的那一小撮；票 14 把**跑脚本驱动的那一族**也搬了过来（那一族从前留在这张表
+#:     的 [script-blocked] 那一类里，见下方 WINDOW_HOST_CLASSES）。
 #:   * WINDOW_HOST_REASONS：留在带窗口的宿主上的那些 —— 每条理由都**点名它属于哪一类**（以 [类别]
-#:     开头，那五类各自的定义见下面的 WINDOW_HOST_CLASSES）。**只有 [script-blocked] 那一类是等
-#:     票 12/13/14 的**（用户已拍 (A)：给没有窗口的宿主装上脚本入口）；其余四类票 14 也不动。
+#:     开头，那几类各自的定义见下面的 WINDOW_HOST_CLASSES）。票 14 之后没有一行还属于
+#:     [script-blocked] 那一类：能搬的都搬了，搬不动的那几行是被**别的原因**留下的（判窗口那一跑的 /
+#:     读数来自界面层里的**进程入口**的 / 判被测形状本身的），理由逐条非空、各自点名自己那一类。
 WINDOWLESS_HOST_MODULES = {
     "test_97_mcp_skeleton": "the mcp wrapper is a **client of the port**: the only host launch in this module is one live port it talks to through the wrapper, and the two requests it puts on that wire are op=status and one named operator (a refusal arm). A host with no window serves both (its table is status / run_operator / run_script / phases / kill / quit), the readings it takes are that answer's own cells (the same bytes on both hosts), and a host that is not a Qt process means this module starts no window at all - so the criterion reads exactly what it read before, one host over",
+    "test_104_edit_digest_once": "the whole family is one string of **run_script** requests on ONE session"
+        " (the real fixtures opened, one cheap frame warmed, then one bracket each for a command that changed"
+        " nothing, one that really changed the edit data, and one that writes the same value again), and"
+        " every criterion reads that run's own numbers: the port's phase account (op=phases, read before and"
+        " after each bracket) and the undo depth out of the answer's own state block. A host with no"
+        " interface layer really runs that script on its own session (a host launch is one mmdm.exe, which"
+        " does not link Qt) and serves the requests this module sends (run_script / phases), so the readings"
+        " are the same bytes one host over; one bracket is not one host - the brackets have to run on ONE"
+        " session to mean anything (a fresh launch would reload the fixtures and start from an empty memory),"
+        " and that is one launch of a host that starts no window at all",
 }
 
 #: 类别的**定义**（唯一一份）：每一条留下的理由都以 [类别] 开头，由 host_distribution_problems() 钉住。
@@ -785,7 +792,6 @@ WINDOW_HOST_REASONS = {
     "test_101_the_queued_request_gets_its_answer": "[script-blocked] the driver is one long run_script that really runs 220 s while a second request queues behind it, and the port's own queue account (waited_ms > 120000, with the environment's 120.0 s tear-down inside that time) is read off that same host. **Ticket 12/13 take this blocker away and ticket 14 moves this module** - this row is its input",
     "test_102_command_phases": "[judged-shape] a command here **is** one script request (a read command is several ops in one request), so the request boundary the phase account is read over is the script's own; and the same session also reads the **widgets** block, which a host with no window does not have at all. Two reasons, and ticket 14's own text keeps this kind out",
     "test_103_world_start_points": "[interface-entry] every criterion is a pair of arms run as timeline_dump requests (the two --preview values, the project file pair, and the script entry's three edit arms): timeline_dump and the script entry are interface-layer entry points",
-    "test_104_edit_digest_once": "[script-blocked] the strings of ops it brackets are run_script requests, and the witness arm reads its two digest values and the undo depth from the lines that script prints: that reading shape survives a host change (the script keeps running, one host over). **Ticket 12/13 take this blocker away and ticket 14 moves this module** - this row is its input",
     "test_105_evidence_leaves_the_ordinary_answer": "[judged-shape] what is judged includes **the set of top-level keys of an ordinary answer**: that set is the answer's own shape, and ticket 14's own text keeps this kind out (it is not a host question)",
     "test_106_the_appearance_leaves_the_ordinary_answer": "[window-run] run_script drives the string (ticket 12/13 take that away), but the **widgets** block is read on that same session and one more launch runs the python entry headless for an in-process timing the port cannot carry: a host with no window has neither",
     "test_107_nothing_replays_unless_someone_names_it": "[window-run] the phase brackets are taken around run_script commands (ticket 12/13 take that away) **and one arm is a window_probe launch** on the window path (frame:5 and two selects compared op by op): window_probe is a process entry point of the interface layer, which ticket 13 does not give that host",
