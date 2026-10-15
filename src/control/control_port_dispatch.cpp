@@ -74,8 +74,24 @@ PortOutcome ControlPort::Impl::do_status(const PendingRequest& item)
     //   中断正在跑的那一条。为什么必须在这条线程上：宿主那条线程此刻可能正卡在一条不合作的长活里
     //   （这正是控制类请求存在的理由），等在它上面收尾等于让排队的那几条调用方一起挂住。它与 kill
     //   读的是**同一处**（clear_the_running_one_and_the_queue 那一个函数），所以两条路不会漂。
+    //
+    //   它**能不能让这一台走**由这一台宿主自己说：生死归那个窗口的那一台在这里答一句**具名拒绝**
+    //   （能收掉它的是关那个窗口），而这一句与"这一台收哪几条"读的是同一处组合 —— 表里的话与两台
+    //   的实况因此不会一强一弱。
 PortOutcome ControlPort::Impl::do_quit(const PendingRequest& item, ControlFacts* facts)
     {
+        //   这一台自己管自己的生死吗（见上面那一段）：不归端口就**什么都不做** —— 不清队列、不置
+        //   那一格标志、更不说一句它做不到的话。
+        if (const char* refusal = control_port_life_refusal(); refusal != nullptr) {
+            PortOutcome refused;
+            refused.op = item.op;
+            refused.context = "execute";
+            refused.refused = true;
+            refused.exit_code = mmdm::exit_code_refused();
+            refused.refusal = refusal;
+            refused.text = refusal;
+            return refused;
+        }
         //   验收注入（判据的开关，不是产品行为）：$MMDM_CONTROL_PORT_QUIT_FAULT=answer-only ⇒ 这条
         //   quit 照旧答（同一封出口码 0 的答案），但**不点名要宿主退**。它给"它真的走了"那一条留一条
         //   会失败的路：没有它，那一条只看得到"答案收到了"（宿主走没走是另一件事，不在答案里）。

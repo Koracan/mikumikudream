@@ -36,8 +36,25 @@ struct ControlPortInterfaceOpDecl {
     const ControlPortOpBlock* block;
 };
 
+//   这一层对「**宿主的生死归谁**」的声明。窗口那一跑里，能把它收掉的只有**眼前那个窗口**（关窗口
+//   那道流程与未保存改动那道保护都在界面层）；端口这一侧停不掉它，所以"让它退"那一条请求在这里
+//   的结局是**具名拒绝**，而不是一句它做不到的话。没有界面层的宿主（命令行点明"起会话"起的那台）
+//   自己就是全部 —— 它没有窗口，也就没有第二个人能停它，所以那一份组合交的是 nullptr。
+//
+//   为什么这也由这一层声明：它说的是"**谁能让这一台停下来**"这个事实，而这个事实只有知道那个窗口
+//   存在的那一层说得出来。核心自己不认得窗口 —— 它读的只是这一份组合（与"这一层加哪几条请求"
+//   同一条路）。
+struct ControlPortLifeOwner {
+    //   这一台自己管自己的生死吗（false = 生死在那个窗口手里，那一条请求**具名拒绝**）。
+    bool the_host_owns_it;
+    //   不归它的时候那一句话（为什么、以及什么都没做）。
+    const char* refusal;
+};
+
 struct ControlPortInterfaceHalf {
     const std::vector<ControlPortInterfaceOpDecl>* ops;
+    //   nullptr = 这一台自己管自己的生死（没有界面层的那一台就是这样）。
+    const ControlPortLifeOwner* life;
 };
 
 //   本前端组合进来的那一半：**每一个前端各定义一次** —— 界面层那一半（src/gui）给出它那几条，

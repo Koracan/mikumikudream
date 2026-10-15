@@ -93,7 +93,8 @@ def fold(text, limit=500):
 def environment(data_dir):
     """一次调用的环境：**不继承**跑它那台机器上的注入与数据目录（每一格点名给或不给）。"""
     env = dict(os.environ)
-    for name in ("MMDM_SESSION_HOST_PUBLISH", "MMDM_CONTROL_PORT_QUIT_FAULT",
+    for name in ("MMDM_SESSION_HOST_PUBLISH", "MMDM_SESSION_HOST_CLAIM_HOLD",
+                 "MMDM_CONTROL_PORT_QUIT_FAULT",
                  "MMDM_CONTROL_PORT_SEND_FAULT", "MMDM_CONTROL_PORT_MODAL", "MMDM_DATA_DIR",
                  "MMDM_DATA_MODE", "QT_QPA_PLATFORM", "MMDM_UI_LANG"):
         env.pop(name, None)

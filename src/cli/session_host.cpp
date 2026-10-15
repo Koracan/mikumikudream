@@ -60,6 +60,13 @@ constexpr int kStopWaitMs = 10000;
 //   停一拍之间的间隔（毫秒）。
 constexpr int kPollMs = 50;
 
+//   认领那份端口文件的重试：一个文件"在、却读不回来"可能只是另一台正在认领它（那几微秒里它还没
+//   写完自己那一行），所以停一拍重读；到点还是读不回来就点名拒绝。拍数与那个界都是"别猜"的代价，
+//   不是性能指标。
+constexpr int kClaimAttempts = 20;
+constexpr int kClaimWaitMs = 1000;
+constexpr int kClaimPollMs = 50;
+
 // ============================ 报出来的那几行 ============================
 //
 //   同一个形状（key=value，空格分开）：
@@ -356,21 +363,9 @@ PortFile read_the_port_file()
     return file;
 }
 
-//   写**自己**那一份：只在宿主真的绑上了端口之后（它上面那几格来自那一次绑定的结论）。
-bool write_the_port_file(const std::string& path, const std::string& address, int port, long long pid,
-                         std::string* problem)
+//   这一台报出自己那一份的正文（形状与窗口那一跑写的是同一份）。
+std::string port_file_body(const std::string& address, int port, long long pid)
 {
-    if (path.empty()) {
-        *problem = "this program reports no portable data root";
-        return false;
-    }
-    //   仓里既有的规矩：写文件之前先把数据根建出来。
-    const mmdm::DataDirs dirs = mmdm::resolve_data_dirs();
-    std::string ensure_error;
-    if (!mmdm::ensure_data_dirs(dirs, &ensure_error)) {
-        *problem = "the portable data root could not be made ready (" + ensure_error + ")";
-        return false;
-    }
     std::string body = "{";
     body += json::quote("address") + ":" + json::quote(address);
     body += "," + json::quote("port") + ":" + json::integer(port);
@@ -379,18 +374,69 @@ bool write_the_port_file(const std::string& path, const std::string& address, in
     body += "," + json::quote("authentication") + ":" + json::quote("none");
     body += "," + json::quote("limits") + ":" + control_port_limits_json();
     body += "}\n";
-    std::ofstream output(path.c_str(), std::ios::binary | std::ios::trunc);
-    if (!output.good()) {
-        *problem = "cannot write " + path;
-        return false;
+    return body;
+}
+
+std::wstring wide_path(const std::string& utf8)
+{
+    if (utf8.empty()) return std::wstring();
+    const int size = ::MultiByteToWideChar(CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()),
+                                           nullptr, 0);
+    if (size <= 0) return std::wstring();
+    std::wstring out(static_cast<std::size_t>(size), L'\0');
+    ::MultiByteToWideChar(CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), out.data(), size);
+    return out;
+}
+
+//   认领那份文件：**不存在才写**（CreateFileW 的 CREATE_NEW 就是"独占创建"）。
+//
+//   为什么不能"先看有没有、再写"：这份数据根上两份文件只能留一份，而两次发起几乎同时发生时**两边
+//   都可能先看过、且都没看见** —— 于是会起两台，其中一台谁也找不到（那份文件只剩一个人写的）。
+//   独占创建把"有没有"与"写进去"捏成同一步：赢的认领成功，输的在这里读到的就是赢的那一台。
+//
+//   三条结局：Mine = 认领到了（文件里就是这一台）；Taken = 已经有一份（调用点去读它、判活）；
+//   Failed = 写不了（数据根拿不到 / 建不出来 / 写不下去）。
+enum class Claim { Mine, Taken, Failed };
+
+Claim claim_the_port_file(const std::string& path, const std::string& body, std::string* problem)
+{
+    if (path.empty()) {
+        *problem = "this program reports no portable data root, so there is nowhere a host could "
+                   "publish itself";
+        return Claim::Failed;
     }
-    output << body;
-    output.flush();
-    if (!output.good()) {
-        *problem = "cannot write " + path;
-        return false;
+    //   仓里既有的规矩：写文件之前先把数据根建出来。
+    const mmdm::DataDirs dirs = mmdm::resolve_data_dirs();
+    std::string ensure_error;
+    if (!mmdm::ensure_data_dirs(dirs, &ensure_error)) {
+        *problem = "the portable data root could not be made ready (" + ensure_error + ")";
+        return Claim::Failed;
     }
-    return true;
+    const std::wstring native = wide_path(path);
+    if (native.empty()) {
+        *problem = "the port file path cannot be read as a Windows path";
+        return Claim::Failed;
+    }
+    HANDLE handle = ::CreateFileW(native.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_NEW,
+                                  FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (handle == INVALID_HANDLE_VALUE) {
+        const DWORD why = ::GetLastError();
+        if (why == ERROR_FILE_EXISTS || why == ERROR_ALREADY_EXISTS) return Claim::Taken;
+        *problem = "cannot create " + path + " (Win32 error " + std::to_string(why) + ")";
+        return Claim::Failed;
+    }
+    DWORD written = 0;
+    const bool wrote =
+        ::WriteFile(handle, body.data(), static_cast<DWORD>(body.size()), &written, nullptr) != 0 &&
+        written == static_cast<DWORD>(body.size());
+    ::CloseHandle(handle);
+    if (!wrote) {
+        //   别留一份读不回来的东西在那儿挡着后面的每一次发起。
+        ::DeleteFileW(native.c_str());
+        *problem = "cannot write " + path;
+        return Claim::Failed;
+    }
+    return Claim::Mine;
 }
 
 //   收掉那一份端口文件：**只动这一个文件**，而且只当它还是**这一台**写的（端口号对得上、pid 也
@@ -668,29 +714,9 @@ int run_the_host(const SessionGesture& gesture)
     host.session().set_viewport_size(kCanvasWidth, kCanvasHeight);
     mmdm::ControlPort& port = host.port();
 
-    //   这个数据根上至多一台宿主：父进程已经问过一次，这里**再问一次** —— 两次发起的父进程几乎
-    //   同时看那份文件时，两个子进程都绑得上各自的端口，而那份文件只能写一份。问的是同一处、
-    //   说的也是同一句话（父进程那一次是"起之前"，这一处是"绑之前"）。
-    {
-        const SocketWorld sockets;
-        const HostLook here = look_for_the_host();
-        //   socket 库起不来时这一问本身就答不出来：那就不当"这个数据根上是空的"（一个没有读数的
-        //   空号），而是照旧往下走 —— start_the_wire 那一处读的是同一份结果，它会把"起不来"具名
-        //   说出来（那一句顺着父子那根管子回到父进程手里）。
-        if (sockets.ready) {
-            if (here.state == HostHere::Alive) {
-                say(mmdm::log_line(mmdm::LogLevel::Fail, already_serving_text(here, "--session host")));
-                return mmdm::exit_code_refused();
-            }
-            if (here.state == HostHere::Stale) warn(stale_file_text(here));
-            if (here.state == HostHere::Unreadable) {
-                say(mmdm::log_line(mmdm::LogLevel::Fail,
-                                   std::string("--session host: ") + here.why + "; nothing was done"));
-                return mmdm::exit_code_refused();
-            }
-        }
-    }
-
+    //   这个数据根上至多一台宿主：父进程已经问过一次，真正的收口在下面那一次**独占创建**里
+    //   （父进程哪一次两次发起几乎同时"先看"都看不出东西）。这一处先启动线那一侧 —— 认领要报出
+    //   端口号，那个号是绑出来的。
     const mmdm::PortWireStart wire = port.start_the_wire(gesture.port);
     if (wire.refused) {
         //   开不起来 = **具名拒绝**：什么都不做（宿主不跑），进程按 rc=2 退出。这一句顺着发布那根
@@ -700,17 +726,52 @@ int run_the_host(const SessionGesture& gesture)
     }
 
     //   ---- 报出自己：这个数据根上有一台宿主在服务（那份端口文件） ----
-    //   写在发布那一行**之前**：父进程印出"起成了"的时候，那份文件已经在数据根里了（否则"看见它"
-    //   与"收掉它"这件事有一个看不见的窗口）。
+    //   在发布那一行**之前**认领：父进程印出"起成了"的时候，那份文件已经在数据根里了（否则"看见它"
+    //   与"收掉它"这件事有一个看不见的窗口）。而认领是**独占创建** —— 两次发起几乎同时发生时
+    //   两个子进程都绑得上各自的端口，但那份文件只能留一份，"谁认领到"与"写进去"必须是同一步。
     const PortFile file = read_the_port_file();
-    std::string write_problem;
-    if (!write_the_port_file(file.path, wire.address, wire.port, current_process_id(),
-                             &write_problem)) {
-        //   报不出自己 = 这个数据根上的宿主看不见、也收不掉 ⇒ 什么都不留：把线收回来，按 rc=2 退出
-        //   （父子那根管子把这一句交回去）。
+    const std::string body = port_file_body(wire.address, wire.port, current_process_id());
+    std::string claim_problem = "another host is claiming this data root right now";
+    bool claimed = false;
+    //   验收注入（判据的开关，不是产品行为）：$MMDM_SESSION_HOST_CLAIM_HOLD=<ms> ⇒ 认领之前等这么久。
+    //   它把"两次发起几乎同时发生"这个局面**按构造**开出来（不开的话那要靠两个进程启动的时间差去
+    //   撞），别的什么都不做 —— 与 $MMDM_SESSION_HOST_PUBLISH=silent 同族。
+    if (const char* const hold = std::getenv("MMDM_SESSION_HOST_CLAIM_HOLD");
+        hold != nullptr && *hold != '\0') {
+        std::this_thread::sleep_for(std::chrono::milliseconds(std::strtoll(hold, nullptr, 10)));
+    }
+    const long long claim_deadline = now_ms() + kClaimWaitMs;
+    for (int attempt = 0; attempt < kClaimAttempts; ++attempt) {
+        const Claim claim = claim_the_port_file(file.path, body, &claim_problem);
+        if (claim == Claim::Mine) {
+            claimed = true;
+            break;
+        }
+        if (claim == Claim::Failed) break;
+        //   已经有一份：走**同一处**判活（读它 + 连一次问答问它是谁）。
+        const HostLook there = look_for_the_host();
+        if (there.state == HostHere::Alive) {
+            //   这一台上真的有一台在服务 ⇒ 什么都不留：把线收回来，报那一句具名拒绝（父子那根管子
+            //   把它交回父进程手里）。
+            port.stop();
+            say(mmdm::log_line(mmdm::LogLevel::Fail, already_serving_text(there, "--session host")));
+            return mmdm::exit_code_refused();
+        }
+        if (there.state == HostHere::Stale) {
+            //   它已经把那一份陈旧的清掉了（清的动作只动那一个文件），再认领一次。
+            if (there.cleared) warn(stale_file_text(there));
+            continue;
+        }
+        //   读不回来：可能是另一台**正在**认领这一份数据根（它刚把文件建出来、还没写完那几微秒）。
+        //   停一拍重读；到点还是读不回来就点名拒绝 —— 不猜，也绝不去动别人的文件。
+        claim_problem = there.why.empty() ? claim_problem : there.why;
+        if (now_ms() >= claim_deadline) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(kClaimPollMs));
+    }
+    if (!claimed) {
         port.stop();
         say(mmdm::log_line(mmdm::LogLevel::Fail,
-                           "--session host: this host cannot publish itself (" + write_problem +
+                           "--session host: this host cannot claim " + file.path + " (" + claim_problem +
                                "), so nothing could see it or ask it to go down; the port was taken "
                                "down again and nothing is left running"));
         return mmdm::exit_code_refused();
@@ -998,7 +1059,8 @@ int stop_the_host()
     const int port = here.port;
 
     //   ② 一条**控制类**请求：quit。它绕过队列（宿主那条线程被卡住时也答得出来），答案不带任何
-    //      会话读数，而它自己那一侧会清队列、中断正在跑的那一条，然后宿主收摊。
+    //      会话读数 —— 生死归自己的那一台会清队列、中断正在跑的那一条，然后收摊；生死归眼前那个
+    //      窗口的那一台**具名拒绝**（能收掉它的是关那个窗口）。
     const PortExchange exchange = exchange_with_the_host(port, "{\"op\":\"quit\"}");
     if (!exchange.connected) {
         refuse("--session stop: " + exchange.problem +
@@ -1012,7 +1074,25 @@ int stop_the_host()
         return mmdm::exit_code_refused();
     }
 
-    //   ③ 等它真的走。判定看的是那个端口还答不答应，不是那封答案里的自报：
+    //   ③ 那封答案自己说了什么。它是控制类，所以它拒了也是同一封信封（refused / exit_code /
+    //      refusal 那三格）：宿主说"我不走"的时候**不等** —— 等 10 s 再报一句"跑了但判定为否"，
+    //      就是拿一段时间替掉一句**具名事实**。原样把宿主那句话报出去，码也用它那一个。
+    std::string answer_code_text;
+    const long long answer_code = json_field_of(exchange.body, "exit_code", &answer_code_text)
+                                      ? std::strtoll(answer_code_text.c_str(), nullptr, 10)
+                                      : -1;
+    if (answer_code == mmdm::exit_code_refused()) {
+        std::string said;
+        json_field_of(exchange.body, "refusal", &said);
+        std::string line = "--session stop: the host at " + std::string(control_port_loopback_address()) +
+                           ":" + std::to_string(port) + " did not take itself down: " +
+                           (said.empty() ? std::string("it refused this request") : said);
+        if (said.find("nothing was done") == std::string::npos) line += "; nothing was done";
+        refuse(line);
+        return mmdm::exit_code_refused();
+    }
+
+    //   ④ 等它真的走。判定看的是那个端口还答不答应，不是那封答案里的自报：
     //      0 = 它跑了而且判定为是（走了）；1 = 它跑了但判定为否（到点还在答应）。两个码都是
     //      mmdm::exit_code_judged() 那一份映射里的数。
     const long long deadline = now_ms() + kStopWaitMs;

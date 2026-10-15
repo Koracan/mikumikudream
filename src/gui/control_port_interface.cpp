@@ -64,7 +64,17 @@ const std::vector<ControlPortInterfaceOpDecl> kOps = {
      "", &kWindowOnDemand},
 };
 
-const ControlPortInterfaceHalf kHalf = {&kOps};
+// ---- 宿主的生死归谁（这一层说得出来）----
+//
+//   窗口这一跑的生死在**那个窗口**手里：收掉它的那一步是关窗口（未保存改动那道保护、那条内置脚本
+//   都在界面层），端口这一侧一步都做不了。所以"让它退"那一条在这里的结局是**具名拒绝** —— 一句
+//   它做得到的话，而不是一句它做不到的话。
+const ControlPortLifeOwner kLife = {
+    false,
+    "control_port: refusing: this host's life belongs to the window in front of it, and closing that "
+    "window is what takes it down; the port cannot end this host; nothing was done"};
+
+const ControlPortInterfaceHalf kHalf = {&kOps, &kLife};
 
 }  // namespace
 

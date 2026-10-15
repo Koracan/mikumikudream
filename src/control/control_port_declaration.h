@@ -177,6 +177,11 @@ const std::vector<ControlPortField>& control_port_control_absent_fields();
 //   会话读数。
 const std::vector<ControlPortField>& control_port_control_block_fields();
 
+//   这一台宿主的生死归谁：**非空** = 不归端口（那是一句具名拒绝），空 = 这一台自己管自己的生死
+//   （"让它退"那一条真的让它走）。它由**两半的组合**给出（跟逐 op 表同一处来源）：界面层那一半说
+//   得出"窗口那一台"（只有它知道那个窗口存在），没有界面层的那一台根本没人能替它说。
+const char* control_port_life_refusal();
+
 // ---- 协议号与那几处名字 ----
 //
 //   端口那三条事实（无鉴权 / 只绑回环 / 不是安全边界）不是 .exe 的调用面：它们的**文字**住在

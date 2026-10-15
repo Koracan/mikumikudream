@@ -783,11 +783,22 @@ def sha256_file(path):
     return hashing.sha256_file(path)
 
 
-def run_cli(*argv):
-    """命令行那一侧（判「同一个参数组合得到同一句结论与同一份字节」时用）。"""
+def run_cli(*argv, env=None):
+    """命令行那一侧（判「同一个参数组合得到同一句结论与同一份字节」时用）。
+
+    env 是**这一跑的环境**（给的是哪一份数据根就说哪一份）；不给就照旧继承当下的环境。
+    """
+    environ = None if env is None else dict(env)
+    if environ is not None:
+        #   判据不许继承跑它那台机器上的注入与数据目录：每一格都**点名**给或不给（与 Port 同一条口径）。
+        for name in ("MMDM_DATA_DIR", "MMDM_DATA_MODE", "QT_QPA_PLATFORM", "MMDM_SESSION_HOST_PUBLISH",
+                     "MMDM_SESSION_HOST_CLAIM_HOLD", "MMDM_CONTROL_PORT_QUIT_FAULT",
+                     "MMDM_CONTROL_PORT_SEND_FAULT", "MMDM_CONTROL_PORT_MODAL"):
+            environ.pop(name, None)
+        environ.update(env)
     proc = subprocess.run([os.path.join(ROOT, "build", "mmdm.exe")] + list(argv),
                           capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          cwd=ROOT, timeout=900)
+                          cwd=ROOT, timeout=900, env=environ)
     return proc
 
 
@@ -2378,12 +2389,70 @@ class TheBusyWindowDoesNotFreezeThePortTest(unittest.TestCase):
 # ============================ 控制类请求：答案不依赖窗口线程 ============================
 
 
+#: 窗口那一台上一条 quit 的实况：生死归**眼前那个窗口**（能收掉它的那一步是关窗口），所以端口
+#: 这一侧**具名拒绝**，而那一句点名那一件说了算的东西。
+def window_host_quit_problems(answer):
+    """窗口那一台上一条 quit 该有的几样：**具名拒绝**（refused / exit_code=2）、那句话点名那一件
+    说了算的东西（眼前那个窗口）与"什么都没做"，以及一封**控制类**的信封（不带会话读数）。
+    空 = 一致。
+
+    这台宿主的生死在那个窗口手里：关窗口那一步（未保存改动那道保护在内）住在界面层，端口这一侧
+    做不到。所以它答一句它做得到的话 —— 而不是答"成了"再把那一台原地留在那儿。
+    """
+    problems = []
+    if not isinstance(answer, dict):
+        return ["the quit got no answer at all: %r" % (answer,)]
+    said = str(answer.get("refusal") or "")
+    if answer.get("refused") is not True:
+        problems.append("quit on a window host is not a refusal (refused=%r, exit_code=%r, text=%r)"
+                        % (answer.get("refused"), answer.get("exit_code"), fold(answer.get("text"))))
+    if answer.get("exit_code") != 2:
+        problems.append("that refusal does not carry the refusal exit code: exit_code=%r"
+                        % (answer.get("exit_code"),))
+    if not said.strip():
+        problems.append("the refusal carries no sentence saying why: %r" % (answer.get("refusal"),))
+    elif "window" not in said:
+        problems.append("the refusal does not name the window that decides this host's life: %s"
+                        % fold(said))
+    if "nothing was done" not in said:
+        problems.append("the refusal does not say that nothing was done: %s" % fold(said))
+    if "state" in answer:
+        problems.append("that answer carries the state block (quit is control-class, so its answer "
+                        "carries no session readings): %r" % sorted(answer))
+    return problems
+
+
+def command_line_stop_problems(proc, port, seconds):
+    """命令行那条手势打在窗口那一台上：rc=2、stdout 一个字节都没有、点名那一台并带上宿主自己那
+    句话，而且**不拖成一段时间**（"跑了但判定为否"那一档要等的那个界是 10 s）。空 = 一致。"""
+    problems = []
+    if proc.returncode != 2:
+        problems.append("--session stop reported rc=%r (a named refusal is 2): stdout=%r stderr=%r"
+                        % (proc.returncode, fold(proc.stdout), fold(proc.stderr)))
+    if proc.stdout.strip():
+        problems.append("--session stop printed %r on stdout although nothing happened"
+                        % fold(proc.stdout))
+    if str(port) not in (proc.stderr or ""):
+        problems.append("that refusal does not name the host it asked: %s" % fold(proc.stderr))
+    if "window" not in (proc.stderr or ""):
+        problems.append("that refusal does not carry the host's own sentence about the window: %s"
+                        % fold(proc.stderr))
+    if seconds >= 5.0:
+        problems.append("--session stop took %.1fs -- it waited for the host to go away instead of "
+                        "reporting the refusal the host gave it" % seconds)
+    return problems
+
+
 class TheControlClassCarriesNoSessionReadingsTest(unittest.TestCase):
     # 控制类请求（kill 是第一条）的答案**不依赖窗口线程**，所以它一格会话读数都不带：那几格在这条
     # 路上是"没有"（不在响应里），而不是上一次的旧值。
     #
     # 会话先真的有读数（装载模型）—— 一个从没读过会话的端口里，"响应里没有 state"是碰巧，不是判出来
     # 的东西。
+    #
+    # 这一族里还判**同一张表上那一行在两台宿主上的实况**（quit）：kill 杀掉的是活，quit 问的是
+    # 这一台宿主的**生死**，而生死归谁由这一台自己说。**窗口这一台**的生死在那个窗口手里 ⇒ 它答
+    # 一句**具名拒绝**，而且那一封同样是控制类那封（下面那几条读数与反证都在这一处）。
 
     @classmethod
     def setUpClass(cls):
@@ -2400,6 +2469,9 @@ class TheControlClassCarriesNoSessionReadingsTest(unittest.TestCase):
         cls.unknown_field = cls.port.ask_json({"op": "kill", "definitely_not_a_field": 1})
         #   status 也进了这一类（票 04）：它由端口线程答，所以它那一封同样一格会话读数都不带。
         cls.status = cls.port.ask_json({"op": "status"})
+        #   让**这一台**（带窗口那一台）退：它的生死在那个窗口手里，所以端口这一侧是**具名拒绝**
+        #   （关窗口才是把它收掉的那一步）—— 这一封同样是控制类那封。
+        cls.quit = cls.port.ask_json({"op": "quit"})
         #   普通那一封（带会话读数与活控件读数的）从一条窗口线程答的读数请求里读。
         cls.after = cls.port.ask_json({"op": WIDGET_OP})
 
@@ -2419,7 +2491,8 @@ class TheControlClassCarriesNoSessionReadingsTest(unittest.TestCase):
     def test_the_control_class_answer_carries_no_session_reading(self):
         for name, response in (("nothing was running", self.nothing),
                                ("the request was refused", self.takes_nothing),
-                               ("a status request", self.status)):
+                               ("a status request", self.status),
+                               ("quit on a window host", self.quit)):
             with self.subTest(case=name):
                 problems = control_class_problems(response)
                 self.assertEqual(problems, [], "%s" % problems)
@@ -2532,6 +2605,77 @@ class TheControlClassCarriesNoSessionReadingsTest(unittest.TestCase):
                          "the queue is not empty after those: %r" % self.after["queue"])
         self.assertEqual(int(self.after["queue"]["cleared"]), 0,
                          "something was cleared: %r" % self.after["queue"])
+
+    #   ---- quit 打在**窗口这一台**上：具名拒绝，而且什么都没做 ----
+
+    def test_quit_on_a_window_host_is_refused_by_name(self):
+        #   同一张表上那一行说的是两台宿主的实况：生死归自己的那一台照它说的走（真的退）；生死归
+        #   这个窗口的这一台答一句**具名拒绝** —— 能收掉它的是关窗口那一步，端口做不到。
+        problems = window_host_quit_problems(self.quit)
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_that_refusal_did_nothing_and_the_host_is_still_serving(self):
+        #   一句具名拒绝要配得上"什么都没做"：那一台照旧在这一份数据根上服务，而且**它自己那份文件
+        #   里写的还是它**（拒绝不是"我把它收掉了但没告诉你"）。
+        status = self.port.ask_json({"op": "status"})
+        self.assertEqual(int(status.get("port", 0)), self.port.port,
+                         "the host stopped answering its own port after that refusal: %r"
+                         % fold(json.dumps(status)))
+        self.assertIsNone(self.port.proc.poll(),
+                          "the window process is gone although the port refused to take it down")
+        published = self.port.port_file
+        self.assertIsNotNone(published, "the host's own port file is gone after that refusal: %s"
+                             % sorted(os.listdir(os.path.join(self.port.data, "config"))))
+        self.assertEqual(int(published["port"]), self.port.port,
+                         "the port file no longer names the host that is still serving: %r" % published)
+        #   而会话那一侧也照旧：那一封拒绝没有清队列（队是空的、什么都没被清掉）。
+        self.assertEqual(int(self.after["queue"]["depth"]), 0, "the queue is not empty: %r" % self.after["queue"])
+        self.assertEqual(int(self.after["queue"]["cleared"]), 0,
+                         "that refusal cleared something: %r" % self.after["queue"])
+
+    def test_the_command_line_gesture_reports_that_named_fact(self):
+        #   命令行那条手势打在这一台上：它报的是**宿主自己那句话**（一句具名事实），而不是等 10 s
+        #   之后报一句"跑了但判定为否" —— 那一段等待把一句事实换成了一段时间。
+        env = dict(os.environ)
+        env["MMDM_DATA_DIR"] = self.port.data
+        began = time.time()
+        stopped = run_cli("--session", "stop", env=env)
+        elapsed = time.time() - began
+        problems = command_line_stop_problems(stopped, self.port.port, elapsed)
+        self.assertEqual(problems, [], "\n".join(problems))
+        #   这一台照旧活着（那条手势什么都没做），而且它那份文件还在。
+        self.assertIsNone(self.port.proc.poll(), "the window process is gone after --session stop")
+        self.assertTrue(os.path.isfile(os.path.join(self.port.data, "config", PUBLISHED_FILE)),
+                        "--session stop removed the port file of a host that is still serving")
+
+    def test_a_quit_answer_that_says_it_went_down_goes_red(self):
+        #   反证：同一处判定喂一封"它答应了"的 quit（exit_code=0）必须红；喂一封没点名那个窗口的
+        #   拒绝也必须红；喂一封带着 state 的（不是控制类那封）也必须红。
+        good = {"refused": True, "exit_code": 2,
+                "refusal": "control_port: refusing: this host's life belongs to the window in front of "
+                           "it; nothing was done"}
+        self.assertEqual(window_host_quit_problems(good), [], "the control group is red to begin with")
+        agreed = dict(good, refused=False, exit_code=0,
+                      text="quit ran: this answer goes out and then the host exits")
+        problems = window_host_quit_problems(agreed)
+        self.assertTrue(problems, "an answer that says the host went down is still green: this "
+                                  "criterion would never notice the window host staying where it was")
+        self.assertIn("not a refusal", "\n".join(problems))
+        nameless = dict(good, refusal="control_port: refusing: nothing was done")
+        self.assertTrue(window_host_quit_problems(nameless),
+                        "a refusal that does not name what decides this host's life is still green")
+        carrying = dict(good, state={})
+        self.assertTrue(window_host_quit_problems(carrying),
+                        "a control-class answer that carries session readings is still green")
+        #   命令行那一侧：rc=1（"跑了但判定为否"）与那一段 10 s 的等待都必须红。
+        slow = subprocess.CompletedProcess([], 1, "",
+                                           "[SESSION] stop address=127.0.0.1 port=1 exit_code=1 "
+                                           "reason=\"the port kept answering\"")
+        problems = command_line_stop_problems(slow, 1, 10.4)
+        self.assertTrue(problems, "a stop that waits 10 s and reports 'judged no' is still green")
+        joined = "\n".join(problems)
+        self.assertIn("rc=1", joined)
+        self.assertIn("10.4s", joined)
 
 
 # ============================ kill：窗口线程被卡住时唯一的出口 ============================

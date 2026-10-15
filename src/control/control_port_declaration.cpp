@@ -91,15 +91,23 @@ const std::vector<ControlPortOpDecl>& control_port_shared_ops()
         //   开队列，做的是"走之前那一步收尾"（清队列时每条排队的请求各回一句具名拒绝、中断正在跑的
         //   那一条），答案出去之后宿主收摊。谁发起它、父进程怎么有界等它，住在命令行那一侧
         //   （cli/session_host.cpp 的 --session start / stop）。
+        //
+        //   这一行说的是**两台宿主**上的实况（这张表是共享那一半，两台读的是同一行）：生死归自己
+        //   的那一台照上面那句走；生死归眼前那个窗口的那一台**具名拒绝**（见 control_port_life_refusal()
+        //   —— 那一句话由知道那个窗口存在的那一层给）。所以这一行**不说**"它一定退"，而是说清楚
+        //   两种结局各自是什么。
         {"quit",
-         "ask this host to go down: it answers, clears the queue that is waiting (each one refused by "
-         "name), interrupts what is running, and then the host exits",
+         "ask this host to go down: if this host owns its own life it answers, clears the queue that is "
+         "waiting (each one refused by name), interrupts what is running, and then it exits; if its life "
+         "belongs to the window in front of it, it refuses by name instead (the port cannot end that host)",
          "", true,
          "it is the one request that ends the thing answering it, so it must not be queued behind "
          "whatever the host's thread is doing: a host whose port is still there but whose thread is "
          "stuck would otherwise be a host nobody can stop (and the requests waiting behind that stuck "
          "one would have nobody left to answer them). Its answer carries no session readings (nothing "
-         "on that thread takes part in it)", nullptr},
+         "on that thread takes part in it). A host whose life belongs to the window it shows answers "
+         "the same request with a refusal by name — the port cannot end that one, and an answer that "
+         "said it would go down would be a lie", nullptr},
     };
     return kOps;
 }
@@ -131,6 +139,18 @@ const std::vector<ControlPortOpDecl>& control_port_ops()
     static const std::vector<ControlPortOpDecl> kOps = composed_ops();
     return kOps;
 }
+
+//   这一台宿主的生死归谁：读的是**同一个组合**（control_port_interface_half()）—— 界面层那一半
+//   声明"窗口那一台"时交出那一句话，没有界面层的那一台交的是"没有这一层"，于是这里答"归它自己"。
+//   它排在 composed_ops 之后、用的也是同一处来源，所以"这台宿主收哪几条"与"这台宿主能不能自己停"
+//   不会各说各的。
+const char* control_port_life_refusal()
+{
+    const ControlPortInterfaceHalf* half = control_port_interface_half();
+    if (half == nullptr || half->life == nullptr || half->life->the_host_owns_it) return nullptr;
+    return half->life->refusal;
+}
+
 //   控制类那一张表：逐 op 表里 control == true 的那几行原样搬过来（连字符串指针都是同一份）——
 //   「哪几条在控制类里、它们收什么、为什么」只有一个答案。界面层那一半那几条都不是控制类，
 //   所以这一张表在两台宿主上逐行相同。
