@@ -168,9 +168,10 @@ def apply_registry(text, table, mapping):
 #: 整族复制过去，否则那份 run_all.py 在 import 那一句就死了 —— 判据会红在一个与被测行为无关的地方。
 RUNNER_PARTS = ("run_all.py", "run_all_graph.py", "run_all_collect.py", "run_all_plan.py",
                 "run_all_worker.py", "run_all_report.py", "run_all_lock.py", "tmp_root.py",
-                # 逐用例的「这一次判不了」那条信号的家（票 14）：run_all_collect 从它 import 来
-                # 接住它 —— 假仓库里少这一份，那份 run_all_collect 在 import 那一句就死了。
-                "not_judged.py")
+                #   两份都是「自己住一个文件、由别人 import」的那一类，假仓库里少哪一份，那份 run_all
+                #   就在 import 那一句死：not_judged.py 是逐用例那条「这一次判不了」信号的家；
+                #   run_all_subtree.py 是「块起的子树」那一层。
+                "not_judged.py", "run_all_subtree.py")
 
 
 def runner_family_texts():
@@ -286,13 +287,16 @@ def start(repo, *args, **kwargs):
     """起一份**还没结束**的整跑（判据要的是「第二份撞上第一份」那一刻，所以不能等它跑完）。
 
     环境与 run() 一模一样（假构建图那条 env 照样生效），所以两条缝读的是同一样东西。
+
+    `stdin=` 是给「整跑被硬杀」那一族留的：整跑原样把它交给块，块再原样交给它起的东西 ——
+    于是判据手里有一根**活得过整跑**的管子（写端全关 = 那棵树全不在进程表里了）。
     """
     env = dict(os.environ)
     env.update(fake_ninja_env_from(repo))
     env.update(kwargs.pop("env", None) or {})
-    return subprocess.Popen(runner_argv(repo, *args), stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE, text=True, encoding="utf-8",
-                            errors="replace", cwd=repo, env=env)
+    return subprocess.Popen(runner_argv(repo, *args), stdin=kwargs.pop("stdin", None),
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                            encoding="utf-8", errors="replace", cwd=repo, env=env)
 
 
 def finish(proc):

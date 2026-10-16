@@ -18,6 +18,7 @@ from run_all_collect import (COLD_START_COMMAND_SAMPLE, DEFAULT_PATTERN, FOREIGN
                              subtest_of, tier_modules, transcript_of)
 from run_all_plan import declaration_of, partition_digest, partition_problems, plan_blocks
 from run_all_report import flat_reason, reason_first_line
+from run_all_subtree import subtree_line, this_block_is_held
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -452,6 +453,10 @@ def worker_main(args):
     #   只是这一次它同时**落到磁盘上**（block 自己的那份现场），硬杀 / 自杀也留得下。
     stream = scene.stream()
     with contextlib.redirect_stdout(stream), contextlib.redirect_stderr(stream):
+        #   这一块（以及它起的一切）此刻归谁管：**先说一遍**再跑用例。挂不上去时这一行就是那台
+        #   机器上的现场（那种状态下整跑被硬杀会留下窗口），它进这一块的转录，不静默。
+        state, held_why = this_block_is_held()
+        print(subtree_line(state, held_why), flush=True)
         result = unittest.TextTestRunner(verbosity=2, stream=stream,
                                          resultclass=scene_result(scene)).run(guarded_suite([suite_of(ran, suite)]))
     payload.update({

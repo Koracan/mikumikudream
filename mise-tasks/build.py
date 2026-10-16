@@ -34,6 +34,7 @@ import pinned_python  # noqa: E402 —— 「解释器在盘上且是 pin 认的
 
 GUI_GUARD = os.path.join(ROOT, "tools", "gui_cache_guard.py")
 QT_RESOLVER = os.path.join(ROOT, "tools", "verify_qt.py")
+HOLDER_TOOL = os.path.join(ROOT, "tools", "build_dir_holders.py")
 
 ENV_PYTHON_ROOT = "MMDM_PYTHON_ROOT"
 ENV_BUILD_DIR = "MMDM_BUILD_DIR"
@@ -110,6 +111,27 @@ def toolchain_hint(label):
     return env(cmake_driver.ENV_NAMES[label], cmake_driver.DEFAULTS.get(label, label))
 
 
+def who_is_holding_the_products(build_dir, python):
+    """构建失败时**点名**是谁按着这份产物（一个还在跑的窗口就按着 build/mmdm_gui.exe）。-> [行]
+
+    链接器只会说「无法打开文件」—— 那句话不说**是谁**按着它，于是下一个人先怀疑源码坏了。
+    这个工具**只看不动**：它一个进程都不收（收那件事是整跑自己的活），报告本身也是有界的。
+    看不见就如实说看不见（它自己那句 could not look），不静默。
+    """
+    if not os.path.isfile(HOLDER_TOOL):
+        return ["the holder tool is missing (%s), so nothing this host can see is named here"
+                % HOLDER_TOOL]
+    try:
+        proc = subprocess.run([python, HOLDER_TOOL, "--build-dir", build_dir], capture_output=True,
+                              text=True, encoding="utf-8", errors="replace")
+    except OSError as exc:
+        return ["the holder tool could not be started: %s" % exc]
+    lines = [line for line in (proc.stdout or "").splitlines() if line.strip()]
+    if lines:
+        return lines
+    return ["the holder tool said nothing (rc=%s)" % proc.returncode]
+
+
 def main(argv):
     root = os.path.abspath(ROOT)
     build_dir = os.path.abspath(env(ENV_BUILD_DIR) or os.path.join(root, "build"))
@@ -182,6 +204,10 @@ def main(argv):
     if built.returncode != 0:
         fail("build failed (cmake --build rc=%d); %s was NOT rebuilt, do not trust a stale exe"
              % (built.returncode, os.path.join(build_dir, "mmdm.exe")))
+        #   一句「打不开」不够：一个被中断过的整跑会把它起过的窗口留在机器上，而那些窗口按着的
+        #   正是这棵树 build 目录里的产物。所以这里点名它看得见的那些（只读、有界）。
+        for line in who_is_holding_the_products(build_dir, python):
+            fail(line)
         return EXIT_BUILD
 
     exe = os.path.join(build_dir, "mmdm.exe" if os.name == "nt" else "mmdm")

@@ -27,7 +27,8 @@ from run_all import block  # noqa: E402 —— 块声明的唯一入口（ADR-00
 #: 假仓库里要放**真的**那几份。自动候选的顺序只有一份实现（verify_qt -> dsh_root -> hashing），
 #: 所以假树照它自己那棵树造 .dsh 的位置，不在测试里再抄一遍候选顺序。
 TOOLS_COPIED = ("pinned_python.py", "verify_python_pin.py", "gui_cache_guard.py",
-                "cmake_driver.py", "verify_qt.py", "dsh_root.py", "hashing.py")
+                "cmake_driver.py", "verify_qt.py", "dsh_root.py", "hashing.py",
+                "build_dir_holders.py")
 PYTHON_PREFIX = os.path.dirname(os.path.abspath(sys.executable))
 BUILD_OK_LINE = re.compile(r"\[OK\].*mmdm\.exe")
 TMP = os.path.join(os.environ.get("TEMP") or os.path.join(ROOT, "build"), "mmdm-mise-build")
@@ -219,6 +220,55 @@ class BuildEntryPointExitCodeTest(unittest.TestCase):
         self.assertNotIn("--", args_line, "the -- separator must not be passed to cmake as an argument")
 
 
+#: 一个**真在跑**的持有人：命令行点着那条产物，而它一直阻塞在一个没有对端的读上（不取时间、不睡）。
+#: 构建失败时说「打不开」是不够的 —— 这份现场要能说出**是谁**按着它。
+def start_a_holder_on(path):
+    """起一个点着这条产物的真进程。-> Popen（收尾由调用方做：它是判据自己起的）"""
+    return subprocess.Popen([sys.executable, "-c",
+                             "import socket;s=socket.socket();s.bind(('127.0.0.1',0));s.listen(1);"
+                             "p=socket.socket();p.connect(s.getsockname());c,_=s.accept();c.recv(1)",
+                             path])
+
+
+@unittest.skipUnless(os.name == "nt", "naming the holder of a build product is a Windows process-table fact")
+class BuildFailureNamesWhoHoldsTheProductsTest(unittest.TestCase):
+    """构建失败时**点名**是谁按着这份产物：那句话原本只说「无法打开文件」。
+
+    现场：一整跑被中断（Ctrl-C / 被杀）之后，它起过的窗口还在跑，而它**按住**这棵树 build 目录里的
+    mmdm_gui.exe —— 下一次构建于是以 LNK1104 失败，下一个人先怀疑源码坏了。所以失败那一句旁边要
+    点名「此刻谁能按着它」：只读、有界（那几行跟着构建输出一起被人读）。三条：有人按着 ⇒ 点名；
+    没人按着 ⇒ 如实说没看见（不许编）；工具不在 ⇒ 也点名（不许静默少一句话）。
+    """
+
+    def test_a_failed_build_names_the_process_that_is_running_out_of_the_build_dir(self):
+        repo = make_fake_repo("build-fail-holder", build_rc="7")
+        held = os.path.join(repo, "build", "mmdm.exe")
+        holder = start_a_holder_on(held)
+        try:
+            rc, out = run_build(repo)
+        finally:
+            holder.kill()
+            holder.wait()
+        self.assertEqual(rc, 3, out)
+        self.assertIn("[FAIL] build failed", out)
+        self.assertIn("[HOLDER] pid=%d" % holder.pid, out,
+                      "the failure has to name the process that is holding the product:\n%s" % out)
+        self.assertIn(held, out, "and it has to name the product it judged")
+
+    def test_it_says_so_when_nothing_is_holding_it(self):
+        repo = make_fake_repo("build-fail-nobody", build_rc="7")
+        rc, out = run_build(repo)
+        self.assertEqual(rc, 3, out)
+        self.assertIn("nothing this host can see is running out of", out, out)
+
+    def test_a_missing_holder_tool_is_named_instead_of_passing_silently(self):
+        repo = make_fake_repo("build-fail-no-tool", build_rc="7")
+        os.remove(os.path.join(repo, "tools", "build_dir_holders.py"))
+        rc, out = run_build(repo)
+        self.assertEqual(rc, 3, out)
+        self.assertIn("the holder tool is missing", out, out)
+
+
 #: 假构建目录里「上一次配置带 Qt」的样子：缓存里那两条真记号（MMDM_QT_ROOT 空串时第二条还在）。
 QT_IN_CACHE = "D:/fake-qt/6.11.2/msvc2022_64"
 
@@ -396,12 +446,13 @@ class BuildEntryPointAutoQtTest(unittest.TestCase):
 
 
 def block_partition():
-    """本模块的 22 条用例划成三块：退出码契约 / 构建目录的 GUI 开关 / MMDM_QT_AUTO 的候选解析。
+    """本模块的 25 条用例划成四块：退出码契约 / 构建目录的 GUI 开关 / MMDM_QT_AUTO 的候选解析 /
+    构建失败时点名是谁按着产物。
 
-    这份声明只说**独立性**（哪些用例可以重叠），不说调度：块数固定是三、不跟随 -j，什么时候起几个
+    这份声明只说**独立性**（哪些用例可以重叠），不说调度：块数固定是四、不跟随 -j，什么时候起几个
     进程仍然归 runner（ADR-0027）。它必须**纯且廉价**：它跑在规划阶段，一个进程也不起、一个文件也
     不写，所以这里只有**方法对象引用**（不是手打的用例名名册：改名 / 删用例会在这里当场炸）与每块
-    一条理由。父进程校验并点名：并集 = 这个模块的全部 22 条用例 / 两两不相交 / 理由非空 /
+    一条理由。父进程校验并点名：并集 = 这个模块的全部 25 条用例 / 两两不相交 / 理由非空 /
     块名非空且唯一。
 
     独立性落在**假仓库的名字**上：这一族每条用例都在 %TEMP% 下造一个自己的假仓库再在里面真的跑
@@ -442,6 +493,20 @@ def block_partition():
               BuildDirGuiSwitchTest.test_giving_the_qt_root_back_lets_the_build_go_on,
               BuildDirGuiSwitchTest.test_declaring_the_gui_off_lets_the_build_go_on,
               BuildDirGuiSwitchTest.test_a_build_dir_that_never_had_a_gui_builds_as_usual),
+
+        block("who-holds-it",
+              "naming who is holding a build product when the build fails: the failure line only says it"
+              " could not open the file, and what is holding it is often a window a killed run left behind."
+              " One case names a real running holder (a process whose command line points at the product),"
+              " one shows it says so when nothing is running out of that build directory, and one shows a"
+              " missing tool is named too (never silently one line shorter). Each of the three makes its own"
+              " fake repo (build-fail-holder / build-fail-nobody / build-fail-no-tool). These cases' product"
+              " paths do not intersect and they share no mutable state.",
+              BuildFailureNamesWhoHoldsTheProductsTest
+              .test_a_failed_build_names_the_process_that_is_running_out_of_the_build_dir,
+              BuildFailureNamesWhoHoldsTheProductsTest.test_it_says_so_when_nothing_is_holding_it,
+              BuildFailureNamesWhoHoldsTheProductsTest
+              .test_a_missing_holder_tool_is_named_instead_of_passing_silently),
 
         block("auto-qt",
               "the candidate resolution behind MMDM_QT_AUTO=1: find the .dsh install by itself and print"

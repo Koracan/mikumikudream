@@ -160,6 +160,7 @@ from run_all_plan import (
     plan_main,
     plan_worker,
 )
+from run_all_subtree import BLOCK_JOB_ENV, BlockSubtree
 from run_all_report import (
     COUNTED_STATUSES,
     NOT_RUN_STATUS,
@@ -370,8 +371,12 @@ def run_one_block(watch, slot, item, index, total, plans, args, mmdm, foreign, h
             "--_report", scene_path, "--_run", run_token]
     if args.pattern is not None:
         argv.append("--_pattern-override")
+    #   这一块的**子树**（它 + 它起的窗口）从这里起归整跑管：作业对象的名字交给块，块自己按
+    #   名字核对（见 run_all_subtree、tests/run_all_worker.py 那行 [SUBTREE] 自报）。
+    tree = BlockSubtree(index, name, item["block"], run_token)
     env = dict(os.environ)
     env["MMDM_EXE"] = mmdm
+    env[BLOCK_JOB_ENV] = tree.job_name
     # 前置阶段打好的包就这样交给子进程：子进程只读它，不再各打一份。
     env.update(handoff or {})
     if foreign:
@@ -383,12 +388,20 @@ def run_one_block(watch, slot, item, index, total, plans, args, mmdm, foreign, h
     except (OSError, subprocess.SubprocessError) as exc:
         rc, captured = None, "cannot run it: %s" % exc
     else:
+        #   块一起来就把它挂上去（并对核）：从这里往后它起的一切（窗口就在里面）都在这棵树里。
+        #   挂不上不静默 —— 块自己那行 [SUBTREE] 与收尾那几行都会点名。
+        tree.hold(proc)
         #   新块启动：停滞检测的**唯一**复位点就在这一句上（那个进程真的起来了）。
         watch.block_started(index, proc)
         try:
             out, err = proc.communicate()
         finally:
             watch.block_finished(index)
+            #   **收整棵的唯一一处**（本票）：正常结束、被停滞检测杀掉、块自己崩掉、以及下面
+            #   任何异常都从这一句出去；整跑自己被硬杀时这一句跑不到，那时走的是内核关句柄
+            #   那一条路（整跑一死，它手里那个作业对象就没有句柄了 ⇒ 内核把这棵树一起收走）。
+            for line in tree.release():
+                print(line, file=sys.stderr)
         #   **两股输出都收**（今天只留 stderr 的最后一行、stdout 从来没用）：用例跑起来之后块的输
         #   出走它自己的转录，而**死在用例之外**的那些块（连清单都没交回来）就只剩这里这一份。
         rc, captured = proc.returncode, (out or "") + (err or "")

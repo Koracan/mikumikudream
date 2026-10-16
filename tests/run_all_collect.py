@@ -258,6 +258,12 @@ SELF_TEST_ONLY = {
         " for no 360 s; on top of that one control arm really runs the whole runner on a fake repo (16 declared blocks at -j 4) to show"
         " the bound does not misfire on an ordinary split run. It judges the repository's non-product half (the runner itself), so it"
         " belongs to the self-test tier",
+    "test_run_all_subtree": "tests/run_all.py's block subtree: a killed run has to take the windows it started with it (they hold"
+        " build/mmdm_gui.exe open, so the next mise run build dies with LNK1104, and a window nobody meant to run can stand in"
+        " the way of a criterion). Judging it needs a real window process started by a block, a real whole run killed, and the"
+        " process table looked at afterwards -- and the criterion reads no time, sets no bound and does not retry: a survivor"
+        " says so itself through the pipe the run handed down to its blocks, and a collected subtree is what turns that pipe"
+        " silent. It judges the repository's non-product half (the runner itself), so it belongs to the self-test tier",
     "test_run_all_tiers": "tests/run_all.py's own tier registry and the scope it reports: same family as the stale guard -- it really runs"
         " the whole runner on fake repos and on the real one (--list), and the registry is two-way judged against the markers in the module"
         " sources",
