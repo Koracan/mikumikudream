@@ -17,8 +17,8 @@ mise run clean              # 清理 .dsh/ 与 build/ 下的临时文件（白�
 ```
 
 - `test` 默认自动构建测试所需产物：快速档与自检档 `build`，全量档 `build` + `portable-build`。如果使用 `--no-build` 跳过自动构建，请提前手动构建所需产物。
-- `bench` 与 `test` 同级，但**不进任何一档**（快档 / 全量档 / 自检档都不收它）：被它守护的契约一改就**必须**跑一次，跑之前先声明 `load=`（`MMDM_TEST_LOAD`，与测试那一侧同一个变量名），运行纪律见 `docs/agents/test-disciplines.md`。默认先 `build`，`--no-build` / `--mmdm` 与 `test` 同形。
-- `bench` 的读数是一跑一份：`build/bench-results/<UTC>-<label>.txt`（人读）+ 同名 `.jsonl`（机读孪生，两份同源）。bench 自己那台机器的判据住在自检档 `tests/test_run_all_bench_machine_face.py`。
+- 优先使用快速档和 `--pattern`，禁止在迭代过程中、对全绿无把握时运行全量档。反复运行全量档非常昂贵。
+- `bench` 默认先 `build`，`--no-build` / `--mmdm` 与 `test` 同形。
 - `clean` 加 `--apply` 才会真执行删除，`--keep` / `--purge` 用来保留一条 / 点名删一条（即使在白名单内）。
 - 任务的声明与全部环境变量默认值在 `mise.toml`；需要分支与退出码的入口逻辑在 `mise-tasks/`（mise 的 file task）。
 
