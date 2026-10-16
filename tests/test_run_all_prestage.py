@@ -102,10 +102,20 @@ class PackagingHappensOnceTest(unittest.TestCase):
         self.assertIn("passed %d" % len(run_all.PACKAGE_STAGE_CONSUMERS), harness.result_line(proc))
 
     def test_a_failing_prestage_short_circuits_the_whole_run_and_names_itself(self):
+        """前置阶段失败 ⇒ 整跑短路、具名。
+
+        退出码是**没产出判定**那个（票 load/03）：它**不**借产品红那个码（1）—— 一个只看退出码的
+        调用者不该被告知「产品红了」，而这一跑**没有一条用例被判定过**（文件头那一格写的是事实
+        verdict = nothing-ran）。它也不是拒跑（2）：前置阶段**跑了**，结论是「这一次没有判定」。
+        """
         repo = consumer_repo("pack-fail")
         pack = write_script(repo, "fake_pack.py", FAKE_PACK_FAIL)
         proc = harness.run(repo, "-j", "4", env={"MMDM_TEST_PACK": pack})
-        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertEqual(proc.returncode, run_all.RUN_EXIT_NO_VERDICT, proc.stdout + proc.stderr)
+        self.assertNotEqual(proc.returncode, run_all.RUN_EXIT_PRODUCT_RED,
+                            "nothing was judged here: the product-red code would be a lie")
+        self.assertNotEqual(proc.returncode, run_all.RUN_EXIT_REFUSED,
+                            "the prestage did run; this is not a refusal")
         self.assertIn("rc=7", proc.stdout + proc.stderr)
         self.assertIn(pack, proc.stderr, "the short circuit has to name the command that failed")
         self.assertIn("[FAKE-PACK] boom", proc.stderr)
@@ -115,6 +125,8 @@ class PackagingHappensOnceTest(unittest.TestCase):
         self.assertIn("[STAGE] prestage failed => short-circuiting the whole run: rc=7 command=%s" % pack, body)
         self.assertIn("not run everything", harness.result_line(proc))
         self.assertIn("prestage = failed => short-circuiting the whole run", body)
+        #   文件头那一格说的是同一个事实：一个模块都没跑、没判过任何东西（与那个码同源）。
+        self.assertIn("verdict = nothing-ran", body, body[:1500])
         self.assertEqual(len(invocations(repo)), 1)
 
     def test_no_consumer_means_no_pack(self):

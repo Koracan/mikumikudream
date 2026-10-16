@@ -421,9 +421,10 @@ PERF_TARGET_SECONDS = 30.0
 #: ⇒ 产品被判为否（1）；没有 fail / error 而有 unknown ⇒ 这一次没产出判定（3）；都没有 ⇒ 绿（0）。
 #: 一条 fail 都没有而只有未判定时**不许**借产品红那个码（那正是这一票要分开的两件事）。
 #:
-#: 两处**不在**这张表里（写下来免得读的人以为漏了）：①「打包前置阶段失败」那一跑今天仍然是 1
-#: （它有自己那句判词，结果文件里那一格写的是事实 verdict = nothing-ran）；②问不到构建图那一跑
-#: 走的是 3（**没证出来**，见 run_all_graph.unproven 与 run_all.whole_run 里那一段）。
+#: 走 3 的那三条路都写下来，免得读的人以为漏了：①有未判定而没有 fail / error；②**问不到构建图**
+#: （没证出来，见 run_all_graph.unproven 与 run_all.whole_run 里那一段）；③**打包前置阶段失败短路**
+#: （一个模块都没跑，结果文件里那一格写的是事实 verdict = nothing-ran）。三条的形状是同一个
+#: 「这一次没有判定」，所以同一个码；拒跑（2）是另一回事：那一跑**没有跑**它的对象。
 RUN_EXIT_OK = 0
 RUN_EXIT_PRODUCT_RED = 1
 RUN_EXIT_REFUSED = 2

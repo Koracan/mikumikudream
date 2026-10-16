@@ -7,9 +7,10 @@ run_all_*.py 里。那些名字在这里原样再导出，所以 `import run_all
 退出码（**票 load/03**；表的唯一实现在 run_all_collect 里，入口点 mise-tasks/test.py 读的也是它）：
 
     0  绿
-    1  **产品被判为否**（有 fail / error）——「打包前置阶段失败」那一跑今天也是 1（短路，见下）
+    1  **产品被判为否**（有 fail / error）
     2  拒跑（名单坏了 / 陈旧二进制 / 锁被占 / 参数不对 / 默认 pattern）
-    3  **这一次没有判定**（没有 fail / error，而有 unknown；问不到构建图也走这一格）
+    3  **这一次没有判定**：没有 fail / error 而有 unknown；问不到构建图；打包前置阶段失败短路
+       （一个模块都没跑 —— 它也只**没有判定**，不借产品红那个码）
 
 一次「没人判定过」与一次「判定为否」从前在码上长得一模一样（unknown 骑在 1 上），读码的人分不出
 来；结果文件头部的 verdict = 那一格与这个码同源（run_verdict）。
@@ -847,17 +848,21 @@ def short_circuit(args, mmdm, stale_reason, prestage, plan, jobs, actual_jobs):
     write_result(jsonl_path(path), "\n".join(recorder.jsonl_lines()) + "\n")
     print("[INFO] tier=%s jobs=%d pattern=%s elapsed=%.1fs perf=%d"
           % (run_label(args), actual_jobs, args.pattern or DEFAULT_PATTERN, prestage.get("elapsed") or 0.0, 0))
+    #   短路这一跑的 [RESULT] 也说「这一次没有判定」——与那个码、与文件头那一格（verdict = nothing-ran）
+    #   说的是同一件事（票 load/03：一个只看这一行的人也不该读成「产品被判为否」）。
     print("[RESULT] passed 0, failed 0, errored 0, skipped 0, unknown 0 (per-item reasons are in the result file);"
-          " not run everything (the packaging prestage failed: rc=%s)" % prestage.get("rc"))
+          " not run everything (the packaging prestage failed: rc=%s); this run produced no verdict: not a"
+          " single case was judged" % prestage.get("rc"))
     print("[FILE] %s (full result: one line per case [CASE], per-module [MODULE], whole-run [RUN], "
           "prestage [STAGE], and the tracebacks plus the per-item skip reasons, sorted by module name)" % path)
     print("[FILE] %s (machine readable: produced by the same recorder as the one above, one record per line)" % jsonl_path(path))
     print("[ERROR] packaging prestage: rc=%s, command %s" % (prestage.get("rc"), prestage.get("command")))
-    #   短路这一跑的退出码**今天仍然是 1**（票 load/03 不动它）：它的形状是「前置阶段失败了」，
-    #   不是本票要分开的那两种之一（产品红 / 没产出判定），而钉住它的那条判据不在本票的文件里。
-    #   文件里那一格说的是事实（verdict = nothing-ran：一个模块都没跑）。要把它也收进码表是一件事，
-    #   但那是另一票（见票面的「要 lead 拍的」）。
-    return RUN_EXIT_PRODUCT_RED
+    #   短路这一跑走的是**没产出判定**那个码（3），不是产品红那个（1）：前置阶段跑了、它失败了，
+    #   而**没有一条用例被判定过**——文件头那一格说的也是事实（verdict = nothing-ran）。一次
+    #   「没人判定过」与一次「判定为否」在码上分得开，正是这一票要的那件事；一个只看退出码的
+    #   调用者不该被告知「产品红了」。它也不是拒跑（2）：这一跑**跑了**它的前置阶段，结论是
+    #   「这一次没有判定」。
+    return RUN_EXIT_NO_VERDICT
 
 
 def write_result(path, body):

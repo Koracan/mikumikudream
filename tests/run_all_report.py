@@ -687,8 +687,9 @@ NO_CASE_LIST_SUFFIX = "no-case-list"
 #:   * product-red：有 fail / error ⇒ 产品被判为否（退出码 1）；
 #:   * no-verdict：没有 fail / error 而有 unknown ⇒ 这一次没产出判定（退出码 3）；
 #:   * green：都没有 ⇒ 绿（退出码 0）；
-#:   * nothing-ran：打包前置阶段失败，一个模块都没跑就短路了 —— **今天仍然是退出码 1**
-#:     （票 load/03 不动它：它有自己的判词，而它的那条判据不在这一票的文件里）。
+#:   * nothing-ran：打包前置阶段失败，一个模块都没跑就短路了 —— 它走的是**没产出判定**那个码
+#:     （3），不是产品红那个：这一跑的前置阶段跑了、失败了，而没有一条用例被判定过。
+#:   （`run_verdict` 只管前三个取值：nothing-ran 是短路那条路自己给出来的。）
 RUN_VERDICT_GREEN = "green"
 RUN_VERDICT_PRODUCT_RED = "product-red"
 RUN_VERDICT_NO_VERDICT = "no-verdict"
