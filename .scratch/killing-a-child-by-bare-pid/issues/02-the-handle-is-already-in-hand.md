@@ -44,6 +44,21 @@
 - `hold_handles=True : 150 retired / 150 distinct -> hit after None spawns`
 
 ⇒ **攥着句柄时那 150 个号一个都没回来；同一批放掉句柄后 2~4 次起进程就撞上一个。** 这既是「为什么现有写法打不到别人」的证据，也是「为什么这个形状仍然值得修」的证据：那层保证**只存在于一条没人写下来的不变式里**。
+## tech lead 复核与收账（landed）
+
+**Status: landed** —— main 上一笔 `789ed1d9`（快进合并；它开工先 rebase 到当时 main，工作树干净）。工作树 `../mmdm-wt-pid02` 退休。
+
+- **两处改动逐行读过**：产品侧 `::TerminateProcess(child.hProcess, 1);`（那份句柄仍由函数末尾的 `CloseHandle` 收掉）；工具侧 `self.proc.kill()`（守卫从「`poll() is None` 才进」改成「`poll() is not None` 就 `return`」⇒ 语义等价：仍在跑才动手，已经走了就什么都不做）。
+- **它那条与票面不符的发现：成立，票面已按它更正**（见上面「一处更正」），并**保留改动** —— 修的是**形状**（去掉对一条没写出来的不变式的依赖 + 去掉一个多余的按号查找），不是可达性。
+- **站点清单我认**（`src/ tools/ tests/ mise-tasks/ benchmarks/` 全扫，`mise-tasks/` 与 `benchmarks/` 零命中）：不是站点的逐条给了理由 —— `tests/run_all_lock.py` 是**探活**、`tools/mmd_harness/win32.py` 是**诊断探路**（权利掩码里没有终止权）、`tools/process_identity.py` 是 01 的收法本身、`check_portable_host.py` 那处是**注释**、其余 `.kill()/.terminate()` 全是 `Popen` 方法（= 句柄路）。
+- **先红 → 后绿**：两条真现场（`evidence/handleprobe.py` 产品侧、`evidence/harnesskill.py` 工具侧）—— 旧形状逐字跑会把一台**正在答请求的健康宿主**收掉（客户端 `10054`），新形状那台活着、答案照旧送达（`1104/1105 B`）⇒ 判的是**行为**（措辞只用来报）。原件与读数随票进库。
+- **档位**：全量档 `3170/0/0/0/0`（第三趟，`build/test-results/20261016T121359Z-full-j8.txt`）+ 自检档 `266/0/0/0/0`（`…121621Z-self-test-j8.txt`）；前两趟各红 1 例、互不相同（见下）。**没有**放宽 / 跳过 / 把 unknown 当绿。合并是**快进**（同一字节）⇒ 我不在主树重复跑一趟（与票 09 同一条口径）。
+
+### 我拍的三件（它问的）
+
+1. **票面措辞：改**（见「一处更正」）。事实与票面不一致时改的是票面；但它**把这条主动报上来**这件事本身正是我要的报账品格。
+2. **`tools/mmd_harness` 那三行措辞跟着事实改：算这一票的**（`README.md` 的说明、`runner.py` 的注释、`mmd.py` 的 docstring）—— 它们原来把「只 `taskkill /PID`」当**收法**写着，改完就成了假话。「话不是站点」说的是「不要在散文里找站点」，**不是**「散文可以继续写假话」。
+3. **那两条负载型假红：不归我立票**（用户已把「判据不读负载」那一族收回去做独立 feature）⇒ 我作为**输入**记进 `.dsh/load-family-verdicts.md` 并报给用户；其中 `test_133` 那一幕是**真的判据缺陷**（它断言「第二次收同一份凭据 ⇒ GONE」，而「那一个已经不在了」与「那个号现在没人」不是一回事）。
 ## Comments
 
 - tech lead 记（2026-10-16）：这条是 01 收口时执行者按纪律**只报不改**报上来的面外站点，我立成独立票 —— 因为**它比 01 更值得修**：01 修的是「不再把号当身份」，这条修的是「本来就有的身份被丢掉了」。锤子与读数在 `.scratch/killing-a-child-by-bare-pid/evidence/`（跟票进库，`mise run clean` 冲不掉）。
