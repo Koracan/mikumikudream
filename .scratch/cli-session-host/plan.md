@@ -35,6 +35,13 @@ base 提交：`a9126f84`（工作树干净；设计那批在 `7ac1e050` / `02a74
 
 ### 2026-10-15 晚 —— 现状（以这一段为准；下面那一段是当时的状态快照）
 
+- **2026-10-16 14:xx —— 14 已落地、09 已派（这一批的最后一票）**：
+  - **14 landed**（`81111b9f` 八笔；收账 `facc7c11`），工作树 `../mmdm-wt-14` 已退休。我核过：六个模块搬走（`test_104` / `test_109` / `test_125` / `test_101` / `test_108` / `test_118`）—— 每个 `window_cold_starts=0` 且预算行已删；两张表 **73 行 / 合计 1649**（原 79 / 1655）；类计数 `window-run 40 / interface-entry 29 / judged-shape 3 / packaged-artifact 1`；`[script-blocked]` 0 处；六份模块 diff **无一行像断言 / 期望值**。**落地基线上的读数**：全量档 **3170/0/0/0/0** + 自检档 **266/0/0/0/0**。它票面里那条假设（前基线上两处 `test_136` rc=1 是「按号收尾」那个缺陷的现场）**在新基线上不复现** —— 与 `pidfix` 已落地的按身份收尾一致（记成支持，不是证明）。
+  - **09 已派**（工作树 `../mmdm-wt-09`，分支 `clihost/09`，开工先 rebase 到 main `ff9a52d2`）：两个号各升一次（`mmdm.control/5→/6`、`mmdm.api/4→/5`）+ 把这一批的形状一次说清（随包文档与 SKILL：本宿主服务哪些请求 / 按需那几块 / 少了的那一格；mcp 与其文档不再假定「那个窗口」）。派工单里带了**两条纠错**：旧口径「同一个缺席有两种说法」**已过时**（`needs_a_view_refusal` 随票 13 删掉，0 处）；「**哪一层在拒绝**」与「**这次调用怎么结束**」（接住 ⇒ 0，没接住 ⇒ 解释器自己的 `rc=1`）要分两句话写。全量档令牌**归它**。
+- **不归我做的两批**（用户 2026-10-16 明确）：
+  - `.scratch/the-readings-leave-the-window/`（读数离开窗口，01–10）：**不归我**。
+  - `.scratch/a-verdict-must-not-depend-on-load/`（判据不读负载；用户自己立了 spec + 清点表 + 12 张票面，commit `ff9a52d2` 写明「实现在 cli-session-host 全部完成之后」）：**不归我**。
+- 因此：**09 落地 + 主树集成档通过之后，cli-session-host 这一批就算做完**（01–15 全部 landed）。我手上只剩一张已立未做的票：`.scratch/killing-a-child-by-bare-pid/issues/02-the-handle-is-already-in-hand.md`（产品 / 工具侧「手里已经有句柄却按号找回来」）。
 - **2026-10-16 暂停点（用户关机器）**：票 14 的**七笔已全部提交**在分支 `clihost/14` 上，我已经把它 **rebase 到 main 之上**（尖 = **`adc6b60e`**，`main..HEAD` 恰好 7 笔，**无冲突**），但**还没合进 main**（main 停在 `f876132e`）。
   - **已经做完的 lead 复核**（都在它 rebase 后的树上量的）：六个搬走的模块在 `WINDOW_COLD_START_BUDGETS` 与 `WINDOW_HOST_REASONS` 里**都已不在**、在 `WINDOWLESS_HOST_MODULES` 里（该表 7 行 = 这 6 + 票 08 的 `test_97`）；预算表 **73 行 / 合计 1649**（原 79 / 1655，六行各减 1）；理由类计数 **window-run 40 / interface-entry 29 / judged-shape 3 / packaged-artifact 1 = 73**；`grep '"script-blocked"'` = **0 处**；六份模块 diff 里**一行像断言 / 期望值的改动都没有**（我的脚本按 `assert/expect/Equal/\d/\[[0-9]\]` 一类模式逐行筛过，6 份全是 0）。
   - **被打断的那一步**：我正要跑的「rebase 后的基线上一趟全量档 + 一趟自检档」（那趟同时用来检验它票面里那条假设 —— 前基线上两处 `test_136` rc=1 与 b4 那条 `test_16_selection` worker rc=1 是否随 `pidfix` 已落地的「按身份收尾」而消失）。**恢复工作后的第一步就是重跑这两档**，然后 `git merge --ff-only clihost/14` + 写票 14 的收账（`Status:` + lead 读数 + 四处拍板的落账）+ 退休那棵工作树。
