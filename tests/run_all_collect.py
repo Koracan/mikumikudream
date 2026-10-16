@@ -587,11 +587,6 @@ WINDOW_COLD_START_BUDGETS = {
         " two selects) so the frame, the world's own sha256s and the bytes to upload can be compared op by op. Two launches is the minimum: the phase"
         " ledger is only readable through the port, and the world's frame and its readings are only printed by the probe. The command line bake that judges"
         " the delivery path is a plain process, not a window"),
-    "test_108_the_packaged_texts_say_what_an_ordinary_answer_carries": (1, "the three texts inside the package say what an ordinary"
-        " answer carries: ONE offscreen window serves the whole module -- the example the document itself shows is fed, verbatim, to"
-        " the wrapper's py verb on that one session, and the criterion compares what it printed with the cells that same session"
-        " really answers with when they are named. The three texts themselves are rendered from --api-json, and that is a plain"
-        " process, not a window; so is every rendering criterion in this module"),
     "test_118_the_packaged_texts_say_which_copy": (1, "the three texts inside the package say which of the"
         " two previews a session is in: ONE offscreen window serves the whole module -- the preview script the"
         " document itself shows is fed, verbatim, to the wrapper's py verb on that one session, and the"
@@ -757,6 +752,14 @@ WINDOWLESS_HOST_MODULES = {
         " bytes one host over; one host is still the point - \"a request that queued for two minutes still gets"
         " its answer\" is one queue's own history (a second launch would be another queue), and that one launch"
         " starts no window at all",
+    "test_108_the_packaged_texts_say_what_an_ordinary_answer_carries": "the document's own example is fed"
+        " **verbatim** to the wrapper's py verb on ONE session (run_script), and the criterion compares what it"
+        " printed with the cells that same session really answers with when they are named - so the two readings"
+        " have to come from **that one session**. A host with no interface layer really runs that script on its"
+        " own session (the launch is one mmdm.exe, which does not link Qt) and serves run_script, so both sides"
+        " of the comparison are the same bytes one host over; one session is still the point (a second launch"
+        " would be another session's cells), and that one launch starts no window at all. The three texts"
+        " themselves are rendered from --api-json, which is a plain process either way",
 }
 
 #: 类别的**定义**（唯一一份）：每一条留下的理由都以 [类别] 开头，由 host_distribution_problems() 钉住。
@@ -812,7 +815,6 @@ WINDOW_HOST_REASONS = {
     "test_105_evidence_leaves_the_ordinary_answer": "[judged-shape] what is judged includes **the set of top-level keys of an ordinary answer**: that set is the answer's own shape, and ticket 14's own text keeps this kind out (it is not a host question)",
     "test_106_the_appearance_leaves_the_ordinary_answer": "[window-run] run_script drives the string (ticket 12/13 take that away), but the **widgets** block is read on that same session and one more launch runs the python entry headless for an in-process timing the port cannot carry: a host with no window has neither",
     "test_107_nothing_replays_unless_someone_names_it": "[window-run] the phase brackets are taken around run_script commands (ticket 12/13 take that away) **and one arm is a window_probe launch** on the window path (frame:5 and two selects compared op by op): window_probe is a process entry point of the interface layer, which ticket 13 does not give that host",
-    "test_108_the_packaged_texts_say_what_an_ordinary_answer_carries": "[script-blocked] the document's own example is fed verbatim to the wrapper's py verb on one live session, i.e. run_script. **Ticket 12/13 take this blocker away and ticket 14 moves this module** - this row is its input",
     "test_110_first_press_shows_the_session": "[window-run] the reading is four shutter presses on ONE session plus the PNGs they wrote: it has to be a real display (an offscreen shell refuses by name and there is no picture to compare)",
     "test_111_one_world_machinery_two_policies": "[interface-entry] eight of its arms are timeline_dump runs and four are script-entry runs: both are interface-layer entries (one of them is the python script entry), and each arm's injection is read once per process",
     "test_112_the_mode_is_a_session_cell": "[window-run] five launches: a real-display port (a real window defaults to the real-time preview), a window_probe that clicks the menu action and reads the status bar, two script-entry runs for the entry parameter, and one offscreen port",

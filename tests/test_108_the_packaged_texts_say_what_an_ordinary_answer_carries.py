@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起窗口进程（一台离屏窗口：文档里那段示例要在一个**真的会话**上跑一遍），所以
-#   它在 tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算（那次冷启数是 worker 数
-#   出来的，不是按耗时估的）。三份文本自己是 --api-json 渲染出来的，那是命令行进程，不进这笔预算。
+# 本模块**不起窗口进程**（票 14 把它那一族判据开在**没有窗口的宿主**上：`mmdm --session start` 起的
+#   mmdm.exe，它不链 Qt），所以它在 tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里**没有**一行
+#   —— 迁移的理由逐条写在那个文件里那张判据宿主分布表上（WINDOWLESS_HOST_MODULES）。三份文本自己是
+#   --api-json 渲染出来的，那是命令行进程，本来就不进那笔预算。
 """包内那三份文本说清"常规答案里有什么"，而且它们给的那段示例**原样**喂给 py 真的跑得通。
 
 三份文本（SKILL / PYTHON-API / CONTROL-PORT，同一个出口渲染出来的那一份）各自要说两件事：
@@ -21,7 +22,7 @@
   "判的是这件事说了没有、不判措辞"与"判得动"之间那条线就是这两样：名字那一半是集合判，说法那一半
   收着一张同义词表，而**摘掉那一段就必须红**（常驻反证臂 + 一次真的红跑）。
 * **文档里那段示例跑不跑**：两段示例（既有的"最短的一段脚本"与新加的点名那一段）都从**渲染出来的
-  那一份文档**里读出来、逐字喂给包装程序的 py，跑在同一台离屏窗口的会话上；那一段点名示例印出来的
+  那一份文档**里读出来、逐字喂给包装程序的 py，跑在同一台**没有窗口的宿主**的会话上；那一段点名示例印出来的
   三行必须**正是**这一次会话自己答的三个格集（判据另外经端口读一遍同一台会话），所以"印一个常数"
   过不了这一关。
 
@@ -44,7 +45,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 import api_doc            # noqa: E402 —— 三份文本的渲染器（与打包那一趟同一份实现）
 import control_port_doc    # noqa: E402
 import skill_doc           # noqa: E402
-from test_92_control_port import Port    # noqa: E402 —— 既有那个起离屏窗口 + 控制端口的 harness
+from windowless_host_support import PortOnAHostWithNoWindow   # noqa: E402 —— 那台没有窗口的宿主
 import tmp_root            # noqa: E402
 
 TMP = tmp_root.tmp_dir("t108-packaged-texts")
@@ -432,7 +433,7 @@ def deleted_doc_problems(text):
 
 
 class TheDocumentedExamplesRunOnTheLiveSessionTest(unittest.TestCase):
-    """文档给的那两段示例**原样**喂给 py，跑在一台真的离屏窗口的会话上；印出来的格集对着判。
+    """文档给的那两段示例**原样**喂给 py，跑在一台真的**没有窗口的宿主**的会话上；印出来的格集对着判。
 
     这是"文档自己被执行一遍"那条既有先例（## The module 那一节那段两行脚本）的同一条规矩，套在
     这一票新加的那一段上：新那一段**自己**说"点名那两样之后多出来这几格"，那就把它跑一遍，再把
@@ -445,9 +446,9 @@ class TheDocumentedExamplesRunOnTheLiveSessionTest(unittest.TestCase):
         cls.payload = api_exit()
         cls.doc = api_doc.api_doc_text(cls.payload)
         cls.module_example = api_doc.api_doc_module_example(cls.doc)
-        cls.port = Port(label="t108-docs")
+        cls.port = PortOnAHostWithNoWindow(label="t108-docs")
         if cls.port.port is None:
-            raise AssertionError("that window opened no control port at all: %s"
+            raise AssertionError("that host opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
         for label, code in (("open_model", "mmdm.invoke_operator('open_model', path=%r)['data']" % FIXTURE_MODEL),
                             ("open_motion", "mmdm.invoke_operator('open_motion', path=%r)['data']" % FIXTURE_MOTION)):
@@ -457,7 +458,7 @@ class TheDocumentedExamplesRunOnTheLiveSessionTest(unittest.TestCase):
         cls.cells = {"ordinary": cls.cells_of("mmdm.invoke_operator('state')['data']"),
                      "evidence": cls.cells_of("mmdm.invoke_operator('evidence')['data']"),
                      "appearance": cls.cells_of("mmdm.invoke_operator('appearance')['data']")}
-        print("[T108] the premise: this offscreen window drives the session (data=%s)" % cls.port.data)
+        print("[T108] the premise: this windowless host drives the session (data=%s)" % cls.port.data)
         print("[T108] the example the module section shows : %r" % (cls.module_example,))
         print("[T108] the fenced example the document shows under %r: %r"
               % (api_doc.API_DOC_ENTRIES_HEADING, cls.module_example))
@@ -538,7 +539,7 @@ class TheDocumentedExamplesRunOnTheLiveSessionTest(unittest.TestCase):
                                  "naming the %s does not simply add its own block: %r vs %r"
                                  % (key, self.cells[key], sorted(set(ordinary) | set(adds))))
     def test_the_shortest_example_runs_and_prints_this_session_s_own_frame(self):
-        """既有那条先例（## The module 那段两行脚本）在同一台窗口上再跑一次：它印的是会话自己的帧号。"""
+        """既有那条先例（## The module 那段两行脚本）在同一台宿主上再跑一次：它印的是会话自己的帧号。"""
         before = self.run_script("mmdm.invoke_operator('state')['data']").get("state") or {}
         frame = before.get("frame")
         self.assertIsInstance(frame, int, "this session answers no frame at all: %r" % fold(str(before)))
