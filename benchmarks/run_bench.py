@@ -59,7 +59,7 @@ DEFAULT_EXE = os.path.join(ROOT, "build", "mmdm.exe" if os.name == "nt" else "mm
 DEFAULT_RESULTS = os.path.join(ROOT, bench_report.RESULTS_DIRNAME)
 DEFAULT_LABEL = "bench"
 
-#: 一条待测项的子进程等多久（与 tests/run_all_collect.py 的 WORKER_TIMEOUT_ENV 同类：
+#: 一条待测项的子进程等多久（与 tests/run_all_collect.py 的 STALL_TIMEOUT_ENV / PERF_TARGET_ENV 同类：
 #: 判据要能把它调小才测得了「超时」那一档，不许为了测它真等 15 分钟）。
 ITEM_TIMEOUT_ENV = "MMDM_BENCH_ITEM_TIMEOUT"
 ITEM_TIMEOUT_SECONDS = 900
