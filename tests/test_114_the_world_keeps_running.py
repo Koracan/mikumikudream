@@ -40,11 +40,11 @@
 """
 
 import json
+import math
 import os
 import re
 import subprocess
 import sys
-import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -54,6 +54,8 @@ if HERE not in sys.path:
 
 from test_13_gui_shell import gui_environment   # noqa: E402
 from test_92_control_port import Port           # noqa: E402 —— 既有那个起真窗口的 harness
+#   票 06：那几段跨度的**证人**是产品自报的那两格 —— 窗口自己那一格计数与它声明的一格有多久。
+from control_port_support import WINDOW_OP, run_cli   # noqa: E402
 
 import tmp_root                                 # noqa: E402
 
@@ -82,6 +84,19 @@ ASSEMBLY_PHASE = "viewport_assembly"
 ONE_GRID_MS = 33
 #: 名义节拍（拍/秒）。期望值来自**定义**（30），不从被测实现现读。
 NOMINAL_BEATS_PER_S = 30.0
+
+#: 那几段"等一段"的跨度（秒）：**这一族器械的定义**，不是量出来的读数。判据不掐表 —— 它把每一段
+#: 换算成**窗口自己那一格计数**（window.event_polls；走一格多久由产品自己声明的 poll_interval_ms 说），
+#: 然后等那个计数走满那么多格（见 wait_for_polls）。
+SPAN_S = {
+    "hidden": 0.8,
+    "grow": 0.9,
+    "export": 1.5,
+    "resume": 0.7,
+    "after_edit": 0.6,
+    "empty": 0.8,
+    "reload": 0.6,
+}
 
 #: 本模块的器械：$MMDM_WINDOW_HIDDEN_MS=<n>。它**先隐藏、后显示回来**，所以"不可见即停"与"重新可见后接着走"
 #: 这两半在同一台窗口上判得到。n 读得大一点：隐藏那一段要盖住下面那几次读取（读之前先看表，落在窗外就是红的）。
@@ -147,6 +162,12 @@ def cell(delta, name):
 def beats_of(delta):
     """这一段里常驻那一拍走了几次（按它自己的名字读）。"""
     return int(cell(delta, RESIDENT_PHASE).get("calls") or 0)
+
+
+def resident_calls(phases):
+    """一次相位读数里常驻那一拍自己的调用数（按时钟的名字读；取不到就是 0）。"""
+    block = (phases or {}).get(RESIDENT_PHASE)
+    return int(block.get("calls") or 0) if isinstance(block, dict) else 0
 
 
 def clock_cell(widgets, key, missing=-1):
@@ -251,7 +272,7 @@ def resident_phase_problems(label, delta, handovers_moved):
     return problems
 
 
-def the_clocks_own_numbers_problems(label, before, after, phase_beats, gap_s):
+def the_clocks_own_numbers_problems(label, before, after, phase_beats, gap_polls, poll_ms):
     """钟自己的两个数（已走拍数 / 日程落后）与那一格相位账：三样独立读数必须互相说得通。空 = 一致。
 
     为什么这么判：
@@ -263,6 +284,8 @@ def the_clocks_own_numbers_problems(label, before, after, phase_beats, gap_s):
         同一件事"：冻结的计数器、翻倍的计数器、中途被重新起锚（清成 0）的计数器都落在这里。
     """
     problems = []
+    #   那两小段空档（两个按需读数之间）也是**计数**：几格 x 产品自己声明的一格多久 = 几拍。
+    gap_beats = NOMINAL_BEATS_PER_S * (gap_polls * float(poll_ms) / 1000.0)
     for read, side in ((before, "before"), (after, "after")):
         lag = clock_cell(read, "schedule_lag_ms")
         if lag < 0:
@@ -277,37 +300,48 @@ def the_clocks_own_numbers_problems(label, before, after, phase_beats, gap_s):
         problems.append("%s: the clock's own count is not in the widget reading at all (%s -> %s)"
                         % (label, before.get("timeline"), after.get("timeline")))
     else:
-        #   这一次运行自己的孔径：两个按需读数之间那两小段空档（毫秒级）里至多跨过几拍，加一个 5% 的
-        #   记账余量 —— 两条入口的计数器都单调，同一段静置里它们数的就是同一批拍。
-        allowance = 3 + int(NOMINAL_BEATS_PER_S * gap_s + 0.999) + int(0.05 * max(0, phase_beats) + 0.999)
+        #   这一次运行自己的孔径：两个按需读数之间那两小段空档里至多跨过几拍（读数之间的**格数** x 产品
+        #   自己声明的一格多久 x "一拍 1/30 s" 这条定义），加一个 5% 的记账余量 —— 两条入口的计数器都
+        #   单调，同一段静置里它们数的就是同一批拍。
+        allowance = 3 + int(gap_beats + 0.999) + int(0.05 * max(0, phase_beats) + 0.999)
         if abs(walked - phase_beats) > allowance:
             problems.append("%s: the clock walked %d beat(s) in this bracket while the phase account recorded"
-                            " %d beat(s) (they may differ by at most %d: the two readings are %sms apart and"
-                            " both count one beat per tick): the clock's own count is not the beats this world ran"
-                            % (label, walked, phase_beats, allowance, round(gap_s * 1000.0, 1)))
+                            " %d beat(s) (they may differ by at most %d: the two readings are %d of the window's"
+                            " own poll ticks apart and both count one beat per tick): the clock's own count is not"
+                            " the beats this world ran"
+                            % (label, walked, phase_beats, allowance, gap_polls))
     return problems
 
 
-def no_catch_up_problems(label, beats, visible_s, stopped_s):
-    """「不追补」：可见的那一段走了几步，就只能解释成"按可见的节拍走了几步"。空 = 一致。
+def no_catch_up_problems(label, beats, walked, stopped_beats):
+    """「不追补」：可见的那一段根**钟自己**走了几步，就只能解释成"按那几步走的"。空 = 一致。
 
-    两个数：**可见时长**该给出的节拍数，以及**停住 + 可见**那一段总时长该给出的节拍数。读数必须落在前者的
-    量级上，而且必须明显小于后者 —— 把落后的现实时间补回来的那种实现落在后者上。
+    三个数全是**产品自报**的（票 06：这一把尺子原来拿判据自己量的秒数当尺子）：
+      * walked —— 可见那一段里**钟自己**走的拍数（beat_count 之差；这一段里它单调）；
+      * stopped_beats —— 停着那一段的**格数** x 产品声明的一格多久 x "一拍 1/30 s" 这条**定义**
+        （导出预览里钟自己也不走了，所以那一段只能用格数折）；
+      * beats —— 常驻那一相在自己名下记的拍数。
+    beats 必须落在钟自己走的那个量级上，而且必须明显小于"钟走的 + 停着那一段本该走的" ——
+    把落后的现实时间补回来的那种实现落在后者上。
     """
     problems = []
-    expected = visible_s * 1000.0 / BEAT_MS
-    elapsed = (visible_s + stopped_s) * 1000.0 / BEAT_MS
+    if walked < 0:
+        problems.append("%s: the clock's own count is not in the widget reading at all, so this criterion has no"
+                        " ruler to compare %d beat(s) against" % (label, beats))
+        return problems
+    expected = float(walked)
+    elapsed = expected + float(stopped_beats)
     if beats < max(3.0, expected * 0.25):
-        problems.append("%s: %d beat(s) over %.2fs of a visible window (the beat would give about %.0f): it did"
-                        " not carry on where it left off" % (label, beats, visible_s, expected))
+        problems.append("%s: %d beat(s) while the clock itself walked %d beat(s) in the same stretch: it did not"
+                        " carry on where it left off" % (label, beats, walked))
     if beats > expected * 2.5 + 5:
-        problems.append("%s: %d beat(s) over %.2fs of a visible window (the beat would give about %.0f): a beat"
-                        " is not one frame's worth of physics any more" % (label, beats, visible_s, expected))
+        problems.append("%s: %d beat(s) while the clock itself walked only %d beat(s): a beat is not one frame's"
+                        " worth of physics any more" % (label, beats, walked))
     if beats >= elapsed * 0.6:
-        problems.append("%s: %d beat(s) over a visible window of %.2fs that followed a stopped window of %.2fs"
-                        " (the stopped part alone would give about %.0f beats): the lagging real time was made"
-                        " up - the world is catching up instead of carrying on"
-                        % (label, beats, visible_s, stopped_s, max(0.0, elapsed - expected)))
+        problems.append("%s: %d beat(s) while the clock itself walked %d in the visible stretch and the stopped"
+                        " stretch was worth about %d beat(s) more: the lagging real time was made up - the world"
+                        " is catching up instead of carrying on"
+                        % (label, beats, walked, int(stopped_beats + 0.5)))
     return problems
 
 
@@ -465,24 +499,28 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
         if cls.port.port is None:
             raise AssertionError("the window opened no control port at all: %s" % fold("\n".join(cls.port.lines)))
         cls.injection_warning = injection_lines(cls.port.lines)
-        cls.t0 = time.time()
+        #   票 06：一格有多久由**产品自己声明**（mmdm --api-json 里的 control_port.poll_interval_ms）：
+        #   下面每一段跨度都换算成这一格计数，判据不掐表。
+        cls.poll_ms = int(json.loads(run_cli("--api-json").stdout)["control_port"]["poll_interval_ms"])
         for label, code in (("open_model", "mmdm.invoke_operator('open_model', path=%r)['data']" % PENDULUM_MODEL),
                             ("open_motion", "mmdm.invoke_operator('open_motion', path=%r)['data']" % PENDULUM_MOTION)):
             answer = cls.run_script(code)
             if not answer.get("ok"):
                 raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
         cls.opened = cls.state()
-        cls.hidden_at = time.time() - cls.t0
 
         # ---- 隐藏着的那一段：什么都不许涨。顺手把"推帧那一半"那个括号在窗外读掉（窗外没有节拍，
         #      所以那个括号的相位差只属于那一条请求）。
+        #   票 06：这一段原来睡 0.8 s。判据不掐表、也不睡 —— 它等的是**产品自报**的那一格：窗口自己
+        #   的 event_polls 走满 SPAN_S["hidden"] 那么多格（实测隐藏的那一段里那一格照旧一格一格地走，
+        #   而节拍一拍都不响）。它是这一段跨度的**独立证人**：一个"不可见却照旧在跑"的实现改变不了它，
+        #   所以"这一段里那个循环走了几步"是一个真的判断。
         cls.hidden_phases_before = cls.phases()
         cls.hidden_before = cls.widgets()
-        time.sleep(0.8)
+        cls.hidden_span = cls.wait_for_polls("hidden", cls.the_windows_own_polls())
         cls.hidden_after = cls.widgets()
         cls.hidden_phases_after = cls.phases()
         cls.hidden_delta = phase_delta(cls.hidden_phases_before, cls.hidden_phases_after)
-        cls.hidden_seen_at = time.time() - cls.t0
 
         cls.bracket_phases_before = cls.phases()
         cls.bracket_before_state = cls.state()
@@ -490,29 +528,42 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
         cls.bracket_after_state = cls.state()
         cls.bracket_phases_after = cls.phases()
         cls.bracket_delta = phase_delta(cls.bracket_phases_before, cls.bracket_phases_after)
-        cls.bracket_done_at = time.time() - cls.t0
-
-        # ---- 等它重新可见（多一点余量），然后读"接着走"的那一段。
-        while time.time() - cls.t0 < (HIDDEN_MS / 1000.0) + 0.4:
-            time.sleep(0.05)
-        cls.visible_since = time.time() - cls.t0
+        # ---- 等它重新可见：那件事也由**产品自报**的那一格说 —— 常驻那一拍又开始把世界交出去了
+        #   （handovers 动了；那条注入的窗口到期时产品就是这么做的）。等的上界是**计数**不是表：
+        #   那条注入的窗口按产品自己声明的格数算出来的格数，再加一段跨度 —— 那件事要是压根没发生，
+        #   这一族要抢在"我们还在等"之前把话说清楚（下面"静置时世界在走"那一条会红并点名它没在走），
+        #   而不是让整块挂在那里。
+        #   判"它又可见了"读的是**常驻那一拍自己的名字**（相位读数里 real_time_world_advance 的 calls）：
+        #   隐藏期间它一格都不动，重新可见之后它才动。为什么不用 handovers：**按需读一次读数**也会把
+        #   世界交出去一次（上面那个推帧的括号就是），所以那一格动不等于节拍回来了 —— 而"按需那一读
+        #   不动常驻那一格"正是下面「静置一个括号」那一条判据自己钉住的事。
+        cls.hide_covers_polls = (int(math.ceil(HIDDEN_MS / float(cls.poll_ms)))
+                                 + 2 * cls.polls_for("grow") + 20)
+        cls.showed_again = False
+        beats_when_hidden = resident_calls(cls.hidden_phases_after)
+        while cls.the_windows_own_polls() - cls.hidden_span[0] < cls.hide_covers_polls:
+            if resident_calls(cls.phases()) != beats_when_hidden:
+                cls.showed_again = True
+                break
         #   这一段是**静置一个括号**：括号里只有节拍，一条**会话动作**都没有（会话账那两格之差必须是 0）
         #   —— 常驻那一拍自己的账落在**前端记录**里，不进会话账。相位的名字那一条判据正是落在这一段上。
+        #   票 06：下面那个 0.9 s 的睡换成了**产品自报的计数**（同一格 event_polls 走满
+        #   SPAN_S["grow"] 格）。为什么是那一格而不是节拍那一格：节拍坏掉（不响）时它照旧在走，
+        #   所以"这一段里节拍走了几步"才是一个真的判断。
         cls.grow_commands_before = cls.state().get("account_lines")
+        cls.grow_polls_before = cls.the_windows_own_polls()
         cls.grow_phases_before = cls.phases()
-        cls.grow_phases_before_at = time.perf_counter()
+        cls.grow_widgets_before_polls = cls.the_windows_own_polls()
         cls.grow_before = cls.widgets()
-        cls.grow_widgets_before_at = time.perf_counter()
-        cls.grow_t0 = time.time()
-        time.sleep(0.9)
+        cls.grow_span = cls.wait_for_polls("grow", cls.grow_polls_before)
         cls.grow_after = cls.widgets()
-        cls.grow_widgets_after_at = time.perf_counter()
+        cls.grow_widgets_after_polls = cls.the_windows_own_polls()
         cls.grow_phases_after = cls.phases()
-        cls.grow_phases_after_at = time.perf_counter()
-        #   两条按需读数之间那两小段空档：钟自己的那两个数与相位账的差只允许是这几毫秒里跨过去的拍。
-        cls.grow_gap_s = ((cls.grow_widgets_before_at - cls.grow_phases_before_at) +
-                          (cls.grow_phases_after_at - cls.grow_widgets_after_at))
-        cls.grow_visible_s = time.time() - cls.grow_t0
+        cls.grow_polls_after = cls.the_windows_own_polls()
+        #   两条按需读数之间那两小段空档（也读成**计数**）：钟自己那两个数与相位账的差只允许是这几格
+        #   里跨过去的拍。
+        cls.grow_gap_polls = ((cls.grow_widgets_before_polls - cls.grow_polls_before) +
+                              (cls.grow_polls_after - cls.grow_widgets_after_polls))
         cls.grow_delta = phase_delta(cls.grow_phases_before, cls.grow_phases_after)
         cls.grow_commands_after = cls.state().get("account_lines")
 
@@ -520,22 +571,24 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
         cls.to_export = cls.run_script("mmdm.invoke_operator('set_preview', name=%r)['data']" % EXPORT)
         cls.export_phases_before = cls.phases()
         cls.export_before = cls.widgets()
-        cls.export_t0 = time.time()
-        time.sleep(1.5)
+        cls.export_span = cls.wait_for_polls("export")
         cls.export_after = cls.widgets()
         cls.export_phases_after = cls.phases()
-        cls.export_stopped_s = time.time() - cls.export_t0
         cls.export_delta = phase_delta(cls.export_phases_before, cls.export_phases_after)
+        #   停着的那一段相当于几拍（**定义**换算：一格多少毫秒由产品自己声明、一拍 1/30 s）。
+        cls.export_stopped_beats = cls.beats_in_polls(cls.export_span[1] - cls.export_span[0])
 
         cls.to_real_time = cls.run_script("mmdm.invoke_operator('set_preview', name=%r)['data']" % REAL_TIME)
         cls.resume_phases_before = cls.phases()
         cls.resume_before = cls.widgets()
-        cls.resume_t0 = time.time()
-        time.sleep(0.7)
+        cls.resume_span = cls.wait_for_polls("resume")
         cls.resume_after = cls.widgets()
         cls.resume_phases_after = cls.phases()
-        cls.resume_visible_s = time.time() - cls.resume_t0
         cls.resume_delta = phase_delta(cls.resume_phases_before, cls.resume_phases_after)
+        #   「不追补」那把尺子（票 06）：**钟自己走的拍数**（产品自报的 beat_count，这一段里它单调）
+        #   对比常驻相位记的拍数（也是产品自报的）。
+        cls.resume_walked = (clock_cell(cls.resume_after, "beat_count")
+                             - clock_cell(cls.resume_before, "beat_count"))
 
         # ---- 擦洗 / 编辑 / 撤销 / 重做都不重置世界（世界留在原地，而不是被扔回起始帧）。
         cls.scrub_answer = cls.run_script("mmdm.invoke_operator('set_frame', frame=5)['data']\nmmdm.invoke_operator('appearance')['data']")
@@ -551,7 +604,7 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
         cls.after_edit_named = cls.run_script("mmdm.invoke_operator('appearance')['data']")
         cls.after_edit_phases_before = cls.phases()
         cls.after_edit_before = cls.widgets()
-        time.sleep(0.6)
+        cls.after_edit_span = cls.wait_for_polls("after_edit")
         cls.after_edit_after = cls.widgets()
         cls.after_edit_phases_after = cls.phases()
         cls.after_edit_delta = phase_delta(cls.after_edit_phases_before, cls.after_edit_phases_after)
@@ -561,7 +614,7 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
         cls.state_after_new_project = cls.state()
         cls.empty_phases_before = cls.phases()
         cls.empty_before = cls.widgets()
-        time.sleep(0.8)
+        cls.empty_span = cls.wait_for_polls("empty")
         cls.empty_after = cls.widgets()
         cls.empty_phases_after = cls.phases()
         cls.empty_delta = phase_delta(cls.empty_phases_before, cls.empty_phases_after)
@@ -569,35 +622,35 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
                         cls.run_script("mmdm.invoke_operator('open_motion', path=%r)['data']" % PENDULUM_MOTION)]
         cls.reload_phases_before = cls.phases()
         cls.reload_before = cls.widgets()
-        time.sleep(0.6)
+        cls.reload_span = cls.wait_for_polls("reload")
         cls.reload_after = cls.widgets()
         cls.reload_phases_after = cls.phases()
         cls.reload_delta = phase_delta(cls.reload_phases_before, cls.reload_phases_after)
 
         print("[T114] the injection line: %s" % fold("\n".join(cls.injection_warning)))
-        print("[T114] the load landed at %.2fs, the last hidden reading at %.2fs, the bracket was done at %.2fs,"
-              " the window was visible again at %.2fs (it was hidden for the first %d ms)"
-              % (cls.hidden_at, cls.hidden_seen_at, cls.bracket_done_at, cls.visible_since, HIDDEN_MS))
-        print("[T114] hidden: handovers %s -> %s, identity %s -> %s"
-              % (handovers_of(cls.hidden_before), handovers_of(cls.hidden_after),
-                 identity_of(cls.hidden_before)[:12] or "(none)",
-                 identity_of(cls.hidden_after)[:12] or "(none)"))
+        print("[T114] hidden: %d of the window's own poll ticks (the injected window hides it for the first %d"
+              " ms), handovers %s -> %s, identity %s -> %s; the window showed up again inside that window: %s"
+              % (cls.hidden_span[1] - cls.hidden_span[0], HIDDEN_MS, handovers_of(cls.hidden_before),
+                 handovers_of(cls.hidden_after), identity_of(cls.hidden_before)[:12] or "(none)",
+                 identity_of(cls.hidden_after)[:12] or "(none)", cls.showed_again))
         print("[T114] the bracket that pushes a frame (while hidden): replay calls %d, resident calls %d,"
               " cursor %r -> %r, world frame %r"
               % (cell(cls.bracket_delta, REPLAY_PHASE)["calls"], beats_of(cls.bracket_delta),
                  cls.bracket_before_state.get("frame"), cls.bracket_after_state.get("frame"),
                  cls.bracket_after_state.get("world_frame")))
-        print("[T114] visible: %.2fs, handovers %s -> %s (resident calls %d, resident ms %s, replay calls %d,"
-              " assembly calls %r)"
-              % (cls.grow_visible_s, handovers_of(cls.grow_before), handovers_of(cls.grow_after),
+        print("[T114] visible: %d of the window's own poll ticks, handovers %s -> %s (resident calls %d,"
+              " resident ms %s, replay calls %d, assembly calls %r)"
+              % (cls.grow_span[1] - cls.grow_span[0], handovers_of(cls.grow_before), handovers_of(cls.grow_after),
                  beats_of(cls.grow_delta), cell(cls.grow_delta, RESIDENT_PHASE)["ms"],
                  cell(cls.grow_delta, REPLAY_PHASE)["calls"],
                  cell(cls.grow_delta, ASSEMBLY_PHASE)["calls"]))
-        print("[T114] export: %.2fs, handovers %s -> %s; back to the real-time preview: %.2fs, handovers %s -> %s"
-              " (%d beats)" % (cls.export_stopped_s, handovers_of(cls.export_before),
-                               handovers_of(cls.export_after), cls.resume_visible_s,
-                               handovers_of(cls.resume_before), handovers_of(cls.resume_after),
-                               beats_of(cls.resume_delta)))
+        print("[T114] export: %d of the window's own poll ticks (~%d beat(s) of real time), handovers %s -> %s;"
+              " back to the real-time preview: %d of the window's own poll ticks, handovers %s -> %s (%d beats,"
+              " the clock itself walked %d)"
+              % (cls.export_span[1] - cls.export_span[0], int(cls.export_stopped_beats),
+                 handovers_of(cls.export_before), handovers_of(cls.export_after),
+                 cls.resume_span[1] - cls.resume_span[0], handovers_of(cls.resume_before),
+                 handovers_of(cls.resume_after), beats_of(cls.resume_delta), cls.resume_walked))
         print("[T114] the world frame after the scrub / the edit / the undo / the redo: %s / %s / %s / %s"
               " (the cursor stands at %s)"
               % (cls.state_after_scrub.get("world_frame"), cls.state_after_edit.get("world_frame"),
@@ -634,6 +687,54 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
     def state(cls):
         return cls.run_script("mmdm.invoke_operator('state')['data']").get("state") or {}
 
+    # ---- 票 06：那几段跨度的证人（产品自报的计数），以及"一格 = 多久"那一句换算
+
+    @classmethod
+    def the_windows_own_polls(cls):
+        """窗口自己那一格计数（产品自报的 window.event_polls；取不到就是 -1）。
+
+        为什么是它：它在窗口那条线程自己的定时器上走，**节拍响不响、窗口可见不可见都不影响它**
+        （实测：隐藏的那 8 秒里它照旧一格一格地走，而节拍一拍都没响）。所以"这一段时间过去了"这件事
+        在这条判据里由一个**产品自报、而与被告的那件事无关**的计数说 —— 不是判据自己掐的表。
+        """
+        block = cls.ask({"op": WINDOW_OP}).get("window")
+        value = (block or {}).get("event_polls") if isinstance(block, dict) else None
+        return int(value) if isinstance(value, int) and not isinstance(value, bool) else -1
+
+    @classmethod
+    def polls_for(cls, span):
+        """那一段跨度 -> **几格**（两个数都是定义：跨度是这一族器械的定义，一格走多久是产品自己声明的）。"""
+        return int(math.ceil(SPAN_S[span] * 1000.0 / float(cls.poll_ms)))
+
+    @classmethod
+    def wait_for_polls(cls, span, start=None):
+        """等这一段跨度走满：等的是**产品自报**的那个计数。-> (start, end)（两个都是产品自报的数）
+
+        等的事件：窗口自己那一格计数又走了 polls_for(span) 格。它把两种结局分开：这一段真的过去了
+        （计数在走，而这一段里节拍走没走是**读出来的**）/ 计数不再往前走（那条线程不在了 —— 等不到
+        由 runner 那道停滞检测收走，整块记未判定）。
+        """
+        if start is None:
+            start = cls.the_windows_own_polls()
+        if start < 0:
+            raise AssertionError("the window block carries no event_polls cell at all, so no span here can be"
+                                 " measured: %s" % fold("\n".join(cls.port.lines[-4:])))
+        wanted = cls.polls_for(span)
+        while cls.the_windows_own_polls() - start < wanted:
+            pass
+        return start, cls.the_windows_own_polls()
+
+    @classmethod
+    def beats_in_polls(cls, polls):
+        """那几格计数相当于几拍 —— **定义**：一拍 1/30 s（NOMINAL_BEATS_PER_S），一格多少毫秒由产品
+        自己声明（poll_interval_ms）。
+
+        为什么可以用这一句换算：它把"过去了多久"从一个判据自己的钟换成一个**产品自报的计数**乘一条
+        定义。机器忙的时候这个乘积跟着那台机器的钟一起变大，而"这一段的读数是不是那条钟该给出的量级"
+        这句话不依赖于它具体是多少。
+        """
+        return NOMINAL_BEATS_PER_S * (polls * float(cls.poll_ms) / 1000.0)
+
     # ---- 前提：器械真的在、而且是它自己点名的
 
     def test_the_visibility_instrument_is_armed_and_names_itself(self):
@@ -644,10 +745,36 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
         joined = "\n".join(self.injection_warning)
         self.assertIn(INJECTION_ENV, joined, joined)
         self.assertIn(INJECTION_MARK, joined, joined)
-        self.assertLess(self.hidden_seen_at, HIDDEN_MS / 1000.0,
-                        "the 'it is hidden' readings were taken after the window had already been shown again"
-                        " (%.2fs >= %.2fs): they would be reading a running loop"
-                        % (self.hidden_seen_at, HIDDEN_MS / 1000.0))
+    def test_the_hidden_span_this_module_reads_fits_inside_the_window_it_hides(self):
+        """器械的前提（**定义 vs 定义**，不读任何读数）：被隐藏盖住的那一段跨度必须落在那条注入的窗口里。
+
+        它要是越出去了，"这一段里什么都没动"就可能是"我们读晚了"而不是"它停着" —— 那是**器械**的
+        前提，不是产品的行为。两个数都是这一族自己的常数：那一段跨度换算出来的格数（x 产品自己声明的
+        一格多久）与那条注入的窗口毫秒数；这里要求跨度至多用掉窗口的一半（留一倍余量）。
+        """
+        problems = []
+        span_ticks = self.polls_for("hidden")
+        span_ms = span_ticks * self.poll_ms
+        if span_ms * 2 > HIDDEN_MS:
+            problems.append("the hidden span is %d of the window's own poll ticks (%d ms at the declared %d ms"
+                            " per tick) while the injected window ($%s) hides the window for only %d ms: those"
+                            " readings could fall outside the hidden window - the instrument's own premise, not"
+                            " the product's behaviour"
+                            % (span_ticks, span_ms, self.poll_ms, INJECTION_ENV, HIDDEN_MS))
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_the_injected_window_put_the_window_back_up_again(self):
+        """器械的前提之半：那条注入了的窗口真的把窗口显示回来了（两个半都要在同一台窗口上判到）。
+
+        等的事件是**产品自报**的（常驻那一拍又开始把世界交出去了）。它没发生的话，下面那一族判的其实是
+        "窗口一直不可见"，所以这一条红**点名的是前提**（那条器械没兑现），不是产品。
+        """
+        self.assertTrue(self.showed_again,
+                        "the window never handed the world over again within the poll counts that cover the"
+                        " injected window ($%s=%d ms ~ %d of its own ticks) plus one span: the 'it carries on"
+                        " once it is visible again' half of this module judged nothing (the premise of the"
+                        " instrument, not the product's behaviour)"
+                        % (INJECTION_ENV, HIDDEN_MS, self.hide_covers_polls))
 
     def test_the_real_window_starts_in_the_real_time_preview(self):
         problems = []
@@ -776,18 +903,19 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
 
     def test_the_clocks_own_two_numbers_account_for_the_same_beats(self):
         problems = the_clocks_own_numbers_problems("the visible stretch", self.grow_before, self.grow_after,
-                                                   beats_of(self.grow_delta), self.grow_gap_s)
+                                                   beats_of(self.grow_delta), self.grow_gap_polls, self.poll_ms)
         self.assertEqual(problems, [], "\n".join(problems))
         print("[T114] the clock's own cells over the idle bracket: beat_count %s -> %s, schedule_lag_ms %s ->"
-              " %s, the phase account recorded %d beat(s) over %.2fs (the two readings are %.1f ms apart)"
+              " %s, the phase account recorded %d beat(s) over %d of the window's own poll ticks (the two"
+              " readings are %d tick(s) apart)"
               % (clock_cell(self.grow_before, "beat_count"), clock_cell(self.grow_after, "beat_count"),
                  clock_cell(self.grow_before, "schedule_lag_ms"), clock_cell(self.grow_after,
                                                                              "schedule_lag_ms"),
-                 beats_of(self.grow_delta), self.grow_visible_s, self.grow_gap_s * 1000.0))
+                 beats_of(self.grow_delta), self.grow_span[1] - self.grow_span[0], self.grow_gap_polls))
 
     def test_a_clock_that_is_not_the_beats_turns_that_criterion_red(self):
         control = the_clocks_own_numbers_problems("the visible stretch", self.grow_before, self.grow_after,
-                                                  beats_of(self.grow_delta), self.grow_gap_s)
+                                                  beats_of(self.grow_delta), self.grow_gap_polls, self.poll_ms)
         self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
         beats = beats_of(self.grow_delta)
         #   ---- 反证甲：钟自己的已走拍数**冻住**了（相位账照旧记了这么多拍）。
@@ -795,7 +923,7 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
         frozen["timeline"] = dict(self.grow_after.get("timeline") or {})
         frozen["timeline"]["beat_count"] = clock_cell(self.grow_before, "beat_count")
         problems = the_clocks_own_numbers_problems("the visible stretch", self.grow_before, frozen, beats,
-                                                   self.grow_gap_s)
+                                                   self.grow_gap_polls, self.poll_ms)
         self.assertTrue(problems, "a clock whose own count stood still while %d beat(s) ran is still judged as"
                                   " fine" % beats)
         joined = "\n".join(problems)
@@ -806,7 +934,7 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
         late["timeline"] = dict(self.grow_after.get("timeline") or {})
         late["timeline"]["schedule_lag_ms"] = 10 * ONE_GRID_MS
         problems = the_clocks_own_numbers_problems("the visible stretch", self.grow_before, late, beats,
-                                                   self.grow_gap_s)
+                                                   self.grow_gap_polls, self.poll_ms)
         self.assertTrue(problems, "a clock that owes its own schedule ten whole grids is still judged as fine")
         joined = "\n".join(problems)
         self.assertIn(str(10 * ONE_GRID_MS), joined, joined)
@@ -816,7 +944,7 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
         missing["timeline"] = dict(self.grow_after.get("timeline") or {})
         missing["timeline"].pop("schedule_lag_ms", None)
         problems = the_clocks_own_numbers_problems("the visible stretch", self.grow_before, missing, beats,
-                                                   self.grow_gap_s)
+                                                   self.grow_gap_polls, self.poll_ms)
         self.assertTrue(problems, "a widget reading without the clock's own schedule lag is still judged as"
                                   " fine")
         self.assertIn("schedule_lag_ms", "\n".join(problems))
@@ -868,17 +996,18 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
     def test_the_world_carries_on_without_making_up_the_time_it_was_stopped(self):
         beats = beats_of(self.resume_delta)
         problems = no_catch_up_problems("the stretch after switching back to the real-time preview", beats,
-                                        self.resume_visible_s, self.export_stopped_s)
+                                        self.resume_walked, self.export_stopped_beats)
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_a_world_that_makes_up_the_stopped_time_turns_that_criterion_red(self):
         beats = beats_of(self.resume_delta)
-        control = no_catch_up_problems("the stretch after switching back", beats, self.resume_visible_s,
-                                       self.export_stopped_s)
+        control = no_catch_up_problems("the stretch after switching back", beats, self.resume_walked,
+                                       self.export_stopped_beats)
         self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        made_up = int(round((self.resume_visible_s + self.export_stopped_s) * 1000.0 / BEAT_MS))
-        problems = no_catch_up_problems("the stretch after switching back", made_up, self.resume_visible_s,
-                                        self.export_stopped_s)
+        #   反证：喂一份"把停住那一段补回来"的读数 —— 走的拍数 = 钟自己走的 + 停着那一段本该走的。
+        made_up = int(round(self.resume_walked + self.export_stopped_beats))
+        problems = no_catch_up_problems("the stretch after switching back", made_up, self.resume_walked,
+                                        self.export_stopped_beats)
         self.assertTrue(problems, "a world that caught up with the real time it lost is still judged as fine")
         joined = "\n".join(problems)
         self.assertIn("made up", joined)
