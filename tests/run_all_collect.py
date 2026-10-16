@@ -177,8 +177,8 @@ FULL_TIER_ONLY = {
     "test_62_viewport_timeline_binding": "the window path of the viewport/timeline binding: same, one window cold start per case",
     "test_65_physics_in_the_window": "physics in a real window: one case has to drive a string of ops before it can judge anything, one of the most expensive window paths",
     "test_66_viewport_navigation": "the window path of viewport navigation: same, one window cold start per case",
-    # ---- 真窗口 + 一条 >120 s 的活（那条约 4 分钟）--------------------------------------
-    "test_101_the_queued_request_gets_its_answer": "a real window with a live request that really runs 220 s while a second request queues behind it: it has"
+    # ---- 一条 >120 s 的活（那条约 4 分钟；它开在哪台宿主上是另一处的事实，见宿主分布那两张表）----
+    "test_101_the_queued_request_gets_its_answer": "a request that really runs 220 s while a second request queues behind it: it has"
         " to be judged by the port's own queue.waited_ms being greater than 120000, and that whole scenario takes about four minutes --"
         " the 120.0 s at which the environment tears down a half-closed idle connection has to fall inside it (ADR-0034)",
     # ---- 需要打包产物的那几条（它要读包里的东西，所以它一在快档，整跑就得先打一次包）--------
@@ -563,9 +563,6 @@ WINDOW_COLD_START_BUDGETS = {
         " world's own forward run -- the real-time copy and the export copy are two worlds from the first frame (the real-time"
         " one carries no seed transient), so 'the world kept going' and 'that copy is reproducible' each need a reference on"
         " **their own path**, not the other preview)"),
-    "test_101_the_queued_request_gets_its_answer": (1, "the wrapper as an external tool: one offscreen window serves the whole scenario -- the one long request that"
-        " occupies the window's thread and the one request that queues behind it are two calls on that one window, and the port's own reading of how long"
-        " the queue waited (queue.waited_ms) comes from that same window"),
     "test_102_command_phases": (1, "the per-phase readings of a command: one offscreen window runs the whole string of ops -- it opens the real"
         " fixtures, then runs one bracket each for a read command and an edit command, taking the on-demand phase reading before and after each -- and"
         " every criterion reads that one window's own numbers (the block by name, the set of top-level keys of an ordinary answer, and the"
@@ -750,6 +747,16 @@ WINDOWLESS_HOST_MODULES = {
         " are the same bytes one host over; one bracket is not one host - the brackets have to run on ONE"
         " session to mean anything (a fresh launch would reload the fixtures and start from an empty memory),"
         " and that is one launch of a host that starts no window at all",
+    "test_101_the_queued_request_gets_its_answer": "the wrapper is judged as an **external tool** on ONE host:"
+        " the one long request that really runs 220 s (a self-timed spin script carrying a marker file that"
+        " proves it is running) and the one ordinary request that queues behind it are two wrapper calls against"
+        " that one host, and the reading is the **port's own** queue account (queue.waited_ms > 120000, with the"
+        " 120.0 s at which the environment tears down a half-closed idle connection falling inside it -"
+        " ADR-0034). A host with no interface layer serves both calls (run_script, and the queue account every"
+        " answer's envelope carries) and really runs that script on its own session, so the reading is the same"
+        " bytes one host over; one host is still the point - \"a request that queued for two minutes still gets"
+        " its answer\" is one queue's own history (a second launch would be another queue), and that one launch"
+        " starts no window at all",
 }
 
 #: 类别的**定义**（唯一一份）：每一条留下的理由都以 [类别] 开头，由 host_distribution_problems() 钉住。
@@ -800,7 +807,6 @@ WINDOW_HOST_REASONS = {
     "test_92_window_follows_the_port": "[window-run] the whole family is the window following the port: live viewport / timeline-panel readings before and after every request, the on-demand window block, and a modal dialog that the window itself puts up",
     "test_98_mcp_can_act": "[window-run] the wrapper's acting verbs put run_script on the wire (op=py is the surviving verb): **ticket 12/13 take that blocker away**. What keeps this module on the window host is its **real-display** arm - it proves the screenshot really writes that window as a PNG and that the pixels follow a change made through the wrapper, and a host with no window has no picture to write",
     "test_99_mcp_kill": "[script-blocked] the kill verb's own scenario is a run-away **run_script** that wedges the window's thread, and the kill contract (interrupt what is running, answer anyway) is judged on that scenario. **Ticket 12/13 take this blocker away** (a script request will really run on the host with no interface layer) **and ticket 14 moves this module** - this row is its input",
-    "test_101_the_queued_request_gets_its_answer": "[script-blocked] the driver is one long run_script that really runs 220 s while a second request queues behind it, and the port's own queue account (waited_ms > 120000, with the environment's 120.0 s tear-down inside that time) is read off that same host. **Ticket 12/13 take this blocker away and ticket 14 moves this module** - this row is its input",
     "test_102_command_phases": "[judged-shape] a command here **is** one script request (a read command is several ops in one request), so the request boundary the phase account is read over is the script's own; and the same session also reads the **widgets** block, which a host with no window does not have at all. Two reasons, and ticket 14's own text keeps this kind out",
     "test_103_world_start_points": "[interface-entry] every criterion is a pair of arms run as timeline_dump requests (the two --preview values, the project file pair, and the script entry's three edit arms): timeline_dump and the script entry are interface-layer entry points",
     "test_105_evidence_leaves_the_ordinary_answer": "[judged-shape] what is judged includes **the set of top-level keys of an ordinary answer**: that set is the answer's own shape, and ticket 14's own text keeps this kind out (it is not a host question)",

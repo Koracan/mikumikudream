@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起窗口进程（一次：那条跑 220 s 的活与排在它后面的那条请求共用它），所以它在
-#   tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算：那次冷启数是 worker 数出来的
-#   （数在 subprocess.Popen 那条缝上），不是按耗时估的。
+# 本模块**不起窗口进程**（票 14 把它那一族判据开在**没有窗口的宿主**上：`mmdm --session start` 起的
+#   mmdm.exe，它不链 Qt），所以它在 tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里**没有**一行
+#   —— 迁移的理由逐条写在那个文件里那张判据宿主分布表上（WINDOWLESS_HOST_MODULES）。
 """一条要等两分钟以上的请求，答案必须回到调用方手里（ADR-0034）。
 
 判的是**行为与读数**，不判措辞。它判在**包装程序当外部工具**这条缝上：
@@ -22,9 +22,10 @@
 220 s 让 waited_ms > 120000 在**任何**机器速度下都稳稳成立，而 120.0 s 那条拆连接的时间点落在活的
 中间 —— 半关的客户端正好死在它上面。
 
-harness：包形状的一棵树（<TMP>/package/mmdm.exe + mcp/）＋**一个**离屏真窗口（既有那条路，
-tests/test_92_control_port.py 的 Port），数据根**就是那个窗口自己的**：包装程序问
-mmdm.exe --data-dir 要 config 目录，于是它读到的端口文件正好是那个窗口写的那一格。
+harness：包形状的一棵树（<TMP>/package/mmdm.exe + mcp/）＋**一台没有窗口的宿主**（票 14：
+tests/windowless_host_support.py 的 PortOnAHostWithNoWindow —— `mmdm --session start` 起的 mmdm.exe，
+一个 Qt 进程都不起），数据根**就是那台宿主自己的**：包装程序问 mmdm.exe --data-dir 要 config 目录，
+于是它读到的端口文件正好是那台宿主写的那一格。
 """
 import json
 import os
@@ -41,7 +42,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from test_92_control_port import Port                  # noqa: E402 —— 既有那个起真窗口的 harness
+from windowless_host_support import PortOnAHostWithNoWindow   # noqa: E402 —— 那台没有窗口的宿主
 
 import tmp_root
 
@@ -97,7 +98,7 @@ def stage_package():
 
 
 def wrapper_call(argv, data, stdin=None, timeout=900):
-    """跑一次包装程序（包形状那棵树里的那一份），数据根指到那个真窗口自己的数据根。"""
+    """跑一次包装程序（包形状那棵树里的那一份），数据根指到那台宿主自己的数据根。"""
     env = dict(os.environ)
     for name in list(env):
         if name.startswith("MMDM_") and name != "MMDM_DATA_DIR":
@@ -141,14 +142,14 @@ class TheQueuedRequestGetsItsAnswerTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.port = Port(label="mcp-t101")
+        cls.port = PortOnAHostWithNoWindow(label="mcp-t101")
         if cls.port.port is None:
-            raise AssertionError("the window did not report a control port: %s"
+            raise AssertionError("the host did not report a control port: %s"
                                  % fold("\n".join(cls.port.lines)))
         if cls.port.port_file is None:
-            raise AssertionError("the window published no %s in %s: %s"
+            raise AssertionError("the host published no %s in %s: %s"
                                  % (PORT_FILE_NAME, cls.port.data, fold("\n".join(cls.port.lines))))
-        #   包装程序的数据根**就是那个窗口自己的**：它读到的端口文件正好是那一格。
+        #   包装程序的数据根**就是那台宿主自己的**：它读到的端口文件正好是那一格。
         cls.data = cls.port.data
         if os.path.isfile(MARKER):
             os.remove(MARKER)
