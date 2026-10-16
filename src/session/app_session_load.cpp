@@ -22,6 +22,7 @@
 
 #include <cctype>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <deque>
 #include <filesystem>
@@ -588,6 +589,62 @@ AppOutcome AppSession::export_baked_vmd(const std::string &path, const std::stri
     outcome.file_from_queue = origin.from_queue;
     return outcome;
 }
+// ============================ 判据那条「按住」缝（验收注入，不是产品行为） ============================
+//
+//   $MMDM_EXPORT_HOLD=<dir>：这一次导出在它的**第一条帧进度边界**上停住，直到判据写下 <dir>/go。
+//
+//   它要的是"某件事正在飞"这个**前提按构造开出来** —— 今天那几条前提靠抢一个 0.28 s / 2 s 的窗：
+//   机器一忙窗先没了，而判词说得像产品坏了。这里停住的正是**真的在飞**的那一次导出本身：算子已经
+//   跑起来、第一条帧进度已经报出去、盘上还没有产物，于是那条请求**还没有答案**（判据等的就是它）。
+//
+//   三条纪律（spec §Implementation Decisions 8；先例是 cli/session_host.cpp 的 $MMDM_SESSION_HOST_CLAIM_HOLD）：
+//     ① **只开窗口**：不改任何答案、任何产物字节、任何退出码 —— <dir> 由判据点名，写进去的那一份
+//        空文件在**产品之外**，不参与任何一条答案的组装；
+//     ② **缺省不存在**：不设它时这一段一步都不走（那条路逐字与从前相同：只多一次空串判断）；
+//     ③ **信号，不是钟**：这条缝自己**不看钟、不设界**，出口只有两个可判事件 —— <dir>/go 出现
+//        （判据说走），或者产品自己那条协作取消（kill / quit 落在这条缝上时置的那个旗标）把这一跑
+//        收掉。等待里那一次 yield 只是让出调度，不是界。
+//
+//   落点（**唯一一个具名的点**）：导出那条路上唯一的取消判定点上 —— do_export_baked_vmd 里抽干进度
+//   队列那一步（drain），每一条进度事件之后、查取消旗标之前的那个进度边界。它在**会话那一半**（src/session 不链 Qt）⇒ 两台宿主
+//   （窗口那一台与自己起的那一台后台宿主）经过的是同一个函数，"这一刻它真的在飞"在两台上是同一件事。
+//
+//   一次导出按一次（第一次走到那个边界时），<dir>/go 已经在 ⇒ 直接过去：判据写一次就把这条门打开到
+//   进程结束，要按住第二次（同一个进程里的第二次导出）就把它删掉。
+std::string the_export_hold_dir()
+{
+    const char *const hold = std::getenv("MMDM_EXPORT_HOLD");
+    return (hold == nullptr || *hold == '\0') ? std::string() : std::string(hold);
+}
+
+template <typename CancelRequested>
+void hold_here_until_the_criterion_says_go(const std::string &dir, bool *held,
+                                           const CancelRequested &cancel_requested)
+{
+    if (dir.empty() || *held) return;
+    *held = true;
+    const std::filesystem::path root = std::filesystem::u8path(dir);
+    std::error_code error;
+    std::filesystem::create_directories(root, error);
+    const std::string go_path = (root / "go").u8string();
+    //   "这一刻那件事真的在飞"：判据等的是**这条路径出现**（不是一段时间），而它留在原处 —— 判据要的
+    //   那份字据由产品写下，不是判据自己写出来的。
+    {
+        std::ofstream marker(root / "held", std::ios::binary | std::ios::trunc);
+    }
+    std::fprintf(stderr,
+                 "[WARN] $MMDM_EXPORT_HOLD=%s is injected: this export parks at its first frame progress"
+                 " boundary until %s appears (a TEST INJECTION, not a normal path; it opens a window and"
+                 " changes no answer, no product byte and no exit code).\n",
+                 dir.c_str(), go_path.c_str());
+    std::fflush(stderr);
+    for (;;) {
+        if (std::filesystem::exists(root / "go", error)) return;   // 判据说走
+        if (cancel_requested()) return;                            // 产品自己那条协作取消照样收得掉它
+        std::this_thread::yield();                                 // 让出调度：不看钟，也不设界
+    }
+}
+
 // 顺序：先把能拒的都拒掉再动盘（拒绝时连临时目录都不建）。
 AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const std::string &action,
                                            std::vector<std::string> notes) {
@@ -755,7 +812,10 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
     //   事件循环之后查一次（收尾那一段 finalize 可能长时间不报帧）。一批事件挤在一起时，取消必须落在**按下
     //   那一刻**的那条边界上 —— 抽完一整批再查的话，「停在第几帧」就成了队列深度的函数。
     const auto cancel_requested = [this]() { return export_cancel_requested_.load(); };
-    const auto drain = [&job, &deliver, &cancel_requested](bool *cancelled) {
+    //   判据那条按住缝（见上面那一段）：判据点名的那一个目录，以及"这一次导出已经按过没有"那一位。
+    const std::string export_hold_dir = the_export_hold_dir();
+    bool held_open = false;
+    const auto drain = [&job, &deliver, &cancel_requested, &export_hold_dir, &held_open](bool *cancelled) {
         std::deque<OperatorProgress> batch;
         bool finished = false;
         {
@@ -765,6 +825,8 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
         }
         for (const OperatorProgress &event : batch) {
             deliver(event);
+            //   进度边界：**这一处**就是那条按住缝站的地方（不设它时一步都不走，答案与产物一字不变）。
+            hold_here_until_the_criterion_says_go(export_hold_dir, &held_open, cancel_requested);
             if (cancel_requested()) {
                 *cancelled = true;
                 break;
