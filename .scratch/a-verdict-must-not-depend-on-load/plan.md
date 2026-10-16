@@ -90,3 +90,17 @@
 - **15** `2c2902cf`：`tests/run_all_subtree.py`（每块一个 Job Object，`KILL_ON_JOB_CLOSE`，句柄只由整跑持有 ⇒ 被杀的整跑**不需要跑任何代码**就把整棵子树带走）+ 块自己那行 `[SUBTREE] held:/NOT HELD:` + 退化路径按身份收子树 + `tools/build_dir_holders.py`（只读）与 `mise-tasks/build.py` 那 6 行（`LNK1104` 现在点名是谁按着产物）。判据 5 条（含反空过与「不许越界收别人的窗口」）。**rebase 冲突我解的**（与票 14 抢 `RUNNER_PARTS` 同一个元组）：两份都留。
 - **16 旧孤儿窗口的清扫**（`mise run clean`，只认这一棵树）：**已立项、未派**，不阻塞票 12。
 - **此刻 main 是红的，原因与修法都明确**：票 14 第三笔加了 `not_judged.py` 之后，两份**各有一份手写 runner 拷贝名单**的模块没跟上 —— `tests/test_tools_mise_clean.py:34`（快档 16 条）与 `tests/test_tools_mise_test.py:38`（自检档 16 条），合计 **32 条**，形状都是 `ModuleNotFoundError: No module named 'not_judged'`（后者的 clean-plan 那几条是它启动的假跑死在 import 上、留下看起来活着的锁，于是 clean 拒绝删 `build/test-tmp/`）。**已退回同一作者**：不要延那份名单，改成从唯一实现（`run_all_harness.RUNNER_PARTS`）取，并顺手查另一份是否同病 —— 「一处事实一处来源」这条纪律就是为了拦这个。
+### 集成账（2026-10-17 凌晨，票 12 落地这一趟 —— **本 feature 的收尾**）
+
+**main = `5caf5459`**（本族最后一张票落地）。三档读数（我跑的，同一份树）：
+
+| 档 | 读数 | 结果文件 |
+| --- | --- | --- |
+| 快档 | `passed 2795, failed 0, errored 0, skipped 0, unknown 0` | 见下面「全档门」那一行的快档读数 |
+| 自检档 | `passed 360, failed 0, errored 0, skipped 0, unknown 0` | 同上 |
+| **全量档** | **`passed 3210, failed 0, errored 0, skipped 0, unknown 0`** | `build/test-results/20261016T193543Z-full-j8.txt` |
+
+- **全量档那一趟的头部逐字**：`verdict = green`、`tier = full`、`jobs = 8`、`stall-timeout = 360s`、`prestage = ran once`（便携产物齐）⇒ **0 skip**，是全套。
+- **同机两棵树并行各跑一趟全量档（只作读数、不作判据）**：见下一行（这一趟是票 12 那条临时纪律退场的读数）。
+- **票 12 自己的验收窄跑**：`mise run test --no-build --pattern 'test_scratch_files_have_one_root|test_71_environment_boundary'` → `passed 12, failed 0, errored 0, skipped 0, unknown 0`。
+- **收尾时 main 上的待办**：`16`（旧孤儿窗口的清扫，已立项未派）、`readings/02`（写侧把 `head`/`dirty` 与 runner 末尾的 `verdict` 写成字段 —— **等用户点头**）、以及票 12 记下的那几处**具名边界**（节拍钟采样时刻会漏判、AST 判据三条看不见的形状、第一个块之前没有界、`bench` 记而不判）。
