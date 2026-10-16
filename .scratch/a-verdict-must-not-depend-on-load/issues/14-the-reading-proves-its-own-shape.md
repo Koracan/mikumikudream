@@ -29,3 +29,15 @@
 另一处口径确认（作者问的）：**`--help <算子>` 的 rc≠0 也算「这次读回来的短了一截」**，判词里照写 rc；若产品哪天开始拒 `--help <算子>`，`test_27` 那条「每个算子名都要 rc=0」仍是红并点名它，那条路不会丢。
 
 还有一处我认它的设计：**成形检查用读数自己的自洽**（这一页 usage 行里列的 flags 与 `params:` 段的行必须是同一个集合 —— 渲染器两处遍历同一个 `op.params`，一次**完整**读数里它们不可能不同），而不是拿机读出口当期望值。这才分得开「产品少渲染了一个参数」与「这一次读回来少了字节」。
+## tech lead 复核与收账（前两笔 landed；第三笔在飞）
+
+**Status: landed（前两笔）** —— main 上 `24e6c266`（读数成形检查）+ `a861abb5`（逐用例的「这一次判不了」出口）。**第三笔在飞**：把那个信号搬进一个**共用的小家** + 把端到端常驻臂搬进自检档（我拍的，见下）。
+
+- **它建起来的两件事**：①**读数自带成形检查** —— `api_json_support.require_well_formed` 是唯一抛出点，判的是**这一页自己自洽**（usage 行列的 flags == `params:` 段的行；rc / 非空 / 以换行结尾 / 两段都在 / 段里没有读不懂的行），短读时判词逐字是「*the help page this run read back came back short: … this run's reading is what came up short; nothing about the product was judged here*」，把**读数事故**与**产品缺陷**分开；②**逐用例的未判定出口**（`NotJudged`）—— 那一格记 `unknown` 并带**整句理由**（`[CASE] … status=unknown reason=…`）、转录多一组 `[NOT-JUDGED]`、整跑按 03 的码表落 `no verdict`（3 / 入口 7），**没有第二套账、没有新字段、没有格式改动**。
+- **我复核了它的三条反证**（它给的是逐字原文）：①剪短一页 ⇒ `unknown=2` + 头部 `verdict = no-verdict` + 入口那句「this run produced no verdict … not 'the tests failed'」，那一格的理由**点名了 census 那条现场的 `pmx_ik_fold`**；②一份**完整**读数里真分歧 ⇒ 照旧 `fail` 并点名参数（**检查不许吃掉真红**）；③拿掉检查 ⇒ 判词回到今天那句「产品没渲染」—— 正是要修的形状。
+- **我拍的（它问的四件）**：
+  1. **端到端常驻臂归自检档**：`tests/test_84_api_json_exit.py` 是**产品**判据模块，不该住在那里 —— 搬进 `test_run_all_*` 那一族的自检模块（含 `SELF_TEST_ONLY` 行），做成**端到端**形状（假仓库里一条判据抛 `NotJudged` ⇒ 那一条记 unknown 带理由 ⇒ 整跑 no-verdict），不只是路由那一半。
+  2. **逐条理由不上 stdout**：理由已经在三处（`[CASE]` 行、转录 `[NOT-JUDGED]`、`[RESULT]` 那句），读者用 `failures` / `modules` 按需打印；stdout 只给摘要与指针（03 特意没让它膨胀）。**不动 `run_all.py`**。
+  3. rc≠0 算短读：**确认**（且 `test_27` 那条「每个算子名都要 rc=0」仍在，产品哪天拒 `--help` 它照样红并点名）。
+  4. **新引入的依赖方向要改**：判据侧（`api_json_support` 与 `test_84_api_json_exit`）现在 **import 机器那半**（`run_all_collect` / `run_all_report`）—— 箭头指反了：runner 的代码会进产品判据的 import 闭包，机器那半一改就可能弄坏产品判据，而票 11 那张「哪些文件可以取时间」的名单也会跟着糊。改法：给这个信号一个**共用的小家**（只放 API），让机器那半从那里 **catch**、判据从那里 **raise** —— 箭头是「判据 → 共用小家 ← 机器那半」，**没有判据模块 import 机器那半**。第三笔里带证据。
+- **集成读数**：见票 11 那一节（同一趟门：自检 `344/0`、快档 `2783/0`）。

@@ -73,3 +73,9 @@
 
 - **当时 main**：`dc1ede8e`。**快档 `2783/0/0/0/0`**（`build/test-results/20261016T181026Z-fast-j8.txt`）+ **自检档 `330/0/0/0/0`**（`20261016T180356Z-self-test-j8.txt`）+ **全量档那条窄跑 `23/0/0/0/0`**（`test_70_atomic_bake_products`，用 `--tier full --pattern` 练到）。
 - **票 13 落地后我修的一处**（`dc1ede8e`）：它在产品注释里写了「票 13」，被 `test_71_comments_carry_no_ticket_or_doc_pointer` 当场点名（`src/session/app_session_load.cpp:1050` 等四处），去掉票号 —— 这是我的疏忽：dispatch 模板里该点名「源码注释不许出现票号/文档指针」这条仓规，已补进 15 的模板。
+### 加票 14 的第一笔/第二笔 landed + 票 11 第一笔 landed（2026-10-17 凌晨）
+
+- **11** `cefc0cc5`：结构判据 `tests/test_140_the_criteria_take_no_time.py`（918 行，判 AST）+ `SELF_TEST_ONLY` 一行。今天 **0 处违规**、5 处具名豁免、机器那半 10 个模块逐条带理由且**双向**（空登 = 空白通行证 ⇒ 红）。补一笔在飞：把「判词队列那种上界」也收进来（靠**名字约定**认时长读数 + 两处具名豁免）。
+- **14** `24e6c266` + `a861abb5`：help 页读数**自带成形检查**（读数事故不再说成产品缺陷）+ **逐用例的「这一次判不了」出口**（`status=unknown` 带整句理由 ⇒ 整跑 no-verdict，无第二套账）。第三笔在飞：信号搬进共用小家（**判据不许 import 机器那半**）+ 端到端常驻臂搬进自检档。
+- **15** 在飞（worktree `../mmdm-wt-load-15`）：per-block Job Object（`KILL_ON_JOB_CLOSE`）+ 按身份收子树 + `tools/build_holders.py` 与 `mise-tasks/build.py` 那 6 行（**已授权**：LNK1104 要说出是谁按着文件）。它量过：这个解释器**已经在**一个 job 里，嵌套指派仍成功；只杀 block 时孙进程活着，关掉最后一个 job 句柄时它们在下一次枚举里就没了（0 次额外轮询）。
+- **票 12 的入口条件**（写下来免得漏）：11 补一笔 + 14 第三笔 + 15 落地之后，才做 `12`（ADR + 纪律重写 + **全量档** + 两树并行读数 + 安静时的一趟 bench）。
