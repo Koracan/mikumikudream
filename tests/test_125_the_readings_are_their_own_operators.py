@@ -11,7 +11,7 @@
   + 会话自己那 22 格）⇒ 它们属于状态那一条读数（它就是那份文档）。两处声明**两向**判：时机里出现
   的读数必须在表里有一条读数行，表里每一条读数行也必须有时机认领它 —— 多一条少一条都红并点名
   那一格 / 那一行。
-* **测出来的是同一个集合**：一台离屏窗口上，四条读数各经**算子入口**答一次（run_operator 的
+* **测出来的是同一个集合**：一台**没有窗口的宿主**上，四条读数各经**算子入口**答一次（run_operator 的
   invoke 路），每一条的答案（那一格 data）里**恰好**有它自己那一族 + 所有人都有的那 25 格：别的族
   一格都不许有（三条读数与两条动作各判一次，"点名一条不会顺手带出另一条"就是这一条）。
 * **贵的那种只在那一条请求里被真算**：每个括号（读一次相位累计 → 发这条请求 → 再读一次）里，
@@ -28,13 +28,14 @@
   把"点名的读数什么都没算 / 顺手算了另一族的"那份相位读数、把"一次请求算了两遍摘要"的那个计数
   各喂一次 ⇒ 必须红并点名它判的是哪一份、哪几格 / 哪几相、期望几遍。控制臂先自证真读数是绿的。
 
-harness 与别处共用：起窗口、发请求、收答案都是 tests/test_92_control_port.py 那个 Port（同一形状，
-一个窗口跑完整串请求）；真资产由 tests/ground_truth.py 定位（缺 ⇒ 红，不 skip）。读数只来自这一台
-窗口自己交出来的答案与相位累计，不读源码（除了那两份**声明**，它们就是"哪几格属于谁"的出处）。
+harness 与别处共用：起**没有窗口的宿主**、发请求、收答案都是 tests/windowless_host_support.py 的
+PortOnAHostWithNoWindow（同一形状，一台宿主跑完整串请求）；真资产由 tests/ground_truth.py 定位
+（缺 ⇒ 红，不 skip）。读数只来自这一台宿主自己交出来的答案与相位累计，不读源码（除了那两份
+**声明**，它们就是"哪几格属于谁"的出处）。
 """
-# WINDOW-MODULE: 本模块起窗口进程（**一次**：整串请求都跑在同一台离屏窗口上），所以它在
-#   tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算 —— 那次冷启数是 worker 数出来的
-#   （数在 subprocess.Popen 那条缝上），不是按耗时估的。一台窗口跑完整串请求是这笔预算小的原因。
+# 本模块**不起窗口进程**（票 14 把它那一族判据开在**没有窗口的宿主**上：`mmdm --session start` 起的
+#   mmdm.exe，它不链 Qt），所以它在 tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里**没有**一行
+#   —— 迁移的理由逐条写在那个文件里那张判据宿主分布表上（WINDOWLESS_HOST_MODULES）。
 import json
 import os
 import re
@@ -49,7 +50,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import ground_truth                                   # noqa: E402 —— 真资产的定位与红契约
-from test_92_control_port import Port                  # noqa: E402 —— 既有那个起真窗口的 harness
+from windowless_host_support import PortOnAHostWithNoWindow   # noqa: E402 —— 那台没有窗口的宿主
 #   两份**声明**（判据不抄名录）：那一族的行（含 kind 与算子面）与那份有类型的来源的格子时机。
 from test_124_session_actions_are_operators import parse_rows as declaration_rows  # noqa: E402
 from test_123_session_state_shape import (             # noqa: E402
@@ -80,7 +81,7 @@ DIGEST_SCOPE_CELL = "digest_scope"
 ABOUT_A_FRAME_SCOPE = "frame"
 #: 两条动作（控制组）：它们不是读数，所以一条读数的格子都不许出现在它们的答案里。
 ACTIONS = (("select_bone", {"index": "2"}), ("set_frame", {"frame": "5"}))
-#: 这一台窗口上那串请求的起点：先选一根骨、再擦到一个便宜又确定的帧（与 test_105 / 106 同一个位置）。
+#: 这一台宿主上那串请求的起点：先选一根骨、再擦到一个便宜又确定的帧（与 test_105 / 106 同一个位置）。
 WARM_BONE = 0
 WARM_FRAME = 5
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
@@ -302,20 +303,20 @@ class TheReadingDeclarationIsOneTableTest(unittest.TestCase):
 
 
 class TheReadingsAnswerThroughTheOperatorFaceTest(unittest.TestCase):
-    """一台离屏窗口上：四条读数各经算子入口答一次，格子、相位账与两条面同值都从这里读。"""
+    """一台**没有窗口的宿主**上：四条读数各经算子入口答一次，格子、相位账与两条面同值都从这里读。"""
 
     @classmethod
     def setUpClass(cls):
-        #   真资产先定位：缺了要红，而红之前不该先付一次窗口冷启。
+        #   真资产先定位：缺了要红，而红之前不该先把那台宿主起起来。
         cls.model = ground_truth.require_miku()
         cls.motion = ground_truth.require_lamb()
         cls.rows = declaration_rows()
         cls.table = read_declared_cells()
         cls.names, cls.owners, cls.problems = timing_owners(cls.rows, cls.table)
         cls.base = family_cells(cls.owners, cls.table, STATE_READING, True)
-        cls.port = Port(label="t125-readings")
+        cls.port = PortOnAHostWithNoWindow(label="t125-readings")
         if cls.port.port is None:
-            raise AssertionError("the window opened no control port at all: %s"
+            raise AssertionError("the host opened no control port at all: %s"
                                  % fold(" | ".join(cls.port.lines)))
         #   一个什么都没装载的会话：读状态那一条在这里就得答得出来（脚本面那一条 state 也是）。
         cls.empty = {"operator": cls.operator_answer("state"),
@@ -352,7 +353,7 @@ class TheReadingsAnswerThroughTheOperatorFaceTest(unittest.TestCase):
         if getattr(cls, "port", None) is not None:
             cls.port.close()
 
-    # ---- 这一台窗口上的几件小事（只有一处实现，判据不自己拼请求）----
+    # ---- 这一台宿主上的几件小事（只有一处实现，判据不自己拼请求）----
 
     @classmethod
     def ask(cls, request):
@@ -554,7 +555,7 @@ class TheReadingsAnswerThroughTheOperatorFaceTest(unittest.TestCase):
     def test_the_script_face_and_the_operator_face_answer_the_same_cells(self):
         #   同一个会话状态上，两条**已发布面**点名的那些格**逐位相同**（同一次运行的那一份文档）：
         #   一条是控制端口那条算子入口（run_operator，context=invoke），一条是脚本入口那条
-        #   `mmdm.invoke_operator(…)['data']`（窗口那条 console: op 与它共用同一个执行器）。
+        #   `mmdm.invoke_operator(…)['data']`（控制台那条 console: op 与它共用同一个执行器）。
         #   比的是"这一条请求点名要的那几格"：surface / account_lines 那种跟着"谁在问"与账走的格子不在此列。
         per_reading = {
             "state": ("frame", "world_frame", "has_session", "has_model", "has_motion", "end_frame",

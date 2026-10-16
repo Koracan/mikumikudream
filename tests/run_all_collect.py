@@ -419,12 +419,6 @@ WINDOW_COLD_START_BUDGETS = {
     "test_87_gui_entries": (532, "the entry list / the parameter table / the refusals, three families: 18 entries x one run per parameter, and every single one is an **independent** reading. 532 = 516 (what this module really starts as one process, measured by running all 35 cases in one process with the launch counter on) + 16, and the 16 is one thing only: 'byte-identical command lines share one launch' is a **per-process** ledger (test_13_gui_shell.SAME_COMMAND), and the four declared blocks are four processes -- 17 command lines are launched by two blocks each, of which 16 used to start once (the 17th carries --op, so it never entered the memo anyway). Measured per block (each block run on its own with the launch counter on): refusals 433 + declared-runs 13 + real-window-no-products 2 + everything-else 84 = 532. The refusals block shrank by 3 (436 -> 433) with ticket 03: the three viewport (gizmo) entries declared --preview, and the undeclared-parameter probe walks every name any entry declares, so those three runs are no longer refused by that name. The declared-runs block keeps its 13 (the one run per entry now carries --preview on 7 of them -- the command line changed, the launch count did not). Ticket 02's own displacement is earlier in the same arithmetic: --preview was declared on the session-load tier there, so the refusals block grew by 11 (425 -> 436)"),
     "test_88_viewport_entries": (28, "the entry points of the viewport family: one window per family reads a string of ops"),
     "test_124_session_actions_are_operators": (2, "the session actions as operators: one window for the script entry (the mmdm module builds the interaction context out of that session binding) and one offscreen control port that answers run_operator for a session action, refuses the two window actions by name, and answers the execute path"),
-    "test_125_the_readings_are_their_own_operators": (1, "the four named readings as operators: ONE offscreen"
-        " control port reads the phase account before and after each reading (naming one pays for that family's"
-        " work and no other family's), reads each answer's own data cell (a reading's own cells and no other"
-        " reading's), and reads the old face's answer on the same session state for the two faces to be compared"
-        " cell by cell; every counter-proof of this module is arithmetic over those readings and starts no window"
-        " at all"),
     "test_126_the_account_and_the_front_end_record": (2, "the two accounts: ONE window probe drives a string of"
         " ops (the session-semantic triggers, the window's own ones, and one refused one) and reads each op's"
         " account/record deltas, the summary counts and the status bar cell off that single run; ONE offscreen"
@@ -736,6 +730,16 @@ WINDOWLESS_HOST_MODULES = {
         " the point: the three scales have to be measured on ONE session (a fresh launch per scale would pay"
         " a different warm-up inside the first bracket of each scale, and the paired readings would not be"
         " comparable), and that one launch starts no window at all",
+    "test_125_the_readings_are_their_own_operators": "the four named readings are asked through the"
+        " **operator face** on ONE session (run_operator, context=invoke) and the same readings are asked"
+        " through the **script face** (the JSON the script prints), each bracket reading the on-demand phase"
+        " account before and after; every cell this criterion compares is that same session's own answer, and"
+        " every counter-proof is arithmetic over those readings. A host with no interface layer serves exactly"
+        " those two faces (run_operator / run_script / phases) and really runs the script on its own session"
+        " (the launch is one mmdm.exe, which does not link Qt), so the readings are the same bytes one host"
+        " over; one session is still the point - the two faces have to answer the same document (a second"
+        " launch would be another session's document, not the one this comparison is about), and that one"
+        " launch starts no window at all",
     "test_104_edit_digest_once": "the whole family is one string of **run_script** requests on ONE session"
         " (the real fixtures opened, one cheap frame warmed, then one bracket each for a command that changed"
         " nothing, one that really changed the edit data, and one that writes the same value again), and"
@@ -819,7 +823,6 @@ WINDOW_HOST_REASONS = {
     "test_121_the_digest_operator": "[interface-entry] three launches: one offscreen port whose strings are run_script requests (ticket 12/13 take that away), **one timeline_dump launch** that prints the frame digest the port does not carry, and **one window_probe** that runs the console face on its own session - the last two are interface-layer process entry points, which ticket 13 does not give that host",
     "test_122_the_beat_clock_keeps_its_schedule": "[window-run] the whole reading is one **real-display** control port whose window thread is held by a run_script (two tiers on one and the same clock), and the widgets block carries the clock's own two numbers",
     "test_124_session_actions_are_operators": "[interface-entry] two launches: a **script entry** (mmdm_gui python --script: the mmdm module builds the interaction context out of that session binding) and one offscreen port that refuses the two window actions by name. Ticket 13 gives the windowless host the port's run_script op, **not** a process entry, so the entry arm stays",
-    "test_125_the_readings_are_their_own_operators": "[script-blocked] the named readings are warmed and read with run_script requests on one session and two of them come back as the JSON the script prints: that shape survives a host change (the script keeps running, one host over). **Ticket 12/13 take this blocker away and ticket 14 moves this module** - this row is its input",
     "test_126_the_account_and_the_front_end_record": "[window-run] two launches: one window probe drives the string and reads the live status-bar cell, and one offscreen port answers run_script (the account's slice in the run answer): both the probe and the script op are interface-layer ones",
     "test_127_the_answer_says_it_refused": "[interface-entry] four launches: one offscreen port runs the whole string as scripts (ticket 12/13 take that away), two arms are processes started with $MMDM_OPERATOR_ANSWER_REFUSAL (read once per process), and the fourth is a **script entry** whose refusal escapes as the process code: that entry is a process entry point, which ticket 13 does not give that host",
     "test_128_two_python_exports": "[window-run] five mmdm_gui.exe launches (the machine-readable exit, the script entry in a working directory, the same exit again under a platform name Qt cannot initialise, and one that really does build a window): the object under test is the window program's python export",
