@@ -247,6 +247,12 @@ SELF_TEST_ONLY = {
     "test_run_all_bench_machine_face": "bench's own machine face (bench is the readings machine: the other half of the repository's non-product side): the bench entry point's CLI and its exit-code segment, the bench runner's CLI, the two result files one run leaves, and the collection really being two items that did not run in parallel -- the two seams are the bench entry point and the bench runner CLI, and every criterion really runs the runner on a fake bench tree",
     "test_71_environment_boundary": "tests/run_all.py's worker environment boundary: a case that changes the environment must restore it, so"
         " judging it needs real runs that change the environment inside a worker and the boundary check that catches it",
+    "test_readings_report": "the reader of the result files (tools/test_readings.py): every event is judged on fixtures this module builds"
+        " itself -- an unknown kind that must survive the read, a truncated twin that may not be called green, a dead 0-case rc=1 block"
+        " (shape facts only, never a flaky ruling), the header cell the writer retired, the compare contract that decides on its own what is"
+        " ignored, and two trees at two commits so that the commit can only come from the reading's own tree -- plus one real mise run"
+        " readings shell arm and one read-only arm (the bytes of the reading do not change). It judges the repository's non-product half"
+        " (the readings machine: result files as they are read back), so it belongs to the self-test tier and not to the fast one",
 }
 
 #: 需要打包产物的模块：整跑开始时打一次包，之后这些模块只读它（名单与 tests/ 下的调用点要对得上）。

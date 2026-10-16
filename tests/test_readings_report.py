@@ -1,0 +1,876 @@
+#!/usr/bin/env python3
+# SELF-TEST-MODULE: mise run test -- the reader of the result files it leaves behind
+"""读数机器那一半的判据：工具 tools/test_readings.py 到底读出了什么。
+
+被判的是**测试机器自己**（它产出的结果文件怎么被读回来），不是产品；所以这一条住在**自检档**
+（mise run test --tier self-test），快档与全量档都不收它。
+
+## 它判的每一件事都成对
+
+每个用例两臂：**正控**（好读数读得出该读出的东西）+ **反证**（同一份输入里只坏一处，读到的东西必须
+跟着变，而且红里点名）。反证不是另一份夹具，而是**同一批夹具的另一臂**，所以「只动了被测的那一样」
+这件事看得见：
+
+  * 未知 kind / 未知字段：留着并报出来 <=> 静默丢掉（丢了就抓不到任何东西）；
+  * 截断：不绿 + 说出被截断 <=> 静默当成一份完整读数；
+  * 头部的键：缺的说缺、多的说明 <=> 假定头里有哪些键（load 那一格写入端已经删了）；
+  * compare：忽略哪些字段**由 header.compare 那份契约决定** <=> 把契约拆掉之后它照样说等价
+    （那说明它硬编码了一份忽略清单）；
+  * 身份：commit / 脏不脏来自**那一份读数那棵树自己的** git <=> 拿当下这台机器的 HEAD 顶替
+    （两个不同 commit 的树各给一份读数，它们的 commit 必须不一样）；
+  * 只读：判据自己的 git 夹具在副本上；工具跑完，那份读数的字节一个都不变。
+
+夹具是**本模块自己造的**：全在 build/test-tmp/test_readings_report/ 这一层里（tests/tmp_root.py
+那个唯一落点），不进 src/fixtures，也不进任何别人拥有的目录。
+
+## 这里不读时钟
+
+本仓口径：tests/test_*.py 里不许取时间（时钟 / sleep / 把时长交给超时参数都不许）。所以这一份
+**不**传任何 timeout、不 import time / datetime，也不量任何一处的墙钟。
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+TOOLS = os.path.join(ROOT, "tools")
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+
+import run_all_collect            # noqa: E402 —— 契约那一句就是从这里拿的（不抄第二份）
+import tmp_root                   # noqa: E402
+import test_readings as readings  # noqa: E402 —— 被测的那个工具
+
+TOOL = os.path.join(TOOLS, "test_readings.py")
+TMP = tmp_root.tmp_dir("test_readings_report")
+FIXTURES = os.path.join(TMP, "fixtures")
+
+#: 契约那一句**唯一**的一份在写入端（tests/run_all_collect.py）。夹具头里放的是它，不是手抄：
+#: 写入端改了那句话而解析器认不出来时，本判据必须红（那正是「按字段名读、别猜」这件事的意义）。
+CONTRACT = run_all_collect.COMPARE_NOTE
+
+#: 一段输出的默认上界（需求书 §三.1：十几行以内）。这个数来自票面，不来自被测实现。
+DEFAULT_OUTPUT_LINES = 15
+
+
+# ============================ 夹具 ============================
+
+def write_text(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
+    return path
+
+
+def header_cells(exe, **overrides):
+    """头部那几格（写入端今天发的那一批；compare 那一格放的是**真的**那一句）。"""
+    cells = [
+        ("tier", overrides.pop("tier", "fast")),
+        ("jobs", "2 (planned concurrency 2)"),
+        ("pattern", "test_*.py"),
+        ("exe", exe),
+        ("exe-mtime", overrides.pop("exe-mtime", "2026-10-01 10:00:00")),
+        ("stale", overrides.pop("stale", "the build inputs are not newer than it (nothing under src/ is)")),
+        ("utc", overrides.pop("utc", "2026-10-01T10:00:00Z")),
+        ("perf-target", "30s"),
+        ("stall-timeout", "360s"),
+        ("prestage", "not run (this run has no module that needs packaged artifacts)"),
+        ("prestage-command", "(not run)"),
+        ("collected", overrides.pop("collected", "3 cases (tier=fast; 2 modules)")),
+        ("not-run", overrides.pop("not-run", "full tier 1 cases (modules: test_gamma) (run them with: mise run test --tier full)")),
+    ]
+    extra = overrides.pop("contract", CONTRACT)
+    if extra is not None:
+        cells.append(("compare", extra))
+    for key in list(overrides):
+        cells.append((key, overrides.pop(key)))
+    return cells
+
+
+def jsonl_text(cells, run, modules, blocks, cases, extras=(), stages=(), perfs=()):
+    """一份机读孪生：header 一条 + run 一条 + stage/perf + module/block + case（写入端的顺序）。
+
+    extras 是 (kind, fields) 对（例如一条未知 kind 的记录），插在 module 记录之前。
+    """
+    lines = [json.dumps({"kind": "header", "fields": dict(cells)}, ensure_ascii=False)]
+    if run is not None:
+        lines.append(json.dumps(dict({"kind": "run"}, **run), ensure_ascii=False))
+    for kind, fields in extras:
+        lines.append(json.dumps(dict({"kind": kind}, **dict(fields)), ensure_ascii=False))
+    for record in stages:
+        lines.append(json.dumps(dict({"kind": "stage"}, **dict(record)), ensure_ascii=False))
+    for record in perfs:
+        lines.append(json.dumps(dict({"kind": "perf"}, **dict(record)), ensure_ascii=False))
+    for record in modules:
+        lines.append(json.dumps(dict({"kind": "module"}, **dict(record)), ensure_ascii=False))
+    for record in blocks:
+        lines.append(json.dumps(dict({"kind": "block"}, **dict(record)), ensure_ascii=False))
+    for record in cases:
+        lines.append(json.dumps(dict({"kind": "case"}, **dict(record)), ensure_ascii=False))
+    return "\n".join(lines) + "\n"
+
+
+def txt_text(cells, run, modules, blocks, cases, transcripts=(), end_marker=True, stages=(), perfs=()):
+    """一份人读孪生：头部、[RESULT-BEGIN]、逐行记录、转录、[RESULT-END]。
+
+    形状照写入端 ResultRecorder.text_lines()（不抄它的代码，只抄它写出来的形状）。
+    """
+    lines = ["[HEADER]"]
+    lines += ["%s = %s" % (key, value) for key, value in cells]
+    lines.append("[RESULT-BEGIN]")
+    if run is not None:
+        lines.append("[RUN] tier=%s jobs=%s elapsed=%.1fs cases=%d pass=%d fail=%d error=%d skip=%d unknown=%d"
+                     % (run["tier"], run["jobs"], run["elapsed"], run["cases"], run["passed"],
+                        run["failed"], run["errored"], run["skipped"], run["unknown"]))
+    for record in stages:
+        lines.append("[STAGE] name=%s ran=%d rc=%s elapsed=%.1fs command=%s why=%s"
+                     % (record["name"], 1 if record["ran"] else 0, record["rc"], record["elapsed"],
+                        record["command"] or "(none)", record["why"]))
+    for record in modules:
+        budget = "-" if record["cold_start_budget"] is None else str(record["cold_start_budget"])
+        lines.append("[MODULE] module=%s cases=%d blocks=%d window_cold_starts=%d window_cold_start_budget=%s"
+                     % (record["module"], record["cases"], record["blocks"],
+                        record["window_cold_starts"], budget))
+    for record in blocks:
+        lines.append("[BLOCK] module=%s block=%s pid=%s rc=%s elapsed=%.1fs cases=%d"
+                     % (record["module"], record["block"], record["pid"], record["rc"],
+                        record["elapsed"], record["cases"]))
+    for record in perfs:
+        lines.append("[PERF] module=%s block=%s elapsed=%.1fs target=%.1fs rc=%s cases=%d"
+                     " (a hint, not a verdict)"
+                     % (record["module"], record["block"], record["elapsed"], record["target"],
+                        record["rc"], record["cases"]))
+    for record in cases:
+        reason = "" if not record["reason"] else " reason=%s" % record["reason"]
+        elapsed = "unknown" if record["elapsed"] is None else "%.3fs" % record["elapsed"]
+        lines.append("[CASE] module=%s case=%s status=%s elapsed=%s%s"
+                     % (record["module"], record["case"], record["status"], elapsed, reason))
+    for chunk in transcripts:
+        lines.append("----- %s / %s -----" % (chunk["module"], chunk["block"]))
+        lines.extend(chunk["lines"])
+    if end_marker:
+        lines.append("[RESULT-END]")
+    return "\n".join(lines) + "\n"
+
+
+def green_run(count=3, tier="fast"):
+    """一份全绿的读数（两个模块、两个块、count 条通过）。"""
+    modules = [
+        {"module": "test_alpha", "cases": count - 1, "blocks": 1, "window_cold_starts": 0,
+         "cold_start_budget": None, "status": "ran"},
+        {"module": "test_beta", "cases": 1, "blocks": 1, "window_cold_starts": 3,
+         "cold_start_budget": 7, "status": "ran"},
+    ]
+    blocks = [
+        {"module": "test_alpha", "block": "whole-module", "pid": 4242, "rc": 0, "elapsed": 1.25,
+         "cases": count - 1, "status": "ran"},
+        {"module": "test_beta", "block": "whole-module", "pid": 4243, "rc": 0, "elapsed": 2.5,
+         "cases": 1, "status": "ran"},
+    ]
+    cases = []
+    for index in range(count - 1):
+        cases.append({"case": "test_alpha.AlphaTest.test_%02d" % index, "status": "pass", "reason": "",
+                      "elapsed": 0.5 + index, "module": "test_alpha"})
+    cases.append({"case": "test_beta.BetaTest.test_the_only_one", "status": "pass", "reason": "",
+                  "elapsed": 2.5, "module": "test_beta"})
+    run = {"tier": tier, "jobs": 2, "elapsed": 12.5, "cases": count, "passed": count, "failed": 0,
+           "errored": 0, "skipped": 0, "unknown": 0}
+    return run, modules, blocks, cases
+
+
+DEAD_BLOCK = {"module": "test_alpha", "block": "retry", "pid": None, "rc": 1, "elapsed": 2.0,
+              "cases": 0, "status": "unknown"}
+LONG_REASON = ("the assertion failed: the reading says 4 while the source of truth says 3 -- and this"
+               " reason is deliberately long so that a reader that truncates it is caught right here")
+RED_CASE = {"case": "test_alpha.AlphaTest.test_00", "status": "fail", "reason": LONG_REASON,
+            "elapsed": 3.5, "module": "test_alpha"}
+
+
+def red_run():
+    """一份有红的读数：一条 fail（长理由）、一条 skip、一条 unknown、一块 0 例 rc=1 的块。"""
+    run = {"tier": "fast", "jobs": 2, "elapsed": 33.0, "cases": 5, "passed": 2, "failed": 1,
+           "errored": 0, "skipped": 1, "unknown": 1}
+    modules = [
+        {"module": "test_alpha", "cases": 4, "blocks": 2, "window_cold_starts": 0,
+         "cold_start_budget": None, "status": "ran"},
+        {"module": "test_gamma", "cases": 1, "blocks": 1, "window_cold_starts": 2,
+         "cold_start_budget": 1, "status": "ran"},
+    ]
+    blocks = [
+        {"module": "test_alpha", "block": "whole-module", "pid": 4242, "rc": 1, "elapsed": 3.5,
+         "cases": 3, "status": "ran"},
+        dict(DEAD_BLOCK),
+        {"module": "test_gamma", "block": "whole-module", "pid": 4243, "rc": 0, "elapsed": 1.0,
+         "cases": 1, "status": "ran"},
+    ]
+    cases = [
+        dict(RED_CASE),
+        {"case": "test_alpha.AlphaTest.test_01", "status": "pass", "reason": "", "elapsed": 0.25,
+         "module": "test_alpha"},
+        {"case": "test_alpha.AlphaTest.test_02", "status": "skip",
+         "reason": "build/portable-build/mmdm.exe is missing (it is not there)", "elapsed": None,
+         "module": "test_alpha"},
+        {"case": "test_gamma.GammaTest.test_the_only_one", "status": "unknown",
+         "reason": "the worker died with rc=1 before it handed a case list back", "elapsed": None,
+         "module": "test_gamma"},
+    ]
+    return run, modules, blocks, cases
+
+
+def fresh_dir(name):
+    """这个判据自己的一个小目录（在它自己的临时根里）：**每个用例类一个**，每次都从空的开始。
+
+    一个类一个目录是必须的：latest / find / timing 那些动词看的是**整个目录**，几个类共用一个目录
+    时后一个类造的文件会改变前一个类看到的东西（那样这条判据就不知道自己判的是哪一份现场了）。
+    """
+    path = os.path.join(TMP, name)
+    shutil.rmtree(path, ignore_errors=True)
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
+def exe_of(tree):
+    return os.path.join(tree, "build", "mmdm.exe")
+
+
+def write_green_twins(directory, tree, stem="20261001T100000Z-fast-j2", count=3, tier="fast",
+                      **header_overrides):
+    """同一个 run 的两份孪生（人读那份与机读那份同源：同一批记录，两种渲染）。"""
+    run, modules, blocks, cases = green_run(count=count, tier=tier)
+    cells = header_cells(exe_of(tree), tier=tier, **header_overrides)
+    jsonl = write_text(os.path.join(directory, stem + ".jsonl"),
+                       jsonl_text(cells, run, [dict(m) for m in modules], [dict(b) for b in blocks],
+                                  [dict(c) for c in cases]))
+    txt = write_text(os.path.join(directory, stem + ".txt"),
+                     txt_text(cells, run, [dict(m) for m in modules], [dict(b) for b in blocks],
+                              [dict(c) for c in cases]))
+    return jsonl, txt
+
+
+def run_tool(*args, cwd=None):
+    """跑被测 CLI（**不**传超时参数：本仓口径里 tests/test_*.py 不许把时长交给超时参数）。"""
+    proc = subprocess.run([sys.executable, TOOL] + [str(item) for item in args],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=cwd)
+    return proc.returncode, proc.stdout, proc.stderr
+
+
+def git(tree, *args):
+    """判据自己算期望值时用的 git（不经过被测实现）。"""
+    proc = subprocess.run(["git", "-C", tree] + list(args), capture_output=True, text=True,
+                          encoding="utf-8", errors="replace")
+    if proc.returncode != 0:
+        raise AssertionError("the fixture's own git could not run (rc=%d): %s"
+                             % (proc.returncode, proc.stderr.strip()))
+    return proc.stdout.strip()
+
+
+def make_git_tree(name, dirty=False):
+    """一棵**真的** git 树（判据自己的夹具）：一个 commit，(dirty=True 时)再改一个被跟踪的文件。
+
+    两棵树的内容与提交信息**按名字各不相同** —— 不然两个 commit 的 sha 会一模一样（同样的内容
+    + 同样的作者 + 同一秒的提交时间 = 同一个对象），而「两份读数报出两个不同的 commit」正是这条
+    判据要判的那件事。
+    """
+    tree = os.path.join(TMP, name)
+    shutil.rmtree(tree, ignore_errors=True)
+    os.makedirs(os.path.join(tree, "src"), exist_ok=True)
+    write_text(os.path.join(tree, "src", "thing.txt"), "the first line of %s\n" % name)
+    os.makedirs(os.path.join(tree, "build"), exist_ok=True)
+    git(tree, "init", "-q")
+    git(tree, "add", "-A")
+    git(tree, "-c", "user.email=fixture@example.invalid", "-c", "user.name=fixture",
+        "-c", "commit.gpgsign=false", "commit", "-q", "-m", "the fixture commit for %s" % name)
+    if dirty:
+        write_text(os.path.join(tree, "src", "thing.txt"),
+                   "the first line of %s\nand a second one\n" % name)
+    return tree
+
+# ============================ 判据 ============================
+
+
+class TheReaderKeepsWhatItDoesNotKnowTest(unittest.TestCase):
+    """未知 kind 与未知字段：报出来并保留 —— 静默丢掉的那些，判据一条也抓不到。"""
+
+    def test_an_unknown_kind_and_an_unknown_field_survive_the_read(self):
+        directory = fresh_dir("unknown")
+        tree = os.path.join(TMP, "unknown-tree")
+        run, modules, blocks, cases = green_run()
+        cells = header_cells(exe_of(tree))
+        galaxy = {"kind": "galaxy", "module": "test_alpha", "brightness": 11, "note": "a kind this reader has never seen"}
+        cases = [dict(row) for row in cases]
+        cases[0]["mystery"] = 7
+        path = write_text(os.path.join(directory, "unknown.jsonl"),
+                          jsonl_text(cells, run, modules, blocks, cases, extras=[("galaxy", galaxy)]))
+        loaded = readings.load_run(path)
+        kinds = [item["kind"] for item in loaded["unknown_kinds"]]
+        self.assertEqual(kinds, ["galaxy"],
+                         "the unknown kind must be reported (kept record) -- got %r; a reader that drops it"
+                         " cannot be told apart from one that never saw it" % (kinds,))
+        self.assertEqual(loaded["unknown_kinds"][0]["fields"].get("brightness"), 11,
+                         "the unknown kind's own fields must survive verbatim, got %r"
+                         % (loaded["unknown_kinds"][0]["fields"],))
+        fields = [item["field"] for item in loaded["unknown_fields"] if item["kind"] == "case"]
+        self.assertIn("mystery", fields,
+                      "an unknown field on a **known** kind must be reported, got %r" % (fields,))
+        self.assertEqual(loaded["cases"][0].get("mystery"), 7,
+                         "the unknown field must be kept on the record it came from, got %r"
+                         % (loaded["cases"][0],))
+        self.assertTrue(any("galaxy" in problem for problem in loaded["problems"]),
+                        "the problems must name the unknown kind so a reader of the tool sees it: %r"
+                        % (loaded["problems"],))
+        code, out, _err = run_tool("verdict", path)
+        self.assertIn("galaxy", out, "the CLI output must say that a record of unknown kind was kept: %s" % out)
+        self.assertEqual(code, 0, "an unknown kind does not make the reading red (the counts are the run"
+                                  " record's): rc=%d" % code)
+
+
+class TheTruncatedFileIsNotGreenTest(unittest.TestCase):
+    """被截断的文件：不是绿，而且要说出来 —— 静默当成完整读数是最坏的一种绿。"""
+
+    def setUp(self):
+        self.dir = fresh_dir("truncated")
+        self.tree = os.path.join(TMP, "truncated-tree")
+        run, modules, blocks, cases = red_run()
+        cells = header_cells(exe_of(self.tree))
+        whole = jsonl_text(cells, run, modules, blocks, cases)
+        self.cut = write_text(os.path.join(self.dir, "truncated.jsonl"), whole[:int(len(whole) * 0.7)])
+        self.whole = write_text(os.path.join(self.dir, "whole.jsonl"),
+                                jsonl_text(cells, run, modules, blocks, cases))
+        self.txt_cut = write_text(os.path.join(self.dir, "truncated.txt"),
+                                  txt_text(cells, run, modules, blocks, cases, end_marker=False))
+
+    def test_the_cut_is_named_and_the_reading_is_not_green(self):
+        loaded = readings.load_run(self.cut)
+        self.assertFalse(loaded["ends_with_newline"], "the cut file must be seen as unterminated")
+        self.assertTrue(loaded["truncated"], "a file whose tail was cut must be reported as truncated")
+        self.assertTrue(loaded["problems"], "the cut has to be named in the problems: %r" % (loaded["problems"],))
+        self.assertTrue(readings.load_run(self.whole)["truncated"] is False,
+                        "the control arm: the same reading **not** cut must not be called truncated")
+        report = readings.verdict(loaded)
+        self.assertFalse(report["green"], "a truncated reading must not be called green")
+        self.assertEqual(report["rc"], 1, "a truncated reading exits 1 (never 0)")
+        self.assertTrue(any("truncated" in note for note in report["notes"]),
+                        "the verdict's notes must say the file looks truncated: %r" % (report["notes"],))
+
+    def test_a_txt_twin_without_its_end_marker_is_not_green_either(self):
+        loaded = readings.load_run(self.txt_cut)
+        self.assertTrue(loaded["truncated"],
+                        "the human twin always ends with [RESULT-END]; without it the file is truncated")
+        self.assertEqual(readings.verdict(loaded)["rc"], 1, "a truncated text reading cannot be green")
+        rows = readings.case_rows_in_order(loaded)
+        self.assertEqual(len(rows), 4,
+                         "the rows before the cut are still read (nothing is thrown away wholesale): %d"
+                         % len(rows))
+
+
+class TheHeaderIsAFreeBagTest(unittest.TestCase):
+    """头部那一袋键：缺的说缺、多的说明 —— 不许假定它有哪些键（load 那一格写入端已经删了）。"""
+
+    def setUp(self):
+        self.dir = fresh_dir("header")
+        self.tree = os.path.join(TMP, "header-tree")
+
+    def test_the_retired_cell_is_kept_and_the_missing_ones_are_said_as_missing(self):
+        run, modules, blocks, cases = green_run()
+        cells = header_cells(exe_of(self.tree))
+        cells.insert(4, ("load", "not declared (cpu_count=14; whoever ran this should use $MMDM_TEST_LOAD)"))
+        cells.append(("cpu-count-from-the-future", "12"))
+        path = write_text(os.path.join(self.dir, "old.txt"),
+                          txt_text(cells, run, modules, blocks, cases))
+        loaded = readings.load_run(path)
+        self.assertIn("load", loaded["header"], "an old reading's retired cell must be kept, not dropped")
+        self.assertEqual(loaded["header_retired"], ["load"],
+                         "the cell the writer retired has to be named as retired (kept, and said to be old):"
+                         " %r" % (loaded["header_retired"],))
+        self.assertEqual(loaded["header_unexpected"], ["cpu-count-from-the-future"],
+                         "a cell this reader has never heard of must be reported and kept: %r"
+                         % (loaded["header_unexpected"],))
+        for name in ("run_id", "checkout", "head", "dirty"):
+            self.assertIn(name, loaded["header_absent"],
+                          "a cell the reader asks for and the file does not carry must be reported as"
+                          " missing: %r is not in %r" % (name, loaded["header_absent"]))
+        report = readings.verdict(loaded)
+        self.assertEqual(report["header_fallback"].get("run_id"),
+                         readings.HEADER_FALLBACK["run_id"],
+                         "every missing cell must come with how the reader falls back, got %r"
+                         % (report["header_fallback"],))
+        self.assertEqual(report["identity"]["run_id_source"], "the result file name (no run_id cell)",
+                         "with no run_id cell the identity must say where the run id came from: %r"
+                         % (report["identity"]["run_id_source"],))
+        code, out, _err = run_tool("verdict", path)
+        self.assertEqual(code, 0, "the old text-only reading is green: rc=%d stderr=%s" % (code, _err))
+        self.assertTrue(out.startswith("#" + os.path.splitext(os.path.basename(path))[0]),
+                        "the first line must be the identity line #run_id ...: %r" % out.splitlines()[:1])
+
+    def test_a_txt_only_reading_is_an_old_reading_not_a_missing_one(self):
+        run, modules, blocks, cases = green_run()
+        cells = header_cells(exe_of(self.tree))
+        path = write_text(os.path.join(self.dir, "20261001T090000Z-fast-j2.txt"),
+                          txt_text(cells, run, modules, blocks, cases))
+        self.assertFalse(os.path.isfile(os.path.splitext(path)[0] + ".jsonl"),
+                         "the fixture has to be text-only (that is the point of this arm)")
+        loaded = readings.load_run(path)
+        self.assertEqual(loaded["format"], "txt", "the reader must accept the human twin on its own")
+        self.assertEqual(len(loaded["cases"]), 3, "the rows of the human twin must be read")
+        self.assertEqual(loaded["format_version"], None,
+                         "today's format carries no version cell and the reader says so (None), got %r"
+                         % (loaded["format_version"],))
+        self.assertTrue(os.path.basename(readings.twin_path(loaded)).endswith(".jsonl"),
+                        "the twin path points at the machine-readable twin next door")
+
+
+class TheDeadBlockIsAShapeFactTest(unittest.TestCase):
+    """一块 0 例 rc=1 的块：只给形状事实，永不裁定 flaky。"""
+
+    def setUp(self):
+        self.dir = fresh_dir("red")
+        self.tree = os.path.join(TMP, "red-tree")
+        run, modules, blocks, cases = red_run()
+        cells = header_cells(exe_of(self.tree))
+        self.path = write_text(os.path.join(self.dir, "red.jsonl"),
+                              jsonl_text(cells, run, modules, blocks, cases))
+        self.txt = write_text(os.path.join(self.dir, "red.txt"),
+                              txt_text(cells, run, modules, blocks, cases,
+                                       transcripts=[{"module": "test_alpha", "block": "retry",
+                                                     "lines": ["[UNKNOWN] the worker died with rc=1",
+                                                               "Traceback (most recent call last):",
+                                                               "  File \"x.py\", line 1, in <module>",
+                                                               "SystemExit: 1"]}]))
+
+    def test_the_dead_block_is_kept_and_named_with_its_shape(self):
+        loaded = readings.load_run(self.path)
+        dead = [row for row in loaded["blocks"] if (row.get("cases") or 0) == 0]
+        self.assertEqual(len(dead), 1, "the 0-case block must be kept (never dropped): got %d" % len(dead))
+        self.assertEqual(dead[0]["rc"], 1, "its rc must be read as recorded, got %r" % (dead[0]["rc"],))
+        self.assertIsNone(dead[0]["pid"], "a block that never got a pid records null, got %r" % (dead[0]["pid"],))
+        code, out, _err = run_tool("not-run", self.path, "--all")
+        self.assertEqual(code, 1, "the reading has non-passing cases, so the verb exits 1 (rc=%d)" % code)
+        self.assertIn("rc=1", out, "the dead block's rc must be visible in the output: %s" % out)
+        self.assertIn("cases=0", out, "the dead block's case count must be visible: %s" % out)
+        self.assertIn("not recorded in this file", out,
+                      "the reader must say which of the flaky questions this file cannot answer: %s" % out)
+        self.assertNotIn("flaky", out.lower(),
+                         "the reader never rules anything flaky (it gives shape facts only): %s" % out)
+
+    def test_the_tail_comes_from_the_human_twin_only(self):
+        code, out, _err = run_tool("failures", self.txt, "--tail", "3")
+        self.assertEqual(code, 1, "this reading has a failure: rc=%d" % code)
+        self.assertIn("SystemExit: 1", out, "the transcript tail of that block must be printed: %s" % out)
+        code, out, _err = run_tool("failures", self.path, "--tail", "3")
+        self.assertEqual(code, 1, "same reading, machine-readable twin: rc=%d" % code)
+        self.assertIn("no transcripts at all", out,
+                      "the machine-readable twin has no transcripts and the reader must say so instead of"
+                      " pretending: %s" % out)
+
+    def test_the_two_accounts_are_reported_and_never_reconciled(self):
+        loaded = readings.load_run(self.path)
+        counts = readings.run_counts(loaded)
+        rows = readings.count_cases(loaded)
+        self.assertEqual(counts["passed"], 2, "the counts come from the run record, got %r" % (counts,))
+        self.assertEqual(rows["passed"], 1, "the case rows carry their own account, got %r" % (rows,))
+        self.assertEqual(counts["cases"], 5, "the run record's case count is read as recorded")
+        mismatches = readings.account_mismatches(loaded)
+        self.assertTrue(any("passed=2" in item for item in mismatches),
+                        "the reader must name the disagreement between the two accounts: %r" % (mismatches,))
+        code, out, _err = run_tool("failures", self.path)
+        self.assertIn("account:", out,
+                      "the CLI must print the account disagreement as a shape fact: %s" % out)
+        self.assertIn("the reader does not invent the missing verdict", out,
+                      "and it must refuse to invent the verdict no row carries: %s" % out)
+
+
+class TheCompareContractDecidesTest(unittest.TestCase):
+    """忽略哪些字段**由 header.compare 那份契约决定** —— 不让用户选，也不许硬编码。"""
+
+    def setUp(self):
+        self.dir = fresh_dir("compare")
+        self.tree = os.path.join(TMP, "compare-tree")
+        self.run, self.modules, self.blocks, self.cases = green_run()
+        self.cells = header_cells(exe_of(self.tree))
+        self.stages = [{"name": "package", "ran": False, "rc": None, "elapsed": 0.0, "command": None,
+                        "why": "this run has no module that needs packaged artifacts"}]
+        self.perfs = [{"module": "test_beta", "block": "whole-module", "elapsed": 31.5, "target": 30.0,
+                       "rc": 0, "cases": 1}]
+        self.base = self._write("base.jsonl", self.cells, self.run, self.modules, self.blocks, self.cases)
+
+    def _write(self, name, cells, run, modules, blocks, cases, extras=(), stages=None, perfs=None):
+        return write_text(os.path.join(self.dir, name),
+                          jsonl_text(cells, run, modules, blocks, cases, extras=extras,
+                                     stages=self.stages if stages is None else stages,
+                                     perfs=self.perfs if perfs is None else perfs))
+
+    def _noisy_twin(self, name):
+        """同一个形状，只有契约说要忽略的那几格变了（头部 / 耗时 / 块的 pid）。"""
+        cells = header_cells(exe_of(self.tree), utc="2026-10-01T11:00:00Z",
+                             **{"exe-mtime": "2026-10-01 11:00:00", "stale": "another sentence entirely"})
+        run = dict(self.run, elapsed=99.0)
+        blocks = [dict(row) for row in self.blocks]
+        blocks[0]["pid"] = 9999
+        blocks[0]["elapsed"] = 7.5
+        blocks[1]["elapsed"] = 8.5
+        cases = [dict(row) for row in self.cases]
+        for row in cases:
+            row["elapsed"] = (row["elapsed"] or 0.0) + 1.0
+        return self._write(name, cells, run, self.modules, blocks, cases)
+
+    def test_the_contract_is_read_and_its_clauses_are_mapped(self):
+        contract = readings.compare_contract(readings.load_run(self.base))
+        self.assertEqual(contract["source"], "header.compare",
+                         "the contract cell is where the ignore list comes from, got %r" % (contract,))
+        self.assertEqual(contract["elapsed_kinds"], ["run", "block", "case"],
+                         "the elapsed clause names which rows' elapsed is not compared, got %r"
+                         % (contract["elapsed_kinds"],))
+        self.assertTrue(contract["block_rows"],
+                        "the contract puts the whole [BLOCK] row outside the comparison (pid and elapsed are"
+                        " scheduling noise), got %r" % (contract,))
+        self.assertTrue(contract["skip_census_lines"] and contract["ran_lines"],
+                        "the skip census and the Ran lines are named by the contract, got %r" % (contract,))
+        self.assertEqual(contract["unmatched"], [],
+                         "every mark the **writer's own** compare sentence names has to be mapped by the"
+                         " reader; if the writer rewrote that sentence, this is the red that says so: %r"
+                         % (contract["unmatched"],))
+        self.assertEqual(contract["silent_rows"], ["PERF", "STAGE"],
+                         "the rows the contract is silent about must be named as such (they are reported,"
+                         " never folded into the value): %r" % (contract["silent_rows"],))
+
+    def test_only_the_contracted_fields_are_folded_away(self):
+        twin = self._noisy_twin("noisy.jsonl")
+        diff = readings.compare(readings.load_run(self.base), readings.load_run(twin))
+        self.assertEqual(diff["compared"], [],
+                         "nothing but the contracted fields changed, so nothing may be reported as a"
+                         " change: %r" % (diff["compared"][:4],))
+        self.assertTrue(diff["equivalent"],
+                        "two runs whose only differences are the contracted ones are equivalent, got %r"
+                        % (diff["compared"][:4],))
+        self.assertEqual(diff["rc"], 0, "and the verb exits 0")
+        self.assertGreater(diff["ignored"]["header"], 0,
+                           "the header section was ignored -- a reader that only says 'equal' without having"
+                           " seen the differences cannot be told apart from a blind one: %r" % (diff["ignored"],))
+        self.assertEqual(diff["ignored"]["block_rows"], 2,
+                         "both block rows were folded away, got %r" % (diff["ignored"],))
+        self.assertGreater(diff["ignored"]["elapsed_fields"], 0,
+                           "the elapsed differences were seen and folded, got %r" % (diff["ignored"],))
+        self.assertEqual(diff["same_cases"], len(self.cases),
+                         "every case is identical once the contracted fields are folded: %r"
+                         % (diff["same_cases"],))
+
+    def test_a_real_change_is_not_folded_away(self):
+        cases = [dict(row) for row in self.cases]
+        cases[0]["status"] = "fail"
+        cases[0]["reason"] = "now it is red"
+        changed = [row for row in cases if row["case"] != cases[-1]["case"]]
+        name = "changed.jsonl"
+        cells = header_cells(exe_of(self.tree), utc="2026-10-01T11:00:00Z")
+        path = self._write(name, cells, dict(self.run, passed=1, failed=1, cases=2), self.modules,
+                           self.blocks, changed)
+        diff = readings.compare(readings.load_run(self.base), readings.load_run(path))
+        self.assertFalse(diff["equivalent"], "a status change is a real change, not noise")
+        self.assertEqual(diff["rc"], 1, "a changed shape exits 1")
+        named = " ".join("%s %s" % (item["row"], item["field"]) for item in diff["compared"])
+        self.assertIn(cases[0]["case"], named, "the changed case must be named: %r" % (diff["compared"],))
+        self.assertEqual(len(diff["only_in_a"]), 1,
+                         "the case that only exists in a is its own class (never merged into 'changed'): %r"
+                         % (diff["only_in_a"],))
+
+    def test_without_the_contract_nothing_is_ignored_and_nothing_is_claimed(self):
+        """反证：把契约那一格拆掉 ⇒ **同一对**读数立刻不再等价（说明忽略清单是从契约读来的）。
+
+        这一臂是那条性质的反面：契约不在时读者**不编**一份忽略清单 —— 它照样把差异全列出来，但
+        「等不等价」这个问题它答不了（equivalent=None）。把一个硬编码忽略清单的读者放到这一臂上，
+        它会照旧说「等价」。
+        """
+        base_cells = header_cells(exe_of(self.tree), contract=None)
+        twin_cells = header_cells(exe_of(self.tree), contract=None, utc="2026-10-01T11:00:00Z")
+        base = self._write("nocon-base.jsonl", base_cells, self.run, self.modules, self.blocks, self.cases)
+        run = dict(self.run, elapsed=99.0)
+        blocks = [dict(row) for row in self.blocks]
+        blocks[0]["pid"] = 9999
+        blocks[0]["elapsed"] = 7.5
+        path = self._write("nocon-twin.jsonl", twin_cells, run, self.modules, blocks, self.cases)
+        diff = readings.compare(readings.load_run(base), readings.load_run(path))
+        self.assertIsNone(diff["equivalent"],
+                          "with no contract the reader answers 'not comparable' instead of inventing an"
+                          " ignore list, got %r" % (diff["equivalent"],))
+        self.assertFalse(diff["comparable"], "and it says the two are not comparable at all")
+        self.assertEqual(diff["rc"], 1, "not comparable exits 1")
+        self.assertIsNone(diff["contract"]["source"], "it says where the contract would have been")
+        self.assertEqual(diff["ignored"]["block_rows"], 0,
+                         "the block rows are no longer folded away (the contract's clause is gone)")
+        self.assertTrue(any(item["kind"] == "block" for item in diff["compared"] + diff["uncovered"]),
+                        "the block rows' differences show up in the open: %r"
+                        % ((diff["compared"] + diff["uncovered"])[:3],))
+        self.assertTrue(any(item["field"] == "elapsed" for item in diff["uncovered"]),
+                        "and neither is the elapsed: %r" % (diff["uncovered"][:3],))
+        self.assertTrue(any(item["kind"] == "header" for item in diff["uncovered"]),
+                        "nor the header section: %r" % (diff["uncovered"][:3],))
+        code, out, _err = run_tool("compare", base, path)
+        self.assertEqual(code, 1, "the CLI agrees: rc=%d" % code)
+        self.assertIn("not comparable", out, "and says so in words: %s" % out)
+
+    def test_two_different_contract_cells_are_refused_not_merged(self):
+        """两份读数带着**不同**的契约句 => 不合并成一句：读者说明这件事，并且不去比。"""
+        other = header_cells(exe_of(self.tree), contract="nothing is comparable: every line of these two"
+                                                        " files says what it says")
+        base = self._write("two-contracts-a.jsonl", header_cells(exe_of(self.tree)), self.run,
+                           self.modules, self.blocks, self.cases)
+        path = self._write("two-contracts-b.jsonl", other, self.run, self.modules, self.blocks, self.cases)
+        diff = readings.compare(readings.load_run(base), readings.load_run(path))
+        self.assertFalse(diff["comparable"], "two contracts are not one centre to compare around")
+        self.assertIsNone(diff["equivalent"], "so the reader refuses to answer 'equivalent'")
+        self.assertTrue(any("different compare cells" in problem for problem in diff["contract_problems"]),
+                        "and it names the disagreement: %r" % (diff["contract_problems"],))
+
+
+class TheIdentityIsThatTreesTest(unittest.TestCase):
+    """commit / 脏不脏来自**那份读数那棵树自己的** git —— 不拿当下这台机器的 HEAD 顶替。"""
+
+    def setUp(self):
+        self.dir = fresh_dir("identity")
+        self.tree_a = make_git_tree("identity-tree-a", dirty=False)
+        self.tree_b = make_git_tree("identity-tree-b", dirty=True)
+        self.sha_a = git(self.tree_a, "rev-parse", "HEAD")
+        self.sha_b = git(self.tree_b, "rev-parse", "HEAD")
+
+    def _reading_for(self, tree, name):
+        run, modules, blocks, cases = green_run()
+        cells = header_cells(exe_of(tree))
+        return write_text(os.path.join(self.dir, name),
+                          jsonl_text(cells, run, modules, blocks, cases))
+
+    def test_the_commit_comes_from_that_tree_not_from_this_machine(self):
+        first = readings.identify(readings.load_run(self._reading_for(self.tree_a, "tree-a.jsonl")))
+        second = readings.identify(readings.load_run(self._reading_for(self.tree_b, "tree-b.jsonl")))
+        self.assertEqual(first["tree"], self.tree_a,
+                         "the tree is derived from the header's exe cell, got %r" % (first["tree"],))
+        self.assertEqual(second["tree"], self.tree_b, "got %r" % (second["tree"],))
+        self.assertTrue(self.sha_a.startswith(first["commit"]),
+                        "the commit must be tree A's own HEAD (%s), got %r" % (self.sha_a[:8], first["commit"]))
+        self.assertTrue(self.sha_b.startswith(second["commit"]),
+                        "the commit must be tree B's own HEAD (%s), got %r" % (self.sha_b[:8], second["commit"]))
+        self.assertNotEqual(first["commit"], second["commit"],
+                            "two readings of two trees at two commits must not report the same commit"
+                            " (that is exactly what substituting the current machine's HEAD would do):"
+                            " %r vs %r" % (first["commit"], second["commit"]))
+        self.assertFalse(first["dirty"], "tree A is clean, got dirty=%r" % (first["dirty"],))
+        self.assertTrue(second["dirty"], "tree B has one modified tracked file, got dirty=%r"
+                        % (second["dirty"],))
+        self.assertEqual(first["dirty_lines"], 0, "a clean tree has no porcelain line")
+        self.assertEqual(second["dirty_lines"], 1, "one modified file is one porcelain line, got %r"
+                         % (second["dirty_lines"],))
+        self.assertTrue(first["branch"], "the branch has to be read too, got %r" % (first["branch"],))
+
+    def test_a_tree_that_is_gone_is_reported_as_unreachable_not_guessed(self):
+        gone = os.path.join(TMP, "identity-tree-gone")
+        shutil.rmtree(gone, ignore_errors=True)
+        ident = readings.identify(readings.load_run(self._reading_for(gone, "gone.jsonl")))
+        self.assertIsNone(ident["commit"], "a tree that is not there has no commit to ask for, got %r"
+                          % (ident["commit"],))
+        self.assertIsNone(ident["dirty"], "and no dirty flag, got %r" % (ident["dirty"],))
+        self.assertTrue(any("not on this machine" in note for note in ident["notes"]),
+                        "the reader must say it could not ask that tree's git: %r" % (ident["notes"],))
+        head_here = git(ROOT, "rev-parse", "HEAD")
+        self.assertNotEqual(ident["commit"], head_here[:8],
+                            "and it must never substitute this checkout's HEAD")
+        code, out, _err = run_tool("verdict", self._reading_for(gone, "gone.jsonl"))
+        self.assertEqual(code, 0, "the reading itself is still green (only its identity is unreachable): %d"
+                         % code)
+        self.assertIn("(commit unknown)", out, "the identity line says so: %s" % out)
+
+
+class TheDefaultOutputIsBoundedTest(unittest.TestCase):
+    """默认输出有界（十几行以内），--all / --json 才展开；身份字段永不截断。"""
+
+    def setUp(self):
+        self.dir = fresh_dir("bounded")
+        self.tree = os.path.join(TMP, "bounded-tree")
+        self.count = readings.DEFAULT_LIMIT * 2 + 5
+
+    def _many(self, name, reds=False):
+        modules, blocks, cases = [], [], []
+        for index in range(self.count):
+            module = "test_%03d" % index
+            modules.append({"module": module, "cases": 1, "blocks": 1, "window_cold_starts": 0,
+                            "cold_start_budget": None, "status": "ran"})
+            blocks.append({"module": module, "block": "whole-module", "pid": 1000 + index, "rc": 0,
+                           "elapsed": 1.0, "cases": 1, "status": "ran"})
+            cases.append({"case": "%s.AReallyLongTestName.test_the_only_case_%03d" % (module, index),
+                          "status": "fail" if reds else "pass",
+                          "reason": "the assertion failed on purpose" if reds else "",
+                          "elapsed": 0.5, "module": module})
+        run = {"tier": "fast", "jobs": 2, "elapsed": 20.0, "cases": self.count,
+               "passed": 0 if reds else self.count, "failed": self.count if reds else 0,
+               "errored": 0, "skipped": 0, "unknown": 0}
+        cells = header_cells(exe_of(self.tree))
+        return write_text(os.path.join(self.dir, name),
+                          jsonl_text(cells, run, modules, blocks, cases))
+
+    def test_the_default_is_bounded_and_says_what_it_dropped(self):
+        path = self._many("many.jsonl")
+        code, out, _err = run_tool("modules", path)
+        lines = out.splitlines()
+        self.assertLessEqual(len(lines), DEFAULT_OUTPUT_LINES,
+                             "the default output has to stay within %d lines, got %d:\n%s"
+                             % (DEFAULT_OUTPUT_LINES, len(lines), out))
+        self.assertIn("more module(s)", out, "and it has to say how many it dropped: %s" % out)
+        self.assertIn("test_%03d" % (self.count - 1), run_tool("modules", path, "--all")[1],
+                      "--all prints every module")
+        self.assertLessEqual(len(run_tool("modules", path, "--all")[1].splitlines()),
+                             self.count + 4, "--all is not bounded by the default limit")
+
+    def test_the_default_failure_list_is_bounded_and_the_reason_is_never_truncated(self):
+        path = self._many("many-red.jsonl", reds=True)
+        code, out, _err = run_tool("failures", path)
+        self.assertLessEqual(len(out.splitlines()), DEFAULT_OUTPUT_LINES,
+                             "the default failure list has to stay within %d lines, got %d:\n%s"
+                             % (DEFAULT_OUTPUT_LINES, len(out.splitlines()), out))
+        self.assertIn("more failure(s)", out, "and say how many it dropped: %s" % out)
+        self.assertIn("the assertion failed on purpose", out,
+                      "the reason is an identity field: it is printed whole, never truncated")
+        reasons = [line[len("    reason: "):] for line in out.splitlines() if line.startswith("    reason: ")]
+        self.assertTrue(reasons, "every red case carries its reason line: %s" % out)
+        self.assertEqual(reasons, ["the assertion failed on purpose"] * len(reasons),
+                         "the reason is printed whole, never clipped: %r" % (reasons,))
+        head = out.splitlines()[0]
+        self.assertIn(self.tree + "@", head, "the identity line names the tree in full: %r" % head)
+        self.assertIn(os.path.join(self.tree, "build", "mmdm.exe"), head,
+                      "and the exe in full: %r" % head)
+        full = run_tool("failures", path, "--all")[1]
+        self.assertIn("test_the_only_case_%03d" % (self.count - 1), full, "--all prints every failure")
+
+
+class TheCliVerbsAndExitCodesTest(unittest.TestCase):
+    """CLI：七个动词、三个退出码、两个出口（--json / --md）、薄壳 mise run readings。"""
+
+    def setUp(self):
+        self.dir = fresh_dir("cli")
+        self.tree = os.path.join(TMP, "cli-tree")
+        self.green, _txt = write_green_twins(self.dir, self.tree, stem="20261001T100000Z-fast-j2")
+        run, modules, blocks, cases = red_run()
+        cells = header_cells(exe_of(self.tree))
+        self.red = write_text(os.path.join(self.dir, "20261001T110000Z-fast-j2.jsonl"),
+                              jsonl_text(cells, run, modules, blocks, cases))
+
+    def test_the_exit_codes_are_the_readings_verdict(self):
+        code, out, err = run_tool("verdict", self.green)
+        self.assertEqual(code, 0, "a green reading exits 0 (stderr=%s)" % err)
+        first = out.splitlines()[0]
+        self.assertTrue(first.startswith("#20261001T100000Z-fast-j2 fast "),
+                        "the first line must be the identity line #run_id tier ... : %r" % first)
+        self.assertIn("(dirty=", first, "and it must name the dirty flag: %r" % first)
+        order = [word for word in ("passed=", "failed=", "errored=", "skipped=", "unknown=")]
+        second = out.splitlines()[1]
+        self.assertEqual([second.index(word) for word in order], sorted(second.index(word) for word in order),
+                         "the five counts keep the runner's fixed order: %r" % second)
+        code, _out, _err = run_tool("verdict", self.red)
+        self.assertEqual(code, 1, "a reading with a failure exits 1")
+        code, _out, _err = run_tool("verdict", os.path.join(self.dir, "no-such-file.jsonl"))
+        self.assertEqual(code, 2, "an unreadable path is a usage error, not a reading")
+        code, _out, _err = run_tool("no-such-verb", self.green)
+        self.assertEqual(code, 2, "an unknown verb is a usage error")
+        code, _out, _err = run_tool("verdict", self.green, "--json", "--md")
+        self.assertEqual(code, 2, "two exits at once is a usage error")
+        code, _out, err = run_tool(self.green)
+        self.assertEqual(code, 2, "no verb at all is a usage error")
+        self.assertIn("usage", err.lower(), "and it prints the usage (argparse writes it to stderr): %r"
+                      % err[:200])
+
+    def test_the_two_exits_exist_and_carry_the_same_identity(self):
+        code, out, _err = run_tool("verdict", self.green, "--json")
+        self.assertEqual(code, 0, "the json exit keeps the reading's exit code")
+        payload = json.loads(out)
+        self.assertEqual(payload["identity"]["run_id"], "20261001T100000Z-fast-j2",
+                         "the json exit carries the structured identity, got %r" % (payload.get("identity"),))
+        self.assertEqual(payload["counts"]["passed"], 3, "and the counts from the run record")
+        code, out, _err = run_tool("modules", self.green, "--md", "--limit", "1")
+        self.assertTrue(out.startswith("#"), "the markdown exit also starts with the identity line: %r"
+                        % out.splitlines()[:1])
+        self.assertIn("| module |", out, "and carries a table: %s" % out)
+
+    def test_every_verb_runs_on_the_same_reading(self):
+        for verb in ("verdict", "failures", "modules", "not-run"):
+            code, out, err = run_tool(verb, self.green)
+            self.assertIn(code, (0, 1), "the verb %s must not fall over: rc=%d stderr=%s" % (verb, code, err))
+            self.assertTrue(out.startswith("#"), "the verb %s must start with the identity line: %r"
+                            % (verb, out.splitlines()[:1]))
+        for verb in ("timing", "latest"):
+            code, out, err = run_tool(verb, self.dir)
+            self.assertIn(code, (0, 1), "the verb %s must not fall over: rc=%d stderr=%s" % (verb, code, err))
+        code, out, err = run_tool("find", self.dir, "--green")
+        self.assertEqual(code, 0, "find has a green reading in this directory: rc=%d stderr=%s" % (code, err))
+        self.assertIn("passed=3", out, "and it reports that reading's counts: %s" % out)
+        code, out, err = run_tool("compare", self.green, self.red)
+        self.assertEqual(code, 1, "two different readings compare as different: rc=%d stderr=%s" % (code, err))
+
+    def test_the_mise_shell_reads_a_reading(self):
+        mise = shutil.which("mise")
+        self.assertIsNotNone(mise, "mise is how this repository is driven (searched: PATH); without it the"
+                                   " reading shell cannot be judged at all")
+        proc = subprocess.run([mise, "run", "readings", "--", "verdict", self.green], cwd=ROOT,
+                              capture_output=True, text=True, encoding="utf-8", errors="replace")
+        self.assertEqual(proc.returncode, 0,
+                         "mise run readings -- verdict <green> must exit 0: rc=%d stdout=%s stderr=%s"
+                         % (proc.returncode, proc.stdout[-500:], proc.stderr[-500:]))
+        self.assertIn("#20261001T100000Z-fast-j2 fast ", proc.stdout,
+                      "and print the identity line (the task shell may print its own banner first): %r"
+                      % proc.stdout.splitlines()[:4])
+
+
+class TheReaderWritesNothingTest(unittest.TestCase):
+    """只读：跑完之后，那份读数的字节一个都没变，边上也没有多出一个文件。"""
+
+    def test_the_bytes_are_the_same_and_no_new_file_appears(self):
+        directory = fresh_dir("readonly")
+        tree = os.path.join(TMP, "readonly-tree")
+        jsonl, txt = write_green_twins(directory, tree, stem="20261001T120000Z-fast-j2")
+        run, modules, blocks, cases = red_run()
+        cells = header_cells(exe_of(tree))
+        red = write_text(os.path.join(directory, "20261001T130000Z-fast-j2.txt"),
+                         txt_text(cells, run, modules, blocks, cases))
+        before_names = sorted(os.listdir(directory))
+        before = dict((path, open(path, "rb").read()) for path in (jsonl, txt, red))
+        for args in (("verdict", jsonl), ("failures", red, "--tail", "4"), ("modules", jsonl),
+                     ("not-run", red), ("compare", jsonl, txt), ("timing", directory, "--limit", "2"),
+                     ("latest", directory, "--limit", "2"), ("find", directory, "--green")):
+            run_tool(*args)
+        after_names = sorted(os.listdir(directory))
+        self.assertEqual(after_names, before_names,
+                         "the reader must not land a single file next to the readings: %r"
+                         % (sorted(set(after_names) - set(before_names)),))
+        for path, blob in before.items():
+            self.assertEqual(open(path, "rb").read(), blob,
+                             "the reader must not change one byte of %s" % os.path.basename(path))
+
+
+class TheToolIsAShapeOfToolsTest(unittest.TestCase):
+    """tools/*.py 的形状：main()、--help、退出码；并且它不进 runner 的写入路径。"""
+
+    def test_help_works_and_names_the_verbs(self):
+        code, out, err = run_tool("--help")
+        self.assertEqual(code, 0, "--help exits 0 (stderr=%s)" % err)
+        for verb in ("verdict", "failures", "modules", "not-run", "compare", "timing", "latest", "find"):
+            self.assertIn(verb, out, "the verbs the ticket asks for have to be reachable: %s missing" % verb)
+        self.assertIn("exit codes", out, "the help states the exit codes")
+
+    def test_the_reader_is_not_in_the_writers_path(self):
+        """读数的读者不许进跑档位那条路：runner 那一族 import 的名单里没有它。"""
+        for name in ("run_all.py", "run_all_report.py", "run_all_worker.py", "run_all_plan.py"):
+            text = open(os.path.join(HERE, name), encoding="utf-8").read()
+            self.assertNotIn("test_readings", text,
+                             "the runner must not import or name the reader (%s): the reader stays out of"
+                             " the write path" % name)
+        writer = open(os.path.join(HERE, "run_all_collect.py"), encoding="utf-8").read()
+        self.assertNotIn("import test_readings", writer,
+                         "the collect module must not import the reader either (the only mention allowed"
+                         " there is the SELF_TEST_ONLY row this feature registers)")
+        self.assertNotIn("test_readings.", writer.replace("tools/test_readings.py", ""),
+                         "and it must not call into the reader: the writing side stays one source")
+        registered = run_all_collect.SELF_TEST_ONLY.get("test_readings_report")
+        self.assertTrue(registered, "this module has to be registered in SELF_TEST_ONLY (self-test tier)")
+        self.assertTrue(registered.strip(), "and its reason has to be non-empty")
+

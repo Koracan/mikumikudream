@@ -63,3 +63,7 @@ run = "mise run build"
 description = "便携构建 + 判据 + 打 zip -> build/portable-build/ 与 build/dist/"
 depends = ["portable-build"]
 run = "python tools/pack_portable.py"
+
+[tasks.readings]
+description = "测试读数的**读者**（只读：不改结果文件、不跑测试、不重算 pass/fail；参数透传给 tools/test_readings.py）"
+run = "python tools/test_readings.py"
