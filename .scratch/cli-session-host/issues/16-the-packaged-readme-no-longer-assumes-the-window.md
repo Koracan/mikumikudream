@@ -4,7 +4,22 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** landed（main `92f4963b` 一笔 3 个文件 + 我补的一笔：散文源里那两个词）
+
+## tech lead 复核（我自己做的）
+
+- **key 集合没变**（我两边各数了一遍）：`i18n/catalog.tsv` **317 行**、`git show HEAD~1:i18n/catalog.tsv` 也是 317 ✓；改的是 `readme.control_port.heading` 与 `readme.control_port.note.loopback-only` 两种语言各一行 ✓。
+- **改后的原文我读过**（en/zh 四条 + 声明里 `port` 那一格）：共同的写成通例、窗口那台多出来的写成 `a host with a window … as well` ✓ —— 正是我要的形状（**不把「三处」当通例、也不把窗口整个删掉**）。
+- **交付面我独立核过**：`mise run portable-build` + `python tools/pack_portable.py --stage-only` ⇒ **127 个 `[OK]` / 0 个 `[FAIL]`**，且包里那一份里已经是 `- The client connects to the number the host reports.` ✓（见下我补的那一笔）。
+- **它那条诚实负读数我认**：把声明里那一格的说明改回窗口口径 ⇒ **不红**（说明是散文，判据钉的是「**文档 == 出口**」这件事本身）—— 它**没有**把这条说成「有判据保护」，也没因此给散文加判据 ✓。它随后找到了**真正**钉住一处来源的那一环：手改**包内文档**那一行（出口不动）⇒ `control-port-field-drift` 红并点名两侧原文；走打包器更早被 `the size of docs/CONTROL-PORT.md does not match` 挡住并**拒绝产 zip**（`build/test-tmp/t16/redB.log`）✓ 这一对读数正是这一族该有的形状。
+- **档位**：它跑的是全量档 **3170/0/0/0/0**（`build/test-results/20261016T131428Z-full-j8.txt`，含 `[STAGE] name=package rc=0`）+ 自检档 **266/0/0/0/0**（`…131656Z-self-test-j8.txt`），都在**提交的同一字节**上 ✓；另外那一族 `test_84*|test_108*|test_118*` **194/0** ✓。
+
+## 我拍的四件（它问的）
+
+1. **散文源第 34 行那一句（`The client connects to the number the window reports.`）：我在它收口后自己补掉了 —— 两个词，`the window` → `the host`。** 理由：那是**同一个主张**（客户端连的是这个号、报这个号的那一台是宿主），留在原地就是这一票没做完的一半。**验证**（只碰散文 ⇒ 只重跑判它的那一族，不白烧一趟全量档）：`mise run portable-build` + `--stage-only` ⇒ **127 `[OK]` / 0 `[FAIL]`**；`mise run test --pattern 'test_84*.py|test_93*.py'` ⇒ **176 / 0 / 0 / 0 / 0**。**顺带一条现场**：我先用 `--no-build` 跑那一族时被**陈旧二进制守卫**正确挡下（`refusing to run the tests on a stale binary … exe mtime` —— 因为合并 16 之后我没重建 `build/mmdm.exe`），带构建重跑才绿 ✓ 守卫按设计工作。
+2. **声明里那几格窗口口径（`duration_ms` / `running` / `state` / `phases` 两句）：另立票 `17`**（不同的**事实**、而且其中一格要先查清那一相在无窗口那台上到底有没有）—— 见 `.scratch/cli-session-host/issues/17-…md`。
+3. **heading 覆盖的是默认（窗口那台可以用 `--no-port` / 偏好文件关掉）：不加**。这一票要的是「把假话改成真话」，不是「把角落写全」；`a host opens one at startup` 说的是默认行为，真话；写全会把一句标题变成一句条款。
+4. **随包 README 至今没教 `mmdm.exe --session start`：记在这里，不另开票**（也**不**改 key 集合）。判据：那句标题**有前指** —— 同一节的 `readme.control_port.doc` 就写着「这一层协议本身写在随包那份 `docs/CONTROL-PORT.md` 里（怎么找端口号 …）」，而那份文档**已经**按「两台宿主」写清（票 16 补的那一半）✓。要不要在 README 里教起宿主这件事，是**产品文档覆盖面**的问题，请你拍（要就说一声，我立票）。
 
 ## 现象（票 09 收口时报上来的，它按票面边界没动）
 
