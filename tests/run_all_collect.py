@@ -587,13 +587,6 @@ WINDOW_COLD_START_BUDGETS = {
         " two selects) so the frame, the world's own sha256s and the bytes to upload can be compared op by op. Two launches is the minimum: the phase"
         " ledger is only readable through the port, and the world's frame and its readings are only printed by the probe. The command line bake that judges"
         " the delivery path is a plain process, not a window"),
-    "test_118_the_packaged_texts_say_which_copy": (1, "the three texts inside the package say which of the"
-        " two previews a session is in: ONE offscreen window serves the whole module -- the preview script the"
-        " document itself shows is fed, verbatim, to the wrapper's py verb on that one session, and the"
-        " criterion compares what it printed with the cell that same session really answers with through the"
-        " port (read before and after that run) and with the two names --api-json declares for the switch. The"
-        " three texts themselves are rendered from --api-json, and every rendering / name-reconciliation"
-        " criterion in this module is a plain process, not a window"),
     "test_111_one_world_machinery_two_policies": (12, "one world-advancement machinery with two policies: every criterion is a "
         "PAIR of arms and the arms cannot share a launch -- each injection is read from the environment once per process, so "
         "one window per arm. 8 timeline_dump arms (frame-rewound: export backwards / the direct scrub that is its control / "
@@ -760,6 +753,15 @@ WINDOWLESS_HOST_MODULES = {
         " of the comparison are the same bytes one host over; one session is still the point (a second launch"
         " would be another session's cells), and that one launch starts no window at all. The three texts"
         " themselves are rendered from --api-json, which is a plain process either way",
+    "test_118_the_packaged_texts_say_which_copy": "the preview script the document itself shows is fed"
+        " **verbatim** to the wrapper's py verb on ONE session (run_script), and the cell it printed is compared"
+        " with what **that same session** answers through the port (read before and after that run) and with the"
+        " two names --api-json declares for the switch - so both readings have to come from that one session."
+        " A host with no interface layer really runs that script on its own session (the launch is one mmdm.exe,"
+        " which does not link Qt) and serves run_script, so the comparison is the same bytes one host over; one"
+        " session is still the point (a second launch would be another session's cell), and that one launch"
+        " starts no window at all. The three texts themselves are rendered from --api-json, which is a plain"
+        " process either way",
 }
 
 #: 类别的**定义**（唯一一份）：每一条留下的理由都以 [类别] 开头，由 host_distribution_problems() 钉住。
@@ -826,7 +828,6 @@ WINDOW_HOST_REASONS = {
     "test_115_switching_and_resetting": "[script-blocked] both arms drive the session with run_script requests (one scripts the whole family on one session, the other makes the world lag its cursor). **Ticket 12/13 take this blocker away and ticket 14 moves this module** - this row is its input",
     "test_116_edits_read_the_pose_before_physics": "[interface-entry] the three pose arms are gizmo runs and the panel arms are runs of the script entry (one per preview name): both are interface-layer entries",
     "test_117_the_real_time_criteria_and_their_anchors": "[window-run] a real-display control port carries the real-time beats and two arms are script-entry runs of one and the same script: the on-demand readings include the widgets block",
-    "test_118_the_packaged_texts_say_which_copy": "[script-blocked] the preview script the document itself shows is fed to the wrapper's py verb on one live session (run_script), and the cell it prints is compared with what that session answers through the port. **Ticket 12/13 take this blocker away and ticket 14 moves this module** - this row is its input",
     "test_119_nothing_replays_unless_named_in_real_time": "[judged-shape] every command of the small script is one request and the phase bracket is taken around exactly that request - the criterion is about **that** boundary (its own text says ONE REQUEST PER COMMAND), and ticket 14's own text keeps this kind out",
     "test_121_the_digest_operator": "[interface-entry] three launches: one offscreen port whose strings are run_script requests (ticket 12/13 take that away), **one timeline_dump launch** that prints the frame digest the port does not carry, and **one window_probe** that runs the console face on its own session - the last two are interface-layer process entry points, which ticket 13 does not give that host",
     "test_122_the_beat_clock_keeps_its_schedule": "[window-run] the whole reading is one **real-display** control port whose window thread is held by a run_script (two tiers on one and the same clock), and the widgets block carries the clock's own two numbers",

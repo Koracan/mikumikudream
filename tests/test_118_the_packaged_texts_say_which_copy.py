@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起窗口进程（**一次**离屏控制端口）：文档里那段"读这一格模式、切它"的示例要
-#   在一台真的会话上跑一遍，并与**同一台会话**的端口读数对账。三份文本自己是 --api-json 渲染出来的
-#   命令行进程，不进这笔预算。所以它在 tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里有一笔 1。
+# 本模块**不起窗口进程**（票 14 把它那一族判据开在**没有窗口的宿主**上：`mmdm --session start` 起的
+#   mmdm.exe，它不链 Qt），所以它在 tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里**没有**一行
+#   —— 迁移的理由逐条写在那个文件里那张判据宿主分布表上（WINDOWLESS_HOST_MODULES）。三份文本自己是
+#   --api-json 渲染出来的，那是命令行进程，本来就不进那笔预算。
 """包内那三份文本说清**你此刻看的是哪一份预览**。
 
 三份文本（SKILL / PYTHON-API / CONTROL-PORT，同一个出口渲染出来的那一份）各自要说清这七件事：
@@ -30,7 +31,7 @@
   出口改名而散文没跟着改（或有散文自己手写第二个名字）⇒ 红，并同时点名文本里那个名字与出口声明的
   那一串。
 * **文档里那段示例真的跑**：新的那段示例（读这一格、切两次）从**渲染出来的那一份文档**里读出来、
-  **逐字**喂给包装程序的 py，跑在同一台离屏窗口的会话上；它印出来的每一行必须正是**这一台会话**自己
+  **逐字**喂给包装程序的 py，跑在同一台**没有窗口的宿主**的会话上；它印出来的每一行必须正是**这一台会话**自己
   答的那一格（判据另外经端口读一遍同一台会话）与 --api-json 声明的那个名字 —— 印一个常数过不了
   这一关。
 
@@ -54,7 +55,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 import api_doc            # noqa: E402 —— 三份文本的渲染器（与打包那一趟同一份实现）
 import control_port_doc    # noqa: E402
 import skill_doc           # noqa: E402
-from test_92_control_port import Port    # noqa: E402 —— 既有那个起离屏窗口 + 控制端口的 harness
+from windowless_host_support import PortOnAHostWithNoWindow   # noqa: E402 —— 那台没有窗口的宿主
 import tmp_root            # noqa: E402
 
 TMP = tmp_root.tmp_dir("t118-which-copy")
@@ -611,7 +612,7 @@ class TheNamesComeFromTheOneDeclarationTest(unittest.TestCase):
 
 
 class TheDocumentedPreviewExampleRunsOnTheLiveSessionTest(unittest.TestCase):
-    """那段"读这一格、切两次"的示例**逐字**喂给 py，跑在一台真的离屏窗口的会话上；与端口读数对账。"""
+    """那段"读这一格、切两次"的示例**逐字**喂给 py，跑在一台真的**没有窗口的宿主**的会话上；与端口读数对账。"""
 
     @classmethod
     def setUpClass(cls):
@@ -621,9 +622,9 @@ class TheDocumentedPreviewExampleRunsOnTheLiveSessionTest(unittest.TestCase):
         cls.doc = api_doc.api_doc_text(cls.payload)
         cls.example = preview_example_from_the_declaration(cls.command, cls.declared)
         cls.switches = named_switches(cls.example)
-        cls.port = Port(label="t118-docs")
+        cls.port = PortOnAHostWithNoWindow(label="t118-docs")
         if cls.port.port is None:
-            raise AssertionError("that window opened no control port at all: %s"
+            raise AssertionError("that host opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
         for label, code in (("open_model", "mmdm.invoke_operator('open_model', path=%r)['data']" % FIXTURE_MODEL),
                             ("open_motion", "mmdm.invoke_operator('open_motion', path=%r)['data']" % FIXTURE_MOTION)):
