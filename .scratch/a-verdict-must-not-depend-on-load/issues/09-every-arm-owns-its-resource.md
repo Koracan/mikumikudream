@@ -6,7 +6,7 @@
 
 **Blocked by:** 08
 
-**Status:** ready-for-agent
+**Status:** landed（4365cdb7）
 
 - [ ] helper 的新契约有判据（号在交出去之前一直被握着）。
 - [ ] 全部调用点跟着改；全仓不再有「先占住再放掉、然后把号交给子进程」。

@@ -6,7 +6,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** landed（78dca41a）
 
 - [ ] 缝是具名的、缺省不存在的；不设它时行为一字不改（带对照臂）。
 - [ ] 设了它，那个局面**按构造**开出来（不靠时间差、不靠睡）。

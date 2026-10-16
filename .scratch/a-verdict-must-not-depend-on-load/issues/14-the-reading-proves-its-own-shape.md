@@ -6,7 +6,7 @@
 
 **Blocked by:** 无（独立小票）
 
-**Status:** ready-for-agent
+**Status:** landed（5e2b5366）
 
 - [ ] `test_132_typed_operator_parameters.py::TheHelpRendersTheTypeTheExitDeclaresTest` 与 `test_84_api_json_exit.py::TheDeclaredSetsAreTwoWayTest`（以及同一族的读法）：读回一份 help 页之后先判**这份读数自己**是否成形 —— rc、非空、以及**该有的那几行**（例如每个算子至少一条参数行、`params:` 那一段在）⇒ 不成形就点名「**这一次读回来的 help 页短了一截**」（算子 + 拿到多少字符 + 缺了哪些行），**不**说产品坏了。
 - [ ] 不成形**不等于红**：那一格是「这一次判不了」—— 按本 feature 的口径落 `undetermined`（`tests/run_all_collect.py` 的码表：没有 fail/error 而有 unknown ⇒ 整跑 rc=3 / 入口 7），不是判产品为否。

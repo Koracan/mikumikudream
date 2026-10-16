@@ -6,7 +6,7 @@
 
 **Blocked by:** 11
 
-**Status:** ready-for-agent
+**Status:** landed（5caf5459）
 
 - [x] 新 ADR 落地 + ADR-0037 上的指针；`PHILOSOPHY.md` 一个字没动。
 - [x] 测试准则两处改写（「环境」+ 跑档位）；全仓不再有任何地方把那条临时纪律写成长期规矩。

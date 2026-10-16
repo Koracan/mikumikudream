@@ -6,7 +6,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** landed（bc8af9fe）
 
 - [ ] 计时器只有一个，复位条件**只有**「新块启动」：不向块询问、不读块写的产物、不到块级分计时器。
 - [ ] 达界时杀掉当时所有还在运行的块，整块记未判定（判词点名「没有任何新块启动」这件事与那个数）。

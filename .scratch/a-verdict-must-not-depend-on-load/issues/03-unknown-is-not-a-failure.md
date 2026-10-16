@@ -6,7 +6,7 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** landed（2ba05cf5）
 
 - [ ] runner 给「没产出判定」一个**自己的**退出码（与 fail / error 分开）；入口那一层的码表跟着多一个**自己的**码，3 仍然是「测出产品红」。
 - [ ] 结果文件与 stdout 点名「这一次没有判定」，不写成「判定为否」。

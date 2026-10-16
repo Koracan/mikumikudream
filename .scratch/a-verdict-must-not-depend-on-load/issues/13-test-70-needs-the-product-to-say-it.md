@@ -9,7 +9,7 @@
 
 **Blocked by:** 06（06 已 landed；这一票是它清点表里唯一剩下的余项）
 
-**Status:** ready-for-agent
+**Status:** landed（bcdb7617）
 
 - [ ] 产品侧报出：正在写的路径 / 提交事件 / 摘要（与 `[PROGRESS] … events=<count>` 或 `export_feedback` 那一族**同一个来源**，不要另造一套）。
 - [ ] `read_back()` 的重试与 `time.sleep` **删掉**；`watcher.samples > 200` 换成**产品自报的进度事件计数**（「那些事件我一眼不落地看着」）。

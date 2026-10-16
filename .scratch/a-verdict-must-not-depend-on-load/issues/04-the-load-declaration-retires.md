@@ -6,7 +6,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** landed（ef9b3463）
 
 - [ ] 测试侧不再有那一格、全仓不再有那个变量名的读点（bench 那侧被替代的部分不算）。
 - [ ] bench 的每一格前提都是**测出来的**；没有人手写的自由文本格。
