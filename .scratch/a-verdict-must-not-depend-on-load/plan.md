@@ -106,3 +106,11 @@
   - **这一趟之前还有一次不完美的并行读数，一并记下**：我先给第二棵树只跑了开发构建（`mise run build`）再 `--no-build --tier full`，于是它 `passed 3060, failed 0, errored 0, **skipped 150**, unknown 0` —— 150 条是自己的构建缺了便携产物（头部逐字写了缺哪两样、找过哪些路径、怎么补：`mise run portable-build`），**两趟都绿、没有一条红可以归给另一棵树**，但那次不是同一套用例。所以我按同一套重跑了一趟（上一条）。
 - **票 12 自己的验收窄跑**：`mise run test --no-build --pattern 'test_scratch_files_have_one_root|test_71_environment_boundary'` → `passed 12, failed 0, errored 0, skipped 0, unknown 0`。
 - **收尾时 main 上的待办**：`16`（旧孤儿窗口的清扫，已立项未派）、`readings/02`（写侧把 `head`/`dirty` 与 runner 末尾的 `verdict` 写成字段 —— **等用户点头**）、以及票 12 记下的那几处**具名边界**（节拍钟采样时刻会漏判、AST 判据三条看不见的形状、第一个块之前没有界、`bench` 记而不判）。
+- **收尾那一趟（`main = c0acf8bf`，即票 12 + 我的两笔台账之后）**：自检档 `360/0/0/0/0`（`build/test-results/20261016T195811Z-self-test-j8.txt`）、快档 `2795/0/0/0/0`（`build/test-results/20261016T200254Z-fast-j8.txt`）—— 与票 12 之前**同数**（它只动 `docs/**` 与 `.scratch/**`，一个模块都没动）。三档合起来：**0 fail / 0 error / 0 skip / 0 unknown**。
+
+### 这一族收尾时的状态（2026-10-17 凌晨，lead）
+
+- **落地顺序**（main 上一个 commit 一个票）：`ef9b3463` 04 → `bc8af9fe` 01 → `78dca41a` 07 → `9145d18c` 05 → `90570644`+`6edfd3a6` 02 → `35213991`+`2ba05cf5` 03 → `62bb8670` 10 → `4786564e` 08 → `c99d8102`+`48877874` 06 → `5ba0dfb9`+`4365cdb7` 09 → `bcdb7617` 13 → `cefc0cc5`+`b536f289` 11 → `24e6c266`+`a861abb5`+`64423b31`+`5e2b5366` 14 → `2c2902cf` 15 → `5caf5459` 12；其中 `cefc0cc5` 之后我修过一处产品注释里的票号（`dc1ede8e`）。
+- **没有派出去的票**：`16`（旧孤儿窗口的清扫 —— 已立项、未派，不阻塞任何东西）、`readings/02`（写侧把 `head`/`dirty` 与 runner 末尾的 `verdict` 写成字段 —— **等用户点头**）。
+- **留给未来的具名边界**（都不假装判得全）：①节拍钟采样时刻那类**会漏判而不假红**；②AST 判据自己三条看不见的形状（名字说不出来是时长的、读数写在右边的、把上界先算成布尔量的）；③第一个块启动之前**没有界**；④`bench` 记而不判；⑤`test_140` 的名字约定是**约定**，不是语义分析。
+- **这一族的产物**：`tests/not_judged.py`、`tests/run_all_subtree.py`、`tests/test_140_the_criteria_take_no_time.py`、`tests/test_run_all_not_judged.py`、`tests/test_run_all_subtree.py`、`tools/build_dir_holders.py`、`docs/adr/0043-*`、`docs/agents/test-disciplines.md` 的 §6 与 §4、以及十四条判据/机器改动（见各票的收账）。
