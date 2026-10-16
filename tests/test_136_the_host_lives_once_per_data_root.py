@@ -67,7 +67,10 @@ import tmp_root  # noqa: E402 —— 本模块的临时落点（build/test-tmp/�
 #   unittest 的收集器按模块里的类走，把它 import 进来会把那一族的用例收第二遍）。
 import process_identity  # noqa: E402 —— 收尾那一条路（按身份收；只有那一处实现）
 from test_133_the_first_windowless_host import (  # noqa: E402
-    a_dead_number, await_gone, exchange, fold, port_answers, process_image_name, session_lines)
+    await_gone, exchange, fold, port_answers, process_image_name, session_lines)
+#   那个号（票 09）那一份实现与上面那些读数同一族，住在 windowless_host_support（它与那七份模块共用同一条
+#   缝）：号那件事是个概念，不是判据，所以它不在判据模块里。
+from windowless_host_support import a_dead_number   # noqa: E402
 #   那条按住缝那几样（唯一一份实现住在 control_port_support：名字、那份字据怎么读、产品自报的几格）：
 #   票 08 用它们把"那条长活真的在飞、后面真的排着两条"这个前提**按构造**开出来。
 from control_port_support import (  # noqa: E402

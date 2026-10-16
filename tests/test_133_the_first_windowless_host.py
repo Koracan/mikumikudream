@@ -175,110 +175,6 @@ def session_lines(text):
     return found
 
 
-# ============================ 那个号：握着，直到这一条臂不再需要它（票 09） ============================
-
-
-#: 产品的控制端口绑的那个地址（src/control/control_port_wire.cpp：只绑回环）。
-LOOPBACK = "127.0.0.1"
-#: 握住**要交给子进程去 bind** 的那个号时用的相邻回环地址（理由见 a_number_for_a_child）。
-RESERVED_ON = "127.0.0.2"
-
-
-class HeldNumber(object):
-    """一个号 + 握着它的那一只 socket：从要它那一刻起被握着，直到这一条臂不再需要它（票 09）。
-
-    要拿掉的是老形状（`free_port()`：bind(0) → close → 过一会儿才把号交给子进程）里那一段"号是
-    空的、还没人接"的窗口：那一段里同机**任何人**（别的 checkout 的臂、别的程序）都能把这个号拿走，
-    于是这一条臂读到的可能是**别人**的进程。两条纪律都落在这个对象上（不由调用点各自记着）：
-
-    * **号在被交出去之前一直是握着的**：握着 = 在这个号上绑着自己一只 socket（**不 listen** ——
-      这个号上因此没人答话，连上去被拒，与"从没被绑过"同形）；别人 bind 同一个号被系统拒（10048），
-      系统的空闲号分配也不会把一个已经绑着的号发出去；
-    * **交出去那一步说得出依据**：`hand_over()` 先验"这号还在我手里吗"（验不过就点名，绝不把一只
-      空号丢出去）；而**交出去不松开**（那一刻这一条臂还在用它），放号的只有 release。
-
-    号绑在哪个地址上由两个入口决定：谁都不许绑的那一档握在 127.0.0.1（产品判活探的正是这个地址），
-    要交给子进程去 bind 的那一档握在相邻的 127.0.0.2（好让接手的那一台绑得上 127.0.0.1）。
-    """
-
-    def __init__(self, what, held_on):
-        self.what = what
-        self.held_on = held_on
-        self._socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        #   系统给一个空闲的号，而这一下就把它握住（不 listen：这一只 socket 只负责"占着"）。
-        try:
-            self._socket.bind((held_on, 0))
-        except OSError as exc:
-            self._socket.close()
-            raise AssertionError("no number could be held on %s (%s): every number this module uses is "
-                                 "held on a loopback address - that is not a thing to skip"
-                                 % (held_on, exc))
-        self.number = int(self._socket.getsockname()[1])
-
-    def still_held(self):
-        """这个号此刻还在这一条臂手里吗？—— 判据只有一个读法（不读私有状态）：**再拿一次**。
-
-        拿得到 = 这个号是空的（谁都可能已经把它拿走了）；被系统拒（10048）= 还握着。探针拿到的号
-        立刻放回去（它只问一句，不真的要走）。
-        """
-        probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        try:
-            probe.bind((self.held_on, self.number))
-        except OSError:
-            return True
-        probe.close()
-        return False
-
-    def hand_over(self, what):
-        """把这个号交出去（交给一个子进程去 bind / 写进产品要读的那一份文件），**不松开**。-> number
-
-        "号一直被握着，直到交出去"这条契约在这里是**更强**的那一档：交出去那一下它也不许是空的。
-        验不过就点名 —— 那一刻同机的任何人都能把它拿走，而这一条臂会以为读到的是自己那一台。
-        """
-        if not self.still_held():
-            raise AssertionError(
-                "the number %d this arm was about to hand over to %s is no longer held: it was free, so "
-                "anyone on this box (another checkout's arm, another program) could have taken it "
-                "instead" % (self.number, what))
-        return self.number
-
-    def release(self):
-        """这一条臂不再需要这个号：放掉它（之后它可以被任何人拿去 —— 那正是"不再需要"）。"""
-        if self._socket is not None:
-            self._socket.close()
-            self._socket = None
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *_exc):
-        self.release()
-        return False
-
-
-def a_dead_number(what):
-    """一个**死的**号：这一条臂握着它，而这一条臂里谁都不许绑它（"这个号上没人"是**构造**出来的）。
-
-    握在 127.0.0.1:<号> 上（产品判活探的正是这个地址：它连一次，答"没人"就是陈旧那一份）。旧形状
-    把这个号放掉之后它是**空的**：同机的别人随时能把它拿走，那时产品这一次判活问到的就是别人了。
-    """
-    return HeldNumber(what, LOOPBACK)
-
-
-def a_number_for_a_child(what):
-    """一个**要交给子进程去 bind** 的号：从要它那一刻起一直握着它（子进程拿到它也不松开）。
-
-    握在**相邻的那个回环地址**（127.0.0.2）上，而交给子进程的那一个绑的是 127.0.0.1 —— 两个地址
-    各自独立，所以这个号在这一条臂手里一直"有人用着"：系统的空闲号分配不会把一个已经绑着的号发出去
-    （本机实测：握住一个号之后连发四万个 bind(0)，走遍动态端口区间，它一次都没被发出来过），同机的
-    别人因此拿不到它，而接手的那一台照样绑得上 127.0.0.1:<号>。
-
-    为什么非换地址不可：同一个号在**同一个地址**上绑两次会被系统拒（10048）—— "一直握着"与"让接手
-    的那一台绑得上"只能靠换地址同时成立。这是这一票的要害，不是随手写的怪招。
-    """
-    return HeldNumber(what, RESERVED_ON)
-
-
 def exchange(port, payload):
     """一条请求一封答案：请求的结束就是那个 NUL 字节，客户端**不半关**（ADR-0034）。-> dict"""
     sock = socket.create_connection(("127.0.0.1", port))
@@ -416,6 +312,11 @@ def a_running_host(port=0, env=None):
             except (OSError, subprocess.SubprocessError):
                 pass
             process_identity.collect(started.identity)
+
+
+#   那个号（票 09）住在 tests/windowless_host_support.py。这一行只能落在这里：那个模块反过来要用这里的
+#   environment 与 a_running_host（两边都在模块级 import 就成环），所以等这两个都定义好了再引进来。
+from windowless_host_support import RESERVED_ON, a_dead_number, a_number_for_a_child  # noqa: E402
 
 
 # ============================ 这个模块自己起的那些进程（整条路不起窗口那一半读数） ============================
