@@ -12,3 +12,17 @@
 - [ ] 「块在交账之前就死」这条路的反证存在，并且它能点名「没有清单」这件事。
 - [ ] 转录不再落在会被清理掉的临时目录里（落点与既有的唯一那处 scratch 根一致）。
 - [ ] 反证按**构造的死法**做（正常退出 / 未捕获异常 / 硬杀 / 自杀 / 丢清单各一种），**不靠造负载**。
+
+## tech lead 复核与收账（landed）
+
+**Status: landed** —— main 上一笔 `90570644`（开工先 rebase 到当时 main `9145d18c`，无冲突后快进；原分支尖 `5ae947a6`）。工作树 `../mmdm-wt-load-02` 退休。
+
+- **我独立复核的**：①7 份文件的 diff 与新增的形状读过 —— 落点走**唯一那处实现**（`tmp_root.tmp_dir(SCENE_DIRNAME)`，`build/test-tmp/run-all/`），父进程**不再** `mkdtemp`+`finally rmtree`；②两块产物同源：`[BLOCK-DEATH]` 那一行与机读那份那四格（`dead` / `died_on` / `output` / `transcript`）出自**同一批 `record()`**；③新判据模块里 **0 处** `time.` / `sleep(` / `timeout=`（grep 无命中）；④它踩过的那个坑值得记：第一轮它在判据里自己拼了 `build/test-tmp` 路径，被 `test_scratch_files_have_one_root` 当场点名，改成从唯一那处实现取名 —— **那条守卫是活的**。
+- **集成读数（landed 的 main 上）**：自检档 `270/0/0/0/0`（`build/test-results/20261016T145424Z-self-test-j8.txt`）；快档 `2772/0/0/0/0`（`build/test-results/20261016T144113Z-fast-j8.txt`）。
+- **我拍的**：
+  1. **`[BLOCK-DEATH]` 对所有非零退出的块都出**（含 `rc=2` 的划分漂移）：认 —— 它说的是「它**怎么**停下的」，原因仍由那一块自己的 `[DRIFT]` / `[UNKNOWN]` 行点名；两件事分开写更诚实。
+  2. **`died_on` 的语义**（`<用例名>` / `-` / `none`，`-`=死在一例之外、`none`=连清单都没交）：认，并把它的三种取值当作契约（判据里钉住了）。
+  3. **每一块每一趟落 2 个小文件到 `build/test-tmp/run-all/`**：认 —— 那是唯一那个 scratch 根，`mise run clean` 收得走；真要长期留现场的人自己拷出去（与 `.dsh/` 那条口径一致）。
+  4. **它在判据里只要求 `returncode != 0`**（码表归票 03）：认；票 03 要动的是**既有**那两条写死 `rc == 1` 的臂（crash / stall），已写进它的 dispatch。
+  5. **`tests/run_all_harness.py` 的 per-call 超时**：它按票面去掉了（一个卡住的假跑交给停滞检测 + `$MMDM_TEST_STALL_TIMEOUT`）—— 这正是 01 报上来的那个口子，收在 02 这一笔里。
+  6. **`docs/` 是禁区**：`[BLOCK-DEATH]` 这一行的形状只写在代码与判据里 ⇒ **票 12 落纸时带一句**（已写进它的 dispatch）。

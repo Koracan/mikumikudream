@@ -31,13 +31,13 @@
 | 01 停滞检测成为唯一那道界 | **landed** | `load/01` = `bc8af9fe` | 快档 2772/0 + 自检档 270/0；我自己的卡死探针现场见票面 |
 | 04 负载声明退场 | **landed** | `load/04` = `ef9b3463` | 自检档 267/0 → 合并后 270/0；**欠一次真 bench**（lead 安排） |
 | 07 产品侧一条具名的按住缝 | **landed** | `load/07` = 合并 `78dca41a` | `[T139]` 逐字读数见票面 |
-| 02 死得看得见 | dispatched | `load/02` | |
-| 05 等待原语去掉数字 | dispatched | `load/05` | |
-| 03 未判定 ≠ 判定为否 | blocked (02) | | |
-| 06 调用点跟随 | blocked (05) | | |
-| 08 抢时间窗的那几条按构造改写 | blocked (05,07) | | |
+| 02 死得看得见 | **landed**（带一处回归，正在修） | `load/02` = `90570644` | 自检档在 landed 的 main 上**红**：`write_report` 的原子替换在高并发下抛 `PermissionError: [WinError 5]`（窄跑 56/0 两趟不复现 ⇒ 负载/并行下才现的 race）。已退回原作者：不许重试、不许设界，把「原子替换」这个形状改掉，并在**并行上下文**里证明 |
+| 05 等待原语去掉数字 | **landed** | `load/05` = `9145d18c` | 快档 2772/0（`20261016T144113Z-fast-j8.txt`）；四份原语模块里 0 处时钟 / sleep / 时长（我 grep 过） |
+| 03 未判定 ≠ 判定为否 | dispatched | `load/03` | 已告知：main 上那条 `WinError 5` 红是 02 的回归，不是它的 |
+| 06 调用点跟随 | blocked (05) | | 射程含**借来的 helper**（05 报上来三份：`tests/portable_support.py`、`tests/test_13_gui_shell.py`、`tests/test_59_window_wiring.py`）—— 它不另开票，判给 06 |
+| 08 抢时间窗的那几条按构造改写 | dispatched | `load/08` | 用 07 那条 `$MMDM_EXPORT_HOLD` 缝；含 05 交过来的两处（`queue.polls`、C6） |
 | 09 共享资源每臂独占 | blocked (08) | | |
-| 10 计时读数住进 bench | blocked (04) | | |
+| 10 计时读数住进 bench | dispatched | `load/10` | 含 B1（`tests/test_run_all_blocks.py` 那条两块墙钟之差）改成判「同时活着的块数」 |
 | 11 自检档那条结构判据 | blocked (05-10) | | |
 | 12 口径与纪律落纸 | blocked (11) | | |
 
