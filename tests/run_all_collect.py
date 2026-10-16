@@ -694,12 +694,15 @@ WINDOW_COLD_START_BUDGETS = {
 #:   * WINDOWLESS_HOST_MODULES：判的事**只碰会话**的那些模块 —— 它们开在一台**没有窗口**的宿主上
 #:     （`mmdm --session start` 起的 mmdm.exe，一个 Qt 进程都不起），所以预算表里没有它们。理由说的是
 #:     "这一族判据要的那条缝为什么在**另一台**宿主上照样成立"（口径一个字不改）。票 08 搬的是
-#:     "形状不变就能搬"的那一小撮；票 14 把**跑脚本驱动的那一族**也搬了过来（那一族从前留在这张表
-#:     的 [script-blocked] 那一类里，见下方 WINDOW_HOST_CLASSES）。
+#:     "形状不变就能搬"的那一小撮；**票 14 把"跑了脚本才看得见"的那一族整个搬完了**（那一族从前一条条
+#:     都留在 [script-blocked] 那一类里）。
 #:   * WINDOW_HOST_REASONS：留在带窗口的宿主上的那些 —— 每条理由都**点名它属于哪一类**（以 [类别]
-#:     开头，那几类各自的定义见下面的 WINDOW_HOST_CLASSES）。票 14 之后没有一行还属于
-#:     [script-blocked] 那一类：能搬的都搬了，搬不动的那几行是被**别的原因**留下的（判窗口那一跑的 /
-#:     读数来自界面层里的**进程入口**的 / 判被测形状本身的），理由逐条非空、各自点名自己那一类。
+#:     开头，那几类各自的定义见下面的 WINDOW_HOST_CLASSES）。票 14 搬完之后**没有一行是被脚本那条理由
+#:     留下的**：搬走的那几行带着它们的理由进了上面那张表，而留下的那两行是被**别的原因**留下的
+#:     （判窗口那一跑的 / 读数来自界面层里的**进程入口**的），理由逐条非空、各自点名自己那一类。
+#:
+#: 这两张表怎么来的、以及那一族为什么搬得动，见票 11 的 Decision（用户拍 (A)：把脚本那条缝还给宿主）
+#: 与票 13 的收账（那条请求在那台上真的跑、拒绝落在**那一条能力**上）—— 这里不重复它们的证据。
 WINDOWLESS_HOST_MODULES = {
     "test_97_mcp_skeleton": "the mcp wrapper is a **client of the port**: the only host launch in this module is one live port it talks to through the wrapper, and the two requests it puts on that wire are op=status and one named operator (a refusal arm). A host with no window serves both (its table is status / run_operator / run_script / phases / kill / quit), the readings it takes are that answer's own cells (the same bytes on both hosts), and a host that is not a Qt process means this module starts no window at all - so the criterion reads exactly what it read before, one host over",
     "test_109_the_cost_stops_growing_with_the_project_size": "the behaviour half of this family is a"
@@ -765,12 +768,13 @@ WINDOWLESS_HOST_MODULES = {
 }
 
 #: 类别的**定义**（唯一一份）：每一条留下的理由都以 [类别] 开头，由 host_distribution_problems() 钉住。
-#: **只有 [script-blocked] 那一类是等票 12/13/14 的**（用户已拍 (A)：给没有窗口的宿主装上脚本入口）——
-#: 票 12 把那句会话访问从视图搬到宿主、票 13 让脚本那条请求在那台上真的跑得动，之后**票 14** 按模块搬，
-#: 而这两张表就是它要吃的输入；其余四类票 14 的票面自己点了"不动"（判窗口那一跑 / 判被测形状本身 /
+#: 这四个类别是**留下的那批自己说的原因**（票 14 的票面点了不动：判窗口那一跑 / 判被测形状本身 /
 #: 读数来自界面层里的**进程入口** / 包里的产物）。
+#:
+#: **[script-blocked] 那一类没有了** —— 它随票 14 一起删掉：票 14 把那一类里**每一行**都搬到了没有窗口
+#: 的宿主上（搬走的是启动器，期望值一个字节没动），于是"驱动的是 run_script"不再是任何一行留在窗口
+#: 宿主上的原因。没有行的类是对世界的一句假话，所以那个键整条删掉，不留在表里当装饰。
 WINDOW_HOST_CLASSES = {
-    "script-blocked": "what it drives is run_script, and until ticket 13 a host with no interface layer refused that op by name (spec Out of Scope #2, now repealed). Ticket 12 moved that session access from the view to the host and ticket 13 makes the script request really run there, so the blocker itself is **gone**: every row that carries this tag is waiting for ticket 14 to move it (that ticket's own job is the moving - the launch shape, the expected values one byte unchanged, and the budget table re-anchored to the real start count), and each of those rows is that ticket's input",
     "judged-shape": "what it judges is a shape itself (the set of top-level keys of an ordinary answer, or the bracket around one command that is one request): ticket 14 own ticket text keeps these out",
     "window-run": "what it judges is a window, a live widget, pixels, a screenshot, a menu, geometry or RHI - or the object under test is the window program itself: ticket 14 own ticket text keeps these out",
     "interface-entry": "its readings come from a **process entry point** that lives in the interface layer only (timeline_dump / gizmo_dump / gizmo_probe / timeline_probe / viewport_dump / viewport_render / rhi_probe / window_probe / python --script / --smoke-test): none of those is an op the host with no window serves, and ticket 13 gives that host the port run_script op - not a process entry",
@@ -811,7 +815,7 @@ WINDOW_HOST_REASONS = {
     "test_92_what_the_port_runs": "[window-run] the session readings the invoke-edit arms judge come from the on-demand widgets block (a live widget reading), and the same arm drives the port's invoke path: a host with no window has no widgets block to read",
     "test_92_window_follows_the_port": "[window-run] the whole family is the window following the port: live viewport / timeline-panel readings before and after every request, the on-demand window block, and a modal dialog that the window itself puts up",
     "test_98_mcp_can_act": "[window-run] the wrapper's acting verbs put run_script on the wire (op=py is the surviving verb): **ticket 12/13 take that blocker away**. What keeps this module on the window host is its **real-display** arm - it proves the screenshot really writes that window as a PNG and that the pixels follow a change made through the wrapper, and a host with no window has no picture to write",
-    "test_99_mcp_kill": "[script-blocked] the kill verb's own scenario is a run-away **run_script** that wedges the window's thread, and the kill contract (interrupt what is running, answer anyway) is judged on that scenario. **Ticket 12/13 take this blocker away** (a script request will really run on the host with no interface layer) **and ticket 14 moves this module** - this row is its input",
+    "test_99_mcp_kill": "[window-run] two of the things it judges are the **window's own**, and neither exists on a host with no window: tests/test_99_mcp_kill.py:113 sends op=window (WINDOW_REQUEST) and :633 window_reading() reads that answer, because the event_polls / statusbar_port cells only come back in the on-demand window block (:634); and the class ties the kill to that one live counter - tests/test_99_mcp_kill.py:742-747 asserts after_polls > before_polls, i.e. the window's own poll counter really moved across the wedging. The point of the whole family is the other one: tests/test_99_mcp_kill.py:771 test_the_kill_was_answered_while_the_window_thread_was_stuck() - the command still gets through and answers within 5 s **while** that window's thread really is wedged in an endless loop (:777-779). A host with no window has neither that block nor that thread",
     "test_102_command_phases": "[judged-shape] a command here **is** one script request (a read command is several ops in one request), so the request boundary the phase account is read over is the script's own; and the same session also reads the **widgets** block, which a host with no window does not have at all. Two reasons, and ticket 14's own text keeps this kind out",
     "test_103_world_start_points": "[interface-entry] every criterion is a pair of arms run as timeline_dump requests (the two --preview values, the project file pair, and the script entry's three edit arms): timeline_dump and the script entry are interface-layer entry points",
     "test_105_evidence_leaves_the_ordinary_answer": "[judged-shape] what is judged includes **the set of top-level keys of an ordinary answer**: that set is the answer's own shape, and ticket 14's own text keeps this kind out (it is not a host question)",
@@ -825,7 +829,7 @@ WINDOW_HOST_REASONS = {
     "test_115_menu_face": "[window-run] the reading is a window_probe click on the menu item (that face is only readable through the probe)",
     "test_115_seed_transient": "[interface-entry] the two arms are timeline dumps (same fixture, same request string, only --preview differs) plus two arms that name a frame: timeline_dump is an interface-layer entry point",
     "test_115_start_frame_hint": "[interface-entry] the three arms are **script entries** with three different opening declarations (all-export / real-time + --start N / export + --start N): the python script entry is a process entry point of the interface layer, and ticket 13 gives that host the port's run_script op - not that entry",
-    "test_115_switching_and_resetting": "[script-blocked] both arms drive the session with run_script requests (one scripts the whole family on one session, the other makes the world lag its cursor). **Ticket 12/13 take this blocker away and ticket 14 moves this module** - this row is its input",
+    "test_115_switching_and_resetting": "[interface-entry] its readings come from a **process entry point** of the interface layer: the family itself is driven through the port's run_script (which ticket 13 does serve on the host with no window), but every comparison is made against the arm at tests/switch_reset_support.py:302 the_from_the_start_arm(), which goes entry_arm() -> run_script_entry() and starts **mmdm_gui.exe python --script** (tests/switch_reset_support.py:328-336 runs that process, its argv is built at :347) - and that arm's two printed cells and its bone-dump sha256 are the reference in tests/test_115_switching_and_resetting.py:551 and :570. Ticket 13 gives the windowless host the port's run_script **op**, not that process entry, so the arm stays here",
     "test_116_edits_read_the_pose_before_physics": "[interface-entry] the three pose arms are gizmo runs and the panel arms are runs of the script entry (one per preview name): both are interface-layer entries",
     "test_117_the_real_time_criteria_and_their_anchors": "[window-run] a real-display control port carries the real-time beats and two arms are script-entry runs of one and the same script: the on-demand readings include the widgets block",
     "test_119_nothing_replays_unless_named_in_real_time": "[judged-shape] every command of the small script is one request and the phase bracket is taken around exactly that request - the criterion is about **that** boundary (its own text says ONE REQUEST PER COMMAND), and ticket 14's own text keeps this kind out",
