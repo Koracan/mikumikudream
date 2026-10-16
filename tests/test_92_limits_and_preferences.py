@@ -6,7 +6,9 @@ tests/control_port_support.py。
 
 * **三条限额**（请求大小上限 / 客户端超时 / 发送超时）存在且可判；超时那一刻给出的那句**具名拒绝**
   必须真的送到对端（票 10），而且那句话自己说清这条限额管的是"把整条请求送达"；
-* 票 06 的**容量**那一臂：四档并发连接的裸失败率必须是零，超出端口自己那个上限的拿到的是**具名拒绝**；
+* 票 06 的**容量**那一臂：四档并发连接的裸失败率必须是零，超出端口自己那个上限的拿到的是**具名拒绝**
+  —— 它判的是**条数**（每一条要么拿到整条答案、要么被具名拒绝），**不判快慢**：没有任何一条连接的时长
+  在判决里（票 06 把那条"最多等 6 s 的答案"删掉了，票 09 复核了它没有回来）；
 * **偏好开关**：写成 off（或 --no-port）之后端口不再接受连接，而关掉是**看得见**的；默认开；
   认不出的值是具名拒绝；
 * **长任务与状态位**：这一跑跑完了（state / complete / deferred），而且客户端量的时间与它一致；
@@ -245,6 +247,13 @@ class TheThreeLimitsExistTest(unittest.TestCase):
         RST、也不是一句"stopped answering"：这条拒绝从不读请求，所以带着没读的字节 close 会被系统
         换成 RST（实测 400 条那一档丢掉 98 条），走的是票 10 给"客户端超时"那条拒绝用过的同一条收尾
         路（写完之后半关发送那一半，再由 drain_client() 把入站读干才关）。
+
+        它判的是**条数、不是快慢**（票 09 复核）：这一条**一个字都不判时长** —— 每一档读的都是
+        "多少条连不上"、"多少条连上了却读不到整条答案"、"多少条拿到的东西不是那句具名拒绝"，以及
+        "拿到答案的条数 + 拿到具名拒绝的条数 = 发出去的条数"（每一条都有下场，且只有这两种下场）。
+        这里原来还有一条"一条连接最多等 6 s 的答案"的读答案上界（census A11）：它随票 06 删掉了，
+        那条连接现在等的是它**自己那条答案**（读到结尾那个 NUL），等不到的结局由 runner 那道停滞
+        检测收走（整块记未判定）—— 没有任何一条连接的时长参与判决，这一档也不许再长出那种上界来。
         """
         readings = {}
         problems = []
@@ -269,6 +278,15 @@ class TheThreeLimitsExistTest(unittest.TestCase):
                     "%d concurrent connections: %d of them got something that is not the named refusal "
                     "(%s) - a refusal has to carry exit_code 2 and name the cap"
                     % (level, len(got["bad_refusals"]), got["bad_refusals"][0]["failure"][:120]))
+            #   那一件计数事实本身（票 09）：**每一条**要么拿到整条答案、要么被具名拒绝。这是一句
+            #   数数，不是量时间：它把"四档里各有多少条被答了、多少条被拒了"两格加起来与发出去的
+            #   条数对账（下面那份 summary 把这两格逐档印出来）。
+            if got["answers"] + got["refusals"] != got["attempted"]:
+                problems.append(
+                    "%d concurrent connections: %d of them were answered and %d were refused by name, "
+                    "which is not all %d of them - every one of them has to end up either answered whole "
+                    "or refused by name (this criterion counts connections, it does not stopwatch them)"
+                    % (level, got["answers"], got["refusals"], got["attempted"]))
         summary = dict(("%d" % level, {"attempted": got["attempted"], "connected": got["connected"],
                                        "connect_failures": len(got["connect_failures"]),
                                        "refusals": got["refusals"], "answers": got["answers"],

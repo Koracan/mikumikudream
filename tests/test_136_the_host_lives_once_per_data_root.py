@@ -67,7 +67,7 @@ import tmp_root  # noqa: E402 —— 本模块的临时落点（build/test-tmp/�
 #   unittest 的收集器按模块里的类走，把它 import 进来会把那一族的用例收第二遍）。
 import process_identity  # noqa: E402 —— 收尾那一条路（按身份收；只有那一处实现）
 from test_133_the_first_windowless_host import (  # noqa: E402
-    await_gone, exchange, fold, free_port, port_answers, process_image_name, session_lines)
+    a_dead_number, await_gone, exchange, fold, port_answers, process_image_name, session_lines)
 #   那条按住缝那几样（唯一一份实现住在 control_port_support：名字、那份字据怎么读、产品自报的几格）：
 #   票 08 用它们把"那条长活真的在飞、后面真的排着两条"这个前提**按构造**开出来。
 from control_port_support import (  # noqa: E402
@@ -719,54 +719,61 @@ class TheStaleFileTest(unittest.TestCase):
 
     def test_start_over_a_stale_file_names_it_and_starts_anyway(self):
         data = a_data_root("start-over-a-stale-file")
-        dead = free_port()
-        a_port_file(data, dead, 424242)
-        proc = run_mmdm("--session", "start", env=environment(MMDM_DATA_DIR=data))
-        self.assertEqual(proc.returncode, 0,
-                         "--session start over a stale port file reported rc=%d: stdout=%r stderr=%r"
-                         % (proc.returncode, fold(proc.stdout), fold(proc.stderr)))
-        self.assertIn(str(dead), proc.stderr,
-                      "the line does not name the stale port: %s" % fold(proc.stderr))
-        self.assertIn("424242", proc.stderr,
-                      "the line does not name the stale pid: %s" % fold(proc.stderr))
-        lines = [line for line in session_lines(proc.stdout) if line["verb"] == "start"]
-        self.assertEqual(len(lines), 1, "--session start printed %d start lines: %r"
-                         % (len(lines), fold(proc.stdout)))
-        fields = lines[-1]["fields"]
-        try:
-            body = read_file(published_file(data))
-            self.assertIn('"port":%s' % fields["port"], body,
-                          "the host that started after the stale file is not the one that file names "
-                          "now: %r" % body)
-            self.assertNotEqual(int(fields["port"]), dead,
-                                "the new host took the stale port %d: this reading cannot tell the two "
-                                "apart" % dead)
-            self.assertTrue(process_image_name(int(fields["pid"])),
-                            "the host --session start printed is not running")
-        finally:
-            stop_the_host(data)
+        #   那个"死号"由**这一条臂**握到这一条测试结束（票 09）：产品这一次判活问的正是这个号（它连
+        #   一次，答"没人"就是陈旧那一份），而这个号从头到尾没被放出去过。老形状（free_port()：占住
+        #   再放掉）之后它是**空的**：同机的别人随时能把它拿走，那时产品问到的就是别人，"陈旧"这两个
+        #   字当场不成立（而判据会把那件事算在这一条臂的判词上）。
+        with a_dead_number("the port this arm writes into the stale file") as dead:
+            a_port_file(data, dead.hand_over("the stale port file --session start reads"), 424242)
+            proc = run_mmdm("--session", "start", env=environment(MMDM_DATA_DIR=data))
+            self.assertEqual(proc.returncode, 0,
+                             "--session start over a stale port file reported rc=%d: stdout=%r stderr=%r"
+                             % (proc.returncode, fold(proc.stdout), fold(proc.stderr)))
+            self.assertIn(str(dead.number), proc.stderr,
+                          "the line does not name the stale port: %s" % fold(proc.stderr))
+            self.assertIn("424242", proc.stderr,
+                          "the line does not name the stale pid: %s" % fold(proc.stderr))
+            lines = [line for line in session_lines(proc.stdout) if line["verb"] == "start"]
+            self.assertEqual(len(lines), 1, "--session start printed %d start lines: %r"
+                             % (len(lines), fold(proc.stdout)))
+            fields = lines[-1]["fields"]
+            try:
+                body = read_file(published_file(data))
+                self.assertIn('"port":%s' % fields["port"], body,
+                              "the host that started after the stale file is not the one that file names "
+                              "now: %r" % body)
+                self.assertNotEqual(int(fields["port"]), dead.number,
+                                    "the new host took the stale port %d: this arm holds that number for "
+                                    "the whole test (nobody can be handed it), so this reading cannot tell "
+                                    "the two apart" % dead.number)
+                self.assertTrue(process_image_name(int(fields["pid"])),
+                                "the host --session start printed is not running")
+            finally:
+                stop_the_host(data)
 
     def test_stop_with_only_a_stale_file_names_it_and_removes_it(self):
         data = a_data_root("stop-with-only-a-stale-file")
-        dead = free_port()
-        a_port_file(data, dead, 424243)
-        #   票 06：这里原来是一条 60 s 的上界（census A9）。判据现在**不看钟**：等的事件是那条手势
-        #   自己退出（stop_the_host 等的是它那个进程），而"它没有去等一个客户端"那句话由下面那条
-        #   具名引用的判定读（stale_problems：点名那份陈旧文件、退出码、那个字节不动的现场）。
-        proc = stop_the_host(data)
-        problems = stale_problems(proc, data, dead, 424243, removed=True)
-        self.assertEqual(problems, [], "\n".join(problems))
-        self.assertFalse(os.path.exists(published_file(data)),
-                         "that stale file was not removed: %s" % published_file(data))
+        #   那个"死号"由这一条臂握着（票 09；理由与上面那条同）：产品判活问的就是这个号。
+        with a_dead_number("the port this arm writes into the stale file") as dead:
+            a_port_file(data, dead.hand_over("the stale port file --session stop reads"), 424243)
+            #   票 06：这里原来是一条 60 s 的上界（census A9）。判据现在**不看钟**：等的事件是那条手势
+            #   自己退出（stop_the_host 等的是它那个进程），而"它没有去等一个客户端"那句话由下面那条
+            #   具名引用的判定读（stale_problems：点名那份陈旧文件、退出码、那个字节不动的现场）。
+            proc = stop_the_host(data)
+            problems = stale_problems(proc, data, dead.number, 424243, removed=True)
+            self.assertEqual(problems, [], "\n".join(problems))
+            self.assertFalse(os.path.exists(published_file(data)),
+                             "that stale file was not removed: %s" % published_file(data))
 
     def test_a_hand_written_file_with_spaces_is_still_read(self):
         """人手改过的那一份（多几个空格）照样读得回来：那一格的价值不看它旁边有几个空格。"""
         data = a_data_root("a-spaced-file")
-        dead = free_port()
-        a_port_file(data, dead, 424244, spaced=True)
-        proc = stop_the_host(data)
-        problems = stale_problems(proc, data, dead, 424244, removed=True)
-        self.assertEqual(problems, [], "\n".join(problems))
+        with a_dead_number("the port this arm writes into the stale file") as dead:
+            a_port_file(data, dead.hand_over("the stale (hand written) file --session stop reads"),
+                        424244, spaced=True)
+            proc = stop_the_host(data)
+            problems = stale_problems(proc, data, dead.number, 424244, removed=True)
+            self.assertEqual(problems, [], "\n".join(problems))
 
     def test_a_file_that_is_not_a_port_file_is_refused_by_name_and_left_alone(self):
         """读不回来的那一份**不许猜**：具名拒绝，而且一个字节都不动它（猜错的代价是别人的可见性）。"""
