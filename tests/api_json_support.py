@@ -44,9 +44,9 @@ from test_27_invalid_params_exit_code import help_param_table  # noqa: E402
 from test_27_invalid_params_exit_code import usage_flags  # noqa: E402
 from test_83_operator_declarations import run_unit  # noqa: E402
 
-# 逐用例的"这一次判不了"（票 load/14）：那一格是 runner 码表里的一格（它的家在 run_all_collect，
-# 与那四个退出码住一起）—— 判据借它，是为了让读数的**前提事故**有一个不说产品、也不说"通过"的出口。
-from run_all_collect import NotJudged  # noqa: E402
+# 逐用例的"这一次判不了"（票 14 第二笔）：那条信号的**一个家**在同层的 not_judged.py（判据从这里
+# 抛它、机器那半从那里 import 来接住它）—— 判据**不 import 机器那半**，所以这里读的是那一份。
+from not_judged import NotJudged  # noqa: E402
 
 import tmp_root
 

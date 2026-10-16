@@ -167,7 +167,10 @@ def apply_registry(text, table, mapping):
 #: （tests/tmp_root.py 是 build/test-tmp/ 的唯一实现；run_all_collect 的锁路径读它）。假仓库要把
 #: 整族复制过去，否则那份 run_all.py 在 import 那一句就死了 —— 判据会红在一个与被测行为无关的地方。
 RUNNER_PARTS = ("run_all.py", "run_all_graph.py", "run_all_collect.py", "run_all_plan.py",
-                "run_all_worker.py", "run_all_report.py", "run_all_lock.py", "tmp_root.py")
+                "run_all_worker.py", "run_all_report.py", "run_all_lock.py", "tmp_root.py",
+                # 逐用例的「这一次判不了」那条信号的家（票 14）：run_all_collect 从它 import 来
+                # 接住它 —— 假仓库里少这一份，那份 run_all_collect 在 import 那一句就死了。
+                "not_judged.py")
 
 
 def runner_family_texts():

@@ -13,6 +13,10 @@ import unittest
 
 import tmp_root
 
+# 逐用例的「这一次判不了」住同层的 `not_judged.py` —— 机器那半（这一份）从那里 import 来**接住**它，
+# 判据从那里 import 来**抛**它：箭头是 判据 → 那一份 ← 机器那半，**判据不 import 机器那半**。
+from not_judged import NotJudged  # noqa: E402
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
@@ -282,6 +286,14 @@ SELF_TEST_ONLY = {
         " call (the two known traps); it carries a named exemption per site, reconciles its three registries two-way (a carve-out or an exemption"
         " that covers nothing any more is red), and falsifies every rule on a doctored module in a copy. It judges the **test machine** (the"
         " criteria half's own source, on disk), not the product, so it belongs to the self-test tier and not to the fast one",
+    "test_run_all_not_judged": "the runner's own per-case 'I cannot judge this run' cell (ticket 14): a criterion that"
+        " says NotJudged (the shared exception in tests/not_judged.py, which the machine half imports to catch it --"
+        " criteria never import the machine half) has to land in its own cell: that one case is recorded as"
+        " status=unknown carrying the criterion's whole sentence, the [RUN] five counts and cases= still close over"
+        " that row, and the whole run ends **no verdict** (rc=3) through ticket 03's code table -- while a red on a"
+        " case in the same run still counts as a product red (the exit may never eat a red), and a run where nobody"
+        " says it stays green. It judges the repository's non-product half (the runner itself) and needs a fake repo"
+        " plus a real whole run, so it belongs to the self-test tier and not to the fast one",
 }
 
 #: 需要打包产物的模块：整跑开始时打一次包，之后这些模块只读它（名单与 tests/ 下的调用点要对得上）。
@@ -451,8 +463,9 @@ PERF_TARGET_SECONDS = 30.0
 #: 一条 fail 都没有而只有未判定时**不许**借产品红那个码（那正是这一票要分开的两件事）。
 #:
 #: 「未判定」有两种来源，都是同一个形状、都走同一个码：**整块 / 整模块的结论作废**（worker 崩了、
-#: 划分漂移、声明坏了、冷启超预算、被停滞检测杀掉）与**逐条用例自己说"这一次判不了"**（票 load/14：
-#: 判据的前提不可信时它说 NotJudged，那一格记 unknown）。后者的理由落在它自己那条 [CASE] 行上。
+#: 划分漂移、声明坏了、冷启超预算、被停滞检测杀掉）与**逐条用例自己说"这一次判不了"**（票 14：
+#: 判据说 NotJudged，那一格记 unknown；那条信号的家在同层的 `not_judged.py`，这一份只是接住它）。
+#: 后者的理由落在它自己那条 [CASE] 行上。
 #:
 #: 走 3 的那三条路都写下来，免得读的人以为漏了：①有未判定而没有 fail / error；②**问不到构建图**
 #: （没证出来，见 run_all_graph.unproven 与 run_all.whole_run 里那一段）；③**打包前置阶段失败短路**
@@ -462,25 +475,6 @@ RUN_EXIT_OK = 0
 RUN_EXIT_PRODUCT_RED = 1
 RUN_EXIT_REFUSED = 2
 RUN_EXIT_NO_VERDICT = 3
-
-
-class NotJudged(Exception):
-    """**这一条用例这一次判不了** —— 判决那一格的第三种结局（票 load/14）。
-
-    判据在**它的前提不可信**时抛它：这一次读回来的东西（一份读数、一件证据）自己不成形，所以这一格
-    没有结论。那一格的形状是 `[CASE] … status=unknown reason=<这一句>`，于是整跑落到上面那张表的
-    "没产出判定"（3 / 入口 7）—— 与「判定为否」在**码上**就分得开（那正是票 03 要的东西）。
-
-    **它只有一个用途，「这一趟的读数不可信」。** 它**不许**用来表达「产品看起来不对、而我不确定」：
-    那正是判据该红的地方，而红是要人看的东西 —— 一个能把红吃掉的出口会把这一族变成"永远不会红"。
-    判据知道产品不对就 `assert` / `fail`，不许改说"这次判不了"（反证见 tests/test_84_api_json_exit.py
-    与 tests/test_132_typed_operator_parameters.py 里那两条"成形检查不许吃掉真红"的臂）。
-
-    逐条用例的这个结局由 `TimedTextResult` 收进它自己的那一格（**不进** failures / errors：那两格
-    会被数成"判定为否"），由 run_all_report 记成 `unknown` 那一行 —— **没有第二套账**。
-    """
-    def __init__(self, reason):
-        super().__init__(str(reason))
 
 
 FOREIGN_ENV = "MMDM_TEST_FOREIGN_BINARIES"

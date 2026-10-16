@@ -13,7 +13,6 @@
 """
 import ast
 import copy
-import io
 import json
 import os
 import re
@@ -42,11 +41,6 @@ from test_27_invalid_params_exit_code import help_param_table  # noqa: E402
 from test_83_operator_declarations import run_unit  # noqa: E402
 
 import tmp_root
-
-# 票 load/14 第二笔那两条臂要读 runner 那一半（逐用例的"这一次判不了"出口）。它们的家本该在自检档
-# （判机器的那些模块），这一票的射程里没有那份名单 —— 记给票 11 / 下一棒搬。
-from run_all_collect import TimedTextResult
-from run_all_report import block_case_verdicts
 
 from api_json_support import (API_SCHEMA,
                           DELETED_DOC_GROUP,
@@ -391,33 +385,6 @@ class TheDeclaredSetsAreTwoWayTest(unittest.TestCase):
 
 
 
-#: 上面那两条"出口"臂的夹具：一条用例的**身份**（那条路上结果类只按它记账，不跑它）+ 一份最小的一块账。
-#: 这里**不用**一个真的 TestCase 子类：模块里多一个 TestCase 就多一条被收集的用例，而收集集是
-#: 块划分与读数表的一部分（判据自己不许悄悄改它）。
-PROBE_CASE = "test_84_api_json_exit.OneProbeCase.test_probe"
-
-
-class _ProbeCase(object):
-    """一条用例的身份：`case_name()` 认的就是 `id()` 这个方法。"""
-
-    def __init__(self, name):
-        self.name = name
-
-    def id(self):
-        return self.name
-
-    def __str__(self):
-        return self.name
-
-
-def one_case_block(**fields):
-    """一份最小的"一块的账"：`block_case_verdicts` 读的那几格。"""
-    block = {"cases": [PROBE_CASE], "case_times": {}, "status": "ran",
-             "failures": [], "errors": [], "skipped": [], "not_judged": []}
-    block.update(fields)
-    return block
-
-
 class TheShortHelpReadingIsThisRunsReadingTest(unittest.TestCase):
     """反证（票 14）：**读数被剪短一截**时这一族说什么。
 
@@ -499,41 +466,6 @@ class TheShortHelpReadingIsThisRunsReadingTest(unittest.TestCase):
         print("[T84-reading] the same listing, cut inside a pair:\n%s" % report)
         self.assertIn(SHORT_READING_MARK, report)
         self.assertIn("stops in the middle of a pair", report)
-
-    # ---- 出口自己那一半（票 load/14 第二笔）：判据说"这一次判不了"时它落到哪一格 ----
-
-    def test_the_exit_records_the_case_as_undetermined_and_not_as_an_error(self):
-        """判据抛 `NotJudged` ⇒ 那一条用例落进 `not_judged` 那一格，**不进** failures / errors。
-
-        为什么这一格必须分开：failures / errors 会被数成"判定为否"（产品红），而"这一次判不了"是
-        码表里的另一个形状（没产出判定）。一条用例说"我判不了"于是不许借产品红那个码。
-        """
-        result = TimedTextResult(io.StringIO(), True, 1)
-        probe = _ProbeCase(PROBE_CASE)
-        result.addError(probe, (ShortReading, ShortReading("the help page this run read back came back"
-                                                           " short: --help x -> rc=0, 0 characters"), None))
-        self.assertEqual([test for test, _exc in result.not_judged], [probe])
-        self.assertEqual(result.errors, [], "an undetermined case may not be recorded as an error")
-        self.assertEqual(result.failures, [], "an undetermined case may not be recorded as a failure")
-
-    def test_an_undetermined_case_is_one_unknown_row_with_its_own_reason(self):
-        """那一条用例在 [CASE] 行上是 `status=unknown`，理由就是判据给的那一句（整句留下）。"""
-        reason = SHORT_READING_MARK + ": --help x -> rc=0, 0 character(s) came back; the rows are missing"
-        rows = block_case_verdicts(one_case_block(not_judged=[{"case": PROBE_CASE, "subtest": "",
-                                                              "reason": reason}]), "")
-        self.assertEqual(rows, [{"case": PROBE_CASE, "status": "unknown", "reason": reason,
-                                 "elapsed": None}],
-                         "an undetermined case has to be exactly one unknown row carrying its reason")
-
-    def test_a_failure_on_the_same_case_still_wins_over_the_undetermined_cell(self):
-        """**出口不许吃掉红**：同一条用例既有失败又有"判不了"时，那一行是失败（口径：红比它强）。"""
-        rows = block_case_verdicts(one_case_block(
-            failures=[{"case": PROBE_CASE, "subtest": "", "reason": "the product really disagreed"}],
-            not_judged=[{"case": PROBE_CASE, "subtest": "",
-                         "reason": SHORT_READING_MARK + ": this run's reading came back short"}]), "")
-        self.assertEqual([row["status"] for row in rows], ["fail"],
-                         "a red has to stay red: the undetermined cell may never eat it")
-        self.assertIn("the product really disagreed", rows[0]["reason"])
 
     def test_a_complete_reading_that_disagrees_with_the_exit_still_reds(self):
         """**成形检查不许吃掉真红**：读数成形、而**出口那一侧**与它不一致 ⇒ 对账那一条照旧红并点名。
