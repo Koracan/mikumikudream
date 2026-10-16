@@ -35,6 +35,10 @@ base 提交：`a9126f84`（工作树干净；设计那批在 `7ac1e050` / `02a74
 
 ### 2026-10-15 晚 —— 现状（以这一段为准；下面那一段是当时的状态快照）
 
+- **2026-10-16 暂停点（用户关机器）**：票 14 的**七笔已全部提交**在分支 `clihost/14` 上，我已经把它 **rebase 到 main 之上**（尖 = **`adc6b60e`**，`main..HEAD` 恰好 7 笔，**无冲突**），但**还没合进 main**（main 停在 `f876132e`）。
+  - **已经做完的 lead 复核**（都在它 rebase 后的树上量的）：六个搬走的模块在 `WINDOW_COLD_START_BUDGETS` 与 `WINDOW_HOST_REASONS` 里**都已不在**、在 `WINDOWLESS_HOST_MODULES` 里（该表 7 行 = 这 6 + 票 08 的 `test_97`）；预算表 **73 行 / 合计 1649**（原 79 / 1655，六行各减 1）；理由类计数 **window-run 40 / interface-entry 29 / judged-shape 3 / packaged-artifact 1 = 73**；`grep '"script-blocked"'` = **0 处**；六份模块 diff 里**一行像断言 / 期望值的改动都没有**（我的脚本按 `assert/expect/Equal/\d/\[[0-9]\]` 一类模式逐行筛过，6 份全是 0）。
+  - **被打断的那一步**：我正要跑的「rebase 后的基线上一趟全量档 + 一趟自检档」（那趟同时用来检验它票面里那条假设 —— 前基线上两处 `test_136` rc=1 与 b4 那条 `test_16_selection` worker rc=1 是否随 `pidfix` 已落地的「按身份收尾」而消失）。**恢复工作后的第一步就是重跑这两档**，然后 `git merge --ff-only clihost/14` + 写票 14 的收账（`Status:` + lead 读数 + 四处拍板的落账）+ 退休那棵工作树。
+  - 它还报了一件事：**后台有一次重复启动被排他锁拒了**（那趟一个模块都没跑，不影响在飞的那趟）—— 与「全量档使用权只有一份」那条纪律一致。
 - **负载那一族不归本 feature**（用户 2026-10-16 裁定：判据的结论必须与负载无关、与负载有关的量属于 bench；**负载红算测试系统的缺陷、不许记成 flaky**）：两张只记过账未实行的票面（`a-verdict-must-not-depend-on-load` / `the-runner-worker-dies-under-load`）**已删除**，现场与口径并进 **`.dsh/load-family-verdicts.md`**（注意：`.dsh/` 不在 `mise run clean` 白名单里 ⇒ 要长期留着得复制出去），交接给下一棒的文件是 **`%TEMP%\handoff-test-load-independence.md`**。本 feature 的票面与读数**不受它影响**；但它给本 feature 立了一条纪律：**全量档使用权只有一份，谁握着跑整跑，同机任何人（含 lead）都不跑任何档位 —— 窄 pattern 也算**（我这一晚违背过一次，把票 14 那趟全量档里一条竞争臂顶红了）。
 
 - **01–13 全部 landed**。本 feature 的依赖链只剩 **14 / 15**（都已派出、在跑），**09 排在 15 之后**（把 15 写的几句一起收进「承诺一次说清」）。
