@@ -39,6 +39,14 @@
   同一个码、同一句话，且那句点名参数与它那一类值。改前这两段文本落在**实现自己**那句拒词上（码 1）
   —— 那正是"闸放行的"与"实现读得懂的"可以不是一个结论的样例。
 
+* **读回来的那一页自己成形吗**（票 14）：第二条那族在**让读数决定判决之前**先过一遍读数自己的形状
+  —— `mmdm --help <算子>` 那一页的 rc、非空、以换行结尾、两段都在、以及**这一页两处渲染的参数集合
+  必须一致**（usage 行 vs `params:` 那一段）。不成形时这一族说的是"**这一趟读回来的 help 页短了一截**"
+  （点名算子、拿到多少字符、缺了哪些行），一个字都不说产品 —— 两条现场（一条 0 字符 rc=0、一条少了
+  `collapse` 的最后一个参数 `pmx_ik_fold`）就是这么被说成了"产品没渲染那个参数"的。成形检查住在
+  tests/api_json_support.py（test_84 那一族读同一份），不成形时走上层那一条"这一次判不了"的道（见
+  那里的注释）。
+
 产品那一侧的反证是**现场改一处产品源码再构建**（不是这条判据里的开关）：把 Python 面的值转换改回
 "一律 str()" ⇒ 上面第四条那几条红；把 `motion_set_key` 的 `frame` 类型改成 `text` ⇒ 上面第三条
 那几条红。纯函数那一层各自还有一条喂坏读数的臂（见每个类里那条 `..._turns_it_red_and_names...`）。
@@ -60,6 +68,15 @@ from test_59_window_wiring import gui_environment   # noqa: E402
 from test_92_control_port import Port               # noqa: E402 —— 控制端口那条缝的客户端只有这一份
 import hashing                                      # noqa: E402 —— 全仓唯一那份 sha256 实现（tools/hashing.py）
 import tmp_root                                     # noqa: E402
+
+# 帮助页读数**自己**的形状（票 14）：它与 test_84 那一族读的是**同一份**（一处一把尺子）。
+from api_json_support import FedReading             # noqa: E402
+from api_json_support import SHORT_READING_MARK     # noqa: E402
+from api_json_support import ShortReading           # noqa: E402
+from api_json_support import help_reading           # noqa: E402
+from api_json_support import require_well_formed    # noqa: E402
+from api_json_support import short_reading_report   # noqa: E402
+from api_json_support import short_readings         # noqa: E402
 
 BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(BUILD, "mmdm.exe")
@@ -767,28 +784,70 @@ class TheDeclarationCarriesATypeTest(unittest.TestCase):
 
 
 class TheHelpRendersTheTypeTheExitDeclaresTest(unittest.TestCase):
-    """同一个名字在帮助与机读出口上：帮助那一列**从那一处**渲染，不是第二份手抄的类型表。"""
+    """同一个名字在帮助与机读出口上：帮助那一列**从那一处**渲染，不是第二份手抄的类型表。
+
+    **在让这两份读数决定判决之前先问一句：读回来的那一页自己成形吗**（票 14）。两条现场
+    （`--help ik_takeover_probe` 回来 0 字符而 rc=0；`--help collapse` 少了 `pmx_ik_fold`）
+    说明短了一截的读数会被这条判据说成"产品没渲染那个参数"—— 一次**读数事故**被说成了**产品缺陷**。
+    所以对账之前先过一遍 `help_reading`（那一处住在 tests/api_json_support.py，test_84 那一族读的是
+    同一份），不成形时判词点名的是**这一趟读回来的读数**，一个字都不许说产品。
+    """
 
     @classmethod
     def setUpClass(cls):
         cls.payload = api_payload()
         cls.declared = declared_params(cls.payload)
         cls.helped = {}
+        cls.pages = {}
+        #   每一页只读一次，并且**当场**判它自己的形状（读数一次读完就是这个类的形状）。
+        cls.readings = []
         for entry in cls.payload.get("operators") or []:
             name = str(entry.get("name"))
+            names = [str(param.get("name")) for param in entry.get("params") or []]
             proc = run_mmdm("--help", name)
-            if proc.returncode != 0:
-                raise AssertionError("mmdm --help %s is not green (rc=%d): %s"
-                                     % (name, proc.returncode, fold(proc.stdout + proc.stderr)))
+            cls.pages[name] = proc.stdout
+            cls.readings.append(help_reading(name, proc, names))
             cls.helped[name] = help_param_table(proc.stdout)
-        print("[T132] the help of %d operator(s) was read; %d parameter row(s) carry a type"
-              % (len(cls.helped), sum(len(rows) for rows in cls.helped.values())))
+        #   反证拿哪一页来剪：声明参数最多的那一个（那一页的最后一行一定是一条参数行）。
+        counted = [(len(entry.get("params") or []), str(entry.get("name")))
+                   for entry in cls.payload.get("operators") or []]
+        _count, cls.cut_name = max(counted)
+        cls.cut_names = [str(param.get("name"))
+                         for entry in cls.payload.get("operators") or []
+                         if str(entry.get("name")) == cls.cut_name
+                         for param in entry.get("params") or []]
+        print("[T132] the help of %d operator(s) was read; %d parameter row(s) carry a type;"
+              " %d page(s) came back short; the page the counter-evidence cuts is %s (%d parameter(s))"
+              % (len(cls.helped), sum(len(rows) for rows in cls.helped.values()),
+                 len(short_readings(cls.readings)), cls.cut_name, len(cls.cut_names)))
+
+    def short_pages(self):
+        """这一趟读回来的那几页里**短了一截**的（空 = 每一页都成形）。"""
+        return short_readings(self.readings)
+
+    def require_the_pages_are_well_formed(self):
+        """读数自己的形状：不成形就点名"这一趟读回来的 help 页短了一截"，不判产品（票 14）。"""
+        require_well_formed(self.readings)
+
+    def cut_at_a_line_boundary(self):
+        """真读数剪短一截：最后一个参数那一行**整行丢掉**，其余逐字不变。
+
+        剪的位置与那条现场一样（`collapse` 少了最后一个参数）—— 剪的是**读数**，不是产品：这台机器上
+        没法让产品真的吐一份短页（那正是这一票的现场形状：复现不出来），所以"截短"由判据自己按字节做。
+        """
+        return "".join(self.pages[self.cut_name].splitlines(True)[:-1])
+
+    def cut_in_the_middle_of_a_line(self):
+        """剪在一行中间：末行没有换行结尾（字节流被截断的另一种落点）。"""
+        return self.pages[self.cut_name].rstrip("\r\n")[:-4]
 
     def test_every_operator_help_renders_the_type_the_exit_declares(self):
+        self.require_the_pages_are_well_formed()
         problems = help_vs_exit_problems(self.declared, self.helped)
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_readings_are_not_empty(self):
+        self.require_the_pages_are_well_formed()
         self.assertTrue(self.declared, "the exit declares no parameter => the comparison spins on nothing")
         rows = [row for operator in self.helped for row in self.helped[operator].values()]
         self.assertTrue(rows, "no operator help rendered a parameter row at all")
@@ -797,6 +856,8 @@ class TheHelpRendersTheTypeTheExitDeclaresTest(unittest.TestCase):
 
     def test_a_help_row_with_another_type_turns_it_red_and_names_the_parameter(self):
         #   反证（纯函数那一层）：把帮助表里某一格换掉 ⇒ 对账那一条必须红并点名那个参数。
+        #   **产品真的渲染错了**时这条路照旧红：成形检查只管读数自己的形状，这一条判的是产品渲染的
+        #   那一格与出口那一格是不是同一个名字（里面有些"不对"不是读数能造出来的）。
         helped = dict((name, dict(rows)) for name, rows in self.helped.items())
         operator = sorted(helped)[0]
         param = sorted(helped[operator])[0]
@@ -805,6 +866,89 @@ class TheHelpRendersTheTypeTheExitDeclaresTest(unittest.TestCase):
         problems = help_vs_exit_problems(self.declared, helped)
         self.assertTrue(problems, "a help row with another type stayed green")
         self.assertIn(param, " ".join(problems))
+
+    # ---- 反证（票 14）：读数被剪短一截 ----
+
+    def type_cell_replaced(self, page, param, was, other):
+        """把这一页里 `--param` 那一行的**类型那一格**换掉（这一页仍然是一条完整的读数）。"""
+        lines = page.splitlines(True)
+        for index, line in enumerate(lines):
+            parts = line.split()
+            if parts[:1] == ["--" + param] and len(parts) >= 4 and parts[3] == was:
+                lines[index] = line.replace(parts[3], other, 1)
+                return "".join(lines)
+        self.fail("no row for --%s in the page of %s: %r" % (param, self.cut_name, page[:200]))
+
+    def test_a_complete_page_that_names_another_type_still_reds_and_names_the_parameter(self):
+        """**成形检查不许吃掉真红**：一份**完整**的读数里把某一格类型名改掉 ⇒ 对账那一条照旧红并点名它。
+
+        这就是「产品真的渲染错了」那一侧：成形检查只判读数自己的形状，所以一份成形的读数**照样**要
+        与出口那一条声明对得上。
+        """
+        page = self.pages[self.cut_name]
+        param = sorted(self.helped[self.cut_name])[0]
+        #   这一格读的是**这一页自己**渲染的类型名（不是读回来的那张表）：产品真渲染错了时，
+        #   这条臂照样作数 —— 它要的只是"把这一页的那一格换成另一个名字"。
+        rendered_type = help_param_table(page)[param][2]
+        other = "text" if rendered_type != "text" else "switch"
+        doctored = self.type_cell_replaced(page, param, rendered_type, other)
+        reading = help_reading(self.cut_name, FedReading(doctored), self.cut_names)
+        self.assertEqual(reading[2], [], "this page is still a well formed reading: %r" % (reading[2],))
+        helped = dict((name, dict(rows)) for name, rows in self.helped.items())
+        helped[self.cut_name] = help_param_table(doctored)
+        problems = help_vs_exit_problems(self.declared, helped)
+        print("[T132-reading] a complete page with --%s rendered as %r: %s"
+              % (param, other, " / ".join(problems)))
+        self.assertTrue(problems, "a page that names another type stayed green")
+        self.assertIn(param, " ".join(problems))
+
+    def test_a_complete_reading_is_judged_well_formed(self):
+        """控制组：**真读数**必须成形（不然成形检查本身就是个噪声源：它会把好读数也拦下来）。"""
+        self.assertEqual(self.short_pages(), [],
+                         "a complete reading was judged as short: %r" % (self.short_pages(),))
+        self.require_the_pages_are_well_formed()          # 不抛
+
+    def test_a_page_that_lost_its_last_row_is_named_as_this_runs_reading(self):
+        page = self.cut_at_a_line_boundary()
+        reading = help_reading(self.cut_name, FedReading(page), self.cut_names)
+        self.assertTrue(reading[2], "a page that lost its last parameter row was judged well formed")
+        report = short_reading_report(*reading)
+        print("[T132-reading] the same page, cut at a line boundary:\n%s" % report)
+        self.assertIn(SHORT_READING_MARK, report)
+        self.assertIn(self.cut_name, report)
+        self.assertIn("%d character" % len(page), report,
+                      "the report has to say how many characters came back: %s" % report)
+        self.assertIn(self.cut_names[-1], report,
+                      "the report has to name which row is missing: %s" % report)
+        self.assertNotIn("does not render the parameter", report,
+                         "a short reading must not be told as the product not rendering it: %s" % report)
+        with self.assertRaises(ShortReading):
+            require_well_formed([reading])
+
+    def test_a_page_cut_in_the_middle_of_a_line_is_named_as_this_runs_reading(self):
+        page = self.cut_in_the_middle_of_a_line()
+        reading = help_reading(self.cut_name, FedReading(page), self.cut_names)
+        self.assertTrue(reading[2], "a page cut in the middle of a line was judged well formed")
+        report = short_reading_report(*reading)
+        print("[T132-reading] the same page, cut in the middle of a line:\n%s" % report)
+        self.assertIn(SHORT_READING_MARK, report)
+        self.assertIn(self.cut_name, report)
+        self.assertIn("middle of a line", report)
+        self.assertNotIn("does not render the parameter", report)
+
+    def test_without_the_shape_check_the_same_short_reading_blames_the_product(self):
+        """**今天的样子**（反证的另一半）：拿掉成形检查、把同一份短读数直接交给对账那一条 ⇒
+        判词说"产品没渲染那个参数"。这就是这一票要改的那句话 —— 它不是产品缺陷，是读数事故。"""
+        page = self.cut_at_a_line_boundary()
+        helped = dict((name, dict(rows)) for name, rows in self.helped.items())
+        helped[self.cut_name] = help_param_table(page)
+        problems = help_vs_exit_problems(self.declared, helped)
+        print("[T132-reading] the same page without the shape check: %s" % " / ".join(problems))
+        self.assertEqual(problems,
+                         ["the help of %s does not render the parameter %s at all"
+                          % (self.cut_name, self.cut_names[-1])],
+                         "the short reading has to come out as today's wording without the check")
+        self.assertNotIn(SHORT_READING_MARK, "\n".join(problems))
 
 
 class TheFourFrontEndsAgreeOnOneIllShapedValueTest(unittest.TestCase):

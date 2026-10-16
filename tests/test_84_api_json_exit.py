@@ -48,12 +48,19 @@ from api_json_support import (API_SCHEMA,
                           DELETED_EXIT_KEY,
                           EXIT_CODES,
                           ROOT,
+                          SHORT_READING_MARK,
                           TMP,
                           UNIT_CODES_LINE,
                           UNIT_DECL_MARKERS,
+                          FedReading,
+                          ShortReading,
                           api_exit,
                           empty_cwd,
+                          help_reading,
+                          listing_reading,
+                          require_well_formed,
                           run_mmdm,
+                          short_reading_report,
                           text_of)
 
 def payload_operators(payload, visible=None):
@@ -236,7 +243,11 @@ class TheDeclaredSetsAreTwoWayTest(unittest.TestCase):
         self.assertEqual(self.help.returncode, 0, text_of(self.help))
 
     def test_the_help_lists_exactly_the_visible_operators(self):
-        """全局清单 == 注册表声明的**可见**集合（两向）。内部入口不进清单 —— 而它只是不进清单。"""
+        """全局清单 == 注册表声明的**可见**集合（两向）。内部入口不进清单 —— 而它只是不进清单。
+
+        对账之前先判**这一页自己**成形没有（票 14）：读回来的清单短了一截时这一条不许说产品。
+        """
+        require_well_formed([listing_reading(self.help)])
         listed = global_help_operators(self.help.stdout)
         visible = names_of(payload_operators(self.payload, visible=True))
         problems = set_problems("global-listing", listed, visible,
@@ -248,6 +259,9 @@ class TheDeclaredSetsAreTwoWayTest(unittest.TestCase):
         for entry in payload_operators(self.payload):
             with self.subTest(operator=entry["name"]):
                 helped = run_mmdm("--help", entry["name"])
+                #   读数自己先成形（票 14）：短了一截时判词点名"这一趟读回来的读数"，不说产品。
+                require_well_formed([help_reading(entry["name"], helped,
+                                                 [str(param["name"]) for param in entry["params"]])])
                 self.assertEqual(helped.returncode, 0, text_of(helped))
                 self.assertTrue(helped.stdout.startswith(entry["name"] + ":"),
                                 "the registry has it, --help does not render its page: %s" % helped.stdout)
@@ -258,6 +272,10 @@ class TheDeclaredSetsAreTwoWayTest(unittest.TestCase):
         for entry in payload_operators(self.payload):
             with self.subTest(operator=entry["name"]):
                 helped = run_mmdm("--help", entry["name"])
+                #   读数自己先成形（票 14）：census 里那条现场（`--help ik_takeover_probe` 回来
+                #   0 字符而 rc=0）当初就是从这里被说成"产品没渲染那个参数"的。
+                require_well_formed([help_reading(entry["name"], helped,
+                                                 [str(param["name"]) for param in entry["params"]])])
                 self.assertEqual(helped.returncode, 0, text_of(helped))
                 table = help_param_table(helped.stdout)
                 declared = {param["name"]: (bool(param["required"]), bool(param["takes_value"]))
@@ -367,6 +385,134 @@ class TheDeclaredSetsAreTwoWayTest(unittest.TestCase):
 
 
 
+class TheShortHelpReadingIsThisRunsReadingTest(unittest.TestCase):
+    """反证（票 14）：**读数被剪短一截**时这一族说什么。
+
+    两条现场都在这里：一条是 0 字符（`mmdm --help ik_takeover_probe -> rc=0 (stdout 0 characters in all)`），
+    一条是少了最后一个参数那一行（`collapse` 少了 `pmx_ik_fold`）。剪的是**读数**：这台机器上没法让
+    产品真的吐一份短页（那正是这一票的现场形状：复现不出来），所以"截短"由判据自己按字节做。
+
+    装上成形检查：判词第一句是"这一趟读回来的 help 页短了一截"（点名算子、多少字符、缺了哪些行），
+    并且**不说**产品没渲染那个参数；拿掉检查：同一份读数回到"另一侧有它、帮助这一侧没有"
+    —— 那就是这一票要改的那句话。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        _proc, cls.payload = api_exit()
+        #   反证拿哪一个算子：声明参数最多的那一个（它的最后一行一定是一条参数行）。
+        entries = payload_operators(cls.payload)
+        _count, cls.name = max((len(entry.get("params") or []), str(entry.get("name")))
+                               for entry in entries)
+        cls.entry = [entry for entry in entries if str(entry.get("name")) == cls.name][0]
+        cls.declared = [str(param.get("name")) for param in cls.entry.get("params") or []]
+        cls.page_proc = run_mmdm("--help", cls.name)
+        cls.listing_proc = run_mmdm("--help")
+        print("[T84-reading] the counter-evidence reads --help %s (%d declared parameter(s)); the listing"
+              " is %d characters" % (cls.name, len(cls.declared), len(cls.listing_proc.stdout or "")))
+
+    def reading(self, text, rc=0):
+        return help_reading(self.name, FedReading(text, rc=rc), self.declared)
+
+    def cut_at_a_line_boundary(self):
+        """剪在**一行的边界**上：最后一个参数那一行整行丢掉，其余逐字不变。"""
+        return "".join((self.page_proc.stdout or "").splitlines(True)[:-1])
+
+    # ---- 控制组：真读数必须成形 ----
+
+    def test_a_complete_reading_is_judged_well_formed(self):
+        """**真读数**必须成形（不然成形检查本身就是个噪声源：它会把好读数也拦下来）。"""
+        for label, proc, problems in (self.reading(self.page_proc.stdout),
+                                      listing_reading(self.listing_proc)):
+            self.assertEqual(problems, [], "%s was judged short although it is the real reading" % label)
+
+    # ---- 装上检查：这一趟读回来的读数短了一截 ----
+
+    def test_a_reading_that_came_back_with_zero_characters_is_named_as_this_runs_reading(self):
+        reading = self.reading("")
+        self.assertTrue(reading[2], "a reading that came back with 0 characters was judged well formed")
+        report = short_reading_report(*reading)
+        print("[T84-reading] the same reading, 0 characters, rc=0:\n%s" % report)
+        self.assertIn(SHORT_READING_MARK, report)
+        self.assertIn(self.name, report)
+        self.assertIn("0 character", report)
+        self.assertIn(self.declared[0], report,
+                      "the report has to name which rows are missing: %s" % report)
+        self.assertNotIn("does not render", report,
+                         "a short reading must not be told as the product not rendering it: %s" % report)
+        with self.assertRaises(ShortReading):
+            require_well_formed([reading])
+
+    def test_a_page_that_lost_its_last_row_is_named_as_this_runs_reading(self):
+        page = self.cut_at_a_line_boundary()
+        reading = self.reading(page)
+        self.assertTrue(reading[2], "a page that lost its last parameter row was judged well formed")
+        report = short_reading_report(*reading)
+        print("[T84-reading] the same page, cut at a line boundary:\n%s" % report)
+        self.assertIn(SHORT_READING_MARK, report)
+        self.assertIn(self.name, report)
+        self.assertIn("%d character" % len(page), report,
+                      "the report has to say how many characters came back: %s" % report)
+        self.assertIn(self.declared[-1], report,
+                      "the report has to name which row is missing: %s" % report)
+        self.assertNotIn("does not render", report)
+
+    def test_a_listing_that_stops_inside_a_pair_is_named_as_this_runs_reading(self):
+        """全局清单那一页：剪在**一对的边界**上（最后一个说明行丢掉）—— 最后那个入口就没有说明行了。"""
+        text = "".join((self.listing_proc.stdout or "").splitlines(True)[:-1])
+        reading = listing_reading(FedReading(text))
+        self.assertTrue(reading[2], "a listing that lost its last summary line was judged well formed")
+        report = short_reading_report(*reading)
+        print("[T84-reading] the same listing, cut inside a pair:\n%s" % report)
+        self.assertIn(SHORT_READING_MARK, report)
+        self.assertIn("stops in the middle of a pair", report)
+
+    def test_a_complete_reading_that_disagrees_with_the_exit_still_reds(self):
+        """**成形检查不许吃掉真红**：读数成形、而**出口那一侧**与它不一致 ⇒ 对账那一条照旧红并点名。
+
+        这就是「产品与出口真的不一致」那一侧：成形检查只判读数自己的形状（这一页两处渲染是否一致），
+        它管不着"出口声明的集合" —— 一份成形的读数照样要过对账。
+        """
+        page = run_mmdm("--help", self.name)
+        shape = help_reading(self.name, page, self.declared)
+        self.assertEqual(shape[2], [], "the real page of %s is not well formed: %r"
+                         % (self.name, shape[2]))
+        table = help_param_table(page.stdout)
+        declared = {str(param["name"]): (bool(param["required"]), bool(param["takes_value"]))
+                    for param in self.entry["params"]}
+        declared.pop(self.declared[-1])          # 出口那一侧少报一个（读完的读数一字未动）
+        problems = set_problems("params(%s)" % self.name, set(table), set(declared),
+                                "the per-operator parameter sets (the table the help renders vs the"
+                                " one the exit reports)")
+        print("[T84-reading] a complete reading against a declaration that lost --%s: %s"
+              % (self.declared[-1], problems[0]))
+        self.assertTrue(problems, "a declaration that disagrees with a complete reading stayed green")
+        self.assertIn(self.declared[-1], problems[0])
+
+    # ---- 拿掉检查：同一份读数回到今天那句话 ----
+
+    def test_without_the_shape_check_the_same_reading_blames_the_product(self):
+        """**今天的样子**：拿掉成形检查、把这份 0 字符的读数直接交给对账那一条 ⇒ 判词说
+        "另一侧有它、帮助这一侧没有"，而"0 字符"只写在证据那一段里（census 那条现场逐字如此）。"""
+        helped = FedReading("")
+        table = help_param_table(helped.stdout)
+        declared = {param["name"]: (bool(param["required"]), bool(param["takes_value"]))
+                    for param in self.entry["params"]}
+        problems = set_problems("params(%s)" % self.name, set(table), set(declared),
+                                "the per-operator parameter sets (the table the help renders vs the"
+                                " one the exit reports)")
+        print("[T84-reading] the same reading without the shape check: %d problem(s), the first one:"
+              " %s" % (len(problems), problems[0]))
+        self.assertTrue(problems, "an empty reading has to come out as today's wording without the check")
+        self.assertIn("the params(%s) side does not" % self.name, " ".join(problems))
+        self.assertIn(self.declared[-1], " ".join(problems))
+        self.assertNotIn(SHORT_READING_MARK, " ".join(problems))
+        evidence = both_sides(self.entry, table, helped, problems)
+        self.assertIn("stdout 0 characters in all", evidence,
+                      "the only place today's wording says how many characters came back is the"
+                      " evidence block")
+
+
 class TheVisibilityFilterCounterProofTest(unittest.TestCase):
     """反证：把一个入口的可见性翻成内部，全局清单那条判据必须红，并点名是哪一个。"""
 
@@ -376,7 +522,11 @@ class TheVisibilityFilterCounterProofTest(unittest.TestCase):
         _proc, cls.payload = api_exit()
 
     def listing_problems(self, payload):
-        """那条判据本身（帮助列出来的 == 出口说可见的），便于反证复用同一份判断。"""
+        """那条判据本身（帮助列出来的 == 出口说可见的），便于反证复用同一份判断。
+
+        读回来的那一页先过成形检查（票 14）：短了一截时这一条不许说产品 —— 那是读数事故。
+        """
+        require_well_formed([listing_reading(self.help)])
         return set_problems("global-listing", global_help_operators(self.help.stdout),
                             names_of(payload_operators(payload, visible=True)),
                             "the set of visible entries the help lists == the one the exit reports")

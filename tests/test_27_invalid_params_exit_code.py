@@ -224,19 +224,45 @@ def global_help_operators(text):
     return names
 
 
-def help_param_table(text):
-    table, seen = {}, False
+#: 一行参数行的那三格（名字之后）：`<value>`|(flag) / required|optional / **类型名**。
+#: 渲染器（src/cli/main.cpp:print_param_list）每次都写全这四格，所以"切不出前三格"的一行
+#: 只可能是这一份读数短了一截（票 14 的成形检查读的就是它）。
+HELP_ROW_CELLS = ("<value>", "(flag)")
+HELP_ROW_MODES = ("required", "optional")
+
+
+def help_param_rows(text):
+    """`params:` 那一段逐行读 -> `(表, 读不懂的那几行)`。
+
+    表与 help_param_table **同形**（那一条是它唯一的表面，读它的人一个都不用改）；多出来的那一格
+    是这一份读数**自己**的形状事实：以 `--` 开头、却切不出上面那几格的行。一次被截在行中间的
+    读数留下的就是这种行，而它以前会被静默丢掉 —— 于是判据拿一份**少了行**的表去对账，说产品
+    没渲染那个参数。
+
+    谁读它：tests/api_json_support.py（test_84* 那一族与 test_132 共用的那份成形检查，那里的
+    `help_reading`）；help_param_table 自己（它是这个函数的第一格）；四个 test_84 模块只 import
+    那一份表，不读这一格。
+    """
+    table, unreadable, seen = {}, [], False
     for line in text.splitlines():
         if line.strip() == "params:":
             seen = True
             continue
         if not seen:
             continue
+        if not line.lstrip().startswith("--"):
+            continue
         parts = line.split()
-        if len(parts) >= 3 and parts[0].startswith("--") and parts[1] in ("<value>", "(flag)") \
-                and parts[2] in ("required", "optional"):
+        if len(parts) >= 3 and parts[1] in HELP_ROW_CELLS and parts[2] in HELP_ROW_MODES:
             table[parts[0][2:]] = (parts[2] == "required", parts[1] == "<value>")
-    return table
+        else:
+            unreadable.append(line)
+    return table, unreadable
+
+
+def help_param_table(text):
+    """一条算子的帮助里那张参数表（**表面不变**：形状与从前逐字相同）。"""
+    return help_param_rows(text)[0]
 
 
 def flags_in(text):
