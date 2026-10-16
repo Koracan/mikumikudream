@@ -20,10 +20,19 @@ grep 判决不会漏、也不会多。子测试的判决属于**外层用例**�
 **转录**（落点是唯一那个 scratch 根，整跑不删它）。现场不是问出来的：块自己**边跑边写**（[BLOCK-DEATH]
 紧跟在它自己的 [BLOCK] 行后面，人读与机读孪生两份里是同一批字段），所以被硬杀的那一块也点得出死在
 哪一例。反证按**构造的死法**做（自杀 / 硬杀 / 普通退出 / 未捕获异常 / 丢了清单各一种），不靠造负载。
+
+**现场那条写盘的路**（这条线的回归修复）：现场**就地**写（截断 + 一次写 + flush），不 tmp + os.replace ——
+MoveFileEx(REPLACE_EXISTING) 要目标名字的 delete 权限，而 build/test-tmp/run-all/ 这种**长期**目录里
+indexer / AV 随手一按就给它 PermissionError: [WinError 5]；现场每跑一条用例重写一次（一趟几千次），
+撞上一次就把整块带走（那次自检档与快档的回归就是这个）。写盘失败**不杀块**（那件事不许变成判决），
+但要被点名（[BLOCK-SCENE] / scene_problems）；而「块交回它那份账」的唯一通道就是这份现场，所以父进程
+还**只认带着这一趟身份的那一份**（run_token）—— 否则上一趟留在同一个名字上的现场会被当成这一趟的账，
+那是一条**假绿**。两条各有自己的反证，就在下面那两条判据里（把旧写法 / 那把守卫注入回去 ⇒ 红）。
 """
 import json
 import os
 import re
+import stat
 import sys
 import unittest
 
@@ -131,6 +140,37 @@ def scratch_root_for(repo):
     搬到那棵树上就是对的。
     """
     return os.path.join(repo, "build", os.path.basename(tmp_root.TEST_TMP))
+
+
+def scene_landing_for(repo, module, index=1):
+    """某一棵假仓库里这个模块那一块的**落点**：(目录, 现场 JSON, 转录文本)。
+
+    判据要**先**在那个落点上放一个持有者 / 占位物再跑那一趟，所以它得自己算得出那个路径；
+    路径的名字从 run_all 那唯一一处实现里取（basename），不在判据里再拼一遍（自检档那条纪律）。
+    """
+    scene, transcript = run_all.block_scene_paths(index, module, run_all.WHOLE_MODULE_BLOCK)
+    directory = os.path.join(scratch_root_for(repo), os.path.basename(run_all.scene_dir()))
+    os.makedirs(directory, exist_ok=True)
+    return (directory,
+            os.path.join(directory, os.path.basename(scene)),
+            os.path.join(directory, os.path.basename(transcript)))
+
+
+#: 反证臂：把「只认这一趟写的现场」那一步拿掉（注入）—— 于是上一趟留下那份账会被照单收下。
+NO_RUN_TOKEN_CHECK = (
+    '    if report and report.get("run_token") != run_token:',
+    '    if False:      # 反证臂：不认这一趟的身份')
+
+
+#: 反证臂：把**旧的**写法（tmp + os.replace）注入回假仓库里那份 runner —— 它正是那次自检档回归。
+RENAME_THE_SCENE_AGAIN = (
+    '    with open(path, "w", encoding="utf-8", newline="\\n") as handle:\n'
+    '        handle.write(json.dumps(payload, ensure_ascii=False))\n'
+    '        handle.flush()',
+    '    tmp = path + ".tmp"\n'
+    '    with open(tmp, "w", encoding="utf-8", newline="\\n") as handle:\n'
+    '        json.dump(payload, handle, ensure_ascii=False)\n'
+    '    os.replace(tmp, path)')
 
 
 def death_rows(body):
@@ -887,6 +927,165 @@ class ADeadBlockLeavesAReadableSceneTest(unittest.TestCase):
                          death_row_of(harness.result_body(many), "test_aaa_crash"),
                          "the death scene is a fact about that block, not about the job count")
 
+    def test_a_holder_that_denies_delete_does_not_kill_the_block(self):
+        """把现场那个文件**按住**（像 indexer / AV：允许读允许写、就是不给 delete）—— 块照旧跑完。
+
+        这一臂是那次自检档回归的**构造版**：那时用的是 tmp + os.replace，而
+        MoveFileEx(REPLACE_EXISTING) 要拿到目标名字的 delete 权限，一个普通 open(..., "rb") 的
+        持有者恰好不给它 ⇒ PermissionError: [WinError 5]；而这条腿每跑一条用例走一次（一趟几千次），
+        于是「这台机器上谁按着那个文件」变成了这一块的判决。
+
+        **反证就在这条判据里**：同一个假仓库、同一个持有者，把 tmp + os.replace 注入回 runner 的
+        副本 ⇒ 那一块必须当场死（rc≠0、判词里是 WinError 5、落点旁边留下 .tmp）—— 于是这一条判据
+        真能红，且红的就是那次回归的形状。
+        """
+        module = "test_aaa_green"
+        repo = harness.make_repo("scene-held", {module + ".py": harness.trivial_module(cases=2)})
+        directory, scene_path, _transcript = scene_landing_for(repo, module)
+        with open(scene_path, "w", encoding="utf-8") as handle:
+            handle.write('{"status": "stale"}')
+        holder = open(scene_path, "rb")          # 允许读允许写、不给 delete：watcher / AV 的普通持有
+        self.addCleanup(holder.close)
+        proc = harness.run(repo, "-j", "1")
+        self.assertEqual(proc.returncode, 0,
+                         "who is holding that file is not this block's verdict: %s" % (proc.stdout + proc.stderr))
+        body = harness.result_body(proc)
+        self.assertEqual(death_rows(body), [], body[-2000:])
+        self.assertEqual(harness.account(body)["problems"], [])
+        #   现场**就地**写成了这一块最后的账（一个 tmp + rename 的写法在这里根本写不动）。
+        with open(scene_path, "r", encoding="utf-8") as handle:
+            scene = json.load(handle)
+        self.assertEqual(scene["status"], "done", scene.keys())
+        self.assertEqual(scene["run"], 2, scene)
+        self.assertEqual(len(scene["cases"]), 2, scene)
+        self.assertEqual(scene["scene_problems"], [], scene)
+        self.assertEqual([name for name in os.listdir(directory) if name.endswith(".tmp")], [],
+                         "an atomic replace would have left its staging file behind")
+        #   ---- 反证：把旧的写法注入回去 ⇒ 同一臂必须红 ----
+        harness.patch_repo(repo, [RENAME_THE_SCENE_AGAIN])
+        broken = harness.run(repo, "-j", "1")
+        self.assertNotEqual(broken.returncode, 0,
+                            "with tmp+os.replace back, a held destination has to take the whole block down: %s"
+                            % broken.stdout)
+        broken_body = harness.result_body(broken)
+        self.assertEqual(len(death_row_of(broken_body, module)), 1, broken_body[-2000:])
+        self.assertIn("WinError 5", broken_body, broken_body[-2000:])
+        self.assertIn("written by another run", broken_body, broken_body[-2000:])
+        self.assertTrue([name for name in os.listdir(directory) if name.endswith(".tmp")],
+                        "the failed replace leaves its staging file behind: %s" % os.listdir(directory))
+
+    def test_a_transcript_that_cannot_be_streamed_is_named_and_the_verdict_stands(self):
+        """转录那个落点写不进去 ⇒ 块照旧跑、那些用例的判决照旧算它自己的，而这件事被**点名**。
+
+        今天结果文件里那句是 [BLOCK-SCENE]（人读那份）与 block 记录上的 scene_problems（机读那份）：
+        「一台机器当时按着哪个文件」是这台机器的事，不是这些用例判什么 —— 所以它不改变任何判决，
+        也不许无声无息（这一条就是那句话会红的反证）。
+        """
+        module = "test_aaa_green"
+        repo = harness.make_repo("scene-transcript-locked",
+                                 {module + ".py": harness.trivial_module(cases=2)})
+        _directory, _scene_path, transcript = scene_landing_for(repo, module)
+        os.makedirs(transcript, exist_ok=True)      # 用**目录**占住那个落点：一个字节也写不进去
+        proc = harness.run(repo, "-j", "1")
+        self.assertEqual(proc.returncode, 0,
+                         "a transcript nobody can stream is not this block's verdict: %s"
+                         % (proc.stdout + proc.stderr))
+        body = harness.result_body(proc)
+        self.assertEqual([row["status"] for row in harness.case_rows(body)], ["pass", "pass"], body[-2000:])
+        self.assertEqual(harness.account(body)["problems"], [])
+        self.assertEqual(death_rows(body), [], body[-2000:])
+        named = [line for line in body.splitlines() if line.startswith("[BLOCK-SCENE]")]
+        self.assertEqual(len(named), 1, "this block's scenery problem has to be named once: %s" % body[-2000:])
+        self.assertIn(module, named[0], named)
+        self.assertIn(os.path.basename(transcript), named[0], named)
+        #   那份转录**没有被丢掉**：它照旧从交回去的那份账里进结果文件（只是没有流式落盘那一半）。
+        self.assertIn("... ok", harness.module_text(body, module), body[-2000:])
+        #   孪生那份带着同一个事实（同一个 record() 的两种渲染）。
+        blocks = [record for record in records_of(proc) if record["kind"] == "block"]
+        self.assertEqual(len(blocks), 1, blocks)
+        self.assertEqual(len(blocks[0]["scene_problems"]), 1, blocks[0])
+        self.assertIn(os.path.basename(transcript), blocks[0]["scene_problems"][0], blocks[0])
+
+    def test_a_scene_that_cannot_be_written_is_named_before_the_verdict_disappears(self):
+        """现场那个落点一个字节也写不进去（最坏的一格）：判决确实没了，但**原因被点名**。
+
+        这一格的边界要写清楚：块交回它那份账的**唯一**通道就是这份现场，所以它写不出去时这一块确实
+        没有判决（记未判定、整跑红）—— 那是诚实的，不许编一个判决出来。这一条判的是**不许静默**：
+        结果文件里读得到是谁、哪个落点、哪一个 OSError。
+        """
+        module = "test_aaa_green"
+        repo = harness.make_repo("scene-locked", {module + ".py": harness.trivial_module(cases=2)})
+        _directory, scene_path, _transcript = scene_landing_for(repo, module)
+        os.makedirs(scene_path, exist_ok=True)      # 现场那个落点被一个**目录**占着
+        proc = harness.run(repo, "-j", "1")
+        self.assertNotEqual(proc.returncode, 0, proc.stdout)
+        body = harness.result_body(proc)
+        row = self.assert_death_row(body, module)
+        self.assertEqual(row["died_on"], "none", row)
+        self.assertIn("[WARN]", row["output"], "the reason has to travel with the block: %s" % row)
+        self.assertIn(os.path.basename(scene_path), row["output"], row)
+        self.assertIn("could not be written", row["output"], row)
+        #   同一句话在那一块那一段里也读得到（捕获到的输出整段贴在 [BLOCK-OUTPUT] 下）。
+        self.assertIn("[BLOCK-OUTPUT]", body, body[-2000:])
+        self.assertIn(os.path.basename(scene_path), harness.module_text(body, module), body[-2000:])
+
+    def test_a_scene_left_by_another_run_is_not_taken_as_this_blocks_account(self):
+        """上一趟留在同一个名字上的现场**不许**被当成这一趟的账 —— 那是**假绿**（别人那一趟的判决）。
+
+        构造（不靠撞时机）：第一趟好好的跑，落点上就是它那份账 ⇒ 把那个文件设成**只读**
+        （这一趟写不进去、也删不掉，可是**读**得出来 —— 与「有人按着那个名字」同形）⇒ 第二趟：
+        这一块必须按「什么都没交回来」记（未判定），并点名说清「磁盘上那一份不是这一趟写的」。
+
+        **反证就在这条判据里**：同一个假仓库、同一个只读文件，把「只认这一趟写的现场」那一步拿掉
+        （注入）⇒ 这一趟就把上一趟那份账照单收下、报出 2 条通过；而磁盘上那个文件从头到尾没被这一趟
+        写过（下面断言它的 run token 一字未变）—— 那正是这条守卫要拦住的东西。
+        """
+        module = "test_aaa_green"
+        repo = harness.make_repo("scene-stale", {module + ".py": harness.trivial_module(cases=2)})
+        _directory, scene_path, _transcript = scene_landing_for(repo, module)
+        first = harness.run(repo, "-j", "1")
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        with open(scene_path, "r", encoding="utf-8") as handle:
+            first_scene = json.load(handle)
+        first_token = first_scene["run_token"]
+        self.assertTrue(first_token, "the first run stamped its scene: %s" % first_scene.keys())
+        os.chmod(scene_path, stat.S_IREAD)          # 只读：写得进不来、删不掉、读得到
+        self.addCleanup(os.chmod, scene_path, stat.S_IWRITE)
+        proc = harness.run(repo, "-j", "1")
+        self.assert_the_run_is_not_green(proc)
+        body = harness.result_body(proc)
+        row = self.assert_death_row(body, module)
+        self.assertEqual(row["died_on"], "none", row)
+        self.assertFalse([item for item in harness.case_rows(body) if item.get("status") == "pass"],
+                         "the previous run's account may not become this run's verdict: %s" % body[-2000:])
+        self.assertIn("unknown 1", harness.result_line(proc), harness.result_line(proc))
+        self.assertIn("passed 0", harness.result_line(proc), harness.result_line(proc))
+        named = [line for line in body.splitlines() if line.startswith("[BLOCK-SCENE]")]
+        self.assertEqual(len(named), 1, body[-2000:])
+        self.assertIn("written by another run", named[0], named)
+        self.assertIn(os.path.basename(scene_path), named[0], named)
+        with open(scene_path, "r", encoding="utf-8") as handle:
+            self.assertEqual(json.load(handle)["run_token"], first_token,
+                             "positive control: that file really was never written by this run")
+        blocks = [record for record in records_of(proc) if record["kind"] == "block"]
+        self.assertEqual(len(blocks), 1, blocks)
+        self.assertIn("written by another run", " ".join(blocks[0]["scene_problems"]), blocks[0])
+        #   ---- 反证：把「只认这一趟的身份」拿掉 ⇒ 上一趟那份账被照单收下（假绿）----
+        harness.patch_repo(repo, [NO_RUN_TOKEN_CHECK])
+        broken = harness.run(repo, "-j", "1")
+        self.assertEqual(broken.returncode, 0,
+                         "without the token check this run takes the previous account as its own: %s"
+                         % (broken.stdout + broken.stderr))
+        broken_body = harness.result_body(broken)
+        self.assertEqual([item.get("status") for item in harness.case_rows(broken_body)], ["pass", "pass"],
+                         "the stale account is accepted as this run's (that is the false green): %s"
+                         % broken_body[-2000:])
+        self.assertIn("passed 2", harness.result_line(broken), harness.result_line(broken))
+        self.assertIn("unknown 0", harness.result_line(broken), harness.result_line(broken))
+        with open(scene_path, "r", encoding="utf-8") as handle:
+            self.assertEqual(json.load(handle)["run_token"], first_token,
+                             "the false green came from that stale account: it was never rewritten")
+
     def test_a_healthy_run_leaves_no_death_row(self):
         """正控：一次**好好的跑**没有 [BLOCK-DEATH] 那一行，而每一块的那几格都是「没死」的形状。
 
@@ -905,6 +1104,9 @@ class ADeadBlockLeavesAReadableSceneTest(unittest.TestCase):
         self.assertFalse(blocks[0]["dead"], blocks[0])
         self.assertEqual(blocks[0]["died_on"], "-", blocks[0])
         self.assertEqual(blocks[0]["output"], "-", blocks[0])
+        self.assertEqual(blocks[0]["scene_problems"], [],
+                         "a healthy run really wrote its scenery: %s" % blocks[0])
+        self.assertNotIn("[BLOCK-SCENE]", body)
         #   而它自己那份现场与转录**照旧**在（活着的块也把现场留在那儿：死法是**跑的时候**才发生的）。
         self.assertTrue(os.path.isfile(blocks[0]["transcript"]), blocks[0])
         with open(blocks[0]["transcript"], "r", encoding="utf-8") as handle:

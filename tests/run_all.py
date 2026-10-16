@@ -325,7 +325,7 @@ class StallWatch(object):
         self.stopping.set()
 
 
-def run_one_block(watch, slot, item, index, total, plans, args, mmdm, foreign, handoff):
+def run_one_block(watch, slot, item, index, total, plans, args, mmdm, foreign, handoff, run_token):
     """派发**一个块**：一个块 = 一个进程（未声明的模块 = 一块，所以执行行为逐字不变）。
 
     这里**没有块级超时**：整跑只剩 watch 那一道具名的停滞检测。它到界时会把当时还在跑的块一起杀掉，
@@ -346,7 +346,7 @@ def run_one_block(watch, slot, item, index, total, plans, args, mmdm, foreign, h
             "--_shard", "%d/%d" % (index, total),
             "--_block", item["block"],
             "--_fp", (plans.get(name) or {}).get("digest") or "",
-            "--_report", scene_path]
+            "--_report", scene_path, "--_run", run_token]
     if args.pattern is not None:
         argv.append("--_pattern-override")
     env = dict(os.environ)
@@ -372,6 +372,15 @@ def run_one_block(watch, slot, item, index, total, plans, args, mmdm, foreign, h
         #   出走它自己的转录，而**死在用例之外**的那些块（连清单都没交回来）就只剩这里这一份。
         rc, captured = proc.returncode, (out or "") + (err or "")
     report = read_report(scene_path) or {}
+    stale_scene = None
+    if report and report.get("run_token") != run_token:
+        #   **指针不许撒谎**：磁盘上那一份不是这一趟写的（上一趟留下的 / 别的东西占着那个名字）。
+        #   把它当成这一块的账就是一条**假绿** —— 那个块的用例会被拿着别人那一趟的判决算成通过。
+        #   于是一律不认：这一块按「什么都没交回来」记（未判定），并把这件事**点名**。
+        stale_scene = ("the scene on disk at %s was written by another run (its run token is %r, this"
+                       " run's is %r) => it is not this block's account, so this block handed back nothing"
+                       % (scene_path, report.get("run_token"), run_token))
+        report = {}
     stall = watch.take_note(index)
     if stall and rc == 0 and report.get("status") == "done":
         #   它赶在刀落下之前交了账：那一块按它**自己**的账算，不留一句已经被证伪的判词。
@@ -384,7 +393,22 @@ def run_one_block(watch, slot, item, index, total, plans, args, mmdm, foreign, h
             "report": report, "elapsed": time.time() - started, "pid": report.get("pid"),
             "transcript": transcript_path if os.path.isfile(transcript_path) else None,
             "transcript_tail": read_tail(transcript_path) if dead else [],
+            "stale_scene": stale_scene,
             "stalled": stall, "planned_cases": list(item["cases"]) if item["cases"] is not None else None}
+
+
+def run_token():
+    """这一趟整跑的**身份**：块写下的现场带着它，父进程只认带着它的那一份。
+
+    为什么需要它：现场那个落点的名字是「序号 + 模块 + 块名」，同一个 checkout 里连着跑两趟就会撞上
+    同一个名字；而块交回它那份账的**唯一**通道就是那个文件 —— 一份上一趟留下的现场被当成这一趟的账，
+    就是一条**假绿**（那些用例会拿着别人那一趟的判决算成通过）。清空落点（clear_block_scene）是
+    第一道防线，它挡不住「那个名字被别的东西按着、删不掉」的情形，所以这里再加一条**不靠文件操作
+    成功**的判据：这份现场是不是**这一趟**写的。
+
+    pid 让人一眼看得出是谁，随机那半截保证「同一个 pid 的两趟」也不会撞（进程号会被系统回收）。
+    """
+    return "%d-%s" % (os.getpid(), os.urandom(4).hex())
 
 
 def schedule(items, plans, args, mmdm, foreign, jobs, handoff):
@@ -397,6 +421,7 @@ def schedule(items, plans, args, mmdm, foreign, jobs, handoff):
     """
     if not items:
         return []
+    token = run_token()
     watch = StallWatch(stall_timeout())
     guard = threading.Thread(target=watch.guard, name="stall-guard", daemon=True)
     guard.start()
@@ -405,7 +430,7 @@ def schedule(items, plans, args, mmdm, foreign, jobs, handoff):
             futures = []
             for index, item in enumerate(items, start=1):
                 futures.append((pool.submit(run_one_block, watch, index, item, index, len(items), plans,
-                                            args, mmdm, foreign, handoff), item))
+                                            args, mmdm, foreign, handoff, token), item))
             return [future.result() for future, _item in futures]
     finally:
         watch.stop()
@@ -463,6 +488,8 @@ def parse_args(argv):
     ap.add_argument("--_count", nargs="*", default=None, help=argparse.SUPPRESS)
     ap.add_argument("--_plan", nargs="*", default=None, help=argparse.SUPPRESS)
     ap.add_argument("--_block", default=None, help=argparse.SUPPRESS)
+    #   这一趟整跑的身份：块把它写进自己那份现场，父进程只认带着它的那一份（见 run_token）。
+    ap.add_argument("--_run", default=None, help=argparse.SUPPRESS)
     ap.add_argument("--_fp", default=None, help=argparse.SUPPRESS)
     ap.add_argument("--_pattern-override", action="store_true", help=argparse.SUPPRESS)
     return ap.parse_args(argv)

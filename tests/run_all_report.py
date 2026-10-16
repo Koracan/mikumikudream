@@ -164,6 +164,10 @@ def classify(results, plans):
                  "transcript_tail": list(result.get("transcript_tail") or []),
                  "handed_back_cases": handed_back_cases,
                  "case": report.get("case") or "",
+                 #   现场不对劲的地方，两个来源合成一张单子：**块自己**说「我有几处没写出去」，
+                 #   **父进程**说「磁盘上那一份不是这一趟写的」。两件都不是判决，都不许静默。
+                 "scene_problems": (([result["stale_scene"]] if result.get("stale_scene") else [])
+                                    + list(report.get("scene_problems") or [])),
                  #   这一块是不是被**停滞检测**杀掉的（有它自己那一句判词）：有就整块记未判定。
                  "stall": result.get("stalled"),
                  # 崩在收集之前的 worker 交不回用例名，这时用**父进程计划里**那一块的名单点名。
@@ -537,6 +541,8 @@ def block_lines(entry):
         lines.append("[FAIL] %s: %s" % (verdict_label(item), item["reason"]))
     for item in entry["errors"]:
         lines.append("[ERROR] %s: %s" % (verdict_label(item), item["reason"]))
+    for problem in entry.get("scene_problems") or []:
+        lines.append("[BLOCK-SCENE] %s" % problem)
     lines.extend(dead_block_evidence(entry))
     lines.append(entry["text"].rstrip("\n"))
     return lines
@@ -748,7 +754,10 @@ def record_into(recorder, entries, order, prestage, args, jobs, counts, elapsed,
                                   #   两个「空」都渲染成 "-"：这一格在人读那份与机读那份里
                                   #   是**同一个值**（两处各写一遍空值的表示法一定会漂）。
                                   output=squash_lines(block["output"]) or "-",
-                                  transcript=block["transcript"] or "-")
+                                  transcript=block["transcript"] or "-",
+                                  #   这一块自己交代的写盘失败（人读那份是 [BLOCK-SCENE] 行，
+                                  #   机读那份是同一个 block 记录上的这一格 —— 同一批 record()）。
+                                  scene_problems=list(block["scene_problems"]))
         for row in case_rows(name, entry):
             recorder.record_case(**row)
     return recorder

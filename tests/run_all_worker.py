@@ -92,12 +92,27 @@ class WindowColdStartCounter(object):
 
 
 def write_report(path, payload):
+    """一块那份现场：**就地**截断 + 写 + flush —— **不做** tmp + os.replace。
+
+    为什么原子替换在这条路上是错的（实测，不是推理）：os.replace 在 Windows 上走
+    MoveFileEx(..., REPLACE_EXISTING)，它要拿到**目标那个名字的 delete 权限**；而这个落点是一个
+    indexer / AV / watcher 随手会打开的长期目录（build/test-tmp/run-all/）—— 只要有一个持有者没给
+    delete（普通 open(..., "rb") 就不给），替换就当场 PermissionError: [WinError 5]。现场每跑**一条
+    用例**就要重写一次，于是这件事从「罕见」变成「一趟几千次」；撞上一次就把这一块整个带走，而这一块
+    的判词于是变成「worker 死了」—— 那与这些用例判什么毫无关系。实测：这样按住目标文件时 os.replace
+    失败、就地写照样成功。
+
+    原子替换在这条路上**买不到任何东西**：这份现场唯一的读者是父进程，而父进程读它的时刻是那个块的
+    进程**已经结束之后**（communicate 回来了）—— 「读者看见半截文件」这件事不可能发生，它防的是一个
+    没有人能观察到的中间状态。今天真正要防的是「一次写坏掉就把块带走」，那件事由 SceneWriter 兜住：
+    写盘失败只记一笔、不杀块（见那里的注释）。被硬杀恰好落在这一次写的中间时这一格会是个空文件，
+    读的人按「没有现场」处理（与「这一块什么都没交回来」同形）—— 窗口是一次 write 的长度。
+    """
     if not path:
         return
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8", newline="\n") as handle:
-        json.dump(payload, handle, ensure_ascii=False)
-    os.replace(tmp, path)
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(json.dumps(payload, ensure_ascii=False))
+        handle.flush()
 
 
 def read_report(path):
@@ -148,6 +163,9 @@ class TranscriptStream(object):
 class SceneWriter(object):
     """一块**自己**那份现场：整跑不向块问任何事，块边跑边写。
 
+    写盘这件事**不许变成判决**（这条口径与整族一致）：现场 / 转录写不进去时记一笔、接着跑 ——
+    一台机器当时按着哪个文件，不该决定这些用例判什么。
+
     两份产物，落点都在唯一那个 scratch 根下（`scene_dir()` 那个目录）：
 
       * **现场**（`--_report` 那个 JSON）：块一起来就写第一份，交清单时写第二份，之后**每条用例
@@ -160,22 +178,34 @@ class SceneWriter(object):
     就存在，哪怕这一块在收清单之前就死了（那时它是个空文件）。
     """
 
-    def __init__(self, report_path):
+    def __init__(self, report_path, token=None):
         self.report_path = report_path
         self.transcript_path = transcript_of(report_path) if report_path else None
+        #   这一趟整跑的身份（父进程交下来的 --_run）：它进**每一份**现场，于是父进程分得清
+        #   「这是这一趟写的」与「这是上一趟留在同一个名字上的」—— 后者绝不能被当成这一块的账。
+        self.token = token
         self.base = {}
         self._handle = None
+        #: 写不进去的地方（现场 / 转录）。**不杀块**，但也不许静默：它进最终那份现场（父进程把
+        #: 它写进结果文件）与**真正的** stderr（父进程捕获得到，于是「连最终那份都没写出去」时，
+        #: 结果文件里仍然有一句能查的话）。
+        self.problems = []
 
     def begin(self):
-        """块一起来：建转录、写第一份现场（这时还不知道自己管哪些用例）。"""
+        """块一起来：建转录、写第一份现场（这时还不知道自己管哪些用例）。
+
+        第一份现场就带上这一趟的身份：哪怕这一块在收到用例清单之前就死，磁盘上那一份也说得清
+        它是**谁**写的。
+        """
         if not self.report_path:
             return
         self._open_transcript()
+        self.base = {"run_token": self.token}
         self.rewrite(status="starting", pid=os.getpid())
 
     def start(self, payload):
         """交清单：从这一刻起「这一块管哪些用例」在磁盘上了。"""
-        self.base = dict(payload)
+        self.base = dict(payload, run_token=self.token)
         self.rewrite()
 
     def note_case(self, name):
@@ -192,11 +222,36 @@ class SceneWriter(object):
         self.rewrite(case=name)
 
     def finish(self, payload):
-        self.base = dict(payload)
+        self.base = dict(payload, run_token=self.token)
         self.rewrite()
 
     def rewrite(self, **fields):
-        write_report(self.report_path, dict(self.base, **fields))
+        """重写这份现场。**写不进去不杀块**：这一块要交的是那些用例的判决，不是这一格。"""
+        try:
+            write_report(self.report_path, dict(self.base, **fields))
+            return True
+        except OSError as exc:
+            self._note_problem("the block scene (%s)" % self.report_path, exc)
+            return False
+
+    def _note_problem(self, what, exc):
+        """一处写盘写不进去：**不杀块**，但也不许静默。
+
+        一条消息只记一次（一趟几千次写不该刷屏）：它进最终那份现场（父进程写进结果文件，读的人
+        在那一块那一段里看得到 [BLOCK-SCENE]），同时往**真正的** stderr 打一句 —— 那不是被
+        unittest 那支流接管的 stderr，而是父进程捕获得到的那一支，所以「连最终那份现场都没写出去」
+        时（那时 self.problems 谁也拿不到）结果文件里仍然有一句能查的话。
+        """
+        note = "%s could not be written: %s: %s" % (what, type(exc).__name__, exc)
+        if note in self.problems:
+            return
+        self.problems.append(note)
+        if sys.__stderr__ is not None:
+            try:
+                sys.__stderr__.write("[WARN] %s\n" % note)
+                sys.__stderr__.flush()
+            except (OSError, ValueError):
+                pass      # 连报一句都写不出去：那就只剩最终那份现场里那一笔
 
     def stream(self):
         """转录的写入口（unittest 的 stream 与用例自己的 print 都往这里走）。"""
@@ -208,12 +263,22 @@ class SceneWriter(object):
             self._handle = None
 
     def _open_transcript(self):
+        """把转录那个文件开出来（缺省是空文件）。
+
+        开不出来（有人按着它、落点被别的东西占住、……）**也不杀块**：转录还有内存那一份，交回去的
+        那份 report 里带着整段，结果文件照样读得到它 —— 丢的只是「流式落盘」这一半（那样硬杀时就
+        只剩空文件），所以这件事要被点名。
+        """
         if not self.transcript_path:
             return
         parent = os.path.dirname(self.transcript_path)
-        if parent:
-            os.makedirs(parent, exist_ok=True)
-        self._handle = open(self.transcript_path, "w", encoding="utf-8", newline="\n")
+        try:
+            if parent:
+                os.makedirs(parent, exist_ok=True)
+            self._handle = open(self.transcript_path, "w", encoding="utf-8", newline="\n")
+        except OSError as exc:
+            self._handle = None
+            self._note_problem("the block transcript (%s)" % self.transcript_path, exc)
 
 
 def scene_result(scene):
@@ -324,7 +389,7 @@ def worker_main(args):
     #   块自己那份现场（唯一那个 scratch 根下）：**在下面任何一处可能死的地方之前**就开出来。
     #   「死得看得见」要的正是块**死之前**已经写下的东西：块一起来，转录那个文件就在磁盘上了
     #   （哪怕这一块在收到用例清单之前就死 —— 那时它是个空文件），而每跑一条用例现场重写一次。
-    scene = SceneWriter(args._report)
+    scene = SceneWriter(args._report, args._run)
     scene.begin()
     #   pattern 覆盖时父子算的是**同一份**收集集：worker 走 pattern 收集，否则走档位收集。
     #   否则块数会不一致，既有代码会当场报 the plans do not line up。
@@ -401,6 +466,9 @@ def worker_main(args):
         "window_commands": list(cold.commands),
         "foreign_hits": list(watch.hits),
         "text": stream.getvalue(),
+        #   「这一块的现场/转录有几处没写出去」也一并交回去：那是这台机器的事，不是判决，
+        #   所以它既不改变任何一条用例的判决，也不许无声无息（见 SceneWriter._note_problem）。
+        "scene_problems": list(scene.problems),
     })
     scene.finish(payload)
     scene.close()
