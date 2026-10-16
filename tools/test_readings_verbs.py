@@ -49,6 +49,7 @@ from test_readings_model import (
     limit_of,
     seconds_text,
     tail_lines_of,
+    verdict_cell,
 )
 
 
@@ -67,11 +68,15 @@ def make_verdict(paths, args):
         if index:
             lines.append("")
         lines.append(identity_line(report["identity"]))
-        lines.append(counts_line(report["counts"], report["green"]))
+        lines.append(counts_line(report["counts"], report["green"],
+                                (report["header_verdict"], report["header_verdict_word"])))
         for note in report["notes"]:
             lines.append("note: %s" % note)
         rows.append({"identity": report["identity"], "counts": report["counts"], "green": report["green"],
-                     "truncated": report["truncated"], "format": report["format"]})
+                     "truncated": report["truncated"], "format": report["format"],
+                     #   头部那一格（票 load/03）逐条带上：--json 的消费者要能直接读到那个词。
+                     "header_verdict": report["header_verdict"],
+                     "header_verdict_word": report["header_verdict_word"]})
         rc = max(rc, report["rc"])
     if limit is not None and len(paths) > len(readings):
         lines.append("... %d more reading(s) (use --all or --limit N)" % (len(paths) - len(readings)))
@@ -84,6 +89,8 @@ def make_verdict(paths, args):
             "format_version_note": readings[0]["format_version_note"] if readings else FORMAT_VERSION_NOTE,
             "header_absent": readings[0]["header_absent"] if readings else [],
             "header_unexpected": readings[0]["header_unexpected"] if readings else [],
+            "header_verdict": rows[0]["header_verdict"] if rows else None,
+            "header_verdict_word": rows[0]["header_verdict_word"] if rows else None,
             "unknown_kinds": readings[0]["unknown_kinds"] if readings else [],
             "unknown_fields": readings[0]["unknown_fields"] if readings else []}
 
@@ -128,7 +135,7 @@ def make_failures(paths, args):
     reds = [row for row in rows if row["status"] in RED_STATUSES]
     undetermined = [row for row in rows if row["status"] == "unknown"]
     shown = bounded(reds, limit)
-    lines = [identity_line(ident), counts_line(counts, green)]
+    lines = [identity_line(ident), counts_line(counts, green, verdict_cell(readings))]
     if not reds:
         lines.append("failures: none (no case record carries status=fail or status=error)")
     for row in shown:
@@ -230,7 +237,7 @@ def make_modules(paths, args):
     rows = sort_modules(module_rows_of(readings), getattr(args, "sort", None) or "name")
     limit = limit_of(args)
     shown = bounded(rows, limit)
-    lines = [identity_line(ident), counts_line(counts, green),
+    lines = [identity_line(ident), counts_line(counts, green, verdict_cell(readings)),
              "modules: %d module(s) recorded (the counts come from the recorded case status field; the"
              " elapsed is the sum of that module's block rows, because a module has no elapsed of its own)"
              % len(rows)]
@@ -253,11 +260,36 @@ def make_modules(paths, args):
             "rows": shown, "tables": tables, "problems": readings["problems"]}
 
 
+def died_on_of(readings, block):
+    """这一块**死在哪一例**（票 load/02）：块记录自己的 died_on 那一格，或者人读那份的 [BLOCK-DEATH] 行。
+
+    两种孪生说同一件事（写入端一个 record() 渲染两次），所以两处都认；都没有就如实返回 None
+    （老读数里没有这一格 —— 那时只能从转录尾巴上看出它在跑哪一例）。
+    """
+    if block.get("died_on") is not None:
+        return block.get("died_on")
+    for row in readings["block_deaths"]:
+        if (row.get("module"), row.get("block")) == (block.get("module"), block.get("block")):
+            return row.get("died_on")
+    return None
+
+
+def scene_problems_of(readings, module, block):
+    """这一块自己交代的写盘失败（人读那份的 [BLOCK-SCENE] 行 / 机读那份的 scene_problems 格）。"""
+    return [item["problem"] for item in readings["scene_problems"]
+            if item["module"] == module and item["block"] == block]
+
+
 def dead_block_shape(readings, block):
     """一块「没有用例」或「rc 非零」的形状**事实**（不给裁定：flaky 这个词不在这里出现）。"""
     parts = ["module=%s block=%s pid=%s rc=%s cases=%s elapsed=%s"
              % (block.get("module"), block.get("block"), block.get("pid"), block.get("rc"),
                 block.get("cases"), seconds_text(block.get("elapsed")))]
+    where = died_on_of(readings, block)
+    if where is not None:
+        parts.append("died_on=%s" % where)
+    if block.get("dead") is not None:
+        parts.append("dead=%s" % ("yes" if block.get("dead") else "no"))
     if readings["format"] == "txt":
         chunk = [item for item in readings["transcripts"]
                  if item["module"] == block.get("module") and item["block"] == block.get("block")]
@@ -276,7 +308,7 @@ def make_not_run(paths, args):
     ident = identify(readings)
     header = readings["header"]
     limit = limit_of(args)
-    lines = [identity_line(ident), counts_line(counts, green)]
+    lines = [identity_line(ident), counts_line(counts, green, verdict_cell(readings))]
     rows = []
     if "collected" in header:
         lines.append("collected: %s" % header["collected"])
@@ -319,11 +351,27 @@ def make_not_run(paths, args):
     for row in bounded(dead, limit):
         shape = dead_block_shape(readings, row)
         lines.append("block: %s" % shape)
+        #   结构化那几格也一并给：--json 的消费者要能**直接读到** died_on（一份读数里除了用例清单，
+        #   它是最有用的一格），而不是从上面那句话里啃出来。
         rows.append({"class": "block", "item": "%s/%s" % (row.get("module"), row.get("block")),
-                     "reason": shape})
+                     "reason": shape, "died_on": died_on_of(readings, row),
+                     "dead": row.get("dead"), "rc": row.get("rc"), "cases": row.get("cases"),
+                     "scene_problems": scene_problems_of(readings, row.get("module"), row.get("block"))})
     if limit is not None and len(dead) > limit:
         lines.append("... %d more block(s) with no case or a non-zero rc (use --all or --limit N)"
                      % (len(dead) - limit))
+    scenes = readings["scene_problems"]
+    if scenes:
+        #   「这一块没能把它自己的现场写全」是**缺件**，不是判决：它说的是「本来能读到的现场有一部分没
+        #   写下来」，所以它住在 not-run 这一节（那份缺失的清单本来就归这里）。
+        lines.append("scene: %d block(s) could not write their scene in full (what they printed or which"
+                     " case they were on may be missing; the runner names each one below)" % len(scenes))
+        for item in bounded(scenes, limit):
+            lines.append("scene: %s/%s :: %s" % (item["module"], item["block"], item["problem"]))
+            rows.append({"class": "scene", "item": "%s/%s" % (item["module"], item["block"]),
+                         "reason": item["problem"]})
+        if limit is not None and len(scenes) > limit:
+            lines.append("... %d more scene problem(s) (use --all or --limit N)" % (len(scenes) - limit))
     if not rows:
         lines.append("this reading names nothing that did not run")
     tables = [{"title": "not run / undetermined", "columns": ["class", "item", "reason"],
@@ -549,7 +597,7 @@ def make_find(paths, args):
             continue
         row = {"identity": ident, "counts": run_counts(summary), "green": is_green(summary),
                "truncated": summary["truncated"], "format": summary["format"]}
-        lines = [identity_line(ident), counts_line(row["counts"], row["green"])]
+        lines = [identity_line(ident), counts_line(row["counts"], row["green"], verdict_cell(summary))]
         if not row["green"]:
             lines.append("note: this is the most recent reading that matched; it is not green (the caller did"
                          " not ask for a green one)")

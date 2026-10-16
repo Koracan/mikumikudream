@@ -23,8 +23,14 @@ from test_readings_model import (
     COUNT_WORDS,
     HEADER_FALLBACK,
     NOT_PASSING_WORDS,
+    RUN_VERDICT_GREEN,
+    RUN_VERDICT_MEANING,
+    RUN_VERDICT_NO_VERDICT,
+    RUN_VERDICT_NOTHING_RAN,
+    RUN_VERDICT_PRODUCT_RED,
     STATUS_COUNT_WORD,
     _clip,
+    verdict_cell,
 )
 
 
@@ -104,9 +110,17 @@ def not_passing(counts):
 
 
 def is_green(readings):
-    """这份读数是不是全绿：run 记录的三个不绿计数都是 0，而且文件没被截断。**不重算判决**。"""
+    """这份读数是不是全绿：run 记录的三个不绿计数都是 0，而且文件没被截断。**不重算判决**。
+
+    还有一格要说：头部的 verdict（票 load/03）—— 它说「这一次没有判定」（no-verdict）或者
+    「一个模块都没跑」（nothing-ran）时，计数长得再干净也不许叫绿：那是文件自己写下来的事实，而
+    「没有人判定过」与「判定为全绿」是两件事。（它说 product-red 时同理：红就是红，不看计数。）
+    """
     counts = run_counts(readings)
     if counts is None or readings["truncated"]:
+        return False
+    if verdict_cell(readings)[1] in (RUN_VERDICT_PRODUCT_RED, RUN_VERDICT_NO_VERDICT,
+                                     RUN_VERDICT_NOTHING_RAN):
         return False
     return not not_passing(counts)
 
@@ -144,7 +158,24 @@ def verdict(readings):
                      " was made in")
     notes.extend("the two accounts in this file disagree (a shape fact, not a judgement): " + item
                  for item in account_mismatches(readings))
+    raw_verdict, word = verdict_cell(readings)
     green = is_green(readings)
+    if word in (RUN_VERDICT_NO_VERDICT, RUN_VERDICT_NOTHING_RAN):
+        #   「这一次没有判定」不是「判定为否」：这一格就是文件里写那件事的地方，照它的词说。
+        notes.append("the header's verdict cell says %s (%s): %s, so this reading is not green -- the counts"
+                     " alone would not tell that apart from a product red"
+                     % (word, RUN_VERDICT_MEANING[word],
+                        "nothing was judged" if word == RUN_VERDICT_NO_VERDICT else "no module ran"))
+    elif word == RUN_VERDICT_PRODUCT_RED and not not_passing(counts or {}):
+        notes.append("the header's verdict cell says product-red while the counts carry no failure, error or"
+                     " undetermined case: the two accounts in this file disagree (a shape fact)")
+    elif word == RUN_VERDICT_GREEN and not_passing(counts or {}):
+        notes.append("the header's verdict cell says green while the counts carry %s: the two accounts in"
+                     " this file disagree (a shape fact)"
+                     % ", ".join("%s=%s" % (name, number) for name, number in not_passing(counts or {})))
+    elif raw_verdict is not None and word is None:
+        notes.append("the header's verdict cell says %r, which is not one of the words this reader knows"
+                     " (kept as it is: the counts above are all this reader can answer)" % (raw_verdict,))
     return {
         "verb": "verdict",
         "identity": ident,
@@ -164,11 +195,32 @@ def verdict(readings):
         "header_fallback": dict((name, HEADER_FALLBACK.get(name, "")) for name in readings["header_absent"]),
         "unknown_kinds": readings["unknown_kinds"],
         "unknown_fields": readings["unknown_fields"],
+        "header_verdict": raw_verdict,
+        "header_verdict_word": word,
+        "header_verdict_meaning": RUN_VERDICT_MEANING.get(word),
     }
 
 
-def counts_line(counts, green):
+def counts_line(counts, green, verdict=None):
+    """那一行计数。**文件没写那一格时与从前逐字相同**（老读数的一个字节都不动）。
+
+    写了就把头部那一格的**词**（连着它的意思）跟在后面：读输出的人不该为了分清「这一次没有判定」
+    与「判定为否」去数 unknown，也不该从计数里把那件事推出来 —— 文件里有一格就是写这件事的。
+    """
     if counts is None:
         return "counts: (none) => no run record: not green"
     body = " ".join("%s=%s" % (word, counts.get(word)) for word in COUNT_WORDS)
-    return "counts: cases=%s %s => %s" % (counts.get("cases"), body, "green" if green else "not green")
+    line = "counts: cases=%s %s => %s" % (counts.get("cases"), body, "green" if green else "not green")
+    note = verdict_cell_note(verdict)
+    return line + (" " + note if note else "")
+
+
+def verdict_cell_note(verdict):
+    """头部那一格怎么念：认得的词连它的意思一起给；认不出来的写法原样给出来，并说读者不认识它。"""
+    if not verdict or verdict[0] is None:
+        return ""
+    raw, word = verdict
+    if word is None:
+        return ("[header verdict=%s: a word this reader does not know -- it is kept as it is, and the counts"
+                " above are all this reader can answer]" % raw)
+    return "[header verdict=%s: %s]" % (word, RUN_VERDICT_MEANING[word])

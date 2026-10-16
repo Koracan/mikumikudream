@@ -49,7 +49,13 @@ from test_readings_model import (
 # ============================ compare（忽略哪些字段由 header.compare 那份契约决定） ============================
 
 #: 哪种记录自己带耗时（契约的忽略从句只管带耗时的那些行）。
-KIND_HAS_ELAPSED = {"run": True, "stage": True, "module": False, "block": True, "perf": True, "case": True}
+KIND_HAS_ELAPSED = {"run": True, "stage": True, "module": False, "block": True, "block-death": False,
+                    "perf": True, "case": True}
+
+#: 契约**没点名**、行里又带「会随现场变的格子」的那几种：它们的差异只报不折（与 hint 同一档）。
+#: [PERF] 是负载的函数（runner 自己说它是 hint，不是判决）；[BLOCK-DEATH] 的 output= 是捕获到的输出
+#: 尾巴。两者都不许把一次比较判红 —— 判决词只说证据（case / module / stage / 未跑集）。
+UNNAMED_VOLATILE_KINDS = ("perf", "block-death")
 
 
 def compare_contract(readings):
@@ -108,8 +114,10 @@ def compare_contract(readings):
         if mark not in recognised:
             contract["unmatched"].append(mark)
     present = kinds_present(readings)
-    contract["silent_rows"] = sorted(KIND_MARK[kind] for kind in present
-                                     if KIND_MARK[kind] not in recognised and KIND_HAS_ELAPSED[kind])
+    contract["silent_rows"] = sorted(
+        KIND_MARK[kind] for kind in present
+        if KIND_MARK[kind] not in recognised
+        and (KIND_HAS_ELAPSED[kind] or kind in UNNAMED_VOLATILE_KINDS))
     return contract
 
 
@@ -121,7 +129,7 @@ def contract_class(kind, field, contract):
     """这条差异算不算进「两趟等价」：compared（算）/ ignored（契约折叠掉）/ uncovered（契约没提）。"""
     if kind == "block" and contract["block_rows"]:
         return "ignored"
-    if kind == "perf":
+    if kind in UNNAMED_VOLATILE_KINDS:
         return "uncovered"
     if field == "elapsed" and kind in contract["elapsed_kinds"]:
         return "ignored"
@@ -131,7 +139,8 @@ def contract_class(kind, field, contract):
 
 
 #: 每种记录的**键**：哪几个字段一起认出一条记录；None = 按位置配（一趟只有一条的那种）。
-KEY_FIELDS_OF = {"run": None, "stage": ("name",), "module": ("module",), "block": ("module", "block"),
+KEY_FIELDS_OF = {"run": None, "stage": ("name",), "module": ("module",),
+                 "block": ("module", "block"), "block-death": ("module", "block"),
                  "perf": None, "case": ("case",)}
 
 

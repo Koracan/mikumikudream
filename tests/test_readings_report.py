@@ -28,6 +28,8 @@
 本仓口径：tests/test_*.py 里不许取时间（时钟 / sleep / 把时长交给超时参数都不许）。所以这一份
 **不**传任何 timeout、不 import time / datetime，也不量任何一处的墙钟。
 """
+import ast
+import glob
 import json
 import os
 import shutil
@@ -116,7 +118,8 @@ def jsonl_text(cells, run, modules, blocks, cases, extras=(), stages=(), perfs=(
     return "\n".join(lines) + "\n"
 
 
-def txt_text(cells, run, modules, blocks, cases, transcripts=(), end_marker=True, stages=(), perfs=()):
+def txt_text(cells, run, modules, blocks, cases, transcripts=(), end_marker=True, stages=(), perfs=(),
+             deaths=()):
     """一份人读孪生：头部、[RESULT-BEGIN]、逐行记录、转录、[RESULT-END]。
 
     形状照写入端 ResultRecorder.text_lines()（不抄它的代码，只抄它写出来的形状）。
@@ -141,6 +144,12 @@ def txt_text(cells, run, modules, blocks, cases, transcripts=(), end_marker=True
         lines.append("[BLOCK] module=%s block=%s pid=%s rc=%s elapsed=%.1fs cases=%d"
                      % (record["module"], record["block"], record["pid"], record["rc"],
                         record["elapsed"], record["cases"]))
+        #   **死掉的那一块紧跟它自己的 [BLOCK] 行多一行**（写入端 ResultRecorder.text_lines 的排法）。
+        for death in deaths:
+            if (death["module"], death["block"]) == (record["module"], record["block"]):
+                lines.append("[BLOCK-DEATH] module=%s block=%s rc=%s died_on=%s output=%s transcript=%s"
+                             % (death["module"], death["block"], death["rc"], death["died_on"],
+                                death["output"], death["transcript"]))
     for record in perfs:
         lines.append("[PERF] module=%s block=%s elapsed=%.1fs target=%.1fs rc=%s cases=%d"
                      " (a hint, not a verdict)"
@@ -186,6 +195,19 @@ def green_run(count=3, tier="fast"):
 
 DEAD_BLOCK = {"module": "test_alpha", "block": "retry", "pid": None, "rc": 1, "elapsed": 2.0,
               "cases": 0, "status": "unknown"}
+#: 「死得看得见」那一族的现场（票 load/02）：块记录自己多这五格，人读那份多 [BLOCK-DEATH] 那一行、
+#: 外加转录里的 [BLOCK-SCENE]。**名字取自写入端自己的 record_block() 调用**（见
+#: TheDeadBlockIsAShapeFactTest.test_the_writers_own_block_fields_are_all_known：那一条判据把这张
+#: 表与 tests/run_all_report.py 里那一次调用钉在一起，谁加了第六格，这里当场红）。
+DEAD_ON = "test_alpha.AlphaTest.test_03"
+DEATH_ROW = {"module": "test_alpha", "block": "retry", "rc": 1, "died_on": DEAD_ON,
+             "output": "last words of that block on stdout",
+             "transcript": r"C:\tmp\retry.transcript.txt"}
+SCENE_PROBLEM = "the scene could not be written: [Errno 13] Permission denied"
+DIED_BLOCK = {"module": "test_alpha", "block": "retry", "pid": 4244, "rc": 1, "elapsed": 2.0,
+              "cases": 0, "status": "unknown", "dead": True, "died_on": DEAD_ON,
+              "output": DEATH_ROW["output"], "transcript": DEATH_ROW["transcript"],
+              "scene_problems": [SCENE_PROBLEM]}
 LONG_REASON = ("the assertion failed: the reading says 4 while the source of truth says 3 -- and this"
                " reason is deliberately long so that a reader that truncates it is caught right here")
 RED_CASE = {"case": "test_alpha.AlphaTest.test_00", "status": "fail", "reason": LONG_REASON,
@@ -425,6 +447,132 @@ class TheHeaderIsAFreeBagTest(unittest.TestCase):
                         "the twin path points at the machine-readable twin next door")
 
 
+class TheHeaderVerdictCellIsItsOwnWordTest(unittest.TestCase):
+    """头部那一格 verdict（票 load/03）：读成一格、**不重算**，而它的词就是它要说的事。
+
+    这一格为什么值得单判：五个计数里「没有判定」（没有 fail/error，有 unknown）与「判定为否」
+    （有 fail/error）**长得不一样也长得一样** —— 长得一样的是「都不是绿」。区别只有这一格写得出。
+    """
+
+    def setUp(self):
+        self.dir = fresh_dir("verdict-cell")
+        self.tree = os.path.join(TMP, "verdict-cell-tree")
+
+    def green_twins(self, **cells):
+        """一份全绿的真读数 + 头部那一格（不传就一格都不加）。"""
+        return write_green_twins(self.dir, self.tree, stem="20261001T100000Z-fast-j2", **cells)
+
+    def test_the_cell_is_read_as_a_cell_and_kept(self):
+        jsonl, _txt = self.green_twins(verdict="product-red")
+        loaded = readings.load_run(jsonl)
+        self.assertNotIn("verdict", loaded["header_unexpected"],
+                         "the cell the writer emits today must be read as a cell, not reported as an"
+                         " unexpected one: %r" % (loaded["header_unexpected"],))
+        self.assertEqual(loaded["header"]["verdict"], "product-red",
+                         "the cell's own value must be kept as written: %r" % (loaded["header"].get("verdict"),))
+        report = readings.verdict(loaded)
+        self.assertEqual((report["header_verdict"], report["header_verdict_word"]), ("product-red", "product-red"),
+                         "the report must carry the cell and its word for --json consumers: %r"
+                         % ({k: report[k] for k in ("header_verdict", "header_verdict_word")},))
+        code, out, _err = run_tool("verdict", jsonl, "--json")
+        payload = json.loads(out)
+        self.assertEqual(payload["header_verdict_word"], "product-red",
+                         "and the word must survive the JSON exit: %r" % (payload.get("header_verdict_word"),))
+        self.assertEqual(code, 1, "the cell says product-red, so this is not green: rc=%d" % code)
+
+    def test_a_run_that_decided_nothing_is_not_green(self):
+        """反证臂：计数全绿 + 那一格说「没判定」⇒ **不许**叫绿（计数自己看不出这一件事）。"""
+        control = os.path.join(self.dir, "control")
+        os.makedirs(control, exist_ok=True)
+        plain = write_green_twins(control, self.tree, stem="20261001T100000Z-fast-j2")
+        code, out, _err = run_tool("verdict", plain[0])
+        self.assertEqual(code, 0, "the positive control: the same counts with no cell are green (rc=%d)" % code)
+        for word in ("no-verdict", "nothing-ran"):
+            other = os.path.join(self.dir, word)
+            os.makedirs(other, exist_ok=True)
+            path = write_green_twins(other, self.tree, stem="20261001T100000Z-fast-j2", verdict=word)
+            loaded = readings.load_run(path[0])
+            counts = readings.run_counts(loaded)
+            self.assertEqual([counts.get(name) for name in ("failed", "errored", "unknown")], [0, 0, 0],
+                             "the fixture's counts must be green, otherwise this arm proves nothing: %r" % (counts,))
+            self.assertFalse(readings.is_green(loaded),
+                             "a run whose own verdict cell says %r must not be called green" % word)
+            code, out, _err = run_tool("verdict", path[0])
+            self.assertEqual(code, 1, "and it exits 1: word=%s rc=%d" % (word, code))
+            self.assertIn("=> not green", out, "the counts line still says not green: %s" % out)
+            self.assertIn(word, out, "and the cell's own word is printed beside it: %s" % out)
+            self.assertTrue(any("not one case" in note or "nothing was judged" in note or "no module ran" in note
+                                for note in readings.verdict(loaded)["notes"]),
+                            "the notes must say what that word means in a sentence: %r"
+                            % (readings.verdict(loaded)["notes"],))
+
+    def test_the_two_words_are_told_apart_by_every_verb_that_prints_a_verdict(self):
+        """no-verdict（没人判定过）与 product-red（判定为否）在**每一个印判决的动词**里都分得开。"""
+        paths = {}
+        for word in ("product-red", "no-verdict"):
+            directory = os.path.join(self.dir, word)
+            os.makedirs(directory, exist_ok=True)
+            paths[word] = write_green_twins(directory, self.tree, stem="20261001T100000Z-fast-j2", verdict=word)[0]
+        for verb in ("verdict", "failures", "modules"):
+            seen = {}
+            for word, path in paths.items():
+                code, out, _err = run_tool(verb, path)
+                self.assertIn(word, out,
+                              "%s must print the cell's own word (%s): %s" % (verb, word, out))
+                seen[word] = out
+            self.assertNotEqual(seen["product-red"], seen["no-verdict"],
+                                "%s printed the same thing for two different words: %s"
+                                % (verb, seen["product-red"]))
+
+    def test_the_words_are_the_writers_own_code_table(self):
+        """四个词与写入端那张码表是**同一份**：写入端自己加一个词、改一个词，这里当场红。
+
+        名字与值都从 tests/run_all_report.py 里读（那是写入端那张唯一实现的表），抄散文不算数。
+        """
+        source = os.path.join(os.path.dirname(TOOLS), "tests", "run_all_report.py")
+        with open(source, encoding="utf-8") as handle:
+            body = handle.read()
+        words = {}
+        for node in ast.walk(ast.parse(body)):
+            if not isinstance(node, ast.Assign):
+                continue
+            for target in node.targets:
+                if (isinstance(target, ast.Name) and target.id.startswith("RUN_VERDICT_")
+                        and isinstance(node.value, ast.Constant)):
+                    words[target.id] = node.value.value
+        self.assertEqual(sorted(words.values()), sorted(readings.RUN_VERDICT_MEANING),
+                         "the reader's four words must be exactly the writer's four (one code table, two"
+                         " readers); the writer has %r, the reader has %r"
+                         % (sorted(words.values()), sorted(readings.RUN_VERDICT_MEANING)))
+        self.assertIn(readings.RUN_VERDICT_NOT_RECORDED, body,
+                      "the writer's own word for 'this cell carries no verdict' must be the one the reader"
+                      " knows it by: %r" % (readings.RUN_VERDICT_NOT_RECORDED,))
+
+    def test_an_unexpected_cell_and_an_unexpected_word_are_still_reported(self):
+        """这一格**不是**白名单：没见过的格子照旧报出来，没见过的词照旧原样留着、不许硬套判词。"""
+        jsonl, _txt = self.green_twins(**{"verdict": "verdict-of-doom", "scene-count": "3"})
+        loaded = readings.load_run(jsonl)
+        self.assertEqual(loaded["header_unexpected"], ["scene-count"],
+                         "a cell this reader has never heard of must still be reported (kept too): %r"
+                         % (loaded["header_unexpected"],))
+        self.assertEqual(loaded["header"]["scene-count"], "3",
+                         "and kept in the header bag: %r" % (loaded["header"],))
+        report = readings.verdict(loaded)
+        self.assertIsNone(report["header_verdict_word"],
+                          "a word this reader does not know must not be mapped onto a verdict: %r"
+                          % (report.get("header_verdict_word"),))
+        self.assertEqual(report["header_verdict"], "verdict-of-doom",
+                         "the raw value is kept as written: %r" % (report.get("header_verdict"),))
+        self.assertTrue(report["green"],
+                        "and an unknown word does not veto the counts (the reader does not invent a verdict"
+                        " out of a word it cannot read): %r" % (report["notes"],))
+        code, out, _err = run_tool("verdict", jsonl)
+        self.assertEqual(code, 0, "the control: the counts are all green, rc=%d" % code)
+        self.assertIn("verdict=verdict-of-doom", out,
+                      "the output must show the raw word (no invented verdict): %s" % out)
+        self.assertIn("does not know", out, "and say that this reader cannot read that word: %s" % out)
+
+
 class TheDeadBlockIsAShapeFactTest(unittest.TestCase):
     """一块 0 例 rc=1 的块：只给形状事实，永不裁定 flaky。"""
 
@@ -467,6 +615,143 @@ class TheDeadBlockIsAShapeFactTest(unittest.TestCase):
         self.assertIn("no transcripts at all", out,
                       "the machine-readable twin has no transcripts and the reader must say so instead of"
                       " pretending: %s" % out)
+
+    def test_the_dead_blocks_own_fields_are_known_kept_and_visible_in_json(self):
+        """票 load/02 那五格：认得（不许报成未知字段）、留着、并且 --json 里读得到。
+
+        「认得」这件事有个反面：写入端自带的那几格如果落进 unknown_fields，那 reader 就是在用噪声
+        换事实（grep died_on 的人只看到一句「这个字段我不认识」）。正面之外还要看到 --json 那一支：
+        died_on 是这一族里最值钱的一格，消费者要能直接拿到它，而不是从一句话里啃出来。
+        """
+        directory = fresh_dir("dead-block")
+        tree = os.path.join(TMP, "dead-block-tree")
+        run, modules, blocks, cases = red_run()
+        blocks = [dict(row) for row in blocks]
+        blocks[1] = dict(DIED_BLOCK)
+        cells = header_cells(exe_of(tree))
+        path = write_text(os.path.join(directory, "dead.jsonl"),
+                          jsonl_text(cells, run, modules, blocks, cases))
+        loaded = readings.load_run(path)
+        reported = [item["field"] for item in loaded["unknown_fields"] if item["kind"] == "block"]
+        self.assertEqual(reported, [],
+                         "not one of the writer's own block fields may be reported as unknown, got %r"
+                         " (the field table lives in tools/test_readings_model.py)" % (reported,))
+        block = [row for row in loaded["blocks"] if row.get("block") == "retry"][0]
+        self.assertEqual(block["died_on"], DEAD_ON, "died_on must be read as recorded, got %r" % (block,))
+        self.assertIs(block["dead"], True, "dead is a recorded boolean, got %r" % (block["dead"],))
+        self.assertEqual(block["scene_problems"], [SCENE_PROBLEM],
+                         "scene_problems must be kept as the writer wrote it, got %r" % (block,))
+        code, out, _err = run_tool("not-run", path, "--json")
+        self.assertEqual(code, 1, "this reading has a non-passing block: rc=%d" % code)
+        payload = json.loads(out)
+        rows = [row for row in payload["rows"] if row["class"] == "block"]
+        by_item = dict((row["item"], row) for row in rows)
+        self.assertEqual(by_item["test_alpha/retry"]["died_on"], DEAD_ON,
+                         "a --json consumer must get died_on as its own field, got %r" % (rows,))
+        self.assertEqual(by_item["test_alpha/retry"]["scene_problems"], [SCENE_PROBLEM],
+                         "and the scene problems with it, got %r" % (by_item["test_alpha/retry"],))
+        self.assertIsNone(by_item["test_alpha/whole-module"]["died_on"],
+                          "a block that handed its account back has nothing to say here (rc=1 is enough to"
+                          " list it, but no death was recorded): %r" % (by_item["test_alpha/whole-module"],))
+
+    def test_the_two_new_rows_of_the_human_twin_are_read_as_records(self):
+        """人读那份多出来的两行（[BLOCK-DEATH] / [BLOCK-SCENE]）：读成记录，不当散文噪声。
+
+        两种孪生说的是同一件事，所以同一次读里两边都要给得出来：机读那份在块记录的五格上，人读那份
+        在那两行上。这条判据比的就是这两条路给出同一个答案。
+        """
+        directory = fresh_dir("dead-txt")
+        tree = os.path.join(TMP, "dead-txt-tree")
+        run, modules, blocks, cases = red_run()
+        blocks = [dict(entry) for entry in blocks]
+        blocks[1] = dict(DIED_BLOCK)
+        cells = header_cells(exe_of(tree))
+        transcript = {"module": "test_alpha", "block": "retry",
+                      "lines": ["[UNKNOWN] the worker died with rc=1",
+                                "[BLOCK-SCENE] %s" % SCENE_PROBLEM,
+                                "Traceback (most recent call last):",
+                                "SystemExit: 1"]}
+        txt = write_text(os.path.join(directory, "dead.txt"),
+                         txt_text(cells, run, modules, blocks, cases, transcripts=[transcript],
+                                  deaths=[DEATH_ROW]))
+        loaded = readings.load_run(txt)
+        self.assertEqual([item["kind"] for item in loaded["unknown_kinds"]], [],
+                         "the two new marks must be known kinds, not unknown ones: %r"
+                         % (loaded["unknown_kinds"],))
+        self.assertEqual([entry["died_on"] for entry in loaded["block_deaths"]], [DEAD_ON],
+                         "the [BLOCK-DEATH] row must be read as a record (with its own fields), got %r"
+                         % (loaded["block_deaths"],))
+        self.assertEqual(loaded["block_deaths"][0]["transcript"], DEATH_ROW["transcript"],
+                         "a path with spaces in it must survive the read, got %r"
+                         % (loaded["block_deaths"][0],))
+        self.assertEqual([(item["module"], item["block"], item["problem"])
+                          for item in loaded["scene_problems"]],
+                         [("test_alpha", "retry", SCENE_PROBLEM)],
+                         "the [BLOCK-SCENE] line belongs to the block named above it, got %r"
+                         % (loaded["scene_problems"],))
+        code, out, _err = run_tool("not-run", txt, "--all")
+        self.assertEqual(code, 1, "this reading has a non-passing block: rc=%d" % code)
+        self.assertIn("died_on=%s" % DEAD_ON, out,
+                      "the human twin's only source of that fact is its [BLOCK-DEATH] row: %s" % out)
+        self.assertIn(SCENE_PROBLEM, out,
+                      "the scene problem must be named (it is a missing piece, not a verdict): %s" % out)
+        self.assertIn("could not write their scene in full", out,
+                      "and the reader must say in one line what those rows mean: %s" % out)
+
+    def test_the_writers_own_block_fields_are_all_known(self):
+        """字段表与写入端自己的代码钉在一起：谁加了第六格，这里当场红（不是靠抄一遍散文）。
+
+        只认静态看得见的那种调用（显式关键字）。**kwargs 那种拼法读不出来 —— 那就是没覆盖到，这条
+        判据把「覆盖了哪些 kind」写进断言里，免得它悄悄退化成什么都没查。
+        """
+        source = os.path.join(os.path.dirname(TOOLS), "tests", "run_all_report.py")
+        with open(source, encoding="utf-8") as handle:
+            writer = ast.parse(handle.read())
+        found = {}
+        for node in ast.walk(writer):
+            if not isinstance(node, ast.Call):
+                continue
+            func = node.func
+            if not isinstance(func, ast.Attribute) or not func.attr.startswith("record_"):
+                continue
+            keywords = [keyword.arg for keyword in node.keywords if keyword.arg]
+            if len(keywords) != len(node.keywords):
+                continue
+            found[func.attr[len("record_"):].replace("_", "-")] = keywords
+        self.assertIn("block", found,
+                      "the writer's record_block(...) call must be findable with explicit keywords --"
+                      " if it moved or turned into a keyword bag, update this check: %r" % (sorted(found),))
+        missing = {}
+        for kind, keywords in sorted(found.items()):
+            if kind not in readings.KIND_FIELDS:
+                continue
+            unknown = [name for name in keywords if name not in readings.KIND_FIELDS[kind]]
+            if unknown:
+                missing[kind] = unknown
+        self.assertEqual(missing, {},
+                         "the reader's field table must know every field the writer records (add them to"
+                         " tools/test_readings_model.py if the reader should know them, or tell the lead if"
+                         " it should not); kinds this check covered: %r" % (sorted(found),))
+
+    def test_an_unknown_block_field_is_still_reported_and_kept(self):
+        """反证：这张表不是白名单 —— 写入端以后加第六格时，它照旧报出来并留着。"""
+        directory = fresh_dir("dead-extra")
+        tree = os.path.join(TMP, "dead-extra-tree")
+        run, modules, blocks, cases = red_run()
+        blocks = [dict(entry) for entry in blocks]
+        blocks[1] = dict(DIED_BLOCK, mystery_scene=7)
+        cells = header_cells(exe_of(tree))
+        path = write_text(os.path.join(directory, "dead-extra.jsonl"),
+                          jsonl_text(cells, run, modules, blocks, cases))
+        loaded = readings.load_run(path)
+        reported = [item["field"] for item in loaded["unknown_fields"] if item["kind"] == "block"]
+        self.assertIn("mystery_scene", reported,
+                      "a field this reader does not know must still be reported, got %r" % (reported,))
+        block = [entry for entry in loaded["blocks"] if entry.get("block") == "retry"][0]
+        self.assertEqual(block.get("mystery_scene"), 7,
+                         "and kept on the record it came from, got %r" % (block,))
+        self.assertEqual(block["died_on"], DEAD_ON,
+                         "the known fields around it are unaffected, got %r" % (block,))
 
     def test_the_two_accounts_are_reported_and_never_reconciled(self):
         loaded = readings.load_run(self.path)
@@ -898,6 +1183,29 @@ class TheToolIsAShapeOfToolsTest(unittest.TestCase):
         for verb in ("verdict", "failures", "modules", "not-run", "compare", "timing", "latest", "find"):
             self.assertIn(verb, out, "the verbs the ticket asks for have to be reachable: %s missing" % verb)
         self.assertIn("exit codes", out, "the help states the exit codes")
+
+    def test_the_entry_re_exports_every_public_name_of_the_parts(self):
+        """入口把每一份里定义的公开名字都再导出了一遍 —— 拆开之后各自长出来的新名字也算。
+
+        这条臂是给**以后**的：拆完的那一天各份还会长新名字（这一票就长了十来个），入口那几张名单
+        是手写的，手写的名单一定会漂。名字在这里从各份自己的源码里数出来，不抄一遍。
+        """
+        missing = {}
+        for path in sorted(glob.glob(os.path.join(os.path.dirname(TOOLS), "tools",
+                                                  "test_readings_*.py"))):
+            defined = []
+            for node in ast.parse(open(path, encoding="utf-8").read()).body:
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    defined.append(node.name)
+                elif isinstance(node, ast.Assign):
+                    defined.extend(target.id for target in node.targets if isinstance(target, ast.Name))
+            gone = sorted(name for name in defined
+                          if not name.startswith("_") and not hasattr(readings, name))
+            if gone:
+                missing[os.path.basename(path)] = gone
+        self.assertEqual(missing, {},
+                         "every public name a part defines must still be reachable as test_readings.<name>"
+                         " (the entry re-exports them; add the new names there): %r" % (missing,))
 
     def test_the_reader_is_not_in_the_writers_path(self):
         """读数的读者不许进跑档位那条路：runner 那一族 import 的名单里没有它。"""

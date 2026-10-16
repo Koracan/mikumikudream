@@ -57,29 +57,41 @@ FORMAT_VERSION_NOTE = ("the result file carries no format_version cell today (th
 
 # ============================ 记录的字段名（按 kind 读，不按行序、不假定字段集合） ============================
 
-#: 记录种类。header 是自由键值袋（没有字段表），其余六种各有一张字段表。
-ROW_KINDS = ("run", "stage", "module", "block", "perf", "case")
+#: 记录种类。header 是自由键值袋（没有字段表），其余七种各有一张字段表。
+#: 「这一块死得看得见」那一族（票 load/02）：块记录自己带 dead / died_on / output / transcript /
+#: scene_problems 五格，人读那份多一行 [BLOCK-DEATH]（紧跟它自己的 [BLOCK] 行），而「这一块没能把
+#: 自己的现场写全」在人读那份是转录里的 [BLOCK-SCENE] 行、在机读那份是同一格 scene_problems。
+ROW_KINDS = ("run", "stage", "module", "block", "block-death", "perf", "case")
 KIND_FIELDS = {
     "run": ("tier", "jobs", "elapsed", "cases", "passed", "failed", "errored", "skipped", "unknown"),
     "stage": ("name", "ran", "rc", "elapsed", "command", "why"),
     "module": ("module", "cases", "blocks", "window_cold_starts", "cold_start_budget", "status"),
-    "block": ("module", "block", "pid", "rc", "elapsed", "cases", "status"),
+    #   dead：这一块没交回一份完整的账（非零退出 / 被杀 / 连清单都没交回来）—— **不是判决**，
+    #   它的判决是「块内用例记未判定」。
+    #   died_on：它最后停在的那一例（"-" = 停下时没有用例在跑；"none" = 连用例清单都没交回来）；
+    #   被硬杀的块也留得住这一格，因为它早就写在磁盘上了。
+    #   output / transcript：捕获到的输出尾部（一行化）与那一块自己的转录路径（没有就是 "-"）。
+    "block": ("module", "block", "pid", "rc", "elapsed", "cases", "status",
+              "dead", "died_on", "output", "transcript", "scene_problems"),
+    #   人读那份的 [BLOCK-DEATH] 行 —— 与上面那五格**同源**（写入端一个 record() 渲染两次）。
+    "block-death": ("module", "block", "rc", "died_on", "output", "transcript"),
     "perf": ("module", "block", "elapsed", "target", "rc", "cases"),
     "case": ("case", "status", "reason", "elapsed", "module"),
 }
-PLURAL = {"run": "runs", "stage": "stages", "module": "modules",
-          "block": "blocks", "perf": "perfs", "case": "cases"}
+PLURAL = {"run": "runs", "stage": "stages", "module": "modules", "block": "blocks",
+          "block-death": "block_deaths", "perf": "perfs", "case": "cases"}
 
 # ---- 头部：今天写入端发的那几格 / 已经退场的那格 / 提案里还没落的那几格 ----
 HEADER_CELLS_TODAY = ("tier", "tier-requested", "jobs", "pattern", "exe", "exe-mtime", "stale", "utc",
                       "perf-target", "stall-timeout", "prestage", "prestage-command", "collected",
-                      "not-run", "compare")
+                      "not-run", "compare", "verdict")
 #: 写入端几小时前删掉的那一格（老读数里还在）。**不假定它**，但它出现时要认出来并留着。
 HEADER_CELLS_RETIRED = ("load",)
 #: 写入端票 02 的提案（今天没有 ⇒ 如实说缺）。解析器**不**依赖它们。
 HEADER_CELLS_PROPOSED = ("run_id", "checkout", "branch", "head", "dirty", "exe_sha256", "exe_mtime", "cpu_count")
 #: 解析器**想问**的那几格（问不到就按缺说）。这是「读者想问什么」，不是「格式保证什么」。
-HEADER_CELLS_ASKED = ("run_id", "tier", "utc", "exe", "checkout", "branch", "head", "dirty", "compare")
+HEADER_CELLS_ASKED = ("run_id", "tier", "utc", "exe", "checkout", "branch", "head", "dirty", "compare",
+                     "verdict")
 #: 问不到时读者**怎么退**（每一格一句，让「缺」这件事有下文）。
 HEADER_FALLBACK = {
     "run_id": "derived from the result file name (the writer records no run_id today)",
@@ -91,11 +103,39 @@ HEADER_FALLBACK = {
     "head": "asked of that tree's own git (read-only)",
     "dirty": "asked of that tree's own git (read-only)",
     "compare": "nothing is ignored: compare reports every difference it can see",
+    "verdict": "the counts decide (the file records no verdict cell, so nothing else can)",
 }
 
+# ---- 头部那一格 verdict（票 load/03）：这一次整跑**产出了什么** ----
+#: 写入端 run_all_report.run_verdict 那张码表的四个词（与整跑的退出码**同源**，一处实现）。读者
+#: **不重算**它：文件没写这一格就是没写（老读数一个都没有），它写什么词就读什么词。
+RUN_VERDICT_GREEN = "green"
+RUN_VERDICT_PRODUCT_RED = "product-red"
+RUN_VERDICT_NO_VERDICT = "no-verdict"
+RUN_VERDICT_NOTHING_RAN = "nothing-ran"
+#: 写入端拿不到判决时那一格的字面：格子在、话没说 —— 不许把它当成一个判词。
+RUN_VERDICT_NOT_RECORDED = "(not recorded)"
+#: 四个词各自的意思（照写入端码表那一段话）。读者把**词**与它的意思一起印出来：「这一次没有判定」
+#: 与「判定为否」在五个计数上长得一样（都没有 fail/error），只有这一格分得开。
+RUN_VERDICT_MEANING = {
+    RUN_VERDICT_GREEN: "the run judged and nothing is red",
+    RUN_VERDICT_PRODUCT_RED: "the product was judged red (there is a failure or an error)",
+    RUN_VERDICT_NO_VERDICT: "the run decided nothing (nothing is red and something is undetermined)",
+    RUN_VERDICT_NOTHING_RAN: "nothing ran at all",
+}
+
+
+def verdict_cell(readings):
+    """头部那一格 verdict = 读成 (原样的值, 认得的那个词或 None)。
+
+    认不出来的写法（包括写入端的 '(not recorded)'）原样给出、词给 None —— 不硬套一个判词上去。
+    """
+    raw = readings["header"].get("verdict")
+    return raw, (raw if raw in RUN_VERDICT_MEANING else None)
+
 # ---- 人读那份里的行首标记 -> 记录种类 ----
-MARK_KIND = {"RUN": "run", "STAGE": "stage", "MODULE": "module",
-             "BLOCK": "block", "PERF": "perf", "CASE": "case"}
+MARK_KIND = {"RUN": "run", "STAGE": "stage", "MODULE": "module", "BLOCK": "block",
+             "BLOCK-DEATH": "block-death", "PERF": "perf", "CASE": "case"}
 KIND_MARK = dict((kind, mark) for mark, kind in MARK_KIND.items())
 KIND_MARK["header"] = "HEADER"
 
@@ -119,6 +159,11 @@ TXT_ROW_RE = {
                          r"window_cold_start_budget=(?P<cold_start_budget>\S+)$"),
     "block": re.compile(r"^\[BLOCK\] module=(?P<module>\S+) block=(?P<block>\S+) pid=(?P<pid>\S+) "
                         r"rc=(?P<rc>\S+) elapsed=(?P<elapsed>\S+) cases=(?P<cases>\d+)$"),
+    #   形状与写入端自己那张表同源（tests/test_run_all_result_file.py 的 DEATH_ROW）：died_on 是个
+    #   没有空白的 token（用例全名 / "-" / "none"），output 与 transcript 允许有空格（路径里有空格）。
+    "block-death": re.compile(r"^\[BLOCK-DEATH\] module=(?P<module>\S+) block=(?P<block>\S+) "
+                              r"rc=(?P<rc>\S+) died_on=(?P<died_on>\S+) output=(?P<output>.*) "
+                              r"transcript=(?P<transcript>.*)$"),
     "perf": re.compile(r"^\[PERF\] module=(?P<module>\S+) block=(?P<block>\S+) elapsed=(?P<elapsed>\S+) "
                        r"target=(?P<target>\S+) rc=(?P<rc>\S+) cases=(?P<cases>\d+) "
                        r"\(a hint, not a verdict\)$"),
@@ -130,11 +175,14 @@ TXT_ROW_RE = {
 RAN_LINE_RE = re.compile(r"^Ran \d+ tests? in \d+(?:\.\d+)?s$")
 #: 转录里 [SKIP-CENSUS] 开头的行同理（契约点名的另一种）。
 SKIP_CENSUS_MARK = "[SKIP-CENSUS]"
+#: 转录里这一块**自己交代**的写盘失败（票 load/02）：块没来得及把现场写全时自己说出来的一句；
+#: 机读那份是同一个 block 记录上的 scene_problems 那一格。两种都收进 readings["scene_problems"]。
+BLOCK_SCENE_MARK = "[BLOCK-SCENE]"
 
 _INT_KEYS = ("cases", "passed", "failed", "errored", "skipped", "unknown",
              "blocks", "window_cold_starts", "pid", "rc", "jobs")
 _SECONDS_KEYS = ("elapsed", "target")
-_BOOL_KEYS = ("ran",)
+_BOOL_KEYS = ("ran", "dead")
 _STRING_KEYS = ("tier", "module", "block", "case", "status", "name", "command", "why", "reason")
 #: 读者自己往记录上挂的**记账**格（人读那份的原始耗时文本）：它不是写入端的字段，别报成未知字段。
 READER_OWN_FIELDS = ("elapsed_text",)
@@ -224,7 +272,9 @@ def _blank_readings(path, fmt):
         "header_absent": [],
         "header_retired": [],
         "header_unexpected": [],
-        "runs": [], "stages": [], "modules": [], "blocks": [], "perfs": [], "cases": [],
+        "runs": [], "stages": [], "modules": [], "blocks": [], "block_deaths": [], "perfs": [],
+        "cases": [],
+        "scene_problems": [],
         "unknown_kinds": [],
         "unknown_fields": [],
         "unparsed": [],
@@ -278,7 +328,29 @@ def _finish_readings(readings):
     for item in readings["unknown_fields"]:
         readings["problems"].append("a record of kind %s carries a field this reader does not know: %s (kept)"
                                     % (item["kind"], item["field"]))
+    readings["scene_problems"] = _scene_problems(readings)
     return readings
+
+
+def _scene_problems(readings):
+    """这一趟里「哪一块没能把它自己的现场写全」—— 两种孪生说同一件事，收成**同一张单子**。
+
+    机读那份：块记录上的 scene_problems 那一格（写入端自己合成的：块自己说的 + 父进程说的「磁盘上
+    那一份不是这一趟写的」）。人读那份：同一批事实渲染成转录里那几行 [BLOCK-SCENE]（它落在**转录**
+    那一节，块名在它上面那行 ----- 分隔里，所以这里按块归属）。两处都是**形状事实**，不是判决。
+    """
+    problems = []
+    for block in readings["blocks"]:
+        for problem in block.get("scene_problems") or []:
+            problems.append({"module": block.get("module"), "block": block.get("block"),
+                             "problem": ONE_LINE(problem)})
+    for chunk in readings["transcripts"]:
+        for line in chunk["lines"]:
+            stripped = line.strip()
+            if stripped.startswith(BLOCK_SCENE_MARK + " "):
+                problems.append({"module": chunk["module"], "block": chunk["block"],
+                                 "problem": stripped[len(BLOCK_SCENE_MARK) + 1:].strip()})
+    return problems
 
 
 def limit_of(args, default=DEFAULT_LIMIT):
