@@ -10,7 +10,7 @@ import time
 
 from run_all_collect import (COMPARE_NOTE, DEFAULT_PATTERN, RESULTS_DIRNAME, STAGE_MARK,
                              WINDOW_COLD_START_BUDGETS, buckets_text, case_count,
-                             perf_target_text, run_label, stall_timeout_text)
+                             perf_target_text, run_label, squash_lines, stall_timeout_text)
 from run_all_graph import fmt_time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -102,6 +102,47 @@ def unattributed_note(item):
     return "%s%s (%s): %s" % (item["case"], detail, item["status"], item["reason"])
 
 
+def block_is_dead(rc, report):
+    """这一块**死掉了**没有：它没有交回一份完整的账（`status=done`）就是死了。
+
+    父进程手上唯一能问的东西就是块自己最后写下的那一份现场 —— 非零退出、被杀、连用例清单都没交
+    回来，三种都落在这一条上。**这不是判决**：判决是「这一块的用例记未判定」，那件事由 classify 与
+    module_account 管；这里只说「它没交出账，所以现场值得收回来」。
+    """
+    return bool((report or {}).get("status") != "done" or rc != 0)
+
+
+def died_on_text(block):
+    """这一块**死在哪一例** —— 结果的三个取值，名字就是判词：
+
+      * `<用例名>`：块自己那份现场最后一次重写时说「正在跑的就是这一例」。那一次重写发生在这一例
+        **开始**的时候（unittest 的 stopTest 挂在 finally 上，所以死在一条用例里时它也来不及说
+        「这一条结束了」），所以它的意思是**它最后停在的那一例** —— 它到底跑完了没有，看那一块转录
+        尾巴里这一行有没有 `... ok`；
+      * `-`：它一条用例都还没开始跑（或者它根本没死：块好好跑完了也走这一格）；
+      * `none`：它连用例清单都没交回来（现场里没有 cases 那一格）—— 一例都点不了名。
+
+    读的是**块自己写下的**那一份现场（`report["case"]`），不是父进程的计划：被硬杀的块来不及回答
+    任何问题，可它早就把答案写在磁盘上了。
+    """
+    if not block.get("handed_back_cases"):
+        return "none"
+    return block.get("case") or "-"
+
+
+def died_on_clause(block):
+    """判词里「死在哪一例」那半句：只有**真的死了**的块才有这半句。
+
+    三种情况下不说：这一块没死（比如「跑错了块」那种结论作废的块照旧是 rc=0、账也交回来了）、
+    它停下时没有用例在跑（`-`）、它连清单都没交回来（`none` —— 那件事由 block_lines 里
+    「(the case list was not handed back)」那一句点名，同一件事只说一处说法）。
+    """
+    if not block.get("dead"):
+        return ""
+    where = died_on_text(block)
+    return "" if where in ("none", "-") else "; it died while it was on %s" % where
+
+
 def classify(results, plans):
     """每个**块**的结论，再聚成每个模块的结论（一个模块 = 它声明的块）。
 
@@ -110,9 +151,19 @@ def classify(results, plans):
     blocks = {}
     for result in results:
         report = result["report"] or {}
+        #   块自己那份现场说的「它正跑在哪一例」（startTest 写下的那一格）：被硬杀 / 自杀的块来
+        #   不及回答任何问题，可它早就把答案写在磁盘上了 —— 所以这一格是**读**来的，不是问来的。
+        handed_back_cases = isinstance(report.get("cases"), list)
         entry = {"module": result["module"], "block": result["block"], "slot": result["slot"],
                  "rc": result["rc"], "tail": result["tail"],
                  "elapsed": result["elapsed"], "pid": result["pid"],
+                 #   「死得看得见」那一半：退出码（rc）、**捕获到的输出**、死在哪一例、那一块的转录。
+                 "dead": block_is_dead(result["rc"], report),
+                 "output": list(result.get("output") or []),
+                 "transcript": result.get("transcript"),
+                 "transcript_tail": list(result.get("transcript_tail") or []),
+                 "handed_back_cases": handed_back_cases,
+                 "case": report.get("case") or "",
                  #   这一块是不是被**停滞检测**杀掉的（有它自己那一句判词）：有就整块记未判定。
                  "stall": result.get("stalled"),
                  # 崩在收集之前的 worker 交不回用例名，这时用**父进程计划里**那一块的名单点名。
@@ -207,13 +258,18 @@ def classify(results, plans):
 
 
 def worker_death_line(entry):
+    """一个块**怎么死的**：退出码 + 最后一行输出 + （点得出来时）它死在哪一例。
+
+    最后一行读的是**两股输出合起来**的尾部（stdout 与 stderr）：块的输出在用例跑起来之后走它自己
+    的转录，而死在这些之外的块（连清单都没交回来）就只剩父进程这里捕获到的那一份。
+    """
     if entry["rc"] is None:
         how = "would not start"
     else:
         how = "died with rc=%s" % entry["rc"]
     if entry["tail"]:
         how += " (last line: %s)" % entry["tail"]
-    return how
+    return how + died_on_clause(entry)
 
 
 def block_note(block):
@@ -223,8 +279,9 @@ def block_note(block):
     读到的判决与 [RUN] 数出来的判决必须是同一份账。
     """
     if block.get("stall"):
-        #   整块是**停滞检测**杀掉的：那一句判词自己就说清了「没有任何新块启动」与那个数。
-        return block["stall"]
+        #   整块是**停滞检测**杀掉的：那一句判词自己就说清了「没有任何新块启动」与那个数 ——
+        #   而「死在那一例」是块自己写下的（被杀之前），所以它照旧点得出来。
+        return block["stall"] + died_on_clause(block)
     if block["status"] == "mismatch":
         return ("worker %d did not run the block it was supposed to (the parent asked for %s / %s,"
                 " the child handed back %s / %s%s)"
@@ -260,6 +317,8 @@ class ResultRecorder(object):
         [STAGE]  … 前置阶段：**不管它跑没跑**都有一行（ran=0 时耗时记 0.0s，理由写清为什么没跑）
         [MODULE] … 逐模块：条数、耗时、窗口冷启次数与预算
         [BLOCK]  … **逐块一行**：模块 / 块名 / pid / rc / 耗时 / 用例数
+        [BLOCK-DEATH] … **死掉的块多一行**（紧跟它自己的 [BLOCK] 行）：退出码 / 死在哪一例 /
+                  捕获到的输出尾部 / 那一块的转录路径（块没死时这一行不出现）
         [PERF]   … **超目标时长的块一行**（提示，不是判据：它不参与任何判决，JSONL 走 kind:"perf"）
         [CASE]   … **一条用例一行**：稳定前缀 + 模块 + 用例名 + 判决 + 耗时（+ 判决的第一条理由）
 
@@ -333,6 +392,10 @@ class ResultRecorder(object):
             lines.append(format_module_row(module))
             for row in blocks_by_module.get(name, []):
                 lines.append(format_block_row(row))
+                #   **死得看得见**：死掉的那一块紧跟它自己的 [BLOCK] 行后面多一行（退出码、死在
+                #   哪一例、捕获到的输出尾部、那一块的转录路径）。活着的块不多这一行。
+                if row.get("dead"):
+                    lines.append(format_block_death_row(row))
             #   超目标的那几块紧跟在它们自己的 [BLOCK] 行后面：那一行说「它花了多久」，这一行
             #   说「它超了没有」，两块挨在一起才读得出「超的是哪一块」。
             for row in perfs_by_module.get(name, []):
@@ -392,6 +455,21 @@ def format_block_row(row):
     （一个进程就是一个块，[WORKER] 的信息是它的子集）。"""
     return ("[BLOCK] module=%s block=%s pid=%s rc=%s elapsed=%.1fs cases=%d"
             % (row["module"], row["block"], row["pid"], row["rc"], row["elapsed"], row["cases"]))
+
+
+def format_block_death_row(row):
+    """一块**死掉**时那一行：模块 / 块名 / 退出码 / 死在哪一例 / 捕获到的输出尾部 / 那一块的转录。
+
+    紧跟在它自己的 [BLOCK] 行后面（与 [PERF] 同一种排法）：[BLOCK] 那一行说「它是谁、跑了多久、
+    几例」，这一行说「它是怎么死的、现场在哪」。块没死时这一行**不出现**（正常的跑照旧只有 [BLOCK]）。
+
+    三格都是**读**来的，不是问来的：退出码是父进程手上那个进程的，死在哪一例与输出尾部来自块自己
+    写下的现场（被硬杀 / 自杀的块也留得住）。output= 是**单行化**的那几行尾部 —— 多行会把这一行
+    切成两半，而它要能被 grep；完整的那几行在同一个块的 [BLOCK-OUTPUT] 那一段里。
+    """
+    return ("[BLOCK-DEATH] module=%s block=%s rc=%s died_on=%s output=%s transcript=%s"
+            % (row["module"], row["block"], row["rc"], row["died_on"],
+               row["output"] or "-", row["transcript"]))
 
 
 def format_perf_row(row):
@@ -459,7 +537,31 @@ def block_lines(entry):
         lines.append("[FAIL] %s: %s" % (verdict_label(item), item["reason"]))
     for item in entry["errors"]:
         lines.append("[ERROR] %s: %s" % (verdict_label(item), item["reason"]))
+    lines.extend(dead_block_evidence(entry))
     lines.append(entry["text"].rstrip("\n"))
+    return lines
+
+
+def dead_block_evidence(entry):
+    """死掉的那一块的两份现场：**捕获到的输出**与它**自己的转录**（各留尾部，全文在两个路径上）。
+
+    这一段的用处就是「重跑一次」不再是唯一的查现场手法：文件里读得到它死前最后写了什么、它当时
+    在跑哪一例（[BLOCK-DEATH] 那一行），以及它自己那份转录的尾巴；全文在旁边那个
+    `.json` / `.transcript.txt` 里（落点是唯一那个 scratch 根，整跑不删）。
+    """
+    if not entry.get("dead"):
+        return []
+    lines = []
+    if entry.get("output"):
+        lines.append("[BLOCK-OUTPUT] what this block printed outside its own transcript (tail, %d line(s)):"
+                     % len(entry["output"]))
+        for line in entry["output"]:
+            lines.append("[BLOCK-OUTPUT]   %s" % line)
+    if entry.get("transcript_tail"):
+        lines.append("[BLOCK-TRANSCRIPT] the tail of this block's own transcript (%s);"
+                     " the whole transcript is at that path" % (entry["transcript"] or "?"))
+        for line in entry["transcript_tail"]:
+            lines.append("[BLOCK-TRANSCRIPT]   %s" % line)
     return lines
 
 
@@ -638,7 +740,15 @@ def record_into(recorder, entries, order, prestage, args, jobs, counts, elapsed,
         for block in entry["blocks"]:
             recorder.record_block(module=name, block=block["block"], pid=block["pid"], rc=block["rc"],
                                   elapsed=block["elapsed"], cases=len(block["cases"]),
-                                  status=block["status"])
+                                  status=block["status"],
+                                  #   「死得看得见」那四格与人读那份的 [BLOCK-DEATH] 行同源：
+                                  #   两份产物都是这一个 record() 的渲染（不许两处各拼一次）。
+                                  dead=block["dead"],
+                                  died_on=died_on_text(block),
+                                  #   两个「空」都渲染成 "-"：这一格在人读那份与机读那份里
+                                  #   是**同一个值**（两处各写一遍空值的表示法一定会漂）。
+                                  output=squash_lines(block["output"]) or "-",
+                                  transcript=block["transcript"] or "-")
         for row in case_rows(name, entry):
             recorder.record_case(**row)
     return recorder

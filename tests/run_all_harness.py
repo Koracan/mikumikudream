@@ -214,6 +214,20 @@ def apply_edits(texts, edits):
     return texts
 
 
+def patch_repo(repo, edits):
+    """就地改**已经造好的**那棵假仓库里的 runner 副本（改的必须是整族里唯一的那一处）。
+
+    与 make_repo 的 edits 同一套断言，区别只是**不再重建**那棵树：判据要在**同一条落点**上跑第二趟
+    （上一趟留在那里的产物还在），所以不能把仓库删了重造。
+    """
+    tests_dir = os.path.join(repo, "tests")
+    texts = {}
+    for name in RUNNER_PARTS:
+        with open(os.path.join(tests_dir, name), "r", encoding="utf-8") as handle:
+            texts[name] = handle.read()
+    write_runner_family(tests_dir, apply_edits(texts, edits))
+
+
 def make_repo(name, modules, edits=(), ninja=("mmdm.exe",), gui_exe=False, src="// fake\n",
               registries=None):
     repo = os.path.join(TMP, name)
@@ -252,12 +266,17 @@ def runner_argv(repo, *args):
 
 
 def run(repo, *args, **kwargs):
+    """跑一趟假仓库的整跑，等它结束 -> CompletedProcess。
+
+    **这里没有超时**（本票）：一次假仓库的整跑要是卡住了，那是 runner 自己那道**停滞检测**的
+    事 —— 判据不该在它旁边再放一道自己的界（界只有一道，而且那一道读的是「整跑有没有在推进」）。
+    判据要让那道界提前落刀，就走它的环境口子（`$MMDM_TEST_STALL_TIMEOUT`）。
+    """
     env = dict(os.environ)
     env.update(fake_ninja_env_from(repo))
     env.update(kwargs.pop("env", None) or {})
     return subprocess.run(runner_argv(repo, *args), capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=kwargs.pop("timeout", 900),
-                          cwd=repo, env=env)
+                          encoding="utf-8", errors="replace", cwd=repo, env=env)
 
 
 def start(repo, *args, **kwargs):
@@ -273,12 +292,13 @@ def start(repo, *args, **kwargs):
                             errors="replace", cwd=repo, env=env)
 
 
-def finish(proc, timeout=900):
+def finish(proc):
     """等一份 start() 起来的整跑结束 -> (returncode, stdout, stderr)。
 
-    返回的是与 run() 同一种三元组，判据于是能用同一套读法看这两条缝。
+    返回的是与 run() 同一种三元组，判据于是能用同一套读法看这两条缝。**这里也没有超时**：
+    与 run() 同一条理由 —— 卡住是停滞检测的事。
     """
-    stdout, stderr = proc.communicate(timeout=timeout)
+    stdout, stderr = proc.communicate()
     return proc.returncode, stdout or "", stderr or ""
 
 

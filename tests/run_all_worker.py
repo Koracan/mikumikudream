@@ -15,7 +15,7 @@ import unittest
 from run_all_collect import (COLD_START_COMMAND_SAMPLE, DEFAULT_PATTERN, FOREIGN_ENV,
                              TimedTextResult, WINDOW_BINARY_NAME, case_name, guarded_suite,
                              class_id, holder_cases, iter_cases, module_names, module_suite,
-                             subtest_of, tier_modules)
+                             subtest_of, tier_modules, transcript_of)
 from run_all_plan import declaration_of, partition_digest, partition_problems, plan_blocks
 from run_all_report import flat_reason, reason_first_line
 
@@ -108,6 +108,134 @@ def read_report(path):
         return None
 
 
+class TranscriptStream(object):
+    """unittest 与用例自己打印的东西的落点：**既进内存，也立刻落到转录文件上**。
+
+    内存那份照旧并进交回父进程的 report（结果文件里逐模块的转录就是它）；磁盘那份是给「块再也交
+    不回任何东西」的那几种死法留的现场 —— 所以每写一次 flush 一次：硬杀与 `os._exit` 都不会替你
+    flush，而恰恰是它们最需要这份东西留下来。
+    """
+
+    def __init__(self, handle=None, path=None):
+        self._memory = io.StringIO()
+        self._handle = handle
+        self.path = path
+
+    def write(self, text):
+        if not isinstance(text, str):
+            text = str(text)
+        self._memory.write(text)
+        if self._handle is not None:
+            self._handle.write(text)
+            self._handle.flush()
+        return len(text)
+
+    def writelines(self, lines):
+        for line in lines:
+            self.write(line)
+
+    def flush(self):
+        if self._handle is not None:
+            self._handle.flush()
+
+    def getvalue(self):
+        return self._memory.getvalue()
+
+    def isatty(self):
+        return False
+
+
+class SceneWriter(object):
+    """一块**自己**那份现场：整跑不向块问任何事，块边跑边写。
+
+    两份产物，落点都在唯一那个 scratch 根下（`scene_dir()` 那个目录）：
+
+      * **现场**（`--_report` 那个 JSON）：块一起来就写第一份，交清单时写第二份，之后**每条用例
+        一开始就重写一次**（`case` 那一格 = 它正跑在哪一例）。于是块非零退出 / 被杀 / 自杀时，
+        父进程读到的那一份**就是它最后写下的那一份**，「死在哪一例」不必问任何人。
+      * **转录**（同目录、同主干、`.transcript.txt`）：unittest 的 verbose 行与用例自己打印的东西
+        流式写下去，写一次落一次盘。
+
+    `begin()` 里就把转录**建出来**是为了指针不撒谎：父进程写下的 transcript= 那个路径从块一起来
+    就存在，哪怕这一块在收清单之前就死了（那时它是个空文件）。
+    """
+
+    def __init__(self, report_path):
+        self.report_path = report_path
+        self.transcript_path = transcript_of(report_path) if report_path else None
+        self.base = {}
+        self._handle = None
+
+    def begin(self):
+        """块一起来：建转录、写第一份现场（这时还不知道自己管哪些用例）。"""
+        if not self.report_path:
+            return
+        self._open_transcript()
+        self.rewrite(status="starting", pid=os.getpid())
+
+    def start(self, payload):
+        """交清单：从这一刻起「这一块管哪些用例」在磁盘上了。"""
+        self.base = dict(payload)
+        self.rewrite()
+
+    def note_case(self, name):
+        """这一块**正在跑**哪一例：只由 startTest 调用（一条用例开始写一次）。
+
+        为什么**不**在 stopTest 里把它清掉：unittest 的 stopTest 挂在 TestCase.run 的 finally
+        上，所以「一条用例把整块带走」（例如它自己 `os._exit`、或者它抛了一个 unittest 不接的
+        异常）都会先经过 stopTest —— 清掉就等于把「它死在那一例」这件事擦掉。于是这一格的语义
+        是**「它最后一次说自己正在跑的那一例」**：块死在一条用例里时它正是那一例，块没跑到任何
+        用例时它是空的。
+        """
+        if not self.base:
+            return
+        self.rewrite(case=name)
+
+    def finish(self, payload):
+        self.base = dict(payload)
+        self.rewrite()
+
+    def rewrite(self, **fields):
+        write_report(self.report_path, dict(self.base, **fields))
+
+    def stream(self):
+        """转录的写入口（unittest 的 stream 与用例自己的 print 都往这里走）。"""
+        return TranscriptStream(self._handle, self.transcript_path)
+
+    def close(self):
+        if self._handle is not None:
+            self._handle.close()
+            self._handle = None
+
+    def _open_transcript(self):
+        if not self.transcript_path:
+            return
+        parent = os.path.dirname(self.transcript_path)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        self._handle = open(self.transcript_path, "w", encoding="utf-8", newline="\n")
+
+
+def scene_result(scene):
+    """一个**绑定了这一块现场**的 result 类：一条用例开始时把现场重写一次。
+
+    只加这一件事 —— 逐用例耗时、跳过、子测试那套语义一个字都不动（它继承 TimedTextResult）。
+    为什么是工厂而不是模块级类加一个类属性：一个进程一块、只有一个现场，这件事写在类型上，
+    不靠调用方记得装。
+    """
+
+    class _SceneResult(TimedTextResult):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.scene = scene
+
+        def startTest(self, test):
+            super().startTest(test)
+            self.scene.note_case(case_name(test))
+
+    return _SceneResult
+
+
 def verdict_record(case, subtest, reason):
     """一条判决记录：`case` 是**判决落在哪条用例上**，`subtest` 是它落在哪一条子测试里（只影响打印）。"""
     return {"case": case, "subtest": subtest, "reason": reason}
@@ -193,6 +321,11 @@ def worker_main(args):
     if index is None or total is None or index < 1 or total < 1:
         print("[FAIL] --_shard has the shape i/n (i-th of n): %r" % (args._shard,), file=sys.stderr)
         return 2
+    #   块自己那份现场（唯一那个 scratch 根下）：**在下面任何一处可能死的地方之前**就开出来。
+    #   「死得看得见」要的正是块**死之前**已经写下的东西：块一起来，转录那个文件就在磁盘上了
+    #   （哪怕这一块在收到用例清单之前就死 —— 那时它是个空文件），而每跑一条用例现场重写一次。
+    scene = SceneWriter(args._report)
+    scene.begin()
     #   pattern 覆盖时父子算的是**同一份**收集集：worker 走 pattern 收集，否则走档位收集。
     #   否则块数会不一致，既有代码会当场报 the plans do not line up。
     pattern = args.pattern or DEFAULT_PATTERN
@@ -236,13 +369,13 @@ def worker_main(args):
     block_cases = [(case, classes_of.get(case, "")) for case in ran]
     payload = {"module": name, "block": block_name, "pid": os.getpid(), "status": "running",
                "cases": list(ran), "foreign": foreign}
+    #   交清单：从这一刻起「这一块管哪些用例」在磁盘上了（父进程从那以后不必再向块问任何事）。
+    scene.start(payload)
     if drift:
-        payload.update({"status": "drift", "drift": drift})
-        write_report(args._report, payload)
+        scene.rewrite(status="drift", drift=drift)
         for problem in drift:
             print("[FAIL] %s" % problem, file=sys.stderr)
         return 2
-    write_report(args._report, payload)
 
     watch = ForeignBinaryWatch(foreign)
     if foreign:
@@ -250,11 +383,12 @@ def worker_main(args):
     # 窗口冷启的账：数的是真的进程启动，与 foreign 那个钩子各管一件事，可以叠加。
     cold = WindowColdStartCounter()
     cold.install()
-    stream = io.StringIO()
-    # 转录要等于“今天那一条 stdout”：用例自己打的东西也算证据，所以连它们一起收进来。
+    #   转录要等于“今天那一条 stdout”：用例自己打的东西也算证据，所以连它们一起收进来 ——
+    #   只是这一次它同时**落到磁盘上**（block 自己的那份现场），硬杀 / 自杀也留得下。
+    stream = scene.stream()
     with contextlib.redirect_stdout(stream), contextlib.redirect_stderr(stream):
         result = unittest.TextTestRunner(verbosity=2, stream=stream,
-                                         resultclass=TimedTextResult).run(guarded_suite([suite_of(ran, suite)]))
+                                         resultclass=scene_result(scene)).run(guarded_suite([suite_of(ran, suite)]))
     payload.update({
         "status": "done",
         "run": result.testsRun,
@@ -268,7 +402,8 @@ def worker_main(args):
         "foreign_hits": list(watch.hits),
         "text": stream.getvalue(),
     })
-    write_report(args._report, payload)
+    scene.finish(payload)
+    scene.close()
     return 0
 
 

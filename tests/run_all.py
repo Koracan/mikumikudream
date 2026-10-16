@@ -7,10 +7,8 @@ run_all_*.py 里。那些名字在这里原样再导出，所以 `import run_all
 import argparse
 import os
 import shlex
-import shutil
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -37,6 +35,7 @@ from run_all_collect import (
     RESULTS_DIRNAME,
     RUN_LOCK_ENV,
     RUN_LOCK_PATH,
+    SCENE_DIRNAME,
     SELF_TEST_MODULE_MARK,
     SELF_TEST_ONLY,
     SELF_TIER_HINT,
@@ -54,9 +53,11 @@ from run_all_collect import (
     WINDOW_MODULE_MARK,
     EnvironmentBoundarySuite,
     TimedTextResult,
+    block_scene_paths,
     buckets_text,
     case_count,
     case_name,
+    clear_block_scene,
     cpu_count,
     declared_self_test_modules,
     declared_window_modules,
@@ -76,16 +77,21 @@ from run_all_collect import (
     pattern_segments,
     perf_target,
     perf_target_text,
+    read_tail,
     registry_problems,
     reports_scope,
     run_label,
+    scene_dir,
     self_test_marker_comment_line,
     self_test_marker_entry,
     self_test_marker_entry_of,
     self_test_registry_problems,
+    squash_lines,
     stall_timeout,
     stall_timeout_text,
+    tail_lines,
     tier_modules,
+    transcript_of,
     uncollected_buckets,
 )
 from run_all_graph import (
@@ -143,6 +149,7 @@ from run_all_report import (
     COUNTED_STATUSES,
     NOT_RUN_STATUS,
     ResultRecorder,
+    block_is_dead,
     block_lines,
     block_membership_diff,
     block_note,
@@ -151,6 +158,7 @@ from run_all_report import (
     classify,
     cold_start_budget,
     cold_start_over_budget,
+    died_on_text,
     flat_reason,
     format_block_row,
     format_case_row,
@@ -317,13 +325,20 @@ class StallWatch(object):
         self.stopping.set()
 
 
-def run_one_block(watch, slot, item, index, total, plans, args, mmdm, report_path, foreign, handoff):
+def run_one_block(watch, slot, item, index, total, plans, args, mmdm, foreign, handoff):
     """派发**一个块**：一个块 = 一个进程（未声明的模块 = 一块，所以执行行为逐字不变）。
 
     这里**没有块级超时**：整跑只剩 watch 那一道具名的停滞检测。它到界时会把当时还在跑的块一起杀掉，
     被杀的那几块由它交回一句判词，调用方据此把整块记未判定。
+
+    父进程这一侧只做两件事：**交给块它自己那两个落点**（唯一那个 scratch 根下的现场与转录），
+    以及**在块结束之后把它们收回来**。它不向块问任何事 —— 「这块死在哪一例」是块**自己边跑边
+    写下**的，所以即使它被硬杀，答案也在磁盘上。
     """
     name = item["module"]
+    scene_path, transcript_path = block_scene_paths(slot, name, item["block"])
+    #   派发之前把这块的落点清空：上一趟同名的那两个文件绝不能当成这一趟的现场。
+    clear_block_scene(scene_path)
     #   --pattern 传**解析后的**那个（用户没给就是默认串），pattern 覆盖时多传一个隐藏参数：
     #   父子算出来的块数必须一致，否则既有代码会当场报 the plans do not line up。
     argv = [sys.executable, os.path.join(HERE, "run_all.py"),
@@ -331,7 +346,7 @@ def run_one_block(watch, slot, item, index, total, plans, args, mmdm, report_pat
             "--_shard", "%d/%d" % (index, total),
             "--_block", item["block"],
             "--_fp", (plans.get(name) or {}).get("digest") or "",
-            "--_report", report_path]
+            "--_report", scene_path]
     if args.pattern is not None:
         argv.append("--_pattern-override")
     env = dict(os.environ)
@@ -345,26 +360,34 @@ def run_one_block(watch, slot, item, index, total, plans, args, mmdm, report_pat
         proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                                 encoding="utf-8", errors="replace", cwd=ROOT, env=env)
     except (OSError, subprocess.SubprocessError) as exc:
-        rc, tail = None, "cannot run it: %s" % exc
+        rc, captured = None, "cannot run it: %s" % exc
     else:
         #   新块启动：停滞检测的**唯一**复位点就在这一句上（那个进程真的起来了）。
         watch.block_started(index, proc)
         try:
-            _stdout, stderr = proc.communicate()
+            out, err = proc.communicate()
         finally:
             watch.block_finished(index)
-        rc, tail = proc.returncode, _tail_line(stderr)
-    report = read_report(report_path) or {}
+        #   **两股输出都收**（今天只留 stderr 的最后一行、stdout 从来没用）：用例跑起来之后块的输
+        #   出走它自己的转录，而**死在用例之外**的那些块（连清单都没交回来）就只剩这里这一份。
+        rc, captured = proc.returncode, (out or "") + (err or "")
+    report = read_report(scene_path) or {}
     stall = watch.take_note(index)
     if stall and rc == 0 and report.get("status") == "done":
         #   它赶在刀落下之前交了账：那一块按它**自己**的账算，不留一句已经被证伪的判词。
         stall = None
-    return {"module": name, "block": item["block"], "slot": slot, "rc": rc, "tail": tail,
+    #   死掉的块：把它那一份现场**读回来**（转录的尾部 + 落点）。活着的块什么都不用读 —— 它的账
+    #   在 report 里，而它的转录早就并进交回的那份 report 了。
+    dead = block_is_dead(rc, report)
+    return {"module": name, "block": item["block"], "slot": slot, "rc": rc,
+            "tail": _tail_line(captured), "output": tail_lines(captured),
             "report": report, "elapsed": time.time() - started, "pid": report.get("pid"),
+            "transcript": transcript_path if os.path.isfile(transcript_path) else None,
+            "transcript_tail": read_tail(transcript_path) if dead else [],
             "stalled": stall, "planned_cases": list(item["cases"]) if item["cases"] is not None else None}
 
 
-def schedule(items, plans, args, mmdm, tmp_dir, foreign, jobs, handoff):
+def schedule(items, plans, args, mmdm, foreign, jobs, handoff):
     """块是同一个工作池里的任务：峰值并发仍然 <= -j，而块数由**声明**固定、不跟随 -j。
 
     动态领取（谁空谁领下一个）：提交次序 = 模块名 + 块序，结果按提交次序收，
@@ -381,9 +404,8 @@ def schedule(items, plans, args, mmdm, tmp_dir, foreign, jobs, handoff):
         with ThreadPoolExecutor(max_workers=jobs) as pool:
             futures = []
             for index, item in enumerate(items, start=1):
-                report_path = os.path.join(tmp_dir, "%03d.json" % index)
                 futures.append((pool.submit(run_one_block, watch, index, item, index, len(items), plans,
-                                            args, mmdm, report_path, foreign, handoff), item))
+                                            args, mmdm, foreign, handoff), item))
             return [future.result() for future, _item in futures]
     finally:
         watch.stop()
@@ -591,12 +613,9 @@ def whole_run(args):
         return short_circuit(args, mmdm, stale_reason, prestage, plan, jobs, actual_jobs)
 
     started = time.time()
-    tmp_dir = tempfile.mkdtemp(prefix="mmdm-run-all-")
-    try:
-        results = schedule(items, plans, args, mmdm, tmp_dir, foreign, actual_jobs,
-                           prestage.get("env") or {})
-    finally:
-        shutil.rmtree(tmp_dir, ignore_errors=True)
+    #   一块一份现场（唯一那个 scratch 根下）**不在整跑结束时删掉**：它就是给「这一块怎么死的」
+    #   留的现场，整跑只收它、不拥有它。
+    results = schedule(items, plans, args, mmdm, foreign, actual_jobs, prestage.get("env") or {})
     elapsed = time.time() - started
 
     entries = classify(results, plans)

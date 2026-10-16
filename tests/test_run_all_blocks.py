@@ -54,6 +54,11 @@ BLOCK_ROW = re.compile(r"^\[BLOCK\] module=(?P<module>\S+) block=(?P<block>\S+) 
 MODULE_ROW = re.compile(r"^\[MODULE\] module=(?P<module>\S+) cases=(?P<cases>\d+) "
                         r"blocks=(?P<blocks>\d+) window_cold_starts=(?P<cold>\d+) "
                         r"window_cold_start_budget=(?P<budget>\S+)$")
+#: 一条 [BLOCK-DEATH] 行（票 load/02）：**死掉**的那一块紧跟它自己的 [BLOCK] 行多出来的一行 ——
+#: 退出码 / 死在哪一例 / 捕获到的输出尾部 / 那一块的转录。output= 那一格是单行化的，所以通配安全。
+DEATH_ROW = re.compile(r"^\[BLOCK-DEATH\] module=(?P<module>\S+) block=(?P<block>\S+) rc=(?P<rc>\S+) "
+                       r"died_on=(?P<died_on>\S+) output=(?P<output>.*) transcript=(?P<transcript>.*)$",
+                       re.M)
 
 
 def block_rows(body, module=None):
@@ -441,6 +446,10 @@ class OneBlockDiesTest(unittest.TestCase):
     卡死那一臂被收走的是整跑里**唯一**那道界（停滞检测）：它判「整跑有没有在推进」，判词点名
     「没有任何新块启动」那件事与那个数。那一臂跑 -j 1（块一个接一个），于是「别的块当时没在跑」
     是按构造开出来的，不赌「另一块是否恰好在刀落下之前跑完」。
+
+    **硬杀也要点得出死在哪一例**（票 load/02）：被杀的那一块在刀落下**之前**就把它自己的现场写在
+    磁盘上了（[BLOCK-DEATH] 那一行的 died_on= 与 transcript=），所以「被杀的块死在哪一例」不是问
+    出来的、也不靠它来得及回答。这一臂的死法是**按构造**开的：那条用例阻塞在一个没有对端的读上。
     """
 
     CRASH_IN_BETA = harness.blocked_module(
@@ -529,6 +538,19 @@ class OneBlockDiesTest(unittest.TestCase):
         rows = dict((row["case"], row) for row in harness.case_rows(body))
         self.assertEqual(rows["test_aaa_blocks.ProbeTest.test_case_2"]["status"], "unknown", rows)
         self.assertEqual(harness.account(body)["problems"], [])
+        #   **硬杀也要点得出死在哪一例**：被杀的那一块自己在刀落下之前就写下了现场。
+        #   已经交账的 alpha 那一块**没有**这一行（它没死；正常跑照旧只有 [BLOCK]）。
+        deaths = [match.groupdict() for match in DEATH_ROW.finditer(body)]
+        self.assertEqual(len(deaths), 1, "exactly the killed block leaves a death row: %s" % body[-2000:])
+        death = deaths[0]
+        self.assertEqual(death["block"], "beta", death)
+        self.assertEqual(death["died_on"], "test_aaa_blocks.ProbeTest.test_case_2",
+                         "the killed block's own scene says which case it was on: %s" % death)
+        self.assertEqual(death["rc"], by_block["beta"]["rc"],
+                         "the death row and the block row have to say the same exit code: %s" % death)
+        self.assertTrue(os.path.isfile(death["transcript"]),
+                        "the transcript of the killed block has to be on disk after the run: %s" % death)
+        self.assertNotEqual(death["transcript"], "-", death)
 
 
 #: 一个**每块起一次窗口**的假模块：两块各一条用例，各起一次窗口进程。
@@ -875,8 +897,10 @@ def block_partition():
               " makes its own fake repo (block-crash / block-stall), and the hanging one runs at -j 1 so that"
               " the other block has really finished by the time the stall detector fires; the bound it is"
               " resolved by is that detector's own knob ($MMDM_TEST_STALL_TIMEOUT, which has nothing to do"
-              " with the block declaration). These cases' product paths do not intersect and they share no"
-              " mutable state.",
+              " with the block declaration). The killed one also has to leave a readable scene (its own"
+              " [BLOCK-DEATH] row names the case it was on and the transcript of that block), which the block"
+              " writes itself while it runs and therefore needs no answer from it after the fact. These cases'"
+              " product paths do not intersect and they share no mutable state.",
               OneBlockDiesTest
               .test_a_crash_destroys_only_its_own_block_and_names_every_case_in_it,
               OneBlockDiesTest.test_a_stall_kills_only_the_block_that_hung),

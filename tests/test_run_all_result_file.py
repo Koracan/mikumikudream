@@ -14,6 +14,12 @@
 **[CASE] 行的账与 [RUN] 的五个计数是同一份账**（TheCaseAccountIsTheRunCountsTest）：按 [CASE] 行
 grep 判决不会漏、也不会多。子测试的判决属于**外层用例**（它自己那一行），块/模块的结论作废时块内
 用例逐条记 not-run / unknown，异配置产物那一块的行记 not-run —— 一条用例的判决**只**由这两件事决定。
+
+**死得看得见**（票 load/02，ADeadBlockLeavesAReadableSceneTest）：一个块非零退出 / 被杀 / 连用例清单
+都没交回来时，结果文件里留下能查的现场 —— 退出码、**捕获到的输出**、死在**哪一例**、以及那一块的
+**转录**（落点是唯一那个 scratch 根，整跑不删它）。现场不是问出来的：块自己**边跑边写**（[BLOCK-DEATH]
+紧跟在它自己的 [BLOCK] 行后面，人读与机读孪生两份里是同一批字段），所以被硬杀的那一块也点得出死在
+哪一例。反证按**构造的死法**做（自杀 / 硬杀 / 普通退出 / 未捕获异常 / 丢了清单各一种），不靠造负载。
 """
 import json
 import os
@@ -27,6 +33,7 @@ if HERE not in sys.path:
 
 import run_all            # noqa: E402
 import run_all_harness as harness  # noqa: E402
+import tmp_root           # noqa: E402 —— 那个 scratch 根的唯一实现（票 load/02 的落点判据读它）
 
 PYTHON = sys.executable
 
@@ -72,6 +79,11 @@ MODULE_ROW = re.compile(r"^\[MODULE\] module=(?P<module>\S+) cases=(?P<cases>\d+
 #: 一条 [BLOCK] 行的形状：模块 / 块名 / pid / rc / 耗时 / 用例数。**取代**今天的 [WORKER] 行。
 BLOCK_ROW = re.compile(r"^\[BLOCK\] module=(?P<module>\S+) block=(?P<block>\S+) pid=(?P<pid>\S+) "
                        r"rc=(?P<rc>\S+) elapsed=(?P<elapsed>\S+) cases=(?P<cases>\d+)$")
+#: 一条 [BLOCK-DEATH] 行的形状（票 load/02）：块非零退出 / 被杀 / 丢了清单时，紧跟它自己的
+#: [BLOCK] 行多出来的一行。output= 那一格是**单行化**的尾部 —— 所以这里的 output= 是 greedy 的，
+#: 按**最后**一个 " transcript=" 切：捕获到的输出里正好写了那一串时这一行也不会被切错。
+DEATH_ROW = re.compile(r"^\[BLOCK-DEATH\] module=(?P<module>\S+) block=(?P<block>\S+) rc=(?P<rc>\S+) "
+                       r"died_on=(?P<died_on>\S+) output=(?P<output>.*) transcript=(?P<transcript>.*)$")
 RUN_ROW = re.compile(r"^\[RUN\] tier=(?P<tier>\S+) jobs=(?P<jobs>\S+) elapsed=(?P<elapsed>\S+) "
                      r"cases=(?P<cases>\d+) pass=(?P<pass>\d+) fail=(?P<fail>\d+) "
                      r"error=(?P<error>\d+) skip=(?P<skip>\d+) unknown=(?P<unknown>\d+)$")
@@ -109,6 +121,32 @@ def block_rows(body):
         match = BLOCK_ROW.match(line)
         rows.append(match.groupdict() if match else {"raw": line})
     return rows
+
+
+def scratch_root_for(repo):
+    """一棵假仓库的 scratch 根：那个根的名字取自**唯一那处实现**（tests/tmp_root.py）。
+
+    「测试临时文件的根叫什么、在哪儿」只有一个实现，判据②不许把它再拼一遍（自己拼一份就是第二处
+    实现 —— 自检档那条纪律判的正是这件事）。假仓库里那份 runner 是逐字复制过去的，所以按名字把它
+    搬到那棵树上就是对的。
+    """
+    return os.path.join(repo, "build", os.path.basename(tmp_root.TEST_TMP))
+
+
+def death_rows(body):
+    """结果文件里那几行 [BLOCK-DEATH]（形状不对的那一行照样给出来，让判据能点名它长什么样）。"""
+    rows = []
+    for line in body.splitlines():
+        if not line.startswith("[BLOCK-DEATH] "):
+            continue
+        match = DEATH_ROW.match(line)
+        rows.append(match.groupdict() if match else {"raw": line})
+    return rows
+
+
+def death_row_of(body, module):
+    """某个模块那一行 [BLOCK-DEATH]（一个模块一块的夹具里就是恰好一行）。"""
+    return [row for row in death_rows(body) if row.get("module") == module]
 
 
 def case_row_problems(rows, expected_total):
@@ -613,6 +651,276 @@ class TimingsAreAllInTheFileTest(unittest.TestCase):
         self.assertTrue(stage[0].group("elapsed").endswith("s"))
         self.assertGreater(float(stage[0].group("elapsed")[:-1]), 0.0,
                            "the run that actually ran has to record its own elapsed")
+
+
+#: 一个**在收到用例清单之前**就死掉的假模块：import 时先往 **stdout** 打一行（父进程捕获到的
+#: 那一份输出里就该有它 —— stdout 今天从来没用过），然后立刻 os._exit(4)（连 flush 都不做）。
+#: 走的就是**今天零覆盖**的那条路：`--_report` 从来没被写过。
+LOST_CASE_LIST = '''import os
+import sys
+
+print("this module dies before the runner can hand back any case list")
+sys.stdout.flush()
+os._exit(4)
+'''
+
+#: 两条**注入的死法**（改假仓库里 runner 的副本）：块把用例清单交出去**之后**，一次走普通退出
+#: （rc=7、什么也不打印），一次抛一个没人接的异常（rc=1、traceback 落在 stderr 上）。
+#: 为什么要注入：这两条路在真实模块里就是「交完清单之后、跑用例之前」死掉，而那条缝没有别的
+#: 构造办法 —— 注入的是**死法**，判据判的仍然是 runner 对这一死法的记录。
+NORMAL_EXIT_AFTER_THE_SCENE = (
+    "    scene.start(payload)\n    if drift:",
+    "    scene.start(payload)\n"
+    "    #   反证臂：清单已经交出去了，然后这一块走**普通退出**这条路死掉。\n"
+    "    import sys as _the_arm\n"
+    "    _the_arm.exit(7)\n"
+    "    if drift:")
+
+#: 反证臂：这一块**一起来就死**（连自己那份现场都还没开出来）—— 注入到 worker 的第一行。
+DIES_AT_ITS_VERY_START = (
+    "def worker_main(args):\n    index, total = parse_shard(args._shard)",
+    "def worker_main(args):\n"
+    "    #   反证臂：这一块在写下任何东西之前就死。\n"
+    "    raise SystemExit(9)\n"
+    "    index, total = parse_shard(args._shard)")
+
+UNCAUGHT_AFTER_THE_SCENE = (
+    "    scene.start(payload)\n    if drift:",
+    "    scene.start(payload)\n"
+    "    #   反证臂：清单已经交出去了，然后这一块抛一个**没人接的异常**。\n"
+    "    raise RuntimeError(\"this block dies right after it handed back its case list\")\n"
+    "    if drift:")
+
+
+class ADeadBlockLeavesAReadableSceneTest(unittest.TestCase):
+    """非零退出 / 被杀 / 丢了清单 ⇒ 结果文件里留下**能查的现场**（票 load/02）。
+
+    **不看负载**：这里的死法全是**按构造**开出来的 —— 一条用例自己 os._exit、停滞检测到界把卡住的
+    那一块收走（在 test_run_all_blocks 那一族里）、把 runner 的副本改成「交完清单就普通退出 / 抛异常」、
+    一条 import 到一半就死的假模块；没有一条判据掐时间，也没有一条要机器忙起来才红。
+
+    每一臂读的都是**同一份东西**：真 runner 落下的两份结果文件（人读的那份 + .jsonl 那份），加上块
+    自己写在**唯一那个 scratch 根**下的现场（.json 与人读的 .transcript.txt）。现场不是问出来的：块
+    边跑边写，所以被硬杀的那一块也点得出死在哪一例。
+
+    这五臂各自把「把新代码拿掉会怎样」说清：没有这一族的实现时，[BLOCK-DEATH] 那一行、块自己那份
+    现场文件、以及「它死在哪一例」都不存在 ⇒ 这几条当场红并点名缺的是哪一样。**正控**是另一头：
+    一次好好的跑**不许**留下这一行（否则这一族只是在数一行总会出现的字）。
+    """
+
+    def assert_death_row(self, body, module):
+        rows = death_row_of(body, module)
+        self.assertEqual(len(rows), 1,
+                         "a block that died needs exactly one [BLOCK-DEATH] row: %s" % body[-3000:])
+        self.assertNotIn("raw", rows[0], "this row is not shaped like a [BLOCK-DEATH] row: %s" % rows[0])
+        return rows[0]
+
+    def assert_the_run_is_not_green(self, proc):
+        """这一跑不许看起来像绿。
+
+        **退出码的取值**不在这里判：把「一次没有人判过」与「判出产品红」在码上分开是票 load/03 的
+        事（它会多给一个自己的码）。这一族只要求它不是 0，并且汇总行里真的数出了未判定。
+        """
+        self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("unknown ", harness.result_line(proc), harness.result_line(proc))
+
+    def test_a_case_it_died_in_names_the_case_the_code_and_the_transcript(self):
+        """自杀：一条用例里 os._exit ⇒ 退出码、死在**哪一例**、以及那一块的转录都在。"""
+        repo = harness.make_repo("death-selfkill", {"test_aaa_crash.py": CRASHING_CASE})
+        proc = harness.run(repo, "-j", "1")
+        self.assert_the_run_is_not_green(proc)
+        body = harness.result_body(proc)
+        row = self.assert_death_row(body, "test_aaa_crash")
+        self.assertEqual(row["rc"], "3", row)
+        self.assertEqual(row["block"], run_all.WHOLE_MODULE_BLOCK, row)
+        self.assertEqual(row["died_on"], "test_aaa_crash.CrashProbeTest.test_case_1",
+                         "the block's own scene says which case it was on when it died: %s" % row)
+        #   转录：落点在**唯一那个 scratch 根**下、跑完之后**还在**，而且里面就是它死前写下的东西。
+        transcript = row["transcript"]
+        self.assertTrue(os.path.isfile(transcript), "the transcript has to survive the run: %r" % row)
+        self.assertTrue(os.path.normcase(transcript).startswith(
+            os.path.normcase(scratch_root_for(repo)) + os.sep),
+            "the transcript has to land under the one scratch root: %s" % transcript)
+        with open(transcript, "r", encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertIn("test_case_1 (test_aaa_crash.CrashProbeTest.test_case_1)", text,
+                      "the transcript has to show the case it died in: %r" % text)
+        self.assertIn("test_case_0 (test_aaa_crash.CrashProbeTest.test_case_0) ... ok", text,
+                      "case 0 really finished before it, and the transcript says so: %r" % text)
+        self.assertNotIn("test_case_1 (test_aaa_crash.CrashProbeTest.test_case_1) ... ok", text,
+                         "it died **inside** case 1: that line never got its verdict: %r" % text)
+        #   人读那份里贴了转录的尾巴，并点名它死在哪一例（同一句话也是 [CASE] 行上的那个理由）。
+        self.assertIn("[BLOCK-TRANSCRIPT]", body, body[-3000:])
+        naming = "worker 1 died with rc=3; it died while it was on test_aaa_crash.CrashProbeTest.test_case_1"
+        self.assertIn(naming, body, body[-3000:])
+        self.assertIn(naming, proc.stdout, proc.stdout)
+        #   账照旧闭合：清单交回来了 ⇒ 那两条用例逐条记未判定（一条也不许说「通过」）。
+        self.assertEqual(harness.account(body)["problems"], [])
+        self.assertEqual([item["status"] for item in harness.case_rows(body)], ["unknown", "unknown"])
+
+    def test_a_block_that_never_hands_back_its_case_list_is_named(self):
+        """**今天零覆盖**的那条路：块在交出用例清单之前就死（--_report 从来没被写过）。
+
+        它留下的四样：退出码、**捕获到的输出**（stdout 上那一行 —— stdout 今天从来不用）、「没有清单」
+        这件事的点名、以及「一例都点不了名」（died_on=none）。
+        """
+        repo = harness.make_repo("death-no-list", {"test_aaa_gonepy.py": LOST_CASE_LIST})
+        proc = harness.run(repo, "-j", "1")
+        self.assert_the_run_is_not_green(proc)
+        body = harness.result_body(proc)
+        row = self.assert_death_row(body, "test_aaa_gonepy")
+        self.assertEqual(row["rc"], "4", row)
+        self.assertEqual(row["died_on"], "none",
+                         "no case list came back, so no case can be named: %s" % row)
+        self.assertIn("dies before the runner can hand back any case list", row["output"],
+                      "the line this block printed on **stdout** has to be captured: %s" % row)
+        #   文件里点名「没有清单」这件事（这一块的用例一条都没有 —— 不是「零条通过」）。
+        self.assertIn("the case list was not handed back", body, body[-3000:])
+        #   转录的**落点**照旧在：块一起来就把它建出来了（哪怕这一块死在收到清单之前，那时它是空的）。
+        self.assertTrue(os.path.isfile(row["transcript"]), row)
+        #   这一块**不许**长得像一块跑过的块：一条用例都没交回来的模块不是绿的。
+        #   （那条路上「一次没有判定」自己的形状 —— 记账怎么闭合、退出码是哪一个 —— 是票 load/03
+        #   的事，这里只判现场那一半。）
+        self.assertNotIn("status=pass", harness.module_text(body, "test_aaa_gonepy"), body[-2000:])
+
+    def test_a_normal_exit_after_the_case_list_is_recorded_as_a_death(self):
+        """普通退出（rc=7）：清单交出去了，死在两条用例之间 —— 现场照旧有，一例都没开始。"""
+        repo = harness.make_repo("death-normal-exit",
+                                 {"test_aaa_green.py": harness.trivial_module(cases=2)},
+                                 edits=[NORMAL_EXIT_AFTER_THE_SCENE])
+        proc = harness.run(repo, "-j", "1")
+        self.assert_the_run_is_not_green(proc)
+        body = harness.result_body(proc)
+        row = self.assert_death_row(body, "test_aaa_green")
+        self.assertEqual(row["rc"], "7", row)
+        self.assertEqual(row["died_on"], "-", "it died before any case started: %s" % row)
+        self.assertEqual(row["output"], "-", "it printed nothing at all: %s" % row)
+        #   清单交回来了 ⇒ 那两条用例逐条记未判定（不是 not-run、更不是通过）。
+        self.assertEqual([item["status"] for item in harness.case_rows(body)], ["unknown", "unknown"])
+        self.assertIn("worker 1 died with rc=7", body, body[-2000:])
+
+    def test_an_uncaught_exception_keeps_its_traceback_and_the_case_list(self):
+        """未捕获的异常：rc 与 traceback（**stderr** 上那一份）都留在文件里。
+
+        这一臂判的正是「捕获到的输出」里 stderr 那一股：它死在用例之外，所以那一块自己的转录是空的，
+        现场只剩父进程手上这一份。
+        """
+        repo = harness.make_repo("death-uncaught",
+                                 {"test_aaa_green.py": harness.trivial_module(cases=1)},
+                                 edits=[UNCAUGHT_AFTER_THE_SCENE])
+        proc = harness.run(repo, "-j", "1")
+        self.assert_the_run_is_not_green(proc)
+        body = harness.result_body(proc)
+        row = self.assert_death_row(body, "test_aaa_green")
+        self.assertEqual(row["rc"], "1", row)
+        self.assertIn("this block dies right after it handed back its case list", row["output"], row)
+        self.assertIn("Traceback (most recent call last)", row["output"],
+                      "the traceback is the whole point of that cell: %s" % row)
+        self.assertIn("[BLOCK-OUTPUT]", body, "the captured output has to be readable in the file: %s" % body)
+        self.assertEqual([item["status"] for item in harness.case_rows(body)], ["unknown"])
+
+    def test_both_result_files_carry_the_same_death_scene(self):
+        """人读与机读**孪生**两份里是同一批字段（同一个 record() 的两种渲染）。"""
+        repo = harness.make_repo("death-twins", {"test_aaa_crash.py": CRASHING_CASE})
+        proc = harness.run(repo, "-j", "1")
+        body = harness.result_body(proc)
+        row = self.assert_death_row(body, "test_aaa_crash")
+        blocks = [record for record in records_of(proc) if record["kind"] == "block"]
+        self.assertEqual(len(blocks), 1, blocks)
+        record = blocks[0]
+        self.assertEqual((record["module"], record["block"]), ("test_aaa_crash", row["block"]))
+        self.assertTrue(record["dead"], "the machine readable twin has to carry the same fact: %s" % record)
+        self.assertEqual(int(row["rc"]), record["rc"])
+        self.assertEqual(row["died_on"], record["died_on"])
+        self.assertEqual(row["output"], record["output"])
+        self.assertEqual(row["transcript"], record["transcript"])
+        self.assertTrue(os.path.isfile(record["transcript"]), record)
+
+    def test_a_block_that_dies_before_writing_anything_is_not_given_a_stale_scene(self):
+        """盲区：**上一趟**留下的同名转录不许被当成这一趟的现场（指针不许撒谎）。
+
+        第一趟：好好的跑，于是 <那个落点>.transcript.txt 留在磁盘上。
+        第二趟：**同一个假仓库、同一个落点名**，只是 runner 的副本被改成「这一块一起来就死」
+        （它连自己那份现场都没开出来）⇒ 结果文件里那一格必须是「没有」，而不是上一趟那个文件。
+        """
+        repo = harness.make_repo("death-stale", {"test_aaa_green.py": harness.trivial_module(cases=1)})
+        first = harness.run(repo, "-j", "1")
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        blocks = [record for record in records_of(first) if record["kind"] == "block"]
+        self.assertEqual(len(blocks), 1, blocks)
+        stale = blocks[0]["transcript"]
+        self.assertTrue(os.path.isfile(stale), "positive control: the first run left that file: %s" % blocks)
+        #   第二次跑之前，把那个文件的内容改掉：这一趟要是又把它当现场，下面读得出来。
+        with open(stale, "w", encoding="utf-8") as handle:
+            handle.write("evidence from a previous run, not from this one" + chr(10))
+        harness.patch_repo(repo, [DIES_AT_ITS_VERY_START])
+        proc = harness.run(repo, "-j", "1")
+        self.assert_the_run_is_not_green(proc)
+        body = harness.result_body(proc)
+        row = self.assert_death_row(body, "test_aaa_green")
+        self.assertEqual(row["rc"], "9", row)
+        self.assertEqual(row["transcript"], "-",
+                         "a block that died before opening its own scene may not be handed the"
+                         " transcript of the previous run: %s" % row)
+        self.assertEqual(row["died_on"], "none",
+                         "it died before it could name any case, and the previous run's scene may not"
+                         " be read as this run's: %s" % row)
+        self.assertNotIn("evidence from a previous run", body,
+                         "the previous run bytes may not leak into this run result file: %s"
+                         % body[-2000:])
+
+    def test_the_death_scene_does_not_change_with_the_job_count(self):
+        """「留下了什么」不跟并行度变：同一个块，-j 1 与 -j 2 下留下同一份现场。
+
+        （一个块**在什么时候**被杀当然与负载有关 —— 那是停滞检测判的事；而它**留下了什么**：退出码、
+        死在哪一例、捕获到的输出、转录的落点，都是那个块自己的事实，不许跟着 -j 走。）
+        """
+        repo = harness.make_repo("death-parallel", {
+            "test_aaa_crash.py": CRASHING_CASE,
+            "test_zzz_green.py": harness.trivial_module(cases=1)})
+        one = harness.run(repo, "-j", "1")
+        first_body = harness.result_body(one)
+        many = harness.run(repo, "-j", "2")
+        self.assertEqual(harness.normalise(first_body), harness.normalise(harness.result_body(many)),
+                         "apart from the [BLOCK] rows and the elapsed fields, the two runs have to agree")
+        self.assertEqual(death_row_of(first_body, "test_aaa_crash"),
+                         death_row_of(harness.result_body(many), "test_aaa_crash"),
+                         "the death scene is a fact about that block, not about the job count")
+
+    def test_a_healthy_run_leaves_no_death_row(self):
+        """正控：一次**好好的跑**没有 [BLOCK-DEATH] 那一行，而每一块的那几格都是「没死」的形状。
+
+        这一半是这一族有牙的前提：那一行只在块真的死掉时出现，不是每块都印一遍的装饰。
+        """
+        repo = harness.make_repo("death-control", {"test_aaa_green.py": harness.trivial_module(cases=2)})
+        proc = harness.run(repo, "-j", "2")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        body = harness.result_body(proc)
+        self.assertEqual(death_rows(body), [], "a run where nothing died may not leave a death row: %s" % body)
+        self.assertNotIn("[BLOCK-DEATH]", body)
+        self.assertNotIn("it died", body,
+                         "and no naming line may claim a death that did not happen: %s" % body)
+        blocks = [record for record in records_of(proc) if record["kind"] == "block"]
+        self.assertEqual(len(blocks), 1, blocks)
+        self.assertFalse(blocks[0]["dead"], blocks[0])
+        self.assertEqual(blocks[0]["died_on"], "-", blocks[0])
+        self.assertEqual(blocks[0]["output"], "-", blocks[0])
+        #   而它自己那份现场与转录**照旧**在（活着的块也把现场留在那儿：死法是**跑的时候**才发生的）。
+        self.assertTrue(os.path.isfile(blocks[0]["transcript"]), blocks[0])
+        with open(blocks[0]["transcript"], "r", encoding="utf-8") as handle:
+            self.assertIn("... ok", handle.read(),
+                          "a block that ran to the end has its whole transcript on disk")
+
+    def test_the_block_scene_lands_under_the_one_scratch_root(self):
+        """落点与既有那**唯一**一处 scratch 根一致：tests/tmp_root.py 是它的唯一实现。"""
+        self.assertEqual(run_all.scene_dir(), tmp_root.tmp_dir(run_all.SCENE_DIRNAME))
+        self.assertTrue(run_all.scene_dir().startswith(tmp_root.TEST_TMP + os.sep), run_all.scene_dir())
+        scene, transcript = run_all.block_scene_paths(7, "test_aaa_x", "b/2")
+        self.assertTrue(scene.startswith(run_all.scene_dir() + os.sep), scene)
+        self.assertEqual(run_all.transcript_of(scene), transcript)
+        self.assertTrue(os.path.basename(scene).startswith("007-test_aaa_x-"), scene)
+        self.assertNotIn("/", os.path.basename(scene).replace("\\", "/"),
+                         "a block name may not smuggle a path separator into the landing: %s" % scene)
 
 
 class OneRecorderTwoProductsTest(unittest.TestCase):

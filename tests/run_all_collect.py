@@ -6,6 +6,7 @@
 """
 import glob
 import os
+import re
 import sys
 import time
 import unittest
@@ -421,6 +422,115 @@ STAGE_MARK = "[STAGE]"
 COMPARE_NOTE = ("apart from the [HEADER] section, the elapsed fields on the [RUN] / [BLOCK] / [CASE] lines, each module's [BLOCK] / "
                 "[SKIP-CENSUS] lines, and the \"Ran N tests in ...s\" lines inside the module transcripts, the two result files are"
                 "line-for-line equivalent once sorted by module name")
+
+#: 整跑自己那份**现场**的落点：唯一那个 scratch 根下的一个子目录（`<repo>/build/test-tmp/run-all/`）。
+#:
+#: 一块**死掉**时（非零退出 / 被杀 / 连用例清单都没交回来）整跑手上剩下的东西只有这一块自己写下的
+#: 两份：机器可读的现场（JSON，**边跑边重写**，于是父进程读到的是它最后写下的那一份）与人读的转录
+#: （文本，**写一次落一次盘**，于是硬杀也留得下）。以前这两样落在 `tempfile.mkdtemp()` 里、整跑结束
+#: 时在 finally 里被删掉 —— 「块怎么死的」在结果文件之外无迹可寻，人只剩重跑一条路。
+#:
+#: 落点与既有那条纪律一致：scratch 只有 `build/test-tmp/` 一个根（`tests/tmp_root.py` 是它唯一的
+#: 实现），这个子目录由 `mise run clean` 一起收走，谁也不在整跑结束时删它。
+SCENE_DIRNAME = "run-all"
+
+#: 现场文件名里不许出现的字符（块名由声明作者写，什么都可能写进去，而它要落到文件名上）。
+SCENE_NAME_UNSAFE = re.compile(r"[^0-9A-Za-z_.-]")
+
+
+def scene_token(text):
+    """一个能落到文件名上的令牌：洗掉路径分隔符之类的东西。
+
+    洗字符只影响**文件名**：结果文件里那一行的 module= / block=、[BLOCK-DEATH] 上的 block= 照旧是
+    它本来的名字。
+    """
+    return SCENE_NAME_UNSAFE.sub("_", str(text or "")) or "_"
+
+
+def scene_dir():
+    """整跑那份现场的目录（唯一那个 scratch 根下的一个子目录）。只算路径，不建目录。"""
+    return tmp_root.tmp_dir(SCENE_DIRNAME)
+
+
+def transcript_of(scene_path):
+    """一块的转录落点：与现场同一个目录、同一个主干，只换后缀。
+
+    父进程把 `--_report` 交给块，块自己用它推出转录落在哪 —— 「转录在哪」于是只有**一处**拼法，
+    父子两边不会各猜一个。
+    """
+    return os.path.splitext(scene_path)[0] + ".transcript.txt"
+
+
+def block_scene_paths(index, module, block):
+    """一块自己的两个落点：机器可读的现场（JSON）与人读的转录（文本）。
+
+    序号（这一块在整跑里的派发次序）进名字：同一个模块的两块因此不会撞 —— 它们共用一个
+    `build/test-tmp/<模块>/`，而两块是**同时**在跑的（ADR-0027）。
+    """
+    scene = os.path.join(scene_dir(), "%03d-%s-%s.json"
+                         % (index, scene_token(module), scene_token(block)))
+    return scene, transcript_of(scene)
+
+
+def clear_block_scene(scene_path):
+    """把这一块的那两个落点**清空**（派发之前由父进程做一次）。
+
+    为什么非清不可：文件名由「序号 + 模块 + 块名」定，同一个 checkout 里连着跑两趟就会撞上同一个
+    名字。上一趟留下的转录要是还在，这一趟一个**死在写下任何东西之前**的块就会被指到**上一趟**那个
+    文件上 —— 那正是「现场」最不该有的坏法（指针撒谎）。整跑锁保证同一个 checkout 一次只有一趟跑，
+    所以派发时清空是安全的；清完之后这两个文件归这一块自己所有。
+    """
+    for path in (scene_path, transcript_of(scene_path)):
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
+#: 捕获到的输出留在结果文件里的**尾部**（行数 / 单行化之后的字符数）：一块死掉时最有用的就是末尾
+#: 那几行（异常头与那一句判词），全文在块自己的转录里。
+OUTPUT_TAIL_LINES = 20
+OUTPUT_TAIL_CHARS = 1200
+#: 死掉的那一块的**转录尾部**留在结果文件里的限度（行数 / 字符数）：全文在 transcript= 那个路径上。
+DEAD_TRANSCRIPT_LINES = 60
+DEAD_TRANSCRIPT_CHARS = 8000
+
+
+def tail_lines(text, lines=OUTPUT_TAIL_LINES):
+    """一份文本的**尾部**：最后几行（末尾的空行去掉，中间的空行留着）。"""
+    kept = (text or "").replace("\r\n", "\n").replace("\r", "\n").splitlines()
+    while kept and not kept[-1].strip():
+        kept.pop()
+    return kept[-max(1, int(lines)):]
+
+
+def squash_lines(lines, chars=OUTPUT_TAIL_CHARS):
+    """尾部那几行**单行化**：结果文件里每一段都要一行读得完（换行会把它切成两半）。
+
+    空白一律压成一个空格；超长时留**末尾**那一段（这是一个尾部，要读的字在最后）。
+    """
+    flat = " ".join(" ".join((line or "").split()) for line in lines).strip()
+    if len(flat) > chars:
+        return "..." + flat[-chars:]
+    return flat
+
+
+def read_tail(path, lines=DEAD_TRANSCRIPT_LINES, chars=DEAD_TRANSCRIPT_CHARS):
+    """读一份文本的**尾部**（整跑只在块**死掉**之后读它自己写下的转录）。
+
+    读不到（没建 / 权限 / 别的）就是「没有这一份」—— 这只是现场少一块，**不是判决**，所以按空
+    处理，绝不抛：一个查现场的读法不许把整跑带崩。
+    """
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as handle:
+            text = handle.read()
+    except OSError:
+        return []
+    kept = tail_lines(text, lines)
+    while len(kept) > 1 and len("".join(kept)) > max(1, int(chars)):
+        kept.pop(0)
+    return kept
+
 
 #: 窗口冷启**预算**：模块名 -> (这个模块允许起几次窗口进程, 为什么是这个数)。
 #:
