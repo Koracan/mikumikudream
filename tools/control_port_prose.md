@@ -1,23 +1,25 @@
 # MikuMikuDream control port
 
 This file is written by the packager out of the control-port block of the machine-readable export
-that the window program in this package prints (the port is the window's own, and that is the export
-the packager reads for every document in this directory), so every name and every number below is a
-name and a number that binary really has. Do not edit it: the next build overwrites it.
+that the window program in this package prints (and that is the export the packager reads for every
+document in this directory), so every name and every number below is a name and a number that binary
+really has. Do not edit it: the next build overwrites it.
 
 ## What this is
 
-MikuMikuDream opens one control port while the window is up: a listener on the loopback address
-that any program on the same machine may connect to in order to drive the session the user is
-looking at. One connection carries one request and one response, and that is the whole surface.
+A host opens one control port while it holds a session: a listener on the loopback address that
+any program on the same machine may connect to in order to drive the session that host holds. A host
+with a window in front of the session and a host with no window at all are both such hosts, and
+either one opens the port when it starts. One connection carries one request and one response, and
+that is the whole surface.
 
 {{protocol}}
 
-The number the port listens on is not fixed, so the window reports it in three places at once, and
-all three carry one and the same number: the status bar cell, the line the window prints on
-standard output when it starts, and a file it writes into the config directory of its data
-directory, called control-port.json. Read whichever one is convenient. The window removes that file
-when it closes normally, and picks a new number the next time it starts.
+The number the port listens on is not fixed, so the host reports it in two places at once, and both
+carry one and the same number: the line it prints on standard output when it starts, and a file it
+writes into the config directory of its data directory, called control-port.json. A host with a
+window shows that same number on the status bar as well. Read whichever one is convenient. The host
+removes that file when it goes down normally, and picks a new number the next time it starts.
 
 The port is shaped by the numbers below as well. They are what this build is running with, and the
 same values are in the port file and in every answer, so a client reads them instead of assuming

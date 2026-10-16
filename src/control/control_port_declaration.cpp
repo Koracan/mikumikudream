@@ -218,7 +218,8 @@ const std::vector<ControlPortField>& control_port_response_fields()
         {"queue", false, "the wire thread's own counters, so 'was the port still moving while the "
                          "host's thread was busy' is a reading and not a sentence"},
         {"limits", false, "the three limits in force right now"},
-        {"port", false, "the port number (also on the status bar, on stdout and in the port file)"},
+        {"port", false, "the port number (also on the startup line of stdout and in the port file; a "
+                       "host with a window shows it on the status bar as well)"},
         {"pid", false, "the process id of the process that holds this port (the host: the window when "
                        "the window is the host, the background process otherwise; the same number the "
                        "port file and the startup line already report)"},
