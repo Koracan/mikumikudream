@@ -41,3 +41,16 @@
 - 「判据不读负载」那一族正在改 `tests/run_all*.py`。你在 `tests/run_all_collect.py` 里**只许动 `SELF_TEST_ONLY` 那一行**（登记你自己的模块），别顺手重构、别动别的表。
 - **机器纪律**：只用窄 `--pattern` 跑；别跑整档（快档 / 全量档 / 自检档都算整档，令牌归 tech lead）；别跑 `mise run bench`；**主检出只读**（读它的结果文件可以，改一个字都不行）。
 - 你那棵树里没有 `build/test-results/`（那是各 checkout 自己的）⇒ 真读数请**只读**主检出的。
+
+## tech lead 复核与收账（landed）
+
+**Status: landed** —— main 上一笔 `0ad549f5`（开工先 rebase 到当时 main `8a6c8c89`，无冲突后快进；原分支尖 `7f62b5c4`）。工作树 `../mmdm-wt-readings-01` 退休。（**一笔后续修复在飞**：见下面「一处不一致」。）
+
+- **我独立复核的**：①`tools/test_readings.py` 里 **0 处写操作**（`open(…, "w")` / `os.replace` / `shutil` / `mkdir` / `unlink` 都没有）—— 只读是真做出来的；②`tests/test_readings_report.py` 里 **0 处**时钟 / `sleep` / 时长；③在 landed 的 main 上 `mise run test --no-build --pattern test_readings_report` = `passed 24, failed 0`（`build/test-results/20261016T150610Z-pattern-j8.txt`）；④**我自己拿真读数用它**（这张票的目的就在这）：`verdict` 在那一趟「44 unknown」的读数上报 `not green` 并点名 `unknown=44`（没有把它读成 fail）；`failures` 在它上面如实说 `failures: none` 且把 44 条未判定单独指出来；`compare` 在我两趟快档之间把 2772 条折叠成 identical；身份那一行（`#<run_id> <tier> <tree>@<commit> <exe> (dirty=…, branch=…)`）跟着每段输出走。
+- **我拍的（它问的四件）**：
+  1. **commit 的时点**：保留现状 + 那行 note（今天文件里没有 `head` / `dirty` 格 ⇒ 只能问那棵树**现在**的 HEAD）；**不**改成「拒绝报 commit」（那会丢掉唯一能回答「这份读数属于哪棵树」的那一格）。真正的修法在票 02 的写入端字段 —— 已在那张票面上记一句：那两格落地之后，解析器这条 note 必须消失。
+  2. **契约没点到的行**（`[PERF]` / `[STAGE]` 的耗时）：**只进「outside the contract」那一节**，报告但不折进等价判词。
+  3. **默认宽度**（`failures` 6 项 / 其余 10 项 / ≤15 行）：**认**；不加 `--scope`（还没有人需要它）。`not-run` 把 `collected` / `not-run` 两句整行印出来是可以的（那两句就是「没跑什么」）。
+  4. **工作树并行期间 `dirty=yes` 会常见**：**认** —— 形状事实，不参与任何判决，留在身份行里让人看得见。
+- **一处不一致（已退回它做一笔后续）**：我拿两趟**只差 `[PERF]` 提示行**的快档读数对比时，`changed:` 里出现 `perf record count : 5 -> 18` 且 `value: different`，而 PERF 各行本身又被放在「outside the contract」里 —— 一个**提示**把一次比较判成了「不同」。裁定：等价判词只讲**证据**（用例判决、模块/阶段记录、未跑集合、stage rc）；提示行只进 outside 那一节（或单列一行 `hints:`），不许进 `changed:`、不许把 `value` 变成 different。
+- **一处我记下的偏差（不改，留报）**：`tools/test_readings.py` **1933 行**，而本仓一直在把长文件往 ≤1500 行推（`.scratch/splitting-long-files/`）。这一份是**刻意的单文件**（需求书 §四 写的、用户认过的落点）⇒ 收下，但记在这里；用户要拆另开票。（`tests/test_readings_report.py` 876 行，在阈值内。）
