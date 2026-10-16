@@ -31,7 +31,7 @@ them.
 
 One connection carries exactly one request and exactly one response.
 
-- The client connects to the number the window reports.
+- The client connects to the number the host reports.
 - The client sends one compact JSON request, and a single NUL byte ends it. That NUL byte is the
   whole of the shape: the client does not shut down the writing half to say it has finished
   sending, and it has no reason to - it leaves the connection open and reads the answer to its end.
