@@ -30,3 +30,12 @@
   3. **`git checkout --` 事故**：它主动报备、按同一批 old/new 重贴、重跑 76/0，我又用整档复核过。**报备是对的**（藏着才是问题）；教训记在这里：回滚注入用 `git stash` 或先把文件拷一份，不要 `checkout --`。
 - **清点表留档**：它 `.dsh/recon06/` 下那两份表（451 处逐文件行号 + 分类表）我挪进了 `census/call-site-sweep-06.md`（253 行）—— `.dsh/` 会被 `mise run clean` 清掉，而票 11 与 ADR 都要读它。
 - **还差的**：①`test_114`（24 处 `time.*` + 8 处 `time.sleep`，四个括号的跨度都是判据自己的墙钟）与 `test_70`（全量档：`read_back()` 的重试、探针 `POLL_INTERVAL`、`watcher.samples > 200` 地板）—— 后续一笔；②13 个全量档专属模块只做了 Class 1，它们的 Class 2–4 站点在清点表的余项里，全量档由我在收尾（票 12）跑一遍。
+### 后续那一笔（landed）
+
+**`48877874`**（rebase 到 `09dd8af9` 后快进；冲突只有 census 那份文件一处，取它那份 —— 它是**超集**，把 451 处逐文件行号写成了一张表，我那两份原始拼接被它取代）。
+
+- **`test_114` 转换完**：四段跨度的证人全换成**窗口自己那一格 `window.event_polls`**（一格 = 产品声明的 `poll_interval_ms` = 50 ms），判据自己不掐表、不睡，两个 `perf_counter` 也删了：hidden 16 格 / grow 18 格 / export 30 格 / resume 14 格；「该走几拍」那把尺子换成**钟自己走的拍数**（`beat_count` 之差）。
+  - **我为什么认这个证人**：`event_polls` 在窗口那条线程**自己的定时器**上走，节拍响不响、窗口可见不可见都不影响它（它的实测：注入的隐藏段里 4 s 内 5→83，而 `handovers`/`beat_count` 冻在 1/0）。所以「不可见却在跑」的实现**改不了跨度**，只能让 `handovers`/相位在这 16 格里动 —— 而那正是判据要红的理由。它自己写第一版时拿 `handovers` 当「又可见了」的证人，被「按需读一次读数也会顶它」坑了 5 条红，改掉了。
+  - 两条**器械前提**判据（跨度必须落在注入窗口里、那条注入了的窗口真的显示回来过）红了都点名**前提**：`… the instrument's own premise, not the product's behaviour`。
+- **`test_70` 取具名余项**（不做代理）：`read_back()` 的重试与 `watcher.samples > 200` 都只能靠**产品自报**（正在写哪条路径 / 提交是哪个事件 / 摘要 / 进度事件计数）才写得诚实 ⇒ **我开了票 13**（`issues/13-test-70-needs-the-product-to-say-it.md`，`Blocked by: 06`）并已派出去。它今天**会因负载而红**（那 200 是判据自己睡了几个 10 ms 数出来的），所以这一处必须在收尾的全量档之前收掉。
+- **集成读数（landed 的 main 上，我跑的）**：自检档 `330/0/0/0/0`（`build/test-results/20261016T170135Z-self-test-j8.txt`）+ 快档 `2780/0/0/0/0`（`build/test-results/20261016T170635Z-fast-j8.txt`，比上一趟多 2 条 —— `test_114` 那两条器械前提判据）。

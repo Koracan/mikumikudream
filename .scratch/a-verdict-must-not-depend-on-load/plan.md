@@ -34,12 +34,12 @@
 | 02 死得看得见 | **landed**（回归已收） | `load/02` = `6edfd3a6`（含收尾那一笔） | 自检档在 landed 的 main 上**红**：`write_report` 的原子替换在高并发下抛 `PermissionError: [WinError 5]`（窄跑 56/0 两趟不复现 ⇒ 负载/并行下才现的 race）。 快档（02 landed 后）也红：`build/test-results/20261016T145521Z-fast-j8.txt` = `passed 2728, failed 0, errored 0, skipped 0, unknown 44`，44 条**全在一个整模块块**（`test_92_kill_and_the_control_class`，worker 172）—— 同一个 `os.replace`。 已退回原作者：不许重试、不许设界，把「原子替换」这个形状改掉，并在**并行上下文**里证明 |
 | 05 等待原语去掉数字 | **landed** | `load/05` = `9145d18c` | 快档 2772/0（`20261016T144113Z-fast-j8.txt`）；四份原语模块里 0 处时钟 / sleep / 时长（我 grep 过） |
 | 03 未判定 ≠ 判定为否 | **landed** | `load/03` = `2ba05cf5` | 码表 0/1/2/**3** + 入口 **7**；头部多一格 `verdict`；丢清单记账闭合；图问不到 = 具名未判定。我已复核过形状与「没加时钟」；一笔收尾在飞（打包短路那一跑也归 3 + `tests/test_run_all_prestage.py:108` 跟着改） |
-| 06 调用点跟随 | **next** | | 射程含**借来的 helper**（05 报上来三份：`tests/portable_support.py`、`tests/test_13_gui_shell.py`、`tests/test_59_window_wiring.py`）—— 它不另开票，判给 06 |
+| 06 调用点跟随 | **landed**（余项 = 票 13） | `load/06` = `48877874` | 451 处时长清掉（136 文件）；`test_114` 跨度改产品自报格数；`test_70` 具名余项 ⇒ 票 13；清点表落 `census/call-site-sweep-06.md` | 射程含**借来的 helper**（05 报上来三份：`tests/portable_support.py`、`tests/test_13_gui_shell.py`、`tests/test_59_window_wiring.py`）—— 它不另开票，判给 06 |
 | 08 抢时间窗的那几条按构造改写 | **landed** | `load/08` = `4786564e` | 用 07 那条 `$MMDM_EXPORT_HOLD` 缝；含 05 交过来的两处（`queue.polls`、C6） |
-| 09 共享资源每臂独占 | ready | | 射程加了「进程号 / 尸体存活时长」（集成时快档抓到的那条真红，见 census 补记） |
+| 09 共享资源每臂独占 | dispatched | | 端口号契约 + 400 条留计数 + **进程号/尸体存活时长**（census 补记那条真红） |
 | 10 计时读数住进 bench | **landed** | `load/10` = `62bb8670` | 含 B1（`tests/test_run_all_blocks.py` 那条两块墙钟之差）改成判「同时活着的块数」 |
-| 11 自检档那条结构判据 | blocked (05-10) | | |
-| 12 口径与纪律落纸 | blocked (11) | | |
+| 11 自检档那条结构判据 | blocked (09) | | 豁免名单已收在票面（含 `test_122` `asked()`）；**判 AST 不判文本**；「借来的资源」单独一类 |
+| 12 口径与纪律落纸 | blocked (11, 13) | | ADR + 纪律重写 + 全量档 + 两树并行读数 + 安静时的一趟 bench |
 
 ## 记下待办 / 边界（不另开票，除非用户发话）
 
@@ -54,3 +54,7 @@
 - **已 landed**：01 / 02（含回归收尾）/ 03（含收尾）/ 04 / 05 / 07 / 08 / 10。**还差**：06（调用点语义清扫，**下一票**，射程已加厚）、09（端口号 + 400 条 + **进程号/尸体存活时长**这条新加的）、11（自检档那条结构判据 —— 判 **AST** 不是 grep 文本；「借来的资源」要带理由的具名豁免）、12（ADR + 纪律重写 + 全量档 + 两树并行读数 + 安静时的一趟 bench）。
 - **一条作业纪律（我踩过）**：**整档跑动期间不许改 `tests/` 里的文件**。我在一趟自检档跑的中途就地改了 `tests/run_all_collect.py`，那一趟自己报了出来 —— `the plans do not line up: the parent says 31 block(s) in total, this process computed 19 (did somebody change the modules in tests/ while the run was in progress?)`，外加那几条 `SyntaxError`，61 条用例记成未判定。**那 61 条是我的，不是代码的**；重跑（干净树）是 `330/0`。
 - **集成时抓到的两件事**：①快档一条真红（`test_133` 的「第二次收」那条臂，见 census 补记 ⇒ 归票 09）；②08 自己抓到自己两处形状问题（C6 基线、C7 字据键）—— 都在它的提交里。
+### 加票 13（2026-10-16，lead）
+
+- **13 test_70 的诚实证人（产品自报的进度与提交事件）**：06 清点表里唯一剩下的余项，`Blocked by: 06`，已派出（工作树 `../mmdm-wt-load-13`）。它今天**会因负载而红**（判据自己数采样次数当地板 + 一次读回重试），所以必须在收尾的全量档之前收掉；这是**产品侧**的活（`src/**`）。
+- 编号规则照旧：数字 = 依赖顺序；13 排在 11/12 之前落地，但 12 的全量档读数要等它。
