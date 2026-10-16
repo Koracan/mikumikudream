@@ -88,7 +88,8 @@ def unattributed_verdicts(entry):
     """
     names = set(entry["cases"])
     found = []
-    for status, items in (("fail", entry["failures"]), ("error", entry["errors"]), ("skip", entry["skipped"])):
+    for status, items in (("fail", entry["failures"]), ("error", entry["errors"]),
+                          ("skip", entry["skipped"]), ("not-judged", entry.get("not_judged") or [])):
         for item in items:
             if item["case"] not in names:
                 found.append({"status": status, "case": item["case"],
@@ -180,6 +181,8 @@ def classify(results, plans):
                  "skipped": list(report.get("skipped") or []),
                  "failures": list(report.get("failures") or []),
                  "errors": list(report.get("errors") or []),
+                 #   逐条用例的**未判定**（票 load/14）：判据说"这一次判不了"时它自己那一条判决。
+                 "not_judged": list(report.get("not_judged") or []),
                  "run": report.get("run") or 0,
                  "given": report.get("module"),
                  "given_block": report.get("block"),
@@ -287,7 +290,7 @@ def module_that_handed_back_nothing(name):
              "status": "unknown", "dead": True, "handed_back_cases": False, "case": "",
              "rc": None, "tail": "", "elapsed": 0.0, "pid": None, "stall": None,
              "output": [], "transcript": None, "transcript_tail": [],
-             "cases": [], "text": "", "skipped": [], "failures": [], "errors": [],
+             "cases": [], "text": "", "skipped": [], "failures": [], "errors": [], "not_judged": [],
              "run": 0, "case_times": {}, "hits": [], "drift": [],
              "cold_starts": 0, "cold_commands": [], "given": name,
              "given_block": WHOLE_MODULE_BLOCK_NAME}
@@ -585,6 +588,14 @@ def block_lines(entry):
         lines.append("[FAIL] %s: %s" % (verdict_label(item), item["reason"]))
     for item in entry["errors"]:
         lines.append("[ERROR] %s: %s" % (verdict_label(item), item["reason"]))
+    #   逐条用例的**未判定**（票 load/14）：它的理由与 [CASE] 行那一格同源（module_account 读的
+    #   就是这一张表），这里再念一遍是因为转录是"红了先看现场"的那一半。
+    not_judged = list(entry.get("not_judged") or [])
+    if not_judged:
+        lines.append("[NOT-JUDGED] %d case(s) said 'I cannot judge this run' (they are undetermined,"
+                     " not judged no)" % len(not_judged))
+        for item in not_judged:
+            lines.append("[NOT-JUDGED]   %s: %s" % (verdict_label(item), item["reason"]))
     for problem in entry.get("scene_problems") or []:
         lines.append("[BLOCK-SCENE] %s" % problem)
     lines.extend(dead_block_evidence(entry))
@@ -718,13 +729,22 @@ def module_void_note(entry):
 def block_case_verdicts(block, note):
     """一块**逐条用例**的判决。note 非空 = 这一块的结论作废（没被判过的用例记未判定）。
 
-    一条用例的判决优先：失败 > 出错 > 跳过（unittest 交回来几条算几条：一条用例里三个子测试
-    失败，这一条用例仍然只算**一条**失败的用例 —— 它自己那一行）。
+    一条用例的判决优先：失败 > 出错 > 跳过 > **未判定**（unittest 交回来几条算几条：一条用例里三个
+    子测试失败，这一条用例仍然只算**一条**失败的用例 —— 它自己那一行）。
+
+    第四格是票 load/14 的逐用例出口：判据自己说"这一次判不了"（`NotJudged`）时，这一条记
+    `unknown`（五个计数里那一个）并带上它自己那一句理由 —— 它既不是失败（不许借产品红那个码），
+    也不是通过。**红排在它前面**：一条用例同时有失败与"判不了"时算失败（出口不许吃掉红）。
     """
     recorded = {}
     for status, items in (("fail", block["failures"]), ("error", block["errors"]), ("skip", block["skipped"])):
         for item in items:
             recorded.setdefault(item["case"], (status, item))
+    #   这一条用例自己说"这一次判不了"（票 load/14）：它单独一格，**排在失败 / 出错 / 跳过之后**
+    #   —— 一条判决只算一次，而红比"未判定"强（一个能把红吃掉的出口会让这一族永远红不起来）。
+    not_judged = {}
+    for item in block.get("not_judged") or []:
+        not_judged.setdefault(item["case"], item)
     rows = []
     for case in block["cases"]:
         elapsed = block["case_times"].get(case)
@@ -733,6 +753,12 @@ def block_case_verdicts(block, note):
             status, verdict = item
             detail = ("%s " % verdict["subtest"]) if verdict.get("subtest") else ""
             rows.append({"case": case, "status": status,
+                         "reason": flat_reason(detail + verdict["reason"]), "elapsed": elapsed})
+        elif case in not_judged:
+            #   未判定：status 就是五个计数里那一个 unknown，理由整句留下（判词自己说清它是什么）。
+            verdict = not_judged[case]
+            detail = ("%s " % verdict["subtest"]) if verdict.get("subtest") else ""
+            rows.append({"case": case, "status": "unknown",
                          "reason": flat_reason(detail + verdict["reason"]), "elapsed": elapsed})
         elif block["status"] == "foreign":
             rows.append({"case": case, "status": NOT_RUN_STATUS, "reason": "", "elapsed": None})

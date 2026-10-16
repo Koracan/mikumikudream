@@ -461,6 +461,12 @@ def worker_main(args):
         "failures": verdict_list(result.failures, reason_first_line, block_cases),
         "errors": verdict_list(result.errors, reason_first_line, block_cases),
         "skipped": verdict_list(result.skipped, flat_reason, block_cases),
+        #   逐条用例的**未判定**（票 load/14）：判据说"这一次判不了"时那一条判决。它与上面三张表
+        #   同一份形状（判决 + 它落在哪条用例上，子测试 / 类级 holder 并回去的路也同一处），只是
+        #   理由要**整句**留下（短读那条的第一句点名"这一趟的读数"，后面"缺了哪些行"也要跟着走，
+        #   所以这里用 flat_reason 而不是 reason_first_line）。
+        "not_judged": [record for test, exc in result.not_judged
+                       for record in verdict_records(test, flat_reason(str(exc)), block_cases)],
         "case_times": [[case, result.elapsed_of(case)] for case in ran],
         "window_cold_starts": cold.count,
         "window_commands": list(cold.commands),

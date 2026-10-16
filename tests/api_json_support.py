@@ -44,6 +44,10 @@ from test_27_invalid_params_exit_code import help_param_table  # noqa: E402
 from test_27_invalid_params_exit_code import usage_flags  # noqa: E402
 from test_83_operator_declarations import run_unit  # noqa: E402
 
+# 逐用例的"这一次判不了"（票 load/14）：那一格是 runner 码表里的一格（它的家在 run_all_collect，
+# 与那四个退出码住一起）—— 判据借它，是为了让读数的**前提事故**有一个不说产品、也不说"通过"的出口。
+from run_all_collect import NotJudged  # noqa: E402
+
 import tmp_root
 
 BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
@@ -285,19 +289,17 @@ PARAMS_HEADING = "params:"
 OPERATORS_HEADING = "operators:"
 
 
-class ShortReading(AssertionError):
+class ShortReading(NotJudged):
     """**这一趟读回来的 help 页短了一截** —— 它不是对产品的判决。
 
     它只在判据的那一侧用：读数的**前提**不成形时，这一格没有结论（既不是"产品被判为否"，也不是
     "通过"）。它**不许**用来把"产品看起来不对、而我不确定"记成"这次判不了"：判据知道产品不对，
     就照旧红（红是要人看的东西）。
 
-    为什么今天落成 failure 那一格：runner 的 [CASE] 判决只有 pass / fail / error / skip / unknown
-    五种，而**一条用例**变成 unknown 的唯一一条路是它所在的块 / 模块的结论作废
-    （tests/run_all_report.py 的 block_case_verdicts / module_account）—— 判据自己没有"这一格不判"
-    这个出口，而这一票的射程里没有 runner。所以这条读数事故今天走 failure，由判词第一句点名
-    "这是这一趟读回来的读数，不是产品"。runner 给出逐用例的"没判定"出口之后（票 14 的第二笔），
-    **抛出点只有一处**：tests/api_json_support.py 的 require_well_formed。
+    它就是 runner 那条逐用例的"没判定"出口（票 load/14 的第二笔：`run_all_collect.NotJudged`）
+    在这个族里的名字 —— 抛出点只有一处（本文件的 `require_well_formed`），于是 [CASE] 行上
+    `status=unknown` 的理由那一格就是本文件的 `short_reading_report`，整跑落到码表上的
+    "没产出判定"（3 / 入口 7）而不是"判定为否"（1）。
     """
 
 
@@ -463,8 +465,9 @@ def short_reading_report(label, proc, problems):
 def require_well_formed(readings):
     """这一趟读回来的那几份 help 页：成形就返回；短了一截就**具名**说清（不判产品）。
 
-    这是这一族**唯一**的抛出点（tests/api_json_support.py 的 ShortReading）：reader runner 给出
-    逐用例"没判定"出口之后，要改的就是这一行 —— 判据那几处一个字都不用动。
+    这是这一族**唯一**的抛出点：抛的是 `ShortReading`，而它是一条 `NotJudged`（runner 那格逐用例的
+    "这一次判不了"）—— 于是那一格记 `unknown`、理由就是 short_reading_report 那一句，整跑落到码表上
+    的"没产出判定"（3 / 入口 7），既不是"判定为否"、也不是"通过"。
     """
     short = short_readings(readings)
     if short:

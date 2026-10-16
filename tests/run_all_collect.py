@@ -103,12 +103,17 @@ class TimedTextResult(unittest.TextTestResult):
     「一条用例一行 + 稳定前缀 + 带耗时」有了一个真的来源 —— 不是从模块耗时里摊出来的。
 
     **跳过也要掐**：skip 是一条用例，它同样花掉的那点时间属于它。
+
+    它还守着第三种结局（票 load/14）：`NotJudged` 单独收进 `self.not_judged` —— 它**不是**一条
+    失败（不许进 failures / errors，否则「这一次判不了」会变成「判定为否」），也不是跳过（skip 不进
+    任何"没有判定"的账）。逐条判决的去处只有这四处，全都从这一层分出去。
     """
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.case_times = {}
         self.order = []
+        self.not_judged = []
         self._started = None
 
     def startTest(self, test):
@@ -123,6 +128,23 @@ class TimedTextResult(unittest.TextTestResult):
             self.case_times[case_name(test)] = time.time() - self._started
         self._started = None
         super().stopTest(test)
+
+    def addError(self, test, err):
+        """一个**未判定**不许落进"出错"那一格：它是这一格自己的结局，先在这里分开（见 NotJudged）。"""
+        if isinstance(err[1], NotJudged):
+            self.not_judged.append((test, err[1]))
+            return
+        super().addError(test, err)
+
+    def addSubTest(self, test, subtest, err):
+        """子测试那一层同一个形状：一条子测试说"这一次判不了"时，收进来的就是**那条子测试**。
+
+        （判决归外层用例，由 run_all_worker.verdict_records 按名字并回去 —— 与失败 / 跳过同一条路。）
+        """
+        if err is not None and isinstance(err[1], NotJudged):
+            self.not_judged.append((subtest, err[1]))
+            return
+        super().addSubTest(test, subtest, err)
 
     def elapsed_of(self, name):
         return self.case_times.get(name)
@@ -428,6 +450,10 @@ PERF_TARGET_SECONDS = 30.0
 #: ⇒ 产品被判为否（1）；没有 fail / error 而有 unknown ⇒ 这一次没产出判定（3）；都没有 ⇒ 绿（0）。
 #: 一条 fail 都没有而只有未判定时**不许**借产品红那个码（那正是这一票要分开的两件事）。
 #:
+#: 「未判定」有两种来源，都是同一个形状、都走同一个码：**整块 / 整模块的结论作废**（worker 崩了、
+#: 划分漂移、声明坏了、冷启超预算、被停滞检测杀掉）与**逐条用例自己说"这一次判不了"**（票 load/14：
+#: 判据的前提不可信时它说 NotJudged，那一格记 unknown）。后者的理由落在它自己那条 [CASE] 行上。
+#:
 #: 走 3 的那三条路都写下来，免得读的人以为漏了：①有未判定而没有 fail / error；②**问不到构建图**
 #: （没证出来，见 run_all_graph.unproven 与 run_all.whole_run 里那一段）；③**打包前置阶段失败短路**
 #: （一个模块都没跑，结果文件里那一格写的是事实 verdict = nothing-ran）。三条的形状是同一个
@@ -436,6 +462,26 @@ RUN_EXIT_OK = 0
 RUN_EXIT_PRODUCT_RED = 1
 RUN_EXIT_REFUSED = 2
 RUN_EXIT_NO_VERDICT = 3
+
+
+class NotJudged(Exception):
+    """**这一条用例这一次判不了** —— 判决那一格的第三种结局（票 load/14）。
+
+    判据在**它的前提不可信**时抛它：这一次读回来的东西（一份读数、一件证据）自己不成形，所以这一格
+    没有结论。那一格的形状是 `[CASE] … status=unknown reason=<这一句>`，于是整跑落到上面那张表的
+    "没产出判定"（3 / 入口 7）—— 与「判定为否」在**码上**就分得开（那正是票 03 要的东西）。
+
+    **它只有一个用途，「这一趟的读数不可信」。** 它**不许**用来表达「产品看起来不对、而我不确定」：
+    那正是判据该红的地方，而红是要人看的东西 —— 一个能把红吃掉的出口会把这一族变成"永远不会红"。
+    判据知道产品不对就 `assert` / `fail`，不许改说"这次判不了"（反证见 tests/test_84_api_json_exit.py
+    与 tests/test_132_typed_operator_parameters.py 里那两条"成形检查不许吃掉真红"的臂）。
+
+    逐条用例的这个结局由 `TimedTextResult` 收进它自己的那一格（**不进** failures / errors：那两格
+    会被数成"判定为否"），由 run_all_report 记成 `unknown` 那一行 —— **没有第二套账**。
+    """
+    def __init__(self, reason):
+        super().__init__(str(reason))
+
 
 FOREIGN_ENV = "MMDM_TEST_FOREIGN_BINARIES"
 PACK_COMMAND_ENV = "MMDM_TEST_PACK"
