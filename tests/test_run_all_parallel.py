@@ -9,6 +9,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+import run_all            # noqa: E402 —— 整跑的码表（票 load/03：未判定 ≠ 判定为否）
 import run_all_harness as harness  # noqa: E402
 
 
@@ -116,7 +117,9 @@ class CrashAndTimeoutTest(unittest.TestCase):
             "test_bbb_green.py": harness.trivial_module(cases=1),
         })
         proc = harness.run(repo, "-j", "2")
-        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        #   票 load/03：一个块崩了、另一条用例照旧通过 —— 这一跑一条 fail/error 都没有，它只是
+        #   **没判定**那两条，所以走的是「没产出判定」自己的码，不是产品红那个。
+        self.assertEqual(proc.returncode, run_all.RUN_EXIT_NO_VERDICT, proc.stdout + proc.stderr)
         lines = harness.stdout_lines(proc)
         unknown = [line for line in lines if line.startswith("[UNKNOWN] ")]
         self.assertEqual(len(unknown), 2, "both slices of cases have to be named one by one: %s" % lines)
@@ -139,7 +142,8 @@ class CrashAndTimeoutTest(unittest.TestCase):
         repo = harness.make_repo("stall", {"test_aaa_hang.py": HANGING})
         env = {"MMDM_TEST_STALL_TIMEOUT": "2"}
         proc = harness.run(repo, "-j", "1", env=env)
-        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        #   票 load/03：被杀的那一块整块记**未判定** ⇒ 「没产出判定」自己的码。
+        self.assertEqual(proc.returncode, run_all.RUN_EXIT_NO_VERDICT, proc.stdout + proc.stderr)
         blob = proc.stdout + proc.stderr
         body = harness.result_body(proc)
         self.assertIn("[UNKNOWN] ", proc.stdout)
@@ -156,7 +160,7 @@ class CrashAndTimeoutTest(unittest.TestCase):
     def test_a_dead_worker_does_not_silently_shrink_the_run(self):
         repo = harness.make_repo("no-silent-shrink", {"test_aaa_crash.py": CRASHING})
         proc = harness.run(repo)
-        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertEqual(proc.returncode, run_all.RUN_EXIT_NO_VERDICT, proc.stdout + proc.stderr)
         self.assertNotIn("passed 0, failed 0, errored 0, skipped 0, unknown 0", harness.result_line(proc))
         self.assertIn("unknown 2", harness.result_line(proc))
 

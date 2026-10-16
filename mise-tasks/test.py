@@ -19,10 +19,13 @@
 `--no-build` 与 `--allow-stale-binary` 正交：前者不构建、守卫照旧；后者连守卫也放行。
 `--no-build --allow-stale-binary` = 就测盘上这一个 exe。
 
-退出码：0 绿 / 1 pinned CPython 不在 / 2 构建失败 / 3 测试失败 / 4 pin 不符 /
-        5 pin 校验器不在 / 6 参数被点名拒绝（构建参数、不认识的名字、档位取值不合法、
-        默认 pattern、flag 缺值）。
-        runner 的拒绝（守卫 rc=2）也记 3：这个入口的 2 是"构建失败"，不许两件事共用一个码。
+退出码（**本入口自己的编号空间**，与 runner 那一套不是同一张表）：0 绿 /
+        1 pinned CPython 不在 / 2 构建失败 / 3 **测出产品红**（外加 runner 的拒跑 rc=2）/
+        4 pin 不符 / 5 pin 校验器不在 / 6 参数被点名拒绝（构建参数、不认识的名字、档位取值不合法、
+        默认 pattern、flag 缺值）/ **7 这一次没有判定**（runner 自己那个码，见 run_all_collect
+        那张 RUN_EXIT_* 表 —— 那一份是唯一的实现，两边不漂由判据钉住）。
+        3 仍然是「测出产品红」：runner 的拒绝（守卫 rc=2）今天也记 3，那是既有形状、本票不动它；
+        而「没人判定过」要自己的一个码（7），否则读码的人分不出「判定为否」与「没人判定过」。
 """
 
 import os
@@ -37,6 +40,9 @@ if TESTS not in sys.path:
     sys.path.insert(0, TESTS)
 
 import pinned_python  # noqa: E402 —— 「解释器在盘上且是 pin 认的系列」只有一份实现
+#   整跑的码表只有一份实现（tests/run_all_collect.py 的 RUN_EXIT_*）：这一入口读它，不在这里
+#   再写一遍 3 / 2 这些数 —— 两边各写一份一定会漂，而漂的正是「没人判定过」与「判定为否」。
+from run_all_collect import RUN_EXIT_NO_VERDICT as RUNNER_NO_VERDICT_RC  # noqa: E402
 #   pattern 的归一化与默认 pattern 的判词都住在 tests/run_all_collect.py（**唯一一份**：
 #   runner 侧的 tests/run_all.py 读的就是它）。这一入口要在**建之前**判出「你写的这个串归一化
 #   之后就是默认 pattern」，所以它也得读同一份实现，而不是在这里再写一份「补 .py」。
@@ -72,6 +78,10 @@ EXIT_TESTS_FAILED = 3
 EXIT_PIN_FAILED = 4
 EXIT_NO_PIN_CHECKER = 5
 EXIT_BAD_ARGUMENTS = 6
+#: 这一次**没有判定**（票 load/03）：runner 给它自己的一个码（RUNNER_NO_VERDICT_RC），这一入口
+#: 把它映射到自己这一层的 7 —— 3 仍然是「测出产品红」，两件事不许共用一个码（本入口的 3 还兼着
+#: 「runner 拒跑 rc=2」那条既有形状）。
+EXIT_NO_VERDICT = 7
 
 BUILD_HINT = "mise run build -- -DNAME=VALUE"
 RUNNER_FLAG_LIST = ("--tier fast|full|self-test  --jobs N  -j N  --pattern GLOB  --mmdm EXE"
@@ -269,6 +279,11 @@ def main(argv):
     info("run tests")
     rc = subprocess.run([python, os.path.join(ROOT, "tests", "run_all.py"), *runner_args],
                         cwd=ROOT).returncode
+    if rc == RUNNER_NO_VERDICT_RC:
+        #   「没产出判定」有自己的码（票 load/03）：读码的人不必读完结果文件才知道这一次没人判定过。
+        fail("this run produced no verdict (the runner's own exit %d; its product-red one is 1 and a"
+             " refusal is 2): nothing here was judged, so this is not 'the tests failed'" % rc)
+        return EXIT_NO_VERDICT
     if rc != 0:
         fail("tests failed (exit %d)" % rc)
         return EXIT_TESTS_FAILED

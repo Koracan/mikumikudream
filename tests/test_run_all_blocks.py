@@ -161,10 +161,16 @@ class ParentValidatesThePartitionTest(unittest.TestCase):
     """父进程校验并点名：五条里任何一条不满足 ⇒ 整个模块记未判定并点名是哪一条。"""
 
     def assert_undeclared(self, proc, needle, body=None):
-        """一个声明坏了的模块：用例照跑（一条不少），但结论记未判定并点名。"""
+        """一个声明坏了的模块：用例照跑（一条不少），但结论记未判定并点名。
+
+        退出码是**未判定那个**（票 load/03）：这一跑一条 fail/error 都没有，它只是**没判定**，
+        不许借产品红那个码 —— 那也是这一族要分开的两件事。
+        """
         body = body if body is not None else harness.result_body(proc)
-        self.assertEqual(proc.returncode, 1, "a broken declaration has to make the run red:\n%s"
-                         % (proc.stdout + proc.stderr))
+        self.assertEqual(proc.returncode, run_all.RUN_EXIT_NO_VERDICT,
+                         "a broken declaration has to make the run **undetermined** (its own code, not"
+                         " the product-red one):\n%s" % (proc.stdout + proc.stderr))
+        self.assertIn("verdict = no-verdict", body, body[:2000])
         named = UNDECLARED_REASON.findall(body)
         self.assertTrue(named, "the result file must name the broken declaration:\n%s" % body)
         joined = " ".join(named)
@@ -476,8 +482,13 @@ class OneBlockDiesTest(unittest.TestCase):
             "test_aaa_blocks.py": self.crashing_module(),
             "test_zzz_plain.py": harness.trivial_module(cases=1)})
         proc = harness.run(repo, "-j", "4")
-        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        #   **未判定 ≠ 判定为否**（票 load/03）：这一跑只有未判定，没有一条 fail/error ⇒ 自己的码；
+        #   结果文件（头部那一格）与 stdout 都说「这一次没有判定」。
+        self.assertEqual(proc.returncode, run_all.RUN_EXIT_NO_VERDICT, proc.stdout + proc.stderr)
         body = harness.result_body(proc)
+        self.assertIn("verdict = no-verdict", body, body[:2000])
+        self.assertIn("this run produced no verdict", harness.result_line(proc),
+                      harness.result_line(proc))
         rows = block_rows(body, "test_aaa_blocks")
         self.assertEqual([row["rc"] for row in rows], ["0", "3"],
                          "exactly the crashing block is red: %s" % rows)
@@ -520,7 +531,9 @@ class OneBlockDiesTest(unittest.TestCase):
         self.assertIn("conn.recv(1)", module, "positive control: the fixture really hangs")
         repo = harness.make_repo("block-stall", {"test_aaa_blocks.py": module})
         proc = harness.run(repo, "-j", "1", env={"MMDM_TEST_STALL_TIMEOUT": "2"})
-        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        #   票 load/03：被杀的那一块记**未判定**，所以这一跑走的是「没产出判定」那个码 ——
+        #   与「产品被判为否」在码上分得开（这一跑一条 fail/error 都没有）。
+        self.assertEqual(proc.returncode, run_all.RUN_EXIT_NO_VERDICT, proc.stdout + proc.stderr)
         blob = proc.stdout + proc.stderr
         body = harness.result_body(proc)
         by_block = dict((row["block"], row) for row in block_rows(body, "test_aaa_blocks"))
@@ -633,8 +646,10 @@ class BudgetIsSummedAcrossBlocksTest(unittest.TestCase):
         """每块各起 1 次窗口，预算 1：单块都在预算内，**跨块求和**超了 ⇒ 整模块记未判定。"""
         repo = window_repo("over-budget-blocks", WINDOW_BLOCK_MODULE, budget=1)
         proc = harness.run(repo, "-j", "2")
-        self.assertEqual(proc.returncode, 1,
-                         "going over budget must make the whole run red:\n%s" % (proc.stdout + proc.stderr))
+        self.assertEqual(proc.returncode, run_all.RUN_EXIT_NO_VERDICT,
+                         "going over budget voids the module's verdict: the run produced **no verdict**"
+                         " here (its own code, not the product-red one):\n%s"
+                         % (proc.stdout + proc.stderr))
         body = harness.result_body(proc)
         rows = block_rows(body, "test_zzz_window")
         self.assertEqual([row["block"] for row in rows], ["one", "two"], rows)
@@ -687,8 +702,9 @@ class ParentAndWorkerMustAgreeTest(unittest.TestCase):
         self.assertIn("sys.argv", module, "positive control: the fixture really depends on the caller")
         repo = harness.make_repo("drift", {"test_aaa_blocks.py": module})
         proc = harness.run(repo, "-j", "4")
-        self.assertEqual(proc.returncode, 1,
-                         "a drifting partition must make the run red:\n%s" % (proc.stdout + proc.stderr))
+        self.assertEqual(proc.returncode, run_all.RUN_EXIT_NO_VERDICT,
+                         "a drifting partition voids the block's verdict: this run produced no verdict"
+                         " (its own code, not the product-red one):\n%s" % (proc.stdout + proc.stderr))
         body = proc.stdout + proc.stderr
         self.assertIn("disagree about the block partition", body,
                       "it has to say **that** the parent and the worker disagree: %s" % body)
@@ -712,7 +728,7 @@ class ParentAndWorkerMustAgreeTest(unittest.TestCase):
             edits=[('"block": block_name, "pid": os.getpid()',
                     '"block": "not-the-block-i-was-given", "pid": os.getpid()')])
         proc = harness.run(repo, "-j", "4")
-        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertEqual(proc.returncode, run_all.RUN_EXIT_NO_VERDICT, proc.stdout + proc.stderr)
         self.assertIn("not-the-block-i-was-given", proc.stdout + proc.stderr,
                       "it must name the block that was actually run: %s" % (proc.stdout + proc.stderr))
         self.assertIn("did not run the block it was supposed to", proc.stdout + proc.stderr,
@@ -739,7 +755,7 @@ class ParentAndWorkerMustAgreeTest(unittest.TestCase):
             edits=[edit])
         proc = harness.run(repo, "-j", "4")
         body = harness.result_body(proc)
-        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertEqual(proc.returncode, run_all.RUN_EXIT_NO_VERDICT, proc.stdout + proc.stderr)
         self.assertIn("did not run the block it was supposed to", proc.stdout + proc.stderr,
                       "the beta block really ran a case that is not its own, and the parent says so:"
                       " %s" % (proc.stdout + proc.stderr))

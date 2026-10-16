@@ -29,6 +29,7 @@ if HERE not in sys.path:
 
 from run_all import block  # noqa: E402 —— 块声明的唯一入口（ADR-0027：声明住在模块源码里）
 import run_all_harness as harness  # noqa: E402
+import run_all_collect  # noqa: E402 —— 整跑那张码表的唯一实现（这一入口读的也是它）
 
 PYTHON = sys.executable
 PYTHON_PREFIX = os.path.dirname(os.path.abspath(sys.executable))
@@ -70,7 +71,8 @@ with open(os.path.join(results, "stub.txt"), "w", encoding="utf-8") as handle:
     for arg in sys.argv[1:]:
         handle.write("argv=%s" % arg + chr(10))
 print("[stub] run_all ran with", sys.argv[1:])
-sys.exit(0)
+#   反证臂要的是 runner 那几种**退出码**（票 load/03）：一次产品红 / 一次「没产出判定」。
+sys.exit(int(os.environ.get("STUB_RUN_ALL_RC") or 0))
 '''
 
 #: 夹具里的那一条真用例：它只证明「runner 真的跑了用例」，与产品无关。
@@ -328,6 +330,44 @@ class TestEntryPointFailureContractTest(unittest.TestCase):
         self.assertIn("[stub] run_all ran", out)
         self.assertIn("[OK] tests", out)
         self.assertTrue(os.path.exists(marker), "the build succeeded yet the tests never ran")
+
+    #   ---- 整跑那几种**退出码**怎么映射到这一入口自己的码（票 load/03）----------------------
+    #   这一入口的编号空间与 runner 那一套不是同一张表：3 是「测出产品红」，runner 的**拒跑**
+    #   （rc=2）今天也记 3（既有形状，本票不动），而「这一次没有判定」要有自己的一个码（7）。
+
+    def stub_run_with(self, name, runner_rc):
+        """跑一次入口（--no-build，所以只有真的 runner 那一步），假 runner 交出指定的退出码。"""
+        repo, _marker = make_fake_repo(name)
+        return run_driver(repo, args=("--no-build",), extra_env={"STUB_RUN_ALL_RC": str(runner_rc)})
+
+    def test_a_product_red_from_the_runner_is_still_the_entrys_tests_failed(self):
+        rc, out = self.stub_run_with("code-product-red", 1)
+        self.assertEqual(rc, 3, out)
+        self.assertIn("tests failed (exit 1)", out)
+        self.assertNotIn("[OK] tests", out)
+
+    def test_the_runner_no_verdict_code_gets_the_entrys_own_code(self):
+        """runner 说「这一次没有判定」⇒ 入口给自己那个码（7），**不是** 3。"""
+        rc, out = self.stub_run_with("code-no-verdict", run_all_collect.RUN_EXIT_NO_VERDICT)
+        self.assertEqual(rc, 7, out)
+        self.assertIn("this run produced no verdict", out)
+        self.assertIn("nothing here was judged", out)
+        self.assertNotIn("tests failed (exit", out,
+                         "a run nobody judged is not reported as 'the tests failed': %s" % out)
+        self.assertNotIn("[OK] tests", out)
+
+    def test_the_two_code_tables_do_not_drift(self):
+        """两张码表**不许各写一份**：入口读的是 runner 的常量，而它自己那个码必须与 3（产品红）分开。
+
+        这里判的是那份**声明**（源码里那两句）：runner 的「没产出判定」是它自己的一个数，
+        入口把它映射到自己这一层的 7；而 3 仍然只表示「测出产品红」（外加 runner 拒跑那条既有形状）。
+        """
+        text = read_text(os.path.join(ROOT, "mise-tasks", "test.py"))
+        self.assertIn("from run_all_collect import RUN_EXIT_NO_VERDICT as RUNNER_NO_VERDICT_RC", text)
+        self.assertIn("EXIT_TESTS_FAILED = 3", text)
+        self.assertIn("EXIT_NO_VERDICT = 7", text)
+        self.assertRegex(text, r"\*\*7 这一次没有判定\*\*",
+                         "the entry's own table has to name its own code: %s" % text[:400])
 
 
 @unittest.skipUnless(os.name == "nt", "the argument-splitting and named-refusal chain only makes sense on Windows")
@@ -725,7 +765,7 @@ def block_partition():
     这份声明只说**独立性**（哪些用例可以重叠），不说调度：块数固定是六、不跟随 -j，什么时候起几个
     进程仍然归 runner（ADR-0027）。它必须**纯且廉价**：它跑在规划阶段，一个进程也不起、一个文件也
     不写，所以这里只有**方法对象引用**（不是手打的用例名名册：改名 / 删用例会在这里当场炸）与每块
-    一条理由。父进程校验并点名：并集 = 这个模块的全部 32 条用例 / 两两不相交 / 理由非空 /
+    一条理由。父进程校验并点名：并集 = 这个模块的全部 35 条用例 / 两两不相交 / 理由非空 /
     块名非空且唯一。
 
     独立性落在**假仓库的名字**上：这一族每条用例都在 %TEMP% 下造一个自己的假仓库，再在里面跑真的
@@ -737,16 +777,24 @@ def block_partition():
     return (
         block("failure-contract",
               "the entry point's failure contract: a failing build / a negative rc / the real rc carried into the"
-              " verdict / a failing pin -- every one of them has to leave the cases unrun (no ran-tests.marker)."
-              " Each of the six makes its own fake repo (build-fail / build-neg / build-rc3 / py-pin-bad /"
-              " py-pin-version / build-ok) with its own ran-tests.marker and build/test-results/stub.txt. These"
-              " cases' product paths do not intersect and they share no mutable state.",
+              " verdict / a failing pin -- every one of them has to leave the cases unrun (no ran-tests.marker);"
+              " plus the mapping of the runner's own exit codes onto this entry point's code table (ticket 03:"
+              " the runner's product-red code stays this entry's 3, and its 'no verdict was produced' code gets"
+              " this entry's own 7). Eight of the nine make their own fake repo (build-fail / build-neg /"
+              " build-rc3 / py-pin-bad / py-pin-version / build-ok / code-product-red / code-no-verdict) with"
+              " their own ran-tests.marker and build/test-results/stub.txt; the ninth reads the entry point's"
+              " own source and builds nothing. These cases' product paths do not intersect and they share no"
+              " mutable state.",
               TestEntryPointFailureContractTest.test_build_failure_blocks_tests,
               TestEntryPointFailureContractTest.test_negative_build_rc_is_still_a_failure,
               TestEntryPointFailureContractTest.test_build_rc_is_reported_in_the_message,
               TestEntryPointFailureContractTest.test_a_bad_python_prefix_blocks_the_build_and_the_tests,
               TestEntryPointFailureContractTest.test_a_wrong_pin_series_blocks_the_tests,
-              TestEntryPointFailureContractTest.test_successful_build_runs_the_tests),
+              TestEntryPointFailureContractTest.test_successful_build_runs_the_tests,
+              TestEntryPointFailureContractTest
+              .test_a_product_red_from_the_runner_is_still_the_entrys_tests_failed,
+              TestEntryPointFailureContractTest.test_the_runner_no_verdict_code_gets_the_entrys_own_code,
+              TestEntryPointFailureContractTest.test_the_two_code_tables_do_not_drift),
 
         block("refusals",
               "the arm of the argument routing that is refused before anything is built: a build argument is sent"

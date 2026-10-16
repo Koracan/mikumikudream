@@ -70,7 +70,10 @@ class FailingProbeTest(unittest.TestCase):
         self.assertTrue(True)
 '''
 
-HEADER_KEYS = ("tier", "jobs", "pattern", "exe", "exe-mtime", "stale", "utc")
+#: 文件头**必须**有的那几格。`verdict` 是票 load/03 加的那一格：这一次整跑**产出了什么**
+#: （green / product-red / no-verdict / nothing-ran）—— 它住在头部而不是 [RUN] 那一行，因为那一行的
+#: 七个格子是两个独立读者（tests/run_all_harness.py 与 tools/test_readings.py）锚定的字段表。
+HEADER_KEYS = ("tier", "jobs", "pattern", "exe", "exe-mtime", "stale", "utc", "verdict")
 
 #: 文件头**不许**有的那一格（票 load/04）：跑一趟档位不必先回答「这台机器当时忙不忙」。
 #: 负载声明整个退场 —— 结果文件头不再要求人声明任何东西（那件事属于测量，不属于判定）。
@@ -93,6 +96,9 @@ BLOCK_ROW = re.compile(r"^\[BLOCK\] module=(?P<module>\S+) block=(?P<block>\S+) 
 #: 按**最后**一个 " transcript=" 切：捕获到的输出里正好写了那一串时这一行也不会被切错。
 DEATH_ROW = re.compile(r"^\[BLOCK-DEATH\] module=(?P<module>\S+) block=(?P<block>\S+) rc=(?P<rc>\S+) "
                        r"died_on=(?P<died_on>\S+) output=(?P<output>.*) transcript=(?P<transcript>.*)$")
+#: 一条 [RUN] 行：**形状没变**（票 load/03 没往这一行加格子 —— 它的七个格子是两个独立读者按行首
+#: 行尾锚定的字段表：tests/run_all_harness.py 数五个计数，tools/test_readings.py 另有一份）。
+#: 「这一次产出了什么」住在**头部**那一格 verdict = （见 HEADER_VERDICT 与 header_verdict）。
 RUN_ROW = re.compile(r"^\[RUN\] tier=(?P<tier>\S+) jobs=(?P<jobs>\S+) elapsed=(?P<elapsed>\S+) "
                      r"cases=(?P<cases>\d+) pass=(?P<pass>\d+) fail=(?P<fail>\d+) "
                      r"error=(?P<error>\d+) skip=(?P<skip>\d+) unknown=(?P<unknown>\d+)$")
@@ -567,7 +573,8 @@ class TheCaseAccountIsTheRunCountsTest(unittest.TestCase):
     def test_a_case_nobody_judged_does_not_pose_as_a_pass(self):
         repo = harness.make_repo("account-crash", {"test_aaa_crash.py": CRASHING_CASE})
         proc = harness.run(repo, "-j", "1")
-        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        #   票 load/03：这一跑**没有判定过**那两条用例，也没有一条 fail/error ⇒ 「没产出判定」自己的码。
+        self.assertEqual(proc.returncode, run_all.RUN_EXIT_NO_VERDICT, proc.stdout + proc.stderr)
         rows = self.rows_of(proc)
         self.assertEqual([row["status"] for row in rows.values()], ["unknown", "unknown"], rows)
         self.assertIn("worker 1 died with rc=3", rows["test_aaa_crash.CrashProbeTest.test_case_0"]["reason"],
@@ -623,7 +630,7 @@ class TheCaseAccountIsTheRunCountsTest(unittest.TestCase):
                                          ' subtest[1], reason)]')])
         proc = harness.run(repo, "-j", "1")
         blob = proc.stdout + proc.stderr
-        self.assertEqual(proc.returncode, 1, blob)
+        self.assertEqual(proc.returncode, run_all.RUN_EXIT_NO_VERDICT, blob)
         self.assertIn("test_aaa_subtests.SubTestProbeTest.test_nobody", blob,
                       "the verdict that landed on no case has to be named: %s" % blob)
         self.assertIn("2 != 1", blob, "its own reason has to be named too: %s" % blob)
@@ -819,9 +826,28 @@ class ADeadBlockLeavesAReadableSceneTest(unittest.TestCase):
         #   转录的**落点**照旧在：块一起来就把它建出来了（哪怕这一块死在收到清单之前，那时它是空的）。
         self.assertTrue(os.path.isfile(row["transcript"]), row)
         #   这一块**不许**长得像一块跑过的块：一条用例都没交回来的模块不是绿的。
-        #   （那条路上「一次没有判定」自己的形状 —— 记账怎么闭合、退出码是哪一个 —— 是票 load/03
-        #   的事，这里只判现场那一半。）
         self.assertNotIn("status=pass", harness.module_text(body, "test_aaa_gonepy"), body[-2000:])
+        #   **丢了清单也要记账闭合**（票 load/03）：那一条未判定有它自己的 [CASE] 行（名字点的是
+        #   这一块与「没有清单」这件事），于是 [RUN] cases= 与五个计数对得上 —— 从前 cases=0 而
+        #   unknown=1，读文件的人会把这笔不对称当成产品问题查。
+        self.assertEqual(proc.returncode, run_all.RUN_EXIT_NO_VERDICT, proc.stdout + proc.stderr)
+        account = harness.account(body)
+        self.assertEqual(account["problems"], [],
+                         "the [CASE] rows and the [RUN] counts are not one account: %s"
+                         % account["problems"])
+        counted = sum(int(account["counts"][key]) for key in ("pass", "fail", "error", "skip", "unknown"))
+        self.assertEqual(int(account["counts"]["cases"]), counted,
+                         "the books have to close: cases= has to be the five counts, got %s"
+                         % account["counts"])
+        self.assertEqual(counted, 1, "that module has exactly one thing nobody judged: %s" % account["counts"])
+        rows = harness.case_rows(body)
+        self.assertEqual([row["case"] for row in rows], ["whole-module.no-case-list"], rows)
+        self.assertEqual(rows[0]["status"], "unknown", rows)
+        self.assertIn("never handed back its case list", rows[0]["reason"],
+                      "the missing case list has to be named on that line: %s" % rows)
+        #   而**这一跑产出了什么**在文件里与 stdout 上都说得出来（票 load/03）。
+        self.assertIn("verdict = no-verdict", body, body[:2000])
+        self.assertIn("this run produced no verdict", harness.result_line(proc), harness.result_line(proc))
 
     def test_a_normal_exit_after_the_case_list_is_recorded_as_a_death(self):
         """普通退出（rc=7）：清单交出去了，死在两条用例之间 —— 现场照旧有，一例都没开始。"""
@@ -1208,6 +1234,14 @@ def header_keys(body):
     return keys
 
 
+def header_verdict(body):
+    """这一次整跑**产出了什么**：头部那一格 verdict 的值（没有就问文件头要）。"""
+    for line in body.split("[RESULT-BEGIN]", 1)[0].splitlines():
+        if line.startswith("verdict = "):
+            return line.split(" = ", 1)[1].strip()
+    return ""
+
+
 def header_cell_problems(body):
     '''文件头那几格：该在的在，**不许**有人手写的那一格。-> [判词]
 
@@ -1323,6 +1357,88 @@ class RunLabelAndScopePerModeTest(unittest.TestCase):
         self.assertIn("not-run = self-test tier 2 cases (modules: test_aaa_green)"
                       " (run them with: mise run test --tier self-test); foreign build 0 cases", body)
         self.assertIn("not run self-test tier 2 cases", harness.result_line(proc))
+
+
+class WhatThisRunProducedIsItsOwnShapeTest(unittest.TestCase):
+    """**未判定 ≠ 判定为否**（票 load/03）：一次「没人判定过」与一次「判定为否」在**退出码、结果
+    文件、stdout** 三处都分得开。
+
+    它把哪两种结局分开：①码 1（有 fail / error）与码 3（没有 fail / error，但有 unknown）；
+    ②码 3 与「拒跑」那个码 2（名单坏了 / 陈旧二进制 / 锁被占 / 参数不对）也不许混。
+    等的是一个可判事件（子进程结束），这一族不掐时间、不设任何超时、**不重试**。
+    """
+
+    def run_of(self, name, modules, *args):
+        return harness.run(harness.make_repo(name, modules), *args)
+
+    def verdict_cell(self, proc):
+        """这一跑产出了什么 —— 读**头部那一格**（不是 [RUN] 那一行：它的形状没被动过）。"""
+        body = harness.result_body(proc)
+        rows = [line for line in body.splitlines() if line.startswith("[RUN] ")]
+        self.assertEqual(len(rows), 1, "exactly one [RUN] line: %s" % body[:800])
+        return header_verdict(body)
+
+    def test_a_product_red_run_keeps_the_product_red_code(self):
+        """正控的另一半：真的判出产品红 ⇒ 码 1，文件头里 verdict = product-red，而「没有判定」那句话
+        **不出现**（否则「没有人判定过」这句话会被读成一次红）。"""
+        proc = self.run_of("produced-red", {"test_aaa_fail.py": FAILING}, "-j", "1")
+        blob = proc.stdout + proc.stderr
+        self.assertEqual(proc.returncode, run_all.RUN_EXIT_PRODUCT_RED, blob)
+        self.assertEqual(self.verdict_cell(proc), run_all.RUN_VERDICT_PRODUCT_RED, blob)
+        self.assertIn("failed 1", harness.result_line(proc), harness.result_line(proc))
+        self.assertNotIn("produced no verdict", harness.result_line(proc), harness.result_line(proc))
+        self.assertNotEqual(self.verdict_cell(proc), run_all.RUN_VERDICT_NO_VERDICT)
+
+    def test_a_run_that_only_produced_unknowns_has_its_own_code(self):
+        """一次**一条 fail/error 都没有、只有未判定**的跑：自己的码（不是 1）、自己的说法。"""
+        proc = self.run_of("produced-none", {"test_aaa_crash.py": CRASHING_CASE}, "-j", "1")
+        blob = proc.stdout + proc.stderr
+        self.assertEqual(proc.returncode, run_all.RUN_EXIT_NO_VERDICT, blob)
+        self.assertNotEqual(proc.returncode, run_all.RUN_EXIT_PRODUCT_RED, "that is the product-red code")
+        self.assertNotEqual(proc.returncode, run_all.RUN_EXIT_REFUSED, "that is the refusal code")
+        self.assertEqual(self.verdict_cell(proc), run_all.RUN_VERDICT_NO_VERDICT, blob)
+        line = harness.result_line(proc)
+        self.assertIn("this run produced no verdict", line, line)
+        self.assertIn("a case nobody judged is not a case that was judged no", line, line)
+        self.assertIn("failed 0", line, line)
+        #   未判定那件事照旧**逐条点名**（码变了不等于理由可以少）。
+        self.assertIn("[UNKNOWN] ", proc.stdout, blob)
+
+    def test_a_red_alongside_an_undetermined_case_is_still_a_product_red(self):
+        """两种都有时：码说的是**产品被判为否**（1）——未判定那一半在计数与结果行里照旧点名。"""
+        proc = self.run_of("produced-red-and-unknown", {"test_aaa_fail.py": FAILING,
+                                                        "test_bbb_crash.py": CRASHING_CASE}, "-j", "2")
+        blob = proc.stdout + proc.stderr
+        self.assertEqual(proc.returncode, run_all.RUN_EXIT_PRODUCT_RED, blob)
+        self.assertEqual(self.verdict_cell(proc), run_all.RUN_VERDICT_PRODUCT_RED, blob)
+        self.assertNotIn("produced no verdict", harness.result_line(proc), harness.result_line(proc))
+        line = harness.result_line(proc)
+        self.assertIn("unknown 2", line, line)
+        self.assertIn("case(s) were never judged (they are undetermined, not judged no)", line, line)
+
+    def test_the_code_table_is_one_table_with_four_distinct_shapes(self):
+        """码表只有一份（run_all_collect 的 RUN_EXIT_*）：四个形状互不相同，而判决那一格由
+        run_verdict 一处算出来。拒跑那个码（2）不许与「没产出判定」（3）混。"""
+        codes = (run_all.RUN_EXIT_OK, run_all.RUN_EXIT_PRODUCT_RED, run_all.RUN_EXIT_REFUSED,
+                 run_all.RUN_EXIT_NO_VERDICT)
+        self.assertEqual(len(set(codes)), 4, "the four shapes need four codes: %s" % (codes,))
+        self.assertEqual(run_all.RUN_EXIT_OK, 0)
+        self.assertEqual(run_all.RUN_EXIT_PRODUCT_RED, 1)
+        self.assertEqual(run_all.RUN_EXIT_REFUSED, 2)
+        self.assertNotIn(run_all.RUN_EXIT_NO_VERDICT, (run_all.RUN_EXIT_OK, run_all.RUN_EXIT_PRODUCT_RED,
+                                                      run_all.RUN_EXIT_REFUSED))
+        green = {"pass": 1, "fail": 0, "error": 0, "skip": 0, "unknown": 0}
+        self.assertEqual(run_all.run_verdict(green), run_all.RUN_VERDICT_GREEN)
+        self.assertEqual(run_all.run_verdict(dict(green, fail=1)), run_all.RUN_VERDICT_PRODUCT_RED)
+        self.assertEqual(run_all.run_verdict(dict(green, error=1)), run_all.RUN_VERDICT_PRODUCT_RED)
+        self.assertEqual(run_all.run_verdict(dict(green, unknown=3)), run_all.RUN_VERDICT_NO_VERDICT)
+        self.assertEqual(run_all.run_verdict(dict(green, fail=1, unknown=3)),
+                         run_all.RUN_VERDICT_PRODUCT_RED,
+                         "a red is a red: it takes the product-red code, the unknowns stay named")
+
+    def test_the_whole_module_block_name_has_one_spelling(self):
+        """那份账（run_all_report）不能 import worker 那一侧的常量，所以名字写了两处 —— 判在**一处**。"""
+        self.assertEqual(run_all.WHOLE_MODULE_BLOCK_NAME, run_all.WHOLE_MODULE_BLOCK)
 
 
 if __name__ == "__main__":

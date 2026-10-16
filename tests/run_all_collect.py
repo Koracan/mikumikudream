@@ -410,6 +410,25 @@ def stall_timeout_text():
 PERF_TARGET_ENV = "MMDM_TEST_PERF_TARGET"
 PERF_TARGET_SECONDS = 30.0
 
+#: **整跑自己的退出码表**（票 load/03）：一次整跑产出了什么，四选一。
+#:
+#: 它是**唯一一处实现**：入口点 mise-tasks/test.py 读的就是这几个名字（它把整跑自己的码映射到
+#: 它那一层的码，两层各有各的编号空间）。为什么这四个形状必须分开：**「这一次没有判定」与
+#: 「判定为否」是两件事**——读码的人不该为了分清它们去读完整份结果文件；一次拒跑（名单坏了 /
+#: 陈旧二进制 / 锁被占 / 参数不对 / 默认 pattern）是第三种形状；全绿是第四种。
+#:
+#: 判「有没有判定」只看**五个计数**（[RUN] 那一行与 [CASE] 行同源的那一份账）：有 fail / error
+#: ⇒ 产品被判为否（1）；没有 fail / error 而有 unknown ⇒ 这一次没产出判定（3）；都没有 ⇒ 绿（0）。
+#: 一条 fail 都没有而只有未判定时**不许**借产品红那个码（那正是这一票要分开的两件事）。
+#:
+#: 两处**不在**这张表里（写下来免得读的人以为漏了）：①「打包前置阶段失败」那一跑今天仍然是 1
+#: （它有自己那句判词，结果文件里那一格写的是事实 verdict = nothing-ran）；②问不到构建图那一跑
+#: 走的是 3（**没证出来**，见 run_all_graph.unproven 与 run_all.whole_run 里那一段）。
+RUN_EXIT_OK = 0
+RUN_EXIT_PRODUCT_RED = 1
+RUN_EXIT_REFUSED = 2
+RUN_EXIT_NO_VERDICT = 3
+
 FOREIGN_ENV = "MMDM_TEST_FOREIGN_BINARIES"
 PACK_COMMAND_ENV = "MMDM_TEST_PACK"
 PACKAGE_ZIP_ENV = "MMDM_TEST_PACKAGE_ZIP"

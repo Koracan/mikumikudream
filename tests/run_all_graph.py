@@ -128,6 +128,10 @@ class BuildGraph(object):
         else:
             self.ninja, self.ninja_tried = ninja, ["%s (given explicitly)" % ninja]
         self.tried = []
+        #   **这一次问不到**：那次尝试（真的去起 ninja）失败了 —— 超时或起不来。它与 tried 那三条
+        #   **前判**（ninja 找不到 / 构建目录不在 / 那个文件不能起）分开：那三条是环境的事实，
+        #   照旧走保守模式；这一条是「我们试了、它没答」，谁也不许把它降级成「图不可用」（票 load/03）。
+        self.attempt_failures = []
         self._inputs = {}
         self._deps = None
         self._deps_note = None
@@ -152,9 +156,38 @@ class BuildGraph(object):
         try:
             return self.runner(command, capture_output=True, text=True, encoding="utf-8",
                                errors="replace", timeout=self.timeout)
-        except (OSError, subprocess.SubprocessError) as exc:
-            self.tried.append("cannot run it: %s" % exc)
+        except subprocess.TimeoutExpired as exc:
+            #   超时**不再被吞掉**（票 load/03）：它是「这一次没证出来」的具名理由，交给整跑记未判定。
+            #   为什么不重试：这一族要的正是「不看机器给不给面子」，一次问不到就是没证出来。
+            self.note_attempt_failure("%s did not answer within %gs" % (" ".join(command), self.timeout),
+                                      exc)
             return None
+        except OSError as exc:
+            self.note_attempt_failure("%s could not be started" % " ".join(command), exc)
+            return None
+        except subprocess.SubprocessError as exc:
+            self.note_attempt_failure("%s could not be run" % " ".join(command), exc)
+            return None
+
+    def note_attempt_failure(self, what, exc):
+        """记一次**试过了、没问到**：具名理由进 attempt_failures，也留在 tried 里（那句话照旧要说）。"""
+        reason = "%s (%s: %s)" % (what, type(exc).__name__, exc)
+        self.attempt_failures.append(reason)
+        self.tried.append(reason)
+
+    def unproven(self):
+        """**这一次没证出来**的具名理由（没有就问到了）：问构建图的某一次尝试失败了。
+
+        它与那三条**前判**（ninja 找不到 / 构建目录不在 / 那个文件不能起）不同类：那三条说的是这台
+        机器上**没有**能问的东西（照旧走保守模式，判词照旧点名），而这里是**问的时候它没答**——
+        机器越忙这件事越容易发生。它绝不许静默降级成「图不可用 ⇒ 保守判断」：那样守卫就失去牙
+        （证不出 = 可能假绿）。所以它往上传给整跑，由整跑记成**未判定**并带上这一句与试过的路径。
+        """
+        return "; ".join(self.attempt_failures)
+
+    def tried_text(self):
+        """这次问图试过哪些东西：候选（ninja 从哪来）与真的执行过的每一条命令，同一处拼法。"""
+        return " | ".join(list(self.ninja_tried) + list(self.tried))
 
     @staticmethod
     def _first_line(text):
@@ -338,6 +371,12 @@ def newest_source_file(src_dir, predicate=None):
 
 
 def check_stale_binary(mmdm, src_dir, build_dir=None, graph=None, binaries=None):
+    """-> (stale, reason, detail)；**调用方必须先读 detail["unproven"]**（票 load/03）。
+
+    三种形状，不是两种：stale=True 是「证出了它陈旧」（拒跑）；stale=False 且 detail 里没有
+    unproven 才是「证出了它不陈旧」；stale=False 而 detail["unproven"] 非空是**这一次没证出来**
+    （问不到构建图）—— 那既不是陈旧也不是新鲜，谁都不许把它读成绿。
+    """
     if not os.path.isdir(src_dir):
         return False, "src directory does not exist, skipping the staleness check", {"src_dir": src_dir, "checked": False}
     desc_path, desc_mtime = newest_source_file(src_dir, is_build_description)
@@ -377,6 +416,17 @@ def check_stale_binary(mmdm, src_dir, build_dir=None, graph=None, binaries=None)
         "ninja_stamp_mtime": stamp_mtime,
         "exe_mtime": checks[0]["mtime"] if checks else None,
     }
+    #   **没证出来 ≠ 图不可用**（票 load/03）：问图的某一次尝试失败（超时 / 起不来）时，这一趟
+    #   整跑**没有**证出「被测的 exe 是这次配置的产物、也不比它的构建输入旧」这件事。它既不是
+    #   「证明它陈旧」（那是 stale，上面那条路），也不是「证明了它新鲜」—— 所以它不许静默地落进
+    #   保守模式（那会让守卫失去牙），而是把它具名交上去，由整跑记未判定（自己的退出码）。
+    unproven = graph.unproven()
+    if unproven:
+        detail["unproven"] = (
+            "this run did not prove that the binary under test is a product of the current configuration"
+            " and is not older than its build inputs: the build graph could not be asked (%s); the graph"
+            " was asked through: %s" % (unproven, graph.tried_text()))
+        return False, detail["unproven"], detail
     foreign = [check for check in checks if check["mode"] == "foreign"]
     guarded = [check for check in checks if check["mode"] != "foreign"]
     detail["foreign"] = foreign

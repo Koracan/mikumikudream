@@ -61,8 +61,27 @@ def verdict(proc):
     return ""
 
 
+#: 反证臂（票 load/03）：问构建图的**那一次尝试**没答 —— 超时。机器忙的时候正是这一条会响，
+#: 而它从前被 `except (OSError, subprocess.SubprocessError)` 一起吞掉、降级成「图不可用 ⇒ 保守
+#: 判断」（守卫失去牙 = 可能假绿）。注入的是**死法**：不取时间、不等任何秒数，判据判的仍然是
+#: runner 对这一种死法的记录。
+NINJA_TIMES_OUT = (
+    '            return self.runner(command, capture_output=True, text=True, encoding="utf-8",\n'
+    '                               errors="replace", timeout=self.timeout)',
+    "            #   反证臂：问图这一次没答（超时）。\n"
+    "            raise subprocess.TimeoutExpired(cmd=command, timeout=self.timeout)\n")
+
+#: 同一族的另一半：那次尝试**起不来**（OSError）。它也是「问不到」，不是「这台机器上没有东西可问」
+#: （那三条前判：ninja 找不到 / 构建目录不在 / 那个文件不能起 —— 它们照旧走保守模式）。
+NINJA_WILL_NOT_START = (
+    '            return self.runner(command, capture_output=True, text=True, encoding="utf-8",\n'
+    '                               errors="replace", timeout=self.timeout)',
+    "            #   反证臂：那次尝试起不来。\n"
+    "            raise OSError(\"the graph could not be started\")\n")
+
+
 def build_fake_repo(name, exe_mtime, newest_src_mtime, nested=None, docs=None,
-                    description=None, stamp_mtime=None):
+                    description=None, stamp_mtime=None, edits=()):
     repo = os.path.join(TMP, name)
     shutil.rmtree(repo, ignore_errors=True)
     os.makedirs(os.path.join(repo, "tests"))
@@ -73,7 +92,8 @@ def build_fake_repo(name, exe_mtime, newest_src_mtime, nested=None, docs=None,
     for name, text in list(texts.items()):
         if "FULL_TIER_ONLY = {" in text:
             texts[name] = without_registries(text)
-    harness.write_runner_family(os.path.join(repo, "tests"), texts)
+    #   注入**死法**（票 load/03）：改的必须是整族里唯一的那一处，否则夹具当场红。
+    harness.write_runner_family(os.path.join(repo, "tests"), harness.apply_edits(texts, edits))
     with open(os.path.join(repo, "tests", "test_zzz_trivial_d3.py"), "w",
               encoding="utf-8", newline="\n") as handle:
         handle.write(TRIVIAL_TEST)
@@ -117,10 +137,12 @@ def build_fake_repo(name, exe_mtime, newest_src_mtime, nested=None, docs=None,
 def run_fake(repo, exe, *extra, **kwargs):
     env = dict(os.environ)
     env.update(kwargs.get("env") or {})
+    #   **这里没有超时**（本族口径）：一次假仓库的整跑要是卡住了，那是 runner 自己那道停滞检测的
+    #   事 —— 判据不该在它旁边再放一道自己的界（界只有一道，而且那一道读的是「整跑有没有在推进」）。
     return subprocess.run([PYTHON, os.path.join(repo, "tests", "run_all.py"),
                            "--mmdm", exe, *extra],
                           capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=300, cwd=repo, env=env)
+                          cwd=repo, env=env)
 
 
 FAKE_NINJA = os.path.join(HERE, "fake_ninja_for_tests", "fake_ninja.py")
@@ -510,5 +532,77 @@ class RealBuildGraphTest(unittest.TestCase):
         else:
             self.assertTrue(graph.tried or graph.ninja_tried,
                             "with no usable build graph it has to account for at least what it tried: %s" % unknown)
+
+
+class AGraphThatCannotBeAskedIsNotProvenTest(unittest.TestCase):
+    """**问不到图 ≠ 图不可用**（票 load/03）：一次「没证出来」必须**具名**，而且不许静默降级。
+
+    它把哪两种结局分开：①**问到了**图（那时守卫按图判，陈旧与否都是证出来的）与②**没问到**
+    （这一次尝试失败了 —— 超时 / 起不来）。②从前落进「图不可用 ⇒ 保守判断」，于是机器一忙守卫就
+    失去牙（证不出 = 可能假绿）；现在它是**具名的未判定**：整跑自己那个「没产出判定」的码，
+    判词带上理由与试过的每一条路径，一个模块都不跑。
+
+    死法是**按构造**注入的（改假仓库里 runner 副本的那一行）：它不取时间、不等任何秒数 ——
+    判据等的是一个可判事件（子进程结束），不设自己的界，也不重试。
+    """
+
+    NOW = 1700000000.0
+    OLD = NOW - 3600.0
+
+    def fresh_tree(self, name, edits):
+        os.makedirs(TMP, exist_ok=True)
+        return build_fake_repo(name, exe_mtime=self.NOW, newest_src_mtime=self.OLD, edits=edits)
+
+    def test_a_timeout_is_named_and_gets_the_no_verdict_code(self):
+        repo, exe = self.fresh_tree("graph-timeout", (NINJA_TIMES_OUT,))
+        #   那一句判词要报出**这次试过的那条命令**：夹具里它正是那个假 ninja 的包装。
+        env = fake_ninja_env(repo, {"mmdm.exe": ["../src/main.cpp"]})
+        proc = run_fake(repo, exe, env=env)
+        blob = proc.stdout + proc.stderr
+        #   ①码：这一次**没有判定**（不是 0 —— 那是静默降级；也不是 2 —— 那是「证明陈旧」那种拒跑）。
+        self.assertEqual(proc.returncode, run_all.RUN_EXIT_NO_VERDICT, blob)
+        #   ②具名：这**一次没证出来**这件事、理由（那次尝试没答 + 多久没答）、以及试过的每一条路径。
+        self.assertIn("this run produced no verdict", blob)
+        self.assertIn("the build graph could not be asked", blob)
+        self.assertIn("did not answer within", blob)
+        self.assertIn("TimeoutExpired", blob)
+        self.assertIn("fake-ninja", blob, "it has to spell out **which command** it tried")
+        #   ③一个模块都没跑，也不许长得像「证明陈旧」那一次。
+        self.assertNotIn("Ran 1 test", blob, "the premise is unproven: no verdict may be handed out")
+        self.assertNotIn("refusing to run the tests on a stale binary", blob)
+        self.assertNotIn("[RESULT]", proc.stdout, "there is no run to summarise")
+
+    def test_a_graph_that_cannot_be_started_is_the_same_named_shape(self):
+        repo, exe = self.fresh_tree("graph-will-not-start", (NINJA_WILL_NOT_START,))
+        proc = run_fake(repo, exe)
+        blob = proc.stdout + proc.stderr
+        self.assertEqual(proc.returncode, run_all.RUN_EXIT_NO_VERDICT, blob)
+        self.assertIn("could not be started", blob)
+        self.assertIn("the build graph could not be asked", blob)
+        self.assertNotIn("Ran 1 test", blob)
+
+    def test_allow_stale_binary_lets_a_not_proven_run_through_with_a_warning(self):
+        """放行那条口子与陈旧那一次同形：人明确说了「我知道我在干什么」，而**判词里说得清清楚楚**。"""
+        repo, exe = self.fresh_tree("graph-timeout-allowed", (NINJA_TIMES_OUT,))
+        proc = run_fake(repo, exe, "--allow-stale-binary")
+        blob = proc.stdout + proc.stderr
+        self.assertEqual(proc.returncode, 0, blob)
+        self.assertIn("[WARN]", blob)
+        self.assertIn("the build graph could not be asked", blob)
+        self.assertIn("verdicts of the current sources", blob)
+        self.assertIn("Ran 1 test", result_body(proc), "the cases really run when a human says so")
+
+    def test_a_graph_that_answers_is_still_judged_by_the_graph(self):
+        """正控：同一棵新鲜的树、图**答得出来** ⇒ 绿，而且判词说它是**按图**判的。"""
+        repo, exe = build_fake_repo("graph-answers", exe_mtime=self.NOW, newest_src_mtime=self.OLD)
+        env = fake_ninja_env(repo, {"mmdm.exe": ["../src/main.cpp"]})
+        proc = run_fake(repo, exe, env=env)
+        blob = proc.stdout + proc.stderr
+        self.assertEqual(proc.returncode, 0, blob)
+        self.assertIn("build graph", verdict(proc))
+        self.assertNotIn("could not be asked", blob)
+        self.assertIn("Ran 1 test", result_body(proc))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

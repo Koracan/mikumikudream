@@ -134,13 +134,17 @@ def died_on_clause(block):
     """判词里「死在哪一例」那半句：只有**真的死了**的块才有这半句。
 
     三种情况下不说：这一块没死（比如「跑错了块」那种结论作废的块照旧是 rc=0、账也交回来了）、
-    它停下时没有用例在跑（`-`）、它连清单都没交回来（`none` —— 那件事由 block_lines 里
-    「(the case list was not handed back)」那一句点名，同一件事只说一处说法）。
+    它停下时没有用例在跑（`-`）、它连清单都没交回来（`none` —— 那种情况说**另一件事**：
+    「它从来没把用例清单交回来」，那一句与 block_lines 里那句是同一件事的两种说法，
+    但这一句是**判词**那一半：丢掉清单的块，它那几条用例连名字都点不出来，所以理由里要说清
+    这一点，否则 [CASE] 行上那句「它为什么未判定」读起来像一次普通的死亡（票 load/03）。
     """
     if not block.get("dead"):
         return ""
     where = died_on_text(block)
-    return "" if where in ("none", "-") else "; it died while it was on %s" % where
+    if where == "none":
+        return "; it never handed back its case list"
+    return "" if where == "-" else "; it died while it was on %s" % where
 
 
 def classify(results, plans):
@@ -258,7 +262,40 @@ def classify(results, plans):
         else:
             merged["declaration_problems"] = []
         modules[name] = merged
+    #   计划过的模块**每一个都要有一份账**（票 load/03）：连一块结果都没交回来的那个模块也得有
+    #   [MODULE] 行与 [CASE] 行，否则它那一条未判定只进计数、没有行能承载 ⇒ 账不闭合。
+    for name in plans:
+        if name not in modules:
+            modules[name] = module_that_handed_back_nothing(name)
     return modules
+
+
+#: 没有声明块的模块 = 一块，块名就是这一个（与 run_all_worker.WHOLE_MODULE_BLOCK 是同一个名字）。
+#: 这一层**不能 import** 那个常量：run_all_worker 反过来 import 这一层。两边不漂由判据钉住
+#: （tests/test_run_all_result_file.py 里那一条）。
+WHOLE_MODULE_BLOCK_NAME = "whole-module"
+
+
+def module_that_handed_back_nothing(name):
+    """一个模块**一条结果都没交回来**时的账：一份「连块都没答」的模块账。
+
+    今天这条路不可达（每条块都一定会交回一份结果；真没有的话整跑当场崩），但「账要闭合」这条
+    不变量不该建立在「不可达」上：那个模块的用例一条也点不出来，而它那一条未判定照样要进
+    [RUN] 的计数 —— 给它一行（名字见 unnamed_case_id），于是 [RUN] cases= 与五个计数对得上。
+    """
+    block = {"module": name, "block": WHOLE_MODULE_BLOCK_NAME, "slot": 0,
+             "status": "unknown", "dead": True, "handed_back_cases": False, "case": "",
+             "rc": None, "tail": "", "elapsed": 0.0, "pid": None, "stall": None,
+             "output": [], "transcript": None, "transcript_tail": [],
+             "cases": [], "text": "", "skipped": [], "failures": [], "errors": [],
+             "run": 0, "case_times": {}, "hits": [], "drift": [],
+             "cold_starts": 0, "cold_commands": [], "given": name,
+             "given_block": WHOLE_MODULE_BLOCK_NAME}
+    return {"module": name, "slot": 0, "blocks": [block], "pid": None, "rc": None,
+            "tail": "", "given": name, "drift": [], "status": "no-result",
+            "cases": [], "text": "", "skipped": [], "failures": [], "errors": [],
+            "run": 0, "case_times": {}, "hits": [], "cold_starts": 0, "cold_commands": [],
+            "elapsed": 0.0, "declaration_problems": []}
 
 
 def worker_death_line(entry):
@@ -432,6 +469,13 @@ class ResultRecorder(object):
 
 
 def format_run_row(row):
+    """[RUN] 那一行的形状**一个字也不动**：它的七个格子是两个独立读者按行首/行尾锚定的契约
+    （tests/run_all_harness.py 数那五个计数，结果文件的**另一个读者**另有一张自己的字段表）。
+
+    这一票要看的那件事（这一次整跑**产出了什么**）因此不进这一行，而是进**头部那一格**
+    `verdict = ...`（见 build_header）：头部按设计是自由键值袋，多一格只是「多了一格」；
+    给 [RUN] 加一格会让那两个锚定的读者当场读不到这一行（那正是「静默降级」的另一种写法）。
+    """
     return ("[RUN] tier=%s jobs=%s elapsed=%.1fs cases=%d pass=%d fail=%d error=%d skip=%d unknown=%d"
             % (row["tier"], row["jobs"], row["elapsed"], row["cases"], row["passed"],
                row["failed"], row["errored"], row["skipped"], row["unknown"]))
@@ -634,6 +678,32 @@ def cold_start_over_budget(entry):
 #: 一条 [CASE] 行的判决取值：前五个就是 [RUN] 的五个计数，一一对应；`not-run` 不进任何计数
 #: （它那一块跑的是异配置产物：这个模块不参与计数，所以它的行也不能说「通过」）。
 COUNTED_STATUSES = ("pass", "fail", "error", "skip", "unknown")
+#: 一块**连用例清单都没交回来**时那一行的名字后缀（见 unnamed_case_id）。
+NO_CASE_LIST_SUFFIX = "no-case-list"
+
+#: 整跑这一次**产出了什么**（票 load/03）：结果文件的 [RUN] 行、stdout 的 [RESULT] 行、以及整跑
+#: 自己的退出码都从这一份说法算出来（一处实现，三处读）。四个取值里没有「绿 / 红」那套词，因为
+#: 这一票要的正是把「这一次没有判定」与「判定为否」分开：
+#:   * product-red：有 fail / error ⇒ 产品被判为否（退出码 1）；
+#:   * no-verdict：没有 fail / error 而有 unknown ⇒ 这一次没产出判定（退出码 3）；
+#:   * green：都没有 ⇒ 绿（退出码 0）；
+#:   * nothing-ran：打包前置阶段失败，一个模块都没跑就短路了 —— **今天仍然是退出码 1**
+#:     （票 load/03 不动它：它有自己的判词，而它的那条判据不在这一票的文件里）。
+RUN_VERDICT_GREEN = "green"
+RUN_VERDICT_PRODUCT_RED = "product-red"
+RUN_VERDICT_NO_VERDICT = "no-verdict"
+RUN_VERDICT_NOTHING_RAN = "nothing-ran"
+
+
+def run_verdict(counts):
+    """五个计数 -> 这一次整跑产出了什么。**这一份表就是判决那一格与退出码的唯一来源。**"""
+    if counts["fail"] or counts["error"]:
+        return RUN_VERDICT_PRODUCT_RED
+    if counts["unknown"]:
+        return RUN_VERDICT_NO_VERDICT
+    return RUN_VERDICT_GREEN
+
+
 NOT_RUN_STATUS = "not-run"
 #: 块的结论作废的那几种：块内用例逐条记未判定（一条也不许写「通过」）。
 VOID_BLOCK_STATUSES = ("drift", "mismatch", "unknown", "unattributed")
@@ -672,6 +742,16 @@ def block_case_verdicts(block, note):
     return rows
 
 
+def unnamed_case_id(block):
+    """一块**连用例清单都没交回来**时，它的账落在哪一行上：这一块自己的令牌。
+
+    [CASE] 行的 `case=` 那一格是个**没有空白的 token**（读它的正则按「非空白」切），所以这里给的是
+    `<块名>.no-case-list`，而不是转录里那句带空格的句子（"the case list was not handed back"）——
+    转录那句照旧给读散文的人看，两者说的是同一件事。
+    """
+    return "%s.%s" % (block.get("block") or "the-block", NO_CASE_LIST_SUFFIX)
+
+
 def module_account(entry):
     """一个模块的账 —— **[CASE] 行与 [RUN] 的五个计数都只读这一份**。
 
@@ -684,18 +764,20 @@ def module_account(entry):
     剩下的才是通过。判决**只**由这两件事决定，于是「按 [CASE] 行 grep 失败」不会漏掉 [RUN] 数出来
     的任何一条，反过来也不会多出一行（一行也不许凭空多或少 —— 这是这一层唯一的契约）。
 
-    `orphans` 是「结论作废、而一条用例的名字都没有」的那几块（worker 崩在收集之前）：没有行能承载
-    它，计数要单独记一条未判定，否则「崩在收集之前的模块」会悄悄绿掉。
+    **连用例清单都没交回来的那一块也有它自己的一行**（票 load/03）：它一条用例名都点不出来，
+    可「未被判定」这件事照样是一条要被数出来的判决 —— 以前它只进计数、没有行，于是
+    `[RUN] cases=` 与五个计数对不上（cases=0 而 unknown=1），读文件的人会把账目不对称当成
+    产品问题查。这一行点的是**这一块**（名字见 unnamed_case_id），理由与转录里那句同源。
     """
     void = module_void_note(entry)
     rows = []
-    orphans = 0
     for block in entry["blocks"]:
         note = void or (block_note(block) if block["status"] in VOID_BLOCK_STATUSES else "")
         rows.extend(block_case_verdicts(block, note))
         if note and not block["cases"]:
-            orphans += 1
-    return {"rows": rows, "orphans": orphans}
+            rows.append({"case": unnamed_case_id(block), "status": "unknown",
+                         "reason": note, "elapsed": None})
+    return {"rows": rows}
 
 
 def case_rows(name, entry):
@@ -797,7 +879,15 @@ def not_run_text(entries, order, pattern, tier, counts, prestage_why, with_modul
     return "; ".join(part for part in parts if part)
 
 
-def build_header(args, mmdm, stale_reason, jobs, actual_jobs, collected, not_run_header, prestage):
+def build_header(args, mmdm, stale_reason, jobs, actual_jobs, collected, not_run_header, prestage,
+                 verdict=None):
+    """文件头那几格（**自由键值袋**：读者按名字取，多一格只是「多了一格」）。
+
+    `verdict` 那一格（票 load/03）说这一次整跑**产出了什么**（green / product-red / no-verdict /
+    nothing-ran），它与整跑的退出码同源（run_verdict）。为什么它住在这里、不住 [RUN] 那一行：
+    那一行的七个格子是两个独立读者按行首/行尾锚定的字段表（一个在测试机器这一侧、结果文件的
+    另一个读者有自己的一张），往那一行加格子会让它们当场读不到这一行。
+    """
     #   跑标签：pattern 覆盖时是 "pattern"，否则是档名（结果文件名 / [RUN] / [INFO] 共用）。
     header = [("tier", run_label(args))]
     #   pattern 覆盖时**紧跟其后**多一行 tier-requested：读头部的人要看得出「收集集是 pattern
@@ -818,6 +908,11 @@ def build_header(args, mmdm, stale_reason, jobs, actual_jobs, collected, not_run
         ("prestage", "ran once: %s" % prestage.get("command") if prestage.get("ran")
          else "not run (%s)" % flat_reason(prestage.get("why"))),
         ("prestage-command", prestage.get("command") or "(not run)"),
+        #   **这一次整跑产出了什么**（票 load/03）：与整跑的退出码同源（run_verdict）—— 读结果文件的人
+        #   不必先把五个计数加起来才知道「这一次没有人判定过」。它住在**头部**而不是 [RUN] 那一行：
+        #   那一行的七个格子是两边独立读者（测试机器这一侧 + 读结果文件的那一侧）锚定的字段表，
+        #   而头部按设计是自由键值袋（多一格只是多一格）—— 见 format_run_row 的注释。
+        ("verdict", verdict if verdict is not None else "(not recorded)"),
         ("collected", collected),
     ]
     #   射程自报按模式分：自检档与 pattern 覆盖不报 ⇒ 那一行**不出现**（不是空值）。
@@ -835,15 +930,24 @@ def stdout_summary(args, jobs, requested, work_items, modules, counts, elapsed, 
     #   perf=N 是 **PERF 通道的数量**（几条 [PERF] 行），明细只在结果文件里。两个变体都要带
     #   这个后缀：既有判据是子串式的，漏掉一个变体不会被它们抓到 —— 这一行由 tests/test_run_all_perf.py
     #   逐变体钉住。**不进 [RESULT]**：那一行必须与并行度逐字相同，而 PERF 的条数随负载浮动。
+    verdict = run_verdict(counts)
     lines = ["[INFO] tier=%s jobs=%d pattern=%s elapsed=%.1fs perf=%d"
              % (run_label(args), jobs, args.pattern or DEFAULT_PATTERN, elapsed, perf) if jobs == requested else
              "[INFO] tier=%s jobs=%d (asked for %d, there are only %d blocks to hand out, in %d modules)"
              " pattern=%s elapsed=%.1fs perf=%d"
              % (run_label(args), jobs, requested, work_items, modules, args.pattern or DEFAULT_PATTERN, elapsed, perf),
              #   射程自报按模式分：不报的模式下**整个从句**不出现（不能留一个悬空的 "; not run "）。
-             "[RESULT] passed %d, failed %d, errored %d, skipped %d, unknown %d (per-item reasons are in the result file)%s"
+             #   未判定那半句（票 load/03）：一次没人判定过的跑与一次「判定为否」在**码**上和
+             #   这一行上都不许长得一样。「一次 fail 都没有」时说的是这一跑根本没产出判定；
+             #   有 fail / error 时那几条未判定照旧要说清它们不是被判为否。
+             "[RESULT] passed %d, failed %d, errored %d, skipped %d, unknown %d (per-item reasons are in the result file)%s%s"
              % (counts["pass"], counts["fail"], counts["error"], counts["skip"], counts["unknown"],
-                "; not run " + not_run if not_run else ""),
+                "; not run " + not_run if not_run else "",
+                ("; this run produced no verdict: %d case(s) were never judged, and not one case was"
+                 " judged as a failure (a case nobody judged is not a case that was judged no)"
+                 % counts["unknown"]) if verdict == RUN_VERDICT_NO_VERDICT else
+                ("; %d case(s) were never judged (they are undetermined, not judged no)"
+                 % counts["unknown"]) if counts["unknown"] else ""),
              "[FILE] %s (full result: one line per case [CASE] (stable prefix + verdict + elapsed), per-module [MODULE], "
              "per-block [BLOCK] (the elapsed of a module is no longer one number: its blocks run in parallel), "
              "whole-run [RUN], prestage [STAGE], and the tracebacks plus the per-item skip reasons (with the paths that were searched and the fetch-back command), "

@@ -253,11 +253,15 @@ class ColdStartIsCountedNotEstimatedTest(unittest.TestCase):
         self.assertNotIn("[OVER-BUDGET]", body)
 
     def test_per_assertion_window_starts_go_over_budget_and_the_run_names_the_module(self):
-        """反证：改回「每条断言起一次窗口」⇒ 红，并点名是哪个模块、起了几次、预算是几次。"""
+        """反证：改回「每条断言起一次窗口」⇒ 结论作废，并点名是哪个模块、起了几次、预算是几次。
+
+        退出码是**未判定那个**（票 load/03）：超预算作废的是**结论**，这一跑一条 fail/error 都没有。
+        """
         repo = window_repo("over-budget", ONE_WINDOW_PER_ASSERTION, budget=1)
         proc = harness.run(repo, "-j", "1")
-        self.assertEqual(proc.returncode, 1,
-                         "going over budget must make the whole run red:\n%s" % (proc.stdout + proc.stderr))
+        self.assertEqual(proc.returncode, run_all.RUN_EXIT_NO_VERDICT,
+                         "going over budget voids the module's verdict, so this run produced no verdict"
+                         " (its own code, not the product-red one):\n%s" % (proc.stdout + proc.stderr))
         body = harness.result_body(proc)
         named = OVER_BUDGET_REASON.search(body)
         self.assertIsNotNone(named, "the result file does not name the module that went over budget:\n%s" % body)

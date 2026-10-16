@@ -3,6 +3,16 @@
 
 这个文件是入口与整跑编排；构建图守卫、收集、块声明、worker、记录器、整跑锁各自住在
 run_all_*.py 里。那些名字在这里原样再导出，所以 `import run_all` 看到的表面与拆分之前一样。
+
+退出码（**票 load/03**；表的唯一实现在 run_all_collect 里，入口点 mise-tasks/test.py 读的也是它）：
+
+    0  绿
+    1  **产品被判为否**（有 fail / error）——「打包前置阶段失败」那一跑今天也是 1（短路，见下）
+    2  拒跑（名单坏了 / 陈旧二进制 / 锁被占 / 参数不对 / 默认 pattern）
+    3  **这一次没有判定**（没有 fail / error，而有 unknown；问不到构建图也走这一格）
+
+一次「没人判定过」与一次「判定为否」从前在码上长得一模一样（unknown 骑在 1 上），读码的人分不出
+来；结果文件头部的 verdict = 那一格与这个码同源（run_verdict）。
 """
 import argparse
 import os
@@ -33,6 +43,10 @@ from run_all_collect import (
     PERF_TARGET_SECONDS,
     REST_GROUP,
     RESULTS_DIRNAME,
+    RUN_EXIT_NO_VERDICT,
+    RUN_EXIT_OK,
+    RUN_EXIT_PRODUCT_RED,
+    RUN_EXIT_REFUSED,
     RUN_LOCK_ENV,
     RUN_LOCK_PATH,
     SCENE_DIRNAME,
@@ -148,6 +162,11 @@ from run_all_plan import (
 from run_all_report import (
     COUNTED_STATUSES,
     NOT_RUN_STATUS,
+    RUN_VERDICT_GREEN,
+    RUN_VERDICT_NO_VERDICT,
+    RUN_VERDICT_NOTHING_RAN,
+    RUN_VERDICT_PRODUCT_RED,
+    WHOLE_MODULE_BLOCK_NAME,
     ResultRecorder,
     block_is_dead,
     block_lines,
@@ -173,6 +192,7 @@ from run_all_report import (
     perf_rows,
     reason_first_line,
     record_into,
+    run_verdict,
     result_path,
     skip_census,
     stage_lines,
@@ -454,7 +474,7 @@ def list_main(args):
     if len(names) != total:
         print("[FAIL] the --list count and countTestCases() disagree: listed %d lines, countTestCases()=%d"
               % (len(names), total), file=sys.stderr)
-        return 2
+        return RUN_EXIT_REFUSED
     #   射程自报按模式分：自检档与 pattern 覆盖不报 ⇒ 一行桶都不打。
     if reports_scope(args):
         for name, bucket, hint in uncollected_buckets(pattern, args.tier):
@@ -550,7 +570,7 @@ def main(argv=None):
     #   （跑了一半才停 = 两份已经在踩同一个 build/test-tmp/<module>/ 了）。
     lock = RunLock()
     if not lock.acquire():
-        return 2
+        return RUN_EXIT_REFUSED
     try:
         return whole_run(args)
     finally:
@@ -566,7 +586,7 @@ def whole_run(args):
     if args.pattern is not None and args.pattern == DEFAULT_PATTERN:
         for line in default_pattern_verdict(args.pattern_given, args.pattern, "before any module runs"):
             print("[FAIL] " + line, file=sys.stderr)
-        return 2
+        return RUN_EXIT_REFUSED
     #   自检登记表与模块源码里那句 SELF-TEST-MODULE: 标记**双向**判（漏登记 / 多登记 / 被测入口为空
     #   都红并点名）：它管的是「哪些模块算自检」这件事本身，所以也在任何模块跑之前。
     problems = self_test_registry_problems()
@@ -585,25 +605,45 @@ def whole_run(args):
     if problems:
         for problem in problems:
             print("[FAIL] the registry is broken: %s" % problem, file=sys.stderr)
-        return 2
+        return RUN_EXIT_REFUSED
     if args.jobs is not None and args.jobs < 1:
         print("[FAIL] --jobs has to be at least 1 (-j 1 is the serial escape hatch): %r" % (args.jobs,), file=sys.stderr)
-        return 2
+        return RUN_EXIT_REFUSED
     if not os.path.isdir(HERE):
         print("[FAIL] the tests directory does not exist: %s" % HERE, file=sys.stderr)
-        return 2
+        return RUN_EXIT_REFUSED
     if args.list:
         return list_main(args)
 
     mmdm = os.path.abspath(args.mmdm)
     if not os.path.isfile(mmdm):
         print("[FAIL] mmdm not found: %s (run mise run build first)" % mmdm, file=sys.stderr)
-        return 2
+        return RUN_EXIT_REFUSED
     stale, stale_reason, detail = check_stale_binary(mmdm, os.path.join(ROOT, "src"),
                                                      os.path.join(ROOT, "build"))
     for warning in detail.get("warnings", []):
         print(warning, file=sys.stderr)
     foreign = [os.path.abspath(check["binary"]) for check in detail.get("foreign", [])]
+    #   **问不到构建图 ≠ 图不可用**（票 load/03）。这一跑的前提取不到：被测的 exe 是不是这次配置的
+    #   产物、比不比它的构建输入旧。它既不是「证明陈旧」（下面那段：拒跑，rc=2），也不是「证明了
+    #   新鲜」——不许静默走保守模式（守卫失去牙 = 可能假绿）。所以它是**具名的未判定**：一句自己的
+    #   判词（理由 + 试过的每一条路径）+ 整跑自己那个「没产出判定」的码。
+    #   --allow-stale-binary 是唯一放行的口子（与陈旧那一次同形：人明确说了「我知道我在干什么」）。
+    unproven = detail.get("unproven")
+    if unproven:
+        if args.allow_stale_binary:
+            print("[WARN] %s" % unproven, file=sys.stderr)
+            print("[WARN] --allow-stale-binary was given, so this run was let through anyway; the"
+                  " verdicts below are **not** the verdicts of the current sources.", file=sys.stderr)
+        else:
+            print("[UNKNOWN] this run produced no verdict: %s" % unproven, file=sys.stderr)
+            print("[UNKNOWN] so not one case was judged here, and this is not a verdict about the"
+                  " product: the runner's own code for 'no verdict was produced' is %d (the product-red"
+                  " one is %d, a refusal is %d)" % (RUN_EXIT_NO_VERDICT, RUN_EXIT_PRODUCT_RED,
+                                                    RUN_EXIT_REFUSED), file=sys.stderr)
+            print("[INFO] ask again once the build graph can be asked (rebuild, or a quieter moment);"
+                  " nothing here retries on its own.", file=sys.stderr)
+            return RUN_EXIT_NO_VERDICT
     if stale:
         if args.allow_stale_binary:
             print("[WARN] stale binary: %s" % stale_reason, file=sys.stderr)
@@ -614,7 +654,9 @@ def whole_run(args):
             print("[FAIL] run mise run test (it runs mise run build first and then this script; if the build fails you will not get even one "
                   "Ran N tests line at all).", file=sys.stderr)
             print("[INFO] reach for --allow-stale-binary only when you really mean to.", file=sys.stderr)
-            return 2
+            #   拒跑是**第三种形状**（证明陈旧 / 名单坏了 / 锁被占 / 参数不对 / 默认 pattern），
+            #   不是「没产出判定」：这一跑知道了一件事，只是它不许在这一跑里判产品。
+            return RUN_EXIT_REFUSED
 
     os.environ["MMDM_EXE"] = mmdm
     #   pattern 覆盖：显式给出 pattern 时档位机制被取消（收集所有匹配的模块，跨三档），档位退化成
@@ -647,7 +689,10 @@ def whole_run(args):
 
     entries = classify(results, plans)
     order = sorted(plan)
-    counts = summarise(entries, order)
+    counts, accounted = summarise(entries, order)
+    #   头部那一格说的是**收集到的用例名**（它答的是「这一趟收了什么」）；[RUN] 的 cases= 说的是
+    #   **这份账持有多少条**（它答的是「这一趟判了什么」）。两者只在一种情况下不同：有块连用例清单
+    #   都没交回来 —— 那时账上多一条没有名字的未判定（票 load/03），而它没有名字可收。
     collected = sum(len(entries[name]["cases"]) for name in order if name in entries)
     prestage_why = None if prestage.get("ran") else prestage.get("why")
     not_run = (not_run_text(entries, order, pattern, args.tier, bucket_counts, prestage_why)
@@ -657,11 +702,13 @@ def whole_run(args):
     path = result_path(run_label(args), jobs)
     header = build_header(args, mmdm, stale_reason, jobs, actual_jobs,
                           "%d cases (tier=%s; %d modules)" % (collected, run_label(args), len(plan)),
-                          not_run_header, prestage)
+                          not_run_header, prestage,
+                          #   **这一次产出了什么**（票 load/03）：与下面那个退出码同源（run_verdict）。
+                          verdict=run_verdict(counts))
     #   PERF 只是**记一笔**：这个列表不进 summarise()、不进 counts、不进退出码的任何一个分支。
     perf = perf_rows(entries, order, perf_target())
     recorder = record_into(ResultRecorder(header), entries, order, prestage, args,
-                           actual_jobs, dict(counts, cases=collected), elapsed, perf)
+                           actual_jobs, dict(counts, cases=accounted), elapsed, perf)
     # 给人看的那份与机器可读的那份都出自这一个记录器 —— 两处各拼一份字符串一定会漂。
     # 人读的那份 = 记录器的前几段（[HEADER] / [RUN] / [STAGE] / [MODULE] / [CASE]）+ 逐模块转录块。
     recorder.attach_transcripts([stage_lines(prestage, False)],
@@ -713,24 +760,39 @@ def whole_run(args):
                 print(line)
     for line in out:
         print(line)
-    if counts["fail"] or counts["error"] or counts["unknown"]:
-        return 1
-    return 0
+    #   **整跑的退出码表**（唯一一份实现住在 run_all_collect：入口点 mise-tasks/test.py 读的就是它）。
+    #   判决那一格（头部的 verdict =）与这个码**同源**（run_verdict）：
+    #     * 有 fail / error ⇒ 产品被判为否（1）；
+    #     * 没有 fail / error 而有 unknown ⇒ 这一次**没产出判定**（3）—— 以前它骑在 1 上，与一次
+    #       产品红长得一模一样，读码的人分不出「没人判定过」与「判定为否」；
+    #     * 都没有 ⇒ 绿（0）。
+    verdict = run_verdict(counts)
+    if verdict == RUN_VERDICT_PRODUCT_RED:
+        return RUN_EXIT_PRODUCT_RED
+    if verdict == RUN_VERDICT_NO_VERDICT:
+        return RUN_EXIT_NO_VERDICT
+    return RUN_EXIT_OK
 
 
 def summarise(entries, order):
-    """五个计数**只**从 module_account() 那一份账里数出来 —— [CASE] 行读的也是它。
+    """-> (五个计数, 这份账持有多少条)：**只看 module_account() 那一份账** —— [CASE] 行读的也是它。
 
     「按 [CASE] 行 grep 失败会漏」这件事只能有一个修法：**一处分账**。两边各数一遍一定会漂，
     而漂的就是「[RUN] 说 fail=1，文件里 2365 条 [CASE] 行却 0 条 status=fail」。
+
+    第二个返回值是 [RUN] 的 cases=：它以前是「收集到的用例名之和」，那条路在「块连清单都没交回来」
+    时记账不闭合（cases=0 而 unknown=1）。现在它就是**账上的行数** —— 每一条被数出来的判决都有
+    它自己的一行（连丢掉清单的那一块也有，见 module_account），于是两者在结构上对得上。
     """
     #   判决的取值只有这一份（run_all_report.COUNTED_STATUSES）：计数与 [CASE] 行的 status= 同源。
     counts = {status: 0 for status in COUNTED_STATUSES}
+    accounted = 0
     for name in order:
         entry = entries.get(name)
         if entry is None:
-            #   一块结果都没交回来：这个模块**一条用例的名字都没有**，没有行能承载它 ⇒ 记一条
-            #   未判定（整跑照旧红），不然它会悄悄绿掉。
+            #   今天不可达：classify 为每个计划过的模块都造一份账（module_that_handed_back_nothing）。
+            #   真发生了也记一条未判定（整跑照旧红），只是那一趟 cases= 会与计数差一条 —— 所以这条
+            #   路不许悄悄变成常态，它的不变量由 classify 那一侧保证。
             counts["unknown"] += 1
             continue
         over = cold_start_over_budget(entry)
@@ -738,12 +800,11 @@ def summarise(entries, order):
             #   冷启次数是被判出来的：超预算 ⇒ 这一模块的结论**作废**（整片记未判定），不是「记一笔」。
             entry["cold_start_problems"] = over
         account = module_account(entry)
+        accounted += len(account["rows"])
         for row in account["rows"]:
             if row["status"] in counts:
                 counts[row["status"]] += 1
-        #   结论作废、却连一条用例的名字都没有的那几块：没有行能承载，单独记一条未判定。
-        counts["unknown"] += account["orphans"]
-    return counts
+    return counts, accounted
 
 
 def short_circuit(args, mmdm, stale_reason, prestage, plan, jobs, actual_jobs):
@@ -763,6 +824,8 @@ def short_circuit(args, mmdm, stale_reason, prestage, plan, jobs, actual_jobs):
                ("perf-target", perf_target_text()),
                ("stall-timeout", stall_timeout_text()),
                ("prestage", "failed => short-circuiting the whole run"), ("prestage-command", prestage.get("command")),
+               #   短路那一跑产出了什么：一个模块都没跑、没判过任何东西（它自己的那个取值）。
+               ("verdict", RUN_VERDICT_NOTHING_RAN),
                ("collected", "0 cases (tier=%s; none of the %d modules ran)" % (run_label(args), len(plan)))]
     #   射程自报按模式分：不报的模式下连这一格也不出现（短路的「全都没跑」不是射程自报，但也一样别留）。
     if reports_scope(args):
@@ -770,8 +833,11 @@ def short_circuit(args, mmdm, stale_reason, prestage, plan, jobs, actual_jobs):
     header.append(("compare", "nothing to compare this time: the prestage failed, not a single module ran"))
     # 短路的那一次也要有**同样的形状**：整跑耗时、前置阶段耗时（它跑了，且失败了）都进文件。
     recorder = ResultRecorder(header)
+    #   短路那一跑的判决值是**它自己的**一个取值（"nothing-ran"）：一个模块都没跑、没判过任何东西。
+    #   它的退出码今天是 1（不进这一票的射程：那条判据不在本票的文件里），而这一格说的是事实。
     recorder.record_run(tier=run_label(args), jobs=actual_jobs,
                         elapsed=float(prestage.get("elapsed") or 0.0), cases=0,
+                        verdict=RUN_VERDICT_NOTHING_RAN,
                         passed=0, failed=0, errored=0, skipped=0, unknown=0)
     recorder.record_stage(name="package", ran=True, rc=prestage.get("rc"),
                           elapsed=float(prestage.get("elapsed") or 0.0),
@@ -787,7 +853,11 @@ def short_circuit(args, mmdm, stale_reason, prestage, plan, jobs, actual_jobs):
           "prestage [STAGE], and the tracebacks plus the per-item skip reasons, sorted by module name)" % path)
     print("[FILE] %s (machine readable: produced by the same recorder as the one above, one record per line)" % jsonl_path(path))
     print("[ERROR] packaging prestage: rc=%s, command %s" % (prestage.get("rc"), prestage.get("command")))
-    return 1
+    #   短路这一跑的退出码**今天仍然是 1**（票 load/03 不动它）：它的形状是「前置阶段失败了」，
+    #   不是本票要分开的那两种之一（产品红 / 没产出判定），而钉住它的那条判据不在本票的文件里。
+    #   文件里那一格说的是事实（verdict = nothing-ran：一个模块都没跑）。要把它也收进码表是一件事，
+    #   但那是另一票（见票面的「要 lead 拍的」）。
+    return RUN_EXIT_PRODUCT_RED
 
 
 def write_result(path, body):
