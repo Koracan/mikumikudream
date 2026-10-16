@@ -206,3 +206,15 @@
 ## 附：我读过的原文（行号引用都落在这些文件里）
 
 `tests/run_all.py` · `tests/run_all_collect.py` · `tests/run_all_report.py` · `tests/run_all_worker.py` · `tests/run_all_plan.py` · `tests/run_all_graph.py` · `tests/run_all_lock.py` · `tests/run_all_harness.py` · `tests/tmp_root.py` · `tests/control_port_support.py` · `tests/test_92_control_port.py` · `tests/test_92_kill_and_the_control_class.py` · `tests/test_92_limits_and_preferences.py` · `tests/test_92_window_follows_the_port.py` · `tests/test_97_mcp_skeleton.py` · `tests/test_98_mcp_can_act.py` · `tests/test_99_mcp_kill.py` · `tests/test_101_the_queued_request_gets_its_answer.py` · `tests/test_106_the_appearance_leaves_the_ordinary_answer.py` · `tests/test_109_the_cost_stops_growing_with_the_project_size.py` · `tests/test_114_the_world_keeps_running.py` · `tests/test_117_the_real_time_criteria_and_their_anchors.py` · `tests/test_122_the_beat_clock_keeps_its_schedule.py` · `tests/test_131_the_old_face_is_deleted.py` · `tests/test_133_the_first_windowless_host.py` · `tests/test_136_the_host_lives_once_per_data_root.py` · `tests/test_138_run_script_really_runs_on_a_windowless_host.py` · `tests/test_70_atomic_bake_products.py` · `tests/test_79_physics_long_range.py` · `tests/test_87_gui_entries.py` · `tests/physics_invariants_support.py` · `tests/test_run_all_blocks.py` · `tests/test_run_all_lock.py` · `tests/test_run_all_perf.py` · `tests/test_run_all_parallel.py` · `benchmarks/premises.py` · `benchmarks/report.py` · `benchmarks/run_bench.py`
+
+### 补记（2026-10-16，集成时抓到的一条 E/D 类）：进程号本身是一件**借来的**资源
+
+`tests/test_133_the_first_windowless_host.py:798-805`（`TheCollectionIsBoundToTheProcessTest.test_the_collection_collects_the_host_it_recorded`）的第二半：它先等那个宿主从进程表里消失（`await_gone(..., 15)` 过了），再对**同一份凭据**收第二次，断言答案是 `GONE`。
+
+快档（-j 8，同机另外几棵树在跑）实测：`AssertionError: 'unknown' != 'gone'`，理由逐字是 `pid 190716 could not be terminated (Win32 error 5), so nothing was collected`。
+
+机制：`tools/process_identity.collect` 用 `OpenProcess(PROCESS_TERMINATE|QUERY_LIMITED_INFORMATION)` 打开那个号 —— 进程**退出之后**只要还有别人握着它的句柄（跑档位那份 `Popen`、作业对象、同机别的读者），那个号仍然开得动、创建时间仍然对得上，于是走到 `TerminateProcess` 那一格 ⇒ WinError 5 ⇒ 结局是 **UNKNOWN**（它确实什么都没动）。机器空闲时那具「尸体」很快消失 ⇒ 那时答案是 `GONE`。
+
+⇒ **一条判据的判定由「内核里那具尸体还有没有句柄」决定**，而那是同机的别人在决定的。这与 A/B/D 同族：前提是**借来的**（进程号的回收时机、尸体的存活时长）。
+
+归属：**票 09**（共享资源每臂独占）。修法方向：判的是**承诺**（「第二次收许不许动手」＋「那三种『什么都没做』的结局各自被点名」），不是那具尸体当时在不在；不许把期望放宽成「随便一个非 COLLECTED」，也不许 skip。
