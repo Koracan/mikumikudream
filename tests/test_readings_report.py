@@ -560,6 +560,48 @@ class TheCompareContractDecidesTest(unittest.TestCase):
                          "every case is identical once the contracted fields are folded: %r"
                          % (diff["same_cases"],))
 
+    def test_the_hint_rows_never_turn_the_value_red(self):
+        """反证：两份读数只差 [PERF] 行（哪几块慢是负载的函数）⇒ **等价**，hint 只在契约外报。
+
+        这一臂判的是那条一致性：hint 的行、以及它的**条数**，都不许出现在 changed 里、也不许把
+        value 翻成 different。把「条数」那一处重新按「变化」分类，这条立刻红并点名 perf。
+        """
+        perfs = [{"module": "test_beta", "block": "whole-module", "elapsed": 44.0, "target": 30.0,
+                  "rc": 0, "cases": 1},
+                 {"module": "test_alpha", "block": "whole-module", "elapsed": 61.5, "target": 30.0,
+                  "rc": 0, "cases": 2},
+                 {"module": "test_alpha", "block": "retry", "elapsed": 72.5, "target": 30.0,
+                  "rc": 0, "cases": 0}]
+        path = self._write("hints.jsonl", self.cells, self.run, self.modules, self.blocks, self.cases,
+                           perfs=perfs)
+        diff = readings.compare(readings.load_run(self.base), readings.load_run(path))
+        self.assertEqual(diff["perf_counts"], (1, 3),
+                         "the two readings really do carry a different number of hint rows: %r"
+                         % (diff["perf_counts"],))
+        self.assertEqual(diff["compared"], [],
+                         "a hint row is not a change: nothing about [PERF] may land under changed, got %r"
+                         % (diff["compared"][:4],))
+        self.assertTrue(diff["equivalent"],
+                        "the readings agree on every piece of evidence a reader uses (the case verdicts, the"
+                        " module/stage records, the not-run set), so they are equivalent, got %r"
+                        % (diff["compared"][:4],))
+        self.assertEqual(diff["rc"], 0, "and the verb exits 0")
+        self.assertTrue(any(item["kind"] == "perf" for item in diff["uncovered"]),
+                        "the hint rows are still reported (outside the value, per row): %r"
+                        % (diff["uncovered"][:3],))
+        code, out, _err = run_tool("compare", self.base, path)
+        self.assertEqual(code, 0, "the CLI agrees: rc=%d" % code)
+        self.assertIn("value: equivalent", out, "and says so in words: %s" % out)
+        self.assertIn("hints: [PERF] records 1 -> 3", out,
+                      "the count is stated as a hint line, never as a change: %s" % out)
+        changes = [line for line in out.splitlines() if line.startswith("changed:")]
+        self.assertEqual(changes, [], "nothing may be printed as a change: %r" % (changes,))
+        self.assertIn("outside:", out, "the per-row detail is kept in the outside section: %s" % out)
+        code, out, _err = run_tool("compare", self.base, path, "--md")
+        self.assertEqual(code, 0, "the markdown exit carries the same answer: rc=%d" % code)
+        self.assertIn("| hint | [PERF] records | 1 | 3 |", out,
+                      "and both exits carry the hint (--md prints the table, not the lines): %s" % out)
+
     def test_a_real_change_is_not_folded_away(self):
         cases = [dict(row) for row in self.cases]
         cases[0]["status"] = "fail"

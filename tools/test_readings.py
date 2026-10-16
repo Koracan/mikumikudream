@@ -1333,7 +1333,10 @@ def diff_readings(a, b):
         key_fields = KEY_FIELDS_OF[kind]
         if key_fields is None:
             if len(left_rows) != len(right_rows):
-                findings.append({"class": "compared", "kind": kind, "row": kind, "field": "record count",
+                #   条数也**按契约**分类：一撮 hint（[PERF]）的条数是负载的函数，它不许把 value 翻成
+                #   different —— 否则同一段输出里「perf 行是 hint」与「perf 条数是变化」自相矛盾。
+                findings.append({"class": contract_class(kind, "record count", contract), "kind": kind,
+                                 "row": kind, "field": "record count",
                                  "a": len(left_rows), "b": len(right_rows)})
             for index, (left, right) in enumerate(zip(left_rows, right_rows)):
                 _diff_fields(kind, "%s[%d]" % (kind, index), left, right, contract, findings)
@@ -1404,6 +1407,7 @@ def diff_readings(a, b):
     equivalent = (not compared) if comparable else None
     return {"verb": "compare",
             "comparable": comparable,
+            "perf_counts": (len(a["perfs"]), len(b["perfs"])),
             "identities": [identify(a), identify(b)],
             "contract": contract,
             "contract_problems": problems,
@@ -1478,6 +1482,7 @@ def make_compare(paths, args):
     counts_a = diff["counts_a"] or {}
     counts_b = diff["counts_b"] or {}
     lines = [identity_line(diff["identities"][0]), identity_line(diff["identities"][1])]
+    rows = []
     lines.append("counts: a[%s] -> b[%s]" % (" ".join("%s=%s" % (word, counts_a.get(word))
                                                       for word in COUNT_WORDS),
                                             " ".join("%s=%s" % (word, counts_b.get(word))
@@ -1499,11 +1504,19 @@ def make_compare(paths, args):
         value = "different"
     lines.append("value: %s (%d case(s) identical and folded; %d case(s) only in a; %d only in b)"
                  % (value, diff["same_cases"], len(diff["only_in_a"]), len(diff["only_in_b"])))
+    #   hint 的条数变化**不是**变化：它单独一行说，绝不进 changed、也绝不翻 value —— 判决词只说证据
+    #   （case / module / stage / 未跑集），hint 只报形状。
+    if diff["perf_counts"][0] != diff["perf_counts"][1]:
+        lines.append("hints: [PERF] records %d -> %d (the runner calls a perf row a hint, not a verdict: it is"
+                     " reported below and takes no part in the value)"
+                     % (diff["perf_counts"][0], diff["perf_counts"][1]))
+        #   两个出口都要有它（--md 印的是这张表，不是 lines）：hint 是**一类**行，不是一条变化。
+        rows.append({"class": "hint", "what": "[PERF] records", "a": diff["perf_counts"][0],
+                     "b": diff["perf_counts"][1]})
     if diff["identities"][0]["run_id"] == diff["identities"][1]["run_id"]:
         lines.append("note: the two paths are the two twins of one run (same run_id): a difference here is a"
                      " difference between the two renderings, not between two runs (the human twin does not"
                      " render every field the machine-readable one carries)")
-    rows = []
     for key in bounded(diff["only_in_a"], limit):
         lines.append("only in a: %s" % key)
         rows.append({"class": "only-in-a", "what": key, "a": "present", "b": "none"})
@@ -1547,6 +1560,7 @@ def make_compare(paths, args):
             "equivalent": diff["equivalent"], "comparable": diff["comparable"],
             "contract": contract, "ignored": diff["ignored"],
             "same_cases": diff["same_cases"], "only_in_a": diff["only_in_a"], "only_in_b": diff["only_in_b"],
+            "perf_counts": diff["perf_counts"],
             "compared": diff["compared"], "uncovered": diff["uncovered"]}
 
 
