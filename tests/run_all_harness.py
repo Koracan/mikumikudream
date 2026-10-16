@@ -3,6 +3,7 @@
 
 判据只从**跑 runner 的那个进程**这条缝看：stdout、退出码、它以结果文件落下的东西。
 """
+import ast
 import json
 import os
 import re
@@ -98,6 +99,68 @@ def _default_declaration(blocks):
     lines += entries
     lines.append("    )")
     return lines
+
+
+def local_imports(text, module_level_only=False):
+    """这份源码 import 的**顶层模块名**（只看 import / from … import …，不做解析之外的猜测）。
+
+    `module_level_only=True` 时**跳过函数体里的 import**：那种 import 只在那条路径真的被走到时才
+    执行，而假仓库只走它自己那几条路（本仓就有两处：`run_all.py` 起打包那一段才 import
+    `portable_support`、锁那条路等等）。那种漂由 builder 自己的用例当场抓 —— 它们真的把入口 /
+    runner 跑起来，缺件就在那里红（2026-10-17 那次正是如此）。这里管的是**另一类**：写在模块顶层
+    的 import —— 谁 import 这份文件谁就当场死，与走哪条路无关。
+    """
+    names = set()
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return names
+    pending = [tree]
+    while pending:
+        node = pending.pop()
+        if module_level_only and isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if isinstance(node, ast.Import):
+            names.update(alias.name.split(".")[0] for alias in node.names)
+            continue
+        if isinstance(node, ast.ImportFrom):
+            if node.level == 0 and node.module:
+                names.add(node.module.split(".")[0])
+            continue
+        pending.extend(ast.iter_child_nodes(node))
+    return names
+
+
+def uncopied_imports(repo, dirs=("tests", "tools")):
+    """这份假仓库 **import 得动**吗：它手上每一份文件**模块顶层** import 的**本仓模块**都要在那棵树里。
+
+    规则只有一句：某个顶层名字在本仓的 `tests/` 或 `tools/` 下**有文件**（于是它不是标准库、不是
+    第三方），那它在这份假仓库里也必须有一份。**手抄一份清单就会漂** —— 2026-10-17 那次：
+    `run_all_collect` 多了一个顶层的 `from not_judged import NotJudged`，两个各自手抄一份清单的
+    builder 造出来的假仓库当场在 import 那一句死掉，而它红出来的是**另一个模块**的一整个 16 条红。
+    判据（test_tools_mise_clean.EveryFakeRepoHoldsWhatItsFilesImportTest）用这个函数把那种漂点名。
+
+    -> ["<假仓库里的相对路径>: <少掉的名字>"]（空 = 这一份假仓库 import 得动）。
+    """
+    problems = []
+    for folder in dirs:
+        base = os.path.join(repo, folder)
+        if not os.path.isdir(base):
+            continue
+        for name in sorted(os.listdir(base)):
+            if not name.endswith(".py"):
+                continue
+            with open(os.path.join(base, name), "r", encoding="utf-8", errors="replace") as handle:
+                text = handle.read()
+            for module in sorted(local_imports(text, module_level_only=True)):
+                real = [os.path.join(HERE, module + ".py"), os.path.join(ROOT, "tools", module + ".py")]
+                if not any(os.path.isfile(item) for item in real):
+                    continue                     # 标准库 / 第三方：不是这一份假仓库要管的事
+                if not any(os.path.isfile(os.path.join(repo, other, module + ".py"))
+                           for other in dirs):
+                    problems.append("%s/%s imports %s, and this fake repo does not hold it"
+                                    " (the real one is under tests/ or tools/)" % (folder, name, module))
+    return problems
 
 
 def without_registries(text):

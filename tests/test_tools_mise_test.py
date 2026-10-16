@@ -34,8 +34,10 @@ import run_all_collect  # noqa: E402 —— 整跑那张码表的唯一实现（
 PYTHON = sys.executable
 PYTHON_PREFIX = os.path.dirname(os.path.abspath(sys.executable))
 #: 假仓库的 tests/ 里要放**真的**哪几份：入口脚本 mise-tasks/test.py 与 runner 读同一份 pattern
-#: 实现（补 .py 与那句默认 pattern 判词的唯一实现），而它自己 import tmp_root。
-COPIED_TESTS = ("run_all_collect.py", "tmp_root.py")
+#: 实现（补 .py 与那句默认 pattern 判词的唯一实现），而它自己 import tmp_root。**不手抄**：
+#: 那几份的那一份名单住在 run_all_harness.RUNNER_PARTS（手抄一份会漂 —— 2026-10-17：run_all_collect
+#: 多了一个 import，手抄清单少一件，假仓库里的入口当场起不来）。
+COPIED_TESTS = tuple(harness.RUNNER_PARTS)
 TMP = os.path.join(os.environ.get("TEMP") or os.path.join(ROOT, "build"), "mmdm-mise-test")
 MISE = "mise"
 RUN_ALL = os.path.join(HERE, "run_all.py")

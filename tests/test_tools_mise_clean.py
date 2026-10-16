@@ -20,19 +20,23 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 TOOLS = os.path.join(ROOT, "tools")
-if TOOLS not in sys.path:
-    sys.path.insert(0, TOOLS)
+for _path in (TOOLS, HERE):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
 
 import dsh_root  # noqa: E402 —— `.dsh/<子路径>` 的六类资源只有这一份名单（判据照它长）
+import run_all_harness as harness  # noqa: E402 —— 假仓库要哪几份 runner 件只有那一份名单
 
 TMP = os.path.join(os.environ.get("TEMP") or os.path.join(ROOT, "build"), "mmdm-mise-clean")
 MISE = "mise"
 
-#: 假仓库里要放**真的**那几份：入口脚本（整个 mise-tasks/）+ `.dsh` 的名单 + 锁的判据（它按自己
-#: 那棵树算锁文件路径，所以假仓库里那把锁就是它认的那一把）。
+#: 假仓库里要放**真的**那几份：入口脚本（整个 mise-tasks/）+ `.dsh` 的名单 + 锁那条路要的那几份
+#: （锁的判据按自己那棵树算锁文件路径，所以假仓库里那把锁就是它认的那一把）。
 COPIED_TOOLS = ("dsh_root.py",)
-COPIED_TESTS = ("run_all_lock.py", "run_all_collect.py", "run_all_report.py", "run_all_graph.py",
-                "tmp_root.py")
+#: **不手抄**：runner 那几份的那一份名单住在 run_all_harness.RUNNER_PARTS（给整跑起子进程的夹具
+#: 用的就是它）。手抄一份会漂 —— 2026-10-17：run_all_collect 多了一个 `import not_judged`，这个
+#: 手抄清单少一份，假仓库里的入口当场起不来（一整个模块 16 条红）。下面那条判据就钉这件事。
+COPIED_TESTS = tuple(harness.RUNNER_PARTS)
 
 #: 白名单侧：清理之后必须**还在**的路径（每一条都点名一个理由，见 clean.py 的表）。
 KEEP_FILES = (
@@ -180,6 +184,33 @@ def lock_path(repo):
                           cwd=repo, capture_output=True, text=True, encoding="utf-8")
     assert proc.returncode == 0, proc.stderr
     return proc.stdout.strip()
+
+
+class EveryFakeRepoHoldsWhatItsFilesImportTest(unittest.TestCase):
+    """**手抄的清单会漂** —— 这一条把那种漂当场点名，而不是等它变成"一整个模块红"。
+
+    2026-10-17 那次：`tests/run_all_collect.py` 多了一个 `import not_judged`，两个各自手抄一份
+    runner 件清单的 builder 造出来的假仓库立刻在 import 那一句死掉 —— 拿 clean 那个说，一条少件变成
+    `test_tools_mise_clean` 一整个模块 16 条红，而且红在一个与它判的东西毫无关系的地方。
+
+    钉的是**三份 builder 的产物都 import 得动**：它们手上每一份文件 import 的**本仓模块**（tests/ 或
+    tools/ 下有文件的那种）那棵树里都要有一份。唯一实现在 run_all_harness.uncopied_imports；三份
+    builder 也**共用那一份名单**（run_all_harness.RUNNER_PARTS）。它住在快档，于是"清单漂了"在天天
+    跑的那一道闸上就现形（其中一份 builder 属于自检档，它自己的红只在自检档看得见 —— 这里连它一起钉）。
+    """
+
+    def test_every_fake_repo_a_builder_builds_is_import_complete(self):
+        import test_tools_mise_test  # 自检档那位同步：假仓库的第三份 builder
+
+        repos = [("mise clean (this module)", make_fake_repo("guard-imports-clean")),
+                 ("the runner harness", harness.make_repo(
+                     "guard-imports-harness", {"test_aaa_plain.py": harness.trivial_module()})),
+                 ("mise test (the self-test sibling)",
+                  test_tools_mise_test.make_fake_repo("guard-imports-test")[0])]
+        for label, repo in repos:
+            with self.subTest(builder=label):
+                self.assertEqual(harness.uncopied_imports(repo), [],
+                                 "the fake repo of %s is missing a part its own files import" % label)
 
 
 class CleanPlanTest(unittest.TestCase):
