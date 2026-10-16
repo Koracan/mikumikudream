@@ -54,3 +54,17 @@
   4. **工作树并行期间 `dirty=yes` 会常见**：**认** —— 形状事实，不参与任何判决，留在身份行里让人看得见。
 - **一处不一致（已退回它做一笔后续）**：我拿两趟**只差 `[PERF]` 提示行**的快档读数对比时，`changed:` 里出现 `perf record count : 5 -> 18` 且 `value: different`，而 PERF 各行本身又被放在「outside the contract」里 —— 一个**提示**把一次比较判成了「不同」。裁定：等价判词只讲**证据**（用例判决、模块/阶段记录、未跑集合、stage rc）；提示行只进 outside 那一节（或单列一行 `hints:`），不许进 `changed:`、不许把 `value` 变成 different。
 - **一处我记下的偏差（不改，留报）**：`tools/test_readings.py` **1933 行**，而本仓一直在把长文件往 ≤1500 行推（`.scratch/splitting-long-files/`）。这一份是**刻意的单文件**（需求书 §四 写的、用户认过的落点）⇒ 收下，但记在这里；用户要拆另开票。（`tests/test_readings_report.py` 876 行，在阈值内。）
+
+### 那一处一致性修正（后续一笔，已收）
+
+**`9a376574`**（`readings/01` 的第二笔，rebase 到 `11047d18` 后快进）：`[PERF]` 的**条数**也按契约归类（进「契约外」那一类），并在输出里单列一行 `hints:`；逐行明细照旧留在契约外那一节，只是不再折进 `value`。判据 +1 条（25 条）。
+
+- **我在 landed 的 main 上自己核过**：`mise run test --no-build --pattern test_readings_report` = `passed 25, failed 0`（`build/test-results/20261016T151523Z-pattern-j8.txt`）；并且**用我那一对真读数**复跑：
+
+```
+value: equivalent (2772 case(s) identical and folded; 0 case(s) only in a; 0 only in b)
+hints: [PERF] records 5 -> 18 (the runner calls a perf row a hint, not a verdict: it is reported below and takes no part in the value)
+outside the contract (17 difference(s), reported and not folded into the value): PERF block x1, PERF cases x5, PERF elapsed x5, PERF module x5, PERF record count x1
+```
+
+⇒ 当初那句 `value: different` 是我用出来的那处不一致，现在两趟只差提示行的读数读成 **equivalent**，而真不一样的（跨档、用例集有 churn）照旧 `value: different` rc=1。
