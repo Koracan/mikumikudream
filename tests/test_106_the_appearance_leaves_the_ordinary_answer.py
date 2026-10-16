@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起窗口进程（**两次**：一台离屏窗口跑完整串请求，另一次是进程内计时那一跑
-#   —— python 入口本身也是一个窗口进程），所以它在 tests/run_all_collect.py 的
-#   WINDOW_COLD_START_BUDGETS 里有一笔预算 —— 那次冷启数是 worker 数出来的（数在 subprocess.Popen
-#   那条缝上），不是按耗时估的。一台窗口跑完整串请求 / 一次进程内计时是这笔预算小的原因。
+# WINDOW-MODULE: 本模块起窗口进程（**一次**：一台离屏窗口跑完整串请求），所以它在
+#   tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算 —— 那次冷启数是 worker
+#   数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。一台窗口跑完整串请求是这笔预算小的
+#   原因（票 load/10 之前它还多起一次「进程内计时那一跑」，那一跑连同它的读数搬去 bench 了）。
 """要上传的那批字节退出**常规**答案：只有点名的那条请求才装配视口（全顶点蒙皮 + 两遍哈希）。
 
 判的是**行为与集合**，不判措辞：
@@ -19,22 +19,25 @@
 * **没点名 ⇒ 缺席，不是旧值**：点名之后再去问一条普通命令，那四格是**没有**。
 * **相位**：一个括号（读一次相位累计 → 跑一条命令 → 再读一次）里 `viewport_assembly` 的 calls 差：
   普通命令 **0**、点名那条 **> 0**（这也正是"谁点名谁付钱"）。
-* **那个数**：真资产上 `select_bone` 与同帧 `set_frame` 在**进程内**落到**个位数毫秒**。读数由
-  `python` 入口（无头、跑完即退）里的一段脚本用 `time.perf_counter()` 逐条量出来 —— 端口那条路的
-  `duration_ms` 做不到个位数（它带着每次调用 100-300 ms 的地板：Python 层 + socket + 收尾，那是另
-  一笔账）。先把每条原始数字与机器前提打出来，再断言。
+* **留在这里的是**同一个契约的**计数**那一半**：普通命令那个括号里 `viewport_assembly` 的 calls 差
+  **0**、点名那条 **> 0**（「谁点名谁付钱」），加上上面那两条集合判据。这几条读的是计数与键集，与这台
+  机器当时有多忙无关。
+* **那条绝对量级的读数搬去 bench 了**（票 load/10）：真资产上 `select_bone` 与同帧 `set_frame` 的
+  **进程内**耗时曾经被要求「个位数毫秒」，而**绝对量级写不出与负载无关的判据**（它量的是机器 + 产品，
+  ADR-0037 第 3 条）。它现在住 `benchmarks/in_process_command_cost.py`：判据换成**同一次跑内两条路
+  之差**（同一条命令的进程内那一笔对端口那一条路那一笔 —— 端口那条路的 `duration_ms` 带着每次调用
+  100-300 ms 的地板：Python 层 + socket + 收尾，那是另一笔账），绝对毫秒只记不判。
 * **反证能红**：同一条判据函数喂给"每条命令都装配"的那一份键集必须红，并点名是哪几格；控制臂
   先自证那两条真实读数本来是绿的。
 
 harness 与别处共用：起窗口、发请求、收答案都是 tests/test_92_control_port.py 那个 Port（同一形状，
 一个窗口跑完整串请求）；真资产由 tests/ground_truth.py 定位（缺 ⇒ 红，不 skip）。读数只来自这一台
-窗口自己交出来的答案、它的相位累计，以及那一次进程内计时 —— 不读源码。
+窗口自己交出来的答案与它的相位累计 —— 不读源码，也不取时间。
 """
 import json
 import os
 import platform
 import re
-import subprocess
 import sys
 import unittest
 
@@ -45,12 +48,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import ground_truth                                   # noqa: E402 —— 真资产的定位与红契约
-from test_13_gui_shell import gui_environment         # noqa: E402 —— 窗口二进制与它需要的 Qt bin
 from test_92_control_port import Port                 # noqa: E402 —— 既有那个起真窗口的 harness
-
-import tmp_root                                       # noqa: E402
-
-TMP = tmp_root.tmp_dir("t106-appearance-leaves")
 
 #: 那条**按需**的只读 op（活控件读数），以及它多出来的那一格的名字。
 WIDGETS_OP = "widgets"
@@ -83,43 +81,6 @@ WARMED_BONE = 0
 #: 两个括号里那**一条**命令：一条什么都没改的读命令、一条点名要外观的请求。
 ORDINARY_COMMAND = "mmdm.invoke_operator('select_bone', index=2)['data']"
 NAMED_COMMAND = "mmdm.invoke_operator('%s')['data']" % APPEARANCE_COMMAND
-#: 进程内那条计时跑里的两条命令（同一条命令在这两条路上量出来的数不是同一笔账，见模块说明）。
-IN_PROCESS_PROFILE = "stable"
-IN_PROCESS_BONE = 2
-IN_PROCESS_FRAME = 0
-#: 「个位数毫秒」那条闸：真资产上普通命令的**进程内**耗时必须落在这个上限之下。
-SINGLE_DIGIT_MS = 10.0
-#: 进程内那一段脚本自己打出来的两行（机器前提 + 每条命令的原始毫秒数）。
-TIME_LINE = re.compile(r"^TIME (?P<label>\S+) (?P<ms>[0-9.]+)$")
-PREMISE_LINE = re.compile(r"^PREMISE (?P<premise>.+)$")
-
-#: 那一段脚本的模板：两个命令的取值按**名字**填进去（模板本身不用 % 格式化，因为脚本里自己也用 %，
-#: 两层 % 叠在一起正是最容易把一行计时打错的那一处）。
-IN_PROCESS_TEMPLATE = """import os
-import platform
-import time
-
-print("PREMISE", platform.platform(), os.cpu_count(), "cpu(s)")
-import mmdm
-
-
-def measured(label, function, *args):
-    began = time.perf_counter()
-    function(*args)
-    print("TIME %s %.3f" % (label, (time.perf_counter() - began) * 1000.0))
-
-
-print("SESSION", mmdm.invoke_operator('state')['data']["frame"], mmdm.invoke_operator('state')['data']["end_frame"])
-measured("select_bone", lambda value: mmdm.invoke_operator('select_bone', index=value)['data'], @BONE@)
-measured("same_frame_set_frame", lambda value: mmdm.invoke_operator('set_frame', frame=value)['data'], @FRAME@)
-"""
-IN_PROCESS_SCRIPT = (IN_PROCESS_TEMPLATE.replace("@BONE@", str(IN_PROCESS_BONE))
-                     .replace("@FRAME@", str(IN_PROCESS_FRAME)))
-
-
-def setUpModule():
-    #   这一模块自己的 scratch 只有一个落点（tmp_root 只算路径，不建目录）。
-    os.makedirs(TMP, exist_ok=True)
 
 
 def fold(text, limit=1200):
@@ -193,19 +154,9 @@ def assembly_count_problems(label, wanted, delta):
     return []
 
 
-def per_call_problems(label, milliseconds):
-    """进程内量到的那条命令花了多少毫秒：个位数毫秒是这一票的目标（原始数字由调用方先打出来）。"""
-    if not isinstance(milliseconds, (int, float)) or isinstance(milliseconds, bool):
-        return ["%s: this run reported no per-call number at all (%r)" % (label, milliseconds)]
-    if milliseconds >= SINGLE_DIGIT_MS:
-        return ["%s: the call took %.3f ms in-process (the target is a single-digit number of"
-                " milliseconds: this is the account the python entry measures, not the port's"
-                " duration_ms which carries a per-request floor)" % (label, milliseconds)]
-    return []
-
 
 class TheAppearanceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
-    """一台离屏窗口上：常规答案不带那批字节、点名那条带、普通命令一个装配都不跑、进程内是个位数毫秒。"""
+    """一台离屏窗口上：常规答案不带那批字节、点名那条带、普通命令一个装配都不跑（计数，不是时长）。"""
 
     @classmethod
     def setUpClass(cls):
@@ -251,9 +202,6 @@ class TheAppearanceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
         cls.named_bracket = cls.brackets["the appearance named"] = cls.bracket(
             "the appearance named", NAMED_COMMAND)
         cls.widgets_after_the_naming = cls.ask({"op": WIDGETS_OP}).get(WIDGETS_OP) or {}
-
-        #   进程内那一跑（第二条窗口冷启）：python 入口、无头、跑完即退，脚本自己逐条计时。
-        cls.in_process = cls.run_in_process()
 
     @classmethod
     def tearDownClass(cls):
@@ -312,31 +260,6 @@ class TheAppearanceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
             print("[T106]   %-24s calls=%s" % (phase, (delta.get(phase) or {}).get(CALLS_KEY)))
         print("[T106]   viewport_assembly calls in this bracket = %r" % (record["assembly_calls"],))
         return record
-
-    @classmethod
-    def run_in_process(cls):
-        """那条计时跑：python 入口（无头、跑完即退）+ 一段自己给每条命令计时的脚本。"""
-        script = os.path.join(TMP, "per-call-ms.py")
-        with open(script, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(IN_PROCESS_SCRIPT)
-        environment = gui_environment()
-        env = dict(os.environ)
-        env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
-        env["QT_QPA_PLATFORM"] = "offscreen"
-        argv = [environment.exe, "python", "--model", cls.model, "--motion", cls.motion,
-                "--profile", IN_PROCESS_PROFILE, "--script", script]
-        proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
-                              errors="replace", timeout=900, env=env, cwd=ROOT)
-        report = {"returncode": proc.returncode, "text": proc.stdout + proc.stderr, "ms": {},
-                  "premise": ""}
-        for line in (proc.stdout or "").splitlines():
-            premise = PREMISE_LINE.match(line.strip())
-            if premise is not None:
-                report["premise"] = premise.group("premise")
-            reading = TIME_LINE.match(line.strip())
-            if reading is not None:
-                report["ms"][reading.group("label")] = float(reading.group("ms"))
-        return report
 
     # ---- 判据 ----
 
@@ -429,23 +352,6 @@ class TheAppearanceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
                         "naming the appearance assembled nothing (the viewport_assembly phase ran %r"
                         " time(s)): %s" % (calls, json.dumps(bracket["delta"])))
 
-    def test_an_ordinary_command_is_single_digit_milliseconds_in_process(self):
-        report = self.in_process
-        print("[T106] the in-process run: rc=%r premise=%s" % (report["returncode"], report["premise"]))
-        for label in sorted(report["ms"]):
-            print("[T106]   per-call %-20s %9.3f ms" % (label, report["ms"][label]))
-        self.assertEqual(report["returncode"], 0,
-                         "the in-process run did not conclude: %s" % fold(report["text"]))
-        self.assertTrue(report["premise"], "the script did not print its machine premise: %s"
-                        " => the numbers below have no premise" % fold(report["text"]))
-        problems = []
-        for label in ("select_bone", "same_frame_set_frame"):
-            if label not in report["ms"]:
-                problems.append("the in-process run timed no %r call at all: %s" % (label, fold(report["text"])))
-                continue
-            problems += per_call_problems(label, report["ms"][label])
-        self.assertEqual(problems, [], "\n".join(problems))
-
     def test_putting_the_appearance_back_into_every_answer_turns_that_criterion_red(self):
         #   反证臂：同一条判据函数喂给"每条命令都装配"的那一份键集 —— 它必须红，并点名是哪几格。
         control = carried_appearance_problems("an ordinary operator answer", self.ordinary_keys)
@@ -462,19 +368,6 @@ class TheAppearanceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
             self.assertIn(name, "\n".join(problems),
                           "when it goes red it has to name the cell it judged: %s" % problems)
 
-    def test_a_command_that_assembles_for_nobody_turns_the_number_red(self):
-        #   反证臂（那个数）：同一条判据函数喂给"每次调用都要装配"那一档的读数必须红 —— 这里的
-        #   输入是**同一个括号里那条命令**在端口那条路上报的 duration_ms（那一笔账带着每次调用的
-        #   地板，一定不是个位数毫秒），它证明这条闸真的会红；控制臂先自证真的是个位数。
-        control = per_call_problems("select_bone", 0.063)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        duration_ms = self.brackets["an ordinary command"]["duration_ms"]
-        print("[T106] the same command's port duration_ms = %r" % (duration_ms,))
-        self.assertIsInstance(duration_ms, int, "the port answer carries no duration_ms to feed in")
-        problems = per_call_problems("select_bone", float(duration_ms))
-        self.assertTrue(problems, "a call that costs the port's own duration_ms is still judged as"
-                                  " single-digit milliseconds => that criterion spins on nothing")
-        self.assertIn("select_bone", "\n".join(problems))
 
 
 if __name__ == "__main__":

@@ -374,6 +374,117 @@ class ParentValidatesThePartitionTest(unittest.TestCase):
         self.assert_undeclared(proc, "that block name is used twice")
 
 
+#: 一个**按构造**开出并发来的假模块的头：每一对里的两块必须**同时活着**才走得下去。
+#: 它不取时间、也不睡（判据里两样都不许有）：两块各写一个标记，再各自**等**对方那个标记出现。
+ALIVE_MODULE_HEAD = '''import os
+import unittest
+
+from run_all import block
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ALIVE = os.path.join(REPO, "alive")
+
+
+def wait_for(path):
+    """等一个**可判事件**：伙伴那一块自己写下的那个文件出现。
+
+    不设界、不取时间、也不睡：真串行起来的时候这一等由 runner 那道**停滞检测**收走（整跑里唯一那道界）。
+    """
+    while not os.path.isfile(path):
+        pass
+
+
+def bump(mine, partner):
+    """把「我这一块和伙伴那一块**同时活着**」这件事按构造开出来，数出来的两个数是确定的。
+
+    两块各写自己的标记 -> 各等对方的标记 -> 各数一次 -> 各写一个「数过了」-> 等对方那个。谁都不动
+    自己写过的东西（**没有清理**：删掉一个别人正在等的标记，就把"等"变成了一场赛跑），所以谁先
+    谁后都不改变那两个数、也不会有人永远等下去。
+    """
+    here = os.path.join(ALIVE, mine)
+    there = os.path.join(ALIVE, partner)
+    counted = os.path.join(ALIVE, mine + ".counted")
+    theirs_counted = os.path.join(ALIVE, partner + ".counted")
+    os.makedirs(ALIVE, exist_ok=True)
+    #   只清**自己**那两个名字（同一个仓库里再跑一趟时别继承自己上一趟的现场）；别人的一个都不动。
+    for path in (here, counted):
+        if os.path.isfile(path):
+            os.remove(path)
+    with open(here, "w", encoding="utf-8") as handle:
+        handle.write("alive")
+    wait_for(there)
+    alive = int(os.path.isfile(here)) + int(os.path.isfile(there))
+    print("[ALIVE] %s saw %d block(s) alive at once (its pair is %s)" % (mine, alive, partner))
+    with open(counted, "w", encoding="utf-8") as handle:
+        handle.write("counted")
+    wait_for(theirs_counted)
+'''
+
+#: 这些块为什么可以重叠（声明里每块都要有一条非空的理由，这一族里它是一条**真话**）：
+#: 每一块只写自己那一对的两个名字、只读那两个名字，别的对不动它们；而这一对的两块正是这个夹具有意
+#: 叠在一起跑的那两块。
+ALIVE_BLOCK_REASON = ("its case writes only this pair's two markers under alive/ and reads only those two"
+                      " back; every other pair touches other names, and this pair's two blocks are the two"
+                      " blocks this fixture exists to overlap")
+
+
+def alive_pairs_module(blocks):
+    """造一个**按构造**开出并发来的假模块：blocks 两两配对，每一对的两块必须同时活着才走得下去。"""
+    lines = [ALIVE_MODULE_HEAD, "", "", "class ProbeTest(unittest.TestCase):"]
+    for index, name in enumerate(blocks):
+        partner = blocks[index + 1] if index % 2 == 0 else blocks[index - 1]
+        lines.append("    def test_case_%d(self):" % index)
+        lines.append("        bump(%r, %r)" % (name, partner))
+    lines += ["", "", "# BLOCK-MODULE: block_partition", "", "", "def block_partition():",
+              "    \"\"\"六块两两结对：每一对里的两块必须**同时活着**才走得下去（这一条判据要的正是这个）。\"\"\"",
+              "    return ("]
+    for index, name in enumerate(blocks):
+        lines.append("        block(%r, %r, ProbeTest.test_case_%d)," % (name, ALIVE_BLOCK_REASON, index))
+    lines += ["    )", ""]
+    return "\n".join(lines)
+
+
+#: 结果文件里那一块**自己**数出来的那一行（块名 + 它数到几个块同时活着）。
+#: 不锚行首：unittest 的 verbose 行把那一块自己印的那句接在它的进度行后面（`test_case_0 (...) ... [ALIVE] …`），
+#: 所以这一行与那一句之间没有换行 —— 判据认的是这一句的形状本身。
+ALIVE_ROW = re.compile(r"\[ALIVE\] (?P<block>\S+) saw (?P<count>\d+) block\(s\) alive at once")
+#: 一块至少要数到几块同时活着才算「池子真的把它们叠在一起跑过」。它是一格**计数**，与时长无关。
+MIN_BLOCKS_ALIVE_AT_ONCE = 2
+
+
+def alive_counts(body, module):
+    """结果文件里每一块**自己**数出来的那个数：块名 -> 数（一块都没数到的块不在这里）。"""
+    text = harness.module_text(body, module)
+    return {match.group("block"): int(match.group("count")) for match in ALIVE_ROW.finditer(text)}
+
+
+def overlap_problems(label, jobs, blocks, counts):
+    """同时活着的块数：每一块都必须数到 >= MIN_BLOCKS_ALIVE_AT_ONCE 个块，而且谁也不许越过 -j。
+
+    三个参数都是**计数**（块名单 / 每块数到的数 / -j），与时长一个关系都没有 —— 这台机器当时有多忙不会
+    改变它们的任何一格。-> [problem, ...]；空 = 这个池子真的把块叠在一起跑过。
+    """
+    problems = []
+    missing = [name for name in blocks if name not in counts]
+    if missing:
+        problems.append("%s: %d of %d block(s) never counted a block beside them (%s): nothing in this run"
+                        " says they were ever alive at the same time"
+                        % (label, len(missing), len(blocks), ", ".join(missing)))
+    for name in blocks:
+        counted = counts.get(name)
+        if counted is None:
+            continue
+        if counted < MIN_BLOCKS_ALIVE_AT_ONCE:
+            problems.append("%s: block %s counted %d block(s) alive at once while -j is %s, and a block"
+                            " at -j %s is supposed to have another one beside it (%d at least): the pool"
+                            " ran them one after another"
+                            % (label, name, counted, jobs, jobs, MIN_BLOCKS_ALIVE_AT_ONCE))
+        if counted > jobs:
+            problems.append("%s: block %s counted %d block(s) alive at once, over the %s slot(s) this pool"
+                            " has" % (label, name, counted, jobs))
+    return problems
+
+
 class BlocksAreScheduledAsTasksTest(unittest.TestCase):
     """调度：计划项 = (模块, 块)；块数由声明固定、不跟随 -j；峰值并发仍 <= -j。"""
 
@@ -397,22 +508,65 @@ class BlocksAreScheduledAsTasksTest(unittest.TestCase):
                               if row["module"] == "test_aaa_blocks"], ["2"], jobs)
 
     def test_peak_concurrency_stays_below_jobs_because_blocks_share_one_pool(self):
-        """块是**同一个**工作池里的任务：同时活的块数 <= -j（每一块各起一个进程）。"""
-        blocks = tuple(("b%d" % index, "product paths disjoint, no shared mutable state", index)
-                       for index in range(6))
-        repo = harness.make_repo("concurrency", {
-            "test_aaa_many.py": harness.blocked_module(blocks=blocks, cases=6, sleep=1.2)})
+        """块是**同一个**工作池里的任务：**同时活着的块数**（计数）既 >= 2 又不越过 -j。
+
+        这一条**等**的是"我这一块和另一块同时活着"这件事：每一块写下自己的标记之后**等伙伴那一块**
+        写下它自己的（一个可判事件，本身不设界、不取时间、也不睡）。它把两种结局分开：
+
+          * 池子真的把两块叠在一起（-j 2）⇒ 每一块都数到 2 个块同时活着 ⇒ 绿；
+          * 池子把它们一个接一个跑（-j 1 / 一个槽）⇒ 等不到那个标记，那一块由 runner 那道停滞检测收走
+            （唯一那道界）⇒ 判据红并点名"这一跑里没有任何东西说它曾经和谁同时活着"。
+
+        原来是读**两块墙钟之差**（`elapsed[-1] - elapsed[0] <= 2.0`）—— 那个差正是"这台机器当时忙不忙"
+        （票 load/10 的 B1）。现在读的每一格都是**计数**：块名单、每块数到的数、`-j`。计数由块自己数
+        （它写在那一块自己的转录里，随结果文件一起交回来）—— runner 侧那份"谁在跑"的账
+        （`StallWatch.live`）今天不进任何产物，而 run_all.py 是别人那一票的文件；那一格以后可以由
+        runner 自己记下来，这一条判据读的就是同一件事。
+        """
+        blocks = ("b0", "b1", "b2", "b3", "b4", "b5")
+        repo = harness.make_repo("concurrency", {"test_aaa_many.py": alive_pairs_module(blocks)})
         proc = harness.run(repo, "-j", "2")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         body = harness.result_body(proc)
-        self.assertEqual(len(block_rows(body)), 6, body)
-        #   两个块各约 1.2s：6 块 / 并发 2 => 至少 3 轮；真并行的话墙钟远小于 6×1.2。
-        #   这里不掐总墙钟（机器有别的负载），改掐**并发度**：读 [BLOCK] 的 elapsed，串行时
-        #   每块的耗时会被上一块的等待拉长，而 -j 2 下它们应当彼此接近。
-        elapsed = sorted(float(row["elapsed"].rstrip("s")) for row in block_rows(body))
-        self.assertLessEqual(elapsed[-1] - elapsed[0], 2.0,
-                             "at -j 2 no block should wait for more than a couple of seconds: %s" % elapsed)
+        self.assertEqual(names_of(block_rows(body, "test_aaa_many")), list(blocks), body)
+        counts = alive_counts(body, "test_aaa_many")
+        problems = overlap_problems("the six blocks at -j 2", 2, blocks, counts)
+        print("[T-BLOCKS] at -j 2 every block counted the block beside it: %s"
+              % ", ".join("%s=%d" % item for item in sorted(counts.items())))
+        self.assertEqual(problems, [], "\n".join(problems))
         self.assertRegex(body, r"(?m)^jobs = 2 ", body)
+
+        #   ---- 反证甲：同一份判据函数喂给"池子把它们一个接一个跑"的那一份读数（每块只数到自己）。
+        problems = overlap_problems("the six blocks at -j 2", 2, blocks,
+                                    {name: 1 for name in blocks})
+        print("[T-BLOCKS] fed a serialised reading (each block counted only itself): %s"
+              % " | ".join(problems))
+        self.assertTrue(problems, "six blocks that each counted only themselves are still judged as"
+                                  " overlapping => this criterion spins on nothing")
+        self.assertIn("b0", "\n".join(problems))
+        #   ---- 反证乙：有一块根本没数到（它没跑起来 / 它的账没交回来）：也必须红并点名那一块。
+        problems = overlap_problems("the six blocks at -j 2", 2, blocks,
+                                    {name: 2 for name in blocks if name != "b3"})
+        print("[T-BLOCKS] fed a reading with one block missing: %s" % " | ".join(problems))
+        self.assertTrue(problems, "a block that counted nothing at all is still judged as a run where the"
+                                  " pool overlapped => this criterion cannot see the block that never ran")
+        self.assertIn("b3", "\n".join(problems))
+        #   ---- 反证丙：真跑一遍**一个槽**（-j 1）：串行的池子等不到伙伴那一块，两块先后被那道停滞检测
+        #   收走，于是判据红并点名"b0 没有任何东西说它曾经和谁同时活着"。界只有 runner 那一道，所以这里
+        #   把它的口子调小（不能为了测它真等 360 s）。
+        serialised = harness.make_repo("concurrency-serial",
+                                      {"test_aaa_many.py": alive_pairs_module(blocks[:2])})
+        one = harness.run(serialised, "-j", "1", env={"MMDM_TEST_STALL_TIMEOUT": "2"})
+        self.assertNotEqual(one.returncode, 0, one.stdout + one.stderr)
+        self.assertIn("no new block has started", one.stdout + one.stderr, one.stdout + one.stderr)
+        serial_counts = alive_counts(harness.result_body(one), "test_aaa_many")
+        problems = overlap_problems("the two blocks at -j 1", 1, blocks[:2], serial_counts)
+        print("[T-BLOCKS] a real one-slot run (%d blocks at -j 1): rc=%s, the counts that came back: %s, and"
+              " the criterion says: %s" % (len(blocks[:2]), one.returncode, serial_counts,
+                                            " | ".join(problems)))
+        self.assertTrue(problems, "two blocks that never ran beside each other are still judged as a pool"
+                                  " that overlapped: %s" % harness.result_line(one))
+        self.assertIn("b0", "\n".join(problems))
 
     def test_jobs_1_and_jobs_n_agree_after_normalising(self):
         repo = self.repo("agree-blocks")

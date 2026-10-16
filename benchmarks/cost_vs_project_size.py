@@ -265,7 +265,7 @@ class Session(object):
         self.port.close()
 
     def ask(self, request):
-        return self.port.ask_json(request, read_timeout=900)
+        return self.port.ask_json(request)
 
     def run_command(self, code):
         return self.ask({"op": "run_script", "script": "import mmdm\n" + code})

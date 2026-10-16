@@ -22,11 +22,14 @@ mode 2 的稳态偏差是**已登记的缺陷**（本轮只加见证者，不修
     每 300 帧一块的最坏值：25.0 / 68.0 / 68.5 / 68.5 / 94.7 / 51.3 / 96.2 / 80.4 / 44.6 / 63.7 / 19.0 度
     （这三行是**读出来的**：build/test-results/ 里 35 次记录逐字相同 —— 物理是确定性的。）
 
-预算：越界样本 <= 400（对今天的 340 是 1.18 倍）、最坏 <= 125 度（对 96.215 是 1.30 倍）、
-墙钟 <= 120 秒（对今天三次实测的 10.36 / 10.51 / 10.83 秒是 11.1 倍以上）。
-前两个挡"漂移再涨一截"；时间上限**故意不贴边** —— 它要抓的是量级回归（例如 3000 帧突然跑成
-十分钟），不是机器抖动，所以那个数在**醒着的机器**上量、并写明负载前提。
-时间那一栏的来由：同一批记录里，改掉烘焙的数值迭代之前这一跑是 39.27～64.23 秒，现在是 10.36 秒。
+预算：越界样本 <= 400（对今天的 340 是 1.18 倍）、最坏 <= 125 度（对 96.215 是 1.30 倍）—— 这两个挡
+"漂移再涨一截"。
+**墙钟那条预算搬去 bench 了**（票 load/10）：`<= 120 秒`量的是这台机器 + 这份产品（**绝对量级**写不出
+与负载无关的判据），所以它现在住 `benchmarks/long_range_bake_magnitude.py` —— 那里的判据是**同一次跑内
+两条臂之差**（这一跑自己的 0..300 那一跑是尺子，`TIME_BUDGET_SECONDS` 逐字搬过去），绝对读数只记不判。
+这一模块现在**一个字都不取时间**：红与绿只由越界样本数、最坏值与下面那一段仪器自证决定。
+时间那一栏的来由（写在这里只为读的人有参照，不再进任何结论）：同一批记录里，改掉烘焙的数值迭代之前
+这一跑是 39.27～64.23 秒，现在三次实测是 10.36 / 10.51 / 10.83 秒。
 
 ## 红臂（反证三问的第 3 问）
 
@@ -34,8 +37,9 @@ mode 2 的稳态偏差是**已登记的缺陷**（本轮只加见证者，不修
   必须在 15 度容许量下红 —— 这证明"读数会把坏的那一跑读成坏的"（仪器非空转）。
 * **预算那一条的红臂是一次性实验**（原始读数在回报里）：同一次 3000 帧 bake 换一个更差的输入 ——
   把 profile 的求解器迭代从 10 改成 1（其它一切不变）=> **661 个越界样本 / 最坏 166.088 度**
-  （@ 前髪１_２ 第 1860 帧），两条预算都越过 => 判据红。它**不放进用例**：那会让这个模块的墙钟翻倍、
-  越过 60 秒（本仓的登记不做第 1 条禁止把重的物理移出快档，所以也不许借机把它挪走）。
+  （@ 前髪１_２ 第 1860 帧），两条预算都越过 => 判据红。它**不放进用例**：那会让这个模块的墙钟翻倍
+  （本仓的登记不做第 1 条禁止把重的物理移出快档，所以也不许借机把它挪走）；那两条预算与这一枪的原始
+  数字一起记在票面里（load/10）。
   另一条实测对照（说明预算不是"随便什么改动都会红"）：只把子步数换成 1（profile 允许的合法值）
   是 307 个越界样本 / 最坏 122.028 度 @ しっぽ１３ 第 1200 帧 —— 仍在预算内，所以这条围栏判的是
   "物理变坏了"，不是"输入变了"。
@@ -45,7 +49,6 @@ import math
 import os
 import subprocess
 import sys
-import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -70,10 +73,9 @@ START = 0
 END = 3000
 EVERY = 30
 
-#: 预算（见文件头的实测与理由）。
+#: 预算（见文件头的实测与理由）：这两条量的是**产品**（越界样本数与最坏角度），与这台机器有多忙无关。
 VIOLATION_BUDGET = 400
 WORST_BUDGET_DEG = 125.0
-TIME_BUDGET_SECONDS = 120.0
 
 #: 仪器自证那一跑：0..120 + --preroll 0,0（票面已知的起始暂态）。
 CONTROL_END = 120
@@ -81,7 +83,11 @@ CONTROL_PREROLL = "0,0"
 
 
 def run_bake(tag, end, preroll=None, substeps=SUBSTEPS, profile=None):
-    """跑一次 bake 并取回 (proc, 秒数, {frame: {bone_index: record}})。"""
+    """跑一次 bake 并取回 (proc, {frame: {bone_index: record}})。
+
+    这里**不取时间**（票 load/10）：这一跑有多久是 `benchmarks/long_range_bake_magnitude.py` 那条读数
+    的事，这一模块判的只有越界样本数、最坏值与仪器自证。
+    """
     directory = os.path.join(TMP, tag)
     os.makedirs(directory, exist_ok=True)
     truth = os.path.join(directory, "gt.jsonl")
@@ -92,13 +98,11 @@ def run_bake(tag, end, preroll=None, substeps=SUBSTEPS, profile=None):
             "--substeps", str(substeps), "--ground-truth", truth, "--motion", gt.require_lamb()]
     if preroll is not None:
         argv += ["--preroll", preroll]
-    started = time.time()
     proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          cwd=ROOT, timeout=1800)
-    seconds = time.time() - started
+                          cwd=ROOT)
     if proc.returncode != 0:
         raise AssertionError("bake %s failed (rc=%d):\n%s\n%s" % (tag, proc.returncode, proc.stdout, proc.stderr))
-    return proc, seconds, read_sampled(truth, END if end == END else end)
+    return proc, read_sampled(truth, END if end == END else end)
 
 
 def read_sampled(truth, end, every=EVERY):
@@ -123,7 +127,7 @@ class LongRangeTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.model = pmx_limits.read(gt.require_miku())
-        cls.proc, cls.seconds, cls.frames = run_bake("long", END)
+        cls.proc, cls.frames = run_bake("long", END)
         cls.result = t73.measure(cls.model, cls.frames)
         cls.worst = cls.result["worst"]
         cls.blocks = [t73.measure(cls.model, cls.frames, window=(low, min(low + 300, END)))
@@ -172,14 +176,9 @@ class LongRangeTest(unittest.TestCase):
         self.assertGreater(worst_deg, t73.ANGLE_ALLOWANCE_DEG,
                            "the worst value landed inside the %.0f degree allowance => this reading measured nothing at all" % t73.ANGLE_ALLOWANCE_DEG)
 
-    def test_the_wall_time_of_the_three_thousand_frames_stays_under_the_limit(self):
-        """判据 ：时间上限 —— 跑 3000 帧不许超过预算（量级回归会在这里现形）。
-
-        预算一个字没动：10.4 秒上下仍然在 120 秒之下（改掉数值迭代之前是 39.27～64.23 秒）。
-        """
-        print("[T79] wall clock of the 3000-frame bake %.2f seconds (budget %.0f seconds)" % (self.seconds, TIME_BUDGET_SECONDS))
-        self.assertLessEqual(self.seconds, TIME_BUDGET_SECONDS,
-                             "the 3000 frames took %.2f seconds, over the budget of %.0f seconds" % (self.seconds, TIME_BUDGET_SECONDS))
+    #   这里原来还有第三条第 3 条判据：`3000 帧的墙钟 <= 120 秒`。它**搬去 bench 了**（票 load/10）——
+    #   绝对量级写不出与负载无关的判据，现在住 `benchmarks/long_range_bake_magnitude.py`：判据是同一次跑
+    #   内两条臂之差（这一跑的 0..300 那一跑是尺子），绝对读数只记不判。这一模块一个时间都不取了。
 
     def test_the_same_reading_turns_red_on_the_known_bad_seeding(self):
         """仪器自证（便宜的红臂）：同一口径跑 0..120 + --preroll 0,0 必须**真的红**。
@@ -188,7 +187,7 @@ class LongRangeTest(unittest.TestCase):
         给出红 —— 它证明读数不是空转，也证明容许量真的被用上了（0 越界是绿、这里必须红）。
         预算那一条的红臂是一次性实验（见文件头），不放进用例（会让模块越过 60 秒）。
         """
-        _proc, _seconds, frames = run_bake("control", CONTROL_END, preroll=CONTROL_PREROLL)
+        _proc, frames = run_bake("control", CONTROL_END, preroll=CONTROL_PREROLL)
         result = t73.measure(self.model, frames)
         worst_deg = math.degrees(result["worst"]["excess"])
         print("[T79] the instrument proves itself (0..%d + --preroll %s): out-of-range samples %d/%d, worst %.3f degrees @ %s frame %d"

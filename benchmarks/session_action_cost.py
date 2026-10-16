@@ -108,16 +108,16 @@ def fold(text, limit=1200):
 
 def ask(port, code):
     """跑一条会话脚本（分相累计那条按需读数也走它）—— 与那两个模块同一形状。"""
-    return port.ask_json({"op": "run_script", "script": "import mmdm\n" + code}, read_timeout=900)
+    return port.ask_json({"op": "run_script", "script": "import mmdm\n" + code})
 
 
 def send(port, command):
     """把一条**声明过的**逐字命令行原样发出去。-> 那一封答案。"""
-    return port.ask_json(json.loads(command), read_timeout=900)
+    return port.ask_json(json.loads(command))
 
 
 def phase_block(port):
-    block = port.ask_json({"op": PHASES_OP}, read_timeout=900).get(PHASES_OP)
+    block = port.ask_json({"op": PHASES_OP}).get(PHASES_OP)
     return block if isinstance(block, dict) else {}
 
 

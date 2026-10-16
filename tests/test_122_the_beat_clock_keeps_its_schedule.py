@@ -20,19 +20,29 @@
 1. **绝不连发**：放行之后没有任何一格超过 40 拍/秒（两个计数器各判一遍）。
 2. **日程落后 <= 一格**：钟自己报的那一个数在任何一次读数里都不超过一格名义周期（33 ms）。
 3. **世界落后 = 占住时长本身，而且此后不许被吃掉**：从"占住之前"到"放行那一刻"该走的拍数减去
-   实际走的拍数 = 占住时长；放行之后 12 s 里这个落后**任何回落**都红（回落 = 用连发把丢掉的时间
-   补回来 —— 这一半是**绝对**的：机器再忙也不会让落后变短，所以它抗负载）。
+   实际走的拍数 = 占住时长。两条**绝对**的边留在这里：落后不可能比被占住的时间少（少 = 这一档根本没
+   占住，那是前提），以及放行之后 12 s 里这个落后**任何回落**都红（回落 = 用连发把丢掉的时间补回来 ——
+   机器再忙也不会让落后变短，所以它抗负载）。
+
+   那条**上限**（"放行那一刻的落后不许比占住时长多出一大截"）**搬去 bench 了**（票 load/10）：它的带宽
+   要把**这台机器自己在这一档里偷了多少拍**外推出来，再加一个绝对的 300 ms —— 那是"机器后来才抖起来"
+   的普查，属于**测量**，不属于判定。它现在住 `benchmarks/beat_clock_hold_band.py`，尺子是**同一次跑**
+   里那一段自己的抖动（读数行里那几格仍然在这里逐格印出来，谁要谁看）。
 
    落后的**增长**（"此后也不涨"）在这里只**记不判**：落后会长的唯一来源是"这一拍迟到到一整格以上、
    钟于是重锚并丢掉那笔欠账"，而迟到由机器的抖动决定 —— 那就是 ADR-0040 决定 5 说的"长括号的利率是
    机器抖动的普查，不是钟的性质"。实测：8 路并跑里 12 s 自己就长 490 ms（两个独立计数器同时长，而
    占住前那 4.1 s 本机只偷 0.9 ms），而"后来才抖起来"是**突发**的、没法由那一小段安静基线外推 ⇒
-   拿带子判它就是判机器（§1.3 那条处置在这里连相对基线都站不住）。读数行里逐格印出来，谁要谁看。
+   拿带子判它就是判机器（§1.3 那条处置在这里连相对基线都站不住）。
 
 反证那一份是 ADR-0040 §被否决的里"追补"那一档的对照读数（拍/秒 120~148、最长连发 47 个 <= 2 ms 的
 间隔）：它必须红，而且要点名它比的是哪两个数（那一格的拍/秒对 40，以及观察窗末尾的落后对放行那一刻的落后）
 —— "把丢掉的时间连发补回来"那两个签名（连发、落后回落）都落在**绝对**的那几半里，所以"不涨"降级成
-读数之后这条反证照样红。
+读数之后这条反证照样红；"丢掉的比被占住的多得多"那一臂搬去 bench（它判的是上面那条上限）。
+
+**这一档没量到就走开，但不再重试**（票 load/10，E1）：前提不满足（这一档的墙钟不是钟走过的）时那一档
+被点名、不参与判据 —— 重试是"看机器当时给不给面子"，判据里不许有；"再量一档"那一半跟着那条上限一起
+住 bench（那里是测量，量几遍由估计量说了算）。
 
 长括号（60 s / 100 s / 600 s）的**利率不在本模块里**：那是机器抖动的普查，不是钟的性质
 （ADR-0040 决定 5）。这里只判放行之后那几秒的形状与那两格落后。
@@ -96,17 +106,6 @@ def the_premise_problems(reading):
             % (reading["label"], rate, round(reading["baseline_s"], 1), NOMINAL_BEATS_PER_S)]
 
 
-def the_hold_band_ms(reading):
-    """放行那一刻的落后允许比占住时长多多少（毫秒）：这一段自己的**服务时间** + 同一档的**基线**外推 + 绝对那一半。
-
-    为什么这么凑："这一段"的墙钟 = 占住（那一段里钟一拍都走不了，已经算进占住时长）+ 那两条读数自己的
-    往返 —— 那个往返是**量出来的**，不是猜的（窗口线程在答我们的话，钟可能少走几拍）。机器抖动的那一份
-    由**同一档里占住之前**的差分基线外推；绝对的那一半（HOLD_BAND_MS）接"机器后来才抖起来"那一档。
-    下限那一侧（世界不可能比被占住的时间少丢）见 SAMPLING_JITTER_BEATS。
-    """
-    scaled = abs(reading["baseline_drift_ms"]) * (reading["stretch_s"] / max(reading["baseline_s"], 1e-6))
-    return max(HOLD_BAND_MS, scaled + reading["overhead_ms"] + SAMPLING_JITTER_BEATS * ONE_GRID_MS)
-
 
 #: 一档括号的**器械前提**：基线那一段（占住之前静观 BASELINE_S）里钟真的走了几拍/秒。
 #: 窗口不可见 / 世界不在游标上时，窗口自己会把常驻那一拍卸掉（那是产品的行为，由 test_114 判），
@@ -118,10 +117,10 @@ MIN_BASELINE_BEATS_PER_S = 10.0
 #: 跨过一拍就差一拍，两端各算一次 ⇒ 两拍（66 ms）。它只让这一半更抗负载，不给追补那一版让路。
 SAMPLING_JITTER_BEATS = 2
 
-#: 占住时长之外允许丢多少毫秒 —— **绝对**的那一半，接"机器后来才抖起来"那一档（见 the_hold_band_ms）。
-HOLD_BAND_MS = 300.0
-
-#: 占住之前先静观这么长一段（秒），用同一把采样尺子量这台机器自己在这一档里偷了多少拍。
+#: 占住之前先静观这么长一段（秒），用同一把尺子量这台机器自己在这一档里偷了多少拍。
+#: 这一格在这一半里判的是**前提**（这一档的墙钟到底是不是钟在走，见 the_premise_problems）；那条上限
+#: 的外推（连同它那一个绝对的 300 ms）搬去 bench 了（票 load/10）—— 那几个数照旧进读数行，
+#: `benchmarks/beat_clock_hold_band.py` 读的就是它们。
 BASELINE_S = 4.0
 
 #: 读数行里"落后随时间"的那几格（秒，相对放行那一刻）。
@@ -132,9 +131,6 @@ LAG_EDGE_S = (0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 12.0)
 #: 有几毫秒的出入），格子越窄这一拍占比越大 —— 0.1 s 的格子上，多算一拍就能把读数顶过 40 拍/秒。
 BUCKET_EDGE_S = (0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0, 12.0)
 
-
-#: 把几条判词接成一段（判据自己拼消息时用；放在这里是为了让"-"的写法只有一处）。
-CHANNEL_SEP = chr(10)
 
 
 def fold(text, limit=1200):
@@ -210,19 +206,28 @@ def machine_state():
 
 # ------------------------------------------------------------------ 占住窗口线程
 
-def hold_the_window_thread(port, hold_ms):
-    """在窗口线程上占住 hold_ms 毫秒；脚本自己报它真的占了多久。-> 那次请求的读数
+def holding_request(hold_ms):
+    """占住那一条请求（逐字）：控制端口的 run_script，脚本在**窗口线程**上睡 hold_ms 毫秒，并自己报它占了多久。
 
-    这一条请求是在控制端口的**窗口线程**上跑的（它自己就是把这一段墙钟占住的那件事），所以下面那句
-    sleep 与一次长导出命令同形：占住的那一段里节拍器一拍都不会响。答案里的 duration_ms 是**第二条**
-    独立读数（端口自己量的这一条请求有多长），脚本印出来的那一行是第一条。
+    这一条请求是在控制端口的**窗口线程**上跑的（它自己就是把这一段墙钟占住的那件事），所以脚本里那句
+    sleep 与一次长导出命令同形：占住的那一段里节拍器一拍都不会响。这一条文本只有一处实现：这一模块发
+    出去的那条请求与 benchmark 的声明里那一格读的是它（票 load/10 —— 那条上限搬去 bench 了）。
     """
     script = ("import time\n"
               "held = time.perf_counter()\n"
               "time.sleep(%.3f)\n"
               "print(%r + str(int((time.perf_counter() - held) * 1000.0)))\n"
               % (float(hold_ms) / 1000.0, HELD_MARK + " "))
-    answer = port.ask_json({"op": "run_script", "script": "import mmdm\n" + script})
+    return {"op": "run_script", "script": "import mmdm\n" + script}
+
+
+def hold_the_window_thread(port, hold_ms):
+    """在窗口线程上占住 hold_ms 毫秒；脚本自己报它真的占了多久。-> 那次请求的读数
+
+    这一条请求的逐字文本见 holding_request()。答案里的 duration_ms 是**第二条**独立读数（端口自己量的
+    这一条请求有多长），脚本印出来的那一行是第一条。
+    """
+    answer = port.ask_json(holding_request(hold_ms))
     reported = None
     for line in (answer.get("text") or "").splitlines():
         stripped = line.strip()
@@ -317,7 +322,7 @@ def judged_reading(label, hold_ms, before, release, samples, held, baseline=None
         "reading_release": {"resident": release["resident"], "clock": release["clock"]},
         "reading_end": {"resident": series[-1]["resident"], "clock": series[-1]["clock"]},
         #   "占住之前 -> 放行那一刻"这一段有多长（resident 那一条轴上量）与那两条读数自己的往返：
-        #   the_hold_band_ms 用的是这两格（量到的，不是猜的）。
+        #   这两格是量出来的（不是猜的），bench 那条上限的外推读的就是它们。
         "stretch_s": release["resident_at"] - before["resident_at"],
         "overhead_ms": before["round_trip_ms"] + release["round_trip_ms"],
         #   放行之后落后**长**了多少（毫秒 / 每秒）—— 只记不判的那一格（见模块 docstring 第 3 条）。
@@ -361,15 +366,17 @@ def beat_clock_problems(reading):
     这几个数各钉一半，两个独立计数器各判一遍：
       * 每一格的拍/秒（这一格走了几拍 / 这一格多长，格子见 BUCKET_EDGE_S）对 40 拍/秒 —— **绝对**；
       * 钟自己报的日程落后对一格名义周期（33 ms）—— **绝对**（它按定义 <= 一格）；
-      * 世界落后对**脚本自己报的**占住时长（两端各给 SAMPLING_JITTER_BEATS 拍，上限见 the_hold_band_ms）；
+      * 世界落后对**脚本自己报的**占住时长：落后不可能比被占住的时间少（两端各给 SAMPLING_JITTER_BEATS
+        拍）—— 那是**地板**；
       * 放行之后 12 s 末尾的落后对放行那一刻的落后：**回落就红**（"被吃掉"）—— **绝对**，机器再忙也不会
         让落后变短。落后的**增长**不在这里判：它是机器抖动的普查（见模块 docstring 第 3 条），
-        只在读数行里记。
+        只在读数行里记；
+      * 落后那条**上限**（比占住时长多出多少才算「这一段自己的服务时间 + 这台机器的抖动」）**搬去 bench
+        了**（票 load/10）：`benchmarks/beat_clock_hold_band.py` 判的就是它，尺子是同一次跑里这一段自己的抖动。
     空 = 一致。
     """
     problems = []
     hold_ms = reading["held_ms"]["script"]
-    band = the_hold_band_ms(reading)
     label = reading["label"]
     #   ---- 绝不连发：没有任何一格超过 40 拍/秒（加一拍余量给格里正好跨过一拍的边界）
     for account in ("resident", "clock"):
@@ -402,10 +409,6 @@ def beat_clock_problems(reading):
             problems.append("%s: the world is %s ms behind right after the release while the window thread was"
                             " held %d ms (the %s account): less than the occupied time was lost"
                             % (label, round(lost, 1), hold_ms, account))
-        elif lost > hold_ms + band:
-            problems.append("%s: the world is %s ms behind right after the release while the window thread was"
-                            " held %d ms (a band of %s ms around it is allowed; the %s account)"
-                            % (label, round(lost, 1), hold_ms, round(band, 1), account))
         at_end = reading["lost_ms_at_the_end"][account]
         if at_end < reading["lost_ms"][account] - SAMPLING_JITTER_BEATS * ONE_GRID_MS:
             problems.append("%s: the world was %s ms behind right after the release and %s ms behind at the end"
@@ -517,29 +520,18 @@ class TheBeatClockKeepsItsScheduleTest(unittest.TestCase):
                 return samples
 
     @classmethod
-    def revive_the_resident_beat(cls):
-        """让窗口自己重判一次"常驻那一拍该不该装"：一次会话上的动作就会走到那一处（产品的 sync_resident_beat）。
+    def one_bracket(cls, hold_ms):
+        """一档占住：基线 / 占住之前 / 放行那一刻 / 放行之后 OBSERVATION_S 的采样。
 
-        窗口不可见 / 世界不在游标上时，窗口把常驻那一拍卸掉 —— 那时钟不走，而这一档的墙钟就不是
-        钟走过的。这不是产品缺陷（那一条由 test_114 判），是这一档没量到：叫一声让窗口重判，
-        再量一档。
+        **一次就是一次**（票 load/10，E1）：前提不满足时这一档被点名、不参与判据（见 cls.dropped），
+        不再「叫醒常驻那一拍、歇一下、再量一档」—— 那是"看机器当时给不给面子"，判据里不许有
+        （"再量一档"那一半连同那条上限住 bench，那里量几遍由它自己的估计量说了算）。
         """
-        return cls.run_script("mmdm.invoke_operator('set_frame', frame=%d)['data']" % STAND_FRAME)
-
-    @classmethod
-    def one_bracket(cls, hold_ms, attempts=2):
-        """一档占住：基线 / 占住之前 / 放行那一刻 / 放行之后 OBSERVATION_S 的采样。前提不满足就再量一档。"""
-        reading = None
-        for attempt in range(1, attempts + 1):
-            reading = cls.one_attempt(hold_ms)
-            problems = the_premise_problems(reading)
-            if not problems:
-                return reading
-            print("[T122] %s attempt %d measured no walking clock: %s"
-                  % (reading["label"], attempt, " | ".join(problems)))
-            if attempt < attempts:
-                cls.revive_the_resident_beat()
-                time.sleep(1.0)
+        reading = cls.one_attempt(hold_ms)
+        problems = the_premise_problems(reading)
+        if problems:
+            print("[T122] %s measured no walking clock (this tier is named and not judged): %s"
+                  % (reading["label"], " | ".join(problems)))
         return reading
 
     @classmethod
@@ -660,19 +652,9 @@ class TheBeatClockKeepsItsScheduleTest(unittest.TestCase):
         problems = beat_clock_problems(fresh)
         self.assertTrue(problems, "a clock that owes its own schedule 500 ms is still judged as fine")
         self.assertIn("500", "\n".join(problems))
-
-        #   ---- 反证戊：放行那一刻世界丢掉的远多于被占住的时间（那一格换成占住时长 + 10 s）
-        fresh = self.a_judgeable_reading()
-        ten_more = fresh["hold_ms"] + 10000.0
-        fresh["lost_ms"] = {"resident": ten_more, "clock": ten_more}
-        fresh["lost_ms_at_the_end"] = {"resident": ten_more + 5.0, "clock": ten_more + 5.0}
-        problems = beat_clock_problems(fresh)
-        joined = CHANNEL_SEP.join(problems)
-        self.assertTrue(problems, "a world that lost ten seconds more than the occupied time is still judged"
-                                  " as fine")
-        self.assertIn("13000", joined, joined)
-        self.assertIn("3000", joined, joined)
-        self.assertNotIn("eaten", joined, joined)
+        #   ---- （原反证戊："放行那一刻丢掉的远多于被占住的时间"）**搬去 bench 了**（票 load/10）：
+        #   它红靠的正是那条**上限**（the_hold_band_ms），而那一半现在住
+        #   benchmarks/beat_clock_hold_band.py —— 那一条待测项的反证臂喂的就是这一份读数。
 
     def test_the_growth_of_the_lag_is_a_reading_and_not_a_criterion(self):
         """落后"会长"这一格是**读数**（只记不判）：给它一个巨大的增长，判据也不许红 —— 那一格判的是机器。

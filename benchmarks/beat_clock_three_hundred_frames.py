@@ -61,7 +61,7 @@ LOAD_COMMAND = "import mmdm; mmdm.invoke_operator('open_model', path=%r)['data']
 def _phases(port):
     """一条只读读数：相位那一笔的计数 + 它自己的时刻（由端口报的服务时长反推）。"""
     sent = time.perf_counter()
-    answer = port.ask_json(json.loads(COMMAND), read_timeout=900)
+    answer = port.ask_json(json.loads(COMMAND))
     received = time.perf_counter()
     duration_ms = float(answer.get("duration_ms") or 0.0)
     calls = ((answer.get("phases") or {}).get(RESIDENT_PHASE) or {}).get("calls")
@@ -106,7 +106,7 @@ def walk_three_hundred_frames():
         if port.port is None:
             raise AssertionError("the window opened no control port at all: %s"
                                  % " | ".join(port.lines[-6:]))
-        loaded = port.ask_json({"op": "run_script", "script": LOAD_COMMAND}, read_timeout=900)
+        loaded = port.ask_json({"op": "run_script", "script": LOAD_COMMAND})
         if not loaded.get("ok"):
             raise AssertionError("the fixture session did not open: %s"
                                  % json.dumps(loaded, ensure_ascii=False)[:400])

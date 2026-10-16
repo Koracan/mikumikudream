@@ -32,11 +32,11 @@ def _reading(label, command):
         if port.port is None:
             raise AssertionError("the window opened no control port at all: %s"
                                  % " | ".join(port.lines[-6:]))
-        loaded = port.ask_json({"op": "run_script", "script": LOAD_COMMAND}, read_timeout=900)
+        loaded = port.ask_json({"op": "run_script", "script": LOAD_COMMAND})
         if not loaded.get("ok"):
             raise AssertionError("the fixture session did not open: %s"
                                  % json.dumps(loaded, ensure_ascii=False)[:400])
-        answer = port.ask_json(json.loads(command), read_timeout=900)
+        answer = port.ask_json(json.loads(command))
         if answer.get("refused"):
             raise AssertionError("%s was refused: %s"
                                  % (command, json.dumps(answer, ensure_ascii=False)[:400]))
