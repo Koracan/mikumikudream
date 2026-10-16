@@ -26,7 +26,10 @@
   的一格**：它成了一块**按需**的读数（op=window），只有点名问它的那条请求才带（读它要读一次活
   控件，所以不能每条答案都读）。端口状态多一格说清**本宿主服务哪些请求**。
 * **票 01 的客户端形状（裸 socket 那一半）**：仓里这套共用同一形状的客户端**不半关** —— 请求的结束
-  靠它结尾那个 NUL 字节。判据是一台**只收不答**的假服务端在写出答案之前看不到 EOF（不起窗口）。
+  靠它结尾那个 NUL 字节。判据两半都可判（票 08 把"观测一小段"那个形状拿掉了）：①一台**只收不答**
+  的假服务端等两个可判事件（请求收全 / 对端把连接关掉），读的是"那条请求整个到了、NUL 之后没有别的
+  字节"；②客户端那一侧按**调用顺序**读它有没有做那次 shutdown(SHUT_WR)（RecordingSocket，同进程、
+  按程序顺序 —— 忙闲插不进来）。
 * **忙 = 排队**：窗口线程被一条长请求占住时，或者说模态对话框挡着时，端口**不跟着静止** ——
   新连接照样被接受、请求照样被读完、在队伍里看得见（证据是端口线程**自己的**计数，见响应里
   queue 那一格），排队的请求在窗口线程空出来之后按到达顺序跑。这一条是既有那条「忙 = 具名拒绝
@@ -129,19 +132,125 @@ from control_port_support import (
 
 
 # ============================ 票 01：客户端的形状（不半关） ============================
+#
+# **票 08 把"观测一小段"这个形状整个拿掉**：原来那台假服务端收全请求之后**先看一会儿**（1.0 s），
+# 那一段里如果对端把写的那一半关掉（FIN）就判"客户端半关了"。窗越短越容易在忙的时候**假绿**（判据
+# 失去牙），而它要判的那件事（客户端有没有做那次 shutdown(SHUT_WR)）在线的另一侧**只**表现为一个
+# FIN：FIN 与请求字节在同一条流上，什么时候到由这台机器决定 —— 所以那一位改成在**客户端那一侧**读
+# （RecordingSocket：连上、发、收、关每一步都留痕，发生在同一进程里、按程序的顺序，与机器忙闲无关），
+# 而假服务端那一侧只剩**等两个可判事件**：请求收全（读到那个 NUL）⇒ 把答案写出去、回完即关 ⇒ 阻塞
+# 到对端把这条连接关掉。
+
+
+class RecordingSocket(object):
+    """一个**薄薄一层**的 socket 代理：把客户端在那条连接上真的做过的系统调用按顺序记下来。
+
+    票 08：客户端有没有半关（shutdown(SHUT_WR)）只看得到一次系统调用；这里不赌时间差，只记顺序 ——
+    sendall / shutdown / recv / close 每一次都留痕，于是"发完请求之后、读完答案之前有没有关掉写的
+    那一半"这件事由**调用顺序**回答，与这台机器当时忙不忙无关。
+    """
+
+    def __init__(self, sock):
+        self._sock = sock
+        self.calls = []
+
+    def sendall(self, payload):
+        self.calls.append(("sendall", len(payload)))
+        return self._sock.sendall(payload)
+
+    def shutdown(self, how):
+        self.calls.append(("shutdown", how))
+        return self._sock.shutdown(how)
+
+    def recv(self, size):
+        piece = self._sock.recv(size)
+        self.calls.append(("recv", len(piece)))
+        return piece
+
+    def close(self):
+        self.calls.append(("close",))
+        return self._sock.close()
+
+
+class recording_the_clients_socket(object):
+    """在**这一进程里**把客户端那条连接记下来（见 RecordingSocket）。
+
+    装的那一处（socket.create_connection）与卸的那一处成对；客户端那一侧每一次连接都记一份。
+    """
+
+    def __init__(self):
+        self.connections = []
+
+    def __enter__(self):
+        self._original = socket.create_connection
+
+        def create_connection(*args, **kwargs):
+            proxy = RecordingSocket(self._original(*args, **kwargs))
+            self.connections.append(proxy)
+            return proxy
+
+        socket.create_connection = create_connection
+        return self
+
+    def __exit__(self, *_exc):
+        socket.create_connection = self._original
+        return False
+
+    @property
+    def calls(self):
+        """这一跑那条连接上的调用顺序（多条连接时取第一条：这一条判据一次只发一条请求）。"""
+        return list(self.connections[0].calls) if self.connections else []
+
+
+def client_shape_problems(calls, answer_bytes):
+    """「这个客户端没有半关，而且它等到了整条答案才把连接收掉」-> [点名的行]（空 = 相符）。
+
+    判的是**调用顺序**（不看时间、不设界）：①这一次连接真的发出去了一条请求；②那条连接上**没有**
+    shutdown —— 半关之后的空闲连接会被这台机器/这套环境在 120.0 s 拆掉（ADR-0034），而端口照跑到底、
+    把答案写进一条没人读的连接；③它读到过对端的关闭（一次 recv 拿到 0 字节）= 答案收完了才走；
+    ④它收下来的字节数就是那条答案的字节数（半截不算）。
+    """
+    problems = []
+    if not calls:
+        return ["this client never made a connection at all, so its shape judges nothing"]
+    if not any(call[0] == "sendall" for call in calls):
+        problems.append("the client never sent its request on that connection: %r" % (calls,))
+    shutdowns = [call for call in calls if call[0] == "shutdown"]
+    if shutdowns:
+        problems.append("that client half-closed its own connection (%r): a request ends at its NUL byte, "
+                        "not at shutdown(SHUT_WR) - a half-closed connection sits there idle and is torn "
+                        "down at 120.0 s, so the answer of every request that has to wait two minutes is "
+                        "lost in flight (ADR-0034)" % (shutdowns,))
+    reads = [call for call in calls if call[0] == "recv"]
+    if not reads or reads[-1][1] != 0:
+        problems.append("the client closed the connection without reading its answer to the end (no "
+                        "0-byte read = it never saw the peer close): %r" % (calls,))
+    total = sum(size for _kind, size in reads)
+    if total != answer_bytes:
+        problems.append("the client read %d byte(s) while that answer is %d byte(s): it did not take the "
+                        "whole answer" % (total, answer_bytes))
+    if not any(call[0] == "close" for call in calls):
+        problems.append("the client never closed that connection: %r" % (calls,))
+    closed = False
+    for call in calls:
+        if call[0] == "close":
+            closed = True
+        elif closed and call[0] in ("sendall", "shutdown"):
+            problems.append("the client used a connection it had already closed: %r" % (calls,))
+            break
+    return problems
 
 
 class LateAnsweringPort(object):
-    """一台**只收不答（直到判据看够了）**的假服务端：判"客户端在答案之前有没有把 EOF 送过来"。
+    """一台只收不答（直到请求收全）的假服务端：判"客户端在等答案的那一段时间里干了什么"。
 
-    形状：accept 一条连接，**读到那个 NUL 字节为止**（与端口那一侧的协议一致），然后先观察一小段，
-    再把一条最小的答案写出去。观测窗口里客户端如果送来 EOF（recv 返回空），那说明它在等答案之前先
-    半关了 —— 那种形状会把这条连接送进"半关 + 空闲"那个会被环境按 120.0 s 拆掉的状态，答案于是丢在
-    传输里（ADR-0034）。这一条**不起窗口**：它判的是客户端的形状，不是端口的行为。
+    形状（票 08 把它从"观测一小段"改成"等两个可判事件"）：
+      ① **请求收全**：读到那条请求结尾的 NUL（请求的结束就是那个字节，ADR-0034）—— 一个可判事件；
+      ② 把答案写出去，**回完即关**（与真端口同形）；
+      ③ **阻塞**到对端把这条连接关掉（recv 读到 0 字节）—— 一个可判事件，不设界、不看钟。
+    读数：收到的请求字节、NUL 之后还收到的那串字节（应当为空）、以及那两件事各到没到。
+    这一条**不起窗口**：它判的是客户端的形状，不是端口的行为。
     """
-
-    #: 写答案之前观察多久（半关的客户端在这个窗口里就会把 EOF 送到）。
-    OBSERVE_SECONDS = 1.0
 
     def __init__(self):
         self.sock = socket.socket()
@@ -150,18 +259,18 @@ class LateAnsweringPort(object):
         self.sock.listen(4)
         self.port = self.sock.getsockname()[1]
         self.received = b""
+        self.after_nul = b""
         self.request_complete = threading.Event()
-        self.observed = threading.Event()
-        self.eof_before_the_answer = None
+        self.peer_closed = threading.Event()
         self._thread = threading.Thread(target=self._serve, daemon=True)
         self._thread.start()
 
     def close(self):
+        """关掉那个听着的 socket；服务那一条线程是守护线程（它等的那个事件由对端给出）。"""
         try:
             self.sock.close()
         except OSError:
             pass
-        self._thread.join(timeout=5)
 
     def __enter__(self):
         return self
@@ -173,34 +282,27 @@ class LateAnsweringPort(object):
     def _serve(self):
         conn = None
         try:
-            self.sock.settimeout(60)
             conn, _peer = self.sock.accept()
-            conn.settimeout(60)
             while b"\x00" not in self.received:      # 请求的结束就是那个 NUL，不靠对端半关
                 chunk = conn.recv(65536)
                 if not chunk:
                     break
                 self.received += chunk
-            self.request_complete.set()
-            #   答之前那一次观察：**一次**读，等满那个窗口。读超时 = 对端在等答案（正确形状）；
-            #   读到空串 = 它在答案写出来之前就把 EOF 送来了。
-            self.eof_before_the_answer = False
-            conn.settimeout(self.OBSERVE_SECONDS)
-            try:
-                chunk = conn.recv(65536)
-            except socket.timeout:
-                chunk = None
-            if chunk == b"":
-                self.eof_before_the_answer = True
-            elif chunk:
-                self.received += chunk
-            self.observed.set()
+            if b"\x00" in self.received:
+                self.request_complete.set()
             answer = {"protocol": PROTOCOL, "op": "status", "ok": True, "exit_code": 0,
                       "text": "the answer this port writes late"}
             conn.sendall(json.dumps(answer).encode("utf-8") + b"\x00")
+            conn.shutdown(socket.SHUT_WR)            # 回完即关（对端读到 EOF 就把答案收完了）
+            while True:                              # ③ 等对端把这条连接关掉（不设界、不看钟）
+                piece = conn.recv(65536)
+                if not piece:
+                    break
+                self.after_nul += piece              # NUL 之后还有字节到：另一种坏法，判据点名
+            self.peer_closed.set()
         except OSError:
             self.request_complete.set()
-            self.observed.set()
+            self.peer_closed.set()
         finally:
             if conn is not None:
                 try:
@@ -212,27 +314,35 @@ class LateAnsweringPort(object):
 class TheClientKeepsTheConnectionOpenUntilTheAnswerTest(unittest.TestCase):
     # 票 01（裸 socket 那一半）/ ADR-0034：一次请求 = 连上、发"请求 + NUL"、**不半关**、读到 EOF。
     #
-    # 判据的形状是行为：一台只收不答的假服务端在写出答案**之前**看不到 EOF。今天（半关）会红；
-    # 改完（只以 NUL 结尾）就是绿。它不起窗口，所以进快档。
+    # 票 08：判法不再是"观测一小段、看那一段里有没有 EOF"（忙的时候看不见 ⇒ 假绿），而是两件都可判的
+    # 事：①假服务端那一侧等两个可判事件（请求收全 / 对端把连接关掉），读的是"那条请求整个到了、NUL
+    # 之后没有别的东西"；②客户端那一侧按**调用顺序**读它有没有做那次 shutdown(SHUT_WR)
+    # （RecordingSocket：同一进程、按程序顺序，与机器忙闲无关）。
+    #
+    # 它不起窗口，所以进快档。
 
     def observe(self, ask):
-        """跑一次客户端（后台线程），返回 (写答案之前看到 EOF 了吗, 客户端收回来的字节)。"""
+        """跑一次客户端（后台线程）-> (那条连接上的调用顺序, 那台假服务端, 客户端收回来的字节)。
+
+        等的事件：①客户端那条连接**收掉了**（它自己的线程走完 —— 请求发出去、答案读完、连接关掉）；
+        ②假服务端那一侧也读到那个关闭（同一个事实的另一端）。两样都不设界、不看钟。
+        """
         with LateAnsweringPort() as server:
             got = {}
+            recorder = recording_the_clients_socket()
 
             def body():
-                got["body"] = ask(server.port)
+                with recorder:
+                    got["body"] = ask(server.port)
 
             thread = threading.Thread(target=body, daemon=True)
             thread.start()
-            complete = server.request_complete.wait(30)
-            observed = server.observed.wait(30)
-            eof = server.eof_before_the_answer
-            thread.join(timeout=30)
-        if not complete or not observed:
-            self.fail("the fake server never read a whole request (%r) or never reached its observation "
-                      "window (%r): nothing exercised this criterion" % (complete, observed))
-        return eof, got.get("body")
+            thread.join()
+            server.peer_closed.wait()
+            self.assertTrue(server.request_complete.is_set(),
+                            "the fake server never read a whole request (that request did not end at its "
+                            "NUL byte): it received %r" % (server.received,))
+            return recorder.calls, server, got.get("body")
 
     @staticmethod
     def ask_the_way_this_family_does(port):
@@ -242,23 +352,40 @@ class TheClientKeepsTheConnectionOpenUntilTheAnswerTest(unittest.TestCase):
         return probe.ask_raw(b'{"op": "status"}')
 
     def test_the_shared_client_shape_does_not_half_close(self):
-        eof, body = self.observe(self.ask_the_way_this_family_does)
+        calls, server, body = self.observe(self.ask_the_way_this_family_does)
         self.assertIsNotNone(body, "the client never got an answer back from the fake server")
-        self.assertEqual(json.loads(body.rstrip(b"\x00").decode("utf-8"))["op"], "status",
-                         "what came back is not the answer to the request: %r" % body[-120:])
-        self.assertFalse(eof,
-                         "the client sent EOF (it half-closed) **before** the answer was written: that is "
-                         "the shape that puts a waiting connection into the state this environment drops "
-                         "after two minutes, and the answer is lost there (ADR-0034). A request ends at its "
-                         "NUL byte, not at shutdown(SHUT_WR).")
+        problems = client_shape_problems(calls, len(body))
+        self.assertEqual(problems, [], "\n".join(problems))
+        #   而那台假服务端那一侧的两条事实也对得上：请求整个到了（NUL 结尾），NUL 之后**一个字节都没有**。
+        self.assertTrue(server.received.endswith(b"\x00"),
+                        "the request the fake server received does not end at its NUL byte: %r"
+                        % server.received[-40:])
+        self.assertEqual(json.loads(server.received.rstrip(b"\x00").decode("utf-8"))["op"], "status",
+                         "what arrived is not the request: %r" % server.received[-120:])
+        self.assertEqual(server.after_nul, b"",
+                         "the client sent bytes after the NUL that ends its request: %r" % server.after_nul)
 
     def test_a_client_that_half_closes_is_red(self):
-        #   反证（同一条判据的负控）：只把那一次 shutdown 加回来 —— 同一个假服务端在写答案之前就看得到
-        #   EOF，所以上面那条判据判的正是那一次系统调用，不是别的什么。
-        eof, body = self.observe(lambda port: exchange(port, b'{"op": "status"}', half_close=True))
+        #   反证（同一条判据的负控）：只把那一次 shutdown(SHUT_WR) 加回来（exchange 的 half_close=True）
+        #   ⇒ 同一个判定必须红并点名那次半关。所以上面那条判的正是那一次系统调用，不是别的什么。
+        calls, _server, body = self.observe(lambda port: exchange(port, b'{"op": "status"}', half_close=True))
         self.assertIsNotNone(body, "the half-closing client never got an answer either")
-        self.assertTrue(eof, "a client that half-closes is still judged as not having sent EOF => this "
-                             "criterion spins on nothing")
+        problems = client_shape_problems(calls, len(body))
+        self.assertTrue(problems, "a client that half-closes is still judged as not having sent EOF => this "
+                                  "criterion spins on nothing")
+        self.assertIn("shutdown", "\n".join(problems))
+
+    def test_the_shape_judgement_has_teeth_on_a_connection_closed_early(self):
+        #   反证（另两种坏法）：把连接提前收掉（没读到那个 0 字节）/ 读到一半就停 —— 都必须红。
+        #   对照：一条正常的顺序（发、读整条、读到 0、关）是空的。
+        self.assertEqual(client_shape_problems([("sendall", 17), ("recv", 20), ("recv", 0), ("close",)], 20),
+                         [], "the control group is red to begin with")
+        self.assertTrue(client_shape_problems([("sendall", 17), ("close",)], 21),
+                        "a client that closed without taking the answer is still green")
+        self.assertTrue(client_shape_problems([("sendall", 17), ("recv", 20), ("close",)], 21),
+                        "a client that stopped reading in the middle of the answer is still green")
+        self.assertTrue(client_shape_problems([("recv", 20), ("recv", 0), ("close",)], 20),
+                        "a client that never sent a request is still green")
 
 
 # ============================ 一条连接、一个请求、一条响应 ============================

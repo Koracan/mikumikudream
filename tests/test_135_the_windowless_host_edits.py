@@ -95,8 +95,9 @@ def environment(data_dir):
     env = dict(os.environ)
     for name in ("MMDM_SESSION_HOST_PUBLISH", "MMDM_SESSION_HOST_CLAIM_HOLD",
                  "MMDM_CONTROL_PORT_QUIT_FAULT",
-                 "MMDM_CONTROL_PORT_SEND_FAULT", "MMDM_CONTROL_PORT_MODAL", "MMDM_DATA_DIR",
-                 "MMDM_DATA_MODE", "QT_QPA_PLATFORM", "MMDM_UI_LANG"):
+                 "MMDM_CONTROL_PORT_SEND_FAULT", "MMDM_CONTROL_PORT_MODAL",
+                 "MMDM_EXPORT_HOLD",
+                 "MMDM_DATA_DIR", "MMDM_DATA_MODE", "QT_QPA_PLATFORM", "MMDM_UI_LANG"):
         env.pop(name, None)
     env["MMDM_DATA_DIR"] = data_dir
     return env

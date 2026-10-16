@@ -36,6 +36,7 @@ for _extra in (HERE, TOOLS):
 from control_port_support import (
     DELIVERY_NEEDLES,
     LIMIT_FIELDS,
+    PREMISE_NOT_MET,
     PUBLISHED_FILE,
     STATUS_FIELDS,
     WINDOW_OP,
@@ -582,6 +583,35 @@ class TheLongTaskReportsItsStatusTest(unittest.TestCase):
 
 # ============================ 大响应（部分发送排队） ============================
 
+#: 那条按构造的前提（load 族票 08 的手接）：这一趟跨了不止一拍。量到它的那个数必须是**产品自报**的
+#: 计数 —— 端口线程自己的 tick（queue.polls），不是窗口线程那个按时间驱动的代理
+#: （window.event_polls：它的地板是 2，实测在忙机器上才走到 3）。慢读者**按构造**等端口自己走完那几拍
+#: （见 Port.ask_slow 的 gated_chunks：开头那几块每块等一条由端口线程当场答出的 status），所以这个数
+#: 至少是那几块那么多。
+POLL_ROUNDS_FLOOR = 2
+
+
+def poll_rounds_problems(before, after, want_rounds=POLL_ROUNDS_FLOOR):
+    """「这条答案按构造跨了不止一拍」这个前提成不成立 -> [点名的行]（空 = 成立）。
+
+    读的是**产品自报**的两格：queue.polls 是端口线程自己的 tick 计数，而那条答案正是这条线程写的。
+    两个读数之差是一个**计数**（不是时长、也不设上界）；差不够就是**前提没满足** —— 判词要说的必须是
+    这一句，不是"产品坏了"：这一趟压根没跨拍，这条判据什么也没判到。
+    """
+    problems = []
+    first = ((before or {}).get("queue") or {}).get("polls")
+    second = ((after or {}).get("queue") or {}).get("polls")
+    if not isinstance(first, int) or not isinstance(second, int):
+        return ["%s: the two answers do not carry the port's own tick count (queue.polls): %r then %r"
+                % (PREMISE_NOT_MET, first, second)]
+    moved = second - first
+    if moved < want_rounds:
+        problems.append("%s: the port's own tick counter moved %d time(s) across this response (%r then "
+                        "%r), so the slow reader did not force the answer across more than one round and "
+                        "this criterion would be judging nothing about the queued continuation"
+                        % (PREMISE_NOT_MET, moved, first, second))
+    return problems
+
 
 class TheLargeResponseArrivesWholeTest(unittest.TestCase):
     # 一个比一次发送大得多的响应必须**整个**到达：非阻塞 socket 上的部分发送排队续写。
@@ -591,7 +621,8 @@ class TheLargeResponseArrivesWholeTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.port = Port(label="large-response")
-        #   那一格是窗口线程自己的 tick 计数：它现在是**按需**的读数（普通答案里没有窗口那几格）。
+        #   两份读数各要一格产品自报的计数：窗口线程自己的 tick（那几格是**按需**的读数，普通答案里
+        #   没有窗口那几格）与端口线程自己的 tick（queue.polls —— 票 08 那条前提读的就是它）。
         cls.before = cls.port.ask_json({"op": WINDOW_OP})
         started = time.time()
         #   慢读者：一次读完的话 socket 缓冲就把几 MB 收完了，partial-send 那一档根本走不到。
@@ -623,11 +654,23 @@ class TheLargeResponseArrivesWholeTest(unittest.TestCase):
 
     def test_it_needed_more_than_one_poll_to_get_out(self):
         #   大于一次发送块的响应必然跨轮询；「跨了几轮」看得见 ⇒ 部分发送确实走了排队那条路。
+        #   票 08：那个读数改成**端口自报**的 tick 计数（queue.polls）—— 窗口线程那一格是时间驱动的代理，
+        #   而这一条要判的是**写那条答案的线程**自己转过几轮；而且它先是一条**前提**：不成立就点名前提。
         self.assertGreater(self.PAYLOAD, 16384, "the sample is not big enough (one send finishes it => it judges nothing)")
-        polls = int(self.after["window"]["event_polls"]) - int(self.before["window"]["event_polls"])
-        #   慢读者 ⇒ 这一趟必然跨**多轮**轮询（每一次轮询只能写走缓冲放得下的那一部分）。
-        self.assertGreaterEqual(polls, 2, "this trip crossed only one poll round (the slow reader was supposed to force the queued "
-                                          "continuation): %d" % polls)
+        problems = poll_rounds_problems(self.before, self.after)
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_the_poll_round_judgement_has_teeth(self):
+        #   反证（§1.1 第三问）：喂两份**同一个 tick** 的读数（= 这一趟没跨拍）⇒ 必须红并点名前提；
+        #   而真的那两份读数上是空的（上面那条已经判了）。
+        frozen = dict(self.after)
+        frozen["queue"] = dict(self.after["queue"], polls=self.before["queue"]["polls"])
+        problems = poll_rounds_problems(self.before, frozen)
+        self.assertTrue(problems, "two readings from the same tick round leave the premise green: it judges "
+                                  "nothing")
+        self.assertTrue(all(PREMISE_NOT_MET in line for line in problems),
+                        "that red does not name the premise: %s" % "\n".join(problems))
+        self.assertEqual(poll_rounds_problems(self.before, self.after), [])
 
     def test_a_truncated_response_is_red(self):
         #   反证：把收到的字节砍掉一半 ⇒ 那条必须红（半截响应不是回答）。

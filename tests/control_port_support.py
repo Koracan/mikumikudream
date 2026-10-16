@@ -24,6 +24,7 @@ import ast
 import json
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -71,6 +72,13 @@ MODAL_INJECTION = "MMDM_CONTROL_PORT_MODAL"
 #: $MMDM_EXPORT_HOLD）：一次导出停在它的**第一条帧进度边界**上，直到判据写下 <dir>/go。它是**信号，
 #: 不是钟**（那条缝自己不看钟、不设界），判据读的是那个目录里出现的路径，判的是一件可判的事。
 EXPORT_HOLD_INJECTION = "MMDM_EXPORT_HOLD"
+#: 那条缝那两个名字（load 族票 07 的契约）：产品在停住**之前**写下的是 <dir>/held（"这一刻它真的在
+#: 飞"的字据），判据写下的是 <dir>/go（"走"）。它们与读/写它们的那几样住在下面那一节（用它的不止
+#: 一份判据模块）。
+EXPORT_HOLD_HELD = "held"
+EXPORT_HOLD_GO = "go"
+#: 前提没满足时判词里点名的那一句（票 08）：红了要能点名"前提没满足"，不是"产品坏了"。
+PREMISE_NOT_MET = "the premise was not met"
 #: 注入（本轮票 07）：让那两档"发送中途失败"能被**无头**驱动（产品里那一个
 #: $MMDM_CONTROL_PORT_SEND_FAULT）。取值是逗号分开的一列（error / zero），按顺序**各放一枪** ——
 #: 第一次能放的那一次 send() 用掉头一档，所以同一台窗口随后还能正常服务。
@@ -355,6 +363,131 @@ def send_and_stay_silent(port, body):
         sock.sendall(body.encode("utf-8") + b"\x00")
     finally:
         sock.close()
+
+
+# ============================ 那条按住缝：把"某件事正在飞"按构造开出来 ============================
+#   它是**信号，不是钟**（契约住在 src/session/app_session_load.cpp 与 tests/test_139）：判据把
+#   $MMDM_EXPORT_HOLD 指到一个目录上，那一次导出就在它的**第一条帧进度边界**上写下 <dir>/held 并
+#   停住，直到判据写下 <dir>/go（或者产品自己那条协作取消把它收掉）。下面这几样是读 / 写那份字据的
+#   唯一一份实现 —— load 族票 08 拿它把那几条"抢时间窗"的前提改成**按构造**开出来。
+
+
+def a_hold_dir(root, label):
+    """这一条臂自己那份缝的目录 -> 路径（每次都从**空的**一份开始：上一次留下的 <dir>/go 会让这一跑
+    按不住）。"""
+    path = os.path.join(root, label)
+    shutil.rmtree(path, ignore_errors=True)
+    os.makedirs(path)
+    return path
+
+
+def hold_marked(root, name):
+    """缝那份目录里有没有那一格（产品写下的字据 / 判据写下的门）。"""
+    return os.path.exists(os.path.join(root, name))
+
+
+def open_the_hold(root):
+    """写下 <dir>/go：那条飞行走，而且**同一条进程里之后每一次导出**都直接过去。
+
+    要再按住同一条进程里的下一次导出就把它删掉（rearm_the_hold）—— 那条缝一次只按一次。
+    """
+    with open(os.path.join(root, EXPORT_HOLD_GO), "w", encoding="utf-8") as handle:
+        handle.write(EXPORT_HOLD_GO)
+
+
+def rearm_the_hold(root):
+    """把 <dir>/go 删掉：同一条进程里的**下一次**导出又会被按住。"""
+    path = os.path.join(root, EXPORT_HOLD_GO)
+    if os.path.exists(path):
+        os.remove(path)
+
+
+def the_ports_own_status(port):
+    """"问这条控制端口一次 status" -> 一个零参回调（park_the_flight / wait_for_a_reading 要的形状）。
+
+    这条请求是**控制类**的：它由端口那条线程当场答出，所以窗口线程被那条长活占住时照样答得出来。
+    """
+    return lambda: port.ask_json({"op": "status"})
+
+
+def wait_for_a_reading(ask, satisfied):
+    """等到**产品自己报的一份读数**满足 satisfied -> 那一份读数。
+
+    ask 是"问一次"（一次 status：它由端口那条线程当场答，所以窗口线程被占住时照样答得出来）。
+    等的事件全部是产品自报的那几格；不设界、不看钟、也不睡 —— 等多久由产品自己的行为决定，唯一那道
+    界是 runner 的停滞检测（等不到的结局是**整块未判定**，不是在这里写一个秒数）。
+    """
+    while True:
+        reading = ask()
+        if satisfied(reading):
+            return reading
+
+
+def queue_facts(reading):
+    """一份答案里那几格（全部产品自报）-> (在跑的 op, 队里排着几条, 端口线程转过几格, 那条跑了多久)
+
+    它把"此刻的局面"读成四个可判的数：control.running 点名的是哪条、queue.depth 排着几条、
+    queue.polls 是**端口线程自己**的 tick 计数（窗口线程被占住时它照样在走）、
+    control.running.running_ms 是那条在跑的已经跑了多久。
+    """
+    control = (reading or {}).get("control") or {}
+    running = control.get("running") or {}
+    queue = (reading or {}).get("queue") or {}
+    return (running.get("op"), int(queue.get("depth", 0)), int(queue.get("polls", 0)),
+            int(running.get("running_ms") or 0))
+
+
+def park_the_flight(ask, root, request_answer, want_op=None, want_running_ms=0):
+    """等"这一刻那条长活真的在飞"这个局面**按构造**开出来 -> 一份读数。
+
+    等的事件（三样都看得见：两样是产品自报的、一样是产品自己写下的字据）：
+      * 产品在停住**之前**写下了 <dir>/held（"这一刻它真的在飞"）；
+      * control.running 点着那条请求（want_op 给了就要求是它）；
+      * 那条请求**还没有答案**（request_answer 里还没有它）。
+
+    不设界、不看钟。那条请求要是在这次等待里答了（那一跑跑完了 / 根本没停住），这份读数把
+    answered_while_parked 置上 —— 由 parked_problems 点名"前提没满足"。
+    """
+    seen = {"held_path": os.path.join(root, EXPORT_HOLD_HELD), "held": False, "running_op": None,
+            "running_ms": 0, "queue_depth": 0, "polls": 0, "answered_while_parked": False,
+            "parked": False}
+    while True:
+        reading = ask()
+        seen["running_op"], seen["queue_depth"], seen["polls"], seen["running_ms"] = queue_facts(reading)
+        seen["held"] = hold_marked(root, EXPORT_HOLD_HELD)
+        seen["answered_while_parked"] = "answer" in request_answer
+        if seen["answered_while_parked"]:
+            return seen
+        enough = seen["held"] and seen["running_ms"] >= int(want_running_ms)
+        if want_op is not None:
+            enough = enough and seen["running_op"] == want_op
+        if enough:
+            seen["parked"] = True
+            return seen
+
+
+def parked_problems(seen, want_op=None):
+    """「那一刻那条长活真的被按住了」这个前提成不成立 -> [点名的行]（空 = 成立）。
+
+    判的是三样**可判事实**（不判时间）：①那条缝报出了自己（<dir>/held 在盘上）；②那一刻那条请求
+    **还没有答案**；③端口自己那一格还点着它（control.running.op）。缺任何一条 = **前提没满足**
+    —— 判词说的必须是这一句，不是"产品坏了"：这一刻压根没有一场飞行可以判。
+    """
+    problems = []
+    if seen.get("answered_while_parked"):
+        problems.append("%s: the request answered before the seam could hold it, so %s opened nothing "
+                        "(the flight was already over)" % (PREMISE_NOT_MET, EXPORT_HOLD_INJECTION))
+        return problems
+    if not seen.get("held"):
+        problems.append("%s: no %s appeared while that request was still unanswered, so %s opened no "
+                        "window at all (nothing was ever in flight for this criterion to judge)"
+                        % (PREMISE_NOT_MET, seen.get("held_path"), EXPORT_HOLD_INJECTION))
+        return problems
+    if want_op is not None and seen.get("running_op") != want_op:
+        problems.append("%s: the port does not name that request as the one running (%r), so 'this thing "
+                        "is really in flight right now' is not what was observed"
+                        % (PREMISE_NOT_MET, seen.get("running_op")))
+    return problems
 
 
 def _warn_lines(lines):

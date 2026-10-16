@@ -7,10 +7,13 @@
 * **至多一台**：同一个数据根上第二次 '--session start' **具名拒绝**（rc=2、stdout 一个字都没有），
   那句里报出的端口与 pid 就是第一台**正在用**的那两个，而第一台照旧活着。对照臂：那台走了之后，
   同一个数据根上再起一台**成功** —— 所以上面那条拒绝不是"这条手势总是拒绝"。
-* **同一瞬间发两次也一样**：两条同时发起时读出来**恰好一台**在服务这份数据根（另一条要么被具名
-  拒绝、要么父进程那趟"什么都没发生"并把子进程收掉），而那份文件写的**正是**真的在服务的那一台。
-  这一条判定它的那一轮把"两个子进程都在看过没人之后才去写那一份文件"这个局面**按构造**开出来
-  （$MMDM_SESSION_HOST_CLAIM_HOLD），所以它不是靠撞时间差。
+* **两个发起真的同时走到那一步也一样**：两条发起**真的**同时走到"这里有没有别人"那一步时，读出来
+  **恰好一台**在服务这份数据根（另一条要么被具名拒绝、要么父进程那趟"什么都没发生"并把子进程收掉），
+  而那份文件写的**正是**真的在服务的那一台。这个局面由 $MMDM_SESSION_HOST_CLAIM_HOLD **按构造**开
+  出来（两个子进程都在看过"这里没有别人"之后才各自去写那一份文件）。以前还有一轮"就那样同时发"：
+  那一轮撞不撞得上要看两个进程启动的时间差（忙的时候两个根本不重叠 —— 它什么都没判到，而判词说得
+  像它判了），所以按 load 族票 08 **删掉**了那一轮；"一份数据根上至多一台"今天由"按构造那一轮 +
+  顺序那一条 + 那句判词自己的反证 + 收掉之后还起得来那条对照臂"一起证明（见那条用例的 docstring）。
 * **一份数据根只有一个报出点**：那一份端口文件（数据根里 config 下那一份）就是"这里有一台宿主"
   这件事的报出点；起的时候它在、写着这一台的端口与 pid，收掉之后它不在。而**仓库里没有新文件**：
   git status --porcelain 在一轮起-收前后逐字相同。
@@ -21,7 +24,9 @@
   带端口号的 JSON 对象）**具名拒绝**并留在原处：猜它是谁的，猜错的代价是别人的可见性。
 * **退出时清队列**：让宿主退的那一条请求**绕开**队列（它本来就不排队），把每条排队的请求各回一句
   具名拒绝（每句点名它等的是谁）、中断正在跑的那条，然后宿主退出 —— 而**正在跑的那条自己的答案
-  照样送到**（它那条请求的读写契约一个字都没改）。
+  照样送到**（它那条请求的读写契约一个字都没改）。那条长活是一次**被按住的导出**（$MMDM_EXPORT_HOLD，
+  load 族票 08）：前提不再是"那段 20 万帧的 bake 还在飞（约 2.1 s）"，而是产品自己那条具名的缝
+  （<dir>/held + control.running 点名它 + queue.depth 到了排着的条数）。
 * **kill 一个字没改**（同一条语义的对照臂）：同一条长活在跑、同样两条排队的请求，kill 清队列时那
   一句话与退出那条**同形**（原因半句不同），而**宿主留下来**（kill 只杀那一条，不带走这一台）。
 
@@ -63,6 +68,11 @@ import tmp_root  # noqa: E402 —— 本模块的临时落点（build/test-tmp/�
 import process_identity  # noqa: E402 —— 收尾那一条路（按身份收；只有那一处实现）
 from test_133_the_first_windowless_host import (  # noqa: E402
     await_gone, exchange, fold, free_port, port_answers, process_image_name, session_lines)
+#   那条按住缝那几样（唯一一份实现住在 control_port_support：名字、那份字据怎么读、产品自报的几格）：
+#   票 08 用它们把"那条长活真的在飞、后面真的排着两条"这个前提**按构造**开出来。
+from control_port_support import (  # noqa: E402
+    EXPORT_HOLD_HELD, EXPORT_HOLD_INJECTION, PREMISE_NOT_MET, a_hold_dir, hold_marked, queue_facts,
+    wait_for_a_reading)
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
@@ -72,11 +82,8 @@ TMP = tmp_root.tmp_dir("t136-host-life")
 
 #: 宿主报出自己那一份文件（相对数据根；产品那份声明里那个名字）。
 PORT_FILE_NAME = "control-port.json"
-#: 那条长活跑多少帧（纯 FK 的 bake）：它要比一次判据的往返长，也要短到 stop 那个界（10 s）之内。
-#: 实测 ~2.1 s 一次（本机）；判据不判它多久，只判"它还在跑的时候"。
-LONG_FRAMES = "200000"
-#: 等那条长活真的在跑、后面真的排上了两条的界（秒）。等的是**宿主自己报的**那两格，不是猜时间。
-QUEUE_SETTLE_SECONDS = 20.0
+#: 那条长活那条缝那份字据（产品在停住**之前**写下的那个文件名；契约住在 control_port_support）。
+HELD = EXPORT_HOLD_HELD
 
 
 def environment(**overrides):
@@ -84,8 +91,8 @@ def environment(**overrides):
     env = dict(os.environ)
     for name in ("MMDM_SESSION_HOST_PUBLISH", "MMDM_SESSION_HOST_CLAIM_HOLD",
                  "MMDM_CONTROL_PORT_QUIT_FAULT", "MMDM_CONTROL_PORT_SEND_FAULT",
-                 "MMDM_CONTROL_PORT_MODAL", "MMDM_DATA_DIR", "MMDM_DATA_MODE", "QT_QPA_PLATFORM",
-                 "MMDM_UI_LANG"):
+                 "MMDM_CONTROL_PORT_MODAL", "MMDM_EXPORT_HOLD", "MMDM_DATA_DIR", "MMDM_DATA_MODE",
+                 "QT_QPA_PLATFORM", "MMDM_UI_LANG"):
         env.pop(name, None)
     for name, value in overrides.items():
         env[name] = value
@@ -244,49 +251,95 @@ def a_host(data, env=None):
             await_gone(host.pid)
 
 
+def export_request(product):
+    """那一条占住宿主那条线程的长活：一次**导出**（它就是那次“要按住”的飞行）。
+
+    它走的是**产品自己那条具名的缝**（$MMDM_EXPORT_HOLD，见 tests/test_139）：那条缝落在会话那一半
+    （src/session 不链 Qt），两台宿主经过的是同一个函数，所以这里判的那件事与带窗口那一台是同一件。
+    """
+    return {"op": "run_operator", "operator": "export_baked_vmd", "context": "invoke",
+            "params": {"path": product}}
+
+
 def the_long_request(data):
-    """那条占住宿主那条线程的长活：一次真的 bake（纯 FK，20 万帧）。"""
-    return {"op": "run_operator", "operator": "bake",
-            "params": {"model": MODEL, "motion": MOTION, "output-dir": os.path.join(data, "bake"),
-                       "physics": "0", "end": LONG_FRAMES}}
+    """那条长活：导出到这一条臂自己的数据根里（被取消时那个位置上什么都不留）。"""
+    return export_request(os.path.join(data, "long-one-baked.vmd"))
 
 
-def queue_readings(host):
-    """宿主自己报的两格：此刻在跑的是哪一条、队里还排着几条（判据不猜时间）。"""
-    answer = host.ask({"op": "status"})
-    control = answer.get("control") or {}
-    return (control.get("running") or {}).get("op"), int((answer.get("queue") or {}).get("depth", 0))
+def load_the_fixture(host):
+    """那台宿主上先真的装一份模型与动作：那条导出长活要有动作可烘。-> 装上之后的 state
+
+    没有动作的话那条导出**当场具名拒绝**（压根不会停在那条缝上）—— 所以这一步是这个前提的一半，
+    它自己也要被断言（下面每条用例都先把它交出去）。
+    """
+    for operator, path in (("open_model", MODEL), ("open_motion", MOTION)):
+        answer = host.ask({"op": "run_operator", "operator": operator, "context": "invoke",
+                           "params": {"path": path}})
+        if answer.get("exit_code") != 0:
+            raise AssertionError("%s did not run on that host (%s): %s"
+                                 % (operator, path, fold(answer.get("refusal") or answer.get("text") or "")))
+    #   state 那一份要点名问（这台宿主不收 op=state，见它的表：status / run_operator / run_script /
+    #   phases / kill / quit）—— 走算子那条路，读回来的就是会话状态那一份文档。
+    answer = host.ask({"op": "run_operator", "operator": "state", "context": "invoke"})
+    if not answer.get("state"):
+        raise AssertionError("asking that host for its session state got no state block back: %s"
+                             % fold(json.dumps(sorted(answer))))
+    return answer["state"]
 
 
-def wait_until_the_long_one_runs_with_two_waiting(host):
-    """等那条长活真的在跑、而且后面真的排上了两条 —— 两格读数都取自端口自己报的答案。
+def the_flight_is_parked_problems(parked, want_waiting):
+    """「那条长活真的被按住了、后面真的排着那两条」这个前提成不成立 -> [点名的行]（空 = 成立）。
 
-    长活那一条走它自己那条连接（调用方已经发出去了），两条普通的请求在这里各发一条；
-    等的是 control.running 点了名、queue.depth 到了 2（不是"睡一会儿大概就好了"）。
+    三样都是**可判事实**（不判时间）：①产品在停住**之前**写下了那份字据（<dir>/held 在盘上）；
+    ②产品自己那一格 control.running 点名了那条长活；③队里**真的**排着那两条（产品自报的
+    queue.depth）。缺任何一样 = **前提没满足** —— 判词说的必须是这一句，不是"产品坏了"。
+    """
+    problems = []
+    if not parked.get("held"):
+        problems.append("%s: no %s appeared while that export was in flight, so %s opened no window at "
+                        "all (nothing was ever in flight for this criterion to judge)"
+                        % (PREMISE_NOT_MET, parked.get("held_path"), EXPORT_HOLD_INJECTION))
+    if parked.get("running_op") != "run_operator":
+        problems.append("%s: the port does not name that long request as the one running (%r), so 'this "
+                        "export is really in flight right now' is not what was observed"
+                        % (PREMISE_NOT_MET, parked.get("running_op")))
+    if int(parked.get("queue_depth", 0)) < want_waiting:
+        problems.append("%s: the queue holds %r request(s) while that export is parked (%d were sent "
+                        "behind it), so 'the exit clears the queue' would be judging a queue that never "
+                        "filled up" % (PREMISE_NOT_MET, parked.get("queue_depth"), want_waiting))
+    return problems
+
+
+def wait_until_the_long_one_is_parked_with_two_waiting(host, root):
+    """等那条长活真的被按住了、后面真的排上了那两条 -> (那两条连接, 那份读数)。
+
+    等的事件全部是**可判事实**（不设界、不看钟）：缝自己那份字据（<root>/held 在盘上）、产品自报的
+    control.running 点名那条长活、queue.depth 到了排着的条数。以前这一条等的是"那段 20 万帧的 bake
+    还在飞（约 2.1 s）"加一个 20 s 的窗 —— 忙的时候那两样都可能先没了（票 08 把它换成按构造）。
+
+    那两条普通的请求在**那条飞行被按住之后**才发出去，所以它们只能排在它后面 —— 而"排着"这件事由
+    产品自己的 depth 说。
     """
     queued = []
-    deadline = time.time() + QUEUE_SETTLE_SECONDS
     try:
-        while time.time() < deadline:
-            time.sleep(0.05)
-            running_op, _depth = queue_readings(host)
-            if running_op != "run_operator":
-                continue
-            while len(queued) < 2:
-                talker = Talker(host.port)
-                talker.send({"op": "run_operator",
-                             "operator": "version" if not queued else "state"})
-                queued.append(talker)
-            running_op, depth = queue_readings(host)
-            if running_op == "run_operator" and depth >= len(queued):
-                return queued
-        raise AssertionError("the long request never left %d request(s) waiting in the queue; the "
-                             "reading is the port's own control.running / queue.depth: %s"
-                             % (len(queued), fold(json.dumps(queue_readings(host)))))
+        wait_for_a_reading(lambda: host.ask({"op": "status"}),
+                           lambda got: hold_marked(root, HELD) and queue_facts(got)[0] == "run_operator")
+        for _ in range(2):
+            talker = Talker(host.port)
+            talker.send({"op": "run_operator", "operator": "version" if not queued else "state"})
+            queued.append(talker)
+        reading = wait_for_a_reading(
+            lambda: host.ask({"op": "status"}),
+            lambda got: (hold_marked(root, HELD) and queue_facts(got)[0] == "run_operator"
+                         and queue_facts(got)[1] >= len(queued)))
     except BaseException:
         for talker in queued:
             talker.close()
         raise
+    op, depth, polls, running_ms = queue_facts(reading)
+    return queued, {"held": hold_marked(root, HELD), "running_op": op, "queue_depth": depth,
+                    "polls": polls, "running_ms": running_ms,
+                    "held_path": os.path.join(root, HELD)}
 
 
 # ============================ 那几条判词（纯函数：反证喂的就是它们） ============================
@@ -444,78 +497,85 @@ class TheSecondStartTest(unittest.TestCase):
                 await_gone(host.pid)
 
 
-    def test_two_starts_at_the_very_same_moment_leave_exactly_one_host(self):
-        """同一瞬间发两次：这份数据根上**恰好一台**在服务。
+    def test_two_starts_that_really_overlap_leave_exactly_one_host(self):
+        """两个发起**真的同时**走到"这里有没有别人"那一步：这份数据根上恰好一台在服务。
 
-        两轮。一轮是"就那样同时发"（撞不撞得上要看两个进程启动的时间差）；一轮把那个窗口**按构造**
-        开出来（$MMDM_SESSION_HOST_CLAIM_HOLD：两个子进程都在看过"这里没有别人"之后才各自去写那一份
-        文件）—— 第一轮与它结论一致，但只有这一轮能保证两个子进程**真的**同时走到那一步。
-        读数三样都要对得上：那条起成的一行、盘上那一份文件、以及真的在这份数据根上答话的那一台。
+        只有一轮，而且它是**按构造**的那一轮（$MMDM_SESSION_HOST_CLAIM_HOLD：两个子进程都在看过
+        "这里没有别人"之后才各自去写那一份文件）。以前还有一轮"就那样同时发"（两个 Popen 挨着起）：
+        那一轮撞不撞得上要看两个进程启动的时间差 —— 忙的时候两个根本不重叠，于是它什么都没判到，而
+        判词说得像它判了（census C10；load 族票 08 把它**删掉**）。
+
+        "一份数据根上至多一台"今天由这四条一起证明：
+          * **这一条**：那条按构造的重叠里恰好一条报出宿主、另一条被**具名拒绝**（点名那一台的端口与
+            pid、什么都没做），而盘上那份文件写的**正是**真的在服务的那一台，收掉之后那份文件也不在；
+          * TheSecondStartTest.test_the_second_start_is_refused_and_names_the_host_that_is_running：
+            顺序那一半（第二次发起点名已有宿主、一个字节都不动它、那一台照旧活着）；
+          * TheSecondStartTest.test_two_starts_that_both_won_go_red：**这条判定自己有牙**（两条都报出
+            宿主 / 那份文件写着别人 / 根本没有文件，都必须红并点名）；
+          * TheSecondStartTest.test_the_same_root_takes_a_host_again_once_that_one_is_gone：那句拒绝
+            不是"这条手势总是拒绝"。
         """
-        for label, extra in (("as they come", {}), ("with the claim held open",
-                                                    {"MMDM_SESSION_HOST_CLAIM_HOLD": "800"})):
-            with self.subTest(round=label):
-                data = a_data_root("two-at-once-%s" % label.split()[0])
-                env = environment(MMDM_DATA_DIR=data, **extra)
-                procs = [subprocess.Popen([MMDM, "--session", "start"], cwd=ROOT, env=env,
-                                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                                          encoding="utf-8", errors="replace") for _ in range(2)]
-                results = []
-                try:
-                    for proc in procs:
-                        out, err = proc.communicate(timeout=300)
-                        results.append((proc.returncode, out, err))
-                    winners = [line for _rc, out, _err in results for line in session_lines(out)
-                               if line["verb"] == "start"]
-                    self.assertEqual(len(winners), 1,
-                                     "the two simultaneous starts printed %d 'started a host' lines "
-                                     "(rc=%r): %s" % (len(winners), [item[0] for item in results],
-                                                      fold(" / ".join(err for _rc, _out, err in results))))
-                    port = int(winners[0]["fields"]["port"])
-                    pid = int(winners[0]["fields"]["pid"])
-                    body = read_file(published_file(data)) if os.path.isfile(published_file(data)) else None
-                    problems = one_host_problems(results, port, pid, body)
-                    self.assertEqual(problems, [], "\n".join(problems))
-                    #   报出来的那一台**真的**在这份数据根上服务：它答得出自己的读数，报的就是那两个数。
-                    answer = exchange(port, json.dumps({"op": "status"}).encode("utf-8"))
-                    self.assertEqual(int(answer.get("port", 0)), port,
-                                     "the host that reported port=%d does not answer on it: %r"
-                                     % (port, fold(json.dumps(answer))))
-                    self.assertEqual(int(answer.get("pid", 0)), pid,
-                                     "the host that reported pid=%d is not the one answering: %r"
-                                     % (pid, fold(json.dumps(answer))))
-                    #   收掉它：这一份数据根上于是没有第二台还答得出来（那份文件也一起收掉）。
-                    stopped = stop_the_host(data, timeout=120)
-                    self.assertEqual(stopped.returncode, 0,
-                                     "--session stop after that race is not green: rc=%d stdout=%r "
-                                     "stderr=%r" % (stopped.returncode, fold(stopped.stdout),
-                                                    fold(stopped.stderr)))
-                    self.assertTrue(await_gone(pid, seconds=15),
-                                    "pid %d is still in the process list after --session stop" % pid)
-                    self.assertFalse(os.path.exists(published_file(data)),
-                                     "that round left %s behind" % published_file(data))
-                finally:
-                    for proc in procs:
-                        if proc.poll() is None:
-                            proc.kill()
-                            proc.wait(timeout=30)
-                    #   一条判据红了也不在这台机器上留一台没人要的宿主：报出过宿主的每一条都收掉
-                    #   （正常只有一条；红的那一轮才会有第二条）。
-                    for _rc, out, _err in results:
-                        for line in session_lines(out):
-                            if line["verb"] != "start":
-                                continue
-                            their_pid = int(line["fields"]["pid"])
-                            if process_image_name(their_pid):
-                                #   这一台是**赢的那一轮**报出来的（这一跑不是它起的）：凭据在这里现取
-                                #   （它自己那一行说出的号 + 它自己的创建时间），再按身份收。
-                                process_identity.collect(process_identity.of(
-                                    their_pid,
-                                    witness="the start line of the host that won this data root"))
-                                await_gone(their_pid)
-                    stop_the_host(data, timeout=120)
+        data = a_data_root("two-at-once")
+        env = environment(MMDM_DATA_DIR=data, MMDM_SESSION_HOST_CLAIM_HOLD="800")
+        procs = [subprocess.Popen([MMDM, "--session", "start"], cwd=ROOT, env=env,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                  encoding="utf-8", errors="replace") for _ in range(2)]
+        results = []
+        try:
+            for proc in procs:
+                out, err = proc.communicate(timeout=300)
+                results.append((proc.returncode, out, err))
+            winners = [line for _rc, out, _err in results for line in session_lines(out)
+                       if line["verb"] == "start"]
+            self.assertEqual(len(winners), 1,
+                             "the two overlapping starts printed %d 'started a host' lines (rc=%r): %s"
+                             % (len(winners), [item[0] for item in results],
+                                fold(" / ".join(err for _rc, _out, err in results))))
+            port = int(winners[0]["fields"]["port"])
+            pid = int(winners[0]["fields"]["pid"])
+            body = read_file(published_file(data)) if os.path.isfile(published_file(data)) else None
+            problems = one_host_problems(results, port, pid, body)
+            self.assertEqual(problems, [], "\n".join(problems))
+            #   报出来的那一台**真的**在这份数据根上服务：它答得出自己的读数，报的就是那两个数。
+            answer = exchange(port, json.dumps({"op": "status"}).encode("utf-8"))
+            self.assertEqual(int(answer.get("port", 0)), port,
+                             "the host that reported port=%d does not answer on it: %r"
+                             % (port, fold(json.dumps(answer))))
+            self.assertEqual(int(answer.get("pid", 0)), pid,
+                             "the host that reported pid=%d is not the one answering: %r"
+                             % (pid, fold(json.dumps(answer))))
+            #   收掉它：这一份数据根上于是没有第二台还答得出来（那份文件也一起收掉）。
+            stopped = stop_the_host(data, timeout=120)
+            self.assertEqual(stopped.returncode, 0,
+                             "--session stop after that overlap is not green: rc=%d stdout=%r "
+                             "stderr=%r" % (stopped.returncode, fold(stopped.stdout),
+                                            fold(stopped.stderr)))
+            self.assertTrue(await_gone(pid, seconds=15),
+                            "pid %d is still in the process list after --session stop" % pid)
+            self.assertFalse(os.path.exists(published_file(data)),
+                             "that round left %s behind" % published_file(data))
+        finally:
+            for proc in procs:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait(timeout=30)
+            #   一条判据红了也不在这台机器上留一台没人要的宿主：报出过宿主的每一条都收掉
+            #   （正常只有一条；红的那一轮才会有第二条）。
+            for _rc, out, _err in results:
+                for line in session_lines(out):
+                    if line["verb"] != "start":
+                        continue
+                    their_pid = int(line["fields"]["pid"])
+                    if process_image_name(their_pid):
+                        #   这一台是**赢的那一轮**报出来的（这一跑不是它起的）：凭据在这里现取
+                        #   （它自己那一行说出的号 + 它自己的创建时间），再按身份收。
+                        process_identity.collect(process_identity.of(
+                            their_pid,
+                            witness="the start line of the host that won this data root"))
+                        await_gone(their_pid)
+            stop_the_host(data, timeout=120)
 
-    def test_two_starts_that_both_won_go_red(self):
+
         """反证：同一处判定喂"两条都报了宿主"（那次并发真的破了）必须红并点名；喂一份写着别人的
         文件、或者根本没有文件，也必须红。"""
         winner = (0, "[SESSION] start address=127.0.0.1 port=1234 protocol=p pid=11 authentication=none\n",
@@ -538,6 +598,36 @@ class TheSecondStartTest(unittest.TestCase):
         problems = one_host_problems([winner, loser], 1234, 11, elsewhere)
         self.assertTrue(problems, "a port file naming another host is still green")
         self.assertIn("5678", "\n".join(problems))
+        self.assertTrue(one_host_problems([winner, loser], 1234, 11, None),
+                        "a data root with no port file at all is still green")
+        #   一条什么都没说的输家（没点名那一台）也一样。
+        quiet = (2, "", "[FAIL] --session start: nothing was done")
+        self.assertTrue(one_host_problems([winner, quiet], 1234, 11, body),
+                        "a refusal that names neither the port nor the pid is still green")
+
+    def test_two_starts_that_both_won_go_red(self):
+        """反证：同一处判定喂"两条都报了宿主"（那次并发真的破了）必须红并点名；喂一份写着别人的
+        文件、或者根本没有文件，也必须红。"""
+        winner = (0, "[SESSION] start address=127.0.0.1 port=1234 protocol=p pid=11 authentication=none",
+                  "")
+        loser = (2, "",
+                 "[FAIL] --session start: the host process 22 exited before it published its port "
+                 "(nothing was done) [FAIL] --session host: a host is already serving this data root: "
+                 "port=1234 pid=11, published in x; nothing was done")
+        body = '{"address":"127.0.0.1","port":1234,"protocol":"p","pid":"11"}'
+        self.assertEqual(one_host_problems([winner, loser], 1234, 11, body), [],
+                         "the control group is red to begin with")
+        both = (0, "[SESSION] start address=127.0.0.1 port=5678 protocol=p pid=22 authentication=none",
+                "")
+        problems = one_host_problems([winner, both], 1234, 11, body)
+        self.assertTrue(problems, "two hosts on one data root is still green: this criterion would "
+                                  "never notice the very thing it is for")
+        self.assertIn("2 of the two starts", " ".join(problems))
+        #   另一条路：文件里写着另一台（先起的那一台于是谁也找不到）。
+        elsewhere = '{"address":"127.0.0.1","port":5678,"protocol":"p","pid":"22"}'
+        problems = one_host_problems([winner, loser], 1234, 11, elsewhere)
+        self.assertTrue(problems, "a port file naming another host is still green")
+        self.assertIn("5678", " ".join(problems))
         self.assertTrue(one_host_problems([winner, loser], 1234, 11, None),
                         "a data root with no port file at all is still green")
         #   一条什么都没说的输家（没点名那一台）也一样。
@@ -713,12 +803,20 @@ class TheExitClearsTheQueueTest(unittest.TestCase):
 
     def test_the_exit_refuses_every_queued_request_by_name(self):
         data = a_data_root("exit-clears-the-queue")
-        host = start_a_host(data)
+        hold = a_hold_dir(data, "hold")
+        host = start_a_host(data, env=environment(MMDM_DATA_DIR=data, MMDM_EXPORT_HOLD=hold))
         long_one = Talker(host.port)
         queued = []
         try:
+            the_state = load_the_fixture(host)
             long_one.send(the_long_request(data))
-            queued = wait_until_the_long_one_runs_with_two_waiting(host)
+            queued, parked = wait_until_the_long_one_is_parked_with_two_waiting(host, hold)
+            #   前提（票 08 按构造）：那条长活真的被按住了、后面真的排着那两条。红了要点名前提没满足。
+            problems = the_flight_is_parked_problems(parked, len(queued))
+            self.assertEqual(problems, [], "\n".join(problems))
+            self.assertTrue(the_state.get("has_motion"),
+                            "this host holds no motion, so that export had nothing to bake and would not "
+                            "have parked at all: %s" % fold(json.dumps(the_state)))
             quit_answer = exchange(host.port, b'{"op":"quit"}')
             #   这一条请求自己说清了它做了什么：清掉了几条、杀掉的是哪一条。
             self.assertEqual(quit_answer.get("exit_code"), 0,
@@ -763,12 +861,19 @@ class TheExitClearsTheQueueTest(unittest.TestCase):
     def test_stop_takes_that_host_down_with_two_requests_waiting(self):
         """同一条路，走的是命令行那条手势：--session stop（不带端口号）也要清队列。"""
         data = a_data_root("stop-clears-the-queue")
-        host = start_a_host(data)
+        hold = a_hold_dir(data, "hold")
+        host = start_a_host(data, env=environment(MMDM_DATA_DIR=data, MMDM_EXPORT_HOLD=hold))
         long_one = Talker(host.port)
         queued = []
         try:
+            the_state = load_the_fixture(host)
             long_one.send(the_long_request(data))
-            queued = wait_until_the_long_one_runs_with_two_waiting(host)
+            queued, parked = wait_until_the_long_one_is_parked_with_two_waiting(host, hold)
+            problems = the_flight_is_parked_problems(parked, len(queued))
+            self.assertEqual(problems, [], "\n".join(problems))
+            self.assertTrue(the_state.get("has_motion"),
+                            "this host holds no motion, so that export had nothing to bake and would not "
+                            "have parked at all: %s" % fold(json.dumps(the_state)))
             stopped = stop_the_host(data)
             self.assertEqual(stopped.returncode, 0,
                              "--session stop reported rc=%d while it cleared the queue: stdout=%r "
@@ -802,6 +907,23 @@ class TheExitClearsTheQueueTest(unittest.TestCase):
                 self.assertIs(answer.get("refused"), False,
                               "the %s request was refused on a host nobody is leaving" % label)
 
+    def test_the_premise_judgement_names_the_premise_when_nothing_was_parked(self):
+        """反证：同一处判定喂一份"那条缝没报出自己 / 队里没排满 / 端口没点名它"的读数必须红并点名
+        **前提**（不是"产品坏了"）—— 前提没满足时后面那些判词说的会是别的事。
+        """
+        good = {"held": True, "running_op": "run_operator", "queue_depth": 2, "held_path": "x/held"}
+        self.assertEqual(the_flight_is_parked_problems(good, 2), [],
+                         "the control group is red to begin with")
+        broken_cases = (("the seam never reported itself", dict(good, held=False)),
+                        ("the queue never filled up", dict(good, queue_depth=0)),
+                        ("the port does not name that request", dict(good, running_op=None)))
+        for label, broken in broken_cases:
+            with self.subTest(broken=label):
+                problems = the_flight_is_parked_problems(broken, 2)
+                self.assertTrue(problems, "%s leaves the premise green: it judges nothing" % label)
+                self.assertTrue(all(PREMISE_NOT_MET in line for line in problems),
+                                "that red does not name the premise: %s" % "\n".join(problems))
+
     def test_a_refusal_that_does_not_name_what_it_waited_behind_goes_red(self):
         """反证：同一处判定喂一封"拒了但没点名"的答案必须红并点名那两样。"""
         good = {"refused": True, "exit_code": 2,
@@ -830,12 +952,19 @@ class TheKillStillClearsItTest(unittest.TestCase):
 
     def test_kill_clears_the_queue_the_same_way_and_the_host_stays(self):
         data = a_data_root("kill-still-clears")
-        host = start_a_host(data)
+        hold = a_hold_dir(data, "hold")
+        host = start_a_host(data, env=environment(MMDM_DATA_DIR=data, MMDM_EXPORT_HOLD=hold))
         long_one = Talker(host.port)
         queued = []
         try:
+            the_state = load_the_fixture(host)
             long_one.send(the_long_request(data))
-            queued = wait_until_the_long_one_runs_with_two_waiting(host)
+            queued, parked = wait_until_the_long_one_is_parked_with_two_waiting(host, hold)
+            problems = the_flight_is_parked_problems(parked, len(queued))
+            self.assertEqual(problems, [], "\n".join(problems))
+            self.assertTrue(the_state.get("has_motion"),
+                            "this host holds no motion, so that export had nothing to bake and would not "
+                            "have parked at all: %s" % fold(json.dumps(the_state)))
             kill_answer = exchange(host.port, b'{"op":"kill"}')
             self.assertEqual(kill_answer.get("exit_code"), 0,
                              "kill reported exit_code=%r while a request was running: %s"
@@ -872,7 +1001,7 @@ class TheKillStillClearsItTest(unittest.TestCase):
 
 
 def block_partition():
-    """本模块的 16 条用例划成五块：一份数据根上至多一台 / 什么都不留 / 陈旧那一份 / 退出清队列 /
+    """本模块的 17 条用例划成五块：一份数据根上至多一台 / 什么都不留 / 陈旧那一份 / 退出清队列 /
     kill 那一条对照臂。
 
     这份声明只说**独立性**（哪些用例可以重叠），不说调度 —— 块数固定是五、不跟随 -j（ADR-0027）。
@@ -880,18 +1009,19 @@ def block_partition():
     当场炸）与每块一条理由。
 
     五块为什么彼此独立：每一块自己起宿主、自己拿一份**空的数据根**（build/test-tmp/t136-host-life/
-    下按臂分的子目录），端口由系统给；本模块一件产物都不落在别处（那两次 bake 落在它们各自那条臂的
-    数据根里）。其中最贵的那两块各自只在等一条**真的在跑的长活**（约 2 s 的 bake）与那次退出，
+    下按臂分的子目录），端口由系统给；本模块一件产物都不落在别处（那两次导出落在它们各自那条臂的
+    数据根里，缝那份字据也落在那一份里）。其中最贵的那两块各自只在等一条**被按住的导出**与那次退出，
     彼此不相交。
     """
     return (
         block("one-per-data-root",
-              "一个数据根上至多一台：起第一台、再发一次（被具名拒绝）、收掉、再起一台，以及**同一"
-              "瞬间发两次**那两轮（一轮撞时间差、一轮把那个窗口按构造开出来）。它自己的数据根与"
-              "端口，与另外四块不相交。",
+              "一个数据根上至多一台：起第一台、再发一次（被具名拒绝）、收掉、再起一台，以及那两个"
+              "发起**真的同时**走到“这里有没有别人”那一步的那一轮（$MMDM_SESSION_HOST_CLAIM_HOLD "
+              "按构造开出来；“就那样同时发”那一轮已按 load 族票 08 删掉）。它自己的数据根与端口，"
+              "与另外四块不相交。",
               TheSecondStartTest.test_the_second_start_is_refused_and_names_the_host_that_is_running,
               TheSecondStartTest.test_the_same_root_takes_a_host_again_once_that_one_is_gone,
-              TheSecondStartTest.test_two_starts_at_the_very_same_moment_leave_exactly_one_host,
+              TheSecondStartTest.test_two_starts_that_really_overlap_leave_exactly_one_host,
               TheSecondStartTest.test_two_starts_that_both_won_go_red,
               TheSecondStartTest.test_a_refusal_that_does_not_name_the_host_goes_red),
 
@@ -911,11 +1041,13 @@ def block_partition():
 
         block("exit-clears-the-queue",
               "退出时清队列：两条真的排在那条长活后面的请求各拿一句具名拒绝，那条长活自己的答案照样"
-              "送到，而宿主真的走了。它自己那一份数据根与那一台宿主，与另外四块不相交（--session "
-              "stop 那一条是同一个形状的第二次，等的是同一个界）。",
+              "送到，而宿主真的走了。那条长活是一次**被按住的导出**（$MMDM_EXPORT_HOLD）—— 这一块"
+              "自己一份数据根与那一台宿主，与另外四块不相交（--session stop 那一条是同一个形状的"
+              "第二次，等的是同一个可判事件）。",
               TheExitClearsTheQueueTest.test_the_exit_refuses_every_queued_request_by_name,
               TheExitClearsTheQueueTest.test_stop_takes_that_host_down_with_two_requests_waiting,
               TheExitClearsTheQueueTest.test_two_requests_get_their_own_answers_when_nobody_is_leaving,
+              TheExitClearsTheQueueTest.test_the_premise_judgement_names_the_premise_when_nothing_was_parked,
               TheExitClearsTheQueueTest.test_a_refusal_that_does_not_name_what_it_waited_behind_goes_red),
 
         block("kill-still-clears-it",

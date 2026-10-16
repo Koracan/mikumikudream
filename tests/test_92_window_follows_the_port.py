@@ -10,8 +10,9 @@ tests/control_port_support.py。
 * **闲时不吃主线程**：两条请求之间，窗口那几格读数仍然在推进（窗口线程取件流水的计数）。
 * **忙 = 排队**：模态对话框挡着时端口不跟着静止 —— 新连接照样被接受、请求照样被读完、在队伍里
   看得见（端口线程**自己的**计数），排队的请求在窗口线程空出来之后按到达顺序跑。
-* **窗口线程被占住时端口不能跟着静止**：一条长活（睡着的脚本 / 把事件循环泵起来的导出）跑着的时候
-  另一条连接在场，两条答复各自完整、各属各的请求。
+* **窗口线程被占住时端口不能跟着静止**：一条长活（一次被按住的导出）跑着的时候另一条连接在场，
+  两条答复各自完整、各属各的请求。前提**按构造**开出来（$MMDM_EXPORT_HOLD，load 族票 08）——
+  不再赌"第二条落在那 2 秒里"（见 tests/test_139 与 control_port_support 的 park_the_flight）。
 """
 
 # WINDOW-MODULE: 本模块起窗口进程（**四**次：窗口跟着端口那一族一台、闲时那一臂一台、模态挡着
@@ -35,14 +36,17 @@ for _extra in (HERE, TOOLS):
 
 from control_port_support import (
     BATCH_IDENTITY,
+    EXPORT_HOLD_INJECTION,
     HEX64,
     MODAL_INJECTION,
     MODEL,
     OPEN_THE_FIXTURE,
     OPEN_THE_MODEL,
+    PREMISE_NOT_MET,
     PROTOCOL,
     QUEUE_FIELDS,
     RESPONSE_FIELDS,
+    TMP,
     UNKNOWN_OPERATOR,
     WIDGET_FIELDS,
     WIDGET_OP,
@@ -50,7 +54,15 @@ from control_port_support import (
     WIDGET_VIEWPORT_FIELDS,
     WINDOW_OP,
     Port,
+    a_hold_dir,
     fold,
+    open_the_hold,
+    park_the_flight,
+    parked_problems,
+    queue_facts,
+    rearm_the_hold,
+    the_ports_own_status,
+    wait_for_a_reading,
     operator_declarations,
     run_cli,
     set_problems,
@@ -624,71 +636,183 @@ class TheBusyWindowQueuesTheRequestTest(unittest.TestCase):
 # ============================ 窗口线程被占住时端口不能跟着静止 ============================
 
 
-class TheBusyWindowDoesNotFreezeThePortTest(unittest.TestCase):
-    # 窗口线程被**一条长请求**占住的时候（一条睡着的脚本，或者一条把事件循环泵起来的导出），端口本身
-    # 不能跟着静止：新连接照样被接受、请求照样被读完、在队伍里看得见，而且它跑完之后那条答复带着
-    # **它自己那一次**的活读数。
-    #
-    # 两种长活判在同一个窗口里，因为它们是**同一个局面**的两个来源（纯 Python 的、与泵嵌套事件循环
-    # 的），而一次窗口调用只买"这个局面"一次：
-    #   ① 排队要有牙：证据是**端口线程自己的计数**（queue 那一格的 accepted / received / queued /
-    #      started / depth / waited_polls），不是自报的散文。
-    #   ② 重入洞按构造消失：那条会泵嵌套事件循环的请求（导出）跑着的时候另一条连接在场，两条答复
-    #      各自完整、各属各的请求 —— 窗口线程手里没有连接对象，所以"重入那一帧把一个响应写到一条
-    #      已经失效的连接上"没有可以发生的地方。
+def ask_in_a_thread(port, store, request, raw=False):
+    """在**一条线程**上发一条请求（答案收进 store["answer"]）-> 那条线程。
 
-    SLEEP_SECONDS = 2.0
-    EXPORT_SECONDS = 1.5
-    #: 第二条连接在那条长活还占着窗口线程的时候发出去。
-    QUEUE_AFTER_SECONDS = 0.35
-    EXPORT_AFTER_SECONDS = 0.4
+    判据要在这一条**还在飞**的时候从另一条连接发第二条，所以每一条长活都得自己一条线程；而"它答了"
+    就是"那条飞行跑完了"这个可判事件（park_the_flight 读的就是"那份 store 里还没有答案"）。
+    """
+    def body():
+        if raw:
+            store["answer"] = port.ask_raw(json.dumps(request).encode("utf-8"))
+        else:
+            store["answer"] = port.ask_json(request)
+
+    thread = threading.Thread(target=body, daemon=True)
+    thread.start()
+    return thread
+
+
+def export_request(product):
+    """那条占住窗口线程的长活：一次导出（它自己就是"会泵嵌套事件循环"的那一类长活）。"""
+    return {"op": "run_script",
+            "script": "import mmdm\nmmdm.invoke_operator('export_baked_vmd', path=%r)['data']" % product}
+
+
+class TheBusyWindowDoesNotFreezeThePortTest(unittest.TestCase):
+    """窗口线程被**一条长请求**占住的时候（一次被按住的导出），端口本身不能跟着静止：新连接照样被
+    接受、请求照样被读完、在队伍里看得见，而且它跑完之后那条答复带着**它自己那一次**的活读数。
+
+    前提**按构造**开出来（load 族票 08）：那一次导出停在产品自己那条具名的缝上（$MMDM_EXPORT_HOLD，
+    契约见 tests/test_139）—— 判据看见 <dir>/held 在盘上、端口自己那一格（control.running）点着它、
+    而那条请求**还没有答案**，才发第二条连接。以前这一条赌的是"第二条落在那 2 秒里"（一条睡 2 s 的
+    脚本 + 0.35 s 的睡）：忙的时候第二条根本来不及落地，而判词说的是"端口跟着静止了"。
+
+    两个局面判在同一个窗口里（它们是**同一个局面**的两个来源，而一次窗口调用只买这个局面一次）：
+      ① 排队要有牙：证据是**端口线程自己的计数**（queue 那一格的 accepted / received / queued /
+         depth / waited_polls / polls），不是自报的散文；
+      ② 重入洞按构造消失：那次导出跑着的时候另一条连接在场（它排在队伍里），两条答复各自完整、各属
+         各的请求 —— 窗口线程手里没有连接对象，所以"重入那一帧把一个响应写到一条已经失效的连接上"
+         没有可以发生的地方。
+    """
+
+    #: 那条请求在队伍里等的时候，端口线程自己要真的转过不止一格（地板）。它由**按构造等出来的那个
+    #: 局面**保证：判据一直在问，直到产品自报的 queue.polls 比看见飞行时多了至少这么多格 —— 忙的时候
+    #: 只是等得久一点，判词不会因此变。
+    MIN_WIRE_TICKS_WHILE_QUEUED = 10
+    #: 「那条长活真的跑了一会儿」的地板（毫秒）：等的是产品自报的 control.running.running_ms。
+    RUNNING_FLOOR_MS = 1000
 
     @classmethod
     def setUpClass(cls):
-        cls.port = Port(label="busy-port")
-        #   基线：一条窗口线程答的请求（它同时带着端口线程那一格计数与窗口自己的 tick 计数）。
+        cls.hold = a_hold_dir(TMP, "busy-port-hold")
+        cls.port = Port(label="busy-port", env={EXPORT_HOLD_INJECTION: cls.hold})
+        #   基线：一条窗口线程答的读数请求（它同时带着端口线程那一格计数与窗口自己的 tick 计数）。
         cls.idle = cls.port.ask_json({"op": WIDGET_OP})
         #   另一次基线：窗口读数那一块（按需 —— 它读的是窗口线程自己的 tick 计数，见下面那一条）。
         cls.idle_window = cls.port.ask_json({"op": WINDOW_OP})
-
-        # ---- ① 一条睡着的脚本占住窗口线程，第二条连接在这期间进来 ----
-        answers = {}
-
-        def ask_into(key, request):
-            answers[key] = cls.port.ask_json(request)
-
-        sleepy = "import time\ntime.sleep(%s)\n1" % cls.SLEEP_SECONDS
-        worker = threading.Thread(target=ask_into, args=("long", {"op": "run_script", "script": sleepy}))
-        worker.start()
-        time.sleep(cls.QUEUE_AFTER_SECONDS)
-        cls.queued = cls.port.ask_json({"op": "run_script", "script": OPEN_THE_MODEL})
-        worker.join()
-        cls.long = answers["long"]
-
-        # ---- ② 一条把嵌套事件循环泵起来的导出跑着的时候，另一条连接进来 ----
+        #   那一次导出要有动作可烘：先把夹具装上（它是一条普通请求，跑完就完了）。
         cls.load = cls.port.ask_json({"op": "run_script", "script": OPEN_THE_FIXTURE})
-        cls.product = os.path.join(cls.port.data, "reentrancy-baked.vmd")
-        export_loop = ("import mmdm, time\nt = time.time()\nn = 0\n"
-                       "while time.time() - t < %s:\n"
-                       "    mmdm.invoke_operator('export_baked_vmd', path=%r)['data']\n"
-                       "    n += 1\nn" % (cls.EXPORT_SECONDS, cls.product))
-        bodies = {}
 
-        def ask_raw_into(key, request):
-            bodies[key] = cls.port.ask_raw(json.dumps(request).encode("utf-8"))
+        # ---- ① 一次被按住的导出占住窗口线程，第二条连接在这期间进来 ----
+        cls.product = os.path.join(cls.port.data, "busy-baked.vmd")
+        cls.reentrancy_product = os.path.join(cls.port.data, "busy-baked-again.vmd")
+        long_one = {}
+        cls.export_thread = ask_in_a_thread(cls.port, long_one, export_request(cls.product))
+        #   前提之一：那一刻那条长活在飞（缝报出自己、而那条请求还没有答案）。
+        cls.parked = park_the_flight(the_ports_own_status(cls.port), cls.hold, long_one,
+                                     want_op="run_script")
+        #   第二条连接：它只能排在那条被按住的飞行后面（判据自己那些 status 是控制类，不排队）。
+        second = {}
+        cls.second_thread = ask_in_a_thread(cls.port, second,
+                                            {"op": "run_script", "script": OPEN_THE_MODEL})
+        #   前提之二：第二条请求**真的落在飞行期间** —— 等的是**端口自己报**的那几格（control.running
+        #   还点着那条飞行、queue.depth 到了 1、而端口线程自己的 tick 计数又走了至少
+        #   MIN_WIRE_TICKS_WHILE_QUEUED 格、那条飞行自己已经跑了至少 RUNNING_FLOOR_MS），
+        #   不是"睡 0.35 s 它大概就到队里了"。
+        cls.waiting = wait_for_a_reading(
+            the_ports_own_status(cls.port),
+            lambda reading: (int(reading["queue"]["depth"]) >= 1
+                             and queue_facts(reading)[2] >= cls.parked["polls"] + cls.MIN_WIRE_TICKS_WHILE_QUEUED
+                             and queue_facts(reading)[3] >= cls.RUNNING_FLOOR_MS))
+        #   判据说走：把那条缝那道门打开（<dir>/go）—— 那条飞行跑完，第二条才轮到它。
+        open_the_hold(cls.hold)
+        cls.export_thread.join()
+        cls.second_thread.join()
+        cls.long = long_one["answer"]
+        cls.queued = second["answer"]
 
-        worker = threading.Thread(target=ask_raw_into, args=("outer", {"op": "run_script", "script": export_loop}))
-        worker.start()
-        time.sleep(cls.EXPORT_AFTER_SECONDS)
-        cls.other_body = cls.port.ask_raw(json.dumps({"op": "run_script", "script": "1 + 1",
-                                                      "context": "invoke"}).encode("utf-8"))
-        worker.join()
-        cls.outer_body = bodies["outer"]
+        # ---- ② 同一个局面，判另一条性质（两条答复各自完整、各属各的请求） ----
+        rearm_the_hold(cls.hold)      # 下一次导出又会被按住（那条缝一次只按一次）
+        outer = {}
+        cls.outer_thread = ask_in_a_thread(cls.port, outer, export_request(cls.reentrancy_product),
+                                           raw=True)
+        cls.parked_again = park_the_flight(the_ports_own_status(cls.port), cls.hold, outer,
+                                           want_op="run_script")
+        other = {}
+        cls.other_thread = ask_in_a_thread(cls.port, other,
+                                           {"op": "run_script", "script": "1 + 1", "context": "invoke"},
+                                           raw=True)
+        cls.waiting_again = wait_for_a_reading(
+            the_ports_own_status(cls.port),
+            lambda reading: (int(reading["queue"]["depth"]) >= 1
+                             and queue_facts(reading)[3] >= cls.RUNNING_FLOOR_MS))
+        open_the_hold(cls.hold)
+        cls.outer_thread.join()
+        cls.other_thread.join()
+        cls.outer_body = outer["answer"]
+        cls.other_body = other["answer"]
         cls.outer = json.loads(cls.outer_body.rstrip(b"\x00").decode("utf-8"))
+
+        # ---- ③ 反证臂（端到端，喂给**同一个**判定函数）：那份字据指到一个**没有任何东西会去写**的
+        #   目录上 —— 而这一次导出**根本不需要被按住**（门在上面已经开着）⇒ 它跑完就答，判词点的只能
+        #   是"前提没满足"，而产品那一半没有坏（下面那条判它跑完了）。 ----
+        cls.nowhere = a_hold_dir(TMP, "busy-port-nowhere")
+        third = {}
+        cls.third_thread = ask_in_a_thread(cls.port, third,
+                                           export_request(os.path.join(cls.port.data, "busy-baked-third.vmd")))
+        cls.not_parked = park_the_flight(the_ports_own_status(cls.port), cls.nowhere, third,
+                                        want_op="run_script")
+        cls.third_thread.join()
+        cls.third_answer = third["answer"]
+        print("[T92] the export was parked twice: %s / %s (running=%r, held=%s, depth=%s, polls=%s); the "
+              "premise verdicts: %r / %r"
+              % (cls.parked["parked"], cls.parked_again["parked"], cls.parked["running_op"],
+                 cls.parked["held"], cls.parked["queue_depth"], cls.parked["polls"],
+                 parked_problems(cls.parked, "run_script"), parked_problems(cls.parked_again, "run_script")))
 
     @classmethod
     def tearDownClass(cls):
         cls.port.close()
+
+    # ---- 前提 ----
+
+    def test_the_flight_really_was_parked_and_the_second_one_really_landed_in_it(self):
+        """前提（两半都要）：那一刻那条长活在飞，而且第二条请求真的落在它期间。
+
+        红了要点名**前提没满足**（parked_problems 的第一句），不是"端口跟着静止了"。
+        """
+        for label, seen in (("the first export", self.parked), ("the second export", self.parked_again)):
+            with self.subTest(flight=label):
+                problems = parked_problems(seen, "run_script")
+                self.assertEqual(problems, [], "\n".join(problems))
+        self.assertGreaterEqual(int(self.waiting["queue"]["depth"]), 1,
+                                "the second request never landed in the queue while the export was in "
+                                "flight: %r" % (self.waiting["queue"],))
+        self.assertEqual(queue_facts(self.waiting)[0], "run_script",
+                         "the port no longer names the parked export as the one running: %r"
+                         % (self.waiting.get("control"),))
+        self.assertGreaterEqual(queue_facts(self.waiting)[2],
+                                self.parked["polls"] + self.MIN_WIRE_TICKS_WHILE_QUEUED,
+                                "the wire thread's own tick counter did not move while the flight was "
+                                "parked and a request was waiting: %r then %r"
+                                % (self.parked, self.waiting["queue"]))
+
+    def test_the_same_judgement_names_the_premise_when_nothing_was_parked(self):
+        """反证（端到端）：那份字据指到一个**没有任何东西会去写**的目录上 ⇒ 判词点的只能是**前提没
+        满足**，而产品那一半**没有坏**（那一次导出跑完了）。"""
+        problems = parked_problems(self.not_parked, "run_script")
+        self.assertTrue(problems, "a run where the seam never reported itself is still green")
+        self.assertTrue(all(PREMISE_NOT_MET in line for line in problems),
+                        "that red does not name the premise: %s" % "\n".join(problems))
+        self.assertTrue(self.not_parked["answered_while_parked"],
+                        "this counter-proof is about a flight that answered before it could be held: %r"
+                        % (self.not_parked,))
+        self.assertEqual(int(self.third_answer["exit_code"]), 0,
+                         "the export that was never parked did not run: the verdict above must be about "
+                         "the premise, not about the product: %s"
+                         % ((self.third_answer.get("refusal") or self.third_answer.get("text") or "")))
+
+    def test_the_premise_judgement_has_teeth(self):
+        # 反证（§1.1 第三问）：把那份读数里的"按住"那一位翻掉 ⇒ 同一个判定函数必须红并点名**前提**，
+        # 否则它是一条空转的守卫（真按住与没按住它都绿）。
+        self.assertEqual(parked_problems(self.parked, "run_script"), [])
+        broken = dict(self.parked, held=False)
+        problems = parked_problems(broken, "run_script")
+        self.assertTrue(problems, "flipping 'the seam reported itself' leaves the judgement green: it "
+                                  "judges nothing")
+        self.assertTrue(all(PREMISE_NOT_MET in line for line in problems),
+                        "that red does not name the premise: %s" % "\n".join(problems))
 
     # ---- ① 排队要有牙 ----
 
@@ -711,21 +835,26 @@ class TheBusyWindowDoesNotFreezeThePortTest(unittest.TestCase):
 
     def test_the_queued_request_was_visibly_waiting(self):
         queue = self.queued["queue"]
-        self.assertGreaterEqual(int(queue["waited_ms"]), 1000,
-                                "the second request did not wait for the first one (%r): it was not queued"
-                                % queue)
+        #   两格地板都读**产品自报**的计数，而且都由上面那条前提开出来（判据等到端口自己报的
+        #   queue.polls 多走了 MIN_WIRE_TICKS_WHILE_QUEUED 格、那条飞行自己跑了 RUNNING_FLOOR_MS 才放手）。
+        self.assertGreaterEqual(int(queue["waited_polls"]), self.MIN_WIRE_TICKS_WHILE_QUEUED,
+                                "the second request does not report having waited for the wire thread "
+                                "(waited_polls=%r, the floor is %d): it was not queued while the export "
+                                "was in flight" % (queue.get("waited_polls"), self.MIN_WIRE_TICKS_WHILE_QUEUED))
+        self.assertGreater(int(queue["waited_ms"]), 0,
+                           "the second request does not report having waited at all: %r" % queue)
         self.assertGreaterEqual(int(queue["started"]), 2,
                                 "the second request never started: %r" % queue)
 
     def test_the_wire_counters_kept_running_while_the_window_was_occupied(self):
-        #   窗口线程被占住的这 2 秒里端口线程必须一直在走：走没走看它**自己的** tick 计数与
+        #   窗口线程被占住的这一段时间里端口线程必须一直在走：走没走看它**自己的** tick 计数与
         #   "这一条在队伍里等的时候它走了几格"，不看任何自报的散文。
         waited_polls = int(self.queued["queue"]["waited_polls"])
-        self.assertGreaterEqual(waited_polls, 10,
+        self.assertGreaterEqual(waited_polls, self.MIN_WIRE_TICKS_WHILE_QUEUED,
                                 "the wire thread ticked %d times while that request sat in the queue (the "
                                 "counter must keep moving, the reading is %r)" % (waited_polls, self.queued["queue"]))
         delta = int(self.queued["queue"]["polls"]) - int(self.idle["queue"]["polls"])
-        self.assertGreaterEqual(delta, 10,
+        self.assertGreaterEqual(delta, self.MIN_WIRE_TICKS_WHILE_QUEUED,
                                 "the wire thread's own tick counter moved %d times across this trip" % delta)
 
     def test_the_queued_answer_carries_the_readings_of_its_own_run(self):
@@ -744,9 +873,14 @@ class TheBusyWindowDoesNotFreezeThePortTest(unittest.TestCase):
     def test_the_long_answer_is_whole_and_belongs_to_its_own_request(self):
         self.assertEqual(self.long["op"], "run_script", "the long answer is not the answer to that request")
         self.assertFalse(self.long["refused"], "the long request was refused: %s" % self.long["refusal"])
-        self.assertGreaterEqual(int(self.long["duration_ms"]), int(self.SLEEP_SECONDS * 1000),
-                                "the long request did not really take %s s: %r"
-                                % (self.SLEEP_SECONDS, self.long["duration_ms"]))
+        #   它自己报的时长至少跨了判据按住它的那一段（那一段的地板由上面那条前提开出来）。
+        self.assertGreaterEqual(int(self.long["duration_ms"]), self.RUNNING_FLOOR_MS,
+                                "the long request did not really take %d ms: %r"
+                                % (self.RUNNING_FLOOR_MS, self.long["duration_ms"]))
+        #   而且那次导出真的跑完了：它自己把那批字节装上了盘（按住只是停在进度边界上，一个字都不改）。
+        self.assertTrue(os.path.isfile(self.product),
+                        "the export that was parked and then released left no product: %s" % self.product)
+        self.assertGreater(os.path.getsize(self.product), 0, "the exported product is empty: %s" % self.product)
 
     def test_a_counter_that_only_moves_when_the_window_is_free_is_red(self):
         #   反证：把端口线程那两个读数冻成 0（= 窗口忙的时候端口什么都没做）⇒ 上面那几条必须红。
@@ -754,14 +888,16 @@ class TheBusyWindowDoesNotFreezeThePortTest(unittest.TestCase):
         frozen["queue"] = dict(self.queued["queue"])
         frozen["queue"]["waited_ms"] = 0
         frozen["queue"]["waited_polls"] = 0
-        problems = queueing_problems(frozen, want_modal=False, min_wait_ms=1000, min_waited_polls=10)
+        problems = queueing_problems(frozen, want_modal=False, min_wait_ms=0,
+                                     min_waited_polls=self.MIN_WIRE_TICKS_WHILE_QUEUED)
         self.assertTrue(problems, "after freezing the wire counters the queueing criterion is still green => "
                                   "it spins on nothing")
 
     # ---- ② 重入洞：两条答复各自完整、各属各的 ----
 
     def test_the_export_answer_is_whole_and_belongs_to_its_own_request(self):
-        problems = answer_problems(self.outer_body, want_context="execute", min_duration_ms=1000)
+        problems = answer_problems(self.outer_body, want_context="execute",
+                                   min_duration_ms=self.RUNNING_FLOOR_MS)
         self.assertEqual(problems, [], "%s" % problems)
 
     def test_the_answer_of_the_other_connection_is_whole_and_belongs_to_it(self):
@@ -769,9 +905,11 @@ class TheBusyWindowDoesNotFreezeThePortTest(unittest.TestCase):
         self.assertEqual(problems, [], "%s" % problems)
 
     def test_the_export_really_ran_inside_the_outer_request(self):
-        self.assertTrue(os.path.isfile(self.product),
-                        "the export left no product (did that request run at all?): %s" % self.product)
-        self.assertGreater(os.path.getsize(self.product), 0, "the exported product is empty: %s" % self.product)
+        self.assertTrue(os.path.isfile(self.reentrancy_product),
+                        "the export left no product (did that request run at all?): %s"
+                        % self.reentrancy_product)
+        self.assertGreater(os.path.getsize(self.reentrancy_product), 0,
+                           "the exported product is empty: %s" % self.reentrancy_product)
 
     def test_the_other_connection_was_read_while_the_export_was_pumping(self):
         queue = self.outer["queue"]
@@ -784,12 +922,13 @@ class TheBusyWindowDoesNotFreezeThePortTest(unittest.TestCase):
     def test_a_half_answer_is_red(self):
         #   反证：一份写了一半的答复（"响应被写到一条已经失效的连接上"留下的正是这种东西）必须红。
         half = self.outer_body[: len(self.outer_body) // 2]
-        problems = answer_problems(half, want_context="execute", min_duration_ms=1000)
+        problems = answer_problems(half, want_context="execute", min_duration_ms=self.RUNNING_FLOOR_MS)
         self.assertTrue(problems, "a half answer was accepted as a whole one => this criterion spins on nothing")
 
     def test_an_answer_that_belongs_to_the_other_request_is_red(self):
         #   反证：把两条答复对调（内容不是这一条请求的）必须红。
-        swapped = answer_problems(self.other_body, want_context="execute", min_duration_ms=1000)
+        swapped = answer_problems(self.other_body, want_context="execute",
+                                  min_duration_ms=self.RUNNING_FLOOR_MS)
         self.assertTrue(swapped, "the answer of the other connection was accepted as this request's => it spins "
                                  "on nothing")
         self.assertTrue(answer_problems(self.outer_body, want_context="invoke", min_duration_ms=0),

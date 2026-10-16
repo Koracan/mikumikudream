@@ -10,8 +10,12 @@ tests/control_port_support.py。
 * **kill**：杀掉正在跑的那一条 + 清空队列（每条各回一句具名拒绝：什么都没做）+ **点名**它杀掉了什么。
   它绕过队列，三种结局各一个退出码。
 * **kill 的另一端**：可协作取消的长活（导出）在下一个进度边界上停手，盘上什么都不留，而且那次取消
-  **不留在**下一次导出上。
+  **不留在**下一次导出上。前提**按构造**开出来（load 族票 08）：那一次导出停在产品自己那条具名的缝
+  （$MMDM_EXPORT_HOLD）上、写下 <dir>/held、而端口那一格还点着它 —— 不再赌那一次 0.28 s 的烘焙
+  （见 tests/test_139_the_flight_can_be_held_open.py 与 control_port_support 的 park_the_flight）。
 * **没人要的活被点名**（票 05）：调用方走掉不取消那条活，但它进 status 的答案与端口自己的计数。
+  那两条前提（"队伍里真的排着两条"与"端口真的看见了那个 FIN"）按构造等出来（读产品自报的
+  queue.depth / control.abandoned），不再用固定睡与到点就往下走的 deadline（票 08）。
 * **写不出去要有名字**（票 07）：send() 报一个错与 send() 返回 0 字节各有一行自己的警告、各有一格
   自己的计数，都由 $MMDM_CONTROL_PORT_SEND_FAULT 确定性地各造出一次。
 """
@@ -40,9 +44,11 @@ for _extra in (HERE, TOOLS):
 
 from control_port_support import (
     CONTROL_ANSWER_FIELDS,
+    EXPORT_HOLD_INJECTION,
     FIXTURES,
     INJECTED_SEND_ERROR,
     OPEN_THE_MODEL,
+    PREMISE_NOT_MET,
     PUBLISHED_FILE,
     SEND_FAULT_INJECTION,
     STATUS_ANSWER_FIELDS,
@@ -50,18 +56,26 @@ from control_port_support import (
     WIDGET_OP,
     WINDOW_OP,
     Port,
+    TMP,
     abandoned_problems,
     await_port_warns,
     bypass_problems,
     control_class_problems,
     count_problems,
+    a_hold_dir,
     fold,
+    open_the_hold,
+    park_the_flight,
+    parked_problems,
     port_warn_lines,
+    queue_facts,
     run_cli,
     running_problems,
     send_and_stay_silent,
     set_problems,
-    setUpModule,              # noqa: F401 —— 一处实现（support 里那一份）
+    setUpModule,
+    the_ports_own_status,
+    wait_for_a_reading,              # noqa: F401 —— 一处实现（support 里那一份）
 )
 
 
@@ -74,6 +88,45 @@ BYTES_ON_THE_WIRE = re.compile(r"\((\d+) of (\d+) bytes")
 
 #: 窗口那一台上一条 quit 的实况：生死归**眼前那个窗口**（能收掉它的那一步是关窗口），所以端口
 #: 这一侧**具名拒绝**，而那一句点名那一件说了算的东西。
+def the_queue_really_held_problems(reading, want):
+    """「那一刻队伍里排着的**正是那几条**」这个前提成不成立 -> [点名的行]（空 = 成立）。
+
+    读的是**产品自报**的一格（queue.depth），而且要求**正好**是那几条：多了说明那一刻还有别的活排着
+    （判据要的那两条于是不是它要的那个局面），少了说明队伍没排起来 —— 两种都是**前提没满足**，判词要
+    说的必须是这一句，不是"产品坏了"（census C6）。
+    """
+    depth = int(((reading or {}).get("queue") or {}).get("depth", -1))
+    if depth != int(want):
+        return ["%s: the port reports %r request(s) waiting in the queue (exactly %d are needed here), so "
+                "the readings below would be about a queue that is not the one this criterion is for"
+                % (PREMISE_NOT_MET, depth, int(want))]
+    return []
+
+
+def the_caller_really_went_away_problems(reading, baseline_depth, run_at_least_ms):
+    """「那位调用方走掉这件事端口看见了、队伍里那一条还在、那条活真的跑了至少这么久」-> [点名的行]。
+
+    三格都读**产品自报**的事实：control.abandoned（此刻无主的条数）、queue.depth（那条没人要的请求
+    还在队里：peek 不看不动，也不丢请求）、control.running.running_ms（判据那个地板）。
+    """
+    problems = []
+    control = ((reading or {}).get("control") or {})
+    if int(control.get("abandoned", 0)) < 1:
+        problems.append("%s: the port does not report a caller gone (%r) although one closed its connection "
+                        "before the answer" % (PREMISE_NOT_MET, control.get("abandoned")))
+    depth = int(((reading or {}).get("queue") or {}).get("depth", -1))
+    if depth != int(baseline_depth) + 1:
+        problems.append("%s: the queue holds %r request(s) after that caller went away (expected %d: the "
+                        "peek must neither consume nor drop it)"
+                        % (PREMISE_NOT_MET, depth, int(baseline_depth) + 1))
+    running_ms = queue_facts(reading)[3]
+    if running_ms < int(run_at_least_ms):
+        problems.append("%s: the running request had been running %r ms while this criterion's floor is "
+                        "%d ms (that floor is waited for from the port's own report)"
+                        % (PREMISE_NOT_MET, running_ms, int(run_at_least_ms)))
+    return problems
+
+
 def window_host_quit_problems(answer):
     """窗口那一台上一条 quit 该有的几样：**具名拒绝**（refused / exit_code=2）、那句话点名那一件
     说了算的东西（眼前那个窗口）与"什么都没做"，以及一封**控制类**的信封（不带会话读数）。
@@ -373,19 +426,21 @@ class TheKillRunsWhileTheWindowThreadIsWedgedTest(unittest.TestCase):
     # 没有会话读数，而它的 control.running **点名**了此刻在跑的那一条（与 kill 那一格同形、同一处
     # 事实）。反证：把那一行改回非控制类 ⇒ 它得等那段死循环，这一条必须红。
     #
-    # 这一段是**真的**把窗口卡住：那一段脚本先写一个标记文件再死循环，判据等标记出现（标记出现就说
-    # 明窗口线程已经在里面了）才发 kill。杀完之后窗口必须**又响应**。
+    # 这一段是**真的**把窗口卡住：那一段脚本先写一个标记文件再死循环，判据等**队伍里真的排着那两条**
+    # （端口自报的 queue.depth；那一刻那段脚本一定已经在里面了 —— 队伍排不起来就是它没在跑）才往下走。
+    # 杀完之后窗口必须**又响应**。这一段里没有一个时长：那几条"再等一会儿就大概好了"的前提（0.3 s 的
+    # FIN 余量、1 s 的 running 地板、30 s 的 depth deadline）都改成等**产品自报**的那几格（票 08）。
 
-    #: 标记出现之后再等这么久才发 kill：好让"它跑了多久"那一格有一个下界（不许是 0）。
-    MARK_AFTER_SECONDS = 1.0
+    #: 「它跑了多久」那一格的地板（毫秒）：等的是**产品自报**的 control.running.running_ms 到了这个
+    #: 数（判据自己不掐表、也不睡 —— 票 08 把这一位以前那个 time.sleep(1.0) 的前提按构造开出来），
+    #: 所以下面那两条判 running_ms 的读数读的是一位**按构造**成立的地板。
+    RUNNING_FLOOR_MS = 1000
     #: 那两条排队的请求：窗口线程被占住，它们只能在队伍里等。
     QUEUED_ONE = "import mmdm\nmmdm.invoke_operator('state')['data']\n"
     QUEUED_TWO = "2 + 2"
     #: 那一条控制类请求（票 04）：窗口被占住时它由端口线程当场答出，并**点名**在跑的那一条。
     #: 阈值沿用 kill 的既有口径（5 s）。
     STATUS_WITHIN_SECONDS = 5.0
-    #: 票 05：那条调用方走掉之后，留给端口线程几格（每格 50 ms）去读到那个 FIN。
-    ABANDON_SETTLE_SECONDS = 0.3
 
     @classmethod
     def setUpClass(cls):
@@ -409,12 +464,12 @@ class TheKillRunsWhileTheWindowThreadIsWedgedTest(unittest.TestCase):
 
         cls.spin_thread = threading.Thread(target=spin_it, daemon=True)
         cls.spin_thread.start()
-        deadline = time.time() + 90
-        while time.time() < deadline and not os.path.exists(cls.marker):
-            time.sleep(0.05)
-        cls.marker_appeared = os.path.exists(cls.marker)
-        time.sleep(cls.MARK_AFTER_SECONDS)
-
+        #   前提之一（票 08 按构造）：**先**等那段脚本真的在跑 —— 产品自报的 control.running 点名它，
+        #   而这一刻队伍是空的。那两条排队的请求在这之后才发出去，于是"它们排在窗口那条线程后面"是
+        #   构造出来的，不是"看端口先读走谁"。
+        wait_for_a_reading(the_ports_own_status(cls.port),
+                           lambda reading: queue_facts(reading)[0] == "run_script")
+        #   那两条排队的请求（窗口线程被那段死循环占着，它们只能在队伍里等）。
         queued = {}
 
         def ask_queued(key, code):
@@ -424,7 +479,15 @@ class TheKillRunsWhileTheWindowThreadIsWedgedTest(unittest.TestCase):
                              threading.Thread(target=ask_queued, args=("two", cls.QUEUED_TWO), daemon=True)]
         for thread in cls.queue_threads:
             thread.start()
-        time.sleep(1.0)   # 端口线程每 50 ms 一格：这一段足够把两条读完、放进队伍里
+        #   前提之二：队伍里排着的**正是那两条** —— 等的是**端口自报**的 queue.depth（正好 2），而不是
+        #   "睡 1 秒大概就读完了"（以前这里是 time.sleep(1.0)，外加一个 30 s 的 deadline 循环到点就往下
+        #   走：census C6「red 里看不出前提没满足」）。那一刻那段脚本一定已经进了它第一行：队伍排得起来
+        #   正是因为窗口线程卡在里面。
+        cls.abandoned_before = wait_for_a_reading(
+            the_ports_own_status(cls.port),
+            lambda reading: (queue_facts(reading)[0] == "run_script"
+                             and int(reading["queue"]["depth"]) == 2))
+        cls.marker_appeared = os.path.exists(cls.marker)
         cls.wedged = cls.spin_thread.is_alive()
 
         # 被拒的那一条：给了一个它不收的字段 ⇒ 具名拒绝，而且**什么都没做**（死循环还在跑）。
@@ -433,35 +496,40 @@ class TheKillRunsWhileTheWindowThreadIsWedgedTest(unittest.TestCase):
 
         # 票 05 那一格：一条**没人要的**请求 —— 窗口被占住，它只能在队伍里排着，而它的调用方在答案
         # 写出来之前就**走掉了**（close 送 FIN）。它要是真的跑了就会留下那个标记文件，所以"标记不在"
-        # 是"kill 把它清掉了"的读数。基线先等到队伍里真的排着那两条（端口自己的 depth）。
+        # 是"kill 把它清掉了"的读数。基线就是上面那一份读数（那一刻队伍里排着的正是那两条）。
         cls.abandoned_marker = os.path.join(cls.port.data, "abandoned-never-ran.marker")
         if os.path.exists(cls.abandoned_marker):
             os.remove(cls.abandoned_marker)
-        deadline = time.time() + 30
-        cls.abandoned_before = None
-        while time.time() < deadline:
-            cls.abandoned_before = cls.port.ask_json({"op": "status"})
-            if int(cls.abandoned_before["queue"]["depth"]) >= 2:
-                break
-            time.sleep(0.1)
+        cls.baseline_depth = int(cls.abandoned_before["queue"]["depth"])
+        #   前提之三：那条正在跑的活已经跑了至少 RUNNING_FLOOR_MS（地板）—— 等**产品自报**的那一格
+        #   （control.running.running_ms）：判据自己不掐表、也不睡。它在发那条"没人要的"请求**之前**，
+        #   于是最后那一等只需要等"端口看见了那位调用方走掉"这一件事。
+        wait_for_a_reading(the_ports_own_status(cls.port),
+                           lambda reading: queue_facts(reading)[3] >= cls.RUNNING_FLOOR_MS)
         send_and_stay_silent(cls.port.port, json.dumps(
             {"op": "run_script",
              "script": "import pathlib\npathlib.Path(%r).write_text('ran')\n" % cls.abandoned_marker}))
-        time.sleep(cls.ABANDON_SETTLE_SECONDS)
 
         # 票 04 那一格：窗口被占住时一条 status 由端口线程当场答出，并**点名**此刻在跑的那一条。
-        # 它排在那两条之后、kill 之前 —— 这一刻窗口线程真的卡在那段死循环里，队伍里真的排着两条。
+        # 它排在那两条之后、kill 之前 —— 这一刻窗口线程真的卡在那段死循环里，队伍里真的排着三条。
         # 票 05：这一条**不设界**（原来是"阈值再多几秒"）—— 那一行被改回非控制类时，"等不到"的结局
         # 由 runner 那道停滞检测给（整块记未判定），不再是这里写一个秒数。
+        #   前提之四（票 08 按构造）：那位调用方走掉这件事端口看见了（control.abandoned >= 1；以前靠
+        #   睡 0.3 s 赌它看见），而那条没人要的请求**还在队伍里**（depth = 基线 + 1：peek 不看不动，
+        #   也不丢请求）。上面那三条都已经等到了，所以这一等只等这一件。
         began = time.time()
         cls.wedged_status = None
         cls.wedged_status_failure = ""
         try:
-            cls.wedged_status = cls.port.ask_json({"op": "status"})
+            cls.wedged_status = wait_for_a_reading(
+                the_ports_own_status(cls.port),
+                lambda reading: (int((reading.get("control") or {}).get("abandoned", 0)) >= 1
+                                 and int(reading["queue"]["depth"]) == cls.baseline_depth + 1))
         except OSError as exc:
             cls.wedged_status_failure = "%s: %s" % (type(exc).__name__, exc)
         cls.wedged_status_seconds = time.time() - began
         cls.still_wedged_after_the_status = cls.spin_thread.is_alive()
+
 
         began = time.time()
         cls.kill = cls.port.ask_json({"op": "kill"})
@@ -497,6 +565,44 @@ class TheKillRunsWhileTheWindowThreadIsWedgedTest(unittest.TestCase):
         self.assertTrue(self.wedged,
                         "the run-away script had already been answered before the kill went out (this class "
                         "judges nothing)")
+        #   两条前提（票 08 按构造等出来的）：队里真的排着那两条、那位调用方走掉这件事端口看见了、
+        #   而那条活真的跑了至少 RUNNING_FLOOR_MS。红了要点名**前提没满足**，不是"产品坏了"。
+        problems = the_queue_really_held_problems(self.abandoned_before, 2)
+        problems += the_caller_really_went_away_problems(self.wedged_status, self.baseline_depth,
+                                                        self.RUNNING_FLOOR_MS)
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_the_premise_judgements_name_the_premise_when_the_queue_never_filled(self):
+        #   反证：两条前提判定各喂一份坏读数（队没排满 / 端口没报出那位调用方走掉 / 那条没人要的请求
+        #   不在队里 / 那个地板没到）都必须红并点名**前提**。
+        good = {"queue": {"depth": 3, "polls": 9},
+                "control": {"abandoned": 1, "running": {"op": "run_script", "running_ms": 1500}}}
+        self.assertEqual(the_queue_really_held_problems(good, 3), [], "the control group is red to begin with")
+        self.assertEqual(the_caller_really_went_away_problems(good, 2, 1000), [],
+                         "the control group is red to begin with")
+        broken_cases = (
+            ("the queue never filled up", {"queue": {"depth": 0},
+                                           "control": {"abandoned": 1,
+                                                       "running": {"op": "run_script", "running_ms": 1500}}}),
+            ("the caller gone was never reported", {"queue": {"depth": 3},
+                                                    "control": {"abandoned": 0,
+                                                                "running": {"op": "run_script",
+                                                                            "running_ms": 1500}}}),
+            ("the request that went away left the queue", {"queue": {"depth": 0},
+                                                           "control": {"abandoned": 1,
+                                                                       "running": {"op": "run_script",
+                                                                                   "running_ms": 1500}}}),
+            ("the running floor was never reached", {"queue": {"depth": 3},
+                                                     "control": {"abandoned": 1,
+                                                                 "running": {"op": "run_script",
+                                                                             "running_ms": 10}}}))
+        for label, broken in broken_cases:
+            with self.subTest(broken=label):
+                problems = (the_queue_really_held_problems(broken, 3)
+                            + the_caller_really_went_away_problems(broken, 2, 1000))
+                self.assertTrue(problems, "%s leaves the premise green: it judges nothing" % label)
+                self.assertTrue(all(PREMISE_NOT_MET in line for line in problems),
+                                "that red does not name the premise: %s" % "\n".join(problems))
 
     # ---- ④b 窗口被占住时那条 status：当场答出，并点名在跑的那一条（票 04） ----
 
@@ -533,8 +639,7 @@ class TheKillRunsWhileTheWindowThreadIsWedgedTest(unittest.TestCase):
         self.assertEqual(problems, [], "%s" % problems)
 
     def test_the_status_names_the_request_that_is_running(self):
-        problems = running_problems(self.the_wedged_status(),
-                                    min_running_ms=int(self.MARK_AFTER_SECONDS * 1000))
+        problems = running_problems(self.the_wedged_status(), min_running_ms=self.RUNNING_FLOOR_MS)
         self.assertEqual(problems, [], "%s" % problems)
         running = self.wedged_status["control"]["running"]
         self.assertEqual(running["op"], "run_script", "the status names the wrong request: %r" % (running,))
@@ -675,9 +780,10 @@ class TheKillRunsWhileTheWindowThreadIsWedgedTest(unittest.TestCase):
         self.assertEqual(killed["op"], "run_script", "the kill names the wrong request: %r" % (killed,))
         self.assertGreater(int(killed["running_ms"]), 0,
                            "the kill does not say how long it had been running: %r" % (killed,))
-        self.assertGreaterEqual(int(killed["running_ms"]), int(self.MARK_AFTER_SECONDS * 1000),
-                                "it had been running for at least %.1fs when the kill went out, but the "
-                                "answer says %r ms" % (self.MARK_AFTER_SECONDS, killed["running_ms"]))
+        self.assertGreaterEqual(int(killed["running_ms"]), self.RUNNING_FLOOR_MS,
+                                "it had been running for at least %d ms when the kill went out (the "
+                                "criterion waited for the port to report that floor), but the answer "
+                                "says %r ms" % (self.RUNNING_FLOOR_MS, killed["running_ms"]))
         self.assertGreater(int(killed["connection"]), 0,
                            "the kill does not say whose request it was (which connection): %r" % (killed,))
         self.assertTrue(str(killed["peer"]).strip(), "the kill names no peer for it: %r" % (killed,))
@@ -805,6 +911,15 @@ class TheKillRunsWhileTheWindowThreadIsWedgedTest(unittest.TestCase):
 
 
 # ============================ kill 的另一端：可协作取消的长活 ============================
+#
+# **前提按构造开出来（load 族票 08）**：原来这一条赌的是"那一枪落在一次 0.28 s 的烘焙里" —— 判据每
+# 5 ms 看一眼那段脚本写下的标记、看见就立刻 kill，赌烘焙还没跑完。忙的时候那一枪落到烘焙后面（导出
+# 先跑完、产物已经装盘），而判词说的是"那条取消的路没生效"：把"这台机器当时有多忙"判成了产品缺陷。
+# 现在这一跑**停在产品自己那条具名的缝**上（$MMDM_EXPORT_HOLD，契约见 tests/test_139）：那次导出在
+# 它的**第一条帧进度边界**上写下 <dir>/held 并停住，端口自己那一格（control.running）点着它、而它
+# **还没有答案** —— 这就是"这一刻那条长活真的在飞"的字据。kill 落下来时产品那条协作取消把它收掉，
+# 于是"目标位置没有产物"只可能来自那条**在进度边界上停手**的路（一次跑到一半的烘焙自己会把产物装
+# 上去）。
 
 
 class TheKillCancelsTheCancellableLongWorkTest(unittest.TestCase):
@@ -815,71 +930,125 @@ class TheKillCancelsTheCancellableLongWorkTest(unittest.TestCase):
     # 见票 04 的诚实边界），所以"目标文件不存在"只可能来自那条**协作取消**的路 —— 只有它能在装盘
     # 之前停手。
     #
-    # 时间这一面：这一段用的是那个 620 帧的夹具（烘一次约 0.28 秒），而判据等的是"那段脚本刚写下
-    # 标记"（= 导出刚起步）就立刻 kill —— 实测这一条 kill 在导出跑了约 85 ms 时落到端口线程上
-    # （kill 自己的回答里 control.killed.running_ms 就是它），离那次烘焙结束还有两倍多的余量。
+    # 这一段没有时间差要赌：那条飞行一直停在原地（判据看见 <dir>/held、而那条请求还没有答案）才发
+    # kill。等的是**一个可判事件**，不是"它还来得来得及跑完"。
 
-    #: 等那段脚本写下标记的间隔：它一出现就立刻 kill（越早越稳）。
-    MARKER_POLL_SECONDS = 0.005
-    #: 这一段要一段**够长**的活：620 帧那个夹具烘一次约 0.28 秒。
+    #: 那一段要一段**真的会出产物**的活：导出（它就是"会泵嵌套事件循环"的那一类长活）。
     EXPORT_MODEL = os.path.join(FIXTURES, "content-rich.pmx")
     EXPORT_MOTION = os.path.join(FIXTURES, "content-rich.vmd")
 
     @classmethod
     def setUpClass(cls):
-        cls.port = Port(label="kill-export")
+        cls.hold = a_hold_dir(TMP, "kill-export-hold")
+        cls.port = Port(label="kill-export", env={EXPORT_HOLD_INJECTION: cls.hold})
         cls.load = cls.port.ask_json(
             {"op": "run_script",
              "script": "import mmdm\nmmdm.invoke_operator('open_model', path=%r)['data']\nmmdm.invoke_operator('open_motion', path=%r)['data']\n"
                        "mmdm.invoke_operator('state')['data']" % (cls.EXPORT_MODEL, cls.EXPORT_MOTION)})
-        cls.marker = os.path.join(cls.port.data, "export-started.marker")
         cls.product = os.path.join(cls.port.data, "killed-baked.vmd")
         cls.plain_product = os.path.join(cls.port.data, "after-the-kill-baked.vmd")
-        # 上一次跑（或上一次这条用例失败时）留下的东西一律先清掉：标记会让下面那条 kill 发得太早
-        # （那一段脚本还没进导出），而产物会让"没装盘"读成上一次的残骸 —— 判据不许靠残骸。
-        for leftover in (cls.marker, cls.product, cls.plain_product):
+        # 上一次跑（或上一次这条用例失败时）留下的产物一律先清掉：产物会让"没装盘"读成上一次的残骸
+        # —— 判据不许靠残骸。（那条缝那份目录由 a_hold_dir 先清空，所以这一跑一定按得住。）
+        for leftover in (cls.product, cls.plain_product):
             if os.path.exists(leftover):
                 os.remove(leftover)
-        code = ("import mmdm, pathlib\n"
-                "pathlib.Path(%r).write_text('go')\n"
-                "mmdm.invoke_operator('export_baked_vmd', path=%r)['data']\n" % (cls.marker, cls.product))
+        code = ("import mmdm\n"
+                "mmdm.invoke_operator('export_baked_vmd', path=%r)['data']\n" % cls.product)
         answers = {}
 
         def ask_export():
-            answers["export"] = cls.port.ask_json({"op": "run_script", "script": code})
+            #   那一格的名字是 park_the_flight 读的那一个（"answer"）：它就是"这条飞行答了"这件事 ——
+            #   缝没开出来时（正例之外的那些臂）判据靠它返回，而不是永远等下去。
+            answers["answer"] = cls.port.ask_json({"op": "run_script", "script": code})
 
         cls.export_thread = threading.Thread(target=ask_export, daemon=True)
         cls.export_thread.start()
-        deadline = time.time() + 90
-        while time.time() < deadline and not os.path.exists(cls.marker):
-            time.sleep(cls.MARKER_POLL_SECONDS)
-        cls.marker_appeared = os.path.exists(cls.marker)
+        #   前提按构造：等这一跑真的被按在缝上（三样可判事实，见下面那条判词）。
+        cls.parked = park_the_flight(the_ports_own_status(cls.port), cls.hold, answers,
+                                     want_op="run_script")
         cls.kill = cls.port.ask_json({"op": "kill"})
-        cls.export_thread.join(timeout=60)
-        cls.export = answers.get("export")
+        cls.export_thread.join()
+        cls.export = answers.get("answer")
         cls.product_after_the_kill = os.path.exists(cls.product)
-        # 取消**不留在下一次导出上**：kill 之后没人再要求取消，一次普通导出必须跑完并写出产物。
-        cls.plain = cls.port.ask_json(
-            {"op": "run_script",
-             "script": "import mmdm\nmmdm.invoke_operator('export_baked_vmd', path=%r)['data']" % cls.plain_product})
+        #   取消**不留在下一次导出上**：判据把那道门打开（写下 <dir>/go：这一跑之后同一条进程里的每一次
+        #   导出都直接过去），一次普通导出必须跑完并写出产物。
+        open_the_hold(cls.hold)
+        plain_answer = {}
+
+        def ask_plain():
+            plain_answer["answer"] = cls.port.ask_json(
+                {"op": "run_script",
+                 "script": "import mmdm\nmmdm.invoke_operator('export_baked_vmd', path=%r)['data']"
+                           % cls.plain_product})
+
+        cls.plain_thread = threading.Thread(target=ask_plain, daemon=True)
+        cls.plain_thread.start()
+        #   反证臂（端到端，喂给**同一个**判定函数）：把那条缝的"我按住了"那份字据指到一个**没有任何
+        #   东西会去写的目录**上 —— 而这一次导出**根本不需要被按住**（门已经开着）。于是那份读数里
+        #   held 永远是 False，判词点的只能是"前提没满足"，而产品那一半没有坏（下面那条判它跑完了、
+        #   装上了产物）。
+        cls.nowhere = a_hold_dir(TMP, "kill-export-nowhere")
+        cls.not_parked = park_the_flight(the_ports_own_status(cls.port), cls.nowhere, plain_answer,
+                                        want_op="run_script")
+        cls.plain_thread.join()
+        cls.plain = plain_answer["answer"]
         cls.after = cls.port.ask_json({"op": "status"})
+        print("[T92] the export was parked for the kill: %s (running=%r, held=%s, depth=%s); the premise "
+              "verdict: %r" % (cls.parked["parked"], cls.parked["running_op"], cls.parked["held"],
+                               cls.parked["queue_depth"], parked_problems(cls.parked, "run_script")))
 
     @classmethod
     def tearDownClass(cls):
         cls.port.close()
 
-    def test_the_long_work_really_started(self):
-        self.assertTrue(self.marker_appeared,
-                        "the export never got going (%s did not appear), so this class judges nothing"
-                        % self.marker)
-        self.assertIsNotNone(self.export, "the export request never came back at all")
+    def test_the_flight_really_was_parked_before_the_kill(self):
+        """**前提**：那一刻那条长活真的在飞（红了要点名前提没满足，不是"产品坏了"）。"""
+        problems = parked_problems(self.parked, "run_script")
+        self.assertEqual(problems, [], "\n".join(problems))
+        # 控制组：这一份夹具真的装上了（不然"导出没产物"可能是"根本没有东西可烘"）。
         self.assertTrue(self.load["state"]["has_motion"],
                         "the session has no motion, so there was nothing to bake: %s" % fold(self.load["text"]))
-        # 控制组：这一段活的长度就是"kill 来得及落在它里面"的前提。
-        self.assertGreater(int(self.load["state"]["end_frame"]), 100,
-                           "the fixture this family bakes is only %r frames long: the kill would race the "
-                           "end of the bake instead of landing inside it"
-                           % self.load["state"]["end_frame"])
+
+    def test_the_premise_judgement_has_teeth(self):
+        # 反证（§1.1 第三问）：把"它被按住了"那一位翻掉 ⇒ 同一个判定函数必须红并点名**前提**，否则它
+        # 是一条空转的守卫（真按住与没按住它都绿）。
+        broken = dict(self.parked)
+        broken["held"] = False
+        problems = parked_problems(broken, "run_script")
+        self.assertTrue(problems, "flipping 'the seam reported itself' leaves the judgement green: it "
+                                  "judges nothing")
+        self.assertTrue(all(PREMISE_NOT_MET in line for line in problems),
+                        "that red does not name the premise: %s" % "\n".join(problems))
+        finished = dict(self.parked, answered_while_parked=True)
+        problems = parked_problems(finished, "run_script")
+        self.assertTrue(problems, "a flight that answered before it could be held is still green")
+        self.assertTrue(all(PREMISE_NOT_MET in line for line in problems),
+                        "that red does not name the premise: %s" % "\n".join(problems))
+        unnamed = dict(self.parked, running_op="run_operator")
+        problems = parked_problems(unnamed, "run_script")
+        self.assertTrue(problems, "a flight the port does not name is still green")
+        self.assertTrue(all(PREMISE_NOT_MET in line for line in problems),
+                        "that red does not name the premise: %s" % "\n".join(problems))
+        # 对照：真的那份读数上是空的。
+        self.assertEqual(parked_problems(self.parked, "run_script"), [])
+
+    def test_the_same_judgement_names_the_premise_when_nothing_was_parked(self):
+        """反证（端到端）：那份字据指到一个**没有任何东西会去写**的目录上 ⇒ 判词点的只能是**前提没
+        满足**，而产品那一半**没有坏**（那一次导出跑完了、装上了产物）。
+        """
+        problems = parked_problems(self.not_parked, "run_script")
+        self.assertTrue(problems, "a run where the seam never reported itself is still green")
+        self.assertTrue(all(PREMISE_NOT_MET in line for line in problems),
+                        "that red does not name the premise: %s" % "\n".join(problems))
+        self.assertTrue(self.not_parked["answered_while_parked"],
+                        "this counter-proof is about a flight that answered before it could be held: %r"
+                        % (self.not_parked,))
+        # 产品那一半没有坏：那次导出跑完了、产物就在盘上（判词点的因此只能是前提）。
+        self.assertEqual(self.plain["exit_code"], 0,
+                         "the export that was never parked did not run: %s"
+                         % fold(self.plain.get("refusal") or self.plain.get("text")))
+        self.assertTrue(os.path.isfile(self.plain_product),
+                        "the export that was never parked installed nothing: %s" % self.plain_product)
 
     def test_the_kill_names_the_long_work_it_stopped(self):
         self.assertEqual(self.kill["exit_code"], 0,

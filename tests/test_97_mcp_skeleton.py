@@ -20,8 +20,11 @@
   看起来成功的读数）。list / help 在没有活窗口时照样工作，而且**一个连接都不发**：判据拿一台站在端口
   文件那一格上的假端口数连接数。
 * **请求以 NUL 结尾就够，客户端不半关**（ADR-0034）：客户端发完「紧凑 JSON + NUL」之后**不半关** ——
-  半关之后的空闲连接会被环境在 120.0 s 拆掉，于是一条要等两分钟以上的请求把答案丢在传输里。判据站在
-  一台**只收不答**的假服务端上：它在把答案写出去**之前**看对端有没有送 EOF。
+  半关之后的空闲连接会被环境在 120.0 s 拆掉，于是一条要等两分钟以上的请求把答案丢在传输里。判据两半
+  都可判（票 08 把"先看一会儿"那个观测窗拿掉了）：①一台**只收不答**的假服务端等两个可判事件（请求
+  收全 / 对端把连接关掉），读的是"那条请求整个到了、NUL 之后没有别的字节"；②客户端那一侧读**源码**
+  里有没有 shutdown(...)（一个系统调用的有没有在这条判据里判不出来，而"看一眼"的窗在忙的时候会
+  假绿 —— 与紧邻的那条「没有人为读超时」同一条理由）。
 
 七组判据 = 七个类：自己找路 / 两个 shim / 没有活窗口 / 逐字节透明 / 真宿主 / 不设人为读超时 /
 请求以 NUL 结尾（不半关）。
@@ -33,7 +36,6 @@
 import ast
 import json
 import os
-import select
 import shlex
 import shutil
 import socket
@@ -73,6 +75,8 @@ DECOY_PROTOCOL = "mmdm.control/999"
 LOSING_PORT = 1
 #: 协议的分隔符：请求以它结尾，答案也以它结尾（它不算答案本体）。
 NUL = bytes([0])
+#: 那台真客户端（包装程序）那一份源码：客户端形状那一位读的就是它（理由见 half_close_calls）。
+WRAPPER = os.path.join(ROOT, "mcp", "mmdm-mcp.py")
 
 _ARCHIVE = None
 
@@ -226,9 +230,9 @@ def read_request(conn):
     """在一台假端口那一侧读到那条请求结尾的那个 NUL 为止（含那个 NUL）。
 
     **不许**把"读到 EOF"当作请求读完了：请求的结束靠那个 NUL 字节，不靠对端把写的那一半关掉
-    （ADR-0034）。今天那半关还在客户端里，"读到 EOF"看起来也走得通；客户端一改成"发完 NUL 就等
-    答案"，读到 EOF 的假端口就会把每一条判据都挂到它自己的读超时上（180 s 之后红）。
-    没等到 NUL 就先 EOF 了（或超时了）也把已经读到的交出去 —— 那是另一种坏法，由调用方看拿到了
+    （ADR-0034）。客户端是"发完 NUL 就等答案"的，所以读到 EOF 的假端口读不到东西、也不可能靠"等一个
+    读超时"往下走（票 05 之后这里没有超时）：它会把整条判据挂住，而那种结局由 runner 那道停滞检测
+    记**整块未判定**。没等到 NUL 就先 EOF 了也把已经读到的交出去 —— 那是另一种坏法，由调用方看拿到了
     什么来点名。
     """
     request = b""
@@ -931,42 +935,54 @@ class NoArtificialReadTimeoutTest(unittest.TestCase):
 # ============================ 七、请求以 NUL 结尾就够：客户端不半关（ADR-0034） ============================
 
 
-class LateAnsweringPort(object):
-    """一台**只收不答**（直到它自己检查完）的假服务端：它先看对端有没有送 EOF，再把答案写出去。
+def half_close_calls(source):
+    """源码里"把写的那一半关掉"这件事（shutdown(...)）出现在哪几行 -> [行号]。
 
-    它只回答一个问题：这条客户端**在答案写出来之前**把 EOF 送过来了吗（= 它半关了写的那一半）。
-    收全那条请求（读到那个 NUL）之后它**先等一段**再写答案 —— 那一段就是「在答案之前」这个时间
-    边界本身，同时也是留给那个 FIN 的余量（本地环回上它本来就是毫秒级到的）。
+    票 08：客户端有没有半关在线的另一侧**只**表现成一个 FIN，而请求字节与 FIN 在同一条流上 ——
+    "在写答案之前看一眼"能不能看到它，取决于这台机器当时把那个 FIN 送到了没有（忙的时候看不到 ⇒
+    半关的客户端也被判绿：那正是原来那个 OBSERVE_SECONDS 观测窗的形状）。一个系统调用的**有没有**
+    不可能在这条判据里被行为判出来，所以这一位读客户端自己的源码 —— 与紧邻的那条「没有人为读超时」
+    同一条理由、同一个读法（那条也读 tests 之外的源码：mcp/mmdm-mcp.py）。
     """
+    tree = ast.parse(source)
+    found = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and getattr(node.func, "attr", None) == "shutdown":
+            found.append(getattr(node, "lineno", -1))
+    return sorted(found)
 
-    #: 收全请求之后、写答案之前观察多久（秒）。
-    OBSERVE_SECONDS = 2.0
+
+class LateAnsweringPort(object):
+    """一台只收不答（直到请求收全）的假服务端：把那条请求收下来，再把答案写出去。
+
+    形状（票 08 把那个"先看一会儿"的观测窗整个拿掉）：
+      ① 读到那条请求结尾的 NUL（请求的结束就是那个字节，ADR-0034）—— 一个可判事件；
+      ② 把答案写出去、**回完即关**（与真端口同形）；
+      ③ **阻塞**到对端把这条连接关掉（一个可判事件，不设界、不看钟）。
+    读数：收到的那条请求、NUL 之后还收到的那串字节（应当为空）、以及那两件事各到没到。
+    "客户端有没有半关"**不**在这一层的读数里（理由见 half_close_calls）。
+    """
 
     def __init__(self, answer):
         self.answer = answer
         self.requests = []              # 每条连接收到的请求字节（含结尾那个 NUL）
-        self.eof_before_answer = []     # 每条连接：出答案之前看到 EOF 了吗
-        self.eof_after_ms = []          # 看到 EOF 时离「收全请求」过了多久（没看到 = None）
         self.after_nul = []             # NUL 之后还收到的那串字节（不该有）
-        self.observed_ms = []           # 每条连接真正观察了多久
-        self._lock = threading.Lock()
-        self._stop = False
+        self.request_complete = threading.Event()
+        self.peer_closed = threading.Event()
         self.sock = socket.socket()
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.sock.bind(("127.0.0.1", 0))
         self.sock.listen(8)
         self.port = self.sock.getsockname()[1]
-        self.sock.settimeout(0.5)
         self._thread = threading.Thread(target=self._serve, daemon=True)
         self._thread.start()
 
     def close(self):
-        self._stop = True
+        """关掉那个听着的 socket；服务那一条线程是守护线程（它等的那两件事由对端给出）。"""
         try:
             self.sock.close()
         except OSError:
             pass
-        self._thread.join(timeout=5)
 
     def __enter__(self):
         return self
@@ -976,57 +992,44 @@ class LateAnsweringPort(object):
         return False
 
     def _serve(self):
-        while not self._stop:
-            try:
-                conn, _peer = self.sock.accept()
-            except socket.timeout:
-                continue
-            except OSError:
-                return
-            threading.Thread(target=self._one, args=(conn,), daemon=True).start()
-
-    def _one(self, conn):
+        conn = None
         try:
-            conn.settimeout(60)        # 一条请求都没来也是一条读数（空的那条），别在这里挂到 180 s
+            conn, _peer = self.sock.accept()
             request = read_request(conn)
-            began = time.monotonic()
-            #   **答案写出去之前**这一段：非阻塞地看一眼对端有没有把写的那一半关掉（读到 0 字节 =
-            #   EOF）—— 半关的客户端会在这里把它送过来，而它正是「连接被环境在 120.0 s 拆掉」的那个
-            #   入口（ADR-0034）。
-            saw_eof = False
-            extra = b""
-            if select.select([conn], [], [], self.OBSERVE_SECONDS)[0]:
-                piece = conn.recv(65536)
-                if piece:
-                    extra = piece      # NUL 之后还收到了字节：另一种坏法，判据自己点名
-                else:
-                    saw_eof = True
-            elapsed_ms = int((time.monotonic() - began) * 1000)
-            with self._lock:
-                self.requests.append(request)
-                self.eof_before_answer.append(saw_eof)
-                self.eof_after_ms.append(elapsed_ms if saw_eof else None)
-                self.after_nul.append(extra)
-                self.observed_ms.append(elapsed_ms)
-            #   答案照写：这一条判据不许靠「客户端干脆不发请求」或者「答案根本没写出去」变绿。
+            self.requests.append(request)
+            if request.endswith(NUL):
+                self.request_complete.set()
             conn.sendall(self.answer)
+            conn.shutdown(socket.SHUT_WR)          # 回完即关（对端读到 EOF 就把答案收完了）
+            while True:                            # ③ 阻塞到对端把这条连接关掉（不设界、不看钟）
+                piece = conn.recv(65536)
+                if not piece:
+                    break
+                self.after_nul.append(piece)
+            self.peer_closed.set()
         except OSError:
-            pass
+            self.request_complete.set()
+            self.peer_closed.set()
         finally:
-            conn.close()
+            if conn is not None:
+                try:
+                    conn.close()
+                except OSError:
+                    pass
 
 
 class TheRequestEndsAtTheNulByteTest(unittest.TestCase):
     """客户端**不半关**：一次请求的结束靠那个 NUL 字节（ADR-0034）。
 
-    一条请求的结束方式今天有两个：那个 NUL 字节，或者对端关掉写的那一半（半关）。第二条那一种
-    会把这条连接送进「半关 + 空闲」状态，而环境在 120.0 s 把它拆掉 —— 于是一条要等两分钟以上的
-    请求丢答案（端口照跑到底、把答案写进一条没人读的连接）。这一组判据判的就是那个开关：
+    一条请求的结束方式今天有两个：那个 NUL 字节，或者对端关掉写的那一半（半关）。第二条那一种会把
+    这条连接送进「半关 + 空闲」状态，而环境在 120.0 s 把它拆掉 —— 于是一条要等两分钟以上的请求丢
+    答案（端口照跑到底、把答案写进一条没人读的连接）。这一组判的就是那个开关，两半都可判（票 08 把
+    原来那个"先看一会儿、看那段里有没有 EOF"的观测窗拿掉了）：
 
-    * 假服务端在那条请求收完之后、**把答案写出去之前**看一眼对端有没有送 EOF（0 字节 = 对端关掉了
-      写的那一半）。今天半关的客户端会立刻送 EOF ⇒ 红；删掉那次 shutdown(SHUT_WR) ⇒ 绿。
-    * 同时判「答案照样原样回到包装程序的 stdout」：于是它不可能靠「客户端干脆不发请求」或
-      「答案根本没写出去」变绿。
+    * 假服务端那一侧：那条请求**收全了就答**（请求的结束就是那个 NUL），而它写的答案**原样**回到
+      包装程序的 stdout —— 于是它不可能靠"客户端干脆不发请求"或"答案根本没写出去"变绿；
+    * 客户端那一侧：**源码里没有**任何 shutdown(...)（一个系统调用的有没有只能读源码，与紧邻的那条
+      「没有人为读超时」同一条理由）；反证是把一次 shutdown(SHUT_WR) 注入回去，同一个读法必须点名。
 
     这个类**不起窗口**（本模块那一笔 WINDOW-MODULE 预算只属于既有的真窗口那一组）。
     """
@@ -1043,6 +1046,9 @@ class TheRequestEndsAtTheNulByteTest(unittest.TestCase):
         try:
             write_port_file(cls.data, cls.stub.port)
             cls.proc = run_bash_shim(STAGE, ["request", "--"], data_dir=cls.data, stdin=cls.request)
+            #   等那台假服务端那一侧也读到"对端把这条连接关掉了"（一个可判事件，不设界）：那些读数
+            #   到这里才是最终的（两份读一次写成，值不会再变）。
+            cls.stub.peer_closed.wait()
         finally:
             cls.stub.close()
 
@@ -1055,45 +1061,41 @@ class TheRequestEndsAtTheNulByteTest(unittest.TestCase):
         return table[0]
 
     def test_the_fake_server_really_saw_this_request_before_it_answered(self):
-        #   控制组：这条判据转绿的前提是那台假服务端真的收全了**这一条**请求 —— 不然「没看到 EOF」
-        #   是一句空话（客户端什么都不发、什么都没写出去，也会"没看到 EOF"）。答案那一条由下面的
-        #   test_the_answer_came_back_to_the_wrapper_byte_for_byte 判。
+        #   控制组：这条判据转绿的前提是那台假服务端真的收全了**这一条**请求、而那条请求真的以那个
+        #   NUL 结尾（不然"请求整个到了"是一句空话：客户端什么都不发也读不到别的）。答案那一条由下面
+        #   的 test_the_answer_came_back_to_the_wrapper_byte_for_byte 判。
+        self.assertTrue(self.stub.request_complete.is_set(),
+                        "the fake server never read a whole request (it received %r)"
+                        % (self.stub.requests,))
         self.assertEqual(self.reading(self.stub.requests, "the request it received"),
                          self.request + NUL,
                          "the fake server did not receive this one NUL-terminated request (it received "
                          "%r)" % (self.stub.requests,))
-        self.assertEqual(self.reading(self.stub.after_nul, "what followed that NUL"), b"",
+        self.assertEqual(self.stub.after_nul, [],
                          "the client sent bytes after the NUL that ends the request: %r"
                          % (self.stub.after_nul,))
 
-    def test_the_same_instrument_does_see_a_client_that_half_closes(self):
-        #   控制组（仪器那一半）：同一个假服务端在**一条真的半关的**客户端上报得出 True —— 于是上面
-        #   那条判据读到的 False 是一条读数，而不是这台仪器永远只会说 False。这一条自己造一条半关的
-        #   裸 socket 客户端，与包装程序的形状无关，所以「把半关加回去 / 摘掉」它两种状态下都该绿
-        #   （它一旦变红，红的是仪器，不是产品）。
-        request = b'{"op":"status"}'
-        with LateAnsweringPort(answer=fixed_answer(0)) as stub:
-            sock = socket.create_connection(("127.0.0.1", stub.port), timeout=30)
-            try:
-                sock.sendall(request + NUL)
-                sock.shutdown(socket.SHUT_WR)
-                sock.recv(65536)
-            finally:
-                sock.close()
-        self.assertEqual(stub.eof_before_answer, [True],
-                         "this instrument cannot see a half close at all (it recorded %r), so 'no EOF "
-                         "before the answer' on the wrapper's connection would be green even if that "
-                         "client really did send one" % (stub.eof_before_answer,))
-        self.assertEqual(stub.requests, [request + NUL],
-                         "that control client's request did not arrive whole: %r" % (stub.requests,))
+    def test_the_wrapper_does_not_half_close_its_connection(self):
+        with open(WRAPPER, encoding="utf-8") as handle:
+            source = handle.read()
+        found = half_close_calls(source)
+        self.assertEqual(found, [], "the wrapper shuts its own writing half down (shutdown at line(s) %r): "
+                                    "one request ends at the NUL byte, not at a half close. A half-closed "
+                                    "connection sits there idle and is torn down at 120.0 s, so the answer "
+                                    "of every request that has to wait two minutes is lost in flight "
+                                    "(ADR-0034)" % (found,))
 
-    def test_the_client_sent_no_eof_before_the_answer_was_written(self):
-        saw_eof = self.reading(self.stub.eof_before_answer, "whether an EOF arrived too early")
-        self.assertFalse(saw_eof,
-                         "the client sent EOF %s ms before the answer was written: one request ends at "
-                         "the NUL byte, not at a half close. A half-closed connection sits there idle and "
-                         "is torn down at 120.0 s, so the answer of every request that has to wait two "
-                         "minutes is lost in flight (ADR-0034)" % (self.stub.eof_after_ms[0],))
+    def test_the_source_instrument_does_see_a_half_close(self):
+        #   反证（仪器那一半）：把一次 shutdown(SHUT_WR) 注入回那一份文本 ⇒ 同一个读法必须点名它，
+        #   否则上面那条"没有"是一句空话（一台永远只会说"没有"的仪器判不了任何东西）。
+        with open(WRAPPER, encoding="utf-8") as handle:
+            source = handle.read()
+        doctored = chr(10).join([source, "", "def _one_more_connection(sock):",
+                                 "    sock.shutdown(socket.SHUT_WR)", ""])
+        found = half_close_calls(doctored)
+        self.assertTrue(found, "this instrument cannot see a half close at all (it read %r)" % (found,))
+        self.assertEqual(half_close_calls(source), [],
+                         "the control group is red to begin with (that is the other criterion's job)")
 
     def test_the_answer_came_back_to_the_wrapper_byte_for_byte(self):
         self.assertEqual(self.proc.returncode, 0,
