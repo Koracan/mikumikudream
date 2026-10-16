@@ -1160,7 +1160,7 @@ Operator make_bake_operator() {
             return fail_bake("cannot install the baked VMD as '" + vmd_path + "': renaming '" + vmd_staging_path +
                              "' failed: " + system_error_text(install_error));
         }
-        //   判据那条自报出口（load 族票 13，见 operators/export_report.h）：**做这次 rename 的这一处**报出
+        //   判据那条自报出口（见 operators/export_report.h）：**做这次 rename 的这一处**报出
         //   提交那一刻 —— 哪条路径、多少字节、摘要是什么、这一趟报了几条进度事件。缺省不存在（不设那个
         //   变量时这一句是一个空判断，产品逐字不变）。
         report_export_commit(vmd_path, vmd_bytes, vmd_sha, export_report_events());
