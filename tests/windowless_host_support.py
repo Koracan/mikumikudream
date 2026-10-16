@@ -47,14 +47,18 @@ class PortOnAHostWithNoWindow(object):
 
     label 是**这一条臂自己**那个数据根的名字（每一跑都先清掉它）：宿主的生死与它写下的那份端口
     文件都跟着这个目录走，一条臂的残骸不许影响下一条臂。
+
+    env 是**这一条臂点名要的**那几格（与真窗口那一条 Port 的 env= 同一条口径）：它们喂给
+    test_133 那份 environment()（它先剥掉继承来的那些注入，再按名字放上这里给的），所以判据不会
+    继承跑它那台机器上的任何一格。
     """
 
-    def __init__(self, label):
+    def __init__(self, label, env=None):
         self.label = label
         self.data = os.path.join(TMP, label)
         shutil.rmtree(self.data, ignore_errors=True)
         os.makedirs(self.data)
-        self._context = a_running_host(env=host_environment(MMDM_DATA_DIR=self.data))
+        self._context = a_running_host(env=host_environment(MMDM_DATA_DIR=self.data, **(env or {})))
         host = self._context.__enter__()
         self.port = host.port
         self.pid = host.pid

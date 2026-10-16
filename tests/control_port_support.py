@@ -63,6 +63,10 @@ PROTOCOL = "mmdm.control/6"
 #: 注入：让「模态挡着」这个局面能被**无头**驱动（产品里那一个 $MMDM_CONTROL_PORT_MODAL）。
 #: 值是那个注入出来的模态对话框自己关掉之前挂多久（毫秒）—— 无头下没有用户去按它。
 MODAL_INJECTION = "MMDM_CONTROL_PORT_MODAL"
+#: 注入（load 族票 07）：让"这一刻那条长活真的在飞"这个**前提按构造开出来**（产品里那一个
+#: $MMDM_EXPORT_HOLD）：一次导出停在它的**第一条帧进度边界**上，直到判据写下 <dir>/go。它是**信号，
+#: 不是钟**（那条缝自己不看钟、不设界），判据读的是那个目录里出现的路径，判的是一件可判的事。
+EXPORT_HOLD_INJECTION = "MMDM_EXPORT_HOLD"
 #: 注入（本轮票 07）：让那两档"发送中途失败"能被**无头**驱动（产品里那一个
 #: $MMDM_CONTROL_PORT_SEND_FAULT）。取值是逗号分开的一列（error / zero），按顺序**各放一枪** ——
 #: 第一次能放的那一次 send() 用掉头一档，所以同一台窗口随后还能正常服务。
@@ -364,7 +368,8 @@ class Port(object):
             self.write_preference(preference)
         environ = dict(os.environ)
         #   判据不许继承跑它那台机器上的注入与数据目录：每一格都**点名**给或不给。
-        for name in ("MMDM_CONTROL_PORT_MODAL", "MMDM_CONTROL_PORT_SEND_FAULT", "MMDM_UI_LANG",
+        for name in ("MMDM_CONTROL_PORT_MODAL", "MMDM_CONTROL_PORT_SEND_FAULT", "MMDM_EXPORT_HOLD",
+                     "MMDM_UI_LANG",
                      "MMDM_UI_LANG_CLICKS", "MMDM_FILE_DIALOG_ANSWERS", "MMDM_DATA_DIR",
                      "MMDM_DATA_MODE"):
             environ.pop(name, None)
@@ -590,7 +595,8 @@ def run_cli(*argv, env=None):
         #   判据不许继承跑它那台机器上的注入与数据目录：每一格都**点名**给或不给（与 Port 同一条口径）。
         for name in ("MMDM_DATA_DIR", "MMDM_DATA_MODE", "QT_QPA_PLATFORM", "MMDM_SESSION_HOST_PUBLISH",
                      "MMDM_SESSION_HOST_CLAIM_HOLD", "MMDM_CONTROL_PORT_QUIT_FAULT",
-                     "MMDM_CONTROL_PORT_SEND_FAULT", "MMDM_CONTROL_PORT_MODAL"):
+                     "MMDM_CONTROL_PORT_SEND_FAULT", "MMDM_CONTROL_PORT_MODAL",
+                     "MMDM_EXPORT_HOLD"):
             environ.pop(name, None)
         environ.update(env)
     proc = subprocess.run([os.path.join(ROOT, "build", "mmdm.exe")] + list(argv),
