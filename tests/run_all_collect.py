@@ -751,10 +751,11 @@ WINDOW_COLD_START_BUDGETS = {
     "test_106_the_appearance_leaves_the_ordinary_answer": (2, "the batch of bytes the viewport uploads leaves the ordinary answer, and the number it costs:"
         " one offscreen window runs the whole string of requests (it opens the real fixtures, reads the cells of an ordinary answer and of the answer to"
         " the named request, takes one phase bracket over an ordinary command and one over the named request, asks for an ordinary answer again after the"
-        " naming, and reads the live widget readings through the on-demand op), and then ONE more launch runs the python entry headless so the per-call"
-        " milliseconds can be timed in-process with time.perf_counter() -- the control port's duration_ms carries a per-request floor and is a different"
-        " account, so that number cannot be read through the port at all. Two launches is the minimum: one window for the answers and the brackets, one"
-        " process for the in-process timing"),
+        " naming, and reads the live widget readings through the on-demand op). What it costs is judged here as a **count** (the viewport_assembly call"
+        " delta of an ordinary command against the named one); the per-call milliseconds used to be timed in a second, headless launch and have"
+        " moved to bench -- that number cannot be read through the port at all (duration_ms carries a per-request floor and is a different"
+        " account). The budget stays 2 as an **upper bound**: this module's suite half now buys one window, and nothing here starts a second"
+        " process (tightening it to 1 needs this module's own cold-start reading, not a guess)"),
     "test_107_nothing_replays_unless_someone_names_it": (2, "in export preview nothing replays unless a request names it: one offscreen window runs the whole"
         " string of requests -- it opens the real fixtures, takes one phase bracket each for two commands that changed nothing, then pushes the world away"
         " (a scrub to a far frame and back, which the frame cache answers) and takes one bracket each for an ordinary command and for the named read that"
