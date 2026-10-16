@@ -23,3 +23,13 @@
 - **calibration 只记不判（没有门槛）我认**：它是一把尺而不是判决；那 5 轮散布 22.9–43.8 ms 正是当时同机有整跑在飞的现场，正好说明为什么它不许带门槛。
 - **一处我补的一行**：`benchmarks/run_bench.py` 里那句注释还点着已被票 01 删掉的 `WORKER_TIMEOUT_ENV`，我改成 `STALL_TIMEOUT_ENV / PERF_TARGET_ENV`（指路不许指向不存在的常量）。
 - **还欠一次真 `mise run bench`**（纪律：它要安静机器，由 lead 安排）—— 由 lead 在安静时跑一次，读数记进本票与票 10。
+
+### 一次真 bench 的读数（lead，2026-10-16）
+
+票 04 改了 bench 的前提契约 ⇒ 按纪律跑了真 `mise run bench --no-build`，跑了**两趟**：
+
+- 第一趟 `build/bench-results/20261016T142155Z-bench.txt`：`[RUN] items=8 measured=7 void=1 invalid=1 elapsed=135.350s`。**前提那一半全绿**：文件头有 `calibration = 27.336 ms fastest of 5 …`、**没有** `load =` 那一格、`premises = complete …`。红的是待测项 `segment_ratio_of_the_catch_up`（"只补那一段"花了 1077 ms，而第一次从起始帧走完花了 1982 ms ⇒ 比 0.543，闸是 1/3）。
+- 第二趟（机器闲下来之后）`20261016T142502Z-bench.txt`：`items=8 measured=7 void=1 invalid=1 elapsed=94.378s`，红的是**另一条** `the_replay_account_in_the_two_previews`（控制臂 real-time-does-not-pay 红：同一笔编辑在第 6 帧花 9.2521 ms、在第 600 帧花 28.5722 ms）。
+- **两条各自单独跑都是绿的**：`python benchmarks/run_bench.py --_item <模块>:<名字>` 各跑三遍，六遍全 `rc=0`。
+- 对照历史读数（2026-10-12 那一趟，`load = idle`）：`items=8 measured=8 void=0 invalid=0`，这两条都在（`segment_ratio` 当时 0.153、`the_replay_account` measured）。
+- **结论（我判的）**：这是 **bench 那一族自己的欠账**（同一趟里总有且只有一条计时项红、换一条、单跑不红），**不是本票引入的** —— 本票只动了前提那一格与拒绝路径，产品侧一个字没动。spec 的 Out of Scope 里已经写着「`bench` 里那几项真读数自己的正控/反证今天没有任何档位跑它们（独立欠账）」⇒ 记在这里、报给用户，不由本族收。
