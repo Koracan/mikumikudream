@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 #   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
-import contextlib
-import io
 import os
 import re
 import shutil
@@ -28,6 +26,10 @@ import ground_truth as gt  # noqa: E402
 # 产物是「写完立刻读回来」读的，而 Windows 在改名 / 独占的那一刻会拒绝打开：读不到是这一刻
 # 读不到，不是一次观测。这条读回只有一份实现，住在那份烘焙产物模块里；这里用的是那一份，
 # 不再抄第二份 —— 否则下一次「判决随负载翻转」会在另一个文件里重演。
+#
+# 票 13（load 族）：那条读回是**一次**读 —— 没有重试、没有睡（一条"睡一会儿再试"的读回把它的结论
+# 交给这台机器当时有多忙）。产品那一侧自报的路径与摘要是"该读到什么"的证人，读一次就能下结论；
+# 读不到就当场点名（哪条路径、系统那一层说什么），不许吞掉、也不许靠重试磨掉。
 import test_70_atomic_bake_products as atomic_bake  # noqa: E402
 
 import tmp_root
@@ -89,12 +91,12 @@ def absolute(relative):
 
 
 def sha256_of(relative):
-    return atomic_bake.read_back(absolute(relative))[1][1]
+    return atomic_bake.read_once(absolute(relative))[1][1]
 
 
 def size_and_sha256_of(relative):
     # 字节数与摘要取自**同一次**读：产物正在被换掉时，两次读各自撞一次窗口。
-    return atomic_bake.read_back(absolute(relative))[1][:2]
+    return atomic_bake.read_once(absolute(relative))[1][:2]
 
 
 def listing(relative):
@@ -504,7 +506,12 @@ def action_lines(proc):
 
 
 class ReadsProductsBackThroughTheOneImplementationTest(unittest.TestCase):
-    """本模块的读回就是那一份实现，不是副本：同一个函数、同一套重试、同一个上界与同一条点名。"""
+    """本模块的读回就是那一份实现，不是副本，而且它是**一次**读：同一个函数、一次尝试、同一条点名。
+
+    票 13 之前这条读回靠重试（睡一会儿再试 + 上界）磨掉 Windows 改名那一瞬间的「读不到」—— 那条
+    路的结论因此取决于这台机器当时有多忙。现在产品自己报出"哪条路径、提交是哪个事件、摘要是什么"
+    （$MMDM_EXPORT_PROGRESS=stdout），判据读**一次**就能下结论；读不到就当场点名，不重试、不吞掉。
+    """
 
     def write_product(self, name, payload):
         relative = work(name)
@@ -517,73 +524,67 @@ class ReadsProductsBackThroughTheOneImplementationTest(unittest.TestCase):
         payload = b"read back through the one implementation"
         relative = self.write_product("read-back/one-implementation.vmd", payload)
         calls = []
-        original = atomic_bake.read_back
+        original = atomic_bake.read_once
 
         def recording(path, with_blob=False):
             calls.append(path)
             return original(path, with_blob)
 
-        atomic_bake.read_back = recording
+        atomic_bake.read_once = recording
         try:
             digest = sha256_of(relative)
         finally:
-            atomic_bake.read_back = original
+            atomic_bake.read_once = original
         self.assertEqual(calls, [absolute(relative)],
                          "that read-back did not go through the one implementation (it has its own copy of the"
                           " reading): it read %s" % calls)
         self.assertEqual(digest, hashing.sha256_bytes(payload), "what came back is not the digest of that batch of bytes")
 
-    def test_a_product_that_is_unreadable_for_a_moment_is_read_back_anyway(self):
-        payload = bytes(range(256)) * 16
-        relative = self.write_product("read-back/held-for-a-moment.vmd", payload)
+    def test_the_read_back_is_one_read_and_a_denial_is_named(self):
+        """占住那个路径 ⇒ 读不回来：判据**只读一次**就点名（不是"再试一次大概就好了"）。
+
+        注入的口子数得出来（observe_product 被调了几次），所以"只有一次"这句话是可判的；而那条红点名
+        的是**这次读盘这件事**（哪条路径、系统那一层说什么），不是"产物坏了"。
+        """
+        relative = self.write_product("read-back/held-open.vmd", b"held open for the whole read back")
         path = absolute(relative)
         token = atomic_bake.hold_open(path)
+        calls = []
         original = atomic_bake.observe_product
-        state = {"denials": 0, "released": False}
 
-        # 松手由「真的读不到」驱动，不看时钟：注入的窗口是一处构造出来的现场，不是一次赛跑。
-        def let_go_on_the_third_denial(observed_path, with_blob=False):
-            observation = original(observed_path, with_blob)
-            if observation[0] == atomic_bake.OBSERVED_UNREADABLE:
-                state["denials"] += 1
-                if state["denials"] == 3:
-                    atomic_bake.release(token)
-                    state["released"] = True
-            return observation
+        def counting(observed_path, with_blob=False):
+            calls.append(observed_path)
+            return original(observed_path, with_blob)
 
-        transcript = io.StringIO()
         try:
             with self.assertRaises(OSError, msg="the injection did not take effect: the file was still"
                                          " readable while it was held open %s" % relative):
                 open(path, "rb").close()
-            atomic_bake.observe_product = let_go_on_the_third_denial
-            with contextlib.redirect_stdout(transcript):
-                digest = sha256_of(relative)
-        finally:
-            atomic_bake.observe_product = original
-            if not state["released"]:
-                atomic_bake.release(token)
-        self.assertEqual(state["denials"], 3,
-                         "the injected window did not take effect: not all three reads while it was held open"
-                         " were unreadable (%d of them)" % state["denials"])
-        self.assertEqual(digest, hashing.sha256_bytes(payload), "hold for a while and read back, and it is not that batch of bytes")
-        self.assertIn(path, transcript.getvalue(), "after the retry it did not report that path in the output (the unreadable was swallowed silently)")
-        self.assertIn("was unreadable", transcript.getvalue(), "after the retry it did not report it in the output (the unreadable was swallowed silently)")
-
-    def test_a_product_that_never_comes_back_is_red_by_its_own_name(self):
-        relative = self.write_product("read-back/never-comes-back.vmd", b"held for the whole read back")
-        path = absolute(relative)
-        token = atomic_bake.hold_open(path)
-        try:
+            atomic_bake.observe_product = counting
             with self.assertRaises(AssertionError) as caught:
                 sha256_of(relative)
         finally:
+            atomic_bake.observe_product = original
             atomic_bake.release(token)
         message = str(caught.exception)
-        self.assertIn("产物长时间读不回来", message,
-                      "when it cannot be read back it did not use its own name: %s" % message)
+        self.assertEqual(calls, [path],
+                         "the read back looked %d time(s) at %s: that is a retry loop again" % (len(calls), path))
         self.assertIn(path, message, "the naming does not contain that path: %s" % message)
-        self.assertIn("上界", message, "the verdict does not contain the bound: %s" % message)
+        self.assertIn("could not be read", message,
+                      "the read back did not say it could not read it (the denial was swallowed): %s" % message)
+
+    def test_a_product_the_export_reported_but_is_not_there_is_red_by_its_own_name(self):
+        #   "产品说它装上了那条路径、而那条路径上什么都没有"：这一条必须点名**这条读盘这件事**，而不是
+        #   静静地把空产物的摘要（或一句"读不到"）当成一次观测。
+        relative = work("read-back/never-there.vmd")
+        os.makedirs(os.path.dirname(absolute(relative)), exist_ok=True)
+        path = absolute(relative)
+        with self.assertRaises(AssertionError) as caught:
+            sha256_of(relative)
+        message = str(caught.exception)
+        self.assertIn(path, message, "the naming does not contain that path: %s" % message)
+        self.assertIn("NOT on disk at all", message,
+                      "a path that holds nothing at all was not named as such: %s" % message)
 
 
 class ContractTest(unittest.TestCase):

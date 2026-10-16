@@ -1047,6 +1047,11 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
         return refuse("export baked VMD " + quote(resolved) + ": renaming the temporary file into the product failed:" + why +
                       " (the temporary file has been deleted - NO half product is left; the file that was there on disk is untouched by a single byte)");
     }
+    //   判据那条自报出口（load 族票 13，见 operators/export_report.h）：**做这次 rename 的这一处**报出提交
+    //   那一刻 —— 哪条路径、多少字节、摘要是什么、这一趟报了几条进度事件（会话这一侧数的是它自己交出去的
+    //   那几条，与它那条结论里报的是同一个数）。缺省不存在：不设那个变量时这一句是一个空判断。
+    report_export_commit(resolved, static_cast<long long>(product.size()), disk_sha,
+                         outcome.export_progress.frame_events + outcome.export_progress.stage_events);
     std::filesystem::remove_all(scratch, fs_error);   // 临时目录（含算子的 manifest.json）随它删掉
 
     outcome.export_ok = true;
