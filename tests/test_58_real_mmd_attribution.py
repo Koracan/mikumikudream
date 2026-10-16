@@ -84,7 +84,7 @@ def run_dump(motion, tag):
                            "--motion", motion, "--start", str(FRAMES[0]), "--end", str(FRAMES[1]),
                            "--output", out],
                           capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          cwd=ROOT, timeout=300)
+                          cwd=ROOT)
     if proc.returncode != 0:
         raise AssertionError("dump_bones failed (%s):\n%s\n%s" % (tag, proc.stdout, proc.stderr))
     return by_frame(load_rows(out))

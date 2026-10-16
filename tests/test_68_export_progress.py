@@ -604,7 +604,7 @@ class LongRealBakeStaysResponsiveTest(unittest.TestCase):
         cls.motion = os.path.relpath(gt.require_lamb(), ROOT).replace(os.sep, "/")
         cls.product = work("real/real-export.vmd")
         cls.proc = run_probe("open-model:" + cls.model, "open-motion:" + cls.motion,
-                             "export-baked-vmd:" + cls.product, timeout=1800)
+                             "export-baked-vmd:" + cls.product)
 
     def test_the_probe_is_green_and_reports_the_real_asset(self):
         self.assertEqual(self.proc.returncode, 0, text_of(self.proc)[-4000:])
@@ -825,7 +825,7 @@ class CancelLandsInTheTailSegmentTest(unittest.TestCase):
         cls.motion = os.path.relpath(gt.require_lamb(), ROOT).replace(os.sep, "/")
         cls.product = work("real/tail-cancel.vmd")
         cls.proc = run_probe("open-model:" + cls.model, "open-motion:" + cls.motion,
-                             "export-baked-vmd:" + cls.product, timeout=1800,
+                             "export-baked-vmd:" + cls.product,
                              env={CANCEL_ENV: str(TAIL_CANCEL_AFTER)})
         cls.reading = cancel_reading(cls.proc, None, cls.product, step_of(cls.proc, 1)["state_fields"])
 

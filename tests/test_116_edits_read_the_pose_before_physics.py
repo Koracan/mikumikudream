@@ -168,7 +168,6 @@ def fold(text, limit=900):
 
 def run_gui(*argv, **kwargs):
     """这一族的入口一次真跑（离屏）。"""
-    timeout = kwargs.pop("timeout", 1800)
     if kwargs:
         raise TypeError("run_gui got surplus keyword arguments: %r" % (kwargs,))
     environment = gui_environment()
@@ -178,7 +177,7 @@ def run_gui(*argv, **kwargs):
     for name in INJECTIONS:
         env.pop(name, None)
     return subprocess.run([environment.exe, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, env=env, cwd=ROOT)
+                          errors="replace", env=env, cwd=ROOT)
 
 
 def gizmo_dump(tag, ops, profile, preview):

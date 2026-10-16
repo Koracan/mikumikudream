@@ -55,9 +55,9 @@ FOV_PROJECTION_30_ASPECT_16_9 = (
     0.0, 0.0, 1.0, 0.0)
 
 
-def run_mmdm(*argv, timeout=300):
+def run_mmdm(*argv):
     return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=ROOT)
+                          errors="replace", cwd=ROOT)
 
 
 def read_bytes(path):

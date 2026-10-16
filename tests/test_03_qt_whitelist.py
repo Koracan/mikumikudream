@@ -104,7 +104,7 @@ class TheWhitelistIsCrossCheckedTest(unittest.TestCase):
         """在给定环境里问 Windows「这个名字在不在 PATH 上」。-> (找得到吗, 原始输出)"""
         import subprocess
         proc = subprocess.run(["where", name], env=env, capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", timeout=120)
+                              encoding="utf-8", errors="replace")
         return proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
 
 

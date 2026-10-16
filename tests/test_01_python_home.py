@@ -28,9 +28,9 @@ SHARED_LIB = os.path.join(SHARED_LIB_ROOT, "Lib")
 RUNTIME_ENV = "MMDM_PYTHON_RUNTIME"
 
 
-def run(argv, cwd=None, env=None, timeout=300):
+def run(argv, cwd=None, env=None):
     return subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=cwd, env=env)
+                          errors="replace", cwd=cwd, env=env)
 
 
 def unset_mmdm_env(extra=None):

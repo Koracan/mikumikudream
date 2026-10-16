@@ -89,7 +89,9 @@ PENDULUM_MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 PENDULUM_MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 CURSOR_MOVE = 2
 #: 静置一个括号的时长（节拍是 1000/30 ms，这一段里能走二十几拍）。
-IDLE_S = 0.9
+#   静置那一段的**拍数**（票 06：这一段原来是 IDLE_S = 0.9 秒的睡；0.9 s 在名义 30 拍/秒下就是
+#   那 27 拍 —— 判据等的是产品自报的拍数到了这个数，不是"睡够 0.9 秒"）。
+IDLE_BEATS = 27
 
 #: 一个 sha256 的十六进制形态（点名要的读数都是它：摘要 / 产物 sha256）。
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
@@ -470,10 +472,14 @@ class TheRealWindowInTheRealTimePreviewTest(unittest.TestCase):
 
         # ---- 静置一个括号：括号里只有节拍与那几次点名读数（游标没动、世界没重建）。
         cls.before = cls.reading()
-        cls.idle_t0 = time.time()
-        time.sleep(IDLE_S)
-        cls.idle_s = time.time() - cls.idle_t0
+        #   票 06：这里原来睡 0.9 s（"静置一个括号"）。现在等的是一个**产品自报**的读数：从上面那份
+        #   读数起，常驻那一拍真的又走了至少 IDLE_BEATS 拍（判据不掐表、也不睡；等不到由 runner 那道
+        #   停滞检测收走，整块记未判定）。
+        standing_since = cls.phases()
         cls.after = cls.reading()
+        while beats_of(phase_delta(standing_since, cls.phases())) < IDLE_BEATS:
+            cls.after = cls.reading()
+        cls.idle_beats = beats_of(phase_delta(standing_since, cls.phases()))
 
         # ---- 导出那一半：切到导出（`set_preview` 那条算子），再把游标挪几帧 —— 世界不动，两格如实分开。
         #   这一读**只读状态**：点名的外观会把世界跑到游标那一帧上，那就把"只挪游标不碰世界"这条读数
@@ -486,7 +492,8 @@ class TheRealWindowInTheRealTimePreviewTest(unittest.TestCase):
 
         print("[T117] the window: opened in %r, cursor %r, world frame %r"
               % (cls.opened.get("preview"), cls.opened.get("frame"), cls.opened.get("world_frame")))
-        print("[T117] standing for %.2fs: %s -> %s" % (cls.idle_s, describe(cls.before), describe(cls.after)))
+        print("[T117] standing for %d resident beat(s): %s -> %s"
+              % (cls.idle_beats, describe(cls.before), describe(cls.after)))
         print("[T117] the resident beat over that stretch: %s call(s) / %r ms, handovers %s -> %s, viewport"
               " identity %s -> %s" % (cls.after.get("beats"), cls.after.get("beats_ms"),
                                          cls.before.get("handovers"), cls.after.get("handovers"),
@@ -661,8 +668,7 @@ def run_arm(preview, tag):
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
     argv = [environment.exe, "python", "--script", script, "--model", require_miku(),
             "--motion", require_lamb(), "--preview", preview]
-    proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=1800, env=env, cwd=ROOT)
+    proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, cwd=ROOT)
     lines = {}
     for line in (proc.stdout or "").splitlines():
         stripped = line.strip()

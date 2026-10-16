@@ -22,9 +22,9 @@ import verify_python_pin as pin      # noqa: E402
 WRONG_SERIES = "3.13" if pin.PIN_SERIES != "3.13" else "3.12"
 
 
-def run(argv, timeout=900):
+def run(argv):
     return subprocess.run(argv, cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout)
+                          errors="replace")
 
 
 class ThePinnedArchiveTest(unittest.TestCase):

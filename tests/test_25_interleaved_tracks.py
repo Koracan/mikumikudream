@@ -114,16 +114,16 @@ def bone_section_end(data):
     return 54 + count * 111
 
 
-def run_mmdm(*argv, timeout=900):
+def run_mmdm(*argv):
     return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=ROOT)
+                          errors="replace", cwd=ROOT)
 
 
-def run_selftest(out_dir, *files, timeout=900):
+def run_selftest(out_dir, *files):
     shutil.rmtree(out_dir, ignore_errors=True)
     os.makedirs(out_dir, exist_ok=True)
     return subprocess.run([IO_SELFTEST, out_dir, *files], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=timeout, cwd=ROOT)
+                          encoding="utf-8", errors="replace", cwd=ROOT)
 
 
 def require_binaries(_case, *paths):

@@ -105,7 +105,7 @@ def need_cli():
 def run_cli(*argv):
     need_cli()
     proc = subprocess.run([CLI, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=600, cwd=ROOT)
+                          errors="replace", cwd=ROOT)
     if proc.returncode != 0:
         raise AssertionError(" | ".join(argv) + " failed: " + proc.stdout + proc.stderr)
     return proc

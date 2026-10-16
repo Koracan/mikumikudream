@@ -54,12 +54,12 @@ CONTROL_GROUPS = [
 ]
 
 
-def run(script, *args, env=None, cwd=None, timeout=300):
+def run(script, *args, env=None, cwd=None):
     full_env = dict(os.environ)
     if env:
         full_env.update(env)
     return subprocess.run([PYTHON, script, *args], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=timeout,
+                          encoding="utf-8", errors="replace",
                           cwd=cwd or ROOT, env=full_env)
 
 

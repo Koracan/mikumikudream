@@ -299,8 +299,7 @@ class TheDigestOperatorTest(unittest.TestCase):
         env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
         proc = subprocess.run([environment.exe, "timeline_dump", "--output", path, "--model", model,
                                "--motion", motion, "--scrub", str(WARM_FRAME)],
-                              capture_output=True, text=True, encoding="utf-8", errors="replace",
-                              timeout=1800, env=env, cwd=ROOT)
+                              capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, cwd=ROOT)
         if proc.returncode != 0 or not os.path.isfile(path):
             raise AssertionError("what this repository hands over today could not be read"
                                  " (timeline_dump rc=%d): %s" % (proc.returncode, fold(proc.stdout + proc.stderr)))
@@ -329,7 +328,7 @@ class TheDigestOperatorTest(unittest.TestCase):
                         " start_frame='None', preview='None')['data']['%s'])"
                         % (CONSOLE_MARK, DIGEST_COMMAND, FRAME_SCOPE, VALUE_CELL)]
         proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
-                              errors="replace", timeout=1800, env=env, cwd=ROOT)
+                              errors="replace", env=env, cwd=ROOT)
         #   探针那几行里既有**打印出来的**那一行，也有控制台回显的**代码**那一行（代码里就带着那个标记），
         #   所以只认后面跟着 64 位十六进制的那几次。
         values = re.findall(re.escape(CONSOLE_MARK) + r"([0-9a-f]{64})", proc.stdout)

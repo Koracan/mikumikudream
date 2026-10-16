@@ -41,9 +41,9 @@ def require_real_motion():
     return MOTION
 
 
-def run_mmdm(*argv, timeout=600, cwd=None):
+def run_mmdm(*argv, cwd=None):
     return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=cwd or TMP)
+                          errors="replace", cwd=cwd or TMP)
 
 
 sha256_of = hashing.sha256_file
@@ -69,7 +69,7 @@ class ExportAbcFixtureTest(unittest.TestCase):
     def setUpClass(cls):
         os.makedirs(TMP, exist_ok=True)
         cls.fixtures = os.path.join(TMP, "fixtures")
-        process = run_mmdm("generate_fixtures", "--output-dir", cls.fixtures, timeout=600)
+        process = run_mmdm("generate_fixtures", "--output-dir", cls.fixtures)
         if process.returncode != 0:
             raise AssertionError("generate_fixtures failed: %s%s" % (process.stdout, process.stderr))
         cls.drop_pmx = os.path.join(cls.fixtures, "single-body-drop.pmx")
@@ -286,7 +286,7 @@ class ExportAbcFixtureTest(unittest.TestCase):
                    "--start", "0", "--end", "5", "--profile", "stable", "--substeps", "2",
                    "--output", "x.abc", "--manifest", "x.manifest.json", "--expected-file", "x.json"]
         process = subprocess.run(command, capture_output=True, text=True, encoding="utf-8",
-                                 errors="replace", timeout=600)
+                                 errors="replace")
         self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
         self.assertIn("[OK] deterministic", process.stdout)
 

@@ -321,7 +321,7 @@ def refusal_classes():
     Python 面就得带 2。
     """
     proc = subprocess.run([MMDM, "--api-json"], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=600, cwd=ROOT)
+                          errors="replace", cwd=ROOT)
     if proc.returncode != 0:
         raise AssertionError("%s --api-json is not green (rc=%d): %s"
                              % (MMDM, proc.returncode, fold(proc.stdout + proc.stderr)))
@@ -505,7 +505,7 @@ class TheCommandLineReadsThatCellTest(unittest.TestCase):
             environ.pop(name, None)
         environ.update(env or {})
         return subprocess.run([MMDM] + argv, capture_output=True, text=True, encoding="utf-8",
-                              errors="replace", timeout=600, cwd=ROOT, env=environ)
+                              errors="replace", cwd=ROOT, env=environ)
 
     def test_a_run_that_judged_no_is_one(self):
         proc = self.run_cli(self.judged_no_argv())
@@ -552,8 +552,7 @@ class TheScriptEntryReportsTheRefusalCodeTest(unittest.TestCase):
             env.pop(name, None)
         proc = subprocess.run([environment.exe, "python", "--script", script,
                                "--model", MODEL, "--motion", MOTION],
-                              capture_output=True, text=True, encoding="utf-8", errors="replace",
-                              timeout=900, cwd=ROOT, env=env)
+                              capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=ROOT, env=env)
         print("[T127] the script entry with an escaped refusal -> rc=%d" % proc.returncode)
         self.assertEqual(proc.returncode, REFUSED_CODE,
                          "an uncaught refusal out of a script left this process with rc=%d (the refusal's"

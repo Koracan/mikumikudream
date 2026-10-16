@@ -92,13 +92,13 @@ class TheManifestAndLayoutTest(unittest.TestCase):
 
     def test_the_artifacts_are_gitignored(self):
         proc = subprocess.run(["git", "check-ignore", "-v", self.zip], cwd=ROOT, capture_output=True,
-                              text=True, encoding="utf-8", errors="replace", timeout=120)
+                              text=True, encoding="utf-8", errors="replace")
         self.assertEqual(proc.returncode, 0,
                          "the packaged products must be covered by .gitignore (not covered means they can be committed by accident): %s"
                          % (proc.stdout + proc.stderr))
         self.assertIn("build", (proc.stdout or "").replace("\\", "/"))
         status = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True,
-                                text=True, encoding="utf-8", errors="replace", timeout=120)
+                                text=True, encoding="utf-8", errors="replace")
         self.assertNotIn("build/dist", (status.stdout or "").replace("\\", "/"),
                          "the packaged products must not show up in git status")
 
@@ -524,7 +524,7 @@ class TheCounterProofSetTest(unittest.TestCase):
             env = support.purified_env()
             proc = subprocess.run([os.path.join(copy, common.GUI_PACKAGE_NAME), "--smoke-test"],
                                   cwd=tmp, env=env, capture_output=True, text=True,
-                                  encoding="utf-8", errors="replace", timeout=900)
+                                  encoding="utf-8", errors="replace")
             blob = proc.stdout + proc.stderr
             self.assertNotEqual(proc.returncode, 0,
                                 "the offscreen platform plugin is missing and the headless GUI still starts?\n%s" % blob)

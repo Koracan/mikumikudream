@@ -84,7 +84,7 @@ def dump_bones(motion, end, extra=()):
     proc = subprocess.run([MMDM, "dump_bones", "--model", FIXTURE_PMX, "--motion", motion,
                            "--start", "0", "--end", str(end), "--output", out, *extra],
                           capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          cwd=ROOT, timeout=300)
+                          cwd=ROOT)
     if proc.returncode != 0:
         raise AssertionError("dump_bones failed:\n%s\n%s" % (proc.stdout, proc.stderr))
     samples = {}

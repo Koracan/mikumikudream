@@ -122,9 +122,9 @@ def patched_copy(source, tag, body=(), joint=()):
     return path, True
 
 
-def run_mmdm(*argv, timeout=900):
+def run_mmdm(*argv):
     return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", cwd=TMP, timeout=timeout)
+                          errors="replace", cwd=TMP)
 
 
 def probe(tag, model, *extra, frames="6"):

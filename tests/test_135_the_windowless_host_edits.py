@@ -120,7 +120,7 @@ class WindowlessHost(object):
 
     def start(self):
         proc = subprocess.run([MMDM, "--session", "start"], capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", timeout=180, cwd=ROOT,
+                              encoding="utf-8", errors="replace", cwd=ROOT,
                               env=environment(self.data))
         self.start_stdout = proc.stdout or ""
         self.start_stderr = proc.stderr or ""
@@ -133,9 +133,9 @@ class WindowlessHost(object):
         self.pid = int(line.split(" pid=")[1].split(" ")[0])
         return self
 
-    def ask(self, request, timeout=300):
+    def ask(self, request):
         """一条请求一封答案。-> dict"""
-        sock = socket.create_connection(("127.0.0.1", self.port), timeout=timeout)
+        sock = socket.create_connection(("127.0.0.1", self.port))
         try:
             sock.sendall(json.dumps(request).encode("utf-8") + b"\x00")
             chunks = []
@@ -157,8 +157,7 @@ class WindowlessHost(object):
     def stop(self):
         """让这一台退：**不带端口号**（哪一台由它自己写下的那份端口文件说，见 test_136）。"""
         proc = subprocess.run([MMDM, "--session", "stop"],
-                              capture_output=True, text=True, encoding="utf-8", errors="replace",
-                              timeout=180, cwd=ROOT, env=environment(self.data))
+                              capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=ROOT, env=environment(self.data))
         return proc.returncode
 
 

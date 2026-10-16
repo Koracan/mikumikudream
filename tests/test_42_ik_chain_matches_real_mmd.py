@@ -124,7 +124,7 @@ class MmdmTestCase(unittest.TestCase):
         if os.path.isdir(qt_bin):
             env["PATH"] = qt_bin + os.pathsep + env.get("PATH", "")
         proc = subprocess.run(args, cwd=ROOT, env=env, capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", timeout=600)
+                              encoding="utf-8", errors="replace")
         with open(os.path.join(TMP, "dump_bones.log"), "w", encoding="utf-8", newline="") as handle:
             handle.write(" ".join(args) + "\n" + proc.stdout + proc.stderr)
         if proc.returncode != 0:

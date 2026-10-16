@@ -44,7 +44,6 @@ SOURCE = SHIPPED_SOURCE
 
 
 def run_gui(*argv, **kwargs):
-    timeout = kwargs.pop("timeout", 900)
     extra = kwargs.pop("env", None) or {}
     if kwargs:
         raise TypeError("run_gui got extra keyword arguments: %r" % (kwargs,))
@@ -57,11 +56,10 @@ def run_gui(*argv, **kwargs):
     for name, value in extra.items():
         env[name] = value
     return subprocess.run([environment.exe, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=ROOT, env=env)
+                          errors="replace", cwd=ROOT, env=env)
 
 
 def run_cli(*argv, **kwargs):
-    timeout = kwargs.pop("timeout", 900)
     if kwargs:
         raise TypeError("run_cli got extra keyword arguments: %r" % (kwargs,))
     if not os.path.isfile(CLI):
@@ -74,7 +72,7 @@ def run_cli(*argv, **kwargs):
     for name in INJECTIONS:
         env.pop(name, None)
     return subprocess.run([CLI, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=ROOT, env=env)
+                          errors="replace", cwd=ROOT, env=env)
 
 
 def file_sha256(path):

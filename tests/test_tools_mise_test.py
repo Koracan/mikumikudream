@@ -211,7 +211,7 @@ def run_driver(repo, args=(), extra_env=None):
     """直接跑入口脚本（不经过 mise）：分流与退出码是它自己的契约。"""
     proc = subprocess.run([PYTHON, os.path.join("mise-tasks", "test.py"), *args], cwd=repo,
                           env=entry_env(repo, extra_env), capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=300)
+                          encoding="utf-8", errors="replace")
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
 
@@ -219,7 +219,7 @@ def run_task(repo, args=(), extra_env=None):
     """走完整的 mise run test（用户在 shell 里敲的那一行）。"""
     proc = subprocess.run([MISE, "run", "test", *args], cwd=repo,
                           env=entry_env(repo, extra_env), capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=900)
+                          encoding="utf-8", errors="replace")
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
 

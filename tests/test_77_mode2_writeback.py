@@ -64,8 +64,7 @@ def writeback_probe(tag, profile, substeps, model, motion):
     argv = [cli_exe(), "eval_probe", "--model", model, "--motion", motion, "--start", "0",
             "--frames", str(WRITEBACK_FRAMES), "--profile", profile, "--substeps", str(substeps),
             "--output", out]
-    proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=900, cwd=ROOT)
+    proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=ROOT)
     text = (proc.stdout or "") + (proc.stderr or "")
     data = None
     if os.path.isfile(out):

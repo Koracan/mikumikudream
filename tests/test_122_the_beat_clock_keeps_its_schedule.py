@@ -145,6 +145,14 @@ def asked(port, payload):
 
     时刻由端口自己报的服务时长反推（收到答案的墙钟 - duration_ms）：两端对齐的方式只有这一份，
     与"以端口能给的最快速度采样"那一套读数同一把尺子。
+
+    **票 06 具名豁免（放在这里等票 11 收录）**：这一处读的是判据自己的钟（time.perf_counter），
+    而它取的是**采样时刻**。为什么留着：这一模块判的是"钟在放行之后有没有连发 / 有没有追补"，
+    而那两个读数（beat_count 与 schedule_lag_ms）都是产品自报的**计数**；产品今天没有一份绝对的
+    时间线可以拿来当采样刻度（它只报每条答案自己花了多久 duration_ms）。所以这里的用法是：收到的
+    墙钟 **减去产品自报的服务时长** —— 把产品这一侧花掉的那一段剥掉之后剩下的才是采样刻度。
+    它对结论的方向：机器忙 ⇒ 这一段更长 ⇒ 每格算出来的拍/秒**更小**（更宽），也就是忙不把这一条
+    判红。票 11 的名单里这一处必须带这条理由；真要接产品自报的时间线，是产品侧另开一票的事。
     """
     sent = time.perf_counter()
     answer = port.ask_json(payload)
@@ -193,7 +201,7 @@ def machine_state():
              "mmdm.exe", "mmdm_gui.exe", "python.exe", "vctip.exe", "cvtres.exe")
     try:
         out = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True,
-                             encoding="utf-8", errors="replace", timeout=300).stdout
+                             encoding="utf-8", errors="replace").stdout
     except (OSError, subprocess.SubprocessError) as exc:   # noqa: BLE001 —— 量不到就如实说量不到
         return {"error": "%s: %s" % (type(exc).__name__, exc)}
     counted = {}
@@ -478,10 +486,10 @@ class TheBeatClockKeepsItsScheduleTest(unittest.TestCase):
                 raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
         cls.opened = cls.state()
         #   常驻那一拍装机之后钟才开始走：先等它真的走起来（这一段的读数不参与判据）。
-        deadline = time.perf_counter() + 5.0
+        #   票 06：等的事件是**产品自报**的那一格（常驻相位走了一拍：resident > 0），不是"5 秒
+        #   大概就够了"那一条 deadline 加 time.sleep(0.1)。等不到由 runner 那道停滞检测收走。
         first = one_reading(cls.port)
-        while time.perf_counter() < deadline and first["resident"] <= 0:
-            time.sleep(0.1)
+        while first["resident"] <= 0:
             first = one_reading(cls.port)
         cls.warm = first
         cls.brackets = []

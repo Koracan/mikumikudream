@@ -41,7 +41,7 @@ def write_bytes(path, data):
 
 def run_mmdm(*args, **kwargs):
     return subprocess.run([MMDM, *args], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", cwd=kwargs.pop("cwd", ROOT), timeout=1800)
+                          errors="replace", cwd=kwargs.pop("cwd", ROOT))
 
 
 def combined(process):
@@ -119,7 +119,7 @@ class FixtureCarriesANonZeroPhysicsByteTest(unittest.TestCase):
         cls.roundtrip_dir = os.path.join(WORK, "selftest")
         os.makedirs(cls.roundtrip_dir, exist_ok=True)
         cls.proc = subprocess.run([IO_SELFTEST, cls.roundtrip_dir, cls.source], capture_output=True,
-                                  text=True, encoding="utf-8", errors="replace", timeout=900)
+                                  text=True, encoding="utf-8", errors="replace")
         cls.roundtrip = os.path.join(cls.roundtrip_dir, "content-rich.vmd.roundtrip.vmd")
 
     def test_the_fixture_really_carries_non_zero_values_in_byte_63(self):

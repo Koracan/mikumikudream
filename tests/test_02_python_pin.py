@@ -57,7 +57,7 @@ def read(path):
 def tracked_files():
     """**被跟踪**的文件（git ls-files），不是手写名单：名单会漏掉后来新增的那棵树。"""
     try:
-        proc = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, timeout=300)
+        proc = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True)
     except OSError as exc:
         raise AssertionError("git ls-files could not run (%s); this criterion cannot prove anything blind" % exc)
     if proc.returncode != 0:
@@ -96,7 +96,7 @@ def squash(text):
 
 def run(argv, **kwargs):
     return subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=300, **kwargs)
+                          errors="replace", **kwargs)
 
 
 def mise_env(name):

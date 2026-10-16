@@ -95,7 +95,6 @@ def resolve_cli_exe():
 
 
 def run_gui(*argv, **kwargs):
-    timeout = kwargs.pop("timeout", 900)
     platform = kwargs.pop("platform", "offscreen")
     extra = kwargs.pop("env", None) or {}
     if kwargs:
@@ -115,18 +114,17 @@ def run_gui(*argv, **kwargs):
         else:
             env[name] = value
     return subprocess.run([environment.exe, *argv], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=timeout, env=env, cwd=ROOT)
+                          encoding="utf-8", errors="replace", env=env, cwd=ROOT)
 
 
 def run_cli(*argv, **kwargs):
-    timeout = kwargs.pop("timeout", 900)
     if kwargs:
         raise TypeError("run_cli got surplus keyword arguments: %r" % (kwargs,))
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
     return subprocess.run([resolve_cli_exe(), *argv], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=timeout, env=env, cwd=ROOT)
+                          encoding="utf-8", errors="replace", env=env, cwd=ROOT)
 
 
 def timeline_dump(name, *argv, **kwargs):
@@ -136,7 +134,7 @@ def timeline_dump(name, *argv, **kwargs):
         os.remove(path)
     full = ["timeline_dump", "--output", path, "--model", MODEL, "--motion", MOTION]
     full.extend(argv)
-    proc = run_gui(*full, env=kwargs.pop("env", None), timeout=kwargs.pop("timeout", 900))
+    proc = run_gui(*full, env=kwargs.pop("env", None))
     if kwargs:
         raise TypeError("timeline_dump got surplus keyword arguments: %r" % (kwargs,))
     data = None

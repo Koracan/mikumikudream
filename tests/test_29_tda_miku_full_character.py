@@ -31,9 +31,9 @@ EXPECTED_IK_ITERATIONS = [3, 3, 40, 40]
 EXPECTED_IK_CHAINS = 10
 
 
-def run_mmdm(*args, timeout=600):
+def run_mmdm(*args):
     return subprocess.run([MMDM] + list(args), cwd=ROOT, capture_output=True,
-                          text=True, encoding="utf-8", errors="replace", timeout=timeout)
+                          text=True, encoding="utf-8", errors="replace")
 
 
 def tmp_path(name):
@@ -44,7 +44,7 @@ def tmp_path(name):
 def git_ignores(relpath):
     try:
         done = subprocess.run(["git", "check-ignore", "-q", relpath], cwd=ROOT,
-                              capture_output=True, text=True, timeout=120)
+                              capture_output=True, text=True)
     except (OSError, subprocess.SubprocessError) as exc:
         return False, "git cannot run (%s) -- that leaves the ignored-claim unproven, and it has to be proven" % exc
     if done.returncode == 0:

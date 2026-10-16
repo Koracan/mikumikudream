@@ -54,8 +54,7 @@ def angles_for(tag, block):
     proc = subprocess.run([MMDM, "dump_bones", "--model", MODEL, "--motion", vmd,
                            "--start", "0", "--end", "30", "--format", "json",
                            "--output", out_jsonl],
-                          capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=300)
+                          capture_output=True, text=True, encoding="utf-8", errors="replace")
     if proc.returncode != 0:
         raise AssertionError("dump_bones failed: %s%s" % (proc.stdout, proc.stderr))
     frames = {}

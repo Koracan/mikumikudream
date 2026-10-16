@@ -72,8 +72,7 @@ def probe_world_run(model, motion, no_pose_seed=False):
     env.pop(NO_POSE_SEED_ENV, None)
     if no_pose_seed:
         env[NO_POSE_SEED_ENV] = "1"
-    proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=900, cwd=ROOT, env=env)
+    proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=ROOT, env=env)
     lines = None
     if os.path.isfile(truth):
         with open(truth, encoding="utf-8") as handle:
@@ -96,8 +95,7 @@ def bake_world_truth(model, motion):
             "--start", "0", "--end", str(PROBE_WORLD_END),
             "--profile", PROBE_WORLD_PROFILE, "--substeps", str(PROBE_WORLD_SUBSTEPS),
             "--ground-truth", truth, "--output-dir", os.path.join(directory, "out")]
-    proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=900, cwd=ROOT)
+    proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=ROOT)
     lines = None
     if os.path.isfile(truth):
         with open(truth, encoding="utf-8") as handle:
@@ -255,8 +253,7 @@ def probe_output(tag, argv):
     if os.path.isfile(path):
         os.remove(path)
     proc = subprocess.run([cli_exe(), "physics_probe", *argv, "--output", path],
-                          capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=900, cwd=ROOT)
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=ROOT)
     data = None
     if os.path.isfile(path):
         with open(path, encoding="utf-8") as handle:
@@ -350,7 +347,7 @@ SELFTEST_RECIPE_TEXT = ("frame_rate=30", "gravity=(0, -98, 0)", "default N=2")
 def selftest_run(*argv):
     """跑一次 physics_selftest（CLI），交回 (proc, stdout+stderr)。"""
     proc = subprocess.run([cli_exe(), "physics_selftest", *argv], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=600, cwd=ROOT)
+                          encoding="utf-8", errors="replace", cwd=ROOT)
     return proc, text_of(proc)
 
 

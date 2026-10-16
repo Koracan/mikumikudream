@@ -82,8 +82,7 @@ def audit_texts(name):
         os.remove(path)
     proc = subprocess.run([cli_exe(), "physics_probe", "--synthetic", LONG_AUDIT_SCENE,
                            "--frames", str(LONG_AUDIT_FRAMES), "--bones", "0", "--output", path],
-                          capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=600, cwd=ROOT)
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=ROOT)
     texts = []
     if os.path.isfile(path):
         with open(path, encoding="utf-8") as handle:

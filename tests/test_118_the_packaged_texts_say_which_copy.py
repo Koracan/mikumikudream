@@ -210,7 +210,7 @@ BEFORE_PREVIEW = re.compile(r"(?<![A-Za-z0-9_-])([A-Za-z][A-Za-z0-9]*(?:-[A-Za-z
 def api_exit():
     """跑一次出口（mmdm.exe --api-json）：三份文本都是从它渲染出来的。"""
     proc = subprocess.run([CLI, "--api-json"], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=600, cwd=ROOT)
+                          errors="replace", cwd=ROOT)
     if proc.returncode != 0:
         raise AssertionError("--api-json answered rc=%s: %s" % (proc.returncode, fold(proc.stderr)))
     return json.loads(proc.stdout)
@@ -294,7 +294,7 @@ def stage_package():
     return PACKAGE
 
 
-def py_run(code, data_dir, timeout=600):
+def py_run(code, data_dir):
     """把一段脚本**原样**（一个字符都不拼不接）喂给包装程序的 py。"""
     env = dict(os.environ)
     for name in list(env):
@@ -302,8 +302,7 @@ def py_run(code, data_dir, timeout=600):
             env.pop(name, None)
     env["MMDM_DATA_DIR"] = data_dir
     return subprocess.run([sys.executable, os.path.join(PACKAGE, "mcp", "mmdm-mcp.py"), "py", code],
-                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, cwd=TMP,
-                          timeout=timeout)
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, cwd=TMP)
 
 
 def response_of(proc):

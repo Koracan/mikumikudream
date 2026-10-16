@@ -107,10 +107,10 @@ def clean_env(**extra):
     return env
 
 
-def run_arm(root, module, target, env, timeout=900):
+def run_arm(root, module, target, env):
     proc = subprocess.run([sys.executable, os.path.join(root, "tests", module + ".py"), target],
                           cwd=root, env=env, capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout)
+                          errors="replace")
     return proc, (proc.stdout or "") + (proc.stderr or "")
 
 

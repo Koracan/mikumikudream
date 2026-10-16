@@ -131,8 +131,7 @@ def nonfinite_writeback_probe(name, model=None, red_arm=False):
         env[NONFINITE_GATE_ENV] = "1"
     proc = subprocess.run([cli_exe(), "physics_probe", "--model", model or NONFINITE_FIXTURE,
                            "--frames", "2", "--output", path],
-                          capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=600, cwd=ROOT, env=env)
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=ROOT, env=env)
     report = None
     if os.path.isfile(path):
         with open(path, encoding="utf-8") as handle:
@@ -262,8 +261,7 @@ def nonfinite_bake_probe(name, motion, red_arm=False):
     proc = subprocess.run([cli_exe(), "bake", "--model", NONFINITE_BAKE_MODEL, "--motion", motion,
                            "--output-dir", out, "--start", "0", "--end", "2",
                            "--ground-truth", truth],
-                          capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=900, cwd=ROOT, env=env)
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=ROOT, env=env)
     return proc, out, truth
 
 

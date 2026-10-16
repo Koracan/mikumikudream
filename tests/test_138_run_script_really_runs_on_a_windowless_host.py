@@ -47,7 +47,6 @@ import json
 import os
 import sys
 import threading
-import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -57,6 +56,10 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import tmp_root                                   # noqa: E402
+#   票 06：那两条前提（"它真的在飞"、"它跑了至少那么久"）读的是**产品自报**的那几格。
+from control_port_support import (                # noqa: E402
+    queue_facts, wait_for_a_reading,
+)
 from test_92_control_port import (                # noqa: E402 —— 那条缝的客户端与那两个形状判定只有一份
     Port, bypass_problems, control_class_problems,
 )
@@ -137,12 +140,9 @@ SPIN_SCRIPT = ("import pathlib\n"
                "pathlib.Path(%r).write_text('spinning')\n"
                "while True:\n"
                "    pass\n")
-#: 标记出现之后再等这么久才发 kill：好让"它跑了多久"那一格有一个下界（不许是 0）。
-MARK_AFTER_SECONDS = 1.0
-#: 控制类那两条（那条 status 与 kill）的阈值：沿用既有口径（5 s）。
-CONTROL_WITHIN_SECONDS = 5.0
-#: kill 那条用的就是同一个阈值（它必须当场答：等它要杀的那条等于没杀）。
-KILL_WITHIN_SECONDS = CONTROL_WITHIN_SECONDS
+#: 「那条活真的在飞、而且跑了至少这么久」的地板（毫秒）：等的是**产品自报**的
+#: control.running.running_ms 到了这个数（票 06 把"标记出现之后再睡 1 秒"与那两条 5 s 阈值换成它）。
+RUNNING_FLOOR_MS = 1000
 
 
 def fold(text, limit=600):
@@ -317,11 +317,14 @@ def nothing_done_problems(before, after):
 # ============================ ④ kill ============================
 
 
-def kill_problems(kill, spun, seconds):
+def kill_problems(kill, spun):
     """④ 的判定：kill 当场答出、点名杀掉了哪一条、被打断的那段脚本是"跑了、判定否"。
 
-    **契约与退出码一个字不改** —— 形状那两条读的是 tests/test_92 既有的那两个函数；这里只补三件
-    这一台宿主上才读得到的读数：它答得有多快、它点名的是哪一条、以及那段脚本的结局。
+    **契约与退出码一个字不改** —— 形状那两条读的是 tests/test_92 既有的那两个函数；这里只补两件
+    这一台宿主上才读得到的读数：它点名的是哪一条、以及那段脚本的结局。
+
+    票 06："它答得有多快"那一半删掉了 —— 判"它没有等被杀的那一条"读的是**产品自报**的两格
+    （bypass_problems：waited_ms / waited_polls 都是 0 = 它绕过队列、当场答的），不由判据掐的表判。
     """
     problems = list(control_class_problems(kill)) + list(bypass_problems(kill))
     if kill.get("refused"):
@@ -329,18 +332,16 @@ def kill_problems(kill, spun, seconds):
     if as_int(kill.get("exit_code")) != 0:
         problems.append("the kill's exit code is %r (killed = 0): %s"
                         % (kill.get("exit_code"), fold(kill.get("text"))))
-    if seconds >= KILL_WITHIN_SECONDS:
-        problems.append("the kill took %.1fs while the host's thread was stuck in an endless loop (a"
-                        " kill that waits for the thing it kills is not a kill)" % seconds)
     killed = (kill.get("control") or {}).get("killed")
     if not isinstance(killed, dict):
         problems.append("the kill named nothing it killed: %r" % (kill.get("control"),))
     else:
         if killed.get("op") != "run_script":
             problems.append("the kill names the wrong request: %r" % (killed,))
-        if as_int(killed.get("running_ms")) < int(MARK_AFTER_SECONDS * 1000):
-            problems.append("the kill says it had been running for %r ms, less than the %.1fs this"
-                            " criterion waited" % (killed.get("running_ms"), MARK_AFTER_SECONDS))
+        if as_int(killed.get("running_ms")) < RUNNING_FLOOR_MS:
+            problems.append("the kill says it had been running for %r ms, less than the %d ms the port"
+                            " itself had reported before this criterion sent the kill"
+                            % (killed.get("running_ms"), RUNNING_FLOOR_MS))
     if spun is None:
         problems.append("the run-away script never came back at all")
     else:
@@ -578,34 +579,34 @@ class TheKillTakesDownARunAwayScriptTest(unittest.TestCase):
         cls.spun = None
 
         def spin_it():
-            answers["spin"] = cls.host.ask({"op": "run_script", "script": SPIN_SCRIPT % cls.marker},
-                                           timeout=300)
+            answers["spin"] = cls.host.ask({"op": "run_script", "script": SPIN_SCRIPT % cls.marker})
 
         cls.spin_thread = threading.Thread(target=spin_it, daemon=True)
         cls.addClassCleanup(cls.spin_thread.join, 60)
         cls.spin_thread.start()
-        deadline = time.time() + 90
-        while time.time() < deadline and not os.path.exists(cls.marker):
-            time.sleep(0.05)
-        cls.marker_appeared = os.path.exists(cls.marker)
-        time.sleep(MARK_AFTER_SECONDS)
+        #   票 06：等的事件是**那段脚本写下的标记文件出现**（它真的跑到第一行了），本身不设界。
+        while not os.path.exists(cls.marker):
+            pass
+        cls.marker_appeared = True
+        #   前提（票 06）：产品自己报出那条活已经跑了至少 RUNNING_FLOOR_MS —— 不是"标记出现之后再睡
+        #   1 秒大概就够了"（那是这台机器忙不忙的镜像），而且这一格也正是下面 kill 判词读的那个地板。
+        cls.spin_running = wait_for_a_reading(
+            lambda: cls.host.ask({"op": "status"}),
+            lambda reading: (queue_facts(reading)[0] == "run_script"
+                             and queue_facts(reading)[3] >= RUNNING_FLOOR_MS))
         cls.wedged = cls.spin_thread.is_alive()
         #   同一条封面的另一面（也是下面那条"它由端口线程当场答"那个读数的基线）：宿主那条线程被卡住
         #   时，一条**控制类**请求（status）照样答得出来，并点名此刻在跑的那一条。
-        began = time.monotonic()
-        cls.wedged_status = cls.host.ask({"op": "status"}, timeout=60)
-        cls.wedged_status_seconds = time.monotonic() - began
+        cls.wedged_status = cls.host.ask({"op": "status"})
         cls.still_wedged_after_the_status = cls.spin_thread.is_alive()
-        began = time.monotonic()
-        cls.kill = cls.host.ask({"op": "kill"}, timeout=60)
-        cls.kill_seconds = time.monotonic() - began
-        cls.spin_thread.join(timeout=60)
+        cls.kill = cls.host.ask({"op": "kill"})
+        cls.spin_thread.join()
         cls.spun = answers.get("spin")
         #   杀完之后：什么都没有在跑的那一档（退出码 1），然后普通请求又答得出来（那条线程回来了）。
         cls.nothing = cls.host.ask({"op": "kill"})
         cls.after = cls.host.ask({"op": "run_script", "script": "1 + 1"})
-        print("[T138] kill on a host with no window: %.2fs, killed %s; the run-away script ended with"
-              " %s" % (cls.kill_seconds, (cls.kill.get("control") or {}).get("killed"),
+        print("[T138] kill on a host with no window: killed %s; the run-away script ended with"
+              " %s" % ((cls.kill.get("control") or {}).get("killed"),
                        fold((cls.spun or {}).get("traceback"), 200)))
 
     def test_the_hosts_thread_really_was_wedged(self):
@@ -624,9 +625,9 @@ class TheKillTakesDownARunAwayScriptTest(unittest.TestCase):
         self.assertEqual(as_int(self.wedged_status.get("exit_code")), 0,
                          "the status did not come back while the host's thread was stuck: %s"
                          % fold(self.wedged_status.get("refusal") or ""))
-        self.assertLess(self.wedged_status_seconds, KILL_WITHIN_SECONDS,
-                        "the status took %.1fs while the host's thread was stuck in an endless loop"
-                        % self.wedged_status_seconds)
+        #   票 06：那一条判据自己掐的 5 s 上界删掉了 —— "它没有等前面那一条"由**产品自报**的那两格
+        #   判（下面那两条形状判定读的 control_class_problems / 同一处点名），加上上面那条"答出来的
+        #   时候它**还**卡着"。
         running = (self.wedged_status.get("control") or {}).get("running")
         self.assertIsInstance(running, dict,
                               "the status named nothing that was running: %r"
@@ -639,7 +640,7 @@ class TheKillTakesDownARunAwayScriptTest(unittest.TestCase):
                          " one (%r vs %r)" % (running, (self.kill.get("control") or {}).get("killed")))
 
     def test_the_kill_contract_and_its_exit_codes_are_unchanged(self):
-        problems = kill_problems(self.kill, self.spun, self.kill_seconds)
+        problems = kill_problems(self.kill, self.spun)
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_host_answers_again_afterwards(self):
@@ -656,16 +657,20 @@ class TheKillTakesDownARunAwayScriptTest(unittest.TestCase):
         #   反证：喂一份"没点名它杀掉了什么"的 kill 答案 => 同一个判定必须红并点名那一格。
         silent = dict(self.kill)
         silent["control"] = dict(self.kill.get("control") or {}, killed=None)
-        problems = kill_problems(silent, self.spun, self.kill_seconds)
+        problems = kill_problems(silent, self.spun)
         self.assertTrue(problems, "a kill that named nothing passed => that criterion spins on nothing")
         self.assertIn("named nothing", "\n".join(problems))
 
-    def test_a_kill_that_took_too_long_is_red(self):
-        #   反证（另一头）：喂一份"等了 9 秒才答"的读数 => 同一个判定必须红并点名那个时长。
-        problems = kill_problems(self.kill, self.spun, KILL_WITHIN_SECONDS + 4.0)
+    def test_a_kill_that_waited_in_the_queue_is_red(self):
+        #   反证（另一头，票 06）：喂一份"它排在队伍里等到了"的 kill 答案（产品自报的 waited_polls /
+        #   waited_ms 都是非 0）⇒ 同一个判定必须红并点名绕过队列那一格 —— 判的仍然是同一件事
+        #   （"等被杀的那一条"不是 kill），只是不再由一个判据掐的秒数来判。
+        queued_like = dict(self.kill)
+        queued_like["queue"] = dict(self.kill["queue"], waited_ms=350, waited_polls=7)
+        problems = kill_problems(queued_like, self.spun)
         self.assertTrue(problems, "a kill that waited for the thing it kills passed => that criterion"
                                   " spins on nothing")
-        self.assertIn("took", "\n".join(problems))
+        self.assertIn("waited", "\n".join(problems))
 
 
 if __name__ == "__main__":

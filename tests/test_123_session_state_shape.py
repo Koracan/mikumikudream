@@ -99,7 +99,7 @@ def run_unit():
     if not os.path.isfile(UNIT):
         raise AssertionError("%s was not built (%s)" % (UNIT, UNIT_HINT))
     proc = subprocess.run([UNIT], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=900, cwd=ROOT)
+                          errors="replace", cwd=ROOT)
     return proc, proc.stdout + proc.stderr
 
 

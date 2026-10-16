@@ -44,17 +44,17 @@ DERIVED = os.path.join(TMP, "derived.ikgraph")
 DERIVED_MIKU = os.path.join(TMP, "derived-miku.ikgraph")
 
 
-def run_cli(*argv, timeout=900):
+def run_cli(*argv):
     if not os.path.isfile(CLI):
         raise unittest.SkipTest("the standalone producer %s is missing; build it with: mise run build" % CLI)
     env = dict(os.environ)
     for name in INJECTIONS:
         env.pop(name, None)
     return subprocess.run([CLI, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=ROOT, env=env)
+                          errors="replace", cwd=ROOT, env=env)
 
 
-def run_gui(*argv, env=None, timeout=900):
+def run_gui(*argv, env=None):
     environment = gui_environment()
     base = dict(os.environ)
     base["PATH"] = environment.qt_bin + os.pathsep + base.get("PATH", "")
@@ -64,7 +64,7 @@ def run_gui(*argv, env=None, timeout=900):
     for name, value in (env or {}).items():
         base[name] = value
     return subprocess.run([environment.exe, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=ROOT, env=base)
+                          errors="replace", cwd=ROOT, env=base)
 
 
 def gizmo_dump(name, ops, extra=(), env=None, model=LEG_PMX, motion=LEG_VMD, frame=ON_FRAME,

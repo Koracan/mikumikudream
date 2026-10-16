@@ -81,7 +81,6 @@ print("[t103] before=%s after=%s" % (os.path.getsize(before), os.path.getsize(af
 
 
 def run_gui(*argv, **kwargs):
-    timeout = kwargs.pop("timeout", 1800)
     extra = kwargs.pop("env", None) or {}
     if kwargs:
         raise TypeError("run_gui got surplus keyword arguments: %r" % (kwargs,))
@@ -94,7 +93,7 @@ def run_gui(*argv, **kwargs):
     for name, value in extra.items():
         env[name] = value
     return subprocess.run([environment.exe, *argv], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=timeout, env=env, cwd=ROOT)
+                          encoding="utf-8", errors="replace", env=env, cwd=ROOT)
 
 
 def os_path(name):
@@ -126,7 +125,7 @@ def timeline_dump(name, *argv, **kwargs):
     if motion:
         full += ["--motion", motion]
     full.extend(argv)
-    proc = run_gui(*full, env=kwargs.pop("env", None), timeout=kwargs.pop("timeout", 1800))
+    proc = run_gui(*full, env=kwargs.pop("env", None))
     if kwargs:
         raise TypeError("timeline_dump got surplus keyword arguments: %r" % (kwargs,))
     data = None
@@ -174,7 +173,7 @@ def edit_arm(name, *, preview, start=None):
             "--preview", preview]
     if start is not None:
         argv += ["--start", str(start)]
-    proc = run_gui(*argv, env={"T103_DIR": TMP, "T103_TAG": name, "T103_FRAME": "20"}, timeout=1800)
+    proc = run_gui(*argv, env={"T103_DIR": TMP, "T103_TAG": name, "T103_FRAME": "20"})
     before = os_path(name + "-before.jsonl")
     after = os_path(name + "-after.jsonl")
     return {"proc": proc, "before": before, "after": after,

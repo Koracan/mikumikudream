@@ -208,7 +208,7 @@ class CollectorModulesPutTheEnvironmentBackTest(unittest.TestCase):
         for name in COLLECTOR_MODULES:
             proc = subprocess.run([PYTHON, self.probe, os.path.join(HERE, name)],
                                   capture_output=True, text=True, encoding="utf-8",
-                                  errors="replace", timeout=900, cwd=ROOT, env=dict(os.environ))
+                                  errors="replace", cwd=ROOT, env=dict(os.environ))
             report = probe_report(proc, name)
             self.assertEqual(report["changed"], [],
                              "the environment did not go back to what it was before module %s ran: %s (%s of its own %s cases did not pass)"

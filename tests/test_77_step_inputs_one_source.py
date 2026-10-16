@@ -124,7 +124,7 @@ def substeps_probe_profile():
 def substeps_probe_cli(name, *argv):
     """跑一次 CLI 入口（这一节自己的一份：模块里已有的 probe_cli 是 physics_probe 专用的形状）。"""
     return subprocess.run([cli_exe(), name, *argv], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=900, cwd=ROOT)
+                          encoding="utf-8", errors="replace", cwd=ROOT)
 
 
 def probe_gui_dump(name, *argv):

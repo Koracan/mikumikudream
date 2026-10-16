@@ -157,16 +157,14 @@ def rm(path):
 
 
 def run_mmdm(*argv, **kwargs):
-    timeout = kwargs.pop("timeout", 900)
     if kwargs:
         raise TypeError("run_mmdm got unexpected keyword arguments: %r" % (kwargs,))
     return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=ROOT)
+                          errors="replace", cwd=ROOT)
 
 
 def run_gui(*argv, **kwargs):
     """窗口那一侧的 launcher：Qt 的 bin 前置进 PATH、固定 offscreen（不靠跑它的那台机器）。"""
-    timeout = kwargs.pop("timeout", 1800)
     extra = kwargs.pop("env", None) or {}
     if kwargs:
         raise TypeError("run_gui got unexpected keyword arguments: %r" % (kwargs,))
@@ -179,7 +177,7 @@ def run_gui(*argv, **kwargs):
         env.pop(name, None)
     env.update(extra)
     return subprocess.run([environment.exe, *argv], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=timeout, env=env, cwd=ROOT)
+                          encoding="utf-8", errors="replace", env=env, cwd=ROOT)
 
 
 def fields_of(stdout):
@@ -226,7 +224,7 @@ def strip_label(sentence):
 
 def api_json():
     proc = subprocess.run([MMDM, "--api-json"], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=600, cwd=ROOT)
+                          errors="replace", cwd=ROOT)
     if proc.returncode != 0:
         raise AssertionError("--api-json is not green (rc=%d): %s"
                              % (proc.returncode, fold(proc.stdout + proc.stderr)))

@@ -113,13 +113,13 @@ def reusable(argv, ops):
     return not any(arg in PRODUCT_MODES for arg in argv)
 
 
-def launch(program, argv, env, timeout, ops):
+def launch(program, argv, env, ops):
     key = launch_key(program, argv, env)
     for recorded, proc in LAUNCHES.get(key, ()):
         if recorded == ops:
             return proc
     proc = subprocess.run([program, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, env=env, cwd=ROOT)
+                          errors="replace", env=env, cwd=ROOT)
     if reusable(argv, ops):
         LAUNCHES.setdefault(key, []).append((ops, proc))
     return proc
@@ -138,7 +138,6 @@ def probe_env(platform, extra):
 
 
 def run_probe(*ops, **kwargs):
-    timeout = kwargs.pop("timeout", 900)
     platform = kwargs.pop("platform", "offscreen")
     extra = kwargs.pop("env", None) or {}
     shot = kwargs.pop("shot", None)
@@ -154,16 +153,15 @@ def run_probe(*ops, **kwargs):
     if shot is not None:
         argv += ["--shot", shot]
     program, env = probe_env(platform, extra)
-    return launch(program, argv, env, timeout, tuple(ops))
+    return launch(program, argv, env, tuple(ops))
 
 
 def run_gui(*argv, **kwargs):
-    timeout = kwargs.pop("timeout", 600)
     platform = kwargs.pop("platform", "offscreen")
     if kwargs:
         raise TypeError("run_gui got surplus keyword arguments: %r" % (kwargs,))
     program, env = probe_env(platform, {})
-    return launch(program, argv, env, timeout, ())
+    return launch(program, argv, env, ())
 
 
 def text_of(proc):
@@ -275,7 +273,7 @@ def viewport_size_of(platform, profile=None):
     profile 要给的话，那一次探针也跑在同一档下（见 NO_WORLD）：尺寸本身跟档位无关，但两次启动要是
     跑在不同的档上，量出来的面板宽度就可能不是拾取那一次的宽度。
     """
-    proc = run_probe(*(FIXTURE + ["frame:5"]), platform=platform, profile=profile, timeout=900)
+    proc = run_probe(*(FIXTURE + ["frame:5"]), platform=platform, profile=profile)
     if proc.returncode != 0:
         raise AssertionError("the probe that measures the viewport went red:\n%s" % text_of(proc))
     boxes = re.findall(r"viewport=(\d+)x(\d+)", proc.stdout)
@@ -479,7 +477,7 @@ class RealWindowPickTest(ProbeCase):
         cls.pixel, cls.size = pick_pixel("windows", profile=NO_WORLD)
         cls.ops = ["open-model:" + PICK_MODEL, "open-motion:" + PICK_MOTION,
                    "pick:%d,%d" % cls.pixel]
-        cls.proc = run_probe(*cls.ops, platform="windows", profile=NO_WORLD, timeout=900)
+        cls.proc = run_probe(*cls.ops, platform="windows", profile=NO_WORLD)
         cls.blob = text_of(cls.proc)
 
     def test_the_probe_is_green_and_it_is_a_real_window(self):
@@ -512,7 +510,7 @@ class WindowShotTest(ProbeCase):
         cls.out = tmp_path("window-shot-frame5.png")
         _rm(cls.out)
         cls.ops = FIXTURE + ["frame:5"]
-        cls.proc = run_probe(*cls.ops, platform="windows", profile=NO_WORLD, shot=cls.out, timeout=900)
+        cls.proc = run_probe(*cls.ops, platform="windows", profile=NO_WORLD, shot=cls.out)
         cls.blob = text_of(cls.proc)
 
     def test_the_real_window_shot_is_written_and_the_report_matches_the_file(self):
@@ -541,7 +539,7 @@ class WindowShotTest(ProbeCase):
     def test_the_shot_without_a_session_is_refused_by_name(self):
         out = tmp_path("must-not-exist-no-session.png")
         _rm(out)
-        proc = run_probe("trigger:mmdm_action_new_project", platform="windows", shot=out, timeout=900)
+        proc = run_probe("trigger:mmdm_action_new_project", platform="windows", shot=out)
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 1, blob)
         self.assertIn("--shot", blob, blob)
@@ -562,7 +560,7 @@ class WindowShotTest(ProbeCase):
         out = tmp_path("must-not-exist-zero-size.png")
         _rm(out)
         proc = run_probe(*(FIXTURE + ["frame:5"]), shot=out, platform="windows",
-                         env={"MMDM_WINDOW_ZERO_VIEWPORT": "1"}, timeout=900)
+                         env={"MMDM_WINDOW_ZERO_VIEWPORT": "1"})
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 1, blob)
         self.assertIn("size zero", blob, blob)

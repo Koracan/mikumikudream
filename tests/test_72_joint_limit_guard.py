@@ -117,7 +117,7 @@ def run_bake(model, motion, tag, end=END, preroll=None):
     if motion:
         argv += ["--motion", motion]
     proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          cwd=ROOT, timeout=1800)
+                          cwd=ROOT)
     if proc.returncode != 0:
         raise AssertionError("bake failed (%s):\n%s" % (tag, (proc.stdout or "") + (proc.stderr or "")))
     frames = {}

@@ -261,7 +261,7 @@ def cell_in(text):
     return match.group(1) if match else ""
 
 
-def run_script_entry(argv, timeout=900):
+def run_script_entry(argv):
     """脚本入口一次真跑（离屏：把 Qt 的 bin 目录前置进 PATH）。"""
     environment = gui_environment()
     env = dict(os.environ)
@@ -270,12 +270,12 @@ def run_script_entry(argv, timeout=900):
     for name in ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_UI_LANG", "MMDM_UI_LANG_CLICKS"):
         env.pop(name, None)
     return subprocess.run([environment.exe] + list(argv), capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=timeout, env=env, cwd=ROOT)
+                          encoding="utf-8", errors="replace", env=env, cwd=ROOT)
 
 
 def run_api_json():
     proc = subprocess.run([MMDM, "--api-json"], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=300, cwd=ROOT)
+                          errors="replace", cwd=ROOT)
     if proc.returncode != 0:
         raise AssertionError("mmdm --api-json did not judge yes (rc=%d): %s" % (proc.returncode, text_of(proc)))
     return json.loads(proc.stdout)

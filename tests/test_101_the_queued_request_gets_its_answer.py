@@ -33,7 +33,6 @@ import shutil
 import subprocess
 import sys
 import threading
-import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -43,6 +42,11 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 from windowless_host_support import PortOnAHostWithNoWindow   # noqa: E402 —— 那台没有窗口的宿主
+#   票 06：那条"长活真的在飞"的前提读的是**产品自报**的那两格。
+from control_port_support import (  # noqa: E402
+    queue_facts,
+    wait_for_a_reading,
+)
 
 import tmp_root
 
@@ -97,7 +101,7 @@ def stage_package():
     return PACKAGE
 
 
-def wrapper_call(argv, data, stdin=None, timeout=900):
+def wrapper_call(argv, data, stdin=None):
     """跑一次包装程序（包形状那棵树里的那一份），数据根指到那台宿主自己的数据根。"""
     env = dict(os.environ)
     for name in list(env):
@@ -106,17 +110,7 @@ def wrapper_call(argv, data, stdin=None, timeout=900):
     env["MMDM_DATA_DIR"] = data
     return subprocess.run([sys.executable, os.path.join(PACKAGE, "mcp", "mmdm-mcp.py")] + list(argv),
                           input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
-                          cwd=TMP, timeout=timeout)
-
-
-def wait_for(path, timeout):
-    """等一个标记文件出现（它出现 = 那段脚本真的跑到那一行了）。-> 它出现过吗。"""
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        if os.path.isfile(path):
-            return True
-        time.sleep(0.05)
-    return False
+                          cwd=TMP)
 
 
 def setUpModule():
@@ -134,11 +128,10 @@ class TheQueuedRequestGetsItsAnswerTest(unittest.TestCase):
     #: 判据读的那个下界：**端口自报的** queue.waited_ms 必须大于它。120000 ms 就是环境拆掉
     #: 「半关 + 空闲」那条连接的那个常数（ADR-0034）。
     WAITING_FLOOR_MS = 120000
-    #: 那条活自己至少跑了多久（墙上时间，控制组：证明它真的是一条长活）。
-    SHORTEST_LONG_TASK_SECONDS = 200.0
-    #: 第一条请求自己等窗口线程的上界：它是**第一条**，所以它几乎没等 —— 这一条与上面那个下界成
-    #: 对，说明「等了两分钟以上」这件事真的落在排在后面那条请求身上，而不是这一格本来就会报大数。
-    FIRST_REQUEST_WAIT_CEILING_MS = 20000
+    #   票 06："那条活至少跑了 200 秒"（判据自己掐的表）与"第一条请求等的上界 20 s"（一个**时长型
+    #   读数的上界**）两条都删掉了。同一件事现在由两格**产品自报**的计数分开：排队那条的
+    #   queue.waited_ms 必须大于 120000（它真的等了两个多分钟 ⇒ 那条长活真的占住了那么久），而
+    #   两条**先后**由 queue.started 的差恰好 1 定住（见下面那条断言）。
 
     @classmethod
     def setUpClass(cls):
@@ -159,23 +152,25 @@ class TheQueuedRequestGetsItsAnswerTest(unittest.TestCase):
         cls.long_result = {}
 
         def run_long():
-            began = time.monotonic()
             try:
                 cls.long_result["proc"] = wrapper_call(["py", "-"], cls.data, stdin=code.encode("utf-8"))
             except Exception as exc:      # noqa: BLE001 —— 失败要看得见，但别让线程把它吞掉
                 cls.long_result["error"] = "%r" % (exc,)
-            cls.long_result["seconds"] = time.monotonic() - began
 
         cls.long_thread = threading.Thread(target=run_long, daemon=True)
         cls.long_thread.start()
-        cls.marker_appeared = wait_for(MARKER, 120)
+        #   票 06：这一处原来等的是那个标记文件（带一个 120 s 的界）。现在等的是**产品自报**的事实：
+        #   端口自己那一格点名那条长活**正在跑**（control.running）。它把两种结局分开：那条长活真的
+        #   占住了窗口线程 / 它根本没起来（等不到由 runner 那道停滞检测收走，整块记未判定）。那个标记
+        #   文件仍然判（下面那条控制组的断言读它），只是不再由判据掐着表等它。
+        cls.long_running = wait_for_a_reading(
+            lambda: cls.port.ask_json({"op": "status"}),
+            lambda reading: queue_facts(reading)[0] == "run_script")
 
         #   ---- ② 它还在跑的时候：第二条**普通的**（排队的）请求 ----
-        began = time.monotonic()
         cls.queued_proc = wrapper_call(["py", "1 + 1\n"], cls.data)
-        cls.queued_seconds = time.monotonic() - began
 
-        cls.long_thread.join(timeout=600)
+        cls.long_thread.join()
         cls.long_proc = cls.long_result.get("proc")
         #   判据判的是行为与那两条答案里的数字（不是这一行字）；这一行只是把这一次真跑的读数写进
         #   结果文件的模块记录里，供回报与事后对账读（同族先例：test_43 的 [t43][NOTE]）。
@@ -189,10 +184,11 @@ class TheQueuedRequestGetsItsAnswerTest(unittest.TestCase):
 
     @classmethod
     def reading_text(cls):
-        """这一次真跑的两条读数：**端口自己报的** queue.waited_ms，以及那条活的墙上时间。"""
-        parts = ["the long script ran %.1fs" % cls.long_result.get("seconds", 0.0)]
+        """这一次真跑的两条读数：**端口自己报的**那几格（那条被点名的 op 与两条的 waited_ms）。"""
+        parts = ["the port named the long one as running when the second request went out: %r"
+                 % (queue_facts(cls.long_running)[0],)]
         for label, proc, seconds in (("the long request", cls.long_proc, None),
-                                     ("the request queued behind it", cls.queued_proc, cls.queued_seconds)):
+                                     ("the request queued behind it", cls.queued_proc, None)):
             if proc is None or not as_text(proc.stdout).strip():
                 parts.append("%s: no answer at all (rc=%r, the wrapper said: %s)"
                              % (label, None if proc is None else proc.returncode,
@@ -204,9 +200,8 @@ class TheQueuedRequestGetsItsAnswerTest(unittest.TestCase):
                 parts.append("%s: that answer is not one JSON object (%s)" % (label, exc))
                 continue
             queue = answer.get("queue") if isinstance(answer.get("queue"), dict) else {}
-            parts.append("%s: exit_code=%r waited_ms=%r (the call itself took %s)"
-                         % (label, answer.get("exit_code"), queue.get("waited_ms"),
-                            "%.1fs" % seconds if seconds is not None else "that long"))
+            parts.append("%s: exit_code=%r waited_ms=%r"
+                         % (label, answer.get("exit_code"), queue.get("waited_ms")))
         return "; ".join(parts)
 
     #   ---- 读答案的那根管子：没拿到答案时**具名失败**，并把包装程序自己说的那句带出来 ----
@@ -223,16 +218,17 @@ class TheQueuedRequestGetsItsAnswerTest(unittest.TestCase):
     #   ---- 控制组：那条活真的是一条长活，而且它自己那条答案也回来了 ----
 
     def test_the_long_task_really_ran_and_occupied_the_window(self):
+        #   前提（票 06：读的是**产品自报**的那一格，不是判据掐的表）：发第二条请求之前端口自己点名
+        #   那条长活正在跑（control.running = run_script）。
+        self.assertEqual(queue_facts(self.long_running)[0], "run_script",
+                         "the port never named that long request as the one running, so nothing "
+                         "occupied the window and this class judges nothing: %r" % (self.long_running,))
         self.assertNotIn("error", self.long_result, "the long call never came back: %s"
                          % self.long_result.get("error"))
-        self.assertTrue(self.marker_appeared,
-                        "the long script never reached its first line (%s did not appear) => nothing "
+        self.assertTrue(os.path.isfile(MARKER),
+                        "the long script never reached its first line (%s is not on disk) => nothing "
                         "occupied the window and this class judges nothing: %s"
                         % (MARKER, self.long_result.get("error")))
-        self.assertGreaterEqual(self.long_result.get("seconds", 0.0),
-                                self.SHORTEST_LONG_TASK_SECONDS,
-                                "the long call came back after %.1fs: that was not the long request this "
-                                "criterion needs" % self.long_result.get("seconds", 0.0))
         long_answer = self.answer_of("long request", self.long_proc)
         self.assertEqual(self.long_proc.returncode, 0,
                          "the long request itself did not get its answer (rc=%r): %s"
@@ -273,14 +269,16 @@ class TheQueuedRequestGetsItsAnswerTest(unittest.TestCase):
                            "nobody reads (ADR-0034); the wrapper exited %r and said: %s"
                            % (waited, self.WAITING_FLOOR_MS, self.queued_proc.returncode,
                               fold(as_text(self.queued_proc.stderr))))
-        #   成对的那一半：**第一条**请求几乎没等 —— 于是「等了两分钟以上」这件事真的落在排在后面那条
+        #   成对的那一半（票 06：原来这里是"第一条的 waited_ms 不许超过 20 s"，一个**时长型读数的
+        #   上界**）：**次序**由两格产品自报的计数定住 —— 排队那条的 queue.started 恰好比长活那条大
+        #   1（两条之间没有第三条请求跑起来过）。于是「等了两分钟以上」这件事只可能落在排在后面那条
         #   请求身上，而不是这一格本来就会报一个大数。
         first = self.answer_of("long request", self.long_proc).get("queue")
         self.assertIsInstance(first, dict, "the long answer carries no queue block: %r" % (first,))
-        self.assertLessEqual(first.get("waited_ms"), self.FIRST_REQUEST_WAIT_CEILING_MS,
-                             "the first request reports having waited %r ms too: then this criterion "
-                             "cannot tell the request that queued behind it from the one that did not"
-                             % (first.get("waited_ms"),))
+        self.assertEqual(int(queued["queue"]["started"]) - int(first["started"]), 1,
+                         "the request that reports that wait is not the one that started right after "
+                         "the long one (started %r vs %r), so this criterion cannot tell it from another"
+                         % (queued["queue"].get("started"), first.get("started")))
 
 
 if __name__ == "__main__":

@@ -29,7 +29,6 @@ import math
 import os
 import subprocess
 import sys
-import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -208,16 +207,12 @@ class ReplayFidelityTest(unittest.TestCase):
         truth_path = os.path.join(out, "gt.jsonl")
         product = os.path.join(out, vmd_name(MODEL))
 
-        started = time.perf_counter()
         bake(name, "--physics", "on", "--ground-truth", truth_path)
-        baked_seconds = time.perf_counter() - started
 
         replay_path = os.path.join(out, "replay.jsonl")
-        started = time.perf_counter()
         replay = run_mmdm("dump_bones", "--model", MODEL, "--motion", product, "--output", replay_path,
                           "--start", str(START), "--end", str(END))
         self.assertEqual(replay.returncode, 0, "dump_bones failed:\n%s" % combined(replay))
-        replayed_seconds = time.perf_counter() - started
 
         truth = load_world_matrices(truth_path)
         played = load_world_matrices(replay_path)
@@ -242,8 +237,8 @@ class ReplayFidelityTest(unittest.TestCase):
         # 诊断（不决定任何判据）：这一跑里哪根骨扛着最坏值 —— 付与源那一侧写回的是**旋转**，
         # 所以"移动付与子"与"回転付与子"两臂的读数不是一回事，报告里必须能分开读。
         print("[T45] frames %d..%d, %d bones, %d samples compared, worst world-matrix deviation %.6e at %s "
-              "(tol %.6e); bake %.2fs + replay %.2fs"
-              % (START, END, len(bones), common, worst, key, tolerance, baked_seconds, replayed_seconds))
+              "(tol %.6e)"
+              % (START, END, len(bones), common, worst, key, tolerance))
         print("[T45-PER-BONE] " + "; ".join(
             "%s worst %.3e, moved %.3f" % (bone, per_bone[bone], moving[bone]) for bone in bones))
         print("[T45-DIST] %d samples ascending: worst %.6e, p99 %.6e, median %.6e; %d sample(s) > 1e-6, "

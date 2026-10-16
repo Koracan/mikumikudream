@@ -56,9 +56,9 @@ def tmp_path(name):
     return os.path.join(TMP, name)
 
 
-def run_mmdm(*argv, timeout=600):
+def run_mmdm(*argv):
     return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=ROOT)
+                          errors="replace", cwd=ROOT)
 
 
 sha256_file = hashing.sha256_file

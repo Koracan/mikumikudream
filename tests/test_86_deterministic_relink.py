@@ -116,7 +116,7 @@ def run_build(env):
     try:
         proc = subprocess.run(BUILD_COMMAND, cwd=ROOT, env=env,
                               capture_output=True, text=True, encoding="utf-8",
-                              errors="replace", timeout=BUILD_TIMEOUT)
+                              errors="replace")
     except (OSError, subprocess.SubprocessError) as exc:
         return 1, "cannot run %s: %s" % (" ".join(BUILD_COMMAND), exc)
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")

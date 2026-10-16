@@ -531,7 +531,9 @@ class TheClientGetsAResponseTest(unittest.TestCase):
         warnings = port_warnings()
         response = self.port.ask_json({"op": "run_script", "script": "1 + 1"})
         after = self.port.ask_json({"op": "status"})
-        time.sleep(0.2)      # 让 stdout/stderr 那根管子把它该收的收完
+        #   票 06：这里原来睡 0.2 s"让 stdout/stderr 那根管子把它该收的收完"。那一处删掉了：这一条
+        #   读的是**不存在**的东西（新警告行），而这一份读数取在又一条请求/答案来回**之后** —— 谁要
+        #   真写下了那一行，它就在这根管子前面；等它不是一件"再等一会儿"的事，是一个不可能等到的事件。
         self.assertEqual(response["exit_code"], 0,
                          "the ordinary request did not run: %s"
                          % fold(response.get("refusal") or response["text"]))
@@ -558,8 +560,8 @@ class TheClientGetsAResponseTest(unittest.TestCase):
 
     def test_connecting_to_a_port_nobody_reports_is_red(self):
         #   控制组：报出来的那个端口确实是**我们连上的那个** —— 拿一个没人报的端口连，必然连不上。
+        #   （票 06：这里原来有一个 3 s 的 socket 超时；连回环上一个没人在听的号当场就回，判据不设界。）
         with socket.socket() as probe:
-            probe.settimeout(3)
             with self.assertRaises((ConnectionRefusedError, OSError)):
                 probe.connect(("127.0.0.1", 1))
         self.assertGreater(self.port.port, 1,
@@ -704,8 +706,8 @@ class ThePortBindsLoopbackOnlyTest(unittest.TestCase):
         return sorted(found)
 
     def connect_fails(self, address):
+        #   票 06：连的是**这台机器自己**的一个地址 + 一个没人在听的号 ⇒ connect 当场就回（不设界）。
         with socket.socket() as probe:
-            probe.settimeout(3)
             try:
                 probe.connect((address, self.port.port))
             except OSError:

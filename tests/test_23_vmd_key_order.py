@@ -82,9 +82,9 @@ def sha256_of(path):
     return hashing.sha256_bytes(read_bytes(path))
 
 
-def run_mmdm(*argv, timeout=300):
+def run_mmdm(*argv):
     return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=ROOT)
+                          errors="replace", cwd=ROOT)
 
 
 def bone_record(name, frame, position):
@@ -206,7 +206,7 @@ class FileLevelRoundTripTest(unittest.TestCase):
         cls.files = [mmd_authored(*CAM_AUTHORED_REL), mmd_authored(*CAM_AUTHORED_2_REL)]
         cls.files += [os.path.join(FIXTURES, name + ".vmd") for name in SAMPLES]
         proc = subprocess.run([IO_SELFTEST, WORK + "-selftest", *cls.files], capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", timeout=900)
+                              encoding="utf-8", errors="replace")
         print(proc.stdout)
         cls.proc = proc
 
@@ -252,7 +252,7 @@ class HandmadeWorstCaseTest(unittest.TestCase):
         with open(cls.path, "wb") as handle:
             handle.write(cls.bytes)
         cls.proc = subprocess.run([IO_SELFTEST, WORK + "-worst", cls.path], capture_output=True, text=True,
-                                  encoding="utf-8", errors="replace", timeout=300)
+                                  encoding="utf-8", errors="replace")
 
     def test_the_sample_has_discriminating_power(self):
         frames = [30, 0, 15, 0]
@@ -337,7 +337,7 @@ class TheJudgementWasNotRelaxedTest(unittest.TestCase):
         shutil.rmtree(out_dir, ignore_errors=True)
         os.makedirs(out_dir, exist_ok=True)
         proc = subprocess.run([IO_SELFTEST, out_dir, self.visible_path], capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", timeout=900)
+                              encoding="utf-8", errors="replace")
         text = proc.stdout + proc.stderr
         self.assertNotEqual(proc.returncode, 0, "a file that cannot hold it was taken for byte-for-byte reproducible (the self-check has no teeth)")
         self.assertIn("[FAIL]", text)

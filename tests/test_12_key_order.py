@@ -12,7 +12,7 @@ class MotionSamplerKeyOrderUnitTest(unittest.TestCase):
     def test_unit_target_is_built_and_passes(self):
         self.assertTrue(os.path.exists(UNIT), "the unit test target was not built: %s" % UNIT)
         proc = subprocess.run([UNIT], capture_output=True, text=True, encoding="utf-8",
-                              errors="replace", timeout=60)
+                              errors="replace")
         print(proc.stdout, end="")
         self.assertIn("15/15 检查通过", proc.stdout)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)

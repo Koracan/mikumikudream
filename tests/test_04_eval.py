@@ -84,9 +84,9 @@ ANALYTIC_TOL = 1e-4
 EXACT_TOL = 1e-5
 
 
-def run_mmdm(*argv, timeout=600):
+def run_mmdm(*argv):
     return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=ROOT)
+                          errors="replace", cwd=ROOT)
 
 
 def write_build(name, data):
@@ -1200,7 +1200,7 @@ def saba_dump(out_name, pmx, vmd, start, end, extra=()):
         os.remove(out)
     proc = subprocess.run([dump_exe, "--pmx", pmx, "--vmd", vmd, "--start", str(start), "--end", str(end),
                            "--out", out, *extra], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=1800, cwd=os.path.dirname(dump_exe))
+                          errors="replace", cwd=os.path.dirname(dump_exe))
     if proc.returncode != 0 or not os.path.exists(out):
         raise AssertionError("saba_dump failed (%s): %s" % (proc.returncode, proc.stdout + proc.stderr))
     return out
@@ -1211,7 +1211,7 @@ def oracle_compare(a, b, tol, extra=()):
     _dump_exe, compare = saba_oracle_paths()
     report_path = os.path.join(TMP, "t04_compare_report.json")
     proc = subprocess.run([saba_python(), compare, a, b, "--tol", repr(tol), "--json", report_path, *extra],
-                          capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800)
+                          capture_output=True, text=True, encoding="utf-8", errors="replace")
     report = json.loads(read_text(report_path))
     return proc.returncode, proc.stdout, report
 

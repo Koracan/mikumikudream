@@ -54,8 +54,7 @@ def probe_run(name, *argv):
         os.remove(path)
     proc = subprocess.run([cli_exe(), "physics_probe", "--synthetic", "chain-clean",
                            "--frames", str(PROBE_FRAMES), "--output", path, *argv],
-                          capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=600, cwd=ROOT)
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=ROOT)
     data = None
     if os.path.isfile(path):
         with open(path, encoding="utf-8") as handle:
@@ -245,8 +244,7 @@ def seam_probe(name, mode=None, frame=INJECT_INDEX, extra=()):
             argv += ["--inject_input_frame", str(frame)]
     argv += ["--output", path]
     argv += list(extra)
-    proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=600, cwd=ROOT)
+    proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=ROOT)
     data = None
     if os.path.isfile(path):
         with open(path, encoding="utf-8") as handle:

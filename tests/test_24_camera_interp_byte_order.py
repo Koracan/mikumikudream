@@ -168,7 +168,7 @@ class CameraInterpByteOrderTest(unittest.TestCase):
         shutil.rmtree(WORK, ignore_errors=True)
         os.makedirs(WORK, exist_ok=True)
         proc = subprocess.run([MMDM, "generate_fixtures", "--output-dir", WORK],
-                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
+                              capture_output=True, text=True, encoding="utf-8", errors="replace")
         if proc.returncode != 0:
             raise AssertionError("generate_fixtures failed: %s%s" % (proc.stdout, proc.stderr))
 
@@ -225,7 +225,7 @@ class CameraInterpByteOrderTest(unittest.TestCase):
         shutil.rmtree(out_dir, ignore_errors=True)
         os.makedirs(out_dir, exist_ok=True)
         proc = subprocess.run([IO_SELFTEST, out_dir], capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", timeout=600)
+                              encoding="utf-8", errors="replace")
         blob = (proc.stdout or "") + (proc.stderr or "")
         camera_lines = [line for line in blob.splitlines() if "camera" in line.lower()]
         self.assertEqual(proc.returncode, 0,

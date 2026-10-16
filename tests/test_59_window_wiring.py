@@ -168,7 +168,6 @@ ACTION_COUNT = re.compile(r"^\[OK\] gui window probe: actions=(?P<actions>\d+) o
 
 def run_probe(*ops, **kwargs):
     """一次窗口调用跑**一串** op（探针逐 op 打一行状态读数，断言读那一串的逐 op 读数）。"""
-    timeout = kwargs.pop("timeout", 900)
     extra = kwargs.pop("env", None) or {}
     profile = kwargs.pop("profile", "none")
     if kwargs:
@@ -178,7 +177,7 @@ def run_probe(*ops, **kwargs):
         argv += ["--profile", profile]
     for op in ops:
         argv += ["--op", op]
-    return run_raw(*argv, timeout=timeout, env=extra)
+    return run_raw(*argv, env=extra)
 
 
 def run_raw(*argv, **kwargs):
@@ -189,7 +188,6 @@ def run_raw(*argv, **kwargs):
     第二次那一次冷启（进程创建 + 映像加载 ≈ 0.1-1.2s，且是并行争用的来源）买不到新信息。
     **落产物 / 截图 / 写工程的那类不进记忆**：第二次调用要的是**新产物**（`PRODUCT_MODES`）。
     """
-    timeout = kwargs.pop("timeout", 300)
     extra = kwargs.pop("env", None) or {}
     if kwargs:
         raise TypeError("run_raw got unexpected keyword arguments: %r" % (kwargs,))
@@ -205,7 +203,7 @@ def run_raw(*argv, **kwargs):
     if key in SAME_COMMAND:
         return SAME_COMMAND[key]
     proc = subprocess.run([environment.exe, *argv], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=timeout, env=env, cwd=ROOT)
+                          encoding="utf-8", errors="replace", env=env, cwd=ROOT)
     if not produces_product(argv):
         SAME_COMMAND[key] = proc
     return proc
@@ -352,7 +350,7 @@ REGISTRY_EXE = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.e
 
 def registry_operators():
     proc = subprocess.run([REGISTRY_EXE, "--api-json"], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=300, cwd=ROOT)
+                          encoding="utf-8", errors="replace", cwd=ROOT)
     if proc.returncode != 0:
         raise AssertionError("--api-json does not run (rc=%d): %s" % (proc.returncode, text_of(proc)))
     return {entry.get("name") for entry in json.loads(proc.stdout).get("operators", [])}

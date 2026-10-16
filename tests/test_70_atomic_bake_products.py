@@ -249,11 +249,10 @@ def probe_steps(proc):
 
 
 def run_cli(*argv, **kwargs):
-    timeout = kwargs.pop("timeout", 1800)
     if kwargs:
         raise TypeError("run_cli got surplus keyword arguments: %r" % (kwargs,))
     return subprocess.run([cli_exe(), *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, env=probe_env(), cwd=ROOT)
+                          errors="replace", env=probe_env(), cwd=ROOT)
 
 
 def cli_bake(model, motion, out_dir):
@@ -466,7 +465,7 @@ class TwoProcessesOneRelativeTargetTest(unittest.TestCase):
              "--model", cls.model, "--motion", cls.motion, "--profile", "none", "--scrub", "0",
              "--project-write-motion", cls.materialized],
             capture_output=True, text=True, encoding="utf-8", errors="replace", env=probe_env(),
-            cwd=ROOT, timeout=3600)
+            cwd=ROOT)
         if cls.materialize.returncode != 0:
             raise AssertionError("could not materialize the motion bytes the CLI command needs:\n%s" % text_of(cls.materialize))
 
@@ -494,12 +493,12 @@ class TwoProcessesOneRelativeTargetTest(unittest.TestCase):
                 root, ["open-model:" + cls.model_abs, "open-motion:" + cls.motion_abs,
                        "export-baked-vmd:out.vmd"],
                 os.path.join(TMP, "probe-%d.log" % index)))
-        cls.cli_out, _ = cls.cli.communicate(timeout=7200)
+        cls.cli_out, _ = cls.cli.communicate()
         for proc in cls.probes:
-            proc.wait(timeout=7200)
+            proc.wait()
         for watcher in (cls.watcher, cls.gui_watcher):
             watcher.stop()
-            watcher.join(timeout=60)
+            watcher.join()
         if os.path.isfile(cls.cli_product):
             cls.cli_size, cls.cli_sha = read_back(cls.cli_product)[1][:2]
         else:

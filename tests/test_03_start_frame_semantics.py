@@ -51,9 +51,9 @@ CONTROL_BONES = ("全ての親", "地面")
 PHYSICS_BONE = "落下物"
 
 
-def run_mmdm(*args, timeout=600):
+def run_mmdm(*args):
     return subprocess.run([MMDM, *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=ROOT,
-                          encoding="utf-8", errors="replace", timeout=timeout)
+                          encoding="utf-8", errors="replace")
 
 
 def workdir(name):

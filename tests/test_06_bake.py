@@ -3,7 +3,6 @@ import os
 import struct
 import subprocess
 import sys
-import time
 import unittest
 
 import tmp_root
@@ -542,18 +541,14 @@ class RealAssetReplayFidelityTest(unittest.TestCase):
         # （所以比的是"同一次烘焙"的产物与真值，不是两次跑）。显式给出的这四样与
         # build/factprobe/small_timings.py 记的那条真资产命令行逐字相同（--profile stable / --physics on /
         # --substeps 2；在数值上等同内置默认，见 test_builtin_default_matches_the_named_stable_profile）。
-        started = time.perf_counter()
         bake(name, model, motion, start, end, "--profile", "stable", "--physics", "on", "--substeps", "2",
              "--ground-truth", truth_path)
-        baked_seconds = time.perf_counter() - started
 
         # 重放走夹具那条的同一个出口：dump_bones（不带 --profile ⇒ 不跑物理，就是把产物的键当动作读一遍）
         replay_path = os.path.join(out, "replay.jsonl")
-        started = time.perf_counter()
         replay = run_mmdm("dump_bones", "--model", model, "--motion", product, "--output", replay_path,
                           "--start", str(start), "--end", str(end))
         self.assertEqual(replay.returncode, 0, "dump_bones failed:\n%s" % combined(replay))
-        replayed_seconds = time.perf_counter() - started
 
         truth = load_world_matrices(truth_path)
         played = load_world_matrices(replay_path)
@@ -574,9 +569,8 @@ class RealAssetReplayFidelityTest(unittest.TestCase):
         # 只有分布能把这两种情形分开，也才答得出"以后会不会因为浮点噪声假红"。
         # 两条 print 都放在断言**之前**：红了也要看得见这两个数。
         print("[T06-REAL] frames %d..%d, %d bones, %d samples compared, worst world-matrix deviation "
-              "%.6e at %s (tol %.6e); bake %.2fs + replay %.2fs"
-              % (start, end, len({bone for _frame, bone in truth}), common, worst, key, tolerance,
-                 baked_seconds, replayed_seconds))
+              "%.6e at %s (tol %.6e)"
+              % (start, end, len({bone for _frame, bone in truth}), common, worst, key, tolerance))
         print("[T06-REAL-DIST] %d samples ascending: worst %.6e, p99 %.6e, median %.6e; "
               "%d sample(s) > 1e-6, %d sample(s) > 1e-5 (tol %.6e, i.e. %.2f x worst)"
               % (len(deviations), deviations[-1], at(0.99), at(0.50),

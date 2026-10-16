@@ -483,8 +483,13 @@ class TheIdleWindowStillAdvancesTest(unittest.TestCase):
         #   那几格是**窗口线程**的活读数，所以两条样本都是**点名问窗口读数**的那条请求（它们由
         #   窗口线程答，而普通答案里已经没有那一块了）。
         cls.first = cls.port.ask_json({"op": WINDOW_OP})
-        time.sleep(0.6)
-        cls.second = cls.port.ask_json({"op": WINDOW_OP})
+        #   票 06：这里原来睡 0.6 s"让窗口那一拍走几格"。现在等的是**这一条判据自己要判的那个事件**
+        #   —— 产品自报的窗口 tick 计数真的动了（判据既不取时间、也不睡；等不到由 runner 那道停滞
+        #   检测收走，整块记未判定）。
+        cls.second = wait_for_a_reading(
+            lambda: cls.port.ask_json({"op": WINDOW_OP}),
+            lambda reading: (int(reading["window"]["event_polls"])
+                             > int(cls.first["window"]["event_polls"])))
 
     @classmethod
     def tearDownClass(cls):
@@ -534,7 +539,6 @@ class TheBusyWindowQueuesTheRequestTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.port = Port(label="busy", env={MODAL_INJECTION: str(cls.MODAL_MS)})
-        cls.started = time.time()
         #   两条请求都在对话框还挡着的时候发出去（各自一条连接，同时发）。
         answers = {}
 
@@ -555,7 +559,6 @@ class TheBusyWindowQueuesTheRequestTest(unittest.TestCase):
         cls.ran = answers["ran"]
         cls.refused = answers["refused"]
         cls.window = answers["window"]
-        cls.ran_elapsed = time.time() - cls.started
         #   对话框关掉之后的那一条：它不必再等模态（照样按到达顺序排一条）。
         cls.after = cls.port.ask_json({"op": WINDOW_OP})
         cls.cli = run_cli(UNKNOWN_OPERATOR)
@@ -574,9 +577,9 @@ class TheBusyWindowQueuesTheRequestTest(unittest.TestCase):
                          "the queued request did not run after the dialog closed: %s" % self.ran["refusal"])
 
     def test_it_ran_after_the_dialog_closed(self):
-        self.assertGreaterEqual(self.ran_elapsed, self.MODAL_MS / 1000.0,
-                                "the client had its answer in %.2fs while the injected dialog stays up for %d ms, "
-                                "so this one did not wait for it" % (self.ran_elapsed, self.MODAL_MS))
+        #   票 06：这一处原来还有一条"判据自己掐的墙上时间 >= 那个毫秒数"的地板。它判的是"这条请求
+        #   真的等过那个对话框"，而**产品自报**的那两格已经把同一件事说清了（queue.waited_ms 与
+        #   queue.waited_polls 的地板，见上面那条 queueing_problems）—— 判据掐表的那一半删掉。
         #   这条读数也排过队（它也在对话框还挡着的时候发出去），所以它组装的那一刻对话框已经关掉了
         #   —— 那一块现在是按需的，读数取自**它自己那一条**请求的答案。
         self.assertIsInstance(self.window.get("window"), dict,

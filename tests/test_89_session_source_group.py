@@ -610,7 +610,7 @@ class TheRequirednessIsAPerEntryFactTest(unittest.TestCase):
             with self.subTest(entry=name):
                 self.assertIn("model", rendered_table(name)["model"][0],
                               "this family no longer declares --model (this table should drop it)")
-                proc = run_gui(name, *extra[name], timeout=600)
+                proc = run_gui(name, *extra[name])
                 blob = (proc.stdout or "") + (proc.stderr or "")
                 if verdict == "runs":
                     self.assertEqual(proc.returncode, 0,
@@ -635,7 +635,7 @@ class TheRequirednessIsAPerEntryFactTest(unittest.TestCase):
             for flag, value in given:
                 argv += [flag, value]
             rm(products[name])
-            proc = run_gui(*argv, timeout=600)
+            proc = run_gui(*argv)
             self.assertNotEqual(proc.returncode, 2,
                                 "%s refuses even when --model is given => that verdict holds for anything: %s"
                                 % (name, text_of(proc)))

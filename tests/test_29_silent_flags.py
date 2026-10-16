@@ -23,10 +23,10 @@ CHAIN = os.path.join(FIXTURES, "chain-hang.pmx")
 CHAIN_MOTION = os.path.join(FIXTURES, "chain-hang.vmd")
 
 
-def run_mmdm(*argv, timeout=600):
+def run_mmdm(*argv):
     os.makedirs(TMP, exist_ok=True)
     return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=ROOT)
+                          errors="replace", cwd=ROOT)
 
 
 def text_of(proc):
@@ -383,8 +383,7 @@ def matrix_gui_timeline(substeps):
     proc = subprocess.run([GUI_ENV.exe, "timeline_dump", "--output", path, "--model", PENDULUM,
                            "--motion", PENDULUM_MOTION, "--scrub", "0,1", "--profile", "stable",
                            "--substeps", substeps],
-                          capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=600, env=env, cwd=ROOT)
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, cwd=ROOT)
     return proc, path
 
 

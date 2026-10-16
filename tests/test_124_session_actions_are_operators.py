@@ -414,7 +414,7 @@ def param_names(group):
 
 def api_json(exe=MMDM, *argv):
     proc = subprocess.run([exe, "--api-json", *argv], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=600, cwd=ROOT)
+                          encoding="utf-8", errors="replace", cwd=ROOT)
     if proc.returncode != 0:
         raise AssertionError("%s --api-json is not green (rc=%d): %s"
                              % (exe, proc.returncode, fold(proc.stdout + proc.stderr)))
@@ -634,7 +634,7 @@ class TheDeclarationIsTheOnlyPlaceTest(unittest.TestCase):
                 argv += ["--" + name, "1"]
             with self.subTest(operator=row["face"]):
                 proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
-                                      errors="replace", timeout=600, cwd=ROOT)
+                                      errors="replace", cwd=ROOT)
                 self.assertEqual(proc.returncode, 3,
                                  "the command line answered %d for %s (this front end has no such entry is"
                                  " 3; 'it ran and judged no' would be 1): %s"
@@ -655,7 +655,7 @@ class TheDeclarationIsTheOnlyPlaceTest(unittest.TestCase):
                 argv += ["--" + name, "1"]
             with self.subTest(operator=row["face"], path="headless"):
                 proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
-                                      errors="replace", timeout=600, cwd=ROOT)
+                                      errors="replace", cwd=ROOT)
                 self.assertNotEqual(proc.returncode, 3,
                                     "the command line answered %d for %s: 'this front end has no such"
                                     " entry' is 3, and this row declares that the headless path is one of"
@@ -670,7 +670,7 @@ class TheDeclarationIsTheOnlyPlaceTest(unittest.TestCase):
                 required_argv += ["--" + name, "1"]
             with self.subTest(operator=row["face"], path="required-only"):
                 proc = subprocess.run(required_argv, capture_output=True, text=True, encoding="utf-8",
-                                      errors="replace", timeout=600, cwd=ROOT)
+                                      errors="replace", cwd=ROOT)
                 self.assertEqual(proc.returncode, 2,
                                  "the command line answered %d for %s with only its required parameters:"
                                  " the headless path's own requirement has to be a refusal (2), never 'it"
@@ -801,8 +801,7 @@ class TheScriptDrivesTheSessionThroughTheOperatorTest(unittest.TestCase):
             env.pop(name, None)
         cls.proc = subprocess.run([environment.exe, SCRIPT_ENTRY, "--script", cls.script,
                                    "--model", MODEL, "--motion", MOTION],
-                                  capture_output=True, text=True, encoding="utf-8", errors="replace",
-                                  timeout=900, cwd=ROOT, env=env)
+                                  capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=ROOT, env=env)
         cls.fields = fields_of(cls.proc.stdout)
 
     def test_the_run_itself_is_green(self):

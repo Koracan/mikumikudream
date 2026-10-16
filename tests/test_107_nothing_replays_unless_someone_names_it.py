@@ -460,8 +460,7 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
         argv = [environment.exe, "window_probe", "--profile", "stable"]
         for op in ops:
             argv += ["--op", op]
-        proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                              timeout=900, env=env, cwd=ROOT)
+        proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, cwd=ROOT)
         steps, physics = {}, {}
         for line in (proc.stdout or "").splitlines():
             stepped = STEP.match(line.strip())
@@ -493,8 +492,7 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
         argv = [os.path.join(ROOT, "build", "mmdm.exe"), "bake",
                 "--model", BAKE_FIXTURE_MODEL, "--motion", BAKE_FIXTURE_MOTION,
                 "--profile", BAKE_PROFILE, "--output-dir", output]
-        proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                              timeout=900, cwd=ROOT)
+        proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=ROOT)
         report = {"argv": argv, "returncode": proc.returncode, "text": proc.stdout + proc.stderr}
         printed = re.search(r"sha256 ([0-9a-f]{64})", proc.stdout or "")
         if printed is not None:

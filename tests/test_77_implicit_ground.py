@@ -74,8 +74,7 @@ def ground_probe(tag, scene=None, model=None, frames=GROUND_FRAMES, no_ground=Fa
     env.pop(NO_GROUND_ENV, None)
     if no_ground:
         env[NO_GROUND_ENV] = "1"
-    proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=900, cwd=ROOT, env=env)
+    proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=ROOT, env=env)
     data = None
     if os.path.isfile(path):
         with open(path, encoding="utf-8") as handle:

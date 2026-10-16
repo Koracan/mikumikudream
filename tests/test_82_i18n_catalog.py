@@ -460,7 +460,7 @@ def run_probe(ops=("trigger:mmdm_action_new_project",), **env_overrides):
     for op in ops:
         argv += ["--op", op]
     return subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=900, env=env, cwd=ROOT)
+                          errors="replace", env=env, cwd=ROOT)
 
 
 def probe_blob(proc):

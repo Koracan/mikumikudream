@@ -28,9 +28,9 @@ def load_strict_parser():
     return module
 
 
-def run_mmdm(*argv, timeout=300):
+def run_mmdm(*argv):
     return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=os.path.dirname(os.path.abspath(__file__)))
+                          errors="replace", cwd=os.path.dirname(os.path.abspath(__file__)))
 
 
 def write_temp(name, data):

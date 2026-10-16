@@ -189,7 +189,6 @@ def _subprocess_env(**overrides):
 
 def run_gui(*argv, **kwargs):
     overrides = kwargs.pop("env", {})
-    timeout = kwargs.pop("timeout", 300)
     cwd = kwargs.pop("cwd", ROOT)
     if kwargs:
         raise TypeError("run_gui got surplus keyword arguments: %r" % (kwargs,))
@@ -197,20 +196,18 @@ def run_gui(*argv, **kwargs):
     merged.update(overrides)
     env = _subprocess_env(**merged)
     return subprocess.run([gui_environment().exe, *argv], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=timeout, env=env, cwd=cwd)
+                          encoding="utf-8", errors="replace", env=env, cwd=cwd)
 
 
 def run_task(*argv, **kwargs):
     overrides = dict(kwargs.pop("env", {}))
     overrides.setdefault("QT_QPA_PLATFORM", None)
-    timeout = kwargs.pop("timeout", 300)
     if kwargs:
         raise TypeError("run_task got surplus keyword arguments: %r" % (kwargs,))
     env = _subprocess_env(**overrides)
     return subprocess.run([sys.executable, TASK, *argv],
 
-                          capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=timeout, env=env, cwd=ROOT)
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, cwd=ROOT)
 
 
 def text_of(proc):
@@ -285,13 +282,12 @@ def run_window(*ops, **kwargs):
     """窗口探针跑一串 op —— 真窗口那两臂要的就是**这个**窗口自己的几何，所以走这条入口。"""
     platform = kwargs.pop("platform", "offscreen")
     cwd = kwargs.pop("cwd", ROOT)
-    timeout = kwargs.pop("timeout", 900)
     if kwargs:
         raise TypeError("run_window got unexpected keyword arguments: %r" % (kwargs,))
     argv = ["window_probe", "--profile", "none"]
     for op in ops:
         argv += ["--op", op]
-    return run_gui(*argv, env={"QT_QPA_PLATFORM": platform}, cwd=cwd, timeout=timeout)
+    return run_gui(*argv, env={"QT_QPA_PLATFORM": platform}, cwd=cwd)
 
 
 #: 控制台那份命名空间是长活的，所以 import 只来一次（与那两条 console op 是同一份身份）。

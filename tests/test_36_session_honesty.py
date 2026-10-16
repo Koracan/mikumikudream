@@ -61,7 +61,6 @@ SHRINK = "MMDM_TIMELINE_SHRINK_LAST_FRAME"
 def run_gui(*argv, **kwargs):
     """起一次窗口进程。**只读**命令逐字一样就只起一次窗口（记忆是全仓唯一一份，在
     `test_13_gui_shell` 里；票 18 第 1 项）：读数只由被测二进制与那一行 argv 决定。"""
-    timeout = kwargs.pop("timeout", 900)
     extra = kwargs.pop("env", None) or {}
     if kwargs:
         raise TypeError("run_gui received surplus keyword arguments: %r" % (kwargs,))
@@ -77,7 +76,7 @@ def run_gui(*argv, **kwargs):
     if key in SAME_COMMAND:
         return SAME_COMMAND[key]
     proc = subprocess.run([environment.exe, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=ROOT, env=env)
+                          errors="replace", cwd=ROOT, env=env)
     if not produces_product(argv):
         SAME_COMMAND[key] = proc
     return proc
@@ -95,7 +94,7 @@ def timeline_dump(name, model, motion, *argv, **kwargs):
     path = work_path(name + ".json")
     full = ["timeline_dump", "--output", path, "--model", model, "--motion", motion]
     full.extend(argv)
-    proc = run_gui(*full, env=kwargs.pop("env", None), timeout=kwargs.pop("timeout", 900))
+    proc = run_gui(*full, env=kwargs.pop("env", None))
     if kwargs:
         raise TypeError("timeline_dump received surplus keyword arguments: %r" % (kwargs,))
     data = None
@@ -112,7 +111,7 @@ def gizmo_dump(name, model, motion, *ops, **kwargs):
     env = kwargs.pop("env", None)
     for op in ops:
         full.extend(["--op", op])
-    proc = run_gui(*full, env=env, timeout=kwargs.pop("timeout", 900))
+    proc = run_gui(*full, env=env)
     if kwargs:
         raise TypeError("gizmo_dump received surplus keyword arguments: %r" % (kwargs,))
     data = None

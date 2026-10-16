@@ -250,8 +250,7 @@ class ExistingFakeDoubleStillWorksTest(unittest.TestCase):
         env = dict(os.environ)
         env["MMDM_ORACLE_CONFIG"] = config_path
         proc = subprocess.run([PYTHON, FAKE_RUNNER, COLLECTOR, base, "0", "2", "30"],
-                              capture_output=True, text=True, encoding="utf-8", errors="replace",
-                              timeout=300, cwd=ROOT, env=env)
+                              capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=ROOT, env=env)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertEqual(sorted(os.listdir(output_dir)), ["oracle.jsonl", "provenance.json"])
         with open(os.path.join(output_dir, "provenance.json"), "r", encoding="utf-8") as handle:

@@ -20,14 +20,14 @@ TMP = tmp_root.tmp_dir("t08")
 SCHEMA = "mmdm.manifest/1"
 
 
-def run_mmdm(*argv, timeout=300, cwd=None):
+def run_mmdm(*argv, cwd=None):
     return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=cwd or ROOT)
+                          errors="replace", cwd=cwd or ROOT)
 
 
-def run_tool(argv, timeout=900):
+def run_tool(argv):
     return subprocess.run([PYTHON, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=ROOT)
+                          errors="replace", cwd=ROOT)
 
 
 def sha256_of(path):

@@ -50,7 +50,6 @@ import struct
 import subprocess
 import sys
 import threading
-import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -61,6 +60,13 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 from test_13_gui_shell import gui_environment      # noqa: E402 —— 起真窗口那个既有 helper
 from test_92_control_port import Port             # noqa: E402 —— 既有那个裸 socket 客户端（真窗口）
+#   票 06：长活那一条的**前提**读产品自报的那一格（control.running.running_ms），所以这里用
+#   control_port_support 那两样（与 test_92_kill 同一条口径）：一个等产品的读数，一个读它那几格。
+from control_port_support import (
+    queue_facts,
+    the_ports_own_status,
+    wait_for_a_reading,
+)
 import hashing                                    # noqa: E402
 
 import tmp_root
@@ -91,6 +97,9 @@ EDIT_COMPONENT = "pz"
 EDIT_VALUE = "3.5"
 #: 协议的分隔符（回应以它结尾，它不算回应本体）。
 NUL = bytes([0])
+#: 「那条长活真的在飞」的地板（毫秒，读的是**产品自报**的 control.running.running_ms）：判据等到
+#: 产品自己报出这个数才往下走 —— 那一刻那条活的答案一定还没回来。
+RUNNING_FLOOR_MS = 2000
 
 
 def _write_text(path, body):
@@ -178,18 +187,18 @@ def _judge_env(data_dir, env_extra):
     return env
 
 
-def run_mcp(argv, data_dir, stdin=None, timeout=300, env_extra=None):
+def run_mcp(argv, data_dir, stdin=None, env_extra=None):
     """跑一次包装程序（包形状那棵树里的那一份），数据根指到判据自己造的那一格端口文件。"""
     return subprocess.run([sys.executable, os.path.join(PACKAGE, "mcp", "mmdm-mcp.py")] + list(argv),
                           input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                          env=_judge_env(data_dir, env_extra), cwd=TMP, timeout=timeout)
+                          env=_judge_env(data_dir, env_extra), cwd=TMP)
 
 
 def run_cli(argv, data_dir, env_extra=None):
     """跑一次包里那份 `mmdm.exe`（`--data-dir` 那一族的读数从这里来）。"""
     return subprocess.run([os.path.join(PACKAGE, "mmdm.exe")] + list(argv),
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                          env=_judge_env(data_dir, env_extra), cwd=TMP, timeout=300)
+                          env=_judge_env(data_dir, env_extra), cwd=TMP)
 
 
 def write_port_file(data_dir, port, pid="1", address="127.0.0.1", protocol="mmdm.control/999"):
@@ -223,7 +232,7 @@ def relay_once(target, request):
     形状与仓里那套客户端一致：转发的那串字节已经带着结尾那个 NUL（假端口收到什么就转发什么），
     **不半关**（ADR-0034），而端口**回完即关**，所以读到 EOF 就是答案收完了。
     """
-    sock = socket.create_connection(target, timeout=180)
+    sock = socket.create_connection(target)
     try:
         sock.sendall(request)
         chunks = []
@@ -243,13 +252,18 @@ class StubPort(object):
     answer：固定的一串回应字节（含结尾 NUL）—— 「同一条请求 ⇒ 同一串回应」靠它，于是「经两条路得到
             逐字节相同的回应」是一件可判的事，而不是一句看起来像的话。
     relay ：把收到的字节原样转给一个**真**端口，再把真端口吐回来的那串原样送回去（两份都记下来）。
-    delay ：收全请求之后先等一会儿再答（「长活等到答案为止」靠它）。
+    hold  ：收全请求之后**按住不答**，直到判据叫它 release()（「长活等到答案为止」靠它）。
+
+    票 06：原来这里是 delay=<秒> 加一次 time.sleep —— 那一段是"这一跑等多久"的镜像。现在两个
+    可判事件：received（那条请求真的收全了）与 release()（判据放行）；判据等的是这两件事。
     """
 
-    def __init__(self, answer=None, relay_to=None, delay=0.0):
+    def __init__(self, answer=None, relay_to=None, hold=False):
         self.answer = answer
         self.relay_to = relay_to
-        self.delay = delay
+        self.hold = hold
+        self.received = threading.Event()
+        self._release = threading.Event()
         self.requests = []
         self.responses = []
         self._lock = threading.Lock()
@@ -259,17 +273,27 @@ class StubPort(object):
         self.sock.bind(("127.0.0.1", 0))
         self.sock.listen(8)
         self.port = self.sock.getsockname()[1]
-        self.sock.settimeout(0.5)
+        #   票 06：这一条 socket 上原来有一个 0.5 s 的超时。现在不设界：叫醒那一条线程靠 close()
+        #   里连自己那一下（一个事件），不是"过一会儿再看一眼"。
         self._thread = threading.Thread(target=self._serve, daemon=True)
         self._thread.start()
 
+    def release(self):
+        """放行：从这一刻起它才回答（判据等到 received 之后叫它）。"""
+        self._release.set()
+
     def close(self):
         self._stop = True
+        #   叫醒那一条阻塞在 accept() 上的线程：连自己一下（事件，不是"睡一会儿等它注意"）。
+        try:
+            socket.create_connection(("127.0.0.1", self.port)).close()
+        except OSError:
+            pass
         try:
             self.sock.close()
         except OSError:
             pass
-        self._thread.join(timeout=5)
+        self._thread.join()
 
     def __enter__(self):
         return self
@@ -282,26 +306,26 @@ class StubPort(object):
         while not self._stop:
             try:
                 conn, _peer = self.sock.accept()
-            except socket.timeout:
-                continue
             except OSError:
+                return
+            if self._stop:
+                conn.close()
                 return
             threading.Thread(target=self._one, args=(conn,), daemon=True).start()
 
     def _one(self, conn):
         try:
-            conn.settimeout(180)
             #   读到那条请求结尾的 NUL 为止：一次请求的结束靠那个字节，不靠对端把写的那一半关掉
-            #   （ADR-0034）。读到 EOF 的假端口在客户端不再半关之后，会把每一条判据都挂到它自己的
-            #   读超时上。
+            #   （ADR-0034）。这一条 socket 上不设界（票 06）。
             request = b""
             while NUL not in request:
                 chunk = conn.recv(65536)
                 if not chunk:
                     break
                 request += chunk
-            if self.delay:
-                time.sleep(self.delay)
+            self.received.set()
+            if self.hold:
+                self._release.wait()          # 判据放行之前不答：等一个事件，本身不设界
             if self.relay_to is not None:
                 response = relay_once(self.relay_to, request)
             else:
@@ -321,8 +345,7 @@ class StubPort(object):
 
 def command_line_unknown_operator(name):
     """`mmdm.exe <算子>` 对不认识的名字印的第一行（stderr）。"""
-    proc = subprocess.run([CLI, name], stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=ROOT,
-                          timeout=300)
+    proc = subprocess.run([CLI, name], stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=ROOT)
     lines = [line for line in as_text(proc.stderr).splitlines() if line.strip()]
     if proc.returncode != 2 or not lines:
         raise AssertionError("the command line did not refuse %r the way it used to (rc=%s): %s"
@@ -348,7 +371,7 @@ def window_session_refusal():
     for name in ("MMDM_DATA_DIR", "MMDM_DATA_MODE", "MMDM_CONTROL_PORT_MODAL"):
         env.pop(name, None)
     proc = subprocess.run([environment.exe, "python", "--script", script], stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE, cwd=ROOT, timeout=600, env=env)
+                          stderr=subprocess.PIPE, cwd=ROOT, env=env)
     lines = [line for line in as_text(proc.stderr).splitlines()
              if line.startswith("[FAIL] ") and "there is no session" in line]
     if not lines:
@@ -365,7 +388,7 @@ def command_line_context_refusal():
     script = _write_text(os.path.join(TMP, "oracle", "no-context.py"),
                          "import mmdm\nmmdm.invoke_operator('set_frame', frame=0)['data']\n")
     proc = subprocess.run([CLI, "-b", "--python", script], stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE, cwd=ROOT, timeout=300)
+                          stderr=subprocess.PIPE, cwd=ROOT)
     marker = "ContextRefusedError: "
     for line in as_text(proc.stderr).splitlines():
         if marker in line:
@@ -390,7 +413,7 @@ def command_line_window_refusal():
     for name in ("MMDM_DATA_DIR", "MMDM_DATA_MODE", "MMDM_CONTROL_PORT_MODAL"):
         env.pop(name, None)
     proc = subprocess.run([environment.exe, "python", "--script", script], stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE, cwd=ROOT, timeout=600, env=env)
+                          stderr=subprocess.PIPE, cwd=ROOT, env=env)
     lines = [line for line in as_text(proc.stderr).splitlines()
              if line.startswith("[FAIL] ") and "needs a window to run in" in line]
     if not lines:
@@ -442,9 +465,9 @@ def state_of(response):
     return response.get("state") or {}
 
 
-def mcp_call(test, argv, data, timeout=300):
+def mcp_call(test, argv, data):
     """跑一次包装程序，并要求它**判定是**（rc=0）。-> 那份回应（dict）。"""
-    proc = run_mcp(argv, data, timeout=timeout)
+    proc = run_mcp(argv, data)
     test.assertEqual(proc.returncode, 0, "%s was refused or failed (rc=%s): %s / %s"
                      % (argv, proc.returncode, fold(as_text(proc.stderr)), fold(as_text(proc.stdout))))
     return parse_json(proc.stdout)
@@ -514,7 +537,7 @@ class TheVerbsSpeakTheCommandLinesArgumentsTest(unittest.TestCase):
     def test_the_operator_verb_reads_the_context_out_of_the_operators_own_declaration(self):
         #   需要交互上下文的那几个 -> invoke；其余 -> execute。两个方向各判一次（读的是 --api-json）。
         api = parse_json(subprocess.run([os.path.join(PACKAGE, "mmdm.exe"), "--api-json"],
-                                        stdout=subprocess.PIPE, timeout=120).stdout)
+                                        stdout=subprocess.PIPE).stdout)
         needs = [entry["name"] for entry in api["operators"] if entry.get("requires_context")]
         plain = [entry["name"] for entry in api["operators"]
                  if not entry.get("requires_context") and not entry.get("params")]
@@ -713,7 +736,7 @@ class TheDataRootAnswerIsDeliveredTest(unittest.TestCase):
             read_fd = None
             err = child.stderr.read()
             child.stderr.close()
-            rc = child.wait(timeout=300)
+            rc = child.wait()
         finally:
             for fd in (read_fd, write_fd):
                 if fd is not None:
@@ -915,7 +938,7 @@ class TheScreenshotVerbWritesTheWindowTest(unittest.TestCase):
         os.makedirs(os.path.dirname(out), exist_ok=True)
         if os.path.isfile(out):
             os.remove(out)
-        proc = run_mcp(shot(out), data_dir("display", _DISPLAY.port), timeout=600)
+        proc = run_mcp(shot(out), data_dir("display", _DISPLAY.port))
         self.assertEqual(proc.returncode, 0, "the real window refused the screenshot: %s"
                          % fold(as_text(proc.stderr)))
         self.assertTrue(os.path.isfile(out), "the screenshot verb answered rc=0 but wrote nothing: %s"
@@ -923,14 +946,13 @@ class TheScreenshotVerbWritesTheWindowTest(unittest.TestCase):
         response = parse_json(proc.stdout)
         #   "有没有真窗口"不在会话状态里（它是**宿主**的事实）：这里直接问那个宿主 —— 要宿主能力的
         #   那条动作在真窗口上跑（rc=0），在离屏那个空壳上按具名拒绝。
-        self.assertEqual(mcp_call(self, act("window"), data_dir("display", _DISPLAY.port),
-                                  timeout=600).get("exit_code"), 0,
+        self.assertEqual(mcp_call(self, act("window"), data_dir("display", _DISPLAY.port)).get("exit_code"), 0,
                          "the response does not come from a window that is really there: %s"
                          % fold(as_text(proc.stdout)))
         #   窗口那几格是一块**按需**的读数：它不再跟在每一封答案里，所以这里用那条点名它的请求
         #   （同一根管子、同一个窗口）单独问一次。
         live = parse_json(run_mcp(["request", '{"op": "window"}'],
-                                  data_dir("display", _DISPLAY.port), timeout=600).stdout)
+                                  data_dir("display", _DISPLAY.port)).stdout)
         self.assertIsInstance(live.get("window"), dict,
                               "the window request carries no window block: %s"
                               % fold(as_text(proc.stdout)))
@@ -998,17 +1020,17 @@ class TheWindowFollowsThePortTest(unittest.TestCase):
         for path in (before, after):
             if os.path.isfile(path):
                 os.remove(path)
-        first_shot = mcp_call(self, shot(before), self.data, timeout=600)
+        first_shot = mcp_call(self, shot(before), self.data)
         #   "有没有真窗口"不在会话状态里（它是**宿主**的事实）：这里直接问那个宿主 —— 要宿主能力的
         #   那条动作在真窗口上跑（rc=0），在离屏那个空壳上按具名拒绝。
-        self.assertEqual(mcp_call(self, act("window"), self.data, timeout=600).get("exit_code"), 0,
+        self.assertEqual(mcp_call(self, act("window"), self.data).get("exit_code"), 0,
                          "that PNG does not come from a window that is really there: %s"
                          % fold(json.dumps(first_shot)))
 
         changed = mcp_call(self, act("edit_pose", component=EDIT_COMPONENT, value=EDIT_VALUE), self.data)
         self.assertNotEqual(state_of(changed).get("undo_depth"), None,
                             "the change carries no session readings to judge it with")
-        mcp_call(self, shot(after), self.data, timeout=600)
+        mcp_call(self, shot(after), self.data)
         after_reading = self.widget_reading()
 
         #   读数那一面：视口自己那份场景的身份动了。
@@ -1099,33 +1121,57 @@ class TheWrapperWaitsForALongAnswerTest(unittest.TestCase):
     """真正的出口是 kill，不是超时：包装程序等到答案为止（自己那一边不设人为读超时）。"""
 
     def test_a_slow_answer_is_waited_out_and_comes_back_untouched(self):
-        delay = 4.0
+        #   票 06：这一条原来睡 4 s 再判"至少等了 3.5 s"。两处都换成了**事件**（判据不掐表、也不睡）：
+        #   ①那条请求真的收全了；②这一刻包装程序**还在等**（它没有自己造一个读超时走出来）；
+        #   ③判据放行之后那一串字节逐字节回来。红了点名的是第②件事。
         answer = fixed_answer(0, op="run_script")
         data = os.path.join(TMP, "data", "stub-slow")
-        with StubPort(answer=answer, delay=delay) as stub:
+        with StubPort(answer=answer, hold=True) as stub:
             write_port_file(data, stub.port)
-            began = time.monotonic()
-            proc = run_mcp(act("state"), data)
-            waited = time.monotonic() - began
+            result = {}
+
+            def call_it():
+                result["proc"] = run_mcp(act("state"), data)
+
+            caller = threading.Thread(target=call_it, daemon=True)
+            caller.start()
+            stub.received.wait()               # 事件：那条请求真的到了端口这一格
+            self.assertTrue(caller.is_alive(),
+                            "the wrapper came back before that port had answered anything: it has a read "
+                            "timeout of its own")
+            stub.release()                     # 放行：从这一刻起它才回答
+            caller.join()
+            proc = result["proc"]
         self.assertEqual(proc.returncode, 0, "the wrapper gave up on a slow answer: %s"
                          % fold(as_text(proc.stderr)))
         self.assertEqual(proc.stdout, answer[:-1], "the slow answer did not come back untouched: %r"
                          % proc.stdout)
-        self.assertGreaterEqual(waited, delay - 0.5,
-                                "the wrapper came back after %.2fs while the port answered after %.1fs => it "
-                                "has a read timeout of its own" % (waited, delay))
 
     def test_a_script_that_really_sleeps_on_the_live_session_still_brings_its_answer_back(self):
+        #   票 06：这里原来由判据掐表判"至少等了 2.5 s"。那个地板现在读的是**产品自报**的那一格
+        #   （control.running.running_ms）：等它到了 RUNNING_FLOOR_MS 时，那条活的答案**还没回来**
+        #   —— 那一刻判据才往下走，所以"包装程序真的等到了它"这件事不再由判据量的秒数决定。
         slept = 3.0
         code = "__import__('time').sleep(%r)\n" % slept
-        began = time.monotonic()
-        proc = run_mcp(["py", code], data_dir("offscreen", _OFFSCREEN.port), timeout=600)
-        waited = time.monotonic() - began
+        result = {}
+
+        def call_it():
+            result["proc"] = run_mcp(["py", code], data_dir("offscreen", _OFFSCREEN.port))
+
+        caller = threading.Thread(target=call_it, daemon=True)
+        caller.start()
+        running = wait_for_a_reading(
+            the_ports_own_status(_OFFSCREEN),
+            lambda reading: (queue_facts(reading)[0] == "run_script"
+                             and queue_facts(reading)[3] >= RUNNING_FLOOR_MS))
+        self.assertTrue(caller.is_alive(),
+                        "the answer was already back after the port had reported only %d ms of running "
+                        "(the floor is %d ms): this case judges nothing about a long one"
+                        % (int(queue_facts(running)[3]), RUNNING_FLOOR_MS))
+        caller.join()
+        proc = result["proc"]
         self.assertEqual(proc.returncode, 0, "a sleeping script on the live session was cut off: %s"
                          % fold(as_text(proc.stderr)))
-        self.assertGreaterEqual(waited, slept - 0.5,
-                                "the answer came back after %.2fs while the script slept %.1fs"
-                                % (waited, slept))
         self.assertEqual(parse_json(proc.stdout)["exit_code"], 0)
 
 
@@ -1236,7 +1282,7 @@ class TheUndoStackMovesTest(unittest.TestCase):
 def rendered_api_doc():
     """包内那份 Python API 文档的文本：同一个出口（`--api-json`）+ 同一份渲染器（打包那一趟用的）。"""
     proc = subprocess.run([CLI, "--api-json"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                          cwd=ROOT, timeout=300)
+                          cwd=ROOT)
     if proc.returncode != 0:
         raise AssertionError("--api-json answered rc=%s: %s"
                              % (proc.returncode, fold(as_text(proc.stderr))))

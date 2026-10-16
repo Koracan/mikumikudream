@@ -71,7 +71,7 @@ def run_unit(name):
     os.makedirs(out_dir, exist_ok=True)
     argv = [UNIT, MODEL, MOTION, out_dir, BONE, FRAME,
             "0.25", "-0.5", "0.125", "0.0", "0.0", "0.25881905", "0.96592583"]
-    proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900)
+    proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace")
     return proc, proc.stdout + proc.stderr
 
 
@@ -105,10 +105,10 @@ def sentence_of(reason):
     return reason[at + len(": refusing: "):] if at >= 0 else ""
 
 
-def run_mmdm(*argv, timeout=600):
+def run_mmdm(*argv):
     os.makedirs(TMP, exist_ok=True)
     return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=ROOT)
+                          errors="replace", cwd=ROOT)
 
 
 def text_of(proc):

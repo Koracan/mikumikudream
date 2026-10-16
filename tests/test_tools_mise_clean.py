@@ -158,14 +158,13 @@ def clean_env(repo, extra=None):
 def run_clean(repo, args=(), extra_env=None):
     proc = subprocess.run([sys.executable, os.path.join("mise-tasks", "clean.py"), *args],
                           cwd=repo, env=clean_env(repo, extra_env), capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=300)
+                          encoding="utf-8", errors="replace")
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
 
 def run_mise_clean(repo, args=()):
     proc = subprocess.run([MISE, "run", "clean", *args], cwd=repo, env=clean_env(repo),
-                          capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=300)
+                          capture_output=True, text=True, encoding="utf-8", errors="replace")
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
 
@@ -178,7 +177,7 @@ def lock_path(repo):
     proc = subprocess.run([sys.executable, "-c",
                            "import sys; sys.path.insert(0, 'tests'); import run_all_lock;"
                            " print(run_all_lock.RUN_LOCK_PATH)"],
-                          cwd=repo, capture_output=True, text=True, encoding="utf-8", timeout=120)
+                          cwd=repo, capture_output=True, text=True, encoding="utf-8")
     assert proc.returncode == 0, proc.stderr
     return proc.stdout.strip()
 

@@ -21,9 +21,9 @@ CRITERIA = ["finite_samples", "displacement_bounded", "velocity_bounded", "energ
             "final_velocity_converged", "penetration_bounded", "penetration_not_persistent"]
 
 
-def run_mmdm(*argv, cwd=None, timeout=600):
+def run_mmdm(*argv, cwd=None):
     return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=cwd or ROOT)
+                          errors="replace", cwd=cwd or ROOT)
 
 
 def bake(out_dir, motion=MOTION, end=END, ground_truth=None):
@@ -41,8 +41,7 @@ def bake(out_dir, motion=MOTION, end=END, ground_truth=None):
         argv += ["--motion", motion]
     if ground_truth:
         argv += ["--ground-truth", ground_truth]
-    proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=600, cwd=ROOT)
+    proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=ROOT)
     assert proc.returncode == 0, proc.stdout + proc.stderr
     return os.path.join(out_dir, "manifest.json"), os.path.join(out_dir, "single-body-drop_baked.vmd")
 
@@ -397,8 +396,7 @@ def bake_sample(out_dir, model, motion, end=END):
             "--substeps", "2", "--start", str(START), "--end", str(end)]
     if motion:
         argv += ["--motion", motion]
-    proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=600, cwd=ROOT)
+    proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=ROOT)
     assert proc.returncode == 0, proc.stdout + proc.stderr
     stem = os.path.splitext(os.path.basename(model))[0]
     return os.path.join(out_dir, "manifest.json"), os.path.join(out_dir, stem + "_baked.vmd")

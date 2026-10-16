@@ -139,7 +139,7 @@ def state_cells(text=None, path=STATE_TABLE):
 def operators_from_the_exit(exe=MMDM):
     """注册表里那些算子的名字（机读出口报的那一份，不是判据自己抄的名录）。"""
     proc = subprocess.run([exe, "--api-json"], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=600, cwd=ROOT)
+                          encoding="utf-8", errors="replace", cwd=ROOT)
     if proc.returncode != 0:
         raise AssertionError("%s --api-json is not green (rc=%d): %s"
                              % (exe, proc.returncode, fold(proc.stdout + proc.stderr)))

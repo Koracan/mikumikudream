@@ -126,9 +126,9 @@ def write_file(name, body):
     return path
 
 
-def run_mmdm(*argv, timeout=600):
+def run_mmdm(*argv):
     return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=ROOT)
+                          errors="replace", cwd=ROOT)
 
 
 # ---- 那一句话的出处（纯函数：喂真读数必须绿，喂弄坏的读数必须红并点名） ----

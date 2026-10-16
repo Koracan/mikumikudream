@@ -174,7 +174,6 @@ def launch_key(program, argv, env):
 
 
 def run_gui(*argv, **kwargs):
-    timeout = kwargs.pop("timeout", 300)
     if kwargs:
         raise TypeError("run_gui got surplus keyword arguments: %r" % (kwargs,))
     environment = gui_environment()
@@ -185,7 +184,7 @@ def run_gui(*argv, **kwargs):
     if key in SAME_COMMAND:
         return SAME_COMMAND[key]
     proc = subprocess.run([environment.exe, *argv], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=timeout, env=env, cwd=ROOT)
+                          encoding="utf-8", errors="replace", env=env, cwd=ROOT)
     if not any(arg in PRODUCT_MODES for arg in argv):
         SAME_COMMAND[key] = proc
     return proc

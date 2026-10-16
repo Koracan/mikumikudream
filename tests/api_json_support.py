@@ -55,10 +55,10 @@ UNIT_DECL_MARKERS = {
 UNIT_CODES_LINE = "one status -> exit code table (0 judged yes / 1 judged no / 2 refused / 3 no entry)"
 
 
-def run_mmdm(*argv, cwd=None, timeout=900):
+def run_mmdm(*argv, cwd=None):
     os.makedirs(TMP, exist_ok=True)
     return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=cwd or ROOT)
+                          errors="replace", cwd=cwd or ROOT)
 
 
 def text_of(proc):

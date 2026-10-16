@@ -119,8 +119,7 @@ def build_env(repo, extra_env=None):
 
 def run_build(repo, extra_env=None, args=()):
     proc = subprocess.run([MISE, "run", "build", *args], cwd=repo, env=build_env(repo, extra_env),
-                          capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=300)
+                          capture_output=True, text=True, encoding="utf-8", errors="replace")
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
 

@@ -18,9 +18,9 @@ START, END = 0, 30
 SECTIONS = ["tool", "bullet", "conventions", "timeline", "physics", "inputs", "outputs", "operators"]
 
 
-def run_mmdm(*argv, cwd=None, timeout=600):
+def run_mmdm(*argv, cwd=None):
     return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=cwd or ROOT)
+                          errors="replace", cwd=cwd or ROOT)
 
 
 def read_json(path):
@@ -200,7 +200,7 @@ class DriverScriptTest(unittest.TestCase):
         out = os.path.join(TMP, "driver")
         proc = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "verify_manifest_e2e.py"),
                                "--mmdm", MMDM, "--out", out], capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", timeout=900, cwd=ROOT)
+                              encoding="utf-8", errors="replace", cwd=ROOT)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         summary = json.loads(proc.stdout.strip().splitlines()[-1])
         self.assertTrue(summary["ok"], summary)

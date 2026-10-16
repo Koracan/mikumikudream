@@ -437,7 +437,6 @@ def key_value_fields(text):
 
 def run_probe(*ops, **kwargs):
     """一次窗口探针（离屏）：op 语法只有那一处实现，判据只拼 op 文本。"""
-    timeout = kwargs.pop("timeout", 900)
     if kwargs:
         raise TypeError("run_probe got a surplus keyword argument: %r" % (kwargs,))
     environment = gui_environment()
@@ -449,7 +448,7 @@ def run_probe(*ops, **kwargs):
     for op in ops:
         argv += ["--op", op]
     return subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, env=env, cwd=ROOT)
+                          errors="replace", env=env, cwd=ROOT)
 
 
 # ---------------------------------------------------------------- 那一台真窗口

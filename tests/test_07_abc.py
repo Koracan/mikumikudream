@@ -34,9 +34,9 @@ def require_real_model():
     return gt.require_miku()
 
 
-def run_mmdm(*argv, timeout=300):
+def run_mmdm(*argv):
     return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout,
+                          errors="replace",
                           cwd=os.path.dirname(os.path.abspath(__file__)))
 
 

@@ -35,7 +35,7 @@ class TheRedistSourceTest(unittest.TestCase):
         support.require_crt(self)
         proc = subprocess.run([support.PYTHON, os.path.join(TOOLS, "deploy_crt.py"), "--self-test"],
                               cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
-                              errors="replace", timeout=1800)
+                              errors="replace")
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, blob)
         self.assertIn("the positive control and all 4 counter-evidence cases hold", blob)

@@ -58,7 +58,7 @@ RESET_COMMAND = "reset_physics"
 RESET_MENU = "mmdm_menu_view"
 
 
-def run_window_probe(*ops, timeout=900):
+def run_window_probe(*ops):
     environment = gui_environment()
     process_env = dict(os.environ)
     process_env["PATH"] = environment.qt_bin + os.pathsep + process_env.get("PATH", "")
@@ -67,7 +67,7 @@ def run_window_probe(*ops, timeout=900):
     for op in ops:
         argv += ["--op", op]
     return subprocess.run([environment.exe, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, env=process_env, cwd=ROOT)
+                          errors="replace", env=process_env, cwd=ROOT)
 
 
 def probe_steps(proc):

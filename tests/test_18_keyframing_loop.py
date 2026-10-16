@@ -44,7 +44,6 @@ INJECTIONS = ("MMDM_GIZMO_HIT_NEAREST", "MMDM_PICK_IGNORE_BOUNDS", "MMDM_PICK_NE
 
 
 def run_gui(*argv, **kwargs):
-    timeout = kwargs.pop("timeout", 900)
     platform = kwargs.pop("platform", "offscreen")
     extra = kwargs.pop("env", None) or {}
     if kwargs:
@@ -59,11 +58,10 @@ def run_gui(*argv, **kwargs):
     for name, value in extra.items():
         env[name] = value
     return subprocess.run([environment.exe, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=ROOT, env=env)
+                          errors="replace", cwd=ROOT, env=env)
 
 
 def run_cli(*argv, **kwargs):
-    timeout = kwargs.pop("timeout", 900)
     if kwargs:
         raise TypeError("run_cli got unexpected keyword arguments: %r" % (kwargs,))
     if not os.path.isfile(CLI):
@@ -75,7 +73,7 @@ def run_cli(*argv, **kwargs):
     for name in INJECTIONS:
         env.pop(name, None)
     return subprocess.run([CLI, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=ROOT, env=env)
+                          errors="replace", cwd=ROOT, env=env)
 
 
 def gizmo_dump(name, ops, extra=(), env=None, frame=MOTION_FRAME, viewport="1280x800", model=None,

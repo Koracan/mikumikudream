@@ -383,8 +383,7 @@ def derived_graph(path):
     rm(path)
     proc = subprocess.run([MMDM, "ik_graph_from_model", "--model", IK_MODEL,
                            "--bindings", path],
-                          capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=600, cwd=ROOT)
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=ROOT)
     if proc.returncode != 0 or not os.path.isfile(path):
         raise AssertionError("cannot produce that constraint graph (rc=%d): %s" % (proc.returncode, text_of(proc)))
     return path
@@ -796,7 +795,7 @@ class TheEntryAndTheOldSpellingAreOneImplementationTest(unittest.TestCase):
         self.assertEqual(qt[0]["build"], qt[0]["runtime"],
                          "the build-time and the run-time Qt are not the same one: %s" % qt[0])
         cli = subprocess.run([MMDM, "version"], capture_output=True, text=True,
-                             encoding="utf-8", errors="replace", timeout=600, cwd=ROOT)
+                             encoding="utf-8", errors="replace", cwd=ROOT)
         self.assertEqual(cli.returncode, 0, text_of(cli))
         self.assertEqual(verbatim_version(proc.stdout), verbatim_version(cli.stdout),
                          "the two programs report different tool versions (that one fact has a single source)")

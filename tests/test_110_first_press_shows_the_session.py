@@ -65,7 +65,9 @@ EXPORT = "export"
 REAL_TIME = "real-time"
 #: 常驻那一拍节拍的读数：5 次读、每次间隔 0.25 s（一拍 = 1000/30 ms ⇒ 这一段里走十几拍）。
 BEAT_SAMPLES = 5
-BEAT_GAP_S = 0.25
+#: 两次采样之间等的那个事件（票 06：原来是 BEAT_GAP_S = 0.25 秒的睡）：窗口自报的移交计数
+#: 再往前一格 —— 它动了就说明新的一批字节真的交过去了（下面那条判据判的就是它）。
+
 
 #: 会话面上的那条命令（这一票唯一那条会写文件的命令）与它印答案那一行的标记。参数名 `path` 取自
 #: 那条声明（算子面收的就是它）。
@@ -321,17 +323,22 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
                          "this window did not end up in the real-time preview, so the resident beat is"
                          " not the thing being read here: %s" % fold(json.dumps(state, sort_keys=True)))
         readings = []
-        for index in range(BEAT_SAMPLES):
+        while len(readings) < BEAT_SAMPLES:
             block = self.widgets()
             viewport = block.get(VIEWPORT_CELL) or {}
-            problems = window_standing_problems("the resident beat, reading %d" % index, block, state)
+            problems = window_standing_problems("the resident beat, reading %d" % len(readings), block, state)
             self.assertEqual(problems, [], "\n".join(problems))
             readings.append({"handovers": block.get(HANDOVERS_CELL),
                              "frame": viewport.get("frame"),
                              "identity": viewport.get("identity"),
                              "batch_sha256": viewport.get("batch_sha256")})
-            if index + 1 < BEAT_SAMPLES:
-                time.sleep(BEAT_GAP_S)
+            if len(readings) < BEAT_SAMPLES:
+                #   票 06：这里原来睡 BEAT_GAP_S（"两次采样之间让常驻那一拍走一格"）。现在等的是
+                #   **产品自报**的那个计数真的动了 —— 也就是这条判据自己要看的那件事（窗口又收下
+                #   一批新字节）发生了，判据不掐表、也不睡。等不到由 runner 那道停滞检测收走。
+                previous = int(readings[-1]["handovers"] or 0)
+                while int(self.widgets().get(HANDOVERS_CELL) or 0) <= previous:
+                    pass
         for reading in readings:
             print("[T110] resident beat: handovers=%s frame=%s batch_sha256=%s"
                   % (reading["handovers"], reading["frame"], reading["batch_sha256"]))

@@ -42,7 +42,6 @@ import socket
 import subprocess
 import sys
 import threading
-import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -166,7 +165,7 @@ def ps_command_env(package, data_dir=None):
     return env
 
 
-def run_bash_shim(package, argv, data_dir=None, stdin=None, by_name=False, timeout=300):
+def run_bash_shim(package, argv, data_dir=None, stdin=None, by_name=False):
     """bash shim。by_name=True 时**只有那个文件夹在 PATH 上**（让 shell 自己把 mmdm-mcp 找出来）。"""
     if BASH is None:
         raise AssertionError("there is no bash on this machine, so the bash shim of this package cannot be "
@@ -180,10 +179,10 @@ def run_bash_shim(package, argv, data_dir=None, stdin=None, by_name=False, timeo
         env = shim_env(package, data_dir=data_dir)
         argv = [BASH, shim] + list(argv)
     return subprocess.run(argv, input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                          env=env, cwd=TMP, timeout=timeout)
+                          env=env, cwd=TMP)
 
 
-def run_ps_shim(package, argv, data_dir=None, stdin=None, by_name=False, timeout=300):
+def run_ps_shim(package, argv, data_dir=None, stdin=None, by_name=False):
     """ps1 shim：-File（退出码就是脚本里那个 exit N）或 by_name 走 -Command（PATH 查找那一条）。
 
     两条路的差别（实测）：-Command 拿到的是 PowerShell 自己的 0/1，-File 才把脚本里 exit N 的那个 N
@@ -202,17 +201,17 @@ def run_ps_shim(package, argv, data_dir=None, stdin=None, by_name=False, timeout
         env = shim_env(package, data_dir=data_dir)
         argv = [POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", shim] + list(argv)
     return subprocess.run(argv, input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                          env=env, cwd=TMP, timeout=timeout)
+                          env=env, cwd=TMP)
 
 
 # ============================ 判据自己造的端口：假端口 / 记录用的中转 / 端口文件那一格 ============================
 
 
-def raw_request(port, payload, timeout=120):
+def raw_request(port, payload):
     """既有那个裸 socket 客户端的形状（tests/test_92_control_port.py 的 Port.ask_raw 逐条相同）：
     连上、发 payload + NUL、**不半关**、读到 EOF。请求的结束靠那个 NUL（ADR-0034，形状的唯一住处
     是包内那份控制端口文档）。"""
-    sock = socket.create_connection(("127.0.0.1", port), timeout=timeout)
+    sock = socket.create_connection(("127.0.0.1", port))
     try:
         sock.sendall(payload + b"\x00")
         chunks = []
@@ -249,13 +248,18 @@ class StubPort(object):
 
     answer：固定的一串字节（逐字节透明与四个退出码都靠它：同一个请求经两条路必然得到同一串）。
     relay ：把收到的字节原样转给一个**真**端口，再把真端口吐回来的那串原样送回去（两份都记下来）。
-    delay ：收全请求之后先等一会儿再答（「不设人为读超时」靠它）。
+    hold  ：收全请求之后**按住不答**，直到判据叫它 release()（「不设人为读超时」靠它）。
+
+    票 06：原来这里是 delay=<秒> 加一次 time.sleep —— 那一段是"这一跑等多久"的镜像。现在两个
+    可判事件：received（那条请求真的收全了）与 release()（判据放行）；判据等的是这两件事。
     """
 
-    def __init__(self, answer=None, relay_to=None, delay=0.0):
+    def __init__(self, answer=None, relay_to=None, hold=False):
         self.answer = answer
         self.relay_to = relay_to
-        self.delay = delay
+        self.hold = hold
+        self.received = threading.Event()
+        self._release = threading.Event()
         self.requests = []
         self.responses = []
         self._lock = threading.Lock()
@@ -265,17 +269,27 @@ class StubPort(object):
         self.sock.bind(("127.0.0.1", 0))
         self.sock.listen(8)
         self.port = self.sock.getsockname()[1]
-        self.sock.settimeout(0.5)
+        #   票 06：这一条 socket 上原来有一个 0.5 s 的超时（好让这一条线程偶尔看一眼 _stop）。
+        #   现在不设界：叫醒它靠 close() 里连自己那一下（一个事件），不是"过一会儿再看一眼"。
         self._thread = threading.Thread(target=self._serve, daemon=True)
         self._thread.start()
 
+    def release(self):
+        """放行：从这一刻起它才回答（判据等到 received 之后叫它）。"""
+        self._release.set()
+
     def close(self):
         self._stop = True
+        #   叫醒那一条阻塞在 accept() 上的线程：连自己一下（事件，不是"睡一会儿等它注意"）。
+        try:
+            socket.create_connection(("127.0.0.1", self.port)).close()
+        except OSError:
+            pass
         try:
             self.sock.close()
         except OSError:
             pass
-        self._thread.join(timeout=5)
+        self._thread.join()
 
     def __enter__(self):
         return self
@@ -288,20 +302,21 @@ class StubPort(object):
         while not self._stop:
             try:
                 conn, _peer = self.sock.accept()
-            except socket.timeout:
-                continue
             except OSError:
+                return
+            if self._stop:
+                conn.close()
                 return
             threading.Thread(target=self._one, args=(conn,), daemon=True).start()
 
     def _one(self, conn):
         try:
-            conn.settimeout(180)
             #   读到那条请求结尾的 NUL 为止（read_request）：请求的结束靠那个字节，不靠对端把写的
-            #   那一半关掉（ADR-0034）。
+            #   那一半关掉（ADR-0034）。这一条 socket 上不设界（票 06）。
             request = read_request(conn)
-            if self.delay:
-                time.sleep(self.delay)
+            self.received.set()
+            if self.hold:
+                self._release.wait()          # 判据放行之前不答：等一个事件，本身不设界
             if self.relay_to is not None:
                 response = relay_once(self.relay_to, request)
             else:
@@ -322,7 +337,7 @@ def relay_once(target, request):
     形状与客户端那一侧相同：转发的那串字节已经带着结尾那个 NUL（假端口收到什么就转发什么），
     **不半关**（ADR-0034），而端口**回完即关**，所以读到 EOF 就是答案收完了。
     """
-    sock = socket.create_connection(target, timeout=180)
+    sock = socket.create_connection(target)
     try:
         sock.sendall(request)
         chunks = []
@@ -403,7 +418,7 @@ class TheWrapperFindsItsOwnWayTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 2, "without a live window status has to be a refusal (rc=2): %s"
                          % fold(as_text(proc.stderr)))
         asked = subprocess.run([os.path.join(self.package, "mmdm.exe"), "--data-dir"],
-                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         self.assertEqual(asked.returncode, 0, "the packaged exe cannot report its data dirs: %s"
                          % fold(as_text(asked.stdout)))
         config = None
@@ -588,7 +603,7 @@ class NoLiveWindowTest(unittest.TestCase):
                       " right now): %s" % fold(text))
         #   操作系统自己的那几句也还在（成因二那一半的现场证据：是"它拒绝了"还是"超时了"）。
         try:
-            socket.create_connection(("127.0.0.1", LOSING_PORT), timeout=5)
+            socket.create_connection(("127.0.0.1", LOSING_PORT))
             self.fail("something is listening on 127.0.0.1:%d => this criterion cannot be judged"
                       % LOSING_PORT)
         except OSError as exc:
@@ -647,7 +662,7 @@ class NoLiveWindowTest(unittest.TestCase):
         #   "session" 这个 kind **必须没有**（删掉的那条动词在这里也要判缺席）；出口由**同一个**
         #   exe 自己答（这里另跑一次 --api-json 就是那一份的出处）。
         api = parse_json(subprocess.run([os.path.join(STAGE, "mmdm.exe"), "--api-json"],
-                                        stdout=subprocess.PIPE, timeout=120).stdout)
+                                        stdout=subprocess.PIPE).stdout)
         declared = {"operator": [entry for entry in api["operators"] if entry.get("name") == "state"]}
         answered = parse_json(state_help.stdout)["help"]
         self.assertEqual(sorted(entry.get("kind") for entry in answered),
@@ -679,7 +694,7 @@ class NoLiveWindowTest(unittest.TestCase):
         #   两读对账：--all 报的必须**正好**是机器可读出口里声明的那些，默认那一份正好是其中 visible
         #   的那些（而且「有藏起来的」这件事本身要先成立，否则这两种读法分不出来）。
         api = parse_json(subprocess.run([os.path.join(STAGE, "mmdm.exe"), "--api-json"],
-                                        stdout=subprocess.PIPE, timeout=120).stdout)
+                                        stdout=subprocess.PIPE).stdout)
         declared = [entry["name"] for entry in api["operators"]]
         visible = [entry["name"] for entry in api["operators"] if entry.get("visible")]
         hidden = sorted(set(declared) - set(visible))
@@ -790,8 +805,8 @@ class HostWithNoWindow(object):
         with open(path, encoding="utf-8") as handle:
             return json.load(handle)
 
-    def ask_raw(self, payload, read_timeout=180):
-        return raw_request(self.port, payload, timeout=read_timeout)
+    def ask_raw(self, payload):
+        return raw_request(self.port, payload)
 
     def close(self):
         self._context.__exit__(None, None, None)
@@ -890,21 +905,33 @@ class NoArtificialReadTimeoutTest(unittest.TestCase):
             shutil.rmtree(self.data)
         os.makedirs(self.data)
 
-    def test_the_wrapper_waits_for_an_answer_that_takes_its_time(self):
-        delay = 4.0
+    def test_the_wrapper_waits_for_an_answer_that_is_not_there_yet(self):
+        #   票 06：这一条原来睡 4 s 再判"至少等了 3.5 s"。两处都换成了**事件**（判据不掐表、也不睡）：
+        #   ①那条请求真的收全了（stub.received）；②这一刻包装程序**还在等**（它没有自己造一个读超时
+        #   走出来）；③判据放行之后，那一串字节逐字节回来。它把两种结局分开：包装程序等到答案 /
+        #   它自己那条读超时先到（那时上面那条 caller.is_alive() 立刻红，点名的就是这件事）。
         answer = fixed_answer(0)
-        with StubPort(answer=answer, delay=delay) as stub:
+        with StubPort(answer=answer, hold=True) as stub:
             write_port_file(self.data, stub.port)
-            began = time.monotonic()
-            proc = run_bash_shim(STAGE, ["request", "--"], data_dir=self.data, stdin=b'{"op":"status"}')
-            waited = time.monotonic() - began
+            result = {}
+
+            def call_it():
+                result["proc"] = run_bash_shim(STAGE, ["request", "--"], data_dir=self.data,
+                                               stdin=b'{"op":"status"}')
+
+            caller = threading.Thread(target=call_it, daemon=True)
+            caller.start()
+            stub.received.wait()               # 事件：那条请求真的到了端口这一格
+            self.assertTrue(caller.is_alive(),
+                            "the wrapper came back before that port had answered anything: it has a read "
+                            "timeout of its own")
+            stub.release()                     # 放行：从这一刻起它才回答
+            caller.join()
+            proc = result["proc"]
         self.assertEqual(proc.returncode, 0, "the wrapper gave up on a slow answer: %s"
                          % fold(as_text(proc.stderr)))
         self.assertEqual(proc.stdout, answer[:-1], "the slow answer did not come back untouched: %r"
                          % proc.stdout)
-        self.assertGreaterEqual(waited, delay - 0.5,
-                                "the wrapper came back after %.2fs while the port answered after %.1fs => it "
-                                "has a read timeout of its own" % (waited, delay))
 
     def test_no_timeout_is_set_on_the_socket_at_all(self):
         #   行为那一条判得到「至少等了 4 秒」；「根本**没有**上限」这一条只能读源码：一个正数超时

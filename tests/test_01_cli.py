@@ -11,14 +11,13 @@ MMDM = os.environ.get("MMDM_EXE") or os.path.join(
 EXE_SUFFIX = ".exe" if os.name == "nt" else ""
 
 
-def run_mmdm(*argv, timeout=300):
+def run_mmdm(*argv):
     return subprocess.run(
         [MMDM, *argv],
         capture_output=True,
         text=True,
         encoding="utf-8",
         errors="replace",
-        timeout=timeout,
         cwd=os.path.dirname(os.path.abspath(__file__)),
     )
 

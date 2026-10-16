@@ -28,7 +28,7 @@ SABA = "verify_saba_harness.py"
 
 def run_script(name, *args):
     return subprocess.run([PY, os.path.join(TOOLS, name), *args], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=900, cwd=ROOT)
+                          encoding="utf-8", errors="replace", cwd=ROOT)
 
 
 def read(path):
@@ -148,7 +148,7 @@ class VendorScriptsHaveFailingPathsTest(unittest.TestCase):
         write(script, mutated)
         vendor = os.path.join(ROOT, "third_party", "nanoem")
         proc = subprocess.run([PY, script, ref, vendor], capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", timeout=900, cwd=ROOT)
+                              encoding="utf-8", errors="replace", cwd=ROOT)
         out = proc.stdout + proc.stderr
         self.assertNotEqual(proc.returncode, 0, "the pin was changed yet it is still green (then the pin is decoration):\n" + out)
         self.assertIn("[FAIL]", out)
@@ -169,7 +169,7 @@ class VendorScriptsHaveFailingPathsTest(unittest.TestCase):
         write(script, mutated)
         vendor = os.path.join(ROOT, "third_party", "bullet-2.76")
         proc = subprocess.run([PY, script, ref, vendor], capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", timeout=900, cwd=ROOT)
+                              encoding="utf-8", errors="replace", cwd=ROOT)
         out = proc.stdout + proc.stderr
         self.assertNotEqual(proc.returncode, 0, "the pin was changed yet it is still green:\n" + out)
         self.assertIn("tarball sha256 is not", out)

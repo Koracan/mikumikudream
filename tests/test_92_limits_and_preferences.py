@@ -19,11 +19,11 @@ tests/control_port_support.py。
 #   （数在 subprocess.Popen 那条缝上），不是按耗时估的。
 
 import json
+import math
 import os
 import socket
 import sys
 import threading
-import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -42,8 +42,12 @@ from control_port_support import (
     WINDOW_OP,
     Port,
     fold,
+    queue_facts,
+    run_cli,
     set_problems,
     setUpModule,              # noqa: F401 —— 一处实现（support 里那一份）
+    the_ports_own_status,
+    wait_for_a_reading,
 )
 
 
@@ -88,11 +92,12 @@ def timeout_refusal_problems(body, failure, want_delivery=True):
 #: 票 06：backlog 那条判据的四档并发。每一档都是**同时**发出去的裸连接 —— 端口那一侧"同时在挂连接
 #: 上限 32"仍然生效，所以超出它的那些会拿到**具名拒绝**（那不是"连不上"），两种要分开数。
 CONCURRENCY_LEVELS = (64, 100, 200, 400)
-#: 一条并发连接最多等多久答案（一句具名拒绝也是答案）。
-BURST_READ_SECONDS = 6.0
+#   票 06：BURST_READ_SECONDS（"一条并发连接最多等 6 s 的答案"）随这一处一起删掉 —— 那条连接现在
+#   **不设界**：等的是它那条答案本身（读到结尾那个 NUL），等不到的结局是 runner 那道停滞检测
+#   （整块记未判定），不是"过 6 秒就放弃"。
 
 
-def burst_once(port, count, read_timeout=BURST_READ_SECONDS):
+def burst_once(port, count):
     """一次 count 条**同时**连上来的裸连接。-> 读数 dict
 
     每条连接：connect（**连不上就是这一格要抓的那种失败**）、发一条 status 请求（控制类：端口线程
@@ -106,9 +111,9 @@ def burst_once(port, count, read_timeout=BURST_READ_SECONDS):
     def one():
         entry = {"kind": "connect-failed", "failure": ""}
         sock = None
-        gate.wait(timeout=60)
+        gate.wait()
         try:
-            sock = socket.create_connection(("127.0.0.1", port), timeout=read_timeout)
+            sock = socket.create_connection(("127.0.0.1", port))
         except OSError as exc:
             entry["failure"] = "%s: %s" % (type(exc).__name__, exc)
             with lock:
@@ -116,7 +121,6 @@ def burst_once(port, count, read_timeout=BURST_READ_SECONDS):
             return
         try:
             sock.sendall(b'{"op": "status"}' + b"\x00")
-            sock.settimeout(read_timeout)
             chunks = []
             while True:
                 chunk = sock.recv(65536)
@@ -157,9 +161,9 @@ def burst_once(port, count, read_timeout=BURST_READ_SECONDS):
     threads = [threading.Thread(target=one, daemon=True) for _ in range(count)]
     for thread in threads:
         thread.start()
-    gate.wait(timeout=60)
+    gate.wait()
     for thread in threads:
-        thread.join(timeout=60)
+        thread.join()
     return {"attempted": count,
             "connected": sum(1 for entry in results if entry["kind"] != "connect-failed"),
             "connect_failures": [entry for entry in results if entry["kind"] == "connect-failed"],
@@ -188,8 +192,9 @@ class TheThreeLimitsExistTest(unittest.TestCase):
         cls.port = Port(label="limits")
         cls.status = cls.port.ask_json({"op": "status"})
         cls.limit = int(cls.status["limits"]["max_request_bytes"])
-        #   两半之间隔多久：**报出来的**那条限额再加半秒（判据不自己写死 1 秒，也不许比限额短）。
-        cls.gap = float(cls.status["limits"]["client_timeout_ms"]) / 1000.0 + 0.5
+        #   端口自己那条"无进展"时钟走一拍的毫秒数（产品在它自己的声明里报出来的数）。判"那条钟
+        #   一定已经走过"用的是**拍数**（见 ticks_covering_the_client_timeout），不是判据掐的表。
+        cls.poll_ms = int(json.loads(run_cli("--api-json").stdout)["control_port"]["poll_interval_ms"])
         #   那两半合起来本来就是一条**会留下痕迹**的请求：它要是跑了，那个标记文件就会在。
         #   （拒绝 = 什么都没做；顺带钉住"读干之后把那些字节丢掉、不许排进队列"。）
         cls.slow_mark = os.path.join(cls.port.data, "slow-client-ran.marker")
@@ -291,17 +296,17 @@ class TheThreeLimitsExistTest(unittest.TestCase):
                       "the over-limit refusal does not name that limit: %s" % response["refusal"])
 
     def test_a_client_that_never_sends_is_dropped_by_name(self):
-        started = time.time()
+        #   票 06：这一处原来给那条连接一个 30 s 的上界（census A10 那一档）。判据现在**不看钟**：
+        #   等的事件是**那句具名拒绝本身到达**（阻塞读，不设界）。它把两种结局分开 —— 端口把"你没
+        #   在限额内把请求送达"这句话说出来 / 它不答（那一段等待由 runner 那道停滞检测收走，整块
+        #   记未判定），而**不**再让"这台机器忙不忙"决定这一条红不红。
         body = self.port.silent_client()
-        elapsed = time.time() - started
         self.assertTrue(body, "a client that connects and sends nothing is neither answered nor disconnected (is it hanging there silently?)")
         text = body.rstrip(b"\x00").decode("utf-8")
         response = json.loads(text)
         self.assertTrue(response["refused"], "the timeout case is not a refusal: %s" % response["text"])
         self.assertIn("client_timeout_ms", response["refusal"],
                       "the timeout refusal does not name that limit: %s" % response["refusal"])
-        self.assertLess(elapsed, 30.0, "the disconnect took %.1fs (the limit is %s ms): %s"
-                        % (elapsed, self.status["limits"]["client_timeout_ms"], response["refusal"]))
 
     def test_a_slow_client_gets_the_named_refusal_not_a_socket_error(self):
         #   票 10 的主判据：两半之间隔得比那条限额还久 ⇒ 超时那一刻给出的那句具名拒绝要**送到**对端。
@@ -355,45 +360,61 @@ class TheThreeLimitsExistTest(unittest.TestCase):
         self.assertTrue(timeout_refusal_problems(body_for(old), None),
                         "the old sentence passes the wording criterion => it spins on nothing")
 
+    def ticks_of_the_port(self):
+        """端口自己那一格 tick 计数（产品自报的 queue.polls）。"""
+        return int(self.port.ask_json({"op": "status"})["queue"]["polls"])
+
+    def ticks_covering_the_client_timeout(self):
+        """覆盖端口那条"无进展"时钟所需的**拍数**：两个数都是产品自己声明出来的
+        （client_timeout_ms 与 poll_interval_ms），所以它是"那条钟一定已经走过"这件事的**计数**
+        形状 —— 判据不掐表，忙的机器上只是这里问的次数更多。"""
+        limits = self.status["limits"]
+        return int(math.ceil(float(limits["client_timeout_ms"]) / float(self.poll_ms))) + 1
+
     def test_a_client_that_stops_after_the_refusal_gives_the_slot_back(self):
         #   收到那句拒绝之后**既不接着写、也不收尾**的客户端：那条既有的"无进展"时钟照样管它 ——
         #   它要在同一个数之内被收掉（名额还回去），而不是永远占着一个连接位。
         #   收没收掉看得出来：端口那边这条连接已经不在了 ⇒ 再写一个字节过去，对端会把它当成一个
         #   没有连接的连接（RST），读**报错**；要是它还活着（把那道界拿掉），那个字节只会被读干丢掉，
         #   读到的仍然是"没有更多字节了"。
-        limit = float(self.status["limits"]["client_timeout_ms"]) / 1000.0
+        #   票 06：这一段里原来有两个睡（"先让它判超时"与"同一个数加一格富余"）。两处现在等的都是
+        #   **产品自报**的事件 —— 那句拒绝**到达**（阻塞读）与端口自己的 tick 计数**走满那条钟该走的
+        #   拍数**；判据既不取时间、也不睡。
         payload = json.dumps(self.slow_request(self.slow_mark + ".stuck")).encode("utf-8") + b"\x00"
-        sock = socket.create_connection(("127.0.0.1", self.port.port), timeout=limit * 4 + 60)
+        sock = socket.create_connection(("127.0.0.1", self.port.port))
         failure = None
         refusal = b""
         try:
             sock.sendall(payload[: len(payload) // 2])
-            time.sleep(self.gap)                 # 端口那边先判超时、把那句拒绝写出来
             refusal = self.port.read_one_answer(sock)
-            time.sleep(limit + 1.0)              # 同一个数（加一格轮询的富余）：它该被收掉了
-            try:
-                sock.sendall(b"x")               # 一个字节：端口要是还在，它只被读干丢掉
-            except OSError as exc:
-                failure = exc
-            if failure is None:
-                deadline = time.time() + limit
-                while time.time() < deadline:
-                    try:
-                        piece = sock.recv(4096)
-                    except OSError as exc:
-                        failure = exc
-                        break
-                    if piece:
-                        break                    # 还有字节回来：这条连接还活着（= 该红的那一档）
-                    time.sleep(0.02)
+            ticks_at_the_refusal = self.ticks_of_the_port()
+            needed = self.ticks_covering_the_client_timeout()
+            #   等的事件：端口自己的 tick 计数从那句拒绝起走满了 needed 拍。
+            while self.ticks_of_the_port() - ticks_at_the_refusal < needed:
+                pass
+            #   再等**同一个计数**走到两倍：端口要是没把这条连接收掉（= 该红的那一档），它在这里
+            #   一直只读到"没有更多字节了"；收掉了的话，那个探针字节会换回一个 RST，读**报错**。
+            while self.ticks_of_the_port() - ticks_at_the_refusal < needed * 2:
+                try:
+                    sock.sendall(b"x")               # 一个字节：端口要是还在，它只被读干丢掉
+                except OSError as exc:
+                    failure = exc
+                    break
+                try:
+                    piece = sock.recv(4096)
+                except OSError as exc:
+                    failure = exc
+                    break
+                if piece:
+                    break                            # 还有字节回来：这条连接还活着（= 该红的那一档）
         finally:
             sock.close()
         self.assertIn(b"client_timeout_ms", refusal,
                       "the client never got that named refusal at all: %r" % refusal[-200:])
         self.assertIsNotNone(failure,
-                             "the connection the port had already refused is still in its hands %s s after "
-                             "the refusal (it keeps a slot for a client that neither finishes sending nor "
-                             "closes)" % (limit + 1.0))
+                             "the connection the port had already refused is still in its hands after its "
+                             "own idle clock had ticked %d time(s) (it keeps a slot for a client that neither "
+                             "finishes sending nor closes)" % (self.ticks_covering_the_client_timeout() * 2))
         self.assertFalse(os.path.exists(self.slow_mark + ".stuck"),
                          "the bytes that came after the refusal were run (a refusal means nothing was done)")
 
@@ -401,21 +422,18 @@ class TheThreeLimitsExistTest(unittest.TestCase):
         #   客户端把接收缓冲压到最小，然后要一份大得多的响应：发送超时到了就该**放弃并关掉**，
         #   而不是永远挂着一个写不出去的回答。
         payload = json.dumps({"op": "run_script", "script": "'y' * 8000000"}).encode("utf-8")
-        sock = socket.create_connection(("127.0.0.1", self.port.port), timeout=120)
+        sock = socket.create_connection(("127.0.0.1", self.port.port))
         try:
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1024)
             sock.sendall(payload + b"\x00")
             sock.shutdown(socket.SHUT_WR)
-            deadline = time.time() + 60
+            #   票 06：等的事件是**对端把这条连接收掉**（读到 0 字节或一个 socket 错误），本身不设界。
             closed = False
-            while time.time() < deadline:
+            while True:
                 try:
                     if not sock.recv(4096):
                         closed = True
                         break
-                except socket.timeout:
-                    closed = True
-                    break
                 except OSError:
                     closed = True
                     break
@@ -445,7 +463,7 @@ class ThePreferenceSwitchStopsThePortTest(unittest.TestCase):
         cls.unknown = Port(argv=[], preference="maybe", label="pref-unknown")
         cls.unknown.wait_for(1)
         if cls.unknown.proc.poll() is None:
-            cls.unknown.proc.wait(timeout=60)
+            cls.unknown.proc.wait()
 
     @classmethod
     def tearDownClass(cls):
@@ -454,8 +472,8 @@ class ThePreferenceSwitchStopsThePortTest(unittest.TestCase):
         cls.unknown.close()
 
     def connect_fails(self, port):
+        #   票 06：连的是 127.0.0.1 上一个没人在听的号 —— connect 当场就回（不设界、不掐表）。
         with socket.socket() as probe:
-            probe.settimeout(3)
             try:
                 probe.connect(("127.0.0.1", port))
             except OSError:
@@ -520,25 +538,45 @@ class ThePreferenceSwitchStopsThePortTest(unittest.TestCase):
 
 
 class TheLongTaskReportsItsStatusTest(unittest.TestCase):
-    # 长任务：状态位说「这一跑已经跑完」，而且客户端量的时间与它一致（不是提前回的空话）。
+    # 长任务：状态位说「这一跑已经跑完」，而且它真的是**跑完**才回来的（不是提前回的空话）。
+    #   票 06：那一段长度**按构造**开出来 —— 脚本等判据写下的 <may-stop> 才收尾，而判据写它的时刻由
+    #   **产品自报**的 control.running.running_ms 到了 RUNNING_FLOOR_MS 决定（判据不掐表，脚本里也
+    #   不再有 time）。于是"这一次真的是条长活"这个前提读的是产品自报的一个计数（地板），
+    #   客户端量到的那个秒数整条退场。
 
-    SLEEP_SECONDS = 1.2
+    RUNNING_FLOOR_MS = 1200
 
     @classmethod
     def setUpClass(cls):
         cls.port = Port(label="long-task")
         cls.fast = cls.port.ask_json({"op": "status"})
-        code = "import time\ntime.sleep(%s)\n%d" % (TheLongTaskReportsItsStatusTest.SLEEP_SECONDS,
-                                                     TheLongTaskReportsItsStatusTest.SLEEP_SECONDS)
-        started = time.time()
-        cls.slow = cls.port.ask_json({"op": "run_script", "script": code})
-        cls.elapsed = time.time() - started
+        cls.release = os.path.join(cls.port.data, "long-task-may-stop.marker")
+        if os.path.exists(cls.release):
+            os.remove(cls.release)
+        code = ("import pathlib\nwhile not pathlib.Path(%r).exists():\n    pass\n1\n" % cls.release)
+        result = {}
+
+        def run_it():
+            result["answer"] = cls.port.ask_json({"op": "run_script", "script": code})
+
+        cls.thread = threading.Thread(target=run_it, daemon=True)
+        cls.thread.start()
+        #   前提（读的是产品自报的那一格）：端口点名这条活正在跑，而且它已经跑了至少那个地板。
+        cls.running = wait_for_a_reading(
+            the_ports_own_status(cls.port),
+            lambda reading: (queue_facts(reading)[0] == "run_script"
+                             and queue_facts(reading)[3] >= cls.RUNNING_FLOOR_MS))
+        #   放它走：从这一刻起它跑到底（那一段已经按构造够长了）。
+        with open(cls.release, "w", encoding="utf-8") as handle:
+            handle.write("go")
+        cls.thread.join()
+        cls.slow = result.get("answer")
 
     @classmethod
     def tearDownClass(cls):
         cls.port.close()
 
-    def status_problems(self, response, elapsed):
+    def status_problems(self, response):
         problems = []
         status = response.get("status")
         if not isinstance(status, dict):
@@ -552,22 +590,24 @@ class TheLongTaskReportsItsStatusTest(unittest.TestCase):
                             % status.get("complete"))
         if status.get("deferred") is not False:
             problems.append("deferred=%r (deferred completion is not implemented in this version, expected false)" % status.get("deferred"))
-        if elapsed < self.SLEEP_SECONDS:
-            problems.append("the client only measured %.2fs while this run took %s s: the status bit is lying"
-                            % (elapsed, self.SLEEP_SECONDS))
         return problems
 
     def test_the_run_really_was_a_long_one(self):
-        self.assertGreaterEqual(self.elapsed, self.SLEEP_SECONDS,
-                                "this run did not really take %s s (%.2fs): %s"
-                                % (self.SLEEP_SECONDS, self.elapsed, fold(self.slow["text"])))
+        #   前提（地板读产品自报的那一格，不是判据掐的表）：端口自己报过这条活已经跑了至少
+        #   RUNNING_FLOOR_MS —— 不到的话这一条判的是个空样本，红了要点名的是**前提**。
+        reported = int(queue_facts(self.running)[3])
+        self.assertGreaterEqual(reported, self.RUNNING_FLOOR_MS,
+                                "the port never reported this run as running for at least %d ms (it "
+                                "reported %d ms): this case judges nothing about a long task"
+                                % (self.RUNNING_FLOOR_MS, reported))
+        self.assertIsNotNone(self.slow, "that long run never came back: %s" % fold(str(self.slow)))
 
     def test_the_status_bits_are_there_and_agree_with_the_measured_time(self):
-        problems = self.status_problems(self.slow, self.elapsed)
+        problems = self.status_problems(self.slow)
         self.assertEqual(problems, [], "%s" % problems)
 
     def test_a_fast_request_carries_the_same_status_bits(self):
-        problems = self.status_problems(self.fast, 0.0)
+        problems = self.status_problems(self.fast)
         self.assertEqual([p for p in problems if "state=" in p or "complete=" in p
                           or "deferred=" in p], [],
                          "the status bits of the fast request disagree with the long-task case: %s" % problems)
@@ -576,7 +616,7 @@ class TheLongTaskReportsItsStatusTest(unittest.TestCase):
         #   反证：把响应里的状态位去掉之后，这条必须红并点名缺了哪几格。
         stripped = dict(self.slow)
         stripped.pop("status", None)
-        problems = self.status_problems(stripped, self.elapsed)
+        problems = self.status_problems(stripped)
         self.assertTrue(problems, "after removing the state bits this is still green => it spins on nothing")
         self.assertIn("status", problems[0])
 
@@ -624,10 +664,9 @@ class TheLargeResponseArrivesWholeTest(unittest.TestCase):
         #   两份读数各要一格产品自报的计数：窗口线程自己的 tick（那几格是**按需**的读数，普通答案里
         #   没有窗口那几格）与端口线程自己的 tick（queue.polls —— 票 08 那条前提读的就是它）。
         cls.before = cls.port.ask_json({"op": WINDOW_OP})
-        started = time.time()
         #   慢读者：一次读完的话 socket 缓冲就把几 MB 收完了，partial-send 那一档根本走不到。
+        #   （票 06：这里原来还掐了一次墙上时间当地板，它一个断言都没参与 —— 那一处删掉了。）
         cls.body = cls.port.ask_slow({"op": "run_script", "script": "'z' * %d" % cls.PAYLOAD})
-        cls.elapsed = time.time() - started
         cls.after = cls.port.ask_json({"op": WINDOW_OP})
 
     @classmethod

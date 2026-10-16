@@ -119,7 +119,6 @@ def cli_exe():
 
 
 def run_cli(*argv, **kwargs):
-    timeout = kwargs.pop("timeout", 1800)
     exe = kwargs.pop("exe", None) or cli_exe()
     if kwargs:
         raise TypeError("run_cli got unexpected keyword arguments: %r" % (kwargs,))
@@ -128,7 +127,7 @@ def run_cli(*argv, **kwargs):
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
     env["QT_QPA_PLATFORM"] = "offscreen"
     return subprocess.run([exe, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, env=env, cwd=ROOT)
+                          errors="replace", env=env, cwd=ROOT)
 
 
 def cli_materialize_motion(model, motion, out):

@@ -82,7 +82,7 @@ class ThePurifiedEnvironmentIsRealTest(unittest.TestCase):
     def ask_where(self, env, name):
         """在给定环境里问 Windows「这个名字在不在 PATH 上」。-> (找得到吗, 原始输出)"""
         proc = subprocess.run(["where", name], env=env, capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", timeout=120)
+                              encoding="utf-8", errors="replace")
         return proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
 
     def test_the_purified_environment_has_no_qt_and_no_python_on_path(self):
@@ -607,7 +607,7 @@ def shim_env(extra=None):
     return env
 
 
-def _run_shim(tree, shim, launcher, argv, work, data_dir=None, stdin=None, extra=None, timeout=SHIM_TIMEOUT):
+def _run_shim(tree, shim, launcher, argv, work, data_dir=None, stdin=None, extra=None):
     """在净化环境里跑包里那个 shim（launcher = 按绝对路径起的那个 shell）。-> CompletedProcess
 
     shim 那个文件不在 ⇒ **红并点名**（不许 skip：缺了它，agent 那一面根本不存在）。这台机器上没有能读
@@ -625,20 +625,20 @@ def _run_shim(tree, shim, launcher, argv, work, data_dir=None, stdin=None, extra
         env["MMDM_DATA_DIR"] = os.path.abspath(data_dir)
     try:
         return subprocess.run(launcher + [script] + list(argv), input=stdin, stdout=subprocess.PIPE,
-                              stderr=subprocess.PIPE, env=env, cwd=work, timeout=timeout)
+                              stderr=subprocess.PIPE, env=env, cwd=work)
     except (OSError, subprocess.SubprocessError) as exc:
         raise AssertionError("[FAIL] cannot run the %s shim %s: %s" % (shim, script, exc))
 
 
-def run_bash_shim(tree, argv, work, data_dir=None, stdin=None, extra=None, timeout=SHIM_TIMEOUT):
+def run_bash_shim(tree, argv, work, data_dir=None, stdin=None, extra=None):
     """包里的 bash shim（按**绝对路径**起：那个环境里 PATH 上连 bash 都没有）。"""
-    return _run_shim(tree, MCP_SHIM, [BASH] if BASH else None, argv, work, data_dir, stdin, extra, timeout)
+    return _run_shim(tree, MCP_SHIM, [BASH] if BASH else None, argv, work, data_dir, stdin, extra)
 
 
-def run_ps_shim(tree, argv, work, data_dir=None, stdin=None, extra=None, timeout=SHIM_TIMEOUT):
+def run_ps_shim(tree, argv, work, data_dir=None, stdin=None, extra=None):
     """包里的 ps1 shim。退出码只走 -File 那条路（-Command 交出来的是 PowerShell 自己的 0/1）。"""
     launcher = [POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"] if POWERSHELL else None
-    return _run_shim(tree, MCP_SHIM_PS1, launcher, argv, work, data_dir, stdin, extra, timeout)
+    return _run_shim(tree, MCP_SHIM_PS1, launcher, argv, work, data_dir, stdin, extra)
 
 
 def shim_json(proc):

@@ -114,9 +114,9 @@ def environment(**overrides):
     return env
 
 
-def run_mmdm(*argv, env=None, timeout=180):
+def run_mmdm(*argv, env=None):
     return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=ROOT,
+                          errors="replace", cwd=ROOT,
                           env=environment() if env is None else env)
 
 
@@ -177,9 +177,9 @@ def free_port():
     return port
 
 
-def exchange(port, payload, timeout=30):
+def exchange(port, payload):
     """一条请求一封答案：请求的结束就是那个 NUL 字节，客户端**不半关**（ADR-0034）。-> dict"""
-    sock = socket.create_connection(("127.0.0.1", port), timeout=timeout)
+    sock = socket.create_connection(("127.0.0.1", port))
     try:
         sock.sendall(payload + b"\x00")
         chunks = []
@@ -202,10 +202,10 @@ def ask_the_port(port, request):
     return exchange(port, json.dumps(request).encode("utf-8"))
 
 
-def port_answers(port, timeout=PROBE_TIMEOUT_S):
+def port_answers(port):
     """那个端口还答不答应：连一次（连得上 = 还在答应）。"""
     try:
-        sock = socket.create_connection(("127.0.0.1", port), timeout=timeout)
+        sock = socket.create_connection(("127.0.0.1", port))
     except OSError:
         return False
     sock.close()
@@ -214,7 +214,7 @@ def port_answers(port, timeout=PROBE_TIMEOUT_S):
 
 def tasklist(*argv):
     return subprocess.run(["tasklist", *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=300).stdout
+                          errors="replace").stdout
 
 
 def process_row(pid):
@@ -253,14 +253,15 @@ def process_modules(pid):
     return []
 
 
-def await_gone(pid, seconds=10.0):
-    """等那个进程真的不在（收掉子进程那条路的读数）。"""
-    deadline = time.time() + seconds
-    while time.time() < deadline:
-        if process_image_name(pid) == "":
-            return True
-        time.sleep(0.1)
-    return process_image_name(pid) == ""
+def await_gone(pid):
+    """等那个进程真的不在（收掉子进程那条路的读数）。-> True
+
+    票 06：等的事件就是**那个号不在进程表里**这件事，本身不设界 —— 等不到的结局由 runner 那道
+    停滞检测收走（整块记未判定），不再是"过 10 / 15 / 20 秒放弃"。
+    """
+    while process_image_name(pid) != "":
+        pass
+    return True
 
 
 class StartedHost(object):
@@ -290,9 +291,9 @@ class StartedHost(object):
 
 
 @contextlib.contextmanager
-def a_running_host(port=0, env=None, timeout=180):
+def a_running_host(port=0, env=None):
     """起一台后台宿主，用它的读数；无论如何**保证它被收掉**（判据红了也不留一台在机器上）。"""
-    proc = run_mmdm("--session", "start", "--port", str(port), env=env, timeout=timeout)
+    proc = run_mmdm("--session", "start", "--port", str(port), env=env)
     started = None
     lines = [line for line in session_lines(proc.stdout) if line["verb"] == "start"]
     if proc.returncode == 0 and lines:
@@ -309,7 +310,7 @@ def a_running_host(port=0, env=None, timeout=180):
             #   —— 一条判据红了不该在机器上留一台没人要的宿主，而"收谁"不许由"那个号现在是谁"
             #   决定（号会被回收给别人：那样收到的是别人刚起的那个健康子进程）。
             try:
-                started.stop(env=env, timeout=120)
+                started.stop(env=env)
             except (OSError, subprocess.SubprocessError):
                 pass
             process_identity.collect(started.identity)
@@ -459,7 +460,7 @@ class TheWholePathTest(unittest.TestCase):
         cls.stop_lines = session_lines(cls.stop_proc.stdout)
         cls.pid_was = cls.host.pid
         cls.port_was = cls.host.port
-        cls.gone = await_gone(cls.pid_was, seconds=15)
+        cls.gone = await_gone(cls.pid_was)
         cls.answers_after_the_stop = port_answers(cls.port_was)
 
     @classmethod
@@ -660,10 +661,10 @@ class TheHostGestureTest(unittest.TestCase):
                                 text=True, encoding="utf-8", errors="replace")
         try:
             #   ① 它自己**原地**跑着：终端里再没有别的东西推进它，而端口开始答应。
-            deadline = time.time() + 30
-            while time.time() < deadline and not port_answers(port):
+            #   票 06：等的事件是**那个端口开始答应**，本身不设界（等不到由 runner 那道停滞检测
+            #   收走）；进程在它答应之前就走了这条红路照旧。
+            while not port_answers(port):
                 self.assertIsNone(proc.poll(), "the host process exited before its port answered")
-                time.sleep(0.05)
             self.assertTrue(port_answers(port),
                             "the port %d never started answering while mmdm --session host was running"
                             % port)
@@ -675,14 +676,14 @@ class TheHostGestureTest(unittest.TestCase):
                              % answer.get("exit_code"))
             self.assertNotIn("state", answer,
                              "the quit answer carries a state block: it is a control-class answer")
-            self.assertEqual(proc.wait(timeout=60), 0,
+            self.assertEqual(proc.wait(), 0,
                              "mmdm --session host exited with %r after a named quit" % proc.returncode)
         finally:
             if proc.poll() is None:
                 #   这一个是我们自己起的那一个：收它走**它自己那份句柄**（Popen 记着的那个），
                 #   不是按那个号去找（号可能已经被回收给别人了）。
                 proc.kill()
-                proc.wait(timeout=60)
+                proc.wait()
             for stream in (proc.stdout, proc.stderr):
                 if stream is not None:
                     stream.close()
@@ -700,7 +701,7 @@ class TheBoundedWaitTest(unittest.TestCase):
         port = free_port()
         env = environment(MMDM_SESSION_HOST_PUBLISH="silent",
                           MMDM_DATA_DIR=a_data_root("bounded-wait"))
-        proc = run_mmdm("--session", "start", "--port", str(port), env=env, timeout=300)
+        proc = run_mmdm("--session", "start", "--port", str(port), env=env)
         self.assertEqual(proc.returncode, 2,
                          "the bounded wait timed out and --session start reported rc=%d (a refusal is 2): "
                          "stdout=%r stderr=%r"
@@ -718,10 +719,10 @@ class TheBoundedWaitTest(unittest.TestCase):
         self.assertIsNotNone(match, "the refusal line does not name the pid it collected: %s"
                              % fold(proc.stderr))
         victim = int(match.group(1))
-        self.assertTrue(await_gone(victim, seconds=15),
+        self.assertTrue(await_gone(victim),
                         "the host process %d the parent said it killed is still in the process list"
                         % victim)
-        self.assertFalse(port_answers(port, timeout=5.0),
+        self.assertFalse(port_answers(port),
                          "127.0.0.1:%d still answers after the timed-out start: the child was not "
                          "collected" % port)
 
@@ -736,7 +737,7 @@ class TheQuitReallyGoesTest(unittest.TestCase):
         data = a_data_root("quit-really-goes")
         env = environment(MMDM_CONTROL_PORT_QUIT_FAULT="answer-only", MMDM_DATA_DIR=data)
         with a_running_host(env=env) as host:
-            proc = host.stop(env=env, timeout=300)
+            proc = host.stop(env=env)
             self.assertEqual(proc.returncode, 1,
                              "with an answer-only quit, --session stop reported rc=%d (it ran and the "
                              "judgement is no = 1): stdout=%r stderr=%r"
@@ -764,7 +765,7 @@ class TheQuitReallyGoesTest(unittest.TestCase):
             self.assertEqual(outcome, process_identity.COLLECTED,
                              "the host was not collected by identity after the answer-only arm (%s): %s"
                              % (outcome, why))
-            self.assertTrue(await_gone(host.pid, seconds=15),
+            self.assertTrue(await_gone(host.pid),
                             "pid %d could not be collected after the answer-only arm" % host.pid)
 
 
@@ -795,7 +796,7 @@ class TheCollectionIsBoundToTheProcessTest(unittest.TestCase):
             self.assertEqual(outcome, process_identity.COLLECTED,
                              "the collection did not collect the very process this host's record is about"
                              " (%s): %s" % (outcome, why))
-        self.assertTrue(await_gone(host.pid, seconds=15),
+        self.assertTrue(await_gone(host.pid),
                         "pid %d is still in the process list after the collection said it collected it"
                         % host.pid)
         #   同一份凭据再收一次：那一个已经不在了 ⇒ 什么都不做（"收尾"这条路被走第二遍也不许动别人）。
@@ -823,7 +824,7 @@ class TheCollectionIsBoundToTheProcessTest(unittest.TestCase):
         record = process_identity.of(mine.pid, witness="it was alive when this record was taken")
         self.assertIsNotNone(record, "no record could be taken for pid %d although it was running: this"
                                      " arm would judge nothing" % mine.pid)
-        mine.wait(timeout=120)                      # 它走掉：那个号从此可以被回收给别人
+        mine.wait()                      # 它走掉：那个号从此可以被回收给别人
         port = free_port()
         other = subprocess.Popen([MMDM, "--session", "host", "--port", str(port)],
                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
@@ -840,10 +841,9 @@ class TheCollectionIsBoundToTheProcessTest(unittest.TestCase):
             self.assertIsNone(other.poll(),
                               "pid %d was collected although it is not the process that record is about"
                               " (%s): %s" % (other.pid, outcome, why))
-            deadline = time.time() + 30
-            while time.time() < deadline and not port_answers(port):
+            #   票 06：同上 —— 等那个端口开始答应，不设界。
+            while not port_answers(port):
                 self.assertIsNone(other.poll(), "the host exited before its port answered")
-                time.sleep(0.05)
             self.assertTrue(port_answers(port),
                             "127.0.0.1:%d never answered after the collection was pointed at that number"
                             " (the process holding it is not the one the record is about): %s" % (port, why))
@@ -852,13 +852,13 @@ class TheCollectionIsBoundToTheProcessTest(unittest.TestCase):
             self.assertEqual(answer.get("exit_code"), 0,
                              "the process that got that number did not answer a named quit (%r): it was"
                              " taken by the collection (%s)" % (answer, why))
-            self.assertEqual(other.wait(timeout=60), 0,
+            self.assertEqual(other.wait(), 0,
                              "the process that got that number exited with %r instead of answering"
                              % other.returncode)
         finally:
             if other.poll() is None:
                 other.kill()
-                other.wait(timeout=60)
+                other.wait()
 
 
 # ============================ 库图：这条路上没有 Qt（判据自己的正反控都在这一模块里） ============================
@@ -1081,7 +1081,7 @@ class TheNamedRefusalsTest(unittest.TestCase):
     """
 
     def refusal(self, *argv):
-        proc = run_mmdm(*argv, timeout=180)
+        proc = run_mmdm(*argv)
         self.assertEqual(proc.returncode, 2,
                          "%r reported rc=%d (a refusal is 2): stdout=%r stderr=%r"
                          % (argv, proc.returncode, fold(proc.stdout), fold(proc.stderr)))
@@ -1119,7 +1119,7 @@ class TheNamedRefusalsTest(unittest.TestCase):
         self.assertFalse(os.path.exists(path),
                          "this arm needs a data root nothing has published in: %s is already there"
                          % path)
-        proc = run_mmdm("--session", "stop", env=environment(MMDM_DATA_DIR=stand_in), timeout=180)
+        proc = run_mmdm("--session", "stop", env=environment(MMDM_DATA_DIR=stand_in))
         self.assertEqual(proc.returncode, 2,
                          "--session stop with no host running reported rc=%d (a refusal is 2): stdout=%r "
                          "stderr=%r" % (proc.returncode, fold(proc.stdout), fold(proc.stderr)))
@@ -1135,7 +1135,7 @@ class TheNamedRefusalsTest(unittest.TestCase):
     def test_a_port_that_is_not_a_port_number_is_refused(self):
         for bad in ("nonsense", "99999", ""):
             with self.subTest(port=bad):
-                proc = run_mmdm("--session", "start", "--port", bad, timeout=180)
+                proc = run_mmdm("--session", "start", "--port", bad)
                 self.assertEqual(proc.returncode, 2,
                                  "--session start --port %r reported rc=%d (a refusal is 2): stdout=%r "
                                  "stderr=%r" % (bad, proc.returncode, fold(proc.stdout),

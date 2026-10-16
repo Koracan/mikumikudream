@@ -112,7 +112,7 @@ def reusable(argv, ops):
     return not any(arg in PRODUCT_MODES for arg in argv)
 
 
-def launch(program, base, ops, env, timeout, serves_prefixes=False):
+def launch(program, base, ops, env, serves_prefixes=False):
     argv = list(base)
     for op in ops:
         argv += ["--op", op]
@@ -121,7 +121,7 @@ def launch(program, base, ops, env, timeout, serves_prefixes=False):
         if recorded == ops or (prefixes and recorded[:len(ops)] == ops):
             return proc
     proc = subprocess.run([program, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, env=env, cwd=ROOT)
+                          errors="replace", env=env, cwd=ROOT)
     if reusable(argv, ops):
         LAUNCHES.setdefault(key, []).append((ops, proc, serves_prefixes))
     return proc
@@ -144,7 +144,6 @@ def probe_env(platform, extra):
 
 
 def probe_launch(serves_prefixes, *ops, **kwargs):
-    timeout = kwargs.pop("timeout", 900)
     platform = kwargs.pop("platform", "offscreen")
     extra = kwargs.pop("env", None) or {}
     profile = kwargs.pop("profile", "none")
@@ -154,7 +153,7 @@ def probe_launch(serves_prefixes, *ops, **kwargs):
     if profile is not None:
         base += ["--profile", profile]
     program, env = probe_env(platform, extra)
-    return launch(program, base, tuple(ops), env, timeout, serves_prefixes)
+    return launch(program, base, tuple(ops), env, serves_prefixes)
 
 
 def run_probe(*ops, **kwargs):
@@ -167,12 +166,11 @@ def warm_probe(*ops, **kwargs):
 
 
 def run_gui(*argv, **kwargs):
-    timeout = kwargs.pop("timeout", 600)
     platform = kwargs.pop("platform", "offscreen")
     if kwargs:
         raise TypeError("run_gui got an unexpected keyword argument: %r" % (kwargs,))
     program, env = probe_env(platform, {})
-    return launch(program, argv, (), env, timeout)
+    return launch(program, argv, (), env)
 
 
 def text_of(proc):
@@ -640,7 +638,7 @@ class RealWindowUploadTest(ProbeCase):
     def test_the_uploads_follow_the_scrub_and_clear_on_new_project(self):
         proc = run_probe(*(FIXTURE + ["frame:5", "ledger",
                                      "trigger:mmdm_action_new_project", "ledger"]),
-                         platform="windows", timeout=900)
+                         platform="windows")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         info = probe_info(proc)
@@ -676,7 +674,7 @@ class RealWindowUploadTest(ProbeCase):
         self.assertNotRegex(steps(proc)[5]["message"], HEX64, steps(proc)[5]["raw"])
 
     def test_the_real_window_geometry_is_the_widgets_and_the_dump_agrees(self):
-        proc = run_probe(*(FIXTURE + ["frame:5"]), platform="windows", timeout=900)
+        proc = run_probe(*(FIXTURE + ["frame:5"]), platform="windows")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         line = viewports(proc)[2]
         # 视口的尺寸取**同一次探针**里的读数（[VIEWPORT] 与 [PIXELS] 报的是同一批控件）：

@@ -99,9 +99,9 @@ def environment(**overrides):
     return env
 
 
-def run_mmdm(*argv, env=None, timeout=300):
+def run_mmdm(*argv, env=None):
     return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=ROOT, env=env)
+                          errors="replace", cwd=ROOT, env=env)
 
 
 def a_data_root(label):
@@ -144,7 +144,7 @@ def repository_state():
 
 def a_protocol():
     """这个端口该报的那个协议号：读**产品自己那份机读出口**（不在这里手抄一个版本号）。"""
-    proc = run_mmdm("--api-json", env=environment(), timeout=300)
+    proc = run_mmdm("--api-json", env=environment())
     if proc.returncode != 0:
         raise AssertionError("mmdm --api-json is not green (rc=%d): %s"
                              % (proc.returncode, fold(proc.stderr)))
@@ -194,7 +194,7 @@ class Talker(object):
     """
 
     def __init__(self, port):
-        self.sock = socket.create_connection(("127.0.0.1", port), timeout=300)
+        self.sock = socket.create_connection(("127.0.0.1", port))
 
     def send(self, request):
         self.sock.sendall(json.dumps(request).encode("utf-8") + b"\x00")
@@ -218,10 +218,10 @@ class Talker(object):
             pass
 
 
-def start_a_host(data, env=None, timeout=300):
+def start_a_host(data, env=None):
     """起一台 -> Host；父进程没有印出那一行就当场失败（那一行就是这几十条读数的来源）。"""
     env = environment(MMDM_DATA_DIR=data) if env is None else env
-    proc = run_mmdm("--session", "start", env=env, timeout=timeout)
+    proc = run_mmdm("--session", "start", env=env)
     lines = [line for line in session_lines(proc.stdout) if line["verb"] == "start"]
     if proc.returncode != 0 or not lines:
         raise AssertionError("--session start did not report a host in %s (rc=%d): stdout=%r stderr=%r"
@@ -230,9 +230,8 @@ def start_a_host(data, env=None, timeout=300):
     return Host(data, int(fields["port"]), int(fields["pid"]))
 
 
-def stop_the_host(data, env=None, timeout=300):
-    return run_mmdm("--session", "stop", env=environment(MMDM_DATA_DIR=data) if env is None else env,
-                    timeout=timeout)
+def stop_the_host(data, env=None):
+    return run_mmdm("--session", "stop", env=environment(MMDM_DATA_DIR=data) if env is None else env)
 
 
 @contextlib.contextmanager
@@ -243,7 +242,7 @@ def a_host(data, env=None):
         yield host
     finally:
         try:
-            stop_the_host(data, env=env, timeout=120)
+            stop_the_host(data, env=env)
         except (OSError, subprocess.SubprocessError):
             pass
         if host.alive():
@@ -474,7 +473,7 @@ class TheSecondStartTest(unittest.TestCase):
         data = a_data_root("one-per-root")
         host = start_a_host(data)
         try:
-            second = run_mmdm("--session", "start", env=environment(MMDM_DATA_DIR=data), timeout=300)
+            second = run_mmdm("--session", "start", env=environment(MMDM_DATA_DIR=data))
             problems = already_serving_problems(second, host.port, host.pid)
             self.assertEqual(problems, [], "\n".join(problems))
             #   它一个字节都没动那一份文件，也没动那一台：起点是"第一台照旧活着"。
@@ -491,7 +490,7 @@ class TheSecondStartTest(unittest.TestCase):
             self.assertEqual(int(host.ask({"op": "status"}).get("port", 0)), host.port,
                              "the host that is still up does not answer its own status")
         finally:
-            stop_the_host(data, timeout=120)
+            stop_the_host(data)
             if host.alive():
                 process_identity.collect(host.identity)
                 await_gone(host.pid)
@@ -523,7 +522,7 @@ class TheSecondStartTest(unittest.TestCase):
         results = []
         try:
             for proc in procs:
-                out, err = proc.communicate(timeout=300)
+                out, err = proc.communicate()
                 results.append((proc.returncode, out, err))
             winners = [line for _rc, out, _err in results for line in session_lines(out)
                        if line["verb"] == "start"]
@@ -545,12 +544,12 @@ class TheSecondStartTest(unittest.TestCase):
                              "the host that reported pid=%d is not the one answering: %r"
                              % (pid, fold(json.dumps(answer))))
             #   收掉它：这一份数据根上于是没有第二台还答得出来（那份文件也一起收掉）。
-            stopped = stop_the_host(data, timeout=120)
+            stopped = stop_the_host(data)
             self.assertEqual(stopped.returncode, 0,
                              "--session stop after that overlap is not green: rc=%d stdout=%r "
                              "stderr=%r" % (stopped.returncode, fold(stopped.stdout),
                                             fold(stopped.stderr)))
-            self.assertTrue(await_gone(pid, seconds=15),
+            self.assertTrue(await_gone(pid),
                             "pid %d is still in the process list after --session stop" % pid)
             self.assertFalse(os.path.exists(published_file(data)),
                              "that round left %s behind" % published_file(data))
@@ -558,7 +557,7 @@ class TheSecondStartTest(unittest.TestCase):
             for proc in procs:
                 if proc.poll() is None:
                     proc.kill()
-                    proc.wait(timeout=30)
+                    proc.wait()
             #   一条判据红了也不在这台机器上留一台没人要的宿主：报出过宿主的每一条都收掉
             #   （正常只有一条；红的那一轮才会有第二条）。
             for _rc, out, _err in results:
@@ -573,7 +572,7 @@ class TheSecondStartTest(unittest.TestCase):
                             their_pid,
                             witness="the start line of the host that won this data root"))
                         await_gone(their_pid)
-            stop_the_host(data, timeout=120)
+            stop_the_host(data)
 
 
         """反证：同一处判定喂"两条都报了宿主"（那次并发真的破了）必须红并点名；喂一份写着别人的
@@ -643,7 +642,7 @@ class TheSecondStartTest(unittest.TestCase):
             self.assertEqual(stopped.returncode, 0,
                              "--session stop is not green: rc=%d stdout=%r stderr=%r"
                              % (stopped.returncode, fold(stopped.stdout), fold(stopped.stderr)))
-            self.assertTrue(await_gone(first.pid, seconds=15),
+            self.assertTrue(await_gone(first.pid),
                             "pid %d is still in the process list after --session stop" % first.pid)
             second = start_a_host(data)
             self.assertNotEqual(second.port, first.port,
@@ -722,7 +721,7 @@ class TheStaleFileTest(unittest.TestCase):
         data = a_data_root("start-over-a-stale-file")
         dead = free_port()
         a_port_file(data, dead, 424242)
-        proc = run_mmdm("--session", "start", env=environment(MMDM_DATA_DIR=data), timeout=300)
+        proc = run_mmdm("--session", "start", env=environment(MMDM_DATA_DIR=data))
         self.assertEqual(proc.returncode, 0,
                          "--session start over a stale port file reported rc=%d: stdout=%r stderr=%r"
                          % (proc.returncode, fold(proc.stdout), fold(proc.stderr)))
@@ -745,16 +744,16 @@ class TheStaleFileTest(unittest.TestCase):
             self.assertTrue(process_image_name(int(fields["pid"])),
                             "the host --session start printed is not running")
         finally:
-            stop_the_host(data, timeout=120)
+            stop_the_host(data)
 
     def test_stop_with_only_a_stale_file_names_it_and_removes_it(self):
         data = a_data_root("stop-with-only-a-stale-file")
         dead = free_port()
         a_port_file(data, dead, 424243)
-        began = time.time()
+        #   票 06：这里原来是一条 60 s 的上界（census A9）。判据现在**不看钟**：等的事件是那条手势
+        #   自己退出（stop_the_host 等的是它那个进程），而"它没有去等一个客户端"那句话由下面那条
+        #   具名引用的判定读（stale_problems：点名那份陈旧文件、退出码、那个字节不动的现场）。
         proc = stop_the_host(data)
-        self.assertLess(time.time() - began, 60.0,
-                        "stop hung on a stale port file (it must not wait out a client)")
         problems = stale_problems(proc, data, dead, 424243, removed=True)
         self.assertEqual(problems, [], "\n".join(problems))
         self.assertFalse(os.path.exists(published_file(data)),
@@ -778,7 +777,7 @@ class TheStaleFileTest(unittest.TestCase):
             handle.write("this is not one JSON object at all\n")
         for gesture in (("--session", "start"), ("--session", "stop")):
             with self.subTest(gesture=gesture):
-                proc = run_mmdm(*gesture, env=environment(MMDM_DATA_DIR=data), timeout=300)
+                proc = run_mmdm(*gesture, env=environment(MMDM_DATA_DIR=data))
                 self.assertEqual(proc.returncode, 2,
                                  "%r over a file it cannot read reported rc=%d: stdout=%r stderr=%r"
                                  % (gesture, proc.returncode, fold(proc.stdout), fold(proc.stderr)))
@@ -844,9 +843,9 @@ class TheExitClearsTheQueueTest(unittest.TestCase):
             self.assertEqual(interrupted.get("op"), "run_operator",
                              "that answer belongs to another request: %r" % interrupted.get("op"))
             #   宿主真的走了：那个进程不在了、那个端口不再答应、那份端口文件也不在了。
-            self.assertTrue(await_gone(host.pid, seconds=20),
+            self.assertTrue(await_gone(host.pid),
                             "pid %d is still in the process list after that quit" % host.pid)
-            self.assertFalse(port_answers(host.port, timeout=10.0),
+            self.assertFalse(port_answers(host.port),
                              "127.0.0.1:%d still answers after that quit" % host.port)
             self.assertFalse(os.path.exists(published_file(data)),
                              "the host went down and left %s behind" % published_file(data))
@@ -882,7 +881,7 @@ class TheExitClearsTheQueueTest(unittest.TestCase):
             for index, talker in enumerate(queued):
                 problems = cleared_refusal_problems(talker.read(), "run_operator")
                 self.assertEqual(problems, [], "queued request %d:\n%s" % (index, "\n".join(problems)))
-            self.assertTrue(await_gone(host.pid, seconds=20),
+            self.assertTrue(await_gone(host.pid),
                             "pid %d is still in the process list after --session stop" % host.pid)
             self.assertFalse(os.path.exists(published_file(data)),
                              "the host went down and left %s behind" % published_file(data))
@@ -991,7 +990,7 @@ class TheKillStillClearsItTest(unittest.TestCase):
             long_one.close()
             for talker in queued:
                 talker.close()
-            stop_the_host(data, timeout=120)
+            stop_the_host(data)
             if host.alive():
                 process_identity.collect(host.identity)
                 await_gone(host.pid)

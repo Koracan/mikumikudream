@@ -32,9 +32,9 @@ MIKU_GRAPH_BYTES = 10668
 MIKU_GRAPH_SHA256 = "f22dabeae5500b28c0f9af1ac113a5e6a2d70e110a1159963ad4f0c73f577159"
 
 
-def run_mmdm(*argv, cwd=None, timeout=900):
+def run_mmdm(*argv, cwd=None):
     return subprocess.run([MMDM, *argv], cwd=cwd or ROOT, capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=timeout)
+                          encoding="utf-8", errors="replace")
 
 
 def inspect_model(path):

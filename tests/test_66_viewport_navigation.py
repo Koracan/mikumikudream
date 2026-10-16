@@ -97,7 +97,6 @@ PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 
 def run_probe(*ops, **kwargs):
-    timeout = kwargs.pop("timeout", 900)
     platform = kwargs.pop("platform", "offscreen")
     extra = kwargs.pop("env", None) or {}
     shot = kwargs.pop("shot", None)
@@ -121,11 +120,10 @@ def run_probe(*ops, **kwargs):
     # 判据不许跟着跑它那台机器的区域走，所以这一族统一在中文下量；
     # 文案本身由 tests/test_82_i18n_catalog.py 那一族按语言分别判。
     return subprocess.run([environment.exe, *argv], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=timeout, env=env, cwd=ROOT)
+                          encoding="utf-8", errors="replace", env=env, cwd=ROOT)
 
 
 def run_gui(*argv, **kwargs):
-    timeout = kwargs.pop("timeout", 600)
     platform = kwargs.pop("platform", "offscreen")
     if kwargs:
         raise TypeError("run_gui got extra keyword arguments: %r" % (kwargs,))
@@ -136,7 +134,7 @@ def run_gui(*argv, **kwargs):
     for name in INJECTIONS:
         env.pop(name, None)
     return subprocess.run([environment.exe, *argv], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=timeout, env=env, cwd=ROOT)
+                          encoding="utf-8", errors="replace", env=env, cwd=ROOT)
 
 
 def text_of(proc):
@@ -812,7 +810,7 @@ class RealWindowTest(ProbeCase):
                              "view-mouse:press:middle:320,260", "view-mouse:move:430,290",
                              "view-mouse:release:middle", "view-mouse:wheel:3:400,330",
                              "view-mouse:press:left:320,260"]
-        cls.proc = run_probe(*cls.ops, platform="windows", shot=cls.out, timeout=900)
+        cls.proc = run_probe(*cls.ops, platform="windows", shot=cls.out)
         cls.blob = text_of(cls.proc)
 
     def test_the_real_window_probe_is_green_and_it_is_a_real_window(self):

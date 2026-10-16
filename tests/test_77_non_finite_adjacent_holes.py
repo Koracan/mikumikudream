@@ -65,8 +65,7 @@ def coefficient_probe(name, model):
         os.remove(path)
     proc = subprocess.run([cli_exe(), "physics_probe", "--model", model, "--motion",
                            os.path.join(FIXTURES, "chain-hang.vmd"), "--frames", "2", "--output", path],
-                          capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=600, cwd=ROOT)
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=ROOT)
     report = None
     if os.path.isfile(path):
         with open(path, encoding="utf-8") as handle:
@@ -86,8 +85,7 @@ def two_instance_settling(name, model):
     """两个实例（offset 3,0,0）+ 预滚，读 settling 那一行（那是 max_of 累加出来的读数）。"""
     proc = subprocess.run([cli_exe(), "physics_probe", "--model", model, "--model2",
                            NONFINITE_SETTLING_SOURCE, "--model2_offset", "3,0,0", "--frames", "2"],
-                          capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=600, cwd=ROOT)
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=ROOT)
     match = SETTLING_LINE.search(text_of(proc))
     return proc, (match.group("value") if match else None)
 

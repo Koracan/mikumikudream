@@ -16,9 +16,9 @@ MOTION = os.path.join("assets", "fixtures", "single-body-drop.vmd")
 START, END = 0, 30
 
 
-def run_mmdm(*argv, cwd=None, timeout=600):
+def run_mmdm(*argv, cwd=None):
     return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=cwd or ROOT)
+                          errors="replace", cwd=cwd or ROOT)
 
 
 def bake(out_dir):

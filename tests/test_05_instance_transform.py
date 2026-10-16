@@ -27,7 +27,7 @@ ROT_Y90 = ((0.0, 0.0, 1.0), (0.0, 1.0, 0.0), (-1.0, 0.0, 0.0))
 def run_mmdm(*args, **kwargs):
     os.makedirs(TMP, exist_ok=True)
     return subprocess.run([MMDM, *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=TMP,
-                          encoding="utf-8", errors="replace", timeout=kwargs.pop("timeout", 900))
+                          encoding="utf-8", errors="replace")
 
 
 def physics_probe(tag, *args):

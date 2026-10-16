@@ -51,7 +51,6 @@ DRAGS_AFTER_A_TRANSLATE = [
 
 
 def run_gui(*argv, **kwargs):
-    timeout = kwargs.pop("timeout", 600)
     platform = kwargs.pop("platform", "offscreen")
     extra = kwargs.pop("env", None) or {}
     if kwargs:
@@ -71,18 +70,17 @@ def run_gui(*argv, **kwargs):
         else:
             env[name] = value
     return subprocess.run([environment.exe, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=ROOT, env=env)
+                          errors="replace", cwd=ROOT, env=env)
 
 
 def run_cli(*argv, **kwargs):
-    timeout = kwargs.pop("timeout", 600)
     if not os.path.isfile(CLI):
         raise unittest.SkipTest("%s is missing (the picking needs the 'bone list' independent producer); add it with: mise run build" % CLI)
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
     return subprocess.run([CLI, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=ROOT, env=env)
+                          errors="replace", cwd=ROOT, env=env)
 
 
 def gizmo_dump(name, ops, extra=(), env=None, viewport="1280x800"):

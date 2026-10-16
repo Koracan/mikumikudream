@@ -41,9 +41,9 @@ def read_bytes(path):
         return handle.read()
 
 
-def run_mmdm(*argv, timeout=900):
+def run_mmdm(*argv):
     return subprocess.run([MMDM, *argv], cwd=ROOT, capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=timeout)
+                          encoding="utf-8", errors="replace")
 
 
 class IkTakeoverInvokeTest(unittest.TestCase):

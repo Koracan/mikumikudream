@@ -50,9 +50,9 @@ def write_text(path, body):
     return path
 
 
-def run_mmdm(*argv, timeout=900, env=None):
+def run_mmdm(*argv, env=None):
     return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=ROOT, env=env)
+                          errors="replace", cwd=ROOT, env=env)
 
 
 def run_python_front(name, expression):
@@ -357,8 +357,7 @@ class ExampleScriptTest(unittest.TestCase):
     def test_the_task_entry_runs_the_same_script(self):
         work = ensure_tmp("script-task")
         proc = subprocess.run([sys.executable, TASK, "--out-dir", work], capture_output=True,
-                              text=True, encoding="utf-8", errors="replace",
-                              timeout=900, cwd=ROOT)
+                              text=True, encoding="utf-8", errors="replace", cwd=ROOT)
         text = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, text)
         assert_dual_front(self, text)

@@ -377,7 +377,7 @@ def run_bake(model, motion, directory, physics):
     if physics == "on":
         argv += ["--substeps", SUBSTEPS]  # --substeps 只在物理开时收：别的组合由 flag_scope 挡下
     proc = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=1800)
+                          errors="replace")
     if proc.returncode != 0:
         raise AssertionError("bake --physics %s failed (rc=%s):\n%s\n%s"
                              % (physics, proc.returncode, proc.stdout or "", proc.stderr or ""))
@@ -543,7 +543,7 @@ def run_blender_dump(blender, model, product, out_path, start, end):
     argv = [blender, "--background", "--python", DUMPER, "--", "--pmx", model, "--vmd", product,
             "--out", out_path, "--start", str(start), "--end", str(end)]
     proc = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=1800)
+                          errors="replace")
     log = (proc.stdout or "") + (proc.stderr or "")
     lines = [line for line in log.splitlines() if line.startswith("[blender_dump]")]
     tail = "\n".join(log.strip().splitlines()[-20:])
@@ -618,7 +618,7 @@ def comparator_reading(truth_path, blender_pose, tol=TOL, scale=SCALE):
             "--blender-rest", blender_pose, "--blender-pose", blender_pose,
             "--tol", repr(tol), "--scale", repr(scale)]
     proc = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=1800)
+                          errors="replace")
     text = (proc.stdout or "") + (proc.stderr or "")
 
     def number(pattern, cast):

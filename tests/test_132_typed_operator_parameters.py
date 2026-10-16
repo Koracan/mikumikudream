@@ -115,18 +115,18 @@ def fold(text, limit=900):
     return " / ".join(line.strip() for line in (text or "").split("\n") if line.strip())[:limit]
 
 
-def run_mmdm(*argv, timeout=600):
+def run_mmdm(*argv):
     return subprocess.run([MMDM] + list(argv), capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=ROOT)
+                          errors="replace", cwd=ROOT)
 
 
-def run_gui(*argv, timeout=900):
+def run_gui(*argv):
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
     env["QT_QPA_PLATFORM"] = "offscreen"
     return subprocess.run([environment.exe] + list(argv), capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=timeout, cwd=ROOT, env=env)
+                          encoding="utf-8", errors="replace", cwd=ROOT, env=env)
 
 
 def write_script(name, body):

@@ -87,7 +87,7 @@ sha256_of = hashing.sha256_file
 def git_ignores(relpath):
     try:
         done = subprocess.run(["git", "check-ignore", "-q", relpath], cwd=ROOT,
-                              capture_output=True, text=True, timeout=120)
+                              capture_output=True, text=True)
     except (OSError, subprocess.SubprocessError) as exc:
         return False, "git cannot run (%s) -- it cannot be proven that the file is ignored, and that must be proven" % exc
     if done.returncode == 0:
@@ -97,12 +97,12 @@ def git_ignores(relpath):
     return False, "git check-ignore exited abnormally rc=%d: %s" % (done.returncode, done.stderr.strip())
 
 
-def run_mmdm(*args, timeout=900):
+def run_mmdm(*args):
     if not os.path.isfile(MMDM):
         raise AssertionError("missing mmdm.exe (point $MMDM_EXE at the main checkout's copy, or run "
                              "mise run build first): %s" % MMDM)
     return subprocess.run([MMDM] + list(args), cwd=ROOT, capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=timeout)
+                          encoding="utf-8", errors="replace")
 
 
 def run_io_selftest(path, tag):
@@ -112,7 +112,7 @@ def run_io_selftest(path, tag):
     out_dir = tmp_path("io-selftest-" + tag)
     os.makedirs(out_dir, exist_ok=True)
     return subprocess.run([IO_SELFTEST, out_dir, path], cwd=ROOT, capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=900)
+                          encoding="utf-8", errors="replace")
 
 
 def motion_summary(info):
@@ -319,7 +319,7 @@ class TheMissingWitnessSimulationIsRedTest(unittest.TestCase):
         child_env[gt.LAMB_FILE_ENV] = bogus
         done = subprocess.run([sys.executable, "-m", "unittest", "-v", self.CHILD_CASE],
                               cwd=tests_dir, env=child_env, capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", timeout=1200)
+                              encoding="utf-8", errors="replace")
         output = (done.stdout or "") + (done.stderr or "")
         with env(**{gt.LAMB_FILE_ENV: bogus, gt.LAMB_DIR_ENV: None, dsh_root.MAIN_ROOT_ENV: None}):
             candidates = gt.lamb_candidates(anchor=tmp)

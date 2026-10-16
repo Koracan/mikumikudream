@@ -19,14 +19,14 @@ FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 FRAME_ZERO_SENTENCE = "the absolute values of frame 0 are not comparable"
 
 
-def run_tool(argv, timeout=600):
+def run_tool(argv):
     return subprocess.run([PYTHON, *argv], stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=ROOT,
-                          encoding="utf-8", errors="replace", timeout=timeout)
+                          encoding="utf-8", errors="replace")
 
 
-def run_mmdm(*argv, timeout=600):
+def run_mmdm(*argv):
     return subprocess.run([MMDM, *argv], stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=ROOT,
-                          encoding="utf-8", errors="replace", timeout=timeout)
+                          encoding="utf-8", errors="replace")
 
 
 def compare(tag, ours, oracle, *extra):

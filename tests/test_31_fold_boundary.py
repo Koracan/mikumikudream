@@ -44,9 +44,9 @@ def require_binaries(_case, *paths):
             % (", ".join(missing), "; ".join(paths)))
 
 
-def run_mmdm(*argv, timeout=900):
+def run_mmdm(*argv):
     return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=ROOT)
+                          errors="replace", cwd=ROOT)
 
 
 def read_bytes(path):

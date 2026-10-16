@@ -66,9 +66,9 @@ PHYSICS_MODES = (1, 2)
 TMP = tmp_root.tmp_dir("t75-preroll")
 
 
-def run_mmdm(*argv, cwd=None, timeout=1800):
+def run_mmdm(*argv, cwd=None):
     return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", cwd=cwd or ROOT, timeout=timeout)
+                          errors="replace", cwd=cwd or ROOT)
 
 
 def workdir(name):

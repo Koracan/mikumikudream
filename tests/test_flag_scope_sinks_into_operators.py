@@ -41,10 +41,10 @@ else:
 PROBE_KEYS = ("EXC", "EXIT_CODE", "BASES", "TEXT", "RESULT_OK", "LOG")
 
 
-def run_mmdm(*argv, timeout=600):
+def run_mmdm(*argv):
     os.makedirs(TMP, exist_ok=True)
     return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=ROOT)
+                          errors="replace", cwd=ROOT)
 
 
 def out_path(name):

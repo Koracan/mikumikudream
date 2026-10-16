@@ -90,7 +90,6 @@ def run_gui(*argv, **kwargs):
     为什么不用裸 subprocess.run + dict(os.environ)：那样判据会不会过就取决于跑它那台机器的
     环境里有没有 Qt —— 那正是「判据跟着环境走」（Qt6Core.dll 找不到时进程死在 0xC0000135）。
     """
-    timeout = kwargs.pop("timeout", 900)
     extra = kwargs.pop("env", None) or {}
     if kwargs:
         raise TypeError("run_gui got unexpected keyword arguments: %r" % (kwargs,))
@@ -106,7 +105,7 @@ def run_gui(*argv, **kwargs):
     if key in SAME_COMMAND:
         return SAME_COMMAND[key]
     proc = subprocess.run([environment.exe, *argv], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=timeout, env=env, cwd=ROOT)
+                          encoding="utf-8", errors="replace", env=env, cwd=ROOT)
     if not produces_product(argv):
         SAME_COMMAND[key] = proc
     return proc

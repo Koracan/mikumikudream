@@ -126,8 +126,7 @@ def run_subprocess(name, config, start=0, end=2, fps=30, script=COLLECTOR):
     env = dict(os.environ)
     env["MMDM_ORACLE_CONFIG"] = config_path
     proc = subprocess.run([PYTHON, FAKE_RUNNER, script, base, str(start), str(end), str(fps)],
-                          capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=300, cwd=ROOT, env=env)
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=ROOT, env=env)
     return output_dir, proc
 
 
@@ -412,8 +411,7 @@ class InputAccountingTest(unittest.TestCase):
             env = dict(os.environ)
             env["MMDM_ORACLE_CONFIG"] = config_path
             return subprocess.run([PYTHON, FAKE_RUNNER, COLLECTOR, base, "0", "2", "30"],
-                                  capture_output=True, text=True, encoding="utf-8", errors="replace",
-                                  timeout=300, cwd=ROOT, env=env)
+                                  capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=ROOT, env=env)
 
         os.remove(hashing_copy)
         proc = run_once()

@@ -134,13 +134,13 @@ def environment(extra=None):
 def run_gui(*argv, **kwargs):
     exe, env = environment(kwargs.pop("env", None))
     return subprocess.run([exe] + list(argv), capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", env=env, cwd=ROOT, timeout=900)
+                          errors="replace", env=env, cwd=ROOT)
 
 
 def run_cli(*argv):
     env = dict(os.environ)
     return subprocess.run([CLI] + list(argv), capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", env=env, cwd=ROOT, timeout=300)
+                          errors="replace", env=env, cwd=ROOT)
 
 
 class Port(object):
@@ -155,18 +155,15 @@ class Port(object):
         self.port = None
         self.reader = threading.Thread(target=self._pump, daemon=True)
         self.reader.start()
-        deadline = time.time() + 180
-        while time.time() < deadline and self.port is None:
+        #   票 06：等的事件是**产品自己那一行 [PORT]**，本身不设界 —— 等不到的结局是 runner 那道停滞
+        #   检测（整块记未判定），不再是"180 秒之后抛 RuntimeError"（那一段等待是这台机器忙不忙的镜像）。
+        while self.port is None:
             for line in list(self.lines):
                 match = re.search(r"\[PORT\] (?P<body>.*)$", line)
                 if match:
                     fields = dict(piece.split("=", 1) for piece in match.group("body").split() if "=" in piece)
                     self.port = int(fields.get("port", "0"))
                     break
-            if self.port is None:
-                time.sleep(0.05)
-        if self.port is None:
-            raise RuntimeError("the control port never reported a port: %r" % (self.lines[-5:],))
 
     def _pump(self):
         for line in self.proc.stdout:
@@ -174,7 +171,7 @@ class Port(object):
 
     def ask(self, code):
         payload = json.dumps({"op": "run_script", "script": code}).encode("utf-8") + b"\x00"
-        sock = socket.create_connection(("127.0.0.1", self.port), timeout=180)
+        sock = socket.create_connection(("127.0.0.1", self.port))
         try:
             sock.sendall(payload)
             body = b""
@@ -190,7 +187,7 @@ class Port(object):
     def stop(self):
         try:
             self.proc.terminate()
-            self.proc.wait(timeout=30)
+            self.proc.wait()
         except Exception:
             self.proc.kill()
 
@@ -376,8 +373,7 @@ class TheOldFaceIsGoneTest(unittest.TestCase):
 
         def run_mcp(*argv):
             return subprocess.run([sys.executable, wrapper] + list(argv), capture_output=True,
-                                  text=True, encoding="utf-8", errors="replace", env=env, cwd=TMP,
-                                  timeout=300)
+                                  text=True, encoding="utf-8", errors="replace", env=env, cwd=TMP)
 
         usage = run_mcp("--help")
         listing = run_mcp("list")

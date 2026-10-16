@@ -33,7 +33,7 @@ def run_data_dir(mmdm, env=None, extra=(), cwd=None):
     full.update(env or {})
     return subprocess.run([mmdm, "--data-dir"] + list(extra), cwd=cwd or os.path.dirname(mmdm),
                           env=full, capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=300)
+                          errors="replace")
 
 
 def field(blob, name):
@@ -107,8 +107,7 @@ class TheUnwritableCaseTest(unittest.TestCase):
         arg = "('{0}:(WD,AD,WA)' -f $env:USERNAME)" if on else "$env:USERNAME"
         script = "icacls %s %s %s" % (target, action, arg)
         proc = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
-                              capture_output=True, text=True, encoding="utf-8", errors="replace",
-                              timeout=300)
+                              capture_output=True, text=True, encoding="utf-8", errors="replace")
         return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
     def test_a_really_unwritable_directory_falls_back_without_crashing(self):

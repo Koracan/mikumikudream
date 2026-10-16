@@ -114,14 +114,14 @@ def require_portable_build(_testcase=None):
     return PORTABLE_EXE_DIR
 
 
-def build_portable(timeout=BUILD_TIMEOUT):
+def build_portable():
     """走 mise 那条便携构建任务（tools/pack_portable.py 之前必须先有便携构建的产物）。"""
     argv = [MISE, "run", "portable-build"]
     env = dict(os.environ)
     env["MISE_TRUSTED_CONFIG_PATHS"] = ROOT
     try:
         proc = subprocess.run(argv, cwd=ROOT, env=env, capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", timeout=timeout)
+                              encoding="utf-8", errors="replace")
     except (OSError, subprocess.SubprocessError) as exc:
         return 1, "cannot run %s: %s" % (" ".join(argv), exc)
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
@@ -153,14 +153,14 @@ def package_handoff():
     return zip_path, stage
 
 
-def run_pack(exe_dir=None, stage_root=None, dist=None, extra=(), timeout=PACK_TIMEOUT):
+def run_pack(exe_dir=None, stage_root=None, dist=None, extra=()):
     argv = pack_argv(exe_dir, stage_root, dist, extra)
     dist = dist or DIST
     version = common.project_version() or "0.0.0"
     name = pack_portable.package_name(version)
     try:
         proc = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
-                              errors="replace", timeout=timeout)
+                              errors="replace")
     except (OSError, subprocess.SubprocessError) as exc:
         return 1, "cannot run the packaging script: %s" % exc, None
     return proc.returncode, (proc.stdout or "") + (proc.stderr or ""), os.path.join(dist, name + ".zip")
@@ -216,10 +216,9 @@ KEEP_ENV = common.KEEP_ENV
 purified_env = common.purified_env
 
 
-def run_in(testcase, argv, cwd, env=None, timeout=900):
+def run_in(testcase, argv, cwd, env=None):
     try:
         return subprocess.run(argv, cwd=cwd, env=env if env is not None else purified_env(),
-                              capture_output=True, text=True, encoding="utf-8", errors="replace",
-                              timeout=timeout)
+                              capture_output=True, text=True, encoding="utf-8", errors="replace")
     except (OSError, subprocess.SubprocessError) as exc:
         testcase.fail("cannot run %r: %s" % (argv, exc))

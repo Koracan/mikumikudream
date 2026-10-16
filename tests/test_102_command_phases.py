@@ -133,7 +133,7 @@ def declared_phase_names_problems(label, declared, expected):
 def read_declared_phase_names():
     """`mmdm --api-json` 里那一份相位声明（控制端口收什么，第一次不读实现就读得到）。"""
     proc = subprocess.run([CLI, "--api-json"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                          encoding="utf-8", errors="replace", timeout=300)
+                          encoding="utf-8", errors="replace")
     if proc.returncode != 0:
         raise AssertionError("--api-json answered rc=%s: %s" % (proc.returncode, fold(proc.stderr)))
     payload = json.loads(proc.stdout)

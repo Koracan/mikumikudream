@@ -53,9 +53,9 @@ def tmp_path(name):
     return os.path.join(TMP, name)
 
 
-def run_mmdm(*argv, timeout=600, cwd=ROOT):
+def run_mmdm(*argv, cwd=ROOT):
     return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=cwd)
+                          errors="replace", cwd=cwd)
 
 
 sha256_file = hashing.sha256_file
@@ -630,8 +630,7 @@ class MotionHarnessLeavesTheCallersDirectoryAloneTest(MmdmTestCase):
         env = dict(os.environ)
         env["MMDM_BLENDER_EXE"] = os.path.join(work, "no-blender-here.exe")
         proc = subprocess.run([sys.executable, self.TASK, LEG_MODEL, LEG_MOTION, "0", "30"],
-                              cwd=work, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                              timeout=300)
+                              cwd=work, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         out = (proc.stdout + proc.stderr).decode("utf-8", "replace")
         self.assertEqual(proc.returncode, 4, out)
         self.assertIn("blender not found", out, "the environment guard must name blender as what is missing: %s" % out)

@@ -207,7 +207,7 @@ def cli_example_source(examples):
     return None
 
 
-def run_window_in(directory, *argv, env=None, timeout=300):
+def run_window_in(directory, *argv, env=None):
     """在本模块自己的那个空目录里起一次窗口二进制（**只**为"它写不写文件"这条读数用）。
 
     test_59 的启动器把 cwd 钉在仓库根上（它是那一族的读数需要的），而"什么都没写"要在**一个空目录**
@@ -223,14 +223,14 @@ def run_window_in(directory, *argv, env=None, timeout=300):
     for name, value in (env or {}).items():
         child[name] = value
     return subprocess.run([environment.exe, *argv], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=timeout, env=child,
+                          encoding="utf-8", errors="replace", env=child,
                           cwd=directory)
 
 
-def run_mmdm(*argv, timeout=600):
+def run_mmdm(*argv):
     os.makedirs(TMP, exist_ok=True)
     return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=ROOT)
+                          errors="replace", cwd=ROOT)
 
 
 def text_of(proc):

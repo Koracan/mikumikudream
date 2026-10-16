@@ -93,7 +93,6 @@ def require_fixture():
 
 
 def run_gui(*argv, **kwargs):
-    timeout = kwargs.pop("timeout", 600)
     extra = kwargs.pop("env", None) or {}
     if kwargs:
         raise TypeError("run_gui got extra keyword arguments: %r" % (kwargs,))
@@ -107,14 +106,14 @@ def run_gui(*argv, **kwargs):
         else:
             env[name] = value
     return subprocess.run([environment.exe, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=ROOT, env=env)
+                          errors="replace", cwd=ROOT, env=env)
 
 
 def run_cli(*argv):
     if not os.path.isfile(CLI):
         raise unittest.SkipTest("%s is missing; build it: mise run build" % CLI)
     return subprocess.run([CLI, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=600, cwd=ROOT)
+                          errors="replace", cwd=ROOT)
 
 
 def gizmo_dump(name, ops, extra=()):

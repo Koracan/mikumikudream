@@ -430,7 +430,7 @@ class AppendFixtureShapeTest(unittest.TestCase):
                       "build first with mise run build (set MMDM_QT_ROOT as well when Qt is involved)" % MMDM)
         proc = subprocess.run([MMDM, "inspect", "--model", MODEL, "--motion", MOTION, "--format", "json"],
                               capture_output=True, text=True, encoding="utf-8", errors="replace",
-                              cwd=ROOT, timeout=300)
+                              cwd=ROOT)
         self.assertEqual(0, proc.returncode, "inspect cannot read this sample:\n%s%s" % (proc.stdout, proc.stderr))
         document = json.loads(proc.stdout)
         model = document["models"][0]

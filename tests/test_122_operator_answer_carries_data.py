@@ -101,7 +101,7 @@ def run_unit():
     if not os.path.isfile(UNIT):
         raise AssertionError("%s was not built (%s)" % (UNIT, UNIT_HINT))
     proc = subprocess.run([UNIT], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=900, cwd=ROOT)
+                          errors="replace", cwd=ROOT)
     return proc, proc.stdout + proc.stderr
 
 
@@ -277,7 +277,7 @@ class TheShippedExitAgreesWithTheRegistryTest(unittest.TestCase):
         cls.table = declared_table(cls.text)
         cls.product = dict((name, value) for name, value in (cls.table or {}).items() if name not in INSTRUMENTS)
         cls.exit_proc = subprocess.run([MMDM, "--api-json"], capture_output=True, text=True, encoding="utf-8",
-                                       errors="replace", timeout=900, cwd=ROOT)
+                                       errors="replace", cwd=ROOT)
         cls.payload = json.loads(cls.exit_proc.stdout)
 
     def test_the_two_sides_agree_operator_by_operator(self):

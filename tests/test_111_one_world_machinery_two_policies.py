@@ -88,13 +88,12 @@ def gui_env(**extra):
 
 
 def run_gui(*argv, **kwargs):
-    timeout = kwargs.pop("timeout", 1800)
     extra = kwargs.pop("env", None) or {}
     if kwargs:
         raise TypeError("run_gui got surplus keyword arguments: %r" % (kwargs,))
     environment = gui_environment()
     return subprocess.run([environment.exe, *argv], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=timeout,
+                          encoding="utf-8", errors="replace",
                           env=gui_env(**extra), cwd=ROOT)
 
 
@@ -116,7 +115,7 @@ def timeline_dump(name, *argv, **kwargs):
     rm(path)
     full = ["timeline_dump", "--output", path, "--model", require_miku(), "--motion", require_lamb()]
     full.extend(argv)
-    proc = run_gui(*full, env=kwargs.pop("env", None), timeout=kwargs.pop("timeout", 1800))
+    proc = run_gui(*full, env=kwargs.pop("env", None))
     if kwargs:
         raise TypeError("timeline_dump got surplus keyword arguments: %r" % (kwargs,))
     data = None
@@ -431,7 +430,7 @@ def edit_arm(name, *, preview, start=None, env=None):
         argv += ["--start", str(start)]
     run_env = {"T111_DIR": TMP, "T111_TAG": name}
     run_env.update(env or {})
-    proc = run_gui(*argv, env=run_env, timeout=1800)
+    proc = run_gui(*argv, env=run_env)
     before = os_path(name + "-before.jsonl")
     after = os_path(name + "-after.jsonl")
     return {"proc": proc, "before": before, "after": after,
@@ -527,7 +526,7 @@ def continue_probe(env=None):
             "--continue_substeps", str(CONTINUE_K), "--output", out]
     run_env = gui_env(**(env or {}))
     proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=600, cwd=ROOT, env=run_env)
+                          errors="replace", cwd=ROOT, env=run_env)
     data = None
     if os.path.isfile(out):
         with open(out, encoding="utf-8") as handle:

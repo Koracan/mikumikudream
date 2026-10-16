@@ -44,14 +44,14 @@ def tmp_path(name):
     return os.path.join(TMP, name)
 
 
-def run_mmdm(tag, *args, timeout=1800):
+def run_mmdm(tag, *args):
     ensure_tmp()
     env = dict(os.environ)
     qt_bin = os.path.join(ROOT, ".dsh", "qt", "6.11.2", "msvc2022_64", "bin")
     if os.path.isdir(qt_bin):
         env["PATH"] = qt_bin + os.pathsep + env.get("PATH", "")
     proc = subprocess.run([MMDM] + list(args), cwd=ROOT, env=env, capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=timeout)
+                          encoding="utf-8", errors="replace")
     with open(tmp_path(tag + ".log"), "w", encoding="utf-8", newline="") as handle:
         handle.write(" ".join([MMDM] + list(args)) + "\n" + proc.stdout + proc.stderr)
     return proc

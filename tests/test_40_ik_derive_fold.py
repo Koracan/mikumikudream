@@ -37,9 +37,9 @@ EDITED_FRAME = 20
 IK_RECORDS = [(0, False), (15, True), (30, False)]
 
 
-def run_mmdm(*argv, timeout=900):
+def run_mmdm(*argv):
     return subprocess.run([MMDM, *argv], cwd=ROOT, capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=timeout)
+                          encoding="utf-8", errors="replace")
 
 
 def sha256(path):

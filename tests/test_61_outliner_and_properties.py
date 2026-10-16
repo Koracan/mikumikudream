@@ -152,13 +152,13 @@ def reusable(argv, ops):
     return not any(arg in PRODUCT_MODES for arg in argv)
 
 
-def launch(program, argv, env, timeout, ops):
+def launch(program, argv, env, ops):
     key = launch_key(program, argv, env)
     for recorded, proc in LAUNCHES.get(key, ()):
         if recorded == ops:
             return proc
     proc = subprocess.run([program, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, env=env, cwd=ROOT)
+                          errors="replace", env=env, cwd=ROOT)
     if reusable(argv, ops):
         LAUNCHES.setdefault(key, []).append((ops, proc))
     return proc
@@ -177,7 +177,6 @@ def probe_env(extra):
 
 
 def run_probe(*ops, **kwargs):
-    timeout = kwargs.pop("timeout", 900)
     extra = kwargs.pop("env", None) or {}
     profile = kwargs.pop("profile", "none")
     if kwargs:
@@ -188,15 +187,14 @@ def run_probe(*ops, **kwargs):
     for op in ops:
         argv += ["--op", op]
     program, env = probe_env(extra)
-    return launch(program, argv, env, timeout, tuple(ops))
+    return launch(program, argv, env, tuple(ops))
 
 
 def run_raw(*argv, **kwargs):
-    timeout = kwargs.pop("timeout", 300)
     if kwargs:
         raise TypeError("run_raw got surplus keyword arguments: %r" % (kwargs,))
     program, env = probe_env({})
-    return launch(program, argv, env, timeout, ())
+    return launch(program, argv, env, ())
 
 
 def text_of(proc):
@@ -322,7 +320,7 @@ def declared_pose_component_values():
     operators —— 判的事没变：声明里那几个合法取值 = 拒绝文本列出的那几个 = 面板上那几个活字段。
     """
     proc = subprocess.run([CLI_EXE, "--api-json"], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=300, cwd=ROOT)
+                          errors="replace", cwd=ROOT)
     if proc.returncode != 0:
         return None, "mmdm --api-json went red (rc=%s): %s" % (proc.returncode, text_of(proc)[:300])
     payload = json.loads(proc.stdout)

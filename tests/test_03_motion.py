@@ -23,9 +23,9 @@ VMD_HEADER = 50
 BONE_KEYFRAME_STRIDE = 111
 
 
-def run_mmdm(*argv, timeout=600):
+def run_mmdm(*argv):
     return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=os.path.dirname(os.path.abspath(__file__)))
+                          errors="replace", cwd=os.path.dirname(os.path.abspath(__file__)))
 
 
 def inspect_json(model, motion):

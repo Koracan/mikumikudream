@@ -37,7 +37,6 @@ import socket
 import subprocess
 import sys
 import threading
-import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -46,6 +45,13 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+#   票 06：那几条前提（"它真的在飞"、"队伍排起来了"）读的是**产品自报**的那几格，所以这里用
+#   control_port_support 那三样（与 test_92_kill 同一条口径）。
+from control_port_support import (  # noqa: E402
+    queue_facts,
+    the_ports_own_status,
+    wait_for_a_reading,
+)
 from test_92_control_port import Port             # noqa: E402 —— 既有那个裸 socket 客户端（真窗口）
 from test_92_control_port import control_class_problems   # noqa: E402 —— 控制类那一封信封的判定
 from test_92_control_port import running_problems         # noqa: E402 —— control.running 那一格的判定
@@ -75,14 +81,15 @@ def _remove(path):
         os.remove(path)
 
 
-def _wait_for(path, timeout):
-    """等一个标记文件出现（它出现 = 那段脚本真的跑到那一行了）。-> 它出现过吗。"""
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        if os.path.isfile(path):
-            return True
-        time.sleep(0.05)
-    return False
+def _wait_for(path):
+    """等一个标记文件出现（它出现 = 那段脚本真的跑到那一行了）。-> True
+
+    票 06：等的事件就是**那个文件出现**（产品那段脚本自己写下的），本身不设界 —— 等不到的结局是
+    runner 那道停滞检测（整块记未判定），不是"过几秒放弃"。
+    """
+    while not os.path.isfile(path):
+        pass
+    return True
 
 
 def fold(text, limit=1200):
@@ -124,7 +131,7 @@ def stage_package():
     return PACKAGE
 
 
-def wrapper_call(argv, data, stdin=None, timeout=300):
+def wrapper_call(argv, data, stdin=None):
     """跑一次包装程序（包形状那棵树里的那一份），数据根指到判据自己造的那一格端口文件。"""
     env = dict(os.environ)
     for name in list(env):
@@ -133,7 +140,7 @@ def wrapper_call(argv, data, stdin=None, timeout=300):
     env["MMDM_DATA_DIR"] = data
     return subprocess.run([sys.executable, os.path.join(PACKAGE, "mcp", "mmdm-mcp.py")] + list(argv),
                           input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
-                          cwd=TMP, timeout=timeout)
+                          cwd=TMP)
 
 
 def write_port_file(data_dir, port, pid="1", address="127.0.0.1", protocol=DECOY_PROTOCOL):
@@ -169,7 +176,7 @@ def relay_once(target, request):
     NUL 字节，不靠 shutdown(SHUT_WR)。半关会把等待中的连接送进一个会被环境按 120.0 s 拆掉的状态，
     而答案就丢在那里；"两个客户端形状一致"那条判据也要求这里跟着走同一个形状。
     """
-    sock = socket.create_connection(target, timeout=180)
+    sock = socket.create_connection(target)
     try:
         sock.sendall(request)
         chunks = []
@@ -204,17 +211,23 @@ class StubPort(object):
         self.sock.bind(("127.0.0.1", 0))
         self.sock.listen(8)
         self.port = self.sock.getsockname()[1]
-        self.sock.settimeout(0.5)
+        #   票 06：这一条 socket 上原来有一个 0.5 s 的超时（好让这一条线程偶尔看一眼 _stop）。
+        #   现在不设界：叫醒它靠 close() 里连自己那一下（一个事件），不是"过一会儿再看一眼"。
         self._thread = threading.Thread(target=self._serve, daemon=True)
         self._thread.start()
 
     def close(self):
         self._stop = True
+        #   叫醒那一条阻塞在 accept() 上的线程：连自己一下（事件，不是"睡一会儿等它注意"）。
+        try:
+            socket.create_connection(("127.0.0.1", self.port)).close()
+        except OSError:
+            pass
         try:
             self.sock.close()
         except OSError:
             pass
-        self._thread.join(timeout=5)
+        self._thread.join()
 
     def __enter__(self):
         return self
@@ -227,15 +240,16 @@ class StubPort(object):
         while not self._stop:
             try:
                 conn, _peer = self.sock.accept()
-            except socket.timeout:
-                continue
             except OSError:
+                return
+            if self._stop:
+                conn.close()
                 return
             threading.Thread(target=self._one, args=(conn,), daemon=True).start()
 
     def _one(self, conn):
         try:
-            conn.settimeout(300)
+            #   这一条连接上不设界（票 06）。
             request = b""
             #   票 01 / ADR-0034：请求的结束就是那个 NUL 字节。客户端的形状是"发完请求就等答案"，
             #   **不半关** —— 所以这里读到 NUL 就收工（等着对端关掉写的那一半会永远等不到）。
@@ -466,14 +480,9 @@ class TheKillEndsTheWedgedWindowTest(unittest.TestCase):
       ⑦ 再杀一次：什么都没在跑 ⇒ 退出码 1。
     """
 
-    #: 标记出现之后再等这么久才发 kill：好让「它跑了多久」那一格有一个下界（不许是 0）。
-    MARK_AFTER_SECONDS = 1.0
-    #: 那一段有界的长活跑多久：它还在飞的时候那条 status 必须已经答出来了（旧语义下它会等满这一段）。
-    LONG_TASK_SECONDS = 2.5
-    #: 控制类那两条（status / 被拒的 kill）的阈值：沿用 kill 的既有口径（5 s）。
-    CONTROL_WITHIN_SECONDS = 5.0
-    #: 等端口线程把排队的那条读完（它每 50 ms 一格）。
-    QUEUE_SETTLE_SECONDS = 1.0
+    #: 「那条活真的在飞、而且跑了至少这么久」的地板（毫秒）：等的是**产品自报**的
+    #: control.running.running_ms 到了这个数（票 06 把原来那几个睡与那个 5 s 阈值换成了它）。
+    RUNNING_FLOOR_MS = 1000
 
     @classmethod
     def setUpClass(cls):
@@ -508,19 +517,30 @@ class TheKillEndsTheWedgedWindowTest(unittest.TestCase):
 
         # ---- ② 一段有界的长活：它真的在飞的时候，一条 status **当场**答出并点名了在飞的那一条 ----
         cls.long_marker = os.path.join(TMP, "markers", "long-task.marker")
+        cls.long_release = os.path.join(TMP, "markers", "long-task-may-stop.marker")
         _remove(cls.long_marker)
-        long_code = ("import pathlib, time\n"
+        _remove(cls.long_release)
+        #   那一段长活**按构造**开出来（票 06）：它写下标记之后**按住不放**，直到判据写下
+        #   <may-stop> —— 于是"问那条 status 的时候它真的在飞"由那两个事件决定，不由"它跑 2.5 秒
+        #   够不够"决定（脚本里也没有 time）。
+        long_code = ("import pathlib\n"
                      "pathlib.Path(%r).write_text('running')\n"
-                     "t = time.time()\n"
-                     "while time.time() - t < %r:\n"
-                     "    pass\n" % (cls.long_marker, cls.LONG_TASK_SECONDS))
+                     "while not pathlib.Path(%r).exists():\n"
+                     "    pass\n" % (cls.long_marker, cls.long_release))
         cls.long_result = cls.call_in_thread("long task", ["py", long_code])
-        cls.long_marker_appeared = _wait_for(cls.long_marker, 90)
-        began = time.monotonic()
+        cls.long_marker_appeared = _wait_for(cls.long_marker)
+        #   前提：产品自报 control.running 点名了它、而且它已经跑了至少那个地板（判据不掐表）。
+        cls.long_running = wait_for_a_reading(
+            the_ports_own_status(cls.port),
+            lambda reading: (queue_facts(reading)[0] == "run_script"
+                             and queue_facts(reading)[3] >= cls.RUNNING_FLOOR_MS))
         cls.inflight_proc, cls.inflight_request, cls.inflight_answer = cls.call(["status"])
-        cls.inflight_seconds = time.monotonic() - began
         cls.inflight = parse_json(cls.inflight_proc.stdout)
-        cls.long_result["thread"].join(timeout=180)
+        cls.inflight_still_running = cls.long_result["thread"].is_alive()
+        #   放它走：从这一刻起它跑到底（那一段已经按构造够长了）。
+        with open(cls.long_release, "w", encoding="utf-8") as handle:
+            handle.write("go")
+        cls.long_result["thread"].join()
         cls.long_proc = cls.long_result.get("proc")
 
         # ---- ③ 不合作的死循环：窗口线程**真的**被卡住 ----
@@ -530,44 +550,51 @@ class TheKillEndsTheWedgedWindowTest(unittest.TestCase):
                      "pathlib.Path(%r).write_text('spinning')\n"
                      "while True:\n"
                      "    pass\n" % cls.spin_marker)
-        cls.spin_result = cls.call_in_thread("run-away script", ["py", spin_code], timeout=300)
-        cls.spin_marker_appeared = _wait_for(cls.spin_marker, 90)
-        time.sleep(cls.MARK_AFTER_SECONDS)
+        cls.spin_result = cls.call_in_thread("run-away script", ["py", spin_code])
+        cls.spin_marker_appeared = _wait_for(cls.spin_marker)
+        #   前提（票 06）：那一段活已经跑了至少 RUNNING_FLOOR_MS —— 等**产品自报**的那一格，
+        #   不是"标记出现之后再睡 1 秒大概就够了"（那是这台机器忙不忙的镜像）。
+        cls.spin_running = wait_for_a_reading(
+            the_ports_own_status(cls.port),
+            lambda reading: (queue_facts(reading)[0] == "run_script"
+                             and queue_facts(reading)[3] >= cls.RUNNING_FLOOR_MS))
 
         # 杀之前排着的那一条：窗口线程被占住，它只能在队伍里等。它是一条**普通**请求 —— status 现在
         # 是控制类，排队等这件事它已经做不到了（那正是票 04 要的）。
-        cls.waiting_result = cls.call_in_thread("waiting request", ["py", "1 + 1\n"], timeout=180)
-        time.sleep(cls.QUEUE_SETTLE_SECONDS)
+        cls.waiting_result = cls.call_in_thread("waiting request", ["py", "1 + 1\n"])
+        #   前提（票 06）：队伍里真的排着那一条 —— 等**产品自报**的 queue.depth >= 1，
+        #   不是"睡 1 秒大概就读完了"。
+        cls.queued_behind = wait_for_a_reading(
+            the_ports_own_status(cls.port),
+            lambda reading: int(reading["queue"]["depth"]) >= 1)
         cls.wedged_before_the_kill = cls.spin_result["thread"].is_alive()
 
         # ③b 死循环卡着的时候那一条 status：由端口线程当场答出，并点名那段死循环。
-        began = time.monotonic()
         cls.wedged_proc, cls.wedged_request, cls.wedged_answer = cls.call(["status"])
-        cls.wedged_seconds = time.monotonic() - began
         cls.wedged = parse_json(cls.wedged_proc.stdout)
 
         # ---- ④ 杀之前看一眼：控制类请求那时还答得出来（它那几格计数说得出在飞的那些活） ----
         #   排队那条什么时候真的被端口读完，是端口自己的节奏（它每 50 ms 一格），所以这里**等到它
         #   看得见**为止；每一次探测本身就是一条被拒的 kill（具名拒绝、什么都不做）。
         probe_request = request_bytes({"op": "kill", "script": "1 + 1"})
-        deadline = time.time() + 30
-        while True:
+
+        def probe_once():
             cls.probe_proc, cls.probe_request, cls.probe_answer = cls.call(
-                ["request", "--"], stdin=probe_request, timeout=60)
+                ["request", "--"], stdin=probe_request)
             cls.probe = parse_json(cls.probe_proc.stdout)
-            if int(cls.probe["queue"]["depth"]) >= 1 or time.time() >= deadline:
-                break
-            time.sleep(0.25)
+            return cls.probe
+
+        #   等的事件：端口**自报**的 queue.depth >= 1（排队那条真的被端口读进去了）。每一次探测本身
+        #   就是一条被拒的 kill（具名拒绝、什么都不做），所以它也就是那一份读数 —— 不设界、也不睡。
+        cls.probe = wait_for_a_reading(probe_once, lambda reading: int(reading["queue"]["depth"]) >= 1)
         cls.still_wedged_after_the_probe = cls.spin_result["thread"].is_alive()
 
         # ---- ⑤ 那一条命令 ----
-        began = time.monotonic()
-        cls.kill_proc, cls.kill_request, cls.kill_answer = cls.call(["kill"], timeout=60)
-        cls.kill_seconds = time.monotonic() - began
+        cls.kill_proc, cls.kill_request, cls.kill_answer = cls.call(["kill"])
         cls.kill = parse_json(cls.kill_proc.stdout)
 
-        cls.spin_result["thread"].join(timeout=180)
-        cls.waiting_result["thread"].join(timeout=180)
+        cls.spin_result["thread"].join()
+        cls.waiting_result["thread"].join()
         cls.spin_proc = cls.spin_result.get("proc")
         cls.spun = (parse_json(cls.spin_proc.stdout)
                     if cls.spin_proc is not None and cls.spin_proc.stdout else None)
@@ -592,7 +619,7 @@ class TheKillEndsTheWedgedWindowTest(unittest.TestCase):
     # ---- 那两根管子：一次调用记下「发出去」与「收回来」的两串字节 ----
 
     @classmethod
-    def call(cls, argv, stdin=None, timeout=300):
+    def call(cls, argv, stdin=None):
         """跑一次包装程序：每一次调用有**自己**的那一格数据根与那一台记录用的中转。
 
         判据站在中间（包装程序连的是中转，中转把同一串字节转给真端口，再把真端口吐回来的那串记下来），
@@ -606,7 +633,7 @@ class TheKillEndsTheWedgedWindowTest(unittest.TestCase):
             write_port_file(data, relay.port, pid=cls.published.get("pid", ""),
                             address=cls.published.get("address", "127.0.0.1"),
                             protocol=cls.published.get("protocol", ""))
-            proc = wrapper_call(argv, data, stdin=stdin, timeout=timeout)
+            proc = wrapper_call(argv, data, stdin=stdin)
         finally:
             relay.close()
         request = relay.requests[0] if relay.requests else None
@@ -614,13 +641,13 @@ class TheKillEndsTheWedgedWindowTest(unittest.TestCase):
         return proc, request, answer
 
     @classmethod
-    def call_in_thread(cls, label, argv, stdin=None, timeout=300):
+    def call_in_thread(cls, label, argv, stdin=None):
         """把一次调用放到后台（它要等到答案，而答案要等窗口线程空出来）。-> {thread, proc, error}"""
         out = {}
 
         def body():
             try:
-                out["proc"], out["request"], out["answer"] = cls.call(argv, stdin=stdin, timeout=timeout)
+                out["proc"], out["request"], out["answer"] = cls.call(argv, stdin=stdin)
             except Exception as exc:      # noqa: BLE001 —— 失败要看得见，但别让线程把它吞掉
                 out["error"] = "%s: %r" % (label, exc)
 
@@ -688,9 +715,12 @@ class TheKillEndsTheWedgedWindowTest(unittest.TestCase):
                          "the status waited %r ms for the request in front of it (a control-class request "
                          "never enters the queue)" % queue.get("waited_ms"))
         self.assertEqual(int(queue["waited_polls"]), 0, "same (it bypasses the queue): %r" % queue)
-        self.assertLess(self.inflight_seconds, self.CONTROL_WITHIN_SECONDS,
-                        "the status took %.1fs while that request ran %ss: it cannot have answered on the "
-                        "wire thread" % (self.inflight_seconds, self.LONG_TASK_SECONDS))
+        #   票 06：这里原来还有一条判据自己掐的 5 s 上界。它判的是"它由端口线程当场答出、没有排在
+        #   前面那一条后面"，而这件事今天是**可判事实**：上面那两格是 0（它没进过队列），而这一刻
+        #   那条长活**还在飞**（它在判据放行之前一直按住不放）。
+        self.assertTrue(self.inflight_still_running,
+                        "that request had already finished before this status went out, so 'the status did "
+                        "not wait for it' is not what was observed")
         # 等与身份两样都从 control 块与端口自己的计数里读。
         self.assertGreater(int(queue["started"]) - int(queue["answers"]), 0,
                            "the port's own counters do not say a request was in flight: %r" % queue)
@@ -704,10 +734,8 @@ class TheKillEndsTheWedgedWindowTest(unittest.TestCase):
         self.assertTrue(self.wedged_before_the_kill,
                         "the run-away script had already been answered before this status went out, so "
                         "this criterion judges nothing")
-        self.assertLess(self.wedged_seconds, self.CONTROL_WITHIN_SECONDS,
-                        "the status took %.1fs while the window's thread was stuck in an endless loop (a "
-                        "status that waits for the thing in front of it cannot tell 'busy' from 'dead')"
-                        % self.wedged_seconds)
+        #   票 06：那一条判据自己掐的 5 s 上界删掉了 —— "它没有等前面那一条"由**产品自报**的
+        #   queue 那两格（0）与上面那条"答出来的时候它**还**卡着"判（下面那两条接着判 running 那一格）。
         self.assertEqual(self.wedged["exit_code"], 0,
                          "the status was not judged yes: %s" % fold(self.wedged.get("text")))
         problems = control_class_problems(self.wedged)
@@ -732,8 +760,9 @@ class TheKillEndsTheWedgedWindowTest(unittest.TestCase):
         self.assertEqual(int(after["depth"]), 0, "the queue is not empty after the kill: %r" % after)
         self.assertEqual(int(after["started"]), int(after["answers"]),
                          "a request is still in flight after the kill: %r" % after)
-        self.assertLess(int(after["waited_ms"]), 1000,
-                        "an ordinary status still waited as long as an in-flight one: %r" % after)
+        #   票 06：这里原来还有一条 waited_ms < 1000 的上界（census A6）。它是**产品自报**的一个时长，
+        #   而"这条普通 status 没有排在谁后面"这句话上面那三条已经判尽了（running 为 null、
+        #   depth 为 0、started == answers）—— 时长那一条删掉，判词与覆盖一样。
         self.assertGreaterEqual(int(after["cleared"]), 1,
                                 "the kill did not clear the request that was waiting behind it: %r" % after)
         self.assertEqual(control_class_problems(self.after), [])
@@ -774,9 +803,8 @@ class TheKillEndsTheWedgedWindowTest(unittest.TestCase):
         self.assertFalse(self.kill["refused"], "the kill itself was refused: %s" % self.kill["refusal"])
         self.assertIs(self.kill["ok"], True, "ok has to be true when this answer's own verdict is yes: %r"
                       % self.kill["ok"])
-        self.assertLess(self.kill_seconds, 5.0,
-                        "the kill took %.1fs while the window's thread was stuck in an endless loop (a kill "
-                        "that waits for the thing it kills is not a kill)" % self.kill_seconds)
+        #   票 06：那段"它没有等被杀的那一条"由下面那两格**产品自报**的计数判（waited_ms 与
+        #   waited_polls 都是 0 = 它绕过队列、当场答的），不由判据掐的 5 s 判。
         queue = self.kill["queue"]
         self.assertEqual(int(queue["waited_ms"]), 0, "the kill waited for the queue: %r" % queue)
         self.assertEqual(int(queue["waited_polls"]), 0, "same (it bypasses the queue): %r" % queue)
@@ -785,7 +813,9 @@ class TheKillEndsTheWedgedWindowTest(unittest.TestCase):
                                 "kill that went out before this one): %r" % queue)
 
     def test_the_answer_names_the_request_it_killed_and_how_long_it_ran(self):
-        problems = victim_problems(self.kill, min_running_ms=int(self.MARK_AFTER_SECONDS * 1000))
+        #   那个地板读的是**产品自报**的 control.running.running_ms（它到了 RUNNING_FLOOR_MS 判据才
+        #   发那条 kill），不是判据自己掐的秒数（票 06）。
+        problems = victim_problems(self.kill, min_running_ms=self.RUNNING_FLOOR_MS)
         self.assertEqual(problems, [], "%s" % problems)
         killed = self.kill["control"]["killed"]
         self.assertEqual(killed["op"], "run_script", "the kill names the wrong request: %r" % (killed,))

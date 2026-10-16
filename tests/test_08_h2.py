@@ -19,20 +19,20 @@ FAKE_ORACLE = os.path.join(ROOT, "scripts", "h2_make_fake_oracle.py")
 COMPARE = os.path.join(ROOT, "scripts", "h2_compare.py")
 
 
-def run_mmdm(*argv, cwd=None, timeout=600):
+def run_mmdm(*argv, cwd=None):
     return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=cwd or ROOT)
+                          errors="replace", cwd=cwd or ROOT)
 
 
-def run_tool(argv, timeout=600):
+def run_tool(argv):
     return subprocess.run([PYTHON, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=ROOT)
+                          errors="replace", cwd=ROOT)
 
 
 def bake_manifest(out_dir):
     proc = subprocess.run([MMDM, "bake", "--model", MODEL, "--motion", MOTION, "--output-dir", out_dir,
                            "--profile", "stable", "--substeps", "2", "--start", "0", "--end", "30"],
-                          capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600,
+                          capture_output=True, text=True, encoding="utf-8", errors="replace",
                           cwd=ROOT)
     assert proc.returncode == 0, proc.stdout + proc.stderr
     return out_dir

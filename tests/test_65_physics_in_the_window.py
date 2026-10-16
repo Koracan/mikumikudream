@@ -146,7 +146,6 @@ def cli_exe():
 
 
 def run_cli(*argv, **kwargs):
-    timeout = kwargs.pop("timeout", 1800)
     if kwargs:
         raise TypeError("run_cli got surplus keyword arguments: %r" % (kwargs,))
     environment = gui_environment()
@@ -154,7 +153,7 @@ def run_cli(*argv, **kwargs):
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
     env["QT_QPA_PLATFORM"] = "offscreen"
     return subprocess.run([cli_exe(), *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, env=env, cwd=ROOT)
+                          errors="replace", env=env, cwd=ROOT)
 
 
 def physics_lines(proc):
@@ -370,8 +369,8 @@ class RealAssetPreviewTest(unittest.TestCase):
         cls.dump_on = work("real/on.jsonl")
         cls.dump_off = work("real/off.jsonl")
         common = ["open-model:" + cls.model, "open-motion:" + cls.motion, "frame:%d" % REAL_FRAME]
-        cls.on = run_probe(*(common + ["dump-bones:" + cls.dump_on]), profile=None, timeout=1800)
-        cls.off = run_probe(*(common + ["dump-bones:" + cls.dump_off]), profile="none", timeout=1800)
+        cls.on = run_probe(*(common + ["dump-bones:" + cls.dump_on]), profile=None)
+        cls.off = run_probe(*(common + ["dump-bones:" + cls.dump_off]), profile="none")
         cls.blob = "ON:\n%s\nOFF:\n%s" % (text_of(cls.on), text_of(cls.off))
 
     def test_the_default_session_really_runs_physics(self):
@@ -1028,7 +1027,7 @@ class TheBuiltinFallbackIsTheSameProfileTest(unittest.TestCase):
         env["QT_QPA_PLATFORM"] = "offscreen"
         env.update(extra)
         return subprocess.run([exe, "window_probe", *cls.ops], capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", timeout=900, env=env, cwd=cwd)
+                              encoding="utf-8", errors="replace", env=env, cwd=cwd)
 
     def test_the_isolated_run_really_has_no_named_profile(self):
         self.assertFalse(os.path.isdir(os.path.join(os.path.dirname(self.isolated), "profiles")),

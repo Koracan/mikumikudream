@@ -245,7 +245,7 @@ class TheReadingDeclarationIsOneTableTest(unittest.TestCase):
         cls.table = read_declared_cells()
         cls.names, cls.owners, cls.problems = timing_owners(cls.rows, cls.table)
         proc = subprocess.run([MMDM, "--api-json"], capture_output=True, text=True, encoding="utf-8",
-                              errors="replace", timeout=600, cwd=ROOT)
+                              errors="replace", cwd=ROOT)
         cls.rc, cls.payload = proc.returncode, json.loads(proc.stdout)
 
     def test_the_declaration_has_exactly_four_readings_and_each_has_a_face(self):
