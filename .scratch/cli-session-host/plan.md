@@ -35,6 +35,8 @@ base 提交：`a9126f84`（工作树干净；设计那批在 `7ac1e050` / `02a74
 
 ### 2026-10-15 晚 —— 现状（以这一段为准；下面那一段是当时的状态快照）
 
+- **负载那一族不归本 feature**（用户 2026-10-16 裁定：判据的结论必须与负载无关、与负载有关的量属于 bench；**负载红算测试系统的缺陷、不许记成 flaky**）：两张只记过账未实行的票面（`a-verdict-must-not-depend-on-load` / `the-runner-worker-dies-under-load`）**已删除**，现场与口径并进 **`.dsh/load-family-verdicts.md`**（注意：`.dsh/` 不在 `mise run clean` 白名单里 ⇒ 要长期留着得复制出去），交接给下一棒的文件是 **`%TEMP%\handoff-test-load-independence.md`**。本 feature 的票面与读数**不受它影响**；但它给本 feature 立了一条纪律：**全量档使用权只有一份，谁握着跑整跑，同机任何人（含 lead）都不跑任何档位 —— 窄 pattern 也算**（我这一晚违背过一次，把票 14 那趟全量档里一条竞争臂顶红了）。
+
 - **01–13 全部 landed**。本 feature 的依赖链只剩 **14 / 15**（都已派出、在跑），**09 排在 15 之后**（把 15 写的几句一起收进「承诺一次说清」）。
   - 08 landed（`a3936ae3`）：两张迁移表（`WINDOWLESS_HOST_MODULES` / `WINDOW_HOST_REASONS`）+ 预算表按实测改。
   - 10 landed（`712f2d5a`）：界面层缺席那句的唯一载体 `missing_interface_layer_reason(what)`，四类前端同码同句，新增 `tests/test_137`。
