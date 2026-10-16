@@ -4,7 +4,20 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** landed（main `d312e6d3` 一笔，5 个文件：`tests/test_133`、`tests/test_136`、`tools/check_portable_host.py`、`tools/check_portable.py`、新 `tools/process_identity.py`（147 行，唯一一处收法））。
+
+## tech lead 复核（我自己做的）
+
+- **收法我逐行读过**（`process_identity.collect`）：按号**开一次句柄** → 在**这个句柄上**读它的创建时间 → 与凭据里那份比 → 不同就 `SOMEONE_ELSE`、**一个字不动**；相同才在**同一个句柄**上 `TerminateProcess`。**机制上不可能打到别人**：句柄指名的是内核里的**进程对象**，号被回收多少次都改不了这一枪指的对象；「号在开句柄之前就被回收」那种情况被创建时间那一比挡住（读到的是新对象的时间 ⇒ 不同 ⇒ 不动手）。它还**自己点名了剩下那一层窗口**（看到 witness → 开句柄之间那一瞬）与实测概率（本机要 58 次起进程才轮到一个号一次），并说清为什么关不掉（句柄只有起它的那个人手里有）—— 这个诚实度我认。
+- **我重跑了它的复现锤子**（`evidence/recycle.py`，**我自己执行**、不是读它的输出）：退役 16 个号后**第 44 次**起进程撞上一个回收号 ⇒ 旧路子 `taskkill /F /PID` **rc=0 SUCCESS** 把一台**不是我们的**健康子进程收掉（那台 rc=1、只剩 99 B）；同一份凭据走 `collect` ⇒ `someone-else`（逐字给出两边的创建时间）、**那台还活着、它自己的答案照样送达**。⇒ 缺陷与修法**都经我自己的执行确认**。
+- **窄跑那两个模块**：`--pattern test_13[36]*.py` ⇒ **46 pass / 0 fail / 0 error / 0 unknown**（`build/test-results/20261016T042657Z-pattern-j8.txt`）。
+- **站点清单（3 处 / 9 个调用点）我认**：`test_133`（`kill_process` 249 行 + 调用点 306/674/751）、`test_136`（6 处 —— 按我的拍板一并换成身份路：留着裸 pid 助手等于**把缺陷搬进** test_136，那是验收的反面）、`check_portable_host.py`（`process_is_there` + `taskkill` ⇒ `collect`，读数里多一行 `[INFO] the close-out …`）。`tests/run_all_lock.py:57` 的 `os.kill(pid,0)` **不是收尾**（探活、且只在非 Windows 分支）⇒ 留在原处；这一句记在这里，免得下一个人再问。
+- **两档读数**（它自己跑的，我核过形状）：快档 **2765/0/0/0/0**、自检档 **266/0/0/0/0**；`test_133 cases=30` 与 `block_partition` 的 30/19 对得上；**预算表与宿主分布表一个字没动**（`git show --stat` 只有那 5 个文件）—— 全量档使用权这一轮归票 14，主树集成档等两条票都落地我跑。
+- **锤子收进库里当证据**：`killprobe.py` / `recycle.py` / `pidreuse.py` 从它那棵树的 `build/test-tmp/pidfix/` 复制到 `.scratch/killing-a-child-by-bare-pid/evidence/`，**跟票一起进版本库** —— 否则 `mise run clean` 一跑现场就没了，而下一票（见 `02`）正要用这个形状。
+
+## 它查出来的两处面外站点 ⇒ 我另立 `02`
+
+`src/cli/session_host.cpp`（1007-1011）手里**已经有** `child.hProcess` 却丢掉它、又 `OpenProcess(pid)` 按号找回来；`tools/mmd_harness/mmd.py:195` 手里有 `Popen` 却按号 `taskkill`。两者是**产品 / 工具侧**的同一条缺陷；本票按纪律只报不改。
 
 ## 现象（实测，来自 `.scratch/the-mcp-stub-loses-requests/` 那一票的侦察）
 
