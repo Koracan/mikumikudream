@@ -181,8 +181,8 @@ the answer.
 
 ## Control-class requests
 
-A second class of requests is answered by the wire thread itself, without the window's thread and
-without reading the session. While the window is stuck inside a long request these are the only
+A second class of requests is answered by the wire thread itself, without the host's thread and
+without reading the session. While the host's thread is stuck inside a long request these are the only
 answers that still come out, and a request belongs to this class because it needs nothing the
 window holds - no session reading and no widget reading. The table below says, per request, why it
 cannot simply wait its turn.
@@ -201,7 +201,7 @@ emptied out of the queue; and how many requests nobody is waiting for any more, 
 closed its half of the connection while the request was still running or still queued. That last
 number is what tells a client which work is worth stopping by name; it is a reading of its own and
 does not stand for a response that could not be written or one nobody collected. That block is the
-port's own receipt and not a session reading, so it is still there to be read while the window's
+port's own receipt and not a session reading, so it is still there to be read while the host's
 thread is stuck inside the very request it names.
 
 {{control_block_fields}}

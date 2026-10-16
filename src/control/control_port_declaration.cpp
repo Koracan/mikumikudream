@@ -200,7 +200,7 @@ const std::vector<ControlPortField>& control_port_response_fields()
         {"refused", false, "it was refused: nothing was done"},
         {"exit_code", false, "the one exit-code mapping (0 judged yes / 1 judged no / 2 refused)"},
         {"status", false, "the status bits, reserved for deferred completion (see status fields)"},
-        {"duration_ms", false, "how long this run took: on the window's thread, or on the wire "
+        {"duration_ms", false, "how long this run took: on the host's thread, or on the wire "
                                "thread when a control-class request answered it"},
         {"text", false, "what this run printed: the operator's log lines, or the script's output"},
         {"traceback", false, "the Python traceback, when the script itself raised"},
@@ -208,7 +208,7 @@ const std::vector<ControlPortField>& control_port_response_fields()
                        " or the **session account** lines a script's run appended (the account is what the"
                        " session records about itself: one line per action that really acted on it)"},
         {"outputs", false, "the products this run wrote: role / path / bytes / sha256"},
-        {"state", false, "the session state read after the run (the same readings the window shows)"},
+        {"state", false, "the session state read after the run (the session's own readings: a front end with a window displays these)"},
         //   这一格只有**端口状态**那条请求带：它是端口自己的账（这台宿主服务哪些请求），不是会话
         //   读数，也不是按需的一块 —— 派发用的就是那一张表（同一处来源）。
         {"ops", false, "the requests this host serves, by name, in the order this port declares them:"
@@ -406,7 +406,7 @@ const std::vector<ControlPortField>& control_port_control_block_fields()
                              "its half of the connection, so no one will read the answer (they are "
                              "running or still queued). A separate number from a response that could "
                              "not be written and one nobody collected"},
-        {"running", false, "the request the window's thread is running right now: op / connection / "
+        {"running", false, "the request the host's thread is running right now: op / connection / "
                            "peer / running_ms; null when none is running (the same reading kill "
                            "names its victim from, not a second mechanism)"},
     };
