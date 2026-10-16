@@ -18,12 +18,14 @@
   `join_timeout` / `idle_timeout` / `stall_timeout` 的关键字参数，或者 `settimeout()` /
   `setdefaulttimeout()`。唯一允许的字面量是 `None`（"阻塞到那件事真的发生" —— 那一刻的界只有
   runner 那道停滞检测）。
-* **[CEILING] 给一个时长型读数设上界**：`assertLess` / `assertLessEqual` 的两边任一边是时长型
-  读数（名字或字典键里有 `ms` / `seconds` / `elapsed` / `duration` / `waited` / `time` /
-  `clock` 这类词），或者别的断言里那一条 `<` / `<=` 的比较（`assertTrue(x < LIMIT)`、
-  `assertFalse(x >= LIMIT)`）。**地板不在禁列**：`assertGreater*`、`>=`、"至少等了这么久"那种
-  等一个产品自报地板的循环都合法。断言的**判词串**（`"… took %.1fs …"`）不算数：判的是被比较的
-  那两个表达式。
+* **[CEILING] 给一个时长型读数设上界**，三种形状（都判 AST）：
+  * `assertLess` / `assertLessEqual`：被比较的两边**任一边**是时长型读数；
+  * 别的断言里那一条 `<` / `<=` 的比较（`assertTrue(x < LIMIT)`、`assertFalse(x >= LIMIT)`；
+    `not` 也翻过来），要求是"它必须落在某个上界之内"；
+  * **失败条件那一族**：`if` / `elif` 的**失败条件**（分支里在 `problems.append(...)` 或 `raise`）
+    里那一条 `>` / `>=`，且**左边**是时长型读数 —— `if reading_ms > LIMIT: problems.append(...)`。
+    这是本仓写上界**最常用**的写法，看不见它等于给守卫留一条**成句的**旁路（lead 的裁定）。
+  断言的**判词串**（`"… took %.1fs …"`）不算数：判的是被比较的那两个表达式。
 
 **判的是调用与断言，不是文本**：散文（注释/docstring）、发给产品跑的载荷脚本、夹具里逐字写着的
 产品调用（假 ninja 夹具里逐字写着的那句 `errors="replace", timeout=self.timeout`）、产品自己的限额
@@ -37,15 +39,17 @@
   （runner 的 glob 就是 `tests/*.py`），所以 `tests/` 下的子目录是**载荷/夹具树**，逐棵登记在
   `PAYLOAD_TREES` 里、带理由，并且**双向**判（登记的树必须还在、树里不许长出判据、`tests/` 下
   多出一棵没人登记的树也红）。
-* **机器那半**（`run_all*.py` 与判它自己的那几条自检模块）由 `MACHINE_HALF` 这张**名单**划出：
+* **机器那半**（`run_all*.py` 与判它自己的那几条自检模块，今天 11 个）由 `MACHINE_HALF` 这张**名单**划出：
   它们可以读时间（读数属于测量），但**读数不许变成判决**（`[PERF]` 那种「a hint, not a verdict」的
   通道由 `test_run_all_perf` 钉住）。名单**双向**判：登记项必须真的存在、理由非空、而且**今天真的
   还得覆盖东西**（一份什么都不覆盖的划出就是一张空白通行证 ⇒ 红）；登记的那些 `test_*.py` 还必须
   是自检档那张表里的模块（`SELF_TEST_ONLY`）并且源码里真的写着 `SELF-TEST-MODULE:` 标记。
-* **具名豁免**（`EXEMPT_SITES`）：票 06 Class 5 收下来的那两处**定义型**站点（5 行）—— 它们不是负载断言，
-  所以不许被误报，也不许因为它们把面放宽。每一条都带**站点**（文件 + 规则 + 那一行的原文）与理由，
-  并按**条数**双向判：站点挪了/没了（实测 0 条）红，同一份文件里多出一处新的取时间**也**红
-  （豁免只覆盖它自己那一行，不是一张文件级的通行证）。
+* **具名豁免**（`EXEMPT_SITES`）：今天 8 行，两个来路 —— ①票 06 Class 5 收下来的**定义型**站点
+  （`test_122` 的采样时刻 ×2、`test_78` 的 `step_seconds` 浮点尺子 ×3）；②失败条件那条新口子
+  露出来的三处**定义/前提**（`test_114` 的器械跨度前提、`test_114` 与 `test_122` 各一处的
+  `ONE_GRID_MS` 定义族）。它们不是负载断言，所以不许被误报，也不许因为它们把面放宽。每一条都带
+  **站点**（文件 + 规则 + 那一行的原文）与理由，并按**条数**双向判：站点挪了/没了（实测 0 条）红，
+  同一份文件里多出一处新的取时间**也**红（豁免只覆盖它自己那一行，不是一张文件级的通行证）。
 
 ## 两条腿都在
 
@@ -53,20 +57,41 @@
   机器那半画了哪些出去、豁免收了哪几处（逐处引原文）。本仓曾经有一族「结论被机器忙闲左右」的判据
   （census `load-verdict-inventory.md`），这条判据是它们的收口。
 * **副本上的逐条故障**：每条规则都真的能红并点名 `文件:行`（喂一份写着各种坏形状的假模块），地板
-  那一侧与两个已知陷阱都真的绿。副本只装判自己要用的那几份（机器那半 + 两处豁免所在的文件），它只是
+  那一侧与两个已知陷阱都真的绿。副本只装判自己要用的那几份（机器那半 + 三处豁免所在的文件），它只是
   故障的载体。
 
-## 这条判据今天**不**判什么（写清楚，不装作判得全）
+## 名字约定（判据判"这是一个时长读数"的全部口径）
 
-判据自己那道口子在 spec 里写的是「`assertLess*`（或 `<` / `<=` 的断言）」，所以**判词队列那种
-形状**（`if reading >= LIMIT: problems.append(...)` —— 本仓最常用的上界写法，方向靠"这是个失败
-条件"读出来）不在本判据的射程里：它的极性要靠"这条 `if` 的分支是不是在攒判词"猜，猜错就是把地板
-判成上界。今天仓里有四处是那个形状（`test_114` 里 `lag > ONE_GRID_MS`、`beats >= elapsed * 0.6`、
-`span_ms * 2 > HIDDEN_MS` 三处，`test_122` 里 `schedule_lag_max_ms > ONE_GRID_MS` 一处）；其中
-两处（`span_ms * 2 > HIDDEN_MS` 与 `schedule_lag_max_ms > ONE_GRID_MS`）真的是"时长型读数被设了上界"，另两处的
-左边是个**计数**（`lag` / `beats`）。它们在 spec 的意义上属于**定义/前提**那一类
-（票 06 Class 5 的第 2 条），不是负载断言。把它们收进来需要先决定"哪一侧是读数"这条约定，那是 lead
-的一句话，不是这条判据能自己拍的。
+一个名字要**说得出来**自己是时长读数才判。按词切（`_` / camelCase / 非字母数字都算分隔）之后：
+
+* **第一个词**在 `elapsed` / `duration` / `waited` / `lag` / `latency` / `delay` / `spent` 里，或者
+* **最后一个词**在 `ms` / `msec` / `millis` / `micros` / `nanos` / `ns` / `us` / `sec` / `secs` / `second` /
+  `seconds` / `duration` / `elapsed` / `waited` / `lag` / `latency` / `delay` / `spent` / `time` 里。
+
+**左边那条约定**：比较里"读数是哪一边"只认**左边**（房子的写法把读数写在前面：`reading > LIMIT`、
+`assertLess(reading, LIMIT)`）。名字说不出来是时长的（`beats` / `allowance` / `calls` / 单蹦的 `time`）
+**不判** —— 这是**写下来的**边界，不是漏判：单蹦的 `time` 在本仓里也当曲线参数用（见 `test_04_eval`）。
+
+## 这条判据**不**判什么（写清楚，一条都不装作判得全）
+
+* **名字说不出来是什么的**：按上面那条约定走（计数、布尔量、字典里那个键名）。
+* **读数写在右边**的：`if LIMIT < reading_ms:` 这种反向写法看不见（左边那条约定）。
+* **不在判决位置上的比较**：把上界先算成一个布尔量再拿去做判词（`too_slow = reading_ms > LIMIT`；
+`if too_slow: problems.append(...)`）看不见；等一个地板的普通表达式
+（`enough = seen["running_ms"] >= want_running_ms`，见 `control_port_support` 那条等待）与
+`while … < FLOOR` 的等待**本来就不该判**（地板合法），但它们和上面那种写法长得一样 —— 这条界线
+是**故意**画成"只有判决位置里的比较才算"的。
+* **地板**：写法是 `assertGreater*` / `assertGreaterEqual` 的比较（房子的地板）、
+`if reading < FLOOR: problems.append(...)`（"至少等了这么久"没满足）与 `while reading < FLOOR`
+（等它出现）。这些都**不判**。反过来说：把地板写成 `assertTrue(reading >= FLOOR)` 这种**比较**会被
+判红 —— 判据不猜极性，地板请写成 `assertGreater*`（房子里的写法）。
+
+今天仓里四处「`if` + problems」的上界形状，按上面这条口径的去处写在这里：`test_114` 的
+`span_ms * 2 > HIDDEN_MS`（器械自己的前提，定义 vs 定义）与 `test_122` 的
+`schedule_lag_max_ms > ONE_GRID_MS`（钟自己的日程承诺 = `ONE_GRID_MS` 定义族）进**具名豁免**；
+`test_114` 的 `lag > ONE_GRID_MS` 也是同一条定义族（`lag` 就是产品自报的
+`schedule_lag_ms`）⇒ 同样进豁免；只有 `beats >= elapsed * 0.6` 左边是**计数**，留在报告外
+（真树那两条反证臂就钉着这几行）。
 """
 import ast
 import os
@@ -113,9 +138,16 @@ TIMEOUT_PARAMETERS = ("timeout", "read_timeout", "write_timeout", "connect_timeo
 #: [TIMEOUT]：把时长交给**方法**的那两处（位置参数）。
 TIMEOUT_METHODS = ("settimeout", "setdefaulttimeout")
 
-#: [CEILING]：时长型读数的名字里那些词（按词切：`_ms` / camelCase / 非字母数字都算分隔）。
-DURATION_WORDS = ("ms", "msec", "millis", "seconds", "second", "secs", "elapsed", "duration",
-                  "waited", "time", "times", "clock")
+#: [CEILING] 的**名字约定**（判据的全部口径，写下来就这一份）：一个名字要"说得出来"自己是时长读数。
+#: 按词切（`_ms` / camelCase / 非字母数字都算分隔）之后：**第一个词**在 DURATION_HEADS 里，
+#: 或者**最后一个词**在 DURATION_TAILS 里，它才算。说不出来的名字（`beats` / `allowance` /
+#: `calls` / 单蹦的 `time`）**不判** —— 这是**写下来的**边界，不是漏判。
+DURATION_HEADS = ("elapsed", "duration", "waited", "lag", "latency", "delay", "spent")
+DURATION_TAILS = ("ms", "msec", "millis", "micros", "nanos", "ns", "us", "sec", "secs", "second",
+                  "seconds", "duration", "elapsed", "waited", "lag", "latency", "delay", "spent",
+                  "time")
+#: 单独一个词、说不出来自己是什么的名字：不判（`time` 在本仓里也当曲线参数用，见 test_04_eval）。
+AMBIGUOUS_NAMES = ("time",)
 #: [CEILING]：上界那一族的断言（地板那一族 `assertGreater*` **不在**禁列）。
 UPPER_BOUND_ASSERTS = ("assertLess", "assertLessEqual")
 #: 取反（`assertFalse(...)` / `not (...)` 把比较翻过来）。
@@ -132,8 +164,18 @@ def words(name):
             yield part.lower()
 
 
+def is_duration_name(name):
+    """按**名字约定**（DURATION_HEADS / DURATION_TAILS / AMBIGUOUS_NAMES）判这个名字算不算时长读数。"""
+    parts = list(words(name))
+    if not parts:
+        return False
+    if len(parts) == 1 and parts[0] in AMBIGUOUS_NAMES:
+        return False
+    return parts[0] in DURATION_HEADS or parts[-1] in DURATION_TAILS
+
+
 def duration_name(node):
-    """这个表达式里第一个"时长型读数"的名字（名字 / 属性 / 字典键 / 关键字），没有 => None。"""
+    """这个表达式里第一个"按名字约定算时长读数"的名字（名字 / 属性 / 字典键 / 关键字），没有 => None。"""
     for item in ast.walk(node):
         name = None
         if isinstance(item, ast.Name):
@@ -144,10 +186,8 @@ def duration_name(node):
             name = item.value
         elif isinstance(item, ast.keyword) and item.arg:
             name = item.arg
-        if name:
-            for word in words(name):
-                if word in DURATION_WORDS:
-                    return name
+        if name and is_duration_name(name):
+            return name
     return None
 
 
@@ -232,8 +272,14 @@ def assert_operands(node):
 def ceiling_why(node):
     """[CEILING]：这条断言给一个时长型读数设了上界吗 -> 判词，否则 None。
 
-    两种形状：`assertLess*` 自己；以及别的断言里那一条 `<` / `<=`（`assertFalse` 与 `not`
-    把比较翻过来 —— "断言 `x >= LIMIT` 为假"说的就是 `x < LIMIT`）。
+    三种形状（都判 AST，靠**名字约定** + 操作符 + 读数在哪一侧，不猜极性）：
+      * `assertLess*`：两边任一边是时长型读数（"它必须小于某个上限"）；
+      * 别的断言里那一条 `<` / `<=`（`assertFalse` 与 `not` 把要求翻过来 —— "断言
+        `x >= LIMIT` 为假"说的就是 `x < LIMIT`）；
+      * 别的断言里那一条 **`>` / `>=`、且左边那个是时长型读数**（"它必须超过某个上限"）。
+        这一条是照 lead 的裁定加的：判词队列那种形状（`if reading > LIMIT: problems.append(...)`）
+        是本仓写上界的常用写法，看不见它就等于给守卫留了一条**成句的**旁路。地板请写成
+        `assertGreater*`（房子的写法）—— 写成比较的地板这一条会判红，理由见 docstring。
     """
     chain = attribute_chain(node.func)
     name = chain[-1] if chain else None
@@ -246,7 +292,7 @@ def ceiling_why(node):
             if shaped:
                 return "%s puts an upper bound on the duration-shaped reading %r" % (name, shaped)
         return None
-    if name not in ("assertTrue", "assertFalse") or not node.args:
+    if name is None or not name.startswith("assert") or not node.args:
         return None
     flip = name == "assertFalse"
     tested = node.args[0]
@@ -261,13 +307,71 @@ def ceiling_why(node):
             if operator not in NEGATED:
                 continue
             operator = type(NEGATED[operator]())
-        if operator not in (ast.Lt, ast.LtE):
-            continue
-        for operand in (item.left, item.comparators[0]):
-            shaped = None if isinstance(operand, ast.Constant) else duration_name(operand)
+        if operator in (ast.Lt, ast.LtE):
+            for operand in (item.left, item.comparators[0]):
+                shaped = None if isinstance(operand, ast.Constant) else duration_name(operand)
+                if shaped:
+                    return ("%s puts an upper bound on the duration-shaped reading %r (the requirement"
+                            " is the negation)" % (name, shaped))
+        elif operator in (ast.Gt, ast.GtE):
+            #   要求是"它必须超过某个上限"：读数是**左边**那个（房子的写法把读数写在前面）
+            shaped = None if isinstance(item.left, ast.Constant) else duration_name(item.left)
             if shaped:
-                return ("%s puts an upper bound on the duration-shaped reading %r (the requirement is"
-                        " the negation)" % (name, shaped))
+                return ("%s demands the duration-shaped reading %r come in *over* a bound" % (name,
+                                                                                            shaped))
+    return None
+
+
+def verdict_bodies(tree):
+    """哪些 `if` / `elif` 的分支在**攒判词**（`problems.append(...)` / `raise`）-> {id(node)}。
+
+    一趟**后序**算出来（对每个 `if` 再 walk 一遍它自己的子树在大模块上是平方的）。只有这种分支里
+    那一条比较才是**失败条件**（"它超了"）：等一个地板的普通表达式
+    （`enough = seen["running_ms"] >= want_running_ms`，见 control_port_support 那条等待）与
+    `while … < FLOOR` 的等待都**不算** —— 地板合法，而"等着地板出现"不是判决。
+    """
+    found = set()
+
+    def visit(node):
+        verdict = False
+        for child in ast.iter_child_nodes(node):
+            if visit(child):
+                verdict = True
+        if isinstance(node, ast.Raise):
+            verdict = True
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) \
+                and node.func.attr in ("append", "extend"):
+            verdict = True
+        if isinstance(node, ast.If) and verdict:
+            found.add(id(node))
+        return verdict
+
+    visit(tree)
+    return found
+
+
+def failure_ceiling_why(node):
+    """[CEILING]：这条 `if` / `elif` 的**失败条件**给一个时长型读数设了上界吗 -> 判词，否则 None。
+
+    形状 = `>` / `>=` 且**左边**是时长型读数（`if reading_ms > LIMIT: problems.append(...)`）。
+    反面（`if reading_ms < FLOOR: problems.append(...)`）是**地板**，不判 —— 那正是"至少等了这么久"。
+    """
+    tested = node.test
+    flip = False
+    if isinstance(tested, ast.UnaryOp) and isinstance(tested.op, ast.Not):
+        tested, flip = tested.operand, True
+    if not isinstance(tested, ast.Compare) or len(tested.ops) != 1:
+        return None
+    operator = type(tested.ops[0])
+    if flip:
+        if operator not in NEGATED:
+            return None
+        operator = type(NEGATED[operator]())
+    if operator not in (ast.Gt, ast.GtE):
+        return None
+    shaped = None if isinstance(tested.left, ast.Constant) else duration_name(tested.left)
+    if shaped:
+        return ("the failure condition bounds the duration-shaped reading %r above" % shaped)
     return None
 
 
@@ -278,17 +382,21 @@ def module_findings(rel, text):
     except SyntaxError as exc:
         return [("PARSE", exc.lineno or 1, "", "cannot be parsed: %s" % exc)]
     modules, names = imports_of(tree)
+    verdict = verdict_bodies(tree)
     found = []
     for node in ast.walk(tree):
-        if not isinstance(node, ast.Call):
-            continue
-        why, rule = clock_why(node, modules, names), "CLOCK"
-        if why is None:
-            why, rule = timeout_why(node), "TIMEOUT"
-        if why is None:
-            why, rule = ceiling_why(node), "CEILING"
-        if why is not None:
-            found.append((rule, node.lineno, "", why))
+        if isinstance(node, ast.Call):
+            why, rule = clock_why(node, modules, names), "CLOCK"
+            if why is None:
+                why, rule = timeout_why(node), "TIMEOUT"
+            if why is None:
+                why, rule = ceiling_why(node), "CEILING"
+            if why is not None:
+                found.append((rule, node.lineno, "", why))
+        elif isinstance(node, ast.If) and id(node) in verdict:
+            why = failure_ceiling_why(node)
+            if why is not None:
+                found.append(("CEILING", node.test.lineno, "", why))
     return sorted(found, key=lambda item: (item[1], item[0]))
 
 
@@ -313,6 +421,10 @@ MACHINE_HALF = {
     "test_run_all_lock.py": "判整跑锁：持锁那份是假模块，真正的整跑在这里被启动（子进程有界），还要伪造一份"
                             "陈旧的锁文件。",
     "test_run_all_skip_path.py": "判「缺资产的用例记 skip」那条路：它真的在假仓库里跑一次整跑（子进程有界）。",
+    "test_run_all_result_file.py": "判整跑写下的**读数文件**（每例那格 elapsed 的形状与量级）：它断言的是那个"
+                                   "**记录下来的**读数（不是负数、不是零）—— 机器那半的读数属于测量，而"
+                                   "\"读数不许接到判决上\"由 test_run_all_perf 钉住。这一条是名字约定生效之后才露出来的"
+                                   "（写成 `assertTrue(… >= 0.0)` 的地板），它按自己的标记就归机器那半。",
     "test_run_all_stale_guard.py": "判陈旧二进制守卫：它真的在假仓库里跑整跑（子进程有界）。",
     "test_run_all_tiers.py": "判档的登记表与射程：它真的用 --list 与几个 pattern 跑整跑（子进程有界）。",
 }
@@ -348,6 +460,19 @@ EXEMPT_SITES = {
     ("tests/test_78_physics_fences.py", "CEILING",
      'self.assertLess(abs(report2["run"]["step_seconds"] * 30.0 * 2.0 - 1.0), 1e-8, report2["run"])'):
         (1, "同上（反证臂那一份读数）：仿真的 step_seconds 折算回帧率之后必须等于 1，与墙钟无关。"),
+    ("tests/test_114_the_world_keeps_running.py", "CEILING", "if span_ms * 2 > HIDDEN_MS:"):
+        (1, "**器械自己的前提**（票 08，定义 vs 定义）：左边 span_ms 是这一族自己算出来的跨度（格数 × 产品"
+            "自报的一格多久），右边 HIDDEN_MS 是那条注入窗口的长度 —— 两边都是这一族自己的常数、没有读数进"
+            "判决。它判的是「那一段读数会不会落在窗口外面」这条**器械前提**，与机器忙闲无关。"),
+    ("tests/test_122_the_beat_clock_keeps_its_schedule.py", "CEILING",
+     'elif reading["schedule_lag_max_ms"] > ONE_GRID_MS:'):
+        (1, "钟自己的**日程承诺**、定义型（票 06 Class 5 第 2 条的 ONE_GRID_MS 家族）：读的是产品自报的"
+            " schedule_lag_max_ms，比的是\"落后至多一格\"这条定义（超一格它按定义就该重锚到 now）。"
+            "负载相关的那条带宽上限已随票 10 搬去 benchmarks/beat_clock_hold_band.py。"),
+    ("tests/test_114_the_world_keeps_running.py", "CEILING", "elif lag > ONE_GRID_MS:"):
+        (1, "与上一处同一条读数、同一个定义（这里那一格叫 lag，取自 clock_cell(read, \"schedule_lag_ms\")，"
+            "单位是毫秒）：判的是产品自报的日程落后有没有越过\"一格\"这条**定义**，不是判据自己掐的秒数。"
+            "票 06 Class 5 第 2 条的 ONE_GRID_MS 家族；要退休它需产品侧把这条承诺换成可判的事件（另一票）。"),
 }
 
 #: 真树里**逐字写着**的已知文本陷阱（票 03 / 票 06 清点过的）：它们是字符串，不是调用。
@@ -535,6 +660,17 @@ def bounded(items, window=WINDOW, pointer=None):
 class TheCriteriaHalfTest(unittest.TestCase):
     """真树那条腿（裁决）+ 证据面：这三条规则今天在这棵树上真的成立。"""
 
+    #: 真树里**左边是计数**的比较与**等一个地板**的表达式（今天真的写着这些行）：判据不许报它们。
+    #: 这是 lead 点名要的反证臂那一半：名字约定说不出来是时长的名字、以及"等着地板出现"的表达式，
+    #: 都不进报告（地板合法；而"读数在哪一侧"这件事由**左边**这条约定说清楚）。
+    COUNT_SHAPED = (
+        ("tests/test_114_the_world_keeps_running.py", "if abs(walked - phase_beats) > allowance:"),
+        ("tests/test_114_the_world_keeps_running.py", "if beats > expected * 2.5 + 5:"),
+        ("tests/test_114_the_world_keeps_running.py", "if beats >= elapsed * 0.6:"),
+        ("tests/control_port_support.py",
+         'enough = seen["held"] and seen["running_ms"] >= int(want_running_ms)'),
+    )
+
     @classmethod
     def setUpClass(cls):
         #   真树只扫一遍（两百多个模块，一次约四秒）：两条腿判的是同一份读数。
@@ -547,7 +683,13 @@ class TheCriteriaHalfTest(unittest.TestCase):
         print("[T140] the surface: %s/*.py minus the machine half -> %d module(s) under %s"
               % (SURFACE_DIR, len(scanned), ROOT))
         print("[T140] the rules: [CLOCK] a clock or a sleep / [TIMEOUT] a duration handed to a timeout"
-              " parameter / [CEILING] an upper bound on a duration-shaped reading")
+              " parameter / [CEILING] an upper bound on a duration-shaped reading (assertLess* / a"
+              " < comparison in an assertion / a > or >= failure condition whose left side is a"
+              " duration-shaped reading)")
+        print("[T140] the name convention: a name is a duration reading when its first word is one of"
+              " %s, or its last word is one of %s -- and the reading is the LEFT side of a comparison"
+              " (names that do not say what they are are not judged)"
+              % (", ".join(DURATION_HEADS), ", ".join(DURATION_TAILS)))
         print("[T140] the machine half (%d module(s), carved out by name; the readings there never become"
               " a verdict):" % len(MACHINE_HALF))
         for name in sorted(MACHINE_HALF):
@@ -561,9 +703,10 @@ class TheCriteriaHalfTest(unittest.TestCase):
         print("[T140] the exemptions (%d site(s), each with its own reason):" % len(EXEMPT_SITES))
         for (rel, rule, source), (count, _reason) in sorted(EXEMPT_SITES.items()):
             print("[T140]   [%s] %s (count=%d) -- %s" % (rule, rel, count, source))
-        print("[T140] the boundary this criterion does not judge: the problems-queue shape"
-              " (if reading >= LIMIT: problems.append(...)) -- see the module docstring, it needs a"
-              " decision about which side is the reading")
+        print("[T140] the named limits of the scan: a name that does not say what it is, a reading"
+              " written on the right side, a bound hoisted into a boolean before it reaches a verdict,"
+              " and a floor written as a comparison instead of assertGreater* -- all written down in"
+              " the module docstring")
         print("[T140] the verdict: %d violation(s), %d module(s) scanned, %d registry problem(s)"
               % (len(violations), len(scanned), len(problems)))
         for key in sorted(used):
@@ -606,13 +749,31 @@ class TheCriteriaHalfTest(unittest.TestCase):
                              "%s is judged by its calls only and it came back with a violation (the"
                              " traps there are strings): %s" % (rel, found))
 
+    def test_the_count_shaped_comparisons_are_not_reported(self):
+        """真树里**左边是计数**的比较（test_114 那两处）与**等一个地板**的那条表达式
+        （control_port_support 的 `enough = … >= want_running_ms`）今天真的写着，而判据不报它们：
+        名字约定说不出来是时长的名字不判，等一个地板的普通表达式也不是判决。"""
+        for rel, needle in self.COUNT_SHAPED:
+            self.assertIn(rel, self.scanned, "%s is a premise of this arm and it is not on the surface"
+                          % rel)
+            stripped = [line.strip() for line in read_module(ROOT, rel).splitlines()]
+            self.assertIn(needle, stripped,
+                          "%s no longer carries %r: this premise has to move with it" % (rel, needle))
+            number = stripped.index(needle) + 1
+            found = [line for _rule, _file, line, _source, _why
+                     in scan_of_one(rel, read_module(ROOT, rel))]
+            self.assertNotIn(number, found,
+                             "%s:%d is not a duration reading (or is a floor) and it was reported"
+                             % (rel, number))
+
 
 class DoctoredCopyTest(unittest.TestCase):
     """副本上那条腿：每条规则都真的能红并点名 `文件:行`；地板与两个已知陷阱都真的绿。"""
 
-    #: 副本装的两处豁免所在的文件（那份名单在副本里也得真的覆盖着东西）。
+    #: 副本装的豁免站点所在的文件（那份名单在副本里也得真的覆盖着东西）。
     VICTIMS = ("tests/test_122_the_beat_clock_keeps_its_schedule.py",
-               "tests/test_78_physics_fences.py")
+               "tests/test_78_physics_fences.py",
+               "tests/test_114_the_world_keeps_running.py")
 
     #: 写着各种坏形状的假模块（行号由它自己算出来，红里点名的就是那些数）。
     DOCTORED_NAME = "tests/test_999_a_criterion_that_takes_time.py"
@@ -647,17 +808,34 @@ class DoctoredCopyTest(unittest.TestCase):
         "",
         "def bound_it_hard(case, duration_ms):",
         "    case.assertTrue(duration_ms < 900, 'too slow')",
+        "",
+        "",
+        "def bound_it_in_a_problem_list(waited_ms, measured_ms, problems):",
+        "    if waited_ms > 50.0:",
+        "        problems.append('too slow')",
+        "    if measured_ms >= 900:",
+        "        problems.append('way too slow')",
     ]
-    #: 只有地板的那一份：`assertGreater*` / `>=` / 等一个产品自报的地板都合法。
+    #: 地板与**计数**那一侧（全部合法，一条都不许报）：房子的地板断言、写成比较的地板失败条件、
+    #: 等一个地板的 `while`、把地板算成布尔量的普通表达式，以及**左边是计数**的比较（test_114 那两处）。
     FLOOR_NAME = "tests/test_997_only_floors.py"
     FLOOR = [
-        "def floors(case, waited_ms, problems, read_it_again):",
+        "def floors(case, waited_ms, problems, read_it_again, beats, expected, elapsed):",
         "    case.assertGreaterEqual(waited_ms, 1500)",
         "    case.assertGreater(waited_ms, 120000, 'it really queued behind')",
         "    while waited_ms < 1500:",
         "        waited_ms = read_it_again()",
         "    if waited_ms < 1500:",
         "        problems.append('it never really ran')",
+        "    enough = waited_ms >= 1500",
+        "    if enough and beats >= elapsed * 0.6:",
+        "        problems.append('the count caught up with the stopped stretch')",
+        "    if beats > expected * 2.5 + 5:",
+        "        problems.append('too many beats for the frames that ran')",
+        "    #   具名边界：先把比较算成一个布尔量、再拿它去攒判词 —— 这一条判据看不见它（docstring 写明了）",
+        "    hoisted = measured_ms >= 900",
+        "    if hoisted:",
+        "        problems.append('invisible to the scan, and said out loud')",
         "    return problems",
     ]
     #: 两个已知陷阱：假 ninja 夹具那把**文本**里的 `timeout=`，载荷脚本里的 `time.sleep`。
@@ -775,6 +953,8 @@ class DoctoredCopyTest(unittest.TestCase):
                                  numbers["    case.assertLessEqual(elapsed, 2.0, 'too slow')"]),
             "[CEILING] %s:%d" % (self.DOCTORED_NAME,
                                  numbers["    case.assertTrue(duration_ms < 900, 'too slow')"]),
+            "[CEILING] %s:%d" % (self.DOCTORED_NAME, numbers["    if waited_ms > 50.0:"]),
+            "[CEILING] %s:%d" % (self.DOCTORED_NAME, numbers["    if measured_ms >= 900:"]),
         ]
         found, _problems = self._violations()
         self.assertEqual(expected, [item.split(": ", 1)[0] for item in found],
@@ -798,12 +978,15 @@ class DoctoredCopyTest(unittest.TestCase):
                          "a fixture string or a payload script was mistaken for a criterion taking"
                          " time:\n%s" % bounded(self._violations()[0]))
 
-    def test_the_floor_side_stays_green(self):
-        """地板那一侧合法（`assertGreater*` / `>=` /"至少等了这么久"）：一律不许红。"""
+    def test_the_floor_and_the_count_shaped_side_stay_green(self):
+        """地板那一侧（房子的 `assertGreater*`、写成比较的地板失败条件、等一个地板的 `while` 与布尔量）
+        与**左边是计数**的比较都比较红：一条都不许报；顺带钉住 docstring 写明的两条**具名边界**
+        （先把比较算成布尔量的那一处看不见、判词串里的数不算数 —— 它们在这份夹具里各占一行）。"""
         self._inject(self.FLOOR_NAME, self.FLOOR)
         found, _problems = self._violations()
         self.assertEqual([], [item for item in found if self.FLOOR_NAME in item],
-                         "the floor side is legal and it was judged red:\n%s" % bounded(found))
+                         "the floor / count-shaped side is legal and it was judged red:\n%s"
+                         % bounded(found))
 
     # ---------------------------------- 反证：豁免不是文件级的通行证 ----------------------------------
 

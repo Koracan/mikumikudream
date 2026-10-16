@@ -282,7 +282,8 @@ SELF_TEST_ONLY = {
     "test_140_the_criteria_take_no_time": "the load-independent rule itself, judged on the source of the criteria half: no criterion in"
         " tests/*.py (minus the machine half, whose readings are measurements and never verdicts) may take time -- a clock, a sleep, or a"
         " duration handed to a timeout parameter -- and none may put an upper bound on a duration-shaped reading; a floor stays legal. It parses"
-        " every module with ast and judges calls and assertions, so a fixture string or a payload script that spells a call is text and not a"
+        " every module with ast and judges calls, assertions and the failure conditions that build a problem list -- a \"this reading is over"
+        " the limit\" comparison counts wherever it is written -- so a fixture string or a payload script that spells a call is text and not a"
         " call (the two known traps); it carries a named exemption per site, reconciles its three registries two-way (a carve-out or an exemption"
         " that covers nothing any more is red), and falsifies every rule on a doctored module in a copy. It judges the **test machine** (the"
         " criteria half's own source, on disk), not the product, so it belongs to the self-test tier and not to the fast one",
