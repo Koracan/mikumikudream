@@ -47,6 +47,8 @@ MMDM_PACK_EXE_DIR = "${MMDM_PACK_EXE_DIR:-build/portable-build}"
 
 # 手工验收通道的默认值（Blender 是外部工具，Qt 按 .dsh 寻址；不在时各自响亮 skip）。
 MMDM_BLENDER_EXE = '${MMDM_BLENDER_EXE:-D:\Koracan\Blender\Blender\blender-5.2.1-windows-x64\blender.exe}'
+#   注意：这一格是**相对**路径（树相对是它的用处：每棵树用自己的 build/）。把它交给 cwd 不同的子进程
+#   之前先 abspath —— 否则报 ENOENT（文件在，找不到）。
 MMDM_GUI_EXE = "${MMDM_GUI_EXE:-build/mmdm_gui.exe}"
 MMDM_SCREENSHOT_OUT = "${MMDM_SCREENSHOT_OUT:-build/screenshots/mmdm_gui.png}"
 MMDM_QT_OUT = "${MMDM_QT_OUT:-.dsh/qt}"

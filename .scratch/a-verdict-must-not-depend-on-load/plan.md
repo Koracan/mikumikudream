@@ -84,3 +84,9 @@
 - **自检档 `344/0/0/0/0`**（`build/test-results/20261016T184150Z-self-test-j8.txt`；11 那条结构判据 + 14 的出口都在这一档里）+ **快档 `2797/0/0/0/0`**（`build/test-results/20261016T184646Z-fast-j8.txt`；比 11 落地那一趟多 14 条 —— 票 14 在 `test_132` / `test_84_*` 里新加的常驻臂）。
 
 > **一处我自己的错，记在这里**：上面那两个文件名我第一次是**凭记忆写的**（写成 `184238Z` / `184850Z`），`ls -t build/test-results/` 对过之后才改成真名。教训与票 04 那条一样：**引用读数先 `ls` 一眼**，「刚才大概是这个时间」不是文件名。
+
+### 票 15 landed / 票 16 立项未派（2026-10-17 凌晨）
+
+- **15** `2c2902cf`：`tests/run_all_subtree.py`（每块一个 Job Object，`KILL_ON_JOB_CLOSE`，句柄只由整跑持有 ⇒ 被杀的整跑**不需要跑任何代码**就把整棵子树带走）+ 块自己那行 `[SUBTREE] held:/NOT HELD:` + 退化路径按身份收子树 + `tools/build_dir_holders.py`（只读）与 `mise-tasks/build.py` 那 6 行（`LNK1104` 现在点名是谁按着产物）。判据 5 条（含反空过与「不许越界收别人的窗口」）。**rebase 冲突我解的**（与票 14 抢 `RUNNER_PARTS` 同一个元组）：两份都留。
+- **16 旧孤儿窗口的清扫**（`mise run clean`，只认这一棵树）：**已立项、未派**，不阻塞票 12。
+- **此刻 main 是红的，原因与修法都明确**：票 14 第三笔加了 `not_judged.py` 之后，两份**各有一份手写 runner 拷贝名单**的模块没跟上 —— `tests/test_tools_mise_clean.py:34`（快档 16 条）与 `tests/test_tools_mise_test.py:38`（自检档 16 条），合计 **32 条**，形状都是 `ModuleNotFoundError: No module named 'not_judged'`（后者的 clean-plan 那几条是它启动的假跑死在 import 上、留下看起来活着的锁，于是 clean 拒绝删 `build/test-tmp/`）。**已退回同一作者**：不要延那份名单，改成从唯一实现（`run_all_harness.RUNNER_PARTS`）取，并顺手查另一份是否同病 —— 「一处事实一处来源」这条纪律就是为了拦这个。
