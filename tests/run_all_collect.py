@@ -19,7 +19,7 @@ ROOT = os.path.dirname(HERE)
 def perf_target():
     """块的目标时长（秒）：**生效值** = 环境覆盖口子给的值，否则是那个具名常量。
 
-    口子与 WORKER_TIMEOUT_ENV 同类，理由也一样：判据要在几秒内测「超了」与「没超」这两种
+    口子与 STALL_TIMEOUT_ENV 同类，理由也一样：判据要在几秒内测「超了」与「没超」这两种
     情形，**不许**为了测它真睡 30 秒。写坏的值（不是数 / ≤ 0）当作没给：提示门槛坏掉不许把
     整跑带崩，也绝不许让它悄悄变成「永不超」。
     """
@@ -200,7 +200,7 @@ FULL_TIER_ONLY = {
 #: 都红并点名，见 self_test_registry_problems()）。
 SELF_TEST_ONLY = {
     "test_run_all_blocks": "tests/run_all.py's own block mechanism: the adversarial half of ADR-0027 -- 31 criteria that each really run the"
-        " whole runner on a fake repo (bad declarations, drift, crash / timeout inside one block, cross-block budget); measured at -j 8 on"
+        " whole runner on a fake repo (bad declarations, drift, crash / stall inside one block, cross-block budget); measured at -j 8 on"
         " 2026-10-05 it held the critical path (188.2 s / 189.6 s with it in the fast tier vs 152.2 s / 150.9 s without). The happy path"
         " stays judged in the fast tier by the modules that really declare blocks",
     "test_run_all_cold_start_budget": "tests/run_all.py's window cold-start budget: the count is really counted in the worker (on the"
@@ -225,6 +225,12 @@ SELF_TEST_ONLY = {
         " for the skip-path family)",
     "test_run_all_stale_guard": "tests/run_all.py's stale-binary guard: it has to walk the build graph (ninja -t inputs + -t deps, thousands"
         " of nodes) before it can judge anything",
+    "test_run_all_stall": "tests/run_all.py's stall detector -- the **only** anti-hang bound left: the timer's reset condition (a new"
+        " block start, and nothing else) and the trip (nothing started for 360 s => every block still running is killed and every case in"
+        " those blocks is undetermined) are judged with a clock the criterion supplies itself, so this criterion reads no time and waits"
+        " for no 360 s; on top of that one control arm really runs the whole runner on a fake repo (16 declared blocks at -j 4) to show"
+        " the bound does not misfire on an ordinary split run. It judges the repository's non-product half (the runner itself), so it"
+        " belongs to the self-test tier",
     "test_run_all_tiers": "tests/run_all.py's own tier registry and the scope it reports: same family as the stale guard -- it really runs"
         " the whole runner on fake repos and on the real one (--list), and the registry is two-way judged against the markers in the module"
         " sources",
@@ -347,10 +353,44 @@ def default_pattern_verdict(given, normalized, checked_at):
 
 
 DEFAULT_JOBS_CAP = 8
-WORKER_TIMEOUT_ENV = "MMDM_TEST_WORKER_TIMEOUT"
-WORKER_TIMEOUT_SECONDS = 1800
 
-#: 块的**目标时长**（秒，票 06）与它的**环境覆盖口子**（与 WORKER_TIMEOUT_ENV 同类：判据要把它
+#: **整跑里唯一那道防卡死的界**：它判的是「整跑有没有在推进」—— 有没有**新块启动**，不是
+#: 「这一块花了多久」。计时器只有一个，**任何一次新块启动都把它清零**（复位条件只有这一条：
+#: 不向块询问、不读块写的产物、不到块级分计时器）；没有任何新块启动了这么久 ⇒ 杀掉当时所有
+#: 还在运行的块，那些块整块记未判定。
+#:
+#: 它**取代**了那两条块级界（每块 1800 s 的 WORKER_TIMEOUT 与把声明问回来的 300 s）：那两条判的
+#: 是「这块花了多久」，而机器一忙这个数就会变。整跑从此只剩这一道界，也不再按模块做第二张墙钟表。
+#:
+#: 为什么是 360 s（**实测锚**，不是估的）：最重的一块是窗口冷启预算表里最大的那一笔，按
+#: test_87_gui_entries 的实测约 433 次窗口进程启动、每次约 143 ms ⇒ 约 62 s 的重活；360 s ≈ 5.8×
+#: 那一笔（另按 ~80 次窗口启动的那一块算约 4.5×）。它只判「有没有新块启动」，所以并行带来的
+#: 膨胀与它无关；外部程序的争夺它管不了（best effort）。
+#:
+#: 它像 PERF_TARGET_ENV 一样有**环境覆盖口子**（生效值回显在结果文件头的 stall-timeout 键）：
+#: 自检档那条反证要把它调小才测得了「停滞被杀」，**不许**为了测它真等 360 s。写坏的值
+#: （不是数 / ≤ 0）当作没给：口子坏掉不许把整跑带崩，也绝不许让它悄悄变成「永不触发」。
+STALL_TIMEOUT_ENV = "MMDM_TEST_STALL_TIMEOUT"
+STALL_TIMEOUT_SECONDS = 360.0
+
+
+def stall_timeout():
+    """停滞检测的**生效值**（秒）：环境覆盖口子给的值，否则是那个具名常量。"""
+    try:
+        given = float(os.environ.get(STALL_TIMEOUT_ENV, STALL_TIMEOUT_SECONDS))
+    except (TypeError, ValueError):
+        return float(STALL_TIMEOUT_SECONDS)
+    return given if given > 0.0 else float(STALL_TIMEOUT_SECONDS)
+
+
+def stall_timeout_text():
+    """头部那个 stall-timeout 键的值：**生效值**，以及它从哪来（被口子改过就说清是谁改的）。"""
+    override = os.environ.get(STALL_TIMEOUT_ENV)
+    if override:
+        return "%gs (overridden by $%s)" % (stall_timeout(), STALL_TIMEOUT_ENV)
+    return "%gs" % stall_timeout()
+
+#: 块的**目标时长**（秒，票 06）与它的**环境覆盖口子**（与 STALL_TIMEOUT_ENV 同类：判据要把它
 #: 调小才测得了 PERF，**不许**为了测它真睡 30 秒）。生效值回显在结果文件头（perf-target 键）。
 #:
 #: 超目标的块在结果文件里出一行 [PERF]（**提示**：不改退出码、不改判决、不改冷启预算，也不给

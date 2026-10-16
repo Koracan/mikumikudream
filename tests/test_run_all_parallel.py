@@ -28,13 +28,22 @@ class CrashProbeTest(unittest.TestCase):
         os._exit(3)
 '''
 
-HANGING = '''import time
+#: 一条**故意卡死**的假模块：那条用例阻塞在一个**没有对端的读**上（对端连上了却一个字节也不送），
+#: 于是它再也返回不了 —— 它不取时间、也不睡：卡死这件事按构造开出来，不赌任何时间差。
+#: 收它的就是整跑里唯一那道界（停滞检测）。
+HANGING = '''import socket
 import unittest
 
 
 class HangProbeTest(unittest.TestCase):
     def test_hangs(self):
-        time.sleep(60)
+        listener = socket.socket()
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        peer = socket.socket()
+        peer.connect(listener.getsockname())
+        conn, _ = listener.accept()
+        conn.recv(1)
 '''
 
 
@@ -120,16 +129,29 @@ class CrashAndTimeoutTest(unittest.TestCase):
         self.assertIn("[UNKNOWN] worker", body)
         self.assertIn("test_before_the_crash", body)
 
-    def test_a_hung_worker_times_out_and_is_unknown_named(self):
-        repo = harness.make_repo("timeout", {"test_aaa_hang.py": HANGING})
-        env = {"MMDM_TEST_WORKER_TIMEOUT": "3"}
+    def test_a_stalled_run_kills_the_hung_block_unknown_and_names_the_stall(self):
+        """一块卡死 ⇒ 停滞检测到界：那一块被杀、整块记**未判定**（不是「判定为否」），判词点名
+        「没有任何新块启动」这件事与那个数。
+
+        界的值由 $MMDM_TEST_STALL_TIMEOUT 调小（**不许**为了测它真等 360 s）：被改过的生效值
+        同时出现在结果文件头那一格。一条块跑一块，所以「当时还在运行的块」就是它。
+        """
+        repo = harness.make_repo("stall", {"test_aaa_hang.py": HANGING})
+        env = {"MMDM_TEST_STALL_TIMEOUT": "2"}
         proc = harness.run(repo, "-j", "1", env=env)
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         blob = proc.stdout + proc.stderr
+        body = harness.result_body(proc)
         self.assertIn("[UNKNOWN] ", proc.stdout)
-        self.assertIn("timed out", blob)
+        self.assertIn("no new block has started", blob)
         self.assertIn("test_hangs", blob)
         self.assertIn("unknown 1", harness.result_line(proc))
+        #   整块记未判定：那条用例自己的 [CASE] 行也这么说（与 [RUN] 的五个计数同源）。
+        rows = harness.case_rows(body)
+        self.assertEqual([row["status"] for row in rows], ["unknown"], rows)
+        self.assertIn("no new block has started", rows[0]["reason"], rows)
+        #   头部那一格是**生效值**，以及它从哪来。
+        self.assertIn("stall-timeout = 2s (overridden by $MMDM_TEST_STALL_TIMEOUT)", body)
 
     def test_a_dead_worker_does_not_silently_shrink_the_run(self):
         repo = harness.make_repo("no-silent-shrink", {"test_aaa_crash.py": CRASHING})

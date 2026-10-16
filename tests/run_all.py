@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -40,6 +41,7 @@ from run_all_collect import (
     SELF_TEST_ONLY,
     SELF_TIER_HINT,
     STAGE_MARK,
+    STALL_TIMEOUT_ENV,
     TIERS,
     TIER_FAST,
     TIER_FULL,
@@ -50,8 +52,6 @@ from run_all_collect import (
     WINDOW_HOST_REASONS,
     WINDOWLESS_HOST_MODULES,
     WINDOW_MODULE_MARK,
-    WORKER_TIMEOUT_ENV,
-    WORKER_TIMEOUT_SECONDS,
     EnvironmentBoundarySuite,
     TimedTextResult,
     buckets_text,
@@ -83,6 +83,8 @@ from run_all_collect import (
     self_test_marker_entry,
     self_test_marker_entry_of,
     self_test_registry_problems,
+    stall_timeout,
+    stall_timeout_text,
     tier_modules,
     uncollected_buckets,
 )
@@ -117,8 +119,6 @@ from run_all_lock import RunLock, process_alive
 from run_all_plan import (
     BLOCK_MODULE_MARK,
     BLOCK_PLAN_FUNCTION,
-    PLAN_TIMEOUT_ENV,
-    PLAN_TIMEOUT_SECONDS,
     BlockDeclarationError,
     DeclaredMember,
     DeclarationWatch,
@@ -224,8 +224,10 @@ def pre_stage(modules):
 def _run_stage(argv, command, paths_call):
     started = time.time()
     try:
+        #   前置阶段**没有自己的界**（本票）：整跑只剩停滞检测一道界，那道界判的是块之间有没有
+        #   新块启动 —— 打包是任何块启动之前的事，所以这里不设第二道墙钟界。
         proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
-                              errors="replace", cwd=ROOT, timeout=WORKER_TIMEOUT_SECONDS)
+                              errors="replace", cwd=ROOT)
     except (OSError, subprocess.SubprocessError) as exc:
         return {"ran": True, "fatal": True, "command": command, "rc": None,
                 "output": "cannot run it: %s" % exc, "elapsed": time.time() - started, "env": {}}
@@ -239,8 +241,88 @@ def _run_stage(argv, command, paths_call):
     return outcome
 
 
-def run_one_block(slot, item, index, total, plans, args, mmdm, report_path, foreign, handoff):
-    """派发**一个块**：一个块 = 一个进程（未声明的模块 = 一块，所以执行行为逐字不变）。"""
+class StallWatch(object):
+    """整跑里**唯一**那道防卡死的界：判「整跑有没有在推进」，不判「这一块花了多久」。
+
+    计时器只有一个，**复位条件只有一条：一个新块启动**（那个块的进程真的起来的那一刻）。它不向块
+    询问、不读块写的任何产物、也不给块单独计时 —— 监控面就这么小：没有任何新块启动已经满 limit 秒
+    ⇒ 杀掉**当时所有还在运行的块**，并给每一块留下一句判词（调用方把整块记未判定）。
+
+    为什么这个数与负载无关：它量的是「离上一次新块启动有多久」。机器一忙，块与块一起慢，而块与块
+    之间的**启动**照样一次次把它清零；只有整跑真的不再推进（没有任何一块能跑完）时它才到界。
+
+    clock / poll 是给自检档那条反证留的口子：判据要一个**不取真时钟**的驱动来钉「复位只看新块启动」
+    这条规则本身（真接线由端到端那条反证钉）。缺省就是真钟与按 limit 算出来的轮询间隔。
+    """
+
+    def __init__(self, limit, clock=None, poll=None):
+        self.limit = float(limit)
+        self.clock = clock or time.monotonic
+        self.poll = float(poll) if poll else max(0.05, min(1.0, self.limit / 10.0))
+        self.lock = threading.Lock()
+        self.stopping = threading.Event()
+        self.last_start = self.clock()
+        self.live = {}        # 块 -> 那个块的进程
+        self.killed = {}      # 块 -> 它为什么被杀（判词；交回一次就消掉）
+
+    def block_started(self, key, process):
+        """一个新块启动 —— **这是唯一的复位条件**。"""
+        with self.lock:
+            self.last_start = self.clock()
+            self.live[key] = process
+
+    def block_finished(self, key):
+        with self.lock:
+            self.live.pop(key, None)
+
+    def take_note(self, key):
+        """这一块是不是被这道界杀掉的；是就把判词交回去（读一次就消掉）。"""
+        with self.lock:
+            return self.killed.pop(key, None)
+
+    def overdue(self):
+        """到界了：杀掉**当时所有还在运行的块**并交回判词；没到界交回 None。
+
+        没有还在运行的块时不判：没有块可杀，而「整跑还在不在推进」也无从谈起。
+        """
+        with self.lock:
+            waited = self.clock() - self.last_start
+            if waited < self.limit or not self.live:
+                return None
+            note = ("no new block has started for %.1fs (the limit is %gs; $%s can override it)"
+                    " => the whole run stopped making progress, so every block still running was killed"
+                    " and every case in those blocks is undetermined"
+                    % (waited, self.limit, STALL_TIMEOUT_ENV))
+            killed = list(self.live.items())
+            for key, _process in killed:
+                self.killed[key] = note
+            self.live = {}
+        for _key, process in killed:
+            try:
+                process.kill()
+            except OSError:
+                pass
+        return note
+
+    def guard(self):
+        """看门线程：隔 poll 看一眼。
+
+        这正是「机器那一半可以读时间，但读数不许变成判决」的那一半：它读到的两个时刻只用来判
+        「有没有新块启动」，与任何一块自己的耗时无关。
+        """
+        while not self.stopping.wait(self.poll):
+            self.overdue()
+
+    def stop(self):
+        self.stopping.set()
+
+
+def run_one_block(watch, slot, item, index, total, plans, args, mmdm, report_path, foreign, handoff):
+    """派发**一个块**：一个块 = 一个进程（未声明的模块 = 一块，所以执行行为逐字不变）。
+
+    这里**没有块级超时**：整跑只剩 watch 那一道具名的停滞检测。它到界时会把当时还在跑的块一起杀掉，
+    被杀的那几块由它交回一句判词，调用方据此把整块记未判定。
+    """
     name = item["module"]
     #   --pattern 传**解析后的**那个（用户没给就是默认串），pattern 覆盖时多传一个隐藏参数：
     #   父子算出来的块数必须一致，否则既有代码会当场报 the plans do not line up。
@@ -258,21 +340,28 @@ def run_one_block(slot, item, index, total, plans, args, mmdm, report_path, fore
     env.update(handoff or {})
     if foreign:
         env[FOREIGN_ENV] = os.pathsep.join(foreign)
-    timeout = int(os.environ.get(WORKER_TIMEOUT_ENV, WORKER_TIMEOUT_SECONDS))
     started = time.time()
-    timed_out = False
     try:
-        proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
-                              errors="replace", cwd=ROOT, env=env, timeout=timeout)
-        rc, tail = proc.returncode, _tail_line(proc.stderr)
-    except subprocess.TimeoutExpired:
-        timed_out, rc, tail = True, None, "timed out (limit %s seconds)" % timeout
+        proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                encoding="utf-8", errors="replace", cwd=ROOT, env=env)
     except (OSError, subprocess.SubprocessError) as exc:
         rc, tail = None, "cannot run it: %s" % exc
+    else:
+        #   新块启动：停滞检测的**唯一**复位点就在这一句上（那个进程真的起来了）。
+        watch.block_started(index, proc)
+        try:
+            _stdout, stderr = proc.communicate()
+        finally:
+            watch.block_finished(index)
+        rc, tail = proc.returncode, _tail_line(stderr)
     report = read_report(report_path) or {}
-    return {"module": name, "block": item["block"], "slot": slot, "rc": rc, "timed_out": timed_out,
-            "tail": tail, "report": report, "elapsed": time.time() - started, "pid": report.get("pid"),
-            "planned_cases": list(item["cases"]) if item["cases"] is not None else None}
+    stall = watch.take_note(index)
+    if stall and rc == 0 and report.get("status") == "done":
+        #   它赶在刀落下之前交了账：那一块按它**自己**的账算，不留一句已经被证伪的判词。
+        stall = None
+    return {"module": name, "block": item["block"], "slot": slot, "rc": rc, "tail": tail,
+            "report": report, "elapsed": time.time() - started, "pid": report.get("pid"),
+            "stalled": stall, "planned_cases": list(item["cases"]) if item["cases"] is not None else None}
 
 
 def schedule(items, plans, args, mmdm, tmp_dir, foreign, jobs, handoff):
@@ -280,16 +369,25 @@ def schedule(items, plans, args, mmdm, tmp_dir, foreign, jobs, handoff):
 
     动态领取（谁空谁领下一个）：提交次序 = 模块名 + 块序，结果按提交次序收，
     所以「完成次序」不会漏进任何产物。
+
+    池子旁边只有一件事在看：**停滞检测** —— 整跑里唯一那道防卡死的界（没有第二道）。
     """
     if not items:
         return []
-    with ThreadPoolExecutor(max_workers=jobs) as pool:
-        futures = []
-        for index, item in enumerate(items, start=1):
-            report_path = os.path.join(tmp_dir, "%03d.json" % index)
-            futures.append((pool.submit(run_one_block, index, item, index, len(items), plans, args,
-                                        mmdm, report_path, foreign, handoff), item))
-        return [future.result() for future, _item in futures]
+    watch = StallWatch(stall_timeout())
+    guard = threading.Thread(target=watch.guard, name="stall-guard", daemon=True)
+    guard.start()
+    try:
+        with ThreadPoolExecutor(max_workers=jobs) as pool:
+            futures = []
+            for index, item in enumerate(items, start=1):
+                report_path = os.path.join(tmp_dir, "%03d.json" % index)
+                futures.append((pool.submit(run_one_block, watch, index, item, index, len(items), plans,
+                                            args, mmdm, report_path, foreign, handoff), item))
+            return [future.result() for future, _item in futures]
+    finally:
+        watch.stop()
+        guard.join()
 
 
 def list_main(args):
@@ -617,6 +715,7 @@ def short_circuit(args, mmdm, stale_reason, prestage, plan, jobs, actual_jobs):
                ("exe-mtime", fmt_time(os.path.getmtime(mmdm))), ("stale", stale_reason),
                ("utc", utc_stamp()),
                ("perf-target", perf_target_text()),
+               ("stall-timeout", stall_timeout_text()),
                ("prestage", "failed => short-circuiting the whole run"), ("prestage-command", prestage.get("command")),
                ("collected", "0 cases (tier=%s; none of the %d modules ran)" % (run_label(args), len(plan)))]
     #   射程自报按模式分：不报的模式下连这一格也不出现（短路的「全都没跑」不是射程自报，但也一样别留）。

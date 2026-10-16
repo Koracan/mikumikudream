@@ -9,8 +9,8 @@ import os
 import time
 
 from run_all_collect import (COMPARE_NOTE, DEFAULT_PATTERN, RESULTS_DIRNAME, STAGE_MARK,
-                             WINDOW_COLD_START_BUDGETS, WORKER_TIMEOUT_ENV, WORKER_TIMEOUT_SECONDS,
-                             buckets_text, case_count, perf_target_text, run_label)
+                             WINDOW_COLD_START_BUDGETS, buckets_text, case_count,
+                             perf_target_text, run_label, stall_timeout_text)
 from run_all_graph import fmt_time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -111,8 +111,10 @@ def classify(results, plans):
     for result in results:
         report = result["report"] or {}
         entry = {"module": result["module"], "block": result["block"], "slot": result["slot"],
-                 "rc": result["rc"], "timed_out": result["timed_out"], "tail": result["tail"],
+                 "rc": result["rc"], "tail": result["tail"],
                  "elapsed": result["elapsed"], "pid": result["pid"],
+                 #   这一块是不是被**停滞检测**杀掉的（有它自己那一句判词）：有就整块记未判定。
+                 "stall": result.get("stalled"),
                  # 崩在收集之前的 worker 交不回用例名，这时用**父进程计划里**那一块的名单点名。
                  "cases": list(report.get("cases") or result["planned_cases"] or []),
                  "text": report.get("text") or "",
@@ -134,7 +136,10 @@ def classify(results, plans):
                           else block_membership_diff(entry["cases"], result["planned_cases"]))
         #   记下的判决里，**落不到这一块任何一条用例上**的那些（见 unattributed_note）。
         orphans = unattributed_verdicts(entry)
-        if entry["drift"]:
+        if entry["stall"]:
+            #   停滞检测到界时把它杀掉的块：整块记未判定，判词点名「没有任何新块启动」那件事与那个数。
+            entry["status"] = "unknown"
+        elif entry["drift"]:
             entry["status"] = "drift"
         elif (entry["given"] not in (None, result["module"])
               or (entry["given_block"] or result["block"]) != result["block"]):
@@ -168,7 +173,7 @@ def classify(results, plans):
         problems = list((plans.get(name) or {}).get("problems") or [])
         first = entries[0]
         merged = {"module": name, "slot": first["slot"], "blocks": entries,
-                  "pid": first["pid"], "rc": first["rc"], "timed_out": first["timed_out"],
+                  "pid": first["pid"], "rc": first["rc"],
                   "tail": first["tail"], "given": first["given"], "drift": first["drift"],
                   "status": first["status"],
                   "cases": [], "text": "", "skipped": [], "failures": [], "errors": [],
@@ -202,9 +207,7 @@ def classify(results, plans):
 
 
 def worker_death_line(entry):
-    if entry["timed_out"]:
-        how = "timed out (limit %s seconds)" % os.environ.get(WORKER_TIMEOUT_ENV, WORKER_TIMEOUT_SECONDS)
-    elif entry["rc"] is None:
+    if entry["rc"] is None:
         how = "would not start"
     else:
         how = "died with rc=%s" % entry["rc"]
@@ -219,6 +222,9 @@ def block_note(block):
     同一个事实有三份说法迟早会漂，而「同一件事有两种说法」正是这一族 bug 的土壤：按 [CASE] 行
     读到的判决与 [RUN] 数出来的判决必须是同一份账。
     """
+    if block.get("stall"):
+        #   整块是**停滞检测**杀掉的：那一句判词自己就说清了「没有任何新块启动」与那个数。
+        return block["stall"]
     if block["status"] == "mismatch":
         return ("worker %d did not run the block it was supposed to (the parent asked for %s / %s,"
                 " the child handed back %s / %s%s)"
@@ -688,6 +694,8 @@ def build_header(args, mmdm, stale_reason, jobs, actual_jobs, collected, not_run
         ("utc", utc_stamp()),
         #   生效值，不是常量：被人用口子改过的那一次也要能看出来（值后面就写着是谁改的）。
         ("perf-target", perf_target_text()),
+        #   整跑里唯一那道防卡死的界（生效值同样回显：自检档那条反证就是把它调小）。
+        ("stall-timeout", stall_timeout_text()),
         ("prestage", "ran once: %s" % prestage.get("command") if prestage.get("ran")
          else "not run (%s)" % flat_reason(prestage.get("why"))),
         ("prestage-command", prestage.get("command") or "(not run)"),

@@ -34,10 +34,11 @@ BLOCK_MODULE_MARK = "BLOCK-MODULE:"
 #: 声明函数的约定名字（marker 指向它）。约定名是「有函数没 marker」那一半能被判的前提。
 BLOCK_PLAN_FUNCTION = "block_partition"
 
-#: 规划子进程的超时。声明函数跑在规划阶段：它崩了 / 挂住 / 不纯都必须被点名，
+#: 规划子进程**没有自己的界**：整跑只剩一道防卡死的界，就是 runner 里那道停滞检测
+#: （run_all.schedule 的 StallWatch）。声明函数跑在规划阶段：它崩了 / 不纯都必须被点名，
 #: **不许把整跑的父进程带崩** —— 所以规划发生在一个子进程里，父进程只读它交回的东西。
-PLAN_TIMEOUT_ENV = "MMDM_TEST_PLAN_TIMEOUT"
-PLAN_TIMEOUT_SECONDS = 300
+#: 以前这里有一条 300 s 的块级墙钟界：那判的是「这块花了多久」（机器一忙这个数就变），
+#: 已按本族口径删掉，不留下第二道界。
 
 
 # ==================================== 块：模块声明自己的划分，runner 只调度它 ================
@@ -428,15 +429,14 @@ def plan_main(names):
 
 
 def plan_worker(names):
-    """在**子进程**里问声明：崩了 / 挂住 / 不纯都只毁掉那一个子进程，父进程点名它。"""
+    """在**子进程**里问声明：崩了 / 不纯都只毁掉那一个子进程，父进程点名它。
+
+    这里**没有超时**：那道 300 s 的块级墙钟界已经删掉（整跑只剩停滞检测一道界）。
+    """
     argv = [sys.executable, os.path.join(HERE, "run_all.py"), "--_plan"] + list(names)
-    timeout = int(os.environ.get(PLAN_TIMEOUT_ENV, PLAN_TIMEOUT_SECONDS))
     try:
         proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
-                              errors="replace", cwd=ROOT, timeout=timeout)
-    except subprocess.TimeoutExpired:
-        return {}, ("the block declaration of %s did not come back within %d seconds (it hangs: a"
-                    " declaration has to be pure and cheap)" % (", ".join(names), timeout))
+                              errors="replace", cwd=ROOT)
     except (OSError, subprocess.SubprocessError) as exc:
         return {}, "the block declaration of %s cannot be asked (%s)" % (", ".join(names), exc)
     for line in (proc.stdout or "").splitlines():

@@ -299,11 +299,14 @@ def count_main(names):
 
 
 def count_worker(names):
-    """在子进程里数“未跑”的模块有多少条用例：这样父进程不用 import 任何测试模块。"""
+    """在子进程里数“未跑”的模块有多少条用例：这样父进程不用 import 任何测试模块。
+
+    这里**没有超时**（本票）：那道界是第二道机器级墙钟界，整跑只剩停滞检测一道。
+    """
     argv = [sys.executable, os.path.join(HERE, "run_all.py"), "--_count"] + list(names)
     try:
         proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
-                              errors="replace", cwd=ROOT, timeout=900)
+                              errors="replace", cwd=ROOT)
     except (OSError, subprocess.SubprocessError) as exc:
         return {}, "cannot be counted (%s)" % exc
     for line in (proc.stdout or "").splitlines():

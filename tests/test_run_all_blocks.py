@@ -9,7 +9,7 @@
   * 声明了块的模块 = 若干块，每块跑在自己的进程里（pid 互不相同），块内用例逐条出 [CASE] 行；
   * 未声明的模块仍然**恰好一个进程**（这是「一模块一进程」那条被有意放宽后仍然成立的那一半）；
   * 块数由**声明**固定，不跟随 -j；-j 1 与 -j N 的结论与归一化后的结果文件逐行等价；
-  * 崩溃 / 超时只毁掉**一个块**，块内用例逐条 unknown，其它块照常跑完；
+  * 崩溃 / 卡死只毁掉**一个块**，块内用例逐条 unknown，已经交账的块照旧算它自己的账；
   * 冷启预算按模块**跨块求和**，超预算 ⇒ 整模块记未判定。
 
 九条反证（每条都要**先红并点名**，见 issue 03 的记录）：
@@ -436,7 +436,12 @@ class BlocksAreScheduledAsTasksTest(unittest.TestCase):
 
 
 class OneBlockDiesTest(unittest.TestCase):
-    """崩溃 / 超时**只毁掉一个块**：块内用例逐条点名 unknown，其它块照常跑完。"""
+    """崩溃 / 卡死**只毁掉一个块**：块内用例逐条点名 unknown，已经交账的块照旧算它自己的账。
+
+    卡死那一臂被收走的是整跑里**唯一**那道界（停滞检测）：它判「整跑有没有在推进」，判词点名
+    「没有任何新块启动」那件事与那个数。那一臂跑 -j 1（块一个接一个），于是「别的块当时没在跑」
+    是按构造开出来的，不赌「另一块是否恰好在刀落下之前跑完」。
+    """
 
     CRASH_IN_BETA = harness.blocked_module(
         blocks=GOOD_BLOCKS, cases=3,
@@ -483,19 +488,47 @@ class OneBlockDiesTest(unittest.TestCase):
         self.assertEqual([row["status"] for row in rows.values()].count("pass"), 3, rows)
         self.assertEqual(harness.account(body)["problems"], [])
 
-    def test_a_timeout_destroys_only_its_own_block(self):
-        module = self.CRASH_IN_BETA.replace(
-            "    def test_case_2(self):\n        self.assertTrue(True)",
-            "    def test_case_2(self):\n        import time\n        time.sleep(60)")
-        self.assertIn("time.sleep(60)", module, "positive control: the fixture really hangs")
-        repo = harness.make_repo("block-timeout", {"test_aaa_blocks.py": module})
-        proc = harness.run(repo, "-j", "4", env={"MMDM_TEST_WORKER_TIMEOUT": "3"})
+    #: beta 那块里那条**故意卡死**的用例：阻塞在一个没有对端的读上（对端连上了却一个字节也不送）。
+    #: 它不取时间、也不睡 —— 「这一块永远不返回」按构造开出来，界由 $MMDM_TEST_STALL_TIMEOUT 调小。
+    HANGING_CASE = ('    def test_case_2(self):\n'
+                    '        import socket\n'
+                    '        listener = socket.socket()\n'
+                    '        listener.bind(("127.0.0.1", 0))\n'
+                    '        listener.listen(1)\n'
+                    '        peer = socket.socket()\n'
+                    '        peer.connect(listener.getsockname())\n'
+                    '        conn, _ = listener.accept()\n'
+                    '        conn.recv(1)\n')
+
+    def test_a_stall_kills_only_the_block_that_hung(self):
+        """一块卡死 ⇒ 停滞检测把它收走：**只有**那一块的用例记未判定，另一块照旧算它自己的账。
+
+        前提按构造开出来：这一臂跑 -j 1，所以 alpha 那一块**已经跑完并交账**（它的进程早就不在
+        「当时还在运行的块」里）之后，beta 才开始 —— 不赌它是否恰好在刀落下之前跑完。
+        """
+        module = self.CRASH_IN_BETA.replace("    def test_case_2(self):\n        self.assertTrue(True)",
+                                            self.HANGING_CASE)
+        self.assertIn("conn.recv(1)", module, "positive control: the fixture really hangs")
+        repo = harness.make_repo("block-stall", {"test_aaa_blocks.py": module})
+        proc = harness.run(repo, "-j", "1", env={"MMDM_TEST_STALL_TIMEOUT": "2"})
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
-        rows = block_rows(harness.result_body(proc), "test_aaa_blocks")
-        self.assertEqual([row["rc"] for row in rows], ["0", "None"],
-                         "only the hanging block is red: %s" % rows)
-        self.assertIn("timed out", proc.stdout + proc.stderr)
+        blob = proc.stdout + proc.stderr
+        body = harness.result_body(proc)
+        by_block = dict((row["block"], row) for row in block_rows(body, "test_aaa_blocks"))
+        self.assertEqual(sorted(by_block), ["alpha", "beta"], body)
+        #   已经交账的那一块照旧是干净的；被杀的那一块不许长得像一块干净跑完的块。
+        self.assertEqual(by_block["alpha"]["rc"], "0", body)
+        self.assertNotEqual(by_block["beta"]["rc"], "0", body)
+        self.assertIn("no new block has started", blob, blob)
         self.assertIn("passed 2", harness.result_line(proc), harness.result_line(proc))
+        self.assertIn("unknown 1", harness.result_line(proc), harness.result_line(proc))
+        #   被杀的那一块整块记未判定、判词点名停滞那件事（转录里逐条点名，[CASE] 行同一句话）。
+        named = UNKNOWN_BLOCK.findall(harness.module_text(body, "test_aaa_blocks"))
+        cases = [case for case, why in named if "no new block has started" in why]
+        self.assertEqual(cases, ["test_aaa_blocks.ProbeTest.test_case_2"], named)
+        rows = dict((row["case"], row) for row in harness.case_rows(body))
+        self.assertEqual(rows["test_aaa_blocks.ProbeTest.test_case_2"]["status"], "unknown", rows)
+        self.assertEqual(harness.account(body)["problems"], [])
 
 
 #: 一个**每块起一次窗口**的假模块：两块各一条用例，各起一次窗口进程。
@@ -838,13 +871,15 @@ def block_partition():
 
         block("one-block-dies",
               "a crash and a hang each destroy exactly one block: the cases inside it are named unknown one"
-              " by one and the other blocks finish normally. Each of the two makes its own fake repo"
-              " (block-crash / block-timeout), and the hanging case uses its own worker timeout knob"
-              " ($MMDM_TEST_WORKER_TIMEOUT, which has nothing to do with the block declaration). These cases'"
-              " product paths do not intersect and they share no mutable state.",
+              " by one, while the block that already handed its account back keeps its own. Each of the two"
+              " makes its own fake repo (block-crash / block-stall), and the hanging one runs at -j 1 so that"
+              " the other block has really finished by the time the stall detector fires; the bound it is"
+              " resolved by is that detector's own knob ($MMDM_TEST_STALL_TIMEOUT, which has nothing to do"
+              " with the block declaration). These cases' product paths do not intersect and they share no"
+              " mutable state.",
               OneBlockDiesTest
               .test_a_crash_destroys_only_its_own_block_and_names_every_case_in_it,
-              OneBlockDiesTest.test_a_timeout_destroys_only_its_own_block),
+              OneBlockDiesTest.test_a_stall_kills_only_the_block_that_hung),
 
         block("cross-block-budget",
               "the window cold-start budget is summed across a module's blocks: each fixture renames"
