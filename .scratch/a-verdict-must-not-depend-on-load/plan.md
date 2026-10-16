@@ -96,11 +96,13 @@
 
 | 档 | 读数 | 结果文件 |
 | --- | --- | --- |
-| 快档 | `passed 2795, failed 0, errored 0, skipped 0, unknown 0` | 见下面「全档门」那一行的快档读数 |
-| 自检档 | `passed 360, failed 0, errored 0, skipped 0, unknown 0` | 同上 |
+| 快档 | `passed 2795, failed 0, errored 0, skipped 0, unknown 0` | `build/test-results/20261016T191717Z-fast-j8.txt` |
+| 自检档 | `passed 360, failed 0, errored 0, skipped 0, unknown 0` | `build/test-results/20261016T191240Z-self-test-j8.txt` |
 | **全量档** | **`passed 3210, failed 0, errored 0, skipped 0, unknown 0`** | `build/test-results/20261016T193543Z-full-j8.txt` |
 
 - **全量档那一趟的头部逐字**：`verdict = green`、`tier = full`、`jobs = 8`、`stall-timeout = 360s`、`prestage = ran once`（便携产物齐）⇒ **0 skip**，是全套。
-- **同机两棵树并行各跑一趟全量档（只作读数、不作判据）**：见下一行（这一趟是票 12 那条临时纪律退场的读数）。
+- **同机两棵树并行各跑一趟全量档（只作读数、不作判据）—— 票 12 那条临时纪律退场的读数**：
+  - 主检出（`build/test-results/20261016T195447Z-full-j8.txt`）与另一棵**同一提交**的树（`../mmdm-wt-full-b`，`build/test-results/20261016T195559Z-full-j8.txt`）**同时**各跑一趟全量档：两趟都是 **`passed 3210, failed 0, errored 0, skipped 0, unknown 0`**、头部 `verdict = green`、`jobs = 8`、`stall-timeout = 360s`、`prestage = ran once`（**0 skip**，两趟都是全套）。两趟的启动只差约 70 秒、整段重叠。
+  - **这一趟之前还有一次不完美的并行读数，一并记下**：我先给第二棵树只跑了开发构建（`mise run build`）再 `--no-build --tier full`，于是它 `passed 3060, failed 0, errored 0, **skipped 150**, unknown 0` —— 150 条是自己的构建缺了便携产物（头部逐字写了缺哪两样、找过哪些路径、怎么补：`mise run portable-build`），**两趟都绿、没有一条红可以归给另一棵树**，但那次不是同一套用例。所以我按同一套重跑了一趟（上一条）。
 - **票 12 自己的验收窄跑**：`mise run test --no-build --pattern 'test_scratch_files_have_one_root|test_71_environment_boundary'` → `passed 12, failed 0, errored 0, skipped 0, unknown 0`。
 - **收尾时 main 上的待办**：`16`（旧孤儿窗口的清扫，已立项未派）、`readings/02`（写侧把 `head`/`dirty` 与 runner 末尾的 `verdict` 写成字段 —— **等用户点头**）、以及票 12 记下的那几处**具名边界**（节拍钟采样时刻会漏判、AST 判据三条看不见的形状、第一个块之前没有界、`bench` 记而不判）。
