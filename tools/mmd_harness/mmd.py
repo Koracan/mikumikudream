@@ -172,7 +172,7 @@ class MMD(object):
                 and self.hwnd is not None and bool(W.u32.IsWindow(self.hwnd)))
 
     def close(self, kill_after=20.0):
-        """先礼貌地 WM_CLOSE，再按 pid 杀。**绝不**按映像名杀（见下）。"""
+        """先礼貌地 WM_CLOSE，收不掉再走 kill()（句柄，不是号；见下）。"""
         if self.proc is None or self.proc.poll() is not None:
             return
         if self.hwnd:
@@ -185,14 +185,17 @@ class MMD(object):
         self.kill()
 
     def kill(self):
-        """只杀**我们自己启动的那个 pid**。
+        """只收**我们自己启动的那个进程**，而且只按**句柄**收（`Popen.kill()`）。
 
-        taskkill /IM MikuMikuDance_CHS.exe 会连带杀掉另一个 agent 的 MMD（它可能用同一个
-        映像名），所以这条路径上只有 /PID。
+        这里不许出现一个号：号不是身份。`taskkill /PID <号>` 是按号找回来再动手 —— 那一台在我们
+        看到它活着之后、这一枪落到内核之前走掉的话，号会被收回去发给别人，于是收掉的是**别人刚起
+        的**那个健康进程；`taskkill /IM` 按映像名更会连带杀掉另一个 agent 的 MMD。`Popen` 手里那份
+        句柄指名的是我们自己起的那一个**进程对象**（`CreateProcess` 的返回），与号后来被回收给谁
+        无关 —— 它也是这条路上唯一说得出口的凭据。
         """
-        if self.proc is None or self.proc.poll() is None:
-            if self.proc is not None:
-                subprocess.run(["taskkill", "/PID", str(self.proc.pid), "/F"], capture_output=True)
+        if self.proc is None or self.proc.poll() is not None:
+            return
+        self.proc.kill()
 
     # ---- 菜单 -------------------------------------------------------------
     def command(self, id_or_name):

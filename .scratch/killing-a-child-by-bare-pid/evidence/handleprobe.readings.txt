@@ -1,0 +1,35 @@
+== A arm: the old shape, verbatim -- OpenProcess(PROCESS_TERMINATE, FALSE, <the number>) ==
+   round 1: 150 records in the pool, 0 handles held
+   a number came back (round 1, spawn 23): pid 89308 created 134366238486453754 (the record was taken while it was alive)
+   it is held now by a healthy host that just started (pid 89308)
+   it starts answering = True
+   OpenProcess(PROCESS_TERMINATE, FALSE, 89308) -> handle=1176
+   TerminateProcess(that handle) -> ok=True Win32 error=0
+   the host that was NOT ours: rc=None ; it was answering, and the client read: the connection broke before the answer came: [WinError 10054] 远程主机强迫关闭了一个现有的连接。
+== B arm: the identity road (process_identity.collect) on the same scene ==
+   round 1: 150 records in the pool, 0 handles held
+   a number came back (round 1, spawn 2): pid 101724 created 134366238621094928 (the record was taken while it was alive)
+   it is held now by a healthy host that just started (pid 101724)
+   collect -> someone-else: pid 101724 now belongs to another process (its creation time is 134366238705500195 while the process this record is about was created 134366238621094928; the record was 'pid 101724 created 134366238621094928 (the record was taken while it was alive)'): the number was recycled, and that process was left alone
+   the host that was NOT ours: still running=True, its own answer arrived (answered 1105 B)
+== C arm: the control -- TerminateProcess(<the handle we already had>) does collect it ==
+   our own child pid=97376, alive=True ; the handle taken while it was alive is 1216
+   TerminateProcess(that handle) -> ok=True Win32 error=0
+   our own child: rc=1 (collected through the handle we already had)
+== D arm: can that scene even be built while the handle is still held? ==
+   round 1: 150 records in the pool, 0 handles held
+   a number came back (round 1, spawn 2): pid 96980 created 134366238793072363 (the record was taken while it was alive)
+   it is held now by a healthy host that just started (pid 96980)
+   handle released: a number came back = True
+   round 1: 150 records in the pool, 150 handles held
+   round 1: none of those 150 numbers came back within 120 spawns
+   round 2: 300 records in the pool, 300 handles held
+   round 2: none of those 300 numbers came back within 120 spawns
+   round 3: 450 records in the pool, 450 handles held
+   round 3: none of those 450 numbers came back within 120 spawns
+   450 numbers recorded, and **the handles taken while those processes were alive are still open** (450 of them)
+   handle held: no number came back within 120 spawns
+== E arm: the product itself (--session start, the bounded wait runs out) ==
+   rc=2 stdout=''
+   stderr='[FAIL] --session start: the host process 94212 did not publish its port within 5000 ms; it was killed and nothing is left running (nothing was done)'
+   the host it started is gone: nothing answers on port 13269 = True

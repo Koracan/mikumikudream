@@ -1004,11 +1004,10 @@ int start_the_host(const SessionGesture& gesture)
 
     //   没有发布 = **什么都没发生**：把那台刚起的子进程收掉，父进程不印任何"成了"的东西。
     if (publication.timed_out) {
-        HANDLE victim = ::OpenProcess(PROCESS_TERMINATE, FALSE, static_cast<DWORD>(child_pid));
-        if (victim != nullptr) {
-            ::TerminateProcess(victim, 1);
-            ::CloseHandle(victim);
-        }
+        //   收尾落在**本来就握着的那份句柄**上（CreateProcess 的返回）：它指名的是它自己那个
+        //   进程对象，号后来被回收多少次也改不了这一枪指的对象。按号再找一次（OpenProcess）拿到
+        //   的是"现在占着这个号的那个人"—— 那台子进程刚走掉、号被别人接手之后，收掉的就是别人。
+        ::TerminateProcess(child.hProcess, 1);
         //   收掉之后等它彻底走（不然它还会占着监听的那个端口一小会儿）。
         ::WaitForSingleObject(child.hProcess, 5000);
     } else {

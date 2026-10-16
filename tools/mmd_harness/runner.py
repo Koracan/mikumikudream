@@ -24,7 +24,7 @@
 不能做的两件事（都不是「小心一点」就能避免的）
 
   * 不要用 taskkill /F /IM MikuMikuDance*.exe 收尾：同一个映像名下可能有另一个 agent 的 MMD。
-    这里只按**我们自己的 pid** 收尾（mmd.MMD.kill）。
+    这里只收**我们自己起的那一台**（mmd.MMD.kill：手里那份句柄，不是号）。
   * 不要把模型放到命令行上：另一个 ticket 实测那样会让模型载入但主窗口永远不可见、
     WM_COMMAND 没有反应（本票没有重测；README 的「未验证」一节记着）。
 """

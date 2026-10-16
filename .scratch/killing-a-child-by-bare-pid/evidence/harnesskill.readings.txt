@@ -1,0 +1,33 @@
+== A arm: the old shape, verbatim -- taskkill /PID <the number> /F ==
+   150 children of ours had started and left, and the handles were let go with them (143 numbers went back to the system)
+   a number came back (spawn 51): pid 95508 -- it is held now by a healthy host that just started
+   it starts answering = True (pid 95508, port 10001)
+   taskkill /PID 95508 /F -> rc=0 out='SUCCESS: The process with PID 95508 has been terminated.' err=''
+   the host that was NOT ours: rc=1 ; it was answering, and the client read: the connection broke before the answer came: [WinError 10054] 远程主机强迫关闭了一个现有的连接。
+== B arm: the shape mmd.py has now -- self.proc.kill() ==
+   our own child pid=100376 alive=True
+   a by-stander healthy host pid=93516 on port 10004, answering a request of its own
+   the by-stander starts answering = True
+   self.proc.kill() -> our own child: rc=1 (collected through the handle)
+   -- and the same line on a child that had already left --
+   self.proc.kill() on the one that left: rc=0 -> 0 (nothing happened to anybody)
+   the by-stander: still running=True, its own answer arrived (answered 1104 B)
+   and the answer is: b'{"protocol":"mmdm.control/6","op":"run_s'
+== C arm: the module itself -- mmd.MMD.kill() ==
+   our own child pid=97556 alive=True ; by-stander host pid=89896 on port 10007
+   the by-stander starts answering = True
+   MMD.kill() -> our own child: rc=1 (collected)
+   MMD.kill() on the one that had already left: nothing was fired (its guard looked first and saw rc=0)
+   the by-stander: still running=True, its own answer arrived (answered 1104 B)
+== D arm: can that scene even be built while the handle is still held? ==
+   150 children of ours had started and left, and **their handles are still open** (150 numbers)
+   round 1: none of those 150 numbers came back within 120 spawns
+   300 children of ours had started and left, and **their handles are still open** (300 numbers)
+   round 2: none of those 300 numbers came back within 120 spawns
+   450 children of ours had started and left, and **their handles are still open** (450 numbers)
+   round 3: none of those 450 numbers came back within 120 spawns
+   handle held: no number came back within 3 rounds of 120 spawns
+   a number came back (spawn 82): pid 91532 -- it is held now by a healthy host that just started
+   and then those handles were closed (same 450 numbers): a number came back within 120 spawns
+== E arm: the width of the window the old shape leaves open ==
+   taskkill /PID 77148 /F -> rc=0, the shot landed after 157 ms ('SUCCESS: The process with PID 77148 has been terminated.')
