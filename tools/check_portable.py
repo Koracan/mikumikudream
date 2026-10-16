@@ -81,7 +81,7 @@ from check_portable_host import (
     check_control_port_in_purified_env, check_control_port_preference_off, SESSION_LINE_RE, DATA_ROOT_LINE_RE,
     HOST_PATH_TIMEOUT, PORT_PROBE_TIMEOUT, packaged_script_problems, the_packaged_script,
     one_line, printed_lines, session_lines,
-    as_count, reported_data_root, run_the_packaged_cli, process_is_there,
+    as_count, reported_data_root, run_the_packaged_cli,
     collect_the_host, check_the_windowless_host_in_a_purified_env
 )
 from check_portable_readme import (
@@ -113,7 +113,7 @@ __all__ = [
     "local_needles", "main", "model_facts", "one_line",
     "package_catalog", "packaged_actions", "packaged_api_exit", "parse_actions",
     "parse_batches", "parse_state_text", "parse_steps", "port_line_fields",
-    "probe_summary", "process_is_there", "reported_data_root", "run_the_packaged_cli",
+    "probe_summary", "reported_data_root", "run_the_packaged_cli",
     "run_window_probe", "self_test", "session_lines", "strip_walkthrough_bullet",
     "window_path_answers", "window_path_ops",
 ]

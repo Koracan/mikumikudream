@@ -60,8 +60,9 @@ import tmp_root  # noqa: E402 —— 本模块的临时落点（build/test-tmp/�
 #   四条读数的实现只有一份（都在 test_133 那一侧）：一条请求一封答案的形状、那个端口还答不答应、
 #   那个进程还在不在、以及那些 [SESSION] 行的形状。这里只 import **函数**（TestCase 类不进这里：
 #   unittest 的收集器按模块里的类走，把它 import 进来会把那一族的用例收第二遍）。
+import process_identity  # noqa: E402 —— 收尾那一条路（按身份收；只有那一处实现）
 from test_133_the_first_windowless_host import (  # noqa: E402
-    await_gone, exchange, fold, free_port, kill_process, port_answers, process_image_name, session_lines)
+    await_gone, exchange, fold, free_port, port_answers, process_image_name, session_lines)
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
@@ -165,6 +166,10 @@ class Host(object):
         self.data = data
         self.port = port
         self.pid = pid
+        #   收尾只收自己起的那一台：凭据 = 那个号 + **它自己的创建时间**（在它自己的句柄上读到的）。
+        #   这一行里的 pid 是宿主自己在它自己那根管子上报出来的（父进程原样转印）。
+        self.identity = process_identity.of(
+            pid, witness="the host reported this pid itself on its own pipe (the start line)")
 
     def ask(self, request):
         """一条请求一封答案（那个形状的实现住在 test_133 那一侧）。"""
@@ -235,7 +240,7 @@ def a_host(data, env=None):
         except (OSError, subprocess.SubprocessError):
             pass
         if host.alive():
-            kill_process(host.pid)
+            process_identity.collect(host.identity)
             await_gone(host.pid)
 
 
@@ -435,7 +440,7 @@ class TheSecondStartTest(unittest.TestCase):
         finally:
             stop_the_host(data, timeout=120)
             if host.alive():
-                kill_process(host.pid)
+                process_identity.collect(host.identity)
                 await_gone(host.pid)
 
 
@@ -502,7 +507,11 @@ class TheSecondStartTest(unittest.TestCase):
                                 continue
                             their_pid = int(line["fields"]["pid"])
                             if process_image_name(their_pid):
-                                kill_process(their_pid)
+                                #   这一台是**赢的那一轮**报出来的（这一跑不是它起的）：凭据在这里现取
+                                #   （它自己那一行说出的号 + 它自己的创建时间），再按身份收。
+                                process_identity.collect(process_identity.of(
+                                    their_pid,
+                                    witness="the start line of the host that won this data root"))
                                 await_gone(their_pid)
                     stop_the_host(data, timeout=120)
 
@@ -748,7 +757,7 @@ class TheExitClearsTheQueueTest(unittest.TestCase):
             for talker in queued:
                 talker.close()
             if host.alive():
-                kill_process(host.pid)
+                process_identity.collect(host.identity)
                 await_gone(host.pid)
 
     def test_stop_takes_that_host_down_with_two_requests_waiting(self):
@@ -777,7 +786,7 @@ class TheExitClearsTheQueueTest(unittest.TestCase):
             for talker in queued:
                 talker.close()
             if host.alive():
-                kill_process(host.pid)
+                process_identity.collect(host.identity)
                 await_gone(host.pid)
 
     def test_two_requests_get_their_own_answers_when_nobody_is_leaving(self):
@@ -855,7 +864,7 @@ class TheKillStillClearsItTest(unittest.TestCase):
                 talker.close()
             stop_the_host(data, timeout=120)
             if host.alive():
-                kill_process(host.pid)
+                process_identity.collect(host.identity)
                 await_gone(host.pid)
 
 

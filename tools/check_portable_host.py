@@ -21,6 +21,7 @@ import subprocess
 import threading
 import time
 
+import process_identity
 import portable_common as common
 
 from check_portable_window import (
@@ -548,32 +549,19 @@ def run_the_packaged_cli(exe, argv, cwd, env=None, timeout=HOST_PATH_TIMEOUT):
     return proc.returncode, proc.stdout or "", proc.stderr or ""
 
 
-def process_is_there(pid):
-    """那个 pid 还在不在进程表里（收掉判据自己起的那台宿主时用；读不到进程表就答"不在"）。"""
-    try:
-        proc = subprocess.run(["tasklist", "/FI", "PID eq %d" % pid, "/FO", "CSV", "/NH"],
-                              capture_output=True, text=True, encoding="utf-8", errors="replace",
-                              timeout=300)
-    except (OSError, subprocess.SubprocessError):
-        return False
-    for line in (proc.stdout or "").splitlines():
-        cells = [cell.strip().strip('"') for cell in line.split(",")]
-        if len(cells) >= 2 and cells[1] == str(pid):
-            return True
-    return False
+def collect_the_host(cli, work_root, host, timeout=PORT_TIMEOUT):
+    """一条判据红了也不许在机器上留一台没人要的宿主：先礼（那条手势）后兵（**按身份**收）。
 
+    后兵不许按裸 pid：宿主走掉之后那个号会被回收给别人，于是那一枪落在**别人刚起的**一个健康子
+    进程上（这一族原来写的就是 `taskkill /F /PID <号>`）。这里只收**自己起的那个**：凭据记的是它
+    自己的创建时间，收之前重开那个号核对、动手落在**同一个句柄**上 —— 那一份实现只有一处
+    （tools/process_identity.py）。
 
-def collect_the_host(cli, work_root, pid, timeout=PORT_TIMEOUT):
-    """一条判据红了也不许在机器上留一台没人要的宿主：先礼（那条手势）后兵（taskkill）。"""
-    if not pid or not process_is_there(pid):
-        return
+    -> (结局, 一句理由)：只有 COLLECTED 才意味着**动了手**（其余三种都什么都没做），调用方把这句话
+    原样报成一行读数。
+    """
     run_the_packaged_cli(cli, ["--session", "stop"], work_root, timeout=timeout)
-    if process_is_there(pid):
-        try:
-            subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True, text=True,
-                           timeout=300)
-        except (OSError, subprocess.SubprocessError):
-            pass
+    return process_identity.collect(host)
 
 
 def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=None,
@@ -626,6 +614,7 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
     cli = None
     host_port = None
     host_pid = None
+    host_record = None
     raw = []
     try:
         copy = copy_package_outside(root, work_root)
@@ -663,6 +652,14 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
         start_fields = (start or {}).get("fields") or {}
         host_port = as_count(start_fields.get("port"))
         host_pid = as_count(start_fields.get("pid"))
+        #   收尾只收自己起的那一台：凭据说的是**它自己的创建时间**（在它自己的句柄上读到的），不是一个
+        #   号 —— 那个号现在归谁，收尾那一侧说了不算。凭什么认为记下的那一刻那个号指的是它：start 那一
+        #   行里的 pid 是**宿主自己**在它自己那根管子上印出来的（父进程原样转印，见
+        #   src/cli/session_host.cpp 里 --session host 印的那一行）。它已经不在 ⇒ 记不下来（None）：
+        #   没有可判的身份，收尾就什么都不做。
+        host_record = (process_identity.of(
+            host_pid, witness="the host printed this pid itself on its own pipe (the start line)")
+            if host_pid else None)
         missing = [name for name in ("address", "port", "protocol", "pid", "authentication")
                    if name not in start_fields]
         started_ok = note(start_rc == 0 and start is not None and not missing,
@@ -833,7 +830,8 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
              "a repository path shows up in what this run said => it read something out of the repository")
     finally:
         if cli is not None:
-            collect_the_host(cli, work_root, host_pid, timeout=timeout)
+            outcome, why = collect_the_host(cli, work_root, host_record, timeout=timeout)
+            lines.append("[INFO] the close-out of the windowless host: %s (%s)" % (outcome, why))
         if made:
             shutil.rmtree(work_root, ignore_errors=True)
 

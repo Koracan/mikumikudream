@@ -28,7 +28,11 @@ pid => 经控制端口问一次（端口状态 + 一条算子；答案里那一�
   - 库图那一对（判据自己的正反控都在这一模块里，不另起进程）：mmdm.exe 的链接行里 Qt 0 命中，
     而 mmdm_gui.exe 的链接行里**有** Qt6Core/Gui/Widgets（同一个判定函数喂给它必须红并点名）；
   - "起会话不作算子"：三条手势名不许出现在注册表那**一份**出口里（同一个读数对 version 这个真
-    算子必须答"在"）。
+    算子必须答"在"）；
+  - "收尾只收自己起的那一个"：把凭据上的号交给一个**别的**健康宿主（构造出"那个号已经被回收给
+    别人"那一刻）⇒ 收尾什么都不做、它活下来、它的答案照样送达（旧形状下这一条红：那一枪打在它
+    身上，它的答案就没了）；同一处的正控是"凭据指的就是它自己那一个时，这条路真的把它收掉"，以及
+    "同一份凭据收第二遍"与"没有一点凭据"这两格都**什么都没做**（拒绝，而不是猜）。
 
 不判什么（留给别的票）：
 
@@ -66,10 +70,13 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-if HERE not in sys.path:
-    sys.path.insert(0, HERE)
+TOOLS = os.path.join(ROOT, "tools")
+for _path in (HERE, TOOLS):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
 
 from run_all import block  # noqa: E402 —— 块声明的唯一入口（ADR-0027：声明住在模块源码里）
+import process_identity  # noqa: E402 —— 收尾那一条路（按身份收；只有这一处实现）
 import tmp_root  # noqa: E402 —— 本模块的临时落点（build/test-tmp/，只有这一处实现）
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 #: 本模块那些数据根住哪里（一条臂一个子目录）。
@@ -245,11 +252,6 @@ def process_modules(pid):
     return []
 
 
-def kill_process(pid):
-    subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True, text=True,
-                   timeout=300)
-
-
 def await_gone(pid, seconds=10.0):
     """等那个进程真的不在（收掉子进程那条路的读数）。"""
     deadline = time.time() + seconds
@@ -270,6 +272,12 @@ class StartedHost(object):
         self.pid = int(self.fields["pid"])
         #   收掉它那一条手势要问**同一份数据根**（那一台就是它写进那里的），所以这里记着它的环境。
         self.env = env
+        #   收尾只收自己起的这一台：凭据记的是**它自己的创建时间**（在它自己的句柄上读到的），不是
+        #   一个号 —— 那个号现在归谁，收尾那一侧说了不算。凭什么认为记下的那一刻那个号指的是它：
+        #   这一行里的 pid 是**宿主自己**在它自己那根管子上报出来的（父进程原样转印），见
+        #   src/cli/session_host.cpp 里 --session host 印的那一行。
+        self.identity = process_identity.of(
+            self.pid, witness="the host reported this pid itself on its own pipe (the start line)")
 
     def ask(self, request):
         return ask_the_port(self.port, request)
@@ -296,15 +304,14 @@ def a_running_host(port=0, env=None, timeout=180):
         yield started
     finally:
         if started is not None:
-            #   先礼后兵：一次 stop（正常那一台就此走掉），再不行就 taskkill —— 一条判据红了不该
-            #   在机器上留一台没人要的宿主。
+            #   先礼后兵：一次 stop（正常那一台就此走掉），再不行就**按身份**收掉自己起的那一台
+            #   —— 一条判据红了不该在机器上留一台没人要的宿主，而"收谁"不许由"那个号现在是谁"
+            #   决定（号会被回收给别人：那样收到的是别人刚起的那个健康子进程）。
             try:
                 started.stop(env=env, timeout=120)
             except (OSError, subprocess.SubprocessError):
                 pass
-            if process_image_name(started.pid) != "":
-                kill_process(started.pid)
-                await_gone(started.pid)
+            process_identity.collect(started.identity)
 
 
 # ============================ 这个模块自己起的那些进程（整条路不起窗口那一半读数） ============================
@@ -671,7 +678,9 @@ class TheHostGestureTest(unittest.TestCase):
                              "mmdm --session host exited with %r after a named quit" % proc.returncode)
         finally:
             if proc.poll() is None:
-                kill_process(proc.pid)
+                #   这一个是我们自己起的那一个：收它走**它自己那份句柄**（Popen 记着的那个），
+                #   不是按那个号去找（号可能已经被回收给别人了）。
+                proc.kill()
                 proc.wait(timeout=60)
             for stream in (proc.stdout, proc.stderr):
                 if stream is not None:
@@ -747,10 +756,108 @@ class TheQuitReallyGoesTest(unittest.TestCase):
             self.assertTrue(os.path.isfile(published_file(data)),
                             "the port file of a host that is still up was removed: %s"
                             % published_file(data))
-            #   收拾：这一条臂里那台宿主不听 quit，所以判据自己把它收掉（teardown 那条路也一样）。
-            kill_process(host.pid)
+            #   收拾：这一条臂里那台宿主不听 quit，所以判据自己把它收掉（teardown 那条路也一样）——
+            #   按**身份**收：它还活着，凭据上那一个就是它，所以这一枪真的发得出去（这一格同时是
+            #   "收尾这条路能动"的正控：喂给它的要是别人的号，它什么都不做）。
+            outcome, why = process_identity.collect(host.identity)
+            self.assertEqual(outcome, process_identity.COLLECTED,
+                             "the host was not collected by identity after the answer-only arm (%s): %s"
+                             % (outcome, why))
             self.assertTrue(await_gone(host.pid, seconds=15),
                             "pid %d could not be collected after the answer-only arm" % host.pid)
+
+
+# ============================ 收尾：只收自己起的那一台 ============================
+
+
+class TheCollectionIsBoundToTheProcessTest(unittest.TestCase):
+    """收尾只许收**自己起的那个进程**：那个号被别人接手之后，那一枪必须不发。
+
+    "按裸 pid 收尾"这件事的形状：收谁只由"那个号现在是谁"决定 —— 进程退出之后那个号会被立刻
+    回收，于是那一枪会落在**别人刚起的**一个健康子进程上，它的答案就此永远不会到（读数见票面与
+    `build/test-tmp/pidfix/` 那两份锤子）。这一条判的是**行为**（那个不该被收的进程活下来了、
+    它的答案照样送达），不判"代码里写了什么"。
+
+    成对交付：
+      * 正控：凭据指的确实是它自己那一个时，这条路真的把它收掉（不然"什么都没收"也是绿的）；
+      * 反证：凭据上的那个号现在由**别人**占着 ⇒ 收尾什么都不做，而别人的答案照样送达。
+
+    反证里那个局面是**构造**出来的，构造用的两份东西都是真的：一份是我们起过、已经走掉的那个
+    进程的凭据（号 + 它在自己句柄上被读到的创建时间），另一份是一个真的、刚起的健康宿主 ——
+    "号被回收给别人"在收尾这一侧的读数恰好就是这一对：那张凭据上的号与它记下的创建时间对不上了。
+    """
+
+    def test_the_collection_collects_the_host_it_recorded(self):
+        """正控：凭据上那一个还活着时，这条路真的把它收掉。"""
+        with a_running_host(env=environment(MMDM_DATA_DIR=a_data_root("collected-by-identity"))) as host:
+            outcome, why = process_identity.collect(host.identity)
+            self.assertEqual(outcome, process_identity.COLLECTED,
+                             "the collection did not collect the very process this host's record is about"
+                             " (%s): %s" % (outcome, why))
+        self.assertTrue(await_gone(host.pid, seconds=15),
+                        "pid %d is still in the process list after the collection said it collected it"
+                        % host.pid)
+        #   同一份凭据再收一次：那一个已经不在了 ⇒ 什么都不做（"收尾"这条路被走第二遍也不许动别人）。
+        again, why_again = process_identity.collect(host.identity)
+        self.assertEqual(again, process_identity.GONE,
+                         "collecting the same record a second time answered %r (%s) although that process"
+                         " is gone: %s" % (again, why_again, host.identity.described()))
+
+    def test_a_collection_with_nothing_recorded_does_nothing(self):
+        """没有一点凭据时（宿主从没报出过自己的号）：什么都不做，而不是挑一个号收。
+
+        "拒绝，而不是猜"：没有可判的身份就没有收尾 —— 这一格与上面那条"号已经是别人的了"是同一个
+        承诺的两面（两种情况下都**没有动手**）。
+        """
+        outcome, why = process_identity.collect(None)
+        self.assertEqual(outcome, process_identity.UNKNOWN,
+                         "a close-out with nothing recorded answered %r (%s): with no id to prove it has"
+                         " to do nothing at all" % (outcome, why))
+
+    def test_a_number_that_now_names_another_process_is_left_alone(self):
+        """反证：记下的那个号现在由**别人**占着 ⇒ 一个字节都不许动它，而它照样答话。"""
+        mine = subprocess.Popen([MMDM, "--data-dir"], stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=ROOT,
+                                env=environment())
+        record = process_identity.of(mine.pid, witness="it was alive when this record was taken")
+        self.assertIsNotNone(record, "no record could be taken for pid %d although it was running: this"
+                                     " arm would judge nothing" % mine.pid)
+        mine.wait(timeout=120)                      # 它走掉：那个号从此可以被回收给别人
+        port = free_port()
+        other = subprocess.Popen([MMDM, "--session", "host", "--port", str(port)],
+                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL, cwd=ROOT,
+                                 env=environment(MMDM_DATA_DIR=a_data_root("a-number-someone-else-holds")))
+        try:
+            #   回收之后那一刻的样子：那份凭据还是老样子（号 + 它记下的创建时间），而那个号现在归
+            #   这一个刚起的健康宿主。
+            taken_over = process_identity.Record(other.pid, record.created, record.witness)
+            outcome, why = process_identity.collect(taken_over)
+            self.assertNotEqual(outcome, process_identity.COLLECTED,
+                                "the collection went for pid %d, which is not the process that record is"
+                                " about (%s): %s" % (other.pid, outcome, why))
+            self.assertIsNone(other.poll(),
+                              "pid %d was collected although it is not the process that record is about"
+                              " (%s): %s" % (other.pid, outcome, why))
+            deadline = time.time() + 30
+            while time.time() < deadline and not port_answers(port):
+                self.assertIsNone(other.poll(), "the host exited before its port answered")
+                time.sleep(0.05)
+            self.assertTrue(port_answers(port),
+                            "127.0.0.1:%d never answered after the collection was pointed at that number"
+                            " (the process holding it is not the one the record is about): %s" % (port, why))
+            #   它的**答案照样送达**：一条真的请求答得回来，然后它按那条具名手势退出去（rc=0）。
+            answer = exchange(port, b"{\"op\":\"quit\"}")
+            self.assertEqual(answer.get("exit_code"), 0,
+                             "the process that got that number did not answer a named quit (%r): it was"
+                             " taken by the collection (%s)" % (answer, why))
+            self.assertEqual(other.wait(timeout=60), 0,
+                             "the process that got that number exited with %r instead of answering"
+                             % other.returncode)
+        finally:
+            if other.poll() is None:
+                other.kill()
+                other.wait(timeout=60)
 
 
 # ============================ 库图：这条路上没有 Qt（判据自己的正反控都在这一模块里） ============================
@@ -1050,7 +1157,7 @@ class TheNamedRefusalsTest(unittest.TestCase):
 
 
 def block_partition():
-    """本模块的 27 条用例划成四块：一次共享宿主上的读数 / 有界等待那一臂 / 只答不退那一臂 / 其余。
+    """本模块的 30 条用例划成四块：一次共享宿主上的读数 / 有界等待那一臂 / 只答不退那一臂 / 其余。
 
     这份声明只说**独立性**（哪些用例可以重叠），不说调度 —— 块数固定是四、不跟随 -j（ADR-0027）。
     它跑在规划阶段，所以**纯且廉价**：没有进程、没有文件，只有方法对象引用（改名 / 删用例会在这里
@@ -1089,9 +1196,10 @@ def block_partition():
               TheQuitReallyGoesTest.test_an_answer_only_quit_reads_as_ran_but_judged_no),
 
         block("the-rest",
-              "其余 16 条：--session host 原地阻塞那一条、整条路不起窗口进程那三条、库图那三条、"
-              "起会话不作算子那三条、拒绝那六条。每一条都是自己的进程（有几条连进程都不起，只读"
-              " build.ninja 与 compile_commands.json），彼此独立，与上面三块也不相交。",
+              "其余 19 条：--session host 原地阻塞那一条、整条路不起窗口进程那三条、库图那三条、"
+              "起会话不作算子那三条、拒绝那六条，加上收尾按身份那三条（正控 + 两种「什么都不做」）。每一条都是"
+              "自己的进程（有几条连进程都不起，只读 build.ninja 与 compile_commands.json），彼此"
+              "独立，与上面三块也不相交。",
               TheHostGestureTest.test_the_host_blocks_and_a_named_quit_ends_it,
 
               TheNoWindowProcessTest.test_this_path_started_no_window_process,
@@ -1111,7 +1219,11 @@ def block_partition():
               TheNamedRefusalsTest.test_stop_takes_no_port_number_and_says_what_it_looked_for,
               TheNamedRefusalsTest.test_a_port_that_is_not_a_port_number_is_refused,
               TheNamedRefusalsTest.test_the_same_option_twice_is_refused,
-              TheNamedRefusalsTest.test_an_option_this_gesture_does_not_take_is_refused),
+              TheNamedRefusalsTest.test_an_option_this_gesture_does_not_take_is_refused,
+
+              TheCollectionIsBoundToTheProcessTest.test_the_collection_collects_the_host_it_recorded,
+              TheCollectionIsBoundToTheProcessTest.test_a_collection_with_nothing_recorded_does_nothing,
+              TheCollectionIsBoundToTheProcessTest.test_a_number_that_now_names_another_process_is_left_alone),
     )
 
 
