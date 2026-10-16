@@ -31,9 +31,9 @@
 | 01 停滞检测成为唯一那道界 | **landed** | `load/01` = `bc8af9fe` | 快档 2772/0 + 自检档 270/0；我自己的卡死探针现场见票面 |
 | 04 负载声明退场 | **landed** | `load/04` = `ef9b3463` | 自检档 267/0 → 合并后 270/0；**欠一次真 bench**（lead 安排） |
 | 07 产品侧一条具名的按住缝 | **landed** | `load/07` = 合并 `78dca41a` | `[T139]` 逐字读数见票面 |
-| 02 死得看得见 | **landed**（带一处回归，正在修） | `load/02` = `90570644` | 自检档在 landed 的 main 上**红**：`write_report` 的原子替换在高并发下抛 `PermissionError: [WinError 5]`（窄跑 56/0 两趟不复现 ⇒ 负载/并行下才现的 race）。 快档（02 landed 后）也红：`build/test-results/20261016T145521Z-fast-j8.txt` = `passed 2728, failed 0, errored 0, skipped 0, unknown 44`，44 条**全在一个整模块块**（`test_92_kill_and_the_control_class`，worker 172）—— 同一个 `os.replace`。 已退回原作者：不许重试、不许设界，把「原子替换」这个形状改掉，并在**并行上下文**里证明 |
+| 02 死得看得见 | **landed**（回归已收） | `load/02` = `6edfd3a6`（含收尾那一笔） | 自检档在 landed 的 main 上**红**：`write_report` 的原子替换在高并发下抛 `PermissionError: [WinError 5]`（窄跑 56/0 两趟不复现 ⇒ 负载/并行下才现的 race）。 快档（02 landed 后）也红：`build/test-results/20261016T145521Z-fast-j8.txt` = `passed 2728, failed 0, errored 0, skipped 0, unknown 44`，44 条**全在一个整模块块**（`test_92_kill_and_the_control_class`，worker 172）—— 同一个 `os.replace`。 已退回原作者：不许重试、不许设界，把「原子替换」这个形状改掉，并在**并行上下文**里证明 |
 | 05 等待原语去掉数字 | **landed** | `load/05` = `9145d18c` | 快档 2772/0（`20261016T144113Z-fast-j8.txt`）；四份原语模块里 0 处时钟 / sleep / 时长（我 grep 过） |
-| 03 未判定 ≠ 判定为否 | dispatched | `load/03` | 已告知：main 上那条 `WinError 5` 红是 02 的回归，不是它的 |
+| 03 未判定 ≠ 判定为否 | landed（待一笔收尾） | `load/03` = `77a0d186` | 码表 0/1/2/**3** + 入口 **7**；头部多一格 `verdict`；丢清单记账闭合；图问不到 = 具名未判定。我已复核过形状与「没加时钟」；一笔收尾在飞（打包短路那一跑也归 3 + `tests/test_run_all_prestage.py:108` 跟着改） |
 | 06 调用点跟随 | blocked (05) | | 射程含**借来的 helper**（05 报上来三份：`tests/portable_support.py`、`tests/test_13_gui_shell.py`、`tests/test_59_window_wiring.py`）—— 它不另开票，判给 06 |
 | 08 抢时间窗的那几条按构造改写 | dispatched | `load/08` | 用 07 那条 `$MMDM_EXPORT_HOLD` 缝；含 05 交过来的两处（`queue.polls`、C6） |
 | 09 共享资源每臂独占 | blocked (08) | | |
