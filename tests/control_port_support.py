@@ -11,6 +11,11 @@
   control 那一块的形状、绕过队列、没人要的活）—— 后两个（control_class_problems / running_problems）
   另有仓里的模块从 tests/test_92_control_port.py 这个名字底下读。
 
+**等待的形状（load 族票 05）**：这个文件里每一个"等"都只等**一个可判事件**（产品自己印的一行
+出现、一条答案到达、一个进程真的走掉、对端把它那一半关掉），**本身不设界**；等不到时的结局由 runner
+那道停滞检测给（整块记未判定），不由这里写一个秒数。所以这里没有时钟、没有 sleep、也没有把一个时长
+交给任何超时参数 —— 每条等待的原语都在它自己的 docstring 里写清"等的是什么、把哪两种结局分开"。
+
 这个文件**不是**判据模块（没有用例、不进任何档），所以它自己不带窗口声明。
 """
 
@@ -23,7 +28,6 @@ import socket
 import subprocess
 import sys
 import threading
-import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -118,6 +122,13 @@ DELIVERY_NEEDLES = ("delivering the request", "not about how long")
 #: 端口那三条事实的 id（稳定名，措辞不判）：README 那一节就是按这几个 id 渲染的。
 #: 它们留在这里是**端口那份契约**（tests/test_93 拿它与包里 README 对账、tests/test_82 拿它与目录对死）。
 NOTICE_IDS = ("no-authentication", "loopback-only", "not-a-security-boundary")
+
+#: 慢读者**开头**那几块：每读一块之前先等端口自己走完一拍（票 05 把"这条答案跨了不止一拍"这条前提
+#: 按构造开出来的那一半，见 Port.ask_slow 的 docstring）。为什么不是每一块都等：每一等就是线那一侧一个
+#: 轮询间隔（实测 ~50 ms），4 MB 那条答案等下来要几十秒，而产品自己对"答案写不出去"有一条**自报**的
+#: 限额（`limits.send_timeout_ms` = 10 s）—— 到点它就把连接收了（实测：每一块都等的版本只写出去
+#: 835584 字节就被收了，那条判据要的"整条答案"根本到不了）。所以只构造这个事实本身，剩下的照常快读。
+GATED_CHUNKS = 3
 
 #: 端口那一处调用「唯一的执行器」的那一行（与控制台、脚本入口共用同一份实现）。
 EXECUTOR_CALL = "runner.run(code)"
@@ -294,15 +305,22 @@ def port_line_fields(line):
     return out
 
 
-def exchange(port, payload, read_timeout=180, half_close=False):
+def exchange(port, payload, half_close=False):
     """仓里那**一个**裸 socket 客户端的形状：连上、发"请求 + NUL"、**不半关**、读到 EOF。-> bytes
+
+    等的事件：**对端把它那一半关掉**（recv 读到 0 字节 —— 端口回完即关那条路的收尾点）。它把两种
+    结局分开：那条答案整条写出来之后端口把这条连接收了（手里是全部字节） / 端口在答案写完之前就走掉
+    或把这条连接收了（手里只有这些，由调用方按那几分字节判）。
 
     票 01 / ADR-0034：请求的结束就是那个 NUL 字节。半关（shutdown(SHUT_WR)）只是端口接受的**另一种**
     结束方式，它会把这条等待答案的连接送进"半关 + 空闲"那个状态 —— 而这台机器/这套环境会在 120.0 s
     把它拆掉，长活的答案就丢在那里（端口自己照跑到底、照记 delivered）。所以默认**不半关**。
     half_close 这条开关留着，只给那条专门判"半关也算说完话"的用例（ask_halves(half_close=True)）。
+
+    票 05：连接与每一次 recv 都**不设界**（这条连接上没有 socket 超时）—— 那条答案永远不来时，结局是
+    runner 那道停滞检测（整块记未判定），不是"过几秒放弃"。
     """
-    sock = socket.create_connection(("127.0.0.1", port), timeout=read_timeout)
+    sock = socket.create_connection(("127.0.0.1", port))
     try:
         sock.sendall(payload + b"\x00")
         if half_close:
@@ -318,19 +336,29 @@ def exchange(port, payload, read_timeout=180, half_close=False):
     return b"".join(chunks)
 
 
-def send_and_stay_silent(port, body, wait=0.2):
+def send_and_stay_silent(port, body):
     """发一条请求，**不读答案**就把那条连接关掉（close 送出去的是 FIN）。-> None
 
+    等的事件：没有 —— 它只做两件事：把那条请求整个写出去、然后关掉这条连接（FIN）。它把两种结局
+    分开：调用方走掉**而答案还没被读** ⇒ 端口那一侧的 peek 读到 0 字节、这条请求被标成"没人要的" /
+    调用方还挂着 ⇒ 端口照旧把答案写出来。
+
+    "端口**什么时候**读到那条请求"不是这个原语能等的东西：请求的字节在 sendall 返回时就已经在端口的
+    接收缓冲里了。判"它被读到了"要读**产品自报**的那几格（queue.depth / control.abandoned），那是
+    调用方的判据 —— 所以票 05 没有在这里留一个"睡一会儿让它读完"的数（那是这台机器忙不忙的镜像）。
+
     票 05 那张判据的前提就是这个"不读"：收缓冲里若留着字（哪怕只有一句拒绝）再关，系统送出去的会是
-    RST，而端口那一侧的 peek 读的是 FIN（读到 0 字节）。wait 是留给端口线程把这条读完的时间（它每
-    50 ms 一格）。
+    RST，而端口那一侧的 peek 读的是 FIN（读到 0 字节）。
     """
-    sock = socket.create_connection(("127.0.0.1", port), timeout=10)
+    sock = socket.create_connection(("127.0.0.1", port))
     try:
         sock.sendall(body.encode("utf-8") + b"\x00")
-        time.sleep(wait)
     finally:
         sock.close()
+
+
+def _warn_lines(lines):
+    return [line for line in lines if "[WARN] control_port:" in line]
 
 
 def port_warn_lines(port):
@@ -339,17 +367,20 @@ def port_warn_lines(port):
     启动时还会有别的警告（例如包内那份解释器回落那一行），它们不是这条线在说话 —— 判据只数自己这一族
     写出来的形状（`[WARN] control_port: …`）。
     """
-    return [line for line in port.lines if "[WARN] control_port:" in line]
+    return _warn_lines(port.lines)
 
 
-def await_port_warns(port, want, seconds=5.0):
-    """等那几行警告顺着 stderr 那根管子到判据手里（等到 want 行，或者到点）。-> [行]"""
-    deadline = time.time() + seconds
-    while time.time() < deadline:
-        lines = port_warn_lines(port)
-        if len(lines) >= want:
-            return lines
-        time.sleep(0.05)
+def await_port_warns(port, want):
+    """等那几行警告顺着 stderr 那根管子到判据手里（等到 want 行）。-> [行]
+
+    等的事件：**第 want 行** `[WARN] control_port: …` 出现（产品自己写在 stderr 上的那几行），或者
+    那根管子关掉（这台窗口走了）。它把两种结局分开：那几行真的到了（交回够数的行，调用方断言即可过） /
+    这台窗口到走都没写出来（交回手里这些，调用方的断言就红）。
+
+    票 05：原来给的是"5 秒之内"（到点把手里那几行交回去）—— 等的是那几行自己出现，不是等一个秒数；
+    等不到时整块由 runner 那道停滞检测记未判定。
+    """
+    port.wait_for_lines(lambda lines: len(_warn_lines(lines)) >= want)
     return port_warn_lines(port)
 
 
@@ -360,7 +391,7 @@ class Port(object):
     端口号由产品自己报（--port 0），判据从不假定某个固定端口是空的。
     """
 
-    def __init__(self, argv=None, preference=None, env=None, label="port", timeout=120):
+    def __init__(self, argv=None, preference=None, env=None, label="port"):
         environment = gui_environment()
         self.data = os.path.join(TMP, label)
         _makedirs(self.data)
@@ -384,21 +415,20 @@ class Port(object):
                                      text=True, encoding="utf-8", errors="replace",
                                      bufsize=1)
         self.lines = []
+        self._lines_cv = threading.Condition()
+        self._reader_done = False
         self._reader = threading.Thread(target=self._pump, daemon=True)
         self._reader.start()
         self.report = None
         self.listening = None
         self.port = None
-        deadline = time.time() + timeout
-        while time.time() < deadline:
-            line = self._find_port_line()
-            if line is not None:
-                self.listening = line.get("listening") == "1"
-                self.port = int(line.get("port", "0"))
-                return
-            if self.proc.poll() is not None:
-                return
-            time.sleep(0.05)
+        #   起跑这一等等的是**产品自己那行 [PORT]**（见 wait_for_lines），不设界：那个窗口到走都没报出
+        #   端口来时这一格留 None，由用例自己判（原来是"120 秒之内没有就放弃"）。
+        self.wait_for_lines(lambda lines: any(port_line_fields(line) is not None for line in lines))
+        line = self._find_port_line()
+        if line is not None:
+            self.listening = line.get("listening") == "1"
+            self.port = int(line.get("port", "0"))
 
     # ---- 报出的三处 ----
     @property
@@ -429,28 +459,46 @@ class Port(object):
             handle.write(value + "\n")
 
     # ---- 一次请求 ----
-    def ask(self, request, read_timeout=180):
-        """发一条 JSON 请求（NUL 结尾），收一条 JSON 响应。-> dict"""
-        payload = json.dumps(request).encode("utf-8")
-        return self.ask_raw(payload, read_timeout=read_timeout)
+    def ask(self, request):
+        """发一条 JSON 请求（NUL 结尾），收一条 JSON 响应。-> dict
 
-    def ask_raw(self, payload, read_timeout=180, half_close=False):
+        等的事件：**那条答案的最后那个 NUL 字节到达**（或者端口把这条连接收了）。它把两种结局分开：
+        端口整条答出来 / 端口没答就把这条连接收了（手里是 0 字节或半截 —— 由调用方判）。
+        """
+        payload = json.dumps(request).encode("utf-8")
+        return self.ask_raw(payload)
+
+    def ask_raw(self, payload, half_close=False):
         """发任意字节（NUL 结尾），收回**全部**字节（响应也以 NUL 结尾）。-> bytes
 
-        形状只有一处实现（见 exchange）：默认**不半关**（票 01）。
+        形状只有一处实现（见 exchange）：默认**不半关**（票 01）。等的事件与那两种结局见 exchange。
         """
-        return exchange(self.port, payload, read_timeout=read_timeout, half_close=half_close)
+        return exchange(self.port, payload, half_close=half_close)
 
-    def ask_json(self, request, read_timeout=180):
-        body = self.ask_raw(json.dumps(request).encode("utf-8"), read_timeout=read_timeout)
+    def ask_json(self, request):
+        """一条 JSON 请求的答案（形状见 ask）。-> dict"""
+        body = self.ask_raw(json.dumps(request).encode("utf-8"))
         return json.loads(body.rstrip(b"\x00").decode("utf-8"))
 
-    def ask_slow(self, request, chunk=4096, pause=0.001, read_timeout=300):
-        """一个**慢**读者：小块读、每块之间歇一下（判据用来逼出「部分发送排队续写」那一档）。
+    def ask_slow(self, request, chunk=4096, gated_chunks=GATED_CHUNKS):
+        """一个**慢**读者：小块读、接收缓冲压到 2048，**开头 gated_chunks 块每块等端口走完一拍**。-> bytes
 
-        一次读完的话 socket 缓冲就能把几 MB 收完 ⇒ 判据扫的是个空。
+        等的事件：**端口自己又走了一拍** —— 每读一块（开头那几块）之后先问它一条 `status`：那是控制类
+        请求，由端口那一条线程当场答出，它答得出来就说明线那一侧又转了一轮（产品自报的事实，不是睡一段）。
+        整条答案读完这件事则等最后一个 NUL 字节到达（或者对端把写的那一半关掉）。
+        它把两种结局分开：这条答案**按构造**跨了不止一拍才发到判据手里（部分发送排队续写那条路真的走过） /
+        这条连接上一次就写完了（那一档什么都没判到 —— 由那条判据自己读端口自报的轮询计数说清）。
+
+        票 05：原来每块之间睡 1 ms。那一段量的是"这台机器当时忙不忙"（它只是**大概**让端口那一拍写不完，
+        实测那条判据的地板是 2 而它在忙机器上才 3），所以它整个去掉；节拍改成等上面那个可判事件。
+        为什么只有**开头**几块等：每一等就是线那一侧一个轮询间隔（实测 ~50 ms），每一块都等的版本在
+        4 MB 那条答案上要几十秒，而产品自报的 `send_timeout_ms`（10 s）到点就把连接收了 —— 实测它只
+        写出去 835584 字节（那条判据要的"整条答案"根本到不了）。gated_chunks=0 就是不设这个节拍（量它
+        的余量用）。
+        接收缓冲那条 2048 是**这条连接自己**的形状（一次读完的话 socket 缓冲就能把几 MB 收完 ⇒ 判据扫的
+        是个空）。
         """
-        sock = socket.create_connection(("127.0.0.1", self.port), timeout=read_timeout)
+        sock = socket.create_connection(("127.0.0.1", self.port))
         try:
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 2048)
             sock.sendall(json.dumps(request).encode("utf-8") + b"\x00")
@@ -461,14 +509,20 @@ class Port(object):
                 if not piece:
                     break
                 chunks.append(piece)
-                time.sleep(pause)
+                if len(chunks) <= gated_chunks:
+                    self.ask_json({"op": "status"})
         finally:
             sock.close()
         return b"".join(chunks)
 
-    def silent_client(self, payload=b"", read_timeout=60):
-        """连上但**什么都不发**（判客户端超时用）。-> bytes（读到 EOF 为止）"""
-        sock = socket.create_connection(("127.0.0.1", self.port), timeout=read_timeout)
+    def silent_client(self, payload=b""):
+        """连上但**什么都不发**（判客户端超时用）。-> bytes（读到 EOF 为止）
+
+        等的事件：端口对"这条连接没送来一条完整请求"给出的那句**具名拒绝**到达、然后它把连接关掉
+        （recv 读到 0 字节）。它把两种结局分开：那句拒绝整条到了 / 端口什么都没说就把这条连接收了
+        （手里是 0 字节，调用方自己判）。
+        """
+        sock = socket.create_connection(("127.0.0.1", self.port))
         try:
             if payload:
                 sock.sendall(payload)
@@ -482,42 +536,60 @@ class Port(object):
             sock.close()
         return b"".join(chunks)
 
-    def ask_halves(self, request, gap, half_close=False, read_timeout=120):
-        """一条请求**分两半**发，两半之间隔 gap 秒（判据让这个间隔大于那条客户端限额）。
+    def ask_halves(self, request, half_close=False):
+        """一条请求**分两半**发：第二半在端口**已经把这条连接判成超时**之后才发出去。-> (读到的字节, socket 错误或 None)
 
-        这就是票 10 那个局面：超时那一刻这条请求只送来了一半。返回 (读到的字节, 读的时候那个
-        socket 错误或 None) —— 客户端拿到裸 socket 错误正是"那句具名拒绝没送到"的那种失败，
-        所以这里把两样**原样**交出去，由判据去判。half_close 那一档在第二半之后再说一句
-        "我说完了"（shutdown(WR)），于是端口那一边的收尾走的是对端关掉写的那一半那条路。
+        等的事件：端口自己那句"这条请求没在限额内送达"的**具名拒绝到达**（那条连接上的字节，或者对端
+        把它那一半关掉）。它把两种结局分开：请求在被判超时之前就送完了 ⇒ 这一臂拿不到任何拒绝（第二半
+        根本不该等）；请求因为在限额内没送完而被具名拒绝 ⇒ 这一臂要的局面**按构造**成立，随后到的那些
+        字节被读干丢掉、一个字都不跑。
+
+        票 05：原来两半之间"睡一个比那条限额长的数"，赌的是"端口那边已经判过超时了"—— 那一段正是"这台
+        机器忙不忙"的镜像。现在等的是一件可判的事：**那句拒绝本身**（产品自己报的）。所以第二半之后的
+        写入失败不再算"那句拒绝没送到"（拒绝此时已经在判据手里；端口按它自己那道"无进展"的界把连接
+        放掉，是它自己的收尾）。half_close 那一档在第二半之后再说一句"我说完了"（shutdown(WR)），于是
+        端口那一边的收尾走的是对端关掉写的那一半那条路。
         """
         payload = json.dumps(request).encode("utf-8") + b"\x00"
         half = len(payload) // 2
-        sock = socket.create_connection(("127.0.0.1", self.port), timeout=read_timeout)
+        sock = socket.create_connection(("127.0.0.1", self.port))
         chunks = []
         failure = None
         try:
             sock.sendall(payload[:half])
-            time.sleep(gap)               # 比那条限额久：端口那边已经判过超时了
-            sock.sendall(payload[half:])
-            if half_close:
-                sock.shutdown(socket.SHUT_WR)
-            while True:
-                piece = sock.recv(65536)
-                if not piece:
-                    break
-                chunks.append(piece)
-        except OSError as exc:            # 裸 socket 错误照原样交出去（判据要抓的就是它）
-            failure = exc
+            try:
+                #   阻塞读（不设界）：等端口那句拒绝 —— 它到了，就说明这一刻这条请求只送来了一半。
+                chunks.append(self.read_one_answer(sock))
+            except OSError as exc:            # 裸 socket 错误照原样交出去（判据要抓的就是它）
+                failure = exc
+            if failure is None:
+                try:
+                    sock.sendall(payload[half:])
+                    if half_close:
+                        sock.shutdown(socket.SHUT_WR)
+                    while True:
+                        piece = sock.recv(65536)
+                        if not piece:
+                            break
+                        chunks.append(piece)
+                except OSError:
+                    #   端口已经把这条连接收了：第二半到的是空处 —— 那正是这一臂要的"到得太晚"
+                    #   （那句拒绝在上面那一次读里已经到判据手里了）。
+                    pass
         finally:
             sock.close()
         return b"".join(chunks), failure
 
     @staticmethod
-    def read_one_answer(sock, within):
-        """在一条连接上读到**一条**以 NUL 结尾的答案（读到就返回，不读到 EOF）。"""
+    def read_one_answer(sock):
+        """在一条连接上读到**一条**以 NUL 结尾的答案（读到就返回，不读到 EOF）。-> bytes
+
+        等的事件：那条答案的最后一个 NUL 字节到达（或者对端把它那一半关掉 ⇒ 手里这些就是全部）。
+        它把两种结局分开：这一条答案整条到了 / 对端在答案写完之前把这条连接收了（手里是 0 字节或半截）。
+        票 05：不设界（原来是"最多等 within 秒"）。
+        """
         body = b""
-        deadline = time.time() + within
-        while time.time() < deadline:
+        while True:
             piece = sock.recv(65536)
             if not piece:
                 break
@@ -527,15 +599,18 @@ class Port(object):
         return body
 
     def close(self):
+        """收掉这台窗口。-> None
+
+        等的事件：**这个进程真的走掉了**（terminate 之后等它退出），随后 stdout 那根管子关掉（那一条
+        读线程跟着走完）。它把两种结局分开：它走了（这台窗口不再占着那几个数据根与端口号） / 它没走
+        （那一块由 runner 那道停滞检测记未判定，不在这里写一个秒数）。
+        """
         try:
             self.proc.terminate()
-            self.proc.wait(timeout=15)
-        except Exception:      # noqa: BLE001 —— 关掉自己起的进程，失败就硬杀
-            try:
-                self.proc.kill()
-            except Exception:
-                pass
-        self._reader.join(timeout=5)
+        except Exception:      # noqa: BLE001 —— 关掉自己起的进程：已经不在了就不算失败
+            pass
+        self.proc.wait()
+        self._reader.join()
 
     def __enter__(self):
         return self
@@ -544,12 +619,33 @@ class Port(object):
         self.close()
         return False
 
+    def wait_for_lines(self, predicate):
+        """阻塞到 predicate(lines) 为真 —— 或者 stdout 那根管子关掉（这台窗口走了）。-> 那一次的真假
+
+        等的事件：**stdout 上又来了一行**（产品自己印的），或者那根管子关掉（不会再有行了）。它把两种
+        结局分开：predicate 说的那件事真的出现了 / 这台窗口到走都没印出来（交回 predicate 在手里这些
+        行上的取值，由调用方判）。票 05：不设界 —— 那一行永远不来时，整块由 runner 那道停滞检测记未判定。
+        """
+        with self._lines_cv:
+            while True:
+                if predicate(self.lines):
+                    return True
+                if self._reader_done:
+                    return predicate(self.lines)
+                self._lines_cv.wait()
+
     def _pump(self):
         try:
             for line in self.proc.stdout:
-                self.lines.append(line.rstrip("\n"))
+                with self._lines_cv:
+                    self.lines.append(line.rstrip("\n"))
+                    self._lines_cv.notify_all()
         except Exception:      # noqa: BLE001 —— 管道关了就是读完了
             pass
+        finally:
+            with self._lines_cv:
+                self._reader_done = True
+                self._lines_cv.notify_all()
 
     def _find_port_line(self):
         for line in self.lines:
@@ -559,19 +655,14 @@ class Port(object):
                 return fields
         return None
 
-    def wait_for(self, count, timeout=180):
-        """等到 stdout 上出现第 count 行 [PORT]（偏好开关那一档里它打印 listening=0）。"""
-        deadline = time.time() + timeout
-        while time.time() < deadline:
-            for line in self.lines:
-                if port_line_fields(line) is not None:
-                    count -= 1
-            if count <= 0:
-                return True
-            if self.proc.poll() is not None:
-                break
-            time.sleep(0.05)
-        return False
+    def wait_for(self, count):
+        """等到 stdout 上出现第 count 行 [PORT]（偏好开关那一档里它打印 listening=0）。-> bool
+
+        等的事件：第 count 行 `[PORT]` 出现（见 wait_for_lines）。它把两种结局分开：那几行真的到了 /
+        这台窗口走了、那几行从来没印出来。
+        """
+        return self.wait_for_lines(
+            lambda lines: len([line for line in lines if port_line_fields(line) is not None]) >= count)
 
 
 def _makedirs(path):
@@ -599,9 +690,11 @@ def run_cli(*argv, env=None):
                      "MMDM_EXPORT_HOLD"):
             environ.pop(name, None)
         environ.update(env)
+    #   票 05：这一跑**不设界** —— 等的是"这条命令真的跑完"（它自己的退出码就是读数）。跑不完的结局
+    #   由 runner 那道停滞检测给，不由这里写一个秒数。
     proc = subprocess.run([os.path.join(ROOT, "build", "mmdm.exe")] + list(argv),
                           capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          cwd=ROOT, timeout=900, env=environ)
+                          cwd=ROOT, env=environ)
     return proc
 
 

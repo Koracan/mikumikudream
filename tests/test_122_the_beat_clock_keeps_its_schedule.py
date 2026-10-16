@@ -151,7 +151,7 @@ def asked(port, payload):
     与"以端口能给的最快速度采样"那一套读数同一把尺子。
     """
     sent = time.perf_counter()
-    answer = port.ask_json(payload, read_timeout=900)
+    answer = port.ask_json(payload)
     received = time.perf_counter()
     duration_ms = float(answer.get("duration_ms") or 0.0)
     return {"answer": answer, "duration_ms": duration_ms, "sent": sent, "received": received,
@@ -222,7 +222,7 @@ def hold_the_window_thread(port, hold_ms):
               "time.sleep(%.3f)\n"
               "print(%r + str(int((time.perf_counter() - held) * 1000.0)))\n"
               % (float(hold_ms) / 1000.0, HELD_MARK + " "))
-    answer = port.ask_json({"op": "run_script", "script": "import mmdm\n" + script}, read_timeout=900)
+    answer = port.ask_json({"op": "run_script", "script": "import mmdm\n" + script})
     reported = None
     for line in (answer.get("text") or "").splitlines():
         stripped = line.strip()
@@ -498,7 +498,7 @@ class TheBeatClockKeepsItsScheduleTest(unittest.TestCase):
 
     @classmethod
     def run_script(cls, code):
-        return cls.port.ask_json({"op": "run_script", "script": "import mmdm\n" + code}, read_timeout=900)
+        return cls.port.ask_json({"op": "run_script", "script": "import mmdm\n" + code})
 
     @classmethod
     def state(cls):

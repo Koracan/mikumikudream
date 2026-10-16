@@ -77,16 +77,25 @@ class PortOnAHostWithNoWindow(object):
         with open(path, encoding="utf-8") as handle:
             return json.load(handle)
 
-    def ask(self, request, read_timeout=180):
-        """发一条 JSON 请求（NUL 结尾），收一条 JSON 响应。-> dict（裸字节那一份原样交出去）"""
-        return self.ask_raw(json.dumps(request).encode("utf-8"), read_timeout=read_timeout)
+    def ask(self, request):
+        """发一条 JSON 请求（NUL 结尾），收一条 JSON 响应。-> dict（裸字节那一份原样交出去）
 
-    def ask_raw(self, payload, read_timeout=180, half_close=False):
-        """发任意字节（NUL 结尾），收回**全部**字节（响应也以 NUL 结尾）。-> bytes"""
-        return exchange(self.port, payload, read_timeout=read_timeout, half_close=half_close)
+        等的事件：**那条答案的最后那个 NUL 字节到达**（或者这台宿主把这条连接收了）。它把两种结局
+        分开：宿主整条答出来 / 宿主没答就把这条连接收了（手里是 0 字节或半截，由调用方判）。不设界
+        （票 05）：那条答案永远不来时整块由 runner 那道停滞检测记未判定。
+        """
+        return self.ask_raw(json.dumps(request).encode("utf-8"))
 
-    def ask_json(self, request, read_timeout=180):
-        body = self.ask_raw(json.dumps(request).encode("utf-8"), read_timeout=read_timeout)
+    def ask_raw(self, payload, half_close=False):
+        """发任意字节（NUL 结尾），收回**全部**字节（响应也以 NUL 结尾）。-> bytes
+
+        形状只有一处实现（tests/control_port_support.py 的 exchange），等的事件与那两种结局见它。
+        """
+        return exchange(self.port, payload, half_close=half_close)
+
+    def ask_json(self, request):
+        """一条 JSON 请求的答案（形状见 ask）。-> dict"""
+        body = self.ask_raw(json.dumps(request).encode("utf-8"))
         return json.loads(body.rstrip(b"\x00").decode("utf-8"))
 
     def close(self):

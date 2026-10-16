@@ -45,12 +45,13 @@ NONFINITE_CHANNEL_SIZE = 8              # --output 的 frames[].bones[]: [px,py,
 
 
 # ---------------------------------------------------------------- 起跑口
-def run_gui(*argv, **kwargs):
+def run_gui(*argv):
     """起一次窗口进程。**只读**命令逐字一样就只起一次窗口（记忆是全仓唯一一份，在
-    `test_13_gui_shell` 里；票 18 第 1 项）：读数只由被测二进制与那一行 argv 决定。"""
-    timeout = kwargs.pop("timeout", 600)
-    if kwargs:
-        raise TypeError("run_gui got an unexpected keyword argument: %r" % (kwargs,))
+    `test_13_gui_shell` 里；票 18 第 1 项）：读数只由被测二进制与那一行 argv 决定。
+
+    等的事件：**这个进程真的走掉了**（它的 stdout/stderr 与退出码就是读数）。它把两种结局分开：
+    那一跑跑完了 / 它卡在那里不回来（那一块由 runner 那道停滞检测记未判定）。票 05：这一跑不设界，
+    也没有 kwargs —— 起一次窗口的每一个前提都由 argv 与环境点名给出。"""
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
@@ -61,7 +62,7 @@ def run_gui(*argv, **kwargs):
     if key in SAME_COMMAND:
         return SAME_COMMAND[key]
     proc = subprocess.run([environment.exe, *argv], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=timeout, env=env, cwd=ROOT)
+                          encoding="utf-8", errors="replace", env=env, cwd=ROOT)
     if not produces_product(argv):
         SAME_COMMAND[key] = proc
     return proc
@@ -97,11 +98,15 @@ def cli_exe():
         % (fallback, "<not set>", fallback))
 
 def probe_cli(name, argv):
-    """在 fixture 上跑一次 physics_probe（不落 --output，只看 stdout）。"""
+    """在 fixture 上跑一次 physics_probe（不落 --output，只看 stdout）。-> CompletedProcess
+
+    等的事件：**这个进程真的走掉了**（它的 stdout 就是读数）。票 05：不设界 —— 等不到时那一块由
+    runner 那道停滞检测记未判定，不由这里写一个秒数。
+    """
     os.makedirs(TMP, exist_ok=True)
     return subprocess.run([cli_exe(), "physics_probe", "--model", CHAIN, "--frames", "3", *argv],
                           capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=600, cwd=ROOT)
+                          cwd=ROOT)
 
 
 

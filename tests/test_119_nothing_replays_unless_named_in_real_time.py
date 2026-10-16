@@ -362,14 +362,14 @@ class Arm(object):
     def __init__(self, preview):
         self.preview = preview
         self.label = "t119-%s" % preview.replace("-", "")
-        self.port = Port(label=self.label, timeout=READ_TIMEOUT_S)
+        self.port = Port(label=self.label)
         if self.port.port is None:
             raise AssertionError("the %s arm opened no control port at all: %s"
                                  % (preview, fold("\n".join(self.port.lines))))
         self.rows = []
 
     def ask(self, request):
-        return self.port.ask_json(request, read_timeout=READ_TIMEOUT_S)
+        return self.port.ask_json(request)
 
     def run(self, lines):
         """一条请求 = 这一项的那几行（逐条跑：一项一条请求），前后各读一次相位。"""

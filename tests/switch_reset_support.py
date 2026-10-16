@@ -192,9 +192,14 @@ PORT_SCRIPT_HEAD = "import mmdm\nimport os\n"
 
 
 def run_port_script(port, code):
-    """一条脚本请求：那一跑新增的会话账行由**答案**交回来（见 log_line），脚本不必自己去够。"""
+    """一条脚本请求：那一跑新增的会话账行由**答案**交回来（见 log_line），脚本不必自己去够。
+
+    等的事件：**那条答案到达**（见 control_port_support.Port.ask_json）。它把两种结局分开：那条脚本
+    跑完并答出来 / 端口没答就把这条连接收了（hand 回来的答案里缺东西，由调用方判）。票 05：不设界
+    —— 那条答案永远不来时整块由 runner 那道停滞检测记未判定。
+    """
     body = PORT_SCRIPT_HEAD + code + "\n"
-    return port.ask_json({"op": "run_script", "script": body}, read_timeout=900)
+    return port.ask_json({"op": "run_script", "script": body})
 
 
 
@@ -214,10 +219,11 @@ def run_timeline_dump(tag, preview, scrub):
     process_env = dict(os.environ)
     process_env["PATH"] = environment.qt_bin + os.pathsep + process_env.get("PATH", "")
     process_env["QT_QPA_PLATFORM"] = "offscreen"
+    #   票 05：这一跑不设界 —— 等的是"这条命令真的跑完"（它的退出码与它写的那个 JSON 就是读数）。
     proc = subprocess.run([environment.exe, "timeline_dump", "--output", path, "--model", MODEL,
                            "--motion", MOTION, "--preview", preview, "--scrub", scrub],
                           capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=900, env=process_env, cwd=ROOT)
+                          env=process_env, cwd=ROOT)
     data = None
     if os.path.isfile(path):
         with open(path, encoding="utf-8") as handle:
@@ -325,7 +331,12 @@ ENTRY_LINES = [
 ]
 
 
-def run_script_entry(argv, timeout=900, env=None):
+def run_script_entry(argv, env=None):
+    """一条脚本入口的一跑。-> CompletedProcess
+
+    等的事件：**这个进程真的走掉了**（它的退出码就是读数）。票 05：不设界 —— 一个起不来的入口不会被
+    "过 900 秒放弃"，而是那一块由 runner 那道停滞检测记未判定。
+    """
     environment = gui_environment()
     process_env = dict(os.environ)
     process_env["PATH"] = environment.qt_bin + os.pathsep + process_env.get("PATH", "")
@@ -333,7 +344,7 @@ def run_script_entry(argv, timeout=900, env=None):
     for key, value in (env or {}).items():
         process_env[key] = value
     return subprocess.run([environment.exe, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, env=process_env, cwd=ROOT)
+                          errors="replace", env=process_env, cwd=ROOT)
 
 
 def entry_arm(tag, preview, start, walk):

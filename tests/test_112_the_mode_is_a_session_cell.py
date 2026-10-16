@@ -329,7 +329,7 @@ class TheHeadlessSessionTest(unittest.TestCase):
 
     @classmethod
     def ask(cls, request):
-        return cls.port.ask_json(request, read_timeout=300)
+        return cls.port.ask_json(request)
 
     @classmethod
     def run_script(cls, code):
@@ -516,7 +516,7 @@ class TheRealWindowTest(unittest.TestCase):
 
     @classmethod
     def run_script(cls, code):
-        return cls.port.ask_json({"op": "run_script", "script": "import mmdm\n" + code}, read_timeout=300)
+        return cls.port.ask_json({"op": "run_script", "script": "import mmdm\n" + code})
 
     @classmethod
     def printed(cls, answer, marker):

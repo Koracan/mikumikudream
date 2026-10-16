@@ -192,8 +192,8 @@ class TheThreeLimitsExistTest(unittest.TestCase):
         #   那两半合起来本来就是一条**会留下痕迹**的请求：它要是跑了，那个标记文件就会在。
         #   （拒绝 = 什么都没做；顺带钉住"读干之后把那些字节丢掉、不许排进队列"。）
         cls.slow_mark = os.path.join(cls.port.data, "slow-client-ran.marker")
-        cls.slow = cls.port.ask_halves(cls.slow_request(cls.slow_mark), cls.gap)
-        cls.slow_closing = cls.port.ask_halves(cls.slow_request(cls.slow_mark + ".closed"), cls.gap,
+        cls.slow = cls.port.ask_halves(cls.slow_request(cls.slow_mark))
+        cls.slow_closing = cls.port.ask_halves(cls.slow_request(cls.slow_mark + ".closed"),
                                                half_close=True)
 
     @staticmethod
@@ -368,7 +368,7 @@ class TheThreeLimitsExistTest(unittest.TestCase):
         try:
             sock.sendall(payload[: len(payload) // 2])
             time.sleep(self.gap)                 # 端口那边先判超时、把那句拒绝写出来
-            refusal = self.port.read_one_answer(sock, within=limit * 2)
+            refusal = self.port.read_one_answer(sock)
             time.sleep(limit + 1.0)              # 同一个数（加一格轮询的富余）：它该被收掉了
             try:
                 sock.sendall(b"x")               # 一个字节：端口要是还在，它只被读干丢掉

@@ -122,8 +122,9 @@ def tail_of(answer):
         fold(str(answer.get(TEXT)), 400))
 
 
-def ask(port, request, read_timeout=600):
-    return port.ask_json(request, read_timeout=read_timeout)
+def ask(port, request):
+    """一条请求的答案（等的是那条答案到达，见 control_port_support.Port.ask_json；不设界）。"""
+    return port.ask_json(request)
 
 
 def run_operator(port, name, params, context="invoke"):

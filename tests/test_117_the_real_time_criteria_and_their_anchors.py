@@ -502,7 +502,7 @@ class TheRealWindowInTheRealTimePreviewTest(unittest.TestCase):
 
     @classmethod
     def ask(cls, request):
-        return cls.port.ask_json(request, read_timeout=900)
+        return cls.port.ask_json(request)
 
     @classmethod
     def run_script(cls, code):

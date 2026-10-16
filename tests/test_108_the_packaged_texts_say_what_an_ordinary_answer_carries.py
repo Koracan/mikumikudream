@@ -475,7 +475,7 @@ class TheDocumentedExamplesRunOnTheLiveSessionTest(unittest.TestCase):
 
     @classmethod
     def run_script(cls, code):
-        return cls.port.ask_json({"op": "run_script", "script": "import mmdm\n" + code}, read_timeout=900)
+        return cls.port.ask_json({"op": "run_script", "script": "import mmdm\n" + code})
 
     @classmethod
     def cells_of(cls, expression):

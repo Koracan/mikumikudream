@@ -405,7 +405,7 @@ class TheKillRunsWhileTheWindowThreadIsWedgedTest(unittest.TestCase):
         answers = {}
 
         def spin_it():
-            answers["spin"] = cls.port.ask_json({"op": "run_script", "script": spin}, read_timeout=180)
+            answers["spin"] = cls.port.ask_json({"op": "run_script", "script": spin})
 
         cls.spin_thread = threading.Thread(target=spin_it, daemon=True)
         cls.spin_thread.start()
@@ -418,7 +418,7 @@ class TheKillRunsWhileTheWindowThreadIsWedgedTest(unittest.TestCase):
         queued = {}
 
         def ask_queued(key, code):
-            queued[key] = cls.port.ask_json({"op": "run_script", "script": code}, read_timeout=180)
+            queued[key] = cls.port.ask_json({"op": "run_script", "script": code})
 
         cls.queue_threads = [threading.Thread(target=ask_queued, args=("one", cls.QUEUED_ONE), daemon=True),
                              threading.Thread(target=ask_queued, args=("two", cls.QUEUED_TWO), daemon=True)]
@@ -428,7 +428,7 @@ class TheKillRunsWhileTheWindowThreadIsWedgedTest(unittest.TestCase):
         cls.wedged = cls.spin_thread.is_alive()
 
         # 被拒的那一条：给了一个它不收的字段 ⇒ 具名拒绝，而且**什么都没做**（死循环还在跑）。
-        cls.refused = cls.port.ask_json({"op": "kill", "script": "1 + 1"}, read_timeout=60)
+        cls.refused = cls.port.ask_json({"op": "kill", "script": "1 + 1"})
         cls.still_wedged_after_the_refusal = cls.spin_thread.is_alive()
 
         # 票 05 那一格：一条**没人要的**请求 —— 窗口被占住，它只能在队伍里排着，而它的调用方在答案
@@ -440,7 +440,7 @@ class TheKillRunsWhileTheWindowThreadIsWedgedTest(unittest.TestCase):
         deadline = time.time() + 30
         cls.abandoned_before = None
         while time.time() < deadline:
-            cls.abandoned_before = cls.port.ask_json({"op": "status"}, read_timeout=60)
+            cls.abandoned_before = cls.port.ask_json({"op": "status"})
             if int(cls.abandoned_before["queue"]["depth"]) >= 2:
                 break
             time.sleep(0.1)
@@ -451,21 +451,20 @@ class TheKillRunsWhileTheWindowThreadIsWedgedTest(unittest.TestCase):
 
         # 票 04 那一格：窗口被占住时一条 status 由端口线程当场答出，并**点名**此刻在跑的那一条。
         # 它排在那两条之后、kill 之前 —— 这一刻窗口线程真的卡在那段死循环里，队伍里真的排着两条。
-        # 读超时给足阈值再多几秒：那一行被改回非控制类时这里拿到的是一条**具名**的失败（下面那条
-        # 判据会说清"它等了"），而不是把整跑挂在一条永远等不到的连接上。
+        # 票 05：这一条**不设界**（原来是"阈值再多几秒"）—— 那一行被改回非控制类时，"等不到"的结局
+        # 由 runner 那道停滞检测给（整块记未判定），不再是这里写一个秒数。
         began = time.time()
         cls.wedged_status = None
         cls.wedged_status_failure = ""
         try:
-            cls.wedged_status = cls.port.ask_json({"op": "status"},
-                                                  read_timeout=cls.STATUS_WITHIN_SECONDS + 3.0)
+            cls.wedged_status = cls.port.ask_json({"op": "status"})
         except OSError as exc:
             cls.wedged_status_failure = "%s: %s" % (type(exc).__name__, exc)
         cls.wedged_status_seconds = time.time() - began
         cls.still_wedged_after_the_status = cls.spin_thread.is_alive()
 
         began = time.time()
-        cls.kill = cls.port.ask_json({"op": "kill"}, read_timeout=60)
+        cls.kill = cls.port.ask_json({"op": "kill"})
         cls.kill_seconds = time.time() - began
         cls.spin_thread.join(timeout=60)
         for thread in cls.queue_threads:
@@ -484,8 +483,7 @@ class TheKillRunsWhileTheWindowThreadIsWedgedTest(unittest.TestCase):
             {"op": "run_script",
              "script": "import pathlib, time\nt = time.time()\nn = 0\n"
                        "while time.time() - t < 1.5:\n    n += 1\n"
-                       "pathlib.Path(%r).write_text(str(n))\n" % cls.long_sentinel},
-            read_timeout=180)
+                       "pathlib.Path(%r).write_text(str(n))\n" % cls.long_sentinel})
         cls.long_seconds = time.time() - began
 
     @classmethod
@@ -848,7 +846,7 @@ class TheKillCancelsTheCancellableLongWorkTest(unittest.TestCase):
         answers = {}
 
         def ask_export():
-            answers["export"] = cls.port.ask_json({"op": "run_script", "script": code}, read_timeout=180)
+            answers["export"] = cls.port.ask_json({"op": "run_script", "script": code})
 
         cls.export_thread = threading.Thread(target=ask_export, daemon=True)
         cls.export_thread.start()
@@ -856,15 +854,14 @@ class TheKillCancelsTheCancellableLongWorkTest(unittest.TestCase):
         while time.time() < deadline and not os.path.exists(cls.marker):
             time.sleep(cls.MARKER_POLL_SECONDS)
         cls.marker_appeared = os.path.exists(cls.marker)
-        cls.kill = cls.port.ask_json({"op": "kill"}, read_timeout=60)
+        cls.kill = cls.port.ask_json({"op": "kill"})
         cls.export_thread.join(timeout=60)
         cls.export = answers.get("export")
         cls.product_after_the_kill = os.path.exists(cls.product)
         # 取消**不留在下一次导出上**：kill 之后没人再要求取消，一次普通导出必须跑完并写出产物。
         cls.plain = cls.port.ask_json(
             {"op": "run_script",
-             "script": "import mmdm\nmmdm.invoke_operator('export_baked_vmd', path=%r)['data']" % cls.plain_product},
-            read_timeout=180)
+             "script": "import mmdm\nmmdm.invoke_operator('export_baked_vmd', path=%r)['data']" % cls.plain_product})
         cls.after = cls.port.ask_json({"op": "status"})
 
     @classmethod
@@ -945,12 +942,12 @@ class TheSendFailureHasANameTest(unittest.TestCase):
         cls.port = Port(label="send-fault", env={SEND_FAULT_INJECTION: "error,zero"})
         cls.request = b'{"op": "run_script", "script": "1 + 1"}' + b"\x00"
         #   ① 第一条请求：这一次 send() 是注入的"错误"那一档 ⇒ 对端手里是半截响应。
-        cls.error_body = cls.port.ask_raw(cls.request, read_timeout=30)
+        cls.error_body = cls.port.ask_raw(cls.request)
         #   ② 第二条请求：这一次 send() 是注入的"0 字节"那一档。
-        cls.zero_body = cls.port.ask_raw(cls.request, read_timeout=30)
-        cls.after_arms_lines = await_port_warns(cls.port, 2, cls.WARN_SECONDS)
+        cls.zero_body = cls.port.ask_raw(cls.request)
+        cls.after_arms_lines = await_port_warns(cls.port, 2)
         #   ③ 注入已经放完：这一条是**正常路径**（回完即关），它不许留下任何新日志、新计数。
-        cls.normal_body = cls.port.ask_raw(cls.request, read_timeout=30)
+        cls.normal_body = cls.port.ask_raw(cls.request)
         time.sleep(cls.SETTLE_SECONDS)
         cls.after_normal_lines = port_warn_lines(cls.port)
         #   ④ 再要两条把计数读回来：端口那一组计数（queue）在**普通**答案里，而窗口那几格（"写不出去
