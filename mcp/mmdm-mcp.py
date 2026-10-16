@@ -21,8 +21,9 @@
 命令面（这张表就是全部：每一条动词一行）：
 
     mmdm-mcp status         发一条 {"op":"status"}：**端口自己**当场答的那一份账（协议、三条限额、
-                            端口号、pid、地址、端口线程自己那组计数，外加"此刻在跑的是哪条、跑了多久"、
-                            有没有没人要的活）—— **不含任何会话读数**；会话上的读数点名要：
+                            端口号、pid、地址、端口线程自己那组计数，外加"这台宿主服务哪些请求"、"此
+                            刻在跑的是哪条、跑了多久"、有没有没人要的活）—— **不含任何会话读数**；
+                            会话上的读数点名要：
                             mmdm-mcp op state --invoke（一条普通的、排队的请求）
     mmdm-mcp list [--all]   算子清单，读 --api-json，**不发请求**（默认只列可见的）
     mmdm-mcp help <名字>    一个算子，读 --api-json，**不发请求**
@@ -32,8 +33,8 @@
     mmdm-mcp py <代码> | - | -- [--script <文件>]
                             发一条 run_script（内联代码，或一个文件）：每个脚本以 import mmdm 开头
                             （模块嵌在那个 exe 里，不用装），会话上的事全都在算子面那一边
-    mmdm-mcp kill           发一条 {"op":"kill"}：杀掉窗口线程上正在跑的那一条活（恐慌出口）—— 窗口线程
-                            被卡住时它是唯一还答得出来的那条控制类请求，不带参数
+    mmdm-mcp kill           发一条 {"op":"kill"}：杀掉宿主那条线程上正在跑的那一条活（恐慌出口）—— 那条
+                            线程被卡住时它是唯一还答得出来的那条控制类请求，不带参数
 """
 import json
 import os
@@ -109,16 +110,17 @@ def no_entry(line):
 def usage_text():
     verbs = ", ".join(sorted(COMMANDS))
     return (
-        "mmdm-mcp: drive the window that is open right now.\n"
+        "mmdm-mcp: drive the session that is open right now.\n"
         "\n"
         "It is a client of the control port; it is not an MCP client and not an MCP server (ADR-0029).\n"
         "\n"
         "usage:\n"
         "  mmdm-mcp status            the port's own account, answered by the port itself even while the\n"
-        "                             window is busy: the protocol, the port number, the pid, the address, its\n"
-        "                             three limits and its own counters, and what is running right now - never\n"
-        "                             a session reading. Ask the session itself with 'op state --invoke' (an\n"
-        "                             ordinary request, and it queues like every other one)\n"
+        "                             host is busy: the protocol, the port number, the pid, the address, its\n"
+        "                             three limits, its own counters, the requests this host serves, and what\n"
+        "                             is running right now - never a session reading. Ask the session itself\n"
+        "                             with 'op state --invoke' (an ordinary request, and it queues like\n"
+        "                             every other one)\n"
         "  mmdm-mcp list [--all]      what can be called: the operator list (only the visible ones by default)\n"
         "  mmdm-mcp help <name>       one operator\n"
         "  mmdm-mcp request <json>|-|--  send one request verbatim ('-' or '--' reads it from stdin)\n"
@@ -129,8 +131,8 @@ def usage_text():
         "                             run Python on the live session: inline code, code on stdin, or a file.\n"
         "                             Every script starts with import mmdm: the module is embedded in\n"
         "                             the mmdm.exe in this package, so there is nothing to install\n"
-        "  mmdm-mcp kill              kill the request the window is stuck on and clear the queue waiting\n"
-        "                             behind it; the port answers this one even while the window's thread\n"
+        "  mmdm-mcp kill              kill the request the host is stuck on and clear the queue waiting\n"
+        "                             behind it; the port answers this one even while the host's thread\n"
         "                             is stuck (0 killed one, 1 nothing was running, 2 refused)\n"
         "\n"
         "Nothing has to be configured: this program finds the package it lives in, and asks the packaged\n"
@@ -190,11 +192,11 @@ def port_file_path(config):
 def read_port_file(path):
     """-> (那一格的值, 拒绝码)；值一律当作**不透明**的一份 JSON（只取 address / port / pid）。
 
-    没有这个文件 = **没有活着的窗口**：这条路必须点名拒绝，绝不悄悄退到一个无头会话
-    （那会给出一个看起来成功的读数）。
+    没有这个文件 = **没有人正在发这个端口**（持有会话的那一台可能是窗口，也可能根本没有窗口）：
+    这条路必须点名拒绝，绝不悄悄退到一个无头会话（那会给出一个看起来成功的读数）。
     """
     if not os.path.isfile(path):
-        return None, refuse("no live window is publishing a control port", tried=[path])
+        return None, refuse("no live host is publishing a control port", tried=[path])
     try:
         with open(path, "rb") as handle:
             body = handle.read()
@@ -214,7 +216,8 @@ def port_number(entry, path):
 
 
 def report_pid(entry, path):
-    """`status` 把**窗口的 pid** 报给人：两个窗口同时开着时，那是用户唯一的凭据。
+    """`status` 把**持有这个端口的那个进程的 pid** 报给人：同一份数据根上有东西在听时，那是用户
+    唯一的凭据（持有可能是一个窗口，也可能是一台没有窗口的后台宿主）。
 
     它走 stderr：stdout 是端口那条响应，一个字节都不许动（透明）。pid 只住在端口文件里
     （响应的字段集合里没有它，而字段集合不是这一份该断言的东西）。
@@ -224,7 +227,7 @@ def report_pid(entry, path):
     if not isinstance(address, str) or not address:
         address = LOOPBACK
     shown = "unknown" if pid is None or str(pid) == "" else str(pid)
-    write_error("[MCP] window pid=%s address=%s port=%s (read from %s)"
+    write_error("[MCP] host pid=%s address=%s port=%s (read from %s)"
                 % (shown, address, entry.get("port"), path))
 
 
@@ -254,16 +257,12 @@ def exchange(address, port, payload, path, notes=()):
     try:
         sock = socket.create_connection((address, int(port)))
     except OSError as exc:
-        #   票 06（包装程序这一半）：连不上有两种成因，这一句**两种都说**，不把"没人开着窗口"与
-        #   "端口这一刻收不下"吞成同一句 —— 判据按这两个标记判（no live window / cannot take this
-        #   connection），并且仍然报出地址:端口、端口文件那条路（tried）与那个 pid（notes）。
-        #   一次调用只连一次：**没有重试**（重试会把"窗口不在了"拖成一段沉默，而沉默不是判定）。
-        #   票 06（包装程序这一半）：连不上有两种成因，这一句**两种都说**，不把"没人开着窗口"与
-        #   "端口这一刻收不下"吞成同一句 —— 判据按这两个标记判（no live window / cannot take this
-        #   connection），并且仍然报出地址:端口、端口文件那条路（tried）与那个 pid（notes）。
-        #   一次调用只连一次：**没有重试**（重试会把"窗口不在了"拖成一段沉默，而沉默不是判定）。
+        #   连不上有两种成因，这一句**两种都说**，不把"没人发着那个端口"与"端口这一刻收不下"吞成同一
+        #   句 —— 判据按这两个标记判（no live host / cannot take this connection），并且仍然报出地址:
+        #   端口、端口文件那条路（tried）与那个 pid（notes）。
+        #   一次调用只连一次：**没有重试**（重试会把"那台宿主不在了"拖成一段沉默，而沉默不是判定）。
         return None, refuse("the control port at %s:%s did not take this connection (%s): either no live"
-                            " window is publishing it (that file may be left over from a window that is"
+                            " host is publishing it (that file may be left over from a host that is"
                             " gone), or the port cannot take this connection right now (its listen"
                             " queue is full, or it refused this connection)"
                             % (address, port, exc), tried=[path], notes=notes)
@@ -323,10 +322,10 @@ def call_port(root, payload, announce_pid=False):
         return code
     if announce_pid:
         report_pid(entry, path)
-    #   连不上时也要说得出「那个窗口是谁」：端口文件里那一格 pid 是拒绝之后唯一还留着的凭据。
+    #   连不上时也要说得出「原来是谁在发那个端口」：端口文件里那一格 pid 是拒绝之后唯一还留着的凭据。
     notes = []
     if entry.get("pid"):
-        notes.append("the last window to publish a port file was pid %s" % entry["pid"])
+        notes.append("the last host to publish a port file was pid %s" % entry["pid"])
     address = entry.get("address")
     if not isinstance(address, str) or not address:
         address = LOOPBACK

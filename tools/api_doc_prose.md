@@ -158,10 +158,15 @@ in the answer to a request that names them: mmdm.invoke_operator('evidence')['da
 digest with the product's byte count and its sha, mmdm.invoke_operator('appearance')['data']
 produces the identity of the batch it would upload (a few counted cells, not a digest), that
 batch's content digest, the frame it is for, and its vertex and index counts, and the readings the
-panels hold and the phase accumulations are the control port's own on-demand blocks (the widgets
-request and the phases request). A cell a request did not name is absent too - not an empty value
-and not the copy of an earlier answer, because an answer says what the session answers now - so do
-not guess when a cell will be there: name it.
+panels hold, the phase accumulations and the window's own readings are the control port's own
+on-demand blocks (the widgets request, the phases request and the window request - the last of the
+three is served only by a front end that declares that layer). A cell a request did not name is
+absent too - not an empty value and not the copy of an earlier answer, because an answer says what
+the session answers now - so do not guess when a cell will be there: name it.
+
+The session's own state has no cell that says whether a window is there: having a window is the front
+end's own fact and not the session's, so a front end that has no such layer leaves the module section
+above out entirely and serves none of that layer's requests.
 
 ## The two previews
 

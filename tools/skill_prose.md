@@ -1,13 +1,13 @@
 ---
 name: mikumikudream
-description: Drive the MikuMikuDream(mmdm) editor window the user has open right now - see what it shows, run operators, drive its session, and write its window into a PNG.
+description: Drive the MikuMikuDream(mmdm) session that is open on this machine right now - see what it shows, run operators, drive it, and write its window into a PNG when it has one.
 ---
 
 # MikuMikuDream
 
-MikuMikuDream is a editor for MikuMikuDance data: models, motions, physics, baking. The person you are working for has that window open somewhere on this machine, and your work is done in **that** window - the one they can see, not a new one.
+MikuMikuDream is a editor for MikuMikuDance data: models, motions, physics, baking. The person you are working for has a session open somewhere on this machine - usually the window they can see, sometimes a host with no window at all - and your work is done in **that** session, not in a new one.
 
-`mmdm-mcp` is a command-line client of that window's control port, and that is all it is: not an MCP client and not an MCP server, no protocol handshake, and no second execution path of its own. Anything you do through it happens in the session the user is looking at.
+`mmdm-mcp` is a command-line client of that session's control port, and that is all it is: not an MCP client and not an MCP server, no protocol handshake, and no second execution path of its own. Anything you do through it happens in the session the host you are talking to is holding.
 
 ## How to call it
 
@@ -16,11 +16,12 @@ MikuMikuDream is a editor for MikuMikuDance data: models, motions, physics, baki
 - Run it with no arguments at all (or with `--help`) and it prints every verb it has, one line
   each, together with the exit codes it uses. The verb list lives there, with that program, and is
   not repeated here.
-- One call blocks until that window answers. The answer is machine-readable JSON on stdout - the
-  window's own bytes, unmodified - and the exit code is the verdict inside that answer.
+- One call blocks until that host answers. The answer is machine-readable JSON on stdout - the
+  port's own bytes, unmodified - and the exit code is the verdict inside that answer.
 - Ask `mmdm-mcp status` first: the port itself answers that one, so it comes back even while the
-  window is busy, and what it reports is the port's own account - the protocol, the port, the pid,
-  the address, its limits, its counters and what is running right now - never a session reading;
+  host is busy, and what it reports is the port's own account - the protocol, the port, the pid,
+  the address, its limits, its counters, the requests this host serves and what is running right now
+  - never a session reading;
   for the session itself ask one of its operators through that same client (`mmdm-mcp op state`),
   an ordinary request that queues like any other.
 
@@ -36,13 +37,21 @@ inside the very request it is meant to stop.
 
 An ordinary answer carries the session's state, and the readings that cost something are not in it:
 the digest of the session's edit data, the bytes of the motion it would write back and their sha, the
-identity of the batch the viewport would upload, the readings the panels hold, and how long each
-phase of the work has taken so far are absent. They appear only in the answer that names them - a cell
-nobody named is absent, never the copy of an earlier answer, so do not guess when a cell will be there.
+identity of the batch the viewport would upload, the readings the panels hold, the window's own
+readings (its width and height, whether a modal dialog is up right now and what the status bar holds),
+and how long each phase of the work has taken so far are absent. They appear only in the answer that
+names them - a cell nobody named is absent, never the copy of an earlier answer, so do not guess when a
+cell will be there.
 Naming them means: `{{module:mmdm}}.{{module_entry:invoke_operator}}('{{operator:evidence}}')` for the digest and the product bytes with
 their sha, `{{module:mmdm}}.{{module_entry:invoke_operator}}('{{operator:appearance}}')` for the upload identity with its frame and its
-vertex and index counts, and the control port's own `{{op:widgets}}` and `{{op:phases}}` requests for the panel
-readings and the phase accumulations.
+vertex and index counts, and the control port's own `{{op:widgets}}`, `{{op:phases}}` and `{{op:window}}` requests for the panel
+readings, the phase accumulations and the window's own readings. Those three are the requests that
+answer with a block of their own, and a front end that has no window layer does not serve the third one:
+`{{op:status}}` lists the requests the host you are talking to serves.
+
+The session's own state has no cell that says whether a window is there: having that layer is the
+host's own fact and not the session's, and the requests a host serves are how it says so (the list
+above) - so read it there instead of looking for a cell about it.
 
 A session shows one of two previews, and which one it is decides what a reading means. The real-time
 preview is the one you look at: the world goes on from the state it has, so it is what the person

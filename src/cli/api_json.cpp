@@ -16,7 +16,10 @@
 namespace mmdm {
 namespace {
 
-const char kApiJsonSchema[] = "mmdm.api/4";
+//   /4 → /5：出口多了一块 control_port_interface（界面层那一半：哪几条请求、每条带哪一块），而
+//   control_port.ops 那一把键底下的集合从"两半的并"变成"算子层那一半"（键名没变、行数少了，
+//   界面层那两条搬到第二块里去了）—— 读 /4 的人会按旧读法把两块读成一块，所以换号。
+const char kApiJsonSchema[] = "mmdm.api/5";
 
 std::string quoted(const std::string& value) { return json::quote(value); }
 

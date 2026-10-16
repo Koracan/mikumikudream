@@ -1112,7 +1112,7 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
                          % (proc.returncode, proc.stderr.decode("utf-8", "replace")[-300:]))
         self.assertEqual(proc.stdout, b"", "a refusal wrote a reading to stdout: %r" % proc.stdout)
         text = proc.stderr.decode("utf-8", "replace")
-        self.assertIn("no live window", text, "the refusal does not say what is missing: %s" % text[-300:])
+        self.assertIn("no live host", text, "the refusal does not say what is missing: %s" % text[-300:])
         self.assertEqual([normalized_path(item) for item in (tried_locations(text) or [])],
                          [normalized_path(wanted)],
                          "the refusal has to name **every** location it tried (the port file under the data root "
@@ -1128,7 +1128,7 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
                          % (proc.returncode, proc.stderr.decode("utf-8", "replace")[-300:]))
         self.assertEqual(proc.stdout, b"", "a refusal wrote a reading to stdout: %r" % proc.stdout)
         text = proc.stderr.decode("utf-8", "replace")
-        self.assertIn("no live window", text, "the refusal does not say what is missing: %s" % text[-300:])
+        self.assertIn("no live host", text, "the refusal does not say what is missing: %s" % text[-300:])
         self.assertEqual([normalized_path(item) for item in (tried_locations(text) or [])],
                          [normalized_path(broken_wanted)],
                          "the refusal has to name the port file it looked for under that tree's data root; got %r"

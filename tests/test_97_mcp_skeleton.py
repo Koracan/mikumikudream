@@ -523,7 +523,7 @@ class BothShimsWorkOnPathAloneTest(unittest.TestCase):
                          % fold(as_text(ps_proc.stderr)))
         self.assertEqual(bash_proc.stdout, b"")
         self.assertEqual(ps_proc.stdout, b"")
-        self.assertIn("no live window", as_text(ps_proc.stderr), fold(as_text(ps_proc.stderr)))
+        self.assertIn("no live host", as_text(ps_proc.stderr), fold(as_text(ps_proc.stderr)))
 
     def test_an_unknown_subcommand_is_not_a_refusal(self):
         for label, proc in (("bash", run_bash_shim(self.package, ["nope"])),
@@ -551,9 +551,9 @@ class NoLiveWindowTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 2, fold(as_text(proc.stderr)))
         self.assertEqual(proc.stdout, b"", "a refusal wrote a reading to stdout: %r" % proc.stdout)
         text = as_text(proc.stderr)
-        #   票 06（包装程序这一半）：这句点的就是**成因一** —— 没有活着的窗口在发布控制端口
-        #   （而不是"端口收不下"，那是另一句里的另一半，见下面那条判据）。
-        self.assertIn("no live window is publishing a control port", text, fold(text))
+        #   这句点的就是**成因一** —— 没有人在发布控制端口（而不是"端口收不下"，那是另一句里的另一半，
+        #   见下面那条判据）。
+        self.assertIn("no live host is publishing a control port", text, fold(text))
         self.assertIn(normalized_path(os.path.join(self.data, "config", PORT_FILE_NAME)),
                       normalized_path(text),
                       "the refusal has to name the port file it looked for: %s" % fold(text))
@@ -576,8 +576,8 @@ class NoLiveWindowTest(unittest.TestCase):
                       % fold(text))
         #   票 06（包装程序这一半）：连不上有**两种成因**，这一句必须两种都说 —— 指着一位没人监听
         #   的端口时两种都还在可能里（没人发行过它 / 端口这一刻收不下），不许吞成一句"什么都没有"。
-        self.assertIn("no live window", text,
-                      "the refusal does not name the first cause (no live window is publishing it): %s"
+        self.assertIn("no live host", text,
+                      "the refusal does not name the first cause (no live host is publishing it): %s"
                       % fold(text))
         self.assertIn("cannot take this connection", text,
                       "the refusal does not name the second cause (the port cannot take this connection"

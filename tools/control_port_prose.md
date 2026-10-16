@@ -124,7 +124,11 @@ and mmdm.invoke_operator('appearance')). A cell nobody named is absent - not an 
 the copy of an older answer - so an answer never has to be compared with the one before it to know
 which cells are real. The readings the panels hold, the phase accumulations and the window's own
 readings are the three on-demand blocks above (the widgets request, the phases request and the window
-request), and they are absent from every answer that is not the one request which asks for them.
+request), and they are absent from every answer that is not the one request which asks for them. The
+session's own state is not one of those blocks, and it carries no cell that says whether a window is
+there at all: having a window is a host's own fact and not the session's, and the line under every
+request above is where a host says which requests it serves - a front end that declares no window layer
+serves no window request at all.
 
 Every reading above is read from the preview the session is in. The real-time preview is the one you
 look at: the world continues from the state it has and no scrub resets it, so it is what the person
