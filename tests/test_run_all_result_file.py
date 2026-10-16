@@ -54,7 +54,11 @@ class FailingProbeTest(unittest.TestCase):
         self.assertTrue(True)
 '''
 
-HEADER_KEYS = ("tier", "jobs", "pattern", "exe", "exe-mtime", "stale", "utc", "load")
+HEADER_KEYS = ("tier", "jobs", "pattern", "exe", "exe-mtime", "stale", "utc")
+
+#: 文件头**不许**有的那一格（票 load/04）：跑一趟档位不必先回答「这台机器当时忙不忙」。
+#: 负载声明整个退场 —— 结果文件头不再要求人声明任何东西（那件事属于测量，不属于判定）。
+HEADER_KEYS_NOBODY_HANDS_IN = ("load",)
 
 #: 一条 [CASE] 行的形状：稳定前缀 + 模块 + 用例名 + 判决 + 耗时（+ 可选的第一条理由）。
 CASE_ROW = re.compile(r"^\[CASE\] module=(?P<module>\S+) case=(?P<case>\S+) status=(?P<status>\S+) "
@@ -160,8 +164,9 @@ class ResultFileContractTest(unittest.TestCase):
             self.assertTrue(line.startswith(("[FAIL] ", "[ERROR] ", "[UNKNOWN] ")),
                             "apart from the summary only naming lines are allowed: %r" % line)
 
-        for key in HEADER_KEYS:
-            self.assertRegex(body, r"(?m)^%s = " % re.escape(key))
+        self.assertEqual(header_cell_problems(body), [], "the file header is not the one this"
+                         " criterion says a run leaves behind (a missing cell, or a cell that asks a"
+                         " human to declare something): %s" % body.split("[RESULT-BEGIN]")[0])
 
         counts = harness.result_line(proc)
         self.assertIn("passed 4", counts)
@@ -179,6 +184,28 @@ class ResultFileContractTest(unittest.TestCase):
         self.assertIn("Traceback (most recent call last)", body,
                       "the full tracebacks of failures and errors have to be in the file")
         self.assertIn("deliberately red: this case is supposed to fail", body)
+
+    def test_a_hand_written_load_cell_in_the_header_is_red_and_named(self):
+        """反证（票 load/04）：把「load= 由人写一句」那一格注入回文件头 ⇒ 判据必须红并点名它。
+
+        负载声明退场之后，结果文件头里**不许**再有那样一格 —— 这一条就是那句话的会红路径：
+        注入回去的那一格还是 runner 自己渲染的（改的是它自己那一行），不是本模块拼的文本。
+        """
+        repo = harness.make_repo("header-load", {"test_aaa_green.py": harness.trivial_module()},
+                                 edits=[('        ("stale", stale_reason),\n'
+                                         '        ("utc", utc_stamp()),',
+                                         '        ("stale", stale_reason),\n'
+                                         '        ("utc", utc_stamp()), ("load", "one bench run alone"),')])
+        proc = harness.run(repo)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        body = harness.result_body(proc)
+        self.assertIn("load = one bench run alone", body,
+                      "the injected cell is not in the file header, so this falsification proves"
+                      " nothing: %s" % body.split("[RESULT-BEGIN]")[0])
+        problems = header_cell_problems(body)
+        self.assertTrue(any("load" in problem for problem in problems),
+                        "a header carrying a hand-written load cell has to be judged red and named:"
+                        " %s" % problems)
 
     def test_the_failing_case_is_named_on_stdout_with_its_first_reason_line(self):
         repo = harness.make_repo("named-failure", {"test_aaa_fail.py": FAILING})
@@ -669,6 +696,24 @@ def header_keys(body):
         if " = " in line:
             keys.append(line.split(" = ", 1)[0].strip())
     return keys
+
+
+def header_cell_problems(body):
+    '''文件头那几格：该在的在，**不许**有人手写的那一格。-> [判词]
+
+    两个方向都判：少一格 = 读的人拿不到那件事；多一格 `load = …` = 跑一趟档位又要人回答
+    「这台机器当时忙不忙」（负载声明退场，票 load/04）。
+    '''
+    keys = header_keys(body)
+    problems = []
+    for key in HEADER_KEYS:
+        if key not in keys:
+            problems.append("the file header carries no %s cell" % key)
+    for key in HEADER_KEYS_NOBODY_HANDS_IN:
+        if key in keys:
+            problems.append("the file header still carries a hand-written %s cell: a tier run must not"
+                            " ask anyone whether this machine was busy" % key)
+    return problems
 
 
 class RunLabelAndScopePerModeTest(unittest.TestCase):

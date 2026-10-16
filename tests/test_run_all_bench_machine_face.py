@@ -18,15 +18,16 @@
     `--mmdm <exe>` **隐含 --no-build** 并自己报一行，flag 缺值 / 不认识的参数也被点名拒绝；
     而 runner 那一段退出码（10..14）由入口**原样转交** —— 两边不许各写一份那张表。
  2. **结果文件有那几行**：人读那一份必须有机器前提那几格（平台 / 核数 / CPU 频率与电源策略 /
-    醒着 / load= / 被量二进制的 sha256），每条待测项一行 `[ITEM]`（带它逐字那条命令行），
+    醒着 / 这一跑自己量的那条标定 / 被量二进制的 sha256），每条待测项一行 `[ITEM]`（带它逐字那条命令行），
     名下至少一条 `[READING] duration_ms`；机读那一份与它**同源**（同一个记录器）。
  3. **收集真的收了两条，且它们没并行**：`[ITEM]` 行的条数、每一条各自的进程、以及两条的
     `[start_ms, end_ms]` 不许重叠（bench 自己就是那个安静括号）。
  4. **runner 自己的 CLI 也是缝**：不认识的参数被点名拒绝（rc=14）；一条机器前提真的量不出来
     => 红，且用「前提缺」那一个码（10），红里点名缺的是哪一格。
  5. **机器前提是硬的**：一格量不出来 ⇒ **拒绝跑** —— 判词逐格点名「哪一格、该给什么」、退出码是
-    bench 那一段的 10、**不写结果文件**、一条待测项都不起。load= 那一格用真实触发（环境里没声明），
-    其余每一格各自把前提那一处弄坏试一次。
+    bench 那一段的 10、**不写结果文件**、一条待测项都不起。触发物**不是「人忘了声明」**（前提里已经没有
+    那样一格了）：是**某一格自己的生产者**说它量不到 —— 这一次用窗口那一份二进制不在盘上（那一格
+    真的量不出来），再让每一格各自把前提那一处弄坏试一次。
  6. **待测项身份是软的**：身份那四格（逐字命令行 / 哪一份预览 / 世界从哪一帧起）缺哪一格 ⇒ 那一条
     读数**进文件但标 invalid** 并点名它，同跑其余照出 —— 一份完整跑（invalid=0）与一条 invalid
     读数（invalid=1）在文件里读得出是两回事。
@@ -64,22 +65,18 @@ BENCH_RUNNER_PARTS = ("registry.py", "report.py", "premises.py", "run_bench.py")
 #: 于是 window-exe 那一格在假树里走的是**同一条**解析，不另立一套。
 WINDOW_PARTS = ("test_13_gui_shell.py",)
 TOOL_PARTS = ("dsh_root.py",)
-#: load= 那一格的变量名：跑的人敲的就是这一个（bench 自己用的是 tests/run_all_collect.py 的 LOAD_ENV）。
-LOAD_VAR = "MMDM_TEST_LOAD"
-#: 夹具自己声明的那一句「当时有没有别的活」：两条假待测项、不起产品、不起窗口。
-FIXTURE_LOAD = "one bench run alone (the bench self-test's own fixture: two probe items, no product)"
 #: 入口脚本自己 import 的那几份（pin 前置 + 被量二进制的 sha256）。
 ENTRY_PARTS = (os.path.join("tools", "pinned_python.py"),
               os.path.join("tools", "verify_python_pin.py"),
               os.path.join("tools", "hashing.py"))
-#: `load=` 那一格的判词与变量名的唯一实现（bench 不许自己再造一句）。
-LOAD_PREMISE_PARTS = ("run_all_report.py", "run_all_collect.py", "run_all_graph.py", "tmp_root.py")
+#: 窗口那一格解析时 import 到的那几份支持模块（临时目录那条路只有一份实现：tests/tmp_root.py）。
+WINDOW_SUPPORT_PARTS = ("tmp_root.py",)
 
 TMP = tmp_root.tmp_dir("bench-machine-face")
 
 #: 头里那几格前提都要在（spec 的第二章 + 票 02：被量二进制有**两份** —— 命令行那一份与窗口那一份）。
-PREMISE_KEYS = ("platform", "cpu-count", "cpu-frequency", "power-policy", "machine-awake", "load",
-                "exe", "exe-sha256", "window-exe", "window-exe-sha256")
+PREMISE_KEYS = ("platform", "cpu-count", "cpu-frequency", "power-policy", "machine-awake",
+                "calibration", "exe", "exe-sha256", "window-exe", "window-exe-sha256")
 ITEM_ROW = re.compile(r"^\[ITEM\] item=(?P<item>\S+) module=(?P<module>\S+) "
                       r"command=(?P<command>.*?) pid=(?P<pid>\S+) rc=(?P<rc>\S+) "
                       r"start_ms=(?P<start>\d+) end_ms=(?P<end>\d+) "
@@ -130,7 +127,7 @@ def make_fake_bench(name):
                     os.path.join(repo, "mise-tasks", "bench.py"))
     for part in ENTRY_PARTS:
         shutil.copyfile(os.path.join(ROOT, part), os.path.join(repo, part))
-    for part in LOAD_PREMISE_PARTS:
+    for part in WINDOW_SUPPORT_PARTS:
         shutil.copyfile(os.path.join(HERE, part), os.path.join(repo, "tests", part))
     for part in WINDOW_PARTS:
         shutil.copyfile(os.path.join(HERE, part), os.path.join(repo, "tests", part))
@@ -149,16 +146,16 @@ def make_fake_bench(name):
 
 
 def bench_env(repo, extra=None):
-    """假树里那一跑的环境：那三格前提由夹具**点名**给（被量二进制、窗口二进制、load=）。
+    """假树里那一跑的环境：那两格（窗口二进制与它的 Qt 根）由夹具**点名**给。
 
-    这里不许让跑它的那台机器插话：MMDM_GUI_EXE / MMDM_QT_ROOT / MMDM_TEST_LOAD 三格一律按假树
-    重给 —— 外头真机设了什么，这一跑都看不见。缺前提那一半的判据靠 extra 把它们逐一摘掉。
+    这里不许让跑它的那台机器插话：MMDM_GUI_EXE / MMDM_QT_ROOT 一律按假树重给 —— 外头真机设了
+    什么，这一跑都看不见。缺前提那一半的判据靠 extra 把它们逐一摘掉（前提里已经没有「要人声明」
+    的那一格了：每一格都由它自己的生产者量，量不到就说量不到）。
     """
     env = dict(os.environ)
     env["MMDM_PYTHON_ROOT"] = PYTHON_PREFIX
     env[GUI_EXE_ENV] = os.path.join(repo, "build", "mmdm_gui.exe")
     env[QT_ENV] = os.path.join(repo, ".dsh", "qt", QT_VERSION, QT_ARCH)
-    env[LOAD_VAR] = FIXTURE_LOAD
     for key, value in (extra or {}).items():
         if value is None:
             env.pop(key, None)
@@ -167,9 +164,24 @@ def bench_env(repo, extra=None):
     return env
 
 
+def without_the_window_binary(repo):
+    """让**窗口那一格真的量不出来**：把那一份二进制从盘上拿掉，夹具替它指路的那一格也摘掉。
+
+    于是「窗口那一份在哪」由**那一格自己的生产者**回答（premises.py 走的是
+    tests/test_13_gui_shell.py 那一份解析）：盘上没有、也没人指路 ⇒ 它交回「量不到」。
+    -> 这一跑要摘掉的那一件环境（交给 run_runner / run_entry 的 extra）。
+    """
+    path = os.path.join(repo, "build", "mmdm_gui.exe")
+    if not os.path.isfile(path):
+        raise AssertionError("the fixture no longer writes the window binary this criterion removes"
+                             " (%s)" % path)
+    os.remove(path)
+    return {GUI_EXE_ENV: None}
+
+
 #: 机器前提那几格：spec 第二章那六格 + 被量二进制的两份（命令行那一份 + 窗口那一份）。
-PREMISE_CELLS = ("platform", "cpu-count", "cpu-frequency", "power-policy", "machine-awake", "load",
-                 "exe", "exe-sha256", "window-exe", "window-exe-sha256")
+PREMISE_CELLS = ("platform", "cpu-count", "cpu-frequency", "power-policy", "machine-awake",
+                 "calibration", "exe", "exe-sha256", "window-exe", "window-exe-sha256")
 #: 一格前提被「弄坏」时它交回的那两句话（判据要能点名它们）。
 BROKEN_VALUE = "cannot be measured (the fixture broke this cell)"
 BROKEN_NEED = "give this fixture the cell it cannot measure"
@@ -433,7 +445,6 @@ class TheRunnerResultFileTest(unittest.TestCase):
         self.assertIn("exe-sha256", header,
                       "the header has to name exactly which binary was measured: %s" % body)
         self.assertRegex(header.get("exe-sha256", ""), SHA256_ROW, header.get("exe-sha256"))
-        self.assertIn("load", header)
         rows = item_rows(body)
         self.assertEqual([row["item"] for row in rows], ["probe_first", "probe_second"],
                          "one [ITEM] line per collected item: %s" % body)
@@ -616,16 +627,30 @@ class TheRunnerCliRefusalTest(unittest.TestCase):
 class TheMachinePremiseIsHardTest(unittest.TestCase):
     """机器前提缺一格 ⇒ 拒绝跑：具名、非零（bench 那一段的 10）、不进读数、**不写结果文件**。"""
 
-    def test_a_run_without_the_declared_load_is_refused_and_names_what_to_give(self):
-        repo = make_fake_bench("premise-load")
-        results = os.path.join(repo, "out")
-        rc, out = run_runner(repo, "--results", results, env={LOAD_VAR: None})
+    def test_every_cell_measuring_is_green_and_one_cell_that_cannot_is_refused_by_name(self):
+        """一格**真的**量不出来（不是「人忘了声明」）⇒ 具名拒绝；同一棵树里每格都量得到 ⇒ 绿。
+
+        控制臂与反证跑的是**同一棵**假树，只差窗口那一份二进制在不在盘上：在 ⇒ 前提齐了、这一跑
+        真的量下去（绿 + 两份读数落下）；不在（也没人替它指路）⇒ 那一格自己的生产者说它量不到。
+        判据要的是那三样：判词点名**那一格**、退出码是 bench 那一段的 10、**不写结果文件**、
+        一条待测项都不起。
+        """
+        repo = make_fake_bench("premise-window-missing")
+        green, refused = os.path.join(repo, "out-green"), os.path.join(repo, "out-refused")
+        rc, out = run_runner(repo, "--results", green)
+        self.assertEqual(rc, 0, "with every cell measurable this run is green: %s" % out)
+        self.assertEqual(len(result_files(green)), 2,
+                         "a green run leaves its two files: %s" % result_files(green))
+
+        rc, out = run_runner(repo, "--results", refused, env=without_the_window_binary(repo))
         self.assertEqual(rc, bench_exit("EXIT_PREMISE_MISSING"), out)
-        self.assertIn("load cannot be measured for this run", out,
-                      "the red has to name the cell that is missing: %s" % out)
-        self.assertIn(LOAD_VAR, out, "the red has to say what to give: %s" % out)
-        self.assertEqual(result_files(results), [],
-                         "a refused run wrote a result file anyway: %s" % result_files(results))
+        self.assertIn("window-exe cannot be measured for this run", out,
+                      "the red has to name the cell that cannot be measured: %s" % out)
+        self.assertIn(GUI_EXE_ENV, out, "the red has to say what to give for it: %s" % out)
+        self.assertEqual(result_files(refused), [],
+                         "a refused run wrote a result file anyway: %s" % result_files(refused))
+        self.assertIn("no result file was written", out,
+                      "the refusal has to say that it left no reading behind: %s" % out)
         self.assertNotIn("[FILE] ", out, "it refused and reported a result file anyway: %s" % out)
         self.assertNotIn("bench item ", out, "it refused and started measuring anyway: %s" % out)
 
@@ -653,10 +678,10 @@ class TheMachinePremiseIsHardTest(unittest.TestCase):
                 self.assertEqual(result_files(results), [], result_files(results))
 
     def test_the_entry_point_passes_the_missing_premise_refusal_through(self):
-        repo = make_fake_bench("entry-premise-load")
-        rc, out = run_entry(repo, "--no-build", env={LOAD_VAR: None})
+        repo = make_fake_bench("entry-premise-window")
+        rc, out = run_entry(repo, "--no-build", env=without_the_window_binary(repo))
         self.assertEqual(rc, bench_exit("EXIT_PREMISE_MISSING"), out)
-        self.assertIn("load cannot be measured for this run", out, out)
+        self.assertIn("window-exe cannot be measured for this run", out, out)
         self.assertNotIn("[OK] bench", out)
 
 

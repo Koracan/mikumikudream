@@ -8,9 +8,9 @@ import json
 import os
 import time
 
-from run_all_collect import (COMPARE_NOTE, DEFAULT_PATTERN, LOAD_ENV, RESULTS_DIRNAME, STAGE_MARK,
+from run_all_collect import (COMPARE_NOTE, DEFAULT_PATTERN, RESULTS_DIRNAME, STAGE_MARK,
                              WINDOW_COLD_START_BUDGETS, WORKER_TIMEOUT_ENV, WORKER_TIMEOUT_SECONDS,
-                             buckets_text, case_count, cpu_count, perf_target_text, run_label)
+                             buckets_text, case_count, perf_target_text, run_label)
 from run_all_graph import fmt_time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -58,14 +58,6 @@ def jsonl_path(path):
     文件名只换后缀 ⇒ 两份一定指的是同一次运行（同一个 UTC 戳 / 同一档 / 同一个并发度）。
     """
     return os.path.splitext(path)[0] + ".jsonl"
-
-
-def load_premise():
-    explicit = os.environ.get(LOAD_ENV)
-    if explicit:
-        return explicit
-    return ("not declared (cpu_count=%d; whoever ran this should use $%s to state whether there was other load at the time, "
-            "otherwise this number cannot be compared with another machine or another moment)" % (cpu_count(), LOAD_ENV))
 
 
 def block_membership_diff(ran, planned):
@@ -694,7 +686,6 @@ def build_header(args, mmdm, stale_reason, jobs, actual_jobs, collected, not_run
         ("exe-mtime", fmt_time(os.path.getmtime(mmdm))),
         ("stale", stale_reason),
         ("utc", utc_stamp()),
-        ("load", load_premise()),
         #   生效值，不是常量：被人用口子改过的那一次也要能看出来（值后面就写着是谁改的）。
         ("perf-target", perf_target_text()),
         ("prestage", "ran once: %s" % prestage.get("command") if prestage.get("ran")

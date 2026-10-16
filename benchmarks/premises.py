@@ -21,9 +21,9 @@
   电源策略问 powercfg /getactivescheme（它的 GUID + 名字）；
 * 机器醒着：一次**真实**的探针 —— 隔一小段同时读墙钟与单调钟，两者之差就是「这一小段里
   系统睡过去 / 时钟被调过」的量；差值在容差内才算醒着，并把两个数与容差一并写下来；
-* load=：**复用既有的那一个变量名**（tests/run_all_collect.py 的 LOAD_ENV）与它的
-  那一句判词（tests/run_all_report.py 的 load_premise()）——  bench 与 test 的结果文件
-  因此说着同一句话，「当时有没有别的活」由跑的人当面声明，不由 runner 自己猜；
+* 标定：**这一次跑自己量的一条读数** —— 一段固定的纯算术（不读文件、不起进程、不睡）连量几轮，
+  取最快的那一轮：同一份工作量在这台机器上花多少毫秒。它**只记不判**（绝对读数随机器变），
+  是给读的人的尺 —— 同一次跑别的读数可以摆在它旁边看，而「这台机器当时忙不忙」不必由人声明；
 * 被量二进制：**两份**。exe / exe-sha256 是命令行那一份（--mmdm 给的那一个，缺省是入口
   建出来的开发版），window-exe / window-exe-sha256 是**窗口那一族真正被量的那一份**
   （tests/test_13_gui_shell.py 的 gui_environment()：benchmarks/read_only_session_actions.py
@@ -48,6 +48,11 @@ import hashing  # noqa: E402 —— 全仓唯一一份 sha256 实现（tools/has
 #: 「机器醒着」的那一次探针：隔多久、容差多少。两个数都写进文件，读的人自己判。
 AWAKE_PROBE_SECONDS = 0.25
 AWAKE_PROBE_TOLERANCE_SECONDS = 0.05
+
+#: 标定那一段**固定**的纯算术：多少步、连量几轮。两个数都写进文件头，读的人自己掂量。
+#: 它是一把尺而不是判决：绝对值随机器变，所以**只记不判**（判它就等于把那台机器有多快判进结论）。
+CALIBRATION_STEPS = 200000
+CALIBRATION_ROUNDS = 5
 
 #: 窗口那一族二进制的解析结果只算一次（一次跑一个答案；失败也记住，免得反复去问 git 与磁盘）。
 _WINDOW = None
@@ -168,28 +173,40 @@ def awake_cell():
             " not usable")
 
 
-def load_premise():
-    """load= 那一格：**既有的那一份**实现与既有的那一个变量名（tests/run_all_report.py）。"""
-    from run_all_report import load_premise as existing
-    return existing()
+def calibration_work(steps):
+    """标定那一份**固定**的纯算术：不读文件、不起进程、不睡，只把那个整数序列推下去。
+
+    交回最后那个值（有人用，它就不是死代码），但读数本身是**外面**掐的那两下。
+    """
+    value = 12345
+    for _index in range(steps):
+        value = (value * 1103515245 + 12345) & 0x7FFFFFFF
+    return value
 
 
-def load_env_name():
-    """那一个变量名的唯一实现（tests/run_all_collect.py 的 LOAD_ENV）—— bench 不另起一个名字。"""
-    from run_all_collect import LOAD_ENV
-    return LOAD_ENV
+def calibration_rounds():
+    """同一份工作量在本机上的几轮读数（毫秒，perf_counter）。-> [float, ...]"""
+    readings = []
+    for _round in range(CALIBRATION_ROUNDS):
+        began = time.perf_counter()
+        calibration_work(CALIBRATION_STEPS)
+        readings.append((time.perf_counter() - began) * 1000.0)
+    return readings
 
 
-def load_cell():
-    name = load_env_name()
-    declared = os.environ.get(name, "").strip()
-    value = load_premise()
-    if not declared:
-        return (False, value,
-                "declare what else was running while this run measured, with $%s, e.g."
-                ' %s="one bench run alone" (an empty declaration is not a declaration: nothing'
-                " would tell the next reader whether the machine was quiet)" % (name, name))
-    return True, value, ""
+def calibration_cell():
+    """标定那一格：**这一次跑自己**量的读数（取最快的一轮 —— 最少被别的活碰到的那一轮）。
+
+    它是一把尺而不是判决：同一份工作量在这台机器上花多少毫秒，读的人拿它把同一次跑的别的读数
+    摆到旁边看。绝对读数随机器与当时有多忙而变，所以**只记不判**（这里没有门槛、没有上界）。
+    """
+    readings = calibration_rounds()
+    return (True,
+            "%.3f ms fastest of %d runs of a fixed %d-step integer loop (perf_counter);"
+            " rounds: %s ms -- this run's own calibration, recorded so a reader can place every"
+            " other reading of this run beside it (a reading, never a verdict)"
+            % (min(readings), len(readings), CALIBRATION_STEPS,
+               ", ".join("%.3f" % value for value in readings)), "")
 
 
 def exe_cell(exe):
@@ -264,7 +281,7 @@ def collect(exe):
         _cell("cpu-frequency", cpu_frequency_cell()),
         _cell("power-policy", power_policy_cell()),
         _cell("machine-awake", awake_cell()),
-        _cell("load", load_cell()),
+        _cell("calibration", calibration_cell()),
         _cell("exe", exe_cell(exe)),
         _cell("exe-sha256", exe_sha_cell(exe)),
         _cell("window-exe", window_exe_cell()),

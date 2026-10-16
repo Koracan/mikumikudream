@@ -85,8 +85,10 @@ BENCH_EXIT_SEGMENT = ((EXIT_PREMISE_MISSING, "a machine premise is missing"),
 #: cpu-model 不在表里 —— 它只帮读的人认机器，不是判据要的那一格。
 #: exe / exe-sha256 是命令行那一份（--mmdm 那个），window-exe / window-exe-sha256 是窗口那一族
 #: 真正被量的那一份：一份 sha 说不清"这些数是谁产的"（见 benchmarks/premises.py 的抬头）。
-PREMISE_KEYS = ("platform", "cpu-count", "cpu-frequency", "power-policy", "machine-awake", "load",
-                "exe", "exe-sha256", "window-exe", "window-exe-sha256")
+#: calibration 是这一跑**自己量**的那条标定读数（负载声明退场之后，前提里不再有要人写的一格）：
+#: 它只记不判，量与不量得到由它自己的生产者回答。
+PREMISE_KEYS = ("platform", "cpu-count", "cpu-frequency", "power-policy", "machine-awake",
+                "calibration", "exe", "exe-sha256", "window-exe", "window-exe-sha256")
 
 #: 一条待测项的**身份**（答案对象里那四格，spec §二）：逐字命令行 + 哪一份预览 + 世界从哪一帧起。
 #: 门的形状只有一条：**这四格在、且非空**。内容是待测项自己的话 —— 一条待测项可以一次跑两条臂，

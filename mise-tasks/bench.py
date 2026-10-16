@@ -26,8 +26,8 @@ tests/test_run_all_bench_*.py 里（与 tests/test_tools_mise_test.py 判本入�
         1  pinned CPython 不在 / pin 不符 / pin 校验器不在（与测试入口同一件事，同一个码）
         2  构建失败（与测试入口同一件事，同一个码）
         6  参数被点名拒绝（构建参数、不认识的名字、flag 缺值 —— 与测试入口同一族判词）
-       10  a machine premise is missing（机器前提缺一项 ⇒ **拒绝跑**：什么都不量、不进读数、
-           不写结果文件；判词逐格点名缺的是哪一格、该给什么）
+       10  a machine premise is missing（某一格前提**量不出来** ⇒ **拒绝跑**：什么都不量、不进读数、
+           不写结果文件；判词点名那一格、该给什么）
        11  a benchmark item handed back no reading（崩了 / 超时 / 答案里没有 duration_ms）
        12  an item's identity is missing or disagrees with its declaration（逐字命令行 / 哪一份
            预览 / 世界从哪一帧起）⇒ 那条读数标 invalid 并带上为什么，同跑其余照出

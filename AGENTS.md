@@ -10,7 +10,7 @@ MikuMikuDream: MikuMikuDance 的编辑、预览、烘焙管线，GUI + CLI。
 mise run build              # 配置 + 构建开发版 -> build/mmdm.exe
 mise run test [--tier full|--no-build] # 日常不带参数执行快速档，发布与收尾 --tier full 执行全量档
 mise run test --tier self-test          # 只跑对仓库里非产品那一半（测试机器 + 读数机器）的测试，改动涉及它们时使用
-mise run bench              # 跑一次 bench 并留下读数；跑之前先声明 MMDM_TEST_LOAD -> build/bench-results/（一跑一份，人读 + 同名机读孪生）
+mise run bench              # 跑一次 bench 并留下读数 -> build/bench-results/（一跑一份，人读 + 同名机读孪生）
 mise run pack               # 便携构建 + 判据 + zip
 mise run portable-build     # 只构建便携版，不打包
 mise run clean              # 清理 .dsh/ 与 build/ 下的临时文件（白名单之外全删；默认只打印计划）
