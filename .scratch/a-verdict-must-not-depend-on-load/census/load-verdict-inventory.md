@@ -218,3 +218,25 @@
 ⇒ **一条判据的判定由「内核里那具尸体还有没有句柄」决定**，而那是同机的别人在决定的。这与 A/B/D 同族：前提是**借来的**（进程号的回收时机、尸体的存活时长）。
 
 归属：**票 09**（共享资源每臂独占）。修法方向：判的是**承诺**（「第二次收许不许动手」＋「那三种『什么都没做』的结局各自被点名」），不是那具尸体当时在不在；不许把期望放宽成「随便一个非 COLLECTED」，也不许 skip。
+### 补记（2026-10-17）：两条一次性的 help 页短读（**含糊处**，不装作能判）
+
+两趟集成读数里各出现**一条、只出现一次、复现不出来**的红，形状是同一个：**判据拿到的 help 页少了一截**。
+
+| 读数 | 判据 | 原文 |
+| --- | --- | --- |
+| `build/test-results/20261016T173554Z-fast-j8.txt` | `test_84_api_json_exit.TheDeclaredSetsAreTwoWayTest.test_every_operator_documents_exactly_the_parameters_it_declares` | `mmdm --help ik_takeover_probe -> rc=0 (stdout 0 characters in all; stderr: (empty))` |
+| `build/test-results/20261016T174502Z-fast-j8.txt` | `test_132_typed_operator_parameters.TheHelpRendersTheTypeTheExitDeclaresTest.test_every_operator_help_renders_the_type_the_exit_declares` | `the help of collapse does not render the parameter pmx_ik_fold at all`（该例 elapsed **0.003 s** ⇒ 那份读数是在 `setUpClass` 里一次读完的，比较这一步只是查表） |
+
+**我排除掉的**（原文都在上面的读数里）：
+
+- 不是那个算子本身：`build/mmdm.exe --help ik_takeover_probe | wc -c` = 1269；`--help collapse | grep -c pmx_ik_fold` = 2。
+- 不是负载下的截断：**96 次** `--help`（4 个算子 × 24，16 路并发 + 8 个 CPU 烧机）逐次哈希**全同**；24 路并发 24/24 全同。
+- 不是判据那边的缓存/共享状态：`help_param_table()` 是纯函数（`tests/test_27…:227`），无缓存、无模块级可变状态。
+- 不是环境串味：每个块是**独立进程**，跑档位设的 `MMDM_EXE`（`tests/run_all.py:662`）指的就是本树那份 `build/mmdm.exe`；`test_71` 改的那个 `MMDM_EXE` 只在它自己那个块里。
+- 不是二进制被重链：两条读数前后 `build/mmdm.exe` 的 mtime 都没变（14:08Z 那一份）。
+
+⇒ **命名而不断言**：形状是「一次 `--help` 子调用回来的输出短了一截（甚至 0 字符）而 rc=0」，机制**没能复现**。处置：
+
+1. 记在这里（含糊处），**不当成绿、也不当成产品坏**；
+2. 两条判据所属的那一族要**先验证读数自己的形状**再让读数决定判决：拿到的 help 页少了该有的行 / 是空的 ⇒ 判词说「**这次读回来的 help 页短了一截**（点名算子、拿到多少字符、期望哪些行）」，而不是说「产品没渲染那个参数」；
+3. **新票 14** 做第 2 条（见 `issues/14-…`）；票 12 的全量档那一趟会再多一次观测机会。

@@ -17,3 +17,10 @@
 
 - [ ] `tests/test_133_the_first_windowless_host.py:798-805` 那第二半（「同一份凭据收第二次 ⇒ GONE」）改成判**承诺**：不许有第二次动手，并且那三种「什么都没做」的结局（`GONE` / `SOMEONE_ELSE` / `UNKNOWN`-因为尸体拒绝被终止）**各自被点名**、各自算「没动手」；严格的那一半（`COLLECTED` 或任何一次真动手 ⇒ 红）留着。
   - 现场（快档 -j 8）：`AssertionError: 'unknown' != 'gone'` / `pid 190716 could not be terminated (Win32 error 5), so nothing was collected`；机制与读数见 `census/load-verdict-inventory.md` 的「补记」那一节。
+## tech lead 复核与收账（landed，含后续那一笔）
+
+**Status: landed** —— main 上两笔 `5ba0dfb9`（本体）+ `4365cdb7`（后续：那个号搬进 `windowless_host_support`）。
+
+- **我独立复核的**：①`free_port` 全仓只有 `test_133` 用过（grep：定义 + 注释，别处没有）⇒ 「全部调用点跟着改」的射程就是 `test_133` 的三处 + `test_136` 的三条陈旧臂，它没有漏掉谁；②新契约的判据与反证成对（放掉号 ⇒ 7 条红，每条点名号与「谁都能拿走它」）；③进程号那条臂的四格控制（gone / someone-else / unknown 各算「没动手」，`collected` 与**没被点名**的答案各红）＋两条注入各红一次 —— 正是我要的那对反证；④`test_133` 1399 行、`windowless_host_support` 222 行，都在阈值内，且搬走那块与原来**逐字节相同**（它拿 `git show HEAD~1 | sed` 对 diff 为空作证，我抽看了两处 import 顺序也通）。
+- **我拍的**：①**号握在相邻回环地址上**（子进程照旧 bind `127.0.0.1:N`）—— **认**，理由：它保住了那三条臂的形状与 S2 那条死后读数，而且靠的是一条**量过**的性质（握着 `127.0.0.2:N` 时四万次 `bind(0)` 从未发出这个号）；②**契约比票面那句更强**（交出去那一下不松开，只有 `release()` 放）—— **认**：三条陈旧臂的前提要它整条臂都握着；③`UNKNOWN` 整值算「没动手」—— **认**（两个子形状都意味着什么都没做；再细分要动 `tools/process_identity.py`，不是这一族的事）；④改动面超出「只改 ~774-833」—— **认**（helper 与它的调用点是 checkbox 2 要求的）；⑤`test_133` 1498 → **1399 行**（那一笔后续就是为这条做的）。
+- **集成读数（landed 的 main 上，我跑的）**：见票 13 那一节（两笔都在时的那一趟：自检 `330/0`、快档 `2782/0`，唯一那条红是 help 那一族的偶发，另记在 census 的「含糊处」）。
