@@ -16,3 +16,17 @@
 - [ ] **`tests/run_all_collect.py` 里描述已删臂的冷启理由串**：`test_92_kill_and_the_control_class`、`test_92_window_follows_the_port`（「a sleeping script, and an export that pumps the nested event loop」）、`test_136_the_host_lives_once_per_data_root` 那一段 —— 票 08 把那些臂按构造改写了，理由串要跟着改成**今天**的臂（先读模块自己的臂名，别照抄我这行）。这些串只挂在冷启预算的数字旁边，不影响判决，但它们是一份**在撒谎的现场描述**。
 - [ ] **票 08 报上来的残留时长型形状**：`tests/test_92_kill_and_the_control_class.py` 的 `STATUS_WITHIN_SECONDS` / `kill_seconds` 与那条长跑臂、`tests/test_92_limits_and_preferences.py` 的几处 `sleep`/deadline、`tests/test_92_window_follows_the_port.py` 空闲臂的 `time.sleep(0.6)` 与 modal 耗时下界、`tests/test_92_control_port.py` 的 `time.sleep(0.2)`、`tests/test_97_mcp_skeleton.py` 的 `run_bash_shim(timeout=300)` 与 StubPort 延迟。真属于「共用资源」的那几条按票 09 处理，其余按本票口径改。
 - [ ] **票 10 报上来的**：`tests/test_122_the_beat_clock_keeps_its_schedule.py` 里剩下的取时间处（`asked()` 的 `perf_counter`、`setUpClass` 那条 5 s 暖机 deadline + `time.sleep(0.1)`、`machine_state()` 的 `timeout=300`）；`benchmarks/` 那八处 `read_timeout` 是**票 05 漂移的调用点**（票 10 顺手删了，往后这类扫面要含 `benchmarks/`）。
+## tech lead 复核与收账（第一笔 landed；后续一笔在飞）
+
+**Status: landed（第一笔）** —— main 上一笔 `c99d8102`（142 个文件、+954/−853）。**后续一笔在飞**：`test_114` 与 `test_70` 的转换（票面的第一条勾选框是**全仓**性质，所以归本票、不另开票）。
+
+- **我独立复核的**：
+  1. **残余扫描**（我自己跑的）：判据那一半（跳过 `run_all*` / `test_run_all_*` / `test_readings_report`）里还剩 6 个文件带 `timeout=` / `read_timeout=` / `time.sleep` —— 逐处看过去：`test_92_kill:434,485`、`test_97:253`、`test_98:257`、`test_122:14,490` 全是**散文**（注释里提到「以前这里是 …」）；`test_122:226` 是发给产品跑的**载荷脚本**；真正剩下的代码只有 `test_114`（8 处）与 `test_70`（2 处）—— 与它自报的未完成清单**逐条对上，没有偷偷变薄**。
+  2. **没有把时钟换个形状带回来**：diff 里新增的 `while True` 只有两处 —— 一处在 `SPIN_SCRIPT`（发给产品跑的夹具脚本，它就该自旋）、一处在 `burst_once` 的 `while True: sock.recv(...)`（那正是「等答案读干」这个事件本身）。新增行里没有 `for attempt` / `retry` / `backoff` / `deadline` / `perf_counter`（唯一一处 `perf_counter` 是 `test_122` 那条具名豁免）。
+  3. **合并后的整档读数（我跑的）**：自检档 `330/0/0/0/0`（`build/test-results/20261016T165008Z-self-test-j8.txt`）+ 快档 `2778/0/0/0/0`（`build/test-results/20261016T165507Z-fast-j8.txt`）—— 142 个文件、451 处超时改动全在盘上，两个档位各一遍全绿。这也是对那次 `git checkout --` 事故的独立复核：若重贴丢了 hunk，这两个模块在快档里会露出来。
+- **我拍的**：
+  1. **`test_122` 的 `asked()` 豁免：认**（详见下面记进票 11 的那条）。理由：方向说清了而且是真的 —— 机器越忙采样间隔越长 ⇒ 算出来的**拍/秒更小** ⇒ 它只可能**漏**掉一次连发，不可能凭空造一个。同时记下它的代价：一条负载下会漏的判据比一条不会漏的弱，那是**分辨率上限**，必须写在人看得见的地方（它写了）；要退休它得让产品报一条绝对时间线，那是产品侧另开一票。
+  2. **`test_136` 那条理由串**：我的 dispatch 点错了 —— 那个模块买不到窗口、本来就不进预算表。它按「找不到就不编」处理了，对。
+  3. **`git checkout --` 事故**：它主动报备、按同一批 old/new 重贴、重跑 76/0，我又用整档复核过。**报备是对的**（藏着才是问题）；教训记在这里：回滚注入用 `git stash` 或先把文件拷一份，不要 `checkout --`。
+- **清点表留档**：它 `.dsh/recon06/` 下那两份表（451 处逐文件行号 + 分类表）我挪进了 `census/call-site-sweep-06.md`（253 行）—— `.dsh/` 会被 `mise run clean` 清掉，而票 11 与 ADR 都要读它。
+- **还差的**：①`test_114`（24 处 `time.*` + 8 处 `time.sleep`，四个括号的跨度都是判据自己的墙钟）与 `test_70`（全量档：`read_back()` 的重试、探针 `POLL_INTERVAL`、`watcher.samples > 200` 地板）—— 后续一笔；②13 个全量档专属模块只做了 Class 1，它们的 Class 2–4 站点在清点表的余项里，全量档由我在收尾（票 12）跑一遍。
