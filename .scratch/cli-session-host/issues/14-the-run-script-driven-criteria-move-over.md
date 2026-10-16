@@ -98,6 +98,30 @@ mmdm.exe，一个 Qt 进程都不起；起/问/收那条缝仍是 `tests/test_13
 **由此立的档位纪律**：谁握着全量档令牌跑整跑，**同机任何人（都不例外）都不跑任何档位，窄 pattern 也算**。
 本票的读数按用户新下的档位纪律只跑了**发布档 + 自检档**（快档是发布档的子集，不再重复跑）。
 
+## tech lead 复核与收账（landed）
+
+**Status: landed** —— 八笔都在 main 上（尖 `81111b9f`；前七笔是执行者的六批 + 收尾，第八笔是它被打断前最后那份票面编辑，由我代提交）。工作树 `../mmdm-wt-14` 退休。
+
+### 新基线上的复核（我做的；**这就是上面那句「复核见下面」指的那一节**）
+
+- **基线**：执行者那七笔打完时基线是 `9753d437`（**早于** `pidfix` 落地），它自己**没**rebase —— 理由是「rebase 会换二进制、把读数作废」，这个判断对。所以 **rebase 与重跑由我在落地基线上做**（`main` 当时 = `b9cf4457`，那两笔只动 `.scratch/` 文档 ⇒ **二进制不变**，新读数与旧读数的差别只可能来自 `pidfix` 那一笔）。
+- **落地基线上的读数（我跑的，令牌在我手上）**：**全量档 `3170/0/0/0/0`**（500.4s，`build/test-results/20261016T060359Z-full-j8.txt`，0 条非 pass）+ **自检档 `266/0/0/0/0`**（80.6s）。
+- **六个搬走的模块**（结果文件里逐行）：`test_104` cases=6 / `test_109` 3 / `test_125` 14 / `test_101` 3 / `test_108` 8 / `test_118` 13 —— **每一个都是 `window_cold_starts=0` 且 `window_cold_start_budget=-`**（预算行已随搬迁从表里删掉）。用例数与本票记账里的数逐个相同。
+- **两张表（我核的）**：预算 **73 行 / 合计 1649**（原 79 / 1655，六个模块各减一行）；理由表 **73 行**、类计数 **window-run 40 / interface-entry 29 / judged-shape 3 / packaged-artifact 1**（= 73，无空理由）；`WINDOWLESS_HOST_MODULES` **7 行**（这 6 + 票 08 的 `test_97`）；`grep '"script-blocked"'` = **0 处**。
+- **六份模块的 diff（我另写脚本逐行筛的）**：按 `assert` / `expect` / `Equal` / 数字比较 / 集合字面量一类模式筛 **`assertion-looking changed lines` = 0**（六份全 0）⇒ 换的确实只是**启动器**，期望值一个字节没动。
+- **它票面里那条假设：新基线上不复现 —— 与那个已修缺陷一致（这是支持，不是证明）**：前基线上两处 `test_136` rc=1（`with the claim held open` 那条臂、以及 `TheLeftoversTest.test_a_round_leaves_nothing_behind`，症状同形：`rc=1` + 两路输出都空 + 两秒内回来）＋ b4 那趟 `test_16_selection` 那块 worker rc=1 报 0 例。**落地基线上**：`test_136 cases=16 blocks=5` **五块全跑完、0 非 pass**；`test_16_selection cases=32 / 79 冷启`正常。⇒ 它指认的那处（`tests/test_133` 的按号收尾助手）**已经在 main 上被重做过**（`pidfix/01`，`d312e6d3`：凭据 = 号 + 它自己的创建时间，收前重开那个号核对、动手落在同一个句柄上），**而它那两处读数正好是那个缺陷的第二个现场**（号被回收给刚起来的短命宿主 ⇒ `taskkill /F` 收掉一个健康进程 ⇒ `rc=1` + 两路空）。我把这一条记进证据。
+
+### 我拍的四件（落账）
+
+1. **第 5 条勾不补快档**（全量档 ⊇ 快档；票面已按新纪律写清并勾上）✓
+2. **负载那一族指 `.dsh/load-family-verdicts.md`**（两张票面已删）✓
+3. **rebase + 重跑由我在落地基线上做**（理由见上：那是唯一能把「搬迁」与「pidfix」分开的基线）✓
+4. **不另立票**：它那个假设指向的按号收尾缺陷**已在 main 修掉**；产品 / 工具侧那两处（`src/cli/session_host.cpp` 手里有 `child.hProcess` 却按号 `OpenProcess`、`mmd_harness/mmd.py` 有 `Popen` 却 `taskkill /PID`）我已另立 `.scratch/killing-a-child-by-bare-pid/issues/02-…md` ✓
+
+### 一手实情
+
+执行者在**被用户打断前**已经把票面按我这四条拍板改好了（第 5 条勾的措辞、负载那族改指 `.dsh` 报告、按号收助手「已在 main 上重做」那句），只是它还没来得及写本节就断了 ⇒ 那份编辑由我**原样提交**（commit message 里注明了是它的编辑、我代提交），本节由我补上。
+
 ## Comments
 
 - 这一票只动**判据的启动器**，不动期望值：期望值变了就是搬错了。
