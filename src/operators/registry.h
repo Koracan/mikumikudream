@@ -228,9 +228,11 @@ std::string validate_params(const Operator& op, const Params& params);
 
 // 顺序（**不许换**）：
 //   1. validate_params        —— 名字 / 必填 / 值的形状          -> 非空即 InvalidParams
-//   2. 参数的适用域            —— 这一跑不履行的那个参数给了值     -> 非空即 InvalidParams
-//   3. op.flag_scope_error    —— 算子在注册时的声明（空串 = 没问题）-> 非空即 FlagScopeRefused
+//   2. op.flag_scope_error    —— 算子在注册时的声明（空串 = 没问题）-> 非空即 FlagScopeRefused
+//   3. 参数的适用域            —— 这一跑不履行的那个参数给了值     -> 非空即 InvalidParams
 //   4. op.execute             —— 只有前几步都过了才跑
+//   2 排在 3 前面的理由：算子自己那一句更具体（它说的是这一条参数在它这儿是什么），框架这一句只说得清
+//   "它属于另一条路"—— 两句都成立时先说的应当是信息多的那一句。
 // UnknownOperator 也填（那段文本以前在两条前端各拼一份，于是"两边一样"只是看起来一样）。
 enum class RunStatus {
     Ok,                // execute 跑过了；这一跑**判得怎么样**在 out.ok 里（false = 算子的判定失败）

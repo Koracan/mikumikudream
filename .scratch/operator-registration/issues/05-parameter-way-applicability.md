@@ -249,3 +249,144 @@ counts: cases=19 passed=16 failed=3 errored=0 skipped=0 unknown=0 => not green
 - 非会话那几条算子的参数适用域要改成"只有无头那条"（让框架那句接管它们各自那句拒绝）是**另一个决定**：
   它会换掉 14 个参数（ik_takeover 5 + motion_set_key 3 + motion_delete_key 3 + motion_restore_record 3）的
   用户可见措辞（信息变少），见上面 (a)。本票不选那一边。
+
+## Comments（第二轮：票 05 收尾）
+
+### 顺序：框架那句排在算子自己那条规则之后
+
+现在的 gate 顺序（一条链，写在一处）：
+
+```
+名字 -> 参数表（validate_params）-> 路的规则（① 算子自己的 flag_scope_error，② 框架的参数适用域检查）
+     -> 有没有这条入口（NoExecute / NoInvoke）-> 上下文的规则（poll / 缺窗口 / 缺会话 / 缺约束图）
+```
+
+为什么 ② 排在 ① 之后：① 那一句**更具体**（它说的是这一条参数在它这儿是什么、场景与产物从哪儿来），
+② 只说得清"它属于另一条路"—— 两句都成立时，先说的应当是信息多的那一句。这也是今天可观测的顺序：
+会话那一族从前那句"参数属于无头那一跑"来自 poll，排在 flag 适用域之后。
+
+**这一项单独落地、可证明零变化**：同一份文本矩阵（下面那一节）里，34 条用例逐字节相同 —— 只在
+`dump_bones` 那条整跑的对照臂上差了一个**产物路径**（矩阵自己给两份读数起了不同的目录名），把它排除
+之后是 0 处差异。理由也很直接：这一票之前的声明里，会落到框架那句的只有 dump_bones 的六个开关，而
+dump_bones 的 flag 适用域规则在交互那条路上答"没问题"（`src/core/flag_scope.cpp` 的
+`if (way != Way::Execute) return {};`），所以两条规则从不同时开口。
+
+### 参数 -> 声明 -> 另一条路上今天拒它的那一句（逐条对上）
+
+"诚实写法"的样子：**每一格都能指到另一条路上某个已经存在的具名拒绝**。
+
+| 算子 | 参数 | 诚实的声明 | 另一条路上今天拒它的那一句（前 60 字） | 在哪 |
+| --- | --- | --- | --- | --- |
+| `dump_bones` | `motion` `start` `end` `profile` `substeps` `vertices` | 只有无头那条 | 旧话随会话那一份一起删掉 ⇒ 现在由框架说（本票有意改写的那一处） | `session_decls.cpp` |
+| `dump_bones` | `model` | 无头 + 会话路上是**钉子** | 不适用（钉子在会话那条路上会被履行：点名了就必须与会话说的一致） | 同上 |
+| `dump_bones` | `output` `format` | 两条路 | 不适用（两条路都写；`--format` 的闭集是另一条规则） | 同上 |
+| `ik_takeover` | `model` `bindings` `motion` | 只有无头那条 | `ik_takeover: --model is not accepted by the interactive entry: the model,` | `ik_takeover_operator.cpp:166` |
+| `ik_takeover` | `frames` | 只有无头那条 | `ik_takeover: --frames is not accepted by the interactive entry: one grab is` | `:181` |
+| `ik_takeover` | `goal` | 只有无头那条 | `ik_takeover: --goal is not accepted by the interactive entry, and that is the` | `:174` |
+| `ik_takeover` | `chain` | 只有会话那条 | `ik_takeover: --chain belongs to the INTERACTIVE entry (one grabbed IK bone on` | `:296`（execute 那条路上） |
+| `ik_takeover` | `frame` | 两条路 | 不适用（两条路都履行） | — |
+| `motion_set_key` | `model` `motion` `output` | 只有无头那条 | `motion_set_key: --model is not accepted by the interactive entry: the scene` | `motion_edit_operator.cpp:178` |
+| `motion_set_key` | `bone` `frame` `translation` `rotation` | 两条路 | 不适用 | — |
+| `motion_delete_key` | `model` `motion` `output` | 只有无头那条 | `motion_delete_key: --model is not accepted by the interactive entry: the scene` | 同上 |
+| `motion_delete_key` | `bone` `frame` | 两条路 | 不适用 | — |
+| `motion_restore_record` | `bone` `frame` | 只有会话那条 | 不适用（它只有那一条路，且这两格被履行） | — |
+| `motion_restore_record` | `model` `motion` `output` | **写不出来** | `motion_restore_record: --model is not accepted by the interactive entry: the` | `motion_edit_operator.cpp:390`（它唯一那条路上） |
+| `content_digest` | `scope` `frame` `start_frame` `preview` | 只有会话那条 | 不适用（它只有那一条路，四格都被履行） | — |
+
+两格要说明：
+
+* `motion_restore_record` 的三个文件参数：这一条算子**只有**交互那条路，而它自己在那条路上拒了这三个
+  名字 —— "哪条路都不履行它"这一套位说不出来（`0` = 这一格没写，含交互路的算子这么写就进问题清单）。
+  所以它们只能写 `kWayInvoke`，由实现自己那句拒（一个字节都不改）。要如实表达"哪条路都不履行"需要
+  第四种写法，那是另一件事。
+* **今天被静默收下/忽略的参数：一条都没有。** 上表里每一条"另一条路不收"的参数都被那一侧的实现具名
+  拒了（`present(params, key) != nullptr` ⇒ 点名拒绝），所以"保持 both"的那个桶是空的 —— 诚实写法就是
+  整张表，没有一处要为了保行为而留在 both。
+
+### 文本矩阵（这一轮的核心证据）
+
+做法：把上一颗提交的 `build/mmdm.exe` + `mmdm_gui.exe` 复制到一边当"改之前"，改完之后同一个脚本再跑
+一遍，**逐字节比 stdout+stderr+rc**（日志里的耗时数字先抹平成同一格）。执行那条路走命令行；交互那条路走
+一台离屏控制端口的 `run_operator`（同一个会话：开模型、开动作、拨到第 3 帧）。34 条用例：
+
+* 执行路 8 条：`ik_takeover --chain`、`ik_takeover --frame`、`motion_restore_record --bone/--frame`、
+  `motion_restore_record --model`、`content_digest --scope`、`set_frame --frame`、`dump_bones`（整跑）、
+  `dump_bones --substeps`（它自己那条规则）；
+* 交互路 26 条：`ik_takeover`（`--model` `--bindings` `--motion` `--frames` `--goal` + 它自己那条路的
+  对照臂）、`motion_set_key`（`--model` `--motion` `--output` + 对照臂）、`motion_delete_key`（同样三条）、
+  `dump_bones`（六个开关 + `--model` `--format` + 对照臂 + "既放错路又踩 flag 规则"那一条）、
+  `motion_set_key --output`（不给值，踩 flag 规则）、`motion_restore_record`、`content_digest`。
+
+缺口（矩阵没能覆盖的）：`ik_takeover` 交互那一条路自己的参数拒绝要一个**带约束图**的会话才走得到，这一台
+端口会话没有图（所以那一臂读到的是"缺约束图"那句 —— 缺口的名字就写在这里；它自己那几句由
+`ik_takeover_probe` 与 `test_32` 判着）。控制台面与脚本面是同一个 `mmdm` 模块对象，没有单列。
+
+**只挪顺序（这一轮交付的那一半）：34 条里 0 条产品差异**（唯一那条 `dump_bones` 整跑的差异是矩阵自己给
+两份读数起了不同的产物目录名，抹掉之后逐字节相同）。
+
+### 为什么这一票没有把"诚实的 ways"收掉：它与"行为零变化"不能同时成立
+
+诚实写法**整张做了一遍**（上表那一列），构建绿、安装期零问题，然后跑同一份矩阵：**13 条差异**。
+
+| 用例 | 改之前 | 改之后 |
+| --- | --- | --- |
+| `EXECUTE ik_takeover --chain` | **rc=1**，`ik_takeover: --chain belongs to the INTERACTIVE entry …` | rc=2，框架那句 |
+| `INVOKE ik_takeover --model` `--bindings` `--motion` `--frames` `--goal` | rc=2，它自己那句（这一臂的会话没有约束图，所以读到的是"缺约束图"那句；有图时读到的是它自己那句 —— `ik_takeover_probe` 判着） | rc=2，框架那句（各自点名） |
+| `INVOKE motion_set_key --model` `--motion` `--output` | **rc=1**，`motion_set_key: --model is not accepted by the interactive entry …`（那是 `fail()`：`ok=false` 而 `refused=false`） | rc=2，框架那句 |
+| `INVOKE motion_delete_key --model` `--motion` `--output` | 同上（rc=1） | rc=2，框架那句 |
+
+两条硬事实：
+
+1. **框架那句没有地方可以排到"算子自己那一句"后面**：非会话那族的"这条路不收这个参数"住在 `op.invoke`
+   的实现里，而 `op.invoke` 是在**整个 gate 跑完之后**才调的。所以只要参数诚实地写成"只有无头那条"，
+   gate 里无论放在哪一档都会先开口。要让它后开口，只能把那 12 句搬进各算子的 `flag_scope_error`
+   （文本可以逐字搬，但状态会从"跑过了但判定否 / 上下文拒绝"变成 `FlagScopeRefused`，
+   `ik_takeover_probe` 与 `test_32` 判着的那一格会跟着变）。
+2. 诚实写法还会改**退出码**：`motion_set_key` / `motion_delete_key` 那六条今天是 `fail()`（`ok=false`、
+   `refused=false` ⇒ rc=1"跑了但判定否"），框架拒绝是 rc=2。这看起来像修了"拒绝报成 1"那个老毛病，
+   但它是一次行为变化，得有票面专门说。
+
+顺带量到的代价（诚实写法那一版）：`test_32` **43/44**，两例红 —— 红的正是
+"invoke refuses --output instead of silently ignoring it" 那一条检查（它判的是 `InvokeStatus::Ok && !ok`）；
+`test_129` 27/27 仍然绿。
+
+三个选项（按"不自己放宽"停在这里，等 lead 选）：
+
+* **A** 把 12 句搬进各算子的 `flag_scope_error`（文本逐字不变、rc 仍 2）：`motion_set_key` 那六条仍要从
+  rc=1 变 rc=2（它们今天根本不是"拒绝"），`ik_takeover_probe` / `test_32` 的状态判据要跟着改。
+* **B** 诚实声明 + 接受框架那句顶掉那 12 句（本轮量到的形态）：文本与码的变化见上表，`test_32` 两例红、
+  要按事实改那一条判据；信息量变少（`--goal` 那句"目标点住在 IK 骨自己的键上"没了，而它没有别的落地处）。
+* **C** 保持现在的声明（`both`），把这 12 个参数的"声明与实际不一致"记成末尾那一票之前的已知缺口。
+
+建议 **A**：它是唯一同时满足"声明是事实"与"用户看得见的措辞不变"的一条，代价只是那 12 处调用的**状态**
+从 `Ran(judged no)` / `ContextRefused` 变成 `FlagScopeRefused`；其中 rc 从 1 变 2 的那六条是顺手修了一个
+缺陷，但也要在票面写清。
+
+### 反证重跑（新顺序下仍然响）
+
+① 把表里 dump_bones 的 `--motion` 从 `kWayExecute` 改成 `kWayInvoke`（一条只在无头路上有效的参数放到了
+会话那条路上），命令行那一跑：
+
+```
+$ ./build/mmdm.exe dump_bones --model …single-joint-pendulum.pmx --motion …single-joint-pendulum.vmd \
+      --output …/counter1b.jsonl
+[FAIL] operator 'dump_bones': refusing: --motion is a parameter of the interactive way (invoke) and this call is
+on the headless way (execute), so it would be taken and silently ignored; nothing was done
+rc=2      （产物一个都没落：counter1b.jsonl 不存在）
+$ git grep -c "and this call is on" -- src
+src/operators/registry.cpp:1
+```
+
+② 把 `motion_set_key` 的 `--bone` 那一格的适用域删掉（哨兵留着）：`operators_install_test.exe | grep PROBLEM`
+打出那一行、`test_142` **16/19**（三例红：问题清单非空那一条 + "随包那个二进制与器械读的是同一份安装"那两条）。
+
+两处都恢复原样：`operators_install_test.exe | grep -c PROBLEM` = 0，工作树干净。
+
+### 读数与快照（这一轮）
+
+- 快照：`snapshot.sh build/mmdm.exe .dsh/operator-registration/snap/05b` → 445；
+  `diff -r …/snap/base …/snap/05b` → **无输出**。
+- 快速档：`build/test-results/20261017T195226Z-fast-j14.txt` —— 这一趟读的树是**干净的**（`dirty=no`，
+  `415ab988`；之后那一次提交只把这份读数记进票面）：**cases=2832 / passed=2832 / failed=0 /
+  errored=0 / skipped=0 / unknown=0，绿**；exe-sha256 = `8cf7035eca69201f8235ef3ae2a3dabd2542b5f0c0fc8cc3eaa20aa7e34f3cad`。
+- 子集：`test_142*` 19/19、`test_129*` 27/27、`test_124*` 8/8、`test_32*` 26 例绿、`test_84*` 绿。

@@ -344,8 +344,9 @@ std::string param_way_problem(const Operator& op, const OperatorParam& spec, Way
            ", so it would be taken and silently ignored; nothing was done";
 }
 
-// 执行之前的全部判定，写在**一处**：名字 -> 参数表 -> 参数的适用域 -> flag 适用域 -> 有没有这条入口
-// -> poll。poll 排在 invoke 位之后、execute/invoke 之前：答否就意味着这一次调用什么都没做。
+// 执行之前的全部判定，写在**一处**：名字 -> 参数表 -> 路的规则（算子自己的 flag 适用域 -> 框架的
+// 参数适用域）-> 有没有这条入口 -> poll。poll 排在 invoke 位之后、execute/invoke 之前：答否就意味着
+// 这一次调用什么都没做。
 CallStatus gate(const std::string& name, const Params& params, Way way,
                 const InteractionContext* context, const Operator** op, std::string* reason) {
     *op = Registry::instance().find(name);
@@ -357,8 +358,22 @@ CallStatus gate(const std::string& name, const Params& params, Way way,
         *reason = why;
         return CallStatus::InvalidParams;
     }
-    //   参数的**适用域**属于参数表那一档（两条路各有自己的一张表，所以它在 flag 适用域之前、
-    //   在上下文的规则之前）：给了一条这一跑不履行的参数，就是"接受并丢掉"，所以拒绝。
+    //   flag 适用域**两条路都问**，把路径交给规则自己（见 Operator::flag_scope_error 那段）：
+    //   "值的组合"那一族（motion_set_key 一个值都没给）两条路上都成立 —— 静默成功会让绿色码被读成
+    //   一次从来没发生过的编辑；"这几个 flag 只在无头那一跑上才谈得上效果"那一族（dump_bones 的
+    //   --substeps 无 --profile）在交互那条路上答"没问题"，因为那条路对这些参数有它自己的具名拒绝。
+    //   两条路都判在这里，是为了让"被拒绝的运行"在任何一条路上都不会留下半个产物。
+    if ((*op)->flag_scope_error) {
+        if (const std::string why = (*op)->flag_scope_error(params, way); !why.empty()) {
+            *reason = why;
+            return CallStatus::FlagScopeRefused;
+        }
+    }
+    //   参数的**适用域**（它属于"路的规则"这一档，排在算子自己那条规则**之后**、在"有没有这条入口"
+    //   与上下文的规则之前）：给了一条这一跑不履行的参数，就是"接受并丢掉"，所以拒绝。为什么排在
+    //   算子自己那条规则之后：算子那一句**更具体**（它说的是这一条参数在它这儿是什么、场景与产物从
+    //   哪儿来），而框架这一句只说得清"它属于另一条路"—— 两句都成立时，先说的那句应当是信息多的
+    //   那一句。
     //
     //   它**不问**"这条路上有没有入口"（那仍然是后面那一步的事，答案仍是 NoExecute / NoInvoke）：
     //   这条路这一版根本没有入口时，调用方要的那件事不是"参数放错了地方"，而是"这个前端没有这条
@@ -372,17 +387,6 @@ CallStatus gate(const std::string& name, const Params& params, Way way,
                 *reason = why;
                 return CallStatus::InvalidParams;
             }
-        }
-    }
-    //   flag 适用域**两条路都问**，把路径交给规则自己（见 Operator::flag_scope_error 那段）：
-    //   "值的组合"那一族（motion_set_key 一个值都没给）两条路上都成立 —— 静默成功会让绿色码被读成
-    //   一次从来没发生过的编辑；"这几个 flag 只在无头那一跑上才谈得上效果"那一族（dump_bones 的
-    //   --substeps 无 --profile）在交互那条路上答"没问题"，因为那条路对这些参数有它自己的具名拒绝。
-    //   两条路都判在这里，是为了让"被拒绝的运行"在任何一条路上都不会留下半个产物。
-    if ((*op)->flag_scope_error) {
-        if (const std::string why = (*op)->flag_scope_error(params, way); !why.empty()) {
-            *reason = why;
-            return CallStatus::FlagScopeRefused;
         }
     }
     if (way == Way::Execute) {
