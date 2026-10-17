@@ -20,7 +20,7 @@
 
 **Own files：** `tests/control_port_support.py`、`tests/test_92_control_port.py`（若它的判据要跟进）、`.scratch/a-verdict-must-not-depend-on-load/**`。**Off limits：** `src/**`（那是票 17 的）。
 
-**Status:** 实现完成（分支 `load/18`，工作树 `../mmdm-wt-load-18`）—— 待 lead 复核与钉 sha。落地账见下。
+**Status:** landed（`6f7061b1`）
 
 ## 落地账（作者）
 
@@ -127,3 +127,5 @@
 4. 中文文案**短于** 1280 的那 65 px 余量是**这台机器字体**下量到的；换一套字体度量理论上仍可能把布局最小宽顶过请求的宽（那时窗口会跟着变宽，判据照旧只判"配得上自己那一对像素"，不会红也不会假绿）。
 
 （lead 收账时钉 sha；票 17 已落地，它那条臂是**构造出来**的 —— `MMDM_WINDOW_PANE_STEP` + `MMDM_VIEWPORT_IGNORE_GEOMETRY`，不靠语言、不靠终端 ⇒ 钉住语言不会把那个 bug 藏起来。）
+
+- **最终集成读数（含我解的那次 rebase 之后）**：自检档 **`386/0/0/0/0`**、快档 **`2805/0/0/0/0`**（比之前多 4 —— 这一票在 `test_92` 里新加的三条 + 一条读真窗口那一份的）。
