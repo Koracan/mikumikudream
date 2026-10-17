@@ -16,7 +16,6 @@ import atexit
 import os
 import shutil
 import stat
-import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -34,9 +33,11 @@ def tmp_dir(name):
     return os.path.join(TEST_TMP, name)
 
 
-#: 这一次整跑自己的戳：pid + 启动时刻。
+#: 这一次整跑自己的戳：**只有 pid**。不取钟 —— 判据这一半不许读这台机器的钟（那是既有一条判据钉着的规矩），
+#: 而“这一次”与“别人那一次”靠 pid 就分得开：活着的进程 pid 两两不同，同一次整跑里每个块各是一个进程、
+#: 各得各的名字。pid 被复用而留下的**旧**目录由下面那个存在性循环避开（不读钟也能做）。
 OUTSIDE_ROOTS = []
-OUTSIDE_STAMP = "%d-%d" % (os.getpid(), int(time.time()))
+OUTSIDE_STAMP = "%d" % os.getpid()
 
 
 def outside_tmp_dir(name):
@@ -53,6 +54,10 @@ def outside_tmp_dir(name):
     """
     base = os.environ.get("TEMP") or os.path.join(ROOT, "build")
     path = os.path.join(base, "%s-%s" % (name, OUTSIDE_STAMP))
+    bump = 1
+    while os.path.exists(path):   # 旧跑留下的同名目录（pid 被复用）：换一个名字，不碰它
+        path = os.path.join(base, "%s-%s-%d" % (name, OUTSIDE_STAMP, bump))
+        bump += 1
     OUTSIDE_ROOTS.append(path)
     return path
 
