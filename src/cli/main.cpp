@@ -121,11 +121,15 @@ bool parse_params(const std::vector<std::string>& args, std::size_t from, const 
             err = "empty parameter name";
             return false;
         }
-        //   这一条名字在**声明**里是不是开关型（takes_value = false：它只有"给了"与"没给"两档）。
+        //   这一条名字在**声明**里是不是开关型（takes_value = false：它只有"给了"与"没给"两档），
+        //   以及它**可不可重复**。两件事都问同一份声明表，于是这里没有第二份"开关名字"或"可重复名字"的名单。
         bool takes_no_value = false;
+        bool repeatable = false;
         if (op != nullptr) {
             for (const mmdm::OperatorParam& param : op->params) {
-                if (param.name == key) takes_no_value = !param.takes_value;
+                if (param.name != key) continue;
+                takes_no_value = !param.takes_value;
+                repeatable = param.repeatable;
             }
         }
         if (takes_no_value) {
@@ -139,9 +143,17 @@ bool parse_params(const std::vector<std::string>& args, std::size_t from, const 
             }
             value = args[++i];
         }
-        if (out.count(key) != 0) {
-            err = "duplicate parameter --" + key;
-            return false;
+        const auto previous = out.find(key);
+        if (previous != out.end()) {
+            //   可重复的那一条：**按给的顺序**累积（多值用换行连成一份，算子自己按换行拆）。
+            //   别的名字照旧拒 —— 下面那几句话一个字没动。
+            if (!repeatable) {
+                err = "duplicate parameter --" + key;
+                return false;
+            }
+            if (!previous->second.empty()) previous->second += "\n";
+            previous->second += value;
+            continue;
         }
         out[key] = value;
     }

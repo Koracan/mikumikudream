@@ -178,7 +178,8 @@ SENTINEL_FLAG = "zzz_not_a_parameter"
 OPERATOR_NAMES = (
     "abc_selftest", "appearance", "bake", "beat_schedule", "camera_dump", "collapse", "content_digest", "digest",
     "dump_bones", "edit_pose", "eval_probe", "evidence", "export_abc", "export_baked_vmd",
-    "fk_to_ik", "generate_fixtures", "ik_graph_from_model", "ik_takeover", "ik_takeover_probe",
+    "fk_to_ik", "generate_fixtures", "gizmo_dump", "ik_graph_from_model", "ik_takeover",
+    "ik_takeover_probe",
     "inspect", "internal_ik", "keypose", "motion_delete_key", "motion_restore_record",
     "motion_set_key", "new_project", "open_model", "open_motion", "open_project",
     "physics_probe", "physics_selftest", "redo", "report", "reset_physics",
@@ -224,6 +225,11 @@ def internal_invocation(name, out):
         return (["--output", os.path.join(out, "viewport-dump.json"), "--model", PROBE_MODEL,
                  "--print-vertices", "1"],
                 "[OK] viewport dump: wrote")
+    if name == "gizmo_dump":
+        # 手柄那条读数：一份真夹具上的一次拾取，产物落在判据自己的 scratch 里。
+        return (["--output", os.path.join(out, "gizmo-dump.json"), "--model", PROBE_MODEL,
+                 "--motion", PROBE_MOTION, "--op", "pick:640,300"],
+                "[OK] gizmo dump: wrote")
     raise KeyError("the internal entry %r has no invocation registered here: an internal entry that is not "
                    "driven by this criterion is an internal entry nobody proved is still callable" % name)
 

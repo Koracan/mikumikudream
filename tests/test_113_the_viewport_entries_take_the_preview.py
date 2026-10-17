@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起窗口进程（**七**次），所以它在 tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里
-#   有一笔预算：两次 gizmo_dump（**同一个**视口脚本：拾取 / 拖拽 / 打键，一次 --preview export、一次
-#   --preview real-time），一次点名拒绝（--preview 给一个谁都不是的名字），以及四次 --help（手柄那族收下
-#   这一档的三个入口各一次 + 时间轴那族一次，逐字比那一行）。冷启的数 worker 里真的数出来
+# WINDOW-MODULE: 本模块起窗口进程（**四**次），所以它在 tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里
+#   有一笔预算：四次 --help（手柄那族收下这一档的三个入口各一次 + 时间轴那族一次，逐字比那一行）—— 那是
+#   **入口自己的声明面**，只有窗口那个程序印得出来。票 05 把两次 gizmo_dump（**同一个**视口脚本：拾取 /
+#   拖拽 / 打键，一次 --preview export、一次 --preview real-time）与那次点名拒绝（--preview 给一个谁都不是的
+#   名字）换成了 mmdm.exe 的算子面，它们一次窗口都不占。冷启的数 worker 里真的数出来
 #   （数在 subprocess.Popen 那条缝上），不是按耗时估的。
 """视口（手柄）那族的入口收下**同一档**预览模式，走**同一处**名字到策略的映射。
 
@@ -43,6 +44,8 @@ from ground_truth import require_lamb, require_miku  # noqa: E402
 import tmp_root  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t113-viewport-entries")
+#: 手柄那条读数的启动器（票 05）：命令行那个程序（不链 Qt，一次窗口冷启都不占）。
+CLI = os.path.join(ROOT, "build", "mmdm.exe")
 
 #: 这一档的两个合法取值（期望值来自 session/preview_modes.h 那一份声明，不是被测代码自己造出来的）。
 EXPORT = "export"
@@ -80,7 +83,9 @@ WORLD_START_FACT = re.compile(r"\bworld_start=(\S+)")
 #: --help <入口> 参数表里的一行：名字 / 必填那一列 / 帮助句（列宽由本入口内最长的名字决定，不是含义）。
 ROW = re.compile(r"^ {2}(?P<token>--[a-z][a-z0-9-]* <value>|--[a-z][a-z0-9-]* \(flag\))"
                  r" +(?P<state>required|optional)(?: {2}(?P<help>.*))?$")
-SUMMARY_PREFIX = "[OK] gui gizmo dump:"
+#: 那一条收尾摘要行的开头（票 05：那一跑从窗口程序的入口换成了命令行那个程序的算子 ——
+#: 比的是行里那两格的值，不是这句前缀的措辞）。
+SUMMARY_PREFIX = "[OK] gizmo dump:"
 
 
 def fold(text, limit=900):
@@ -109,6 +114,20 @@ def run_gui(*argv, **kwargs):
                           errors="replace", env=env, cwd=ROOT)
 
 
+def run_cli(*argv, **kwargs):
+    """这一族的读数一次真跑（票 05：那条读数已经是 mmdm.exe 的算子面）。"""
+    if kwargs:
+        raise TypeError("run_cli got surplus keyword arguments: %r" % (kwargs,))
+    if not os.path.isfile(CLI):
+        raise unittest.SkipTest("%s is missing (the gizmo reading is an operator of the command line"
+                                " program now); build it: mise run build" % CLI)
+    env = dict(os.environ)
+    for name in INJECTIONS:
+        env.pop(name, None)
+    return subprocess.run([CLI, *argv], capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", env=env, cwd=ROOT)
+
+
 # ---------------------------------------------------------------- 读数
 
 
@@ -120,7 +139,7 @@ def run_viewport(tag, preview):
             "--preview", preview]
     for op in VIEWPORT_SCRIPT:
         argv += ["--op", op]
-    proc = run_gui(*argv)
+    proc = run_cli(*argv)
     document = None
     if os.path.isfile(path):
         with open(path, encoding="utf-8") as handle:
@@ -379,7 +398,7 @@ class AnUnknownNameIsRefusedByNameTest(unittest.TestCase):
                 "--motion", require_lamb(), "--preview", BAD_NAME]
         for op in VIEWPORT_SCRIPT:
             argv += ["--op", op]
-        cls.proc = run_gui(*argv)
+        cls.proc = run_cli(*argv)
         cls.blob = (cls.proc.stdout or "") + (cls.proc.stderr or "")
         cls.left_a_product = os.path.isfile(cls.product)
         print("[T113] --preview %s: rc=%d text=%s" % (BAD_NAME, cls.proc.returncode, fold(cls.blob, 400)))

@@ -58,14 +58,21 @@ struct OperatorParam {
     //   六个位置都**必须**写：一个参数忘了写它收的是哪一类值，编译就过不去 ——
     //   "每条参数的声明里都读得到类型"这件事由编译器看着，不由人记着（构造函数不是聚合，
     //   少写一格就是编译错误，而不是悄悄空一格）。
+    //
+    //   第七格（可重复）**带缺省值、放在最后**：全仓现存的声明一行都不用改，而"这条参数能给几次"
+    //   是声明自己的事实 —— 命令行前端不再手抄一张"哪些名字可重复"的名单（见 src/cli/main.cpp
+    //   的 parse_params）。它不进 --api-json（给参数表加一格 = 动那份公开的版本号，那是另一件事），
+    //   所以"它可重复"写在**这个参数自己的帮助句**里。
     OperatorParam(std::string param_name, bool param_required, bool param_takes_value,
-                  std::string param_help, std::string param_values, ParamType param_type)
+                  std::string param_help, std::string param_values, ParamType param_type,
+                  bool param_repeatable = false)
         : name(std::move(param_name)),
           required(param_required),
           takes_value(param_takes_value),
           help(std::move(param_help)),
           values(std::move(param_values)),
-          type(param_type) {}
+          type(param_type),
+          repeatable(param_repeatable) {}
 
     std::string name;         // 不含 "--"
     bool required = false;
@@ -76,6 +83,10 @@ struct OperatorParam {
     std::string values;
     //   这个参数收的那一种值（见上）：**每一条**声明都写着它，没有"没写就是文本"那一格。
     ParamType type;
+    //   这一条参数**可重复**：一条命令行按顺序给多次，那几次按给的顺序累积成一份（命令行前端把
+    //   多值用换行连起来放进 Params 的同一格 —— Params 仍是 map<string,string>，算子自己按换行拆）。
+    //   不可重复的名字给了两次照旧是"duplicate parameter"（那句话一字不改）。
+    bool repeatable = false;
 };
 
 // 算子**自己报出**它写了什么。前端不许"输出目录里现成的那个文件就算结果"：并发或上次残留时

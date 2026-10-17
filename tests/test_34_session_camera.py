@@ -159,7 +159,8 @@ def gizmo_dump(name, ops, *argv, **kwargs):
     for op in ops:
         argv2 += ["--op", op]
     argv2 += list(argv)
-    proc = run_gui(*argv2, env=kwargs.pop("env", None))
+    #   票 05：手柄那条读数是 mmdm.exe 的算子面（换的是启动器，不是判据）。
+    proc = run_cli(*argv2, env=kwargs.pop("env", None))
     return proc, read_json(path)
 
 

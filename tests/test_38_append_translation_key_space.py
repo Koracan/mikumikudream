@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-#   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
+#    票 05 起本模块**不起窗口进程**：它那几跑读的是 mmdm.exe 的算子面（gizmo_dump 住会话那个不链 Qt 的库），
+#   所以它不在 WINDOW_COLD_START_BUDGETS 里、也不在 WINDOW_HOST_REASONS 里（连 WINDOW-MODULE 那句声明一起删）。
 import json
 import os
 import sys
@@ -11,7 +11,7 @@ ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-from test_19_ik_grab_key_space import key_at, run_cli, run_gui, same_f32, vmd_bone_keys  # noqa: E402
+from test_19_ik_grab_key_space import key_at, run_cli, same_f32, vmd_bone_keys  # noqa: E402
 
 import tmp_root
 
@@ -40,7 +40,7 @@ def gizmo_dump(model, motion, frame, ops, name):
             "--frame", str(frame)]
     for op in ops:
         argv += ["--op", op]
-    proc = run_gui(*argv)
+    proc = run_cli(*argv)
     data = None
     if os.path.isfile(path):
         with open(path, encoding="utf-8") as handle:

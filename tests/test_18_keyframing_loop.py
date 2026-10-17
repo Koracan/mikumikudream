@@ -62,6 +62,7 @@ def run_gui(*argv, **kwargs):
 
 
 def run_cli(*argv, **kwargs):
+    extra = kwargs.pop("env", None) or {}
     if kwargs:
         raise TypeError("run_cli got unexpected keyword arguments: %r" % (kwargs,))
     if not os.path.isfile(CLI):
@@ -72,6 +73,8 @@ def run_cli(*argv, **kwargs):
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
     for name in INJECTIONS:
         env.pop(name, None)
+    for name, value in extra.items():
+        env[name] = value
     return subprocess.run([CLI, *argv], capture_output=True, text=True, encoding="utf-8",
                           errors="replace", cwd=ROOT, env=env)
 
@@ -86,7 +89,8 @@ def gizmo_dump(name, ops, extra=(), env=None, frame=MOTION_FRAME, viewport="1280
     for op in ops:
         argv += ["--op", op]
     argv += list(extra)
-    proc = run_gui(*argv, env=env)
+    #   票 05：手柄那条读数是 mmdm.exe 的算子面（换的是启动器，不是判据）。
+    proc = run_cli(*argv, env=env)
     if proc.returncode == 0 and not os.path.isfile(path):
         raise AssertionError("gizmo_dump reported success but wrote nothing to %s:\n%s" % (path, text_of(proc)))
     payload = None

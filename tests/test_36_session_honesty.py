@@ -124,13 +124,14 @@ def timeline_dump(name, model, motion, *argv, **kwargs):
 
 
 def gizmo_dump(name, model, motion, *ops, **kwargs):
+    """手柄那条读数（**算子面**，一次命令行进程）：与时间轴那条同一个理由 —— 换的是启动器，不是判据。"""
     path = work_path(name + ".json")
     full = ["gizmo_dump", "--output", path, "--model", model, "--motion", motion,
             "--frame", "0"]
     env = kwargs.pop("env", None)
     for op in ops:
         full.extend(["--op", op])
-    proc = run_gui(*full, env=env)
+    proc = run_cli(*full, env=env)
     if kwargs:
         raise TypeError("gizmo_dump received surplus keyword arguments: %r" % (kwargs,))
     data = None

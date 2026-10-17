@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-#   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
+#    票 05 起本模块**不起窗口进程**：它的每一次读数都是 gizmo_dump 那条读数（mmdm.exe 的算子面，住会话那个
+#   不链 Qt 的库），所以它不在 WINDOW_COLD_START_BUDGETS 里、也不在 WINDOW_HOST_REASONS 里（连那句声明一起删）。
 import json
 import math
 import os
@@ -20,7 +20,7 @@ if TOOLS not in sys.path:
 
 import hashing  # noqa: E402
 
-from test_13_gui_shell import gui_environment, text_of  # noqa: E402
+from test_13_gui_shell import text_of  # noqa: E402
 import ground_truth as gt  # noqa: E402
 
 import tmp_root
@@ -44,26 +44,16 @@ DERIVED = os.path.join(TMP, "derived.ikgraph")
 DERIVED_MIKU = os.path.join(TMP, "derived-miku.ikgraph")
 
 
-def run_cli(*argv):
+def run_cli(*argv, env=None):
+    """一次命令行进程（票 05：这一族没有一条读数需要窗口了 —— gizmo_dump 是算子面）。"""
     if not os.path.isfile(CLI):
         raise unittest.SkipTest("the standalone producer %s is missing; build it with: mise run build" % CLI)
-    env = dict(os.environ)
-    for name in INJECTIONS:
-        env.pop(name, None)
-    return subprocess.run([CLI, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", cwd=ROOT, env=env)
-
-
-def run_gui(*argv, env=None):
-    environment = gui_environment()
     base = dict(os.environ)
-    base["PATH"] = environment.qt_bin + os.pathsep + base.get("PATH", "")
-    base["QT_QPA_PLATFORM"] = "offscreen"
     for name in INJECTIONS:
         base.pop(name, None)
     for name, value in (env or {}).items():
         base[name] = value
-    return subprocess.run([environment.exe, *argv], capture_output=True, text=True, encoding="utf-8",
+    return subprocess.run([CLI, *argv], capture_output=True, text=True, encoding="utf-8",
                           errors="replace", cwd=ROOT, env=base)
 
 
@@ -77,7 +67,7 @@ def gizmo_dump(name, ops, extra=(), env=None, model=LEG_PMX, motion=LEG_VMD, fra
     for op in ops:
         argv += ["--op", op]
     argv += list(extra)
-    proc = run_gui(*argv, env=env)
+    proc = run_cli(*argv, env=env)
     if proc.returncode == 0 and not os.path.isfile(path):
         raise AssertionError("gizmo_dump reported success but wrote nothing to %s:\n%s" % (path, text_of(proc)))
     payload = None

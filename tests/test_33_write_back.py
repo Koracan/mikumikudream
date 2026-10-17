@@ -60,6 +60,7 @@ def run_gui(*argv, **kwargs):
 
 
 def run_cli(*argv, **kwargs):
+    extra = kwargs.pop("env", None) or {}
     if kwargs:
         raise TypeError("run_cli got extra keyword arguments: %r" % (kwargs,))
     if not os.path.isfile(CLI):
@@ -71,6 +72,8 @@ def run_cli(*argv, **kwargs):
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
     for name in INJECTIONS:
         env.pop(name, None)
+    for name, value in extra.items():
+        env[name] = value
     return subprocess.run([CLI, *argv], capture_output=True, text=True, encoding="utf-8",
                           errors="replace", cwd=ROOT, env=env)
 
@@ -97,7 +100,8 @@ def gizmo_dump(name, ops, extra=(), env=None, motion=None, frame=None):
     for op in ops:
         argv += ["--op", op]
     argv += list(extra)
-    proc = run_gui(*argv, env=env)
+    #   票 05：手柄那条读数是 mmdm.exe 的算子面（换的是启动器，不是判据）。
+    proc = run_cli(*argv, env=env)
     data = None
     if os.path.isfile(path):
         with open(path, encoding="utf-8") as handle:
@@ -471,7 +475,7 @@ class SeamContractTest(unittest.TestCase):
                            ("delkey:センター", "delkey"),
                            ("scrub:-1", "frame number"),
                            ("wat:1", "is not recognised")):
-            proc = run_gui("gizmo_dump", "--output", os.path.join(TMP, "bad.json"),
+            proc = run_cli("gizmo_dump", "--output", os.path.join(TMP, "bad.json"),
                            "--model", MODEL, "--motion", SOURCE, "--op", op)
             self.assertEqual(proc.returncode, 2, "%s ⇒ rc=%d\n%s" % (op, proc.returncode, text_of(proc)))
             self.assertIn(needle, text_of(proc), "the error for %s does not name %s" % (op, needle))

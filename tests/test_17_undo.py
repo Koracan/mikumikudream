@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-#   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
+#    票 04 / 05 起本模块**不起窗口进程**：它读的那两份读数是 mmdm.exe 的算子面（timeline_dump 与 gizmo_dump
+#   都住会话那个不链 Qt 的库），所以它不在 WINDOW_COLD_START_BUDGETS 里、也不在 WINDOW_HOST_REASONS 里。
 import json
 import os
 import shutil
@@ -57,22 +57,6 @@ INJECTIONS = ("MMDM_EDIT_BYPASS", "MMDM_RESTORE_BYPASS", "MMDM_TIMELINE_WRITE_ED
               "MMDM_GIZMO_FLIP_AXIS", "MMDM_GIZMO_IGNORE_CONSTRAINT", "MMDM_GIZMO_WIDGET_CORRUPT")
 
 
-def run_gui(*argv, **kwargs):
-    extra = kwargs.pop("env", None) or {}
-    if kwargs:
-        raise TypeError("run_gui got extra keyword arguments: %r" % (kwargs,))
-    environment = gui_environment()
-    env = dict(os.environ)
-    env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
-    for name in INJECTIONS:
-        env.pop(name, None)
-    env["QT_QPA_PLATFORM"] = "offscreen"
-    for name, value in extra.items():
-        env[name] = value
-    return subprocess.run([environment.exe, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", cwd=ROOT, env=env)
-
-
 def run_cli(*argv, **kwargs):
     extra = kwargs.pop("env", None) or {}
     if kwargs:
@@ -108,6 +92,8 @@ def file_sha256(path):
 
 
 def gizmo_dump(name, ops, model=None, motion=None, extra=(), env=None, frame=None):
+    """手柄那条读数（**算子面**，一次命令行进程）：它同样从前是窗口程序的一条内部入口 ——
+    换的是启动器，不是判据（同一个名字、同一份声明、同一组具名拒绝、同一份产物字节）。"""
     path = os.path.join(TMP, name + ".json")
     if os.path.exists(path):
         os.remove(path)
@@ -119,7 +105,7 @@ def gizmo_dump(name, ops, model=None, motion=None, extra=(), env=None, frame=Non
     for op in ops:
         argv += ["--op", op]
     argv += list(extra)
-    proc = run_gui(*argv, env=env)
+    proc = run_cli(*argv, env=env)
     return proc, read_json(path)
 
 

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起窗口进程（**七**次），所以它在 tests/run_all_collect.py 的
-#   WINDOW_COLD_START_BUDGETS 里有一笔预算：三台是手柄几何那一条路（**同一串** op，两次 --profile stable
-#   的两种预览 + 一次 --profile none —— 后者既是"没有世界"那一档，也是"物理写回之前那一遍"的独立参照），
-#   两台是**同一个抓取手势**的两种预览，两台是脚本入口那条属性面板编辑的两种预览。七次都是真的起进程
-#   （冷启的数 worker 里真的数出来：数在 subprocess.Popen 那条缝上），不是按耗时估的。
+# WINDOW-MODULE: 本模块起窗口进程（**两**次），所以它在 tests/run_all_collect.py 的
+#   WINDOW_COLD_START_BUDGETS 里有一笔预算：两台是脚本入口那条属性面板编辑的两种预览（那是界面层的
+#   进程入口，只有窗口那个程序有）。票 05 把那三台手柄几何（**同一串** op，两次 --profile stable 的两种
+#   预览 + 一次 --profile none —— 后者既是"没有世界"那一档，也是"物理写回之前那一遍"的独立参照）与那两台
+#   同一个抓取手势换成了 mmdm.exe 的算子面，它们一次窗口都不占。冷启的数 worker 里真的数出来
+#   （数在 subprocess.Popen 那条缝上），不是按耗时估的。
 """视口里"拿鼠标改"的几何输入读的是**物理写回之前**那一遍姿态，所以同一次编辑在两种预览下写出同一批字节。
 
 判的是**外部行为与读数**，每一条读数都从**一次真跑**里取：gizmo_dump 的 JSON 报告（手柄命中那一块、
@@ -53,6 +54,8 @@ from ground_truth import require_lamb, require_miku  # noqa: E402
 import tmp_root  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t116-edits-read-the-pose")
+#: 手柄那条读数的启动器（票 05）：命令行那个程序（不链 Qt，一次窗口冷启都不占）。
+CLI = os.path.join(ROOT, "build", "mmdm.exe")
 
 #: 这一档的两种取值（那两个名字就是产品自己的名字）。
 EXPORT = "export"
@@ -180,6 +183,20 @@ def run_gui(*argv, **kwargs):
                           errors="replace", env=env, cwd=ROOT)
 
 
+def run_cli(*argv, **kwargs):
+    """一次命令行进程（票 05：手柄那条读数已经是 mmdm.exe 的算子面）。"""
+    if kwargs:
+        raise TypeError("run_cli got surplus keyword arguments: %r" % (kwargs,))
+    if not os.path.isfile(CLI):
+        raise unittest.SkipTest("%s is missing (the gizmo reading is an operator of the command line"
+                                " program now); build it: mise run build" % CLI)
+    env = dict(os.environ)
+    for name in INJECTIONS:
+        env.pop(name, None)
+    return subprocess.run([CLI, *argv], capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", env=env, cwd=ROOT)
+
+
 def gizmo_dump(tag, ops, profile, preview):
     """一次 gizmo_dump：读数就是它自己写下来的那份 JSON 报告。"""
     path = os_path(tag + ".json")
@@ -188,7 +205,7 @@ def gizmo_dump(tag, ops, profile, preview):
             "--profile", profile, "--preview", preview, "--frame", str(FRAME)]
     for op in ops:
         argv += ["--op", op]
-    proc = run_gui(*argv)
+    proc = run_cli(*argv)
     document = None
     if os.path.isfile(path):
         with open(path, encoding="utf-8") as handle:

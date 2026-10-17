@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-#   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
+#    票 05 起本模块**不起窗口进程**：它读的那三跑是 mmdm.exe 的算子面（gizmo_dump 住会话那个不链 Qt 的库），
+#   所以它不在 WINDOW_COLD_START_BUDGETS 里、也不在 WINDOW_HOST_REASONS 里（连 WINDOW-MODULE 那句声明一起删）。
 import json
 import math
 import os
@@ -14,12 +14,11 @@ ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-from test_13_gui_shell import gui_environment, text_of  # noqa: E402
+from test_13_gui_shell import text_of  # noqa: E402
 
 import tmp_root
 
 TMP = tmp_root.tmp_dir("t19-key-space")
-GUI = os.path.join(ROOT, "build", "mmdm_gui.exe")
 CLI = os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "append-keys.pmx")
@@ -92,23 +91,6 @@ def require_fixture():
                 "fetch it back: mise run build, then run that generate_fixtures again" % path)
 
 
-def run_gui(*argv, **kwargs):
-    extra = kwargs.pop("env", None) or {}
-    if kwargs:
-        raise TypeError("run_gui got extra keyword arguments: %r" % (kwargs,))
-    environment = gui_environment()
-    env = dict(os.environ)
-    env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
-    env["QT_QPA_PLATFORM"] = "offscreen"
-    for name, value in extra.items():
-        if value is None:
-            env.pop(name, None)
-        else:
-            env[name] = value
-    return subprocess.run([environment.exe, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", cwd=ROOT, env=env)
-
-
 def run_cli(*argv):
     if not os.path.isfile(CLI):
         raise unittest.SkipTest("%s is missing; build it: mise run build" % CLI)
@@ -117,13 +99,15 @@ def run_cli(*argv):
 
 
 def gizmo_dump(name, ops, extra=()):
+    """一次 gizmo_dump（**算子面**，一次命令行进程）：它从前是窗口程序的一条内部入口 ——
+    换的是启动器，不是判据（同一个名字、同一份声明、同一组具名拒绝、同一份产物字节）。"""
     path = os.path.join(TMP, name)
     argv = ["gizmo_dump", "--output", path, "--model", MODEL, "--motion", MOTION,
             "--frame", str(FRAME)]
     for op in ops:
         argv += ["--op", op]
     argv += list(extra)
-    proc = run_gui(*argv)
+    proc = run_cli(*argv)
     data = None
     if os.path.isfile(path):
         with open(path, encoding="utf-8") as handle:

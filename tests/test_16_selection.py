@@ -74,11 +74,21 @@ def run_gui(*argv, **kwargs):
 
 
 def run_cli(*argv, **kwargs):
+    extra = kwargs.pop("env", None) or {}
+    if kwargs:
+        raise TypeError("run_cli got surplus keyword arguments: %r" % (kwargs,))
     if not os.path.isfile(CLI):
         raise unittest.SkipTest("%s is missing (the picking needs the 'bone list' independent producer); add it with: mise run build" % CLI)
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
+    for name in INJECTIONS:
+        env.pop(name, None)
+    for name, value in extra.items():
+        if value is None:
+            env.pop(name, None)
+        else:
+            env[name] = value
     return subprocess.run([CLI, *argv], capture_output=True, text=True, encoding="utf-8",
                           errors="replace", cwd=ROOT, env=env)
 
@@ -89,7 +99,8 @@ def gizmo_dump(name, ops, extra=(), env=None, viewport="1280x800"):
     for op in ops:
         argv += ["--op", op]
     argv += list(extra)
-    proc = run_gui(*argv, env=env)
+    #   票 05：手柄那条读数是 mmdm.exe 的算子面（换的是启动器，不是判据）。
+    proc = run_cli(*argv, env=env)
     data = None
     if os.path.isfile(path):
         with open(path, encoding="utf-8") as handle:
@@ -733,7 +744,7 @@ def op_grammar_row(help_text):
 def syntax_bytes():
     """手柄操作器语法的**唯一一份**文本，就取命令自己打出来的那一串字节：
     认不出一条 op 时的点名里印的那一段。判据从输出里读它，而不是从源码里抄它。"""
-    proc = run_gui("gizmo_dump", "--output", os.path.join(TMP, "grammar.json"),
+    proc = run_cli("gizmo_dump", "--output", os.path.join(TMP, "grammar.json"),
                    "--model", NO_SUCH_MODEL, "--op", "no-such-op:1")
     if proc.returncode != 2:
         raise AssertionError("this command did not take the refusal path (rc=%d): %s" % (proc.returncode, text_of(proc)))
@@ -833,7 +844,7 @@ class GizmoEntryHelpTest(unittest.TestCase):
         #   两臂的差别因此是解析器给的，不是模型给的。
         for op in GIZMO_OPS:
             with self.subTest(op=op):
-                parsed = run_gui("gizmo_dump", "--output", os.path.join(TMP, "op.json"),
+                parsed = run_cli("gizmo_dump", "--output", os.path.join(TMP, "op.json"),
                                  "--model", NO_SUCH_MODEL, "--op", op)
                 blob = text_of(parsed)
                 self.assertEqual(parsed.returncode, 1,
@@ -842,7 +853,7 @@ class GizmoEntryHelpTest(unittest.TestCase):
                                  "the parser refused the operator %r although the grammar text names it: %s" % (op, blob))
         for invented in ("no_such_op:1", "another-op"):
             with self.subTest(op=invented):
-                parsed = run_gui("gizmo_dump", "--output", os.path.join(TMP, "op.json"),
+                parsed = run_cli("gizmo_dump", "--output", os.path.join(TMP, "op.json"),
                                  "--model", NO_SUCH_MODEL, "--op", invented)
                 blob = text_of(parsed)
                 self.assertEqual(parsed.returncode, 2, blob)
@@ -867,21 +878,21 @@ class GizmoEntryRefusalTest(unittest.TestCase):
     """拒绝：点名、rc=2、stdout 什么都不许有、磁盘上不许留产物。"""
 
     def bad_arguments_are_named_with_a_nonzero_code(self):
-        proc = run_gui("gizmo_dump", "--output", os.path.join(TMP, "nomodel.json"), "--op", "pick:1,1")
+        proc = run_cli("gizmo_dump", "--output", os.path.join(TMP, "nomodel.json"), "--op", "pick:1,1")
         self.assertEqual(proc.returncode, 1, text_of(proc))
         self.assertIn("--model", text_of(proc))
-        proc = run_gui("gizmo_dump", "--output", os.path.join(TMP, "noops.json"), "--model", MODEL or "x")
+        proc = run_cli("gizmo_dump", "--output", os.path.join(TMP, "noops.json"), "--model", MODEL or "x")
         self.assertEqual(proc.returncode, 2, text_of(proc))
         self.assertIn("--op", text_of(proc))
-        proc = run_gui("gizmo_dump", "--output", os.path.join(TMP, "badhandle.json"),
+        proc = run_cli("gizmo_dump", "--output", os.path.join(TMP, "badhandle.json"),
                        "--model", MODEL or "x", "--op", "drag:translate_w:world:axis:0:1,1:2,2")
         self.assertEqual(proc.returncode, 2, text_of(proc))
         self.assertIn("translate_w", text_of(proc))
-        proc = run_gui("gizmo_dump", "--output", os.path.join(TMP, "baddrag.json"),
+        proc = run_cli("gizmo_dump", "--output", os.path.join(TMP, "baddrag.json"),
                        "--model", MODEL or "x", "--op", "drag:translate_x:world:axis")
         self.assertEqual(proc.returncode, 2, text_of(proc))
         self.assertIn("drag", text_of(proc))
-        proc = run_gui("gizmo_dump", "--output", os.path.join(TMP, "unknown.json"),
+        proc = run_cli("gizmo_dump", "--output", os.path.join(TMP, "unknown.json"),
                        "--model", MODEL or "x", "--gizmo-fps", "30")
         self.assertEqual(proc.returncode, 2, text_of(proc))
         self.assertIn("--gizmo-fps", text_of(proc))
@@ -926,7 +937,7 @@ class GizmoEntryRefusalTest(unittest.TestCase):
     def test_the_dump_entry_takes_the_data_path_operators_the_others_refuse(self):
         #   对照臂：同一个操作器在数据路径那条入口上过了解析期（它死在开不了会话上，不是死在
         #   「数据路径的操作器」那条拒绝上）—— 否则「点名拒绝」没有判别力。
-        proc = run_gui("gizmo_dump", "--output", os.path.join(TMP, "accepted-on-the-data-path.json"),
+        proc = run_cli("gizmo_dump", "--output", os.path.join(TMP, "accepted-on-the-data-path.json"),
                        "--model", NO_SUCH_MODEL, "--op", "undo")
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 2, "the data-path entry refused undo as well => that criterion has no discriminating power")
