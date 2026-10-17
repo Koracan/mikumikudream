@@ -286,6 +286,18 @@ std::string validate_params(const Operator& op, const Params& params) {
 
 namespace {
 
+//   反证开关（**只有反证会设它**）：$MMDM_OPERATOR_SILENT_ANSWER=<算子名> 把**那一个算子**判定否时
+//   答案里的行全部剔掉（别的格一个字不动：ok / refused / refusal / outputs 都照旧）。它开出来的
+//   局面是"一次判定否而答案里一行为空"—— 这一层必须能说出这件事（见下面那一条不变量），而不是让
+//   调用方拿到一份说不出理由的否。只认一个算子名：写别的值（包括未设置）一律按没设处理。
+std::string silent_answer_injection() {
+    static const std::string injected = [] {
+        const char* text = std::getenv("MMDM_OPERATOR_SILENT_ANSWER");
+        return text == nullptr ? std::string() : std::string(text);
+    }();
+    return injected;
+}
+
 //   反证开关（**只有反证会设它**）：$MMDM_OPERATOR_ANSWER_REFUSAL 有两个取值，一处开关让"这一跑是
 //   拒绝"那一格失效，两个方向各有一条会红的臂：
 //     * drop  —— 把那一格**折掉**（= 加这一格之前的行为：拒绝与判定否一起报 rc=1）；
@@ -539,6 +551,17 @@ CallStatus call_operator(const std::string& name, const Params& params, Operator
         out = op->invoke(params, *context);
     } else {
         out = op->execute(params);
+    }
+    const std::string silent = silent_answer_injection();
+    if (!silent.empty() && silent == name && !out.ok && !out.refused) out.log.clear();
+    //   一次**判定否**必须说得出来它为什么否。答案里一行都没有的那种否，调用方读到的与"这一跑根本
+    //   没有答案"是同一样东西（退出码 1、两路零字节都是它），于是"没读到"会被读成"产品否了"。
+    //   这一行不替算子编理由：它说的是"这个算子的答案里没有理由"这一件事本身。
+    if (!out.ok && !out.refused && out.log.empty()) {
+        out.log.push_back(log_line(LogLevel::Fail,
+                                   "operator '" + name + "' judged no but its answer carries no line at all:"
+                                   " an answer that says nothing is not a verdict (this line is the registry's,"
+                                   " not the operator's)"));
     }
     switch (answer_refusal_injection()) {
         case AnswerRefusalInjection::Drop:

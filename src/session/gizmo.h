@@ -46,6 +46,11 @@ struct GizmoDragRequest {
 
     std::string flip_axis;         // $MMDM_GIZMO_FLIP_AXIS=x|y|z —— 把那根手柄轴取反
     bool ignore_constraint = false;// $MMDM_GIZMO_IGNORE_CONSTRAINT=1 —— 忽略约束模式（一律按 Axis 走）
+    //   这一跑被点名开了哪几条缝，**写成它们自己的名字**（例如 "$MMDM_GIZMO_IGNORE_CONSTRAINT=1"）。
+    //   为什么放在请求里：那两句"我开了哪条缝"的话必须进**答案**（violation），而缝的名字只该有一个
+    //   来源 —— 读那两条环境变量的那一处（gizmo_session_ops.cpp 的 begin_drag）。这个头文件因此
+    //   一个环境变量名都不认识。
+    std::string injected_seams;
 };
 
 struct GizmoDragOutcome {

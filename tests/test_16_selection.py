@@ -18,6 +18,7 @@ if HERE not in sys.path:
 
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 from ground_truth import require_miku  # noqa: E402
+from not_judged import NotJudged  # noqa: E402
 
 import tmp_root
 
@@ -28,7 +29,8 @@ CLI = os.path.join(ROOT, "build", "mmdm.exe")
 DUMP_SCHEMA = "mmdm_gui.gizmo.dump/1"
 
 INJECTIONS = ("MMDM_PICK_IGNORE_BOUNDS", "MMDM_PICK_NEAREST_BONE", "MMDM_GIZMO_FLIP_AXIS",
-              "MMDM_GIZMO_IGNORE_CONSTRAINT", "MMDM_GIZMO_WIDGET_CORRUPT", "MMDM_EDIT_BYPASS")
+              "MMDM_GIZMO_IGNORE_CONSTRAINT", "MMDM_GIZMO_WIDGET_CORRUPT", "MMDM_EDIT_BYPASS",
+              "MMDM_OPERATOR_SILENT_ANSWER", "MMDM_OPERATOR_ANSWER_FAULT")
 
 PICK_PIXELS = [(640, 400), (640, 300), (640, 200), (640, 500), (600, 150),
                (100, 100), (1180, 700), (640, 780)]
@@ -95,6 +97,11 @@ def run_cli(*argv, **kwargs):
 
 def gizmo_dump(name, ops, extra=(), env=None, viewport="1280x800"):
     path = os.path.join(TMP, name)
+    #   这一跑**自己**那份答案的落点：跑之前那个名字上什么都不许有 —— 于是"跑完之后它在"这件事
+    #   只能由这一跑写下来。上一趟留下的同名报告不许被当成这一次的答案（同一个理由：报告是判据
+    #   读的那一份事实，它得能说清自己是谁写的）。
+    if os.path.exists(path):
+        os.remove(path)
     argv = ["gizmo_dump", "--output", path, "--model", MODEL, "--viewport-size", viewport]
     for op in ops:
         argv += ["--op", op]
@@ -106,6 +113,48 @@ def gizmo_dump(name, ops, extra=(), env=None, viewport="1280x800"):
         with open(path, encoding="utf-8") as handle:
             data = json.load(handle)
     return proc, data
+
+
+def reasons_of(data):
+    """报告里**产品自己写下的理由**：顶层与每条 op 的 error / violation（去重、保序）。"""
+    out = []
+    for cell in ("error", "violation"):
+        text = (data.get(cell) or "").strip()
+        if text and text not in out:
+            out.append(text)
+    for result in data.get("results") or []:
+        for cell in ("error", "violation"):
+            text = (result.get(cell) or "").strip()
+            if text and text not in out:
+                out.append(text)
+    return "\n".join(out)
+
+
+def the_answer(proc, data, what):
+    """这一次调用**产品自报的答案**：(退出码, 报告里的理由)。
+
+    为什么读报告而不是 stdout + stderr（票 01）：产品把"这一跑判成了什么、为什么"写进它自己点名的
+    那份报告（--output），stdout 只是同一件事的另一份抄写；而抄写是这一跑唯一会**整段没到**的那条
+    通道。一份没送到的抄写与"产品什么都没说"在管子这一头逐格相同：子进程被收掉（内核给 1）与一次
+    判定否（产品给 1）都是 rc=1、两路零字节（实测：0.06 s 时收掉同一颗 exe、同一条请求，得到
+    rc=1、stdout 0 字符、stderr 0 字符、0.072 s）。把"没读到"当成"产品否了"就是那次负载红的来源。
+
+    报告写在印答案之前，所以三格分得开：
+      * 报告在        ⇒ 这一跑真的答了：理由从报告里读，退出码照旧是产品给的那个；
+      * 报告不在、两路都空 ⇒ **这一趟没有答案**（NotJudged：既不是绿，也不是产品红）；
+      * 报告不在、可是产品说了话 ⇒ 它的话没落地（答案不自洽）—— 那是产品红。
+    """
+    if data is not None:
+        return proc.returncode, reasons_of(data)
+    if proc.stdout or proc.stderr:
+        raise AssertionError(
+            "%s: this run printed an answer but wrote none of the report it names, so its answer cannot be"
+            " read back (rc=%r): %s" % (what, proc.returncode, (proc.stdout + proc.stderr)[:400]))
+    raise NotJudged(
+        "%s: nothing of this run's answer arrived (rc=%r, stdout and stderr both empty), so there is no"
+        " verdict to read here. The product writes its report before it prints anything, so an empty answer"
+        " means the child was cut short, not that it judged anything"
+        % (what, proc.returncode))
 
 
 def sub(a, b): return [a[i] - b[i] for i in range(3)]
@@ -281,7 +330,8 @@ class PickTest(unittest.TestCase):
             cls.vp = json.load(handle)
 
     def test_dump_is_green_and_schema_is_pinned(self):
-        self.assertEqual(self.proc.returncode, 0, self.proc.stdout + self.proc.stderr)
+        code, named = the_answer(self.proc, self.dump, "the pick dump")
+        self.assertEqual(code, 0, named)
         self.assertEqual(self.dump["schema"], DUMP_SCHEMA)
         self.assertEqual(self.dump["write_back_operator"], "motion_set_key")
         self.assertEqual(len(self.dump["results"]), len(PICK_PIXELS))
@@ -377,18 +427,19 @@ class PickTest(unittest.TestCase):
                 self.assertIn(op["bone"], bones, "the winner is not in the candidate set")
 
     def test_ignore_bounds_injection_is_caught_and_named(self):
-        proc, _ = gizmo_dump("pick-ignore-bounds.json", ["pick:640,300"],
-                             env={"MMDM_PICK_IGNORE_BOUNDS": "1"})
-        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
-        self.assertIn("MMDM_PICK_IGNORE_BOUNDS", proc.stdout + proc.stderr,
-                      "the injection was caught but it did not name that variable")
-        self.assertIn("correct verdict", proc.stdout + proc.stderr)
+        proc, dump = gizmo_dump("pick-ignore-bounds.json", ["pick:640,300"],
+                                env={"MMDM_PICK_IGNORE_BOUNDS": "1"})
+        code, named = the_answer(proc, dump, "the pick with $MMDM_PICK_IGNORE_BOUNDS=1")
+        self.assertEqual(code, 1, named)
+        self.assertIn("MMDM_PICK_IGNORE_BOUNDS", named,
+                      "the injection was caught but the answer does not name that variable: " + named)
+        self.assertIn("correct verdict", named)
 
     def test_nearest_bone_injection_is_caught_on_a_miss_pixel(self):
-        proc, _ = gizmo_dump("pick-nearest.json", ["pick:100,100"],
-                             env={"MMDM_PICK_NEAREST_BONE": "1"})
-        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
-        combined = proc.stdout + proc.stderr
+        proc, dump = gizmo_dump("pick-nearest.json", ["pick:100,100"],
+                                env={"MMDM_PICK_NEAREST_BONE": "1"})
+        code, combined = the_answer(proc, dump, "the pick on a miss pixel with $MMDM_PICK_NEAREST_BONE=1")
+        self.assertEqual(code, 1, combined)
         self.assertIn("MMDM_PICK_NEAREST_BONE", combined)
         self.assertIn("miss", combined, "what this injection has to catch is a bone being returned on a miss")
 
@@ -409,7 +460,8 @@ class DragMathTest(unittest.TestCase):
 
     def test_translate_and_rotate_match_an_independent_recomputation(self):
         for proc, dump, _result in self.runs:
-            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            code, named = the_answer(proc, dump, "a drag of the table")
+            self.assertEqual(code, 0, named)
         for proc, dump, op in self.runs:
             self.assertTrue(op["ok"], "op %d failed: %s" % (op["index"], op["error"]))
             origin0, direction0 = op["ray"]["origin"], op["ray"]["direction"]
@@ -555,28 +607,34 @@ class DragMathTest(unittest.TestCase):
         self.assertEqual(len(set(shas)), len(shas), "two ops gave the same transform (did the gizmo/constraint take?)")
 
     def test_undefined_combinations_are_refused_by_name(self):
-        proc, _ = gizmo_dump("drag-refuse.json", ["drag:translate_xy:world:axis:0:600,150:700,220"])
-        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
-        self.assertIn("is undefined", proc.stdout + proc.stderr)
-        proc, _ = gizmo_dump("drag-refuse2.json", ["drag:rotate_view:world:axis:0:600,150:700,220"])
-        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
-        self.assertIn("rotate_view", proc.stdout + proc.stderr)
+        proc, dump = gizmo_dump("drag-refuse.json", ["drag:translate_xy:world:axis:0:600,150:700,220"])
+        code, named = the_answer(proc, dump, "the plane handle under constraint=axis")
+        self.assertEqual(code, 1, named)
+        self.assertIn("is undefined", named)
+        proc, dump = gizmo_dump("drag-refuse2.json", ["drag:rotate_view:world:axis:0:600,150:700,220"])
+        code, named = the_answer(proc, dump, "rotate_view under constraint=axis")
+        self.assertEqual(code, 1, named)
+        self.assertIn("rotate_view", named)
 
     def test_flip_axis_injection_is_caught_and_named(self):
-        proc, _ = gizmo_dump("drag-flip.json", ["drag:translate_x:world:axis:0:600,150:700,150"],
-                             env={"MMDM_GIZMO_FLIP_AXIS": "x"})
-        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
-        combined = proc.stdout + proc.stderr
-        self.assertIn("MMDM_GIZMO_FLIP_AXIS", combined)
+        proc, dump = gizmo_dump("drag-flip.json", ["drag:translate_x:world:axis:0:600,150:700,150"],
+                                env={"MMDM_GIZMO_FLIP_AXIS": "x"})
+        code, combined = the_answer(proc, dump, "the drag with $MMDM_GIZMO_FLIP_AXIS=x")
+        self.assertEqual(code, 1, combined)
+        self.assertIn("MMDM_GIZMO_FLIP_AXIS", combined,
+                      "the reversed axis was caught but the answer does not name the seam it was opened by: "
+                      + combined)
         self.assertIn("expected", combined, "the reversed axis was caught but it did not write out actual vs expected")
 
     def test_ignore_constraint_injection_is_caught_and_named(self):
-        proc, _ = gizmo_dump("drag-ignore-constraint.json",
-                             ["drag:translate_x:world:view:0:600,150:700,180"],
-                             env={"MMDM_GIZMO_IGNORE_CONSTRAINT": "1"})
-        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
-        combined = proc.stdout + proc.stderr
-        self.assertIn("MMDM_GIZMO_IGNORE_CONSTRAINT", combined)
+        proc, dump = gizmo_dump("drag-ignore-constraint.json",
+                                ["drag:translate_x:world:view:0:600,150:700,180"],
+                                env={"MMDM_GIZMO_IGNORE_CONSTRAINT": "1"})
+        code, combined = the_answer(proc, dump, "the drag with $MMDM_GIZMO_IGNORE_CONSTRAINT=1")
+        self.assertEqual(code, 1, combined)
+        self.assertIn("MMDM_GIZMO_IGNORE_CONSTRAINT", combined,
+                      "the ignored constraint was caught but the answer does not name the seam it was opened"
+                      " by: " + combined)
         self.assertIn("constraint", combined)
 
 
@@ -644,7 +702,8 @@ class HeadlessEqualsGuiTest(unittest.TestCase):
         self.assertIsNotNone(match, "the probe did not report the viewport pixels")
         size = "%sx%s" % (match.group(1), match.group(2))
         proc, dump = gizmo_dump("gizmo-third.json", self.OPS, viewport=size)
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        code, named = the_answer(proc, dump, "the third-party dump")
+        self.assertEqual(code, 0, named)
         twin = parse_probe_ops(self.text, "twin")
         for index, op in enumerate(dump["results"]):
             if op["kind"] != "drag":
@@ -672,7 +731,8 @@ class WriteBackSeamTest(unittest.TestCase):
         cls.proc, cls.dump = gizmo_dump("writeback.json", DRAGS_AFTER_A_TRANSLATE)
 
     def test_write_back_goes_through_the_operator_and_lands(self):
-        self.assertEqual(self.proc.returncode, 0, self.proc.stdout + self.proc.stderr)
+        code, named = the_answer(self.proc, self.dump, "the write-back drags")
+        self.assertEqual(code, 0, named)
         self.assertFalse(self.dump["edit_unchanged"],
                          "after the drag the read-only digest of the edit data did not change -- the edit did not land (either the operator never ran or it was refused)")
         self.assertNotEqual(self.dump["edit_before_sha256"], self.dump["edit_after_sha256"])
@@ -699,11 +759,10 @@ class WriteBackSeamTest(unittest.TestCase):
 
     def test_bypass_injection_is_caught_and_named(self):
         proc, dump = gizmo_dump("writeback-bypass.json", DRAGS[:1], env={"MMDM_EDIT_BYPASS": "direct-write"})
-        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
-        combined = proc.stdout + proc.stderr
+        code, combined = the_answer(proc, dump, "the drag with $MMDM_EDIT_BYPASS=direct-write")
+        self.assertEqual(code, 1, combined)
         self.assertIn("MMDM_EDIT_BYPASS", combined)
         self.assertIn("BYPASS", combined)
-        self.assertIsNotNone(dump)
         self.assertTrue(dump["violation"], "the dump does not record this violation")
         op = dump["results"][0]
         self.assertTrue(op["edit"]["bypassed"])

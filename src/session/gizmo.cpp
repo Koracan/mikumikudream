@@ -333,7 +333,8 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray) {
                 std::string(gizmo_constraint_name(request.constraint)) + ", but the axis actually used is axis=" +
                 vec3_text(outcome.axis) + " (expected " + vec3_text(expected) + ") constraint=" +
                 std::string(gizmo_constraint_name(outcome.used_constraint)) +
-                ". The ticket (counter-proof of acceptance 2: a swapped axis / an ignored constraint mode) requires that both injections MUST be caught.";
+                " (this run was told to open: " + request.injected_seams +
+                "). The ticket (counter-proof of acceptance 2: a swapped axis / an ignored constraint mode) requires that both injections MUST be caught.";
             outcome.error = outcome.violation;
         }
     }

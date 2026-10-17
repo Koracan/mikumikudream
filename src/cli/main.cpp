@@ -160,6 +160,29 @@ bool parse_params(const std::vector<std::string>& args, std::size_t from, const 
     return true;
 }
 
+//   答案送出去了没有 —— **唯一的实现**（--data-dir 与算子这两条答案路径读同一句）。
+//   "判 0 而零字节"是这一族最贵的那种缺陷：调用方只能报"它什么都没说"，而它其实说了，只是没到。
+//   （为什么要显式核对：写进 std::cout 的字节留在流缓冲里，靠 CRT 退出期那一次 flush 送出去，
+//   而它**不被核对**。）
+bool the_answer_went_out(std::string* why) {
+    std::cout.flush();
+    if (std::cout) return true;
+    const int code = errno;
+    const char* text = std::strerror(code);
+    *why = std::string("stdout took none of it (errno ") + std::to_string(code) + ": " +
+           (text != nullptr ? text : "unknown") + "; failbit=" +
+           std::to_string(static_cast<int>(std::cout.fail())) + " badbit=" +
+           std::to_string(static_cast<int>(std::cout.bad())) + ")";
+    return false;
+}
+
+//   反证开关（**只有反证会设它**）：$MMDM_OPERATOR_ANSWER_FAULT 只把"答案送达"这一件事变成否
+//   （与 $MMDM_DATA_DIR_ANSWER_FAULT 同形），两个取值：
+//     drop      —— 一条算子的答案一个字都送不出去；
+//     drop-late —— 前几行送得出去、**最后一行**送不出去，于是"最后一行"那道核对也有自己的反证。
+//   别的一步不改：不注入时算子这一条命令与从前逐字节相同。
+const char* const kAnswerFaultEnv = "MMDM_OPERATOR_ANSWER_FAULT";
+
 //   rc=0/1 = execute 真的跑过了，rc 跟着**判定**走（rc 不是"跑完了"）。
 // 拒绝时那行点名信息由入口放进 result.log，这里逐字原样写 stderr（既有测试钉着这段文本，
 int run_operator_command(const std::string& name, const mmdm::Params& params) {
@@ -187,8 +210,32 @@ int run_operator_command(const std::string& name, const mmdm::Params& params) {
             break;
     }
     if (status == mmdm::RunStatus::Ok && !result.refused) {
-        for (const auto& line : result.log) std::cout << line << "\n";
-        std::cout.flush();
+        //   一次**判定否**的答案也必须送到：送不出去就不是一次判定（rc=1 配零字节会让调用方把
+        //   "答案没到"读成"产品什么都没说"）。两段核对与 --data-dir 那一支同形：整段一次、最后一行一次。
+        const char* fault = std::getenv(kAnswerFaultEnv);
+        const std::string fault_value = (fault != nullptr) ? std::string(fault) : std::string();
+        if (fault_value == "drop") std::cout.setstate(std::ios_base::badbit);
+        const std::size_t last = result.log.empty() ? 0 : result.log.size() - 1;
+        for (std::size_t i = 0; i < last; i++) std::cout << result.log[i] << "\n";
+        std::string why;
+        if (!the_answer_went_out(&why)) {
+            std::cerr << mmdm::log_line(mmdm::LogLevel::Fail,
+                                        "operator '" + name + "': the answer could not be written to stdout (" +
+                                            why + "); it ran, so nothing is undone")
+                      << "\n";
+            std::cerr.flush();
+            return mmdm::exit_code_refused();
+        }
+        if (fault_value == "drop-late") std::cout.setstate(std::ios_base::badbit);
+        if (!result.log.empty()) std::cout << result.log[last] << "\n";
+        if (!the_answer_went_out(&why)) {
+            std::cerr << mmdm::log_line(mmdm::LogLevel::Fail,
+                                        "operator '" + name + "': the answer's last line could not be written to"
+                                        " stdout (" + why + "); it ran, so nothing is undone")
+                      << "\n";
+            std::cerr.flush();
+            return mmdm::exit_code_refused();
+        }
     }
     // 「这一跑报几」只有注册表那**一份**（operators/registry.h 的 exit_code_for）：它读状态与
     // **答案**两样 —— 判定否与拒绝都让 ok 为 false，而它们是 1 与 2 两档，所以这一格必须递进去。
@@ -230,28 +277,8 @@ int run_batch(const std::vector<std::string>& args) {
 // （"数据真的落在那儿"这件事要能被判，而不是只看一行声明）。走的是与将来一切写盘路径
 // **同一个** resolve_data_dirs()/ensure_data_dirs()，所以这里说的就是那里做的。
 // 本函数只负责：打出来、建出来、把"建不出来"变成 rc=2（**不是**崩），
-// 并保证**答案真的送出去了**：判定是（rc=0）必须意味着那几行到了调用方手里。
-//
-//   送达为什么要点名核对：这一份里另外两条答案路径（下面的 --api-json 与
-//   run_operator_command）都显式 flush；只有这里以前把六行人话留在流缓冲里、靠 CRT 退出期
-//   那一次 flush 送出去，而它**不被核对** —— "答案一个字都没出去 + 判 0"因此是可能的，
-//   调用方（包内那份 mmdm-mcp）拿到的是**零字节**，只能报"它没说 config 目录"。
-namespace {
-
-bool the_answer_went_out(std::string* why) {
-    std::cout.flush();
-    if (std::cout) return true;
-    const int code = errno;
-    const char* text = std::strerror(code);
-    *why = std::string("stdout took none of it (errno ") + std::to_string(code) + ": " +
-           (text != nullptr ? text : "unknown") + "; failbit=" +
-           std::to_string(static_cast<int>(std::cout.fail())) + " badbit=" +
-           std::to_string(static_cast<int>(std::cout.bad())) + ")";
-    return false;
-}
-
-}  // namespace
-
+// 并保证**答案真的送出去了**：判定是（rc=0）必须意味着那几行到了调用方手里（核对住
+// the_answer_went_out，与 run_operator_command 同一句）。
 int run_data_dir_command() {
     //   验收注入（判据的开关，不是产品行为）：$MMDM_DATA_DIR_ANSWER_FAULT 只注入"送达变成否"
     //   这一件事（同一个开关两档，与 $MMDM_CONTROL_PORT_SEND_FAULT=error,zero 同形）：

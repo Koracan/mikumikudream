@@ -11,7 +11,22 @@ MMDM = os.environ.get("MMDM_EXE") or os.path.join(
 EXE_SUFFIX = ".exe" if os.name == "nt" else ""
 
 
-def run_mmdm(*argv):
+#: 两条"答案"缝（票 01 的注入臂）：判据点名给它们，其余一律剥掉 —— 继承来的一个都不许改变结论。
+ANSWER_SEAMS = ("MMDM_OPERATOR_ANSWER_FAULT", "MMDM_OPERATOR_SILENT_ANSWER")
+
+
+def judge_env(extra=None):
+    env = dict(os.environ)
+    for name in ANSWER_SEAMS:
+        env.pop(name, None)
+    env.update(extra or {})
+    return env
+
+
+def run_mmdm(*argv, **kwargs):
+    extra = kwargs.pop("env_extra", None)
+    if kwargs:
+        raise TypeError("run_mmdm got surplus keyword arguments: %r" % (kwargs,))
     return subprocess.run(
         [MMDM, *argv],
         capture_output=True,
@@ -19,6 +34,7 @@ def run_mmdm(*argv):
         encoding="utf-8",
         errors="replace",
         cwd=os.path.dirname(os.path.abspath(__file__)),
+        env=judge_env(extra),
     )
 
 
@@ -229,6 +245,91 @@ mmdm.invoke_operator("version")
         p = run_mmdm("-b")
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("--python", p.stderr + p.stdout)
+
+
+# ==================== 一之二、一次判定否必须说得出理由，而且那句话必须送到 ====================
+
+
+class TheAnswerSaysWhyAndArrivesTest(unittest.TestCase):
+    """两条不变量，各配一条**只开窗口**的注入缝（缺省不存在，不设时逐字节不变）：
+
+        **一次判定否的答案里必须有一行理由**；**rc=1 必须意味着那一行已经送到调用方手里**。
+
+    为什么要有这一族（票 01 的现场）：一条判据读到 rc=1 而 stdout、stderr 都是零字符，就把
+    "这一跑根本没有答案"读成了"产品判了否而什么都没说" —— 而这两件事在管子这一头逐格相同
+    （子进程被收掉时内核给的也是 1）。产品这一侧于是必须自己把两件事各说一句：
+    $MMDM_OPERATOR_SILENT_ANSWER=<算子名> 开出来的局面是"判定否而答案里一行为空"，
+    $MMDM_OPERATOR_ANSWER_FAULT=drop|drop-late 开出来的是"答案送不出去"。
+    """
+
+    #: 一条**没有定义**的组合：这里只用它自己的理由行来判"答案里有没有理由"，
+    #: 它为什么否由 test_16_selection 那一族判。
+    JUDGED_NO = ("gizmo_dump", "--output", "judged-no.json", "--model", "there-is-no-such-model.pmx",
+                 "--op", "drag:translate_xy:world:axis:0:600,150:700,220")
+
+    def setUp(self):
+        self.tmp = tmp_root.tmp_dir("t01-cli")
+        os.makedirs(self.tmp, exist_ok=True)
+
+    def judged_no(self, env_extra=None):
+        argv = list(self.JUDGED_NO)
+        argv[2] = os.path.join(self.tmp, argv[2])
+        return run_mmdm(*argv, env_extra=env_extra)
+
+    def test_a_judged_no_arrives_with_its_own_reason(self):
+        #   正控：不设缝时答案是算子自己那一行理由，而"答案里没有理由"那句（registry 补的）不出现。
+        proc = self.judged_no()
+        self.assertEqual(proc.returncode, 1,
+                         "a judged-no run no longer reports 1: rc=%r stdout=%r stderr=%r"
+                         % (proc.returncode, proc.stdout[:200], proc.stderr[:200]))
+        self.assertTrue(proc.stdout.strip(), "a judged-no run delivered no answer at all")
+        self.assertIn("[FAIL]", proc.stdout, proc.stdout)
+        self.assertNotIn("carries no line at all", proc.stdout,
+                         "the registry replaced an answer that already had a line: " + proc.stdout)
+
+    def test_a_judged_no_that_says_nothing_is_named_by_the_registry(self):
+        #   反证：把那个算子答案里的行剔掉 ⇒ 答案里必须补一行点名这件事（一个什么都不说的否不是判定）。
+        proc = self.judged_no({"MMDM_OPERATOR_SILENT_ANSWER": "gizmo_dump"})
+        self.assertEqual(proc.returncode, 1,
+                         "the silent answer is no longer a judged-no: rc=%r stderr=%r"
+                         % (proc.returncode, proc.stderr[:300]))
+        self.assertTrue(proc.stdout.strip(),
+                        "a judged-no whose answer said nothing delivered nothing: the product is allowed"
+                        " neither to stay silent nor to hide it")
+        self.assertIn("judged no but its answer carries no line at all", proc.stdout)
+        self.assertIn("gizmo_dump", proc.stdout,
+                      "the line that names the silence does not name the operator: " + proc.stdout)
+
+    def test_an_answer_that_cannot_be_written_is_a_named_refusal(self):
+        #   反证（第一档）：一个字都送不出去 ⇒ 具名拒绝 rc=2，而不是"判 1 配零字节"。
+        proc = run_mmdm("physics_selftest", "--substeps", "4",
+                        env_extra={"MMDM_OPERATOR_ANSWER_FAULT": "drop"})
+        self.assertEqual(proc.stdout, "", "a refusal wrote to stdout: %r" % proc.stdout[:200])
+        self.assertEqual(proc.returncode, 2,
+                         "an answer that never got out was not refused by name (rc=%r): %s"
+                         % (proc.returncode, proc.stderr[:400]))
+        self.assertIn("answer could not be written", proc.stderr)
+        self.assertIn("nothing is undone", proc.stderr,
+                      "the refusal does not say what became of the run it already did: " + proc.stderr)
+
+    def test_an_answer_that_breaks_before_the_last_line_is_a_named_refusal(self):
+        #   反证（第二档）：前几行到了、最后一行没到 ⇒ 同样具名拒绝，并点名是最后一行。
+        proc = run_mmdm("physics_selftest", "--substeps", "4",
+                        env_extra={"MMDM_OPERATOR_ANSWER_FAULT": "drop-late"})
+        self.assertTrue(proc.stdout.strip(),
+                        "the first lines did not get out although only the tail broke")
+        self.assertEqual(proc.returncode, 2,
+                         "a half-delivered answer was not refused (rc=%r): %s"
+                         % (proc.returncode, proc.stderr[:400]))
+        self.assertIn("last line could not be written", proc.stderr)
+        self.assertIn("nothing is undone", proc.stderr)
+
+    def test_the_healthy_answer_still_arrives_in_full(self):
+        #   正控：不设缝时那条算子的答案照旧整段到达、判 0（这一对不许因为加固而变）。
+        proc = run_mmdm("physics_selftest", "--substeps", "4")
+        self.assertEqual(proc.returncode, 0, proc.stderr[:400])
+        self.assertIn("[OK]", proc.stdout, proc.stdout[:400])
+        self.assertEqual(proc.stderr, "", "a judged-yes answer wrote to stderr: " + proc.stderr[:200])
 
 
 if __name__ == "__main__":

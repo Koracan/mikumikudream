@@ -116,18 +116,28 @@ bool GizmoSession::begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOp
                 quat_from_mat4(eval[0].bones[static_cast<std::size_t>(selected_bone.parent)].world));
         }
     }
+    //   缝的名字在这里写**一次**：同一句文本进两处 —— 转录（人读的那一行）与答案（deviation 句里
+    //   "this run was told to open: ..."）。分成两份就会漂：一处改了名字，另一处还在说旧名字，而判据
+    //   读的是答案。
+    std::string injected_seams;
     if (const char *flip = std::getenv("MMDM_GIZMO_FLIP_AXIS")) {
         drag_request_.flip_axis = flip;
-        note("[WARN] gizmo: $MMDM_GIZMO_FLIP_AXIS=" + std::string(flip) +
+        const std::string seam = "$MMDM_GIZMO_FLIP_AXIS=" + std::string(flip);
+        injected_seams += seam;
+        note("[WARN] gizmo: " + seam +
              " is injected: the axis of that handle is negated (counter-proof: a swapped axis must go red). This is a TEST INJECTION, not a normal path.");
     }
     bool ignore = false;
     env_bool("MMDM_GIZMO_IGNORE_CONSTRAINT", &ignore);
     drag_request_.ignore_constraint = ignore;
     if (ignore) {
-        note("[WARN] gizmo: $MMDM_GIZMO_IGNORE_CONSTRAINT=1 is injected: the constraint mode is ignored (always Axis)"
+        const std::string seam = "$MMDM_GIZMO_IGNORE_CONSTRAINT=1";
+        if (!injected_seams.empty()) injected_seams += " and ";
+        injected_seams += seam;
+        note("[WARN] gizmo: " + seam + " is injected: the constraint mode is ignored (always Axis)"
         " (counter-proof: ignoring the constraint mode must go red). This is a TEST INJECTION, not a normal path.");
     }
+    drag_request_.injected_seams = injected_seams;
 
     dragging_ = true;
     drag_violated_ = false;
