@@ -42,6 +42,10 @@ base 提交：`dd14caa1`（main，工作树干净）。**前置已满足**：`.s
 - **指针清理 landed**（main `df493052` + ADR 修订 `acc8955b`）：用户要求的“任何地方都不指向 .scratch”落地（ 50 文件 / 91 处 → 只剩两份豁免）；`test_71` 新增一类扫全仓被跟踪文本（含 docs/ 与产品字符串）+ 四条反证；一处产品拒绝句去掉路径、两条期望值跟着改（性质未变）；ADR-0018 决定 5 的边界点清。集成档快档 `20261017T110153Z-fast-j8` = 2822/0、**476** 次、自检档绿。
 - **08 待派（已过期）**：删三条入口 + 把"判入口形状"的判据改到算子面（`test_88` 那 7 条、`test_16` 复参臂、`test_89` 声明面、`test_62`/`test_18` 残余臂）+ `--viewport-size` 上界裁定 + 两处 ADR 措辞。
 
+- **09 landed**（main `a92573b7`）：类词 41/19/3/1 → **window-run 63 + packaged-artifact 1**（`interface-entry` 整类删掉、`judged-shape` 并入 window-run），理由逐条重写、预算只重锚 `test_106` 2→1、stall 锚换成“最重的块 119.6 s（`test_02_vendor_verify`）= 360 的 3.0 倍”并把“同一个块另一趟 77.3 s”写进同句当 ADR-0043 的现场；窗口那一侧的账搬进 `tests/window_ledger.py`（`run_all_collect.py` 1576 → **1013** 行）+ 44 处陈旧路径注释跟着改。
+- **全量档整趟（feature 结尾那一次）**：`20261017T120002Z-full-j8` = **3237/0 green**、199 模块、**634** 次窗口启动（基线 3220 例 / 1648 次 / 193 模块 ⇒ 窗口启动 **−1014**，剩 38%；例数 +17 是新判据）。**第一次那趟有 2 红**：`test_63_export_baked_vmd`（只收全量档）的 materialise 还在用 `mmdm_gui timeline_dump` ⇒ 08 的窄跑跨度不够漏了它，已换算子（`6f25b99f`）并把它的预算按实测 22→21 重锚；`test_60` 那句陈旧“21”改成实测的 20。
+- **10 待派**（一次性验收账）。
+
 ## 观测到、不归本批（记一笔，别在本批里"顺手修"）
 
 - **`test_run_all_subtree.ABlockThatEndsTest.test_with_the_hold_removed_the_tree_is_collected_by_identity`** 在负载下会红（"nothing collected the window this block left behind"）；两趟独立整跑各撞到一次，单跑 5/5 绿。子进程收尾与进程表可见性之间的竞态 ⇒ 测试系统的缺陷，不是本批的产品判决。
