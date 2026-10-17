@@ -6,6 +6,15 @@
 
 **Blocked by:** 03, 04, 05, 06, 02, 07
 
+**从 04 / 06 交接过来的"剩下的那几臂"**（它们已经换了启动器、但**没有**把整行搬走的模块里的残余，04/06 的口径是不在它们的票里顺手吃掉，留给这一票；逐行点名见两张票的收账）：
+
+- `test_89_session_source_group`：三条 dump 入口的**声明面**那 3 行（"三族拼的是同一份声明"那一条）—— 入口一删，这条读数的对象就变成算子侧的参数表，是这一票必须改的。
+- `test_62_viewport_timeline_binding`：2 处 `viewport_dump` 臂（只收全量档，要 `--tier full --pattern` 练到）。
+- `test_16_selection`：1 处 `viewport_dump` 臂（与手柄那半同文件 ⇒ 与 05 的改动一起收）。
+- `test_113_the_viewport_entries_take_the_preview`：名字骗人，它其实全是手柄那一族（2 次 `gizmo_dump` + 1 次点名拒绝 + 4 次 `--help`）⇒ 与 05 一起收。
+- `test_88_viewport_entries` 里那 7 条判"**入口那一句拒绝的形状**"的臂（`test_the_text_is_the_entry_shaped_one`、`test_a_value_the_entry_cannot_use_is_refused_in_the_same_shape` 的 5 个子例、`test_a_value_the_entry_can_use_is_not_refused_that_way`）：它们读的是 `[FAIL] entry '<名>' …; nothing was done` 这句话，没有入口的宿主说不出 —— 入口一删，这七条要么改成读算子那句拒绝、要么跟着入口一起退休。**期望值只在这一处改**。
+- **一处行为的净变化要一并裁定**：`--viewport-size` 的上界（`kMaxScreenshotSide = 16384`）是截图自己的事实，06 没把它进口（算子里是自己的一条 1000000 整数上限）⇒ 在 16385…1000000 之间"旧入口拒、新算子收"。入口删掉之后这是**产品行为的净变化**：要么算子也收 16384、要么在算子自己的 help 里把"这个界属于截图那件事、这条读数没有它"写成一句可读的话。两条都是可判的，选哪条这一票拍。
+
 **Status:** ready-for-agent
 
 - [ ] 那三条入口与其参数声明从窗口那个程序里删掉；同一件事不再有两份声明、两份解析、两份拒绝文本。
