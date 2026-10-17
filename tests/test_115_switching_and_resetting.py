@@ -20,7 +20,7 @@ start_frame_hint=）。
 * 重置物理是「一条请求重建」流过那一条缝（**形状**判据 + 反证：读源码的只有这一条）；
 * 世界落后游标（只挪了游标、还没点名要过读）时重置落在**游标那一帧**上：不重放中间那些帧。
 """
-# WINDOW-MODULE: 本模块起窗口进程（一台离屏控制端口窗口，同一条会话上跑一串切换 / 重置 op），所以它在 tests/run_all_collect.py 的
+# WINDOW-MODULE: 本模块起窗口进程（一台离屏控制端口窗口，同一条会话上跑一串切换 / 重置 op），所以它在 tests/window_ledger.py 的
 #   WINDOW_COLD_START_BUDGETS 里有一笔预算；那个数由 worker 真的数出来（数在 subprocess.Popen
 #   那条缝上），不是按耗时估的。
 import json

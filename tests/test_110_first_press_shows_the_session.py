@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程（**一次**：一台**真显示**的窗口串行地跑完整串请求），所以它在
-#   tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算 —— 那次冷启数是 worker 数出来
+#   tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算 —— 那次冷启数是 worker 数出来
 #   的（数在 subprocess.Popen 那条缝上），不是按耗时估的。这一笔买的就是唯一那一台窗口：截图必须是
 #   一台真窗口（offscreen 的空壳一个像素都没有，那条命令按缺窗口具名拒绝）。
 """按下快门那一刻，照片照的是**会话此刻**的样子 —— 第一次按也一样。

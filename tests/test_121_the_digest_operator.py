@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程（**三次**：一台离屏窗口跑完整串请求、一次 timeline dump（那一跑交出
 #   两份参照值：那一帧的摘要与另一条前端点名求到的编辑数据摘要）与一次窗口探针
-#   —— 后两个也是 mmdm_gui.exe 的一次启动），所以它在 tests/run_all_collect.py 的
+#   —— 后两个也是 mmdm_gui.exe 的一次启动），所以它在 tests/window_ledger.py 的
 #   WINDOW_COLD_START_BUDGETS 里有一笔预算 —— 那次冷启数是 worker 数出来的（数在 subprocess.Popen
 #   那条缝上），不是按耗时估的。一台窗口跑完整串请求是这笔预算小的原因。
 """求摘要那条算子：本仓**唯一**按请求算内容摘要（那 64 位 sha256）的地方。

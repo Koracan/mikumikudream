@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起窗口进程（**三次**），所以它在 tests/run_all_collect.py 的
+# WINDOW-MODULE: 本模块起窗口进程（**三次**），所以它在 tests/window_ledger.py 的
 #   WINDOW_COLD_START_BUDGETS 里有一笔预算：一台**真显示**的控制端口（实时预览那一档的全部点名读数 ——
 #   静置时外观在涨而帧号一个字不变、世界帧号就在游标那一帧上、切到导出之后游标与世界两格如实分开），
 #   加**两次**脚本入口（同一份脚本、只差 --preview 一个字：开场实时 / 全程导出）。冷启的数是 worker 里

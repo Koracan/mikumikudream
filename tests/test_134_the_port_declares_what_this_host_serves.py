@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程（**两次**：一次 `mmdm_gui --api-json` —— 它不建窗口，但它是一次
-#   mmdm_gui.exe 的进程启动；一次离屏窗口 + 它的控制端口），所以它在 tests/run_all_collect.py 的
+#   mmdm_gui.exe 的进程启动；一次离屏窗口 + 它的控制端口），所以它在 tests/window_ledger.py 的
 #   WINDOW_COLD_START_BUDGETS 里有一笔预算 —— 那次冷启数是 worker 数出来的（数在 subprocess.Popen
 #   那条缝上），不是按耗时估的。没有界面层那一台宿主与命令行那一份出口都只起 mmdm.exe，不进这笔预算。
 """一台宿主能收什么，由它自己那一侧声明：机读出口报**两份表**，端口状态报出它服务哪些请求（票 04）。

@@ -1528,7 +1528,9 @@ class TheBlockRecordCarriesItsOwnSceneTest(unittest.TestCase):
 #: （tools/test_readings*.py）、入口自己 import 的那几份（pin 那两份 + 整跑那张码表的实现），
 #: 以及一个只写下一对孪生、然后交回一个退出码的假 runner。名单从**盘上的目录**取，不手抄。
 ENTRY_REPO_TOOLS = ("pinned_python.py", "verify_python_pin.py")
-ENTRY_REPO_TESTS = ("run_all_collect.py", "tmp_root.py", "not_judged.py")
+#: run_all_collect 从 window_ledger 再导出窗口那一侧的账，所以这一份假仓库里也要有它 —— 少一份就在
+#: import 那一句死（ModuleNotFoundError: window_ledger），判据红在一个与被测行为无关的地方。
+ENTRY_REPO_TESTS = ("run_all_collect.py", "window_ledger.py", "tmp_root.py", "not_judged.py")
 #: 假 runner 写下的那份读数叫什么（一对孪生的主干；写入端那一对也照这个名字落）。
 ENTRY_STEM = "20261001T100000Z-fast-j2"
 #: 另一个 run_id：别人（判据在块里起的嵌套整跑就是这一类）写下的那一份读数。

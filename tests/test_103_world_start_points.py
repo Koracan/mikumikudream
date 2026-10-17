@@ -16,7 +16,7 @@
 
 预置前提：真资产 miku.pmx + lamb-long.vmd（缺 ⇒ 红，不是 skip —— 这一族判的是产品，不是工具链）。
 """
-# WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+# WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 #   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
 import json
 import os

@@ -8,7 +8,7 @@ tests/switch_reset_support.py。
 这一面只有窗口探针那条路读得到：菜单那一项挂的是同一条命令名，点了真的做事，不在实时预览下
 同样具名拒绝。
 """
-# WINDOW-MODULE: 本模块起窗口进程（一次窗口探针（菜单那一面）），所以它在 tests/run_all_collect.py 的
+# WINDOW-MODULE: 本模块起窗口进程（一次窗口探针（菜单那一面）），所以它在 tests/window_ledger.py 的
 #   WINDOW_COLD_START_BUDGETS 里有一笔预算；那个数由 worker 真的数出来（数在 subprocess.Popen
 #   那条缝上），不是按耗时估的。
 import json

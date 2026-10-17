@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起窗口进程（**三**次），所以它在 tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里
+# WINDOW-MODULE: 本模块起窗口进程（**三**次），所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里
 #   有一笔预算：三次 --help（手柄那族收下这一档的两条入口各一次 + 时间轴那族一次，逐字比那一行）—— 那是
 #   **入口自己的声明面**，只有窗口那个程序印得出来。两次 gizmo_dump（**同一个**视口脚本：拾取 / 拖拽 /
 #   打键，一次 --preview export、一次 --preview real-time）与那次点名拒绝（--preview 给一个谁都不是的

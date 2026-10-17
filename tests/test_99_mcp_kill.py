@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程（一次：窗口线程真的被一段不合作的脚本卡住的那一段），所以它在
-#   tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算：那次冷启数是 worker 数出来的
+#   tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算：那次冷启数是 worker 数出来的
 #   （数在 subprocess.Popen 那条缝上），不是按耗时估的。
 """mcp 的 kill：一条命令把卡住的那条活杀掉，而回答**点名**它杀掉了什么。
 

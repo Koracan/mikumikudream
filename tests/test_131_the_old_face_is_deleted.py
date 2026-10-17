@@ -22,7 +22,7 @@
 名字那一份不抄名录：读的是算子层那张声明表（`src/operators/session_decls.cpp` 的
 `session_decls()`），每一行以 8 个空格缩进、第一格是这条在会话上的名字。
 """
-# WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+# WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import io
 import json
 import os

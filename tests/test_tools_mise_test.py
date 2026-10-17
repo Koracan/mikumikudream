@@ -115,12 +115,15 @@ def _write(path, text):
 
 
 def without_registries(text):
-    """假仓库里没有名单上那些真模块：把这三张表清空（它们钉的是本仓的 tests/ 目录，不是这个夹具）。
-    与 tests/test_run_all_stale_guard.py 里那份同源，两边各自钉的是自己的夹具。"""
+    """假仓库里没有名单上那些真模块：把这些表清空（它们钉的是本仓的 tests/ 目录，不是这个夹具）。
+    与 tests/test_run_all_stale_guard.py 里那份同源，两边各自钉的是自己的夹具。类词表一起清空，理由同
+    tests/run_all_harness.py 那一份。"""
     for name in ("FULL_TIER_ONLY", "SELF_TEST_ONLY", "PACKAGE_STAGE_CONSUMERS", "WINDOW_COLD_START_BUDGETS",
-                "WINDOWLESS_HOST_MODULES", "WINDOW_HOST_REASONS"):
+                "WINDOWLESS_HOST_MODULES", "WINDOW_HOST_REASONS", "WINDOW_HOST_CLASSES"):
         if "%s = {}" % name in text:
             continue
+        if not re.search(r"(?m)^%s = \{" % name, text):
+            continue                          # 这张表不住这一份文件里（窗口那一侧的账住 window_ledger.py）
         text = re.sub(r"(?ms)^%s = \{.*?\n\}" % name, "%s = {}" % name, text, count=1)
         assert "%s = {}" % name in text, "%s was not cleared" % name
     return text
@@ -162,8 +165,8 @@ def make_fake_repo(name, build_rc="0", configure_rc="0", stale_exe=True, exe_mti
         #   整族一起复制：run_all.py 现在 import 它拆出来的那几层，缺一份就起不来。
         texts = harness.runner_family_texts()
         for name, text in list(texts.items()):
-            if "FULL_TIER_ONLY = {" in text:
-                texts[name] = without_registries(text)
+            #   整族都过一遍：窗口那一侧的账住在 window_ledger.py，不只在持有 FULL_TIER_ONLY 的那一份里。
+            texts[name] = without_registries(text)
         harness.write_runner_family(os.path.join(repo, "tests"), texts)
         source = os.path.join(repo, "src", "main.cpp")
         _write(source, "// 只用来判陈旧，不参与编译\n")

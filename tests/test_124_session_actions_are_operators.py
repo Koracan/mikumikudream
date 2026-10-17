@@ -25,7 +25,7 @@
 那几位对得上，而且三种行（造会话 / 要现成会话 / 要真窗口）在真前端上给出的结论就是这一列说的
 那一个。
 """
-# WINDOW-MODULE: 本模块起窗口进程（**两次**），所以它在 tests/run_all_collect.py 的
+# WINDOW-MODULE: 本模块起窗口进程（**两次**），所以它在 tests/window_ledger.py 的
 #   WINDOW_COLD_START_BUDGETS 里有一笔预算：一次是脚本入口（mmdm_gui python --script），
 #   另一次是一台离屏控制端口（它一个窗口承载 run_operator 那条动作与那两条具名拒绝）。
 import copy

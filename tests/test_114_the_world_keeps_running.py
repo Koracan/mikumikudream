@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起窗口进程（**两次**），所以它在 tests/run_all_collect.py 的
+# WINDOW-MODULE: 本模块起窗口进程（**两次**），所以它在 tests/window_ledger.py 的
 #   WINDOW_COLD_START_BUDGETS 里有一笔预算：一台**真显示**的控制端口（本模块唯一那台真窗口：常驻循环那一整族读数
 #   —— 静置在涨 / 隐藏即停 / 重新可见后接着走且不追补 / 切到导出必停 / 帧号与世界帧号一个字不变 / 相位的名字 ——
 #   全部在它身上读），加一台**离屏**窗口探针（play:<n>：推帧那一半真的把那一帧的物理量带上了）。

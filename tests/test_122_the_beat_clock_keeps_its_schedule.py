@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起窗口进程（**一次**），所以它在 tests/run_all_collect.py 的
+# WINDOW-MODULE: 本模块起窗口进程（**一次**），所以它在 tests/window_ledger.py 的
 #   WINDOW_COLD_START_BUDGETS 里有一笔预算：一台**真显示**的控制端口承载两档「占住窗口线程」的读数
 #   （3 s 与 6 s 各一段），每一段都在**同一台**窗口上读完四件事：占住之前的那一次、放行那一刻的那一次、
 #   放行之后 12 s 的采样（两条独立计数器：相位那一笔按名字取 + 钟自己的已走拍数），以及钟自己的日程落后。

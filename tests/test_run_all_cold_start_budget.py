@@ -27,6 +27,9 @@ if HERE not in sys.path:
 
 import run_all            # noqa: E402
 import run_all_harness as harness  # noqa: E402
+#   窗口那一侧的账（含类别表）住在 tests/window_ledger.py，run_all_collect 只是把名字再导出一次：
+#   反证要替换的是**持有它的那一层**上的名字，所以下面直接对着那一份打补丁。
+import window_ledger      # noqa: E402
 
 #: 一份改名后仍能启动的最小可执行文件（Windows 自带；不依赖本仓的构建，也不需要真 Qt）。
 FIDEL_BINARY = os.path.join(os.environ.get("WINDIR", "C:/Windows"), "System32", "where.exe")
@@ -105,7 +108,9 @@ MODULE_ROW = re.compile(r"^\[MODULE\] module=(?P<module>\S+) cases=\d+ blocks=(?
 def window_repo(name, module_text, budget):
     """一个假仓库：模块起「窗口」，而 runner 的副本里给它装上那一笔预算。"""
     registry = {"WINDOW_COLD_START_BUDGETS": {"test_zzz_window": (budget, "the budget the fixture gives")},
-                "WINDOW_HOST_REASONS": {"test_zzz_window": "[window-run] the fixture keeps this module on the window host, and it says so here"}}
+                "WINDOW_HOST_REASONS": {"test_zzz_window": "[window-run] the fixture keeps this module on the window host, and it says so here"},
+                #   这份账只带它自己用的那一类：类词表与理由表两向对账（定义了没人用也红）。
+                "WINDOW_HOST_CLASSES": {"window-run": "the fixture's only host class: what it judges is a window"}}
     #   ninja=None：不要那份假构建图 —— 它会把夹具里那个「窗口」认成**异配置产物**，
     #   于是这一个模块的结论先被 [NOT-RUN] 作废（另一条守卫在起作用，与本族无关）。
     repo = harness.make_repo(name, {"test_zzz_window.py": module_text}, registries=registry,
@@ -219,6 +224,26 @@ class HostDistributionTableTest(unittest.TestCase):
             run_all.WINDOW_HOST_REASONS = saved
         self.assertTrue(any(stayed in problem and "known host classes" in problem for problem in problems),
                         problems)
+
+    def test_a_class_that_no_reason_uses_is_refused(self):
+        """反证：类别表里加一条**没有任何理由用**的类别 ⇒ 红并点名它（没有行的类是对世界的一句假话）。
+
+        这是那两向里**反向**那一半：用了没定义的类由 test_a_reason_without_a_class_tag_is_refused 判，
+        定义了却没有理由用由这一条判。两条一起才钉住"类词与实际用词逐字对上"。
+        """
+        saved = window_ledger.WINDOW_HOST_CLASSES
+        table = dict(saved)
+        table["script-blocked"] = "a class that no reason on the window side carries any more"
+        window_ledger.WINDOW_HOST_CLASSES = table
+        try:
+            problems = run_all.host_distribution_problems()
+        finally:
+            window_ledger.WINDOW_HOST_CLASSES = saved
+        self.assertTrue(any("script-blocked" in problem and "no reason uses it" in problem
+                            for problem in problems),
+                        "a class with no row is still green => the two-way check is missing: %s" % problems)
+        self.assertEqual(run_all.host_distribution_problems(), [],
+                         "the control group (the untouched table) is red to begin with")
 
     def test_a_reason_that_is_only_a_tag_is_refused(self):
         """反证：一条理由只写了类别、什么都没说 ⇒ 红并点名。"""

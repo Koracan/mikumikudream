@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起**四次**窗口进程，所以它在 tests/run_all_collect.py 的
+# WINDOW-MODULE: 本模块起**四次**窗口进程，所以它在 tests/window_ledger.py 的
 #   WINDOW_COLD_START_BUDGETS 里有一笔预算：一次脚本入口（这一族的两条路都在这一段脚本里跑：六个
 #   开关的拒绝、format 的两个取值、--model 那根钉子的三个取值、以及两条路的答案各交一份数据），
 #   一次同样是脚本入口但**带反证开关**（$MMDM_SESSION_MODEL_NAIL=off —— 开关是进程启动时读的，

@@ -22,7 +22,7 @@ tests/control_port_support.py。
 
 # WINDOW-MODULE: 本模块起窗口进程（**四**次：控制类信封那一臂一台、窗口线程被卡住那一臂一台、
 #   可协作取消的长活那一臂一台、发送失败那一臂一台 —— 最后一台必须带着
-#   $MMDM_CONTROL_PORT_SEND_FAULT 起，所以它自己付一次启动），所以它在 tests/run_all_collect.py 的
+#   $MMDM_CONTROL_PORT_SEND_FAULT 起，所以它自己付一次启动），所以它在 tests/window_ledger.py 的
 #   WINDOW_COLD_START_BUDGETS 里有一笔预算；那个数由 worker 真的数出来（数在 subprocess.Popen
 #   那条缝上），不是按耗时估的。
 

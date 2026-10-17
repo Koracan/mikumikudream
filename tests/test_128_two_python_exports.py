@@ -23,7 +23,7 @@
 反证：把第二块摘掉 / 往命令行那一份里塞一个**空**的第二块 / 把入口名改一个字符 / 把那一句拒绝
 换成解释器那句 "No module named" ⇒ 同一个判定必须红并点名它（TheCounterProofTest）。
 """
-# WINDOW-MODULE: 本模块起窗口进程（**五次**），所以它在 tests/run_all_collect.py 的
+# WINDOW-MODULE: 本模块起窗口进程（**五次**），所以它在 tests/window_ledger.py 的
 #   WINDOW_COLD_START_BUDGETS 里有一笔预算（那一笔里逐条写了这五次各买什么）：机读出口那次
 #   （mmdm_gui --api-json —— 它不建窗口也不起解释器，但它是一次 mmdm_gui.exe 的进程启动）、脚本入口那次
 #   （mmdm_gui python --script：那一次把两个模块都 import 进来，把文档自己那四段示例跑一遍，

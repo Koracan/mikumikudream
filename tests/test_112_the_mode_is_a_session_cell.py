@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起窗口进程（**五**次），所以它在 tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里有
+# WINDOW-MODULE: 本模块起窗口进程（**五**次），所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有
 #   一笔预算：一次离屏控制端口（这一格的缺省 / 切换 / 拒绝 / 不算一次编辑 / 与工程文件无关，全部在同一台窗口上）、
 #   一次**真显示**控制端口（真窗口缺省实时预览）、一次离屏窗口探针（GUI 菜单上那个动作 + 状态栏那一格）、以及两次
 #   脚本入口（--preview 点名的那一次、与它点名错的那一次）。冷启的数 worker 里真的数出来（数在 subprocess.Popen 那条缝上）。

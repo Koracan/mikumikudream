@@ -37,7 +37,7 @@
 另外几条反证**不另起窗口**：把同一组判据函数喂上动过手脚的读数（把 branch 换成另一支、把 asked 折成 0、
 把 landed 换成另一条脚本），它们必须红并点名（见 QuitReadingCanGoRedTest）。
 """
-# WINDOW-MODULE: 本模块起窗口进程（**九**次），所以它在 tests/run_all_collect.py 的
+# WINDOW-MODULE: 本模块起窗口进程（**九**次），所以它在 tests/window_ledger.py 的
 #   WINDOW_COLD_START_BUDGETS 里有一笔预算（那一笔里逐条写了这九次各买什么）：菜单那条路一次
 #   （干净不问 / 有改动问一次的 save、discard、cancel 三支 / 存回原处 / 保存点那一格的三次读数，
 #   全在**同一台**窗口上按顺序读 —— 每一条都要求是同一个会话上前后发生的事）、关窗那条路两次

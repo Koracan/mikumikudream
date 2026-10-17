@@ -59,7 +59,7 @@ pid => 经控制端口问一次（端口状态 + 一条算子；答案里那一�
   tests/test_136_the_host_lives_once_per_data_root.py 判；这里判的只是**起 / 问 / 收**这条路，
   以及收掉它这一条手势的形状（它不带端口号）。
 
-为什么不需要窗口冷启预算（tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS）：本模块只起
+为什么不需要窗口冷启预算（tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS）：本模块只起
 mmdm.exe（上面"映像名 + 加载的模块"那一条就是"它不起窗口"会失败的那条路），一个 mmdm_gui.exe 都
 不起 —— 所以它不写 WINDOW-MODULE 那一句声明、也不占预算表那一笔。它进**默认的快档**
 （run_all_collect 的 rest 组），所以那张表里没有它的一行（档与理由就是这一段）。

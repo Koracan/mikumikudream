@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起窗口进程（**两**次），所以它在 tests/run_all_collect.py 的
+# WINDOW-MODULE: 本模块起窗口进程（**两**次），所以它在 tests/window_ledger.py 的
 #   WINDOW_COLD_START_BUDGETS 里有一笔预算：两台是脚本入口那条属性面板编辑的两种预览（那是界面层的
 #   进程入口，只有窗口那个程序有）。票 05 把那三台手柄几何（**同一串** op，两次 --profile stable 的两种
 #   预览 + 一次 --profile none —— 后者既是"没有世界"那一档，也是"物理写回之前那一遍"的独立参照）与那两台

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起**两次**窗口进程，所以它在 tests/run_all_collect.py 的
+# WINDOW-MODULE: 本模块起**两次**窗口进程，所以它在 tests/window_ledger.py 的
 #   WINDOW_COLD_START_BUDGETS 里有一笔预算（2）：一台离屏控制端口（同一个不合形状的输入经**端口**
 #   与**窗口里的脚本**各跑一遍，两条执行路径各一次，外加"什么都没做"那两格读数与一次真的跑过），
 #   加一次**脚本入口**（mmdm_gui python --script：不合形状的输入从一段脚本里逃出来，读的是**进程码**）。

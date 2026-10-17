@@ -9,7 +9,7 @@ tests/switch_reset_support.py。
 「这一次建世界带的那两段」，以及「重置落在游标那一帧」那一条（世界落后游标时重置不重放中间
 那些帧）。
 """
-# WINDOW-MODULE: 本模块起窗口进程（两次 timeline_dump（同一个夹具、同一串请求、只差 --preview）），所以它在 tests/run_all_collect.py 的
+# WINDOW-MODULE: 本模块起窗口进程（两次 timeline_dump（同一个夹具、同一串请求、只差 --preview）），所以它在 tests/window_ledger.py 的
 #   WINDOW_COLD_START_BUDGETS 里有一笔预算；那个数由 worker 真的数出来（数在 subprocess.Popen
 #   那条缝上），不是按耗时估的。
 import json

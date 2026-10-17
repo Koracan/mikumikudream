@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程（一台离屏的、一台真显示的），另跑**两次**窗口的**脚本入口**当那两句
-#   具名拒绝（缺窗口 / 缺会话）的出处，所以它在 tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里
+#   具名拒绝（缺窗口 / 缺会话）的出处，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里
 #   有一笔预算。
 """mcp 那几条能动的动词（算子 / 脚本 / 杀）：一个 agent 真的能把眼前那个会话驱动起来。
 

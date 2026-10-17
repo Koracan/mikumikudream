@@ -8,7 +8,7 @@ tests/switch_reset_support.py。
 + `--start N`（既是起始帧那条具名提示的一臂，也是「一个在那一帧被种下的实时世界」那份孪生
 参照）、导出预览 + `--start N`（提示的反向那一臂）。判的是那三个脚本入口自己写下来的读数。
 """
-# WINDOW-MODULE: 本模块起窗口进程（三条脚本入口（全程导出 / 实时 + --start N / 导出 + --start N）），所以它在 tests/run_all_collect.py 的
+# WINDOW-MODULE: 本模块起窗口进程（三条脚本入口（全程导出 / 实时 + --start N / 导出 + --start N）），所以它在 tests/window_ledger.py 的
 #   WINDOW_COLD_START_BUDGETS 里有一笔预算；那个数由 worker 真的数出来（数在 subprocess.Popen
 #   那条缝上），不是按耗时估的。
 import json

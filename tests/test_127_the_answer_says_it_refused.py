@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起**四次**窗口进程，所以它在 tests/run_all_collect.py 的
+# WINDOW-MODULE: 本模块起**四次**窗口进程，所以它在 tests/window_ledger.py 的
 #   WINDOW_COLD_START_BUDGETS 里有一笔预算：一台离屏控制端口（一段脚本开一个会话，然后同一串
 #   拒绝在**脚本面**各跑一遍、端口那一封 run_operator 的答案逐格读），两台**带反证开关**的
 #   同类窗口（各一条红臂：$MMDM_OPERATOR_ANSWER_REFUSAL=drop / force —— 开关是进程启动时读的，

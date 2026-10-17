@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程（**两次**：一次 window_probe 的窗口、一次控制端口的离屏窗口），所以它在
-#   tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算 —— 那次冷启数是 worker 数出来的
+#   tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算 —— 那次冷启数是 worker 数出来的
 #   （数在 subprocess.Popen 那条缝上），不是按耗时估的。交付那条路（mmdm bake）是命令行进程，不进这笔预算。
 """导出预览里，**没人点名就不重放**：挪游标只挪游标，世界只在有人点名要一个需要它的读数时才走过去。
 

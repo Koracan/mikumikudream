@@ -14,7 +14,7 @@ tests/control_port_support.py。
 """
 
 # WINDOW-MODULE: 本模块起窗口进程（**三**次：算子那一臂、脚本那一臂、invoke 编辑那一臂各一台离屏
-#   窗口），所以它在 tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算；那个数由
+#   窗口），所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算；那个数由
 #   worker 真的数出来（数在 subprocess.Popen 那条缝上），不是按耗时估的。
 
 import json

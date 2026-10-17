@@ -47,8 +47,14 @@ PARAM_DECL_ROW = re.compile(
 #   声明里的那一行，所以调用点上没有自己的名字 / 必填 / 帮助句。声明读取器要认得这一种拼法，
 #   否则那张表读出来就少了那一项（帮助渲染出来的那几行会比声明多）。
 MEMBER_CALL = re.compile(r'member_param\("(?P<tier>[a-z_]+)",\s*"(?P<member>[a-z0-9-]+)"\)')
+#   拼进来的参数组**今天有哪些**：名字与 src/gui/param_groups.cpp 里那份声明一一对上。不在这份词表里的
+#   拼法读不出来（那几条参数会从声明那份读数里消失），所以「再把它加回来」这件事有两只手当场判：词表
+#   没学会一个新组 ⇒ test_87 的"渲染出来的那套 == 声明的那套"两向判据点名那几条参数（渲染多、声明少）；
+#   写进词表而声明里没有它 ⇒ read_group_rows 当场抛（点名那个组不在那份声明里）。play_params /
+#   output_params 是与那三条 dump 入口一起死的：今天没有任何入口声明再拼它们，所以它们不留在这份词表里
+#   —— 一条读者词汇表列着一个已经不存在的组，就是它与事实脱钩的样子。
 GROUP_CALL = re.compile(
-    r"\b(?P<group>session_source_params|session_range_params|session_load_params|scrub_params|play_params|output_params|viewport_params)\(")
+    r"\b(?P<group>session_source_params|session_range_params|session_load_params|scrub_params|viewport_params)\(")
 #   旧拼写（那几条入口自己声明的）只写在那个条入口的声明里，所以这里读的是声明，不是手拼。
 LEGACY_ROW = re.compile(r'\{"(?P<flag>--[a-z][a-z0-9-]*)",\s*"(?P<parameter>[a-z0-9-]*)",')
 

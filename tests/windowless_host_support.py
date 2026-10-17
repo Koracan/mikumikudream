@@ -4,7 +4,7 @@
 票 08 把"形状不变就能搬"的那些搬到了 `mmdm --session start` 起的后台宿主上，起跑口写在
 tests/test_97_mcp_skeleton.py 里（`HostWithNoWindow`）；票 13 让 `run_script` 在那台上**真的跑起来**，
 于是票 08 清单里标 `[script-blocked]` 的那一族逐个搬过来（票 14；那个类随这一票一起删掉了 —— 搬完
-就空了，见 tests/run_all_collect.py 的 WINDOW_HOST_CLASSES）。那几份模块要的面与
+就空了，见 tests/window_ledger.py 的 WINDOW_HOST_CLASSES）。那几份模块要的面与
 tests/control_port_support.py 的 `Port` **逐条对上**（data / port / port_file / lines / ask /
 ask_raw / ask_json / close），换掉的只有**起谁**：一台 `mmdm --session start` 起的 mmdm.exe，
 一个 Qt 进程都不起 —— 所以那几份模块从此一条窗口冷启都不占。

@@ -559,7 +559,7 @@ def cold_start_budget_problems():
 
 
 def host_distribution_problems():
-    """判据的宿主分布那两张表的那条判定（表本身住在 run_all_collect，形状与 registry_problems 同族）。
+    """判据的宿主分布那两张表的那条判定（表本身住在 window_ledger，形状与 registry_problems 同族）。
 
     这里再包一层是因为**那两张表在这一层也被再绑一次**（与 WINDOW_COLD_START_BUDGETS 一个道理）：
     判据替换掉 run_all 上这个名字，喂一份坏掉的两张表给这条判定，它的红与绿就判得出来（见

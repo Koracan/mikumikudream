@@ -163,12 +163,24 @@ def uncopied_imports(repo, dirs=("tests", "tools")):
     return problems
 
 
+#: 假仓库里要清空的那几张表：它们钉的是本仓 tests/ 目录（哪些模块真实存在）与本仓那一份账。
+#: 账搬家之后这些表**不再都住在同一份文件里**（窗口那一侧住在 window_ledger.py），所以这里按**表**走、
+#: 不按文件挑。
+REGISTRY_TABLES = ("FULL_TIER_ONLY", "SELF_TEST_ONLY", "PACKAGE_STAGE_CONSUMERS", "WINDOW_COLD_START_BUDGETS",
+                   "WINDOWLESS_HOST_MODULES", "WINDOW_HOST_REASONS", "WINDOW_HOST_CLASSES")
+
+
 def without_registries(text):
-    """假仓库里没有本仓名单上那些模块：这三张表清空（它们钉的是本仓的 tests/ 目录）。"""
-    for name in ("FULL_TIER_ONLY", "SELF_TEST_ONLY", "PACKAGE_STAGE_CONSUMERS", "WINDOW_COLD_START_BUDGETS",
-                "WINDOWLESS_HOST_MODULES", "WINDOW_HOST_REASONS"):
+    """这一份源码里出现的那些表清空（不住在这一份里的就跳过：哪张表住哪一份由源码决定）。
+
+    类词表（WINDOW_HOST_CLASSES）一起清空：假仓库只带它自己用的那一类，由夹具装回去 —— 否则"定义了
+    一条没有理由用的类别"那条两向判据会把每一份假仓库都判红（那里根本没有那张账）。
+    """
+    for name in REGISTRY_TABLES:
         if "%s = {}" % name in text:
             continue
+        if not re.search(r"(?m)^%s = \{" % name, text):
+            continue                          # 这张表不住这一份文件里
         text = re.sub(r"(?ms)^%s = \{.*?\n\}" % name, "%s = {}" % name, text, count=1)
         assert "%s = {}" % name in text, "%s was not cleared" % name
     return text
@@ -231,10 +243,11 @@ def apply_registry(text, table, mapping):
 #: 整族复制过去，否则那份 run_all.py 在 import 那一句就死了 —— 判据会红在一个与被测行为无关的地方。
 RUNNER_PARTS = ("run_all.py", "run_all_graph.py", "run_all_collect.py", "run_all_plan.py",
                 "run_all_worker.py", "run_all_report.py", "run_all_lock.py", "tmp_root.py",
-                #   两份都是「自己住一个文件、由别人 import」的那一类，假仓库里少哪一份，那份 run_all
+                #   下面三份都是「自己住一个文件、由别人 import」的那一类，假仓库里少哪一份，那份 run_all
                 #   就在 import 那一句死：not_judged.py 是逐用例那条「这一次判不了」信号的家；
-                #   run_all_subtree.py 是「块起的子树」那一层。
-                "not_judged.py", "run_all_subtree.py")
+                #   run_all_subtree.py 是「块起的子树」那一层；window_ledger.py 是窗口那一侧的账
+                #   （run_all_collect 从它再导出那些名字）。
+                "not_judged.py", "run_all_subtree.py", "window_ledger.py")
 
 
 def runner_family_texts():
@@ -253,10 +266,20 @@ def write_runner_family(tests_dir, texts):
 
 
 def clear_registries(texts):
-    """把钉本仓 tests/ 目录的那几张表清空（假仓库里没有它们点名的模块）。"""
+    """把钉本仓 tests/ 目录的那几张表清空（假仓库里没有它们点名的模块）。
+
+    整族都过一遍（表可能住在任何一份里），并确认真仓那几张表**都**在某一份里被清空了 ——
+    某张表换了住处而这里还在按文件挑，下面那条断言就是抓它的那一下。
+    """
     for name, text in list(texts.items()):
-        if "FULL_TIER_ONLY = {" in text:
-            texts[name] = without_registries(text)
+        texts[name] = without_registries(text)
+    emptied = set()
+    for text in texts.values():
+        for table in REGISTRY_TABLES:
+            if "%s = {}" % table in text:
+                emptied.add(table)
+    missing = sorted(set(REGISTRY_TABLES) - emptied)
+    assert not missing, "these tables were cleared in no runner part at all: %s" % missing
     return texts
 
 

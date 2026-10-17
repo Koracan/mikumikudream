@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # 本模块**不起窗口进程**（票 14 把它那一族判据开在**没有窗口的宿主**上：`mmdm --session start` 起的
-#   mmdm.exe，它不链 Qt），所以它在 tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里**没有**一行
+#   mmdm.exe，它不链 Qt），所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里**没有**一行
 #   —— 迁移的理由逐条写在那个文件里那张判据宿主分布表上（WINDOWLESS_HOST_MODULES）。
 """默认路径上的编辑数据摘要：**一条都不算**；要它就在那一条请求里点名，而"每次编辑真的改了值"由判据自己点名两次来守。
 

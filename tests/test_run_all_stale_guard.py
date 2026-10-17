@@ -30,11 +30,16 @@ class D3TrivialTest(unittest.TestCase):
 
 
 def without_registries(text):
-    """假仓库里没有名单上那些真模块：把这三张表清空（它们钉的是本仓的 tests/ 目录，不是这个夹具）。"""
+    """假仓库里没有名单上那些真模块：把这些表清空（它们钉的是本仓的 tests/ 目录，不是这个夹具）。
+
+    类词表一起清空（与 tests/run_all_harness.py 那一份同源）：假仓库只带它自己用的那一类。
+    """
     for name in ("FULL_TIER_ONLY", "SELF_TEST_ONLY", "PACKAGE_STAGE_CONSUMERS", "WINDOW_COLD_START_BUDGETS",
-                "WINDOWLESS_HOST_MODULES", "WINDOW_HOST_REASONS"):
+                "WINDOWLESS_HOST_MODULES", "WINDOW_HOST_REASONS", "WINDOW_HOST_CLASSES"):
         if "%s = {}" % name in text:
             continue
+        if not re.search(r"(?m)^%s = \{" % name, text):
+            continue                          # 这张表不住这一份文件里（窗口那一侧的账住 window_ledger.py）
         text = re.sub(r"(?ms)^%s = \{.*?\n\}" % name, "%s = {}" % name, text, count=1)
         assert "%s = {}" % name in text, "%s was not cleared" % name
     return text
@@ -90,8 +95,8 @@ def build_fake_repo(name, exe_mtime, newest_src_mtime, nested=None, docs=None,
     #   整族一起复制：run_all.py 现在 import 它拆出来的那几层，缺一份就起不来。
     texts = harness.runner_family_texts()
     for name, text in list(texts.items()):
-        if "FULL_TIER_ONLY = {" in text:
-            texts[name] = without_registries(text)
+        #   整族都过一遍：窗口那一侧的账住在 window_ledger.py，不只在持有 FULL_TIER_ONLY 的那一份里。
+        texts[name] = without_registries(text)
     #   注入**死法**（票 load/03）：改的必须是整族里唯一的那一处，否则夹具当场红。
     harness.write_runner_family(os.path.join(repo, "tests"), harness.apply_edits(texts, edits))
     with open(os.path.join(repo, "tests", "test_zzz_trivial_d3.py"), "w",

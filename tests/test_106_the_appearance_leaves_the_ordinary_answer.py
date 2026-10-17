@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程（**一次**：一台离屏窗口跑完整串请求），所以它在
-#   tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算 —— 那次冷启数是 worker
+#   tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算 —— 那次冷启数是 worker
 #   数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。一台窗口跑完整串请求是这笔预算小的
 #   原因（票 load/10 之前它还多起一次「进程内计时那一跑」，那一跑连同它的读数搬去 bench 了）。
 """要上传的那批字节退出**常规**答案：只有点名的那条请求才装配视口（全顶点蒙皮 + 两遍哈希）。

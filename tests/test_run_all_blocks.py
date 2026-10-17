@@ -765,7 +765,9 @@ def window_repo(name, module_text, budget, install_window=True):
     于是这一个模块的结论先被 [NOT-RUN] 作废（另一条守卫在起作用，与本族无关）。
     """
     registry = {"WINDOW_COLD_START_BUDGETS": {"test_zzz_window": (budget, "the budget the fixture gives")},
-                "WINDOW_HOST_REASONS": {"test_zzz_window": "[window-run] the fixture keeps this module on the window host, and it says so here"}}
+                "WINDOW_HOST_REASONS": {"test_zzz_window": "[window-run] the fixture keeps this module on the window host, and it says so here"},
+                #   这份账只带它自己用的那一类：类词表与理由表两向对账（定义了没人用也红）。
+                "WINDOW_HOST_CLASSES": {"window-run": "the fixture's only host class: what it judges is a window"}}
     repo = harness.make_repo(name, {"test_zzz_window.py": module_text}, registries=registry,
                              ninja=None)
     if install_window:
