@@ -63,12 +63,12 @@ bool parse_double(const std::string& text, double* out)
 }
 
 //   一个参数在哪条路真的会被履行、哪条路上它是一根钉子：读声明表那一行那一格（唯一一处）。
-bool this_path_takes(const mmdm::SessionDeclParam& param)
+bool this_way_takes(const mmdm::SessionDeclParam& param)
 {
     return (param.ways & mmdm::kOnTheSessionWay) != 0;
 }
 
-bool this_path_pins_it(const mmdm::SessionDeclParam& param)
+bool this_way_pins_it(const mmdm::SessionDeclParam& param)
 {
     return (param.ways & mmdm::kAsAPinOnTheSessionWay) != 0;
 }
@@ -201,7 +201,7 @@ std::string session_action_refusal(const AppSession* session, const SessionCalle
         for (std::size_t k = 0; k < row->params.size() && k < args.values.size(); ++k) {
             if (args.values[k].empty()) continue;
             const mmdm::SessionDeclParam& param = row->params[k];
-            if (this_path_takes(param) || this_path_pins_it(param)) continue;
+            if (this_way_takes(param) || this_way_pins_it(param)) continue;
             return caller.label + ": refusing: --" + param.name + " is a parameter of the headless entry (the"
                                   " one that walks a model file through a motion); this entry writes the frame"
                                   " this session stands on, with the physics this session has, so it refuses --" +

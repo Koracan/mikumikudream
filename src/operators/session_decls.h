@@ -42,9 +42,9 @@ enum SessionDeclParamWays : unsigned {
 
 //   这一行的算子面由哪一条路（几条路）组成：
 //     * Interactive —— 只有交互那一半：命令行那个程序上它是"这个前端没有这条入口"（rc=3）；
-//     * TwoPaths    —— 一个名字两条路：无头那一半实现在算子自己那一处（注册那一步把两半装成同一
+//     * TwoWays     —— 一个名字两条路：无头那一半实现在算子自己那一处（注册那一步把两半装成同一
 //                      个名字下的那一条算子，见 session_decls.cpp 里装配那一段）。
-enum class SessionDeclFaceKind { Interactive, TwoPaths };
+enum class SessionDeclFaceKind { Interactive, TwoWays };
 
 //   「这一行需要什么交互上下文」：
 //     * None    —— 不需要**现成**的会话（它自己造一个，或者它答的就是那份文档本身），但要在交互

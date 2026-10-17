@@ -176,7 +176,7 @@ const std::vector<SessionDecl>& session_decls() {
          " own evaluator (the interactive entry):"
          " dump_bones(model, motion, start, end, output, format, profile, substeps, vertices)",
          SessionDeclKind::Action, SessionDeclContext::Session,
-         SessionDeclRequirement::NeedsTheSession, false, "", SessionDeclFaceKind::TwoPaths},
+         SessionDeclRequirement::NeedsTheSession, false, "", SessionDeclFaceKind::TwoWays},
         {"set_frame",
          {{"frame", "the frame to scrub to, as a whole number", "", "", true, kOnTheSessionWay,
            ParamType::Integer}},
@@ -372,7 +372,7 @@ Operator make_the_row_operator(const SessionDecl& row) {
 //   两个翻译单元里（这一层与 eval 那一层），它们的先后没有保证 —— 查早了会把一条正常的算子报成
 //   "缺一半"。所以注册那一步在这里是**验收**：缺哪一半就地报出来（不是静默丢掉），而不是照表再
 //   造一条（注册表只留先注册者，重名那条会被静默丢掉）。
-Operator make_the_two_path_operator(const SessionDecl& row) {
+Operator make_the_two_way_operator(const SessionDecl& row) {
     Operator op = make_the_row_operator(row);
     //   无头那一半自己声明的东西：它不接受哪些 flag 组合（flag 适用域）由它那一处说。
     op.flag_scope_error = dump_bones_flag_scope_error;
@@ -388,11 +388,11 @@ bool register_the_session_faces() {
     bool all = true;
     for (const SessionDecl& row : session_decls()) {
         if (!row.face_note.empty()) continue;
-        const bool two_paths = row.face_kind == SessionDeclFaceKind::TwoPaths;
-        Operator op = two_paths ? make_the_two_path_operator(row) : make_the_row_operator(row);
+        const bool two_ways = row.face_kind == SessionDeclFaceKind::TwoWays;
+        Operator op = two_ways ? make_the_two_way_operator(row) : make_the_row_operator(row);
         //   一个名字两条路：两半都必须真的在（交互那一半由这一行给、无头那一半由它自己那一处给）。
         //   只有交互那一半的行**故意**没有 execute（那是"这个前端没有这条入口"，rc=3）。
-        if (two_paths && (op.execute == nullptr || op.invoke == nullptr)) {
+        if (two_ways && (op.execute == nullptr || op.invoke == nullptr)) {
             all = false;
             std::fprintf(stderr,
                          "[FAIL] the session declaration names the operator %s and one of its halves is"

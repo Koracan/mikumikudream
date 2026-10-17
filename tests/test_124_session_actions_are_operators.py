@@ -70,11 +70,11 @@ CREATING_NAMES = ("new_project", "open_model", "open_motion", "open_project")
 SECOND_LIST_MARK = "makes_the_session"
 #: 一行那个算子面能有的两种形状（声明里最后一格就是这两个符号之一；**只有两条路那些行**才写出来，
 #: 其余的行是那一个默认：只有交互那一半）。
-FACE_KINDS = ("SessionDeclFaceKind::Interactive", "SessionDeclFaceKind::TwoPaths")
+FACE_KINDS = ("SessionDeclFaceKind::Interactive", "SessionDeclFaceKind::TwoWays")
 #: 参数那一格里"哪一条路会履行它"那两个符号（按位或；判据按它们把"两条路各收哪些参数"读出来）。
-ON_THE_SESSION_PATH = "kOnTheSessionWay"
-ON_THE_HEADLESS_PATH = "kOnTheHeadlessWay"
-AS_A_PIN_ON_THE_SESSION_PATH = "kAsAPinOnTheSessionWay"
+ON_THE_SESSION_WAY = "kOnTheSessionWay"
+ON_THE_HEADLESS_WAY = "kOnTheHeadlessWay"
+AS_A_PIN_ON_THE_SESSION_WAY = "kAsAPinOnTheSessionWay"
 SOURCE_SUFFIXES = (".cpp", ".h")
 #: 表里那一格说明可以写成一个字面量，也可以写成一个只有一份的符号（那份说明的正文在表上面）。
 CONST_TEXT = re.compile(r'const char\* const (?P<name>[a-zA-Z0-9_]+) =\s*(?P<body>(?:"(?:[^"\\]|\\.)*"\s*)+);')
@@ -397,7 +397,7 @@ def param_cells(group):
         out.append({"name": strings[0], "values": values,
                     "session_values": session_values,
                     "required": required,
-                    "paths": sorted(paths) if paths else [ON_THE_SESSION_PATH],
+                    "paths": sorted(paths) if paths else [ON_THE_SESSION_WAY],
                     "type": type_name,
                     "spelled": bool(paths),
                     "spelled_required": spelled_required,
@@ -464,7 +464,7 @@ def face_problems(rows, payload, operators_seen=None):
             problems.append(face_requirements_problems(row, entry))
         #   **按路**：一个名字两条路那一行的等号（"同一句话 + 同一张参数表"）在两条路上各要成立 ——
         #   只写着同一个名字不算（那正是"名字在就算"）。
-        if row["face_kind"] == "SessionDeclFaceKind::TwoPaths":
+        if row["face_kind"] == "SessionDeclFaceKind::TwoWays":
             problems.extend(two_path_problems(row, entry))
     if operators_seen is not None:
         wanted = sorted(row["face"] for row in rows if row["face"])
@@ -498,11 +498,11 @@ def two_path_problems(row, entry):
                         " path honors which parameter, cell by cell)"
                         % (row["name"], row["face"], unspelled))
     here = [cell["name"] for cell in facets
-            if ON_THE_SESSION_PATH in cell["paths"] or AS_A_PIN_ON_THE_SESSION_PATH in cell["paths"]]
+            if ON_THE_SESSION_WAY in cell["paths"] or AS_A_PIN_ON_THE_SESSION_WAY in cell["paths"]]
     headless_only = [cell["name"] for cell in facets
-                     if ON_THE_HEADLESS_PATH in cell["paths"]
-                     and ON_THE_SESSION_PATH not in cell["paths"]
-                     and AS_A_PIN_ON_THE_SESSION_PATH not in cell["paths"]]
+                     if ON_THE_HEADLESS_WAY in cell["paths"]
+                     and ON_THE_SESSION_WAY not in cell["paths"]
+                     and AS_A_PIN_ON_THE_SESSION_WAY not in cell["paths"]]
     if not here:
         problems.append("the row %s declares the operator face %s and not one parameter this path takes:"
                         " what is left is a name, not the two parameter tables that name promises"

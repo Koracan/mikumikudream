@@ -29,7 +29,7 @@ from test_124_session_actions_are_operators import (
     CREATING_NAMES,
     FACE_KINDS,
     MMDM,
-    ON_THE_HEADLESS_PATH,
+    ON_THE_HEADLESS_WAY,
     SECOND_LIST_MARK,
     TABLE,
     api_json,
@@ -268,7 +268,7 @@ class TheDeclarationIsTheOnlyPlaceTest(unittest.TestCase):
         rows = [dict(row) for row in self.rows]
         victim = next((row for row in rows if row["face_kind"] == FACE_KINDS[1]), None)
         self.assertIsNotNone(victim, "no two-path row in the table => this arm spins on nothing")
-        victim["facets"] = [dict(cell, paths=[ON_THE_HEADLESS_PATH]) for cell in victim["facets"]]
+        victim["facets"] = [dict(cell, paths=[ON_THE_HEADLESS_WAY]) for cell in victim["facets"]]
         problems = face_problems(rows, self.payload)
         joined = "\n".join(problems)
         self.assertTrue(problems, "a row that declares its name and only one of its two paths is green =>"
