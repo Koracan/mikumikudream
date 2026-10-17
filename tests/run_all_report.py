@@ -15,8 +15,8 @@ import time
 from run_all_collect import (BLOCK_LOG_TAIL_CHARS, BLOCK_LOG_TAIL_LINES, COMPARE_CELL, COMPARE_NOTE,
                              DEFAULT_PATTERN, RESULTS_DIRNAME, STAGE_MARK,
                              WINDOW_COLD_START_BUDGETS, buckets_text, case_count,
-                             perf_target_text, read_tail, run_label, squash_lines,
-                             stall_timeout_text)
+                             perf_target_note, perf_target_text, read_tail, run_label,
+                             squash_lines, stall_timeout_text)
 from run_all_graph import fmt_time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -566,8 +566,21 @@ def format_perf_row(row):
     这一行**只在结果文件里**：stdout 除汇总行外只允许 [FAIL] / [ERROR] / [UNKNOWN]（有判据钉着），
     而计数也不能进 [RESULT]（那一行必须与并行度逐字相同）。
     """
-    return ("[PERF] module=%s block=%s elapsed=%.1fs target=%.1fs rc=%s cases=%d (a hint, not a verdict)"
-            % (row["module"], row["block"], row["elapsed"], row["target"], row["rc"], row["cases"]))
+    return ("[PERF] module=%s block=%s elapsed=%.1fs target=%.1fs rc=%s cases=%d (%s)"
+            % (row["module"], row["block"], row["elapsed"], row["target"], row["rc"], row["cases"],
+               perf_row_note()))
+
+
+def perf_row_note():
+    """那一行末尾的括注：它是**提示**，不会变成判决。
+
+    生效值被人用环境口子改过时，在这一句里点名那个口子 —— 「这一行报的是这一档实际生效的那个数」
+    这句话只有在读的人看得出那个数是谁给的时才完整（头部 perf-target 键读的是同一份判断）。
+    """
+    override = perf_target_note()
+    if override is None:
+        return "a hint, not a verdict"
+    return "a hint, not a verdict; target overridden by $%s" % override
 
 
 def format_perf_run_row(row):
@@ -1116,8 +1129,8 @@ def build_header(args, mmdm, stale_reason, jobs, actual_jobs, collected, not_run
         ("exe-mtime", fmt_time(os.path.getmtime(mmdm))),
         ("stale", stale_reason),
         ("utc", utc_stamp()),
-        #   生效值，不是常量：被人用口子改过的那一次也要能看出来（值后面就写着是谁改的）。
-        ("perf-target", perf_target_text()),
+        #   这一档的生效值，不是常量：被人用口子改过的那一次也要能看出来（值后面就写着是谁改的）。
+        ("perf-target", perf_target_text(args.tier)),
         #   整跑里唯一那道防卡死的界（生效值同样回显：自检档那条反证就是把它调小）。
         ("stall-timeout", stall_timeout_text()),
         ("prestage", "ran once: %s" % prestage.get("command") if prestage.get("ran")

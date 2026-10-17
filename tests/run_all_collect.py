@@ -37,26 +37,53 @@ from window_ledger import (  # noqa: E402,F401 —— 再导出，本层不直�
 )
 
 
-def perf_target():
-    """块的目标时长（秒）：**生效值** = 环境覆盖口子给的值，否则是那个具名常量。
+def declared_perf_target(tier):
+    """**这一档**的块目标时长（秒）：档名到那张表里取一格。
 
-    口子与 STALL_TIMEOUT_ENV 同类，理由也一样：判据要在几秒内测「超了」与「没超」这两种
-    情形，**不许**为了测它真睡 30 秒。写坏的值（不是数 / ≤ 0）当作没给：提示门槛坏掉不许把
-    整跑带崩，也绝不许让它悄悄变成「永不超」。
+    表里没有的档名（假仓库夹具往档声明里插进来的那种）拿**最紧**的一格：提示多响一次无害，
+    松掉就会把一块已经长得很长的块藏起来。
     """
+    target = PERF_TARGETS_BY_TIER.get(tier)
+    return float(min(PERF_TARGETS_BY_TIER.values()) if target is None else target)
+
+
+def perf_override():
+    """环境覆盖口子给的那个数 —— **只有它真的生效时**才是它。
+
+    没给、写得坏（不是数）、或者 ≤ 0 一律当作没给：提示门槛坏掉不许把整跑带崩，也绝不许让它
+    悄悄变成「永不超」。头部那一格与每条 [PERF] 行的尾巴读的都是这一个判断，所以写坏的值不会
+    冒名说「被口子改过」。
+    """
+    raw = os.environ.get(PERF_TARGET_ENV)
+    if not raw:
+        return None
     try:
-        given = float(os.environ.get(PERF_TARGET_ENV, PERF_TARGET_SECONDS))
+        given = float(raw)
     except (TypeError, ValueError):
-        return float(PERF_TARGET_SECONDS)
-    return given if given > 0.0 else float(PERF_TARGET_SECONDS)
+        return None
+    return given if given > 0.0 else None
 
 
-def perf_target_text():
-    """头部那个 perf-target 键的值：**生效值**，以及它从哪来（被口子改过就说清是谁改的）。"""
-    override = os.environ.get(PERF_TARGET_ENV)
-    if override:
-        return "%gs (overridden by $%s)" % (perf_target(), PERF_TARGET_ENV)
-    return "%gs" % perf_target()
+def perf_target(tier):
+    """**这一档**块的目标时长（秒）：生效值 = 口子给的值，否则是这一档自己那一格声明。
+
+    tier 是这一趟**实际收集用的档位**（run_all 的 args.tier）—— pattern 窄跑也走这一条路，
+    不另立一套规则。目标只是**提示**：超了出一行 [PERF]，不改退出码、不改判决。
+    """
+    override = perf_override()
+    return override if override is not None else declared_perf_target(tier)
+
+
+def perf_target_note():
+    """生效值是谁给的：被口子改过就是那个口子的名字，否则 None（头部与 [PERF] 行读同一份）。"""
+    return None if perf_override() is None else PERF_TARGET_ENV
+
+
+def perf_target_text(tier):
+    """头部那个 perf-target 键的值：**这一档的生效值**，以及它从哪来（被口子改过就说清是谁改的）。"""
+    if perf_target_note() is None:
+        return "%gs" % perf_target(tier)
+    return "%gs (overridden by $%s)" % (perf_target(tier), PERF_TARGET_ENV)
 
 
 ENV_VALUE_PREVIEW = 120
@@ -476,8 +503,9 @@ def stall_timeout_text():
         return "%gs (overridden by $%s)" % (stall_timeout(), STALL_TIMEOUT_ENV)
     return "%gs" % stall_timeout()
 
-#: 块的**目标时长**（秒，票 06）与它的**环境覆盖口子**（与 STALL_TIMEOUT_ENV 同类：判据要把它
-#: 调小才测得了 PERF，**不许**为了测它真睡 30 秒）。生效值回显在结果文件头（perf-target 键）。
+#: 块的**目标时长**（秒，**按档**：一处声明，整跑只问这一格）与它的**环境覆盖口子**（与
+#: STALL_TIMEOUT_ENV 同类：判据要把它调小才测得了 PERF，**不许**为了测它真睡一分钟）。这一档的
+#: 生效值回显在结果文件头（perf-target 键）与每条 [PERF] 行的尾巴上。
 #:
 #: 这条通道有两个生产者，都是**提示**（不改退出码、不改判决、不改冷启预算，也不给任何模块开口子）：
 #:
@@ -490,10 +518,16 @@ def stall_timeout_text():
 #: 条判据钉着「除汇总行外只允许 [FAIL] / [ERROR] / [UNKNOWN] 行」），而计数也进不了 [RESULT]：那一行
 #: 必须与并行度逐字相同，而 PERF 的条数随负载浮动。
 #:
-#: 这个数只是**提示门槛**：选它的实测分布写在票 06 票面（快档 125 块里 4 块 ≥ 30s），docs 里
-#: 不写秒数。
+#: 这三个数只是**提示门槛**，不是判据：快档是日常那一圈（一块的目标是一分钟），全量档把重的
+#: 那些模块也收进来（两分钟）。自检档收的是测试机器自己那一小撮判据（整跑、读数机器、mise
+#: 任务），它们每一条都要起真的进程与真的整跑，量与全量档同级，所以同一个两分钟。docs 里不写
+#: 秒数。
 PERF_TARGET_ENV = "MMDM_TEST_PERF_TARGET"
-PERF_TARGET_SECONDS = 30.0
+PERF_TARGETS_BY_TIER = {
+    TIER_FAST: 60.0,
+    TIER_FULL: 120.0,
+    TIER_SELF: 120.0,
+}
 
 #: **整跑自己的退出码表**（票 load/03）：一次整跑产出了什么，四选一。
 #:

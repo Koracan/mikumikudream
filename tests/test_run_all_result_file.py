@@ -47,6 +47,7 @@ if os.path.join(ROOT, "tools") not in sys.path:
 
 import hashing            # noqa: E402 —— 全仓唯一那份 sha256 实现（写入端用它算 exe 的摘要）
 import run_all            # noqa: E402
+from run_all import block  # noqa: E402 —— 块声明的唯一入口（声明住在模块源码里）
 import run_all_harness as harness  # noqa: E402
 import tmp_root           # noqa: E402 —— 那个 scratch 根的唯一实现（票 load/02 的落点判据读它）
 
@@ -1730,6 +1731,127 @@ class TheBlockRecordCarriesItsOwnSceneTest(unittest.TestCase):
         self.assertFalse(block["log_tail"] and block["log_tail"] != "-",
                          "a block record has to carry the tail of its own transcript: the doctored one"
                          " carries %r" % (block["log_tail"],))
+
+# BLOCK-MODULE: block_partition
+
+
+def block_partition():
+    """本模块的 56 条用例划成十一块（一个类一块）。
+
+    这份声明只说**独立性**（哪些用例可以重叠），不说调度 —— 块数固定是十一、不跟随 -j。
+    它跑在规划阶段，所以**纯且廉价**：没有进程、没有文件，只有方法对象引用（改名 / 删用例会在这里
+    当场炸）与每块一条理由。
+
+    十一块为什么彼此独立：每一条用例自己造**一棵**假仓库（build/test-tmp/run-all 下按用例名分的
+    子目录，见 harness.make_repo），点在它自己那棵树上跑一趟整跑，读那棵树自己写下的两份读数；
+    本模块没有 setUpClass / setUpModule，也没有模块级的可变缓存，两个用例之间没有同名的那棵树。
+    整跑的锁认的是**那棵假仓库自己**的 build/test-tmp，所以每棵假仓库一把锁、互不相干。最贵的那块
+    （块死掉留下的现场那十三条）自己那十几棵树各是各的，彼此与其余十块都不相交。
+    """
+    return (
+        block("the-file-contract",
+              "读数文件的形状那 7 条：contract / header-load / named-failure / sorted / utc-name / "
+              "verbose / env-leak 各一棵自己的假仓库，读的是那棵树写下的两份文件；与其余十块不相交。",
+              ResultFileContractTest.test_stdout_is_three_summary_lines_and_the_file_carries_the_rest,
+              ResultFileContractTest.test_a_hand_written_load_cell_in_the_header_is_red_and_named,
+              ResultFileContractTest.test_the_failing_case_is_named_on_stdout_with_its_first_reason_line,
+              ResultFileContractTest.test_sections_stay_sorted_when_modules_finish_out_of_order,
+              ResultFileContractTest.test_the_result_file_is_utc_named_under_build_test_results,
+              ResultFileContractTest.test_verbose_keeps_the_transcript_on_stdout,
+              ResultFileContractTest.test_a_module_that_leaves_the_environment_changed_is_a_named_failure),
+
+        block("one-line-per-case",
+              "一条用例一行那 3 条：case-rows 那一棵树上跑一趟，另外两条把那一行的形状弄坏（注入的写入端）"
+              "—— 都在自己那棵树上，与其余十块不相交。",
+              OneLinePerCaseWithAnElapsedTest.test_every_case_is_one_line_with_a_stable_prefix_and_its_own_elapsed,
+              OneLinePerCaseWithAnElapsedTest.test_a_failure_and_its_first_reason_are_greppable_on_that_one_line,
+              OneLinePerCaseWithAnElapsedTest.test_dropping_one_case_elapsed_makes_the_shape_judgement_red_and_names_it),
+
+        block("the-case-account",
+              "逐条判决那本账那 8 条：account-<形状> 各一棵自己的假仓库（普通 / 子测试 / 类级跳过 / "
+              "模块级跳过 / 类级出错 / 崩了 / 归不到用例的那一条），彼此不相交，与其余十块也不相交。",
+              TheCaseAccountIsTheRunCountsTest.test_a_normal_run_has_exactly_one_line_per_verdict,
+              TheCaseAccountIsTheRunCountsTest.test_a_subtest_failure_lands_on_its_own_cases_line,
+              TheCaseAccountIsTheRunCountsTest.test_two_failing_subtests_are_one_failing_case,
+              TheCaseAccountIsTheRunCountsTest.test_a_case_nobody_judged_does_not_pose_as_a_pass,
+              TheCaseAccountIsTheRunCountsTest.test_a_class_level_skip_lands_on_every_case_of_that_class,
+              TheCaseAccountIsTheRunCountsTest.test_a_module_level_skip_lands_on_every_case_of_that_module,
+              TheCaseAccountIsTheRunCountsTest.test_a_class_level_error_lands_on_every_case_of_that_class,
+              TheCaseAccountIsTheRunCountsTest.test_a_verdict_that_belongs_to_no_case_is_named_and_voids_that_block),
+
+        block("the-elapsed-fields",
+              "耗时那两格（整跑 / 块 / 前置阶段都带自己的耗时，前置阶段真跑时那一格不许被抹掉）："
+              "elapsed 与 elapsed-stage 两棵自己的假仓库，与其余十块不相交。",
+              TimingsAreAllInTheFileTest.test_the_run_the_blocks_and_the_stage_all_carry_their_elapsed,
+              TimingsAreAllInTheFileTest.test_the_stage_row_keeps_its_elapsed_when_the_stage_actually_ran),
+
+        block("the-death-scene",
+              "块死掉留下的现场那 13 条：death-<形状> / scene-<形状> 各一棵自己的假仓库（死在某一例、"
+              "没交回清单、正常退出但没写、未捕获异常、并发两趟的同一份现场、不许删的持有者、写不进去的"
+              "现场、上一次跑留下的现场不许冒领），一条一树，与其余十块不相交。",
+              ADeadBlockLeavesAReadableSceneTest.test_a_case_it_died_in_names_the_case_the_code_and_the_transcript,
+              ADeadBlockLeavesAReadableSceneTest.test_a_block_that_never_hands_back_its_case_list_is_named,
+              ADeadBlockLeavesAReadableSceneTest.test_a_normal_exit_after_the_case_list_is_recorded_as_a_death,
+              ADeadBlockLeavesAReadableSceneTest.test_an_uncaught_exception_keeps_its_traceback_and_the_case_list,
+              ADeadBlockLeavesAReadableSceneTest.test_both_result_files_carry_the_same_death_scene,
+              ADeadBlockLeavesAReadableSceneTest.test_a_block_that_dies_before_writing_anything_is_not_given_a_stale_scene,
+              ADeadBlockLeavesAReadableSceneTest.test_the_death_scene_does_not_change_with_the_job_count,
+              ADeadBlockLeavesAReadableSceneTest.test_a_holder_that_denies_delete_does_not_kill_the_block,
+              ADeadBlockLeavesAReadableSceneTest.test_a_transcript_that_cannot_be_streamed_is_named_and_the_verdict_stands,
+              ADeadBlockLeavesAReadableSceneTest.test_a_scene_that_cannot_be_written_is_named_before_the_verdict_disappears,
+              ADeadBlockLeavesAReadableSceneTest.test_a_scene_left_by_another_run_is_not_taken_as_this_blocks_account,
+              ADeadBlockLeavesAReadableSceneTest.test_a_healthy_run_leaves_no_death_row,
+              ADeadBlockLeavesAReadableSceneTest.test_the_block_scene_lands_under_the_one_scratch_root),
+
+        block("two-products-one-recorder",
+              "同一批记录器调用渲染的两份产物（two-products / three-questions 各一棵自己的树），与其余"
+              "十块不相交。",
+              OneRecorderTwoProductsTest.test_the_jsonl_is_the_same_run_and_agrees_row_for_row,
+              OneRecorderTwoProductsTest.test_the_three_questions_are_answerable_by_reading_the_jsonl),
+
+        block("the-run-label-and-scope",
+              "跑标签与射程自报那 7 条：pattern-label / pattern-reported / pattern-empty / plain / "
+              "self-test / pattern-scope / fast-scope 各一棵自己的假仓库（每条都自己跑一趟整跑再读头部），"
+              "与其余十块不相交。",
+              RunLabelAndScopePerModeTest.test_a_pattern_run_says_the_collection_came_from_the_pattern,
+              RunLabelAndScopePerModeTest.test_the_reported_pattern_is_the_one_that_was_really_used,
+              RunLabelAndScopePerModeTest.test_a_pattern_that_collects_nothing_still_says_which_pattern_it_used,
+              RunLabelAndScopePerModeTest.test_a_plain_run_carries_no_tier_requested_line,
+              RunLabelAndScopePerModeTest.test_a_self_test_run_reports_no_scope,
+              RunLabelAndScopePerModeTest.test_a_pattern_run_reports_no_scope_either,
+              RunLabelAndScopePerModeTest.test_a_fast_run_still_reports_its_scope),
+
+        block("what-this-run-produced",
+              "「这一次产出了什么」那 5 条：produced-<形状> 各一棵自己的假仓库（产品红 / 只有未判定 / "
+              "红与未判定并存 / 那张码表读的是源码 / 整块那个名字只有一种拼法），与其余十块不相交。",
+              WhatThisRunProducedIsItsOwnShapeTest.test_a_product_red_run_keeps_the_product_red_code,
+              WhatThisRunProducedIsItsOwnShapeTest.test_a_run_that_only_produced_unknowns_has_its_own_code,
+              WhatThisRunProducedIsItsOwnShapeTest.test_a_red_alongside_an_undetermined_case_is_still_a_product_red,
+              WhatThisRunProducedIsItsOwnShapeTest.test_the_code_table_is_one_table_with_four_distinct_shapes,
+              WhatThisRunProducedIsItsOwnShapeTest.test_the_whole_module_block_name_has_one_spelling),
+
+        block("who-this-reading-is",
+              "头部那几格身份那 5 条：identity-cells / identity-dirty / dirty-falsified / stale / "
+              "stale-falsified 各一棵自己的假仓库（后两条把写入端那一处换成「永远 no」），与其余十块"
+              "不相交。",
+              TheHeaderRecordsWhoThisReadingIsTest.test_every_identity_cell_is_the_thing_it_names,
+              TheHeaderRecordsWhoThisReadingIsTest.test_a_dirty_tree_says_so,
+              TheHeaderRecordsWhoThisReadingIsTest.test_a_dirty_flag_that_is_never_measured_is_what_that_check_rejects,
+              TheHeaderRecordsWhoThisReadingIsTest.test_a_stale_binary_is_recorded_as_stale,
+              TheHeaderRecordsWhoThisReadingIsTest.test_a_stale_flag_that_is_never_measured_is_what_that_check_rejects),
+
+        block("the-module-record",
+              "模块那一条记录与逐条用例的账同源（module-account / -falsified 两棵自己的树），与其余"
+              "十块不相交。",
+              TheModuleRecordAnswersWhichModuleWentRedTest.test_the_module_record_carries_the_same_account_as_the_case_rows,
+              TheModuleRecordAnswersWhichModuleWentRedTest.test_a_module_scoreboard_that_is_not_that_account_is_what_the_check_rejects),
+
+        block("the-block-record",
+              "块那一条记录带着自己那份转录的路径与最后几行（block-scene / -falsified 两棵自己的树），"
+              "与其余十块不相交。",
+              TheBlockRecordCarriesItsOwnSceneTest.test_every_block_records_the_path_of_its_transcript_and_its_last_words,
+              TheBlockRecordCarriesItsOwnSceneTest.test_a_tail_that_was_never_read_is_what_the_check_rejects),
+    )
 
 
 if __name__ == "__main__":

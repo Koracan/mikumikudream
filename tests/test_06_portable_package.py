@@ -23,6 +23,7 @@ import portable_common as common   # noqa: E402
 import portable_support as support  # noqa: E402
 import python_embed            # noqa: E402
 import verify_qt               # noqa: E402
+from run_all import block      # noqa: E402 —— 块声明的唯一入口（声明住在模块源码里）
 
 FIXTURE_MODEL = "single-body-drop.pmx"
 FIXTURE_MOTION = "single-body-drop.vmd"
@@ -623,6 +624,106 @@ class TheCounterProofSetTest(unittest.TestCase):
             self.assertIn("offscreen", blob, "the red has to name that platform plugin:\n%s" % blob)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+
+# BLOCK-MODULE: block_partition
+
+
+def block_partition():
+    """本模块的 37 条用例划成九块：读那棵包 / 许可与打包拒绝 / 字节可复现 / 净化环境验收 / 四条
+    各自复制一棵树的反证（各一块）/ 两包与运行时系列 / 跑那个包里的程序那几条。
+
+    这份声明只说**独立性**（哪些用例可以重叠），不说调度 —— 块数固定是九、不跟随 -j。
+    它跑在规划阶段，所以**纯且廉价**：没有进程、没有文件，只有方法对象引用（改名 / 删用例会在这里
+    当场炸）与每块一条理由。
+
+    九块为什么彼此独立：那一份包（zip 与 stage 目录）由整跑的前置阶段打一次、经环境交过来，每一块
+    只**读**它 —— 没有一块往那棵树里写一个字节；每块要写的东西全落在**它自己那条臂**的地方
+    （一个 tempfile.mkdtemp 一个，或者那一块自己那个解包根），所以块与块之间没有共享的可变状态，
+    也没有共享的产物路径；也没有一块在等同一个钟界。
+    """
+    return (
+        block("the-manifest-and-the-layout",
+              "这 8 条只**读**交过来的那份 zip 与 stage：整棵树过一遍判定、顶层目录那一条、三处版本号、"
+              "两个入口的位置、链接行里没有 Qt、git 忽略那两条、manifest 里没有时刻。一条都不写那棵树"
+              "（git 那两条带 --no-optional-locks，连 index 都不刷），也没有自己的临时目录 —— 与另外"
+              "八块不相交。",
+              TheManifestAndLayoutTest.test_the_whole_judgement_is_green,
+              TheManifestAndLayoutTest.test_the_zip_has_exactly_one_top_level_directory,
+              TheManifestAndLayoutTest.test_the_version_is_the_same_in_three_places,
+              TheManifestAndLayoutTest.test_the_two_entry_points_are_at_the_root,
+              TheManifestAndLayoutTest.test_the_cli_does_not_link_qt,
+              TheManifestAndLayoutTest.test_the_artifacts_are_gitignored,
+              TheManifestAndLayoutTest.test_the_manifest_has_no_wall_clock_time,
+              TheManifestAndLayoutTest.test_the_build_info_lives_outside_the_package),
+
+        block("the-licenses-and-the-packer-refusal",
+              "许可那 4 条读 stage 里的许可与 README（其中那条反证在一份**自己复制的**树上删掉一个"
+              "通知），打包脚本拒绝打坏树那 1 条也先把 stage 复制到自己的 tempfile.mkdtemp 下、再往"
+              "它自己那个 dist 里打 —— 两条路各自一份副本、各自的输出目录，与另外八块不相交。",
+              TheLicensesTravelWithThePackageTest.test_every_component_is_declared_and_the_psf_text_is_kept,
+              TheLicensesTravelWithThePackageTest.test_the_qt_source_offer_is_present,
+              TheLicensesTravelWithThePackageTest.test_the_user_readme_is_present,
+              TheLicensesTravelWithThePackageTest.test_dropping_a_component_from_the_notices_turns_the_judge_red,
+              ThePackerRefusesToShipABrokenTreeTest.test_a_missing_required_file_stops_the_zip_from_existing),
+
+        block("the-zip-is-byte-reproducible",
+              "字节可复现那 4 条：每一条自己开一个 tempfile.mkdtemp（重打一次的 dist、改过 mtime 的"
+              "副本、翻过一个字节的副本各在自己的目录里，摘要只和交过来的那份 zip 比），交过来的 zip 与"
+              " stage 只读。它不碰另外八块任何一条路径。",
+              TheZipIsByteReproducibleTest.test_two_packing_runs_produce_the_same_bytes,
+              TheZipIsByteReproducibleTest.test_touching_every_mtime_does_not_change_the_bytes,
+              TheZipIsByteReproducibleTest.test_one_flipped_byte_changes_the_bytes_and_the_judgement,
+              TheZipIsByteReproducibleTest.test_the_extracted_tree_matches_the_manifest_file_by_file),
+
+        block("the-clean-extract-acceptance",
+              "净化环境那 10 条共用**一个**解包现场（$TEMP 下解出来的那棵树与它自己的 in / out 两个"
+              "盒子），所以它们必须同块：其中「这一次没从仓库里读」读的就是前一条烘焙写下的那一份"
+              "manifest。它与另外八块不相交 —— 那个根只有这一块写，交过来的 zip 只读。",
+              TheCleanExtractAcceptanceTest.test_the_environment_really_is_clean,
+              TheCleanExtractAcceptanceTest.test_the_cli_self_checks_run_without_anything_installed,
+              TheCleanExtractAcceptanceTest.test_the_unpacked_command_line_program_really_is_a_host,
+              TheCleanExtractAcceptanceTest.test_a_full_bake_runs_on_inputs_brought_from_outside,
+              TheCleanExtractAcceptanceTest.test_the_run_read_nothing_from_the_repository,
+              TheCleanExtractAcceptanceTest.test_the_gui_smoke_test_builds_the_whole_widget_tree,
+              TheCleanExtractAcceptanceTest.test_the_window_path_walks_the_menu_in_the_purified_environment,
+              TheCleanExtractAcceptanceTest.test_the_window_path_refuses_to_bring_its_inputs_from_inside_the_package,
+              TheCleanExtractAcceptanceTest.test_the_window_path_is_red_not_skipped_when_the_gui_exe_is_missing,
+              TheCleanExtractAcceptanceTest.test_the_gui_really_renders_a_picture),
+
+        block("proof-a-deleted-dll",
+              "反证①把 stage 复制两份到自己的 tempfile.mkdtemp 下（一份删掉一个必需的 dll、一份原样），"
+              "各自过一遍判定。坏法只碰它自己那两份副本，与另外八块不相交 —— 这一条也是这一族里第一"
+              "份整棵树的拷贝，各自占自己那份磁盘。",
+              TheCounterProofSetTest.test_proof_1_deleting_a_required_dll),
+
+        block("proof-the-baked-in-path",
+              "反证②同样复制两份，只是坏法是把**开发版**那个 exe 换进副本并把 manifest 那一格改掉"
+              "（换进去的字节与改过的清单都在它自己那份副本里）。它与另外八块不相交。",
+              TheCounterProofSetTest.test_proof_2_the_baked_absolute_path_comes_back),
+
+        block("proof-another-runtime-dll",
+              "反证③同样复制两份，坏法是把包里那份 python dll 改名成另一个系列的名字。两份副本与另外"
+              "八块不相交。",
+              TheCounterProofSetTest.test_proof_3_renaming_python_314_dll),
+
+        block("proof-the-two-packs-and-the-runtime-series",
+              "反证④读 stage 的 python dll（同一系列另一个 patch 必须放行、错系列必须点名，其中那半"
+              "在**自己复制的**树上读坏系列）；反证⑤把 zip 再打一次到自己的临时 dist 再比摘要。两条"
+              "的现场各自独立，也与另外八块不相交。",
+              TheCounterProofSetTest.test_proof_4_swapping_the_runtime_series,
+              TheCounterProofSetTest.test_proof_5_two_packs_agree_and_one_byte_differs),
+
+        block("proof-the-readings-that-run-the-binary",
+              "其余 5 条各自在自己的副本 / 自己的临时目录上起那个包里的程序：缺 offscreen 插件的"
+              "smoke、删掉 README 的一段、缺插件时的窗口路径、堵住 config 的数据根、喂坏一份脚本读数"
+              "（最后这一条连进程都不起，只喂判定函数）。每一条的坏法只落在它自己那份副本上，与另外"
+              "八块不相交。",
+              TheCounterProofSetTest.test_proof_6_the_acceptance_is_not_blind_to_a_missing_plugin,
+              TheCounterProofSetTest.test_proof_7_deleting_a_line_from_the_readme_walkthrough_turns_the_judge_red,
+              TheCounterProofSetTest.test_proof_8_the_window_path_criterion_really_runs_the_binary,
+              TheCounterProofSetTest.test_proof_9_blocking_the_data_root_turns_the_windowless_host_criterion_red,
+              TheCounterProofSetTest.test_proof_12_a_reading_the_script_arm_cannot_be_green_on),
+    )
 
 
 if __name__ == "__main__":

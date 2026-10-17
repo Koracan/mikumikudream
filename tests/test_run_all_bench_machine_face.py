@@ -53,6 +53,7 @@ for _path in (TOOLS, HERE):
 
 import hashing  # noqa: E402
 import tmp_root  # noqa: E402 —— bench 的临时文件也只落这一个根
+from run_all import block  # noqa: E402 —— 块声明的唯一入口（声明住在模块源码里）
 from test_13_gui_shell import EXE_ENV as GUI_EXE_ENV  # noqa: E402
 from test_13_gui_shell import QT_ARCH, QT_ENV, QT_VERSION  # noqa: E402 —— 窗口那一格只有这一份实现
 
@@ -815,6 +816,75 @@ class TheItemIdentityIsSoftTest(unittest.TestCase):
         self.assertEqual(header["window-exe-sha256"], sha256_of(window), header)
         self.assertNotEqual(header["exe-sha256"], header["window-exe-sha256"],
                             "two binaries are two files: one sha cannot stand for both: %s" % header)
+
+# BLOCK-MODULE: block_partition
+
+
+def block_partition():
+    """本模块的 25 条用例划成六块（一个类一块）。
+
+    这份声明只说**独立性**（哪些用例可以重叠），不说调度 —— 块数固定是六、不跟随 -j。
+    它跑在规划阶段，所以**纯且廉价**：没有进程、没有文件，只有方法对象引用（改名 / 删用例会在这里
+    当场炸）与每块一条理由。
+
+    六块为什么彼此独立：每一条用例自己造**一棵**假 bench 树（build/test-tmp/bench-machine-face 下按
+    用例名分的子目录，见 make_fake_bench），点在它自己那棵树上跑真的 runner 家族与真的入口；本模块
+    没有 setUpClass / setUpModule，也没有模块级的可变缓存。于是没有两棵假树同名、没有一块读另一块
+    写的东西 —— 何况整跑的锁认的是**那棵假树自己**的 build/test-tmp，每棵假树一把。最贵的两块
+    （身份那六条、机器前提那四条）各自只是把同一条 runner 命令跑几遍，等的都是进程退出，不是钟界。
+    """
+    return (
+        block("the-entry-point-arguments",
+              "入口的参数与退出码那 6 条：每条各造一棵自己的假树（entry-build-arg / -mixed / "
+              "own-exe / novalue / unknown / 退出码那一张表读的是源码），跑完就完，与另外五块不相交。",
+              TheEntryPointArgumentRoutingTest.test_a_build_argument_is_refused_by_name_and_names_the_build_command,
+              TheEntryPointArgumentRoutingTest.test_a_build_argument_next_to_a_runner_argument_is_still_refused_by_name,
+              TheEntryPointArgumentRoutingTest.test_own_exe_implies_no_build_and_says_so,
+              TheEntryPointArgumentRoutingTest.test_a_flag_without_its_value_is_refused_by_name,
+              TheEntryPointArgumentRoutingTest.test_an_unknown_argument_is_refused_by_name,
+              TheEntryPointArgumentRoutingTest.test_the_bench_exit_segment_is_declared_in_both_places),
+
+        block("the-two-products-of-one-run",
+              "一次跑留下的那两份读数那 3 条：runner-result-file / item-raises / runner-no-reading 各是"
+              "自己那棵树，读的是那棵树自己写下的两份文件，与另外五块不相交。",
+              TheRunnerResultFileTest.test_one_run_leaves_both_files_with_the_premises_and_the_readings,
+              TheRunnerResultFileTest.test_a_run_whose_item_blew_up_is_still_read_one_row_per_item,
+              TheRunnerResultFileTest.test_a_run_without_the_reading_lines_is_red_and_names_them),
+
+        block("the-collection-is-serial",
+              "收集那 3 条：serial-two-items / serial-parallel / serial-one-item 三棵自己的树，判的是那"
+              "一次跑里两条待测项的时间窗有没有重叠 —— 那只在**它自己那次跑**里成立，与另外五块不相交。",
+              TheCollectionIsSerialTest.test_collection_collects_two_items_and_they_did_not_run_in_parallel,
+              TheCollectionIsSerialTest.test_a_parallel_run_is_red_and_names_the_overlap,
+              TheCollectionIsSerialTest.test_a_module_that_declares_one_item_collects_one),
+
+        block("the-runner-refusals",
+              "runner 自己那几个具名拒绝（不认识的那个参数 / --list 不收被量二进制 / 缺一行前提）："
+              "各一棵自己的树，与另外五块不相交。",
+              TheRunnerCliRefusalTest.test_an_unknown_argument_is_refused_by_name,
+              TheRunnerCliRefusalTest.test_list_takes_no_measured_binary,
+              TheRunnerCliRefusalTest.test_a_missing_premise_row_is_red_and_names_the_premise),
+
+        block("the-machine-premise-is-hard",
+              "机器前提是硬的那 4 条：缺窗口那一份二进制、被量二进制不在盘上、逐格各自弄坏一次、以及"
+              "入口把那条拒绝原样转交 —— 每条都在自己那棵树上把**那一格**弄坏（premise-<格名> 各一棵），"
+              "彼此不相交，也不碰另外五块的树。这是两块最贵之一：它把同一条命令跑了十来遍。",
+              TheMachinePremiseIsHardTest.test_every_cell_measuring_is_green_and_one_cell_that_cannot_is_refused_by_name,
+              TheMachinePremiseIsHardTest.test_a_binary_that_is_not_on_disk_is_a_missing_premise,
+              TheMachinePremiseIsHardTest.test_every_machine_premise_that_cannot_be_measured_refuses_by_name,
+              TheMachinePremiseIsHardTest.test_the_entry_point_passes_the_missing_premise_refusal_through),
+
+        block("the-item-identity-is-soft",
+              "待测项身份是软的那 6 条：identity-clean / -one-missing / -drop-<格> / -blank-<格> / "
+              "-two-arms / -declared，加上两份二进制各自的 sha256 那一棵 —— 每一条都在自己那棵树上"
+              "缺或改一格，与另外五块不相交。",
+              TheItemIdentityIsSoftTest.test_a_complete_run_and_a_run_with_one_invalid_reading_read_differently,
+              TheItemIdentityIsSoftTest.test_each_identity_cell_that_is_dropped_is_named_in_that_reading,
+              TheItemIdentityIsSoftTest.test_an_identity_cell_that_is_only_blank_is_as_missing_as_an_absent_one,
+              TheItemIdentityIsSoftTest.test_a_two_arm_identity_is_a_legal_shape_and_stays_valid,
+              TheItemIdentityIsSoftTest.test_each_item_line_says_which_binary_its_reading_came_from_and_what_its_identity_is,
+              TheItemIdentityIsSoftTest.test_the_header_names_both_binaries_with_their_own_sha256),
+    )
 
 
 if __name__ == "__main__":

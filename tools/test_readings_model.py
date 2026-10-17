@@ -183,9 +183,11 @@ TXT_ROW_RE = {
     "block-death": re.compile(r"^\[BLOCK-DEATH\] module=(?P<module>\S+) block=(?P<block>\S+) "
                               r"rc=(?P<rc>\S+) died_on=(?P<died_on>\S+) output=(?P<output>.*) "
                               r"transcript=(?P<transcript>.*)$"),
+    #   尾巴那句括注：它是提示；生效值被人用环境口子改过的时候，写入端在这一句里点名那个口子
+    #   （那是给**读的人**看的一句话，不是这一行的字段 —— 所以那个从句不取名）。
     "perf": re.compile(r"^\[PERF\] module=(?P<module>\S+) block=(?P<block>\S+) elapsed=(?P<elapsed>\S+) "
                        r"target=(?P<target>\S+) rc=(?P<rc>\S+) cases=(?P<cases>\d+) "
-                       r"\(a hint, not a verdict\)$"),
+                       r"\(a hint, not a verdict(?:; target overridden by \$\S+)?\)$"),
     "case": re.compile(r"^\[CASE\] module=(?P<module>\S+) case=(?P<case>\S+) status=(?P<status>\S+) "
                        r"elapsed=(?P<elapsed>\S*)(?: reason=(?P<reason>.*))?$"),
 }

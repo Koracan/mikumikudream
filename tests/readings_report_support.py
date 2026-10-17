@@ -58,7 +58,7 @@ def header_cells(exe, **overrides):
         ("exe-mtime", overrides.pop("exe-mtime", "2026-10-01 10:00:00")),
         ("stale", overrides.pop("stale", "the build inputs are not newer than it (nothing under src/ is)")),
         ("utc", overrides.pop("utc", "2026-10-01T10:00:00Z")),
-        ("perf-target", "30s"),
+        ("perf-target", "60s"),
         ("stall-timeout", "360s"),
         ("prestage", "not run (this run has no module that needs packaged artifacts)"),
         ("prestage-command", "(not run)"),

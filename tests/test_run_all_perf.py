@@ -9,8 +9,8 @@
 
 这条通道是**提示**，不是判据：它不改退出码、不改判决、不改冷启预算，也没有任何模块能静音。
 所以这一族盯的是三件东西 —— 明细与数量的**分工**（结果文件一行 / stdout 一个数）、门槛的
-**来源**（一个具名常量 + 一个与 MMDM_TEST_STALL_TIMEOUT 同类的覆盖口子，生效值回显在头部）、
-以及**它不参与判决**。
+**来源**（一份按档的具名声明 + 一个与 MMDM_TEST_STALL_TIMEOUT 同类的覆盖口子，这一档的生效值
+回显在头部与每条 [PERF] 行上）、以及**它不参与判决**。
 
 正控 + 反证（原始输出都贴在票 06 票面）：
 
@@ -21,7 +21,8 @@
   * 反证 ②：把 PERF 接到判决上 / 把计数塞进 [RESULT] ⇒ 正控与「结论不随浮动变」那两条红；
   * 反证 ③：把 [PERF] 从 normalise() 的剔除名单里去掉 ⇒ 两次运行（一次出、一次不出）的对比红。
 
-代价：四份假仓库的整跑，每份一秒级（**没有一条真的睡 30 秒**：门槛是用覆盖口子调小的）。
+代价：四份假仓库的整跑，每份一秒级（**没有一条真的睡到这一档的目标**：门槛是用覆盖口子
+调小的）。
 """
 import json
 import os
@@ -41,11 +42,12 @@ import run_all_harness as harness  # noqa: E402
 OVER_ENV = {run_all.PERF_TARGET_ENV: "0.1"}
 BELOW_ENV = {run_all.PERF_TARGET_ENV: "0.001"}
 
-#: 一条 [PERF] 行的形状：模块 / 块名 / 本块耗时 / 生效目标 / rc / 用例数 +「它是提示」那句。
+#: 一条 [PERF] 行的形状：模块 / 块名 / 本块耗时 / 生效目标 / rc / 用例数 +「它是提示」那句，
+#: 以及在生效值被环境口子改过时点名那个口子的从句（没被改过时它不出现）。
 #: **一行就要能定位** —— 少一格（目标值、用例数）这条正则就匹配不上。
 PERF_ROW = re.compile(r"^\[PERF\] module=(?P<module>\S+) block=(?P<block>\S+) elapsed=(?P<elapsed>\S+) "
                       r"target=(?P<target>\S+) rc=(?P<rc>\S+) cases=(?P<cases>\d+) "
-                      r"\(a hint, not a verdict\)$")
+                      r"\(a hint, not a verdict(?P<overridden>; target overridden by \$\S+)?\)$")
 
 #: **整跑那一行**的形状（[PERF] 的第二个生产者）：工作量 / 块数 / 除以并行度之后的下限 +「它是提示」那句。
 #: 它与块那一行共用同一个标记，靠字段分清彼此（这一行没有 module=，块那一行没有 work=）。
@@ -140,20 +142,26 @@ def seconds(field):
 
 
 class TheTargetIsANamedConstantTest(unittest.TestCase):
-    """门槛住在 runner 的一个具名常量里，**生效值**回显在结果文件头。
+    """门槛住在 runner 的一份**按档**声明里，这一档的**生效值**回显在结果文件头。
 
-    期望值来自 runner 自己的常量（不是这里抄一份）：改了常量、忘了改这个判据，判据会红。
+    期望值来自 runner 自己那份声明（不是这里抄一份）：改了声明、忘了改这个判据，判据会红。
     """
 
     def test_the_target_is_a_named_constant_and_both_arms_echo_the_effective_value(self):
-        self.assertIsInstance(run_all.PERF_TARGET_SECONDS, float)
-        self.assertGreater(run_all.PERF_TARGET_SECONDS, 0.0)
+        self.assertEqual(set(run_all.PERF_TARGETS_BY_TIER), set(run_all.TIERS),
+                         "every tier declares its own target: a tier without one would have to guess")
+        for tier, seconds in run_all.PERF_TARGETS_BY_TIER.items():
+            self.assertIsInstance(seconds, float, "tier %s: the target is a number of seconds" % tier)
+            self.assertGreater(seconds, 0.0, "tier %s: a target of zero would make every block a hint" % tier)
+            self.assertEqual(run_all.perf_target(tier), seconds,
+                             "asking for a tier's target has to give that tier's own number (%s)" % tier)
         self.assertEqual(run_all.PERF_TARGET_ENV, "MMDM_TEST_PERF_TARGET",
                          "the override knob has to be named like the other one (MMDM_TEST_*)")
 
+        #   这一跑没写 --tier ⇒ 快档；头部报的必须是**这一档**那一格，不是别处抄来的一个数。
         plain_value, plain_note = header_target(harness.result_body(below_target()))
-        self.assertEqual(plain_value, "%gs" % run_all.PERF_TARGET_SECONDS,
-                         "the header has to echo the **effective** target, not a second copy of it")
+        self.assertEqual(plain_value, "%gs" % run_all.PERF_TARGETS_BY_TIER[run_all.TIER_FAST],
+                         "the header has to echo the **effective** target of this tier, not a second copy of it")
         self.assertEqual(plain_note, "", "nobody overrode it => no note claims otherwise")
 
         over_value, over_note = header_target(harness.result_body(over_target()))
@@ -161,15 +169,24 @@ class TheTargetIsANamedConstantTest(unittest.TestCase):
                          "the header has to echo the value the override gave, that is the point of it")
         self.assertIn(run_all.PERF_TARGET_ENV, over_note,
                       "an overridden target has to name the knob that overrode it")
+        #   那条 [PERF] 行说的是同一个数，也要说清它是谁给的：读那一行的人不该以为这是这一档的数。
+        over_row = perf_rows(harness.result_body(over_target()))[0]
+        self.assertEqual(over_row["target"], "0.1s", over_row)
+        self.assertIn(run_all.PERF_TARGET_ENV, over_row["overridden"] or "",
+                      "an overridden row has to name the knob that overrode it: %r" % (over_row,))
 
-    def test_a_broken_override_falls_back_to_the_constant_instead_of_breaking_the_run(self):
+    def test_a_broken_override_falls_back_to_the_declaration_instead_of_breaking_the_run(self):
         """提示门槛坏掉不许把整跑带崩，也绝不许悄悄变成「永不超」/「恒超」。"""
         saved = os.environ.get(run_all.PERF_TARGET_ENV)
         try:
             for broken in ("", "not-a-number", "0", "-5"):
                 os.environ[run_all.PERF_TARGET_ENV] = broken
-                self.assertEqual(run_all.perf_target(), run_all.PERF_TARGET_SECONDS,
-                                 "a broken value (%r) must fall back to the constant" % broken)
+                self.assertEqual(run_all.perf_target(run_all.TIER_FAST),
+                                 run_all.PERF_TARGETS_BY_TIER[run_all.TIER_FAST],
+                                 "a broken value (%r) must fall back to this tier's declaration" % broken)
+                self.assertIsNone(run_all.perf_target_note(),
+                                  "a broken value (%r) did not take effect, so nothing may claim it did"
+                                  % broken)
         finally:
             if saved is None:
                 os.environ.pop(run_all.PERF_TARGET_ENV, None)
@@ -193,6 +210,8 @@ class OverTargetBlockIsNamedTest(unittest.TestCase):
         self.assertGreaterEqual(seconds(row["elapsed"]), 0.5,
                                 "that block really slept 0.5s: %s" % row)
         self.assertEqual(row["target"], "0.1s")
+        self.assertIn(run_all.PERF_TARGET_ENV, row["overridden"] or "",
+                      "that row reports a target nobody declared, so it has to say who gave it: %r" % (row,))
         self.assertEqual(row["rc"], "0")
         self.assertEqual(row["cases"], "1")
         #   一行就能定位：它长在**自己那个模块**那一段里，紧跟它自己的 [BLOCK] 行 ——

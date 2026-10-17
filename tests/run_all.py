@@ -41,7 +41,7 @@ from run_all_collect import (
     PACK_COMMAND_ENV,
     PATTERN_SEPARATOR,
     PERF_TARGET_ENV,
-    PERF_TARGET_SECONDS,
+    PERF_TARGETS_BY_TIER,
     REST_GROUP,
     RESULTS_DIRNAME,
     RUN_EXIT_NO_VERDICT,
@@ -91,6 +91,7 @@ from run_all_collect import (
     normalize_pattern,
     pattern_segments,
     perf_target,
+    perf_target_note,
     perf_target_text,
     read_tail,
     registry_problems,
@@ -745,7 +746,7 @@ def whole_run(args):
                           #   与那份 exe 当时是不是陈旧的（散文那一格照旧在，这一格是它的机器形态）。
                           run_id=run_id_of(path), stale_binary=bool(stale))
     #   PERF 只是**记一笔**：这个列表不进 summarise()、不进 counts、不进退出码的任何一个分支。
-    perf = perf_rows(entries, order, perf_target())
+    perf = perf_rows(entries, order, perf_target(args.tier))
     #   同一通道的第二个生产者：整趟的工作量与它在 -j 之下的下限（see perf_run_row）。它与上面那一行
     #   一样只是**记一笔**：不进 counts、不进退出码。
     perf_run = perf_run_row(entries, order, actual_jobs)
@@ -863,7 +864,7 @@ def short_circuit(args, mmdm, stale_reason, prestage, plan, jobs, actual_jobs, s
                ("pattern", args.pattern or DEFAULT_PATTERN), ("exe", mmdm),
                ("exe-mtime", fmt_time(os.path.getmtime(mmdm))), ("stale", stale_reason),
                ("utc", utc_stamp()),
-               ("perf-target", perf_target_text()),
+               ("perf-target", perf_target_text(args.tier)),
                ("stall-timeout", stall_timeout_text()),
                ("prestage", "failed => short-circuiting the whole run"), ("prestage-command", prestage.get("command")),
                #   短路那一跑产出了什么：一个模块都没跑、没判过任何东西（它自己的那个取值）。

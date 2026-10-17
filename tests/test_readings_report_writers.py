@@ -190,7 +190,7 @@ class TheCompareContractIsOneDeclarationInTwoRenderingsTest(unittest.TestCase):
         self.run, self.modules, self.blocks, self.cases = green_run()
         self.stages = [{"name": "package", "ran": False, "rc": None, "elapsed": 0.0, "command": None,
                         "why": "this run has no module that needs packaged artifacts"}]
-        self.perfs = [{"module": "test_beta", "block": "whole-module", "elapsed": 31.5, "target": 30.0,
+        self.perfs = [{"module": "test_beta", "block": "whole-module", "elapsed": 61.5, "target": 60.0,
                        "rc": 0, "cases": 1}]
 
     def _write(self, name, contract, utc="2026-10-01T10:00:00Z"):

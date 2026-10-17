@@ -624,7 +624,7 @@ class TheCompareContractDecidesTest(unittest.TestCase):
         self.cells = header_cells(exe_of(self.tree))
         self.stages = [{"name": "package", "ran": False, "rc": None, "elapsed": 0.0, "command": None,
                         "why": "this run has no module that needs packaged artifacts"}]
-        self.perfs = [{"module": "test_beta", "block": "whole-module", "elapsed": 31.5, "target": 30.0,
+        self.perfs = [{"module": "test_beta", "block": "whole-module", "elapsed": 61.5, "target": 60.0,
                        "rc": 0, "cases": 1}]
         self.base = self._write("base.jsonl", self.cells, self.run, self.modules, self.blocks, self.cases)
 
@@ -695,11 +695,11 @@ class TheCompareContractDecidesTest(unittest.TestCase):
         这一臂判的是那条一致性：hint 的行、以及它的**条数**，都不许出现在 changed 里、也不许把
         value 翻成 different。把「条数」那一处重新按「变化」分类，这条立刻红并点名 perf。
         """
-        perfs = [{"module": "test_beta", "block": "whole-module", "elapsed": 44.0, "target": 30.0,
+        perfs = [{"module": "test_beta", "block": "whole-module", "elapsed": 61.0, "target": 60.0,
                   "rc": 0, "cases": 1},
-                 {"module": "test_alpha", "block": "whole-module", "elapsed": 61.5, "target": 30.0,
+                 {"module": "test_alpha", "block": "whole-module", "elapsed": 121.5, "target": 60.0,
                   "rc": 0, "cases": 2},
-                 {"module": "test_alpha", "block": "retry", "elapsed": 72.5, "target": 30.0,
+                 {"module": "test_alpha", "block": "retry", "elapsed": 132.5, "target": 60.0,
                   "rc": 0, "cases": 0}]
         path = self._write("hints.jsonl", self.cells, self.run, self.modules, self.blocks, self.cases,
                            perfs=perfs)
