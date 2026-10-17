@@ -89,10 +89,29 @@ def listed(pid):
     return any(row[0] == int(pid) for row in rows)
 
 
-def await_gone(pid):
-    """等它**真的**不在进程表里（票面的「等那几个进程从进程表里消失」就是这一句）。"""
-    while listed(pid):
-        pass
+#: 等「那个号真的不在进程表里」这件事最多重读几次。**次数**，不是时长 —— 判据不读这台机器的钟
+#: （ADR-0043），所以这个界不能写成秒。方向也是对的：机器越忙，一次枚举越慢，同样多次重读花掉的
+#: 时间就越长，这个界也就**越宽**；负载只可能让它更容忍，不可能把它变成红。真漏下来的那一个永远
+#: 等不到，照样红。这台机器上量过：一次枚举 265 毫秒（四百个进程）⇒ 四十次约十秒的给界。
+GONE_READS = 40
+
+
+def await_gone(pid, reads=GONE_READS):
+    """等它**真的**不在进程表里。-> bool（还在 => False，判据据此红并点名）。
+
+    「那个局面真的成立」等的是这件事**本身**，不是在某个瞬间去拍一张快照：块结束时窗口要跟着走，
+    内核把那具尸体从进程表里抹掉是它自己的进度，机器一忙就慢一点。原来这里是在整跑退出的那一刹那
+    直接读一次（assertFalse(listed(...))）—— 那是抢时间差，-j 14 下当场假红过一次
+    （"the window outlived the block"，而 pid 只是还没被内核收走）。
+
+    判的仍然是 listed()（本树那一层唯一的枚举）说出来的那句话：内核把那具尸体从表里抹掉是它自己的
+    进度。为什么不用 process_identity.of() 当便宜的那一问：进程刚退出、句柄还没全关的时候它照样答
+    "在"（实测：一个已经退出的孩子，它整整四秒都说在），拿它当门会把这件事判得**更**依赖时序。
+    """
+    for _ in range(reads):
+        if not listed(pid):
+            return True
+    return not listed(pid)
 
 
 def collect_by_identity(pid, what):
@@ -409,7 +428,9 @@ class AWindowThisRunDidNotStartTest(unittest.TestCase):
             mine.wait()
             if mine.stdout is not None:
                 mine.stdout.close()
-        self.assertFalse(listed(mine.pid), "the criterion has to take its own window away again")
+        self.assertTrue(await_gone(mine.pid),
+                        "the criterion has to take its own window away again: pid %d is still in the"
+                        " process list after %d re-reads" % (mine.pid, GONE_READS))
 
 
 class ABlockThatEndsTest(unittest.TestCase):
@@ -440,9 +461,9 @@ class ABlockThatEndsTest(unittest.TestCase):
         self.assertIs(came_up, True, "the arm's window never reported its control port: %s" % body)
         self.assertIn("[SUBTREE] held:", body,
                       "the hold has to be in place for this arm to mean anything: %s" % body)
-        self.assertFalse(listed(window),
-                         "the window outlived the block that started it: pid %d is still in the"
-                         " process list" % window)
+        self.assertTrue(await_gone(window),
+                        "the window outlived the block that started it: pid %d is still in the"
+                        " process list after %d re-reads" % (window, GONE_READS))
 
     def test_with_the_hold_removed_the_tree_is_collected_by_identity(self):
         proc, blob, body, window, came_up = self._an_ending_run("ends-no-hold", "ends-no-hold",
@@ -452,9 +473,9 @@ class ABlockThatEndsTest(unittest.TestCase):
         self.assertIn("[SUBTREE] by hand (pid ", blob, blob)
         self.assertIsNotNone(window, "the arm did not open a window: %s" % body)
         self.assertIs(came_up, True, "the arm's window never reported its control port: %s" % body)
-        self.assertFalse(listed(window),
-                         "nothing collected the window this block left behind: pid %d is still in the"
-                         " process list" % window)
+        self.assertTrue(await_gone(window),
+                        "nothing collected the window this block left behind: pid %d is still in the"
+                        " process list after %d re-reads" % (window, GONE_READS))
 
 
 if __name__ == "__main__":
