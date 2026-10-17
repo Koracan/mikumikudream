@@ -11,7 +11,15 @@
 1. **世界推进不是「免费搬」**：`tests/test_77_world_advance.py` 那 2 次窗口冷启来自 `TheStateQueryIsReadOnlyTest` —— 它读 `window_probe` 逐 op 的 `[PHYSICS]` 行**加上「关于」框自己那句结论文本**（`trigger:mmdm_action_help_about`）。`timeline_dump` 的 `physics_advanced` 那一格确实有，但它答的是「这一帧推进过没有」，而这条判据判的是「只读的状态查询没动世界 + 「关于」说的是同一件事」。⇒ 它**留在窗口侧**，理由归票 09 写；本票**不**搬它。
 2. **本票的搬迁清单以票 03 的审计表为准**（`搬` 那 8 行里属时间轴族的是：`test_17_undo`（与 05 合搬）、`test_20_project_file`、`test_29_silent_flags`、`test_77_rewind_and_the_layer`、`test_77_step_inputs_one_source`），别再按上面那句散文里的名单去凑。
 
-**Status:** landed（待 lead 复核）
+**Status:** landed（main `416becdd`，一笔；rebase 到 main 时唯一冲突是本票自己的票面（我在 main 上写的两段定正 vs 它的报告），两者都留）。
+
+**技术 lead 的独立复核**：
+- **参数真的一样**：`mmdm --help timeline_dump` 与 `mmdm_gui --help timeline_dump` 渲染出来的参数名 **17 对 17、差集为空**；必填集合两边都是 `['--output']`。
+- **账面**：预算 73 → **69** 键，与理由表仍逐键对上；数值变化逐条与它报的一致。
+- **期望值没漂**：11 个换启动器的模块里，改动行中含断言形状字样的**只有一处** `if entry == "gui-timeline"` → `"timeline_dump"`（启动器选择）。
+- **算子本身**照 03/04 的形状：Internal、工厂住 `src/session/`、`answer_carries_data = false`、身份走 `outputs`（role/path/bytes/sha256）、拒绝在动工之前、红的跑也照样落盘而没请求时不写。
+- **我自己在它那棵树里重跑**：快档 `20261017T071745Z-fast-j8` = 2809/0 green、**728** 次窗口启动（`test_15` 24 / `test_20` 0 / `test_29` 0 / `test_17` 20）、自检档 386/0 green。
+- **机制改动逐行看过**：`--no-frame-cache` 是算子侧第一个开关型参数，`parse_params` 改问声明那一格、不吞下一个 token、规范文本取 `core/switch.h`，**没有加自己的 return**（退出码那条判据没放宽）；全仓核过：入口层 `no-frame-cache` 是此前**唯一**一处 `takes_value=false`，别人的解析行为没被改。
 
 - [x] `mmdm <那条读数>` 跑得出与今天**逐字相同**的产物；参数的名字 / 必填 / 取值闭集 / 类型与今天入口那份逐字相同。 → 见「那条算子」与「逐字节不变怎么核的」。
 - [x] 这一族登记在案的模块**逐个点名**换完，期望值逐字不动。 → 见「换启动器的清单」。
