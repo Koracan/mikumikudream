@@ -488,7 +488,7 @@ ENTRY_LINE = re.compile(r"^[ \t]+(?P<name>--[a-z][a-z0-9-]*)\b")
 SEAM = re.compile(r"\S {2,}(?P<name>--[a-z][a-z0-9-]*)")
 
 #   这个模块判的是**形状**：段与段自己起行、没有一行超过 200 字节、帮助里不带过程与指路。
-#   “行首的那些名字是不是真的被二进制收下”那一半在 tests/test_90_help_matches_the_binary.py 里，
+#   “行首的那些名字是不是真的被二进制收下”那一半在 tests/test_87_gui_entries.py 里，
 #   那一条真跑一次二进制才判 —— 原来那个文本代理读的是三份从源码扫出来的过时名单，它们可以互相作证。
 
 FORBIDDEN = (
@@ -543,7 +543,7 @@ def entry_problems(text, wanted):
     """wanted 里那些名字，每一个都必须以自己那一行起头（不被上一段的尾字粘住）。
 
     这里判的是"每个长名自己起行"那一半**形状**。"它真的被二进制收下吗"那一半在
-    tests/test_90_help_matches_the_binary.py 里，那一条真跑一次二进制才判 —— 原来那个文本
+    tests/test_87_gui_entries.py 里，那一条真跑一次二进制才判 —— 原来那个文本
     代理读的是三份从源码扫出来的过时名单，它们可以互相作证。
     """
     starts = entry_line_names(text)
@@ -584,7 +584,8 @@ class TheHelpLineShapeTest(unittest.TestCase):
         #   变短了、行数翻了一倍，而**最宽的那一行就在清单里**（那句人话）；票 02 把控制端口那一段从帮助里
         #   删掉之后，这里最宽的一行从 180 字节降到 130 —— 下界仍然是"这份文本真的有宽度可量"，不是契约。
         #   控制端口的约定不再由帮助承担：它住在包内 README 与那份界面文案目录里（判在 test_93 / test_82）。
-        #   参数名那一半在第二段（mmdm_gui --help <入口>）里，由 test_90 与 test_87 判。
+        #   参数名那一半在第二段（mmdm_gui --help <入口>）里，由 tests/test_87_gui_entries.py 判（票 07 把
+        #   原来那一半并了进去）。
         lines = self.text.split("\n")
         widest = max(len(line.encode("utf-8")) for line in lines)
         self.assertGreaterEqual(len(lines), 15, "the help is down to %d lines: the shape criterion would scan an empty thing" % len(lines))

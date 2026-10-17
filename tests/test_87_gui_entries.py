@@ -1,31 +1,42 @@
 #!/usr/bin/env python3
-"""mmdm_gui 的命令行是「入口名 + 参数表」：两段式帮助、可见性、拒绝未声明的参数。
+"""mmdm_gui 对自己的入口面声明了什么、**印**了什么、又**收下 / 拒绝**了什么。
 
-判的是**行为与集合**，不判措辞：
+判的是**一个题目**：这个程序自己的入口面 —— 它**声明**的（src/gui/entries.cpp 与它拼进来的参数组）、
+它**渲染**的（--help 的第一段清单与每个入口的参数表）、它**收下 / 拒绝**的（照着声明跑一遍，以及给它
+一个它没声明的名字）。名字里的 "gui_entries" 不是漏了帮助那一半：帮助就是入口面的另一半。判的是
+**行为与集合**，不判措辞：
 
-* "--help" 的入口清单 == 声明表里那些「可见」的入口（双向）。声明从 src/gui/entries.cpp 读
-  —— 帮助渲染读的是同一份，所以这个判据抓的是「渲染手抄了第二份名单」那一种坏法，
-  而不是测试自己另抄一份名录。
-* 内部入口一个都不许出现在清单里（逐条点名哪一个、为什么），但它们仍然注册、仍然可被调用、
-  仍然拒绝它们没声明的参数。
-* "mmdm_gui --help <入口>" 渲染出的参数名集合 == 该入口声明的集合（双向：多一个或少一个都红）。
-* "mmdm_gui <入口> --key value" 能跑起来，而且与旧拼写走的是**同一份实现**：两条命令行的
-  stdout 逐字节相同、退出码相同、产物相同。
-* 没声明的参数一律拒绝：rc=2、点名那个参数、stdout 什么都不许有、磁盘上不许留产物。
-* 每条守护都配一条反证：摘掉清单里一个入口 / 渲染漏掉一个参数 / 两条命令行差一个字节，
-  同一个判定必须红并点名。
-* 同一个入口的 "--help <入口>" 渲染在本进程里只起一次进程（键是"哪一段"：第一段清单与某个入口
-  的参数表是两格）。
+* 第一段帮助的入口清单 == 声明表里那些「可见」的入口（双向）。声明从源码那张表读 —— 帮助渲染读的
+  是同一份，所以这条判据抓的是「渲染手抄了第二份名单」那一种坏法，而不是测试自己另抄一份名录。
+* 内部入口一个都不许出现在清单里，但它们仍然注册、仍然可被调用、仍然拒绝它们没声明的参数。
+* "--help <入口>" 渲染出的参数名集合 == 该入口声明的集合（双向：多一个或少一个都红）。
+* 帮助里**起行**的长名 vs 声明里那一份：多出来的是"帮助说了谎"、少掉的是"渲染没跟上"（**双向**集合差）。
+* "mmdm_gui <入口> --key value" 能跑起来，而且与旧拼写走的是**同一份实现**：stdout 逐字节相同、退出
+  码相同、产物相同；没声明的参数一律拒绝（rc=2、点名那个参数、stdout 空、磁盘上不留产物）。
+* 每一条守护都配一条会红的反证，喂的是**同一个**判定函数且必须点名；"--help <入口>" 的渲染在本进程里
+  只起一次进程（键是"哪一段"：第一段清单与某个入口的参数表是两格）。
 
-**票 02 换的是"拒绝"那一族的粒度**（换判据，不是等价重构）：原来是"每个入口 × 每个任何入口声明
-过的名字各起一次进程" —— 433 次，随产品规模**二次方**长。现在是**每个入口两个探针**：一个借
-**别的**入口声明的名字（含那几条入口自己声明的旧拼写），一个谁都没声明过的名字。四条性质一条
-不少，且只有一处判定（refusal_problems）：退出码恰为 2、点名那个参数、标准输出为空、磁盘上不留
-产物。覆盖没有变薄 ——「一个这条入口没声明的名字会被拒」在**每条**入口上都判一次，而四条性质各有
-一条会红的反证（把读数改成"它跑起来了"、改成"拒绝却不说名字"、改成"顺手印了一屏"、改成"留下了
-产物"），四条反证喂的都是那一个判定函数，且必须点名。
-"""
-# WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+**这一条是两条判据模块并成的一条**（票 07；原来那一半住在 tests/test_90_help_matches_the_binary.py）。
+理由不是"少一个文件名"：一个进程里**逐字节相同的命令行只起一次进程**，所以"这一段帮助"这份读数在两
+半之间共享 —— 原先两条模块各起一次的那些渲染，现在只起一次。
+
+换了哪条判据、现在靠什么证明那几条性质（票 02 + 票 07）：
+
+* **拒绝那一族**（票 02）：原来"每个入口 x 每个任何入口声明过的名字各起一次进程"（433 次，随产品规模
+  二次方长）；现在**每个入口两个探针**（一个借别处声明过的名字，一个谁都没声明过的名字），四条性质
+  只有一处判定（refusal_problems）：rc 恰为 2、点名那个参数、stdout 空、磁盘上不留产物。
+* **帮助说的与二进制收的**（票 02 + 票 07）由三处合成，每处**各只有一处**判定：集合差 table_problems
+  （整段帮助里起行的长名 vs 声明给那个入口的那一份，双向）；严格两向 set_problems（只读 "params:" 那
+  一段，连它自己的形状一起判）；每入口**一条**"全声明 + 控制名"探针（解析从左往右走、遇第一个不认识
+  的名字就停 ⇒ 走到控制名就等于说前面那些名字一个不落地都收下了，判定是 taken_problems）。票 07 给
+  集合差那一向补了**构造出来的非零现场**：健康树上是 0 个，所以"它会红吗"由一次真构造证明（改的是
+  渲染的**副本**，不用 git checkout -- 那种会抹掉这一趟改动的还原）。
+* **「这个参数吃不吃值」只有一处来源：声明表自己那一格（takes_value）**。票 07 之前测试里手抄了一份
+  开关名录（FLAG_PARAMETERS），那是同一件事的第二个来源；它守的性质（照着声明跑一遍时开关型参数只给
+  名字）今天由 declaration_rows 读出来的那一格守（declared_flags），红不红由
+  test_the_flag_reading_comes_from_the_declaration_and_goes_red_when_that_cell_is_flipped 证明。
+  """
+# WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 #   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
 import json
 import os
@@ -45,43 +56,25 @@ from run_all import block  # noqa: E402 —— 块声明的唯一入口（ADR-00
 
 import tmp_root
 
+#   读者住在 tests/gui_entries_support.py（读源码那张声明表与两段帮助的文本；它们不是判据）。
+#   PARAM_ROW / PARAM_DECL_ROW / GROUP_CALL / read_group / block_after 本模块自己不再直接用 —— 它们是
+#   tests/test_88_viewport_entries.py 与 tests/test_89_session_source_group.py 从**这一层**拿的名字，
+#   所以在这里也绑一次（导入不是第二份实现；那两个模块这一趟一个字都不动）。
+from gui_entries_support import (  # noqa: E402
+    DECLARATION, ENTRY_LINE, GROUP_CALL, GROUP_DECLARATION, PARAM_DECL_ROW, PARAM_ROW, PARAMS_HEADING,
+    block_after, declared_flags, declared_legacy_flags, fold, listed_entries, read_declaration,
+    read_group, rendered_params)
+
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 TMP = tmp_root.tmp_dir("t87-gui-entries")
-DECLARATION = os.path.join(ROOT, "src", "gui", "entries.cpp")
-
-LIST_HEADING = "entries:"
-PARAMS_HEADING = "params:"
-#   清单的形状与 CLI 的算子清单（`mmdm --help`）一致：名字一行，那一句人话缩进 8 格另起一行。
-#   两条正则都留着：只有名字没有说明、或说明没有名字，都读不成一份清单（listed_entries 当场报出来）。
-LIST_NAME_ROW = re.compile(r"^ {2}(?P<name>[a-z][a-z0-9_]*)$")
-LIST_SUMMARY_ROW = re.compile(r"^ {8}(?P<summary>\S.*)$")
-PARAM_ROW = re.compile(r"^ {2}(?P<name>--[a-z][a-z0-9-]*) ")
 QT_LINE = re.compile(r"^Qt: build (?P<build>\S+) / runtime (?P<runtime>\S+)$")
 WINDOW_FACT = re.compile(r"window=(?P<w>\d+)x(?P<h>\d+)")
 KEY_WIDGET_FACT = re.compile(r"key widgets=(?P<found>\d+)/(?P<total>\d+)")
 VERSION_FACT = re.compile(r"^(?:mmdm_gui |\[INFO\] MikuMikuDream )(?P<version>\S+)")
 
-#   声明表里的一条入口 / 一条参数（行首就是它，所以判据读的是那张表本身，不是测试里的名录）。
-ENTRY_ROW = re.compile(
-    r'^\s*\{"(?P<name>[a-z][a-z0-9_]*)",\s*EntryVisibility::(?P<visibility>Visible|Internal),')
-#   参数名带连字符（与渲染出来的那一列、以及全仓长 flag 的写法同形），所以这一条要收连字符；
-#   必填与是否吃值也一起读出来（"跑一遍"那一臂要按它拼命令行）。
-PARAM_DECL_ROW = re.compile(
-    r'^\s*\{"(?P<name>[a-z][a-z0-9_-]*)",\s*(?P<required>true|false),\s*(?P<takes_value>true|false),')
-
-#   **参数组**：入口的参数表由若干份共享声明拼出来（src/gui/param_groups.cpp）。这里认出
-#   「这个入口拼了哪几组」，并从那份声明里读它自己那几行 —— 所以拼出来的参数表也在判据射程里，
-#   而不是"声明表里看不到、只有帮助渲染看得见"的一截。
-GROUP_DECLARATION = os.path.join(ROOT, "src", "gui", "param_groups.cpp")
-#   **某一层里的那一项**（member_param）：只实现了某一层里一项的族用它 —— 它返回的是那份共享
-#   声明里的那一行，所以调用点上没有自己的名字 / 必填 / 帮助句。声明读取器要认得这一种拼法，
-#   否则那张表读出来就少了那一项（帮助渲染出来的那几行会比声明多）。
-MEMBER_CALL = re.compile(r'member_param\("(?P<tier>[a-z_]+)",\s*"(?P<member>[a-z0-9-]+)"\)')
-GROUP_CALL = re.compile(
-    r"\b(?P<group>session_source_params|session_range_params|session_load_params|scrub_params|play_params|output_params|viewport_params)\(")
-
-#   「已声明的参数」那一臂要真值，于是每个参数配一个能跑通的样本值。新增一个参数而忘了配，
-#   那条判定会当场点名它（这是测试数据的完备性，不是第二份参数表）。
+#   「已声明的参数」那一臂要真值，于是每个参数配一个能跑通的样本值；新增一个参数而忘了配，那条判定会
+#   当场点名它（这是测试数据的完备性，不是第二份参数表）。**开关型参数不在这里**：它不吃值，所以不需要
+#   样本值，而"哪些参数不吃值"读的是声明自己那一格（declared_flags）。
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 #   样本值取**带 IK 的那份**夹具：时间轴那份约束图必须与它的模型同族（单关节摆没有 IK，推不出
 #   约束），而同一对夹具对视口与手柄两族也跑得通 —— 所以一个值服务全部入口，不必按入口覆盖。
@@ -115,7 +108,6 @@ SAMPLE_VALUES = {
     "camera-aspect": "1.6",
     #   世界的起点给缺省那一格（export）：它也是"这一跑与不带这个参数的跑逐条读数相同"的那一个值。
     "preview": "export",
-    "no-frame-cache": "",   # 开关型参数没有值（这一格只是让它在完备性那一臂里露一次面）
 #   请求序列 / 输出那两组
     "scrub": "0",
     "play": "0-1",
@@ -137,11 +129,8 @@ ENTRY_SAMPLE_OVERRIDES = {
     "gizmo_window": {"op": "select:1"},
 }
 
-#   开关型参数没有值（入口表里 takes_value=false 那一半就是这件事）。
-FLAG_PARAMETERS = ("no-frame-cache",)
-
-#   一次给全**不是**每个入口都能做的事。下面这些参数与别的参数互斥，给了它就等于否掉了那些，
-#   所以「一次给全」那一臂对它是空转的 —— 逐个点名为什么，并由它自己那条判据单判。
+#   一次给全**不是**每个入口都能做的事：下面这些参数与别的参数互斥，给了它就否掉了那些，所以「一次给全」
+#   那一臂对它是空转的 —— 逐个点名为什么，并由它自己那条判据单判。
 NOT_TOGETHER_WITH = {
     "project-load": "工程装载与会话来源其余参数互斥：这两个来源必然漂（那条判决由它自己那条判据单判）",
 }
@@ -167,15 +156,30 @@ NEEDS_A_REAL_WINDOW = {"window_probe": ("shot",)}
 #   "源码里还写着这个名字"，而不是"解析器认得它"（票 09 把那种判据换成了真跑一次二进制）。
 INVENTED = ("no_such_parameter", "another-one")
 
-#   旧拼写（那几条入口自己声明的）只写在那个条入口的声明里，所以这里读的是声明，不是手拼。
-LEGACY_ROW = re.compile(r'\{"(?P<flag>--[a-z][a-z0-9-]*)",\s*"(?P<parameter>[a-z0-9-]*)",')
+#   控制组：谁都没声明过的名字（第一段帮助那一位给全局 flag，入口的参数位用下面那一个）。
+CONTROL_GLOBAL = "--zz-no-such-flag-control-9f2a"
+CONTROL_GLOBAL_NAME = CONTROL_GLOBAL.lstrip("-")
+CONTROL_PARAM = "zz-no-such-parameter-control-9f2a"
+PLACEHOLDER = "<the name under test>"
 
+#   解析期拒绝的那一个码（"什么都没做"）：与 ADR-0024 同一处定义的读数。
+REFUSAL_EXIT = 2
 
-#   **渲染在本进程里记忆化**（票 02）：同一个入口的 "--help <入口>" 只起一次进程 —— 本模块各处用例
-#   读的都是同一批渲染，第二次起进程买不到任何新信息。键是"哪一段"：None = 第一段入口清单，入口名 = 那个
-#   入口的参数表；两件事两格，混成一格就会把"清单对了、那张表漏了一行"读成绿的。块是四个进程，
-#   所以每块各自渲染它真正要读的那几段（这本账是进程内的，跨块不共享）。
+#   一次拒绝里那两处**结构**：它停在哪个名字上，以及它自报的那一份声明。两句都不是判据判的措辞，
+#   判的是它们**点名的集合**；读不到时下面会把它当成"这条臂失去了材料"（红，不是绿）。
+NO_PARAMETER = re.compile(r"has no parameter (?P<name>--[a-z][a-z0-9-]*)")
+DECLARES_CLAUSE = re.compile(r"it declares: (?P<names>[^;]*)")
+DECLARES_NOTHING = "it declares no parameters"
+
+#   **渲染在本进程里记忆化**（票 02）：同一个入口的 "--help <入口>" 只起一次进程，键是"哪一段"：None =
+#   第一段入口清单，入口名 = 那个入口的参数表（两件事两格，混成一格就会把"清单对了、那张表漏了一行"读成
+#   绿的）。块是四个进程，所以每块各自渲染它真正要读的那几段。票 07 把两条模块并成一条之后，第二段渲染
+#   在两族之间共享的就是这一本账（原先两条模块各起一次的那些渲染，现在只起一次）。
 _HELP_RENDERS = {}
+#   第一段帮助那份读数：名字 -> 二进制收不收（一条探针 + 一条控制组，判一次就够）。
+GLOBAL_CACHE = {}
+#   每个入口那一条「全声明 + 控制名」探针的读数：键是入口名（它同时也是"这一臂真的跑过"的证据）。
+PROBE_CACHE = {}
 
 
 def help_render(entry=None):
@@ -185,111 +189,27 @@ def help_render(entry=None):
     return _HELP_RENDERS[entry]
 
 
-def fold(text):
-    """一行的摘要。runner 把失败理由取成「traceback 里最后一条顶格的行」：理由里塞一段
-    多行输出，那一行就会被最后一句 Qt 警告盖住，判据判了什么就看不见了。"""
-    joined = " / ".join(line.strip() for line in (text or "").split("\n") if line.strip())
-    return joined[:600]
+def stage_text(entry=None):
+    """那一段帮助的**文本**；rc!=0 是"这一段渲染不出来"（响亮地红，不带着空文本往下判）。"""
+    proc = help_render(entry)
+    if proc.returncode != 0:
+        raise AssertionError("mmdm_gui %s is not green (rc=%d): %s"
+                             % ("--help" if entry is None else "--help " + entry, proc.returncode, text_of(proc)))
+    return proc.stdout
+
+
+def both_stages(declared):
+    """两段帮助：第一段清单的文本，以及每个入口自己那一份参数表的文本。"""
+    return stage_text(None), {name: stage_text(name) for name, _visibility, _params in declared}
 
 
 def text_of(proc):
     return fold((proc.stdout or "") + (proc.stderr or ""))
 
 
-def read_group(name, path=GROUP_DECLARATION):
-    """一份参数组自己那几行（入口把它拼进参数表，所以它也是「声明」而不是帮助文本）。"""
-    with open(path, encoding="utf-8") as handle:
-        lines = handle.read().split("\n")
-    start = None
-    for index, line in enumerate(lines):
-        if line.startswith("const std::vector<EntryParam>& %s(" % name):
-            start = index
-            break
-    if start is None:
-        raise AssertionError("the parameter group %s is not declared in %s" % (name, path))
-    params = []
-    for line in lines[start + 1:]:
-        if line.strip() == "};":
-            break
-        param = PARAM_DECL_ROW.match(line)
-        if param is not None:
-            params.append(param.group("name"))
-    return params
-
-
-def read_declaration(path=DECLARATION):
-    """-> [(name, visibility, [param, ...])]：那张声明表（帮助渲染与 argv 解析读的是它）。
-
-    拼进来的参数组按**声明顺序**插在它出现的那一处 —— 于是读出来的顺序就是入口真正的顺序。
-    """
-    with open(path, encoding="utf-8") as handle:
-        body = handle.read()
-    rows = []
-    for line in body.split("\n"):
-        entry = ENTRY_ROW.match(line)
-        if entry is not None:
-            rows.append([entry.group("name"), entry.group("visibility"), []])
-            continue
-        if not rows:
-            continue
-        for group in GROUP_CALL.finditer(line):
-            rows[-1][2].extend(read_group(group.group("group")))
-        for one in MEMBER_CALL.finditer(line):
-            rows[-1][2].append(one.group("member"))
-        param = PARAM_DECL_ROW.match(line)
-        if param is not None:
-            rows[-1][2].append(param.group("name"))
-    return [(name, visibility, params) for name, visibility, params in rows]
-
-
-def block_after(text, heading):
-    """那一段标题之后的行（到第一个空行为止）。"""
-    lines = text.split("\n")
-    if heading not in lines:
-        raise AssertionError("stdout has no %r section: %s" % (heading, text[:2000]))
-    at = lines.index(heading)
-    out = []
-    for line in lines[at + 1:]:
-        if not line.strip():
-            break
-        out.append(line)
-    return out
-
-
-def listed_entries(help_stdout):
-    """--help 的入口清单：{入口名: 那一句人话}。名字一行、说明在它下一行；多一行少一行都要看得见。"""
-    rows = block_after(help_stdout, LIST_HEADING)
-    out = {}
-    current = None
-    for line in rows:
-        name_match = LIST_NAME_ROW.match(line)
-        if name_match is not None:
-            name = name_match.group("name")
-            if name in out:
-                raise AssertionError("the entry %r appears twice in the list" % name)
-            out[name] = ""
-            current = name
-            continue
-        summary_match = LIST_SUMMARY_ROW.match(line)
-        if summary_match is not None and current is not None and not out[current]:
-            out[current] = summary_match.group("summary")
-            continue
-        raise AssertionError("a line of the list is neither an entry name nor the sentence under it: %r (list: %s"
-                             % (line, "\n".join(rows)))
-    return out
-
-
-def rendered_params(entry_help):
-    """--help <入口> 渲染出来的参数名集合（声明为空的入口渲染出 '(none)'，那也是一个读数）。"""
-    out = []
-    for line in block_after(entry_help, PARAMS_HEADING):
-        match = PARAM_ROW.match(line)
-        if match is None:
-            if line.strip() == "(none)" and not out:
-                return []
-            raise AssertionError("a line of the parameter table is not 'parameter name ...': %r" % line)
-        out.append(match.group("name")[2:])
-    return out
+def normalise(text, name):
+    """把被测名字换成占位符，于是"程序对一个名字说的话"与"对另一个名字说的话"可以直接比。"""
+    return (text or "").replace("--" + name, PLACEHOLDER).replace(name, PLACEHOLDER)
 
 
 def set_problems(wanted, got, what):
@@ -301,6 +221,157 @@ def set_problems(wanted, got, what):
         problems.append("%s: declared but not rendered: %s" % (what, missing))
     if extra:
         problems.append("%s: rendered but not declared: %s" % (what, extra))
+    return problems
+
+
+def line_head_names(text):
+    """这份帮助里起行的长名（{名字: 它起行的那些行号}）。"""
+    found = {}
+    for number, line in enumerate((text or "").split("\n"), 1):
+        match = ENTRY_LINE.match(line)
+        if match:
+            found.setdefault(match.group("name"), []).append(number)
+    return found
+
+
+def table_problems(declared, stages):
+    """每一段入口帮助里**起行的长名** vs 声明表给那个入口的那一份（**双向**，两向各自点名）。
+
+    **纯函数**：喂进去的是已经渲染好的文本（或一份**改坏了的副本**），于是反证走的是同一个判定，
+    不另抄一条。两向都判：
+      * 「帮助印了、声明里没有」= 帮助对用户说了谎（票 07 补的那个构造出来的非零现场就是这一向）；
+      * 「声明里有、帮助没印」= 渲染没跟上声明。
+
+    它读的是**整段帮助里起行的长名**，比 rendered_params 那条（只读 "params:" 那一段，且连那一段的
+    形状一起判）宽一一截：两处读数不一样宽，所以两处都留着，各自判各自看得见的那一半。
+    """
+    problems = []
+    for name, _visibility, params in declared:
+        if name not in stages:
+            problems.append("the entry %r has no second stage rendered: this criterion cannot judge its "
+                            "parameter table at all" % name)
+            continue
+        printed = {head.lstrip("-") for head in line_head_names(stages[name])}
+        for extra in sorted(printed - set(params)):
+            problems.append("the parameter table of the entry %r prints --%s, and no declaration gives that"
+                            " entry that name: the help says something the binary does not have"
+                            % (name, extra))
+        for missing in sorted(set(params) - printed):
+            problems.append("the entry %r declares --%s and its help starts no line with it: the rendering"
+                            " did not keep up with the declaration" % (name, missing))
+    return problems
+
+
+def starts_with(line, name):
+    match = ENTRY_LINE.match(line)
+    return match is not None and match.group("name") == name
+
+
+def global_flag_taken(name):
+    """第一段帮助里那个全局 flag，二进制**真的**收吗？判据是它与控制组那个名字的判决**逐字不同**。
+
+    探针给的是一条"只缺一个值"的命令行（--X --X --X）：那个名字收下了 ⇒ 解析期点名它自己那件事
+    （要一个值 / 少一个数字 / 只能给一次）；没声明 ⇒ 点名"没有这个 flag"。两者不同 = 它被收下了。
+    """
+    if name in GLOBAL_CACHE:
+        return GLOBAL_CACHE[name]
+    probe = run_gui(*(["--" + name] * 3))
+    control = run_gui(*([CONTROL_GLOBAL] * 3))
+    left = (probe.returncode, fold(probe.stdout), normalise(probe.stderr, name))
+    right = (control.returncode, fold(control.stdout), normalise(control.stderr, CONTROL_GLOBAL_NAME))
+    GLOBAL_CACHE[name] = left != right
+    return GLOBAL_CACHE[name]
+
+
+def global_flag_note(name):
+    """判据红的时候用它点名：两个读数各是什么（证据是命令，不是源码）。"""
+    probe = run_gui(*(["--" + name] * 3))
+    control = run_gui(*([CONTROL_GLOBAL] * 3))
+    return ("--%s -> rc=%d %r ; control %s -> rc=%d %r"
+            % (name, probe.returncode, fold(probe.stderr)[:220],
+               CONTROL_GLOBAL, control.returncode, fold(control.stderr)[:220]))
+
+
+def probe_argv(entry, params):
+    """每条入口那一条探针：先给全它声明的每个名字（--名字=1 的形状），最后给控制名。
+
+    值是 1 而不是夹具：解析期只看**名字**，值在派发那一步才被解释，而这条命令行在解析期就被拒了。
+    """
+    return [entry] + ["--%s=1" % param for param in params] + ["--%s=1" % CONTROL_PARAM]
+
+
+def probe_reading(entry, params):
+    """那个入口的探针读数（每入口一次，进程内记忆化）。判定由 taken_problems 负责。"""
+    if entry not in PROBE_CACHE:
+        argv = probe_argv(entry, params)
+        PROBE_CACHE[entry] = (argv, run_gui(*argv))
+    return PROBE_CACHE[entry]
+
+
+def says_it_declares(blob):
+    """一次拒绝里它自报的那一份声明，读成名字列表；读不到就是 None（这条臂失去了材料）。"""
+    match = DECLARES_CLAUSE.search(blob)
+    if match is not None:
+        return [item.strip().lstrip("-") for item in match.group("names").split(",") if item.strip()]
+    if DECLARES_NOTHING in blob:
+        return []
+    return None
+
+
+def taken_problems(entry, params, argv, proc):
+    """那条「全声明 + 控制名」探针的四条读数（缺一条就点名；每条各自有一条反证）。
+
+      1. 退出码恰为 2（解析期拒绝 = 什么都没做）；
+      2. 它停在**控制名**上：一旦停在某个已声明的名字上，那个名字就没有被收下 ⇒ 点它的名；
+      3. 它自报的那一份声明 == 声明表给这个入口的那一份（双向）；
+      4. 标准输出为空（解析期拒绝不许顺手印一屏结论）。
+
+    判定只有这一份：正控与四条反证喂的都是它。
+    """
+    command = " ".join(argv)
+    blob = fold((proc.stdout or "") + (proc.stderr or ""))
+    problems = []
+    if proc.returncode != REFUSAL_EXIT:
+        problems.append("%s: rc=%d, and a parse-time refusal is %d (%s)"
+                        % (command, proc.returncode, REFUSAL_EXIT, blob))
+    if proc.stdout:
+        problems.append("%s: a refusal did nothing at all, yet stdout carries text: %s"
+                        % (command, fold(proc.stdout)))
+    stopped = NO_PARAMETER.search(proc.stderr or "")
+    if stopped is None:
+        problems.append("%s: the refusal names no parameter, so nothing here says which name it stopped"
+                        " at (%s)" % (command, blob))
+    elif stopped.group("name").lstrip("-") != CONTROL_PARAM:
+        problems.append("the entry %r does not take --%s, which the declaration table gives it: %s"
+                        % (entry, stopped.group("name").lstrip("-"), blob))
+    said = says_it_declares(proc.stderr or "")
+    if said is None:
+        problems.append("%s: this run cannot read the binary's own declared set of parameters out of that"
+                        " refusal, so the two declarations cannot be reconciled (this arm lost its"
+                        " material; it is not a verdict about any wording): %s" % (command, blob))
+    else:
+        problems += set_problems(params, said, "the names the binary says the entry %r declares" % entry)
+    return problems
+
+
+def sample_material_problems(declared, samples, excluded, flags):
+    """「照着它声明的参数跑一遍」那一臂的**材料完备性**（不是第二份参数表，也不是第二份开关名录）：
+
+      1. 声明里每个名字要么有样本值、要么写明了为什么不给（excluded）、要么是声明自己写着**不吃值**
+         的那一类（flags，读的是 declaration_rows 的 takes_value 那一格）；
+      2. 每个样本值 / 互斥注记都还对着一个真的声明着的名字（陈旧的那一条点名）；
+      3. 互斥注记要给出理由；声明说它不吃值、却没有任何入口声明它，也算陈旧。
+    """
+    wanted = {param for _name, _visibility, params in declared for param in params}
+    problems = ["%s: no sample value, and no reason written why it is not given" % param
+                for param in sorted(wanted - set(samples) - set(excluded) - set(flags))]
+    problems += ["%s: nobody declares this sample value / mutual-exclusion note any more (either delete it,"
+                 " or write why it is still there)" % param
+                 for param in sorted((set(samples) | set(excluded)) - wanted)]
+    problems += ["%s: the mutual-exclusion note has no reason" % param for param in sorted(excluded)
+                 if not excluded[param].strip()]
+    problems += ["%s: the declaration says it takes no value, and no entry declares it any more" % param
+                 for param in sorted(set(flags) - wanted)]
     return problems
 
 
@@ -337,12 +408,10 @@ def rm(path):
 
 PRODUCT_PARAMETERS = ("output", "shot", "shot-before")
 
-#   这些样本值指向**本模块自己的产物路径**（工程文件 / 运动 / 约束图回写 / 脚本）。本模块在文件末尾
-#   声明了四块，四块各起一个进程、并行跑 —— **同一个路径被两块同时写**就是划块唯一要人负责的那条性质
-#   （产物路径相交 / 共享可变状态）被破坏，代价是互踩（一份半写的文件、一次读失败、一次判红）。
-#   所以每个吃文件的样本值都按**吃它的那条用例的 tag** 取一份：不相交这件事由路径本身保证，
-#   而不是靠人记得哪两条用例不撞。资产夹具（model / motion / camera）与"一个参数不是文件"的那几项
-#   原样共用 —— 它们是只读输入，两块读同一个文件不构成互踩。
+#   这些样本值指向**本模块自己的产物路径**（工程文件 / 运动 / 约束图回写 / 脚本）。本模块在文件末尾声明
+#   了四块，四块各起一个进程、并行跑 —— **同一个路径被两块同时写**就是划块唯一要人负责的那条性质（产物
+#   路径相交 / 共享可变状态）被破坏，代价是互踩。所以每个吃文件的样本值都按**吃它的那条用例的 tag** 取
+#   一份：不相交由路径本身保证。资产夹具（model / motion / camera）是只读输入，两块读同一个文件不构成互踩。
 FILE_SAMPLE_PARAMS = ("script", "ik-graph", "project-save", "project-write-motion",
                       "project-write-graph", "ik-graph-out")
 
@@ -368,9 +437,11 @@ def run_entry_with_declared(name, params, product, tag):
       * 「要真窗口」的那几条（NEEDS_A_REAL_WINDOW）：无头下带着它跑是一次点名拒绝，不是参数表不对。
       * 与别的参数互斥的那几个（NOT_TOGETHER_WITH）：给了它就等于否掉了别的参数，那条判决由它
         自己那条判据单判；少给一个在这里不是缺覆盖（完备性那一臂逐个点名它们）。
-    开关型参数（FLAG_PARAMETERS）只给名字，不给值。
+    开关型参数（声明里 takes_value=false 的那些）只给名字，不给值 —— 那份名录读的是声明
+    （declared_flags），不是这里抄的一份。
     """
     skip = set(NEEDS_A_REAL_WINDOW.get(name, ()))
+    flags = declared_flags()
     if "ik-graph" in params:
         #   会话要真读那份约束图才跑得起来，而它落到这条用例自己的路径上，所以先真造一份。
         derived_graph_for(tag)
@@ -378,7 +449,7 @@ def run_entry_with_declared(name, params, product, tag):
     for param in params:
         if param in skip or param in NOT_TOGETHER_WITH:
             continue
-        if param in FLAG_PARAMETERS:
+        if param in flags:
             argv.append("--" + param)
             continue
         overrides = ENTRY_SAMPLE_OVERRIDES.get(name, {})
@@ -392,10 +463,6 @@ def run_entry_with_declared(name, params, product, tag):
             value = SAMPLE_VALUES[param]
         argv += ["--" + param, value]
     return run_gui(*argv)
-
-
-#   拒绝的那一个码（"什么都没做"）：与 ADR-0024 同一处定义的读数。
-REFUSAL_EXIT = 2
 
 
 def refusal_problems(name, product, argv, proc):
@@ -476,6 +543,29 @@ def declared_params(name, declared=None):
     return []
 
 
+def flipped_declaration_copy(name):
+    """把声明里那一行的 **takes_value** 翻过来写到一份**副本**上，-> 喂给 declared_flags 的关键字参数。
+
+    构造现场按本仓纪律走：改的是副本（build/test-tmp/<模块>/ 下自己那一份），产品与真声明一个字节
+    没动，还原也不需要 git checkout -- 那种会把这一趟改动一起抹掉的动作。
+    """
+    os.makedirs(TMP, exist_ok=True)
+    pattern = re.compile(r'\{"%s",\s*(?:true|false),\s*(?P<takes_value>true|false),' % re.escape(name))
+    for source, keyword in ((DECLARATION, "path"), (GROUP_DECLARATION, "groups")):
+        with open(source, encoding="utf-8") as handle:
+            body = handle.read()
+        row = pattern.search(body)
+        if row is None:
+            continue
+        flipped = "false" if row.group("takes_value") == "true" else "true"
+        copy_path = tmp_path("flipped-%s-%s" % (name, os.path.basename(source)))
+        with open(copy_path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(body[:row.start("takes_value")] + flipped + body[row.end("takes_value"):])
+        return {keyword: copy_path}
+    raise AssertionError("the parameter %r has no row of its own in %s / %s: this arm lost its material"
+                         % (name, DECLARATION, GROUP_DECLARATION))
+
+
 def derived_graph(path):
     """一份真的约束图（会话要真读它才跑得起来，所以它不是一句"随便写个文件名"）。"""
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -501,13 +591,6 @@ def derived_graph_for(tag):
     return path
 
 
-def declared_legacy_flags(path=DECLARATION):
-    """那几条入口自己声明的旧拼写（读声明表，不是扫源码里的引号）。
-    """
-    with open(path, encoding="utf-8") as handle:
-        return [match.group("flag") for match in LEGACY_ROW.finditer(handle.read())]
-
-
 def setUpModule():
     #   那份约束图是"一次给全"那一臂的材料：会话要真读它，所以它由命令行那份实现真造一份 ——
     #   而它**按吃它的那条用例的 tag 各造各的**（derived_graph_for）：四块并行跑，同一条路径被两
@@ -523,8 +606,6 @@ def verbatim_version(stdout):
         if match is not None:
             return match.group("version")
     return None
-
-
 #   可见 / 内部 这一份划分是**对外的契约**（入口名与可见性都是公开面），所以判据把它钉住，
 #   并给每一个名字写清它为什么落在这一边。产品里**没有**第二份名单：帮助渲染与 argv 解析读的都是
 #   那张声明表；这里是判据自己的期望值，不是另一份声明。
@@ -589,6 +670,8 @@ class TheEntryListIsTheDeclaredVisibleSetTest(unittest.TestCase):
         self.assertFalse(problems, "the partition of entry names / visibility does not match the contract: %s" % problems)
 
     def test_the_list_is_exactly_the_declared_visible_set(self):
+        #   这一条是**唯一**判「第一段清单 == 声明里的可见集合」的地方（票 07 把另一条模块里那
+        #   一条并进来时发现它是同一个差：两份都读同一段渲染与同一张声明，留两份就是两处事实）。
         problems = set_problems(self.visible_set(self.declared), set(self.listed),
                                 "the entry list (every visible entry has to be in it, no internal entry may be)")
         self.assertEqual(problems, [], "%s" % problems)
@@ -680,19 +763,31 @@ class TheEntryParameterTableIsTwoWayTest(unittest.TestCase):
         os.makedirs(TMP, exist_ok=True)
         cls.declared = read_declaration()
 
-    def test_every_declared_parameter_has_a_sample_value_here(self):
+    def test_every_declared_parameter_is_given_a_value_or_is_a_declared_flag(self):
         #   这条不是参数表那条：它是「已声明的参数真的被收下」那一臂的**材料**完备性。
+        #   **开关型参数不需要样本值**，而"哪些参数不吃值"读的是声明自己那一格（declared_flags）——
+        #   票 07 之前这里是手抄的一份开关名录（FLAG_PARAMETERS），那是同一件事的第二个来源。
         #   与别的参数互斥的那几个不在样本命令行里（NOT_TOGETHER_WITH 逐个写了为什么），
         #   但它们仍然要在这里露一次面 —— 免得「忘了配」与「有意不给」分不出来。
-        wanted = {param for _name, _visibility, params in self.declared for param in params}
-        problems = ["%s: no sample value, and no reason written why it is not given" % param
-                    for param in sorted(wanted - set(SAMPLE_VALUES) - set(NOT_TOGETHER_WITH))]
-        problems += ["%s: nobody declares this sample value / mutual-exclusion note any more (either delete it,"
-                     " or write why it is still there)" % param
-                     for param in sorted((set(SAMPLE_VALUES) | set(NOT_TOGETHER_WITH)) - wanted)]
-        problems += ["%s: the mutual-exclusion note has no reason" % param for param in sorted(NOT_TOGETHER_WITH)
-                     if not NOT_TOGETHER_WITH[param].strip()]
+        problems = sample_material_problems(self.declared, SAMPLE_VALUES, NOT_TOGETHER_WITH, declared_flags())
         self.assertEqual(problems, [], "the completeness of the sample values: %s" % problems)
+
+    def test_the_flag_reading_comes_from_the_declaration_and_goes_red_when_that_cell_is_flipped(self):
+        #   反证（票 07）：这条材料完备性读的是声明里 takes_value 那一格 —— 不是这里另抄的名录。
+        #   把**副本**里那一格翻过来（takes_value=false -> true），同一个判定必须红并点名那个名字：
+        #   它从此"要吃值"了，于是它需要样本值，而样本表里没有它。
+        flags = declared_flags()
+        self.assertTrue(flags, "the declaration names no parameter that takes no value: this arm has no material")
+        for name in sorted(flags):
+            with self.subTest(parameter=name):
+                flipped = declared_flags(**flipped_declaration_copy(name))
+                self.assertNotIn(name, flipped,
+                                 "after flipping its takes_value cell the reader still calls %r a flag =>"
+                                 " this reading is not the declaration's own" % name)
+                problems = sample_material_problems(self.declared, SAMPLE_VALUES, NOT_TOGETHER_WITH, flipped)
+                self.assertTrue(problems, "after the declaration says %r takes a value this verdict is still"
+                                " green => the completeness does not read that cell" % name)
+                self.assertIn(name, " ".join(problems))
 
     def test_the_rendered_set_equals_the_declared_set_for_every_entry(self):
         for name, visibility, params in self.declared:
@@ -833,7 +928,9 @@ class TheEntryParameterTableIsTwoWayTest(unittest.TestCase):
         self.assertEqual(png_ihdr(product)[:2], (1280, 800), blob)
 
     def test_dropping_one_parameter_from_the_rendered_table_is_red_and_names_it(self):
-        #   反证：把渲染出来的表摘掉一个参数名之后，同一个双向判定必须点名它。
+        #   反证（集合差那一向）：把渲染出来的表摘掉一个参数名之后，同一个双向判定必须点名它。
+        #   票 07 把另一条模块里同形的那一条并进来时发现它是同一条：「声明有、帮助没印」这一向
+        #   由 rendered_params 那条严格两向判定判，所以它只有这一处，且逐条走全部参数（更严）。
         for name, _visibility, params in self.declared:
             if not params:
                 continue
@@ -976,15 +1073,13 @@ class TheOldFormsKeepWorkingTest(unittest.TestCase):
         self.assertIn("no_such_entry", blob, blob)
 
 
-
-
 #   协议注入类动词（合成鼠标、按像素拾取、逐行大纲…）只作为**内部**入口的 op 脚本存在，所以面向用户的
 #   那一面（--help 与任何一个入口渲染出来的参数表）里一个字都不许有它们；它们仍然出现在**解析期的点名
 #   拒绝**里 —— 那是判据自己也要能看见它们的地方（下面那条"不是空转"就靠它）。
 #
 #   逐条写清为什么收这几个：窗口 op 语法里的每一个动词都由**这一族**独家声明，所以 --help 里出现它们
-#   就只可能是这一族还在自己印自己的语法。
-#     · 装载 / 保存 / 导出：open-model: open-motion: open-project: save-project: export-baked-vmd:
+#   就只可能是这一族还在自己印自己的语法。· 装载 / 保存 / 导出：open-model: open-motion: open-project:
+#   save-project: export-baked-vmd:
 #     · 协议注入：outline:（逐行大纲）pixel-of:（按像素拾取）view-mouse:press/move/release/wheel（合成鼠标）
 #     · 看的方式：orbit: pan: zoom: align-camera assemble ledger play:
 #     · 其余脚本动词：dump-bones: trigger: frame:
@@ -1002,6 +1097,63 @@ INJECTION_VERBS = ("open-model:", "open-motion:", "open-project:", "save-project
                    "orbit:", "pan:", "zoom:", "align-camera", "assemble", "ledger",
                    "dump-bones:", "play:", "trigger:", "frame:")
 PROBE_ENTRY = "window_probe"
+
+
+class TheInjectionVerbsLiveBehindAnInternalEntryTest(unittest.TestCase):
+    """协议注入类动词只作为**内部**入口存在，不出现在面向用户的那一面。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.declared = read_declaration()
+        cls.help = help_render()
+        cls.listed = listed_entries(cls.help.stdout)
+
+    def test_the_verifying_entry_is_declared_internal(self):
+        visibility = {name: kind for name, kind, _params in self.declared}
+        self.assertEqual(visibility.get(PROBE_ENTRY), "Internal",
+                         "the entry of the protocol injection verbs must be internal (visibility %r)" % visibility.get(PROBE_ENTRY))
+        self.assertNotIn(PROBE_ENTRY, self.listed,
+                         "an internal entry appears in the --help list: %s" % self.listed)
+
+    def test_no_injection_verb_is_in_the_user_facing_help(self):
+        blob = self.help.stdout
+        hits = [verb for verb in INJECTION_VERBS if verb in blob]
+        self.assertEqual(hits, [],
+                         "those protocol injection verbs appear in --help (the user-facing side): %s" % hits)
+
+    def test_no_injection_verb_is_in_any_visible_entry_help(self):
+        #   协议注入动词**不进面向用户的那一面**：--help 的清单（上一条）与每一个**可见**入口渲染
+        #   出来的帮助里都不许有它们。
+        hits = []
+        for name, visibility, _params in self.declared:
+            if visibility != "Visible":
+                continue
+            table = help_render(name).stdout
+            hits += ["%s/%s" % (name, verb) for verb in INJECTION_VERBS if verb in table]
+        self.assertEqual(hits, [],
+                         "a protocol injection verb appears in the help of a **visible** entry: %s" % hits)
+
+    def test_the_owning_internal_entry_documents_its_own_grammar(self):
+        #   而那条**内部**入口要自己答自己：完整语法在它自己的帮助里（与解析期的点名拒绝读的是
+        #   同一个来源），所以"op 有没有登记"在两处问出来的答案是同一个。
+        helped = help_render(PROBE_ENTRY).stdout
+        missing = [verb for verb in INJECTION_VERBS if verb not in helped]
+        self.assertEqual(missing, [],
+                         "the own help of %r does not document these ops (a new op becomes visible on this one): %s"
+                         % (PROBE_ENTRY, missing))
+
+    def test_the_reading_is_not_vacuous(self):
+        #   反证的前提：这些词在产品里**真的**存在（解析期的点名拒绝会把完整语法打出来），
+        #   所以上面那两条不是扫一个空集合。这里读的是**产品自己的那一整句**（不是折成一行的
+        #   摘要）：窗口那一路的语法现在与手柄那一份是同一个定义（drag:/grab: 由 gizmo.cpp 里那
+        #   个函数拼出来），所以整句比先前长了一截。
+        refused = run_gui(PROBE_ENTRY, "--op", "no-such-op:text")
+        blob = (refused.stdout or "") + (refused.stderr or "")
+        self.assertEqual(refused.returncode, 2, text_of(refused))
+        missing = [verb for verb in INJECTION_VERBS if verb not in blob]
+        self.assertEqual(missing, [],
+                         "the refusal text of %r does not document these ops (this group of criteria has no material): %s"
+                         % (PROBE_ENTRY, missing))
 
 
 class TheRealWindowParametersAreStillCollectedTest(unittest.TestCase):
@@ -1056,69 +1208,218 @@ class TheRealWindowParametersAreStillCollectedTest(unittest.TestCase):
                                      "the refusal left a product behind: %s" % product)
 
 
-class TheInjectionVerbsLiveBehindAnInternalEntryTest(unittest.TestCase):
-    """协议注入类动词只作为**内部**入口存在，不出现在面向用户的那一面。"""
+class TheNamesTheHelpPrintsAreDeclaredTest(unittest.TestCase):
+    """方向一：帮助里起行的每个长名都在那份声明里（集合差），第一段的全局 flag 各自一条探针。
+
+    这一族是票 07 并进来的（原来住在 tests/test_90_help_matches_the_binary.py）：判的是同一个题目的
+    另一半 —— 这个程序**印**了什么，与它**声明**了什么之间的那个差。
+    """
 
     @classmethod
     def setUpClass(cls):
         cls.declared = read_declaration()
-        cls.help = help_render()
-        cls.listed = listed_entries(cls.help.stdout)
+        cls.stage1, cls.stages = both_stages(cls.declared)
 
-    def test_the_verifying_entry_is_declared_internal(self):
-        visibility = {name: kind for name, kind, _params in self.declared}
-        self.assertEqual(visibility.get(PROBE_ENTRY), "Internal",
-                         "the entry of the protocol injection verbs must be internal (visibility %r)" % visibility.get(PROBE_ENTRY))
-        self.assertNotIn(PROBE_ENTRY, self.listed,
-                         "an internal entry appears in the --help list: %s" % self.listed)
+    def test_the_two_stages_are_not_empty(self):
+        self.assertTrue(self.stage1.strip())
+        self.assertGreaterEqual(len(self.stages), 8, "only %d entries rendered a second stage" % len(self.stages))
 
-    def test_no_injection_verb_is_in_the_user_facing_help(self):
-        blob = self.help.stdout
-        hits = [verb for verb in INJECTION_VERBS if verb in blob]
-        self.assertEqual(hits, [],
-                         "those protocol injection verbs appear in --help (the user-facing side): %s" % hits)
+    def test_no_stage_prints_a_name_no_declaration_has(self):
+        #   集合差那一向，判定只有一处（table_problems）。它替代的是原先把每个名字各跑一遍的那条矩阵：
+        #   「帮助里印的每个名字都被二进制收下」= 差为空（这一条）+ 探针走到控制名（下一条）。
+        problems = table_problems(self.declared, self.stages)
+        self.assertEqual(problems, [],
+                         "%d name(s) of the help stages are not in the declaration table:\n%s"
+                         % (len(problems), "\n".join(problems)))
 
-    def test_no_injection_verb_is_in_any_visible_entry_help(self):
-        #   协议注入动词**不进面向用户的那一面**：--help 的清单（上一条）与每一个**可见**入口渲染
-        #   出来的帮助里都不许有它们。
-        hits = []
-        for name, visibility, _params in self.declared:
-            if visibility != "Visible":
+    def test_a_name_put_into_a_rendered_stage_is_red_and_names_it(self):
+        #   **构造出来的非零现场**（票 07）：今天健康树上是 0 个「帮助印了而声明里没有的名字」，
+        #   所以"这条会不会红"必须由一次**真构造**证明，而不是由"它看起来对"相信。
+        #
+        #   构造按本仓纪律走：真渲染先落成一份**副本**，往副本里插一行那个名字，再从磁盘读回来喂给
+        #   **同一个** table_problems —— 产品与那一次渲染本身一个字节没动，所以也没有"还原注入"这件事
+        #   （不用 git checkout -- 那种会把这一趟改动一起抹掉的动作）。
+        entry = self.declared[0][0]
+        params = declared_params(entry, self.declared)
+        printed = {head.lstrip("-") for head in line_head_names(self.stages[entry])}
+        self.assertEqual(sorted(printed - set(params)), [],
+                         "this counter-proof starts from a non-empty difference => the healthy tree is already red")
+
+        smuggled = "  --gizmo-dump <file.json>   a data path no declaration has any more"
+        lines = self.stages[entry].split("\n")
+        at = lines.index(PARAMS_HEADING) + 1
+        copy_path = tmp_path("stage-%s-with-an-undeclared-name.help" % entry)
+        os.makedirs(TMP, exist_ok=True)
+        with open(copy_path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("\n".join(lines[:at] + [smuggled] + lines[at:]))
+        with open(copy_path, encoding="utf-8") as handle:
+            copy_text = handle.read()
+
+        #   现场**真的是非零的**：多出来的名字恰是插进去的那一个（差不是一团模糊的东西）。
+        self.assertEqual(sorted({head.lstrip("-") for head in line_head_names(copy_text)} - set(params)),
+                         ["gizmo-dump"],
+                         "the constructed site does not hold exactly the one undeclared name")
+
+        broken = dict(self.stages)
+        broken[entry] = copy_text
+        problems = table_problems(self.declared, broken)
+        self.assertTrue(problems, "after a stage prints an undeclared name this verdict is still green => it is vacuous")
+        self.assertIn("gizmo-dump", " ".join(problems))
+        self.assertIn(entry, " ".join(problems), "when it goes red it has to name which entry: %s" % problems)
+
+    def test_a_name_the_declaration_has_and_a_stage_drops_is_red_and_names_it(self):
+        #   反证（集合差那一向的另一半）：把渲染出来的那一行摘掉之后，**同一个** table_problems 必须
+        #   点名它 —— 两向里少了那一半就不成"帮助与声明一致"。
+        checked = 0
+        for entry, _visibility, params in self.declared:
+            if not params:
                 continue
-            table = help_render(name).stdout
-            hits += ["%s/%s" % (name, verb) for verb in INJECTION_VERBS if verb in table]
-        self.assertEqual(hits, [],
-                         "a protocol injection verb appears in the help of a **visible** entry: %s" % hits)
+            victim = params[0]
+            trimmed = dict(self.stages)
+            trimmed[entry] = "\n".join(line for line in self.stages[entry].split("\n")
+                                       if not starts_with(line, "--" + victim))
+            problems = table_problems(self.declared, trimmed)
+            checked += 1
+            self.assertTrue(problems, "entry %s: the two-way verdict is still green after dropping %s => it is vacuous"
+                            % (entry, victim))
+            self.assertIn(victim, " ".join(problems))
+        self.assertGreaterEqual(checked, 8,
+                                "only %d entries were walked, the traversal did not cover them all" % checked)
 
-    def test_the_owning_internal_entry_documents_its_own_grammar(self):
-        #   而那条**内部**入口要自己答自己：完整语法在它自己的帮助里（与解析期的点名拒绝读的是
-        #   同一个来源），所以"op 有没有登记"在两处问出来的答案是同一个。
-        helped = help_render(PROBE_ENTRY).stdout
-        missing = [verb for verb in INJECTION_VERBS if verb not in helped]
-        self.assertEqual(missing, [],
-                         "the own help of %r does not document these ops (a new op becomes visible on this one): %s"
-                         % (PROBE_ENTRY, missing))
+    def test_every_global_flag_the_first_stage_prints_is_taken(self):
+        #   第一段帮助里那些全局 flag 是一小撮固定的名字（不随入口表长大），所以一条一个探针。
+        problems = []
+        for name in sorted(line_head_names(self.stage1)):
+            if not global_flag_taken(name.lstrip("-")):
+                problems.append("the first-stage help starts a line with %s: the binary does not take it -- %s"
+                                % (name, global_flag_note(name.lstrip("-"))))
+        self.assertEqual(problems, [], "%s" % problems)
+
+    def test_the_control_name_itself_reads_as_not_accepted(self):
+        #   反证的前提：上面那个读数**有分辨力**。控制组那个名字（谁都没声明过）必须读成"不收"，
+        #   否则上面那一条对任何东西都是绿的。
+        self.assertFalse(global_flag_taken(CONTROL_GLOBAL_NAME),
+                         "the control %s reads as \"accepted\" => this criterion has no teeth" % CONTROL_GLOBAL)
 
     def test_the_reading_is_not_vacuous(self):
-        #   反证的前提：这些词在产品里**真的**存在（解析期的点名拒绝会把完整语法打出来），
-        #   所以上面那两条不是扫一个空集合。这里读的是**产品自己的那一整句**（不是折成一行
-        #   的摘要）：窗口那一路的语法现在与手柄那一份是同一个定义（drag:/grab: 由 gizmo.cpp 里那
-        #   个函数拼出来），所以整句比先前长了一截。
-        refused = run_gui(PROBE_ENTRY, "--op", "no-such-op:text")
-        blob = (refused.stdout or "") + (refused.stderr or "")
-        self.assertEqual(refused.returncode, 2, text_of(refused))
-        missing = [verb for verb in INJECTION_VERBS if verb not in blob]
-        self.assertEqual(missing, [],
-                         "the refusal text of %r does not document these ops (this group of criteria has no material): %s"
-                         % (PROBE_ENTRY, missing))
+        #   这一臂量的是"判据还读得到东西"：两段帮助里起行的长名要有一批、每个入口都渲染过一段，
+        #   而且每个入口的那一条探针真的跑过（PROBE_CACHE 里那份读数就是证据）。
+        heads = set(line_head_names(self.stage1))
+        for text in self.stages.values():
+            heads.update(line_head_names(text))
+        self.assertGreaterEqual(len(heads), 20,
+                                "only %d long names start a line across the two help stages => this criterion cannot see anything" % len(heads))
+        self.assertGreaterEqual(len(PROBE_CACHE), len(self.declared),
+                                "only %d entries were really probed but the declaration table has %d"
+                                % (len(PROBE_CACHE), len(self.declared)))
+        self.assertGreaterEqual(len(GLOBAL_CACHE), 2,
+                                "only %d names of the first stage were really run" % len(GLOBAL_CACHE))
 
+
+class TheNamesTheEntryDeclaresAreAcceptedTest(unittest.TestCase):
+    """方向二：声明的每个名字那条入口都真的收它（每入口一条探针，判定只有 taken_problems 一处）。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.declared = read_declaration()
+
+    def test_each_entry_takes_every_name_it_declares(self):
+        #   每个入口**一条**探针（见 taken_problems 那四条读数）：它替代的是原先把每个名字各跑一次
+        #   二进制的那条矩阵。
+        problems = []
+        for entry, _visibility, params in self.declared:
+            argv, proc = probe_reading(entry, params)
+            problems += taken_problems(entry, params, argv, proc)
+        self.assertEqual(problems, [], "%s" % problems)
+
+    def test_the_probe_reading_goes_red_on_each_of_its_four_readings(self):
+        #   反证（探针那一向）：拿**真读数**逐样改一样，同一个判定必须红并点名 —— 四条读数一条都不许
+        #   空转。每一样只动一个字段，所以红的成因不会被别的字段盖住。
+        #   材料取 screenshot 的真读数：它声明了两个名字，所以「它自报的声明少了一个」那一臂有东西可动。
+        found = [own for name, _visibility, own in self.declared if name == "screenshot"]
+        self.assertEqual(len(found), 1, "the entry this counter-evidence is built on is gone from the table")
+        entry, params = "screenshot", found[0]
+        self.assertGreaterEqual(len(params), 2, "this counter-evidence needs an entry with two declared names")
+        argv, proc = probe_reading(entry, params)
+        self.assertEqual(taken_problems(entry, params, argv, proc), [],
+                         "this counter-evidence starts from a red reading => it has no material")
+
+        ran = taken_problems(entry, params, argv, doctored(proc, returncode=0))
+        self.assertEqual(len(ran), 1, "only the exit code moved, so exactly one reading may go red: %s" % ran)
+        self.assertIn("rc=0", " ".join(ran))
+
+        chattered = taken_problems(entry, params, argv, doctored(proc, stdout="half a screen of conclusions\n"))
+        self.assertEqual(len(chattered), 1, "%s" % chattered)
+        self.assertIn("stdout", " ".join(chattered))
+
+        drifted = (proc.stderr or "").replace("--" + ", --".join(params), "--" + params[0])
+        self.assertNotEqual(drifted, proc.stderr, "the declares clause is not where this arm looks for it")
+        shifted = taken_problems(entry, params, argv, doctored(proc, stderr=drifted))
+        self.assertTrue(shifted, "after the binary stops saying it declares %r this verdict is still green => it is vacuous"
+                        % params[1])
+        self.assertIn(params[1], " ".join(shifted))
+
+        stopped = (proc.stderr or "").replace("has no parameter --" + CONTROL_PARAM,
+                                              "has no parameter --" + params[0])
+        self.assertNotEqual(stopped, proc.stderr, "the refusal subject is not where this arm looks for it")
+        wrong = taken_problems(entry, params, argv, doctored(proc, stderr=stopped))
+        self.assertTrue(wrong, "after the binary stops at a declared name this verdict is still green => it is vacuous")
+        self.assertIn(params[0], " ".join(wrong))
+        self.assertNotIn(CONTROL_PARAM, " ".join(wrong), "the wrong name went red, not the one that was moved")
+
+
+#: 假入口只活在**判据里**：它没有实现、不在注册表、不会进任何产品代码。它存在的唯一理由是让
+#: 同一个双向判定对"声明里多出来一个入口"发红 —— 于是"加一条声明，两段帮助就自动带上它"
+#: 是被钉着的，而不是被相信的。
+FAKE_ENTRY = ("fake_probe", "Visible", ["made_up_param"])
+
+
+class AFakeEntryShowsUpInBothStagesTest(unittest.TestCase):
+    """假入口（只在判据里）：同一个双向判定对"声明里多出来一个入口"发红。
+
+    票面的第三条：**加一条声明，两段帮助就自动带上它，而不用改任何渲染代码**。判据判不了
+    "渲染代码有没有被改"（那是评审的事），它判的是这条**关系**：声明 ⊆ 两段帮助，双向。
+    假入口就是这条关系的反面 —— 它一旦进声明，第一段清单与第二段参数表都必须立刻有它。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.declared = read_declaration()
+        cls.stage1, cls.stages = both_stages(cls.declared)
+        cls.fake_name, cls.fake_visibility, cls.fake_params = FAKE_ENTRY
+
+    def visible_set(self, declared):
+        return {name for name, visibility, _params in declared if visibility == "Visible"}
+
+    def test_the_fake_entry_is_nowhere_in_the_product(self):
+        #   正控：判据跑的时候它确实不在声明、不在清单、也不可被调用（否则这一族是空转的）。
+        self.assertNotIn(self.fake_name, self.visible_set(self.declared))
+        self.assertNotIn(self.fake_name, listed_entries(self.stage1))
+        refused = run_gui(self.fake_name)
+        self.assertEqual(refused.returncode, 2,
+                         "the fake entry %r can be called today (rc=%d)" % (self.fake_name, refused.returncode))
+
+    def test_adding_it_to_the_declaration_makes_the_same_check_red_and_names_it(self):
+        declared = list(self.declared) + [FAKE_ENTRY]
+        visible = self.visible_set(declared)
+        listed = set(listed_entries(self.stage1))
+        problems = set_problems(visible, listed, "the first-stage list (after adding the fake entry %s)" % self.fake_name)
+        self.assertTrue(problems, "after adding the fake entry into the declaration the two-way verdict is still green => it is vacuous")
+        joined = " ".join(problems)
+        self.assertIn(self.fake_name, joined, "when it goes red it has to name which entry it is: %s" % joined)
+        #   第二段同理：它连自己的帮助都渲染不出来（那个名字不是入口），所以第一段与第二段
+        #   一起被这条关系钉着 —— 不需要任何渲染代码的改动，两段就都欠它。
+        self.assertEqual(run_gui("--help", self.fake_name).returncode, 2,
+                         "the second stage of the fake entry %r rendered after all" % self.fake_name)
+        self.assertNotIn(self.fake_name, self.stages,
+                         "the fake entry %r suddenly has its own second stage" % self.fake_name)
 
 
 # BLOCK-MODULE: block_partition
 
 
 def block_partition():
-    """本模块的 36 条用例划成四块：拒绝臂 / 照着声明真跑 / 要真窗口不留产物 / 其余。
+    """本模块的 48 条用例划成四块：拒绝臂 / 照着声明真跑 / 要真窗口不留产物 / 其余。
 
     这份声明只说**独立性**（哪些用例可以重叠），不说调度 —— 块数固定是四、不跟随 -j，什么时候
     起几个进程仍然归 runner（ADR-0027）。它必须**纯且廉价**：它跑在规划阶段，一个进程也不起、
@@ -1128,109 +1429,70 @@ def block_partition():
     """
     return (
         block("refusals",
-              "拒绝臂：15 个入口 x 两个探针（一个借**别的**地方在用的名字 —— 别的入口声明的，或那几条"
-              " 入口自己声明的旧拼写；一个谁都没声明过的名字）= 30 次**彼此独立**的解析期拒绝，每一次"
-              " 都是自己的一次进程启动与一个自己判的退出码。票 02 之前这里是 433 次：那时它是"
-              " 「任何入口声明过的每个名字」x 每个入口的矩阵，随产品规模**二次方**长，也是本模块里唯一"
-              " 一处不是 (入口数) 量级的成本；换判据之后它不再是**单次不可再分的固定成本**"
-              "（判据见 refusal_problems：四条性质一条不少，各带一条反证）。产物路径：这一块里每条"
-              " 命令行只可能写它自己那个 refused-<入口>-<参数>.png（判据要求它**根本不存在**），"
-              " 反证那一条用的是自己的 counter-proof-refusal.png，与另外三块互不相交。",
-              TheEntryParameterTableIsTwoWayTest
-              .test_a_name_the_entry_does_not_declare_is_refused_with_its_name,
-              TheEntryParameterTableIsTwoWayTest
-              .test_the_refusal_judgement_goes_red_on_each_of_its_four_readings),
+              "拒绝臂：15 个入口 x 两个探针（一个借别处声明过的名字，一个谁都没声明过的名字）= 30 次彼此独立的解析期拒绝，每一次都是自己的一次进程启动与一个自己判的退出码；票 02 之前这里是 433 次（每个入口 x 每个任何入口声明过的名字，随产品规模二次方长）。产物路径：这一块里每条命令行只可能写它自己那个 refused-<入口>-<参数>.png（判据要求它根本不存在），反证那一条用的是自己的 counter-proof-refusal.png，与另外三块互不相交。",
+              TheEntryParameterTableIsTwoWayTest.test_a_name_the_entry_does_not_declare_is_refused_with_its_name,
+              TheEntryParameterTableIsTwoWayTest.test_the_refusal_judgement_goes_red_on_each_of_its_four_readings,
+              ),
 
         block("declared-runs",
-              "照着声明真跑：这一条把每个入口按**它自己声明的全部参数**真跑一遍（票 02 把两个要真窗口"
-              " 的入口摘掉之后，这里逐条判的入口与那一块逐条判的那些互不相交）。它跑的命令行与"
-              " 另外三块跑的那些**逐字不同**，所以三块可以重叠。产物路径：runs 那一份与这一条用例"
-              " 自己带 tag 的样本文件（约束图 / 工程 / 运动 / 约束图回写 / 脚本）——与另外三块"
-              " 产物路径不相交、不共享可变状态。",
-              TheEntryParameterTableIsTwoWayTest.test_the_declared_parameters_really_run_the_entry),
+              "照着声明真跑：这一条把每个入口按它自己声明的全部参数真跑一遍（要真窗口的那两个入口由另一块判，两边逐条判的入口互不相交），它跑的命令行与另外三块跑的那些逐字不同。产物路径：declared-run-<入口>.png 与这一条用例自己带 tag 的样本文件（约束图 / 工程 / 运动 / 约束图回写 / 脚本）—— 与另外三块产物路径不相交、不共享可变状态。",
+              TheEntryParameterTableIsTwoWayTest.test_the_declared_parameters_really_run_the_entry,
+              ),
 
         block("real-window-no-products",
-              "要真窗口不留产物：无头下 viewport_render / gizmo_window 判否时必须**一件产物都不留**"
-              "（一张「看着像成功」的图比一个非零码坏得多），而 EXPECTED_RUN_EXIT 那张表就是本模块"
-              " 「谁归谁判」的分工表：表里的入口由这一块判，不在表里的归 declared-runs。票 01 的"
-              " 提前判否之后这一块只剩秒级，所以**不再**往里拆第二块（spec Out of Scope）。产物路径："
-              " real-window-<入口>.png 连同它的 .shot.png / .shot-before.png，与另外三块"
-              " 产物路径不相交、不共享可变状态。",
-              TheEntryParameterTableIsTwoWayTest
-              .test_an_entry_that_needs_a_real_window_writes_nothing_when_it_refuses),
+              "要真窗口不留产物：无头下 viewport_render / gizmo_window 判否时必须一件产物都不留（一张看着像成功的图比一个非零码坏得多），而 EXPECTED_RUN_EXIT 那张表就是本模块谁归谁判的分工表：表里的入口由这一块判，不在表里的归 declared-runs。产物路径：real-window-<入口>.png 连同它的 .shot.png / .shot-before.png，与另外三块产物路径不相交、不共享可变状态。",
+              TheEntryParameterTableIsTwoWayTest.test_an_entry_that_needs_a_real_window_writes_nothing_when_it_refuses,
+              ),
 
         block("everything-else",
-              "其余三十几条：两段式帮助的渲染、可见/内部划分、内部入口仍可调用、新旧拼写是同一份"
-              " 实现、默认值、三条反证、协议注入动词只在内部入口 —— 它们彼此独立的读数，共享的只是"
-              " **一个进程**（同块必须共享的那些）。产物路径：这一块里会落产物的那几条各写各的"
-              " （internal-<入口>.png / default-size.png / same-path.png / old-spelling.png /"
-              " real-window-param-window_probe-shot.png，以及带 tag 的样本文件），这些用例的产物路径"
-              " 不相交、不共享可变状态。",
-              #   块内**按 unittest 的收集顺序**写（类名字母序、类内方法名字母序）：runner 逐字比
-              #   「worker 交回的用例名单」与「父进程计划里这一块的名单」，顺序不同也会被判成
-              #   「跑错了块」。所以这一段的顺序不是排版，是契约的一部分（改名仍会当场炸）。
-              TheEntryAndTheOldSpellingAreOneImplementationTest
-              .test_a_one_character_drift_between_the_two_spellings_would_be_red,
-              TheEntryAndTheOldSpellingAreOneImplementationTest
-              .test_each_entry_runs_and_the_old_spelling_says_the_same_thing,
-              TheEntryAndTheOldSpellingAreOneImplementationTest
-              .test_the_screenshot_entry_and_the_old_screenshot_flag_are_one_implementation,
-              TheEntryAndTheOldSpellingAreOneImplementationTest
-              .test_the_version_entry_reports_the_facts_the_two_programs_share,
-
-              TheEntryListIsTheDeclaredVisibleSetTest
-              .test_dropping_one_entry_from_the_list_is_red_and_names_it,
-              TheEntryListIsTheDeclaredVisibleSetTest
-              .test_every_listed_entry_renders_its_own_parameter_table,
-              TheEntryListIsTheDeclaredVisibleSetTest
-              .test_one_line_per_entry_and_each_line_carries_one_sentence,
-              TheEntryListIsTheDeclaredVisibleSetTest
-              .test_the_declared_visibility_partition_is_the_contracted_one,
+              "其余四十来条：两段式帮助的渲染、可见 / 内部划分、内部入口仍可调用、新旧拼写是同一份实现、默认值、帮助与声明之间的那个差（双向，含构造出来的非零现场）、每入口一条探针、协议注入动词只在内部入口 —— 它们彼此独立的读数，共享的只是**一个进程**（同块必须共享的那些；票 07 把两条模块并成一条之后，两族的第二段渲染走的是同一本账，所以它们必须是同一块）。产物路径：会落产物的那几条各写各的（internal-<入口>.png / default-size.png / same-path.png / old-spelling.png / real-window-param-window_probe-shot.png / stage-<入口>-with-an-undeclared-name.help，以及带 tag 的样本文件），彼此不相交、不共享可变状态。",
+              TheEntryAndTheOldSpellingAreOneImplementationTest.test_a_one_character_drift_between_the_two_spellings_would_be_red,
+              TheEntryAndTheOldSpellingAreOneImplementationTest.test_each_entry_runs_and_the_old_spelling_says_the_same_thing,
+              TheEntryAndTheOldSpellingAreOneImplementationTest.test_the_screenshot_entry_and_the_old_screenshot_flag_are_one_implementation,
+              TheEntryAndTheOldSpellingAreOneImplementationTest.test_the_version_entry_reports_the_facts_the_two_programs_share,
+              TheEntryListIsTheDeclaredVisibleSetTest.test_dropping_one_entry_from_the_list_is_red_and_names_it,
+              TheEntryListIsTheDeclaredVisibleSetTest.test_every_listed_entry_renders_its_own_parameter_table,
+              TheEntryListIsTheDeclaredVisibleSetTest.test_one_line_per_entry_and_each_line_carries_one_sentence,
+              TheEntryListIsTheDeclaredVisibleSetTest.test_the_declared_visibility_partition_is_the_contracted_one,
               TheEntryListIsTheDeclaredVisibleSetTest.test_the_help_run_itself_is_green,
               TheEntryListIsTheDeclaredVisibleSetTest.test_the_list_is_exactly_the_declared_visible_set,
               TheEntryListIsTheDeclaredVisibleSetTest.test_the_reading_is_not_vacuous,
-
-              TheEntryParameterTableIsTwoWayTest
-              .test_both_spellings_of_the_second_stage_render_the_same_text,
-              TheEntryParameterTableIsTwoWayTest
-              .test_dropping_one_parameter_from_the_rendered_table_is_red_and_names_it,
-              TheEntryParameterTableIsTwoWayTest.test_every_declared_parameter_has_a_sample_value_here,
-              TheEntryParameterTableIsTwoWayTest
-              .test_inventing_one_parameter_in_the_rendered_table_is_red_and_names_it,
+              TheEntryParameterTableIsTwoWayTest.test_both_spellings_of_the_second_stage_render_the_same_text,
+              TheEntryParameterTableIsTwoWayTest.test_dropping_one_parameter_from_the_rendered_table_is_red_and_names_it,
+              TheEntryParameterTableIsTwoWayTest.test_every_declared_parameter_is_given_a_value_or_is_a_declared_flag,
+              TheEntryParameterTableIsTwoWayTest.test_inventing_one_parameter_in_the_rendered_table_is_red_and_names_it,
               TheEntryParameterTableIsTwoWayTest.test_leaving_a_parameter_out_uses_the_declared_default,
-              TheEntryParameterTableIsTwoWayTest
-              .test_the_rendered_set_equals_the_declared_set_for_every_entry,
-
-              TheInjectionVerbsLiveBehindAnInternalEntryTest
-              .test_no_injection_verb_is_in_any_visible_entry_help,
-              TheInjectionVerbsLiveBehindAnInternalEntryTest
-              .test_no_injection_verb_is_in_the_user_facing_help,
-              TheInjectionVerbsLiveBehindAnInternalEntryTest
-              .test_the_owning_internal_entry_documents_its_own_grammar,
+              TheEntryParameterTableIsTwoWayTest.test_the_flag_reading_comes_from_the_declaration_and_goes_red_when_that_cell_is_flipped,
+              TheEntryParameterTableIsTwoWayTest.test_the_rendered_set_equals_the_declared_set_for_every_entry,
+              TheInjectionVerbsLiveBehindAnInternalEntryTest.test_no_injection_verb_is_in_any_visible_entry_help,
+              TheInjectionVerbsLiveBehindAnInternalEntryTest.test_no_injection_verb_is_in_the_user_facing_help,
+              TheInjectionVerbsLiveBehindAnInternalEntryTest.test_the_owning_internal_entry_documents_its_own_grammar,
               TheInjectionVerbsLiveBehindAnInternalEntryTest.test_the_reading_is_not_vacuous,
-              TheInjectionVerbsLiveBehindAnInternalEntryTest
-              .test_the_verifying_entry_is_declared_internal,
-
-              TheInternalEntriesAreCallableButNotListedTest
-              .test_each_internal_entry_still_renders_its_own_parameter_table,
-              TheInternalEntriesAreCallableButNotListedTest
-              .test_each_internal_entry_still_runs_and_refuses_what_it_does_not_declare,
+              TheInjectionVerbsLiveBehindAnInternalEntryTest.test_the_verifying_entry_is_declared_internal,
+              TheInternalEntriesAreCallableButNotListedTest.test_each_internal_entry_still_renders_its_own_parameter_table,
+              TheInternalEntriesAreCallableButNotListedTest.test_each_internal_entry_still_runs_and_refuses_what_it_does_not_declare,
               TheInternalEntriesAreCallableButNotListedTest.test_no_internal_entry_is_in_the_list,
-              TheInternalEntriesAreCallableButNotListedTest
-              .test_there_is_at_least_one_internal_entry_to_judge,
-
+              TheInternalEntriesAreCallableButNotListedTest.test_there_is_at_least_one_internal_entry_to_judge,
+              TheNamesTheEntryDeclaresAreAcceptedTest.test_each_entry_takes_every_name_it_declares,
+              TheNamesTheEntryDeclaresAreAcceptedTest.test_the_probe_reading_goes_red_on_each_of_its_four_readings,
+              TheNamesTheHelpPrintsAreDeclaredTest.test_a_name_put_into_a_rendered_stage_is_red_and_names_it,
+              TheNamesTheHelpPrintsAreDeclaredTest.test_a_name_the_declaration_has_and_a_stage_drops_is_red_and_names_it,
+              TheNamesTheHelpPrintsAreDeclaredTest.test_every_global_flag_the_first_stage_prints_is_taken,
+              TheNamesTheHelpPrintsAreDeclaredTest.test_no_stage_prints_a_name_no_declaration_has,
+              TheNamesTheHelpPrintsAreDeclaredTest.test_the_control_name_itself_reads_as_not_accepted,
+              TheNamesTheHelpPrintsAreDeclaredTest.test_the_reading_is_not_vacuous,
+              TheNamesTheHelpPrintsAreDeclaredTest.test_the_two_stages_are_not_empty,
               TheOldFormsKeepWorkingTest.test_a_name_that_is_no_entry_is_refused_by_name,
               TheOldFormsKeepWorkingTest.test_help_still_refuses_a_surplus_argument_with_exit_two,
               TheOldFormsKeepWorkingTest.test_the_four_old_spellings_still_run,
               TheOldFormsKeepWorkingTest.test_the_short_spellings_still_run,
-
-              TheRealWindowParametersAreStillCollectedTest
-              .test_the_parameter_is_collected_and_the_run_refuses_it_by_name,
-              TheRealWindowParametersAreStillCollectedTest
-              .test_the_table_of_real_window_parameters_matches_the_declarations),
+              TheRealWindowParametersAreStillCollectedTest.test_the_parameter_is_collected_and_the_run_refuses_it_by_name,
+              TheRealWindowParametersAreStillCollectedTest.test_the_table_of_real_window_parameters_matches_the_declarations,
+              AFakeEntryShowsUpInBothStagesTest.test_the_fake_entry_is_nowhere_in_the_product,
+              AFakeEntryShowsUpInBothStagesTest.test_adding_it_to_the_declaration_makes_the_same_check_red_and_names_it,
+              ),
     )
 
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
-
