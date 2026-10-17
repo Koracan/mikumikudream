@@ -210,9 +210,9 @@ std::string bake_flag_scope_error(const Params& params, const Way) {
 
 std::string dump_bones_flag_scope_error(const Params& params, const Way way) {
     //   这一条说的是**无头那一跑**：不给 --profile 就走 NullPhysicsStepper，"逐帧写出来那一份"与
-    //   不给 --substeps 逐位相同。交互那条路根本不逐帧走动作、也不读 profile，它对这几个参数有
-    //   自己的具名拒绝（说清"那几条是另一条路的选择"、"一个字节都没写"）⇒ 在这里答"没问题"，
-    //   让那条路自己那一句来得更准。
+    //   不给 --substeps 逐位相同。交互那条路根本不逐帧走动作、也不读 profile —— 那几个参数在它名下
+    //   根本没有位置（声明里写着"只有无头那条"），那一问由**参数的适用域**答（框架那一句说清它属于
+    //   哪条路、这一次在哪条路上）⇒ 在这里答"没问题"，让那一句来得更准。
     if (way != Way::Execute) return {};
     std::vector<std::string> ignored;
     // 不给 --profile 就走 NullPhysicsStepper：substeps 只会出现在那条"物理没推进"的 WARN 文字里，

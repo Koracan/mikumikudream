@@ -390,3 +390,57 @@ src/operators/registry.cpp:1
   `415ab988`；之后那一次提交只把这份读数记进票面）：**cases=2832 / passed=2832 / failed=0 /
   errored=0 / skipped=0 / unknown=0，绿**；exe-sha256 = `8cf7035eca69201f8235ef3ae2a3dabd2542b5f0c0fc8cc3eaa20aa7e34f3cad`。
 - 子集：`test_142*` 19/19、`test_129*` 27/27、`test_124*` 8/8、`test_32*` 26 例绿、`test_84*` 绿。
+
+### 已知缺口：非会话那几族的"声明乐观"（选 C，行为零变化）
+
+**决定：这一票保持现在的声明，不改产品源码。** 缺口记在这里，作为一条可执行的欠账（`08-the-refusal-that-is-reported-as-judged-no.md`）。
+
+#### 逐参数：它本来的那几条路、另一条路上今天拒它的那一句在哪、今天报几
+
+| 算子 | 参数 | 本票声明的 ways | 另一条路上今天拒它的那一句（前 60 字） | 住哪 | 今天这一跑的答案 / rc |
+| --- | --- | --- | --- | --- | --- |
+| `ik_takeover` | `model` `bindings` `motion` | `kWayExecute \| kWayInvoke`（乐观） | `ik_takeover: --model is not accepted by the interactive entry: the model,` | `ik_takeover_operator.cpp:166`（`fail_quiet`） | `ok=false` + `refused=false` ⇒ **rc=1（判定否）** |
+| `ik_takeover` | `frames` | 同上 | `ik_takeover: --frames is not accepted by the interactive entry: one grab is` | `:181`（`fail_quiet`） | 同上 ⇒ **rc=1** |
+| `ik_takeover` | `goal` | 同上 | `ik_takeover: --goal is not accepted by the interactive entry, and that is the` | `:174`（`fail_quiet`） | 同上 ⇒ **rc=1** |
+| `ik_takeover` | `chain` | 同上 | `ik_takeover: --chain belongs to the INTERACTIVE entry (one grabbed IK bone on` | `:297`（`fail`，execute 那条路上） | `ok=false` + `refused=false` ⇒ **rc=1** |
+| `motion_set_key` | `model` `motion` `output` | 同上 | `motion_set_key: --model is not accepted by the interactive entry: the scene` | `motion_edit_operator.cpp:178`（`fail`） | **rc=1** |
+| `motion_delete_key` | `model` `motion` `output` | 同上 | `motion_delete_key: --model is not accepted by the interactive entry: the scene` | `motion_edit_operator.cpp:178`（同一个函数，名字来自 kind） | **rc=1** |
+| `ik_takeover` | `frame` | 同上 | 不适用（两条路都履行） | — | — |
+| `motion_set_key` | `bone` `frame` `translation` `rotation` | 同上 | 不适用 | — | — |
+| `motion_delete_key` | `bone` `frame` | 同上 | 不适用 | — | — |
+| `motion_restore_record` | `bone` `frame` | `kWayInvoke` | 不适用（它只有那一条路，两格都被履行） | — | — |
+| `motion_restore_record` | `model` `motion` `output` | `kWayInvoke`（**词汇说不出来**，见下） | `motion_restore_record: --model is not accepted by the interactive entry: the` | `motion_edit_operator.cpp:390`（它唯一那条路上） | **rc=1** |
+| `content_digest` | `scope` `frame` `start_frame` `preview` | `kWayInvoke` | 不适用（它只有那一条路，四格都被履行） | — | — |
+
+（`dump_bones` 那一行不在这张表里：它的六个开关在交互那条路上**已经**是框架那一句、rc=2，那是本票有意
+改写的那一处，已交付。）
+
+#### 根因（一句话）
+
+那 12 句住在 `op.invoke` / 无头那一半的**实现里**，而 `op.invoke` 是在**整个 gate 跑完之后**才调的 ——
+所以只要参数诚实地写成"只有无头那条"，gate 里无论放在哪一档（哪怕排在 `flag_scope_error` 之后）都会先
+开口，算子自己那一句一定被顶掉。（量过：诚实声明的那一版是 13 处差异，`test_32` 43/44。）
+
+#### 三个选项与代价
+
+| 选项 | 文本 | 码 | 备注 |
+| --- | --- | --- | --- |
+| **A** 把 12 句搬进各算子的 `flag_scope_error` | **逐字不变** | 12 处从 **1 改成 2** | 唯一同时保住"声明是事实"与"文本不变"的一条；但一次重构捎带改退出码 |
+| **B** 诚实声明 + 让框架那句顶掉那 12 句 | 换了（信息变少） | 12 处 1 → 2 | `--goal` 那句"目标点住在 IK 骨自己的键上"没有别的落地处 |
+| **C** 保持现在的声明（`kWayExecute \| kWayInvoke`） | 不变 | 不变 | 声明乐观：它说"两条路都收"，而另一条路上被拒 —— 这是**已知缺口**，进 `08` |
+
+**为什么选 C**：本票的硬条件是**拒绝文本逐字节不变**，spec 还写着**退出码也不变**。A 能保住文本，但它把
+12 处调用的码从 1（跑了但判定否）改成 2（拒绝）—— 那是用户看得见的行为变化，不是"搬家的顺手修正"：一次
+重构不许捎带改退出码。要改就单开一票，并把"这 12 处今天的答案自相矛盾（文本说 refusing / nothing was
+done，而答案那一格说'判定否'）"当它的理由 —— 那就是 `08`。B 连文本都换掉，更不行。
+
+（我上一轮先把这一族记成"7 处 rc 1→2"，核对后是 **12 处**：`ik_takeover` 交互路上那五条用的是
+`fail_quiet()`，同样是 `ok=false` + `refused=false`，也就是同样报 1。`08` 按 12 处写。）
+
+#### 这一套位**说不出来**的那一格
+
+`motion_restore_record` 的 `model` / `motion` / `output`：这条算子**只有**交互那条路，而这三个名字在它那
+条路上也被实现按名拒了。`ways` 这一套位表达不了"哪条路都不履行" —— `0` 是"这一格没写"（含交互路的算子
+这么写就进问题清单），没有第三个值。所以它们只能写 `kWayInvoke`（= 它唯一那条路），由实现自己那句拒，
+而这个"声明说这条路收、那条路自己却拒"的形状与上面那三个选项是同一件事，一起交给 `08`：那一票要么给它
+一种写法（比如"这个参数不属于任何一条路"），要么把这几个名字从参数表里去掉。
