@@ -313,6 +313,15 @@ def make_git_tree(name, dirty=False):
                    "the first line of %s\nand a second one\n" % name)
     return tree
 
+def repo_of(path):
+    """那份读数所在的假树：…/<repo>/build/test-results/<stem>.<ext> -> …/<repo>。"""
+    return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(path))))
+
+
+def porcelain_lines(repo):
+    """那棵树（**它自己**）现在脏在哪几行 —— 前提要按构造开出来，红的时候也说得清是哪一行。"""
+    return [line for line in git(repo, "status", "--porcelain").splitlines() if line.strip()]
+
 # ============================ 判据 ============================
 
 
@@ -1567,7 +1576,7 @@ class TheEntryPointPrintsTheVerdictTheReaderGaveTest(unittest.TestCase):
     如实的话还在（两向）；③收尾这一句**不改**入口自己的码（码只由 runner 决定）。
     """
 
-    def entry_repo(self, name, with_cells=True, rc="0", decoy=False, alias=False):
+    def entry_repo(self, name, with_cells=True, rc="0", decoy=False, alias=False, dirty=False):
         repo = os.path.join(TMP, name)
         shutil.rmtree(repo, ignore_errors=True)
         for part in ("tools", "mise-tasks", "build", "tests", "fixture"):
@@ -1593,6 +1602,24 @@ class TheEntryPointPrintsTheVerdictTheReaderGaveTest(unittest.TestCase):
         write_text(os.path.join(repo, "fixture", "decoy.jsonl"), jsonl_text(other, run, modules, blocks, cases))
         write_text(os.path.join(repo, "fixture", "decoy.txt"), txt_text(other, run, modules, blocks, cases))
         write_text(os.path.join(repo, "tests", "run_all.py"), STUB_RUNNER)
+        #   这棵假树是**它自己**的 git 树 —— 判据自己按构造开出来的前提：老读数没有身份那几格，读者会
+        #   退回「问那份读数**所在的那棵树**」，而假仓库躺在外面那棵真 checkout 的目录里，`tree_of_exe`
+        #   往上走就会走到**它** —— 于是这个用例的两个时刻（入口那一次子进程、判据自己这一次）读到的
+        #   是**这台机器上别的进程刚刚做了什么**，两次能给出两个不同的答案。有了自己的仓库，那两件事
+        #   就都由这条判据说了算：一个它自己的 commit、一棵按构造干净的树（dirty=True 时才故意脏）。
+        write_text(os.path.join(repo, "marker.txt"), "a tracked file of this fixture, so it has something"
+                                                     " to be dirty about\n")
+        #   这一趟自己写下的东西（结果文件、那个 scratch 根、解释器的 __pycache__）不算「脏」：真仓的
+        #   忽略表里就是这几样（同一个理由见写入端那条判据）。
+        write_text(os.path.join(repo, ".gitignore"), "build/\n__pycache__/\n")
+        git(repo, "init", "-q")
+        git(repo, "add", "-A")
+        git(repo, "-c", "user.email=fixture@example.invalid", "-c", "user.name=fixture",
+            "-c", "commit.gpgsign=false", "commit", "-q", "-m", "the fixture commit for %s" % name)
+        if dirty:
+            write_text(os.path.join(repo, "marker.txt"),
+                       "a tracked file of this fixture, so it has something to be dirty about\nan uncommitted"
+                       " line\n")
         env = dict(os.environ)
         env["MMDM_PYTHON_ROOT"] = os.path.dirname(os.path.abspath(sys.executable))
         env["MMDM_BUILD_DIR"] = os.path.join(repo, "build")
@@ -1617,13 +1644,15 @@ class TheEntryPointPrintsTheVerdictTheReaderGaveTest(unittest.TestCase):
         self.assertGreaterEqual(len(printed), 2, "the block has to carry at least the reader two lines: %r"
                                 % (printed,))
         self.assertLessEqual(len(printed), 6, "that block is bounded (2 to 6 lines): %r" % (printed,))
-        self.assertEqual(printed[:2], expected[:2],
-                         "the identity line and the counts line have to be the reader own two: %r vs %r"
-                         % (printed[:2], expected[:2]))
+        #   比的是两份**同源**的答案（入口印的 / 这里现读的），所以信息要一上来就说清是哪一行不一样
+        #   （assertEqual 那种信息以 difflib 的标记开头，结果文件里的 reason= 那一格就读不出东西）。
+        self.assertTrue(printed[:2] == expected[:2],
+                        "the identity line and the counts line have to be the reader own two -- printed %r,"
+                        " the reader says %r" % (printed[:2], expected[:2]))
         notes = [line for line in printed[2:] if not line.startswith("note: ...")]
-        self.assertEqual(notes, expected[2:2 + len(notes)],
-                         "every note it prints has to be the reader own (a prefix of them when the block is"
-                         " bounded): %r vs %r" % (notes, expected[2:]))
+        self.assertTrue(notes == expected[2:2 + len(notes)],
+                        "every note it prints has to be the reader own (a prefix of them when the block is"
+                        " bounded) -- printed %r, the reader says %r" % (notes, expected[2:]))
         for line in printed[2:]:
             if line.startswith("note: ..."):
                 self.assertIn("more note(s)", line)
@@ -1644,6 +1673,15 @@ class TheEntryPointPrintsTheVerdictTheReaderGaveTest(unittest.TestCase):
 
     def test_a_legacy_reading_gets_the_note_and_the_block_still_matches(self):
         proc, path = self.entry_repo("entry-verdict-legacy", with_cells=False)
+        repo = repo_of(path)
+        #   这条臂判的是**一棵它自己造的树**：老读数没有身份那几格，读者会退回「问那份读数所在的那棵树」，
+        #   所以那棵树必须是这一份夹具自己的仓库、而且按构造干净 —— 不然这一格的答案就是「这台机器上别的
+        #   进程刚刚做了什么」，同一个用例的两个时刻能给出两个不同的答案（不是这一条判据能构造的事实）。
+        self.assertTrue(porcelain_lines(repo) == [],
+                        "the fixture tree has to be its own clean repository (with no identity cells the"
+                        " reader falls back to that tree own git, so anything else makes this arm judge the"
+                        " machine around it) -- the lines that make it dirty: %s"
+                        % (porcelain_lines(repo),))
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         expected = readings.verdict_lines(readings.load_run(path))
         self.assertTrue(any(GUESS_NOTE in line for line in expected),
@@ -1652,6 +1690,34 @@ class TheEntryPointPrintsTheVerdictTheReaderGaveTest(unittest.TestCase):
         printed = self.assert_prints_the_readers_answer(proc, path)
         self.assertTrue(any(line.startswith("note:") for line in printed),
                         "and the entry point prints it too: %r" % (printed,))
+        head_here = git(repo, "rev-parse", "--short", "HEAD")
+        self.assertIn("@" + head_here, printed[0],
+                      "with no identity cells the answer has to come from **the tree this reading lives in**"
+                      " (this fixture commit %s), not from the checkout around it: %r" % (head_here, printed[0]))
+        self.assertIn("dirty=no", printed[0],
+                      "and that tree is clean by construction (see the porcelain pin above): %r" % (printed[0],))
+
+    def test_the_fallback_answers_with_the_tree_this_reading_lives_in(self):
+        """没有身份那几格时，答案来自**这份读数所在的那棵树**：把**那一棵**弄脏，行里就是 yes。
+
+        与上一条只差一件事：这一个夹具的树自己脏了（改了一个被它 git 盯着的文件）—— 于是「脏不脏」
+        这一格只能来自这棵树，别处的状态一概与它无关。
+        """
+        proc, path = self.entry_repo("entry-verdict-legacy-dirty", with_cells=False, dirty=True)
+        repo = repo_of(path)
+        dirty_lines = porcelain_lines(repo)
+        self.assertEqual(len(dirty_lines), 1,
+                         "this fixture is dirty in exactly one place: %r" % (dirty_lines,))
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        printed = self.printed_verdict(proc.stdout)
+        self.assertGreaterEqual(len(printed), 1, "the entry has to print the reading it wrote: %s"
+                                % proc.stdout)
+        head_here = git(repo, "rev-parse", "--short", "HEAD")
+        self.assertIn("@" + head_here, printed[0],
+                      "the tree it answers with has to be **this** one: %r" % (printed[0],))
+        self.assertIn("dirty=yes", printed[0],
+                      "a fixture tree that is dirty has to read back as dirty (%s): %r"
+                      % (dirty_lines, printed[0]))
 
     def test_the_entry_code_is_the_runner_code_not_the_verdicts(self):
         """收尾这一句念的是**同一趟**的读数，不是第二个判决：码只由 runner 决定（念完了才轮到码）。"""
