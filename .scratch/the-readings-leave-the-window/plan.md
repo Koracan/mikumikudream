@@ -1,6 +1,6 @@
 # the-readings-leave-the-window：落地顺序与现场
 
-base 提交：`1e501fb8`（main）。本 feature 排在 `.scratch/cli-session-host/` 的 **09 / 14 / 15** 之后 —— 那三张票今天都还没 landed（14 与 15 在各自的工作树里跑第一批）。
+base 提交：`dd14caa1`（main，工作树干净）。**前置已满足**：`.scratch/cli-session-host/` 的 09 / 14 / 15 都已 landed（那一批 01–15 全部 landed），本 feature 开工。
 
 ## 顺序（票面为准，`.scratch/the-readings-leave-the-window/issues/`）
 
@@ -25,7 +25,14 @@ base 提交：`1e501fb8`（main）。本 feature 排在 `.scratch/cli-session-ho
 
 ## 进度
 
-- 未开工。
+- 开工。01 / 02 在各自工作树里（`../mmdm-wt-read-01` / `-02`）。
+
+## 开工前核过的现场事实（与旧交接不同之处以这里为准）
+
+- 判据机器的理由类今天是**四类**（`judged-shape` / `window-run` / `interface-entry` / `packaged-artifact`）：`script-blocked` 已随 clihost 14 整类删掉 ⇒ 票 09 的「五类收成两类」按**四类收成两类**执行。
+- 预算表 73 行（与理由表逐键对上）；`test_87_gui_entries` = 532、`test_90_help_matches_the_binary` = 197。
+- **逐模块窗口启动数的实测已经有**：全量档 `build/test-results/20261016T195447Z-full-j8.jsonl`（193 模块 / 3210 例 / 1648 次窗口启动）、快档 `20261017T012230Z-fast-j8.jsonl`（176 模块 / 2800 例 / 1478 次，`verdict=green`）。交接里「全量档那 9 个窗口模块没实测」这条**已闭合**，别再花一趟全量档去补。
+- 读一份已有读数用 `mise run readings -- verdict|failures|compare <读数>`（读数机器已 landed）；`MMDM_TEST_LOAD` 已从测试侧退场、同机并行几棵树的 test 结论互不影响（ADR-0043）⇒ 并行工作树不需要整跑令牌。
 
 ## 现场纪律
 
