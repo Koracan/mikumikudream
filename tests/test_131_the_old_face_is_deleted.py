@@ -392,38 +392,5 @@ class TheOldFaceIsGoneTest(unittest.TestCase):
         self.assertIn("py", usage.stdout)
 
 
-class TheCounterProofsTest(unittest.TestCase):
-    """反证：喂一份**假的**取数给同一组判据函数 ⇒ 必须红并点名。"""
-
-    def test_a_payload_that_still_carries_the_block_is_red_and_names_it(self):
-        payload = {"operators": [], "python_module": {}, "session": []}
-        problems = payload_problems(payload, '"session": [],', [])
-        self.assertTrue(problems, "a payload that still has that block is reported as clean => it spins on nothing")
-        self.assertIn("'session' block", " ".join(problems))
-        # 正控：同一份判据喂**这一版**的取数必须绿。
-        good = payload_problems({"operators": [], "python_module": {}}, "{\n}", [])
-        self.assertEqual(good, [])
-
-    def test_a_module_that_still_has_the_namespace_is_red_and_names_it(self):
-        problems = module_problems(True, ["state", "open_model"], [])
-        self.assertTrue(problems, "a module that still has that namespace is reported as clean")
-        self.assertIn("session", " ".join(problems))
-        self.assertEqual(module_problems(False, [], []), [])
-
-    def test_a_refusal_that_still_uses_the_old_name_is_red_and_names_it(self):
-        problems = naming_problems({"state": "[FAIL] session.state: refusing: nothing was done"}, ["state"])
-        self.assertTrue(problems, "a refusal that still calls it session.state is reported as clean")
-        self.assertIn("session.state", " ".join(problems))
-        self.assertEqual(naming_problems({"state": "[FAIL] state: refusing: nothing was done"}, ["state"]), [])
-        # 少一条读数也不许静默过去（那份取数没到齐时判据得红）。
-        self.assertTrue(naming_problems({}, ["state"]), "a missing reading passes => it spins on nothing")
-
-    def test_mcp_verbs_are_read_off_the_usage_text(self):
-        problems = mcp_verb_problems(["op", "py", "session"], "  mmdm-mcp session <name> [value ...]")
-        self.assertTrue(problems)
-        self.assertIn("session", " ".join(problems))
-        self.assertEqual(mcp_verb_problems(["op", "py", "status"], "  mmdm-mcp op <operator>"), [])
-
-
 if __name__ == "__main__":
     unittest.main(verbosity=2)

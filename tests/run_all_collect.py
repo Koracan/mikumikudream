@@ -708,7 +708,7 @@ WINDOW_COLD_START_BUDGETS = {
     "test_19_ik_grab_key_space": (3, "gizmo key space: one each for the three entry points"),
     "test_20_project_file": (62, "project save/load: one window per family reads a string of ops; the runs that write a new project file each do not share"),
     "test_28_gui_screenshot": (28, "the screenshot family: one window each for size / font catalogue / written product (each run needs a **new** image), plus the screenshot operator that writes the window: one real-window run (the window geometry and the pixels are read together) and one headless run (the refusal)"),
-    "test_29_silent_flags": (6, "silent flags: one per flag"),
+    "test_29_silent_flags": (6, "the --substeps matrix at every entry: the five command-line entries cost no window (mmdm.exe does not link Qt) and the one cell that is the window program's own timeline entry is one launch, read for its refusal / acceptance and for the N the product really recorded"),
     "test_33_write_back": (22, "the write-back family: the same command shares one window"),
     "test_34_session_camera": (17, "session camera: one window reads a string of ops"),
     "test_36_session_honesty": (11, "session self-report: byte-identical commands share one window; the probes with real fixtures get one each"),
@@ -739,22 +739,26 @@ WINDOW_COLD_START_BUDGETS = {
         " 'force' dresses a judgement up as a refusal, and neither value can ride along with the control"
         " arm's launch. The fourth is the script entry, which reads the **process code** of a run whose"
         " refusal escaped (that entry is a process of its own and its code cannot be read off the port's"
-        " window). The command-line readings of the same cell (rc=1 for a judgement, rc=2 for the injected"
-        " refusal, and which stream the line goes to) start no window at all: mmdm.exe does not link Qt"),
+        " window). Those four launches are the whole module now: the command-line readings of the same cell"
+        " (rc=1 for a judgement, rc=2 for the injected refusal, and which stream the line goes to) start no"
+        " window at all -- mmdm.exe does not link Qt -- and they have moved to"
+        " tests/test_141_the_command_line_declares_its_answers.py"),
     "test_134_the_port_declares_what_this_host_serves": (2, "what a host serves is declared by that host's"
         " own side: two launches, and neither can share the other's window. ONE is the window program's"
         " machine-readable exit (mmdm_gui --api-json) -- it builds no window, but it is one start of that"
         " exe, and it is the only place the second table (the interface layer's half) can be read from."
         " The other ONE is an offscreen window with its control port: the status answer of a host that has"
         " that layer, the three on-demand requests answering with their own blocks, and an ordinary answer"
-        " carrying none of them. The other host (a background host, and the command line's own exit) starts"
-        " mmdm.exe only, which is where the missing half is read from -- mmdm.exe does not link Qt, so those"
-        " readings cost no window cold start at all"),
-    "test_135_the_windowless_host_edits": (1, "the session face on a host that has no window: the whole"
-        " chain (load, scrub, edit, undo, export) runs on ONE background host, and every one of those"
-        " readings comes off its control port -- that launch is mmdm.exe, which does not link Qt, so it"
-        " costs no window cold start at all. The other ONE is an offscreen window with its control port,"
-        " and it cannot share anything with the background host: what is read there is that the very same"
+        " carrying none of them. Those two launches are the whole module now: the arm that ran on the other"
+        " host (a background host built by mmdm.exe, which does not link Qt) and the command line's own exit"
+        " have moved to tests/test_141_a_run_keeps_no_window.py"),
+    "test_135_the_windowless_host_edits": (1, "the named refusal on a host that has no window is worded"
+        " word for word the same on a host that has one: ONE offscreen window with its control port is the"
+        " whole module now -- that one launch reads the same refusal on the port path and on the python"
+        " export path, and that the row which only needs the session still runs on both hosts. The arm that"
+        " ran the whole chain (load, scrub, edit, undo, export) on ONE background host is mmdm.exe, which"
+        " does not link Qt and cost no window cold start at all; it has moved to"
+        " tests/test_141_a_run_keeps_no_window.py, and what is read there is that the very same"
         " refusal is worded word for word the same on the host that does have a window layer (through the"
         " port path and through the python export path inside that one process), and that the row which"
         " only needs the session still runs on both hosts"),
@@ -780,10 +784,11 @@ WINDOW_COLD_START_BUDGETS = {
         " (the same ill-shaped value answered on both execution paths, the same value through the window's"
         " own script entry on that session, and the 'nothing was done' cells read before and after),"
         " plus ONE script entry whose refusal escapes (that entry is a process of its own: the escaped"
-        " refusal's code is the process code and cannot be read off the port's window). Everything else in"
-        " this module (the machine-readable exit, every operator's help, both command-line fronts, the"
-        " Python face's own refusals and the one product all three faces have to agree on) starts no"
-        " window at all: mmdm.exe does not link Qt"),
+        " refusal's code is the process code and cannot be read off the port's window). Those two launches"
+        " are the whole module now. Everything else this module used to read (the machine-readable exit,"
+        " every operator's help, both command-line fronts, the Python face's own refusals and the one"
+        " product all three faces have to agree on) started no window at all -- mmdm.exe does not link Qt --"
+        " and has moved to tests/test_141_the_command_line_declares_its_answers.py"),
     "test_131_the_old_face_is_deleted": (3, "the old face is gone: three launches and no two of them can"
         " share a window. ONE script entry runs the probe (the module's own namespace, one refusal per name"
         " of the declaration table, then the operator face as the positive control), ONE window probe feeds"
@@ -815,11 +820,12 @@ WINDOW_COLD_START_BUDGETS = {
         " $MMDM_SESSION_DIRTY) is read from the environment once when the process starts: drop the question,"
         " send the save branch round the script, fold the save point to always-clean, fold it to always-dirty."
         " Every other counter-proof of this module is the same judging functions fed doctored readings and"
-        " starts no window at all -- that includes the reachability reading of the modal branch (it reads the"
-        " guard and the one source of truth in the sources, and its four counter-proof arms patch a copy)"),
+        " starts no window at all. The reachability reading of the modal branch -- which read the guard and the"
+        " one source of truth in the sources, with four counter-proof arms patching a copy and starting no"
+        " window at all -- has moved to tests/test_141_the_sources_say_it.py"),
     "test_128_two_python_exports": (5, "the two Python exits are read off five mmdm_gui.exe launches: (1) the machine-readable exit (mmdm_gui --api-json), (2) the script entry (mmdm_gui python --script -- that one process imports both modules, asks one question with a closed set of answers, asks for one path and takes the three refusal arms; the answer queue is read once per process, so every arm has to run in that one process), (3) the same exit again in an EMPTY working directory (what it leaves on disk is only readable there) and, for the pure-read reading to have a control group, (4) the same exit again under a platform name Qt cannot initialise (it has to stay green and byte-identical) plus (5) the entry that really does build a window under that same name (it has to fail -- otherwise \"no window was built\" cannot be told from \"the platform happened to work\"). Five is the minimum: the exit starts no interpreter at all, so the module surface can never be read from it, and none of launches 1-3 can carry a different working directory or platform name. The command line side (its own --api-json, and the import probe that has to fail by name) is plain processes"),
     "test_90_help_matches_the_binary": (197, "every long name that starts a line in the help has to **really run the binary once**; per-name verdicts cannot be shared (that per-name-ness is exactly what is being judged). 196 -> 197 with ticket 07: the window program's machine-readable exit (--api-json) is one more global flag, and that flag starts a line in the first-stage help, so this criterion really runs it once more (measured by the worker's own counter: 196 before this ticket, 197 after). 192 -> 196 with ticket 03: --preview is now declared on the three viewport (gizmo) entries, so it starts a line in the help of three more entries, and each of those names is asked about by really running that entry (+3 probes). The fourth is a control-group probe: the launch ledger does not memoise gizmo_dump (its command line can drive an op / read a real fixture), so every accepted() call on that entry pays its own control -- and that entry now declares one more name (+1). Both numbers were read with the worker's own counter (one run per name, measured: 192 before this ticket, 196 after). Ticket 02's displacement stays in the number: 187 -> 192 when --preview was declared on the session-load tier"),
-    "test_91_console_and_executor": (31, "the console and the executor: one window per family reads a string of ops; the console output is fed one line at a time. 31 is what the worker's own counter reads for this module after ticket 08 (the counter is the judge: one launch more and this module's verdict is void). The launches that cannot share a window with anything else: the interpreter captures what the script prints (one window drives the whole string of ops: print, echo, crash, no-stdout, restore) and the script entry prints into its own text (the entry is a process of its own: two launches, one that prints and one that prints then crashes). Ticket 02's two injected runs are gone with the acceptance switch ticket 08 removed (each one fed one broken text, and that switch was read from the environment once per launch, so the two texts could never share a window either)"),
+    "test_91_console_and_executor": (31, "the console: one window per family reads a string of ops; the console output is fed one line at a time. 31 is what the worker's own counter reads for this module after ticket 08 (the counter is the judge: one launch more and this module's verdict is void). The launches that cannot share a window with anything else: the interpreter captures what the script prints (one window drives the whole string of ops: print, echo, crash, no-stdout, restore) and the script entry prints into its own text (the entry is a process of its own: two launches, one that prints and one that prints then crashes). Ticket 02's two injected runs are gone with the acceptance switch ticket 08 removed (each one fed one broken text, and that switch was read from the environment once per launch, so the two texts could never share a window either)"),
     "test_60_file_actions": (21, "the file-action family: ONE window per family drives that family's whole string"
         " of ops, and every criterion reads its own op's readings off it ([STEP] / [STATUS] carry the op index; the"
         " [DIALOG] rows are read by op index through the module's dialogs_of, which makes the caller name the ops"
@@ -853,10 +859,10 @@ WINDOW_COLD_START_BUDGETS = {
     "test_92_control_port": (4, "the port's own contract, one window per family: the three reporting places (the stdout line / the file in the portable data directory / the status-bar cell) and the field set of an ordinary answer are read on one window; the three refusals that have to have done nothing share one; the misspelled-field refusal is one; the loopback-only binding is one. The client-shape arm (the fake server that only reads) starts no window at all, so it buys nothing here"),
     "test_92_kill_and_the_control_class": (4, "the control-class answers and the two kill families. One window each: the control-class arm (a window whose session really had readings first, so 'that answer carries none' is judged and not accidental); the kill that ends a run-away script while the window's thread is wedged; the kill that stops a cancellable long export **held open on the product's own hold seam** ($MMDM_EXPORT_HOLD: that export parks at its first frame progress boundary and the criterion releases it, so nothing here races a short bake); and the send-fault arm - that one pays its own launch because the window has to be started with $MMDM_CONTROL_PORT_SEND_FAULT=error,zero (a switch the wire thread reads before it starts), so that a send() that fails with a Win32 code and a send() that returns 0 bytes each happen exactly once there"),
     "test_92_limits_and_preferences": (7, "the three limits, the preference switch, the long task's status bits and the large response. The three-limits arm is one window (the three limits it reports, the timeout refusal that has to reach the client, the four levels of concurrent connections and the partial-send continuation all share it). The preference switch is four launches that cannot share, because each is a different answer about the same one line: a fresh install with no preference file, the preference file saying off, a value the file does not recognize, and the command line switch --no-port. The long-task status arm is one and the large-response arm is one"),
-    "test_92_what_the_port_runs": (3, "what the port runs, one window per family. The operator arm (the same operator and the same parameters on the command line and through the port, compared word for word and byte for byte) is one; the script arm (the inline form and the file-path form on one window, so the two answers are compared against each other) is one; the port's invoke-edit arm (its own session with its own undo stack) is one. The executor arm reads source files and starts no window"),
+    "test_92_what_the_port_runs": (3, "what the port runs, one window per family. The operator arm (the same operator and the same parameters on the command line and through the port, compared word for word and byte for byte) is one; the script arm (the inline form and the file-path form on one window, so the two answers are compared against each other) is one; the port's invoke-edit arm (its own session with its own undo stack) is one. Those three are the whole module now, because the executor arm (it only reads the sources and starts no window) has moved to tests/test_141_the_executor_and_the_stepper_are_named_once.py"),
     "test_92_window_follows_the_port": (4, "the window and the port, one window per scenario. The window-follows-the-port arm is one window that runs the whole string of nine requests (load / set_frame / status / a misspelled field / kill / an invoke edit / a status / an undo) with a live widget reading before and after every one of them; the idle arm (two on-demand window readings on one window) is one; the modal arm (a dialog the window itself puts up while three requests are on the wire) is one; and the arm whose window thread is held is one: it parks an export on the product's own hold seam ($MMDM_EXPORT_HOLD, load ticket 08) so that 'that thread is busy right now' is constructed and the port is judged while it is, instead of racing a window of wall clock"),
     "test_98_mcp_can_act": (4, "the mcp verbs that can act: one offscreen window serves the operator / script / undo / refusal families, one real-display window proves the screenshot operator really writes that window as a PNG, and two headless script-entry runs print the two named refusal sentences the wrapper has to pass through (missing window and missing session - the non-Qt front end speaks a third one, because it holds no session at all, and that one is judged too, as a different sentence),"),
-    "test_99_mcp_kill": (1, "the wrapper's kill verb: one window process for the whole module - the run-away script that wedges its thread, the kill that is answered anyway, and the status readings before and after all happen on that one window; every other case judges the wire shape and the byte-for-byte pass-through with no window at all"),
+    "test_99_mcp_kill": (1, "the wrapper's kill verb: one window process for the whole module - the run-away script that wedges its thread, the kill that is answered anyway, and the status readings before and after all happen on that one window; the wire shape and the byte-for-byte pass-through (no window at all: the criterion builds its own stub port) has moved to tests/test_141_a_run_keeps_no_window.py, so that one window is the whole module"),
     "test_103_world_start_points": (13, "the world's two starting points: every criterion is a **pair of arms** (the same"
         " string of requests, one word apart: --preview export / --preview real-time) and the opposite arm is that criterion's"
         " own counter-proof, so no two of them can share a window. 11 = 4 (real-time, the same real-time run again for the"
@@ -898,8 +904,9 @@ WINDOW_COLD_START_BUDGETS = {
         "one window per arm. 8 timeline_dump arms (frame-rewound: export backwards / the direct scrub that is its control / "
         "real-time / the weakened counter-proof; world-inputs: the control without a seam / injected / injected-none / the "
         "weakened counter-proof) + 4 script-entry arms (real-time / export / export-started-at-that-frame / the weakened "
-        "counter-proof). The continue-on-the-same-frame criterion and both text criteria start no window at all "
-        "(physics_probe is a plain process)"),
+        "counter-proof). Those twelve launches are the whole module now: the continue-on-the-same-frame criterion"
+        " and both text criteria (physics_probe is a plain process, no window at all) have moved to"
+        " tests/test_141_a_run_keeps_no_window.py and tests/test_141_the_sources_say_it.py"),
     "test_112_the_mode_is_a_session_cell": (5, "the preview mode is a cell of session state: ONE offscreen control port runs the whole string of requests (the default cell, the set-value switch, the refused unknown name, the undo stack over a switch, the project file and the three faces that read the same cell), ONE **real-display** control port proves a real window defaults to the real-time preview, ONE offscreen window_probe triggers the GUI menu action and prints the state line and the status bar, and TWO script-entry runs judge the entry parameter --preview (one that names the mode, one that names a bad one). Five launches is the minimum: each of them answers a question the other four cannot (the port surface, the real-window default, the menu and the status bar, the entry parameter's good arm, its refusal arm)"),
     "test_110_first_press_shows_the_session": (1, "the first press of the shutter after a port-driven cursor move: ONE **real-display** window"
         " runs the whole string of requests -- it opens the pendulum fixture, moves the cursor twice, and presses the shutter twice on each of those"
@@ -947,8 +954,9 @@ WINDOW_COLD_START_BUDGETS = {
         " cursor's frame, and after switching to the export preview a cursor move leaves the two cells apart -- all of"
         " them from that one window's own on-demand readings) plus TWO script-entry arms of ONE and the same script"
         " (--preview real-time, then switching to export halfway / --preview export all the way): each arm's own"
-        " evidence is that comparison's two sides, so no two of them can share a launch. The two text criteria and the"
-        " three counter-proofs of the product path start no window at all"),
+        " evidence is that comparison's two sides, so no two of them can share a launch. Those three launches are"
+        " the whole module now: the two text criteria and the three counter-proofs of the product path started no"
+        " window at all and have moved to tests/test_141_the_sources_say_it.py"),
     "test_115_menu_face": (1, "the menu face of those same two commands: ONE window_probe clicks the menu item --"
         " it has to carry the same command name, really run it, and refuse by name outside the real-time preview --"
         " and that face is only readable through the probe"),
@@ -1097,7 +1105,7 @@ WINDOW_HOST_REASONS = {
     "test_19_ik_grab_key_space": "[interface-entry] its numbers are read off the three gizmo entry points (the drag and the key-space arms): those entry points live in the interface layer",
     "test_20_project_file": "[interface-entry] the project save / load readings come from the timeline_dump entry point plus the window's own project faces (status bar, dialogs, menus): the dump entry is an interface-layer one and the faces are widgets",
     "test_28_gui_screenshot": "[window-run] the readings are pixels and the window itself: the three screenshot products (size / font catalogue / written PNG), the geometry-and-pixels run and the headless refusal - a host with no window has no picture to write",
-    "test_29_silent_flags": "[window-run] the flags under test belong to the window program's own command line (one window per flag): they are parsed by that program before it builds its window",
+    "test_29_silent_flags": "[window-run] one cell of the --substeps matrix is the window program's own timeline entry: that flag is parsed by that program before it builds its window, and that cell is the only launch left here (the five command-line entries of the same matrix start mmdm.exe, which does not link Qt)",
     "test_33_write_back": "[interface-entry] the write-back family is driven through the gizmo_dump / gizmo_probe entry points (a viewport's mouse edit hand), which are interface-layer ones",
     "test_34_session_camera": "[interface-entry] the camera readings come from the timeline_dump / viewport_dump entries and from the camera menu rows of a live window",
     "test_36_session_honesty": "[interface-entry] the self-report is read off the timeline_probe entry point with real fixtures: that entry is an interface-layer one",
@@ -1114,7 +1122,7 @@ WINDOW_HOST_REASONS = {
     "test_88_viewport_entries": "[interface-entry] the viewport family's entry points are interface-layer ones and their readings include screenshots of a live viewport",
     "test_89_session_source_group": "[interface-entry] the session's source parameter group is exercised through the window's entries and probes (byte-identical command lines share one window): the entries are interface-layer ones",
     "test_90_help_matches_the_binary": "[window-run] every long name that starts a line in the **window program's** help has to really run that binary once; the per-name-ness is exactly what is judged",
-    "test_91_console_and_executor": "[window-run] the console front end lives in the window (its text is what that window captured), and the executor family is read through window_probe rows",
+    "test_91_console_and_executor": "[window-run] the console front end lives in the window (its text is what that window captured), and the ConsoleDrivesTheSessionInFrontOfTheUserTest family is read through window_probe rows: what is left here is that live front end",
     "test_92_control_port": "[window-run] the readings are the live window's own: the port number is read out of the status-bar cell, and an ordinary answer's field set is judged on the two on-demand blocks (widgets / window) - a host with no window has neither the cell nor those blocks",
     "test_92_kill_and_the_control_class": "[window-run] the window is what several arms turn on: the window block's own counter of answers that could not be written (the send-fault window) and the kill that ends a run-away script while the window's thread is wedged; and one arm has to be started with the send-fault switch, which no other host launch carries",
     "test_92_limits_and_preferences": "[window-run] the preference switch is judged on the window program's own command line and its own report line (a fresh install / the file saying off / a value it does not recognize / --no-port), and the large-response arm reads the window block's poll counter - a host with no window prints none of that",

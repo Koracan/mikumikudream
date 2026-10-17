@@ -69,30 +69,6 @@ def hand_rolled_dt_offenders(pairs):
     return offenders
 
 
-class OneSourceForTheStepSecondsTest(unittest.TestCase):
-    """一次模拟恰有一个 dt 来源（世界输入值对象）。形状判据 + 内存副本上的反证。"""
-
-    def test_no_entry_point_computes_its_own_dt(self):
-        pairs = load_pairs(ROOT, DT_ENTRY_FILES)
-        self.assertEqual(len(pairs), len(DT_ENTRY_FILES), [rel for rel, _text in pairs])
-        offenders = hand_rolled_dt_offenders(pairs)
-        self.assertEqual(offenders, [],
-                         "the entry point grew a second authority on time (a profile with another frame_rate diverges from the profile):\n"
-                         + "\n".join(offenders))
-
-    def test_putting_a_hand_rolled_dt_back_is_red_and_names_the_line(self):
-        pairs = load_pairs(ROOT, DT_ENTRY_FILES)
-        self.assertEqual(hand_rolled_dt_offenders(pairs), [],
-                         "the control group (the untouched file) is already red: this criterion has no discriminating power")
-        patched = patch_pairs(pairs, "src/physics/physics_driver.h",
-                              "    result.step_seconds = config.inputs.step_seconds;",
-                              "    result.step_seconds = 1.0 / (static_cast<double>(config.frame_rate) * "
-                              "static_cast<double>(config.substeps));")
-        offenders = hand_rolled_dt_offenders(patched)
-        self.assertTrue(any(o.startswith("src/physics/physics_driver.h:") for o in offenders),
-                        "computing dt back in itself did not go red: %r" % (offenders,))
-
-
 # ------------------------------------------------------------------ 判据：同一个 profile 在四个入口给出同一个 N
 
 #: 「同一个具名 profile ⇒ 同一个离散化」：不给 --substeps 时，N 必须是**profile 自己的默认**

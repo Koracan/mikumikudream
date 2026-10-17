@@ -878,82 +878,6 @@ def read_source(rel):
         return handle.read()
 
 
-class TheModalQuestionIsOnlyReachableWithARealWindowTest(unittest.TestCase):
-    """「模态那一支只在有真窗口时可达」：闸读的是那**一处**判断，而那一处判断只有一处。
-
-    离屏那一跑里模态那一支永远走不到（走到了就是一个永远不返回的 exec()），所以判它的是结构读数；
-    四条反证各拆一处，每一条都必须红并点名自己拆的那一处。一个窗口都不起。
-    """
-
-    def sources(self, **replacements):
-        """真树那两份文件（replacements: {相对路径: 动过手脚的文本}）。"""
-        out = {}
-        for rel in (SOURCE_OF_TRUTH, QUESTION_ROUTE):
-            out[rel] = replacements.get(rel, read_source(rel))
-        return out
-
-    def test_the_real_tree_is_silent(self):
-        problems = reachability_problems(ROOT)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_scan_covered_the_layer(self):
-        files = gui_source_files(ROOT)
-        self.assertGreaterEqual(len(files), 20,
-                                "only %d src/gui files were scanned: the reading would spin on nothing: %r"
-                                % (len(files), files))
-        self.assertTrue(any(PLATFORM_COMPARISON.search(line)
-                            for rel in files for line in read_source(rel).splitlines()),
-                        "no file under src/gui compares the platform name: 'is there a real window' would be"
-                        " nowhere")
-
-    def test_a_guard_that_stops_reading_the_predicate_turns_it_red_and_names_the_route(self):
-        #   反证：把闸换成恒真 —— 模态那一支从此在离屏下也能走（那一支会永远不返回）。
-        problems = reachability_problems(
-            ROOT, self.sources(**{QUESTION_ROUTE: patched(read_source(QUESTION_ROUTE),
-                                                           QUESTION_GUARD, "if (true) {")}))
-        self.assertTrue(problems, "a guard that always says 'there is a window' stayed green")
-        self.assertIn(QUESTION_GUARD, "\n".join(problems))
-
-    def test_a_guard_turned_around_turns_it_red_and_names_it(self):
-        #   反证：把闸反过来（有真窗口才进拒绝那一支）—— 同样让模态那一支在离屏下可达。
-        problems = reachability_problems(
-            ROOT, self.sources(**{QUESTION_ROUTE: patched(read_source(QUESTION_ROUTE),
-                                                           QUESTION_GUARD, "if (has_a_real_window()) {")}))
-        self.assertTrue(problems, "a guard turned around stayed green")
-        self.assertIn(QUESTION_GUARD, "\n".join(problems))
-
-    def test_a_modal_built_before_the_guard_turns_it_red_and_names_it(self):
-        #   反证：闸还在、也还读那一处判断，但模态在那**之前**就建了（一个 compile 得上的形状：
-        #   一条永远不走的路上先建一个模态框）。
-        before = "if (false) { QMessageBox box; box.exec(); }\n    " + QUESTION_GUARD
-        problems = reachability_problems(
-            ROOT, self.sources(**{QUESTION_ROUTE: patched(read_source(QUESTION_ROUTE),
-                                                           QUESTION_GUARD, before)}))
-        self.assertTrue(problems, "a modal built before the guard stayed green")
-        self.assertIn("BEFORE", "\n".join(problems))
-
-    def test_a_predicate_that_always_says_yes_turns_it_red_and_names_it(self):
-        #   反证：那**一处**判断自己说谎（永远说有窗口）—— 它是唯一一处，所以从那里坏起也算坏。
-        source = read_source(SOURCE_OF_TRUTH)
-        _line, body = function_body(source, PREDICATE_SIGNATURE)
-        told_yes = re.sub(r"return .*;", "return true;", body, count=1)
-        problems = reachability_problems(ROOT,
-                                        self.sources(**{SOURCE_OF_TRUTH: source.replace(body, told_yes, 1)}))
-        self.assertTrue(problems, "a predicate that always says 'yes, there is a window' stayed green")
-        self.assertIn(PREDICATE_SIGNATURE, "\n".join(problems))
-
-    def test_a_second_platform_check_turns_it_red_and_names_the_file_and_the_line(self):
-        #   反证：在退出流程那一侧再写一份平台判断 —— 同一个事实就有两处说它。
-        source = read_source(SOURCE_OF_TRUTH)
-        anchor = "const char *const kQuitPromptEnv"
-        twice = "const bool real_window_again = QGuiApplication::platformName() != QString::fromUtf8(\"offscreen\");\n" + anchor
-        problems = reachability_problems(ROOT,
-                                        self.sources(**{SOURCE_OF_TRUTH: patched(source, anchor, twice)}))
-        self.assertTrue(problems, "a second spelling of 'is there a real window' stayed green")
-        self.assertIn("spelled twice", "\n".join(problems))
-        self.assertIn("%s:" % SOURCE_OF_TRUTH, "\n".join(problems))
-
-
 #: 那一跑：有未保存的改动 + **没装**答复队列 + 离屏 ⇒ 问不出口，那一下必须是具名拒绝。
 _HEADLESS_REFUSAL_RUN = {}
 
@@ -1030,7 +954,6 @@ class TheHeadlessQuestionIsANamedRefusalTest(unittest.TestCase):
                                  {"dirty": "1", "asked": "0", "branch": "-", "closes": "0"})
         self.assertTrue(problems, "the refusal read as 'the person cancelled' stayed green")
         self.assertIn("branch", "\n".join(problems))
-
 
 
 if __name__ == "__main__":

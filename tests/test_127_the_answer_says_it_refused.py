@@ -490,50 +490,6 @@ class TheRefusedRunIsARefusalTest(unittest.TestCase):
                         % fold(json.dumps(self.escape))[:600])
 
 
-class TheCommandLineReadsThatCellTest(unittest.TestCase):
-    """命令行那一面：同一个二进制上判定否是 1、拒绝是 2，而且拒绝那一行不在 stdout 上。"""
-
-    def judged_no_argv(self):
-        argv = [JUDGED_NO_OPERATOR]
-        for key, value in sorted(JUDGED_NO_PARAMS.items()):
-            argv += ["--" + key, value]
-        return argv
-
-    def run_cli(self, argv, env=None):
-        environ = dict(os.environ)
-        for name in INJECTIONS:        # 判据不继承跑它那台机器上的注入：每一格点名给或不给
-            environ.pop(name, None)
-        environ.update(env or {})
-        return subprocess.run([MMDM] + argv, capture_output=True, text=True, encoding="utf-8",
-                              errors="replace", cwd=ROOT, env=environ)
-
-    def test_a_run_that_judged_no_is_one(self):
-        proc = self.run_cli(self.judged_no_argv())
-        print("[T127] mmdm %s -> rc=%d" % (" ".join(self.judged_no_argv()), proc.returncode))
-        self.assertEqual(proc.returncode, JUDGED_NO,
-                         "'it ran and the judgement was no' has to be 1 on this front end too:\n%s"
-                         % fold(proc.stdout + proc.stderr))
-        self.assertIn(FAIL_MARK, proc.stdout,
-                      "the run that judged no printed no verdict line on stdout:\n%s"
-                      % fold(proc.stdout + proc.stderr))
-
-    def test_the_same_run_reported_as_a_refusal_is_two_and_prints_on_stderr(self):
-        #   反证臂（产品那一层，"把一条判定否改成拒绝 ⇒ 红"）：开关让那一跑**冒充**拒绝，于是同一个
-        #   二进制的同一个命令报 2，而且那一行走 stderr（拒绝那一档的流）。
-        proc = self.run_cli(self.judged_no_argv(), env={INJECTION: FORCE})
-        print("[T127] mmdm %s ($%s=%s) -> rc=%d"
-              % (" ".join(self.judged_no_argv()), INJECTION, FORCE, proc.returncode))
-        self.assertEqual(proc.returncode, REFUSED_CODE,
-                         "a run that judged no, injected as a refusal, did not report 2:\n%s"
-                         % fold(proc.stdout + proc.stderr))
-        self.assertEqual(proc.stdout, "",
-                         "a refused run printed on stdout (every refusal of this front end prints its"
-                         " line on stderr):\n%s" % fold(proc.stdout))
-        self.assertIn(FAIL_MARK, proc.stderr,
-                      "a refused run printed no verdict line on stderr:\n%s"
-                      % fold(proc.stdout + proc.stderr))
-
-
 class TheScriptEntryReportsTheRefusalCodeTest(unittest.TestCase):
     """脚本入口那一面：拒绝从一段脚本里逃出来 ⇒ **进程码**是 2。"""
 

@@ -733,58 +733,6 @@ class TheEntriesRefuseWhatTheyDoNotDeclareTest(unittest.TestCase):
         self.assertIn("timeline_window", listing, "the real window entry is one a user opens by hand, so it has to be in the listing")
 
 
-class TheGroupLivesInExactlyOnePlaceTest(unittest.TestCase):
-    """会话来源这三层**各只有一份声明**：手抄第二份就是这一族要拆的病，判据钉住它住在哪。"""
-
-    def test_every_tier_is_declared_in_the_shared_declaration_file(self):
-        self.assertTrue(os.path.isfile(GROUP_DECLARATION),
-                        "the declaration of the parameter groups is not in %s" % GROUP_DECLARATION)
-        with open(GROUP_DECLARATION, encoding="utf-8") as handle:
-            body = handle.read()
-        for tier in TIERS:
-            with self.subTest(tier=tier):
-                self.assertTrue(read_group(tier), "%s yields no parameters" % tier)
-                #   每一个参数名在这份声明里**只出现一次**（重复 = 有第二份手抄）。
-                block = body.split("const std::vector<EntryParam>& %s()" % tier)[1].split("\n};")[0]
-                names = [row[0] for row in PARAM_DECL_ROW.findall(block)]
-                self.assertEqual(len(names), len(set(names)),
-                                 "%s has a duplicate name (one name in one declaration must have exactly one row): %s" % (tier, names))
-
-    def test_the_entry_parameters_are_the_groups_plus_what_that_entry_adds(self):
-        declared = {name: params for name, _visibility, params in read_declaration()}
-        groups = set()
-        for tier in TIERS:
-            groups |= set(read_group(tier))
-        for entry, params in declared.items():
-            with self.subTest(entry=entry):
-                shared = [param for param in params if param in groups]
-                self.assertEqual(len(shared), len(set(shared)),
-                                 "entry %r declares the same group member twice: %s" % (entry, shared))
-
-    def test_every_declared_parameter_comes_from_a_group_or_from_the_entry_itself(self):
-        #   每一项参数要么来自某一份参数组，要么是那个入口自己写在表里的一行 ——
-        #   没有第三种出处（"只在帮助里"、"只在判据里"都不算）。
-        declared = {name: params for name, _visibility, params in read_declaration()}
-        groups = set(read_group("session_source_params") + read_group("session_range_params")
-                     + read_group("session_load_params") + read_group("scrub_params")
-                     + read_group("play_params") + read_group("output_params")
-                     + read_group("viewport_params"))
-        own = inline_entry_params()
-        problems = []
-        for entry, params in sorted(declared.items()):
-            for param in params:
-                if param in groups or param in own.get(entry, []):
-                    continue
-                problems.append("%s / %s: it comes from no parameter group and is not a row the entry wrote itself"
-                                % (entry, param))
-        for entry, params in sorted(own.items()):
-            for param in params:
-                if param not in declared.get(entry, []):
-                    problems.append("%s wrote %s in the table itself but the spliced table does not have it"
-                                    % (entry, param))
-        self.assertEqual(problems, [], "the entry table holds items that have no source: %s" % problems)
-
-
 ENTRY_ROW_INLINE = ENTRY_ROW
 
 

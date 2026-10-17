@@ -766,51 +766,5 @@ class TheProductDoesNotDependOnTheCopyTest(unittest.TestCase):
         self.assertIn(str(self.opened_real_time.get("appearance_in_own_copy"))[:12], "\n".join(problems))
 
 
-# ---------------------------------------------------------------- 结构：产物那条路读不到模式这一格
-
-class TheProductPathCannotReadTheModeCellTest(unittest.TestCase):
-    """结构那条：产物那条路（bake / 导出 / 那一个编码器）的源码里读不到模式这一格。"""
-
-    def test_the_scan_surface_is_the_product_path(self):
-        pairs = product_path_pairs()
-        names = [rel for rel, _text in pairs]
-        for rel in PRODUCT_FILES:
-            self.assertIn(rel, names, "%s is not on the product-path scan surface" % rel)
-        for rel, _start_anchor, _end, why in PRODUCT_BODIES:
-            self.assertTrue(any(name.startswith(rel + " [") for name in names),
-                            "the product-path passage of %s (%s) is not on the scan surface" % (rel, why))
-        self.assertGreaterEqual(len(pairs), len(PRODUCT_FILES) + len(PRODUCT_BODIES), names)
-
-    def test_the_product_path_names_no_mode(self):
-        offenders = mode_read_offenders(product_path_pairs())
-        self.assertEqual(offenders, [],
-                         "the path that writes what is delivered can read the mode cell (then 'the real-time"
-                         " preview never pollutes the product' is a promise instead of an unreachable path):\n"
-                         + "\n".join(offenders))
-
-    def test_a_mode_read_in_the_product_evidence_turns_that_criterion_red(self):
-        pairs = product_path_pairs()
-        self.assertEqual(mode_read_offenders(pairs), [],
-                         "the control group (the untouched sources) is already red: this criterion has no"
-                         " discriminating power")
-        patched = patch_after(pairs, "src/session/edit_seam.cpp",
-                              "EditProductEvidence product_evidence(const TimelineSession &session) {",
-                              "    const bool unused = (session.meta().preview == kPreviewRealTime);")
-        offenders = mode_read_offenders(patched)
-        self.assertTrue(any(item.startswith("src/session/edit_seam.cpp:") and "preview" in item
-                            for item in offenders),
-                        "reading the mode cell inside the product evidence did not go red: %r" % (offenders,))
-
-    def test_a_mode_read_in_the_materialised_motion_turns_that_criterion_red(self):
-        pairs = product_path_pairs()
-        patched = patch_after(pairs, "src/session/timeline_edit.cpp",
-                              "bool TimelineSession::write_motion_bytes(",
-                              "    const bool unused = world_policy_.starts_over();")
-        offenders = mode_read_offenders(patched)
-        self.assertTrue(any("src/session/timeline_edit.cpp [" in item and "world_policy" in item for item in offenders),
-                        "reading the session's world policy inside the materialised motion did not go red: %r"
-                        % (offenders,))
-
-
 if __name__ == "__main__":
     unittest.main(verbosity=2)

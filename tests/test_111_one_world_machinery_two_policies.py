@@ -205,54 +205,6 @@ def offenders_of(lines, tokens):
 
 # ------------------------------------------------------------------ 判据 1：公共结构里没有模式
 
-class TheCommonStructureNamesNoModeTest(unittest.TestCase):
-    """正控 + 反证：公共结构的源码里一个模式名 / 模式值都不许出现。
-
-    为什么这是**这一族的第一条判据**：两条预览平等地站在同一套结构上，这条判据就是"平等"二字的
-    可判形式。谁把一个模式名塞回公共结构，两条预览就不再平等 —— 而那是静默的，只能靠文本钉住。
-    """
-
-    def test_the_common_structure_names_no_mode(self):
-        pairs = machinery_pairs()
-        self.assertGreaterEqual(len(pairs), 8,
-                                "it only scanned %d files of the common structure: the directory moved?"
-                                % len(pairs))
-        for rel in ("src/core/physics_stepper.h", "src/physics/bullet_physics_stepper.cpp",
-                    "src/physics/physics_stepper_factory.h"):
-            self.assertIn(rel, [rel for rel, _t in pairs], "%s is not on the scan surface" % rel)
-        offenders = token_offenders(pairs, MODE_TOKENS)
-        self.assertEqual(offenders, [],
-                         "the common structure names a mode (the two previews would no longer stand on one "
-                         "machinery):\n" + "\n".join(offenders))
-
-    def test_a_mode_name_injected_into_the_common_structure_is_red_and_names_it(self):
-        pairs = machinery_pairs()
-        self.assertEqual(token_offenders(pairs, MODE_TOKENS), [],
-                         "the control group (the untouched sources) is already red: this criterion has no "
-                         "discriminating power")
-        patched = patch_pairs(pairs, "src/core/physics_stepper.h",
-                              "class PhysicsStepper {",
-                              "class PhysicsStepper {\n"
-                              "    static constexpr int kPreviewExportMode = 0;")
-        offenders = token_offenders(patched, MODE_TOKENS)
-        self.assertTrue(any(o.startswith("src/core/physics_stepper.h:") and "kPreviewExport" in o
-                            for o in offenders),
-                        "putting a mode name back into the common structure did not go red: %r" % (offenders,))
-
-    def test_the_two_world_start_values_live_on_the_policy_side(self):
-        """世界的起点那两个取值只许出现在导出策略那一侧，公共结构里一个都没有。"""
-        policy = source_pairs((POLICY_SOURCE,))
-        self.assertEqual(len(policy), 1, "the export policy source is not on the scan surface")
-        text = dict(policy)[POLICY_SOURCE]
-        for token in ("WorldStartPoint", "start-frame", "current-state"):
-            self.assertIn(token, text,
-                          "%s no longer holds the world start point value %r -- the name and its two values "
-                          "must be kept, held by the export policy" % (POLICY_SOURCE, token))
-        self.assertEqual(token_offenders(machinery_pairs(), ("WorldStartPoint", "start-frame",
-                                                             "current-state")), [],
-                         "the common structure still knows where the world starts")
-
-
 # ------------------------------------------------------------------ 判据 2-1：帧号倒回
 
 class TheFrameRewoundJudgmentTest(unittest.TestCase):
@@ -534,59 +486,6 @@ def continue_probe(env=None):
     return proc, data
 
 
-class TheContinueOnTheSameFrameEntryTest(unittest.TestCase):
-    """判据 ：「在同一帧上再走 k 个子步」那一条口不重置世界。
-
-    这是实时那条路真正需要的东西：它对"再要一次同一帧"的答案是接着走，而不是把世界扔掉重建。
-    三条见证：世界帧号那一格不动、世界的步数恰好 +k、世界没有报回溯。
-    反证把这一口退化成"重置 + 重放"：步数会多出整整一段预滚，且世界报出回溯 => 红。
-    """
-
-    @classmethod
-    def setUpClass(cls):
-        cls.proc, cls.data = continue_probe()
-        assert cls.proc.returncode == 0 and cls.data is not None, text_of(cls.proc)
-        cls.reset_proc, cls.reset = continue_probe({CONTINUE_RESET_ENV: "1"})
-        assert cls.reset_proc.returncode == 0 and cls.reset is not None, text_of(cls.reset_proc)
-        run = cls.data["run"]
-        print("[T111] continue on the same frame: k=%s world_frame=%s steps_delta=%s stepper_steps=%s"
-              % (run["continue_substeps"], run["continue_world_frame"], run["continue_steps_delta"],
-                 run["stepper_steps"]))
-        print("[T111] the reset counter-proof: world_frame=%s steps_delta=%s"
-              % (cls.reset["run"]["continue_world_frame"], cls.reset["run"]["continue_steps_delta"]))
-
-    def test_the_same_frame_continues_without_moving_the_world_frame(self):
-        run = self.data["run"]
-        self.assertEqual(run["continue_substeps"], CONTINUE_K, run)
-        self.assertEqual(run["continue_world_frame"], CONTINUE_FRAMES - 1,
-                         "the continue entry moved the world to another frame: %r" % run)
-        self.assertEqual(run["steps"], CONTINUE_FRAMES * CONTINUE_SUBSTEPS,
-                         "the driver accounting moved: %r" % run)
-
-    def test_the_world_takes_exactly_k_more_substeps_and_reports_no_rewind(self):
-        run = self.data["run"]
-        self.assertEqual(run["continue_steps_delta"], CONTINUE_K,
-                         "the world did not take exactly k more substeps (a reset re-runs the pre-roll, so "
-                         "the delta is not k): %r" % run)
-        self.assertEqual(run["stepper_steps"],
-                         run["preroll_steps"] + CONTINUE_FRAMES * CONTINUE_SUBSTEPS + CONTINUE_K, run)
-        self.assertFalse(any("world_rewound" in line and "=1" in line
-                             for line in self.proc.stdout.splitlines()),
-                         "the continue entry reported a rewind: %s" % self.proc.stdout)
-
-    def test_the_reset_counter_proof_is_red_on_the_same_readings(self):
-        """反证：把这一口换成"重置 + 重放"，上面两条读数都必须变。"""
-        run = self.reset["run"]
-        self.assertNotEqual(run["continue_steps_delta"], CONTINUE_K,
-                            "the reset counter-proof still took exactly k steps: the criterion cannot see "
-                            "a reset")
-        self.assertTrue(run["continue_steps_delta"] < 0,
-                        "a reset re-runs the pre-roll, so the step ledger must jump: %r" % run)
-        self.assertTrue(any("world_rewound=1" in line for line in self.reset_proc.stdout.splitlines()),
-                        "the reset counter-proof did not report the rewind it caused: %s"
-                        % self.reset_proc.stdout)
-
-
 # ------------------------------------------------------------------ 判据 4：形状那一半
 
 POLICY_BODY_START = "WorldRebuildReason ExportWorldPolicy::rebuild_reason(const PhysicsStepper &stepper, FrameIndex target,"
@@ -619,30 +518,3 @@ def policy_offenders(pairs):
         problems.append("%s: the export policy no longer sees that the world already stepped this frame"
                         % POLICY_SOURCE)
     return problems
-
-
-class TheRebuildRuleIsWrittenOnTheWorldInputsTest(unittest.TestCase):
-    """形状那一半：三条判定的源码文本里必须看得见世界输入水印、严格的时间回溯、以及"世界已经走过"。
-
-    为什么两条都要：行为判据（上面三个类）要在真资产上跑；这条把"改回只看帧号"这件事变成一条
-    **可重放**的红臂（在真实文件的文本上做，不动工作树），两者互为对方的见证。
-    """
-
-    def test_the_three_judgments_are_written_in_the_policy_source(self):
-        pairs = source_pairs((POLICY_SOURCE,))
-        self.assertEqual(len(pairs), 1, "the export policy source is not on the scan surface")
-        self.assertEqual(policy_offenders(pairs), [],
-                         "the rebuild rule in the export policy is not what it must be:\n"
-                         + "\n".join(policy_offenders(pairs)))
-
-    def test_writing_the_frame_number_only_rule_back_is_red_and_names_the_line(self):
-        pairs = source_pairs((POLICY_SOURCE,))
-        self.assertEqual(policy_offenders(pairs), [],
-                         "the control group (the untouched file) is already red: this criterion has no "
-                         "discriminating power")
-        patched = patch_pairs(pairs, POLICY_SOURCE, FRAME_ONLY_ANCHOR,
-                              "target <= readings.world_frame")
-        self.assertTrue(any("strict backwards" in item for item in policy_offenders(patched)),
-                        "putting the frame-number-only rule back into the policy did not go red: %r"
-                        % policy_offenders(patched))
-
