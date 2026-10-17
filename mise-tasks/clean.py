@@ -29,6 +29,22 @@
 `$MMDM_PACK_EXE_DIR`。白名单语义对着仓库外的目录跑就等于删别人的东西，所以那两个变量指到仓库外时
 只报一行、一根手指都不动它。
 
+## 多出来的那一节：这一棵树自己的**旧孤儿窗口**
+
+一整跑被中断（Ctrl-C / 被杀 / 崩）之后，它起过的窗口还活着，而父进程全死了 —— 那个窗口**按住**
+`<tree>/build/mmdm_gui.exe`，下一次 `mise run build` 于是以 LNK1104 失败（构建会点名是谁按着，
+但按着的那一个仍然得有人收）。所以这条入口顺带把**这一棵树自己的**那些收掉，并**逐条点名**
+（pid + 命令行）：
+
+* 形状三条缺一不可：命令行里那颗可执行文件的**路径**（abspath 比，**不按映像名**）落在这一棵树的
+  build/ 目录里、命令行**恰好**是 `--port 0`、父进程已经不在（父号不在进程表里，或者那个号已被
+  回收 ⇒ 真正的父进程早走了）；
+* 默认（只打计划）同样把它逐条印出来，让人先看见再决定；`--apply` 才按**身份**收（号 + 它自己
+  句柄上读到的创建时间，`tools/process_identity.py`）—— 别的树的、父进程还活着的、带项目文件或
+  具名端口的、判不出来的一律不碰；
+* 判形状与收那两个动作都住在 `tools/build_dir_orphans.py`（这一层只把它请过来、把它的报告原样
+  转印）。整跑在跑时这条入口照旧拒绝一切（rc=2），窗口那一步也一个都不动。
+
 ## 用法
 
     mise run clean                     # 计划（dry run）：留了什么、要删什么、各占多大
@@ -39,12 +55,14 @@
 
 退出码：0 计划 / 删完（含"没什么可删"）；1 参数被点名拒绝（不认识的 token、--keep/--purge 缺值、
 同一条路径既 --keep 又 --purge、--purge 的模式一个都没命中）；2 有整跑正持着锁；3 删除时有点名的
-路径失败（其余照删）；4 判不了"有没有整跑在跑"（`tests/run_all_lock.py` 拿不到）。
+路径失败（其余照删）；4 判不了"有没有整跑在跑"（`tests/run_all_lock.py` 拿不到）；
+5 有孤儿窗口被点名却**没收掉**（其余照收；删除也成功时给这个码）。
 """
 import fnmatch
 import os
 import shutil
 import stat
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -67,10 +85,15 @@ EXIT_BAD_ARGUMENTS = 1
 EXIT_WHOLE_RUN = 2
 EXIT_DELETE_FAILED = 3
 EXIT_NO_LOCK_JUDGE = 4
+EXIT_WINDOWS_LEFT = 5
+
+#: 收这一棵树自己的孤儿窗口那一层（判形状 + 按身份收；只读的那一半在 tools/ 里）。
+ORPHAN_TOOL = os.path.join(ROOT, "tools", "build_dir_orphans.py")
 
 USAGE = """usage: mise run clean [--apply] [--keep GLOB]... [--purge GLOB]...
   no argument            print the plan (dry run): what stays, what would be deleted, how big
-  --apply                really delete (this entry never deletes without it)
+  --apply                really delete (this entry never deletes without it); it also collects this
+                         tree's own orphan windows (see "orphan windows" below)
   --keep GLOB            keep one more path (glob against the repo-relative path, "build/mine";
                          repeatable; a directory that matches is kept whole)
   --purge GLOB           delete even a whitelisted path ("build/dist/stage"); repeatable
@@ -86,6 +109,14 @@ whitelist (everything else under <repo>/.dsh and <repo>/build is deleted):
   the build's own products at the root of each build tree: *.exe *.dll *.pdb *.lib *.exp *.ilk
   (the layout rules only look at the root of a build tree: a scene directory holding a copy of a
   build/ tree is deleted whole instead of being half kept)
+
+orphan windows of this tree (printed in both modes; collected only with --apply):
+  a process whose program is a file under one of this tree's build directories, whose command line
+  is exactly "<that program> --port 0", and whose parent is gone -- the windows a whole run started
+  and an interrupted run left behind, still holding <tree>/build/mmdm_gui.exe open (LNK1104). They
+  are collected one by one by identity (pid + the creation time read on their own handle), never by
+  image name; another tree's windows, windows with a live parent, and windows started on a project
+  file or a named port are left alone. Each one is printed as a [ORPHAN] line (pid + command line).
 """
 
 
@@ -573,6 +604,35 @@ def apply_plan(deleted):
     return failures
 
 
+def sweep_orphan_windows(build_trees, apply_delete):
+    """这一棵树自己的**旧孤儿窗口** -> (要转印的报告行, 没收掉的个数, 一句"看不见")。
+
+    判形状（程序在本树 build/ 下、命令行恰好 `--port 0`、父进程已经不在）与按身份收都在
+    `tools/build_dir_orphans.py` 里：这一层只把它请过来、把它的报告（`[ORPHAN]` / `[WARN]`
+    两个具名通道）原样转印 —— 于是"谁按着这份产物"（tools/build_dir_holders.py）与"哪几个是这一棵
+    树自己的孤儿窗口"两件事不各写一遍，而收窗口这条路只有一处实现。
+
+    工具不在 / 起不动 / 看不见进程表都**不是**这条入口的失败（它的主业是文件）：如实说一声，
+    其余照做 —— 但"看不见"要被人看见（判词走第一个调用方的 `[WARN]`）。
+    """
+    if not os.path.isfile(ORPHAN_TOOL):
+        return [], 0, ("the orphan window sweeper is not on this tree (%s), so this tree's windows were"
+                       " left alone" % ORPHAN_TOOL)
+    argv = [sys.executable, ORPHAN_TOOL]
+    for path in build_trees:
+        argv += ["--build-dir", path]
+    if apply_delete:
+        argv.append("--apply")
+    try:
+        proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    except OSError as exc:
+        return [], 0, "the orphan window sweeper could not be started (%s)" % exc
+    lines = [line for line in ((proc.stdout or "") + (proc.stderr or "")).splitlines() if line.strip()]
+    if proc.returncode == 1:
+        return lines, 0, "this tree's orphan windows could not be looked for (the sweeper said so above)"
+    return lines, 1 if proc.returncode == 3 else 0, None
+
+
 def main(argv):
     kind, payload = parse_arguments(argv)
     if kind == "help":
@@ -597,6 +657,15 @@ def main(argv):
     print("[INFO] clean %s" % ROOT)
     print("[INFO] trees: %s" % ", ".join(path for _kind, path, _nested in trees))
     print("[INFO] the whitelist and its reasons are the tables in this file; everything else is deleted")
+
+    #   这一棵树自己的孤儿窗口：**先收机器上的，再删盘上的**，而且默认只打计划（逐条 pid + 命令行，
+    #   让人先看见再决定）。报告行由那个工具自己成形，这里只转印。
+    build_trees = [path for kind, path, _nested in trees if kind == BUILD_DIRNAME]
+    window_lines, windows_left, window_why = sweep_orphan_windows(build_trees, apply_delete)
+    if window_why:
+        print("[WARN] %s" % window_why)
+    for line in window_lines:
+        print(line)
 
     kept, deleted, unreadable = [], [], []
     for kind, path, nested in trees:
@@ -658,6 +727,10 @@ def main(argv):
         print("[FAIL] %d of %d entries were not deleted" % (len(failures), len(deleted)), file=sys.stderr)
         return EXIT_DELETE_FAILED
     print("[OK] deleted %d entries, freed %s" % (len(deleted), human(freed)))
+    if windows_left:
+        print("[FAIL] orphan window(s) this tree's plan named could not be collected (see the [ORPHAN]"
+              " lines above)", file=sys.stderr)
+        return EXIT_WINDOWS_LEFT
     return EXIT_OK
 
 

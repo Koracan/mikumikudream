@@ -8,6 +8,13 @@ mise.toml 一起合进来。
 
 这些用例判的是**白名单本身**（哪一条留下、哪一条被删），因为这条入口的语义是"不在表里的一律删" ——
 表写错就会删掉不该删的东西，所以每条判据都点名一个具体的路径。
+
+还有一节判**这一棵树自己的旧孤儿窗口**（票 16 那一节：一整跑被中断之后留下的那些窗口按住
+`<tree>/build/mmdm_gui.exe`，下一次 `mise run build` 于是以 LNK1104 失败）。那一节判的是**形状**：
+程序在不在这一棵树的 build/ 下、命令行是不是恰好 `--port 0`、父进程还在不在 —— 所以它用的是这一条
+判据**自己起的一枚探针**（那一份程序的一份拷贝 + 一个由判据按构造送走的父进程），**不是**产品那枚
+GUI：产品窗口要 Qt、要占窗口冷启预算，而那两样都买不到这条判据要的那两个字。四条边界各有一条臂，
+外面还有一条**反证**（把"收"从拷贝里去掉 ⇒ 同一个判词必须红，并点名活下来的那一个）。
 """
 import importlib.util
 import os
@@ -24,15 +31,18 @@ for _path in (TOOLS, HERE):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import build_dir_holders as holders  # noqa: E402 —— 读这台机器的进程表只有那一份实现（只读）
 import dsh_root  # noqa: E402 —— `.dsh/<子路径>` 的六类资源只有这一份名单（判据照它长）
+import process_identity  # noqa: E402 —— "收"的结局词只有那一份实现（判据不另抄那个词）
 import run_all_harness as harness  # noqa: E402 —— 假仓库要哪几份 runner 件只有那一份名单
 
 TMP = os.path.join(os.environ.get("TEMP") or os.path.join(ROOT, "build"), "mmdm-mise-clean")
 MISE = "mise"
 
 #: 假仓库里要放**真的**那几份：入口脚本（整个 mise-tasks/）+ `.dsh` 的名单 + 锁那条路要的那几份
-#: （锁的判据按自己那棵树算锁文件路径，所以假仓库里那把锁就是它认的那一把）。
-COPIED_TOOLS = ("dsh_root.py",)
+#: （锁的判据按自己那棵树算锁文件路径，所以假仓库里那把锁就是它认的那一把），加上收孤儿窗口那一层
+#: 要的那几份（`build_dir_orphans.py` 读进程表与按身份收都借那两份唯一的实现）。
+COPIED_TOOLS = ("dsh_root.py", "build_dir_holders.py", "build_dir_orphans.py", "process_identity.py")
 #: **不手抄**：runner 那几份的那一份名单住在 run_all_harness.RUNNER_PARTS（给整跑起子进程的夹具
 #: 用的就是它）。手抄一份会漂 —— 2026-10-17：run_all_collect 多了一个 `import not_judged`，这个
 #: 手抄清单少一份，假仓库里的入口当场起不来（一整个模块 16 条红）。下面那条判据就钉这件事。
@@ -415,6 +425,249 @@ class CleanMiseWiringTest(unittest.TestCase):
         self.assertIn("[OK] plan only: nothing was deleted", out)
         for rel in SCENE_FILES:
             self.assertTrue(exists(repo, rel), "mise run clean deleted %s without --apply" % rel)
+
+
+# ==================================== 票 16：这一棵树自己的旧孤儿窗口 ====================================
+
+#: 那枚**探针**：这一节要的形状是"一份**装在本树 build/ 下**的程序，命令行恰好 `--port 0`，父进程
+#: 由判据按构造送走"。它**不是**产品那枚 GUI —— 这一节判的是形状（程序在哪、命令行是什么、父进程
+#: 还在不在），与窗口里画什么无关；而产品那枚 GUI 要 Qt、要占**窗口冷启预算**，那两样都买不到这条判据
+#: 要的那两个字。它的名字**故意**不是 `mmdm_gui.exe`：于是"按映像名认"在第一条臂上就现形（那条臂里
+#: 摆着的这一枚就不会被认出来），而"别的树的那一枚不许碰"那条臂用的是**同一个名字**的探针。
+#:
+#: 每条臂一枚**自己的**文件（名字里带那条臂的标签）：一个正在跑的映像在 Windows 上是写不动的，摆三条
+#: 臂的那种用例于是不能三家共用同一份文件名。
+PROBE_EXE = "mmdm_orphan_probe_%s.exe"
+
+#: 起一枚探针的 **starter**：它把探针自己的号交出来（那一行是这一条臂的凭据），然后**自己退出**
+#: （父进程按构造死）。`PROBE_STARTER_STAYS` 那一份留在原地不动（父进程按构造活着）—— 于是
+#: "父进程还在"与"父进程已经不在"两个局面都是**按构造**开出来的，不赌时间差。
+PROBE_STARTER = ("import subprocess, sys\n"
+                 "p = subprocess.Popen([sys.argv[1]] + sys.argv[2:], stdin=0)\n"
+                 "print(p.pid, flush=True)\n")
+PROBE_STARTER_STAYS = PROBE_STARTER + "sys.stdin.read()\n"
+
+#: 反证那一步的落点：真源码（mise-tasks/clean.py）里逐字唯一的那一行 —— 把"收"改成"不收"，
+#: 判形状那一半原样留着，于是红了的那一条只可能是"没收"。
+INJECTION = ("    window_lines, windows_left, window_why = sweep_orphan_windows(build_trees, apply_delete)",
+             "    window_lines, windows_left, window_why = sweep_orphan_windows(build_trees, False)"
+             "        # reverse proof: the collecting step is gone")
+
+
+def probe_source():
+    """探针那一份程序从哪来：一台 Windows 上永远有的那一枚（`cmd.exe`，一份拷贝）。
+
+    它在这些臂里的角色只是"一个进程"：拿到不认识的参数照旧起来，并且**卡在它自己的输入上**
+    （它的 stdin 是判据手里那根管子的读端，写端拿在判据手里 ⇒ 它离不开）。
+    """
+    windows = os.environ.get("SystemRoot") or "C:" + os.sep + "Windows"
+    return os.path.join(windows, "System32", "cmd.exe")
+
+
+def install_probe(tree_root, label):
+    """把一枚探针装进这棵树（或者那个目录）的 build/ 下（每条臂一枚自己的文件）。-> 它的绝对路径"""
+    build = os.path.join(tree_root, "build")
+    os.makedirs(build, exist_ok=True)
+    exe = os.path.join(build, PROBE_EXE % label)
+    source = probe_source()
+    assert os.path.isfile(source), "the probe program is not there: %s" % source
+    shutil.copyfile(source, exe)
+    return exe
+
+
+def table_row(pid):
+    """那个号此刻在进程表里的那一行 (号, 父号, 映像, 命令行)；不在就是 None。"""
+    for row in (holders.rows() or []):
+        if int(row[0]) == int(pid):
+            return row
+    return None
+
+
+def await_gone(pid, what):
+    """等那个号**真的**从进程表里离开（不取时间、不设界；等不到由整跑那道停滞检测收走整块）。"""
+    while table_row(pid):
+        pass
+
+
+def await_window_row(pid):
+    """等那枚探针在进程表里**说得清**（映像与命令行都读得到）。-> 那一行 / None（它不在表里）。
+
+    一个刚起来的进程有那么一瞬间命令行还读不到（PEB 还没填好）：所以这一句不是"等一会儿大概就好了"，
+    而是"等到这件事成立"。
+    """
+    while True:
+        row = table_row(pid)
+        if row is None or (row[2] and row[3]):
+            return row
+
+
+def start_probe(exe, args, parent_stays):
+    """起一枚探针（它的父进程是那个 starter）。-> (探针的号, starter, 那根管子的写端 fd)"""
+    read_fd, write_fd = os.pipe()
+    os.set_inheritable(read_fd, True)
+    starter = subprocess.Popen([sys.executable, "-c",
+                                PROBE_STARTER_STAYS if parent_stays else PROBE_STARTER, exe, *args],
+                               stdin=read_fd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                               text=True)
+    os.close(read_fd)
+    line = starter.stdout.readline()
+    assert line.strip().isdigit(), ("the probe starter (pid %d) did not hand over a pid: it said %r"
+                                    % (starter.pid, line))
+    pid = int(line.strip())
+    if not parent_stays:
+        starter.wait()
+        await_gone(starter.pid, "the probe's parent (the starter)")     # 父进程**真的**走了：按构造
+    return pid, starter, write_fd
+
+
+def sweep_problems(rc, out, pid, command, assigned, named, collected):
+    """这一票那一条判词：`mise run clean` 这一趟的输出与进程表摆在一起判 -> [问题行]（空 = 绿）。
+
+    判的四件事都不取时间：
+
+      * 该点名的**点名了没有**、点的是不是**它的命令行**（点错了名 ⇒ 红）；
+      * 不该点名的**点了没有**（写了名 = 被碰过）；
+      * 该收的**这一趟自己报账了没有**（`[ORPHAN] pid N <结局词>` 那一行；结局词只有一处实现 ——
+        `process_identity` 那一份）—— **不拿"等几毫秒看它没了没有"当判据**；
+      * 不该收的**还在不在**（拿进程表判：一枚卡在它自己输入上的探针离开只有一种可能，就是有人收了它）。
+
+    红了的那一句**点名 pid 与命令行**：查现场的人要看到的是"哪一个活下来了"，不是"有一条判据红了"。
+    """
+    problems = []
+    named_lines = [line for line in (out or "").splitlines() if line.startswith("[ORPHAN]")]
+    this_one = [line for line in named_lines if line.startswith("[ORPHAN] pid %d -- " % pid)]
+    reported = [line for line in named_lines
+                if line.startswith("[ORPHAN] pid %d %s" % (pid, process_identity.COLLECTED))]
+    if named and not this_one:
+        problems.append("%s: pid %d (%s) is a test-shaped orphan window of this tree, but the plan does"
+                        " not name it\n--- mise run clean said:\n%s" % (assigned, pid, command, out))
+    if this_one and command not in this_one[0]:
+        problems.append("%s: pid %d (%s) is named, but not by its command line: %s"
+                        % (assigned, pid, command, this_one[0]))
+    if not named and this_one:
+        problems.append("%s: pid %d (%s) must be left alone, but the plan names it: %s"
+                        % (assigned, pid, command, this_one[0]))
+    if collected and not reported:
+        problems.append("%s: pid %d (%s) is a test-shaped orphan window of this tree, but mise run clean"
+                        " --apply did not collect it\n--- mise run clean said:\n%s"
+                        % (assigned, pid, command, out))
+    if not collected and table_row(pid) is None:
+        problems.append("%s: pid %d (%s) must be left alone, but it is not in the process list any more"
+                        % (assigned, pid, command))
+    if rc != 0:
+        problems.append("%s: mise run clean returned rc=%d (expected 0)" % (assigned, rc))
+    return problems
+
+
+def drop_the_collection(repo):
+    """反证：把**收窗口那一步**从那棵假仓库里的 clean.py 拷贝里去掉（改的必须是逐字唯一的那一处）。"""
+    path = os.path.join(repo, "mise-tasks", "clean.py")
+    with open(path, "r", encoding="utf-8") as handle:
+        text = handle.read()
+    old, new = INJECTION
+    assert text.count(old) == 1, ("the injection site is not unique in mise-tasks/clean.py (found %d):"
+                                  " the verdict below would be about something else" % text.count(old))
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text.replace(old, new))
+
+
+class CleanOrphanWindowSweepTest(unittest.TestCase):
+    """这一棵树自己的**旧孤儿窗口**（票 16）：四条边界各一条臂 + 一条反证。
+
+    四条边界：只认这一棵树；只认测试形状（`--port 0` 与父进程已死，别的形状一个都不碰）；按身份收
+    （判的是这一趟自己报的账 + 进程表，不赌时间差）；默认（只打计划）同样逐条印出来。外面那条**反证**
+    把"收"从这一份拷贝里去掉，同一个判词必须红并点名活下来的那一个。
+    """
+
+    def started(self, tree_root, label, args=("--port", "0"), parent_stays=False):
+        """把一枚探针摆进 tree_root 的 build/ 下并起成孤儿（或缺一个活着的父进程）-> (号, 命令行)。"""
+        exe = install_probe(tree_root, label)
+        pid, starter, write_fd = start_probe(exe, args, parent_stays)
+        self.addCleanup(self.reap, pid, starter, write_fd)
+        row = await_window_row(pid)
+        self.assertIsNotNone(row, "the window this case started (pid %d) is not in the process list: the"
+                                  " case cannot judge anything without it" % pid)
+        self.assertEqual(os.path.normcase(row[2]), os.path.normcase(exe),
+                         "the window's image path is not the one this case put in %s" % exe)
+        return pid, row[3]
+
+    def reap(self, pid, starter, write_fd):
+        """这一条臂自己起的东西**自己收**：按身份收那两个号，再关掉那根管子（它一关，卡在上面的进程
+        自己就走），最后等它们真的从进程表里离开（不取时间、不设界）。"""
+        for one, what in ((pid, "the probe this case started"),
+                          (starter.pid, "the starter this case started")):
+            try:
+                process_identity.collect(process_identity.of(one, witness=what))
+            except Exception:                    # noqa: BLE001 —— 收尾不许把一条判据带崩
+                pass
+        try:
+            os.close(write_fd)
+        except OSError:
+            pass
+        for one, what in ((starter.pid, "the starter this case started"),
+                          (pid, "the probe this case started")):
+            await_gone(one, what)
+        starter.wait()
+
+    def judge(self, rc, out, pid, command, named, collected):
+        """一条臂的判词：先判这一趟**自己报的账**（红了立刻红），再等"它真的从进程表里离开"。"""
+        problems = sweep_problems(rc, out, pid, command, self.id().split(".")[-1], named, collected)
+        self.assertEqual(problems, [], "\n".join(problems))
+        if collected:
+            await_gone(pid, "the orphan window this case asked clean to collect")
+
+    def test_the_plan_names_this_trees_orphan_and_apply_collects_it(self):
+        repo = make_fake_repo("orphan-of-this-tree")
+        pid, command = self.started(repo, "orphan")
+        rc, out = run_clean(repo)
+        self.assertIsNotNone(table_row(pid), "a plan-only run must not touch a window:\n%s" % out)
+        self.assertEqual(sweep_problems(rc, out, pid, command, "the plan", named=True, collected=False),
+                         [], out)
+        rc, out = run_clean(repo, ("--apply",))
+        self.judge(rc, out, pid, command, named=True, collected=True)
+
+    def test_a_copy_without_the_collection_leaves_the_orphan_and_the_verdict_says_who_survived(self):
+        repo = make_fake_repo("orphan-without-collection")
+        drop_the_collection(repo)
+        pid, command = self.started(repo, "no-collection")
+        rc, out = run_clean(repo, ("--apply",))
+        problems = sweep_problems(rc, out, pid, command, "the reverse proof", named=True, collected=True)
+        self.assertTrue(problems, "with the collecting step removed the same verdict must go red, but it"
+                                  " stayed green:\n%s" % out)
+        for text in problems:
+            self.assertIn(str(pid), text)
+            self.assertIn(command, text)
+        self.assertIsNotNone(table_row(pid), "the reverse proof is only about the case's verdict: the"
+                                             " window is still there (the case reaps it itself)")
+
+    def test_a_window_with_a_live_parent_is_left_alone(self):
+        repo = make_fake_repo("orphan-live-parent")
+        pid, command = self.started(repo, "live-parent", parent_stays=True)
+        rc, out = run_clean(repo, ("--apply",))
+        self.judge(rc, out, pid, command, named=False, collected=False)
+
+    def test_the_same_shaped_window_of_another_tree_is_left_alone(self):
+        repo = make_fake_repo("orphan-other-tree")
+        other = os.path.join(TMP, "orphan-other-tree-window")
+        wipe(other)
+        self.addCleanup(wipe, other)
+        pid, command = self.started(other, "other-tree")
+        rc, out = run_clean(repo, ("--apply",))
+        self.assertNotIn(other, out, "a window of another tree must not even be named:\n%s" % out)
+        self.judge(rc, out, pid, command, named=False, collected=False)
+
+    def test_a_named_port_or_a_project_file_is_left_alone(self):
+        repo = make_fake_repo("orphan-not-test-shaped")
+        scene = os.path.join(repo, "a-project-file.mmdm")
+        write(scene, "a project file, as far as any window is concerned.\n")
+        arms = [self.started(repo, "named-port", args=("--port", "46123")),
+                self.started(repo, "project-first", args=(scene, "--port", "0")),
+                self.started(repo, "project-last", args=("--port", "0", scene))]
+        rc, out = run_clean(repo, ("--apply",))
+        self.assertEqual(len(arms), 3)
+        for pid, command in arms:
+            self.judge(rc, out, pid, command, named=False, collected=False)
+
 
 
 if __name__ == "__main__":

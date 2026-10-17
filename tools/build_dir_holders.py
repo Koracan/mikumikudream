@@ -82,22 +82,28 @@ class _UnicodeString(ctypes.Structure):
                 ("Buffer", ctypes.c_void_p)]
 
 
-def process_ids():
-    """此刻进程表里的号。-> list[int] | None（看不见）"""
+def process_table():
+    """此刻进程表里的 (号, 父号) 两列。-> list[(pid, ppid)] | None（看不见 / 这台机器上没有进程表）
+
+    父号是**给别人用的**：收旧孤儿窗口那一层（`tools/build_dir_orphans.py`）要判"这个窗口的父进程
+    还在不在"，而这一列只有进程表说得出来 —— 它不去猜、也不另读一遍这台机器。
+    """
+    if _kernel32 is None:
+        return None
     snapshot = _kernel32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
     if not snapshot or snapshot == ctypes.c_void_p(-1).value:
         return None
-    ids = []
+    rows = []
     try:
         entry = _ProcessEntry32W()
         entry.dwSize = ctypes.sizeof(_ProcessEntry32W)
         ok = _kernel32.Process32FirstW(snapshot, ctypes.byref(entry))
         while ok:
-            ids.append(int(entry.th32ProcessID))
+            rows.append((int(entry.th32ProcessID), int(entry.th32ParentProcessID)))
             ok = _kernel32.Process32NextW(snapshot, ctypes.byref(entry))
     finally:
         _kernel32.CloseHandle(snapshot)
-    return ids
+    return rows
 
 
 def image_path(handle):
@@ -126,17 +132,19 @@ def command_line(handle):
 
 
 def rows():
-    """此刻能看见的进程：(号, 映像路径, 命令行 or None)。-> list | None（看不见）"""
-    ids = process_ids()
-    if ids is None:
+    """此刻能看见的进程：(号, 父号, 映像路径, 命令行 or None)。-> list | None（看不见）"""
+    if _kernel32 is None:
+        return None
+    table = process_table()
+    if table is None:
         return None
     found = []
-    for pid in ids:
+    for pid, parent in table:
         handle = _kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
         if not handle:
             continue
         try:
-            found.append((pid, image_path(handle), command_line(handle)))
+            found.append((pid, parent, image_path(handle), command_line(handle)))
         finally:
             _kernel32.CloseHandle(handle)
     return found
@@ -163,7 +171,7 @@ def holders(build_dir, paths):
     wanted = [build_dir] + list(paths)
     lines = []
     me = os.getpid()
-    for pid, image, command in found:
+    for pid, _parent, image, command in found:
         #   自己不算：这一句命令行里就写着这个目录（那份报告不能把自己也点成嫌疑人）。
         if pid == me:
             continue
