@@ -25,8 +25,8 @@
 （本模块是那一份拆出来的一族：rewind 握手 + 跨层只传标志 + 物理开/关共用同一接口；
 共用的仪器与共用常量在 tests/physics_invariants_support.py 那唯一一份里。）
 """
-# WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-#   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
+# 不写 WINDOW-MODULE：本模块只起 mmdm.exe（时间轴那条读数的算子面，不链 Qt，一次窗口冷启都不占），
+#   所以它进默认的快档、也不占预算表那一笔（票 04 把那条读数的启动器换了，期望值一个字节没动）。
 import json
 import math
 import os
@@ -43,8 +43,6 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import fixture_bytes  # noqa: E402  资产读写的唯一实现：判据只读夹具，改动只在副本上
-from test_13_gui_shell import (gui_environment, launch_key, produces_product,  # noqa: E402
-                                text_of, SAME_COMMAND)
 
 import tmp_root
 
@@ -52,6 +50,7 @@ from physics_invariants_support import (lex_lines,
                                         load_pairs,
                                         patch_pairs,
                                         source_files,
+                                        text_of,
                                         timeline_dump)
 
 REWIND_FLAG = "world_rewound"

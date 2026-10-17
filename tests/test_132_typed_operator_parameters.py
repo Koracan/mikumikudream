@@ -107,6 +107,10 @@ SWITCH_PROBE_FILLERS = {
     "internal_ik": {"model": os.path.join(TMP, "no-such-model.pmx"), "chain": "hip,knee", "end": "ankle"},
     "physics_probe": {"model": os.path.join(TMP, "no-such-model.pmx")},
     "report": {"artifacts": os.path.join(TMP, "no-such-manifest.json")},
+    #   时间轴那条读数（票 04 的第一个开关型参数 --no-frame-cache）：它唯一的必填参数是 --output，
+    #   闸放行之后**没有 --model 也没有 --project-load** ⇒ 算子自己具名拒绝（没有数据可读），
+    #   所以读到的是"闸收不收这段文本"，不是一个跑得动的会话。
+    "timeline_dump": {"output": os.path.join(TMP, "timeline-dump.json")},
 }
 
 #: 同一个不合形状的输入，四条前端各跑一遍。`bone` 是必填文本、`frame` 是必填整数，而这一跑的

@@ -52,6 +52,8 @@ from test_92_control_port import Port                 # noqa: E402 —— 既有
 import tmp_root                                       # noqa: E402
 
 TMP = tmp_root.tmp_dir("t121-digest-operator")
+#: 时间轴那条读数的启动器（命令行那个程序：不链 Qt，不占窗口冷启账）。
+CLI = os.path.join(ROOT, "build", "mmdm.exe")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 
 #: 那条算子与它多出来的三格（名字来自产品，判据按名字取值）。
@@ -294,10 +296,12 @@ class TheDigestOperatorTest(unittest.TestCase):
         path = os.path.join(TMP, "frame-%d.json" % WARM_FRAME)
         if os.path.isfile(path):
             os.remove(path)
+        #   时间轴那条读数的启动器是**命令行那个程序**（它不链 Qt）：票 04 换的只是启动器，
+        #   产物（那一跑自己写出来的 JSON）一个字节不变。
         environment = gui_environment()
         env = dict(os.environ)
         env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
-        proc = subprocess.run([environment.exe, "timeline_dump", "--output", path, "--model", model,
+        proc = subprocess.run([CLI, "timeline_dump", "--output", path, "--model", model,
                                "--motion", motion, "--scrub", str(WARM_FRAME)],
                               capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, cwd=ROOT)
         if proc.returncode != 0 or not os.path.isfile(path):

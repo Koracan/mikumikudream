@@ -68,12 +68,31 @@ def run_gui(*argv):
     return proc
 
 
+def run_cli(*argv, env=None):
+    """起一次**命令行那个程序**（mmdm.exe 不链 Qt，所以它一次窗口冷启都不占）。
+
+    参数名与它那几处具名拒绝逐字沿用从前那条窗口入口（同一个名字、同一份声明）⇒ 换的只是启动器。
+    注入那三个变量由调用方点名（不给就从环境里摘掉：不许一个残留的注入悄悄改掉读数）。
+    """
+    environment = dict(os.environ)
+    for name in ("MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_TIME_BASE", "MMDM_TIMELINE_WRITE_EDIT"):
+        environment.pop(name, None)
+    for name, value in (env or {}).items():
+        if value is None:
+            environment.pop(name, None)
+        else:
+            environment[name] = value
+    return subprocess.run([cli_exe(), *argv], capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", env=environment, cwd=ROOT)
+
+
 def timeline_dump(name, *argv):
+    """时间轴那条读数：**算子面**的一跑一次（从前它是窗口程序的一条内部入口）。"""
     os.makedirs(TMP, exist_ok=True)
     path = os.path.join(TMP, name + ".json")
     if os.path.isfile(path):
         os.remove(path)
-    proc = run_gui("timeline_dump", "--output", path, "--model", MODEL, "--motion", MOTION, *argv)
+    proc = run_cli("timeline_dump", "--output", path, "--model", MODEL, "--motion", MOTION, *argv)
     data = None
     if os.path.isfile(path):
         with open(path, encoding="utf-8") as handle:

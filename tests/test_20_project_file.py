@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-# WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-#   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
+# 不写 WINDOW-MODULE：本模块一次窗口都不起了 —— 它唯一的窗口入口是时间轴那条读数（票 04 把它换成
+#   了算子面 `mmdm timeline_dump`），其余每一处本来就是 mmdm.exe（不链 Qt，不占冷启账）。
+#   所以它进默认的快档、也不占预算表那一笔。
 import json
 import os
 import shutil
@@ -20,7 +21,7 @@ if TOOLS not in sys.path:
 
 import hashing  # noqa: E402
 
-from test_13_gui_shell import gui_environment, text_of  # noqa: E402
+from test_13_gui_shell import text_of  # noqa: E402
 from ground_truth import require_miku  # noqa: E402
 
 import tmp_root
@@ -150,20 +151,20 @@ def cp932_decodes(field15):
     return True
 
 
-def run_gui(*argv, **kwargs):
+def run_cli_reading(*argv, **kwargs):
+    """起一次命令行那个程序，带上这一跑的注入与工作目录（时间轴那条读数走这一条缝）。"""
     extra = kwargs.pop("env", None) or {}
     cwd = kwargs.pop("cwd", ROOT)
     if kwargs:
-        raise TypeError("run_gui got surplus keyword arguments: %r" % (kwargs,))
-    environment = gui_environment()
+        raise TypeError("run_cli_reading got surplus keyword arguments: %r" % (kwargs,))
+    if not os.path.isfile(CLI):
+        raise unittest.SkipTest("the command line program %s is missing; add it with: mise run build" % CLI)
     env = dict(os.environ)
-    env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
     for name in INJECTIONS:
         env.pop(name, None)
-    env["QT_QPA_PLATFORM"] = "offscreen"
     for name, value in extra.items():
         env[name] = value
-    return subprocess.run([environment.exe, *argv], capture_output=True, text=True, encoding="utf-8",
+    return subprocess.run([CLI, *argv], capture_output=True, text=True, encoding="utf-8",
                           errors="replace", cwd=cwd, env=env)
 
 
@@ -180,8 +181,10 @@ def run_cli(*argv, **kwargs):
 
 
 def gui_dump(name, *argv, **kwargs):
+    """时间轴那条读数（**算子面**，一例一次命令行进程）：它从前是窗口程序的一条内部入口 ——
+    换的是启动器，不是判据（参数名与那几处具名拒绝逐字沿用那一份声明）。"""
     path = work(name + ".json")
-    proc = run_gui("timeline_dump", "--output", path, *argv, **kwargs)
+    proc = run_cli_reading("timeline_dump", "--output", path, *argv, **kwargs)
     data = None
     if os.path.isfile(path):
         with open(path, encoding="utf-8") as handle:
@@ -639,7 +642,7 @@ class ProjectFormatTest(ProjectFixture):
                     "0", flag]
             if value is not None:
                 argv.append(value)
-            proc = run_gui(*argv)
+            proc = run_cli_reading(*argv)
             self.assertEqual(proc.returncode, 2, "%s together with --project-load is not rc=2: \n %s"
                              % (flag, text_of(proc)))
             self.assertIn(flag, text_of(proc), "the refusal does not name %s: \n %s" % (flag, text_of(proc)))

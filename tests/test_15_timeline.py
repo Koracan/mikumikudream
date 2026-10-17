@@ -117,23 +117,37 @@ def run_gui(*argv, **kwargs):
 
 
 def run_cli(*argv, **kwargs):
+    """起一次命令行那个程序（mmdm.exe 不链 Qt，所以它一次窗口冷启都不占）。
+
+    注入那一族由调用方点名；不给就从环境里摘掉 —— 一个残留的注入不许悄悄改掉读数。
+    """
+    extra = kwargs.pop("env", None) or {}
     if kwargs:
         raise TypeError("run_cli got surplus keyword arguments: %r" % (kwargs,))
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
+    for name in INJECT_ENV:
+        env.pop(name, None)
+    for name, value in extra.items():
+        if value is None:
+            env.pop(name, None)
+        else:
+            env[name] = value
     return subprocess.run([resolve_cli_exe(), *argv], capture_output=True, text=True,
                           encoding="utf-8", errors="replace", env=env, cwd=ROOT)
 
 
 def timeline_dump(name, *argv, **kwargs):
+    """时间轴那条读数（**算子面**，一例一次命令行进程）：它从前是窗口程序的一条内部入口 ——
+    换的是启动器，不是判据（同一个名字、同一份声明、同一组具名拒绝，产物一个字节不变）。"""
     os.makedirs(TMP, exist_ok=True)
     path = os.path.join(TMP, name + ".json")
     if os.path.isfile(path):
         os.remove(path)
     full = ["timeline_dump", "--output", path, "--model", MODEL, "--motion", MOTION]
     full.extend(argv)
-    proc = run_gui(*full, env=kwargs.pop("env", None))
+    proc = run_cli(*full, env=kwargs.pop("env", None))
     if kwargs:
         raise TypeError("timeline_dump got surplus keyword arguments: %r" % (kwargs,))
     data = None

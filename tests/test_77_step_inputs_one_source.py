@@ -3,10 +3,10 @@
 
   * dt：只许由 resolve_physics_inputs() 算出来 —— 哪个入口再自己写一遍 1/(frame_rate*N) 就红；
   * N：同一份具名 profile 在**六个**入口（dump_bones / bake / export_abc / physics_probe /
-    eval_probe / GUI 时间轴）必须给出同一个数（不给 --substeps 时 = profile 自己的默认）。
+    eval_probe / timeline_dump）必须给出同一个数（不给 --substeps 时 = profile 自己的默认）。
 """
-# WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-#   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
+# 不写 WINDOW-MODULE：本模块只起 mmdm.exe（六个入口全是命令行那一侧，时间轴那条读数的启动器也在那里），
+#   所以它进默认的快档、也不占预算表那一笔（票 04 换的只是启动器，期望值一个字节没动）。
 import json
 import math
 import os
@@ -23,8 +23,6 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import fixture_bytes  # noqa: E402  资产读写的唯一实现：判据只读夹具，改动只在副本上
-from test_13_gui_shell import (gui_environment, launch_key, produces_product,  # noqa: E402
-                                text_of, SAME_COMMAND)
 
 import tmp_root
 
@@ -36,7 +34,8 @@ from physics_invariants_support import (MODEL,
                                         load_pairs,
                                         patch_pairs,
                                         probe_cli,
-                                        run_gui,
+                                        run_cli,
+                                        text_of,
                                         timeline_dump)
 
 # ------------------------------------------------------------------ 判据：dt 只有一个来源
@@ -103,11 +102,12 @@ def substeps_probe_cli(name, *argv):
                           encoding="utf-8", errors="replace", cwd=ROOT)
 
 
-def probe_gui_dump(name, *argv):
+def probe_timeline_dump(name, *argv):
+    """时间轴那条读数（**算子面**）：它从前是窗口程序的一条内部入口，现在换的是启动器，不是判据。"""
     path = os.path.join(SUBSTEPS_PROBE_DIR, name + ".json")
     if os.path.isfile(path):
         os.remove(path)
-    proc = run_gui("timeline_dump", "--output", path, "--model", MODEL, "--motion", MOTION,
+    proc = run_cli("timeline_dump", "--output", path, "--model", MODEL, "--motion", MOTION,
                    "--scrub", "0,1", *argv)
     data = None
     if os.path.isfile(path):
@@ -130,7 +130,7 @@ def entry_substeps(profile, substeps=None, tag="probe"):
       * export_abc    -> --manifest physics.substeps
       * physics_probe -> --output JSON 的 run.substeps
       * eval_probe    -> --output JSON 的 run.substeps
-      * GUI 时间轴    -> timeline_dump JSON 的 substeps
+      * timeline_dump -> 那条读数自己写出来的 JSON 的 substeps
     """
     os.makedirs(SUBSTEPS_PROBE_DIR, exist_ok=True)
     extra = ["--substeps", str(substeps)] if substeps is not None else []
@@ -178,8 +178,8 @@ def entry_substeps(profile, substeps=None, tag="probe"):
     record("eval_probe", proc, read_json(eval_json)["run"]["substeps"] if os.path.isfile(eval_json) else None,
            "--output 的 run.substeps")
 
-    proc, data = probe_gui_dump(tag + "-timeline", "--profile", profile, *extra)
-    record("gui-timeline", proc, data.get("substeps") if data else None, "timeline_dump 的 substeps")
+    proc, data = probe_timeline_dump(tag + "-timeline", "--profile", profile, *extra)
+    record("timeline_dump", proc, data.get("substeps") if data else None, "timeline_dump 的 substeps")
 
     if failures:
         raise AssertionError("these entry points give no N (so one profile and one discretisation cannot be judged):\n  "

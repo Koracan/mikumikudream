@@ -104,10 +104,21 @@ def run_gui(*argv, **kwargs):
 
 
 def run_cli(*argv, **kwargs):
+    """起一次命令行那个程序。注入那一族由调用方点名，别的从环境里摘掉（一个残留的注入不改读数）。"""
+    extra = kwargs.pop("env", None) or {}
+    if kwargs:
+        raise TypeError("run_cli received surplus keyword arguments: %r" % (kwargs,))
     exe = resolve_cli_exe()
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
+    for name in INJECTIONS:
+        env.pop(name, None)
+    for name, value in extra.items():
+        if value is None:
+            env.pop(name, None)
+        else:
+            env[name] = value
     return subprocess.run([exe, *argv], capture_output=True, text=True, encoding="utf-8",
                           errors="replace", cwd=ROOT, env=env)
 
@@ -124,8 +135,10 @@ def read_json(path):
 
 
 def timeline_dump(name, *argv, **kwargs):
+    """时间轴那条读数（**算子面**，一次命令行进程）：它从前是窗口程序的一条内部入口 ——
+    换的是启动器，不是判据（同一个名字、同一份声明、同一组具名拒绝，产物一个字节不变）。"""
     path = os.path.join(TMP, name)
-    proc = run_gui("timeline_dump", "--output", path, "--model", kwargs.pop("model", MODEL),
+    proc = run_cli("timeline_dump", "--output", path, "--model", kwargs.pop("model", MODEL),
                    "--motion", kwargs.pop("motion", CAM_MOTION), *argv, env=kwargs.pop("env", None))
     return proc, read_json(path)
 
@@ -299,7 +312,7 @@ class CameraAspectTest(CameraComparison):
                                 "the projection at aspect=0.75", "(timeline_dump vs camera_dump)")
 
     def test_a_bad_aspect_is_refused_by_name(self):
-        proc = run_gui("timeline_dump", "--output", os.path.join(TMP, "bad-aspect.json"), "--model", MODEL,
+        proc = run_cli("timeline_dump", "--output", os.path.join(TMP, "bad-aspect.json"), "--model", MODEL,
                        "--motion", CAM_MOTION, "--camera-aspect", "0")
         self.assertEqual(proc.returncode, 2, text_of(proc))
         self.assertIn("--camera-aspect", text_of(proc))

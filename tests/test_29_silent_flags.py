@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-# WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-#   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
+# 不写 WINDOW-MODULE：本模块只起 mmdm.exe —— 矩阵里唯一那格窗口程序自己的入口（时间轴那条读数）
+#   随票 04 换成了算子面 `mmdm timeline_dump`（同一个名字、同一份声明），所以它一次窗口冷启都不占，
+#   进默认的快档、也不占预算表那一笔。
 import json
 import os
 import re
@@ -61,17 +62,9 @@ NOT_A_COUNT = ("0", "abc")           # 连正整数都不是
 REFUSAL_HEAD = ("--substeps %s is not allowed by the profile 'stable' (allowed [1, 2, 4]): the substep count "
                 "is the physical discretisation, so a value outside the profile would make the result "
                 "incomparable with anything recorded")
-#: 那五个 CLI 入口必须逐字同一条判词（GUI 那条是中文，按「点名 flag + profile + 允许集合」判）。
+#: 那五个 CLI 入口必须逐字同一条判词（时间轴那条读数不是同一句话：它由**会话层**那条装载判定说，
+#: 所以它只按「点名 flag + profile + 允许集合」判）。
 REFUSAL_ENTRIES = ("dump_bones", "bake", "export_abc", "physics_probe", "eval_probe")
-
-try:
-    from test_13_gui_shell import gui_environment  # noqa: E402
-    GUI_ENV = gui_environment()
-    GUI_SKIP = ""
-except unittest.SkipTest as exc:   # 显式指空是红（AssertionError），不是 skip —— 那个不许被吞掉
-    GUI_ENV = None
-    GUI_SKIP = str(exc)
-
 
 def matrix_physics_probe(substeps):
     out = out_path("matrix-probe-%s.json" % substeps)
@@ -107,18 +100,14 @@ def matrix_export_abc(substeps):
     return proc, manifest
 
 
-def matrix_gui_timeline(substeps):
-    """GUI 时间轴那一格：同一个会话（timeline_dump）走 mmdm_gui.exe。"""
-    env = dict(os.environ)
-    env["PATH"] = GUI_ENV.qt_bin + os.pathsep + env.get("PATH", "")
-    env["QT_QPA_PLATFORM"] = "offscreen"
-    path = out_path("matrix-gui-%s.json" % substeps)
+def matrix_timeline_dump(substeps):
+    """时间轴那条读数那一格：同一个会话、同一份声明，走命令行那个程序（它不链 Qt）。"""
+    path = out_path("matrix-timeline-%s.json" % substeps)
     if os.path.isfile(path):
         os.remove(path)
-    proc = subprocess.run([GUI_ENV.exe, "timeline_dump", "--output", path, "--model", PENDULUM,
-                           "--motion", PENDULUM_MOTION, "--scrub", "0,1", "--profile", "stable",
-                           "--substeps", substeps],
-                          capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, cwd=ROOT)
+    proc = run_mmdm("timeline_dump", "--output", path, "--model", PENDULUM,
+                    "--motion", PENDULUM_MOTION, "--scrub", "0,1", "--profile", "stable",
+                    "--substeps", substeps)
     return proc, path
 
 
@@ -133,9 +122,8 @@ MATRIX_ENTRIES = {
     "export_abc": matrix_export_abc,
     "physics_probe": matrix_physics_probe,
     "eval_probe": matrix_eval_probe,
+    "timeline_dump": matrix_timeline_dump,
 }
-if GUI_ENV is not None:
-    MATRIX_ENTRIES["gui-timeline"] = matrix_gui_timeline
 
 
 def recorded_substeps(entry, substeps, proc, artifact):
@@ -144,7 +132,7 @@ def recorded_substeps(entry, substeps, proc, artifact):
     if entry == "dump_bones":
         match = re.search(r"(\d+) substep\(s\)", text)
         return int(match.group(1)) if match else None
-    if entry == "gui-timeline":
+    if entry == "timeline_dump":
         if not os.path.isfile(artifact):
             return None
         with open(artifact, encoding="utf-8") as handle:
@@ -178,9 +166,6 @@ class IllegalSubstepsIsRefusedAtEveryEntryTest(unittest.TestCase):
                 proc, artifact = run(substeps)
                 row[entry] = (proc, text_of(proc), recorded_substeps(entry, substeps, proc, artifact))
             cls.table[substeps] = row
-        if GUI_ENV is None:
-            print("[SKIP] the gui-timeline cell of the matrix was not judged (Qt / mmdm_gui.exe is missing): %s"
-                  % GUI_SKIP.splitlines()[0])
         judged = sorted(cls.table["2"])
         print("[T29] over-privileged N matrix: entries %s; allowed %s -> accepted; illegal %s -> refused; not a number %s -> refused"
               % (judged, list(ALLOWED_SUBSTEPS), list(ILLEGAL_SUBSTEPS), list(NOT_A_COUNT)))

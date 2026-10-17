@@ -74,6 +74,7 @@ def run_gui(*argv, **kwargs):
 
 
 def run_cli(*argv, **kwargs):
+    extra = kwargs.pop("env", None) or {}
     if kwargs:
         raise TypeError("run_cli got extra keyword arguments: %r" % (kwargs,))
     if not os.path.isfile(CLI):
@@ -83,6 +84,8 @@ def run_cli(*argv, **kwargs):
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
     for name in INJECTIONS:
         env.pop(name, None)
+    for name, value in extra.items():
+        env[name] = value
     return subprocess.run([CLI, *argv], capture_output=True, text=True, encoding="utf-8",
                           errors="replace", cwd=ROOT, env=env)
 
@@ -121,10 +124,12 @@ def gizmo_dump(name, ops, model=None, motion=None, extra=(), env=None, frame=Non
 
 
 def timeline_dump(name, model, motion, *extra, env=None):
+    """时间轴那条读数（**算子面**，一次命令行进程）：它从前是窗口程序的一条内部入口 ——
+    换的是启动器，不是判据（同一个名字、同一份声明、同一组具名拒绝）。"""
     path = os.path.join(TMP, name + ".json")
     if os.path.exists(path):
         os.remove(path)
-    proc = run_gui("timeline_dump", "--output", path, "--model", model, "--motion", motion, *extra, env=env)
+    proc = run_cli("timeline_dump", "--output", path, "--model", model, "--motion", motion, *extra, env=env)
     return proc, read_json(path)
 
 

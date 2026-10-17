@@ -43,6 +43,7 @@ from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 import tmp_root  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t111-one-world-machinery")
+CLI = os.path.join(ROOT, "build", "mmdm.exe")
 
 #: 导出预览那条策略的源码：三条重建判定只住在这里。
 POLICY_SOURCE = "src/session/timeline_world.cpp"
@@ -97,6 +98,21 @@ def run_gui(*argv, **kwargs):
                           env=gui_env(**extra), cwd=ROOT)
 
 
+def run_cli(*argv, **kwargs):
+    """起一次命令行那个程序（mmdm.exe 不链 Qt，所以它一次窗口冷启都不占）：时间轴那条读数走这一条缝。
+
+    环境与窗口那一条缝同形（注入全部摘干净、由调用方点名的那几项再放回去）—— 换的只是启动器。
+    """
+    extra = kwargs.pop("env", None) or {}
+    if kwargs:
+        raise TypeError("run_cli got surplus keyword arguments: %r" % (kwargs,))
+    if not os.path.isfile(CLI):
+        raise unittest.SkipTest("%s is missing; build it: mise run build" % CLI)
+    return subprocess.run([CLI, *argv], capture_output=True, text=True,
+                          encoding="utf-8", errors="replace",
+                          env=gui_env(**extra), cwd=ROOT)
+
+
 def os_path(name):
     os.makedirs(TMP, exist_ok=True)
     return os.path.join(TMP, name)
@@ -115,7 +131,7 @@ def timeline_dump(name, *argv, **kwargs):
     rm(path)
     full = ["timeline_dump", "--output", path, "--model", require_miku(), "--motion", require_lamb()]
     full.extend(argv)
-    proc = run_gui(*full, env=kwargs.pop("env", None))
+    proc = run_cli(*full, env=kwargs.pop("env", None))
     if kwargs:
         raise TypeError("timeline_dump got surplus keyword arguments: %r" % (kwargs,))
     data = None

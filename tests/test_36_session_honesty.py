@@ -20,6 +20,7 @@ from ground_truth import require_miku  # noqa: E402
 import tmp_root
 
 TMP = tmp_root.tmp_dir("t36-session-honesty")
+CLI = os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 CONTENT_MOTION = os.path.join(FIXTURES, "content-rich.vmd")
 TAIL_MOTION = os.path.join(FIXTURES, "shrinkable-tail.vmd")
@@ -90,11 +91,29 @@ def work_path(name):
     return path
 
 
+def run_cli(*argv, **kwargs):
+    """起一次命令行那个程序（mmdm.exe 不链 Qt，所以它一次窗口冷启都不占）：时间轴那条读数走这一条缝。"""
+    extra = kwargs.pop("env", None) or {}
+    if kwargs:
+        raise TypeError("run_cli received surplus keyword arguments: %r" % (kwargs,))
+    if not os.path.isfile(CLI):
+        raise unittest.SkipTest("%s is missing; build it: mise run build" % CLI)
+    env = dict(os.environ)
+    for name in INJECTIONS:
+        env.pop(name, None)
+    for name, value in extra.items():
+        env[name] = value
+    return subprocess.run([CLI, *argv], capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", cwd=ROOT, env=env)
+
+
 def timeline_dump(name, model, motion, *argv, **kwargs):
+    """时间轴那条读数（**算子面**，一次命令行进程）：它从前是窗口程序的一条内部入口 ——
+    换的是启动器，不是判据（同一个名字、同一份声明、同一组具名拒绝，产物一个字节不变）。"""
     path = work_path(name + ".json")
     full = ["timeline_dump", "--output", path, "--model", model, "--motion", motion]
     full.extend(argv)
-    proc = run_gui(*full, env=kwargs.pop("env", None))
+    proc = run_cli(*full, env=kwargs.pop("env", None))
     if kwargs:
         raise TypeError("timeline_dump received surplus keyword arguments: %r" % (kwargs,))
     data = None

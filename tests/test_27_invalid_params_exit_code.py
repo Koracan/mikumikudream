@@ -168,7 +168,7 @@ class PythonRefusalExpressionTest(unittest.TestCase):
 HELP_CWD = os.path.join(TMP, "help-empty-cwd")
 SENTINEL_FLAG = "zzz_not_a_parameter"
 
-#: 算子的名字是兼容性承诺：这份清单就是注册表里那 45 个（含没有参数的 version）。
+#: 算子的名字是兼容性承诺：这份清单就是注册表里那 46 个（含没有参数的 version）。
 #: 它判的是「注册表里有哪些名字」与「每个名字都可被调用」—— 不是「帮助里列了哪些」：
 #: 「内部」入口不进**全局**那份清单（它照样可被调用，--help <它> 照样给完整参数表），
 #: 所以哪几个是内部的由注册表自己的报告（--api-json）说，不在这里手抄第二份名单（抄了就会漂）。
@@ -183,7 +183,7 @@ OPERATOR_NAMES = (
     "motion_set_key", "new_project", "open_model", "open_motion", "open_project",
     "physics_probe", "physics_selftest", "redo", "report", "reset_physics",
     "save_project", "screenshot", "select_bone", "select_model", "set_frame",
-    "set_preview", "state", "toggle_physics", "undo", "version", "window",
+    "set_preview", "state", "timeline_dump", "toggle_physics", "undo", "version", "window",
 )
 
 #: 内部入口跑一次要的那些参数（一份自检算子的实参）：判据要能调它 ⇒ 它必须真的跑得起来。
@@ -213,6 +213,11 @@ def internal_invocation(name, out):
     if name == "beat_schedule":
         # 纯算式的那条小读数：两个整数，什么都不写盘。
         return ["--anchor_ns", "0", "--ordinals", "30"], "[OK] beat schedule:"
+    if name == "timeline_dump":
+        # 时间轴那条读数：一份真夹具上的一次请求，产物落在判据自己的 scratch 里。
+        return (["--output", os.path.join(out, "timeline-dump.json"), "--model", PROBE_MODEL,
+                 "--motion", PROBE_MOTION, "--scrub", "0"],
+                "[OK] timeline dump: wrote")
     raise KeyError("the internal entry %r has no invocation registered here: an internal entry that is not "
                    "driven by this criterion is an internal entry nobody proved is still callable" % name)
 
@@ -387,12 +392,18 @@ class HelpSurfaceTest(unittest.TestCase):
                 helped = run_mmdm("--help", name, cwd=work)
                 self.assertEqual(helped.returncode, 0,
                                  "%s: %s%s" % (name, helped.stdout, helped.stderr))
-                table = help_param_table(helped.stdout)
+                table, unreadable = help_param_rows(helped.stdout)
+                self.assertEqual(unreadable, [],
+                                 "the parameter table of %s has lines this reading cannot cut into its cells: %s"
+                                 % (name, helped.stdout))
                 self.assertEqual(set(table), usage_flags(helped.stdout),
                                  "the parameter table of %s and the usage line are not the same set: %s" % (name, helped.stdout))
                 argv = [name]
                 for param in sorted(table):
-                    argv += ["--" + param, "1"]
+                    #   开关型参数（takes_value = False）不带值：它的声明说它没有值，硬喂一个下去是**另一条**
+                    #   语法错误（"expected --key value, got: 1"），而这条判据要读的是**最后那一个假名字**
+                    #   的拒绝。所以这里读声明自己那一格，而不是一刀切地给每个参数配一个 "1"。
+                    argv += ["--" + param] if not table[param][1] else ["--" + param, "1"]
                 argv += ["--" + SENTINEL_FLAG, "1"]
                 proc = run_mmdm(*argv, cwd=work)
                 self.assertEqual(proc.returncode, 2,

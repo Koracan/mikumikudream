@@ -2,6 +2,7 @@
 #include "cli/api_json.h"
 #include "cli/embedded_python.h"
 #include "cli/session_host.h"   // --session 那一条手势（命令行自己的入口，不是算子）
+#include "core/switch.h"        // 开关型参数的规范文本：判定那一处与写回那一处是同一张表
 #include "operators/registry.h"
 #include "runtime/data_dirs.h"
 
@@ -96,7 +97,10 @@ void print_usage(std::ostream& os) {
     }
 }
 
-bool parse_params(const std::vector<std::string>& args, std::size_t from,
+//   op 是这一跑要点名的那个算子的**声明**（未知算子时是 nullptr）："哪些名字不带值"问的是它那张
+//   参数表，于是这条命令行前端里没有第二份"开关型名字"的名单；没声明过的名字照旧按 --key value 读
+//   （漏登记不会被放宽成静默忽略，那条拒绝仍然由 run_operator 按注册表给）。
+bool parse_params(const std::vector<std::string>& args, std::size_t from, const mmdm::Operator* op,
                   mmdm::Params& out, std::string& err) {
     for (std::size_t i = from; i < args.size(); ++i) {
         const std::string& token = args[i];
@@ -106,20 +110,34 @@ bool parse_params(const std::vector<std::string>& args, std::size_t from,
         }
         std::string key = token.substr(2);
         std::string value;
+        bool value_in_token = false;
         const std::size_t eq = key.find('=');
         if (eq != std::string::npos) {
             value = key.substr(eq + 1);
             key = key.substr(0, eq);
-        } else {
+            value_in_token = true;
+        }
+        if (key.empty()) {
+            err = "empty parameter name";
+            return false;
+        }
+        //   这一条名字在**声明**里是不是开关型（takes_value = false：它只有"给了"与"没给"两档）。
+        bool takes_no_value = false;
+        if (op != nullptr) {
+            for (const mmdm::OperatorParam& param : op->params) {
+                if (param.name == key) takes_no_value = !param.takes_value;
+            }
+        }
+        if (takes_no_value) {
+            //   开关型：**不吞下一个 token**（那个 token 是下一个参数或一句多余的话）。交了值就是这一类值
+            //   自己的规范文本 —— 光给名字是"开"，"关"写 --name=off；那两个拼法住 core/switch.h 那一张表。
+            if (!value_in_token) value = mmdm::switch_canonical_text(mmdm::Switch::On);
+        } else if (!value_in_token) {
             if (i + 1 >= args.size() || args[i + 1].compare(0, 2, "--") == 0) {
                 err = "missing value for --" + key;
                 return false;
             }
             value = args[++i];
-        }
-        if (key.empty()) {
-            err = "empty parameter name";
-            return false;
         }
         if (out.count(key) != 0) {
             err = "duplicate parameter --" + key;
@@ -356,7 +374,9 @@ int main(int argc, char** argv) {
     }
     mmdm::Params params;
     std::string err;
-    if (!parse_params(args, 1, params, err)) {
+    //   谁的名字、收不收值 —— 问注册表（未知算子在这里是 nullptr，于是解析仍按 --key value 读，
+    //   随后那条"unknown operator"的拒绝照旧由 run_operator 给）。
+    if (!parse_params(args, 1, mmdm::Registry::instance().find(first), params, err)) {
         std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, err) << "\n";
         return mmdm::exit_code_refused();
     }

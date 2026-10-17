@@ -38,6 +38,7 @@ from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 import tmp_root
 
 TMP = tmp_root.tmp_dir("t103-world-start-points")
+CLI = os.path.join(ROOT, "build", "mmdm.exe")
 
 PREVIEW_EXPORT = "export"
 PREVIEW_REALTIME = "real-time"
@@ -96,6 +97,22 @@ def run_gui(*argv, **kwargs):
                           encoding="utf-8", errors="replace", env=env, cwd=ROOT)
 
 
+def run_cli(*argv, **kwargs):
+    """起一次命令行那个程序（mmdm.exe 不链 Qt，所以它一次窗口冷启都不占）：时间轴那条读数走这一条缝。"""
+    extra = kwargs.pop("env", None) or {}
+    if kwargs:
+        raise TypeError("run_cli got surplus keyword arguments: %r" % (kwargs,))
+    if not os.path.isfile(CLI):
+        raise unittest.SkipTest("%s is missing; build it: mise run build" % CLI)
+    env = dict(os.environ)
+    for name in INJECT_ENV:
+        env.pop(name, None)
+    for name, value in extra.items():
+        env[name] = value
+    return subprocess.run([CLI, *argv], capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", env=env, cwd=ROOT)
+
+
 def os_path(name):
     os.makedirs(TMP, exist_ok=True)
     return os.path.join(TMP, name)
@@ -125,7 +142,7 @@ def timeline_dump(name, *argv, **kwargs):
     if motion:
         full += ["--motion", motion]
     full.extend(argv)
-    proc = run_gui(*full, env=kwargs.pop("env", None))
+    proc = run_cli(*full, env=kwargs.pop("env", None))
     if kwargs:
         raise TypeError("timeline_dump got surplus keyword arguments: %r" % (kwargs,))
     data = None
@@ -235,7 +252,7 @@ class TheTwoStartingPointsTest(unittest.TestCase):
     def test_a_name_that_is_not_one_of_the_two_is_refused_and_nothing_is_done(self):
         product = os_path("refused.json")
         rm(product)
-        proc = run_gui("timeline_dump", "--output", product, "--model", require_miku(),
+        proc = run_cli("timeline_dump", "--output", product, "--model", require_miku(),
                        "--scrub", "3", "--preview", "realtime")
         blob = text_of(proc)
         print("[T103] bad --preview value: rc=%d text=%s" % (proc.returncode, blob.strip()[:200]))
