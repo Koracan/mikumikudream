@@ -40,10 +40,9 @@ void check(bool ok, const std::string& what) {
 const char kProbeData[] = "{\"probe\": \"answer_probe\", \"nested\": {\"n\": 7, \"flag\": true}}";
 
 mmdm::Operator make_instrument(const char* name, bool declares, const std::string& data) {
-    mmdm::Operator op;
-    op.name = name;
+    mmdm::Operator op{name, {mmdm::kWayExecute, /*writes_edit_data=*/false,
+                             /*answer_carries_data=*/declares, mmdm::OperatorVisibility::Visible}};
     op.summary = "acceptance instrument (ticket 01): the answer's data half, driven by its own criterion";
-    op.answer_carries_data = declares;
     op.execute = [name, data](const mmdm::Params&) -> mmdm::OperatorResult {
         mmdm::OperatorResult result;
         result.log.push_back(mmdm::log_line(mmdm::LogLevel::Ok, std::string(name) + ": ran"));
@@ -60,7 +59,7 @@ std::string declared_table() {
         const mmdm::Operator* op = mmdm::Registry::instance().find(name);
         if (op == nullptr) continue;
         if (!out.empty()) out += " ";
-        out += name + "=" + (op->answer_carries_data ? "1" : "0");
+        out += name + "=" + (op->declaration.answer_carries_data ? "1" : "0");
     }
     return out;
 }
@@ -111,11 +110,13 @@ int main() {
     const mmdm::Operator* declaring = mmdm::Registry::instance().find("answer_probe");
     const mmdm::Operator* plain = mmdm::Registry::instance().find("version");
     const mmdm::Operator* filled_but_silent = mmdm::Registry::instance().find("answer_probe_undeclared");
-    check(declaring != nullptr && declaring->answer_carries_data,
+    check(declaring != nullptr && declaring->declaration.answer_carries_data,
           "decl: the entry whose answer carries data declares it on the operator itself");
-    check(plain != nullptr && !plain->answer_carries_data &&
-              filled_but_silent != nullptr && !filled_but_silent->answer_carries_data,
-          "decl: saying nothing is the default (an entry that fills the slot without declaring it says nothing)");
+    //   四样里这一格是**必填**（OperatorDeclaration 没有默认构造）：于是"填了数据却不声明"与"声明了
+    //   不带数据"是两个说法 —— 这一条判的是后者（声明说不带，那一格就一格都不许交出去）。
+    check(plain != nullptr && !plain->declaration.answer_carries_data &&
+              filled_but_silent != nullptr && !filled_but_silent->declaration.answer_carries_data,
+          "decl: an entry that does not declare the data half never hands it out");
 
     //   整份赋值：跑过一条把那一格填上的算子之后，再跑一条不带它的，那一格必须是**空的**
     //   ——没有"上一次的旧值"这条路（call_operator() 就是 out = op->execute(...)）。

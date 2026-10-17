@@ -107,16 +107,6 @@ std::function<std::string(const Params&, const InteractionContext*)> needs_conte
     };
 }
 
-std::function<std::string(const Params&, const InteractionContext*)> declare_context(
-    Operator& op, unsigned requirements) {
-    // 一个入口同时填两处：poll 闭包里捕获的那几位，与 Operator 上**存下来**的那几位
-    //（--api-json 读的是后者）。写成两步的工厂早晚会只改一处，于是「poll 问的」与
-    // 「出口报的」变成两个答案。
-    op.context_requirements = requirements;
-    op.poll = needs_context(requirements, op.name);
-    return op.poll;
-}
-
 InteractionContext context_copy_at_frame(const InteractionContext& base, std::int32_t frame) {
     InteractionContext copy = base;
     copy.frame = frame;
@@ -175,6 +165,12 @@ bool is_number_list(const std::string& value, bool whole_only) {
         start = comma + 1;
     }
     return false;
+}
+
+//   一条路在**人话**里的名字：那句"这个参数不在这一条路上"要说清它属于哪条路、这一次在哪条路上，
+//   而"路"在用户面前不是一个位。
+const char* the_way_in_words(Way way) {
+    return way == Way::Invoke ? "the interactive way (invoke)" : "the headless way (execute)";
 }
 
 //   一句人话："这个参数收的是哪一类值"（拒绝里那句"must be <这句>"）。它按类型逐个写，而**开关那一类
@@ -319,11 +315,7 @@ AnswerRefusalInjection answer_refusal_injection() {
     return injected;
 }
 
-//   一条路在**人话**里的名字：那句"这个参数不在这一条路上"要说清它属于哪条路、这一次在哪条路上，
-//   而"路"在用户面前不是一个位。
-const char* the_way_in_words(Way way) {
-    return way == Way::Invoke ? "the interactive way (invoke)" : "the headless way (execute)";
-}
+}  // namespace
 
 //   「这个参数属于另一条路 ⇒ 具名拒绝」。这句话**全仓只写这一处**（一整行字面量 ⇒ 它只写了一次
 //   这件事按字节可判）：会话那一族从前自己写过一份，而那一份把理由写死成了 dump_bones 的事
@@ -332,21 +324,23 @@ const char* the_way_in_words(Way way) {
 //   钉子那一位蕴含"会话那条路收它"（钉子就是它在那条路上被履行的那一种方式），所以钉子永远不会
 //   被这一问拦下。kWaysNotWritten 在这里**不解除任何判断**：装完之后不会有算子带着这个字进来
 //   （安装期填过或者报过问题），而自己注册一条的器械没走安装期 —— 它的"没写"不是一个结论。
-std::string param_way_problem(const Operator& op, const OperatorParam& spec, Way way) {
+std::string param_way_problem(const std::string& operator_name, const OperatorParam& spec, Way way) {
     Ways honoured = spec.ways;
     if ((honoured & kAsAPinOnTheSessionWay) != 0) honoured |= kWayInvoke;
     if (honoured == kWaysNotWritten) return {};
     const Ways this_way = way == Way::Invoke ? kWayInvoke : kWayExecute;
     if ((honoured & this_way) != 0) return {};
-    return "operator '" + op.name + "': refusing: --" + spec.name + " is a parameter of " +
+    return "operator '" + operator_name + "': refusing: --" + spec.name + " is a parameter of " +
            the_way_in_words(way == Way::Invoke ? Way::Execute : Way::Invoke) +
            " and this call is on " + the_way_in_words(way) +
            ", so it would be taken and silently ignored; nothing was done";
 }
 
-// 执行之前的全部判定，写在**一处**：名字 -> 参数表 -> 路的规则（算子自己的 flag 适用域 -> 框架的
-// 参数适用域）-> 有没有这条入口 -> poll。poll 排在 invoke 位之后、execute/invoke 之前：答否就意味着
-// 这一次调用什么都没做。
+namespace {
+
+// 执行之前的全部判定，写在**一处**：名字 -> 参数表 -> 路的规则 -> 有没有这条入口 -> 上下文的规则。
+// 路的规则与上下文的规则各问**一次**（见 registry.h 的 OperatorPreflight）：它们各自的两半由安装期
+// 接好，所以这里没有"算子那一句 / 框架那一句"的次序可言 —— 次序是**声明**的一部分，不是调用点的。
 CallStatus gate(const std::string& name, const Params& params, Way way,
                 const InteractionContext* context, const Operator** op, std::string* reason) {
     *op = Registry::instance().find(name);
@@ -358,37 +352,21 @@ CallStatus gate(const std::string& name, const Params& params, Way way,
         *reason = why;
         return CallStatus::InvalidParams;
     }
-    //   flag 适用域**两条路都问**，把路径交给规则自己（见 Operator::flag_scope_error 那段）：
-    //   "值的组合"那一族（motion_set_key 一个值都没给）两条路上都成立 —— 静默成功会让绿色码被读成
-    //   一次从来没发生过的编辑；"这几个 flag 只在无头那一跑上才谈得上效果"那一族（dump_bones 的
-    //   --substeps 无 --profile）在交互那条路上答"没问题"，因为那条路对这些参数有它自己的具名拒绝。
-    //   两条路都判在这里，是为了让"被拒绝的运行"在任何一条路上都不会留下半个产物。
-    if ((*op)->flag_scope_error) {
-        if (const std::string why = (*op)->flag_scope_error(params, way); !why.empty()) {
-            *reason = why;
-            return CallStatus::FlagScopeRefused;
+    //   路的规则：**两条路都问**。两族话在这一个成员里："值的组合"那一族（motion_set_key 一个值都
+    //   没给）两条路上都成立 —— 静默成功会让绿色码被读成一次从来没发生过的编辑；"这个参数属于另一条
+    //   路"那一族只在给了一条这一跑不履行的参数时开口。两条路都判在这里，是为了让"被拒绝的运行"在
+    //   任何一条路上都不会留下半个产物。
+    if ((*op)->preflight.rules_of_the_way) {
+        const WayRuleAnswer answer = (*op)->preflight.rules_of_the_way(params, way);
+        if (!answer.why.empty()) {
+            *reason = answer.why;
+            return answer.status;   // why 非空时它一定是那两档之一（合成的那一处只写这两档）
         }
     }
-    //   参数的**适用域**（它属于"路的规则"这一档，排在算子自己那条规则**之后**、在"有没有这条入口"
-    //   与上下文的规则之前）：给了一条这一跑不履行的参数，就是"接受并丢掉"，所以拒绝。为什么排在
-    //   算子自己那条规则之后：算子那一句**更具体**（它说的是这一条参数在它这儿是什么、场景与产物从
-    //   哪儿来），而框架这一句只说得清"它属于另一条路"—— 两句都成立时，先说的那句应当是信息多的
-    //   那一句。
-    //
-    //   它**不问**"这条路上有没有入口"（那仍然是后面那一步的事，答案仍是 NoExecute / NoInvoke）：
-    //   这条路这一版根本没有入口时，调用方要的那件事不是"参数放错了地方"，而是"这个前端没有这条
+    //   有没有这条入口：这一条路上没有实现函数 ⇒ NoExecute / NoInvoke（rc=3）。它排在路的规则
+    //   **之后**：一条路上没有入口时，调用方要的那件事不是"参数放错了地方"，而是"这个前端没有这条
     //   入口"（rc=3 只有那一份定义：四个码的语义不许被一句参数拒绝顶掉）。一条路上没有入口，
-    //   它也就没有"这张参数表里的名字"可言。
-    const bool this_way_has_an_entry = way == Way::Invoke ? bool((*op)->invoke) : bool((*op)->execute);
-    if (this_way_has_an_entry) {
-        for (const OperatorParam& spec : (*op)->params) {
-            if (params.count(spec.name) == 0) continue;
-            if (const std::string why = param_way_problem(**op, spec, way); !why.empty()) {
-                *reason = why;
-                return CallStatus::InvalidParams;
-            }
-        }
-    }
+    //   它也就没有"这张参数表里的名字"可言 —— 这也是安装期把"有没有这条入口"给路的规则看的原因。
     if (way == Way::Execute) {
         if (!(*op)->execute) return CallStatus::NoExecute;
         return CallStatus::Ran;
@@ -398,8 +376,10 @@ CallStatus gate(const std::string& name, const Params& params, Way way,
         *reason = missing_context_reason(kNeedsWindow, name);
         return CallStatus::ContextRefused;
     }
-    if ((*op)->poll) {
-        if (const std::string why = (*op)->poll(params, context); !why.empty()) {
+    //   上下文的规则：**一次**调用（框架那三句具名理由在前，算子自己那一条在后）。答否就意味着
+    //   这一次调用什么都没做。
+    if ((*op)->preflight.rules_of_the_context) {
+        if (const std::string why = (*op)->preflight.rules_of_the_context(params, context); !why.empty()) {
             *reason = why;
             return CallStatus::ContextRefused;
         }
@@ -409,8 +389,8 @@ CallStatus gate(const std::string& name, const Params& params, Way way,
 
 }  // namespace
 
-// 特别地：算子注册时的 flag 适用域声明（op.flag_scope_error）在**那一跑之前**判（两条路都判）—— 拒绝
-// 就意味着那一跑一次都没跑，所以"被拒绝的运行"不会留下半个产物。
+// 特别地：前置判定那两段在**那一跑之前**问（路的规则两条路都问）—— 拒绝就意味着那一跑一次都没跑，
+// 所以"被拒绝的运行"不会留下半个产物。
 RunStatus run_operator(const std::string& name, const Params& params, OperatorResult& out,
                        std::string* problem) {
     const CallStatus status = call_operator(name, params, out, Way::Execute, nullptr, problem);

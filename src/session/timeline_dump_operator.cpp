@@ -302,9 +302,10 @@ bool write_report(const std::string& path, const std::string& text, std::string*
 }  // namespace
 
 Operator make_timeline_dump_operator() {
-    Operator op;
-    op.name = "timeline_dump";
-    op.visibility = OperatorVisibility::Internal;   // 验收器械：注册、可点名调用，不进帮助与搜索
+    //   内部：验收器械，注册、可点名调用，不进帮助与搜索。答案不带数据（它把报告写成文件，答案点名那份
+    //   文件的身份）。
+    Operator op{"timeline_dump", {kWayExecute, /*writes_edit_data=*/false, /*answer_carries_data=*/false,
+                                  OperatorVisibility::Internal}};
     op.summary =
         "run the timeline headlessly on its own session and write the data it would display as one JSON"
         " report: every request's frame, the bone / vertex / normal / pose digests, cache hit or miss, where the"
@@ -351,7 +352,6 @@ Operator make_timeline_dump_operator() {
          "write the session's constraint graph to this path (refused by name when the session holds no graph)",
          "", ParamType::Text},
     };
-    op.answer_carries_data = false;
     op.execute = [](const Params& params) -> OperatorResult {
         OperatorResult result;
         const auto output = params.find("output");

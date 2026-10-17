@@ -75,7 +75,7 @@ API_END = "----- end of api-json -----"
 EXPECTED_DECL_LINES = (
     "this criterion's own three entries are in the registry now",
     "the entry whose answer carries data declares it on the operator itself",
-    "saying nothing is the default (an entry that fills the slot without declaring it says nothing)",
+    "an entry that does not declare the data half never hands it out",
     "a call assigns the whole result (another entry leaves no stale data half behind)",
     "the embedded interpreter ran the probe script cleanly",
     "the answer that declares the data half carries exactly one more cell than before",

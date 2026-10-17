@@ -46,9 +46,9 @@ bool parse_int(const std::string& text, long long& out) {
 }  // namespace
 
 Operator make_beat_schedule_operator() {
-    Operator op;
-    op.name = "beat_schedule";
-    op.visibility = OperatorVisibility::Internal;   // 自检用的验收器械：注册、可点名调用，不进帮助与搜索
+    //   内部：自检用的验收器械，注册、可点名调用，不进帮助与搜索。答案带数据（下面那些读数就是数据）。
+    Operator op{"beat_schedule", {kWayExecute, /*writes_edit_data=*/false, /*answer_carries_data=*/true,
+                                  OperatorVisibility::Internal}};
     op.summary =
         "the beat clock's own schedule arithmetic: the nominal beat period, its millisecond text, and the due"
         " instant of every ordinal (a pure calculation: no session, no window, no file)";
@@ -61,7 +61,6 @@ Operator make_beat_schedule_operator() {
          " anchor and this bound are the caller's own facts, so they are parameters and not constants here",
          "", ParamType::Integer},
     };
-    op.answer_carries_data = true;
     op.execute = [](const Params& params) -> OperatorResult {
         OperatorResult result;
         const auto anchor_param = params.find("anchor_ns");

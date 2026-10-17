@@ -154,7 +154,7 @@ struct InteractionContext {
     DigestSources* digest_sources = nullptr;
 
     //   会话上那些**动作**的宿主（上面那一段）：那族动作只有一份实现，它住在界面层（那里同时有
-    //   会话与窗口）。空 = 这个前端没有能动的会话（命令行那个程序就是这样）⇒ 算子自己的 poll
+    //   会话与窗口）。空 = 这个前端没有能动的会话（命令行那个程序就是这样）⇒ 算子自己的上下文规则
     //   具名拒绝，一个字节都不做。摆进这个上下文的每一格（含这一格怎么被拿到）只有一处说。
     SessionActions* session_actions = nullptr;
 };

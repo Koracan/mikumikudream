@@ -609,7 +609,7 @@ class EveryTriggerProducesExactlyOneLogLineTest(unittest.TestCase):
 class TheRowLandsOnTheOperatorAndNotOnTheSessionItselfTest(unittest.TestCase):
     """一行说它落在**算子**上，"这一项的结论是那条算子给的"要有**另一条**会红的路径。
 
-    没有会话时（这个窗口还没装载过任何东西）：那条算子自己的 poll 按**缺会话**具名拒绝、
+    没有会话时（这个窗口还没装载过任何东西）：那条算子自己的上下文规则按**缺会话**具名拒绝、
     一个字节都没做 —— 会话账一行都不长，这一下记在前端记录里。界面层若是自己调一遍会话实现
     （把接线摘回"菜单直调会话实现"），这一格会**静默落下去**（预览那一格本来就允许没有会话时
     先落下），账上还会多一行 —— 那两条都让这一条红。
@@ -625,7 +625,7 @@ class TheRowLandsOnTheOperatorAndNotOnTheSessionItselfTest(unittest.TestCase):
         self.assertEqual(step["op"], "trigger:mmdm_action_view_preview_real_time", step["raw"])
         self.assertEqual((step["ok"], step["status"]), ("0", "refused"),
                          "with no session this row has to end as a NAMED refusal (that is what the operator's"
-                         " own poll says): %s" % step["raw"])
+                         " own context rule says): %s" % step["raw"])
         self.assertEqual(step["command"], "set_preview", step["raw"])
         self.assertIn("no session", step["message"], step["raw"])
         self.assertIn("set_preview", step["message"], step["raw"])

@@ -131,7 +131,7 @@ def edit_call(entry, output_path):
 
 
 class TheScriptFrontEndAsksTheOperator(unittest.TestCase):
-    """Python 前端：它不自己判断「这个算子在这儿能不能用」，问算子的 poll。"""
+    """Python 前端：它不自己判断「这个算子在这儿能不能用」，问算子的上下文规则。"""
 
     def test_the_positive_control_writes_the_product(self):
         out = os.path.join(TMP, "control.vmd")
@@ -151,7 +151,7 @@ class TheScriptFrontEndAsksTheOperator(unittest.TestCase):
                               "import mmdm\n" + edit_call("invoke_operator", out) + "\n")
         proc = run_mmdm("-b", "--python", script)
         self.assertEqual(proc.returncode, 2,
-                         "the poll refusal has to be exit code 2 (a refusal = nothing was done):\n%s" % text_of(proc))
+                         "the context refusal has to be exit code 2 (a refusal = nothing was done):\n%s" % text_of(proc))
         self.assertFalse(os.path.exists(out),
                          "the refused call left a product behind (not even half a file is allowed): %s" % out)
         self.assertIn("refusing", text_of(proc),
@@ -238,11 +238,11 @@ class TheRegistryAsksAndRefuses(unittest.TestCase):
                       "no session is a named reason of its own: ",
                       "no constraint graph is a named reason of its own: ",
                       "the three missing-context reasons are three different sentences",
-                      "a complete context makes both polls say yes"):
+                      "a complete context makes both context rules say yes"):
             self.assert_ran(check)
 
-    def test_a_poll_that_says_no_is_exit_two_and_nothing_happened(self):
-        for check in ("a poll that says no exits 2 with exactly that one line: ",
+    def test_a_context_rule_that_says_no_is_exit_two_and_nothing_happened(self):
+        for check in ("a context rule that says no exits 2 with exactly that one line: ",
                       "the refused call recorded nothing and changed no byte of the session"):
             self.assert_ran(check)
 
@@ -252,13 +252,13 @@ class TheRegistryAsksAndRefuses(unittest.TestCase):
                       "execute and invoke through the one call API still produce the same bytes"):
             self.assert_ran(check)
 
-    def test_a_copied_context_is_usable_and_cannot_get_around_the_poll(self):
+    def test_a_copied_context_is_usable_and_cannot_get_around_the_context_rules(self):
         for check in ("a copied context carries the changed field and the host's context is untouched",
-                      "a copy of a session-less context is still refused (no override back door around the poll)"):
+                      "a copy of a session-less context is still refused (no override back door around the context rules)"):
             self.assert_ran(check)
 
     def test_the_declared_sets_are_what_the_registry_reports(self):
-        for check in ("exactly these entries declare a poll (",
+        for check in ("exactly these entries answer whether the context is enough (",
                       "exactly the entries that write edit data declare it (",
                       "exactly the acceptance instruments are internal (",
                       "one status -> exit code table (0 judged yes / 1 judged no / 2 refused / 3 no entry)"):

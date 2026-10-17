@@ -98,16 +98,16 @@ long long process_id()
 //   它），所以这里不另建名单 —— 事务开不开、要不要重算，跟着声明走。
 bool declares_edit_writes(const std::string& name)
 {
-    const mmdm::Operator* declaration = mmdm::Registry::instance().find(name);
-    return declaration != nullptr && declaration->writes_edit_data;
+    const mmdm::Operator* op = mmdm::Registry::instance().find(name);
+    return op != nullptr && op->declaration.writes_edit_data;
 }
 
 //   同一条规矩的另一半：这条算子的答案带不带**数据那一半**。问的是同一份注册表声明
 //   （--api-json 报的也是它），所以这里不另建名单 —— 端口不该自己知道"哪些算子带数据"。
 bool declares_data_answer(const std::string& name)
 {
-    const mmdm::Operator* declaration = mmdm::Registry::instance().find(name);
-    return declaration != nullptr && declaration->answer_carries_data;
+    const mmdm::Operator* op = mmdm::Registry::instance().find(name);
+    return op != nullptr && op->declaration.answer_carries_data;
 }
 
 //   「谁的」= 对端地址：这个端口**没有鉴权**，所以一条请求的身份只能是它那条连接（序号 + 地址）。

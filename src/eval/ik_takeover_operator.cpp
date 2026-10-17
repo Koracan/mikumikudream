@@ -424,8 +424,8 @@ OperatorResult run_ik_takeover_execute(const Params& params) {
 }  // namespace
 
 Operator make_ik_takeover_operator() {
-    Operator op;
-    op.name = "ik_takeover";
+    Operator op{"ik_takeover", {kWayExecute | kWayInvoke, /*writes_edit_data=*/true,
+                                /*answer_carries_data=*/false, OperatorVisibility::Visible}};
     op.summary =
         "mark frames of a constraint graph as taken over (optionally moving that frame's IK goal) without touching the motion";
     //   适用域那两格写的是"这条参数属于哪一条路的表"：两条路都在**这一条算子**自己的表里（一份声明
@@ -446,8 +446,8 @@ Operator make_ik_takeover_operator() {
         {"chain", false, true,
          "which chain this takeover is about (the window's grab-the-IK-bone-handle gesture): the IK bone's own name, a constraint name, or a constraint index. Only that gesture uses it", "", ParamType::Text, kWayExecute | kWayInvoke},
     };
-    declare_context(op, kNeedsWindow | kNeedsSession | kNeedsIkConstraintGraph);   // poll 与 --api-json 读的那几位是同一个值
-    op.writes_edit_data = true;
+    //   要哪几样交互上下文：机读出口（--api-json）报的就是这几位，而安装期正是拿它合成上下文的规则。
+    op.context_requirements = kNeedsWindow | kNeedsSession | kNeedsIkConstraintGraph;
     op.execute = [](const Params& params) { return run_ik_takeover_execute(params); };
     op.invoke = [](const Params& params, InteractionContext& ctx) { return run_ik_takeover_invoke(params, ctx); };
     return op;

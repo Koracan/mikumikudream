@@ -31,7 +31,7 @@ const std::vector<SessionDecl>& session_decls() {
     static const std::string digest_preview_names = preview_names + ",None";
     static const std::vector<SessionDecl> table = {
         //   四条点名读数各一条算子：名字就是这一行的 name —— "点名"就是点这条算子的名字，不给算子
-        //   结果加"可选块"那一维。名字住在**这一列**（注册、poll 里的具名拒绝与机读出口都从同一张
+        //   结果加"可选块"那一维。名字住在**这一列**（注册、上下文规则里的具名拒绝与机读出口都从同一张
         //   表长出来），所以"有哪几条读数"没有第二份名单。读状态那一条的上下文是 None：它答的是
         //   那份会话状态文档本身，不必先有一个现成的会话（"还没有会话"也在那份文档里）。
         {"state", {}, "the live state of this session, read now (not a cached copy)",

@@ -211,8 +211,8 @@ RestDiff diff_rest_origins(const RestOrigins& current, const RestOrigins& refere
 //   这一条算子的工厂在 mmdm 那一层是外部的：本模块的清单住在另一个翻译单元，它按名字取这一条（它
 //   用到的辅助函数仍留在这个文件里的匿名命名空间中）。
 Operator make_physics_probe_operator() {
-    Operator op;
-    op.name = "physics_probe";
+    Operator op{"physics_probe", {kWayExecute, /*writes_edit_data=*/false, /*answer_carries_data=*/false,
+                                  OperatorVisibility::Visible}};
     op.summary = "self-check: step the physics world frame by frame and write what the bodies and the physics bones did";
     op.params = {
         {"synthetic", false, true,
@@ -284,7 +284,7 @@ Operator make_physics_probe_operator() {
         {"bones", false, true, "on (default) = the per-frame dump carries the bone poses too; off = it carries the rigid bodies only", "", ParamType::Switch},
     };
     // 声明本身也是"哪些 flag 在这个组合下没有效果"的**唯一**出处，不再有 CLI 前端那份 if/else。
-    op.flag_scope_error = physics_probe_flag_scope_error;
+    op.rules_of_the_way = physics_probe_flag_scope_error;
     op.execute = [](const Params& params) -> OperatorResult {
         std::vector<std::string> log;
         const auto fail = [&log](const std::string& message) {

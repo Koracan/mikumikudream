@@ -444,8 +444,8 @@ OperatorResult run_motion_restore_invoke(const Params& params, InteractionContex
 }  // namespace
 
 Operator make_motion_set_key_operator() {
-    Operator op;
-    op.name = "motion_set_key";
+    Operator op{"motion_set_key", {kWayExecute | kWayInvoke, /*writes_edit_data=*/true,
+                                   /*answer_carries_data=*/false, OperatorVisibility::Visible}};
     op.summary =
         "insert or replace one bone key at (--bone, --frame), leaving every other key untouched";
     //   适用域那两格写的是"这条参数属于哪一条路的表"：这两条路都在**这一条算子**自己的表里（一份
@@ -467,9 +467,9 @@ Operator make_motion_set_key_operator() {
         {"rotation", false, true,
          "x,y,z,w quaternion in VMD order, written exactly as given: a degenerate quaternion is refused and one that is not unit length is only warned about. On a new key the translation is taken from the motion's value at that frame. A bone whose rotation comes from the model's own IK at that frame is refused: key the IK bone's handle instead, or fold the segment into plain FK", "", ParamType::Numbers, kWayExecute | kWayInvoke},
     };
-    op.flag_scope_error = motion_set_key_flag_scope_error;
-    declare_context(op, kNeedsWindow | kNeedsSession);   // poll 与 --api-json 读的那几位是同一个值
-    op.writes_edit_data = true;
+    op.rules_of_the_way = motion_set_key_flag_scope_error;
+    //   要哪几样交互上下文：机读出口（--api-json）报的就是这几位，而安装期正是拿它合成上下文的规则。
+    op.context_requirements = kNeedsWindow | kNeedsSession;
     op.execute = [](const Params& params) { return run_motion_edit_execute(BoneKeyEditKind::Set, params); };
     op.invoke = [](const Params& params, InteractionContext& ctx) {
         return run_motion_edit_invoke(BoneKeyEditKind::Set, params, ctx);
@@ -478,8 +478,8 @@ Operator make_motion_set_key_operator() {
 }
 
 Operator make_motion_delete_key_operator() {
-    Operator op;
-    op.name = "motion_delete_key";
+    Operator op{"motion_delete_key", {kWayExecute | kWayInvoke, /*writes_edit_data=*/true,
+                                      /*answer_carries_data=*/false, OperatorVisibility::Visible}};
     op.summary =
         "delete one bone key at (--bone, --frame), leaving every other key untouched";
     op.params = {
@@ -489,8 +489,8 @@ Operator make_motion_delete_key_operator() {
         {"bone", true, true, "the bone name, matched the way MMD matches it", "", ParamType::Text, kWayExecute | kWayInvoke},
         {"frame", true, true, "the frame whose key is deleted (0 up to the motion's last frame)", "", ParamType::Integer, kWayExecute | kWayInvoke},
     };
-    declare_context(op, kNeedsWindow | kNeedsSession);   // poll 与 --api-json 读的那几位是同一个值
-    op.writes_edit_data = true;
+    //   要哪几样交互上下文：机读出口（--api-json）报的就是这几位，而安装期正是拿它合成上下文的规则。
+    op.context_requirements = kNeedsWindow | kNeedsSession;
     op.execute = [](const Params& params) { return run_motion_edit_execute(BoneKeyEditKind::Delete, params); };
     op.invoke = [](const Params& params, InteractionContext& ctx) {
         return run_motion_edit_invoke(BoneKeyEditKind::Delete, params, ctx);
@@ -499,8 +499,9 @@ Operator make_motion_delete_key_operator() {
 }
 
 Operator make_motion_restore_record_operator() {
-    Operator op;
-    op.name = kMotionRestoreRecordOperatorName;
+    Operator op{kMotionRestoreRecordOperatorName, {kWayInvoke, /*writes_edit_data=*/true,
+                                                   /*answer_carries_data=*/false,
+                                                   OperatorVisibility::Visible}};
     op.summary =
         "put one recorded bone key back exactly as it was recorded";
     //   同上：这一条只有交互那条路，所以五个参数的适用域都是它 —— "哪条路都不履行它"这个意思这一套
@@ -512,9 +513,9 @@ Operator make_motion_restore_record_operator() {
         {"motion", false, true, "not accepted by the window: it takes the motion from the session", "", ParamType::Text, kWayInvoke},
         {"output", false, true, "not accepted by the window: it leaves saving to the host", "", ParamType::Text, kWayInvoke},
     };
-    // execute 位**故意留空**（invoke-only）：CLI 走 run_operator 会得到 RunStatus::NoExecute（rc=3）。
-    declare_context(op, kNeedsWindow | kNeedsSession);   // poll 与 --api-json 读的那几位是同一个值
-    op.writes_edit_data = true;
+    // 无头那一条路**故意不声明**（invoke-only）：CLI 走 run_operator 会得到 RunStatus::NoExecute（rc=3）。
+    //   要哪几样交互上下文：机读出口（--api-json）报的就是这几位，而安装期正是拿它合成上下文的规则。
+    op.context_requirements = kNeedsWindow | kNeedsSession;
     op.invoke = [](const Params& params, InteractionContext& ctx) {
         return run_motion_restore_invoke(params, ctx);
     };

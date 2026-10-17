@@ -34,8 +34,8 @@ std::string compiler_text() {
 }  // namespace
 
 Operator make_version_operator() {
-    Operator op;
-    op.name = "version";
+    Operator op{"version", {kWayExecute, /*writes_edit_data=*/false, /*answer_carries_data=*/false,
+                            OperatorVisibility::Visible}};
     op.summary = "print the tool version, the compiler it was built with, and the physics engine version";
     op.params = {};
     op.execute = [](const Params&) -> OperatorResult {

@@ -46,8 +46,10 @@ int main() {
         }
     }
 
-    //   装完之后注册表长什么样：名字、哪几条路有实现函数、声明的上下文那几位、可见性、写不写编辑数据、
-    //   答案带不带数据、参数几条。名字序由注册表自己给（出口也照它排），这里不另排一份。
+    //   装完之后注册表长什么样：名字、哪几条路有实现函数、声明的上下文那几位，以及声明里那四样（名字
+    //   那一格、可见性、写不写编辑数据、答案带不带数据）。**路那一格读的是实现函数**（"哪几条路上真的
+    //   有东西"），与声明说的那几条在安装期对过（对不上就进问题清单）—— 所以这一行同时是"声明说的"与
+    //   "装出来的"两向对账的那一半。名字序由注册表自己给（出口也照它排），这里不另排一份。
     const mmdm::Registry& registry = mmdm::Registry::instance();
     for (const std::string& name : registry.names()) {
         const mmdm::Operator* op = registry.find(name);
@@ -56,8 +58,9 @@ int main() {
                     " answer_carries_data=%d params=%zu\n",
                     name.c_str(), ways_of(op->execute != nullptr, op->invoke != nullptr),
                     op->context_requirements,
-                    op->visibility == mmdm::OperatorVisibility::Internal ? "internal" : "visible",
-                    op->writes_edit_data ? 1 : 0, op->answer_carries_data ? 1 : 0, op->params.size());
+                    op->declaration.visibility == mmdm::OperatorVisibility::Internal ? "internal" : "visible",
+                    op->declaration.writes_edit_data ? 1 : 0, op->declaration.answer_carries_data ? 1 : 0,
+                    op->params.size());
     }
     return 0;
 }

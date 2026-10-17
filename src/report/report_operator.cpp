@@ -234,8 +234,8 @@ void push_json_failure(OperatorResult& result, const std::string& mode, const st
 }  // namespace
 
 Operator make_report_operator() {
-    Operator op;
-    op.name = "report";
+    Operator op{"report", {kWayExecute, /*writes_edit_data=*/false, /*answer_carries_data=*/false,
+                           OperatorVisibility::Visible}};
     op.summary = "read, verify, compare or write a manifest.json (the record of what a bake read and wrote)";
     op.params = {
         {"manifest", false, true, "print a readable summary of this manifest.json. Only --format is honoured; any other flag is refused instead of being ignored", "", ParamType::Text},
@@ -281,7 +281,7 @@ Operator make_report_operator() {
         {"stamp", false, true,
          "only --compose, --artifacts and --write-manifest: off (default) = no timestamp; on = also write generated_at_utc (for people, never part of the determinism check)", "", ParamType::Switch},
     };
-    op.flag_scope_error = report_flag_scope_error;
+    op.rules_of_the_way = report_flag_scope_error;
     op.execute = [](const Params& params) -> OperatorResult {
         OperatorResult result;
 

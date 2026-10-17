@@ -848,7 +848,7 @@ void AppSession::use_the_session_actions(mmdm::SessionActions &actions) {
 
 //   一次算子调用借的那份交互上下文：摆在上下文里的每一格只有一处代码（session/session_borrow.cpp
 //   的 SessionBorrow），这里只是**会话自己那条借条**（界面层那一份借的是它自己那条绑条，两条借的
-//   是同一处实现、借的是同一个会话）。没交过会话动作实现时那一格是空的：算子自己的 poll 据此
+//   是同一处实现、借的是同一个会话）。没交过会话动作实现时那一格是空的：算子自己的上下文规则据此
 //   具名拒绝 —— 空是**一个答复**（这个前端没有能动的会话），不是没填的字段。
 void AppSession::borrow_interaction_context(const std::string &operator_name,
                                             mmdm::InteractionContext *context) {

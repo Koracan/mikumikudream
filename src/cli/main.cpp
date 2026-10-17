@@ -93,7 +93,7 @@ void print_usage(std::ostream& os) {
         // 「内部」的唯一语义：**不进这份清单**（它照样注册、照样可被调用，`--help <内部>` 照样给
         // 它完整参数表 —— 验收器械要能调）。可见性是算子自己的声明，这里只读它，
         // 不另列一张手抄的名字表。
-        if (op->visibility != mmdm::OperatorVisibility::Visible) continue;
+        if (op->declaration.visibility != mmdm::OperatorVisibility::Visible) continue;
         os << "  " << name << "\n        " << op->summary << "\n";
     }
 }

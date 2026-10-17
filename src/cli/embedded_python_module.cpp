@@ -346,8 +346,8 @@ PyObject* make_result_dict(const std::string& name, const OperatorResult& result
     //   交出去的是**解析好的对象**，不是那段文本 —— 那条数据那一半走的是**同一处**解析
     //   （parse_one_json_object），所以"这段不是一份 JSON 对象"在每个出口都是同一句具名拒绝。
     if (answer_ran) {
-        const Operator* declaration = Registry::instance().find(name);
-        if (declaration != nullptr && declaration->answer_carries_data) {
+        const Operator* the_operator = Registry::instance().find(name);
+        if (the_operator != nullptr && the_operator->declaration.answer_carries_data) {
             PyObject* data = parse_one_json_object(name, result.data_json);
             if (data == nullptr) {
                 Py_DECREF(dict);
@@ -437,7 +437,7 @@ PyObject* py_execute_operator(PyObject* /*self*/, PyObject* args, PyObject* kwar
 }
 
 // 交互入口 = 同一条注册表 API，只是把「用哪条执行路径」这一次调用的参数取成 invoke。
-// 前端不自己判断「这个算子在这儿能不能用」：问算子自己的 poll，答否就是一次具名拒绝。
+// 前端不自己判断「这个算子在这儿能不能用」：问算子自己那一条上下文规则，答否就是一次具名拒绝。
 PyObject* py_invoke_operator(PyObject* /*self*/, PyObject* args, PyObject* kwargs) {
     if (PyTuple_Size(args) != 1 || !PyUnicode_Check(PyTuple_GetItem(args, 0))) {
         PyErr_SetString(PyExc_TypeError, "invoke_operator(name, **params): name must be the only positional str");
@@ -452,7 +452,7 @@ PyObject* py_invoke_operator(PyObject* /*self*/, PyObject* args, PyObject* kwarg
     //   这一次调用借的那份上下文：**有会话绑定的前端**（窗口控制台 / 脚本入口）从那次绑定借一份
     //   —— 哪几格由 session/session_borrow.cpp 那一处说，控制端口的 invoke 路借的是同一个地方，所以
     //   一个算子在两条路上看到的是同一个答复。没有绑定的那一侧（命令行那个程序）传空指针，那是
-    //   "这个前端没有窗口"这个答复，算子自己的 poll 照旧具名拒绝。
+    //   "这个前端没有窗口"这个答复，算子自己的上下文规则照旧具名拒绝。
     //   「这一段脚本点了名没有」（端口那条收尾据此把窗口推给会话）在这里交给前端：判定"哪几条
     //   点名要外观"只有一处（gui/session_executor.cpp 的 names_the_appearance），而只有**脚本**
     //   那条路问它 —— 端口自己那条 run_operator 不算（那条路径默认什么都不算，也就不会把"点了名"

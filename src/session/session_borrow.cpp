@@ -14,8 +14,8 @@ void borrow_session_for_operator(const std::string &operator_name, TimelineSessi
     //   "没有图"与"有图"是两件事，不许拿一份空图顶替。
     ctx->scene_read = &session->scene();
     ctx->ik_graph_read = session->has_ik_graph() ? &session->ik_graph() : nullptr;
-    const Operator *declaration = Registry::instance().find(operator_name);
-    if (declaration == nullptr || !declaration->writes_edit_data) return;
+    const Operator *op = Registry::instance().find(operator_name);
+    if (op == nullptr || !op->declaration.writes_edit_data) return;
     //   写的人：拿到可变引用本身就是"这份数据可能变" ⇒ 那两扇门各自记一笔（漏记一次就是拿旧数据的
     //   答案冒充这一份的答案）。
     ctx->scene = &session->scene_for_write_back();

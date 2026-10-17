@@ -47,8 +47,8 @@ bool write_text_file(const std::string& path, const std::string& text, std::stri
 }  // namespace
 
 Operator make_ik_graph_from_model_operator() {
-    Operator op;
-    op.name = "ik_graph_from_model";
+    Operator op{"ik_graph_from_model", {kWayExecute, /*writes_edit_data=*/false,
+                                        /*answer_carries_data=*/false, OperatorVisibility::Visible}};
     op.summary =
         "derive one IK constraint for every enabled IK bone of a model and write them as a constraint graph";
     op.params = {

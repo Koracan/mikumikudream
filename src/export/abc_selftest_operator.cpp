@@ -234,8 +234,8 @@ bool write_expected_json(const std::string& path, const AbcMeshSpec& spec, const
 }  // namespace
 
 Operator make_abc_selftest_operator() {
-    Operator op;
-    op.name = "abc_selftest";
+    Operator op{"abc_selftest", {kWayExecute, /*writes_edit_data=*/false, /*answer_carries_data=*/false,
+                                 OperatorVisibility::Visible}};
     op.summary = "self-check: write a mesh (built-in, or a model's rest pose) to .abc and dump the vertices it should have";
     op.params = {
         {"output", true, true, "path of the .abc file to write (Ogawa, one sample per 1/30 s)", "", ParamType::Text},

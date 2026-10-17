@@ -93,7 +93,7 @@ public:
 };
 
 
-// 算子自己声明的那三件事（poll / 可见性 / 写编辑数据）以及「执行路径是一次调用的参数」：
+// 算子自己声明的那几件事（上下文的规则 / 可见性 / 写编辑数据）以及「执行路径是一次调用的参数」：
 // 全部在这里判，判的是行为与集合，不是措辞。
 void operator_declarations(const std::string& model_path, const std::string& motion_path,
                            const mmdm::Params& base_params, const std::string& out_dir) {
@@ -131,27 +131,29 @@ void operator_declarations(const std::string& model_path, const std::string& mot
           "decl: the interactive entries are in the registry");
 
     // 三件声明：集合是双向的（白名单 ⊆ 候选 + 候选 ⊆ 白名单）。
-    std::vector<std::string> declared_poll;
+    std::vector<std::string> declared_context_rule;
     std::vector<std::string> declared_editors;
     std::vector<std::string> declared_internal;
     for (const std::string& name : mmdm::Registry::instance().names()) {
         const mmdm::Operator* op = mmdm::Registry::instance().find(name);
-        if (op->poll) declared_poll.push_back(name);
-        if (op->writes_edit_data) declared_editors.push_back(name);
-        if (op->visibility == mmdm::OperatorVisibility::Internal) declared_internal.push_back(name);
+        //   上下文的规则那一格是**装完之后**的那一条（安装期把"要什么上下文"与算子自己那一条接起来的
+        //   结果）：它非空就意味着这一条入口答得出"这个上下文够不够"。
+        if (op->preflight.rules_of_the_context) declared_context_rule.push_back(name);
+        if (op->declaration.writes_edit_data) declared_editors.push_back(name);
+        if (op->declaration.visibility == mmdm::OperatorVisibility::Internal) declared_internal.push_back(name);
     }
-    //   这两份**不是**同一份：声明了 poll 的都是要交互上下文的入口，而"改编辑数据"是另一件事 ——
-    //   摘要算子也要一个会话（它也声明 poll），但它一个字节都不写。
+    //   这两份**不是**同一份：声明了上下文规则的都是要交互上下文的入口，而"改编辑数据"是另一件事 ——
+    //   摘要算子也要一个会话（它也有上下文规则），但它一个字节都不写。
     //
     //   会话上那一族动作**也是**要交互上下文的入口（它们要一个窗口的会话），而"哪些行有算子面"
     //   读的是算子层那一张声明表本身：这里再抄一份名单就是第二份会漂的名单，而那张表就是这一族
     //   唯一的声明。
-    std::vector<std::string> want_poll = {"content_digest", "ik_takeover", "motion_delete_key",
-                                          "motion_restore_record", "motion_set_key"};
+    std::vector<std::string> want_context_rule = {"content_digest", "ik_takeover", "motion_delete_key",
+                                                  "motion_restore_record", "motion_set_key"};
     for (const mmdm::SessionDecl& row : mmdm::session_decls()) {
-        if (row.face_note.empty()) want_poll.push_back(row.name);
+        if (row.face_note.empty()) want_context_rule.push_back(row.name);
     }
-    std::sort(want_poll.begin(), want_poll.end());
+    std::sort(want_context_rule.begin(), want_context_rule.end());
     const std::vector<std::string> want_editors = {"ik_takeover", "motion_delete_key",
                                                    "motion_restore_record", "motion_set_key"};
     //   内部入口那一份（注册表按名字序报，所以这里也是名字序）：四条自检用的验收器械
@@ -159,7 +161,9 @@ void operator_declarations(const std::string& model_path, const std::string& mot
     //   带来的这一份注册表因此是这五条）。
     const std::vector<std::string> want_internal = {"beat_schedule", "gizmo_dump", "ik_takeover_probe",
                                                    "timeline_dump", "viewport_dump"};
-    check(declared_poll == want_poll, "decl: exactly these entries declare a poll (" + join(declared_poll) + ")");
+    check(declared_context_rule == want_context_rule,
+          "decl: exactly these entries answer whether the context is enough ("
+              + join(declared_context_rule) + ")");
     check(declared_editors == want_editors,
           "decl: exactly the entries that write edit data declare it (" + join(declared_editors) + ")");
     check(declared_internal == want_internal,
@@ -203,7 +207,7 @@ void operator_declarations(const std::string& model_path, const std::string& mot
           "decl: the three missing-context reasons are three different sentences");
     check(mmdm::poll_operator("motion_set_key", edit_params, mmdm::Way::Invoke, &full).empty() &&
               mmdm::poll_operator("ik_takeover", takeover_params, mmdm::Way::Invoke, &full).empty(),
-          "decl: a complete context makes both polls say yes");
+          "decl: a complete context makes both context rules say yes");
 
     // 答否 = 拒绝 = 什么都没做：退出码 2、没跑算子、一个字节都没动。
     const std::vector<std::uint8_t> before_refusal = session_bytes(scene.models[0], camera);
@@ -217,7 +221,7 @@ void operator_declarations(const std::string& model_path, const std::string& mot
               !refused_result.ok && refused_result.refused && refused_result.refusal == no_session &&
               refused_result.log.size() == 1 && refused_result.log.front() ==
               mmdm::log_line(mmdm::LogLevel::Fail, no_session) && problem == no_session,
-          "decl: a poll that says no exits 2 with exactly that one line: " + problem);
+          "decl: a context rule that says no exits 2 with exactly that one line: " + problem);
     check(journal.records.empty() && session_bytes(scene.models[0], camera) == before_refusal,
           "decl: the refused call recorded nothing and changed no byte of the session");
 
@@ -252,7 +256,7 @@ void operator_declarations(const std::string& model_path, const std::string& mot
     mmdm::InteractionContext empty_copy = mmdm::context_copy_at_frame(no_scene, 3);
     check(empty_copy.scene == nullptr &&
               !mmdm::poll_operator("motion_set_key", edit_params, mmdm::Way::Invoke, &empty_copy).empty(),
-          "decl: a copy of a session-less context is still refused (no override back door around the poll)");
+          "decl: a copy of a session-less context is still refused (no override back door around the context rules)");
 }
 
 }  // namespace

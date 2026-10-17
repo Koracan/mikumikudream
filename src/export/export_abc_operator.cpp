@@ -177,8 +177,8 @@ std::string file_stem(const std::string& path) {
 }  // namespace
 
 Operator make_export_abc_operator() {
-    Operator op;
-    op.name = "export_abc";
+    Operator op{"export_abc", {kWayExecute, /*writes_edit_data=*/false, /*answer_carries_data=*/false,
+                               OperatorVisibility::Visible}};
     op.summary = "evaluate a model and write the deformed mesh frame by frame as Alembic (.abc), plus a manifest";
     op.params = {
         {"model", true, true, "PMX model to read (the only model exported)", "", ParamType::Text},

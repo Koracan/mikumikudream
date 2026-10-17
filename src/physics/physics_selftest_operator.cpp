@@ -70,10 +70,10 @@ bool parse_int(const std::string& text, int& out) {
 }  // namespace
 
 Operator make_physics_selftest_operator() {
-    Operator op;
-    op.name = "physics_selftest";
+    Operator op{"physics_selftest", {kWayExecute, /*writes_edit_data=*/false,
+                                     /*answer_carries_data=*/false, OperatorVisibility::Visible}};
     op.summary = "self-check: one body drops and comes to rest under MMD gravity";
-    // 本算子**故意不声明** op.flag_scope_error。--profile 是"点名 WARN"
+    // 本算子**故意不声明** op.rules_of_the_way。--profile 是"点名 WARN"
     // （证据：tests/test_01_cli.py:116/126/175 断言 rc=0），声明成拒绝会把它变成 rc=2。
     // 由 execute 自己发 WARN —— 这里不是"第二张会漂的清单"，而是"本条按 WARN 处理"的决定本身。
     op.params = {

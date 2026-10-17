@@ -46,8 +46,8 @@ bool write_text_file(const std::string& path, const std::string& text, std::stri
 }  // namespace
 
 Operator make_fk_to_ik_operator() {
-    Operator op;
-    op.name = "fk_to_ik";
+    Operator op{"fk_to_ik", {kWayExecute, /*writes_edit_data=*/false, /*answer_carries_data=*/false,
+                             OperatorVisibility::Visible}};
     op.summary =
         "build an IK constraint graph for a motion's bone chain without changing a single key";
     op.params = {

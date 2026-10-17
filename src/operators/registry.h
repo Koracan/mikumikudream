@@ -170,41 +170,110 @@ enum ContextRequirement : unsigned {
     kNeedsIkConstraintGraph = 1u << 2,
 };
 
+// 一次调用**停在哪一处**。三个问法（RunStatus / InvokeStatus / CallStatus）说的是同一件事（只是执行路
+// 那一位不同），而这一份是完整的那个：退出码那一份映射读的就是它，另两个由 call_status_for 翻过来。
+enum class CallStatus {
+    Ran,               // 跑过了；判得怎么样在 out.ok 里，是不是一次拒绝在 out.refused 里
+    UnknownOperator,   // 注册表里没有这个名字                    -> 拒绝
+    InvalidParams,     // 参数表校验没过 / 参数属于另一条路        -> 拒绝
+    FlagScopeRefused,  // 算子自己那条规则不接受这个 flag 组合     -> 拒绝
+    ContextRefused,    // 上下文的规则说这个上下文里不能跑         -> 拒绝
+    NoExecute,         // 这个算子没有无头 execute()              -> 这个前端没有这条入口
+    NoInvoke,          // 这个算子没有交互入口（只 execute）       -> 这个前端没有这条入口
+};
+
+//   声明里那**四样**：有哪几条路、改不改编辑数据、答案带不带数据、可见还是内部。
+//
+//   为什么收成一个小结构、而且**没有默认构造**：这四样从前各有一个缺省值，忘写不报错 —— 于是"这条
+//   算子在哪个前端有入口""它是内部器械还是用户能力"由谁记得住决定。现在四格只有这一个构造函数，
+//   少写一格就是编译错误（tests/test_142_operators_install.cpp 把装完的四格逐条打出来，判据按行与
+//   改之前那份读数对账）。
+struct OperatorDeclaration {
+    OperatorDeclaration(Ways the_ways, bool the_writes_edit_data, bool the_answer_carries_data,
+                        OperatorVisibility the_visibility)
+        : ways(the_ways),
+          writes_edit_data(the_writes_edit_data),
+          answer_carries_data(the_answer_carries_data),
+          visibility(the_visibility) {}
+
+    //   这个入口有哪几条路（kWayExecute / kWayInvoke 的按位或，至少一位）。它与"实现函数在哪儿"是两件
+    //   事：安装期把两者对一次（声明的路与实现函数一致），于是"合成时丢了一半"进问题清单，而不是等到
+    //   某条对账才现形。
+    Ways ways;
+    //   这次调用改不改编辑数据（宿主据此决定要不要留一条撤销、借不借可变那份场景）。
+    bool writes_edit_data;
+    //   这条算子的答案**带不带数据那一半**（OperatorResult::data_json）。声明住在这里、不住在前端：
+    //   前端各列一张"哪些算子带数据"的名单，那就有两张会漂的名单；而这件事的**唯一**出处就是这一格
+    //   —— Python 出口与端口照它决定交不交那一格，机读出口（--api-json）报的也是它。
+    bool answer_carries_data;
+    //   可见还是内部：内部入口不进命令行的清单与搜索，但照样注册、照样可被调用（判据要能调它们）。
+    OperatorVisibility visibility;
+};
+
+//   一次「路的规则」的答复：why 空 = 这条路没话说（status 是 Ran）；非空 = **一行**具名理由，而
+//   status 说这一句落在哪一档 —— FlagScopeRefused（算子自己那一条规则说的）或者 InvalidParams
+//   （框架那句"这个参数属于另一条路"说的）。
+//
+//   为什么两格必须一起回来：合成之后这条规则有**两个来源**，而四个前端读的那一档不是措辞的函数
+//   （Python 面照它挑 InvalidParamsError / FlagScopeError，编辑缝照它写 invalid-params /
+//   flag-scope-refused）—— 从措辞里猜就是把那件事交给运气。
+struct WayRuleAnswer {
+    CallStatus status = CallStatus::Ran;
+    std::string why;
+};
+
+//   前置判定：**一个结构、两个成员**。框架按冻结顺序各问**一次**（见下面"顺序"那一段），而合成的
+//   那一步只发生在**安装期**（src/registration/registration.cpp）：由"有哪几条路"与"要什么上下文"
+//   把算子自己写的那两半与框架那两半各接成一条。收进注册表之后只读 —— 调用点不再自己拼顺序。
+//
+//   为什么不是一个闭包被问两次：参数的适用域必须发生在"有没有这条入口"**之前**，上下文的规则在它
+//   **之后**；两个成员各自装着一条完整的话（各自的两半在安装期就接好了），调用点只按顺序各问一次。
+struct OperatorPreflight {
+    //   这条路要不要这个参数、值之间的组合成不成立。
+    std::function<WayRuleAnswer(const Params&, Way)> rules_of_the_way;
+    //   这个上下文够不够。只在交互那条路上问（execute 本来就不需要交互上下文）。
+    std::function<std::string(const Params&, const InteractionContext*)> rules_of_the_context;
+};
+
 struct Operator {
+    //   名字与那四样一起进来：一个 Operator **不可能**没有声明（见上面 OperatorDeclaration）。
+    Operator(std::string op_name, OperatorDeclaration the_declaration)
+        : name(std::move(op_name)), declaration(the_declaration) {}
+
     std::string name;
     std::string summary;
     std::vector<OperatorParam> params;
 
-    // 算子自己声明的三件事，前端不再各猜一遍：可不可见、这次调用改不改编辑数据
-    // （宿主据此决定要不要留一条撤销）、以及在这个上下文里能不能跑。
-    OperatorVisibility visibility = OperatorVisibility::Visible;
-    bool writes_edit_data = false;
-    //   这条算子的答案**带不带数据那一半**（OperatorResult::data_json）。声明住在这里、不住在
-    //   前端：前端各列一张"哪些算子带数据"的名单，那就有两张会漂的名单；而这件事的**唯一**出处
-    //   就是算子自己这一格 —— Python 出口与端口照它决定交不交那一格，机器可读的出口
-    //   （--api-json）报的也是它。默认 false：没声明的算子那一格一格都没有，行为逐字节不变。
-    bool answer_carries_data = false;
-    // poll：空串 = 能跑；非空 = **一行**具名理由（点名缺什么），且**不执行**
-    // （拒绝 = 什么都没做）。它只在 invoke 路径上被问：execute 本来就不需要交互上下文。
-    std::function<std::string(const Params&, const InteractionContext*)> poll;
-    // 「我需要交互上下文的哪几样」那几**位**（ContextRequirement 的按位或）。机器可读的出口
-    //（--api-json）要报的就是它，而 poll 是个闭包、读不出它 ⇒ 这里存一份。**唯一的写法是
-    // declare_context()**：它同时填这两个字段，于是「poll 问的」与「出口报的」不可能漂成两份。
+    //   声明的四样：有哪几条路、改不改编辑数据、答案带不带数据、可见还是内部。每一格都必须写。
+    OperatorDeclaration declaration;
+
+    //   它要交互上下文的哪几**位**（ContextRequirement 的按位或）。机读出口（--api-json）报的就是
+    //   它；单列在四样之外：那四样说的是"这条算子是什么"，这几位说的是"它要什么上下文"—— 而安装期
+    //   正是拿这几位去合成 rules_of_the_context。
     unsigned context_requirements = 0;
 
-    // 声明写在每个算子自己的工厂里（make_*_operator()）——"我接受哪些 flag"是**算子的事实**，
-    // 不是命令行前端的事实。表本身只有一份：src/core/flag_scope.{h,cpp}（mmdm_core，所有人的依赖）。
-    // ok=false + 一行 [FAIL]，**不进入那一跑**（拒绝 = 什么都没做）。
+    //   ---- 声明里那两条规则，属于算子**自己**的那一半（可以没有；空 = 这一半没话说）----
+    //   它们写在每个算子自己的工厂里（make_*_operator()）——"我接受哪些 flag、我要什么样的上下文"
+    //   是**算子的事实**，不是前端的事实。框架那一半由安装期接上来（见下面 preflight）。
     //
-    // **按路**问：第二个参数是这一跑的路径。两族规则在这里合流，而它们要的答案不一样：
+    //   路的规则这一半**按路**问（第二个参数是这一跑的路）：
     //   * "这几个 flag 放在一起没有效果，绿色码会被读成一次从来没发生的事"——**值的组合**那一族
-    //     （motion_set_key 的"translation 与 rotation 一个都没给"）：两条路上都成立，与路径无关。
+    //     （motion_set_key 的"translation 与 rotation 一个都没给"）：两条路上都成立，与路无关。
     //   * "这一跑是**无头那一跑**（把一个文件过一遍），这几个 flag 在那条路上才谈得上效果"那一族
     //     （dump_bones 的 --substeps 无 --profile）：交互那条路上这些参数根本没有位置（它们写着
-    //     "只有无头那条"），那一档由**参数的适用域**那一问答（见下面"顺序"第 3 条），所以这条规则
-    //     在那条路上答"没问题"。
-    //   ⇒ 问的那一处（gate）两条路都问，规则自己按路径决定答不答。
-    std::function<std::string(const Params&, Way)> flag_scope_error;
+    //     "只有无头那条"），那一档由**参数的适用域**那一问答，所以这条规则在那条路上答"没问题"。
+    //   ⇒ 问的那一处两条路都问，规则自己按路决定答不答。flag 那张表只有一份：
+    //   src/core/flag_scope.{h,cpp}（mmdm_core，所有人的依赖）。
+    std::function<std::string(const Params&, Way)> rules_of_the_way;
+    //   上下文的规则这一半：空串 = 这个上下文够；非空 = **一行**具名理由（点名缺什么），且**不执行**
+    //   （拒绝 = 什么都没做）。会话面那一族写的是宿主那句 refusal()（同一段前置判定）；别的算子的这一
+    //   半是空的 —— 它们要的那几样由 context_requirements 说得出来。
+    std::function<std::string(const Params&, const InteractionContext*)> rules_of_the_context;
+
+    //   ---- 装完之后框架读的那两段 ----
+    //   安装期把上面两半与框架那两半接好（那是**唯一**合成点，见 src/registration/registration.h）。
+    //   直接经 add_operator 注册的器械不走安装期，所以它这两格是空的：框架那两档对它不说话。
+    OperatorPreflight preflight;
 
     std::function<OperatorResult(const Params&)> execute;
     std::function<OperatorResult(const Params&, InteractionContext&)> invoke;
@@ -227,13 +296,26 @@ bool add_operator(const Operator& op);
 
 std::string validate_params(const Operator& op, const Params& params);
 
-// 顺序（**不许换**）：
-//   1. validate_params        —— 名字 / 必填 / 值的形状          -> 非空即 InvalidParams
-//   2. op.flag_scope_error    —— 算子在注册时的声明（空串 = 没问题）-> 非空即 FlagScopeRefused
-//   3. 参数的适用域            —— 这一跑不履行的那个参数给了值     -> 非空即 InvalidParams
-//   4. op.execute             —— 只有前几步都过了才跑
-//   2 排在 3 前面的理由：算子自己那一句更具体（它说的是这一条参数在它这儿是什么），框架这一句只说得清
-//   "它属于另一条路"—— 两句都成立时先说的应当是信息多的那一句。
+//   「这个参数属于另一条路 ⇒ 具名拒绝」那句**唯一**的实现（全仓那句话只写一次）：给它一条参数声明与
+//   这一跑的路，空串 = 这条路上它没问题。安装期拿它接成框架那一半的 rules_of_the_way。
+std::string param_way_problem(const std::string& operator_name, const OperatorParam& spec, Way way);
+
+// 顺序（**不许换**）：下面这几步就是 gate() 那一条链，其中第 3、5 两步是前置判定那两个成员，
+// 各问**一次**（各自由安装期合成：算子自己那一半 + 框架那一半）。
+//   1. 名字                    —— 注册表里没有这个名字           -> UnknownOperator
+//   2. 参数表（validate_params）—— 名字 / 必填 / 值的形状         -> InvalidParams
+//   3. 路的规则（rules_of_the_way）
+//      ① 算子自己那一条规则                                  -> FlagScopeRefused
+//      ② 框架那句"参数属于另一条路"                          -> InvalidParams
+//   4. 有没有这条入口          —— 这一条路上没有实现函数         -> NoExecute / NoInvoke（rc=3）
+//   5. 上下文的规则（rules_of_the_context）
+//      ① 框架那三句具名理由（缺窗口 / 缺会话 / 缺约束图）      -> ContextRefused
+//      ② 算子自己那一条规则（会话宿主那句 refusal()）          -> ContextRefused
+//   6. op.execute / op.invoke  —— 只有前几步都过了才跑
+// ①② 的次序理由：算子自己那一句更具体（它说的是这一条参数在它这儿是什么、场景与产物从哪儿来），
+// 框架这一句只说得清"它属于另一条路"—— 两句都成立时先说的应当是信息多的那一句。
+// 3 排在 4 之前的理由：参数的适用域不问"这条路上有没有入口"（一条路上没有入口时，调用方要的那件事
+// 是"这个前端没有这条入口"，四个码的语义不许被一句参数拒绝顶掉）。
 // UnknownOperator 也填（那段文本以前在两条前端各拼一份，于是"两边一样"只是看起来一样）。
 enum class RunStatus {
     Ok,                // execute 跑过了；这一跑**判得怎么样**在 out.ok 里（false = 算子的判定失败）
@@ -242,7 +324,7 @@ enum class RunStatus {
     FlagScopeRefused,  // 算子声明不接受这个 flag 组合 -> 拒绝，rc=2
     NoExecute,         // 这个算子没有无头 execute()（只预留给交互上下文）-> rc=3，不是"拒绝参数"
 };
-// **「拒绝」= rc=2 只有一份定义**：上面那三种状态（跑之前就定了）、交互路上那一种（poll 说不能跑），
+// **「拒绝」= rc=2 只有一份定义**：上面那三种状态（跑之前就定了）、交互路上那一种（上下文的规则说不能跑），
 // 再加**答案那一格**（跑过了，但这一跑什么都没做：out.refused）。换算成退出码只有 exit_code_for()
 // 这一处。CLI 的 rc 与 Python 拒绝类上的 exit_code 都问它 —— 否则"参数写错了"与"脚本自己崩了"就混成一类。
 
@@ -252,7 +334,7 @@ RunStatus run_operator(const std::string& name, const Params& params, OperatorRe
 // 为什么是**另一个 enum** 而不是往 RunStatus 里加一个值：RunStatus 的五个值被 CLI 的 switch 逐个处理
 // （src/cli/main.cpp:139-155，**没有 default**），加第六个值会静默落进「execute 跑过了」那一格
 // 于是「同一个参数组合在 GUI / Python / CLI 上得到同一段点名文本」这条纪律在交互入口上同样成立。
-// 它也**没有** ContextRefused 那一格：poll 的拒绝在这里折叠成 ok=false（这一档调用方读的是 ok），
+// 它也**没有** ContextRefused 那一格：上下文的规则的拒绝在这里折叠成 ok=false（这一档调用方读的是 ok），
 // 要按退出码语义判的那一档走 call_operator() + exit_code_for()。
 enum class InvokeStatus {
     Ok,                // invoke 跑过了；这一跑**判得怎么样**在 out.ok 里（false = 算子的判定失败）
@@ -267,14 +349,15 @@ InvokeStatus run_operator_invoke(const std::string& name, const Params& params, 
 
 // ---- 前端唯一的一套 API：一个算子被问「在这儿能跑吗」，执行路径是这次调用的参数 ----
 
-// 算子声明它需要交互上下文的哪几样；三句具名理由（缺窗口 / 缺会话 / 缺约束图）只有这一处实现，
-// 所以任何前端都不会再自己写一份。context == nullptr 是**一个答复**（这个前端没有窗口），
-// 不是没填的字段。
+// 框架那一半的「上下文的规则」：给它要的那几**位**（ContextRequirement）与算子名，它答"这个上下文
+// 够不够"。三句具名理由（缺窗口 / 缺会话 / 缺约束图）只有这一处实现，所以任何前端都不会再自己写一份。
+// 安装期拿它接在算子自己那一半**之前**（框架先说缺什么，算子自己那一句再说它这一条路的规矩）。
+// context == nullptr 是**一个答复**（这个前端没有窗口），不是没填的字段。
 std::function<std::string(const Params&, const InteractionContext*)> needs_context(unsigned requirements,
                                                                                const std::string& operator_name);
 
 // 缺窗口 / 缺会话 / 缺约束图这三句具名理由的**唯一**实现（就在上面那个文件里）。
-// 算子的 poll 问它，窗口里的 Python 控制台与将来的控制端口也问它 —— 于是「同一件拒绝」
+// 上下文的规则问它，窗口里的 Python 控制台与控制端口也问它 —— 于是「同一件拒绝」
 // 在每个前端都是**逐字相同**的那一句，而不是每个前端各写一遍（前端一写就会漂）。
 std::string missing_context_reason(unsigned requirement, const std::string& operator_name);
 
@@ -292,25 +375,11 @@ std::string missing_interface_layer_reason(const std::string& what);
 //   what = 调用方给的名字或标签（Python 出口给算子的名字，端口给"哪条请求的哪个算子"）。
 std::string not_one_json_object_refusal(const std::string& what);
 
-// declare_context：声明「我需要交互上下文的哪几样」——**同时**记下那几位与 poll。
-// 工厂里的唯一写法；返回 op.poll，好让工厂把它写在一行上（返回值与 op.poll 是同一个函数对象）。
-std::function<std::string(const Params&, const InteractionContext*)> declare_context(Operator& op,
-                                                                                  unsigned requirements);
-
 // 「在这个上下文里能跑吗」：空串 = 能跑；非空 = 一行具名理由（点名缺什么）。只问，不执行。
+// 它问的是 gate 那条链（所以它答的是"这一次调用会被拒绝吗"，不是"这条算子要什么"）。
 std::string poll_operator(const std::string& name, const Params& params,
                           Way way = Way::Execute,
                           const InteractionContext* context = nullptr);
-
-enum class CallStatus {
-    Ran,               // 跑过了；判得怎么样在 out.ok 里，是不是一次拒绝在 out.refused 里
-    UnknownOperator,   // 注册表里没有这个名字               -> 拒绝
-    InvalidParams,     // 参数表校验没过                     -> 拒绝
-    FlagScopeRefused,  // 算子声明不接受这个 flag 组合        -> 拒绝
-    ContextRefused,    // 算子自己的 poll 说这个上下文里不能跑 -> 拒绝
-    NoExecute,         // 这个算子没有无头 execute()         -> 这个前端没有这条入口
-    NoInvoke,          // 这个算子没有交互入口（只 execute）  -> 这个前端没有这条入口
-};
 
 // RunStatus / InvokeStatus 与 CallStatus 说的是**同一件事的三种问法**（只是执行路径那一位不同）。
 // 翻译只有这两行：也就是说，CLI 手里读哪一种状态都不影响「状态 -> 退出码只有一份」这件事。

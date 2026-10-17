@@ -80,9 +80,9 @@ struct Probe {
 }  // namespace
 
 Operator make_ik_takeover_probe_operator() {
-    Operator op;
-    op.name = "ik_takeover_probe";
-    op.visibility = OperatorVisibility::Internal;   // 自检用的验收器械：注册、判据可调，但不进帮助与搜索
+    //   内部：自检用的验收器械，注册、判据可调，但不进帮助与搜索。
+    Operator op{"ik_takeover_probe", {kWayExecute, /*writes_edit_data=*/false,
+                                      /*answer_carries_data=*/false, OperatorVisibility::Internal}};
     op.summary =
         "self-check: run one IK takeover through the window's own entry point and compare what it produces with the command line's";
     op.params = {

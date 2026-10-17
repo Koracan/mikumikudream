@@ -59,7 +59,7 @@ API_SCHEMA = "mmdm.api/5"
 EXIT_CODES = (0, 1, 2, 3)
 #: 单测二进制里那两份声明集合的标记（名字的**另一份**期望值在那里）。
 UNIT_DECL_MARKERS = {
-    "poll": "exactly these entries declare a poll (",
+    "context_rule": "exactly these entries answer whether the context is enough (",
     "internal": "exactly the acceptance instruments are internal (",
 }
 #: 单测二进制里那张退出码表的那一行。

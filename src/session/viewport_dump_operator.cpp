@@ -303,9 +303,10 @@ std::string scene_summary(const ViewportScene& scene) {
 }  // namespace
 
 Operator make_viewport_dump_operator() {
-    Operator op;
-    op.name = "viewport_dump";
-    op.visibility = OperatorVisibility::Internal;   // 验收器械：注册、可点名调用，不进帮助与搜索
+    //   内部：验收器械，注册、可点名调用，不进帮助与搜索。答案不带数据（它把报告写成文件，答案点名那份
+    //   文件的身份）。
+    Operator op{"viewport_dump", {kWayExecute, /*writes_edit_data=*/false, /*answer_carries_data=*/false,
+                                  OperatorVisibility::Internal}};
     op.summary =
         "assemble the viewport's scene headlessly and write it as one JSON report: the camera parameters and"
         " its matrices, each instance's transform and matrix, its vertex and triangle counts, the vertex"
@@ -330,7 +331,6 @@ Operator make_viewport_dump_operator() {
         {"start", false, true, start_help(), "", ParamType::Integer},
         {"viewport-size", false, true, viewport_size_help(), "", ParamType::Text},
     };
-    op.answer_carries_data = false;
     op.execute = [](const Params& params) -> OperatorResult {
         OperatorResult result;
         const auto output = params.find("output");

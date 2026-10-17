@@ -15,8 +15,8 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-// 「没有会话」「没有那种能力」两句具名拒绝：它们问的是注册表那**唯一**的一份实现（算子自己的 poll
-// 也问它），所以同一件拒绝在命令行、在窗口、在控制端口与脚本出口上逐字相同。**叫谁的名字由调用方
+// 「没有会话」「没有那种能力」两句具名拒绝：它们问的是注册表那**唯一**的一份实现（算子自己的上下文
+// 规则也问它），所以同一件拒绝在命令行、在窗口、在控制端口与脚本出口上逐字相同。**叫谁的名字由调用方
 // 给**（就是那条算子的名字）—— 这一层只借那一句，不在这里另写一份措辞。
 std::string refuse_missing_session(const SessionCaller& caller)
 {
@@ -184,8 +184,8 @@ std::string session_action_refusal(const AppSession* session, const SessionCalle
                                    bool the_host_has_the_capability)
 {
     //   顺序就是"碰会话之前"的顺序：先看有没有会话对象、再收参数、再看有没有现成的会话、
-    //   再看形状、最后看那几条要宿主能力的。**这里一个字节都不许改会话** —— 算子面的 poll 问的
-    //   就是它，答否就是"什么都没做"。
+    //   再看形状、最后看那几条要宿主能力的。**这里一个字节都不许改会话** —— 算子自己那一条上下文
+    //   规则问的就是它，答否就是"什么都没做"。
     if (session == nullptr) return refuse_missing_session(caller);
     const Collected args = collect(caller, name, positional, named);
     if (!args.ok) return args.problem;

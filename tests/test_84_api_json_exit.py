@@ -308,13 +308,14 @@ class TheDeclaredSetsAreTwoWayTest(unittest.TestCase):
         self.assertEqual(sorted(internal + visible), names_of(payload_operators(self.payload)),
                          "the exit own visible + internal must be exactly all the operators (one missing means an operator whose visibility was not reported)")
 
-    def test_needs_context_is_exactly_the_set_that_declares_a_poll(self):
+    def test_needs_context_is_exactly_the_set_that_answers_about_the_context(self):
         decl = unit_decl_sets()
-        self.assertIsNotNone(decl["poll"], "the unit binary did not report the poll set:\n%s" % decl["text"][:400])
+        self.assertIsNotNone(decl["context_rule"],
+                             "the unit binary did not report the context-rule set:\n%s" % decl["text"][:400])
         needs = names_of([entry for entry in payload_operators(self.payload)
                           if entry["requires_context"]])
-        problems = set_problems("requires-context", needs, decl["poll"],
-                                "which entries need an execution context (the poll set vs the bit the exit reports)")
+        problems = set_problems("requires-context", needs, decl["context_rule"],
+                                "which entries need an execution context (the context-rule set vs the bit the exit reports)")
         self.assertEqual(problems, [], "\n".join(problems))
         for entry in payload_operators(self.payload):
             bits = entry["context_requirements"]

@@ -328,12 +328,14 @@ OperatorResult dump_bones_execute(const Params& params) {
 }
 
 Operator dump_bones_headless_half() {
-    Operator op;
-    op.name = "dump_bones";
+    //   四样只说**这一半**：无头那一条路、不改编辑数据、答案不带数据、用户可见。交互那一半是会话表上
+    //   那一行（它带数据、也只有交互那一条路），安装期按名字把两半并成一条算子。
+    Operator op{"dump_bones", {kWayExecute, /*writes_edit_data=*/false, /*answer_carries_data=*/false,
+                               OperatorVisibility::Visible}};
     op.execute = dump_bones_execute;
     //   它不接受哪些 flag 组合由这一半自己说：那条规则讲的是"无头那一跑"，而交互那条路对这几个参数
     //   有它自己的具名拒绝。
-    op.flag_scope_error = dump_bones_flag_scope_error;
+    op.rules_of_the_way = dump_bones_flag_scope_error;
     return op;
 }
 

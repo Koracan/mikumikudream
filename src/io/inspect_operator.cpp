@@ -357,8 +357,8 @@ OperatorResult fail(const std::string& message) {
 }  // namespace
 
 Operator make_inspect_operator() {
-    Operator op;
-    op.name = "inspect";
+    Operator op{"inspect", {kWayExecute, /*writes_edit_data=*/false, /*answer_carries_data=*/false,
+                            OperatorVisibility::Visible}};
     op.summary = "print what is inside a model: its bones, materials and morphs (and optionally a motion's track counts)";
     op.params = {
         {"model", true, true, "PMX/PMD file to read", "", ParamType::Text},

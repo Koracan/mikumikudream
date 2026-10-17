@@ -20,7 +20,7 @@ namespace {
 
 //   表里那一列 -> 交互上下文那几位。三个值都带 kNeedsWindow：这几行都是交互入口，"有一个交互上下文"
 //   是它们的共同前提。要一个**现成会话**的只有 Session 那几行 —— Window 那两条答的是眼前那个窗口
-//   （它是不是**真**窗口是 poll 当场问的那一次动态判定，不进这几位）。
+//   （它是不是**真**窗口由实现当场问的那一次动态判定，不进这几位）。
 unsigned requirements_of(SessionDeclContext context) {
     switch (context) {
         case SessionDeclContext::Session:
@@ -72,9 +72,14 @@ OperatorResult invoke_the_session_row(const SessionDecl& row, const Params& para
 //   一行会话面的算子：名字 / 一句人话 / 参数表都读那一行（一个名字一张表），上下文那几位也读那一列
 //   —— 这一行的**全部声明**只有这一处。一个名字两条路的那一行在这一处只交**交互那一半**：无头那一
 //   半由它自己的模块交（同一个名字），安装期把两半合成一条。
+//
+//   四样对整族是同一个答复：只有交互那一条路、答案带数据、用户可见。
+//   为什么不声明改编辑数据：这条动作改的是会话（会话自己那一份实现里已经记过账 —— 撤销栈、收尾、重算
+//   都是它的事），而这一格说的是"算子手里的那份场景可能变"，借出去的可变引用与端口那条事务都跟着它
+//   走；这一族一个字节都不碰那份场景。
 Operator make_the_row_operator(const SessionDecl& row) {
-    Operator op;
-    op.name = row.name;
+    Operator op{row.name, {kWayInvoke, /*writes_edit_data=*/false, /*answer_carries_data=*/true,
+                           OperatorVisibility::Visible}};
     op.summary = row.doc;
     for (const SessionDeclParam& param : row.params) {
         //   这一格照抄声明的 required（只有"两条路都真的需要"的那几个是必填）；参数都要一个值，
@@ -84,27 +89,17 @@ Operator make_the_row_operator(const SessionDecl& row) {
         op.params.push_back(OperatorParam{param.name, param.required, true, param.help, param.values,
                                           param.type, param.ways});
     }
-    declare_context(op, requirements_of(row.context));
-    const auto needs_the_context = op.poll;   // declare_context 填的那一份（唯一写法）
+    //   要哪几样交互上下文：这一列就是那几位的来源（机读出口报的也是它），安装期拿它合成上下文的
+    //   规则里**框架那一半**。
+    op.context_requirements = requirements_of(row.context);
+    //   上下文那条规则里属于这一行**自己**的那一半：再问一次"这一次调用会被拒绝吗" —— 它问的是实现里
+    //   **同一段前置判定**，所以拒绝在算子面上也是"什么都没做"，而不是跑完了才发现判定否。
     const std::string name = op.name;
-    op.poll = [needs_the_context, name](const Params& params, const InteractionContext* context) {
-        //   一问"这个上下文里能跑吗"（那几位与机读出口报的是同一个值），二问"这一次调用会被拒绝吗"
-        //   —— 后者问的是实现里**同一段前置判定**，所以拒绝在算子面上也是"什么都没做"，而不是跑完了
-        //   才发现判定否。
-        if (const std::string reason =
-                needs_the_context ? needs_the_context(params, context) : std::string();
-            !reason.empty()) {
-            return reason;
-        }
-        if (context == nullptr) return std::string();   // 上面那一位已经点过名了
+    op.rules_of_the_context = [name](const Params& params, const InteractionContext* context) -> std::string {
+        if (context == nullptr) return std::string();   // 上面那几位已经点过名了
         if (context->session_actions == nullptr) return missing_context_reason(kNeedsSession, name);
         return context->session_actions->refusal(name, name, {}, named_params(params));
     };
-    //   答案带数据那一半：这一族的每一条答案都要交那份会话状态（见上面那一处）。
-    op.answer_carries_data = true;
-    //   它**不**声明 writes_edit_data：这条动作改的是会话（会话自己那一份实现里已经记过账 ——
-    //   撤销栈、收尾、重算都是它的事），而这一格说的是"算子手里的那份场景可能变"，借出去的可变
-    //   引用与端口那条事务都跟着它走；这一族一个字节都不碰那份场景。
     op.invoke = [&row](const Params& params, InteractionContext& ctx) {
         return invoke_the_session_row(row, params, ctx);
     };

@@ -165,8 +165,8 @@ io::VmdCameraKey to_vmd_camera_key(const CameraKeyframe& source) {
 }  // namespace
 
 Operator make_camera_dump_operator() {
-    Operator op;
-    op.name = "camera_dump";
+    Operator op{"camera_dump", {kWayExecute, /*writes_edit_data=*/false, /*answer_carries_data=*/false,
+                                OperatorVisibility::Visible}};
     op.summary = "read a camera motion and write its per-frame camera parameters (position, angle, distance, perspective)";
     op.params = {
         {"motion", true, true,

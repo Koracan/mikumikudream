@@ -210,7 +210,8 @@ bool named_edit_data_digest(TimelineSession &session, std::string *hex, std::str
     Params params;
     params["scope"] = kDigestScopeEditData;
     InteractionContext ctx;
-    //   poll 问的是"会话在不在"，而"给不给可变引用"是另一件事：摘要算子不写编辑数据，所以它借到的
+    //   上下文那几位问的是"会话在不在"，而"给不给可变引用"是另一件事：摘要算子不写编辑数据，所以它
+    //   借到的
     //   只有只读视图 —— 点名要一份摘要是**只读**请求，它不涨编辑版本号（借哪一份问的是算子自己的
     //   声明，不在这里抄一份名单）。
     borrow_session_for_operator(kContentDigestOperatorName, &session, &ctx);

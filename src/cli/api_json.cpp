@@ -115,13 +115,13 @@ void append_operators(std::string& out) {
         out += "      \"name\": " + quoted(op->name) + ",\n";
         out += "      \"summary\": " + quoted(op->summary) + ",\n";
         out += "      \"visible\": " +
-               boolean(op->visibility == OperatorVisibility::Visible) + ",\n";
+               boolean(op->declaration.visibility == OperatorVisibility::Visible) + ",\n";
         out += "      \"requires_context\": " + boolean(op->context_requirements != 0) + ",\n";
         out += "      \"context_requirements\": " +
                string_array(context_requirement_names(op->context_requirements)) + ",\n";
-        out += "      \"writes_edit_data\": " + boolean(op->writes_edit_data) + ",\n";
+        out += "      \"writes_edit_data\": " + boolean(op->declaration.writes_edit_data) + ",\n";
         //   答案带不带数据那一半：读的是算子自己那一格声明（不另列名单）。
-        out += "      \"answer_carries_data\": " + boolean(op->answer_carries_data) + ",\n";
+        out += "      \"answer_carries_data\": " + boolean(op->declaration.answer_carries_data) + ",\n";
         out += "      \"params\": ";
         append_params(out, *op);
         out += "\n    }";

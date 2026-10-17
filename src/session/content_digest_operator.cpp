@@ -149,8 +149,8 @@ OperatorResult run_content_digest_invoke(const Params& params, InteractionContex
 }  // namespace
 
 Operator make_content_digest_operator() {
-    Operator op;
-    op.name = kContentDigestOperatorName;
+    Operator op{kContentDigestOperatorName, {kWayInvoke, /*writes_edit_data=*/false,
+                                             /*answer_carries_data=*/false, OperatorVisibility::Visible}};
     op.summary =
         "compute the content digest (sha256, 64 hex digits) of the bytes of one scope of this session;"
         " the only place in this repository that computes a content digest on request";
@@ -174,9 +174,9 @@ Operator make_content_digest_operator() {
          " It is a pin: the other one is refused by name (the two advance the world differently, so the"
          " bytes behind this digest differ)", "", ParamType::Text, kWayInvoke},
     };
-    //   要一个会话：三个作用域的字节都住在会话里。无头 execute 故意留空 ⇒ CLI 上得到 rc=3
+    //   要一个会话：三个作用域的字节都住在会话里。无头那一条路**故意不声明** ⇒ CLI 上得到 rc=3
     //（这个前端没有这条入口），而不是一份看起来成功的空摘要。
-    declare_context(op, kNeedsSession);
+    op.context_requirements = kNeedsSession;
     op.invoke = [](const Params& params, InteractionContext& ctx) {
         return run_content_digest_invoke(params, ctx);
     };

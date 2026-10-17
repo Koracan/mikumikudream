@@ -67,7 +67,7 @@ mmdm::SessionActionAnswer refused(const std::string& line);
 std::string fold_line(const std::string& text);
 
 //   一条会话动作在**碰会话之前**就会给出的那些拒绝（空串 = 会跑）：形状 / 缺什么 / 这一刻做不做得了。
-//   一处实现、两个问法 —— 算子自己的 poll 与实现本身都问它，所以"拒绝"也是 rc=2 且真的什么都没做，
+//   一处实现、两个问法 —— 算子自己的上下文规则与实现本身都问它，所以"拒绝"也是 rc=2 且真的什么都没做，
 //   而不是跑完才发现判定否。session 可以为空（这个前端没有会话对象）。
 //
 //   the_host_has_the_capability = 问的**这一台宿主**有没有那种能力（要宿主能力的那几行要的是它）：

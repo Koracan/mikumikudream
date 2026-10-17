@@ -538,8 +538,8 @@ void fill_bone_key(io::VmdBoneKey& key, const std::string& name, const BakedKey&
 }  // namespace
 
 Operator make_bake_operator() {
-    Operator op;
-    op.name = "bake";
+    Operator op{"bake", {kWayExecute, /*writes_edit_data=*/false, /*answer_carries_data=*/false,
+                         OperatorVisibility::Visible}};
     op.summary =
         "bake a model, a motion and physics into a plain FK motion (VMD) plus a manifest";
     op.params = {
@@ -582,7 +582,7 @@ Operator make_bake_operator() {
          "off (default) = the manifest carries no timestamp; on = also record generated_at_utc in the manifest (for people, never part of the determinism check)", "", ParamType::Switch},
     };
     // （所以像 --output/--output-dir 同时给那样"拒绝 = 什么都没做"，连目录都不会被建出来）。
-    op.flag_scope_error = bake_flag_scope_error;
+    op.rules_of_the_way = bake_flag_scope_error;
     op.execute = [](const Params& params) -> OperatorResult {
         OperatorResult result;
         auto get = [&params](const char* key) -> std::string {

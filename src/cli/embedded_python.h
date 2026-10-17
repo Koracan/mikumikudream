@@ -129,7 +129,7 @@ public:
 
     //   这一次算子调用借的那份交互上下文：**只有一处**说它带哪几格（session/session_borrow.cpp 那条
     //   借条），而控制端口的 invoke 路借的是同一个地方 —— 于是"一个算子在这个前端看到什么"在两条
-    //   路上是同一个答复。没有会话的那一侧（命令行那个程序）没有绑定 ⇒ 算子的 poll 照旧具名拒绝。
+    //   路上是同一个答复。没有会话的那一侧（命令行那个程序）没有绑定 ⇒ 算子的上下文规则照旧具名拒绝。
     virtual void borrow_interaction_context(const std::string& operator_name,
                                            InteractionContext* context) = 0;
 

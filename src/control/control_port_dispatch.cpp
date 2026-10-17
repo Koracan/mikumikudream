@@ -371,7 +371,8 @@ bool ControlPort::Impl::context_of(const JsonValue& root, std::string* context, 
     //   交互上下文：那个会话的一次**便宜借用视图**。摆它的只有**一处**（那条借条）——
     //   窗口控制台 / 脚本入口那条 Python 出口借的是同一个地方，所以一个算子在两条路上看到的
     //   是同一个答复（会话与场景、选择、时间轴游标、事务、摘要的宿主视图、以及会话动作那个宿主）。
-    //   没有会话时它就是一个**答复**（那几格都空 ⇒ 算子自己的 poll 点名缺什么），不是没填的字段。
+    //   没有会话时它就是一个**答复**（那几格都空 ⇒ 算子自己那一条上下文规则点名缺什么），不是没填的
+    //   字段。
     //   借**哪一份**场景问的是算子自己的声明（写的人拿可变引用、读的人只有只读视图）：这一处不
     //   自己抄一份"哪些算子只读"的名单，也不对读的请求记那笔"数据可能变了"。
     //
@@ -384,7 +385,7 @@ mmdm::InteractionContext ControlPort::Impl::borrow_context(const std::string& op
     {
         mmdm::InteractionContext context;
         //   空 = 这一条端口没装会话访问（同一个进程里那两种组合都不至于如此）：那几格都空，算子
-        //   自己的 poll 据此具名拒绝，而不是在这里补一个看起来成功的上下文。
+        //   自己的上下文规则据此具名拒绝，而不是在这里补一个看起来成功的上下文。
         if (session_access != nullptr) {
             session_access->borrow_interaction_context(operator_name, &context);
         }

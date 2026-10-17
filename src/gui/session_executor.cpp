@@ -299,7 +299,7 @@ AppOutcome run_the_operator_row(AppSession& session, WindowSessionAccess& bindin
         mmdm::call_operator(row.command, args.values, result, mmdm::Way::Invoke,
                             &borrowed, &problem);
     if (status != mmdm::CallStatus::Ran) {
-        //   这条算子没跑（注册表里没有它 / 参数不对 / 它自己的 poll 说这个上下文里不能跑）：
+        //   这条算子没跑（注册表里没有它 / 参数不对 / 上下文规则说这个上下文里不能跑）：
         //   什么都没做，这一下记在前端记录里。
         AppOutcome outcome = refuse_the_click(session, row, problem.empty()
                                                               ? one_line_verdict(result.log)
