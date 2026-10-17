@@ -61,7 +61,10 @@ from api_json_support import (API_SCHEMA,
                           require_well_formed,
                           run_mmdm,
                           short_reading_report,
-                          text_of)
+                          text_of,
+                          ways_cell_problems,
+                          WAY_NAMES,
+                          WAYS_KEY)
 
 def payload_operators(payload, visible=None):
     operators = payload.get("operators") or []
@@ -229,6 +232,70 @@ class TheExitItselfTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 2, text_of(proc))
         self.assertIn("takes no arguments", text_of(proc))
         self.assertEqual(proc.stdout, "", "a refusal = nothing was done: stdout must not hold half a JSON\n%s" % proc.stdout)
+
+class TheWayCellsAndTheNewNumberArriveTogetherTest(unittest.TestCase):
+    """票 07：出口多报"路"那两格，而这一版**换了号** —— 形状变了，号一起变。
+
+    射程（这一族只判 `mmdm.exe --api-json` 那一份字节）：
+      * schema 是 `mmdm.api/6`，而旧号 `mmdm.api/5` 在整份字节里一个都不许出现（两个号同时出现，
+        读者就不知道该按哪一份读）；
+      * **每条算子**与**每条参数**都报出自己的 `ways`，值只含定序的那两个名字 —— 尺子是
+        api_json_support.ways_cell_problems（一处实现，反证也读它）；
+      * 反证：把某一格从副本上摘掉 / 改成别的名字，那个尺子必须红并点名它。没有这一臂，这一族在
+        "两格都在"与"它根本没判"之间分不开。
+    它**不**判每条算子实际有哪几条路（那是声明与安装期那一侧的事，tests/test_142 按行对账），也
+    不判某条参数的适用域对不对（tests/test_05 那一族按拒绝判）。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.proc = run_mmdm("--api-json")
+        cls.payload = json.loads(cls.proc.stdout) if cls.proc.returncode == 0 else {}
+
+    def test_it_ran(self):
+        self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
+
+    def test_the_shape_it_reports_is_the_new_number(self):
+        self.assertEqual(self.payload.get("schema"), API_SCHEMA,
+                         "the exit still reports a schema other than the one this version promises")
+        self.assertEqual(API_SCHEMA, "mmdm.api/6",
+                         "this criterion pins the number the way cells arrived with; changing it here"
+                         " without changing the criterion is how an old reading gets rewritten silently")
+
+    def test_the_old_number_does_not_show_up_anywhere_in_the_bytes(self):
+        self.assertNotIn("mmdm.api/5", self.proc.stdout,
+                         "the old schema number is still in the bytes the exit prints: a reader would"
+                         " not be able to tell which shape the two cells belong to")
+
+    def test_every_operator_and_every_parameter_reports_its_ways(self):
+        problems = ways_cell_problems(self.payload)
+        self.assertEqual(problems, [], "\n".join(problems))
+        #   这一条不许空转：它判过几格，报在这里（算子一格、参数一格）。
+        operators = self.payload["operators"]
+        cells = sum(1 for entry in operators) + sum(len(entry["params"]) for entry in operators)
+        self.assertGreater(cells, 1, "the criterion judged %d way cell(s): it would not notice a missing"
+                                     " one" % cells)
+        print("[T84-ways] %d operator cells + %d parameter cells carry %r"
+              % (len(operators), sum(len(entry["params"]) for entry in operators), list(WAY_NAMES)))
+
+    def test_a_missing_or_renamed_way_cell_turns_it_red_and_names_it(self):
+        """反证：从副本上摘掉一格 / 换成那个闭集外的名字 ⇒ 红并点名是哪个算子（哪个参数）。"""
+        dropped_operator = copy.deepcopy(self.payload)
+        dropped_operator["operators"][0].pop(WAYS_KEY, None)
+        problems = ways_cell_problems(dropped_operator)
+        self.assertTrue(problems, "an operator without that cell went green => this criterion spins on nothing")
+        self.assertIn(dropped_operator["operators"][0]["name"], "\n".join(problems))
+        dropped_param = copy.deepcopy(self.payload)
+        victim = next(entry for entry in dropped_param["operators"] if entry["params"])
+        victim["params"][0].pop(WAYS_KEY, None)
+        problems = ways_cell_problems(dropped_param)
+        self.assertTrue(problems, "a parameter without that cell went green => this criterion spins on nothing")
+        self.assertIn(victim["params"][0]["name"], "\n".join(problems))
+        renamed = copy.deepcopy(self.payload)
+        renamed["operators"][0][WAYS_KEY] = ["both"]
+        problems = ways_cell_problems(renamed)
+        self.assertTrue(problems, "a way name outside the closed set went green")
+        self.assertIn("both", "\n".join(problems))
 
 class TheDeclaredSetsAreTwoWayTest(unittest.TestCase):
     """出口报的集合与「另一份读数」逐个对账（帮助 / 注册表单测二进制）。"""

@@ -492,7 +492,7 @@ struct ExportJob {
     bool abandoned = false;                 // 被取消 ⇒ UI 线程不再等它：结果丢掉，工作线程收尾时自己清临时目录
     OperatorResult result;
     std::string problem;
-    RunStatus status = RunStatus::Ok;
+    CallStatus status = CallStatus::Ran;
     std::string worker_exception;           // 工作线程里抛出来的异常（点名；非空 ⇒ 这一跑没成）
 };
 
@@ -844,7 +844,8 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
                     std::lock_guard<std::mutex> lock(job->mutex);
                     job->pending.push_back(event);
                 });
-                job->status = run_operator("bake", params, job->result, &job->problem);
+                job->status = call_operator("bake", params, job->result, Way::Execute, nullptr,
+                                            &job->problem);
                 mmdm::clear_operator_progress_sink();   // 装的那一处与清的那一处成对
             } catch (const std::exception &error) {
                 job->worker_exception = error.what();
@@ -965,7 +966,7 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
     outcome.export_ran_operator = true;
     OperatorResult result = std::move(job->result);
     const std::string problem = job->problem;
-    const RunStatus status = job->status;
+    const CallStatus status = job->status;
     if (!job->worker_exception.empty()) {
         std::filesystem::remove_all(scratch, fs_error);
         return refuse("export baked VMD " + quote(resolved) + ": an exception was thrown INSIDE THE WORKER THREAD:" +
@@ -975,11 +976,11 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
     outcome.export_operator_lines = result.log.size();
     // 算子的日志行附在结论里、不进命令日志：「每条 trigger 恰好一行」不受影响，而且这是真的跑了同一个算子的字据。
     for (const std::string &line : result.log) outcome.notes.push_back(line);
-    if (status != RunStatus::Ok || !result.ok) {
+    if (status != CallStatus::Ran || !result.ok) {
         std::filesystem::remove_all(scratch, fs_error);
         const std::string why = problem.empty() ? unnamed_operator_failure(result) : problem;
         return refuse("export baked VMD " + quote(resolved) + ": the bake operator did not run (" +
-                      (status == RunStatus::Ok ? std::string("the execute verdict is negative")
+                      (status == CallStatus::Ran ? std::string("the execute verdict is negative")
                                                : std::string("the operator entry refused")) +
                       ": " + why + " (the temporary directory has been deleted; NOT ONE BYTE WAS WRITTEN OUT)");
     }

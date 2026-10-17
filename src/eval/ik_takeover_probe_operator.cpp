@@ -1,4 +1,4 @@
-// 目标编辑」这条通道的判据必须打在**真的** `run_operator_invoke("ik_takeover", ...)` 上。
+// 目标编辑」这条通道的判据必须打在**真的** `call_operator("ik_takeover", ..., Way::Invoke, ...)` 上。
 #include "core/scene.h"
 #include "eval/ik_constraint_graph.h"
 #include "eval/ik_derive.h"
@@ -162,8 +162,8 @@ Operator make_ik_takeover_probe_operator() {
         invoke_params["frame"] = on_frame;
         OperatorResult invoke_result;
         std::string problem;
-        const InvokeStatus invoke_status = run_operator_invoke("ik_takeover", invoke_params, ctx, invoke_result, &problem);
-        probe.check(invoke_status == InvokeStatus::Ok && invoke_result.ok,
+        const CallStatus invoke_status = call_operator("ik_takeover", invoke_params, invoke_result, Way::Invoke, &ctx, &problem);
+        probe.check(invoke_status == CallStatus::Ran && invoke_result.ok,
                     "invoke ik_takeover ran and judged ok (status=" + std::to_string(static_cast<int>(invoke_status)) +
                         ", problem='" + problem + "'): " + join(invoke_result.log));
         probe.check(!invoke_result.log.empty() &&
@@ -189,8 +189,8 @@ Operator make_ik_takeover_probe_operator() {
                     "the session's MOTION is byte for byte the source file (the takeover touched only the graph)");
 
         OperatorResult repeat_result;
-        const InvokeStatus repeat_status = run_operator_invoke("ik_takeover", invoke_params, ctx, repeat_result, &problem);
-        probe.check(repeat_status == InvokeStatus::Ok && repeat_result.ok,
+        const CallStatus repeat_status = call_operator("ik_takeover", invoke_params, repeat_result, Way::Invoke, &ctx, &problem);
+        probe.check(repeat_status == CallStatus::Ran && repeat_result.ok,
                     "repeating the same grab is a no-op that still judges ok: " + join(repeat_result.log));
         probe.check(ik_constraint_graph_to_text(graph) == graph_after, "the repeat did not change a byte of the graph");
         probe.check(join(repeat_result.log).find("already_taken_over=true") != std::string::npos,
@@ -205,8 +205,8 @@ Operator make_ik_takeover_probe_operator() {
         execute_params["bindings"] = param("execute_graph");
         execute_params["frame"] = on_frame;
         OperatorResult execute_result;
-        const RunStatus execute_status = run_operator("ik_takeover", execute_params, execute_result, &problem);
-        probe.check(execute_status == RunStatus::Ok && execute_result.ok,
+        const CallStatus execute_status = call_operator("ik_takeover", execute_params, execute_result, Way::Execute, nullptr, &problem);
+        probe.check(execute_status == CallStatus::Ran && execute_result.ok,
                     "execute ik_takeover ran and judged ok (status=" + std::to_string(static_cast<int>(execute_status)) +
                         ", problem='" + problem + "'): " + join(execute_result.log));
         std::vector<std::uint8_t> execute_bytes;
@@ -218,9 +218,9 @@ Operator make_ik_takeover_probe_operator() {
             Params off = invoke_params;
             off["frame"] = off_frame;
             OperatorResult off_result;
-            const InvokeStatus off_status = run_operator_invoke("ik_takeover", off, ctx, off_result, &problem);
+            const CallStatus off_status = call_operator("ik_takeover", off, off_result, Way::Invoke, &ctx, &problem);
             const std::string off_log = join(off_result.log);
-            probe.check(off_status == InvokeStatus::Ok && !off_result.ok,
+            probe.check(off_status == CallStatus::Ran && !off_result.ok,
                         "a frame where this IK is SWITCHED OFF is a judged refusal: " + off_log);
             probe.check(off_log.find(chain) != std::string::npos && off_log.find(off_frame) != std::string::npos &&
                             off_log.find("SWITCHED OFF") != std::string::npos &&
@@ -234,9 +234,9 @@ Operator make_ik_takeover_probe_operator() {
             Params with_goal = invoke_params;
             with_goal["goal"] = "0.5,0.6,0.1";
             OperatorResult goal_result;
-            const InvokeStatus goal_status = run_operator_invoke("ik_takeover", with_goal, ctx, goal_result, &problem);
+            const CallStatus goal_status = call_operator("ik_takeover", with_goal, goal_result, Way::Invoke, &ctx, &problem);
             const std::string goal_log = join(goal_result.log);
-            probe.check(goal_status == InvokeStatus::Ok && !goal_result.ok,
+            probe.check(goal_status == CallStatus::Ran && !goal_result.ok,
                         "the interactive entry REFUSES --goal: " + goal_log);
             probe.check(goal_log.find("--goal") != std::string::npos &&
                             goal_log.find("IK bone's OWN key") != std::string::npos,
@@ -248,9 +248,9 @@ Operator make_ik_takeover_probe_operator() {
             Params bad = invoke_params;
             bad[key] = std::string(key) == "frames" ? std::string("1-2") : std::string("never/") + key;
             OperatorResult bad_result;
-            const InvokeStatus bad_status = run_operator_invoke("ik_takeover", bad, ctx, bad_result, &problem);
+            const CallStatus bad_status = call_operator("ik_takeover", bad, bad_result, Way::Invoke, &ctx, &problem);
             const std::string bad_log = join(bad_result.log);
-            probe.check(bad_status == InvokeStatus::Ok && !bad_result.ok &&
+            probe.check(bad_status == CallStatus::Ran && !bad_result.ok &&
                             bad_log.find(std::string("--") + key) != std::string::npos &&
                             bad_log.find("not accepted by the interactive entry") != std::string::npos,
                         std::string("the interactive entry refuses --") + key + " by name (the operator, not a silent "
@@ -260,8 +260,8 @@ Operator make_ik_takeover_probe_operator() {
             Params bad = invoke_params;
             bad["output"] = "never/output.vmd";
             OperatorResult bad_result;
-            const InvokeStatus bad_status = run_operator_invoke("ik_takeover", bad, ctx, bad_result, &problem);
-            probe.check(bad_status == InvokeStatus::InvalidParams && !bad_result.ok &&
+            const CallStatus bad_status = call_operator("ik_takeover", bad, bad_result, Way::Invoke, &ctx, &problem);
+            probe.check(bad_status == CallStatus::InvalidParams && !bad_result.ok &&
                             join(bad_result.log).find("--output") != std::string::npos,
                         "an undeclared flag is refused by the parameter table by name");
         }
@@ -271,10 +271,10 @@ Operator make_ik_takeover_probe_operator() {
             Params unknown = invoke_params;
             unknown["chain"] = "this-chain-does-not-exist";
             OperatorResult unknown_result;
-            const InvokeStatus unknown_status =
-                run_operator_invoke("ik_takeover", unknown, ctx, unknown_result, &problem);
+            const CallStatus unknown_status =
+                call_operator("ik_takeover", unknown, unknown_result, Way::Invoke, &ctx, &problem);
             const std::string unknown_log = join(unknown_result.log);
-            probe.check(unknown_status == InvokeStatus::Ok && !unknown_result.ok &&
+            probe.check(unknown_status == CallStatus::Ran && !unknown_result.ok &&
                             unknown_log.find("this-chain-does-not-exist") != std::string::npos &&
                             unknown_log.find("no chain in this constraint graph matches") != std::string::npos,
                         "an unknown chain is a NAMED refusal");
@@ -285,8 +285,8 @@ Operator make_ik_takeover_probe_operator() {
                 Params by = invoke_params;
                 by["chain"] = token;
                 OperatorResult by_result;
-                const InvokeStatus by_status = run_operator_invoke("ik_takeover", by, ctx, by_result, &problem);
-                probe.check(by_status == InvokeStatus::Ok && by_result.ok,
+                const CallStatus by_status = call_operator("ik_takeover", by, by_result, Way::Invoke, &ctx, &problem);
+                probe.check(by_status == CallStatus::Ran && by_result.ok,
                             "chain token '" + token + "' resolves to a constraint: " + join(by_result.log));
             }
             probe.check(ik_constraint_graph_to_text(graph) == graph_after,
@@ -297,19 +297,19 @@ Operator make_ik_takeover_probe_operator() {
             InteractionContext no_graph = ctx;
             no_graph.ik_graph = nullptr;
             OperatorResult no_graph_result;
-            const InvokeStatus no_graph_status =
-                run_operator_invoke("ik_takeover", invoke_params, no_graph, no_graph_result, &problem);
+            const CallStatus no_graph_status =
+                call_operator("ik_takeover", invoke_params, no_graph_result, Way::Invoke, &no_graph, &problem);
             const std::string no_graph_log = join(no_graph_result.log);
-            probe.check(no_graph_status == InvokeStatus::Ok && !no_graph_result.ok &&
+            probe.check(no_graph_status == CallStatus::ContextRefused && !no_graph_result.ok &&
                             no_graph_log.find("ik_graph == nullptr") != std::string::npos,
                         "a session without a constraint graph is a NAMED refusal");
 
             InteractionContext no_scene;
             no_scene.ik_graph = &graph;
             OperatorResult no_scene_result;
-            const InvokeStatus no_scene_status =
-                run_operator_invoke("ik_takeover", invoke_params, no_scene, no_scene_result, &problem);
-            probe.check(no_scene_status == InvokeStatus::Ok && !no_scene_result.ok &&
+            const CallStatus no_scene_status =
+                call_operator("ik_takeover", invoke_params, no_scene_result, Way::Invoke, &no_scene, &problem);
+            probe.check(no_scene_status == CallStatus::ContextRefused && !no_scene_result.ok &&
                             join(no_scene_result.log).find("no scene") != std::string::npos,
                         "a context without a scene is a NAMED refusal");
             probe.check(ik_constraint_graph_to_text(graph) == graph_after, "the refusals above changed nothing");
@@ -320,8 +320,8 @@ Operator make_ik_takeover_probe_operator() {
             chain_on_execute["bindings"] = param("execute_graph");
             chain_on_execute["chain"] = chain;
             OperatorResult refused;
-            const RunStatus status = run_operator("ik_takeover", chain_on_execute, refused, &problem);
-            probe.check(status == RunStatus::Ok && !refused.ok && join(refused.log).find("--chain") != std::string::npos,
+            const CallStatus status = call_operator("ik_takeover", chain_on_execute, refused, Way::Execute, nullptr, &problem);
+            probe.check(status == CallStatus::Ran && !refused.ok && join(refused.log).find("--chain") != std::string::npos,
                         "the headless entry refuses --chain by name (it takes the WHOLE graph over)");
         }
 

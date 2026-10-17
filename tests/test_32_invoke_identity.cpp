@@ -294,8 +294,8 @@ int main(int argc, char** argv) {
     execute_params["output"] = set_output;
     mmdm::OperatorResult execute_result;
     std::string problem;
-    const mmdm::RunStatus execute_status = mmdm::run_operator("motion_set_key", execute_params, execute_result, &problem);
-    check(execute_status == mmdm::RunStatus::Ok && execute_result.ok,
+    const mmdm::CallStatus execute_status = mmdm::call_operator("motion_set_key", execute_params, execute_result);
+    check(execute_status == mmdm::CallStatus::Ran && execute_result.ok,
           "execute motion_set_key ran and judged ok (status=" + std::to_string(static_cast<int>(execute_status)) +
               ", problem='" + problem + "'):\n" + join(execute_result.log));
     std::vector<std::uint8_t> execute_bytes;
@@ -327,9 +327,9 @@ int main(int argc, char** argv) {
     ctx.journal = &journal;
 
     mmdm::OperatorResult invoke_result;
-    const mmdm::InvokeStatus invoke_status =
-        mmdm::run_operator_invoke("motion_set_key", params, ctx, invoke_result, &problem);
-    check(invoke_status == mmdm::InvokeStatus::Ok && invoke_result.ok,
+    const mmdm::CallStatus invoke_status =
+        mmdm::call_operator("motion_set_key", params, invoke_result, mmdm::Way::Invoke, &ctx, &problem);
+    check(invoke_status == mmdm::CallStatus::Ran && invoke_result.ok,
           "invoke motion_set_key ran and judged ok (status=" + std::to_string(static_cast<int>(invoke_status)) +
               ", problem='" + problem + "'):\n" + join(invoke_result.log));
 
@@ -346,9 +346,9 @@ int main(int argc, char** argv) {
           std::string("the delta says model=1 had_key=false has_key=true after.file_record=-1") +
               (journal.records.empty() ? " (no record at all)" : ""));
     mmdm::OperatorResult repeat_result;
-    const mmdm::InvokeStatus repeat_status =
-        mmdm::run_operator_invoke("motion_set_key", params, ctx, repeat_result, &problem);
-    check(repeat_status == mmdm::InvokeStatus::Ok && repeat_result.ok,
+    const mmdm::CallStatus repeat_status =
+        mmdm::call_operator("motion_set_key", params, repeat_result, mmdm::Way::Invoke, &ctx, &problem);
+    check(repeat_status == mmdm::CallStatus::Ran && repeat_result.ok,
           "repeating the same edit is a no-op that still judges ok (status=" +
               std::to_string(static_cast<int>(repeat_status)) + "):\n" + join(repeat_result.log));
     check(journal.records.size() == 1 && session_bytes(scene.models[1], camera1) == invoked,
@@ -360,9 +360,9 @@ int main(int argc, char** argv) {
         mmdm::Params second = params;
         second["frame"] = std::to_string(second_frame);
         mmdm::OperatorResult second_result;
-        const mmdm::InvokeStatus second_status =
-            mmdm::run_operator_invoke("motion_set_key", second, ctx, second_result, &problem);
-        check(second_status == mmdm::InvokeStatus::Ok && second_result.ok,
+        const mmdm::CallStatus second_status =
+            mmdm::call_operator("motion_set_key", second, second_result, mmdm::Way::Invoke, &ctx, &problem);
+        check(second_status == mmdm::CallStatus::Ran && second_result.ok,
               "a second insert on the SAME track ran and judged ok:\n" + join(second_result.log));
         const unsigned first_frame = static_cast<unsigned>(std::stoul(params["frame"]));
         const std::vector<unsigned> frames = bone_frames_of(params["bone"], session_bytes(scene.models[1], camera1));
@@ -383,9 +383,9 @@ int main(int argc, char** argv) {
         undo.erase("translation");
         undo.erase("rotation");
         mmdm::OperatorResult undo_result;
-        const mmdm::InvokeStatus undo_status =
-            mmdm::run_operator_invoke("motion_delete_key", undo, ctx, undo_result, &problem);
-        check(undo_status == mmdm::InvokeStatus::Ok && undo_result.ok,
+        const mmdm::CallStatus undo_status =
+            mmdm::call_operator("motion_delete_key", undo, undo_result, mmdm::Way::Invoke, &ctx, &problem);
+        check(undo_status == mmdm::CallStatus::Ran && undo_result.ok,
               "the undo of the second insert ran and judged ok (status=" +
                   std::to_string(static_cast<int>(undo_status)) + "):\n" + join(undo_result.log));
         check(session_bytes(scene.models[1], camera1) == invoked,
@@ -396,9 +396,9 @@ int main(int argc, char** argv) {
     mmdm::Params with_output = params;
     with_output["output"] = never_output;
     mmdm::OperatorResult refused_result;
-    const mmdm::InvokeStatus refused_status =
-        mmdm::run_operator_invoke("motion_set_key", with_output, ctx, refused_result, &problem);
-    check(refused_status == mmdm::InvokeStatus::Ok && !refused_result.ok &&
+    const mmdm::CallStatus refused_status =
+        mmdm::call_operator("motion_set_key", with_output, refused_result, mmdm::Way::Invoke, &ctx, &problem);
+    check(refused_status == mmdm::CallStatus::Ran && !refused_result.ok &&
               join(refused_result.log).find("--output") != std::string::npos,
           "invoke refuses --output instead of silently ignoring it:\n" + join(refused_result.log));
     {
@@ -409,7 +409,7 @@ int main(int argc, char** argv) {
     mmdm::Params unknown_bone = params;
     unknown_bone["bone"] = "this-bone-does-not-exist-in-this-model";
     mmdm::OperatorResult unknown_result;
-    mmdm::run_operator_invoke("motion_set_key", unknown_bone, ctx, unknown_result, &problem);
+    mmdm::call_operator("motion_set_key", unknown_bone, unknown_result, mmdm::Way::Invoke, &ctx, &problem);
     const std::string unknown_text = join(unknown_result.log);
     check(!unknown_result.ok && unknown_text.find("this-bone-does-not-exist-in-this-model") != std::string::npos &&
               unknown_text.find("motion_set_key") != std::string::npos,
@@ -423,18 +423,18 @@ int main(int argc, char** argv) {
     delete_execute["motion"] = set_output;   // 从**编辑过的**文件出发
     delete_execute["output"] = delete_output;
     mmdm::OperatorResult delete_result;
-    const mmdm::RunStatus delete_status =
-        mmdm::run_operator("motion_delete_key", delete_execute, delete_result, &problem);
-    check(delete_status == mmdm::RunStatus::Ok && delete_result.ok,
+    const mmdm::CallStatus delete_status =
+        mmdm::call_operator("motion_delete_key", delete_execute, delete_result);
+    check(delete_status == mmdm::CallStatus::Ran && delete_result.ok,
           "execute motion_delete_key ran and judged ok:\n" + join(delete_result.log));
     std::vector<std::uint8_t> delete_bytes;
     read_bytes(delete_output, delete_bytes);
     check(delete_bytes == source_bytes,
           "insert then delete gives the SOURCE file back byte for byte" + bytes_report(delete_bytes, source_bytes));
     mmdm::OperatorResult invoke_delete;
-    const mmdm::InvokeStatus invoke_delete_status =
-        mmdm::run_operator_invoke("motion_delete_key", delete_params, ctx, invoke_delete, &problem);
-    check(invoke_delete_status == mmdm::InvokeStatus::Ok && invoke_delete.ok,
+    const mmdm::CallStatus invoke_delete_status =
+        mmdm::call_operator("motion_delete_key", delete_params, invoke_delete, mmdm::Way::Invoke, &ctx, &problem);
+    check(invoke_delete_status == mmdm::CallStatus::Ran && invoke_delete.ok,
           "invoke motion_delete_key ran and judged ok:\n" + join(invoke_delete.log));
     const std::vector<std::uint8_t> after_delete = session_bytes(scene.models[1], camera1);
     check(after_delete == source_bytes,

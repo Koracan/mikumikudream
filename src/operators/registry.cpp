@@ -389,30 +389,8 @@ CallStatus gate(const std::string& name, const Params& params, Way way,
 
 }  // namespace
 
-// 特别地：前置判定那两段在**那一跑之前**问（路的规则两条路都问）—— 拒绝就意味着那一跑一次都没跑，
+// 前置判定那两段在**那一跑之前**问（路的规则两条路都问）—— 拒绝就意味着那一跑一次都没跑，
 // 所以"被拒绝的运行"不会留下半个产物。
-RunStatus run_operator(const std::string& name, const Params& params, OperatorResult& out,
-                       std::string* problem) {
-    const CallStatus status = call_operator(name, params, out, Way::Execute, nullptr, problem);
-    if (status == CallStatus::Ran) return RunStatus::Ok;
-    if (status == CallStatus::UnknownOperator) return RunStatus::UnknownOperator;
-    if (status == CallStatus::InvalidParams) return RunStatus::InvalidParams;
-    if (status == CallStatus::FlagScopeRefused) return RunStatus::FlagScopeRefused;
-    return RunStatus::NoExecute;   // execute 路上剩下的只有「这个算子没有 execute 位」这一格
-}
-
-// 既有的交互入口：它把 poll 的拒绝折叠成 out.ok = false（这一档调用方读的是 ok，不是状态码），
-// 所以窗口派发那一档今天怎么读它、明天还怎么读；要按退出码语义判就问 call_operator()。
-InvokeStatus run_operator_invoke(const std::string& name, const Params& params, InteractionContext& ctx,
-                                 OperatorResult& out, std::string* problem) {
-    const CallStatus status = call_operator(name, params, out, Way::Invoke, &ctx, problem);
-    if (status == CallStatus::Ran) return InvokeStatus::Ok;
-    if (status == CallStatus::UnknownOperator) return InvokeStatus::UnknownOperator;
-    if (status == CallStatus::InvalidParams) return InvokeStatus::InvalidParams;
-    if (status == CallStatus::FlagScopeRefused) return InvokeStatus::FlagScopeRefused;
-    if (status == CallStatus::NoInvoke) return InvokeStatus::NoInvoke;
-    return InvokeStatus::Ok;   // ContextRefused：算子自己说这个上下文里不能跑（out.ok 已经是 false）
-}
 
 // ---- 退出码：全仓唯一的一份映射 ----
 // 三个读法是**定义**，exit_code_for() 由它们拼出来（不是第二份映射）。
@@ -429,28 +407,6 @@ int exit_code_for(CallStatus status, const OperatorResult& answer) {
     }
     if (status == CallStatus::NoExecute || status == CallStatus::NoInvoke) return exit_code_no_entry();
     return exit_code_refused();
-}
-
-CallStatus call_status_for(RunStatus status) {
-    switch (status) {
-        case RunStatus::Ok:               return CallStatus::Ran;
-        case RunStatus::UnknownOperator:  return CallStatus::UnknownOperator;
-        case RunStatus::InvalidParams:    return CallStatus::InvalidParams;
-        case RunStatus::FlagScopeRefused: return CallStatus::FlagScopeRefused;
-        case RunStatus::NoExecute:        return CallStatus::NoExecute;
-    }
-    return CallStatus::UnknownOperator;   // 没有第五个值（enum 就是五个）；到不了这里
-}
-
-CallStatus call_status_for(InvokeStatus status) {
-    switch (status) {
-        case InvokeStatus::Ok:               return CallStatus::Ran;
-        case InvokeStatus::UnknownOperator:  return CallStatus::UnknownOperator;
-        case InvokeStatus::InvalidParams:    return CallStatus::InvalidParams;
-        case InvokeStatus::FlagScopeRefused: return CallStatus::FlagScopeRefused;
-        case InvokeStatus::NoInvoke:         return CallStatus::NoInvoke;
-    }
-    return CallStatus::UnknownOperator;   // 同上
 }
 
 // ---- 机器可读的那一份（--api-json 读的就是这几句） ----

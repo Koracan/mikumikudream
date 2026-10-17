@@ -312,7 +312,7 @@ class TableLocationTest(unittest.TestCase):
                      "physics_probe_flag_scope_error", 'name == "report"', 'name == "dump_bones"',
                      'name == "physics_probe"', 'name == "bake"'):
             self.assertNotIn(name, text, "the CLI front end must no longer dispatch on the operator name: %s" % name)
-        self.assertIn("mmdm::run_operator(", text, "the CLI must go through that single entry point")
+        self.assertIn("mmdm::call_operator(", text, "the CLI must go through that single entry point")
 
     def test_every_guarded_operator_declares_its_flag_scope(self):
         #   dump_bones 是一个名字两条路那一条：它那一份声明是**无头那一半**（实现与它自己的 flag

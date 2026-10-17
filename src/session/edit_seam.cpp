@@ -28,13 +28,18 @@ std::string quat_text(const Quat &value) {
            float_text(value.w);
 }
 
-std::string status_text(InvokeStatus status, bool ok) {
+std::string status_text(CallStatus status, bool ok) {
     switch (status) {
-        case InvokeStatus::Ok: return ok ? "ok" : "operator-failed";
-        case InvokeStatus::UnknownOperator: return "unknown-operator";
-        case InvokeStatus::InvalidParams: return "invalid-params";
-        case InvokeStatus::FlagScopeRefused: return "flag-scope-refused";
-        case InvokeStatus::NoInvoke: return "no-invoke";
+        case CallStatus::Ran: return ok ? "ok" : "operator-failed";
+        case CallStatus::UnknownOperator: return "unknown-operator";
+        case CallStatus::InvalidParams: return "invalid-params";
+        case CallStatus::FlagScopeRefused: return "flag-scope-refused";
+        case CallStatus::NoInvoke: return "no-invoke";
+        //   上下文的规则说这里不能跑：这一档从前折进"跑过了"、宿主读的是 ok（它已经是 false），
+        //   所以这一句与"跑了但判定否"相同。NoExecute 在交互这条路上到不了，落在同一档。
+        case CallStatus::ContextRefused:
+        case CallStatus::NoExecute:
+            return "operator-failed";
     }
     return "?";
 }
@@ -306,12 +311,13 @@ EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &requ
     } else {
         OperatorResult result;
         std::string problem;
-        const InvokeStatus status = run_operator_invoke(outcome.operator_name, params, ctx, result, &problem);
+        const CallStatus status =
+            call_operator(outcome.operator_name, params, result, Way::Invoke, &ctx, &problem);
         outcome.status = status_text(status, result.ok);
         outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
         outcome.log = joined_log(result.log);
-        outcome.ok = (status == InvokeStatus::Ok && result.ok);
-        ran_operator = (status == InvokeStatus::Ok && result.ok);
+        outcome.ok = (status == CallStatus::Ran && result.ok);
+        ran_operator = (status == CallStatus::Ran && result.ok);
         outcome.wrote_edit = ran_operator && result.changed_edit_data;
     }
     outcome.changed = outcome.wrote_edit;
@@ -383,11 +389,12 @@ EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore
     } else {
         OperatorResult result;
         std::string problem;
-        const InvokeStatus status = run_operator_invoke(outcome.operator_name, params, ctx, result, &problem);
+        const CallStatus status =
+            call_operator(outcome.operator_name, params, result, Way::Invoke, &ctx, &problem);
         outcome.status = status_text(status, result.ok);
         outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
         outcome.log = joined_log(result.log);
-        outcome.ok = (status == InvokeStatus::Ok && result.ok);
+        outcome.ok = (status == CallStatus::Ran && result.ok);
         ran_operator = outcome.ok;
         outcome.wrote_edit = ran_operator && result.changed_edit_data;
     }
@@ -479,12 +486,13 @@ EditOutcome apply_takeover_call(TimelineSession &session, const Params &params, 
     } else {
         OperatorResult result;
         std::string problem;
-        const InvokeStatus status = run_operator_invoke(outcome.operator_name, params, ctx, result, &problem);
+        const CallStatus status =
+            call_operator(outcome.operator_name, params, result, Way::Invoke, &ctx, &problem);
         outcome.status = status_text(status, result.ok);
         outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
         outcome.log += (outcome.log.empty() ? "" : "\n") + joined_log(result.log);
-        outcome.ok = (status == InvokeStatus::Ok && result.ok);
-        ran_operator = (status == InvokeStatus::Ok && result.ok);
+        outcome.ok = (status == CallStatus::Ran && result.ok);
+        ran_operator = (status == CallStatus::Ran && result.ok);
         outcome.wrote_edit = ran_operator && result.changed_edit_data;
     }
 

@@ -170,8 +170,7 @@ enum ContextRequirement : unsigned {
     kNeedsIkConstraintGraph = 1u << 2,
 };
 
-// 一次调用**停在哪一处**。三个问法（RunStatus / InvokeStatus / CallStatus）说的是同一件事（只是执行路
-// 那一位不同），而这一份是完整的那个：退出码那一份映射读的就是它，另两个由 call_status_for 翻过来。
+// 一次调用**停在哪一处**：前端手里只有这一个状态枚举，退出码那一份映射（exit_code_for）读的也是它。
 enum class CallStatus {
     Ran,               // 跑过了；判得怎么样在 out.ok 里，是不是一次拒绝在 out.refused 里
     UnknownOperator,   // 注册表里没有这个名字                    -> 拒绝
@@ -317,35 +316,10 @@ std::string param_way_problem(const std::string& operator_name, const OperatorPa
 // 3 排在 4 之前的理由：参数的适用域不问"这条路上有没有入口"（一条路上没有入口时，调用方要的那件事
 // 是"这个前端没有这条入口"，四个码的语义不许被一句参数拒绝顶掉）。
 // UnknownOperator 也填（那段文本以前在两条前端各拼一份，于是"两边一样"只是看起来一样）。
-enum class RunStatus {
-    Ok,                // execute 跑过了；这一跑**判得怎么样**在 out.ok 里（false = 算子的判定失败）
-    UnknownOperator,   // 注册表里没有这个名字            -> 拒绝，rc=2
-    InvalidParams,     // 参数表校验没过 -> 拒绝，rc=2
-    FlagScopeRefused,  // 算子声明不接受这个 flag 组合 -> 拒绝，rc=2
-    NoExecute,         // 这个算子没有无头 execute()（只预留给交互上下文）-> rc=3，不是"拒绝参数"
-};
-// **「拒绝」= rc=2 只有一份定义**：上面那三种状态（跑之前就定了）、交互路上那一种（上下文的规则说不能跑），
-// 再加**答案那一格**（跑过了，但这一跑什么都没做：out.refused）。换算成退出码只有 exit_code_for()
-// 这一处。CLI 的 rc 与 Python 拒绝类上的 exit_code 都问它 —— 否则"参数写错了"与"脚本自己崩了"就混成一类。
-
-RunStatus run_operator(const std::string& name, const Params& params, OperatorResult& out,
-                       std::string* problem = nullptr);
-
-// 为什么是**另一个 enum** 而不是往 RunStatus 里加一个值：RunStatus 的五个值被 CLI 的 switch 逐个处理
-// （src/cli/main.cpp:139-155，**没有 default**），加第六个值会静默落进「execute 跑过了」那一格
-// 于是「同一个参数组合在 GUI / Python / CLI 上得到同一段点名文本」这条纪律在交互入口上同样成立。
-// 它也**没有** ContextRefused 那一格：上下文的规则的拒绝在这里折叠成 ok=false（这一档调用方读的是 ok），
-// 要按退出码语义判的那一档走 call_operator() + exit_code_for()。
-enum class InvokeStatus {
-    Ok,                // invoke 跑过了；这一跑**判得怎么样**在 out.ok 里（false = 算子的判定失败）
-    UnknownOperator,   // 注册表里没有这个名字
-    InvalidParams,     // 参数表校验没过
-    FlagScopeRefused,  // 算子声明不接受这个 flag 组合
-    NoInvoke,          // 这个算子没有交互入口（只 execute）—— 与 NoExecute 对称
-};
-
-InvokeStatus run_operator_invoke(const std::string& name, const Params& params, InteractionContext& ctx,
-                                 OperatorResult& out, std::string* problem = nullptr);
+// **「拒绝」= rc=2 只有一份定义**：那三种状态（跑之前就定了：名字 / 参数表 / 路的规则）、交互路上那一种
+// （上下文的规则说不能跑），再加**答案那一格**（跑过了，但这一跑什么都没做：out.refused）。换算成退出码
+// 只有 exit_code_for() 这一处。CLI 的 rc 与 Python 拒绝类上的 exit_code 都问它 —— 否则"参数写错了"与
+// "脚本自己崩了"就混成一类。
 
 // ---- 前端唯一的一套 API：一个算子被问「在这儿能跑吗」，执行路径是这次调用的参数 ----
 
@@ -380,11 +354,6 @@ std::string not_one_json_object_refusal(const std::string& what);
 std::string poll_operator(const std::string& name, const Params& params,
                           Way way = Way::Execute,
                           const InteractionContext* context = nullptr);
-
-// RunStatus / InvokeStatus 与 CallStatus 说的是**同一件事的三种问法**（只是执行路径那一位不同）。
-// 翻译只有这两行：也就是说，CLI 手里读哪一种状态都不影响「状态 -> 退出码只有一份」这件事。
-CallStatus call_status_for(RunStatus status);
-CallStatus call_status_for(InvokeStatus status);
 
 // 退出码那四行的三个读法（前端手里只有「判过 / 判否 / 拒绝」这类结论时用它们）。
 // 它们与 exit_code_for() 一起构成**全仓唯一的一份映射**：想报一个码就问它们，

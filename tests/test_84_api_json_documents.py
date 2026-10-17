@@ -174,17 +174,40 @@ class TheRenderedDocumentTest(unittest.TestCase):
         self.assertNotIn("\r", self.text, "the document holds a CR: the line endings have to stay LF (ADR-0016)")
 
     def test_the_parameter_table_carries_the_values_column_beside_the_type_one(self):
-        """那五栏：取值那一栏紧挨类型那一栏（两栏一起回答"这个参数收什么"）。"""
+        """那六栏：取值那一栏紧挨类型那一栏（两栏一起回答"这个参数收什么"），路那一栏在最末
+        （它回答的是另一个问题：这条参数在哪几条路上会被履行 —— 票 07 加的那一格）。"""
         lines = self.text.splitlines()
         self.assertIn(api_doc.API_DOC_PARAM_HEADER, lines,
-                      "the document holds no parameter table header of the pinned five cells: %r"
+                      "the document holds no parameter table header of the pinned six cells: %r"
                       % api_doc.API_DOC_PARAM_HEADER)
         at = lines.index(api_doc.API_DOC_PARAM_HEADER)
         self.assertEqual(lines[at + 1], api_doc.API_DOC_PARAM_RULE,
-                         "the rule under that header is not the five-cell one")
+                         "the rule under that header is not the six-cell one")
         cells = [cell.strip() for cell in api_doc.API_DOC_PARAM_HEADER.strip().strip("|").split("|")]
-        self.assertEqual(cells, ["parameter", "required", "type", "values", "help"],
-                         "the parameter table's cells are not those five in that order")
+        self.assertEqual(cells, ["parameter", "required", "type", "values", "help", "ways"],
+                         "the parameter table's cells are not those six in that order")
+
+    def test_every_operator_section_says_which_ways_its_parameters_are_honoured_on(self):
+        """逐算子那一节那两处「路」：算子自己那一行、以及参数表那一栏 —— 都取自出口同一格。
+
+        射程：判的是**渲染**（文档里那一行 / 那一栏与出口那两格逐字一致），不是某个算子实际有哪几条
+        路。反证在 CounterProofTest 里（改一格那条判据必须红并点名）。
+        """
+        sections = api_doc.api_doc_sections(self.text)
+        checked = 0
+        for entry in api_doc.visible_operators(self.payload):
+            section = sections[entry["name"]]
+            self.assertEqual(section["ways"], api_doc.ways_cell(entry),
+                             "%s: the document says its ways are %r and the exit declares %r"
+                             % (entry["name"], section["ways"], api_doc.ways_cell(entry)))
+            for param in entry.get("params") or []:
+                self.assertEqual(section["params"][param["name"]][3], api_doc.ways_cell(param),
+                                 "%s --%s: the document's ways cell is %r and the exit declares %r"
+                                 % (entry["name"], param["name"],
+                                    section["params"][param["name"]][3], api_doc.ways_cell(param)))
+                checked += 1
+        self.assertGreater(checked, 1, "the criterion checked %d parameter ways cell(s): it would not"
+                                       " notice a missing one" % checked)
 
     def test_every_declared_closed_set_is_listed_name_by_name_in_that_order(self):
         """出口声明了闭集的每一个参数：那一栏逐个列出，名字与顺序与出口相同（读的是文档的字节）。"""
@@ -564,6 +587,54 @@ class CounterProofTest(unittest.TestCase):
         joined = "\n".join(problems)
         self.assertIn("model", joined, joined)
         self.assertIn("param-drift", joined, joined)
+
+    def test_one_parameter_ways_cell_drifting_turns_it_red_and_names_it(self):
+        """票 07 的那一栏：把一条参数的那一格改坏（两条路改成一条）⇒ 红并点名那个参数。
+
+        射程：一条 doc 侧的判据要能抓得住"那一栏写着出口没报的那条路"，而不只是"那一栏在"。
+        """
+        entry = next(entry for entry in api_doc.visible_operators(self.payload)
+                     if any(param.get("ways") == ["execute", "invoke"] for param in entry.get("params") or []))
+        param = next(param for param in entry["params"] if param.get("ways") == ["execute", "invoke"])
+        cell = api_doc.ways_cell(param)
+        #   那一条参数那一行**在这个算子那一节里**（按位置找：一行 "--model" 的开头在几十个算子
+        #   底下都有，全局取第一条会改到别的算子那一行上去）。
+        lines = self.text.splitlines()
+        at = lines.index(api_doc.API_DOC_SECTION_PREFIX + entry["name"])
+        target = next(index for index in range(at + 1, len(lines))
+                      if lines[index].startswith("| --%s |" % param["name"]))
+        victim = lines[target]
+        self.assertTrue(victim.endswith("| %s |" % cell), victim)
+        lines[target] = victim[:-len("| %s |" % cell)] + "| execute |"
+        text = "\n".join(lines) + "\n"
+        self.assertNotEqual(text, self.text, "this injection did not change a single byte => it judges nothing")
+        problems = api_doc.api_doc_problems(self.payload, text)
+        self.assertTrue(problems, "one parameter ways cell was changed and the criterion is still green")
+        joined = "\n".join(problems)
+        self.assertIn("param-ways-drift", joined, joined)
+        self.assertIn(param["name"], joined, joined)
+
+    def test_one_operator_ways_line_drifting_turns_it_red_and_names_it(self):
+        """同一条口径用在算子自己那一行上（那条线在参数表外面，容易漏判）。
+
+        注入按**位置**改（那个算子那一节底下那一行），不按全文第一次出现的那个字符串：同一句
+        "ways: execute" 在几十节里都出现，按字符串改会改到别的算子那一行上，判词里点名的也就不是
+        这里挑的那一个了。
+        """
+        entry = next(entry for entry in api_doc.visible_operators(self.payload)
+                     if entry.get("ways") == ["execute"])
+        lines = self.text.splitlines()
+        at = lines.index(api_doc.API_DOC_SECTION_PREFIX + entry["name"])
+        target = next(index for index in range(at + 1, len(lines))
+                      if lines[index].startswith(api_doc.API_DOC_WAYS_PREFIX))
+        lines[target] = api_doc.API_DOC_WAYS_PREFIX + "invoke"
+        text = "\n".join(lines) + "\n"
+        self.assertNotEqual(text, self.text, "this injection did not change a single byte => it judges nothing")
+        problems = api_doc.api_doc_problems(self.payload, text)
+        self.assertTrue(problems, "one operator ways line was changed and the criterion is still green")
+        joined = "\n".join(problems)
+        self.assertIn("ways-drift", joined, joined)
+        self.assertIn(entry["name"], joined, joined)
 
     def test_a_second_version_literal_turns_it_red(self):
         problems = api_doc.api_doc_problems(self.payload, self.text + self.payload["version"] + "\n")

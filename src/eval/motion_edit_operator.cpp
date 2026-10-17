@@ -513,7 +513,7 @@ Operator make_motion_restore_record_operator() {
         {"motion", false, true, "not accepted by the window: it takes the motion from the session", "", ParamType::Text, kWayInvoke},
         {"output", false, true, "not accepted by the window: it leaves saving to the host", "", ParamType::Text, kWayInvoke},
     };
-    // 无头那一条路**故意不声明**（invoke-only）：CLI 走 run_operator 会得到 RunStatus::NoExecute（rc=3）。
+    // 无头那一条路**故意不声明**（invoke-only）：CLI 走 call_operator() 会得到 CallStatus::NoExecute（rc=3）。
     //   要哪几样交互上下文：机读出口（--api-json）报的就是这几位，而安装期正是拿它合成上下文的规则。
     op.context_requirements = kNeedsWindow | kNeedsSession;
     op.invoke = [](const Params& params, InteractionContext& ctx) {

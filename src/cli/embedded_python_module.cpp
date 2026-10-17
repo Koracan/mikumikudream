@@ -399,24 +399,37 @@ PyObject* run_operator_from_python(PyObject* args, PyObject* kwargs) {
     Params params;
     if (!params_from_kwargs(name, kwargs, params)) return nullptr;
 
-    // 参数表校验与 flag 适用域都在 mmdm::run_operator() 里判 —— 所以"这个算子不接受这个 flag"
+    // 参数表校验与 flag 适用域都在 mmdm::call_operator() 里判 —— 所以"这个算子不接受这个 flag"
     // 不可能只在命令行上被拦下（改之前 dump_bones/physics_probe 从这里调用是**静默成功**的）。
+    // 状态那七格逐个处理（与命令行那一处同一个枚举、同样**没有 default**）：漏一格就是把一句具名
+    // 拒绝静默换成另一档。
     OperatorResult result;
     std::string problem;
-    switch (const RunStatus status = run_operator(name, params, result, &problem); status) {
-        case RunStatus::UnknownOperator:
+    switch (const CallStatus status = call_operator(name, params, result, Way::Execute, nullptr, &problem);
+            status) {
+        case CallStatus::UnknownOperator:
             raise_refusal(g_unknown_operator_error, name, result);
             return nullptr;
-        case RunStatus::InvalidParams:
+        case CallStatus::InvalidParams:
             raise_refusal(g_invalid_params_error, name, result);
             return nullptr;
-        case RunStatus::FlagScopeRefused:
+        case CallStatus::FlagScopeRefused:
             raise_refusal(g_flag_scope_error, name, result);
             return nullptr;
-        case RunStatus::NoExecute:
+        //   无头这条路上到不了（gate 只在交互那条路上问上下文的规则）：到了也是一次拒绝，与交互那个
+        //   出口同一个类（"这个上下文里不能跑"）。
+        case CallStatus::ContextRefused:
+            raise_refusal(g_context_refused_error, name, result);
+            return nullptr;
+        case CallStatus::NoExecute:
             PyErr_Format(PyExc_RuntimeError, "operator '%s' has no headless execute()", name);
             return nullptr;
-        case RunStatus::Ok:
+        //   同上，无头这条路上到不了：它说的是"这条算子没有交互那条入口"。
+        case CallStatus::NoInvoke:
+            PyErr_Format(PyExc_RuntimeError,
+                         "operator '%s' has no interactive entry: this front end offers execute only for it", name);
+            return nullptr;
+        case CallStatus::Ran:
             break;
     }
     //   跑过了那一档有两格，而它们的码不同（拒绝 = 2、判定否 = 1）：那一格就在**答案**里，
@@ -608,7 +621,8 @@ const std::vector<PythonEntryDecl>& python_module_entries() {
         {"execute_operator", false,
          "run one operator with pure parameters (the same entry the command line uses)"},
         {"invoke_operator", true,
-         "run one operator's interactive entry on the host's session; the operator's own poll is asked first"},
+         "run one operator's interactive entry on the host's session; which parameters this way honours"
+         " and whether the context is enough are both settled before anything runs"},
     };
     return table;
 }

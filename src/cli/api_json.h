@@ -10,7 +10,7 @@ namespace mmdm {
 // 形状（kApiJsonSchema 写死在这里；判据按它拒绝别的形状）：
 //
 //   {
-//     "schema": "mmdm.api/5",
+//     "schema": "mmdm.api/6",
 //     "version": "0.1.0",                     <- 构建期注入的 MMDM_VERSION（与 --version 同一份）
 //     "exit_codes": [ {"code", "outcomes", "meaning"} x 4 ],
 //     "python_module": { "name",
@@ -21,10 +21,17 @@ namespace mmdm {
 //                                                 **整个缺席**（缺席就是"没有"，不是一张空表）。
 //                                                 哪一层在、哪一层不在是**这个前端**的事实，所以
 //                                                 同一个出口在两个 exe 上答的东西不同。
-//     "operators": [ { "name", "summary", "visible", "requires_context",
+//     "operators": [ { "name", "summary", "visible",
+//                      "ways": ["execute"|"invoke"],          <- 这条算子在哪个前端有入口（声明那一格；
+//                                                                 顺序固定：execute 在前、invoke 在后。
+//                                                                 会话那条路上的钉子报成 invoke）
+//                      "requires_context",
 //                      "context_requirements": ["window"|"session"|"ik_constraint_graph"],
 //                      "writes_edit_data", "answer_carries_data",
-//                      "params": [ {"name", "required", "takes_value", "help", "values", "type"} ] } ],
+//                      "params": [ {"name", "required", "takes_value",
+//                                   "ways": ["execute"|"invoke"],   <- 这条参数在哪几条路上会被履行
+//                                                                      （安装期保证含交互路的算子都写了）
+//                                   "help", "values", "type"} ] } ],
 //     "control_port": { "protocol",                             <- 算子层那一半：每个前端都有它
 //                       "ops": [ {"op", "summary", "takes": [field names], "control", "why"} ],
 //                       "blocks": [ {"name", "fields"} ],         <- 信封的块词汇：一份答案在固定那几
@@ -55,6 +62,9 @@ namespace mmdm {
 //   —— 那七个名字来自 eval/pose_components.h 那一份唯一声明，不是这里抄的。
 //   type 是**这个参数收的那一类值**（param_type_name() 的写法：text / integer / number /
 //   switch / integers / numbers）—— 四条前端按它收或拒，帮助报的也是同一个名字。
+//   ways 是**这个参数在哪几条路上会被履行**（安装期保证：含交互路的算子每条参数都写明了，没有交互路
+//   的算子被填成它自己那几条路），所以它是"这条参数放在这条路上会不会被静默忽略"的机器可读答案 --
+//   那句拒绝（param_way_problem）读的就是同一位集。
 //
 //   control_port 那一块是控制端口**自己的**词汇表，一个名字都不在这里写：它照搬
 //   control/control_port_declaration.h（不链 Qt 的那一份，窗口那一侧读的也是它）。逐 op 表按声明

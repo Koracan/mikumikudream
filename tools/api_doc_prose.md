@@ -57,8 +57,9 @@ print(mmdm.execute_operator("physics_selftest", substeps=1)["ok"])
 <!-- skill/invoke_operator: the same call through this front end's own session, and what an operator that cannot run here says -->
 
 invoke_operator(name, **params) runs the same operator through this front end's own session
-instead of the path that reads files: the execution path is a parameter of the call, and the
-operator's own poll is asked before anything runs. It is what a session is driven with - the
+instead of the way that reads files: the way is a parameter of the call, and which parameters it
+honours together with whether the context is enough are both settled before anything runs. It is
+what a session is driven with - the
 window's console, the script entry and the control port all end up here - so the operators that
 only exist on a session (the session's own actions, and the readings that name it) answer
 through it, and the headless entry has no such entry for those names. The name and the

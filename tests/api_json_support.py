@@ -54,7 +54,7 @@ BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(BUILD, "mmdm.exe")
 TMP = tmp_root.tmp_dir("t84-api-json")
 
-API_SCHEMA = "mmdm.api/5"
+API_SCHEMA = "mmdm.api/6"
 #: 退出码那四个值（判据自己写一份期望：它来自 ADR-0024 那张表，不是被测代码造出来的）。
 EXIT_CODES = (0, 1, 2, 3)
 #: 单测二进制里那两份声明集合的标记（名字的**另一份**期望值在那里）。
@@ -92,6 +92,66 @@ def api_exit(*argv, cwd=None):
 CONTROL_PORT_KEYS = ("protocol", "ops", "request_fields", "response_fields", "widget_fields",
                      "phase_fields", "status_fields", "limit_fields", "control_absent_fields",
                      "control_block_fields", "limits", "max_clients", "poll_interval_ms")
+#: 逐算子与逐参数那两格「路」的名字（票 07 加的：一条算子在哪几个前端有入口、一条参数在哪几条
+#: 路上会被履行）。顺序是**定死的**（execute 在前、invoke 在后），出口按它排。
+WAY_NAMES = ("execute", "invoke")
+#: 那一格在这两层都叫同一个名字（出口里一处键名，判据只写这一次）。
+WAYS_KEY = "ways"
+
+
+def _one_ways_cell_problems(label, cell):
+    """一格「路」：非空、每一项都是那个闭集里的名字、不重复、顺序 = 那个定序。"""
+    problems = []
+    if not isinstance(cell, list) or not cell:
+        return ["ways-cells: %s reports the ways %r (expected a non-empty list of names: %s)"
+                % (label, cell, " / ".join(WAY_NAMES))]
+    for item in cell:
+        if not isinstance(item, str) or item not in WAY_NAMES:
+            problems.append("ways-cells: %s reports the way %r, which is not one of %s"
+                            % (label, item, " / ".join(WAY_NAMES)))
+    if len(cell) != len(set(cell)):
+        problems.append("ways-cells: %s reports the same way twice: %r" % (label, cell))
+    positions = [WAY_NAMES.index(item) for item in cell
+                 if isinstance(item, str) and item in WAY_NAMES]
+    if positions != sorted(positions):
+        problems.append("ways-cells: %s reports the ways in the order %r, the fixed order is %s"
+                        % (label, cell, " then ".join(WAY_NAMES)))
+    return problems
+
+
+def ways_cell_problems(payload):
+    """**每一条算子与每一条参数**都报出自己的「路」，且那几格只含定序的那两个名字。
+
+    射程（这一问判什么、不判什么）：它判的是**出口的形状** —— 那两格在不在、里面的名字是不是那个
+    闭集、顺序对不对。它**不**判某条算子实际有哪几条路（那是声明与安装期那一侧的事，
+    tests/test_142 按行对账），也不判某个参数的适用域对不对（tests/test_05 那几个族判拒绝）。
+    为什么这一条与涨号一起判：旧号里根本没有这两格，所以"这两格没了而不换号"这件事只可能在这里现形。
+    """
+    operators = payload.get("operators")
+    if not isinstance(operators, list) or not operators:
+        return ["ways-cells: the exit reports no operator at all (this criterion would spin on nothing)"]
+    problems = []
+    for entry in operators:
+        name = str(entry.get("name", "?"))
+        if WAYS_KEY not in entry:
+            problems.append("ways-cells: the operator %s carries no %r cell (that cell says which front"
+                            " ends have an entry for it)" % (name, WAYS_KEY))
+        else:
+            problems += _one_ways_cell_problems("the operator %s" % name, entry[WAYS_KEY])
+        params = entry.get("params")
+        if not isinstance(params, list):
+            problems.append("ways-cells: the operator %s reports no parameter list: %r" % (name, params))
+            continue
+        for param in params:
+            label = "the parameter %s of the operator %s" % (str(param.get("name", "?")), name)
+            if WAYS_KEY not in param:
+                problems.append("ways-cells: %s carries no %r cell (that cell says which ways honour it)"
+                                % (label, WAYS_KEY))
+            else:
+                problems += _one_ways_cell_problems(label, param[WAYS_KEY])
+    return problems
+
+
 #: 逐 op 表每一行的五格：op 名 / 一句英文接口文本 / 它收的请求字段 / 是不是控制类 / 为什么必须在那一类。
 CONTROL_PORT_OP_KEYS = ("op", "summary", "takes", "control", "why")
 #: 一份字段的声明那三格（请求字段 / 响应字段 / 六张块表**同一个形状**）。

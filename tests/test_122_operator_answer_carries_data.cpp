@@ -121,9 +121,9 @@ int main() {
     //   整份赋值：跑过一条把那一格填上的算子之后，再跑一条不带它的，那一格必须是**空的**
     //   ——没有"上一次的旧值"这条路（call_operator() 就是 out = op->execute(...)）。
     mmdm::OperatorResult carried;
-    mmdm::run_operator("answer_probe", {}, carried);
+    mmdm::call_operator("answer_probe", {}, carried);
     const bool had_the_data = carried.data_json == kProbeData;
-    mmdm::run_operator("version", {}, carried);
+    mmdm::call_operator("version", {}, carried);
     check(had_the_data && carried.data_json.empty(),
           "decl: a call assigns the whole result (another entry leaves no stale data half behind)");
 

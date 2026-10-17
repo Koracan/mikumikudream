@@ -19,7 +19,13 @@ namespace {
 //   /4 → /5：出口多了一块 control_port_interface（界面层那一半：哪几条请求、每条带哪一块），而
 //   control_port.ops 那一把键底下的集合从"两半的并"变成"算子层那一半"（键名没变、行数少了，
 //   界面层那两条搬到第二块里去了）—— 读 /4 的人会按旧读法把两块读成一块，所以换号。
-const char kApiJsonSchema[] = "mmdm.api/5";
+//
+//   /5 → /6：每条算子多一格 ways（这条算子在哪个前端有入口）、每条参数多一格 ways（这条参数在哪几条
+//   路上会被履行），外加 python_module.entries 里 invoke_operator 那一句的说明跟着前置判定改了
+//   （它从前说"算子自己那条轮询先被问"，而 06 之后那两段判定由安装期合成，"先问谁"不再是读者能
+//   依赖的形状）。读 /5 的人手里没有这两格：一条算子在命令行上跑不跑得起来他只能从 requires_context
+//   反推，而一条参数属于哪条路他一格都读不到。少报一格就是另一种承诺，所以换号。
+const char kApiJsonSchema[] = "mmdm.api/6";
 
 std::string quoted(const std::string& value) { return json::quote(value); }
 
@@ -33,6 +39,17 @@ std::vector<std::string> context_requirement_names(unsigned requirements) {
     if ((requirements & kNeedsWindow) != 0) names.push_back("window");
     if ((requirements & kNeedsSession) != 0) names.push_back("session");
     if ((requirements & kNeedsIkConstraintGraph) != 0) names.push_back("ik_constraint_graph");
+    return names;
+}
+
+//   「有哪几条路」那几位 -> 名字（顺序固定：execute 在前、invoke 在后）。
+//
+//   钉子那一位（kAsAPinOnTheSessionWay）报成 invoke：那根钉子是**在会话那条路上**被履行的那一种
+//   方式（它要与会话自己的值一致），不是第三条路 —— 读者问的是"这个前端有没有这条入口"。
+std::vector<std::string> way_names(Ways ways) {
+    std::vector<std::string> names;
+    if ((ways & kWayExecute) != 0) names.push_back("execute");
+    if ((ways & (kWayInvoke | kAsAPinOnTheSessionWay)) != 0) names.push_back("invoke");
     return names;
 }
 
@@ -60,7 +77,8 @@ std::vector<std::string> split_csv(const char* declared) {
     return values;
 }
 
-//   参数那一格：每个参数一个对象（名字 / 必填 / 收不收值 / 一句说明 / 合法取值 / 收哪一类值）。
+//   参数那一格：每个参数一个对象（名字 / 必填 / 收不收值 / 在哪几条路上被履行 / 一句说明 / 合法取值 /
+//   收哪一类值）。
 //   算子的参数与会话上那一族（同一张声明表长出来的算子）都经这一个渲染，于是「同形状」这件事是
 //   **同一段代码**，不是两处各自摆成一样（摆成一样的第二处一定会漂）。
 //
@@ -68,11 +86,12 @@ std::vector<std::string> split_csv(const char* declared) {
 //   抄的 —— 它们来自它唯一那一份出处。type 那一格也一样：名字问 param_type_name()（**那一份**
 //   类型的名字，帮助读的也是它），出口不另起一套机器名。
 std::string param_object(const std::string& name, bool required, bool takes_value,
-                         const std::string& help, const std::vector<std::string>& values,
-                         ParamType type) {
+                         const std::vector<std::string>& ways, const std::string& help,
+                         const std::vector<std::string>& values, ParamType type) {
     std::string out = "{\"name\": " + quoted(name);
     out += ", \"required\": " + boolean(required);
     out += ", \"takes_value\": " + boolean(takes_value);
+    out += ", \"ways\": " + string_array(ways);
     out += ", \"help\": " + quoted(help);
     out += ", \"values\": " + string_array(values);
     out += ", \"type\": " + quoted(param_type_name(type)) + "}";
@@ -98,7 +117,10 @@ void append_params(std::string& out, const Operator& op) {
     for (const OperatorParam& param : op.params) {
         //   闭集那一列是**声明**里就带着的（算子自己写的那一串，取自取值唯一那一份符号）⇒
         //   出口报的就是它，不是出口自己拼的第二份名单。
-        rows.push_back(param_object(param.name, param.required, param.takes_value, param.help,
+        //   适用域那一格读的是**声明**里那一位集（安装期已经保证"含交互路的算子都写了"，没有交互路的
+        //   算子被填成它自己那几条路）：出口不替任何参数推断它在哪条路上。
+        rows.push_back(param_object(param.name, param.required, param.takes_value,
+                                    way_names(param.ways), param.help,
                                     split_csv(param.values.c_str()), param.type));
     }
     append_param_rows(out, rows);
@@ -116,6 +138,8 @@ void append_operators(std::string& out) {
         out += "      \"summary\": " + quoted(op->summary) + ",\n";
         out += "      \"visible\": " +
                boolean(op->declaration.visibility == OperatorVisibility::Visible) + ",\n";
+        //   这条算子在哪个前端有入口：读的是声明里那一格（06 起必填），不是"函数指针空不空"。
+        out += "      \"ways\": " + string_array(way_names(op->declaration.ways)) + ",\n";
         out += "      \"requires_context\": " + boolean(op->context_requirements != 0) + ",\n";
         out += "      \"context_requirements\": " +
                string_array(context_requirement_names(op->context_requirements)) + ",\n";

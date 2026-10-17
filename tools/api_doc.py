@@ -111,13 +111,18 @@ API_DOC_GROUP_PREFIX = "## "
 API_DOC_SECTION_PREFIX = "### "
 API_DOC_VERSION_PREFIX = "- tool version: "
 API_DOC_CONTEXT_PREFIX = "execution context: "
+#: 一条算子自己那几条路那一行的前缀（值来自出口那条算子的 ways 格，顺序 = 出口的顺序）。
+API_DOC_WAYS_PREFIX = "ways: "
 #: 参数表那五格。**没有**「收不收值」那一列：类型那一格（text / integer / number / switch /
 #: integers / numbers）已经把它答完了，而这一版两层出口那 197 个参数里 "takes_value": false 一个都没有
 #: —— 那一列因此恒为 yes，恒真的东西不是信息。**取值那一栏紧挨类型那一栏**（两栏一起回答"这个参数
 #: 收什么"）：出口声明了闭集就逐个列出（顺序 = 出口的顺序），没声明就写散文源里那一句。渲染器**不替
 #: 任何类型推断取值** —— 开关那一类值的拼法是类型那一票的事，不在这里重现。
-API_DOC_PARAM_HEADER = "| parameter | required | type | values | help |"
-API_DOC_PARAM_RULE = "|---|---|---|---|---|"
+#: 路那一栏在最后：一条参数**在哪几条路上会被履行**（出口那一格的形状：execute / invoke，顺序固定）。
+#: 它单占一栏而不挤进取值那一栏 —— 那两格回答的是不同的问题（收什么值 / 在哪几条路上被履行），
+#: 而这一栏的期望值也只从出口来（渲染器不替任何参数推断它属于哪条路）。
+API_DOC_PARAM_HEADER = "| parameter | required | type | values | help | ways |"
+API_DOC_PARAM_RULE = "|---|---|---|---|---|---|"
 #: 取值那一栏里名字之间的分隔符（渲染与判据读的是**同一个**常量：那两处各自写一个的话，
 #: "名字与顺序"这条对账就会变成"两处各自拼的一种写法"）。
 API_DOC_VALUES_SEPARATOR = ", "
@@ -245,6 +250,14 @@ def open_values_sentence(prose=None):
 def declared_values(param):
     """出口给一个参数声明的合法取值 -> [名字]（顺序 = 出口报的顺序；没声明闭集就是空列表）。"""
     return [str(value) for value in ((param or {}).get("values") or [])]
+
+
+def ways_cell(item):
+    """「有哪几条路」那一格该写着什么（算子与参数两处同一个写法：出口那一格的数组按顺序用 ", " 连起来）。
+
+    渲染与判据读的是**这一个**函数：两处各拼一次的话，"那一栏写着的名字"就有两份写法了。
+    """
+    return API_DOC_VALUES_SEPARATOR.join(str(way) for way in ((item or {}).get("ways") or []))
 
 
 def param_values_cell(param, prose=None):
@@ -395,6 +408,8 @@ def _operator_section_lines(payload, prose=None):
         out.append("")
         out.append("writes edit data: %s" % ("yes" if entry.get("writes_edit_data") else "no"))
         out.append("")
+        out.append(API_DOC_WAYS_PREFIX + ways_cell(entry))
+        out.append("")
         params = entry.get("params") or []
         if params:
             #   类型那一列照抄出口那一格（param_type_name() 的写法），渲染侧一个类型名字都不写：
@@ -405,7 +420,8 @@ def _operator_section_lines(payload, prose=None):
                             "yes" if param.get("required") else "no",
                             str(param.get("type", "")),
                             param_values_cell(param, prose),
-                            param.get("help", ""))
+                            param.get("help", ""),
+                            ways_cell(param))
                            for param in params])
         else:
             out.append(API_DOC_NO_PARAMETERS)
@@ -610,11 +626,12 @@ def api_doc_module_example(text):
 
 
 def api_doc_sections(text):
-    """文档解析回结构：{算子名: {"summary", "context", "writes", "params"}}。
+    """文档解析回结构：{算子名: {"summary", "context", "writes", "ways", "params"}}。
 
     这是**判据那一侧**的读法，与 _operator_section_lines() 的写法共用上面那组常量。params 里每个
-    参数是那三格（required / type / **取值那一栏的原文**）—— "这一格少了"与"这一格写着别的名字"
-    不是同一件事，所以那一栏整格留原文，判据按 param_values_cell 算出来的那一格与它逐字比。
+    参数是那四格（required / type / **取值那一栏的原文** / 路那一栏的原文）—— "这一格少了"与
+    "这一格写着别的名字"不是同一件事，所以那两栏整格留原文：判据按 param_values_cell 与 ways_cell
+    算出来的那两格与它们逐字比。ways 是这条算子自己那几条路那一行的原文（同一条口径）。
     """
     sections = {}
     state = {"name": None, "block": []}
@@ -623,23 +640,27 @@ def api_doc_sections(text):
         name = state["name"]
         if name is None:
             return
-        summary, context, writes, params = "", "", "", {}
+        summary, context, writes, ways, params = "", "", "", "", {}
         for line in state["block"]:
             if line.startswith(API_DOC_CONTEXT_PREFIX):
                 context = line[len(API_DOC_CONTEXT_PREFIX):].strip()
             elif line.startswith("writes edit data:"):
                 writes = line.split(":", 1)[1].strip()
+            elif line.startswith(API_DOC_WAYS_PREFIX):
+                ways = line[len(API_DOC_WAYS_PREFIX):].strip()
             elif line.strip().startswith("|"):
                 continue
             elif line.strip() and not summary:
                 summary = line.strip()
         for cells in _rows_of(state["block"]):
             if len(cells) >= 4 and cells[0].startswith("--"):
-                #   那一行少了取值那一栏（四格而不是五格）=> 那一格读成空串，"这一栏不在"于是被
+                #   那一行少了取值那一栏（四格而不是五格）= 那一格读成空串，"这一栏不在"于是被
                 #   判成"它写着一格空的"，点名到算子与参数（反证：把那一栏从文档里删掉）。
-                params[cells[0][2:]] = (cells[1], cells[2], cells[3] if len(cells) >= 5 else "")
+                #   路那一栏同理（六格才是完整的一行）：它缺了就是空串，判据点名那一条参数。
+                params[cells[0][2:]] = (cells[1], cells[2], cells[3] if len(cells) >= 5 else "",
+                                        cells[5] if len(cells) >= 6 else "")
         sections[name] = {"summary": summary, "context": context, "writes": writes,
-                             "params": params}
+                             "ways": ways, "params": params}
 
     in_operators = False
     for line in text.splitlines():
@@ -965,14 +986,21 @@ def _operator_problems(payload, text, prose=None):
         if section["context"] != want_context:
             problems.append("context-drift: %s is documented as needing %r, expected %r"
                              % (name, section["context"], want_context))
+        #   这条算子自己那几条路：双向都判（少一格 / 写着出口没报的那一条），点名那一条算子。
+        if section["ways"] != ways_cell(entry):
+            problems.append("ways-drift: %s is documented with the ways %r, expected %r (that line"
+                             " holds the ways this exit declares for the operator)"
+                             % (name, section["ways"], ways_cell(entry)))
         want_params = {}
         want_values = {}
         want_declared = {}
+        want_ways = {}
         for param in (entry.get("params") or []):
             key = str(param.get("name", ""))
             want_params[key] = ("yes" if param.get("required") else "no", str(param.get("type", "")))
             want_values[key] = param_values_cell(param, prose)
             want_declared[key] = declared_values(param)
+            want_ways[key] = param
         for param in sorted(set(want_params) - set(section["params"])):
             problems.append("param-missing: %s does not document the parameter --%s, expected it in"
                              " its parameter table" % (name, param))
@@ -986,6 +1014,10 @@ def _operator_problems(payload, text, prose=None):
                                  " expected %r" % (name, param, got[:2], want_params[param]))
             problems += _param_values_problems(name, param, want_declared[param],
                                                want_values[param], got[2])
+            if got[3] != ways_cell(want_ways[param]):
+                problems.append("param-ways-drift: %s --%s is documented with the ways %r, expected %r"
+                                 " (that cell holds the ways this exit declares for the parameter)"
+                                 % (name, param, got[3], ways_cell(want_ways[param])))
     for name in sorted(set(sections) - set(wanted)):
         problems.append("operator-extra: the document has a section for %s, which the exit does not"
                          " report as a visible operator" % name)

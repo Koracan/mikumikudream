@@ -188,21 +188,33 @@ const char* const kAnswerFaultEnv = "MMDM_OPERATOR_ANSWER_FAULT";
 // 拒绝时那行点名信息由入口放进 result.log，这里逐字原样写 stderr（既有测试钉着这段文本，
 int run_operator_command(const std::string& name, const mmdm::Params& params) {
     mmdm::OperatorResult result;
-    const mmdm::RunStatus status = mmdm::run_operator(name, params, result);
+    //   这一条命令只走无头那条路（execute）。它读的状态只有 CallStatus 那一个枚举，**没有 default**：
+    //   七个值逐个处理，加一格就当场编译不过 —— 从前加一格会静默落进"跑过了"，于是那句拒绝一个字都
+    //   不印、码也报错（这正是那一套按路固定的状态枚举该走的原因）。
+    const mmdm::CallStatus status = mmdm::call_operator(name, params, result);
     switch (status) {
-        case mmdm::RunStatus::UnknownOperator:
+        case mmdm::CallStatus::UnknownOperator:
             for (const auto& line : result.log) std::cerr << line << "\n";
             std::cerr << mmdm::log_line(mmdm::LogLevel::Info, "run 'mmdm --help' to list operators") << "\n";
             break;
-        case mmdm::RunStatus::InvalidParams:
-        case mmdm::RunStatus::FlagScopeRefused:
+        case mmdm::CallStatus::InvalidParams:
+        case mmdm::CallStatus::FlagScopeRefused:
+        //   ContextRefused 在无头那条路上到不了（gate 只在交互那条路上问上下文的规则）：落在这里的
+        //   话它也是一次拒绝、答案里那一行就是理由，所以它与上面两档同一句话。
+        case mmdm::CallStatus::ContextRefused:
             for (const auto& line : result.log) std::cerr << line << "\n";
             break;
-        case mmdm::RunStatus::NoExecute:
+        case mmdm::CallStatus::NoExecute:
             std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "operator '" + name + "' has no headless execute()")
                       << "\n";
             break;
-        case mmdm::RunStatus::Ok:
+        //   NoInvoke 在无头那条路上到不了（它说的是"这条算子没有交互那条入口"）：写成 NoExecute 那一句
+        //   会撒谎，所以它说的是自己这一件事。
+        case mmdm::CallStatus::NoInvoke:
+            std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "operator '" + name + "' has no interactive entry")
+                      << "\n";
+            break;
+        case mmdm::CallStatus::Ran:
             //   跑过了那一档有两格：判过 / 判定否的日志走 stdout（那是它印出来的东西），**拒绝**
             //   那一档与别的拒绝一样走 stderr —— rc=2 的行不在 stdout 上，两个码因此连流都不混。
             if (result.refused) {
@@ -210,7 +222,7 @@ int run_operator_command(const std::string& name, const mmdm::Params& params) {
             }
             break;
     }
-    if (status == mmdm::RunStatus::Ok && !result.refused) {
+    if (status == mmdm::CallStatus::Ran && !result.refused) {
         //   一次**判定否**的答案也必须送到：送不出去就不是一次判定（rc=1 配零字节会让调用方把
         //   "答案没到"读成"产品什么都没说"）。两段核对与 --data-dir 那一支同形：整段一次、最后一行一次。
         const char* fault = std::getenv(kAnswerFaultEnv);
@@ -240,9 +252,8 @@ int run_operator_command(const std::string& name, const mmdm::Params& params) {
     }
     // 「这一跑报几」只有注册表那**一份**（operators/registry.h 的 exit_code_for）：它读状态与
     // **答案**两样 —— 判定否与拒绝都让 ok 为 false，而它们是 1 与 2 两档，所以这一格必须递进去。
-    // 这个前端不再自己写一个 2 或 3：call_status_for() 只把 RunStatus 翻译成同一个 CallStatus，
-    // 它不碰码 —— 「拒绝 = 2」的定义因此只有一处。
-    return mmdm::exit_code_for(mmdm::call_status_for(status), result);
+    // 这个前端不再自己写一个 2 或 3：上面那个状态直接递进去，「拒绝 = 2」的定义因此只有一处。
+    return mmdm::exit_code_for(status, result);
 }
 
 }  // namespace
