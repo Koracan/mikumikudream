@@ -11,7 +11,7 @@
 
 **Blocked by:** 01（先把解析器的库与 CLI 做出来）+ 「判据不读负载」那一族的 runner 票（01/02/03）落地 —— 它们正在改同一个写入端。
 
-**Status:** proposed（等用户发话再派）
+**Status:** landed —— 两笔：`readings:` 票本体（写入端那四件 + 收尾印 verdict）+ 本收账（它要写落地 sha，所以 genuinely 分开）；rebase 到当时 main `2697fecf`。本票末尾的「落地」一节是 agent 自记的收账 + 待 lead 拍的三件。
 
 **候选（可能同票、可能要另立）**：一条 ADR 把读数的词汇（run / tier / block / case / 未跑 / 形状事实）钉下来，并更新 `docs/adr/summary.md`。需求书 §七 说「读数格式算架构决定」。
 
@@ -20,3 +20,70 @@
 ## 消费者（后加的，来自解析器那一族）
 
 `tools/test_readings.py`（票 readings/01 已落地）现在只能问**那份读数那棵树今天**的 HEAD，并在 `verdict` 里带一行 note 明说这件事 —— 因为文件里没有 `head` / `dirty` 格。**这两格落地之后，解析器那条 note 必须消失**（读数自带身份，不让读的人去猜时点）。这就是本票第 1 条那两格的第一个具体消费者。
+
+---
+
+## 落地（agent 自记，2026-10-17）
+
+**Status: landed** —— 票本体那一笔（`readings:` 写入端那四件字段 + runner 收尾印 verdict）+ 本收账这一笔
+（它要写落地 sha，所以 genuinely 分开）。工作树 `../mmdm-wt-readings-02`（已 rebase 到当时 main `2697fecf`）。
+
+### 一、四件字段各自落成什么（+ 谁在读它）
+
+| §一 | 落地 | 写在哪 | 读它的那一侧 |
+|---|---|---|---|
+| 1 头部身份 | 九格：`run_id / checkout / branch / head / dirty / exe_sha256 / exe_mtime / cpu_count / stale_binary`（**量得到才写**，量不到就缺席 —— 缺键是事实，编一个值不是） | `tests/run_all_report.py` 的 `identity_cells()`（正常那一趟与短路那一趟**同一份实现**） | `tools/test_readings_identity.identify()` **优先文件**；`identity_line()` 把那几格印在第一行（`exe-sha256= / cpus= / stale=` 只在文件真记着时才印，老读数那一行逐字不变） |
+| 2 模块账 | module 记录 + 六格 `passed/failed/errored/skipped/unknown/elapsed`（耗时 = 它那几块的**累计**：块并发，模块耗时不是一段时间） | `tests/run_all_report.py` 的 `module_scoreboard()`（与逐条 [CASE] 行**同一份账**） | `tools/test_readings_verbs` 的 `modules`（记录在场就以它为准，并说清是哪种账）+ `account.module_count_mismatches()`（两份账不一样时点名，形状事实） |
+| 3 块的现场 | block 记录：`transcript`（= 提案里的 `log_path`，**load/02 已落地**）+ 新的一格 `log_tail`（那块自己转录的尾巴，≤12 行 / ≤600 字，写入端当场读；人读那份旁边照旧挂着整块转录） | `tests/run_all_collect.py`（`BLOCK_LOG_TAIL_*`）+ `tests/run_all_report.py`（`block_log_tail`） | `failures --tail`：机读那份也答得出「红的那块最后说了什么」 |
+| 4 `header.compare` | 一行 JSON（`COMPARE_CONTRACT`：`ignore.{header,elapsed,block_rows,skip_census_lines,ran_lines}` + `equivalent{how,order}` + `note`），人话那一句**由同一份声明渲染**（`compare_note`） | `tests/run_all_collect.py`（`COMPARE_CELL / COMPARE_NOTE`） | `tools/test_readings_compare`：JSON 优先、老读数那一整句原样照读；**不认识的键报出来并保留**；两种渲染映射到**同一条契约**（`compare_signature`），一份老读数与一份新读数照样可比 |
+| 外加：收尾印 verdict | `print_verdict()`（**唯一**一处调用）：跑完把这一跑刚写下的那一对孪生交给 `tools/test_readings.py` 念，印它给的身份 + 计数 + ≤4 条 note（多了折成一句并指路 `mise run readings -- verdict`） | `mise-tasks/test.py` | 判据 `TheEntryPointPrintsTheVerdictTheReaderGaveTest`：印出来的那几行与 `verdict_lines(load_run(<同一份文件>))` **逐字相同**，而入口自己的码一个也不变 |
+
+### 二、提案里没有照字面落的那几处（各带证据）
+
+1. **`stale(bool)` 改名 `stale_binary`（`yes`/`no`）**：`stale` 那一格**已经**是散文判词，且被两个不在本票 Own 里的判据锚着 —— `tests/test_run_all_stale_guard.py` 读 `stale = ` 那一行并断言它含 "are not newer than it" / "build graph" / "conservative" 等句子；`tests/test_run_all_result_file.py` 的 `HEADER_KEYS` 也要这一格在。改名就是顺手改那一族判据。散文那格照旧，布尔另起一格。
+2. **`exe_mtime` 不是第二份事实**：人读那格 `exe-mtime` 是给人看的本地时刻，新格是**同一个时刻**的纪元秒（同一次 `os.path.getmtime` 喂两格）。它让身份在 `--json` 里机器可比。
+3. **`cpu_count` 我判它该记**：一台机器几核**只有写的时候**问得到（树与机器都可能不在），而记它是**纯事实**、不是负载声明（`load` 那一格退场是对的：没有判据读它，也不该有谁为它回答什么）。它在身份行里以 `cpus=N` 出现。
+4. **模块的 `elapsed` 只进机读那份的记录**：人读那份的 `[MODULE]` 行**不能**带 `elapsed=` —— `tests/test_run_all_blocks.py` 有一条显式的反向判据（"the module row must not carry an elapsed any more"），而那一行还被 `test_run_all_cold_start_budget.py` 按行尾锚着。
+5. **模块耗时没有写进 `header.compare` 的 `elapsed` 从句**：写进去就是声明「另一条契约」——`comparable` 要求两份带**同一条**契约，一份老读数与一份新读数从此比不了。代价：模块耗时的差异落在 compare 的「契约外」那一类（**报出来、不折进等价判词**）。**这一处要不要改由 lead 拍**（改了就要接受跨年代不可比）。
+
+### 三、我**越界**改了一处（请 lead 追认或退回）
+
+`tests/run_all.py` **六行**（Own 名单里没有它，但头部那几格只能在 `whole_run()` 那两处装配）：
+`build_header(...)` 多两个关键字参数（`run_id=run_id_of(path)`、`stale_binary=bool(stale)`）+ 短路那一趟（打包前置阶段失败）也写上身份那几格（同一份实现）+ `short_circuit()` 多一个 `stale` 参数。
+
+- **为什么非在那里**：`run_id` 必须取自**真的写了那个文件**的那个路径（在 `build_header` 里另算一遍要再取一次 UTC 戳，跨过一秒就是另一趟的名字）；`stale` 布尔只有 `whole_run()` 手上才有。
+- **不退的代价**：短路写下的那份读数仍然没有身份（读者仍要挂那句「这是那棵树今天的 git」），而 `stale(bool)` 只能整个拒掉。
+
+### 四、我自己跑过的（全是窄跑，没跑整档）
+
+- `mise run build` rc=0。
+- `mise run test --no-build --pattern 'test_run_all_result_file|test_readings_report'` = **102 passed / 0 failed**（`build/test-results/20261017T000606Z-pattern-j8.txt`）。
+- **纪律要求的那一整族假仓库**（动过 runner 任一份就得跑）：`--pattern 'test_run_all_*|test_tools_mise_test|test_tools_mise_clean|test_140_the_criteria_take_no_time|test_scratch_files_have_one_root|test_sha256_guard_runs_in_self_test|test_readings_report|test_run_all_result_file'` = **378 passed / 0 failed / 0 skipped / 0 unknown**（`build/test-results/20261017T002143Z-pattern-j8.txt`）。
+- **headline 读数**（同一份文件，只读它自己）：
+
+```
+$ mise run readings -- verdict build/test-results/20261017T002143Z-pattern-j8.txt
+#20261017T002143Z-pattern-j8 pattern ...\mmdm-wt-readings-02@bd69b9b5 ...\build\mmdm.exe (dirty=no, branch=readings/02, exe-sha256=fcb09ec9…, cpus=14, stale=no)
+counts: cases=378 passed=378 failed=0 errored=0 skipped=0 unknown=0 => green [header verdict=green: the run judged and nothing is red]
+```
+
+身份**从文件里**读出来（那几格是**写的时候**记的；`head` 那一格记的是**那一刻**那棵树的 HEAD —— 收账这一笔落在它之后，所以那个 sha 不是分支尖，而这正是那几格的用处：读数说的是**当时**，不是现在），**一句猜的注脚都没有**。
+
+- **反证（七处注入，逐条先红后绿）**：`dirty` 恒 no / 模块 `failed` 写死 0 / 块的 `log_tail` 写死 "-" / 比较契约加一个读者不认识的从句 / 身份不再优先文件 / 那句注脚恒不发 / 入口自己拼两行代替读者的答案。注入驱动在 `build/test-tmp/readings-02/driver.py`（`mise run clean` 会清掉）；每一条红都点名那一格（`dirty` / `failed` / `log_tail` / `ignore.group_by` / `head` / "not recorded in this file" / 身份行与计数行）。
+
+### 五、待 lead 拍的三件（+ 一处顺手记下的偏差）
+
+1. **ADR（§七、本票顶部的候选）**：它要钉的是**词汇与关系**，不是这一次的字段表 —— 至少要决定：`run / tier / stage / module / block / case / 未跑 / 未判定` 这几个词各自的唯一含义；「一趟读数 = 一对孪生」；「头部是自由键值袋、身份那几格**量得到才写**」；「怎么比两趟」住 `header.compare` 且只有一处来源；「读者永远不进写入路径，唯一例外是跑档位收尾那**一次**调用」。要不要立、要不要与那一族（票 12 自己那条 ADR）合写，由 lead 拍。
+2. **`exe_sha256` 在假仓库里缺席**：它只走 `tools/hashing.py`（唯一实现），而整跑的判据在假仓库里跑真的 runner、那种树里没有 `tools/` ⇒ 那一格**缺席**（不许抄第二份实现；`tools/check_sha256_implementations.py` 是别人的文件、不在本票 Own 里，所以不能登记豁免）。真树上它照旧记着。两条可走的路：给假仓库补一份 `tools/hashing.py`（改 `run_all_harness`，别人的文件），或登记一条豁免。
+3. **`docs/agents/test-disciplines.md` 那一句我一个字没动**：它说读者「只读、不跑测试、不重算 pass/fail」—— 加了收尾那一次调用之后这句话**仍然成立**（收尾念的是**同一趟**的读数，不是第二个判决），所以按「只在它已经错了时才改」放过。若 lead 认为该补，建议就一句：跑档位收尾时入口会印这一份读数的 verdict（2~6 行），只此一处。
+4. **一处偏差（不是本票，报上去）**：`tools/test_readings.py` 的 import 块**重复**了 —— 12 个 `from test_readings_*.py import (...)` 里有 6 个是第二遍（第二遍那几份还少几个名字）。本票只往第一遍里加新名字，没动那个重复块。
+
+### 六、收尾那一句**认识不到**的那一种情形（形状事实，不是判词）
+
+入口点认「这一跑写下的那一份读数」靠的是**名字的差**（开始前 / 跑完之后各扫一次结果目录，只认**完整的一对**孪生），不看钟表、也不挑「最新的那个」。所以这一跑期间**别人也在同一个结果目录里写下读数**时（自检档里那些起嵌套整跑的判据就是这样），它认不出哪一对是这一跑的，于是印一句如实的话并**不猜**：
+
+```
+[INFO] no verdict printed: this run left 3 readings in ...\build\test-results (…, …, …): the verdict below is skipped rather than guessing which one this run wrote
+```
+
+⇒ `mise run test --tier self-test` 上通常落在这一句（那一档的判据自己就在跑嵌套整跑）；窄 `--pattern` 跑（含本票验收那几条）里它照常印。**没有**改成「取 mtime 最新的那一对」：那在「同 checkout 里另一趟整跑正被锁拒掉」的那一瞬间会把**别人那一份**读数念成这一跑的（一条会撒谎的收尾），而拒认是诚实的。
