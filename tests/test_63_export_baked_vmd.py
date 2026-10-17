@@ -135,9 +135,9 @@ def run_cli(*argv, **kwargs):
 def cli_materialize_motion(model, motion, out):
     dump = work("cli-motion/materialize.json")
     os.makedirs(os.path.dirname(absolute(dump)), exist_ok=True)
+    #   时间轴那条读数是**命令行那个程序**的内部算子（窗口那个程序的同名入口已删），所以这一跑不占窗口冷启。
     return run_cli("timeline_dump", "--output", dump, "--model", model, "--motion", motion,
-                   "--profile", "none", "--scrub", "0", "--project-write-motion", out,
-                   exe=gui_environment().exe)
+                   "--profile", "none", "--scrub", "0", "--project-write-motion", out)
 
 
 def cli_bake(model, motion, out_dir, start, end):
@@ -748,7 +748,7 @@ class RealAssetsTest(unittest.TestCase):
         self.assertEqual(self.cli.returncode, 0, text_of(self.cli))
         note = ("  GUI : mmdm_gui.exe window_probe --profile none --op open-model:%s \\\n"
                 "                     --op open-motion:%s --op export-baked-vmd:%s\n"
-                "  CLI : mmdm_gui.exe timeline_dump --output <dump.json> --model %s --motion %s --profile none \\\n"
+                "  CLI : mmdm.exe timeline_dump --output <dump.json> --model %s --motion %s --profile none \\\n"
                 "                     --scrub 0 --project-write-motion %s   (materialises the same motion bytes)\n"
                 "        mmdm.exe bake --model %s --motion %s --output-dir %s --start 0 --end %d --physics off"
                 % (self.model, self.motion, self.product, self.model, self.motion, self.materialized,

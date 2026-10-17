@@ -187,7 +187,7 @@ WINDOW_COLD_START_BUDGETS = {
         " while the process is still green (a family that carries a refusal cannot be that arm: its rc is not 0)"),
     "test_61_outliner_and_properties": (21, "outliner and properties: one window per family drives a string of ops and reads them op by op"),
     "test_62_viewport_timeline_binding": (25, "the viewport/timeline binding: one window per family drives a string of ops. 25 is what the worker's own counter reads: the two arms that reconcile a probe's pixels against the viewport bytes read that reading from the command line program's viewport_dump operator, which starts no window"),
-    "test_63_export_baked_vmd": (22, "per-frame export of the bake: one window per frame (that is precisely what this family judges), the rest share"),
+    "test_63_export_baked_vmd": (21, "per-frame export of the bake: one window per frame (that is precisely what this family judges), the rest share; 21 is what the worker's own counter reads now that the materialise step runs the command line program (22 before that)"),
     "test_65_physics_in_the_window": (35, "physics in a real window: one window per family drives a string of ops and reads them op by op"),
     "test_66_viewport_navigation": (26, "viewport navigation: one window per family drives a string of ops"),
     "test_68_export_progress": (6, "export progress: one window per family drives a string of ops; the point-by-point progress sampling shares that one launch. 6 is what the worker's own counter reads for this module (ticket 08's full-tier reading: measured 6, the table said 7 - the number is the counter's, not a hand-copied constant; one launch more and this module's verdict is void)"),

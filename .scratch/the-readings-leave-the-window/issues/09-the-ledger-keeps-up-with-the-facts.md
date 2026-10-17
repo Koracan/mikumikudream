@@ -8,7 +8,16 @@
 
 **Blocked by:** 08
 
-**Status:** ready-for-agent
+**Status:** landed（main `a92573b7`，一笔；rebase 到 main 无冲突。它自己那轮快档里唯一的红（`test_26_saba_harness_recipe`）是共享 `.dsh` 里部署的配方属于更新的 main，我在主树 `--deploy` 之后自己绿了）。
+
+**技术 lead 的独立复核**：
+- **类词四 → 二**：`window-run` 63 + `packaged-artifact` 1 = 64（= 预算表键数）；`WINDOW_HOST_CLASSES` 只剩两条，且多了一向反向对账（定义了没人用的类也红）带一条反证。
+- **预算**：只有 `test_106` 2 → 1 与实测不符而重锚，其余 54 个快档模块逐键相同；只收全量档的 9 行一行未动；两向 64↔64、`problems=[]`。
+- **stall 新锚**我让它改了一次：它原来引的是那趟**不绿**的 77.3 s，而它自己那趟**绿**里同一个块是 **119.6 s**（`test_02_vendor_verify`）⇒ 锚改成“360 是它的 3.0 倍”，并把 “同一个块另一趟读到 77.3 s”写进同一句当 ADR-0043 的现场。360 未改。
+- **文件行数**：我让它把窗口那一侧的账整块搬进 `tests/window_ledger.py`（ 602 行，四个块 verbatim、`run_all_collect` 显式再导出）：`run_all_collect.py` **1576 → 1013**行（之前就超了仓规 1500）。
+- **44 处陈旧路径注释**我又让它扫了一遍：都是“表住在 `run_all_collect.py` 的 X 里”那半句 → `window_ledger.py`；`git diff -U0` 逐行确认可执行语句 **0** 行（参照基 `c3c6c9c2`）；它列了 6 处看似相同实则指别的东西、一处未动。
+- **`GROUP_CALL`** 裁了“删”：两个已死的参数组从词汇表里去掉，并写清“再加回来”由谁判（test_87 的两向表 + `read_group_rows` 抛出）。
+- **我已合并到 main：`a92573b7`**，并在合并后的主树上跑了 feature 结尾那一次全量档。
 
 - [ ] 类词收成两类；被证伪的那一类删掉。
 - [ ] 每条留下的理由点名它判的是什么，逐条非空。
