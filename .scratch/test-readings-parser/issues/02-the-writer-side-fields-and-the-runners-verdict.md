@@ -87,3 +87,16 @@ counts: cases=378 passed=378 failed=0 errored=0 skipped=0 unknown=0 => green [he
 ```
 
 ⇒ `mise run test --tier self-test` 上通常落在这一句（那一档的判据自己就在跑嵌套整跑）；窄 `--pattern` 跑（含本票验收那几条）里它照常印。**没有**改成「取 mtime 最新的那一对」：那在「同 checkout 里另一趟整跑正被锁拒掉」的那一瞬间会把**别人那一份**读数念成这一跑的（一条会撒谎的收尾），而拒认是诚实的。
+## tech lead 复核与收账（landed）
+
+**Status: landed** —— main 上 `bfa7dc4a`（票本体）+ `c127bc92`（票面收账）。两笔的理由（收账要写落地 sha）**认**。
+
+- **headline 我亲手验的**：在真读数上 `mise run readings -- verdict` 现在印 `#20261017T003142Z-pattern-j8 pattern …@c127bc92 …\build\mmdm.exe (dirty=no, branch=readings/02, exe-sha256=fcb09ec9…, cpus=14, stale=no)` —— **身份从文件里读出来**（commit / branch / dirty / exe-sha / cpus / stale 全是文件记的），**那句猜的注脚一个字都没有**。这正是票 01 说「这两格落地之后必须消失」的那一条。
+- **四件字段的去向我全部认**：①`stale(bool)` **改名 `stale_binary`**（`stale` 已经是散文判词格、被 `test_run_all_stale_guard.py` 与 `HEADER_KEYS` 两处锚着 —— 同一个键两个意思就是头部不可读的开始）；②`exe_mtime` 只是同一时刻的机器写法，不是第二份事实；③`cpu_count` **保留**（它是**产出这份读数的机器的事实**，只有写的时候问得到 —— 不是本 feature 退休掉的那种「负载声明」）；④模块 `elapsed` **只进机读记录**、**故意不进 compare 契约**（写进契约 = 另立一条契约 ⇒ 一份老读数与一份新读数从此比不了：**一处契约**比多一个数字值钱）。
+- **它把「`block.log_path` 其实 load/02 已落地（叫 `transcript`），真正缺的是那一小截 `log_tail`」查出来并只补缺的那件** —— 字段单子是**提案**，它照着代码核过才动手，这正是我要的。
+- **越界的那六行 `tests/run_all.py`：追认**。理由决定性：`run_id` 必须取自**真的写了那个文件**的那个路径（另算一遍要再取一次 UTC 戳，跨一秒就是另一趟的名字），而 `stale` 布尔只有 `whole_run()` 手上才有。**在 Own 名单之外动文件并报上来**是正确做法。
+- **`tools/test_readings.py` 的 import 块重复**：不是这一票的活，收进 `readings/03`。
+- **它的诚实边界我记下**：没跑档位；短路那一趟带身份但无判据（已收进 `readings/03`）；自检档上入口认不出「这一跑自己的那一份读数」时印 `[INFO] no verdict printed: this run left 3 readings …` 而**不猜**（它明确拒了「取 mtime 最新」：同 checkout 另一趟被锁拒掉的一瞬会把**别人那一份**念成这一跑的）—— 这个拒绝是对的；`exe_sha256` 在假仓库里缺席（写入端不许抄第二份哈希实现），判据自己把前提开出来；`docs/agents/test-disciplines.md` 一字未动。
+- **我拍的（它问的五件）**：①ADR **另立一条**（不与本 feature 的 ADR-0043 合写：那条讲负载属测量，这条讲读数词汇），**已开 `readings/03` 未派**；②四件字段按它的处置全部接受（见上）；③六行**追认**；④重复 import 收进 `readings/03`；⑤准则那一句**由我写**，等它的补一笔让那句话无条件成立之后再落纸。
+- **补一笔（我已派回同一作者）**：入口用**这一跑自己的 `run_id`** 去找它写下的那一份读数 —— **恰好一份 ⇒ 印 verdict；0 份或不止一份 ⇒ 照旧印 `[INFO]` 并说出看到几份**，**永不猜、永不取最新**。这样那句要写进准则的话才无条件成立。
+- **集成读数（我跑的）**：自检档 `383/0/0/0/0`（比 02 之前多 23 条 —— 它新加的 9 条结果文件判据 + 14 条读者判据）、快档 `2800/0/0/0/0`（同一份树；**这一趟入口自己印了 verdict 那两行**）；自检档那一趟印的是 `[INFO]`（它那三个嵌套读数），正是补一笔要做的形状。
