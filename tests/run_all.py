@@ -187,6 +187,7 @@ from run_all_report import (
     format_perf_row,
     format_run_row,
     format_stage_row,
+    identity_cells,
     jsonl_path,
     module_account,
     module_lines,
@@ -194,6 +195,7 @@ from run_all_report import (
     perf_rows,
     reason_first_line,
     record_into,
+    run_id_of,
     run_verdict,
     result_path,
     skip_census,
@@ -693,7 +695,7 @@ def whole_run(args):
 
     prestage = pre_stage(plan)
     if prestage.get("fatal"):
-        return short_circuit(args, mmdm, stale_reason, prestage, plan, jobs, actual_jobs)
+        return short_circuit(args, mmdm, stale_reason, prestage, plan, jobs, actual_jobs, stale)
 
     started = time.time()
     #   一块一份现场（唯一那个 scratch 根下）**不在整跑结束时删掉**：它就是给「这一块怎么死的」
@@ -718,7 +720,11 @@ def whole_run(args):
                           "%d cases (tier=%s; %d modules)" % (collected, run_label(args), len(plan)),
                           not_run_header, prestage,
                           #   **这一次产出了什么**（票 load/03）：与下面那个退出码同源（run_verdict）。
-                          verdict=run_verdict(counts))
+                          verdict=run_verdict(counts),
+                          #   身份那几格：这一趟是谁（run_id 取自**真的写了那个文件**的那个路径，
+                          #   不另算一遍 —— 另算一遍要再取一次 UTC 戳，跨过一秒就是另一趟的名字了）
+                          #   与那份 exe 当时是不是陈旧的（散文那一格照旧在，这一格是它的机器形态）。
+                          run_id=run_id_of(path), stale_binary=bool(stale))
     #   PERF 只是**记一笔**：这个列表不进 summarise()、不进 counts、不进退出码的任何一个分支。
     perf = perf_rows(entries, order, perf_target())
     recorder = record_into(ResultRecorder(header), entries, order, prestage, args,
@@ -821,7 +827,7 @@ def summarise(entries, order):
     return counts, accounted
 
 
-def short_circuit(args, mmdm, stale_reason, prestage, plan, jobs, actual_jobs):
+def short_circuit(args, mmdm, stale_reason, prestage, plan, jobs, actual_jobs, stale):
     print("[FAIL] the shared packaging prestage failed (rc=%s): short-circuiting the whole run, not a single module ran"
           % prestage.get("rc"), file=sys.stderr)
     print("[FAIL] the stage command is: %s" % prestage.get("command"), file=sys.stderr)
@@ -841,6 +847,9 @@ def short_circuit(args, mmdm, stale_reason, prestage, plan, jobs, actual_jobs):
                #   短路那一跑产出了什么：一个模块都没跑、没判过任何东西（它自己的那个取值）。
                ("verdict", RUN_VERDICT_NOTHING_RAN),
                ("collected", "0 cases (tier=%s; none of the %d modules ran)" % (run_label(args), len(plan)))]
+    #   身份那几格与正常那一趟**同一份实现**：短路写下的也是一份读数，它照样要说清自己是谁、
+    #   在哪棵树的哪个 commit 上跑的（那几格缺了，读的人就只能去问那棵树今天是什么样子）。
+    header += identity_cells(run_id_of(path), mmdm, bool(stale))
     #   射程自报按模式分：不报的模式下连这一格也不出现（短路的「全都没跑」不是射程自报，但也一样别留）。
     if reports_scope(args):
         header.append(("not-run", "everything not run (the packaging prestage failed): %s" % prestage.get("command")))

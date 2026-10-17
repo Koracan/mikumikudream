@@ -48,6 +48,17 @@ from test_readings_model import (
 
 # ============================ compare（忽略哪些字段由 header.compare 那份契约决定） ============================
 
+#: 头部那一格今天是一份声明的**一行 JSON**（写入端渲染的），老读数里是那一整句人话 —— 两种都读
+#: （老证据还在盘上、还在别人手里）。这一格是「怎么比两趟」的**中心定义**，读者不另编一份。
+COMPARE_SHAPE_JSON = "json"
+COMPARE_SHAPE_PROSE = "prose"
+#: 那一份 JSON 认得的键。**不认得的键报出来并保留**：写入端加了条款而读者还没跟上，是必须看得见的
+#: 事（一条硬编码忽略清单的读者在这里会装作没看见）。
+COMPARE_KEYS = ("format", "ignore", "equivalent", "note")
+COMPARE_IGNORE_KEYS = ("header", "elapsed", "block_rows", "skip_census_lines", "ran_lines")
+#: 等价那一句里**认得**的两个写法（写入端声明里的字面；与那条人话正则读的是同一对词）。
+COMPARE_EQUIVALENT_WORDS = {"how": "line-for-line equivalent", "order": "sorted by module name"}
+
 #: 哪种记录自己带耗时（契约的忽略从句只管带耗时的那些行）。
 KIND_HAS_ELAPSED = {"run": True, "stage": True, "module": False, "block": True, "block-death": False,
                     "perf": True, "case": True}
@@ -58,66 +69,159 @@ KIND_HAS_ELAPSED = {"run": True, "stage": True, "module": False, "block": True, 
 UNNAMED_VOLATILE_KINDS = ("perf", "block-death")
 
 
+def structured_compare_declaration(cell):
+    """那一格是**结构化声明**吗？-> (声明, 不认得的那些键) / None（不是 JSON，或形状不认识）。
+
+    形状不认识（例如没有 ignore 那一格）时退回人话那条路：读者不假装读懂了它没读懂的东西。
+    """
+    text = str(cell or "").strip()
+    if not text.startswith("{"):
+        return None
+    try:
+        parsed = json.loads(text)
+    except ValueError:
+        return None
+    if not isinstance(parsed, dict) or not isinstance(parsed.get("ignore"), dict):
+        return None
+    unmatched = [key for key in parsed if key not in COMPARE_KEYS]
+    unmatched.extend("ignore.%s" % key for key in parsed["ignore"] if key not in COMPARE_IGNORE_KEYS)
+    return parsed, sorted(unmatched)
+
+
+def _equivalent_words(equivalent, contract, structured):
+    """等价那一句认得的那两个写法 -> (how 认得吗, order 认得吗)。
+
+    两种渲染都要给出同一对布尔（一句人话与一份 JSON 说的是同一件事）—— 认不出来的写法进 unmatched：
+    读者不装作读懂了它没读懂的那一句。
+    """
+    if not structured:
+        known = bool(contract["sorted_by_module"])
+        return known, known
+    if not isinstance(equivalent, dict):
+        return False, False
+    how = str(equivalent.get("how") or "")
+    order = str(equivalent.get("order") or "")
+    if how != COMPARE_EQUIVALENT_WORDS["how"]:
+        contract["unmatched"].append("equivalent.how")
+    if order != COMPARE_EQUIVALENT_WORDS["order"]:
+        contract["unmatched"].append("equivalent.order")
+    return how == COMPARE_EQUIVALENT_WORDS["how"], order == COMPARE_EQUIVALENT_WORDS["order"]
+
+
+def compare_signature(contract):
+    """一份契约的**规范形态**（判两份读数带的是不是同一条契约）-> tuple。
+
+    两种渲染 —— 那一整句人话与那份 JSON —— 只要说的是同一件事就给出**同一个元组**：一份老读数与
+    一份新读数于是照样落在同一条契约上（「怎么比两趟」不该因为写法换了年代而变）。
+    """
+    return (bool(contract["ignore_header"]), tuple(sorted(contract["elapsed_kinds"])),
+            bool(contract["block_rows"]), bool(contract["skip_census_lines"]),
+            bool(contract["ran_lines"]), tuple(contract["equivalent_words"]))
+
+
 def compare_contract(readings):
     """读 header.compare 那份**契约**（「怎么比两趟」的中心定义）—— **不让用户选**。
 
-    解析器认得出这几种从句（今天写入端那一句就长这样）：
+    那一格今天是**一份声明**（一行 JSON：把哪些东西不比、等价是什么意思写在键上，note 键里是同一份
+    声明渲染出来的人话）；老读数里是那一整句人话（正则认它）。两种都读，而忽略条款两边映射到
+    **同一组** clause 上（判据当场判这件事：同一份声明的两种渲染 -> 同一条契约）。
+
+    解析器认得出这几种从句：
 
       * the [HEADER] section —— 整段头部不比；
       * the elapsed fields on the [RUN] / [BLOCK] / [CASE] lines —— 这几行的耗时不比（认契约里真写的
-        那几种标记，不写死）；
+        那几种标记 / kind 名，不写死）；
       * each module's [BLOCK] / [SKIP-CENSUS] lines —— [BLOCK] 行整行不比（pid 与耗时本来随调度变），
         [SKIP-CENSUS] 行同理；
       * the "Ran N tests in ...s" lines inside the module transcripts；
       * line-for-line equivalent once sorted by module name —— 等价的判据（按模块名排过之后逐行相同）。
 
     **契约没提到的行不会被偷偷放过**：它们单独一类报出来，不折进等价判词；契约里出现而解析器不认识的
-    标记进 unmatched，同样报出来。契约整格不在 => **什么都不忽略**，compare 老实报出它能看见的每一条
-    差异（这一条是反证：把契约拆掉，两条读数的耗时差异立刻出现在输出里）。
+    东西（那一句里的标记 / 那份 JSON 里的键）进 unmatched，同样报出来。契约整格不在 => **什么都不
+    忽略**，compare 老实报出它能看见的每一条差异（这一条是反证：把契约拆掉，两条读数的耗时差异立刻
+    出现在输出里）。
     """
     note = readings["header"].get("compare")
-    contract = {"note": note, "source": "header.compare" if note else None,
-                "ignore_header": False, "elapsed_kinds": [], "block_rows": False,
+    contract = {"note": note, "source": "header.compare" if note else None, "shape": None,
+                "declaration": None, "ignore_header": False, "elapsed_kinds": [], "block_rows": False,
                 "skip_census_lines": False, "ran_lines": False, "sorted_by_module": False,
-                "recognised_marks": [], "unmatched": [], "problems": []}
+                "recognised_marks": [], "recognised": [], "unmatched": [], "problems": [],
+                "equivalent_words": (False, False), "silent_rows": [], "signature": ("absent",)}
     if not note:
         contract["problems"].append("the header carries no compare cell at all: nothing is ignored, so this"
                                     " reader reports every difference it can see (the elapsed fields and the"
                                     " block rows included)")
         return contract
-    text = str(note)
+    structured = structured_compare_declaration(note)
     recognised = set()
-    if "[HEADER]" in text:
-        contract["ignore_header"] = True
-        recognised.add("HEADER")
-    match = re.search(r"the elapsed fields on the ((?:\[[A-Z][A-Z0-9-]*\](?:\s*/\s*)?)+)\s*lines", text)
-    if match:
-        marks = re.findall(r"\[([A-Z][A-Z0-9-]*)\]", match.group(1))
-        contract["elapsed_kinds"] = [MARK_KIND[mark] for mark in marks if mark in MARK_KIND]
-        contract["recognised_marks"].extend(mark for mark in marks if mark in MARK_KIND)
-        recognised.update(marks)
-    match = re.search(r"each module's ((?:\[[A-Z][A-Z0-9-]*\](?:\s*/\s*)?)+)\s*lines", text)
-    if match:
-        marks = re.findall(r"\[([A-Z][A-Z0-9-]*)\]", match.group(1))
-        if "BLOCK" in marks:
+    if structured is not None:
+        declaration, unmatched = structured
+        contract["shape"] = COMPARE_SHAPE_JSON
+        contract["declaration"] = declaration
+        contract["unmatched"].extend(unmatched)
+        ignore = declaration["ignore"]
+        contract["ignore_header"] = bool(ignore.get("header"))
+        if contract["ignore_header"]:
+            recognised.add("HEADER")
+        elapsed = ignore.get("elapsed") or []
+        if isinstance(elapsed, str):
+            elapsed = [elapsed]
+        for kind in elapsed:
+            kind = str(kind)
+            if kind in ROW_KINDS:
+                contract["elapsed_kinds"].append(kind)
+                contract["recognised_marks"].append(KIND_MARK[kind])
+                recognised.add(KIND_MARK[kind])
+            else:
+                contract["unmatched"].append("ignore.elapsed[%s]" % kind)
+        if ignore.get("block_rows"):
             contract["block_rows"] = True
-        if "SKIP-CENSUS" in marks:
+            recognised.add("BLOCK")
+        if ignore.get("skip_census_lines"):
             contract["skip_census_lines"] = True
-        contract["recognised_marks"].extend(mark for mark in marks if mark in MARK_KIND)
-        recognised.update(marks)
-    if re.search(r'"?Ran N tests? in .*?s"? lines inside the module transcripts', text):
-        contract["ran_lines"] = True
-        recognised.add("RAN-LINES")
-    if "line-for-line equivalent" in text and "sorted by module name" in text:
-        contract["sorted_by_module"] = True
-    for mark in re.findall(r"\[([A-Z][A-Z0-9-]*)\]", text):
-        if mark not in recognised:
-            contract["unmatched"].append(mark)
+            recognised.add("SKIP-CENSUS")
+        if ignore.get("ran_lines"):
+            contract["ran_lines"] = True
+            recognised.add("RAN-LINES")
+        contract["equivalent_words"] = _equivalent_words(declaration.get("equivalent"), contract, True)
+        contract["sorted_by_module"] = contract["equivalent_words"][1]
+    else:
+        text = str(note)
+        contract["shape"] = COMPARE_SHAPE_PROSE
+        if "[HEADER]" in text:
+            contract["ignore_header"] = True
+            recognised.add("HEADER")
+        match = re.search(r"the elapsed fields on the ((?:\[[A-Z][A-Z0-9-]*\](?:\s*/\s*)?)+)\s*lines", text)
+        if match:
+            marks = re.findall(r"\[([A-Z][A-Z0-9-]*)\]", match.group(1))
+            contract["elapsed_kinds"] = [MARK_KIND[mark] for mark in marks if mark in MARK_KIND]
+            contract["recognised_marks"].extend(mark for mark in marks if mark in MARK_KIND)
+            recognised.update(marks)
+        match = re.search(r"each module's ((?:\[[A-Z][A-Z0-9-]*\](?:\s*/\s*)?)+)\s*lines", text)
+        if match:
+            marks = re.findall(r"\[([A-Z][A-Z0-9-]*)\]", match.group(1))
+            if "BLOCK" in marks:
+                contract["block_rows"] = True
+            if "SKIP-CENSUS" in marks:
+                contract["skip_census_lines"] = True
+            contract["recognised_marks"].extend(mark for mark in marks if mark in MARK_KIND)
+            recognised.update(marks)
+        if re.search(r'"?Ran N tests? in .*?s"? lines inside the module transcripts', text):
+            contract["ran_lines"] = True
+            recognised.add("RAN-LINES")
+        if "line-for-line equivalent" in text and "sorted by module name" in text:
+            contract["sorted_by_module"] = True
+        for mark in re.findall(r"\[([A-Z][A-Z0-9-]*)\]", text):
+            if mark not in recognised:
+                contract["unmatched"].append(mark)
+        contract["equivalent_words"] = _equivalent_words(None, contract, False)
+    contract["recognised"] = sorted(recognised)
     present = kinds_present(readings)
     contract["silent_rows"] = sorted(
         KIND_MARK[kind] for kind in present
         if KIND_MARK[kind] not in recognised
         and (KIND_HAS_ELAPSED[kind] or kind in UNNAMED_VOLATILE_KINDS))
+    contract["signature"] = compare_signature(contract)
     return contract
 
 
@@ -161,10 +265,13 @@ def _diff_fields(kind, key, left, right, contract, findings):
 def diff_readings(a, b):
     """两份读数之间的**结构化差异**：相同的折叠成一个计数；只在一趟里存在的 case 单独一类。"""
     contract = compare_contract(a)
-    problems = list(compare_contract(b)["problems"])
-    if contract["note"] != b["header"].get("compare"):
+    other = compare_contract(b)
+    problems = list(other["problems"])
+    #   两份带的是**同一条契约**吗：判的是规范形态（忽略条款那一组），而不是那句话的字节 ——
+    #   同一份声明的两种渲染（人话 / JSON）说的是同一条契约，一份老读数与一份新读数照样落在它上面。
+    if contract["signature"] != other["signature"]:
         problems.append("the two readings carry different compare cells: the reader used the first one"
-                        " (the contract has to be one sentence, otherwise there is no centre to compare)"
+                        " (the contract has to be one contract, otherwise there is no centre to compare)"
                         " -- the second one says: %s" % _clip(b["header"].get("compare"), 160))
     problems.extend(contract["problems"])
     findings = []
@@ -255,7 +362,7 @@ def diff_readings(a, b):
     only_b = sorted(key for key in right_cases if key not in left_cases)
     #   契约不在（或两份的契约不是同一句）=> 读者**不编**一份忽略清单：它照样把差异全列出来，但
     #   「等不等价」这个问题它答不了（equivalent=None）。这一条是「忽略哪些字段由契约决定」的边界。
-    comparable = contract["source"] is not None and contract["note"] == b["header"].get("compare")
+    comparable = contract["source"] is not None and contract["signature"] == other["signature"]
     equivalent = (not compared) if comparable else None
     return {"verb": "compare",
             "comparable": comparable,
@@ -315,12 +422,26 @@ def compare(a, b):
     return diff_readings(a, b)
 
 
-def verdict_lines(readings):
-    """一趟读数的两行：身份那一行 + 计数那一行（需求书 §二.1 的形状；CLI 的 verdict 就是它）。"""
+#: 跑档位收尾印 verdict 时**最多**带几条 note：那一段要的是「有界的一小段」，不是一份报告。
+VERDICT_NOTE_LINES = 4
+
+
+def verdict_lines(readings, notes_limit=None):
+    """一趟读数的两行：身份那一行 + 计数那一行（CLI 的 verdict 打印的就是它）。
+
+    notes_limit 非空时 note 收在这么多行以内（多了折成一句「还有几条」并说清去哪读全文）：跑档位
+    收尾那一次调用要的是一段**有界**的输出（2~6 行），而判词本身一个字也不许丢（折的那句指路）。
+    """
     report = verdict(readings)
     lines = [identity_line(report["identity"]), counts_line(report["counts"], report["green"])]
-    for note in report["notes"]:
-        lines.append("note: %s" % note)
+    notes = list(report["notes"])
+    if notes_limit is not None and len(notes) > max(0, int(notes_limit)):
+        kept = max(0, int(notes_limit))
+        lines.extend("note: %s" % note for note in notes[:kept])
+        lines.append("note: ... %d more note(s) (mise run readings -- verdict <this file> prints them all)"
+                     % (len(notes) - kept))
+    else:
+        lines.extend("note: %s" % note for note in notes)
     return lines
 
 

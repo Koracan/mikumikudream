@@ -76,7 +76,6 @@ from test_readings_model import (
     FORMAT_VERSION_NOTE,
     GIT_TIMEOUT,
     HEADER_CELLS_ASKED,
-    HEADER_CELLS_PROPOSED,
     HEADER_CELLS_RETIRED,
     HEADER_CELLS_TODAY,
     HEADER_FALLBACK,
@@ -111,7 +110,10 @@ from test_readings_model import (
     TXT_HEADER_START,
     TXT_ROWS_START,
     TXT_ROW_RE,
+    block_log_tail,
     bounded,
+    header_flag,
+    header_int,
     limit_of,
     seconds_text,
     tail_lines_of,
@@ -126,6 +128,7 @@ from test_readings_load import (
 )
 
 from test_readings_identity import (
+    IDENTITY_FILE_CELLS,
     git_identity,
     identify,
     identity_line,
@@ -138,6 +141,7 @@ from test_readings_account import (
     count_cases,
     counts_line,
     is_green,
+    module_count_mismatches,
     not_passing,
     run_counts,
     verdict,
@@ -145,18 +149,26 @@ from test_readings_account import (
 )
 
 from test_readings_compare import (
+    COMPARE_EQUIVALENT_WORDS,
+    COMPARE_IGNORE_KEYS,
+    COMPARE_KEYS,
+    COMPARE_SHAPE_JSON,
+    COMPARE_SHAPE_PROSE,
     KEY_FIELDS_OF,
     KIND_HAS_ELAPSED,
     UNNAMED_VOLATILE_KINDS,
+    VERDICT_NOTE_LINES,
     cell_text,
     compare,
     compare_contract,
+    compare_signature,
     contract_class,
     diff_readings,
     finding_line,
     kinds_present,
     make_compare,
     record_key,
+    structured_compare_declaration,
     transcript_shapes,
     verdict_lines,
 )

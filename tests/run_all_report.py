@@ -6,11 +6,17 @@
 """
 import json
 import os
+import subprocess
+import sys
 import time
 
-from run_all_collect import (COMPARE_NOTE, DEFAULT_PATTERN, RESULTS_DIRNAME, STAGE_MARK,
+#   COMPARE_NOTE 一起进口：run_all.py 把这些名字原样再导出（那条表面没变），而头部那一格用的是
+#   COMPARE_CELL —— 同一份声明的两种渲染，两处读的仍是一份声明。
+from run_all_collect import (BLOCK_LOG_TAIL_CHARS, BLOCK_LOG_TAIL_LINES, COMPARE_CELL, COMPARE_NOTE,
+                             DEFAULT_PATTERN, RESULTS_DIRNAME, STAGE_MARK,
                              WINDOW_COLD_START_BUDGETS, buckets_text, case_count,
-                             perf_target_text, run_label, squash_lines, stall_timeout_text)
+                             perf_target_text, read_tail, run_label, squash_lines,
+                             stall_timeout_text)
 from run_all_graph import fmt_time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -148,6 +154,18 @@ def died_on_clause(block):
     return "" if where == "-" else "; it died while it was on %s" % where
 
 
+def block_log_tail(path):
+    """这一块**自己那份转录**的尾巴（读不到就是空：现场少一截不是判决，也绝不抛）。
+
+    人读那份旁边就挂着整块转录，机读那份只有这一小截 —— 拿着机读那份的人也该答得出「红的时候
+    那一块最后说了什么」。写入端当场读它（那一刻文件还在），不让读者过几天再去追那个路径。
+    """
+    if not path:
+        return ""
+    return squash_lines(read_tail(path, BLOCK_LOG_TAIL_LINES, BLOCK_LOG_TAIL_CHARS),
+                        BLOCK_LOG_TAIL_CHARS)
+
+
 def classify(results, plans):
     """每个**块**的结论，再聚成每个模块的结论（一个模块 = 它声明的块）。
 
@@ -167,6 +185,8 @@ def classify(results, plans):
                  "output": list(result.get("output") or []),
                  "transcript": result.get("transcript"),
                  "transcript_tail": list(result.get("transcript_tail") or []),
+                 #   这一块自己那份转录的尾巴（人读那份有全文，机读那份有这一小截）。
+                 "log_tail": block_log_tail(result.get("transcript")),
                  "handed_back_cases": handed_back_cases,
                  "case": report.get("case") or "",
                  #   现场不对劲的地方，两个来源合成一张单子：**块自己**说「我有几处没写出去」，
@@ -832,6 +852,22 @@ def perf_rows(entries, order, target):
     return rows
 
 
+def module_scoreboard(entry):
+    """一个模块自己的那笔账：五个计数 + 它那几块的**累计**耗时。-> dict
+
+    计数读的是 `module_account` 那一份账 —— 与这个模块逐条 [CASE] 行**同一份**（一处账，不许两处
+    各数一遍）。耗时是累计而不是一段时长：块之间是并发的，所以人读那份的 [MODULE] 行照旧不带耗时
+    （那一行的形状被两个判据族按行首 / 行尾锚着）。
+    """
+    counts = dict((status, 0) for status in COUNTED_STATUSES)
+    for row in module_account(entry)["rows"]:
+        if row["status"] in counts:
+            counts[row["status"]] += 1
+    total = sum(float(block["elapsed"] or 0.0) for block in entry["blocks"])
+    return {"pass": counts["pass"], "fail": counts["fail"], "error": counts["error"],
+            "skip": counts["skip"], "unknown": counts["unknown"], "elapsed": round(total, 3)}
+
+
 def record_into(recorder, entries, order, prestage, args, jobs, counts, elapsed, perf):
     """把一次运行的结论**喂给记录器**（不渲染 —— 渲染是记录器自己的事，两份产物同源）。"""
     recorder.record_run(tier=run_label(args), jobs=jobs, elapsed=float(elapsed), cases=counts["cases"],
@@ -847,11 +883,17 @@ def record_into(recorder, entries, order, prestage, args, jobs, counts, elapsed,
         entry = entries.get(name)
         if entry is None:
             continue
+        #   模块记录也带上它自己那笔账（五个计数 + 累计块耗时）：想知道「哪个模块红了几条」的人
+        #   不该先 join 三千多条 case 行 —— 而那笔账与 [CASE] 行同源，所以两者不可能各说一套。
+        scores = module_scoreboard(entry)
         recorder.record_module(module=name, cases=len(entry["cases"]),
                                blocks=len(entry["blocks"]),
                                window_cold_starts=entry["cold_starts"],
                                cold_start_budget=cold_start_budget(name),
-                               status=entry["status"])
+                               status=entry["status"],
+                               passed=scores["pass"], failed=scores["fail"],
+                               errored=scores["error"], skipped=scores["skip"],
+                               unknown=scores["unknown"], elapsed=scores["elapsed"])
         for block in entry["blocks"]:
             recorder.record_block(module=name, block=block["block"], pid=block["pid"], rc=block["rc"],
                                   elapsed=block["elapsed"], cases=len(block["cases"]),
@@ -864,6 +906,9 @@ def record_into(recorder, entries, order, prestage, args, jobs, counts, elapsed,
                                   #   是**同一个值**（两处各写一遍空值的表示法一定会漂）。
                                   output=squash_lines(block["output"]) or "-",
                                   transcript=block["transcript"] or "-",
+                                  #   这一块自己的现场（转录尾巴）：与人读那份挂在文件末尾的整块
+                                  #   转录是同一份内容的一小截，只是它跟着机读那份走。
+                                  log_tail=block["log_tail"] or "-",
                                   #   这一块自己交代的写盘失败（人读那份是 [BLOCK-SCENE] 行，
                                   #   机读那份是同一个 block 记录上的这一格 —— 同一批 record()）。
                                   scene_problems=list(block["scene_problems"]))
@@ -906,8 +951,108 @@ def not_run_text(entries, order, pattern, tier, counts, prestage_why, with_modul
     return "; ".join(part for part in parts if part)
 
 
+#: 头部那几格「这份读数属于谁」的**机器可读**形态：这一趟跑的时候就知道的东西，当场记下来。
+#: 为什么不留给读的人事后去问：树过几天可能就不在了、exe 可能被重新建过 —— 那时再去问那棵树，
+#: 问到的是**今天**的它，不是这份读数那一次的那个它（一条会撒谎的身份比没有身份更坏）。
+GIT_TIMEOUT_SECONDS = 60.0
+
+
+def git_answer(tree, args):
+    """只读地问**那棵树自己的** git。-> (stdout, None) / (None, 为什么问不到)
+
+    一律带 --no-optional-locks：git status 平时会顺手刷新 index（那是**写**），写入端不写那一处。
+    """
+    command = ["git", "--no-optional-locks", "-C", tree] + list(args)
+    try:
+        proc = subprocess.run(command, capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=GIT_TIMEOUT_SECONDS)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return None, "%s: %s" % (type(exc).__name__, exc)
+    if proc.returncode != 0:
+        return None, "git %s exited rc=%d (%s)" % (args[0], proc.returncode,
+                                                   " ".join((proc.stderr or "").split())[:120])
+    return proc.stdout, None
+
+
+def tree_identity_cells(tree):
+    """那棵树自己的 git 报出来的三格：commit / branch / 脏不脏。
+
+    **量不到的格子不出现**：缺一格是事实（这份读数就是没记着它），编一个值不是 —— 判据在假仓库里
+    跑真的 runner 时那棵树不是 git 树，那时这几格就如实缺席，读者会说「这份文件没记 head / dirty」。
+
+    还有一条**非问不可**的前判：git 认的那棵树必须**就是这一棵**。假仓库常常落在另一棵真 checkout
+    的目录里（build/test-tmp/...），那时 git -C <假仓库> 答的是**外面那棵** —— 把它的 commit 写进
+    这份读数，就是给一份别的树的读数贴上一个不属于它的身份。
+    """
+    top, _why = git_answer(tree, ["rev-parse", "--show-toplevel"])
+    if top is None:
+        return []
+    if os.path.normcase(os.path.abspath(top.strip())) != os.path.normcase(os.path.abspath(tree)):
+        return []
+    cells = []
+    for key, argv in (("head", ["rev-parse", "--short", "HEAD"]),
+                      ("branch", ["rev-parse", "--abbrev-ref", "HEAD"]),
+                      ("dirty", ["status", "--porcelain"])):
+        answer, _why = git_answer(tree, argv)
+        if answer is None:
+            continue
+        if key == "dirty":
+            cells.append((key, "yes" if [line for line in answer.splitlines() if line.strip()] else "no"))
+        elif answer.strip():
+            cells.append((key, answer.strip()))
+    return cells
+
+
+def exe_identity_cells(exe):
+    """被量的那一份 exe 是哪一份**字节**：它自己的 sha256，以及它的 mtime（文件系统报的那个时刻）。
+
+    函数内 import 是**故意的**：整跑的判据在假仓库里跑真的 runner，而那种树里没有 tools/ ——
+    那时这一格如实缺席（量不到就不写），而不是把一份实现抄进写入端（那颗 sha256 只有一处实现，
+    在 tools/hashing.py）。mtime 写成纪元秒：人读那一格（exe-mtime）是给人看的本地时刻，这一格是
+    给机器比的同一个时刻的另一种写法。
+    """
+    tools = os.path.join(ROOT, "tools")
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    cells = []
+    try:
+        import hashing
+    except ImportError:
+        hashing = None
+    if hashing is not None:
+        try:
+            cells.append(("exe_sha256", hashing.sha256_file(exe)))
+        except OSError:
+            pass
+    cells.append(("exe_mtime", "%d" % int(os.path.getmtime(exe))))
+    return cells
+
+
+def run_id_of(path):
+    """这一趟的 run_id：两份孪生文件名的那个主干（与文件名逐字相同，读的人不必再去推）。"""
+    return os.path.splitext(os.path.basename(path))[0]
+
+
+def identity_cells(run_id, exe, stale_binary):
+    """身份那几格（全是一行一个 key = value，两种孪生逐字相同）。
+
+    run_id：这一趟是谁（与文件名同源）；checkout：哪棵树；commit / branch / 脏不脏：那棵树自己的
+    git 当时说的；exe_sha256 / exe_mtime：被量的那一份 exe 的字节与时刻；cpu_count：这份读数是在
+    几核的机器上跑出来的（读数自报的机器事实，不是谁去猜的）；stale_binary：那份 exe 当时是不是
+    陈旧的（散文那一格 stale 照旧在，这一格只把同一件事写成机器读得出的 yes / no）。
+    """
+    cells = [("run_id", run_id), ("checkout", ROOT)]
+    cells.extend(tree_identity_cells(ROOT))
+    cells.extend(exe_identity_cells(exe))
+    count = os.cpu_count()
+    if count:
+        cells.append(("cpu_count", "%d" % count))
+    cells.append(("stale_binary", "yes" if stale_binary else "no"))
+    return cells
+
+
 def build_header(args, mmdm, stale_reason, jobs, actual_jobs, collected, not_run_header, prestage,
-                 verdict=None):
+                 verdict=None, run_id=None, stale_binary=False):
     """文件头那几格（**自由键值袋**：读者按名字取，多一格只是「多了一格」）。
 
     `verdict` 那一格（票 load/03）说这一次整跑**产出了什么**（green / product-red / no-verdict /
@@ -942,10 +1087,15 @@ def build_header(args, mmdm, stale_reason, jobs, actual_jobs, collected, not_run
         ("verdict", verdict if verdict is not None else "(not recorded)"),
         ("collected", collected),
     ]
+    #   身份那几格紧跟在 utc 后面（人读那份里读起来是「这一趟是谁、在哪棵树的哪个 commit 上跑的」）。
+    if run_id is not None:
+        for key, value in identity_cells(run_id, mmdm, stale_binary):
+            header.append((key, value))
     #   射程自报按模式分：自检档与 pattern 覆盖不报 ⇒ 那一行**不出现**（不是空值）。
     if not_run_header:
         header.append(("not-run", not_run_header))
-    header.append(("compare", COMPARE_NOTE))
+    #   那一格是**一份声明**的 JSON（含它的人话渲染）：忽略哪些字段由它决定，读者不另编一份。
+    header.append(("compare", COMPARE_CELL))
     return header
 
 

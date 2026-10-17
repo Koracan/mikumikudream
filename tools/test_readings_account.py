@@ -102,6 +102,28 @@ def account_mismatches(readings):
     return out
 
 
+def module_count_mismatches(readings):
+    """模块记录**自己那笔账** vs 它逐条 case 行的账 —— 只在模块记录真的带那几个计数时才说。
+
+    与 account_mismatches 是同一类东西（**形状事实**：只说两个数不一样，不裁定谁对）。它值得单说，
+    是因为写入端那几个数与逐条 [CASE] 行是**同一份账**渲染出来的（一处账、两种渲染）——
+    谁把它们分开算，两边的数就会开始漂，而漂的正是「哪个模块红了几条」这件事。
+    老读数的模块记录没有那几个计数：那时这一层一个字也不说（读者自己数 case 行，并说清是它数的）。
+    """
+    out = []
+    for record in readings["modules"]:
+        recorded = [(word, record.get(word)) for word in COUNT_WORDS if record.get(word) is not None]
+        if not recorded:
+            continue
+        name = record.get("module")
+        counts = count_cases(readings, module=name)
+        for word, number in recorded:
+            if number != counts[word]:
+                out.append("the module record of %s counts %s=%s while its case rows carry %d status=%s"
+                           % (name, word, number, counts[word], COUNT_WORD_STATUS[word]))
+    return out
+
+
 def not_passing(counts):
     """这份计数里那三个「不绿」的词与它们的数（别的词一律不算）。"""
     if counts is None:
@@ -151,13 +173,18 @@ def verdict(readings):
     if readings["header_retired"]:
         notes.append("this reading carries a cell the writer no longer emits: %s (kept: the reading predates"
                      " the change)" % ", ".join(readings["header_retired"]))
-    claims = ident["header_claims"]
-    if "head" not in claims and "dirty" not in claims:
-        notes.append("the commit and the dirty flag are **that tree's git read now**: the file records no head"
-                     " / dirty cell, so they are that tree's state today, not necessarily the state this run"
-                     " was made in")
+    #   这一句是**有条件的**：这份文件自己记着 head / dirty 时它就是一份自带身份的读数（那两格是
+    #   那一次的答案）—— 那时这句话必须消失，否则一条**猜**的注脚会永远挂在一份不猜的读数上。
+    #   缺哪一格就点名哪一格（缺两格就是两格）。
+    missing = [cell for cell in ("head", "dirty") if cell not in ident["header_claims"]]
+    if missing:
+        notes.append("the commit and the dirty flag are not recorded in this file (%s missing): what is shown"
+                     " is that tree's own git read **now**, not necessarily the state this run was made in"
+                     % " / ".join(missing))
     notes.extend("the two accounts in this file disagree (a shape fact, not a judgement): " + item
                  for item in account_mismatches(readings))
+    notes.extend("a module record and its case rows disagree (a shape fact, not a judgement): " + item
+                 for item in module_count_mismatches(readings))
     raw_verdict, word = verdict_cell(readings)
     green = is_green(readings)
     if word in (RUN_VERDICT_NO_VERDICT, RUN_VERDICT_NOTHING_RAN):
@@ -185,6 +212,8 @@ def verdict(readings):
         "rc": 0 if green else 1,
         "problems": readings["problems"],
         "notes": notes,
+        #   模块记录与它逐条 case 行的两个数（形状事实；老读数的模块记录没有那几个计数 => 空单子）。
+        "module_mismatches": module_count_mismatches(readings),
         "truncated": readings["truncated"],
         "format": readings["format"],
         "format_version": readings["format_version"],

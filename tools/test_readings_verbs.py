@@ -22,6 +22,7 @@ from test_readings_account import (
     count_cases,
     counts_line,
     is_green,
+    module_count_mismatches,
     run_counts,
     verdict,
 )
@@ -38,7 +39,9 @@ from test_readings_load import (
 )
 
 from test_readings_model import (
+    COUNT_WORDS,
     DEFAULT_LIMIT_PAIRED,
+    block_log_tail,
     FORMAT_VERSION,
     FORMAT_VERSION_NOTE,
     RED_STATUSES,
@@ -101,9 +104,22 @@ def case_rows_in_order(readings):
 
 
 def transcript_tail(readings, module, count):
-    """那个模块的转录尾巴（--tail 才走这条路）。机读那份里没有转录 => 如实说，并指一下孪生在哪。"""
+    """那个模块的现场尾巴（--tail 才走这条路）。
+
+    优先人读那份挂着的转录（那是全文）；机读那份没有挂转录，但它带着**每一块自己那份转录的尾巴**
+    —— 写入端当场读下来的那一小截，有它就印它，没有才说「这份读数没有转录」并指一下孪生在哪。
+    """
     chunks = [chunk for chunk in readings["transcripts"] if chunk["module"] == module]
     if not chunks:
+        recorded = [block for block in readings["blocks"]
+                    if block.get("module") == module and block_log_tail(block)]
+        if recorded:
+            lines = []
+            for block in recorded:
+                lines.append("  ----- %s / %s (the tail this file records for that block) -----"
+                             % (block.get("module"), block.get("block")))
+                lines.append("  %s" % block_log_tail(block))
+            return lines
         note = (" (no transcript chunk for %s in this reading)" % (module or "?"))
         if readings["format"] != "txt" and os.path.isfile(twin_path(readings)):
             note = (" (the machine-readable twin carries no transcripts at all: read %s)"
@@ -161,13 +177,21 @@ def make_failures(paths, args):
 
 
 def module_rows_of(readings):
-    """每个模块一行所需的那笔账（module / block / case 三种记录 join 起来，只读不判）。"""
+    """每个模块一行所需的那笔账（module / block / case 三种记录 join 起来，只读不判）。
+
+    那个模块**自己那笔账**（模块记录上的五个计数与累计块耗时）在场时**以它为准**：它是写入端
+    「一处账」的渲染（与逐条 [CASE] 行同源）。老读数的模块记录没有这几格，那时这一层的退路是
+    自己数 case 行（`count_cases`），并把「这是我数的」写进 counts_source —— 两个来源都在 --json 里，
+    而它们不一样时由 module_count_mismatches 说出来（形状事实，不裁定谁对）。
+    """
     modules = {}
     order = []
     def cell_for(name):
         if name not in modules:
             modules[name] = {"module": name, "recorded_cases": None, "recorded_blocks": None,
-                             "cold_starts": None, "budget": None, "status": None}
+                             "cold_starts": None, "budget": None, "status": None,
+                             "recorded_counts": {}, "recorded_elapsed": None, "counts_source": None,
+                             "elapsed_source": None}
             order.append(name)
         return modules[name]
     for row in readings["modules"]:
@@ -177,6 +201,9 @@ def module_rows_of(readings):
         cell["cold_starts"] = row.get("window_cold_starts")
         cell["budget"] = row.get("cold_start_budget")
         cell["status"] = row.get("status")
+        cell["recorded_counts"] = dict((word, row.get(word)) for word in COUNT_WORDS
+                                       if row.get(word) is not None)
+        cell["recorded_elapsed"] = row.get("elapsed")
     for row in readings["blocks"]:
         cell = cell_for(row.get("module") or "(no module recorded)")
         cell.setdefault("block_rcs", []).append(row.get("rc"))
@@ -188,6 +215,14 @@ def module_rows_of(readings):
     for name in order:
         cell = modules[name]
         cell.update(count_cases(readings, module=name))
+        if cell["recorded_counts"]:
+            cell["counts_source"] = "the module record (the writer's one account, rendered for both twins)"
+            for word, number in cell["recorded_counts"].items():
+                cell[word] = number
+        else:
+            cell["counts_source"] = "the case rows of this module (this file's module record carries no counts)"
+        cell["elapsed_source"] = ("the module record" if cell["recorded_elapsed"] is not None
+                                  else "not recorded in this file (only the blocks carry an elapsed)")
         rcs = cell.get("block_rcs", [])
         cell["block_rcs"] = sorted(set(rcs), key=lambda value: (value is None, value))
         cell["block_elapsed"] = round(cell.get("block_elapsed", 0.0), 3)
@@ -204,10 +239,11 @@ def rcs_text(cell):
 
 def module_line(cell):
     return ("%s cases=%s pass=%d fail=%d err=%d skip=%d unknown=%d not-run=%d rows=%d blocks=%s(%d)"
-            " rc=%s sum_block_elapsed=%.1fs cold_starts=%s budget=%s%s"
+            " rc=%s sum_block_elapsed=%.1fs elapsed=%s cold_starts=%s budget=%s%s"
             % (cell["module"], cell["recorded_cases"], cell["passed"], cell["failed"], cell["errored"],
                cell["skipped"], cell["unknown"], cell["not-run"], cell["rows"], cell["recorded_blocks"],
-               cell["block_rows"], rcs_text(cell), cell["block_elapsed"], dash(cell["cold_starts"]),
+               cell["block_rows"], rcs_text(cell), cell["block_elapsed"],
+               seconds_text(cell["recorded_elapsed"]), dash(cell["cold_starts"]),
                dash(cell["budget"]), " *OVER-BUDGET" if cell["over_budget"] else ""))
 
 
@@ -238,16 +274,16 @@ def make_modules(paths, args):
     limit = limit_of(args)
     shown = bounded(rows, limit)
     lines = [identity_line(ident), counts_line(counts, green, verdict_cell(readings)),
-             "modules: %d module(s) recorded (the counts come from the recorded case status field; the"
-             " elapsed is the sum of that module's block rows, because a module has no elapsed of its own)"
-             % len(rows)]
+             "modules: %d module(s) recorded (the five counts come from that module's own record when it"
+             " carries them, otherwise they are counted from its case rows; elapsed= is the module record's"
+             " own number and sum_block_elapsed= is what this reader adds up from the block rows)" % len(rows)]
     if not readings["modules"]:
         lines.append("note: this file carries no module record at all (the reader does not invent one)")
     for cell in shown:
         lines.append(module_line(cell))
     if limit is not None and len(rows) > len(shown):
         lines.append("... %d more module(s) (use --all or --limit N)" % (len(rows) - len(shown)))
-    for item in account_mismatches(readings):
+    for item in account_mismatches(readings) + module_count_mismatches(readings):
         lines.append("account: %s" % item)
     tables = [{"title": "modules",
                "columns": ["module", "cases", "passed", "failed", "errored", "skipped", "unknown",

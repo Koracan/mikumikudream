@@ -65,14 +65,20 @@ ROW_KINDS = ("run", "stage", "module", "block", "block-death", "perf", "case")
 KIND_FIELDS = {
     "run": ("tier", "jobs", "elapsed", "cases", "passed", "failed", "errored", "skipped", "unknown"),
     "stage": ("name", "ran", "rc", "elapsed", "command", "why"),
-    "module": ("module", "cases", "blocks", "window_cold_starts", "cold_start_budget", "status"),
+    #   passed / failed / errored / skipped / unknown / elapsed：这个模块**自己**那笔账 —— 与人读
+    #   那份逐条 [CASE] 行同源（写入端一处账渲染两次），于是想知道「哪个模块红了几条」的人不必先
+    #   join 三千多条 case 行。老读数没有这几格（那时读者的退路是自己数 case 行，并说清那是它数的）。
+    "module": ("module", "cases", "blocks", "window_cold_starts", "cold_start_budget", "status",
+               "passed", "failed", "errored", "skipped", "unknown", "elapsed"),
     #   dead：这一块没交回一份完整的账（非零退出 / 被杀 / 连清单都没交回来）—— **不是判决**，
     #   它的判决是「块内用例记未判定」。
     #   died_on：它最后停在的那一例（"-" = 停下时没有用例在跑；"none" = 连用例清单都没交回来）；
     #   被硬杀的块也留得住这一格，因为它早就写在磁盘上了。
     #   output / transcript：捕获到的输出尾部（一行化）与那一块自己的转录路径（没有就是 "-"）。
+    #   log_tail：这一块**自己那份转录**的尾巴（写入端当场读的那一小截）—— 人读那份旁边挂着全文，
+    #   机读那份只有它；老读数没有这一格（那时 --tail 只能说「这份没有转录」）。
     "block": ("module", "block", "pid", "rc", "elapsed", "cases", "status",
-              "dead", "died_on", "output", "transcript", "scene_problems"),
+              "dead", "died_on", "output", "transcript", "scene_problems", "log_tail"),
     #   人读那份的 [BLOCK-DEATH] 行 —— 与上面那五格**同源**（写入端一个 record() 渲染两次）。
     "block-death": ("module", "block", "rc", "died_on", "output", "transcript"),
     "perf": ("module", "block", "elapsed", "target", "rc", "cases"),
@@ -81,27 +87,35 @@ KIND_FIELDS = {
 PLURAL = {"run": "runs", "stage": "stages", "module": "modules", "block": "blocks",
           "block-death": "block_deaths", "perf": "perfs", "case": "cases"}
 
-# ---- 头部：今天写入端发的那几格 / 已经退场的那格 / 提案里还没落的那几格 ----
+# ---- 头部：今天写入端发的那几格 / 已经退场的那一格 ----
 HEADER_CELLS_TODAY = ("tier", "tier-requested", "jobs", "pattern", "exe", "exe-mtime", "stale", "utc",
                       "perf-target", "stall-timeout", "prestage", "prestage-command", "collected",
-                      "not-run", "compare", "verdict")
+                      "not-run", "compare", "verdict",
+                      #   身份与机器事实那几格：写入端在**写的时候**就知道它们，于是当场记下来
+                      #   （树过几天可能就不在了、exe 可能被重新建过 —— 那时再去问那棵树，问到的是
+                      #   今天的它，不是这份读数的那一棵）。量不到的那几格会**缺席**：头部是自由
+                      #   键值袋，缺键是事实，读者照旧按「缺」说，不替写入端编一个值。
+                      "run_id", "checkout", "branch", "head", "dirty", "exe_sha256", "exe_mtime",
+                      "cpu_count", "stale_binary")
 #: 写入端几小时前删掉的那一格（老读数里还在）。**不假定它**，但它出现时要认出来并留着。
 HEADER_CELLS_RETIRED = ("load",)
-#: 写入端票 02 的提案（今天没有 ⇒ 如实说缺）。解析器**不**依赖它们。
-HEADER_CELLS_PROPOSED = ("run_id", "checkout", "branch", "head", "dirty", "exe_sha256", "exe_mtime", "cpu_count")
 #: 解析器**想问**的那几格（问不到就按缺说）。这是「读者想问什么」，不是「格式保证什么」。
-HEADER_CELLS_ASKED = ("run_id", "tier", "utc", "exe", "checkout", "branch", "head", "dirty", "compare",
-                     "verdict")
+HEADER_CELLS_ASKED = ("run_id", "tier", "utc", "exe", "checkout", "branch", "head", "dirty",
+                      "exe_sha256", "exe_mtime", "cpu_count", "stale_binary", "compare", "verdict")
 #: 问不到时读者**怎么退**（每一格一句，让「缺」这件事有下文）。
 HEADER_FALLBACK = {
-    "run_id": "derived from the result file name (the writer records no run_id today)",
+    "run_id": "derived from the result file name (this file records no run_id cell)",
     "tier": "read from the run record (or the file name)",
     "utc": "not available: the file name usually carries the UTC stamp the writer used",
     "exe": "not available: the tree and the build directory cannot be named",
     "checkout": "the tree is derived from the header's exe cell instead",
-    "branch": "asked of that tree's own git (read-only)",
-    "head": "asked of that tree's own git (read-only)",
-    "dirty": "asked of that tree's own git (read-only)",
+    "branch": "asked of that tree's own git (read-only): the file records no branch cell",
+    "head": "asked of that tree's own git (read-only): the file records no head cell",
+    "dirty": "asked of that tree's own git (read-only): the file records no dirty cell",
+    "exe_sha256": "not available: the file records no digest for the exe it measured",
+    "exe_mtime": "not available: the human cell exe-mtime is the only record of that instant",
+    "cpu_count": "not available: this file does not say which machine it was measured on",
+    "stale_binary": "not available: the header's stale cell is prose, and prose is not read as a flag",
     "compare": "nothing is ignored: compare reports every difference it can see",
     "verdict": "the counts decide (the file records no verdict cell, so nothing else can)",
 }
@@ -315,7 +329,7 @@ def _finish_readings(readings):
     #   已经退场的那一格（load）：认出来、留着、并且说「这是老的」——不假装它是今天的字段，
     #   也不假装它是个陌生字段。
     readings["header_retired"] = [name for name in HEADER_CELLS_RETIRED if name in header]
-    known = set(HEADER_CELLS_TODAY) | set(HEADER_CELLS_RETIRED) | set(HEADER_CELLS_PROPOSED)
+    known = set(HEADER_CELLS_TODAY) | set(HEADER_CELLS_RETIRED)
     readings["header_unexpected"] = [name for name in header if name not in known]
     if not header:
         readings["problems"].append("the header carries no cell at all (there is nothing to read for the"
@@ -378,3 +392,35 @@ def tail_lines_of(args):
 
 def seconds_text(value):
     return "unknown" if value is None else "%.3fs" % value
+
+
+def header_flag(readings, name):
+    """头部某一格读成一个**开关**：yes / no（1 / 0、true / false 也认）。
+
+    没写、或者写的是这一格读不成开关的东西（例如那一格 stale 是一整句人话）=> None：
+    「读不出来」与「它是 no」是两件事，而这一格不许把散文读成布尔。
+    """
+    raw = readings["header"].get(name)
+    if raw is None:
+        return None
+    text = str(raw).strip().lower()
+    if text in ("yes", "true", "1", "on"):
+        return True
+    if text in ("no", "false", "0", "off"):
+        return False
+    return None
+
+
+def header_int(readings, name):
+    """头部某一格读成一个整数（不是数 => None；原样的写法留着，别抹掉）。"""
+    value = _as_int(readings["header"].get(name))
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def block_log_tail(row):
+    """一条块记录里那一格**现场尾巴**（没写 / 写着占位符 => 空串）。"""
+    value = row.get("log_tail")
+    if value is None:
+        return ""
+    text = str(value).strip()
+    return "" if text in _NONE_TEXT else text

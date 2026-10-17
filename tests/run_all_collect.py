@@ -5,6 +5,7 @@
 所以 `import run_all` 看到的表面与拆分之前一样。
 """
 import glob
+import json
 import os
 import re
 import sys
@@ -499,9 +500,79 @@ RUN_LOCK_ENV = "MMDM_TEST_RUN_LOCK"
 
 RESULTS_DIRNAME = os.path.join("build", "test-results")
 STAGE_MARK = "[STAGE]"
-COMPARE_NOTE = ("apart from the [HEADER] section, the elapsed fields on the [RUN] / [BLOCK] / [CASE] lines, each module's [BLOCK] / "
-                "[SKIP-CENSUS] lines, and the \"Ran N tests in ...s\" lines inside the module transcripts, the two result files are"
-                "line-for-line equivalent once sorted by module name")
+
+#: 「怎么比两趟」是**一份声明**（头部那一格 compare 的内容）：哪几样不比、等价是什么意思。
+#: 头部那一格是它的渲染（机读那份是这一份 JSON，人读那份是同一份声明渲染出来的那一句，就在 note 键里），
+#: 而读数解析器（tools/test_readings.py 的 compare）读的也是**这一格**：忽略哪些字段于是只有一处来源 ——
+#: 这句话改一个字，两边要么跟着变，要么当场把读不懂的那些键报出来（不猜、也不静默丢掉）。
+#: 值的形状：**一行** JSON（两种孪生逐字相同），键见下一段与 compare_note()。
+COMPARE_CONTRACT = {
+    "format": "mmdm-compare/1",
+    "ignore": {
+        #   整段头部不比：它记的是「这一趟什么样子」，两趟本来就不一样（时间戳、exe 的 mtime）。
+        "header": True,
+        #   哪几种记录行上的 elapsed 不比（值是人读那份的行标记对应的 kind 名）。
+        "elapsed": ["run", "block", "case"],
+        #   [BLOCK] 整行不比（pid 与耗时随调度变），跳过普查那几行、与转录里 "Ran N tests" 那几行同理。
+        "block_rows": True,
+        "skip_census_lines": True,
+        "ran_lines": True,
+    },
+    "equivalent": {"how": "line-for-line equivalent", "order": "sorted by module name"},
+}
+
+#: 声明里那几种记录的名字 -> 人读那份的行标记（只用来渲染那句人话；读者自己另有一张 kind 表）。
+COMPARE_MARKS = {"run": "RUN", "block": "BLOCK", "case": "CASE"}
+
+
+def compare_note(contract=None, equivalent=None):
+    """那份声明渲染成**人读的那一句**（头部那一格里的 note 键就是它）。
+
+    渲染而不是另写一句：这句话在写入端只有这一份，改声明不可能忘了改这句人话。
+    """
+    contract = COMPARE_CONTRACT if contract is None else contract
+    ignore = contract.get("ignore") or {}
+    clauses = []
+    if ignore.get("header"):
+        clauses.append("the [HEADER] section")
+    if ignore.get("elapsed"):
+        clauses.append("the elapsed fields on the %s lines"
+                       % " / ".join("[%s]" % COMPARE_MARKS.get(kind, str(kind).upper())
+                                    for kind in ignore["elapsed"]))
+    marks = (["BLOCK"] if ignore.get("block_rows") else []) + \
+            (["SKIP-CENSUS"] if ignore.get("skip_census_lines") else [])
+    if marks:
+        clauses.append("each module's %s lines" % " / ".join("[%s]" % mark for mark in marks))
+    if ignore.get("ran_lines"):
+        clauses.append('the "Ran N tests in ...s" lines inside the module transcripts')
+    if not clauses:
+        return "nothing is ignored: the two result files have to match line for line"
+    if len(clauses) == 1:
+        apart = clauses[0]
+    else:
+        apart = ", ".join(clauses[:-1]) + ", and " + clauses[-1]
+    if equivalent is None:
+        clause = contract.get("equivalent") or {}
+        equivalent = clause.get("how") or "equivalent"
+        if clause.get("order"):
+            equivalent += " once " + str(clause["order"])
+    return "apart from %s, the two result files are %s" % (apart, equivalent)
+
+
+def compare_cell(contract=None):
+    """头部那一格 compare 的值：一份**一行 JSON**（人读那份里也是这一行字）。
+
+    两种孪生逐字相同（记录器一个 record() 渲染两次那条纪律），所以这一格不进任何归一化：
+    值里不含 " = "，人读那份按 key = value 切它时不会切错 —— 这一条由判据当场判。
+    """
+    contract = COMPARE_CONTRACT if contract is None else contract
+    body = dict(contract)
+    body["note"] = compare_note(contract)
+    return json.dumps(body, ensure_ascii=False, separators=(",", ":"))
+
+
+COMPARE_NOTE = compare_note(COMPARE_CONTRACT)
+COMPARE_CELL = compare_cell(COMPARE_CONTRACT)
 
 #: 整跑自己那份**现场**的落点：唯一那个 scratch 根下的一个子目录（`<repo>/build/test-tmp/run-all/`）。
 #:
@@ -574,6 +645,11 @@ OUTPUT_TAIL_CHARS = 1200
 #: 死掉的那一块的**转录尾部**留在结果文件里的限度（行数 / 字符数）：全文在 transcript= 那个路径上。
 DEAD_TRANSCRIPT_LINES = 60
 DEAD_TRANSCRIPT_CHARS = 8000
+#: **每一块**的转录尾巴留在块记录里的限度（同一个「读不到就是没有这一份」的口径）。
+#: 人读那份旁边就有整块转录，机读那份只有这一小截 —— 它要答的是「红的时候那块最后说了什么」，
+#: 不是全文：所以它比死块那一份更短（一份读数几十块，每块几百字节是白付的边界）。
+BLOCK_LOG_TAIL_LINES = 12
+BLOCK_LOG_TAIL_CHARS = 600
 
 
 def tail_lines(text, lines=OUTPUT_TAIL_LINES):

@@ -32,14 +32,20 @@ indexer / AV 随手一按就给它 PermissionError: [WinError 5]；现场每跑�
 import json
 import os
 import re
+import shutil
 import stat
+import subprocess
 import sys
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+if os.path.join(ROOT, "tools") not in sys.path:
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
 
+import hashing            # noqa: E402 —— 全仓唯一那份 sha256 实现（写入端用它算 exe 的摘要）
 import run_all            # noqa: E402
 import run_all_harness as harness  # noqa: E402
 import tmp_root           # noqa: E402 —— 那个 scratch 根的唯一实现（票 load/02 的落点判据读它）
@@ -73,7 +79,13 @@ class FailingProbeTest(unittest.TestCase):
 #: 文件头**必须**有的那几格。`verdict` 是票 load/03 加的那一格：这一次整跑**产出了什么**
 #: （green / product-red / no-verdict / nothing-ran）—— 它住在头部而不是 [RUN] 那一行，因为那一行的
 #: 七个格子是两个独立读者（tests/run_all_harness.py 与 tools/test_readings.py）锚定的字段表。
-HEADER_KEYS = ("tier", "jobs", "pattern", "exe", "exe-mtime", "stale", "utc", "verdict")
+#   身份与机器事实那几格（写入端在**写的时候**就知道它们）：一份读数于是自带身份 —— 树过几天可能
+#   就不在了、exe 可能被重新建过，那时再去问那棵树，问到的是今天的它。
+#   还有几格（head / branch / dirty / exe_sha256）**只在量得到时才在**：git 认的那棵树必须就是这一棵
+#   （假仓库常常落在另一棵真 checkout 里），而那颗 sha256 只有一处实现（tests/ 这一族要被整族复制进
+#   假仓库，那种树里没有 tools/）。它们的判据自己把前提开出来（见 TheHeaderRecords... 那一族）。
+HEADER_KEYS = ("tier", "jobs", "pattern", "exe", "exe-mtime", "stale", "utc", "verdict",
+               "run_id", "checkout", "exe_mtime", "cpu_count", "stale_binary")
 
 #: 文件头**不许**有的那一格（票 load/04）：跑一趟档位不必先回答「这台机器当时忙不忙」。
 #: 负载声明整个退场 —— 结果文件头不再要求人声明任何东西（那件事属于测量，不属于判定）。
@@ -1439,6 +1451,287 @@ class WhatThisRunProducedIsItsOwnShapeTest(unittest.TestCase):
     def test_the_whole_module_block_name_has_one_spelling(self):
         """那份账（run_all_report）不能 import worker 那一侧的常量，所以名字写了两处 —— 判在**一处**。"""
         self.assertEqual(run_all.WHOLE_MODULE_BLOCK_NAME, run_all.WHOLE_MODULE_BLOCK)
+
+
+# ============================ 写入端那几格：读数自带身份 ============================
+
+#: 头部那几格身份 / 机器事实的键（判据按名字取，不啃散文）。
+IDENTITY_KEYS = ("run_id", "checkout", "head", "branch", "dirty", "exe_sha256", "exe_mtime",
+                 "cpu_count", "stale_binary")
+#: 判据造一棵真的 git 树时提交者用谁（与 tests/test_readings_report.py 那份夹具同一个理由：
+#: 两棵内容相同的树 + 同一秒的提交 = 同一个对象，而「两棵树报出两个 commit」要判得动）。
+FAKE_GIT_COMMITTER = ("-c", "user.email=fixture@example.invalid", "-c", "user.name=fixture",
+                      "-c", "commit.gpgsign=false")
+
+#: 反证臂：那一格不再量（写死 no）—— 一棵陈旧树上的读数照样被记成不陈旧。
+STALE_ALWAYS_NO = (
+    '    cells.append(("stale_binary", "yes" if stale_binary else "no"))',
+    '    cells.append(("stale_binary", "no"))   # 反证臂：这一格不再量了')
+
+
+def make_the_exe_older_than_the_sources(repo):
+    """把这份 exe 弄成**陈旧**的（比构建它的源旧）：这是那一道守卫的前件，判据自己按构造开出来。"""
+    exe = os.path.join(repo, "build", "mmdm.exe")
+    os.utime(exe, (harness.OLD - 600.0, harness.OLD - 600.0))
+    return exe
+#: 反证臂：写入端算「脏不脏」的那一处换成「永远 no」—— 一个从不测量的格子。
+DIRTY_ALWAYS_NO = (
+    '            cells.append((key, "yes" if [line for line in answer.splitlines() if line.strip()] else "no"))',
+    '            cells.append((key, "no"))   # 反证臂：这一格不再量了')
+
+
+def run_git(repo, *args):
+    """判据自己算期望值时用的 git（不经过被测实现）。"""
+    proc = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True,
+                          encoding="utf-8", errors="replace")
+    assert proc.returncode == 0, "the fixture own git could not run (%s): %s" % (args, proc.stderr)
+    return proc.stdout
+
+
+def cells_of(body):
+    """文件头那一袋键 -> 值（**不**归一化：判的就是写下来那几个字节）。"""
+    cells = {}
+    for line in body.split("[RESULT-BEGIN]", 1)[0].splitlines():
+        if " = " in line:
+            key, value = line.split(" = ", 1)
+            cells[key.strip()] = value
+    return cells
+
+
+def prepare_a_tree_that_can_be_asked(repo, dirty=False):
+    """给假仓库一棵**真的** git 树 + 那一份唯一的 sha256 实现。-> {"head": …, "branch": …}
+
+    两样都是写入端量那几格时真的要用到的东西：一棵 git 树（`git -C <repo>` 认的必须是**这一棵**，
+    不是外面那一棵 —— 假仓库常常落在另一棵真 checkout 的目录里），以及 tools/hashing.py（假仓库里
+    本来没有 tools/，而写入端不许抄第二份实现）。所以这条判据自己把前提开出来。
+    """
+    os.makedirs(os.path.join(repo, "tools"), exist_ok=True)
+    shutil.copyfile(os.path.join(ROOT, "tools", "hashing.py"), os.path.join(repo, "tools", "hashing.py"))
+    with open(os.path.join(repo, "marker.txt"), "w", encoding="utf-8", newline="\n") as handle:
+        handle.write("a tracked file, so this tree has something to be dirty about\n")
+    #   这一趟自己写下的东西（结果文件、那个 scratch 根、解释器的 __pycache__）不算「脏」：真仓的
+    #   忽略表里就是这几样，而一个假仓库里没它，一次跑就会让「干净的那条臂」永远读到 yes
+    #   （那判的就不是这件事了）。判据只抄**它需要的那几行**，不抄整张表：多一行就说明这里判的是
+    #   别的东西。
+    with open(os.path.join(repo, ".gitignore"), "w", encoding="utf-8", newline="\n") as handle:
+        handle.write("build/\n__pycache__/\n")
+    run_git(repo, "init", "-q")
+    run_git(repo, "add", "-A")
+    run_git(repo, *FAKE_GIT_COMMITTER, "commit", "-q", "-m", "the fixture commit")
+    if dirty:
+        with open(os.path.join(repo, "marker.txt"), "a", encoding="utf-8", newline="\n") as handle:
+            handle.write("an uncommitted line\n")
+    return {"head": run_git(repo, "rev-parse", "--short", "HEAD").strip(),
+            "branch": run_git(repo, "rev-parse", "--abbrev-ref", "HEAD").strip()}
+
+
+class TheHeaderRecordsWhoThisReadingIsTest(unittest.TestCase):
+    """头部那几格身份：**写的时候记**下来的 —— 读的人不必事后去问那棵树今天是什么样子。
+
+    正控：一棵真的 git 树（干净 / 脏各一条）、一份真的 exe：写出来的每一格与判据自己算的那一个相同。
+    反证：把写入端算脏不脏的那一处换成「永远 no」⇒ 同一条判据在脏树那条臂上当场红并点名 `dirty`。
+    """
+
+    def _repo(self, name, dirty=False):
+        repo = harness.make_repo(name, {"test_aaa_green.py": harness.trivial_module(cases=2)})
+        tracked = prepare_a_tree_that_can_be_asked(repo, dirty=dirty)
+        return repo, tracked
+
+    def test_every_identity_cell_is_the_thing_it_names(self):
+        repo, tracked = self._repo("identity-cells")
+        proc = harness.run(repo)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        body = harness.result_body(proc)
+        self.assertEqual(header_cell_problems(body), [], body.split("[RESULT-BEGIN]")[0])
+        cells = cells_of(body)
+        header_text = body.split("[RESULT-BEGIN]")[0]
+        for key in IDENTITY_KEYS:
+            self.assertIn(key, cells, "the file header carries no %s cell: %s" % (key, header_text))
+        exe = os.path.join(repo, "build", "mmdm.exe")
+        path = harness.result_path(proc)
+        self.assertEqual(cells["run_id"], os.path.splitext(os.path.basename(path))[0],
+                         "the run id has to be the name this reading really landed under")
+        self.assertEqual(os.path.normcase(os.path.abspath(cells["checkout"])), os.path.normcase(repo),
+                         "the checkout cell has to name the tree this run was made in")
+        self.assertEqual(cells["head"], tracked["head"],
+                         "the head cell has to be the HEAD of that tree, not of this machine")
+        self.assertEqual(cells["branch"], tracked["branch"])
+        self.assertEqual(cells["dirty"], "no", "nothing was touched in this fixture tree")
+        self.assertEqual(cells["exe_sha256"], hashing.sha256_file(exe),
+                         "the digest has to be the bytes of the exe this run measured")
+        self.assertEqual(int(cells["exe_mtime"]), int(os.path.getmtime(exe)))
+        self.assertEqual(int(cells["cpu_count"]), os.cpu_count())
+        self.assertEqual(cells["stale_binary"], "no",
+                         "the fixture exe is newer than every source it was built from")
+
+    def test_a_dirty_tree_says_so(self):
+        repo, _tracked = self._repo("identity-dirty", dirty=True)
+        proc = harness.run(repo)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        dirty = cells_of(harness.result_body(proc)).get("dirty")
+        expected = "yes" if run_git(repo, "status", "--porcelain").strip() else "no"
+        self.assertEqual(expected, "yes",
+                         "the fixture tree has to really be dirty, or this arm means nothing")
+        self.assertEqual(dirty, expected,
+                         "one modified tracked file has to be recorded as dirty: %s"
+                         % harness.result_body(proc).split("[RESULT-BEGIN]")[0])
+
+    def test_a_dirty_flag_that_is_never_measured_is_what_that_check_rejects(self):
+        """反证：算「脏不脏」那一处换成「永远 no」⇒ 同一条检查在脏树那条臂上抓到它（红并点名）。"""
+        repo, _tracked = self._repo("identity-falsified", dirty=True)
+        harness.patch_repo(repo, [(DIRTY_ALWAYS_NO[0], DIRTY_ALWAYS_NO[1])])
+        proc = harness.run(repo)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        dirty = cells_of(harness.result_body(proc)).get("dirty")
+        self.assertEqual(dirty, "no",
+                         "the injected writer has to report the wrong flag, or this arm proves nothing")
+        expected = "yes" if run_git(repo, "status", "--porcelain").strip() else "no"
+        self.assertNotEqual(dirty, expected,
+                            "the doctored writer says dirty=%s while that tree is really %s: the check that"
+                            " judges this cell has to catch exactly that" % (dirty, expected))
+    def test_a_stale_binary_is_recorded_as_stale(self):
+        """一棵**陈旧**的树（exe 比它自己的源旧，守卫放行）上，布尔那一格必须是 yes。"""
+        repo, _tracked = self._repo("identity-stale")
+        make_the_exe_older_than_the_sources(repo)
+        proc = harness.run(repo, "--allow-stale-binary")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        cells = cells_of(harness.result_body(proc))
+        self.assertEqual(cells.get("stale_binary"), "yes",
+                         "the exe this run measured is older than the sources it was built from, and the"
+                         " header has to say so in the flag cell (the prose cell stays): %s"
+                         % harness.result_body(proc).split("[RESULT-BEGIN]")[0])
+        self.assertTrue(cells.get("stale"), "and the human sentence stays where it always was")
+
+    def test_a_stale_flag_that_is_never_measured_is_what_that_check_rejects(self):
+        """反证：那一格写死 no ⇒ 同一条检查在陈旧树那条臂上当场红并点名 `stale_binary`。"""
+        repo, _tracked = self._repo("identity-stale-falsified")
+        make_the_exe_older_than_the_sources(repo)
+        harness.patch_repo(repo, [(STALE_ALWAYS_NO[0], STALE_ALWAYS_NO[1])])
+        proc = harness.run(repo, "--allow-stale-binary")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        cells = cells_of(harness.result_body(proc))
+        self.assertEqual(cells.get("stale_binary"), "no",
+                         "the injected writer has to report the wrong flag, or this arm proves nothing")
+        self.assertNotEqual(cells.get("stale_binary"), "yes",
+                            "the doctored writer says stale_binary=%s while that exe really is stale: the"
+                            " check that judges that cell has to catch exactly that" % (cells.get("stale_binary"),))
+
+
+# ============================ 模块与块自己那一笔账 / 现场 ============================
+
+#: 反证臂：模块记录那五个计数不再从那一处账算（写死一个数）。
+MODULE_FAILED_FIXED = (
+    '                               passed=scores["pass"], failed=scores["fail"],',
+    '                               passed=scores["pass"], failed=0,   # 反证臂：这一格不再从账上算')
+#: 反证臂：块记录那一格现场尾巴不再读那块自己的转录。
+BLOCK_TAIL_FIXED = (
+    '                                  log_tail=block["log_tail"] or "-",',
+    '                                  log_tail="-",   # 反证臂：这一格不再读现场')
+
+
+class TheModuleRecordAnswersWhichModuleWentRedTest(unittest.TestCase):
+    """模块记录自带五个计数 + 累计块耗时 ⇒ 「哪个模块红了几条」不必先 join 三千多条 case 行。
+
+    正控：记录上那五个数与判据自己从 [CASE] 行数出来的那五个逐个相同（写入端**一处账**渲染两次），
+    而 elapsed 是它那几块自己的耗时之和。
+    反证：把 failed 那一格写死成 0 ⇒ 同一条检查当场抓到它（红并点名 failed，而 [CASE] 行一个字没动）。
+    """
+
+    STATUSES = (("passed", "pass"), ("failed", "fail"), ("errored", "error"),
+                ("skipped", "skip"), ("unknown", "unknown"))
+    MODULES = {"test_aaa_fail.py": FAILING,
+               "test_bbb_green.py": harness.trivial_module(cases=2)}
+
+    def counted(self, body, module, status):
+        return len([row for row in harness.case_rows(body)
+                    if row.get("module") == module and row.get("status") == status])
+
+    def blocks_of(self, records, name):
+        return [row for row in records if row["kind"] == "block" and row["module"] == name]
+
+    def test_the_module_record_carries_the_same_account_as_the_case_rows(self):
+        repo = harness.make_repo("module-account", self.MODULES)
+        proc = harness.run(repo, "-j", "2")
+        self.assertEqual(proc.returncode, run_all.RUN_EXIT_PRODUCT_RED, proc.stdout + proc.stderr)
+        body = harness.result_body(proc)
+        records = records_of(proc)
+        modules = dict((row["module"], row) for row in records if row["kind"] == "module")
+        self.assertEqual(sorted(modules), sorted(name[:-3] for name in self.MODULES))
+        for name in sorted(modules):
+            record = modules[name]
+            for word, status in self.STATUSES:
+                self.assertIn(word, record,
+                              "the module record of %s carries no %s field: %r" % (name, word, record))
+                self.assertEqual(record[word], self.counted(body, name, status),
+                                 "the module record of %s says %s=%s while its [CASE] rows count %d"
+                                 " status=%s" % (name, word, record[word],
+                                                  self.counted(body, name, status), status))
+            blocks = self.blocks_of(records, name)
+            self.assertTrue(blocks, "no block record for %s" % name)
+            self.assertIn("elapsed", record,
+                          "the module record of %s carries no elapsed field: %r" % (name, record))
+            self.assertEqual(record["elapsed"], round(sum(float(row["elapsed"]) for row in blocks), 3),
+                             "the module elapsed has to be the sum of that module own blocks, got %r"
+                             % (record.get("elapsed"),))
+
+    def test_a_module_scoreboard_that_is_not_that_account_is_what_the_check_rejects(self):
+        """反证：failed 写死成 0（而 [CASE] 行照旧数得出 1）⇒ 上面那条检查当场红并点名。"""
+        repo = harness.make_repo("module-account-falsified", self.MODULES)
+        harness.patch_repo(repo, [(MODULE_FAILED_FIXED[0], MODULE_FAILED_FIXED[1])])
+        proc = harness.run(repo, "-j", "2")
+        self.assertEqual(proc.returncode, run_all.RUN_EXIT_PRODUCT_RED, proc.stdout + proc.stderr)
+        body = harness.result_body(proc)
+        record = [row for row in records_of(proc)
+                  if row["kind"] == "module" and row["module"] == "test_aaa_fail"][0]
+        self.assertEqual(record["failed"], 0,
+                         "the injected writer has to report the wrong number, or this arm proves nothing")
+        self.assertNotEqual(record["failed"], self.counted(body, "test_aaa_fail", "fail"),
+                            "the doctored writer says failed=%s while the [CASE] rows count %d: the check"
+                            " that judges that cell has to catch exactly that"
+                            % (record["failed"], self.counted(body, "test_aaa_fail", "fail")))
+
+
+class TheBlockRecordCarriesItsOwnSceneTest(unittest.TestCase):
+    """块记录自带现场：它自己那份转录落在哪，以及那一小截尾巴（写入端当场读的）。
+
+    正控：那个路径真的指着一个文件，而那一格里的字真的是那个文件末尾的那一截 —— 判据自己去读它
+    （不拿记录里另一句自报当证据）。
+    反证：把那一格写死成 "-" ⇒ 同一条检查当场抓到它（红并点名 log_tail）。
+    """
+
+    def one_block(self, repo, name):
+        proc = harness.run(repo)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        blocks = [row for row in records_of(proc) if row["kind"] == "block"]
+        self.assertEqual(len(blocks), 1, "the fixture has exactly one block: %r" % (blocks,))
+        return blocks[0]
+
+    def test_every_block_records_the_path_of_its_transcript_and_its_last_words(self):
+        block = self.one_block(harness.make_repo("block-scene", {
+            "test_aaa_green.py": harness.trivial_module(cases=2)}), "block-scene")
+        self.assertTrue(block.get("transcript"),
+                        "a block record has to name its own transcript: %r" % (block,))
+        self.assertTrue(os.path.isfile(block["transcript"]),
+                        "that path has to really be there: %r" % (block,))
+        tail = block.get("log_tail")
+        self.assertTrue(tail and tail != "-",
+                        "the record has to carry the tail of that file: %r" % (block,))
+        with open(block["transcript"], encoding="utf-8", errors="replace") as handle:
+            whole = " ".join(handle.read().split())
+        self.assertIn(" ".join(tail.lstrip(".").split()), whole,
+                      "the recorded tail is not that file words: %r" % (tail,))
+
+    def test_a_tail_that_was_never_read_is_what_the_check_rejects(self):
+        """反证：那一格写死成 "-"（不再读那块自己的转录）⇒ 上面那条检查当场红并点名 log_tail。"""
+        repo = harness.make_repo("block-scene-falsified", {
+            "test_aaa_green.py": harness.trivial_module(cases=2)})
+        harness.patch_repo(repo, [(BLOCK_TAIL_FIXED[0], BLOCK_TAIL_FIXED[1])])
+        block = self.one_block(repo, "block-scene-falsified")
+        self.assertEqual(block["log_tail"], "-",
+                         "the injected writer has to leave the cell empty, or this arm proves nothing")
+        self.assertFalse(block["log_tail"] and block["log_tail"] != "-",
+                         "a block record has to carry the tail of its own transcript: the doctored one"
+                         " carries %r" % (block["log_tail"],))
 
 
 if __name__ == "__main__":

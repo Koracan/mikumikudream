@@ -44,6 +44,8 @@ import pinned_python  # noqa: E402 —— 「解释器在盘上且是 pin 认的
 #   整跑的码表只有一份实现（tests/run_all_collect.py 的 RUN_EXIT_*）：这一入口读它，不在这里
 #   再写一遍 3 / 2 这些数 —— 两边各写一份一定会漂，而漂的正是「没人判定过」与「判定为否」。
 from run_all_collect import RUN_EXIT_NO_VERDICT as RUNNER_NO_VERDICT_RC  # noqa: E402
+#   这一次跑读数的落点也从写入端那一份取（唯一一处实现）：这一入口不去拼第二份「结果目录在哪」。
+from run_all_collect import RESULTS_DIRNAME as RUN_RESULTS_DIRNAME  # noqa: E402
 #   pattern 的归一化与默认 pattern 的判词都住在 tests/run_all_collect.py（**唯一一份**：
 #   runner 侧的 tests/run_all.py 读的就是它）。这一入口要在**建之前**判出「你写的这个串归一化
 #   之后就是默认 pattern」，所以它也得读同一份实现，而不是在这里再写一份「补 .py」。
@@ -233,6 +235,95 @@ def run_mise_task(name):
     return subprocess.run(["mise", "run", name], cwd=ROOT).returncode
 
 
+# ============================ 收尾：把这一次的读数交给读数机器念一遍 ============================
+
+#: 收尾那一段印几行：身份 + 计数 + 最多这几条 note（有界的那一小段；判词一个字不丢 —— 多了折成
+#: 一句「还有几条」并指路 `mise run readings -- verdict <这份读数>`）。
+VERDICT_NOTE_LINES = 4
+#: 一趟读数 = **一对**孪生（人读 + 同名机读）：写入端写下的就是这一对，认它也按这一对认。
+READING_TWIN_SUFFIXES = ("txt", "jsonl")
+
+
+def readings_dir():
+    """这一次跑读数的落点：被跑的那棵树的结果目录（名字取自写入端那一份实现）。"""
+    return os.path.join(ROOT, RUN_RESULTS_DIRNAME)
+
+
+def result_names():
+    """那个目录里现在有哪些名字（读不到就是空集：这一棵树还没人跑过）。"""
+    try:
+        return set(os.listdir(readings_dir()))
+    except OSError:
+        return set()
+
+
+def new_reading(before):
+    """这一跑**刚写下的**那一份读数 -> (路径, "") / (None, 为什么没有)。
+
+    靠**名字的差**认出来，不看钟表、也不挑「最新的那个」：整跑锁保证同一个 checkout 一次只有一趟
+    在跑，而一趟写下一对孪生（人读 + 同名机读）。只认**完整的一对**：少了哪一半都不是一份读数 ——
+    那时宁可说「我没认出这一次的读数」，也不把别的文件当成它念一遍。
+    """
+    fresh = result_names() - set(before)
+    pairs = {}
+    for name in fresh:
+        stem, ext = os.path.splitext(name)
+        if ext.lower().lstrip(".") in READING_TWIN_SUFFIXES:
+            pairs.setdefault(stem, set()).add(ext.lower().lstrip("."))
+    complete = sorted(stem for stem, halves in pairs.items() if set(READING_TWIN_SUFFIXES) <= halves)
+    if not complete:
+        if not pairs:
+            #   这一跑没有写读数（拒跑那一类：名单坏了 / 陈旧 / 锁被占 / 参数不对，它连文件都没有），
+            #   于是没有可念的东西。这不是「没判定」：退出码已经说了这一跑是哪一种形状。
+            return None, ""
+        return None, ("this run left %d incomplete reading(s) in %s (%s): a reading is a pair of twins, so"
+                      " this does not name one" % (len(pairs), readings_dir(), ", ".join(sorted(fresh))))
+    if len(complete) > 1:
+        return None, ("this run left %d readings in %s (%s): the verdict below is skipped rather than"
+                      " guessing which one this run wrote" % (len(complete), readings_dir(),
+                                                             ", ".join(complete)))
+    for ext in READING_TWIN_SUFFIXES:
+        path = os.path.join(readings_dir(), "%s.%s" % (complete[0], ext))
+        if os.path.isfile(path):
+            return path, ""
+    return None, "the reading %s vanished before it could be read" % complete[0]
+
+
+def print_verdict(before):
+    """这一跑结束后，把这一份读数交给**读数机器自己的代码**念一遍（2~6 行）。
+
+    为什么这一句住在这里、不住 runner 里：runner **不许**认识读数机器（那是读者：只读、不重算判决、
+    也不进写入路径）—— 而「跑一趟档位」这个动作的收尾只在这里有一处。于是「怎么读一趟」只有一处
+    来源：判词由 tools/test_readings.py 算，这里只把它那几行印出来。
+
+    它**不改这一入口的退出码**：这一次跑出了什么由 runner 决定（本入口那张码表管的是构建 / pin /
+    参数 / 拒跑），读数机器念的是**同一趟**的读数，不是第二个判决。读数机器不在这一棵树里（判据在
+    假仓库里跑真的入口时就是那样）=> 印一句如实的话就完了。
+    """
+    path, why = new_reading(before)
+    if path is None:
+        if why:
+            print("[INFO] no verdict printed: %s" % why, flush=True)
+        return
+    try:
+        import test_readings
+    except ImportError as exc:
+        print("[INFO] the reading of this run is at %s, and the readings machine (tools/test_readings.py)"
+              " is not in this tree, so there is no verdict to print here (%s)" % (path, exc), flush=True)
+        return
+    try:
+        lines = test_readings.verdict_lines(test_readings.load_run(path), VERDICT_NOTE_LINES)
+    except Exception as exc:  # noqa: BLE001 —— 收尾这一句话不许把一趟已经跑完的测试带崩
+        print("[INFO] the reading at %s could not be read back (%s: %s)"
+              % (path, type(exc).__name__, exc), flush=True)
+        return
+    #   身份那一行照旧以 #run_id 开头（与 mise run readings -- verdict 印的逐字相同）：
+    #   一套词汇、两个入口，谁都不重写一遍。
+    print("[INFO] verdict of this run, read back from %s:" % path, flush=True)
+    for line in lines:
+        print(line, flush=True)
+
+
 def main(argv):
     # pin 先于参数解析：这一条任务要跑的每一样东西都用那个解释器，解释器不对就没有「先跑 --help」。
     python, rc = pinned_python.check(exit_missing=EXIT_NO_PYTHON,
@@ -278,8 +369,12 @@ def main(argv):
         runner_args = ["--mmdm", os.path.join(os.path.abspath(env_build_dir()), EXE_NAME)] \
             + runner_args
     info("run tests")
+    before = result_names()
     rc = subprocess.run([python, os.path.join(ROOT, "tests", "run_all.py"), *runner_args],
                         cwd=ROOT).returncode
+    #   收尾这一次调用（**唯一**一处）：这一跑的红与绿、以及「这一次没有判定」，都由读数机器照着
+    #   它读到的那一份读数说出来 —— 念完了才轮到本入口那几个码。
+    print_verdict(before)
     if rc == RUNNER_NO_VERDICT_RC:
         #   「没产出判定」有自己的码（票 load/03）：读码的人不必读完结果文件才知道这一次没人判定过。
         fail("this run produced no verdict (the runner's own exit %d; its product-red one is 1 and a"
