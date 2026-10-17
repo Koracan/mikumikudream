@@ -27,7 +27,15 @@ base 提交：`dd14caa1`（main，工作树干净）。**前置已满足**：`.s
 
 - **01 landed**（main `bd73f266`）：46 类 / 172 例搬进 7 份无窗口模块（`test_141_*`），窗口启动数一条没变（1478 → 1478），预算数字未动。
 - **02 landed**（main `93433d9e`）：`test_87` 532→108、`test_90` 197→39，快档窗口启动 **1478 → 896**（−582），用例 2805 → 2808（+3 是它新增的三条反证 / 全局 flag 用例）。
-- **03 在跑**（`../mmdm-wt-read-03`）；04 等 03。
+- **03 landed**（main `ac19e504`）：73 行逐模块处置表（搬 8 / 留 65 / 缺哪一格 0）+ 内部算子 `beat_schedule`（收益实测 = **0** 次窗口启动，诚实记账）；**世界推进不是免费搬**（判据要「关于」框那句结论文本）—— 票 04 的票面已按此改正。
+- **07 landed**（main `f8e9e9c6`）：两条最贵模块并成一条（48 条用例），预算/理由 73 → 72 键，`test_87` 108 → 131（两条合计 147 → 131）。
+- **04 在跑**（`../mmdm-wt-read-04`）；**01b 在跑**（修 01 引入的跨模块 scratch 依赖：全新树的快档 6 条 error）。
+
+## 观测到、不归本批（记一笔，别在本批里"顺手修"）
+
+- **`test_run_all_subtree.ABlockThatEndsTest.test_with_the_hold_removed_the_tree_is_collected_by_identity`** 在负载下会红（"nothing collected the window this block left behind"）；两趟独立整跑各撞到一次，单跑 5/5 绿。子进程收尾与进程表可见性之间的竞态 ⇒ 测试系统的缺陷，不是本批的产品判决。
+- **短读数被判成红**：`--help select_model` 那一趟回来 0 字符时，成形检查记了 fail（+2 unknown）而不是 `NotJudged`（ADR-0043 的口径）。重取即消失，但要按缺陷记，不许当 flaky。
+- **跨模块 scratch 依赖**：`test_141_a_run_keeps_no_window` 借了 test_99 的 `setUpModule` 建的目录与 staged 包 ⇒ 全新树 6 条 error（已在 01b 修）。
 - **本 feature 的真基线**（main `a6d6b2bc`）：快档 **2805 例 / 1478 次窗口启动**（176 模块）、全量档 **3220 例 / 1648 次**（193 模块）、自检档 386 例。旧 commit message 里的 "2800" 是更早那一跑的数字。
 
 ## 开工前核过的现场事实（与旧交接不同之处以这里为准）

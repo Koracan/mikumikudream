@@ -8,7 +8,30 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**lead 的两条裁定（实现者在现场撞上来的）**：
+
+1. **合并后的名字 = 保留 `tests/test_87_gui_entries.py` 本名，删掉 `tests/test_90_help_matches_the_binary.py`**。`tests/test_88_viewport_entries.py` 与 `tests/test_89_session_source_group.py` 都从 test_87 拿那 9 个"入口表读法"小件 ⇒ 合并进本名一处都不用动；而"新建 test_87b + 把 test_87 退成 0 例模块"会在树里造出一个**什么都不判的 `test_*.py`**（今天 0 个，先例也没有），比"名字里只有 half the subject"坏。名字不全由模块头注释补一句：它判的是**这个程序对自己的入口面声明了什么、印了什么**。
+   账面随之：`WINDOW_COLD_START_BUDGETS` 的 `test_90` 行删掉、`test_87` 行按**合并后一个进程的实测**重锚；`WINDOW_HOST_REASONS` 同一件事；两向对账键数 73 → **72**（票面与回报都要点名）；票 02 留的那句"谁删那三条 dump 入口谁回来重锚"跟着带到新行里。
+2. **`tests/test_67_help_is_visible.py` 那两句指着 test_90 路径的注释：改，只改那两行**（指向新的家）。`tests/**` 里注释 / docstring / 字符串指针的同类引用允许一并改（一行一处、不动期望值）；`docs/**`、`.scratch/**`、`tools/**` 只报不改。
+
+**Status:** landed（main `f8e9e9c6`，一笔；rebase 到 main 后线性合入）。
+
+**技术 lead 的独立复核**（不跑它的脚本）：
+- **覆盖账对得上**：老两模块 7 + 3 个类 / 36 + 12 条用例 → 合并后 10 个类 / **48** 条；逐名对照恰好是 **4 处改名 + 1 处并掉 + 1 条新增**（并掉的是可见集那条，与 87 里同形的 `set_problems` 判决重合；新增的是"开关名录改成读声明 `takes_value`"那条反证）。**没有一条性质没有家**。
+- **手抄名录真的没了**：`FLAG_PARAMETERS` 与 `SAMPLE_VALUES` 里那一格整条删掉（全仓 grep 0 处读者；只剩两行注释在讲"它从前是什么"），读者改读 `declaration_rows` 的 `takes_value`；反证把**副本**里那一格翻过来，同一个判定红并点名。
+- **构造出来的非零现场**在（`test_87:1248-1267`）：往真渲染的一份副本的 `params:` 段插一行 `--gizmo-dump`，从磁盘读回喂同一个 `table_problems` ⇒ 红并点名 `gizmo-dump`，且现场**另判自己非零**（差恰好一条）。"少了"那一向的旧反证仍在。
+- **账面**：预算与理由表 73 → **72** 键（`test_90` 两行删掉、`test_87` 108 → **131**，两向逐键对上）；`test_88` / `test_89` **零改动**（那两句 `from test_87_gui_entries import …` 逐字仍成立）；`test_67` 只改三处**注释指针**；合并后模块 **1498 行**（≤1500，但已经在门口 —— 下一个人加东西前先拆）。
+- **它报的 147 → 131**（−16，省下的是两族共享的那 16 段渲染）与我读的 diff 一致。
+
+**它撞上、我接手的两件事**：
+1. **跨模块 scratch 依赖（01 引入的缺陷，我复现了）**：`test_141_a_run_keeps_no_window` 调 `test_99_mcp_kill.wrapper_call`，而那个函数的 `cwd` / `PACKAGE` 长在 test_99 的 `setUpModule` 建的那一格上 ⇒ 全新工作树第一趟快档 6 条 error（我把 `build/test-tmp/t99-mcp-kill` 删掉在 main 上复现）；只补 `makedirs` 会变成 6 条 fail（包没 stage）。已退回票 01 的作者修（每模块自己的根 + 共用件按 root 参数化），验收要求"清空 `build/test-tmp` 后整份快档绿"。
+2. **短读数被判成红**（`--help select_model` 那一趟 1 fail + 2 unknown，重取即消失）：按 ADR-0043 短读数该落 `NotJudged`，不该 fail。本批不动，记在计划里当观测。
+
+- [x] 集合差带**构造出来的非零现场**（红并点名 `gizmo-dump`）。
+- [x] 手抄名录消掉（读声明自己的 `takes_value`），带会红的反证。
+- [x] 合并后逐条点名（4 改名 + 1 并 + 1 新 = 48），覆盖没变薄。
+- [x] 预算与理由表按实测重锚（73 → 72 键；`test_87` 131）。
+- [x] 快档（本模块 48/48；整档红在 01 的跨模块依赖上，已退回）+ 自检档绿；全量档留给 feature 结尾。
 
 - [ ] 集合差那条带了**构造出来的非零现场**：印一个未声明的名字 ⇒ 必须红并点名它。
 - [ ] 手抄的名录消掉，读的是声明自己那一份。

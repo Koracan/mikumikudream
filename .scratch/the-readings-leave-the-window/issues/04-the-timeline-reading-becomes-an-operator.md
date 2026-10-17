@@ -6,6 +6,11 @@
 
 **Blocked by:** 03
 
+**两处按票 03 的实测定正（以事实为准）**：
+
+1. **世界推进不是「免费搬」**：`tests/test_77_world_advance.py` 那 2 次窗口冷启来自 `TheStateQueryIsReadOnlyTest` —— 它读 `window_probe` 逐 op 的 `[PHYSICS]` 行**加上「关于」框自己那句结论文本**（`trigger:mmdm_action_help_about`）。`timeline_dump` 的 `physics_advanced` 那一格确实有，但它答的是「这一帧推进过没有」，而这条判据判的是「只读的状态查询没动世界 + 「关于」说的是同一件事」。⇒ 它**留在窗口侧**，理由归票 09 写；本票**不**搬它。
+2. **本票的搬迁清单以票 03 的审计表为准**（`搬` 那 8 行里属时间轴族的是：`test_17_undo`（与 05 合搬）、`test_20_project_file`、`test_29_silent_flags`、`test_77_rewind_and_the_layer`、`test_77_step_inputs_one_source`），别再按上面那句散文里的名单去凑。
+
 **Status:** ready-for-agent
 
 - [ ] `mmdm <那条读数>` 跑得出与今天**逐字相同**的产物；参数的名字 / 必填 / 取值闭集 / 类型与今天入口那份逐字相同。
