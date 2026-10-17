@@ -5,7 +5,9 @@
 之后，下面这三类东西都收在这里 —— 一处事实一处来源，谁都不复制一份：
 
 * **起跑口**：起一台离屏窗口（Port）、命令行那一侧（run_cli / sha256_file）、几个裸 socket
-  客户端的形状（exchange / send_and_stay_silent / burst_once，以及 Port 上那一族 ask_*）；
+  客户端的形状（exchange / send_and_stay_silent / burst_once，以及 Port 上那一族 ask_*），以及
+  **它交给窗口的那一份环境**（WINDOW_ENVIRONMENT / window_environment：界面语言与 locale 是写下来的，
+  不是从调用者那条 shell 继承的 —— 窗口几何跟着它走，见下面那一节）；
 * **线上声明的形状**：报出点、信封与按需那几块的字段集合、三条限额、那几条 op 名、协议版本；
 * **被不止一份读的读数判词**：fold / set_problems 与**一封控制类回答**的那一组（它的字段集合、
   control 那一块的形状、绕过队列、没人要的活）—— 后两个（control_class_problems / running_problems）
@@ -521,11 +523,99 @@ def await_port_warns(port, want):
     return port_warn_lines(port)
 
 
+# ============================ 起窗口前环境是怎么定的（一处事实一处来源） ============================
+#
+#   窗口的环境是**写下来的**，不是从调用者那条 shell 继承的。理由就是这一族的病：窗口的几何 **跟着
+#   界面语言走**（同一棵树：中文 1280x800，英文 1345x800 —— 英文的文案更长，Qt 不会把一扇窗压到它
+#   布局的最小宽之下），而语言又跟着 QLocale::system() 走，后者跟着调用者的 shell 走。于是"你从哪个
+#   终端跑这一趟"会决定判据的前提，进而决定颜色（见 docs/agents/test-disciplines.md §6 / ADR-0043）。
+#
+#   下面这张表就是那一处事实：名字 / 这一层给的值（None = 让它**不在**）/ 为什么。
+#   Port 照它布置（window_environment），tests/test_92_control_port.py 那几条判据照它判 ——
+#   "调用者那条 shell 换一种语言 ⇒ 同一个窗口"要有机器判据，不能靠人换终端。
+
+#: 这一族窗口的**界面语言**。钉在中文，理由三条：
+#:   ① 这个套件里读窗口的判据大多数读的是**像素与几何**（照片尺寸、视口那一对像素、窗口宽高），而
+#:      布局宽度跟着文案长度走 —— 前提不许是"哪一种语言"，所以这一层写死一种。
+#:   ② 钉在两种里**文案更短**的那一种（中文）：于是布局最小宽落在请求的 1280x800 之内，窗口的几何就是
+#:      请求的那一对，一个不依赖字体度量的数。钉在英文上，窗口的宽就成了"文案有多长"的函数 —— 那是
+#:      另一样机器上的东西（字体、DPI），正好又把前提交出去了。
+#:   ③ 与仓里既有的窗口判据同一口径：读像素/几何的那几族（tests/test_62 / test_68）本来就自己把这一格
+#:      钉成 zh；按语言分别判文案的那一族是 tests/test_82（它自己点名语言）。缺省钉在这里之后，
+#:      "这个窗口说哪种话"有了**一处**答案，不再各模块各钉一次。
+WINDOW_LANGUAGE = "zh"
+
+#: 与它配套的那一格：QLocale::system() 读的是 locale 这一族（$MMDM_UI_LANG 是产品自己那个开关，locale
+#: 是 Qt 的那个输入）。两条路钉成**同一种**语言，"这个窗口说哪种话"于是只有一个答案；而 locale 还会改
+#: Qt 自己格的文字（日期、数字的分隔符），那同样能改掉面板的宽度 —— 所以它也在这里，不留给调用者。
+WINDOW_LOCALE = "zh_CN.UTF-8"
+
+#: 起窗口前这一层把环境**定下来**的那张表：(名字, 给的值 或 None 表示"不在", 为什么)。
+#:   三列都是这一层的事实：谁想知道"这个窗口的环境是什么"，读这一张。
+WINDOW_ENVIRONMENT = (
+    ("MMDM_UI_LANG", WINDOW_LANGUAGE,
+     "the UI language decides every label's width, and the layout's minimum width decides the window's"
+     " geometry (the same tree is 1280x800 in Chinese and 1345x800 in English) - stated here, so that the"
+     " caller's shell cannot pick it (see WINDOW_LANGUAGE for why Chinese)"),
+    ("LANG", WINDOW_LOCALE,
+     "QLocale::system() reads this family and the product asks it when $MMDM_UI_LANG is empty; it also"
+     " formats the dates and numbers Qt renders itself, which moves panel widths too"),
+    ("LC_ALL", WINDOW_LOCALE,
+     "the same cell as LANG: LC_ALL outranks LANG for every category, so it is stated to the same value"
+     " (otherwise a caller's LC_ALL silently overrides the LANG written above)"),
+    ("MMDM_UI_LANG_CLICKS", None,
+     "an injection the product reads as 'click the language button n times' - the caller's value would"
+     " rewrite this window's language after it came up (absent = the product's own 0 clicks)"),
+    ("MMDM_CONTROL_PORT_MODAL", None,
+     "an injection (a modal dialog the product puts up itself): a criterion's own knob, never something"
+     " this window may inherit"),
+    ("MMDM_CONTROL_PORT_SEND_FAULT", None,
+     "an injection (the wire thread's send() fails once per listed kind); read from the environment when"
+     " that thread starts, so inheriting it would change this window's answers"),
+    ("MMDM_EXPORT_HOLD", None,
+     "the hold seam's directory: inheriting it would park some other run's export inside this window"),
+    ("MMDM_FILE_DIALOG_ANSWERS", None,
+     "the answer queue of the product's own dialogs: inheriting it would have this window answer asks"
+     " that nobody made"),
+    ("MMDM_DATA_MODE", None,
+     "the portable data mode: it decides which data root this window reads (this layer states the cell"
+     " below, per window)"),
+    ("MMDM_DATA_DIR", None,
+     "the same family: this layer states this window's own data root below, so the caller's must not"
+     " survive"),
+    ("QT_QPA_PLATFORM", "offscreen",
+     "which platform plugin builds the window: offscreen here (a criterion that needs the pixels states"
+     " 'windows' as its own knob). Inheriting the caller's value would decide whether this window has"
+     " pixels at all"),
+)
+
+
+def window_environment(caller=None):
+    """这一层交给窗口的那一份环境：调用者的环境 -> 上面那张表钉住 / 刷掉之后的那一份。-> {name: value}
+
+    caller 是**调用者的 shell**（缺省就是跑这一趟的那一份 os.environ）；判"换个 shell 还是同一个窗口"
+    的那条判据自己指名两个调用者各算一遍（tests/test_92_control_port.py）。
+
+    Port 只用这一个函数，所以"这个窗口的环境是什么"只有一处答案：表里的每一格要么被钉成一个写下来的
+    值，要么**不在**（不在 = 产品自己那个缺省，不是"调用者那台机器上的值"）。
+    """
+    environ = dict(os.environ if caller is None else caller)
+    for name, value, _why in WINDOW_ENVIRONMENT:
+        if value is None:
+            environ.pop(name, None)
+        else:
+            environ[name] = value
+    return environ
+
+
 class Port(object):
     """驱动一个跑着的 mmdm_gui 窗口，它的控制端口就是被驱动的那一面。
 
     每个实例有自己的便携数据目录（$MMDM_DATA_DIR），所以端口文件、偏好开关与别的用例互不干扰；
     端口号由产品自己报（--port 0），判据从不假定某个固定端口是空的。
+
+    这个窗口的环境是**写下来的**（见上面的 WINDOW_ENVIRONMENT / window_environment）：调用者那条 shell
+    说的话不算，这一层说的话算 —— 一条用例自己的旋钮（env=）是最后一层，它赢过一切。
     """
 
     def __init__(self, argv=None, preference=None, env=None, label="port"):
@@ -534,18 +624,15 @@ class Port(object):
         _makedirs(self.data)
         if preference is not None:
             self.write_preference(preference)
-        environ = dict(os.environ)
-        #   判据不许继承跑它那台机器上的注入与数据目录：每一格都**点名**给或不给。
-        for name in ("MMDM_CONTROL_PORT_MODAL", "MMDM_CONTROL_PORT_SEND_FAULT", "MMDM_EXPORT_HOLD",
-                     "MMDM_UI_LANG",
-                     "MMDM_UI_LANG_CLICKS", "MMDM_FILE_DIALOG_ANSWERS", "MMDM_DATA_DIR",
-                     "MMDM_DATA_MODE"):
-            environ.pop(name, None)
+        #   三层，按这个顺序：①调用者的 shell -> ②这一层写下来的那张表（window_environment）-> ③这一条
+        #   用例自己的旋钮（env=）。判据不继承跑它那台机器上的注入、数据目录与语言：每一格都点名给或不给。
+        environ = window_environment()
         environ["PATH"] = environment.qt_bin + os.pathsep + environ.get("PATH", "")
-        environ["QT_QPA_PLATFORM"] = "offscreen"
         environ["MMDM_DATA_DIR"] = self.data
         for name, value in (env or {}).items():
             environ[name] = value
+        #   交给那个子进程的就是这一份（判据读它：这个窗口真的是拿这一份环境起来的）。
+        self.environment = environ
         self.argv = list(argv if argv is not None else ["--port", "0"])
         self.proc = subprocess.Popen([environment.exe] + self.argv, stdout=subprocess.PIPE,
                                      stderr=subprocess.STDOUT, cwd=ROOT, env=environ,

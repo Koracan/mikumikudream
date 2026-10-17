@@ -68,6 +68,12 @@
 * 包内 README 写明：无鉴权、只绑回环、**不是安全边界**（那三条由 tests/test_93 在包上判、由
   tests/test_82 把目录与下面的 NOTICE_IDS 对死；帮助不再印它们）。
 * 端口**只消费票 10 那一个执行器**（控制台 / 脚本入口 / 端口共用它），会话绑定只有一个入口。
+* **窗口的环境是写下来的**：这一族里读窗口的判据读的是像素与几何，而窗口的几何**跟着界面语言走**
+  （同一棵树：中文 1280x800、英文 1345x800 —— 英文文案更宽 ⇒ 布局最小宽超过那条 1280x800 的请求）。
+  于是"你从哪个终端跑"会决定判据的前提，进而决定颜色。起窗口那一层现在把界面语言与 locale **钉住**
+  （tests/control_port_support.py 的 WINDOW_ENVIRONMENT：钉成 zh / zh_CN.UTF-8，再加这一族本来就刷掉的
+  那几格，每一格各写一句为什么），而这里判那一层：两个要求相反的 shell 交出来的是**同一份**环境、
+  那几格是**有值**的、真的起了的这台窗口拿到的就是那一份。
 
 每个 launcher 都**前置 Qt 的 bin 目录**（environment.qt_bin）：判据不许依赖跑它那台机器的 PATH。
 端口号永远是「产品报的那个」（--port 0 让系统挑一个空闲的），判据从不假定某个固定端口是空的。
@@ -117,6 +123,8 @@ from control_port_support import (
     STATUS_ANSWER_FIELDS,
     WIDGET_OP,
     WINDOW_OP,
+    WINDOW_ENVIRONMENT,
+    window_environment,       # 起窗口那一层交出去的那一份环境（判"换个 shell 还是同一个窗口"）
     NOTICE_IDS,                # noqa: F401 —— test_82 / test_93 从**这一个名字**底下读它
     Port,
     bypass_problems,          # noqa: F401 —— test_138 从这一个名字底下读它（它的判据在 support 那一份里）
@@ -388,6 +396,149 @@ class TheClientKeepsTheConnectionOpenUntilTheAnswerTest(unittest.TestCase):
                         "a client that never sent a request is still green")
 
 
+# ============================ 起窗口那一层：这个窗口的环境是写下来的 ============================
+#
+#   同一条判据、同一棵树：从 Windows Terminal 跑是 1280x800、绿，从编辑器那个集成终端跑是 1345x800、
+#   红 —— 一行 LANG=en_US.UTF-8 就把两者互换。链是：调用者的 shell ⇒ QLocale::system() ⇒ 界面语言 ⇒
+#   面板文案宽度 ⇒ 布局最小宽 ⇒ 窗口几何 ⇒ 照片尺寸与投影。**窗口几何是判据的前提**，它不许是"你从
+#   哪个终端跑"的性质，所以起窗口那一层把这一格钉住（tests/control_port_support.py 的
+#   WINDOW_ENVIRONMENT / window_environment），而这一段判那一层：
+#     ①两个不同的 shell 交出来的那一份环境**逐格相同**（调用者决定不了它）；
+#     ②那几格是**有值**的（缺了就等于让产品回去问这台机器的区域 —— 那正是要断掉的那条路）；
+#     ③那一张表自己说清哪一格被钉住、哪一格被刷掉、为什么。
+#   前两条在这里（**不起窗口**：判的是那一层交出去的那一份），第三条与"真的起了的这台窗口拿到的就是
+#   它"在上面那一类里（读一次真窗口的环境）。
+
+#: 这几个名字的值会改掉窗口里的**文字或几何**：语言 ⇒ 文案长度 ⇒ 布局最小宽 ⇒ 窗口宽高；locale ⇒
+#: Qt 自己格的日期与数字；平台插件 ⇒ 这扇窗有没有像素。判据自己点名它们 —— 少点一个名字，这条判据
+#: 就在那个名字上失去分辨力。
+TEXT_AND_GEOMETRY_NAMES = ("MMDM_UI_LANG", "LANG", "LC_ALL", "MMDM_UI_LANG_CLICKS", "QT_QPA_PLATFORM")
+
+#: 上面那几格里，哪几格必须是**写下来的值**（不是"不在"）：语言与 locale 缺了就是让产品回去问这台机器
+#: 的区域。另外两格（按几次语言开关、哪个平台插件）"不在"本身就是那个窗口的一件事实（0 次点击 /
+#: 刷掉的那个平台插件由这一层另外**钉**成 offscreen），所以它们只判"不跟着调用者走"，不判"必须有值"。
+STATED_CELLS = ("MMDM_UI_LANG", "LANG", "LC_ALL", "QT_QPA_PLATFORM")
+
+#: 两个调用者（两条 shell）对同一个窗口提出**相反**的语言要求：一个要英文、还要按三下语言开关、
+#: 还要一个有像素的平台，另一个要中文、不按、离屏。窗口的环境不许跟着它们走。
+CALLER_SHELLS = (
+    ("an English shell", {"MMDM_UI_LANG": "en", "LANG": "en_US.UTF-8", "LC_ALL": "en_US.UTF-8",
+                          "MMDM_UI_LANG_CLICKS": "3", "QT_QPA_PLATFORM": "windows"}),
+    ("a Chinese shell", {"MMDM_UI_LANG": "zh", "LANG": "zh_CN.UTF-8", "LC_ALL": "zh_CN.UTF-8",
+                         "MMDM_UI_LANG_CLICKS": "0", "QT_QPA_PLATFORM": "offscreen"}),
+)
+
+
+def environment_cells(environment, names=TEXT_AND_GEOMETRY_NAMES):
+    """一份环境里被判的那几格（点名的顺序，缺的记 None）。-> {name: value}"""
+    return {name: environment.get(name) for name in names}
+
+
+def stated_environment_problems(environment, names=STATED_CELLS):
+    """「这一份环境里，那几格是**写下来的值**」-> [点名的行]（空 = 是）。
+
+    空着不等于无害：$MMDM_UI_LANG 不在 ⇒ 产品回去问 QLocale::system()（这台机器的区域），locale 不在
+    ⇒ 由 Qt 从系统取，平台插件不在 ⇒ 由调用者的环境决定 —— 三种都正好是这条判据要断掉的那条路。
+    """
+    problems = []
+    cells = environment_cells(environment)
+    for name in names:
+        value = environment.get(name)
+        if value is None or str(value) == "":
+            problems.append("%s is not stated in the environment this window is started with (absent means"
+                            " the product falls back to this machine's own locale, which is the inheritance"
+                            " this criterion is about): %s" % (name, json.dumps(cells, sort_keys=True)))
+    return problems
+
+
+def inherited_environment_problems(environments, names=TEXT_AND_GEOMETRY_NAMES):
+    """「调用者那条 shell 决定不了这几格」：每一格在**所有**调用者手上都是同一个值 -> [点名的行]。
+
+    environments 是 [(调用者的名字, 那一份交给窗口的环境)]。判的是**值**：两个要求相反的 shell 得到同一个
+    值，那个值就只能是这一层写下来的。
+    """
+    problems = []
+    readings = [(label, environment_cells(environment, names)) for label, environment in environments]
+    for name in names:
+        seen = {}
+        for label, cells in readings:
+            seen.setdefault(json.dumps(cells[name], sort_keys=True), []).append(label)
+        if len(seen) > 1:
+            problems.append("%s follows the caller's shell: %s" % (
+                name, " vs ".join("%s (%s)" % (cell, ", ".join(labels)) for cell, labels in seen.items())))
+    return problems
+
+
+class TheWindowsEnvironmentIsWrittenDownTest(unittest.TestCase):
+    # 这一条**不起窗口**：判的是起窗口那一层交出去的那一份环境（一个不读钟、不看终端的纯函数），
+    # 所以它进快档，也不占窗口冷启预算。
+
+    def test_the_two_shells_and_this_one_hand_the_window_one_and_the_same_environment(self):
+        handed = [(label, window_environment(caller)) for label, caller in CALLER_SHELLS]
+        #   跑这一趟的那条 shell 也要算进来：它才是这个套件真正站在里面的那一份（也就是"你从哪个终端跑"）。
+        handed.append(("this shell", window_environment()))
+        print("[T92] the environment this layer hands the window, read once per shell: %s"
+              % " | ".join("%s -> %s" % (label, json.dumps(environment_cells(environment), sort_keys=True))
+                           for label, environment in handed))
+        problems = inherited_environment_problems(handed)
+        for _label, environment in handed:
+            problems += stated_environment_problems(environment)
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_the_list_says_which_cells_are_pinned_and_which_are_dropped_and_why(self):
+        #   票面那一条：那一张清单自己要说清"哪些格被钉住、为什么；哪些被刷掉、为什么"。名单型判据
+        #   双向判：判据点名的每一格都得在表里，表里每一行都得有理由。
+        declared = {}
+        problems = []
+        for row in WINDOW_ENVIRONMENT:
+            if len(row) != 3:
+                problems.append("a row of the stated environment is not (name, value, why): %r" % (row,))
+                continue
+            name, value, why = row
+            declared[name] = value
+            if not str(why or "").strip():
+                problems.append("%s is stated with no reason written down, so nobody can tell whether it"
+                                " is pinned or dropped on purpose: %r" % (name, value))
+        for name in TEXT_AND_GEOMETRY_NAMES:
+            if name not in declared:
+                problems.append("%s decides text or geometry and is not in the stated environment at all:"
+                                " whoever runs the suite from a different shell decides it instead" % name)
+        self.assertEqual(problems, [], "\n".join(problems))
+        #   这一族里至少要有一格是**钉住的**（值不是 None）：整张表全是"刷掉"就是原来那种"不说话"。
+        pinned = sorted(name for name, value in declared.items() if value is not None)
+        self.assertTrue(pinned, "the stated environment pins nothing at all: dropping a name is not stating"
+                                " a value, because what the product then asks is this machine's locale")
+        self.assertIn("MMDM_UI_LANG", pinned,
+                      "the UI language is not one of the pinned cells (%r): it decides every label's width"
+                      " and therefore the window's geometry" % (pinned,))
+
+    def test_a_window_that_inherits_its_callers_shell_is_red_and_names_the_cells(self):
+        #   反证一（回到"跟着调用者走"）：把这一层钉住的那几行拿掉，交出去的就是调用者那一份 ——
+        #   同一个判定必须红，并点名是哪一格、两个 shell 各给了什么。
+        inherited = [(label, dict(caller)) for label, caller in CALLER_SHELLS]
+        problems = inherited_environment_problems(inherited)
+        self.assertTrue(problems, "a window that inherits its caller's shell is still judged as one window"
+                                  " => this criterion spins on nothing")
+        text = "\n".join(problems)
+        for name in ("MMDM_UI_LANG", "LANG", "LC_ALL", "QT_QPA_PLATFORM"):
+            self.assertIn(name, text)
+        self.assertIn("en_US.UTF-8", text)
+        self.assertIn("zh_CN.UTF-8", text)
+        #   反证二（另一条坏法：把钉住的格换成"刷掉"）：两个 shell 交出来的那一份这时候**一样**，
+        #   但值是空的 —— 上面那一条判据在它上面必须是红的，并点名缺的那一格。
+        scrubbed = [(label, {key: value for key, value in window_environment(caller).items()
+                             if key not in ("MMDM_UI_LANG", "LANG", "LC_ALL", "QT_QPA_PLATFORM")})
+                    for label, caller in CALLER_SHELLS]
+        self.assertEqual(inherited_environment_problems(scrubbed), [],
+                         "control group: with those cells merely dropped the two shells do hand over the"
+                         " same environment, so the arm below judges the absence and not the difference")
+        problems = []
+        for _label, environment in scrubbed:
+            problems += stated_environment_problems(environment)
+        self.assertTrue(problems, "a window whose language is merely not overridden is still judged as"
+                                  " stating it => this criterion spins on nothing")
+        self.assertIn("MMDM_UI_LANG", "\n".join(problems))
+
 # ============================ 一条连接、一个请求、一条响应 ============================
 
 
@@ -557,6 +708,19 @@ class TheClientGetsAResponseTest(unittest.TestCase):
                                 "the fields of a status answer (after dropping %r)" % victim)
         self.assertTrue(problems, "after dropping one field the two-way verdict is still green => it spins on nothing")
         self.assertIn(victim, " ".join(problems))
+
+    def test_the_window_was_started_with_the_environment_this_layer_states(self):
+        #   上一条判据判的是起窗口那一层**算出来**的那一份；这一条判**这台真的起了的窗口**拿到的
+        #   那一份（Port 起进程时用的就是它，见 control_port_support 的 window_environment）。
+        #   两处读同一份事实，所以"那一层算对了、起进程时没用它"这种坏法在这里红。
+        cells = environment_cells(self.port.environment)
+        print("[T92] this live window was started with: %s" % json.dumps(cells, sort_keys=True))
+        problems = stated_environment_problems(self.port.environment)
+        self.assertEqual(problems, [], "\n".join(problems))
+        #   而且它与"跑这一趟的那条 shell 交出去的"是同一份：这个窗口不跟着运行者的终端走。
+        problems = inherited_environment_problems([("this shell", window_environment()),
+                                                  ("the window this module started", self.port.environment)])
+        self.assertEqual(problems, [], "\n".join(problems))
 
     def test_connecting_to_a_port_nobody_reports_is_red(self):
         #   控制组：报出来的那个端口确实是**我们连上的那个** —— 拿一个没人报的端口连，必然连不上。
