@@ -290,6 +290,13 @@ SELF_TEST_ONLY = {
     "test_run_all_result_file": "tests/run_all.py's result file shape: one line per case with a stable prefix and a really measured elapsed,"
         " plus a machine-readable twin from the same recorder -- each criterion really runs the whole runner on a fake repo and reads the"
         " file it wrote",
+    "test_run_all_result_file_header": "the shape and the identity of the very run that leaves a reading: the header cells and the verdict"
+        " cell, the label and the scope a run reports for its own mode, the table of what that run produced (green / product-red /"
+        " no-verdict), the identity that header records (which tree, which commit, dirty or not, stale or not), and the account the module"
+        " and block records carry -- each criterion really runs the whole runner on a fake repo and reads the two files it wrote. It was"
+        " split out of test_run_all_result_file because the two halves together no longer fit the 1500-line limit, and the two of them share"
+        " one fixture module (tests/run_all_result_file_support.py). It judges the repository's non-product half (the runner itself), so it"
+        " belongs to the self-test tier and not to the fast one",
     "test_run_all_skip_path": "tests/run_all.py's skip contract: a missing thing has to skip loudly with every path it searched and the"
         " fetch-back command, so judging it needs a real checkout with a missing portable build (and a nested runner in the same checkout"
         " for the skip-path family)",
