@@ -175,7 +175,7 @@ WINDOW_COLD_START_BUDGETS = {
         " same answer queue), the four 'no session yet' refusals in one string, the two 'the project file is"
         " broken / the motion is missing' refusals in one string, the two 'save into a directory that does not"
         " exist' refusals in one string, the project-open string (three criteria read its op 0 / op 1), and the"
-        " two contract criteria that read the very same trigger command line. 21 is what the worker's own counter"
+        " two contract criteria that read the very same trigger command line. 20 is what the worker's own counter"
         " reads for this module after that rewrite (it read 34 while every assertion started its own window, and"
         " the budget then was 31 - the number was not the criterion, the shape was). The launches that cannot"
         " share: the two runs that WRITE A NEW PRODUCT, one each (the built-in save script and the op that writes"

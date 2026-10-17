@@ -25,6 +25,8 @@
 - **判据性质变了那 5 条我逐条读过**：`test_88` 三条（入口那句 → 算子那句；5 个子例同改；"两个面读同一份声明"改成算子 `viewport_dump` 对入口 `viewport_render`，反证换成摘一个成员 / 翻一次 state）、`test_89` 两条（新 `TheReadingsDeclareTheSameTiersTest` 仍判**两向**的"整层 / 半份要理由 / 一层不接要理由"，只是改成读算子侧参数表；"两个名字都能用"改判"只剩算子那个名字"）。没有一条被放宽成"能跑就行"。
 - **我自己跑的档位**：build 绿、自检档 **386/0 green**；快档那一趟撞到 `test_tools_mise_clean` 3 条 error（`%TEMP%/mmdm-mise-clean` 是进程全局根，与并行那棵树撞了，单独跑该模块 27/27 绿）—— 记进计划的观测段，不是本票改动。集成档（main，含 08）快档 `20261017T101812Z-fast-j8` = **2817/0 green**、182 模块、**476** 次窗口启动。
 
+**我在 feature 结尾那次全量档里抓到了一处本票的漏（已修，`6f25b99f`）**：`tests/test_63_export_baked_vmd.py`（**只收全量档**）的 `cli_materialize_motion` 还在用 `mmdm_gui` 跑 `timeline_dump`（`exe=gui_environment().exe`）—— 入口一删它就是 `[FAIL] mmdm_gui: no entry named 'timeline_dump'`，连带第二条因为上一步没写出那份 motion 而死。归根究底是**我给的验收跨度不够**：本票只窄跑了 test_60/61/62/69/70 五个只收全量档的模块，漏了 test_63。修法：换成 `mmdm.exe` 那条算子（不占窗口冷启），**期望值一个字未动**（那份 motion 的字节仍要与窗口交给运算子的一致）；模块实测冷启 22 → **21**，预算与理由按实测重锚。窄跑 `20261017T114617Z-pattern-j8` = 34/34 绿。
+
 **留给票 09 的**：`WINDOW_HOST_REASONS` 里 `[interface-entry]` 那句类定义仍点名三个已删的入口名（类词瘦身是 09 的）；`gui_entries_support.py` 的 `GROUP_CALL` 仍列 `play_params` / `output_params`（读者词汇表，09 一并看）。
 
 - [ ] 那三条入口与其参数声明从窗口那个程序里删掉；同一件事不再有两份声明、两份解析、两份拒绝文本。
