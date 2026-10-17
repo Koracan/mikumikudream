@@ -121,9 +121,11 @@ from test_readings_model import (
 )
 
 from test_readings_load import (
+    HEADER_PROBE_BYTES,
     detect_format,
     load_run,
     load_summary,
+    reading_id,
     twin_path,
 )
 

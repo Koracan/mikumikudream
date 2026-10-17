@@ -242,6 +242,9 @@ def run_mise_task(name):
 VERDICT_NOTE_LINES = 4
 #: 一趟读数 = **一对**孪生（人读 + 同名机读）：写入端写下的就是这一对，认它也按这一对认。
 READING_TWIN_SUFFIXES = ("txt", "jsonl")
+#: runner 收尾时**自己**报它写下了哪一份读数的那一行（人读那份在前）：这一入口从那一行认这一跑的
+#: 读数 —— 那是这一跑自己说的，不是这里猜的。
+FILE_LINE = "[FILE] "
 
 
 def readings_dir():
@@ -249,48 +252,79 @@ def readings_dir():
     return os.path.join(ROOT, RUN_RESULTS_DIRNAME)
 
 
-def result_names():
-    """那个目录里现在有哪些名字（读不到就是空集：这一棵树还没人跑过）。"""
-    try:
-        return set(os.listdir(readings_dir()))
-    except OSError:
-        return set()
+def write_through(chunk):
+    """把子进程输出的一小块**按字节**原样转给这一入口的 stdout（转录里有中文，重编码只会坏事）。"""
+    buffer = getattr(sys.stdout, "buffer", None)
+    if buffer is None:
+        sys.stdout.write(chunk.decode("utf-8", "replace"))
+        sys.stdout.flush()
+        return
+    buffer.write(chunk)
+    buffer.flush()
 
 
-def new_reading(before):
-    """这一跑**刚写下的**那一份读数 -> (路径, "") / (None, 为什么没有)。
+def run_the_runner(python, runner_args):
+    """跑整跑，把它自己的输出**逐行**原样转出去，并交回它报过的那些 [FILE] 路径。
 
-    靠**名字的差**认出来，不看钟表、也不挑「最新的那个」：整跑锁保证同一个 checkout 一次只有一趟
-    在跑，而一趟写下一对孪生（人读 + 同名机读）。只认**完整的一对**：少了哪一半都不是一份读数 ——
-    那时宁可说「我没认出这一次的读数」，也不把别的文件当成它念一遍。
+    为什么中间要多这一手：这一跑写下的那一份读数**只有 runner 自己报得准**（它写下的文件名就是这一
+    跑的 run_id）—— 这一入口既不猜「最新的那个」，也不赌「目录里只有一份」。逐行转发（不是等它跑完
+    再打）保住「跑的时候就看得到输出」；`-u` 是同一件事的另一半（输出接到管道上以后，子进程默认成块
+    缓冲，一趟几十分钟的整跑就成了「结束前什么都不显示」）。
     """
-    fresh = result_names() - set(before)
-    pairs = {}
-    for name in fresh:
+    proc = subprocess.Popen([python, "-u", os.path.join(ROOT, "tests", "run_all.py"), *runner_args],
+                            cwd=ROOT, stdout=subprocess.PIPE)
+    reported = []
+    for raw in iter(proc.stdout.readline, b""):
+        write_through(raw)
+        line = raw.decode("utf-8", "replace")
+        if line.startswith(FILE_LINE):
+            reported.append(line[len(FILE_LINE):].split(" (")[0].strip())
+    return proc.wait(), reported
+
+
+def reading_names():
+    """结果目录里的读数 -> {主干: [文件名…]}（一份读数 = 一对孪生，所以按主干算一份）。"""
+    try:
+        names = os.listdir(readings_dir())
+    except OSError:
+        return {}
+    readings = {}
+    for name in names:
         stem, ext = os.path.splitext(name)
         if ext.lower().lstrip(".") in READING_TWIN_SUFFIXES:
-            pairs.setdefault(stem, set()).add(ext.lower().lstrip("."))
-    complete = sorted(stem for stem, halves in pairs.items() if set(READING_TWIN_SUFFIXES) <= halves)
-    if not complete:
-        if not pairs:
-            #   这一跑没有写读数（拒跑那一类：名单坏了 / 陈旧 / 锁被占 / 参数不对，它连文件都没有），
-            #   于是没有可念的东西。这不是「没判定」：退出码已经说了这一跑是哪一种形状。
-            return None, ""
-        return None, ("this run left %d incomplete reading(s) in %s (%s): a reading is a pair of twins, so"
-                      " this does not name one" % (len(pairs), readings_dir(), ", ".join(sorted(fresh))))
-    if len(complete) > 1:
-        return None, ("this run left %d readings in %s (%s): the verdict below is skipped rather than"
-                      " guessing which one this run wrote" % (len(complete), readings_dir(),
-                                                             ", ".join(complete)))
-    for ext in READING_TWIN_SUFFIXES:
-        path = os.path.join(readings_dir(), "%s.%s" % (complete[0], ext))
-        if os.path.isfile(path):
-            return path, ""
-    return None, "the reading %s vanished before it could be read" % complete[0]
+            readings.setdefault(stem, []).append(name)
+    return readings
 
 
-def print_verdict(before):
-    """这一跑结束后，把这一份读数交给**读数机器自己的代码**念一遍（2~6 行）。
+def readings_carrying(test_readings, run_id):
+    """**自己记着**这个 run_id 的读数 -> [(主干, [文件名…])]，按主干排序。
+
+    「一份读数说它是谁」由读数机器那一份实现说了算（test_readings.reading_id：有 run_id 那一格就用
+    它，没有的老读数退回文件名那个主干）—— 这里只负责扫目录。它只读每份开头那一小段：结果目录里可
+    能几十上百份，人读那半还带着几 MB 的转录。读不了的坏文件不算匹配（也不许把谁带崩）。
+    """
+    found = []
+    for stem, names in sorted(reading_names().items()):
+        halves = [os.path.join(readings_dir(), "%s.%s" % (stem, ext)) for ext in READING_TWIN_SUFFIXES]
+        path = next((half for half in halves if os.path.isfile(half)), None)
+        if path is None:
+            continue
+        try:
+            said = test_readings.reading_id(path)
+        except Exception:  # noqa: BLE001 —— 一份读不了的读数不是这一跑的理由
+            said = None
+        if said == run_id:
+            found.append((stem, sorted(names)))
+    return found
+
+
+def print_verdict(reported):
+    """这一跑结束后，把**这一跑写下的那一份**读数交给读数机器自己的代码念一遍（2~6 行）。
+
+    哪一份是这一跑的：runner 收尾自己报的那一行 [FILE]（它的文件名主干就是这一跑的 run_id），然后
+    在结果目录里数一遍**自己记着这个 run_id** 的读数 —— 恰好一份才念，零份 / 多于一份都只印一句如
+    实的话（名字撞了、被复制过、写到一半就不见了：都不是猜的理由）。同 checkout 里另有整跑在写文
+    件（并入锁、或判据在里面起的嵌套整跑）因此都不构成威胁：它们报的是别的 run_id。
 
     为什么这一句住在这里、不住 runner 里：runner **不许**认识读数机器（那是读者：只读、不重算判决、
     也不进写入路径）—— 而「跑一趟档位」这个动作的收尾只在这里有一处。于是「怎么读一趟」只有一处
@@ -300,17 +334,30 @@ def print_verdict(before):
     参数 / 拒跑），读数机器念的是**同一趟**的读数，不是第二个判决。读数机器不在这一棵树里（判据在
     假仓库里跑真的入口时就是那样）=> 印一句如实的话就完了。
     """
-    path, why = new_reading(before)
-    if path is None:
-        if why:
-            print("[INFO] no verdict printed: %s" % why, flush=True)
+    paths = [path for path in reported
+             if os.path.splitext(path)[1].lower().lstrip(".") in READING_TWIN_SUFFIXES]
+    if not paths:
+        #   runner 一份读数都没报（拒跑那一类：名单坏了 / 陈旧 / 锁被占 / 参数不对，它连文件都没有），
+        #   于是没有可念的东西。这不是「没判定」：退出码已经说了这一跑是哪一种形状。
         return
+    #   取**最后**那一行：收尾那两行是 runner 最后印的东西，而 --verbose 会把块自己的转录也打到
+    #   stdout 上 —— 那里面可能夹着**嵌套整跑**自己报的 [FILE] 行（它报的不是这一跑的读数）。
+    run_id = os.path.splitext(os.path.basename(paths[-1]))[0]
     try:
         import test_readings
     except ImportError as exc:
         print("[INFO] the reading of this run is at %s, and the readings machine (tools/test_readings.py)"
-              " is not in this tree, so there is no verdict to print here (%s)" % (path, exc), flush=True)
+              " is not in this tree, so there is no verdict to print here (%s)" % (paths[-1], exc), flush=True)
         return
+    found = readings_carrying(test_readings, run_id)
+    if len(found) != 1:
+        print("[INFO] no verdict printed: %d reading(s) in %s carry the run id of this run (%s)%s -- the"
+              " verdict below is skipped rather than guessing which one this run wrote"
+              % (len(found), readings_dir(), run_id,
+                 (": " + ", ".join(stem for stem, _names in found)) if found else ""), flush=True)
+        return
+    stem, names = found[0]
+    path = os.path.join(readings_dir(), next((name for name in names if name.endswith(".txt")), names[0]))
     try:
         lines = test_readings.verdict_lines(test_readings.load_run(path), VERDICT_NOTE_LINES)
     except Exception as exc:  # noqa: BLE001 —— 收尾这一句话不许把一趟已经跑完的测试带崩
@@ -322,7 +369,6 @@ def print_verdict(before):
     print("[INFO] verdict of this run, read back from %s:" % path, flush=True)
     for line in lines:
         print(line, flush=True)
-
 
 def main(argv):
     # pin 先于参数解析：这一条任务要跑的每一样东西都用那个解释器，解释器不对就没有「先跑 --help」。
@@ -369,12 +415,10 @@ def main(argv):
         runner_args = ["--mmdm", os.path.join(os.path.abspath(env_build_dir()), EXE_NAME)] \
             + runner_args
     info("run tests")
-    before = result_names()
-    rc = subprocess.run([python, os.path.join(ROOT, "tests", "run_all.py"), *runner_args],
-                        cwd=ROOT).returncode
+    rc, reported = run_the_runner(python, runner_args)
     #   收尾这一次调用（**唯一**一处）：这一跑的红与绿、以及「这一次没有判定」，都由读数机器照着
     #   它读到的那一份读数说出来 —— 念完了才轮到本入口那几个码。
-    print_verdict(before)
+    print_verdict(reported)
     if rc == RUNNER_NO_VERDICT_RC:
         #   「没产出判定」有自己的码（票 load/03）：读码的人不必读完结果文件才知道这一次没人判定过。
         fail("this run produced no verdict (the runner's own exit %d; its product-red one is 1 and a"

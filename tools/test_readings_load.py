@@ -242,6 +242,38 @@ def twin_path(readings):
     return stem + (".txt" if ext.lower() == ".jsonl" else ".jsonl")
 
 
+#: 扫一个结果目录时一份读数最多读这么多字节：头部那一条记录在最前面（人读那份的头部同样在前面），
+#: 而一份读数的人读孪生可能带着几 MB 的转录 —— 扫上百份时不许把整份读进来。
+HEADER_PROBE_BYTES = 65536
+
+
+def reading_id(path):
+    """一份读数**自己**说的 run_id（只读文件开头那一小段里的头部）-> str / None。
+
+    口径与 identify() 一致：有 run_id 那一格就用它（写的时候记下来的），没有（老读数）就退回文件名
+    那个主干。读不到文件（坏名字 / 权限）=> None —— 扫目录时遇到读不了的**不许把谁带崩**，只如实说
+    它有这一个答不出来。
+
+    解析本身仍走同一套（_load_jsonl / _load_txt）：这里只是**只喂开头那一小段**，于是「头部怎么读」
+    只有一处实现。开头的最后一行可能是半条记录，那半边按本来的口径进 unparsed（我们不读它）。
+    """
+    abspath = os.path.abspath(path)
+    try:
+        with io.open(abspath, "r", encoding="utf-8", errors="replace", newline="") as handle:
+            head = handle.read(HEADER_PROBE_BYTES)
+    except OSError:
+        return None
+    if not head:
+        return None
+    readings = _blank_readings(abspath, detect_format(abspath, head))
+    if readings["format"] == "jsonl":
+        _load_jsonl(readings, head)
+    else:
+        _load_txt(readings, head)
+    recorded = readings["header"].get("run_id")
+    return str(recorded) if recorded else os.path.splitext(os.path.basename(abspath))[0]
+
+
 def load_summary(path):
     """只读一趟的**身份与计数**：header 与第一条 run 记录（latest / find 列几十份时用）。
 

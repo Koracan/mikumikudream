@@ -1522,7 +1522,12 @@ ENTRY_REPO_TOOLS = ("pinned_python.py", "verify_python_pin.py")
 ENTRY_REPO_TESTS = ("run_all_collect.py", "tmp_root.py", "not_judged.py")
 #: 假 runner 写下的那份读数叫什么（一对孪生的主干；写入端那一对也照这个名字落）。
 ENTRY_STEM = "20261001T100000Z-fast-j2"
-#: 假 runner：把判据准备好的那一对孪生搬进 build/test-results/，报一行 [FILE]，再交回指定的码。
+#: 另一个 run_id：别人（判据在块里起的嵌套整跑就是这一类）写下的那一份读数。
+ENTRY_OTHER_STEM = "20261001T100500Z-pattern-j8"
+#: 同一份读数被复制到**另一个名字**下时那个名字：入口不许在这两份里挑一份念。
+ENTRY_ALIAS_STEM = "20261001T100000Z-fast-copy"
+#: 假 runner：把判据准备好的那一对孪生搬进 build/test-results/（按环境变量还可以再摆两份），
+#: 报自己写下的那一对（收尾那两行 **[FILE]**，人读那份在前），再交回指定的码。
 #: 它答的是「这一跑写下了哪一份读数」，与 runner 真实做了什么无关 —— 入口收尾那一次调用要的就是这一件。
 STUB_RUNNER = '''import os
 import shutil
@@ -1531,11 +1536,25 @@ import sys
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 results = os.path.join(REPO, "build", "test-results")
 os.makedirs(results, exist_ok=True)
+
+
+def copy_pair(source, stem):
+    for ext in ("txt", "jsonl"):
+        shutil.copyfile(os.path.join(REPO, "fixture", source + "." + ext),
+                        os.path.join(results, stem + "." + ext))
+
+
 stem = os.environ["STUB_READING_STEM"]
-for ext in ("txt", "jsonl"):
-    shutil.copyfile(os.path.join(REPO, "fixture", "reading." + ext),
-                    os.path.join(results, stem + "." + ext))
+copy_pair("reading", stem)
+if os.environ.get("STUB_DECOY_STEM"):
+    #   别人那一份：另一个 run_id，同一个结果目录（嵌套整跑就是这种局面）
+    copy_pair("decoy", os.environ["STUB_DECOY_STEM"])
+if os.environ.get("STUB_ALIAS_STEM"):
+    #   这一份读数被复制到另一个名字下：**同一条 run_id** 落在两个名字上
+    copy_pair("reading", os.environ["STUB_ALIAS_STEM"])
 print("[FILE] %s (the whole run result, one line per case)" % os.path.join(results, stem + ".txt"))
+print("[FILE] %s (machine readable, one record per line; the recorder that wrote the other one wrote this)"
+      % os.path.join(results, stem + ".jsonl"))
 sys.exit(int(os.environ.get("STUB_READING_RC") or 0))
 '''
 
@@ -1548,7 +1567,7 @@ class TheEntryPointPrintsTheVerdictTheReaderGaveTest(unittest.TestCase):
     如实的话还在（两向）；③收尾这一句**不改**入口自己的码（码只由 runner 决定）。
     """
 
-    def entry_repo(self, name, with_cells=True, rc="0"):
+    def entry_repo(self, name, with_cells=True, rc="0", decoy=False, alias=False):
         repo = os.path.join(TMP, name)
         shutil.rmtree(repo, ignore_errors=True)
         for part in ("tools", "mise-tasks", "build", "tests", "fixture"):
@@ -1569,12 +1588,20 @@ class TheEntryPointPrintsTheVerdictTheReaderGaveTest(unittest.TestCase):
                    jsonl_text(cells, run, modules, blocks, cases))
         write_text(os.path.join(repo, "fixture", "reading.txt"),
                    txt_text(cells, run, modules, blocks, cases))
+        #   别人那一份读数：同一套格子，**run_id 那一格是另一个名字**（嵌套整跑写下的就是这种）。
+        other = [(key, ENTRY_OTHER_STEM if key == "run_id" else value) for key, value in cells]
+        write_text(os.path.join(repo, "fixture", "decoy.jsonl"), jsonl_text(other, run, modules, blocks, cases))
+        write_text(os.path.join(repo, "fixture", "decoy.txt"), txt_text(other, run, modules, blocks, cases))
         write_text(os.path.join(repo, "tests", "run_all.py"), STUB_RUNNER)
         env = dict(os.environ)
         env["MMDM_PYTHON_ROOT"] = os.path.dirname(os.path.abspath(sys.executable))
         env["MMDM_BUILD_DIR"] = os.path.join(repo, "build")
         env["STUB_READING_STEM"] = ENTRY_STEM
         env["STUB_READING_RC"] = rc
+        if decoy:
+            env["STUB_DECOY_STEM"] = ENTRY_OTHER_STEM
+        if alias:
+            env["STUB_ALIAS_STEM"] = ENTRY_ALIAS_STEM
         proc = subprocess.run([sys.executable, os.path.join("mise-tasks", "test.py"), "--no-build"],
                               cwd=repo, env=env, capture_output=True, text=True,
                               encoding="utf-8", errors="replace")
@@ -1636,4 +1663,29 @@ class TheEntryPointPrintsTheVerdictTheReaderGaveTest(unittest.TestCase):
                              " must not change the code: %s" % (rc, expected_code, blob))
             self.assertGreaterEqual(len(self.printed_verdict(proc.stdout)), 2,
                                     "and it still prints the reading: %s" % blob)
+
+    def test_it_finds_its_own_reading_beside_another_runs(self):
+        """别人也在同一个结果目录里写读数（块里的嵌套整跑就是这种局面）：这一跑照样只认自己那一份。"""
+        proc, path = self.entry_repo("entry-verdict-decoy", decoy=True)
+        blob = proc.stdout + proc.stderr
+        self.assertEqual(proc.returncode, 0, blob)
+        self.assertTrue(os.path.isfile(path), blob)
+        printed = self.assert_prints_the_readers_answer(proc, path)
+        self.assertTrue(printed[0].startswith("#" + ENTRY_STEM),
+                        "the block has to be the reader own answer for **this** run: %r" % (printed[0],))
+        self.assertNotIn(ENTRY_OTHER_STEM, proc.stdout,
+                         "the other run reading is not this run own: the block must not name it: %s" % blob)
+
+    def test_it_names_how_many_it_saw_and_prints_no_verdict_when_it_cannot(self):
+        """同一条 run_id 落在**两个名字**下（被复制过一份）：数得出来 => 印一句如实的话，一个字也不猜。"""
+        proc, _path = self.entry_repo("entry-verdict-alias", alias=True)
+        blob = proc.stdout + proc.stderr
+        self.assertEqual(proc.returncode, 0, blob)
+        self.assertEqual(self.printed_verdict(proc.stdout), [],
+                         "two readings carry this run id: nothing that looks like a verdict may be"
+                         " printed: %s" % blob)
+        self.assertIn("[INFO] no verdict printed: 2 reading(s)", proc.stdout,
+                      "the line has to say how many it saw: %s" % blob)
+        for stem in (ENTRY_STEM, ENTRY_ALIAS_STEM):
+            self.assertIn(stem, proc.stdout, "and which ones those were: %s" % blob)
 

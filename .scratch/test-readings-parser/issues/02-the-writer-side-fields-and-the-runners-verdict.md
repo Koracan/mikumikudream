@@ -36,7 +36,7 @@
 | 2 模块账 | module 记录 + 六格 `passed/failed/errored/skipped/unknown/elapsed`（耗时 = 它那几块的**累计**：块并发，模块耗时不是一段时间） | `tests/run_all_report.py` 的 `module_scoreboard()`（与逐条 [CASE] 行**同一份账**） | `tools/test_readings_verbs` 的 `modules`（记录在场就以它为准，并说清是哪种账）+ `account.module_count_mismatches()`（两份账不一样时点名，形状事实） |
 | 3 块的现场 | block 记录：`transcript`（= 提案里的 `log_path`，**load/02 已落地**）+ 新的一格 `log_tail`（那块自己转录的尾巴，≤12 行 / ≤600 字，写入端当场读；人读那份旁边照旧挂着整块转录） | `tests/run_all_collect.py`（`BLOCK_LOG_TAIL_*`）+ `tests/run_all_report.py`（`block_log_tail`） | `failures --tail`：机读那份也答得出「红的那块最后说了什么」 |
 | 4 `header.compare` | 一行 JSON（`COMPARE_CONTRACT`：`ignore.{header,elapsed,block_rows,skip_census_lines,ran_lines}` + `equivalent{how,order}` + `note`），人话那一句**由同一份声明渲染**（`compare_note`） | `tests/run_all_collect.py`（`COMPARE_CELL / COMPARE_NOTE`） | `tools/test_readings_compare`：JSON 优先、老读数那一整句原样照读；**不认识的键报出来并保留**；两种渲染映射到**同一条契约**（`compare_signature`），一份老读数与一份新读数照样可比 |
-| 外加：收尾印 verdict | `print_verdict()`（**唯一**一处调用）：跑完把这一跑刚写下的那一对孪生交给 `tools/test_readings.py` 念，印它给的身份 + 计数 + ≤4 条 note（多了折成一句并指路 `mise run readings -- verdict`） | `mise-tasks/test.py` | 判据 `TheEntryPointPrintsTheVerdictTheReaderGaveTest`：印出来的那几行与 `verdict_lines(load_run(<同一份文件>))` **逐字相同**，而入口自己的码一个也不变 |
+| 外加：收尾印 verdict | `print_verdict()`（**唯一**一处调用）：跑完把**这一跑自己报下的那一份读数**（按它的运行号 `run_id` 认：恰好一份才念，零份 / 多份都只印一句如实的话）交给 `tools/test_readings.py` 念，印它给的身份 + 计数 + ≤4 条 note（多了折成一句并指路 `mise run readings -- verdict`） | `mise-tasks/test.py` | 判据 `TheEntryPointPrintsTheVerdictTheReaderGaveTest`：印出来的那几行与 `verdict_lines(load_run(<同一份文件>))` **逐字相同**，而入口自己的码一个也不变 |
 
 ### 二、提案里没有照字面落的那几处（各带证据）
 
@@ -69,7 +69,7 @@ counts: cases=378 passed=378 failed=0 errored=0 skipped=0 unknown=0 => green [he
 
 身份**从文件里**读出来（那几格是**写的时候**记的；`head` 那一格记的是**那一刻**那棵树的 HEAD —— 收账这一笔落在它之后，所以那个 sha 不是分支尖，而这正是那几格的用处：读数说的是**当时**，不是现在），**一句猜的注脚都没有**。
 
-- **反证（七处注入，逐条先红后绿）**：`dirty` 恒 no / 模块 `failed` 写死 0 / 块的 `log_tail` 写死 "-" / 比较契约加一个读者不认识的从句 / 身份不再优先文件 / 那句注脚恒不发 / 入口自己拼两行代替读者的答案。注入驱动在 `build/test-tmp/readings-02/driver.py`（`mise run clean` 会清掉）；每一条红都点名那一格（`dirty` / `failed` / `log_tail` / `ignore.group_by` / `head` / "not recorded in this file" / 身份行与计数行）。
+- **反证（十处注入，逐条先红后绿）**：`dirty` 恒 no / `stale_binary` 恒 no / 模块 `failed` 写死 0 / 块的 `log_tail` 写死 "-" / 比较契约加一个读者不认识的从句 / 身份不再优先文件 / 那句注脚恒不发 / 入口自己拼两行代替读者的答案 / 读者忘了「这份读数说它是谁」（见 §六）/ 收尾那一处「挑一份、不再数」（见 §六）。注入驱动在 `build/test-tmp/readings-02/driver.py`（`mise run clean` 会清掉）；每一条红都点名那一格（`dirty` / `failed` / `log_tail` / `ignore.group_by` / `head` / "not recorded in this file" / 身份行与计数行）。
 
 ### 五、待 lead 拍的三件（+ 一处顺手记下的偏差）
 
@@ -78,15 +78,20 @@ counts: cases=378 passed=378 failed=0 errored=0 skipped=0 unknown=0 => green [he
 3. **`docs/agents/test-disciplines.md` 那一句我一个字没动**：它说读者「只读、不跑测试、不重算 pass/fail」—— 加了收尾那一次调用之后这句话**仍然成立**（收尾念的是**同一趟**的读数，不是第二个判决），所以按「只在它已经错了时才改」放过。若 lead 认为该补，建议就一句：跑档位收尾时入口会印这一份读数的 verdict（2~6 行），只此一处。
 4. **一处偏差（不是本票，报上去）**：`tools/test_readings.py` 的 import 块**重复**了 —— 12 个 `from test_readings_*.py import (...)` 里有 6 个是第二遍（第二遍那几份还少几个名字）。本票只往第一遍里加新名字，没动那个重复块。
 
-### 六、收尾那一句**认识不到**的那一种情形（形状事实，不是判词）
+### 六、收尾那一句怎么认「这一跑写下的那一份读数」（本票第二笔，被 lead 那句「答案就是你刚落地的那一格身份」改出来的）
 
-入口点认「这一跑写下的那一份读数」靠的是**名字的差**（开始前 / 跑完之后各扫一次结果目录，只认**完整的一对**孪生），不看钟表、也不挑「最新的那个」。所以这一跑期间**别人也在同一个结果目录里写下读数**时（自检档里那些起嵌套整跑的判据就是这样），它认不出哪一对是这一跑的，于是印一句如实的话并**不猜**：
+第一笔它靠**名字的差**（跑前 / 跑后各扫一次结果目录）认，于是**自检档**上认不出：那一档的判据自己就在同一个结果目录里起嵌套整跑、写下别的读数，它只能印 `no verdict printed: this run left 3 readings …`。改后的规则（**不看钟表、没有 mtime**）：
 
-```
-[INFO] no verdict printed: this run left 3 readings in ...\build\test-results (…, …, …): the verdict below is skipped rather than guessing which one this run wrote
-```
+1. runner 收尾**自己**报它写下的那一份 —— `[FILE] <路径>` 那两行（人读那份在前），这一跑的 `run_id` 就是那个文件名主干；
+2. 在结果目录里数一遍**自己记着这个 `run_id`** 的读数（用读者那一份实现 `test_readings.reading_id`：只读每份开头那一小段，有 `run_id` 那一格就用它、没有的老读数退回文件名）；
+3. **恰好一份 ⇒ 念它**；**零份 / 多于一份 ⇒ 印一句如实的话，并说清它看到几份、都是谁**，一个字判决也不印。
 
-⇒ `mise run test --tier self-test` 上通常落在这一句（那一档的判据自己就在跑嵌套整跑）；窄 `--pattern` 跑（含本票验收那几条）里它照常印。**没有**改成「取 mtime 最新的那一对」：那在「同 checkout 里另一趟整跑正被锁拒掉」的那一瞬间会把**别人那一份**读数念成这一跑的（一条会撒谎的收尾），而拒认是诚实的。
+于是「跑一趟档位收尾会印这一份读数的 verdict」在自检档上也是真的（`docs/agents/test-disciplines.md` 那一句现在可以无条件写）。为此入口把 runner 的输出**逐行原样转发**（`-u` + 一个按字节的 tee）：那一份读数只有 runner 自己报得准，而「跑的时候就看得到输出」和「stdout 原样、不重编码」都不许丢。
+
+两条判据（都住 `TheEntryPointPrintsTheVerdictTheReaderGaveTest`）：①别人（另一个 `run_id`）在同一目录里也写了读数 ⇒ 这一跑照样只认自己那一份，而且**不**念别人的；②同一条 `run_id` 落在**两个名字**下（被复制过一份）⇒ 印 `no verdict printed: 2 reading(s) …` 并点名那两个名字，`printed_verdict == []`（一个字判决也不印）。
+
+反证两处（同一驱动，先红后绿）：读者忘了「这份读数说它是谁」（只信文件名）⇒ ②红了（本该一个字也不印，却念了一份判决）；收尾那一处改成「挑一份、不再数」⇒ ②同样红了。两处都从副本还原后转绿。
+
 ## tech lead 复核与收账（landed）
 
 **Status: landed** —— main 上 `bfa7dc4a`（票本体）+ `c127bc92`（票面收账）。两笔的理由（收账要写落地 sha）**认**。
@@ -99,4 +104,4 @@ counts: cases=378 passed=378 failed=0 errored=0 skipped=0 unknown=0 => green [he
 - **它的诚实边界我记下**：没跑档位；短路那一趟带身份但无判据（已收进 `readings/03`）；自检档上入口认不出「这一跑自己的那一份读数」时印 `[INFO] no verdict printed: this run left 3 readings …` 而**不猜**（它明确拒了「取 mtime 最新」：同 checkout 另一趟被锁拒掉的一瞬会把**别人那一份**念成这一跑的）—— 这个拒绝是对的；`exe_sha256` 在假仓库里缺席（写入端不许抄第二份哈希实现），判据自己把前提开出来；`docs/agents/test-disciplines.md` 一字未动。
 - **我拍的（它问的五件）**：①ADR **另立一条**（不与本 feature 的 ADR-0043 合写：那条讲负载属测量，这条讲读数词汇），**已开 `readings/03` 未派**；②四件字段按它的处置全部接受（见上）；③六行**追认**；④重复 import 收进 `readings/03`；⑤准则那一句**由我写**，等它的补一笔让那句话无条件成立之后再落纸。
 - **补一笔（我已派回同一作者）**：入口用**这一跑自己的 `run_id`** 去找它写下的那一份读数 —— **恰好一份 ⇒ 印 verdict；0 份或不止一份 ⇒ 照旧印 `[INFO]` 并说出看到几份**，**永不猜、永不取最新**。这样那句要写进准则的话才无条件成立。
-- **集成读数（我跑的）**：自检档 `383/0/0/0/0`（比 02 之前多 23 条 —— 它新加的 9 条结果文件判据 + 14 条读者判据）、快档 `2800/0/0/0/0`（同一份树；**这一趟入口自己印了 verdict 那两行**）；自检档那一趟印的是 `[INFO]`（它那三个嵌套读数），正是补一笔要做的形状。
+- **集成读数（我跑的）**：自检档 `383/0/0/0/0`（比 02 之前多 23 条 —— 它新加的 9 条结果文件判据 + 14 条读者判据）、快档 `2800/0/0/0/0`（同一份树；**这一趟入口自己印了 verdict 那两行**）；自检档那一趟印的是 `[INFO]`（它那三个嵌套读数），正是补一笔要做的形状。
