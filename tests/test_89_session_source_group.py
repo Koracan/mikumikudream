@@ -29,6 +29,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 from test_59_window_wiring import gui_environment, run_raw as run_gui, text_of  # noqa: E402
+from test_14_viewport import run_cli  # noqa: E402   —— 那三条读数住在命令行那个程序（不链 Qt，不占窗口冷启）
 from test_87_gui_entries import (  # noqa: E402
     GROUP_CALL, GROUP_DECLARATION, PARAM_DECL_ROW, block_after, read_declaration, read_group)
 
@@ -62,12 +63,11 @@ EXPECTED_MEMBERS = {
 #   半层（只接某一层里的一项）不算接了这一层：它与「一层都不接」是两种缺口，分住下面那两张表
 #   —— 票 03 之后手柄那三族就落在这一档上（第 3 层里它们实现了 --preview，另外三项没有实现）。
 JOINED = {
-    "session_source_params": ("python", "timeline_dump", "timeline_window", "timeline_probe",
-                              "viewport_dump", "viewport_render",
-                              "gizmo_dump", "gizmo_probe", "gizmo_window"),
-    "session_range_params": ("python", "timeline_dump", "timeline_window", "timeline_probe",
-                             "gizmo_dump", "gizmo_probe", "gizmo_window"),
-    "session_load_params": ("python", "timeline_dump", "timeline_window", "timeline_probe"),
+    "session_source_params": ("python", "timeline_window", "timeline_probe",
+                              "viewport_render", "gizmo_probe", "gizmo_window"),
+    "session_range_params": ("python", "timeline_window", "timeline_probe",
+                             "gizmo_probe", "gizmo_window"),
+    "session_load_params": ("python", "timeline_window", "timeline_probe"),
 }
 
 #   **声明了某一层里的一部分**的入口（半份 = 自己抄了一份）：逐个写清它为什么接不了整层。
@@ -77,30 +77,19 @@ NOT_JOINED_YET = {
                     "那句话没有豁免），但这一层还有 substeps / end / ik-graph 三项它没有实现 ⇒ 接不了整层。"
                     "豁免的是「整层」，不是那句话：接进来就得声明三个它不接受的参数。第 1 层与第 3 层它一"
                     "项都不声明（它不建会话），见 NOT_A_TIER。",
-    #   票 03：手柄那一族收下了「世界从哪开始」那一档。它**真的**实现了它（三个入口各自开一个会话，
-    #   open_own_gizmo_session），所以那一项整行读那份共享声明 —— 而同一层的另外三项它没有实现。
-    "gizmo_dump": "它实现了第 3 层里的 --preview（整行读那份共享声明，所以那一行与时间轴那一族"
-                  "**逐字相同**）：这一族的三个入口各自开一个会话，世界从哪开始真的流到世界里去了。"
-                  "同一层还有 project-load / no-frame-cache / camera-aspect 三项它没有实现（它的宽高比就是"
-                  "--viewport-size 那一对像素）⇒ 接不了整层。豁免的是「整层」，不是那一行。",
-    "gizmo_probe": "同上（同一族的无头控件 / 孪生对账那一条：它也开自己的会话，也收 --preview）。",
+    "gizmo_probe": "它实现了第 3 层里的 --preview（整行读那份共享声明，所以那一行与时间轴那一族"
+                   "**逐字相同**）：这一族每条入口各自开一个会话，世界从哪开始真的流到世界里去了。"
+                   "同一层还有 project-load / no-frame-cache / camera-aspect 三项它没有实现（它的宽高比就是"
+                   "--viewport-size 那一对像素）⇒ 接不了整层。豁免的是「整层」，不是那一行。",
     "gizmo_window": "同上（同一族的真窗口那一条：它也开自己的会话，也收 --preview）。",
 }
 
 #   **一层都不接**的族 × 层：逐条写清它为什么不接。票 07 报的两个阻塞项就落在这张表上
 #   （camera-aspect 那一行是第一个；project-load / no-frame-cache 那一行是第二个）。
 NOT_A_TIER = {
-    ("viewport_dump", "session_range_params"):
+    ("viewport_render", "session_range_params"):
         "视口只看一帧（--start 到 --frame）：没有末帧，也不读 profile / 子步 / 约束图。接进来就得"
         "声明四个它不接受的参数，帮助会骗人。",
-    ("viewport_render", "session_range_params"):
-        "同上（真窗口渲染那一条也是只看一帧）。",
-    ("viewport_dump", "session_load_params"):
-        "这一族**只装配一帧**：它连会话都不开（没有 TimelineSession、也没有要建的世界），所以「世界从哪"
-        "开始」在它那里无处可用 —— 声明它就是声明一个自己用不到的参数（本仓明令禁止）。同一层的工程装载"
-        "与帧缓存也没有实现；它的画面宽高比就是 --viewport-size 那一对像素，所以另立一个 camera-aspect"
-        "就是「一个名字两个意思」。手柄那三族与它不同：它们各自开一个会话，所以它们**收下**了 --preview"
-        "（见 NOT_JOINED_YET）。",
     ("viewport_render", "session_load_params"):
         "同上（真窗口渲染那一条也只是装配一帧：它不建会话、不建世界；宽高比也来自那一对像素）。",
     ("window_probe", "session_source_params"):
@@ -116,17 +105,11 @@ NOT_A_TIER = {
 #   runs      = 模型对它可选：这一条不报告那些摘要，没有模型照样跑完
 #   window    = 这一条打开真窗口等人，不在本判据里真跑（理由逐条写在那一格里）
 NO_MODEL_VERDICT = {
-    "viewport_dump": ("refused",
-                      "没有模型就装不出场景，而它跑的任何一步都在装配之前 ⇒ 点名拒绝、什么都没做。"),
     "viewport_render": ("refused",
-                        "同上：真窗口渲染也是先装配再画，没有模型就没什么可画的 ⇒ 什么都没做。"),
-    "timeline_dump": ("refused",
-                      "这一条报告的摘要全部来自求值器自己的蒙皮，而它也接受 --project-load（同一份会话"
-                      "的另一个来源）⇒ 没有模型也没有数据时点名拒绝。"),
-    "gizmo_dump": ("judged_no",
-                   "这一族把「为什么红」写进那份 JSON 报告（它就是字据），所以它跑了、判否 ⇒ rc=1，"
-                   "不是拒绝：那份 JSON 已经落盘了。"),
-    "gizmo_probe": ("judged_no", "同上（无头孪生那条路也是跑了再判否）。"),
+                        "真窗口渲染是先装配再画，没有模型就没什么可画的 ⇒ 点名拒绝、什么都没做。"),
+    "gizmo_probe": ("judged_no",
+                    "这一族把「为什么红」写进那份 JSON 报告（它就是字据），所以它跑了、判否 ⇒ rc=1，"
+                    "不是拒绝：那份 JSON 已经落盘了（无头孪生那条路）。"),
     "gizmo_window": ("judged_no", "同上（真窗口那条路：会话装不起来就判否，而不是拒绝）。"),
     "timeline_probe": ("runs",
                        "这一条驱动的是时间轴控件，没有会话时它如实报 has_session=0，跑完判过。"),
@@ -134,6 +117,52 @@ NO_MODEL_VERDICT = {
     "timeline_window": ("window",
                         "这一条打开真窗口等人（不给 --shot 时它一直待在事件循环里），所以本判据不真跑它；"
                         "它把模型收为可选，与 timeline_probe / python 同一理由：真窗口那一条不报告摘要。"),
+}
+
+#   那三条读数**离开了这个程序**：它们是命令行那个程序的内部算子（timeline_dump / viewport_dump /
+#   gizmo_dump）。它们各自拼了哪几层会话来源，读的是**算子侧的参数表**（真跑 `mmdm --help <算子>`
+#   得到的），判的性质与入口那一侧逐条相同：整层就整层、半层要写清为什么、一层都不接也要写清为什么。
+#   名字 / 必填 / 吃不吃值逐字沿用入口那一份声明，所以这一族说的是同一件事，只是换了一个宿主。
+READINGS = ("timeline_dump", "viewport_dump", "gizmo_dump")
+READING_JOINED = {
+    "timeline_dump": ("session_source_params", "session_range_params", "session_load_params"),
+    "viewport_dump": ("session_source_params",),
+    "gizmo_dump": ("session_source_params", "session_range_params"),
+}
+#   只接了某一层里一部分的那几条（半层 = 自己抄了一份，要写清为什么接不了整层）。
+READING_PARTLY = {
+    ("gizmo_dump", "session_load_params"):
+        "它收下了这一层里的 --preview（世界从哪开始：这条读数自己开一个会话，那一档真的流到世界里"
+        "去了），另外三项（工程装载 / 帧缓存 / 相机宽高比）它没有实现 —— 它的宽高比就是 --viewport-size"
+        " 那一对像素 ⇒ 接不了整层。豁免的是「整层」，不是那一行。",
+}
+#   一层都不接的那几格：逐条写清为什么。
+READING_NOT_A_TIER = {
+    ("viewport_dump", "session_range_params"):
+        "这条读数只看一帧（--start 到 --frame）：没有末帧，也不读 profile / 子步 / 约束图。接进来就得"
+        "声明四个它不接受的参数，帮助会骗人。",
+    ("viewport_dump", "session_load_params"):
+        "它**只装配一帧**：连会话都不开（没有 TimelineSession、也没有要建的世界），所以「世界从哪开始」"
+        "在它那里无处可用 —— 声明它就是声明一个自己用不到的参数（本仓明令禁止）。同一层的工程装载与"
+        "帧缓存也没有实现；它的画面宽高比就是 --viewport-size 那一对像素。",
+}
+#   「不给 --model 时这条读数给什么结论」：同样是每条读数自己的事实（与上面那张入口表分开住，
+#   因为宿主不同）。refused = rc=2、点名 --model、stdout 空、不留产物；judged_no = 跑了、判否（rc=1）。
+READING_NO_MODEL_VERDICT = {
+    "viewport_dump": ("refused",
+                      "没有模型就装不出场景，而它跑的任何一步都在装配之前 ⇒ 点名拒绝、什么都没做。"),
+    "timeline_dump": ("refused",
+                      "这一条报告的摘要全部来自求值器自己的蒙皮，而它也接受 --project-load（同一份会话的"
+                      "另一个来源）⇒ 没有模型也没有数据时点名拒绝。"),
+    "gizmo_dump": ("judged_no",
+                   "这一条把「为什么红」写进那份 JSON 报告（它就是字据），所以它跑了、判否 ⇒ rc=1，"
+                   "不是拒绝：那份 JSON 已经落盘了。"),
+}
+#   让一条读数在没有 --model 时真的走到它自己那句结论上（产物路径由调用方给）。
+READING_TAIL = {
+    "viewport_dump": (),
+    "timeline_dump": ("--scrub", "0"),
+    "gizmo_dump": ("--op", "select:1"),
 }
 
 ROW = re.compile(r"^ {2}(?P<token>--[a-z][a-z0-9-]* <value>|--[a-z][a-z0-9-]* \(flag\))"
@@ -340,9 +369,11 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
                                     "not one member of %s was read: the scan has not kept up with the code and this criterion would spin on nothing" % tier)
         self.assertGreaterEqual(len(self.every_member()), 9,
                                 "the three tiers together only yield %d members" % len(self.every_member()))
+        #   第 1 层是**三族都实现**的那一层：这个程序里剩下的入口加上那三条读数（算子面）一共 9 个
+        #   宿主，本程序里少于 6 个入口就说明这一条读空了（那三条读数由下面那一族单判）。
         joined_names = {name for tier in TIERS for name in self.joined[tier]}
-        self.assertGreaterEqual(len(joined_names), 9,
-                                "only %d entries take the session source (all nine names of the three families have to take tier 1): %s"
+        self.assertGreaterEqual(len(joined_names), 6,
+                                "only %d entries take the session source in this program: %s"
                                 % (len(joined_names), sorted(joined_names)))
         for name in sorted(joined_names):
             self.assertTrue(self.tables[name], "the parameter table of entry %s came out empty" % name)
@@ -423,7 +454,9 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
         #   那一项渲染成同一行 —— 写法、状态、帮助句三个字段逐字相同。豁免的是「整层」，不是那句话。
         declaring = sorted(name for name, params in self.by_name.items()
                            if not set(params).isdisjoint(self.every_member()))
-        self.assertGreaterEqual(len(declaring), 10,
+        #   这里只有入口：那三条读数离开了这个程序（它们是算子），它们自己那几句说明是各面自己的话，
+        #   不进这一条（它们的名字与必填由下面那一族在算子面判）。
+        self.assertGreaterEqual(len(declaring), 7,
                                 "only %d entries declare a member of the session source: the verdict would read nothing (%s)"
                                 % (len(declaring), declaring))
         tables = {}
@@ -585,19 +618,15 @@ class TheRequirednessIsAPerEntryFactTest(unittest.TestCase):
         self.assertEqual(problems, [], "the 'requiredness is a per-entry fact' list: %s" % problems)
 
     def test_a_missing_model_is_judged_by_the_entry_that_declares_it(self):
+        #   那三条读数（timeline_dump / viewport_dump / gizmo_dump）不在这一张表里：它们不是这个程序的
+        #   入口了，它们的同一件事由下面 TheReadingsDeclareTheSameTiersTest 在算子面判。
         products = {
-            "viewport_dump": os.path.join(TMP, "no-model.json"),
             "viewport_render": os.path.join(TMP, "no-model.png"),
-            "timeline_dump": os.path.join(TMP, "no-model-timeline.json"),
-            "gizmo_dump": os.path.join(TMP, "no-model-gizmo.json"),
         }
         for path in products.values():
             rm(path)
         extra = {
-            "viewport_dump": ["--output", products["viewport_dump"]],
             "viewport_render": ["--shot", products["viewport_render"]],
-            "timeline_dump": ["--output", products["timeline_dump"], "--scrub", "0"],
-            "gizmo_dump": ["--output", products["gizmo_dump"], "--op", "select:1"],
             "gizmo_probe": ["--op", "select:1"],
             "gizmo_window": ["--op", "select:1"],
             "timeline_probe": ["--scrub", "0"],
@@ -628,19 +657,14 @@ class TheRequirednessIsAPerEntryFactTest(unittest.TestCase):
                                      "the refused run left a product behind: %s" % products.get(name))
         #   正控：给足了模型必须是**另一个**结论，否则「什么都拒」也能过这一条。
         model = os.path.join(ROOT, "assets", "fixtures", "single-leg-ik.pmx")
-        for name, given in (("viewport_dump", [("--output", products["viewport_dump"])]),
-                            ("gizmo_dump", [("--output", products["gizmo_dump"]),
-                                            ("--op", "select:1")])):
-            argv = [name, "--model", model]
-            for flag, value in given:
-                argv += [flag, value]
-            rm(products[name])
-            proc = run_gui(*argv)
-            self.assertNotEqual(proc.returncode, 2,
-                                "%s refuses even when --model is given => that verdict holds for anything: %s"
-                                % (name, text_of(proc)))
-            self.assertTrue(os.path.isfile(products[name]),
-                            "%s was given a model but wrote no product: %s" % (name, text_of(proc)))
+        for name in sorted(name for name, (verdict, _why) in NO_MODEL_VERDICT.items() if verdict == "refused"):
+            with self.subTest(entry=name):
+                argv = [name, "--model", model] + extra[name]
+                rm(products[name])
+                proc = run_gui(*argv)
+                self.assertNotEqual(proc.returncode, 2,
+                                    "%s refuses even when --model is given => that verdict holds for anything: %s"
+                                    % (name, text_of(proc)))
 
 
 class TheEntriesRefuseWhatTheyDoNotDeclareTest(unittest.TestCase):
@@ -654,12 +678,13 @@ class TheEntriesRefuseWhatTheyDoNotDeclareTest(unittest.TestCase):
                      if any(param in every for param in params)]
 
     def test_a_parameter_of_another_entry_is_refused_with_its_name(self):
-        #   本族的那条反证：给数据路径入口喂一个只属于真窗口入口的参数（--shot）。
+        #   本族的那条反证：给那条读数喂一个只属于真窗口入口的参数（--shot）。它现在住在命令行那个
+        #   程序里，拒绝那一句由那个程序按它自己的声明表说（rc=2、点名 --shot、点名那条读数）。
         product = os.path.join(TMP, "refused.json")
         png = os.path.join(TMP, "refused.png")
         for path in (product, png):
             rm(path)
-        proc = run_gui("timeline_dump", "--output", product, "--shot", png)
+        proc = run_cli("timeline_dump", "--output", product, "--shot", png)
         blob = (proc.stdout or "") + (proc.stderr or "")
         self.assertEqual(proc.returncode, 2, "the data-path entry accepted --shot, which belongs only to the real-window entry: %s" % blob)
         self.assertIn("--shot", blob, "the refusal must name that parameter: %s" % blob)
@@ -693,7 +718,7 @@ class TheEntriesRefuseWhatTheyDoNotDeclareTest(unittest.TestCase):
                         "--project-load", project, "--scrub", "0", "--" + parameter]
                 if value is not None:
                     argv.append(value)
-                proc = run_gui(*argv)
+                proc = run_cli(*argv)
                 blob = (proc.stdout or "") + (proc.stderr or "")
                 self.assertEqual(proc.returncode, 2,
                                  "%s given together with --project-load is not rc=2 after all: %s" % (parameter, blob))
@@ -713,7 +738,7 @@ class TheEntriesRefuseWhatTheyDoNotDeclareTest(unittest.TestCase):
                                  % (old, blob))
                 self.assertIn(old, blob, "the refusal must name it: %s" % blob)
 
-    def test_the_three_entries_are_registered_and_two_of_them_stay_out_of_the_list(self):
+    def test_the_timeline_entries_are_registered_and_the_reading_is_only_an_operator(self):
         #   清单也走**本模块自己的**启动器（它把 Qt 的 bin 目录加进 PATH 并固定 offscreen）：
         #   直接 subprocess.run + dict(os.environ) 的话，判据会不会过就取决于跑它那台机器的
         #   环境里有没有 Qt —— 那正是"判据跟着环境走"：Qt6Core.dll 找不到时进程死在 0xC0000135。
@@ -721,16 +746,30 @@ class TheEntriesRefuseWhatTheyDoNotDeclareTest(unittest.TestCase):
         self.assertEqual(listed.returncode, 0,
                          "mmdm_gui --help cannot even run itself (%s): %s"
                          % (os.path.basename(gui_environment().exe), text_of(listed)))
-        for name in ("timeline_dump", "timeline_window", "timeline_probe"):
+        for name in ("timeline_window", "timeline_probe"):
             help_text = run_gui("--help", name)
             self.assertEqual(help_text.returncode, 0,
                              "%s is a first-class entry, yet --help cannot produce its table: %s"
                              % (name, help_text.stderr))
         listing = text_of(listed)   # 折成一行：整屏帮助进失败理由会把点名的那一句盖掉
-        for internal in ("timeline_dump", "timeline_probe"):
+        for internal in ("timeline_probe",):
             self.assertNotIn(internal, listing,
                              "an internal entry shows up in the listing (its whole meaning is to stay out of the listing): %s" % listing)
         self.assertIn("timeline_window", listing, "the real window entry is one a user opens by hand, so it has to be in the listing")
+        #   那条读数只剩**算子那个名字**：这个程序不认它当入口（rc≠0、清单里也没有），而命令行那个
+        #   程序照样认得它（那是验收器械点名要调的那一条）。
+        gone = run_gui("--help", "timeline_dump")
+        self.assertNotEqual(gone.returncode, 0,
+                            "the reading is still a table of this program's entries after all: %s"
+                            % text_of(gone))
+        self.assertNotIn("timeline_dump", listing,
+                         "a name this program has no entry for appears in its listing: %s" % listing)
+        named = run_cli("--help", "timeline_dump")
+        self.assertEqual(named.returncode, 0,
+                         "the command line cannot name that reading any more (it is an operator there): %s"
+                         % text_of(named))
+        self.assertIn("--output", named.stdout,
+                      "the operator's own parameter table does not render: %s" % text_of(named))
 
 
 ENTRY_ROW_INLINE = ENTRY_ROW
@@ -754,6 +793,138 @@ def inline_entry_params():
         if param is not None:
             out[entry].append(param.group("name"))
     return out
+
+
+class TheReadingsDeclareTheSameTiersTest(unittest.TestCase):
+    """那三条读数（命令行那个程序的内部算子）在**算子侧的参数表**上说同一件事。
+
+    同一份判定的三条性质（与入口那一侧逐条同形）：接了某一层就**整层**接上（少一个成员就点名）；
+    只接了一部分的要写清为什么接不了整层；一层都不接的也要写清为什么 —— 两向都对账，凡「说它不接
+    却接了」与「接了却没说」都红。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.members = {tier: members_of(tier) for tier in TIERS}
+        cls.tables = {}
+        for name in READINGS:
+            proc = run_cli("--help", name)
+            assert proc.returncode == 0, "cannot render the --help of the reading %s: %s" % (name, text_of(proc))
+            cls.tables[name] = rendered_param_lines(proc.stdout)
+        cls.declared = {name: set(cls.tables[name]) for name in READINGS}
+
+    def holds_of(self, declared, name, tier):
+        return sorted(member for member in self.members[tier] if member in declared[name])
+
+    def tier_problems(self, declared):
+        """哪一条读数接了哪一层：整层 / 半份（要有理由）/ 一层都不接（要有理由），两向。"""
+        problems = []
+        for name in READINGS:
+            for tier in TIERS:
+                holds = self.holds_of(declared, name, tier)
+                whole = len(holds) == len(self.members[tier])
+                note = READING_PARTLY.get((name, tier)) or READING_NOT_A_TIER.get((name, tier))
+                if tier in READING_JOINED[name]:
+                    problems += set_problems(self.members[tier], holds,
+                                             "what the reading %r declares for %s" % (name, tier))
+                    if (name, tier) in READING_PARTLY or (name, tier) in READING_NOT_A_TIER:
+                        problems.append("%s / %s: the list says this tier is not taken, yet the reading is on the"
+                                        " joining list" % (name, tier))
+                    continue
+                if whole:
+                    problems.append("%s / %s: it declares the whole tier yet is not on the joining list (cross it off)"
+                                    % (name, tier))
+                    continue
+                if not holds and (name, tier) not in READING_NOT_A_TIER:
+                    problems.append("%s / %s: it declares not one member of this tier yet no reason says why"
+                                    % (name, tier))
+                if holds and not whole and (name, tier) not in READING_PARTLY:
+                    problems.append("%s / %s: it declares %s of this tier, so it is half a copy with no reason"
+                                    " written (%s)" % (name, tier, holds, sorted(set(self.members[tier]) - set(holds))))
+                if holds and whole and note is not None:
+                    problems.append("%s / %s: the note says it does not take this tier, yet it declares all of it"
+                                    % (name, tier))
+        for pair, reason in sorted(list(READING_PARTLY.items()) + list(READING_NOT_A_TIER.items())):
+            if pair[0] not in READINGS:
+                problems.append("%s / %s: the list carries a name that is not one of the readings any more" % pair)
+            if not reason.strip():
+                problems.append("%s / %s: the reason is empty" % pair)
+        return problems
+
+    def test_every_reading_takes_a_whole_tier_or_says_why_not(self):
+        problems = self.tier_problems(self.declared)
+        self.assertEqual(problems, [], "which tier each reading takes: %s" % problems)
+
+    def test_the_reading_is_not_vacuous(self):
+        self.assertGreaterEqual(len(READINGS), 3, "fewer than three readings were read: the scan fell behind")
+        for name in READINGS:
+            self.assertTrue(self.tables[name], "the parameter table of the reading %r came out empty" % name)
+        joined = {tier for name in READINGS for tier in READING_JOINED[name]}
+        self.assertEqual(sorted(joined), sorted(TIERS),
+                         "the three readings between them no longer take every tier (the table would read nothing): %s"
+                         % sorted(joined))
+        self.assertTrue(any(not self.holds_of(self.declared, name, tier)
+                            for name in READINGS for tier in TIERS),
+                        "every reading takes every tier: the 'not a tier' rows would judge nothing")
+
+    def test_dropping_one_member_from_a_reading_is_red_and_names_it(self):
+        #   反证一：模拟某一条读数只抄了半层（从它的表里摘掉一个成员），同一判定必须点名它。
+        name = "timeline_dump"
+        tier = "session_range_params"
+        victim = sorted(self.members[tier])[0]
+        trimmed = {other: (set(params) - {victim} if other == name else params)
+                   for other, params in self.declared.items()}
+        problems = self.tier_problems(trimmed)
+        self.assertTrue(problems, "after dropping %r from %r this verdict is still green => it is vacuous"
+                        % (victim, name))
+        self.assertIn(victim, " ".join(problems))
+
+    def test_a_reading_declaring_a_member_it_does_not_take_is_red_and_names_it(self):
+        #   反证二：模拟某一条读数多声明了一个它不接受的成员（半份的另一种形状），同一判定必须点名它。
+        victim = sorted(self.members["session_range_params"])[0]
+        smuggled = {other: (set(params) | {victim} if other == "viewport_dump" else params)
+                    for other, params in self.declared.items()}
+        problems = self.tier_problems(smuggled)
+        self.assertTrue(problems, "after making viewport_dump declare %r the verdict is still green => it spins on nothing" % victim)
+        self.assertIn(victim, " ".join(problems))
+        self.assertIn("viewport_dump", " ".join(problems))
+
+    def test_a_reading_without_a_model_gives_its_own_verdict(self):
+        #   同一件事在算子面上：每条读数自己说它没有模型时是什么结论（rc=2 拒绝 / rc=1 判否），
+        #   而"给足了模型"必须是另一个结论 —— 否则「什么都拒」也能过。
+        os.makedirs(TMP, exist_ok=True)
+        model = os.path.join(ROOT, "assets", "fixtures", "single-leg-ik.pmx")
+        for name in READINGS:
+            with self.subTest(reading=name):
+                verdict, reason = READING_NO_MODEL_VERDICT[name]
+                product = os.path.join(TMP, "no-model-%s.json" % name)
+                rm(product)
+                proc = run_cli(name, "--output", product, *READING_TAIL[name])
+                blob = text_of(proc)
+                self.assertIn("--model", blob, "the verdict must name which parameter is missing: %s" % blob)
+                self.assertEqual(proc.returncode, 2 if verdict == "refused" else 1,
+                                 "the exit code of %s without --model is not the %s band (reason: %s): %s"
+                                 % (name, verdict, reason, blob))
+                if verdict == "refused":
+                    self.assertEqual(proc.stdout, "",
+                                     "a refusal means nothing was done: stdout must not carry half a screen%s"
+                                     % proc.stdout)
+                    self.assertFalse(os.path.exists(product), "the refused run left a product behind: %s" % product)
+                    rm(product)
+                    given = run_cli(name, "--model", model, "--output", product, *READING_TAIL[name])
+                    self.assertNotEqual(given.returncode, 2,
+                                        "%s refuses even when --model is given => that verdict holds for anything: %s"
+                                        % (name, text_of(given)))
+
+    def test_the_no_model_table_is_the_readings_one(self):
+        problems = ["%s: this reading has no written verdict for the no---model case" % name
+                    for name in READINGS if name not in READING_NO_MODEL_VERDICT]
+        problems += ["%s: the table carries it but it is not one of the readings (cross it off)" % name
+                     for name in READING_NO_MODEL_VERDICT if name not in READINGS]
+        problems += ["%s: either the verdict or the reason is empty" % name
+                     for name in READING_NO_MODEL_VERDICT
+                     if len(READING_NO_MODEL_VERDICT[name]) != 2 or not READING_NO_MODEL_VERDICT[name][1].strip()]
+        self.assertEqual(problems, [], "the reading's own no---model verdicts: %s" % problems)
 
 
 if __name__ == "__main__":

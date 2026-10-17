@@ -489,9 +489,9 @@ class ViewportRenderModeTest(unittest.TestCase):
             self.assertNotIn(retired, listing,
                              "the internal entry %r may not appear in the --help listing (the whole point is "
                              "that it is not listed)" % retired)
-        for entry, needles in (("viewport_dump", ("--output", "--model", "--instances",
-                                                  "--viewport-size", "--backend", "1:t=12,0,0")),
-                               ("viewport_render", ("--shot", "--backend")),
+        #   那三条读数里只有 viewport_render 与 rhi_probe 还是这个程序的入口；数据路径那条
+        #   （viewport_dump）是命令行那个程序的算子 —— 它的参数表在那一边读（这个程序认不出它当入口）。
+        for entry, needles in (("viewport_render", ("--shot", "--backend")),
                                ("rhi_probe", ("--backend", "d3d11", "d3d12", "metal", "vulkan",
                                               "opengl", "null"))):
             rendered = run_gui("--help", entry)
@@ -499,6 +499,12 @@ class ViewportRenderModeTest(unittest.TestCase):
             for needle in needles:
                 self.assertIn(needle, rendered.stdout,
                               "--help %s is missing %s:\n%s" % (entry, needle, rendered.stdout))
+        operator = run_cli("--help", "viewport_dump")
+        self.assertEqual(operator.returncode, 0, text_of(operator))
+        for needle in ("--output", "--model", "--instances", "--viewport-size", "--backend",
+                       "1:t=12,0,0"):
+            self.assertIn(needle, operator.stdout,
+                          "the operator's own --help is missing %s:\n%s" % (needle, operator.stdout))
 
     def test_shell_contract_is_unchanged_the_smoke_test_is_still_green(self):
         proc = run_gui("--smoke-test")

@@ -95,8 +95,9 @@ ACTION_LINE = re.compile(
 # 键里带上注入与平台：注入是判据的自变量，换了就是另一次实验。
 # 会落产物的 op 不进账：第二次调用要的是**新产物**，不是上一次那一个。
 PRODUCT_OPS = ("save-project:", "export-baked-vmd:", "dump-bones:")
-PRODUCT_MODES = ("--shot", "--screenshot", "--viewport-dump", "viewport_dump",
-                 "timeline_dump", "gizmo_dump", "--project-save")
+#   那三条读数的名字（timeline_dump / viewport_dump / gizmo_dump）不在这里：它们是命令行那个程序的
+#   算子，一次窗口都不起，也走不到下面这本账（run_cli 数不进 window 那一侧）。
+PRODUCT_MODES = ("--shot", "--screenshot", "--viewport-dump", "--project-save")
 LAUNCHES = {}
 
 
@@ -171,6 +172,24 @@ def run_gui(*argv, **kwargs):
         raise TypeError("run_gui got an unexpected keyword argument: %r" % (kwargs,))
     program, env = probe_env(platform, {})
     return launch(program, argv, (), env)
+
+
+def run_cli(*argv, **kwargs):
+    """命令行那个程序（不链 Qt）：这一族里那些**读数**（视口那一批字节）走它，一次窗口冷启都不占。"""
+    if kwargs:
+        raise TypeError("run_cli got an unexpected keyword argument: %r" % (kwargs,))
+    environment = gui_environment()
+    env = dict(os.environ)
+    env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
+    env["MMDM_UI_LANG"] = "zh"
+    for name in INJECTIONS:
+        env.pop(name, None)
+    program = os.path.join(ROOT, "build", "mmdm.exe")
+    if not os.path.isfile(program):
+        raise unittest.SkipTest("missing %s (the viewport reading is an operator of the command line program now);"
+                                " build it with: mise run build" % program)
+    return subprocess.run([program, *argv], capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", env=env, cwd=ROOT)
 
 
 def text_of(proc):
@@ -409,7 +428,7 @@ class ViewportPixelTest(ProbeCase):
         proc = run_probe(*(FIXTURE + ["frame:5"]))
         self.assertEqual(proc.returncode, 0, text_of(proc))
         line = viewports(proc)[2]
-        dump = run_gui("viewport_dump", "--output", dump_path("dump-5.json"),
+        dump = run_cli("viewport_dump", "--output", dump_path("dump-5.json"),
                        "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
                        "--frame", "5", "--viewport-size", "%dx%d" % size)
         self.assertEqual(dump.returncode, 0, text_of(dump))
@@ -683,7 +702,7 @@ class RealWindowUploadTest(ProbeCase):
         size = (int(line["width"]), int(line["height"]))
         pixels = [row for row in proc.stdout.splitlines() if row.startswith("[PIXELS]")][2].strip()
         self.assertIn("widget=%dx%d" % size, pixels, pixels)
-        dump = run_gui("viewport_dump", "--output", dump_path("dump-real.json"),
+        dump = run_cli("viewport_dump", "--output", dump_path("dump-real.json"),
                        "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
                        "--frame", "5", "--viewport-size", "%dx%d" % size)
         self.assertEqual(dump.returncode, 0, text_of(dump))

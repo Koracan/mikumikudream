@@ -118,28 +118,14 @@ std::string accepted_backends_text()
     return text;
 }
 
-std::string scene_summary(const ViewportScene &scene) {
-    std::size_t vertices = 0;
-    std::size_t triangles = 0;
-    for (const ViewportInstanceData &data : scene.instances) {
-        vertices += data.vertex_count;
-        triangles += data.triangle_count;
-    }
-    return "frame=" + int_text(scene.frame) + " camera_source=" + scene.camera_source +
-           " instances=" + int_text(static_cast<long long>(scene.instances.size())) +
-           " vertices=" + int_text(static_cast<long long>(vertices)) +
-           " triangles=" + int_text(static_cast<long long>(triangles)) +
-           " identity=" + scene.identity;
-}
-
 void print_backend_notes(const ViewportArgs &args) {
     std::printf("[INFO] gui viewport: requested_backend=%s (%s) %s\n", args.request.name.c_str(),
                 args.request.source.c_str(), rhi_environment_report().c_str());
     const std::string env_error = rhi_environment_error(args.request.api);
     if (!env_error.empty()) {
         std::printf("[WARN] %s\n", env_error.c_str());
-        std::printf("[WARN] (viewport_dump builds no RHI, so this data is unaffected;"
-                    " but the one above stops viewport_render / the bare window from starting.)\n");
+        std::printf("[WARN] (that one stops viewport_render / the bare window from starting; the data path"
+                    " itself is the viewport_dump operator on the command line, and it builds no RHI.)\n");
     }
 }
 
@@ -331,25 +317,6 @@ ViewportArgs viewport_args_from_entry(const Entry& entry, const EntryArgs& parse
 }
 
 int run_viewport_mode(const ViewportArgs &args, int argc, char **argv) {
-    if (args.entry == "viewport_dump") {
-        ViewportScene scene;
-        if (!prepare_scene(args, &scene)) return 1;
-        const std::string json = viewport_scene_json(scene, args.scene);
-        std::string error;
-        if (!write_text_file(args.dump_path, json, &error)) {
-            std::fprintf(stderr, "%s\n", error.c_str());
-            return 1;
-        }
-        print_backend_notes(args);
-        std::printf("[OK] gui viewport dump: path=%s %s bytes=%zu\n",
-                    QDir::toNativeSeparators(QFileInfo(args.dump_path).absoluteFilePath())
-                        .toStdString()
-                        .c_str(),
-                    scene_summary(scene).c_str(), json.size());
-        std::fflush(stdout);
-        return 0;
-    }
-
     if (args.entry == "rhi_probe") {
         QApplication app(argc, argv);
         std::printf("[INFO] gui rhi probe: requested=%s (%s) %s\n", args.request.name.c_str(),

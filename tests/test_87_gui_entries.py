@@ -108,14 +108,9 @@ SAMPLE_VALUES = {
     "camera-aspect": "1.6",
     #   世界的起点给缺省那一格（export）：它也是"这一跑与不带这个参数的跑逐条读数相同"的那一个值。
     "preview": "export",
-#   请求序列 / 输出那两组
+#   请求序列那一组
     "scrub": "0",
-    "play": "0-1",
-    "project-save": os.path.join(TMP, "declared-session.project.json"),
-    "project-write-motion": os.path.join(TMP, "declared-session.vmd"),
-    "project-write-graph": os.path.join(TMP, "declared-graph-echo.ikgraph"),
 #   手柄那一族自己那几项
-    "ik-graph-out": os.path.join(TMP, "declared-graph-echo.ikgraph"),
     "radius": "0.5",
     "shot-before": "declared-shot-before.png",
 }
@@ -124,7 +119,6 @@ SAMPLE_VALUES = {
 #   全局那张表给"大多数入口能用"的那一个值，这里逐条写清哪一个入口为什么不一样。
 ENTRY_SAMPLE_OVERRIDES = {
     "python": {"script": os.path.join(ROOT, "tests", "blender", "empty_session_probe.py")},
-    "gizmo_dump": {"op": "select:1"},
     "gizmo_probe": {"op": "select:1"},
     "gizmo_window": {"op": "select:1"},
 }
@@ -412,8 +406,7 @@ PRODUCT_PARAMETERS = ("output", "shot", "shot-before")
 #   了四块，四块各起一个进程、并行跑 —— **同一个路径被两块同时写**就是划块唯一要人负责的那条性质（产物
 #   路径相交 / 共享可变状态）被破坏，代价是互踩。所以每个吃文件的样本值都按**吃它的那条用例的 tag** 取
 #   一份：不相交由路径本身保证。资产夹具（model / motion / camera）是只读输入，两块读同一个文件不构成互踩。
-FILE_SAMPLE_PARAMS = ("script", "ik-graph", "project-save", "project-write-motion",
-                      "project-write-graph", "ik-graph-out")
+FILE_SAMPLE_PARAMS = ("script", "ik-graph")
 
 #: 本进程里已经真造过的那几份约束图（一个用例内顺序跑，造一次就够）。
 _DERIVED_GRAPHS = set()
@@ -617,21 +610,20 @@ EXPECTED_VISIBILITY = {
     "screenshot": "visible",   # 用户自己会敲的那一条：把窗口存成图看一眼
     "self_test": "internal",   # 验收用的最小自检：可被调用，但不占用户的注意力
     "smoke_test": "internal",  # 验收用的整树冒烟：同上
-    #   时间轴的三个形态：真窗口那一条是用户自己会开的（拖滑块、点播放）；数据路径与探针是
-    #   验收器械（一份 JSON 报告 / 一串控件结论），可被调用但不占用户的注意力。
+    #   时间轴在这个程序里剩下的两条：真窗口那一条是用户自己会开的（拖滑块、点播放）；探针是验收器械
+    #   （一串控件结论），可被调用但不占用户的注意力。（整份数据那条读数是命令行那个程序的算子
+    #   timeline_dump，不是这个程序的一条入口。）
     "timeline_window": "visible",
-    "timeline_dump": "internal",
     "timeline_probe": "internal",
     "viewport_render": "visible",  # 用户自己会敲的那一条：开真窗口把视口画一遍看结果
-    "viewport_dump": "internal",   # 验收用的数据路径：几何/矩阵/摘要逐位对账靠它
     "rhi_probe": "internal",       # 验收用的后端探针：同一套后端判定，不占用户的注意力
     #   窗口验收那条路：op 脚本是**协议注入**（合成鼠标、按像素拾取、逐行大纲…），它不是用户
     #   自己会敲的东西，所以是内部入口 —— 注册、照样可被调用，只是不进 --help 的清单。
     "window_probe": "internal",
-    #   手柄的三个形态：真窗口那一条是用户自己会开的（拖手柄、画面跟着动）；数据路径与无头
-    #   控件/孪生对账是验收器械（JSON 报告、逐位摘要），可被调用但不占用户的注意力。
+    #   手柄在这个程序里剩下的两条：真窗口那一条是用户自己会开的（拖手柄、画面跟着动）；无头控件 /
+    #   孪生对账是验收器械（逐位摘要），可被调用但不占用户的注意力。（整份报告那条读数是命令行那个
+    #   程序的算子 gizmo_dump。）
     "gizmo_window": "visible",
-    "gizmo_dump": "internal",
     "gizmo_probe": "internal",
 }
 
@@ -882,12 +874,6 @@ class TheEntryParameterTableIsTwoWayTest(unittest.TestCase):
                                     "the screenshot path wrote no product: %s" % blob)
                     self.assertEqual(png_ihdr(product)[:2], (320, 240),
                                      "the product is not of the size given by --size: %s" % blob)
-                if name == "viewport_dump":
-                    self.assertTrue(os.path.isfile(product),
-                                    "the viewport data path wrote no product: %s" % blob)
-                    with open(product, "r", encoding="utf-8") as handle:
-                        self.assertEqual(json.load(handle)["schema"], "mmdm_gui.viewport.dump/1",
-                                         "the file that landed is not the viewport data path: %s" % blob)
 
     def test_an_entry_that_needs_a_real_window_writes_nothing_when_it_refuses(self):
         #   要真窗口的入口在无头下判否（EXPECTED_RUN_EXIT 里写着为什么）：它不许顺手落下半份产物 ——
@@ -1429,7 +1415,7 @@ def block_partition():
     """
     return (
         block("refusals",
-              "拒绝臂：15 个入口 x 两个探针（一个借别处声明过的名字，一个谁都没声明过的名字）= 30 次彼此独立的解析期拒绝，每一次都是自己的一次进程启动与一个自己判的退出码；票 02 之前这里是 433 次（每个入口 x 每个任何入口声明过的名字，随产品规模二次方长）。产物路径：这一块里每条命令行只可能写它自己那个 refused-<入口>-<参数>.png（判据要求它根本不存在），反证那一条用的是自己的 counter-proof-refusal.png，与另外三块互不相交。",
+              "拒绝臂：12 个入口 x 两个探针（一个借别处声明过的名字，一个谁都没声明过的名字）= 24 次彼此独立的解析期拒绝，每一次都是自己的一次进程启动与一个自己判的退出码；票 02 之前这里是 433 次（每个入口 x 每个任何入口声明过的名字，随产品规模二次方长）。产物路径：这一块里每条命令行只可能写它自己那个 refused-<入口>-<参数>.png（判据要求它根本不存在），反证那一条用的是自己的 counter-proof-refusal.png，与另外三块互不相交。",
               TheEntryParameterTableIsTwoWayTest.test_a_name_the_entry_does_not_declare_is_refused_with_its_name,
               TheEntryParameterTableIsTwoWayTest.test_the_refusal_judgement_goes_red_on_each_of_its_four_readings,
               ),

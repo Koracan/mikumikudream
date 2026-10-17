@@ -24,7 +24,7 @@ for _extra in (HERE, TOOLS):
 import hashing  # noqa: E402
 import window_batch  # noqa: E402 —— 那批字节的两格（身份 / 内容摘要）只有一份解析实现
 from test_59_window_wiring import (  # noqa: E402
-    assert_one_accounting_line, run_probe, run_raw, text_of, steps, one_step,
+    assert_one_accounting_line, run_cli, run_probe, run_raw, text_of, steps, one_step,
 )
 import ground_truth as gt  # noqa: E402
 
@@ -429,7 +429,8 @@ class ProjectCommandsTest(unittest.TestCase):
         assert_one_accounting_line(self, step, account=1, why=step["raw"])
         state = step["state_fields"]
         dump_rel = work("project-load.json")
-        dump_proc = run_raw("timeline_dump", "--output", dump_rel, "--project-load", self.project,
+        #   那条读数是命令行那个程序的算子（不链 Qt，不占窗口冷启）：换的是启动器，不是判据。
+        dump_proc = run_cli("timeline_dump", "--output", dump_rel, "--project-load", self.project,
                             "--scrub", state["frame"])
         self.assertEqual(dump_proc.returncode, 0, text_of(dump_proc))
         with open(absolute(dump_rel), encoding="utf-8") as handle:

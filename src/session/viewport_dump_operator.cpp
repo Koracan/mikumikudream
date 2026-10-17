@@ -30,6 +30,7 @@
 #include "io/json_writer.h"
 #include "operators/registry.h"
 #include "report/digest.h"
+#include "session/screenshot_limits.h"   // kMaxScreenshotSide：--viewport-size 的上界（与截图那条路同一份）
 #include "session/timeline_internal.h"   // write_binary_file：这个库把字节放到盘上的**那一条**路
 #include "session/viewport_backends.h"   // rhi_names()：--backend 那句帮助与判决读的**同一份**名单
 #include "session/viewport_scene.h"
@@ -124,10 +125,10 @@ std::string print_vertices_help() {
     return std::string(buffer);
 }
 
-//   --viewport-size 的语法：WxH，两侧都是十进制整数、都大于零（一个多写一位的零不是更大的视口，是打错）。
-//   入口那一侧走的是 parse_screenshot_size（gui/screenshot.cpp），它多一条"上界"检查 —— 那一条是**截图**
-//   自己的事实（一张图要分多少像素），这个读数一张图都不分配，所以那一半不进口；其余逐条相同，
-//   包括"两侧必须都 > 0"与"只认一个小写/大写的 x"。
+//   --viewport-size 的语法与上界：WxH，两侧都是十进制整数、都大于零、都不超过 kMaxScreenshotSide
+//   （一个多写一位的零不是更大的视口，是打错）。上界那一份住 session/screenshot_limits.h，与界面层那条
+//   截图路读的是**同一个符号**：这个读数一张图都不分配，可它报的是同一族像素，同一个尺寸在两条路上
+//   给同一个结论 —— 删掉旧入口不该顺手改掉产品收不收这个尺寸。其余逐条相同，包括"只认一个小写/大写的 x"。
 bool parse_viewport_size(const std::string& text, int& width, int& height) {
     std::size_t begin = 0;
     std::size_t end = text.size();
@@ -148,7 +149,7 @@ bool parse_viewport_size(const std::string& text, int& width, int& height) {
         return false;
     }
     if (parsed_width <= 0 || parsed_height <= 0) return false;
-    if (parsed_width > 1000000 || parsed_height > 1000000) return false;   // 放不进一个 int 之前先拒
+    if (parsed_width > gui::kMaxScreenshotSide || parsed_height > gui::kMaxScreenshotSide) return false;
     width = static_cast<int>(parsed_width);
     height = static_cast<int>(parsed_height);
     return true;
@@ -227,6 +228,7 @@ std::string request_from_params(const Params& params, ViewportSceneRequest& requ
         int height = 0;
         if (!parse_viewport_size(text, width, height)) {
             return "viewport_dump needs --viewport-size as decimal integers in WxH form, both sides above zero"
+                   " and neither side above " + std::to_string(gui::kMaxScreenshotSide) +
                    " (for example 1280x800), got '" + text + "'; nothing was done";
         }
         request.width = width;

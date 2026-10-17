@@ -718,13 +718,13 @@ class CliDisciplineTest(unittest.TestCase):
 
     def test_bad_scrub_syntax_is_rc2(self):
         for value in ("-1", "1,,2", "abc", ""):
-            proc = run_gui("timeline_dump", "--output", os.path.join(TMP, "syntax.json"),
+            proc = run_cli("timeline_dump", "--output", os.path.join(TMP, "syntax.json"),
                            "--model", MODEL, "--scrub", value)
             self.assertEqual(proc.returncode, 2, "--scrub %r should be rc=2: %s" % (value, text_of(proc)))
 
     def test_dump_without_model_is_refused(self):
         #   拒绝 = rc 2（不是「跑完了但判定否」）：少一个必需来源时什么都没做。
-        proc = run_gui("timeline_dump", "--output", os.path.join(TMP, "nomodel.json"), "--motion", MOTION)
+        proc = run_cli("timeline_dump", "--output", os.path.join(TMP, "nomodel.json"), "--motion", MOTION)
         self.assertEqual(proc.returncode, 2, text_of(proc))
         self.assertIn("--model", text_of(proc))
         self.assertIn("--project-load", text_of(proc))
@@ -732,7 +732,7 @@ class CliDisciplineTest(unittest.TestCase):
                          "a refusal is nothing was done: it must not leave a product behind \n %s" % text_of(proc))
 
     def test_substeps_without_a_real_profile_is_refused(self):
-        proc = run_gui("timeline_dump", "--output", os.path.join(TMP, "sub.json"), "--model", MODEL, "--motion", MOTION,
+        proc = run_cli("timeline_dump", "--output", os.path.join(TMP, "sub.json"), "--model", MODEL, "--motion", MOTION,
                        "--profile", "none", "--substeps", "4")
         self.assertEqual(proc.returncode, 2, text_of(proc))
         self.assertIn("--substeps", text_of(proc))
@@ -740,11 +740,11 @@ class CliDisciplineTest(unittest.TestCase):
     def test_one_entry_takes_one_shape_and_nothing_else(self):
         #   「三选一」不再是手抄的模式清单：敲了哪个入口就是哪个形态，而另一个形态的参数 / 别的族的
         #   参数在它这里一律**点名拒绝**（rc=2），绝不静默忽略。
-        proc = run_gui("timeline_dump", "--output", os.path.join(TMP, "mix.json"), "--model", MODEL,
+        proc = run_cli("timeline_dump", "--output", os.path.join(TMP, "mix.json"), "--model", MODEL,
                        "timeline_probe")
         self.assertEqual(proc.returncode, 2, text_of(proc))
         self.assertIn("timeline_probe", text_of(proc))
-        proc = run_gui("timeline_dump", "--output", os.path.join(TMP, "mix2.json"), "--model", MODEL,
+        proc = run_cli("timeline_dump", "--output", os.path.join(TMP, "mix2.json"), "--model", MODEL,
                        "--viewport-dump", os.path.join(TMP, "vp.json"))
         self.assertEqual(proc.returncode, 2, text_of(proc))
         self.assertIn("--viewport-dump", text_of(proc))
@@ -760,7 +760,7 @@ class CliDisciplineTest(unittest.TestCase):
         self.assertIn("--timeline-dump", text_of(old_line), text_of(old_line))
         self.assertFalse(os.path.exists(disease),
                          "the refused run left a product behind: %s" % text_of(old_line))
-        proc = run_gui("timeline_dump", "--output", os.path.join(TMP, "mix3.json"), "--model", MODEL,
+        proc = run_cli("timeline_dump", "--output", os.path.join(TMP, "mix3.json"), "--model", MODEL,
                        "--viewport-size", "800x600")
         self.assertEqual(proc.returncode, 2, text_of(proc))
         self.assertIn("--viewport-size", text_of(proc))
@@ -775,7 +775,7 @@ class CliDisciplineTest(unittest.TestCase):
                          "a refusal is nothing was done: it must not leave a screenshot behind \n %s" % text_of(window_scrub))
 
     def test_unknown_argument_is_rc2_and_the_old_flags_are_gone(self):
-        proc = run_gui("timeline_dump", "--output", os.path.join(TMP, "un.json"), "--model", MODEL, "--timeline-fps", "60")
+        proc = run_cli("timeline_dump", "--output", os.path.join(TMP, "un.json"), "--model", MODEL, "--timeline-fps", "60")
         self.assertEqual(proc.returncode, 2, text_of(proc))
         self.assertIn("--timeline-fps", text_of(proc))
         #   旧拼写**删掉了**（不是「也还认」）：它现在连 flag 都不是，点名拒绝、rc=2。

@@ -44,21 +44,6 @@ bool parse_float_arg(const std::string &text, float *out) {
     return true;
 }
 
-bool write_text_file(const QString &path, const std::string &text, std::string *error) {
-    std::ofstream out(path.toStdString(), std::ios::binary | std::ios::trunc);
-    if (!out) {
-        *error = "[FAIL] gizmo: cannot open the output file '" + path.toStdString() + "' (cannot write into it)";
-        return false;
-    }
-    out.write(text.data(), static_cast<std::streamsize>(text.size()));
-    out.flush();
-    if (!out) {
-        *error = "[FAIL] gizmo: writing '" + path.toStdString() + "' failed (disk full / read-only?)";
-        return false;
-    }
-    return true;
-}
-
 std::string op_result_line(int index, const GizmoOpResult &result, const std::string &tag) {
     if (!result.ok) {
         return tag + "op " + std::to_string(index) + " " + result.kind + ": " + result.error;
@@ -132,9 +117,9 @@ void settle_layout(QApplication &app, QWidget &window) {
 
 namespace {
 
-//   入口名**就是**这一族的形态（不再有"模式开关"那个概念）：三个入口一份声明，形态由名字给定。
+//   入口名**就是**这一族的形态（不再有"模式开关"那个概念）：每条入口一份声明，形态由名字给定。
+//   数据路径那第三条（整份 JSON 报告）是命令行那个程序的算子 gizmo_dump，不是这里的入口。
 bool gizmo_mode_for(const std::string &name, GizmoMode *mode) {
-    if (name == "gizmo_dump") { *mode = GizmoMode::Dump; return true; }
     if (name == "gizmo_probe") { *mode = GizmoMode::Probe; return true; }
     if (name == "gizmo_window") { *mode = GizmoMode::Window; return true; }
     return false;
@@ -176,14 +161,6 @@ bool gizmo_request_from(const Entry &entry, const EntryArgs &args, GizmoArgs *ou
             }
             op_texts.push_back(text);
             out->session.ops.push_back(op);
-            continue;
-        }
-        if (name == "output") {
-            out->dump_path = QString::fromLocal8Bit(text.c_str());
-            continue;
-        }
-        if (name == "ik-graph-out") {
-            out->ik_graph_out = QString::fromLocal8Bit(text.c_str());
             continue;
         }
         if (name == "shot") {
@@ -264,15 +241,16 @@ bool gizmo_request_from(const Entry &entry, const EntryArgs &args, GizmoArgs *ou
         return refuse("--start must not be negative (frames are integers, got " +
                       std::to_string(out->session.start_frame) + ")");
     }
-    if (out->mode != GizmoMode::Dump) {
-        for (std::size_t i = 0; i < out->session.ops.size(); i++) {
-            if (!is_data_path_op(out->session.ops[i])) continue;
-            return refuse("refuses the data-path operator " + op_texts[i] +
-                          ": this entry drives the gizmo with the mouse (press, move, release), "
-                          "while the data-path operators (scrub / setkey / delkey / keypose / "
-                          "undo / redo) are session-level and have no mouse path; run that "
-                          "operator with entry 'gizmo_dump' (syntax: " + gizmo_op_syntax_text() + ")");
-        }
+    //   探针与真窗口这两条都靠鼠标那一路，所以数据路径那几条操作器在它们这里一律点名拒绝，
+    //   并说清该用哪一条（那个名字是命令行那个程序的算子）。
+    for (std::size_t i = 0; i < out->session.ops.size(); i++) {
+        if (!is_data_path_op(out->session.ops[i])) continue;
+        return refuse("refuses the data-path operator " + op_texts[i] +
+                      ": this entry drives the gizmo with the mouse (press, move, release), "
+                      "while the data-path operators (scrub / setkey / delkey / keypose / "
+                      "undo / redo) are session-level and have no mouse path; run that "
+                      "operator with 'gizmo_dump' (the command line's operator; syntax: " +
+                      gizmo_op_syntax_text() + ")");
     }
     return true;
 }
@@ -531,52 +509,7 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
 
 int run_gizmo_mode(const GizmoArgs &args, int argc, char **argv) {
     if (args.mode == GizmoMode::Window) return run_gizmo_window_mode(args, argc, argv);
-    if (args.mode == GizmoMode::Dump) {
-        const GizmoRun run = run_gizmo_session(args.session);
-        std::printf("%s\n", gizmo_run_summary(run).c_str());
-        if (!args.dump_path.isEmpty()) {
-            std::string error;
-            if (!write_text_file(args.dump_path, gizmo_run_json(run), &error)) {
-                std::fprintf(stderr, "%s\n", error.c_str());
-                return 1;
-            }
-            std::printf("[INFO] gizmo dump: the JSON landed in '%s' (schema %s)\n",
-                        args.dump_path.toStdString().c_str(), kGizmoSchema);
-        }
-        if (!args.ik_graph_out.isEmpty()) {
-            if (run.ik_graph_text.empty()) {
-                std::fprintf(stderr, "[FAIL] gizmo dump: --ik-graph-out named that the constraint graph is to be saved, but this session has no graph"
-                " (--ik-graph was not given) => not one byte was written\n");
-                return 1;
-            }
-            std::string graph_write_error;
-            if (!write_text_file(args.ik_graph_out, run.ik_graph_text, &graph_write_error)) {
-                std::fprintf(stderr, "%s\n", graph_write_error.c_str());
-                return 1;
-            }
-            std::printf("[INFO] gizmo dump: the constraint graph of the session (%zu bytes, sha256=%s) landed in '%s'\n",
-                        run.ik_graph_text.size(), run.ik_graph_text_sha256.c_str(),
-                        args.ik_graph_out.toStdString().c_str());
-        }
-        if (!run.ok) {
-            std::fprintf(stderr, "[FAIL] gizmo dump: %s\n", run.error.c_str());
-            std::fprintf(stderr, "[FAIL] gizmo dump: one of the ones named above did not hold (rc=1; the JSON still landed on disk,"
-                                 " it is the written evidence of where the red is)\n");
-            return 1;
-        }
-        //   这一跑跑的是哪一份预览由它自己报出来（两格取自会话自己的读数，见 GizmoRun 那一段）：
-        //   两种模式各跑一遍同一个脚本时，"这次跑的是哪一份"就在这一行里读，不必从别处推。
-        std::printf("[OK] gui gizmo dump: model='%s' frame=%d/%d..%d viewport=%dx%d ops=%d "
-                    "write_back_operator=%s preview=%s world_start=%s\n",
-                    run.model_name.c_str(), run.frame, run.start_frame, run.end_frame, run.width,
-                    run.height, static_cast<int>(run.results.size()), kEditOperatorName,
-                    run.preview.c_str(), run.world_start.c_str());
-        for (int i = 0; i < 2; i++) {
-            std::fflush(i == 0 ? stdout : stderr);
-        }
-        return 0;
-    }
-
+    //   「探针」这一档：同一个视口控件与一个无头孪生各自跑一遍同一串 op，逐条逐位比。
     if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM")) {
         qputenv("QT_QPA_PLATFORM", "offscreen");
     }

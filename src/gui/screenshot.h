@@ -1,5 +1,7 @@
 #pragma once
 
+#include "session/screenshot_limits.h"   // 一张图最宽能有多少像素：那一份声明住会话库，这里是薄壳
+
 #include <QtCore/QString>
 #include <QtCore/QtGlobal>
 
@@ -10,8 +12,6 @@ namespace gui {
 
 constexpr int kDefaultScreenshotWidth = 1280;
 constexpr int kDefaultScreenshotHeight = 800;
-
-constexpr int kMaxScreenshotSide = 16384;
 
 struct ScreenshotRequest {
     QString path;                                 // 目标 .png（相对路径按进程 cwd 解析；报告里印绝对路径）

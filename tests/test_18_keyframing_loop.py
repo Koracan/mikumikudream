@@ -101,8 +101,9 @@ def gizmo_dump(name, ops, extra=(), env=None, frame=MOTION_FRAME, viewport="1280
 
 
 def viewport_dump(name, model, motion, frame):
+    #   这一族的读数（视口那一批字节）走命令行那个程序的算子面：它不链 Qt，一次窗口冷启都不占。
     path = os.path.join(TMP, name)
-    proc = run_gui("viewport_dump", "--output", path, "--model", model, "--motion", motion, "--frame", str(frame))
+    proc = run_cli("viewport_dump", "--output", path, "--model", model, "--motion", motion, "--frame", str(frame))
     assert proc.returncode == 0, text_of(proc)
     with open(path, "r", encoding="utf-8") as handle:
         return json.load(handle)
@@ -467,17 +468,19 @@ class WindowModeTest(unittest.TestCase):
         self.assertFalse(os.path.exists(shot), "on failure it must not leave half a PNG behind")
 
     def test_the_shot_parameter_belongs_to_the_window_entry_only(self):
-        #   互斥不再靠一张手抄的清单：那个参数只有真窗口那个入口声明，于是别的入口点名拒绝它。
+        #   互斥不再靠一张手抄的清单：那个参数只有真窗口那条入口声明，于是别的那几条点名拒绝它
+        #   （数据路径那条读数是命令行那个程序的算子，它在自己那个程序里同样没声明 --shot）。
         for entry in ("gizmo_dump", "gizmo_probe"):
             with self.subTest(entry=entry):
                 product = os.path.join(TMP, "refused-shot-%s.png" % entry)
                 if os.path.exists(product):
                     os.remove(product)
+                run = run_cli if entry == "gizmo_dump" else run_gui
                 argv = [entry, "--model", MODEL, "--op", "select:2", "--shot", product]
                 if entry == "gizmo_dump":
                     argv = ["gizmo_dump", "--output", os.path.join(TMP, "x.json"),
                             "--model", MODEL, "--op", "select:2", "--shot", product]
-                proc = run_gui(*argv)
+                proc = run(*argv)
                 text = dump_text(proc)
                 self.assertEqual(proc.returncode, 2, text)
                 self.assertIn("--shot", text, "the refusal must name that parameter: %s" % text)
@@ -485,9 +488,9 @@ class WindowModeTest(unittest.TestCase):
                 self.assertFalse(os.path.exists(product),
                                  "the refused run left a product behind: %s" % product)
 
-    def test_the_three_entries_are_three_entries(self):
+    def test_the_form_is_given_by_the_entry_name(self):
         #   形态由入口名给定：第二个入口名不是参数，于是按"入口只吃 --key value"点名拒绝；
-        #   别的族的 flag 同样点名拒绝（rc=2）。
+        #   别的族的 flag 同样点名拒绝（rc=2）。（数据路径那第三条是命令行那个程序的算子，不在这里。）
         proc = run_gui("gizmo_window", "gizmo_probe", "--model", MODEL)
         text = dump_text(proc)
         self.assertEqual(proc.returncode, 2, text)

@@ -700,10 +700,10 @@ def read_tail(path, lines=DEAD_TRANSCRIPT_LINES, chars=DEAD_TRANSCRIPT_CHARS):
 #: 把某个模块改回「每条断言起一次窗口」，它自己的那笔账立刻超过预算 ⇒ 整跑红并点名它。
 WINDOW_COLD_START_BUDGETS = {
     "test_13_gui_shell": (7, "smoke plus five entry points, one each: version / smoke / screenshot / python script; byte-identical command lines share one launch"),
-    "test_14_viewport": (14, "the viewport family's **window** half: the pixel and RHI readings (viewport_render draws a frame and writes a PNG, rhi_probe asks this machine's backend, --screenshot, --smoke-test) and the entries' own --help renders. 14 is what the worker's own counter reads after ticket 06 moved the data-path readings to the operator face (32 before: 18 of those launches were viewport_dump runs, and they cost no window at all now -- mmdm.exe does not link Qt)"),
-    "test_15_timeline": (24, "the timeline's **window** half: the panel probe rows and the real-window runs, and byte-identical commands share one window. 24 is what the worker's own counter reads after ticket 04 moved the dumps to the operator face (they cost no window at all now: mmdm.exe does not link Qt) -- measured with the counter on, 71 before"),
-    "test_16_selection": (38, "the selection / gizmo family: one window per family runs that family's whole string of ops, read back op by op; the gizmo export does not share. 38 is what the worker's own counter reads after ticket 05 moved the gizmo_dump runs (the pick family, the op grammar, the refusals) to the operator face, which costs no window at all (79 before); what is left is the live-widget arms of the two mouse entries, the entries' own --help renders, the duplicate-parameter family loop and the smoke arm"),
-    "test_18_keyframing_loop": (10, "the keyframing loop: the same op string shares one window. 10 is what the worker's own counter reads after ticket 05 moved the gizmo_dump half to the operator face (26 before); what is left really draws: the gizmo_window arms and their PNGs, the viewport_dump arms, the two refusals of the real-window entry and the smoke arm"),
+    "test_14_viewport": (13, "the viewport family's **window** half: the pixel and RHI readings (viewport_render draws a frame and writes a PNG, rhi_probe asks this machine's backend, --screenshot, --smoke-test) and those two entries' own --help renders. 12 is what the worker's own counter reads: the data-path reading (viewport_dump) is an operator of the command line program, so it assembles the same bytes with no widget attached and costs no window at all (mmdm.exe does not link Qt)"),
+    "test_15_timeline": (14, "the timeline's **window** half: the panel probe rows and the real-window runs, and byte-identical commands share one window. 14 is what the worker's own counter reads: the timeline reading (timeline_dump) and its named refusals answer on the command line program as an operator there, so they cost no window at all"),
+    "test_16_selection": (32, "the selection / gizmo family: one window per family runs that family's whole string of ops, read back op by op; the gizmo export does not share. 32 is what the worker's own counter reads: what is left is the live-widget arms of the two mouse entries, those two entries' own --help renders, the duplicate-parameter family loop and the smoke arm; the gizmo reading itself (gizmo_dump: the pick family, the op grammar, the refusals) is an operator of the command line program and costs no window at all"),
+    "test_18_keyframing_loop": (7, "the keyframing loop: the same op string shares one window. 7 is what the worker's own counter reads: what is left really draws (the gizmo_window arms and their PNGs, the two refusals of the real-window entry and the smoke arm); the gizmo reading and the viewport bytes are read from the command line program's operators, which cost no window at all"),
     "test_28_gui_screenshot": (28, "the screenshot family: one window each for size / font catalogue / written product (each run needs a **new** image), plus the screenshot operator that writes the window: one real-window run (the window geometry and the pixels are read together) and one headless run (the refusal)"),
     "test_33_write_back": (1, "the write-back family: ONE window, and it is the probe entry's own contract"
         " (gizmo_probe refuses a data-path op by name and names gizmo_dump). 1 is what the worker's own counter"
@@ -711,38 +711,32 @@ WINDOW_COLD_START_BUDGETS = {
         " no window at all (22 before)"),
     "test_34_session_camera": (1, "session camera: one window reads a string of ops (the smoke arm). 1 is what the worker's own counter reads with all three halves of this family on the operator face: 17 before ticket 04 took the timeline ones, 5 after it, 3 after ticket 06 took the viewport ones, 1 after ticket 05 took the gizmo ones"),
     "test_36_session_honesty": (2, "session self-report: the probe arms with real fixtures get one each, and what is left is the live panel (the two timeline_probe runs). 2 is what the worker's own counter reads after ticket 05 moved the gizmo dump of the family to the operator face (4 after ticket 04 took the timeline ones, 11 before that)"),
-    "test_59_window_wiring": (26, "the window-wiring family: one window per family drives a string of ops and reads them op by op (the runs with real fixtures do not share); ticket 06 added one more: 'the row really lands on the operator' is read on a window with NO session (the operator's own refusal, versus the silent fall-through a direct session call would give)"),
-    "test_64_window_input_parity": (19, "input parity: one window per family drives a string of ops"),
+    "test_59_window_wiring": (25, "the window-wiring family: one window per family drives a string of ops and reads them op by op (the runs with real fixtures do not share); 'the row really lands on the operator' is read on a window with NO session (the operator's own refusal, versus the silent fall-through a direct session call would give). The project file the open-project action needs is built by the command line program's reading, which costs no window"),
+    "test_64_window_input_parity": (17, "input parity: one window per family drives a string of ops (what a live window does with mouse and keyboard input). The pixel each family picks on comes from the command line program's gizmo reading (an operator there: the same hit geometry, no window)"),
     "test_67_help_is_visible": (15, "help visibility: byte-identical commands share one window"),
     "test_77_world_advance": (2, "the world-advance readings: two window_probe runs, one per profile (stable / none); the rest of that family is read off those two runs"),
     "test_82_i18n_catalog": (19, "the text catalog: one window per language reads a string of ops"),
-    "test_87_gui_entries": (131, "the entry face of that window program: its entry list, the parameter table each of"
-        " those 15 entries renders, the visibility partition, whether the internal entries stay callable, whether an"
+    "test_87_gui_entries": (107, "the entry face of that window program: its entry list, the parameter table each of"
+        " those 12 entries renders, the visibility partition, whether the internal entries stay callable, whether an"
         " entry refuses a name it does not declare, and whether the names its help starts a line with are the ones"
-        " it declares -- every reading is one run of that program. 131 is what the worker's own counter reads for"
-        " the module's four declared blocks (block by block, with the launch counter on: refusals 30 +"
-        " declared-runs 13 + real-window-no-products 2 + everything-else 86). Ticket 02 changed the shape of the two"
+        " it declares -- every reading is one run of that program. 107 is what the worker's own counter reads for"
+        " the module's four declared blocks (block by block, with the launch counter on: refusals 24 +"
+        " declared-runs 10 + real-window-no-products 2 + everything-else 71). Ticket 02 changed the shape of the two"
         " costliest families (a criterion change, not a refactor): the refusals family used to start one process per"
         " (entry x name any entry declares) -- 433 launches, quadratic in the size of the product -- and is now two"
-        " probes per entry (one name another entry or one of the old spellings owns, one invented name), 15 x 2 = 30;"
-        " and the --help <entry> renders are memoised per stage inside the process, so the three dump entries (whose"
-        " name the launcher's ledger reads as a product mode, so those renders never shared) no longer start one"
-        " process per call site: 29 renders -> 16 (one first stage + one per entry). Ticket 07 merged"
-        " tests/test_90_help_matches_the_binary into this module -- the two judged the same subject (what that program"
-        " declares and what it prints), and the merge is where the last saving comes from: the two modules used to"
-        " read 108 + 39 = 147 launches in five processes, and the 16 stage renders the help half needs are the same"
-        " 16 command lines the entry half renders, so in ONE block they start once -- everything-else reads 86"
-        " (63 + 39 - 16) and the module reads 131. What ticket 07 changed in the criteria themselves: the"
-        " help-vs-declaration difference is read off the names the help starts a line with (both directions, extra"
-        " and missing both named) with a constructed non-zero site as its counter-proof; 'every declared name is"
-        " really taken' is one probe per entry carrying every declared name plus a control name; and 'does this"
-        " parameter take a value' comes from the declaration's own takes_value cell instead of a hand-copied list of"
-        " flags. The three dump entries (timeline_dump / viewport_dump / gizmo_dump) are still in the table today,"
-        " and this row does not lean on their names (a render is memoised per stage and each entry gets one probe,"
-        " whatever the entries are) -- but 12 of the 29 renders this row explains WERE those three names, so whoever"
-        " deletes those entries (tickets 04-06 move them to the operator layer, 08 deletes them from the table) comes"
-        " back and re-anchors this number"),
-    "test_88_viewport_entries": (26, "the entry points of the viewport family: the pixel and RHI readings (viewport_render's PNG, rhi_probe's backend) and the four --help renders of those entries, plus the three arms that judge the **entry-shaped refusal sentence** (entry '<name>' ...; nothing was done) -- a host with no entries cannot say which entry refused you, so those three cannot move without changing what they expect. 26 is what the worker's own counter reads after ticket 06 moved two viewport_dump reading arms to the operator face (28 before)"),
+        " probes per entry (one name another entry or one of the old spellings owns, one invented name), 12 x 2 = 24;"
+        " and the --help <entry> renders are memoised per stage inside the process: 13 renders (one first stage + one"
+        " per entry) instead of one process per call site. Ticket 07 merged tests/test_90_help_matches_the_binary into"
+        " this module -- the two judged the same subject (what that program declares and what it prints) -- and in ONE"
+        " block the 13 stage renders the help half needs are the same command lines the entry half renders. What"
+        " ticket 07 changed in the criteria themselves: the help-vs-declaration difference is read off the names the"
+        " help starts a line with (both directions, extra and missing both named) with a constructed non-zero site as"
+        " its counter-proof; 'every declared name is really taken' is one probe per entry carrying every declared"
+        " name plus a control name; and 'does this parameter take a value' comes from the declaration's own"
+        " takes_value cell instead of a hand-copied list of flags. The three readings that left this program"
+        " (timeline_dump / viewport_dump / gizmo_dump) are operators of the command line program now: they cost this"
+        " row no window at all, and their own parameter tables are read there"),
+    "test_88_viewport_entries": (17, "the entry points of the viewport family: the pixel and RHI readings (viewport_render's PNG, rhi_probe's backend) and those two entries' own --help renders. 17 is what the worker's own counter reads: the data-path reading (viewport_dump) is an operator of the command line program, so its parameter table, its named refusals and the bytes it writes are all read there and cost no window"),
     "test_124_session_actions_are_operators": (2, "the session actions as operators: one window for the script entry (the mmdm module builds the interaction context out of that session binding) and one offscreen control port that answers run_operator for a session action, refuses the two window actions by name, and answers the execute path"),
     "test_126_the_account_and_the_front_end_record": (2, "the two accounts: ONE window probe drives a string of"
         " ops (the session-semantic triggers, the window's own ones, and one refused one) and reads each op's"
@@ -816,7 +810,7 @@ WINDOW_COLD_START_BUDGETS = {
         " Everything else starts no window at all: the machine-readable exit is read off --api-json, the"
         " help off --help, and the mcp side off the wrapper's own usage line plus two runs that never"
         " reach a port (both of those verbs are gone, so they are refused before any request is sent)"),
-    "test_89_session_source_group": (52, "the session source parameter group: byte-identical commands share one window; the probes with real fixtures get one each"),
+    "test_89_session_source_group": (35, "the session source parameter group on the window side: byte-identical commands share one window; the probes with real fixtures get one each. The three readings' own parameter tables (and their no---model verdicts) are read on the command line program's operators, which cost no window"),
     "test_130_quit_with_save_prompt": (9, "the quit prompt and the one built-in script both entrances use:"
         " eight mmdm_gui.exe launches, and no two of them can share a window. ONE window probe drives the whole"
         " menu path -- a clean quit (asked about nothing, with an answer queue that cannot answer anything),"
@@ -845,7 +839,7 @@ WINDOW_COLD_START_BUDGETS = {
         " window at all -- has moved to tests/test_141_the_sources_say_it.py"),
     "test_128_two_python_exports": (5, "the two Python exits are read off five mmdm_gui.exe launches: (1) the machine-readable exit (mmdm_gui --api-json), (2) the script entry (mmdm_gui python --script -- that one process imports both modules, asks one question with a closed set of answers, asks for one path and takes the three refusal arms; the answer queue is read once per process, so every arm has to run in that one process), (3) the same exit again in an EMPTY working directory (what it leaves on disk is only readable there) and, for the pure-read reading to have a control group, (4) the same exit again under a platform name Qt cannot initialise (it has to stay green and byte-identical) plus (5) the entry that really does build a window under that same name (it has to fail -- otherwise \"no window was built\" cannot be told from \"the platform happened to work\"). Five is the minimum: the exit starts no interpreter at all, so the module surface can never be read from it, and none of launches 1-3 can carry a different working directory or platform name. The command line side (its own --api-json, and the import probe that has to fail by name) is plain processes"),
     "test_91_console_and_executor": (31, "the console: one window per family reads a string of ops; the console output is fed one line at a time. 31 is what the worker's own counter reads for this module after ticket 08 (the counter is the judge: one launch more and this module's verdict is void). The launches that cannot share a window with anything else: the interpreter captures what the script prints (one window drives the whole string of ops: print, echo, crash, no-stdout, restore) and the script entry prints into its own text (the entry is a process of its own: two launches, one that prints and one that prints then crashes). Ticket 02's two injected runs are gone with the acceptance switch ticket 08 removed (each one fed one broken text, and that switch was read from the environment once per launch, so the two texts could never share a window either)"),
-    "test_60_file_actions": (21, "the file-action family: ONE window per family drives that family's whole string"
+    "test_60_file_actions": (20, "the file-action family: ONE window per family drives that family's whole string"
         " of ops, and every criterion reads its own op's readings off it ([STEP] / [STATUS] carry the op index; the"
         " [DIALOG] rows are read by op index through the module's dialogs_of, which makes the caller name the ops"
         " that ask one, so a missing or an extra row is red). The families: the two import entries (one string -"
@@ -863,14 +857,14 @@ WINDOW_COLD_START_BUDGETS = {
         " that is EMPTY (a different injection), the three headless clicks with no injection at all, the one-off"
         " probes (--smoke-test and the parse-time refusal), and the single open-model run whose status bar is read"
         " while the process is still green (a family that carries a refusal cannot be that arm: its rc is not 0)"),
-    "test_61_outliner_and_properties": (22, "outliner and properties: one window per family drives a string of ops and reads them op by op"),
-    "test_62_viewport_timeline_binding": (27, "the viewport/timeline binding: one window per family drives a string of ops"),
+    "test_61_outliner_and_properties": (21, "outliner and properties: one window per family drives a string of ops and reads them op by op"),
+    "test_62_viewport_timeline_binding": (25, "the viewport/timeline binding: one window per family drives a string of ops. 25 is what the worker's own counter reads: the two arms that reconcile a probe's pixels against the viewport bytes read that reading from the command line program's viewport_dump operator, which starts no window"),
     "test_63_export_baked_vmd": (22, "per-frame export of the bake: one window per frame (that is precisely what this family judges), the rest share"),
     "test_65_physics_in_the_window": (35, "physics in a real window: one window per family drives a string of ops and reads them op by op"),
     "test_66_viewport_navigation": (26, "viewport navigation: one window per family drives a string of ops"),
     "test_68_export_progress": (6, "export progress: one window per family drives a string of ops; the point-by-point progress sampling shares that one launch. 6 is what the worker's own counter reads for this module (ticket 08's full-tier reading: measured 6, the table said 7 - the number is the counter's, not a hand-copied constant; one launch more and this module's verdict is void)"),
-    "test_69_strings_point_at_real_things": (7, "the things the box names: one window per family drives a string of ops"),
-    "test_70_atomic_bake_products": (4, "atomic write of bake products: one window per family drives a string of ops"),
+    "test_69_strings_point_at_real_things": (1, "the things the box names: 1 is what the worker's own counter reads -- the walkthrough rows are the command line program's timeline reading (an operator there: no window), and what is left of this program is one window run"),
+    "test_70_atomic_bake_products": (3, "atomic write of bake products: one window per family drives a string of ops. 3 is what the worker's own counter reads: the motion bytes the command line bake needs are materialized by that program's timeline reading (an operator there: no window)"),
     #   票 08 之后这一族的判据按概念切成五份（一份入口 + 四份模块），窗口冷启的账跟着**逐份**记：
     #   4 + 3 + 4 + 4 + 7 = 22，与拆之前那一行那一个 22 逐条对上（拆之前那一行写的是 22 = 16 + 5 + 1，
     #   并且记着票 02 从这里拿走过一次 mmdm_gui --help 的启动）。下面每一行的理由说的都是它自己那几次
@@ -931,12 +925,12 @@ WINDOW_COLD_START_BUDGETS = {
         " on ONE session, and the second press of a frame can only be the same bytes as the first if nobody handed the window the session in between."
         " A second launch would only buy the same reading twice. It has to be a real display: offscreen is a shell with no pixels, so that command"
         " refuses by name there and there is no picture to compare (that half is judged elsewhere)"),
-    "test_113_the_viewport_entries_take_the_preview": (4, "the viewport (gizmo) entries take the same preview"
-        " parameter as the timeline family: FOUR --help renders -- one per entry whose parameter table is compared"
-        " word for word (the timeline family's reference entry and the three viewport entries), because that"
-        " criterion reads what each entry really prints. 4 is what the worker's own counter reads after ticket 05"
-        " moved the two gizmo_dump runs of one and the same viewport script (one per preview name) and the refused"
-        " --preview name to the operator face, which costs no window at all (7 before)"),
+    "test_113_the_viewport_entries_take_the_preview": (3, "the viewport (gizmo) entries take the same preview"
+        " parameter as the timeline family: THREE --help renders -- one per entry whose parameter table is compared"
+        " word for word (the timeline family's reference entry and the two viewport entries left in that program),"
+        " because that criterion reads what each entry really prints. 3 is what the worker's own counter reads. The"
+        " two gizmo_dump runs of one and the same viewport script (one per preview name) and the refused --preview"
+        " name are an operator of the command line program, which costs no window at all"),
     "test_116_edits_read_the_pose_before_physics": (2, "the viewport's mouse edits read the pose from BEFORE physics"
         " writes back: TWO launches, and they are the same panel edit through the script entry, one per preview name"
         " (that entry is a process of its own and each arm's own readings are the comparison's two sides). 2 is what"
@@ -1112,8 +1106,8 @@ WINDOW_HOST_REASONS = {
     "test_13_gui_shell": "[window-run] the object under test is the window program itself: its --smoke-test report (platform name + the key widgets and their sizes), its version and screenshot entry points and its python script entry - none of those exists in a program that has no Qt",
     "test_14_viewport": "[window-run] what still starts a window here is the **pixel and RHI** half: viewport_render really draws a frame and writes a PNG, rhi_probe asks this machine's backend, --screenshot writes the window, --smoke-test builds the widget tree, and the entries' own --help renders are that program's. It no longer holds the data-path half: the viewport dump's geometry / vertices / matrix digests are read from the command line program since ticket 06 (the assembly is a library function; no widget has to be attached)",
     "test_15_timeline": "[interface-entry] what still starts a window here is the timeline_probe / timeline_window pair: the probe's live panel rows and the real-window run are interface-layer process entry points (no host that serves requests has a panel to read or a picture to write). The timeline_dump half of this module is an operator of the command line program since ticket 04: it answers the same request there, so it no longer holds this row",
-    "test_16_selection": "[window-run] what still starts a window here is the live-widget half of the two mouse entries: gizmo_probe really drives the viewport's own controls and compares them with a headless twin, gizmo_window really draws, the three entries' own --help renders and the duplicate-parameter family loop are those entries' declaration face, and the smoke arm reads the window's key widgets. Those readings exist only where the widget is attached (the object under test is a live widget and, in the smoke arm, the window program itself). The gizmo_dump half of the same readings (the pick family, the op grammar, the refusals) is an operator of the command line program since ticket 05 and starts no window at all",
-    "test_18_keyframing_loop": "[window-run] what still starts a window here really draws: the gizmo_window arms write PNGs of that window and re-upload after every edit, the viewport_dump arms read the assembled bytes, two arms are refusals of that real-window entry, and one is the smoke arm - pixels and a live viewport exist nowhere else. The gizmo_dump half of the same family is an operator of the command line program since ticket 05 and starts no window at all",
+    "test_16_selection": "[window-run] what still starts a window here is the live-widget half of the two mouse entries: gizmo_probe really drives the viewport's own controls and compares them with a headless twin, gizmo_window really draws, those two entries' own --help renders and the duplicate-parameter family loop are those entries' declaration face, and the smoke arm reads the window's key widgets. Those readings exist only where the widget is attached (the object under test is a live widget and, in the smoke arm, the window program itself). The gizmo reading (gizmo_dump: the pick family, the op grammar, the refusals) is an operator of the command line program and starts no window at all",
+    "test_18_keyframing_loop": "[window-run] what still starts a window here really draws: the gizmo_window arms write PNGs of that window and re-upload after every edit, two arms are refusals of that real-window entry, and one is the smoke arm - pixels and a live viewport exist nowhere else. The viewport bytes those arms are reconciled against are assembled by the command line program's viewport_dump operator, and the gizmo reading is an operator there too: neither starts a window",
     "test_28_gui_screenshot": "[window-run] the readings are pixels and the window itself: the three screenshot products (size / font catalogue / written PNG), the geometry-and-pixels run and the headless refusal - a host with no window has no picture to write",
     "test_33_write_back": "[interface-entry] the ONE window left here is the probe entry's own contract: gizmo_probe refuses a data-path operator by name and names gizmo_dump, which is a reading of that interface-layer entry point and of nothing else. The eighteen gizmo_dump runs of the same family are an operator of the command line program since ticket 05 and start no window at all",
     "test_34_session_camera": "[window-run] what still starts a window here is the smoke arm: it reads the window's key widgets and its camera menu rows, and a live widget is what the reading is about. The timeline_dump, viewport_dump and gizmo_dump halves of the same family are operators of the command line program since tickets 04, 06 and 05",
@@ -1124,14 +1118,14 @@ WINDOW_HOST_REASONS = {
     "test_77_world_advance": "[interface-entry] the two arms are two window_probe runs (one per profile), and window_probe is an interface-layer entry point",
     "test_82_i18n_catalog": "[window-run] the text catalog is read as the **window program** renders it: one window per language plus the menu rows and a window_probe run",
     "test_87_gui_entries": "[window-run] the object under test is the window program's own entry face: the parameter"
-        " table each of those 15 entries renders, the visibility partition, whether the internal entries stay"
+        " table each of those 12 entries renders, the visibility partition, whether the internal entries stay"
         " callable, whether an entry refuses a name it does not declare, and the names its help starts a line with"
         " against that program's declaration table -- every reading is a run of that program (one render per entry,"
         " one probe per entry, two refusal probes per entry). tests/test_90_help_matches_the_binary, which ticket 07"
         " merged in, judged the same subject from the other side: the help that program prints and the parameter"
         " parser it really runs. Both halves are about that exe and about no host that has no window: there is no"
         " request on that host that answers either of them",
-    "test_88_viewport_entries": "[interface-entry] what still starts a window here is the pixel and RHI half (viewport_render's PNG, rhi_probe's backend) together with the four --help renders of those entries, and three arms that judge the **entry-shaped refusal sentence** itself (entry '<name>' ...; nothing was done): a host with no entries cannot say which entry refused you, and those arms judge exactly the entry ticket 08 deletes. The viewport_dump reading arms are operators of the command line program since ticket 06",
+    "test_88_viewport_entries": "[interface-entry] what still starts a window here is the pixel and RHI half (viewport_render's PNG, rhi_probe's backend) together with those two entries' own --help renders: what that program prints about its own declarations, and which parameters it refuses by name. The data-path reading (viewport_dump) is an operator of the command line program: its parameter table, its named refusals and the bytes it writes are read there, and the refusal-sentence arms read that operator's own sentence",
     "test_89_session_source_group": "[interface-entry] the session's source parameter group is exercised through the window's entries and probes (byte-identical command lines share one window): the entries are interface-layer ones",
     "test_91_console_and_executor": "[window-run] the console front end lives in the window (its text is what that window captured), and the ConsoleDrivesTheSessionInFrontOfTheUserTest family is read through window_probe rows: what is left here is that live front end",
     "test_92_control_port": "[window-run] the readings are the live window's own: the port number is read out of the status-bar cell, and an ordinary answer's field set is judged on the two on-demand blocks (widgets / window) - a host with no window has neither the cell nor those blocks",
@@ -1149,7 +1143,7 @@ WINDOW_HOST_REASONS = {
     "test_110_first_press_shows_the_session": "[window-run] the reading is four shutter presses on ONE session plus the PNGs they wrote: it has to be a real display (an offscreen shell refuses by name and there is no picture to compare)",
     "test_111_one_world_machinery_two_policies": "[interface-entry] four of its arms are script-entry runs of the same string of session actions: the python script entry is an interface-layer process entry point, and each arm's injection is read once per process, so no two of them can share a launch. The eight timeline_dump arms of the same family are an operator of the command line program since ticket 04 and start no window at all",
     "test_112_the_mode_is_a_session_cell": "[window-run] five launches: a real-display port (a real window defaults to the real-time preview), a window_probe that clicks the menu action and reads the status bar, two script-entry runs for the entry parameter, and one offscreen port",
-    "test_113_the_viewport_entries_take_the_preview": "[interface-entry] what still starts a window here is the four --help renders of the entries (the timeline family's reference entry and the three viewport entries): that criterion reads what each **entry** really prints. The two gizmo_dump runs of the same viewport script and the refused --preview name are an operator of the command line program since ticket 05",
+    "test_113_the_viewport_entries_take_the_preview": "[interface-entry] what still starts a window here is the three --help renders of the entries (the timeline family's reference entry and the two viewport entries left in that program): that criterion reads what each **entry** really prints. The two gizmo_dump runs of the same viewport script and the refused --preview name are an operator of the command line program",
     "test_114_the_world_keeps_running": "[window-run] a **real-display** control port carries the family (the hidden-window injection and the resident beat) and one the probe's own play op drives frames: the widgets block and a real display are exactly what a host with no window does not have",
     "test_115_menu_face": "[window-run] the reading is a window_probe click on the menu item (that face is only readable through the probe)",
     "test_115_seed_transient": "[interface-entry] the two arms are runs of the python script entry (the real-time world seeded at the start frame, and the reset whose world lagged its cursor): that entry is an interface-layer process entry point. The two timeline dumps of the same family are an operator of the command line program since ticket 04 and start no window at all",

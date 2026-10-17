@@ -51,7 +51,7 @@ def derived_viewport_pixels():
     if not os.path.isdir(TMP):
         os.makedirs(TMP)
     dump = os.path.join(TMP, "pick-pixels-%dx%d.json" % (width, height))
-    proc = run_raw("gizmo_dump", "--output", dump, "--model", FIXTURE_MODEL,
+    proc = run_cli("gizmo_dump", "--output", dump, "--model", FIXTURE_MODEL,
                    "--motion", FIXTURE_MOTION,
                    "--viewport-size", "%dx%d" % (width, height),
                    "--op", "select:%d" % BONE_PIVOT, "--op", "hit:translate:0,0")
@@ -135,8 +135,9 @@ STATE_FIELD = re.compile(r"(?P<key>[a-z_]+)=(?P<value>'[^']*'|\S+)")
 # 键里带上注入与平台：注入是判据的自变量，换了就是另一次实验。
 # 落产物 / 截图的请求不进账：第二次调用要的是**新产物**，不是上一次那一个。
 PRODUCT_OPS = ("save-project:", "export-baked-vmd:", "dump-bones:")
-PRODUCT_MODES = ("--shot", "--screenshot", "--viewport-dump", "viewport_dump",
-                 "timeline_dump", "gizmo_dump", "--project-save")
+#   那三条读数的名字（timeline_dump / gizmo_dump / viewport_dump）不在这里：它们是命令行那个程序的
+#   算子，一次窗口都不起，也走不到这本账（run_cli 数不进 window 那一侧）。
+PRODUCT_MODES = ("--shot", "--screenshot", "--viewport-dump", "--project-save")
 LAUNCHES = {}
 
 
@@ -195,6 +196,19 @@ def run_raw(*argv, **kwargs):
         raise TypeError("run_raw got surplus keyword arguments: %r" % (kwargs,))
     program, env = probe_env({})
     return launch(program, argv, env, ())
+
+
+def run_cli(*argv, **kwargs):
+    """命令行那个程序（不链 Qt）：这一族的读数（手柄那条算子的几何）走它，一次窗口冷启都不占。"""
+    if kwargs:
+        raise TypeError("run_cli got surplus keyword arguments: %r" % (kwargs,))
+    environment = gui_environment()
+    env = dict(os.environ)
+    env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
+    for name in INJECTIONS:
+        env.pop(name, None)
+    return subprocess.run([os.path.join(ROOT, "build", "mmdm.exe"), *argv], capture_output=True,
+                          text=True, encoding="utf-8", errors="replace", env=env, cwd=ROOT)
 
 
 def text_of(proc):

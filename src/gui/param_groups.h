@@ -24,15 +24,12 @@ namespace gui {
 //   声明里**没有**「这个入口可不可以没有它」：必填是每个入口自己的事实，由那个入口在取值期点名
 //   拒绝（见 gui/viewport_cli.cpp），不是一个所有族共用的 bool —— 那会把「这个入口没有模型就跑不了」
 //   这条真实事实藏进一句共同的措辞里。
-//   请求序列 scrub_params / play_params：这一次要走哪一串帧请求（擦洗 / 顺序播放）。
-//   输出 output_params：这一次要把会话写成什么 —— 工程文件、动作字节、约束图文本。
+//   请求序列 scrub_params：这一次要擦洗到哪几帧。
 //   视口 viewport_params：装配与拾取用的那一对画面宽高（手柄与视口两族是同一个意思、同一对数）。
 const std::vector<EntryParam>& session_source_params();
 const std::vector<EntryParam>& session_range_params();
 const std::vector<EntryParam>& session_load_params();
 const std::vector<EntryParam>& scrub_params();
-const std::vector<EntryParam>& play_params();
-const std::vector<EntryParam>& output_params();
 const std::vector<EntryParam>& viewport_params();
 
 // 把「入口自己那几项」与若干份参数组按声明顺序拼成一张参数表。参数组之间不重叠（重叠会让同一行

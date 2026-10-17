@@ -929,7 +929,6 @@ class TheGroupLivesInExactlyOnePlaceTest(unittest.TestCase):
         declared = {name: params for name, _visibility, params in read_declaration()}
         groups = set(read_group("session_source_params") + read_group("session_range_params")
                      + read_group("session_load_params") + read_group("scrub_params")
-                     + read_group("play_params") + read_group("output_params")
                      + read_group("viewport_params"))
         own = inline_entry_params()
         problems = []

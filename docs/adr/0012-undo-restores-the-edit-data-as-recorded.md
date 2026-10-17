@@ -33,7 +33,7 @@
 上面 Consequences 那句「唯一见证是会话级的 `edit_digest()`」里被见证的东西不变：一次编辑前后，编辑数据（`Scene` 那一半 + 图那一格）的内容摘要必须不同，撤销之后必须逐位回到编辑前那一份。变的是谁在什么时候算它（ADR-0038）：
 
 * 产品不再在写回缝上顺手算一遍（那一格相位账今天是 0）。「变了 ⇒ 算子跑过」这条守卫改由算子自报回答（`OperatorResult.changed_edit_data`）。
-* 在编辑前后各求一次摘要的是点名的那条读数自己：`timeline_dump` / `timeline_probe` 在它的请求前后各点一次名（`edit_before_sha256` / `edit_after_sha256` / `edit_unchanged`），gizmo 探针在第一条 op 之前点一次、之后每一条 op 之后各点一次（于是每一条真的改了数据的 op 都有自己的 `before_sha256` / `after_sha256`，每一次撤销都有 `undo_digest_before` / `undo_digest_after`）。
+* 在编辑前后各求一次摘要的是点名的那条读数自己：`timeline_dump`（命令行那个程序的内部算子）与 `timeline_probe`（窗口那个程序的一条内部入口）在它的请求前后各点一次名（`edit_before_sha256` / `edit_after_sha256` / `edit_unchanged`），gizmo 探针在第一条 op 之前点一次、之后每一条 op 之后各点一次（于是每一条真的改了数据的 op 都有自己的 `before_sha256` / `after_sha256`，每一次撤销都有 `undo_digest_before` / `undo_digest_after`）。
 * 那条点名走摘要算子（`content_digest`，见 `named_edit_data_digest`），不直接调 `edit_digest_now()`，绕过算子就是第二条缝。它只读：点一次名不涨编辑版本号，所以「被人读过一次摘要」本身不会把数据说成变过。
 * 值只有一份实现：`edit_digest_now()`（版本前缀 + `scene_edit_digest` 那一半 + 图那一格），上面那句「签名里不许有 `= nullptr` 默认参数」继续成立。
 * 红的形状不变的两处：绕开写回缝直接写（`$MMDM_EDIT_BYPASS=direct-write`）仍然红，红在缝自己的报告上（`bypassed=1`、`ok=false`、判词点出 expected / actual）；「这次编辑真的改了数据没有」仍然是那两条摘要之比（相等则这条判据是空的）。

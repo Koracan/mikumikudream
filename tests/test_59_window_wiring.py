@@ -209,6 +209,22 @@ def run_raw(*argv, **kwargs):
     return proc
 
 
+def run_cli(*argv, **kwargs):
+    """起一次命令行那个程序（不链 Qt）。这一族的**读数**（会话读数的算子面）走它，一次窗口冷启都不占。"""
+    extra = kwargs.pop("env", None) or {}
+    if kwargs:
+        raise TypeError("run_cli got unexpected keyword arguments: %r" % (kwargs,))
+    environment = gui_environment()
+    env = dict(os.environ)
+    env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
+    for name in INJECTIONS:
+        env.pop(name, None)
+    for name, value in extra.items():
+        env[name] = value
+    return subprocess.run([os.path.join(ROOT, "build", "mmdm.exe"), *argv], capture_output=True,
+                          text=True, encoding="utf-8", errors="replace", env=env, cwd=ROOT)
+
+
 def text_of(proc):
     return proc.stdout + proc.stderr
 
@@ -487,7 +503,7 @@ def the_trigger_all_run():
     ops.insert(ops.index("trigger:mmdm_action_keypose"), "select:0")
     os.makedirs(TMP, exist_ok=True)
     project = os.path.join(TMP, "trigger-all.project.json")
-    seed = run_raw("timeline_dump", "--output", os.path.join(TMP, "trigger-all-seed.json"),
+    seed = run_cli("timeline_dump", "--output", os.path.join(TMP, "trigger-all-seed.json"),
                    "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION, "--profile", "none",
                    "--scrub", "0", "--project-save", project)
     if seed.returncode != 0:

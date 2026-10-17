@@ -896,7 +896,7 @@ class TwoProcessesOneRelativeTargetTest(unittest.TestCase):
         cls.materialized = work("real/session-motion.vmd")
         os.makedirs(os.path.dirname(absolute(cls.materialized)), exist_ok=True)
         cls.materialize = subprocess.run(
-            [gui_environment().exe, "timeline_dump", "--output", absolute(TMP + "/real/materialize.json"),
+            [os.path.join(ROOT, "build", "mmdm.exe"), "timeline_dump", "--output", absolute(TMP + "/real/materialize.json"),
              "--model", cls.model, "--motion", cls.motion, "--profile", "none", "--scrub", "0",
              "--project-write-motion", cls.materialized],
             capture_output=True, text=True, encoding="utf-8", errors="replace", env=probe_env(),

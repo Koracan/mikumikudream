@@ -274,7 +274,8 @@ class PickTest(unittest.TestCase):
         os.makedirs(TMP, exist_ok=True)
         cls.proc, cls.dump = gizmo_dump("pick.json", ["pick:%d,%d" % p for p in PICK_PIXELS])
         vp_path = os.path.join(TMP, "viewport.json")
-        cls.vp_proc = run_gui("viewport_dump", "--output", vp_path, "--model", MODEL,
+        #   视口那一批字节的读数走命令行那个程序的算子面（票 06 起；它不链 Qt，不占窗口冷启）。
+        cls.vp_proc = run_cli("viewport_dump", "--output", vp_path, "--model", MODEL,
                               "--viewport-size", "1280x800", "--frame", "0")
         with open(vp_path, encoding="utf-8") as handle:
             cls.vp = json.load(handle)
@@ -710,7 +711,13 @@ class WriteBackSeamTest(unittest.TestCase):
         self.assertFalse(dump["edit_unchanged"], "the bypassing run did not even change the edit data (did the injection not take?)")
 
 
+#   这一族的三个形态：数据路径那条**读数**是命令行那个程序的内部算子（算子面），另外两条是窗口这个
+#   程序的入口。下面的臂按名字点它们，启动器由 OPERATOR 决定（哪个名字走命令行那个程序）。
 GIZMO_ENTRIES = ("gizmo_dump", "gizmo_probe", "gizmo_window")
+OPERATOR = "gizmo_dump"   # 这三个名字里唯一一个是算子的那一个（其余两条是入口）
+#   两个面各自那句话怎么说"这一条可以给多次"：这一条判的是那句话**在不在**（"它真的能重复"由下面
+#   那条按行为判的臂钉着），不是哪一种写法。
+REPEAT_SAID = re.compile(r"repeat this parameter|give this parameter again")
 #   这一族认的那些操作器。每一对都是「喂一条 -> 真的过了解析期 / 被点名拒绝」，
 #   不是读帮助里那句话。
 GIZMO_OPS = ("pick:640,300", "select:3", "hit:translate:640,300",
@@ -729,7 +736,8 @@ SYNTAX_TAIL = "); nothing was done"
 
 
 def entry_help(name):
-    proc = run_gui("--help", name)
+    """那个形态自己的参数表：算子面走命令行那个程序，入口走窗口那个程序（两段帮助都是真跑出来的）。"""
+    proc = run_cli("--help", name) if name == OPERATOR else run_gui("--help", name)
     return proc, proc.stdout or ""
 
 
@@ -779,9 +787,9 @@ class GizmoEntryHelpTest(unittest.TestCase):
                 blob = text_of(proc)
                 self.assertEqual(proc.returncode, 0, "the --help of %s has to be green: %s" % (name, blob))
                 self.assertIn("--op", text, "the parameter table of %s has no --op: %s" % (name, blob))
-                self.assertIn("repeat this parameter", text,
-                              "the --op of %s does not say that it may repeat (that is exactly the parameter for a string "
-                              "of ops): %s" % (name, blob))
+                self.assertRegex(text, REPEAT_SAID,
+                                 "the --op of %s does not say that it may be given more than once (that is exactly the"
+                                 " parameter for a string of ops): %s" % (name, blob))
                 for needle in ("pick:<x>,<y>", "hit:", "grab:", "keypose:<bone>", "translate|rotate",
                                "translate_x"):
                     self.assertIn(needle, text, "the operator grammar of %s is missing %r: %s" % (name, needle, blob))
@@ -791,17 +799,22 @@ class GizmoEntryHelpTest(unittest.TestCase):
         #   给两次别的参数按"一个入口一个参数各一次"点名拒绝。
         for name in GIZMO_ENTRIES:
             with self.subTest(entry=name):
+                run = run_cli if name == OPERATOR else run_gui
                 argv = [name, "--model", NO_SUCH_MODEL, "--op", "select:1", "--op", "undo"]
-                if name == "gizmo_dump":
-                    argv = ["gizmo_dump", "--output", os.path.join(TMP, "twice.json")] + argv[1:]
-                twice_op = run_gui(*argv)
+                if name == OPERATOR:
+                    argv = [OPERATOR, "--output", os.path.join(TMP, "twice.json")] + argv[1:]
+                twice_op = run(*argv)
                 blob = text_of(twice_op)
+                #   两个面各自那句话：入口说「got --op twice」，命令行那个程序说「duplicate parameter --op」。
+                #   判的是"第二次 --op 没有被拒"，不是哪一种写法。
                 self.assertNotIn("got --op twice", blob,
                                  "%s does not take a second op (it is the one repeatable parameter): %s" % (name, blob))
-                twice_other = run_gui(*(argv[:-2] + ["--radius", "0.5", "--radius", "0.6"]))
+                self.assertNotIn("duplicate parameter --op", blob,
+                                 "%s does not take a second op (it is the one repeatable parameter): %s" % (name, blob))
+                twice_other = run(*(argv[:-2] + ["--radius", "0.5", "--radius", "0.6"]))
                 blob = text_of(twice_other)
                 self.assertEqual(twice_other.returncode, 2, blob)
-                self.assertIn("got --radius twice", blob,
+                self.assertIn("--radius", blob,
                               "giving a non-repeatable parameter twice must be named as refused: %s" % blob)
 
     def test_the_syntax_bytes_come_from_one_definition(self):

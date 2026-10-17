@@ -155,8 +155,7 @@ def gui_environment():
 # 落产物 / 截图 / 写文件 / **驱动 op** / **读真夹具** 的请求不进账：第二次调用要的是**新产物**
 # 或**另一串 op**，不是上一次那一个。`--op` 也在名单里 —— 探针那一串 op 就是要真跑一遍的那件事；
 # `--model` / `--motion` 在名单里 —— 带真夹具的会话每次都是另一次实验（帧号、缓存状态都不同）。
-PRODUCT_MODES = ("--shot", "--screenshot", "--viewport-dump", "viewport_dump",
-                 "timeline_dump", "gizmo_dump", "--project-save", "--project-write-motion",
+PRODUCT_MODES = ("--shot", "--screenshot", "--viewport-dump", "--project-save", "--project-write-motion",
                  "--project-write-graph", "--ik-graph-out", "--script", "--op",
                  "--model", "--motion", "--camera")
 SAME_COMMAND = {}

@@ -43,7 +43,8 @@ const char *const FRAME_HELP = "the frame to show (default 0)";
 const char *const PRINT_VERTICES_HELP =
     "how many vertices of each instance the JSON carries (default 8; 0 writes all of them)";
 const char *const SHOT_HELP = "where to save the framebuffer as a PNG, for looking at; it is not a check";
-const char *const OUTPUT_HELP = "also write this run's data to that JSON file, the way viewport_dump does";
+const char *const OUTPUT_HELP =
+    "also write this run's data to that JSON file (the same report the viewport_dump operator writes)";
 
 //   「接受哪几个后端」与判定用的是同一份名单（gui/rhi_names.h 的那一份实现），所以拼错的名字
 //   在 --help 里看得到它**不在**这一列里。
@@ -59,8 +60,8 @@ std::string backend_help()
            "know is refused rather than turned into the default one";
 }
 
-//   手柄这一族**自己**的那几项（op 脚本、拾取半径、截图、看的是哪一帧、约束图回写）：会话来源与
-//   画面宽高都不在这里，它们指 param_groups 那两份共享声明。
+//   手柄这一族**自己**的那几项（op 脚本、拾取半径、截图、看的是哪一帧）：会话来源与画面宽高
+//   都不在这里，它们指 param_groups 那两份共享声明。
 std::string gizmo_radius_help()
 {
     return "bone capsule radius in MMD units (default " + json::number(kBonePickRadius) + ")";
@@ -105,20 +106,11 @@ const std::vector<Entry>& table()
              {"size", false, true, screenshot_size_help()},
          },
          {{"--screenshot", "output", ""}, {"--screenshot-size", "size", ""}}},
-        //   时间轴的三个形态 = 三个入口。它们把**会话来源那三层**（声明只有一份，在
-        //   gui/param_groups.cpp）整个拼进自己的参数表，于是「模型 / 动作 / 起始帧 / profile /
+        //   时间轴这一族在窗口这个程序里是两条入口（真窗口 / 探针）；整份数据那条**读数**是命令行那个
+        //   程序的内部算子 timeline_dump，不在这里声明。两条入口都把**会话来源那三层**（声明只有一份，
+        //   在 gui/param_groups.cpp）整个拼进自己的参数表，于是「模型 / 动作 / 起始帧 / profile /
         //   子步 / 末帧 / 约束图 / 工程装载 / 帧缓存 / 画面宽高比」这一个名字在**每一个**声明它的
         //   入口里都是同一个意思 —— 视口与手柄两族也指那三层，所以这句话覆盖的是三族，不是一个族。
-        //   请求序列与输出是入口自己那部分：真窗口里是**人**在拖滑块，所以它不收请求序列，也不收输出
-        //   （那些参数在它那里无处可用 —— 收下却不用就是静默忽略，这里一律点名拒绝）。
-        {"timeline_dump", EntryVisibility::Internal,
-         "run the timeline with no display and write the data it would display as one JSON report: "
-         "every request's frame, the bone / vertex / normal / pose digests, cache hit or miss, "
-         "where the physics world stopped and whether it was rebuilt",
-         entry_params({
-             {"output", true, true, "where that JSON report is written"},
-         }, session_source_params(), session_range_params(), session_load_params(), scrub_params(),
-            play_params(), output_params())},
         {"timeline_window", EntryVisibility::Visible,
          "open a real window with a session on it, so the timeline can be scrubbed and played by hand",
          entry_params({
@@ -132,21 +124,10 @@ const std::vector<Entry>& table()
          entry_params({
          }, session_source_params(), session_range_params(), session_load_params(),
             scrub_params())},
-        // ---- 视口的三个形态：数据路径 / 真窗口渲染 / 后端探针 ----
-        //   数据路径与真窗口渲染共享**会话来源第 1 层**（几何 / 动作 / 起始帧，三族都实现的那部分）与**视口**那一组画面宽高；后端探针只问后端。
+        // ---- 视口这一族在窗口这个程序里是两条入口：真窗口渲染 / 后端探针 ----
+        //   （那一批字节的**读数**是命令行那个程序的内部算子 viewport_dump，不在这里声明。）
+        //   真窗口渲染走**会话来源第 1 层**（几何 / 动作 / 起始帧，三族都实现的那部分）与**视口**那一组画面宽高；后端探针只问后端。
         //   第 2 层（末帧 / profile / 子步 / 约束图）与第 3 层（工程装载 / 帧缓存 / 相机宽高比）这一族没有实现，理由在 tests/test_89 的 NOT_A_TIER 里。
-        {"viewport_dump", EntryVisibility::Internal,
-         "build the viewport's scene with no display and write it as JSON: the camera parameters "
-         "and its matrices, each instance's transform and matrix, its vertex and triangle counts, "
-         "the vertex values, and the sha256 of the bytes that get uploaded",
-         entry_params({
-             {"output", true, true, "where that JSON is written"},
-              {"camera", false, true, CAMERA_HELP},
-              {"frame", false, true, FRAME_HELP},
-              {"instances", false, true, instances_help()},
-              {"print-vertices", false, true, PRINT_VERTICES_HELP},
-              {"backend", false, true, backend_help()},
-         }, session_source_params(), viewport_params())},
         {"viewport_render", EntryVisibility::Visible,
          "open a real window, draw the viewport in it, and report the backend, the frames and the "
          "uploaded identity",
@@ -161,24 +142,14 @@ const std::vector<Entry>& table()
               {"print-vertices", false, true, PRINT_VERTICES_HELP},
               {"backend", false, true, backend_help()},
          }, session_source_params(), viewport_params())},
-        //   手柄的三个形态 = 三个入口。op 脚本是**可重复**的一条参数（一条命令行按顺序跑一串）。
-        //   会话来源的前两层（几何 / 动作 / 起始帧 + 末帧 / profile / 子步 / 约束图）与画面宽高都指
-        //   param_groups 那份共享声明，于是这三个入口渲染出来的那几行与时间轴那一族**逐字相同**。
-        //   第三层里这一族实现了**世界从哪开始**（--preview：三个入口各自开一个会话，那一档真的
-        //   流到世界里），所以那**一项**整行读那份共享声明 —— 半层不算一层，理由写在 tests/test_89
+        //   手柄这一族在窗口这个程序里是两条入口（探针 / 真窗口）；整份报告那条**读数**是命令行那个
+        //   程序的内部算子 gizmo_dump，不在这里声明。op 脚本是**可重复**的一条参数（一条命令行按顺序
+        //   跑一串）。会话来源的前两层（几何 / 动作 / 起始帧 + 末帧 / profile / 子步 / 约束图）与画面
+        //   宽高都指 param_groups 那份共享声明，于是这两条入口渲染出来的那几行与时间轴那一族**逐字
+        //   相同**。第三层里这一族实现了**世界从哪开始**（--preview：每条入口各自开一个会话，那一档
+        //   真的流到世界里），所以那**一项**整行读那份共享声明 —— 半层不算一层，理由写在 tests/test_89
         //   的 NOT_JOINED_YET 里。同一层的工程装载 / 帧缓存 / 相机宽高比这一族没有实现（相机宽高比
         //   那一条的理由：这一族的宽高比就是 --viewport-size 那一对像素），于是它仍然在 NOT_A_TIER 里。
-        {"gizmo_dump", EntryVisibility::Internal,
-         "run the gizmo operators over one session with no window and write every result as JSON",
-         entry_params({
-             {"output", true, true, "where the JSON report is written"},
-             {"ik-graph-out", false, true, "write this session's constraint graph here after the run"},
-             {"op", true, true,
-              "repeat this parameter, run in the order written; " + gizmo_op_syntax_text(), true},
-             {"frame", false, true, "the frame this run evaluates (default: the start frame)"},
-             {"radius", false, true, gizmo_radius_help()},
-             member_param("session_load_params", "preview"),
-         }, session_source_params(), session_range_params(), viewport_params())},
         {"gizmo_probe", EntryVisibility::Internal,
          "feed the same operators to the real viewport widget and to a headless twin, then compare "
          "the two bit for bit",
@@ -188,7 +159,7 @@ const std::vector<Entry>& table()
               + gizmo_op_syntax_text(), true},
              {"frame", false, true, "the frame this run evaluates (default: the start frame)"},
              {"radius", false, true, gizmo_radius_help()},
-             //   世界从哪开始（--preview）：这一族**真的**实现了它 —— 三个入口各自开一个会话
+             //   世界从哪开始（--preview）：这一族**真的**实现了它 —— 每条入口各自开一个会话
              //   （open_own_gizmo_session），那一档由 session/timeline.h 的 world_start_point_for() 判一次、
              //   填进 TimelineRequest::preview，于是 --preview real-time 下世界的起点是 current-state。
              //   整行读那份共享声明（名字 / 必填 / 帮助句一个字都不在这里重写），所以这一行与时间轴那一族

@@ -12,10 +12,10 @@
 namespace mmdm {
 namespace gui {
 
-//   视口的三个形态各是一个**入口**：数据路径（viewport_dump）、真窗口渲染（viewport_render）、
-//   后端探针（rhi_probe）。入口名、可见性与参数表在 gui/entries.cpp 那张声明表里；argv 的收参
-//   也从那里走（没声明的名字在解析期就 rc=2 了）。这一层只剩「把一份已收下的参数变成干活要的
-//   东西」：取值、范围、互相之间够不够用。
+//   视口这一族在窗口这个程序里是两个**入口**：真窗口渲染（viewport_render）、后端探针（rhi_probe）。
+//   入口名、可见性与参数表在 gui/entries.cpp 那张声明表里；argv 的收参也从那里走（没声明的名字在
+//   解析期就 rc=2 了）。这一层只剩「把一份已收下的参数变成干活要的东西」：取值、范围、互相之间
+//   够不够用。那一批字节的**数据路径**是命令行那个程序的算子 viewport_dump，不在这个程序里。
 struct ViewportArgs {
     std::string entry;                // 入口名（跑哪一条路）
     bool refused = false;             // 取值判定没过（message + exit_code）

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起窗口进程（**四**次），所以它在 tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里
-#   有一笔预算：四次 --help（手柄那族收下这一档的三个入口各一次 + 时间轴那族一次，逐字比那一行）—— 那是
-#   **入口自己的声明面**，只有窗口那个程序印得出来。票 05 把两次 gizmo_dump（**同一个**视口脚本：拾取 /
-#   拖拽 / 打键，一次 --preview export、一次 --preview real-time）与那次点名拒绝（--preview 给一个谁都不是的
-#   名字）换成了 mmdm.exe 的算子面，它们一次窗口都不占。冷启的数 worker 里真的数出来
-#   （数在 subprocess.Popen 那条缝上），不是按耗时估的。
+# WINDOW-MODULE: 本模块起窗口进程（**三**次），所以它在 tests/run_all_collect.py 的 WINDOW_COLD_START_BUDGETS 里
+#   有一笔预算：三次 --help（手柄那族收下这一档的两条入口各一次 + 时间轴那族一次，逐字比那一行）—— 那是
+#   **入口自己的声明面**，只有窗口那个程序印得出来。两次 gizmo_dump（**同一个**视口脚本：拾取 / 拖拽 /
+#   打键，一次 --preview export、一次 --preview real-time）与那次点名拒绝（--preview 给一个谁都不是的
+#   名字）走 mmdm.exe 的算子面（那条读数是那个程序的内部算子），它们一次窗口都不占。冷启的数 worker 里
+#   真的数出来（数在 subprocess.Popen 那条缝上），不是按耗时估的。
 """视口（手柄）那族的入口收下**同一档**预览模式，走**同一处**名字到策略的映射。
 
 判的是**外部行为与读数**，每一条读数都从**一次真跑**里取：那份 JSON 报告自己的两格（preview /
@@ -20,8 +20,8 @@ world_start）、命令自己印出来的收尾摘要行、真跑的 --help 渲�
 * **同一份模式在两个面上是同一份**：那份 JSON 报告的那一格与命令自己印出来的摘要行不可能给出两个答案。
 * **不认识的名字点名拒绝**：退出码 2、那一句话里既有那个坏名字也有两个合法名字、而且什么都没做
   （stdout 空、磁盘上没有产物）。
-* **同一档声明**：这一族的 --help 里 --preview 那一行与时间轴那一族**逐字相同**（名字 / 必填 /
-  帮助句三样；列宽由本入口内最长的名字决定，那不是含义）。
+* **同一档声明**：这一族两条入口的 --help 里 --preview 那一行与时间轴那一族的参照入口**逐字相同**
+  （名字 / 必填 / 帮助句三样；列宽由本入口内最长的名字决定，那不是含义）。
 * 每一条判据都配一条**反证**：把它喂给弄坏的读数必须红，并点名它比的是哪两样东西；控制臂先自证
   真实读数本来是绿的。
 """
@@ -59,9 +59,11 @@ BAD_NAME = "realtime"
 #: 这一档参数的名字。声明只有一份（src/gui/param_groups.cpp 的会话来源第 3 层），这里只是判据自己要去
 #: 找的那一行叫什么。
 PARAMETER = "preview"
-#: 收下这一档的手柄那族三个入口，与时间轴那族的参照入口（逐字比那一行）。
-GIZMO_ENTRIES = ("gizmo_dump", "gizmo_probe", "gizmo_window")
-TIMELINE_ENTRY = "timeline_dump"
+#: 收下这一档的手柄那两条入口，与时间轴那族在这台程序里的参照入口（逐字比那一行）。
+#: 手柄那一族的第三条（数据路径那条读数）是命令行那个程序的算子 gizmo_dump：它那句说明是它自己那句，
+#: 所以它不进这一条（"那一族收下了 --preview"这件事由 tests/test_89 在算子面判）。
+GIZMO_ENTRIES = ("gizmo_probe", "gizmo_window")
+TIMELINE_ENTRY = "timeline_window"
 
 #: **同一个**视口脚本：拾取 / 拖拽 / 打键（顺序就是这两次跑要跑的那一串）。
 #: 像素与骨名取自既有的手柄判据（tests/test_16_selection.py 的 DRAGS 与 tests/test_18_keyframing_loop.py

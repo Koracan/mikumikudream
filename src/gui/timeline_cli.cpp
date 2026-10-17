@@ -49,24 +49,6 @@ bool parse_float_arg(const std::string &text, float *out) {
     return true;
 }
 
-bool write_text_file(const QString &path, const std::string &text, std::string *error) {
-    const QString absolute = QFileInfo(path).absoluteFilePath();
-    std::ofstream out(absolute.toStdString(), std::ios::binary | std::ios::trunc);
-    if (!out) {
-        *error = "[FAIL] timeline: cannot open the output file '" + absolute.toStdString() + "' (cannot write into it)";
-        return false;
-    }
-    out.write(text.data(), static_cast<std::streamsize>(text.size()));
-    out.flush();
-    if (!out) {
-        *error = "[FAIL] timeline: writing '" + absolute.toStdString() + "' failed (disk full / read-only?)";
-        return false;
-    }
-    return true;
-}
-
-std::string native(const QString &path) { return QDir::toNativeSeparators(path).toStdString(); }
-
 void settle(QApplication &app) {
     for (int round = 0; round < 8; round++) app.processEvents(QEventLoop::AllEvents, 50);
 }
@@ -96,11 +78,9 @@ bool refuse(std::string *message, std::string text) {
 
 bool timeline_args_from_entry(const std::string &entry, const EntryArgs &parsed,
                               TimelineArgs *args, std::string *message) {
-    //   入口名就是形态：「三选一」不再是一份手抄的模式清单 —— 敲了哪个入口就跑哪个形态，
+    //   入口名就是形态：「二选一」不是一份手抄的模式清单 —— 敲了哪个入口就跑哪个形态，
     //   而「两个形态一次都用」是敲不出来的（入口名后面只跟 --key value）。
-    if (entry == "timeline_dump") {
-        args->mode = TimelineMode::Dump;
-    } else if (entry == "timeline_window") {
+    if (entry == "timeline_window") {
         args->mode = TimelineMode::Window;
     } else if (entry == "timeline_probe") {
         args->mode = TimelineMode::Probe;
@@ -124,11 +104,6 @@ bool timeline_args_from_entry(const std::string &entry, const EntryArgs &parsed,
     if (parsed.has("model")) request.model_path = parsed.value("model");
     if (parsed.has("motion")) request.motion_path = parsed.value("motion");
     if (parsed.has("project-load")) request.project_load_path = parsed.value("project-load");
-    //   输出那三项：这一次要把会话写成什么。它们在数据路径入口上真的写；另两个入口不声明它们
-    //   （在那里无处可用），所以不存在"收下却不用"的那种参数。
-    if (parsed.has("project-save")) request.project_save_path = parsed.value("project-save");
-    if (parsed.has("project-write-motion")) request.project_motion_out = parsed.value("project-write-motion");
-    if (parsed.has("project-write-graph")) request.project_graph_out = parsed.value("project-write-graph");
     if (parsed.has("profile")) request.profile = parsed.value("profile");
     if (parsed.has("ik-graph")) request.ik_graph_path = parsed.value("ik-graph");
     if (parsed.has("no-frame-cache")) request.frame_cache = false;
@@ -225,36 +200,6 @@ bool timeline_args_from_entry(const std::string &entry, const EntryArgs &parsed,
             begin = comma + 1;
         }
     }
-    if (parsed.has("play")) {
-        const std::string text = parsed.value("play");
-        const std::size_t dash = text.find('-', 1);
-        long long first = 0;
-        long long last = 0;
-        const std::string head = dash == std::string::npos ? text : text.substr(0, dash);
-        const std::string tail = dash == std::string::npos ? std::string() : text.substr(dash + 1);
-        if (!parse_int_arg(head, &first) || !parse_int_arg(tail, &last) || first < 0 || last < first) {
-            return refuse(message, "[FAIL] entry '" + entry +
-                                   "' needs --play as <first>-<last> (two non-negative integers, last "
-                                   ">= first); got '" + text + "'; nothing was done");
-        }
-        TimelineRequestStep step;
-        step.kind = TimelineStepKind::Play;
-        step.first = static_cast<FrameIndex>(first);
-        step.last = static_cast<FrameIndex>(last);
-        request.steps.push_back(step);
-    }
-
-    if (args->mode == TimelineMode::Dump) {
-        args->dump_path = QString::fromStdString(parsed.value("output"));
-        if (request.steps.empty()) {
-            //   不给请求序列时的默认形状：起始帧上擦一次（与命令行的默认同义，不是"什么都不做"）。
-            TimelineRequestStep step;
-            step.kind = TimelineStepKind::Scrub;
-            step.first = static_cast<FrameIndex>(request.start_frame);
-            step.last = step.first;
-            request.steps.push_back(step);
-        }
-    }
     if (parsed.has("shot")) {
         args->shot_path = QString::fromStdString(parsed.value("shot"));
     }
@@ -318,13 +263,6 @@ bool timeline_args_from_entry(const std::string &entry, const EntryArgs &parsed,
                                "' cannot take --substeps with --profile none: without a stepper not one "
                                "substep runs, so the result is bit for bit the same as leaving --substeps "
                                "out; give --profile <name|path> or drop --substeps; nothing was done");
-    }
-    if (args->mode == TimelineMode::Dump && request.model_path.empty() &&
-        request.project_load_path.empty()) {
-        return refuse(message, "[FAIL] entry '" + entry +
-                               "' needs --model <file.pmx> or --project-load <file.json>: the bone, "
-                               "vertex and pose digests come from the evaluator's own skinning, and "
-                               "with no model there is no data; nothing was done");
     }
     return true;
 }
@@ -519,7 +457,7 @@ int run_window_mode(const TimelineArgs &args, int argc, char **argv) {
             return 1;
         }
         std::printf("%s\n", qPrintable(shot.line));
-        std::printf("[INFO] this is not acceptance (acceptance = the timeline_dump / timeline_probe entries): this PNG is only for"
+        std::printf("[INFO] this is not acceptance (acceptance = the timeline_probe entry and the timeline_dump operator): this PNG is only for"
         " checking that the timeline widget looks right.\n");
         std::fflush(stdout);
         return 0;
@@ -633,56 +571,6 @@ int run_script_mode(const TimelineArgs &args, int argc, char **argv) {
 }  // namespace
 
 int run_timeline_mode(const TimelineArgs &args, int argc, char **argv) {
-    if (args.mode == TimelineMode::Dump) {
-        const TimelineRun run = run_timeline(args.request);
-        const std::string json = timeline_run_json(run);
-        std::string error;
-        if (run.ok || !run.samples.empty()) {
-            if (!write_text_file(args.dump_path, json, &error)) {
-                std::fprintf(stderr, "%s\n", error.c_str());
-                return 1;
-            }
-        }
-        std::printf("%s", timeline_run_summary(run).c_str());
-        if (!run.ok) {
-            std::fprintf(stderr, "%s\n", run.error.c_str());
-            std::fprintf(stderr, "[FAIL] gui timeline dump: the invariant named above did not hold (rc=1; the JSON still landed in %s,"
-                                 " it is the written evidence of where the red is)\n",
-                         native(args.dump_path).c_str());
-            std::fflush(stderr);
-            return 1;
-        }
-        const TimelineFrameSample &last = run.samples.back();
-        std::printf("[OK] gui timeline dump: path=%s model='%s' motion=%s frames %d..%d fps=%d "
-                    "requests=%zu evaluations=%lld cache_hits=%lld cache_misses=%lld rewinds=%lld "
-                    "frame_cache=%s edit_unchanged=%s edit_records=%lld bytes=%zu\n",
-                    native(args.dump_path).c_str(), run.model_name.c_str(),
-                    run.motion_path.empty() ? "<none>" : run.motion_path.c_str(), run.start_frame,
-                    run.end_frame, run.fps, run.samples.size(), run.evaluations, run.cache_hits,
-                    run.cache_misses, run.rewinds, run.frame_cache ? "on" : "off",
-                    run.edit_unchanged ? "true" : "false", run.edit_records_after, json.size());
-        std::printf("[INFO] gui timeline dump: the last request frame=%d digest=%s bone=%s vertex=%s "
-                    "cache=%s (those three digests are the data it will actually display)\n",
-                    static_cast<int>(last.frame), last.frames.digest.c_str(),
-                    last.frames.bone_sha256.c_str(), last.frames.vertex_sha256.c_str(), last.cache.c_str());
-        std::printf("[INFO] gui timeline dump: frame number -> time = frame number/%d (an exact rational, never a floating point accumulation);"
-                    " out of range and bad parameters are always named, never silently clamped.\n",
-                    run.fps);
-        //   这一行也是一个点名要它的读者 ⇒ 现算（常驻那一拍不算它）。
-        const std::string last_camera_digest =
-            mmdm::gui::session_camera_matrix_sha256(last.camera.camera, run.camera_aspect);
-        std::printf("[INFO] gui timeline dump: session camera: camera_track_source=%s camera_keyframes=%zu "
-                    "camera_aspect=%s; the last request frame=%d source=%s from_track=%s eye=(%s, %s, %s) "
-                    "camera_matrix_sha256=%s\n",
-                    run.camera_track_source.empty() ? "<none>" : run.camera_track_source.c_str(),
-                    run.camera_keyframes, json::number(run.camera_aspect).c_str(),
-                    static_cast<int>(last.camera.camera.frame), last.camera.source.c_str(),
-                    last.camera.from_track ? "true" : "false", json::number(last.camera.camera.eye.x).c_str(),
-                    json::number(last.camera.camera.eye.y).c_str(),
-                    json::number(last.camera.camera.eye.z).c_str(), last_camera_digest.c_str());
-        std::fflush(stdout);
-        return 0;
-    }
     if (args.mode == TimelineMode::Probe) return run_probe(args, argc, argv);
     if (args.mode == TimelineMode::Script) return run_script_mode(args, argc, argv);
     return run_window_mode(args, argc, argv);

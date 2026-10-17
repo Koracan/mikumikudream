@@ -159,10 +159,9 @@ int run_gui_entry(const mmdm::gui::Entry& entry, const std::vector<std::string>&
         }
         return runScreenshot(request, argc, argv);
     }
-    //   视口的三个形态（数据路径 / 真窗口渲染 / 后端探针）：参数已经按声明收过，这里只把取值
-    //   判定接上——没声明的名字在解析期就 rc=2 了，所以这一段做不出「拒绝」以外的别的东西。
-    if (entry.name == "viewport_dump" || entry.name == "viewport_render" ||
-        entry.name == "rhi_probe") {
+    //   视口这一族的两条入口（真窗口渲染 / 后端探针）：参数已经按声明收过，这里只把取值判定
+    //   接上——没声明的名字在解析期就 rc=2 了，所以这一段做不出「拒绝」以外的别的东西。
+    if (entry.name == "viewport_render" || entry.name == "rhi_probe") {
         const mmdm::gui::ViewportArgs viewport = mmdm::gui::viewport_args_from_entry(entry, parsed);
         if (viewport.refused) {
             std::fprintf(stderr, "%s\n", viewport.message.c_str());
@@ -172,10 +171,11 @@ int run_gui_entry(const mmdm::gui::Entry& entry, const std::vector<std::string>&
         use_offscreen_unless_overridden();
         return mmdm::gui::run_viewport_mode(viewport, argc, argv);
     }
-    //   脚本入口：与时间轴那三个入口共用**一份**「会话来源」解析（同一个函数），只是拿它去
+    //   脚本入口：与时间轴那两条入口共用**一份**「会话来源」解析（同一个函数），只是拿它去
     //   开一个会话、再把一段 Python 交给那**一个**执行器（控制台与它共用）。
-    //   时间轴的三个形态（数据路径 / 真窗口 / 探针）是三个入口，参数表共用「会话来源」那份
-    //   参数组。参数表与「未声明就点名拒绝」在上面已经过了一遍，这里只把文本变成会话请求。
+    //   时间轴在窗口这个程序里是两条入口（真窗口 / 探针），参数表共用「会话来源」那份参数组
+    //   （整份数据那条读数是命令行那个程序的算子 timeline_dump）。参数表与「未声明就点名拒绝」
+    //   在上面已经过了一遍，这里只把文本变成会话请求。
     if (entry.name == "python") {
         mmdm::gui::TimelineArgs script;
         std::string message;
@@ -187,8 +187,7 @@ int run_gui_entry(const mmdm::gui::Entry& entry, const std::vector<std::string>&
         use_offscreen_unless_overridden();
         return mmdm::gui::run_timeline_mode(script, argc, argv);
     }
-    if (entry.name == "timeline_dump" || entry.name == "timeline_window" ||
-        entry.name == "timeline_probe") {
+    if (entry.name == "timeline_window" || entry.name == "timeline_probe") {
         mmdm::gui::TimelineArgs timeline;
         std::string message;
         if (!mmdm::gui::timeline_args_from_entry(entry.name, parsed, &timeline, &message)) {
@@ -209,9 +208,9 @@ int run_gui_entry(const mmdm::gui::Entry& entry, const std::vector<std::string>&
         }
         return runWindowProbe(request, argc, argv);
     }
-    //   手柄的三个形态 = 三个入口（数据路径 / 探针 / 真窗口）：入口名**就是**形态，参数表来自
+    //   手柄这一族在窗口这个程序里是两条入口（探针 / 真窗口）：入口名**就是**形态，参数表来自
     //   那份声明。取值判定与"探针与真窗口不接数据路径操作器"那条判决都在 gizmo_cli 里做。
-    if (entry.name == "gizmo_dump" || entry.name == "gizmo_probe" || entry.name == "gizmo_window") {
+    if (entry.name == "gizmo_probe" || entry.name == "gizmo_window") {
         mmdm::gui::GizmoArgs gizmo;
         std::string message;
         if (!mmdm::gui::gizmo_request_from(entry, parsed, &gizmo, &message)) {

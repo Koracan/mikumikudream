@@ -30,6 +30,7 @@
 #include "operators/registry.h"
 #include "report/digest.h"
 #include "session/gizmo_session.h"
+#include "session/screenshot_limits.h"   // kMaxScreenshotSide：--viewport-size 的上界（与截图那条路同一份）
 #include "session/timeline_internal.h"   // write_binary_file：这个库把字节放到盘上的**那一条**路
 
 #include <cstdio>
@@ -95,12 +96,9 @@ std::vector<std::string> split_lines(const std::string& text) {
     return out;
 }
 
-//   --viewport-size 的**形状与上界**：照 gui/screenshot.cpp 的 parse_screenshot_size（入口那一份住
-//   界面层、链 QString，会话这一侧 include 不到它）。那一条默认值不在这里写第二遍：
-//   GizmoSessionRequest 自己的缺省字段就是 1280x800（与 screenshot.h 那两个常量同一个数）。
-//   上界这一个数今天在界面层那份尺寸校验（gui/screenshot.cpp 的 kMaxScreenshotSide）也有一份；等那条入口
-//   删掉之后留下来的就是这一份 —— 那个头链 Qt，这个库 include 不到，这是它与入口唯一的一处重复。
-constexpr int kMaxViewportSide = 16384;
+//   --viewport-size 的**形状与上界**：形状照 gui/screenshot.cpp 的 parse_screenshot_size，上界读
+//   session/screenshot_limits.h 的那一份（界面层那条截图路读的是同一个符号，所以两条路对同一个尺寸
+//   给同一个结论）。默认值也不在这里写第二遍：GizmoSessionRequest 自己的缺省字段就是 1280x800。
 
 bool parse_viewport_size(const std::string& text, int* width, int* height, std::string* why) {
     const auto refuse = [&](const std::string& detail) {
@@ -127,8 +125,8 @@ bool parse_viewport_size(const std::string& text, int* width, int* height, std::
     if (parsed_width <= 0 || parsed_height <= 0) {
         return refuse("width and height must both be > 0 (0 and negatives cannot produce a picture)");
     }
-    if (parsed_width > kMaxViewportSide || parsed_height > kMaxViewportSide) {
-        return refuse("the upper bound is " + std::to_string(kMaxViewportSide) +
+    if (parsed_width > gui::kMaxScreenshotSide || parsed_height > gui::kMaxScreenshotSide) {
+        return refuse("the upper bound is " + std::to_string(gui::kMaxScreenshotSide) +
                       " (anything larger is usually a typo'd zero)");
     }
     *width = static_cast<int>(parsed_width);

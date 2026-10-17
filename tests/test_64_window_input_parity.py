@@ -96,8 +96,9 @@ PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 # 键里带上注入与平台：注入是判据的自变量，换了就是另一次实验。
 # 落产物 / 截图的请求不进账：第二次调用要的是**新产物**，不是上一次那一个。
 PRODUCT_OPS = ("save-project:", "export-baked-vmd:", "dump-bones:")
-PRODUCT_MODES = ("--shot", "--screenshot", "--viewport-dump", "viewport_dump",
-                 "timeline_dump", "gizmo_dump", "--project-save")
+#   那三条读数的名字（timeline_dump / gizmo_dump / viewport_dump）不在这里：它们是命令行那个程序的
+#   算子，一次窗口都不起，也走不到这本账（run_cli 数不进 window 那一侧）。
+PRODUCT_MODES = ("--shot", "--screenshot", "--viewport-dump", "--project-save")
 LAUNCHES = {}
 
 
@@ -154,6 +155,19 @@ def run_probe(*ops, **kwargs):
         argv += ["--shot", shot]
     program, env = probe_env(platform, extra)
     return launch(program, argv, env, tuple(ops))
+
+
+def run_cli(*argv, **kwargs):
+    """命令行那个程序（不链 Qt）：这一族的手柄读数（那条算子交出来的像素）走它，一次窗口冷启都不占。"""
+    if kwargs:
+        raise TypeError("run_cli got an unexpected keyword argument: %r" % (kwargs,))
+    environment = gui_environment()
+    env = dict(os.environ)
+    env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
+    for name in INJECTIONS:
+        env.pop(name, None)
+    return subprocess.run([os.path.join(ROOT, "build", "mmdm.exe"), *argv], capture_output=True,
+                          text=True, encoding="utf-8", errors="replace", env=env, cwd=ROOT)
 
 
 def run_gui(*argv, **kwargs):
@@ -290,7 +304,7 @@ def pick_pixel(platform, profile=None):
     argv = ["gizmo_dump", "--output", dump, "--model", PICK_MODEL, "--motion", PICK_MOTION]
     if profile is not None:
         argv += ["--profile", profile]
-    proc = run_gui(*(argv + ["--viewport-size", "%dx%d" % (width, height),
+    proc = run_cli(*(argv + ["--viewport-size", "%dx%d" % (width, height),
                              "--op", "select:%d" % PICK_BONE, "--op", "hit:translate:0,0"]))
     if proc.returncode != 0:
         raise AssertionError("gizmo_dump went red (no projected pixel for that bone):\n%s" % text_of(proc))

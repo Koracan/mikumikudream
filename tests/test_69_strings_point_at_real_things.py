@@ -16,7 +16,7 @@ for _path in (HERE, TOOLS):
 import portable_common as common           # noqa: E402
 import portable_support as support         # noqa: E402
 import verify_qt                           # noqa: E402
-from test_59_window_wiring import run_probe, run_raw, text_of   # noqa: E402
+from test_59_window_wiring import run_cli, run_probe, run_raw, text_of   # noqa: E402
 from test_67_help_is_visible import payload_block               # noqa: E402
 
 import tmp_root
@@ -128,8 +128,9 @@ def offer_problems(offer_text):
 
 
 def timeline_run(name, argv):
+    #   那条读数是命令行那个程序的算子（不链 Qt）：换的是启动器，不是判据。
     os.makedirs(TMP, exist_ok=True)
-    return run_raw("timeline_dump", "--output", os.path.join(TMP, name + ".json"), *argv)
+    return run_cli("timeline_dump", "--output", os.path.join(TMP, name + ".json"), *argv)
 
 
 def log_lines(proc, needle):

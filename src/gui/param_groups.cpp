@@ -134,28 +134,6 @@ const std::vector<EntryParam>& scrub_params()
     return kParams;
 }
 
-const std::vector<EntryParam>& play_params()
-{
-    static const std::vector<EntryParam> kParams = {
-        {"play", false, true,
-         "first-last frames to play through, one frame at a time (for example 0-40)"},
-    };
-    return kParams;
-}
-
-const std::vector<EntryParam>& output_params()
-{
-    static const std::vector<EntryParam> kParams = {
-        {"project-save", false, true,
-         "after the run, write the session's current state to this project file (saving is not undoable)"},
-        {"project-write-motion", false, true,
-         "write the session's motion as VMD bytes to this path"},
-        {"project-write-graph", false, true,
-         "write the session's constraint graph to this path (refused by name when the session holds no graph)"},
-    };
-    return kParams;
-}
-
 // 视口组：装配与拾取用的那一对画面宽高。它**不是**会话来源的一部分（那里管的是会话从哪儿来），
 // 但它同样是"一个名字在两族里是同一个意思"的那一类，所以它也住在这份声明里。
 // 默认值不是第二份字面量：同样从那两个常量取。
