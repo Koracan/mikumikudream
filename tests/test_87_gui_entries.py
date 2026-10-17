@@ -14,6 +14,16 @@
 * 没声明的参数一律拒绝：rc=2、点名那个参数、stdout 什么都不许有、磁盘上不许留产物。
 * 每条守护都配一条反证：摘掉清单里一个入口 / 渲染漏掉一个参数 / 两条命令行差一个字节，
   同一个判定必须红并点名。
+* 同一个入口的 "--help <入口>" 渲染在本进程里只起一次进程（键是"哪一段"：第一段清单与某个入口
+  的参数表是两格）。
+
+**票 02 换的是"拒绝"那一族的粒度**（换判据，不是等价重构）：原来是"每个入口 × 每个任何入口声明
+过的名字各起一次进程" —— 433 次，随产品规模**二次方**长。现在是**每个入口两个探针**：一个借
+**别的**入口声明的名字（含那几条入口自己声明的旧拼写），一个谁都没声明过的名字。四条性质一条
+不少，且只有一处判定（refusal_problems）：退出码恰为 2、点名那个参数、标准输出为空、磁盘上不留
+产物。覆盖没有变薄 ——「一个这条入口没声明的名字会被拒」在**每条**入口上都判一次，而四条性质各有
+一条会红的反证（把读数改成"它跑起来了"、改成"拒绝却不说名字"、改成"顺手印了一屏"、改成"留下了
+产物"），四条反证喂的都是那一个判定函数，且必须点名。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 #   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
@@ -151,13 +161,28 @@ EXPECTED_RUN_EXIT = {
 NEEDS_A_REAL_WINDOW = {"window_probe": ("shot",)}
 
 #   没声明就该被拒的探测名：**别的入口声明的那些参数**（含那几条入口自己声明的旧拼写）
-#   + 两个谁都没声明过的名字。两个方向都要红。
+#   + 两个谁都没声明过的名字（每入口只用得到其中一个：按入口轮着取，两种字形都留在射程里）。
+#   两个方向都要红。
 #   名字全部来自**声明表**（读下面那几个正则），不再扫源码里引号包的长 flag：那扫描读的是
 #   "源码里还写着这个名字"，而不是"解析器认得它"（票 09 把那种判据换成了真跑一次二进制）。
 INVENTED = ("no_such_parameter", "another-one")
 
 #   旧拼写（那几条入口自己声明的）只写在那个条入口的声明里，所以这里读的是声明，不是手拼。
 LEGACY_ROW = re.compile(r'\{"(?P<flag>--[a-z][a-z0-9-]*)",\s*"(?P<parameter>[a-z0-9-]*)",')
+
+
+#   **渲染在本进程里记忆化**（票 02）：同一个入口的 "--help <入口>" 只起一次进程 —— 本模块各处用例
+#   读的都是同一批渲染，第二次起进程买不到任何新信息。键是"哪一段"：None = 第一段入口清单，入口名 = 那个
+#   入口的参数表；两件事两格，混成一格就会把"清单对了、那张表漏了一行"读成绿的。块是四个进程，
+#   所以每块各自渲染它真正要读的那几段（这本账是进程内的，跨块不共享）。
+_HELP_RENDERS = {}
+
+
+def help_render(entry=None):
+    """--help 的那一段渲染（第一段清单 / 某个入口的参数表），每段一次。"""
+    if entry not in _HELP_RENDERS:
+        _HELP_RENDERS[entry] = run_gui("--help") if entry is None else run_gui("--help", entry)
+    return _HELP_RENDERS[entry]
 
 
 def fold(text):
@@ -369,6 +394,80 @@ def run_entry_with_declared(name, params, product, tag):
     return run_gui(*argv)
 
 
+#   拒绝的那一个码（"什么都没做"）：与 ADR-0024 同一处定义的读数。
+REFUSAL_EXIT = 2
+
+
+def refusal_problems(name, product, argv, proc):
+    """那条「这条入口没声明这个名字」的探针的四条性质（缺一条就点名；每条各自有一条反证）：
+
+      1. 退出码恰为 REFUSAL_EXIT（拒绝 = 什么都没做，不是"跑了但判否"）；
+      2. 那条拒绝**点名**那个参数（不点名的拒绝，判据看不见它判的是谁）；
+      3. 标准输出为空（拒绝不许顺手印半屏结论）；
+      4. 磁盘上不留产物（那次跑不该写任何东西）。
+
+    判定只有这一份：正控与四条反证喂的都是它（改一样、其余原样带过来）。
+    """
+    blob = fold((proc.stdout or "") + (proc.stderr or ""))
+    problems = []
+    if proc.returncode != REFUSAL_EXIT:
+        problems.append("%r was not refused (rc=%d, and a refusal is %d): %s"
+                        % (name, proc.returncode, REFUSAL_EXIT, blob))
+    if name not in blob:
+        problems.append("%r was refused without naming it (a refusal has to say which parameter it would"
+                        " have ignored): %s" % (name, blob))
+    if proc.stdout:
+        problems.append("%r was refused, yet stdout carries text (a refusal does nothing at all): %s"
+                        % (name, fold(proc.stdout)))
+    if os.path.exists(product):
+        problems.append("%r was refused, yet the product %s landed on disk" % (name, product))
+    return problems
+
+
+def undeclared_probe(entry, params, name, product=None):
+    """一条探针：这条入口没声明这个名字。-> (名字, 产物路径, 命令行, 读数)。
+
+    产物路径只在那个入口声明了 --output 时进命令行（别的入口根本没有一个会被写的路径），但它无论如何
+    都进判定 —— "拒绝没留下产物"读的就是那个路径不存在。
+    """
+    if product is None:
+        product = tmp_path("refused-%s-%s.png" % (entry, name.replace("/", "_")))
+    rm(product)
+    argv = [entry, "--" + name, "1"]
+    if "output" in params:
+        argv += ["--output", product]
+    return name, product, argv, run_gui(*argv)
+
+
+def borrowed_probe(declared, entry, index):
+    """给那个入口借一个**别的**地方在用的名字（它自己没声明），按它在声明表里的位置轮着取。
+
+    候选集合是"别的入口声明的名字 + 那几条入口自己声明的旧拼写"，两样都从声明表读（不手抄名录），
+    所以入口增删自动跟着动，读数也可复现。借不到（整个表只剩它自己那一份）是 AssertionError ——
+    那是这条臂失去了材料，不是跳过。
+    """
+    every = sorted({param for _name, _visibility, params in declared for param in params}
+                   | {flag.lstrip("-") for flag in declared_legacy_flags()})
+    own = set()
+    for name, _visibility, params in declared:
+        if name == entry:
+            own = set(params)
+    candidates = [param for param in every if param not in own]
+    if not candidates:
+        raise AssertionError("the entry %r declares every name the table and the legacy spellings name:"
+                             " there is nothing to borrow for this arm" % entry)
+    return candidates[index % len(candidates)]
+
+
+def doctored(proc, returncode=None, stdout=None, stderr=None):
+    """一份读数**只动一样**（反证用）：其余三样原样带过来。"""
+    return subprocess.CompletedProcess(
+        list(getattr(proc, "args", ()) or ()),
+        proc.returncode if returncode is None else returncode,
+        proc.stdout if stdout is None else stdout,
+        proc.stderr if stderr is None else stderr)
+
+
 def declared_params(name, declared=None):
     """某个入口声明的那几条参数（从声明表读，不是这里抄的一份）。"""
     for entry, _visibility, params in (declared if declared is not None else read_declaration()):
@@ -461,7 +560,7 @@ class TheEntryListIsTheDeclaredVisibleSetTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.help = run_gui("--help")
+        cls.help = help_render()
         cls.text = cls.help.stdout
         cls.declared = read_declaration()
         cls.listed = listed_entries(cls.text)
@@ -502,7 +601,7 @@ class TheEntryListIsTheDeclaredVisibleSetTest(unittest.TestCase):
 
     def test_every_listed_entry_renders_its_own_parameter_table(self):
         for name in sorted(self.listed):
-            proc = run_gui("--help", name)
+            proc = help_render(name)
             self.assertEqual(proc.returncode, 0,
                              "the entry %r in the list cannot even render its --help: %s" % (name, text_of(proc)))
 
@@ -529,7 +628,7 @@ class TheInternalEntriesAreCallableButNotListedTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.help = run_gui("--help")
+        cls.help = help_render()
         cls.listed = listed_entries(cls.help.stdout)
         cls.internal = [(name, params) for name, visibility, params in read_declaration()
                         if visibility == "Internal"]
@@ -545,7 +644,7 @@ class TheInternalEntriesAreCallableButNotListedTest(unittest.TestCase):
 
     def test_each_internal_entry_still_renders_its_own_parameter_table(self):
         for name, params in self.internal:
-            proc = run_gui("--help", name)
+            proc = help_render(name)
             blob = text_of(proc)
             self.assertEqual(proc.returncode, 0, "the --help of the internal entry %r must render: %s" % (name, blob))
             problems = set_problems(params, rendered_params(proc.stdout),
@@ -565,16 +664,12 @@ class TheInternalEntriesAreCallableButNotListedTest(unittest.TestCase):
                              % (name, text_of(ran)))
             self.assertTrue(ran.stdout.strip(), "the internal entry %r ran without saying a single word" % name)
             rm(product)   # 正控跑完留下的那份产物，不许被后面那些拒绝臂当成"留下了东西"
-            for probe in INVENTED:
-                refused = run_gui(name, "--" + probe, "1")
-                blob = text_of(refused)
-                self.assertEqual(refused.returncode, 2,
-                                 "the internal entry %r accepted the parameter %r it does not declare: %s" % (name, probe, blob))
-                self.assertIn(probe, blob, "the refusal must name that parameter: %s" % blob)
-                self.assertEqual(refused.stdout, "",
-                                 "the refusal did nothing at all: stdout must not have half a screen of text\n%s" % refused.stdout)
-                self.assertFalse(os.path.exists(product),
-                                 "the refused run of the internal entry left a product behind: %s" % product)
+            #   一条探针（票 02）：「没声明的名字会被拒」这件事已经由矩阵那一条对**每个**入口判过了，
+            #   这里判的是另一件事 —— 这条内部入口**真的跑过之后**仍然拒绝它没声明的名字，而且那份
+            #   正控会写下的产物没有因为这次拒绝而出现。判定仍然是那一个函数。
+            problems = refusal_problems(*undeclared_probe(name, params, INVENTED[0], product))
+            self.assertEqual(problems, [], "the internal entry %r is callable yet does not refuse an"
+                             " undeclared name the way every entry does: %s" % (name, problems))
 
 
 class TheEntryParameterTableIsTwoWayTest(unittest.TestCase):
@@ -602,7 +697,7 @@ class TheEntryParameterTableIsTwoWayTest(unittest.TestCase):
     def test_the_rendered_set_equals_the_declared_set_for_every_entry(self):
         for name, visibility, params in self.declared:
             with self.subTest(entry=name):
-                proc = run_gui("--help", name)
+                proc = help_render(name)
                 blob = text_of(proc)
                 self.assertEqual(proc.returncode, 0, "--help %s must be green: %s" % (name, blob))
                 problems = set_problems(params, rendered_params(proc.stdout),
@@ -612,38 +707,55 @@ class TheEntryParameterTableIsTwoWayTest(unittest.TestCase):
     def test_both_spellings_of_the_second_stage_render_the_same_text(self):
         for name, _visibility, _params in self.declared:
             with self.subTest(entry=name):
-                first = run_gui("--help", name)
+                first = help_render(name)
                 second = run_gui(name, "--help")
                 self.assertEqual(first.returncode, 0, text_of(first))
                 self.assertEqual(second.returncode, 0, text_of(second))
                 self.assertEqual(first.stdout, second.stdout,
                                  "--help %s and %s --help do not render the same table" % (name, name))
 
-    def test_a_parameter_the_entry_does_not_declare_is_refused_with_its_name(self):
-        declared = {name: set(params) for name, _visibility, params in self.declared}
-        probes = sorted({param for params in declared.values() for param in params}
-                        | {flag.lstrip("-") for flag in declared_legacy_flags()}
-                        | set(INVENTED))
-        for name, params in sorted(declared.items()):
-            for probe in probes:
-                if probe in params:
-                    continue
+    def test_a_name_the_entry_does_not_declare_is_refused_with_its_name(self):
+        #   每个入口**两个**探针（票 02）：一个借**别的**地方在用的名字（别的入口声明的，或那几条入口
+        #   自己声明的旧拼写），一个谁都没声明过的名字。判的四条性质没有变，它们全部住在
+        #   refusal_problems 那一个函数里；四条反证喂的也是它。
+        for index, (name, _visibility, params) in enumerate(self.declared):
+            unknown = (borrowed_probe(self.declared, name, index), INVENTED[index % len(INVENTED)])
+            for probe in unknown:
                 with self.subTest(entry=name, parameter=probe):
-                    product = tmp_path("refused-%s-%s.png" % (name, probe.replace("/", "_")))
-                    rm(product)
-                    argv = [name, "--" + probe, "1"]
-                    if "output" in params:
-                        argv += ["--output", product]
-                    proc = run_gui(*argv)
-                    blob = text_of(proc)
-                    self.assertEqual(proc.returncode, 2,
-                                     "%r does not know %r, yet gave another verdict (rc=%d): %s"
-                                     % (name, probe, proc.returncode, blob))
-                    self.assertIn(probe, blob, "the refusal must name that parameter %r: %s" % (probe, blob))
-                    self.assertEqual(proc.stdout, "",
-                                     "the refusal did nothing at all: stdout must not have half a screen of text\n%s" % proc.stdout)
-                    self.assertFalse(os.path.exists(product),
-                                     "the refused run left a product behind: %s" % product)
+                    problems = refusal_problems(*undeclared_probe(name, params, probe))
+                    self.assertEqual(problems, [], "%s" % problems)
+
+    def test_the_refusal_judgement_goes_red_on_each_of_its_four_readings(self):
+        #   反证：拿一条**真读数**逐样改一样，同一个判定必须红并点名 —— 四条性质一条都不许空转。
+        #   每一样只动一个字段，所以红的成因不会被别的字段盖住。
+        entry, _visibility, params = self.declared[0]
+        probe = INVENTED[0]
+        product = tmp_path("counter-proof-refusal.png")
+        name, product, argv, proc = undeclared_probe(entry, params, probe, product)
+        self.assertEqual(refusal_problems(name, product, argv, proc), [],
+                         "this counter-evidence starts from a red reading => it has no material")
+
+        ran = refusal_problems(name, product, argv, doctored(proc, returncode=0))
+        self.assertEqual(len(ran), 1, "only the exit code moved, so exactly one reading may go red: %s" % ran)
+        self.assertIn(name, " ".join(ran))
+
+        anonymous = doctored(proc, stderr="[FAIL] entry '%s' takes --key value arguments, got this one: 1\n" % entry)
+        hidden = refusal_problems(name, product, argv, anonymous)
+        self.assertEqual(len(hidden), 1, "only the sentence moved, so exactly one reading may go red: %s" % hidden)
+        self.assertIn(name, " ".join(hidden))
+
+        chattered = refusal_problems(name, product, argv, doctored(proc, stdout="half a screen of conclusions\n"))
+        self.assertEqual(len(chattered), 1, "%s" % chattered)
+        self.assertIn("stdout", " ".join(chattered))
+
+        try:
+            with open(product, "w", encoding="utf-8") as handle:
+                handle.write("a product that should not be there\n")
+            left = refusal_problems(name, product, argv, proc)
+        finally:
+            rm(product)
+        self.assertEqual(len(left), 1, "only the product appeared, so exactly one reading may go red: %s" % left)
+        self.assertIn(os.path.basename(product), " ".join(left))
 
     def test_the_declared_parameters_really_run_the_entry(self):
         for name, _visibility, params in self.declared:
@@ -725,7 +837,7 @@ class TheEntryParameterTableIsTwoWayTest(unittest.TestCase):
         for name, _visibility, params in self.declared:
             if not params:
                 continue
-            proc = run_gui("--help", name)
+            proc = help_render(name)
             rendered = rendered_params(proc.stdout)
             for victim in rendered:
                 trimmed = [item for item in rendered if item != victim]
@@ -737,7 +849,7 @@ class TheEntryParameterTableIsTwoWayTest(unittest.TestCase):
     def test_inventing_one_parameter_in_the_rendered_table_is_red_and_names_it(self):
         for name, _visibility, params in self.declared:
             with self.subTest(entry=name):
-                proc = run_gui("--help", name)
+                proc = help_render(name)
                 extra = rendered_params(proc.stdout) + ["not_declared"]
                 problems = set_problems(params, extra, "the parameter table of the entry %r (one rendered too many)" % name)
                 self.assertTrue(problems, "after rendering one more parameter the two-way verdict is still green => it is vacuous")
@@ -950,7 +1062,7 @@ class TheInjectionVerbsLiveBehindAnInternalEntryTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.declared = read_declaration()
-        cls.help = run_gui("--help")
+        cls.help = help_render()
         cls.listed = listed_entries(cls.help.stdout)
 
     def test_the_verifying_entry_is_declared_internal(self):
@@ -973,7 +1085,7 @@ class TheInjectionVerbsLiveBehindAnInternalEntryTest(unittest.TestCase):
         for name, visibility, _params in self.declared:
             if visibility != "Visible":
                 continue
-            table = run_gui("--help", name).stdout
+            table = help_render(name).stdout
             hits += ["%s/%s" % (name, verb) for verb in INJECTION_VERBS if verb in table]
         self.assertEqual(hits, [],
                          "a protocol injection verb appears in the help of a **visible** entry: %s" % hits)
@@ -981,7 +1093,7 @@ class TheInjectionVerbsLiveBehindAnInternalEntryTest(unittest.TestCase):
     def test_the_owning_internal_entry_documents_its_own_grammar(self):
         #   而那条**内部**入口要自己答自己：完整语法在它自己的帮助里（与解析期的点名拒绝读的是
         #   同一个来源），所以"op 有没有登记"在两处问出来的答案是同一个。
-        helped = run_gui("--help", PROBE_ENTRY).stdout
+        helped = help_render(PROBE_ENTRY).stdout
         missing = [verb for verb in INJECTION_VERBS if verb not in helped]
         self.assertEqual(missing, [],
                          "the own help of %r does not document these ops (a new op becomes visible on this one): %s"
@@ -1006,7 +1118,7 @@ class TheInjectionVerbsLiveBehindAnInternalEntryTest(unittest.TestCase):
 
 
 def block_partition():
-    """本模块的 35 条用例划成四块：拒绝臂 / 照着声明真跑 / 要真窗口不留产物 / 其余。
+    """本模块的 36 条用例划成四块：拒绝臂 / 照着声明真跑 / 要真窗口不留产物 / 其余。
 
     这份声明只说**独立性**（哪些用例可以重叠），不说调度 —— 块数固定是四、不跟随 -j，什么时候
     起几个进程仍然归 runner（ADR-0027）。它必须**纯且廉价**：它跑在规划阶段，一个进程也不起、
@@ -1016,17 +1128,18 @@ def block_partition():
     """
     return (
         block("refusals",
-              "拒绝臂：15 个入口 x 「任何入口声明过的名字」（本票时 37 个）+ 那几条旧拼写与两个编出来的"
-              " 名字，去掉每个入口自己声明的那几个 = 433 次**彼此独立**的解析期拒绝，每一次都是"
-              " 自己的一次进程启动与一个自己判的退出码（票 03 之前是 436：手柄那三个入口收下 --preview "
-              "之后，它们不再被这个名字拒一次）。它是本模块里唯一的**单次不可再分的固定成本**，"
-              " 所以按粒度政策它**允许超单块目标**：来源就是那 433 次真的进程启动（每次 ~143ms），"
-              " 实测把它再拆成多片对整跑墙钟零到负收益、还多付 worker 开销（spec 的 Further Notes"
-              " 记着那次读数，Out of Scope 明文记着「不把这条臂拆成多条用例」），写清来源比假装"
-              " 它不存在有用。产物路径：这一块里每条命令行只可能写它自己那个"
-              " refused-<入口>-<参数>.png（判据要求它**根本不存在**），与另外三块互不相交。",
+              "拒绝臂：15 个入口 x 两个探针（一个借**别的**地方在用的名字 —— 别的入口声明的，或那几条"
+              " 入口自己声明的旧拼写；一个谁都没声明过的名字）= 30 次**彼此独立**的解析期拒绝，每一次"
+              " 都是自己的一次进程启动与一个自己判的退出码。票 02 之前这里是 433 次：那时它是"
+              " 「任何入口声明过的每个名字」x 每个入口的矩阵，随产品规模**二次方**长，也是本模块里唯一"
+              " 一处不是 (入口数) 量级的成本；换判据之后它不再是**单次不可再分的固定成本**"
+              "（判据见 refusal_problems：四条性质一条不少，各带一条反证）。产物路径：这一块里每条"
+              " 命令行只可能写它自己那个 refused-<入口>-<参数>.png（判据要求它**根本不存在**），"
+              " 反证那一条用的是自己的 counter-proof-refusal.png，与另外三块互不相交。",
               TheEntryParameterTableIsTwoWayTest
-              .test_a_parameter_the_entry_does_not_declare_is_refused_with_its_name),
+              .test_a_name_the_entry_does_not_declare_is_refused_with_its_name,
+              TheEntryParameterTableIsTwoWayTest
+              .test_the_refusal_judgement_goes_red_on_each_of_its_four_readings),
 
         block("declared-runs",
               "照着声明真跑：这一条把每个入口按**它自己声明的全部参数**真跑一遍（票 02 把两个要真窗口"
