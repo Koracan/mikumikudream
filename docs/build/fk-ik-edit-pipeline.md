@@ -1,6 +1,6 @@
 # FK/IK 编辑闭环的样例脚本怎么跑
 
-`tools/fk_ik_edit_pipeline.py`：把「转换 → 改一帧的目标 → 烘焙 → 导出」四步串起来，只用 CLI + Python API。每步以 `[step N/4] front=<cli|python|local> <做什么>` 开头；任何一步失败都以那一步的编号为非零退出码，并往 stderr 写 `[FAIL] [step N/4] <原因>`。
+`tools/fk_ik_edit_pipeline.py`：把转换、改一帧的目标、烘焙、导出四步串起来，只用 CLI + Python API。每步以 `[step N/4] front=<cli|python|local> <做什么>` 开头；任何一步失败都以那一步的编号为非零退出码，并往 stderr 写 `[FAIL] [step N/4] <原因>`。
 
 ## 一条命令（推荐）
 
@@ -10,7 +10,7 @@
 
     <repo>\build\mmdm.exe -b --python <repo>\tools\fk_ik_edit_pipeline.py -- --out-dir <目录>
 
-必须用 `mmdm -b --python`（Python 前端 = mmdm 自己嵌入解释器里的 `mmdm` 模块，仓库里没有同名 pip 包）。CLI 那几步由脚本自己 spawn 子进程，按 `--mmdm` → `$MMDM_EXE` → 本进程自己的映像（ctypes 的 `GetModuleFileNameW`）→ `<repo>/build/mmdm.exe` 找二进制。仓库根是向上找 `assets/fixtures/single-leg-ik.pmx` 找出来的。
+必须用 `mmdm -b --python`（Python 前端 = mmdm 自己嵌入解释器里的 `mmdm` 模块，仓库里没有同名 pip 包）。CLI 那几步由脚本自己 spawn 子进程，按 `--mmdm`、`$MMDM_EXE`、本进程自己的映像（ctypes 的 `GetModuleFileNameW`）、`<repo>/build/mmdm.exe` 的顺序找二进制。仓库根是向上找 `assets/fixtures/single-leg-ik.pmx` 找出来的。
 
 ## 参数（全部有默认值）
 
@@ -60,7 +60,7 @@
 - 逐字段对应（派生只有一份实现 `src/eval/ik_derive.{h,cpp}`）：`end` = PMX 的目标骨；`goal_bone` = IK 骨自己；`links` = PMX 的关节表反转（根在前）；`iterations` = `ik.iteration_count` 原样；`limit` = PMX 的逐节角度限制盒原样（弧度）。
 - 一次带齐所有相交约束（miku 的 `左足ＩＫ` 与 `左つま先ＩＫ` 共用链节 `左足首`；图里缺一条会被 `collapse.fold_boundary` 点名拒绝）。
 - 限位盒按 float32 度格式（`-180`、`-0.5`）；图的规模随模型走，以那一次运行的输出为准。
-- 干解一次（静置姿态）：任何一条派生约束跑不起来（`kInvalid`）⇒ rc=1 且一条都不写；不可达 / 停滞只是日志。
+- 干解一次（静置姿态）：任何一条派生约束跑不起来（`kInvalid`）就 rc=1 且一条都不写；不可达 / 停滞只是日志。
 
 ## 交互入口（invoke）：抓 IK 骨的 translate 手柄
 
@@ -83,8 +83,8 @@
         --motion assets/fixtures/single-leg-ik.vmd --chain 左足ＩＫ --frame 20 --off_frame 12 \
         --pre_graph build/pre.ikgraph --invoke_graph build/invoke.ikgraph --execute_graph build/execute.ikgraph
 
-- 输出：每条检查一行 `[INFO] ik_takeover_probe.check: ok <判据>`（红的是 `[WARN] ... FAIL <判据>`），最后一行是 `[OK] ik_takeover_probe: N/N checks passed (the real interactive entry was driven)`。任何一条红 ⇒ 算子 `ok=false` ⇒ rc=1。
-- 判什么：**清单的唯一来源是代码**（那个算子自己的检查表；每条都点名会失败的路）——本文件不再抄一份。
+- 输出：每条检查一行 `[INFO] ik_takeover_probe.check: ok <判据>`（红的是 `[WARN] ... FAIL <判据>`），最后一行是 `[OK] ik_takeover_probe: N/N checks passed (the real interactive entry was driven)`。任何一条红则算子 `ok=false`，rc=1。
+- 判什么：清单的唯一来源是代码（那个算子自己的检查表，每条都点名会失败的路）；本文件不再抄一份。
 - 它落盘三份图（判据的独立生产者）：`--pre_graph`（派生）、`--invoke_graph`（交互入口）、`--execute_graph`（无头入口）。驱动 `tests/test_40_ik_takeover_invoke.py` 自己用 CLI（`ik_graph_from_model` + `ik_takeover`）把同一件事再做一遍，三份图两两按字节 + sha256 比（fixture 与 miku 各一遍）。
 
 ## 判据：用派生约束折叠出来的产物 == 用模型自带 IK 求值出来的姿势
