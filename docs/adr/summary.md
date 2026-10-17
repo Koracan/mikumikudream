@@ -19,7 +19,7 @@
 - [0015 发布构建不烘构建机的绝对路径](0015-the-release-build-carries-no-build-machine-path.md)：发布/便携构建把编译期 home 烘成空串、期望 ABI 改从 pin 取，让"包里没有构建机绝对路径"成为会红的断言。
 - [0016 行尾是接口的一部分](0016-line-endings-are-part-of-the-interface.md)：谁被记了字节就给谁一条"确定行尾"的规则，规则住在树旁的 `.gitattributes` 里，不做仓库根通配。
 - [0017 默认窗口就是编辑器：窗口持有会话，菜单是薄接线](0017-the-default-window-holds-the-session.md)：默认窗口自己持有唯一会话、菜单只把它接到会话的无头可调命令上，"每块逻辑都能被无头调用"不等于"那个能用的东西存在"。
-- [0018 docs 只讲环境与构建](0018-docs-are-build-guides-not-design-notes.md)：实现的标准是代码、历史住 `.scratch`、指导思想住 ADR（上位那一角已改住仓库根的 `PHILOSOPHY.md`，见该条修订），且不许任何判据去读 docs 的文本。
+- [0018 docs 只讲环境与构建](0018-docs-are-build-guides-not-design-notes.md)：实现的标准是代码、历史不进 docs、指导思想住 ADR（上位那一角已改住仓库根的 `PHILOSOPHY.md`，见该条修订），且不许任何判据去读 docs 的文本。
 - [0019 注释只解释"看上去奇怪/难懂"的代码](0019-comments-explain-only-what-code-does-not.md)：注释只在代码看上去奇怪或难以理解时写，且只写"为什么必须这样写"，`src/` 里不记历史、不指向文档、不复述代码。
 - [0020 默认档是快档，全量档是显式声明](0020-the-default-tier-is-the-fast-one.md)：不在快档的模块不被收集（不是 skip，0-skip 基线语义不变），快档必须自报"未跑多少条 + 怎么跑到"，名单住在 runner 的代码里且每条理由非空。
 - [0021 物理的目的与判据](0021-physics-purpose-and-criteria.md)：物理的目的是还原 PMX 作者的意图，MMD 物理只是手段、不延伸到它的缺陷；判据是与 MMD 采集对比但 H2 只覆盖稳态，预滚的正当性归 H1，缺陷清单与读取侧限制在此登记。

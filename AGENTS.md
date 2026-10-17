@@ -41,7 +41,7 @@ mise run clean              # 清理 .dsh/ 与 build/ 下的临时文件（白�
 
 ### Issue tracker
 
-Issues live as markdown files under `.scratch/<feature>/` in this repo. See `docs/agents/issue-tracker.md`.
+Issues live as markdown files in this repo. See `docs/agents/issue-tracker.md`.
 
 ### Domain docs
 

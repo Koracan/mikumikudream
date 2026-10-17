@@ -37,9 +37,9 @@ MMD 是手段、不是标准，所以属于它自己的毛病不复制。两条�
 ## 已知的读取侧限制
 
 - **VMD 每键插值块里的那个字节**（MMD 的「物理演算後」）：本仓读侧从不把它解出来（vendored nanoem 解析骨键时跳过它），内部那个布尔因此恒为真且没有消费方；写侧规范块里它恒为 0，烘焙产物的每一个键都是 0（有采集：整个检出里的 VMD 无一非 0）。它是不是 MMD 的逐键物理开关，当时登记为未裁决。MMD 播放「物理骨上有逐帧稠密键、而那个字节为 0」的产物时是采用还是覆盖，同样未裁决，因为这需要本仓没有的观测通道。它当前那条逐文件的警告已经停掉，限制改由本 ADR 一次性登记。
-- **不在模型骨表里的轨道被保留**：读侧对配不上的轨道只发警告、不丢弃，也不判它是不是物理骨；唯一的真实第三方动作里有一批看着像物理骨的名字，因为它的目标模型不在盘上，本仓无法裁决（事实与清单见 `.scratch/physics-collapse/physics-adr-facts.md`）。
-- **没有机器可读的渲染路径采集**：已入库的真值 provenance 里既没有「是否做过物理重置」、也没有开关字段，而我们的采集器在「复位物理」那一步实际什么都不做（脚本里没有任何物理 API 调用，那个布尔是人的声明），所以「MMD 渲染态从起始帧的动画姿态与零速度开始」这类断言，本仓无法复核（证据见 `.scratch/physics-collapse/physics-adr-facts.md` 与 `.scratch/physics-collapse/saba-nanoem-initial-state.md`）。
-- **两个可读实现彼此不一致**：saba 把全部刚体摆在建模姿态起跑，nanoem 的渲染 / 导出路径是动画姿态 + 多推一步，ADR-0009 当年否决的两条各占一条（有可读实现：`.scratch/physics-collapse/saba-nanoem-initial-state.md`）。
+- **不在模型骨表里的轨道被保留**：读侧对配不上的轨道只发警告、不丢弃，也不判它是不是物理骨；唯一的真实第三方动作里有一批看着像物理骨的名字，因为它的目标模型不在盘上，本仓无法裁决。
+- **没有机器可读的渲染路径采集**：已入库的真值 provenance 里既没有「是否做过物理重置」、也没有开关字段，而我们的采集器在「复位物理」那一步实际什么都不做（脚本里没有任何物理 API 调用，那个布尔是人的声明），所以「MMD 渲染态从起始帧的动画姿态与零速度开始」这类断言，本仓无法复核。
+- **两个可读实现彼此不一致**：saba 把全部刚体摆在建模姿态起跑，nanoem 的渲染 / 导出路径是动画姿态 + 多推一步，ADR-0009 当年否决的两条各占一条（两者都是可读实现里的代码路径）。
 
 ## 对外通道登记
 
@@ -76,7 +76,7 @@ MMD 是手段、不是标准，所以属于它自己的毛病不复制。两条�
 
 (a) 与 (b) 不变。读侧仍然一个源文件都不解这个字节；写侧仍然恒写 0（有采集：整个检出的 VMD 无一非 0）。
 
-(c) 现在有答案了，而且观测通道已经存在：真 MikuMikuDance v9.32 x64 + MMDBridge 1.2.4，纯脚本驱动、无人在键盘前（仪器、逐条读数与重跑配方在 `.scratch/physics-preroll/research-08-vmd-flag.md`，驱动脚本 `mmd_drive.py` / `run_08_mmd_flag.py` 一并入库）。「采用还是覆盖」的答案是覆盖：
+(c) 现在有答案了，而且观测通道已经存在：真 MikuMikuDance v9.32 x64 + MMDBridge 1.2.4，纯脚本驱动、无人在键盘前（仪器、逐条读数与重跑配方，连同驱动脚本 `mmd_drive.py` / `run_08_mmd_flag.py`，一并入库）。「采用还是覆盖」的答案是覆盖：
 
 - **MMD 覆盖物理骨上的键**（有采集）。一颗由模式 1 动态刚体驱动的骨、帧 0..30 逐帧稠密打键：物理开着时它一次都没有取到键写的姿态，10 次物理开运行里 |骨 − 键姿态| 的最小值是 589.0..605.7 单位；物理关的对照臂恰好 0.000000（那时它逐帧就是键写的姿态）。所以「物理骨上有逐帧稠密键」不是「物理被关掉」的信号。
 - **那个字节不是「采用这个键」的开关**（有采集）。同一个键的插值块第 63 字节取 0 / 1 / 0x40 三种值各跑过，没有任何一次让骨取回键写的姿态。
@@ -93,19 +93,19 @@ MMD 是手段、不是标准，所以属于它自己的毛病不复制。两条�
 
 一个「决定轨迹」的量不可能同时这样；决定轨迹的是这一次运行处在哪个相位（同一条输入、同一次复位跑三次，帧 0 跨 16.7 单位；成对距离只有 3.0 / 7.05 / 7.07 / 14.12 / 21.22 这几档）。所以那句话拆成两句登记：「它不是决定轨迹的东西」= 有采集（语料级）；「它还有没有任何别的作用」= 未裁决（相位噪声比候选效应大）。
 
-证据包入库、可复核：`.scratch/physics-preroll/evidence/`（七个输入 VMD、MMD 自己导出的那一份、以及逐帧世界平移 `trajectories.json` 与 `README.md` 里的分组表）。上面那句提到的两个文件就在那里；原来那两条路径在工作树里，工作树会被清理，所以以入库的这份为准。
+证据包入库、可复核（七个输入 VMD、MMD 自己导出的那一份、以及逐帧世界平移 `trajectories.json` 与 `README.md` 里的分组表）。上面那句提到的两个文件就在那份证据包里；原来那两条路径在工作树里，工作树会被清理，所以以入库的这份为准。
 
 ## 修订（2026-10-02，票 09 落地）：标记骨的跨帧状态**不再是未裁决**
 
 上面「目的与判据」里那条〔未裁决〕的登记（标记骨（`deform_after_physics`）的跨帧状态）已裁决，档位是真 MMD 实测：对一根带 0x1000 且挂着动态刚体的骨，真 MMD 的物理那一步看不到本帧的动画姿态，骨的矩阵停在物理上次给它的那个姿态上（受控样机 61 帧逐位相同；同一跑的对照骨完全跟随；把刚体挪走之后同一根 0x1000 骨也完全跟随）。
 
-也就是说 MMD 是跨帧有状态的（saba 一侧），而本仓选择的「无状态（本帧）」是一处已被实测证实的偏离，不再是一条待核的猜测。读数、两个对照与四条「没测到的边界」见 ADR-0009 的 2026-10-02 修订段，原始数据在 `.scratch/physics-preroll/evidence-09/`。
+也就是说 MMD 是跨帧有状态的（saba 一侧），而本仓选择的「无状态（本帧）」是一处已被实测证实的偏离，不再是一条待核的猜测。读数、两个对照与四条「没测到的边界」见 ADR-0009 的 2026-10-02 修订段，原始数据已入库。
 
 这次修正的过程也记一笔：本修订的第一版把「0 / 1 / 0x40 给出逐位相同的物理」写成了结论。那句话是用跨文件的配对拼出来的（两次运行各自落在同一条轨迹上），而唯一对齐的那一对差 7.07 单位，数字就在同一份报告的表里。撤回，改成上面这些：结论必须由同一构造下的配对支撑，尤其是帧 0 本来就是历史量的时候。
 
 ## 修订（2026-10-03）：H3 抽查的登记：一次主观观察，一个写清楚的射程
 
-**这次抽查**（主观，没有仪器读数）：资产 = miku + lamp（`.dsh/tda/miku.pmx` + `.dsh/lamb/lamb-long.vmd`），可见帧 0..3000，观察者 = 项目 owner，判据只有一条：整体运动符合物理直觉，且无崩坏（崩坏的定义见 `CONTEXT.md`）。它的全部来源就是上个会话里 owner 的主观抽查；可复跑配方（资产、profile、子步、怎么播、看什么）在 `.scratch/physics-structure/evidence/h3-observation.md`。
+**这次抽查**（主观，没有仪器读数）：资产 = miku + lamp（`.dsh/tda/miku.pmx` + `.dsh/lamb/lamb-long.vmd`），可见帧 0..3000，观察者 = 项目 owner，判据只有一条：整体运动符合物理直觉，且无崩坏（崩坏的定义见 `CONTEXT.md`）。它的全部来源就是上个会话里 owner 的主观抽查；可复跑配方（资产、profile、子步、怎么播、看什么）已入库。
 
 **为什么登记它**：ADR-0001 把 H3 定义为「主观不劣（发布前抽查）」，此前没有任何一条记录说清那次抽查看了什么、看到哪里；于是「人眼已经不错」这句话跨会话无法复核。这条登记的只是范围，不是新的判据。
 
@@ -128,7 +128,7 @@ MMD 是手段、不是标准，所以属于它自己的毛病不复制。两条�
 
 **dt 只有一个来源**：`ResolvedPhysicsInputs`（`physics` / `substeps` / `frame_rate` / `step_seconds` 四格；那里写着「dt 只有这一个来源」）。六个入口（`bake` / `dump_bones` / `eval_probe` / `export_abc` / GUI 会话 / `physics_probe`）各自先 resolve 一次，再把同一个 `step_seconds` 交给求值器与驱动器。求值器不再用仓库的 30fps 常量自己算一遍（没有步进器那一路退回 `resolve_physics_inputs_without_physics()`，仍然是同一个来源）；「求值器按仓库的 30fps 自算、探针按 `profile.frame_rate` 算」正是这条不一致的出处。判据是 `tests/test_77_step_inputs_one_source.py` 的 `OneSourceForTheStepSecondsTest`（谁再手写一遍 `1/(frame_rate*N)` 就点名 `文件:行`，反证把 dt 算回去当场红）。
 
-**射程**：这条只对 `frame_rate != 30` 的 profile 有可见差别。`profiles/stable.json` 是 30fps，所以既有产物一个字节没动（判官在 T01b 的树上跑过字节墙：`--check --with-real` 17 条产物 0 条不同；A 类票的验收本来就要求它全绿：`.scratch/physics-structure/issues/09-t01b-remaining.md`）。
+**射程**：这条只对 `frame_rate != 30` 的 profile 有可见差别。`profiles/stable.json` 是 30fps，所以既有产物一个字节没动（判官在 T01b 的树上跑过字节墙：`--check --with-real` 17 条产物 0 条不同；A 类票的验收本来就要求它全绿）。
 
 **副作用如实记**：`substep()` 的 `bad-step-seconds` 守卫在生产路径上因此不可达，它原来的红臂正是「求值器自算 30fps」那条分岔；现在求值器交出去的 dt 与步进器比对的 `profile.step_seconds()` 恒等。它今天的红臂只有 `physics_probe --inject_substep bad-step-seconds` 那条注入缝。`tests/test_78_physics_fences.py` 里两条依赖它的用例已重锚，理由写在用例里：`test_a_profile_frame_rate_is_the_single_source_of_the_step_seconds` 改判「60fps 的 profile 下三个入口都不出现这条警戒、且报的 `step_seconds` 就是 1/(60*N)」；`test_a_duplicate_key_keeps_the_first_occurrence` 改从 `physics_probe` 的 `profile.frame_rate` 与 `run.step_seconds` 读「第一个键赢」。
 
@@ -136,7 +136,7 @@ MMD 是手段、不是标准，所以属于它自己的毛病不复制。两条�
 
 ## 修订（2026-10-03）：通道登记表的两处落地，会话 Profile 的身份、重力是工程输入
 
-一、第 4 条（会话 Profile 开关）今天有了可断言的形状。正文那句「窗口里用的那一份就是导出的那一份」原来只靠一个名字。名字会重新解析，同名的另一份文件就让导出的世界不是窗口里那个（配方与读数：`.scratch/physics-structure/evidence/profile-identity-hole.md`，窗口用 `--profile <路径>` 的那一份、导出的 bake 按名字解析到仓库那份，两条路都自称 `profile=stable`，没有一步报错）。今天交出去的是身份：会话把解析到的那一份的路径与该文件字节的 sha256 交给导出（`TimelineSession` 的 `profile_handover` / `profile_sha256`），`bake` 收 `--profile-sha256` 逐位校验、不匹配点名拒绝、一个字节都不写。同一趟还收掉了「按名字解析」的两处静默行为：名字查不到一律点名拒绝，「用内置」必须是一句显式的话（`stable` / `builtin` / `builtin-mmd`，名单只有一份，Profile 解析与 GUI 共用），`none` 在只认 Profile 的入口上点名拒绝并指向该入口自己的开关。判据：`tests/test_65_physics_in_the_window.py` 的导出臂（交的是会话解析到的那一份 + 它的来源摘要）与 `tests/test_05_profile.py` 的两条「点名拒绝」臂（原来的回退臂重锚，理由写在用例里）。是否改变产物语义：是（B 类），只在「窗口用路径给 Profile」「名字打错」「用内置」这几条路上；默认输入下的成功产物逐字节不变（字节墙 `--check` 17 条产物 0 条不同）。
+一、第 4 条（会话 Profile 开关）今天有了可断言的形状。正文那句「窗口里用的那一份就是导出的那一份」原来只靠一个名字。名字会重新解析，同名的另一份文件就让导出的世界不是窗口里那个（窗口用 `--profile <路径>` 的那一份、导出的 bake 按名字解析到仓库那份，两条路都自称 `profile=stable`，没有一步报错）。今天交出去的是身份：会话把解析到的那一份的路径与该文件字节的 sha256 交给导出（`TimelineSession` 的 `profile_handover` / `profile_sha256`），`bake` 收 `--profile-sha256` 逐位校验、不匹配点名拒绝、一个字节都不写。同一趟还收掉了「按名字解析」的两处静默行为：名字查不到一律点名拒绝，「用内置」必须是一句显式的话（`stable` / `builtin` / `builtin-mmd`，名单只有一份，Profile 解析与 GUI 共用），`none` 在只认 Profile 的入口上点名拒绝并指向该入口自己的开关。判据：`tests/test_65_physics_in_the_window.py` 的导出臂（交的是会话解析到的那一份 + 它的来源摘要）与 `tests/test_05_profile.py` 的两条「点名拒绝」臂（原来的回退臂重锚，理由写在用例里）。是否改变产物语义：是（B 类），只在「窗口用路径给 Profile」「名字打错」「用内置」这几条路上；默认输入下的成功产物逐字节不变（字节墙 `--check` 17 条产物 0 条不同）。
 
 二、通道登记表增加第 6 条：重力。世界的重力现在是工程输入，不是求值的副产品：`ResolvedPhysicsInputs` 多一格有效重力与它的来源，`build_world` 不再写 `scene.physics.gravity`（那一格是工程状态）。装载过工程，工程那一格就是输入、Profile 只是默认值，会话把有效重力作为 `--gravity` 交给 `bake`，manifest 记有效值与 `gravity_source`。`--gravity` 与 `--physics off` 同给由 flag_scope 拒绝（与 `--substeps` / `--preroll` 同一个形状），非有限重力在任何物理之前拒绝。正文第 2 条那张「命令行覆写」清单今天因此多一条：子步、预滚两段、以及重力。是否改变产物语义：是（用户改过重力时）；默认值今天与 Profile 相同，所以默认那几条产物不动（字节墙 `--check` 17 条产物 0 条不同）。
 
@@ -148,13 +148,13 @@ MMD 是手段、不是标准，所以属于它自己的毛病不复制。两条�
 
 一个世界一个，不是每实例一个、也不会叠层：`Impl` 只有一个 `btDiscreteDynamicsWorld`，场景里全部实例都建在它里面，所以地面属于世界、不属于实例；世界重建（帧回退 / 重跑）时它随整个世界从头再来。
 
-它必须不被任何掩码排除。我们的刚体走 PMX 的 group/mask，而地面照 Bullet 给静态体的默认拿到 `group=2` / `mask = AllFilter ^ StaticFilter`（报告里读回来是 `2 / -3`）。照 PMX 那套双向判定，掩码里不含 group 2 的刚体本来碰不到地面，于是装一个 `btOverlapFilterCallback`（`GroundFilterCallback`）：命中地面 proxy 的对直接返回 true，其余照旧。豁免是必需的，不是抄来的仪式：把地面加进过滤器（`ground_filter->ground = nullptr`），合成场景 `collision-demo` 的两个球（掩码 `0x0002`）立刻掉穿，实测 `min y = -6181.411620`（原始输出在 `.scratch/physics-structure/evidence/ground-body.md` 的「红臂 A」）。
+它必须不被任何掩码排除。我们的刚体走 PMX 的 group/mask，而地面照 Bullet 给静态体的默认拿到 `group=2` / `mask = AllFilter ^ StaticFilter`（报告里读回来是 `2 / -3`）。照 PMX 那套双向判定，掩码里不含 group 2 的刚体本来碰不到地面，于是装一个 `btOverlapFilterCallback`（`GroundFilterCallback`）：命中地面 proxy 的对直接返回 true，其余照旧。豁免是必需的，不是抄来的仪式：把地面加进过滤器（`ground_filter->ground = nullptr`），合成场景 `collision-demo` 的两个球（掩码 `0x0002`）立刻掉穿，实测 `min y = -6181.411620`。
 
 它是隐式的，所以必须被点名。它不在任何 PMX / 场景 / Profile 里，所以世界只在代码里悄悄多一个 body，读的人看到「刚体停在半空中」就找不到出处。所以：`PhysicsRunReport` 多一个 `ImplicitGroundReport`（`present` / `normal` / `offset` / `friction` / `restitution` / `filter_exempt` / `collision_group` / `collision_mask`），审计正文多一行 `world composition: 1 implicit ground (...)`，`physics_probe --output` 多一个顶层对象 `implicit_ground`。它不进 `rigid_bodies`（那里是各实例 `rigid_body_count` 之和），这正是「隐式」的机器可读含义。这一条与 spec 里那条押后的「探针 JSON 加 schema/version 字段」不是同一件事：那条是版本化，这条是必须点名的新世界成员。
 
-为什么翻过来。正文「不复制缺陷」那张点名清单的原则是「别人的实现选择不算证据」。这一条现在有证据、而且属行为保真度：真 MMD 有它（有可读实现：参考实现建它；「真 MMD 也有」这一条判断本身来自用户裁决 2026-10-03，本仓没有为它单独做过采集），落地体掉不下去。`spec.md` 的「登记不做」第 6 条原来写着「不复制他人实现的选择」，已按用户裁决翻过来做（`.scratch/physics-structure/spec.md` 那一行）。它不新增判据档位（ADR-0001 的 H1 / H2 / H3 一个都没动），只把一条 MMD 行为收进射程。
+为什么翻过来。正文「不复制缺陷」那张点名清单的原则是「别人的实现选择不算证据」。这一条现在有证据、而且属行为保真度：真 MMD 有它（有可读实现：参考实现建它；「真 MMD 也有」这一条判断本身来自用户裁决 2026-10-03，本仓没有为它单独做过采集），落地体掉不下去。`spec.md` 的「登记不做」第 6 条原来写着「不复制他人实现的选择」，已按用户裁决翻过来做。它不新增判据档位（ADR-0001 的 H1 / H2 / H3 一个都没动），只把一条 MMD 行为收进射程。
 
-**产物语义：是**（B 类）。字节墙 `--check` 17 条产物里 14 条不同，不变的恰好是物理关的两条 dump 与 `selftest` stdout；逐条 diff 与理由在 `.scratch/physics-structure/evidence/ground-body.md`。被地面托住的几处：真资产 Miku 的尾巴（`しっぽ１３` 的 y 从 -1.511697 变成 +0.192553；24926 行里 3509 行不同、最坏 |Δm| 2.74514199 @しっぽ１３ 帧 29）、单摆样机的棒（-0.416736 → -0.001223，164 行里 38 行不同）、`chain-pinned` 的链、`collision-demo` 的球（-6181.411620 → 0.200000，即形状半径高度）。「加一个 body 会改 broadphase / 求解顺序」这个预测实测不成立：`chain-clean` 与 `pendulum-static` 的刚体逐帧轨迹逐位不变（它们的 JSON 只因多了 `implicit_ground` 字段而不同）；物理关的产物逐字节不变。
+**产物语义：是**（B 类）。字节墙 `--check` 17 条产物里 14 条不同，不变的恰好是物理关的两条 dump 与 `selftest` stdout；逐条 diff 与理由已入库。被地面托住的几处：真资产 Miku 的尾巴（`しっぽ１３` 的 y 从 -1.511697 变成 +0.192553；24926 行里 3509 行不同、最坏 |Δm| 2.74514199 @しっぽ１３ 帧 29）、单摆样机的棒（-0.416736 → -0.001223，164 行里 38 行不同）、`chain-pinned` 的链、`collision-demo` 的球（-6181.411620 → 0.200000，即形状半径高度）。「加一个 body 会改 broadphase / 求解顺序」这个预测实测不成立：`chain-clean` 与 `pendulum-static` 的刚体逐帧轨迹逐位不变（它们的 JSON 只因多了 `implicit_ground` 字段而不同）；物理关的产物逐字节不变。
 
 连带后果如实记：预算按实测重锚，不是放宽判据。地面把原本会一直往下掉的刚体托住，于是那些「靠掉下去躲开关节盒」的样机现在被顶开，三条既存判据重锚，每条都仍然与崩坏那一跑分得开：
 
@@ -173,7 +173,7 @@ MMD 是手段、不是标准，所以属于它自己的毛病不复制。两条�
 两道闸门：
 
 - **写回那一端**（`src/physics/bullet_physics_stepper.cpp` 的 `end_frame`）：回写之前判「要写进去的那个变换」是否有限，`body_world` 与 `bone_world` 都判、位置与旋转两半都判。非有限则 ① 一条点名的 WARN（哪一帧、哪颗刚体、哪根骨、哪一侧非有限、写回被 SKIP）② 不写：姿态通道与 `bone_pose` 保留求值器本帧发布的有限 FK 姿态，`physics_driven` 留 0。
-  为什么判 `bone_world` 而不只判 `body_world`：写回值是 `body_world * inverse_offset`，刚体自己的旋转非有限时，乘法会把非有限值带进 `bone_world` 的位置，这条是量出来的。四条候选缝的实测表在 `.scratch/physics-structure/evidence/nonfinite-gates.md`：`--corrupt_nan` 那条旧缝到不了写回（它改的是模式 0 的刚体，而且位置 NaN 先被探针自己的发散检查拦住）；模式 1 的位置 NaN 同样被拦住；骨姿态 NaN 只在「预滚关 + 无关节」这条窄路上到得了；朝向 NaN 才让「位置有限、写回值非有限」这件事发生。缝的形状因此是「一份损坏 / 手改的资产」（PMX 的 mode-1 刚体静置朝向是 NaN），不是测试专用开关。
+  为什么判 `bone_world` 而不只判 `body_world`：写回值是 `body_world * inverse_offset`，刚体自己的旋转非有限时，乘法会把非有限值带进 `bone_world` 的位置，这条是量出来的。四条候选缝的实测：`--corrupt_nan` 那条旧缝到不了写回（它改的是模式 0 的刚体，而且位置 NaN 先被探针自己的发散检查拦住）；模式 1 的位置 NaN 同样被拦住；骨姿态 NaN 只在「预滚关 + 无关节」这条窄路上到得了；朝向 NaN 才让「位置有限、写回值非有限」这件事发生。缝的形状因此是「一份损坏 / 手改的资产」（PMX 的 mode-1 刚体静置朝向是 NaN），不是测试专用开关。
 - **求值范围那一端**（`src/bake/bake_operator.cpp` 的 `evaluate_range`）：每一帧每一根骨在进入求值结果之前判一次有限性（位置 / 旋转 / 世界矩阵），非有限则点名（哪一帧、哪根骨、哪一半、总数）+ 拒绝产出（rc 非 0、不写 `--ground-truth` / manifest / baked VMD）。那唯一一个调用点用它（可见帧那一趟；它同时是 bake 唯一一段「帧 → 姿态」的求值范围）；收敛残差三个数（它们进 manifest）也过同一道门。
   为什么是拒绝而不是「把非有限值换成一个有限值再往下写」：JSON 打印器把非有限值印成 0，所以「换一个数」= 把一件非有限的事写成一个看起来正常的 0，产物会带着一个没人知道是假的动作出门。这条事实本身登记成 T17：它让「产物里扫不到 `nan`/`inf`」这条判据对 JSON 恒真、没有分辨力（同一份 NaN 动作的 `--ground-truth` 是 723 字节、干净那跑 1084 字节，而两跑里字面 `nan` 一个都没有）。
 

@@ -16,7 +16,7 @@
 
 ## 修订（2026-09-28）：IO 的**读侧**交 nanoem，**写侧**改为自研
 
-**触发这条修订的新事实**（本机实测，证据：`.scratch/cli-bake-pipeline/recon/nanoem-recon.md`）：
+**触发这条修订的新事实**（本机实测）：
 
 - nanoem 核心库在 MSVC 14.51 / cmake 4.3.1 下能编：`-DNANOEM_MINIMAL=ON -DNANOEM_ENABLE_BULLET=OFF`
   （`NANOEM_MINIMAL` 默认 ON 仍会构建 bullet 物理扩展，那是唯一真失败面：`BULLET_INCLUDE_DIR NOTFOUND`）。

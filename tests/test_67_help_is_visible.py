@@ -495,7 +495,7 @@ FORBIDDEN = (
     ("ticket number", re.compile(r"票\s*\d+|ticket\s*\d+"), "票 12 的规矩"),
     ("ADR number", re.compile(r"ADR[-\s]?\d+"), "按 ADR-0017 的口径"),
     ("in-repo path",
-     re.compile(r"(?<![-\w])(?:src|tests|docs|tools|profiles|assets|third_party|licenses)/|\.scratch"),
+     re.compile(r"(?<![-\w])(?:src|tests|docs|tools|profiles|assets|third_party|licenses)/|\.[a-z][a-z0-9_]*/"),
      "见 docs/build/qt-gui.md"),
     ("internal symbol name",
      re.compile(r"[A-Za-z_][A-Za-z0-9_]*::|\.(?:cpp|h|hpp)\b"),

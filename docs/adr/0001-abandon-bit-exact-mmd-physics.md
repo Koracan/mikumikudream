@@ -33,5 +33,5 @@ MikuMikuDream 不复刻 MikuMikuDance 的物理求解器到数值等价，只要
 - `third_party/bullet-2.76/README.md`：来源 tarball、sha256、覆盖范围（300 个受控文件：115 `.cpp` + 173 `.h` + 3 个根头 + 构建文件）；
 - `tools/verify_bullet_vendor.py`：逐文件与 tarball 比对；
 - `third_party/bullet-2.76/.gitattributes` 为 `* -text`，这是必须的：仓库 `core.autocrlf=true`，
-  没有它时 blob 会被归一化成 LF，而 tarball 里是 CRLF（真实发生过一次，21 个文件被改写，靠 `git add --renormalize` 才修回来，见 `.scratch/cli-bake-pipeline/plan.md` §13）。
+  没有它时 blob 会被归一化成 LF，而 tarball 里是 CRLF（真实发生过一次，21 个文件被改写，靠 `git add --renormalize` 才修回来）。
 - 实测结论：逐字节一致，未打补丁（在从版本库 checkout 出来的树上复验，不是作者的工作区）。

@@ -261,8 +261,8 @@ Operator make_camera_dump_operator() {
                 !camera_motion.ik_tracks.empty()) {
                 return fail("--rewrite refuses '" + motion_param->second +
                             "': it also carries bone/morph/IK tracks, and this operator only writes the camera "
-                            "section (an MMD camera action is camera-only: see "
-                            ".scratch/cli-bake-pipeline/issues/25). Split the file first");
+                            "section (an MMD camera action holds nothing but camera keys). Split the "
+                            "file first");
             }
             rewrite_output = rewrite_source;
             rewrite_output.camera_keys.clear();

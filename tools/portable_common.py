@@ -660,8 +660,8 @@ def work_dir_outside(*excluded):
 # 为什么这一段是**生成**的，而且两个来源各管一半：
 #   * 「怎么用」那一节的**显示文本**从**包内那个 exe** 的 `--window-probe` 报告里读
 #     （`[OK] window action … label=…` 是 app_actions() 的唯一出口）—— 用户拿到包的第一件事是点菜单，
-#     文档里写的名字与菜单里印的名字是两份的话迟早漂（"菜单是死项"这件事上一轮正是从包验收底下走过去
-#     的那一个，见 .scratch/gui-wiring/spec.md）。判据（tools/check_portable.py 的
+#     文档里写的名字与菜单里印的名字是两份的话迟早漂（"菜单是死项"那件事正是从包验收底下走过去的那一个）。
+#     判据（tools/check_portable.py 的
 #     check_readme_walkthrough）再把这一节与同一份报告**双向**对账：少一条、多一条、顺序不对、
 #     哪一条没人话，都红。
 #   * **散文本身**（每一节的标题、每一句引导语、每一条的说明）住在界面文案目录 i18n/catalog.tsv ——

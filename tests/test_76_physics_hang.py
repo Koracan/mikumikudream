@@ -99,7 +99,7 @@
 
     python tests/run_all.py --pattern test_76_physics_hang
 
-相关：.scratch/physics-hang/spec.md（现象与机制）、tests/test_72_joint_limit_guard.py（限位盒那一轴）、
+相关：tests/test_72_joint_limit_guard.py（限位盒那一轴）、
 tests/test_73_mode2_angular_guard.py（mode 2 的角限位盒那一轴）。本文件判的是**位置与下垂**这一轴。
 """
 import json

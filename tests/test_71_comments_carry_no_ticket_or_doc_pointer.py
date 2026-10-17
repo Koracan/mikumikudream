@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import os
 import re
+import subprocess
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -142,6 +143,145 @@ class NoCommentInTheSourceNamesATicketADocOrAnAdrTest(unittest.TestCase):
                           "%s is not in the scanned list: the scanner missed the directory it lives in" % rel)
         spans = sum(len(comment_spans(read(path))) for path in files)
         self.assertGreater(spans, 2000, "only %d comment spans were read across the whole tree: the scanner has stopped working" % spans)
+
+
+# ---- 另一半：那条路径本身，任何被 git 跟踪的文本文件都不许写出来 ----
+#
+# 注释那一半上面已经判了（只扫 src/ 的 .cpp/.h 注释）。这一半判的是**路径本身**，面是整棵树：
+# .md、cmake、.py 的 docstring、以及**产品字符串字面量**都算 —— 指针住在哪儿都还是指针。
+
+#: 一条**路径**：`.scratch/...`（带斜杠）或裸的 `.scratch`；`self.scratch_root` 那种标识符不算。
+HISTORY_DIR_MARKER = re.compile(r"\.scratch(?![A-Za-z0-9_])")
+
+#: 豁免只有两份，短到一眼看得穿：
+#:   ① 那份**定义**这件事住在哪儿的文档：去掉它，整套约定就没法被发现；
+#:   ② 判据自己：上面那个模式串必须写着这个名字，否则它找不到它要找的东西。
+#: 别的文件一律不豁免，理由与 ADR-0019 同源：换个文件、换个写法，指路都还是指路。
+MARKER_EXEMPT_FILES = ("docs/agents/issue-tracker.md",
+                       "tests/test_71_comments_carry_no_ticket_or_doc_pointer.py")
+
+
+def tracked_files(root):
+    """**被跟踪**的文件（git ls-files），不是手写名单：名单会漏掉后来新增的那棵树。"""
+    try:
+        proc = subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True)
+    except OSError as exc:
+        raise AssertionError("git ls-files could not run (%s); this criterion cannot prove anything blind" % exc)
+    if proc.returncode != 0:
+        raise AssertionError("git ls-files failed (rc=%d): %s"
+                             % (proc.returncode, proc.stderr.decode("utf-8", "replace")))
+    return [chunk.decode("utf-8", "surrogateescape") for chunk in proc.stdout.split(b"\0") if chunk]
+
+
+_SCANS = {}
+
+
+def scan_tree(root):
+    """(真的读过正文的 [(rel, 正文)], 因为住在仓库根下的点目录里而整棵跳过的 [rel])。
+
+    根下的点目录是过程与工作笔记住的地方（见 `docs/agents/issue-tracker.md`）：它们**记录**「当时那台
+    机器上是什么」正是本意，改写它们等于改历史，所以判据跳过这些**目录**（不是文件名单，里面任何
+    文件都不扫）。含 NUL 的是二进制，不是文本。
+    """
+    if root not in _SCANS:
+        read_files, skipped = [], []
+        for rel in tracked_files(root):
+            head, _sep, rest = rel.partition("/")
+            if rest and head.startswith("."):
+                skipped.append(rel)
+                continue
+            with open(os.path.join(root, rel), "rb") as handle:
+                blob = handle.read()
+            if b"\0" in blob:
+                continue
+            read_files.append((rel, blob.decode("utf-8", "replace")))
+        _SCANS[root] = (read_files, skipped)
+    return _SCANS[root]
+
+
+def history_marker_hits(text):
+    """[(行号, 命中词)]：那条路径在这段正文里出现的每一处，逐处点名。"""
+    return [(number, match.group(0))
+            for number, line in enumerate(text.split("\n"), 1)
+            for match in HISTORY_DIR_MARKER.finditer(line)]
+
+
+def history_pointer_offenders(files=None, root=ROOT):
+    """没豁免的文件里出现的每一处，一条一行（文件:行 + 命中词）。"""
+    if files is None:
+        files, _skipped = scan_tree(root)
+    offenders = []
+    for rel, text in files:
+        if rel.replace(os.sep, "/") in MARKER_EXEMPT_FILES:
+            continue
+        for line, word in history_marker_hits(text):
+            offenders.append("%s:%d hit %r" % (rel, line, word))
+    return offenders
+
+
+class NoTrackedTextFileNamesWhereTheHistoryLivesTest(unittest.TestCase):
+
+    def test_no_tracked_text_file_carries_that_path_not_even_a_string_literal(self):
+        offenders = history_pointer_offenders()
+        self.assertEqual(offenders, [],
+                         "a tracked text file (comments, docs, cmake, docstrings and product strings alike) "
+                         "still points at the history directory:\n" + "\n".join(offenders))
+
+    def test_the_criterion_names_a_marker_put_back_into_a_real_tracked_file(self):
+        rel = "AGENTS.md"
+        text = read(os.path.join(ROOT, rel))
+        self.assertEqual(history_marker_hits(text), [],
+                         "the control group (the untouched file) is red to begin with: this criterion has no resolving power")
+        marker = "`.scratch/<feature>/`"
+        patched = text.replace("## Agent skills", "## Agent skills\n\n过程记录住 " + marker, 1)
+        expected_line = patched.count("\n", 0, patched.find(marker)) + 1
+        self.assertEqual(history_marker_hits(patched), [(expected_line, ".scratch")],
+                         "after putting the path back into a real tracked document the criterion named nothing, "
+                         "or named the wrong line: %s" % history_marker_hits(patched))
+        self.assertEqual(history_pointer_offenders(files=[(rel, patched)]),
+                         ["%s:%d hit '.scratch'" % (rel, expected_line)],
+                         "the whole-tree pass did not name the file it was handed")
+
+    def test_every_kind_of_carrier_is_named(self):
+        samples = (
+            ("docs/build/some-guide.md", "过程与历史在 `.scratch/`。\n"),
+            ("CMakeLists.txt", "# 约定见 .scratch/feature/plan.md\n"),
+            ("tools/some_tool.py", chr(34) * 3 + "背景：观测报告 `.scratch/feature/research.md`。" + chr(34) * 3 + "\n"),
+            ("src/eval/some_operator.cpp", '    return fail("split the file first: .scratch/feature/issues/01.md");\n'),
+            ("assets/oracle/.gitattributes", "# 机制表见 .scratch/feature/spec.md\n"),
+        )
+        for rel, sample in samples:
+            self.assertEqual(len(history_pointer_offenders(files=[(rel, sample)])), 1,
+                             "%s: the path in %r was not named -- a carrier that gets a pass is a hole"
+                             % (rel, sample))
+        # 标识符不算命中：临时目录的名字里也有这串字母，但它不是那条路径。
+        self.assertEqual(history_marker_hits("        self.scratch_root = scratch_root\n"), [],
+                         "an identifier holding the same letters was read as a path")
+
+    def test_the_exemption_list_is_two_files_and_both_earn_their_place(self):
+        self.assertEqual(len(MARKER_EXEMPT_FILES), 2,
+                         "the exemption list grew to %d entries: it is supposed to stay short enough "
+                         "to read at a glance" % len(MARKER_EXEMPT_FILES))
+        for rel in MARKER_EXEMPT_FILES:
+            text = read(os.path.join(ROOT, rel.replace("/", os.sep)))
+            self.assertTrue(history_marker_hits(text),
+                            "%s is exempt but no longer names the path: the exemption is stale and has to go" % rel)
+
+    def test_the_scan_covered_the_whole_tree(self):
+        files, skipped = scan_tree(ROOT)
+        self.assertGreater(len(files), 1000,
+                           "only %d tracked text files were read: the scanner missed whole directories" % len(files))
+        self.assertGreater(len(skipped), 0,
+                           "nothing under a root dot directory was skipped: the notes there record the machine "
+                           "they ran on and are not product text")
+        self.assertTrue(all(rel.split("/", 1)[0].startswith(".") for rel in skipped),
+                        "the skip rule reached outside the root dot directories: %s"
+                        % [rel for rel in skipped if not rel.split("/", 1)[0].startswith(".")])
+        scanned = set(rel for rel, _text in files)
+        for rel in ("AGENTS.md", "CMakeLists.txt", "src/eval/camera_dump_operator.cpp",
+                    "docs/adr/summary.md", "tests/test_71_comments_carry_no_ticket_or_doc_pointer.py",
+                    "tools/mmd_harness/README.md", "assets/oracle/.gitattributes"):
+            self.assertIn(rel, scanned, "%s is not in the scanned list: the scanner missed its directory" % rel)
 
 
 if __name__ == "__main__":

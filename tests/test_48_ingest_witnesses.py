@@ -380,9 +380,11 @@ class AuthoredCameraWitnessTest(unittest.TestCase):
                            "--format", "json", "--rewrite", rewrite)
         text = (process.stdout or "") + (process.stderr or "")
         self.assertNotEqual(process.returncode, 0, "a motion carrying bone keys was let through => the 'camera-only' criterion is empty:\n" + text)
-        self.assertIn("camera-only", text)
+        self.assertIn("holds nothing but camera keys", text,
+                      "the refusal has to say why the motion is out of scope (a camera action holds "
+                      "nothing but camera keys)")
         self.assertFalse(os.path.exists(rewrite), "a refusal must leave no artifact: %s" % rewrite)
-        print("[REFUSE] %s: rc=%d and it names camera-only (no artifact)" % (os.path.basename(victim), process.returncode))
+        print("[REFUSE] %s: rc=%d and it names the reason (no artifact)" % (os.path.basename(victim), process.returncode))
 
     def test_the_readme_records_author_date_tool_size_and_sha256(self):
         readme_path = os.path.join(AUTHORED, "README.md")

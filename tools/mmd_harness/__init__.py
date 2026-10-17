@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """tools/mmd_harness —— 无人值守驱动真实 MikuMikuDance 的**唯一实现**。
 
-这个世界里曾经有三份各自重写的东西（票 08 的 .scratch/physics-preroll/mmd_drive.py +
-run_08_mmd_flag.py，票 09 的 .dsh/mmd-probe/mmdwin.py + mmd_drive.py + run_one.py）。
+这个世界里曾经有三份各自重写的东西（一份是 `mmd_drive.py` + `run_08_mmd_flag.py`，
+另一份是 `.dsh/mmd-probe/mmdwin.py` + `mmd_drive.py` + `run_one.py`）。
 这里把它们合成一份，并且**每一层都写成可调用的库**，不是一个一次性脚本：
 
     win32.py          ctypes + user32/kernel32/gdi32：DPI、找窗、菜单、真鼠标键盘、归属检查、拖放

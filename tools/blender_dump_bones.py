@@ -5,7 +5,7 @@
 
     {"frame": <MMD 帧号>, "bone": "<pose_bone.mmd_bone.name_j>", "m": [16 个数]}
 
-要点（都来自 .scratch/cli-bake-pipeline/recon/blender-recon.md 的既有实测，别重新发现）：
+要点（都是既有实测，别重新发现）：
   * mmd_tools 是扩展：模块名随**装在哪**变（extensions.blender.org 的在线仓库 = bl_ext.blender_org.mmd_tools，
     用户扩展目录 = bl_ext.user_default.mmd_tools，老式 scripts/addons = mmd_tools），下面按后缀认。
     不要用 --factory-startup（扩展不启用）。

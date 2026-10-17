@@ -33,4 +33,4 @@
 
 * 配方、命令、菜单 id、每条陷阱的代码位置、验证过 / 没验证过什么：`tools/mmd_harness/README.md`
 * 通用 Windows 陷阱（DPI 虚拟化、用消息填对话框会弄死程序）：`docs/agents/windows-pitfalls.md`
-* 它产出的观测：`.scratch/physics-preroll/research-08-vmd-flag.md` 与同目录 `evidence/README.md`（第 63 字节的观测、物理骨上的键、安装还原记账表）
+* 它产出的观测：第 63 字节的观测、物理骨上的键、安装还原记账表

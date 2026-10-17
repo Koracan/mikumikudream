@@ -89,10 +89,9 @@ whole module's verdict, the same shape as before.
 
 ## This revises an earlier decision
 
-It revises solution item 3 of `.scratch/test-suite-runtime/spec.md` ("one module one process,
-dynamically claimed, **the module is not split**") and the same item in
-`.scratch/test-suite-runtime/issues/03-parallel-one-process-per-module.md` ("dynamic claiming
-(whoever is free takes the next module), **the module is not split**").
+It revises solution item 3 of the earlier test-suite-runtime spec ("one module one process,
+dynamically claimed, **the module is not split**") and the same item restated when dynamic claiming
+landed ("dynamic claiming (whoever is free takes the next module), **the module is not split**").
 
 The reasoning behind that decision was *cross-module* environment leakage and *crash containment
 at module granularity*. Neither has anything to do with parallelism **inside** a module. Each

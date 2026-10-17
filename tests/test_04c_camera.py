@@ -518,7 +518,9 @@ class CameraDumpFailurePathsTest(unittest.TestCase):
         proc = run_mmdm("camera_dump", "--motion", source, "--output", work_file("mixed.jsonl"),
                         "--rewrite", out)
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
-        self.assertIn("camera-only", proc.stdout + proc.stderr)
+        self.assertIn("holds nothing but camera keys", proc.stdout + proc.stderr,
+                      "the refusal has to say why the motion is out of scope (a camera action holds "
+                      "nothing but camera keys)")
         self.assertFalse(os.path.exists(out), "a refusal must not leave a half-written VMD")
 
 

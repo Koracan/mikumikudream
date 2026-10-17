@@ -43,10 +43,15 @@ MACHINE_PYTHON_PATH = re.compile(rb"Programs[\\/]Python[\\/]Python3\d\d")
 #: 「会被烘进去的那类路径」，third_party/nanoem/README.md 那条是**给第三方跑的命令示例**。
 #: 两处都不参与本仓解析解释器；除此之外任何命中即红并点名文件 + 行。
 HARDCODE_EXCEPTIONS = ("docs/adr/0015-*.md", "third_party/nanoem/README.md")
-#: .scratch/ 是 issue tracker（docs/agents/issue-tracker.md）：里面是各票的工作笔记与 spec，它们
-#: **记录**「当时那台机器上是什么」正是本意（连本票票面自己引用的就是那条旧代码）。改写它们等于改
-#: 历史，所以判据跳过这个**目录**（不是名单，里面任何文件都不扫）。真要收口它得另开一张票。
-HARDCODE_EXCLUDED_DIRS = (".scratch/",)
+#: 仓库根下的**点目录**就是 issue tracker 住的地方（见 docs/agents/issue-tracker.md）：里面是各票的工作笔记
+#: 与 spec，它们**记录**「当时那台机器上是什么」正是本意（连票面自己引用的就是那条旧代码）。改写它们等于
+#: 改历史，所以判据跳过这一类**目录**（不是文件名单，里面任何文件都不扫）。真要收口它得另开一张票。
+
+
+def in_excluded_dir(rel):
+    """仓库根下的点目录（issue tracker 住那儿）整棵跳过；根上的**点文件**（.clangd 等）仍然要扫。"""
+    head, _, rest = rel.partition("/")
+    return bool(rest) and head.startswith(".")
 
 
 def read(path):
@@ -72,7 +77,7 @@ def machine_python_path_hits():
     skipped = []
     files = tracked_files()
     for rel in files:
-        if rel.startswith(HARDCODE_EXCLUDED_DIRS) or any(
+        if in_excluded_dir(rel) or any(
                 fnmatch.fnmatch(rel, pat) for pat in HARDCODE_EXCEPTIONS):
             skipped.append(rel)
             continue

@@ -1,7 +1,7 @@
 // saba_dump：把 saba（MIT，MMD 求值参考实现）的逐帧骨骼世界矩阵 dump 成 JSONL，
 // 与 mmdm 的 \`dump_bones --format json\` 同 schema（tests/test_04_eval.py 的独立 oracle 缝）。
 //
-// 契约（消费者是 tests/test_04_eval.py::saba_dump / compare_bone_dumps.py，见 .scratch/cli-bake-pipeline/plan.md §12）：
+// 契约（消费者是 tests/test_04_eval.py::saba_dump / compare_bone_dumps.py）：
 //
 //   saba_dump --pmx <path> --vmd <path> --start <int> --end <int> --out <path> [--no-ik]
 //

@@ -1,7 +1,6 @@
 # vendored Alembic 1.8.12（ABC / Ogawa 写出与读回）
 
-票 07（ABC 导出）自带这个第三方库：**用官方 SDK，不自研书写器**（决策与证据见
-`.scratch/cli-bake-pipeline/plan.md` §11 与 `.scratch/cli-bake-pipeline/recon/abc-recon.md`）。
+票 07（ABC 导出）自带这个第三方库：**用官方 SDK，不自研书写器**。
 
 | 项 | 值 |
 |---|---|

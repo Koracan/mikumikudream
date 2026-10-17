@@ -13,7 +13,7 @@ MikuMikuDance 界面里手工导出的**相机**动作，**不是第三方资产
 * 判「这两份只含相机段」用**我们自己的读取器**：
   `mmdm camera_dump --motion <file> --output <jsonl> --rewrite <out.vmd>` ⇒ 必须 rc=0、自报
   `1 light / 1 self shadow / 0 IK / 0 bone / 0 morph`、且 `--rewrite` 产物与源**逐字节相同**。
-  它带失败的一侧：对**带骨段**的动作**点名拒绝**（`an MMD camera action is camera-only`）。
+  它带失败的一侧：对**带骨段**的动作**点名拒绝**（`an MMD camera action holds nothing but camera keys`）。
 * 守门与消费者：`tests/test_48_ingest_witnesses.py`（本目录的门槛，只读仓库内的字节）；
   `tests/test_{04c,17,23,24,32,34,36}*.py` 读的也是**库内**这一份。
 

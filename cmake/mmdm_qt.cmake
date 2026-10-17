@@ -1,6 +1,6 @@
 # 票 12 拥有：把钉死的 Qt 接进构建（获取那一半在 tools/fetch_qt.bat）。
 #
-# 三条纪律，每条都有一条能失败的路（验收记录见 .scratch/gui-motion-editing/issues/12-*.md）：
+# 三条纪律，每条都有一条能失败的路：
 #
 #   1) **没设 MMDM_QT_ROOT ⇒ GUI 整体跳过（default OFF）**，并打印一行 [INFO] 说明为什么跳过。
 #      没有 Qt 的机器上 `tools\test.bat` 必须照样全绿，所以这里是「默认关」而不是「默认红」。

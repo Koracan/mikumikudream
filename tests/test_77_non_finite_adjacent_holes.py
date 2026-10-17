@@ -97,8 +97,7 @@ class TheSettlingReadingDoesNotEraseANonFiniteMeasurementTest(unittest.TestCase)
     世界（第二个实例是干净夹具；offset 只是把它们分开）。判据读 settling 那一行的
     「max per-step displacement」：那是步进器对每一颗动态刚体逐个 max_of 累加出来的数。
 
-    红臂 = 去掉 max_of 的那一句（NaN 留下来）= 回到三目表达式的行为；先红原文见
-    .scratch/physics-structure/evidence/nonfinite-gates.md 第三节。
+    红臂 = 去掉 max_of 的那一句（NaN 留下来）= 回到三目表达式的行为。
     """
 
     @classmethod

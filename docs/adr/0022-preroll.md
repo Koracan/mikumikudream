@@ -76,7 +76,7 @@
 
 正文那段「预滚参数的形状（Profile 字段与覆写）」讲的是一件更一般的事的预滚那一半：Profile 的字段由 Profile 说了算。这条修订补上子步数那一半：同一个具名 Profile 在所有入口必须给出同一个离散化。
 
-原来的形状：`dump_bones` 把默认写死成 1、GUI 写死成 2，而 `bake` / `physics_probe` / `eval_probe` 用 `profile.substeps`。同一份 Profile 走两个入口就是两个物理离散化，而 `profiles/stable.json` 的 notes 自己写着换了 N 就不要指望逐帧一致（实测：miku + `bow.vmd` 0..120 上 `dump_bones --profile stable` 与 `--substeps 2` 有 8591/24926 条 (帧,骨) 矩阵不同、世界位置最坏 0.986421 单位 @(f27, idx21)：`.scratch/physics-structure/evidence/substeps-default-divergence.md`）。
+原来的形状：`dump_bones` 把默认写死成 1、GUI 写死成 2，而 `bake` / `physics_probe` / `eval_probe` 用 `profile.substeps`。同一份 Profile 走两个入口就是两个物理离散化，而 `profiles/stable.json` 的 notes 自己写着换了 N 就不要指望逐帧一致（实测：miku + `bow.vmd` 0..120 上 `dump_bones --profile stable` 与 `--substeps 2` 有 8591/24926 条 (帧,骨) 矩阵不同、世界位置最坏 0.986421 单位 @(f27, idx21)）。
 
 今天：不给 `--substeps` 时 N 取 Profile 自己的默认，`dump_bones` 在加载 Profile 之后取 `loaded.profile.substeps`；GUI（窗口 / 时间轴 / gizmo）用 `TimelineRequest.substeps <= 0` 表示没点名，由 `timeline.cpp`（会话那一层）取 Profile 的默认，会话记的是有效 N，所以写出去的工程文件里是真的那个数。票面说 `export_abc`「同病」已不成立：它出生那版就走 `profile.substeps`（那个 `int substeps = 1` 是没有 Profile 那一路），这条改动一行都没碰它。
 

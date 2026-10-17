@@ -11,7 +11,7 @@
 # （历史一个字节都不动：这 30 个文件的 blob 本来就是 LF）。
 * text eol=lf
 
-# 被记账的字节必须有**确定的行尾**（ADR-0016；机制表见 .scratch/eol-policy/spec.md）。
+# 被记账的字节必须有**确定的行尾**（ADR-0016）。
 #
 # 为什么是 `text eol=crlf` 而不是 `-text`：`-text` 保的是 **blob**，而这些文件的 blob 里是 LF ——
 # 于是工作树会变成 LF，采集器那套 CRLF 假设、以及

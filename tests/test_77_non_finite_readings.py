@@ -93,8 +93,7 @@ class ANonFiniteMeasurementIsVisibleTest(unittest.TestCase):
 #: 缝的形状：把非有限值喂进**写回那一端的输入本身** —— 一颗 mode 1（physics）刚体的静置**朝向**
 #: （欧拉角）在 PMX 字节里是 NaN。改的是夹具的**副本**，原资产一个字不动。
 #:
-#: 为什么只有这一处形状能到写回那一端（另外三条路都实测过，见
-#: .scratch/physics-structure/evidence/nonfinite-gates.md）：
+#: 为什么只有这一处形状能到写回那一端（另外三条路都实测过）：
 #:   * --corrupt_nan 1 改的是 rigid_bodies[0]，而本夹具的 body 0 是**模式 0**（骨骼驱动）：
 #:     end_frame 里模式 0 直接 continue（物理不反向写）⇒ 那个 NaN 到不了写回那一端。票面
 #:     「这一版 --corrupt_nan 注入的 NaN 到不了回写那一端」的实测因此成立（下面也复现它）。

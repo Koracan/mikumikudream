@@ -698,7 +698,7 @@ class PrerollFaithfulnessTest(unittest.TestCase):
 class ProfileIdentityTest(unittest.TestCase):
     """T05：会话把**解析结果的身份**（路径 + sha256）交给导出 —— 窗口里用的就是导出的那一份。
 
-    构造就是证据里那一条（.scratch/physics-structure/evidence/profile-identity-hole.md）：仓库那份
+    构造就是证据里那一条：仓库那份
     profile 的副本，只差 gravity = [0, -50, 0]，name 仍然是 'stable'。今天窗口用这一份
     （origin=file-path），导出却按**名字**重新解析到仓库那份（gravity -98）—— 两条路都自称
     profile=stable，没有一步报错。这条判据把"窗口的那一份"与"导出的那一份"钉成同一批字节。

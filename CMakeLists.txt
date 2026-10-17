@@ -1,6 +1,5 @@
 # MikuMikuDream 顶层构建入口（票 01 拥有）。
-# 约定见 .scratch/cli-bake-pipeline/plan.md §2/§3：模块目录用存在性检查注册，
-# 每个模块自带 CMakeLists.txt，顶层不碰别人的目录。
+# 模块目录用存在性检查注册，每个模块自带 CMakeLists.txt，顶层不碰别人的目录。
 cmake_minimum_required(VERSION 3.20)
 
 project(MikuMikuDream VERSION 0.1.0 LANGUAGES CXX)

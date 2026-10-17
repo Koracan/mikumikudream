@@ -23,10 +23,9 @@ saba 是我们的库、而且我们会分发它。
 - ADR-0002 已于 2026-09-28 修订：IO 的读侧交 vendored nanoem（MIT，commit 钉死
   `30acffaa29f5d2eb9e997d69418f2e4b97b5894f`，只取上游 `nanoem/` 子目录），写侧自研。
   「求值器以 saba 为起点改写」这一点未变，但 saba 本身不再是一个被 vendor、被链接、被分发的依赖。
-  证据链：ADR-0002 的「修订」段、`.scratch/cli-bake-pipeline/recon/nanoem-recon.md`、
-  `third_party/nanoem/PROVENANCE.txt`。
+  证据链：ADR-0002 的「修订」段、`third_party/nanoem/PROVENANCE.txt`。
 - saba 现在只是测试期 oracle：一个跑在我们仓库之外、不随我们分发的独立可执行文件
-  （`saba_dump.exe`，由 oracle 流程手工调用；见 `.scratch/cli-bake-pipeline/plan.md` §12）。
+  （`saba_dump.exe`，由 oracle 流程手工调用）。
   本仓库里没有任何 saba 源码。既然我们自己不分发它，它的许可（以及它自己 vendored 的
   glm / spdlog / sol2+lua / imgui / stb / tinyxfileloader）就不产生我们的分发义务。
 - MikuMikuFormats 只是只读参考：读的是 MMDBridge 里别人目录下的

@@ -46,8 +46,8 @@
 
 * **判"字节"的检查必须落在有确定行尾规则的路径上**（判据：`git check-attr text eol -- <path>` 里 `text` 不许 `unspecified`，且 `text` 为 `set` 时 `eol` 必须是 `lf`/`crlf`）。守卫与"被记账路径清单"在 `tools/check_recorded_bytes_eol.py`；清单是手维护的（新增一口 pin 不会自动进清单，这一点在守卫的 docstring 里明写）。
 * 改一个被钉住字节的文件之前先查它被什么钉着（部署配方 / 入库 provenance），改完把另一边跟上（`docs/agents/test-disciplines.md` 的既有条目）。
-* **跨平台产物一致今天不做**：CRLF 口径是"确定但平台相关"，要"同一个 bake 在任何平台产出逐字节相同的 `manifest.json`"就得把被钉成 CRLF 的那些值一次性重记（`.scratch/eol-policy/issues/05-cross-platform-product-agreement.md`，本票不开工）。
-* 本次落地是零迁移：只加/改规则文件，不动一个字节的 blob（证据见 `.scratch/eol-policy/issues/01-*.md` 的 Comments 与实现轮回报）。
+* **跨平台产物一致今天不做**：CRLF 口径是"确定但平台相关"，要"同一个 bake 在任何平台产出逐字节相同的 `manifest.json`"就得把被钉成 CRLF 的那些值一次性重记（不开工）。
+* 本次落地是零迁移：只加/改规则文件，不动一个字节的 blob。
 
 ## 已知边界（写清楚，别当没有）
 
