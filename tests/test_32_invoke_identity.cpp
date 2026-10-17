@@ -9,6 +9,7 @@
 #include "io/vmd_reader.h"
 #include "operators/registry.h"
 #include "operators/session_decls.h"   // 那一族动作的算子面（声明表本身，不是这里抄的一份名单）
+#include "registration/registration.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -257,6 +258,9 @@ void operator_declarations(const std::string& model_path, const std::string& mot
 }  // namespace
 
 int main(int argc, char** argv) {
+    //   产品注册表从这里来（与两个前端同一处）：清单装一次，那个名字下有什么由组合根说，而不是由
+    //   "这个器械恰好整档链了哪几个库"说。
+    mmdm::install_the_operators_or_stop();
     if (argc != 13) {
         std::printf("usage: %s <model.pmx> <motion.vmd> <outdir> <bone> <frame> <tx> <ty> <tz> <qx> <qy> <qz> <qw>\n"
                     "       (12 arguments after the program name; this binary never guesses asset paths)\n",

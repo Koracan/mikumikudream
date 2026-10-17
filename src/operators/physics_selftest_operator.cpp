@@ -249,7 +249,3 @@ Operator make_physics_selftest_operator() {
 }
 
 }  // namespace mmdm
-
-namespace {
-const bool k_physics_selftest_registered = mmdm::add_operator(mmdm::make_physics_selftest_operator());
-}  // namespace

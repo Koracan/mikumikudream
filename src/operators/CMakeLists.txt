@@ -12,6 +12,8 @@ add_library(mmdm_operators STATIC
   # 会话上那些动作与四条点名读数的**唯一**声明表 + 照它注册的那些算子（一条动作一个算子）；
   # 机读出口报的名字与那一句话也出自它。住前端那一侧就是让一个前端拥有所有人共用的形状。
   session_decls.cpp
+  # 本模块的算子清单（version / physics_selftest / content_digest）：组合根照它装一次。
+  operator_list.cpp
 )
 
 mmdm_apply_common_settings(mmdm_operators)

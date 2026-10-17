@@ -35,6 +35,7 @@
 #include "gui/shell.h"
 #include "gui/timeline_panel.h"
 #include "gui/usage_text.h"
+#include "registration/registration.h"
 #include "report/digest.h"
 #include "physics/physics_profile.h"
 
@@ -117,6 +118,9 @@ HelpRequest parse_help_request(const std::vector<std::string>& args)
 
 int main(int argc, char** argv)
 {
+    //   第一句就是它：这一层读注册表的每一条路（入口表、--help、--api-json、控制端口、脚本出口）都
+    //   排在装完之后，于是"这一版有什么"只有一个答案。
+    mmdm::install_the_operators_or_stop();
     const std::vector<std::string> args(argv + 1, argv + argc);
 
     //   入口名 + 参数表（新形态）。放在 --help 之前：入口自己的 "--help" 要渲染**它**那张表，

@@ -162,7 +162,3 @@ Operator make_ik_graph_from_model_operator() {
 }
 
 }  // namespace mmdm
-
-namespace {
-const bool k_ik_graph_from_model_registered = mmdm::add_operator(mmdm::make_ik_graph_from_model_operator());
-}  // namespace

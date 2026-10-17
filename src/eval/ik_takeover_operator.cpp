@@ -449,7 +449,3 @@ Operator make_ik_takeover_operator() {
 }
 
 }  // namespace mmdm
-
-namespace {
-const bool k_ik_takeover_registered = mmdm::add_operator(mmdm::make_ik_takeover_operator());
-}  // namespace

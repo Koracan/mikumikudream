@@ -419,7 +419,3 @@ Operator make_timeline_dump_operator() {
 }
 
 }  // namespace mmdm
-
-namespace {
-const bool k_timeline_dump_registered = mmdm::add_operator(mmdm::make_timeline_dump_operator());
-}  // namespace

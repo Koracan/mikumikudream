@@ -795,7 +795,3 @@ Operator make_generate_fixtures_operator() {
 
 }  // namespace fixtures
 }  // namespace mmdm
-
-namespace {
-const bool k_generate_fixtures_registered = mmdm::add_operator(mmdm::fixtures::make_generate_fixtures_operator());
-}  // namespace

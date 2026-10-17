@@ -648,7 +648,3 @@ Operator make_internal_ik_operator() {
 }
 
 }  // namespace mmdm
-
-namespace {
-const bool k_internal_ik_registered = mmdm::add_operator(mmdm::make_internal_ik_operator());
-}  // namespace

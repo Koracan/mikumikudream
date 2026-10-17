@@ -257,7 +257,3 @@ Operator make_fk_to_ik_operator() {
 }
 
 }  // namespace mmdm
-
-namespace {
-const bool k_fk_to_ik_registered = mmdm::add_operator(mmdm::make_fk_to_ik_operator());
-}  // namespace

@@ -857,7 +857,3 @@ Operator make_eval_probe_operator() {
 }
 
 }  // namespace mmdm
-
-namespace {
-const bool k_eval_probe_registered = mmdm::add_operator(mmdm::make_eval_probe_operator());
-}  // namespace

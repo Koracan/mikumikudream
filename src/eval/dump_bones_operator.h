@@ -4,8 +4,8 @@
 //   实现。
 //
 //   为什么分成两处：这一半要 eval / io / physics 那一层，而"一个名字两条路"这件事要那个名字与那张
-//   表（它们住在算子层）。两半在算子层的注册那一步装成**同一个名字**下的那一条算子（见
-//   src/operators/session_decls.cpp 里装配那一段），所以这个头文件是两者之间唯一的交代。
+//   表（它们住在算子层）。这个头文件是两者之间唯一的交代：两半在安装期按名字合成**同一个名字**下
+//   的那一条算子（见 src/registration/registration.h 里那个安装入口）。
 #pragma once
 
 #include "operators/registry.h"
@@ -15,5 +15,10 @@ namespace mmdm {
 //   无头那条路：命令行（mmdm dump_bones --flags ...）与 Python 出口的 execute_operator 走的就是它。
 //   参数表不在这里（一个名字一张表：它在声明表那一行）。
 OperatorResult dump_bones_execute(const Params& params);
+
+//   这一半作为**一份声明**交出去（eval 那份清单里的最后一条）：名字 + execute + 它自己的 flag
+//   适用域，别的格子是空的 —— 那些由同一名字的交互那一半给。名字写在两半里是这件事的代价（合成
+//   按名字做），而两半都交同一条路是不可能的：合成那一步会把重复的那条路报成问题。
+Operator dump_bones_headless_half();
 
 }  // namespace mmdm

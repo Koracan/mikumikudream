@@ -55,7 +55,3 @@ Operator make_version_operator() {
 }
 
 }  // namespace mmdm
-
-namespace {
-const bool k_version_registered = mmdm::add_operator(mmdm::make_version_operator());
-}  // namespace

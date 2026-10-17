@@ -1,0 +1,20 @@
+#  组合根那一个库：模块表 + 安装入口（见 src/registration/registration.h）。
+#
+#  它链每一个模块，因为"这张表上有哪九个模块"就是那九条边写下来的事实；别的库一条边都不许指向它
+#  （实现库不知道注册表长什么样），它也**不**进 MMDM_MODULE_LIBS：那份列表是"产品模块"，而这一层
+#  只是把它们装一次。
+add_library(mmdm_registration STATIC
+  registration.cpp
+)
+
+mmdm_apply_common_settings(mmdm_registration)
+
+target_include_directories(mmdm_registration PUBLIC "${CMAKE_SOURCE_DIR}/src")
+
+get_property(MMDM_MODULE_LIBS GLOBAL PROPERTY MMDM_MODULE_LIBS)
+target_link_libraries(mmdm_registration PUBLIC mmdm_operators ${MMDM_MODULE_LIBS})
+
+#  要求"完整的产品注册表"的器械：注册只有上面那一处，它们照实链它 —— 于是"注册表里有什么"不再取决
+#  于某个库有没有被整档链进来。
+target_link_libraries(motion_edit_invoke_identity_test PRIVATE mmdm_registration)
+target_link_libraries(operator_answer_carries_data_test PRIVATE mmdm_registration)

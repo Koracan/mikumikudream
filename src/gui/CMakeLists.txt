@@ -47,7 +47,9 @@ endif()
 target_link_libraries(mmdm_gui PRIVATE Qt6::GuiPrivate)
 
 set(MMDM_GUI_ALL_LIBS mmdm_operators ${MMDM_MODULE_LIBS})
-target_link_libraries(mmdm_gui PRIVATE ${MMDM_GUI_ALL_LIBS})
+# mmdm_registration 单独一条（与命令行那个程序同一处）：注册表从清单长出来，这个前端也在 main() 的
+# 第一句装一次。
+target_link_libraries(mmdm_gui PRIVATE mmdm_registration ${MMDM_GUI_ALL_LIBS})
 if(MSVC)
   foreach(lib IN LISTS MMDM_GUI_ALL_LIBS)
     target_link_options(mmdm_gui PRIVATE "/WHOLEARCHIVE:$<TARGET_FILE:${lib}>")

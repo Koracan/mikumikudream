@@ -515,10 +515,3 @@ Operator make_motion_restore_record_operator() {
 }
 
 }  // namespace mmdm
-
-namespace {
-const bool k_motion_set_key_registered = mmdm::add_operator(mmdm::make_motion_set_key_operator());
-const bool k_motion_delete_key_registered = mmdm::add_operator(mmdm::make_motion_delete_key_operator());
-const bool k_motion_restore_record_registered =
-    mmdm::add_operator(mmdm::make_motion_restore_record_operator());
-}  // namespace

@@ -505,7 +505,3 @@ Operator make_export_abc_operator() {
 }
 
 }  // namespace mmdm
-
-namespace {
-const bool k_export_abc_registered = mmdm::add_operator(mmdm::make_export_abc_operator());
-}  // namespace

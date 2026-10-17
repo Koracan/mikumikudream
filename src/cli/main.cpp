@@ -4,6 +4,7 @@
 #include "cli/session_host.h"   // --session 那一条手势（命令行自己的入口，不是算子）
 #include "core/switch.h"        // 开关型参数的规范文本：判定那一处与写回那一处是同一张表
 #include "operators/registry.h"
+#include "registration/registration.h"
 #include "runtime/data_dirs.h"
 
 #include <algorithm>
@@ -332,6 +333,9 @@ int run_data_dir_command() {
 }
 
 int main(int argc, char** argv) {
+    //   第一句就是它：读注册表的每一条路（含 --help 与 --api-json 与 -b）都排在装完之后，于是
+    //   "这一版有什么"只有一个答案，而不再是"哪个目标文件恰好没被裁掉"。
+    mmdm::install_the_operators_or_stop();
     const std::vector<std::string> args(argv + 1, argv + argc);
     if (args.empty()) {
         print_usage(std::cout);

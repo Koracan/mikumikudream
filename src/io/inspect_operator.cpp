@@ -448,7 +448,3 @@ Operator make_inspect_operator() {
 }
 
 }  // namespace mmdm
-
-namespace {
-const bool k_inspect_registered = mmdm::add_operator(mmdm::make_inspect_operator());
-}  // namespace

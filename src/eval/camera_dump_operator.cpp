@@ -377,7 +377,3 @@ Operator make_camera_dump_operator() {
 }
 
 }  // namespace mmdm
-
-namespace {
-const bool k_camera_dump_registered = mmdm::add_operator(mmdm::make_camera_dump_operator());
-}  // namespace

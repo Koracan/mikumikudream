@@ -19,6 +19,7 @@
 #include "cli/api_json.h"
 #include "cli/embedded_python.h"
 #include "operators/registry.h"
+#include "registration/registration.h"
 
 #include <cstdio>
 #include <string>
@@ -99,6 +100,9 @@ const char kScript[] =
 }  // namespace
 
 int main() {
+    //   产品的注册表先装好（与两个前端同一处），这个器械自己那三条排在它后面 —— 于是"另加一条会
+    //   让谁变成什么样"判的是真的那一份注册表。
+    mmdm::install_the_operators_or_stop();
     //   ---- 注册表上那一份声明 ----
     check(mmdm::add_operator(make_instrument("answer_probe", true, kProbeData)) &&
               mmdm::add_operator(make_instrument("answer_probe_bad", true, "not one JSON object at all")) &&

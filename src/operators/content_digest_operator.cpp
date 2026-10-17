@@ -182,7 +182,3 @@ Operator make_content_digest_operator() {
 }
 
 }  // namespace mmdm
-
-namespace {
-const bool k_content_digest_registered = mmdm::add_operator(mmdm::make_content_digest_operator());
-}  // namespace

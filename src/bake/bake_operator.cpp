@@ -1360,7 +1360,3 @@ Operator make_bake_operator() {
 }
 
 }  // namespace mmdm
-
-namespace {
-const bool k_bake_registered = mmdm::add_operator(mmdm::make_bake_operator());
-}  // namespace

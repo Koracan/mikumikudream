@@ -124,7 +124,3 @@ Operator make_beat_schedule_operator() {
 }
 
 }  // namespace mmdm
-
-namespace {
-const bool k_beat_schedule_registered = mmdm::add_operator(mmdm::make_beat_schedule_operator());
-}  // namespace

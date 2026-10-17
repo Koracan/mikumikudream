@@ -393,7 +393,3 @@ Operator make_viewport_dump_operator() {
 }
 
 }  // namespace mmdm
-
-namespace {
-const bool k_viewport_dump_registered = mmdm::add_operator(mmdm::make_viewport_dump_operator());
-}  // namespace

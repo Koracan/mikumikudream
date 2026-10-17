@@ -53,6 +53,11 @@ add_subdirectory(src/operators)
 # 而它自己只链算子层那一侧那几个库（见 src/session/CMakeLists.txt）。
 add_subdirectory(src/session)
 
+# 组合根（一张模块表 + 一个安装入口）：它链上面每一个模块，所以必须在它们之后加进来；而它**不**进
+# MMDM_MODULE_LIBS —— 那条列表是"产品模块"，实现库一条边都不许指向这张表。两个程序与两个器械照自己的
+# 链接行显式链它（见各自那一份）。
+add_subdirectory(src/registration)
+
 # 在 add_subdirectory(src/cli) 之前把模块库列表取成普通变量（plan §2）。
 get_property(MMDM_MODULE_LIBS GLOBAL PROPERTY MMDM_MODULE_LIBS)
 add_subdirectory(src/cli)

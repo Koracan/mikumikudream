@@ -340,7 +340,3 @@ Operator make_abc_selftest_operator() {
 }
 
 }  // namespace mmdm
-
-namespace {
-const bool k_abc_selftest_registered = mmdm::add_operator(mmdm::make_abc_selftest_operator());
-}  // namespace

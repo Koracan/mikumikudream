@@ -1014,7 +1014,3 @@ Operator make_collapse_operator() {
 }
 
 }  // namespace mmdm
-
-namespace {
-const bool k_collapse_registered = mmdm::add_operator(mmdm::make_collapse_operator());
-}  // namespace

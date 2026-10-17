@@ -315,13 +315,14 @@ class TableLocationTest(unittest.TestCase):
         self.assertIn("mmdm::run_operator(", text, "the CLI must go through that single entry point")
 
     def test_every_guarded_operator_declares_its_flag_scope(self):
-        #   dump_bones 是一个名字两条路那一条：它的算子由**声明表那一行**装配（无头那一半的实现
-        #   仍住 src/eval/dump_bones_operator.cpp，判词仍住 src/core/flag_scope.cpp 唯一一处），
-        #   所以它那一行在这里读的是**装配那一处** —— 判的还是同一件事：这条算子自己声明了它的
-        #   flag 适用域（而不是由命令行那条路按名字查表）。
+        #   dump_bones 是一个名字两条路那一条：它那一份声明是**无头那一半**（实现与它自己的 flag
+        #   适用域都住 src/eval/dump_bones_operator.cpp，判词仍住 src/core/flag_scope.cpp 唯一一处），
+        #   另一条路的声明（名字、一句话、并集参数表与 poll）住在会话那张表那一行 —— 两半在安装期
+        #   按名字合成一条算子。所以这里读的是**那一半自己交出来的声明**：判的还是同一件事，这条
+        #   算子自己声明了它的 flag 适用域（而不是由命令行那条路按名字查表）。
         for path, factory in (("src/report/report_operator.cpp", "report_flag_scope_error"),
                               ("src/bake/bake_operator.cpp", "bake_flag_scope_error"),
-                              ("src/operators/session_decls.cpp", "dump_bones_flag_scope_error"),
+                              ("src/eval/dump_bones_operator.cpp", "dump_bones_flag_scope_error"),
                               ("src/physics/physics_probe_operator.cpp", "physics_probe_flag_scope_error")):
             text = self.read(path)
             self.assertIn("op.flag_scope_error = %s;" % factory, text,

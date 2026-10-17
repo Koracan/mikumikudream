@@ -861,7 +861,3 @@ Operator make_report_operator() {
 }
 
 }  // namespace mmdm
-
-namespace {
-const bool k_report_registered = mmdm::add_operator(mmdm::make_report_operator());
-}  // namespace

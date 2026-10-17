@@ -327,4 +327,14 @@ OperatorResult dump_bones_execute(const Params& params) {
     return result;
 }
 
+Operator dump_bones_headless_half() {
+    Operator op;
+    op.name = "dump_bones";
+    op.execute = dump_bones_execute;
+    //   它不接受哪些 flag 组合由这一半自己说：那条规则讲的是"无头那一跑"，而交互那条路对这几个参数
+    //   有它自己的具名拒绝。
+    op.flag_scope_error = dump_bones_flag_scope_error;
+    return op;
+}
+
 }  // namespace mmdm

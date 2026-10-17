@@ -16,7 +16,9 @@ target_compile_definitions(mmdm PRIVATE MMDM_VERSION="${PROJECT_VERSION}")
 
 set(MMDM_ALL_LIBS mmdm_operators ${MMDM_MODULE_LIBS})
 
-target_link_libraries(mmdm PRIVATE ${MMDM_ALL_LIBS})
+# mmdm_registration 单独一条：整档链接那一圈说的是"这批模块的目标文件一个都不许被裁掉"（那是它们自己的
+# 历史，去留不在这一处定），而注册表今天从清单长出来 —— 装一次拿到的就是全部。
+target_link_libraries(mmdm PRIVATE mmdm_registration ${MMDM_ALL_LIBS})
 
 if(MSVC)
   foreach(lib IN LISTS MMDM_ALL_LIBS)

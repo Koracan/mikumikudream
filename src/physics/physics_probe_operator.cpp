@@ -206,7 +206,10 @@ RestDiff diff_rest_origins(const RestOrigins& current, const RestOrigins& refere
     return out;
 }
 
+}  // namespace
 
+//   这一条算子的工厂在 mmdm 那一层是外部的：本模块的清单住在另一个翻译单元，它按名字取这一条（它
+//   用到的辅助函数仍留在这个文件里的匿名命名空间中）。
 Operator make_physics_probe_operator() {
     Operator op;
     op.name = "physics_probe";
@@ -1173,10 +1176,4 @@ Operator make_physics_probe_operator() {
     return op;
 }
 
-
-}  // namespace
 }  // namespace mmdm
-
-namespace {
-const bool k_physics_probe_registered = mmdm::add_operator(mmdm::make_physics_probe_operator());
-}  // namespace
