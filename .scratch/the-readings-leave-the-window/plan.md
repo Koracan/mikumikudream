@@ -37,7 +37,10 @@ base 提交：`dd14caa1`（main，工作树干净）。**前置已满足**：`.s
 - **05 landed**（main `f7d62971`）：`gizmo_dump` 成为内部算子；`--op` 可重复按我拍的口径落地（`OperatorParam` 第七格带缺省、`parse_params` 问声明、多值换行累积、api-json 未动）；11 个模块换启动器、4 行删掉（17/19/38/40），表 68 → **64** 键。我给 `test_34` 重锚到 **1**（06 搬视口半 + 05 搬手柄半，合并后实测）。
 - **docs 清理合入**（`72c75854`，用户在 `mmdm-wt-docs` 里做的，18 笔、只碰 `docs/`，ff 合入；ADR 0009/0012 里那两句"那两个入口"措辞仍在，归 08 改）。
 - **集成档（01+02+03+04+05+06+07+01b+docs）**：快档 `20261017T085513Z-fast-j8` = 2809/0 green、182 模块、**550** 次窗口启动（基线 1478 ⇒ **−928**，剩 37%）；自检档 386/0 green。
-- **08 待派**：删三条入口 + 把"判入口形状"的判据改到算子面（`test_88` 那 7 条、`test_16` 复参臂、`test_89` 声明面、`test_62`/`test_18` 残余臂）+ `--viewport-size` 上界裁定 + 两处 ADR 措辞。
+- **08 landed**（main `841348ee`）：三条入口离开窗口那个程序（入口表 15 → 12，`play_params`/`output_params` 跟着死），判入口形状的判据改判算子那句拒绝（5 条性质变了、其余只换启动器）；`--viewport-size` 的 16384 界搬进 `session/screenshot_limits.h` 一份、两族同判。表 64 → 64 键、15 行重锚。
+- **集成档（01–08 + 01b + docs）**：快档 `20261017T101812Z-fast-j8` = **2817/0 green**、182 模块、**476** 次窗口启动（基线 1478 ⇒ **−1002**，剩 32%）。
+- **09 / 10 待派**。
+- **08 待派（已过期）**：删三条入口 + 把"判入口形状"的判据改到算子面（`test_88` 那 7 条、`test_16` 复参臂、`test_89` 声明面、`test_62`/`test_18` 残余臂）+ `--viewport-size` 上界裁定 + 两处 ADR 措辞。
 
 ## 观测到、不归本批（记一笔，别在本批里"顺手修"）
 
@@ -46,6 +49,7 @@ base 提交：`dd14caa1`（main，工作树干净）。**前置已满足**：`.s
   - 票 07 那趟：`--help select_model` ⇒ 成形检查记了 **fail**（+2 unknown）；
   - 我在 `rm -rf build/test-tmp` 之后那一趟快档（`20261017T065908Z-fast-j8`）：`test_84_api_json_exit.TheDeclaredSetsAreTwoWayTest.test_every_operator_documents_exactly_the_parameters_it_declares`（operator=`ik_takeover_probe`）⇒ `NotJudged`，整趟 **no-verdict**（`rc=7`）。
   ADR-0043 的口径是"短读数落 NotJudged"⇒ 第二处的行为对、第一处（记 fail）**不对**；两处都说明"读回来的字节会短"这件事在负载下有真实的成因，重取虽消失但**不许当 flaky**。
+- **并行两棵树撞在同一个临时根上**：`tests/test_tools_mise_clean.py:39` 的 `TMP = %TEMP%/mmdm-mise-clean` 是**进程全局**的，不随树走 ⇒ 两条树同时跑同一档位时，`CleanOrphanWindowSweepTest` 3 条 error（`FileNotFoundError` 在另一个进程刚删掉的 staged 副本上）。我在 08 的树里撞到、单独跑该模块 27/27 绿。**不归本批修**（与 01b 修的跨模块 scratch 依赖是同一族病，只是这次跨的是树）。
 - **跨模块 scratch 依赖**：`test_141_a_run_keeps_no_window` 借了 test_99 的 `setUpModule` 建的目录与 staged 包 ⇒ 全新树 6 条 error（已在 01b 修）。
 - **本 feature 的真基线**（main `a6d6b2bc`）：快档 **2805 例 / 1478 次窗口启动**（176 模块）、全量档 **3220 例 / 1648 次**（193 模块）、自检档 386 例。旧 commit message 里的 "2800" 是更早那一跑的数字。
 

@@ -15,7 +15,17 @@
 - `test_88_viewport_entries` 里那 7 条判"**入口那一句拒绝的形状**"的臂（`test_the_text_is_the_entry_shaped_one`、`test_a_value_the_entry_cannot_use_is_refused_in_the_same_shape` 的 5 个子例、`test_a_value_the_entry_can_use_is_not_refused_that_way`）：它们读的是 `[FAIL] entry '<名>' …; nothing was done` 这句话，没有入口的宿主说不出 —— 入口一删，这七条要么改成读算子那句拒绝、要么跟着入口一起退休。**期望值只在这一处改**。
 - **一处行为的净变化要一并裁定**：`--viewport-size` 的上界（`kMaxScreenshotSide = 16384`）是截图自己的事实，06 没把它进口（算子里是自己的一条 1000000 整数上限）⇒ 在 16385…1000000 之间"旧入口拒、新算子收"。入口删掉之后这是**产品行为的净变化**：要么算子也收 16384、要么在算子自己的 help 里把"这个界属于截图那件事、这条读数没有它"写成一句可读的话。两条都是可判的，选哪条这一票拍。
 
-**Status:** ready-for-agent
+**Status:** landed（main `841348ee`，一笔；rebase 到 main 无冲突）。
+
+**技术 lead 的独立复核**：
+- **三条入口真没了**：我用 `gui_environment()` 那套环境自己跑了一遍 —— `--help` 清单里三个名字都不在（`timeline_window` / `viewport_render` / `gizmo_window` 都还在），`mmdm_gui --help <三名>` 一律 **rc=2**；同一批名字在 `mmdm` 那一侧 `--help <名>` **rc=0**、照样能点名调用。入口表 15 → **12** 行，`param_groups.h` 里 `play_params` / `output_params` 两份声明**消失**。
+- **`--viewport-size` 的裁定我认**：界搬进 `src/session/screenshot_limits.h`（一份 `constexpr`），`gui/screenshot.h` 成薄壳只 include，两个算子读同一个符号 ⇒ 16385..1000000 两族都拒。判据判的是**行为**（16384 收且写出产物、16385 rc=2 且点名那个界、不留产物），不是 help 里那句话。选"算子也收 16384"也对：删入口不该顺手改产品收不收一个尺寸。
+- **两处 ADR 措辞**逐字看过：`timeline_dump`（命令行那个程序的内部算子）与 `timeline_probe`（窗口那个程序的一条内部入口）——事实对了，没记历史。
+- **账面**：预算与理由 64 → **64** 键，15 行数值变化与它报的逐条一致（合计 476），理由按删完之后的事实重写、类词未动。
+- **判据性质变了那 5 条我逐条读过**：`test_88` 三条（入口那句 → 算子那句；5 个子例同改；"两个面读同一份声明"改成算子 `viewport_dump` 对入口 `viewport_render`，反证换成摘一个成员 / 翻一次 state）、`test_89` 两条（新 `TheReadingsDeclareTheSameTiersTest` 仍判**两向**的"整层 / 半份要理由 / 一层不接要理由"，只是改成读算子侧参数表；"两个名字都能用"改判"只剩算子那个名字"）。没有一条被放宽成"能跑就行"。
+- **我自己跑的档位**：build 绿、自检档 **386/0 green**；快档那一趟撞到 `test_tools_mise_clean` 3 条 error（`%TEMP%/mmdm-mise-clean` 是进程全局根，与并行那棵树撞了，单独跑该模块 27/27 绿）—— 记进计划的观测段，不是本票改动。集成档（main，含 08）快档 `20261017T101812Z-fast-j8` = **2817/0 green**、182 模块、**476** 次窗口启动。
+
+**留给票 09 的**：`WINDOW_HOST_REASONS` 里 `[interface-entry]` 那句类定义仍点名三个已删的入口名（类词瘦身是 09 的）；`gui_entries_support.py` 的 `GROUP_CALL` 仍列 `play_params` / `output_params`（读者词汇表，09 一并看）。
 
 - [ ] 那三条入口与其参数声明从窗口那个程序里删掉；同一件事不再有两份声明、两份解析、两份拒绝文本。
 - [ ] 随之死掉的参数组删掉（先确认全仓没有别的读者）。
