@@ -728,12 +728,11 @@ os._exit(4)
 #: 为什么要注入：这两条路在真实模块里就是「交完清单之后、跑用例之前」死掉，而那条缝没有别的
 #: 构造办法 —— 注入的是**死法**，判据判的仍然是 runner 对这一死法的记录。
 NORMAL_EXIT_AFTER_THE_SCENE = (
-    "    scene.start(payload)\n    if drift:",
+    "    scene.start(payload)\n",
     "    scene.start(payload)\n"
     "    #   反证臂：清单已经交出去了，然后这一块走**普通退出**这条路死掉。\n"
     "    import sys as _the_arm\n"
-    "    _the_arm.exit(7)\n"
-    "    if drift:")
+    "    _the_arm.exit(7)\n")
 
 #: 反证臂：这一块**一起来就死**（连自己那份现场都还没开出来）—— 注入到 worker 的第一行。
 DIES_AT_ITS_VERY_START = (
@@ -744,11 +743,10 @@ DIES_AT_ITS_VERY_START = (
     "    index, total = parse_shard(args._shard)")
 
 UNCAUGHT_AFTER_THE_SCENE = (
-    "    scene.start(payload)\n    if drift:",
+    "    scene.start(payload)\n",
     "    scene.start(payload)\n"
     "    #   反证臂：清单已经交出去了，然后这一块抛一个**没人接的异常**。\n"
-    "    raise RuntimeError(\"this block dies right after it handed back its case list\")\n"
-    "    if drift:")
+    "    raise RuntimeError(\"this block dies right after it handed back its case list\")\n")
 
 
 class ADeadBlockLeavesAReadableSceneTest(unittest.TestCase):

@@ -28,6 +28,7 @@ from test_readings_model import (
     TXT_HEADER_START,
     TXT_ROWS_START,
     TXT_ROW_RE,
+    TXT_ROW_SHAPES,
     _blank_readings,
     _clip,
     _file_record,
@@ -191,13 +192,16 @@ def _txt_row(line):
     kind = MARK_KIND.get(mark.group("mark"))
     if kind is None:
         return None
-    match = TXT_ROW_RE[kind].match(line)
-    if not match:
-        return None
-    groups = match.groupdict()
-    fields = dict((key, value) for key, value in groups.items() if value is not None)
-    fields["elapsed_text"] = groups.get("elapsed")
-    return kind, fields
+    #   [PERF] 这条通道有两个生产者（一块超目标 / 整趟的工作量），所以它的标记下有**多种形状**；
+    #   其余每一个标记仍然只有一种。哪几种、按什么顺序试，只在 TXT_ROW_SHAPES 那一处说。
+    for regex in TXT_ROW_SHAPES.get(kind, (TXT_ROW_RE[kind],)):
+        match = regex.match(line)
+        if match:
+            groups = match.groupdict()
+            fields = dict((key, value) for key, value in groups.items() if value is not None)
+            fields["elapsed_text"] = groups.get("elapsed")
+            return kind, fields
+    return None
 
 
 # ============================ load_run ============================

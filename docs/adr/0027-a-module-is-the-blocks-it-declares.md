@@ -70,6 +70,36 @@ sorts each block's members before hashing them. Otherwise a declaration that hap
 them in a different order each call (iterating a set does this) would be reported as drift, when
 order has no effect on which cases the block runs at all.
 
+## Amendment: the plan is made once per run (2026-10-17)
+
+Read as written, *each block's worker recomputes the partition* made the whole tier's planning be paid once
+per block, and the answer never changed between blocks. On the reading the fast tier is judged by (182
+modules, 192 blocks) `plan_blocks()` cost about 0.48 s inside every block -- a bare interpreter (0.14 s),
+importing the runner (0.16 s), importing and asking the three modules that declare blocks (0.18 s) -- roughly
+92 s of the run's work, for an answer the parent already had.
+
+A block needs exactly one thing out of that recomputation: **"is the case list I am about to run still the
+case list the parent planned?"** Two cheaper facts now answer it, and the block derives both itself:
+
+- **the sources did not move.** The parent hands the block a digest of the collected modules as they were
+  when it planned (each module's name, size and mtime); the block recomputes it -- a directory scan plus one
+  stat per file, ~5 ms -- and is red and named ("the sources changed while the run was going") when it
+  disagrees. This is *stronger* than the item count it replaces: an edit to any collected test module between
+  planning and the block start is caught, not only edits that change how many blocks a module has.
+- **its own module's declaration still says the same thing.** The block asks the declaration of *its own
+  module* and compares its digest with the parent's. That is where a declaration depending on run-time state
+  is caught, and it is caught for every module that declares blocks, by that module's own blocks.
+
+One thing is weaker, deliberately: a plan whose item count disagrees is no longer reported as one arithmetic
+mismatch by every block ("the plans do not line up"). For an unchanged tree that mismatch cannot arise any
+more (the parent's count is consistent by construction); for a changed tree the same situation is now named
+twice -- by the block's sources digest, and, for a declaration that moved, by that module's own drift digest.
+Nothing about *which cases a block runs* is taken on trust: the parent still names the item, and the block
+still proves it from the tree.
+
+The parent keeps `plan_items()` (it is what hands out work), and it is the only caller of `plan_blocks()`
+now; the worker imports neither.
+
 ## Scheduling
 
 A plan item is `(module, block)`. Blocks are tasks in the **same** work pool, so peak

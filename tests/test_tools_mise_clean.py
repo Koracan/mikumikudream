@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SELF-TEST-MODULE: mise run clean -- it judges the entry point that deletes things, not the product
 """`mise run clean`（mise-tasks/clean.py）自己的契约：白名单、dry run 默认、两条安全闸。
 
 假仓库里跑的是**真的**入口脚本，配一棵假 `.dsh/`（白名单条目 + 现场垃圾）与一棵假 `build/`

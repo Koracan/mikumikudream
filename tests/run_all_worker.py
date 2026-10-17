@@ -16,7 +16,7 @@ from run_all_collect import (COLD_START_COMMAND_SAMPLE, DEFAULT_PATTERN, FOREIGN
                              TimedTextResult, WINDOW_BINARY_NAME, case_name, guarded_suite,
                              class_id, holder_cases, iter_cases, module_names, module_suite,
                              subtest_of, tier_modules, transcript_of)
-from run_all_plan import declaration_of, partition_digest, partition_problems, plan_blocks
+from run_all_plan import (declaration_of, partition_digest, partition_problems, sources_digest)
 from run_all_report import flat_reason, reason_first_line
 from run_all_subtree import subtree_line, this_block_is_held
 
@@ -368,7 +368,7 @@ def plan_items(base, plans):
 def partition_drift(module_name, expected, outcome):
     """worker 自己再算一遍分块，与父进程交给它的那一份逐字核对（摘要不同 = 漂移）。
 
-    漂移要红并点名：一份划分在规划阶段算两次而两次不同，说明它依赖了运行时状态
+    漂移要红并点名：同一个模块的划分在两个进程里算出来不同，说明它依赖了运行时状态
     （文件、环境变量、时钟……），于是「这一块跑哪些用例」这件事本身是随机的。
     """
     mine = partition_digest(module_name, outcome["blocks"])
@@ -393,32 +393,49 @@ def worker_main(args):
     scene = SceneWriter(args._report, args._run)
     scene.begin()
     #   pattern 覆盖时父子算的是**同一份**收集集：worker 走 pattern 收集，否则走档位收集。
-    #   否则块数会不一致，既有代码会当场报 the plans do not line up。
     pattern = args.pattern or DEFAULT_PATTERN
     base = module_names(pattern) if args._pattern_override else tier_modules(pattern, args.tier)
-    #   块数由声明固定：worker 走的是**父进程同一条**规划路径，所以它算出来的项数必须一样。
-    plans = plan_blocks(base)
-    items = plan_items(base, plans)
-    if total != len(items):
-        # 父进程与子进程的模块表必须一模一样，否则“第 i 个”会指到别的模块上。
-        print("[FAIL] the plans do not line up: the parent says %d block(s) in total, this process"
-              " computed %d (did somebody change the modules in tests/ while the run was in progress?)"
-              % (total, len(items)), file=sys.stderr)
+    #   **规划只做一次**，就是父进程那一趟（ADR-0027 那一节）。块这一侧不再把整个档的划分重算一遍：
+    #   那件事要一个解释器加 import 那几个声明模块，每块 0.48 s，而答案父进程已经有了。块改做两件便宜
+    #   的事 —— 核对**规划所依据的那批源码**没变（一次目录扫 + 每份一次 stat），以及问**自己这个模块**
+    #   的声明（漂移那一笔，它本来就是按块算的）。
+    if total < index:
+        print("[FAIL] --_shard %d/%d is out of range (the parent handed out %d block(s))"
+              % (index, total, total), file=sys.stderr)
         return 2
-    if index > len(items):
-        print("[FAIL] --_shard %d/%d is out of range (computed %d block(s))" % (index, total, len(items)),
-              file=sys.stderr)
+    name, block_name = (args._module or "").strip(), (args._block or "").strip()
+    if not name or not block_name:
+        print("[FAIL] this block was not told what to run (--_module %r, --_block %r): the parent names"
+              " the item, the worker only checks it" % (args._module, args._block), file=sys.stderr)
         return 2
-    item = items[index - 1]
-    name, block_name = item["module"], item["block"]
-    if args._block and args._block != block_name:
-        print("[FAIL] --_block %s is not the block this process computed for item %d (%s / %s)"
-              % (args._block, index, name, block_name), file=sys.stderr)
+    if name not in base:
+        print("[FAIL] --_module %s is not one of the %d module(s) this run collects"
+              % (name, len(base)), file=sys.stderr)
         return 2
+    #   这一批源码与父进程规划时的那一批是同一批吗：不一样 ⇒ 「这一块跑哪些用例」就是一个硬币，
+    #   红并点名（有人在一趟跑着的时候改了 tests/）。
+    sources = sources_digest(base)
+    if sources != (args._sources or ""):
+        print("[FAIL] the sources changed while the run was going: the plan the parent made came from %s,"
+              " these sources are %s (somebody changed the modules in tests/ while the run was in"
+              " progress, so \"which cases this block runs\" is a coin flip)"
+              % ((args._sources or "-")[:12], sources[:12]), file=sys.stderr)
+        return 2
+    declared = args._declared == "1"
     drift = []
-    if item["declared"]:
-        # worker 自己再算一遍分块，与父进程核对：漂移 ⇒ 红并点名，不许静默跑错的那一块。
-        drift = partition_drift(name, args._fp, declaration_of(name))
+    wanted = None
+    if declared:
+        #   自己这个模块的声明再问一遍，与父进程核对：摘要不同 = 漂移 ⇒ 红并点名，不许静默跑错那一块。
+        outcome = declaration_of(name)
+        drift = partition_drift(name, args._fp, outcome)
+        mine = [entry for entry in outcome["blocks"] if entry["name"] == block_name]
+        if not mine:
+            drift.append("%s: the parent says this block is %r, and this worker's own declaration of that"
+                         " module has no block with that name (blocks: %s)"
+                         % (name, block_name, ", ".join(repr(entry["name"]) for entry in outcome["blocks"])
+                            or "none"))
+        else:
+            wanted = set(mine[0]["cases"])
     foreign = [part for part in os.environ.get(FOREIGN_ENV, "").split(os.pathsep) if part]
 
     suite = module_suite(name)
@@ -426,22 +443,25 @@ def worker_main(args):
     # 类名一起取：类 / 模块级的判决（setUpClass / setUpModule）要按它找回自己管的那几条用例。
     everything = list(iter_cases(suite))
     collected = [case_name(case) for case in everything]
-    if item["declared"]:
-        wanted = set(item["cases"])
+    if wanted is not None:
         ran = [case for case in collected if case in wanted]
     else:
+        #   没有声明（或者父进程已经判过它的声明不可用）⇒ 整模块一块，用例一条不少。
         ran = collected
+    if drift:
+        #   声明与父进程对不上：这一块**不跑**，而且它不交用例名单 —— 让父进程用它计划里那一份点名
+        #   （此刻不可信的正是块自己算出来的那一批：写进去就等于拿它给自己点名）。
+        scene.start({"status": "drift", "drift": drift, "foreign": foreign,
+                     "block": block_name, "module": name, "pid": os.getpid()})
+        for problem in drift:
+            print("[FAIL] %s" % problem, file=sys.stderr)
+        return 2
     classes_of = {case_name(case): class_id(case) for case in everything}
     block_cases = [(case, classes_of.get(case, "")) for case in ran]
     payload = {"module": name, "block": block_name, "pid": os.getpid(), "status": "running",
                "cases": list(ran), "foreign": foreign}
     #   交清单：从这一刻起「这一块管哪些用例」在磁盘上了（父进程从那以后不必再向块问任何事）。
     scene.start(payload)
-    if drift:
-        scene.rewrite(status="drift", drift=drift)
-        for problem in drift:
-            print("[FAIL] %s" % problem, file=sys.stderr)
-        return 2
 
     watch = ForeignBinaryWatch(foreign)
     if foreign:

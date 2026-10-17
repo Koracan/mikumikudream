@@ -81,7 +81,10 @@ KIND_FIELDS = {
               "dead", "died_on", "output", "transcript", "scene_problems", "log_tail"),
     #   人读那份的 [BLOCK-DEATH] 行 —— 与上面那五格**同源**（写入端一个 record() 渲染两次）。
     "block-death": ("module", "block", "rc", "died_on", "output", "transcript"),
-    "perf": ("module", "block", "elapsed", "target", "rc", "cases"),
+    #    [PERF] 这条通道有**两个生产者**，于是同一个 kind 下有两种形状，各用这张表的一部分：
+    #    一块超目标（module / block / elapsed / target / rc / cases）与整趟的工作量（work / blocks /
+    #    floor）。记录上不另加一格说明自己是哪一种：**字段本身就是形状**（认哪几个键就知道是哪一种）。
+    "perf": ("module", "block", "elapsed", "target", "rc", "cases", "work", "blocks", "floor"),
     "case": ("case", "status", "reason", "elapsed", "module"),
 }
 PLURAL = {"run": "runs", "stage": "stages", "module": "modules", "block": "blocks",
@@ -160,7 +163,9 @@ TRANSCRIPT_HEAD = re.compile(r"^----- (?P<module>.+?) / (?P<block>.+?) -----$")
 MARK_RE = re.compile(r"^\[(?P<mark>[A-Z][A-Z0-9-]*)\]")
 #: 「像一行记录」：标记后面紧跟 key=。转录里也有 [STAGE] … 那种散文行（短路那趟的前置阶段就是用
 #: [STAGE] 打的），所以只认 key= 紧跟其后的那一种。
-ROW_LIKE_RE = re.compile(r"^\[[A-Z][A-Z0-9-]*\] [A-Za-z][A-Za-z0-9_-]*=")
+#: 第二个写法是 [PERF] 的整跑那一行（它以裸词 `run ` 开头，没有前导 key=）：漏掉它的话，一条写坏的
+#: 整跑行会被当成转录的开头，**它后面的每一行都跟着没了**（那不是「报出来并保留」，那是静默丢一截）。
+ROW_LIKE_RE = re.compile(r"^\[[A-Z][A-Z0-9-]*\] (?:[A-Za-z][A-Za-z0-9_-]*=|run\b)")
 
 TXT_ROW_RE = {
     "run": re.compile(r"^\[RUN\] tier=(?P<tier>\S+) jobs=(?P<jobs>\S+) elapsed=(?P<elapsed>\S+) "
@@ -185,6 +190,16 @@ TXT_ROW_RE = {
                        r"elapsed=(?P<elapsed>\S*)(?: reason=(?P<reason>.*))?$"),
 }
 
+#: [PERF] 的**第二种形状**：整跑那一行（工作量 / 块数 / 除以并行度之后的下限）。
+#: 它与块那一行共用同一个标记，靠第一个键分得开（块那一行以 `module=` 开头，这一行以 `run ` 开头）——
+#: 「一个标记对应几种形状」只有这一张表说得清（TXT_ROW_SHAPES）。
+PERF_RUN_RE = re.compile(r"^\[PERF\] run work=(?P<work>\S+) blocks=(?P<blocks>\d+) floor=(?P<floor>\S+) "
+                         r"\(a hint, not a verdict\)$")
+
+#: 一个标记下**可能有的几种形状**（按顺序试，第一个匹配上的算数）。今天只有 PERF 有两个生产者；
+#: 其余每一个标记仍然只有一个形状（TXT_ROW_RE）。
+TXT_ROW_SHAPES = {"perf": (TXT_ROW_RE["perf"], PERF_RUN_RE)}
+
 #: 转录里那句「Ran N tests in …s」——header.compare 的契约把它排除在逐行等价之外。
 RAN_LINE_RE = re.compile(r"^Ran \d+ tests? in \d+(?:\.\d+)?s$")
 #: 转录里 [SKIP-CENSUS] 开头的行同理（契约点名的另一种）。
@@ -195,7 +210,8 @@ BLOCK_SCENE_MARK = "[BLOCK-SCENE]"
 
 _INT_KEYS = ("cases", "passed", "failed", "errored", "skipped", "unknown",
              "blocks", "window_cold_starts", "pid", "rc", "jobs")
-_SECONDS_KEYS = ("elapsed", "target")
+#   work / floor 也是秒（[PERF] 的第二种形状）：归一化按同一口径，读者不另立一套。
+_SECONDS_KEYS = ("elapsed", "target", "work", "floor")
 _BOOL_KEYS = ("ran", "dead")
 _STRING_KEYS = ("tier", "module", "block", "case", "status", "name", "command", "why", "reason")
 #: 读者自己往记录上挂的**记账**格（人读那份的原始耗时文本）：它不是写入端的字段，别报成未知字段。

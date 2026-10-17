@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 # SELF-TEST-MODULE: tests/run_all.py -- the PERF channel
-"""PERF 通道与它的第一个生产者：**超目标时长的块**（票 06）。
+"""PERF 通道与它的两个生产者：**超目标时长的块**（票 06）与**整趟的工作量**（本票）。
+
+块那一行量的是**尾巴**（哪一块超了门槛，于是该拆 / 该搬）；整跑那一行量的是**总量**（这一趟一共
+多少块、多少工作量，除以并行度之后墙钟至少是多少）。两件事分开说，是因为快档的墙钟通常被总量顶住：
+把一块 76 s 的块搬去全量档，省的其实只有 76 / j 秒 —— 只看尾巴那一行，这个数读不出来。
+
 
 这条通道是**提示**，不是判据：它不改退出码、不改判决、不改冷启预算，也没有任何模块能静音。
 所以这一族盯的是三件东西 —— 明细与数量的**分工**（结果文件一行 / stdout 一个数）、门槛的
@@ -42,6 +47,11 @@ PERF_ROW = re.compile(r"^\[PERF\] module=(?P<module>\S+) block=(?P<block>\S+) el
                       r"target=(?P<target>\S+) rc=(?P<rc>\S+) cases=(?P<cases>\d+) "
                       r"\(a hint, not a verdict\)$")
 
+#: **整跑那一行**的形状（[PERF] 的第二个生产者）：工作量 / 块数 / 除以并行度之后的下限 +「它是提示」那句。
+#: 它与块那一行共用同一个标记，靠字段分清彼此（这一行没有 module=，块那一行没有 work=）。
+PERF_RUN_ROW = re.compile(r"^\[PERF\] run work=(?P<work>\S+) blocks=(?P<blocks>\d+) floor=(?P<floor>\S+) "
+                          r"\(a hint, not a verdict\)$")
+
 #: 头部那个 perf-target 键：生效值，以及它是不是被覆盖口子改过的。
 HEADER_TARGET = re.compile(r"(?m)^perf-target = (?P<value>\S+)(?P<note> \(.*\))?$")
 
@@ -78,15 +88,34 @@ def below_target():
     return run_once("below", "perf-under", {"test_aaa_slow.py": SLEEPING}, "-j", "1")
 
 
-def perf_rows(body):
-    """结果文件里那几行 [PERF]（形状不对的那一行照样给出来，让判据能点名它长什么样）。"""
+def perf_lines(body):
+    """结果文件里每一行 [PERF] -> [(形状, 字段)]，形状是 "block" / "run" / "raw"。
+
+    "raw" = 两种形状都不是：判据照样把它给出来，好让红里点名它长什么样（静默丢掉一条写坏的行，
+    正是这条通道最坏的坏法）。
+    """
     rows = []
     for line in body.splitlines():
         if not line.startswith("[PERF] "):
             continue
-        match = PERF_ROW.match(line)
-        rows.append(match.groupdict() if match else {"raw": line})
+        for shape, regex in (("block", PERF_ROW), ("run", PERF_RUN_ROW)):
+            match = regex.match(line)
+            if match:
+                rows.append((shape, match.groupdict()))
+                break
+        else:
+            rows.append(("raw", {"raw": line}))
     return rows
+
+
+def perf_rows(body):
+    """**块那一行**里超目标的那些（整跑那一行与写坏的行都不在这里）。"""
+    return [fields for shape, fields in perf_lines(body) if shape == "block"]
+
+
+def work_rows(body):
+    """整跑那一行（每一趟恰好一行）。"""
+    return [fields for shape, fields in perf_lines(body) if shape == "run"]
 
 
 def header_target(body):
@@ -182,10 +211,13 @@ class OverTargetBlockIsNamedTest(unittest.TestCase):
         self.assertEqual(len(info), 1, info)
         self.assertRegex(info[0], r" perf=1$", "the count is the tail of the existing [INFO] line: %r" % info[0])
 
-        #   机器可读的那一份：同一个记录器产出的 kind:"perf"，字段与那一行对称。
+        #   机器可读的那一份：同一个记录器产出的 kind:"perf"，字段与那一行对称。**块那一行**是
+        #   带 module 的那一条（另一条是整跑那一行，见 TheRunWorkRowTest）。
         records = [record for record in jsonl_records(proc) if record["kind"] == "perf"]
-        self.assertEqual(len(records), 1, records)
-        record = records[0]
+        self.assertEqual(len(records), 2, "one work row for the whole run + one for the block: %r" % records)
+        record = [item for item in records if "module" in item][0]
+        self.assertEqual(len([item for item in records if "module" not in item]), 1,
+                         "and exactly one of them is the whole-run work row: %r" % records)
         self.assertEqual((record["module"], record["block"], str(record["rc"]), record["cases"]),
                          (row["module"], row["block"], row["rc"], int(row["cases"])),
                          "the jsonl perf record has to be the same row the text file carries")
@@ -260,6 +292,68 @@ class OneRowPerOverTargetBlockTest(unittest.TestCase):
             self.assertGreater(seconds(row["elapsed"]), seconds(row["target"]), row)
         self.assertRegex(info_lines(proc)[0], r" perf=2$",
                          "the count on stdout is a count of blocks: %r" % info_lines(proc)[0])
+
+
+class TheRunWorkRowTest(unittest.TestCase):
+    """[PERF] 的第二个生产者：整趟的**工作量**（work / blocks / floor）。
+
+    它与块那一行是同一条**提示**通道（不改判决、不进 [RESULT]、不上 stdout），但它说的是另一件事：
+    块那一行量**尾巴**（哪一块超了门槛），这一行量**总量**（这一趟一共多少工作量、除以并行度之后墙钟
+    至少是多少）。所以：
+
+      * 正控：**一块都没超目标的那一趟里它照样在**（work 就是那一块自己的耗时），而且它紧跟 [RUN]；
+      * 正控：floor = work / 这一趟真的用的并行度（不是「请求的那个数」）；
+      * 反证：把它接到判决上、或把那一行塞进 stdout / [RESULT] ⇒ 这一族红。
+    """
+
+    def test_the_work_row_is_there_even_when_no_block_is_over_the_target(self):
+        proc = below_target()          # 门槛是默认值：块那一行一条也没有
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        body = harness.result_body(proc)
+        self.assertEqual([shape for shape, _ in perf_lines(body)], ["run"],
+                         "no block is over the target here, and the work row is still there: %r"
+                         % (perf_lines(body),))
+        row = work_rows(body)[0]
+        block = [line for line in body.splitlines() if line.startswith("[BLOCK] ")][0]
+        block_elapsed = float(re.search(r"elapsed=([\d.]+)s", block).group(1))
+        #   work 读的是 [BLOCK] 行自己那笔耗时（同一份账）；-j 1 时 floor 就是 work 本身。
+        self.assertEqual(row["blocks"], "1", row)
+        self.assertAlmostEqual(seconds(row["work"]), block_elapsed, delta=0.05, msg=row)
+        self.assertAlmostEqual(seconds(row["floor"]), seconds(row["work"]), delta=0.01,
+                               msg="at -j 1 the floor is the work itself: %r" % (row,))
+        #   它紧跟在 [RUN] 后面，且整份文件里只有这一行 [PERF]（块那一行如实不在）。
+        shapes = [line.split("]")[0] + (" run" if line.startswith("[PERF] run ") else "")
+                  for line in body.splitlines() if line.startswith(("[RUN]", "[PERF] "))]
+        self.assertEqual(shapes, ["[RUN", "[PERF run"], shapes)
+        #   stdout 不许多一行、[RESULT] 不许带上它。
+        self.assertNotIn("[PERF]", proc.stdout,
+                         "the work row must not go to stdout: %s" % proc.stdout)
+        self.assertNotIn("work=", harness.result_line(proc),
+                         "[RESULT] must stay byte-for-byte the parallelism-independent line: %r"
+                         % harness.result_line(proc))
+
+    def test_the_floor_divides_the_work_by_the_jobs_the_run_really_used(self):
+        repo = harness.make_repo("work-floor", {"test_aaa_one.py": harness.trivial_module(cases=1),
+                                                "test_aaa_two.py": harness.trivial_module(cases=1)})
+        proc = harness.run(repo, "-j", "2")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        body = harness.result_body(proc)
+        row = work_rows(body)[0]
+        self.assertEqual(row["blocks"], "2", "two undeclared modules = two blocks: %r" % (row,))
+        self.assertIn("jobs = 2 ", body,
+                      "positive control: this arm really used two slots (the divisor lives in the header):"
+                      " %r" % body[:400])
+        #   那个除法判在**机读**那一份上（人读那份把耗时印成 0.1 s 一格，与 [BLOCK] 行同一个口径；
+        #   这里整除出来的小数目在半秒量级上会被那一格吃掉）。
+        work_row = [record for record in jsonl_records(proc)
+                    if record["kind"] == "perf" and "module" not in record]
+        self.assertEqual(len(work_row), 1, work_row)
+        self.assertEqual(work_row[0]["blocks"], 2, work_row)
+        self.assertAlmostEqual(work_row[0]["floor"], work_row[0]["work"] / 2.0, places=6,
+                               msg="floor = work / jobs: %r" % (work_row[0],))
+        self.assertAlmostEqual(seconds(row["work"]), work_row[0]["work"], delta=0.05,
+                               msg="the text row and the jsonl record are the same reading: %r / %r"
+                               % (row, work_row[0]))
 
 
 class TheConclusionDoesNotDependOnItTest(unittest.TestCase):

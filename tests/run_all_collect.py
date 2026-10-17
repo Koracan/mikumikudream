@@ -283,6 +283,12 @@ SELF_TEST_ONLY = {
     "test_run_all_tiers": "tests/run_all.py's own tier registry and the scope it reports: same family as the stale guard -- it really runs"
         " the whole runner on fake repos and on the real one (--list), and the registry is two-way judged against the markers in the module"
         " sources",
+    "test_tools_mise_clean": "mise run clean's own contract: the whitelist itself (which entry stays and which one is"
+        " deleted), the dry-run default and its two safety gates, plus the old orphan windows of one tree -- every"
+        " criterion really runs that entry point on a fake repo (a fake .dsh/ and build/), and the orphan-window half"
+        " reads this machine's own process table. Deleting the wrong path is not a price the default pre-commit action"
+        " should pay to notice, and what it judges is the test machine (the entry points), not the product: like"
+        " mise run build and mise run test, that entry point changes deliberately and at low frequency",
     "test_tools_mise_build": "mise run build's own contract: really run that entry point on a fake repo (one configure failure path and one"
         " build failure path); build-system changes are deliberate and low frequency, so they do not belong in the default pre-commit action",
     "test_tools_mise_test": "mise run test's own contract and its tier orchestration: really run the whole run on a fake repo, judging the"
@@ -467,10 +473,16 @@ def stall_timeout_text():
 #: 块的**目标时长**（秒，票 06）与它的**环境覆盖口子**（与 STALL_TIMEOUT_ENV 同类：判据要把它
 #: 调小才测得了 PERF，**不许**为了测它真睡 30 秒）。生效值回显在结果文件头（perf-target 键）。
 #:
-#: 超目标的块在结果文件里出一行 [PERF]（**提示**：不改退出码、不改判决、不改冷启预算，也不给
-#: 任何模块开口子）；stdout 只在既有的 [INFO] 行报数量 —— 明细不能上 stdout（有一条判据钉着
-#: 「除汇总行外只允许 [FAIL] / [ERROR] / [UNKNOWN] 行」），而计数也进不了 [RESULT]：那一行必须
-#: 与并行度逐字相同，而 PERF 的条数随负载浮动。
+#: 这条通道有两个生产者，都是**提示**（不改退出码、不改判决、不改冷启预算，也不给任何模块开口子）：
+#:
+#:   * **超目标的块**一行（量的是尾巴：哪一块超了，于是该拆 / 该搬）；
+#:   * **整趟的工作量**一行，紧排在 [RUN] 后面（量的是总量：这一趟多少块、多少工作量，除以并行度
+#:     之后墙钟至少是多少）。尾巴与总量分开说，是因为快档的墙钟通常被总量顶住 —— 把一块 76 s 的块
+#:     搬去全量档省的只是 76 / j 秒，只看尾巴那一行读不出这个数。
+#:
+#: 两行都只在结果文件里；stdout 只在既有的 [INFO] 行报**块那一行**的数量 —— 明细不能上 stdout（有一
+#: 条判据钉着「除汇总行外只允许 [FAIL] / [ERROR] / [UNKNOWN] 行」），而计数也进不了 [RESULT]：那一行
+#: 必须与并行度逐字相同，而 PERF 的条数随负载浮动。
 #:
 #: 这个数只是**提示门槛**：选它的实测分布写在票 06 票面（快档 125 块里 4 块 ≥ 30s），docs 里
 #: 不写秒数。

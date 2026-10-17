@@ -140,12 +140,14 @@ from run_all_lock import RunLock, process_alive
 from run_all_plan import (
     BLOCK_MODULE_MARK,
     BLOCK_PLAN_FUNCTION,
+    DECLARATION_TOKENS,
     BlockDeclarationError,
     DeclaredMember,
     DeclarationWatch,
     as_declared_member,
     block,
     collected_case_names,
+    declaration_candidates,
     declaration_of,
     declaration_scan,
     declared_block_modules,
@@ -159,6 +161,7 @@ from run_all_plan import (
     plan_blocks,
     plan_main,
     plan_worker,
+    sources_digest,
 )
 from run_all_subtree import BLOCK_JOB_ENV, BlockSubtree
 from run_all_report import (
@@ -193,6 +196,7 @@ from run_all_report import (
     module_lines,
     not_run_text,
     perf_rows,
+    perf_run_row,
     reason_first_line,
     record_into,
     run_id_of,
@@ -349,7 +353,7 @@ class StallWatch(object):
         self.stopping.set()
 
 
-def run_one_block(watch, slot, item, index, total, plans, args, mmdm, foreign, handoff, run_token):
+def run_one_block(watch, slot, item, index, total, plans, sources, args, mmdm, foreign, handoff, run_token):
     """派发**一个块**：一个块 = 一个进程（未声明的模块 = 一块，所以执行行为逐字不变）。
 
     这里**没有块级超时**：整跑只剩 watch 那一道具名的停滞检测。它到界时会把当时还在跑的块一起杀掉，
@@ -363,13 +367,18 @@ def run_one_block(watch, slot, item, index, total, plans, args, mmdm, foreign, h
     scene_path, transcript_path = block_scene_paths(slot, name, item["block"])
     #   派发之前把这块的落点清空：上一趟同名的那两个文件绝不能当成这一趟的现场。
     clear_block_scene(scene_path)
-    #   --pattern 传**解析后的**那个（用户没给就是默认串），pattern 覆盖时多传一个隐藏参数：
-    #   父子算出来的块数必须一致，否则既有代码会当场报 the plans do not line up。
+    #   --pattern 传**解析后的**那个（用户没给就是默认串），pattern 覆盖时多传一个隐藏参数。
+    #   规划**只做一次**（就是父进程这一趟）：块这一侧只拿到「它自己是谁」与**父进程规划所依据的那批
+    #   源码摘要**，不再把整个档的划分重算一遍（那件事每块 0.48 s，答案父进程已经有了 —— ADR-0027
+    #   那一节）。sources 对不上，块自己会红并点名。
     argv = [sys.executable, os.path.join(HERE, "run_all.py"),
             "--mmdm", mmdm, "--pattern", args.pattern or DEFAULT_PATTERN, "--tier", args.tier,
             "--_shard", "%d/%d" % (index, total),
+            "--_module", name,
             "--_block", item["block"],
+            "--_declared", "1" if item["declared"] else "0",
             "--_fp", (plans.get(name) or {}).get("digest") or "",
+            "--_sources", sources,
             "--_report", scene_path, "--_run", run_token]
     if args.pattern is not None:
         argv.append("--_pattern-override")
@@ -447,7 +456,7 @@ def run_token():
     return "%d-%s" % (os.getpid(), os.urandom(4).hex())
 
 
-def schedule(items, plans, args, mmdm, foreign, jobs, handoff):
+def schedule(items, plans, sources, args, mmdm, foreign, jobs, handoff):
     """块是同一个工作池里的任务：峰值并发仍然 <= -j，而块数由**声明**固定、不跟随 -j。
 
     动态领取（谁空谁领下一个）：提交次序 = 模块名 + 块序，结果按提交次序收，
@@ -466,7 +475,7 @@ def schedule(items, plans, args, mmdm, foreign, jobs, handoff):
             futures = []
             for index, item in enumerate(items, start=1):
                 futures.append((pool.submit(run_one_block, watch, index, item, index, len(items), plans,
-                                            args, mmdm, foreign, handoff, token), item))
+                                            sources, args, mmdm, foreign, handoff, token), item))
             return [future.result() for future, _item in futures]
     finally:
         watch.stop()
@@ -523,7 +532,14 @@ def parse_args(argv):
     ap.add_argument("--_report", default=None, help=argparse.SUPPRESS)
     ap.add_argument("--_count", nargs="*", default=None, help=argparse.SUPPRESS)
     ap.add_argument("--_plan", nargs="*", default=None, help=argparse.SUPPRESS)
+    ap.add_argument("--_module", default=None,
+                    help=argparse.SUPPRESS)   # 这一块是哪个模块的（父进程说，块自己核对它在这档的名单里）
     ap.add_argument("--_block", default=None, help=argparse.SUPPRESS)
+    #   父进程把这一项当成「声明了块」还是「整模块一块」：声明坏了的模块照旧整块跑，块这一侧于是
+    #   不必再问一遍它自己的声明（那一条裁决属于父进程）。
+    ap.add_argument("--_declared", default="0", help=argparse.SUPPRESS)
+    #   规划所依据的那批源码的摘要：块起来时自己再算一遍，对不上就红并点名（ADR-0027）。
+    ap.add_argument("--_sources", default=None, help=argparse.SUPPRESS)
     #   这一趟整跑的身份：块把它写进自己那份现场，父进程只认带着它的那一份（见 run_token）。
     ap.add_argument("--_run", default=None, help=argparse.SUPPRESS)
     ap.add_argument("--_fp", default=None, help=argparse.SUPPRESS)
@@ -685,6 +701,9 @@ def whole_run(args):
     #   块数由声明固定，**不跟随 -j**：-j 只决定工作池有多大。
     plans = plan_blocks(base)
     items = plan_items(base, plans)
+    #   规划所依据的那批源码（名字 + 字节数 + mtime）：每条块起来时自己再算一遍，对不上就红并点名。
+    #   这就是「每块重算一遍整档划分」那道核对的替代品（ADR-0027：同一个问题，代价便宜一个数量级）。
+    sources = sources_digest(base)
     jobs = default_jobs() if args.jobs is None else args.jobs
     actual_jobs = max(1, min(jobs, len(items) or 1))
 
@@ -700,7 +719,7 @@ def whole_run(args):
     started = time.time()
     #   一块一份现场（唯一那个 scratch 根下）**不在整跑结束时删掉**：它就是给「这一块怎么死的」
     #   留的现场，整跑只收它、不拥有它。
-    results = schedule(items, plans, args, mmdm, foreign, actual_jobs, prestage.get("env") or {})
+    results = schedule(items, plans, sources, args, mmdm, foreign, actual_jobs, prestage.get("env") or {})
     elapsed = time.time() - started
 
     entries = classify(results, plans)
@@ -727,8 +746,11 @@ def whole_run(args):
                           run_id=run_id_of(path), stale_binary=bool(stale))
     #   PERF 只是**记一笔**：这个列表不进 summarise()、不进 counts、不进退出码的任何一个分支。
     perf = perf_rows(entries, order, perf_target())
+    #   同一通道的第二个生产者：整趟的工作量与它在 -j 之下的下限（see perf_run_row）。它与上面那一行
+    #   一样只是**记一笔**：不进 counts、不进退出码。
+    perf_run = perf_run_row(entries, order, actual_jobs)
     recorder = record_into(ResultRecorder(header), entries, order, prestage, args,
-                           actual_jobs, dict(counts, cases=accounted), elapsed, perf)
+                           actual_jobs, dict(counts, cases=accounted), elapsed, perf, perf_run)
     # 给人看的那份与机器可读的那份都出自这一个记录器 —— 两处各拼一份字符串一定会漂。
     # 人读的那份 = 记录器的前几段（[HEADER] / [RUN] / [STAGE] / [MODULE] / [CASE]）+ 逐模块转录块。
     recorder.attach_transcripts([stage_lines(prestage, False)],
@@ -862,6 +884,8 @@ def short_circuit(args, mmdm, stale_reason, prestage, plan, jobs, actual_jobs, s
                         elapsed=float(prestage.get("elapsed") or 0.0), cases=0,
                         verdict=RUN_VERDICT_NOTHING_RAN,
                         passed=0, failed=0, errored=0, skipped=0, unknown=0)
+    #   短路的那一趟也有**同样的形状**：一块都没跑 ⇒ 工作量是 0、块数是 0（那一行照旧在）。
+    recorder.record_perf_run(**perf_run_row({}, [], actual_jobs))
     recorder.record_stage(name="package", ran=True, rc=prestage.get("rc"),
                           elapsed=float(prestage.get("elapsed") or 0.0),
                           command=prestage.get("command"), why=None)

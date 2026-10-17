@@ -95,14 +95,18 @@ def header_cells(exe, **overrides):
     return cells
 
 
-def jsonl_text(cells, run, modules, blocks, cases, extras=(), stages=(), perfs=()):
+def jsonl_text(cells, run, modules, blocks, cases, extras=(), stages=(), perfs=(), work=None):
     """一份机读孪生：header 一条 + run 一条 + stage/perf + module/block + case（写入端的顺序）。
 
     extras 是 (kind, fields) 对（例如一条未知 kind 的记录），插在 module 记录之前。
+    work 是整跑那一行（[PERF] 的第二个生产者）：写入端把它紧排在 run 记录后面，所以这里也排在**所有
+    stage / perf / module 记录之前**（与 txt_text 的顺序是同一个顺序 —— 两份孪生逐条读回同一份读数）。
     """
     lines = [json.dumps({"kind": "header", "fields": dict(cells)}, ensure_ascii=False)]
     if run is not None:
         lines.append(json.dumps(dict({"kind": "run"}, **run), ensure_ascii=False))
+    if work is not None:
+        lines.append(json.dumps(dict({"kind": "perf"}, **dict(work)), ensure_ascii=False))
     for kind, fields in extras:
         lines.append(json.dumps(dict({"kind": kind}, **dict(fields)), ensure_ascii=False))
     for record in stages:
@@ -119,7 +123,7 @@ def jsonl_text(cells, run, modules, blocks, cases, extras=(), stages=(), perfs=(
 
 
 def txt_text(cells, run, modules, blocks, cases, transcripts=(), end_marker=True, stages=(), perfs=(),
-             deaths=()):
+             deaths=(), work=None):
     """一份人读孪生：头部、[RESULT-BEGIN]、逐行记录、转录、[RESULT-END]。
 
     形状照写入端 ResultRecorder.text_lines()（不抄它的代码，只抄它写出来的形状）。
@@ -131,6 +135,10 @@ def txt_text(cells, run, modules, blocks, cases, transcripts=(), end_marker=True
         lines.append("[RUN] tier=%s jobs=%s elapsed=%.1fs cases=%d pass=%d fail=%d error=%d skip=%d unknown=%d"
                      % (run["tier"], run["jobs"], run["elapsed"], run["cases"], run["passed"],
                         run["failed"], run["errored"], run["skipped"], run["unknown"]))
+    if work is not None:
+        #   整跑那一行紧跟 [RUN]（写入端 ResultRecorder.text_lines 的排法）。
+        lines.append("[PERF] run work=%.1fs blocks=%d floor=%.1fs (a hint, not a verdict)"
+                     % (work["work"], work["blocks"], work["floor"]))
     for record in stages:
         lines.append("[STAGE] name=%s ran=%d rc=%s elapsed=%.1fs command=%s why=%s"
                      % (record["name"], 1 if record["ran"] else 0, record["rc"], record["elapsed"],
@@ -777,6 +785,98 @@ class TheDeadBlockIsAShapeFactTest(unittest.TestCase):
                       "the CLI must print the account disagreement as a shape fact: %s" % out)
         self.assertIn("the reader does not invent the missing verdict", out,
                       "and it must refuse to invent the verdict no row carries: %s" % out)
+
+
+class TheWorkRowIsItsOwnShapeTest(unittest.TestCase):
+    """[PERF] 的第二个生产者：**整跑那一行**（work / blocks / floor）。
+
+    它与块那一行是同一个标记、同一个 kind，所以读者只能靠**字段**分清它们（记录上没有第三格说明自己
+    是哪一种）。这一族判三件事：
+
+      * 正控：两种形状都读得回来，而且两份孪生读回**同一批**记录（写入端一个记录器渲染两次）；
+      * 反证甲：一行写坏的整跑行必须被点名，而且**它后面的行照旧读** —— 漏掉后一半的话，一条坏行会把
+        它下面整段行吞成转录（那是静默丢一截，不是「报出来并保留」）；
+      * 反证乙：整跑行不许被当成块那一行（那会让 timing 那一栏长出一条 module=None 的「块」）。
+    """
+
+    def setUp(self):
+        self.dir = fresh_dir("work-row")
+        self.tree = os.path.join(TMP, "work-row-tree")
+        self.run, self.modules, self.blocks, self.cases = green_run()
+        #   work 是那两个块耗时的和（1.25 + 2.5），floor 是它除以 -j 2 —— 与写入端同一份算法。
+        self.work = {"work": 3.75, "blocks": 2, "floor": 1.875}
+
+    def _cells(self):
+        return header_cells(exe_of(self.tree))
+
+    def _jsonl(self, name, work):
+        return write_text(os.path.join(self.dir, name),
+                          jsonl_text(self._cells(), self.run, self.modules, self.blocks, self.cases,
+                                     work=work))
+
+    def _txt(self, name, work):
+        return write_text(os.path.join(self.dir, name),
+                          txt_text(self._cells(), self.run, self.modules, self.blocks, self.cases,
+                                   work=work))
+
+    def test_both_twins_read_the_work_row_back_the_same_way(self):
+        jsonl = readings.load_run(self._jsonl("work.jsonl", self.work))
+        txt = readings.load_run(self._txt("work.txt", self.work))
+
+        def rows(loaded):
+            return [dict((key, value) for key, value in row.items() if key != "elapsed_text")
+                    for row in loaded["perfs"]]
+
+        for loaded, label in ((jsonl, "the machine twin"), (txt, "the human twin")):
+            self.assertEqual(len(loaded["perfs"]), 1,
+                             "%s carries exactly the one work row this fixture wrote: %r"
+                             % (label, loaded["perfs"]))
+            row = loaded["perfs"][0]
+            #   耗时那一格人读那份印到 0.1 s（与 [BLOCK] 的 elapsed 同一个口径），机读那份留真数。
+            self.assertAlmostEqual(row["work"], 3.75, delta=0.05, msg="%s: %r" % (label, row))
+            self.assertEqual(row["blocks"], 2, "%s: the block count is an int: %r" % (label, row))
+            self.assertAlmostEqual(row["floor"], 1.875, delta=0.05, msg="%s: %r" % (label, row))
+            self.assertEqual(loaded["unparsed"], [], "%s must read every line: %r" % (label, loaded["unparsed"]))
+            self.assertEqual([item["field"] for item in loaded["unknown_fields"]], [],
+                             "%s: work / blocks / floor are known fields: %r"
+                             % (label, loaded["unknown_fields"]))
+        machine, human = rows(jsonl)[0], rows(txt)[0]
+        self.assertEqual((machine["blocks"], human["blocks"]), (2, 2),
+                         "one writer renders these two files: the same record has to come back")
+        self.assertAlmostEqual(machine["work"], 3.75, places=6,
+                               msg="the machine twin keeps the real number: %r" % (machine,))
+        for field in ("work", "floor"):
+            self.assertAlmostEqual(machine[field], human[field], delta=0.05,
+                                   msg="the two twins carry the same %r up to the human twin's 0.1 s"
+                                       " grid: %r / %r" % (field, machine, human))
+
+    def test_a_broken_work_row_is_named_and_the_rows_after_it_still_parse(self):
+        text = txt_text(self._cells(), self.run, self.modules, self.blocks, self.cases, work=self.work)
+        broken = text.replace("[PERF] run work=3.8s blocks=2 floor=1.9s (a hint, not a verdict)",
+                              "[PERF] run work=3.8s blocks=many floor=1.9s (a hint, not a verdict)")
+        self.assertNotEqual(text, broken, "positive control: the patch really broke that one line")
+        path = write_text(os.path.join(self.dir, "broken.txt"), broken)
+        loaded = readings.load_run(path)
+        self.assertTrue(any("does not match the pinned shape" in item for item in loaded["problems"]),
+                        "the broken line has to be named: %r" % (loaded["problems"],))
+        self.assertEqual(len(loaded["perfs"]), 0, "and it is not a work row any more: %r" % (loaded["perfs"],))
+        self.assertEqual(len(loaded["blocks"]), len(self.blocks),
+                         "the rows **after** the broken one still parse (that is the point of naming it):"
+                         " %r" % (loaded["blocks"],))
+        self.assertEqual(len(loaded["cases"]), len(self.cases),
+                         "and the case rows too: %r" % (len(loaded["cases"]),))
+
+    def test_the_work_row_is_never_read_as_a_block_row(self):
+        #   读的是**机读**那份：人读那份把耗时印成 0.1 s 一格，那几个数就不必在这里重算一遍。
+        path = self._jsonl("timing.jsonl", self.work)
+        code, out, _err = run_tool("timing", path, "--all")
+        self.assertEqual(code, 0, "this reading is green: rc=%d, out=%s" % (code, out))
+        self.assertIn("work=3.750s blocks=2 floor=1.875s", out,
+                      "the work row is stated as itself (work / blocks / floor): %s" % out)
+        self.assertNotIn("perf rows", out,
+                         "a reading whose only [PERF] row is the work row has no **block** perf rows: %s" % out)
+        self.assertNotIn("None/", out,
+                         "nothing may be printed with the empty module/block cells of the work row: %s" % out)
 
 
 class TheCompareContractDecidesTest(unittest.TestCase):

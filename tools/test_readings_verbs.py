@@ -494,6 +494,7 @@ def make_timing(paths, args):
     readings = [load_run(path) for path in list_paths]
     aggregates = {}
     perf_rows = []
+    work_rows = []
     for reading in readings:
         ident = identify(reading)
         for row in reading["cases"]:
@@ -506,6 +507,11 @@ def make_timing(paths, args):
             if row.get("elapsed") is not None:
                 cell["values"].append(float(row["elapsed"]))
         for row in reading["perfs"]:
+            if row.get("module") is None:
+                #   整趟那一行（[PERF] 的第二个生产者）：它不属于任何一块，所以另起一栏，不与块那一行混排。
+                work_rows.append({"reading": ident["run_id"], "work": row.get("work"),
+                                  "blocks": row.get("blocks"), "floor": row.get("floor")})
+                continue
             perf_rows.append({"reading": ident["run_id"], "module": row.get("module"),
                               "block": row.get("block"), "elapsed": row.get("elapsed"),
                               "target": row.get("target"), "rc": row.get("rc"), "cases": row.get("cases")})
@@ -540,6 +546,13 @@ def make_timing(paths, args):
             lines.append("%s %s/%s elapsed=%s target=%s rc=%s cases=%s"
                          % (row["reading"], row["module"], row["block"], seconds_text(row["elapsed"]),
                             seconds_text(row["target"]), row["rc"], row["cases"]))
+    if work_rows:
+        lines.append("whole-run work ([PERF] run rows: work / blocks / work divided by jobs; the runner calls"
+                     " these hints too): %d" % len(work_rows))
+        for row in bounded(work_rows, limit):
+            lines.append("%s work=%s blocks=%s floor=%s"
+                         % (row["reading"], seconds_text(row["work"]),
+                            "-" if row["blocks"] is None else row["blocks"], seconds_text(row["floor"])))
     tables = [{"title": "case timing", "columns": ["case", "runs", "recorded", "median", "max", "p90"],
                "rows": [[cell["case"], cell["runs"], cell["recorded"], seconds_text(cell["median"]),
                          seconds_text(cell["max"]), seconds_text(cell["p90"])] for cell in shown]}]
@@ -549,6 +562,7 @@ def make_timing(paths, args):
             rc = 1
     return {"verb": "timing", "identity": identify(readings[0]), "rc": rc, "lines": lines,
             "rows": shown, "tables": tables, "problems": [], "perf_rows": perf_rows,
+            "work_rows": work_rows,
             "readings": [reading["path"] for reading in readings]}
 
 

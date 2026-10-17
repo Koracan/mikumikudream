@@ -76,6 +76,109 @@ def names_of(rows):
     return [row["block"] for row in rows]
 
 
+#: 声明了块的模块（真名单）：预筛必须把它们全放进来，而它们之外的模块绝大多数该被挡在
+#: tokenize / ast.parse 之外。**这一格不是抄来的名单**：判据自己在真树上问「谁真有半份」，
+#: 这里只是一个正控臂要指的模块（下面 test_the_scan_really_skips_what_cannot_declare 会再验它）。
+DECLARING_MODULE = "test_87_gui_entries"
+PLAIN_MODULE = "test_01_cli"
+
+
+class TheScanIsGatedOnTheBytesTest(unittest.TestCase):
+    """扫声明之前那道字节预筛：它只做**准入**，而且真的把不能声明的模块挡在 tokenize / ast.parse 之外。
+
+    为什么这件事值得一条判据：worker 每起一个块都要把整个档的模块扫一遍（plan_blocks →
+    declared_block_modules），所以这道预筛省下的是**每一块**都要付的那笔常数。它的失效方式有两条，
+    方向相反，两条都要红：
+
+      * **挡住了一个真有半份的模块** ⇒ 那个模块的块声明静默消失（快档少跑几块，而且看不出来）；
+      * **只准入不结算**（准入放过、下面照旧全量解析）⇒ 一个字节都不省，成本静默回来。
+
+    所以这一族判的是两件事：谁被放进来（真实树上双向），以及放进来之前真的没有解析（数在
+    ast.parse / tokenize.generate_tokens 这两条缝上，不是相信一句约定）。
+    """
+
+    def counts_during(self, name):
+        """扫一份模块时那两条缝被调用了几次 -> (ast.parse 次数, tokenize 次数)。"""
+        import ast
+        import tokenize
+        calls = {"parse": 0, "tokenize": 0}
+        real_parse, real_tokens = ast.parse, tokenize.generate_tokens
+
+        def counting_parse(*args, **kwargs):
+            calls["parse"] += 1
+            return real_parse(*args, **kwargs)
+
+        def counting_tokens(*args, **kwargs):
+            calls["tokenize"] += 1
+            return real_tokens(*args, **kwargs)
+
+        ast.parse = counting_parse
+        tokenize.generate_tokens = counting_tokens
+        try:
+            run_all.declaration_scan(name)
+        finally:
+            ast.parse = real_parse
+            tokenize.generate_tokens = real_tokens
+        return calls["parse"], calls["tokenize"]
+
+    def test_a_module_that_cannot_declare_is_never_parsed(self):
+        """正控：没有那两个半份的字面 ⇒ 一次解析都不发生；有的 ⇒ 两半都真的去问了。"""
+        plain = self.counts_during(PLAIN_MODULE)
+        self.assertEqual(plain, (0, 0),
+                         "%s carries neither half's literal, so neither half may be looked for: %r"
+                         % (PLAIN_MODULE, plain))
+        declaring = self.counts_during(DECLARING_MODULE)
+        self.assertEqual(declaring[0] > 0 and declaring[1] > 0, True,
+                         "%s really declares blocks: both halves have to be asked (ast.parse, tokenize)"
+                         " -> %r" % (DECLARING_MODULE, declaring))
+        #   正控臂的前置条件：这两条用例点名的模块**真的**是它说的那一种（哪一个都没声明的话，
+        #   上面两条会同时变空）。
+        self.assertEqual(run_all.declaration_scan(PLAIN_MODULE),
+                         {"marker": False, "function": False, "where": None})
+        self.assertTrue(run_all.declaration_scan(DECLARING_MODULE)["marker"])
+
+    def test_the_gate_admits_but_never_answers(self):
+        """反证：预筛只看字节，所以它**必须**放过「字面只出现在字符串里」的那一份 —— 而答案仍由
+        上面那两半给（把它改成 grep 语义，这一条立刻红：一份谈论这套声明的模块会变成声明了块）。
+
+        同时钉住那一对字面**两个都在**：只留 marker 那一个，下面「只有函数那一半」的臂立刻红。
+        """
+        #   两个半份各自的字面，各自单独出现时都要被放行（窄掉任何一个 = 那个半份静默看不见）。
+        for raw, why in ((b"# BLOCK-MODULE: block_partition\n", "the marker alone"),
+                         (b"def block_partition():\n    return ()\n", "the function alone")):
+            self.assertTrue(run_all.declaration_candidates(raw),
+                            "the gate has to admit a source that carries %s" % why)
+        #   只有字符串里出现那个字面：放行是**对的**（准入），答案必须是「没有」。
+        text = 'NOTE = "BLOCK-MODULE: block_partition"\n' + "class ProbeTest:\n    pass\n"
+        self.assertTrue(run_all.declaration_candidates(text.encode("utf-8")),
+                        "the gate is admission only: a mention inside a string is admitted")
+        self.assertIsNone(run_all.marker_comment_line(text),
+                          "a mention inside a string is not a marker: %r" % text)
+        self.assertIsNone(run_all.declared_function_line(text),
+                          "a mention inside a string is not a declaration function: %r" % text)
+
+    def test_no_module_that_carries_a_half_is_filtered_out(self):
+        """真实树上的那一半：凡是真的有半份的模块，预筛就必须把它放行（漏一个就是一句静默的丢失）。"""
+        names = run_all.module_names("test_*.py")
+        self.assertGreater(len(names), 100, "positive control: this really is the whole test tree: %d" % len(names))
+        carriers = []
+        for name in names:
+            with open(os.path.join(HERE, name + ".py"), "rb") as handle:
+                raw = handle.read()
+            text = raw.decode("utf-8")
+            has_half = (run_all.marker_comment_line(text) is not None
+                        or run_all.declared_function_line(text) is not None)
+            if not has_half:
+                continue
+            carriers.append(name)
+            self.assertTrue(run_all.declaration_candidates(raw),
+                            "%s really carries a half of the declaration, so the gate has to admit it"
+                            % name)
+        self.assertIn(DECLARING_MODULE, carriers,
+                      "positive control: the module the other arms point at is one of the carriers: %r"
+                      % carriers)
+
+
 class DeclarationShapeTest(unittest.TestCase):
     """声明的形状：marker + 一个返回完整划分的函数 + 方法对象引用。"""
 
@@ -835,8 +938,10 @@ class ParentAndWorkerMustAgreeTest(unittest.TestCase):
     def test_a_partition_that_drifts_between_the_parent_and_the_worker_is_red_and_named(self):
         """声明在不同进程里给出不同的划分 ⇒ 漂移 ⇒ 红并点名（不许静默跑错的那一块）。
 
-        这一份漂移是**跨进程**的：规划子进程与每条块的 worker 各算一次，而这份声明按**自己被
-        怎么叫起来**（runner 的未文档化参数）给出不同的答案 —— 也就是它依赖了运行时状态。
+        这一份漂移是**跨进程**的：规划子进程与每条块的 worker 各自问了一遍**这个模块**的声明，而这份
+        声明按**自己是怎么被叫起来的**（runner 的未文档化参数）给出不同的答案 —— 也就是它依赖了运行时
+        状态。规划只做一次（父进程那一趟）之后，跨进程比对这件事一点没少：每条块仍然自己问一遍它那个
+        模块，摘要不同就是漂移。
         """
         module = harness.blocked_module(
             blocks=GOOD_BLOCKS, cases=3,
@@ -873,6 +978,34 @@ class ParentAndWorkerMustAgreeTest(unittest.TestCase):
                       "every case of the drifting block is undetermined: %s" % harness.result_line(proc))
         self.assertNotIn("only-in-the-worker", harness.result_line(proc),
                          "the drifting partition must not be the one that gets scheduled")
+
+    # ---- 反证 10：一趟跑着的时候源码变了 ----
+
+    def test_a_plan_made_from_other_sources_is_red_and_named(self):
+        """父进程交给这块的「规划所依据的那批源码」对不上 ⇒ 红并点名（有人在一趟跑着的时候改了 tests/）。
+
+        这一臂按构造把那一个数弄错（父进程传下去的那个摘要改掉最后一个字符）：判的是**这一步真的在核对**，
+        而不是「块相信父进程说的话」。为什么不再逐块重算整档的划分：那件事每块要一个解释器 + 几个模块的
+        import，而它回答的正是这一个问题（这块跑的用例还是不是父进程计划的那一批）—— 见 ADR-0027 那一节。
+        """
+        repo = harness.make_repo(
+            "sources", {"test_aaa_blocks.py": harness.blocked_module(blocks=GOOD_BLOCKS, cases=3)},
+            edits=[('"--_sources", sources,',
+                    '"--_sources", sources[:-1] + ("0" if sources[-1] != "0" else "1"),')])
+        proc = harness.run(repo, "-j", "2")
+        blob = proc.stdout + proc.stderr
+        self.assertNotEqual(proc.returncode, 0, "a block whose sources moved on is not a green block: %s" % blob)
+        self.assertIn("the sources changed while the run was going", blob,
+                      "it has to name **that** the sources moved, not just die: %s" % blob)
+        self.assertIn("which cases this block runs", blob,
+                      "and it has to say why that matters (the block's case list is a coin flip): %s" % blob)
+        #   那一块的两条用例记未判定（没人判过 ≠ 判为否），另一块也一起，因为两条块都读了这一步。
+        self.assertIn("verdict = no-verdict", harness.result_body(proc), harness.result_body(proc)[:2000])
+        self.assertRegex(harness.result_line(proc), r"unknown [1-9]",
+                         "the cases of that block are undetermined: %s" % harness.result_line(proc))
+        self.assertIn("passed 0", harness.result_line(proc),
+                      "not one case may be judged green when the plan is in doubt: %s"
+                      % harness.result_line(proc))
 
 
     # ---- 反证 7：一块跑了别人块的用例 ----
@@ -996,7 +1129,8 @@ class BlockOrderIsNotTheContractTest(unittest.TestCase):
 
 
 def block_partition():
-    """本模块的 31 条用例划成六块：声明的形状 / 父进程的校验 / 调度 / 一块崩掉 / 跨块预算 / 父子一致与顺序。
+    """本模块的 35 条用例划成七块：扫描那道预筛 / 声明的形状 / 父进程的校验 / 调度 / 一块崩掉 / 跨块预算 /
+    父子一致与顺序。
 
     这份声明只说**独立性**（哪些用例可以重叠），不说调度：块数固定是六、不跟随 -j，什么时候起几个
     进程仍然归 runner（ADR-0027）。它必须**纯且廉价**：它跑在规划阶段，一个进程也不起、一个文件也
@@ -1010,6 +1144,16 @@ def block_partition():
     （tests/run_all.py 的源码文本与 tests/fake_ninja_for_tests/ 那份假 ninja），它们可读不可改。
     """
     return (
+        block("scan-gate",
+              "the byte gate in front of the declaration scan: the two cases that count ast.parse /"
+              " tokenize on their real seams (a module that carries neither half is never parsed, one that"
+              " declares really is asked) and the one that asks every module in this tree -- they only"
+              " read tests/ and write nothing, and the gate they judge reads bytes and returns a bool."
+              " These cases' product paths do not intersect and they share no mutable state.",
+              TheScanIsGatedOnTheBytesTest.test_a_module_that_cannot_declare_is_never_parsed,
+              TheScanIsGatedOnTheBytesTest.test_the_gate_admits_but_never_answers,
+              TheScanIsGatedOnTheBytesTest.test_no_module_that_carries_a_half_is_filtered_out),
+
         block("declaration-shape",
               "the shape of a declaration: a module that declares blocks is several blocks, each with its"
               " own pid and its own [CASE] rows, while a module that declares nothing is still exactly one"
@@ -1090,12 +1234,15 @@ def block_partition():
 
         block("agreement-and-order",
               "what the parent and the worker think about how many blocks there are and what each holds: drift has to be"
-              " red and named, a block that ran another block's cases has to be named case by case, while the order"
-              " the members are written in is not the contract (three cases pin that half). Each of the six makes its"
-              " own fake repo (drift / wrong-block / steal-cases / order-swapped / order-swapped-all / order-digest)."
-              " These cases' product paths do not intersect and they share no mutable state.",
+              " red and named, a block that was handed a plan made from other sources has to be red and named (the"
+              " cheap half of that agreement -- the sources digest, which replaced recomputing the whole tier's plan in"
+              " every block), a block that ran another block's cases has to be named case by case, while the order"
+              " the members are written in is not the contract (three cases pin that half). Each of the seven makes its"
+              " own fake repo (drift / sources / wrong-block / steal-cases / order-swapped / order-swapped-all /"
+              " order-digest). These cases' product paths do not intersect and they share no mutable state.",
               ParentAndWorkerMustAgreeTest
               .test_a_partition_that_drifts_between_the_parent_and_the_worker_is_red_and_named,
+              ParentAndWorkerMustAgreeTest.test_a_plan_made_from_other_sources_is_red_and_named,
               ParentAndWorkerMustAgreeTest.test_a_worker_that_reports_another_block_is_named_as_a_mismatch,
               ParentAndWorkerMustAgreeTest
               .test_a_worker_that_really_runs_another_blocks_cases_is_named_case_by_case,

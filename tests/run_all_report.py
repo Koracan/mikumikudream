@@ -383,7 +383,9 @@ class ResultRecorder(object):
         [BLOCK]  … **逐块一行**：模块 / 块名 / pid / rc / 耗时 / 用例数
         [BLOCK-DEATH] … **死掉的块多一行**（紧跟它自己的 [BLOCK] 行）：退出码 / 死在哪一例 /
                   捕获到的输出尾部 / 那一块的转录路径（块没死时这一行不出现）
-        [PERF]   … **超目标时长的块一行**（提示，不是判据：它不参与任何判决，JSONL 走 kind:"perf"）
+        [PERF]   … **超目标时长的块一行**（提示，不是判据：它不参与任何判决，JSONL 走 kind:"perf"），
+                   外加紧跟 [RUN] 的**整跑那一行**（同一通道的第二个生产者：这一趟一共多少块、多少工作量、
+                   除以并行度之后的那个下限 —— 见 perf_run_row）
         [CASE]   … **一条用例一行**：稳定前缀 + 模块 + 用例名 + 判决 + 耗时（+ 判决的第一条理由）
 
     判决那一格与 [RUN] 的五个计数**同源**（module_account）：每一个被数出来的判决都有它自己的一行，
@@ -398,6 +400,7 @@ class ResultRecorder(object):
     def __init__(self, header):
         self.header = list(header)
         self.run_row = None
+        self.perf_run = None
         self.stages = []
         self.modules = []
         self.blocks = []
@@ -430,6 +433,10 @@ class ResultRecorder(object):
     def record_perf(self, **fields):
         self.perfs.append(fields)
 
+    def record_perf_run(self, **fields):
+        """整跑那一行：与块那一行**同一条通道**（也是 kind:"perf"），但它说的是整趟的账，不是某一块。"""
+        self.perf_run = fields
+
     def record_case(self, **fields):
         self.cases.append(fields)
 
@@ -441,6 +448,10 @@ class ResultRecorder(object):
         lines.append("[RESULT-BEGIN]")
         if self.run_row is not None:
             lines.append(format_run_row(self.run_row))
+        #   整跑那一行紧跟在 [RUN] 后面：那一行说「这一趟判了什么」，这一行说「这一趟一共多少工作量、
+        #   除以并行度之后的下限是多少」—— 两个数挨着才看得出墙钟是被总量顶住的还是被尾巴顶住的。
+        if self.perf_run is not None:
+            lines.append(format_perf_run_row(self.perf_run))
         lines += [format_stage_row(item) for item in self.stages]
         by_module = {}
         for row in self.cases:
@@ -478,6 +489,8 @@ class ResultRecorder(object):
                             ensure_ascii=False)]
         if self.run_row is not None:
             lines.append(json.dumps({"kind": "run", **self.run_row}, ensure_ascii=False))
+        if self.perf_run is not None:
+            lines.append(json.dumps({"kind": "perf", **self.perf_run}, ensure_ascii=False))
         for item in self.stages:
             lines.append(json.dumps({"kind": "stage", **item}, ensure_ascii=False))
         for module in self.modules:
@@ -555,6 +568,23 @@ def format_perf_row(row):
     """
     return ("[PERF] module=%s block=%s elapsed=%.1fs target=%.1fs rc=%s cases=%d (a hint, not a verdict)"
             % (row["module"], row["block"], row["elapsed"], row["target"], row["rc"], row["cases"]))
+
+
+def format_perf_run_row(row):
+    """整跑那一行：**这一趟一共多少工作量**，以及它在 -j 之下的那个下限（[PERF] 通道的第二个生产者）。
+
+    为什么它值得一行：这一通道的第一条（超目标的那一块）量的是**尾巴**，而一趟快档的墙钟通常是**总量**
+    顶住的 —— 工作量的和除以并行度就是墙钟的下限，超目标的那几块只是它的一部分。「把一个 76 s 的块搬到
+    全量档」与「它真的只省 76 / j 秒」这两件事，只有把总量与尾巴分开说才读得出区别。
+
+    三个数各只有一处来源（一个也不复用 [RUN] 那一行的格子）：blocks 数的是 [BLOCK] 行，work 是那些行
+    elapsed 的和，floor 是 work 除以这一趟的并行度。**并行度在这里不重印** —— 它在头部那一格 jobs 里
+    只有一个来源；墙钟在 [RUN] 的 elapsed 里，同样只有一处。
+
+    它也在结果文件里而不在 stdout：与块那一行同一条理由（[INFO] / [RESULT] 那一行必须与并行度逐字相同）。
+    """
+    return ("[PERF] run work=%.1fs blocks=%d floor=%.1fs (a hint, not a verdict)"
+            % (row["work"], row["blocks"], row["floor"]))
 
 
 def format_case_row(row):
@@ -852,6 +882,18 @@ def perf_rows(entries, order, target):
     return rows
 
 
+def perf_run_row(entries, order, jobs):
+    """整趟的工作量：块的条数与它们 elapsed 的和，以及 work / jobs 那个下限（[PERF] 的第二个生产者）。
+
+    读数只有一个来源：[BLOCK] 行自己那笔耗时（perf_rows 读的是同一批数，只是它一块一行地挑出超目标的
+    那些）。这一行**不进任何判决**：不进 counts、不进退出码、不改冷启预算，与块那一行同一条提示通道。
+    """
+    blocks = [block for name in order for block in ((entries.get(name) or {}).get("blocks") or [])]
+    work = sum(float(block["elapsed"] or 0.0) for block in blocks)
+    slots = max(1, int(jobs or 1))
+    return {"work": round(work, 3), "blocks": len(blocks), "floor": round(work / slots, 3)}
+
+
 def module_scoreboard(entry):
     """一个模块自己的那笔账：五个计数 + 它那几块的**累计**耗时。-> dict
 
@@ -868,11 +910,12 @@ def module_scoreboard(entry):
             "skip": counts["skip"], "unknown": counts["unknown"], "elapsed": round(total, 3)}
 
 
-def record_into(recorder, entries, order, prestage, args, jobs, counts, elapsed, perf):
+def record_into(recorder, entries, order, prestage, args, jobs, counts, elapsed, perf, perf_run):
     """把一次运行的结论**喂给记录器**（不渲染 —— 渲染是记录器自己的事，两份产物同源）。"""
     recorder.record_run(tier=run_label(args), jobs=jobs, elapsed=float(elapsed), cases=counts["cases"],
                         passed=counts["pass"], failed=counts["fail"], errored=counts["error"],
                         skipped=counts["skip"], unknown=counts["unknown"])
+    recorder.record_perf_run(**perf_run)
     recorder.record_stage(name="package", ran=bool(prestage.get("ran")),
                           rc=prestage.get("rc"), elapsed=float(prestage.get("elapsed") or 0.0),
                           command=prestage.get("command"),

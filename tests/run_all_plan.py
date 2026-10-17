@@ -7,6 +7,7 @@
 import ast
 import hashlib
 import importlib
+import io
 import json
 import os
 import subprocess
@@ -118,16 +119,34 @@ def marker_comment_line(text):
     所以只有 COMMENT token 算数 —— 用 grep 的话，一份**谈论**这套声明的模块会被当成声明了块
     却没有函数，判据把自己判红了。
     """
-    import io as _io
     import tokenize
     try:
-        tokens = list(tokenize.generate_tokens(_io.StringIO(text).readline))
+        tokens = list(tokenize.generate_tokens(io.StringIO(text).readline))
     except (tokenize.TokenError, IndentationError, SyntaxError):
         return None
     for token in tokens:
         if token.type == tokenize.COMMENT and BLOCK_MODULE_MARK in token.string:
             return token.string.strip()
     return None
+
+
+#: 扫声明之前的**字节预筛**：两个半份各自的那个字面（marker 的 "BLOCK-MODULE:" 与约定的函数名）。
+#: 两个都不在这份字节里 ⇒ 两个半份**都不可能出现**，于是这一份源码不必 decode / tokenize / ast.parse。
+#:
+#: 它是**准入**，不是答案：字面只出现在字符串或正文里（判据、夹具、文档都会这么写）时它照样放行，
+#: 那两半到底在不在仍由 marker_comment_line() 与 declared_function_line() 说 —— 反过来才是错的，
+#: 那会把「一个谈论这套声明的模块」当成声明了块。
+#:
+#: 为什么要有它：worker 每起一个块都要把**整个档**的模块扫一遍（plan_blocks → declared_block_modules），
+#: 而声明了块的只有几个模块；在 182 个模块、每块一份的规模上，那两次全量 tokenize + ast.parse 是
+#: 每一块都要付的秒级常数（判据在 tests/test_run_all_blocks.py）。
+DECLARATION_TOKENS = (BLOCK_MODULE_MARK.encode("ascii"), BLOCK_PLAN_FUNCTION.encode("ascii"))
+
+
+def declaration_candidates(raw):
+    """这一份源码**可能**声明了块吗（只读字节，不解码）。两个半份的字面都不在 => 不必再问。"""
+    return any(token in raw for token in DECLARATION_TOKENS)
+
 
 def declaration_scan(name):
     """模块声明的**两半**从这里读（读源码文本，不 import 任何测试模块）。
@@ -136,12 +155,19 @@ def declaration_scan(name):
     * 约定的函数名 block_partition() 是那份声明。
 
     返回两半各自在不在：两半都能被判，才谈得上「有 marker 没函数」与「有函数没 marker」。
+
+    先过一道字节预筛（declaration_candidates）：这份名单里绝大多数模块两个半份的字面一个都没有，
+    它们到此为止。过了预筛的读成文本再问 —— 文本用 TextIOWrapper 的通用换行读，与
+    `open(..., "r")` 的读法逐字同一个口径（这一层读的仍是那份文本，不是字节）。
     """
     try:
-        with open(os.path.join(HERE, name + ".py"), "r", encoding="utf-8") as handle:
-            text = handle.read()
+        with open(os.path.join(HERE, name + ".py"), "rb") as handle:
+            raw = handle.read()
     except OSError:
         return {"marker": False, "function": False, "where": None}
+    if not declaration_candidates(raw):
+        return {"marker": False, "function": False, "where": None}
+    text = io.TextIOWrapper(io.BytesIO(raw), encoding="utf-8", newline=None).read()
     marker = marker_comment_line(text)
     function = declared_function_line(text)
     return {"marker": marker is not None, "function": function is not None,
@@ -461,6 +487,30 @@ def declared_block_modules(names):
         if scan["marker"] or scan["function"]:
             asked.append(name)
     return asked
+
+
+def sources_digest(names):
+    """这一批模块**源码的现状** -> sha256（名字 + 字节数 + mtime_ns）。
+
+    父进程规划时算一次，每条块的 worker 起来时再算一次：两个数一样 ⇒ 规划所依据的那批源码在两次之间
+    没有变过，于是父进程交给这一块的那份计划仍然成立；不一样 ⇒ 这一块当场红并点名（有人在一趟跑着
+    的时候改了 tests/）。**这就是「每块重算一遍整档划分」那道核对的替代品**：同一个问题（这块跑的用例
+    是不是父进程计划的那一批），代价从「一个解释器 + import 那几个声明模块」降到一次目录扫 + 每份源码
+    一次 stat。
+
+    读的是 stat 而不是字节：一条块为这道核对把整档几 MB 源码重算一遍 hash，省下来的时间又被吃掉一半。
+    源码内容真的变了，字节数或 mtime 至少一样会动（与陈旧二进制那道守卫同一个口径）；而「声明本身对
+    不对」还有更硬的一个数 —— 每条块自己的划分摘要（partition_digest，按内容算）。
+    """
+    parts = []
+    for name in sorted(names):
+        try:
+            info = os.stat(os.path.join(HERE, name + ".py"))
+        except OSError:
+            parts.append([name, None, None])
+        else:
+            parts.append([name, info.st_size, info.st_mtime_ns])
+    return hashlib.sha256(json.dumps(parts, ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
 def plan_blocks(names):
