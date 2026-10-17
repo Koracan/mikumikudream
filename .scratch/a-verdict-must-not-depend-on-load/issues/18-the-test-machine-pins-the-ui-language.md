@@ -20,4 +20,4 @@
 
 **Own files：** `tests/control_port_support.py`、`tests/test_92_control_port.py`（若它的判据要跟进）、`.scratch/a-verdict-must-not-depend-on-load/**`。**Off limits：** `src/**`（那是票 17 的）。
 
-**Status:** blocked by 17（先让产品那条臂能自己构造几何，否则钉住语言就等于把这个 bug 藏了）
+**Status:** ready-for-agent（票 17 已落地，`b433625e`：它那条臂是**构造出来**的 —— `MMDM_WINDOW_PANE_STEP` 推开大纲那条分隔线 + `MMDM_VIEWPORT_IGNORE_GEOMETRY` 走修复前那条路，不靠语言、不靠终端 ⇒ 钉住语言**不会**把那个 bug 藏起来）
