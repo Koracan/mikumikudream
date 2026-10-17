@@ -1,16 +1,16 @@
 # Qt GUI：配置、构建、运行、校验
 
-本文件只讲**环境与构建**：装 Qt / 设 `MMDM_QT_ROOT` / 编译 / 跑起来与自检 / 校验这个构建 / 打包入口。
+本文件只讲环境与构建：装 Qt / 设 `MMDM_QT_ROOT` / 编译 / 跑起来与自检 / 校验这个构建 / 打包入口。
 「实现长什么样」的唯一可靠标准是代码（`src/`）；「现在的判据是什么」读 `tests/`；过程与历史在 `.scratch/`；指导思想在 `docs/adr/`。
 
 ## 版本 pin
 
 | 项 | 值 | 唯一来源 |
 |---|---|---|
-| Qt | **6.11.2**（arch **win64_msvc2022_64**、archives **{qtbase}**：Core / Gui / Widgets 都在里面，不用 QML） | `mise run fetch_qt`（装）＋ `tools/verify_qt.py`（收） |
+| Qt | 6.11.2（arch win64_msvc2022_64、archives {qtbase}：Core / Gui / Widgets 都在里面，不用 QML） | `mise run fetch_qt`（装）＋ `tools/verify_qt.py`（收） |
 | 安装位置 | `<repo>/.dsh/qt/6.11.2/msvc2022_64`（`.dsh` 已 gitignore） | `mise run fetch_qt` |
 | 安装器 | aqtinstall commit `7e5a5c3d95cf962cfc2f36c86ffa0d2c07f1a0d4`（= `3.3.1.dev79`），GitHub 归档 tarball 的 sha256 `aaa608c6d6dad68b4071a4982bd71833039b76b823b4da8dcf0aeb6624bc7a57` | `mise run fetch_qt`（装）＋ `verify_qt.py`（只收这个） |
-| 运行时库 | **/MD**（`MultiThreadedDLL`），Debug 配置同样成立 | `cmake/mmdm_common.cmake` 的 `mmdm_assert_md_runtime_library()` |
+| 运行时库 | /MD（`MultiThreadedDLL`），Debug 配置同样成立 | `cmake/mmdm_common.cmake` 的 `mmdm_assert_md_runtime_library()` |
 | 许可正文 | `licenses/Qt-LGPL-3.0.txt`、`licenses/Qt-GPL-3.0.txt` 两份全文按 sha256 钉死 | `tools/verify_qt.py`（构建时校验，改一个字就红） |
 | 逐文件清单 | pin 列的每个必需文件 + sha256，记在安装目录的 `mmdm_qt_stamp.json` | `tools/verify_qt.py` |
 
@@ -21,7 +21,7 @@
     export MMDM_QT_FORCE=1                # 已装且通过校验时的重装开关
 ```
 
-* 已装且通过校验 ⇒ 打印 `[INFO] … already installed and verified` 且 rc=0；任何一步失败都不写 `mmdm_qt_stamp.json`。
+* 已装且通过校验则打印 `[INFO] … already installed and verified` 且 rc=0；任何一步失败都不写 `mmdm_qt_stamp.json`。
 * 装到别处：`export MMDM_QT_OUT=<目录>`（默认 `<repo>/.dsh/qt`）；换解释器前缀：`export MMDM_PYTHON_ROOT=<前缀>`（同一个 MMDM_PYTHON_ROOT 构建入口也在用）。
 
 * 脚本自己钉死 `--arch` / `--archives` / `--index-url` 与 tarball 的 sha256；失败时按 rc 点名（缺 python / venv / pip / aqt / 安装 / 校验 / 下载 / 哈希…），照那行 `[FAIL]` 修。
@@ -38,12 +38,12 @@
     mise run test --no-build     # 我自己建好了：一份都不建，在盘上那份上测（守卫照旧生效）
 ```
 
-* `MMDM_QT_ROOT` **未设或空串** ⇒ GUI 整体跳过、退出码 0：`[INFO] 跳过 GUI：未设置 MMDM_QT_ROOT（缺钉死的 Qt 6.11.2 win64_msvc2022_64…）`，随后 `[OK] …mmdm.exe`。**没有 GUI 的构建是合法的**，不是失败。
-* 指向**不存在的目录** ⇒ configure 红；指向**存在但校验不过**的目录 ⇒ configure 红（逐条 `[FAIL]`）。两种情况都**不**退化成「跳过 GUI」：路径写错必须当场看得见。
-* `MMDM_QT_AUTO=1` ⇒ **未显式给** `MMDM_QT_ROOT` 时按 `.dsh` 的候选顺序自找（`tools/verify_qt.py --print-auto-root`：主检出的 `.dsh/qt/6.11.2/msvc2022_64` 是第一自动候选），找到就打印 `[INFO] MMDM_QT_AUTO=1: Qt found automatically = …` 再照常 configure；一个候选都没有 ⇒ 打印找过的候选、按「这次没有 GUI」继续（rc=0，不是失败）。显式给的 `MMDM_QT_ROOT` 永远优先，`MMDM_GUI_OFF=1` 仍然表示这次就是要没有 GUI。
+* `MMDM_QT_ROOT` 未设或空串则 GUI 整体跳过、退出码 0：`[INFO] 跳过 GUI：未设置 MMDM_QT_ROOT（缺钉死的 Qt 6.11.2 win64_msvc2022_64…）`，随后 `[OK] …mmdm.exe`。没有 GUI 的构建是合法的，不是失败。
+* 指向不存在的目录则 configure 红；指向存在但校验不过的目录则 configure 红（逐条 `[FAIL]`）。两种情况都不退化成「跳过 GUI」：路径写错必须当场看得见。
+* `MMDM_QT_AUTO=1` 表示未显式给 `MMDM_QT_ROOT` 时按 `.dsh` 的候选顺序自找（`tools/verify_qt.py --print-auto-root`：主检出的 `.dsh/qt/6.11.2/msvc2022_64` 是第一自动候选），找到就打印 `[INFO] MMDM_QT_AUTO=1: Qt found automatically = …` 再照常 configure；一个候选都没有则打印找过的候选、按「这次没有 GUI」继续（rc=0，不是失败）。显式给的 `MMDM_QT_ROOT` 永远优先，`MMDM_GUI_OFF=1` 仍然表示这次就是要没有 GUI。
 * 通过校验时 configure 打印 `[OK] Qt 校验通过：…` 再 `find_package(Qt6)`；Debug 配置同样成立。
 * `build/mmdm_gui.exe` 受陈旧守卫管（`tests/run_all.py`）：改过源码要先 `mise run build` 再跑测试，否则 rc=2。
-* 档是用例**集合**的属性：不进快档的模块**不被收集**（不是 skip），汇总会报「未跑 M 条 + 怎么跑到」。发布与收尾必须显式跑一次全量档并把结果文件路径写下（ADR-0020）；自检族不在 full 里，所以「跑一切」= `--tier full` 与 `--tier self-test` 两条命令连跑（ADR-0028）。
+* 档是用例集合的属性：不进快档的模块不被收集（不是 skip），汇总会报「未跑 M 条 + 怎么跑到」。发布与收尾必须显式跑一次全量档并把结果文件路径写下（ADR-0020）；自检族不在 full 里，所以「跑一切」= `--tier full` 与 `--tier self-test` 两条命令连跑（ADR-0028）。
 
 ## 跑 GUI 与自检
 
@@ -62,35 +62,35 @@
 ## 界面语言
 
 窗口这一层的界面文本（菜单与动作含状态提示、面板与窗口标题、树表头、按钮与悬浮提示、
-进度条那一格、状态栏那一格，以及时间轴 / 属性面板 / 大纲面板自己印在控件上的那几句）走一份**文本**目录
+进度条那一格、状态栏那一格，以及时间轴 / 属性面板 / 大纲面板自己印在控件上的那几句）走一份文本目录
 `i18n/catalog.tsv`（`key<TAB>语言<TAB>文本`，每条 key 都带 `en` 行；值里不许有 TAB / 换行 / 双引号）。
 构建把它部署到
-**exe 同级**的 `i18n/catalog.tsv`，界面在**运行期**读它（改文案只要重跑一次 `mise run build`）。
-行尾规则是那个目录自己的 `i18n/.gitattributes`（`text eol=lf`）—— 不要往仓库根加通配（ADR-0016）。
+exe 同级的 `i18n/catalog.tsv`，界面在运行期读它（改文案只要重跑一次 `mise run build`）。
+行尾规则是那个目录自己的 `i18n/.gitattributes`（`text eol=lf`），不要往仓库根加通配（ADR-0016）。
 
 ```sh
     export MMDM_UI_LANG=zh                  # 点名语言（zh / en；不给 = 系统区域，认出是哪种就用哪种）
     export MMDM_I18N_CATALOG=<另一份目录>   # 换一份目录；指到不存在的文件也只是回落，不崩
 ```
 
-`window_probe` 那一行 `[I18N] window i18n: ...` 报的是**活控件**的读数：语言 / 请求 / 区域 /
+`window_probe` 那一行 `[I18N] window i18n: ...` 报的是活控件的读数：语言 / 请求 / 区域 /
 回落理由 / 目录状态与条目数 / 窗口标题 / 菜单标题 / 三个面板标题 / 状态栏那一格 / 16 个动作文本。
 
 * 回落链三段，任何一段都不渲染空白：这一种语言的那一行 → 英文默认行 → key 本身。
 * 目录读不到时状态栏那一格会点名（`[!] i18n catalog not loaded ...`），标题与动作渲染成 key 本身；
   目录里有坏行时报 `skipped=`，目录读到了就不点名。
-* 状态栏常驻那一格始终说得出现在用的是哪一种语言，而且**它是个按钮**：点一下就在 zh / en 之间切，
+* 状态栏常驻那一格始终说得出现在用的是哪一种语言，而且它是个按钮：点一下就在 zh / en 之间切，
   窗口标题、菜单、面板标题、动作文本与状态提示、时间轴与属性面板的活标签立刻重画（同一个进程，不重启）。
-* 面板与大纲的**宽度不由文案定**（属性面板一个定宽、大纲两列定宽）：中文一句与英文一句长度不同，
-  而面板一宽一窄中央的视口就跟着变 —— 像素同源那条契约不能随语言漂。
-* 已知缺口：便携包的文件清单里目前**没有**这一份（打包那张票归它），所以从包里启动的窗口
+* 面板与大纲的宽度不由文案定（属性面板一个定宽、大纲两列定宽）：中文一句与英文一句长度不同，
+  而面板一宽一窄中央的视口就跟着变。像素同源那条契约不能随语言漂。
+* 已知缺口：便携包的文件清单里目前没有这一份（打包那张票归它），所以从包里启动的窗口
   会点名 catalog not loaded 并把标题渲染成 key 本身。开发树与 build/ 下都是齐的。
 
-**v1 不翻译的**：Qt 自带控件自己的字符串（文件对话框的按钮等）保持英文 —— 接受这个现状，
-**将来要做**的是把 Qt 官方 translations 拉进包里。帮助、诊断行、报告行、端口与控制台的结论是
+**v1 不翻译的**：Qt 自带控件自己的字符串（文件对话框的按钮等）保持英文，接受这个现状；
+将来要做的是把 Qt 官方 translations 拉进包里。帮助、诊断行、报告行、端口与控制台的结论是
 英文接口文本（判据逐字钉着），不进目录；`window.title` 两列相同（品牌名）。
-判据读界面文案的地方一律读**稳定读数**（objectName / 布尔 / 键名 / 计数）或从目录读，
-不许留一句跟着机器区域走的中文字面量 —— `tests/test_82_i18n_catalog.py` 逐条盯着这件事。
+判据读界面文案的地方一律读稳定读数（objectName / 布尔 / 键名 / 计数）或从目录读，
+不许留一句跟着机器区域走的中文字面量，`tests/test_82_i18n_catalog.py` 逐条盯着这件事。
 
 ## 校验这个构建 `tools/verify_qt.py`
 
@@ -100,8 +100,8 @@
 ```
 
 * 退出码：`0` 通过（打印 `[OK] Qt 校验通过：…`）、`2` 校验不过（逐条 `[FAIL]`）、`3` 用法 / 参数错。
-* 五组断言：① 安装根在、且含 `mmdm_qt_stamp.json`；② stamp 的 qt_version / qt_arch / archives / aqtinstall commit / 版本 / schema 与 pin **精确相等**；③ 安装目录**自己**报的版本（`lib/cmake/Qt6*/Qt6*ConfigVersion.cmake`）也与 pin 相等（只改 stamp 逃不掉）；④ pin 列的每个文件都在、sha256 与 stamp 一致、stamp 的键集合与 pin 精确相等；⑤ 那两份许可正文的 sha256 与 pin 相等。
-* 构建期由 `cmake/mmdm_qt.cmake` 调用，把它的 rc 当**唯一**判据：非 0 ⇒ `FATAL_ERROR`。
+* 五组断言：① 安装根在、且含 `mmdm_qt_stamp.json`；② stamp 的 qt_version / qt_arch / archives / aqtinstall commit / 版本 / schema 与 pin 精确相等；③ 安装目录自己报的版本（`lib/cmake/Qt6*/Qt6*ConfigVersion.cmake`）也与 pin 相等（只改 stamp 逃不掉）；④ pin 列的每个文件都在、sha256 与 stamp 一致、stamp 的键集合与 pin 精确相等；⑤ 那两份许可正文的 sha256 与 pin 相等。
+* 构建期由 `cmake/mmdm_qt.cmake` 调用，把它的 rc 当唯一判据：非 0 则 `FATAL_ERROR`。
 
 ## 打包入口
 
