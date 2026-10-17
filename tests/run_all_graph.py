@@ -19,54 +19,60 @@ SOURCE_DIR_OWNERS = {
     #   这张表按**构建图**逐格判等（见 tests/test_run_all_stale_guard.py 的目录普查）：一个 exe 的图里
     #   出现哪个 src/<目录>，就登记在哪个目录名下 —— 它是**事实**，不是期望值。
     #
-    #   两个器械（motion_edit_invoke_identity_test 与 operator_answer_carries_data_test）要的是**完整的
-    #   产品注册表**，所以它们链组合根 mmdm_registration；组合根链每一个模块，于是这两个的图里从此有
-    #   全部模块目录。反向那一半照样成立：**库里一格 src/gui 都没有**，所以"命令行那个程序的图里没有
-    #   一格界面层"仍然是构建图说了算的，不是靠纪律。
+    #   三个器械（motion_edit_invoke_identity_test、operator_answer_carries_data_test 与
+    #   operators_install_test）要的是**完整的产品注册表**，所以它们链组合根 mmdm_registration；组合根
+    #   链每一个模块，于是这三个的图里从此有全部模块目录。反向那一半照样成立：**库里一格 src/gui 都
+    #   没有**，所以"命令行那个程序的图里没有一格界面层"仍然是构建图说了算的，不是靠纪律。
     "bake": ("mmdm.exe", "mmdm_gui.exe", "motion_edit_invoke_identity_test.exe",
-             "operator_answer_carries_data_test.exe"),
-    #   两个器械都读得到 src/cli 里的一份头（它们照 mmdm.exe 的配方编前端那几个源文件，同时经控制端口
-    #   那一层读到解释器那一份声明）。
+             "operator_answer_carries_data_test.exe", "operators_install_test.exe"),
+    #   三个器械都读得到 src/cli 里的一份头（前两个照 mmdm.exe 的配方编前端那几个源文件，同时经控制
+    #   端口那一层读到解释器那一份声明；第三个只看算子层那几个头，经 mmdm_session 读到它们）。
     "cli": ("mmdm.exe", "mmdm_gui.exe", "motion_edit_invoke_identity_test.exe",
-            "operator_answer_carries_data_test.exe"),
+            "operator_answer_carries_data_test.exe", "operators_install_test.exe"),
     "control": ("mmdm.exe", "mmdm_gui.exe", "motion_edit_invoke_identity_test.exe",
-                "operator_answer_carries_data_test.exe"),
+                "operator_answer_carries_data_test.exe", "operators_install_test.exe"),
     "core": ("mmdm.exe", "mmdm_io_selftest.exe", "motion_sampler_key_order_test.exe",
              "motion_edit_invoke_identity_test.exe", "mmdm_gui.exe",
-             "operator_answer_carries_data_test.exe", "session_state_shape_test.exe"),
+             "operator_answer_carries_data_test.exe", "session_state_shape_test.exe",
+             "operators_install_test.exe"),
     "eval": ("mmdm.exe", "motion_sampler_key_order_test.exe", "motion_edit_invoke_identity_test.exe",
-             "mmdm_gui.exe", "operator_answer_carries_data_test.exe", "session_state_shape_test.exe"),
+             "mmdm_gui.exe", "operator_answer_carries_data_test.exe", "session_state_shape_test.exe",
+             "operators_install_test.exe"),
     "export": ("mmdm.exe", "mmdm_gui.exe", "motion_edit_invoke_identity_test.exe",
-               "operator_answer_carries_data_test.exe"),
+               "operator_answer_carries_data_test.exe", "operators_install_test.exe"),
     "fixtures": ("mmdm.exe", "mmdm_io_selftest.exe", "mmdm_gui.exe",
-                 "motion_edit_invoke_identity_test.exe", "operator_answer_carries_data_test.exe"),
+                 "motion_edit_invoke_identity_test.exe", "operator_answer_carries_data_test.exe",
+                 "operators_install_test.exe"),
     #   src/gui 只由**窗口那个程序**读：两个预览名字与"这一会话缺省跑哪一份"都搬到了算子层
-    #   （operators/session_state.h），所以命令行那个程序与那两个器械的图里一格 gui 都没有 ——
+    #   （operators/session_state.h），所以命令行那个程序与那三个器械的图里一格 gui 都没有 ——
     #   "算子层不读界面层"这件事因此是构建图说了算的，不是靠纪律。
     "gui": ("mmdm_gui.exe",),
     "io": ("mmdm.exe", "mmdm_io_selftest.exe", "motion_sampler_key_order_test.exe",
            "motion_edit_invoke_identity_test.exe", "mmdm_gui.exe",
-           "operator_answer_carries_data_test.exe", "session_state_shape_test.exe"),
+           "operator_answer_carries_data_test.exe", "session_state_shape_test.exe",
+           "operators_install_test.exe"),
     "operators": ("mmdm.exe", "mmdm_io_selftest.exe", "motion_sampler_key_order_test.exe",
                   "motion_edit_invoke_identity_test.exe", "mmdm_gui.exe",
-                  "operator_answer_carries_data_test.exe", "session_state_shape_test.exe"),
+                  "operator_answer_carries_data_test.exe", "session_state_shape_test.exe",
+                  "operators_install_test.exe"),
     "physics": ("mmdm.exe", "motion_sampler_key_order_test.exe", "motion_edit_invoke_identity_test.exe",
-                "mmdm_gui.exe", "operator_answer_carries_data_test.exe", "session_state_shape_test.exe"),
-    #   组合根（一张模块表 + 一个安装入口）：两个前端与那两个要完整注册表的器械都链它。它不进
+                "mmdm_gui.exe", "operator_answer_carries_data_test.exe", "session_state_shape_test.exe",
+                "operators_install_test.exe"),
+    #   组合根（一张模块表 + 一个安装入口）：两个前端与那三个要完整注册表的器械都链它。它不进
     #   MMDM_MODULE_LIBS，所以"哪些 exe 读它"这条事实只由各自那一行链接行说。
     "registration": ("mmdm.exe", "mmdm_gui.exe", "motion_edit_invoke_identity_test.exe",
-                     "operator_answer_carries_data_test.exe"),
+                     "operator_answer_carries_data_test.exe", "operators_install_test.exe"),
     #   票 03 起 motion_edit_invoke_identity_test 也读 src/report：它链了 mmdm_session，而那一层链
     #   mmdm_report（世界起点那份来源摘要住在那里）。
     "report": ("mmdm.exe", "mmdm_gui.exe", "operator_answer_carries_data_test.exe",
-               "motion_edit_invoke_identity_test.exe"),
+               "motion_edit_invoke_identity_test.exe", "operators_install_test.exe"),
     "runtime": ("mmdm.exe", "mmdm_gui.exe", "motion_edit_invoke_identity_test.exe",
-                "operator_answer_carries_data_test.exe"),
+                "operator_answer_carries_data_test.exe", "operators_install_test.exe"),
     #   src/session 是**会话实现那个不链 Qt 的库**。它挂在两个程序共用的模块库列表上，所以它与
-    #   mmdm.exe / mmdm_gui.exe 同进同出；两个器械经组合根（它链每一个模块）与 mmdm_control 也读它 ——
+    #   mmdm.exe / mmdm_gui.exe 同进同出；三个器械经组合根（它链每一个模块）与 mmdm_control 也读它 ——
     #   "产品注册表有哪几个内部入口"那一侧的期望值本来就住在这里（beat_schedule 之类的器械算子）。
     "session": ("mmdm.exe", "mmdm_gui.exe", "operator_answer_carries_data_test.exe",
-                "motion_edit_invoke_identity_test.exe"),
+                "motion_edit_invoke_identity_test.exe", "operators_install_test.exe"),
 }
 
 NINJA_ENV = "MMDM_NINJA"

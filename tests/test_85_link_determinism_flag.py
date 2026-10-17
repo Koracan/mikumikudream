@@ -50,6 +50,7 @@ EXTRA_LINKED_EXES = {
     "motion_edit_invoke_identity_test.exe": "the invoke-identity selftest exe: a selftest inside src/operators, it does not go into the package",
     "session_state_shape_test.exe": "ticket 02's instrument: it links the operator layer only (no Qt) and drives the one session-state serializer, so \"the shape lives where the operator layer can read it\" is a link-time fact. It does not go into the package",
     "operator_answer_carries_data_test.exe": "ticket 01's instrument: it owns the operators whose answer carries the data half and drives the registry, the --api-json rendering and the Python exit end to end (it links the two front-end source files and Python, exactly like mmdm.exe). It does not go into the package",
+    "operators_install_test.exe": "ticket 03's instrument: it installs the registry once (it links the composition root and nothing else of its own) and prints the problem list plus the registry it sees, so tests/test_142_operators_install.py can judge them. It does not go into the package",
 }
 
 

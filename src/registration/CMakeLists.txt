@@ -18,3 +18,12 @@ target_link_libraries(mmdm_registration PUBLIC mmdm_operators ${MMDM_MODULE_LIBS
 #  于某个库有没有被整档链进来。
 target_link_libraries(motion_edit_invoke_identity_test PRIVATE mmdm_registration)
 target_link_libraries(operator_answer_carries_data_test PRIVATE mmdm_registration)
+
+#  票 03 的器械（tests/test_142_operators_install.cpp）：安装期那组不变量的**观测面**。
+#  为什么目标定义写在这一处、而不是某个模块那一份：它要的就是"装一次"这件事本身，而"装一次"只有
+#  组合根会说；器械照实链它，于是它看见的注册表与两个前端看见的是同一份（不是第二份拼出来的）。
+#  它自己不下结论：问题清单与装完之后的注册表逐行打出来，判据读 stdout 判 —— 于是"装不上"是一条
+#  具名红，而不是一次崩溃。
+add_executable(operators_install_test "${CMAKE_SOURCE_DIR}/tests/test_142_operators_install.cpp")
+mmdm_apply_common_settings(operators_install_test)
+target_link_libraries(operators_install_test PRIVATE mmdm_registration)
