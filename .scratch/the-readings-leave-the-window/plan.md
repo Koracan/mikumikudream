@@ -16,7 +16,7 @@ base 提交：`dd14caa1`（main，工作树干净）。**前置已满足**：`.s
 ## 每票的验收口径
 
 - **一票一 commit，前缀 `reading:`**；**一票一工作树**：`git worktree add -b read/NN ../mmdm-wt-read-NN <当前 main>`，主树归 tech lead（集成档在主树跑）。
-- 实现者报自己那趟 `mise run build` + `mise run test`（快档）的读数与结果文件路径；集成点跑 `--tier full`；**动到测试机器或构建入口时追加 `--tier self-test`**。
+- 实现者报自己那趟 `mise run build` + `mise run test`（快档）的读数与结果文件路径；**动到测试机器或构建入口时追加 `--tier self-test`**。**全量档整跑只在 feature 结尾由 lead 跑一次**（用户裁定：别为每票付一趟 13 分钟）；改动若碰到只收在全量档的模块（`FULL_TIER_ONLY` 那 17 条），用 `--tier full --pattern "<那几个模块>"` 窄跑练到，不许用 `test_*.py` 顺手确认。
 - **搬判据的票：期望值一个字节不动**（换的是启动器）。期望值变了就是搬错了。
 - **换判据的票：票面写清「换了哪条判据、现在靠什么证明那几条性质」**，并带会红的反证（含构造非零现场）。
 - 冷启预算与理由表按**实测**改，不手抄常量；越界仍然空判。
