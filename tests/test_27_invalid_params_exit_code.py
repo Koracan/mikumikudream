@@ -168,7 +168,7 @@ class PythonRefusalExpressionTest(unittest.TestCase):
 HELP_CWD = os.path.join(TMP, "help-empty-cwd")
 SENTINEL_FLAG = "zzz_not_a_parameter"
 
-#: 算子的名字是兼容性承诺：这份清单就是注册表里那 44 个（含没有参数的 version）。
+#: 算子的名字是兼容性承诺：这份清单就是注册表里那 45 个（含没有参数的 version）。
 #: 它判的是「注册表里有哪些名字」与「每个名字都可被调用」—— 不是「帮助里列了哪些」：
 #: 「内部」入口不进**全局**那份清单（它照样可被调用，--help <它> 照样给完整参数表），
 #: 所以哪几个是内部的由注册表自己的报告（--api-json）说，不在这里手抄第二份名单（抄了就会漂）。
@@ -176,7 +176,7 @@ SENTINEL_FLAG = "zzz_not_a_parameter"
 #: tests/test_124 对着机读出口逐行判它），四条点名读数（appearance / digest / evidence / state）
 #: 同样在：那一族**统一是算子**，这一份判的是它们真的进了注册表、真的可被调用。
 OPERATOR_NAMES = (
-    "abc_selftest", "appearance", "bake", "camera_dump", "collapse", "content_digest", "digest",
+    "abc_selftest", "appearance", "bake", "beat_schedule", "camera_dump", "collapse", "content_digest", "digest",
     "dump_bones", "edit_pose", "eval_probe", "evidence", "export_abc", "export_baked_vmd",
     "fk_to_ik", "generate_fixtures", "ik_graph_from_model", "ik_takeover", "ik_takeover_probe",
     "inspect", "internal_ik", "keypose", "motion_delete_key", "motion_restore_record",
@@ -193,6 +193,28 @@ PROBE_CHAIN = "左足ＩＫ"
 PROBE_ON_FRAME = "20"
 PROBE_OFF_FRAME = "12"
 PROBE_CHECKS = 45
+
+PROBE_DIR_KEYS = ("pre_graph", "invoke_graph", "execute_graph")
+
+
+def internal_invocation(name, out):
+    """一个内部入口跑一次的那一份实参 + 它那一跑必须说出的那一条。**一个入口一行**：
+
+    漏登记一个内部入口 = KeyError ⇒ 「内部入口照样可被调用」这条判据不会悄悄滑过一条新登记
+    （名字集合那一半读注册表自己，实参那一半只能逐个点名 —— 参数不是同一个形状）。
+    """
+    if name == "ik_takeover_probe":
+        argv = ["--model", PROBE_MODEL, "--motion", PROBE_MOTION, "--chain", PROBE_CHAIN,
+                "--frame", PROBE_ON_FRAME, "--off_frame", PROBE_OFF_FRAME,
+                "--pre_graph", os.path.join(out, "pre.ikgraph"),
+                "--invoke_graph", os.path.join(out, "invoke.ikgraph"),
+                "--execute_graph", os.path.join(out, "execute.ikgraph")]
+        return argv, "%d/%d checks passed" % (PROBE_CHECKS, PROBE_CHECKS)
+    if name == "beat_schedule":
+        # 纯算式的那条小读数：两个整数，什么都不写盘。
+        return ["--anchor_ns", "0", "--ordinals", "30"], "[OK] beat schedule:"
+    raise KeyError("the internal entry %r has no invocation registered here: an internal entry that is not "
+                   "driven by this criterion is an internal entry nobody proved is still callable" % name)
 
 
 def registry_exit():
@@ -351,16 +373,12 @@ class HelpSurfaceTest(unittest.TestCase):
                                  "the listing, it is not cancelled): %s" % helped.stdout)
                 self.assertTrue(help_param_table(helped.stdout),
                                  "the parameter table of the internal entry %s is empty" % name)
-                proc = run_mmdm(name, "--model", PROBE_MODEL,
-                                 "--motion", PROBE_MOTION, "--chain", PROBE_CHAIN,
-                                 "--frame", PROBE_ON_FRAME, "--off_frame", PROBE_OFF_FRAME,
-                                 "--pre_graph", os.path.join(out, 'pre.ikgraph'),
-                                 "--invoke_graph", os.path.join(out, 'invoke.ikgraph'),
-                                 "--execute_graph", os.path.join(out, 'execute.ikgraph'))
+                argv, expected = internal_invocation(name, out)
+                proc = run_mmdm(name, *argv)
                 text = text_of(proc)
                 self.assertEqual(proc.returncode, 0, 'the internal entry does not run (it still has to be callable): ' + chr(10) + text)
-                self.assertIn("%d/%d checks passed" % (PROBE_CHECKS, PROBE_CHECKS), text,
-                                 "the selftest line did not all pass: %s" % text)
+                self.assertIn(expected, text,
+                                 "the entry's own closing line is missing from the run of %s: %s" % (name, text))
 
     def test_every_operator_help_renders_exactly_the_registry_parameter_set(self):
         work = self.empty_help_cwd()

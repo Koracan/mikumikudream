@@ -215,6 +215,21 @@ def session_action_faces():
     return sorted(row["name"] for row in declaration_rows() if not row["face_note"])
 
 
+#: 产品注册表里**内部**入口之中声明了数据那一半的那些。内部 = 自检 / 验收器械（不进用户的清单），
+#: 所以在「用户看得见的那些声明者就是会话那一族动作」这份账里它们不在 —— 但那一格里它们是真的
+#: （每一条入口都自己说自己要不要带这一半）。今天只有一条：节拍日程那条纯算式的小读数。
+INTERNAL_DECLARERS = ("beat_schedule",)
+
+
+def product_declarers():
+    """产品侧声明了数据那一半的那些（名字序）：会话动作那一族 + 内部器械那几条。
+
+    这一份是**期望值**，拼的是两处声明：会话动作那一族读算子层那张表（session_action_faces），
+    内部那几条只有它们自己说得出（它们不占那张表的行）。
+    """
+    return sorted(list(session_action_faces()) + list(INTERNAL_DECLARERS))
+
+
 class TheAnswerCellIsOneDeclarationTest(unittest.TestCase):
     """器械自己那三条算子：三个交付点各被真的驱动一次，而且声明是唯一的门。"""
 
@@ -252,9 +267,9 @@ class TheAnswerCellIsOneDeclarationTest(unittest.TestCase):
             with self.subTest(instrument=name):
                 self.assertIn(name, self.table, "the instrument's own entry %s is not in its registry table" % name)
         self.assertEqual(declared_names(self.payload.get("operators") or []),
-                         sorted(DECLARING_INSTRUMENTS + tuple(session_action_faces())),
+                         sorted(DECLARING_INSTRUMENTS + tuple(product_declarers())),
                          "the entries that declare the data half are neither this instrument's own three nor"
-                         " the session actions its registry carries")
+                         " the product's (the session actions + the internal instruments)")
 
     def test_the_product_declarers_are_the_session_actions(self):
         #   产品侧那一份声明：带数据那一半的**就是**会话上那一族动作（表里有算子面的那些行）——
@@ -262,9 +277,10 @@ class TheAnswerCellIsOneDeclarationTest(unittest.TestCase):
         product = dict((name, value) for name, value in self.table.items() if name not in INSTRUMENTS)
         self.assertTrue(product, "the instrument's registry carries no product operator at all => this criterion"
                                  " would spin on nothing:\n%s" % fold(self.text))
-        self.assertEqual([name for name, value in sorted(product.items()) if value], session_action_faces(),
-                         "the product operators that declare the data half are not the session actions (the"
-                         " declaration table's rows that have an operator face)")
+        self.assertEqual([name for name, value in sorted(product.items()) if value], product_declarers(),
+                         "the product operators that declare the data half are not the session actions + the"
+                         " internal instruments (a VISIBLE operator that declared it without being a session"
+                         " action would be exactly this diff)")
         self.assertTrue(session_action_faces(), "the declaration table declares no action face at all")
 
 
@@ -297,9 +313,10 @@ class TheShippedExitAgreesWithTheRegistryTest(unittest.TestCase):
         #   --api-json 只读注册表：它照样不执行任何算子，只给出口那一份（票 01 不许改它的别的形状）。
         self.assertEqual(self.exit_proc.stdout.count("\"" + CELL + "\""), len(self.payload.get("operators") or []),
                          "the exit does not carry the %s cell exactly once per operator" % CELL)
-        self.assertEqual(declared_names(self.payload.get("operators") or []), session_action_faces(),
-                         "the shipped exit's declaring set is not the session actions: either a product"
-                         " operator declared the data half without being one of them, or one of them is missing")
+        self.assertEqual(declared_names(self.payload.get("operators") or []), product_declarers(),
+                         "the shipped exit's declaring set is not the product's (the session actions + the"
+                         " internal instruments): either a visible operator declared the data half without"
+                         " being a session action, or one of the two is missing")
 
 
 class TheAgreementCanGoRedTest(unittest.TestCase):

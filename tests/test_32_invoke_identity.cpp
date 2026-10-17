@@ -153,7 +153,8 @@ void operator_declarations(const std::string& model_path, const std::string& mot
     std::sort(want_poll.begin(), want_poll.end());
     const std::vector<std::string> want_editors = {"ik_takeover", "motion_delete_key",
                                                    "motion_restore_record", "motion_set_key"};
-    const std::vector<std::string> want_internal = {"ik_takeover_probe"};
+    //   内部入口那一份（注册表按名字序报，所以这里也是名字序）：两条自检用的验收器械。
+    const std::vector<std::string> want_internal = {"beat_schedule", "ik_takeover_probe"};
     check(declared_poll == want_poll, "decl: exactly these entries declare a poll (" + join(declared_poll) + ")");
     check(declared_editors == want_editors,
           "decl: exactly the entries that write edit data declare it (" + join(declared_editors) + ")");

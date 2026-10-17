@@ -56,12 +56,11 @@ PANEL_LINE = re.compile(
 NOMINAL_NS = 10 ** 9 // FPS
 NOMINAL_MS_TEXT = "%.4f" % (1000.0 / FPS)
 
-#: 钟自己的日程算术：`timeline_probe` 印的那两行。它们由**钟自己在用的那一个纯函数**打出来
-#: （只吃拍号与锚，不碰控件、不碰定时器），所以判据不需要真窗口就能打到它。
-BEAT_HEAD = re.compile(
-    r"^\[BEAT\] nominal_period_ns=(?P<nominal_ns>-?\d+) interval_ms=(?P<interval_ms>\S+) "
-    r"ordinals=0\.\.(?P<ordinals>\d+) anchor_ns=(?P<anchor_ns>-?\d+)$")
-BEAT_DUES = re.compile(r"^\[BEAT\] due_ns=(?P<dues>-?\d+(?:,-?\d+)*)$")
+#: 钟自己的日程算术：那三样事实（名义周期 / 它的毫秒文本 / 到点序列）今天由**算子层**的一条小读数
+#: 交出来（`mmdm beat_schedule`：内部算子、纯算式、不需要会话），读的是钟自己那一个纯函数。
+#: 收多少拍、锚在哪一刻是**这条判据**的事实（从前是窗口探针里写死的两个展示格），所以由这里点名。
+BEAT_ORDINALS = 30
+BEAT_ANCHOR_NS = 0
 
 
 def cli_exe_candidates():
@@ -192,23 +191,48 @@ def beat_period_problems(state, expected=NOMINAL_MS_TEXT):
             % (reported, expected, FPS)]
 
 
-def parse_beat_schedule(text):
-    """探针印出来的那张日程 -> (head, dues, problems)。缺了哪一半都点名。"""
-    head, dues = None, None
-    for line in (text or "").splitlines():
-        match = BEAT_HEAD.match(line)
-        if match is not None:
-            head = match.groupdict()
+#: 读那条小读数的那一段脚本：一次 `mmdm -b --python`（**不起窗口**），把答案的 data 那一半原样印出来。
+#: 这条判据从前的读者是窗口探针的两行 [BEAT]（那两行还在，是给读探针的人看的；判据不再读它）。
+BEAT_SCRIPT = """
+import json
+import mmdm
+
+answer = mmdm.execute_operator("beat_schedule", anchor_ns=%(anchor)d, ordinals=%(ordinals)d)
+print("BEAT " + json.dumps(answer["data"], sort_keys=True))
+"""
+
+
+def parse_beat_schedule(anchor_ns=BEAT_ANCHOR_NS, ordinals=BEAT_ORDINALS):
+    """钟的日程算术那三样事实 -> (head, dues, problems)。缺了哪一半都点名。
+
+    它读的是**算子面**（`mmdm beat_schedule`），所以判这张日程不需要窗口、也不需要会话。
+    head 的键与从前探针那两行同名同义（nominal_ns / interval_ms / ordinals / anchor_ns）：
+    换的是**读者**，判的那几个数与判定函数一个字节都没动。
+    """
+    os.makedirs(TMP, exist_ok=True)
+    script = os.path.join(TMP, "beat-schedule-%d-%d.py" % (anchor_ns, ordinals))
+    with open(script, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(BEAT_SCRIPT % {"anchor": anchor_ns, "ordinals": ordinals})
+    proc = run_cli("-b", "--python", script)
+    head, dues, problems = None, None, []
+    if proc.returncode != 0:
+        problems.append("the beat-schedule reading did not run (rc=%d; beat_schedule --anchor_ns %d --ordinals %d):"
+                        " %s" % (proc.returncode, anchor_ns, ordinals, text_of(proc)[-800:]))
+        return head, dues, problems
+    for line in (proc.stdout or "").splitlines():
+        if not line.startswith("BEAT "):
             continue
-        match = BEAT_DUES.match(line)
-        if match is not None:
-            dues = [int(piece) for piece in match.group("dues").split(",")]
-    problems = []
+        data = json.loads(line[len("BEAT "):])
+        head = {"nominal_ns": str(data["nominal_period_ns"]),
+                "interval_ms": data["interval_ms"],
+                "ordinals": str(data["ordinals"]),
+                "anchor_ns": str(data["anchor_ns"])}
+        dues = [int(piece) for piece in data["due_ns"]]
     if head is None:
-        problems.append("the probe printed no [BEAT] nominal_period_ns=... line: the beat schedule's arithmetic"
-                        " is not reachable without a window")
-    if dues is None:
-        problems.append("the probe printed no [BEAT] due_ns=... line: there is no schedule to judge")
+        problems.append("the answer of beat_schedule carries no data half: the beat schedule's arithmetic is not"
+                        " reachable without a window")
+    elif dues is None:
+        problems.append("the answer of beat_schedule carries no due sequence: there is no schedule to judge")
     return head, dues, problems
 
 
@@ -809,14 +833,22 @@ class TimelineWidgetProbeTest(unittest.TestCase):
         self.assertEqual(states[4]["frame"], "40")
 
     def test_probe_without_session_still_has_the_widget(self):
-        #   这一次输出里有两件事，一次窗口冷启读掉：那几格活控件读数，以及钟自己的**日程算术**
-        #   （"拍号 -> 到点时刻"是纯函数 —— 打它的那两行不碰控件、不碰定时器）。分两次起窗口就是
-        #   用一个窗口一次断言，那正是冷启预算禁的形状。
+        #   这一次起窗口读的是**那几格活控件读数**（按 objectName 找得到那个控件、它自报没有会话）：
+        #   那是界面层的事实，只有那一跑给得出。钟自己的日程算术不在这儿 —— 它读的是算子层的那条
+        #   小读数（见下面那条用例），所以这一趟窗口不为它付钱。
         proc = run_gui("timeline_probe")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertIn("[OK]   mmdm_timeline [", text_of(proc))
         self.assertEqual(panel_states(text_of(proc))[0]["has_session"], "0")
-        head, dues, problems = parse_beat_schedule(text_of(proc))
+
+    def test_the_beat_schedule_is_read_without_a_window(self):
+        """钟的日程算术：名义周期、它的毫秒文本、到点序列 —— 三样事实都从**算子层**那一条小读数来。
+
+        从前这三样由窗口探针印两行 [BEAT]，于是判它们得起一个 mmdm_gui 进程。现在读的是
+        `mmdm beat_schedule`（内部算子、纯算式、不需要会话）：本条用例一个窗口都不起，
+        而它判的那几个数（NOMINAL_NS / NOMINAL_MS_TEXT / 每一格名义周期）与判定函数一个字都没动。
+        """
+        head, dues, problems = parse_beat_schedule()
         self.assertEqual(problems, [], "\n".join(problems))
         self.assertEqual(int(head["nominal_ns"]), NOMINAL_NS,
                          "the schedule names a nominal beat of %s ns while 1e9/%d is %d ns"

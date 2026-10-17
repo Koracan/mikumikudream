@@ -35,9 +35,14 @@ add_executable(session_state_shape_test "${CMAKE_SOURCE_DIR}/tests/test_123_sess
 mmdm_apply_common_settings(session_state_shape_test)
 target_link_libraries(session_state_shape_test PRIVATE mmdm_operators mmdm_io)
 
+#   mmdm_session 在那条链接行里（票 03）：这份器械是用来对账**产品注册表**的那一份声明
+#   （tests/test_84_api_json_exit.py 的两向对账里，"哪些入口是内部的"那一侧读的就是它）。会话库里
+#   今天有一条内部算子（beat_schedule，纯算式、不需要会话），它一注册，这个器械看不见它就是
+#   "另一份注册表" —— 那一侧的对账会指着两份不同的世界说同一条话。库图里没有环（mmdm_session 链
+#   mmdm_operators，没有一条边指回来）。
 add_executable(motion_edit_invoke_identity_test "${CMAKE_SOURCE_DIR}/tests/test_32_invoke_identity.cpp")
 mmdm_apply_common_settings(motion_edit_invoke_identity_test)
-set(MMDM_T32_IDENTITY_LIBS mmdm_operators mmdm_eval)
+set(MMDM_T32_IDENTITY_LIBS mmdm_operators mmdm_eval mmdm_session)
 target_link_libraries(motion_edit_invoke_identity_test PRIVATE ${MMDM_T32_IDENTITY_LIBS})
 if(MSVC)
   foreach(lib IN LISTS MMDM_T32_IDENTITY_LIBS)
@@ -57,8 +62,12 @@ endif()
 # 空的那一份），于是判据驱动的是产品里那一条路。
 # 为什么这条器械值得一个自己的二进制：它 owning 的算子**不在**产品注册表里（票 01 是"先扩"，
 # 今天没有一条产品算子该带数据），而注册进产品会让四类前端的结论各变一行。
+#   mmdm_session 显式在那条链接行里（它是靠 mmdm_control 顺带进来的，而不是整档进来的：静态链接
+#   只抽"被别人引到"的那些 obj，而一条只靠静态初始化注册自己的算子不在其中）。今天会话库里
+#   住着一条内部算子（beat_schedule），它声明了答案的数据那一半 —— 这个器械要"与产品注册表
+#   逐名对账"，看不见它那一侧的对账就指着两份不同的世界说同一条话。
 get_property(MMDM_MODULE_LIBS GLOBAL PROPERTY MMDM_MODULE_LIBS)
-set(MMDM_T122_LIBS mmdm_operators ${MMDM_MODULE_LIBS})
+set(MMDM_T122_LIBS mmdm_operators ${MMDM_MODULE_LIBS} mmdm_session)
 add_executable(operator_answer_carries_data_test
   "${CMAKE_SOURCE_DIR}/tests/test_122_operator_answer_carries_data.cpp"
   "${CMAKE_SOURCE_DIR}/src/cli/embedded_python.cpp"

@@ -42,7 +42,10 @@ SOURCE_DIR_OWNERS = {
                   "operator_answer_carries_data_test.exe", "session_state_shape_test.exe"),
     "physics": ("mmdm.exe", "motion_sampler_key_order_test.exe", "motion_edit_invoke_identity_test.exe",
                 "mmdm_gui.exe", "operator_answer_carries_data_test.exe", "session_state_shape_test.exe"),
-    "report": ("mmdm.exe", "mmdm_gui.exe", "operator_answer_carries_data_test.exe"),
+    #   票 03 起 motion_edit_invoke_identity_test 也读 src/report：它链了 mmdm_session，而那一层链
+    #   mmdm_report（世界起点那份来源摘要住在那里）。
+    "report": ("mmdm.exe", "mmdm_gui.exe", "operator_answer_carries_data_test.exe",
+               "motion_edit_invoke_identity_test.exe"),
     "runtime": ("mmdm.exe", "mmdm_gui.exe", "operator_answer_carries_data_test.exe"),
     #   src/session 是**会话实现那个不链 Qt 的库**（票 01 搬进来的那一批文件）。它挂在两个程序共用
     #   的模块库列表（MMDM_MODULE_LIBS）上，所以它与 mmdm.exe / mmdm_gui.exe 同进同出。
@@ -54,7 +57,11 @@ SOURCE_DIR_OWNERS = {
     #   一格里两种事实都登记下来（谁进了谁的图由构建图说了算）。
     #   反向那一半同样成立：**库里一格 src/gui 都没有**（每个 TU 都不 include 界面层的头），所以
     #   "命令行那个程序的构建图里没有一格界面层"这条既有判据在搬动之后照样成立（不是靠纪律）。
-    "session": ("mmdm.exe", "mmdm_gui.exe", "operator_answer_carries_data_test.exe"),
+    #   票 03 之后 motion_edit_invoke_identity_test 也读 src/session：它是"产品注册表有哪几个内部入口"
+    #   那一侧期望值的来源，而会话库里今天住着一条内部算子（beat_schedule）—— 看不见它就不是同一份
+    #   注册表，那份两向对账会拿两份不同的世界当彼此的证据。
+    "session": ("mmdm.exe", "mmdm_gui.exe", "operator_answer_carries_data_test.exe",
+                "motion_edit_invoke_identity_test.exe"),
 }
 
 NINJA_ENV = "MMDM_NINJA"
