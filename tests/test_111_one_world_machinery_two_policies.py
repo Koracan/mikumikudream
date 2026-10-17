@@ -166,13 +166,33 @@ def source_pairs(rels):
     return pairs
 
 
+def carries_the_operator_surface(text):
+    """这一份源码是不是**交出算子声明**的那一面（算子的工厂与这一模块的清单）。
+
+    它不进公共结构那片扫面：一条算子的声明当然会说"这一跑是哪个模式的一跑"（模式是那条算子的事实），
+    而这里判的是**两条预览共用的那套结构**不许认得模式。分开的判据是内容而不是文件名 —— 交出一个
+    make_*_operator（或者它就是这一模块的算子清单）的文件属于算子面，其余属于世界机械。
+    """
+    return ("Operator make_" in text) or ("std::vector<Operator> physics_operators()" in text)
+
+
 def machinery_pairs():
-    """公共结构的源码：src/physics 下**全部** .h/.cpp + 接口那一个文件（漏一个就是漏一片）。"""
+    """公共结构的源码：src/physics 下那些**不交出算子声明**的 .h/.cpp + 接口那一个文件。
+
+    漏一个就是漏一片，所以这里只按"它是不是算子面"这一条事实排除，不按文件名点将；那一边的
+    正控是 tests/test_141 的 TheCommonStructureNamesNoMode：它点名三份文件必须在扫面上，于是
+    "排除"吞不掉机械那一半。
+    """
     base = os.path.join(ROOT, "src", "physics")
     rels = []
     for name in sorted(os.listdir(base)):
-        if name.endswith((".h", ".cpp")):
-            rels.append("src/physics/" + name)
+        if not name.endswith((".h", ".cpp")):
+            continue
+        path = os.path.join(base, name)
+        with open(path, encoding="utf-8", errors="replace", newline="") as handle:
+            if carries_the_operator_surface(handle.read()):
+                continue
+        rels.append("src/physics/" + name)
     rels.append("src/core/physics_stepper.h")
     return source_pairs(rels)
 

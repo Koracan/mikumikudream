@@ -342,8 +342,4 @@ CallStatus call_operator(const std::string& name, const Params& params, Operator
 InteractionContext context_copy_at_frame(const InteractionContext& base, std::int32_t frame);
 InteractionContext context_copy_with_selection(const InteractionContext& base, const BoneSelection& selection);
 
-Operator make_version_operator();
-Operator make_motion_set_key_operator();
-Operator make_motion_delete_key_operator();
-
 }  // namespace mmdm

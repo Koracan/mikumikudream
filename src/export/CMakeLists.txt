@@ -53,7 +53,11 @@ target_link_libraries(mmdm_export PUBLIC Alembic Imath::Imath)
 
 target_link_libraries(mmdm_export PUBLIC mmdm_io)
 
-target_link_libraries(mmdm_export PUBLIC mmdm_eval mmdm_physics mmdm_report)
+# 票 04：算子 API 那个叶子库（mmdm_operators）—— 这一层的日志前缀（log_line）、参数类型那几张名字、
+# 算子声明那几个类型都出自它。它一条边都不指回来（它只链 mmdm_core），于是"实现库依赖算子 API"
+# 在库图里是一条看得见的单向边。
+
+target_link_libraries(mmdm_export PUBLIC mmdm_eval mmdm_physics mmdm_report mmdm_operators)
 
 target_compile_definitions(mmdm_export PRIVATE
   MMDM_TOOL_NAME="${PROJECT_NAME}"

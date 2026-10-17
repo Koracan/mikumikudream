@@ -220,7 +220,7 @@ struct AppEvidence {
 // 常规答案里一格都不带 —— 没被点名时它们**缺席**（是没有，不是空串，更不是上一次的旧值）。
 struct AppDigest {
     bool has_session = false;
-    std::string scope;      // 作用域取值：operators/content_digest.h 那一份闭集里的一个
+    std::string scope;      // 作用域取值：session/content_digest.h 那一份闭集里的一个
     std::string value;      // 那 64 位 hex（"" = 这一份没算出来）
     int frame = -1;         // 这一份是关于哪一帧的（-1 = 这个作用域与"某一帧"无关，或没算出来）
     std::string problem;    // 非空 ⇒ 没算出来（具名）

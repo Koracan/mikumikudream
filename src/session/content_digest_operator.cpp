@@ -6,12 +6,12 @@
 //   一份里，实现住在 session/digest_sources.cpp）—— 照抄一遍喂法就是第二份定义，两处迟早会漂。
 //
 //   这个算子管的是**请求的形状**：
-//     * 作用域取值是闭集（只认 operators/content_digest.h 那一份符号，不认识的名字具名拒绝）；
+//     * 作用域取值是闭集（只认 session/content_digest.h 那一份符号，不认识的名字具名拒绝）；
 //     * 上下文那三格是**钉子**：点名了就必须与会话说的一致，对不上就具名拒绝（静默用会话那一份
 //       顶替，调用方会以为自己要的那一份真的被算出来了）；
 //     * 交回来的必须真的是 sha256 的 64 位小写 hex，否则拒绝 —— 不许把一份不是摘要的东西
 //       当成摘要发出去（"实现被摘掉"那种局面的出口是**红并点名**，不是一份空值）。
-#include "operators/content_digest.h"
+#include "session/content_digest.h"
 
 #include "operators/interaction_context.h"
 #include "operators/registry.h"

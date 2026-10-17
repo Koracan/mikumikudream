@@ -1,9 +1,9 @@
-#include "operators/session_decls.h"
+#include "session/session_decls.h"
 
 #include "eval/pose_components.h"        // 七个姿态分量名（唯一一份）：edit_pose 那一格的闭集就是它
-#include "operators/content_digest.h"     // 摘要算子的三个作用域（唯一一份）：digest 的 scope
+#include "session/content_digest.h"     // 摘要算子的三个作用域（唯一一份）：digest 的 scope
 #include "operators/registry.h"
-#include "operators/session_state.h"     // 两个预览名字（唯一一份）：set_preview 的闭集
+#include "session/session_state.h"     // 两个预览名字（唯一一份）：set_preview 的闭集
 
 namespace mmdm {
 namespace {

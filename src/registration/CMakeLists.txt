@@ -12,6 +12,8 @@ mmdm_apply_common_settings(mmdm_registration)
 target_include_directories(mmdm_registration PUBLIC "${CMAKE_SOURCE_DIR}/src")
 
 get_property(MMDM_MODULE_LIBS GLOBAL PROPERTY MMDM_MODULE_LIBS)
+# mmdm_operators 就是算子 API 那个叶子库（它自己不装任何算子实现）：写在这里是因为这一层的安装函数
+# 收的就是那些声明，而"组合根链算子 API"这一条读起来与别的实现库那一行是同一句话。
 target_link_libraries(mmdm_registration PUBLIC mmdm_operators ${MMDM_MODULE_LIBS})
 
 #  要求"完整的产品注册表"的器械：注册只有上面那一处，它们照实链它 —— 于是"注册表里有什么"不再取决

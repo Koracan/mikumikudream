@@ -1,4 +1,4 @@
-#include "operators/content_digest.h"
+#include "session/content_digest.h"
 
 namespace mmdm {
 

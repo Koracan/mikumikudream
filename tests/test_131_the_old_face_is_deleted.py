@@ -19,7 +19,7 @@
 * 判据自己带**反证**：把一份**假的**取数（顶层键里多出 `session`、那一族的名字里多出一格）喂给
   同一组判据函数 ⇒ 必须红并点名。
 
-名字那一份不抄名录：读的是算子层那张声明表（`src/operators/session_decls.cpp` 的
+名字那一份不抄名录：读的是算子层那张声明表（`src/session/session_decls.cpp` 的
 `session_decls()`），每一行以 8 个空格缩进、第一格是这条在会话上的名字。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
@@ -46,7 +46,7 @@ import tmp_root
 
 TMP = tmp_root.tmp_dir("t131-old-face")
 CLI = os.path.join(ROOT, "build", "mmdm.exe")
-DECLARATION = os.path.join(ROOT, "src", "operators", "session_decls.cpp")
+DECLARATION = os.path.join(ROOT, "src", "session", "session_decls.cpp")
 DECLARATION_BEGIN = "const std::vector<SessionDecl>& session_decls()"
 #: 表里一行：**8 个空格**缩进（更深的那几行是参数表的格子，不算行）。
 DECLARED_ROW = re.compile(r'^        \{"(?P<name>[a-z][a-z0-9_]*)"', re.M)

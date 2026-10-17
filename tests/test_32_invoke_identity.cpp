@@ -8,7 +8,7 @@
 #include "io/vmd_file.h"
 #include "io/vmd_reader.h"
 #include "operators/registry.h"
-#include "operators/session_decls.h"   // 那一族动作的算子面（声明表本身，不是这里抄的一份名单）
+#include "session/session_decls.h"   // 那一族动作的算子面（声明表本身，不是这里抄的一份名单）
 #include "registration/registration.h"
 
 #include <algorithm>

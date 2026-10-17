@@ -14,8 +14,8 @@
 #include "session/session_borrow.h"   // 借哪一份场景由算子自己的声明决定（读的人只拿只读视图）
 #include "io/json_writer.h"
 #include "io/nanoem_support.h"
-#include "operators/content_digest.h"   // 摘要算子的名字与作用域闭集（声明与实现读同一份）
-#include "operators/session_decls.h"    // 会话上那些动作的唯一声明表：会话账与前端记录那条分界读它
+#include "session/content_digest.h"   // 摘要算子的名字与作用域闭集（声明与实现读同一份）
+#include "session/session_decls.h"    // 会话上那些动作的唯一声明表：会话账与前端记录那条分界读它
 #include "operators/progress.h"
 #include "operators/registry.h"
 #include "report/digest.h"

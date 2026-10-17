@@ -1,6 +1,6 @@
 #include "session/session_state_json.h"
 
-#include "operators/session_state.h"   // 那**一份**有类型的来源与它唯一的序列化点（形状住在那里）
+#include "session/session_state.h"   // 那**一份**有类型的来源与它唯一的序列化点（形状住在那里）
 
 namespace mmdm {
 namespace gui {
@@ -12,7 +12,7 @@ std::string session_state_json(const AppSession& session, const std::string& sur
     //   现读（AppSession::state() 每一次都重新读一遍），不是缓存的一份：脚本、探针与判据
     //   读的是这一个函数，所以三个地方看到的逐字相同。
     const AppState state = session.state();
-    //   这一侧只做一件事：把会话现读出来的那些格子**填进**那份有类型的来源（operators/session_state.h）。
+    //   这一侧只做一件事：把会话现读出来的那些格子**填进**那份有类型的来源（session/session_state.h）。
     //   文本由它唯一那个序列化点交出来 —— 格子数、键序与"哪几格什么时候缺席"住在那儿，不住在这里：
     //   前端再拼一遍就是同一个事实的第二处来源。
     mmdm::SessionStateCells cells;

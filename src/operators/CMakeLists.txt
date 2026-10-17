@@ -1,56 +1,46 @@
+#   算子 API 那个**叶子库**（票 04）：算子声明（Operator / OperatorParam / 可见性 / 上下文那几位 /
+#   执行路径）、注册表、退出码那一份映射、那几句唯一的拒绝文案，以及一次调用的入口（call_operator 那一族）。
+#
+#   它一个实现库都不链 —— 这是这个库的**形状**，不是一句纪律：链接行里只有 mmdm_core，因为它要的
+#   只有 core 那一侧的两样东西（registry.cpp 用 core/switch.h 的唯一那份拼法表，interaction_context.h
+#   把 core/scene.h 里的 Scene **借**进上下文）。求值 / 会话 / 烘焙 / 导出 / 物理 / 报告 / fixtures
+#   一格都不许出现在这一行，也不许出现在它的构建输入里（`ninja -t inputs`）—— 于是"算子 API 不认识
+#   任何实现"由链接期说了算，判据 tests/test_143_the_operator_api_is_a_leaf.py 从这里读。
+#
+#   反过来那一半同样由链接行说：每一个实现库都链它（见各自那一份 CMakeLists），于是"谁依赖算子 API"
+#   在库图里是**画得出来**的一条边，而不是只到最终链接时才靠符号凑齐的巧合。
 add_library(mmdm_operators STATIC
   registry.cpp
-  version_operator.cpp
-  physics_selftest_operator.cpp
-  # 摘要算子：它的作用域取值表（content_digest.cpp）与它自己（content_digest_operator.cpp）
-  # 都住在这里 —— 会话上那些动作的声明表与 gui 的实现读的是同一份符号（见 content_digest.h）。
-  content_digest.cpp
-  content_digest_operator.cpp
-  # 会话状态那一份的**有类型的来源**（结构 + 声明表 + 唯一那个序列化点）。住这里而不是前端那一侧：
-  # 它说的是会话的形状，而算子层持有会话与全部实现；前端（含不链 Qt 的 mmdm.exe 那一侧）都是读者。
-  session_state.cpp
-  # 会话上那些动作与四条点名读数的**唯一**声明表 + 照它注册的那些算子（一条动作一个算子）；
-  # 机读出口报的名字与那一句话也出自它。住前端那一侧就是让一个前端拥有所有人共用的形状。
-  session_decls.cpp
-  # 本模块的算子清单（version / physics_selftest / content_digest）：组合根照它装一次。
-  operator_list.cpp
 )
 
 mmdm_apply_common_settings(mmdm_operators)
 
 target_include_directories(mmdm_operators PUBLIC "${CMAKE_SOURCE_DIR}/src")
 
-target_compile_definitions(mmdm_operators PRIVATE MMDM_VERSION="${PROJECT_VERSION}")
+target_link_libraries(mmdm_operators PUBLIC mmdm_core)
 
-# physics_selftest 现在会解析 --profile（常量与 profile 不一致时点名拒绝）：那一份解析器
-# （resolve_physics_profile）住在 mmdm_physics，所以这一条边是必需的。它不引入环：
-# mmdm_physics -> {mmdm_core, mmdm_io, bullet276}，没有一条指回 mmdm_operators。
-# 声明表里那几个**闭集**的合法取值拼自各自唯一那一份符号：七个姿态分量名住在 mmdm_eval
-# （eval/pose_components.h），所以这一条边是必需的。它不引入环：mmdm_eval 只 include 算子层的
-# 头文件（不链它），没有一条边指回 mmdm_operators。
-target_link_libraries(mmdm_operators PUBLIC bullet276 mmdm_core mmdm_physics mmdm_eval)
+# ---- 本票搬走的东西（票面 "搬了哪些文件"）：这里只留 API ----
+#   version_operator.cpp / operator_list.cpp -> src/runtime（这一份安装自己是什么样：版本 / 编译器 /
+#   Bullet，与数据根、Python 家目录同住一个模块）
+#   physics_selftest_operator.cpp            -> src/physics（它解析 profile 用的解析器就在那里）
+#   content_digest* / session_decls* / session_state* -> src/session（它们说的是**会话**：摘要算子的
+#     三个作用域、会话上那一族动作的唯一声明表、会话状态那一份有类型的来源与它唯一的序列化点。
+#     读它们的是会话库自己与界面层，而"算子层持有会话与全部实现"这个说法在库图里站不住 ——
+#     会话库链算子 API，不链**装着算子实现的库**，因为今天已经没有那样一个库了）
 
 # 票 02 的器械（tests/test_123_session_state_shape.cpp）：会话状态那一份的**形状** —— 它把几份填好的
-# 结构喂给那个唯一序列化点，把文本原样打出来，判据按声明表逐格对账。它只链算子层（不链 Qt）：
-# "这份形状住在算子层那一侧"因此是链接期说了算的，不是靠纪律。
+# 结构喂给那个唯一序列化点，把文本原样打出来，判据按声明表逐格对账。它链会话库（一个不链 Qt 的库）：
+# "这份形状住在一个不链 Qt 的库里、命令行那一侧读得到"因此是链接期说了算的，不是靠纪律。
 add_executable(session_state_shape_test "${CMAKE_SOURCE_DIR}/tests/test_123_session_state_shape.cpp")
 mmdm_apply_common_settings(session_state_shape_test)
-target_link_libraries(session_state_shape_test PRIVATE mmdm_operators mmdm_io)
+target_link_libraries(session_state_shape_test PRIVATE mmdm_session)
 
-#   mmdm_session 在那条链接行里（票 03）：这份器械是用来对账**产品注册表**的那一份声明
-#   （tests/test_84_api_json_exit.py 的两向对账里，"哪些入口是内部的"那一侧读的就是它）。会话库里
-#   今天有一条内部算子（beat_schedule，纯算式、不需要会话），它一注册，这个器械看不见它就是
-#   "另一份注册表" —— 那一侧的对账会指着两份不同的世界说同一条话。库图里没有环（mmdm_session 链
-#   mmdm_operators，没有一条边指回来）。
+# 票 03 的器械（tests/test_32_invoke_identity.cpp）：一个名字两条路产出的动作逐位相同。它要的是
+# **完整的产品注册表**（两半按名字在安装期合成），所以它链组合根（mmdm_registration，那一行由
+# src/registration/CMakeLists.txt 补上，那时它才被 configure）。
 add_executable(motion_edit_invoke_identity_test "${CMAKE_SOURCE_DIR}/tests/test_32_invoke_identity.cpp")
 mmdm_apply_common_settings(motion_edit_invoke_identity_test)
-set(MMDM_T32_IDENTITY_LIBS mmdm_operators mmdm_eval mmdm_session)
-target_link_libraries(motion_edit_invoke_identity_test PRIVATE ${MMDM_T32_IDENTITY_LIBS})
-if(MSVC)
-  foreach(lib IN LISTS MMDM_T32_IDENTITY_LIBS)
-    target_link_options(motion_edit_invoke_identity_test PRIVATE "/WHOLEARCHIVE:$<TARGET_FILE:${lib}>")
-  endforeach()
-endif()
+target_link_libraries(motion_edit_invoke_identity_test PRIVATE mmdm_operators mmdm_eval mmdm_session)
 
 # 为什么不是加一个 *_test.exe：tests/run_all.py 的 SOURCE_DIR_OWNERS 要求每个
 # build/*.exe 都在那张表里登记，而 ik_takeover_probe 住在已经登记过的
@@ -64,10 +54,11 @@ endif()
 # 空的那一份），于是判据驱动的是产品里那一条路。
 # 为什么这条器械值得一个自己的二进制：它 owning 的算子**不在**产品注册表里（票 01 是"先扩"，
 # 今天没有一条产品算子该带数据），而注册进产品会让四类前端的结论各变一行。
-#   mmdm_session 显式在那条链接行里（它是靠 mmdm_control 顺带进来的，而不是整档进来的：静态链接
-#   只抽"被别人引到"的那些 obj，而一条只靠静态初始化注册自己的算子不在其中）。今天会话库里
-#   住着一条内部算子（beat_schedule），它声明了答案的数据那一半 —— 这个器械要"与产品注册表
-#   逐名对账"，看不见它那一侧的对账就指着两份不同的世界说同一条话。
+#   mmdm_session 显式在那条链接行里：它 owning 的三条算子经注册表被驱动，而注册表那一份由组合根装，
+#   会话库里那条内部算子（beat_schedule）也要在这个器械里看得见 —— 与产品注册表逐名对账的判据
+#   看不见它那一侧，就指着两份不同的世界说同一条话。
+# 票 04：那四圈 /WHOLEARCHIVE 一条都不留（02 已经证明"去掉它们之后快照逐字节相同、四组判据全绿"）
+# —— 清单是编译器与链接器必须看见的引用链，注册表不再靠"把整个库都链进来"补齐。
 get_property(MMDM_MODULE_LIBS GLOBAL PROPERTY MMDM_MODULE_LIBS)
 set(MMDM_T122_LIBS mmdm_operators ${MMDM_MODULE_LIBS} mmdm_session)
 add_executable(operator_answer_carries_data_test
@@ -80,11 +71,6 @@ add_executable(operator_answer_carries_data_test
 mmdm_apply_common_settings(operator_answer_carries_data_test)
 target_compile_definitions(operator_answer_carries_data_test PRIVATE MMDM_VERSION="${PROJECT_VERSION}")
 target_link_libraries(operator_answer_carries_data_test PRIVATE ${MMDM_T122_LIBS})
-if(MSVC)
-  foreach(lib IN LISTS MMDM_T122_LIBS)
-    target_link_options(operator_answer_carries_data_test PRIVATE "/WHOLEARCHIVE:$<TARGET_FILE:${lib}>")
-  endforeach()
-endif()
 
 find_package(Python3 COMPONENTS Development REQUIRED)
 target_link_libraries(operator_answer_carries_data_test PRIVATE Python3::Python)

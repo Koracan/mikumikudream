@@ -42,8 +42,8 @@ MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 
 #: 会话那一族名字的**唯一**声明表（算子层）与那份有类型的来源（状态文档那 25 格）。
-FAMILY_TABLE = os.path.join(ROOT, "src", "operators", "session_decls.cpp")
-STATE_TABLE = os.path.join(ROOT, "src", "operators", "session_state.cpp")
+FAMILY_TABLE = os.path.join(ROOT, "src", "session", "session_decls.cpp")
+STATE_TABLE = os.path.join(ROOT, "src", "session", "session_state.cpp")
 #: 那一格计数的名字（状态文档里那一格）。
 COUNT_CELL = "account_lines"
 #: 会话那一族里"那一格计数"那一行的名字（新面没有读整份账的那条入口，所以这一行没有算子面）。

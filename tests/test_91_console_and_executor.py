@@ -927,7 +927,7 @@ class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
 #   "声明表里的每一个名字都在注册表里"住在 tests/test_124_session_actions_are_operators.py，
 #   "那个命名空间不存在"住在 tests/test_131_the_old_face_is_deleted.py（四类前端各一条）。
 #   这一族只留下这一条**判得动**的：参数形状是**声明**的，不在里面的名字一律具名拒绝
-#   （声明表今天住 src/operators/session_decls.cpp，读它的是 tests/test_124 与 tests/test_126）。
+#   （声明表今天住 src/session/session_decls.cpp，读它的是 tests/test_124 与 tests/test_126）。
 
 
 class TheDeclaredParameterTableIsTheOnlyOneTest(unittest.TestCase):

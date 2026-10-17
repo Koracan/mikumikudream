@@ -329,7 +329,7 @@ class TableLocationTest(unittest.TestCase):
                           "%s must declare %s" % (path, factory))
 
     def test_physics_selftest_deliberately_declares_nothing(self):
-        text = self.read("src/operators/physics_selftest_operator.cpp")
+        text = self.read("src/physics/physics_selftest_operator.cpp")
         self.assertNotIn("op.flag_scope_error =", text,
                          "the --profile of physics_selftest is a named WARN (rc=0); declaring it a refusal would break the existing cases")
 

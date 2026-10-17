@@ -21,9 +21,15 @@ target_include_directories(mmdm_session PUBLIC "${CMAKE_SOURCE_DIR}/src")
 # "关于"框那一行报的版本与 --version / manifest 是同一个 MMDM_VERSION（照 mmdm_operators 的既有做法）。
 target_compile_definitions(mmdm_session PRIVATE MMDM_VERSION="${PROJECT_VERSION}")
 
-# 会话实现要用到的东西：算子表与声明表（mmdm_operators）、场景与求值（core / eval / physics）、
-# 资产读写与 JSON（io）、摘要与那份 profile 来源摘要（report）。这一条边不引入环：上面每一个库
-# 都不 include 本目录的头 —— 于是"命令行那个程序的构建图里没有一格 src/gui"这条既有判据照样成立。
+# 会话实现要用到的东西：算子 API（mmdm_operators，那个叶子库：注册表、算子声明、那几句唯一的拒绝
+# 文案）、场景与求值（core / eval / physics）、资产读写与 JSON（io）、摘要与那份 profile 来源摘要（report）。
+# 这一条边不引入环：上面每一个库都不 include 本目录的头，而且**没有一条边指回来** —— 于是"命令行那个
+# 程序的构建图里没有一格 src/gui"这条既有判据照样成立。
+#
+# 票 04：会话状态那一份有类型的来源与它唯一的序列化点（session_state.*）、会话上那些动作的唯一声明表
+# （session_decls.*）与摘要算子的作用域表（content_digest.*）从算子层搬到**这里**：它们的读者是本库自己
+# 与界面层，而"算子层持有会话"这句话在库图里站不住（算子 API 不认识会话）。会话库因此只链算子 API，
+# 不链任何一个装着算子实现的库 —— 今天也没有那样一个库了：每个实现都在拥有它的模块里。
 target_link_libraries(mmdm_session PUBLIC mmdm_operators mmdm_core mmdm_io mmdm_eval mmdm_physics mmdm_report)
 
 mmdm_register_module(session)

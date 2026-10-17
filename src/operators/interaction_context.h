@@ -98,9 +98,10 @@ struct IkTakeoverRestore {
 // eval -> operators/registry.h 这一条）。
 struct IkConstraintGraph;
 
-//   摘要算子（operators/content_digest_operator.cpp）要的那三份字节**都不在 Scene 里**：
+//   摘要算子（session/content_digest_operator.cpp）要的那三份字节**都不在 Scene 里**：
 //   整份编辑数据的口径含「图那一格」与版本前缀（只有会话知道）、视口那一批要先装配出来
-//   （蒙皮 + 填缓冲）、某一帧要读会话记住的那一帧的摘要。而算子层看不见会话（上面那条规矩）。
+//   （蒙皮 + 填缓冲）、某一帧要读会话记住的那一帧的摘要。而算子的上下文里没有会话这个东西
+//   （这一层是算子 API：它不认识会话，所以谁也拿不到一份会话来读）。
 //   所以宿主把这一份**只读视图**借进来 —— 与 EditJournal / Selection 同一种形状：接口住在这里，
 //   实现住在能同时看见会话与算子声明的那一层（session/digest_sources.cpp）。
 //

@@ -48,7 +48,7 @@ EXTRA_LINKED_EXES = {
     "mmdm_io_selftest.exe": "the selftest exe of src/io: it does not go into the package, but it is linked by the same link edge as the shipped products",
     "motion_sampler_key_order_test.exe": "the key-order selftest exe: a selftest inside src/eval, it does not go into the package",
     "motion_edit_invoke_identity_test.exe": "the invoke-identity selftest exe: a selftest inside src/operators, it does not go into the package",
-    "session_state_shape_test.exe": "ticket 02's instrument: it links the operator layer only (no Qt) and drives the one session-state serializer, so \"the shape lives where the operator layer can read it\" is a link-time fact. It does not go into the package",
+    "session_state_shape_test.exe": "ticket 02's instrument: it links the session library (which links no Qt, ticket 04 moved the shape there) and drives the one session-state serializer, so \"the shape lives in a unit a windowless host can link\" is a link-time fact. It does not go into the package",
     "operator_answer_carries_data_test.exe": "ticket 01's instrument: it owns the operators whose answer carries the data half and drives the registry, the --api-json rendering and the Python exit end to end (it links the two front-end source files and Python, exactly like mmdm.exe). It does not go into the package",
     "operators_install_test.exe": "ticket 03's instrument: it installs the registry once (it links the composition root and nothing else of its own) and prints the problem list plus the registry it sees, so tests/test_142_operators_install.py can judge them. It does not go into the package",
 }
@@ -154,7 +154,7 @@ def non_link_edges_with_switch(graph_text, rules_text):
 
 
 def brief(flags, limit=150):
-    """LINK_FLAGS 在红的话里只给个能读的开头（它带一长串 /WHOLEARCHIVE:<绝对路径>）。"""
+    """LINK_FLAGS 在红的话里只给个能读的开头（一长串绝对路径与开关会把判词盖住）。"""
     text = " ".join((flags or "").split())
     return text if len(text) <= limit else text[:limit] + "... (%d characters in all)" % len(text)
 

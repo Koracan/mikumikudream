@@ -1,13 +1,14 @@
 // 票 02 的器械：会话状态那一份（信封 2 格 + 会话自己 23 格 + 点名才给的三族读数）的**形状**。
 //
-// 它只做一件事：把几份填好的结构喂给那个**唯一**的序列化点（operators/session_state.h 的
+// 它只做一件事：把几份填好的结构喂给那个**唯一**的序列化点（session/session_state.h 的
 // session_state_text），把交出来的文本原样打出来 —— 判据按声明表逐格对账（有哪几格、按什么顺序、
 // 哪几格什么时候缺席），并与前端那一侧的手拼作废相互印证。
 //
-// 为什么这个二进制本身就是一条证据：它**只链算子层**（mmdm_operators，不链 Qt），所以"这份形状住
-// 在算子层那一侧、算子层读得到"是**链接期**说了算的：谁把它搬进 src/gui，这条目标就编不出来。
+// 为什么这个二进制本身就是一条证据：它**只链会话层**（mmdm_session，一个不链 Qt 的库，那份形状与
+// 它唯一的序列化点就住在那里），所以"一个不起窗口的宿主读得到这份形状"是**链接期**说了算的：
+// 谁把它搬进 src/gui，这条目标就编不出来。
 // 故意不用 assert：Release 构建把它优化掉（与 tests/test_32_invoke_identity.cpp 同一条理由）。
-#include "operators/session_state.h"
+#include "session/session_state.h"
 
 #include <cstdio>
 #include <string>

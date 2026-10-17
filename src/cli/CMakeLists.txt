@@ -14,17 +14,15 @@ mmdm_apply_common_settings(mmdm)
 # （照 src/gui/CMakeLists.txt 的既有做法；不烘进去的话那份文档里会是另一处版本字面量）。
 target_compile_definitions(mmdm PRIVATE MMDM_VERSION="${PROJECT_VERSION}")
 
+# mmdm_operators 是算子 API 那个叶子库（每一个模块库都链它，见各自的 CMakeLists），这里点名是为了让
+# 命令行这一份链接行自己说得清"它链算子 API"。
 set(MMDM_ALL_LIBS mmdm_operators ${MMDM_MODULE_LIBS})
 
-# mmdm_registration 单独一条：整档链接那一圈说的是"这批模块的目标文件一个都不许被裁掉"（那是它们自己的
-# 历史，去留不在这一处定），而注册表今天从清单长出来 —— 装一次拿到的就是全部。
+# mmdm_registration 单独一条：注册表**从清单长出来** —— 组合根引用了每一个模块的清单函数，而这些清单
+# 引用了每一条算子的工厂，于是"哪条算子被链进来"由编译期与链接期说了算，不再由链接器的裁剪开关决定。
+# 票 04 因此把这一圈 /WHOLEARCHIVE 删掉了：票 02 已经证明去掉它之后快照逐字节相同、四组判据全绿，
+# 也就是说它不再承担正确性（留一条没人解释的链接选项，比删掉它更危险）。
 target_link_libraries(mmdm PRIVATE mmdm_registration ${MMDM_ALL_LIBS})
-
-if(MSVC)
-  foreach(lib IN LISTS MMDM_ALL_LIBS)
-    target_link_options(mmdm PRIVATE "/WHOLEARCHIVE:$<TARGET_FILE:${lib}>")
-  endforeach()
-endif()
 
 find_package(Python3 COMPONENTS Development REQUIRED)
 target_link_libraries(mmdm PRIVATE Python3::Python)

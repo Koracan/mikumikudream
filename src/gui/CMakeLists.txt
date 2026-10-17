@@ -48,13 +48,9 @@ target_link_libraries(mmdm_gui PRIVATE Qt6::GuiPrivate)
 
 set(MMDM_GUI_ALL_LIBS mmdm_operators ${MMDM_MODULE_LIBS})
 # mmdm_registration 单独一条（与命令行那个程序同一处）：注册表从清单长出来，这个前端也在 main() 的
-# 第一句装一次。
+# 第一句装一次。票 04 与命令行那一侧同时删掉了这一圈 /WHOLEARCHIVE：引用链已经在清单里，裁剪开关
+# 不再承担正确性（理由与证据见 src/cli/CMakeLists.txt 同一段）。
 target_link_libraries(mmdm_gui PRIVATE mmdm_registration ${MMDM_GUI_ALL_LIBS})
-if(MSVC)
-  foreach(lib IN LISTS MMDM_GUI_ALL_LIBS)
-    target_link_options(mmdm_gui PRIVATE "/WHOLEARCHIVE:$<TARGET_FILE:${lib}>")
-  endforeach()
-endif()
 
 find_package(Python3 COMPONENTS Development REQUIRED)
 target_link_libraries(mmdm_gui PRIVATE Python3::Python)

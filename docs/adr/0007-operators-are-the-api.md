@@ -53,7 +53,7 @@ Python API 必须能做到 GUI 能做的任何事：动作编辑、烘焙、导�
 
 `physics_selftest` 是另一个独立世界：它的配方编译在二进制里（帧率 30、重力 `(0, -98, 0)`、默认 `N=2`、自己的地面盒与两个单位盒），它不读任何 profile 文件。它今天每次跑都先用一条 INFO 把这件事说出来（读者不必靠读源码才知道「这里的数不是 bake 那个世界里的数」）。
 
-`--profile` 因此是三态（`src/operators/physics_selftest_operator.cpp`）：
+`--profile` 因此是三态（`src/physics/physics_selftest_operator.cpp`）：
 
 - 读不到（名字查不到、路径打错、文件坏了）：既有的点名 WARN、rc=0。对不读 profile 文件的算子，「读不到」与「没有」是同一件事（仓库内既有调用方就是这么传的，`tests/test_01_cli.py` 三处断言 rc=0）。
 - 读得到但配方常量不一致（frame_rate / gravity / 默认 N）：点名拒绝（逐项列出不一致的字段）。那份 profile 会给出另一个世界，而这个算子无法履行它。「接受并忽略」会让同一个 flag 在 bake 上是另一个结果，而读的人看不出来。

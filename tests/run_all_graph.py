@@ -43,14 +43,17 @@ SOURCE_DIR_OWNERS = {
     "fixtures": ("mmdm.exe", "mmdm_io_selftest.exe", "mmdm_gui.exe",
                  "motion_edit_invoke_identity_test.exe", "operator_answer_carries_data_test.exe",
                  "operators_install_test.exe"),
-    #   src/gui 只由**窗口那个程序**读：两个预览名字与"这一会话缺省跑哪一份"都搬到了算子层
-    #   （operators/session_state.h），所以命令行那个程序与那三个器械的图里一格 gui 都没有 ——
-    #   "算子层不读界面层"这件事因此是构建图说了算的，不是靠纪律。
+    #   src/gui 只由**窗口那个程序**读：两个预览名字与"这一会话缺省跑哪一份"住在会话那一侧
+    #   （session/session_state.h，票 04 从算子层搬过去的），所以命令行那个程序与那三个器械的图里
+    #   一格 gui 都没有 —— "下面那一层不读界面层"这件事因此是构建图说了算的，不是靠纪律。
     "gui": ("mmdm_gui.exe",),
     "io": ("mmdm.exe", "mmdm_io_selftest.exe", "motion_sampler_key_order_test.exe",
            "motion_edit_invoke_identity_test.exe", "mmdm_gui.exe",
            "operator_answer_carries_data_test.exe", "session_state_shape_test.exe",
            "operators_install_test.exe"),
+    #   src/operators 是算子 API 那个**叶子库**（票 04）：每一个实现库都链它，于是它出现在每一个
+    #   exe 的图里 —— 这一格是所有格子里唯一"每一台都读"的那一个，读它的是库图那条判据
+    #   （tests/test_143_the_operator_api_is_a_leaf.py）。
     "operators": ("mmdm.exe", "mmdm_io_selftest.exe", "motion_sampler_key_order_test.exe",
                   "motion_edit_invoke_identity_test.exe", "mmdm_gui.exe",
                   "operator_answer_carries_data_test.exe", "session_state_shape_test.exe",
@@ -63,16 +66,23 @@ SOURCE_DIR_OWNERS = {
     "registration": ("mmdm.exe", "mmdm_gui.exe", "motion_edit_invoke_identity_test.exe",
                      "operator_answer_carries_data_test.exe", "operators_install_test.exe"),
     #   票 03 起 motion_edit_invoke_identity_test 也读 src/report：它链了 mmdm_session，而那一层链
-    #   mmdm_report（世界起点那份来源摘要住在那里）。
+    #   mmdm_report（世界起点那份来源摘要住在那里）。票 04 起 session_state_shape_test 也读它：它
+    #   链的就是 mmdm_session（那份形状与它唯一的序列化点现在住在那一层里）。
     "report": ("mmdm.exe", "mmdm_gui.exe", "operator_answer_carries_data_test.exe",
-               "motion_edit_invoke_identity_test.exe", "operators_install_test.exe"),
+               "motion_edit_invoke_identity_test.exe", "operators_install_test.exe",
+               "session_state_shape_test.exe"),
+    #   票 04 起 src/runtime 里多了一条算子（version）：它与数据根、Python 家目录同住一个模块，
+    #   所以"哪些 exe 读它"没有变。
     "runtime": ("mmdm.exe", "mmdm_gui.exe", "motion_edit_invoke_identity_test.exe",
                 "operator_answer_carries_data_test.exe", "operators_install_test.exe"),
     #   src/session 是**会话实现那个不链 Qt 的库**。它挂在两个程序共用的模块库列表上，所以它与
     #   mmdm.exe / mmdm_gui.exe 同进同出；三个器械经组合根（它链每一个模块）与 mmdm_control 也读它 ——
     #   "产品注册表有哪几个内部入口"那一侧的期望值本来就住在这里（beat_schedule 之类的器械算子）。
+    #   票 04 起它还装着会话状态那一份形状、会话动作那张声明表与摘要算子的实现，所以
+    #   session_state_shape_test 也读它（那台器械只要这一层：它不链组合根）。
     "session": ("mmdm.exe", "mmdm_gui.exe", "operator_answer_carries_data_test.exe",
-                "motion_edit_invoke_identity_test.exe", "operators_install_test.exe"),
+                "motion_edit_invoke_identity_test.exe", "operators_install_test.exe",
+                "session_state_shape_test.exe"),
 }
 
 NINJA_ENV = "MMDM_NINJA"

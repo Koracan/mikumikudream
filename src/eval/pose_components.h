@@ -1,7 +1,7 @@
 // 「一个姿态有哪七个分量、它们各是哪一格的槽位」这件事**只有这一份**。
 //
 // 上面坐着的都是这一份的读者，各人取自己那一格：
-//   * 会话上那些动作的声明表（src/operators/session_decls.cpp 的 edit_pose）：component 的**合法取值**
+//   * 会话上那些动作的声明表（src/session/session_decls.cpp 的 edit_pose）：component 的**合法取值**
 //     就是这里这几个名字；
 //   * gui 的拒绝文本（src/session/gizmo_session.cpp 的 edit_pose_component）：拿一个不认识的名字调
 //     一次，列出来的就是这几个名字（pose_component_names_text(" / ")）；

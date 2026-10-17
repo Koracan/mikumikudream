@@ -103,7 +103,7 @@ bool names_the_appearance(const std::string& name);
 //       实现（SessionActionHost，住会话库）—— 没有界面层的宿主用的也是那同一个 class，于是"两处
 //       宿主各写一份"在结构上不成立，四类前端读到的永远是同一份实现。
 //
-//   哪几行要宿主能力**不在这里判**：读的是算子层那一张声明表（operators/session_decls.h 的
+//   哪几行要宿主能力**不在这里判**：读的是算子层那一张声明表（session/session_decls.h 的
 //   requirement 那一列）—— 加一行的时候只改那一处。
 class WindowSessionActions : public mmdm::SessionActions {
 public:

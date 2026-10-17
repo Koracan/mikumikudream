@@ -2,7 +2,7 @@
 
 #include "io/json_writer.h"
 #include "operators/registry.h"          // missing_context_reason：缺什么那三句的唯一实现
-#include "operators/session_decls.h"     // 名字 / 参数 / 要求那一列的唯一声明表（名字与参数都读它）
+#include "session/session_decls.h"     // 名字 / 参数 / 要求那一列的唯一声明表（名字与参数都读它）
 #include "session/app_session.h"
 #include "session/session_state_json.h"  // 那份文档唯一的渲染（这一族每条答案都交它）
 

@@ -21,8 +21,8 @@
 #include <vector>
 
 #include "io/json_writer.h"
-#include "operators/session_decls.h"    // 会话上那些动作与四条点名读数的**唯一**声明表（名字与参数）
-#include "operators/session_state.h"     // 会话状态那一份**唯一**的有类型的来源（窗口只负责填空）
+#include "session/session_decls.h"    // 会话上那些动作与四条点名读数的**唯一**声明表（名字与参数）
+#include "session/session_state.h"     // 会话状态那一份**唯一**的有类型的来源（窗口只负责填空）
 
 namespace mmdm {
 namespace gui {

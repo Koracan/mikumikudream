@@ -27,7 +27,7 @@ std::string physics_probe_flag_scope_error(const Params& params, Way way);
 //     :175（python execute_operator profile="builtin"）、tests/test_29_silent_flags.py:186-204。
 //   * **读得到但配方常量不一致** ⇒ 算子**点名拒绝**（rc≠0，理由里逐项列出不一致的字段）：
 //     那份 profile 会给出另一个世界，而本算子无法履行它。见
-//     src/operators/physics_selftest_operator.cpp 与 tests/test_77_physics_invariants.py 的判据 C。
+//     src/physics/physics_selftest_operator.cpp 与 tests/test_77_physics_invariants.py 的判据 C。
 // 它不是"入口级的拒绝"：physics_selftest **不**声明 flag_scope_error（声明非空就会被入口拦成 rc=2，
 // 那会打破上面那几处断言 rc=0 的既有调用方），WARN 与拒绝都由算子在 execute 里发。
 std::string physics_selftest_profile_warning(const Params& params);

@@ -56,7 +56,7 @@ MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 TMP = tmp_root.tmp_dir("t124-session-actions")
 #: 那一族名字的**唯一**声明表（算子层）。判据从它读出每一行：名字（就是算子面那一条的名字）/ 参数 /
 #: 上下文那一列 / "没有算子面"那一格写的话。
-TABLE = os.path.join(ROOT, "src", "operators", "session_decls.cpp")
+TABLE = os.path.join(ROOT, "src", "session", "session_decls.cpp")
 SCRIPT_ENTRY = "python"
 
 #: 表里那一列 -> 交互上下文那几位（机读出口报的就是这几位）：Window 那两条答的是窗口、不要会话，

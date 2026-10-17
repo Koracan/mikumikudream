@@ -12,11 +12,12 @@
   答案去读了没被点名的证据，判据在这里点的就是它）。
 * **手拼作废**：渲染它的那个文件（src/session/session_state_json.cpp）里不再有那些格子名 ——
   有就是同一个事实的第二处来源（反证：往一份副本里塞一格，那条扫描必须点出它）。
-* **形状住得很低**：交出来的是那一份文本，而**唯一**的序列化点住在算子层（不链 Qt）——
-  器械二进制只链 mmdm_operators 就编得出来，所以"算子层读得到这份形状"是链接期说了算的。
+* **形状住得很低**：交出来的是那一份文本，而**唯一**的序列化点住在会话那一层（不链 Qt）——
+  器械二进制只链 mmdm_session 就编得出来，所以"一个不起窗口的宿主读得到这份形状"是链接期
+  说了算的（谁把它搬进 src/gui，这条目标就编不出来）。
 
 声明表按**产品里那一份**读（与 tests/test_124_session_actions_are_operators.py 读
-src/operators/session_decls.cpp 那张表同一种读法：判据不抄一份名录），文本取自器械
+src/session/session_decls.cpp 那张表同一种读法：判据不抄一份名录），文本取自器械
 （tests/test_123_session_state_shape.cpp）打出来的那几行；
 真实会话上那一份文本的**值**由既有判据（tests/test_59 / 60 / 92 / 102 / 105 / 106 / 112 / 115 / 121 …）读。
 """
@@ -41,7 +42,7 @@ UNIT = os.path.join(BUILD, "session_state_shape_test.exe")
 UNIT_HINT = ("build first (or set MMDM_BUILD): the target is session_state_shape_test,"
              " declared in src/operators/CMakeLists.txt")
 #: 那个唯一序列化点 + 它那张声明表住在哪里（有类型的来源），以及渲染那一侧（手拼必须已经不在）。
-DECLARATION = os.path.join(ROOT, "src", "operators", "session_state.cpp")
+DECLARATION = os.path.join(ROOT, "src", "session", "session_state.cpp")
 FRONT_END = os.path.join(ROOT, "src", "session", "session_state_json.cpp")
 TMP = tmp_root.tmp_dir("t123-session-state-shape")
 

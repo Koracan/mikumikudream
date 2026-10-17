@@ -14,8 +14,8 @@
 #include "session/session_borrow.h"   // 借哪一份场景由算子自己的声明决定（读的人只拿只读视图）
 #include "io/json_writer.h"
 #include "io/nanoem_support.h"
-#include "operators/content_digest.h"   // 摘要算子的名字与作用域闭集（声明与实现读同一份）
-#include "operators/session_decls.h"    // 会话上那些动作的唯一声明表：会话账与前端记录那条分界读它
+#include "session/content_digest.h"   // 摘要算子的名字与作用域闭集（声明与实现读同一份）
+#include "session/session_decls.h"    // 会话上那些动作的唯一声明表：会话账与前端记录那条分界读它
 #include "operators/progress.h"
 #include "operators/registry.h"
 #include "report/digest.h"
@@ -928,7 +928,7 @@ namespace {
 //   这一条命令**真的动了会话**吗：会话账上那一行说的是会话真的发生过什么，所以这一问就是
 //   会话账与前端记录那条分界（唯一一处）。两侧都写出来，因为"谁动了会话"这件事没有第二处声明：
 //
-//     * 会话那一族名字（唯一那份声明表：operators/session_decls.h）里 kind=Action 的行 ——
+//     * 会话那一族名字（唯一那份声明表：session/session_decls.h）里 kind=Action 的行 ——
 //       除了答"眼前那个窗口"的那两条（window / screenshot 说的是窗口，不是会话）。表里没有
 //       会话名字的那些命令一律**不是**会话上的动作：点名才给的读数不碰会话，面板开关与帮助
 //       是窗口自己的事，控制台那一笔是执行器自己的账，探针那份上传账是窗口自己的读数…

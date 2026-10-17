@@ -4,7 +4,7 @@
 #include <utility>
 
 #include "operators/interaction_context.h"
-#include "operators/session_decls.h"
+#include "session/session_decls.h"
 
 namespace mmdm {
 
@@ -12,6 +12,9 @@ Operator make_beat_schedule_operator();
 Operator make_gizmo_dump_operator();
 Operator make_timeline_dump_operator();
 Operator make_viewport_dump_operator();
+//   摘要算子要的那三份字节只有会话给得出来（DigestSources 的实现就在这个库里，见 digest_sources.cpp），
+//   见 digest_sources.cpp），所以它的声明与那一份作用域表（content_digest.h）跟着会话走。
+Operator make_content_digest_operator();
 
 namespace {
 
@@ -121,6 +124,8 @@ std::vector<Operator> session_operators() {
     out.push_back(make_gizmo_dump_operator());
     out.push_back(make_timeline_dump_operator());
     out.push_back(make_viewport_dump_operator());
+    //   摘要那一格：它点名要的三份字节不住在 Scene 里，只有会话给得出来（DigestSources）。
+    out.push_back(make_content_digest_operator());
     return out;
 }
 

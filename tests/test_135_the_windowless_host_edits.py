@@ -69,7 +69,7 @@ THE_CAPABILITY_WIDTH = 1
 #: 要**宿主能力**的那两条动作（这一票判的就是这两条在两种宿主上的一句话）。
 CAPABILITY_ROWS = ("window", "screenshot")
 #: 声明表与那几处实现各住在哪（结构那一半的读数取自这里）。
-TABLE = os.path.join(ROOT, "src", "operators", "session_decls.cpp")
+TABLE = os.path.join(ROOT, "src", "session", "session_decls.cpp")
 SHARED_HOST_HEAD = os.path.join(ROOT, "src", "session", "session_action_host.h")
 SHARED_HOST_CPP = os.path.join(ROOT, "src", "session", "session_action_host.cpp")
 CLI_HOST = os.path.join(ROOT, "src", "cli", "session_host.cpp")

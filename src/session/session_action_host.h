@@ -10,7 +10,7 @@
 //       WindowSessionActions）：那一层是**它上面的装饰**，其余全部转交给这里 —— 于是"两处宿主各写
 //       一份"这种形状不存在，四条前端（命令行 / 窗口 / 控制端口 / 脚本出口）读到的都是这一份。
 //
-//   一句话的分界由**声明表**说：每一行的 SessionDeclRequirement（operators/session_decls.h）。
+//   一句话的分界由**声明表**说：每一行的 SessionDeclRequirement（session/session_decls.h）。
 //   这一层要不了宿主能力，所以表里写着 NeedsHostCapability 的那几行在这里**具名拒绝**（同一句仍
 //   只有一处实现：operators/registry.h 的 missing_context_reason，缺窗口那一句）。
 #pragma once
@@ -24,7 +24,7 @@
 
 namespace mmdm {
 
-struct SessionDecl;   // 那一份声明表里的一行（operators/session_decls.h）—— 这里只借它的类型
+struct SessionDecl;   // 那一份声明表里的一行（session/session_decls.h）—— 这里只借它的类型
 
 namespace gui {
 
@@ -49,7 +49,7 @@ struct Collected {
     }
 };
 
-//   收参数：命令名与参数名都读算子层那一张声明表（operators/session_decls.h），所以"那一族写着收
+//   收参数：命令名与参数名都读算子层那一张声明表（session/session_decls.h），所以"那一族写着收
 //   哪几个"与"这里读哪几个"不可能漂成两份。关键字按名字填，位置参数按声明顺序补齐（只填这一条路
 //   真的收的那几个：一个名字两条路的那一行里，位置参数落在这一条路收的第一个参数上）。
 Collected collect(const SessionCaller& caller, const std::string& name,

@@ -518,7 +518,7 @@ class TheWholePathTest(unittest.TestCase):
         self.assertEqual(state.get("surface"), "control_port",
                          "the state block says surface=%r; the windowless host's surface is still the "
                          "control port path's name" % state.get("surface"))
-        #   会话状态那一份的形状由 operators/session_state.* 说了算：这里只点名几格**稳定**的格子
+        #   会话状态那一份的形状由 session/session_state.* 说了算：这里只点名几格**稳定**的格子
         #   （不在这里抄整张表 —— 那张表会变，而"少了一格"这件事由它自己那一族判据判）。
         for cell in ("has_session", "frame", "undo_depth", "preview"):
             self.assertIn(cell, state, "the state block is missing the %r cell: %s"
