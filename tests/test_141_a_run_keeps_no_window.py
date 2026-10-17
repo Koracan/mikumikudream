@@ -28,6 +28,10 @@ import tmp_root
 import test_123_session_state_shape as shape
 
 TMP = tmp_root.tmp_dir("test_141_a_run_keeps_no_window")
+#: 包装程序那一族要的那棵"包形状的树"：**本模块**自己那一棵（test_99 那一棵归它自己）。
+#: 两个模块在 -j8 下并发跑，所以根由这边给、树由这边建：谁也不删对方的 scratch，
+#: 也不假设"反正别人替我建好了"。
+PACKAGE = os.path.join(TMP, "package")
 
 from test_111_one_world_machinery_two_policies import (
     CONTINUE_FRAMES,
@@ -90,9 +94,22 @@ from test_99_mcp_kill import (
     request_bytes,
     transparency_problems,
     victim_problems,
-    wrapper_call,
     write_port_file,
 )
+from test_99_mcp_kill import stage_package as _stage_package_in
+from test_99_mcp_kill import wrapper_call as _wrapper_call_in
+
+
+def stage_package():
+    """本模块自己那棵包形状的树（根是这一份的 TMP）。"""
+    return _stage_package_in(TMP)
+
+
+def wrapper_call(argv, data, stdin=None):
+    """跑一次包装程序：树在本模块的 scratch 里，缺了就先建（不靠别的模块的 setUpModule）。"""
+    if not os.path.isfile(os.path.join(PACKAGE, "mcp", "mmdm-mcp.py")):
+        stage_package()
+    return _wrapper_call_in(argv, data, stdin, root=TMP)
 
 
 class TheContinueOnTheSameFrameEntryTest(unittest.TestCase):

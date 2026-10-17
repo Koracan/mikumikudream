@@ -65,18 +65,33 @@ from test_132_typed_operator_parameters import (
     help_reading,
     help_vs_exit_problems,
     kind_refusal_problems,
-    python_refusal_reading,
     require_well_formed,
     run_mmdm,
     sha256_of,
     short_reading_report,
     short_readings,
     switch_gate_problems,
-    switch_gate_readings,
     switch_writeback_problems,
-    switch_writeback_readings,
     type_name_problems,
 )
+from test_132_typed_operator_parameters import python_refusal_reading as _python_refusal_reading_in
+from test_132_typed_operator_parameters import switch_gate_readings as _switch_gate_readings_in
+from test_132_typed_operator_parameters import switch_writeback_readings as _switch_writeback_readings_in
+
+
+def python_refusal_reading(code):
+    """脚本出口那一次被接住的调用：脚本落在**这一份**的 scratch 里。"""
+    return _python_refusal_reading_in(code, root=TMP)
+
+
+def switch_gate_readings(switch_params):
+    """开关那一族每段文本的结论：闸的探针脚本落在**这一份**的 scratch 里。"""
+    return _switch_gate_readings_in(switch_params, root=TMP)
+
+
+def switch_writeback_readings():
+    """bool 写回出来的那段文本：探针脚本与它写的产物都落在**这一份**的 scratch 里。"""
+    return _switch_writeback_readings_in(root=TMP)
 
 
 class TheDeclarationIsTheOnlyPlaceTest(unittest.TestCase):

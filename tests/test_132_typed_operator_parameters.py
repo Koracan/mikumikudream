@@ -146,8 +146,10 @@ def run_gui(*argv):
                           encoding="utf-8", errors="replace", cwd=ROOT, env=env)
 
 
-def write_script(name, body):
-    path = os.path.join(TMP, name)
+def write_script(name, body, root=TMP):
+    """把一段脚本写进 root：那个 scratch 由**写的人**保证存在（调它的不止这一个模块）。"""
+    os.makedirs(root, exist_ok=True)
+    path = os.path.join(root, name)
     with open(path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(body)
     return path
@@ -255,7 +257,7 @@ def window_script_reading(proc):
     return proc.returncode, bare(exception_line_of(proc.stdout + proc.stderr))
 
 
-def python_refusal_reading(code):
+def python_refusal_reading(code, root=TMP):
     """脚本出口那条路上一次**被接住的**调用 -> (类名, 码那一格, 那一句)。
 
     接住了才读得到类名与它的 `exit_code` 类属性；那一句用一对标记夹出来（不从一个 repr 里猜）。
@@ -267,7 +269,7 @@ def python_refusal_reading(code):
                           "    print('RESULT ran')\n"
                           "except BaseException as exc:\n"
                           "    print('RESULT', type(exc).__name__, getattr(exc, 'exit_code', '<none>'),"
-                          " '<<<', str(exc), '>>>')\n" % code)
+                          " '<<<', str(exc), '>>>')\n" % code, root)
     proc = run_mmdm("-b", "--python", script)
     for line in (proc.stdout or "").splitlines():
         if not line.startswith("RESULT "):
@@ -350,7 +352,7 @@ def switch_probe_cases(switch_params):
     return cases, keys
 
 
-def switch_gate_readings(switch_params):
+def switch_gate_readings(switch_params, root=TMP):
     """每一条开关参数收哪些文本：**闸**那一问，判的是类名与码，不是那句人话的措辞。
 
     脚本出口上闸的拒绝是 `InvalidParamsError`（那个类就是"参数表校验没过"，`exit_code` 是 2），
@@ -371,7 +373,7 @@ def switch_gate_readings(switch_params):
         "        print('RESULT', index, type(exc).__name__, getattr(exc, 'exit_code', '<none>'),",
         "              '<<<', str(exc), '>>>')",
     ]
-    script = write_script("switch-gate.py", "\n".join(body) + "\n")
+    script = write_script("switch-gate.py", "\n".join(body) + "\n", root)
     proc = run_mmdm("-b", "--python", script)
     answers = {}
     for line in (proc.stdout or "").splitlines():
@@ -483,7 +485,7 @@ def sha256_of(path):
 # ---- 写回那一处：一个 bool 交给开关参数时写出来的那段文本（由那个类型给） ----
 
 
-def switch_writeback_readings():
+def switch_writeback_readings(root=TMP):
     """一个 bool 交给开关参数时写出来的那段文本：由**算子自己读回去**。
 
     读的不是"那个类型说了什么"，是它真的被用上了：同一个算子在两支上各跑一次，收尾那行印出来的
@@ -502,7 +504,7 @@ def switch_writeback_readings():
                           "        pmx_ik_fold=value)\n"
                           "    line = [row for row in answer['log'] if 'pmx_ik_fold=' in row]\n"
                           "    print('RESULT', label, line[0].rsplit('pmx_ik_fold=', 1)[1].strip()"
-                          " if line else '<no line>')\n" % (ROOT, TMP))
+                          " if line else '<no line>')\n" % (ROOT, root), root)
     proc = run_mmdm("-b", "--python", script)
     readings = {}
     for line in (proc.stdout or "").splitlines():

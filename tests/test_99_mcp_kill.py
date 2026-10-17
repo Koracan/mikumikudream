@@ -59,7 +59,6 @@ from test_92_control_port import running_problems         # noqa: E402 —— co
 import tmp_root
 
 TMP = tmp_root.tmp_dir("t99-mcp-kill")
-PACKAGE = os.path.join(TMP, "package")
 CLI = os.path.join(ROOT, "build", "mmdm.exe")
 PORT_FILE_NAME = "control-port.json"
 NUL = bytes([0])
@@ -120,27 +119,36 @@ def request_bytes(document):
 WINDOW_REQUEST = request_bytes({"op": "window"})
 
 
-def stage_package():
-    """包形状的一棵树：<TMP>/package/mmdm.exe + <TMP>/package/mcp/。"""
-    if os.path.isdir(PACKAGE):
-        shutil.rmtree(PACKAGE)
-    os.makedirs(os.path.join(PACKAGE, "mcp"))
-    shutil.copyfile(CLI, os.path.join(PACKAGE, "mmdm.exe"))
+def stage_package(root=TMP):
+    """包形状的一棵树：<root>/package/mmdm.exe + <root>/package/mcp/。
+
+    这棵树**建在哪由调用方给**：两个模块各自管自己那一棵（-j8 下并发跑，谁也不删对方的 scratch，
+    也不假设"反正别人替我建好了"）。
+    """
+    package = os.path.join(root, "package")
+    if os.path.isdir(package):
+        shutil.rmtree(package)
+    os.makedirs(os.path.join(package, "mcp"))
+    shutil.copyfile(CLI, os.path.join(package, "mmdm.exe"))
     for name in ("mmdm-mcp", "mmdm-mcp.ps1", "mmdm-mcp.py"):
-        shutil.copyfile(os.path.join(ROOT, "mcp", name), os.path.join(PACKAGE, "mcp", name))
-    return PACKAGE
+        shutil.copyfile(os.path.join(ROOT, "mcp", name), os.path.join(package, "mcp", name))
+    return package
 
 
-def wrapper_call(argv, data, stdin=None):
-    """跑一次包装程序（包形状那棵树里的那一份），数据根指到判据自己造的那一格端口文件。"""
+def wrapper_call(argv, data, stdin=None, root=TMP):
+    """跑一次包装程序（**root 那一棵**包形状的树里的那一份），数据根指到判据自己造的那一格端口文件。
+
+    包装程序自己按 `__file__` 找包根、按 $MMDM_DATA_DIR 找数据根，工作目录它一次也不读
+    （mcp/mmdm-mcp.py 里没有 getcwd）—— 这里的 cwd 只是那棵树的根。
+    """
     env = dict(os.environ)
     for name in list(env):
         if name.startswith("MMDM_") and name != "MMDM_DATA_DIR":
             env.pop(name, None)
     env["MMDM_DATA_DIR"] = data
-    return subprocess.run([sys.executable, os.path.join(PACKAGE, "mcp", "mmdm-mcp.py")] + list(argv),
-                          input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
-                          cwd=TMP)
+    return subprocess.run([sys.executable, os.path.join(root, "package", "mcp", "mmdm-mcp.py")]
+                          + list(argv), input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          env=env, cwd=root)
 
 
 def write_port_file(data_dir, port, pid="1", address="127.0.0.1", protocol=DECOY_PROTOCOL):
