@@ -80,6 +80,11 @@ public:
     GizmoMouseDelivery gizmo_mouse_delivery() const { return gizmo_delivery_; }
     const std::string &delivery_failure() const { return delivery_failure_; }
 
+    //   控件自己那一对像素变了（用户拖窗口、任何布局重排都走这里）。装配的相机是拿**那一刻**那一对
+    //   像素算出来的，所以窗口必须知道它变了：控件手上那一批的宽高比若停在旧的那一对上，同一份会话
+    //   状态就会因为"布局是这一刻之前还是之后生效的"画出两种画面。
+    void set_pixels_moved_callback(std::function<void()> callback) { pixels_moved_ = std::move(callback); }
+
     void set_view_navigation_callback(std::function<bool(const ViewNavigationEvent &)> callback) {
         view_navigation_ = std::move(callback);
     }
@@ -108,6 +113,7 @@ protected:
     void initialize(QRhiCommandBuffer *cb) override;
     void render(QRhiCommandBuffer *cb) override;
     void releaseResources() override;
+    void resizeEvent(QResizeEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
@@ -139,6 +145,7 @@ private:
     GizmoMouseDelivery gizmo_delivery_ = GizmoMouseDelivery::Direct;
     std::string delivery_failure_;
 
+    std::function<void()> pixels_moved_;
     std::function<bool(const ViewNavigationEvent &)> view_navigation_;
     ViewNavigationEvents view_nav_events_;
     bool nav_dragging_ = false;

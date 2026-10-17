@@ -86,6 +86,10 @@ public:
     //   再抄一份就会漂。这个形态按**会话此刻**的样子现装配一批字节（端口那条路手里没有结论）
     //   —— 所以它只在有人点名时被调（调用方就是那个点名的人）。
     void show_the_session_now();
+    //   视口控件自己那一对像素变了（用户拖窗口、任何一次布局重排）：会话手上那一对要跟着走，而
+    //   控件手上那一批是按**旧**那一对装配出来的 —— 不重装的话，同一份会话状态会因为它画在哪种
+    //   宽高比上而写出两种画面。判据侧读得到这件事：那条按需读数里的 pixel_* 与 batch_*。
+    void the_viewport_pixels_moved();
     bool flush_viewport_uploads(int timeout_ms);
     bool wait_for_viewport_frames(int timeout_ms);
     struct ViewportLedger {
@@ -202,6 +206,8 @@ private:
     //   那一处被跑过多少次（那条按需的只读 op 报的读数之一）：「只有跑过东西的请求才会
     //   推它」判在它上面，而不是判在实现里。
     std::size_t scene_handovers_ = 0;
+    //   控件自己像素变了引起的那几次重装（同一份会话状态、另一对宽高比）：它们不算"有人点名"。
+    std::size_t geometry_handovers_ = 0;
     //   常驻那一拍此刻装没装（装/卸只在 sync_resident_beat 那一处判）。
     bool resident_beat_installed_ = false;
     //   测试注入（判据的开关，不是产品行为）：$MMDM_WINDOW_HIDDEN_MS=<n> —— 窗口建好时读一次，先把
@@ -210,6 +216,17 @@ private:
     int hidden_for_ms_ = 0;
     bool hidden_scheduled_ = false;
     Viewport* viewport_ = nullptr;
+    //   最近一次交给会话的那一对像素（装配的输入），以及控件手上那一批**是拿哪一对算出来的**。
+    //   两者在稳态下相等；不相等就是"控件手上那一批配不上它自己的像素"。
+    int pixels_width_ = 0;
+    int pixels_height_ = 0;
+    int batch_width_ = 0;
+    int batch_height_ = 0;
+    //   重装那一趟自己也会改面板（面板重排 ⇒ 视口又变）：这一位把重入挡在外面。
+    bool resyncing_pixels_ = false;
+    //   $MMDM_WINDOW_PANE_STEP=<px>（测试注入）：装配之后把大纲那条分隔线推开几格；0 = 不存在。
+    int pane_step_ = 0;
+    bool pane_step_fired_ = false;
     TimelinePanel* timeline_ = nullptr;
     QDockWidget* dock_outliner_ = nullptr;
     QDockWidget* dock_properties_ = nullptr;

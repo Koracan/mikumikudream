@@ -19,6 +19,9 @@
   动一格 —— 这一半钉住"不是交两遍"：那条命令自己交过之后，端口那条收尾不该再交一次。
 * **产品自己那一格**：每条答案里报的 sha256 / 字节数 / 那一对宽高就是盘上那份 PNG 的（判据自己按
   tools/hashing.py 算一遍、自己读 IHDR）；响应的 state 说这是**真窗口**、窗口那一对几何不是 0。
+* **照片的大小跟着窗口走**：快照没有尺寸参数，它照的就是窗口此刻那么大（窗口自己先是 1280x800 的
+  **请求**，而 Qt 不会把一扇窗压到它布局的最小尺寸之下）。所以这一份里没有一条臂可以假设 1280x800 ——
+  两串字节要比的是**同一扇窗**上的两次快门，不是某个写死的尺寸。
 * **反证能红**：同一条判据函数喂给"第一次照的是没被交过的窗口 / 交了两遍 / 两帧同一张图"的读数必须红，
   并点名它比的是哪两串字节；控制臂先自证真实读数本来是绿的。
 * **常驻那一拍不是冻的**：切到实时预览、接着一个命令都不发，窗口手上那一批的**内容摘要**
@@ -160,6 +163,27 @@ def same_bytes_problems(label, first, second):
     return problems
 
 
+def batch_matches_pixels_problems(label, viewport):
+    """控件手上那一批**是拿哪一对像素装配的** vs 控件此刻自己那一对（空 = 配得上）。
+
+    纯函数：正控与反证各喂一次。装配出来的相机矩阵是 aspect 的函数，而 aspect 就是控件那一对像素的
+    宽/高 —— 所以"控件手上那一批"与"它此刻的像素"必须始终是同一对，否则同一个会话状态会因为
+    **画在哪种宽高比上**而是两种东西（照片照到的是哪一对，取决于布局是这一刻之前还是之后生效的）。
+    """
+    if not isinstance(viewport, dict):
+        return ["%s: the on-demand reading carries no viewport at all: %r" % (label, viewport)]
+    pixels = (as_int(viewport.get("pixel_width"), -1), as_int(viewport.get("pixel_height"), -1))
+    batch = (as_int(viewport.get("batch_width"), -1), as_int(viewport.get("batch_height"), -1))
+    if min(pixels) <= 0:
+        return ["%s: the viewport reports no pixels of its own (%dx%d), so nothing can be judged here: %s"
+                % (label, pixels[0], pixels[1], json.dumps(viewport, sort_keys=True))]
+    if pixels != batch:
+        return ["%s: the batch the viewport holds was assembled for %dx%d while the widget's own pixels are"
+                " %dx%d: the projection it will be drawn with belongs to another width/height ratio"
+                % (label, batch[0], batch[1], pixels[0], pixels[1])]
+    return []
+
+
 def frame_dependence_problems(label, first, other):
     """两帧上写出来的字节必须不同：不然"按两次相同"这句话可以靠一张永远不变的图满足。"""
     if (first.get("reported") or {}).get("sha256") != (other.get("reported") or {}).get("sha256"):
@@ -169,7 +193,11 @@ def frame_dependence_problems(label, first, other):
 
 
 def handover_problems(label, before, after, wanted):
-    """这一段请求把会话交给控件**几次**：点名一次 ⇒ 恰好交一次（那条命令自己交过就不许再交）。"""
+    """这一段请求把会话交给控件**几次**：点名一次 ⇒ 恰好交一次（那条命令自己交过就不许再交）。
+
+    这一格数的是**有人点名**那几笔。控件自己那一对像素变了引起的那次重装记在另一本账上
+    （`geometry_handovers`）：那是同一份会话状态按另一对宽高比重装一遍，不是第二份状态。
+    """
     moved = int(after.get(HANDOVERS_CELL) or 0) - int(before.get(HANDOVERS_CELL) or 0)
     if moved == wanted:
         return []
@@ -439,6 +467,39 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
                                                   % record["label"], record["after_the_second"],
                                                  record["second"]["state"])
         self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_the_batch_the_viewport_holds_carries_its_own_pixels(self):
+        """控件手上那一批必须配得上它自己那一对像素 —— 读的是产品自报的两个数，不是像素，也不取时间。
+
+        为什么这一条与上面那两条（两串字节相同 / 两帧不同）不是同一件事：那两条判的是**照片**，而照片
+        只有在"两次快门恰好都取到了同一对像素"时才说明装配是对的。这一条判的是**装配**：控件此刻的
+        pixel_* 与它手上那一批的 batch_* 必须逐位相等。中间只要有一次布局重排落地（面板多出几行、
+        用户推一下那条分隔线、某句文案换一种语言写得长一点），那两对数就会分开 —— 一张照片照到旧的那
+        一对、另一张照到新的，两串字节当场不同，而**原因**在这两对数上说得干干净净。
+
+        两条臂由环境注入开出来（缺省都不存在，产品逐字不变）：`MMDM_WINDOW_PANE_STEP=<px>` 在第一批
+        字节交上去之后把大纲那条分隔线推开 <px>（用户拖那条线做的是同一件事），于是"像素在装配之后变了"
+        这件事真的发生；`MMDM_VIEWPORT_IGNORE_GEOMETRY=1` 让窗口不去理它（这就是修复之前那条路）。
+        两条一起开 ⇒ 每一条判据都必须红并点名；只开第一条（或者都不开）⇒ 绿。
+        """
+        problems = []
+        for record in self.presses:
+            for which in ("first", "second"):
+                problems += batch_matches_pixels_problems(
+                    "the viewport after the %s press at %s" % (which, record["label"]),
+                    record["after_the_" + which].get(VIEWPORT_CELL) or {})
+        self.assertEqual(problems, [], "\n".join(problems))
+        #   反证臂：同一条判据函数喂给"那一批是拿另一对像素装配的"读数必须红，并点名两对数。
+        record = self.presses[0]
+        control = batch_matches_pixels_problems("the control arm", record["after_the_first"].get(VIEWPORT_CELL) or {})
+        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
+        crooked = dict(record["after_the_first"].get(VIEWPORT_CELL) or {})
+        crooked["batch_width"] = as_int(crooked.get("batch_width"), 0) + 1
+        problems = batch_matches_pixels_problems("a batch assembled for another pixel pair", crooked)
+        self.assertTrue(problems, "a batch whose assembly used another pixel pair is still judged as fine =>"
+                                  " this criterion spins on nothing")
+        self.assertIn("%dx%d" % (crooked["batch_width"], as_int(crooked.get("batch_height"), 0)),
+                      "\n".join(problems))
 
     def test_a_first_press_that_photographs_an_unhanded_window_turns_that_criterion_red(self):
         #   反证臂：同一条判据函数喂给"第一次照的是还没被交过的窗口"那份读数必须红，并点名两串字节。

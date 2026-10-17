@@ -108,6 +108,13 @@ void Viewport::reset_resources() {
     pipeline_ = nullptr;
 }
 
+//   像素变了就**说一声**：窗口那一层据此把会话那一对像素重交一遍、并按新的一对重新装配。控件自己
+//   不去重新装配（装配是会话的事），它只负责让"手上那一批是拿哪一对像素算出来的"这件事有地方问。
+void Viewport::resizeEvent(QResizeEvent *event) {
+    QRhiWidget::resizeEvent(event);
+    if (pixels_moved_) pixels_moved_();
+}
+
 void Viewport::releaseResources() {
     reset_resources();
     report_.ok = false;

@@ -240,10 +240,17 @@ const std::vector<ControlPortField>& control_port_response_fields()
 const std::vector<ControlPortField>& control_port_widget_fields()
 {
     static const std::vector<ControlPortField> kFields = {
-        {"handovers", true, "how many times these widgets were handed the session's current appearance"},
+        {"handovers", true, "how many times a request that named the appearance handed these widgets the "
+                            "session's current appearance"},
+        {"geometry_handovers", true, "how many times the batch was handed over again because the viewport "
+                                     "widget's own pixel pair had moved (the same session state assembled "
+                                     "for another width/height ratio; these are not naming requests)"},
         {"viewport", true, "the scene the viewport widget itself holds right now: frame / identity "
                            "(the batch's IDENTITY) / batch_sha256 (that batch's content digest, computed "
-                           "here because this request named it) / instances / camera_matrix_sha256"},
+                           "here because this request named it) / instances / camera_matrix_sha256 / "
+                           "pixel_width and pixel_height (the widget's own pixel pair right now) / "
+                           "batch_width and batch_height (the pair that batch was assembled for: the two "
+                           "pairs are equal exactly when the batch matches its own pixels)"},
         {"timeline", true, "the timeline panel's own readings: has_session / frame / start_frame / "
                            "end_frame / slider_value, plus the beat clock's own three numbers: interval_ms "
                            "(the nominal beat period in milliseconds, not how long one beat waited), "

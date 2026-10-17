@@ -153,10 +153,14 @@ WINDOW_OP = "window"
 #: 窗口读数那一块里那几格（引号里是窗口自己那份活读数，不是缓存的一份）。
 WINDOW_FIELDS = ("width", "height", "event_polls", "served", "dropped", "modal", "statusbar",
                  "statusbar_port")
-#: 它答案里那一块活控件读数，以及那一块里的两半。
-WIDGET_FIELDS = ("handovers", "viewport", "timeline")
+#: 它答案里那一块活控件读数，以及那一块里的两半。「交了几次」是**两本账**：有人点名那几次，与
+#: 控件自己那一对像素变了（同一份会话状态按另一对宽高比重装）那几次。
+WIDGET_FIELDS = ("handovers", "geometry_handovers", "viewport", "timeline")
+#: 视口那几格：它手上那一批的身份 / 内容摘要 / 实例数 / 相机矩阵，外加**两对像素** ——
+#: 控件此刻自己那一对（pixel_*）与那一批是拿哪一对装配的（batch_*）。两对相等 = 这一批配得上它自己的像素。
 WIDGET_VIEWPORT_FIELDS = ("frame", "identity", "batch_sha256", "instances",
-                          "camera_matrix_sha256")
+                          "camera_matrix_sha256", "pixel_width", "pixel_height",
+                          "batch_width", "batch_height")
 #: 那一块里时间轴面板自己那几格，外加**钟自己那三个数**（与面板那一行同名同义）：
 #: 名义节拍周期 / 已走拍数 / 日程落后。`interval_ms` 报的是名义周期（1000/30），不是"这一拍等了多久"。
 WIDGET_TIMELINE_FIELDS = ("has_session", "frame", "start_frame", "end_frame", "slider_value",

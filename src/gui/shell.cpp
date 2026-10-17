@@ -83,6 +83,22 @@ QString menu_label(const std::string& object_name) {
     return i18n::tr("menu." + suffix);
 }
 
+//   两条测试注入（不是产品行为，缺省都不存在 ⇒ 与从前逐字相同）：
+//     · $MMDM_VIEWPORT_IGNORE_GEOMETRY=1 —— 控件自己那一对像素变了也不重新装配（修复之前那条路）；
+//     · $MMDM_WINDOW_PANE_STEP=<px>      —— 第一批字节交上去之后，把大纲那条分隔线推开 <px>
+//       （用户拖那条线做的是同一件事）：于是"控件自己那一对像素"在装配**之后**变了。
+//   两个合起来就是那条反证臂：把"像素变了"这件事造出来，再让产品不去理它 ⇒ 判据必须红。
+bool pixel_moves_are_ignored() {
+    const QString text = qEnvironmentVariable("MMDM_VIEWPORT_IGNORE_GEOMETRY");
+    return text == QString::fromUtf8("1");
+}
+
+int pane_step_pixels() {
+    bool ok = false;
+    const int pixels = qEnvironmentVariable("MMDM_WINDOW_PANE_STEP").toInt(&ok);
+    return ok && pixels > 0 ? pixels : 0;
+}
+
 // 状态栏那一格永远说得出「现在用的是哪一种语言」；目录没读到时同一格里再补一句点名。
 QString language_status_text() {
     QString label = i18n::tr("status.language");
@@ -252,6 +268,14 @@ MainWindow::MainWindow(QWidget* parent)
     setObjectName(QString::fromUtf8("mmdm_main_window"));
     setWindowTitle(i18n::tr("window.title"));
     resize(1280, 800);
+    pane_step_ = pane_step_pixels();
+    if (pane_step_ > 0) {
+        std::fprintf(stderr,
+                     "[WARN] $MMDM_WINDOW_PANE_STEP=%d is injected: %d px after the first hand-over the"
+                     " outliner splitter is pushed that much further - this is a TEST INJECTION, not a normal"
+                     " path.\n", pane_step_, pane_step_);
+        std::fflush(stderr);
+    }
 
     //   Python 控制台：可停靠面板，**默认隐藏**，View 菜单开合，跑在眼前这个会话上。
     //   绑定是**一次执行**里的事，所以这里给的是一个「这一次绑谁」的提供器；面板与执行器
@@ -276,6 +300,9 @@ MainWindow::MainWindow(QWidget* parent)
     viewport->setMinimumSize(64, 64);
     central_layout->addWidget(viewport, 1);
     viewport_ = viewport;
+    //   控件自己那一对像素一变就回到这儿：会话那一对要重交、控件手上那一批要按新的一对重装。
+    //   装配出来的相机是拿那一刻的像素算的 ⇒ 这一处不做，"画面"就取决于布局什么时候生效。
+    viewport->set_pixels_moved_callback([this]() { this->the_viewport_pixels_moved(); });
 
     TimelinePanel* timeline = new TimelinePanel(central);
     timeline->setObjectName(QString::fromUtf8("mmdm_timeline"));
@@ -301,6 +328,10 @@ MainWindow::MainWindow(QWidget* parent)
     tree->header()->resizeSection(0, kOutlinerNameWidth);
     tree->header()->resizeSection(1, kOutlinerKindWidth);
     tree->setMinimumWidth(kOutlinerNameWidth + kOutlinerKindWidth);
+    //   这个 dock 的宽度同样是**布局的决定**，不是内容的决定：树里一多出几行，竖向滚动条与表头就把
+    //   它撑宽几格，中央的视口跟着变窄 —— 于是"装配与拾取用同一批像素"会随会话里有什么而漂。
+    //   所以树的尺寸建议不参与布局：宽度只由上面那两个列宽与这一处的最小宽度定。
+    tree->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
     outliner->setWidget(tree);
     addDockWidget(Qt::LeftDockWidgetArea, outliner);
     dock_outliner_ = outliner;
@@ -758,9 +789,31 @@ void MainWindow::sync_viewport_size() {
             std::fflush(stderr);
         }
         session_.set_viewport_size(0, 0);
+        pixels_width_ = 0;
+        pixels_height_ = 0;
         return;
     }
     session_.set_viewport_size(viewport_->width(), viewport_->height());
+    pixels_width_ = viewport_->width();
+    pixels_height_ = viewport_->height();
+}
+
+//   一对像素变了以后要做的事只有一件：**按新的一对重新装配并交上去**。走的是既有那条入口
+//   （show_the_session_now）：尺寸 → 装配 → 交给控件 → 刷面板，与每一条命令同一条路，没有第二份。
+//   三处早退各有理由：控件还没有像素（隐藏 / 尚未布局）时没有东西可装；这一对已经交过就不重复装；
+//   重装这一趟自己引起的那次重排不再进第二趟（它会自己收敛 —— 交上去的那一批相机没变就不再重传）。
+void MainWindow::the_viewport_pixels_moved() {
+    //   测试注入（不是产品行为）：$MMDM_VIEWPORT_IGNORE_GEOMETRY=1 —— 像素变了也不重装（修复前那条路）。
+    //   它的用处只有一个：证明"控件手上那一批必须配得上它自己那一对像素"那条判据真的会红。
+    if (pixel_moves_are_ignored()) return;
+    if (viewport_ == nullptr || resyncing_pixels_) return;
+    const int width = viewport_->width();
+    const int height = viewport_->height();
+    if (width <= 0 || height <= 0) return;
+    if (width == pixels_width_ && height == pixels_height_) return;
+    resyncing_pixels_ = true;
+    show_the_session_now();
+    resyncing_pixels_ = false;
 }
 
 void MainWindow::sync_viewport_to_session() {
@@ -869,7 +922,13 @@ void MainWindow::changeEvent(QEvent* event) {
 }
 
 void MainWindow::hand_over_session_scene(const ViewportScene& next) {
-    ++scene_handovers_;
+    //   两本账分开：**有人点名**那一次（"交了几次"= 点名请求几次）与**控件自己像素变了**那一次
+    //   （同一份会话状态按另一对宽高比重装一遍）。混成一本，"一条请求恰好交一次"就判不清了。
+    if (resyncing_pixels_) {
+        ++geometry_handovers_;
+    } else {
+        ++scene_handovers_;
+    }
     if (viewport_ != nullptr) {
         // 为什么：set_scene() 会标脏 ⇒ 下一次 render 重建一整批 GPU 缓冲。每一条命令都来一次的话，
         // 那一批缓冲每一条命令都要重建；这几格一样就说明**手上那份就是这一份**（不比指针）。
@@ -881,7 +940,21 @@ void MainWindow::hand_over_session_scene(const ViewportScene& next) {
                           viewport_->scene().instances.size() == next.instances.size() &&
                           viewport_->scene().identity == next.identity &&
                           viewport_->scene().camera_matrix_sha256 == next.camera_matrix_sha256;
-        if (!same) viewport_->set_scene(next);
+        if (!same) {
+            viewport_->set_scene(next);
+            //   控件手上那一批从此是**拿这一对像素**装配出来的（装配刚用过的那一对就是会话手上那一对）。
+            batch_width_ = pixels_width_;
+            batch_height_ = pixels_height_;
+        }
+        //   测试注入：装配完了之后把那条分隔线推开 —— 控件自己那一对像素从此与手上这一批对不上，
+        //   一直到（修复之后）上面那一处重装把它追平。缺省不存在 ⇒ 这一段一个动作都没有。
+        if (pane_step_ > 0 && !pane_step_fired_ && !next.instances.empty() && dock_outliner_ != nullptr) {
+            pane_step_fired_ = true;
+            const int width = dock_outliner_->width() + pane_step_;
+            QTimer::singleShot(0, this, [this, width]() {
+                resizeDocks({dock_outliner_}, {width}, Qt::Horizontal);
+            });
+        }
     }
 }
 
@@ -1061,7 +1134,9 @@ QString MainWindow::statusbar_message() const {
 //   "没有这一格"与"这一格是 0"不是一回事。
 std::string MainWindow::live_widgets_json() const {
     std::string out = "{";
-    out += json::quote("handovers") + ":" + json::integer(static_cast<long long>(scene_handovers_));
+    out += json::quote("handovers") + ":" + json::integer(static_cast<long long>(scene_handovers_)) +
+           "," + json::quote("geometry_handovers") + ":" +
+           json::integer(static_cast<long long>(geometry_handovers_));
     out += "," + json::quote("viewport") + ":";
     if (viewport_ == nullptr) {
         out += "null";
@@ -1072,7 +1147,17 @@ std::string MainWindow::live_widgets_json() const {
                "," + json::quote("instances") + ":" +
                json::integer(static_cast<long long>(scene.instances.size())) +
                "," + json::quote("camera_matrix_sha256") + ":" +
-               json::quote(scene.camera_matrix_sha256);
+               json::quote(scene.camera_matrix_sha256) +
+               //   控件此刻自己那一对像素，与**手上那一批是拿哪一对装配的**：两格相等 = 这一批配得上
+               //   它自己的像素（相机是按那一对算的）。不相等 = 中间有一次布局重排被吞掉了。
+               "," + json::quote("pixel_width") + ":" +
+               json::integer(static_cast<long long>(viewport_->width())) +
+               "," + json::quote("pixel_height") + ":" +
+               json::integer(static_cast<long long>(viewport_->height())) +
+               "," + json::quote("batch_width") + ":" +
+               json::integer(static_cast<long long>(batch_width_)) +
+               "," + json::quote("batch_height") + ":" +
+               json::integer(static_cast<long long>(batch_height_));
         //   这一条 op 就是"点名要这些字节"的那一类入口（按需的只读读数），所以它自己付这一份：
         //   **控件手上那一批**的内容摘要，值就是它自己那份场景里的顶点流 + 索引流。
         //   身份（identity 那一格）只回答"是不是刚交过来的那一批" —— 要问"字节一模一样"就读这一格。
