@@ -283,9 +283,12 @@ class TheAppearanceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
         self.assertEqual(extra, [WIDGETS_OP],
                          "a widgets answer differs from an ordinary answer by %s, and the only thing it"
                          " may add is %r" % (extra, WIDGETS_OP))
-        self.assertEqual(sorted(self.widgets.keys()), sorted(("handovers", "viewport", "timeline")),
-                         "the live widget readings block does not carry the three parts it is supposed"
-                         " to: %s" % json.dumps(self.widgets))
+        self.assertEqual(sorted(self.widgets.keys()),
+                         sorted(("handovers", "geometry_handovers", "viewport", "timeline")),
+                         "the live widget readings block does not carry the parts it is supposed to"
+                         " (how many times the session named itself is one account; how many times the"
+                         " same state was re-assembled for another pixel pair is another): %s"
+                         % json.dumps(self.widgets))
 
     def test_the_named_request_answers_with_the_identity_and_the_shape(self):
         reading = {name: self.named_answer.get(name) for name in APPEARANCE_CELLS}
