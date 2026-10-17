@@ -144,8 +144,10 @@ def timeline_dump(name, *argv, **kwargs):
 
 
 def viewport_dump(name, *argv, **kwargs):
+    """视口那一批字节的**读数**（**算子面**，一次命令行进程）：它从前是窗口程序的一条内部入口 ——
+    换的是启动器，不是判据（同一个名字、同一份声明、同一组具名拒绝，产物一个字节不变）。"""
     path = os.path.join(TMP, name)
-    proc = run_gui("viewport_dump", "--output", path, "--model", kwargs.pop("model", MODEL),
+    proc = run_cli("viewport_dump", "--output", path, "--model", kwargs.pop("model", MODEL),
                    "--viewport-size", "1280x800", *argv, env=kwargs.pop("env", None))
     return proc, read_json(path)
 

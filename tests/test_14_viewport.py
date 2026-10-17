@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 #   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
+#   票 06 起：**读数那一条**（viewport_dump 的产物）走命令行那个程序（不链 Qt，一次冷启都不占），
+#   留在窗口那一侧的是**像素与这台机器的 RHI**（viewport_render / rhi_probe / --screenshot /
+#   --smoke-test）与那几条入口自己的 --help 渲染。
 import hashlib
 import json
 import os
@@ -91,20 +94,30 @@ def run_gui(*argv, **kwargs):
 
 
 def run_cli(*argv, **kwargs):
+    extra = kwargs.pop("env", None) or {}
     if kwargs:
         raise TypeError("run_cli got surplus keyword arguments: %r" % (kwargs,))
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
+    for name in BACKEND_ENV_VARS:
+        env.pop(name, None)
+    for name, value in extra.items():
+        if value is None:
+            env.pop(name, None)
+        else:
+            env[name] = value
     return subprocess.run([resolve_cli_exe(), *argv], capture_output=True, text=True,
                           encoding="utf-8", errors="replace", env=env, cwd=ROOT)
 
 
 def dump_json(name, *extra_argv, **kwargs):
+    """视口那一批字节的**读数**（**算子面**，一次命令行进程）：它从前是窗口程序的一条内部入口 ——
+    换的是启动器，不是判据（同一个名字、同一份声明、同一组具名拒绝，产物一个字节不变）。"""
     path = os.path.join(TMP, name)
     if os.path.exists(path):
         os.remove(path)
-    proc = run_gui("viewport_dump", "--output", path, "--model", MODEL, "--motion", MOTION,
+    proc = run_cli("viewport_dump", "--output", path, "--model", MODEL, "--motion", MOTION,
                    *extra_argv, **kwargs)
     data = None
     if proc.returncode == 0 and os.path.isfile(path):
@@ -268,7 +281,7 @@ class ViewportDataPathTest(unittest.TestCase):
 
     def test_camera_without_keys_is_named_as_the_vmd_key_defaults(self):
         path = os.path.join(TMP, "no-camera.json")
-        proc = run_gui("viewport_dump", "--output", path, "--model", MODEL)
+        proc = run_cli("viewport_dump", "--output", path, "--model", MODEL)
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         with open(path, "r", encoding="utf-8") as handle:
@@ -341,7 +354,7 @@ class ViewportInjectionTest(unittest.TestCase):
             path = os.path.join(TMP, "inject-bad.json")
             if os.path.exists(path):
                 os.remove(path)
-            proc = run_gui("viewport_dump", "--output", path, "--model", MODEL,
+            proc = run_cli("viewport_dump", "--output", path, "--model", MODEL,
                            env={"MMDM_VIEWPORT_CORRUPT_VERTEX": spec})
             blob = text_of(proc)
             self.assertNotEqual(proc.returncode, 0, "a bad injection spec has to turn red: %r\n%s" % (spec, blob))
@@ -351,7 +364,7 @@ class ViewportInjectionTest(unittest.TestCase):
 
     def test_out_of_range_injection_is_refused_by_name(self):
         path = os.path.join(TMP, "inject-range.json")
-        proc = run_gui("viewport_dump", "--output", path, "--model", MODEL,
+        proc = run_cli("viewport_dump", "--output", path, "--model", MODEL,
                        env={"MMDM_VIEWPORT_CORRUPT_VERTEX": "0:999999:1,0,0"})
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
@@ -360,7 +373,7 @@ class ViewportInjectionTest(unittest.TestCase):
 
     def test_bad_instance_spec_is_refused_by_name(self):
         path = os.path.join(TMP, "bad-instances.json")
-        proc = run_gui("viewport_dump", "--output", path, "--model", MODEL, "--instances", "1:t=1,2")
+        proc = run_cli("viewport_dump", "--output", path, "--model", MODEL, "--instances", "1:t=1,2")
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         self.assertIn("--instances", blob, blob)
@@ -452,14 +465,14 @@ class ViewportRenderModeTest(unittest.TestCase):
         self.assertFalse(os.path.exists(shot), "the refused run left a product behind: %s" % shot)
 
     def test_unknown_viewport_argument_is_a_usage_error(self):
-        proc = run_gui("viewport_dump", "--output", os.path.join(TMP, "x.json"), "--model", MODEL,
+        proc = run_cli("viewport_dump", "--output", os.path.join(TMP, "x.json"), "--model", MODEL,
                        "--viewport-bogus-flag")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, blob)
         self.assertIn("--viewport-bogus-flag", blob, blob)
 
     def test_dump_without_a_model_is_refused(self):
-        proc = run_gui("viewport_dump", "--output", os.path.join(TMP, "no-model.json"))
+        proc = run_cli("viewport_dump", "--output", os.path.join(TMP, "no-model.json"))
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, "no model means no geometry: it has to be refused, no empty JSON may be written:\n%s" % blob)
         self.assertIn("--model", blob, blob)

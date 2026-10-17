@@ -6,7 +6,8 @@
 * 三个入口各自渲染出的参数名集合 == 声明表（src/gui/entries.cpp）里那个入口的集合，双向。
 * 会话来源 + 视口那一组参数在数据路径与真窗口渲染两个入口里是**同一份声明**：参数名与那句
   帮助（含义与默认值就在那句话里）逐字相同；只在一个入口里有的参数，逐条写清为什么。
-* 后端名的接受集合 == 代码里那一份名单（读 src/gui/viewport_rhi.cpp，不在这里抄第二遍）；
+* 后端名的接受集合 == 代码里那一份名单（读那份字面量现在住的地方 session/viewport_backends.cpp：
+  它从界面层搬到了会话库，因为读它的还有算子层那条读数，而命令行那个程序不链界面层 —— 一处事实一处来源）；
   写错的名字点名 + rc=2，且**不许**静默退化成默认后端。
 * 「视口需要模型」这条判决保持，文本按新口径（入口那句拒绝 + 什么都没做）。
 * 反证：给后端探针入口喂一个只属于真窗口渲染的参数 ⇒ 点名拒绝（rc=2、stdout 空、无产物）。
@@ -25,6 +26,8 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 from test_59_window_wiring import run_raw as run_gui  # noqa: E402
+from test_14_viewport import run_cli  # noqa: E402
+
 from test_87_gui_entries import (  # noqa: E402
     PARAM_ROW,
     PARAMS_HEADING,
@@ -39,7 +42,7 @@ FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "chain-hang.pmx")
 TMP = tmp_root.tmp_dir("t88-viewport-entries")
 DECLARATION = os.path.join(ROOT, "src", "gui", "entries.cpp")
-RHI_SOURCE = os.path.join(ROOT, "src", "gui", "viewport_rhi.cpp")
+RHI_SOURCE = os.path.join(ROOT, "src", "session", "viewport_backends.cpp")
 
 DUMP = "viewport_dump"
 RENDER = "viewport_render"
@@ -102,7 +105,7 @@ def accepted_backend_names():
     with open(RHI_SOURCE, encoding="utf-8") as handle:
         body = RHI_NAMES.search(handle.read())
     if body is None:
-        raise AssertionError("the accepted-set line cannot be read out of src/gui/viewport_rhi.cpp")
+        raise AssertionError("the accepted-set line cannot be read out of src/session/viewport_backends.cpp")
     return re.findall(r'"([^"]+)"', body.group("body"))
 
 
@@ -323,7 +326,16 @@ class TheBackendProbeRefusesRenderOnlyParametersTest(unittest.TestCase):
 
 
 class TheViewportNeedsAModelTest(unittest.TestCase):
-    """「视口需要模型」这条判决保持，文本按新口径。"""
+    """「视口需要模型」这条判决保持，文本按新口径。
+
+    票 06 起**读产物**的那两条臂走命令行那个程序（算子面，一次进程、不链 Qt）：换的是启动器，不是判据 ——
+    同一个名字、同一份声明、同一组具名拒绝（rc=2、点名那个参数、什么都没做、不留产物）。
+
+    留下的三条判的是**入口那一句话的形状**：REFUSAL 那条语法（[FAIL] entry 入口名 ...; nothing was
+    done）只有**有入口的那个程序**说得出 —— 一个没有入口的宿主说不出"哪条入口拒绝了你"。把它们的
+    期望值改成算子的那一句就是**换判据**（本票不许），而它们判的那条入口正是票 08 要删的那一条
+    ⇒ 留在这里，与 test_33 那条"探针入口自己的契约"同一类。
+    """
 
     @classmethod
     def setUpClass(cls):
@@ -332,7 +344,7 @@ class TheViewportNeedsAModelTest(unittest.TestCase):
     def test_the_data_path_refuses_a_missing_model_by_name(self):
         product = tmp("no-model.json")
         rm(product)
-        proc = run_gui(DUMP, "--output", product)
+        proc = run_cli(DUMP, "--output", product)
         blob = (proc.stdout or "") + (proc.stderr or "")
         self.assertEqual(proc.returncode, 2, fold(blob))
         self.assertIn("--model", blob, "it must name which parameter is missing: %s" % fold(blob))
@@ -386,7 +398,7 @@ class TheViewportNeedsAModelTest(unittest.TestCase):
         #   正控：同一个判定对**给足了**的那一次必须给出别的结论。
         product = tmp("with-model.json")
         rm(product)
-        proc = run_gui(DUMP, "--output", product, "--model", MODEL)
+        proc = run_cli(DUMP, "--output", product, "--model", MODEL)
         self.assertEqual(proc.returncode, 0, fold(proc.stdout + proc.stderr))
         self.assertTrue(os.path.isfile(product), "a model was given but no product was written: %s" % fold(proc.stdout))
 

@@ -84,12 +84,8 @@ std::string quoted_device_name(const QByteArray &raw) {
 
 }  // namespace
 
-const std::vector<std::string> &rhi_names() {
-    static const std::vector<std::string> names = {"d3d11", "d3d12", "metal", "vulkan", "opengl",
-                                                   "null"};
-    return names;
-}
-
+//   rhi_names() 的定义搬到了 session/viewport_backends.cpp（一份名单、两个读者）：这里只剩
+//   "名字 -> QRhi 的 API"那一份**映射**，渲染后端的选择逻辑仍在本文件。
 QRhiWidget::Api rhi_api_for_name(const std::string &name) {
     if (name == "d3d11") return QRhiWidget::Api::Direct3D11;
     if (name == "d3d12") return QRhiWidget::Api::Direct3D12;
