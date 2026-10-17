@@ -156,21 +156,23 @@ Operator make_content_digest_operator() {
         " the only place in this repository that computes a content digest on request";
     //   声明写在工厂里（"我接受哪几个参数"是算子的事实）。scope 那一格的合法取值逐个来自
     //   digest_scope_decls() —— 与实现认作用域、与会话上那些动作的声明表里那一格读的是同一份符号。
+    //   适用域：这一条只有交互那条路（下面那句注释解释了 execute 为什么故意留空），所以每个参数都是
+    //   它 —— 四个参数全在这条路上被履行（三个钉子也是：点名了就必须与会话说的一致）。
     op.params = {
-        {"scope", true, true, digest_scope_help_text(), "", ParamType::Text},
+        {"scope", true, true, digest_scope_help_text(), "", ParamType::Text, kWayInvoke},
         {"frame", false, true,
          "the frame this digest is about, as a whole number, or left out (or None) for the frame the session"
          " stands on. It is a pin: a frame this session does not stand on is refused by name (a digest is"
-         " always the digest of the bytes the session is on)", "", ParamType::Integer},
+         " always the digest of the bytes the session is on)", "", ParamType::Integer, kWayInvoke},
         {"start_frame", false, true,
          "the start frame this digest is about, as a whole number, or left out (or None) for this session's"
          " own start frame. It is a pin: a different one is refused by name (the world of a frame is replayed"
-         " FROM the start frame, so the two are not the same bytes)", "", ParamType::Integer},
+         " FROM the start frame, so the two are not the same bytes)", "", ParamType::Integer, kWayInvoke},
         {"preview", false, true,
          "the preview this digest is about, spelled the way this session spells it (the two names the"
          " preview switch's declaration carries), or left out (or None) for the preview this session is in."
          " It is a pin: the other one is refused by name (the two advance the world differently, so the"
-         " bytes behind this digest differ)", "", ParamType::Text},
+         " bytes behind this digest differ)", "", ParamType::Text, kWayInvoke},
     };
     //   要一个会话：三个作用域的字节都住在会话里。无头 execute 故意留空 ⇒ CLI 上得到 rc=3
     //（这个前端没有这条入口），而不是一份看起来成功的空摘要。

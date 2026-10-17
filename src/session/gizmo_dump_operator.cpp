@@ -275,7 +275,7 @@ Operator make_gizmo_dump_operator() {
         {"op", true, true,
          "one gizmo operator; give this parameter again for the next one and they run in the order written; " +
              gizmo_op_syntax_text(),
-         "", ParamType::Text, /*repeatable=*/true},
+         "", ParamType::Text, /*ways=*/kWaysNotWritten, /*repeatable=*/true},
         {"frame", false, true, "the frame this run evaluates (default: the start frame)", "", ParamType::Integer},
         {"radius", false, true, radius_help(), "", ParamType::Number},
         {"preview", false, true, preview_help(), "", ParamType::Text},

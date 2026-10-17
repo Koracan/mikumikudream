@@ -71,10 +71,13 @@ SECOND_LIST_MARK = "makes_the_session"
 #: 一行那个算子面能有的两种形状（声明里最后一格就是这两个符号之一；**只有两条路那些行**才写出来，
 #: 其余的行是那一个默认：只有交互那一半）。
 FACE_KINDS = ("SessionDeclFaceKind::Interactive", "SessionDeclFaceKind::TwoWays")
-#: 参数那一格里"哪一条路会履行它"那两个符号（按位或；判据按它们把"两条路各收哪些参数"读出来）。
-ON_THE_SESSION_WAY = "kOnTheSessionWay"
-ON_THE_HEADLESS_WAY = "kOnTheHeadlessWay"
+#: 参数那一格里"哪一条路会履行它"那几个符号（按位或；判据按它们把"两条路各收哪些参数"读出来）。
+#: 它们是**算子层**那一份位集的三个位（src/operators/registry.h）—— 表里那一列的类型就是那个 Ways，
+#: 翻译器把它原样搬进算子参数表，所以这里读的符号与产品里是同一份（不是这一族自己的第二套）。
+ON_THE_SESSION_WAY = "kWayInvoke"
+ON_THE_HEADLESS_WAY = "kWayExecute"
 AS_A_PIN_ON_THE_SESSION_WAY = "kAsAPinOnTheSessionWay"
+WAY_TOKENS = (ON_THE_SESSION_WAY, ON_THE_HEADLESS_WAY, AS_A_PIN_ON_THE_SESSION_WAY)
 SOURCE_SUFFIXES = (".cpp", ".h")
 #: 表里那一格说明可以写成一个字面量，也可以写成一个只有一份的符号（那份说明的正文在表上面）。
 CONST_TEXT = re.compile(r'const char\* const (?P<name>[a-zA-Z0-9_]+) =\s*(?P<body>(?:"(?:[^"\\]|\\.)*"\s*)+);')
@@ -379,8 +382,7 @@ def param_cells(group):
         type_name = tokens[at][1]
         at -= 1
         paths = []
-        while at >= 0 and tokens[at][0] == "word" and (tokens[at][1].startswith("kOn")
-                                                       or tokens[at][1].startswith("kAs")):
+        while at >= 0 and tokens[at][0] == "word" and tokens[at][1] in WAY_TOKENS:
             paths.append(tokens[at][1])
             at -= 1
         spelled_required = at >= 0 and tokens[at][0] == "word" and tokens[at][1] in ("true", "false")

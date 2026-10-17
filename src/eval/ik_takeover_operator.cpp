@@ -428,18 +428,23 @@ Operator make_ik_takeover_operator() {
     op.name = "ik_takeover";
     op.summary =
         "mark frames of a constraint graph as taken over (optionally moving that frame's IK goal) without touching the motion";
+    //   适用域那两格写的是"这条参数属于哪一条路的表"：两条路都在**这一条算子**自己的表里（一份声明
+    //   两条路）。--model/--bindings/--motion/--frames/--goal 在交互那条路上由这一份实现自己具名拒绝，
+    //   而那五句各自带着信息（--goal 那句说目标点其实住在 IK 骨自己的键上），所以它们不写成"只有无头
+    //   那条路" —— 让框架那句通用的话顶掉它们会丢掉那份信息，而它没有别的落地处（参数 help 进
+    //   --api-json，那一份是公开的形状，改它就是另一件事）。
     op.params = {
-        {"model", false, true, "PMX/PMD file to read: the graph is checked against this model before any frame is marked, so a graph built for another model is refused. Needed on the command line; the window takes the model from the session", "", ParamType::Text},
-        {"bindings", false, true, "the constraint graph to update (written by fk_to_ik or ik_graph_from_model). Needed on the command line; the window takes the graph from the session", "", ParamType::Text},
+        {"model", false, true, "PMX/PMD file to read: the graph is checked against this model before any frame is marked, so a graph built for another model is refused. Needed on the command line; the window takes the model from the session", "", ParamType::Text, kWayExecute | kWayInvoke},
+        {"bindings", false, true, "the constraint graph to update (written by fk_to_ik or ik_graph_from_model). Needed on the command line; the window takes the graph from the session", "", ParamType::Text, kWayExecute | kWayInvoke},
         {"motion", false, true,
-         "the source VMD motion; only needed with --frames all, to learn how long the motion is. It is never written", "", ParamType::Text},
-        {"frame", false, true, "one frame to take over, e.g. 12; give exactly one of --frame and --frames", "", ParamType::Integer},
+         "the source VMD motion; only needed with --frames all, to learn how long the motion is. It is never written", "", ParamType::Text, kWayExecute | kWayInvoke},
+        {"frame", false, true, "one frame to take over, e.g. 12; give exactly one of --frame and --frames", "", ParamType::Integer, kWayExecute | kWayInvoke},
         {"frames", false, true,
-         "a frame list or range: 0-30, 3,5,7-9 (sorted and deduplicated), or all for every frame of the motion given to --motion. Give exactly one of --frame and --frames, and --goal cannot be combined with a multi-frame list", "", ParamType::Text},
+         "a frame list or range: 0-30, 3,5,7-9 (sorted and deduplicated), or all for every frame of the motion given to --motion. Give exactly one of --frame and --frames, and --goal cannot be combined with a multi-frame list", "", ParamType::Text, kWayExecute | kWayInvoke},
         {"goal", false, true,
-         "the goal point for that one frame, x,y,z in world coordinates (MMD units). Without it the goal is that frame's own end bone position", "", ParamType::Numbers},
+         "the goal point for that one frame, x,y,z in world coordinates (MMD units). Without it the goal is that frame's own end bone position", "", ParamType::Numbers, kWayExecute | kWayInvoke},
         {"chain", false, true,
-         "which chain this takeover is about (the window's grab-the-IK-bone-handle gesture): the IK bone's own name, a constraint name, or a constraint index. Only that gesture uses it", "", ParamType::Text},
+         "which chain this takeover is about (the window's grab-the-IK-bone-handle gesture): the IK bone's own name, a constraint name, or a constraint index. Only that gesture uses it", "", ParamType::Text, kWayExecute | kWayInvoke},
     };
     declare_context(op, kNeedsWindow | kNeedsSession | kNeedsIkConstraintGraph);   // poll 与 --api-json 读的那几位是同一个值
     op.writes_edit_data = true;

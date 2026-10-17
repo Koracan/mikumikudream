@@ -79,9 +79,10 @@ Operator make_the_row_operator(const SessionDecl& row) {
     for (const SessionDeclParam& param : row.params) {
         //   这一格照抄声明的 required（只有"两条路都真的需要"的那几个是必填）；参数都要一个值，
         //   闭集那一列也照抄（那是**命令行**那条路那一格；交互那条路自己的闭集见 session_values）。
-        //   类型那一格也是照抄：这一行的参数表报的类型与算子那一张表是同一份。
+        //   类型与适用域那一格也是照抄：这一行的参数表报的两格与算子那一张表是同一份位集 ——
+        //   翻译就是这一行，没有第二套"哪条路履行它"。
         op.params.push_back(OperatorParam{param.name, param.required, true, param.help, param.values,
-                                          param.type});
+                                          param.type, param.ways});
     }
     declare_context(op, requirements_of(row.context));
     const auto needs_the_context = op.poll;   // declare_context 填的那一份（唯一写法）

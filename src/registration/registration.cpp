@@ -23,7 +23,7 @@ bool same_params(const std::vector<OperatorParam>& a, const std::vector<Operator
         const OperatorParam& x = a[i];
         const OperatorParam& y = b[i];
         if (x.name != y.name || x.required != y.required || x.takes_value != y.takes_value ||
-            x.help != y.help || x.values != y.values || x.type != y.type ||
+            x.help != y.help || x.values != y.values || x.type != y.type || x.ways != y.ways ||
             x.repeatable != y.repeatable) {
             return false;
         }
@@ -121,6 +121,26 @@ bool combine_the_declarations(const std::string& name, const std::vector<Operato
     return ok;
 }
 
+//   「这一格没写」在这里被解读，而且**只在这里**：一条参数的适用域（OperatorParam::ways）留成
+//   kWaysNotWritten 时，没有交互路的算子被填成它自己那几条路（对只有 execute 的算子，这就是"缺省 =
+//   适用"），有交互路的算子则不许留 —— 那条路会把每一个参数都拿去问"是不是我的"，缺省一旦被静默读成
+//   "两条路都适用"，写漏的那个参数就永远静默通过。所以它进问题清单，点名算子与参数。
+void fill_the_parameter_ways(Operator& op, std::vector<std::string>& problems) {
+    //   这个算子的**全部**适用域：没有交互路时它就是这一格缺省值的答案（它自己那几条路）。
+    const Ways the_ways_this_entry_has = (op.execute ? kWayExecute : 0u) | (op.invoke ? kWayInvoke : 0u);
+    for (OperatorParam& spec : op.params) {
+        if (spec.ways != kWaysNotWritten) continue;
+        if (!op.invoke) {
+            spec.ways = the_ways_this_entry_has;
+            continue;
+        }
+        problems.push_back(op.name + ": the parameter --" + spec.name +
+                           " does not say the ways it applies to, and this entry carries the interactive"
+                           " way (an entry with that way has to name the ways of every parameter:"
+                           " 'not written' is not 'both ways')");
+    }
+}
+
 //   装**一次**：照表的顺序把每一份清单读进来、按名字合成、校验完收进注册表。顺序只在这里定 —— 注册表
 //   自己按名字排，所以顺序说的事实是"装的时候谁先被看见"，不是出口的次序。
 std::vector<std::string> install_the_lists_once() {
@@ -140,6 +160,9 @@ std::vector<std::string> install_the_lists_once() {
     for (const auto& entry : named) {
         Operator op;
         if (!combine_the_declarations(entry.first, entry.second, op, problems)) continue;
+        //   适用域这一格在收进注册表**之前**解读：装完之后注册表里每一条算子的每一个参数都写着它
+        //   属于哪几条路，框架那句拒绝读的才是事实（见 OperatorParam::ways 与 registry 的 gate）。
+        fill_the_parameter_ways(op, problems);
         //   收进注册表的动作走 Registry 自己那一口（重名返回 false、保留先注册者）：组合根就是那一处
         //   安装，而 add_operator 那个自由函数留给"自己再注册一条"的器械。
         if (!Registry::instance().add(op)) {

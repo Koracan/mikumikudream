@@ -448,19 +448,24 @@ Operator make_motion_set_key_operator() {
     op.name = "motion_set_key";
     op.summary =
         "insert or replace one bone key at (--bone, --frame), leaving every other key untouched";
+    //   适用域那两格写的是"这条参数属于哪一条路的表"：这两条路都在**这一条算子**自己的表里（一份
+    //   声明两条路）。所以 --model/--motion/--output 在交互那条路上由这一份实现自己具名拒绝
+    //   （那几句各自说清了场景与产物从哪儿来），不写成"只有无头那条路" —— 让框架那句通用的话顶掉
+    //   它们会丢掉那份信息，而那份信息没有别的落地处（参数 help 进 --api-json，那一份是公开的形状，
+    //   改它就是另一件事）。
     op.params = {
         {"model", false, true,
-         "PMX/PMD file to read: needed to name an unknown bone and to evaluate the pose. Required on the command line; the window takes the model from the session", "", ParamType::Text},
+         "PMX/PMD file to read: needed to name an unknown bone and to evaluate the pose. Required on the command line; the window takes the model from the session", "", ParamType::Text, kWayExecute | kWayInvoke},
         {"motion", false, true,
-         "the source VMD motion. Required on the command line; the window takes the motion from the session", "", ParamType::Text},
+         "the source VMD motion. Required on the command line; the window takes the motion from the session", "", ParamType::Text, kWayExecute | kWayInvoke},
         {"output", false, true,
-         "write the edited motion here. Required on the command line; the window leaves saving to the host", "", ParamType::Text},
-        {"bone", true, true, "the bone name, matched the way MMD matches it", "", ParamType::Text},
-        {"frame", true, true, "the frame to key (0 up to the motion's last frame; making a motion longer is a separate operation)", "", ParamType::Integer},
+         "write the edited motion here. Required on the command line; the window leaves saving to the host", "", ParamType::Text, kWayExecute | kWayInvoke},
+        {"bone", true, true, "the bone name, matched the way MMD matches it", "", ParamType::Text, kWayExecute | kWayInvoke},
+        {"frame", true, true, "the frame to key (0 up to the motion's last frame; making a motion longer is a separate operation)", "", ParamType::Integer, kWayExecute | kWayInvoke},
         {"translation", false, true,
-         "x,y,z in MMD units, written exactly as given. On an existing key only this part changes; on a new key the rotation is taken from the motion's value at that frame", "", ParamType::Numbers},
+         "x,y,z in MMD units, written exactly as given. On an existing key only this part changes; on a new key the rotation is taken from the motion's value at that frame", "", ParamType::Numbers, kWayExecute | kWayInvoke},
         {"rotation", false, true,
-         "x,y,z,w quaternion in VMD order, written exactly as given: a degenerate quaternion is refused and one that is not unit length is only warned about. On a new key the translation is taken from the motion's value at that frame. A bone whose rotation comes from the model's own IK at that frame is refused: key the IK bone's handle instead, or fold the segment into plain FK", "", ParamType::Numbers},
+         "x,y,z,w quaternion in VMD order, written exactly as given: a degenerate quaternion is refused and one that is not unit length is only warned about. On a new key the translation is taken from the motion's value at that frame. A bone whose rotation comes from the model's own IK at that frame is refused: key the IK bone's handle instead, or fold the segment into plain FK", "", ParamType::Numbers, kWayExecute | kWayInvoke},
     };
     op.flag_scope_error = motion_set_key_flag_scope_error;
     declare_context(op, kNeedsWindow | kNeedsSession);   // poll 与 --api-json 读的那几位是同一个值
@@ -478,11 +483,11 @@ Operator make_motion_delete_key_operator() {
     op.summary =
         "delete one bone key at (--bone, --frame), leaving every other key untouched";
     op.params = {
-        {"model", false, true, "PMX/PMD file to read. Required on the command line; the window takes the model from the session", "", ParamType::Text},
-        {"motion", false, true, "the source VMD motion. Required on the command line; the window takes the motion from the session", "", ParamType::Text},
-        {"output", false, true, "write the edited motion here. Required on the command line; the window leaves saving to the host", "", ParamType::Text},
-        {"bone", true, true, "the bone name, matched the way MMD matches it", "", ParamType::Text},
-        {"frame", true, true, "the frame whose key is deleted (0 up to the motion's last frame)", "", ParamType::Integer},
+        {"model", false, true, "PMX/PMD file to read. Required on the command line; the window takes the model from the session", "", ParamType::Text, kWayExecute | kWayInvoke},
+        {"motion", false, true, "the source VMD motion. Required on the command line; the window takes the motion from the session", "", ParamType::Text, kWayExecute | kWayInvoke},
+        {"output", false, true, "write the edited motion here. Required on the command line; the window leaves saving to the host", "", ParamType::Text, kWayExecute | kWayInvoke},
+        {"bone", true, true, "the bone name, matched the way MMD matches it", "", ParamType::Text, kWayExecute | kWayInvoke},
+        {"frame", true, true, "the frame whose key is deleted (0 up to the motion's last frame)", "", ParamType::Integer, kWayExecute | kWayInvoke},
     };
     declare_context(op, kNeedsWindow | kNeedsSession);   // poll 与 --api-json 读的那几位是同一个值
     op.writes_edit_data = true;
@@ -498,12 +503,14 @@ Operator make_motion_restore_record_operator() {
     op.name = kMotionRestoreRecordOperatorName;
     op.summary =
         "put one recorded bone key back exactly as it was recorded";
+    //   同上：这一条只有交互那条路，所以五个参数的适用域都是它 —— "哪条路都不履行它"这个意思这一套
+    //   位说不出来（空 = 这一格没写），而 --model/--motion/--output 由这一份实现自己具名拒绝。
     op.params = {
-        {"bone", true, true, "the bone name; it must agree with the recorded key, otherwise the restore is refused", "", ParamType::Text},
-        {"frame", true, true, "the frame being restored; it must agree with the recorded key. Unlike motion_set_key there is no upper bound here, because undoing the deletion of a last key has to be able to grow the motion again", "", ParamType::Integer},
-        {"model", false, true, "not accepted by the window: it takes the model from the session", "", ParamType::Text},
-        {"motion", false, true, "not accepted by the window: it takes the motion from the session", "", ParamType::Text},
-        {"output", false, true, "not accepted by the window: it leaves saving to the host", "", ParamType::Text},
+        {"bone", true, true, "the bone name; it must agree with the recorded key, otherwise the restore is refused", "", ParamType::Text, kWayInvoke},
+        {"frame", true, true, "the frame being restored; it must agree with the recorded key. Unlike motion_set_key there is no upper bound here, because undoing the deletion of a last key has to be able to grow the motion again", "", ParamType::Integer, kWayInvoke},
+        {"model", false, true, "not accepted by the window: it takes the model from the session", "", ParamType::Text, kWayInvoke},
+        {"motion", false, true, "not accepted by the window: it takes the motion from the session", "", ParamType::Text, kWayInvoke},
+        {"output", false, true, "not accepted by the window: it leaves saving to the host", "", ParamType::Text, kWayInvoke},
     };
     // execute 位**故意留空**（invoke-only）：CLI 走 run_operator 会得到 RunStatus::NoExecute（rc=3）。
     declare_context(op, kNeedsWindow | kNeedsSession);   // poll 与 --api-json 读的那几位是同一个值

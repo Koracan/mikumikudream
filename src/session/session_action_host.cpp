@@ -62,15 +62,12 @@ bool parse_double(const std::string& text, double* out)
     return true;
 }
 
-//   一个参数在哪条路真的会被履行、哪条路上它是一根钉子：读声明表那一行那一格（唯一一处）。
+//   一个参数在这条路上**占一个位置**（位置参数按声明顺序填的就是它们）：读声明表那一行那一格
+//   （唯一一处）。在这条路上是一根**钉子**的参数不占位置（钉子不是这条路上"收的那样东西"），
+//   所以它不算在这里 —— 而"这条路收不收它"这个更严的问题由算子层的框架答（不在这一层）。
 bool this_way_takes(const mmdm::SessionDeclParam& param)
 {
-    return (param.ways & mmdm::kOnTheSessionWay) != 0;
-}
-
-bool this_way_pins_it(const mmdm::SessionDeclParam& param)
-{
-    return (param.ways & mmdm::kAsAPinOnTheSessionWay) != 0;
+    return (param.ways & mmdm::kWayInvoke) != 0 && (param.ways & mmdm::kAsAPinOnTheSessionWay) == 0;
 }
 
 bool in_csv_list(const std::string& list, const std::string& value)
@@ -132,8 +129,7 @@ Collected collect(const SessionCaller& caller, const std::string& name,
     //   位置值悄悄填上 —— 填上了就会绕过"这条路上它会被具名拒绝"那一条。
     std::size_t next = 0;
     for (const std::string& value : positional) {
-        while (next < names.size() &&
-               (filled[next] || (row->params[next].ways & mmdm::kOnTheSessionWay) == 0)) {
+        while (next < names.size() && (filled[next] || !this_way_takes(row->params[next]))) {
             ++next;
         }
         if (next >= names.size()) {
@@ -194,20 +190,9 @@ std::string session_action_refusal(const AppSession* session, const SessionCalle
     const Collected args = collect(caller, name, positional, named);
     if (!args.ok) return args.problem;
     const mmdm::SessionDecl* row = mmdm::find_session_decl(name);
-    //   一个名字两条路的那一行：这张参数表是**并集**，所以"这一条路不履行的那些"要给出来 ——
-    //   收下不动是禁止的（给开关的人会以为那件事做了）。哪条路收哪个参数只有一个出处：表里
-    //   那一格（ways），这一处只是把那一格读成一句话。它排在"碰会话之前"，所以拒绝 = 什么都没做。
-    if (row != nullptr) {
-        for (std::size_t k = 0; k < row->params.size() && k < args.values.size(); ++k) {
-            if (args.values[k].empty()) continue;
-            const mmdm::SessionDeclParam& param = row->params[k];
-            if (this_way_takes(param) || this_way_pins_it(param)) continue;
-            return caller.label + ": refusing: --" + param.name + " is a parameter of the headless entry (the"
-                                  " one that walks a model file through a motion); this entry writes the frame"
-                                  " this session stands on, with the physics this session has, so it refuses --" +
-                                  param.name + " instead of ignoring it - not one byte was written";
-        }
-    }
+    //   "这一条路不履行的那个参数给了值"不在这里答：那句话由算子层的框架写**一次**（参数的适用域
+    //   在 gate 里判，见 operators/registry.cpp 的 param_way_problem），四个前端读的都是它 ——
+    //   这一族再从声明表那一格拼一份出来，就是同一句拒绝的第二份措辞。
     //   两条路的闭集**不同**的那一格（今天只有 dump_bones 的 --format）：这一条路只收它自己那几个
     //   取值。闭集相同的那几格不在这里判 —— 那是实现自己的话（它本来就在拒绝值不合法的那些）。
     if (row != nullptr) {

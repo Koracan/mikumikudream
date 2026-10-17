@@ -54,24 +54,38 @@ std::string param_native_problem(const std::string& operator_name, const std::st
 std::string param_text_problem(const std::string& operator_name, const std::string& param_name,
                                ParamType type, const std::string& value);
 
+//   "哪几条路"是一份位集，**只有这一处**定义：会话声明表那一家族的参数适用域、算子自己参数表的
+//   适用域、以及框架那句"这个参数不在这一条路上"的拒绝，读的都是这三位 —— 一个位两个名字就是
+//   第二份会漂的事实。
+using Ways = unsigned;
+constexpr Ways kWayExecute = 1u << 0;              // 无头那一跑（execute）
+constexpr Ways kWayInvoke = 1u << 1;               // 会话那一跑（invoke）
+constexpr Ways kAsAPinOnTheSessionWay = 1u << 2;   // 只是在会话那条路上是一根**钉子**（蕴含 kWayInvoke）
+//   「这一格没写」的具名哨兵：它必须与"两条路都适用"（= kWayExecute | kWayInvoke）分得开 ——
+//   一个忘了写适用域的算子因此不是一个恰好全对的算子。解读它的**只有安装期**（src/registration）：
+//   没有交互路的算子被填成它自己那几条路，有交互路的算子则必须每一条参数都写出来，否则进问题清单。
+constexpr Ways kWaysNotWritten = 0;
+
 struct OperatorParam {
     //   六个位置都**必须**写：一个参数忘了写它收的是哪一类值，编译就过不去 ——
     //   "每条参数的声明里都读得到类型"这件事由编译器看着，不由人记着（构造函数不是聚合，
     //   少写一格就是编译错误，而不是悄悄空一格）。
     //
-    //   第七格（可重复）**带缺省值、放在最后**：全仓现存的声明一行都不用改，而"这条参数能给几次"
-    //   是声明自己的事实 —— 命令行前端不再手抄一张"哪些名字可重复"的名单（见 src/cli/main.cpp
-    //   的 parse_params）。它不进 --api-json（给参数表加一格 = 动那份公开的版本号，那是另一件事），
-    //   所以"它可重复"写在**这个参数自己的帮助句**里。
+    //   第七格（适用域）与第八格（可重复）**带缺省值、放在最后**：全仓现存的声明一行都不用改。
+    //   适用域那两个缺省值里，kWaysNotWritten 是"这一格没写"，不是"两条路都适用"（见上面那一段）；
+    //   "这条参数能给几次"是声明自己的事实 —— 命令行前端不再手抄一张"哪些名字可重复"的名单
+    //   （见 src/cli/main.cpp 的 parse_params）。两格都不进 --api-json（给参数表加一格 = 动那份公开的
+    //   版本号，那是另一件事），所以"它可重复"写在**这个参数自己的帮助句**里。
     OperatorParam(std::string param_name, bool param_required, bool param_takes_value,
                   std::string param_help, std::string param_values, ParamType param_type,
-                  bool param_repeatable = false)
+                  Ways param_ways = kWaysNotWritten, bool param_repeatable = false)
         : name(std::move(param_name)),
           required(param_required),
           takes_value(param_takes_value),
           help(std::move(param_help)),
           values(std::move(param_values)),
           type(param_type),
+          ways(param_ways),
           repeatable(param_repeatable) {}
 
     std::string name;         // 不含 "--"
@@ -83,6 +97,10 @@ struct OperatorParam {
     std::string values;
     //   这个参数收的那一种值（见上）：**每一条**声明都写着它，没有"没写就是文本"那一格。
     ParamType type;
+    //   这一条参数**在哪几条路上**会被履行（按位或，见上面那三位）。空 = 这一格没写（不是"哪儿都不
+    //   适用"）：安装期把"没写"从"两条路都适用"里分出来 —— 没有交互路的算子被填成它自己那几条路，
+    //   有交互路的算子则必须写出来。给**读者**的那一句仍写在这个参数自己的 help 里。
+    Ways ways = kWaysNotWritten;
     //   这一条参数**可重复**：一条命令行按顺序给多次，那几次按给的顺序累积成一份（命令行前端把
     //   多值用换行连起来放进 Params 的同一格 —— Params 仍是 map<string,string>，算子自己按换行拆）。
     //   不可重复的名字给了两次照旧是"duplicate parameter"（那句话一字不改）。
@@ -209,8 +227,10 @@ bool add_operator(const Operator& op);
 std::string validate_params(const Operator& op, const Params& params);
 
 // 顺序（**不许换**）：
-//   2. op.flag_scope_error    —— 算子在注册时的声明（空串 = 没问题）-> 非空即 FlagScopeRefused
-//   3. op.execute             —— 只有前两步都过了才跑
+//   1. validate_params        —— 名字 / 必填 / 值的形状          -> 非空即 InvalidParams
+//   2. 参数的适用域            —— 这一跑不履行的那个参数给了值     -> 非空即 InvalidParams
+//   3. op.flag_scope_error    —— 算子在注册时的声明（空串 = 没问题）-> 非空即 FlagScopeRefused
+//   4. op.execute             —— 只有前几步都过了才跑
 // UnknownOperator 也填（那段文本以前在两条前端各拼一份，于是"两边一样"只是看起来一样）。
 enum class RunStatus {
     Ok,                // execute 跑过了；这一跑**判得怎么样**在 out.ok 里（false = 算子的判定失败）

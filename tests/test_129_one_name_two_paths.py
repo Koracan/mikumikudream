@@ -23,8 +23,8 @@
   run_operator，同一次会话、同一帧）写出的字节**逐字节相同**（一份实现、两个面各说自己的名字），
   两条面的拒绝除各面自己的名字标签外逐字相同、码相同。
 * **一个名字一张并集参数表**：交互那条路上不成立的那六个开关与 --format csv 一律**具名拒绝**
-  （每条都点名那个 flag、并复述"一个字节都没写"），--format json 收下；拒绝之后会话一格没动
-  （帧号 / 会话账 / 骨的数目）。
+  （码 2、句子点名那个 flag、"什么都没做"；那六个开关的句子除名字外逐字相同 —— 它由算子层的框架
+  生成，全仓只有一处措辞），--format json 收下；拒绝之后会话一格没动（帧号 / 会话账 / 骨的数目）。
 * **--model 是钉子不是装饰**：交互那条路上点名一个**不是**这个会话此刻那个模型的值 ⇒ 具名拒绝、
   一个字节都不写；点名**这一个**（或省略 = None）⇒ 跑得过。反证：$MMDM_SESSION_MODEL_NAIL=off 把
   这一格折掉（点名别的模型被静默采用）⇒ 本模块判"钉子真的在"的那几条会红（另一台窗口自证这一格
@@ -95,8 +95,11 @@ HEADLESS_ONLY = ("motion", "start", "end", "profile", "substeps", "vertices")
 SHAPE_FLAG = "format"
 SHAPE_ACCEPTED = "json"
 SHAPE_REFUSED = "csv"
-#: 那一句必须复述的话（拒绝 = 一个字节都没写）。
+#: 那一句必须复述的话（拒绝 = 一个字节都没写）：钉子与形状那两句自己的话**一字不改**，用的还是它。
 NOT_ONE_BYTE = "not one byte was written"
+#: "这个参数不在这一条路上"那一族由**框架**生成（全仓只写一处），它的结句是这一句 —— 判据按这句话
+#: 判"这次调用什么都没做"，不抄整句（整句的措辞是产品那一处的事实，不是判据的事实）。
+NOTHING_DONE = "nothing was done"
 #: 钉子那个反证开关（产品那一侧唯一的读处：src/session/app_session_readings.cpp 的 dump_bones）。
 PIN_INJECTION = "MMDM_SESSION_MODEL_NAIL"
 PIN_OFF = "off"
@@ -229,6 +232,20 @@ def api_json():
         raise AssertionError("--api-json is not green (rc=%d): %s"
                              % (proc.returncode, fold(proc.stdout + proc.stderr)))
     return json.loads(proc.stdout)
+
+
+#: 出口报的那几个拒绝类的名字（缓存：这一个模块只问一次 --api-json）。判据说"这是一次拒绝"时问的是
+#: **出口**那一份声明（哪个类是拒绝、它报几），不自己列一份类名单。
+_REFUSAL_CLASSES = None
+
+
+def refusal_classes():
+    global _REFUSAL_CLASSES
+    if _REFUSAL_CLASSES is None:
+        module = api_json().get("python_module") or {}
+        _REFUSAL_CLASSES = set(str(row.get("exception", "")) for row in module.get("refusals") or []
+                               if int(row.get("exit_code", -1)) == REFUSED_CODE)
+    return _REFUSAL_CLASSES
 
 
 def api_entry(payload, name):
@@ -533,6 +550,9 @@ class TheInteractivePathRefusesWhatItDoesNotHonourTest(unittest.TestCase):
     """交互那条路上不成立的开关（与它不写的那个形状）一律**具名拒绝**，一个字节都不写。"""
 
     def test_each_switch_of_the_headless_path_is_a_named_refusal(self):
+        #   判的是**结论与集合**，不是那一句的字节：码是那一份映射里的 2、异常是出口报的那四个拒绝类
+        #   之一、句子点名那个开关、并且说清"什么都没做"。措辞本身只有一处出处（算子层的框架），
+        #   所以这里**不**再抄一句进判据（那是第二份会漂的话）。
         fields = DRIVE_FIELDS["fields"]
         for flag in HEADLESS_ONLY:
             with self.subTest(flag=flag):
@@ -540,11 +560,25 @@ class TheInteractivePathRefusesWhatItDoesNotHonourTest(unittest.TestCase):
                 self.assertEqual(code, REFUSED_CODE,
                                  "--%s: this entry answered %r (a refusal is %d): %s"
                                  % (flag, code, REFUSED_CODE, sentence))
-                self.assertEqual(name, "ContextRefusedError", "--%s: refused as %s" % (flag, name))
+                self.assertIn(name, refusal_classes(),
+                              "--%s: refused as %s, which is not one of the refusal classes the exit reports"
+                              " (%s)" % (flag, name, sorted(refusal_classes())))
                 self.assertIn("--" + flag, sentence,
                               "--%s: the refusal does not name the switch: %r" % (flag, sentence))
-                self.assertIn(NOT_ONE_BYTE, sentence,
-                              "--%s: the refusal does not say that nothing was written: %r" % (flag, sentence))
+                self.assertIn(NOTHING_DONE, sentence,
+                              "--%s: the refusal does not say that nothing was done: %r" % (flag, sentence))
+
+    def test_the_family_says_one_sentence_whatever_the_switch_is(self):
+        #   "全仓只有一处措辞"在这里是可判的：六个开关的拒绝除了那个开关自己的名字以外逐字相同 ——
+        #   同一句话替六个参数说话（不是六份各写一遍的措辞）。
+        fields = DRIVE_FIELDS["fields"]
+        shapes = set()
+        for flag in HEADLESS_ONLY:
+            _name, _code, sentence = one_refusal(fields, "FACE_SWITCH_" + flag.upper())
+            shapes.add(sentence.replace("--" + flag, "--FLAG"))
+        self.assertEqual(len(shapes), 1,
+                         "the six switches of the headless path are refused with %d different sentences"
+                         " (one parameter family, one sentence): %r" % (len(shapes), sorted(shapes)))
 
     def test_the_csv_shape_is_refused_and_the_json_shape_is_taken(self):
         fields = DRIVE_FIELDS["fields"]

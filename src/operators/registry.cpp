@@ -319,8 +319,33 @@ AnswerRefusalInjection answer_refusal_injection() {
     return injected;
 }
 
-// 执行之前的全部判定，写在**一处**：名字 -> 参数表 -> flag 适用域 -> 有没有这条入口 -> poll。
-// poll 排在 invoke 位之后、execute/invoke 之前：答否就意味着这一次调用什么都没做。
+//   一条路在**人话**里的名字：那句"这个参数不在这一条路上"要说清它属于哪条路、这一次在哪条路上，
+//   而"路"在用户面前不是一个位。
+const char* the_way_in_words(Way way) {
+    return way == Way::Invoke ? "the interactive way (invoke)" : "the headless way (execute)";
+}
+
+//   「这个参数属于另一条路 ⇒ 具名拒绝」。这句话**全仓只写这一处**（一整行字面量 ⇒ 它只写了一次
+//   这件事按字节可判）：会话那一族从前自己写过一份，而那一份把理由写死成了 dump_bones 的事
+//   （"walks a model file through a motion"），于是别处照抄它就只能是错的。
+//
+//   钉子那一位蕴含"会话那条路收它"（钉子就是它在那条路上被履行的那一种方式），所以钉子永远不会
+//   被这一问拦下。kWaysNotWritten 在这里**不解除任何判断**：装完之后不会有算子带着这个字进来
+//   （安装期填过或者报过问题），而自己注册一条的器械没走安装期 —— 它的"没写"不是一个结论。
+std::string param_way_problem(const Operator& op, const OperatorParam& spec, Way way) {
+    Ways honoured = spec.ways;
+    if ((honoured & kAsAPinOnTheSessionWay) != 0) honoured |= kWayInvoke;
+    if (honoured == kWaysNotWritten) return {};
+    const Ways this_way = way == Way::Invoke ? kWayInvoke : kWayExecute;
+    if ((honoured & this_way) != 0) return {};
+    return "operator '" + op.name + "': refusing: --" + spec.name + " is a parameter of " +
+           the_way_in_words(way == Way::Invoke ? Way::Execute : Way::Invoke) +
+           " and this call is on " + the_way_in_words(way) +
+           ", so it would be taken and silently ignored; nothing was done";
+}
+
+// 执行之前的全部判定，写在**一处**：名字 -> 参数表 -> 参数的适用域 -> flag 适用域 -> 有没有这条入口
+// -> poll。poll 排在 invoke 位之后、execute/invoke 之前：答否就意味着这一次调用什么都没做。
 CallStatus gate(const std::string& name, const Params& params, Way way,
                 const InteractionContext* context, const Operator** op, std::string* reason) {
     *op = Registry::instance().find(name);
@@ -331,6 +356,23 @@ CallStatus gate(const std::string& name, const Params& params, Way way,
     if (const std::string why = validate_params(**op, params); !why.empty()) {
         *reason = why;
         return CallStatus::InvalidParams;
+    }
+    //   参数的**适用域**属于参数表那一档（两条路各有自己的一张表，所以它在 flag 适用域之前、
+    //   在上下文的规则之前）：给了一条这一跑不履行的参数，就是"接受并丢掉"，所以拒绝。
+    //
+    //   它**不问**"这条路上有没有入口"（那仍然是后面那一步的事，答案仍是 NoExecute / NoInvoke）：
+    //   这条路这一版根本没有入口时，调用方要的那件事不是"参数放错了地方"，而是"这个前端没有这条
+    //   入口"（rc=3 只有那一份定义：四个码的语义不许被一句参数拒绝顶掉）。一条路上没有入口，
+    //   它也就没有"这张参数表里的名字"可言。
+    const bool this_way_has_an_entry = way == Way::Invoke ? bool((*op)->invoke) : bool((*op)->execute);
+    if (this_way_has_an_entry) {
+        for (const OperatorParam& spec : (*op)->params) {
+            if (params.count(spec.name) == 0) continue;
+            if (const std::string why = param_way_problem(**op, spec, way); !why.empty()) {
+                *reason = why;
+                return CallStatus::InvalidParams;
+            }
+        }
     }
     //   flag 适用域**两条路都问**，把路径交给规则自己（见 Operator::flag_scope_error 那段）：
     //   "值的组合"那一族（motion_set_key 一个值都没给）两条路上都成立 —— 静默成功会让绿色码被读成

@@ -17,7 +17,7 @@
 #include <utility>
 #include <vector>
 
-#include "operators/registry.h"   // ParamType：这一张表报的类型与算子那一张是同一份
+#include "operators/registry.h"   // ParamType / Ways：这一张表报的两格与算子那一张是同一份
 
 namespace mmdm {
 
@@ -27,18 +27,6 @@ namespace mmdm {
 //     * Count        —— 那一格计数（会话自己记下了几行）：它没有面向脚本的读者，也不成为一条
 //                       点名读数。
 enum class SessionDeclKind { Action, NamedReading, Count };
-
-//   一个参数**在哪一条路上真的会被履行**（按位或）。两条路合成一个名字的那一行里，这张并集参数表
-//   自己说得出来"哪条路需要谁"，而这件事只有一个出处 —— 就是这里。读它的是**这一族的前置判定**
-//   （另一条路上给了它 ⇒ 具名拒绝，不许接受并丢掉）与判据；给**读者**的那一句写在每个参数自己的
-//   help 里（机读出口与那份文档渲染的都是它）。
-enum SessionDeclParamWays : unsigned {
-    kOnTheSessionWay = 1u << 0,   // 交互那条路（invoke）会履行它
-    kOnTheHeadlessWay = 1u << 1,  // 命令行那条路（无头 execute）会履行它
-    //   交互那条路上它是一根**钉子**（不是"履行"）：点名了就必须与会话说的一致（对不上具名拒绝），
-    //   省略 = 用会话此刻那一份。它也不占位置参数（它不是这一条路收的那样东西）。
-    kAsAPinOnTheSessionWay = 1u << 2,
-};
 
 //   这一行的算子面由哪一条路（几条路）组成：
 //     * Interactive —— 只有交互那一半：命令行那个程序上它是"这个前端没有这条入口"（rc=3）；
@@ -76,7 +64,7 @@ struct SessionDeclParam {
     //   参数同一个约定 —— 那条约定由构造函数看着，不由人记着）。前四格是名字与三份说明，
     //   后三格是"哪条路需要它"与"它收的是哪一类值"。
     SessionDeclParam(std::string param_name, std::string param_help, std::string param_values,
-                     std::string param_session_values, bool param_required, unsigned param_ways,
+                     std::string param_session_values, bool param_required, Ways param_ways,
                      ParamType param_type)
         : name(std::move(param_name)),
           help(std::move(param_help)),
@@ -96,8 +84,10 @@ struct SessionDeclParam {
     //   两条路都真的需要它（缺 ⇒ 具名拒绝）。只有这一格才配 required：某一条路自己的要求由那一条
     //   路的实现具名拒绝（命令行那条路缺 --model 就是那样），它的说明写在这个参数的 help 里。
     bool required;
-    //   这一格是上面那个枚举（哪一条路会履行它）。
-    unsigned ways;
+    //   这一格是"哪一条路会履行它"那几**位**（Ways，见 operators/registry.h —— 一处事实）。
+    //   翻译器把它**原样**搬进算子那一张参数表的同一格（session_operator_list.cpp），所以这一族
+    //   没有第二套位：算子面那一条的适用域与这一行说的不可能漂成两份。
+    Ways ways;
     //   这个参数收的那一种值（见 operators/registry.h 的 ParamType）：与算子那一张表的参数是
     //   **同一份类型** —— 帮助与机读出口报的是它，四条前端照它收或拒。
     ParamType type;
