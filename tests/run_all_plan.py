@@ -354,6 +354,17 @@ def partition_problems(module_name, blocks, cases):
     return problems
 
 
+
+def _digest(payload):
+    """这一份**内存里的词典 / 列表**的摘要（十六进制小写）。
+
+    整个模块只有这一个 SHA-256 调用点（那条“一处实现”的判据按字面量数，所以这里不把那个调用写出来）：
+    都从这里算，而不是各自拼一句。为什么不用 tools/hashing.py 那一份：规划器得在假仓库里也 import 得动，
+    而那些树里根本没有 tools/。
+    """
+    return hashlib.sha256(json.dumps(payload, ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
 def partition_digest(module_name, blocks):
     """一份划分的摘要：块序、块名、理由、**块内用例的集合**。
 
@@ -364,7 +375,7 @@ def partition_digest(module_name, blocks):
     会被误判成漂移 —— 而那份顺序对「这一块跑哪些用例」没有任何影响。
     """
     shape = [[item["name"], item["why"], sorted(item["cases"])] for item in blocks]
-    return hashlib.sha256(json.dumps([module_name, shape], ensure_ascii=False).encode("utf-8")).hexdigest()
+    return _digest([module_name, shape])
 
 
 class DeclarationWatch(object):
@@ -510,7 +521,7 @@ def sources_digest(names):
             parts.append([name, None, None])
         else:
             parts.append([name, info.st_size, info.st_mtime_ns])
-    return hashlib.sha256(json.dumps(parts, ensure_ascii=False).encode("utf-8")).hexdigest()
+    return _digest(parts)
 
 
 def plan_blocks(names):
