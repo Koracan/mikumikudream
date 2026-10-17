@@ -30,6 +30,7 @@ if HERE not in sys.path:
 from run_all import block  # noqa: E402 —— 块声明的唯一入口（ADR-0027：声明住在模块源码里）
 import run_all_harness as harness  # noqa: E402
 import run_all_collect  # noqa: E402 —— 整跑那张码表的唯一实现（这一入口读的也是它）
+import tmp_root  # noqa: E402 —— 仓外落点只有那一份实现（每次整跑唯一）
 
 PYTHON = sys.executable
 PYTHON_PREFIX = os.path.dirname(os.path.abspath(sys.executable))
@@ -38,7 +39,7 @@ PYTHON_PREFIX = os.path.dirname(os.path.abspath(sys.executable))
 #: 那几份的那一份名单住在 run_all_harness.RUNNER_PARTS（手抄一份会漂 —— 2026-10-17：run_all_collect
 #: 多了一个 import，手抄清单少一件，假仓库里的入口当场起不来）。
 COPIED_TESTS = tuple(harness.RUNNER_PARTS)
-TMP = os.path.join(os.environ.get("TEMP") or os.path.join(ROOT, "build"), "mmdm-mise-test")
+TMP = tmp_root.outside_tmp_dir("mmdm-mise-test")  # 每次整跑唯一的落点（两条树同时跑档位不再互删现场），见 tmp_root.outside_tmp_dir
 MISE = "mise"
 RUN_ALL = os.path.join(HERE, "run_all.py")
 

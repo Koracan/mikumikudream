@@ -35,8 +35,9 @@ import build_dir_holders as holders  # noqa: E402 —— 读这台机器的进�
 import dsh_root  # noqa: E402 —— `.dsh/<子路径>` 的六类资源只有这一份名单（判据照它长）
 import process_identity  # noqa: E402 —— "收"的结局词只有那一份实现（判据不另抄那个词）
 import run_all_harness as harness  # noqa: E402 —— 假仓库要哪几份 runner 件只有那一份名单
+import tmp_root  # noqa: E402 —— 仓外落点只有那一份实现
 
-TMP = os.path.join(os.environ.get("TEMP") or os.path.join(ROOT, "build"), "mmdm-mise-clean")
+TMP = tmp_root.outside_tmp_dir("mmdm-mise-clean")  # 每次整跑唯一的落点（两条树同时跑档位不再互删现场），见 tmp_root.outside_tmp_dir
 MISE = "mise"
 
 #: 假仓库里要放**真的**那几份：入口脚本（整个 mise-tasks/）+ `.dsh` 的名单 + 锁那条路要的那几份

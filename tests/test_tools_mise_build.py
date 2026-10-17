@@ -23,6 +23,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import verify_qt  # noqa: E402 —— 钉死的 Qt 版本 / 目录名（假的 .dsh 照它造，不抄第二份）
 from run_all import block  # noqa: E402 —— 块声明的唯一入口（ADR-0027：声明住在模块源码里）
+import tmp_root  # noqa: E402 —— 仓外落点只有那一份实现
 
 #: 假仓库里要放**真的**那几份。自动候选的顺序只有一份实现（verify_qt -> dsh_root -> hashing），
 #: 所以假树照它自己那棵树造 .dsh 的位置，不在测试里再抄一遍候选顺序。
@@ -31,7 +32,7 @@ TOOLS_COPIED = ("pinned_python.py", "verify_python_pin.py", "gui_cache_guard.py"
                 "build_dir_holders.py")
 PYTHON_PREFIX = os.path.dirname(os.path.abspath(sys.executable))
 BUILD_OK_LINE = re.compile(r"\[OK\].*mmdm\.exe")
-TMP = os.path.join(os.environ.get("TEMP") or os.path.join(ROOT, "build"), "mmdm-mise-build")
+TMP = tmp_root.outside_tmp_dir("mmdm-mise-build")  # 每次整跑唯一的落点（两条树同时跑档位不再互删现场），见 tmp_root.outside_tmp_dir
 MISE = "mise"
 
 
