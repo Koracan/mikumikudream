@@ -34,7 +34,10 @@ base 提交：`dd14caa1`（main，工作树干净）。**前置已满足**：`.s
 ## 观测到、不归本批（记一笔，别在本批里"顺手修"）
 
 - **`test_run_all_subtree.ABlockThatEndsTest.test_with_the_hold_removed_the_tree_is_collected_by_identity`** 在负载下会红（"nothing collected the window this block left behind"）；两趟独立整跑各撞到一次，单跑 5/5 绿。子进程收尾与进程表可见性之间的竞态 ⇒ 测试系统的缺陷，不是本批的产品判决。
-- **短读数被判成红**：`--help select_model` 那一趟回来 0 字符时，成形检查记了 fail（+2 unknown）而不是 `NotJudged`（ADR-0043 的口径）。重取即消失，但要按缺陷记，不许当 flaky。
+- **短读数被判成红 / 判成未判定**：`--help <oper>` 偶发回来 **0 字符 + rc=0**（我 12 次连跑复现不出来；三处独立撞到）：
+  - 票 07 那趟：`--help select_model` ⇒ 成形检查记了 **fail**（+2 unknown）；
+  - 我在 `rm -rf build/test-tmp` 之后那一趟快档（`20261017T065908Z-fast-j8`）：`test_84_api_json_exit.TheDeclaredSetsAreTwoWayTest.test_every_operator_documents_exactly_the_parameters_it_declares`（operator=`ik_takeover_probe`）⇒ `NotJudged`，整趟 **no-verdict**（`rc=7`）。
+  ADR-0043 的口径是"短读数落 NotJudged"⇒ 第二处的行为对、第一处（记 fail）**不对**；两处都说明"读回来的字节会短"这件事在负载下有真实的成因，重取虽消失但**不许当 flaky**。
 - **跨模块 scratch 依赖**：`test_141_a_run_keeps_no_window` 借了 test_99 的 `setUpModule` 建的目录与 staged 包 ⇒ 全新树 6 条 error（已在 01b 修）。
 - **本 feature 的真基线**（main `a6d6b2bc`）：快档 **2805 例 / 1478 次窗口启动**（176 模块）、全量档 **3220 例 / 1648 次**（193 模块）、自检档 386 例。旧 commit message 里的 "2800" 是更早那一跑的数字。
 

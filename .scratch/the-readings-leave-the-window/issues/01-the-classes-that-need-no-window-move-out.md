@@ -16,6 +16,12 @@
 - **7 份而不是 3 份**：三个形态里都有"同名全局在两处指两件不同的事"（`source_files()` 与 `source_files(root)`、`read()` 带不带 `newline=""`、`run_mmdm` 带不带 `env`、`MODEL/MOTION` 指向不同夹具、`MODE_TOKENS`/`SEAM_FRAMES` 取值不同），类体一个字不改就塞不进同一个命名空间 ⇒ 按"同名全局指同一件事"再切。**我认这个切法**（票面写的是"少数几份"，7 仍算少数，且理由是可判的事实）。
 - 它报的 `test_92_control_port +4 / test_110 +1` 我核了：**不是它加的**。basline 读数取自另一棵树（`readings/02` 那条线），main 今天这两条模块本来就多 4 + 1 个 test 方法（AST 计数：30 对 26、9 对 8）⇒ 本 feature 的**真基线**是 main `a6d6b2bc` 的 **2805 例 / 1478 次窗口启动**（`dd14caa1` 那句 commit message 里写的 2800 是更早那一跑的，别拿它当基线）。
 
+**收尾修复（第二笔，main `ec8df17e`）**：搬进 `test_141_a_run_keeps_no_window` 的 stub 端口类借了 `test_99_mcp_kill.wrapper_call` 的 `cwd` / 包路径（长在 test_99 的 `setUpModule` 建的那一格上）⇒ **全新工作树第一趟快档 9 例 error**（票 07 在空树里撞出来，我在 main 上复现了 6 例的版本；`makedirs` 只把它变成 fail，因为包没 stage）。空 scratch 扫描又扫出**同形的第二处**：`test_141_the_command_line_declares_its_answers` 经 test_132 的 `write_script` 写进 test_132 的 `TMP`。两处都改成**根由调用方给**（`stage_package(root)` / `wrapper_call(..., root)` / `write_script(root)` / 三个读数函数收 `root`），每个模块用自己的根（`t99-mcp-kill` / `test_141_a_run_keeps_no_window` / `t132-typed-params` / 新那份自己的），`PACKAGE` 这个"root 是谁的第二份说法"从 test_99 删掉。期望值一条没动（`git diff -U0` 的 `+/-` 行 grep 断言/期望/比较字面量为空；两个 test_141 的 hunk 全在 import 区；逐模块用例数与窗口冷启不变；包装程序不读 cwd）。
+
+**我独立复核**：空 scratch 下 `rm -rf build/test-tmp` 之后在 main 上跑整份快档（见集成账）—— 这一条把"全新树第一趟就绿"变成可复现的读数，而不是"反正在别人机器上绿"。
+
+**留着的一处（点名不修，不归本票）**：` _p`（test_28 的 scratch）与 `probe_run`/`seam_probe`（test_77_world_advance 的 scratch）仍写着源模块的根；它们自己 `makedirs`、那两个目录没人 `rmtree`、且后两个在源模块里已无调用者 ⇒ 今天不会撞。真正的隐患是"源模块哪天在自己的 `setUpModule` 里 rmtree 它的根"，届时这两处会以同一种形状红。
+
 - [x] 按形态合并；每份自报来历。
 - [x] 用例数与结论逐条不变（46 类 / 172 例，归一后逐字相同）。
 - [x] 搬走的模块不再起窗口程序（7 份各 0 次）；留在原地的逐模块对账 226 → 226。
