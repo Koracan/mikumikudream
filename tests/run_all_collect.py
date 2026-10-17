@@ -301,6 +301,12 @@ SELF_TEST_ONLY = {
     "test_run_all_bench_machine_face": "bench's own machine face (bench is the readings machine: the other half of the repository's non-product side): the bench entry point's CLI and its exit-code segment, the bench runner's CLI, the two result files one run leaves, and the collection really being two items that did not run in parallel -- the two seams are the bench entry point and the bench runner CLI, and every criterion really runs the runner on a fake bench tree",
     "test_71_environment_boundary": "tests/run_all.py's worker environment boundary: a case that changes the environment must restore it, so"
         " judging it needs real runs that change the environment inside a worker and the boundary check that catches it",
+    "test_readings_report_writers": "the writing side of the result files: a reading has to answer for its own identity (which tree,"
+        " which commit, dirty or not) from that reading's own tree, the compare contract has to be one declaration rendered two ways,"
+        " the module and block records have to be the very cells the reader prints, and the last line of a tier run -- the entry point"
+        " prints the answer the reader gave. It was split out of test_readings_report because the two halves together no longer fit the"
+        " 1500-line limit, and the two of them share one fixture module (tests/readings_report_support.py). It judges the repository's"
+        " non-product half (the readings machine), so it belongs to the self-test tier and not to the fast one",
     "test_readings_report": "the reader of the result files (tools/test_readings.py): every event is judged on fixtures this module builds"
         " itself -- an unknown kind that must survive the read, a truncated twin that may not be called green, a dead 0-case rc=1 block"
         " (shape facts only, never a flaky ruling), the header cell the writer retired, the compare contract that decides on its own what is"
