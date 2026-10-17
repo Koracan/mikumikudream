@@ -321,7 +321,7 @@ AnswerRefusalInjection answer_refusal_injection() {
 
 // 执行之前的全部判定，写在**一处**：名字 -> 参数表 -> flag 适用域 -> 有没有这条入口 -> poll。
 // poll 排在 invoke 位之后、execute/invoke 之前：答否就意味着这一次调用什么都没做。
-CallStatus gate(const std::string& name, const Params& params, ExecutionPath path,
+CallStatus gate(const std::string& name, const Params& params, Way way,
                 const InteractionContext* context, const Operator** op, std::string* reason) {
     *op = Registry::instance().find(name);
     if (*op == nullptr) {
@@ -338,12 +338,12 @@ CallStatus gate(const std::string& name, const Params& params, ExecutionPath pat
     //   --substeps 无 --profile）在交互那条路上答"没问题"，因为那条路对这些参数有它自己的具名拒绝。
     //   两条路都判在这里，是为了让"被拒绝的运行"在任何一条路上都不会留下半个产物。
     if ((*op)->flag_scope_error) {
-        if (const std::string why = (*op)->flag_scope_error(params, path); !why.empty()) {
+        if (const std::string why = (*op)->flag_scope_error(params, way); !why.empty()) {
             *reason = why;
             return CallStatus::FlagScopeRefused;
         }
     }
-    if (path == ExecutionPath::Execute) {
+    if (way == Way::Execute) {
         if (!(*op)->execute) return CallStatus::NoExecute;
         return CallStatus::Ran;
     }
@@ -367,7 +367,7 @@ CallStatus gate(const std::string& name, const Params& params, ExecutionPath pat
 // 就意味着那一跑一次都没跑，所以"被拒绝的运行"不会留下半个产物。
 RunStatus run_operator(const std::string& name, const Params& params, OperatorResult& out,
                        std::string* problem) {
-    const CallStatus status = call_operator(name, params, out, ExecutionPath::Execute, nullptr, problem);
+    const CallStatus status = call_operator(name, params, out, Way::Execute, nullptr, problem);
     if (status == CallStatus::Ran) return RunStatus::Ok;
     if (status == CallStatus::UnknownOperator) return RunStatus::UnknownOperator;
     if (status == CallStatus::InvalidParams) return RunStatus::InvalidParams;
@@ -379,7 +379,7 @@ RunStatus run_operator(const std::string& name, const Params& params, OperatorRe
 // 所以窗口派发那一档今天怎么读它、明天还怎么读；要按退出码语义判就问 call_operator()。
 InvokeStatus run_operator_invoke(const std::string& name, const Params& params, InteractionContext& ctx,
                                  OperatorResult& out, std::string* problem) {
-    const CallStatus status = call_operator(name, params, out, ExecutionPath::Invoke, &ctx, problem);
+    const CallStatus status = call_operator(name, params, out, Way::Invoke, &ctx, problem);
     if (status == CallStatus::Ran) return InvokeStatus::Ok;
     if (status == CallStatus::UnknownOperator) return InvokeStatus::UnknownOperator;
     if (status == CallStatus::InvalidParams) return InvokeStatus::InvalidParams;
@@ -536,18 +536,18 @@ const std::vector<RefusalDecl>& refusal_decls() {
 }
 
 CallStatus call_operator(const std::string& name, const Params& params, OperatorResult& out,
-                         ExecutionPath path, InteractionContext* context, std::string* problem) {
+                         Way way, InteractionContext* context, std::string* problem) {
     if (problem != nullptr) problem->clear();
     const Operator* op = nullptr;
     std::string reason;
-    const CallStatus status = gate(name, params, path, context, &op, &reason);
+    const CallStatus status = gate(name, params, way, context, &op, &reason);
     if (status != CallStatus::Ran) {
         //   一条被拦下的调用的答案与"跑过了但什么都没做"那一次是同一种形状（唯一那个写法）。
         out.refuse(reason);
         if (problem != nullptr) *problem = reason;
         return status;
     }
-    if (path == ExecutionPath::Invoke) {
+    if (way == Way::Invoke) {
         out = op->invoke(params, *context);
     } else {
         out = op->execute(params);
@@ -582,11 +582,11 @@ CallStatus call_operator(const std::string& name, const Params& params, Operator
     return CallStatus::Ran;
 }
 
-std::string poll_operator(const std::string& name, const Params& params, ExecutionPath path,
+std::string poll_operator(const std::string& name, const Params& params, Way way,
                           const InteractionContext* context) {
     const Operator* op = nullptr;
     std::string reason;
-    const CallStatus status = gate(name, params, path, context, &op, &reason);
+    const CallStatus status = gate(name, params, way, context, &op, &reason);
     // 「这个前端没有这条入口」不是一个上下文理由：它由调用方按状态读，不是由这句话说的。
     if (status == CallStatus::Ran || status == CallStatus::NoExecute || status == CallStatus::NoInvoke) return {};
     return reason;

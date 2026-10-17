@@ -462,8 +462,8 @@ PortOutcome ControlPort::Impl::run_operator(const JsonValue& root)
         //   得到同一句点名、同一个退出码、同样的产物字节」是结构上成立的，不是两处对齐出来的。
         const mmdm::CallStatus status =
             mmdm::call_operator(name->text, params, result,
-                                outcome.context == "invoke" ? mmdm::ExecutionPath::Invoke
-                                                            : mmdm::ExecutionPath::Execute,
+                                outcome.context == "invoke" ? mmdm::Way::Invoke
+                                                            : mmdm::Way::Execute,
                                 context, &why);
         //   改过编辑数据之后要把会话重新求值一次（与窗口那几条编辑路同一步）：活范围重算 + 帧缓存
         //   与世界作废 + 站在活范围里的那一帧重跑。不重算的话，同一帧读出来还是编辑前的字节（视图、

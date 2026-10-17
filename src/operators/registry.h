@@ -133,7 +133,7 @@ struct BoneSelection;
 enum class OperatorVisibility { Visible, Internal };
 
 // 「用哪条执行路径」是一次调用的**参数**，默认 execute（execute 不需要交互上下文）。
-enum class ExecutionPath { Execute, Invoke };
+enum class Way { Execute, Invoke };
 
 // 退出码只有这一份定义，换前端不许换码：
 //   0 跑完且判过 / 1 跑了但判定否（脚本自己崩也是这一档）/ 2 拒绝（什么都没做）/
@@ -185,7 +185,7 @@ struct Operator {
     //     （dump_bones 的 --substeps 无 --profile）：交互那条路上这些参数由那条路自己**具名拒绝**
     //     （说清"那几条是另一条路的选择"），所以这条规则在那条路上答"没问题"。
     //   ⇒ 问的那一处（gate）两条路都问，规则自己按路径决定答不答。
-    std::function<std::string(const Params&, ExecutionPath)> flag_scope_error;
+    std::function<std::string(const Params&, Way)> flag_scope_error;
 
     std::function<OperatorResult(const Params&)> execute;
     std::function<OperatorResult(const Params&, InteractionContext&)> invoke;
@@ -276,7 +276,7 @@ std::function<std::string(const Params&, const InteractionContext*)> declare_con
 
 // 「在这个上下文里能跑吗」：空串 = 能跑；非空 = 一行具名理由（点名缺什么）。只问，不执行。
 std::string poll_operator(const std::string& name, const Params& params,
-                          ExecutionPath path = ExecutionPath::Execute,
+                          Way way = Way::Execute,
                           const InteractionContext* context = nullptr);
 
 enum class CallStatus {
@@ -332,7 +332,7 @@ const std::vector<RefusalDecl>& refusal_decls();
 // 一次调用 = 名字 + 参数 + 哪条执行路径（默认 execute）+ 借来的交互上下文。
 // context 指向**这次调用**借的那份（可以是一份改过一个字段的副本）；空 = 这个前端没有窗口。
 CallStatus call_operator(const std::string& name, const Params& params, OperatorResult& out,
-                         ExecutionPath path = ExecutionPath::Execute,
+                         Way way = Way::Execute,
                          InteractionContext* context = nullptr,
                          std::string* problem = nullptr);
 

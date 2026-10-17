@@ -13,11 +13,11 @@ namespace mmdm {
 //   report / bake / physics_probe 只有 execute 那一半，路径永远是 Execute；dump_bones 的规则说的
 //   是"无头那一跑"，交互那条路上答"没问题"（那条路对这几个参数有它自己的具名拒绝）；motion_set_key
 //   的规则说的是**值的组合**，两条路上都照旧。
-std::string report_flag_scope_error(const Params& params, ExecutionPath path);
+std::string report_flag_scope_error(const Params& params, Way way);
 
-std::string bake_flag_scope_error(const Params& params, ExecutionPath path);
-std::string dump_bones_flag_scope_error(const Params& params, ExecutionPath path);
-std::string physics_probe_flag_scope_error(const Params& params, ExecutionPath path);
+std::string bake_flag_scope_error(const Params& params, Way way);
+std::string dump_bones_flag_scope_error(const Params& params, Way way);
+std::string physics_probe_flag_scope_error(const Params& params, Way way);
 
 // physics_selftest 的 --profile：**接受并忽略**是禁止的，所以它由算子自己（在 execute 里）三分：
 //   * 该算子的世界是编译期写死的（帧率 30 / 重力 (0,-98,0) / 默认 N=2），它从不加载 profile 文件；

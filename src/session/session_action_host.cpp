@@ -65,12 +65,12 @@ bool parse_double(const std::string& text, double* out)
 //   一个参数在哪条路真的会被履行、哪条路上它是一根钉子：读声明表那一行那一格（唯一一处）。
 bool this_path_takes(const mmdm::SessionDeclParam& param)
 {
-    return (param.paths & mmdm::kOnTheSessionPath) != 0;
+    return (param.ways & mmdm::kOnTheSessionWay) != 0;
 }
 
 bool this_path_pins_it(const mmdm::SessionDeclParam& param)
 {
-    return (param.paths & mmdm::kAsAPinOnTheSessionPath) != 0;
+    return (param.ways & mmdm::kAsAPinOnTheSessionWay) != 0;
 }
 
 bool in_csv_list(const std::string& list, const std::string& value)
@@ -133,7 +133,7 @@ Collected collect(const SessionCaller& caller, const std::string& name,
     std::size_t next = 0;
     for (const std::string& value : positional) {
         while (next < names.size() &&
-               (filled[next] || (row->params[next].paths & mmdm::kOnTheSessionPath) == 0)) {
+               (filled[next] || (row->params[next].ways & mmdm::kOnTheSessionWay) == 0)) {
             ++next;
         }
         if (next >= names.size()) {
@@ -196,7 +196,7 @@ std::string session_action_refusal(const AppSession* session, const SessionCalle
     const mmdm::SessionDecl* row = mmdm::find_session_decl(name);
     //   一个名字两条路的那一行：这张参数表是**并集**，所以"这一条路不履行的那些"要给出来 ——
     //   收下不动是禁止的（给开关的人会以为那件事做了）。哪条路收哪个参数只有一个出处：表里
-    //   那一格（paths），这一处只是把那一格读成一句话。它排在"碰会话之前"，所以拒绝 = 什么都没做。
+    //   那一格（ways），这一处只是把那一格读成一句话。它排在"碰会话之前"，所以拒绝 = 什么都没做。
     if (row != nullptr) {
         for (std::size_t k = 0; k < row->params.size() && k < args.values.size(); ++k) {
             if (args.values[k].empty()) continue;
@@ -272,7 +272,7 @@ mmdm::SessionActionAnswer run_session_action(AppSession& session, const SessionC
     if (!early.empty()) return refused(early);
     const Collected args = collect(caller, name, positional, named);
     //   这一行的声明（命令名与它收哪几个参数都读它）：调度那一处要按**名字**取参数值（一个名字
-    //   两条路的那一行里，位置参数落在哪一个参数上由表序 + paths 那一格定）。
+    //   两条路的那一行里，位置参数落在哪一个参数上由表序 + ways 那一格定）。
     const mmdm::SessionDecl* row = mmdm::find_session_decl(name);
 
     //   要宿主能力的那两行**不住在这一层**（它只碰会话）：它们由界面层那一半自己那个窗口去做。

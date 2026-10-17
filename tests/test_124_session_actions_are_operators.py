@@ -72,9 +72,9 @@ SECOND_LIST_MARK = "makes_the_session"
 #: 其余的行是那一个默认：只有交互那一半）。
 FACE_KINDS = ("SessionDeclFaceKind::Interactive", "SessionDeclFaceKind::TwoPaths")
 #: 参数那一格里"哪一条路会履行它"那两个符号（按位或；判据按它们把"两条路各收哪些参数"读出来）。
-ON_THE_SESSION_PATH = "kOnTheSessionPath"
-ON_THE_HEADLESS_PATH = "kOnTheHeadlessPath"
-AS_A_PIN_ON_THE_SESSION_PATH = "kAsAPinOnTheSessionPath"
+ON_THE_SESSION_PATH = "kOnTheSessionWay"
+ON_THE_HEADLESS_PATH = "kOnTheHeadlessWay"
+AS_A_PIN_ON_THE_SESSION_PATH = "kAsAPinOnTheSessionWay"
 SOURCE_SUFFIXES = (".cpp", ".h")
 #: 表里那一格说明可以写成一个字面量，也可以写成一个只有一份的符号（那份说明的正文在表上面）。
 CONST_TEXT = re.compile(r'const char\* const (?P<name>[a-zA-Z0-9_]+) =\s*(?P<body>(?:"(?:[^"\\]|\\.)*"\s*)+);')

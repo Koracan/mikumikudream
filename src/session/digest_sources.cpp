@@ -220,7 +220,7 @@ bool named_edit_data_digest(TimelineSession &session, std::string *hex, std::str
     OperatorResult result;
     std::string why;
     const CallStatus status =
-        call_operator(kContentDigestOperatorName, params, result, ExecutionPath::Invoke, &ctx, &why);
+        call_operator(kContentDigestOperatorName, params, result, Way::Invoke, &ctx, &why);
     if (status != CallStatus::Ran || !result.ok) {
         if (problem != nullptr) {
             const std::string verdict = verdict_of(result.log);

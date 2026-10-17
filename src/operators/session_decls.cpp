@@ -64,16 +64,16 @@ const std::vector<SessionDecl>& session_decls() {
         {"digest", {
              {"scope", "which bytes of this session to digest (the content digest = sha256, 64 hex digits)"
                        " - the same three scopes the content_digest operator declares",
-              digest_scopes, "", true, kOnTheSessionPath, ParamType::Text},
+              digest_scopes, "", true, kOnTheSessionWay, ParamType::Text},
              {"frame", "the frame this digest is about, as a whole number, or None for the frame this"
                        " session stands on (a frame the session does not stand on is refused by name)", "", "",
-              true, kOnTheSessionPath, ParamType::Integer},
+              true, kOnTheSessionWay, ParamType::Integer},
              {"start_frame", "the start frame this digest is about, as a whole number, or None for this"
                              " session's own start frame (a different one is refused by name)", "", "", true,
-              kOnTheSessionPath, ParamType::Integer},
+              kOnTheSessionWay, ParamType::Integer},
              {"preview", "the preview this digest is about, or None for the preview this session is in"
                          " (the other one is refused by name)", digest_preview_names, "", true,
-              kOnTheSessionPath, ParamType::Text},
+              kOnTheSessionWay, ParamType::Text},
          },
          "the content digest (sha256) of the bytes of one scope of this session, computed by the"
          " content_digest operator because this request names it: digest(scope, frame, start_frame,"
@@ -86,33 +86,33 @@ const std::vector<SessionDecl>& session_decls() {
          SessionDeclKind::Action, SessionDeclContext::None,
          SessionDeclRequirement::NeedsTheSession, true, ""},
         {"open_model",
-         {{"path", "the PMX file to open as the session model", "", "", true, kOnTheSessionPath, ParamType::Text}},
+         {{"path", "the PMX file to open as the session model", "", "", true, kOnTheSessionWay, ParamType::Text}},
          "open a PMX as the session model: open_model(path)",
          SessionDeclKind::Action, SessionDeclContext::None,
          SessionDeclRequirement::NeedsTheSession, true, ""},
         {"open_motion",
-         {{"path", "the VMD file to load into the session", "", "", true, kOnTheSessionPath, ParamType::Text}},
+         {{"path", "the VMD file to load into the session", "", "", true, kOnTheSessionWay, ParamType::Text}},
          "load a VMD into the session: open_motion(path)",
          SessionDeclKind::Action, SessionDeclContext::None,
          SessionDeclRequirement::NeedsTheSession, true, ""},
         {"open_project",
-         {{"path", "the project file to open as the session", "", "", true, kOnTheSessionPath, ParamType::Text}},
+         {{"path", "the project file to open as the session", "", "", true, kOnTheSessionWay, ParamType::Text}},
          "open a project file as the session: open_project(path)",
          SessionDeclKind::Action, SessionDeclContext::None,
          SessionDeclRequirement::NeedsTheSession, true, ""},
         {"save_project",
-         {{"path", "where to write the project file", "", "", true, kOnTheSessionPath, ParamType::Text}},
+         {{"path", "where to write the project file", "", "", true, kOnTheSessionWay, ParamType::Text}},
          "write the session to a project file: save_project(path)",
          SessionDeclKind::Action, SessionDeclContext::Session,
          SessionDeclRequirement::NeedsTheSession, false, ""},
         {"export_baked_vmd",
-         {{"path", "where to write the baked VMD", "", "", true, kOnTheSessionPath, ParamType::Text}},
+         {{"path", "where to write the baked VMD", "", "", true, kOnTheSessionWay, ParamType::Text}},
          "bake the session motion and write it as a VMD: export_baked_vmd(path)",
          SessionDeclKind::Action, SessionDeclContext::Session,
          SessionDeclRequirement::NeedsTheSession, false, ""},
         //   **一个名字两条路**：这一行的名字就是注册表里那条既有可见算子的名字，而它今天长出了
         //   第二条路 —— 交互那条路（写这个会话此刻那一帧）。参数表是一张**并集**表：哪一个参数在
-        //   哪一条路上真的会被履行由参数自己那一格说（paths），"两条路都真的需要"只写在 required
+        //   哪一条路上真的会被履行由参数自己那一格说（ways），"两条路都真的需要"只写在 required
         //   （于是 --model 不再是必填：命令行那条路自己的要求由它自己的实现具名拒绝）。
         //
         //   行序照命令行那条路今天那张表（命令行的帮助与机读出口的行序因此不动）；交互那条路收的
@@ -122,12 +122,12 @@ const std::vector<SessionDecl>& session_decls() {
               "PMX/PMD file to read. The headless entry needs it: it reads that file and walks it through the"
               " motion. The interactive entry takes the model from the session and only accepts this parameter"
               " as a pin: a value that is not the model this session stands on is refused by name",
-              "", "", false, kOnTheHeadlessPath | kAsAPinOnTheSessionPath, ParamType::Text},
+              "", "", false, kOnTheHeadlessWay | kAsAPinOnTheSessionWay, ParamType::Text},
              {"motion",
               "VMD motion file to read (optional; without it the model stays at its rest pose). The headless"
               " entry only: the interactive entry writes the frame this session stands on, so it refuses"
               " --motion by name instead of ignoring it",
-              "", "", false, kOnTheHeadlessPath, ParamType::Text},
+              "", "", false, kOnTheHeadlessWay, ParamType::Text},
              {"start",
               "first frame to simulate from (default 0): the physics world is seeded for this frame and this"
               " frame then advances its substeps like every other visible frame, so it means start simulating"
@@ -137,39 +137,39 @@ const std::vector<SessionDecl>& session_decls() {
               " the world is built straight from this frame's pose with zero velocities. The headless entry"
               " only: the interactive entry writes the one frame this session stands on, so it refuses --start"
               " by name instead of ignoring it",
-              "", "", false, kOnTheHeadlessPath, ParamType::Integer},
+              "", "", false, kOnTheHeadlessWay, ParamType::Integer},
              {"end",
               "last frame to write (default: the motion's last key). The headless entry only: the interactive"
               " entry writes the one frame this session stands on, so it refuses --end by name instead of"
               " ignoring it",
-              "", "", false, kOnTheHeadlessPath, ParamType::Integer},
+              "", "", false, kOnTheHeadlessWay, ParamType::Integer},
              {"output",
               "output file (JSONL for --format json, CSV for --format csv). Both entries write it: the headless"
               " entry writes every frame of the run, the interactive entry writes the frame this session"
               " stands on",
-              "", "", true, kOnTheSessionPath | kOnTheHeadlessPath, ParamType::Text},
+              "", "", true, kOnTheSessionWay | kOnTheHeadlessWay, ParamType::Text},
              {"format",
               "json (the shape the interactive entry writes) or csv (the command line's other shape; any other"
               " value is refused by name on the interactive entry)",
-              "json,csv", "json", false, kOnTheSessionPath | kOnTheHeadlessPath, ParamType::Text},
+              "json,csv", "json", false, kOnTheSessionWay | kOnTheHeadlessWay, ParamType::Text},
              {"profile",
               "physics profile name or path; with it the rigid bodies and joints are advanced and the physics"
               " bones are written back, without it the model is evaluated with FK/IK only. The headless entry"
               " only: the interactive entry advances the physics this session has, so it refuses --profile by"
               " name instead of ignoring it",
-              "", "", false, kOnTheHeadlessPath, ParamType::Text},
+              "", "", false, kOnTheHeadlessWay, ParamType::Text},
              {"substeps",
               "physics substeps per frame (default: the profile's own default -- the substep count is the"
               " physical discretisation, so every entry point has to take the same one from the same profile);"
               " needs a physics profile, and the value must be one that profile allows. The headless entry"
               " only: the interactive entry takes its discretisation from the session, so it refuses --substeps"
               " by name instead of ignoring it",
-              "", "", false, kOnTheHeadlessPath, ParamType::Integer},
+              "", "", false, kOnTheHeadlessWay, ParamType::Integer},
              {"vertices",
               "optional: also dump per-frame skinned vertices as JSONL ({\"frame\":N,\"count\":V,\"v\":[[x,y,z],...]})."
               " The headless entry only: the interactive entry writes the bones of the one frame it stands on,"
               " not a vertex stream, so it refuses --vertices by name instead of ignoring it",
-              "", "", false, kOnTheHeadlessPath, ParamType::Text},
+              "", "", false, kOnTheHeadlessWay, ParamType::Text},
          },
          "walk one model file through a motion and write every bone's world matrix for every frame (the"
          " headless entry), or write the bones of the frame this session stands on, computed by this session's"
@@ -178,14 +178,14 @@ const std::vector<SessionDecl>& session_decls() {
          SessionDeclKind::Action, SessionDeclContext::Session,
          SessionDeclRequirement::NeedsTheSession, false, "", SessionDeclFaceKind::TwoPaths},
         {"set_frame",
-         {{"frame", "the frame to scrub to, as a whole number", "", "", true, kOnTheSessionPath,
+         {{"frame", "the frame to scrub to, as a whole number", "", "", true, kOnTheSessionWay,
            ParamType::Integer}},
          "scrub the session to a frame: set_frame(frame)",
          SessionDeclKind::Action, SessionDeclContext::Session,
          SessionDeclRequirement::NeedsTheSession, false, ""},
         {"select_bone", {
              {"index", "the bone index to select, as a whole number (0 is the first bone in the model)", "", "",
-              true, kOnTheSessionPath, ParamType::Integer},
+              true, kOnTheSessionWay, ParamType::Integer},
          },
          "select a bone by index: select_bone(index)",
          SessionDeclKind::Action, SessionDeclContext::Session,
@@ -195,8 +195,8 @@ const std::vector<SessionDecl>& session_decls() {
          SessionDeclRequirement::NeedsTheSession, false, ""},
         {"edit_pose", {
              {"component", "which pose component of the selected bone to set", pose_components, "", true,
-              kOnTheSessionPath, ParamType::Text},
-             {"value", "the new value of that component, as a decimal number", "", "", true, kOnTheSessionPath,
+              kOnTheSessionWay, ParamType::Text},
+             {"value", "the new value of that component, as a decimal number", "", "", true, kOnTheSessionWay,
               ParamType::Number},
          },
          "set one pose component of the selected bone: edit_pose(component, value)",
@@ -204,8 +204,8 @@ const std::vector<SessionDecl>& session_decls() {
          SessionDeclRequirement::NeedsTheSession, false, ""},
         {"keypose", {
              {"bone", "the bone name to write the key on, or None for the bone selected in the session", "", "",
-              true, kOnTheSessionPath, ParamType::Text},
-             {"frame", "the frame to write the key at, as a whole number", "", "", true, kOnTheSessionPath,
+              true, kOnTheSessionWay, ParamType::Text},
+             {"frame", "the frame to write the key at, as a whole number", "", "", true, kOnTheSessionWay,
               ParamType::Integer},
          },
          "write the pose at a frame as a key: keypose(bone, frame)",
@@ -223,7 +223,7 @@ const std::vector<SessionDecl>& session_decls() {
          SessionDeclKind::Action, SessionDeclContext::Window,
          SessionDeclRequirement::NeedsHostCapability, false, ""},
         {"screenshot",
-         {{"path", "where to write the PNG of the whole window", "", "", true, kOnTheSessionPath,
+         {{"path", "where to write the PNG of the whole window", "", "", true, kOnTheSessionWay,
            ParamType::Text}},
          "write the whole window in front of this session as a PNG: screenshot(path)",
          SessionDeclKind::Action, SessionDeclContext::Window,
@@ -232,7 +232,7 @@ const std::vector<SessionDecl>& session_decls() {
          {{"name", "which preview this session is in: export (bit-for-bit "
                    "reproducible, what delivery and criteria read) or real-time (the one "
                    "you look at, it keeps going and is not reproducible)",
-           preview_names, "", true, kOnTheSessionPath, ParamType::Text}},
+           preview_names, "", true, kOnTheSessionWay, ParamType::Text}},
          "set which preview this session is in: set_preview(name)",
          SessionDeclKind::Action, SessionDeclContext::Session,
          SessionDeclRequirement::NeedsTheSession, false, ""},

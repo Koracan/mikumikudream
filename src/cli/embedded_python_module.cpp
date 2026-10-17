@@ -467,7 +467,7 @@ PyObject* py_invoke_operator(PyObject* /*self*/, PyObject* args, PyObject* kwarg
     }
     OperatorResult result;
     std::string problem;
-    switch (const CallStatus status = call_operator(name, params, result, ExecutionPath::Invoke, context, &problem);
+    switch (const CallStatus status = call_operator(name, params, result, Way::Invoke, context, &problem);
            status) {
         case CallStatus::UnknownOperator:
             raise_refusal(g_unknown_operator_error, name, result);

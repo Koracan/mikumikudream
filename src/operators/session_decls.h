@@ -3,7 +3,7 @@
 //     * **算子面**：每一行都注册一条算子（名字就是这一行的 name），而"这条动作需要什么上下文"就是
 //       这一列 —— 它同时是算子自己的 poll 与机读出口报的那几位。绝大多数行只有**交互**那一半；
 //       表里也装得下"一个名字两条路"（那一行把无头那一半与这一行装成同一条算子，参数表是一张
-//       **并集**表：哪条路需要哪个参数由参数的 paths 那一格说）；
+//       **并集**表：哪条路需要哪个参数由参数的 ways 那一格说）；
 //     * **执行那一侧**：命令名与它收哪几个参数都读这里，所以"声明里写着收哪几个"与"实现读哪几个"
 //       不可能漂成两份；
 //     * 判据与机读出口：这一行有算子面时算子面的名字 / 一句话 / 参数表都出自它。
@@ -32,12 +32,12 @@ enum class SessionDeclKind { Action, NamedReading, Count };
 //   自己说得出来"哪条路需要谁"，而这件事只有一个出处 —— 就是这里。读它的是**这一族的前置判定**
 //   （另一条路上给了它 ⇒ 具名拒绝，不许接受并丢掉）与判据；给**读者**的那一句写在每个参数自己的
 //   help 里（机读出口与那份文档渲染的都是它）。
-enum SessionDeclParamPath : unsigned {
-    kOnTheSessionPath = 1u << 0,   // 交互那条路（invoke）会履行它
-    kOnTheHeadlessPath = 1u << 1,  // 命令行那条路（无头 execute）会履行它
+enum SessionDeclParamWays : unsigned {
+    kOnTheSessionWay = 1u << 0,   // 交互那条路（invoke）会履行它
+    kOnTheHeadlessWay = 1u << 1,  // 命令行那条路（无头 execute）会履行它
     //   交互那条路上它是一根**钉子**（不是"履行"）：点名了就必须与会话说的一致（对不上具名拒绝），
     //   省略 = 用会话此刻那一份。它也不占位置参数（它不是这一条路收的那样东西）。
-    kAsAPinOnTheSessionPath = 1u << 2,
+    kAsAPinOnTheSessionWay = 1u << 2,
 };
 
 //   这一行的算子面由哪一条路（几条路）组成：
@@ -75,14 +75,14 @@ struct SessionDeclParam {
     //   参数同一个约定 —— 那条约定由构造函数看着，不由人记着）。前四格是名字与三份说明，
     //   后三格是"哪条路需要它"与"它收的是哪一类值"。
     SessionDeclParam(std::string param_name, std::string param_help, std::string param_values,
-                     std::string param_session_values, bool param_required, unsigned param_paths,
+                     std::string param_session_values, bool param_required, unsigned param_ways,
                      ParamType param_type)
         : name(std::move(param_name)),
           help(std::move(param_help)),
           values(std::move(param_values)),
           session_values(std::move(param_session_values)),
           required(param_required),
-          paths(param_paths),
+          ways(param_ways),
           type(param_type) {}
 
     std::string name;     // 参数名（关键字参数也按这个名字匹配）
@@ -96,7 +96,7 @@ struct SessionDeclParam {
     //   路的实现具名拒绝（命令行那条路缺 --model 就是那样），它的说明写在这个参数的 help 里。
     bool required;
     //   这一格是上面那个枚举（哪一条路会履行它）。
-    unsigned paths;
+    unsigned ways;
     //   这个参数收的那一种值（见 operators/registry.h 的 ParamType）：与算子那一张表的参数是
     //   **同一份类型** —— 帮助与机读出口报的是它，四条前端照它收或拒。
     ParamType type;

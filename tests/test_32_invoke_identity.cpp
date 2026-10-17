@@ -180,16 +180,16 @@ void operator_declarations(const std::string& model_path, const std::string& mot
           "decl: one status -> exit code table (0 judged yes / 1 judged no / 2 refused / 3 no entry)");
 
     // 三种「缺上下文」各有自己的具名理由，三种都能被**同一个**前端 API 问到。
-    const std::string no_window = mmdm::poll_operator("motion_set_key", edit_params, mmdm::ExecutionPath::Invoke,
+    const std::string no_window = mmdm::poll_operator("motion_set_key", edit_params, mmdm::Way::Invoke,
                                                       nullptr);
     mmdm::InteractionContext no_scene;
     no_scene.journal = &journal;
     const std::string no_session =
-        mmdm::poll_operator("motion_set_key", edit_params, mmdm::ExecutionPath::Invoke, &no_scene);
+        mmdm::poll_operator("motion_set_key", edit_params, mmdm::Way::Invoke, &no_scene);
     mmdm::InteractionContext no_graph = full;
     no_graph.ik_graph = nullptr;
     const std::string no_ik_graph =
-        mmdm::poll_operator("ik_takeover", takeover_params, mmdm::ExecutionPath::Invoke, &no_graph);
+        mmdm::poll_operator("ik_takeover", takeover_params, mmdm::Way::Invoke, &no_graph);
     check(no_window.find("motion_set_key") != std::string::npos && no_window.find("window") != std::string::npos,
           "decl: no window is a named reason of its own: " + no_window);
     check(no_session.find("motion_set_key") != std::string::npos &&
@@ -200,8 +200,8 @@ void operator_declarations(const std::string& model_path, const std::string& mot
           "decl: no constraint graph is a named reason of its own: " + no_ik_graph);
     check(no_window != no_session && no_session != no_ik_graph && no_window != no_ik_graph,
           "decl: the three missing-context reasons are three different sentences");
-    check(mmdm::poll_operator("motion_set_key", edit_params, mmdm::ExecutionPath::Invoke, &full).empty() &&
-              mmdm::poll_operator("ik_takeover", takeover_params, mmdm::ExecutionPath::Invoke, &full).empty(),
+    check(mmdm::poll_operator("motion_set_key", edit_params, mmdm::Way::Invoke, &full).empty() &&
+              mmdm::poll_operator("ik_takeover", takeover_params, mmdm::Way::Invoke, &full).empty(),
           "decl: a complete context makes both polls say yes");
 
     // 答否 = 拒绝 = 什么都没做：退出码 2、没跑算子、一个字节都没动。
@@ -209,7 +209,7 @@ void operator_declarations(const std::string& model_path, const std::string& mot
     mmdm::OperatorResult refused_result;
     std::string problem;
     const mmdm::CallStatus refused_status =
-        mmdm::call_operator("motion_set_key", edit_params, refused_result, mmdm::ExecutionPath::Invoke, &no_scene,
+        mmdm::call_operator("motion_set_key", edit_params, refused_result, mmdm::Way::Invoke, &no_scene,
                             &problem);
     check(refused_status == mmdm::CallStatus::ContextRefused &&
               mmdm::exit_code_for(refused_status, refused_result) == 2 &&
@@ -237,7 +237,7 @@ void operator_declarations(const std::string& model_path, const std::string& mot
     invoke_view.journal = nullptr;   // 这一臂只比字节，撤销由上面那一臂判
     mmdm::OperatorResult invoke_out;
     const mmdm::CallStatus invoke_status =
-        mmdm::call_operator("motion_set_key", edit_params, invoke_out, mmdm::ExecutionPath::Invoke, &invoke_view);
+        mmdm::call_operator("motion_set_key", edit_params, invoke_out, mmdm::Way::Invoke, &invoke_view);
     check(invoke_status == mmdm::CallStatus::Ran && invoke_out.ok,
           "decl: the same call with path=invoke ran: " + join(invoke_out.log));
     check(session_bytes(scene.models[0], camera) == execute_bytes,
@@ -250,7 +250,7 @@ void operator_declarations(const std::string& model_path, const std::string& mot
           "decl: a copied context carries the changed field and the host's context is untouched");
     mmdm::InteractionContext empty_copy = mmdm::context_copy_at_frame(no_scene, 3);
     check(empty_copy.scene == nullptr &&
-              !mmdm::poll_operator("motion_set_key", edit_params, mmdm::ExecutionPath::Invoke, &empty_copy).empty(),
+              !mmdm::poll_operator("motion_set_key", edit_params, mmdm::Way::Invoke, &empty_copy).empty(),
           "decl: a copy of a session-less context is still refused (no override back door around the poll)");
 }
 
