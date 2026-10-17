@@ -349,8 +349,11 @@ class TheRunWorkRowTest(unittest.TestCase):
                     if record["kind"] == "perf" and "module" not in record]
         self.assertEqual(len(work_row), 1, work_row)
         self.assertEqual(work_row[0]["blocks"], 2, work_row)
-        self.assertAlmostEqual(work_row[0]["floor"], work_row[0]["work"] / 2.0, places=6,
-                               msg="floor = work / jobs: %r" % (work_row[0],))
+        #   比到**读数自己的精度**（那一行两格都是千分之一秒就截断）：拿截断后的 work 去除，
+        #   商与直接除原始值差不过那一格的半个量子，追到 1e-6 就是追到了读数里不存在的位。
+        self.assertAlmostEqual(work_row[0]["floor"], work_row[0]["work"] / 2.0, delta=0.001 + 1e-9,
+                               msg="floor = work / jobs (to the reading's own 1e-3 grid): %r"
+                               % (work_row[0],))
         self.assertAlmostEqual(seconds(row["work"]), work_row[0]["work"], delta=0.05,
                                msg="the text row and the jsonl record are the same reading: %r / %r"
                                % (row, work_row[0]))
