@@ -17,6 +17,7 @@ namespace mmdm {
 namespace gui {
 
 class SessionBorrow;   // 那条借条（session/session_borrow.h）：这里只持有它，定义在别处
+struct SessionLibraryDoor;   // 会话操作那一族唯一的门（session/session_action_door_internal.h）
 
 //   对话框那一族的两个类型与那个 kind 闭集住 session/file_dialogs.h（与窗口无关的那一半）；
 //   "问人"那一半住界面层（gui/file_dialogs.cpp）。那个头文件反过来要用这个头文件里的
@@ -290,13 +291,11 @@ struct AppOutcome {
     std::string edit_pose_before_sha256, edit_pose_after_sha256;   // 同一帧重算前后的姿态（"看得见"的字据）
     bool edit_upload_changed = false;  // 编辑之后要上传的那批字节变了没有
 
-    bool pick_attempted = false;
     bool pick_hit = false;
     int pick_bone = -1;
     std::string pick_bone_name;
     std::string pick_source;           // "bone" / "bounds"（未命中 = ""）
     double pick_t = -1.0;
-    float pick_px = 0.0f, pick_py = 0.0f;
     std::size_t pick_candidates = 0, pick_hits = 0;
 
     bool viewport_size_known = false;  // 调用方把尺寸交进来过（宽高都 > 0）
@@ -449,18 +448,12 @@ public:
     explicit AppSession(HostFacts host = HostFacts());
     ~AppSession();
 
-    AppOutcome new_project(const std::string& action = std::string());
-    AppOutcome open_model(const std::string& path, const std::string& action = std::string());
-    AppOutcome open_motion(const std::string& path, const std::string& action = std::string());
-    AppOutcome open_project(const std::string& path, const std::string& action = std::string());
     //   一行菜单项要一个路径时问的就是这里（"要哪种文件 / 默认文件名 / 提示语"只有这一处拼）；
     //   行的声明只说"这个参数来自用户"，答案由这一个入口给（注入队列 / 真对话框）。
     FileDialogResult ask_the_user_for_a_path(FileDialogKind kind);
     //   「会话来源」那份参数组解析出来的请求 -> 开一个会话（工程装载那条走它自己的入口）。
     //   命令行的脚本入口用它：所以那十项参数在这个入口里**真的有效果**（收下却不用就是静默忽略）。
     AppOutcome open_request(const TimelineRequest& request, const std::string& action = std::string());
-    AppOutcome save_project(const std::string& path, const std::string& action = std::string());
-    AppOutcome export_baked_vmd(const std::string& path, const std::string& action = std::string());
     using ExportProgressCallback = std::function<void(const AppExportProgress &)>;
     void set_export_progress_callback(ExportProgressCallback callback);
     void set_event_loop_pump(std::function<void()> pump);
@@ -469,28 +462,9 @@ public:
     //   kill 走的就是这里）。正在跑的那一次导出在**进度边界**上查它；没有导出在跑时置它不会影响下一次
     //   导出 —— 每一次导出在起步时清一次旗标。
     void request_export_cancel();
-    AppOutcome toggle_physics(const std::string& action = std::string());
-    //   切这一格：一条**设值**的命令（不是取反）。不认识的名字点名拒绝、什么都不做、不退回缺省。
-    //   切换不算一次编辑：不进撤销栈、不改脏、也不跟工程走（重新装载回缺省）。
-    AppOutcome set_preview(const std::string& name, const std::string& action = std::string());
-    //   重置物理：在当前帧重新播种（丢弃历史）、接着往下走。它**不是**一次编辑（不进撤销栈、不改脏、
-    //   动作的字节与摘要一个字节不变）、**不动帧号**，而且**只在实时预览下做事** —— 导出预览下点名拒绝
-    //   （那条路上每一次"要世界的读"都是从起始帧重放，没有一份留有历史的世界可重置）。
-    AppOutcome reset_physics(const std::string& action = std::string());
     void carry_session_log(AppOutcome &outcome);
-    //   写这个会话此刻站在那一帧的每骨世界矩阵（与无头那条路同一批字段、同一份数值格式）。
-    //   model_pin = 交互那条路上那根**钉子**：点名了就必须是**这个会话此刻那个模型**（省略 = 用它），
-    //   对不上具名拒绝、一个字节都不写。这一份事实只有这里看得见（这个会话是从哪个模型文件装起来的）。
-    AppOutcome dump_bones(const std::string& path, const std::string& action = std::string(),
-                          const std::string& model_pin = std::string());
-    AppOutcome set_frame(int frame, const std::string& action = std::string());
-    AppOutcome undo(const std::string& action = std::string());
-    AppOutcome redo(const std::string& action = std::string());
-    AppOutcome select_bone(int index, const std::string& action = std::string());
-    AppOutcome select_model(const std::string& action = std::string());
-    AppOutcome pick(float px, float py, const std::string& action = std::string());
-    AppOutcome edit_pose(const std::string& component, double value, const std::string& action = std::string());
-    AppOutcome keypose(const std::string& bone_name, int frame, const std::string& action = std::string());
+    //   ---- 手势解释器（宿主面；切割线的**唯一**具名例外 —— 视口里按下 / 拖动 / 抬起是**输入**，
+    //   不是能力：它的产物（打键、IK 接管）本来就是算子）----
     AppOutcome mouse_op(const GizmoOp& op, const std::string& action = std::string());
     //   ---- 视图状态（宿主面）----
     //   它们改的是会话对象上的两格（编辑器相机 / 面板显隐），**不是编辑数据**：不进撤销栈、不进工程
@@ -633,6 +607,44 @@ public:
     std::string refresh_after_edit();
 
 private:
+    //   会话操作那一族（改编辑数据 / 选择 / 游标 / 撤销栈 / 预览 / 工程）**不在这扇公共面上**：它们是声明表
+    //   （session/session_decls.h）里 kind=Action 的那十八行，而每一行只被自己那一条实现调用
+    //   （session/session_rows.cpp）—— 窗口、端口与脚本都够不到它们，因为"够不到"由编译器说，不由注释说。
+    //
+    //   这扇门只有一处：这个类把 SessionLibraryDoor 认作朋友，它的定义住
+    //   session/session_action_door_internal.h（带会话库的守卫，库外 include 编不过）。于是外面写一句
+    //   session.set_frame(3) 就是一次编译错误；要再多一个够得到它们的地方，就得在这份头里再写一行
+    //   friend —— 那是审计时一眼看得见的一行，而不是藏在某个 .cpp 里的一句私情。
+    friend struct SessionLibraryDoor;
+    //   行序就是声明表里的行序（新增一条会话操作 = 表里加一行 + 这一行 + 门里那一条转发）。
+    AppOutcome new_project(const std::string& action = std::string());
+    AppOutcome open_model(const std::string& path, const std::string& action = std::string());
+    AppOutcome open_motion(const std::string& path, const std::string& action = std::string());
+    AppOutcome open_project(const std::string& path, const std::string& action = std::string());
+    AppOutcome save_project(const std::string& path, const std::string& action = std::string());
+    AppOutcome export_baked_vmd(const std::string& path, const std::string& action = std::string());
+    //   写这个会话此刻站在那一帧的每骨世界矩阵（与无头那条路同一批字段、同一份数值格式）。
+    //   model_pin = 交互那条路上那根**钉子**：点名了就必须是**这个会话此刻那个模型**（省略 = 用它），
+    //   对不上具名拒绝、一个字节都不写。这一份事实只有这里看得见（这个会话是从哪个模型文件装起来的）。
+    AppOutcome dump_bones(const std::string& path, const std::string& action = std::string(),
+                          const std::string& model_pin = std::string());
+    AppOutcome set_frame(int frame, const std::string& action = std::string());
+    AppOutcome select_bone(int index, const std::string& action = std::string());
+    AppOutcome pick(float px, float py, const std::string& action = std::string());
+    AppOutcome select_model(const std::string& action = std::string());
+    AppOutcome edit_pose(const std::string& component, double value, const std::string& action = std::string());
+    AppOutcome keypose(const std::string& bone_name, int frame, const std::string& action = std::string());
+    AppOutcome undo(const std::string& action = std::string());
+    AppOutcome redo(const std::string& action = std::string());
+    //   切这一格：一条**设值**的命令（不是取反）。不认识的名字点名拒绝、什么都不做、不退回缺省。
+    //   切换不算一次编辑：不进撤销栈、不改脏、也不跟工程走（重新装载回缺省）。
+    AppOutcome set_preview(const std::string& name, const std::string& action = std::string());
+    //   重置物理：在当前帧重新播种（丢弃历史）、接着往下走。它**不是**一次编辑（不进撤销栈、不改脏、
+    //   动作的字节与摘要一个字节不变）、**不动帧号**，而且**只在实时预览下做事** —— 导出预览下点名拒绝
+    //   （那条路上每一次"要世界的读"都是从起始帧重放，没有一份留有历史的世界可重置）。
+    AppOutcome reset_physics(const std::string& action = std::string());
+    AppOutcome toggle_physics(const std::string& action = std::string());
+
     AppOutcome begin(const char* command, const std::string& action) const;
     AppOutcome finish(AppOutcome outcome);
     //   「要一个路径」这一条路：装了界面层那一半 ⇒ 交给它（与今天逐字相同的那条路：队列优先、

@@ -3,6 +3,7 @@
 #include "operators/interaction_context.h"   // SessionMarker：这一层的实现就是它（会话那一格）
 #include "operators/registry.h"             // missing_context_reason / param_* / one_line
 #include "session/app_session.h"
+#include "session/session_action_door_internal.h"   // 会话操作那一族唯一的门（app_session.h 那一处 friend）
 #include "session/session_state_json.h"     // 那份文档唯一的渲染（这一族每条答案都交它）
 
 #include <string>
@@ -161,7 +162,7 @@ OperatorResult run_new_project(SessionMarker& marker, const Params& params,
     const std::string early = refusal_new_project(&marker, params, surface);
     if (!early.empty()) return the_refusal(early);
     AppSession& session = the_session(marker);
-    return the_answer(session, "new_project", session.new_project(), surface);
+    return the_answer(session, "new_project", SessionLibraryDoor::new_project(session), surface);
 }
 
 std::string refusal_open_model(const SessionMarker* session, const Params&, const std::string&) {
@@ -171,8 +172,8 @@ OperatorResult run_open_model(SessionMarker& marker, const Params& params, const
     const std::string early = refusal_open_model(&marker, params, surface);
     if (!early.empty()) return the_refusal(early);
     AppSession& session = the_session(marker);
-    return the_answer(session, "open_model", session.open_model(mmdm::param_text(params, "path")),
-                      surface);
+    return the_answer(session, "open_model",
+                      SessionLibraryDoor::open_model(session, mmdm::param_text(params, "path")), surface);
 }
 
 std::string refusal_open_motion(const SessionMarker* session, const Params&, const std::string&) {
@@ -183,8 +184,8 @@ OperatorResult run_open_motion(SessionMarker& marker, const Params& params,
     const std::string early = refusal_open_motion(&marker, params, surface);
     if (!early.empty()) return the_refusal(early);
     AppSession& session = the_session(marker);
-    return the_answer(session, "open_motion", session.open_motion(mmdm::param_text(params, "path")),
-                      surface);
+    return the_answer(session, "open_motion",
+                      SessionLibraryDoor::open_motion(session, mmdm::param_text(params, "path")), surface);
 }
 
 std::string refusal_open_project(const SessionMarker* session, const Params&, const std::string&) {
@@ -195,8 +196,8 @@ OperatorResult run_open_project(SessionMarker& marker, const Params& params,
     const std::string early = refusal_open_project(&marker, params, surface);
     if (!early.empty()) return the_refusal(early);
     AppSession& session = the_session(marker);
-    return the_answer(session, "open_project", session.open_project(mmdm::param_text(params, "path")),
-                      surface);
+    return the_answer(session, "open_project",
+                      SessionLibraryDoor::open_project(session, mmdm::param_text(params, "path")), surface);
 }
 
 // ---- 写文件的那两条 ----
@@ -209,8 +210,8 @@ OperatorResult run_save_project(SessionMarker& marker, const Params& params,
     const std::string early = refusal_save_project(&marker, params, surface);
     if (!early.empty()) return the_refusal(early);
     AppSession& session = the_session(marker);
-    return the_answer(session, "save_project", session.save_project(mmdm::param_text(params, "path")),
-                      surface);
+    return the_answer(session, "save_project",
+                      SessionLibraryDoor::save_project(session, mmdm::param_text(params, "path")), surface);
 }
 
 std::string refusal_export_baked_vmd(const SessionMarker* session, const Params&,
@@ -223,7 +224,8 @@ OperatorResult run_export_baked_vmd(SessionMarker& marker, const Params& params,
     if (!early.empty()) return the_refusal(early);
     AppSession& session = the_session(marker);
     return the_answer(session, "export_baked_vmd",
-                      session.export_baked_vmd(mmdm::param_text(params, "path")), surface);
+                      SessionLibraryDoor::export_baked_vmd(session, mmdm::param_text(params, "path")),
+                      surface);
 }
 
 //   一个名字两条路那一行：位置参数落在 output 上，而 --model 在这一条路上是一根**钉子**（省略 =
@@ -250,8 +252,8 @@ OperatorResult run_dump_bones(SessionMarker& marker, const Params& params,
     if (!early.empty()) return the_refusal(early);
     AppSession& session = the_session(marker);
     return the_answer(session, "dump_bones",
-                      session.dump_bones(mmdm::param_text(params, "output"), std::string(),
-                                         mmdm::param_text(params, "model")),
+                      SessionLibraryDoor::dump_bones(session, mmdm::param_text(params, "output"),
+                                                     mmdm::param_text(params, "model")),
                       surface);
 }
 
@@ -271,7 +273,7 @@ OperatorResult run_set_frame(SessionMarker& marker, const Params& params, const 
     int frame = 0;
     (void)mmdm::param_integer(params, "set_frame", "frame", &frame);
     AppSession& session = the_session(marker);
-    return the_answer(session, "set_frame", session.set_frame(frame), surface);
+    return the_answer(session, "set_frame", SessionLibraryDoor::set_frame(session, frame), surface);
 }
 
 std::string refusal_select_bone(const SessionMarker* session, const Params& params,
@@ -300,7 +302,7 @@ OperatorResult run_select_bone(SessionMarker& marker, const Params& params,
     int index = 0;
     (void)mmdm::param_integer(params, "select_bone", "index", &index);
     AppSession& session = the_session(marker);
-    return the_answer(session, "select_bone", session.select_bone(index), surface);
+    return the_answer(session, "select_bone", SessionLibraryDoor::select_bone(session, index), surface);
 }
 
 //   视口里点一下那一条：两格像素是它的**全部**输入，而"命中选骨 / 点空清选择"那句结论与人读的账行
@@ -326,7 +328,9 @@ OperatorResult run_pick(SessionMarker& marker, const Params& params, const std::
     if (!early.empty()) return the_refusal(early);
     AppSession& session = the_session(marker);
     return the_answer(session, "pick",
-                      session.pick(pick_pixel_of(params, "x"), pick_pixel_of(params, "y")), surface);
+                      SessionLibraryDoor::pick(session, pick_pixel_of(params, "x"),
+                                               pick_pixel_of(params, "y")),
+                      surface);
 }
 
 std::string refusal_select_model(const SessionMarker* session, const Params&, const std::string&) {
@@ -337,7 +341,7 @@ OperatorResult run_select_model(SessionMarker& marker, const Params& params,
     const std::string early = refusal_select_model(&marker, params, surface);
     if (!early.empty()) return the_refusal(early);
     AppSession& session = the_session(marker);
-    return the_answer(session, "select_model", session.select_model(), surface);
+    return the_answer(session, "select_model", SessionLibraryDoor::select_model(session), surface);
 }
 
 std::string refusal_edit_pose(const SessionMarker* session, const Params& params,
@@ -355,7 +359,9 @@ OperatorResult run_edit_pose(SessionMarker& marker, const Params& params, const 
     (void)mmdm::param_number(params, "edit_pose", "value", &value);
     AppSession& session = the_session(marker);
     return the_answer(session, "edit_pose",
-                      session.edit_pose(mmdm::param_text(params, "component"), value), surface);
+                      SessionLibraryDoor::edit_pose(session, mmdm::param_text(params, "component"),
+                                                   value),
+                      surface);
 }
 
 std::string refusal_keypose(const SessionMarker* session, const Params& params,
@@ -374,7 +380,8 @@ OperatorResult run_keypose(SessionMarker& marker, const Params& params, const st
     AppSession& session = the_session(marker);
     //   "None" / "" = 用会话当前选中那根骨（与菜单那条路同一个约定）。
     const std::string bone = mmdm::param_text(params, "bone");
-    return the_answer(session, "keypose", session.keypose(bone == "None" ? std::string() : bone, frame),
+    return the_answer(session, "keypose",
+                      SessionLibraryDoor::keypose(session, bone == "None" ? std::string() : bone, frame),
                       surface);
 }
 
@@ -385,7 +392,7 @@ OperatorResult run_undo(SessionMarker& marker, const Params& params, const std::
     const std::string early = refusal_undo(&marker, params, surface);
     if (!early.empty()) return the_refusal(early);
     AppSession& session = the_session(marker);
-    return the_answer(session, "undo", session.undo(), surface);
+    return the_answer(session, "undo", SessionLibraryDoor::undo(session), surface);
 }
 
 std::string refusal_redo(const SessionMarker* session, const Params&, const std::string&) {
@@ -395,7 +402,7 @@ OperatorResult run_redo(SessionMarker& marker, const Params& params, const std::
     const std::string early = refusal_redo(&marker, params, surface);
     if (!early.empty()) return the_refusal(early);
     AppSession& session = the_session(marker);
-    return the_answer(session, "redo", session.redo(), surface);
+    return the_answer(session, "redo", SessionLibraryDoor::redo(session), surface);
 }
 
 // ---- 会话自己那两格（预览 / 物理）----
@@ -410,7 +417,7 @@ OperatorResult run_set_preview(SessionMarker& marker, const Params& params,
     AppSession& session = the_session(marker);
     //   值不合法 ⇒ 具名拒绝，什么都不做（与菜单同一个命令名、同一处实现）。
     return the_answer(session, "set_preview",
-                      session.set_preview(mmdm::param_text(params, "name")), surface);
+                      SessionLibraryDoor::set_preview(session, mmdm::param_text(params, "name")), surface);
 }
 
 std::string refusal_reset_physics(const SessionMarker* session, const Params&, const std::string&) {
@@ -422,7 +429,7 @@ OperatorResult run_reset_physics(SessionMarker& marker, const Params& params,
     if (!early.empty()) return the_refusal(early);
     AppSession& session = the_session(marker);
     //   只在实时预览下做事，别处具名拒绝（那是会话自己的话）。
-    return the_answer(session, "reset_physics", session.reset_physics(), surface);
+    return the_answer(session, "reset_physics", SessionLibraryDoor::reset_physics(session), surface);
 }
 
 std::string refusal_toggle_physics(const SessionMarker* session, const Params&, const std::string&) {
@@ -434,7 +441,7 @@ OperatorResult run_toggle_physics(SessionMarker& marker, const Params& params,
     if (!early.empty()) return the_refusal(early);
     AppSession& session = the_session(marker);
     //   切的是会话的 profile，切一次 = 用新 profile 重建会话（没有会话时具名拒绝）。
-    return the_answer(session, "toggle_physics", session.toggle_physics(), surface);
+    return the_answer(session, "toggle_physics", SessionLibraryDoor::toggle_physics(session), surface);
 }
 
 }  // namespace
