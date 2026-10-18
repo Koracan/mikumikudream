@@ -209,7 +209,7 @@ AppOutcome AppSession::note_viewport_assembly(const std::string &action) {
     outcome.message = "assembly: session frame " + std::to_string(assembly.frame) + ", viewport " +
                       std::to_string(assembly.width) + "x" + std::to_string(assembly.height) +
                       " (aspect " + number_text(static_cast<double>(assembly.scene.aspect)) + "), " +
-                      std::to_string(assembly.scene.vertex_bytes / sizeof(float) / kViewportVertexFloats) +
+                      std::to_string(assembly.scene.vertex_bytes / sizeof(float) / cpu_render::kViewportVertexFloats) +
                       " vertices + " +
                       std::to_string(assembly.scene.index_bytes / sizeof(std::uint32_t)) + " indices (" +
                       std::to_string(assembly.scene.vertex_bytes) + " + " +

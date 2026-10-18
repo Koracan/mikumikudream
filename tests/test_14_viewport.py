@@ -138,10 +138,18 @@ def apply_model_matrix(matrix, point):
             for r in range(3)]
 
 
+#: 顶点流每顶点几格（position.xyz normal.xyz color.rgb = 九个 float32，stride 36）。**不**在这里
+#: 手写就完了：这份文件按它打包算摘要，所以"产品报的那枚摘要 == 判据自己算的"这句话只有在两处
+#: 是同一格时才成立（格式那一格的版本由 dump 自己那句 vertex_format 报出来，判据读的是它）。
+VERTEX_CELLS = 9
+
+
 def vertex_sha256(vertices):
     digest = hashlib.sha256()
     for vertex in vertices:
-        digest.update(struct.pack("<6f", *vertex))
+        if len(vertex) != VERTEX_CELLS:
+            raise AssertionError("a vertex has %d cells, not %d: %r" % (len(vertex), VERTEX_CELLS, vertex))
+        digest.update(struct.pack("<%df" % len(vertex), *vertex))
     return digest.hexdigest()
 
 

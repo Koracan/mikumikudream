@@ -83,6 +83,12 @@ SOURCE_DIR_OWNERS = {
     "session": ("mmdm.exe", "mmdm_gui.exe", "operator_answer_carries_data_test.exe",
                 "motion_edit_invoke_identity_test.exe", "operators_install_test.exe",
                 "session_state_shape_test.exe"),
+    #   src/cpu_render 是渲染那一侧的**声明**（交错顶点格式：位置、法线、材质色的九个 float）。它挂在
+    #   模块库列表上，所以两个程序与那几个链组合根的器械都与它同进同出；装配（src/session）读它，
+    #   所以会话那一份的输入里也有它。这一格是事实：谁真的拿到它，只看谁的那条链接行。
+    "cpu_render": ("mmdm.exe", "mmdm_gui.exe", "motion_edit_invoke_identity_test.exe",
+                   "operator_answer_carries_data_test.exe", "operators_install_test.exe",
+                   "session_state_shape_test.exe"),
 }
 
 NINJA_ENV = "MMDM_NINJA"

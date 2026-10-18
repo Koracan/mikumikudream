@@ -34,6 +34,8 @@ Fixture make_shrinkable_tail();
 Fixture make_chain_pinned();
 Fixture make_chain_hang_under_bend(const std::string& id, io::PmxPhysicsMode link_mode);
 Fixture make_append_physics_host();
+Fixture make_two_material_faces();
+Fixture make_two_material_shared_vertex();
 
 }  // namespace fixtures
 }  // namespace mmdm

@@ -188,7 +188,8 @@ std::vector<Fixture> make_fixtures() {
             make_chain_pinned(),
             make_chain_hang_under_bend("chain-mode2-hang", io::PmxPhysicsMode::DynamicWithBonePosition),
             make_chain_hang_under_bend("chain-mode1-hang", io::PmxPhysicsMode::Dynamic),
-            make_append_physics_host()};
+            make_append_physics_host(),
+            make_two_material_faces(), make_two_material_shared_vertex()};
 }
 
 }  // namespace fixtures

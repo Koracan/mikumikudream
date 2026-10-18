@@ -27,12 +27,14 @@ struct VSInput
 {
     float3 position : TEXCOORD0;
     float3 normal   : TEXCOORD1;
+    float3 color    : TEXCOORD2;
 };
 
 struct VSOutput
 {
     float4 clip_pos     : SV_Position;
     float3 world_normal : TEXCOORD0;
+    float3 color        : TEXCOORD1;
 };
 
 VSOutput main(VSInput input)
@@ -40,6 +42,7 @@ VSOutput main(VSInput input)
     VSOutput output;
     output.clip_pos = mul(viewproj, float4(input.position, 1.0));
     output.world_normal = input.normal;
+    output.color = input.color;
     return output;
 }
 )Hlsl";
@@ -49,6 +52,7 @@ struct PSInput
 {
     float4 clip_pos     : SV_Position;
     float3 world_normal : TEXCOORD0;
+    float3 color        : TEXCOORD1;
 };
 
 float4 main(PSInput input) : SV_Target0
@@ -56,7 +60,7 @@ float4 main(PSInput input) : SV_Target0
     float3 normal = normalize(input.world_normal);
     float3 light = normalize(float3(0.35, 0.80, -0.45));
     float lambert = abs(dot(normal, light));
-    float3 base = float3(0.62, 0.66, 0.72);
+    float3 base = input.color;
     return float4(saturate(base * (0.28 + 0.85 * lambert)), 1.0);
 }
 )Hlsl";
@@ -195,10 +199,11 @@ bool Viewport::build_resources(QRhiCommandBuffer *cb, std::string *failure) {
     }
 
     QRhiVertexInputLayout layout;
-    layout.setBindings({QRhiVertexInputBinding(kViewportVertexStride)});
+    layout.setBindings({QRhiVertexInputBinding(cpu_render::kViewportVertexStride)});
     layout.setAttributes({
         QRhiVertexInputAttribute(0, 0, QRhiVertexInputAttribute::Float3, 0),                 // position
         QRhiVertexInputAttribute(0, 1, QRhiVertexInputAttribute::Float3, 3 * sizeof(float)),  // normal
+        QRhiVertexInputAttribute(0, 2, QRhiVertexInputAttribute::Float3, 6 * sizeof(float)),  // material colour
     });
 
     if (renderTarget() == nullptr) {
