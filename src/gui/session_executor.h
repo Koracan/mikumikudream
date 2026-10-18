@@ -61,6 +61,25 @@ mmdm::ScriptReport run_builtin_script(const std::string& name, WindowSessionAcce
 //   那一下由这里记（前端记录，说清这一下被拒了）—— 两列都不长说明这一下没留下任何一行。
 AppOutcome run_menu_action(AppSession& session, WindowSessionAccess& binding, const AppAction& row);
 
+//   **这一行自己问来的**那个路径（只有菜单那一行有：它按声明里的"来自用户"那一格去问人）。
+//   窗口那条逐 op 的路不传它 —— 它把 op 里写的那个路径原样交给会话，问人的那一处仍是会话自己
+//   （于是"没有会话时先具名拒绝、不去问人"这条次序一条路都不动）。
+struct AskedFile {
+    std::string path;                 // 问到的那条路径
+    std::string source;               // 路径从哪来（结论里那一格）
+    bool from_queue = false;
+    std::vector<std::string> notes;   // [DIALOG] 那一行 + 注入的 [INFO]（探针原样打印它们）
+};
+
+//   一条算子的一次调用 -> 这一下的结论：跑（借上下文与窗口自己那两件杂务都在
+//   WindowSessionAccess::run_the_operator 里）、折（fold_the_answer）、再把**答案带不走**的那几笔
+//   接上去（这一下问来的路径、"谁写了编辑数据"、以及会话留着的装载账 / 产物那一句 / 导出过程账）。
+//   菜单那一行与窗口那条逐 op 的路读的都是这一份 —— "凑参数 + 跑 + 折"因此只有这一处。
+AppOutcome run_the_operator_call(AppSession& session, WindowSessionAccess& binding,
+                                 const std::string& name, const mmdm::Params& params,
+                                 const std::string& action, const AskedFile* asked = nullptr,
+                                 mmdm::CallStatus* status = nullptr);
+
 //   一条算子的**一次调用** -> 窗口这一侧的结论（AppOutcome）。**只有这一处**从答案拼结论：
 //   * 跑过了：结论那一句 = 答案自己的 log（折成一行，那一个读法只有一处：one_line_verdict），
 //     状态与视图 = 那一跑自己的状态（这一跑真的改过会话，状态是它留下的那一份）；

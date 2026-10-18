@@ -670,7 +670,11 @@ class FailurePathsKeepTheProgressClosedTest(unittest.TestCase):
 
     def test_without_a_session_is_refused_and_the_progress_never_moved(self):
         step = step_of(self.proc, NO_SESSION_STEP)
-        self.assertIn("there is no session yet", step["message"], step["raw"])
+        #   导出那条 op 走的是 export_baked_vmd 那一条算子 ⇒ "没有会话"是这一族**同一句**
+        #   （operators/registry.cpp 的 missing_context_reason）。判据不抄整句：谁在拒、缺的是哪一样。
+        self.assertEqual(step["command"], "export_baked_vmd", step["raw"])
+        self.assertIn("carries no scene", step["message"], step["raw"])
+        self.assertIn("no session to act on", step["message"], step["raw"])
         assert_progress_closed(self, self.proc, NO_SESSION_STEP, note=step["raw"])
         self.assertFalse(os.path.exists(absolute(self.paths["no_session"])),
                          "the refused export left a product behind: %s" % self.paths["no_session"])

@@ -3,6 +3,7 @@
 #include "control/host.h"   // 宿主：会话由它持有，这个窗口是**附着**在它上面的一个视图
 #include "session/app_session.h"
 #include "gui/console_panel.h"
+#include "gui/window_op_dialect.h"   // 窗口探针那条命令行自己的方言（定义 / 解析 / 语法文本三样都在界面层）
 #include "gui/outliner.h"
 #include "gui/properties_panel.h"
 #include "gui/usage_text.h"
@@ -159,6 +160,16 @@ public:
 
     //   * Trigger 那一种**真的** QAction::trigger()（菜单那一条路本身；不许直接调命令）；
     const AppOutcome& run_window_op(const WindowOp& op);
+    //   **改会话的那一下只有这一个形状**：名字 + 参数 -> 结论。凑参数、跑那条 invoke 算子、把答案
+    //   折成结论、再接上答案带不走的那几笔（装载账 / 产物那一句 / 导出过程账 / 谁写了编辑数据）都在
+    //   gui/session_executor.cpp 的 run_the_operator_call 里；这里只负责"跑完就是这一下的结论"那一步
+    //   （状态栏 / 面板 / 视口都跟着走的那一处：apply_outcome）。run_window_op 的每一条改会话的支、
+    //   大纲与属性面板的两条回调都只给它名字与参数。
+    const AppOutcome& run_the_session_operator(const char* name, const mmdm::Params& params,
+                                              const std::string& action = std::string());
+    //   要**一个路径**的那几条（装载 / 保存 / 导出）：op 里写的那个路径原样交给那条算子
+    //   （空 = 由会话自己问人）。
+    const AppOutcome& run_the_path_operator(const char* name, const std::string& path);
 
 protected:
     void resizeEvent(QResizeEvent* event) override;

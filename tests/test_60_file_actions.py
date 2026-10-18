@@ -668,10 +668,14 @@ class FailurePathsTest(unittest.TestCase):
         self.assertFalse(os.path.exists(absolute(missing)))
 
     def test_saving_without_a_session_is_refused_by_name(self):
+        #   "没有会话"那一句现在是**这一族同一句**（窗口这条 op 走的是 save_project 那一条算子：
+        #   operators/registry.cpp 的 missing_context_reason），不再是会话实现自己那句老话。判据不抄整句：
+        #   谁在拒（command）、缺的是哪一样（"carries no scene"）、以及"没有会话可动"这件事本身。
         proc = family(*NO_SESSION_OPS, env=NO_SESSION_ENV)
         target = NO_SESSION_SAVE_TARGET
-        step = assert_named_refusal(self, proc, words=("no session yet",), state={"has_session": "0"},
-                                    index=2)
+        step = assert_named_refusal(self, proc, words=("carries no scene", "no session to act on"),
+                                    state={"has_session": "0"}, index=2)
+        self.assertEqual(step["command"], "save_project", step["raw"])
         self.assertNotIn("file dialog", step["message"],
                          "saving with a path in hand must not ask for one first: %s" % step["raw"])
         self.assertFalse(os.path.exists(absolute(target)), "it wrote out a file although there is no session: %s" % target)

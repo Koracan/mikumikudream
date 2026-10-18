@@ -748,12 +748,19 @@ class FailurePathsTest(unittest.TestCase):
         self.assertEqual(last["state_fields"]["end"], str(FIXTURE_END), last["raw"])
 
     def test_a_frame_without_a_model_is_refused_by_name(self):
+        #   窗口这条逐 op 的路走的是**那一条算子**（set_frame）：于是"没有会话"那一句是这一族**同一句**
+        #   （operators/registry.cpp 的 missing_context_reason，四个前端逐字相同），不再是会话实现自己
+        #   那句老话。判据不抄整句：点的是哪条 op、谁在拒（command）、缺的是哪一样（"carries no scene"）、
+        #   以及"没有会话可动"这件事本身。
         proc = run_probe("frame:10")
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, "without a model, frame:10 must give a non-zero rc:\n%s" % blob)
         self.assertIn("frame:10", blob, blob)
-        self.assertIn("there is no session yet", blob, blob)
-        self.assertEqual(steps(proc)[-1]["state_fields"]["has_session"], "0", blob)
+        step = steps(proc)[-1]
+        self.assertEqual(step["command"], "set_frame", step["raw"])
+        self.assertIn("carries no scene", step["message"], step["raw"])
+        self.assertIn("no session to act on", step["message"], step["raw"])
+        self.assertEqual(step["state_fields"]["has_session"], "0", blob)
 
     def test_an_out_of_range_frame_is_refused_and_the_cursor_does_not_move(self):
         proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
