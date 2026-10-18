@@ -267,40 +267,40 @@ Operator make_gizmo_dump_operator() {
         " undo stack and the digests before and after; the answer names the file it wrote (path, bytes, sha256)"
         " instead of carrying the report";
     op.params = {
-        {"output", true, true, "where the JSON report is written", "", ParamType::Text},
-        {"ik-graph-out", false, true,
+        {"output", true, "where the JSON report is written", "", ParamType::Text},
+        {"ik-graph-out", false,
          "write this session's constraint graph here after the run (refused by name when the session holds no"
          " graph)", "", ParamType::Text},
         //   可重复的那一条：它是 argv 上唯一能给多次的参数，而"它能给几次"是**声明**说的（见
         //   OperatorParam::repeatable），命令行前端照它累积、按给的顺序交给这一跑。
-        {"op", true, true,
+        {"op", true,
          "one gizmo operator; give this parameter again for the next one and they run in the order written; " +
              gizmo_op_syntax_text(),
          "", ParamType::Text, /*ways=*/kWaysNotWritten, /*repeatable=*/true},
-        {"frame", false, true, "the frame this run evaluates (default: the start frame)", "", ParamType::Integer},
-        {"radius", false, true, radius_help(), "", ParamType::Number},
-        {"preview", false, true, preview_help(), "", ParamType::Text},
-        {"model", false, true,
+        {"frame", false, "the frame this run evaluates (default: the start frame)", "", ParamType::Integer},
+        {"radius", false, radius_help(), "", ParamType::Number},
+        {"preview", false, preview_help(), "", ParamType::Text},
+        {"model", false,
          "the model (.pmx) the geometry comes from; the evaluator's own skinning produces every vertex, normal and"
          " bone position this run reports", "", ParamType::Text},
-        {"motion", false, true,
+        {"motion", false,
          "the motion (.vmd) to play; a camera track inside it is the session's camera source too", "",
          ParamType::Text},
-        {"start", false, true,
+        {"start", false,
          "the first frame of the range this run evaluates (default: the session request's own start frame)", "",
          ParamType::Integer},
-        {"profile", false, true,
+        {"profile", false,
          "the physics profile by name or path, or none for pure FK/IK with no stepping at all", "",
          ParamType::Text},
-        {"substeps", false, true,
+        {"substeps", false,
          "physics substeps per frame; not given means the profile's own default, and a profile of none steps"
          " nothing at all", "", ParamType::Integer},
-        {"end", false, true, "the last frame of the range (default: the motion's last frame)", "",
+        {"end", false, "the last frame of the range (default: the motion's last frame)", "",
          ParamType::Integer},
-        {"ik-graph", false, true,
+        {"ik-graph", false,
          "the constraint graph (.ikgraph) this session holds; without it there is no IK grab takeover", "",
          ParamType::Text},
-        {"viewport-size", false, true, viewport_size_help(), "", ParamType::Text},
+        {"viewport-size", false, viewport_size_help(), "", ParamType::Text},
     };
     op.execute = [](const Params& params) -> OperatorResult {
         OperatorResult result;

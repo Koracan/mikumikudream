@@ -23,7 +23,7 @@ bool same_params(const std::vector<OperatorParam>& a, const std::vector<Operator
     for (std::size_t i = 0; i < a.size(); i++) {
         const OperatorParam& x = a[i];
         const OperatorParam& y = b[i];
-        if (x.name != y.name || x.required != y.required || x.takes_value != y.takes_value ||
+        if (x.name != y.name || x.required != y.required ||
             x.help != y.help || x.values != y.values || x.type != y.type || x.ways != y.ways ||
             x.repeatable != y.repeatable) {
             return false;

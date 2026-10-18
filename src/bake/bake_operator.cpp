@@ -543,42 +543,42 @@ Operator make_bake_operator() {
     op.summary =
         "bake a model, a motion and physics into a plain FK motion (VMD) plus a manifest";
     op.params = {
-        {"model", true, true, "PMX/PMD file to read (one model instance per run)", "", ParamType::Text},
-        {"motion", false, true, "VMD motion file to read (optional; without it the model stays at its rest pose)", "", ParamType::Text},
-        {"output-dir", false, true,
+        {"model", true, "PMX/PMD file to read (one model instance per run)", "", ParamType::Text},
+        {"motion", false, "VMD motion file to read (optional; without it the model stays at its rest pose)", "", ParamType::Text},
+        {"output-dir", false,
          "directory for the baked motion and its manifest (give exactly one of --output-dir and --output)", "", ParamType::Text},
-        {"output", false, true, "alias of --output-dir (at most one of the two)", "", ParamType::Text},
-        {"profile", false, true,
+        {"output", false, "alias of --output-dir (at most one of the two)", "", ParamType::Text},
+        {"profile", false,
          "physics profile name or .json path (default: the built-in equivalent of profiles/stable.json, with a warning)", "", ParamType::Text},
-        {"profile-sha256", false, true,
+        {"profile-sha256", false,
          "the caller's expectation for the profile's digest (the sha256 of the file's bytes, or of the built-in "
          "values' canonical text): it must equal the digest of the profile this run actually read, else the bake "
          "refuses instead of baking with a profile nobody asked for. This is how a session hands its profile over "
          "(path + digest + effective values), so a file that changed since the session resolved it is caught here", "", ParamType::Text},
-        {"substeps", false, true,
+        {"substeps", false,
          "physics substeps per frame (default: the profile's own default); needs --physics on", "", ParamType::Integer},
-        {"start", false, true,
+        {"start", false,
          "first frame of the bake (default 0): the physics world is seeded for this frame and this frame then advances its "
          "substeps like every other visible frame, so it means start simulating here, not clip out a range -- to clip, bake "
          "0..end and cut afterwards. How it is seeded depends on the pre-roll: with the pre-roll on, the world is seeded at "
          "the modeling rest pose, eased to this frame's animated pose and held for the profile's hold steps; with it off "
          "(0,0), the world is built straight from this frame's pose with zero velocities. The start frame is recorded in the "
          "manifest", "", ParamType::Integer},
-        {"end", false, true, "last frame to bake (default: the motion's last key)", "", ParamType::Integer},
-        {"physics", false, true,
+        {"end", false, "last frame to bake (default: the motion's last key)", "", ParamType::Integer},
+        {"physics", false,
          "on (default) = run the physics stepper, so the baked motion carries what the physics did; off = drop the stepper, so the baked motion carries the FK/IK pose only", "", ParamType::Switch},
-        {"gravity", false, true,
+        {"gravity", false,
          "override the profile's gravity for this run: x,y,z in MMD units (default: the profile's own gravity). The "
          "session hands its **effective** gravity over this way -- the project file's gravity is a real project input, "
          "so the window and the export must eat the same one -- and the manifest then records the effective value plus "
          "the fact that it came from outside the profile", "", ParamType::Numbers},
-        {"preroll", false, true,
+        {"preroll", false,
          "override the profile's pre-roll lengths for this run: <blend_steps>,<hold_steps>, both counted in physics "
          "steps and both >= 0 (0,0 = off). The override does not change the profile's name, and the manifest records "
          "both the effective lengths and that they came from the command line; needs --physics on", "", ParamType::Integers},
-        {"ground-truth", false, true,
+        {"ground-truth", false,
          "also write the evaluated bone world matrices per frame as JSONL (the same layout as dump_bones --format json): what the bake has to reproduce", "", ParamType::Text},
-        {"stamp", false, true,
+        {"stamp", false,
          "off (default) = the manifest carries no timestamp; on = also record generated_at_utc in the manifest (for people, never part of the determinism check)", "", ParamType::Switch},
     };
     // （所以像 --output/--output-dir 同时给那样"拒绝 = 什么都没做"，连目录都不会被建出来）。

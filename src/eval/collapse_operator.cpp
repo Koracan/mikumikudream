@@ -284,16 +284,16 @@ Operator make_collapse_operator() {
     op.summary =
         "turn a model, a motion and a constraint graph into a plain FK motion that plays the same without any IK";
     op.params = {
-        {"model", true, true, "PMX/PMD file to read (one model instance per run)", "", ParamType::Text},
-        {"motion", true, true,
+        {"model", true, "PMX/PMD file to read (one model instance per run)", "", ParamType::Text},
+        {"motion", true,
          "the source VMD motion to collapse", "", ParamType::Text},
-        {"bindings", false, true,
+        {"bindings", false,
          "the constraint graph (written by fk_to_ik, ik_graph_from_model or ik_takeover). Optional: without it nothing is taken over and the output is the source motion byte for byte", "", ParamType::Text},
-        {"output", true, true,
+        {"output", true,
          "write the collapsed FK motion here. A run that fails its self check leaves no file behind, not even a partial one", "", ParamType::Text},
-        {"initial", false, true,
+        {"initial", false,
          "starting pose for frames that carry an explicit goal: source (default) starts from that frame's own FK pose, cleared starts the chain from its rest pose, so the same edit is solved from two different starting points. Frames without a goal are folded from their own evaluated pose and never solved", "", ParamType::Text},
-        {"pmx_ik_fold", false, true,
+        {"pmx_ik_fold", false,
          "on (default) = the model's own IK is folded away over the whole motion, so a player that only reads FK keys reproduces every frame. off = the IK is switched off at the taken-over frames only, which leans on the player's own IK re-solving from the keys just written", "", ParamType::Switch},
     };
     op.execute = [](const Params& params) -> OperatorResult {

@@ -195,19 +195,59 @@ def api_payload():
 
 
 def declared_params(payload):
-    """出口报的那一份参数表：{(算子, 参数): (type, required, takes_value)}。"""
+    """出口报的那一份参数表：{(算子, 参数): (type, required)}。
+
+    **只有两格**：每一条参数都收一个值（开关型的值是 on / off），所以"收不收值"不是出口里的一格，
+    "它收什么"由 type 那一格答 —— 那一格就是这两格里的第一格。每条参数对象**多出来的那一格**
+    由 param_object_problems 判（把这一格塞回出口就是红）。
+    """
     table = {}
     for entry in payload.get("operators") or []:
         for param in entry.get("params") or []:
             table[(str(entry.get("name")), str(param.get("name")))] = (
-                str(param.get("type")), bool(param.get("required")), bool(param.get("takes_value")))
+                str(param.get("type")), bool(param.get("required")))
     return table
 
 
-def help_param_table(text):
-    """一条算子的帮助里那张参数表：{参数: (required?, takes_value?, type)}。
+#: 出口里一个参数对象的**那几格**（src/cli/api_json.h 那张形状）；多一格少一格都是另一份形状。
+PARAM_OBJECT_KEYS = ("help", "name", "required", "type", "values", "ways")
 
-    形状住 src/cli/main.cpp：`--name <value>|(flag)` / `required|optional` / 类型名 / 说明。
+
+def param_object_problems(payload):
+    """一行判词：每条参数对象**只有那几格**，而且它的类型那一格非空。
+
+    为什么是这两条：这一版**每条参数都收一个值**，"收不收值"因此不再是一格（恒真的东西不是信息），
+    "它收什么"由类型答。于是"出口里没有只给名字不取值的参数"这件事的读法是：对象那几格是定死的
+    那几格（没有一格说得出"它不要值"），而类型那一格非空（它落在哪个闭集里由 type_name_problems 判）。
+    空表必须红：一个参数对象都没有时这一条没有射程。
+    """
+    problems, seen = [], 0
+    for entry in payload.get("operators") or []:
+        for param in entry.get("params") or []:
+            seen += 1
+            label = "%s --%s" % (entry.get("name"), param.get("name"))
+            cells = tuple(sorted(param))
+            if cells != PARAM_OBJECT_KEYS:
+                extra = sorted(set(cells) - set(PARAM_OBJECT_KEYS))
+                missing = sorted(set(PARAM_OBJECT_KEYS) - set(cells))
+                problems.append("%s carries the cells %r (%d extra %r, %d missing %r); one parameter"
+                                " object is exactly %r"
+                                % (label, cells, len(extra), extra, len(missing), missing,
+                                   list(PARAM_OBJECT_KEYS)))
+            if not str(param.get("type") or "").strip():
+                problems.append("%s carries no type: nothing then says what value it takes, and this"
+                                " version has no 'takes a value' cell to fall back on" % label)
+    if not seen:
+        problems.append("the exit reports not one parameter object => this criterion judges nothing")
+    return problems
+
+
+def help_param_table(text):
+    """一条算子的帮助里那张参数表：{参数: (required?, has_value?, type)}。
+
+    形状住 src/cli/main.cpp：`--name <value>` / `required|optional` / 类型名 / 说明。
+    这一版**每条**参数都收一个值，所以第二格一律 `<value>`；`(flag)` 那个读法还留着 ——
+    一份错的页于是被 help_vs_exit_problems 点名，而不是被读成"没有这一行"。
     判据按空格切、只读前四格 —— 说明那一格里有什么，它一个字都不管。
     """
     table, seen = {}, False
@@ -449,9 +489,16 @@ def kind_refusal_problems(name, code_text, sentence, param, type_name):
 
 
 def help_vs_exit_problems(declared, helped):
-    """帮助那一列与出口那一格逐算子逐参数对账（两个方向都点名）。"""
+    """帮助那一列与出口那一格逐算子逐参数对账（两个方向都点名）。
+
+    对的是**两格**：必填与类型（出口就只有这两格）。第二格之外，帮助那一行还必须写 `<value>` ——
+    这一版每条参数都收一个值，写成 `(flag)` 的那一行是另一份形状（恒真那一格被删掉之后，
+    这一格没有第二种取值，所以它红的时候说的就是"这一行与'每条参数都收一个值'不一致"）。
+    """
     problems = []
-    for (operator, param), (type_name, required, takes_value) in sorted(declared.items()):
+    if not declared:
+        problems.append("the exit declares no parameter => this reconciliation judges nothing")
+    for (operator, param), (type_name, required) in sorted(declared.items()):
         row = helped.get(operator, {}).get(param)
         if row is None:
             problems.append("the help of %s does not render the parameter %s at all" % (operator, param))
@@ -459,9 +506,12 @@ def help_vs_exit_problems(declared, helped):
         if row[2] != type_name:
             problems.append("the help of %s renders --%s as %r and the exit declares %r"
                             % (operator, param, row[2], type_name))
-        if row[0] != required or row[1] != takes_value:
-            problems.append("the help of %s renders --%s as (required=%r, takes_value=%r) and the exit"
-                            " declares (%r, %r)" % (operator, param, row[0], row[1], required, takes_value))
+        if not row[1]:
+            problems.append("the help of %s renders --%s without a value, and every parameter takes one"
+                            % (operator, param))
+        if row[0] != required:
+            problems.append("the help of %s renders --%s as (required=%r) and the exit declares (required=%r)"
+                            % (operator, param, row[0], required))
     for operator in sorted(helped):
         for param in sorted(helped[operator]):
             if (operator, param) not in declared:

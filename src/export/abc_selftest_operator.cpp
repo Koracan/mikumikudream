@@ -238,12 +238,12 @@ Operator make_abc_selftest_operator() {
                                  OperatorVisibility::Visible}};
     op.summary = "self-check: write a mesh (built-in, or a model's rest pose) to .abc and dump the vertices it should have";
     op.params = {
-        {"output", true, true, "path of the .abc file to write (Ogawa, one sample per 1/30 s)", "", ParamType::Text},
-        {"expected-file", true, true,
+        {"output", true, "path of the .abc file to write (Ogawa, one sample per 1/30 s)", "", ParamType::Text},
+        {"expected-file", true,
          "path of the JSON file with the expected vertices (and, with --model, the normals)", "", ParamType::Text},
-        {"model", false, true,
+        {"model", false,
          "optional PMX path: write the model's rest pose (every frame the same undeformed vertices) instead of the built-in mesh, and add its vertex normals to the JSON", "", ParamType::Text},
-        {"flip-winding", false, true,
+        {"flip-winding", false,
          "off (default) = write the mesh as it is; on = deliberately write the opposite winding, so that the winding check has something to catch (the output is then not a correct mesh)", "", ParamType::Switch},
     };
     op.execute = [](const Params& params) -> OperatorResult {

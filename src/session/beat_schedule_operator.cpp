@@ -53,10 +53,10 @@ Operator make_beat_schedule_operator() {
         "the beat clock's own schedule arithmetic: the nominal beat period, its millisecond text, and the due"
         " instant of every ordinal (a pure calculation: no session, no window, no file)";
     op.params = {
-        {"anchor_ns", true, true,
+        {"anchor_ns", true,
          "the instant the schedule starts from, in whole nanoseconds: the due time at ordinal 0 is exactly this",
          "", ParamType::Integer},
-        {"ordinals", true, true,
+        {"ordinals", true,
          "how many beats the schedule covers: the due times of the ordinals 0..N are reported (N >= 0); the"
          " anchor and this bound are the caller's own facts, so they are parameters and not constants here",
          "", ParamType::Integer},

@@ -61,6 +61,7 @@ from test_132_typed_operator_parameters import (
     TYPE_NAMES,
     declared_params,
     help_param_table,
+    param_object_problems,
     help_reading,
     help_vs_exit_problems,
     kind_refusal_problems,
@@ -305,7 +306,8 @@ class TheDeclarationIsTheOnlyPlaceTest(unittest.TestCase):
             "context_requirements": ["window", "session"],
             "writes_edit_data": False,
             "answer_carries_data": True,
-            "params": [{"name": name, "required": True, "takes_value": True, "help": "", "values": []}
+            "params": [{"name": name, "required": True, "help": "", "values": [], "type": "text",
+                        "ways": ["invoke"]}
                        for name in [cell["name"] for cell in faceless["facets"]]],
         })
         problems = face_problems(self.rows, payload)
@@ -469,6 +471,48 @@ class TheDeclarationCarriesATypeTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
         self.assertTrue(closed, "no parameter declares a closed value list => this pair judges nothing")
 
+    def test_every_parameter_object_carries_exactly_those_cells(self):
+        """出口里一个参数对象就是那几格：**没有**"收不收值"那一格（它恒真，恒真的东西不是信息）。
+
+        这一条是"那一格恒真"删掉之后的**替代事实**：每条参数都收一个值，收的是哪一类由 type 答 ——
+        所以判两件事：对象那几格是定死的那几格（没有一格说得出"它不要值"），且类型那一格非空。
+        """
+        problems = param_object_problems(self.payload)
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def first_parameter(self, payload):
+        """挑一条参数（算子名字序的第一条）：反证拿它当受害者。"""
+        for entry in sorted(payload.get("operators") or [], key=lambda row: str(row.get("name"))):
+            params = sorted(entry.get("params") or [], key=lambda row: str(row.get("name")))
+            if params:
+                return entry, params[0]
+        self.fail("the exit reports no parameter object at all => no counter-evidence is possible")
+
+    def test_a_parameter_that_lost_its_type_turns_it_red_and_names_it(self):
+        #   反证（纯函数那一层）：某条参数**没有**类型那一格 ⇒ 必须红并点名那个参数
+        #   （"它收什么"没有第二处可答）。
+        broken = copy.deepcopy(self.payload)
+        _entry, victim = self.first_parameter(broken)
+        victim.pop("type", None)
+        problems = param_object_problems(broken)
+        self.assertTrue(problems, "a parameter object without a type stayed green")
+        self.assertIn(str(victim.get("name")), " ".join(problems))
+
+    def test_a_parameter_that_says_it_takes_no_value_turns_it_red_and_names_it(self):
+        #   反证（纯函数那一层）：把那一格**塞回**出口（"它不收值"）⇒ 必须红并点名那个参数。
+        broken = copy.deepcopy(self.payload)
+        _entry, victim = self.first_parameter(broken)
+        victim["takes_value"] = False
+        problems = param_object_problems(broken)
+        self.assertTrue(problems, "a parameter object that says it takes no value stayed green")
+        self.assertIn(str(victim.get("name")), " ".join(problems))
+        self.assertIn("takes_value", " ".join(problems))
+
+    def test_an_exit_with_no_parameter_object_at_all_turns_it_red(self):
+        #   空集必须红：一份一个参数都没有的出口，这一条没有射程。
+        self.assertTrue(param_object_problems({"operators": []}),
+                        "an exit with no parameter object stayed green => this criterion has no range")
+
     def test_a_parameter_whose_type_is_outside_the_set_turns_it_red_and_names_it(self):
         #   反证（纯函数那一层）：出口报一个闭集外的名字（或者干脆没报）⇒ 必须红并点名那个参数。
         broken = dict(self.declared)
@@ -611,11 +655,36 @@ class TheHelpRendersTheTypeTheExitDeclaresTest(unittest.TestCase):
         helped = dict((name, dict(rows)) for name, rows in self.helped.items())
         operator = sorted(helped)[0]
         param = sorted(helped[operator])[0]
-        required, takes_value, type_name = helped[operator][param]
-        helped[operator][param] = (required, takes_value, "text" if type_name != "text" else "switch")
+        required, takes_a_value, type_name = helped[operator][param]
+        helped[operator][param] = (required, takes_a_value, "text" if type_name != "text" else "switch")
         problems = help_vs_exit_problems(self.declared, helped)
         self.assertTrue(problems, "a help row with another type stayed green")
         self.assertIn(param, " ".join(problems))
+
+    def test_a_switch_parameter_row_still_renders_a_value(self):
+        """开关型参数也收一个值（on / off）：它那一行照旧写 `<value>`，不是 `(flag)`。
+
+        "开关"那一类值不是"不用给值"：光给名字是那一类值的 on 那一段文本（关写 =off），而那一对拼法
+        属于**类型**。所以帮助里不存在"只给名字不取值"的参数行 —— 这一条读的是**产品自己的声明**
+        （出口说哪些参数是 switch），不手抄名录；一条 switch 都没有时这一条没有射程（红）。
+        bake 的 --physics / --stamp 就在这一份名录里。
+        """
+        switches = sorted(key for key, row in self.declared.items() if row[0] == "switch")
+        self.assertTrue(switches, "the exit declares no switch parameter => this criterion judges nothing")
+        problems = []
+        for operator, param in switches:
+            row = self.helped.get(operator, {}).get(param)
+            if row is None:
+                problems.append("the help of %s renders no row for the switch --%s" % (operator, param))
+                continue
+            if not row[1]:
+                problems.append("%s --%s is a switch and its row renders no value (a switch's value is"
+                                " on / off)" % (operator, param))
+            if row[2] != "switch":
+                problems.append("%s --%s is declared a switch and its row names %r" % (operator, param, row[2]))
+        print("[T132] %d switch parameter(s) read from the help, the first one: %s --%s"
+              % (len(switches), switches[0][0], switches[0][1]))
+        self.assertEqual(problems, [], "\n".join(problems))
 
     # ---- 反证（票 14）：读数被剪短一截 ----
 

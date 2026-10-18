@@ -215,29 +215,29 @@ Operator make_physics_probe_operator() {
                                   OperatorVisibility::Visible}};
     op.summary = "self-check: step the physics world frame by frame and write what the bodies and the physics bones did";
     op.params = {
-        {"synthetic", false, true,
+        {"synthetic", false,
          "use a built-in scene instead of a PMX file: three-modes | clamp | extremes | chain-clean | pendulum-static | collision-demo", "", ParamType::Text},
-        {"model", false, true, "PMX model path (instance 0)", "", ParamType::Text},
-        {"motion", false, true,
+        {"model", false, "PMX model path (instance 0)", "", ParamType::Text},
+        {"motion", false,
          "VMD motion for instance 0. With it the probe drives the **pose channel** exactly like bake/GUI do "
          "(SkeletonEvaluator publishes this frame's FK/IK pose, then the same begin_frame -> N x substep -> "
          "end_frame runs), so the pre-roll goes rest -> pose and the world is seeded at this frame's pose. "
          "Without it there is no pose channel and the world is seeded from the modeled rest pose (the synthetic "
          "self-check path). This is what makes 'probe and bake are the same world' judgeable at all", "", ParamType::Text},
-        {"model2", false, true, "second PMX model path (instance 1, same physics world)", "", ParamType::Text},
-        {"model2_offset", false, true,
+        {"model2", false, "second PMX model path (instance 1, same physics world)", "", ParamType::Text},
+        {"model2_offset", false,
          "x,y,z translation of instance 1; shorthand for --instance_transform 1:t=x,y,z. It moves the instance and does not change the model's rest data", "", ParamType::Numbers},
-        {"instance_transform", false, true,
+        {"instance_transform", false,
          "per-instance transform: <index>:t=x,y,z[;r=x,y,z,w][;s=x,y,z], entries separated by pipe. p_scene = R * p_model + T (rotate about the model's own origin, then translate). There is no scale: any s other than (1,1,1) is refused", "", ParamType::Text},
-        {"corrupt_rest", false, true,
+        {"corrupt_rest", false,
          "off (default) = run the checks as they are; on = after the scene is built, deliberately move the first bone, rigid body and joint origin of every instance by +1, so the rest-data-unchanged check has to fail", "", ParamType::Switch},
-        {"inject_substep", false, true,
+        {"inject_substep", false,
          "deliberately hand ONE illegal substep context to the stepper on the first visible frame: none | "
          "no-begin-frame | bad-range | bad-step-seconds | zero-step-seconds | plus-one-ulp (default none). The first "
          "four give the stepper's defensive warnings a red arm; the last two move the fixed step itself "
          "(zero-step-seconds = the world walks no step at all, plus-one-ulp = the boundary where it must still walk "
          "exactly one). No production entry point reaches any of them", "", ParamType::Text},
-        {"inject_input_change", false, true,
+        {"inject_input_change", false,
          "deliberately change ONE world input between two begin_frame() calls on the SAME frame number: none | "
          "gravity | substeps | profile-identity (default none). none is the positive control (nothing is changed, so "
          "the world must NOT be rebuilt); the other three change exactly one input outside the entry point (which "
@@ -245,43 +245,43 @@ Operator make_physics_probe_operator() {
          "even though the frame number does not go backwards. The conclusion is read from the stepper's "
          "world_rewound flag, never from prose, and --output gains no field. No production entry point reaches this "
          "seam: changing an input means rebuilding the session", "", ParamType::Text},
-        {"inject_input_frame", false, true,
+        {"inject_input_frame", false,
          "frame the --inject_input_change seam fires on (default: the second visible frame when the run has one, "
          "else the first). A frame outside [start, start+frames-1] is refused: an injection that cannot be reached "
          "must not look like a clean run", "", ParamType::Integer},
-         {"continue_substeps", false, true,
+         {"continue_substeps", false,
           "after the driven frames, take k MORE substeps on the frame the world is already on (continue on the same "
           "frame: k substeps, no reset, no frame change). 0 = off (default). The readings after it (world frame, "
           "stepper steps, world_rewound) are what the criterion reads: a reset would re-run the pre-roll and report "
           "a rewind, and the world frame would move. No production entry point reaches this seam yet: the resident "
           "loop is the one that will call it", "", ParamType::Integer},
-        {"corrupt_nan", false, true,
+        {"corrupt_nan", false,
          "off (default) = run the checks as they are; on = after the scene is built, put a non-finite number into it "
          "(the first rigid body's rest origin of every instance -- the measured side of the joint-box check), so the "
          "joint-box check has to count NaN as out of range instead of reading it as 'inside the box'", "", ParamType::Switch},
-        {"profile", false, true, "physics profile name or path (default: stable)", "", ParamType::Text},
-        {"substeps", false, true, "substeps per 30fps frame; must be one that the profile allows", "", ParamType::Integer},
-        {"frames", false, true, "number of frames to simulate (default 90)", "", ParamType::Integer},
-        {"preroll", false, true,
+        {"profile", false, "physics profile name or path (default: stable)", "", ParamType::Text},
+        {"substeps", false, "substeps per 30fps frame; must be one that the profile allows", "", ParamType::Integer},
+        {"frames", false, "number of frames to simulate (default 90)", "", ParamType::Integer},
+        {"preroll", false,
          "override the profile's pre-roll lengths for this run: <blend_steps>,<hold_steps>, both counted in physics "
          "steps and both >= 0 (0,0 = off). The override does not change the profile's name, and the report records "
          "both the effective lengths and that they came from the command line", "", ParamType::Integers},
-        {"start", false, true,
+        {"start", false,
          "first frame (default 0): the world is seeded here (at the modeled rest pose when the pre-roll is on, at this frame's pose when it is off), and then this frame advances its substeps like every other visible frame, so it means start simulating here, not clip out a range", "", ParamType::Integer},
-        {"sample_every", false, true, "sample the per-frame dump every K frames (default 1)", "", ParamType::Integer},
-        {"bones", false, true, "on (default) = the per-frame dump carries the bone poses too; off = it carries the rigid bodies only", "", ParamType::Switch},
-        {"instances", false, true,
+        {"sample_every", false, "sample the per-frame dump every K frames (default 1)", "", ParamType::Integer},
+        {"bones", false, "on (default) = the per-frame dump carries the bone poses too; off = it carries the rigid bodies only", "", ParamType::Switch},
+        {"instances", false,
          "built-in scenes only: keep only the first K instances", "", ParamType::Integer},
-        {"output", false, true,
+        {"output", false,
          "write the JSON result (per-frame bodies and bones, plus the reports) here. Every one of these documents "
          "carries the format identity (schema + version) next to \"operator\"", "", ParamType::Text},
-        {"ground-truth", false, true,
+        {"ground-truth", false,
          "also write the evaluated per-frame bone world matrices of instance 0 as JSONL, in exactly the format "
          "bake --ground-truth / dump_bones --format json write. It is the **same file** a bake of the same model, "
          "motion, profile and frame range writes: that is how 'probe and bake are the same world' is judged (byte "
          "for byte, line for line). It is a bake-format exchange file, so it carries bake's format identity and "
          "not the probe's", "", ParamType::Text},
-        {"bones", false, true, "on (default) = the per-frame dump carries the bone poses too; off = it carries the rigid bodies only", "", ParamType::Switch},
+        {"bones", false, "on (default) = the per-frame dump carries the bone poses too; off = it carries the rigid bodies only", "", ParamType::Switch},
     };
     // 声明本身也是"哪些 flag 在这个组合下没有效果"的**唯一**出处，不再有 CLI 前端那份 if/else。
     op.rules_of_the_way = physics_probe_flag_scope_error;
