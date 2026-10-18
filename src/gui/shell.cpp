@@ -39,6 +39,7 @@
 #include <QtWidgets/QVBoxLayout>
 #include <QtWidgets/QWidget>
 
+#include <charconv>
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
@@ -97,6 +98,14 @@ int pane_step_pixels() {
     bool ok = false;
     const int pixels = qEnvironmentVariable("MMDM_WINDOW_PANE_STEP").toInt(&ok);
     return ok && pixels > 0 ? pixels : 0;
+}
+
+//   一个数写成**参数文本**：要逐位往返（读回来必须是同一个 double），所以用 to_chars 那个最短且
+//   无损的写法 —— 结论里印数的 %.9g 是**读数**的写法，不是交出去的那个值的写法。
+std::string parameter_number_text(double value) {
+    char buffer[64];
+    const std::to_chars_result written = std::to_chars(buffer, buffer + sizeof(buffer), value);
+    return std::string(buffer, written.ptr);
 }
 
 // 状态栏那一格永远说得出「现在用的是哪一种语言」；目录没读到时同一格里再补一句点名。
@@ -337,11 +346,18 @@ MainWindow::MainWindow(QWidget* parent)
     dock_outliner_ = outliner;
     outliner_tree_ = tree;
     outliner_.reset(new OutlinerPanel(tree));
+    //   大纲里点一行 = 选骨（row 0 = 模型本身 ⇒ select_model）：**同一个形状**（名字 + 参数），
+    //   与窗口探针那条 outline: 走的是同一条算子。
     outliner_->set_row_callback([this](int bone) {
         sync_viewport_size();   // 命令之前先把真控件的像素交给会话（装配的输入）
-        last_outcome_ = bone < 0 ? session_.select_model(std::string("mmdm_outliner_tree"))
-                                 : session_.select_bone(bone, std::string("mmdm_outliner_tree"));
-        apply_outcome(last_outcome_);
+        if (bone < 0) {
+            run_the_session_operator("select_model", mmdm::Params(),
+                                     std::string("mmdm_outliner_tree"));
+            return;
+        }
+        mmdm::Params params;
+        params["index"] = std::to_string(bone);
+        run_the_session_operator("select_bone", params, std::string("mmdm_outliner_tree"));
     });
 
     QDockWidget* properties = new QDockWidget(i18n::tr("dock.properties"), this);
@@ -352,10 +368,13 @@ MainWindow::MainWindow(QWidget* parent)
     addDockWidget(Qt::RightDockWidgetArea, properties);
     dock_properties_ = properties;
     properties_.reset(new PropertiesPanel(body));
+    //   属性面板改一个数 = edit_pose（两个参数：哪一个分量、新值）：与窗口探针那条 pose: 同一条算子。
     properties_->set_edit_callback([this](const std::string& component, double value) {
         sync_viewport_size();   // 命令之前先把真控件的像素交给会话（装配的输入）
-        last_outcome_ = session_.edit_pose(component, value, std::string("mmdm_properties_body"));
-        apply_outcome(last_outcome_);
+        mmdm::Params params;
+        params["component"] = component;
+        params["value"] = parameter_number_text(value);
+        run_the_session_operator("edit_pose", params, std::string("mmdm_properties_body"));
     });
 
     QStatusBar* status = statusBar();
@@ -635,6 +654,24 @@ void MainWindow::run_named_action(const QString& name) {
     if (last_outcome_.window_closes) qApp->quit();
 }
 
+//   改会话的那一下只有这一个形状（见头文件里那一格）：名字 + 参数递给**算子**那一条入口，结论
+//   落到这一下的 last_outcome_ 并应用出去 —— 窗口里每一条改会话的支都只给它名字与参数。
+const AppOutcome& MainWindow::run_the_session_operator(const char* name, const mmdm::Params& params,
+                                                       const std::string& action) {
+    last_outcome_ = mmdm::gui::run_the_operator_call(session_, *console_binding_, name, params,
+                                                     action.empty() ? std::string(name) : action);
+    apply_outcome(last_outcome_);
+    return last_outcome_;
+}
+
+//   一条**要一个路径**的支（装载 / 保存 / 导出）：op 里写的那个路径**原样**交给那条算子，空 =
+//   由会话自己问人（于是"没有会话时先具名拒绝、不去问人"这条次序一条路都不动）。
+const AppOutcome& MainWindow::run_the_path_operator(const char* name, const std::string& path) {
+    mmdm::Params params;
+    params["path"] = path;
+    return run_the_session_operator(name, params);
+}
+
 const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
     sync_viewport_size();
     if (op.kind == WindowOpKind::Trigger) {
@@ -645,16 +682,31 @@ const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
     }
     AppOutcome outcome;
     switch (op.kind) {
-        case WindowOpKind::OpenModel: outcome = session_.open_model(op.path); break;
-        case WindowOpKind::OpenMotion: outcome = session_.open_motion(op.path); break;
-        case WindowOpKind::OpenProject: outcome = session_.open_project(op.path); break;
-        case WindowOpKind::SaveProject: outcome = session_.save_project(op.path); break;
-        case WindowOpKind::ExportBakedVmd: outcome = session_.export_baked_vmd(op.path); break;
-        case WindowOpKind::DumpBones: outcome = session_.dump_bones(op.path); break;
-        case WindowOpKind::SetFrame: outcome = session_.set_frame(op.frame); break;
-        case WindowOpKind::Undo: outcome = session_.undo(); break;
-        case WindowOpKind::Redo: outcome = session_.redo(); break;
-        case WindowOpKind::SelectBone: outcome = session_.select_bone(op.bone); break;
+        // ---- 改会话的那些支：凑 Params -> 跑那条 invoke 算子 -> 折成结论（一处：上面那个 helper）----
+        case WindowOpKind::OpenModel: return run_the_path_operator("open_model", op.path);
+        case WindowOpKind::OpenMotion: return run_the_path_operator("open_motion", op.path);
+        case WindowOpKind::OpenProject: return run_the_path_operator("open_project", op.path);
+        case WindowOpKind::SaveProject: return run_the_path_operator("save_project", op.path);
+        case WindowOpKind::ExportBakedVmd: return run_the_path_operator("export_baked_vmd", op.path);
+        case WindowOpKind::DumpBones: {
+            //   dump-bones 的路径是**必填**的（解析期就拒了空），所以它不问人：位置参数落在 output 上。
+            mmdm::Params params;
+            params["output"] = op.path;
+            return run_the_session_operator("dump_bones", params);
+        }
+        case WindowOpKind::SetFrame: {
+            mmdm::Params params;
+            params["frame"] = std::to_string(op.frame);
+            return run_the_session_operator("set_frame", params);
+        }
+        case WindowOpKind::Undo: return run_the_session_operator("undo", mmdm::Params());
+        case WindowOpKind::Redo: return run_the_session_operator("redo", mmdm::Params());
+        case WindowOpKind::SelectBone: {
+            mmdm::Params params;
+            params["index"] = std::to_string(op.bone);
+            return run_the_session_operator("select_bone", params);
+        }
+        // ---- 宿主面：这些**不走**算子（视图状态 / 装配与账 / 播放那一拍 / 记账：它们不改会话）----
         case WindowOpKind::Assemble: outcome = session_.assemble_viewport_command(); break;
         case WindowOpKind::Play: {
             if (timeline_ == nullptr) {
@@ -709,21 +761,21 @@ const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
             return last_outcome_;   // 结论由控件那条线（回调 -> 命令 -> apply_outcome）产生
         }
         case WindowOpKind::Pick: {
-            //   视口里点一下是一条**算子**（pick，两格像素），窗口这里不再直调会话实现：跑的是菜单那一行
-            //   读的同一处（这一份会话访问的 run_the_operator），结论也折成同一份 AppOutcome
-            //   （fold_the_answer）。两格像素写成参数文本用的是 %.9g 那个写法（json::number，仓库里
-            //   "一个数写成文本"的那一份）：读回来还是同一对像素，与结论里印出来的是同一个写法。
+            //   视口里点一下是一条**算子**（pick，两格像素）。两格像素写成参数文本用的是 %.9g 那个
+            //   写法（json::number，仓库里"一个数写成文本"的那一份）：读回来还是同一对像素，
+            //   与结论里印出来的是同一个写法。
             mmdm::Params params;
             params["x"] = mmdm::json::number(op.px);
             params["y"] = mmdm::json::number(op.py);
-            mmdm::OperatorResult result;
-            std::string problem;
-            const mmdm::CallStatus status =
-                console_binding_->run_the_operator("pick", params, result, &problem);
-            outcome = mmdm::gui::fold_the_answer(session_, "pick", "pick", status, result, problem);
-            break;
+            return run_the_session_operator("pick", params);
         }
-        case WindowOpKind::KeyPose: outcome = session_.keypose(op.name, op.frame); break;
+        case WindowOpKind::KeyPose: {
+            //   骨名空 = 会话此刻选中那根（算子面同一个约定）；帧号 -1 = 会话当前那一帧。
+            mmdm::Params params;
+            params["bone"] = op.name;
+            params["frame"] = std::to_string(op.frame);
+            return run_the_session_operator("keypose", params);
+        }
         case WindowOpKind::Mouse: outcome = session_.mouse_op(op.gizmo); break;
         case WindowOpKind::Pose: {
             if (properties_ != nullptr) properties_->commit_field(op.component, op.value);

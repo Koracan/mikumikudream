@@ -410,10 +410,14 @@ class FailurePathsTest(unittest.TestCase):
                            FIXTURE_MOTION: sha256_of(FIXTURE_MOTION)}
 
     def test_without_a_session_is_refused_by_name(self):
+        #   导出这条 op 走的是 export_baked_vmd 那一条算子 ⇒ "没有会话"是这一族**同一句**
+        #   （operators/registry.cpp 的 missing_context_reason），四个前端逐字相同。判据不抄整句：
+        #   谁在拒（command）、缺的是哪一样（"carries no scene"）、以及"没有会话可动"这件事本身。
         product = work("no-session.vmd")
         proc = run_probe("export-baked-vmd:" + product)
-        step = assert_named_refusal(self, proc, words=("no session yet",), product=product,
-                                    source_sha=self.source_sha)
+        step = assert_named_refusal(self, proc, words=("carries no scene", "no session to act on"),
+                                    product=product, source_sha=self.source_sha)
+        self.assertEqual(step["command"], "export_baked_vmd", step["raw"])
         self.assertEqual(step["state_fields"]["has_session"], "0", step["raw"])
 
     def test_without_a_motion_is_refused_by_name(self):

@@ -982,7 +982,16 @@ class TheCodeFeedingVerbLivesBehindTheInternalEntryTest(unittest.TestCase):
 
     def test_dropping_the_verb_from_the_grammar_is_red(self):
         #   反证：把语法里那一条摘掉之后，「owning entry documents the verb」必须点名它。
-        grammar = read(os.path.join(ROOT, "src", "session", "app_session.cpp"))
+        #   语法文本住在**界面层**那一份（窗口探针那条命令行自己的方言）：会话库不认识"窗口怎么被驱动"，
+        #   所以样本从界面层读；另一半（会话库里一个字节都不许有它）在同一条判据里读着。
+        grammar = read(os.path.join(ROOT, "src", "gui", "window_op_dialect.cpp"))
+        session_library = os.path.join(ROOT, "src", "session")
+        still_there = [name for name in sorted(os.listdir(session_library))
+                       if name.endswith((".cpp", ".h"))
+                       and CONSOLE_VERB in read(os.path.join(session_library, name))]
+        self.assertEqual(still_there, [],
+                         "the session library still spells out the probe's op grammar: %r (it is the"
+                         " interface layer's dialect)" % still_there)
         self.assertIn(CONSOLE_VERB, grammar, "control group: the product does not have this entry to begin with => the counter-evidence spins on nothing")
         trimmed = grammar.replace(CONSOLE_VERB, "removed-on-purpose:")
         self.assertNotIn(CONSOLE_VERB, trimmed, "this sample shows no change => the counter-evidence spins on nothing")

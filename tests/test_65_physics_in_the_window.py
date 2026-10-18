@@ -958,7 +958,11 @@ class FailurePathsTest(unittest.TestCase):
         self.assertNotEqual(proc.returncode, 0, blob)
         step = one_step(proc, 0)
         self.assertEqual((step["ok"], step["status"]), ("0", "refused"), step["raw"])
-        self.assertIn("no session yet", step["message"], step["raw"])
+        #   落盘那条 op 走的是 dump_bones 那一条算子 ⇒ "没有会话"是这一族**同一句**
+        #   （operators/registry.cpp 的 missing_context_reason）。判据不抄整句：谁在拒、缺的是哪一样。
+        self.assertEqual(step["command"], "dump_bones", step["raw"])
+        self.assertIn("carries no scene", step["message"], step["raw"])
+        self.assertIn("no session to act on", step["message"], step["raw"])
         self.assertFalse(os.path.isfile(absolute(dump)), "it was refused yet a product was left behind: %s" % dump)
         self.assertFalse(os.path.isfile(absolute(dump) + ".part"), "half a product was left behind: %s.part" % dump)
 

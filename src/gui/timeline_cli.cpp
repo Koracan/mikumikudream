@@ -487,6 +487,11 @@ int run_script_mode(const TimelineArgs &args, int argc, char **argv) {
         return 1;
     }
 
+    //   **构造**那一半（把参数组说出来的那个会话开出来）住会话自己：spec 把它划在算子面之外。
+    //   它之后那一步 --frame 是一条**会话操作**（擦洗），所以那一步走算子 —— 与窗口探针的 frame:、
+    //   菜单那一行读的是同一条 set_frame。
+    WindowSessionAccess binding(&window.session(), &window, has_a_real_window(),
+                                 std::string("script_entry"));
     if (!args.request.model_path.empty() || !args.request.project_load_path.empty()) {
         const AppOutcome opened = window.session().open_request(args.request);
         std::printf("%s\n", opened.log_line.c_str());
@@ -499,7 +504,10 @@ int run_script_mode(const TimelineArgs &args, int argc, char **argv) {
             return exit_code_refused();
         }
         if (args.frame_given) {
-            const AppOutcome moved = window.session().set_frame(args.frame_hint);
+            mmdm::Params params;
+            params["frame"] = std::to_string(args.frame_hint);
+            const AppOutcome moved = run_the_operator_call(window.session(), binding, "set_frame",
+                                                           params, "set_frame");
             std::printf("%s\n", moved.log_line.c_str());
             if (!moved.ok) {
                 std::fprintf(stderr, "[FAIL] entry 'python': --frame %d: %s\n", args.frame_hint,
@@ -531,8 +539,8 @@ int run_script_mode(const TimelineArgs &args, int argc, char **argv) {
     const std::string source = QString::fromUtf8(file.readAll()).toStdString();
     file.close();
 
-    WindowSessionAccess binding(&window.session(), &window, has_a_real_window(),
-                                 std::string("script_entry"));
+    //   同一个绑定也交给脚本那一段执行（上面 --frame 那一步已经用过它一次：绑定只是"这一次执行
+    //   绑哪一个会话"，两处用的是同一份）。
     ScriptInterpreter interpreter;
     //   「起没起来」是**这一次执行**的读数（report.ready），不是一个预先的属性：解释器是懒
     //   启动的，预先问只会问出一个「还没起」。

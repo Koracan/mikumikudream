@@ -372,6 +372,31 @@ struct AppWriteBack {
     bool has_rotation = false;
 };
 
+//   一条命令**带出来、而答案带不走**的那几笔：它自己那几行旁注（装载账 / 对话框那一行）、产物那一句
+//   （"写到哪、多少字节、摘要是什么"）、导出这一段的**过程账**、问来的那条路径、以及写进账里的那一行。
+//
+//   为什么它们住在会话上：一条会话动作的答案只有**文本与数据**两半（算子层看得见的就是那两半），
+//   所以这三笔在答案里必然缺席 —— 缺席会被读成"这一条命令什么都没带出来"。它们由 finish()（每条
+//   命令的公共尾巴）一处写、按**世代号**取：号不动 = 这一条命令没带出这三笔（与 AppWriteBack 同形）。
+//   于是窗口、命令行、控制端口与脚本读到的结论是同一份，窗口也不再有第二套拼法。
+struct AppCarriedEvidence {
+    long long generation = 0;                 // 每走完一条命令 +1（0 = 还没有命令走完）
+    std::vector<std::string> notes;           // 这一条命令自己带出来的那几行
+    std::string product_summary;              // 产物那一句（导出 / 落盘那一族才有）
+    AppExportProgressReport export_progress;  // 导出这一段的现场（别的命令是空的）
+    //   装载这一类**会话自己问人**问到的那条路径与它从哪来（结论里那三格）：路径由会话交出去时，
+    //   这三格只有它说得出来。
+    std::string file_path;
+    std::string file_source;
+    bool file_from_queue = false;
+    //   这一条命令写进账里的那一行（[OK]/[FAIL] + 命令 + 结论 + 状态）。算子面的答案里那一行是
+    //   "人读的那一句"（没有状态尾巴），所以"这一条命令的账行长什么样"也只有会话说得出来。
+    std::string log_line;
+    //   这一条命令的结论那一档（ok / refused / cancelled）：算子面的答案只分"跑过了"与"拒了"，
+    //   "取消"那一档只有会话说得出来（它与"拒了"是两件事：一次取消是判定成立的一支）。
+    std::string status;
+};
+
 // 真对话框会永远等下去（QFileDialog::exec 没人来点）。于是"路径从哪来"这件事有一个**唯一**的入口：
 //   * 队列空了 ⇒ 拒绝，**不许静默当成「用户取消了」**（"点了没反应"会看起来像绿）；
 class FileDialogAnswers {
@@ -413,41 +438,6 @@ struct HostFacts {
     std::function<std::string()> about_environment_lines;
     AskAPerson ask_a_path;
 };
-
-enum class WindowOpKind {
-    Trigger, OpenModel, OpenMotion, OpenProject, SaveProject, SetFrame, Undo, Redo, SelectBone,
-    Pick, OutlineRow, Pose, KeyPose, Mouse,
-    Assemble, ViewportLedger, Play,
-    ExportBakedVmd,
-    DumpBones,
-    CloseWindow,   // 关窗那条路（真的发一个 Qt 关闭事件：closeEvent 里的流程就是用户按那个 X 时走的那一条）
-    Console,   // console:<python 代码>：把代码交给窗口里那个控制台（同一个执行器）
-    Orbit, Pan, Zoom, AlignCamera, PixelOf, ViewMouse
-};
-
-struct WindowOp {
-    WindowOpKind kind = WindowOpKind::Trigger;
-    std::string text;        // 原样（报告里点名用）
-    std::string name;        // Trigger：动作稳定名 / KeyPose：骨名（空 = 选中的那根）
-    std::string path;        // OpenModel / OpenMotion / OpenProject / SaveProject / ExportBakedVmd：
-    int frame = 0;           // SetFrame / KeyPose（-1 = 用会话当前那一帧）
-    int bone = -1;           // SelectBone
-    float px = 0.0f, py = 0.0f;   // Pick：像素（与视口控件的坐标同一套：左上角原点、y 向下）
-    int row = -1;            // OutlineRow：大纲的行号
-    int count = 0;           // Play：滴答数（控件那一侧 tick 几次）
-    std::string component;   // Pose：分量名（唯一那一份住在 eval/pose_components.h）
-    double value = 0.0;      // Pose：那个分量要改成的新值
-    GizmoOp gizmo;           // Mouse：drag / grab（与手柄那三个入口的 --op 同一套解析；语法文字也是同一份：gizmo_drag_grab_syntax_text）
-    std::string code;        // Console：一段 Python（原样；报告与命令日志里点名用）
-    float dx = 0.0f;         // Orbit / Pan：鼠标拖了几个像素（可以是负数）
-    float dy = 0.0f;
-    int steps = 0;           // Zoom：滚轮格数（正 = 上滚 = 推近；0 在解析期被拒绝）
-    ViewNavigationEvent view_mouse;
-};
-
-bool parse_window_op(const std::string& text, WindowOp* op, std::string* error);
-std::string window_op_grammar();
-
 
 //   会话本身**就是**交互上下文里那一格（mmdm::SessionMarker）：那一格是算子层的不透明标记，而这一
 //   个类是实现 —— 算子实现静态向下转换拿回它。于是"这个前端有没有能动的会话"在类型上就是那一格
@@ -578,6 +568,9 @@ public:
     //   写回缝最近那一笔（见 AppWriteBack 那一处的理由）：调用方比 generation 才知道是不是**这一次**
     //   穿过的缝，不许把它读成"这一刻是谁写的"。
     const AppWriteBack& last_write_back() const { return write_back_; }
+    //   上一条命令带出来的那三笔（见 AppCarriedEvidence 那一处的理由）：按 generation 取，
+    //   号没动就是"这一条命令没带出来"。
+    const AppCarriedEvidence& carried_evidence() const { return carried_; }
     GizmoSession& gizmo() { return gizmo_; }
     const GizmoSession& gizmo() const { return gizmo_; }
     AppPose selected_pose();
@@ -641,15 +634,18 @@ private:
     bool reload_with_profile(const std::string& profile, std::string* error);
     bool load_project(const std::string& path, std::string* error,
                       const std::string& profile_override = std::string());
+    //   那几份 do_* 收的是**问人那一份完整的答案**（缺省那一份 = 没问过：路径自己给的）：
+    //   路径 / 它从哪来 / 那一行 [DIALOG] 三格因此在这一条命令的结论里一次填齐，而不是先 finish()
+    //   再由外层补两格（finish 之后补的那两格，会话留着的"这一条命令带出来的那一笔"就看不见它们）。
     AppOutcome do_open_model(const std::string& resolved, const std::string& action,
-                             std::vector<std::string> notes);
+                             const FileDialogResult& origin);
     AppOutcome do_open_motion(const std::string& resolved, const std::string& action,
-                              std::vector<std::string> notes);
+                              const FileDialogResult& origin);
     AppOutcome dialog_outcome(const char* command, const std::string& action,
                               const struct FileDialogResult& answer);
     std::string suggested_project_name() const;
     AppOutcome do_export_baked_vmd(const std::string& resolved, const std::string& action,
-                                   std::vector<std::string> notes);
+                                   const FileDialogResult& origin);
     std::string suggested_export_name() const;
     // 站在活范围里的那一帧上重跑求值；目标帧不在活范围里时停在起始帧，并把这件事写成一句人话
     // 返回（空 = 没话说）。它**不动**帧缓存：撤销那条路的 refresh 已经在 TimelineSession::undo()
@@ -695,6 +691,8 @@ private:
     //   穿过写回缝的那一笔（世代号 + 那几格，见 AppWriteBack）：fill_edit 是唯一写者 —— 窗口这几条
     //   编辑路（改一个数 / 打键 / 拖手柄）拿到的都是同一种 GizmoOpResult，缝那几格只有那一次读出。
     AppWriteBack write_back_;
+    //   上一条命令带出来、而答案带不走的那三笔（见 AppCarriedEvidence）：finish() 是唯一写者。
+    AppCarriedEvidence carried_;
     std::string profile_choice_;
     std::string physics_profile_;
     //   会话此刻在看哪一份预览（kPreviewExport / kPreviewRealTime）。装载那一刻由缺省规则或开场

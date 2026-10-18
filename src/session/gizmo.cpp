@@ -403,8 +403,8 @@ const char *gizmo_handle_mode_name(GizmoHandleMode mode) {
 std::string gizmo_handle_mode_list() { return "translate|rotate"; }
 
 std::string gizmo_drag_grab_syntax_text() {
-    //   drag / grab 那两条自己也是**唯一**的那一份：窗口那一路的 op 语法（app_session.cpp 的
-    //   window_op_grammar）也要印它们，所以它们不能另写一份——否则字面上会有两个名字。
+    //   drag / grab 那两条自己也是**唯一**的那一份：窗口那一路的 op 语法（界面层那一门方言，
+    //   gui/window_op_dialect.cpp 的 window_op_grammar）也要印它们，所以它们不能另写一份——否则字面上会有两个名字。
     return "drag:<handle>:<space>:<constraint>:<snap>:<x0>,<y0>:<x1>,<y1> "
            "grab:<mode>:<space>:<constraint>:<snap>:<x0>,<y0>:<x1>,<y1>";
 }

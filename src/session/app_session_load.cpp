@@ -265,10 +265,12 @@ AppOutcome AppSession::dialog_outcome(const char *command, const std::string &ac
 }
 
 AppOutcome AppSession::do_open_model(const std::string &resolved, const std::string &action,
-                                     std::vector<std::string> notes) {
+                                     const FileDialogResult &origin) {
     AppOutcome outcome = begin("open_model", action);
     outcome.file_path = resolved;
-    outcome.notes = std::move(notes);
+    outcome.notes = dialog_notes(origin);
+    outcome.file_source = origin.source;
+    outcome.file_from_queue = origin.from_queue;
     // 这是一个**新**会话 ⇒ 这一格回到缺省（与编辑器相机同一个形状：它是"看的方式"，不跨会话）。
     // 切 profile 是同一个会话重建，它不走这里。装载失败 ⇒ 原样退回。
     const std::string previous_preview = preview_;
@@ -294,21 +296,20 @@ AppOutcome AppSession::do_open_model(const std::string &resolved, const std::str
 }
 
 AppOutcome AppSession::open_model(const std::string &path, const std::string &action) {
-    if (!path.empty()) return do_open_model(path, action, std::vector<std::string>());
+    if (!path.empty()) return do_open_model(path, action, FileDialogResult());
     const FileDialogRequest request = file_dialog_request(FileDialogKind::OpenModel);
     const FileDialogResult answer = ask_for_a_path(request);
     if (!answer.answered) return dialog_outcome("open_model", action, answer);
-    AppOutcome outcome = do_open_model(answer.path, action, dialog_notes(answer));
-    outcome.file_source = answer.source;
-    outcome.file_from_queue = answer.from_queue;
-    return outcome;
+    return do_open_model(answer.path, action, answer);
 }
 
 AppOutcome AppSession::do_open_motion(const std::string &resolved, const std::string &action,
-                                      std::vector<std::string> notes) {
+                                      const FileDialogResult &origin) {
     AppOutcome outcome = begin("open_motion", action);
     outcome.file_path = resolved;
-    outcome.notes = std::move(notes);
+    outcome.notes = dialog_notes(origin);
+    outcome.file_source = origin.source;
+    outcome.file_from_queue = origin.from_queue;
     if (session_ == nullptr || model_path_.empty()) {
         outcome.status = "refused";
         outcome.message = "opening motion " + quote(resolved) + ": there is no model yet - a motion hangs off a model"
@@ -338,14 +339,11 @@ AppOutcome AppSession::do_open_motion(const std::string &resolved, const std::st
 }
 
 AppOutcome AppSession::open_motion(const std::string &path, const std::string &action) {
-    if (!path.empty()) return do_open_motion(path, action, std::vector<std::string>());
+    if (!path.empty()) return do_open_motion(path, action, FileDialogResult());
     const FileDialogRequest request = file_dialog_request(FileDialogKind::OpenMotion);
     const FileDialogResult answer = ask_for_a_path(request);
     if (!answer.answered) return dialog_outcome("open_motion", action, answer);
-    AppOutcome outcome = do_open_motion(answer.path, action, dialog_notes(answer));
-    outcome.file_source = answer.source;
-    outcome.file_from_queue = answer.from_queue;
-    return outcome;
+    return do_open_motion(answer.path, action, answer);
 }
 
 //
@@ -573,7 +571,6 @@ AppOutcome AppSession::export_baked_vmd(const std::string &path, const std::stri
         return finish(std::move(outcome));
     }
     std::string resolved = path;
-    std::vector<std::string> notes;
     FileDialogResult origin;
     if (resolved.empty()) {
         FileDialogRequest request = file_dialog_request(FileDialogKind::ExportBakedVmd);
@@ -581,13 +578,9 @@ AppOutcome AppSession::export_baked_vmd(const std::string &path, const std::stri
         const FileDialogResult answer = ask_for_a_path(request);
         if (!answer.answered) return dialog_outcome("export_baked_vmd", action, answer);
         resolved = answer.path;
-        notes = dialog_notes(answer);
         origin = answer;
     }
-    AppOutcome outcome = do_export_baked_vmd(resolved, action, std::move(notes));
-    outcome.file_source = origin.source;
-    outcome.file_from_queue = origin.from_queue;
-    return outcome;
+    return do_export_baked_vmd(resolved, action, origin);
 }
 // ============================ 判据那条「按住」缝（验收注入，不是产品行为） ============================
 //
@@ -647,13 +640,15 @@ void hold_here_until_the_criterion_says_go(const std::string &dir, bool *held,
 
 // 顺序：先把能拒的都拒掉再动盘（拒绝时连临时目录都不建）。
 AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const std::string &action,
-                                           std::vector<std::string> notes) {
+                                           const FileDialogResult &origin) {
     //   每一次导出在**起步时**清一次取消旗标：旗标只对「置它的那一刻正在跑的那一次」有效 ——
     //   否则一次取消会把**下一次**导出也杀掉（那是一条没人按过的取消变成静默状态的老路）。
     export_cancel_requested_.store(false);
     AppOutcome outcome = begin("export_baked_vmd", action);
     outcome.file_path = resolved;
-    outcome.notes = std::move(notes);
+    outcome.notes = dialog_notes(origin);
+    outcome.file_source = origin.source;
+    outcome.file_from_queue = origin.from_queue;
     const auto refuse = [&outcome, this](const std::string &why) {
         outcome.status = "refused";
         outcome.message = why;

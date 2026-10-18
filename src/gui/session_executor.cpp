@@ -112,6 +112,35 @@ bool names_the_appearance(const std::string& name)
 
 namespace {
 
+//   这一行要一个路径：答案由**唯一**那个入口给（注入队列 / 真对话框），拒绝也由它点名。
+//   只有菜单那一行走这里：窗口那条逐 op 的路把 op 里写的那个路径**原样**交给会话，问人的那一处
+//   仍然是会话自己（于是"没有会话时先拒绝、不去问人"这条次序一条路都不动）。
+struct AskedPath {
+    bool answered = false;
+    std::string path;
+    std::string refusal;              // answered=false 时的具名拒绝
+    std::vector<std::string> notes;   // [DIALOG] 那一行 + 注入的 [INFO]（探针原样打印）
+    std::string source;               // 路径从哪来（结论里那一格）
+    bool from_queue = false;
+};
+
+AskedPath ask_for_a_path(AppSession& session, FileDialogKind kind) {
+    const FileDialogResult answer = session.ask_the_user_for_a_path(kind);
+    AskedPath out;
+    //   [DIALOG] 那一行 + 注入队列那条 [INFO]：两者都由对话框那一层给（探针原样打印它们）。
+    if (!answer.report.empty()) out.notes.push_back(answer.report);
+    for (const std::string& note : answer.notes) out.notes.push_back(note);
+    out.source = answer.source;
+    out.from_queue = answer.from_queue;
+    if (answer.answered) {
+        out.answered = true;
+        out.path = answer.path;
+        return out;
+    }
+    out.refusal = without_the_fail_mark(answer.error);
+    return out;
+}
+
 //   界面层这一族按名字注册：第一条实例是"保存工程"（它被菜单项与退出流程的保存分支共用 ——
 //   "改名或改行为只改一处"那条要求靠的就是这一张表）。
 //
@@ -138,33 +167,6 @@ const std::vector<BuiltinScriptDecl>& script_table() {
          "print(_answer['log'][0])\n"},
     };
     return table;
-}
-
-//   这一行要一个路径：答案由**唯一**那个入口给（注入队列 / 真对话框），拒绝也由它点名。
-struct AskedPath {
-    bool answered = false;
-    std::string path;
-    std::string refusal;              // answered=false 时的具名拒绝
-    std::vector<std::string> notes;   // [DIALOG] 那一行 + 注入的 [INFO]（探针原样打印）
-    std::string source;               // 路径从哪来（结论里那一格）
-    bool from_queue = false;
-};
-
-AskedPath ask_for_a_path(AppSession& session, FileDialogKind kind) {
-    const FileDialogResult answer = session.ask_the_user_for_a_path(kind);
-    AskedPath out;
-    //   [DIALOG] 那一行 + 注入队列那条 [INFO]：两者都由对话框那一层给（探针原样打印它们）。
-    if (!answer.report.empty()) out.notes.push_back(answer.report);
-    for (const std::string& note : answer.notes) out.notes.push_back(note);
-    out.source = answer.source;
-    out.from_queue = answer.from_queue;
-    if (answer.answered) {
-        out.answered = true;
-        out.path = answer.path;
-        return out;
-    }
-    out.refusal = without_the_fail_mark(answer.error);
-    return out;
 }
 
 //   菜单那一行的参数：按声明里的顺序逐格取（值从哪来由那一行说：字面值 / 用户给的路径 / 会话此刻
@@ -236,33 +238,20 @@ AppOutcome run_the_operator_row(AppSession& session, WindowSessionAccess& bindin
         outcome.file_from_queue = args.from_queue;
         return outcome;
     }
-    //   跑它：**只有一处**（这一份会话访问的 run_the_operator）—— 借上下文、窗口自己的那两件杂务、
-    //   以及那一处 call_operator 都在那里，控制端口、控制台与脚本出口读的是同一处。
-    //   写回缝的世代号（见 AppWriteBack）：这一下点击到底有没有穿过缝，只有比它才知道。
-    const std::size_t write_back_before = session.last_write_back().generation;
-    mmdm::OperatorResult result;
-    std::string problem;
-    const mmdm::CallStatus status =
-        binding.run_the_operator(row.command, args.values, result, &problem);
-    //   答案 -> 这一下的结论：**只有那一处**（fold_the_answer；窗口那条逐 op 的路读的是同一份）。
-    AppOutcome outcome = fold_the_answer(session, row.command, row.name, status, result, problem);
-    outcome.notes = args.notes;
-    if (status != mmdm::CallStatus::Ran) return outcome;   // 没跑：什么都没做，这一下已记在前端记录里
-    outcome.file_path = args.values.count("path") != 0 ? args.values.at("path") : std::string();
-    outcome.file_source = args.source;
-    outcome.file_from_queue = args.from_queue;
-    //   写回缝那一笔：算子面拼出来的结论只有答案的文本与数据（它**看不见**缝），而窗口那条逐 op
-    //   的证据行（[GIZMO] 那几格）问的正是"谁写了编辑数据"。世代号一动 = 这一次调用真的穿过了缝，
-    //   于是那几格照着会话上那一笔填；没动 = 这一下没写编辑数据（"没写"与"写了但读数掉了"分得开）。
-    const AppWriteBack& write_back = session.last_write_back();
-    if (write_back.generation != write_back_before) {
-        outcome.edit_attempted = write_back.attempted;
-        outcome.edit_wrote = write_back.wrote;
-        outcome.edit_bypassed = write_back.bypassed;
-        outcome.edit_operator = write_back.operator_name;
-        outcome.edit_has_translation = write_back.has_translation;
-        outcome.edit_has_rotation = write_back.has_rotation;
+    //   这一行声明的那个路径参数（装载 / 保存 / 导出才有）：它已经在手里，所以这一下不再问人 ——
+    //   但"这一下问来的路径"那一份仍要跟着结论走（[DIALOG] 行 / 路径从哪来 / 状态栏那一格）。
+    AskedFile asked;
+    const bool asked_a_path = args.values.count("path") != 0;
+    if (asked_a_path) {
+        asked.path = args.values.at("path");
+        asked.source = args.source;
+        asked.from_queue = args.from_queue;
+        asked.notes = args.notes;
     }
+    //   跑它：**只有一处**（run_the_operator_call —— 借上下文与窗口自己那两件杂务都在
+    //   WindowSessionAccess::run_the_operator 里，折结论在 fold_the_answer 里）。
+    AppOutcome outcome = run_the_operator_call(session, binding, row.command, args.values, row.name,
+                                               asked_a_path ? &asked : nullptr);
     //   落了账吗：这条动作自己的实现记过了（会话账或前端记录），所以这里一行都不再添。
     if (the_click_left_no_line(session, account_before, record_before)) {
         //   到不了：跑过的会话动作都经过 finish()。真到了也只是账上少一行 —— 如实报出来而不是
@@ -535,6 +524,62 @@ AppOutcome fold_the_answer(AppSession& session, const std::string& command, cons
     //   落了账吗：这条动作自己的实现记过了（会话账或前端记录），所以这里一行都不再添。
     outcome.state = session.state();
     outcome.views = session.views();
+    return outcome;
+}
+
+//   一条算子的一次调用 -> 这一下的结论（见头文件那一格）：**"凑参数 + 跑 + 折"只有这一处**。
+//   跑之前先记下写回缝的世代号（见 AppWriteBack）：这一下到底有没有穿过缝，只有比它才知道。
+AppOutcome run_the_operator_call(AppSession& session, WindowSessionAccess& binding,
+                                 const std::string& name, const mmdm::Params& params,
+                                 const std::string& action, const AskedFile* asked,
+                                 mmdm::CallStatus* status_out) {
+    const std::size_t write_back_before = session.last_write_back().generation;
+    const long long carried_before = session.carried_evidence().generation;
+    mmdm::OperatorResult result;
+    std::string problem;
+    const mmdm::CallStatus status = binding.run_the_operator(name, params, result, &problem);
+    if (status_out != nullptr) *status_out = status;
+    AppOutcome outcome = fold_the_answer(session, name, action, status, result, problem);
+    //   这一行**自己**问来的那个路径（只有菜单那一行有）：**没跑**的那一次什么都不动，所以那几格
+    //   也不填（与改动前那一条路逐字相同）。
+    if (asked != nullptr) {
+        outcome.notes = asked->notes;
+        if (status == mmdm::CallStatus::Ran) {
+            outcome.file_path = asked->path;
+            outcome.file_source = asked->source;
+            outcome.file_from_queue = asked->from_queue;
+        }
+    }
+    if (status != mmdm::CallStatus::Ran) return outcome;
+    //   答案带不走的那几笔由**会话**留着（见 AppCarriedEvidence）：装载账 / 对话框那一行 / 产物那一
+    //   句 / 导出过程账，以及装载这一类**会话自己问来**的那条路径与它从哪来。世代号一动 = 这一条
+    //   命令刚写下它们，于是结论里那几格照会话上那一份填；号不动 = 这一条命令什么都没带出来
+    //   （"没带"与"带了但读数掉了"因此分得开）。
+    const AppCarriedEvidence& carried = session.carried_evidence();
+    if (carried.generation != carried_before) {
+        if (asked == nullptr) {
+            outcome.file_path = carried.file_path;
+            outcome.file_source = carried.file_source;
+            outcome.file_from_queue = carried.file_from_queue;
+        }
+        outcome.notes.insert(outcome.notes.end(), carried.notes.begin(), carried.notes.end());
+        outcome.product_summary = carried.product_summary;
+        outcome.export_progress = carried.export_progress;
+        outcome.log_line = carried.log_line;
+        outcome.status = carried.status;
+    }
+    //   写回缝那一笔：算子面拼出来的结论只有答案的文本与数据（它**看不见**缝），而窗口那条逐 op
+    //   的证据行（[GIZMO] 那几格）问的正是"谁写了编辑数据"。世代号一动 = 这一次调用真的穿过了缝，
+    //   于是那几格照着会话上那一笔填；没动 = 这一下没写编辑数据（"没写"与"写了但读数掉了"分得开）。
+    const AppWriteBack& write_back = session.last_write_back();
+    if (write_back.generation != write_back_before) {
+        outcome.edit_attempted = write_back.attempted;
+        outcome.edit_wrote = write_back.wrote;
+        outcome.edit_bypassed = write_back.bypassed;
+        outcome.edit_operator = write_back.operator_name;
+        outcome.edit_has_translation = write_back.has_translation;
+        outcome.edit_has_rotation = write_back.has_rotation;
+    }
     return outcome;
 }
 

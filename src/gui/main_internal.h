@@ -14,6 +14,7 @@
 #include "gui/control_port.h"
 #include "gui/entries.h"
 #include "gui/screenshot.h"
+#include "gui/window_op_dialect.h"   // WindowOp：探针 --op 那门方言的一条请求
 #include "session/app_session.h"
 
 namespace mmdm {
