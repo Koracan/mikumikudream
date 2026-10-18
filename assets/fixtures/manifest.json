@@ -662,6 +662,54 @@
       "pollution": "",
       "notes": ["the shape this sample exists for: the append source (the host bone) is itself written back by the physics, so the animation channel the truth pass reads and the key the product carries are two different numbers -- which is the only way an append amount can come out wrong", "the host bone is driven by a mode-2 rigid body (physics + bone position alignment), so the physics writes the ROTATION back and leaves the position on the bone chain; the host's own motion is a +0.05/frame translation and a +3 deg/frame rotation, both dense", "the joint is a ball (P2P) between a static anchor that follows the root bone and the host's body, so the host really swings (it starts horizontal and hangs down) instead of sitting still; a still physical pose and 'the physics did not run' are indistinguishable", "the two append children have no key at all in the source motion: the append amount is the only input that moves them, so a wrong append amount shows up as their world matrices", "every bone name is at most 15 bytes: the VMD bone-name field is 15 bytes wide, so a longer name cannot be referenced by a motion at all (a key written under a truncated name is inert)", "there is a second host arm (mode 1, physics) with the same two children: a mode-2 body writes back the ROTATION only (the position stays on the bone chain), so the append's translation branch is only written back by a mode-1 body -- without that arm the translation half of the append source would be unjudged", "票 02c：补了 1 个顶点形态 \"テスト押上\"（顶点 0 沿 +Y 抬 0.05、顶点 5 沿 -Y 压 0.05）与一个 表情 表示枠（元素数 == 形态数）。原因：真实 MMD 9.32 对「0 形态 + 只有 Root 一个表示枠」的模型会在模型信息对话框之后挂住几秒然后退出（真实 MMD 实测；mmd_tools 4.5.14 独立导出的同形状文件一样崩）。这是模型内容完整性问题，不是编码问题。"],
       "sha256": "d9d57122330d70e8722f45f43639473571b310e70947e96865f00983f4e72242"
+    },
+    {
+      "path": "assets/fixtures/two-material-faces.pmx",
+      "kind": "pmx",
+      "purpose": "two materials, normals in the same direction: two 4x4 quads side by side in the default camera's centre, each with its own material (red-dominant / blue-dominant diffuse), and no vertex shared between them -- the shading factor of the two blocks is identical, so two colours in a picture can only come from the material colours",
+      "serves": "149",
+      "counts": {"vertices": 8, "indices": 12, "materials": 2, "bones": 1, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
+      "key_frames": {},
+      "notes": ["Why it exists: the material colour of the vertex stream is judged twice -- the assembly's own reading (each vertex' colour == the diffuse.rgb of the material whose index range covers it) and the window's picture (the two materials of ONE model really land as two different colours). The second one needs two blocks whose lighting is identical, otherwise a brightness difference would explain the picture on its own.", "No vertex is referenced by two materials here on purpose: this is the clean arm of the shared-vertex warning (that line must NOT appear on this asset).", "Geometry sits at y 8..12, z = 0, x -5..-1 / 1..5: the vmd-key-defaults camera (look_at (0,10,0), distance -45, fov 30) has it in the middle of the viewport. The motion is a single still key on the root bone (a model motion carries no camera segment)."],
+      "sha256": "bb2faacf5401acafa6219a852091a98accc6c4e0f0a47d13f76f439da2bf97d8"
+    },
+    {
+      "path": "assets/fixtures/two-material-faces.vmd",
+      "kind": "vmd",
+      "purpose": "two materials, normals in the same direction: two 4x4 quads side by side in the default camera's centre, each with its own material (red-dominant / blue-dominant diffuse), and no vertex shared between them -- the shading factor of the two blocks is identical, so two colours in a picture can only come from the material colours",
+      "serves": "149",
+      "counts": {"bone_keys": 1, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0},
+      "key_frames": {"bone": [0], "morph": [], "camera": [], "ik": []},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone"],
+      "measures": "none",
+      "pollution": "",
+      "notes": ["Why it exists: the material colour of the vertex stream is judged twice -- the assembly's own reading (each vertex' colour == the diffuse.rgb of the material whose index range covers it) and the window's picture (the two materials of ONE model really land as two different colours). The second one needs two blocks whose lighting is identical, otherwise a brightness difference would explain the picture on its own.", "No vertex is referenced by two materials here on purpose: this is the clean arm of the shared-vertex warning (that line must NOT appear on this asset).", "Geometry sits at y 8..12, z = 0, x -5..-1 / 1..5: the vmd-key-defaults camera (look_at (0,10,0), distance -45, fov 30) has it in the middle of the viewport. The motion is a single still key on the root bone (a model motion carries no camera segment)."],
+      "sha256": "a2bb21e7f9a16a30547df80be41104fab25cc9bf1e761a196ea7b6395b9825fc"
+    },
+    {
+      "path": "assets/fixtures/two-material-shared-vertex.pmx",
+      "kind": "pmx",
+      "purpose": "two materials that share an edge: the second material's index range references two vertices the first material already claimed, so those two vertices keep the first material's colour and the assembly says so out loud with one counted [WARN]",
+      "serves": "149",
+      "counts": {"vertices": 6, "indices": 12, "materials": 2, "bones": 1, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
+      "key_frames": {},
+      "notes": ["Why it exists: a PMX whose two materials overlap on a vertex is an asset defect, and the reading has to be visible instead of a silent pick. Exactly two vertices (the shared edge of the two blocks) belong to both materials, so the warning's count is 2 -- the criterion reads that number off the asset itself.", "Same two blocks as two-material-faces (same normals, same lighting, red-dominant and blue-dominant diffuse): the only difference between the two fixtures is the shared edge."],
+      "sha256": "5d055df8ba610502430c1620a0346b59f4d569b667285a1489510060e016165c"
+    },
+    {
+      "path": "assets/fixtures/two-material-shared-vertex.vmd",
+      "kind": "vmd",
+      "purpose": "two materials that share an edge: the second material's index range references two vertices the first material already claimed, so those two vertices keep the first material's colour and the assembly says so out loud with one counted [WARN]",
+      "serves": "149",
+      "counts": {"bone_keys": 1, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0},
+      "key_frames": {"bone": [0], "morph": [], "camera": [], "ik": []},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone"],
+      "measures": "none",
+      "pollution": "",
+      "notes": ["Why it exists: a PMX whose two materials overlap on a vertex is an asset defect, and the reading has to be visible instead of a silent pick. Exactly two vertices (the shared edge of the two blocks) belong to both materials, so the warning's count is 2 -- the criterion reads that number off the asset itself.", "Same two blocks as two-material-faces (same normals, same lighting, red-dominant and blue-dominant diffuse): the only difference between the two fixtures is the shared edge."],
+      "sha256": "e86a3e1b221e1e537498fb8cd2ca213c05d29ef28f62115dc0cd91da52e5d85b"
     }
   ],
   "malformed": [

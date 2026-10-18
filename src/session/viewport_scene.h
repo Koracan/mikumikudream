@@ -2,6 +2,7 @@
 
 #include "core/instance_transform.h"
 #include "core/scene.h"
+#include "cpu_render/vertex_format.h"
 #include "eval/camera.h"
 #include "eval/math.h"
 #include "session/session_camera.h"
@@ -14,9 +15,8 @@
 namespace mmdm {
 namespace gui {
 
-constexpr int kViewportVertexFloats = 6;
-constexpr int kViewportVertexStride = kViewportVertexFloats * 4;
-constexpr const char *kViewportVertexFormat = "interleaved float32 x6: position.xyz normal.xyz";
+//   多少个 float 一格、stride 多少、那句格式文本长什么样：都住在 cpu_render（渲染那一侧的唯一一份
+//   声明）。装配与窗口那一跑读的是它，这里不留第二份。
 
 //   两个实例的默认摆放（"1:" = 第一个实例跟着会话本身，"t=12,0,0" = 沿 x 平移 12）。它住在
 //   ViewportSceneRequest 这一层：视口的数据参数由三处读它（声明表的帮助句、数据装配、脚本），
@@ -28,10 +28,13 @@ struct ViewportInstanceData {
     std::string name;                       // 人读的名字（PMX 模型名 + 实例号）
     InstanceTransform transform;            // 场景对象的状态（core/scene.h 的**唯一**存放处）
     Mat4 model_matrix;                      // instance_transform_basis() 摆成的行主序 4x4
-    std::vector<float> vertices;            // 交错顶点（场景世界）
+    std::vector<float> vertices;            // 交错顶点（场景世界）：每顶点九个 float，见 cpu_render
     std::vector<std::uint32_t> indices;     // 三角面索引（PMX 原样）
     std::size_t vertex_count = 0;
     std::size_t triangle_count = 0;
+    //   这一份顶点流里有几个顶点被**两个以上**材质引用（资产缺陷：颜色取先出现的那个材质色）。
+    //   装配照数记下来，装配完由调用方报**一行** [WARN]（几个实例是同一份 PMX，按模型报一次）。
+    std::size_t shared_material_vertices = 0;
     //   **点名才算**的那两份内容摘要（这一个实例的顶点流 / 索引流）。装配一个字节都不喂给哈希：
     //   它们由要求这两枚值的那两条路自己现算（--viewport-dump 的数据路径、gizmo 的证据）。
     //   空 = 这一份没有人点名要（不是"算过、值为空"）。

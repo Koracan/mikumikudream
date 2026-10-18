@@ -145,6 +145,55 @@ std::string sha256_of_instance_indices(const ViewportScene &scene) {
     return digest.hex();
 }
 
+//   顶点色 = 它所在材质区间的 diffuse.rgb：材质是索引流上的连续区间，一个顶点属于**最先**引用它的
+//   那个材质（后出现的材质不再改它的颜色）。被两个以上材质引用的顶点是资产缺陷，只把条数数出来 ——
+//   由调用方报一行 [WARN]，不在这里静默挑一个了事。
+struct VertexColours {
+    std::vector<Vec3> values;      // 与蒙皮结果逐条对齐
+    std::size_t shared = 0;        // 被两个以上材质引用的顶点数
+};
+
+VertexColours material_colours(const ModelInstance &instance, std::size_t vertex_count) {
+    VertexColours out;
+    out.values.assign(vertex_count, Vec3{});
+    std::vector<int> owner(vertex_count, -1);
+    std::vector<char> counted(vertex_count, 0);
+    std::size_t at = 0;
+    for (std::size_t m = 0; m < instance.materials.size() && at < instance.indices.size(); m++) {
+        const Material &material = instance.materials[m];
+        const std::size_t declared = static_cast<std::size_t>(material.vertex_index_count);
+        const std::size_t end = at + (declared < instance.indices.size() - at ? declared
+                                                                             : instance.indices.size() - at);
+        const int slot = static_cast<int>(m);
+        for (; at < end; at++) {
+            const std::size_t vertex = instance.indices[at];
+            if (vertex >= vertex_count) continue;   // 越界索引是读入侧校验那一格的事，这里不造第二份判决
+            if (owner[vertex] < 0) {
+                owner[vertex] = slot;
+                out.values[vertex] =
+                    Vec3{material.diffuse.x, material.diffuse.y, material.diffuse.z};
+            } else if (owner[vertex] != slot && counted[vertex] == 0) {
+                counted[vertex] = 1;
+                out.shared += 1;
+            }
+        }
+    }
+    return out;
+}
+
+//   一行，按**模型**报一次（两个实例是同一份 PMX：按实例报会让同一件事出现两遍）。
+void note_shared_material_vertices(ViewportScene *scene) {
+    std::size_t shared = 0;
+    for (const ViewportInstanceData &data : scene->instances) {
+        if (data.shared_material_vertices > shared) shared = data.shared_material_vertices;
+    }
+    if (shared == 0) return;
+    scene->log.push_back("[WARN] viewport: material-shared-vertex: " + std::to_string(shared) +
+                         " vertices of this model are referenced by more than one material; each of them"
+                         " keeps the colour of the first material that references it (this is a PMX asset"
+                         " defect, said out loud here instead of silently picking one of the two colours)");
+}
+
 bool fill_instance_data(std::size_t index, const ModelInstance &instance,
                         const std::vector<Vec3> &positions, const std::vector<Vec3> &normals,
                         ViewportInstanceData *data, std::string *error) {
@@ -165,19 +214,24 @@ bool fill_instance_data(std::size_t index, const ModelInstance &instance,
     data->name = instance.name + " #" + std::to_string(index);
     data->transform = instance.transform;
     data->model_matrix = instance_matrix(instance.transform);
-    data->vertices.resize(positions.size() * kViewportVertexFloats);
+    const VertexColours colours = material_colours(instance, positions.size());
+    data->vertices.resize(positions.size() * cpu_render::kViewportVertexFloats);
     for (std::size_t v = 0; v < positions.size(); v++) {
-        float *out = data->vertices.data() + v * kViewportVertexFloats;
+        float *out = data->vertices.data() + v * cpu_render::kViewportVertexFloats;
         out[0] = positions[v].x;
         out[1] = positions[v].y;
         out[2] = positions[v].z;
         out[3] = normals[v].x;
         out[4] = normals[v].y;
         out[5] = normals[v].z;
+        out[6] = colours.values[v].x;
+        out[7] = colours.values[v].y;
+        out[8] = colours.values[v].z;
     }
     data->indices = instance.indices;
     data->vertex_count = positions.size();
     data->triangle_count = instance.indices.size() / 3;
+    data->shared_material_vertices = colours.shared;
     //   这两份内容摘要**不在这里算**：这是每一拍都要走的装配，而它们的读者只有"点名要这两枚值"
     //   的那两条路（--viewport-dump 与 gizmo 的证据）—— 谁要谁现算，值与这里那批字节逐位对应。
     return true;
@@ -382,6 +436,7 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
         scene.index_bytes += data.indices.size() * sizeof(std::uint32_t);
         scene.instances.push_back(std::move(data));
     }
+    note_shared_material_vertices(&scene);
 
     const SessionCamera session_camera =
         session_camera_at(camera_motion.camera_keyframes, camera_source,
@@ -416,9 +471,10 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
                         " aspect=" + json::number(scene.aspect) +
                         " camera_matrix_sha256=" + scene.camera_matrix_sha256 +
                         " (the viewport and the pick use the same session camera; this identity is the one reconciled against the pick)");
-    scene.log.push_back(std::string("[INFO] viewport: vertex format=") + kViewportVertexFormat +
-                        " stride=" + std::to_string(kViewportVertexStride) + " bytes, vertices " +
-                        std::to_string(scene.vertex_bytes / sizeof(float) / kViewportVertexFloats) +
+    scene.log.push_back(std::string("[INFO] viewport: vertex format=") +
+                        cpu_render::kViewportVertexFormat + " stride=" +
+                        std::to_string(cpu_render::kViewportVertexStride) + " bytes, vertices " +
+                        std::to_string(scene.vertex_bytes / sizeof(float) / cpu_render::kViewportVertexFloats) +
                         " + indices " + std::to_string(scene.index_bytes / sizeof(std::uint32_t)) +
                         " (" + std::to_string(scene.vertex_bytes) + " + " +
                         std::to_string(scene.index_bytes) + " bytes), identity=" + scene.identity);
@@ -437,8 +493,8 @@ std::string viewport_scene_json(const ViewportScene &scene, const ViewportSceneR
     out += "  \"frame\": " + json::integer(scene.frame) + ",\n";
     out += "  \"start_frame\": " + json::integer(scene.start_frame) + ",\n";
     out += "  \"aspect\": " + json::number(scene.aspect) + ",\n";
-    out += "  \"vertex_format\": " + json::quote(kViewportVertexFormat) + ",\n";
-    out += "  \"vertex_stride_bytes\": " + json::integer(kViewportVertexStride) + ",\n";
+    out += "  \"vertex_format\": " + json::quote(cpu_render::kViewportVertexFormat) + ",\n";
+    out += "  \"vertex_stride_bytes\": " + json::integer(cpu_render::kViewportVertexStride) + ",\n";
     out += "  \"instance_count\": " + json::integer(static_cast<long long>(scene.instances.size())) +
            ",\n";
     out += "  \"camera_source\": " + json::quote(scene.camera_source) + ",\n";
@@ -481,9 +537,9 @@ std::string viewport_scene_json(const ViewportScene &scene, const ViewportSceneR
         out += ", \"vertices\": [";
         for (std::size_t v = 0; v < data.vertex_count && v < limit; v++) {
             if (v != 0) out += ",";
-            const float *value = data.vertices.data() + v * kViewportVertexFloats;
+            const float *value = data.vertices.data() + v * cpu_render::kViewportVertexFloats;
             out += "[";
-            for (int k = 0; k < kViewportVertexFloats; k++) {
+            for (int k = 0; k < cpu_render::kViewportVertexFloats; k++) {
                 if (k != 0) out += ",";
                 out += json::number(value[k]);
             }
@@ -556,6 +612,7 @@ ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &reque
         scene.index_bytes += data.indices.size() * sizeof(std::uint32_t);
         scene.instances.push_back(std::move(data));
     }
+    note_shared_material_vertices(&scene);
 
     const SessionCamera camera = session.camera_at(static_cast<FrameIndex>(request.frame));
     fill_camera(&scene, camera, scene.aspect);
@@ -578,7 +635,7 @@ ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &reque
                         (scene.camera_from_track ? "true" : "false") + " aspect=" +
                         json::number(scene.aspect) + " camera_matrix_sha256=" + scene.camera_matrix_sha256);
     scene.log.push_back("[INFO] viewport(session): vertices " +
-                        std::to_string(scene.vertex_bytes / sizeof(float) / kViewportVertexFloats) +
+                        std::to_string(scene.vertex_bytes / sizeof(float) / cpu_render::kViewportVertexFloats) +
                         " + indices " + std::to_string(scene.index_bytes / sizeof(std::uint32_t)) + " (" +
                         std::to_string(scene.vertex_bytes) + " + " + std::to_string(scene.index_bytes) +
                         " bytes), identity=" + scene.identity);

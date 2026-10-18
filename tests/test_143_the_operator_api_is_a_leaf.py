@@ -238,10 +238,23 @@ def reader_table():
     }
 
 
+def non_reader_table():
+    """src/ 之下**不**链叶子的那些库，以及它们为什么不需要算子 API（同一张表的另一列，两向判）。
+
+    它们不是"漏了"，而是"这一层不说算子"：判据照样把它们钉住 —— 它们必须真的**没有**那条边，
+    因为一条多余的边会把算子 API 拖进一个不认识算子的层里。
+    """
+    return {
+        "src\cpu_render\mmdm_cpu_render.lib":
+            "交错顶点格式那一处声明（位置 / 法线 / 材质色的九个 float 与那句格式文本）：它命名不了任何算子，也不该认识",
+    }
+
+
 def reader_problems(table):
-    """单向那一半：上面那张表里的每一个库都链叶子，而 src/ 里没有别的库。-> [问题]"""
+    """单向那一半：上面那张表里的每一个库都链叶子，写明"不链"的那些一条边都没有，且 src/ 里没有别的库。"""
     problems = []
     readers = reader_table()
+    non_readers = non_reader_table()
     for name in sorted(table):
         deps = table[name]
         if name == LEAF:
@@ -251,6 +264,12 @@ def reader_problems(table):
                 problems.append("%s links the operator API library back, and the operator API library links %s:"
                                 " that is the cycle this ticket removed (the leaf has to be able to read core)"
                                 % (name, name))
+            continue
+        if name in non_readers:
+            if LEAF in deps:
+                problems.append("%s is written down as a library that names no operator, yet it links the operator"
+                                " API library (%s): a layer that names no operator has no business holding that edge"
+                                % (name, non_readers[name]))
             continue
         if name not in readers:
             problems.append("%s is not in this criterion's table of libraries that link the operator API library"
@@ -265,6 +284,10 @@ def reader_problems(table):
         if name not in table:
             problems.append("%s, which this criterion says links the operator API library, is not in the build graph"
                             " at all (is the table stale?)" % name)
+    for name in sorted(non_readers):
+        if name not in table:
+            problems.append("%s, which this criterion says names no operator, is not in the build graph at all"
+                            " (is the table stale?)" % name)
     return problems
 
 
@@ -391,7 +414,7 @@ class EveryLibraryDependsOnTheLeafTest(unittest.TestCase):
         problems = reader_problems(self.libraries)
         self.assertEqual(problems, [], "\n".join(problems))
         #   正控：这张表真的读到了东西（否则上面那句"没问题"是空转的）。
-        for name in sorted(reader_table()) + [LEAF, LEAF_ONLY_DEPENDENCY]:
+        for name in sorted(reader_table()) + sorted(non_reader_table()) + [LEAF, LEAF_ONLY_DEPENDENCY]:
             self.assertIn(name, self.libraries, "the build graph has no link line for %s" % name)
         self.assertGreaterEqual(len(self.libraries), 12,
                                 "only %d src libraries were read: this reading is walking almost nothing"
@@ -424,7 +447,16 @@ class EveryLibraryDependsOnTheLeafTest(unittest.TestCase):
         self.assertTrue(problems, "a core that links the leaf back is still green")
         self.assertIn("cycle", "\n".join(problems), "\n".join(problems))
 
-    def test_05_an_empty_graph_is_red(self):
+    def test_05_a_library_that_says_it_names_no_operator_must_not_link_the_leaf(self):
+        """反证：把那条多出来的边塞进"不链叶子"那一层（算子 API 被拖进一个不认识算子的层）。"""
+        doctored = dict(self.libraries)
+        layer = sorted(non_reader_table())[0]
+        doctored[layer] = list(doctored.get(layer, [])) + [LEAF]
+        problems = reader_problems(doctored)
+        self.assertTrue(problems, "a layer that names no operator but links the leaf is still green")
+        self.assertIn(layer.split("\\")[-1], "\n".join(problems), "\n".join(problems))
+
+    def test_06_an_empty_graph_is_red(self):
         """空图不是"没问题"：那样这条判据什么都没判。"""
         problems = reader_problems({})
         joined = "\n".join(problems)

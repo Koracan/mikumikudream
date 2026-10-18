@@ -351,6 +351,12 @@ WINDOW_COLD_START_BUDGETS = {
         " own session). Two launches is the minimum: the port's fixtures and the console's own session cannot be the"
         " same process (the frame digest no longer needs a launch of its own), and every criterion reads those runs'"
         " own numbers"),
+    "test_149_material_colours_in_the_vertex_stream": (1, "the material colour of the vertex stream: ONE"
+        " window, and it is the only arm that needs one (the picture: two materials of one model land as"
+        " two different colours). That one launch runs window_probe with two ops (open the model, open the"
+        " motion) and writes the window as a PNG, so every pixel reading of this module is that one run's."
+        " The other three criteria are the assembly's own reading (viewport_dump), an operator of the"
+        " command line program, which starts no window at all"),
     "test_122_the_beat_clock_keeps_its_schedule": (1, "the beat clock after the window thread was held: ONE"
         " **real-display** control port carries **both** tiers (3 s and 6 s) -- the thing that holds the window"
         " thread is a script run on that window's own thread (a run_script with a time.sleep in it, the same"
@@ -488,6 +494,12 @@ WINDOW_HOST_REASONS = {
     "test_118_the_packaged_texts_say_which_copy": "[packaged-artifact] the three texts it judges are the ones the packager renders from the **window program's** machine-readable exit (tools/pack_portable.py's packaged_api_exit); every reading is those rendered bytes against that exit and against the closed set it declares -- so the launch behind them is the program whose exit ships with the package. The examples and the control host of this module are mmdm.exe runs and cost this row no window",
     "test_119_nothing_replays_unless_named_in_real_time": "[window-run] what it judges is the shape of the answer itself: every command of the small script is one request and the phase bracket is taken around exactly that request (ONE REQUEST PER COMMAND) - and that answer is only obtainable in the window run",
     "test_121_the_digest_operator": "[window-run] two launches: one offscreen window of that program whose whole string is run_script requests, and one window probe that runs the console face on its own session - the two faces cannot be one process, and each criterion reads its own launch's answers. The frame digest's own reading is an operator of the command line program and costs this row no window",
+    "test_149_material_colours_in_the_vertex_stream": "[window-run] the one reading that needs a window is"
+        " the picture itself: the window program's probe opens the two-material fixture and writes that"
+        " window as a PNG, and the criterion samples two clusters of pixels out of that one run to see that"
+        " the two materials of ONE model really land as two different colours - a host with no window has"
+        " no picture to write. The other three criteria read the assembly's own reading (viewport_dump, an"
+        " operator of the command line program) and cost this row no window",
     "test_122_the_beat_clock_keeps_its_schedule": "[window-run] the whole reading is one **real-display** control port whose window thread is held by a run_script (two tiers on one and the same clock), and the widgets block carries the clock's own two numbers",
     "test_124_session_actions_are_operators": "[window-run] three launches: the window program's script entry (the mmdm module builds the interaction context out of that session binding), one offscreen window of that same program whose port refuses the two window actions by name, and its own machine-readable exit. What is judged is what that program's own operator face answers, not a host question; and the operator table itself exists only inside each front end (which of them has the window actions is a link-time fact), so the two exits have to be read in their own processes",
     "test_126_the_account_and_the_front_end_record": "[window-run] three launches: one window probe drives the string and reads the live status-bar cell (the account and record deltas, the summary counts), one offscreen window of that same program whose port answers run_script (the account's slice in the run answer) and one run_operator for the count, and one more window probe drives the host face's own fifteen ops (the six view-state ones and the nine bookkeeping ones, ticket 06) - those columns are read off the probe's own op-by-op cells, which only that program prints, and that op string cannot be folded into the first probe (it has to stay the green string whose counter is one line per op). Every counter-proof of this module is arithmetic over those readings and starts no window at all",
