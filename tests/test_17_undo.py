@@ -49,7 +49,7 @@ PENDULUM_PMX = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.p
 PENDULUM_VMD = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.vmd")
 
 PENDULUM_EDIT_DIGEST_AFTER_TICKET_17 = \
-    "fbe5cec3ec6f6fa91ff14dd10ac0b62dda30e1a67e4c3d8596e6cb7292f7e4f4"
+    "63cca7573588c7768c9a6098b0d6a9bbc89baea19ad0eb6d4c4caa5fab5c4bbd"
 
 INJECTIONS = ("MMDM_EDIT_BYPASS", "MMDM_RESTORE_BYPASS", "MMDM_TIMELINE_WRITE_EDIT",
               "MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_CACHE_CORRUPT",

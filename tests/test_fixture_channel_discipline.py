@@ -402,8 +402,9 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
             self.assertIn("| assets/fixtures/" + name + " |", readme, "the README list has no " + name)
             self.assertIn(TICK + "assets/fixtures/" + name + TICK, readme,
                           "the README known-violations list has no " + name)
-        self.assertIn("| assets/fixtures/camera-only.vmd |", readme)
-        self.assertIn("**合法**", readme)
+        self.assertIn("| assets/fixtures/camera-only.vmd | camera_motion |", readme,
+                      "the camera-only row has to say which class it is (that is what tells a legal camera motion "
+                      "apart from a model motion that drags camera frames along)")
 
 
 if __name__ == "__main__":

@@ -42,7 +42,6 @@ std::string path_join(const std::string& dir, const std::string& name) {
 struct ManifestEntry {
     std::string logical_path;
     std::string kind;  // pmx / vmd
-    std::string purpose;
     std::string serves;
     std::string counts_json;
     std::string key_frames_json;
@@ -50,7 +49,6 @@ struct ManifestEntry {
     std::vector<VmdSegment> tracks;
     VmdSegment measures = VmdSegment::kNone;
     std::string pollution;
-    std::vector<std::string> notes;
     std::string sha256;
 };
 
@@ -59,12 +57,10 @@ struct AffectedRow {
     std::string kind;       // 声明的类（model_motion / camera_motion）—— 违规与合法一眼可分
     std::string camera;     // 相机段本身，如 "3 帧 [0, 15, 30]"
     std::string blocked;    // 被相机段挡住的段（真实 MMD 读不到它）
-    std::string pollution;  // 空 = 合法（相机动作：相机段之后没有任何段），非空 = 登记在案的已知违规
 };
 
 struct MalformedEntry {
     std::string file_name;
-    std::string purpose;
     std::string expect;  // parse-error / semantic-problem
     std::string observed;
 };
@@ -166,7 +162,6 @@ std::vector<MalformedFixture> make_malformed() {
             const std::size_t cut = layout.bones + 20;
             MalformedFixture f;
             f.entry.file_name = "truncated-bone.pmx";
-            f.entry.purpose = "截断的 PMX：在骨骼段中间断掉，解析器必须报出「需要 N 字节但只剩 M」";
             f.entry.expect = "parse-error";
             f.bytes.assign(bytes.begin(), bytes.begin() + std::ptrdiff_t(cut < bytes.size() ? cut : bytes.size()));
             out.push_back(f);
@@ -177,7 +172,6 @@ std::vector<MalformedFixture> make_malformed() {
         io::PmxFile model;
         model.model_name = "不正剛体参照";
         model.model_name_en = "bad-bone-ref";
-        model.model_comment = "用途：畸形样机 —— 刚体指向不存在的骨骼，校验器必须报语义错误";
         model.setting.bone_index_size = 2;
         model.bones.push_back(io::PmxBone{});
         model.bones.back().name = "全ての親";
@@ -219,7 +213,6 @@ std::vector<MalformedFixture> make_malformed() {
         if (io::write_pmx_bytes(model, bytes, &err, nullptr)) {
             MalformedFixture f;
             f.entry.file_name = "bad-bone-ref.pmx";
-            f.entry.purpose = "骨骼索引越界的 PMX：刚体指向不存在的骨骼，结构合法但语义非法";
             f.entry.expect = "semantic-problem";
             f.bytes = bytes;
             out.push_back(f);
@@ -236,8 +229,6 @@ std::vector<MalformedFixture> make_malformed() {
             if (bytes.size() > material_index_size_offset) {
                 MalformedFixture f;
                 f.entry.file_name = "width-mismatch.pmx";
-                f.entry.purpose = "头部声明与字段宽度不一致的 PMX：material_index_size 改成 4，"
-                                  "而软体段的材质索引只有 1 字节";
                 f.entry.expect = "parse-error";
                 bytes[material_index_size_offset] = 4;
                 f.bytes = bytes;
@@ -259,7 +250,6 @@ std::vector<MalformedFixture> make_malformed() {
             if (offset + 1 < bytes.size()) {
                 MalformedFixture f;
                 f.entry.file_name = "old-soft-body-width-bug.pmx";
-                f.entry.purpose = "票 02 修复前的缺陷形状：头部声明 material_index 1 字节、实际写了 4 字节（回归锁）";
                 f.entry.expect = "parse-error";
                 bytes.insert(bytes.begin() + std::ptrdiff_t(offset + 1), 3, 0);
                 f.bytes = bytes;
@@ -290,7 +280,6 @@ std::vector<MalformedFixture> make_malformed() {
             }
             MalformedFixture f;
             f.entry.file_name = "bad-vmd-counts.vmd";
-            f.entry.purpose = "帧数与实际字节不符的 VMD：骨骼键数写成 10，实际只有 4 键的数据";
             f.entry.expect = "parse-error";
             f.bytes = bytes;
             out.push_back(f);
@@ -450,7 +439,6 @@ std::string manifest_json(const std::vector<ManifestEntry>& entries, const std::
         out += "    {\n";
         out += "      \"path\": " + quote(escape_json(e.logical_path)) + ",\n";
         out += "      \"kind\": " + quote(e.kind) + ",\n";
-        out += "      \"purpose\": " + quote(escape_json(e.purpose)) + ",\n";
         out += "      \"serves\": " + quote(e.serves) + ",\n";
         out += "      \"counts\": " + e.counts_json + ",\n";
         out += "      \"key_frames\": " + e.key_frames_json + ",\n";
@@ -469,9 +457,6 @@ std::string manifest_json(const std::vector<ManifestEntry>& entries, const std::
                 out += "      },\n";
             }
         }
-        out += "      \"notes\": [";
-        for (std::size_t n = 0; n < e.notes.size(); ++n) out += (n == 0 ? "" : ", ") + quote(escape_json(e.notes[n]));
-        out += "],\n";
         out += "      \"sha256\": " + quote(e.sha256) + "\n";
         out += std::string("    }") + (i + 1 == entries.size() ? "" : ",") + "\n";
     }
@@ -481,7 +466,6 @@ std::string manifest_json(const std::vector<ManifestEntry>& entries, const std::
         const MalformedEntry& e = malformed[i];
         out += "    {\n";
         out += "      \"path\": " + quote(std::string(kLogicalPrefix) + "malformed/" + e.file_name) + ",\n";
-        out += "      \"purpose\": " + quote(escape_json(e.purpose)) + ",\n";
         out += "      \"expected\": " + quote(e.expect) + ",\n";
         out += "      \"observed\": " + quote(escape_json(e.observed)) + "\n";
         out += std::string("    }") + (i + 1 == malformed.size() ? "" : ",") + "\n";
@@ -514,19 +498,13 @@ std::string discipline_md(const std::vector<ManifestEntry>& entries, const std::
     out += "都在这里，一眼可分。违规的那些就是「模型动作里带相机帧」的混装，它们的字节被 manifest 与\n";
     out += "**已入库的真值 provenance** 钉着，重造会同时动 manifest 与 provenance ⇒ 本轮**登记而不重造**\n";
     out += "（要不要重造由 tech lead 定）。**新样机不再允许这么写**：生成器会当场失败。\n\n";
-    out += "| 文件 | 类 | 相机段 | 被相机段挡住的段（真实 MMD 读不到） | 记账 |\n|---|---|---|---|---|\n";
+    out += "| 文件 | 类 | 相机段 | 被相机段挡住的段（真实 MMD 读不到） |\n|---|---|---|---|\n";
     for (const AffectedRow& row : affected) {
-        const FrozenAnchor* anchor = row.pollution.empty() ? nullptr : find_frozen_anchor(row.path);
-        out += "| " + row.path + " | " + row.kind + " | " + row.camera + " | " + row.blocked + " | " +
-               (row.pollution.empty()
-                    ? std::string("**合法**（相机动作单独成文件：骨/形态/IK 段都为空，相机段之后也没有别的段）")
-                    : "**已知违规**（历史负例、按冻结值锚定）：" + row.pollution + "；冻结 sha256 " +
-                          (anchor != nullptr ? std::string("`") + anchor->sha256 + "`" : std::string("**缺失**")) ) +
-               " |\n";
+        out += "| " + row.path + " | " + row.kind + " | " + row.camera + " | " + row.blocked + " |\n";
     }
     out += "\n### 冻结值锚定：这 9 份是**历史负例**，不是模板（票 26）\n\n";
-    out += "上表里标着**已知违规**的那些（7 份老样机 + `ik-toggle-on.vmd` / `ik-toggle-off.vmd`）的字节**不许变**，\n";
-    out += "判据是**按值锚定**、不是「等于生成器的输出」：\n\n";
+    out += "上表里那些 model_motion 带相机段的（7 份老样机 + `ik-toggle-on.vmd` / `ik-toggle-off.vmd`）是**已知违规**，\n";
+    out += "它们的字节**不许变**，判据是**按值锚定**、不是「等于生成器的输出」：\n\n";
     out += "* 它们的字节是**当时真正喂给 MMD 的字节** —— sha256 同时被 manifest 的 `pollution.frozen_sha256`\n";
     out += "  与已入库的真值 provenance（`assets/oracle/**/provenance.json`）钉着。重造会断掉「真值 ↔ 它当时\n";
     out += "  消费的输入」这条链；而且「相机段的**内容**是否也参与决定 MMD 的读取行为」至今**没有定论**\n";
@@ -568,25 +546,23 @@ std::string readme_md(const std::vector<ManifestEntry>& entries, const std::vect
     std::string out;
     out += "# 测试样机（自动生成，勿手改）\n\n";
     out += "由 mmdm generate_fixtures --output-dir assets/fixtures 生成：幂等、确定性\n";
-    out += "（同一输入 → 逐位相同的字节）。每个 PMX 的用途也写在它的 comment 字段里；\n";
-    out += "VMD 没有注释字段，所以用途只在这里和 manifest.json 里。\n\n";
+    out += "（同一输入 → 逐位相同的字节）。这张表只记从**字节**读出来的事实（类型、计数、关键帧、\n";
+    out += "通道声明与冻结值）；描述性的说明不进产物、也不进这张表。\n\n";
     out += "样机都是自造的极小模型（顶点几十、骨骼 ≤ 12、刚体 ≤ 6），不含任何第三方 EULA 资产，\n";
     out += "因此可以进仓库（ADR-0005 的「模型资产不进仓库」说的是作者 EULA 的第三方资产）。\n\n";
     out += discipline_md(entries, affected);
     out += "## 全部样机\n\n";
-    out += "| 文件 | 类型 | 用途 | 服务票 | 计数 | 关键帧（bone/morph/camera/ik） | 备注 |\n";
-    out += "|---|---|---|---|---|---|---|\n";
+    out += "| 文件 | 类型 | 服务票 | 计数 | 关键帧（bone/morph/camera/ik） |\n";
+    out += "|---|---|---|---|---|\n";
     for (const ManifestEntry& e : entries) {
-        std::string note_text;
-        for (std::size_t n = 0; n < e.notes.size(); ++n) note_text += (n == 0 ? "" : "; ") + e.notes[n];
         const std::string kind_text =
             e.kind == "vmd" ? std::string("vmd(") + vmd_kind_name(e.vmd_kind) + ")" : e.kind;
-        out += "| " + e.logical_path + " | " + kind_text + " | " + e.purpose + " | " + e.serves + " | " +
-               e.counts_json + " | " + e.key_frames_json + " | " + note_text + " |\n";
+        out += "| " + e.logical_path + " | " + kind_text + " | " + e.serves + " | " +
+               e.counts_json + " | " + e.key_frames_json + " |\n";
     }
-    out += "\n## 畸变样本（触发解析失败与警告路径）\n\n| 文件 | 用途 | 校验器期望 | 实测 |\n|---|---|---|---|\n";
+    out += "\n## 畸变样本（触发解析失败与警告路径）\n\n| 文件 | 校验器期望 | 实测 |\n|---|---|---|\n";
     for (const MalformedEntry& e : malformed) {
-        out += "| " + std::string(kLogicalPrefix) + "malformed/" + e.file_name + " | " + e.purpose + " | " + e.expect +
+        out += "| " + std::string(kLogicalPrefix) + "malformed/" + e.file_name + " | " + e.expect +
                " | " + (e.observed.empty() ? std::string("-") : e.observed) + " |\n";
     }
     return out;
@@ -657,11 +633,10 @@ Operator make_generate_fixtures_operator() {
                                                                    "(registered " + anchor->sha256 + ", this time " + fresh_sha256 +
                                                                    ") -- a registered historical violation is anchored by value and never regenerated"));
             }
-            entries.push_back(ManifestEntry{std::string(kLogicalPrefix) + name, "vmd", fixture.purpose,
-                                            fixture.serves, vmd_counts_json(fixture.vmd),
+            entries.push_back(ManifestEntry{std::string(kLogicalPrefix) + name, "vmd", fixture.serves,
+                                            vmd_counts_json(fixture.vmd),
                                             vmd_key_frames_json(fixture.vmd), fixture.vmd_kind, tracks,
-                                            fixture.measures, fixture.known_pollution, fixture.notes,
-                                            fresh_sha256});
+                                            fixture.measures, fixture.known_pollution, fresh_sha256});
             bool has_camera = false;
             for (VmdSegment segment : tracks)
                 if (segment == VmdSegment::kCamera) has_camera = true;
@@ -671,7 +646,7 @@ Operator make_generate_fixtures_operator() {
                 affected.push_back(AffectedRow{std::string(kLogicalPrefix) + name,
                                                vmd_kind_name(fixture.vmd_kind),
                                                std::to_string(frames.size()) + " 帧 " + frame_list(frames),
-                                               blocked_by_camera_text(fixture.vmd), fixture.known_pollution});
+                                               blocked_by_camera_text(fixture.vmd)});
             }
             verify_vmd_file(path, "fixtures/" + name, fixture.vmd, &result);
         };
@@ -691,10 +666,10 @@ Operator make_generate_fixtures_operator() {
             } else {
                 std::vector<std::uint8_t> bytes;
                 read_file_bytes(pmx_path, bytes, nullptr);
-                entries.push_back(ManifestEntry{std::string(kLogicalPrefix) + pmx_name, "pmx", fixture.purpose,
-                                                fixture.serves, counts_json(counts_of(fixture.pmx)), "{}",
+                entries.push_back(ManifestEntry{std::string(kLogicalPrefix) + pmx_name, "pmx", fixture.serves,
+                                                counts_json(counts_of(fixture.pmx)), "{}",
                                                 VmdKind::kModelMotion, {}, VmdSegment::kNone, std::string(),
-                                                fixture.notes, sha256_hex(bytes)});
+                                                sha256_hex(bytes)});
                 verify_pmx_file(pmx_path, "fixtures/" + pmx_name, fixture.pmx, counts_of(fixture.pmx), &result);
             }
 
@@ -707,10 +682,10 @@ Operator make_generate_fixtures_operator() {
                 } else {
                     std::vector<std::uint8_t> bytes;
                     read_file_bytes(path, bytes, nullptr);
-                    entries.push_back(ManifestEntry{std::string(kLogicalPrefix) + name, "pmx", fixture.purpose,
-                                                    fixture.serves, counts_json(counts_of(fixture.pmx_second)), "{}",
+                    entries.push_back(ManifestEntry{std::string(kLogicalPrefix) + name, "pmx", fixture.serves,
+                                                    counts_json(counts_of(fixture.pmx_second)), "{}",
                                                     VmdKind::kModelMotion, {}, VmdSegment::kNone, std::string(),
-                                                    fixture.notes, sha256_hex(bytes)});
+                                                    sha256_hex(bytes)});
                     verify_pmx_file(path, "fixtures/" + name, fixture.pmx_second, counts_of(fixture.pmx_second),
                                     &result);
                 }

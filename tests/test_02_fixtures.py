@@ -349,7 +349,6 @@ class FixtureGenerationTest(unittest.TestCase):
                 self.assertEqual(64, len(value), "the frozen sha256 of " + rel + " has the wrong length")
                 self.assertTrue(pollution.get("note"), rel + ": its pollution does not state a reason (note is empty)")
             self.assertIn("counts", entry)
-            self.assertTrue(entry["purpose"], rel + " has no purpose statement")
         for entry in manifest["malformed"]:
             rel = "malformed/" + entry["path"].rsplit("/", 1)[1]
             self.assertTrue(os.path.isfile(os.path.join(self.out_a, rel)), "the distorted file the manifest mentions does not exist")

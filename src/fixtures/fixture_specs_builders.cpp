@@ -125,6 +125,9 @@ io::PmxMorphVertexOffset vtx_offset(std::int32_t index, float x, float y, float 
 
 constexpr float kFixtureMorphOffset = 0.05f;
 
+//   每份样机都必须有 >= 1 个顶点形态 + 一个 表情 表示枠（元素数 == 形态数）：真实 MMD 9.32 对
+//   「0 形态 + 只有 Root 一个表示枠」的模型会在模型信息对话框之后挂住几秒然后退出（实测；
+//   mmd_tools 独立导出的同形状文件一样崩）。这是模型**内容完整性**的问题，不是编码问题。
 void add_test_vertex_morph(io::PmxFile& model) {
     io::PmxMorph morph;
     morph.name = kFixtureMorphName;
@@ -158,7 +161,7 @@ std::string original_bone_name(const io::PmxFile& model, const std::string& name
 }
 
 std::string legacy_camera_violation_with_ik() {
-    return std::string(kLegacyCameraViolation) + "；本份的 IK 段在相机段之后 ⇒ 真实 MMD 读不到它";
+    return std::string(kLegacyCameraViolation) + ", and the IK segment sits after it, so real MMD never reads it";
 }
 
 void add_camera_track(io::VmdFile& vmd, std::uint32_t last_frame) {

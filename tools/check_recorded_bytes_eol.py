@@ -79,7 +79,7 @@ RECORDED = [
              "verdict about the machine, not about the code"),
     dict(pattern="tools/**", expect="lf",
          why="tools/check_cjk_literals.py and tools/cjk_literal_allowlist.jsonl (ticket 23) are here: that "
-             "registry records the exact text of 715 literals, so this tree is a recorded side too. "
+             "registry records the exact text of every CJK literal under src/, so this tree is a recorded side too. "
              "tools/saba_harness/** keeps its own crlf rule (PER_FILE below)"),
     dict(pattern="scripts/**", expect="lf",
          why="scripts/h2_compare.py compares the ground-truth byte stream verbatim and "

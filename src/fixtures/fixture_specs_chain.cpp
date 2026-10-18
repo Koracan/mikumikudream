@@ -51,19 +51,13 @@ io::VmdFile pinned_start_motion(const std::string& model_name, const std::string
 Fixture make_chain_pinned() {
     Fixture f;
     f.id = "chain-pinned";
-    f.purpose = "关节平移锁死的多节链（4 节刚体，零宽平移限位盒 + 角限位 ±15 度 / ±3 度 + 角刚度 100）"
-                "从一颗随骨刚体（模式 0）垂下；动作把整条链的起始姿态绕 X 转 180 度（起始姿态 != 静置）。"
-                "判据：每个关节连接的两体不许离开各自的限位盒";
     f.serves = "72";
-    f.notes.push_back("这条链的两体间距只由关节的平移限位盒决定（lo == hi == 0 ⇒ 钉死），所以"
-                      "「两体在关节坐标系里相对**起始帧姿态**的平移」就是约束的越界量（零点不是静置）："
-                      "起点姿态 = 静置时最坏越界 0.215 单位（profile 的软约束余量），起点转 180 度后"
-                      "第 120 帧最坏越界 47.95 单位、全程峰值 62.03 单位。"
-                      "动作只有首末两个键且同值（姿态保持不动），所以触发的是起始姿态本身。");
+    //   这条链的两体间距只由关节的平移限位盒决定（lo == hi == 0 ⇒ 钉死），所以「两体在关节坐标系里
+    //   相对**起始帧姿态**的平移」就是约束的越界量（零点不是静置）。动作只有首末两个键且同值
+    //   （姿态保持不动）⇒ 触发的是起始姿态本身。
     io::PmxFile& m = f.pmx;
     m.model_name = "ピン留め鎖";
     m.model_name_en = f.id;
-    m.model_comment = "用途：" + f.purpose;
     m.setting.bone_index_size = 1;
     m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
     m.bones.push_back(make_bone("アンカー", "anchor", 0, 0.0f, 3.0f, 0.0f));
@@ -77,7 +71,6 @@ Fixture make_chain_pinned() {
     add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
     add_test_vertex_morph(m);
     add_root_frame(m, true);
-    f.notes.push_back(kMorphNote);
     io::PmxRigidBody anchor;
     anchor.name = "アンカー";
     anchor.name_en = "anchor";
@@ -154,19 +147,13 @@ Fixture make_chain_pinned() {
 Fixture make_chain_hang_under_bend(const std::string& id, io::PmxPhysicsMode link_mode) {
     Fixture f;
     f.id = id;
-    f.purpose = "mode 2 的链挂在会弯的父骨下：父骨被动作静态绕 X 转 90 度，5 节自由链（球关节 P2P，"
-                "没有角限位）必须真的随物理动起来并垂到正下方。控制臂是同形状的另一份，只把"
-                "链刚体的模式字节从 2 换成 1";
     f.serves = "76";
-    f.notes.push_back("链刚体的模式字节是本对样机的**唯一**自变量（两份 PMX 只差那 5 个字节、值 1<->2），"
-                      "判据因此能把「mode 2 的位置被钉住」从「物理没跑」里分出来：模式 1 那一份在同一条"
-                      "判据、同一个 profile、同一个帧窗口上是绿的。"
-                      "FK 那一跑（--physics off）的方向是可算的：父骨绕 X 转 90 度 ⇒ 链上每节"
-                      "「自己 - 父骨」都指向 -Z，与正下方夹角恰好 90.0 度。");
+    //   链刚体的模式字节是本对样机的**唯一**自变量（两份 PMX 只差那 5 个字节、值 1<->2），判据因此能把
+    //   「mode 2 的位置被钉住」从「物理没跑」里分出来。FK 那一跑（--physics off）的方向是可算的：
+    //   父骨绕 X 转 90 度 ⇒ 链上每节「自己 - 父骨」都指向 -Z，与正下方夹角恰好 90.0 度。
     io::PmxFile& m = f.pmx;
     m.model_name = "垂れ鎖";
     m.model_name_en = "chain-hang-under-bend";   // 两份故意同名：这样两份 PMX 的字节差**只有**那 5 个模式字节
-    m.model_comment = "用途：" + f.purpose;
     m.setting.bone_index_size = 1;
     m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
     m.bones.push_back(make_bone("親", "parent", 0, 0.0f, 3.0f, 0.0f));
@@ -180,7 +167,6 @@ Fixture make_chain_hang_under_bend(const std::string& id, io::PmxPhysicsMode lin
     add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
     add_test_vertex_morph(m);
     add_root_frame(m, true);
-    f.notes.push_back(kMorphNote);
     io::PmxRigidBody anchor;
     anchor.name = "アンカー";
     anchor.name_en = "anchor";
@@ -251,31 +237,17 @@ Fixture make_chain_hang_under_bend(const std::string& id, io::PmxPhysicsMode lin
 Fixture make_append_physics_host() {
     Fixture f;
     f.id = "append-physics-host";
-    f.purpose = "an append parent that is itself written back: a mode-2 rigid body host bone is also the append "
-                "parent of a move-append child (ratio 1.0) and of a rotation-append child (ratio 0.6), and neither "
-                "child carries a key of its own in the source motion";
     f.serves = "bake fidelity";
-    f.notes.push_back("the shape this sample exists for: the append source (the host bone) is itself written back by "
-                      "the physics, so the animation channel the truth pass reads and the key the product carries "
-                      "are two different numbers -- which is the only way an append amount can come out wrong");
-    f.notes.push_back("the host bone is driven by a mode-2 rigid body (physics + bone position alignment), so the "
-                      "physics writes the ROTATION back and leaves the position on the bone chain; the host's own "
-                      "motion is a +0.05/frame translation and a +3 deg/frame rotation, both dense");
-    f.notes.push_back("the joint is a ball (P2P) between a static anchor that follows the root bone and the host's "
-                      "body, so the host really swings (it starts horizontal and hangs down) instead of sitting "
-                      "still; a still physical pose and 'the physics did not run' are indistinguishable");
-    f.notes.push_back("the two append children have no key at all in the source motion: the append amount is the "
-                      "only input that moves them, so a wrong append amount shows up as their world matrices");
-    f.notes.push_back("every bone name is at most 15 bytes: the VMD bone-name field is 15 bytes wide, so a longer "
-                      "name cannot be referenced by a motion at all (a key written under a truncated name is inert)");
-    f.notes.push_back("there is a second host arm (mode 1, physics) with the same two children: a mode-2 body writes "
-                      "back the ROTATION only (the position stays on the bone chain), so the append's translation "
-                      "branch is only written back by a mode-1 body -- without that arm the translation half of the "
-                      "append source would be unjudged");
+    //   形状：一根 mode-2 刚体宿主骨**同时**是两根付与子的付与親（移动付与 1.0 与 回転付与 0.6），而两根
+    //   付与子自己的动作里**一个键都没有** ⇒ 付与量是它们身上唯一的输入。宿主骨的朝向由物理写回，所以
+    //   「动画通道读到的」与「产物键里的」是两个数 —— 付与量算错只有这样才能现形。
+    //   球关节（P2P）接一颗随根骨的静置锚体：宿主骨真的摆起来（初始水平、垂下来），而不是原地不动。
+    //   第二根宿主骨（mode 1）带同样的两根付与子：模式 2 只写回**旋转**（位置留在骨链上），付与的平移那
+    //   一支只有 mode-1 刚体才写回 —— 少了这一臂，付与源的平移那一半就没有载体。
+    //   每根骨名都在 15 字节以内：VMD 的骨名字段就 15 字节宽，更长的名字根本无法被动作引用。
     io::PmxFile& m = f.pmx;
     m.model_name = "AppendPhysicsHost";
     m.model_name_en = f.id;
-    m.model_comment = "purpose: " + f.purpose;
     m.setting.bone_index_size = 1;
     m.setting.rigidbody_index_size = 1;
     m.bones.push_back(make_bone("root", "root", -1, 0.0f, 0.0f, 0.0f));
@@ -308,7 +280,6 @@ Fixture make_append_physics_host() {
     add_material(m, "material0", static_cast<std::int32_t>(m.indices.size()));
     add_test_vertex_morph(m);
     add_root_frame(m, true);
-    f.notes.push_back(kMorphNote);
     // 静置锚体（模式 0 = 跟着骨走）：球心落在宿主骨的原点上，与宿主骨那根摆的球关节一起把它钉在支点上。
     io::PmxRigidBody anchor;
     anchor.name = "anchor";

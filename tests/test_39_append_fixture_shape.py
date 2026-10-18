@@ -409,8 +409,6 @@ class AppendFixtureShapeTest(unittest.TestCase):
             self.assertEqual(kind, entry["kind"], name)
             self.assertEqual("", entry.get("pollution", ""), name + " is a new sample, it must not carry pollution")
             self.assertEqual(sha256_of(data), entry["sha256"], name + ": the manifest sha256 disagrees with the actual bytes")
-            self.assertTrue(entry["purpose"], name + " has no purpose")
-            self.assertTrue(entry["notes"], name + " has no notes")
         vmd_entry = entries["append-keys.vmd"]
         self.assertEqual("model_motion", vmd_entry["vmd_kind"])
         self.assertEqual(["bone"], vmd_entry["tracks"], "this one has only the bone key section (0 camera / 0 lighting / 0 IK)")

@@ -93,24 +93,13 @@ io::VmdFile make_translation_motion(const std::string& model_name, const std::st
 Fixture make_single_body_drop() {
     Fixture f;
     f.id = "single-body-drop";
-    f.purpose = "单刚体下落：地面刚体（模式 0，随根骨刚性平移、在**骨架参照系**内静止）+ 1 动态刚体（模式 1）"
-                "+ 物理骨骼，检验重力/落地/阻尼与固定步长推进；动作是整机竖直纯平移（向上 0.7 单位/秒，无旋转）";
     f.serves = "05,06";
-    f.notes.push_back("口径先说清：地面**不是**“在世界系里静止”，而是“与根骨刚性绑定、在**骨架参照系**内静止” —— "
-                      "H1 的「会停」判据本身就是相对根骨的，两者不是一回事；"
-                      "这也是“世界里绝对静止的地面”与 H1 的那对断言不可能共存的原因。"
-                      "这条静止是**构造**上的：地面骨是 全ての親 的直接子骨且局部原点为 (0,0,0)，"
-                      "所以 ground_bone_world ≡ root_world 是恒等式（不是物理的巧合）；动作只有平移分量"
-                      "（旋转是单位四元数），所以地面刚体的世界变换 = root_world * 常量，平台永不倾斜。"
-                      "H1 的判据是**相对根骨**的：任何在世界里静止的刚体，其相对速度恰好等于根骨速度，"
-                      "所以「地面在世界上绝对静止」与 H1 的"
-                      "「相对末段速度 < 0.5 且绝对末段峰值 > 0.5」不可能同时成立 —— 整机必须一起平移。"
-                      "实测（bake 0..30 + report）：末段相对速度 0.000723、绝对末段峰值 0.701074、最大位移 0.7、"
-                      "最大穿透 0.0252、最长连续穿透 0 帧。");
+    //   地面骨的静止是**构造**上的：它是 全ての親 的直接子骨且局部原点为 (0,0,0)，动作又只有平移
+    //   （旋转是单位四元数）⇒ ground_bone_world ≡ root_world 是恒等式，不是物理的巧合。H1 的判据是
+    //   **相对根骨**的：任何在世界里静止的刚体，其相对速度恰好等于根骨速度。
     io::PmxFile& m = f.pmx;
     m.model_name = "単体落下";
     m.model_name_en = f.id;
-    m.model_comment = "用途：" + f.purpose;
     m.setting.bone_index_size = 1;
     m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
     m.bones.push_back(make_bone("地面", "ground", 0, 0.0f, 0.0f, 0.0f));
@@ -120,7 +109,6 @@ Fixture make_single_body_drop() {
     add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
     add_test_vertex_morph(m);
     add_root_frame(m, true);
-    f.notes.push_back(kMorphNote);
     io::PmxRigidBody ground;
     ground.name = "地面";
     ground.name_en = "ground";
@@ -160,18 +148,13 @@ Fixture make_single_body_drop() {
 Fixture make_single_joint_pendulum() {
     Fixture f;
     f.id = "single-joint-pendulum";
-    f.purpose = "单关节摆动：1 静态支点刚体（模式 0）+ 1 动态刚体（模式 1）+ 1 个 P2P 关节，"
-                "检验关节约束与摆动周期（末端骨 先端 没有刚体，随宿主骨 棒 刚性跟随）";
     f.serves = "05,06";
-    f.notes.push_back("票 02 返工：修前这份样机**没有静态支点**，两个动态刚体只用 P2P 互相钉住，"
-                      "于是整条“摆”自由落体（150 帧后整体落到 y = -1207.9），摆不起来。"
-                      "现在 支点 是一颗模式 0 的静态球刚体（质量 0，跟骨骼），"
-                      "P2P 把 棒 的支点钉在它上面：单摆从 45 度静止释放，摆长 0.424264、"
-                      "解析周期 2*pi*sqrt(I/(m*g*d)) ≈ 12.7 帧。");
+    //   支点 必须是**静态**刚体（模式 0、质量 0、跟骨骼）：两个动态刚体只用 P2P 互相钉住的话，
+    //   整条“摆”会自由落体，摆不起来。P2P 把 棒 的支点钉在 支点 上，摆长 0.424264，
+    //   从 45 度静止释放（解析周期 2*pi*sqrt(I/(m*g*d)) ≈ 12.7 帧）。
     io::PmxFile& m = f.pmx;
     m.model_name = "単関節振り子";
     m.model_name_en = f.id;
-    m.model_comment = "用途：" + f.purpose;
     m.setting.vertex_index_size = 2;  // 故意用 2 字节：覆盖索引宽度
     m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
     m.bones.push_back(make_bone("支点", "pivot", 0, 0.0f, 1.0f, 0.0f));
@@ -182,7 +165,6 @@ Fixture make_single_joint_pendulum() {
     add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
     add_test_vertex_morph(m);
     add_root_frame(m, true);
-    f.notes.push_back(kMorphNote);
     io::PmxRigidBody pivot;
     pivot.name = "支点";
     pivot.name_en = "pivot";
@@ -228,18 +210,12 @@ Fixture make_single_joint_pendulum() {
 Fixture make_chain_hang() {
     Fixture f;
     f.id = "chain-hang";
-    f.purpose = "链式下垂：1 静态锚 + 5 刚体用关节串起来（Hinge + 4 个 6DOF 弹簧），"
-                "4 个弹簧的刚度给在竖直（受载）方向上，检验多关节链的下垂与收敛";
     f.serves = "05,06";
-    f.notes.push_back("票 02 返工：修前 4 个 6DOF 弹簧的刚度 100 给在 **X 轴**上、旋转刚度 10 给在 X 上，"
-                      "而载荷在竖直方向 ⇒ 竖直方向只剩 ±0.01 的平移限位硬撑，是物理上不可静态支撑的参数组合："
-                      "实测粘滑极限环（末 60 帧平均速度 0.11、峰值 2.15 单位/帧，240 帧也不静止）。"
-                      "现在刚度给在 Y 轴（20000，与合成的 chain-clean 同量级），平移限位放宽到 ±0.1，"
-                      "角度方向刚度 100 让摆动衰减。");
+    //   4 个 6DOF 弹簧的**平移**刚度必须给在受载（竖直）方向上：给在 X 轴上而载荷在竖直方向，
+    //   竖直方向就只剩平移限位硬撑，是物理上不可静态支撑的参数组合（粘滑极限环，240 帧也不静止）。
     io::PmxFile& m = f.pmx;
     m.model_name = "鎖";
     m.model_name_en = f.id;
-    m.model_comment = "用途：" + f.purpose;
     m.setting.bone_index_size = 2;  // 故意用 2 字节
     m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
     m.bones.push_back(make_bone("アンカー", "anchor", 0, 0.0f, 2.0f, 0.0f));
@@ -253,7 +229,6 @@ Fixture make_chain_hang() {
     add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
     add_test_vertex_morph(m);
     add_root_frame(m, true);
-    f.notes.push_back(kMorphNote);
     io::PmxRigidBody anchor;
     anchor.name = "アンカー";
     anchor.name_en = "anchor";
@@ -321,12 +296,10 @@ Fixture make_chain_hang() {
 Fixture make_single_leg_ik() {
     Fixture f;
     f.id = "single-leg-ik";
-    f.purpose = "单条腿 IK：髋/膝/足链 + IK 目标骨（左足ＩＫ）+ 膝的角度限制，IK 必须真的能收敛";
     f.serves = "04,06";
     io::PmxFile& m = f.pmx;
     m.model_name = "左脚ＩＫ";
     m.model_name_en = f.id;
-    m.model_comment = "用途：" + f.purpose;
     m.setting.bone_index_size = 1;
     m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
     m.bones.push_back(make_bone("左足", "hip", 0, 0.5f, 0.75f, 0.0f));
@@ -358,13 +331,10 @@ Fixture make_single_leg_ik() {
     add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
     add_test_vertex_morph(m);
     add_root_frame(m, true);
-    f.notes.push_back(kMorphNote);
     f.measures = VmdSegment::kIk;
-    f.known_pollution = legacy_camera_violation_with_ik() +
-                        "（票 19 的第一次 IK 对账就栽在这份上）";
-    f.notes.push_back("污染记账（plan §21.4 实测）：本份的相机段（3 键）非空，而 IK 段在它**之后** ⇒ "
-                      "真实 MMD 读不到本份的 IK 段（只去掉相机段就翻成「遵守 IK-off」）。"
-                      "要判 IK 轨是否有效请用 ik-toggle-*-nocam.vmd（与它除相机段外逐字节相同）。");
+    //   本份的 IK 段在相机段**之后** ⇒ 真实 MMD 读不到它；要判 IK 轨是否有效请用
+    //   ik-toggle-*-nocam.vmd（与它除相机段外逐字节相同）。
+    f.known_pollution = legacy_camera_violation_with_ik();
     io::VmdFile vmd = make_basic_motion(m.model_name, original_bone_name(m, "leg_ik"), 30, true);  // 历史相机轨
     vmd.bone_keys[1].position[0] = 0.1f;
     vmd.bone_keys[1].position[1] = -0.3f;
@@ -390,12 +360,10 @@ Fixture make_single_leg_ik() {
 Fixture make_append_chain() {
     Fixture f;
     f.id = "append-chain";
-    f.purpose = "付与/付与親链：4 根骨骼、旋转付与 + 位置付与、付与率不为 1（0.6 / 0.35），检验传播语义";
     f.serves = "04,06";
     io::PmxFile& m = f.pmx;
     m.model_name = "付与チェーン";
     m.model_name_en = f.id;
-    m.model_comment = "用途：" + f.purpose;
     m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
     m.bones.push_back(make_bone("親", "parent", 0, 0.0f, 0.5f, 0.0f));
     io::PmxBone rotate_child = make_bone("回転付与子", "rotate_child", 1, 0.0f, 1.0f, 0.0f);
@@ -408,24 +376,16 @@ Fixture make_append_chain() {
     move_child.append_parent_index = 2;
     move_child.append_weight = 0.35f;
     m.bones.push_back(move_child);
-    const std::string long_name = "abcd日本語ですテスト";  // 4 + 6 + 4 + 6 = 20 字节
+    //   20 字节 CP932（4 + 6 + 4 + 6），超过 VMD 骨名字段的 15 字节上限 ⇒ VMD 里只可能出现它的前
+    //   若干字节（按字符边界截断，放不下的双字节字符整个丢掉），于是这根骨**无法被任何 VMD 引用**
+    //   （VMD 表达能力的真实限制，不是缺陷）。付与链的动作由 親 的原名承载。
+    const std::string long_name = "abcd日本語ですテスト";
     m.bones.push_back(make_bone(long_name, "long_name", 3, 0.0f, 2.0f, 0.0f));
-    {
-        const std::size_t long_bytes = io::utf8_to_ansi(long_name).size();
-        const std::size_t kept = io::cp932_prefix_bytes(io::utf8_to_ansi(long_name), 15);
-        f.notes.push_back("骨骼原名 \"" + long_name + "\" 是 " + std::to_string(long_bytes) +
-                          " 字节 CP932，超过 VMD 骨名字段的 15 字节上限：VMD 里只可能出现它的前 " +
-                          std::to_string(kept) +
-                          " 字节（字符边界截断，放不下的双字节字符整个丢掉），因此这根骨**无法被任何 VMD 引用**"
-                          "（VMD 表达能力的真实限制，不是缺陷）。付与链的动作由原名 \"" +
-                          original_bone_name(m, "parent") + "\" 承载。");
-    }
     make_tube(m, 1, 4, 0.2f);  // 第 1..4 根骨骼可用（0 是 root）
     m.textures.push_back("tex/fixture.png");
     add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
     add_test_vertex_morph(m);
     add_root_frame(m, true);
-    f.notes.push_back(kMorphNote);
     f.known_pollution = kLegacyCameraViolation;
     io::VmdFile vmd = make_basic_motion(m.model_name, original_bone_name(m, "parent"), 20, true);  // 历史相机轨
     io::VmdBoneKey long_key = bone_key(long_name, 10, 0.0f, 0.2f, 0.0f);
@@ -438,19 +398,15 @@ Fixture make_append_chain() {
 Fixture make_collision_pair() {
     Fixture f;
     f.id = "collision-pair";
-    f.purpose = "多模型碰撞对：两份 PMX + 一份动作；两个实例的方块在**出厂位置**就重叠（中心距 0.20、半宽 0.15），"
-                "所以装进同一个物理世界就会立刻撞上";
     f.serves = "05,06";
-    f.notes.push_back("票 02 返工：修前 B 的方块在 x = 1.0（与 A 相距 1.0）而两块都被关节锁住，"
-                      "出厂位置碰不到；票 05 必须把 B 整体平移 -0.85 才撞得上。现在 B 的方块在 x = 0.20，"
-                      "与 A 的方块重叠 0.10；B 的锥形关节帧也落在自己的方块中心上（修前缺 position，"
-                      "关节世界位置是 (0,0,0)，方块会绕着模型原点摆下去）。");
+    //   两个实例的方块在**出厂位置**就重叠（中心距 0.20、半宽 0.15）⇒ 装进同一个物理世界就立刻撞上。
+    //   锥形关节帧也落在 B 自己的方块中心上：关节缺 position 时它的世界位置是 (0,0,0)，
+    //   方块会绕着模型原点摆下去。
     for (int which = 0; which < 2; ++which) {
         io::PmxFile& m = which == 0 ? f.pmx : f.pmx_second;
         const std::string suffix = which == 0 ? "a" : "b";
         m.model_name = which == 0 ? "衝突対A" : "衝突対B";
         m.model_name_en = f.id + "." + suffix;
-        m.model_comment = "用途：" + f.purpose + "（这是 " + suffix + " 份）";
         m.setting.vertex_index_size = which == 0 ? 4 : 1;  // a 故意用 4 字节索引
         m.setting.rigidbody_index_size = which == 0 ? 2 : 1;
         m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
@@ -538,13 +494,11 @@ Fixture make_collision_pair() {
 Fixture make_pmx21_soft_body() {
     Fixture f;
     f.id = "pmx21-soft-body";
-    f.purpose = "合法的 PMX 2.1：软体段 + Flip/Impulse 形态 + 2 个追加 UV；票 03 读到软体必须发明确警告";
     f.serves = "03,06";
     io::PmxFile& m = f.pmx;
     m.version = 2.1f;
     m.model_name = "軟体21";
     m.model_name_en = f.id;
-    m.model_comment = "用途：" + f.purpose;
     m.setting.encoding = io::PmxEncoding::Utf8;  // 覆盖 UTF-8 编码分支
     m.setting.additional_uv = 2;
     m.setting.vertex_index_size = 2;
@@ -585,9 +539,6 @@ Fixture make_pmx21_soft_body() {
     impulse.impulse_offsets.push_back(offset);  // 2.1 的 Impulse
     m.morphs.push_back(impulse);
     add_root_frame(m, true);  // Root + 表情（2 个元素 == 2 个形态）
-    f.notes.push_back("票 02c：表情 表示枠的元素数补成 == 形态数（フリップ / インパルス 2 个）。"
-                      "真实 MMD 9.32 对「0 形态 + 只有 Root 一个表示枠」的模型会在模型信息对话框"
-                      "之后挂住几秒然后退出；2.1 本身仍然被 MMD 按版本拒绝（这份样机就是那个负例）。");
     io::PmxSoftBody soft;
     soft.name = "軟体";
     soft.name_en = "soft";
@@ -643,8 +594,5 @@ Fixture make_pmx21_soft_body() {
     return f;
 }
 
-// pmx21-soft-body 的字节，所以新条目绝不能插到它们前面（否则畸变样本的 observed 字符串会变，
-//   * 每一份都带 >= 1 个形态 + 一个 表情 表示枠（真实 MMD 9.32 的硬要求）；
-//     而旧样机给「被动画的骨」顺手写的 IK 轨是惰性的（属于将来要清理的）；
 }  // namespace fixtures
 }  // namespace mmdm

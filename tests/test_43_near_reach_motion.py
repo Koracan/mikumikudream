@@ -451,8 +451,6 @@ class NearReachMotionTest(unittest.TestCase):
             self.assertEqual([], entry["key_frames"]["ik"], name)
             self.assertEqual(sha256_of(data), entry["sha256"],
                              name + " manifest sha256 does not match the actual bytes")
-            self.assertTrue(entry["purpose"], name + " has no purpose text")
-            self.assertTrue(entry["notes"], name + " has no notes")
         for name in ("single-leg-ik-near-reach.pmx", "miku-leg-ik-near-reach.pmx"):
             self.assertNotIn(name, entries, name + " must not exist (both files reuse an existing / external model)")
 

@@ -53,7 +53,7 @@
   "model": {
     "0": {
       "path": "D:/Koracan/source/cpp/mikumikudream/assets/fixtures/single-leg-ik.pmx",
-      "sha256": "8d9bb787ab67fc7c0654169ae0d8c34ec1492c58689e47172613b7d60785cc9d"
+      "sha256": "e384e48091bb8245c27d1188924ffd08c1de12b1c828d99b7cfcf5b133152bf5"
     }
   },
   "motion": {
@@ -66,7 +66,7 @@
   "ingest": {
     "ticket": "28",
     "ingested_from": "D:/Koracan/source/cpp/mikumikudream/.dsh/ground/collect2/ikon-nocam/out/provenance.json",
-    "source_provenance_sha256": "1eb5e8804c4c5819af69e2a60c7b7b076c338b7972459fb1e6939985f6331008",
+    "source_provenance_sha256": "0db4b51b441f163229a59785120e13baa3cf6611c2c3f4716f0e459906c28981",
     "motion_path_as_collected": "D:/Koracan/source/cpp/mikumikudream/.dsh/ground/collect2/ikon-nocam/ikon-nocam.vmd",
     "motion_path_rewritten_to_basename": "ik-toggle-on-nocam.vmd",
     "edit": "只改了这一处：motion.path 的 basename（采集时喂给 MMD 的那份文件与 assets/fixtures/ik-toggle-on-nocam.vmd 逐字节相同，386 字节、sha256 相同，所以 motion.sha256 原样保留）。oracle.jsonl 一个字节未改。",

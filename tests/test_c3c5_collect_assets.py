@@ -454,7 +454,7 @@ class NewCollectAssetsTest(unittest.TestCase):
             start, frames, _data = vmd_ik_section(os.path.join(FIXTURES, name))
             self.assertEqual(frames, [], name + " must not carry an IK track (the model motions that real MMD produces do not carry one either)")
 
-    def test_manifest_lists_every_new_file_with_its_purpose(self):
+    def test_manifest_lists_every_new_file(self):
         manifest = json.loads(read_bytes(os.path.join(FIXTURES, "manifest.json")).decode("utf-8"))
         listed = {entry["path"].split("assets/fixtures/", 1)[1] for entry in manifest["fixtures"]}
         for name in NEW_PMX + NEW_VMD:
@@ -464,9 +464,6 @@ class NewCollectAssetsTest(unittest.TestCase):
         self.assertEqual(by_path["append-translate.pmx"]["serves"], "C3")
         self.assertEqual(by_path["deform-after-physics.pmx"]["serves"], "C5")
         self.assertEqual(by_path["ik-toggle-on.vmd"]["serves"], "16")
-        for name in NEW_PMX + NEW_VMD:
-            self.assertTrue(by_path[name]["purpose"], name + " has no purpose description")
-            self.assertTrue(by_path[name]["notes"], name + " has no notes (the collector has to be able to read them)")
 
     def test_our_reader_accepts_every_new_file(self):
         if not os.path.isfile(MMDM):
