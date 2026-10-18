@@ -108,10 +108,36 @@
 - **没动 `tools/pack_portable.py` 与那三份散文源**：渲染器的输入字节没变（上面那三份的读数就是证据）。
 - **没跑 `--tier full`**，也没碰 ADR（补记是收尾那一票的事）。
 
-### 发现的相邻缺陷（没修，写在这里）
+### 复核提的那一处：判据渲染的那一份出口（本票就收掉了）
 
-- tests/test_108 / test_118 / tests/test_84b 渲染那三份文本时读的是 **`mmdm.exe --api-json`**，
-  而打包那一趟（`tools/pack_portable.py`）读的是**窗口那个程序**的出口。改动前两者只差那两个模块块，
-  现在它们还差界面层那两条算子 —— 这三条判据判的是散文与示例，所以它们仍是绿的；但"判据渲染的那一份
-  与包里那一份是同一份"这句话在这三处已经不成立了。收口方向：让它们也读窗口那一个出口（各自的窗口预算
-  就要跟着加一条），或者把"渲染"与"判据"的输入显式分成两次读。
+我把"判据渲染的那三份文本"这处**第二来源**留在身后了，复核把它打回来了 —— 它确实是这一票引进来的：
+
+- tests/test_108 与 tests/test_118 的 `api_exit()` 读的是 `build/mmdm.exe --api-json`，注释还写着"三份文本
+  都是从它渲染出来的"；打包那一趟（`tools/pack_portable.py` 的 packaged_api_exit）读的是**窗口那个程序**
+  的出口。改动前两个出口逐字节相同（所以那句话曾经为真），现在它们差界面层那两条算子 —— 于是这两条判据
+  拿一份**少两条算子**的出口去渲染包里那三份。它们判的是散文与示例，所以仍然绿，而那正是"两处事实，
+  各自看起来都对"的形状。
+- 收口：两个模块的取数口改到**打包那一趟读的那一个**出口（`mmdm_gui --api-json`，离屏），各自只有
+  一个函数（`api_exit()`，走 tests/test_13_gui_shell 的 `run_gui` —— "跑一次窗口那个程序"只有那一处实现），
+  新增常量 `GUI_EXIT` 只用于判词。它们因此从"不起窗口进程"变成起窗口进程：文件头的声明改成
+  `# WINDOW-MODULE:` 并说清为什么，`tests/window_ledger.py` 的预算表与宿主分布那两张表各加一行
+  （那两张表是两向判的，所以原来的 `WINDOWLESS_HOST_MODULES` 那两行同时删掉）。
+- **预算数取实测**：worker 自己那个计数器对这两个模块读到的都是 **1** —— 同一文件里那 2 / 3 处调用点是
+  **同一条命令行**，`run_gui` 把它们记成一次。所以预算写 1 而不是调用点数（写成 2 / 3 会让"第 3 次真的
+  另起一个窗口进程"从预算底下走过去）。读数（同一趟的 `[MODULE]` 行）：test_108
+  `window_cold_starts=1 window_cold_start_budget=1`、test_118 `window_cold_starts=1 window_cold_start_budget=1`。
+- **逐字节对照（同一趟里做的）**：从这两个模块**新的**取数口读一次出口（48 条算子），用打包那一趟同一份
+  渲染器（`tools/api_doc.py` / `skill_doc.py` / `control_port_doc.py`）渲染三份文本，与**改动前同一个出口**
+  渲染出来的那三份（也就是包里现在那三份）比：CONTROL-PORT 32141 B `bad95fda…`、PYTHON-API 60929 B
+  `a7bb08c1…`、SKILL 15542 B `4575cf43…` —— 三份 `identical=True`。
+- tests/test_84b 没动：它本来读的就是包里那个窗口程序的出口。
+
+### 这一轮的验收读数
+
+- 窄跑 `--pattern "test_108*.py|test_118*.py|test_84b*.py|test_140*.py|test_run_all_cold_start_budget.py|
+  test_run_all_blocks.py|test_run_all_stale_guard.py|test_tools_mise_test.py"` ⇒ passed 154, failed 0, errored 0,
+  skipped 53, unknown 0 => green（53 条 skip 全是 test_84b 那族"缺 portable-build 产物"的既有 census，
+  与这次改动无关）。
+- 整档 `mise run test --no-build -j 5` ⇒ **passed 2886, failed 0, errored 0, skipped 0, unknown 0 => green**。
+- 自检档 `mise run test --no-build --tier self-test -j 6`（动了 runner 的预算表 ⇒ 整族假仓库都要跑）⇒
+  **passed 423, failed 0, errored 0, skipped 0, unknown 0 => green**。
