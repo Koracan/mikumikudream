@@ -122,6 +122,9 @@ API_DOC_WAYS_PREFIX = "ways: "
 #: 它单占一栏而不挤进取值那一栏 —— 那两格回答的是不同的问题（收什么值 / 在哪几条路上被履行），
 #: 而这一栏的期望值也只从出口来（渲染器不替任何参数推断它属于哪条路）。
 API_DOC_PARAM_HEADER = "| parameter | required | type | values | help | ways |"
+#: 路那一栏空的时候写什么（出口报的是一个空数组：这一条参数哪条路都不履行它）。它与"这一栏不在"必须
+#: 分得开 —— 后者由判据点名为 drift，而前者是一个结论。
+API_DOC_NO_WAYS = "[]"
 API_DOC_PARAM_RULE = "|---|---|---|---|---|---|"
 #: 取值那一栏里名字之间的分隔符（渲染与判据读的是**同一个**常量：那两处各自写一个的话，
 #: "名字与顺序"这条对账就会变成"两处各自拼的一种写法"）。
@@ -256,8 +259,14 @@ def ways_cell(item):
     """「有哪几条路」那一格该写着什么（算子与参数两处同一个写法：出口那一格的数组按顺序用 ", " 连起来）。
 
     渲染与判据读的是**这一个**函数：两处各拼一次的话，"那一栏写着的名字"就有两份写法了。
+
+    空那一格写成 "[]"（与出口报的那一个空数组同形）：一条参数可以**哪条路都不履行**（它在表里是
+    为了按名拒绝它），而那一格空着会被读成"这一栏没写" —— 两件事在文档里必须分得开。
     """
-    return API_DOC_VALUES_SEPARATOR.join(str(way) for way in ((item or {}).get("ways") or []))
+    ways = [str(way) for way in ((item or {}).get("ways") or [])]
+    if not ways:
+        return API_DOC_NO_WAYS
+    return API_DOC_VALUES_SEPARATOR.join(ways)
 
 
 def param_values_cell(param, prose=None):

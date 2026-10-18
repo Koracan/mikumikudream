@@ -236,8 +236,8 @@ Operator make_ik_takeover_probe_operator() {
             OperatorResult goal_result;
             const CallStatus goal_status = call_operator("ik_takeover", with_goal, goal_result, Way::Invoke, &ctx, &problem);
             const std::string goal_log = join(goal_result.log);
-            probe.check(goal_status == CallStatus::Ran && !goal_result.ok,
-                        "the interactive entry REFUSES --goal: " + goal_log);
+            probe.check(goal_status == CallStatus::FlagScopeRefused && !goal_result.ok && goal_result.refused,
+                        "the interactive entry REFUSES --goal (a refusal: nothing was done): " + goal_log);
             probe.check(goal_log.find("--goal") != std::string::npos &&
                             goal_log.find("IK bone's OWN key") != std::string::npos,
                         "the refusal says where the goal point actually lives");
@@ -250,11 +250,11 @@ Operator make_ik_takeover_probe_operator() {
             OperatorResult bad_result;
             const CallStatus bad_status = call_operator("ik_takeover", bad, bad_result, Way::Invoke, &ctx, &problem);
             const std::string bad_log = join(bad_result.log);
-            probe.check(bad_status == CallStatus::Ran && !bad_result.ok &&
+            probe.check(bad_status == CallStatus::FlagScopeRefused && !bad_result.ok && bad_result.refused &&
                             bad_log.find(std::string("--") + key) != std::string::npos &&
                             bad_log.find("not accepted by the interactive entry") != std::string::npos,
-                        std::string("the interactive entry refuses --") + key + " by name (the operator, not a silent "
-                        "ignore)");
+                        std::string("the interactive entry refuses --") + key + " by name, as a refusal (the"
+                        " operator's own rule, not a silent ignore)");
         }
         {
             Params bad = invoke_params;
@@ -321,8 +321,9 @@ Operator make_ik_takeover_probe_operator() {
             chain_on_execute["chain"] = chain;
             OperatorResult refused;
             const CallStatus status = call_operator("ik_takeover", chain_on_execute, refused, Way::Execute, nullptr, &problem);
-            probe.check(status == CallStatus::Ran && !refused.ok && join(refused.log).find("--chain") != std::string::npos,
-                        "the headless entry refuses --chain by name (it takes the WHOLE graph over)");
+            probe.check(status == CallStatus::FlagScopeRefused && !refused.ok && refused.refused &&
+                            join(refused.log).find("--chain") != std::string::npos,
+                        "the headless entry refuses --chain by name, as a refusal (it takes the WHOLE graph over)");
         }
 
         OperatorResult result;

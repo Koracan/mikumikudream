@@ -85,6 +85,48 @@ std::vector<unsigned> bone_frames_of(const std::string& bone, const std::vector<
     return frames;
 }
 
+//   声明里这一条参数**在这条路上**吗（读的是声明自己那一格，不另抄一份名单）。kWaysNowhere 那一位不含
+//   任何一条路的位，所以它自然答"哪条路都不在"。
+bool the_declaration_honours(const std::string& operator_name, const std::string& param, mmdm::Way way) {
+    const mmdm::Operator* op = mmdm::Registry::instance().find(operator_name);
+    if (op == nullptr) return false;
+    for (const mmdm::OperatorParam& spec : op->params) {
+        if (spec.name != param) continue;
+        mmdm::Ways honoured = spec.ways;
+        if ((honoured & mmdm::kAsAPinOnTheSessionWay) != 0) honoured |= mmdm::kWayInvoke;
+        return (honoured & (way == mmdm::Way::Invoke ? mmdm::kWayInvoke : mmdm::kWayExecute)) != 0;
+    }
+    return false;
+}
+
+//   一个值，只要过得了参数表那一关（这一条判的是**路的规则**，值本身不参与）。
+std::string a_value_for(const std::string& param) {
+    if (param == "frames") return "1-2";
+    if (param == "goal") return "0.5,0.6,0.1";
+    return "never/" + param;
+}
+
+//   「这条路不收这个参数」这一格的两半必须**在一起**：路的规则在跑之前按名拒它（拒绝 = rc=2 = 什么都没做），
+//   而参数表里那一格不许再写着这条路。缺了后半 = 声明乐观（票 05 记下的那个缺口）；缺了前半 = 声明说只有
+//   一条路、另一条路上没人拒它（那就是收下不动）。两半都读到这里：行为来自 call_operator，声明来自注册表。
+void refused_here_and_not_declared_here(const std::string& operator_name, const std::string& param,
+                                        const mmdm::Params& base, mmdm::Way way,
+                                        mmdm::InteractionContext* context) {
+    mmdm::Params params = base;
+    params[param] = a_value_for(param);
+    mmdm::OperatorResult result;
+    std::string problem;
+    const mmdm::CallStatus status = mmdm::call_operator(operator_name, params, result, way, context, &problem);
+    const bool declared_here = the_declaration_honours(operator_name, param, way);
+    const std::string where = (way == mmdm::Way::Invoke ? "interactive" : "headless");
+    check(status == mmdm::CallStatus::FlagScopeRefused && !result.ok && result.refused &&
+              result.refusal.find("--" + param) != std::string::npos && !declared_here &&
+              problem == result.refusal,
+          "the " + where + " entry refuses --" + param + " as a REFUSAL and the declaration does not claim that"
+          " way either (rc=" + std::to_string(mmdm::exit_code_for(status, result)) + ", declared on that way=" +
+              (declared_here ? "yes" : "no") + "): " + result.refusal);
+}
+
 // 只数 delta 条数（撤销策略不在这里）。
 class CountingJournal : public mmdm::EditJournal {
 public:
@@ -248,6 +290,28 @@ void operator_declarations(const std::string& model_path, const std::string& mot
     check(session_bytes(scene.models[0], camera) == execute_bytes,
           "decl: execute and invoke through the one call API still produce the same bytes");
 
+    //   票 08 那 15 处：这条路不收它 / 哪条路都不收它，而声明那格不再写着这条路。逐条走一遍 —— 两句都在
+    //   这里对账，所以"把某一处搬回 fail()"与"把某个参数的 ways 改回 both"各自红并点名到那一条参数。
+    {
+        mmdm::Params restore_params;
+        restore_params["bone"] = base_params.at("bone");
+        restore_params["frame"] = base_params.at("frame");
+        for (const char* param : {"model", "motion", "output"}) {
+            refused_here_and_not_declared_here("motion_set_key", param, edit_params, mmdm::Way::Invoke, &full);
+            refused_here_and_not_declared_here("motion_delete_key", param, restore_params, mmdm::Way::Invoke,
+                                               &full);
+            refused_here_and_not_declared_here("motion_restore_record", param, restore_params, mmdm::Way::Invoke,
+                                               &full);
+        }
+        for (const char* param : {"model", "motion", "bindings", "frames", "goal"}) {
+            refused_here_and_not_declared_here("ik_takeover", param, takeover_params, mmdm::Way::Invoke, &full);
+        }
+        refused_here_and_not_declared_here("ik_takeover", "chain", mmdm::Params(), mmdm::Way::Execute, nullptr);
+        check(journal.records.empty() && session_bytes(scene.models[0], camera) == execute_bytes,
+              "none of the 15 refused calls recorded an edit or changed a byte of the session"
+              " (records=" + std::to_string(journal.records.size()) + ")");
+    }
+
     // 交互上下文能被复制成一份可变副本：改一个字段，原上下文不受影响。
     const mmdm::FrameIndex host_frame = full.frame;
     mmdm::InteractionContext moved = mmdm::context_copy_at_frame(full, host_frame + 7);
@@ -398,9 +462,11 @@ int main(int argc, char** argv) {
     mmdm::OperatorResult refused_result;
     const mmdm::CallStatus refused_status =
         mmdm::call_operator("motion_set_key", with_output, refused_result, mmdm::Way::Invoke, &ctx, &problem);
-    check(refused_status == mmdm::CallStatus::Ran && !refused_result.ok &&
-              join(refused_result.log).find("--output") != std::string::npos,
-          "invoke refuses --output instead of silently ignoring it:\n" + join(refused_result.log));
+    check(refused_status == mmdm::CallStatus::FlagScopeRefused && !refused_result.ok && refused_result.refused &&
+              refused_result.refusal.find("--output") != std::string::npos &&
+              mmdm::exit_code_for(refused_status, refused_result) == 2,
+          "invoke refuses --output instead of silently ignoring it, and it is a REFUSAL (rc=2, nothing was"
+          " done):\n" + join(refused_result.log));
     {
         std::vector<std::uint8_t> must_not_exist;
         check(!read_bytes(never_output, must_not_exist), "the refused invoke left NO file behind: " + never_output);

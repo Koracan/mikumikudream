@@ -73,6 +73,51 @@ const std::string* present(const Params& params, const char* key) {
     return &it->second;
 }
 
+//   「这条路不收这个名字」那一族在这一份算子里的**唯一**出处：六句话逐字就是从前实现里那六句 —— 五句
+//   在交互那条路上（--model / --motion / --bindings / --goal / --frames），一句在无头那条路上（--chain）。
+//   搬到这里只换了**归属**：由"路的规则"在跑之前答，于是它是一次**拒绝**（rc=2、什么都没做），而不是
+//   "跑了但判定否"（rc=1）—— 那一跑一个字节都没有动过，而从前同一份答案里那句话还在说 "would be
+//   silently ignored, so this refuses instead"（两格说反话）。
+//
+//   为什么归属必须是这里：参数表里的 ways 只能写诚实的（这五条只有 execute、--chain 只有 invoke），
+//   而"声明说只有一条路、另一条路上没人拒它"就是"收下不动"。两句住在一起，才对得起那一格声明。
+//
+//   次序照旧（与实现里从前那一段、以及参数表的次序都一致）：交互那条路上 model -> motion -> bindings ->
+//   goal -> frames；无头那条路上 chain 先生效。
+std::string ik_takeover_flag_scope_error(const Params& params, const Way way) {
+    if (way == Way::Invoke) {
+        for (const char* key : {"model", "motion", "bindings"}) {
+            if (present(params, key) != nullptr) {
+                return std::string("ik_takeover: --") + key + " is not accepted by the interactive entry: the model, "
+                            "the motion and the constraint graph come from the SESSION (the graph is the session's own "
+                            "object -- ADR-0011's addendum says the session holds it, not the Scene and not the seam), "
+                            "and the product is the host's to save. The file you named would be silently ignored, so this "
+                            "refuses instead";
+            }
+        }
+        if (present(params, "goal") != nullptr) {
+            return "ik_takeover: --goal is not accepted by the interactive entry, and that is the point of the "
+                        "channel: the goal point already lives in the IK bone's OWN key (MMD's own semantics: the target "
+                        "IS the world position of that bone), so a second copy in the request would be a second source of "
+                        "truth. Key the IK bone (motion_set_key on it) and take the frame over here; the mark this entry "
+                        "writes is the snapshot semantics (collapse takes the goal from that frame's own pose)";
+        }
+        if (present(params, "frames") != nullptr) {
+            return "ik_takeover: --frames is not accepted by the interactive entry: one grab is ONE frame (the "
+                        "gesture's granularity is the frame the user is on). Range/whole-motion takeovers go through the "
+                        "headless entry, which owns the file";
+        }
+        return {};
+    }
+    if (present(params, "chain") != nullptr) {
+        return "ik_takeover: --chain belongs to the INTERACTIVE entry (one grabbed IK bone on one frame). The "
+                    "headless entry takes frames over for the WHOLE graph (which is what makes 'carry every "
+                    "intersecting constraint' a construction property); naming one chain here would be silently "
+                    "ignored, so this refuses instead";
+    }
+    return {};
+}
+
 //     恢复把记录里那几帧**逐帧经同一个核心**重新标上 —— 去重/升序/显式目标/幂等都由它写，这里不另判；
 //     **逐字节**对不上就拒绝，一个字节都不写（拒绝 = 什么都没做，与别的入口同一口径）；
 //   * 约束那一半**必须与当前一致**（恢复只动标记）：约束/模型身份对不上 = 这张记录不属于这个会话。
@@ -160,29 +205,9 @@ OperatorResult run_ik_takeover_invoke(const Params& params, InteractionContext& 
     OperatorResult result;
     const auto info = [&result](const std::string& text) { result.log.push_back(log_line(LogLevel::Info, text)); };
 
-    // ---- ① 这一入口不接受的 flag：一律**点名拒绝**（静默忽略是禁止的）----
-    for (const char* key : {"model", "motion", "bindings", "output"}) {
-        if (present(params, key) != nullptr) {
-            return fail_quiet(std::string("ik_takeover: --") + key + " is not accepted by the interactive entry: the model, "
-                        "the motion and the constraint graph come from the SESSION (the graph is the session's own "
-                        "object -- ADR-0011's addendum says the session holds it, not the Scene and not the seam), "
-                        "and the product is the host's to save. The file you named would be silently ignored, so this "
-                        "refuses instead");
-        }
-    }
-    if (present(params, "goal") != nullptr) {
-        return fail_quiet("ik_takeover: --goal is not accepted by the interactive entry, and that is the point of the "
-                    "channel: the goal point already lives in the IK bone's OWN key (MMD's own semantics: the target "
-                    "IS the world position of that bone), so a second copy in the request would be a second source of "
-                    "truth. Key the IK bone (motion_set_key on it) and take the frame over here; the mark this entry "
-                    "writes is the snapshot semantics (collapse takes the goal from that frame's own pose)");
-    }
-    if (present(params, "frames") != nullptr) {
-        return fail_quiet("ik_takeover: --frames is not accepted by the interactive entry: one grab is ONE frame (the "
-                    "gesture's granularity is the frame the user is on). Range/whole-motion takeovers go through the "
-                    "headless entry, which owns the file");
-    }
-
+    //   --model / --motion / --bindings / --goal / --frames 这一入口都不收，而那一拒住在**路的规则**里
+    //   （ik_takeover_flag_scope_error）：一句话只有一个出处，否则"这条路不收它"就有两种说法，其中一种还会
+    //   把这次拒绝报成"跑了但判定否"。
     if (ctx.takeover_restore != nullptr) return run_ik_takeover_restore_invoke(params, ctx);
 
     const std::string* chain = present(params, "chain");
@@ -293,12 +318,7 @@ OperatorResult run_ik_takeover_execute(const Params& params) {
     };
     const auto info = [&result](const std::string& text) { result.log.push_back(log_line(LogLevel::Info, text)); };
 
-    if (present(params, "chain") != nullptr) {
-        return fail("ik_takeover: --chain belongs to the INTERACTIVE entry (one grabbed IK bone on one frame). The "
-                    "headless entry takes frames over for the WHOLE graph (which is what makes 'carry every "
-                    "intersecting constraint' a construction property); naming one chain here would be silently "
-                    "ignored, so this refuses instead");
-    }
+    //   --chain 归交互那条路，那一拒住在路的规则里（ik_takeover_flag_scope_error）：这里不再有一份。
 
     const std::string model_path = param("model");
     const std::string bindings_path = param("bindings");
@@ -428,24 +448,27 @@ Operator make_ik_takeover_operator() {
                                 /*answer_carries_data=*/false, OperatorVisibility::Visible}};
     op.summary =
         "mark frames of a constraint graph as taken over (optionally moving that frame's IK goal) without touching the motion";
-    //   适用域那两格写的是"这条参数属于哪一条路的表"：两条路都在**这一条算子**自己的表里（一份声明
-    //   两条路）。--model/--bindings/--motion/--frames/--goal 在交互那条路上由这一份实现自己具名拒绝，
-    //   而那五句各自带着信息（--goal 那句说目标点其实住在 IK 骨自己的键上），所以它们不写成"只有无头
-    //   那条路" —— 让框架那句通用的话顶掉它们会丢掉那份信息，而它没有别的落地处（参数 help 进
-    //   --api-json，那一份是公开的形状，改它就是另一件事）。
+    //   适用域那一格写的是**诚实的**"这条参数在哪几条路上会被履行"：那五个只有无头那一跑收（交互那条路
+    //   上由 ik_takeover_flag_scope_error 具名拒绝，句子逐字不变），而 --chain 只有会话那条路收（无头那
+    //   一跑由同一条规则拒绝 --chain）。--frame 两条路都收，所以它仍是两位。
+    //
+    //   那五句为什么仍住在规则里而不是让框架那句通用的话顶掉：它们各自带着信息（--goal 那句说目标点其实
+    //   住在 IK 骨自己的键上），而路的规则**先于**框架那一句开口 —— 所以诚实的声明不会改变用户看得见的
+    //   那句话，只把它从"跑了但判定否"换成"拒绝"（rc=2）。
     op.params = {
-        {"model", false, true, "PMX/PMD file to read: the graph is checked against this model before any frame is marked, so a graph built for another model is refused. Needed on the command line; the window takes the model from the session", "", ParamType::Text, kWayExecute | kWayInvoke},
-        {"bindings", false, true, "the constraint graph to update (written by fk_to_ik or ik_graph_from_model). Needed on the command line; the window takes the graph from the session", "", ParamType::Text, kWayExecute | kWayInvoke},
+        {"model", false, true, "PMX/PMD file to read: the graph is checked against this model before any frame is marked, so a graph built for another model is refused. Needed on the command line; the window takes the model from the session", "", ParamType::Text, kWayExecute},
+        {"bindings", false, true, "the constraint graph to update (written by fk_to_ik or ik_graph_from_model). Needed on the command line; the window takes the graph from the session", "", ParamType::Text, kWayExecute},
         {"motion", false, true,
-         "the source VMD motion; only needed with --frames all, to learn how long the motion is. It is never written", "", ParamType::Text, kWayExecute | kWayInvoke},
+         "the source VMD motion; only needed with --frames all, to learn how long the motion is. It is never written", "", ParamType::Text, kWayExecute},
         {"frame", false, true, "one frame to take over, e.g. 12; give exactly one of --frame and --frames", "", ParamType::Integer, kWayExecute | kWayInvoke},
         {"frames", false, true,
-         "a frame list or range: 0-30, 3,5,7-9 (sorted and deduplicated), or all for every frame of the motion given to --motion. Give exactly one of --frame and --frames, and --goal cannot be combined with a multi-frame list", "", ParamType::Text, kWayExecute | kWayInvoke},
+         "a frame list or range: 0-30, 3,5,7-9 (sorted and deduplicated), or all for every frame of the motion given to --motion. Give exactly one of --frame and --frames, and --goal cannot be combined with a multi-frame list", "", ParamType::Text, kWayExecute},
         {"goal", false, true,
-         "the goal point for that one frame, x,y,z in world coordinates (MMD units). Without it the goal is that frame's own end bone position", "", ParamType::Numbers, kWayExecute | kWayInvoke},
+         "the goal point for that one frame, x,y,z in world coordinates (MMD units). Without it the goal is that frame's own end bone position", "", ParamType::Numbers, kWayExecute},
         {"chain", false, true,
-         "which chain this takeover is about (the window's grab-the-IK-bone-handle gesture): the IK bone's own name, a constraint name, or a constraint index. Only that gesture uses it", "", ParamType::Text, kWayExecute | kWayInvoke},
+         "which chain this takeover is about (the window's grab-the-IK-bone-handle gesture): the IK bone's own name, a constraint name, or a constraint index. Only that gesture uses it", "", ParamType::Text, kWayInvoke},
     };
+    op.rules_of_the_way = ik_takeover_flag_scope_error;
     //   要哪几样交互上下文：机读出口（--api-json）报的就是这几位，而安装期正是拿它合成上下文的规则。
     op.context_requirements = kNeedsWindow | kNeedsSession | kNeedsIkConstraintGraph;
     op.execute = [](const Params& params) { return run_ik_takeover_execute(params); };

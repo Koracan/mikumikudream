@@ -38,7 +38,7 @@ UNIT_HINT = ("build first (or set MMDM_BUILD): the target is motion_edit_invoke_
              "declared in src/operators/CMakeLists.txt")
 
 #: 该单测二进制的总检查数（与 tests/test_32_invoke_identity.py 里的那个数同源）。
-UNIT_CHECKS = 44
+UNIT_CHECKS = 60
 
 #: 被判的三件事之所以必须可见的地方：单测二进制把它们一行一行打出来。
 DECL_PREFIX = "decl: "
@@ -151,13 +151,16 @@ class TheScriptFrontEndAsksTheOperator(unittest.TestCase):
                               "import mmdm\n" + edit_call("invoke_operator", out) + "\n")
         proc = run_mmdm("-b", "--python", script)
         self.assertEqual(proc.returncode, 2,
-                         "the context refusal has to be exit code 2 (a refusal = nothing was done):\n%s" % text_of(proc))
+                         "the refusal has to be exit code 2 (a refusal = nothing was done):\n%s" % text_of(proc))
         self.assertFalse(os.path.exists(out),
                          "the refused call left a product behind (not even half a file is allowed): %s" % out)
         self.assertIn("refusing", text_of(proc),
                       "the refusal has to be one named reason, not one vague refusal:\n%s" % text_of(proc))
-        self.assertIn("window", text_of(proc),
-                      "this refusal has to name what is missing (here it is the window):\n%s" % text_of(proc))
+        #   这一串参数里有 --model/--motion/--output，而交互那条路不收这三个名字 ⇒ **先**开口的是算子的
+        #   路的规则（"路的规则"排在"上下文的规则"之前，见 registry.h 那张冻结的顺序）。它点名的是那条
+        #   参数与它为什么没有位置 —— 那一句话比"缺窗口"多一层信息，所以这里判的是它。
+        self.assertIn("not accepted by the interactive entry", text_of(proc),
+                      "this refusal has to name the parameter that has no place here:\n%s" % text_of(proc))
 
     def test_the_refusal_carries_the_shared_code_and_one_named_line(self):
         out = os.path.join(TMP, "caught.vmd")
@@ -183,8 +186,11 @@ class TheScriptFrontEndAsksTheOperator(unittest.TestCase):
             key, sep, value = line.partition(" ")
             if sep:
                 fields.setdefault(key, []).append(value)
-        self.assertEqual(fields.get("EXC", ["<missing>"])[0], "ContextRefusedError",
-                         "a missing context has to name the refusal class we named:\n%s" % text_of(proc))
+        #   同一串参数（带 --model/--motion/--output）在交互那条路上先撞上**路的规则**：于是它落在
+        #   FlagScopeError 那一档（机读出口的 python_module.refusals 里那一个，承诺 exit_code 2）。
+        self.assertEqual(fields.get("EXC", ["<missing>"])[0], "FlagScopeError",
+                         "a parameter the interactive way does not take names the flag-scope refusal class:\n%s"
+                         % text_of(proc))
         self.assertEqual(fields["EXIT_CODE"][0], "2",
                          "the exit_code read across processes must be the 2 of that same exit-code table")
         self.assertEqual(fields["CLASS_EXIT_CODE"][0], "2",
@@ -195,6 +201,24 @@ class TheScriptFrontEndAsksTheOperator(unittest.TestCase):
                          "result.log must be exactly that line (the same line the CLI prints)")
         self.assertEqual(len(fields["LOG"]), 1, "the refusal says one single thing:\n%s" % text_of(proc))
         self.assertFalse(os.path.exists(out), "a refused call must not leave a product behind")
+
+    def test_the_missing_window_is_still_answered_when_no_way_rule_speaks_first(self):
+        #   另一面：不带那三个名字时，交互那条路上没有路的规则可说 ⇒ 前端问的是算子自己的上下文规则，
+        #   答否的是"缺一个窗口"。与上面两条一起，"先问谁"这件事才真的是那个冻结的顺序。
+        script = write_script("no_window_only.py", (
+            "import mmdm\n"
+            "try:\n"
+            "    mmdm.invoke_operator('motion_set_key', bone=%r, frame=%r, translation=%r)\n"
+            "except BaseException as exc:\n"
+            "    print('EXC', type(exc).__name__, getattr(exc, 'exit_code', '<none>'))\n"
+            "    print('TEXT', exc)\n" % (BONE, FRAME, TRANSLATION)))
+        proc = run_mmdm("-b", "--python", script)
+        self.assertEqual(proc.returncode, 0, text_of(proc))
+        self.assertIn("ContextRefusedError 2", proc.stdout,
+                      "with no way rule to speak first the context rule answers (a missing window):\n%s"
+                      % text_of(proc))
+        self.assertIn("window", proc.stdout,
+                      "that refusal has to name what is missing (here it is the window):\n%s" % text_of(proc))
 
     def test_an_operator_without_an_interactive_entry_is_not_a_refusal(self):
         script = write_script("no_entry.py", "import mmdm\nmmdm.invoke_operator('version')\n")

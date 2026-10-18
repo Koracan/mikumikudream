@@ -54,7 +54,7 @@ BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(BUILD, "mmdm.exe")
 TMP = tmp_root.tmp_dir("t84-api-json")
 
-API_SCHEMA = "mmdm.api/6"
+API_SCHEMA = "mmdm.api/7"
 #: 退出码那四个值（判据自己写一份期望：它来自 ADR-0024 那张表，不是被测代码造出来的）。
 EXIT_CODES = (0, 1, 2, 3)
 #: 单测二进制里那两份声明集合的标记（名字的**另一份**期望值在那里）。
@@ -99,10 +99,15 @@ WAY_NAMES = ("execute", "invoke")
 WAYS_KEY = "ways"
 
 
-def _one_ways_cell_problems(label, cell):
-    """一格「路」：非空、每一项都是那个闭集里的名字、不重复、顺序 = 那个定序。"""
+def _one_ways_cell_problems(label, cell, allow_empty=False):
+    """一格「路」：每一项都是那个闭集里的名字、不重复、顺序 = 那个定序。
+
+    allow_empty 只对**参数**那格开：一条参数可以哪条路都不履行（它留在表里是为了按名拒绝它），
+    那时出口报的是空数组。算子那格不开 —— 一条算子没有任何一条路就是一条谁都调不起来的入口，
+    而那个结论由安装期先报问题（见 fill_the_parameter_ways 家族）。
+    """
     problems = []
-    if not isinstance(cell, list) or not cell:
+    if not isinstance(cell, list) or (not cell and not allow_empty):
         return ["ways-cells: %s reports the ways %r (expected a non-empty list of names: %s)"
                 % (label, cell, " / ".join(WAY_NAMES))]
     for item in cell:
@@ -148,7 +153,7 @@ def ways_cell_problems(payload):
                 problems.append("ways-cells: %s carries no %r cell (that cell says which ways honour it)"
                                 % (label, WAYS_KEY))
             else:
-                problems += _one_ways_cell_problems(label, param[WAYS_KEY])
+                problems += _one_ways_cell_problems(label, param[WAYS_KEY], allow_empty=True)
     return problems
 
 

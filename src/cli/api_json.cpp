@@ -25,7 +25,15 @@ namespace {
 //   （它从前说"算子自己那条轮询先被问"，而 06 之后那两段判定由安装期合成，"先问谁"不再是读者能
 //   依赖的形状）。读 /5 的人手里没有这两格：一条算子在命令行上跑不跑得起来他只能从 requires_context
 //   反推，而一条参数属于哪条路他一格都读不到。少报一格就是另一种承诺，所以换号。
-const char kApiJsonSchema[] = "mmdm.api/6";
+//
+//   /6 → /7：参数 ways 那一格的**值**变了（15 条参数），而且多了一种**空的**取值。那 15 条从前写的是
+//   乐观的 both（两条路都收），而其中 15 条只有一条路履行它们 —— 交互那条路上的 --model/--motion/
+//   --output/--bindings/--frames/--goal 由各自的规则按名拒（拒绝 = rc=2），无头那条路上的 --chain 同样，
+//   而 motion_restore_record 的 --model/--motion/--output 哪条路都不履行（报 []）。读 /6 的人会把那三条
+//   当成"两条路都收"，那正是这一次修掉的缺陷；格子里的值一换，他必须重新读一遍出口。信封与别的格子
+//   一格没动（mmdm.control 因此**不涨**：某几条请求答案里的 exit_code 从 1 变成 2 落在"拒绝 = 2"
+//   那一档 —— 它早就在退出码表里，不是这一版新造的形状）。
+const char kApiJsonSchema[] = "mmdm.api/7";
 
 std::string quoted(const std::string& value) { return json::quote(value); }
 
