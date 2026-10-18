@@ -949,11 +949,12 @@ bool the_session_is_the_one_it_acts_on(const AppOutcome& outcome) {
         return row->kind == mmdm::SessionDeclKind::Action;
     }
     //   前端那几条**真的改了会话**的入口（没有会话名字 ⇒ 那张表里没有它们）：
-    //     * pick          —— 视口里点一下选中一根骨（命中与"点空了清掉选择"都改会话的选择）；
     //     * grab_viewport / drag_viewport —— 手柄那一次拖拽真的写回了动作数据；
     //     * playback_ticks —— 时间轴控件自己跑完的那几拍真的把会话推到了另一帧上；
     //     * open_request  —— 「会话来源」那份参数组开出来的会话（命令行那个脚本入口走它）。
-    static const char* const kAlsoOnTheSession[] = {"pick", "grab_viewport", "drag_viewport",
+    //   视口里点一下（pick）**不在这份名单里**：它是那张表里的一行（kind=Action 的会话动作），
+    //   "它真的动了会话"由那一行说 —— 那是唯一一处。
+    static const char* const kAlsoOnTheSession[] = {"grab_viewport", "drag_viewport",
                                                     "playback_ticks", "open_request"};
     for (const char* command : kAlsoOnTheSession) {
         if (outcome.command == command) return true;

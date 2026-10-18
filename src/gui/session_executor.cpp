@@ -244,28 +244,13 @@ AppOutcome run_the_operator_row(AppSession& session, WindowSessionAccess& bindin
     std::string problem;
     const mmdm::CallStatus status =
         binding.run_the_operator(row.command, args.values, result, &problem);
-    if (status != mmdm::CallStatus::Ran) {
-        //   这条算子没跑（注册表里没有它 / 参数不对 / 上下文规则说这个上下文里不能跑）：
-        //   什么都没做，这一下记在前端记录里。
-        AppOutcome outcome = refuse_the_click(session, row, problem.empty()
-                                                              ? one_line_verdict(result.log)
-                                                              : problem);
-        outcome.notes = args.notes;
-        return outcome;
-    }
-    AppOutcome outcome;
-    outcome.command = row.command;
-    outcome.action = row.name;
-    outcome.ok = result.ok;
-    outcome.status = result.ok ? "ok" : "refused";
-    outcome.message = one_line_verdict(result.log);
+    //   答案 -> 这一下的结论：**只有那一处**（fold_the_answer；窗口那条逐 op 的路读的是同一份）。
+    AppOutcome outcome = fold_the_answer(session, row.command, row.name, status, result, problem);
     outcome.notes = args.notes;
+    if (status != mmdm::CallStatus::Ran) return outcome;   // 没跑：什么都没做，这一下已记在前端记录里
     outcome.file_path = args.values.count("path") != 0 ? args.values.at("path") : std::string();
     outcome.file_source = args.source;
     outcome.file_from_queue = args.from_queue;
-    if (!result.ok && one_line_verdict(result.log).empty()) {
-        outcome.message = row.command + std::string(": the operator ran and judged it no; nothing was done");
-    }
     //   写回缝那一笔：算子面拼出来的结论只有答案的文本与数据（它**看不见**缝），而窗口那条逐 op
     //   的证据行（[GIZMO] 那几格）问的正是"谁写了编辑数据"。世代号一动 = 这一次调用真的穿过了缝，
     //   于是那几格照着会话上那一笔填；没动 = 这一下没写编辑数据（"没写"与"写了但读数掉了"分得开）。
@@ -279,8 +264,6 @@ AppOutcome run_the_operator_row(AppSession& session, WindowSessionAccess& bindin
         outcome.edit_has_rotation = write_back.has_rotation;
     }
     //   落了账吗：这条动作自己的实现记过了（会话账或前端记录），所以这里一行都不再添。
-    outcome.state = session.state();
-    outcome.views = session.views();
     if (the_click_left_no_line(session, account_before, record_before)) {
         //   到不了：跑过的会话动作都经过 finish()。真到了也只是账上少一行 —— 如实报出来而不是
         //   静默补一行（补一行就是拿一个看起来对的数量顶掉一个缺陷）。
@@ -525,6 +508,35 @@ AppOutcome run_the_window_row(AppSession& session, WindowSessionAccess& binding,
 }
 
 }  // namespace
+
+//   一条算子的**一次调用** -> 这一下的那份结论（见头文件那一格：菜单那一行与窗口那条逐 op 的路读的
+//   是**同一份**）。两条分支各自只有一句：跑过了 = 答案的 log 加上那一跑自己的状态；没跑 = 一句具名
+//   拒绝（落在前端记录里，什么都没做）。
+AppOutcome fold_the_answer(AppSession& session, const std::string& command, const std::string& action,
+                           mmdm::CallStatus status, const mmdm::OperatorResult& result,
+                           const std::string& problem) {
+    if (status != mmdm::CallStatus::Ran) {
+        //   这条算子没跑（注册表里没有它 / 参数不对 / 上下文规则说这个上下文里不能跑）：
+        //   什么都没做，这一下记在前端记录里（答案里那一行是 problem 空时的兜底）。
+        AppOutcome outcome =
+            session.refuse(command, action, problem.empty() ? one_line_verdict(result.log) : problem);
+        return outcome;
+    }
+    AppOutcome outcome;
+    outcome.command = command;
+    outcome.action = action;
+    outcome.ok = result.ok;
+    outcome.status = result.ok ? "ok" : "refused";
+    outcome.message = one_line_verdict(result.log);
+    if (!result.ok && outcome.message.empty()) {
+        //   跑了而判否、答案里却一句人话都没有：如实说出来（那正是"算子没有说清为什么"这件事本身）。
+        outcome.message = command + ": the operator ran and judged it no; nothing was done";
+    }
+    //   落了账吗：这条动作自己的实现记过了（会话账或前端记录），所以这里一行都不再添。
+    outcome.state = session.state();
+    outcome.views = session.views();
+    return outcome;
+}
 
 bool the_row_is_checkable(const AppAction& row) {
     //   会话语义里只有"切值"那几行有勾选态：预览那两格与物理预览那一个开关。勾的是**会话那一格**，

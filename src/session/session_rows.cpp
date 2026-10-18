@@ -303,6 +303,32 @@ OperatorResult run_select_bone(SessionMarker& marker, const Params& params,
     return the_answer(session, "select_bone", session.select_bone(index), surface);
 }
 
+//   视口里点一下那一条：两格像素是它的**全部**输入，而"命中选骨 / 点空清选择"那句结论与人读的账行
+//   都由会话自己那条命令说（这一行只把它折成算子层的答案）。那两格数按声明由框架收好（形状判定在
+//   算子层那一处），这里只把它们读成数 —— 结论里印出来的像素与这里读回来的是同一对值。
+float pick_pixel_of(const Params& params, const char* name) {
+    double value = 0.0;
+    (void)mmdm::param_number(params, "pick", name, &value);
+    return static_cast<float>(value);
+}
+
+std::string refusal_pick(const SessionMarker* session, const Params& params, const std::string&) {
+    if (const std::string early = before_touching_the_session(session, "pick"); !early.empty()) {
+        return early;
+    }
+    double x = 0.0;
+    if (const std::string bad = mmdm::param_number(params, "pick", "x", &x); !bad.empty()) return bad;
+    double y = 0.0;
+    return mmdm::param_number(params, "pick", "y", &y);
+}
+OperatorResult run_pick(SessionMarker& marker, const Params& params, const std::string& surface) {
+    const std::string early = refusal_pick(&marker, params, surface);
+    if (!early.empty()) return the_refusal(early);
+    AppSession& session = the_session(marker);
+    return the_answer(session, "pick",
+                      session.pick(pick_pixel_of(params, "x"), pick_pixel_of(params, "y")), surface);
+}
+
 std::string refusal_select_model(const SessionMarker* session, const Params&, const std::string&) {
     return before_touching_the_session(session, "select_model");
 }
@@ -427,6 +453,7 @@ const SessionDeclImpl kExportBakedVmdRow{run_export_baked_vmd, refusal_export_ba
 const SessionDeclImpl kDumpBonesRow{run_dump_bones, refusal_dump_bones};
 const SessionDeclImpl kSetFrameRow{run_set_frame, refusal_set_frame};
 const SessionDeclImpl kSelectBoneRow{run_select_bone, refusal_select_bone};
+const SessionDeclImpl kPickRow{run_pick, refusal_pick};
 const SessionDeclImpl kSelectModelRow{run_select_model, refusal_select_model};
 const SessionDeclImpl kEditPoseRow{run_edit_pose, refusal_edit_pose};
 const SessionDeclImpl kKeyposeRow{run_keypose, refusal_keypose};

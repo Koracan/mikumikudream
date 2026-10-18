@@ -587,12 +587,19 @@ class WindowShotTest(ProbeCase):
 
 class FailurePathTest(ProbeCase):
     def test_picking_without_a_session_is_refused_by_name(self):
+        #   视口里点一下现在也是**算子**（pick）：于是它"没有会话"那句拒绝是那**一句**（票 10/11 把它
+        #   收到一处：operators/registry.cpp 的 missing_context_reason），不再是会话实现里那句
+        #   "there is no session yet ..."（同一个变化 test_65 的 toggle_physics 那一臂也写着）。判据不抄
+        #   整句，只钉三个稳定读数：是谁的拒绝（op 名与 command）、缺的是哪一样（"carries no scene"）、
+        #   以及它说的"没有会话可动"这件事本身。
         proc = run_probe("pick:10,10")
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         step, px, _ = self.assert_window_input_invariant(
-            proc, 0, ok=False, status="refused", words=("no session yet",), timeline_has_session=False)
+            proc, 0, ok=False, status="refused",
+            words=("carries no scene", "no session to act on"), timeline_has_session=False)
         self.assertEqual(step["command"], "pick", step["raw"])
+        self.assertIn("pick", step["message"], step["raw"])
         self.assertEqual(px["matched"], "1", px["raw"])
 
     def test_a_zero_viewport_size_is_refused_by_name_and_never_silently_greened(self):
