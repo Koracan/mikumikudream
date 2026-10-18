@@ -131,6 +131,15 @@ WINDOW_COLD_START_BUDGETS = {
         " every operator's help, both command-line fronts, the Python face's own refusals and the one"
         " product all three faces have to agree on) started no window at all -- mmdm.exe does not link Qt --"
         " and has moved to tests/test_141_the_command_line_declares_its_answers.py"),
+    "test_144_the_cursor_parks_on_the_old_frame_or_the_named_one": (1, "ONE window probe drives the whole"
+        " string on ONE session (the real fixtures opened, the cursor moved away from the frame the handle"
+        " request was pinned to at load time, the read-only path taken, the cursor moved again, the read-only"
+        " path taken again) and every reading is that one run's own cells: the cursor after an op comes off"
+        " the [STEP] row the probe prints once that op has returned, and the frame the answer named comes off"
+        " the [PIXEL-OF] row printed right after it. The two reads are not two windows: they are two steps of"
+        " one session's own history, and a second launch would be another session's cursor. Every"
+        " counter-proof of this module is the same judging function fed doctored frame numbers (a third"
+        " landing place, an unread cell, an empty set of readings) and starts no window at all"),
     "test_131_the_old_face_is_deleted": (3, "the old face is gone: three launches and no two of them can"
         " share a window. ONE script entry runs the probe (the module's own namespace, one refusal per name"
         " of the declaration table, then the operator face as the positive control), ONE window probe feeds"
@@ -486,6 +495,7 @@ WINDOW_HOST_REASONS = {
     "test_129_one_name_two_paths": "[window-run] four launches: two are the window program's script entry (one runs both faces in one session, one carries the pin's counter-proof switch), one is a window probe that drives the console front end's own invoke, and one is an offscreen window of that program whose port answers run_operator on both paths",
     "test_130_quit_with_save_prompt": "[window-run] the quit prompt is a modal inside a real window and the menu row is what triggers the built-in script: each of the nine launches reads one step of that one session's own history",
     "test_131_the_old_face_is_deleted": "[window-run] three launches and no two of them can share a window: the script entry runs the probe (one refusal per name of the declaration table), a window probe feeds the same probe to the console front end, and one offscreen window of that program runs it as a run_script. Everything else starts no window at all: the machine-readable exit is read off --api-json and the help off --help",
+    "test_144_the_cursor_parks_on_the_old_frame_or_the_named_one": "[window-run] the reading is the window program's own probe rows: the cursor after an op comes off the [STEP] line the probe prints once that op has returned, and the frame the answer named comes off the [PIXEL-OF] line printed right after it - the object under test is that string of ops as that program runs it (a host with no window answers an operator face, not this string), and every counter-proof of the module is arithmetic over those readings",
     "test_132_typed_operator_parameters": "[window-run] two launches: one offscreen window of that program answers the ill-shaped value on both execution paths, and its script entry carries a refusal that escapes as the process code - that entry is a process of its own, and its code cannot be read off the port's window",
     "test_134_the_port_declares_what_this_host_serves": "[window-run] two launches: the window program's machine-readable exit (the interface layer's half of the two tables is only readable there) and one offscreen window with its control port that answers the three on-demand requests - the half that is missing is read from a host that **has** that layer",
     "test_135_the_windowless_host_edits": "[window-run] one launch is an offscreen window with its control port: it is the reading that the very same refusal is worded word for word on the host that does have a window layer (through the port path and through the python export path inside that one process)",
