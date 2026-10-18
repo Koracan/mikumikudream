@@ -60,7 +60,7 @@ BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(BUILD, "mmdm.exe")
 TMP = tmp_root.tmp_dir("t84-api-json")
 
-API_SCHEMA = "mmdm.api/7"
+API_SCHEMA = "mmdm.api/8"
 #: 退出码那四个值（判据自己写一份期望：它来自 ADR-0024 那张表，不是被测代码造出来的）。
 EXIT_CODES = (0, 1, 2, 3)
 #: 单测二进制里那两份声明集合的标记（名字的**另一份**期望值在那里）。
