@@ -192,7 +192,7 @@ AppOutcome AppSession::appearance_command(AppAppearance *reading, const std::str
     return finish(std::move(outcome));
 }
 
-AppOutcome AppSession::assemble_viewport_command(const std::string &action) {
+AppOutcome AppSession::note_viewport_assembly(const std::string &action) {
     AppOutcome outcome = begin("assemble_viewport", action);
     const AppViewport assembly = assemble_viewport();
     outcome.viewport_size_known = viewport_size_known();
@@ -261,10 +261,10 @@ AppOutcome AppSession::note_console(const std::string &code, const std::string &
 
 //
 // 无头下 QRhiWidget 拿不到 RHI ⇒ 一次上传都不会发生：空账本与画面没动在输出里一模一样 ⇒ 在这里点名说清要真窗口，不许当绿。
-AppOutcome AppSession::viewport_ledger(std::size_t uploads, const std::string &first_identity,
-                                        const std::string &last_identity, int last_scene_frame,
-                                        std::size_t last_vertex_bytes, const std::string &platform,
-                                        const std::string &action) {
+AppOutcome AppSession::note_viewport_ledger(std::size_t uploads, const std::string &first_identity,
+                                             const std::string &last_identity, int last_scene_frame,
+                                             std::size_t last_vertex_bytes, const std::string &platform,
+                                             const std::string &action) {
     AppOutcome outcome = begin("upload_ledger", action);
     //   平台名是**调用方的参数**（读到它的那一侧自己读）：这一份读数（谁真的上传过几次）本来就是
     //   窗口那一边的东西，所以没有界面层那一层的调用方给它空串 —— 那一格是**具名拒绝**，不当绿。
@@ -427,7 +427,7 @@ AppOutcome AppSession::zoom_view(int steps, const std::string &action) {
 
 //
 // 回去 = active=false（相机回到会话相机）+ 把编辑器状态重新播种成此刻的会话相机 ⇒ 下一次导航从你正在看的地方接着走。
-AppOutcome AppSession::align_camera(const std::string &action) {
+AppOutcome AppSession::align_view(const std::string &action) {
     AppOutcome outcome = begin("align_camera", action);
     outcome.view_nav.attempted = true;
     outcome.view_nav.gesture = "align";
@@ -531,7 +531,7 @@ AppOutcome AppSession::navigate_view(const ViewNavigationEvent &event, const std
     return apply_view_gesture(&outcome, step, phase, button);
 }
 
-AppOutcome AppSession::pixel_of(int bone, const std::string &action) {
+AppOutcome AppSession::note_bone_pixel(int bone, const std::string &action) {
     AppOutcome outcome = begin("pixel_of", action);
     outcome.view_nav.attempted = true;
     outcome.view_nav.gesture = "-";
