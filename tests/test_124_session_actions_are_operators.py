@@ -14,10 +14,11 @@
   **execute** 那条路上是"这个前端没有这条入口"（rc=3），在 invoke 那条路上真的落到会话上。
 * **点名要窗口的那几条**在**没有真窗口**的前端上按具名拒绝（rc=2）结束，且**什么都没做**
   （会话那一格计数与那份状态都不动）—— 同一个前端里另一条动作照样跑得过（控制组）。
-* **"需要什么上下文"只写在一处**：表里那一列与机读出口报的那几位是同一个值；同一行的**要求那一列**
-  （要会话的能力，还是要宿主的能力）也按位置读回来（哪几行要宿主能力由 test_135 那一族判）；旧的那份
-  第二份名单（按命令名比出来的 makes_the_session）在 src/ 里不再存在，而"两个造会话的名字写在同一行"
-  这种写法也不会再出现。反证：把任一格弄坏 ⇒ 必须红并点名是哪一行 / 哪一处。
+* **"需要什么上下文"只写在一处**：表里那一列与机读出口报的那几位是同一个值；旧的那份第二份名单
+  （按命令名比出来的 makes_the_session）在 src/ 里不再存在，而"两个造会话的名字写在同一行"这种写法也
+  不会再出现。反证：把任一格弄坏 ⇒ 必须红并点名是哪一行 / 哪一处。
+* **这张表只收会话上的事**：要真窗口的那两条（截图与窗口读数）不再住在这里 —— 它们由界面层自己那份
+  算子清单声明，哪一版程序有它们由链接决定（判它们的是 tests/test_135 / test_137 / test_84 那一族）。
 
 为什么"只写一处"那条判据是**行为 + 结构**两条腿而不是单纯的一句源码扫描：那个决定是一个
 **值**（这一行要什么上下文），而执行器那一侧本来就该逐个点名每一条命令（分派就是那样写的），
@@ -26,7 +27,7 @@
 那一个。
 
 **两个来源，各一份读法。**
-* 表内私有列（这一行属于哪一类 / 要什么上下文 / 要不要宿主能力 / 造不造会话 / 有没有算子面 /
+* 表内私有列（这一行属于哪一类 / 要什么上下文 / 造不造会话 / 有没有算子面 /
   这一行的面有几条路）**不住在任何产品出口里**，只能读那份声明表的源码文本 —— 那个读法就是本模块的
   `parse_rows`，全仓**只有这一处**（别处要用就 import 它，见 tests/test_141_the_sources_say_it 那条
   集合判据）。它也是唯一一个带着 `src/session/session_decls.cpp` 这个路径的地方。
@@ -37,9 +38,11 @@
 下面那几条对账就是"声明"与"产品报的"之间的等号：两个来源各读一次，所以一条对账照样判得动
 （两边都从同一个地方读出来，那条等号就永远成立 —— 它什么都没判）。
 """
-# WINDOW-MODULE: 本模块起窗口进程（**两次**），所以它在 tests/window_ledger.py 的
+# WINDOW-MODULE: 本模块起窗口进程（**三次**），所以它在 tests/window_ledger.py 的
 #   WINDOW_COLD_START_BUDGETS 里有一笔预算：一次是脚本入口（mmdm_gui python --script），
-#   另一次是一台离屏控制端口（它一个窗口承载 run_operator 那条动作与那两条具名拒绝）。
+#   一次是一台离屏控制端口（它一个窗口承载 run_operator 那条动作与那两条具名拒绝），
+#   还有一次是窗口那个程序自己的机读出口（mmdm_gui --api-json：那一版的算子表只在它里面读得到，
+#   与命令行那一版相差的正好是界面层自己那几条）。
 import copy
 import json
 import os
@@ -56,6 +59,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 from test_59_window_wiring import gui_environment  # noqa: E402
 from test_92_control_port import Port              # noqa: E402 —— 控制端口那条缝的客户端只有这一份
+from api_json_support import api_json_payload      # noqa: E402 —— 机读出口那个取数口只有那一处
 import tmp_root                                    # noqa: E402
 
 import shutil                                      # noqa: E402
@@ -71,11 +75,9 @@ TMP = tmp_root.tmp_dir("t124-session-actions")
 TABLE = os.path.join(ROOT, "src", "session", "session_decls.cpp")
 SCRIPT_ENTRY = "python"
 
-#: 表里那一列 -> 交互上下文那几位（机读出口报的就是这几位）：Window 那两条答的是窗口、不要会话，
-#: 所以它们只带 window 那一位。而"眼前那个窗口是不是**真**窗口"是个**动态**事实（空壳与真窗口
-#: 共用同一个平台标志），它由实现当场问一次宿主，不进这几位 —— 所以那两条的具名拒绝只能由
-#: 行为那一半钉（下面那条离屏探针）。
-BITS_OF_CONTEXT = {"None": ["window"], "Session": ["window", "session"], "Window": ["window"]}
+#: 表里那一列 -> 交互上下文那几位（机读出口报的就是这几位）。表里只有那两个取值：要真窗口的那些行
+#: 不住在这里（它们的上下文位由界面层那份算子清单自己说，见 operators/interface_layer_operators.h）。
+BITS_OF_CONTEXT = {"None": ["window"], "Session": ["window", "session"]}
 #: 造会话的那四行：旧的那份第二名单（makes_the_session）就是按这几个名字比出来的。
 CREATING_NAMES = ("new_project", "open_model", "open_motion", "open_project")
 #: 旧那份名单在 src/ 里留下的名字：它必须整个消失（那是本票要消灭的第二处声明）。
@@ -270,11 +272,10 @@ def constant_notes(body):
 
 
 def parse_rows(text=None):
-    """声明表的每一行 -> [{name, params, doc, kind, context, requirement, creates, face_note, face, face_kind,
-    facets}]。
+    """声明表的每一行 -> [{name, params, doc, kind, context, creates, face_note, face, face_kind, facets}]。
 
     **这是那份源码文本的唯一读法**：它交出表自己的格子 —— 名字 / 参数那一组 / 一句人话 / 那一类 /
-    上下文 / **要求那一列** / 造不造会话 / **没有算子面那一格写的话** / **这一行的面有几条路**。记号的
+    上下文 / 造不造会话 / **没有算子面那一格写的话** / **这一行的面有几条路**。记号的
     **顺序**就是声明表的形状，所以"少写一格"在这里就会红，而不是静默读少一样；读出来的行数与表里那
     一类的个数对不上也红（**解析器跳过一行**不许变成一次照绿的读数）。
 
@@ -305,7 +306,8 @@ def parse_rows(text=None):
                                  % (match.group("name"), strings, words, len(groups)))
         #   参数那一组之后**逐个**读：一句人话（相邻的字面量在 C++ 里是拼起来的，所以它可能由好几段
         #   组成）、那一类、上下文、造不造会话、**没有算子面那一格写的话**（一个字面量，或者表上面
-        #   那份只有一份的说明符号）。最后四格的位置是固定的。
+        #   那份只有一份的说明符号）。最后四格的位置是固定的（这张表没有"要不要宿主能力"那一列了：
+        #   要真窗口的行根本不住这里）。
         group_at = [position for position, item in enumerate(tokens) if item[0] == "group"][0]
         tail = tokens[group_at + 1:]
         #   最后那一格（这一行的面有几条路）**只有两条路那些行**才写出来：绝大多数行只有交互那一半，
@@ -314,19 +316,18 @@ def parse_rows(text=None):
         cells = list(tail)
         if cells and cells[-1][0] == "word" and cells[-1][1].startswith("SessionDeclFaceKind::"):
             face_kind = cells.pop()[1]
-        if len(cells) < 5 or cells[-1][0] not in ("string", "word") \
-                or cells[-2][0] != "word" or cells[-3][0] != "word" or cells[-4][0] != "word" \
-                or cells[-5][0] != "word":
+        if len(cells) < 4 or cells[-1][0] not in ("string", "word") \
+                or cells[-2][0] != "word" or cells[-3][0] != "word" or cells[-4][0] != "word":
             raise AssertionError("the row %r does not declare the cells in order (%r)"
                                  % (match.group("name"), [item[0] for item in tail]))
         if face_kind not in FACE_KINDS:
             raise AssertionError("the row %r declares the last cell as %r, which is not one of the two "
                                  "shapes a face can have (%r)"
                                  % (match.group("name"), face_kind, sorted(FACE_KINDS)))
-        if any(item[0] != "string" for item in cells[:-5]):
+        if any(item[0] != "string" for item in cells[:-4]):
             raise AssertionError("the row %r does not start with one sentence (%r)"
                                  % (match.group("name"), [item[0] for item in tail]))
-        doc = "".join(item[1] for item in cells[:-5])
+        doc = "".join(item[1] for item in cells[:-4])
         #   那一格的话：字面量就是它自己，一个符号就是表上面那份只有一份的说明 —— 读不出这个符号
         #   的正文时**红**（"说不清为什么没有算子面"不许变成一次安静的读少）。
         note_cell = cells[-1]
@@ -337,20 +338,17 @@ def parse_rows(text=None):
                                  % (match.group("name"), note_cell[1], sorted(notes)))
         kinds = [word for word in words if word.startswith("SessionDeclKind::")]
         contexts = [word for word in words if word.startswith("SessionDeclContext::")]
-        requirements = [word for word in words if word.startswith("SessionDeclRequirement::")]
         bools = [word for word in words if word in ("true", "false")]
-        if len(kinds) != 1 or len(contexts) != 1 or len(requirements) != 1 or len(bools) != 1:
+        if len(kinds) != 1 or len(contexts) != 1 or len(bools) != 1:
             raise AssertionError("the row %r does not declare exactly one kind / context / "
-                                 "requirement / creates-the-session cell"
-                                 " (kinds=%r contexts=%r requirements=%r bools=%r)"
-                                 % (match.group("name"), kinds, contexts, requirements, bools))
+                                 "creates-the-session cell (kinds=%r contexts=%r bools=%r)"
+                                 % (match.group("name"), kinds, contexts, bools))
         rows.append({
             "name": strings[0],
             "params": groups[0][1],
             "doc": doc,
             "kind": kinds[0].split("::", 1)[1],
             "context": contexts[0].split("::", 1)[1],
-            "requirement": requirements[0].split("::", 1)[1],
             "creates": bools[0] == "true",
             "face_note": note,
             "face": "" if note.strip() else strings[0],
@@ -818,6 +816,113 @@ class TheControlPortAnswersWithBothHalvesTest(unittest.TestCase):
         self.assertEqual(answer.get("exit_code"), 3,
                          "the execute path has to be 'this front end has no such entry' (3), not a"
                          " judgement: %s" % fold(json.dumps(answer))[:900])
+
+
+# ============================ 两个前端的算子表：相差的**正好**是界面层自己那几条 ============================
+#
+#   算子面这一块**不分层**：出口里没有第二块算子表，"这一版程序有哪些算子"由**注册表里有没有这条**
+#   说话，而注册表是链接期拼出来的（每一个前端各交一次界面层那份清单）。所以判据要做的就是把两个
+#   前端的出口各读一次，判那条等号：**有界面层那一版 == 没有界面层那一版 + 界面层自己那几条**，
+#   顺序与逐格都相同。
+#
+#   这一条同时是那条切割线的可判形式：没有窗口的那一版**没有这两个名字**（不是"有但拒绝"）。
+#   两个名字的行为面（那边一个答"没有这条算子"、这边答"缺窗口"）由 tests/test_135 / test_137 判。
+
+
+def gui_operators():
+    """窗口那个前端的算子表（`mmdm_gui.exe --api-json`）：一次窗口冷启，读的是**它自己**的注册表。"""
+    environment = gui_environment()
+    variables = dict(os.environ)
+    variables["PATH"] = environment.qt_bin + os.pathsep + variables.get("PATH", "")
+    variables["QT_QPA_PLATFORM"] = "offscreen"
+    variables["MMDM_DATA_DIR"] = os.path.join(TMP, "api-json-data")
+    for name in ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_UI_LANG", "MMDM_UI_LANG_CLICKS"):
+        variables.pop(name, None)
+    os.makedirs(TMP, exist_ok=True)
+    proc = subprocess.run([environment.exe, "--api-json"], capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", cwd=ROOT, env=variables)
+    if proc.returncode != 0:
+        raise AssertionError("mmdm_gui --api-json answered rc=%s: %s"
+                             % (proc.returncode, fold(proc.stderr)))
+    payload = json.loads(proc.stdout)
+    return list(payload.get("operators") or [])
+
+
+def front_end_difference_problems(headless, windowed):
+    """两个前端的算子表：windowed == headless + 界面层那几条（逐格、按名字序）。-> (问题, 多出来的名字)"""
+    problems = []
+    if not headless or not windowed:
+        problems.append("one of the two exits reported no operator at all (%d / %d): this reading judges"
+                        " nothing" % (len(headless), len(windowed)))
+        return problems, []
+    headless_names = [str(row.get("name")) for row in headless]
+    windowed_names = [str(row.get("name")) for row in windowed]
+    missing = [name for name in headless_names if name not in windowed_names]
+    if missing:
+        problems.append("the front end that has the interface layer does not report %r, and the one that"
+                        " has not does: that is not a difference that layer can explain" % (missing,))
+    extra = [name for name in windowed_names if name not in headless_names]
+    if not extra:
+        problems.append("the two front ends report the same operator names (%d of them): 'the interface"
+                        " layer registers its own operators' is not readable here" % len(headless_names))
+    #   逐格：两版都有的那些行必须**完全相同**（同一份声明搬了住址，对外说的每个字节都不动）。
+    table = dict((str(row.get("name")), row) for row in headless)
+    for row in windowed:
+        name = str(row.get("name"))
+        if name in table and table[name] != row:
+            problems.append("the operator %s is reported differently by the two front ends: %r vs %r"
+                            % (name, table[name], row))
+    return problems, extra
+
+
+class TheInterfaceLayerRegistersItsOwnOperatorsTest(unittest.TestCase):
+    """机读出口那一族：两个前端的算子表相差的**正好**是界面层自己那几条。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.headless = list(api_json_payload().get("operators") or [])
+        cls.windowed = gui_operators()
+        cls.problems, cls.extra = front_end_difference_problems(cls.headless, cls.windowed)
+        print("[T124] %d operator(s) on the front end with no interface layer, %d on the window one,"
+              " %r only there" % (len(cls.headless), len(cls.windowed), cls.extra))
+
+    def test_the_two_front_ends_differ_by_exactly_the_interface_layers_own_operators(self):
+        self.assertEqual(self.problems, [], "\n".join(self.problems))
+        #   正控：这一条真的读到了两张表（否则上面那句"没问题"是空转的）。
+        self.assertGreaterEqual(len(self.headless), 20,
+                                "only %d operator(s) on the front end with no interface layer"
+                                % len(self.headless))
+
+    def test_the_names_that_layer_adds_are_not_on_the_front_end_that_has_no_layer(self):
+        headless_names = [str(row.get("name")) for row in self.headless]
+        for name in self.extra:
+            with self.subTest(operator=name):
+                self.assertNotIn(name, headless_names,
+                                 "%s is on the front end that has no interface layer" % name)
+
+    def test_a_name_the_other_front_end_dropped_turns_it_red_and_names_it(self):
+        """反证：从窗口那一版里抽掉一条**两版都有**的算子 ⇒ 同一个判定必须红并点名。"""
+        self.assertEqual(self.problems, [], "the control group is red to begin with")
+        victim = str(self.headless[-1].get("name"))
+        dropped = [row for row in self.windowed if str(row.get("name")) != victim]
+        problems, _extra = front_end_difference_problems(self.headless, dropped)
+        self.assertTrue(problems, "an operator the window front end quietly dropped stayed green")
+        self.assertIn(victim, "\n".join(problems))
+
+    def test_another_cell_on_a_shared_row_turns_it_red_and_names_it(self):
+        """反证：把一条**两版都有**的算子的某一格改一个字 ⇒ 逐格那一条必须红并点名。"""
+        victim = str(self.headless[0].get("name"))
+        doctored = [dict(row, summary=str(row.get("summary")) + " (and another word)")
+                    if str(row.get("name")) == victim else row for row in self.windowed]
+        problems, _extra = front_end_difference_problems(self.headless, doctored)
+        self.assertTrue(problems, "a shared operator reported differently by the two exits stayed green")
+        self.assertIn(victim, "\n".join(problems))
+
+    def test_two_tables_that_are_the_same_turns_it_red(self):
+        """反证：喂两份**一样**的表（没有界面层那一份交空表的坏形状）⇒ 必须红并点名。"""
+        problems, _extra = front_end_difference_problems(self.headless, self.headless)
+        self.assertTrue(problems, "two identical operator tables stayed green: then 'the layer adds its"
+                                  " own operators' is not readable")
 
 
 if __name__ == "__main__":

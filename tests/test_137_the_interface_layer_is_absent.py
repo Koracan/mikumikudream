@@ -12,9 +12,11 @@
   拒绝**（那一格是"跑了、判定否"：rc=1，不是 2）。
 * **那句话只有一处出处**：那句"这个前端没有窗口那一层"在 src/ 里只写了一次（算子层那一句具名
   理由），界面层那个 Python 出口、用法文本、问人一个路径、上传账本这四个**回落**各自只报自己的名字。
-* **同一件请求在几条前端上同码同句**：要宿主能力的那几行在**命令行脚本**那一面与**没有界面层的
-  宿主**那一面给同一个码、同一句话。带界面层那两面的逐字相同（那台端口的 run_operator 与同一个
-  进程里那条 Python 出口）由 tests/test_135 的同一族判着 —— 两处合起来是四条前端。
+* **同一件请求在几条前端上同码同句**：界面层自己那几条算子在**命令行脚本**那一面与**没有界面层的
+  宿主**那一面给同一个码、同一句话 —— 而那句话是**注册表自己那句"没有这条算子"**：这一版程序里
+  这两个名字**根本不存在**（不是"有，但这台没有那种能力"）。带界面层那一台的逐字相同（那台端口的
+  run_operator 与同一个进程里那条 Python 出口，给的是**缺窗口**那一句）由 tests/test_135 的同一族
+  判着 —— 两处合起来是四条前端，而两档的话各自点名。
 * **要问路径那条动作自己收路径**：没有界面层的宿主上，收路径的动作给它路径就跑得通（真的装了模型、
   骨数不为 0），不给路径是那一份声明自己的拒绝（点名它声明里那个必填参数）—— 所以"要问路径"不是它
   的前提。
@@ -69,8 +71,10 @@ FACT_SITES = {
 }
 #: 那一处实现的**函数名**：一个回落"从那一处来"读的就是它（每个回落各调一次）。
 ONE_SOURCE = "missing_interface_layer_reason("
-#: 要宿主能力那一列在声明表里的名字（读表的解析器住 tests/test_124，这里不抄一份）。
-HOST_CAPABILITY = "NeedsHostCapability"
+#: 界面层自己那几条算子的名字（唯一一处：tests/test_135 那一族；这里不抄一份）。
+THE_WINDOWS_OWN_NAMES = windowless.THE_WINDOWS_OWN_NAMES
+#: "这一版程序没有这条算子"那一句与"缺窗口"那一句的两个标记：判的是**说的是哪一件事**，不是措辞。
+UNKNOWN_OPERATOR_MARK = windowless.UNKNOWN_OPERATOR_MARK
 #: 拒绝那个码（全仓只有一份定义：算子层的退出码表）。
 REFUSED_CODE = 2
 #: 那一行标记（命令行那一面自己那个前缀；比的是剥掉它之后那句话本身）。
@@ -239,46 +243,6 @@ def nothing_done_problems(before, after):
     return problems
 
 
-def same_refusal_problems(readings, rows):
-    """同一件请求在几条前端上：同码、同句、点名那一行。
-
-    readings[行][前端] = (码, 那一句)。判的是**集合与行为**：那几条前端给的是不是同一个码、同一句
-    话（那句话本身怎么写不写进判据）。
-    """
-    problems = []
-    labels = sorted(set(label for row in readings for label in readings[row]))
-    if len(labels) < 2:
-        problems.append("only %d front end(s) were read => 'one code and one sentence everywhere' judges"
-                        " nothing" % len(labels))
-        return problems
-    for row in sorted(rows):
-        table = readings.get(row)
-        if not table:
-            problems.append("%s: this row was not read on any front end" % row)
-            continue
-        missing = [label for label in labels if label not in table]
-        if missing:
-            problems.append("%s: not read at %s" % (row, missing))
-            continue
-        codes = sorted(set(code for code, _sentence in table.values()))
-        if codes != [REFUSED_CODE]:
-            problems.append("%s: a row that needs the host's own capability is refused with %d on every"
-                            " front end, and these answered %r"
-                            % (row, REFUSED_CODE, dict((label, table[label][0])
-                                                       for label in sorted(table))))
-        sentences = sorted(set(sentence for _code, sentence in table.values()))
-        if len(sentences) != 1:
-            problems.append("%s: the front ends give different sentences: %r"
-                            % (row, dict((label, fold(table[label][1], 200)) for label in sorted(table))))
-            continue
-        if not sentences[0]:
-            problems.append("%s: refused without one sentence naming it" % row)
-        elif not table[labels[0]][1].startswith(row + ":"):
-            problems.append("%s: the refusal does not name the row it refused: %r"
-                            % (row, fold(sentences[0], 200)))
-    return problems
-
-
 def path_taking_problems(with_path, without_path, after, required_param):
     """收路径的那条动作**自己收路径**：给了路径真的跑起来，不给路径是声明自己那句拒绝。"""
     problems = []
@@ -321,8 +285,9 @@ def table_rows():
     return windowless.parse_rows()
 
 
-def capability_rows(rows):
-    return sorted(row["name"] for row in rows if row["requirement"] == HOST_CAPABILITY)
+def wanted_names():
+    """这一族要问的那几个名字：界面层自己那几条（哪一版程序有它们由链接决定）。"""
+    return sorted(THE_WINDOWS_OWN_NAMES)
 
 
 def required_params_of(rows, name):
@@ -346,9 +311,10 @@ class TheFrontEndWithNoInterfaceLayerReadings(object):
             return cls.cache
         os.makedirs(TMP, exist_ok=True)
         rows = table_rows()
-        wants = capability_rows(rows)
+        wants = wanted_names()
         if not wants:
-            raise AssertionError("the declaration names no row that needs the host's own capability")
+            raise AssertionError("this criterion names no operator of the interface layer => it would"
+                                 " spin on nothing")
         #   出口那一面（命令行那个脚本入口：这一路上没有会话）。
         imported = run_mmdm("-b", "--python", write_file("import_probe.py",
                                                         "print('BEFORE')\n"
@@ -382,7 +348,7 @@ class TheFrontEndWithNoInterfaceLayerReadings(object):
             host.stop()
         cls.cache = {
             "rows": rows,
-            "capability_rows": wants,
+            "wanted_names": wants,
             "import": imported,
             "cli_rows": cli_rows,
             "control": control,
@@ -511,13 +477,64 @@ class TheSentenceHasOneSourceTest(unittest.TestCase):
         self.assertIn(victim, "\n".join(problems))
 
 
+def absence_problems(readings, rows):
+    """那几条名字在两面上的读数：同码、同句，而那句话是"这一版没有这条算子"。
+
+    readings[名字][前端] = (码, 那一句)。判的是**集合与行为**：那几条前端给的是不是同一个码、同一句
+    话，每一句点不点得出它问的那个名字，以及它说的是哪一件事（"没有这条算子"，不是"缺窗口"）。
+    """
+    problems = []
+    labels = sorted(set(label for row in readings for label in readings[row]))
+    if len(labels) < 2:
+        problems.append("only %d front end(s) were read => 'one code and one sentence everywhere' judges"
+                        " nothing" % len(labels))
+        return problems
+    if not rows:
+        problems.append("no name was read at all => this criterion judges nothing")
+        return problems
+    for row in sorted(rows):
+        table = readings.get(row)
+        if not table:
+            problems.append("%s: this name was not read on any front end" % row)
+            continue
+        missing = [label for label in labels if label not in table]
+        if missing:
+            problems.append("%s: not read at %s" % (row, missing))
+            continue
+        codes = sorted(set(code for code, _sentence in table.values()))
+        if codes != [REFUSED_CODE]:
+            problems.append("%s: a name this version does not have is a refusal (exit code %d) on every"
+                            " front end, and these answered %r"
+                            % (row, REFUSED_CODE, dict((label, table[label][0])
+                                                       for label in sorted(table))))
+        sentences = sorted(set(sentence for _code, sentence in table.values()))
+        if len(sentences) != 1:
+            problems.append("%s: the front ends give different sentences: %r"
+                            % (row, dict((label, fold(table[label][1], 200)) for label in sorted(table))))
+            continue
+        sentence = sentences[0]
+        if not sentence:
+            problems.append("%s: refused without one sentence naming it" % row)
+            continue
+        if UNKNOWN_OPERATOR_MARK not in sentence:
+            problems.append("%s: that sentence does not say this version has no such operator: %r"
+                            % (row, fold(sentence, 200)))
+        if row not in sentence:
+            problems.append("%s: that sentence does not name the entry the caller asked for: %r"
+                            % (row, fold(sentence, 200)))
+        if windowless.MISSING_WINDOW_MARK in sentence:
+            problems.append("%s: that sentence says the window is missing, which is what a front end that"
+                            " HAS the interface layer says: %r" % (row, fold(sentence, 200)))
+    return problems
+
+
 class TheSameRequestOnEveryFrontEndTest(unittest.TestCase):
-    """要宿主能力的那几行：命令行脚本那一面与没有界面层那台宿主给同码、同句。"""
+    """界面层那几条算子：命令行脚本那一面与没有界面层那台宿主给同码、同句（"没有这条算子"）。"""
 
     @classmethod
     def setUpClass(cls):
         cls.data = TheFrontEndWithNoInterfaceLayerReadings.readings()
-        cls.rows = cls.data["capability_rows"]
+        cls.rows = cls.data["wanted_names"]
         cls.readings = {}
         for row in cls.rows:
             cls.readings[row] = {
@@ -531,13 +548,16 @@ class TheSameRequestOnEveryFrontEndTest(unittest.TestCase):
                                            for label, (code, sentence) in sorted(table.items())))
                                 for row, table in sorted(cls.readings.items()))))
 
-    def test_the_rows_that_need_the_hosts_capability_are_read_from_the_declaration(self):
-        self.assertTrue(self.rows, "the declaration names no such row => this criterion spins on nothing")
-        others = [row["name"] for row in self.data["rows"] if row["requirement"] != HOST_CAPABILITY]
-        self.assertTrue(others, "no row declares that it only needs the session")
+    def test_the_names_this_criterion_asks_about_are_named_at_all(self):
+        self.assertTrue(self.rows, "this criterion names no operator of the interface layer => it spins"
+                                   " on nothing")
+        others = [row["name"] for row in self.data["rows"]
+                  if row["name"] not in THE_WINDOWS_OWN_NAMES]
+        self.assertTrue(others, "the session declaration table came back empty => the two faces below"
+                                " would judge nothing")
 
     def test_the_two_front_ends_give_one_code_and_one_sentence(self):
-        problems = same_refusal_problems(self.readings, self.rows)
+        problems = absence_problems(self.readings, self.rows)
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_refusals_did_nothing_to_the_session(self):
@@ -551,25 +571,37 @@ class TheSameRequestOnEveryFrontEndTest(unittest.TestCase):
         broken[row]["command-line-script"] = (broken[row]["command-line-script"][0],
                                               broken[row]["command-line-script"][1]
                                               + " (and this one words it differently)")
-        problems = same_refusal_problems(broken, self.rows)
+        problems = absence_problems(broken, self.rows)
         self.assertTrue(problems, "two different sentences on two front ends stayed green")
+        self.assertIn(row, "\n".join(problems))
+
+    def test_a_sentence_from_the_other_band_turns_it_red_and_names_it(self):
+        #   反证（纯函数那一层）：把"缺窗口"那一句（有界面层那一台的话）喂进来 ⇒ 必须红并点名。
+        broken = dict((row, dict(table)) for row, table in self.readings.items())
+        row = sorted(broken)[0]
+        sentence = "%s: refusing: this entry needs a window to run in and this call carries no" \
+                   " interactive context at all (ctx == nullptr), so nothing was done" % row
+        broken[row]["host-with-no-interface-layer"] = (REFUSED_CODE, sentence)
+        problems = absence_problems(broken, self.rows)
+        self.assertTrue(problems, "the 'the window is missing' sentence passed for 'this version has no"
+                                  " such operator'")
         self.assertIn(row, "\n".join(problems))
 
     def test_one_front_end_with_another_code_turns_it_red_and_names_it(self):
         broken = dict((row, dict(table)) for row, table in self.readings.items())
         row = sorted(broken)[0]
         broken[row]["host-with-no-interface-layer"] = (1, broken[row]["host-with-no-interface-layer"][1])
-        problems = same_refusal_problems(broken, self.rows)
+        problems = absence_problems(broken, self.rows)
         self.assertTrue(problems, "two different codes on two front ends stayed green")
         self.assertIn(row, "\n".join(problems))
 
-    def test_a_row_that_stopped_refusing_turns_it_red_and_names_it(self):
-        #   反证（纯函数那一层）：那一列翻过来之后（那一行不再要宿主能力 ⇒ 它不再被拒）也要红。
+    def test_a_name_that_started_working_turns_it_red_and_names_it(self):
+        #   反证（纯函数那一层）：那一跑不再被拒（"有，而且答出来了"）⇒ 也要红。
         broken = dict((row, dict(table)) for row, table in self.readings.items())
         row = sorted(broken)[0]
         broken[row]["host-with-no-interface-layer"] = (0, "")
-        problems = same_refusal_problems(broken, [row])
-        self.assertTrue(problems, "a row that stopped refusing stayed green")
+        problems = absence_problems(broken, [row])
+        self.assertTrue(problems, "a name that stopped being absent stayed green")
         self.assertIn(row, "\n".join(problems))
 
 

@@ -9,7 +9,7 @@
 #include "operators/registry.h"      // 可见性（Visible / Internal）：内置脚本与算子同一套语义
 #include "operators/session_actions.h"
 //   会话动作里**只碰会话**的那半（唯一一份实现，两台宿主共用同一个 class）：界面层这一半是它上面的
-//   装饰 —— 要宿主能力的那两行由这里做，其余全部转交给它。
+//   装饰 —— 这一层自己那两条算子（窗口读数 / 截图）由这里做，其余全部转交给它。
 #include "session/session_action_host.h"
 
 #include <string>
@@ -97,14 +97,15 @@ bool names_the_appearance(const std::string& name);
 //   会驱动会话的那些动作的**宿主**：算子层那个借用接口（mmdm::SessionActions）在**界面层这一侧**
 //   的那一份实现。它不做那些行本身 —— 那是它上面那一条缝的**装饰**：
 //
-//     * 要**宿主能力**的那两行（读眼前那个窗口 / 把它写成 PNG）由这里做：只有这一层手里有那个
-//       窗口与活控件，而"这一台有没有那种能力"（眼前有一个**真**窗口）也只有这里说得出来；
+//     * 这一层自己那两条算子（读眼前那个窗口 / 把它写成 PNG）由这里做：只有这一层手里有那个窗口与
+//       活控件，而"眼前有没有一个**真**窗口"也只有这里说得出来。它们不在会话那张声明表里 ——
+//       名字与声明住这一层那份算子清单（gui/interface_layer_operators.cpp）；
 //     * 其余每一行（装载 / 擦洗 / 编辑 / 撤销 / 导出 / 那几条读数…）**原样转交**给会话那一侧那一份
 //       实现（SessionActionHost，住会话库）—— 没有界面层的宿主用的也是那同一个 class，于是"两处
 //       宿主各写一份"在结构上不成立，四类前端读到的永远是同一份实现。
 //
-//   哪几行要宿主能力**不在这里判**：读的是算子层那一张声明表（session/session_decls.h 的
-//   requirement 那一列）—— 加一行的时候只改那一处。
+//   哪几条是这一层自己的**在这里按名字认**（answers_the_window，读的就是那两个名字符号），不再问
+//   声明表里某一列 —— 那两条根本不指着会话。
 class WindowSessionActions : public mmdm::SessionActions {
 public:
     WindowSessionActions(AppSession* session, MainWindow* window, bool real_window, std::string surface);
@@ -116,7 +117,7 @@ public:
                         const std::vector<std::string>& positional,
                         const std::vector<std::pair<std::string, std::string>>& named) const override;
     //   眼前有没有一个**真**窗口（离屏那个空壳不算）：它是个事实，不是这次调用的参数 —— 那两条
-    //   答"眼前这个窗口"的动作按它具名拒绝（拒绝的句子仍来自那唯一一处实现）。
+    //   答"眼前这个窗口"的算子按它具名拒绝（拒绝的句子仍来自那唯一一处实现）。
     bool has_window() const;
 
     bool has_a_session() const;
@@ -137,9 +138,9 @@ public:
     bool take_the_naming();
 
 protected:
-    //   要宿主能力的那两行：调用方那两格 + 名字与参数。跑之前照样问一次那唯一一处前置判定（形状 /
-    //   路径那几条），它们由这一层自己答（这一台有那种能力）。
-    mmdm::SessionActionAnswer run_a_host_capability_action(
+    //   这一层自己那两条：调用方那两格 + 名字与参数。跑之前照样问一次这一层自己那份形状判定
+    //   （抓窗口要一个路径），而"有没有真窗口"在调用点就问过了。
+    mmdm::SessionActionAnswer run_the_windows_own_action(
         const SessionCaller& caller, const std::string& name,
         const std::vector<std::string>& positional,
         const std::vector<std::pair<std::string, std::string>>& named);

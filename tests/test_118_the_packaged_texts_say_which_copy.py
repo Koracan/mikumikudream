@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# 本模块**不起窗口进程**（票 14 把它那一族判据开在**没有窗口的宿主**上：`mmdm --session start` 起的
-#   mmdm.exe，它不链 Qt），所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里**没有**一行
-#   —— 迁移的理由逐条写在那个文件里那张判据宿主分布表上（WINDOWLESS_HOST_MODULES）。三份文本自己是
-#   --api-json 渲染出来的，那是命令行进程，本来就不进那笔预算。
+# WINDOW-MODULE: 本模块起**一次**窗口进程：`mmdm_gui --api-json`（那个程序自己的机读出口）。三处调用点
+#   是同一条命令行，tests/test_13_gui_shell 的 run_gui 把它们记成一次 —— worker 自己那个计数器读到的
+#   就是这个 1（tests/window_ledger.py 的预算表里那一行说清它买的是什么）。
+#   为什么现在要它：包内那三份文本是打包那一趟从**窗口那个程序**的出口渲染的（tools/pack_portable.py
+#   的 packaged_api_exit），判据这一侧必须读**同一个**出口 —— 读命令行那一份去渲染，包里那三份就少几条
+#   算子，而这一族判的是散文与示例，仍然会绿。
+#   行为面那一半仍开在一台**没有窗口**的宿主上（`mmdm --session start` 起的 mmdm.exe，它不链 Qt）：
+#   那几次宿主启动不占窗口冷启。
 """包内那三份文本说清**你此刻看的是哪一份预览**。
 
 三份文本（SKILL / PYTHON-API / CONTROL-PORT，同一个出口渲染出来的那一份）各自要说清这七件事：
@@ -56,6 +60,7 @@ import api_doc            # noqa: E402 —— 三份文本的渲染器（与打�
 import control_port_doc    # noqa: E402
 import skill_doc           # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow   # noqa: E402 —— 那台没有窗口的宿主
+from test_13_gui_shell import run_gui   # noqa: E402 —— 「跑一次窗口那个程序」只有这一处实现
 import tmp_root            # noqa: E402
 
 TMP = tmp_root.tmp_dir("t118-which-copy")
@@ -207,12 +212,17 @@ ORDINARY_BEFORE_PREVIEW = ("a", "an", "the", "this", "that", "which", "one", "an
 BEFORE_PREVIEW = re.compile(r"(?<![A-Za-z0-9_-])([A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*) preview\b")
 
 
+#: 那三份文本**从哪个出口渲染**：打包那一趟读的是**窗口那个程序**（tools/pack_portable.py 的
+#: packaged_api_exit —— 它是这一版两层的超集）。判据这一侧读同一个出口，所以"包里那三份说的是这一版
+#: 有的东西"在两处是同一句话，而不是两处各自看起来都对。
+GUI_EXIT = "mmdm_gui --api-json"
+
+
 def api_exit():
-    """跑一次出口（mmdm.exe --api-json）：三份文本都是从它渲染出来的。"""
-    proc = subprocess.run([CLI, "--api-json"], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", cwd=ROOT)
+    """跑一次**窗口那个程序**的出口（离屏；一次窗口冷启）：包内那三份文本都是从它渲染出来的。"""
+    proc = run_gui("--api-json")
     if proc.returncode != 0:
-        raise AssertionError("--api-json answered rc=%s: %s" % (proc.returncode, fold(proc.stderr)))
+        raise AssertionError("%s answered rc=%s: %s" % (GUI_EXIT, proc.returncode, fold(proc.stderr)))
     return json.loads(proc.stdout)
 
 

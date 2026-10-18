@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""没有窗口的宿主上会话真的能用，且"要宿主能力"的那几条在那台上具名拒绝（票 05）。
+"""没有窗口的宿主上会话真的能用，而要**真窗口**的那两条按"这一版有没有那一层"分成两句话（票 05/02）。
 
 判的是什么：
 
 * **装模型 -> 擦洗 -> 编辑 -> 撤销 -> 导出整条**在一台**没有界面层**的宿主上（`mmdm --session start`
   起的那个后台进程）走通，读数**全部取自端口答案**：`state` 那一份的格子、`evidence` 那条读数交出来的
   产物字节数与 sha256、导出那条命令自己报的产物（拿盘上那份文件对着算一遍）。
-* **"要宿主能力"的那两条**（读眼前那个窗口 / 把它写成 PNG）在那台宿主上**具名拒绝**（rc=2、什么都没
-  做），而**同一句话**在带界面层的那台宿主上也读得到（离屏那个空壳：端口那条路与 Python 出口那条路
-  各读一次）——「同一条拒绝在四类前端同码同句」在这一层的读法就是**逐字相同**。
+* **要真窗口的那两条**（读眼前那个窗口 / 把它写成 PNG）在**没有界面层的那一台**上**根本不存在**：
+  问它们得到的是注册表自己那句"没有这条算子"（rc=2、什么都没做、而且**不是**"缺窗口"那一句）。
+  在**有界面层但没有真窗口**的那一台（离屏那个空壳）上它们**存在**，给的是今天那一句**缺窗口**的
+  具名拒绝（rc=2）：同一条请求在那台上经端口与经 Python 出口两条路问，**逐字相同**。
+  两个码、两句话各自点名，所以"这一版有没有那一层"与"这一台有没有那个窗口"没有被混成一件事。
 * **那一格没了**：会话状态那一份里没有"有没有窗口"，而它其余的格子与声明表逐格对得上（对账用的是
   tests/test_123_session_state_shape.py 自己那套按声明表算格子的帮手，不在这里抄第二份名录）。
-* **要求那一列**：声明表里哪几行要宿主能力（由 tests/test_124_session_actions_are_operators.py 那个
-  按位置读行的解析器读回来）—— 它就住在那一处。
+* **那张表不再提窗口**：会话声明表里没有哪一行叫这两个名字，也没有哪一行说它要窗口（这一条由
+  tests/test_141_the_sources_say_it 那一族判 —— 它读的是 tests/test_124 的 parse_rows）。
 * **一处实现**：只碰会话的那半住 src/session（不链 Qt），没有界面层的那台宿主**用它**（而不是自己
   写一份），界面层那一半是它上面的装饰。
 * **预览初值归会话**：那台上缺省是导出预览；而"有真窗口 => 实时"这条结论只由窗口那一侧显式说出一次
@@ -21,9 +23,10 @@
 
 成对交付（docs/agents/test-disciplines.md §1）—— 每条正控都有自己的反证（都在本模块里，不另起进程）：
 
-* 正控：TheWholeChainTest 的每一条读数都取自**一次真的 起 -> 问 -> 收**（同一个宿主、同一个端口）；
-* 反证：把"这一行要宿主能力"那一列翻过来 / 把"没有界面层的那台宿主用它"那一行摘掉，本模块那两个
-  帮手必须红并点名（它们在**一株临时的副本**上跑，所以真实的树一个字节都不动）。
+* 正控：TheNamedRefusalTest 的每一条读数都取自**一次真的 起 -> 问 -> 收**（两种宿主各一条）；
+* 反证：把"没有这条算子"那一条读数换成"缺窗口"那一句 / 把"缺窗口"那一句换成"没有这条算子" /
+  把"没有界面层的那台宿主用它"那一行摘掉，本模块那几个帮手必须红并点名（源码那一份在**一株临时的
+  副本**上跑，所以真实的树一个字节都不动）。
 
 不判什么：
 
@@ -34,9 +37,9 @@
 * 没有会话对象的前端（命令行的 `-b --python` 那一跑）上那几条会话动作报的是"缺会话"那一句 —— 那一层
   与"缺窗口"是两件事，不在这一票里。
 
-# WINDOW-MODULE: 本模块起**一次**窗口进程（一台离屏窗口的控制端口）：它给出"同一条具名拒绝在带界面层
-#   的那台宿主上逐字相同"的那两个读数（端口那条路 + 同一个进程里的 Python 出口那条路），以及"只碰
-#   会话的那一行在它上面照样跑得过"的对照臂。没有窗口的那一台宿主只起 mmdm.exe，一次窗口冷启都不占。
+# WINDOW-MODULE: 本模块起**一次**窗口进程（一台离屏窗口的控制端口）：它给出"有界面层、但没有真窗口"
+#   那一档的两个读数（端口那条路 + 同一个进程里的 Python 出口那条路），以及"只碰会话的那一行在它上面
+#   照样跑得过"的对照臂。没有界面层的那一台宿主只起 mmdm.exe，一次窗口冷启都不占。
 """
 import json
 import os
@@ -66,8 +69,14 @@ TMP = tmp_root.tmp_dir("t135-windowless-edits")
 #: 那两格的**取值**（期望值来自产品那份声明，不是这里编的）。
 EXPORT = "export"
 THE_CAPABILITY_WIDTH = 1
-#: 要**宿主能力**的那两条动作（这一票判的就是这两条在两种宿主上的一句话）。
-CAPABILITY_ROWS = ("window", "screenshot")
+#: 要**真窗口**的那两条算子（这一票判的就是这两条在两种宿主上的两句话）。这一对名字是这一族的期望值：
+#: 它们**存在**由下面"有界面层那一台"那一臂正控（那一台的答案按名字拒绝、拒绝句里点的是要窗口），
+#: 它们**缺席**由"没有界面层那一台"那一臂判（那一台答的是注册表那句"没有这条算子"）。机读出口那一
+#: 侧的同一件事（两个前端报的算子表相差的正好是它们）由 tests/test_124 判。
+THE_WINDOWS_OWN_NAMES = ("window", "screenshot")
+#: 两个名字之外的读数：它们判的是"这一句话说的是哪一件事"，不是措辞。
+UNKNOWN_OPERATOR_MARK = "unknown operator"   # 注册表那一句："没有这条算子"
+MISSING_WINDOW_MARK = "needs a window"       # 缺窗口那一句："这条入口要一个窗口"
 #: 那几处实现各住在哪（结构那一半的读数取自这里）。声明表那份源码的路径不在这里：读它只有一处
 #: （tests/test_124 的 parse_rows），这一族 import 的是它的读法，不是它的路径。
 SHARED_HOST_HEAD = os.path.join(ROOT, "src", "session", "session_action_host.h")
@@ -77,7 +86,7 @@ GUI_EXECUTOR = os.path.join(ROOT, "src", "gui", "session_executor.cpp")
 GUI_SHELL = os.path.join(ROOT, "src", "gui", "shell.cpp")
 SESSION_SOURCE = os.path.join(ROOT, "src", "session", "app_session.cpp")
 #: 那几条读数自己的名字（判词里点它）。
-HOST_LINE = "the rows that answer the window in front of this session"
+HOST_LINE = "the session declaration table"
 
 
 def read(path):
@@ -205,16 +214,66 @@ def sha256_file(path):
 # ============================ 二、同一条具名拒绝 ============================
 
 
-class TheNamedRefusalTest(unittest.TestCase):
-    """要宿主能力的那两条：没有那种能力的宿主上具名拒绝，而**同一句话**在带界面层的宿主上也读得到。"""
+def absent_operator_problems(answer, name):
+    """**没有界面层**那一台：这个名字根本不存在。空 = 一致。
+
+    判三样，都是"说的是哪一件事"而不是措辞：
+      * 那一跑是**拒绝**（rc=2 那一档：注册表那一份映射把"没有这个名字"算进拒绝）；
+      * 那一句点的是**那个名字**与"没有这条算子"那一件事；
+      * 它**不是**"缺窗口"那一句 —— 那一句才是"有，但这台没有那种能力"。
+    """
+    problems = []
+    if answer.get("refused") is not True:
+        problems.append("%s: it was not refused on the host with no interface layer (exit=%r refusal=%r)"
+                        % (name, answer.get("exit_code"), fold(answer.get("refusal") or "")))
+    if as_int(answer.get("exit_code"), -1) != 2:
+        problems.append("%s: a refusal is exit code 2 and this answered %r on the host with no interface"
+                        " layer" % (name, answer.get("exit_code")))
+    sentence = answer.get("refusal") or ""
+    if UNKNOWN_OPERATOR_MARK not in sentence:
+        problems.append("%s: that host does not say 'there is no such operator' (%r is what it says):"
+                        " on a front end with no interface layer this name does not exist at all"
+                        % (name, fold(sentence)))
+    if name not in sentence:
+        problems.append("%s: that refusal does not name the entry the caller asked for: %r"
+                        % (name, fold(sentence)))
+    if MISSING_WINDOW_MARK in sentence:
+        problems.append("%s: that answer is the 'this entry needs a window' sentence, which is what a"
+                        " front end that HAS the interface layer says: %r" % (name, fold(sentence)))
+    return problems
+
+
+def missing_window_problems(answer, name):
+    """**有界面层、但没有真窗口**那一台：这个名字存在，给的是缺窗口那一句具名拒绝。空 = 一致。"""
+    problems = []
+    if answer.get("refused") is not True:
+        problems.append("%s: it was not refused on the host that has the interface layer but no real"
+                        " window (exit=%r)" % (name, answer.get("exit_code")))
+    if as_int(answer.get("exit_code"), -1) != 2:
+        problems.append("%s: a refusal is exit code 2 and this answered %r on the host with the"
+                        " interface layer" % (name, answer.get("exit_code")))
+    sentence = answer.get("refusal") or ""
+    if not sentence.startswith(name + ":"):
+        problems.append("%s: that refusal does not name the entry it refused: %r" % (name, fold(sentence)))
+    if MISSING_WINDOW_MARK not in sentence:
+        problems.append("%s: that refusal does not name what is missing (a window): %r"
+                        % (name, fold(sentence)))
+    if UNKNOWN_OPERATOR_MARK in sentence:
+        problems.append("%s: that answer is the registry's 'no such operator' sentence, and this front"
+                        " end has the interface layer: %r" % (name, fold(sentence)))
+    return problems
+
+
+class TheTwoSentencesTest(unittest.TestCase):
+    """要真窗口的那两条：没有界面层的一台**没有它们**，有界面层没有真窗口的一台**有而拒绝**。"""
 
     @classmethod
     def setUpClass(cls):
         os.makedirs(TMP, exist_ok=True)
         cls.windowless = WindowlessHost("the-refusal").start()
         cls.control = ran(cls.windowless.action("state"), "state (the control arm)")
-        cls.without_a_window = dict((name, cls.windowless.action(name, params_for(name)))
-                                   for name in CAPABILITY_ROWS)
+        cls.without_the_layer = dict((name, cls.windowless.action(name, params_for(name)))
+                                     for name in THE_WINDOWS_OWN_NAMES)
         cls.after = state_of(cls.windowless.action("state"))
         cls.windowless.stop()
         #  带界面层的那一台：一台**离屏**窗口（空壳不算窗口）—— 同一个进程里给出两条路的读数。
@@ -222,9 +281,9 @@ class TheNamedRefusalTest(unittest.TestCase):
         if cls.port.port is None:
             raise AssertionError("the offscreen window opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
-        cls.with_a_shell = dict((name, cls.port.ask_json(
+        cls.with_the_layer = dict((name, cls.port.ask_json(
             {"op": "run_operator", "operator": name, "context": "invoke", "params": params_for(name)}))
-            for name in CAPABILITY_ROWS)
+            for name in THE_WINDOWS_OWN_NAMES)
         cls.script = cls.port.ask_json({"op": "run_script", "context": "invoke", "script": (
             "import mmdm\n"
             "for _name in ('window', 'screenshot'):\n"
@@ -233,53 +292,55 @@ class TheNamedRefusalTest(unittest.TestCase):
             " if _name == 'screenshot' else {}))\n"
             "        print('RAN %s' % _name)\n"
             "    except mmdm.ContextRefusedError as exc:\n"
-            "        print('REFUSED %s :: %s' % (_name, str(exc)))\n")})
+            "        print('REFUSED %s :: %s' % (_name, str(exc)))\n"
+            "    except mmdm.UnknownOperatorError as exc:\n"
+            "        print('NO SUCH OPERATOR %s :: %s' % (_name, str(exc)))\n")})
         cls.control_on_the_window = cls.port.ask_json({"op": "run_operator", "operator": "state",
                                                        "context": "invoke"})
         cls.port.close()
-        print("[T135] the refusal on a host with no window: %s"
-              % fold(cls.without_a_window["window"].get("refusal") or ""))
+        print("[T135] on the host with no interface layer: %s"
+              % fold(cls.without_the_layer["window"].get("refusal") or ""))
+        print("[T135] on the host that has the layer but no window: %s"
+              % fold(cls.with_the_layer["window"].get("refusal") or ""))
 
-    def test_the_two_rows_are_refused_by_name_on_a_host_with_no_window(self):
-        for name, answer in sorted(self.without_a_window.items()):
+    def test_the_names_do_not_exist_on_a_front_end_that_has_no_interface_layer(self):
+        for name, answer in sorted(self.without_the_layer.items()):
             with self.subTest(operator=name):
-                self.assertIs(answer.get("refused"), True,
-                              "%s was not refused on a host with no window: exit=%r refusal=%r"
-                              % (name, answer.get("exit_code"), fold(answer.get("refusal") or "")))
-                self.assertEqual(answer.get("exit_code"), 2,
-                                 "%s was refused with exit_code=%r (a refusal is 2)"
-                                 % (name, answer.get("exit_code")))
-                self.assertTrue((answer.get("refusal") or "").startswith(name + ":"),
-                                "the refusal does not name the action it refused: %r"
-                                % answer.get("refusal"))
-                self.assertIn("window", answer.get("refusal") or "",
-                              "the refusal does not name what is missing: %r" % answer.get("refusal"))
+                problems = absent_operator_problems(answer, name)
+                self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_the_refusal_did_nothing_to_the_session(self):
-        for name, answer in sorted(self.without_a_window.items()):
+    def test_the_names_exist_and_are_refused_for_the_missing_window_on_the_other_host(self):
+        for name, answer in sorted(self.with_the_layer.items()):
             with self.subTest(operator=name):
-                self.assertEqual(state_of(answer).get("account_lines"),
-                                 state_of(self.control).get("account_lines"),
-                                 "%s touched the session's own account: %s"
-                                 % (name, fold(json.dumps(state_of(answer)))))
-                self.assertEqual(state_of(answer).get("has_session"),
-                                 state_of(self.control).get("has_session"),
-                                 "%s moved the session: %s" % (name, fold(json.dumps(state_of(answer)))))
+                problems = missing_window_problems(answer, name)
+                self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_the_two_sentences_are_not_the_same_sentence(self):
+        """两档的**句子不同**：把一句当成另一句，读者就分不开"这一版有没有那一层"与"这一台有没有窗口"。"""
+        for name in THE_WINDOWS_OWN_NAMES:
+            with self.subTest(operator=name):
+                without = self.without_the_layer[name].get("refusal") or ""
+                with_it = self.with_the_layer[name].get("refusal") or ""
+                self.assertTrue(without and with_it, "one of the two sentences is empty: %r / %r"
+                                % (without, with_it))
+                self.assertNotEqual(without, with_it,
+                                    "the two hosts give one and the same sentence for %s: %r"
+                                    % (name, without))
+
+    def test_the_refusals_did_nothing_to_the_session(self):
+        for label, answers in (("no interface layer", self.without_the_layer),
+                               ("no real window", self.with_the_layer)):
+            for name, answer in sorted(answers.items()):
+                with self.subTest(host=label, operator=name):
+                    self.assertNotIn("data", answer,
+                                     "%s: a refusal carries the data half on the %s host: %r"
+                                     % (name, label, sorted(answer)))
         self.assertFalse(self.after.get("has_session"),
                          "a refused action opened a session: %s" % json.dumps(self.after, sort_keys=True))
 
-    def test_the_same_sentence_is_read_on_the_host_that_has_the_window_layer(self):
-        for name in CAPABILITY_ROWS:
-            with self.subTest(operator=name):
-                self.assertEqual(self.without_a_window[name].get("refusal"),
-                                 self.with_a_shell[name].get("refusal"),
-                                 "the same refusal is worded differently on the two hosts: %r vs %r"
-                                 % (self.without_a_window[name].get("refusal"),
-                                    self.with_a_shell[name].get("refusal")))
-
-    def test_the_python_export_path_says_the_same_sentence_there(self):
-        """同一条拒绝在**脚本出口**那条路上也是那一句（那两条路读的是同一处实现）。"""
-        for name in CAPABILITY_ROWS:
+    def test_the_python_export_path_says_the_same_sentence_on_the_window_host(self):
+        """同一个进程里的**脚本出口**那条路给出逐字相同的那一句（两条路读的是同一处实现）。"""
+        for name in THE_WINDOWS_OWN_NAMES:
             with self.subTest(operator=name):
                 wanted = "REFUSED %s :: " % name
                 line = next((item for item in (self.script.get("text") or "").splitlines()
@@ -289,40 +350,79 @@ class TheNamedRefusalTest(unittest.TestCase):
                 sentence = line[len(wanted):].strip()
                 if sentence.startswith("[FAIL] "):
                     sentence = sentence[len("[FAIL] "):]
-                self.assertEqual(sentence, self.without_a_window[name].get("refusal"),
+                self.assertEqual(sentence, self.with_the_layer[name].get("refusal"),
                                  "the script path says another sentence than the port path: %r vs %r"
-                                 % (sentence, self.without_a_window[name].get("refusal")))
+                                 % (sentence, self.with_the_layer[name].get("refusal")))
+        self.assertNotIn("NO SUCH OPERATOR", self.script.get("text") or "",
+                         "the window host answered 'no such operator' for a name its own layer registers:"
+                         " %s" % fold(self.script.get("text") or ""))
 
     def test_a_row_that_only_needs_the_session_still_runs_on_both_hosts(self):
         """对照臂：同一封请求形状下，只碰会话的那一行在两台宿主上都跑（不是"什么都拒绝"）。"""
         self.assertEqual(self.control.get("exit_code"), 0,
-                         "the state row was refused on the host with no window: %s"
+                         "the state row was refused on the host with no interface layer: %s"
                          % fold(self.control.get("refusal") or ""))
         self.assertEqual(self.control_on_the_window.get("exit_code"), 0,
                          "the state row was refused on the window host: %s"
                          % fold(self.control_on_the_window.get("refusal") or ""))
 
+    def test_a_sentence_from_the_other_band_turns_the_two_judgements_red_and_named(self):
+        """反证：把两档的话互换（同一个判定函数喂另一档的答案）⇒ 两边都必须红并点名那一行。"""
+        for name in THE_WINDOWS_OWN_NAMES:
+            with self.subTest(operator=name):
+                without = self.without_the_layer[name]
+                with_it = self.with_the_layer[name]
+                self.assertEqual(absent_operator_problems(without, name), [],
+                                 "the control arm is red to begin with: %s" % name)
+                self.assertEqual(missing_window_problems(with_it, name), [],
+                                 "the control arm is red to begin with: %s" % name)
+                #   "没有这条算子"那一档喂进"缺窗口"那一问 ⇒ 红（那一句不是缺窗口）。
+                problems = missing_window_problems(without, name)
+                self.assertTrue(problems, "%s: the 'no such operator' answer passed as 'the window is"
+                                          " missing'" % name)
+                self.assertIn("a window", "\n".join(problems))
+                #   "缺窗口"那一句喂进"这一版没有它"那一问 ⇒ 红（那就是"有但拒绝"）。
+                problems = absent_operator_problems(with_it, name)
+                self.assertTrue(problems, "%s: the 'needs a window' answer passed as 'this version has no"
+                                          " such operator'" % name)
+                self.assertIn("does not say", "\n".join(problems))
+                #   一条它根本不认得的句子（两个名字都不带）在两问上都红。
+                nonsense = dict(with_it, refusal="something else entirely")
+                self.assertTrue(absent_operator_problems(nonsense, name))
+                self.assertTrue(missing_window_problems(nonsense, name))
 
-# ============================ 三、要求那一列 ============================
+
+# ============================ 三、那张表不再认识窗口 ============================
+
+#: 声明表里那两个合法的上下文取值（要窗口的那些行不住这张表 —— 它们的上下文位由界面层那份算子清单
+#: 自己说）。多出第三个取值就是"这张表又开始声明窗口了"。
+TABLE_CONTEXTS = ("None", "Session")
 
 
-def capability_rows(rows):
-    """声明表里**要宿主能力**的那些行（按那一列读回来）-> [名字...]。"""
-    return sorted(row["name"] for row in rows if row["requirement"] == "NeedsHostCapability")
+def window_mentions(rows):
+    """声明表里**提到窗口**的那些行 -> ["名字" / "名字（上下文那一格的取值）"...]。空 = 不认识窗口。"""
+    found = []
+    for row in rows:
+        if row["name"] in THE_WINDOWS_OWN_NAMES:
+            found.append(row["name"])
+        elif row["context"] not in TABLE_CONTEXTS:
+            found.append("%s (%s)" % (row["name"], row["context"]))
+    return sorted(found)
 
 
-def requirement_problems(rows):
-    """要求那一列的两条读数：哪几行要宿主能力 / 其余每一行都要会话的能力。空 = 一致。"""
+def no_window_in_the_table_problems(rows):
+    """这一张表里没有哪一行提到窗口（名字 / 上下文那一格两处都读）。空 = 一致。"""
     problems = []
-    wants = capability_rows(rows)
-    if wants != sorted(CAPABILITY_ROWS):
-        problems.append("%s: the rows that need the host's own capability are %r; the rows that answer"
-                        " the window in front of this session are %r"
-                        % (HOST_LINE, wants, sorted(CAPABILITY_ROWS)))
-    others = sorted(row["name"] for row in rows if row["requirement"] != "NeedsHostCapability")
-    if not others:
-        problems.append("%s: not one row declares that it only needs the session => this reading is empty"
-                        % HOST_LINE)
+    if len(rows) < 20:
+        problems.append("%s: only %d row(s) were read => this reading would spin on nothing"
+                        % (HOST_LINE, len(rows)))
+        return problems
+    found = window_mentions(rows)
+    if found:
+        problems.append("%s: the session declaration table still carries %r; the names and the"
+                        " 'needs a window' context cell belong to the interface layer's own operator"
+                        " list (operators/interface_layer_operators.h) now"
+                        % (HOST_LINE, found))
     return problems
 
 

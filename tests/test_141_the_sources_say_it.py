@@ -6,7 +6,7 @@
   * tests/test_116_edits_read_the_pose_before_physics.py: TheEditReadsOnePosePass
   * tests/test_117_the_real_time_criteria_and_their_anchors.py: TheProductPathCannotReadTheModeCell
   * tests/test_130_quit_with_save_prompt.py: TheModalQuestionIsOnlyReachableWithARealWindow
-  * tests/test_135_the_windowless_host_edits.py: TheCanvasIsTheHostsFact, TheOneImplementation, ThePreviewDefault, TheRequirementColumn
+  * tests/test_135_the_windowless_host_edits.py: TheCanvasIsTheHostsFact, TheOneImplementation, ThePreviewDefault, TheTableKnowsNoWindow
   * tests/test_59_window_wiring.py: TheWindowShowsTheSessionInOnePlace
   * tests/test_77_rewind_and_the_layer.py: CrossLayerPassesFlagsNotProse
   * tests/test_77_step_inputs_one_source.py: OneSourceForTheStepSeconds
@@ -76,12 +76,13 @@ from test_124_session_actions_are_operators import TABLE as DECLARATION_SOURCE_P
 from test_135_the_windowless_host_edits import (
     CLI_HOST,
     SESSION_SOURCE,
+    THE_WINDOWS_OWN_NAMES,
     canvas_problems,
-    capability_rows,
     implementation_problems,
+    no_window_in_the_table_problems,
     parse_rows,
     read,
-    requirement_problems,
+    window_mentions,
 )
 from test_59_window_wiring import (
     HAND_OVER_CRITERION,
@@ -495,40 +496,50 @@ class ThePreviewDefaultTest(unittest.TestCase):
                          " interface layer) that this session runs the real-time preview: %r" % says)
 
 
-class TheRequirementColumnTest(unittest.TestCase):
-    """哪几行要宿主能力**只有一处**说：声明表里那一列。"""
+class TheTableKnowsNoWindowTest(unittest.TestCase):
+    """会话那张声明表里**没有**窗口：没有那一行名字，也没有"要一个真窗口"那个上下文取值。
+
+    这一条为什么是它：要真窗口的那两条算子搬到了界面层自己那份清单（名字 / 参数表 / 上下文位 / 实现
+    都在那一侧），于是"这张表认识窗口"这件事整个消失。判据跟着事实走：**这张表里没有任何一行提到
+    窗口** —— 它仍然判得动（把那一行写回来，或者把上下文那一格写成 Window，当场红并点名）。
+    """
 
     @classmethod
     def setUpClass(cls):
         cls.rows = parse_rows()
-        print("[T135] the rows that need the host's own capability: %s (of %d rows)"
-              % (capability_rows(cls.rows), len(cls.rows)))
+        print("[T135] the rows that mention the window: %s (of %d rows)"
+              % (window_mentions(cls.rows), len(cls.rows)))
 
-    def test_the_two_rows_that_answer_the_window_are_the_only_ones_that_need_it(self):
-        self.assertGreaterEqual(len(self.rows), 20,
-                                "only %d rows were read out of the table => everything below would spin"
-                                " on nothing" % len(self.rows))
-        problems = requirement_problems(self.rows)
+    def test_the_session_declaration_table_mentions_no_window_at_all(self):
+        problems = no_window_in_the_table_problems(self.rows)
         self.assertEqual(problems, [], "\n".join(problems))
+        #   正控：这一张表真的读到了东西（否则上面那句"没有提到窗口"是空转的）。
+        self.assertGreaterEqual(len(self.rows), 20,
+                                "only %d rows were read out of the table => everything here would spin"
+                                " on nothing" % len(self.rows))
 
-    def test_the_counter_proof_a_flipped_column_is_named(self):
-        """反证：把那一列翻过来 （要宿主能力的那行写成只碰会话 / 反过来）=> 必须点名那一行。"""
-        moved = list(self.rows)
-        victim = next((row for row in moved if row["requirement"] == "NeedsHostCapability"), None)
-        self.assertIsNotNone(victim, "no row declares that it needs the host's own capability => this"
-                                     " counter-proof spins on nothing")
-        flipped = [dict(row, requirement="NeedsTheSession") if row["name"] == victim["name"] else row
-                   for row in moved]
-        problems = requirement_problems(flipped)
-        self.assertTrue(problems, "a flipped requirement column went green => this criterion spins on"
-                                  " nothing")
+    def test_the_counter_proof_a_row_named_like_the_windows_own_names_is_named(self):
+        """反证一：把那一行名字写回表里 ⇒ 必须红并点名那一行。"""
+        self.assertEqual(no_window_in_the_table_problems(self.rows), [],
+                         "the control group is red to begin with")
+        moved = list(self.rows) + [dict(self.rows[0], name=THE_WINDOWS_OWN_NAMES[0])]
+        problems = no_window_in_the_table_problems(moved)
+        self.assertTrue(problems, "a row that carries the window's own operator name is still green")
+        self.assertIn(THE_WINDOWS_OWN_NAMES[0], "\n".join(problems))
+
+    def test_the_counter_proof_a_context_that_needs_a_window_is_named(self):
+        """反证二：把上下文那一格写成 Window（那一列第三个取值回来了）⇒ 必须红并点名那一行。"""
+        victim = next(row for row in self.rows if row["context"] == "Session")
+        widened = [dict(row, context="Window") if row["name"] == victim["name"] else row
+                   for row in self.rows]
+        problems = no_window_in_the_table_problems(widened)
+        self.assertTrue(problems, "a row whose context says it needs a window is still green")
         self.assertIn(victim["name"], "\n".join(problems))
-        other = next(row for row in moved if row["requirement"] != "NeedsHostCapability")
-        widened = [dict(row, requirement="NeedsHostCapability") if row["name"] == other["name"] else row
-                   for row in moved]
-        problems = requirement_problems(widened)
-        self.assertTrue(problems, "a session-only row that claims it needs the host went green")
-        self.assertIn(other["name"], "\n".join(problems))
+
+    def test_an_empty_table_turns_it_red(self):
+        """空表不是"没问题"：那样这条判据什么都没判。"""
+        self.assertTrue(no_window_in_the_table_problems([]),
+                        "an empty declaration table went green: then this criterion judges nothing")
 
 
 # ============================ 声明表那份源码：**只有一个读者** ============================

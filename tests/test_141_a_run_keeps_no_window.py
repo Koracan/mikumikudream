@@ -50,7 +50,6 @@ from test_134_the_port_declares_what_this_host_serves import (
     served_problems,
 )
 from test_135_the_windowless_host_edits import (
-    CAPABILITY_ROWS,
     EXPORT,
     MODEL,
     MOTION,
@@ -59,7 +58,6 @@ from test_135_the_windowless_host_edits import (
     as_int,
     data_of,
     fold,
-    params_for,
     ran,
     sha256_file,
     state_of,
@@ -306,8 +304,6 @@ class TheWholeChainTest(unittest.TestCase):
         if os.path.isfile(cls.out):
             os.remove(cls.out)
         cls.exported = ran(cls.host.action("export_baked_vmd", {"path": cls.out}), "export_baked_vmd")
-        cls.refusals = dict((name, cls.host.action(name, params_for(name)))
-                            for name in CAPABILITY_ROWS)
         cls.final = state_of(cls.host.action("state"))
         cls.stop_rc = cls.host.stop()
         print("[T135] the windowless host: port=%s pid=%s; bones=%s frame=%s end=%s; the edit moved the"

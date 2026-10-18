@@ -20,9 +20,9 @@ const std::vector<SessionDecl>& session_decls() {
     //   每一条参数那一格的三样：名字 / 一句说明 / 闭集的合法取值（空 = 不是闭集）。收参数的那几行在
     //   doc 里写出的签名必须与这里的参数名**逐字对上**（机读出口那一块与它自己的摘要按名字对账）。
     //
-    //   行的最后一格是这一行**要什么**（SessionDeclRequirement）：只碰会话的那些行两台宿主共用
-    //   同一份实现（会话库那一侧给得起），要宿主能力的那两行（读眼前那个窗口 / 把它写成 PNG）
-    //   只有带界面层的宿主给得起 —— 没有那种能力的宿主上它们具名拒绝（四类前端同码同句）。
+    //   表里**没有**"这一行要不要宿主能力"那一列：这里收的每一行只碰会话，而那种能力（眼前那个
+    //   真窗口）会话库根本看不见。要窗口的算子由界面层自己那份清单声明（见
+    //   operators/interface_layer_operators.h）—— 于是"这一版程序有没有它"由链接说，不由一行声明说。
     static const std::string pose_components = pose_component_names_text(",");
     static const std::string preview_names =
         std::string(kPreviewExport) + "," + kPreviewRealTime;
@@ -35,24 +35,22 @@ const std::vector<SessionDecl>& session_decls() {
         //   表长出来），所以"有哪几条读数"没有第二份名单。读状态那一条的上下文是 None：它答的是
         //   那份会话状态文档本身，不必先有一个现成的会话（"还没有会话"也在那份文档里）。
         {"state", {}, "the live state of this session, read now (not a cached copy)",
-         SessionDeclKind::NamedReading, SessionDeclContext::None, SessionDeclRequirement::NeedsTheSession,
-         false, ""},
+         SessionDeclKind::NamedReading, SessionDeclContext::None, false, ""},
         //   这一行的 doc 说的是那一格计数交出来的东西：会话自己那本账，真的动了会话的动作各一行
         //   （拒绝与"没碰会话的那些"不在里面）。它没有算子面 —— 为什么，就写在 face_note 那一格。
         {"log", {}, "the session's own account so far, one line per action that really acted on it",
-         SessionDeclKind::Count, SessionDeclContext::None, SessionDeclRequirement::NeedsTheSession,
-         false, kCountFaceNote},
+         SessionDeclKind::Count, SessionDeclContext::None, false, kCountFaceNote},
         {"evidence", {},
          "the product this session's motion encodes to right now, produced because this request names it:"
          " its byte count and the sha256 of those bytes (the edit data's own content digest is a separate"
          " named request: digest)",
          SessionDeclKind::NamedReading, SessionDeclContext::Session,
-         SessionDeclRequirement::NeedsTheSession, false, ""},
+         false, ""},
         {"appearance", {},
          "the batch of bytes the viewport would upload right now, assembled because this request names"
          " it: the assembly's identity, the frame it is for, and its vertex and index counts",
          SessionDeclKind::NamedReading, SessionDeclContext::Session,
-         SessionDeclRequirement::NeedsTheSession, false, ""},
+         false, ""},
         //   摘要那一条：作用域是**闭集**，另外三格是**钉子** —— 点名了就必须与会话说的一致，对不上
         //   具名拒绝；没点名（None）就用会话此刻那一份。
         {"digest", {
@@ -73,37 +71,37 @@ const std::vector<SessionDecl>& session_decls() {
          " content_digest operator because this request names it: digest(scope, frame, start_frame,"
          " preview)",
          SessionDeclKind::NamedReading, SessionDeclContext::Session,
-         SessionDeclRequirement::NeedsTheSession, false, ""},
+         false, ""},
         //   下面那四条**造**一个会话：所以"还没有会话"不是它们的拒绝理由（那是静默拒绝 —— 新建工程
         //   之后当然还没有会话）。它们也不需要现成的会话，只要在一个交互上下文里。
         {"new_project", {}, "clear the session, the undo stack and the selection",
          SessionDeclKind::Action, SessionDeclContext::None,
-         SessionDeclRequirement::NeedsTheSession, true, ""},
+         true, ""},
         {"open_model",
          {{"path", "the PMX file to open as the session model", "", "", true, kWayInvoke, ParamType::Text}},
          "open a PMX as the session model: open_model(path)",
          SessionDeclKind::Action, SessionDeclContext::None,
-         SessionDeclRequirement::NeedsTheSession, true, ""},
+         true, ""},
         {"open_motion",
          {{"path", "the VMD file to load into the session", "", "", true, kWayInvoke, ParamType::Text}},
          "load a VMD into the session: open_motion(path)",
          SessionDeclKind::Action, SessionDeclContext::None,
-         SessionDeclRequirement::NeedsTheSession, true, ""},
+         true, ""},
         {"open_project",
          {{"path", "the project file to open as the session", "", "", true, kWayInvoke, ParamType::Text}},
          "open a project file as the session: open_project(path)",
          SessionDeclKind::Action, SessionDeclContext::None,
-         SessionDeclRequirement::NeedsTheSession, true, ""},
+         true, ""},
         {"save_project",
          {{"path", "where to write the project file", "", "", true, kWayInvoke, ParamType::Text}},
          "write the session to a project file: save_project(path)",
          SessionDeclKind::Action, SessionDeclContext::Session,
-         SessionDeclRequirement::NeedsTheSession, false, ""},
+         false, ""},
         {"export_baked_vmd",
          {{"path", "where to write the baked VMD", "", "", true, kWayInvoke, ParamType::Text}},
          "bake the session motion and write it as a VMD: export_baked_vmd(path)",
          SessionDeclKind::Action, SessionDeclContext::Session,
-         SessionDeclRequirement::NeedsTheSession, false, ""},
+         false, ""},
         //   **一个名字两条路**：这一行的名字就是注册表里那条既有可见算子的名字，而它今天长出了
         //   第二条路 —— 交互那条路（写这个会话此刻那一帧）。参数表是一张**并集**表：哪一个参数在
         //   哪一条路上真的会被履行由参数自己那一格说（ways），"两条路都真的需要"只写在 required
@@ -170,23 +168,23 @@ const std::vector<SessionDecl>& session_decls() {
          " own evaluator (the interactive entry):"
          " dump_bones(model, motion, start, end, output, format, profile, substeps, vertices)",
          SessionDeclKind::Action, SessionDeclContext::Session,
-         SessionDeclRequirement::NeedsTheSession, false, "", SessionDeclFaceKind::TwoWays},
+         false, "", SessionDeclFaceKind::TwoWays},
         {"set_frame",
          {{"frame", "the frame to scrub to, as a whole number", "", "", true, kWayInvoke,
            ParamType::Integer}},
          "scrub the session to a frame: set_frame(frame)",
          SessionDeclKind::Action, SessionDeclContext::Session,
-         SessionDeclRequirement::NeedsTheSession, false, ""},
+         false, ""},
         {"select_bone", {
              {"index", "the bone index to select, as a whole number (0 is the first bone in the model)", "", "",
               true, kWayInvoke, ParamType::Integer},
          },
          "select a bone by index: select_bone(index)",
          SessionDeclKind::Action, SessionDeclContext::Session,
-         SessionDeclRequirement::NeedsTheSession, false, ""},
+         false, ""},
         {"select_model", {}, "select the model itself (no bone)",
          SessionDeclKind::Action, SessionDeclContext::Session,
-         SessionDeclRequirement::NeedsTheSession, false, ""},
+         false, ""},
         {"edit_pose", {
              {"component", "which pose component of the selected bone to set", pose_components, "", true,
               kWayInvoke, ParamType::Text},
@@ -195,7 +193,7 @@ const std::vector<SessionDecl>& session_decls() {
          },
          "set one pose component of the selected bone: edit_pose(component, value)",
          SessionDeclKind::Action, SessionDeclContext::Session,
-         SessionDeclRequirement::NeedsTheSession, false, ""},
+         false, ""},
         {"keypose", {
              {"bone", "the bone name to write the key on, or None for the bone selected in the session", "", "",
               true, kWayInvoke, ParamType::Text},
@@ -204,24 +202,13 @@ const std::vector<SessionDecl>& session_decls() {
          },
          "write the pose at a frame as a key: keypose(bone, frame)",
          SessionDeclKind::Action, SessionDeclContext::Session,
-         SessionDeclRequirement::NeedsTheSession, false, ""},
+         false, ""},
         {"undo", {}, "undo one step of the session undo stack",
          SessionDeclKind::Action, SessionDeclContext::Session,
-         SessionDeclRequirement::NeedsTheSession, false, ""},
+         false, ""},
         {"redo", {}, "redo one step of the session undo stack",
          SessionDeclKind::Action, SessionDeclContext::Session,
-         SessionDeclRequirement::NeedsTheSession, false, ""},
-        //   下面两条答的是**眼前那个窗口**：没有真窗口就是具名拒绝（离屏那个空壳不算，这一条是个
-        //   动态事实，见 SessionDeclContext::Window）。
-        {"window", {}, "what the window in front of this session shows; refused by name when there is none",
-         SessionDeclKind::Action, SessionDeclContext::Window,
-         SessionDeclRequirement::NeedsHostCapability, false, ""},
-        {"screenshot",
-         {{"path", "where to write the PNG of the whole window", "", "", true, kWayInvoke,
-           ParamType::Text}},
-         "write the whole window in front of this session as a PNG: screenshot(path)",
-         SessionDeclKind::Action, SessionDeclContext::Window,
-         SessionDeclRequirement::NeedsHostCapability, false, ""},
+         false, ""},
         {"set_preview",
          {{"name", "which preview this session is in: export (bit-for-bit "
                    "reproducible, what delivery and criteria read) or real-time (the one "
@@ -229,7 +216,7 @@ const std::vector<SessionDecl>& session_decls() {
            preview_names, "", true, kWayInvoke, ParamType::Text}},
          "set which preview this session is in: set_preview(name)",
          SessionDeclKind::Action, SessionDeclContext::Session,
-         SessionDeclRequirement::NeedsTheSession, false, ""},
+         false, ""},
         //   重置物理：人点菜单与 agent 发命令是同一处实现。它只在实时预览下做事 —— 导出预览下具名
         //   拒绝，所以这里不必再声明一个"什么时候可用"的格子。
         {"reset_physics", {},
@@ -238,7 +225,7 @@ const std::vector<SessionDecl>& session_decls() {
          " It only does anything in the real-time preview: the export preview replays from the start frame on"
          " every read, so it has no history to discard there (reset_physics)",
          SessionDeclKind::Action, SessionDeclContext::Session,
-         SessionDeclRequirement::NeedsTheSession, false, ""},
+         false, ""},
         //   切会话的物理 profile：它**不是**取反，而是把会话按新 profile 重建（"窗口里看见的"与
         //   "导出的"永远是同一份）。它改的是会话自己那一格，所以它是一条会话语义的动作 —— 它的算
         //   子面就是名字本身（菜单上那一项与脚本说的是同一处实现）。
@@ -248,7 +235,7 @@ const std::vector<SessionDecl>& session_decls() {
          " the export uses are therefore the same one. The cost stated plainly: a rebuild clears the undo"
          " stack and the selection and the cursor goes back to the start frame",
          SessionDeclKind::Action, SessionDeclContext::Session,
-         SessionDeclRequirement::NeedsTheSession, false, ""},
+         false, ""},
     };
     return table;
 }
@@ -258,12 +245,6 @@ const SessionDecl* find_session_decl(const std::string& name) {
         if (row.name == name) return &row;
     }
     return nullptr;
-}
-
-//   「这一行要的那件事在哪一侧」：读的就是声明里那一格（唯一一处）。叫不出名字的那一行按"不要宿主
-//   能力"答 —— 它本来就没有那一行，叫它的那一次由调用方自己按名字拒绝。
-bool needs_the_host_capability(const SessionDecl* row) {
-    return row != nullptr && row->requirement == SessionDeclRequirement::NeedsHostCapability;
 }
 
 }  // namespace mmdm

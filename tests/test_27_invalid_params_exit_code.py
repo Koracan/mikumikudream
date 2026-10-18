@@ -168,13 +168,16 @@ class PythonRefusalExpressionTest(unittest.TestCase):
 HELP_CWD = os.path.join(TMP, "help-empty-cwd")
 SENTINEL_FLAG = "zzz_not_a_parameter"
 
-#: 算子的名字是兼容性承诺：这份清单就是注册表里那 47 个（含没有参数的 version）。
+#: 算子的名字是兼容性承诺：这份清单就是注册表里那 46 个（含没有参数的 version）。
 #: 它判的是「注册表里有哪些名字」与「每个名字都可被调用」—— 不是「帮助里列了哪些」：
 #: 「内部」入口不进**全局**那份清单（它照样可被调用，--help <它> 照样给完整参数表），
 #: 所以哪几个是内部的由注册表自己的报告（--api-json）说，不在这里手抄第二份名单（抄了就会漂）。
 #: 会话上那一族动作也在这一份里（它们的名字与参数的**声明**住在算子层的声明表里，
 #: tests/test_124 对着机读出口逐行判它），四条点名读数（appearance / digest / evidence / state）
 #: 同样在：那一族**统一是算子**，这一份判的是它们真的进了注册表、真的可被调用。
+#: 要**真窗口**的那两条（window / screenshot）**不在**这一份里：它们由界面层自己那份清单声明，
+#: 而这个程序（命令行那一版）链的是空的那一份 —— 它们在它里面根本不存在（两个前端报的算子表相差的
+#: 正好是它们，由 tests/test_124 判）。
 OPERATOR_NAMES = (
     "abc_selftest", "appearance", "bake", "beat_schedule", "camera_dump", "collapse", "content_digest", "digest",
     "dump_bones", "edit_pose", "eval_probe", "evidence", "export_abc", "export_baked_vmd",
@@ -183,9 +186,8 @@ OPERATOR_NAMES = (
     "inspect", "internal_ik", "keypose", "motion_delete_key", "motion_restore_record",
     "motion_set_key", "new_project", "open_model", "open_motion", "open_project",
     "physics_probe", "physics_selftest", "redo", "report", "reset_physics",
-    "save_project", "screenshot", "select_bone", "select_model", "set_frame",
+    "save_project", "select_bone", "select_model", "set_frame",
     "set_preview", "state", "timeline_dump", "toggle_physics", "undo", "version", "viewport_dump",
-    "window",
 )
 
 #: 内部入口跑一次要的那些参数（一份自检算子的实参）：判据要能调它 ⇒ 它必须真的跑得起来。

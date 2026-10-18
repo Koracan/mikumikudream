@@ -1,6 +1,8 @@
 #  组合根那一个库：模块表 + 安装入口（见 src/registration/registration.h）。
 #
-#  它链每一个模块，因为"这张表上有哪九个模块"就是那九条边写下来的事实；别的库一条边都不许指向它
+#  它链每一个模块，因为"这张表上有哪几份清单"就是那几条边写下来的事实（其中一份是界面层交进来的
+#  那一条：它由每一个前端各定义一次，所以在没有界面层的那几个目标里那份定义是空的）；别的库一条边
+#  都不许指向它
 #  （实现库不知道注册表长什么样），它也**不**进 MMDM_MODULE_LIBS：那份列表是"产品模块"，而这一层
 #  只是把它们装一次。
 add_library(mmdm_registration STATIC
@@ -26,6 +28,9 @@ target_link_libraries(operator_answer_carries_data_test PRIVATE mmdm_registratio
 #  组合根会说；器械照实链它，于是它看见的注册表与两个前端看见的是同一份（不是第二份拼出来的）。
 #  它自己不下结论：问题清单与装完之后的注册表逐行打出来，判据读 stdout 判 —— 于是"装不上"是一条
 #  具名红，而不是一次崩溃。
-add_executable(operators_install_test "${CMAKE_SOURCE_DIR}/tests/test_142_operators_install.cpp")
+#  源文件里那一份 interface_layer_operators.cpp：这个器械**没有界面层**，与 mmdm.exe 一样交空表
+#  （组合根引用它，所以它必须拿到恰好一份定义）。
+add_executable(operators_install_test "${CMAKE_SOURCE_DIR}/tests/test_142_operators_install.cpp"
+  "${CMAKE_SOURCE_DIR}/src/cli/interface_layer_operators.cpp")
 mmdm_apply_common_settings(operators_install_test)
 target_link_libraries(operators_install_test PRIVATE mmdm_registration)

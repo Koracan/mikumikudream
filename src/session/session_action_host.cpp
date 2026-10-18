@@ -15,25 +15,19 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-// 「没有会话」「没有那种能力」两句具名拒绝：它们问的是注册表那**唯一**的一份实现（算子自己的上下文
-// 规则也问它），所以同一件拒绝在命令行、在窗口、在控制端口与脚本出口上逐字相同。**叫谁的名字由调用方
-// 给**（就是那条算子的名字）—— 这一层只借那一句，不在这里另写一份措辞。
+// 「没有会话」那一句具名拒绝：它问的是注册表那**唯一**的一份实现（算子自己的上下文规则也问它），
+// 所以同一件拒绝在命令行、在窗口、在控制端口与脚本出口上逐字相同。**叫谁的名字由调用方给**（就是
+// 那条算子的名字）—— 这一层只借那一句，不在这里另写一份措辞。
 std::string refuse_missing_session(const SessionCaller& caller)
 {
     return mmdm::missing_context_reason(kNeedsSession, caller.label);
-}
-
-std::string refuse_missing_window(const SessionCaller& caller)
-{
-    return mmdm::missing_context_reason(kNeedsWindow, caller.label);
 }
 
 //   「这一行要不要一份**现成**的会话」：这两样都由声明回答，这里只是把那两列读成一句话。
 //     * 那一列写着 Session 的（改会话的那些动作与三条贵读数）：要；
 //     * 自己**造**会话的那四条：不要 —— 新建工程之后当然还没有会话（那是静默拒绝）；
 //     * 读状态那一条：不要 —— 它答的就是那份状态文档本身，而"还没有会话"正是它里面的一格
-//       （has_session），要一份现成的会话才肯答就成了"问它有没有会话得先有会话"；
-//     * 答眼前那个窗口的两条：不要（它们读的是窗口，不是会话里头的什么东西）。
+//       （has_session），要一份现成的会话才肯答就成了"问它有没有会话得先有会话"。
 //   表里没有这一行时按最严的那一档：按名字拒的那一句由下面那一段自己说（这里不替它猜）。
 bool needs_an_existing_session(const mmdm::SessionDecl* row)
 {
@@ -180,12 +174,10 @@ std::string fold_line(const std::string& text)
 std::string session_action_refusal(const AppSession* session, const SessionCaller& caller,
                                    const std::string& name,
                                    const std::vector<std::string>& positional,
-                                   const std::vector<std::pair<std::string, std::string>>& named,
-                                   bool the_host_has_the_capability)
+                                   const std::vector<std::pair<std::string, std::string>>& named)
 {
-    //   顺序就是"碰会话之前"的顺序：先看有没有会话对象、再收参数、再看有没有现成的会话、
-    //   再看形状、最后看那几条要宿主能力的。**这里一个字节都不许改会话** —— 算子自己那一条上下文
-    //   规则问的就是它，答否就是"什么都没做"。
+    //   顺序就是"碰会话之前"的顺序：先看有没有会话对象、再收参数、再看有没有现成的会话、再看形状。
+    //   **这里一个字节都不许改会话** —— 算子自己那一条上下文规则问的就是它，答否就是"什么都没做"。
     if (session == nullptr) return refuse_missing_session(caller);
     const Collected args = collect(caller, name, positional, named);
     if (!args.ok) return args.problem;
@@ -232,37 +224,23 @@ std::string session_action_refusal(const AppSession* session, const SessionCalle
         return caller.label + " needs frame as a decimal integer, got '" + args.at(1) +
                "'; nothing was done";
     }
-    //   要**宿主能力**的那几行（读眼前那个窗口 / 把它写成 PNG）：这一台有没有那种能力是一个**事实**
-    //   （不是一个参数）—— 没有就是具名拒绝（那一句仍只有一处实现），而不是给一个看起来成功的读数。
-    //   哪几行要它读的是声明表那一列（唯一一处）；抓窗口那条先看窗口再看路径 —— 与它自己的实现
-    //   同一个顺序。
-    if (mmdm::needs_the_host_capability(row) && !the_host_has_the_capability) {
-        return refuse_missing_window(caller);
-    }
-    if (name == "screenshot" && args.at(0).empty()) {
-        return caller.label + " needs path: a .png file to write the window into "
-                              "(an empty path writes nothing); nothing was done";
-    }
+    //   要**真窗口**的那两条不住在这里：名字在界面层那份清单里（operators/interface_layer_operators.h），
+    //   而"眼前有没有一个真窗口"这一问也只那一层答得出。到这一层来的名字都是这张表里的行，所以这里
+    //   没有"这一台有没有那种能力"这一维。
     return {};
 }
 
 mmdm::SessionActionAnswer run_session_action(AppSession& session, const SessionCaller& caller,
                                              const std::string& name,
                                              const std::vector<std::string>& positional,
-                                             const std::vector<std::pair<std::string, std::string>>& named,
-                                             bool the_host_has_the_capability)
+                                             const std::vector<std::pair<std::string, std::string>>& named)
 {
-    const std::string early =
-        session_action_refusal(&session, caller, name, positional, named, the_host_has_the_capability);
+    const std::string early = session_action_refusal(&session, caller, name, positional, named);
     if (!early.empty()) return refused(early);
     const Collected args = collect(caller, name, positional, named);
     //   这一行的声明（命令名与它收哪几个参数都读它）：调度那一处要按**名字**取参数值（一个名字
     //   两条路的那一行里，位置参数落在哪一个参数上由表序 + ways 那一格定）。
     const mmdm::SessionDecl* row = mmdm::find_session_decl(name);
-
-    //   要宿主能力的那两行**不住在这一层**（它只碰会话）：它们由界面层那一半自己那个窗口去做。
-    //   真送到这里来时按"缺那种能力"具名拒绝 —— 那一句仍来自那唯一一处，不在这里另写一句。
-    if (mmdm::needs_the_host_capability(row)) return refused(refuse_missing_window(caller));
 
     //   形状判定在上面的前置判定里已经过了，这里再解析一次同样的那几格（上面的判定是**拒绝**，
     //   这里是给下面那几条路用的值）。
@@ -371,10 +349,9 @@ std::string SessionActionHost::refusal(
     const std::vector<std::pair<std::string, std::string>>& named) const
 {
     //   算子面问的那一问：这一段判定就是跑起来之后**头一件事**，所以答否 = 什么都没做。
-    //   数据里那一格（surface）在这一问里用不上 —— 拒绝不带数据。这一层没有宿主那种能力（它只碰
-    //   会话），所以那一格是 false：要宿主能力的那几行在这一层上具名拒绝。
+    //   数据里那一格（surface）在这一问里用不上 —— 拒绝不带数据。
     const SessionCaller caller{label, surface_};
-    return session_action_refusal(session_, caller, action, positional, named, false);
+    return session_action_refusal(session_, caller, action, positional, named);
 }
 
 mmdm::SessionActionAnswer SessionActionHost::run(
@@ -385,7 +362,7 @@ mmdm::SessionActionAnswer SessionActionHost::run(
     //   这一台没有会话对象时**是一个答复**（不是没填的字段）：与算子面那一问同一句话，一个字节都
     //   不做。
     if (session_ == nullptr) return refused(refuse_missing_session(caller));
-    return run_session_action(*session_, caller, action, positional, named, false);
+    return run_session_action(*session_, caller, action, positional, named);
 }
 
 }  // namespace gui

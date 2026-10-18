@@ -5,8 +5,12 @@
 #   control_port_interface.cpp：这个前端**组合进来的界面层那一半** —— 它没有界面层，所以给的是
 #   空的那一份。窗口那个前端链的是 src/gui 那一份，于是"这台宿主服务哪些请求"由**链进哪一个前端**
 #   决定（编译期），而两个前端读的是同一份端口核心。
+#
+#   interface_layer_operators.cpp：这个前端**组合进来的界面层算子清单** —— 它没有界面层，所以给的是
+#   空表。窗口那个前端链的是 src/gui 那一份，于是"这一版程序有哪些算子"由**链进哪一个前端**决定。
 add_executable(mmdm main.cpp embedded_python.cpp api_json.cpp session_host.cpp
-  embedded_python_module.cpp embedded_python_host.cpp control_port_interface.cpp)
+  embedded_python_module.cpp embedded_python_host.cpp control_port_interface.cpp
+  interface_layer_operators.cpp)
 
 mmdm_apply_common_settings(mmdm)
 
