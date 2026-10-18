@@ -14,6 +14,7 @@
   * tests/test_89_session_source_group.py: TheGroupLivesInExactlyOnePlace
   * tests/test_92_what_the_port_runs.py: ThePortUsesTheOneExecutor
 """
+import ast
 import os
 import sys
 import re
@@ -70,10 +71,11 @@ from test_130_quit_with_save_prompt import (
     reachability_problems,
     read_source,
 )
+#   那一处读法的路径（判"谁在读它"时，这个针从它切出来：名字不在这里写第二遍）。
+from test_124_session_actions_are_operators import TABLE as DECLARATION_SOURCE_PATH  # noqa: E402
 from test_135_the_windowless_host_edits import (
     CLI_HOST,
     SESSION_SOURCE,
-    TABLE,
     canvas_problems,
     capability_rows,
     implementation_problems,
@@ -498,8 +500,7 @@ class TheRequirementColumnTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.text = read(TABLE)
-        cls.rows = parse_rows(cls.text)
+        cls.rows = parse_rows()
         print("[T135] the rows that need the host's own capability: %s (of %d rows)"
               % (capability_rows(cls.rows), len(cls.rows)))
 
@@ -528,6 +529,138 @@ class TheRequirementColumnTest(unittest.TestCase):
         problems = requirement_problems(widened)
         self.assertTrue(problems, "a session-only row that claims it needs the host went green")
         self.assertIn(other["name"], "\n".join(problems))
+
+
+# ============================ 声明表那份源码：**只有一个读者** ============================
+
+#: 那份声明表的源码：表内私有列（这一行属于哪一类 / 有没有算子面 / 造不造会话 / 要什么上下文）
+#: 只写在它的文本里，所以"这张表有几列"这件事的读法就是它的读者。
+#: 这个名字**不在这里写第二遍**：它取自那一处读法自己的路径（tests/test_124 的 TABLE），本判据只把
+#: 它切成一个文件名当针 —— 于是本模块自己不带着一条通往那份源码的路径。
+DECLARATION_SOURCE = os.path.basename(DECLARATION_SOURCE_PATH)
+#: 带着它路径的模块只许这一个：其余判据要用那几列就 import 它的读法（parse_rows）。
+DECLARATION_SOURCE_READERS = {
+    "test_124_session_actions_are_operators":
+        "私有列的唯一读法（parse_rows）住在这里：那份源码文本只有这一个读者，其余几族 import 它",
+}
+
+
+def criterion_sources():
+    """这份判据自己的扫描面：tests/ 下面每一个 .py 的正文（判据模块 + 它们共用的支撑模块）。"""
+    found = {}
+    for name in sorted(os.listdir(HERE)):
+        if not name.endswith(".py"):
+            continue
+        found[name[: -len(".py")]] = read(os.path.join(HERE, name))
+    return found
+
+
+def literal_lines(text, needle):
+    """一份模块正文里带着 needle 的**字符串常量**所在的行号（docstring 不算：谈论它不等于读它）。"""
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return []
+    docstrings = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            body = getattr(node, "body", [])
+            if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) \
+                    and isinstance(body[0].value.value, str):
+                docstrings.add(id(body[0].value))
+    lines = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) \
+                and needle in node.value and id(node) not in docstrings:
+            lines.append(node.lineno)
+    return sorted(set(lines))
+
+
+def declaration_readers(sources):
+    """谁在读那份声明表的源码 -> {模块名: [行号...]}。
+
+    判的是「谁在读这份文件」，不是「它写了什么字」：一个模块只有拿着那个路径才打得开这份源码，所以
+    "带它路径的字符串常量"就是"读者"这件事的可判形式（docstring 里的那句谈论不算读它）。
+    """
+    found = {}
+    for name in sorted(sources):
+        lines = literal_lines(sources[name], DECLARATION_SOURCE)
+        if lines:
+            found[name] = lines
+    return found
+
+
+def reader_problems(readers):
+    """集合判据（两向）：读那份源码的模块 == 白名单里那一个。一个都不读也是红（空集什么都没判）。"""
+    problems = []
+    for name in sorted(readers):
+        if name not in DECLARATION_SOURCE_READERS:
+            problems.append("%s reads %s (line(s) %s): the columns of that table have exactly one reader"
+                            " (%s) -- a second reading of that text is how one column becomes two"
+                            % (name, DECLARATION_SOURCE,
+                               ", ".join(str(line) for line in readers[name]),
+                               " / ".join(sorted(DECLARATION_SOURCE_READERS))))
+    for name in sorted(DECLARATION_SOURCE_READERS):
+        if name not in readers:
+            problems.append("%s is registered as the one reader of %s and carries no path to it any more"
+                            " (the table moved, or that reader was renamed)"
+                            % (name, DECLARATION_SOURCE))
+    if not readers:
+        problems.append("not one module of this criterion half reads %s: this criterion judged an empty"
+                        " set" % DECLARATION_SOURCE)
+    return problems
+
+
+class TheDeclarationSourceHasOneReaderTest(unittest.TestCase):
+    """表里那几列只有一份读法：要改一列时只有一处要改。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.sources = criterion_sources()
+        cls.readers = declaration_readers(cls.sources)
+        print("[T124-reader] the modules that carry the path of %s: %r"
+              % (DECLARATION_SOURCE, dict((name, lines) for name, lines in cls.readers.items())))
+
+    def test_exactly_one_criterion_module_reads_the_declaration_source(self):
+        self.assertGreaterEqual(len(self.sources), 100,
+                                "the scan surface is %d module(s): tests/ is the criteria half, it cannot"
+                                " be this small" % len(self.sources))
+        problems = reader_problems(self.readers)
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_a_second_reader_is_named(self):
+        #   反证：再添一处读法（另一个模块里一格路径 + 一次读）⇒ 必须红并点名那一处。
+        self.assertEqual(reader_problems(self.readers), [],
+                         "the control arm (this tree's own modules) is not green: this criterion has no"
+                         " discriminating power")
+        doctored = dict(self.sources)
+        doctored["test_999_a_second_reader"] = (
+            "import io\n"
+            "\n"
+            "PATH = 'src/session/%s'\n"
+            "\n"
+            "\n"
+            "def rows():\n"
+            "    return io.open(PATH, encoding='utf-8').read()\n" % DECLARATION_SOURCE)
+        problems = reader_problems(declaration_readers(doctored))
+        self.assertTrue(problems, "a second reader of the declaration source stayed green")
+        self.assertIn("test_999_a_second_reader", " ".join(problems))
+
+    def test_the_one_reader_that_stops_reading_is_named(self):
+        #   反证的另一臂：那个唯一的读者不再带这份路径（表搬走了 / 读法被改名）⇒ 必须点名它。
+        doctored = dict(self.sources)
+        for name in DECLARATION_SOURCE_READERS:
+            doctored.pop(name, None)
+        problems = reader_problems(declaration_readers(doctored))
+        self.assertTrue(problems, "the registered reader stopped reading and this criterion stayed green")
+        self.assertIn(sorted(DECLARATION_SOURCE_READERS)[0], " ".join(problems))
+
+    def test_a_docstring_that_talks_about_the_file_is_not_a_reader(self):
+        #   反证另一半（盲区）：谈论它不等于读它 —— docstring 里那个名字不算一个读者。
+        doctored = dict(self.sources)
+        doctored["test_999_the_talker"] = '"""A note about src/session/%s."""\n' % DECLARATION_SOURCE
+        self.assertEqual(declaration_readers(doctored), self.readers,
+                         "a docstring naming that file was counted as a reader")
 
 
 class TheWindowShowsTheSessionInOnePlaceTest(unittest.TestCase):

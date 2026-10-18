@@ -20,7 +20,6 @@ tests/test_59_window_wiring.py 的 run_probe。反证都喂**同一组判据函�
 import json
 import os
 import re
-import subprocess
 import sys
 import unittest
 
@@ -34,6 +33,10 @@ from test_59_window_wiring import (  # noqa: E402 —— 窗口探针那一族�
     assert_one_accounting_line, run_probe, steps, text_of,
 )
 from test_92_control_port import Port  # noqa: E402 —— 控制端口那条缝的客户端只有这一份
+#   声明表内那几列只有一处读法（tests/test_124 的 parse_rows），算子面那几列只问产品（机读出口的取数口
+#   也只有一处：tests/api_json_support）—— 反证要弄坏一格时，拿的是这两处交回来的读数。
+from test_124_session_actions_are_operators import declaration_text, parse_rows  # noqa: E402
+from api_json_support import operator_face  # noqa: E402
 
 BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(BUILD, "mmdm.exe")
@@ -41,8 +44,8 @@ FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 
-#: 会话那一族名字的**唯一**声明表（算子层）与那份有类型的来源（状态文档那 25 格）。
-FAMILY_TABLE = os.path.join(ROOT, "src", "session", "session_decls.cpp")
+#: 那份有类型的来源（状态文档那 25 格）。声明表那几列（这一行属于哪一类 / 有没有算子面 / 造不造会话）
+#: 不在这里读：唯一读法是 tests/test_124 的 parse_rows，算子面那几列问产品（tests/api_json_support）。
 STATE_TABLE = os.path.join(ROOT, "src", "session", "session_state.cpp")
 #: 那一格计数的名字（状态文档里那一格）。
 COUNT_CELL = "account_lines"
@@ -73,53 +76,10 @@ def read(path):
         return handle.read()
 
 
-# ---- 声明表那一侧：从源码读（反证喂的是同一份文本，所以"解析器跳行"能被看见） ----
-
-FAMILY_BEGIN = "const std::vector<SessionDecl>& session_decls()"
-FAMILY_END = "};\n    return table;"
-#: 表里一行起头那一格（**8 个空格**缩进：更深的那几行是参数表里的格子，不算行）。
-FAMILY_ROW_START = re.compile(r'^        \{"(?P<name>[a-z][a-z0-9_]*)", ', re.M)
-#: 一行里这一组要的那几格：那一类 / 要什么上下文 / **要求那一列** / 造不造会话 / **没有算子面那一格
-#: 写的话**（一个字面量，或者表上面那份只有一份的说明符号）。别的格（名字 / 参数表 / 一句人话）由
-#: tests/test_124 那一支对着机读出口判。这一列的**取值**由 tests/test_135 判（哪几行要宿主能力）。
-FAMILY_ROW = re.compile(
-    r'SessionDeclKind::(?P<kind>\w+),\s*SessionDeclContext::(?P<context>\w+),\s*'
-    r'SessionDeclRequirement::(?P<requirement>\w+),\s*'
-    r'(?P<creates>true|false),\s*(?:"(?P<note>[^"]*)"|(?P<note_symbol>[A-Za-z_][A-Za-z0-9_]*))', re.S)
-
-
-def family_rows(text=None, path=FAMILY_TABLE):
-    """会话那一族每一行的那几格（名字 / 那一类 / 上下文 / 要求那一列 / 造不造会话 / 没有算子面那一格
-    写的话）。
-
-    一行 = 从一个 8 个空格缩进的行起头到下一行起头为止（读的是**表自己那一份**，判据不抄名录）。
-    face 那一格由这里算出来：那一格的话非空 = 这一行**没有**算子面（票 08 之后表里只有一个名字列，
-    名字就是这条算子面的名字）。
-    """
-    body = read(path) if text is None else text
-    if FAMILY_BEGIN not in body:
-        raise AssertionError("%s no longer holds %s (the declaration table moved again?)"
-                             % (path, FAMILY_BEGIN))
-    block = body.split(FAMILY_BEGIN, 1)[1].split(FAMILY_END, 1)[0]
-    starts = list(FAMILY_ROW_START.finditer(block))
-    rows = []
-    for index, start in enumerate(starts):
-        end = starts[index + 1].start() if index + 1 < len(starts) else len(block)
-        match = FAMILY_ROW.search(block[start.start():end])
-        if match is None:
-            raise AssertionError("the row %r does not declare the cells this criterion reads (%r)"
-                                 % (start.group("name"), block[start.start():end][:120]))
-        row = match.groupdict()
-        row["name"] = start.group("name")
-        #   那一格的话：字面量那一支读 note，表上面那个符号那一支读 note_symbol（sym 的那一份正文由
-        #   别处判）。两个合起来就是这一行的 face_note。
-        row["face_note"] = row["note"] or row["note_symbol"] or ""
-        row["face"] = "" if row["face_note"].strip() else row["name"]
-        rows.append(row)
-    if len(rows) < 5:
-        raise AssertionError("the declaration table of the session family parsed down to %d rows -"
-                             " the parser is skipping rows" % len(rows))
-    return rows
+# ---- 声明表那一侧：**只有一处读法**（tests/test_124 的 parse_rows） ----
+#   这一族要的那几格（名字 / 那一类 / 上下文 / 要求那一列 / 造不造会话 / 没有算子面那一格写的话）不在这里
+#   解析：那份源码文本的读法只有 test_124 那一处（那份表的形状按位置读，跳一行会红）。反证要弄坏一格时
+#   拿的是它交回来的**同一份文本**（declaration_text），所以这里一个字节都不自己解析。
 
 
 def rows_with_the_reader(rows):
@@ -136,15 +96,9 @@ def state_cells(text=None, path=STATE_TABLE):
     return [match.group("name") for match in CELL_ROW.finditer(body)]
 
 
-def operators_from_the_exit(exe=MMDM):
-    """注册表里那些算子的名字（机读出口报的那一份，不是判据自己抄的名录）。"""
-    proc = subprocess.run([exe, "--api-json"], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", cwd=ROOT)
-    if proc.returncode != 0:
-        raise AssertionError("%s --api-json is not green (rc=%d): %s"
-                             % (exe, proc.returncode, fold(proc.stdout + proc.stderr)))
-    payload = json.loads(proc.stdout)
-    return sorted(entry["name"] for entry in payload.get("operators") or [])
+def operators_from_the_exit():
+    """注册表里那些算子的名字（机上那一份读数：取数口只有 tests/api_json_support 那一处）。"""
+    return sorted(operator_face())
 
 
 # ---- 两份读数的判据函数（正控与反证喂的是同一份） ----
@@ -291,7 +245,7 @@ class TheAccountThroughTheControlPortTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.rows = family_rows()
+        cls.rows = parse_rows()
         cls.cells = state_cells()
         cls.operators = operators_from_the_exit()
         cls.port = Port(label="t126-account")
@@ -379,12 +333,14 @@ class TheAccountThroughTheControlPortTest(unittest.TestCase):
                          " face again" % COUNT_ROW)
 
     def test_the_reader_check_goes_red_when_the_count_row_grows_a_face(self):
-        #   反证：同一份判据函数、喂一份"那一行填上了算子面"的表 ⇒ 必须红并点名。
-        doctored = read(FAMILY_TABLE).replace("false, kCountFaceNote", 'false, ""')
-        self.assertNotEqual(doctored, read(FAMILY_TABLE),
+        #   反证：同一份判据函数、喂一份"那一行填上了算子面"的表 ⇒ 必须红并点名。那份文本来自
+        #   **唯一那一处读法**（它交回来的正文），这里不再自己打开那份源码。
+        text = declaration_text()
+        doctored = text.replace("false, kCountFaceNote", 'false, ""')
+        self.assertNotEqual(doctored, text,
                             "the counter-evidence doctored nothing (the count row no longer ends in"
                             " 'no face + that note'): the arm would spin on nothing")
-        self.assertTrue(rows_with_the_reader(family_rows(text=doctored)),
+        self.assertTrue(rows_with_the_reader(parse_rows(text=doctored)),
                         "a declaration table where the count row carries the operator face log was not"
                         " caught: this criterion spins on nothing")
         self.assertEqual(rows_with_the_reader(self.rows), [],

@@ -94,6 +94,36 @@ def api_exit(*argv, cwd=None):
     return proc, json.loads(proc.stdout)
 
 
+#: 算子面那张表在出口里的键名（一处：判据按这个名字读那一张表）。
+OPERATORS_KEY = "operators"
+
+
+def api_json_payload(*argv):
+    """mmdm --api-json 的正文：**算子面那几列的唯一取数口**（判据不各自起这个 subprocess）。
+
+    算子面那几列（名字 / 一句人话 / 参数表里逐参数的名字、必填、路、类型、闭集取值 / 这条算子的路 /
+    上下文那几位）只写在产品的注册表里，机读出口是它的读者 —— 所以判据问的是这一份，而不是
+    src/session/session_decls.cpp 的源码文本。表内私有列（这一行属于哪一类、有没有算子面、造不造会话）
+    **不在这里**：它们不住在任何产品出口里，读法只有一处（tests/test_124 的 parse_rows）。
+
+    出口报的算子表是空的就抛：一个算子都没有时，下面每一条对账都会空转（空表必须红）。
+    """
+    proc, payload = api_exit(*argv)
+    operators = payload.get(OPERATORS_KEY) if isinstance(payload, dict) else None
+    if not isinstance(operators, list) or not operators:
+        raise AssertionError("%s --api-json reports %r under %r (rc=%d, %d character(s)): not one operator"
+                             " means every reconciliation against the operator face spins on nothing"
+                             % (MMDM, type(operators).__name__, OPERATORS_KEY, proc.returncode,
+                                len(proc.stdout or "")))
+    return payload
+
+
+def operator_face(*argv):
+    """这一版产品自己的算子面：{名字: 出口里那一行}（同一个取数口，按名字索引一次）。"""
+    return dict((str(entry.get("name")), entry)
+                for entry in api_json_payload(*argv)[OPERATORS_KEY])
+
+
 #: 出口里 control_port 那一块的键（键序写死在 src/cli/api_json.h 那张形状里：这里只钉有哪几把）。
 CONTROL_PORT_KEYS = ("protocol", "ops", "request_fields", "response_fields", "widget_fields",
                      "phase_fields", "status_fields", "limit_fields", "control_absent_fields",

@@ -24,18 +24,18 @@ import tmp_root
 
 TMP = tmp_root.tmp_dir("test_141_the_command_line_declares_its_answers")
 
+#   声明表那一侧的读法只有一处（tests/test_124 的 parse_rows）：这一族 import 的是那个读法，不是那份
+#   源码文本，也不自己解析它。算子面那几列的对账另一侧问产品：取数口只有一处（tests/api_json_support）。
+from api_json_support import api_json_payload, operator_face  # noqa: E402
 from test_124_session_actions_are_operators import (
-    CONST_TEXT,
     CREATING_NAMES,
     FACE_KINDS,
     MMDM,
     ON_THE_HEADLESS_WAY,
     SECOND_LIST_MARK,
-    TABLE,
-    api_json,
     face_problems,
     fold,
-    param_names,
+    param_ways_problems,
     parse_rows,
     read,
     requirement_problems,
@@ -59,7 +59,6 @@ from test_132_typed_operator_parameters import (
     SWITCH_SPELLINGS,
     ShortReading,
     TYPE_NAMES,
-    api_payload,
     declared_params,
     help_param_table,
     help_reading,
@@ -94,13 +93,26 @@ def switch_writeback_readings():
     return _switch_writeback_readings_in(root=TMP)
 
 
+def face_parameters(name):
+    """产品对那条算子报的参数表（逐参数一个对象）；出口里没有这个名字 ⇒ 空表。
+
+    判据**驱动**那个入口时用的参数名就是这一份：那是产品自己的声明，不是这里抄的一张表，也不是
+    声明表源码文本里那一段。
+    """
+    return (operator_face().get(name) or {}).get("params") or []
+
+
+def face_param_names(name):
+    """同上，只要你那几个参数名（顺序 = 产品报的顺序）。"""
+    return [str(param.get("name", "")) for param in face_parameters(name)]
+
 class TheDeclarationIsTheOnlyPlaceTest(unittest.TestCase):
     """声明表 × 机读出口：算子面真的注册了、"要什么上下文"报的就是那一列、第二份名单不在了。"""
 
     @classmethod
     def setUpClass(cls):
         cls.rows = parse_rows()
-        cls.payload = api_json()
+        cls.payload = api_json_payload()
 
     def test_the_table_is_read_at_all(self):
         self.assertGreaterEqual(len(self.rows), 20,
@@ -113,16 +125,15 @@ class TheDeclarationIsTheOnlyPlaceTest(unittest.TestCase):
         self.assertTrue(reasons, "not one row declares why it has no operator face")
         self.assertTrue(all(reason.strip() for reason in reasons),
                         "a row without an operator face says nothing about why: %r" % reasons)
-        #   没有算子面的行要**说清为什么**（撞名那一条就是这个形状）：那一格是一个字面量或者是
-        #   表里那一份只有一份的说明符号，两种都要真读得出一句话来。
-        notes = dict((match.group("name"), match.group("body")) for match in CONST_TEXT.finditer(read(TABLE)))
+        #   没有算子面的行要**说清为什么**（撞名那一条就是这个形状）：那一格的话是一个字面量，或者
+        #   表上面那份只有一份的说明符号 —— 两种都由 parse_rows 读成**那句话本身**（解符号那一步只有
+        #   那一处），所以这里问的就是"这句话读得出来吗"。
         for row in self.rows:
             if row["face"]:
                 continue
             with self.subTest(row=row["name"]):
-                text = row["face_note"] if row["face_note"].startswith(" ") \
-                    or not row["face_note"].isidentifier() else notes.get(row["face_note"], "")
-                self.assertTrue(text.strip(), "the row %s has no operator face and says nothing about why"
+                self.assertTrue(row["face_note"].strip(),
+                                "the row %s has no operator face and says nothing about why"
                                 " (its note cell is %r)" % (row["name"], row["face_note"]))
 
     def test_the_product_reports_the_declaration_operator_by_operator(self):
@@ -135,13 +146,78 @@ class TheDeclarationIsTheOnlyPlaceTest(unittest.TestCase):
         problems = requirement_problems(self.rows, self.payload)
         self.assertEqual(problems, [], "\n".join(problems))
 
+    def test_every_parameter_reports_the_ways_its_row_declares(self):
+        """逐参数那一格：声明里说"哪几条路会履行它" == 出口对那个参数报的那几个路名（按路判）。"""
+        pairs = [(row["face"], str(param.get("name", "")))
+                 for row in self.rows if row["face"]
+                 for param in (operator_face().get(row["face"]) or {}).get("params") or []]
+        print("[T124] the parameters whose ways were judged: %d over %d row(s)"
+              % (len(pairs), len([row for row in self.rows if row["face"]])))
+        self.assertTrue(pairs, "not one parameter was read off the exit => this criterion spins on nothing")
+        problems = param_ways_problems(self.rows, self.payload)
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_an_exit_that_under_reports_one_cell_is_named_cell_by_cell(self):
+        """反证：机读出口**少报一格** ⇒ 对账必须红，并点名是哪一行、哪一格。
+
+        三条臂各少一格：一条算子的一个参数 / 一条算子的一位上下文 / 整条算子。产品那一侧一个字节都
+        不动（少报的那一份是判据自己的副本），所以这条反证判的就是"那几条等号真的判得动"：
+        两条边都从同一个地方读出来的等号，这里一条也红不了。
+        """
+        rows = [row for row in self.rows if row["face"]]
+        self.assertTrue(rows, "no row declares an operator face => this arm spins on nothing")
+        #   ① 少报一个参数。
+        victim = next(row for row in rows if face_param_names(row["face"]))
+        payload = copy.deepcopy(self.payload)
+        entry = next(item for item in payload["operators"] if item["name"] == victim["face"])
+        dropped = entry["params"].pop()
+        problems = face_problems(self.rows, payload)
+        print("[T124-under] the exit dropped the parameter %s of %s: %s"
+              % (dropped["name"], victim["face"], " / ".join(problems)[:300]))
+        self.assertTrue(problems, "an exit that under-reports one parameter went green")
+        self.assertIn(victim["face"], " ".join(problems),
+                      "the criterion did not name the operator whose parameter is missing: %r" % problems)
+        self.assertIn(str(dropped["name"]), " ".join(problems),
+                      "the criterion did not name the parameter that went missing: %r" % problems)
+        #   ② 少报一位上下文。
+        victim = next(row for row in rows if row["context"] == "Session")
+        payload = copy.deepcopy(self.payload)
+        entry = next(item for item in payload["operators"] if item["name"] == victim["face"])
+        self.assertIn("session", entry["context_requirements"],
+                      "the exit does not report the session bit for %s => this arm spins on nothing"
+                      % victim["face"])
+        entry["context_requirements"] = [bit for bit in entry["context_requirements"]
+                                         if bit != "session"]
+        problems = requirement_problems(self.rows, payload)
+        print("[T124-under] the exit dropped the session bit of %s: %s"
+              % (victim["face"], " / ".join(problems)[:300]))
+        self.assertTrue(problems, "an exit that under-reports one context bit went green")
+        self.assertIn(victim["face"], " ".join(problems),
+                      "the criterion did not name the row whose context bit is missing: %r" % problems)
+        self.assertIn("session", " ".join(problems),
+                      "the criterion did not name the bit that went missing: %r" % problems)
+        #   ③ 少报整条算子。
+        victim = rows[0]
+        payload = copy.deepcopy(self.payload)
+        payload["operators"] = [item for item in payload["operators"]
+                                if item["name"] != victim["face"]]
+        problems = face_problems(self.rows, payload)
+        print("[T124-under] the exit dropped the operator %s: %s"
+              % (victim["face"], " / ".join(problems)[:300]))
+        self.assertTrue(problems, "an exit that under-reports a whole operator went green")
+        self.assertIn(victim["face"], " ".join(problems),
+                      "the criterion did not name the operator that went missing: %r" % problems)
+        missing = requirement_problems(self.rows, payload)
+        self.assertIn(victim["face"], " ".join(missing),
+                      "the context reading did not name the operator that went missing: %r" % missing)
+
     def test_the_third_front_end_has_no_such_entry_for_the_session_only_actions(self):
         """命令行那个程序里，**只有交互那一半**的那些动作一条也不是"跑了但判定否"：是"这个前端没有这条入口"。"""
         faces = [row for row in self.rows if row["face"] and row["face_kind"] == FACE_KINDS[0]]
         self.assertTrue(faces, "no session-only row declares an operator face => this criterion spins on nothing")
         for row in faces:
             argv = [MMDM, row["face"]]
-            for name in param_names(row["params"]):
+            for name in face_param_names(row["face"]):
                 argv += ["--" + name, "1"]
             with self.subTest(operator=row["face"]):
                 proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
@@ -162,7 +238,7 @@ class TheDeclarationIsTheOnlyPlaceTest(unittest.TestCase):
         self.assertTrue(rows, "no row declares the one name with two paths => this criterion spins on nothing")
         for row in rows:
             argv = [MMDM, row["face"]]
-            for name in param_names(row["params"]):
+            for name in face_param_names(row["face"]):
                 argv += ["--" + name, "1"]
             with self.subTest(operator=row["face"], path="headless"):
                 proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
@@ -174,7 +250,8 @@ class TheDeclarationIsTheOnlyPlaceTest(unittest.TestCase):
                                     % (proc.returncode, row["face"], fold(proc.stdout + proc.stderr)))
             #   这一条路**自己**需要的那几个参数（这一行说"两条路都真的需要"的那几个之外的那些）：
             #   给了别的、就是没给 --model ⇒ 具名拒绝（rc=2），而"拒绝"不是"判定否"（rc=1）。
-            required = [cell["name"] for cell in row["facets"] if cell["required"]]
+            required = [str(param.get("name", "")) for param in face_parameters(row["face"])
+                        if param.get("required")]
             self.assertTrue(required, "the two-path row requires nothing at all => nothing to drive with")
             required_argv = [MMDM, row["face"]]
             for name in required:
@@ -229,7 +306,7 @@ class TheDeclarationIsTheOnlyPlaceTest(unittest.TestCase):
             "writes_edit_data": False,
             "answer_carries_data": True,
             "params": [{"name": name, "required": True, "takes_value": True, "help": "", "values": []}
-                       for name in param_names(faceless["params"])],
+                       for name in [cell["name"] for cell in faceless["facets"]]],
         })
         problems = face_problems(self.rows, payload)
         self.assertTrue(problems, "a faceless row masqueraded as a registered face and this criterion is"
@@ -366,7 +443,7 @@ class TheDeclarationCarriesATypeTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.payload = api_payload()
+        cls.payload = api_json_payload()
         cls.declared = declared_params(cls.payload)
         print("[T132] the exit declares %d parameter(s) over %d operator(s); the type names it uses: %r"
               % (len(cls.declared), len(cls.payload.get("operators") or []),
@@ -413,7 +490,7 @@ class TheGateTakesEverySpellingOfASwitchTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.declared = declared_params(api_payload())
+        cls.declared = declared_params(api_json_payload())
         cls.switch_params = sorted(key for key, row in cls.declared.items() if row[0] == "switch")
         cls.type_name = cls.declared[cls.switch_params[0]][0] if cls.switch_params else "switch"
         cls.readings = switch_gate_readings(cls.switch_params) if cls.switch_params else {}
@@ -468,7 +545,7 @@ class TheHelpRendersTheTypeTheExitDeclaresTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.payload = api_payload()
+        cls.payload = api_json_payload()
         cls.declared = declared_params(cls.payload)
         cls.helped = {}
         cls.pages = {}

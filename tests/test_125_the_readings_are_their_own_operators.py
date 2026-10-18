@@ -53,6 +53,8 @@ import ground_truth                                   # noqa: E402 —— 真资
 from windowless_host_support import PortOnAHostWithNoWindow   # noqa: E402 —— 那台没有窗口的宿主
 #   两份**声明**（判据不抄名录）：那一族的行（含 kind 与算子面）与那份有类型的来源的格子时机。
 from test_124_session_actions_are_operators import parse_rows as declaration_rows  # noqa: E402
+#   算子面那几列（这条读数要传哪几个参数名）问产品：取数口只有一处（tests/api_json_support）。
+from api_json_support import operator_face  # noqa: E402
 from test_123_session_state_shape import (             # noqa: E402
     ALWAYS, WHEN_ABOUT_A_FRAME, WHEN_APPEARANCE, WHEN_DIGEST, WHEN_EVIDENCE, WITH_THE_SESSION,
     read_declared_cells,
@@ -311,6 +313,7 @@ class TheReadingsAnswerThroughTheOperatorFaceTest(unittest.TestCase):
         cls.model = ground_truth.require_miku()
         cls.motion = ground_truth.require_lamb()
         cls.rows = declaration_rows()
+        cls.face = operator_face()
         cls.table = read_declared_cells()
         cls.names, cls.owners, cls.problems = timing_owners(cls.rows, cls.table)
         cls.base = family_cells(cls.owners, cls.table, STATE_READING, True)
@@ -372,9 +375,14 @@ class TheReadingsAnswerThroughTheOperatorFaceTest(unittest.TestCase):
 
     @classmethod
     def params_of(cls, reading, scope="edit_data"):
-        """这一条读数的参数：名字取自声明（算子面的参数表与它逐格相同），值按要点的那一种填。"""
-        row = dict((row["name"], row) for row in cls.rows)[reading]
-        names = re.findall(r'\{\s*"([a-z][a-z0-9_]*)"\s*,', row["params"])
+        """这一条读数的参数：**名字问产品**（机读出口逐条算子报的 params[].name），值按要点的那一种填。
+
+        名字这一格是**算子面**的事实（这条读数收哪几个参数），产品自己报得出来，所以不从声明表的
+        源码文本里读 —— 那一份文本只有一个读者（tests/test_124 的 parse_rows），而且它读的应当是
+        "表怎么说"，不是"这条入口收什么"。
+        """
+        entry = cls.face.get(reading) or {}
+        names = [str(param.get("name", "")) for param in entry.get("params") or []]
         return dict((name, scope if name == DIGEST_SCOPE_PARAM else "None") for name in names)
 
     @classmethod
