@@ -19,6 +19,7 @@
 //       定时器上，命令行宿主接在自己的主循环上）。
 //   于是端口核心既不认得窗口，也不认得定时器。
 
+#include "operators/registry.h"    // CallStatus / Params / OperatorResult：视图那一格跑算子用
 #include "session/app_session.h"   // 宿主持有的那一份活会话（AppSession）与它的 HostFacts
 
 #include <memory>
@@ -76,6 +77,13 @@ public:
     virtual void the_script_named(const std::string& operator_name) = 0;
     //   这一次执行点名要过外观、而窗口还没被交过没有（读走即清）。
     virtual bool take_the_naming() = 0;
+
+    //   在这个前端上跑一条 invoke 算子：窗口那一台上这一次调用**要经窗口自己那一份会话访问**
+    //   （窗口自己的那两件杂务在那里：跑之前交像素、跑完问那一拍）。没有视图的宿主上这条缝
+    //   用不到（那一台走的是会话访问的默认那一份）。
+    virtual mmdm::CallStatus run_the_operator(const std::string& operator_name,
+                                              const mmdm::Params& params,
+                                              mmdm::OperatorResult& out, std::string* problem) = 0;
 };
 
 // ---- 排水口：**唯一**一处声明 ----

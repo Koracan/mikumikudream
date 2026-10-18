@@ -7,7 +7,6 @@
 #pragma once
 
 #include "core/scene.h"
-#include "operators/session_actions.h"
 
 #include <cstddef>
 #include <string>
@@ -123,6 +122,28 @@ struct DigestSources {
     virtual bool one_frame(int frame, std::string* hex, std::string* problem) = 0;
 };
 
+//   会话那一格：**不透明标记**。这一层是算子 API（一个叶子库），它不认识任何一份会话实现 ——
+//   所以这里只有一个空基类（没有一格成员、没有一个虚函数），会话实现继承它，算子实现用静态向下
+//   转换拿回自己那一份。于是"这个前端有没有能动的会话"在类型上就是"这一格是不是空"。
+//
+//   为什么不是那族动作的接口（一条虚函数 / 一个字符串门）：那会让"一条会话动作有两处实现"永远
+//   有地方可以长回来，也会让这一层认识会话上的事；而"有哪几条动作"只剩声明表一处（每一行带着
+//   它自己的实现）。
+struct SessionMarker {
+protected:
+    SessionMarker() = default;
+    ~SessionMarker() = default;
+};
+
+//   宿主那一格：同样是一个**不透明标记**。要**真窗口**的算子（把眼前那个窗口写成 PNG / 读它的
+//   几何）只有界面层做得了，那两条算子也住在界面层，所以它们在自己的实现里把这一格静态向下转换
+//   成那个窗口。空 = 这一台宿主没有窗口 ⇒ 那两条按注册表那唯一一句具名拒绝结束。
+struct HostMarker {
+protected:
+    HostMarker() = default;
+    ~HostMarker() = default;
+};
+
 struct InteractionContext {
     //   「这个前端有没有会话」与「给不给可变引用」是**两件事**，各占一格：
     //     * scene      = **可变**借用。拿到它就是"这份数据可能变"（那一扇门自己记一笔），所以它只给
@@ -153,10 +174,15 @@ struct InteractionContext {
     //   怎么喂字节，由宿主实现说了算（算子只认作用域名字与那三个上下文钉子）。
     DigestSources* digest_sources = nullptr;
 
-    //   会话上那些**动作**的宿主（上面那一段）：那族动作只有一份实现，它住在界面层（那里同时有
-    //   会话与窗口）。空 = 这个前端没有能动的会话（命令行那个程序就是这样）⇒ 算子自己的上下文规则
-    //   具名拒绝，一个字节都不做。摆进这个上下文的每一格（含这一格怎么被拿到）只有一处说。
-    SessionActions* session_actions = nullptr;
+    //   这个前端的会话（上面那两段）：空 = 这个前端没有能动的会话（命令行那个程序就是这样）⇒
+    //   会话面那几行自己的上下文规则具名拒绝，一个字节都不做。
+    //   摆进这个上下文的每一格（含这三格怎么被拿到）只有一处说（session/session_borrow.cpp）。
+    SessionMarker* session = nullptr;
+    //   这个前端的**宿主**（上面那一段）：空 = 这一台没有窗口。只有界面层那两条算子读它。
+    HostMarker* host = nullptr;
+    //   「谁在问」：这一份答案从哪条前端出去（console / window_probe / script_entry / control_port）。
+    //   它进会话状态那一份的 surface 那一格 —— 由借条那一处填，前端各说各的。
+    std::string surface;
 };
 
 }  // namespace mmdm

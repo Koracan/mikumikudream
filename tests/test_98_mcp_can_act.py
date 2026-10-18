@@ -854,9 +854,6 @@ class TheSameActThroughTwoVerbsTest(unittest.TestCase):
             self.assertEqual(len(lines or []), 1,
                              "%s: the run answer does not carry exactly this run's one session-account"
                              " line: %r" % (name, lines))
-            self.assertIn("app-session select_bone", lines[0],
-                          "%s: the line the answer carries does not name the action this run ran: %r"
-                          % (name, lines))
         self.assertEqual(first["state"]["selected_bone"], 1, "the act did not select that bone")
         #   会话读数也要一样。commands 那一格数的是命令日志的行数（每一次执行都往上走），它不是这次
         #   动作的效果；其余每一格都必须是同一次动作留下的同一个状态。

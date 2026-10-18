@@ -838,11 +838,13 @@ void AppSession::the_host_starts_the_session_in(const std::string &preview) {
     preview_ = preview;
 }
 
-//   会话动作那一份实现（**会话那一侧**那半，见 session/session_action_host.h）：没有界面层的宿主
-//   把它交进来。窗口宿主不必交于此处 —— 它的界面层那一半自己手里就有同一份实现的那个实例。
-void AppSession::use_the_session_actions(mmdm::SessionActions &actions) {
-    //   借条里捕获的就是这个指针 ⇒ 换一份时把借条丢掉重建（下一条借它的人拿到的就是新那一份）。
-    session_actions_ = &actions;
+//   宿主交给会话的那两格（见头文件那一段）：宿主是谁（要真窗口的算子问那一格）与它在问（surface）。
+//   窗口那一台把**那个窗口**当标记交进来，没有窗口的那一台交 nullptr —— 于是"这一台有没有窗口"
+//   在上下文里就是"那一格是不是空"，不需要谁按名字去认。
+void AppSession::use_the_host(mmdm::HostMarker *host, std::string surface) {
+    //   借条里捕获的就是这两个值 ⇒ 换一次时把借条丢掉重建（下一条借它的人拿到的就是新那一份）。
+    host_marker_ = host;
+    surface_ = std::move(surface);
     borrow_.reset();
 }
 
@@ -853,7 +855,7 @@ void AppSession::use_the_session_actions(mmdm::SessionActions &actions) {
 void AppSession::borrow_interaction_context(const std::string &operator_name,
                                             mmdm::InteractionContext *context) {
     if (context == nullptr) return;
-    if (borrow_ == nullptr) borrow_.reset(new SessionBorrow(this, session_actions_));
+    if (borrow_ == nullptr) borrow_.reset(new SessionBorrow(this, host_marker_, surface_));
     *context = borrow_->borrow(operator_name);
 }
 
@@ -962,8 +964,9 @@ bool the_session_is_the_one_it_acts_on(const AppOutcome& outcome) {
 }  // namespace
 
 AppOutcome AppSession::finish(AppOutcome outcome) {
+    //   账行的正文就是**结论那一句**（谁在问、哪条前端在问不写在这里：那不是这一行说的是什么事）。
     const auto compose = [&outcome]() {
-        return std::string(outcome.ok ? "[OK]" : "[FAIL]") + " app-session " + outcome.command + ": " +
+        return std::string(outcome.ok ? "[OK]" : "[FAIL]") + " " + outcome.command + ": " +
                outcome.message + " | " + describe_state(outcome.state);
     };
     outcome.state = state();

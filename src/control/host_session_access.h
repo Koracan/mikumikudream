@@ -35,6 +35,10 @@ public:
     //   因此不另摆一份。
     void borrow_interaction_context(const std::string& operator_name,
                                     mmdm::InteractionContext* context) override;
+    //   跑一条 invoke 算子：接上视图的那一台上**经视图**走（窗口自己的那两件杂务只有它做得了）；
+    //   没有视图的那一台上就是默认那一条路（借会话那条借条 + 那一处 call_operator）。
+    mmdm::CallStatus run_the_operator(const std::string& operator_name, const mmdm::Params& params,
+                                      mmdm::OperatorResult& out, std::string* problem) override;
 
     //   界面层那一层给脚本的两条能力：答复由视图给（答案队列 / 真对话框）。没有视图的宿主上那两条
     //   各给一句**具名拒绝**（说的就是这个事实：这一台没有那一层），而不是一个看起来成功的读数。

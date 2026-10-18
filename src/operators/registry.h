@@ -54,6 +54,25 @@ std::string param_native_problem(const std::string& operator_name, const std::st
 std::string param_text_problem(const std::string& operator_name, const std::string& param_name,
                                ParamType type, const std::string& value);
 
+//   参数值从文本到**类型**：全仓只在这里发生。会话实现（src/session/session_rows.cpp 那一族）
+//   一行都不自己解析 —— 它那两个数就是这么取出来的，所以"一段文本是不是那个类型"只有一处判、
+//   也只有一句具名理由（param_text_problem 那一句，四个前端读的都是它）。
+//
+//   三格的读法相同：空串 = 取到了（*out 写好了）；非空 = **一行**具名理由。这一格没给值不算错
+//   （必填那几格已经由框架按声明判过），给了一个这个类型收不下的文本才是。
+//   保留字 None 对这几格是**错**：set_frame 的 frame=None 说的是一格给不出帧号的文本，而不是"没点名"
+//   （可省略的那几根钉子自己按名字读文本，见 param_text）。
+std::string param_integer(const Params& params, const std::string& operator_name,
+                          const std::string& param_name, int* out);
+std::string param_number(const Params& params, const std::string& operator_name,
+                         const std::string& param_name, double* out);
+//   一段文本参数（不转换、不会失败）：没给 = 空串。
+std::string param_text(const Params& params, const std::string& param_name);
+
+//   结论折成**一行**：答案里那一格（与人读的那一行账）是一句话，多行会被后面的读法盖住。
+//   全仓只有这一处折法 —— 会话那一族交出去的结论与脚本那一行账读的都是它。
+std::string one_line(const std::string& text);
+
 //   "哪几条路"是一份位集，**只有这一处**定义：会话声明表那一家族的参数适用域、算子自己参数表的
 //   适用域、以及框架那句"这个参数不在这一条路上"的拒绝，读的都是这三位 —— 一个位两个名字就是
 //   第二份会漂的事实。

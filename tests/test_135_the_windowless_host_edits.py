@@ -79,8 +79,9 @@ UNKNOWN_OPERATOR_MARK = "unknown operator"   # 注册表那一句："没有这�
 MISSING_WINDOW_MARK = "needs a window"       # 缺窗口那一句："这条入口要一个窗口"
 #: 那几处实现各住在哪（结构那一半的读数取自这里）。声明表那份源码的路径不在这里：读它只有一处
 #: （tests/test_124 的 parse_rows），这一族 import 的是它的读法，不是它的路径。
-SHARED_HOST_HEAD = os.path.join(ROOT, "src", "session", "session_action_host.h")
-SHARED_HOST_CPP = os.path.join(ROOT, "src", "session", "session_action_host.cpp")
+#: 那一族动作的**实现**住这里（一行一个符号：跑什么 / 会不会被拒）。
+SHARED_HOST_HEAD = os.path.join(ROOT, "src", "session", "session_rows.h")
+SHARED_HOST_CPP = os.path.join(ROOT, "src", "session", "session_rows.cpp")
 CLI_HOST = os.path.join(ROOT, "src", "cli", "session_host.cpp")
 GUI_EXECUTOR = os.path.join(ROOT, "src", "gui", "session_executor.cpp")
 GUI_SHELL = os.path.join(ROOT, "src", "gui", "shell.cpp")
@@ -426,41 +427,51 @@ def no_window_in_the_table_problems(rows):
     return problems
 
 
+#: 没有窗口的那台宿主交给会话的那两格（见 AppSession::use_the_host）：宿主标记 = 空（这一台没有
+#: 窗口），surface = 它自称的那一个。这两样是"这个前端是谁"的**全部**：不再有"交一份动作实现"那一步。
+HOST_HANDS_OVER = "use_the_host("
+
+
 def install_problems(text, path):
-    """没有界面层的那台宿主**用**会话那一侧那一份实现吗（而不是自己写一份）。空 = 一致。"""
+    """没有界面层的那台宿主**交对**了那两格吗（而不是自己写一份动作实现）。空 = 一致。"""
     problems = []
-    if "SessionActionHost" not in text:
-        problems.append("%s: the host that has no interface layer does not name the session-side"
-                        " implementation (SessionActionHost)" % path)
-    if text.count("use_the_session_actions(") != 1:
-        problems.append("%s: it hands the session's actions over %d time(s) (expected exactly one: this"
-                        " host has exactly one session)" % (path, text.count("use_the_session_actions(")))
+    if text.count(HOST_HANDS_OVER) != 1:
+        problems.append("%s: it says who this front is %d time(s) (expected exactly one: this host has"
+                        " exactly one session)" % (path, text.count(HOST_HANDS_OVER)))
+    if "use_the_host(nullptr," not in text:
+        problems.append("%s: this host has no window, so the host marker it hands over must be null"
+                        " (that is how 'this build has no window' is said)" % path)
     return problems
 
 
 # ============================ 四、一处实现 ============================
 
 
+#: 一行 = 声明 + 实现：表里那一格指的是一个符号，而它的两个实施格就在这个符号里。名分派
+#: （拿名字去比）在实现这一侧一个都不许有 —— 名字退回标签身份。
+NAME_DISPATCH = 'if (name == "'
+
+
 def implementation_problems(staged_cli=None):
-    """**一处实现**那几条：住哪一层 / 没有界面层的那台宿主用不用它 / 界面层是不是只剩装饰。空 = 一致。"""
+    """**一处实现**那几条：住哪一层 / 名字还分不分派 / 没有界面层的那台宿主交对了没有 /
+    界面层是不是只剩它自己那两条。空 = 一致。"""
     problems = []
     header = read(SHARED_HOST_HEAD)
-    if "class SessionActionHost : public mmdm::SessionActions" not in header:
-        problems.append("%s: the session-side implementation is not declared there any more"
+    if "SessionDeclImpl" not in header:
+        problems.append("%s: the rows' implementation is not declared there any more"
                         % SHARED_HOST_HEAD)
     source = read(SHARED_HOST_CPP)
     if "#include <Qt" in source or "#include \"gui/" in source:
         problems.append("%s: the session-side implementation reaches into the interface layer or Qt"
                         % SHARED_HOST_CPP)
+    if NAME_DISPATCH in source:
+        problems.append("%s: the implementation dispatches on the name again (%r) - a name is a label,"
+                        " not a switch" % (SHARED_HOST_CPP, NAME_DISPATCH))
     problems.extend(install_problems(read(staged_cli) if staged_cli else read(CLI_HOST),
                                      staged_cli or CLI_HOST))
     executor = read(GUI_EXECUTOR)
-    if "session_side_.run(" not in executor:
-        problems.append("%s: the interface layer no longer hands the session-only rows over to the"
-                        " session-side implementation" % GUI_EXECUTOR)
-    if 'else if (name == "open_model")' in executor:
-        problems.append("%s: the interface layer carries a second copy of the dispatch again"
-                        % GUI_EXECUTOR)
+    if "session_side_.run(" in executor or 'else if (name == "open_model")' in executor:
+        problems.append("%s: the interface layer carries a copy of the dispatch again" % GUI_EXECUTOR)
     return problems
 
 

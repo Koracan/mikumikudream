@@ -133,6 +133,14 @@ public:
     virtual void borrow_interaction_context(const std::string& operator_name,
                                            InteractionContext* context) = 0;
 
+    //   在这个前端上跑一条 invoke 算子：借上下文（上面那一处）→ 那一处 run_the_operator_here（下面）。
+    //   **四个前端都经这一处**（控制台 / 窗口探针 / 脚本出口 / 控制端口），所以"跑一条算子"只有
+    //   一条路。带界面的那一份在自己的实现里再问窗口自己的两件杂务（跑之前交像素 / 跑完问那一拍），
+    //   没有窗口的那一台上就是这一份默认的答复。
+    virtual mmdm::CallStatus run_the_operator(const std::string& operator_name,
+                                              const mmdm::Params& params,
+                                              mmdm::OperatorResult& out, std::string* problem);
+
     //   界面层那一层给脚本的能力：问一句（答案必须是 options 里的一个，别的答案点名拒绝而不是
     //   退回默认值）。这一条与下面那条要的东西是**同一个答案来源**。
     virtual UiAskAnswer ask_choice(const std::string& question,
@@ -140,6 +148,13 @@ public:
     //   界面层那一层给脚本的能力：要一个路径（kind 是那一份对话框名字表里的一个）。
     virtual UiAskAnswer ask_path(const std::string& kind) = 0;
 };
+
+//   一次 invoke 算子的**唯一**那条路：这个前端那一份上下文（access 为空 = 一份空上下文，那是
+//   "这个前端没有窗口"这个答复）+ 那一处 call_operator。带界面的那一份在它两侧各问一次窗口自己的
+//   杂务（见 gui/session_executor.cpp）；这里不管杂务，只管"借到的那份上下文里跑"。
+mmdm::CallStatus run_the_operator_here(SessionAccess* access, const std::string& operator_name,
+                                       const mmdm::Params& params, mmdm::OperatorResult& out,
+                                       std::string* problem);
 
 void set_session_access(SessionAccess* access);
 void clear_session_access();

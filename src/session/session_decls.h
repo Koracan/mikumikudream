@@ -4,8 +4,10 @@
 //       这一列 —— 它同时是算子自己的上下文规则与机读出口报的那几位。绝大多数行只有**交互**那一半；
 //       表里也装得下"一个名字两条路"（那一行把无头那一半与这一行装成同一条算子，参数表是一张
 //       **并集**表：哪条路需要哪个参数由参数的 ways 那一格说）；
-//     * **执行那一侧**：命令名与它收哪几个参数都读这里，所以"声明里写着收哪几个"与"实现读哪几个"
-//       不可能漂成两份；
+//     * **这一行自己的实现**：最后那一格指着它的两个实施格（跑什么 / 会不会被拒，见下面那个
+//       SessionDeclImpl）—— 于是"有哪几条会话操作"与"它们各做什么"只有这一处，加一行不填实现
+//       就是编译错误；
+//     * **参数的收与判**：框架照这一列收（名字 / 必填 / 类型 / 路），实现按名字从 Params 取；
 //     * 判据与机读出口：这一行有算子面时算子面的名字 / 一句话 / 参数表都出自它。
 //
 //   这一张表**只收会话上的事**：要窗口的算子（截图与窗口读数）不住这里 —— 它们由界面层自己那份
@@ -24,6 +26,9 @@
 #include "operators/registry.h"   // ParamType / Ways：这一张表报的两格与算子那一张是同一份
 
 namespace mmdm {
+
+struct SessionMarker;   // 算子层那个**不透明标记**（operators/interaction_context.h）：这一层的实现
+                        // 继承它，算子实现静态向下转换拿回来。这里只借它的类型，所以只前向声明。
 
 //   这一行是哪一类：
 //     * Action       —— 会驱动 / 会改会话的那些（人点菜单与脚本说的是同一处实现）；
@@ -81,6 +86,26 @@ struct SessionDeclParam {
     ParamType type;
 };
 
+//   一行会话操作的**两个实施格**：跑什么（返算子层那个答案结构，不另立一个）与会不会被拒
+//   （空串 = 会跑）。两格必须一起进来 —— 这个结构**没有默认构造**，于是表里哪一行少写一格，
+//   编译器当场点名那一行（这就是"加一条会话操作不填实现 = 编译错误"这句话的实现）。
+//
+//   名字不在签名里：每一行那两条实现自己说得出它叫什么（拒词里点的是**这一条**的名字），而
+//   "这一次是谁在问"由调用方经 surface 交进来。参数**只**按名字从 Params 里取（位置参数没有了：
+//   那条门删掉之后它就没了来源）。
+struct SessionDeclImpl {
+    SessionDeclImpl(OperatorResult (*the_run)(SessionMarker&, const Params&, const std::string&),
+                    std::string (*the_refusal)(const SessionMarker*, const Params&, const std::string&))
+        : run(the_run), refusal(the_refusal) {}
+
+    //   跑这一行：碰会话之前那一句就是 refusal 那一格（同一段判定），所以"拒绝 = 什么都没做"
+    //   在实现里也成立，而不是跑完才发现判定否。
+    OperatorResult (*run)(SessionMarker&, const Params&, const std::string& surface);
+    //   「这一次调用会被拒绝吗」（空串 = 会跑）：形状 / 缺什么 / 这一刻做不做得了。算子自己那条
+    //   上下文规则问的就是它 —— 一处实现、两个问法。
+    std::string (*refusal)(const SessionMarker*, const Params&, const std::string& surface);
+};
+
 struct SessionDecl {
     //   这个东西在会话上叫什么 —— 也就是算子面那一条的名字（注册、上下文规则里的具名拒绝、机读出口
     //   报的都由它来）。表里没有第二个名字：一个动作只有一个叫法。
@@ -95,6 +120,9 @@ struct SessionDecl {
     std::string face_note;
     //   这一行的面有几条路（见上面那个枚举；默认只有交互那一半）。
     SessionDeclFaceKind face_kind = SessionDeclFaceKind::Interactive;
+    //   这一行的实现（上面那个结构）：**没有默认构造**，所以这一格必须写 —— "有哪几条会话操作"
+    //   与"它们各做什么"因此只有这一处，加一行不填实现就是编译错误。
+    SessionDeclImpl impl;
 };
 
 //   按声明顺序（= 机读出口那一块与那份文档的顺序，也是名字/参数读回来时的顺序）。

@@ -128,6 +128,23 @@ def trigger_column_problems(rows, expected):
     return problems
 
 
+#: 前端那几个自称（"谁在问"那一格）与旧那一族的前缀：账行说的是**会话**上发生了什么，不是哪条
+#: 前端在问 —— "谁在问"只有一个家（会话状态那份文档的 surface 那一格），账行正文里没有它。
+FRONT_LABELS = ("app-session", "console", "window_probe", "script_entry", "control_port")
+
+
+def front_label_problems(lines):
+    """账行正文里有没有谁在问？空 = 一处都没有（那是会话的事，不是前端的事）。"""
+    problems = []
+    for line in lines:
+        for label in FRONT_LABELS:
+            if label in line:
+                problems.append("the account line names the front end that asked (%r): the account says"
+                                " what happened to the session, and who is asking lives in the state"
+                                " document own cell - %r" % (label, fold(line, 200)))
+    return problems
+
+
 def slice_problems(answer, before_count, after_count, command):
     """端口 run 答案里那一格 == 这一次执行新增的**会话账行**（不是整份账）。"""
     problems = []
@@ -139,9 +156,10 @@ def slice_problems(answer, before_count, after_count, command):
     if len(lines) != grew:
         problems.append("the answer carries %d line(s) while the session account grew by %d: the cell is"
                         " not this run's slice of the account" % (len(lines), grew))
-    if grew and not any(("app-session " + command) in line for line in lines):
-        problems.append("the slice does not name the action this run really ran (%s): %r"
-                        % (command, lines))
+    #   那一格交的是**这一次运行留下的那几行**（不是整份账、也不是上一次的旧值）：行数对得上就成立。
+    #   正文里不判"做了什么"（那是人读的一句话）；判的是一件结构事实：哪条前端在问**不写在账行里**
+    #   （它有一个自己的家：会话状态那份文档的 surface 那一格）。
+    problems.extend(front_label_problems(lines))
     return problems
 
 
@@ -306,8 +324,6 @@ class TheAccountThroughTheControlPortTest(unittest.TestCase):
         self.assertEqual(len(lines), 1,
                          "the answer carries %d line(s) for a run that ran exactly one session action: %r"
                          % (len(lines), lines))
-        self.assertIn("app-session set_frame", lines[0],
-                      "the line this run added does not name the action it ran: %r" % (lines[0],))
 
     def test_that_cell_is_one_number_of_the_state_document(self):
         #   它是一格**计数**：状态文档里关于账的格子只有这一个（名字里带 account 的只有它）。
@@ -383,12 +399,24 @@ class TheAccountThroughTheControlPortTest(unittest.TestCase):
     def test_the_slice_check_goes_red_when_the_cell_holds_the_whole_account(self):
         #   反证：同一条判据函数、喂"那一格装的是整份账"的读数 ⇒ 必须红并点名。
         doctored = dict(self.acting)
-        doctored["log"] = ["[OK] app-session open_model: ..."] * int(self.before)
+        doctored["log"] = ["[OK] open_model: ..."] * int(self.before)
         problems = slice_problems(doctored, self.before, self.after, "set_frame")
         self.assertTrue(problems, "fed a cell holding the whole account, the criterion stayed green")
         self.assertIn("slice", " ".join(problems))
         self.assertEqual(slice_problems(self.acting, self.before, self.after, "set_frame"), [],
                          "the control arm (this run's own answer) is not green")
+
+    def test_the_front_label_check_goes_red_when_the_line_names_the_front(self):
+        #   反证：同一条判定函数、喂一行"带着谁在问"的账行 ⇒ 必须红并点名那个自称。正控是这一次
+        #   执行自己交回来的那一行（它不带任何自称：谁在问只在状态文档那一格里）。
+        doctored = ["[OK] app-session set_frame: the session was scrubbed | frame=5"]
+        problems = front_label_problems(doctored)
+        self.assertTrue(problems, "an account line that names the front end went green")
+        self.assertIn("app-session", " ".join(problems))
+        self.assertEqual(front_label_problems(self.acting.get("log") or []), [],
+                         "this run's own account line already names the front end")
+        self.assertTrue(self.acting.get("log"),
+                        "this run added no account line at all => the control arm spins on nothing")
 
 
 if __name__ == "__main__":

@@ -7,10 +7,6 @@
 //   就能直接调用，不需要任何视图。这一份头只把它带进来，界面层不自己拼那份文本。
 #include "session/session_state_json.h"
 #include "operators/registry.h"      // 可见性（Visible / Internal）：内置脚本与算子同一套语义
-#include "operators/session_actions.h"
-//   会话动作里**只碰会话**的那半（唯一一份实现，两台宿主共用同一个 class）：界面层这一半是它上面的
-//   装饰 —— 这一层自己那两条算子（窗口读数 / 截图）由这里做，其余全部转交给它。
-#include "session/session_action_host.h"
 
 #include <string>
 #include <utility>
@@ -83,7 +79,7 @@ bool the_landing_is_there(const AppAction& row);
 // 窗口探针那条「跑代码」的 op、命令行上的脚本入口都调它 —— 这一层只回答「绑哪一个会话」：
 //
 //   控制台   : 眼前这个窗口持有的会话 + 窗口（surface = "console"）
-//   探针的 op: 同上（surface = "window_probe"）—— 那条 op 走的就是控制台面板本身
+//   探针的 op: 同上（它走的就是控制台面板本身，所以"谁在问"那一格也是 console）
 //   脚本入口 : 按会话来源参数组开出来的那个会话 + 一个窗口（surface = "script_entry"）
 //   控制端口 : 同上（surface = "control_port"）
 //
@@ -94,81 +90,29 @@ bool the_landing_is_there(const AppAction& row);
 //   收尾（"窗口跟着会话走"）只对点了名的那条请求推，别的一律不装配。
 bool names_the_appearance(const std::string& name);
 
-//   会驱动会话的那些动作的**宿主**：算子层那个借用接口（mmdm::SessionActions）在**界面层这一侧**
-//   的那一份实现。它不做那些行本身 —— 那是它上面那一条缝的**装饰**：
+//   **前端自己那份会话访问**：一次算子调用借的上下文、脚本那条路问的两条能力（问一句 / 要一个路径）、
+//   前端记录那一行、以及"这一段脚本点了名"那一位，都在这一份上。窗口里的控制台、窗口探针那条 op、
+//   脚本出口与控制端口的视图各有一份（各自"谁在问"那一格不同），而**摆上下文**只有一处代码
+//   （session/session_borrow.cpp 那条借条）。
 //
-//     * 这一层自己那两条算子（读眼前那个窗口 / 把它写成 PNG）由这里做：只有这一层手里有那个窗口与
-//       活控件，而"眼前有没有一个**真**窗口"也只有这里说得出来。它们不在会话那张声明表里 ——
-//       名字与声明住这一层那份算子清单（gui/interface_layer_operators.cpp）；
-//     * 其余每一行（装载 / 擦洗 / 编辑 / 撤销 / 导出 / 那几条读数…）**原样转交**给会话那一侧那一份
-//       实现（SessionActionHost，住会话库）—— 没有界面层的宿主用的也是那同一个 class，于是"两处
-//       宿主各写一份"在结构上不成立，四类前端读到的永远是同一份实现。
-//
-//   哪几条是这一层自己的**在这里按名字认**（answers_the_window，读的就是那两个名字符号），不再问
-//   声明表里某一列 —— 那两条根本不指着会话。
-class WindowSessionActions : public mmdm::SessionActions {
-public:
-    WindowSessionActions(AppSession* session, MainWindow* window, bool real_window, std::string surface);
-
-    mmdm::SessionActionAnswer run(const std::string& label, const std::string& action,
-                                  const std::vector<std::string>& positional,
-                                  const std::vector<std::pair<std::string, std::string>>& named) override;
-    std::string refusal(const std::string& label, const std::string& action,
-                        const std::vector<std::string>& positional,
-                        const std::vector<std::pair<std::string, std::string>>& named) const override;
-    //   眼前有没有一个**真**窗口（离屏那个空壳不算）：它是个事实，不是这次调用的参数 —— 那两条
-    //   答"眼前这个窗口"的算子按它具名拒绝（拒绝的句子仍来自那唯一一处实现）。
-    bool has_window() const;
-
-    bool has_a_session() const;
-    const std::string& surface() const { return surface_; }
-    //   会话自己那本账（只追加）。
-    std::vector<std::string> session_account() const;
-    //   手上那个会话对象（前端记录那一笔要用它）。
-    AppSession* app_session() const { return session_; }
-
-    //   这一段脚本跑了这条名字：它若属于"点名要外观"那几条，这一次执行就算点了名（判定只有
-    //   一处：names_the_appearance）。**只置位、不读走**（读走的是端口那一条收尾），所以一段脚本里
-    //   任何一条这样的调用点了名，这一次执行都算点了名。
-    void the_script_named(const std::string& name);
-
-    //   这一次执行**点名要过外观、而且窗口还没被交过**没有：端口那条收尾问的就是它。读走即清
-    //   （下一次执行重新算），所以"这一次"不会读到上一次的答案；而自己就把窗口交掉的那条动作
-    //   （抓窗口那一条）是当场付掉的，它不会在这里再被问一次"交不交"。
-    bool take_the_naming();
-
-protected:
-    //   这一层自己那两条：调用方那两格 + 名字与参数。跑之前照样问一次这一层自己那份形状判定
-    //   （抓窗口要一个路径），而"有没有真窗口"在调用点就问过了。
-    mmdm::SessionActionAnswer run_the_windows_own_action(
-        const SessionCaller& caller, const std::string& name,
-        const std::vector<std::string>& positional,
-        const std::vector<std::pair<std::string, std::string>>& named);
-
-    AppSession* session_ = nullptr;
-    MainWindow* window_ = nullptr;
-    bool real_window_ = false;
-    std::string surface_;
-    //   会话那一侧那一份实现（**同一个 class**：没有界面层的宿主用的就是它）。只碰会话的那些行
-    //   全部转交给它，包括"这一次到底拒没拒"那一次判定。
-    SessionActionHost session_side_;
-    bool named_the_appearance_ = false;
-};
-
-// 把「一个窗口 / 一个没有窗口的会话」交成**这个前端自己**那条路够得到的那一份：窗口里的控制台、
-// 内置脚本与探针那条 op 都用它（它们各自"谁在问"那一格不同，所以各有一份）。控制端口**不走这一份**
-// —— 那条路借的会话访问**由宿主**给出（control/host_session_access.h），它借的同样是会话自己那条
-// 借条；这一个类只负责把**它自己那一份会话动作宿主**（下面 session_actions()）交进会话。
-class WindowSessionAccess : public mmdm::SessionAccess {
+//   这一份**就是**交互上下文里那一格宿主标记（mmdm::HostMarker）：要真窗口的两条算子从上下文里拿到
+//   它，静态向下转换回这一类，再问 `the_window()` —— 那条路不经过名字，所以"这一台有没有窗口"是
+//   一个空指针，而不是谁按名字去认。空（这一台没有真窗口）⇒ 那两条按注册表那唯一一句具名拒绝。
+class WindowSessionAccess final : public mmdm::SessionAccess, public mmdm::HostMarker {
 public:
     WindowSessionAccess(AppSession* session, MainWindow* window, bool real_window, std::string surface);
 
     std::vector<std::string> session_account() const override;
     void the_script_named(const std::string& operator_name) override;
-    //   这一次算子调用借的那份上下文：**只有一处**摆它（session/session_borrow.cpp 那条借条），
-    //   本前端的两条路（控制台 / 脚本出口）与宿主那一份会话访问借的是同一个地方。
+    //   这一次算子调用借的那份上下文：**只有一处**摆它（session/session_borrow.cpp 那条借条）——
+    //   本前端的两条路（控制台 / 脚本出口）与控制端口的视图借的是同一个地方。
     void borrow_interaction_context(const std::string& operator_name,
                                     mmdm::InteractionContext* context) override;
+    //   跑一条 invoke 算子：窗口自己的那两件杂务就住在这里（跑之前 / 跑完各一次），而借上下文与跑
+    //   那一处 call_operator 走的是那一份默认的实现。窗口里的控制台、探针、脚本出口与菜单那条路都
+    //   经这一处 —— 于是那两件杂务**只有一处**。
+    mmdm::CallStatus run_the_operator(const std::string& operator_name, const mmdm::Params& params,
+                                      mmdm::OperatorResult& out, std::string* problem) override;
 
     //   界面层那一层给脚本的能力（问一句 / 要一个路径）：答复从**这一次会话**手上那条答案队列取，
     //   所以脚本问的东西与窗口自己点对话框问的东西是同一份实现、同一个答案来源。
@@ -176,23 +120,32 @@ public:
                                  const std::vector<std::string>& options) override;
     mmdm::UiAskAnswer ask_path(const std::string& kind) override;
 
-    //   这一次前端借的**会话动作那一份实现**（界面层那一半的装饰，带着眼前这个窗口）：宿主把它
-    //   交进会话（会话自己那条借条从此指向它），脚本那条路与 invoke 那条路于是看到同一份动作 ——
-    //   "这一段脚本点了名"那一位也在这一份上（抓窗口那条动作当场把它付掉，端口那条收尾读的是它）。
-    mmdm::SessionActions& session_actions() { return actions_; }
+    //   这一个前端手里的那个窗口。离屏那个空壳**不算**：它一个像素也没画出来，所以那两条要真窗口
+    //   的算子按具名拒绝结束（这也是"这一台有没有窗口"的唯一一处判定）。
+    MainWindow* the_window() const { return real_window_ ? window_ : nullptr; }
+    //   交互上下文里那一格宿主标记的值：空 = 这一台没有（真）窗口。
+    mmdm::HostMarker* as_a_host_marker() {
+        return real_window_ ? static_cast<mmdm::HostMarker*>(this) : nullptr;
+    }
+    //   抓窗口那一条动作当场把"这一段脚本点了名"那一位付掉（它在抓之前就把窗口交出去了），所以
+    //   那一条读得到这一对：置位由 the_script_named，读走由端口那条收尾。
+    void the_naming_is_paid() { named_the_appearance_ = false; }
+    bool take_the_naming();
 
     // 这一次执行在前端记录里留下的**恰好一行**（否则「每条 op 恰好一行」那条契约有洞）。
     AppOutcome note(const std::string& code, const mmdm::ScriptReport& report);
-
-    bool take_the_naming();
 
     //   内置脚本自己那一个命名空间。懒启动（菜单上没点过它之前，解释器一次都不起），而且**不是**
     //   控制台那个 REPL：用户在控制台里定义的名字不该漏进一条菜单动作里（看不见的东西）。
     mmdm::ScriptInterpreter& script_interpreter();
 
 private:
-    WindowSessionActions actions_;
+    MainWindow* window_ = nullptr;
+    bool real_window_ = false;
+    AppSession* session_ = nullptr;
+    std::string surface_;
     SessionBorrow borrow_;
+    bool named_the_appearance_ = false;
     std::unique_ptr<mmdm::ScriptInterpreter> scripts_;
 };
 

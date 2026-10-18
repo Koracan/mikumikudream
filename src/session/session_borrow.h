@@ -9,7 +9,7 @@
 //   谁借哪一份不问宿主的名单、问算子自己的声明：声明了 writes_edit_data 的算子是写的人，拿可变
 //   引用（两扇门各记那一笔）；其余算子是读的人，只拿只读视图。名单在宿主里再抄一份，两处迟早会漂。
 //
-//   上面那条规矩住在这个文件里（只有这一份）。而"一次调用借的上下文里带哪几格、会话动作那个
+//   上面那条规矩住在这个文件里（只有这一份）。而"一次调用借的上下文里带哪几格、这个前端的会话与
 //   宿主怎么被拿到"也住在它旁边：SessionBorrow 是**前端**那条路唯一的一手 —— 有会话的四条路
 //   （窗口控制台 / 脚本入口那条 Python 出口 / 控制端口上脚本那条与 invoke 那条，后两条借的是宿主
 //   给出的那一份会话访问）都拿它借，于是"一个算子在这个前端看到什么"不可能一处说一套。没有会话的
@@ -39,9 +39,10 @@ void borrow_session_for_operator(const std::string& operator_name, TimelineSessi
 //   它们，所以调用方拿到的那个引用里没有一格指向已经没了的临时对象。
 class SessionBorrow {
 public:
-    //   session = 这个前端的会话对象（空 = 这个前端没有会话）；actions = 会话动作那个宿主
-    //   （空 = 没有能动的会话）。
-    SessionBorrow(AppSession* session, mmdm::SessionActions* actions);
+    //   session = 这个前端的会话对象（空 = 这个前端没有能动的会话）；host = 这个前端的宿主那一格
+    //   （空 = 这一台没有窗口，要真窗口的算子据此具名拒绝）；surface = 谁在问（那四条前端的取值）。
+    //   三样都是**这一次**调用的事实，借条自己不改它们。
+    SessionBorrow(AppSession* session, mmdm::HostMarker* host, std::string surface);
 
     //   借这一次：算子的名字决定借哪一份数据（问的是算子自己那一列声明），"这一次带哪几格"也
     //   只有这一处说。返回的引用活到这张借条自己销毁。
@@ -49,7 +50,8 @@ public:
 
 private:
     AppSession* session_ = nullptr;
-    mmdm::SessionActions* actions_ = nullptr;
+    mmdm::HostMarker* host_ = nullptr;
+    std::string surface_;
     AppSessionDigests digests_;
     mmdm::BoneSelection selection_;
     mmdm::InteractionContext ctx_;

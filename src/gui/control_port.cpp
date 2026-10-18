@@ -366,9 +366,17 @@ public:
 
     bool take_the_naming() override { return binding_->take_the_naming(); }
 
-    //   这一台宿主交进会话的那一份**会话动作宿主**：端口那条 invoke 路借的上下文里的就是它
-    //   （界面层这一半的装饰，带着眼前这个窗口）。
-    mmdm::SessionActions& session_actions() { return binding_->session_actions(); }
+    //   端口那条 invoke 路跑一条算子：**经这个前端那一份会话访问**（窗口自己的那两件杂务就在那里，
+    //   与窗口控制台 / 脚本出口 / 菜单那条路是同一处）。
+    mmdm::CallStatus run_the_operator(const std::string& operator_name, const mmdm::Params& params,
+                                      mmdm::OperatorResult& out, std::string* problem) override
+    {
+        return binding_->run_the_operator(operator_name, params, out, problem);
+    }
+
+    //   这个前端"我是谁"那一份：端口那条 Python 出口借的是**会话自己那条借条**，所以会话也得知道
+    //   同一个宿主标记（要真窗口的那两条算子从上下文里取的就是它）。离屏那个空壳交的是空。
+    mmdm::HostMarker* host_marker() { return binding_->as_a_host_marker(); }
 
 private:
     MainWindow& window_;
@@ -494,13 +502,16 @@ ControlPortStart ControlPort::start(MainWindow& window, const ControlPortPlan& p
         return started;
     }
 
-    //   视图接上（造它的同一步里把**这一次前端**那份会话动作宿主建起来），**再**把取件流水接上：
-    //   取件流水一开始就可能有请求要答，而那些读数只能在窗口线程上、经这个视图取。
+    //   视图接上（造它的同一步里把**这一次前端**那份会话访问建起来：它是这个前端"谁在问"那一格、
+    //   窗口自己的那两件杂务、以及"这一段脚本点了名"那一位），**再**把取件流水接上：取件流水一开始
+    //   就可能有请求要答，而那些读数只能在窗口线程上、经这个视图取。端口那条 invoke 路与脚本那条路
+    //   看到的同一个前端，就是这一份（宿主那一份会话访问把它整份转过来）。
     impl.view.reset(new WindowPortView(window));
-    //   控制端口那条 invoke 路与脚本那条路看到的会话动作由**会话自己那条借条**摆：这里把这一份
-    //   （带着眼前这个窗口，surface = "control_port"）交进会话，**然后**才接视图 —— 于是"这一段
-    //   脚本点了名"那一位与本条路跑过的那些动作是同一份上的同一位（抓窗口那条动作当场把它付掉）。
-    impl.host->session().use_the_session_actions(impl.view->session_actions());
+    //   会话也得知同这一份"我是谁"：端口那条 Python 出口借的是**会话自己那条借条**，而那条借条里
+    //   那两格（宿主标记 / 谁在问）就是这一份 —— 于是抓窗口那一条在脚本里与在 run_operator 里
+    //   看到的是同一个前端。
+    impl.host->session().use_the_host(impl.view->host_marker(),
+                                      std::string(kControlPortSurface));
     impl.host->attach_the_view(*impl.view);
 
     //   一个**中心取件流水**（排水口，窗口宿主那一份）：窗口线程每轮重算一次「有没有模态」并最多
