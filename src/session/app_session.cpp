@@ -597,13 +597,14 @@ namespace {
 //   会话账与前端记录那条分界（唯一一处）。两侧都写出来，因为"谁动了会话"这件事没有第二处声明：
 //
 //     * 会话那一族名字（唯一那份声明表：session/session_decls.h）里 kind=Action 的行。
-//       表里没有会话名字的那些命令一律**不是**会话上的动作：点名才给的读数不碰会话，面板开关与帮助
-//       是窗口自己的事，控制台那一笔是执行器自己的账，探针那份上传账是窗口自己的读数、界面层那两条
-//       算子是它自己那份清单里的（operators/interface_layer_operators.h，那张表里没有它们）…
-//     * 没有会话名字、但**真的改了会话**的那几条前端入口（窗口那条输入路、参数组开一个会话、
-//       时间轴控件自己跑的那一拍）。它们写在这里，因为那一份声明表只收"会话那一族"的名字；
-//       为什么是这几条，写在每一条的注释里。切物理 profile 那一条**不在这一份里**：它是那张表
-//       里的一行（toggle_physics），"它真的动了会话"由那一行的 kind 说 —— 那是唯一一处。
+//       表里没有会话名字的那些命令一律**不是**会话上的动作：点名才给的读数不碰会话，面板开关、视角
+//       与帮助是窗口自己的事（记在会话对象的宿主面上，名字带 view / note_），控制台那一笔是执行器
+//       自己的账，探针那份上传账是窗口自己的读数、界面层那两条算子是它自己那份清单里的
+//       （operators/interface_layer_operators.h，那张表里没有它们）…
+//     * 没有会话名字、但**真的改了会话**的那几条前端入口（窗口那条输入路、参数组开一个会话）。
+//       它们写在这里，因为那一份声明表只收"会话那一族"的名字；为什么是这几条，写在每一条的注释里。
+//       切物理 profile 那一条**不在这一份里**：它是那张表里的一行（toggle_physics），"它真的动了会话"
+//       由那一行的 kind 说 —— 那是唯一一处。
 //
 //   被拒的那一次（ok=false，包括"跑了但判定否"的那一类）**不进会话账**：拒绝 = 什么都没做。
 //   于是账上每一行都对应一次真的发生了的事。
@@ -616,12 +617,13 @@ bool the_session_is_the_one_it_acts_on(const AppOutcome& outcome) {
     }
     //   前端那几条**真的改了会话**的入口（没有会话名字 ⇒ 那张表里没有它们）：
     //     * grab_viewport / drag_viewport —— 手柄那一次拖拽真的写回了动作数据；
-    //     * playback_ticks —— 时间轴控件自己跑完的那几拍真的把会话推到了另一帧上；
     //     * open_request  —— 「会话来源」那份参数组开出来的会话（命令行那个脚本入口走它）。
     //   视口里点一下（pick）**不在这份名单里**：它是那张表里的一行（kind=Action 的会话动作），
     //   "它真的动了会话"由那一行说 —— 那是唯一一处。
-    static const char* const kAlsoOnTheSession[] = {"grab_viewport", "drag_viewport",
-                                                    "playback_ticks", "open_request"};
+    //   时间轴控件跑完的那几拍（note_playback）也**不在**这份名单里：推帧是控件自己那条路（实时预览
+    //   的骨架，不在会话操作这条切割线里），那一笔只记控件跑了什么、自己不改会话的任何一格 ⇒ 它落在
+    //   前端记录里。
+    static const char* const kAlsoOnTheSession[] = {"grab_viewport", "drag_viewport", "open_request"};
     for (const char* command : kAlsoOnTheSession) {
         if (outcome.command == command) return true;
     }
@@ -670,7 +672,7 @@ AppOutcome AppSession::finish(AppOutcome outcome) {
 }
 //
 // 不许手抄第二份：这里的用法文本与 --help 必须逐字相同（usage_text() 是唯一来源）。
-AppOutcome AppSession::help_usage(const std::string &action) {
+AppOutcome AppSession::note_help_usage(const std::string &action) {
     //   用法文本是**界面层的话**（它那张入口声明表渲染出来的那一份：gui/usage_text.cpp，与
     //   mmdm_gui --help 逐字同一份）⇒ 由宿主交进来。没有界面层的宿主没有这一份 ⇒ 具名拒绝，不当绿。
     if (!host_.usage_text) {
@@ -723,7 +725,7 @@ std::string AppSession::about_text() {
     return text;
 }
 
-AppOutcome AppSession::help_about(const std::string &action) {
+AppOutcome AppSession::note_help_about(const std::string &action) {
     AppOutcome outcome = begin("help_about", action);
     outcome.ok = true;
     outcome.status = "ok";
@@ -739,7 +741,7 @@ AppOutcome AppSession::help_about(const std::string &action) {
 //   退出那条流程的**账**：窗口自己的事（会话的数据一个字节都不动）⇒ 这一行落在**前端记录**里，
 //   与从前逐字同一个位置。改的只是它如今说得清走到哪一支、窗口关没关。closes 由流程给：
 //   菜单那一下据此调 qApp->quit()，关窗那一下据此 accept / ignore 那个关闭事件。
-AppOutcome AppSession::quit(bool closes, const std::string &note, const std::string &action) {
+AppOutcome AppSession::note_quit(bool closes, const std::string &note, const std::string &action) {
     AppOutcome outcome = begin("quit", action);
     outcome.ok = true;
     outcome.status = "ok";

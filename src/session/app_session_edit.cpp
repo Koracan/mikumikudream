@@ -386,8 +386,8 @@ AppOutcome AppSession::mouse_op(const GizmoOp &op, const std::string &action) {
     return finish(std::move(outcome));
 }
 
-AppOutcome AppSession::refuse(const std::string &command, const std::string &action,
-                              const std::string &message) {
+AppOutcome AppSession::note_refusal(const std::string &command, const std::string &action,
+                                    const std::string &message) {
     AppOutcome outcome = begin(command.c_str(), action);
     outcome.status = "refused";
     outcome.message = message;

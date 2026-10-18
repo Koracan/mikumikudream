@@ -221,7 +221,7 @@ bool the_click_left_no_line(const AppSession& session, std::size_t account_befor
 
 //   没有落到会话上的那一下：一条具名拒绝，落在**前端记录**里（这一格是"这个前端做了什么"）。
 AppOutcome refuse_the_click(AppSession& session, const AppAction& row, const std::string& reason) {
-    AppOutcome outcome = session.refuse(row.command, row.name, reason);
+    AppOutcome outcome = session.note_refusal(row.command, row.name, reason);
     return outcome;
 }
 
@@ -392,7 +392,7 @@ AppOutcome quit_the_window(AppSession &session, WindowSessionAccess &binding, co
         notes = answer.report;
         if (!answer.answered) {
             step.branch = "-";
-            AppOutcome outcome = session.refuse("quit", row.name, without_the_fail_mark(answer.error));
+            AppOutcome outcome = session.note_refusal("quit", row.name, without_the_fail_mark(answer.error));
             outcome.notes = notes;
             outcome.notes.push_back(step.report_line());
             return outcome;
@@ -439,7 +439,7 @@ AppOutcome quit_the_window(AppSession &session, WindowSessionAccess &binding, co
     }
 
     step.closes = step.branch != "cancel";
-    AppOutcome outcome = session.quit(step.closes, step.sentence(), row.name);
+    AppOutcome outcome = session.note_quit(step.closes, step.sentence(), row.name);
     outcome.notes = notes;
     outcome.notes.push_back(step.report_line());
     return outcome;
@@ -459,9 +459,9 @@ struct WindowOwnCommand {
 AppOutcome do_toggle_viewport(AppSession& session, WindowSessionAccess&, const AppAction& row) { return session.toggle_view("viewport", row.name); }
 AppOutcome do_toggle_timeline(AppSession& session, WindowSessionAccess&, const AppAction& row) { return session.toggle_view("timeline", row.name); }
 AppOutcome do_toggle_panels(AppSession& session, WindowSessionAccess&, const AppAction& row) { return session.toggle_view("panels", row.name); }
-AppOutcome do_align_camera(AppSession& session, WindowSessionAccess&, const AppAction& row) { return session.align_camera(row.name); }
-AppOutcome do_help_usage(AppSession& session, WindowSessionAccess&, const AppAction& row) { return session.help_usage(row.name); }
-AppOutcome do_help_about(AppSession& session, WindowSessionAccess&, const AppAction& row) { return session.help_about(row.name); }
+AppOutcome do_align_camera(AppSession& session, WindowSessionAccess&, const AppAction& row) { return session.align_view(row.name); }
+AppOutcome do_help_usage(AppSession& session, WindowSessionAccess&, const AppAction& row) { return session.note_help_usage(row.name); }
+AppOutcome do_help_about(AppSession& session, WindowSessionAccess&, const AppAction& row) { return session.note_help_about(row.name); }
 AppOutcome do_quit(AppSession& session, WindowSessionAccess& binding, const AppAction& row) { return quit_the_window(session, binding, row); }
 
 
@@ -508,7 +508,7 @@ AppOutcome fold_the_answer(AppSession& session, const std::string& command, cons
         //   这条算子没跑（注册表里没有它 / 参数不对 / 上下文规则说这个上下文里不能跑）：
         //   什么都没做，这一下记在前端记录里（答案里那一行是 problem 空时的兜底）。
         AppOutcome outcome =
-            session.refuse(command, action, problem.empty() ? one_line_verdict(result.log) : problem);
+            session.note_refusal(command, action, problem.empty() ? one_line_verdict(result.log) : problem);
         return outcome;
     }
     AppOutcome outcome;

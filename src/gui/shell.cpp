@@ -707,10 +707,10 @@ const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
             return run_the_session_operator("select_bone", params);
         }
         // ---- 宿主面：这些**不走**算子（视图状态 / 装配与账 / 播放那一拍 / 记账：它们不改会话）----
-        case WindowOpKind::Assemble: outcome = session_.assemble_viewport_command(); break;
+        case WindowOpKind::Assemble: outcome = session_.note_viewport_assembly(); break;
         case WindowOpKind::Play: {
             if (timeline_ == nullptr) {
-                outcome = session_.refuse("playback_ticks", "mmdm_timeline",
+                outcome = session_.note_refusal("playback_ticks", "mmdm_timeline",
                                           "play: this window has no timeline widget (mmdm_timeline is gone from the skeleton) -"
                                           " there is nothing to advance");
                 break;
@@ -726,21 +726,21 @@ const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
         case WindowOpKind::ViewportLedger: {
             const ViewportLedger ledger = viewport_ledger();
             //   平台名是**这一侧**的事（会话库不链 Qt、也不自己问平台）：读它的人就在这里。
-            outcome = session_.viewport_ledger(ledger.uploads, ledger.first_identity,
-                                               ledger.last_identity, ledger.last_scene_frame,
-                                               ledger.last_vertex_bytes,
-                                               QGuiApplication::platformName().toStdString());
+            outcome = session_.note_viewport_ledger(ledger.uploads, ledger.first_identity,
+                                                    ledger.last_identity, ledger.last_scene_frame,
+                                                    ledger.last_vertex_bytes,
+                                                    QGuiApplication::platformName().toStdString());
             break;
         }
         case WindowOpKind::Orbit: outcome = session_.orbit_view(op.dx, op.dy); break;
         case WindowOpKind::Pan: outcome = session_.pan_view(op.dx, op.dy); break;
         case WindowOpKind::Zoom: outcome = session_.zoom_view(op.steps); break;
-        case WindowOpKind::AlignCamera: outcome = session_.align_camera(); break;
-        case WindowOpKind::PixelOf: outcome = session_.pixel_of(op.bone); break;
+        case WindowOpKind::AlignCamera: outcome = session_.align_view(); break;
+        case WindowOpKind::PixelOf: outcome = session_.note_bone_pixel(op.bone); break;
         case WindowOpKind::ViewMouse: {
             if (viewport_ == nullptr) {
-                outcome = session_.refuse("view_navigation", "mmdm_viewport",
-                                          "view navigation: this window has no viewport widget (mmdm_viewport is gone from the skeleton)"
+                outcome = session_.note_refusal("view_navigation", "mmdm_viewport",
+                                                "view navigation: this window has no viewport widget (mmdm_viewport is gone from the skeleton)"
                                           "- there is nowhere to click");
                 break;
             }
@@ -755,7 +755,7 @@ const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
                               "): is it not wired up (set_view_navigation_callback)? or is this move not part of a"
                               " drag (a drag starts with a press)";
                 }
-                outcome = session_.refuse("view_navigation", "mmdm_viewport", failure);
+                outcome = session_.note_refusal("view_navigation", "mmdm_viewport", failure);
                 break;
             }
             return last_outcome_;   // 结论由控件那条线（回调 -> 命令 -> apply_outcome）产生
@@ -784,7 +784,7 @@ const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
         case WindowOpKind::OutlineRow: {
             if (outliner_ != nullptr && outliner_->activate_row(op.row)) return last_outcome_;
             const int rows = outliner_ != nullptr ? outliner_->rows_in_widget() : 0;
-            last_outcome_ = session_.refuse(
+            last_outcome_ = session_.note_refusal(
                 "outline", "mmdm_outliner_tree",
                 "outline row " + std::to_string(op.row) + " does NOT exist (the live widget currently has " + std::to_string(rows) +
                     " rows; row 0 is the model, row r is bone r-1, the session has " +
@@ -806,8 +806,8 @@ const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
             //   这一条**就是控制台**：窗口探针把代码交给面板，面板交给那**一个**执行器。
             //   所以「控制台那条判据」判的确实是控制台 —— 换成执行器，它就红。
             if (console_ == nullptr) {
-                outcome = session_.refuse("console", "mmdm_dock_console",
-                                          "console: this window has no console panel (mmdm_dock_console "
+                outcome = session_.note_refusal("console", "mmdm_dock_console",
+                                                "console: this window has no console panel (mmdm_dock_console "
                                           "is gone from the tree) - there is nowhere to run code");
                 break;
             }

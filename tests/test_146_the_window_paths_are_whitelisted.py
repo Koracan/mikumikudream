@@ -82,24 +82,24 @@ WHITELIST = {
     ("src/gui/shell.cpp", "orbit_view"): (1, HOST_FACE, "编辑器相机的轨道旋转：视图状态"),
     ("src/gui/shell.cpp", "pan_view"): (1, HOST_FACE, "编辑器相机的平移：视图状态"),
     ("src/gui/shell.cpp", "zoom_view"): (1, HOST_FACE, "编辑器相机的推拉：视图状态"),
-    ("src/gui/shell.cpp", "align_camera"): (1, HOST_FACE, "把编辑器相机对齐会话相机：视图状态"),
-    ("src/gui/shell.cpp", "assemble_viewport_command"): (
+    ("src/gui/shell.cpp", "align_view"): (1, HOST_FACE, "把编辑器相机对齐会话相机：视图状态"),
+    ("src/gui/shell.cpp", "note_viewport_assembly"): (
         1, HOST_FACE,
-        "装配那一条读数（'要上传的那批字节'的身份）：点名才给的读数，不改会话",
+        "装配那一条读数（'要上传的那批字节'的身份）：记账，不改会话",
     ),
-    ("src/gui/shell.cpp", "viewport_ledger"): (
+    ("src/gui/shell.cpp", "note_viewport_ledger"): (
         1, HOST_FACE,
         "上传账本那一条读数（窗口自己那份上传统计）：记账，不改会话",
     ),
-    ("src/gui/shell.cpp", "pixel_of"): (
+    ("src/gui/shell.cpp", "note_bone_pixel"): (
         1, HOST_FACE,
-        "骨的世界位置投到视口像素：**只读的名字**（它挪游标那个缺陷由另一条判据钉住，本票不修）",
+        "骨的世界位置投到视口像素：**只读的名字**（它挪游标那个缺陷由另一条判据钉住，本票不修），记账",
     ),
     ("src/gui/shell.cpp", "note_playback"): (
         1, HOST_FACE,
-        "时间轴控件自己跑完的那几拍：产物是游标真的动了，这一格只是记账（票 06 改记前端记录）",
+        "时间轴控件自己跑完的那几拍：这一笔只是记账（票 06 改记前端记录）",
     ),
-    ("src/gui/session_executor.cpp", "align_camera"): (
+    ("src/gui/session_executor.cpp", "align_view"): (
         1, HOST_FACE,
         "View -> 对齐会话相机那一行（窗口自己的事，不碰会话的编辑数据）：视图状态",
     ),
@@ -108,12 +108,12 @@ WHITELIST = {
         "面板显隐（视口 / 时间轴 / 面板一整个）：视图状态，进前端记录，不进会话账",
     ),
     # ---- 记账：拒绝构造与前端记录那一行（不走算子，也不会走）。----
-    ("src/gui/shell.cpp", "refuse"): (
+    ("src/gui/shell.cpp", "note_refusal"): (
         5, BOOKKEEPING,
         "窗口自己那几条拒绝（没有时间轴控件 / 没有视口控件 / 大纲行不存在 / 没有控制台面板）："
         "记账那一族，记在前端记录里",
     ),
-    ("src/gui/session_executor.cpp", "refuse"): (
+    ("src/gui/session_executor.cpp", "note_refusal"): (
         3, BOOKKEEPING,
         "一次没落到算子上的点击 / 退出时没人答 / 一条算子没跑起来：记账那一族（前端记录）",
     ),
@@ -374,11 +374,11 @@ class TheWindowPathsTest(unittest.TestCase):
         victim = "src/gui/shell.cpp"
         doctored = dict(self.sources)
         doctored[victim] = doctored[victim].replace(
-            "case WindowOpKind::AlignCamera: outcome = session_.align_camera(); break;",
-            "case WindowOpKind::AlignCamera: outcome = session_.align_camera(); session_.align_camera(); break;")
+            "case WindowOpKind::AlignCamera: outcome = session_.align_view(); break;",
+            "case WindowOpKind::AlignCamera: outcome = session_.align_view(); session_.align_view(); break;")
         problems = whitelist_problems(direct_session_calls(doctored))
-        self.assertTrue(problems, "a second align_camera() call in the same file is still green")
-        self.assertIn("the whitelist says 1 direct call(s) of align_camera", "\n".join(problems))
+        self.assertTrue(problems, "a second align_view() call in the same file is still green")
+        self.assertIn("the whitelist says 1 direct call(s) of align_view", "\n".join(problems))
 
 
 class TheDialectLivesInTheInterfaceLayerTest(unittest.TestCase):

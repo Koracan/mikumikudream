@@ -492,20 +492,28 @@ public:
     AppOutcome edit_pose(const std::string& component, double value, const std::string& action = std::string());
     AppOutcome keypose(const std::string& bone_name, int frame, const std::string& action = std::string());
     AppOutcome mouse_op(const GizmoOp& op, const std::string& action = std::string());
-    AppOutcome refuse(const std::string& command, const std::string& action, const std::string& message);
+    //   ---- 视图状态（宿主面）----
+    //   它们改的是会话对象上的两格（编辑器相机 / 面板显隐），**不是编辑数据**：不进撤销栈、不进工程
+    //   文件、也不进会话账（那一行落在前端记录里）。名字都带 view —— 一眼看得出它们是"看的方式"，
+    //   不是会话操作。
     AppOutcome orbit_view(float dx, float dy, const std::string& action = std::string());
     AppOutcome pan_view(float dx, float dy, const std::string& action = std::string());
     AppOutcome zoom_view(int steps, const std::string& action = std::string());
-    AppOutcome align_camera(const std::string& action = std::string());
+    AppOutcome align_view(const std::string& action = std::string());
     AppOutcome navigate_view(const ViewNavigationEvent& event, const std::string& action = std::string());
-    AppOutcome pixel_of(int bone, const std::string& action = std::string());
     AppOutcome toggle_view(const std::string& which, const std::string& action = std::string());
-    AppOutcome help_usage(const std::string& action = std::string());
-    AppOutcome help_about(const std::string& action = std::string());
+    //   ---- 记账（宿主面）----
+    //   这一族写的是**账**，不是会话：每一条恰好写一行（进前端记录），会话的编辑数据一个字节都不动。
+    //   名字以 note_ 开头，于是"这一条改会话还是只记一笔"读名字就分得开；它们也不是会话操作 ——
+    //   会话那一族只有一份声明表（session/session_decls.h），表里没有它们。
+    AppOutcome note_refusal(const std::string& command, const std::string& action, const std::string& message);
+    AppOutcome note_bone_pixel(int bone, const std::string& action = std::string());
+    AppOutcome note_help_usage(const std::string& action = std::string());
+    AppOutcome note_help_about(const std::string& action = std::string());
     //   退出那条流程的**账**：它是窗口自己的事（会话的数据一个字节都不动），所以这一行落在前端记录里。
     //   closes = 这一下真的把窗口关掉（false = 流程走到最后窗口留下）；note = 这一支的具名读数
     //   （有没有未保存的改动 / 问了一次没有 / 走到哪一支）。**谁问、谁选路**住界面层那一侧（session_executor）。
-    AppOutcome quit(bool closes, const std::string& note, const std::string& action = std::string());
+    AppOutcome note_quit(bool closes, const std::string& note, const std::string& action = std::string());
 
     AppState state() const;
     AppPhysics physics();
@@ -590,8 +598,10 @@ public:
     };
     AppViewport assemble_viewport();
 
-    AppOutcome assemble_viewport_command(const std::string& action = std::string());
+    AppOutcome note_viewport_assembly(const std::string& action = std::string());
 
+    //   时间轴控件自己跑完的那几拍。控件推帧那条路（实时预览的骨架）不在这条切割线里；这一条只把
+    //   控件跑了几拍记下来，自己不改会话的任何一格 ⇒ 这一笔落在**前端记录**里，不在会话账上。
     AppOutcome note_playback(int ticks, int from_frame, int to_frame, int session_frame,
                              const std::string& action = std::string());
 
@@ -604,10 +614,10 @@ public:
     //   platform = 读这份账本那一侧的平台名（"offscreen" / "windows" / …）：它是**界面层的事实**
     //   （读平台名的是那里），所以它当参数交进来 —— 会话库不链 Qt，也不自己问平台。空串 = 调用方
     //   那边没有界面层那一层（没有窗口 ⇒ 这份账本读不出来，具名拒绝）。
-    AppOutcome viewport_ledger(std::size_t uploads, const std::string& first_identity,
-                               const std::string& last_identity, int last_scene_frame,
-                               std::size_t last_vertex_bytes, const std::string& platform,
-                               const std::string& action = std::string());
+    AppOutcome note_viewport_ledger(std::size_t uploads, const std::string& first_identity,
+                                    const std::string& last_identity, int last_scene_frame,
+                                    std::size_t last_vertex_bytes, const std::string& platform,
+                                    const std::string& action = std::string());
 
     const std::string& last_error() const { return last_error_; }
     FileDialogAnswers& dialogs() { return dialogs_; }
