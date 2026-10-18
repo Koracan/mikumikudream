@@ -164,22 +164,40 @@ def fixture_cli_sha():
     return sha256_of(product), product
 
 
-def assert_responsive(test, proc, min_op_ms, note=""):
-    # ticks 只可能来自探针自己的 QTimer（被测实现碰不到它）⇒ 这是证据，不是自报。
+def assert_responsive(test, proc, note=""):
+    """事件循环在**烘的过程中**真的转了 —— 判在 tick 与进度事件的**铺开**上，不判这一跑多长。
+
+    从前的下限是"这一跑必须够长"（op_ms >= 4000）。那是**这台机器这一刻多快**的代理，不是产品的事：
+    同一份资产、同一批字节、同一台机器上，op_ms 量到 3638 / 5247 / 6333 / 8601 ms 四次（产物 sha256
+    四次相同）—— 那个下限整个落在噪声里，绿与红之间隔着的是一次风扇转速。换成同一件事在产品里的
+    形状：进度是**铺在**这一段上来的（第一条在前半段就来了，之后一直报到后半晌），而不是最后一次性
+    倒出来 —— 窗口真被冻住时 tick 与进度都只会在结尾出现。两条都是"有 / 没有"的判，与机器快慢无关。
+
+    ticks 只可能来自探针自己的 QTimer（被测实现碰不到它）⇒ 这是证据，不是自报。
+    """
     prog = progress_of(proc)
     test.assertIsNotNone(prog, "no [PROGRESS] line:\n%s\n%s" % (note, text_of(proc)[-4000:]))
     ticks = int(prog["ticks"])
     op_ms = int(prog["op_ms"])
+    first_ms = int(prog["first_event_ms"])
+    last_ms = int(prog["last_event_ms"])
     test.assertGreater(ticks, 0,
                        "the event loop did not turn **even once** during the export (ticks=%d) => the window is frozen while baking:\n%s"
                        % (ticks, note))
-    test.assertGreaterEqual(op_ms, min_op_ms,
-                            "this bake only lasted %d ms -- too short to measure a freeze (requires >= %d ms):\n%s"
-                            % (op_ms, min_op_ms, note))
     test.assertGreater(int(prog["session_pumps"]), 0,
                        "the session never asked the window to turn the event loop (session_pumps=0):\n%s\n%s" % (note, prog))
-    print("[T68] responsiveness: op_ms=%d ticks=%d pumps=%s (long enough bake: %d ms lower bound)"
-          % (op_ms, ticks, prog["session_pumps"], min_op_ms))
+    test.assertGreater(op_ms, 0, "this export reports no duration at all (op_ms=%d):\n%s\n%s"
+                       % (op_ms, note, prog))
+    test.assertLessEqual(first_ms * 2, op_ms,
+                         "the first frame progress only came at %d ms of a %d ms bake: the progress was not"
+                         " streamed while the frames were baked, it was dumped at the end:\n%s\n%s"
+                         % (first_ms, op_ms, note, prog))
+    test.assertGreaterEqual((last_ms - first_ms) * 4, op_ms,
+                            "the frame progress spans only %d ms of a %d ms bake: the events arrived in one"
+                            " lump instead of spread over the bake (that is what a frozen window looks like):\n%s\n%s"
+                            % (last_ms - first_ms, op_ms, note, prog))
+    print("[T68] responsiveness: op_ms=%d ticks=%d pumps=%s (progress %d..%d ms: %d%% of the bake)"
+          % (op_ms, ticks, prog["session_pumps"], first_ms, last_ms, 100 * (last_ms - first_ms) // max(op_ms, 1)))
     return prog
 
 
@@ -558,7 +576,7 @@ class ProgressIsRealTest(unittest.TestCase):
                  prog["widget_ahead_max"], prog["widget_behind_max"], prog["widget_during_text"]))
 
     def test_the_event_loop_turned_during_the_fixture_export(self):
-        assert_responsive(self, self.proc, 1, note=self.note)
+        assert_responsive(self, self.proc, note=self.note)
 
     def test_the_bytes_are_the_same_with_and_without_the_progress_feedback(self):
         self.assertEqual(self.proc_off.returncode, 0, text_of(self.proc_off))
@@ -613,17 +631,13 @@ class LongRealBakeStaysResponsiveTest(unittest.TestCase):
         self.assertGreater(int(step["state_fields"]["end"]), 7000, step["raw"])
 
     def test_the_event_loop_really_turned_during_the_long_bake(self):
-        #   下限按**实测**改写（原来是 30000 ms —— 数值迭代那一版这一跑要 144～185 秒）。今天真资产
-        #   0..7191 这一跑在同一台机器上量到五次，op_ms 落在 6850～8132 ms 之间（同一段走命令行、物理
-        #   开着是 13.65 秒），下限取 4000 ms。
-        #   它**仍然够长到看得出冻结**：探针每 kExportPumpMillis(5) ms 泵一次事件循环、自己数 tick，
-        #   4000 ms ≈800 次机会 —— 窗口真被冻住时要么 ticks=0（窗口从头到尾没转过），要么缺一大片 tick
-        #   （下面两条断言就红在那里）。原先那一条问的是同一件事（"够长"，不是"必须多长"），所以下限
-        #   跟着实测往下走不改变它判什么；而 4000 ms 离最低那次实测（6850 ms）还留着余地，不是靠把判据
-        #   压到贴着实测换来的绿。
-        assert_responsive(self, self.proc, 4000,
-                          note="the real asset 0..7191 frames (profile none / physics off: op_ms was between 6850 and"
-                               " 8132 ms in the five runs measured on this machine when this bound was rewritten)")
+        #   【2026-10-18 重锚】从前这里是"这一跑必须够长"（op_ms >= 4000，而更早是 30000）—— 一个
+        #   跟着实测反复往下挪的下限。全量档在同一台机器、同一批字节上量到 3638 / 5247 / 6333 / 8601 ms，
+        #   那个下限整个落在噪声里：它判的是这台机器这一刻多快，不是"窗口在烘的时候有没有转过"。
+        #   现在判的是产品里的那个形状（见 assert_responsive）：进度**铺在**这一段上，不是最后倒出来。
+        #   烘多长仍然印在读数里（`[T68] responsiveness:` 那一行），只是它不再是判据。
+        assert_responsive(self, self.proc,
+                          note="the real asset 0..7191 frames (profile none / physics off)")
 
     def test_the_progress_covers_the_whole_real_range(self):
         prog = assert_frame_progress(self, self.proc, note="the real asset 0..7191 frames")
@@ -936,6 +950,94 @@ class TheCriterionGoesRedForFakeCancelsTest(unittest.TestCase):
                          "this red arm has to red on the discarded anchor, not on a half product being left behind: %s"
                          % verdict["why"])
         print("[T68] counter-proof 2 (the bake is not thrown away, the work runs to completion): %s" % verdict["why"])
+
+
+# ============================ 反证：同一组判据喂上动过手脚的读数 ============================
+
+
+def progress_line(**overrides):
+    """一条 `[PROGRESS]` 行（字段一个不少）。默认那份是**健康**的：一段 5000 ms 的烘，进度从
+    100 ms 铺到 4600 ms。反证只换它要拆的那几格。"""
+    fields = {
+        "index": 1, "ticks": 4500, "op_ms": 5000, "events": 40, "frames": 40,
+        "frame_first": 1, "frame_last": 40, "frame_total": 40, "per_frame": 1, "monotone": 1,
+        "stages": 1, "stage": "finalize", "stage_step": 1, "stage_steps": 1,
+        "first_event_ms": 100, "last_event_ms": 4600, "seq": "1,2,3",
+        "widget_seen": 1, "widget_visible_during": 1, "widget_ahead_max": 0, "widget_behind_max": 0,
+        "widget_low": 1, "widget_high": 40, "widget_during_value": 20, "widget_during_max": 40,
+        "widget_during_text": "20/40", "widget_found": 1, "widget_value": 40, "widget_max": 40,
+        "widget_visible": 1, "widget_text": "40/40",
+        "feedback_wired": 1, "feedback_mode": "signal", "feedback_callbacks": 1,
+        "feedback_widget_writes": 1, "feedback_thrown": 0,
+        "session_frames": 40, "session_first": 1, "session_last": 40, "session_total": 40,
+        "session_per_frame": 1, "session_monotone": 1, "session_stages": 1,
+        "session_stage": "finalize", "session_pumps": 900, "session_callback_errors": 0,
+        "session_callback_error": "",
+    }
+    fields.update(overrides)
+    return ("[PROGRESS] window op %(index)d ticks=%(ticks)d op_ms=%(op_ms)d events=%(events)d"
+            " frames=%(frames)d frame_first=%(frame_first)d frame_last=%(frame_last)d frame_total=%(frame_total)d"
+            " per_frame=%(per_frame)d monotone=%(monotone)d stages=%(stages)d stage=%(stage)s"
+            " stage_step=%(stage_step)d/%(stage_steps)d first_event_ms=%(first_event_ms)d"
+            " last_event_ms=%(last_event_ms)d seq=%(seq)s widget_seen=%(widget_seen)d"
+            " widget_visible_during=%(widget_visible_during)d widget_ahead_max=%(widget_ahead_max)d"
+            " widget_behind_max=%(widget_behind_max)d widget_low=%(widget_low)d widget_high=%(widget_high)d"
+            " widget_during_value=%(widget_during_value)d widget_during_max=%(widget_during_max)d"
+            " widget_during_text='%(widget_during_text)s' widget_found=%(widget_found)d"
+            " widget_value=%(widget_value)d widget_max=%(widget_max)d widget_visible=%(widget_visible)d"
+            " widget_text='%(widget_text)s' feedback_wired=%(feedback_wired)d"
+            " feedback_mode=%(feedback_mode)s feedback_callbacks=%(feedback_callbacks)d"
+            " feedback_widget_writes=%(feedback_widget_writes)d feedback_thrown=%(feedback_thrown)d"
+            " session_frames=%(session_frames)d session_first=%(session_first)d"
+            " session_last=%(session_last)d session_total=%(session_total)d"
+            " session_per_frame=%(session_per_frame)d session_monotone=%(session_monotone)d"
+            " session_stages=%(session_stages)d session_stage=%(session_stage)s"
+            " session_pumps=%(session_pumps)d session_callback_errors=%(session_callback_errors)d"
+            " session_callback_error='%(session_callback_error)s'") % fields
+
+
+class DoctoredReading(object):
+    """一份**只有**那条 `[PROGRESS]` 行的读数：这一族判据（`assert_responsive`）只看它。"""
+
+    def __init__(self, line):
+        self.stdout = line + "\n"
+        self.stderr = ""
+
+
+class TheResponsivenessCriterionCanGoRedTest(unittest.TestCase):
+    """把 `assert_responsive` 喂上动过手脚的读数：每只手拆掉一件事，它必须红并**点名**那件事。
+
+    这一族不起窗口（不起进程、不烘任何东西）：它判的是那条判据函数自己还判不判得动。
+    """
+
+    def why_red(self, text):
+        with self.assertRaises(AssertionError) as caught:
+            assert_responsive(self, DoctoredReading(text), note="a doctored reading")
+        return str(caught.exception)
+
+    def test_the_healthy_reading_is_green_first(self):
+        #   控制组：先证明这条判据不是"见谁都红"，否则下面五条什么都不判。
+        assert_responsive(self, DoctoredReading(progress_line()), note="the control reading")
+
+    def test_progress_dumped_at_the_end_goes_red_and_names_that(self):
+        why = self.why_red(progress_line(op_ms=5000, first_event_ms=4900, last_event_ms=5000))
+        self.assertIn("dumped at the end", why, why)
+
+    def test_progress_arriving_in_one_lump_goes_red_and_names_that(self):
+        why = self.why_red(progress_line(op_ms=5000, first_event_ms=100, last_event_ms=200))
+        self.assertIn("arrived in one lump", why, why)
+
+    def test_a_frozen_window_goes_red_on_the_tick_arm(self):
+        why = self.why_red(progress_line(ticks=0, op_ms=0, first_event_ms=0, last_event_ms=0))
+        self.assertIn("did not turn **even once**", why, why)
+
+    def test_a_session_that_never_asks_goes_red_on_the_pump_arm(self):
+        why = self.why_red(progress_line(session_pumps=0))
+        self.assertIn("never asked the window", why, why)
+
+    def test_an_export_that_reports_no_duration_goes_red(self):
+        why = self.why_red(progress_line(op_ms=0, first_event_ms=0, last_event_ms=0))
+        self.assertIn("no duration", why, why)
 
 
 if __name__ == "__main__":

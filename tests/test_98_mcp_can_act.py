@@ -20,6 +20,10 @@
 * **执行上下文按算子自己的声明选**：--api-json 的 requires_context / context_requirements 说需要交互
   上下文就是 invoke，其余是 execute；两个显式覆盖（--invoke / --execute）各强制一头。判在**线上字节**
   上（假端口把请求原样记下来），并在真端口上两个方向各做一次。
+  声明表里**没有**的名字（界面层自己注册的那几条只在窗口程序的出口里，而这一份读的是非 Qt 那个 exe
+  的出口）走两趟：先按默认那一头发，宿主答 rc=3「这条路上没有这条入口」时换另一头再发一次，两头都答
+  rc=3 时送出去的是后一条 —— 哪一头有由宿主答。文档认识的名字与显式覆盖**不重发**：那一次 rc=3 就是
+  宿主的答案。
 * **一条请求形状**：那一段手写的代码就是**那条** run_script 请求 —— 假端口上逐字节比请求与回应；
   真窗口上经一台**记录用的中转**逐字节比请求，并比两次回应的判定与它们造成的效果（`py` 与
   `request` 两条动词给的是同一串字节）。
@@ -251,6 +255,8 @@ class StubPort(object):
 
     answer：固定的一串回应字节（含结尾 NUL）—— 「同一条请求 ⇒ 同一串回应」靠它，于是「经两条路得到
             逐字节相同的回应」是一件可判的事，而不是一句看起来像的话。
+    answers：逐条换答案（第 N 条请求拿 answers[N]，用完了重复最后一条）—— 「第一次答没有这条入口、
+            第二次答跑过了」靠它，于是「换一头再发一次」是可以数出来的，不是靠睡眠赌时序。
     relay ：把收到的字节原样转给一个**真**端口，再把真端口吐回来的那串原样送回去（两份都记下来）。
     hold  ：收全请求之后**按住不答**，直到判据叫它 release()（「长活等到答案为止」靠它）。
 
@@ -258,8 +264,9 @@ class StubPort(object):
     可判事件：received（那条请求真的收全了）与 release()（判据放行）；判据等的是这两件事。
     """
 
-    def __init__(self, answer=None, relay_to=None, hold=False):
+    def __init__(self, answer=None, relay_to=None, hold=False, answers=None):
         self.answer = answer
+        self.answers = list(answers) if answers else None
         self.relay_to = relay_to
         self.hold = hold
         self.received = threading.Event()
@@ -323,15 +330,19 @@ class StubPort(object):
                 if not chunk:
                     break
                 request += chunk
+            with self._lock:
+                index = len(self.requests)
+                self.requests.append(request)
             self.received.set()
             if self.hold:
                 self._release.wait()          # 判据放行之前不答：等一个事件，本身不设界
             if self.relay_to is not None:
                 response = relay_once(self.relay_to, request)
+            elif self.answers is not None:
+                response = self.answers[min(index, len(self.answers) - 1)]
             else:
                 response = self.answer
             with self._lock:
-                self.requests.append(request)
                 self.responses.append(response)
             conn.sendall(response)
         except OSError:
@@ -550,6 +561,46 @@ class TheVerbsSpeakTheCommandLinesArgumentsTest(unittest.TestCase):
                 expected = request_bytes({"op": "run_operator", "operator": name, "params": {},
                                           "context": want})
                 self.stub_call(["op", name], expected)
+
+    def test_a_name_the_document_does_not_know_is_asked_of_the_host_on_both_ways(self):
+        #   界面层自己注册的那几条算子只在**窗口程序**的出口里，而这一份读的是非 Qt 那个 exe 的出口
+        #   （ADR-0029：这一份没有指向窗口程序的任何一条路）。于是"文档不认识这个名字"不等于"这个前端
+        #   没有它"：先按文档的默认那一头发一条，宿主答 rc=3「这条路上没有这条入口」（那个判定在跑
+        #   之前，**一次都没跑**）时换另一头再发一次 —— 哪一头有，由宿主答，不由这一份猜。
+        no_entry = fixed_answer(3, op="run_operator")
+        ran = fixed_answer(0, op="run_operator")
+        with StubPort(answers=[no_entry, ran]) as stub:
+            write_port_file(self.data, stub.port)
+            proc = run_mcp(["op", "screenshot", "--path", "window.png"], self.data)
+            requests = [parse_json(item) for item in list(stub.requests)]
+        self.assertEqual(len(requests), 2,
+                         "a name the document does not know went out %d time(s) — the host's 'no such entry'"
+                         " has to be asked once more on the other way: %r" % (len(requests), requests))
+        self.assertEqual(requests[0].get("context"), "execute",
+                         "the first try is not the document's default way: %r" % (requests[0],))
+        self.assertEqual(requests[1].get("context"), "invoke",
+                         "the second try is not the other way: %r" % (requests[1],))
+        self.assertEqual(requests[1].get("operator"), "screenshot", requests[1])
+        self.assertEqual(requests[1].get("params"), {"path": "window.png"}, requests[1])
+        self.assertEqual(proc.returncode, 0, fold(as_text(proc.stderr)))
+        self.assertEqual(proc.stdout, ran[:-1],
+                         "what went out to the caller is not the second answer, byte for byte")
+
+    def test_a_way_the_host_denies_is_not_retried_when_the_document_named_it(self):
+        #   文档认识这个名字 ⇒ 走哪一头是**声明**说的（上一条判的就是它）。宿主答 rc=3 就是事实：这个
+        #   前端没有这条入口 —— 不再换一头。显式覆盖同理：覆盖是调用方的话，不是一次试探。
+        no_entry = fixed_answer(3, op="run_operator")
+        for argv in (["op", "version"], ["op", "version", "--execute"], ["op", "version", "--invoke"]):
+            with self.subTest(argv=argv):
+                with StubPort(answer=no_entry) as stub:
+                    write_port_file(self.data, stub.port)
+                    proc = run_mcp(argv, self.data)
+                    requests = list(stub.requests)
+                self.assertEqual(len(requests), 1,
+                                 "%s was sent %d time(s): a name the document knows is not a guess, so the"
+                                 " host's rc=3 is reported as it is: %r" % (argv, len(requests), requests))
+                self.assertEqual(proc.returncode, 3, fold(as_text(proc.stderr)))
+                self.assertEqual(proc.stdout, no_entry[:-1])
 
     def test_the_two_explicit_overrides_force_either_context(self):
         for flag, want in (("--invoke", "invoke"), ("--execute", "execute")):

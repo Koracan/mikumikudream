@@ -29,7 +29,8 @@
     mmdm-mcp help <名字>    一个算子，读 --api-json，**不发请求**
     mmdm-mcp request <json>|-|-- 把这条请求原样发出去（- 或 -- = 从 stdin 读；后面那几条动词共用的那根管子）
     mmdm-mcp op <算子> [--key value ...] [--invoke|--execute]
-                            发一条 run_operator；执行上下文**按算子自己的声明**选（两个覆盖能强制一头）
+                            发一条 run_operator；执行上下文**按算子自己的声明**选（两个覆盖能强制一头）；
+                            声明表里没有的名字先按默认那一头发，宿主答 rc=3 时换另一头再发一次
     mmdm-mcp py <代码> | - | -- [--script <文件>]
                             发一条 run_script（内联代码，或一个文件）：每个脚本以 import mmdm 开头
                             （模块嵌在那个 exe 里，不用装），会话上的事全都在算子面那一边
@@ -289,37 +290,54 @@ def exchange(address, port, payload, path, notes=()):
     return b"".join(chunks), None
 
 
+def exit_code_of(response):
+    """响应里的 `exit_code`（**不回显**任何字节）—— "这一条被宿主判成什么"的唯一读法。
+
+    读不出来时给 None（"这不是一份能读的响应"）；`emit_response` 把 None 变成那句具名拒绝。
+    """
+    body = response[:-1] if response.endswith(b"\x00") else response
+    try:
+        document = json.loads(body.decode("utf-8"))
+        code = document["exit_code"]
+    except (ValueError, KeyError, TypeError, UnicodeDecodeError):
+        return None
+    if isinstance(code, bool) or not isinstance(code, int):
+        return None
+    return code
+
+
 def emit_response(response):
     """把响应原样写到 stdout，退出码取响应里的 `exit_code`（**透明**：不改写、不美化）。
 
     结尾那个 NUL 是分隔符，不算响应本体（协议：一连接一请求、响应以 NUL 结尾）。
     """
+    code = exit_code_of(response)
     body = response[:-1] if response.endswith(b"\x00") else response
     sys.stdout.buffer.write(body)
     sys.stdout.buffer.flush()
-    try:
-        document = json.loads(body.decode("utf-8"))
-        code = document["exit_code"]
-        if isinstance(code, bool) or not isinstance(code, int):
-            raise ValueError("exit_code is not an integer: %r" % (code,))
-    except (ValueError, KeyError, TypeError, UnicodeDecodeError) as exc:
+    if code is None:
         return refuse("that response is not one JSON object this program can read the judgement out of "
-                      "(%s)" % exc)
+                      "(its exit_code is not an integer)")
     return code
 
 
-def call_port(root, payload, announce_pid=False):
-    """走端口的那几条共用的那根管子：找 config -> 读端口文件 -> 发 -> 原样送出去。"""
+def send_to_port(root, payload, announce_pid=False):
+    """-> (那条响应 | None, 拒绝码)。走端口的那几条共用的那根管子：找 config -> 读端口文件 -> 发。
+
+    这一层**不回显**：`op` 要在"宿主说这条路上没有这条入口"时换一头再发一次（见 cmd_op），所以
+    决定"这条答案要不要送出去"的那一处必须能先读到它的退出码。形状只有一种：**(响应, 码)** ——
+    拒绝那几支也走这个形状（响应是 None），于是调用方只有一个读法。
+    """
     config, code = config_dir(root)
     if config is None:
-        return code
+        return None, code
     path = port_file_path(config)
     entry, code = read_port_file(path)
     if entry is None:
-        return code
+        return None, code
     number, code = port_number(entry, path)
     if number is None:
-        return code
+        return None, code
     if announce_pid:
         report_pid(entry, path)
     #   连不上时也要说得出「原来是谁在发那个端口」：端口文件里那一格 pid 是拒绝之后唯一还留着的凭据。
@@ -329,7 +347,12 @@ def call_port(root, payload, announce_pid=False):
     address = entry.get("address")
     if not isinstance(address, str) or not address:
         address = LOOPBACK
-    response, code = exchange(address, number, payload, path, notes=notes)
+    return exchange(address, number, payload, path, notes=notes)
+
+
+def call_port(root, payload, announce_pid=False):
+    """发一条、把它原样送出去（一条请求一条答案：这一份不重发、不改写）。"""
+    response, code = send_to_port(root, payload, announce_pid=announce_pid)
     if response is None:
         return code
     return emit_response(response)
@@ -520,6 +543,12 @@ def cmd_op(root, rest):
 
     声明表里没有这个名字时**照发**：那件拒绝要的是**那一份实现**的话（同一句在命令行上也是它），
     这一份不自己写第二句。
+
+    而"这条路对不对"这一格**问宿主**，不在这里猜：这一份读的那份出口是非 Qt 那个 exe 的
+    （ADR-0029：这一份没有指向窗口程序的任何一条路），而界面层自己注册的那几条算子只在那一种前端的
+    出口里 —— 于是"文档不认识这个名字"不等于"这个前端没有它"。两头发出去的第一步是文档的默认那一头；
+    宿主答「这条路上没有这条入口」（rc=3；那个判定在跑之前，**一次都没跑**）时才换另一头再发一次。
+    两头都答 rc=3 时送出去的是后一条 —— 那也是宿主的答案，不是这一份编的。
     """
     if not rest:
         return refuse("op takes an operator name and its parameters (op <operator> [--key value ...])")
@@ -532,11 +561,21 @@ def cmd_op(root, rest):
         return code
     entry = api_table(document, "operators").get(name)
     if override is not None:
-        chosen = override
+        ways = (override,)
+    elif entry is not None:
+        ways = (declared_context(entry),)
     else:
-        chosen = declared_context(entry) if entry is not None else "execute"
-    return call_port(root, json_request({"op": "run_operator", "operator": name, "params": params,
-                                         "context": chosen}))
+        #   文档不认识这个名字：两头都试，先试文档的默认那一头（见上面那段 docstring）。
+        ways = ("execute", "invoke")
+    answer = None
+    for way in ways:
+        answer, code = send_to_port(root, json_request({"op": "run_operator", "operator": name,
+                                                       "params": params, "context": way}))
+        if answer is None:
+            return code
+        if exit_code_of(answer) != EXIT_NO_ENTRY:
+            break
+    return emit_response(answer)
 
 
 def cmd_py(root, rest):
