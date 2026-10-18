@@ -21,6 +21,13 @@ target_include_directories(mmdm_session PUBLIC "${CMAKE_SOURCE_DIR}/src")
 # "关于"框那一行报的版本与 --version / manifest 是同一个 MMDM_VERSION（照 mmdm_operators 的既有做法）。
 target_compile_definitions(mmdm_session PRIVATE MMDM_VERSION="${PROJECT_VERSION}")
 
+# 内部头的守卫（票 08）：本目录那些 *_internal.h 只在**这个 target 自己编译时**才认字
+# （${CMAKE_CURRENT_SOURCE_DIR}/*_internal.h 里那一段 #if !defined(MMDM_SESSION_LIBRARY)）。
+# 形状与上面那一格相同：PRIVATE —— 它不进任何 include 这一层的翻译单元，于是"谁能 include 内部头"
+# 由链接图与那一行编译命令行一起说，不由注释说。判据是 tests/test_144_the_internal_headers_are_guarded.py
+# （它从 build/compile_commands.json 读这一行，逐条查"会话库自己的 TU 都带它、别人都不带"）。
+target_compile_definitions(mmdm_session PRIVATE MMDM_SESSION_LIBRARY)
+
 # 会话实现要用到的东西：算子 API（mmdm_operators，那个叶子库：注册表、算子声明、那几句唯一的拒绝
 # 文案）、场景与求值（core / eval / physics）、资产读写与 JSON（io）、摘要与那份 profile 来源摘要（report）。
 # 这一条边不引入环：上面每一个库都不 include 本目录的头，而且**没有一条边指回来** —— 于是"命令行那个
