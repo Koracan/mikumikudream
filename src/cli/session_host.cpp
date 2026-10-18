@@ -15,7 +15,6 @@
 #include "operators/registry.h"                // exit_code_* / log_line / LogLevel（各只有一份）
 #include "runtime/data_dirs.h"                 // 数据根：那份端口文件住那里（写之前先 ensure_data_dirs）
 #include "session/app_session.h"               // HostFacts（缺省那一份 = 没有界面层的宿主）
-#include "session/session_action_host.h"       // 会话动作**只碰会话**的那半（两台宿主共用的那一份实现）
 
 #include <chrono>
 #include <cstdio>
@@ -701,17 +700,12 @@ int run_the_host(const SessionGesture& gesture)
     //   不给人弹对话框）。预览初值因此是会话自己那一份（导出预览）：窗口那一跑在自己启动时显式
     //   切到实时预览，那一步不在命令行这一侧。
     mmdm::SessionHost& host = mmdm::SessionHost::the_one(mmdm::gui::HostFacts());
-    //   **这一台宿主有会话动作那一层**（只碰会话的那些行）：它是会话那一侧那一份实现，与窗口那一台
-    //   用的是**同一个 class**（界面层那一半在那边只是它上面的装饰）。宿主在这一刻把它交进会话 ——
-    //   于是这一台上装模型 / 擦洗 / 编辑 / 撤销 / 导出整条真的跑得起来，而不是"缺会话动作那一层"。
-    //   窗口那一台也在它那条端口起来时把它自己那一份交进会话（那一份是这里的装饰）：两台宿主在
-    //   "会话自己那条借条指向谁"这件事上同形，而"是哪一份"只由各自那一侧说。
-    //   surface 由**这一侧**说：这条路上只有控制端口在问（窗口那一台有几个前端在问，各说各的）。
+    //   宿主交给会话那两格「这个前端是谁」：**这一台没有窗口**（宿主标记交 nullptr），而它自称的名字
+    //   是控制端口那一个（这条路上只有控制端口在问；窗口那一台有几个前端在问，各说各的）。
     //   要**真窗口**的那两条（读眼前那个窗口 / 把它写成 PNG）在这一台上**根本没有**：它们的名字由
     //   界面层那份算子清单声明，而这一份二进制链的是空的那一份（src/cli/interface_layer_operators.cpp）
     //   —— 于是问它们得到的是注册表那句"没有这条算子"，而不是一句"有，但这台宿主没有那种能力"。
-    mmdm::gui::SessionActionHost actions(&host.session(), kControlPortSurface);
-    host.session().use_the_session_actions(actions);
+    host.session().use_the_host(nullptr, std::string(kControlPortSurface));
     //   这一台按多大的一块画布装配与拾取：由**宿主自己**交出去（上面那两个常量）。只交一次 —— 它
     //   没有控件，画布不会跟着谁变；窗口那一跑每一刻都可能变，所以那条路每条命令之前交一次。
     host.session().set_viewport_size(kCanvasWidth, kCanvasHeight);

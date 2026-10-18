@@ -109,9 +109,9 @@ public:
     //       看见的是**这一台自己那份会话**（宿主的会话访问），跑在宿主那条线程上、由串行队列一次
     //       一条地取。脚本里点到界面层那些能力时，被拒的是**那一条能力**（进口那个出口 / 问一句 /
     //       要一个路径 / 要真窗口的那两条各按名拒绝、什么都没做），**不是整条请求** —— 见
-    //       host_session_access.h 与 session/session_action_host.h。
+    //       host_session_access.h 与 session/session_rows.h。
     //     * 会话面那几条算子（含那条 state 读数自己）借的是**会话那一侧**摆的会话动作宿主
-    //       （session/session_action_host.h，住会话库）：这一台把它交进会话，所以只碰会话的那些行
+    //       （session/session_rows.h，住会话库）：这一台把它交进会话，所以只碰会话的那些行
     //       照样跑得起来；要真窗口的那两条在这一台上根本不在注册表里 ⇒ 问它们得到的是"没有这条算子"。
     //     * state 那一块不受影响：它用的是**同一份共享渲染**（session/session_state_json.h），
     //       交进去的是 has_window=false 与这条路的 surface 名字，渲染不在这里另写一份。

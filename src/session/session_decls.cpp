@@ -1,5 +1,7 @@
 #include "session/session_decls.h"
 
+#include "session/session_rows.h"   // 每一行那两个实施格（跑什么 / 会不会被拒）
+
 #include "eval/pose_components.h"        // 七个姿态分量名（唯一一份）：edit_pose 那一格的闭集就是它
 #include "session/content_digest.h"     // 摘要算子的三个作用域（唯一一份）：digest 的 scope
 #include "operators/registry.h"
@@ -35,22 +37,22 @@ const std::vector<SessionDecl>& session_decls() {
         //   表长出来），所以"有哪几条读数"没有第二份名单。读状态那一条的上下文是 None：它答的是
         //   那份会话状态文档本身，不必先有一个现成的会话（"还没有会话"也在那份文档里）。
         {"state", {}, "the live state of this session, read now (not a cached copy)",
-         SessionDeclKind::NamedReading, SessionDeclContext::None, false, ""},
+         SessionDeclKind::NamedReading, SessionDeclContext::None, false, "", SessionDeclFaceKind::Interactive, gui::kStateRow},
         //   这一行的 doc 说的是那一格计数交出来的东西：会话自己那本账，真的动了会话的动作各一行
         //   （拒绝与"没碰会话的那些"不在里面）。它没有算子面 —— 为什么，就写在 face_note 那一格。
         {"log", {}, "the session's own account so far, one line per action that really acted on it",
-         SessionDeclKind::Count, SessionDeclContext::None, false, kCountFaceNote},
+         SessionDeclKind::Count, SessionDeclContext::None, false, kCountFaceNote, SessionDeclFaceKind::Interactive, gui::kLogRow},
         {"evidence", {},
          "the product this session's motion encodes to right now, produced because this request names it:"
          " its byte count and the sha256 of those bytes (the edit data's own content digest is a separate"
          " named request: digest)",
          SessionDeclKind::NamedReading, SessionDeclContext::Session,
-         false, ""},
+         false, "", SessionDeclFaceKind::Interactive, gui::kEvidenceRow},
         {"appearance", {},
          "the batch of bytes the viewport would upload right now, assembled because this request names"
          " it: the assembly's identity, the frame it is for, and its vertex and index counts",
          SessionDeclKind::NamedReading, SessionDeclContext::Session,
-         false, ""},
+         false, "", SessionDeclFaceKind::Interactive, gui::kAppearanceRow},
         //   摘要那一条：作用域是**闭集**，另外三格是**钉子** —— 点名了就必须与会话说的一致，对不上
         //   具名拒绝；没点名（None）就用会话此刻那一份。
         {"digest", {
@@ -71,37 +73,37 @@ const std::vector<SessionDecl>& session_decls() {
          " content_digest operator because this request names it: digest(scope, frame, start_frame,"
          " preview)",
          SessionDeclKind::NamedReading, SessionDeclContext::Session,
-         false, ""},
+         false, "", SessionDeclFaceKind::Interactive, gui::kDigestRow},
         //   下面那四条**造**一个会话：所以"还没有会话"不是它们的拒绝理由（那是静默拒绝 —— 新建工程
         //   之后当然还没有会话）。它们也不需要现成的会话，只要在一个交互上下文里。
         {"new_project", {}, "clear the session, the undo stack and the selection",
          SessionDeclKind::Action, SessionDeclContext::None,
-         true, ""},
+         true, "", SessionDeclFaceKind::Interactive, gui::kNewProjectRow},
         {"open_model",
          {{"path", "the PMX file to open as the session model", "", "", true, kWayInvoke, ParamType::Text}},
          "open a PMX as the session model: open_model(path)",
          SessionDeclKind::Action, SessionDeclContext::None,
-         true, ""},
+         true, "", SessionDeclFaceKind::Interactive, gui::kOpenModelRow},
         {"open_motion",
          {{"path", "the VMD file to load into the session", "", "", true, kWayInvoke, ParamType::Text}},
          "load a VMD into the session: open_motion(path)",
          SessionDeclKind::Action, SessionDeclContext::None,
-         true, ""},
+         true, "", SessionDeclFaceKind::Interactive, gui::kOpenMotionRow},
         {"open_project",
          {{"path", "the project file to open as the session", "", "", true, kWayInvoke, ParamType::Text}},
          "open a project file as the session: open_project(path)",
          SessionDeclKind::Action, SessionDeclContext::None,
-         true, ""},
+         true, "", SessionDeclFaceKind::Interactive, gui::kOpenProjectRow},
         {"save_project",
          {{"path", "where to write the project file", "", "", true, kWayInvoke, ParamType::Text}},
          "write the session to a project file: save_project(path)",
          SessionDeclKind::Action, SessionDeclContext::Session,
-         false, ""},
+         false, "", SessionDeclFaceKind::Interactive, gui::kSaveProjectRow},
         {"export_baked_vmd",
          {{"path", "where to write the baked VMD", "", "", true, kWayInvoke, ParamType::Text}},
          "bake the session motion and write it as a VMD: export_baked_vmd(path)",
          SessionDeclKind::Action, SessionDeclContext::Session,
-         false, ""},
+         false, "", SessionDeclFaceKind::Interactive, gui::kExportBakedVmdRow},
         //   **一个名字两条路**：这一行的名字就是注册表里那条既有可见算子的名字，而它今天长出了
         //   第二条路 —— 交互那条路（写这个会话此刻那一帧）。参数表是一张**并集**表：哪一个参数在
         //   哪一条路上真的会被履行由参数自己那一格说（ways），"两条路都真的需要"只写在 required
@@ -168,23 +170,23 @@ const std::vector<SessionDecl>& session_decls() {
          " own evaluator (the interactive entry):"
          " dump_bones(model, motion, start, end, output, format, profile, substeps, vertices)",
          SessionDeclKind::Action, SessionDeclContext::Session,
-         false, "", SessionDeclFaceKind::TwoWays},
+         false, "", SessionDeclFaceKind::TwoWays, gui::kDumpBonesRow},
         {"set_frame",
          {{"frame", "the frame to scrub to, as a whole number", "", "", true, kWayInvoke,
            ParamType::Integer}},
          "scrub the session to a frame: set_frame(frame)",
          SessionDeclKind::Action, SessionDeclContext::Session,
-         false, ""},
+         false, "", SessionDeclFaceKind::Interactive, gui::kSetFrameRow},
         {"select_bone", {
              {"index", "the bone index to select, as a whole number (0 is the first bone in the model)", "", "",
               true, kWayInvoke, ParamType::Integer},
          },
          "select a bone by index: select_bone(index)",
          SessionDeclKind::Action, SessionDeclContext::Session,
-         false, ""},
+         false, "", SessionDeclFaceKind::Interactive, gui::kSelectBoneRow},
         {"select_model", {}, "select the model itself (no bone)",
          SessionDeclKind::Action, SessionDeclContext::Session,
-         false, ""},
+         false, "", SessionDeclFaceKind::Interactive, gui::kSelectModelRow},
         {"edit_pose", {
              {"component", "which pose component of the selected bone to set", pose_components, "", true,
               kWayInvoke, ParamType::Text},
@@ -193,7 +195,7 @@ const std::vector<SessionDecl>& session_decls() {
          },
          "set one pose component of the selected bone: edit_pose(component, value)",
          SessionDeclKind::Action, SessionDeclContext::Session,
-         false, ""},
+         false, "", SessionDeclFaceKind::Interactive, gui::kEditPoseRow},
         {"keypose", {
              {"bone", "the bone name to write the key on, or None for the bone selected in the session", "", "",
               true, kWayInvoke, ParamType::Text},
@@ -202,13 +204,13 @@ const std::vector<SessionDecl>& session_decls() {
          },
          "write the pose at a frame as a key: keypose(bone, frame)",
          SessionDeclKind::Action, SessionDeclContext::Session,
-         false, ""},
+         false, "", SessionDeclFaceKind::Interactive, gui::kKeyposeRow},
         {"undo", {}, "undo one step of the session undo stack",
          SessionDeclKind::Action, SessionDeclContext::Session,
-         false, ""},
+         false, "", SessionDeclFaceKind::Interactive, gui::kUndoRow},
         {"redo", {}, "redo one step of the session undo stack",
          SessionDeclKind::Action, SessionDeclContext::Session,
-         false, ""},
+         false, "", SessionDeclFaceKind::Interactive, gui::kRedoRow},
         {"set_preview",
          {{"name", "which preview this session is in: export (bit-for-bit "
                    "reproducible, what delivery and criteria read) or real-time (the one "
@@ -216,7 +218,7 @@ const std::vector<SessionDecl>& session_decls() {
            preview_names, "", true, kWayInvoke, ParamType::Text}},
          "set which preview this session is in: set_preview(name)",
          SessionDeclKind::Action, SessionDeclContext::Session,
-         false, ""},
+         false, "", SessionDeclFaceKind::Interactive, gui::kSetPreviewRow},
         //   重置物理：人点菜单与 agent 发命令是同一处实现。它只在实时预览下做事 —— 导出预览下具名
         //   拒绝，所以这里不必再声明一个"什么时候可用"的格子。
         {"reset_physics", {},
@@ -225,7 +227,7 @@ const std::vector<SessionDecl>& session_decls() {
          " It only does anything in the real-time preview: the export preview replays from the start frame on"
          " every read, so it has no history to discard there (reset_physics)",
          SessionDeclKind::Action, SessionDeclContext::Session,
-         false, ""},
+         false, "", SessionDeclFaceKind::Interactive, gui::kResetPhysicsRow},
         //   切会话的物理 profile：它**不是**取反，而是把会话按新 profile 重建（"窗口里看见的"与
         //   "导出的"永远是同一份）。它改的是会话自己那一格，所以它是一条会话语义的动作 —— 它的算
         //   子面就是名字本身（菜单上那一项与脚本说的是同一处实现）。
@@ -235,7 +237,7 @@ const std::vector<SessionDecl>& session_decls() {
          " the export uses are therefore the same one. The cost stated plainly: a rebuild clears the undo"
          " stack and the selection and the cursor goes back to the start frame",
          SessionDeclKind::Action, SessionDeclContext::Session,
-         false, ""},
+         false, "", SessionDeclFaceKind::Interactive, gui::kTogglePhysicsRow},
     };
     return table;
 }

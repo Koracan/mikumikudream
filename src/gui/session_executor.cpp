@@ -36,78 +36,7 @@ std::string without_the_fail_mark(const std::string& text)
     return text.compare(0, mark.size(), mark) == 0 ? text.substr(mark.size()) : text;
 }
 
-//   「抓窗口要一个路径」那一句：它有两个读者（这一条动作自己的前置判定，与它真正跑起来的那一支），
-//   所以写一次 —— 两处各写一份就是会漂的第二句措辞。
-std::string the_screenshot_needs_a_path(const std::string& label)
-{
-    return label + " needs path: a .png file to write the window into (an empty path writes nothing);"
-                   " nothing was done";
-}
 
-//   一条**具名**参数的值（没有就是空串）：这两条算子的参数表就是它们声明里那一张，框架已经按它收过
-//   值，所以这里按名字读，不再自己解析一遍（位置参数不进算子面）。
-std::string named_value(const std::vector<std::pair<std::string, std::string>>& named,
-                        const std::string& name)
-{
-    for (const auto& pair : named) {
-        if (pair.first == name) return pair.second;
-    }
-    return {};
-}
-
-//   「把眼前这个窗口写成 PNG」那条动作。抓取只有一份实现（gui/screenshot.cpp 的
-//   capture_screenshot）；这里只把请求拼出来，再把那几个读数变成响应的字段 —— 与 window 那条
-//   一样，逐次读数搭在返回的 JSON 上（脚本与端口读的就是这一个）。名字由调用方给。
-mmdm::SessionActionAnswer capture_the_window(QWidget& window, const std::string& path,
-                                              const SessionCaller& caller)
-{
-    if (path.empty()) return refused(the_screenshot_needs_a_path(caller.label));
-    mmdm::gui::ScreenshotRequest request;
-    request.path = QString::fromStdString(path);
-    request.label = QString::fromStdString(caller.label);
-    //   整个窗口、它自己那一对几何：这条动作没有尺寸参数 ⇒ 不缩放、也不封顶。
-    request.width = window.width();
-    request.height = window.height();
-    const mmdm::gui::ScreenshotOutcome shot = mmdm::gui::capture_screenshot(window, request);
-    if (!shot.ok) {
-        //   capture_screenshot 那一行**已经是**一份点名（哪一处 / 哪条路径 / 什么原因）：这一族
-        //   读的是同一份诊断，只是不带入口那个 [FAIL] 标记，并接上"什么都没做"（半成品已丢掉）。
-        std::string why = shot.failure.toStdString();
-        const std::string marker = "[FAIL] ";
-        if (why.compare(0, marker.size(), marker) == 0) why.erase(0, marker.size());
-        return refused(why + "; nothing was done");
-    }
-    const long long bytes = static_cast<long long>(shot.bytes);
-    const std::string size = std::to_string(shot.width) + "x" + std::to_string(shot.height);
-    const std::string grab = std::to_string(shot.grab_width) + "x" + std::to_string(shot.grab_height);
-    mmdm::SessionActionAnswer result;
-    //   path **原样**回显（相对路径就是相对路径）—— 与这一族里另外几条写文件的动作同一种形状。
-    //   屏幕的像素比（缩放的显示）上 grab() 交出来的比窗口自己的那一对大，这里**说出来**：
-    //   不然调用方分不清"这就是窗口自己那么大"与"抓到的像素被缩到了这么大"。
-    result.text = caller.label + ": the whole window in front of this session is written to " + path +
-                  " (" + std::to_string(bytes) + " bytes, sha256 " + shot.sha256.toStdString() + ", " + size +
-                  (shot.normalized
-                       ? "; the pixels grab() handed over are " + grab +
-                             " and were resampled to this window's own size (normalized=true)"
-                       : "; the pixels grab() handed over are already this window's own size"
-                         " (normalized=false)") +
-                  ")";
-    result.state_json = std::string("{\"surface\":") + json::quote(caller.surface) +
-                        ",\"has_window\":true,\"path\":" + json::quote(path) +
-                        ",\"bytes\":" + json::integer(bytes) +
-                        ",\"sha256\":" + json::quote(shot.sha256.toStdString()) +
-                        // 产品（PNG）自己的那一对 = 这一次抓取请求的那一对。
-                        ",\"width\":" + json::integer(shot.width) +
-                        ",\"height\":" + json::integer(shot.height) +
-                        // 取图那一刻窗口的几何（= 请求的那一对）。
-                        ",\"window_width\":" + json::integer(request.width) +
-                        ",\"window_height\":" + json::integer(request.height) +
-                        // grab() 交出来的**原生**像素，与"它有没有被归一化"这一格。
-                        ",\"grab_width\":" + json::integer(shot.grab_width) +
-                        ",\"grab_height\":" + json::integer(shot.grab_height) +
-                        ",\"normalized\":" + (shot.normalized ? "true" : "false") + "}";
-    return result;
-}
 
 }  // namespace
 
@@ -145,7 +74,7 @@ std::string about_environment_lines()
 //   这里**没有**"眼前有没有一个真窗口"，也没有平台名：会话里没有"窗口"这个概念 —— 那一格属于宿主。
 //   这个前端眼下有没有一个真的、画得出来的窗口仍然是**这一层**的事实（has_a_real_window() 与
 //   rhi_can_arrive() 那两处读数），而它的用处只剩两处：窗口那两条算子按它具名拒绝
-//   （WindowSessionActions::has_window），以及**窗口启动时**按它把这一会话显式切到实时预览
+//   （WindowSessionAccess::the_window），以及**窗口启动时**按它把这一会话显式切到实时预览
 //   （gui/shell.cpp 的 MainWindow 构造）。
 HostFacts session_host_facts()
 {
@@ -177,23 +106,7 @@ bool names_the_appearance(const std::string& name)
            name == kTheScreenshotOperatorName;
 }
 
-//   「这条名字是这一层自己的算子吗」：读的是这一层那份清单里的名字（gui/interface_layer_operators.cpp
-//   用同一份符号声明它们），而不是会话声明表里那一列 —— 那两条算子从此**只有**这一层认得。
-bool answers_the_window(const std::string& name)
-{
-    return name == kTheWindowReadingOperatorName || name == kTheScreenshotOperatorName;
-}
 
-//   界面层这两条自己那一份"碰窗口之前"的判定（空串 = 会跑）：只有一条 —— 抓窗口要一个路径。
-//   「这一台有没有真窗口」不在这里：它是一个**事实**，由调用点问一次（has_window），答否就是那唯一
-//   一处写下的"缺窗口"那一句。
-std::string the_windows_own_refusal(const SessionCaller& caller, const std::string& name,
-                                    const std::vector<std::pair<std::string, std::string>>& named)
-{
-    if (name != kTheScreenshotOperatorName) return {};
-    if (named_value(named, "path").empty()) return the_screenshot_needs_a_path(caller.label);
-    return {};
-}
 
 // ---- 内置脚本那一族 + 一行菜单项落到落点上 ----
 
@@ -323,16 +236,14 @@ AppOutcome run_the_operator_row(AppSession& session, WindowSessionAccess& bindin
         outcome.file_from_queue = args.from_queue;
         return outcome;
     }
-    //   借这一次调用的交互上下文：**只有一处**摆它（那条借条），控制端口与窗口控制台借的是同一处。
-    mmdm::InteractionContext borrowed;
-    binding.borrow_interaction_context(row.command, &borrowed);
+    //   跑它：**只有一处**（这一份会话访问的 run_the_operator）—— 借上下文、窗口自己的那两件杂务、
+    //   以及那一处 call_operator 都在那里，控制端口、控制台与脚本出口读的是同一处。
     //   写回缝的世代号（见 AppWriteBack）：这一下点击到底有没有穿过缝，只有比它才知道。
     const std::size_t write_back_before = session.last_write_back().generation;
     mmdm::OperatorResult result;
     std::string problem;
     const mmdm::CallStatus status =
-        mmdm::call_operator(row.command, args.values, result, mmdm::Way::Invoke,
-                            &borrowed, &problem);
+        binding.run_the_operator(row.command, args.values, result, &problem);
     if (status != mmdm::CallStatus::Ran) {
         //   这条算子没跑（注册表里没有它 / 参数不对 / 上下文规则说这个上下文里不能跑）：
         //   什么都没做，这一下记在前端记录里。
@@ -388,7 +299,7 @@ void fill_the_verdict_of_a_script(AppOutcome *outcome, const mmdm::ScriptReport 
     outcome->ok = report.ran && !report.refused && report.exit_code == mmdm::exit_code_judged(true);
     outcome->status = outcome->ok ? "ok" : "refused";
     outcome->message = !report.refusal.empty() ? report.refusal
-                                               : (report.problem.empty() ? fold_line(report.text)
+                                               : (report.problem.empty() ? mmdm::one_line(report.text)
                                                                          : report.problem);
 }
 
@@ -684,149 +595,62 @@ AppOutcome run_menu_action(AppSession& session, WindowSessionAccess& binding, co
     return refuse_the_click(session, row, "the menu row " + std::string(row.name) + " declares no landing");
 }
 
-WindowSessionActions::WindowSessionActions(AppSession* session, MainWindow* window, bool real_window,
-                                           std::string surface)
-    : session_(session), window_(window), real_window_(real_window), surface_(std::move(surface)),
-      // 会话那一侧那一份实现：**同一个 class**，与没有界面层的宿主用的是同一份（差别只有 surface
-      // 那一格 —— "哪条前端在问"）。只碰会话的那些行全部转交给它。
-      session_side_(session, surface_)
+WindowSessionAccess::WindowSessionAccess(AppSession* session, MainWindow* window, bool real_window,
+                                         std::string surface)
+    : window_(window),
+      real_window_(real_window),
+      session_(session),
+      surface_(std::move(surface)),
+      //   交互上下文里那一格宿主标记就是**这一份**（这一台有没有真窗口 = 那一格是不是空）。
+      //   offscreen 那个空壳不算有窗口：那两条要真窗口的算子于是按具名拒绝结束。
+      borrow_(session, as_a_host_marker(), surface_)
 {
 }
 
-bool WindowSessionActions::has_a_session() const { return session_ != nullptr; }
-
-bool WindowSessionActions::has_window() const { return window_ != nullptr && real_window_; }
-
-void WindowSessionActions::the_script_named(const std::string& /*name*/)
+std::vector<std::string> WindowSessionAccess::session_account() const
 {
-    named_the_appearance_ = true;
+    if (session_ == nullptr) return std::vector<std::string>();
+    return session_->session_account();
 }
 
-bool WindowSessionActions::take_the_naming()
+//   脚本里跑过的那条名字点名要了外观吗：判定只有一处（names_the_appearance，"哪几条"就写在它那里），
+//   而这里只做一件事 —— 告诉这个前端"这一段脚本点了名"。只有**脚本**那条路问它：端口自己那条
+//   run_operator 不问，所以那个"点了名"的位不会被漏给下一条脚本。
+void WindowSessionAccess::the_script_named(const std::string& operator_name)
+{
+    if (names_the_appearance(operator_name)) named_the_appearance_ = true;
+}
+
+bool WindowSessionAccess::take_the_naming()
 {
     const bool named = named_the_appearance_;
     named_the_appearance_ = false;
     return named;
 }
 
-std::vector<std::string> WindowSessionActions::session_account() const
+mmdm::CallStatus WindowSessionAccess::run_the_operator(const std::string& operator_name,
+                                                      const mmdm::Params& params,
+                                                      mmdm::OperatorResult& out,
+                                                      std::string* problem)
 {
-    if (session_ == nullptr) return std::vector<std::string>();
-    return session_->session_account();
-}
-
-
-std::string WindowSessionActions::refusal(
-    const std::string& label, const std::string& action, const std::vector<std::string>& positional,
-    const std::vector<std::pair<std::string, std::string>>& named) const
-{
-    //   算子面问的那一问：这一段判定就是跑起来之后**头一件事**，所以答否 = 什么都没做。
-    //   数据里那一格（surface）在这一问里用不上 —— 拒绝不带数据。
-    //
-    //   这一层自己那两条（窗口读数 / 截图）**不**问会话那一侧：它们不在会话那张声明表里，而"眼前有
-    //   没有一个**真**窗口"只有这一层说得出来 —— 没有就是那唯一一处写下的具名拒绝，有才轮到形状。
-    const SessionCaller caller{label, surface_};
-    if (answers_the_window(action)) {
-        if (!has_window()) return mmdm::missing_context_reason(kNeedsWindow, label);
-        return the_windows_own_refusal(caller, action, named);
-    }
-    return session_action_refusal(session_, caller, action, positional, named);
-}
-
-mmdm::SessionActionAnswer WindowSessionActions::run(
-    const std::string& label, const std::string& action, const std::vector<std::string>& positional,
-    const std::vector<std::pair<std::string, std::string>>& named)
-{
-    //   点名要外观的那几条（"哪几条"只有那一处判定：names_the_appearance）要的是**窗口自己的像素**：
-    //   跑之前先把真控件的宽高交给会话 —— 不然装配用的相机矩阵是按会话手上那份还没交过的宽高算的
-    //   而"谁在问"不该把答案的字节也换掉。
-    //   它**不置**"这一次执行点了名"那一位：一条 run_operator 不是一次脚本执行，那一位会被**下一条**
-    //   脚本当成自己点的名（脚本那条路问的是 SessionAccess::the_script_named）。
-    if (names_the_appearance(action) && window_ != nullptr) window_->sync_viewport_size();
-    const SessionCaller caller{label, surface_};
-    mmdm::SessionActionAnswer result;
-    if (answers_the_window(action)) {
-        //   这一层自己那两条：眼前有一个真的、画得出来的窗口 ⇒ 这一层做；没有 ⇒ 那唯一一处写下的
-        //   具名拒绝（与上面那一问同一句，所以"问一次"与"跑一次"不会各说一句）。
-        result = has_window() ? run_the_windows_own_action(caller, action, positional, named)
-                              : refused(mmdm::missing_context_reason(kNeedsWindow, label));
-    } else {
-        //   其余每一行都交给会话那一侧那一份实现 —— 拒没拒、拒的是哪一句，都由它那一处判定
-        //   （这一层不自己拼）。
-        result = session_side_.run(label, action, positional, named);
-    }
-    //   一条会话动作就能把"这一拍该不该有常驻那一半"的答案改掉（set_preview / set_frame / open_model /
-    //   open_motion / undo…）：窗口在这里重新问一次。控制台与控制端口**共用这一条绑定**，所以两条路
-    //   都问到了 —— 而这一条路不经过窗口的命令收尾（apply_outcome），少这一下就会"命令改了答案但
-    //   节拍器还停在旧答案上"。这一层自己那两条也是命令（抓完窗口、读完几何），照样问一次。
+    //   跑之前：点名要外观的那几条要的是**窗口自己的像素** —— 先把真控件的宽高交给会话（装配用的
+    //   相机矩阵按会话手上那一对算；没交过就是 0x0，装配会具名拒绝）。
+    if (names_the_appearance(operator_name) && window_ != nullptr) window_->sync_viewport_size();
+    //   借上下文与跑那一处都走那一份默认的实现（借条那唯一一处、call_operator 那唯一一处）。
+    const mmdm::CallStatus status =
+        mmdm::SessionAccess::run_the_operator(operator_name, params, out, problem);
+    //   跑完：一条会话动作就能把"这一拍该不该有常驻那一半"的答案改掉（set_preview / set_frame /
+    //   open_model / open_motion / undo…），窗口在这里重新问一次。控制台、探针、脚本出口、控制端口
+    //   与菜单那条路都经这一处，所以四条路都问到了 —— 而这一句**只有这一处**。
     if (window_ != nullptr) window_->sync_resident_beat();
-    return result;
+    return status;
 }
 
-mmdm::SessionActionAnswer WindowSessionActions::run_the_windows_own_action(
-    const SessionCaller& caller, const std::string& name,
-    const std::vector<std::string>& positional,
-    const std::vector<std::pair<std::string, std::string>>& named)
+void WindowSessionAccess::borrow_interaction_context(const std::string& operator_name,
+                                                    mmdm::InteractionContext* context)
 {
-    //   位置参数不进算子面（那四条前端交进来的参数按名字走），这里收它是为了与 run 那一支同形。
-    (void)positional;
-    //   碰窗口之前的那一次判定：这一台**有**那种能力（调用点就是这么问的），所以那一条不会拒；
-    //   这一层自己那一份形状判定（抓窗口要一个路径）照样问一次 —— "什么都没做"只有那一处说。
-    const std::string early = the_windows_own_refusal(caller, name, named);
-    if (!early.empty()) return refused(early);
-    if (name == kTheWindowReadingOperatorName) {
-        //   「眼前有没有一个窗口」是一个事实，不是一个参数：没有就是**具名拒绝**（说清缺什么），
-        //   而不是给一个看起来成功的读数（缺窗口那一条在调用点那一问里已经拒过了）。
-        mmdm::SessionActionAnswer result;
-        result.text = "the window in front of this session is real; ask the viewport for its pixels";
-        const MainWindow::ViewportLedger ledger = window_->viewport_ledger();
-        //   这一份是**这一条动作自己那份答案**（不是会话状态那一份）：它说的是"眼前这个窗口"——
-        //   那一格在会话状态里已经没有了（那里没有"窗口"这个概念），而这里答的正是那个窗口本身。
-        result.state_json = std::string("{\"surface\":") + json::quote(caller.surface) +
-                           ",\"has_window\":true,"
-                           + "\"width\":" + json::integer(window_->width()) +
-                           ",\"height\":" + json::integer(window_->height()) +
-                           ",\"uploads\":" + json::integer(static_cast<long long>(ledger.uploads)) + "}";
-        return result;
-    }
-    if (name == kTheScreenshotOperatorName) {
-        //   为什么**先推后抓**：照片是证据，它照的必须是会话此刻的样子。抓取拿的是窗口此刻真的
-        //   画着的那一份，而「这一次点名要了外观」那条收尾住在端口那一侧、跑在整条请求**之后**
-        //   —— 顺序反过来的话，第一张照片照的会是一棵**还没被交过**会话的窗口树（第二张才稳定）。
-        //   所以这里在抓之前就把会话交给窗口：这是这一条命令手里那个窗口，交给它的那一次点名
-        //   就在这里付掉了，端口那条收尾不必再交一遍（不然同一批字节会被交两次，"交了几次"
-        //   那条读数也跟着多一格）。
-        window_->show_the_session_now();
-        //   为什么还要抽一遍事件：交给窗口的那一份字节要**真的**落到像素上才算交过 —— 上传与面板
-        //   重排都排在事件队列里，抓之前不抽一遍事件，抓到的会是上一批像素。
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
-        named_the_appearance_ = false;
-        //   这一下把窗口交出去了（上面那两句就是交出去的那一次），所以"这一段脚本点了名"那一位
-        //   当场清掉：端口那条收尾不必再交一遍。节拍器由调用点（run）问一次 —— 这一支不重复问。
-        return capture_the_window(*window_, named_value(named, "path"), caller);
-    }
-    //   到不了：这一支只接这一层自己那两条（answers_the_window 就是那两个名字），而它们在上面各自
-    //   答掉了。真到了就交回会话那一侧那一份实现 —— 它照样按名字拒绝，而不是给一个看起来成功的读数。
-    return session_side_.run(caller.label, name, positional, named);
-}
-
-WindowSessionAccess::WindowSessionAccess(AppSession* session, MainWindow* window, bool real_window,
-                                         std::string surface)
-    : actions_(session, window, real_window, std::move(surface)), borrow_(session, &actions_)
-{
-}
-
-std::vector<std::string> WindowSessionAccess::session_account() const
-{
-    return actions_.session_account();
-}
-
-//   脚本里跑过的那条名字点名要了外观吗：判定只有一处（names_the_appearance，"哪几条"就写在它那里），
-//   而这里只做一件事 —— 告诉宿主"这一段脚本点了名"。只有**脚本**那条路问它：端口自己那条
-//   run_operator 不问，所以那个"点了名"的位不会被漏给下一条脚本。
-void WindowSessionAccess::the_script_named(const std::string& operator_name)
-{
-    if (names_the_appearance(operator_name)) actions_.the_script_named(operator_name);
+    if (context == nullptr) return;
+    *context = borrow_.borrow(operator_name);
 }
 
 mmdm::ScriptInterpreter& WindowSessionAccess::script_interpreter() {
@@ -834,20 +658,11 @@ mmdm::ScriptInterpreter& WindowSessionAccess::script_interpreter() {
     return *scripts_;
 }
 
-bool WindowSessionAccess::take_the_naming() { return actions_.take_the_naming(); }
-
-void WindowSessionAccess::borrow_interaction_context(const std::string& operator_name,
-                                                     mmdm::InteractionContext* context)
-{
-    if (context == nullptr) return;
-    *context = borrow_.borrow(operator_name);
-}
-
 mmdm::UiAskAnswer WindowSessionAccess::ask_choice(const std::string& question,
                                                     const std::vector<std::string>& options)
 {
     mmdm::UiAskAnswer out;
-    AppSession* session = actions_.app_session();
+    AppSession* session = session_;
     if (session == nullptr) {
         //   这一次执行连会话对象都没有（没有窗口那一层）：这与"缺窗口"是**同一件事**，所以句子问
         //   那唯一一份判词，不在这里另写一句。
@@ -869,7 +684,7 @@ mmdm::UiAskAnswer WindowSessionAccess::ask_choice(const std::string& question,
 mmdm::UiAskAnswer WindowSessionAccess::ask_path(const std::string& kind)
 {
     mmdm::UiAskAnswer out;
-    AppSession* session = actions_.app_session();
+    AppSession* session = session_;
     if (session == nullptr) {
         out.refused = true;
         out.refusal = mmdm::no_window_refusal("mmdm_gui.ask_path");
@@ -899,7 +714,7 @@ mmdm::UiAskAnswer WindowSessionAccess::ask_path(const std::string& kind)
 
 AppOutcome WindowSessionAccess::note(const std::string& code, const mmdm::ScriptReport& report)
 {
-    AppSession* session = actions_.app_session();
+    AppSession* session = session_;
     if (session == nullptr) return AppOutcome{};
     //   这一行**不是**会话上的动作（那些是脚本自己调的那些），但每一次执行都要在前端记录里留下
     //   **恰好一行** —— 否则「每条 op 恰好一行」那条契约有洞。挑那一段只有一处实现（执行器那一侧

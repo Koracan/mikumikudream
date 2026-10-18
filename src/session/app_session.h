@@ -1,7 +1,6 @@
 #pragma once
 
-#include "operators/interaction_context.h"   // 借出去的那份上下文（那几格只有一处摆）
-#include "operators/session_actions.h"        // 会话动作那一份实现的那个借用接口
+#include "operators/interaction_context.h"   // 借出去的那份上下文（那几格只有一处摆）+ 那两个不透明标记
 #include "session/file_dialogs.h"    // 对话框那一族的两个类型 + "问人要一个路径"那一半的签名
 #include "session/gizmo_session.h"
 #include "session/timeline.h"          // TimelineSession（装载 / 逐帧求值 / 撤销栈）+ UndoOutcome
@@ -450,7 +449,10 @@ bool parse_window_op(const std::string& text, WindowOp* op, std::string* error);
 std::string window_op_grammar();
 
 
-class AppSession {
+//   会话本身**就是**交互上下文里那一格（mmdm::SessionMarker）：那一格是算子层的不透明标记，而这一
+//   个类是实现 —— 算子实现静态向下转换拿回它。于是"这个前端有没有能动的会话"在类型上就是那一格
+//   是不是空，不需要谁按名字去认。
+class AppSession : public mmdm::SessionMarker {
 public:
     //   宿主把界面层那几样读数与那一半实现交进来（HostFacts 的注释逐格说清是谁的、将来哪一格会动）。
     //   缺省那一份 = 没有界面层的宿主。
@@ -542,16 +544,15 @@ public:
     //   这个概念），所以"眼前有一个真的、画得出来的窗口 ⇒ 实时预览"这条结论只住在界面层：那里在
     //   窗口造好之后说这一次。认识的名字之外一律不接受（与 set_preview 同一个闭集）。
     void the_host_starts_the_session_in(const std::string& preview);
-    //   会话动作那一份实现（见 session/session_action_host.h）：**每一台宿主**在它自己那一条路
-    //   起来的时候把它交进来 —— 没有界面层那台交的是会话那一侧那一份；窗口那台交的是界面层那一份
-    //   （同一份实现上面的装饰：不属于自己的那几行自己做完，其余转交下去）。于是"这一次调用看得见
-    //   哪一份动作"对每一条前端路只有一个来源，会话自己不当第二个。
-    void use_the_session_actions(mmdm::SessionActions& actions);
+    //   宿主交给会话的那两格「这个前端是谁」：交互上下文里那一位**不透明的宿主标记**（要真窗口的
+    //   算子问它；没有窗口的宿主交 nullptr），与这一台宿主答这一族时自称的名字（surface —— "谁在问"
+    //   那一格，拒绝与那份文档都读它）。两台宿主各交一次，会话自己不当第二个来源。
+    void use_the_host(mmdm::HostMarker* host, std::string surface);
     //   一次算子调用借的那份交互上下文：**两条路（脚本那条与 invoke 那条）都借这里** —— 宿主给出的
     //   那一份会话访问就架在这条借条上（界面层那些前端各自那一份绑条借的是同一个地方）。
     //   摆在上下文里的每一格仍然只有一处代码（session/session_borrow.cpp）—— 这里只是会话自己那条
-    //   借条。没交过会话动作实现（或这一台没有会话）时那几格照旧空着：算子自己的上下文规则据此具名
-    //   拒绝。
+    //   借条（它带着 use_the_host 交进来的那两格）。这一台没有会话时那一格空着：算子自己的上下文
+    //   规则据此具名拒绝。
     void borrow_interaction_context(const std::string& operator_name, mmdm::InteractionContext* context);
     //   实时预览那一侧的**常驻那一拍**：世界按节拍再走一帧的物理量（不推播放头、不换世界帧号、不重置）。
     //   返回 true = 这一拍真的走了世界。**播放中不轮到它**：推帧那一半（时间轴面板的同一滴答）本身
@@ -684,9 +685,10 @@ private:
     //   这一格的**初值**（见 the_sessions_default_preview）：会话自己的初值是导出预览，真有窗口的
     //   宿主启动时说一次实时预览（那句话就是它）。
     std::string default_preview_;
-    //   会话动作那一份实现（没有界面层的宿主交进来的那一份）与它那条借条：借条懒建（没人借过就
-    //   不占地方），而"借哪几格"仍然只有一处代码（session/session_borrow.cpp 的 SessionBorrow）。
-    mmdm::SessionActions* session_actions_ = nullptr;
+    //   宿主交给会话的那两样（见 use_the_host）与那条借条：借条懒建（没人借过就不占地方），而
+    //   "借哪几格"仍然只有一处代码（session/session_borrow.cpp 的 SessionBorrow）。
+    mmdm::HostMarker* host_marker_ = nullptr;
+    std::string surface_;
     std::unique_ptr<SessionBorrow> borrow_;
     std::unique_ptr<TimelineSession> session_;
     GizmoSession gizmo_;

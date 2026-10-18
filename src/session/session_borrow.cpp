@@ -22,16 +22,19 @@ void borrow_session_for_operator(const std::string &operator_name, TimelineSessi
     ctx->ik_graph = session->ik_graph_for_write_back();
 }
 
-SessionBorrow::SessionBorrow(AppSession *session, mmdm::SessionActions *actions)
-    : session_(session), actions_(actions), digests_(session) {}
+SessionBorrow::SessionBorrow(AppSession *session, mmdm::HostMarker *host, std::string surface)
+    : session_(session), host_(host), surface_(std::move(surface)), digests_(session) {}
 
 mmdm::InteractionContext &SessionBorrow::borrow(const std::string &operator_name) {
     //   每调用一次都是一份**新的**便宜视图：上一格不许留下（留一格就是"这次调用看得见上一次的
     //   上下文"这种没人要的耦合）。
     ctx_ = mmdm::InteractionContext();
     if (session_ == nullptr) return ctx_;
-    //   会话动作那个宿主：**怎么被拿到**只有这一处说（谁摆的、摆在哪一格）。
-    ctx_.session_actions = actions_;
+    //   这个前端的会话与宿主：**怎么被拿到**只有这一处说（摆在哪两格、谁在问）。会话那一格是
+    //   算子层那个不透明标记，实现是 AppSession 自己（它继承那个标记）。
+    ctx_.session = session_;
+    ctx_.host = host_;
+    ctx_.surface = surface_;
     TimelineSession *timeline = session_->timeline_session();
     if (timeline != nullptr) {
         borrow_session_for_operator(operator_name, timeline, &ctx_);

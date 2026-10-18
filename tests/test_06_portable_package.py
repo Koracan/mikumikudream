@@ -590,7 +590,7 @@ class TheCounterProofSetTest(unittest.TestCase):
         """
         model = {"bones": 3}
         motion = {"end_frame": 40}
-        now = {"exit_code": 0, "refused": False, "log": ["[OK] app-session set_frame: ..."],
+        now = {"exit_code": 0, "refused": False, "log": ["[OK] set_frame: ..."],
                "text": "BONES 3\nFRAME 20\nEND 40\nMODEL C:/in/m.pmx\nMOTION C:/in/m.vmd\n"}
         before = {"frame": 0}
         good = check_portable.packaged_script_problems(now, before, model, motion,

@@ -627,7 +627,6 @@ struct ControlPort::Impl {
     void answer_control_request(const std::string& text, const PendingRequest& item);
     PortOutcome run_request(const std::string& text);
     bool context_of(const JsonValue& root, std::string* context, std::string* problem);
-    mmdm::InteractionContext borrow_context(const std::string& operator_name);
     PortOutcome run_operator(const JsonValue& root);
     PortOutcome run_script(const JsonValue& root);
 };

@@ -37,6 +37,15 @@ void HostSessionAccess::borrow_interaction_context(const std::string& operator_n
     session_.borrow_interaction_context(operator_name, context);
 }
 
+mmdm::CallStatus HostSessionAccess::run_the_operator(const std::string& operator_name,
+                                                     const mmdm::Params& params,
+                                                     mmdm::OperatorResult& out,
+                                                     std::string* problem)
+{
+    if (view_ != nullptr) return view_->run_the_operator(operator_name, params, out, problem);
+    return mmdm::SessionAccess::run_the_operator(operator_name, params, out, problem);
+}
+
 mmdm::UiAskAnswer HostSessionAccess::ask_choice(const std::string& question,
                                                 const std::vector<std::string>& options)
 {

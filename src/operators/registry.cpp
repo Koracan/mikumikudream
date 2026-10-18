@@ -188,6 +188,28 @@ std::string type_expectation(ParamType type) {
     return "text";
 }
 
+//   "这一段文本不是这个类型"那一句：**只有这一处**拼它（框架那一问与按类型取值那几格都问它）。
+std::string not_this_type(const std::string& operator_name, const std::string& param_name,
+                          ParamType type, const std::string& value) {
+    return "operator '" + operator_name + "': refusing: --" + param_name + " must be " +
+           type_expectation(type) + " (got '" + value + "'); nothing was done";
+}
+
+//   这个类型收得下这一段文本吗。None 不算收得下：它是"这一格没点名"那个词，收不收它是**声明**的事
+//   （param_text_problem 先看它），与"这一段文本能不能当那个类型用"不是同一问。
+bool text_fits(ParamType type, const std::string& value) {
+    if (is_reserved_none(value)) return false;
+    switch (type) {
+        case ParamType::Integer:  return is_whole_number(value);
+        case ParamType::Number:   return is_number(value);
+        case ParamType::Switch:   return parse_switch(value, nullptr);
+        case ParamType::Integers: return is_number_list(value, true);
+        case ParamType::Numbers:  return is_number_list(value, false);
+        case ParamType::Text:     return true;
+    }
+    return true;
+}
+
 }  // namespace
 
 const char* param_type_name(ParamType type) {
@@ -207,29 +229,10 @@ const char* param_type_name(ParamType type) {
 std::string param_text_problem(const std::string& operator_name, const std::string& param_name,
                                ParamType type, const std::string& value) {
     if (type == ParamType::Text) return {};
+    //   None 是"这一格没点名"的写法：对任何类型都收（算子自己按它的意思处理）。
     if (is_reserved_none(value)) return {};
-    switch (type) {
-        case ParamType::Integer:
-            if (is_whole_number(value)) return {};
-            break;
-        case ParamType::Number:
-            if (is_number(value)) return {};
-            break;
-        case ParamType::Switch:
-            //   开关那一列收的字只有一处：那个类型自己那张表（见 core/switch.h）。
-            if (parse_switch(value, nullptr)) return {};
-            break;
-        case ParamType::Integers:
-            if (is_number_list(value, true)) return {};
-            break;
-        case ParamType::Numbers:
-            if (is_number_list(value, false)) return {};
-            break;
-        case ParamType::Text:
-            return {};
-    }
-    return "operator '" + operator_name + "': refusing: --" + param_name + " must be " +
-           type_expectation(type) + " (got '" + value + "'); nothing was done";
+    if (text_fits(type, value)) return {};
+    return not_this_type(operator_name, param_name, type, value);
 }
 
 //   原生值那一维：Python 面手里那个值自己的种类（list / dict / None / 一个对象）决定它能不能
@@ -254,6 +257,47 @@ std::string param_native_problem(const std::string& operator_name, const std::st
     if (fits) return {};
     return "operator '" + operator_name + "': refusing: --" + param_name + " must be " +
            type_expectation(type) + " (got " + what + "); nothing was done";
+}
+
+//   参数值从文本到**类型**：三格一个读法（理由那一句与框架那一句是同一句，见 not_this_type）。
+//   保留字 None 在这里是错 —— 那个词说的是"这一格没点名"，而一个要给数的参数拿到它，等于拿到一段
+//   不是那种类型的文本（可省略的那几根钉子按名字读文本，走的是 param_text）。
+std::string param_text(const Params& params, const std::string& param_name) {
+    const auto it = params.find(param_name);
+    return it == params.end() ? std::string() : it->second;
+}
+
+std::string param_integer(const Params& params, const std::string& operator_name,
+                          const std::string& param_name, int* out) {
+    const auto it = params.find(param_name);
+    *out = 0;
+    if (it == params.end()) return {};
+    if (!text_fits(ParamType::Integer, it->second)) {
+        return not_this_type(operator_name, param_name, ParamType::Integer, it->second);
+    }
+    *out = static_cast<int>(std::strtol(it->second.c_str(), nullptr, 10));
+    return {};
+}
+
+std::string param_number(const Params& params, const std::string& operator_name,
+                         const std::string& param_name, double* out) {
+    const auto it = params.find(param_name);
+    *out = 0.0;
+    if (it == params.end()) return {};
+    if (!text_fits(ParamType::Number, it->second)) {
+        return not_this_type(operator_name, param_name, ParamType::Number, it->second);
+    }
+    *out = std::strtod(it->second.c_str(), nullptr);
+    return {};
+}
+
+//   结论折成一行：换行各变成一个空格。
+std::string one_line(const std::string& text) {
+    std::string out = text;
+    for (char& c : out) {
+        if (c == '\n' || c == '\r') c = ' ';
+    }
+    return out;
 }
 
 std::string validate_params(const Operator& op, const Params& params) {

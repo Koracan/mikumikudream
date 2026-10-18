@@ -437,17 +437,16 @@ class TheCanvasIsTheHostsFactTest(unittest.TestCase):
 
 
 class TheOneImplementationTest(unittest.TestCase):
-    """只碰会话的那半住 src/session；两台宿主用的是**同一个 class**。"""
+    """那一族动作的实现住 src/session（一行一个符号）；两台宿主交的是同一个"我是谁"，不各写一份。"""
 
     def test_the_session_side_implementation_is_where_it_belongs(self):
         problems = implementation_problems()
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_counter_proof_a_host_that_keeps_its_own_copy_is_named(self):
-        """反证：把"没有界面层的那台宿主用它"那两行摘掉 => 必须点名那个文件。"""
+        """反证：把"没有界面层的那台宿主交对了那两格"那一行摘掉 => 必须点名那个文件。"""
         text = read(CLI_HOST)
-        stripped = "\n".join(line for line in text.splitlines()
-                             if "use_the_session_actions(" not in line and "SessionActionHost " not in line)
+        stripped = "\n".join(line for line in text.splitlines() if "use_the_host(" not in line)
         self.assertNotEqual(text, stripped, "the host that has no interface layer never handed the"
                                            " session's actions over => this counter-proof spins on"
                                            " nothing")

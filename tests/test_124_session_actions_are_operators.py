@@ -85,6 +85,9 @@ SECOND_LIST_MARK = "makes_the_session"
 #: 一行那个算子面能有的两种形状（声明里最后一格就是这两个符号之一；**只有两条路那些行**才写出来，
 #: 其余的行是那一个默认：只有交互那一半）。
 FACE_KINDS = ("SessionDeclFaceKind::Interactive", "SessionDeclFaceKind::TwoWays")
+#: 行末那一格是这一行的实现（那一对"跑什么 / 会不会被拒"的符号名）：表里每一行都写着它，于是
+#: "有哪几条会话操作"只剩这一处（加一行不填实现 = C++ 那边编不过，这一条判据读的就是那一格在不在）。
+IMPLEMENTATION_SUFFIX = "Row"
 #: 参数那一格里"哪一条路会履行它"那几个符号（按位或；判据按它们把"两条路各收哪些参数"读出来）。
 #: 它们是**算子层**那一份位集的三个位（src/operators/registry.h）—— 表里那一列的类型就是那个 Ways，
 #: 翻译器把它原样搬进算子参数表，所以这里读的符号与产品里是同一份（不是这一族自己的第二套）。
@@ -310,10 +313,17 @@ def parse_rows(text=None):
         #   要真窗口的行根本不住这里）。
         group_at = [position for position, item in enumerate(tokens) if item[0] == "group"][0]
         tail = tokens[group_at + 1:]
-        #   最后那一格（这一行的面有几条路）**只有两条路那些行**才写出来：绝大多数行只有交互那一半，
-        #   那是声明表默认的那一格（写了也就是把那一个默认说一遍）。写出来的必须是那两个字面量之一。
-        face_kind = FACE_KINDS[0]
+        #   行末那一格是这一行的**实现**（一个符号：那一对"跑什么 / 会不会被拒"）。它必须写 ——
+        #   少写一格 C++ 那边编不过，而这里也判一遍（"有哪几条会话操作"只有这一处表与它自己的实现）。
+        impl = ""
         cells = list(tail)
+        if cells and cells[-1][0] == "word" and cells[-1][1].endswith(IMPLEMENTATION_SUFFIX):
+            impl = cells.pop()[1].split("::")[-1]
+        if not impl:
+            raise AssertionError("the row %r declares no implementation cell as its last cell (%r)"
+                                 % (match.group("name"), [item[1] for item in tail]))
+        #   再往前那一格（这一行的面有几条路）必须写出来：两个符号之一。
+        face_kind = FACE_KINDS[0]
         if cells and cells[-1][0] == "word" and cells[-1][1].startswith("SessionDeclFaceKind::"):
             face_kind = cells.pop()[1]
         if len(cells) < 4 or cells[-1][0] not in ("string", "word") \
@@ -353,6 +363,7 @@ def parse_rows(text=None):
             "face_note": note,
             "face": "" if note.strip() else strings[0],
             "face_kind": face_kind,
+            "impl": impl,
             "facets": param_cells(groups[0][1]),
         })
     #   跳行必须红：每一行恰好写一个"这一行属于哪一类"的符号，所以读出来的行数就是它的个数。

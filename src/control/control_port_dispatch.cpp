@@ -368,30 +368,6 @@ bool ControlPort::Impl::context_of(const JsonValue& root, std::string* context, 
         return false;
     }
 
-    //   交互上下文：那个会话的一次**便宜借用视图**。摆它的只有**一处**（那条借条）——
-    //   窗口控制台 / 脚本入口那条 Python 出口借的是同一个地方，所以一个算子在两条路上看到的
-    //   是同一个答复（会话与场景、选择、时间轴游标、事务、摘要的宿主视图、以及会话动作那个宿主）。
-    //   没有会话时它就是一个**答复**（那几格都空 ⇒ 算子自己那一条上下文规则点名缺什么），不是没填的
-    //   字段。
-    //   借**哪一份**场景问的是算子自己的声明（写的人拿可变引用、读的人只有只读视图）：这一处不
-    //   自己抄一份"哪些算子只读"的名单，也不对读的请求记那笔"数据可能变了"。
-    //
-    //   借**哪一份**：**宿主**给出的那句会话访问（use_the_session_access；两台宿主都有这一份），
-    //   它借的就是**会话自己那条借条** —— 摆在上下文里的每一格仍然只有一处代码
-    //   （session/session_borrow.cpp），"这一台有没有界面层"与"这一台有没有上下文"因此是两件事
-    //   （只碰会话的那些动作正是靠它才在没有界面层的宿主上照样跑得起来）。核心不认识那一份的实现，
-    //   也不自己填任何一格。
-mmdm::InteractionContext ControlPort::Impl::borrow_context(const std::string& operator_name)
-    {
-        mmdm::InteractionContext context;
-        //   空 = 这一条端口没装会话访问（同一个进程里那两种组合都不至于如此）：那几格都空，算子
-        //   自己的上下文规则据此具名拒绝，而不是在这里补一个看起来成功的上下文。
-        if (session_access != nullptr) {
-            session_access->borrow_interaction_context(operator_name, &context);
-        }
-        return context;
-    }
-
 PortOutcome ControlPort::Impl::run_operator(const JsonValue& root)
     {
         PortOutcome outcome;
@@ -437,12 +413,7 @@ PortOutcome ControlPort::Impl::run_operator(const JsonValue& root)
             }
         }
 
-        mmdm::InteractionContext borrowed;
-        mmdm::InteractionContext* context = nullptr;
-        if (outcome.context == "invoke") {
-            borrowed = borrow_context(name->text);
-            context = &borrowed;
-        }
+        const bool invoke = outcome.context == "invoke";
         mmdm::OperatorResult result;
         std::string why;
         //   改编辑数据的算子必须在**一个事务**里跑：撤销栈只在 begin_gesture/end_gesture 之间收
@@ -450,22 +421,32 @@ PortOutcome ControlPort::Impl::run_operator(const JsonValue& root)
         //   都进同一条撤销栈"这句话在端口这条路上就是假的。窗口那几条编辑路各自开一个（GizmoSession
         //   在 seam 之前开），这里开的是同一个东西：一条请求 = 一步撤销。
         //   要不要开跟着**声明**走（declares_edit_writes），所以不写数据的算子一条历史都不会多。
-        const bool writes_edits = context != nullptr && declares_edit_writes(name->text);
+        const bool writes_edits = invoke && declares_edit_writes(name->text);
         mmdm::gui::TimelineSession* edit_timeline =
             writes_edits ? session->timeline_session() : nullptr;
         std::unique_ptr<mmdm::gui::EditGesture> gesture;
         if (edit_timeline != nullptr) {
-            //   同一个栈：borrow_context() 填进 context.journal 的就是它的 EditJournal 那一面
+            //   同一个栈：那次借来的上下文里 context.journal 就是它的 EditJournal 那一面
             //   （journal 只收 delta，开事务要的是 EditStack）。
             gesture.reset(new mmdm::gui::EditGesture(edit_timeline->undo_stack(), "control-port: " + name->text));
         }
-        //   算子**只有一份**：命令行走的就是这个 call_operator()，所以「同一个参数组合在两个前端
-        //   得到同一句点名、同一个退出码、同样的产物字节」是结构上成立的，不是两处对齐出来的。
-        const mmdm::CallStatus status =
-            mmdm::call_operator(name->text, params, result,
-                                outcome.context == "invoke" ? mmdm::Way::Invoke
-                                                            : mmdm::Way::Execute,
-                                context, &why);
+        //   算子**只有一份**，跑它的路也只有一条：invoke 那条走**这个前端**那份会话访问（它与控制台、
+        //   脚本出口读的是同一处 —— 上下文怎么借、窗口自己的那两件杂务怎么问，都在那里），execute
+        //   那条不需要上下文，直接问注册表。所以「同一个参数组合在两个前端得到同一句点名、同一个
+        //   退出码、同样的产物字节」是结构上成立的，不是两处对齐出来的。没装会话访问时交的是一份
+        //   空上下文（那是"这个前端没有窗口"这个答复），算子自己的上下文规则照旧具名拒绝。
+        mmdm::CallStatus status = mmdm::CallStatus::Ran;
+        if (!invoke) {
+            status = mmdm::call_operator(name->text, params, result, mmdm::Way::Execute, nullptr, &why);
+        } else if (session_access != nullptr) {
+            //   invoke 那条：**经这个前端的会话访问**（窗口那一台上它把它整份转给视图 —— 上下文怎么借、
+            //   窗口自己的那两件杂务怎么问，都在那里；控制台与脚本出口读的是同一处）。
+            status = session_access->run_the_operator(name->text, params, result, &why);
+        } else {
+            //   这一条端口没装会话访问：交的是一份空上下文（那是"这个前端没有窗口"这个答复），算子
+            //   自己的上下文规则照旧具名拒绝。
+            status = mmdm::run_the_operator_here(nullptr, name->text, params, result, &why);
+        }
         //   改过编辑数据之后要把会话重新求值一次（与窗口那几条编辑路同一步）：活范围重算 + 帧缓存
         //   与世界作废 + 站在活范围里的那一帧重跑。不重算的话，同一帧读出来还是编辑前的字节（视图、
         //   dump 与烘焙读的都是它）—— 编辑"看得见"这件事是这一条请求的一部分。

@@ -7,8 +7,8 @@
 #include <string>
 #include <vector>
 
-#include "operators/registry.h"
-#include "session/session_action_host.h"     // fold_line：一行账的折法只有那一处（本模块不另写一份）
+#include "operators/interaction_context.h"   // InteractionContext：这一次借来的那一份上下文
+#include "operators/registry.h"                // one_line：一行账的折法只有那一处（本模块不另写一份）
 
 #include <Python.h>
 
@@ -21,6 +21,28 @@ namespace mmdm {
 SessionAccess* g_session_access = nullptr;
 
 //   绑它的入口与读它的那一处：绑定只有这一个入口（前端各自那一份经它交给这一次执行）。
+//   一次 invoke 算子的**唯一**那条路：上下文只有一处摆（session/session_borrow.cpp 那条借条，
+//   这个前端自己那一份访问交出来），跑只有一处（call_operator）。带界面的那一份实现把窗口自己的
+//   两件杂务加在这一句的两侧（跑之前 / 跑完），于是四条前端上"跑一条算子"是同一条路。
+//   access 为空（这一台没装会话访问）= 空指针：那是"这个前端没有窗口"这个答复，算子自己的上下文
+//   规则据此具名拒绝。
+mmdm::CallStatus run_the_operator_here(SessionAccess* access, const std::string& operator_name,
+                                       const mmdm::Params& params, mmdm::OperatorResult& out,
+                                       std::string* problem) {
+    //   没装会话访问 = 这个前端没有窗口：交的是**空指针**那个答复（框架那三句具名理由读的就是它），
+    //   而不是一份空上下文 —— 两者说的不是同一句话，混淆它们会让"缺窗口"与"缺会话"长成一句。
+    InteractionContext context;
+    InteractionContext* borrowed = access == nullptr ? nullptr : &context;
+    if (access != nullptr) access->borrow_interaction_context(operator_name, &context);
+    return call_operator(operator_name, params, out, Way::Invoke, borrowed, problem);
+}
+
+mmdm::CallStatus SessionAccess::run_the_operator(const std::string& operator_name,
+                                                const mmdm::Params& params,
+                                                mmdm::OperatorResult& out, std::string* problem) {
+    return run_the_operator_here(this, operator_name, params, out, problem);
+}
+
 void set_session_access(SessionAccess* access) { g_session_access = access; }
 void clear_session_access() { g_session_access = nullptr; }
 SessionAccess* bound_session_access() { return g_session_access; }
@@ -440,7 +462,7 @@ ScriptReport ScriptInterpreter::run(const std::string& code)
 mmdm::ScriptRecordLine script_record_line(const std::string& code, const ScriptReport& report)
 {
     ScriptRecordLine line;
-    line.code = mmdm::gui::fold_line(code);
+    line.code = mmdm::one_line(code);
     std::string verdict;
     if (report.refused) {
         verdict = report.refusal;
@@ -452,7 +474,7 @@ mmdm::ScriptRecordLine script_record_line(const std::string& code, const ScriptR
         }
     }
     if (verdict.empty()) verdict = "(no output)";
-    line.verdict = mmdm::gui::fold_line(verdict);
+    line.verdict = mmdm::one_line(verdict);
     //   「判过吗」按那唯一一份状态到退出码的映射：跑完了且退出码是 0 才算判过。脚本自己崩了（rc=1）
     //   也是「跑了」，但**判定否** ⇒ 那一行是 [FAIL]；拒绝（rc=2）同样是 [FAIL]。
     line.judged_yes = report.ran && report.exit_code == exit_code_judged(true);

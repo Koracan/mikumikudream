@@ -462,26 +462,23 @@ PyObject* py_invoke_operator(PyObject* /*self*/, PyObject* args, PyObject* kwarg
     Params params;
     if (!params_from_kwargs(name, kwargs, params)) return nullptr;
 
-    //   这一次调用借的那份上下文：**有会话绑定的前端**（窗口控制台 / 脚本入口）从那次绑定借一份
-    //   —— 哪几格由 session/session_borrow.cpp 那一处说，控制端口的 invoke 路借的是同一个地方，所以
-    //   一个算子在两条路上看到的是同一个答复。没有绑定的那一侧（命令行那个程序）传空指针，那是
-    //   "这个前端没有窗口"这个答复，算子自己的上下文规则照旧具名拒绝。
     //   「这一段脚本点了名没有」（端口那条收尾据此把窗口推给会话）在这里交给前端：判定"哪几条
     //   点名要外观"只有一处（gui/session_executor.cpp 的 names_the_appearance），而只有**脚本**
     //   那条路问它 —— 端口自己那条 run_operator 不算（那条路径默认什么都不算，也就不会把"点了名"
     //   漏给下一条脚本）。
     if (g_session_access != nullptr) g_session_access->the_script_named(name);
 
-    InteractionContext borrowed;
-    InteractionContext* context = nullptr;
-    if (g_session_access != nullptr) {
-        g_session_access->borrow_interaction_context(name, &borrowed);
-        context = &borrowed;
-    }
+    //   跑它：四个前端都经那一处（SessionAccess::run_the_operator）—— 上下文只有一处摆，窗口自己的
+    //   那两件杂务由带界面的那一份加在两侧。真没有绑定时交的是一份空上下文（那是"这个前端没有
+    //   窗口"这个答复），算子自己的上下文规则照旧具名拒绝。
     OperatorResult result;
     std::string problem;
-    switch (const CallStatus status = call_operator(name, params, result, Way::Invoke, context, &problem);
-           status) {
+    //   **经绑定那一份**走（它的实现里带着窗口自己的那两件杂务）；没有绑定时走那一份空上下文。
+    //   两条分支都不自己调 call_operator：跑到那一条只有一处（run_the_operator_here）。
+    const CallStatus status = g_session_access != nullptr
+                                  ? g_session_access->run_the_operator(name, params, result, &problem)
+                                  : run_the_operator_here(nullptr, name, params, result, &problem);
+    switch (status) {
         case CallStatus::UnknownOperator:
             raise_refusal(g_unknown_operator_error, name, result);
             return nullptr;

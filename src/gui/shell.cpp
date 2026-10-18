@@ -621,7 +621,7 @@ void MainWindow::run_named_action(const QString& name) {
         missing.command = name.toStdString();
         missing.status = "refused";
         missing.message = "the menu action " + name.toStdString() + " is not in the action list (app_actions())";
-        missing.log_line = "[FAIL] app-session " + missing.message;
+        missing.log_line = "[FAIL] " + missing.command + ": " + missing.message;
         last_outcome_ = missing;
         apply_outcome(last_outcome_);
         return;
