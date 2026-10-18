@@ -708,7 +708,21 @@ const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
             }
             return last_outcome_;   // 结论由控件那条线（回调 -> 命令 -> apply_outcome）产生
         }
-        case WindowOpKind::Pick: outcome = session_.pick(op.px, op.py); break;
+        case WindowOpKind::Pick: {
+            //   视口里点一下是一条**算子**（pick，两格像素），窗口这里不再直调会话实现：跑的是菜单那一行
+            //   读的同一处（这一份会话访问的 run_the_operator），结论也折成同一份 AppOutcome
+            //   （fold_the_answer）。两格像素写成参数文本用的是 %.9g 那个写法（json::number，仓库里
+            //   "一个数写成文本"的那一份）：读回来还是同一对像素，与结论里印出来的是同一个写法。
+            mmdm::Params params;
+            params["x"] = mmdm::json::number(op.px);
+            params["y"] = mmdm::json::number(op.py);
+            mmdm::OperatorResult result;
+            std::string problem;
+            const mmdm::CallStatus status =
+                console_binding_->run_the_operator("pick", params, result, &problem);
+            outcome = mmdm::gui::fold_the_answer(session_, "pick", "pick", status, result, problem);
+            break;
+        }
         case WindowOpKind::KeyPose: outcome = session_.keypose(op.name, op.frame); break;
         case WindowOpKind::Mouse: outcome = session_.mouse_op(op.gizmo); break;
         case WindowOpKind::Pose: {

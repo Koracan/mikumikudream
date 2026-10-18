@@ -61,6 +61,18 @@ mmdm::ScriptReport run_builtin_script(const std::string& name, WindowSessionAcce
 //   那一下由这里记（前端记录，说清这一下被拒了）—— 两列都不长说明这一下没留下任何一行。
 AppOutcome run_menu_action(AppSession& session, WindowSessionAccess& binding, const AppAction& row);
 
+//   一条算子的**一次调用** -> 窗口这一侧的结论（AppOutcome）。**只有这一处**从答案拼结论：
+//   * 跑过了：结论那一句 = 答案自己的 log（折成一行，那一个读法只有一处：one_line_verdict），
+//     状态与视图 = 那一跑自己的状态（这一跑真的改过会话，状态是它留下的那一份）；
+//   * 没跑（注册表里没有它 / 参数不对 / 上下文规则说这个上下文里不能跑）：什么都没做，这一下
+//     记在**前端记录**里（一句具名拒绝 —— 它点名的是这一次调用为什么没跑）。
+//
+//   菜单那一行（run_the_operator_row）与窗口那条逐 op 的路（MainWindow::run_window_op）读的是同一
+//   份：各拼一份就是两份会漂的读法。
+AppOutcome fold_the_answer(AppSession& session, const std::string& command, const std::string& action,
+                          mmdm::CallStatus status, const mmdm::OperatorResult& result,
+                          const std::string& problem);
+
 // ---- 勾选态与可用性：都从**下层读**（菜单项自己不刷新）----
 //
 //   这一族只有一处说法，因为"哪一行勾的是什么 / 哪一行此刻能不能用"是与行同源的事实：

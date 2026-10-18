@@ -12,15 +12,15 @@
 * **每条算子至少有一条路**：none 是一条会被判到的读数，不是"这一行没打出来"。
 * **交互路必带上下文**：含 invoke 的算子其 context_requirements 非零 —— 一条要交互上下文的入口
   说不出它要哪几样，前端就只能反推。
-* **模块表**：十份清单（九个模块 + 界面层交进来的那一条）、声明合计 47 条、装成 46 条算子（02 的
-  事实：一个名字两条路那一条由两份声明给）。界面层那一条在**这个器械**里是**空的** —— 它链的是
+* **模块表**：十份清单（九个模块 + 界面层交进来的那一条）、声明合计 48 条、装成 47 条算子（02 的
+  事实：一个名字两条路那一条由两份声明给；pick 那一条是票 04 加上的，它只加了一行）。界面层那一条在**这个器械**里是**空的** —— 它链的是
   没有界面层的那个前端，所以那一份清单一条都不交（它有两条的那一版是窗口那个程序）。
 * **与随包那个二进制对账**：mmdm.exe --api-json 报的名字集合与本器械读到的注册表**两向相等** ——
   两个读数对账，不抄第三份名单。
 * **它的牙自己证明一次**：同一份对账喂给一份被改动过的读数，必须红并点名是哪一个（控制臂先自证真读数
   是绿的）。
 
-射程：这组不变量只覆盖"装完之后注册表里那 46 条算子"。它不判某条算子的行为（那是每条算子自己的判据
+射程：这组不变量只覆盖"装完之后注册表里那 47 条算子"。它不判某条算子的行为（那是每条算子自己的判据
 与 tests/test_32 那条安全网），不判帮助与机读出口的字节（前六票另有判据钉着），也不判问题的措辞 ——
 只判"有没有"，不判它怎么说。
 """
@@ -41,13 +41,13 @@ UNIT = os.path.join(BUILD, "operators_install_test.exe")
 UNIT_HINT = ("build first (or set MMDM_BUILD): the target is operators_install_test,"
              " declared in src/registration/CMakeLists.txt")
 
-#: 02 的事实：模块表十行（九个模块 + 界面层那一条）、声明 47 条、装成 46 条算子（一个名字两条路
-#: 那一条由两份声明给）。加一条算子要连这三行一起看 —— 这个数是"这一票交付的注册表"本身，不是从
-#: 别处抄的期望值。界面层那一条在这个器械里交的是**空表**（它链的是没有界面层的那个前端），所以它
+#: 02 的事实（票 04 之后是 48 / 47：pick 那一条只加了一行、一个新名字）：模块表十行（九个模块 +
+#: 界面层那一条）、声明 48 条、装成 47 条算子（一个名字两条路那一条由两份声明给）。加一条算子要连
+#: 这三行一起看 —— 这个数是"这一票交付的注册表"本身，不是从别处抄的期望值。界面层那一条在这个器械里交的是**空表**（它链的是没有界面层的那个前端），所以它
 #: 那 0 条同样是一个读数：那一份清单**在**这张表里，只是这一版没有东西可交。
 MODULE_COUNT = 10
-DECLARATION_COUNT = 47
-OPERATOR_COUNT = 46
+DECLARATION_COUNT = 48
+OPERATOR_COUNT = 47
 
 #: 两条路那一位的序列化（器械与这一份判据只认这几个取值；别的写法让读数先红）。
 WAY_TOKENS = ("execute", "invoke")
@@ -251,7 +251,7 @@ class TheWaysAreTheFunctionPointersTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_two_readings_really_cover_the_whole_registry(self):
-        #   两份读数都要真的覆盖到"46 条"这个数上：一份短了的读数不许被读成"没有反例"。
+        #   两份读数都要真的覆盖到"47 条"这个数上：一份短了的读数不许被读成"没有反例"。
         self.assertEqual(len(self.operators), OPERATOR_COUNT,
                          "the registry reading covers %d entries and the registry has %d"
                          % (len(self.operators), OPERATOR_COUNT))
@@ -260,7 +260,7 @@ class TheWaysAreTheFunctionPointersTest(unittest.TestCase):
 
 
 class TheModuleTableTest(unittest.TestCase):
-    """模块表：十行、声明 47 条、装成 46 条算子（02 的事实）。"""
+    """模块表：十行、声明 48 条、装成 47 条算子（02 的事实 + 票 04 那一条）。"""
 
     @classmethod
     def setUpClass(cls):
@@ -289,7 +289,7 @@ class TheModuleTableTest(unittest.TestCase):
                          % (len(self.declarations), DECLARATION_COUNT))
 
     def test_the_declarations_installed_as_the_operators(self):
-        #   47 条声明 -> 46 条算子：恰好一个名字由两份声明给（一个名字两条路那一条）。
+        #   48 条声明 -> 47 条算子：恰好一个名字由两份声明给（一个名字两条路那一条）。
         names = ways_by_name(self.declarations)
         self.assertEqual(len(names), OPERATOR_COUNT,
                          "%d distinct names come out of %d declarations" % (len(names), DECLARATION_COUNT))

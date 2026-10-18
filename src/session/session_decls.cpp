@@ -184,6 +184,21 @@ const std::vector<SessionDecl>& session_decls() {
          "select a bone by index: select_bone(index)",
          SessionDeclKind::Action, SessionDeclContext::Session,
          false, "", SessionDeclFaceKind::Interactive, gui::kSelectBoneRow},
+        //   视口里点一下：用户点的那一下与脚本说"点这个像素"说的是同一条算子（窗口那条逐 op 的路读
+        //   的就是这一行）。两格像素都是必填的**数**，所以它和 set_frame 那一档同形：需要一份现成的
+        //   会话，参数缺一格或不是数由框架那一句拒绝。
+        {"pick", {
+             {"x", "the x coordinate of the viewport pixel to click, in the viewport widget's own pixels"
+                   " (origin at the top left, the same pair the click itself reports)", "", "", true,
+              kWayInvoke, ParamType::Number},
+             {"y", "the y coordinate of the viewport pixel to click, in the viewport widget's own pixels"
+                   " (origin at the top left, y downwards, the same pair the click itself reports)", "",
+              "", true, kWayInvoke, ParamType::Number},
+         },
+         "click one viewport pixel: the bone under it becomes the selection, and a click that hits no"
+         " bone clears the selection: pick(x, y)",
+         SessionDeclKind::Action, SessionDeclContext::Session,
+         false, "", SessionDeclFaceKind::Interactive, gui::kPickRow},
         {"select_model", {}, "select the model itself (no bone)",
          SessionDeclKind::Action, SessionDeclContext::Session,
          false, "", SessionDeclFaceKind::Interactive, gui::kSelectModelRow},

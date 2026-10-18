@@ -30,6 +30,7 @@ extern const SessionDeclImpl kExportBakedVmdRow;
 extern const SessionDeclImpl kDumpBonesRow;
 extern const SessionDeclImpl kSetFrameRow;
 extern const SessionDeclImpl kSelectBoneRow;
+extern const SessionDeclImpl kPickRow;
 extern const SessionDeclImpl kSelectModelRow;
 extern const SessionDeclImpl kEditPoseRow;
 extern const SessionDeclImpl kKeyposeRow;
