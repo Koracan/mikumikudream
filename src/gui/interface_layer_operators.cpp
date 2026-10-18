@@ -205,7 +205,7 @@ std::vector<Operator> interface_layer_operators() {
         gui::make_the_windows_own_operator(
             gui::kTheScreenshotOperatorName,
             "write the whole window in front of this session as a PNG: screenshot(path)",
-            {OperatorParam{"path", /*required=*/true, /*takes_value=*/true,
+            {OperatorParam{"path", /*required=*/true,
                            "where to write the PNG of the whole window", "", ParamType::Text,
                            kWayInvoke}}),
     };

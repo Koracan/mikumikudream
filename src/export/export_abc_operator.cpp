@@ -181,20 +181,20 @@ Operator make_export_abc_operator() {
                                OperatorVisibility::Visible}};
     op.summary = "evaluate a model and write the deformed mesh frame by frame as Alembic (.abc), plus a manifest";
     op.params = {
-        {"model", true, true, "PMX model to read (the only model exported)", "", ParamType::Text},
-        {"output", true, true, "path of the .abc file to write (Ogawa, one sample per 1/30 s, no camera and no transform)", "", ParamType::Text},
-        {"motion", false, true, "VMD motion to read (optional; without it every frame is the rest pose)", "", ParamType::Text},
-        {"profile", false, true,
+        {"model", true, "PMX model to read (the only model exported)", "", ParamType::Text},
+        {"output", true, "path of the .abc file to write (Ogawa, one sample per 1/30 s, no camera and no transform)", "", ParamType::Text},
+        {"motion", false, "VMD motion to read (optional; without it every frame is the rest pose)", "", ParamType::Text},
+        {"profile", false,
          "physics profile name or .json path (default: none, the world is not advanced). It has to be a profile file: the manifest records that file's name, version and sha256", "", ParamType::Text},
-        {"substeps", false, true,
+        {"substeps", false,
          "substeps per frame (default: the profile's own default, and it must be one the profile allows). Without --profile the value is recorded but changes nothing", "", ParamType::Integer},
-        {"start", false, true, "first frame to export (default 0)", "", ParamType::Integer},
-        {"end", false, true, "last frame to export (default: the motion's last key, else 0)", "", ParamType::Integer},
-        {"manifest", false, true,
+        {"start", false, "first frame to export (default 0)", "", ParamType::Integer},
+        {"end", false, "last frame to export (default: the motion's last key, else 0)", "", ParamType::Integer},
+        {"manifest", false,
          "path of the manifest.json to write (default: next to --output, named after it)", "", ParamType::Text},
-        {"expected-file", false, true,
+        {"expected-file", false,
          "also write the expected per-frame vertices as JSON, for comparing with Blender", "", ParamType::Text},
-        {"object-name", false, true,
+        {"object-name", false,
          "name of the object inside the .abc file (default: the model file's name without extension; this is what Blender shows after importing)", "", ParamType::Text},
     };
     op.execute = [](const Params& params) -> OperatorResult {

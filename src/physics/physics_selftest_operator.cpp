@@ -77,9 +77,9 @@ Operator make_physics_selftest_operator() {
     // （证据：tests/test_01_cli.py:116/126/175 断言 rc=0），声明成拒绝会把它变成 rc=2。
     // 由 execute 自己发 WARN —— 这里不是"第二张会漂的清单"，而是"本条按 WARN 处理"的决定本身。
     op.params = {
-        {"profile", false, true,
+        {"profile", false,
          "accepted but ignored: this self check always runs its built-in recipe and never reads a profile file, whatever value is given. Use bake, export_abc, dump_bones or physics_probe when a named profile has to be resolved", "", ParamType::Text},
-        {"substeps", false, true,
+        {"substeps", false,
          "substeps per 30fps frame (1..64, default 2): dt = 1/(30*N)", "", ParamType::Integer},
     };
     op.execute = [](const Params& params) -> OperatorResult {

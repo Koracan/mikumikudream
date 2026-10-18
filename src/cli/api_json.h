@@ -28,7 +28,7 @@ namespace mmdm {
 //                      "requires_context",
 //                      "context_requirements": ["window"|"session"|"ik_constraint_graph"],
 //                      "writes_edit_data", "answer_carries_data",
-//                      "params": [ {"name", "required", "takes_value",
+//                      "params": [ {"name", "required",
 //                                   "ways": ["execute"|"invoke"],   <- 这条参数在哪几条路上会被履行
 //                                                                      （安装期保证含交互路的算子都写了）
 //                                   "help", "values", "type"} ] } ],
@@ -62,6 +62,7 @@ namespace mmdm {
 //   —— 那七个名字来自 eval/pose_components.h 那一份唯一声明，不是这里抄的。
 //   type 是**这个参数收的那一类值**（param_type_name() 的写法：text / integer / number /
 //   switch / integers / numbers）—— 四条前端按它收或拒，帮助报的也是同一个名字。
+//   「收不收值」不是一格：每条参数都收一个值，收的是哪一类就是上面这一格。
 //   ways 是**这个参数在哪几条路上会被履行**（安装期保证：含交互路的算子每条参数都写明了，没有交互路
 //   的算子被填成它自己那几条路），所以它是"这条参数放在这条路上会不会被静默忽略"的机器可读答案 --
 //   那句拒绝（param_way_problem）读的就是同一位集。

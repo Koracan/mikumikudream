@@ -83,7 +83,7 @@ Operator make_the_row_operator(const SessionDecl& row) {
         //   闭集那一列也照抄（那是**命令行**那条路那一格；交互那条路自己的闭集见 session_values）。
         //   类型与适用域那一格也是照抄：这一行的参数表报的两格与算子那一张表是同一份位集 ——
         //   翻译就是这一行，没有第二套"哪条路履行它"。
-        op.params.push_back(OperatorParam{param.name, param.required, true, param.help, param.values,
+        op.params.push_back(OperatorParam{param.name, param.required, param.help, param.values,
                                           param.type, param.ways});
     }
     //   要哪几样交互上下文：这一列就是那几位的来源（机读出口报的也是它），安装期拿它合成上下文的

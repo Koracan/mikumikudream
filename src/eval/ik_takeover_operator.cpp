@@ -456,16 +456,16 @@ Operator make_ik_takeover_operator() {
     //   住在 IK 骨自己的键上），而路的规则**先于**框架那一句开口 —— 所以诚实的声明不会改变用户看得见的
     //   那句话，只把它从"跑了但判定否"换成"拒绝"（rc=2）。
     op.params = {
-        {"model", false, true, "PMX/PMD file to read: the graph is checked against this model before any frame is marked, so a graph built for another model is refused. Needed on the command line; the window takes the model from the session", "", ParamType::Text, kWayExecute},
-        {"bindings", false, true, "the constraint graph to update (written by fk_to_ik or ik_graph_from_model). Needed on the command line; the window takes the graph from the session", "", ParamType::Text, kWayExecute},
-        {"motion", false, true,
+        {"model", false, "PMX/PMD file to read: the graph is checked against this model before any frame is marked, so a graph built for another model is refused. Needed on the command line; the window takes the model from the session", "", ParamType::Text, kWayExecute},
+        {"bindings", false, "the constraint graph to update (written by fk_to_ik or ik_graph_from_model). Needed on the command line; the window takes the graph from the session", "", ParamType::Text, kWayExecute},
+        {"motion", false,
          "the source VMD motion; only needed with --frames all, to learn how long the motion is. It is never written", "", ParamType::Text, kWayExecute},
-        {"frame", false, true, "one frame to take over, e.g. 12; give exactly one of --frame and --frames", "", ParamType::Integer, kWayExecute | kWayInvoke},
-        {"frames", false, true,
+        {"frame", false, "one frame to take over, e.g. 12; give exactly one of --frame and --frames", "", ParamType::Integer, kWayExecute | kWayInvoke},
+        {"frames", false,
          "a frame list or range: 0-30, 3,5,7-9 (sorted and deduplicated), or all for every frame of the motion given to --motion. Give exactly one of --frame and --frames, and --goal cannot be combined with a multi-frame list", "", ParamType::Text, kWayExecute},
-        {"goal", false, true,
+        {"goal", false,
          "the goal point for that one frame, x,y,z in world coordinates (MMD units). Without it the goal is that frame's own end bone position", "", ParamType::Numbers, kWayExecute},
-        {"chain", false, true,
+        {"chain", false,
          "which chain this takeover is about (the window's grab-the-IK-bone-handle gesture): the IK bone's own name, a constraint name, or a constraint index. Only that gesture uses it", "", ParamType::Text, kWayInvoke},
     };
     op.rules_of_the_way = ik_takeover_flag_scope_error;

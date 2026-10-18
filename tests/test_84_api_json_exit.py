@@ -104,8 +104,7 @@ def both_sides(entry, table, helped, problems):
     截断到 `EVIDENCE_LIMIT`：整份 `--help` 原样打进来会让结果文件那几行没法读，而出问题的那张
     参数表就在开头 —— 所以先给渲染出来的那一段（`params:` 之后），再给整份的截断。
     """
-    declared = {param["name"]: (bool(param["required"]), bool(param["takes_value"]))
-                for param in entry["params"]}
+    declared = {param["name"]: bool(param["required"]) for param in entry["params"]}
     helped_text = helped.stdout or ""
     params_at = helped_text.find(PARAMS_HEADING)
     table_section = (helped_text[params_at:params_at + EVIDENCE_LIMIT]
@@ -346,8 +345,7 @@ class TheDeclaredSetsAreTwoWayTest(unittest.TestCase):
                                                  [str(param["name"]) for param in entry["params"]])])
                 self.assertEqual(helped.returncode, 0, text_of(helped))
                 table = help_param_table(helped.stdout)
-                declared = {param["name"]: (bool(param["required"]), bool(param["takes_value"]))
-                            for param in entry["params"]}
+                declared = {param["name"]: bool(param["required"]) for param in entry["params"]}
                 problems = set_problems("params(%s)" % entry["name"], set(table), set(declared),
                                         "the per-operator parameter sets (the table the help renders vs the one the exit reports)")
                 #   红的时候**留下判得动的原文**：两边都打。
@@ -359,10 +357,17 @@ class TheDeclaredSetsAreTwoWayTest(unittest.TestCase):
                 #   来源变了，还是并行时哪一处共享状态被踩。把两边的原文都打出来，下次复现时
                 #   判词自己就是证据（票 18 硬要求 5；票面 Comments 已登记）。
                 self.assertEqual(problems, [], both_sides(entry, table, helped, problems))
-                for name, flags in declared.items():
-                    self.assertEqual(table[name], flags,
+                for name, required in declared.items():
+                    #   "这一行写了 <value>"不再有第二种取值（每条参数都收一个值，开关型的值是 on / off）：
+                    #   这一格因此判"它确实写了"，而"命令行那张表里一格 (flag) 都没有"由 test_27 那条
+                    #   参数行判据钉住（一处事实一处判据，两处不各判一半）。
+                    self.assertTrue(table[name][1],
+                                    both_sides(entry, table, helped,
+                                               ["%s --%s: the help renders this row without a value, and"
+                                                " every parameter takes one" % (entry["name"], name)]))
+                    self.assertEqual(table[name][0], required,
                                      both_sides(entry, table, helped,
-                                                ["%s --%s: the required / takes-value flags disagree with the rendered help"
+                                                ["%s --%s: the required flag disagrees with the rendered help"
                                                  % (entry["name"], name)]))
 
     def test_the_visible_partition_is_the_one_the_registry_unit_expects(self):
@@ -547,8 +552,7 @@ class TheShortHelpReadingIsThisRunsReadingTest(unittest.TestCase):
         self.assertEqual(shape[2], [], "the real page of %s is not well formed: %r"
                          % (self.name, shape[2]))
         table = help_param_table(page.stdout)
-        declared = {str(param["name"]): (bool(param["required"]), bool(param["takes_value"]))
-                    for param in self.entry["params"]}
+        declared = {str(param["name"]): bool(param["required"]) for param in self.entry["params"]}
         declared.pop(self.declared[-1])          # 出口那一侧少报一个（读完的读数一字未动）
         problems = set_problems("params(%s)" % self.name, set(table), set(declared),
                                 "the per-operator parameter sets (the table the help renders vs the"
@@ -565,8 +569,7 @@ class TheShortHelpReadingIsThisRunsReadingTest(unittest.TestCase):
         "另一侧有它、帮助这一侧没有"，而"0 字符"只写在证据那一段里（census 那条现场逐字如此）。"""
         helped = FedReading("")
         table = help_param_table(helped.stdout)
-        declared = {param["name"]: (bool(param["required"]), bool(param["takes_value"]))
-                    for param in self.entry["params"]}
+        declared = {param["name"]: bool(param["required"]) for param in self.entry["params"]}
         problems = set_problems("params(%s)" % self.name, set(table), set(declared),
                                 "the per-operator parameter sets (the table the help renders vs the"
                                 " one the exit reports)")

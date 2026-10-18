@@ -26,7 +26,7 @@ void print_param_list(std::ostream& os, const mmdm::Operator& op, const std::str
     std::size_t width = 0;
     std::size_t kind_width = 0;
     for (const auto& p : op.params) {
-        std::string token = "--" + p.name + (p.takes_value ? " <value>" : " (flag)");
+        std::string token = "--" + p.name + " <value>";
         width = std::max(width, token.size());
         kind_width = std::max(kind_width, std::string(mmdm::param_type_name(p.type)).size());
         tokens.push_back(std::move(token));
@@ -46,13 +46,12 @@ void print_operator_help(std::ostream& os, const mmdm::Operator& op) {
     os << op.name << ": " << op.summary << "\n";
     os << "\nusage:\n  mmdm " << op.name;
     for (const auto& p : op.params) {
+        //   **每条**参数都写 <value>：它收一个值，收的是哪一类由参数表那一列的类型名答
+        //   （开关型的值就是 on / off）。这一页因此没有"(flag)"那种写法。
         if (p.required) {
-            os << " --" << p.name;
-            if (p.takes_value) os << " <value>";
+            os << " --" << p.name << " <value>";
         } else {
-            os << " [--" << p.name;
-            if (p.takes_value) os << " <value>";
-            os << "]";
+            os << " [--" << p.name << " <value>]";
         }
     }
     os << "\n\nparams:\n";
@@ -98,9 +97,9 @@ void print_usage(std::ostream& os) {
     }
 }
 
-//   op 是这一跑要点名的那个算子的**声明**（未知算子时是 nullptr）："哪些名字不带值"问的是它那张
-//   参数表，于是这条命令行前端里没有第二份"开关型名字"的名单；没声明过的名字照旧按 --key value 读
-//   （漏登记不会被放宽成静默忽略，那条拒绝仍然由 run_operator 按注册表给）。
+//   op 是这一跑要点名的那个算子的**声明**（未知算子时是 nullptr）："这条参数收哪一类值、值能不能省"
+//   问的都是它那张参数表，于是这条命令行前端里没有第二份"开关型名字"的名单；没声明过的名字照旧按
+//   --key value 读（漏登记不会被放宽成静默忽略，那条拒绝仍然由 run_operator 按注册表给）。
 bool parse_params(const std::vector<std::string>& args, std::size_t from, const mmdm::Operator* op,
                   mmdm::Params& out, std::string& err) {
     for (std::size_t i = from; i < args.size(); ++i) {
@@ -122,27 +121,30 @@ bool parse_params(const std::vector<std::string>& args, std::size_t from, const 
             err = "empty parameter name";
             return false;
         }
-        //   这一条名字在**声明**里是不是开关型（takes_value = false：它只有"给了"与"没给"两档），
-        //   以及它**可不可重复**。两件事都问同一份声明表，于是这里没有第二份"开关名字"或"可重复名字"的名单。
-        bool takes_no_value = false;
+        //   这一条名字在**声明**里收的是哪一类值（值能不能省由那一类答：开关型的值可以省，光给名字
+        //   就是它的"开"那一段文本），以及它**可不可重复**。两件事都问同一份声明表，于是这里没有
+        //   第二份"开关名字"或"可重复名字"的名单。
+        bool a_switch = false;
         bool repeatable = false;
         if (op != nullptr) {
             for (const mmdm::OperatorParam& param : op->params) {
                 if (param.name != key) continue;
-                takes_no_value = !param.takes_value;
+                a_switch = param.type == mmdm::ParamType::Switch;
                 repeatable = param.repeatable;
             }
         }
-        if (takes_no_value) {
-            //   开关型：**不吞下一个 token**（那个 token 是下一个参数或一句多余的话）。交了值就是这一类值
-            //   自己的规范文本 —— 光给名字是"开"，"关"写 --name=off；那两个拼法住 core/switch.h 那一张表。
-            if (!value_in_token) value = mmdm::switch_canonical_text(mmdm::Switch::On);
-        } else if (!value_in_token) {
-            if (i + 1 >= args.size() || args[i + 1].compare(0, 2, "--") == 0) {
+        if (!value_in_token) {
+            const bool next_token_is_a_value = i + 1 < args.size() && args[i + 1].compare(0, 2, "--") != 0;
+            if (next_token_is_a_value) {
+                value = args[++i];
+            } else if (a_switch) {
+                //   开关型：**不吞下一个 token**（那个 token 是下一个参数或一句多余的话）。光给名字是
+                //   "开"，"关"写 --name=off；那一对拼法住 core/switch.h 那一张表，这里只问它要"开"那一段。
+                value = mmdm::switch_canonical_text(mmdm::Switch::On);
+            } else {
                 err = "missing value for --" + key;
                 return false;
             }
-            value = args[++i];
         }
         const auto previous = out.find(key);
         if (previous != out.end()) {

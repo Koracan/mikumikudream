@@ -474,17 +474,17 @@ Operator make_motion_set_key_operator() {
     //   "让框架那句通用的话来说"的理由：它们各自说清了场景与产物从哪儿来，而路的规则先于框架那一句开口
     //   —— 所以诚实的声明不会改变用户看得见的那句话，只把码从"跑了但判定否"换成"拒绝"。
     op.params = {
-        {"model", false, true,
+        {"model", false,
          "PMX/PMD file to read: needed to name an unknown bone and to evaluate the pose. Required on the command line; the window takes the model from the session", "", ParamType::Text, kWayExecute},
-        {"motion", false, true,
+        {"motion", false,
          "the source VMD motion. Required on the command line; the window takes the motion from the session", "", ParamType::Text, kWayExecute},
-        {"output", false, true,
+        {"output", false,
          "write the edited motion here. Required on the command line; the window leaves saving to the host", "", ParamType::Text, kWayExecute},
-        {"bone", true, true, "the bone name, matched the way MMD matches it", "", ParamType::Text, kWayExecute | kWayInvoke},
-        {"frame", true, true, "the frame to key (0 up to the motion's last frame; making a motion longer is a separate operation)", "", ParamType::Integer, kWayExecute | kWayInvoke},
-        {"translation", false, true,
+        {"bone", true, "the bone name, matched the way MMD matches it", "", ParamType::Text, kWayExecute | kWayInvoke},
+        {"frame", true, "the frame to key (0 up to the motion's last frame; making a motion longer is a separate operation)", "", ParamType::Integer, kWayExecute | kWayInvoke},
+        {"translation", false,
          "x,y,z in MMD units, written exactly as given. On an existing key only this part changes; on a new key the rotation is taken from the motion's value at that frame", "", ParamType::Numbers, kWayExecute | kWayInvoke},
-        {"rotation", false, true,
+        {"rotation", false,
          "x,y,z,w quaternion in VMD order, written exactly as given: a degenerate quaternion is refused and one that is not unit length is only warned about. On a new key the translation is taken from the motion's value at that frame. A bone whose rotation comes from the model's own IK at that frame is refused: key the IK bone's handle instead, or fold the segment into plain FK", "", ParamType::Numbers, kWayExecute | kWayInvoke},
     };
     op.rules_of_the_way = motion_set_key_flag_scope_error;
@@ -503,11 +503,11 @@ Operator make_motion_delete_key_operator() {
     op.summary =
         "delete one bone key at (--bone, --frame), leaving every other key untouched";
     op.params = {
-        {"model", false, true, "PMX/PMD file to read. Required on the command line; the window takes the model from the session", "", ParamType::Text, kWayExecute},
-        {"motion", false, true, "the source VMD motion. Required on the command line; the window takes the motion from the session", "", ParamType::Text, kWayExecute},
-        {"output", false, true, "write the edited motion here. Required on the command line; the window leaves saving to the host", "", ParamType::Text, kWayExecute},
-        {"bone", true, true, "the bone name, matched the way MMD matches it", "", ParamType::Text, kWayExecute | kWayInvoke},
-        {"frame", true, true, "the frame whose key is deleted (0 up to the motion's last frame)", "", ParamType::Integer, kWayExecute | kWayInvoke},
+        {"model", false, "PMX/PMD file to read. Required on the command line; the window takes the model from the session", "", ParamType::Text, kWayExecute},
+        {"motion", false, "the source VMD motion. Required on the command line; the window takes the motion from the session", "", ParamType::Text, kWayExecute},
+        {"output", false, "write the edited motion here. Required on the command line; the window leaves saving to the host", "", ParamType::Text, kWayExecute},
+        {"bone", true, "the bone name, matched the way MMD matches it", "", ParamType::Text, kWayExecute | kWayInvoke},
+        {"frame", true, "the frame whose key is deleted (0 up to the motion's last frame)", "", ParamType::Integer, kWayExecute | kWayInvoke},
     };
     op.rules_of_the_way = motion_delete_key_flag_scope_error;
     //   要哪几样交互上下文：机读出口（--api-json）报的就是这几位，而安装期正是拿它合成上下文的规则。
@@ -529,11 +529,11 @@ Operator make_motion_restore_record_operator() {
     //   kWaysNowhere（"哪条路都不履行它"，机读出口报成 []）。名字**留在表里**：点名它的人问的是"这个参数
     //   怎么了"，回答是那一句具名拒绝；删掉名字会把它换成"没有这个参数"，那是另一次措辞变化。
     op.params = {
-        {"bone", true, true, "the bone name; it must agree with the recorded key, otherwise the restore is refused", "", ParamType::Text, kWayInvoke},
-        {"frame", true, true, "the frame being restored; it must agree with the recorded key. Unlike motion_set_key there is no upper bound here, because undoing the deletion of a last key has to be able to grow the motion again", "", ParamType::Integer, kWayInvoke},
-        {"model", false, true, "not accepted by the window: it takes the model from the session", "", ParamType::Text, kWaysNowhere},
-        {"motion", false, true, "not accepted by the window: it takes the motion from the session", "", ParamType::Text, kWaysNowhere},
-        {"output", false, true, "not accepted by the window: it leaves saving to the host", "", ParamType::Text, kWaysNowhere},
+        {"bone", true, "the bone name; it must agree with the recorded key, otherwise the restore is refused", "", ParamType::Text, kWayInvoke},
+        {"frame", true, "the frame being restored; it must agree with the recorded key. Unlike motion_set_key there is no upper bound here, because undoing the deletion of a last key has to be able to grow the motion again", "", ParamType::Integer, kWayInvoke},
+        {"model", false, "not accepted by the window: it takes the model from the session", "", ParamType::Text, kWaysNowhere},
+        {"motion", false, "not accepted by the window: it takes the motion from the session", "", ParamType::Text, kWaysNowhere},
+        {"output", false, "not accepted by the window: it leaves saving to the host", "", ParamType::Text, kWaysNowhere},
     };
     op.rules_of_the_way = motion_restore_record_flag_scope_error;
     // 无头那一条路**故意不声明**（invoke-only）：CLI 走 call_operator() 会得到 CallStatus::NoExecute（rc=3）。

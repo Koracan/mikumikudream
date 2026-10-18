@@ -315,21 +315,21 @@ Operator make_viewport_dump_operator() {
     //   顺序 = 入口那一行（gui/entries.cpp 的 viewport_dump：自己那几项在前，会话来源第 1 层与视口那一组
     //   在后）。帮助按它渲染，所以顺序本身就是这份声明的一部分。
     op.params = {
-        {"output", true, true, "where that JSON is written", "", ParamType::Text},
-        {"camera", false, true,
+        {"output", true, "where that JSON is written", "", ParamType::Text},
+        {"camera", false,
          "a camera VMD, optional; it wins over the camera track inside motion", "", ParamType::Text},
-        {"frame", false, true, "the frame to show (default 0)", "", ParamType::Integer},
-        {"instances", false, true, instances_help(), "", ParamType::Text},
-        {"print-vertices", false, true, print_vertices_help(), "", ParamType::Integer},
-        {"backend", false, true, backend_help(), "", ParamType::Text},
-        {"model", false, true,
+        {"frame", false, "the frame to show (default 0)", "", ParamType::Integer},
+        {"instances", false, instances_help(), "", ParamType::Text},
+        {"print-vertices", false, print_vertices_help(), "", ParamType::Integer},
+        {"backend", false, backend_help(), "", ParamType::Text},
+        {"model", false,
          "the model (.pmx) the geometry comes from; the evaluator's own skinning produces every vertex,"
          " normal and bone position this run reports. This reading needs it: with no model there is"
          " nothing to assemble", "", ParamType::Text},
-        {"motion", false, true,
+        {"motion", false,
          "the motion (.vmd) to play; a camera track inside it is the camera source too", "", ParamType::Text},
-        {"start", false, true, start_help(), "", ParamType::Integer},
-        {"viewport-size", false, true, viewport_size_help(), "", ParamType::Text},
+        {"start", false, start_help(), "", ParamType::Integer},
+        {"viewport-size", false, viewport_size_help(), "", ParamType::Text},
     };
     op.execute = [](const Params& params) -> OperatorResult {
         OperatorResult result;

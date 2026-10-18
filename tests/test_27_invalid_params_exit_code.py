@@ -265,9 +265,11 @@ def global_help_operators(text):
     return names
 
 
-#: 一行参数行的那三格（名字之后）：`<value>`|(flag) / required|optional / **类型名**。
-#: 渲染器（src/cli/main.cpp:print_param_list）每次都写全这四格，所以"切不出前三格"的一行
-#: 只可能是这一份读数短了一截（票 14 的成形检查读的就是它）。
+#: 一行参数行的那几格（名字之后）：`<value>`|(flag) / required|optional。
+#: 两档都读得回来，因为**两种**参数表都用这把尺子：命令行那张算子参数表这一版每一行都写 `<value>`
+#: （每条参数都收一个值，开关型的值是 on / off），而窗口那条命令行的**入口参数表**里真的还有不带值的
+#: 旗标（src/gui/entries.h 那一格是入口自己的）。"命令行那张表一节 (flag) 都没有"由
+#: value_cell_problems 判，不是靠把这一格窄掉（窄掉了入口那几张页就读不成了）。
 HELP_ROW_CELLS = ("<value>", "(flag)")
 HELP_ROW_MODES = ("required", "optional")
 
@@ -304,6 +306,28 @@ def help_param_rows(text):
 def help_param_table(text):
     """一条算子的帮助里那张参数表（**表面不变**：形状与从前逐字相同）。"""
     return help_param_rows(text)[0]
+
+
+def value_cell_problems(pages):
+    """每一条参数行都写 `<value>` —— 这一版**每条参数都收一个值**（开关型的值是 on / off）。
+
+    pages = {名字: 那一页 `--help` 的原文}。射程：只判命令行那张算子参数表（入口那几张页里还有
+    不带值的旗标，判它们的是入口那一族）。空集必须红：一行都没读回来时这一条没有射程。
+    """
+    problems, rows = [], 0
+    for name in sorted(pages):
+        table, unreadable = help_param_rows(pages[name])
+        for line in unreadable:
+            problems.append("%s: a line in its params: section cannot be read as a parameter row: %s"
+                            % (name, line.strip()))
+        for param in sorted(table):
+            rows += 1
+            if not table[param][1]:
+                problems.append("%s --%s is rendered as a flag: every parameter of this version takes a"
+                                " value (a switch's value is on / off)" % (name, param))
+    if not rows:
+        problems.append("not one parameter row was read => this criterion judges nothing")
+    return problems
 
 
 def flags_in(text):
@@ -419,10 +443,10 @@ class HelpSurfaceTest(unittest.TestCase):
                                  "the parameter table of %s and the usage line are not the same set: %s" % (name, helped.stdout))
                 argv = [name]
                 for param in sorted(table):
-                    #   开关型参数（takes_value = False）不带值：它的声明说它没有值，硬喂一个下去是**另一条**
-                    #   语法错误（"expected --key value, got: 1"），而这条判据要读的是**最后那一个假名字**
-                    #   的拒绝。所以这里读声明自己那一格，而不是一刀切地给每个参数配一个 "1"。
-                    argv += ["--" + param] if not table[param][1] else ["--" + param, "1"]
+                    #   这一版**每条**参数都收一个值（开关型的值是 on / off，而 "1" 是它的一个拼法），
+                    #   所以每一行都配一个值 —— 这条判据要读的是**最后那一个假名字**的拒绝，而那条
+                    #   拒绝排在值那一格的形状之前（闸按"拼错的参数名 -> 必填 -> 每一格的形状"问）。
+                    argv += ["--" + param, "1"]
                 argv += ["--" + SENTINEL_FLAG, "1"]
                 proc = run_mmdm(*argv, cwd=work)
                 self.assertEqual(proc.returncode, 2,
@@ -446,6 +470,42 @@ class HelpSurfaceTest(unittest.TestCase):
                 self.assertEqual(proc.returncode, 2, "%s --%s:\n%s" % (name, flag, text_of(proc)))
                 self.assertIn("has no parameter --" + flag, text_of(proc),
                               "%s has to refuse --%s by name: %s" % (name, flag, text_of(proc)))
+
+    def test_every_parameter_row_of_the_operator_help_takes_a_value(self):
+        """这一版**每条**参数都收一个值 ⇒ 命令行那张参数表里每一行都写 `<value>`。
+
+        射程：只判命令行那张算子参数表（窗口那条命令行的**入口参数表**里真的还有不带值的旗标，
+        那一格是入口自己的，判它的是入口那一族判据）。这一条是"收不收值"那一格删掉之后留下的
+        **替代事实**：它恒真这件事不再由一格声明说，而由"每一行都写着它"说。
+        """
+        work = self.empty_help_cwd()
+        pages = {}
+        for name in OPERATOR_NAMES:
+            helped = run_mmdm("--help", name, cwd=work)
+            self.assertEqual(helped.returncode, 0, "%s: %s" % (name, text_of(helped)))
+            pages[name] = helped.stdout
+        problems = value_cell_problems(pages)
+        self.assertEqual(problems, [], "\n".join(problems))
+        #   反证一（纯函数那一层）：把某一页某一行的那一格换成 "(flag)" ⇒ 必须红并点名那个参数。
+        name = sorted(pages)[0]
+        table, unreadable = help_param_rows(pages[name])
+        self.assertEqual(unreadable, [], "the page of %s has unreadable rows: %r" % (name, unreadable))
+        param = sorted(table)[0]
+        lines = pages[name].splitlines(True)
+        for index, line in enumerate(lines):
+            parts = line.split()
+            if parts[:2] == ["--" + param, "<value>"]:
+                lines[index] = line.replace("<value>", "(flag)", 1)
+                break
+        else:
+            self.fail("no row for --%s in the page of %s: %r" % (param, name, pages[name][:300]))
+        doctored = dict(pages)
+        doctored[name] = "".join(lines)
+        problems = value_cell_problems(doctored)
+        self.assertTrue(problems, "a row rendered as a flag stayed green")
+        self.assertIn(param, " ".join(problems))
+        #   反证二：一页都没有（空集）⇒ 必须红（不然这一条在没读到东西时也是绿的）。
+        self.assertTrue(value_cell_problems({}), "an empty set of pages stayed green => no range at all")
 
     def test_the_three_writings_of_one_operator_help_are_the_same_bytes(self):
         work = self.empty_help_cwd()

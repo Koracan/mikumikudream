@@ -113,9 +113,9 @@ API_DOC_VERSION_PREFIX = "- tool version: "
 API_DOC_CONTEXT_PREFIX = "execution context: "
 #: 一条算子自己那几条路那一行的前缀（值来自出口那条算子的 ways 格，顺序 = 出口的顺序）。
 API_DOC_WAYS_PREFIX = "ways: "
-#: 参数表那五格。**没有**「收不收值」那一列：类型那一格（text / integer / number / switch /
-#: integers / numbers）已经把它答完了，而这一版两层出口那 197 个参数里 "takes_value": false 一个都没有
-#: —— 那一列因此恒为 yes，恒真的东西不是信息。**取值那一栏紧挨类型那一栏**（两栏一起回答"这个参数
+#: 参数表那五格。**没有**「收不收值」那一列：这一版每一条参数都收一个值（开关型的值是 on / off），
+#: 它收什么由类型那一格（text / integer / number / switch / integers / numbers）答 —— 出口里也没有
+#: 那一格，恒真的东西不是信息。**取值那一栏紧挨类型那一栏**（两栏一起回答"这个参数
 #: 收什么"）：出口声明了闭集就逐个列出（顺序 = 出口的顺序），没声明就写散文源里那一句。渲染器**不替
 #: 任何类型推断取值** —— 开关那一类值的拼法是类型那一票的事，不在这里重现。
 #: 路那一栏在最后：一条参数**在哪几条路上会被履行**（出口那一格的形状：execute / invoke，顺序固定）。

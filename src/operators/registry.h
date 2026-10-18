@@ -30,7 +30,7 @@ enum class ParamType {
     Text,      // 一段文本：路径 / 名字 / 闭集取值 / 它自己的小语法
     Integer,   // 一个整数（可选符号 + 十进制数字）
     Number,    // 一个十进制数（整段就是一个数）
-    Switch,    // 开关：on / off（也收 1/0、true/false、yes/no）
+    Switch,    // 开关：on / off（也收 1/0、true/false、yes/no）；命令行上光给名字就是 on
     Integers,  // 逗号分隔的整数（"0,0"）
     Numbers,   // 逗号分隔的数（"0,-98,0"）
 };
@@ -91,21 +91,22 @@ constexpr Ways kWaysNowhere = 1u << 3;
 constexpr Ways kWaysNotWritten = 0;
 
 struct OperatorParam {
-    //   六个位置都**必须**写：一个参数忘了写它收的是哪一类值，编译就过不去 ——
+    //   五个位置都**必须**写：一个参数忘了写它收的是哪一类值，编译就过不去 ——
     //   "每条参数的声明里都读得到类型"这件事由编译器看着，不由人记着（构造函数不是聚合，
     //   少写一格就是编译错误，而不是悄悄空一格）。
+    //   「它收一个值」不是一格：**每条参数都收一个值**，收的是哪一类由 type 那一格答（开关型的值
+    //   就是 on / off，见下面对 type 的注释）—— 恒真的那一格因此不在声明里。
     //
-    //   第七格（适用域）与第八格（可重复）**带缺省值、放在最后**：全仓现存的声明一行都不用改。
+    //   第六格（适用域）与第七格（可重复）**带缺省值、放在最后**：全仓现存的声明一行都不用改。
     //   适用域那两个缺省值里，kWaysNotWritten 是"这一格没写"，不是"两条路都适用"（见上面那一段）；
     //   "这条参数能给几次"是声明自己的事实 —— 命令行前端不再手抄一张"哪些名字可重复"的名单
     //   （见 src/cli/main.cpp 的 parse_params）。两格都不进 --api-json（给参数表加一格 = 动那份公开的
     //   版本号，那是另一件事），所以"它可重复"写在**这个参数自己的帮助句**里。
-    OperatorParam(std::string param_name, bool param_required, bool param_takes_value,
+    OperatorParam(std::string param_name, bool param_required,
                   std::string param_help, std::string param_values, ParamType param_type,
                   Ways param_ways = kWaysNotWritten, bool param_repeatable = false)
         : name(std::move(param_name)),
           required(param_required),
-          takes_value(param_takes_value),
           help(std::move(param_help)),
           values(std::move(param_values)),
           type(param_type),
@@ -114,7 +115,6 @@ struct OperatorParam {
 
     std::string name;         // 不含 "--"
     bool required = false;
-    bool takes_value = true;  // false = 开关型参数
     std::string help;
     //   **闭集**的合法取值（逗号分隔，按顺序）；空 = 这个参数不是闭集。它是**声明**：帮助、
     //   机读出口与那份文档报的都是这一串，取值本身来自各自唯一那一份符号（这里不抄一份名字）。

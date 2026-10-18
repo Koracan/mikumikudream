@@ -85,20 +85,19 @@ std::vector<std::string> split_csv(const char* declared) {
     return values;
 }
 
-//   参数那一格：每个参数一个对象（名字 / 必填 / 收不收值 / 在哪几条路上被履行 / 一句说明 / 合法取值 /
-//   收哪一类值）。
+//   参数那一格：每个参数一个对象（名字 / 必填 / 在哪几条路上被履行 / 一句说明 / 合法取值 / 收哪一类值）。
+//   「收不收值」不是一格：每条参数都收一个值，收的是哪一类由 type 那一格答。
 //   算子的参数与会话上那一族（同一张声明表长出来的算子）都经这一个渲染，于是「同形状」这件事是
 //   **同一段代码**，不是两处各自摆成一样（摆成一样的第二处一定会漂）。
 //
 //   values 空数组 = 这个参数不是闭集。闭集的那一格才是「闭集带合法取值」，而且那些名字不是这里
 //   抄的 —— 它们来自它唯一那一份出处。type 那一格也一样：名字问 param_type_name()（**那一份**
 //   类型的名字，帮助读的也是它），出口不另起一套机器名。
-std::string param_object(const std::string& name, bool required, bool takes_value,
+std::string param_object(const std::string& name, bool required,
                          const std::vector<std::string>& ways, const std::string& help,
                          const std::vector<std::string>& values, ParamType type) {
     std::string out = "{\"name\": " + quoted(name);
     out += ", \"required\": " + boolean(required);
-    out += ", \"takes_value\": " + boolean(takes_value);
     out += ", \"ways\": " + string_array(ways);
     out += ", \"help\": " + quoted(help);
     out += ", \"values\": " + string_array(values);
@@ -127,8 +126,7 @@ void append_params(std::string& out, const Operator& op) {
         //   出口报的就是它，不是出口自己拼的第二份名单。
         //   适用域那一格读的是**声明**里那一位集（安装期已经保证"含交互路的算子都写了"，没有交互路的
         //   算子被填成它自己那几条路）：出口不替任何参数推断它在哪条路上。
-        rows.push_back(param_object(param.name, param.required, param.takes_value,
-                                    way_names(param.ways), param.help,
+        rows.push_back(param_object(param.name, param.required, way_names(param.ways), param.help,
                                     split_csv(param.values.c_str()), param.type));
     }
     append_param_rows(out, rows);
