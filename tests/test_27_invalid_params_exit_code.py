@@ -317,9 +317,14 @@ def flags_in(text):
         index = end
 
 
-def usage_flags(text):
+def usage_flags(text, program="mmdm"):
+    """用法行（行首是那个程序名的那一行）里那一串 flag。
+
+    `program` 只挑**哪一行**是用法行：命令行那个程序的用法行起头是 `mmdm`，窗口那个程序的是
+    `mmdm_gui`（两份帮助是同一个形状，所以读它们的那把尺子也只有这一把）。
+    """
     for line in text.splitlines():
-        if line.strip().startswith("mmdm "):
+        if line.strip().startswith(program + " "):
             return flags_in(line)
     return set()
 

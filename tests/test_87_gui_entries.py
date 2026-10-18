@@ -64,6 +64,16 @@ from gui_entries_support import (  # noqa: E402
     DECLARATION, ENTRY_LINE, GROUP_CALL, GROUP_DECLARATION, PARAM_DECL_ROW, PARAM_ROW, PARAMS_HEADING,
     block_after, declared_flags, declared_legacy_flags, fold, listed_entries, read_declaration,
     read_group, rendered_params)
+#   读一页帮助**先问它成形了没有**（唯一实现住在 tests/api_json_support.py）：短了一截的读数不是
+#   产品的事，它在这一步就具名抛出，于是本模块此后读到的「少了一行」只可能是产品。
+from api_json_support import ENTRIES_CLOSING_NOTE  # noqa: E402
+from api_json_support import ENTRIES_HEADING  # noqa: E402
+from api_json_support import FedReading  # noqa: E402
+from api_json_support import SHORT_READING_MARK  # noqa: E402
+from api_json_support import ShortReading  # noqa: E402
+from api_json_support import entry_listing_text, entry_page_text  # noqa: E402
+from api_json_support import entry_reading, listing_reading  # noqa: E402
+from api_json_support import require_well_formed, short_reading_report  # noqa: E402
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 TMP = tmp_root.tmp_dir("t87-gui-entries")
@@ -183,13 +193,24 @@ def help_render(entry=None):
     return _HELP_RENDERS[entry]
 
 
+def declared_params_of(entry):
+    """声明表里那个入口的那一份参数名（成形检查的刻度：声明了参数而这一页一行都没有）。"""
+    for name, _visibility, params in read_declaration():
+        if name == entry:
+            return params
+    return []
+
+
 def stage_text(entry=None):
-    """那一段帮助的**文本**；rc!=0 是"这一段渲染不出来"（响亮地红，不带着空文本往下判）。"""
+    """那一段帮助的**文本**；rc!=0 是「这一段渲染不出来」（响亮地红，不带着空文本往下判）。
+
+    交回来的这一份已经过成形检查（`entry_listing_text` / `entry_page_text`）：短读在这一步具名
+    抛出，于是本模块此后读到的「少了一行」说的只可能是产品 —— 不是这一趟少读了字节。
+    """
     proc = help_render(entry)
-    if proc.returncode != 0:
-        raise AssertionError("mmdm_gui %s is not green (rc=%d): %s"
-                             % ("--help" if entry is None else "--help " + entry, proc.returncode, text_of(proc)))
-    return proc.stdout
+    if entry is None:
+        return entry_listing_text(proc)
+    return entry_page_text(proc, entry, declared_params_of(entry))
 
 
 def both_stages(declared):
@@ -634,7 +655,7 @@ class TheEntryListIsTheDeclaredVisibleSetTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.help = help_render()
-        cls.text = cls.help.stdout
+        cls.text = stage_text(None)
         cls.declared = read_declaration()
         cls.listed = listed_entries(cls.text)
 
@@ -704,7 +725,7 @@ class TheInternalEntriesAreCallableButNotListedTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.help = help_render()
-        cls.listed = listed_entries(cls.help.stdout)
+        cls.listed = listed_entries(stage_text(None))
         cls.internal = [(name, params) for name, visibility, params in read_declaration()
                         if visibility == "Internal"]
 
@@ -722,7 +743,7 @@ class TheInternalEntriesAreCallableButNotListedTest(unittest.TestCase):
             proc = help_render(name)
             blob = text_of(proc)
             self.assertEqual(proc.returncode, 0, "the --help of the internal entry %r must render: %s" % (name, blob))
-            problems = set_problems(params, rendered_params(proc.stdout),
+            problems = set_problems(params, rendered_params(stage_text(name)),
                                          "the parameter table of the entry %r" % name)
             self.assertEqual(problems, [], "%s" % problems)
 
@@ -787,7 +808,7 @@ class TheEntryParameterTableIsTwoWayTest(unittest.TestCase):
                 proc = help_render(name)
                 blob = text_of(proc)
                 self.assertEqual(proc.returncode, 0, "--help %s must be green: %s" % (name, blob))
-                problems = set_problems(params, rendered_params(proc.stdout),
+                problems = set_problems(params, rendered_params(stage_text(name)),
                                          "the parameter table of the entry %r" % name)
                 self.assertFalse(problems, "%s (visibility %s)" % (problems, visibility))
 
@@ -921,7 +942,7 @@ class TheEntryParameterTableIsTwoWayTest(unittest.TestCase):
             if not params:
                 continue
             proc = help_render(name)
-            rendered = rendered_params(proc.stdout)
+            rendered = rendered_params(stage_text(name))
             for victim in rendered:
                 trimmed = [item for item in rendered if item != victim]
                 problems = set_problems(params, trimmed,
@@ -933,7 +954,7 @@ class TheEntryParameterTableIsTwoWayTest(unittest.TestCase):
         for name, _visibility, params in self.declared:
             with self.subTest(entry=name):
                 proc = help_render(name)
-                extra = rendered_params(proc.stdout) + ["not_declared"]
+                extra = rendered_params(stage_text(name)) + ["not_declared"]
                 problems = set_problems(params, extra, "the parameter table of the entry %r (one rendered too many)" % name)
                 self.assertTrue(problems, "after rendering one more parameter the two-way verdict is still green => it is vacuous")
                 self.assertIn("not_declared", " ".join(problems))
@@ -1092,7 +1113,7 @@ class TheInjectionVerbsLiveBehindAnInternalEntryTest(unittest.TestCase):
     def setUpClass(cls):
         cls.declared = read_declaration()
         cls.help = help_render()
-        cls.listed = listed_entries(cls.help.stdout)
+        cls.listed = listed_entries(stage_text(None))
 
     def test_the_verifying_entry_is_declared_internal(self):
         visibility = {name: kind for name, kind, _params in self.declared}
@@ -1114,7 +1135,7 @@ class TheInjectionVerbsLiveBehindAnInternalEntryTest(unittest.TestCase):
         for name, visibility, _params in self.declared:
             if visibility != "Visible":
                 continue
-            table = help_render(name).stdout
+            table = stage_text(name)
             hits += ["%s/%s" % (name, verb) for verb in INJECTION_VERBS if verb in table]
         self.assertEqual(hits, [],
                          "a protocol injection verb appears in the help of a **visible** entry: %s" % hits)
@@ -1122,7 +1143,7 @@ class TheInjectionVerbsLiveBehindAnInternalEntryTest(unittest.TestCase):
     def test_the_owning_internal_entry_documents_its_own_grammar(self):
         #   而那条**内部**入口要自己答自己：完整语法在它自己的帮助里（与解析期的点名拒绝读的是
         #   同一个来源），所以"op 有没有登记"在两处问出来的答案是同一个。
-        helped = help_render(PROBE_ENTRY).stdout
+        helped = stage_text(PROBE_ENTRY)
         missing = [verb for verb in INJECTION_VERBS if verb not in helped]
         self.assertEqual(missing, [],
                          "the own help of %r does not document these ops (a new op becomes visible on this one): %s"
@@ -1401,11 +1422,136 @@ class AFakeEntryShowsUpInBothStagesTest(unittest.TestCase):
                          "the fake entry %r suddenly has its own second stage" % self.fake_name)
 
 
+# ============================ 读一页帮助：它先证明自己成形（票 01） ============================
+#
+# 一条判据去读一页帮助，读回来的那一页**偶发**短了一截甚至 0 字符而 rc=0（同一天三次现场：
+# `--help ik_takeover_probe` 0 字符、`collapse` 缺一条参数行、`mmdm_gui --help gizmo_dump` 0 字节）。
+# 判据把「没读到」当成了「产品没渲染」，于是同一份字节的 exe 在机器忙时判红 —— ADR-0043 明令这种红是
+# **测试系统的缺陷**。所以读回来的那一页先过成形检查（唯一实现在 tests/api_json_support.py）：不成形
+# 就落 ShortReading（NotJudged：这一格记「这一次判不了」、整跑 no verdict），一个字都不判产品。
+class TheHelpPageProvesItsOwnShapeTest(unittest.TestCase):
+    """一页入口帮助与第一段清单：控制臂 / 剪短一臂 / 成形而内容不符一臂。"""
+
+    #: 剪哪一页：末尾就是一条参数行的那个入口（窗口探针那一页末尾还带着语法段，剪到的会是语法）。
+    CUT_ENTRY = "python"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.declared = {name: params for name, _visibility, params in read_declaration()}
+        cls.page_proc = help_render(cls.CUT_ENTRY)
+        cls.listing_proc = help_render()
+        cls.page = stage_text(cls.CUT_ENTRY)
+        cls.listing = stage_text(None)
+        print("[T87-reading] the page of %s is %d characters on %d line(s); the listing is %d characters"
+              " on %d line(s)"
+              % (cls.CUT_ENTRY, len(cls.page), len(cls.page.splitlines()),
+                 len(cls.listing), len(cls.listing.splitlines())))
+
+    def declared_of_cut(self):
+        """那个入口**声明**的那一份参数名（成形检查的刻度，也是两向比较的另一侧）。"""
+        return self.declared.get(self.CUT_ENTRY) or []
+
+    def readings(self, page=None, listing=None):
+        """这一趟的两份读数（默认是真读数）：入口那一页与第一段清单。"""
+        return [entry_reading(self.CUT_ENTRY,
+                              self.page_proc if page is None else FedReading(page),
+                              self.declared_of_cut()),
+                listing_reading(self.listing_proc if listing is None else FedReading(listing),
+                                ENTRIES_HEADING, "mmdm_gui --help", ENTRIES_CLOSING_NOTE)]
+
+    def cut_page(self):
+        """末行整行丢掉，其余逐字不变（census 那条现场的形状：`collapse` 少了最后一个参数）。"""
+        return "".join((self.page_proc.stdout or "").splitlines(True)[:-1])
+
+    def cut_listing(self):
+        """末尾三行丢掉：最后那个入口的说明行、那个空行、以及收尾那一句。"""
+        return "".join((self.listing_proc.stdout or "").splitlines(True)[:-3])
+
+    def page_without(self, param):
+        """把 `--param` 从**两处**都摘掉（usage 行与参数表各一处），其余逐字不变。"""
+        pattern = re.compile(r"\[?--" + re.escape(param) + r"(?: <value>)?\]?")
+        out = []
+        for line in self.page.splitlines(True):
+            if line.startswith("  --" + param + " "):
+                continue
+            if line.strip().startswith("mmdm_gui " + self.CUT_ENTRY + " "):
+                line = pattern.sub("", line)
+            out.append(line)
+        return "".join(out)
+
+    # ---- 控制臂：真读数必须成形（不然成形检查本身就是个噪声源）----
+    def test_a_complete_reading_is_judged_well_formed(self):
+        for label, _proc, problems in self.readings():
+            self.assertEqual(problems, [], "%s was judged short although it is the real reading" % label)
+        require_well_formed(self.readings())        # 成形的那两份不抛
+        self.assertEqual(entry_listing_text(self.listing_proc), self.listing)
+        self.assertEqual(entry_page_text(self.page_proc, self.CUT_ENTRY, self.declared_of_cut()), self.page)
+
+    # ---- 装上检查：同一份短读数被点名成「这一次读回来的短了一截」----
+    def test_a_page_that_lost_its_last_parameter_row_is_named_as_this_runs_reading(self):
+        page = self.cut_page()
+        self.assertNotEqual(page, self.page, "the cut dropped nothing => this arm spins on nothing")
+        with self.assertRaises(ShortReading):
+            entry_page_text(FedReading(page), self.CUT_ENTRY, self.declared_of_cut())
+        report = short_reading_report(*self.readings(page=page)[0])
+        print("[T87-reading] the same page, cut at a line boundary:\n%s" % report)
+        self.assertIn(SHORT_READING_MARK, report)
+        self.assertIn(self.CUT_ENTRY, report)
+        self.assertIn("%d character" % len(page), report)
+        self.assertIn(self.declared_of_cut()[-1], report,
+                      "the report has to name which row is missing: %s" % report)
+        self.assertNotIn("does not render", report,
+                         "a short reading must not be told as the product not rendering it: %s" % report)
+
+    def test_a_listing_that_lost_its_tail_is_named_as_this_runs_reading(self):
+        listing = self.cut_listing()
+        self.assertNotEqual(listing, self.listing, "the cut dropped nothing => this arm spins on nothing")
+        with self.assertRaises(ShortReading):
+            entry_listing_text(FedReading(listing))
+        report = short_reading_report(*self.readings(listing=listing)[1])
+        print("[T87-reading] the same listing, cut three lines short:\n%s" % report)
+        self.assertIn(SHORT_READING_MARK, report)
+        self.assertIn("no summary line below it", report)
+        self.assertIn("closing note", report)
+        self.assertNotIn("does not render", report)
+
+    def test_without_the_shape_check_the_same_short_page_blames_the_product(self):
+        """今天的样子：拿掉成形检查、把同一份短读数直接交给两向比较 ⇒ 判词说产品没渲染那个参数。"""
+        page = self.cut_page()
+        dropped = self.declared_of_cut()[-1]
+        problems = set_problems(self.declared_of_cut(), rendered_params(page),
+                                "the parameter table of the entry %r" % self.CUT_ENTRY)
+        print("[T87-reading] the same page without the shape check: %s" % " / ".join(problems))
+        self.assertTrue(problems, "the cut page has to come out as today's wording without the check")
+        self.assertIn("declared but not rendered", " ".join(problems))
+        self.assertIn(dropped, " ".join(problems))
+        self.assertNotIn(SHORT_READING_MARK, " ".join(problems))
+
+    # ---- 成形而内容不符：检查不许吃掉真红 ----
+    def test_a_page_that_dropped_one_parameter_everywhere_is_formed_and_still_reds(self):
+        """这一页两处都少了同一个参数（自洽）⇒ 成形检查放它过去；两向比较照旧红并点名。
+
+        这就是「产品少渲染了一个参数」那一侧：成形检查只判这一页**自己**是否自洽，它管不着
+        「声明里有它、这一页两处都没有」。
+        """
+        param = self.declared_of_cut()[-1]
+        page = self.page_without(param)
+        self.assertNotEqual(page, self.page, "this sample shows no change => the arm spins on nothing")
+        shape = entry_reading(self.CUT_ENTRY, FedReading(page), self.declared_of_cut())
+        self.assertEqual(shape[2], [],
+                         "a page that dropped one parameter in both places is self-consistent: %r" % (shape[2],))
+        problems = set_problems(self.declared_of_cut(), rendered_params(page),
+                                "the parameter table of the entry %r" % self.CUT_ENTRY)
+        print("[T87-reading] a self-consistent page without --%s: %s" % (param, " / ".join(problems)))
+        self.assertTrue(problems, "a formed page that disagrees with the declaration stayed green")
+        self.assertIn(param, " ".join(problems))
+
+
 # BLOCK-MODULE: block_partition
 
 
 def block_partition():
-    """本模块的 48 条用例划成四块：拒绝臂 / 照着声明真跑 / 要真窗口不留产物 / 其余。
+    """本模块的 53 条用例划成四块：拒绝臂 / 照着声明真跑 / 要真窗口不留产物 / 其余。
 
     这份声明只说**独立性**（哪些用例可以重叠），不说调度 —— 块数固定是四、不跟随 -j，什么时候
     起几个进程仍然归 runner（ADR-0027）。它必须**纯且廉价**：它跑在规划阶段，一个进程也不起、
@@ -1476,6 +1622,11 @@ def block_partition():
               TheRealWindowParametersAreStillCollectedTest.test_the_table_of_real_window_parameters_matches_the_declarations,
               AFakeEntryShowsUpInBothStagesTest.test_the_fake_entry_is_nowhere_in_the_product,
               AFakeEntryShowsUpInBothStagesTest.test_adding_it_to_the_declaration_makes_the_same_check_red_and_names_it,
+              TheHelpPageProvesItsOwnShapeTest.test_a_complete_reading_is_judged_well_formed,
+              TheHelpPageProvesItsOwnShapeTest.test_a_listing_that_lost_its_tail_is_named_as_this_runs_reading,
+              TheHelpPageProvesItsOwnShapeTest.test_a_page_that_dropped_one_parameter_everywhere_is_formed_and_still_reds,
+              TheHelpPageProvesItsOwnShapeTest.test_a_page_that_lost_its_last_parameter_row_is_named_as_this_runs_reading,
+              TheHelpPageProvesItsOwnShapeTest.test_without_the_shape_check_the_same_short_page_blames_the_product,
               ),
     )
 

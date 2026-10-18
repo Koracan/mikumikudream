@@ -11,6 +11,12 @@
 它同时是**帮助页读数自己那份形状检查**的家（票 14）：`help_reading` / `listing_reading` /
 `require_well_formed` —— 判「这一趟读回来的那一页成形吗」的那一问住在**一处**，因为问这一句的
 判据有两族（test_84* 与 test_132），而"读数事故"与"产品缺陷"必须由同一把尺子分开。
+
+票 01（help-page-short-reads）把同一把尺子接到了**剩下那些读帮助的站点**上：那两个程序各自的
+`--help <名字>` 那一页是同一个形状（`help_reading` / `entry_reading` 只是两层薄壳），第一段帮助
+用 `listing_reading` 的三个参数分（`operators:` 与 `entries:`、有收尾与没有收尾）；读一页的叫法
+收成四个门（`operator_listing_text` / `operator_page_text` / `entry_listing_text` /
+`entry_page_text`）—— 交回来的文本已经证明过成形，判据此后读到的"少了一行"只可能是产品。
 """
 import ast
 import copy
@@ -350,8 +356,17 @@ SHORT_READING_MARK = "the help page this run read back came back short"
 #: `--help <算子>` 那一页的两段（渲染器每次都写这两段：少一段就是少了一截）。
 USAGE_HEADING = "usage:"
 PARAMS_HEADING = "params:"
+#: 参数一个都没有时，那两页的 `params:` 段里那唯一一行（"这一段是空的"也是渲染出来的一个事实）。
+NO_PARAMS_NOTE = "(none)"
 #: 全局清单（`--help`）里那一段的名字。
 OPERATORS_HEADING = "operators:"
+#: 窗口那个程序的第一段帮助：入口清单那一段的名字，以及清单之后**唯一**那一句收尾。
+#: 收尾那一行是这一页固定的结尾（渲染器每次都写它），所以"它不在"就是这份读数没读到那里。
+ENTRIES_HEADING = "entries:"
+ENTRIES_CLOSING_NOTE = "(--help reads the entry table and runs nothing"
+#: 两个程序各自的用法行起头：`--help <名字>` 那一页 usage 段里那一串 flag 就是这一页的参数。
+CLI_PROGRAM = "mmdm"
+ENTRY_PROGRAM = "mmdm_gui"
 
 
 class ShortReading(NotJudged):
@@ -416,18 +431,40 @@ def _name_list(names, cap=6):
     return tail
 
 
-def help_reading(name, proc, declared=()):
-    """一份 `--help <算子>` 读数 -> `(标签, 读数, 它自己的形状问题)`（问题为空 = 这一页成形）。
+def _param_section_lines(text):
+    """`params:` 那一段的行（到第一个空行或这一页的末尾为止）。"""
+    lines = text.splitlines()
+    stripped = [line.strip() for line in lines]
+    if PARAMS_HEADING not in stripped:
+        return []
+    out = []
+    for line in lines[stripped.index(PARAMS_HEADING) + 1:]:
+        if not line.strip():
+            break
+        out.append(line)
+    return out
 
-    `declared` 是**出口那一条声明里这个算子的参数名**（它只当"该不该有参数行"那一格的刻度：
-    "出口声明了参数而这一页一行都没有"；对账本身不在这里判）。
 
-    判的全是**这份读数自己**：rc / 非空 / 以换行结尾 / 这是那个算子的那一页 / `usage:` 与
+def _page_reading(name, proc, declared, program, label):
+    """一页 `--help <名字>` 读数 -> `(标签, 读数, 它自己的形状问题)`（问题为空 = 这一页成形）。
+
+    **两个程序的那一页是同一个形状**（渲染器把同一张参数表走两遍：usage 行一遍、`params:` 那一段
+    一遍），所以判它们的是同一份判词；只有"用法行起头是哪个程序名"与标签两格不同，而这两格是参数
+    —— 某处要的那把尺子仍然是这一把，别处不复制一份。
+
+    `declared` 是**声明里这个名字的参数名**（它只当"该不该有参数行"那一格的刻度："声明了参数而
+    这一页一行都没有"；对账本身不在这里判）。
+
+    判的全是**这份读数自己**：rc / 非空 / 以换行结尾 / 这是那个名字的那一页 / `usage:` 与
     `params:` 两段都在 / `params:` 那一段里以 `--` 开头却读不懂的行 / **这一页两处渲染的参数集合
-    必须一致**（usage 行列出的 flags vs `params:` 那一段的行）/ 出口声明了参数而这一页一行参数都没有。
+    必须一致**（usage 行列出的 flags vs `params:` 那一段的行）/ `params:` 那一段既没有行也没有
+    `(none)` / 声明了参数而这一页一行参数都没有。
+
+    这条形状抓不住的截短（写在明处，不假装它判得动）：参数表不是这一页**最后**一个块的那几页
+    （窗口探针那一页在参数表之后还印一段 op 语法），剪在那一段里的字节只有"以换行结尾"那一格
+    抓得住；剪在一行的边界上时，它看起来与"这一段本来就这么长"一模一样。
     """
     declared = [str(item) for item in (declared or [])]
-    label = "--help %s" % name
     text, problems = _base_reading_problems(label, proc)
     if not text:
         if declared:
@@ -448,7 +485,14 @@ def help_reading(name, proc, declared=()):
     for line in unreadable:
         problems.append("%s: a line in its %r section cannot be read as a parameter row: %s"
                         % (label, PARAMS_HEADING, _preview(line.strip(), 120)))
-    flags = usage_flags(text)
+    if not table and PARAMS_HEADING in stripped and NO_PARAMS_NOTE not in [
+            line.strip() for line in _param_section_lines(text)]:
+        #   那两页的 params: 段永远至少有一行：有参数就逐行渲染，没有就写 (none)。两者都没有，
+        #   只可能是这一段被截掉了 —— 它与"产品不给参数"分得开。
+        problems.append("%s renders neither a parameter row nor %r under %r (one of the two is "
+                        "always there: a page with neither came back short)"
+                        % (label, NO_PARAMS_NOTE, PARAMS_HEADING))
+    flags = usage_flags(text, program)
     for missing in sorted(flags - set(table)):
         problems.append("%s: its usage line names --%s and its %r section renders no row for it"
                         % (label, missing, PARAMS_HEADING))
@@ -461,29 +505,63 @@ def help_reading(name, proc, declared=()):
     return label, proc, problems
 
 
-def listing_reading(proc):
-    """一份 `--help`（全局清单）读数 -> 同上。
+def help_reading(name, proc, declared=()):
+    """一份 `mmdm --help <算子>` 读数（命令行那个程序；尺子见 `_page_reading`）。"""
+    return _page_reading(name, proc, declared, CLI_PROGRAM, "--help %s" % name)
 
-    这一页的形状：一段固定抬头、然后每个可见算子**两行**（缩进 2 格的名字行 + 缩进 8 格的说明行）。
+
+def entry_reading(name, proc, declared=()):
+    """一份 `mmdm_gui --help <入口>` 读数（窗口那个程序；同一把尺子，见 `_page_reading`）。
+
+    这里**不**判"这一页属于哪个程序"以外的任何产品事实：入口的参数表与命令行那个程序的参数表是
+    同一种渲染（同一张声明表走两遍），所以它们的成形问题也由同一份判词回答。
+    """
+    return _page_reading(name, proc, declared, ENTRY_PROGRAM,
+                         "%s --help %s" % (ENTRY_PROGRAM, name))
+
+
+def listing_reading(proc, heading=OPERATORS_HEADING, label="--help", closing_note=None):
+    """一份第一段帮助（`--help` 那份清单）读数 -> 同上。
+
+    这一页的形状：一段固定抬头、然后每个可见名字**两行**（缩进 2 格的名字行 + 缩进 8 格的说明行）。
     一次完整的读数里这两行成对出现，所以"少了个尾巴 / 有一行既不是名字行也不是说明行 / 说明行
     在名字行前面 / 清单里夹着空行"只可能是这份读数短了一截。
 
-    这条形状抓不住的**唯一**一种截短（写在明处，不假装它判得动）：剪的位置正好落在**一对的边界**上
-    —— 那时丢掉的整整几对看起来与"这份清单本来就这么长"一模一样。全局清单里没有第二处渲染这一份
-    集合（逐算子的那几页才有那一处），所以这里没有更强的形状可用。
+    `heading` / `label` 是两份第一段帮助各自那一段的名字与那个程序的名字（命令行那个程序用
+    `operators:`，窗口那个程序用 `entries:`）；`closing_note` 是清单之后**固定**的那一句收尾 ——
+    窗口那个程序的那一页有它，命令行那个程序的那一页没有。
+
+    有收尾的那一页因此多抓得住一种截短：丢掉整整几对之后，"这一页本来就这么长"与"读到一半就断了"
+    由那一句收尾分开。没有收尾的那一页抓不住这种截短（写在明处，不假装它判得动）：剪的位置正好落在
+    **一对的边界**上时，丢掉的几对看起来与"这份清单本来就这么长"一模一样 —— 那一页里没有第二处
+    渲染这一份集合（逐名字的那几页才有那一处），所以那里没有更强的形状可用。
     """
-    label = "--help"
     text, problems = _base_reading_problems(label, proc)
     if not text:
         return label, proc, problems
     lines = text.splitlines()
-    if OPERATORS_HEADING not in [line.strip() for line in lines]:
+    stripped = [line.strip() for line in lines]
+    if heading not in stripped:
         problems.append("%s carries no %r section (the listing has to say where the names start)"
-                        % (label, OPERATORS_HEADING))
+                        % (label, heading))
         return label, proc, problems
-    index = [line.strip() for line in lines].index(OPERATORS_HEADING)
+    rows = lines[stripped.index(heading) + 1:]
+    if closing_note is not None:
+        at = [position for position, line in enumerate(rows) if line.startswith(closing_note)]
+        if not at:
+            problems.append("%s carries no closing note (%s): this page always ends with it, so a"
+                            " listing without it is a listing that came back short"
+                            % (label, _preview(closing_note, 80)))
+        else:
+            if any(line.strip() for line in rows[at[0] + 1:]):
+                problems.append("%s keeps going after its closing note: %s"
+                                % (label, _preview(rows[at[0] + 1].strip(), 120)))
+            rows = rows[:at[0]]
+    #   清单这一段自己的末尾可以有一个空行（页面排版），但段里不行：先掐掉尾部空行再逐行判。
+    while rows and not rows[-1].strip():
+        rows.pop()
     entries, pending = [], None
-    for line in lines[index + 1:]:
+    for line in rows:
         if line.startswith("    "):
             if pending is None:
                 problems.append("%s: a summary line came before any entry name (the listing stops"
@@ -496,16 +574,16 @@ def listing_reading(proc):
             pending = line.strip()
             entries.append(pending)
         elif not line.strip():
-            problems.append("%s has an empty line inside its %r section" % (label, OPERATORS_HEADING))
+            problems.append("%s has an empty line inside its %r section" % (label, heading))
         else:
-            problems.append("%s: a line in its %r section is neither an entry name nor a summary"
-                            " line: %s" % (label, OPERATORS_HEADING, _preview(line.strip(), 120)))
+            problems.append("%s: a line in its %r section is neither a name nor a summary"
+                            " line: %s" % (label, heading, _preview(line.strip(), 120)))
     if pending is not None:
         problems.append("%s stops in the middle of a pair: %s is its last entry and it has no"
                         " summary line below it" % (label, pending))
     if not entries:
-        problems.append("%s names not one operator (a listing with an empty %r section is a listing"
-                        " that came back short)" % (label, OPERATORS_HEADING))
+        problems.append("%s names nothing at all (a listing with an empty %r section is a listing"
+                        " that came back short)" % (label, heading))
     return label, proc, problems
 
 
@@ -538,3 +616,37 @@ def require_well_formed(readings):
     if short:
         raise ShortReading("\n".join(short_reading_report(label, proc, problems)
                                       for label, proc, problems in short))
+
+
+def operator_page_text(proc, name, declared=()):
+    """一页 `--help <算子>` 的**文本**：先用这一页自己的形状判它成形，成形了才交回去。
+
+    交回去的这一份**已经证明过成形**：此后判据再多读到"少了一行 / 那一行不在"，说的就只可能是
+    产品 —— 它不再把"这一次读少了字节"读成"产品没渲染"（短读在这一步就具名抛出，整跑落 no
+    verdict）。
+    """
+    require_well_formed([help_reading(name, proc, declared)])
+    return proc.stdout or ""
+
+
+def operator_listing_text(proc):
+    """第一段帮助（`mmdm --help` 的算子清单）的文本：同上（形状见 `listing_reading`）。"""
+    require_well_formed([listing_reading(proc)])
+    return proc.stdout or ""
+
+
+def entry_page_text(proc, name, declared=()):
+    """一页 `--help <入口>` 的**文本**：先用这一页自己的形状判它成形，成形了才交回去。
+
+    交回去的这一份**已经证明过成形**：此后判据再多读到"少了一行"，说的就只可能是产品 ——
+    它不再把"这一次读少了字节"读成"产品没渲染"（短读在这一步就具名抛出，整跑落 no verdict）。
+    """
+    require_well_formed([entry_reading(name, proc, declared)])
+    return proc.stdout or ""
+
+
+def entry_listing_text(proc):
+    """第一段帮助（入口清单）的文本：同上（这一页的形状住在 `listing_reading` 的那几个参数里）。"""
+    require_well_formed([listing_reading(proc, ENTRIES_HEADING, "%s --help" % ENTRY_PROGRAM,
+                                        ENTRIES_CLOSING_NOTE)])
+    return proc.stdout or ""

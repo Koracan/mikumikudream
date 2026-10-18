@@ -41,6 +41,9 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 from test_59_window_wiring import gui_environment  # noqa: E402
+#   读一页帮助**先问它成形了没有**（唯一实现住在 tests/api_json_support.py）：短了一截的读数在那一步
+#   具名抛出，于是下面那些「帮助里没有这一串」说到的只可能是产品。
+from api_json_support import operator_listing_text  # noqa: E402
 
 import tmp_root
 
@@ -317,8 +320,11 @@ class TheOldFaceIsGoneTest(unittest.TestCase):
         self.assertIn("python_module", self.payload)
 
     def test_the_help_does_not_offer_the_old_namespace(self):
-        self.assertNotIn("mmdm.session", self.help.stdout + self.help.stderr)
-        self.assertNotIn("session." + "state", self.help.stdout)
+        #   这一页先证明自己成形（唯一实现住在 tests/api_json_support.py）：一份短清单会让下面两句
+        #   「不在」白白变绿 —— 读少了字节不是证据。
+        page = operator_listing_text(self.help)
+        self.assertNotIn("mmdm.session", page + self.help.stderr)
+        self.assertNotIn("session." + "state", page)
 
     def test_the_python_front_end_has_no_session_namespace(self):
         facts = self.readings(self.entry)

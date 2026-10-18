@@ -163,7 +163,12 @@ def block_after(text, heading):
 
 
 def listed_entries(help_stdout):
-    """--help 的入口清单：{入口名: 那一句人话}。名字一行、说明在它下一行；多一行少一行都要看得见。"""
+    """--help 的入口清单：{入口名: 那一句人话}。名字一行、说明在它下一行；多一行少一行都要看得见。
+
+    交进来的文本必须是**已经证明过成形**的那一份（tests/api_json_support.py 的 `entry_listing_text`）：
+    这一份只把文本读成表，它分不开「产品少列了一个入口」与「这一趟读少了字节」—— 少了说明行时它把名字
+    收下、把那句人话留空，于是那一页看起来仍然是一份清单。
+    """
     rows = block_after(help_stdout, LIST_HEADING)
     out = {}
     current = None
@@ -186,7 +191,11 @@ def listed_entries(help_stdout):
 
 
 def rendered_params(entry_help):
-    """--help <入口> 渲染出来的参数名集合（声明为空的入口渲染出 '(none)'，那也是一个读数）。"""
+    """--help <入口> 渲染出来的参数名集合（声明为空的入口渲染出 '(none)'，那也是一个读数）。
+
+    与 `listed_entries` 同一条约定：交进来的文本必须是**已经证明过成形**的那一份（`entry_page_text`），
+    否则「这一页少了一行」在这里读起来与「产品没渲染那个参数」一模一样。
+    """
     out = []
     for line in block_after(entry_help, PARAMS_HEADING):
         match = PARAM_ROW.match(line)

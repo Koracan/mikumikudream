@@ -19,6 +19,9 @@ for _extra in (HERE, TOOLS):
 import hashing  # noqa: E402
 from test_59_window_wiring import account_line_of  # noqa: E402 —— 那一行账落在哪一列（唯一一张逐 op 表）
 from test_13_gui_shell import gui_environment  # noqa: E402
+#   读一页帮助**先问它成形了没有**（唯一实现住在 tests/api_json_support.py）：短了一截的读数在那一步
+#   具名抛出，于是下面那些「帮助里没有这一串」说到的只可能是产品。
+from api_json_support import entry_listing_text, entry_page_text  # noqa: E402
 
 import tmp_root
 
@@ -654,9 +657,11 @@ class ContractTest(ProbeCase):
         proc = run_gui("--help", "window_probe")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
+        #   这一页先证明自己成形：短读在那一步具名抛出，于是下面那一句「不在」不会因为少读了字节而变绿。
+        page = entry_page_text(proc, "window_probe")
         for word in ("--shot", "not a judgement"):
-            self.assertIn(word, blob, blob)
-        listed = run_gui("--help").stdout
+            self.assertIn(word, page, blob)
+        listed = entry_listing_text(run_gui("--help"))
         self.assertNotIn("window_probe", listed, listed)
 
 

@@ -14,6 +14,9 @@ if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
 
 import hashing  # noqa: E402
+#   读一页帮助**先问它成形了没有**（唯一实现住在 tests/api_json_support.py）：短了一截的读数在那一步
+#   具名抛出，于是下面那些「清单里没有某个名字」说到的只可能是产品。
+from api_json_support import operator_listing_text  # noqa: E402
 
 import tmp_root
 
@@ -192,8 +195,10 @@ class OperatorDualPathTest(unittest.TestCase):
     def test_the_three_operators_are_all_in_the_cli_registry(self):
         helped = run_mmdm("--help")
         self.assertEqual(helped.returncode, 0, helped.stdout + helped.stderr)
+        #   这一页先证明自己成形（唯一实现住在 tests/api_json_support.py）：短读在那一步具名抛出。
+        listing = operator_listing_text(helped)
         for name in ("fk_to_ik", "ik_takeover", "collapse"):
-            self.assertIn(name, helped.stdout, "the operator table of --help does not list %s" % name)
+            self.assertIn(name, listing, "the operator table of --help does not list %s" % name)
 
 
 class FailureCodeParityTest(unittest.TestCase):

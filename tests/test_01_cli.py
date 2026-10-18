@@ -4,6 +4,9 @@ import subprocess
 import unittest
 
 import tmp_root
+#   读一页帮助**先问它成形了没有**（唯一实现住在 tests/api_json_support.py）：短了一截的读数在那一步
+#   具名抛出，于是下面那些「清单里没有某个名字」说到的只可能是产品。
+from api_json_support import operator_listing_text
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build", "mmdm.exe")
@@ -61,9 +64,11 @@ class HelpTest(unittest.TestCase):
     def test_help_exits_zero_and_lists_version(self):
         p = run_mmdm("--help")
         self.assertEqual(p.returncode, 0, "stderr=%r" % p.stderr)
-        self.assertIn("usage", p.stdout)
-        self.assertIn("version", p.stdout)
-        self.assertIn("physics_selftest", p.stdout)
+        #   这一页先证明自己成形（唯一实现住在 tests/api_json_support.py）：短读在那一步具名抛出。
+        listing = operator_listing_text(p)
+        self.assertIn("usage", listing)
+        self.assertIn("version", listing)
+        self.assertIn("physics_selftest", listing)
 
 
 class ArgumentErrorTest(unittest.TestCase):

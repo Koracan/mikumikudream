@@ -40,6 +40,9 @@ if HERE not in sys.path:
 
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 from ground_truth import require_lamb, require_miku  # noqa: E402
+#   读一页帮助**先问它成形了没有**（唯一实现住在 tests/api_json_support.py）：短了一截的读数在那一步
+#   具名抛出，于是下面那些「这一页没渲染那一行」说到的只可能是产品。
+from api_json_support import entry_page_text  # noqa: E402
 
 import tmp_root  # noqa: E402
 
@@ -448,7 +451,8 @@ class TheTwoFamiliesDeclareTheSameRowTest(unittest.TestCase):
             if proc.returncode != 0:
                 raise AssertionError("mmdm_gui --help %s is not green (rc=%d): %s"
                                      % (name, proc.returncode, fold(text_of(proc))))
-            cls.help[name] = proc.stdout
+            #   这一页先证明自己成形：短读在这一步具名抛出（这一格记「这一次判不了」），不判产品。
+            cls.help[name] = entry_page_text(proc, name)
         cls.reference_row = param_row(cls.help[TIMELINE_ENTRY], PARAMETER)
         if not cls.reference_row:
             raise AssertionError("the entry %r renders no --%s row at all: %s"

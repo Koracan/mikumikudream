@@ -21,6 +21,9 @@ if TOOLS not in sys.path:
 import hashing  # noqa: E402
 
 import dsh_root  # noqa: E402
+#   读一页帮助**先问它成形了没有**（唯一实现住在 tests/api_json_support.py）：短了一截的读数在那一步
+#   具名抛出，于是下面那些「帮助里没有这一串」说到的只可能是产品。
+from api_json_support import entry_listing_text, entry_page_text  # noqa: E402
 
 import tmp_root
 
@@ -879,20 +882,23 @@ class HelpPinsTest(unittest.TestCase):
         proc = run_gui("--help")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
+        #   这一页先证明自己成形：短读在那一步具名抛出 —— 否则一份短清单会让下面的「不在」全绿。
+        first_stage = entry_listing_text(proc)
         for legacy in ("--screenshot ", "--screenshot-size WxH", "--rhi-probe", "--viewport-dump"):
-            self.assertNotIn(legacy, proc.stdout,
+            self.assertNotIn(legacy, first_stage,
                              "the first stage of the help still carries that old-shape sentence %r (nothing parses it any more)" % legacy)
         for entry in ("screenshot", "timeline_window", "viewport_render", "gizmo_window"):
-            self.assertIn(entry, proc.stdout, "the list in the first stage of the help is missing the entry %r" % entry)
+            self.assertIn(entry, first_stage, "the list in the first stage of the help is missing the entry %r" % entry)
 
     def test_the_screenshot_entry_help_names_its_declared_parameters(self):
         proc = run_gui("--help", "screenshot")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
+        page = entry_page_text(proc, "screenshot")
         for param in ("--output", "--size"):
-            self.assertIn(param, proc.stdout,
+            self.assertIn(param, page,
                           "the help of the screenshot entry does not name its argument %r:\n%s" % (param, blob))
-        self.assertIn("required", proc.stdout, "the required one has to be marked:\n%s" % blob)
+        self.assertIn("required", page, "the required one has to be marked:\n%s" % blob)
 
 
 

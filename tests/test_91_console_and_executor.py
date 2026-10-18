@@ -36,6 +36,9 @@ if HERE not in sys.path:
 
 from test_59_window_wiring import gui_environment  # noqa: E402
 from test_13_gui_shell import launch_key, produces_product, SAME_COMMAND  # noqa: E402
+#   读一页帮助**先问它成形了没有**（唯一实现住在 tests/api_json_support.py）：短了一截的读数在那一步
+#   具名抛出，于是下面那些「帮助里没有这一串」说到的只可能是产品。
+from api_json_support import entry_listing_text, entry_page_text  # noqa: E402
 
 import tmp_root
 
@@ -951,13 +954,14 @@ class TheCodeFeedingVerbLivesBehindTheInternalEntryTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.probe_help = run_gui("--help", "window_probe")
-        cls.listing = run_gui("--help").stdout
+        cls.listing = entry_listing_text(run_gui("--help"))
 
     def test_the_owning_internal_entry_documents_the_verb(self):
         self.assertEqual(self.probe_help.returncode, 0, text_of(self.probe_help))
-        self.assertIn(CONSOLE_VERB, self.probe_help.stdout,
+        page = entry_page_text(self.probe_help, "window_probe")
+        self.assertIn(CONSOLE_VERB, page,
                       "window_probe's own help does not register %r (a new op shows up there): %s"
-                      % (CONSOLE_VERB, fold(self.probe_help.stdout)))
+                      % (CONSOLE_VERB, fold(page)))
 
     def test_no_visible_entry_help_holds_the_verb(self):
         self.assertNotIn(CONSOLE_VERB, self.listing,
@@ -965,7 +969,7 @@ class TheCodeFeedingVerbLivesBehindTheInternalEntryTest(unittest.TestCase):
         for entry in ("python", "screenshot", "timeline_window", "viewport_render",
                      "gizmo_window", "version"):
             with self.subTest(entry=entry):
-                table = run_gui("--help", entry).stdout
+                table = entry_page_text(run_gui("--help", entry), entry)
                 self.assertNotIn(CONSOLE_VERB, table,
                                  "%r appears in the help of the visible entry %r: %s"
                                  % (CONSOLE_VERB, entry, fold(table)))

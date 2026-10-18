@@ -85,6 +85,9 @@ for _path in (HERE, TOOLS):
 from run_all import block  # noqa: E402 —— 块声明的唯一入口（ADR-0027：声明住在模块源码里）
 import process_identity  # noqa: E402 —— 收尾那一条路（按身份收；只有这一处实现）
 import tmp_root  # noqa: E402 —— 本模块的临时落点（build/test-tmp/，只有这一处实现）
+#   读一页帮助**先问它成形了没有**（唯一实现住在 tests/api_json_support.py）：短了一截的读数在那一步
+#   具名抛出，于是下面那些「帮助里没有这一行」说到的只可能是产品。
+from api_json_support import operator_listing_text  # noqa: E402
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 #: 本模块那些数据根住哪里（一条臂一个子目录）。
 TMP = tmp_root.tmp_dir("t133-windowless-host")
@@ -1137,7 +1140,8 @@ class TheGestureIsNotAnOperatorTest(unittest.TestCase):
         self.assertEqual(self.help_proc.returncode, 0,
                          "mmdm --help is not green: rc=%d stderr=%r"
                          % (self.help_proc.returncode, fold(self.help_proc.stderr)))
-        lines = [line for line in self.help_proc.stdout.splitlines()
+        listing = operator_listing_text(self.help_proc)
+        lines = [line for line in listing.splitlines()
                  if line.strip().startswith("mmdm --session")]
         self.assertGreaterEqual(len(lines), 2,
                                 "--help carries %d 'mmdm --session' lines: the new gesture has to show up "

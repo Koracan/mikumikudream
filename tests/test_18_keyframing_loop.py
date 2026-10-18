@@ -22,6 +22,9 @@ import hashing  # noqa: E402
 
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 from ground_truth import require_miku  # noqa: E402
+#   读一页帮助**先问它成形了没有**（唯一实现住在 tests/api_json_support.py）：短了一截的读数在那一步
+#   具名抛出，于是下面那些「帮助里少了某一串」说到的只可能是产品。
+from api_json_support import entry_page_text  # noqa: E402
 
 import tmp_root
 
@@ -512,9 +515,10 @@ class WindowModeTest(unittest.TestCase):
         proc = run_gui("--help", "gizmo_window")
         text = dump_text(proc)
         self.assertEqual(proc.returncode, 0, text)
+        page = entry_page_text(proc, "gizmo_window")
         for needle in ("gizmo_window", "--shot", "--shot-before", "--op", "hit:", "grab:",
                        "keypose:<bone>", "translate|rotate"):
-            self.assertIn(needle, text, "the --help of gizmo_window is missing %r" % needle)
+            self.assertIn(needle, page, "the --help of gizmo_window is missing %r" % needle)
 
     def test_smoke_contract_is_untouched(self):
         proc = run_gui("--smoke-test")

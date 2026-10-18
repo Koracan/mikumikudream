@@ -18,6 +18,9 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
+#   读一页帮助**先问它成形了没有**（唯一实现住在 tests/api_json_support.py）：短了一截的读数在那一步
+#   具名抛出，于是下面那些「帮助里没有这一串」说到的只可能是产品。
+from api_json_support import entry_listing_text, entry_page_text, operator_page_text  # noqa: E402
 
 import tmp_root
 
@@ -482,7 +485,7 @@ class ViewportRenderModeTest(unittest.TestCase):
         #   参数表由 "--help <入口>" 给；旧的三个 flag 拼写不再是入口名。
         proc = run_gui("--help")
         self.assertEqual(proc.returncode, 0, text_of(proc))
-        listing = proc.stdout.split("entries:")[1]
+        listing = entry_listing_text(proc).split("entries:")[1]
         self.assertIn("viewport_render", listing,
                       "the --help entry listing has no viewport rendering entry:\n%s" % listing)
         for retired in ("viewport_dump", "rhi_probe"):
@@ -496,15 +499,17 @@ class ViewportRenderModeTest(unittest.TestCase):
                                               "opengl", "null"))):
             rendered = run_gui("--help", entry)
             self.assertEqual(rendered.returncode, 0, text_of(rendered))
+            page = entry_page_text(rendered, entry)
             for needle in needles:
-                self.assertIn(needle, rendered.stdout,
-                              "--help %s is missing %s:\n%s" % (entry, needle, rendered.stdout))
+                self.assertIn(needle, page,
+                              "--help %s is missing %s:\n%s" % (entry, needle, page))
         operator = run_cli("--help", "viewport_dump")
         self.assertEqual(operator.returncode, 0, text_of(operator))
+        operator_page = operator_page_text(operator, "viewport_dump")
         for needle in ("--output", "--model", "--instances", "--viewport-size", "--backend",
                        "1:t=12,0,0"):
-            self.assertIn(needle, operator.stdout,
-                          "the operator's own --help is missing %s:\n%s" % (needle, operator.stdout))
+            self.assertIn(needle, operator_page,
+                          "the operator's own --help is missing %s:\n%s" % (needle, operator_page))
 
     def test_shell_contract_is_unchanged_the_smoke_test_is_still_green(self):
         proc = run_gui("--smoke-test")

@@ -32,6 +32,9 @@ from test_59_window_wiring import gui_environment, run_raw as run_gui, text_of  
 from test_14_viewport import run_cli  # noqa: E402   —— 那三条读数住在命令行那个程序（不链 Qt，不占窗口冷启）
 from test_87_gui_entries import (  # noqa: E402
     GROUP_CALL, GROUP_DECLARATION, PARAM_DECL_ROW, block_after, read_declaration, read_group)
+#   读一页帮助**先问它成形了没有**（唯一实现住在 tests/api_json_support.py）：短了一截的读数在那一步
+#   具名抛出，于是本模块读到的「少了一行」只可能是产品。
+from api_json_support import entry_listing_text, entry_page_text, operator_page_text  # noqa: E402
 
 import tmp_root
 
@@ -247,11 +250,19 @@ def splices_by_entry(path=DECLARATION):
 RENDERED = {}
 
 
+def declared_params_of(entry):
+    """声明表里那个入口的那一份参数名（成形检查的刻度：声明了参数而这一页一行都没有）。"""
+    for name, _visibility, params in read_declaration():
+        if name == entry:
+            return params
+    return []
+
+
 def rendered_table(name):
     if name not in RENDERED:
         proc = run_gui("--help", name)
         assert proc.returncode == 0, "cannot render the --help of %s: %s" % (name, proc.stderr)
-        RENDERED[name] = rendered_param_lines(proc.stdout)
+        RENDERED[name] = rendered_param_lines(entry_page_text(proc, name, declared_params_of(name)))
     return RENDERED[name]
 
 
@@ -751,6 +762,7 @@ class TheEntriesRefuseWhatTheyDoNotDeclareTest(unittest.TestCase):
             self.assertEqual(help_text.returncode, 0,
                              "%s is a first-class entry, yet --help cannot produce its table: %s"
                              % (name, help_text.stderr))
+        entry_listing_text(listed)  # 这一页先证明自己成形（短读具名抛出，不说产品）
         listing = text_of(listed)   # 折成一行：整屏帮助进失败理由会把点名的那一句盖掉
         for internal in ("timeline_probe",):
             self.assertNotIn(internal, listing,
@@ -768,7 +780,7 @@ class TheEntriesRefuseWhatTheyDoNotDeclareTest(unittest.TestCase):
         self.assertEqual(named.returncode, 0,
                          "the command line cannot name that reading any more (it is an operator there): %s"
                          % text_of(named))
-        self.assertIn("--output", named.stdout,
+        self.assertIn("--output", operator_page_text(named, "timeline_dump"),
                       "the operator's own parameter table does not render: %s" % text_of(named))
 
 
@@ -810,7 +822,7 @@ class TheReadingsDeclareTheSameTiersTest(unittest.TestCase):
         for name in READINGS:
             proc = run_cli("--help", name)
             assert proc.returncode == 0, "cannot render the --help of the reading %s: %s" % (name, text_of(proc))
-            cls.tables[name] = rendered_param_lines(proc.stdout)
+            cls.tables[name] = rendered_param_lines(operator_page_text(proc, name))
         cls.declared = {name: set(cls.tables[name]) for name in READINGS}
 
     def holds_of(self, declared, name, tier):

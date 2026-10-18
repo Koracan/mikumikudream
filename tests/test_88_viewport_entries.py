@@ -39,6 +39,9 @@ from test_87_gui_entries import (  # noqa: E402
     fold,
     read_declaration,
 )
+#   读一页帮助**先问它成形了没有**（唯一实现住在 tests/api_json_support.py）：短了一截的读数在那一步
+#   具名抛出，于是本模块读到的「少了一行」只可能是产品。
+from api_json_support import entry_page_text, operator_page_text  # noqa: E402
 
 import tmp_root
 
@@ -155,7 +158,7 @@ class TheRenderedTableIsTheDeclaredOneTest(unittest.TestCase):
             proc = run_gui("--help", name)
             if proc.returncode != 0:
                 raise AssertionError("--help %s must render: %s" % (name, fold(proc.stdout + proc.stderr)))
-            cls.tables[name] = rendered_table(proc.stdout)
+            cls.tables[name] = rendered_table(entry_page_text(proc, name, declared_of(name)))
 
     def test_every_entry_renders_exactly_what_it_declares(self):
         for name in ENTRIES:
@@ -202,8 +205,8 @@ class TheViewportParamGroupIsOneDeclarationTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         os.makedirs(TMP, exist_ok=True)
-        cls.dump = rendered_table(run_cli("--help", DUMP).stdout)
-        cls.render = rendered_table(run_gui("--help", RENDER).stdout)
+        cls.dump = rendered_table(operator_page_text(run_cli("--help", DUMP), DUMP))
+        cls.render = rendered_table(entry_page_text(run_gui("--help", RENDER), RENDER, declared_of(RENDER)))
 
     @staticmethod
     def state(row):
@@ -268,11 +271,12 @@ class TheBackendNameSetIsTheOneInTheCodeTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.help = run_gui("--help", PROBE)
+        cls.text = entry_page_text(cls.help, PROBE, declared_of(PROBE))
         cls.accepted = accepted_backend_names()
 
     def test_the_help_renders_exactly_the_accepted_set(self):
         self.assertEqual(self.help.returncode, 0, fold(self.help.stdout + self.help.stderr))
-        rendered = rendered_backend_names(self.help.stdout)
+        rendered = rendered_backend_names(self.text)
         problems = set_problems(self.accepted, rendered, "the \"which backends are accepted\" column of the rhi_probe help")
         self.assertEqual(problems, [], "%s" % problems)
 
@@ -281,7 +285,7 @@ class TheBackendNameSetIsTheOneInTheCodeTest(unittest.TestCase):
                                 "only %d backend names were read out of the code, the scan fell behind" % len(self.accepted))
 
     def test_dropping_one_accepted_name_from_the_help_is_red_and_names_it(self):
-        rendered = rendered_backend_names(self.help.stdout)
+        rendered = rendered_backend_names(self.text)
         for victim in rendered:
             trimmed = [name for name in rendered if name != victim]
             problems = set_problems(self.accepted, trimmed, "the accepted set (with %r dropped)" % victim)
@@ -307,7 +311,7 @@ class TheBackendNameSetIsTheOneInTheCodeTest(unittest.TestCase):
 
     def test_a_misspelling_in_the_help_would_be_visible_to_the_reader(self):
         #   正控：接受的那一列里**没有**写错的名字；反证：把它塞进去，这一列与代码那一列就不相等了。
-        rendered = rendered_backend_names(self.help.stdout)
+        rendered = rendered_backend_names(self.text)
         self.assertNotIn("d3d99", rendered)
         problems = set_problems(self.accepted, rendered + ["d3d99"], "the accepted set (one name too many)")
         self.assertTrue(problems)

@@ -19,6 +19,9 @@ if HERE not in sys.path:
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 from ground_truth import require_miku  # noqa: E402
 from not_judged import NotJudged  # noqa: E402
+#   读一页帮助**先问它成形了没有**（唯一实现住在 tests/api_json_support.py）：短了一截的读数在那一步
+#   具名抛出（这一格记「这一次判不了」），于是下面那些「帮助里少了某一串字节」说到的只可能是产品。
+from api_json_support import entry_page_text, operator_page_text  # noqa: E402
 
 import tmp_root
 
@@ -795,9 +798,15 @@ SYNTAX_TAIL = "); nothing was done"
 
 
 def entry_help(name):
-    """那个形态自己的参数表：算子面走命令行那个程序，入口走窗口那个程序（两段帮助都是真跑出来的）。"""
+    """那个形态自己的参数表：算子面走命令行那个程序，入口走窗口那个程序（两段帮助都是真跑出来的）。
+
+    读数交给判据之前先问**这一页自己**成形了没有：短了一截的读数在这一步具名抛出一条
+    NotJudged，于是本模块那些「帮助里少了某一串字节」说到的只可能是产品。
+    """
     proc = run_cli("--help", name) if name == OPERATOR else run_gui("--help", name)
-    return proc, proc.stdout or ""
+    if name == OPERATOR:
+        return proc, operator_page_text(proc, name)
+    return proc, entry_page_text(proc, name)
 
 
 def op_grammar_row(help_text):
