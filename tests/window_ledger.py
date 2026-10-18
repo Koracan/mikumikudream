@@ -151,7 +151,7 @@ WINDOW_COLD_START_BUDGETS = {
         " help off --help, and the mcp side off the wrapper's own usage line plus two runs that never"
         " reach a port (both of those verbs are gone, so they are refused before any request is sent)"),
     "test_89_session_source_group": (35, "the session source parameter group on the window side: byte-identical commands share one window; the probes with real fixtures get one each. The three readings' own parameter tables (and their no---model verdicts) are read on the command line program's operators, which cost no window"),
-    "test_130_quit_with_save_prompt": (9, "the quit prompt and the one built-in script both entrances use:"
+    "test_130_quit_with_save_prompt": (8, "the quit prompt and the one built-in script both entrances use:"
         " eight mmdm_gui.exe launches, and no two of them can share a window. ONE window probe drives the whole"
         " menu path -- a clean quit (asked about nothing, with an answer queue that cannot answer anything),"
         " then the edit that makes the session dirty, then the three branches one after another (save: the script"
@@ -169,10 +169,11 @@ WINDOW_COLD_START_BUDGETS = {
         " has to hold the window open. ONE more is the question that CANNOT BE ASKED (nothing unsaved -> no:"
         " unsaved changes plus an unarmed answer queue under the offscreen shell): that run is a NAMED refusal"
         " AND it has to finish at all (a modal exec() under a headless platform never returns, so 'this run"
-        " ended' is the reading for 'not one modal was built offscreen'). The last FOUR are the counter-proofs,"
-        " one launch each, because every injection ($MMDM_QUIT_PROMPT / $MMDM_QUIT_SAVE_ENTRANCE /"
-        " $MMDM_SESSION_DIRTY) is read from the environment once when the process starts: drop the question,"
-        " send the save branch round the script, fold the save point to always-clean, fold it to always-dirty."
+        " ended' is the reading for 'not one modal was built offscreen'). The last THREE are the counter-proofs,"
+        " one launch each, because every injection ($MMDM_QUIT_PROMPT / $MMDM_SESSION_DIRTY) is read from the"
+        " environment once when the process starts: drop the question, fold the save point to always-clean, fold"
+        " it to always-dirty. (There were four: the one that sent the save branch round the script is gone with"
+        " ticket 07 -- an interface-layer call of the session's own save does not compile any more.)"
         " Every other counter-proof of this module is the same judging functions fed doctored readings and"
         " starts no window at all. The reachability reading of the modal branch -- which read the guard and the"
         " one source of truth in the sources, with four counter-proof arms patching a copy and starting no"
@@ -493,7 +494,7 @@ WINDOW_HOST_REASONS = {
     "test_127_the_answer_says_it_refused": "[window-run] four launches and no two of them can share a window: one offscreen window of that program runs the whole string as scripts, two arms are the same program started with $MMDM_OPERATOR_ANSWER_REFUSAL (read once when the process starts, so each value needs a launch of its own), and the fourth is its script entry, whose refusal escapes as the process code - a process code is only readable from an entry of its own",
     "test_128_two_python_exports": "[window-run] five mmdm_gui.exe launches (the machine-readable exit, the script entry in a working directory, the same exit again under a platform name Qt cannot initialise, and one that really does build a window): the object under test is the window program's python export",
     "test_129_one_name_two_paths": "[window-run] four launches: two are the window program's script entry (one runs both faces in one session, one carries the pin's counter-proof switch), one is a window probe that drives the console front end's own invoke, and one is an offscreen window of that program whose port answers run_operator on both paths",
-    "test_130_quit_with_save_prompt": "[window-run] the quit prompt is a modal inside a real window and the menu row is what triggers the built-in script: each of the nine launches reads one step of that one session's own history",
+    "test_130_quit_with_save_prompt": "[window-run] the quit prompt is a modal inside a real window and the menu row is what triggers the built-in script: each of the eight launches reads one step of that one session's own history",
     "test_131_the_old_face_is_deleted": "[window-run] three launches and no two of them can share a window: the script entry runs the probe (one refusal per name of the declaration table), a window probe feeds the same probe to the console front end, and one offscreen window of that program runs it as a run_script. Everything else starts no window at all: the machine-readable exit is read off --api-json and the help off --help",
     "test_144_the_cursor_parks_on_the_old_frame_or_the_named_one": "[window-run] the reading is the window program's own probe rows: the cursor after an op comes off the [STEP] line the probe prints once that op has returned, and the frame the answer named comes off the [PIXEL-OF] line printed right after it - the object under test is that string of ops as that program runs it (a host with no window answers an operator face, not this string), and every counter-proof of the module is arithmetic over those readings",
     "test_132_typed_operator_parameters": "[window-run] two launches: one offscreen window of that program answers the ill-shaped value on both execution paths, and its script entry carries a refusal that escapes as the process code - that entry is a process of its own, and its code cannot be read off the port's window",

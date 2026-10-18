@@ -27,24 +27,25 @@
   反证（四条，各拆一处 —— 拆闸 / 把闸反过来 / 把模态建在闸前面 / 让那一处判断永远说有窗口，
   外加一条：在别处再写一份平台判断）每一条都必须红并点名自己拆的那一处。
 
-反证（四条行为，各起一次窗口 —— 注入是进程启动时读一次的，所以每一支都要自己的那一台）：
+反证（三条行为，各起一次窗口 —— 注入是进程启动时读一次的，所以每一支都要自己的那一台）：
 
 * $MMDM_QUIT_PROMPT=off：把"问一次"那一下摘掉（这一票之前的样子）⇒ 判"有改动 ⇒ 问一次"的那条必须红并点名 asked。
-* $MMDM_QUIT_SAVE_ENTRANCE=operator：保存支绕开那条脚本、界面层直接调会话 ⇒ 判"两个入口同一条脚本"的那条必须红并点名两个名字。
 * $MMDM_SESSION_DIRTY=off：把保存点算成"永远干净"（危险的那一头）⇒ 判"改动之后算脏"与"有改动 ⇒ 问一次"的两条必须红并点名那一格。
 * $MMDM_SESSION_DIRTY=on：把保存点算成"永远脏"⇒ 判"装载之后不算脏"的那条必须红并点名那一格。
 
 另外几条反证**不另起窗口**：把同一组判据函数喂上动过手脚的读数（把 branch 换成另一支、把 asked 折成 0、
 把 landed 换成另一条脚本），它们必须红并点名（见 QuitReadingCanGoRedTest）。
 """
-# WINDOW-MODULE: 本模块起窗口进程（**九**次），所以它在 tests/window_ledger.py 的
-#   WINDOW_COLD_START_BUDGETS 里有一笔预算（那一笔里逐条写了这九次各买什么）：菜单那条路一次
+# WINDOW-MODULE: 本模块起窗口进程（**八**次），所以它在 tests/window_ledger.py 的
+#   WINDOW_COLD_START_BUDGETS 里有一笔预算（那一笔里逐条写了这八次各买什么）：菜单那条路一次
 #   （干净不问 / 有改动问一次的 save、discard、cancel 三支 / 存回原处 / 保存点那一格的三次读数，
 #   全在**同一台**窗口上按顺序读 —— 每一条都要求是同一个会话上前后发生的事）、关窗那条路两次
 #   （取消与不保存各一次、干净时不问一次；"关窗真的把窗口关掉了吗"是**活控件读数**，所以每一条要
 #   自己的那一次关闭事件）、保存失败那一次（窗口留下）、问不出口那一次（离屏 + 没装队列：具名拒绝，
-#   而"这一跑跑得完"就是"没有模态"的读数）、四条行为反证各一次（注入是启动时读一次的，谁也搭不了
+#   而"这一跑跑得完"就是"没有模态"的读数）、三条行为反证各一次（注入是启动时读一次的，谁也搭不了
 #   谁的车）。结构那一条（模态那一支的可达性）一个窗口都不起。
+#   票 07 之后"保存支绕开那条脚本直接调会话保存"那条注入没有了：界面层够不到会话操作（那一条反证搬到
+#   了编译期，见 tests/test_148），所以这里少一台窗口。
 import os
 import re
 import sys
@@ -625,26 +626,6 @@ class TheCounterProofTest(unittest.TestCase):
                                   " => it cannot tell 'it asks once' from 'it never asks'")
         joined = "\n".join(problems)
         self.assertIn("asked", joined, "when it goes red it has to name the cell that moved: %s" % joined)
-
-    def test_the_second_entrance_turns_that_criterion_red_and_names_both_names(self):
-        target = work("counter-proof-saved.project.json")
-        proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION, *EDIT_OPS,
-                         "trigger:" + QUIT_ROW,
-                         env={"MMDM_QUIT_SAVE_ENTRANCE": "operator",
-                              "MMDM_FILE_DIALOG_ANSWERS": SAVE + ";" + target})
-        blob = text_of(proc)
-        print("[T130] $MMDM_QUIT_SAVE_ENTRANCE=operator -> %s" % fold(blob, 700))
-        reading = quit_readings(proc).get(4)
-        self.assertIsNotNone(reading, blob)
-        menu_target = self.menu_target(proc)
-        problems = landed_problems("the save branch ($MMDM_QUIT_SAVE_ENTRANCE=operator)", reading, menu_target)
-        self.assertTrue(problems, "the save branch went round the built-in script and this criterion is still"
-                                  " green => 'the two entrances are one entry' is not judged")
-        joined = "\n".join(problems)
-        self.assertIn("save_project", joined,
-                      "when it goes red it has to name the entry it landed on: %s" % joined)
-        self.assertIn(menu_target, joined,
-                      "when it goes red it has to name the entry the menu row names: %s" % joined)
 
     def test_a_save_point_that_is_always_clean_turns_both_criteria_red_and_names_the_cell(self):
         proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION, *EDIT_OPS,

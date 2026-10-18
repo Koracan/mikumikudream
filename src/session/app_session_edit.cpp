@@ -211,9 +211,6 @@ AppOutcome AppSession::select_model(const std::string &action) {
 //
 AppOutcome AppSession::pick(float px, float py, const std::string &action) {
     AppOutcome outcome = begin("pick", action);
-    outcome.pick_attempted = true;
-    outcome.pick_px = px;
-    outcome.pick_py = py;
     if (session_ == nullptr || !gizmo_.has_session()) {
         outcome.status = "refused";
         outcome.message = "viewport pick (" + number_text(px) + ", " + number_text(py) +
@@ -248,14 +245,11 @@ AppOutcome AppSession::pick(float px, float py, const std::string &action) {
         return finish(std::move(outcome));
     }
     AppOutcome selected = select_index(result.bone, "pick", action, evidence);
-    selected.pick_attempted = true;
     selected.pick_hit = true;
     selected.pick_bone = result.bone;
     selected.pick_bone_name = result.bone_name;
     selected.pick_source = result.source;
     selected.pick_t = result.t;
-    selected.pick_px = px;
-    selected.pick_py = py;
     selected.pick_candidates = result.candidates;
     selected.pick_hits = result.hits;
     return selected;

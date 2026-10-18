@@ -311,12 +311,12 @@ AppOutcome run_the_script_row(AppSession& session, WindowSessionAccess& binding,
 //   流程只是它的读者（与状态文档、状态栏、脚本读到的是同一格）。
 
 //   判据的**反证开关**（测试注入，不是产品行为）：一条判据要能红，就得有一条"故意弄坏"的路径。
-//     * $MMDM_QUIT_PROMPT=off             —— 摘掉"问一次"那一下（有改动也直接关：那是"少了一步"的形状）；
-//     * $MMDM_QUIT_SAVE_ENTRANCE=operator —— 保存那一支**绕开**那条内置脚本、界面层直接调会话保存
-//       （"两个入口各调一条"就是这个形状：判据读的 landed 那一格会点到它）。
+//     * $MMDM_QUIT_PROMPT=off —— 摘掉"问一次"那一下（有改动也直接关：那是"少了一步"的形状）。
+//
+//   从前这里还有一条 "保存那一支绕开脚本、界面层直接调会话保存" 的注入（"两个入口各调一条"的坏形）。
+//   它没有了，不是被删掉的：会话操作不在会话对象的公共面上（app_session.h 那一处 friend 是唯一一条边），
+//   所以界面层写不出那一句 —— 那条反证从运行时挪到了编译期（tests/test_148 的反证一臂）。
 const char *const kQuitPromptEnv = "MMDM_QUIT_PROMPT";
-const char *const kQuitSaveEntranceEnv = "MMDM_QUIT_SAVE_ENTRANCE";
-const char *const kQuitSaveEntranceOperator = "operator";
 
 std::string injected_quit_switch(const char *name) {
     const char *value = std::getenv(name);
@@ -411,18 +411,11 @@ AppOutcome quit_the_window(AppSession &session, WindowSessionAccess &binding, co
         AppOutcome outcome;
         outcome.command = "quit";
         outcome.action = row.name;
-        if (injected_quit_switch(kQuitSaveEntranceEnv) == kQuitSaveEntranceOperator) {
-            //   反证开关：绕开那条脚本、界面层直接调会话保存（"两个入口各调一条"的坏形）。
-            step.landed = "operator:" + std::string(kSaveProjectScriptName);
-            const AppOutcome direct = session.save_project(state.project_path, row.name);
-            outcome.ok = direct.ok;
-            outcome.status = direct.status;
-            outcome.message = direct.message;
-        } else {
-            step.landed = "script:" + std::string(kSaveProjectScriptName);
-            const mmdm::ScriptReport report = run_builtin_script(kSaveProjectScriptName, binding);
-            fill_the_verdict_of_a_script(&outcome, report);
-        }
+        //   这一支**只有一个入口**：那条内置脚本。绕开它直接调会话保存的那条路写不出来（界面层够
+        //   不到会话操作），所以这里没有第二条支路可走。
+        step.landed = "script:" + std::string(kSaveProjectScriptName);
+        const mmdm::ScriptReport report = run_builtin_script(kSaveProjectScriptName, binding);
+        fill_the_verdict_of_a_script(&outcome, report);
         //   保存没成 ⇒ 窗口**留下**（那一支自己的 ok 就是那个判定）：一份没保存的改动不许被关掉。
         step.closes = outcome.ok;
         if (the_click_left_no_line(session, account_before, record_before)) {
