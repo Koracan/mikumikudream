@@ -1,18 +1,18 @@
-//   会话上那些动作里**只碰会话**的那半：**唯一**一份实现，两台宿主共用它。
+//   会话上那些动作的**唯一**一份实现（只碰会话的那一半），两台宿主共用它。
 //
 //   为什么要有这一处（会话的持有者是宿主，不必然是窗口）：会话动作那一族
 //   从前只有一份实现，而它住在界面层（那里同时有会话与窗口）—— 于是**没有窗口**的宿主（命令行点明
 //   "起会话"起的那一台）够不到它，会话面那几条算子在那台宿主上只能具名拒绝。分家之后：
 //
-//     * 只碰会话的那些行（装载 / 擦洗 / 编辑 / 撤销 / 导出 / 那几条读数…）住**这里**：会话库里，
+//     * 声明表里那些行（装载 / 擦洗 / 编辑 / 撤销 / 导出 / 那几条读数…）住**这里**：会话库里，
 //       一个 Qt 头都不带，窗口宿主与没有窗口的宿主读的是同一个 class；
-//     * 要宿主能力的那两行（读眼前那个窗口 / 把它写成 PNG）留界面层（gui/session_executor.cpp 的
-//       WindowSessionActions）：那一层是**它上面的装饰**，其余全部转交给这里 —— 于是"两处宿主各写
-//       一份"这种形状不存在，四条前端（命令行 / 窗口 / 控制端口 / 脚本出口）读到的都是这一份。
+//     * 要**真窗口**的那些（读眼前那个窗口 / 把它写成 PNG）不住这里 —— 它们压根不是会话上的事，
+//       名字与实现都住界面层（src/gui：session_executor.cpp 的 WindowSessionActions 与
+//       interface_layer_operators.cpp 那份清单）。这一层看不见窗口，所以它连"这一台有没有那种能力"
+//       都不问。
 //
-//   一句话的分界由**声明表**说：每一行的 SessionDeclRequirement（session/session_decls.h）。
-//   这一层要不了宿主能力，所以表里写着 NeedsHostCapability 的那几行在这里**具名拒绝**（同一句仍
-//   只有一处实现：operators/registry.h 的 missing_context_reason，缺窗口那一句）。
+//   一句话的分界由**声明表**说，而不是由这一层猜：表里没有这一行 ⇒ 按名字拒绝（session_decls.h 的
+//   find_session_decl 交 nullptr 时调用方自己说那一句）。
 #pragma once
 
 #include "operators/session_actions.h"   // mmdm::SessionActions：端口与算子面够到这一族的那个借用接口
@@ -69,25 +69,19 @@ std::string fold_line(const std::string& text);
 //   一条会话动作在**碰会话之前**就会给出的那些拒绝（空串 = 会跑）：形状 / 缺什么 / 这一刻做不做得了。
 //   一处实现、两个问法 —— 算子自己的上下文规则与实现本身都问它，所以"拒绝"也是 rc=2 且真的什么都没做，
 //   而不是跑完才发现判定否。session 可以为空（这个前端没有会话对象）。
-//
-//   the_host_has_the_capability = 问的**这一台宿主**有没有那种能力（要宿主能力的那几行要的是它）：
-//   没有界面层的宿主 = false，窗口宿主交它自己那一个事实（"眼前有一个真的、画得出来的窗口"）。
 std::string session_action_refusal(const AppSession* session, const SessionCaller& caller,
                                    const std::string& name,
                                    const std::vector<std::string>& positional,
-                                   const std::vector<std::pair<std::string, std::string>>& named,
-                                   bool the_host_has_the_capability);
+                                   const std::vector<std::pair<std::string, std::string>>& named);
 
-//   跑一条**只碰会话**的动作：结论 + 它自己产出的那份文档。要宿主能力的那两行不在这一条路上
-//   （它们在界面层那一侧，由那个窗口去做）；真送到这里来时按"缺那种能力"具名拒绝。
+//   跑一条会话动作：结论 + 它自己产出的那份文档。声明表里没有的名字在这里按名字拒绝。
 mmdm::SessionActionAnswer run_session_action(AppSession& session, const SessionCaller& caller,
                                              const std::string& name,
                                              const std::vector<std::string>& positional,
-                                             const std::vector<std::pair<std::string, std::string>>& named,
-                                             bool the_host_has_the_capability);
+                                             const std::vector<std::pair<std::string, std::string>>& named);
 
 //   会话那一侧的会话动作宿主：算子层的借用接口（mmdm::SessionActions）在**会话这一侧**的那一份实现。
-//   窗口宿主里也有一份它（界面层那一半是它上面的装饰，把不属于自己的那几行自己做完、其余转交给它）；
+//   窗口宿主里也有一份它（界面层那一半是它上面的装饰，把它自己那两条自己做完、其余转交给它）；
 //   没有界面层的宿主直接把这一份摆进上下文。
 //
 //   surface = 这一台宿主答这一族时自称的名字（"哪条前端在问"那一格；拒绝与那份文档都读它）。

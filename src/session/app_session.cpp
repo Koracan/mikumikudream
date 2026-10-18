@@ -928,10 +928,10 @@ namespace {
 //   这一条命令**真的动了会话**吗：会话账上那一行说的是会话真的发生过什么，所以这一问就是
 //   会话账与前端记录那条分界（唯一一处）。两侧都写出来，因为"谁动了会话"这件事没有第二处声明：
 //
-//     * 会话那一族名字（唯一那份声明表：session/session_decls.h）里 kind=Action 的行 ——
-//       除了答"眼前那个窗口"的那两条（window / screenshot 说的是窗口，不是会话）。表里没有
-//       会话名字的那些命令一律**不是**会话上的动作：点名才给的读数不碰会话，面板开关与帮助
-//       是窗口自己的事，控制台那一笔是执行器自己的账，探针那份上传账是窗口自己的读数…
+//     * 会话那一族名字（唯一那份声明表：session/session_decls.h）里 kind=Action 的行。
+//       表里没有会话名字的那些命令一律**不是**会话上的动作：点名才给的读数不碰会话，面板开关与帮助
+//       是窗口自己的事，控制台那一笔是执行器自己的账，探针那份上传账是窗口自己的读数、界面层那两条
+//       算子是它自己那份清单里的（operators/interface_layer_operators.h，那张表里没有它们）…
 //     * 没有会话名字、但**真的改了会话**的那几条前端入口（窗口那条输入路、参数组开一个会话、
 //       时间轴控件自己跑的那一拍）。它们写在这里，因为那一份声明表只收"会话那一族"的名字；
 //       为什么是这几条，写在每一条的注释里。切物理 profile 那一条**不在这一份里**：它是那张表
@@ -943,9 +943,8 @@ bool the_session_is_the_one_it_acts_on(const AppOutcome& outcome) {
     if (!outcome.ok) return false;   // 拒绝 / 跑了但判定否：什么都没做
     const mmdm::SessionDecl* row = mmdm::find_session_decl(outcome.command);
     if (row != nullptr) {
-        //   会话那一族：动作才算动过会话（读数与那一格计数不碰会话），答窗口那两条不算。
-        return row->kind == mmdm::SessionDeclKind::Action &&
-               row->context != mmdm::SessionDeclContext::Window;
+        //   会话那一族：动作才算动过会话（读数与那一格计数不碰会话）。
+        return row->kind == mmdm::SessionDeclKind::Action;
     }
     //   前端那几条**真的改了会话**的入口（没有会话名字 ⇒ 那张表里没有它们）：
     //     * pick          —— 视口里点一下选中一根骨（命中与"点空了清掉选择"都改会话的选择）；

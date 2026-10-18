@@ -69,7 +69,6 @@ CALLS = {
     "open_project": "path='no-such.json'",
     "save_project": "path=WORK",
     "export_baked_vmd": "path=WORK",
-    "screenshot": "path=WORK",
     "set_preview": "name='export'",
 }
 

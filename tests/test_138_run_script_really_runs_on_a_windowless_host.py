@@ -16,9 +16,10 @@
   这一条等了多久"的格子（pid / port / duration_ms / queue；它们**在**答案里，判据只是不比它们的值）。
   这一条是这一票的脊梁：两台宿主持有的是同一个 class，"两边一样"不是两处对齐出来的。
 * **③ 脚本里点到界面层那些能力**：那台宿主上 'import mmdm_gui' 这一步按**名**拒绝（说清这一版把
-  界面层拼进的是链它的那个前端），它后面那一句没跑（什么都没做）；要**宿主能力**的那条会话动作
-  （'window'）在脚本里也按名拒绝。而**请求本身成功**：exit_code=0、refused=false、脚本走到最后一行。
-  语义变了的那一处就是这里 —— 请求不再整条被拒，拒绝落在**那一条能力**上。
+  界面层拼进的是链它的那个前端），它后面那一句没跑（什么都没做）；而 'window' 那条算子在那一版
+  程序里**根本没有**：脚本点它得到的是注册表自己那句"没有这条算子"（不是"有，但这台没有那种能力"
+  —— 那一句是有界面层那一台说的，见 tests/test_135）。两处都由脚本自己接住，所以**请求本身成功**：
+  exit_code=0、refused=false、脚本走到最后一行 —— "这一条能力给不出"不等于"整条请求被拒"。
 * **④ kill 收得掉一段不合作的死循环**：那台宿主上的一段纯 Python 死循环把宿主那条线程卡住时，
   'kill' 当场（阈值沿用既有的 5 s 口径）答出并点名杀掉了哪一条；被打断的那段脚本带着 traceback 结束
   （rc=1，"跑了、判定否"）；杀完之后那条线程又答得出普通请求。**它的契约与退出码一个字不改**：
@@ -29,7 +30,8 @@
 
 * 正控：上面四条都取自一次真的 起 -> 问 -> 收（同一个宿主、同一个端口）；
 * 反证（纯函数那一层，不另起进程）：
-  - ③ 那一步：喂一份"那一步就是解释器自己那句 No module named"的读数 => 必须红并点名；
+  - ③ 那一步：喂一份"那一步就是解释器自己那句 No module named"的读数 => 必须红并点名；喂一份
+    "有界面层那一台那句缺窗口"的读数 => 同样红（两档的话不许互相冒充）；
   - ③ 整条请求：喂一份"整条被拒（rc=2）"的答案 => 必须红（那正是这一票拿掉的那道闸）；
   - ② 的比较器：把某两格的其中一格改掉 => 必须红并点名那一格；把跨进程那几格整格挖掉 => 同样红
     （否则"比掉了它们"这件事是空转）；
@@ -41,7 +43,8 @@
 * 窗口那两块的请求（widgets / window）在那台宿主的表里**根本没有**：tests/test_134 判；
 * 起 / 问 / 收那条手势自己的形状（父进程有界等待、那份端口文件、非 Qt 那些读数）：tests/test_133 判；
 * 那句话"全仓只写了一次"以及命令行脚本入口上那一次 import：tests/test_137 判（同一件事的另一面）；
-* 要宿主能力那两行在**四类前端**上同码同句：tests/test_135 与 tests/test_137 判。
+* 要真窗口的那两条在**四类前端**上的两档话（这一版没有它 / 这一台没有窗口）：tests/test_135 与
+  tests/test_137 判。
 """
 import json
 import os
@@ -80,6 +83,9 @@ SCRUB_TO = 6
 LAYER_MARK = "window layer"
 #: 解释器自己那句"这个名字不存在"：它与"这一版没有这一层"必须分得开。
 NOT_FOUND_MARK = "No module named"
+#: "这一版没有这条算子"与"这条算子缺一个窗口"两个标记（唯一一处：tests/test_135 那一族）。
+UNKNOWN_OPERATOR_MARK = windowless.UNKNOWN_OPERATOR_MARK
+MISSING_WINDOW_MARK = windowless.MISSING_WINDOW_MARK
 #: 那条会话动作的答复在 Python 那一侧带着那一行账的前缀（与 tests/test_127 / test_137 读的是同一个字）：
 #: 判据读的是**那句话本身**，前缀先剥掉。
 FAIL_MARK = "[FAIL] "
@@ -118,8 +124,10 @@ FULL_SCRIPT = OPEN_STEPS + READ_STEPS
 PRELUDE = OPEN_STEPS
 PRIMARY_SCRIPT = "import mmdm\n" + READ_STEPS
 
-#: ③那一跑的脚本：先在 import 那一步点界面层那个出口，再点一条要宿主能力的会话动作，最后一行照印 ——
-#: 两处都**当场**报出那一条能力自己的具名答复，脚本自己接住它们，所以这一段脚本本身跑到底。
+#: ③那一跑的脚本：先在 import 那一步点界面层那个出口，再点名要真窗口的那条算子，最后一行照印 ——
+#: 两处都**当场**报出那一条能力自己的答复，脚本自己接住它们，所以这一段脚本本身跑到底。
+#: 第二处接的是 `UnknownOperatorError`（它是个 KeyError）：那一版程序里这个名字**不在注册表里**，
+#: 而"有这条算子、但这台没有窗口"是**另一台**宿主说的话（tests/test_135 判那一句）。
 CAPABILITY_SCRIPT = ("import mmdm\n"
                      "print('START')\n"
                      "try:\n"
@@ -130,8 +138,8 @@ CAPABILITY_SCRIPT = ("import mmdm\n"
                      "try:\n"
                      "    mmdm.invoke_operator(%r)\n"
                      "    print('RAN %s')\n"
-                     "except mmdm.ContextRefusedError as exc:\n"
-                     "    print('ACTION_REFUSED %%s' %% exc)\n"
+                     "except mmdm.UnknownOperatorError as exc:\n"
+                     "    print('ACTION_ABSENT %%s' %% exc)\n"
                      "print('END')\n"
                      % (UI_MODULE, UI_MODULE, CAPABILITY_ACTION, CAPABILITY_ACTION))
 
@@ -271,7 +279,7 @@ def capability_problems(answer):
                            fold(answer.get("refusal") or answer.get("text") or "")))
     text = answer.get("text") or ""
     cells = [line.strip() for line in text.splitlines() if line.strip()]
-    for name in ("START", "END", "IMPORT_REFUSED", "ACTION_REFUSED"):
+    for name in ("START", "END", "IMPORT_REFUSED", "ACTION_ABSENT"):
         if not any(line == name or line.startswith(name + " ") for line in cells):
             problems.append("the script printed no %s line (the capability was not reached, or the"
                             " script did not go on): %s" % (name, fold(text)))
@@ -280,7 +288,7 @@ def capability_problems(answer):
             problems.append("the script printed %s: that step ran on a host that does not have that"
                             " layer (a refusal means nothing was done): %s" % (name, fold(text)))
     import_line = next((line for line in cells if line.startswith("IMPORT_REFUSED ")), "")
-    action_line = next((line for line in cells if line.startswith("ACTION_REFUSED ")), "")
+    action_line = next((line for line in cells if line.startswith("ACTION_ABSENT ")), "")
     if import_line:
         sentence = bare(import_line[len("IMPORT_REFUSED "):])
         if UI_MODULE not in sentence:
@@ -294,13 +302,17 @@ def capability_problems(answer):
                             " tell a misspelled name from 'this version has no such layer': %s"
                             % (NOT_FOUND_MARK, fold(sentence)))
     if action_line:
-        sentence = bare(action_line[len("ACTION_REFUSED "):])
-        if not sentence.startswith(CAPABILITY_ACTION + ":"):
-            problems.append("the action step's refusal does not name the action it refused: %s"
+        sentence = bare(action_line[len("ACTION_ABSENT "):])
+        #   那一版程序没有这个名字：那句话点的是"没有这条算子"，不是"缺一个窗口"。
+        if UNKNOWN_OPERATOR_MARK not in sentence:
+            problems.append("the action step does not say this version has no such operator: %s"
                             % fold(sentence))
-        if "window" not in sentence:
-            problems.append("the action step's refusal does not say what it is missing: %s"
+        if CAPABILITY_ACTION not in sentence:
+            problems.append("the action step's answer does not name the entry the script asked for: %s"
                             % fold(sentence))
+        if MISSING_WINDOW_MARK in sentence:
+            problems.append("the action step answered with the 'it needs a window' sentence, which is"
+                            " what a front end that HAS the interface layer says: %s" % fold(sentence))
     return problems
 
 
@@ -505,7 +517,7 @@ class TheSameScriptOnBothHostsTest(unittest.TestCase):
 
 
 class TheOneCapabilityIsRefusedByNameTest(unittest.TestCase):
-    """那台宿主上，脚本点到界面层那些能力：那**一条能力**按名拒绝、什么都没做；请求本身成功。"""
+    """那台宿主上：import 界面层那个出口按名拒绝，'window' 那条算子**不存在**；请求本身成功。"""
 
     @classmethod
     def setUpClass(cls):
@@ -551,6 +563,17 @@ class TheOneCapabilityIsRefusedByNameTest(unittest.TestCase):
         self.assertIn(LAYER_MARK, named)
         self.assertEqual(capability_problems(self.script), [],
                          "the control arm (this run's own reading) is red to begin with")
+
+    def test_a_sentence_from_the_other_band_is_red_too(self):
+        #   反证二：把"有界面层那一台"那句缺窗口贴到那一步上 ⇒ 必须红（两档的话不许互相冒充）。
+        sentence = ("window: refusing: this entry needs a window to run in and this call carries no"
+                    " interactive context at all (ctx == nullptr), so nothing was done")
+        broken = (self.script.get("text") or "").replace("ACTION_ABSENT ",
+                                                         "ACTION_ABSENT " + sentence + " // ")
+        problems = capability_problems(dict(self.script, text=broken))
+        self.assertTrue(problems, "the 'needs a window' sentence passed for 'this version has no such"
+                                  " operator'")
+        self.assertIn(MISSING_WINDOW_MARK, "\n".join(problems))
 
     def test_a_request_refused_as_a_whole_is_red(self):
         #   反证（那一票拿掉的那道闸）：喂一份"整条被拒"的答案 => 同一个判定必须红并点名。

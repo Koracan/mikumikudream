@@ -9,6 +9,7 @@
 #include "export/operator_list.h"
 #include "fixtures/operator_list.h"
 #include "io/operator_list.h"
+#include "operators/interface_layer_operators.h"
 #include "physics/operator_list.h"
 #include "report/operator_list.h"
 #include "runtime/operator_list.h"
@@ -314,12 +315,21 @@ std::vector<std::string> install_the_lists_once() {
 
 }  // namespace
 
+//   这一张表里每一行都是一个模块交出来的清单，而**其中一行不是模块**：{"interface", ...} 是**界面层**
+//   交进来的那一条（截图与窗口读数）。它住在这一张表里，因为"这一版程序有哪些算子"与别的模块是同
+//   一个答案的两半 —— 装一次就得把两处都装上。
+//
+//   哪一份清单进来由**链接**决定：每一个前端各定义一次 interface_layer_operators()（有窗口的那一版
+//   交出它那两条，没有窗口的那一版交出空表，见 operators/interface_layer_operators.h）。于是"这台
+//   宿主有哪些算子"是这一版二进制的事实，不随谁启动了它而变 —— 这条边写在这里，读它的人不必去某个
+//   前端里找一个"界面层在不在"的开关。
 const std::vector<OperatorModule>& operator_modules() {
     static const std::vector<OperatorModule> table = {
         {"bake", bake_operators},
         {"eval", eval_operators},
         {"export", export_operators},
         {"fixtures", fixtures_operators},
+        {"interface", interface_layer_operators},
         {"io", io_operators},
         {"physics", physics_operators},
         {"report", report_operators},

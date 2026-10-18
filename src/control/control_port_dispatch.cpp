@@ -340,7 +340,7 @@ PortOutcome ControlPort::Impl::run_request(const std::string& text)
         //   跑脚本那一半是**共享**的一半（解释器、那句会话访问、这条派发），所以**每一台**宿主都
         //   真的跑它：这一段 Python 看见的是**这一台自己那份会话**（宿主的会话访问），跑在宿主那条
         //   线程上、由串行队列一次一条地取。这一台没有界面层时，区别**不在**这条请求上：脚本点到
-        //   界面层那些能力（进口那个出口、问一句 / 要一个路径、要宿主能力的那两行）各按**那一条
+        //   界面层那些能力（进口那个出口、问一句 / 要一个路径、要真窗口的那两条）各按**那一条
         //   能力**具名拒绝并且什么都没做 —— 见 run_script 那条收尾与 host_session_access.h。
         if (name == "run_script") return run_script(root);
         return refusal_outcome(name, outcome.context,

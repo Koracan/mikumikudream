@@ -20,7 +20,9 @@ struct OperatorModule {
     std::vector<Operator> (*operators)();
 };
 
-//   九个模块，顺序固定（按模块名字母序）。想知道"一共有哪几条算子"的只有这一处。
+//   十份清单，顺序固定（按模块名字母序）。想知道"一共有哪几条算子"的只有这一处。
+//   其中一份不是模块：界面层交进来的那一条（哪一层交进来的那一份由链接决定，见
+//   operators/interface_layer_operators.h）。
 const std::vector<OperatorModule>& operator_modules();
 
 //   照表把每一份清单装一次，返回**问题清单**（空 = 全装上了）。

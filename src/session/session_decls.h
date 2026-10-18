@@ -1,4 +1,4 @@
-//   会话上的动作、四条点名读数与那一格计数：**唯一**的声明表。三个读者从它长出来，没有第二处：
+//   会话上的动作与四条点名读数：**唯一**的声明表。三个读者从它长出来，没有第二处：
 //
 //     * **算子面**：每一行都注册一条算子（名字就是这一行的 name），而"这条动作需要什么上下文"就是
 //       这一列 —— 它同时是算子自己的上下文规则与机读出口报的那几位。绝大多数行只有**交互**那一半；
@@ -7,6 +7,10 @@
 //     * **执行那一侧**：命令名与它收哪几个参数都读这里，所以"声明里写着收哪几个"与"实现读哪几个"
 //       不可能漂成两份；
 //     * 判据与机读出口：这一行有算子面时算子面的名字 / 一句话 / 参数表都出自它。
+//
+//   这一张表**只收会话上的事**：要窗口的算子（截图与窗口读数）不住这里 —— 它们由界面层自己那份
+//   清单声明（operators/interface_layer_operators.h），因为会话库不链 Qt，替一个它看不见的窗口
+//   声明名字就只能是错的。
 //
 //   为什么住会话那一层（src/session）：这一族说的是**会话**上的事，而会话的
 //   实现也在这一层，四类前端都是它的读者。住前端那一侧等于让一个前端拥有所有人共用的形状（谁都能
@@ -32,32 +36,16 @@ enum class SessionDeclKind { Action, NamedReading, Count };
 //     * Interactive —— 只有交互那一半：命令行那个程序上它是"这个前端没有这条入口"（rc=3）；
 //     * TwoWays     —— 一个名字两条路：无头那一半的实现在它自己那个模块里，那一半由**那边的清单**
 //                      交出来；两半在安装期按名字合成同一个名字下的那一条算子（见
-//                      src/registration/registration.h 那个安装入口）。
+//                       src/registration/registration.h 那个安装入口）。
 enum class SessionDeclFaceKind { Interactive, TwoWays };
 
 //   「这一行需要什么交互上下文」：
 //     * None    —— 不需要**现成**的会话（它自己造一个，或者它答的就是那份文档本身），但要在交互
 //                  上下文里；
-//     * Session —— 需要一个现成的会话；
-//     * Window  —— 需要一个**真**窗口（离屏那个空壳不算）。
+//     * Session —— 需要一个现成的会话。
 //
-//   kNeedsWindow 那一位的意思仍然是「有一个交互上下文」（这几行都是交互入口，三条都带它），
-//   区别在后两位：Session 那几行还要一个**现成的会话**，Window 那两条不要（它们答的是眼前那个
-//   窗口，不是会话里的东西）。而"眼前有没有一个**真**窗口"是个**动态**事实（离屏的空壳与真窗口
-//   共用同一个平台标志），它由实现当场问一次宿主，不进那几位。
-enum class SessionDeclContext { None, Session, Window };
-
-//   「这一行**要什么**」—— 与上面那一列（要什么交互上下文）是**两件事**，所以它是**另一列**：
-//     * NeedsTheSession         —— 只碰会话：这一行要的东西会话库自己给得起（装载、擦洗、编辑、
-//                                  撤销、导出、那条状态读数…）。两台宿主共用同一份实现。
-//     * NeedsHostCapability     —— 要宿主的能力：眼前那个**真**窗口 / 活控件（读眼前那个窗口、
-//                                  把它写成 PNG）。这不是会话的概念 —— 会话那一侧拿不到它，界面层
-//                                  那一侧才拿得到 —— 所以在没有那种能力的宿主上这一行**具名拒绝**
-//                                  （四类前端同码同句），而不是给一个看起来成功的读数。
-//
-//   为什么它不能从别处推出来：上面那一列说的是"要哪一个交互上下文"，它对这**两**条要真窗口的行
-//   与那些不需要会话的行都答 kNeedsWindow，两种行的区别在别处读不到。判据与实现读的都是这一列。
-enum class SessionDeclRequirement { NeedsTheSession, NeedsHostCapability };
+//   两个值都表示"有一个交互上下文"（这几行都是交互入口）。
+enum class SessionDeclContext { None, Session };
 
 struct SessionDeclParam {
     //   七个位置都**必须**写：一个参数忘了写它收的是哪一类值，编译就过不去（与算子那一张表的
@@ -101,9 +89,6 @@ struct SessionDecl {
     std::string doc;                       // 一句英文接口文本（算子面的 summary 就是它）
     SessionDeclKind kind = SessionDeclKind::Action;
     SessionDeclContext context = SessionDeclContext::None;
-    //   这一行要的是会话自己那份能力，还是宿主那份能力（见上面那个枚举）。每一行都写出来 ——
-    //   默认值只是"这一格没写时的兜底"，而表是按位置读的：少写一格会把后面的格子挤歪。
-    SessionDeclRequirement requirement = SessionDeclRequirement::NeedsTheSession;
     bool creates_the_session = false;      // 这一行**造**一个会话 ⇒「还没有会话」不是它的拒绝理由
     //   非空 = 这一行**没有**算子面，为什么写在这里（撞名这类事实也要写在**这里**，不是等注册的
     //   时候才发现注册表留下了先注册者）。空 = 有算子面。
@@ -117,10 +102,5 @@ const std::vector<SessionDecl>& session_decls();
 
 //   名字 -> 那一行；nullptr = 没有这个名字（调用方据此具名拒绝，不许静默当成某一行）。
 const SessionDecl* find_session_decl(const std::string& name);
-
-//   「这一行要的那件事在**哪一侧**」：读的就是上面那个枚举那一格。分路读它 —— 只碰会话的那半由
-//   共享那一半做，要宿主能力的那半由界面层做（没有那种能力的宿主上它具名拒绝）。名字没有那一行时
-//   按"不要宿主能力"答：叫不出名字的那一行由调用方自己按名字拒绝。
-bool needs_the_host_capability(const SessionDecl* row);
 
 }  // namespace mmdm

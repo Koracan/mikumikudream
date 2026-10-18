@@ -7,6 +7,7 @@
 #include "io/text_encoding.h"
 #include "io/vmd_file.h"
 #include "io/vmd_reader.h"
+#include "operators/interface_layer_operators.h"   // 界面层交进来的那一份清单（这个器械链的是空的那一份）
 #include "operators/registry.h"
 #include "session/session_decls.h"   // 那一族动作的算子面（声明表本身，不是这里抄的一份名单）
 #include "registration/registration.h"
@@ -195,6 +196,12 @@ void operator_declarations(const std::string& model_path, const std::string& mot
     for (const mmdm::SessionDecl& row : mmdm::session_decls()) {
         if (row.face_note.empty()) want_context_rule.push_back(row.name);
     }
+    //   这一张注册表里还有**第三个来源**：界面层自己那份算子清单（截图与窗口读数）。哪一份进来由
+    //   链接决定（这个器械链的是没有界面层的那一份：空表），所以这一句在两个前端上判的都是同一件
+    //   事 —— 注册表里答得出"这个上下文够不够"的入口 == 声明表里有面的那些行 + 界面层交进来的那些。
+    //   少了谁、多了谁都在这条等号上红：清单里有一条而注册表里没有（那一层没被链进来 / 装丢了），
+    //   与注册表里有一条而两处都没声明（谁悄悄注册了一条）。
+    for (const mmdm::Operator& op : mmdm::interface_layer_operators()) want_context_rule.push_back(op.name);
     std::sort(want_context_rule.begin(), want_context_rule.end());
     const std::vector<std::string> want_editors = {"ik_takeover", "motion_delete_key",
                                                    "motion_restore_record", "motion_set_key"};
