@@ -236,7 +236,7 @@ class TheWayCellsAndTheNewNumberArriveTogetherTest(unittest.TestCase):
     """票 07 加了那两格、票 08 换了它们的**值**：形状变了、号一起变。
 
     射程（这一族只判 `mmdm.exe --api-json` 那一份字节）：
-      * schema 是 `mmdm.api/7`，而旧号 `mmdm.api/6` 在整份字节里一个都不许出现（两个号同时出现，
+      * schema 是 `mmdm.api/8`，而旧号 `mmdm.api/7` 在整份字节里一个都不许出现（两个号同时出现，
         读者就不知道该按哪一份读）；
       * **每条算子**与**每条参数**都报出自己的 `ways`，值只含定序的那两个名字（参数那格可以是空的
         —— 那是"哪条路都不履行它"，票 08 起有这一档）—— 尺子是 api_json_support.ways_cell_problems
@@ -258,12 +258,12 @@ class TheWayCellsAndTheNewNumberArriveTogetherTest(unittest.TestCase):
     def test_the_shape_it_reports_is_the_new_number(self):
         self.assertEqual(self.payload.get("schema"), API_SCHEMA,
                          "the exit still reports a schema other than the one this version promises")
-        self.assertEqual(API_SCHEMA, "mmdm.api/7",
+        self.assertEqual(API_SCHEMA, "mmdm.api/8",
                          "this criterion pins the number the way cells arrived with; changing it here"
                          " without changing the criterion is how an old reading gets rewritten silently")
 
     def test_the_old_number_does_not_show_up_anywhere_in_the_bytes(self):
-        self.assertNotIn("mmdm.api/6", self.proc.stdout,
+        self.assertNotIn("mmdm.api/7", self.proc.stdout,
                          "the old schema number is still in the bytes the exit prints: a reader would"
                          " not be able to tell which shape the two cells belong to")
 
