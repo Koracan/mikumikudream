@@ -68,8 +68,8 @@ EXPORT = "export"
 THE_CAPABILITY_WIDTH = 1
 #: 要**宿主能力**的那两条动作（这一票判的就是这两条在两种宿主上的一句话）。
 CAPABILITY_ROWS = ("window", "screenshot")
-#: 声明表与那几处实现各住在哪（结构那一半的读数取自这里）。
-TABLE = os.path.join(ROOT, "src", "session", "session_decls.cpp")
+#: 那几处实现各住在哪（结构那一半的读数取自这里）。声明表那份源码的路径不在这里：读它只有一处
+#: （tests/test_124 的 parse_rows），这一族 import 的是它的读法，不是它的路径。
 SHARED_HOST_HEAD = os.path.join(ROOT, "src", "session", "session_action_host.h")
 SHARED_HOST_CPP = os.path.join(ROOT, "src", "session", "session_action_host.cpp")
 CLI_HOST = os.path.join(ROOT, "src", "cli", "session_host.cpp")

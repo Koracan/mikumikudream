@@ -39,6 +39,8 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 import tmp_root                                        # noqa: E402
 import test_128_two_python_exports as two_exports      # noqa: E402 —— import 期那一次拒绝的读法只有那一份
 import test_135_the_windowless_host_edits as windowless  # noqa: E402 —— 那台没有界面层的宿主只有一个客户端
+#   算子面那几列（逐参数的名字与必填）问产品：取数口只有一处（tests/api_json_support）。
+from api_json_support import operator_face  # noqa: E402
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
@@ -315,7 +317,8 @@ CAPABILITY_PROBE = ("import mmdm\n"
 
 
 def table_rows():
-    return windowless.parse_rows(read(windowless.TABLE))
+    """表里那几行（读法只有一处：tests/test_124 的 parse_rows —— 这一族不拿那份源码的路径）。"""
+    return windowless.parse_rows()
 
 
 def capability_rows(rows):
@@ -323,10 +326,13 @@ def capability_rows(rows):
 
 
 def required_params_of(rows, name):
-    row = next((item for item in rows if item["name"] == name), None)
-    if row is None:
+    """这一行那条算子的**必填**参数：问产品（机读出口把那个参数报成 required=True）。"""
+    if not any(item["name"] == name and item["face"] for item in rows):
         return []
-    return [facet["name"] for facet in row.get("facets") or [] if facet.get("required")]
+    entry = operator_face().get(name)
+    if entry is None:
+        return []
+    return [str(param.get("name", "")) for param in entry.get("params") or [] if param.get("required")]
 
 
 class TheFrontEndWithNoInterfaceLayerReadings(object):

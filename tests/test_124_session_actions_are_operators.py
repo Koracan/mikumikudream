@@ -24,6 +24,18 @@
 所以按字节找一个"第二份名单"的针会把分派也扎中 —— 它扎不出真假。能判的是：这一列与出口报的
 那几位对得上，而且三种行（造会话 / 要现成会话 / 要真窗口）在真前端上给出的结论就是这一列说的
 那一个。
+
+**两个来源，各一份读法。**
+* 表内私有列（这一行属于哪一类 / 要什么上下文 / 要不要宿主能力 / 造不造会话 / 有没有算子面 /
+  这一行的面有几条路）**不住在任何产品出口里**，只能读那份声明表的源码文本 —— 那个读法就是本模块的
+  `parse_rows`，全仓**只有这一处**（别处要用就 import 它，见 tests/test_141_the_sources_say_it 那条
+  集合判据）。它也是唯一一个带着 `src/session/session_decls.cpp` 这个路径的地方。
+* 算子面那几列（名字 / 一句人话 / 参数表里逐参数的名字、必填、路、类型、闭集取值 / 这条算子的路 /
+  上下文那几位）**只写在产品的注册表里**，判据问的是产品自己的机读出口（唯一的取数口：
+  tests/api_json_support.api_json_payload）。
+
+下面那几条对账就是"声明"与"产品报的"之间的等号：两个来源各读一次，所以一条对账照样判得动
+（两边都从同一个地方读出来，那条等号就永远成立 —— 它什么都没判）。
 """
 # WINDOW-MODULE: 本模块起窗口进程（**两次**），所以它在 tests/window_ledger.py 的
 #   WINDOW_COLD_START_BUDGETS 里有一笔预算：一次是脚本入口（mmdm_gui python --script），
@@ -80,7 +92,16 @@ AS_A_PIN_ON_THE_SESSION_WAY = "kAsAPinOnTheSessionWay"
 WAY_TOKENS = (ON_THE_SESSION_WAY, ON_THE_HEADLESS_WAY, AS_A_PIN_ON_THE_SESSION_WAY)
 SOURCE_SUFFIXES = (".cpp", ".h")
 #: 表里那一格说明可以写成一个字面量，也可以写成一个只有一份的符号（那份说明的正文在表上面）。
+#: 读那个符号的正文就是**这一个**正则（表上面那份只有一份的说明），别处不再解析这一段。
 CONST_TEXT = re.compile(r'const char\* const (?P<name>[a-zA-Z0-9_]+) =\s*(?P<body>(?:"(?:[^"\\]|\\.)*"\s*)+);')
+#: 这一行的面有几条路（声明表最后一格）-> 机读出口按路报的那几个名字（出口的次序定死：execute 在前）。
+WAYS_OF_FACE_KIND = {"SessionDeclFaceKind::Interactive": ["invoke"],
+                     "SessionDeclFaceKind::TwoWays": ["execute", "invoke"]}
+#: 参数那一格那几个符号 -> 出口报的那个路名（"只是在会话那条路上是一根钉子"那一位，出口报成 invoke）。
+WAY_OF_PARAM_PATH = {ON_THE_SESSION_WAY: "invoke", ON_THE_HEADLESS_WAY: "execute",
+                     AS_A_PIN_ON_THE_SESSION_WAY: "invoke"}
+#: 那两格路名的定序（出口按它排：execute 在前）。
+WAY_ORDER = ("execute", "invoke")
 
 DRIVE = r'''
 import mmdm
@@ -142,6 +163,16 @@ ROW_START = re.compile(r'^\s*\{"(?P<name>[a-z][a-z0-9_]*)",\s*\{', re.M)
 TABLE_BEGIN = "const std::vector<SessionDecl>& session_decls()"
 #: 表的结尾（那一行收花括号 + 紧跟的 return）：解析面到这里为止 —— 再往下的代码不是表。
 TABLE_END = "};\n    return table;"
+
+
+def declaration_text():
+    """那份声明表的源码正文。
+
+    **这是全仓唯一一个打开 src/session/session_decls.cpp 的地方**：别的判据要用这份文本（反证要在
+    一份副本上弄坏一格）就从这里取，不再自己读一遍 —— 这条纪律由 tests/test_141_the_sources_say_it
+    的集合判据钉住（那一处只许有一个模块）。
+    """
+    return read(TABLE)
 
 
 def table_block(text=None, path=TABLE):
@@ -227,19 +258,40 @@ def braced_row(raw, name):
         i += 1
     raise AssertionError("the row %r has no closing brace (the declaration table is not readable)" % name)
 
+def constant_text(body):
+    """一段**相邻字面量**拼起来的正文（C++ 里相邻的两段是同一个字符串）。"""
+    return "".join(value for kind, value in scan_row(body) if kind == "string")
+
+
+def constant_notes(body):
+    """表上面那几份"只有一份的说明"：{符号: 正文}（读它们的就是 CONST_TEXT 那一个正则）。"""
+    return dict((match.group("name"), constant_text(match.group("body")))
+                for match in CONST_TEXT.finditer(body))
+
+
 def parse_rows(text=None):
     """声明表的每一行 -> [{name, params, doc, kind, context, requirement, creates, face_note, face, face_kind,
     facets}]。
 
-    记号的**顺序**就是声明表的形状（名字 / 参数组 / 人话 / 那一类 / 上下文 / **要求那一列** /
-    造不造会话 / **没有算子面那一格写的话** / **这一行的面有几条路**），所以"少写一格"在这里就会红，
-    而不是静默读少一样。名字那一格就是这条算子面**唯一**的叫法（票 08 之后表里没有第二个名字了）：
-    face 是这一行**有算子面时的名字**（没有算子面 = 空串），face_note 是"为什么没有"那句话
-    （空 = 有算子面）。这两个键是这一支与别的读表的人（tests/test_122 / 125）之间的接口。
+    **这是那份源码文本的唯一读法**：它交出表自己的格子 —— 名字 / 参数那一组 / 一句人话 / 那一类 /
+    上下文 / **要求那一列** / 造不造会话 / **没有算子面那一格写的话** / **这一行的面有几条路**。记号的
+    **顺序**就是声明表的形状，所以"少写一格"在这里就会红，而不是静默读少一样；读出来的行数与表里那
+    一类的个数对不上也红（**解析器跳过一行**不许变成一次照绿的读数）。
+
+    算子面那几列（逐参数的名字、必填、路、类型、闭集取值 / 这条算子的路 / 上下文那几位）这里只交出
+    **声明那一侧**：对账的另一侧是产品自己的机读出口（tests/api_json_support.api_json_payload），
+    两边的等号在 face_problems / requirement_problems / param_ways_problems 里。
+
+    名字那一格就是这条算子面**唯一**的叫法（票 08 之后表里没有第二个名字了）：face 是这一行
+    **有算子面时的名字**（没有算子面 = 空串），face_note 是"为什么没有"那句话（空 = 有算子面）——
+    写成符号的那一份读到这里就是那句正文（那份正文在表上面只有一处，读它的是 CONST_TEXT）。
+    这两个键是这一支与别的读表的人（tests/test_122 / 125 / 126 / 131 / 135 / 137 / 141）之间的接口。
     facets = 参数那一组里逐参数的格（名字 / 必填 / 哪条路会履行它），也是按位置读的。
     """
     rows = []
-    block = table_block(text)
+    body = read(TABLE) if text is None else text
+    block = table_block(body)
+    notes = constant_notes(body)
     matches = list(ROW_START.finditer(block))
     for index, match in enumerate(matches):
         end = matches[index + 1].start() if index + 1 < len(matches) else len(block)
@@ -275,7 +327,14 @@ def parse_rows(text=None):
             raise AssertionError("the row %r does not start with one sentence (%r)"
                                  % (match.group("name"), [item[0] for item in tail]))
         doc = "".join(item[1] for item in cells[:-5])
-        note = cells[-1][1]
+        #   那一格的话：字面量就是它自己，一个符号就是表上面那份只有一份的说明 —— 读不出这个符号
+        #   的正文时**红**（"说不清为什么没有算子面"不许变成一次安静的读少）。
+        note_cell = cells[-1]
+        note = note_cell[1] if note_cell[0] == "string" else notes.get(note_cell[1])
+        if note is None:
+            raise AssertionError("the row %r says why it has no operator face with the symbol %r, and this"
+                                 " table's text declares no such constant (%r)"
+                                 % (match.group("name"), note_cell[1], sorted(notes)))
         kinds = [word for word in words if word.startswith("SessionDeclKind::")]
         contexts = [word for word in words if word.startswith("SessionDeclContext::")]
         requirements = [word for word in words if word.startswith("SessionDeclRequirement::")]
@@ -298,6 +357,13 @@ def parse_rows(text=None):
             "face_kind": face_kind,
             "facets": param_cells(groups[0][1]),
         })
+    #   跳行必须红：每一行恰好写一个"这一行属于哪一类"的符号，所以读出来的行数就是它的个数。
+    kinds_in_the_table = block.count("SessionDeclKind::")
+    if len(rows) != kinds_in_the_table:
+        raise AssertionError("%d row(s) were read out of a table that declares %d kind cell(s): the parser"
+                             " is skipping rows (a row whose first cells are not a quoted name followed by a"
+                             " brace group is never read as a row)"
+                             % (len(rows), kinds_in_the_table))
     return rows
 
 
@@ -413,14 +479,8 @@ def param_names(group):
 
 
 # ---- 对账：声明表 × 机读出口 ----
-
-def api_json(exe=MMDM, *argv):
-    proc = subprocess.run([exe, "--api-json", *argv], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", cwd=ROOT)
-    if proc.returncode != 0:
-        raise AssertionError("%s --api-json is not green (rc=%d): %s"
-                             % (exe, proc.returncode, fold(proc.stdout + proc.stderr)))
-    return json.loads(proc.stdout)
+#   取数口只有一处（tests/api_json_support.api_json_payload）：下面这几个函数收的是它交回来的正文，
+#   所以反证能对同一份正文做"少报一格"，而产品那一侧一个字节都不动。
 
 
 def face_problems(rows, payload, operators_seen=None):
@@ -462,6 +522,14 @@ def face_problems(rows, payload, operators_seen=None):
             problems.append("the operator %s does not carry its row's parameters (%r vs %r)"
                             % (row["face"], [p["name"] for p in entry.get("params") or []],
                                param_names(row["params"])))
+        #   "这条算子在哪个前端有入口"那一格（出口报的 ways）== 这一行声明的面有几条路：一个名字两条
+        #   路那一行报两条，其余的行只报会话那一条。
+        wanted_ways = WAYS_OF_FACE_KIND[row["face_kind"]]
+        reported_ways = [str(name) for name in entry.get("ways") or []]
+        if reported_ways != wanted_ways:
+            problems.append("the operator %s reports the ways %r; its row declares %s, which is %r"
+                            % (row["face"], reported_ways, row["face_kind"].split("::", 1)[1],
+                               wanted_ways))
         if face_requirements_problems(row, entry):
             problems.append(face_requirements_problems(row, entry))
         #   **按路**：一个名字两条路那一行的等号（"同一句话 + 同一张参数表"）在两条路上各要成立 ——
@@ -474,6 +542,34 @@ def face_problems(rows, payload, operators_seen=None):
         if wanted != got:
             problems.append("the faces this criterion read out of the source are not the ones it counted"
                             " in the registry: source=%r registry=%r" % (wanted, got))
+    return problems
+
+
+def param_ways_problems(rows, payload):
+    """逐参数那一格：声明里说"哪几条路会履行这个参数" == 出口对那个参数报的那几个路名。
+
+    射程：它判的是**参数那一格的适用域**，逐行逐参数点名。名字对不上的行这里不重复点名（那张表的
+    等号由 face_problems 判），"这条算子有哪几条路"由 face_problems 判，上下文那几位由
+    requirement_problems 判 —— 四格各一条读法，四条合起来才是"声明与产品报的逐格相同"。
+    """
+    reported = dict((str(entry.get("name")), entry) for entry in payload.get("operators") or [])
+    problems = []
+    for row in rows:
+        if not row["face"]:
+            continue
+        entry = reported.get(row["face"])
+        if entry is None:
+            continue
+        names = [str(param.get("name", "")) for param in entry.get("params") or []]
+        if names != [cell["name"] for cell in row["facets"]]:
+            continue
+        for cell, param in zip(row["facets"], entry.get("params") or []):
+            wanted = sorted(set(WAY_OF_PARAM_PATH[path] for path in cell["paths"]), key=WAY_ORDER.index)
+            got = [str(name) for name in param.get("ways") or []]
+            if got != wanted:
+                problems.append("the parameter %s of the operator %s reports the ways %r; its row"
+                                " declares %r, which is %r"
+                                % (cell["name"], row["face"], got, list(cell["paths"]), wanted))
     return problems
 
 

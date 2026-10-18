@@ -19,8 +19,8 @@
 * 判据自己带**反证**：把一份**假的**取数（顶层键里多出 `session`、那一族的名字里多出一格）喂给
   同一组判据函数 ⇒ 必须红并点名。
 
-名字那一份不抄名录：读的是算子层那张声明表（`src/session/session_decls.cpp` 的
-`session_decls()`），每一行以 8 个空格缩进、第一格是这条在会话上的名字。
+名字那一份不抄名录：读的是算子层那张声明表 —— 那份源码的读法只有一处（tests/test_124 的
+`parse_rows`，这一族 import 它），这里不自己解析一遍。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import io
@@ -43,16 +43,19 @@ if HERE not in sys.path:
 from test_59_window_wiring import gui_environment  # noqa: E402
 #   读一页帮助**先问它成形了没有**（唯一实现住在 tests/api_json_support.py）：短了一截的读数在那一步
 #   具名抛出，于是下面那些「帮助里没有这一串」说到的只可能是产品。
-from api_json_support import operator_listing_text  # noqa: E402
+from api_json_support import api_exit, operator_listing_text  # noqa: E402
+#   声明表每一行的名字只有一处读法（tests/test_124 的 parse_rows）：这一族不再自己解析那份源码。
+from test_124_session_actions_are_operators import parse_rows  # noqa: E402
 
 import tmp_root
 
 TMP = tmp_root.tmp_dir("t131-old-face")
 CLI = os.path.join(ROOT, "build", "mmdm.exe")
-DECLARATION = os.path.join(ROOT, "src", "session", "session_decls.cpp")
-DECLARATION_BEGIN = "const std::vector<SessionDecl>& session_decls()"
-#: 表里一行：**8 个空格**缩进（更深的那几行是参数表的格子，不算行）。
-DECLARED_ROW = re.compile(r'^        \{"(?P<name>[a-z][a-z0-9_]*)"', re.M)
+def declared_names():
+    """声明表每一行的名字（顺序 = 表里的行序；读法是 tests/test_124 的 parse_rows，这里不解析源码）。"""
+    return [row["name"] for row in parse_rows()]
+
+
 #: 那一族里每一条要一个刚才好的调用（参数名就是声明表里那些；这是调用约定，不是名字名录）。
 CALLS = {
     "digest": "scope='edit_data', frame='None', start_frame='None', preview='None'",
@@ -74,13 +77,6 @@ CALLS = {
 def read(path):
     with io.open(path, encoding="utf-8") as handle:
         return handle.read()
-
-
-def declared_names(path=DECLARATION):
-    """声明表每一行的名字（8 个空格缩进那一格）。"""
-    block = read(path).split(DECLARATION_BEGIN, 1)[1]
-    block = block.split("};\n    return table;", 1)[0]
-    return [match.group("name") for match in DECLARED_ROW.finditer(block)]
 
 
 def probe_script():
@@ -269,9 +265,8 @@ class TheOldFaceIsGoneTest(unittest.TestCase):
         cls.script = os.path.join(cls.work, "probe.py")
         with io.open(cls.script, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(probe_script())
-        # 一、CLI 那一面：机读出口与帮助
-        cls.api = run_cli("--api-json")
-        cls.payload = json.loads(cls.api.stdout) if cls.api.returncode == 0 else {}
+        # 一、CLI 那一面：机读出口与帮助（出口的取数口只有一处：tests/api_json_support）
+        cls.api, cls.payload = api_exit()
         cls.help = run_cli("--help")
         # 二、脚本入口
         cls.entry = run_gui("python", "--script", cls.script, env={"T08_OUT": cls.work})
