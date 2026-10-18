@@ -46,4 +46,4 @@ Issues live as markdown files in this repo. See `docs/agents/issue-tracker.md`.
 
 ### Domain docs
 
-Single-context: `CONTEXT.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+Multi-context: `GLOSSARY-MAP.md` routes to one glossary per context under `docs/glossary/`, and every decision lives in `docs/adr/`. See `docs/agents/domain.md`.

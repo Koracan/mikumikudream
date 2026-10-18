@@ -26,7 +26,7 @@ profile 文件是**严格**的：`schema` 必须是 `mmdm.physics.profile/2`，�
 
 | stable.json 里的字段 | Bullet 2.76 的成员 / 调用 | 引擎默认 | 说明 |
 |---|---|---|---|
-| `frame_rate` | 无（我们自己算 dt） | — | 时间轴帧率，30fps（CONTEXT.md）。dt = 1/(frame_rate × N) |
+| `frame_rate` | 无（我们自己算 dt） | — | 时间轴帧率，30fps（`docs/glossary/physics-time.md`）。dt = 1/(frame_rate × N) |
 | `substeps.default` / `substeps.allowed` | 无（我们自己算 dt） | — | 每帧子步数 N。每子步调 `stepSimulation(dt, 1, dt)`，dt = 1/(30N) |
 | `gravity` | `btDiscreteDynamicsWorld::setGravity` | `(0,-9.8,0)`（Bullet） | MMD 单位下是 `(0,-98,0)`（MMD 的 1 单位 ≈ 8cm，物理重力按它的单位写成 9.8×10） |
 | `solver.iterations` | `btContactSolverInfo::m_numIterations` | `10` | 顺序冲量求解器的迭代次数 |

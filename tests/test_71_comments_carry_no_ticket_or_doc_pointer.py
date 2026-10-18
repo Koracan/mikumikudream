@@ -7,7 +7,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
-MARKER = re.compile(r"票\s*[0-9A-Za-z/]*|ADR[-\s]*[0-9]*|docs/|\.scratch|§\s*[0-9]+|CONTEXT\.md"
+MARKER = re.compile(r"票\s*[0-9A-Za-z/]*|ADR[-\s]*[0-9]*|docs/|\.scratch|§\s*[0-9]+|GLOSSARY(?:-MAP)?\.md"
                    r"|本轮|上一轮|当年|当时|那一轮")
 SOURCE_SUFFIXES = (".cpp", ".h")
 
