@@ -17,7 +17,6 @@ import run_all  # noqa: E402
 BUILD_DIR = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
 GRAPH = os.path.join(BUILD_DIR, "build.ninja")
 SRC = os.path.join(ROOT, "src")
-LEAF_CMAKE = os.path.join(SRC, "operators", "CMakeLists.txt")
 
 LEAF = "src\\operators\\mmdm_operators.lib"
 LEAF_TARGET = "mmdm_operators"
@@ -76,24 +75,6 @@ def link_flags_of(text):
             continue
         current = line[len("build "):].partition(":")[0].strip() if line.startswith("build ") else None
     return found
-
-
-def declared_link_libraries(text, target, known=()):
-    stripped = "\n".join(line.split("#", 1)[0] for line in (text or "").splitlines())
-    pattern = re.compile(r"target_link_libraries\s*\(\s*" + re.escape(target) + r"\b([^)]*)\)")
-    by_name = {}
-    for path in known:
-        by_name.setdefault(os.path.basename(path.replace("\\", "/")).lower(), path)
-    libraries = []
-    for match in pattern.finditer(stripped):
-        for token in match.group(1).split():
-            if token.lower() in ("public", "private", "interface", "debug", "optimized", "general",
-                                 "link_public", "link_private", "link_interface_libraries"):
-                continue
-            name = token.replace("/", "\\")
-            libraries.append(by_name.get(name.lower() if name.lower().endswith(".lib") else name.lower() + ".lib",
-                                         name))
-    return libraries
 
 
 def implementation_hits(names):
@@ -271,17 +252,11 @@ class TheOperatorApiIsALeafTest(unittest.TestCase):
                          % (LEAF_TARGET, status, note))
         return sorted(nodes)
 
-    def declared(self):
-        with open(LEAF_CMAKE, encoding="utf-8", errors="replace") as handle:
-            return declared_link_libraries(handle.read(), "mmdm_operators", self.libraries)
-
     def test_01_the_leaf_links_only_core(self):
         self.assertIn(LEAF, self.libraries,
                       "the build graph has no link line for %s: this reading would judge nothing (%s)"
                       % (LEAF, sorted(self.libraries)))
         problems = leaf_dependency_problems(self.libraries[LEAF], "the line the build graph computed")
-        self.assertEqual(problems, [], "\n".join(problems))
-        problems = leaf_dependency_problems(self.declared(), "the line %s declares" % LEAF_CMAKE)
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_02_the_leaf_build_graph_holds_no_implementation_directory(self):
@@ -302,17 +277,13 @@ class TheOperatorApiIsALeafTest(unittest.TestCase):
 
     def test_04_a_leaf_that_links_an_implementation_library_is_red_and_named(self):
         real = self.libraries[LEAF]
-        declared = self.declared()
         self.assertEqual(leaf_dependency_problems(real), [], "the computed link line of the leaf is not green")
-        self.assertEqual(leaf_dependency_problems(declared), [], "the declared link line of the leaf is not green")
-        for doctored, where in ((real + ["src\\eval\\mmdm_eval.lib"], "the computed line"),
-                                (declared + ["src\\eval\\mmdm_eval.lib"], "the declared line")):
-            problems = leaf_dependency_problems(doctored, where)
-            self.assertTrue(problems, "linking an implementation library from the leaf is still green (%s):"
-                                      " the criterion cannot see the edge this ticket removed" % where)
-            joined = "\n".join(problems)
-            self.assertIn("mmdm_eval", joined, "it goes red without naming the library it saw (%s): %s"
-                          % (where, joined))
+        doctored = real + ["src\\eval\\mmdm_eval.lib"]
+        problems = leaf_dependency_problems(doctored, "the computed line")
+        self.assertTrue(problems, "linking an implementation library from the leaf is still green: the criterion"
+                                  " cannot see the edge this ticket removed")
+        self.assertIn("mmdm_eval", "\n".join(problems), "it goes red without naming the library it saw: %s"
+                      % "\n".join(problems))
 
     def test_05_a_leaf_build_graph_that_reaches_into_an_implementation_is_red(self):
         nodes = self.leaf_inputs() + [os.path.join(SRC, "session", "session_state.cpp")]

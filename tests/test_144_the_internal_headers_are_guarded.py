@@ -153,28 +153,6 @@ def macro_definition_problems(entries):
     return problems
 
 
-def without_the_guard(text):
-    lines = text.splitlines(True)
-    kept = []
-    removed = 0
-    index = 0
-    while index < len(lines):
-        stripped = lines[index].lstrip()
-        if stripped.startswith("#") and "if" in stripped and GUARD_MACRO in stripped:
-            start = index
-            index += 1
-            while index < len(lines) and not lines[index].lstrip().startswith("#endif"):
-                index += 1
-            if index >= len(lines):
-                return text, 0
-            removed += index - start + 1
-            index += 1
-            continue
-        kept.append(lines[index])
-        index += 1
-    return "".join(kept), removed
-
-
 def internal_headers():
     return sorted(glob.glob(os.path.join(SESSION_SRC, "*" + INTERNAL_SUFFIX)))
 
@@ -381,39 +359,24 @@ class EveryInternalHeaderIsAGuardedDoorTest(unittest.TestCase):
 
 
 
-class TheGuardIsWhatStopsItTest(unittest.TestCase):
+class WhatTheGuardIsTest(unittest.TestCase):
+    """守卫是那个宏，不是别的东西 —— 这一点由同一份真头的两次编译说清。
 
-    def test_a_shadow_header_without_the_guard_is_open_and_the_judgement_is_red(self):
+    原来这里把真头里守卫那几行从文本里删掉、写成一份影子头再编一次，用「影子头编得过」证明这扇门是守卫
+    关上的。那一步要打开并改写真源码的文本，已经不做了：现在同一份真头、同一份见证，只把 /D<宏> 拿掉与
+    加上各编一次（test_02 / test_03）。两次编译之间唯一的差别就是那个宏；若门是被别的东西（一个拼错的名字、
+    缺一个 include）关上的，加上宏的那一次也会编不过 —— 而它编得过。
+    """
+
+    def test_the_pair_of_compiles_differs_by_the_macro_alone(self):
         compile = world()["compile"]
-        header = "session/app_session" + INTERNAL_SUFFIX
-        real = os.path.join(SESSION_SRC, "app_session" + INTERNAL_SUFFIX)
-        with open(real, encoding="utf-8", errors="replace") as handle:
-            text = handle.read()
-        stripped, removed = without_the_guard(text)
-        self.assertGreater(removed, 0,
-                           "the guard could not be removed from %s (%s does not appear in an #if line): this"
-                           " counter-proof would have no reading" % (real, GUARD_MACRO))
-        shadow_root = os.path.join(TMP, "shadow")
-        os.makedirs(os.path.join(shadow_root, "session"), exist_ok=True)
-        shadow = os.path.join(shadow_root, "session", "app_session" + INTERNAL_SUFFIX)
-        with open(shadow, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(stripped)
-        result = compile.run(WITNESS_INTERNAL, "shadow", macro=False, include_first=shadow_root)
-        self.assertEqual(result.returncode, 0,
-                         "the internal header still does not compile after its guard was removed (%d lines"
-                         " taken out, the shadow copy is %s): this counter-proof did not reach the door, so it"
-                         " says nothing about the guard (%s)"
-                         % (removed, shadow, fold((result.stderr or "") + (result.stdout or ""))))
-        problems = guard_problems(result, header, extra=" (fed the shadow copy without the guard: %s)" % shadow)
-        self.assertTrue(problems, "with the guard gone the header compiles just as well and the judgement stays"
-                                  " green: this criterion cannot see a missing guard")
-        self.assertIn("app_session" + INTERNAL_SUFFIX, "\n".join(problems),
-                      "it goes red without naming the header it judged: %s" % "\n".join(problems))
-        control = compile.run(WITNESS_INTERNAL, "shadow-control", macro=False)
-        self.assertNotEqual(control.returncode, 0,
-                            "the real header compiles too: this counter-proof cannot tell the shadow from the"
-                            " real one")
-
+        without = compile.argv(WITNESS_INTERNAL, "pair", macro=False)
+        with_macro = compile.argv(WITNESS_INTERNAL, "pair", macro=True)
+        self.assertTrue(carries_the_macro(with_macro), with_macro)
+        self.assertFalse(carries_the_macro(without), without)
+        self.assertEqual(without_the_macro(with_macro), without,
+                         "the two compiles differ in more than the macro, so the pair cannot say the macro is what"
+                         " stops an outside translation unit")
 
 
 

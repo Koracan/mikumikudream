@@ -11,33 +11,29 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import build_link_set                                # noqa: E402
+import portable_common as portable                    # noqa: E402
 import tmp_root                                        # noqa: E402
 import test_128_two_python_exports as two_exports      # noqa: E402
 import test_135_the_windowless_host_edits as windowless  # noqa: E402
 from api_json_support import operator_face  # noqa: E402
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
+WINDOWED_EXE = os.environ.get("MMDM_GUI_EXE") or os.path.join(ROOT, "build", "mmdm_gui.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 TMP = tmp_root.tmp_dir("t137-absent-interface-layer")
 
 ABSENT_LAYER_MARK = two_exports.LAYER_MARK
-FACT_CARRIERS = {
-    "src/operators/registry.cpp":
-        "算子层那一句具名理由的**唯一**实现：这句话就是从这里出去的（名字由调用方给）",
-    "src/gui/python_ui_module.cpp":
-        "界面层那个 Python 出口自己的模块文档：它说的是这个前端没有窗口那一层时 import 会怎样"
-        "（散文，不是拒绝句，也不进任何答案）",
-}
-FACT_SITES = {
-    "src/cli/embedded_python_module.cpp": "界面层那个 Python 出口（import 期那一次）",
-    "src/session/app_session.cpp": "用法文本（Help -> Usage 那条读数）",
-    "src/session/app_session_load.cpp": "问人一个路径（对话框那一半）",
-    "src/session/app_session_view.cpp": "上传账本（Viewport::uploads()）",
-    "src/control/host_session_access.cpp":
-        "宿主那一份会话访问里界面层那两条问法（问一句 / 要一个路径）的回落：没有视图时各报自己的名字",
-}
-ONE_SOURCE = "missing_interface_layer_reason("
+#: 那一句具名理由的家：一份编译单元、一张声明、一个库。它由库边界保证，不由读源码保证。
+SENTENCE_UNIT = "src/operators/registry.cpp"
+SENTENCE_HEADER = "src/operators/registry.h"
+SENTENCE_HOME = "mmdm_operators"
+SENTENCE_LIBRARY = "mmdm_operators.lib"
+#: 那个叶子链的是它，不是反过来（那条边的方向由 test_143 判），所以它的编译单元读到 registry.h 也不算读者。
+BELOW_THE_LEAF = ("mmdm_core",)
+#: 界面层那一套工具：它的名字出现在哪个目标的链接闭包里，那个目标就带着界面层。
+TOOLKIT_PREFIX = "qt6"
 THE_WINDOWS_OWN_NAMES = windowless.THE_WINDOWS_OWN_NAMES
 UNKNOWN_OPERATOR_MARK = windowless.UNKNOWN_OPERATOR_MARK
 REFUSED_CODE = 2
@@ -46,24 +42,6 @@ HOST_IMPORT_PROBE = ("print('BEFORE')\n"
                      "import mmdm_gui\n"
                      "print('AFTER')\n")
 IMPORT_STOPPED_CODE = 1
-
-
-def read(path):
-    with open(path, encoding="utf-8", errors="replace", newline="") as handle:
-        return handle.read()
-
-
-def source_files():
-    found = []
-    for base, _dirs, names in os.walk(os.path.join(ROOT, "src")):
-        for name in names:
-            if name.endswith((".cpp", ".h")):
-                found.append(os.path.relpath(os.path.join(base, name), ROOT).replace("\\", "/"))
-    return sorted(found)
-
-
-def source_texts():
-    return dict((rel, read(os.path.join(ROOT, rel.replace("/", os.sep)))) for rel in source_files())
 
 
 def fold(text, limit=700):
@@ -98,48 +76,74 @@ def run_mmdm(*argv):
 
 
 
-def carries_the_fact(text):
-    return ABSENT_LAYER_MARK in (text or "")
+def imports_of(exe):
+    """一个 exe 的导入表（dumpbin /dependents：它运行时会把哪些模块载进来）。"""
+    if not os.path.isfile(exe):
+        raise AssertionError("%s was not built: its import table is the evidence and this machine has none"
+                             " (run mise run build first -- that is not a skip, it is a missing criterion)" % exe)
+    tool, tried = portable.find_dumpbin(ROOT)
+    if tool is None:
+        raise AssertionError("dumpbin is not on this machine (tried: %s): the import table is the evidence, and"
+                             " without that tool this criterion has none" % "; ".join(tried))
+    modules, blob = portable.dumpbin_dependents(tool, exe)
+    if not modules:
+        raise AssertionError("dumpbin read no imported module out of %s: %s" % (exe, fold(blob)))
+    return modules
 
 
-def carrier_problems(carriers, texts):
+def sentence_home_problems(links, unit=SENTENCE_UNIT, home=SENTENCE_HOME):
+    carriers = links.compilers_of(unit)
+    if carriers == [home]:
+        return []
+    return ["%s is compiled by %s; the sentence about the missing layer has one home (%s), and a second target"
+            " compiling it keeps a copy of that sentence that can say something else"
+            % (unit, carriers or "no target at all", home)]
+
+
+def fallback_link_problems(links, header=SENTENCE_HEADER, home=SENTENCE_HOME, library=SENTENCE_LIBRARY,
+                           below=BELOW_THE_LEAF):
     problems = []
-    if not carriers:
-        problems.append("no carrier is declared at all => this criterion judges nothing")
-    for rel in sorted(carriers):
-        if not str(carriers[rel] or "").strip():
-            problems.append("%s: the reason is empty (every carrier of that sentence has to say why it"
-                            " may carry it)" % rel)
-        if rel not in texts:
-            problems.append("%s: the declared carrier is not one of the files that were read" % rel)
-        elif not carries_the_fact(texts[rel]):
-            problems.append("%s: the declared carrier does not carry %r any more"
-                            % (rel, ABSENT_LAYER_MARK))
-    for rel in sorted(texts):
-        if carries_the_fact(texts[rel]) and rel not in carriers:
-            problems.append("%s: it carries %r and it is no declared carrier of that sentence (that"
-                            " sentence has one source: the one in %s)"
-                            % (rel, ABSENT_LAYER_MARK, sorted(FACT_CARRIERS)[0]))
+    readers = [target for target in links.header_dependents(header) if target not in below]
+    if not readers:
+        problems.append("no target compiles against %s: the sentence has no reader at all, and this criterion"
+                        " would judge nothing" % header)
+    for target in readers:
+        if target == home:
+            continue
+        linked = [os.path.basename(item).lower() for item in links.libraries_linked_by(target)]
+        if library.lower() not in linked:
+            problems.append("%s compiles against %s and its link line is %s: every fallback borrows that one"
+                            " sentence by linking %s, so that edge has to be declared there"
+                            % (target, header, links.libraries_linked_by(target) or "(empty)", library))
     return problems
 
 
-def site_problems(sites, texts):
+def toolkit_hits(names, prefix=TOOLKIT_PREFIX):
+    return sorted(name for name in names if os.path.basename(name).lower().startswith(prefix))
+
+
+def closure_problems(links, target, prefix=TOOLKIT_PREFIX):
+    """这个目标的链接闭包里出现了界面层那一套工具的名字。"""
+    closure = links.library_closure(target)
+    hits = toolkit_hits(closure)
+    if not hits:
+        return [], closure
+    return (["%s's link closure carries %s: the interface layer's toolkit is in the windowless product's link"
+             " closure (it came in through %s), so this front end is no longer a windowless one"
+             % (target, hits, [closure[hit] for hit in hits])], closure)
+
+
+def imports_problems(modules, prefix=TOOLKIT_PREFIX):
     problems = []
-    if len(sites) < 4:
-        problems.append("only %d fallback(s) are declared => 'every fallback borrows it' judges nothing"
-                        % len(sites))
-    for rel in sorted(sites):
-        text = texts.get(rel)
-        if text is None:
-            problems.append("%s: the declared fallback is not one of the files that were read" % rel)
-            continue
-        calls = text.count(ONE_SOURCE)
-        if calls != 1:
-            problems.append("%s (%s): it asks that one place %s%d time(s); every fallback asks it exactly"
-                            " once" % (rel, sites[rel], ONE_SOURCE, calls))
-        if carries_the_fact(text):
-            problems.append("%s (%s): it carries %r itself, so that sentence has a second source"
-                            % (rel, sites[rel], ABSENT_LAYER_MARK))
+    if not modules:
+        problems.append("the import table came back empty: this reading found no module at all, so it cannot say"
+                        " anything about what is absent from it")
+        return problems
+    hits = toolkit_hits(modules, prefix)
+    if hits:
+        problems.append("the windowless build imports %s: the interface layer's toolkit is in the image, so this"
+                        " program is not a windowless one any more (its import table is %s)"
+                        % (hits, modules))
     return problems
 
 
@@ -225,16 +229,15 @@ CAPABILITY_PROBE = ("import mmdm\n"
 
 
 def table_rows():
-    return windowless.parse_rows()
+    """产品自己报的那张算子表（--api-json 那一族出口）：不读源码，也不借别人的读法。"""
+    return operator_face()
 
 
 def wanted_names():
     return sorted(THE_WINDOWS_OWN_NAMES)
 
 
-def required_params_of(rows, name):
-    if not any(item["name"] == name and item["face"] for item in rows):
-        return []
+def required_params_of(name):
     entry = operator_face().get(name)
     if entry is None:
         return []
@@ -296,7 +299,6 @@ class TheFrontEndWithNoInterfaceLayerReadings(object):
             "with_path": with_path,
             "model_state": model_state,
             "without_path": without_path,
-            "texts": source_texts(),
         }
         return cls.cache
 
@@ -351,59 +353,133 @@ class ThisFrontEndHasNoInterfaceLayerAtItsExitTest(unittest.TestCase):
         self.assertIn("AFTER", "\n".join(ran_on))
 
 
-class TheSentenceHasOneSourceTest(unittest.TestCase):
+class TheSentenceHasOneCompiledHomeTest(unittest.TestCase):
+    """那一句具名理由的家是一个库：谁要说它，只能链那个库。
+
+    原来这一族读 src/ 全树文本：那句话只许出现在 registry.cpp（与界面层自己那份模块文档）里，五个回落
+    点每处只许调用它一次、不许自己写一份。现在改判库边界与链接行：
+      - registry.cpp 只被一个目标编译（第二个目标编它就是第二份那句话）；
+      - 读到 registry.h 的每个目标，链接行上都有 mmdm_operators 的显式一条边（回落靠链接借它，不靠自己写）。
+    """
 
     @classmethod
     def setUpClass(cls):
-        cls.data = TheFrontEndWithNoInterfaceLayerReadings.readings()
-        cls.texts = cls.data["texts"]
-        carriers = [rel for rel in sorted(cls.texts) if carries_the_fact(cls.texts[rel])]
-        print("[T137] %d of %d file(s) in src/ carry %r: %s"
-              % (len(carriers), len(cls.texts), ABSENT_LAYER_MARK, carriers))
+        if not os.path.isfile(build_link_set.GRAPH):
+            raise AssertionError("there is no build graph at %s: the link set is the evidence and this machine has"
+                                 " none (run mise run build first -- that is not a skip, it is a missing criterion)"
+                                 % build_link_set.GRAPH)
+        cls.links = build_link_set.LinkSet.read()
 
-    def test_only_the_declared_carriers_carry_that_sentence(self):
-        problems = carrier_problems(FACT_CARRIERS, self.texts)
+    def test_the_sentence_has_exactly_one_compiled_home(self):
+        problems = sentence_home_problems(self.links)
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_every_fallback_asks_that_one_place(self):
-        problems = site_problems(FACT_SITES, self.texts)
+    def test_every_fallback_borrows_it_by_linking_its_home(self):
+        problems = fallback_link_problems(self.links)
         self.assertEqual(problems, [], "\n".join(problems))
+        print("[T137] the sentence's home: %s -> %s; readers of %s: %d target(s)"
+              % (SENTENCE_UNIT, self.links.compilers_of(SENTENCE_UNIT), SENTENCE_HEADER,
+                 len(self.links.header_dependents(SENTENCE_HEADER))))
 
-    def test_the_scan_covered_the_tree(self):
-        self.assertGreaterEqual(len(self.texts), 150,
-                                "only %d source file(s) were read: the scan missed whole directories"
-                                % len(self.texts))
-        for rel in sorted(FACT_SITES) + sorted(FACT_CARRIERS):
-            self.assertIn(rel, self.texts, "%s was not in the scanned list" % rel)
+    def test_a_second_compiled_copy_of_the_sentence_is_red_and_named(self):
+        self.assertEqual(sentence_home_problems(self.links), [], "the control arm is red to begin with")
+        problems = sentence_home_problems(self.links.with_extra_unit(SENTENCE_UNIT, "mmdm_session"))
+        joined = "\n".join(problems)
+        self.assertTrue(problems, "a second target compiling that sentence is still green: this criterion cannot"
+                                  " see the second copy")
+        self.assertIn(SENTENCE_UNIT, joined, joined)
+        self.assertIn("mmdm_session", joined, joined)
 
-    def test_a_second_copy_of_that_sentence_turns_it_red_and_names_the_file(self):
-        victim = "src/session/app_session.h"
-        texts = dict(self.texts)
-        self.assertFalse(carries_the_fact(texts[victim]), "the victim already carries the sentence")
-        texts[victim] = texts[victim] + "\n// " + ABSENT_LAYER_MARK + "\n"
-        problems = carrier_problems(FACT_CARRIERS, texts)
-        self.assertTrue(problems, "a second copy of that sentence stayed green")
-        self.assertIn(victim, "\n".join(problems))
-        self.assertNotIn(victim, FACT_CARRIERS)
+    def test_a_fallback_that_drops_the_link_edge_is_red_and_named(self):
+        self.assertEqual(fallback_link_problems(self.links), [], "the control arm is red to begin with")
+        doctored = self.links.copy()
+        doctored.targets["mmdm_session.lib"]["libraries"] = [
+            item for item in doctored.targets["mmdm_session.lib"]["libraries"]
+            if os.path.basename(item).lower() != SENTENCE_LIBRARY.lower()]
+        problems = fallback_link_problems(doctored)
+        joined = "\n".join(problems)
+        self.assertTrue(problems, "a fallback that no longer links the sentence's home is still green")
+        self.assertIn("mmdm_session", joined, joined)
+        self.assertIn(SENTENCE_LIBRARY, joined, joined)
 
-    def test_a_fallback_that_stops_borrowing_it_turns_it_red_and_names_it(self):
-        victim = sorted(FACT_SITES)[0]
-        texts = dict(self.texts)
-        patched = texts[victim].replace(ONE_SOURCE, "a_local_sentence(", 1)
-        texts[victim] = patched + "\n// " + ABSENT_LAYER_MARK + "\n"
-        self.assertNotEqual(texts[victim], self.texts[victim], "the counter-proof changed nothing")
-        problems = site_problems(FACT_SITES, texts)
-        self.assertTrue(problems, "a fallback that writes that sentence itself stayed green")
-        self.assertIn(victim, "\n".join(problems))
+    def test_a_header_nobody_reads_is_red(self):
+        problems = fallback_link_problems(self.links.copy(dependencies={}))
+        self.assertTrue(problems, "a tree where nothing reads %s went green: then it judged nothing"
+                        % SENTENCE_HEADER)
+        self.assertIn(SENTENCE_HEADER, "\n".join(problems), "\n".join(problems))
 
-    def test_an_empty_reason_turns_the_carrier_table_red_and_names_it(self):
-        carriers = dict(FACT_CARRIERS)
-        victim = sorted(carriers)[0]
-        carriers[victim] = "   "
-        problems = carrier_problems(carriers, self.texts)
-        self.assertTrue(problems, "a carrier with an empty reason stayed green")
-        self.assertIn(victim, "\n".join(problems))
 
+class TheWindowlessProductCarriesNoInterfaceLayerTest(unittest.TestCase):
+    """无窗那个出口里没有界面层：链接闭包里没有那一套工具，导入表里也没有。
+
+    原来这一族查的是源码文本里那句话出现在哪里；界面层**不在**这件事现在判在两个链接期事实上：
+      - mmdm.exe 的链接闭包里没有 Qt（那一套工具靠库边界压根没进来）；
+      - mmdm.exe 的导入表里没有 Qt6*.dll（它真的没把界面层载进来），而 mmdm_gui.exe 的导入表里有
+        （否则这一条对着一张空的导入表也是绿的：那就不算判过）。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        if not os.path.isfile(build_link_set.GRAPH):
+            raise AssertionError("there is no build graph at %s: the link closure is the evidence and this machine"
+                                 " has none (run mise run build first -- that is not a skip, it is a missing"
+                                 " criterion)" % build_link_set.GRAPH)
+        cls.links = build_link_set.LinkSet.read()
+
+    def test_the_windowless_products_link_closure_carries_no_qt(self):
+        problems, closure = closure_problems(self.links, "mmdm.exe")
+        self.assertEqual(problems, [], "\n".join(problems))
+        self.assertGreaterEqual(len(closure), 5,
+                                "only %d librar(y/ies) are in mmdm.exe's link closure: this reading is walking"
+                                " almost nothing" % len(closure))
+
+    def test_a_library_that_links_the_interface_layer_turns_its_product_red(self):
+        problems, _closure = closure_problems(self.links, "mmdm.exe")
+        self.assertEqual(problems, [], "the control arm is red to begin with")
+        doctored = self.links.copy()
+        doctored.targets["mmdm_core.lib"]["libraries"] = (
+            list(doctored.targets["mmdm_core.lib"]["libraries"]) + ["Qt6Gui.lib"])
+        problems, _closure = closure_problems(doctored, "mmdm.exe")
+        joined = "\n".join(problems)
+        self.assertTrue(problems, "a core library that links the interface layer's toolkit is still green for the"
+                                  " windowless product: this criterion cannot see the layer coming in")
+        self.assertIn("Qt6Gui.lib", joined, joined)
+        self.assertIn("mmdm_core.lib", joined, joined)
+
+    def test_no_library_under_src_links_the_toolkit_itself(self):
+        offenders = [(name, toolkit_hits(self.links.libraries_linked_by(name)))
+                     for name in sorted(self.links.targets)
+                     if toolkit_hits(self.links.libraries_linked_by(name))]
+        self.assertEqual(offenders, [],
+                         "these librar(y/ies) link the interface layer's toolkit directly: %s -- a library that"
+                         " carries it can be linked into a windowless host" % offenders)
+        self.assertGreaterEqual(len(self.links.targets), 10,
+                                "only %d librar(y/ies) were read: this reading is walking almost nothing"
+                                % len(self.links.targets))
+
+    def test_the_windowless_build_imports_no_qt(self):
+        modules = imports_of(MMDM)
+        problems = imports_problems(modules)
+        self.assertEqual(problems, [], "\n".join(problems))
+        print("[T137] the windowless build's import table: %s" % modules)
+
+    def test_the_windowed_build_does_import_it(self):
+        if not os.path.isfile(WINDOWED_EXE):
+            raise AssertionError("%s was not built: without it there is no reading showing that an image that does"
+                                 " carry the interface layer names it in its import table (that is what makes the"
+                                 " green above mean something)" % WINDOWED_EXE)
+        modules = imports_of(WINDOWED_EXE)
+        self.assertTrue(toolkit_hits(modules),
+                        "the windowed build's import table carries no Qt either (%s): then 'the windowless build"
+                        " imports no Qt' is green about a reading that cannot see Qt at all" % modules)
+
+    def test_an_import_table_that_carries_qt_turns_it_red_and_names_it(self):
+        problems = imports_problems(["KERNEL32.dll", "Qt6Core.dll", "Qt6Gui.dll"])
+        joined = "\n".join(problems)
+        self.assertTrue(problems, "an import table carrying the interface layer's toolkit stayed green")
+        self.assertIn("Qt6Gui.dll", joined, joined)
+        self.assertTrue(imports_problems([]), "an empty import table reads as 'nothing is imported': this"
+                                              " criterion would be silent about everything")
 
 def absence_problems(readings, rows):
     problems = []
@@ -473,8 +549,7 @@ class TheSameRequestOnEveryFrontEndTest(unittest.TestCase):
     def test_the_names_this_criterion_asks_about_are_named_at_all(self):
         self.assertTrue(self.rows, "this criterion names no operator of the interface layer => it spins"
                                    " on nothing")
-        others = [row["name"] for row in self.data["rows"]
-                  if row["name"] not in THE_WINDOWS_OWN_NAMES]
+        others = [name for name in self.data["rows"] if name not in THE_WINDOWS_OWN_NAMES]
         self.assertTrue(others, "the session declaration table came back empty => the two faces below"
                                 " would judge nothing")
 
@@ -530,7 +605,7 @@ class ThePathTakingActionTakesItsOwnPathTest(unittest.TestCase):
     def setUpClass(cls):
         cls.data = TheFrontEndWithNoInterfaceLayerReadings.readings()
         cls.row = "open_model"
-        cls.required = required_params_of(cls.data["rows"], cls.row)
+        cls.required = required_params_of(cls.row)
         print("[T137] %s declares %r as required; with a path: exit=%s bones=%s"
               % (cls.row, cls.required, cls.data["with_path"].get("exit_code"),
                  cls.data["model_state"].get("bones")))
