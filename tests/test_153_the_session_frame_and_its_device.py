@@ -39,6 +39,8 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 from api_json_support import WAYS_KEY, operator_face  # noqa: E402
 from test_28_gui_screenshot import png_ihdr, png_pixels  # noqa: E402
+#   那批灰格与它那条门槛只有一处口径（tests/test_152 的 [T152-overlays] 那一族），这里借它。
+from test_152_one_command_one_png import FLOOR_BAND, MIN_GRID_PIXELS, floor_grey  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 
 import tmp_root  # noqa: E402
@@ -315,6 +317,75 @@ class TheSessionWayWritesOneFrameTest(unittest.TestCase):
     def test_the_request_moved_no_byte_of_that_batch(self):
         problems = unchanged_problems("render_frame", self.appearance_before, self.appearance_after,
                                       IDENTITY_CELLS)
+        self.assertEqual(problems, [], "\n".join(problems))
+
+
+# ============================ 一之二、会话那三个显示开关就是这一路画出来的样子 ============================
+
+
+class TheSessionsDisplaySwitchesReachThePictureTest(unittest.TestCase):
+    """同一次跑里：先出一张网格开着的图，用 render_display 关掉网格，再出一张 —— 那一批灰格掉到 0。
+
+    这一臂判的是会话那一路读的是**会话那一格**（票 04 的只读面），不是显示声明那一份缺省：
+    缺省三项全 on，所以"关掉网格之后还在画网格"就是这一路没读会话。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        os.makedirs(TMP, exist_ok=True)
+        cls.port = PortOnAHostWithNoWindow(label="t153-display")
+        if cls.port.port is None:
+            raise AssertionError("the background host opened no control port at all")
+        loaded = run_script(cls.port, (
+            "mmdm.invoke_operator('open_model', path=%r)\n"
+            "mmdm.invoke_operator('open_motion', path=%r)\n"
+            "mmdm.invoke_operator('set_frame', frame=%d)\n"
+            % (os.path.join(FIXTURES, MODEL + ".pmx"),
+               os.path.join(FIXTURES, MOTION + ".vmd"), FRAME)))
+        if not loaded.get("ok"):
+            raise AssertionError("the fixture never got loaded, so this arm spins on nothing: %s"
+                                 % fold(json.dumps(loaded)))
+        cls.grid_on_path = out_path("display-grid-on.png")
+        cls.grid_on = run_operator(cls.port, "render_frame", {"output": cls.grid_on_path})
+        cls.switched = run_operator(cls.port, "render_display", {"grid": "off"})
+        cls.grid_off_path = out_path("display-grid-off.png")
+        cls.grid_off = run_operator(cls.port, "render_frame", {"output": cls.grid_off_path})
+
+    @classmethod
+    def tearDownClass(cls):
+        port = getattr(cls, "port", None)
+        if port is not None:
+            port.close()
+
+    def answered(self, label, answer):
+        self.assertEqual(answer.get("exit_code"), 0,
+                         "%s was refused through the control port: %s"
+                         % (label, fold(json.dumps(answer))))
+        return answer
+
+    def test_the_first_picture_carries_the_grid_and_the_second_one_does_not(self):
+        self.answered("the picture before the switch", self.grid_on)
+        self.answered("render_display(grid=off)", self.switched)
+        self.answered("the picture after the switch", self.grid_off)
+        self.assertTrue(os.path.isfile(self.grid_on_path) and os.path.isfile(self.grid_off_path),
+                        "one of the two pictures never landed on disk: %r / %r"
+                        % (self.grid_on_path, self.grid_off_path))
+        before = png_pixels(self.grid_on_path)
+        after = png_pixels(self.grid_off_path)
+        grey_before = floor_grey(before)
+        grey_after = floor_grey(after)
+        print("[T153-display] grey pixel(s) in the bottom %d rows: grid on=%d grid off=%d"
+              % (FLOOR_BAND, grey_before, grey_after))
+        self.assertGreaterEqual(grey_before, MIN_GRID_PIXELS,
+                                "the picture before the switch holds %d grey pixel(s) in the bottom %d"
+                                " rows: the grid is on in the session and nothing else paints grey there"
+                                % (grey_before, FLOOR_BAND))
+        self.assertEqual(grey_after, 0,
+                         "the session switched the grid off, and the second picture still holds %d grey"
+                         " pixel(s) in the bottom %d rows: the session way draws the display declaration's"
+                         " default instead of reading the session's own display cell"
+                         % (grey_after, FLOOR_BAND))
+        problems = different_pictures_problems("the display switch arm", before, after)
         self.assertEqual(problems, [], "\n".join(problems))
 
 
