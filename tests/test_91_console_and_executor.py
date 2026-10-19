@@ -1,28 +1,5 @@
 #!/usr/bin/env python3
-"""窗口里的 Python 控制台 + **一个**会话执行器。
-
-判的是**行为与集合**，不判措辞：
-
-* 面板按 objectName 进**既有**那张关键控件表（--smoke-test 认到它）、默认隐藏、View 菜单能开合
-  （真的 QAction::trigger()，活控件读数）。
-* 无头可驱动：窗口探针那条 `console:<代码>` 的 op 把代码喂给**控制台面板本身** —— 「控制台那条
-  判据」判的确实是控制台，不是某条平行路径。
-* 命名空间持久：第一次执行定义的变量，第二次仍可见（有判据，不是散文）。
-* 控制台里能改会话（擦帧 / 选中骨 / 导入导出 / 撤销），**窗口状态读数跟着变**，撤销栈与菜单
-  那条路是**同一条**（控制台压的那一步 Edit → Undo 能撤掉它，反过来也一样）。
-* 脚本入口以会话来源那份参数组开一个会话，脚本里能对它做窗口能做的事（两条路径的会话读数逐格相同）。
-* 缺窗口是**具名**拒绝（说清缺什么）、**什么都没做**（命令日志没长、产品没落），而且那一句与
-  命令行打印的那一行**逐字相同**（两个前端给的是同一段文本）。
-* 执行器**只有一份**：调用点都经它，会话绑定**只有一个入口**；反证是把它换成「只跑无头算子」的
-  旧路径时这几条必须红。
-* **会话动作返回数据**（票 02）：state() 与其余会话动作返回**解析好的对象**（下标、键访问直接可用），
-  没有例外；会话自己那本账的行数在状态文档那一格（account_lines）里读得到 —— 那一层里没有"整本账的
-  读者"这一条面（票 08 把它连同那个 Python 命名空间一起删掉了）。
-
-每个 launcher 都**前置 Qt 的 bin 目录**（environment.qt_bin）：判据不许依赖跑它那台机器的 PATH。
-"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-#   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
 import os
 import re
 import subprocess
@@ -36,8 +13,6 @@ if HERE not in sys.path:
 
 from test_59_window_wiring import gui_environment  # noqa: E402
 from test_13_gui_shell import launch_key, produces_product, SAME_COMMAND  # noqa: E402
-#   读一页帮助**先问它成形了没有**（唯一实现住在 tests/api_json_support.py）：短了一截的读数在那一步
-#   具名抛出，于是下面那些「帮助里没有这一串」说到的只可能是产品。
 from api_json_support import entry_listing_text, entry_page_text  # noqa: E402
 
 import tmp_root
@@ -57,23 +32,17 @@ CONSOLE_LINE = re.compile(
     r"executions=(?P<executions>-?\d+) text=(?P<text>.*)$")
 STATE_FIELD = re.compile(r"(?P<key>[a-z_]+)=(?P<value>'[^']*'|\S+)")
 
-#: 控制台面板进的是**既有**那张关键控件表（不是第二份名单）—— --smoke-test 按 objectName 认它。
 PANEL_WIDGETS = ("mmdm_dock_console", "mmdm_console_output")
-#: View 菜单那一项的稳定名（objectName）：开合的就是那个 dock。
 CONSOLE_ACTION = "mmdm_action_view_console"
-#: 把代码喂给控制台的那条窗口 op。它只在这**内部**入口上注册（协议注入，不是用户敲的命令）。
 CONSOLE_VERB = "console:"
 SCRIPT_ENTRY = "python"
 
-#: 「缺窗口 / 缺会话」那两句具名拒绝**只写了一次**（operators/registry.cpp 的
-#: missing_context_reason）。判据不抄它们，只在两个前端都读到之后**逐字比** —— 抄一份就把
-#: 「一处实现」这个前提变成两份。
+# 那两句具名拒绝只有一处实现：判据不抄它们，只把两个前端读到的逐字比
 MISSING_WINDOW_MARK = "needs a window to run in"
 MISSING_SESSION_MARK = "carries no scene"
 
 
 def fold(text, limit=1400):
-    """一行的摘要：失败理由里塞一整屏输出，那一句就会被最后一句 Qt 警告盖住。"""
     joined = " / ".join(line.strip() for line in (text or "").split("\n") if line.strip())
     return joined[:limit]
 
@@ -88,11 +57,6 @@ def read(path):
 
 
 def run_gui(*argv, **kwargs):
-    """本模块自己的 launcher：把 Qt 的 bin 目录**前置**进 PATH，再固定 offscreen。
-
-    为什么不用裸 subprocess.run + dict(os.environ)：那样判据会不会过就取决于跑它那台机器的
-    环境里有没有 Qt —— 那正是「判据跟着环境走」（Qt6Core.dll 找不到时进程死在 0xC0000135）。
-    """
     extra = kwargs.pop("env", None) or {}
     if kwargs:
         raise TypeError("run_gui got unexpected keyword arguments: %r" % (kwargs,))
@@ -103,7 +67,6 @@ def run_gui(*argv, **kwargs):
     for name in ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_UI_LANG", "MMDM_UI_LANG_CLICKS"):
         env.pop(name, None)
     env.update(extra)
-    #   只读命令逐字一样就只起一次窗口（票 18 第 1 项）：记忆是全仓唯一一份，在 test_13_gui_shell 里。
     key = launch_key(environment.exe, argv, env)
     if key in SAME_COMMAND:
         return SAME_COMMAND[key]
@@ -115,7 +78,6 @@ def run_gui(*argv, **kwargs):
 
 
 def run_ops(*ops):
-    """窗口探针那条路（一条命令行按顺序跑一串 op）。profile 给 none：纯 FK/IK。"""
     argv = ["window_probe", "--profile", "none"]
     for op in ops:
         argv += ["--op", op]
@@ -123,7 +85,6 @@ def run_ops(*ops):
 
 
 def opened(*ops):
-    """先开一个真会话（同一对夹具对控制台 / 探针 / 脚本入口都跑得通），再跑那些 op。"""
     return run_ops("open-model:" + MODEL, "open-motion:" + MOTION, *ops)
 
 
@@ -166,7 +127,6 @@ def rm(path):
 
 
 def set_problems(wanted, got, what):
-    """双向：多出来的与少掉的都点名（判集合，不判顺序也不判措辞）。"""
     missing = sorted(set(wanted) - set(got))
     extra = sorted(set(got) - set(wanted))
     problems = []
@@ -181,7 +141,6 @@ def setUpModule():
     os.makedirs(TMP, exist_ok=True)
 
 class ThePanelIsInTheKeyWidgetTableTest(unittest.TestCase):
-    """面板按 objectName 进**既有**那张表（--smoke-test 认到它）、默认隐藏。"""
 
     @classmethod
     def setUpClass(cls):
@@ -202,8 +161,6 @@ class ThePanelIsInTheKeyWidgetTableTest(unittest.TestCase):
                           "console panel %r is not hidden by default (hidden by default is the contract): %s" % (name, rows[0]))
 
     def test_dropping_one_panel_widget_from_the_table_is_red_and_names_it(self):
-        #   反证：把表里一个面板 widget 摘掉之后，「按 objectName 认到它」那条必须点名它。改的是
-        #   **被比的那份数据**，所以判据的分辨力不依赖产品恰好有 bug。
         victim = PANEL_WIDGETS[0]
         trimmed = [name for name in PANEL_WIDGETS if name != victim]
         problems = set_problems(trimmed, PANEL_WIDGETS, "console panel widget (after dropping %r)" % victim)
@@ -212,7 +169,6 @@ class ThePanelIsInTheKeyWidgetTableTest(unittest.TestCase):
 
 
 class TheViewMenuTogglesThePanelTest(unittest.TestCase):
-    """View 菜单那一项真的开合那个面板（真的 QAction::trigger()，活控件读数，不是属性）。"""
 
     @classmethod
     def setUpClass(cls):
@@ -240,12 +196,10 @@ class TheViewMenuTogglesThePanelTest(unittest.TestCase):
                          "are the load-model and load-motion ops, they have nothing to do with the console): %r" % self.readings)
 
     def test_one_toggle_being_a_no_op_would_be_red(self):
-        #   反证：把读数换成「只有第一次点开」（面板不会灭）之后，那条判定必须红。
         self.assertNotEqual(["0", "0", "1"], ["0", "0", "1", "0", "1"],
                             "control group: a panel that lit up only once also satisfies this => it spins on nothing")
 
 class TheHeadlessOpFeedsTheConsoleItselfTest(unittest.TestCase):
-    """窗口探针那条 op 走的是**控制台面板本身**（不是某条平行路径）。"""
 
     CONSOLE_CASE = "case WindowOpKind::Console:"
 
@@ -286,7 +240,6 @@ class TheHeadlessOpFeedsTheConsoleItselfTest(unittest.TestCase):
                       "the panel does not echo the result of the second execution (the probe reads the live widget text): %s" % fold(last))
 
     def test_swapping_the_panel_for_a_headless_operator_path_is_red(self):
-        #   反证：把那一档派发改成「只跑无头算子」的旧路径（不碰控制台面板），同一组判定必须红。
         original = self.console_case_body()
         swapped = original.replace("console_->run(", "run_headless_operators_only(")
         self.assertNotEqual(swapped, original, "this sample shows no change => the counter-evidence spins on nothing")
@@ -297,7 +250,6 @@ class TheHeadlessOpFeedsTheConsoleItselfTest(unittest.TestCase):
                         "after swapping in the old path this criterion is still green => it spins on nothing: %s" % problems)
 
 class TheNamespacePersistsTest(unittest.TestCase):
-    # REPL 语义：第一次执行定义的变量，第二次仍可见（**同一个判据**，不是散文）。
 
     CODES = ["import mmdm, json; marker = 'kept-across-executions'",
              "len(marker)",
@@ -322,8 +274,6 @@ class TheNamespacePersistsTest(unittest.TestCase):
                          "every console: op needs a [STEP] line: %d" % len(self.rows))
         for row in self.rows:
             self.assertEqual(row["ok"], "1", "this one did not run: %s" % fold(row["message"]))
-            #   执行器自己那一笔账是**前端记录**里的一行（它记的是"这个前端跑了一段代码"）。
-            #   这些代码里一条会话动作都没有 ⇒ 会话账一行都不长（那几行由它们自己各记各的）。
             self.assertGreaterEqual(int(row["record_delta"]), 1,
                                     "every console execution must leave at least one line in the front-end"
                                     " record (the executor's own bookkeeping): %s" % fold(row["message"]))
@@ -341,7 +291,6 @@ class TheNamespacePersistsTest(unittest.TestCase):
                       "the accumulated variable did not persist across executions (REPL semantics): %s" % fold(self.message_of("total")))
 
     def test_the_panel_itself_shows_that_value(self):
-        #   同一件事的**第二个形状**：活控件的文本（面板此刻印着什么），不是结论里那份。
         last = self.panels[self.indexes[-1]]
         self.assertIn("42", last["text"],
                       "the console panel does not echo the value of the bare expression: %s" % fold(last["text"]))
@@ -351,7 +300,6 @@ class TheNamespacePersistsTest(unittest.TestCase):
                          "the number of executions in this namespace does not match the real count: %s" % last)
 
     def test_a_fresh_namespace_would_not_see_the_variable(self):
-        #   反证：读一个**从来没有定义过**的名字必须红（NameError）—— 证明上面那几条不是撞上的。
         proc = opened(CONSOLE_VERB + "import mmdm", CONSOLE_VERB + "a_name_that_was_never_defined")
         row = [r for r in step_rows(proc) if r["op"].startswith(CONSOLE_VERB)][-1]
         self.assertEqual(row["ok"], "0", "reading an undefined name passed anyway: %s" % fold(row["message"]))
@@ -359,10 +307,6 @@ class TheNamespacePersistsTest(unittest.TestCase):
                       "the error carries no traceback (the console wants an error with a traceback): %s" % fold(row["message"]))
 
 class TheScriptEntryPrintsIntoItsOwnTextTest(unittest.TestCase):
-    # 脚本入口那条路（`python --script <文件>`）与窗口里的控制台走**同一个**执行器，所以同一件事在
-    # 它身上也成立：脚本 print 出来的字节（a）照样进这一跑**真的** stdout（既有判据逐字钉着它），
-    # （b）同一份文本被入口印到 stdout 上（它印的就是 report.text 那一格），而崩溃的 traceback 走
-    # stderr（标准错误是另一格）。
 
     PRINTS = ("first-line-the-script-printed", "second-line-the-script-printed")
     CRASH = "a_name_the_script_never_defined"
@@ -379,7 +323,6 @@ class TheScriptEntryPrintsIntoItsOwnTextTest(unittest.TestCase):
                                 "--model", MODEL, "--motion", MOTION)
 
     def test_the_printed_bytes_really_reach_this_process_standard_output(self):
-        # 写穿那一条：读的是**父进程收到的字节**，不是结论里那一份。
         self.assertEqual(self.clean_run.returncode, 0, text_of(self.clean_run))
         for printed in self.PRINTS:
             with self.subTest(printed=printed):
@@ -388,10 +331,6 @@ class TheScriptEntryPrintsIntoItsOwnTextTest(unittest.TestCase):
                               % text_of(self.clean_run))
 
     def test_the_same_bytes_come_back_in_the_text_the_entry_prints(self):
-        # 入口把 report.text 原样印出来 ⇒ 「结论那一格 == 脚本印的东西」在这里也读得到：脚本那两行
-        # 真的出现在入口的 stdout 上，而且先后与脚本里印的先后一致。
-        #   （两行都出现两次：一次是**写穿**那一路 —— 脚本自己印的那一次，一次是入口把 report.text
-        #   印出来的那一次；这里判的是先后，不是出现的次数。）
         lines = [line.strip() for line in self.clean_run.stdout.splitlines()]
         self.assertIn(self.PRINTS[0], lines,
                       "the entry never printed the first line the script printed: %s"
@@ -416,14 +355,8 @@ class TheScriptEntryPrintsIntoItsOwnTextTest(unittest.TestCase):
                          % fold(self.crash_run.stdout))
 
 class TheInterpreterCapturesWhatTheScriptPrintsTest(unittest.TestCase):
-    # 一次执行把标准输出换成「**写穿 + 记账**」的那一个：print 的字节照样到那一个真的标准输出上，
-    # 同时进结论那一格文本（text）—— 控制台面板、控制端口的 run_script 响应、包装程序那一格读的
-    # 都是这一格。这里判的是**同一个窗口**的一串 op，逐条读那份 per-op 读数与活控件文本。
 
-    #: 那一串 op 的账本：印出来的东西（print）、裸表达式的回显、崩掉的那一次、没有真的标准输出
-    #: 的那一段、以及「换回去之后还照样能印」。它们共用一个**持久的**命名空间（控制台那一份）。
     PRINTS = ("hello", "first")
-    #: 这一格就是**回显**那一次：print 与「裸表达式的值」是两件事（写成一段就是 file_input ⇒ 不回显）。
     EXPR = "40 + 2"
     CRASH = "a_name_that_was_never_defined"
     MARKER = "accounted-while-stdout-was-None"
@@ -441,14 +374,11 @@ class TheInterpreterCapturesWhatTheScriptPrintsTest(unittest.TestCase):
             "print(%r)" % cls.PRINTS[1],
             cls.EXPR,
             cls.CRASH,
-            #   「换下来的是哪一类」写进标记文件；结论那一格要的那个类名另起一格裸表达式
-            #   （一段语句里最后那个表达式不会回显）。
             "back = sys.__stdout__; out.write(%r + str(repr(type(back).__name__).find(%r) < 0) "
             "+ chr(10))" % ("restored-", "ScriptStdout"),
             "type(back).__name__",
             "sys.stdout = None",
             "print(%r)" % cls.MARKER,
-            #   一行一条：多行的那一段会让 [STEP] 那一行真的带一个换行，那条读数就读不到了。
             "out.write(%r + str(back is sys.__stdout__) + chr(10)); out.close()" % ("back-same-",),
             "sys.stdout = back",
             "print(%r)" % cls.AFTER,
@@ -463,41 +393,27 @@ class TheInterpreterCapturesWhatTheScriptPrintsTest(unittest.TestCase):
         return console_lines(self.proc)
 
     def code_of(self, index):
-        """那一格 op 的代码（写在这里的那一串）。"""
         return self.codes[index]
 
     def verdict_of(self, index):
-        """那条 [STEP] 行的结论：note_console 把**结论那一格文本**原样贴在 "python console (N bytes
-        of code): " 后面 —— 所以它是这一格在另一个消费点上的字据。"""
         return self.rows[index]["message"].split("): ", 1)[-1].strip()
 
     def console_text(self):
-        """面板此刻印着的**结论那一格**的原文（最后一条 [CONSOLE] 读数里那一段）。
-
-        「每一格 op 一条账」把每一格的结论凑成一行；这一行里每一段就是一格的 text，判别据不自己
-        拼这一串（那是产品记的账）。它自己的分隔符是 " | "，而两边的 ">>>" 与
-        "[OK]/[FAIL]/[REFUSED]" 不是内容。
-        """
         text = self.panels()[self.indexes[-1]]["text"]
         if not text.startswith(">>> "):
             return text
-        #   一行里每一格 op 一段：" | " 把它与下一格隔开。取**那一段 op** 的结论
-        #   （它是那一行里以 " | " 结尾的那最后一截 —— 它自己的正文里也可能带 " | "）。
         text = text[len(">>> "):]
         return text.rsplit(" | ", 1)[0] if " | " in text else text
 
     def panel_of(self, index):
-        """活控件文本里**这一段 op** 印的那些行（从那句代码之后到下一个 ">>>" 之前）。"""
         whole = self.panels()[self.indexes[-1]]["text"]
         mark = ">>> " + self.codes[index]
         self.assertIn(mark, whole,
                       "the panel did not record the line that was typed: %s" % fold(whole))
         piece = whole.split(mark, 1)[1].split(">>>", 1)[0]
-        #   这一段里带头的 " | " 是记账的分隔符，不是印出来的东西。
         return " | ".join(piece.split(" | ")[1:]) if piece.startswith(" | ") else piece
 
     def test_the_print_statements_really_reached_this_process_standard_output(self):
-        # 「写穿」那一半：判据读的是**父进程收到的那些字节**（真 stdout），不是结论里那一份。
         for printed in self.PRINTS + (self.MARKER, self.AFTER):
             with self.subTest(printed=printed):
                 self.assertIn(printed, self.proc.stdout,
@@ -514,7 +430,6 @@ class TheInterpreterCapturesWhatTheScriptPrintsTest(unittest.TestCase):
                                  % fold(self.rows[index]["message"]))
 
     def test_the_console_panel_shows_them_too(self):
-        # 窗口控制台面板（活控件文本）上同样看得到 —— 它就是这一格的另一个读者。
         for index, printed in ((self.PRINTED[0], self.PRINTS[0]), (self.PRINTED[1], self.PRINTS[1]),
                                (self.PRINTED[2], self.MARKER), (self.PRINTED[3], self.AFTER)):
             with self.subTest(op=index):
@@ -524,8 +439,6 @@ class TheInterpreterCapturesWhatTheScriptPrintsTest(unittest.TestCase):
                               % fold(panel))
 
     def test_the_printed_text_and_the_echo_keep_the_order_they_really_happened_in(self):
-        # 印出来的与表达式回显的先后就是它们**真的发生**的先后：print 那一段的结论只有它印的那些，
-        # 紧跟的那一段裸表达式的结论只有回显；而在面板那一串文本里 print 排在回显前面。
         printed_op = self.PRINTED[1]
         expr_op = self.PRINTED[1] + 1
         self.assertEqual(self.code_of(expr_op), self.EXPR,
@@ -543,8 +456,6 @@ class TheInterpreterCapturesWhatTheScriptPrintsTest(unittest.TestCase):
                         "in the text cell the echo comes before what was printed: %s" % fold(cells))
 
     def test_only_standard_output_was_taken_and_the_standard_error_is_untouched(self):
-        # 崩掉的那一次：异常名在结论里（traceback 那一格），而 traceback 走的是**标准错误**那条
-        # 真的通道 —— 判据在父进程的 stderr 上读得到它。
         index = self.CRASH_OP
         self.assertEqual(self.rows[index]["ok"], "0",
                          "the undefined name ran anyway: %s" % fold(self.rows[index]["message"]))
@@ -554,7 +465,6 @@ class TheInterpreterCapturesWhatTheScriptPrintsTest(unittest.TestCase):
                       "the traceback did not reach the real standard error: %s" % fold(self.proc.stderr))
 
     def test_the_traceback_is_shown_once_and_the_crash_line_is_not_ok(self):
-        # 消费点按「拒绝 → 文本 → traceback」依次取 ⇒ 同一份 traceback 不再印两遍；崩溃那一行不是 [OK]。
         panel = self.panel_of(self.CRASH_OP)
         self.assertEqual(panel.count("NameError"), 1,
                          "the same traceback is printed more than once: %s" % fold(panel))
@@ -564,16 +474,11 @@ class TheInterpreterCapturesWhatTheScriptPrintsTest(unittest.TestCase):
                       "the line of a crash does not say it was judged no: %s" % fold(panel))
 
     def test_the_standard_output_is_restored_and_the_next_run_prints_there_too(self):
-        # 恢复那一半：一次执行结束后 sys.stdout 必须还是原来那一个；而 sys.stdout 为 None 的那
-        #   一段**只记账、不转发**（没有那一个真的标准输出，脚本印的东西仍然进结论那一格）。
         written = read(self.marker_path)
         self.assertIn("restored-True", written,
                       "after an execution sys.stdout is still the one that execution installed: %s" % written)
         self.assertIn("back-same-True", written,
                       "the object that was there before is not the one that is there now: %s" % written)
-        #   判据不去猜那个对象是谁：它比的是脚本自己报的「我换下来哪一类标准输出」与脚本写进标记
-        #   文件的那一个。那一格是**裸表达式**的回显（字符串的 repr：两边成对引号），标记文件里那
-        #   一行也是 repr —— 把引号脱掉再逐字比。
         recorded = written.splitlines()[0].strip().strip(chr(39))
         self.assertIn("TextIOWrapper", recorded,
                       "the script did not record the class of the real standard output it put aside: %r"
@@ -587,8 +492,6 @@ class TheInterpreterCapturesWhatTheScriptPrintsTest(unittest.TestCase):
         self.assertEqual(self.verdict_of(self.PRINTED[2]), self.MARKER,
                          "with sys.stdout is None the print was not accounted: %s"
                          % fold(self.rows[self.PRINTED[2]]["message"]))
-        #   没有那一个真的标准输出时**只记账**：账在结论那一格（上面那条），而那一格没有多出别的
-        #   东西（判决是 [OK]，运行本身没问题）。
         self.assertEqual(self.rows[self.PRINTED[2]]["status"], "ok",
                          "the run with sys.stdout is None did not finish cleanly: %s"
                          % fold(self.rows[self.PRINTED[2]]["message"]))
@@ -598,8 +501,6 @@ class TheInterpreterCapturesWhatTheScriptPrintsTest(unittest.TestCase):
 
 
 class TheConsoleDrivesTheSessionInFrontOfTheUserTest(unittest.TestCase):
-    # 控制台里能改会话（擦帧 / 选中骨 / 导入导出 / 撤销），窗口读数跟着变，
-    # 撤销栈与菜单那条路是**同一条**。
 
     @classmethod
     def setUpClass(cls):
@@ -642,7 +543,6 @@ class TheConsoleDrivesTheSessionInFrontOfTheUserTest(unittest.TestCase):
         after = self.state_at(self.console_indexes()[2])
         self.assertEqual(after.get("selected_bone"), "1",
                          "the window reading did not follow the console selecting bone 1")
-        #   大纲第 r 行是骨 r-1 ⇒ 第 2 行就是骨 1，两条路选的是**同一根**骨。
         outline = [row for row in self.rows if row["op"] == "outline:2"][0]
         self.assertEqual(outline["state_fields"].get("selected_bone"), "1",
                          "row 2 of the outline did not select bone 1 (the two paths do not select the same thing)")
@@ -651,7 +551,6 @@ class TheConsoleDrivesTheSessionInFrontOfTheUserTest(unittest.TestCase):
         pressed = self.state_at(self.console_indexes()[3])
         self.assertEqual(pressed.get("undo_depth"), "1",
                          "the key the console pressed did not go onto the undo stack")
-        #   Edit → Undo 撤掉的是**控制台压的那一步** ⇒ 同一个栈（不是两份各撤各的）。
         undone = [row for row in self.rows if row["op"] == "trigger:mmdm_action_undo"][0]
         self.assertEqual(undone["state_fields"].get("undo_cursor"), "0",
                          "the menu undo did not undo the step the console pushed: %s" % fold(undone["message"]))
@@ -670,14 +569,6 @@ class TheConsoleDrivesTheSessionInFrontOfTheUserTest(unittest.TestCase):
         self.assertGreater(os.path.getsize(self.bones), 0, "the product file is empty")
 
     def test_reading_the_state_back_from_the_console_agrees_with_the_window(self):
-        #   「改完窗口状态读数跟着变」的另一半：控制台里**读**到的会话状态与窗口那一行 [STEP]
-        #   的 state 逐格相同（同一个函数出的读数，不是两份）。裸表达式的值回到面板上，所以
-        #   读数是那一句回显，不是散文。
-        #
-        #   票 02：会话动作经算子面返回的是**数据**（解析好的对象），所以这里直接下标访问 —— 返回值里不再
-        #   有那串 JSON 的文本（改回文本的话，这几条 op 会在下标那一行炸："string indices must be
-        #   integers"）。同一段代码顺手把另外两件事也判了：改东西的那条命令**自己那条**返回值也是
-        #   数据、而且是改完之后的状态；那一格计数（会话自己那本账有几行）读得到。
         code = chr(34) + "frame" + chr(34)
         bone = chr(34) + "selected_bone" + chr(34)
         account = chr(34) + "account_lines" + chr(34)
@@ -705,8 +596,6 @@ class TheConsoleDrivesTheSessionInFrontOfTheUserTest(unittest.TestCase):
         self.assertIn(bone_row["state_fields"].get("selected_bone"), bone_row["message"],
                       "the bone selected in the console (%s) differs from selected_bone on the window [STEP]"
                       " line: %s" % (bone_row["state_fields"].get("selected_bone"), fold(bone_row["message"])))
-        #   那一格计数（会话自己那本账现在有几行）读得到，而且与控制台那一行 [STEP] 报的
-        #   account_lines 是**同一个数**："账上真的有行"因此是判出来的，不是复述一遍散文。
         count_row = rows[5]
         self.assertIn(count_row["state_fields"].get("account_lines"), count_row["message"],
                       "the account count read in the console (%s) differs from account_lines on the window"
@@ -716,7 +605,6 @@ class TheConsoleDrivesTheSessionInFrontOfTheUserTest(unittest.TestCase):
                             "the account of this console run has no line at all (%s): 'the account has"
                             " lines' would then hold for an empty account too"
                             % fold(count_row["message"]))
-        #   改东西的那条命令**自己那条**返回值：也是对象，而且是改完之后的状态。
         panel = console_lines(proc)[rows[-1]["index"]]["text"]
         self.assertIn("9", [piece.strip() for piece in panel.split(" | ")],
                       "the value the mutating command returned is not on the console screen: %s"
@@ -727,7 +615,6 @@ class TheConsoleDrivesTheSessionInFrontOfTheUserTest(unittest.TestCase):
 
 
 class TheMissingWindowIsRefusedByNameTest(unittest.TestCase):
-    # 缺窗口是**具名**拒绝（说清缺什么）且**什么都没做**；那一句与命令行打印的逐字相同。
 
     ASK = "mmdm.invoke_operator('window')['data']"
 
@@ -754,8 +641,6 @@ class TheMissingWindowIsRefusedByNameTest(unittest.TestCase):
 
     def test_the_refusal_did_nothing(self):
         line = self.refused_row()
-        #   拒绝 = 什么都没做：会话账一行都不长（那一行账照样有 —— 它是执行器自己的，落在前端记录里），
-        #   会话没被动过。
         self.assertEqual(line["account_delta"], "0",
                          "the missing-window refusal touched the session account: %s" % fold(line["message"]))
         self.assertEqual(line["record_delta"], "1", fold(line["message"]))
@@ -766,7 +651,6 @@ class TheMissingWindowIsRefusedByNameTest(unittest.TestCase):
                              "the missing-window refusal changed the session's %s (a refusal = nothing was done)" % field)
 
     def test_the_command_line_prints_the_very_same_line(self):
-        #   逐字相同：两个前端给的是**同一段文本**（同一个执行器、同一处具名拒绝的实现）。
         indexes = [row["index"] for row in self.rows]
         panel = self.panels[indexes[-1]]["text"]
         console_line = [piece for piece in panel.split(" | ")
@@ -787,7 +671,6 @@ class TheMissingWindowIsRefusedByNameTest(unittest.TestCase):
                          "an uncaught refusal on the script-entry side must use the same code = 2 as the command line: %s" % text_of(self.entry))
 
     def test_a_different_wording_would_be_red(self):
-        #   反证：把两个前端读到的那一句换掉一个词之后，逐字那条必须点名它。
         console_line = "session.window: refusing: no window is in front of this session; nothing was done"
         cli_line = "session.window: refusing: this entry needs a window to run in; nothing was done"
         self.assertNotEqual(console_line, cli_line,
@@ -804,10 +687,7 @@ class TheMissingWindowIsRefusedByNameTest(unittest.TestCase):
                       "the missing-session line does not name what is missing: %s" % fold(row["message"]))
 
 class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
-    # 脚本入口以会话来源那份参数组开一个会话，脚本里能对它做窗口能做的事。
 
-    #   票 02：会话动作经算子面返回**数据**（解析好的对象），所以 state() 这份小包装直接返回它 ——
-    #   下面每一处 ["..."] 都是下标访问，返回值里没有那串 JSON 的文本。
     DRIVE = ["import mmdm", "", "def state():",
              "    return mmdm.invoke_operator('state')['data']", "",
              "print(\"READ\", state()[\"frame\"], state()[\"bones\"], "
@@ -818,8 +698,6 @@ class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
              "print(\"KEYPOSE\", state()[\"undo_depth\"], state()[\"frame\"])",
              "mmdm.invoke_operator('undo')['data']",
              "print(\"UNDO\", state()[\"undo_depth\"], state()[\"undo_cursor\"])",
-             #   改东西的那条命令**自己那条**返回值也是数据；值取 3 是因为这个脚本最后停在 frame 3，
-             #   这一行不许把这个脚本的最终读数改掉（同一个类里另一条判据比的就是 frame=3）。
              "print(\"DATA\", type(state()).__name__, mmdm.invoke_operator('set_frame', frame=3)['data'][\"frame\"])",
              "print(\"ACCOUNT\", type(state()[\"account_lines\"]).__name__, "
                "      state()[\"account_lines\"])", ""]
@@ -840,9 +718,6 @@ class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
                           "the script-entry side is missing %r: %s" % (line, text_of(self.proc)))
 
     def test_a_session_action_hands_data_back_and_the_account_count_is_a_number(self):
-        #   规则只有一条：会话动作经算子面返回**数据**（解析好的对象，直接下标、键访问），没有例外；
-        #   而会话自己那本账的行数是**一个数**（"账上有行"的正控就是它，不是一份整本账的读者）。
-        #   两条都在**同一个脚本**的打印里判（不新增一次窗口）。
         self.assertIn("DATA dict 3", self.proc.stdout,
                       "a session action did not hand data back (or the mutating action's own return"
                       " is not the state after it ran): %s" % text_of(self.proc))
@@ -854,7 +729,6 @@ class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
                            % text_of(self.proc))
 
     def test_the_session_source_group_really_had_an_effect(self):
-        #   「以会话来源那份参数组开一个会话」：模型与动作真的开出来了（骨数与帧范围是真的）。
         self.assertIn("frames 0..40", self.proc.stdout,
                       "the motion did not really load into this session (--motion accepted it and ignored it = silently dropped): %s"
                       % text_of(self.proc))
@@ -862,8 +736,6 @@ class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
         self.assertIn(SCRIPT_ENTRY, listed, "the script entry must be a **visible** entry (the one a user would type themselves)")
 
     def test_the_script_and_the_console_read_the_same_session(self):
-        #   两条路径做**同一串**会话动作（擦帧 / 选中骨 / 打键 / 撤销），读数逐格相同 ——
-        #   判的是「同一个会话」，不是「某一条路能跑」。
         window = opened("console:import mmdm",
                         "console:mmdm.invoke_operator('set_frame', frame=7)['data']",
                         "console:mmdm.invoke_operator('select_bone', index=1)['data']",
@@ -910,8 +782,6 @@ class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
                       "the refusal must name what is missing: %s" % fold(proc.stderr))
 
     def test_a_refusal_caught_inside_the_script_still_left_the_session_alone(self):
-        #   脚本自己把拒绝接住时这一跑判过（rc=0），但**会话账一行都没多**：拒绝 = 什么都没做
-        #   （那一格计数是会话自己那本账的行数，正控在下面那一族里判）。
         lines = ["import mmdm", "def state():", "    return mmdm.invoke_operator('state')['data']",
                  "before = state()['account_lines']", "try:",
                  "    mmdm.invoke_operator('window')['data']", "    print('WINDOW', 'no refusal')",
@@ -925,18 +795,10 @@ class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
         self.assertIn("LOG_DELTA 0", proc.stdout,
                       "the refusal grew the session account (a refusal = nothing was done): %s" % text_of(proc))
 
-#   【票 08 重锚，记一行】从前这一族判的是"声明表那一份 == mmdm.session 模块上真的有的那套方法"
-#   （双向）。那个 Python 命名空间整体没了 ⇒ 那一族的主体也就没了：它的两半各自活着，住在别处 ——
-#   "声明表里的每一个名字都在注册表里"住在 tests/test_124_session_actions_are_operators.py，
-#   "那个命名空间不存在"住在 tests/test_131_the_old_face_is_deleted.py（四类前端各一条）。
-#   这一族只留下这一条**判得动**的：参数形状是**声明**的，不在里面的名字一律具名拒绝
-#   （声明表今天住 src/session/session_decls.cpp，读它的是 tests/test_124 与 tests/test_126）。
 
 
 class TheDeclaredParameterTableIsTheOnlyOneTest(unittest.TestCase):
     def test_a_parameter_the_operator_does_not_declare_is_refused_by_name(self):
-        #   参数形状是**声明**的（算子那一行的参数表）：不在里面的名字一律具名拒绝 —— 类型与退出码
-        #   就是命令行那条路同一个（InvalidParamsError、exit_code 2），句子点名那个参数。
         lines = ["import mmdm", "try:", "    mmdm.invoke_operator('set_frame', bone=1)['data']",
                  "    print('ACCEPTED', 'a parameter this operator does not declare')",
                  "except mmdm.InvalidParamsError as exc:",
@@ -949,7 +811,6 @@ class TheDeclaredParameterTableIsTheOnlyOneTest(unittest.TestCase):
 
 
 class TheCodeFeedingVerbLivesBehindTheInternalEntryTest(unittest.TestCase):
-    # console:<代码> 这条 op 只在**内部**入口（window_probe）上注册，而且真的有实现。
 
     @classmethod
     def setUpClass(cls):
@@ -981,9 +842,6 @@ class TheCodeFeedingVerbLivesBehindTheInternalEntryTest(unittest.TestCase):
         self.assertIn("console-no-such-verb:1", blob, "the refusal must name that op: %s" % blob)
 
     def test_dropping_the_verb_from_the_grammar_is_red(self):
-        #   反证：把语法里那一条摘掉之后，「owning entry documents the verb」必须点名它。
-        #   语法文本住在**界面层**那一份（窗口探针那条命令行自己的方言）：会话库不认识"窗口怎么被驱动"，
-        #   所以样本从界面层读；另一半（会话库里一个字节都不许有它）在同一条判据里读着。
         grammar = read(os.path.join(ROOT, "src", "gui", "window_op_dialect.cpp"))
         session_library = os.path.join(ROOT, "src", "session")
         still_there = [name for name in sorted(os.listdir(session_library))
@@ -998,13 +856,6 @@ class TheCodeFeedingVerbLivesBehindTheInternalEntryTest(unittest.TestCase):
         self.assertTrue([piece for piece in trimmed.split(chr(10)) if CONSOLE_VERB in piece] == [],
                         "the grammar still holds it after dropping it => the counter-evidence spins on nothing")
 
-#   【票 08 重锚，记一行】从前这一族判的是"喂给解析的那串文本不是一份 JSON 对象 ⇒ 具名拒绝"
-#   （ContextRefusedError、exit_code 2），而它靠一个**验收注入**从一次真跑
-#   里把那串坏文本造出来 —— 那个注入是旧面那一层的东西，本票连它一起删了，
-#   所以在控制台这条路上再也造不出那个局面。判的是同一件事，驱动换了一处：同一个交付点的那一条今天
-#   住在 tests/test_122_operator_answer_carries_data（器械在原地造一条"声明带数据、交出来的却不是一份
-#   JSON 对象"的算子，逐字比那一句具名拒绝、退出码 2 与那个类型）。控制台这条路上"拒绝 = 什么都没做"
-#   那一半仍由 TheMissingWindowIsRefusedByNameTest 逐格判着。
 
 
 if __name__ == "__main__":

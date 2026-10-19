@@ -10,7 +10,6 @@
 namespace mmdm {
 namespace {
 
-// 约束名清单（拒绝文本用）：小图全列，大图列前 8 条并说清还差多少 —— 点名不是「不支持」了事。
 std::string constraint_name_list(const IkConstraintGraph& graph, std::size_t cap = 8) {
     std::string text;
     const std::size_t shown = std::min(cap, graph.constraints.size());
@@ -24,7 +23,7 @@ std::string constraint_name_list(const IkConstraintGraph& graph, std::size_t cap
     return text;
 }
 
-}  // namespace
+}
 
 IkTakeoverOutcome ik_takeover_mark_frames(IkConstraintGraph& graph, const std::vector<FrameIndex>& frames,
                                           bool has_goal, const Vec3& goal) {
@@ -142,4 +141,4 @@ std::string ik_takeover_ik_off_message(const DeformSkeleton& skeleton, const IkC
     return text;
 }
 
-}  // namespace mmdm
+}

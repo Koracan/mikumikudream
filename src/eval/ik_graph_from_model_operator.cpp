@@ -1,6 +1,3 @@
-// eval/ik_derive.h），写进一份 `.ikgraph`。它是**唯一**能建出 N 条约束的图的入口 ——
-//     一条根→末端的链）⇒ rc=1 且**一条都不写**（宁可不写，也不留一份跑不了的图）。
-//   * 本算子**不读动作、不写动作**：参数表里没有 --motion/--output，所以「派生只看模型」不是承诺，
 #include "eval/ik_cli_text.h"
 #include "eval/ik_constraint_graph.h"
 #include "eval/ik_derive.h"
@@ -44,11 +41,11 @@ bool write_text_file(const std::string& path, const std::string& text, std::stri
     return true;
 }
 
-}  // namespace
+}
 
 Operator make_ik_graph_from_model_operator() {
-    Operator op{"ik_graph_from_model", {kWayExecute, /*writes_edit_data=*/false,
-                                        /*answer_carries_data=*/false, OperatorVisibility::Visible}};
+    Operator op{"ik_graph_from_model", {kWayExecute, false,
+                                        false, OperatorVisibility::Visible}};
     op.summary =
         "derive one IK constraint for every enabled IK bone of a model and write them as a constraint graph";
     op.params = {
@@ -161,4 +158,4 @@ Operator make_ik_graph_from_model_operator() {
     return op;
 }
 
-}  // namespace mmdm
+}

@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""夹具自己的形状：那两根骨头真的可分辨、那次归一化真的只差两个 ulp —— 判据假设的前提先自己站稳（这一类从来不起窗口）。
-
-搬自下列窗口侧模块（搬的是位置：类、断言、期望值一个字没动）：
-  * tests/test_19_ik_grab_key_space.py: FixtureShape, SamplerNormalization
-"""
 import os
 import sys
 import math

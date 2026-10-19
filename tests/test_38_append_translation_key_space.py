@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-#    票 05 起本模块**不起窗口进程**：它那几跑读的是 mmdm.exe 的算子面（gizmo_dump 住会话那个不链 Qt 的库），
-#   所以它不在 WINDOW_COLD_START_BUDGETS 里、也不在 WINDOW_HOST_REASONS 里（连 WINDOW-MODULE 那句声明一起删）。
 import json
 import os
 import sys

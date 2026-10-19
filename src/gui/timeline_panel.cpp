@@ -28,15 +28,13 @@ namespace {
 
 std::string plain(const QString &text) { return text.toUtf8().toStdString(); }
 
-//   日程上的三个时刻（锚 / 到点 / 现在）都是**整数纳秒**：单调钟的纳秒计数（墙钟会被对时挪走，
-//   对"欠了多少"这件事没有意义）。
 std::int64_t steady_ns() {
     return std::chrono::duration_cast<std::chrono::nanoseconds>(
                std::chrono::steady_clock::now().time_since_epoch())
         .count();
 }
 
-}  // namespace
+}
 
 TimelinePanel::TimelinePanel(QWidget *parent) : QWidget(parent) {
     setMinimumHeight(96);
@@ -74,20 +72,18 @@ TimelinePanel::TimelinePanel(QWidget *parent) : QWidget(parent) {
     outer->addWidget(data_label_);
 
     timer_ = new QTimer(this);
-    //   缺省的 CoarseTimer 在 Windows 上是"可合并定时器"：整毫秒的请求会被抬到系统时钟栅格
-    //   （本机 15.625ms）的整数倍上，于是响的时刻不是日程上的时刻。
+        // Windows 可合并定时器：整毫秒的请求会被抬到系统时钟栅格。
+
     timer_->setTimerType(Qt::PreciseTimer);
-    timer_->setInterval(beat_interval_ms(kBeatPeriodNs, 0));   // 起拍前的缺省值：一格名义周期（起锚时按日程重设）
+    timer_->setInterval(beat_interval_ms(kBeatPeriodNs, 0));
     QObject::connect(timer_, &QTimer::timeout, this, [this] {
         tick();
-        //   日程在**这一拍干完活之后**推进：这一拍自己花掉的时间算进日程落后里（不是凭空吃掉），
-        //   而探针那种直接连调 tick() 的手动走拍不推日程（否则那 n 拍会把日程推到未来好几秒）。
         advance_beat_schedule();
     });
     QObject::connect(play_button_, &QToolButton::clicked, this, [this] { toggle_play(); });
     QObject::connect(slider_, &QSlider::valueChanged, this, [this](int value) {
         if (value == frame_) return;
-        apply_frame(value, /*sync_slider=*/false);   // 拖滑块 = 擦洗（与代码调用同一条路）
+        apply_frame(value, false);
         if (scrub_callback_) scrub_callback_(frame_);
     });
     refresh();
@@ -101,11 +97,10 @@ void TimelinePanel::attach_session(TimelineSession *session, int start_frame, in
     load_end_frame_ = end_frame;
     set_range(start_frame, session != nullptr ? static_cast<int>(session->timeline_end()) : end_frame);
     frame_ = std::max(start_, std::min(end_, initial_frame));
-    apply_frame(frame_, /*sync_slider=*/true);
+    apply_frame(frame_, true);
     sync_timer();
 }
 
-// 为什么是"每次看"而不是"编辑的时候通知"：控件不该知道"谁改了动作"（那是会话/缝的事），
 void TimelinePanel::sync_range_from_session() {
     if (session_ == nullptr) return;
     const Scene &scene = session_->scene();
@@ -115,13 +110,12 @@ void TimelinePanel::sync_range_from_session() {
     start_ = start;
     end_ = std::max(start_, end);
     if (slider_ != nullptr) {
-        const QSignalBlocker blocker(*slider_);       // 程序改范围时不许弹回去（同 apply_frame 的理由）
+        const QSignalBlocker blocker(*slider_);
         slider_->setRange(start_, end_);
     }
     frame_ = std::max(start_, std::min(end_, frame_));
 }
 
-// 为什么这不是"顺手清理"：会话已经空了（`新建工程`），控件还在复述**上一次**的帧号与滑块位置
 void TimelinePanel::detach_session() {
     session_ = nullptr;
     frame_ = 0;
@@ -130,13 +124,13 @@ void TimelinePanel::detach_session() {
     load_end_frame_ = 0;
     playing_ = false;
     if (timer_ != nullptr && timer_->isActive()) timer_->stop();
-    sync_timer();   // 没有会话 ⇒ 停（常驻那一拍也一样：没有会话就没有世界可以走）
+    sync_timer();
     if (slider_ != nullptr) {
-        const QSignalBlocker blocker(*slider_);   // 复位不是"人拖了滑块"
+        const QSignalBlocker blocker(*slider_);
         slider_->setRange(0, 0);
         slider_->setValue(0);
     }
-    report_ = Report{};   // 上一帧的 cache / 摘要 / 错误一个都不留（没有会话 ⇒ cache="none"）
+    report_ = Report{};
     refresh();
 }
 
@@ -167,7 +161,7 @@ void TimelinePanel::apply_frame(int frame, bool sync_slider) {
     refresh();
 }
 
-void TimelinePanel::set_frame(int frame) { apply_frame(frame, /*sync_slider=*/true); }
+void TimelinePanel::set_frame(int frame) { apply_frame(frame, true); }
 
 void TimelinePanel::play() {
     playing_ = true;
@@ -189,24 +183,16 @@ void TimelinePanel::toggle_play() {
     }
 }
 
-//   节拍器开合的**唯一**一处：播放中要转（推帧），装了常驻那一拍也要转（实时预览下没播放时续走世界）。
-//   不装常驻那一拍 ⇒ 与从前逐字相同：没播放就不转。
-//   「不追补」就落在这里：节拍器漏掉的滴答（卡了 / 窗口不可见那一段 / 最小化那一段）**不会被补回来**，
-//   每一拍只走一拍 —— 落后的现实时间丢掉，步长绝不放大。
 void TimelinePanel::sync_timer() {
     if (timer_ == nullptr) return;
-    //   常驻那一拍**不**看控件自己有没有挂上会话：挂上是"有人点名要外观"那一步的事（窗口的命令路 /
-    //   端口点名那条收尾），而常驻循环属于会话与窗口 —— 装它的那一刻由窗口说了算，它自己每一拍都会
-    //   先问一遍"这一拍该不该走"。
     const bool wanted = playing_ || resident_beat_ != nullptr;
     if (wanted && !timer_->isActive()) {
-        arm_beat_clock();   // 每一次真的开动节拍器都重新起锚：上一段停掉的那点时间不欠、也不补
+        arm_beat_clock();
         timer_->start();
     }
     if (!wanted && timer_->isActive()) timer_->stop();
 }
 
-//   起锚：第 1 拍 = 锚 + 一格名义周期；日子从这一刻重新算（已走拍数也从头数）。
 void TimelinePanel::arm_beat_clock() {
     if (timer_ == nullptr) return;
     beat_anchor_ns_ = steady_ns();
@@ -215,18 +201,13 @@ void TimelinePanel::arm_beat_clock() {
     timer_->setInterval(beat_interval_ms(beat_due_ns(beat_anchor_ns_, 1), beat_anchor_ns_));
 }
 
-//   这一拍走完了：先把它记进日程（第几号 + 它迟到多少），再交出下一次的间隔。
-//
-//   落后到**一整格**时把日程重锚到"现在"：欠账丢掉，下一拍还只等一格名义周期 —— 绝不连发
-//   （补回来的形状就是"事件循环被占住之后忽然快一阵"）。重锚只挪锚，不重置拍号：已走拍数那一格
-//   数的是钟真的走了几拍，不是"这条日程从哪开始"。
 void TimelinePanel::advance_beat_schedule() {
     if (timer_ == nullptr) return;
     const std::int64_t now_ns = steady_ns();
     const int walked = beat_count_ + 1;
     const std::int64_t due_ns = beat_due_ns(beat_anchor_ns_, walked);
     if (now_ns - due_ns >= kBeatPeriodNs) {
-        beat_anchor_ns_ = now_ns - walked * kBeatPeriodNs;   // 第 walked 拍就落在"现在"这一格上
+        beat_anchor_ns_ = now_ns - walked * kBeatPeriodNs;
         schedule_lag_ms_ = 0;
     } else {
         schedule_lag_ms_ = beat_schedule_lag_ms(now_ns, due_ns);
@@ -242,8 +223,6 @@ void TimelinePanel::set_resident_beat(std::function<void()> beat) {
 
 void TimelinePanel::tick() {
     if (!playing_) {
-        //   没在播放：这一拍轮到常驻那一半（实时预览下续走世界）。推帧那一半在下面那条路上，
-        //   同一个 tick 里只有一件 —— 推帧本身已经把那一帧的物理量带上了，两件都做会走两遍。
         if (resident_beat_) resident_beat_();
         return;
     }
@@ -253,7 +232,7 @@ void TimelinePanel::tick() {
         return;
     }
     if (session_ == nullptr) {
-        apply_frame(frame_ + 1, /*sync_slider=*/true);
+        apply_frame(frame_ + 1, true);
         return;
     }
     const TimelineFrameSample &sample = session_->advance();
@@ -291,8 +270,6 @@ void TimelinePanel::refresh() {
     const FrameTime time = frame_time(static_cast<FrameIndex>(frame_));
     report_.time_text = std::to_string(time.numerator) + "/" + std::to_string(time.denominator);
     report_.seconds_text = frame_time_seconds_text(static_cast<FrameIndex>(frame_), kTimeBaseInteger);
-    //   上面那一格是**读数**（探针按它判，逐位往返）；标签是给人看的，所以这里另走显示那条格式化 ——
-    //   值仍然是 frame_time_seconds_value 那一个（一处算值、两处格式化）。
     const std::string seconds_display =
         display_text(frame_time_seconds_value(static_cast<FrameIndex>(frame_), kTimeBaseInteger));
     report_.edit_records = session_ == nullptr ? 0 : session_->edit_records_written();
@@ -305,7 +282,7 @@ void TimelinePanel::refresh() {
         if (data_label_ != nullptr) {
             data_label_->setText(i18n::tr("timeline.no_session"));
         }
-        return;   // 下面那几行（帧号 / 时刻 / 播放按钮 / 数据行）只在有会话时有意义
+        return;
     }
     if (frame_label_ != nullptr) {
         frame_label_->setText(i18n::tr("timeline.frame")
@@ -323,8 +300,6 @@ void TimelinePanel::refresh() {
     }
     if (data_label_ != nullptr) {
         if (session_ != nullptr) {
-            //   这一行显示的是**身份**（这一帧是哪一帧），不是内容摘要：
-            //   它与"..算没算过那几个哈希"无关，于是常驻那一拍上面板重画不再催着谁去算一份摘要。
             data_label_->setText(i18n::tr("timeline.data")
                                      .arg(frame_)
                                      .arg(report_.cache.c_str())
@@ -337,7 +312,6 @@ void TimelinePanel::refresh() {
 }
 
 QString TimelinePanel::report_line() const {
-    //   钟自己的三个数挨着：名义节拍周期 / 已走拍数 / 日程落后（后两个现问钟要，见 beat_count()）。
     return QString::fromUtf8(
                "[OK] gui timeline panel: slider=%1 value=%2 frame=%3 start=%4 end=%5 playing=%6 "
                "interval_ms=%7 beat_count=%8 schedule_lag_ms=%9 time=%10 seconds=%11 cache=%12 "
@@ -366,5 +340,5 @@ QString TimelinePanel::report_line() const {
         .arg(QString::fromStdString(report_.identity));
 }
 
-}  // namespace gui
-}  // namespace mmdm
+}
+}

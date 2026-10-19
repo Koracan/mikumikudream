@@ -20,7 +20,7 @@
 #include <string>
 #include <vector>
 
-#include "cli/api_json.h"        // --api-json 的正文只有一处渲染（与命令行那个程序同一份）
+#include "cli/api_json.h"
 #include "cli/embedded_python.h"
 #include "gui/control_port.h"
 #include "session/digest_sources.h"
@@ -28,7 +28,7 @@
 #include "gui/gizmo_cli.h"
 #include "gui/i18n.h"
 #include "gui/screenshot.h"
-#include "gui/session_executor.h"   // not_implemented_text：那一条菜单项还没实现时的那一句（界面层的话）
+#include "gui/session_executor.h"
 #include "gui/timeline_cli.h"
 #include "gui/viewport.h"
 #include "gui/viewport_cli.h"
@@ -38,16 +38,11 @@
 #include "report/digest.h"
 #include "physics/physics_profile.h"
 
-//   几条不是"开窗口"的入口：版本 / 自检 / 冒烟 / Python 脚本 / 截图，以及它们要的那点环境
-//   （离屏平台的选择、语言按钮点几次、把界面布局抽干）。这几条都走入口声明表那条路
-//   （gui/window_launch.cpp 的分派表），旧拼写由进程入口翻译过来。
-
 #include "gui/main_internal.h"
 
 using namespace mmdm::gui::main_detail;
 
 namespace {
-//   没有定义 = 构建配方被绕过：宁可编译不过，也不在这里留第二份字面量。
 #ifndef MMDM_VERSION
 #error "the build of src/gui must define MMDM_VERSION (see src/gui/CMakeLists.txt)"
 #endif
@@ -61,7 +56,7 @@ int count_size_checked()
     }
     return count;
 }
-}  // namespace
+}
 
 namespace mmdm {
 namespace gui {
@@ -73,9 +68,6 @@ void use_offscreen_unless_overridden()
     }
 }
 
-// 判据用：$MMDM_UI_LANG_CLICKS=<n> 让探针真的点 n 次状态栏那个语言按钮
-// （QAbstractButton::click() 与人手点同一条路：clicked -> set_language -> retranslate_ui），
-// 用来判「改语言不必重启」。不给或给 0 = 一次都不点，默认路径不受影响。
 int language_clicks()
 {
     const QByteArray raw = qgetenv("MMDM_UI_LANG_CLICKS");
@@ -112,8 +104,8 @@ int runSelfTest(int argc, char** argv)
     window.setCentralWidget(central);
     window.setWindowTitle(mmdm::gui::i18n::tr("window.title"));
     window.resize(320, 200);
-    window.show();       // offscreen 下这也是一次真的 show
-    app.processEvents(); // 让布局真的发生（否则几何还是惰性值）
+    window.show();
+    app.processEvents();
 
     std::printf("[OK] gui self-test: Qt build %s / runtime %s, platform=%s, "
                 "window=%dx%d, label(visible=%d)=%dx%d, top-level widgets=%d\n",
@@ -178,7 +170,6 @@ int runPythonScript(const std::string& script, const std::vector<std::string>& s
     return mmdm::run_python_script(script, script_args);
 }
 
-// 为什么不是 app.exec()：这条路上没有人会来关窗口，exec() 会永远等下去；这里要的只是"抽干队列"。
 int settle_layout(QApplication& app, QWidget& window)
 {
     const int max_rounds = 8;
@@ -233,6 +224,6 @@ int runScreenshot(const mmdm::gui::ScreenshotRequest& request, int argc, char** 
     std::fflush(stdout);
     return 0;
 }
-}  // namespace main_detail
-}  // namespace gui
-}  // namespace mmdm
+}
+}
+}

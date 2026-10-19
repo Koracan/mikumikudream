@@ -42,7 +42,6 @@ TREE = {
     "assets/fixtures/sample.pmx": "\x00binary",
     "third_party/x/.gitattributes": "* -text\n",
     "third_party/x/LICENSE.txt": "license\n",
-    # ---- the four trees ticket 23 records verbatim (src / tests / tools / scripts) ------------
     "src/.gitattributes": "* text eol=lf\n",
     "src/sample.cpp": "int main() {}\n",
     "tests/.gitattributes": "* text eol=lf\n",
@@ -114,10 +113,6 @@ class RecordedBytesEolTest(unittest.TestCase):
         self.assertIn("text eol=lf", joined, joined)
 
     def test_iii_b_the_trees_ticket_23_records_red_when_their_rule_is_dropped(self):
-        """票 23 的整树判据逐字记下 src/、tests/、tools/、scripts/ 的文本
-        （那份 allowlist 记的是每一条字面量的原文），所以那四棵树必须落在确定行尾的规则上（ADR-0016）：
-        没有规则时同一份内容在不同 core.autocrlf 下探出成不同字节，
-        那条判据的输入就会跟着机器变。反证：抽掉 src/ 的规则 ⇒ 红并点名那个文件。"""
         self._write("src/.gitattributes", "# 规则被抽掉了\n")
         bad, _table = self.guard.problems(self.root)
         joined = "\n".join(bad)
@@ -146,11 +141,6 @@ class RecordedBytesEolTest(unittest.TestCase):
         self.assertIn("the registry is empty", "\n".join(bad))
 
     def test_vi_the_recorded_profile_carries_the_new_field_set_with_crlf(self):
-        """重锚：被记账的那份 profile 在格式升版里长了（schema/version 升到 /2，加了 preroll 两段长度），
-        所以它被记账的字节换了 —— 而 manifest 的 physics.profile_sha256 记的就是这份**检出字节**。
-        行尾规则必须仍然落在它身上：规则一丢，同一份内容在不同 core.autocrlf 下检出的字节不同，
-        记账的 sha 就随机器变。这条把「字段集长大了，但记账的仍是**新字段集**的字节」钉住。
-        规则机制本身的红/绿路径由上面那几条注入用例（抽掉规则 / 改期望值 / 空清单）承担。"""
         path = os.path.join(ROOT, "profiles", "stable.json")
         with open(path, "rb") as handle:
             raw = handle.read()
@@ -164,13 +154,8 @@ class RecordedBytesEolTest(unittest.TestCase):
         self.assertEqual(sorted(document.keys()),
                          sorted(["schema", "name", "version", "notes", "frame_rate", "substeps", "gravity",
                                  "solver", "erp", "erp2", "sleeping", "additional_damping", "joints", "preroll"]))
-        # 重锚（预滚默认落地）：这里原来钉的是 preroll = 0 + 0 —— 格式升版那一票的前提是"这一步不动任何
-        # 产物字节"，所以仓库那份带的是关闭值。现在它带的是交付默认值（混合 20 步 + 保持 200 步），
-        # 而这条用例真正判的东西一个字都没变：**被记账的那份文件必须是纯 CRLF 的新字段集** ——
-        # profile 一改值，manifest 的 physics.profile_sha256（= 这份检出字节的 sha256）就跟着换，
-        # 行尾规则一丢，同一个内容在不同 core.autocrlf 下就有不同的 sha。
+        # 行尾规则一丢，同一个内容在不同 core.autocrlf 下就有不同的 sha：被记账那份必须是纯 CRLF
         self.assertEqual(document["preroll"], {"blend_steps": 20, "hold_steps": 200})
-        # 反证：行尾一换，被记账的那个 sha 就换 —— 这条规则对它不是空转。
         self.assertNotEqual(hashing.sha256_bytes(raw),
                             hashing.sha256_bytes(raw.replace(b"\r\n", b"\n")),
                             "the line endings changed and the sha did not: this rule has no resolving power for this file")

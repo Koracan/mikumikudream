@@ -1,4 +1,4 @@
-// 故意不用 assert：Release 构建把它优化掉（判据改用 check() 累计失败数 + 退出码）。
+// 不用 assert：Release 构建会把它优化掉，改用 check() 累计失败数加退出码
 #include "core/scene.h"
 #include "eval/motion_sampler.h"
 
@@ -21,7 +21,7 @@ mmdm::BoneKeyframe bone_key(mmdm::FrameIndex frame, float x) {
     key.frame = frame;
     key.translation = mmdm::Vec3{x, 0.0f, 0.0f};
     key.rotation = mmdm::Vec4{0.0f, 0.0f, 0.0f, 1.0f};
-    // InterpolationCurve 默认就是 (20,20,107,107) = 线性，正好让期望值能手算。
+    // InterpolationCurve 默认 (20,20,107,107) 就是线性，正好让期望值能手算
     return key;
 }
 
@@ -39,7 +39,6 @@ mmdm::IkKeyframe ik_key(mmdm::FrameIndex frame, bool enabled) {
     return key;
 }
 
-// 只用来打印「按文件顺序」的参考值：判据不用它。
 float file_order_translate_x(const std::vector<mmdm::BoneKeyframe>& keys, mmdm::FrameIndex frame) {
     std::size_t last_le = keys.size();
     for (std::size_t i = 0; i < keys.size(); i++) {
@@ -69,7 +68,7 @@ bool file_order_ik_enabled(const std::vector<mmdm::IkKeyframe>& keys, mmdm::Fram
     return (last_le == keys.size()) ? keys.front().enabled : keys[last_le].enabled;
 }
 
-}  // namespace
+}
 
 int main() {
     mmdm::ModelInstance model;
@@ -97,46 +96,40 @@ int main() {
     track_ik.bone_name = "ik";
     track_ik.keyframes = {ik_key(0, true), ik_key(20, false), ik_key(10, false)};
 
-    // ---- 同帧重复键的取舍（左侧取靠后、右侧与首键取靠前）----
-    // 为什么把这四条单独钉住：这条取舍原本只有「全扫一遍」那一段代码能看见，而键索引把它换成了一处
-    // 排序/二分 —— 写错时取到的是**同一个帧号上的另一条键**：帧号对得上、值不一样，这是产物里最难
-    // 认出来的一类错。判据先立在这里（此时被测的是全扫那一段），索引换上去之后同一批判据必须仍然绿。
-    mmdm::BoneTrack track_tl;   // 左端：帧 15 必须取靠后的那一个（下标 1，x = 3）
+    // 同帧重复键的取舍：左侧取靠后那个、右侧与首键取靠前那个
+    mmdm::BoneTrack track_tl;
     track_tl.bone_name = "TL";
     track_tl.keyframes = {bone_key(10, 1.0f), bone_key(10, 3.0f), bone_key(20, 5.0f)};
 
-    mmdm::BoneTrack track_tf;   // 首键：帧 10 早于全部键，常数外推取靠前的那一个（下标 0，x = 5）
+    mmdm::BoneTrack track_tf;
     track_tf.bone_name = "TF";
     track_tf.keyframes = {bone_key(20, 5.0f), bone_key(20, 9.0f), bone_key(30, 13.0f)};
 
-    mmdm::BoneTrack track_tr;   // 右端：帧 5 必须取靠前的那一个（下标 1，x = 10）
+    mmdm::BoneTrack track_tr;
     track_tr.bone_name = "TR";
     track_tr.keyframes = {bone_key(0, 0.0f), bone_key(10, 10.0f), bone_key(10, 30.0f)};
 
-    // 曲线归**右**键：两条键的曲线不同，这一帧的值只可能来自右键那条曲线（手算不了，就用曲线求值器当尺子）。
+    // 曲线归右键：两条键的曲线不同，这一帧的值只可能来自右键那条
     mmdm::BoneTrack track_tc;
     track_tc.bone_name = "TC";
     mmdm::BoneKeyframe tc0 = bone_key(0, 0.0f);
     mmdm::BoneKeyframe tc1 = bone_key(10, 10.0f);
-    tc1.ix.x1 = 0;   // x(t) = t^3（左右两条曲线在 t = 0.5 上给出不同的 y，见下面那条「有分辨力」）
+    tc1.ix.x1 = 0;
     tc1.ix.y1 = 0;
     tc1.ix.x2 = 0;
     tc1.ix.y2 = 127;
     track_tc.keyframes = {tc0, tc1};
 
-    // 取段：目标落在**中间某一段**里时，两端必须是它左右的邻居，而不是这条轨的头尾两条键。
-    // 为什么单独钉它：一条只有两条键的轨（大多数夹具）对这类错**没有分辨力** —— 目标要么落在
-    // 那唯一一段里（取谁都一样），要么在两端（常数外推）。这也正是「值对不对」这类判据在
-    // 真实产物上的盲区：真资产得靠世界矩阵/关节盒那几条才看得见，夹具得先把轨做得长一点。
+    // 一条只有两条键的轨对「取错段」没有分辨力，所以这里把轨做长一点
     mmdm::BoneTrack track_ts;
     track_ts.bone_name = "TS";
     track_ts.keyframes = {bone_key(0, 0.0f), bone_key(10, 10.0f), bone_key(20, 100.0f)};
 
-    mmdm::MorphTrack track_mt;  // 形态轨：同一条索引、同一套取舍，但走的是形态那条路（线性插值，没有曲线）
+    mmdm::MorphTrack track_mt;
     track_mt.morph_name = "MT";
     track_mt.keyframes = {morph_key(10, 0.25f), morph_key(10, 0.75f), morph_key(20, 0.25f)};
 
-    mmdm::IkTrack track_ik2;    // IK 轨：布尔阶跃 + 同一套取舍（帧 15 取靠后那个键 = 关）
+    mmdm::IkTrack track_ik2;
     track_ik2.bone_name = "ik2";
     track_ik2.keyframes = {ik_key(10, true), ik_key(10, false), ik_key(20, true)};
 

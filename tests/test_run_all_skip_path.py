@@ -23,13 +23,11 @@ RUN_ALL = os.path.join(HERE, "run_all.py")
 EMPTY_EXE_DIR = os.path.join(tmp_root.tmp_dir("skip-path"), "no-portable-build")
 FIXED_EXE_DIR = os.path.join(tmp_root.tmp_dir("skip-path"), "portable-build")
 
-#: skipTest() 只绑在用例**实例**上：接收者不是 `self` 的调用点在"缺件"场景下会 TypeError / AttributeError。
-#: 名字白名单会被下划线前缀绕开（`_case.skipTest` 里 `case` 前面没有词边界），所以判"不是 self"而不是判几个名字。
+# skipTest 只绑在实例上；名字白名单会被下划线前缀绕开，所以判接收者不是 self
 RECEIVER_RE = re.compile(r"(?<![\w.])(?!self\.)([A-Za-z_][\w.]*)\.skipTest\(")
 
 
 class FakeCaseForClassLevelCalls(unittest.TestCase):
-    # setUpClass 那类调用点交出去的就是这个（一个类，不是实例）。
     def test_placeholder(self):
         pass
 
@@ -39,13 +37,8 @@ class MissingThingStillSkipsTest(unittest.TestCase):
         os.makedirs(EMPTY_EXE_DIR, exist_ok=True)
         env = dict(os.environ)
         env["MMDM_PACK_EXE_DIR"] = EMPTY_EXE_DIR
-        # 整跑的前置阶段会把它的包交给子进程；这里要的是"缺件"，别把外层那份带进来。
         env.pop(support.PACKAGE_ZIP_ENV, None)
         env.pop(support.PACKAGE_STAGE_ENV, None)
-        #   这一条判的是"缺件要逐条 skip"，而它借的那个模块（test_03_qt_whitelist）现在**属于全量档**
-        #   （消费便携产物的那一族整体移到了全量档：包是发布物，不是提交前的默认动作）。
-        #   所以要显式声明档位，否则快档根本不收集它，"缺件"这件事就无从发生 —— 那样这条判据会
-        #   悄悄变成"什么都没跑也算绿"。
         proc = subprocess.run([PYTHON, RUN_ALL, "--pattern", "test_03_qt_whitelist.py", "-j", "1",
                                "--tier", "full"],
                               cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
@@ -54,9 +47,6 @@ class MissingThingStillSkipsTest(unittest.TestCase):
         body = harness.result_body(proc)
         counts = harness.result_line(proc)
         skipped = int(re.search(r"skipped (\d+)", counts).group(1))
-        #   跳过的条数**不写死**：写死一个数字的话，模块里加一条用例（票 15 就给 test_03 加了一条）
-        #   这条判据会以"4 != 5"红，而那与它要判的事（缺件 ⇒ 逐条 skip、不是 error）无关。
-        #   真正的不变量是：skip 逐条列出来，且它的条数与汇总对得上（下面按汇总那个数去核）。
         self.assertGreater(skipped, 0,
                            "the portable build is missing yet not one case skipped (this family of modules collected %s cases):\n%s"
                            % (self.collected(body), counts))
@@ -71,7 +61,6 @@ class MissingThingStillSkipsTest(unittest.TestCase):
 
     @staticmethod
     def collected(body):
-        """结果文件里那一行收集条数（判"这一族到底有几条用例"，而不是记一个会过期的数字）。"""
         return int(re.search(r"(?m)^collected = (\d+) cases", body).group(1))
 
     def test_the_helper_style_skip_calls_accept_a_class(self):

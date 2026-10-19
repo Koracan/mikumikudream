@@ -30,11 +30,11 @@ Quat quat_normalize(const Quat& q) {
 Quat quat_slerp(const Quat& a, const Quat& b, float t) {
     float bx = b.x, by = b.y, bz = b.z, bw = b.w;
     float cos_theta = a.x * bx + a.y * by + a.z * bz + a.w * bw;
-    if (cos_theta < 0.0f) {   // 走短弧
+    if (cos_theta < 0.0f) {
         cos_theta = -cos_theta;
         bx = -bx; by = -by; bz = -bz; bw = -bw;
     }
-    if (cos_theta > 0.9995f) {   // 太近就线性插值再归一化，避免除零
+    if (cos_theta > 0.9995f) {
         return quat_normalize(Quat{a.x + (bx - a.x) * t, a.y + (by - a.y) * t, a.z + (bz - a.z) * t,
                                    a.w + (bw - a.w) * t});
     }
@@ -130,7 +130,7 @@ Vec3 mat4_transform_direction(const Mat4& m, const Vec3& v) {
 Mat4 mat4_inverse_rigid(const Mat4& m) {
     Mat4 r;
     for (int row = 0; row < 3; row++) {
-        for (int col = 0; col < 3; col++) r.m[row * 4 + col] = mat4_at(m, col, row);   // 旋转部分转置
+        for (int col = 0; col < 3; col++) r.m[row * 4 + col] = mat4_at(m, col, row);
     }
     const Vec3 t{mat4_at(m, 0, 3), mat4_at(m, 1, 3), mat4_at(m, 2, 3)};
     const Vec3 rt = mat4_transform_direction(r, t);
@@ -173,4 +173,4 @@ Quat quat_from_mat4(const Mat4& m) {
 
 Vec3 mat4_rotation_axis(const Mat4& m, const Vec3& axis) { return mat4_transform_direction(m, axis); }
 
-}  // namespace mmdm
+}

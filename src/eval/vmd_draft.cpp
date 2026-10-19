@@ -37,7 +37,6 @@ io::VmdFile VmdDraft::to_vmd_file() const {
     file.version = 2;
     file.model_name = model_name;
     file.raw_model_name_field = raw_model_name_field;
-    // stable_sort：order 相同的键保持「组↔组内」的顺序（同一个邻域里的新键于是按帧号排）。
     std::vector<const DraftBoneKey*> flat;
     flat.reserve(bone_groups.size() * 4);
     for (const BoneKeyGroup& group : bone_groups) {
@@ -48,7 +47,6 @@ io::VmdFile VmdDraft::to_vmd_file() const {
     });
     file.bone_keys.reserve(flat.size());
     for (const DraftBoneKey* entry : flat) file.bone_keys.push_back(entry->key);
-    // （读侧没给出下标时 file_record 全是 -1 ⇒ 保持原顺序 = 旧行为）。
     std::vector<const DraftMorphKey*> morphs;
     morphs.reserve(morph_keys.size());
     for (const DraftMorphKey& key : morph_keys) morphs.push_back(&key);
@@ -58,7 +56,6 @@ io::VmdFile VmdDraft::to_vmd_file() const {
     file.morph_keys.reserve(morphs.size());
     for (const DraftMorphKey* entry : morphs) file.morph_keys.push_back(entry->key);
     file.camera_keys = camera_keys;
-    // IK 段**不是**逐记录交还的（源文件的 IK 记录顺序 / 非 0/1 的 visible 都装不进内部表示），
     for (const auto& entry : ik_frames) {
         io::VmdIkKey frame;
         frame.frame = static_cast<std::uint32_t>(entry.first);
@@ -143,13 +140,12 @@ DraftBoneKey make_draft_bone_key(const std::string& bone_name, const BoneKeyfram
     return entry;
 }
 
-}  // namespace
+}
 
 VmdDraft draft_from_motion(const ModelInstance& model, const Motion& camera_motion, UnkeyedPlacement unkeyed) {
     VmdDraft draft;
     draft.model_name = model.motion.target_model_name.empty() ? model.name : model.motion.target_model_name;
     draft.raw_model_name_field = model.motion.raw_model_name_field;
-    // 但读侧已经点名报过（不静默降级），基线检查也会如实拒绝。
     std::int64_t grouped_order = kGroupedOrderBase;
     for (const BoneTrack& track : model.motion.bone_tracks) {
         BoneKeyGroup group;
@@ -163,7 +159,6 @@ VmdDraft draft_from_motion(const ModelInstance& model, const Motion& camera_moti
                 group.keys.push_back(std::move(entry));
             }
         } else {
-            // ① 源键（file_record >= 0）先摆 —— 它们各自的槽位就是顺序，组内保持文件顺序；
             for (const BoneKeyframe& keyframe : track.keyframes) {
                 if (keyframe.file_record < 0) continue;
                 DraftBoneKey entry = make_draft_bone_key(track.bone_name, keyframe);
@@ -242,4 +237,4 @@ MotionReproduction reproduce_motion(const ModelInstance& model, const Motion& ca
     return reproduce_motion(draft_from_motion(model, camera_motion, unkeyed), source_bytes);
 }
 
-}  // namespace mmdm
+}

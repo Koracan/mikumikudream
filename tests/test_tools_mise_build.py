@@ -1,12 +1,5 @@
 #!/usr/bin/env python3
 # SELF-TEST-MODULE: mise run build -- the build entry point's own contract
-"""构建入口（mise-tasks/build.py，即 mise run build）的失败契约与 GUI 开关守卫。
-
-假仓库里跑的是**真的**入口脚本 + **假的**工具链：vcvars/cmake/ninja 三个可执行文件替身，
-pin 校验器、GUI 守卫、Qt 候选解析都是真实现（守卫要比的 CMakeCache.txt 就在假树里）。
-假仓库放在 %TEMP% 下而不是 build/test-tmp：mise 会沿目录向上找配置，放在仓里会连本仓的
-mise.toml 一起合进来（那份里也有一个叫 build 的任务，名字一撞入口就换了人）。
-"""
 import os
 import re
 import shutil
@@ -21,18 +14,16 @@ if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
-import verify_qt  # noqa: E402 —— 钉死的 Qt 版本 / 目录名（假的 .dsh 照它造，不抄第二份）
-from run_all import block  # noqa: E402 —— 块声明的唯一入口（ADR-0027：声明住在模块源码里）
-import tmp_root  # noqa: E402 —— 仓外落点只有那一份实现
+import verify_qt  # noqa: E402
+from run_all import block  # noqa: E402
+import tmp_root  # noqa: E402
 
-#: 假仓库里要放**真的**那几份。自动候选的顺序只有一份实现（verify_qt -> dsh_root -> hashing），
-#: 所以假树照它自己那棵树造 .dsh 的位置，不在测试里再抄一遍候选顺序。
 TOOLS_COPIED = ("pinned_python.py", "verify_python_pin.py", "gui_cache_guard.py",
                 "cmake_driver.py", "verify_qt.py", "dsh_root.py", "hashing.py",
                 "build_dir_holders.py")
 PYTHON_PREFIX = os.path.dirname(os.path.abspath(sys.executable))
 BUILD_OK_LINE = re.compile(r"\[OK\].*mmdm\.exe")
-TMP = tmp_root.outside_tmp_dir("mmdm-mise-build")  # 每次整跑唯一的落点（两条树同时跑档位不再互删现场），见 tmp_root.outside_tmp_dir
+TMP = tmp_root.outside_tmp_dir("mmdm-mise-build")  # 每次整跑一个唯一落点：两棵树同时跑档位时不互删现场。
 MISE = "mise"
 
 
@@ -44,7 +35,6 @@ def _write(path, text):
 
 def make_fake_repo(name, build_rc="0", configure_rc="0", delete_exe_on_build=False,
                    stale_exe=True, build_exit_style=None, base=None):
-    # base 只给「仓库外」的用例外用：祖先链碰不到真仓库的 .dsh 时，「自动候选里一个都没有」才测得到。
     repo = os.path.join(base or TMP, name)
     shutil.rmtree(repo, ignore_errors=True)
     for part in ("", "bin", "tools", "mise-tasks", "build"):
@@ -72,10 +62,6 @@ def make_fake_repo(name, build_rc="0", configure_rc="0", delete_exe_on_build=Fal
     lines += [":fake_configure", "echo [fake cmake] configure",
               "echo [fake cmake] args=%*", "exit /b " + configure_rc]
     _write(os.path.join(repo, "bin", "cmake.bat"), "\n".join(lines) + "\n")
-    # ninja.exe / cl.exe 只要**在盘上**就够了（工具链那一眼与 vcvars 之后的 where cl.exe），
-    # 这条链谁都不去起它们：ninja 的路径只是作为 -DCMAKE_MAKE_PROGRAM 交给假 cmake。真去起一个不是
-    # 映像的文件会让 Windows 弹「不支持的 16 位应用程序」模态框，所以 runner 那边另有一道前置
-    # （tests/run_all.py 的 can_be_started），由 tests/test_run_all_stale_guard.py 判着。
     for dummy in ("ninja.exe", "cl.exe"):
         _write(os.path.join(repo, "bin", dummy), "not a program; nothing may start this file\n")
     _write(os.path.join(repo, "vcvars64.bat"),
@@ -97,9 +83,7 @@ def break_pin_check(repo, series="3.13"):
 
 def build_env(repo, extra_env=None):
     env = dict(os.environ)
-    # 外面按文档推荐设着 MMDM_QT_ROOT 的场合不许把用例的结论弄漂（None = 删掉）。
-    # $MMDM_DSH_ROOT 是测试专用注入，一样不能漏进来。MMDM_QT_AUTO 不动：mise.toml 的 [env] 会
-    # 把它设成 1 —— 那正是被测的那条路，没有它，这一组用例会安静地绕过自找。
+    # MMDM_QT_AUTO 不动：mise.toml 把它设成 1，那正是被测的那条路。
     env.pop("MMDM_QT_ROOT", None)
     env.pop("MMDM_GUI_OFF", None)
     env.pop("MMDM_DSH_ROOT", None)
@@ -108,7 +92,7 @@ def build_env(repo, extra_env=None):
     env["MMDM_CMAKE"] = os.path.join(repo, "bin", "cmake.bat")
     env["MMDM_NINJA"] = os.path.join(repo, "bin", "ninja.exe")
     env["MMDM_PYTHON_ROOT"] = PYTHON_PREFIX
-    # 假树不在仓里 ⇒ mise 会把它当未信任的配置；指名道姓地信，别让交互提示挂在测试里。
+    # 假树在仓外，mise 会当未信任配置，要指名信任，别让提示挂住。
     env["MISE_TRUSTED_CONFIG_PATHS"] = repo
     env["MISE_TASK_OUTPUT"] = "interleave"
     for key, value in (extra_env or {}).items():
@@ -175,9 +159,7 @@ class BuildEntryPointExitCodeTest(unittest.TestCase):
         self.assertNotIn("[INFO] configure", out, "the pin did not pass, it must not go on to configure")
 
     def test_a_python_that_is_not_a_program_is_red_by_name_without_starting_it(self):
-        #   这一条以前会**真的去执行**那个假 exe，于是 Windows 弹一个模态框（「不支持的 16 位应用程序」），
-        #   整跑挂在那儿等人点确定 —— 自动化里不能有这种副作用，而且那个框说的是加载器的事，
-        #   不是我们判的那件事。判词改由**映像头**给出：不交给系统加载器，路径与原因照样点名。
+        # 假 exe 只当盘上的文件：真去起它 Windows 会弹「不支持的 16 位应用程序」模态框。
         broken = os.path.join(TMP, "broken-python")
         shutil.rmtree(broken, ignore_errors=True)
         os.makedirs(broken)
@@ -221,10 +203,7 @@ class BuildEntryPointExitCodeTest(unittest.TestCase):
         self.assertNotIn("--", args_line, "the -- separator must not be passed to cmake as an argument")
 
 
-#: 一个**真在跑**的持有人：命令行点着那条产物，而它一直阻塞在一个没有对端的读上（不取时间、不睡）。
-#: 构建失败时说「打不开」是不够的 —— 这份现场要能说出**是谁**按着它。
 def start_a_holder_on(path):
-    """起一个点着这条产物的真进程。-> Popen（收尾由调用方做：它是判据自己起的）"""
     return subprocess.Popen([sys.executable, "-c",
                              "import socket;s=socket.socket();s.bind(('127.0.0.1',0));s.listen(1);"
                              "p=socket.socket();p.connect(s.getsockname());c,_=s.accept();c.recv(1)",
@@ -233,13 +212,6 @@ def start_a_holder_on(path):
 
 @unittest.skipUnless(os.name == "nt", "naming the holder of a build product is a Windows process-table fact")
 class BuildFailureNamesWhoHoldsTheProductsTest(unittest.TestCase):
-    """构建失败时**点名**是谁按着这份产物：那句话原本只说「无法打开文件」。
-
-    现场：一整跑被中断（Ctrl-C / 被杀）之后，它起过的窗口还在跑，而它**按住**这棵树 build 目录里的
-    mmdm_gui.exe —— 下一次构建于是以 LNK1104 失败，下一个人先怀疑源码坏了。所以失败那一句旁边要
-    点名「此刻谁能按着它」：只读、有界（那几行跟着构建输出一起被人读）。三条：有人按着 ⇒ 点名；
-    没人按着 ⇒ 如实说没看见（不许编）；工具不在 ⇒ 也点名（不许静默少一句话）。
-    """
 
     def test_a_failed_build_names_the_process_that_is_running_out_of_the_build_dir(self):
         repo = make_fake_repo("build-fail-holder", build_rc="7")
@@ -270,12 +242,10 @@ class BuildFailureNamesWhoHoldsTheProductsTest(unittest.TestCase):
         self.assertIn("the holder tool is missing", out, out)
 
 
-#: 假构建目录里「上一次配置带 Qt」的样子：缓存里那两条真记号（MMDM_QT_ROOT 空串时第二条还在）。
 QT_IN_CACHE = "D:/fake-qt/6.11.2/msvc2022_64"
 
 
 def write_cache(repo, entries):
-    """在假构建目录里写一份 CMakeCache.txt（真格式：KEY:TYPE=VALUE）。"""
     path = os.path.join(repo, "build", "CMakeCache.txt")
     with open(path, "w", encoding="utf-8", newline="\r\n") as handle:
         handle.write("//the cache a previous configure wrote\n" + "\n".join(entries) + "\n")
@@ -289,11 +259,6 @@ def cache_bytes(path):
 
 @unittest.skipUnless(os.name == "nt", "the GUI switch guard of the build directory only makes sense on Windows")
 class BuildDirGuiSwitchTest(unittest.TestCase):
-    """构建目录里 GUI 是开的、而这次没有 MMDM_QT_ROOT ⇒ 拒绝，不许静默把它关掉。
-
-    静默重配的代价：mmdm_gui 不再是本次构建图的 target，而上一枚 mmdm_gui.exe 留在原地 ——
-    谁跑那枚 exe，判的就是树外的代码。rc=7 只有「拒绝」那条路能产生，所以它同时钉住了判词。
-    """
 
     def test_a_gui_configured_build_dir_is_refused_by_name(self):
         repo = make_fake_repo("gui-on")
@@ -312,7 +277,7 @@ class BuildDirGuiSwitchTest(unittest.TestCase):
         self.assertNotRegex(out, BUILD_OK_LINE)
 
     def test_the_qt_marker_that_survives_an_empty_knob_is_enough(self):
-        # 事故之后的形状：空串 -D 把 MMDM_QT_ROOT:PATH 清成空，而 Qt6*_DIR 还在（本机实测过）。
+        # 空串 -D 把 MMDM_QT_ROOT:PATH 清成空，而 Qt6*_DIR 还在（本机实测）。
         repo = make_fake_repo("gui-on-empty-knob")
         cache = write_cache(repo, ["MMDM_QT_ROOT:PATH=",
                                    "Qt6Core_DIR:PATH=" + QT_IN_CACHE + "/lib/cmake/Qt6Core"])
@@ -342,7 +307,6 @@ class BuildDirGuiSwitchTest(unittest.TestCase):
         self.assertNotIn("[FAIL]", out)
 
     def test_a_build_dir_that_never_had_a_gui_builds_as_usual(self):
-        # 没有 GUI 的构建是合法的：上一次就是 GUI OFF 的缓存里只有一条空的开关（外加别的条目）。
         repo = make_fake_repo("gui-off")
         write_cache(repo, ["MMDM_QT_ROOT:PATH=", "NANOEM_ENABLE_QT:BOOL=OFF"])
         rc, out = run_build(repo)
@@ -353,14 +317,12 @@ class BuildDirGuiSwitchTest(unittest.TestCase):
 
 
 def make_qt_root(repo, base=None):
-    """造一个「自动候选认得出来」的 Qt 安装根：口径是 <根>\bin 是目录（与 verify_qt 一致）。"""
     root = os.path.join(base or repo, ".dsh", "qt", verify_qt.QT_VERSION, verify_qt.QT_DIR_NAME)
     os.makedirs(os.path.join(root, "bin"), exist_ok=True)
     return root.replace("\\", "/")
 
 
 def write_stub_resolver(repo, text):
-    """把假仓库里那份自动候选实现换掉：tools 树不自洽时必须响亮，不许退化成「没有 GUI 的成功构建」。"""
     with open(os.path.join(repo, "tools", "verify_qt.py"), "w", encoding="utf-8",
               newline="\n") as handle:
         handle.write(text)
@@ -368,13 +330,6 @@ def write_stub_resolver(repo, text):
 
 @unittest.skipUnless(os.name == "nt", "the candidate resolution of MMDM_QT_AUTO only makes sense on Windows")
 class BuildEntryPointAutoQtTest(unittest.TestCase):
-    """MMDM_QT_AUTO=1：没人显式给 MMDM_QT_ROOT 时按 .dsh 的候选顺序自找，并打印找到的是哪一份。
-
-    它服务的是「新工作树里没有 .dsh（被 gitignore），Qt 全机只有主检出那一份」——省掉每个工作树都
-    export 一遍 MMDM_QT_ROOT 那一步。显式指定与 MMDM_GUI_OFF=1 仍然优先；**一个候选都没有** = 这次没有
-    GUI（rc=0：干净克隆没装 Qt 算绿）；但**解析器自己不在 / 坏了** = 拒绝（rc=9），因为那说明 tools 树
-    不自洽，而「悄悄给你一个没有 GUI 的 exe」正是这个开关要防的事。
-    """
 
     def test_the_knob_takes_the_qt_the_addressing_finds(self):
         repo = make_fake_repo("auto-found")
@@ -387,7 +342,6 @@ class BuildEntryPointAutoQtTest(unittest.TestCase):
                       "the root that was found has to really reach the configure arguments handed to cmake")
 
     def test_without_a_candidate_the_build_stays_green_without_a_gui(self):
-        # 仓库外：祖先链碰不到真仓库的 .dsh，于是「自动候选里一个都没有」这条路才有分辨力。
         base = os.path.join(TMP, "auto")
         repo = make_fake_repo("nowhere", base=base)
         rc, out = run_build(repo, extra_env={"MMDM_QT_AUTO": "1"})
@@ -447,20 +401,6 @@ class BuildEntryPointAutoQtTest(unittest.TestCase):
 
 
 def block_partition():
-    """本模块的 25 条用例划成四块：退出码契约 / 构建目录的 GUI 开关 / MMDM_QT_AUTO 的候选解析 /
-    构建失败时点名是谁按着产物。
-
-    这份声明只说**独立性**（哪些用例可以重叠），不说调度：块数固定是四、不跟随 -j，什么时候起几个
-    进程仍然归 runner（ADR-0027）。它必须**纯且廉价**：它跑在规划阶段，一个进程也不起、一个文件也
-    不写，所以这里只有**方法对象引用**（不是手打的用例名名册：改名 / 删用例会在这里当场炸）与每块
-    一条理由。父进程校验并点名：并集 = 这个模块的全部 25 条用例 / 两两不相交 / 理由非空 /
-    块名非空且唯一。
-
-    独立性落在**假仓库的名字**上：这一族每条用例都在 %TEMP% 下造一个自己的假仓库再在里面真的跑
-    mise run build（make_fake_repo，路径 mmdm-mise-build/<用例自己的名字>）。块与块用的仓库名两两
-    不同（下面逐块写清各自那几个），所以产物路径不相交；跨用例共享的只有只读的 fixture（本仓的
-    mise.toml / mise-tasks/ 与 tools/ 那几份真实现），它们可读不可改。
-    """
     return (
         block("exit-codes",
               "the build entry point's failure contract and exit codes: a failing configure / a failing"

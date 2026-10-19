@@ -20,7 +20,7 @@
 #include <string>
 #include <vector>
 
-#include "cli/api_json.h"        // --api-json 的正文只有一处渲染（与命令行那个程序同一份）
+#include "cli/api_json.h"
 #include "cli/embedded_python.h"
 #include "gui/control_port.h"
 #include "session/digest_sources.h"
@@ -28,7 +28,7 @@
 #include "gui/gizmo_cli.h"
 #include "gui/i18n.h"
 #include "gui/screenshot.h"
-#include "gui/session_executor.h"   // not_implemented_text：那一条菜单项还没实现时的那一句（界面层的话）
+#include "gui/session_executor.h"
 #include "gui/timeline_cli.h"
 #include "gui/viewport.h"
 #include "gui/viewport_cli.h"
@@ -38,9 +38,6 @@
 #include "report/digest.h"
 #include "physics/physics_profile.h"
 
-//   窗口探针那一跑：把一条入口参数解析成请求、按 op 逐条判、把每一条的读数打成人读的证据行，
-//   再用一台离屏窗口把它跑完（进度仪器与等待上限都在这一份里）。
-
 #include "gui/main_internal.h"
 
 using namespace mmdm::gui::main_detail;
@@ -48,11 +45,6 @@ using namespace mmdm::gui::main_detail;
 namespace mmdm {
 namespace gui {
 namespace main_detail {
-//   这一族的参数表**声明在入口表里**（gui/entries.cpp 的 window_probe）：哪些参数、哪个可重复、哪个必填、
-//   没声明的名字怎么点名拒绝，全在那一处 —— 这里不再抄一份参数名，也不再抄一份"别的族的参数名"当互斥
-//   清单（跨族混用因此天然落到入口表那条"没声明"上）。这一段只做**声明之后**的那件事：把 op 文本与
-//   profile 名字解析成会话要用的东西。两样都在**建窗口之前**解析，所以 op 打错、profile 打错 ⇒ 一个
-//   窗口都不建、一条命令日志都不写、一个产物都不落（拒绝 = 什么都没做）。
 bool window_probe_request_from(const mmdm::gui::EntryArgs& args, WindowProbeRequest* request,
                                std::string* message)
 {
@@ -72,7 +64,6 @@ bool window_probe_request_from(const mmdm::gui::EntryArgs& args, WindowProbeRequ
                        "profile name (such as stable) or one .json path (none = plain FK/IK)";
             return false;
         }
-        // 名字在装载时就地解析一次。打错的名字**不许**静默退回内置默认（那会让"没找到"看起来像"跑成功了"）。
         if (profile != "none") {
             const mmdm::PhysicsProfileLoad loaded = mmdm::resolve_physics_profile(profile);
             if (!loaded.ok()) {
@@ -111,16 +102,11 @@ bool window_probe_request_from(const mmdm::gui::EntryArgs& args, WindowProbeRequ
     }
     return true;
 }
-}  // namespace main_detail
-}  // namespace gui
-}  // namespace mmdm
+}
+}
+}
 
 namespace {
-//   ① 这一条 op 恰好写了一行账（会话账 + 前端记录 = 1；面板开关那一条 0，控制台那一条按前端记录判）；
-//   ② trigger 的那一条结论必须属于**被触发的那个动作**（没接上时 last_outcome() 还是上一条）；
-//   ④ 这条 op 交下去的那批字节必须真的到了控件手里 —— 比的是**交接那一刻**两枚**内容摘要**
-//      （身份那一格里有一格是会话侧只增的装配序号，两边差一步是合法的；为什么不在很久之后再读控件，
-//      见下面那条守卫）。
 struct OpCheck {
     bool ok = false;
     std::string failure;
@@ -136,19 +122,6 @@ OpCheck check_window_op(const mmdm::gui::MainWindow& window, const mmdm::gui::Wi
     const long long account = static_cast<long long>(account_after) - static_cast<long long>(account_before);
     const long long record = static_cast<long long>(record_after) - static_cast<long long>(record_before);
     const mmdm::gui::AppOutcome& outcome = window.last_outcome();
-    //   这一条 op 往**会话账**（真的动了会话的动作）与**前端记录**（这个前端自己的事）里各添了几行。
-    //   会计分家之后这里判三件事（都按**计数差**，不读行文本）：
-    //
-    //   面板开关是一条算子（toggle_panel），改的是"看的方式"：它像每一条动作那样恰好留一行，
-    //   而那一行落在前端记录里（account == 0、record == 1）。
-    //   ② 控制台那一条**不适用**「恰好一行」：动会话的不是这条 op，是那段代码（脚本真的跑了几条
-    //      会话动作，会话账就长几行）。它要判的是另一件事：执行器自己那一笔账记上了 —— 那条账
-    //      今天住在**前端记录**里（脚本自己跑的那些动作各有自己的会话账行）。少行 = 有人把记账摘掉了。
-    //   ③ 别的一律"恰好一行账"：合起来（会话账 + 前端记录）必须是 1 —— 一条 op 写一行，两列各归各的。
-    //      这一条仍然是窗口这一摊的**头号判词**：摘掉一个接线、接成空 lambda、忘了记账，三条里任意
-    //      一条都会让这个数变成 0（"这一项根本没接上会话"正是它要抓的）。
-    //   「哪几条该进会话账」由判据（tests/ 与 tools/check_portable.py）逐条钉：探针自己只判合计、
-    //   面板开关那一档与控制台那一档，不去替判据认一份"谁动了会话"的名单。
     if (op.kind == mmdm::gui::WindowOpKind::Trigger &&
         mmdm::gui::find_panel_toggle(op.name) != nullptr) {
         if (account != 0 || record != 1) {
@@ -203,12 +176,6 @@ OpCheck check_window_op(const mmdm::gui::MainWindow& window, const mmdm::gui::Wi
         }
     }
     if (outcome.upload_ok && window.viewport() != nullptr) {
-        //   这一条问的是"控件收到了这条 op 交下去的那批字节没有" —— 比**内容摘要**，而且比的是
-        //   **交接那一刻**控件手里那一枚（两枚都由调用方当场读好传进来）。
-        //   不比身份串：那一格里有一格是会话侧只增的装配序号（常驻那一拍的去重就靠它），
-        //   两边差一步装配序号是**合法**的，那一格之差会把"同一批字节"读成"不是"。
-        //   也不在**很久之后**再读一次控件：实时预览下常驻那一拍会把下一拍的世界交给窗口（合法），
-        //   拿那个去比就是拿"另一批"去比"这一批" —— 那是误报，不是这条判据要抓的坏法。
         if (widget_upload_sha256 != conclusion_upload_sha256) {
             check.failure = "the bytes to upload in the widget (sha256 " + widget_upload_sha256 +
                             ") and the ones in the verdict (sha256 " + conclusion_upload_sha256 +
@@ -287,10 +254,6 @@ void print_viewport_evidence(mmdm::gui::MainWindow& window, std::size_t index,
     const std::string scene_upload =
         viewport != nullptr && !viewport->scene().identity.empty() ? viewport->scene().identity
                                                                      : std::string();
-    //   这一行在**探针**里读，而探针就是"点名要这些字节"的那一类入口：承认了要看那 64 位，
-    //   就自己付这一遍。**产品那条路不付**：常驻那一拍与普通命令都不经过这里，
-    //   装配自己一个字节都不喂给 sha256。这一趟里点名要它的不止这一行（[GIZMO] 那一行也要），
-    //   所以那一遍由调用方算一次、两条结论行共用这一份值（同一个几何哈希不在同一趟里算两遍）。
     const std::string aspect = outcome.upload_scene.aspect > 0.0f ? number_text(outcome.upload_scene.aspect)
                                                                   : std::string();
     const std::string camera = outcome.upload_scene.camera_matrix_sha256;
@@ -325,7 +288,6 @@ void print_timeline_evidence(mmdm::gui::MainWindow& window, std::size_t index)
     const mmdm::gui::TimelinePanel::Report report = panel != nullptr ? panel->report()
                                                                      : mmdm::gui::TimelinePanel::Report{};
     const int panel_frame = panel != nullptr ? panel->frame() : -1;
-    // 界面文案走语言目录 ⇒ 这里比的是 tr()，不是一句手抄的中文字面量（否则判据会跟着机器区域走）。
     const bool live_says_no_session =
         live_label_text(window, mmdm::gui::TimelinePanel::kFrameName) ==
         mmdm::gui::i18n::tr("timeline.no_session_short");
@@ -351,7 +313,6 @@ void print_timeline_live_evidence(mmdm::gui::MainWindow& window, std::size_t ind
     const QString frame_label = live_label_text(window, mmdm::gui::TimelinePanel::kFrameName);
     const QString time_label = live_label_text(window, mmdm::gui::TimelinePanel::kTimeName);
     const QString data_label = live_label_text(window, mmdm::gui::TimelinePanel::kDataName);
-    // 这一格是界面文案：拿 tr() 比，不许拿一句手抄的中文字面量比（那会让判据跟着机器区域走）。
     const bool says_no_session = frame_label == mmdm::gui::i18n::tr("timeline.no_session_short");
     const bool no_session = says_no_session && !report.has_session;
     std::printf("[TIMELINE-LIVE] window op %d no_session=%d frame_label=%s time_label=%s data_label=%s "
@@ -395,7 +356,6 @@ std::string number_text(double value)
     return std::string(buffer);
 }
 
-// 为什么不是双精度逐位比：数值框把值舍到 6 位小数显示（任何 GUI 都这样），
 bool same_as_displayed(double a, double b)
 {
     char left[64];
@@ -466,7 +426,6 @@ void print_gizmo_evidence(mmdm::gui::MainWindow& window, std::size_t index,
 {
     mmdm::gui::AppSession& session = window.session();
     mmdm::gui::GizmoSession& gizmo = session.gizmo();
-    //   窗口这一侧的那一份：会话自己点名求一次（经摘要算子）。
     std::string gizmo_digest;
     std::string gizmo_digest_problem;
     if (gizmo.has_session()) {
@@ -479,18 +438,12 @@ void print_gizmo_evidence(mmdm::gui::MainWindow& window, std::size_t index,
             gizmo.upload_evidence(frame, gizmo.viewport_width(), gizmo.viewport_height());
         if (evidence.ok) gizmo_upload = evidence.digest;
     }
-    //   结论那一侧**点名**要那一份摘要：问的是**会话自己那一个**对象（它俩是同一个时两处读数必须
-    //   逐位相同；gizmo 另开一个会话就会当场红）。缝与证据都不再顺手带它，所以这里读不到"免费的
-    //   那一份"：探针要它就得自己问一次，经摘要算子。
     std::string named_digest;
     std::string named_problem;
     if (session.timeline_session() != nullptr) {
         mmdm::gui::named_edit_data_digest(*session.timeline_session(), &named_digest, &named_problem);
     }
     const bool digest_same = !gizmo_digest.empty() && gizmo_digest == named_digest;
-    //   两侧是不是同一批**字节**：比的是两枚**内容摘要** —— 算子会话那一侧的是 gizmo_upload，
-    //   窗口结论那一侧的是结论那一行上的 conclusion_batch_sha256（调用方算一次，两条结论行共用；
-    //   那一格就在同一趟的 [VIEWPORT] 行上，所以这里不再往这一行里塞第二份）。
     const bool upload_same =
         !gizmo_upload.empty() && !conclusion_upload_sha256.empty() &&
         gizmo_upload == conclusion_upload_sha256;
@@ -534,7 +487,6 @@ void print_navigation_evidence(mmdm::gui::MainWindow& window, std::size_t index,
 {
     const mmdm::gui::AppViewCamera view = window.session().view_camera();
     const mmdm::gui::AppState state = window.session().state();
-    //   这一格也是**点名**要来的（经摘要算子）：导航那条路不会自己产生它。
     std::string named_digest;
     std::string named_problem;
     if (window.session().timeline_session() != nullptr) {
@@ -583,7 +535,7 @@ void print_bone_pixel_evidence(mmdm::gui::MainWindow& window, std::size_t index,
                                const mmdm::gui::AppOutcome& outcome)
 {
     const mmdm::gui::GizmoSession::BonePixelProjection& p = outcome.bone_pixel;
-    if (!p.ok && p.error.empty()) return;   // 这一条 op 与骨像素无关：不打空行
+    if (!p.ok && p.error.empty()) return;
     std::string view_text;
     std::string projection_text;
     if (p.ok) {
@@ -608,9 +560,6 @@ void print_bone_pixel_evidence(mmdm::gui::MainWindow& window, std::size_t index,
                 p.error.empty() ? "-" : p.error.c_str());
 }
 
-//   控制台面板的**活控件**读数：它此刻印着什么、亮不亮、这一份命名空间跑过几次。
-//   窗口探针那条 console: op 与人按面板上那个「运行」走的是**同一条**执行器，所以这一行
-//   读到的就是控制台本身（换成执行器，它就红）。
 void print_console_evidence(const mmdm::gui::MainWindow& window, std::size_t index)
 {
     const mmdm::gui::ConsolePanel* console = window.console();
@@ -670,10 +619,9 @@ void print_help_evidence(const mmdm::gui::MainWindow& window, std::size_t index,
     std::printf("[HELP-PAYLOAD] window op %d kind=%s end\n", static_cast<int>(index),
                 outcome.help_kind.c_str());
 }
-}  // namespace
+}
 
 namespace {
-// 为什么由**探针**来量（不许读被测实现自报的数当证据）：
 struct ProgressInstrument {
     long long ticks = 0;
     QTimer timer;
@@ -681,14 +629,14 @@ struct ProgressInstrument {
     std::vector<mmdm::gui::AppExportProgress> events;
     long long first_event_ms = 0;
     long long last_event_ms = 0;
-    bool widget_seen = false;        // 控件真的被写过吗
+    bool widget_seen = false;
     bool widget_visible_during = false;
-    int widget_value = 0;            // 观察到的**最后**一个控件读数（活控件）
+    int widget_value = 0;
     int widget_max = 0;
-    int widget_low = 0;              // 观察到的控件值的区间（判"控件真的在走"）
+    int widget_low = 0;
     int widget_high = 0;
-    long long widget_ahead_max = 0;  // 控件**跑在进度前面**的最大格数（必须是 0：假进度就是这一条）
-    long long widget_behind_max = 0; // 控件**落后**的最大格数（窗口按 ≈1% 节流 ⇒ 有上界）
+    long long widget_ahead_max = 0;
+    long long widget_behind_max = 0;
     std::string widget_text;
     long long frames = 0;
     long long frame_first = 0;
@@ -827,7 +775,7 @@ void print_progress_evidence(const mmdm::gui::MainWindow& window, const mmdm::gu
 }
 
 constexpr int kWindowProbeWaitMillis = 20000;
-}  // namespace
+}
 
 namespace mmdm {
 namespace gui {
@@ -853,7 +801,7 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
         mmdm::gui::RhiRequest rhi_request = resolved.request;
         if (env_rhi != nullptr) rhi_request.explicit_request = true;
         if (window.viewport() != nullptr) {
-            window.viewport()->set_rhi_policy(rhi_request, /*enforce=*/true);
+            window.viewport()->set_rhi_policy(rhi_request, true);
         }
     }
     window.show();
@@ -939,8 +887,6 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
 
     const mmdm::gui::ActionReport actions = mmdm::gui::action_report(window);
     std::printf("%s\n", actions.lines.c_str());
-    //   菜单那一张表是谁的事 / 落点叫什么 / 勾了没有 / 能不能用：四格都是"这一个窗口此刻"的读数
-    //   （行那一侧自己不去刷新它们）。
     std::printf("%s\n", qPrintable(mmdm::gui::menu_state_report(window)));
     std::fflush(stdout);
     std::printf("%s\n", qPrintable(mmdm::gui::i18n_tip_report(window, QString::fromUtf8("window i18n"))));
@@ -963,9 +909,6 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
     " and a not-implemented item must name its ticket number are verdicts of the probe itself)\n");
     for (std::size_t i = 0; i < args.ops.size(); ++i) {
         const mmdm::gui::WindowOp& op = args.ops[i];
-        //   这一条 op 各往两本账里添了几行：**会话账**（真的动了会话的动作）与**前端记录**
-        //   （这一跑里这个前端做的事：帮助 / 面板开关 / 视角 / 控制台那一笔执行账…）。
-        //   两条都按**计数差**读（不读行文本：判据不判措辞），合起来是"这一条 op 恰好写了一行账"。
         const std::size_t account_before = window.session().session_account().size();
         const std::size_t record_before = window.session().front_end_record().size();
         instrument.reset();
@@ -974,16 +917,11 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
             window.viewport() != nullptr ? window.viewport()->view_navigation_events()
                                          : mmdm::gui::Viewport::ViewNavigationEvents{};
         const mmdm::gui::AppOutcome& outcome = window.run_window_op(op);
-        //   控件**此刻**手里那一批的**内容摘要** —— 就在这条 op 自己把那一批交下去的那一刻读
-        //   （窗口那条命令路的收尾就是 show_the_session_now(结局那一份)，交完才回到这里）。
-        //   守卫问的是"这条 op 交下去的那一批，控件收到了没有"，不是"这条 op 之后很久控件还拿着它没有"：
-        //   实时预览下常驻那一拍（resident_world_beat）本来就按拍把**又走了一拍**的世界交给窗口，
-        //   于是"op 之后控件手里换成下一拍那一份"是**合法**的，不是这条判据要抓的坏法。
         const std::string widget_upload_sha256 =
             outcome.upload_ok && window.viewport() != nullptr
                 ? viewport_scene_digest(window.viewport()->scene())
                 : std::string();
-        instrument.disarm();   // 仪器只覆盖"这一条 op 本身"（后面的抽事件/刷新不算法）
+        instrument.disarm();
         const long long op_ms = instrument.op_ms();
         const std::size_t account_after = window.session().session_account().size();
         const std::size_t record_after = window.session().front_end_record().size();
@@ -1019,7 +957,6 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
         print_physics_evidence(window, i);
         print_panel_evidence(window, i, outcome);
         print_outline_evidence(window, i, outcome);
-        //   这一批字节的**内容摘要**：算一遍，两条结论行（[GIZMO] 与 [VIEWPORT]）读同一份值。
         const std::string conclusion_upload_sha256 =
             outcome.upload_scene.ok ? viewport_scene_digest(outcome.upload_scene) : std::string();
         print_gizmo_evidence(window, i, outcome, conclusion_upload_sha256);
@@ -1055,7 +992,7 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
             std::fprintf(stderr, "[FAIL] window op %d %s: %s\n", static_cast<int>(i), op.text.c_str(),
                          check.failure.c_str());
             failed = true;
-            continue;   // 这一条已经点名了（同一件事不报两遍）
+            continue;
         }
         if (!outcome.ok) {
             const mmdm::gui::AppAction* spec = op.kind == mmdm::gui::WindowOpKind::Trigger
@@ -1070,11 +1007,8 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
         }
     }
 
-    // 跑完 op 之后再报一次界面文本：面板里那几句是**有会话时**才刷新的，起步那一次读到的是空会话。
     std::printf("%s\n", qPrintable(mmdm::gui::i18n_report(window, QString::fromUtf8("window i18n after-ops"))));
     std::printf("%s\n", qPrintable(mmdm::gui::i18n_tip_report(window, QString::fromUtf8("window i18n after-ops"))));
-    //   跑完那一串 op 之后再读一次菜单那一张表：勾选态从下层现读这件事在这一行上读得到
-    //   （比如"切到实时预览之后，勾的是实时那一项而不是导出那一项"）。
     std::printf("%s\n", qPrintable(mmdm::gui::menu_state_report(window, QString::fromUtf8("after-ops"))));
     std::fflush(stdout);
 
@@ -1161,6 +1095,6 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
     std::fflush(stdout);
     return 0;
 }
-}  // namespace main_detail
-}  // namespace gui
-}  // namespace mmdm
+}
+}
+}

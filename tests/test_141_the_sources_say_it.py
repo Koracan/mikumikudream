@@ -1,19 +1,4 @@
 #!/usr/bin/env python3
-"""读源码的结构判据：判的是 src 里那一处声明 / 那一处实现（这一类从来不起窗口）。
-
-搬自下列窗口侧模块（搬的是位置：类、断言、期望值一个字没动）：
-  * tests/test_111_one_world_machinery_two_policies.py: TheCommonStructureNamesNoMode, TheRebuildRuleIsWrittenOnTheWorldInputs
-  * tests/test_116_edits_read_the_pose_before_physics.py: TheEditReadsOnePosePass
-  * tests/test_117_the_real_time_criteria_and_their_anchors.py: TheProductPathCannotReadTheModeCell
-  * tests/test_130_quit_with_save_prompt.py: TheModalQuestionIsOnlyReachableWithARealWindow
-  * tests/test_135_the_windowless_host_edits.py: TheCanvasIsTheHostsFact, TheOneImplementation, ThePreviewDefault, TheTableKnowsNoWindow
-  * tests/test_59_window_wiring.py: TheWindowShowsTheSessionInOnePlace
-  * tests/test_77_rewind_and_the_layer.py: CrossLayerPassesFlagsNotProse
-  * tests/test_77_step_inputs_one_source.py: OneSourceForTheStepSeconds
-  * tests/test_82_i18n_catalog.py: CatalogFile, LiteralScan, CatalogReachability
-  * tests/test_89_session_source_group.py: TheGroupLivesInExactlyOnePlace
-  * tests/test_92_what_the_port_runs.py: ThePortUsesTheOneExecutor
-"""
 import ast
 import os
 import sys
@@ -71,7 +56,7 @@ from test_130_quit_with_save_prompt import (
     reachability_problems,
     read_source,
 )
-#   那一处读法的路径（判"谁在读它"时，这个针从它切出来：名字不在这里写第二遍）。
+# 这个针从那一处读法自己的路径切出来，本模块不再写第二遍那个路径
 from test_124_session_actions_are_operators import TABLE as DECLARATION_SOURCE_PATH  # noqa: E402
 from test_135_the_windowless_host_edits import (
     CLI_HOST,
@@ -137,11 +122,6 @@ from test_92_what_the_port_runs import (EXECUTOR_BINDING, EXECUTOR_CALL, EXECUTO
 
 
 class TheCommonStructureNamesNoModeTest(unittest.TestCase):
-    """正控 + 反证：公共结构的源码里一个模式名 / 模式值都不许出现。
-
-    为什么这是**这一族的第一条判据**：两条预览平等地站在同一套结构上，这条判据就是"平等"二字的
-    可判形式。谁把一个模式名塞回公共结构，两条预览就不再平等 —— 而那是静默的，只能靠文本钉住。
-    """
 
     def test_the_common_structure_names_no_mode(self):
         pairs = machinery_pairs()
@@ -171,7 +151,6 @@ class TheCommonStructureNamesNoModeTest(unittest.TestCase):
                         "putting a mode name back into the common structure did not go red: %r" % (offenders,))
 
     def test_the_two_world_start_values_live_on_the_policy_side(self):
-        """世界的起点那两个取值只许出现在导出策略那一侧，公共结构里一个都没有。"""
         policy = source_pairs((POLICY_SOURCE,))
         self.assertEqual(len(policy), 1, "the export policy source is not on the scan surface")
         text = dict(policy)[POLICY_SOURCE]
@@ -185,11 +164,6 @@ class TheCommonStructureNamesNoModeTest(unittest.TestCase):
 
 
 class TheRebuildRuleIsWrittenOnTheWorldInputsTest(unittest.TestCase):
-    """形状那一半：三条判定的源码文本里必须看得见世界输入水印、严格的时间回溯、以及"世界已经走过"。
-
-    为什么两条都要：行为判据（上面三个类）要在真资产上跑；这条把"改回只看帧号"这件事变成一条
-    **可重放**的红臂（在真实文件的文本上做，不动工作树），两者互为对方的见证。
-    """
 
     def test_the_three_judgments_are_written_in_the_policy_source(self):
         pairs = source_pairs((POLICY_SOURCE,))
@@ -211,20 +185,12 @@ class TheRebuildRuleIsWrittenOnTheWorldInputsTest(unittest.TestCase):
 
 
 class TheEditReadsOnePosePassTest(unittest.TestCase):
-    """结构声明：编辑读的那一份姿态**只有一处**说了算，而那一遍**没有给骨头分类**。
-
-    这一条判的是源码（src/），因为它在读数上不可见：只搬一半（起拖搬了、手柄命中那一处没搬）不会有任何
-    行为判据变红 —— 抓取那条路今天两处都走，而两处各读各的正好会让手柄落在两个地方。反证在下面几条用例
-    里：把两处中的任意一处换回"画的那一份" ⇒ 红并点名是哪个函数；给收集那一遍加一条逐骨判据 ⇒ 红并点名
-    是哪个词；别处再读一次编辑那一份 ⇒ 红并点名那一处落在哪个函数里。
-    """
 
     def test_the_edit_pose_has_one_entry_and_one_pass(self):
         problems = one_pass_problems(source_files())
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_moving_one_half_of_the_duplicate_back_turns_that_criterion_red(self):
-        #   反证①：两处里任意一处换回"画的那一份"（只搬一半）⇒ 红，并点名是哪个宿主函数。
         control = one_pass_problems(source_files())
         self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
         for host in ("begin_drag", "hit_test"):
@@ -243,7 +209,6 @@ class TheEditReadsOnePosePassTest(unittest.TestCase):
                 self.assertIn(host, " ".join(problems))
 
     def test_a_third_place_reading_the_edit_pose_turns_that_criterion_red(self):
-        #   反证②：别处再读一次编辑那一份 ⇒ 红，并点名那一处落在哪个函数里。
         sources = source_files()
         session = sources["src/session/gizmo_session_ops.cpp"]
         marker = "GizmoOpResult GizmoSession::run_hit_op(const GizmoOp &op, int index) {\n"
@@ -255,7 +220,6 @@ class TheEditReadsOnePosePassTest(unittest.TestCase):
         self.assertIn("run_hit_op", " ".join(problems))
 
     def test_a_drawn_pass_read_left_in_an_edit_host_turns_that_criterion_red(self):
-        #   反证③：编辑那一侧（这里用 begin_drag）再读一次"画的那一份" ⇒ 红，并点名那个函数。
         sources = source_files()
         session = sources["src/session/gizmo_session_ops.cpp"]
         marker = "    drag_request_.pivot = world_translation(pose.world);\n"
@@ -269,7 +233,6 @@ class TheEditReadsOnePosePassTest(unittest.TestCase):
         self.assertIn("the drawn pass", joined)
 
     def test_a_per_bone_classification_in_the_collection_turns_that_criterion_red(self):
-        #   反证④：给那一遍加一条逐骨判据（"物理写回的骨跳过"那一类）⇒ 红，并点名是哪个词。
         sources = source_files()
         evaluator = sources["src/eval/skeleton_evaluator.cpp"]
         marker = "        BonePose& pose = out[i];\n"
@@ -282,7 +245,6 @@ class TheEditReadsOnePosePassTest(unittest.TestCase):
 
 
 class TheProductPathCannotReadTheModeCellTest(unittest.TestCase):
-    """结构那条：产物那条路（bake / 导出 / 那一个编码器）的源码里读不到模式这一格。"""
 
     def test_the_scan_surface_is_the_product_path(self):
         pairs = product_path_pairs()
@@ -326,14 +288,8 @@ class TheProductPathCannotReadTheModeCellTest(unittest.TestCase):
 
 
 class TheModalQuestionIsOnlyReachableWithARealWindowTest(unittest.TestCase):
-    """「模态那一支只在有真窗口时可达」：闸读的是那**一处**判断，而那一处判断只有一处。
-
-    离屏那一跑里模态那一支永远走不到（走到了就是一个永远不返回的 exec()），所以判它的是结构读数；
-    四条反证各拆一处，每一条都必须红并点名自己拆的那一处。一个窗口都不起。
-    """
 
     def sources(self, **replacements):
-        """真树那两份文件（replacements: {相对路径: 动过手脚的文本}）。"""
         out = {}
         for rel in (SOURCE_OF_TRUTH, QUESTION_ROUTE):
             out[rel] = replacements.get(rel, read_source(rel))
@@ -354,7 +310,6 @@ class TheModalQuestionIsOnlyReachableWithARealWindowTest(unittest.TestCase):
                         " nowhere")
 
     def test_a_guard_that_stops_reading_the_predicate_turns_it_red_and_names_the_route(self):
-        #   反证：把闸换成恒真 —— 模态那一支从此在离屏下也能走（那一支会永远不返回）。
         problems = reachability_problems(
             ROOT, self.sources(**{QUESTION_ROUTE: patched(read_source(QUESTION_ROUTE),
                                                            QUESTION_GUARD, "if (true) {")}))
@@ -362,7 +317,6 @@ class TheModalQuestionIsOnlyReachableWithARealWindowTest(unittest.TestCase):
         self.assertIn(QUESTION_GUARD, "\n".join(problems))
 
     def test_a_guard_turned_around_turns_it_red_and_names_it(self):
-        #   反证：把闸反过来（有真窗口才进拒绝那一支）—— 同样让模态那一支在离屏下可达。
         problems = reachability_problems(
             ROOT, self.sources(**{QUESTION_ROUTE: patched(read_source(QUESTION_ROUTE),
                                                            QUESTION_GUARD, "if (has_a_real_window()) {")}))
@@ -370,8 +324,6 @@ class TheModalQuestionIsOnlyReachableWithARealWindowTest(unittest.TestCase):
         self.assertIn(QUESTION_GUARD, "\n".join(problems))
 
     def test_a_modal_built_before_the_guard_turns_it_red_and_names_it(self):
-        #   反证：闸还在、也还读那一处判断，但模态在那**之前**就建了（一个 compile 得上的形状：
-        #   一条永远不走的路上先建一个模态框）。
         before = "if (false) { QMessageBox box; box.exec(); }\n    " + QUESTION_GUARD
         problems = reachability_problems(
             ROOT, self.sources(**{QUESTION_ROUTE: patched(read_source(QUESTION_ROUTE),
@@ -380,7 +332,6 @@ class TheModalQuestionIsOnlyReachableWithARealWindowTest(unittest.TestCase):
         self.assertIn("BEFORE", "\n".join(problems))
 
     def test_a_predicate_that_always_says_yes_turns_it_red_and_names_it(self):
-        #   反证：那**一处**判断自己说谎（永远说有窗口）—— 它是唯一一处，所以从那里坏起也算坏。
         source = read_source(SOURCE_OF_TRUTH)
         _line, body = function_body(source, PREDICATE_SIGNATURE)
         told_yes = re.sub(r"return .*;", "return true;", body, count=1)
@@ -390,7 +341,6 @@ class TheModalQuestionIsOnlyReachableWithARealWindowTest(unittest.TestCase):
         self.assertIn(PREDICATE_SIGNATURE, "\n".join(problems))
 
     def test_a_second_platform_check_turns_it_red_and_names_the_file_and_the_line(self):
-        #   反证：在退出流程那一侧再写一份平台判断 —— 同一个事实就有两处说它。
         source = read_source(SOURCE_OF_TRUTH)
         anchor = "const char *const kQuitPromptEnv"
         twice = "const bool real_window_again = QGuiApplication::platformName() != QString::fromUtf8(\"offscreen\");\n" + anchor
@@ -402,7 +352,6 @@ class TheModalQuestionIsOnlyReachableWithARealWindowTest(unittest.TestCase):
 
 
 class TheCanvasIsTheHostsFactTest(unittest.TestCase):
-    """这一台按多大的一块画布装配与拾取：由**宿主**说，会话自己不发明一对缺省。"""
 
     def test_the_session_invents_no_default_and_the_host_hands_its_canvas_over(self):
         problems = canvas_problems()
@@ -437,14 +386,12 @@ class TheCanvasIsTheHostsFactTest(unittest.TestCase):
 
 
 class TheOneImplementationTest(unittest.TestCase):
-    """那一族动作的实现住 src/session（一行一个符号）；两台宿主交的是同一个"我是谁"，不各写一份。"""
 
     def test_the_session_side_implementation_is_where_it_belongs(self):
         problems = implementation_problems()
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_counter_proof_a_host_that_keeps_its_own_copy_is_named(self):
-        """反证：把"没有界面层的那台宿主交对了那两格"那一行摘掉 => 必须点名那个文件。"""
         text = read(CLI_HOST)
         stripped = "\n".join(line for line in text.splitlines() if "use_the_host(" not in line)
         self.assertNotEqual(text, stripped, "the host that has no interface layer never handed the"
@@ -461,7 +408,6 @@ class TheOneImplementationTest(unittest.TestCase):
 
 
 class ThePreviewDefaultTest(unittest.TestCase):
-    """预览初值归会话（导出预览）；"有真窗口 => 实时"只由窗口那一侧显式说一次。"""
 
     def test_no_platform_rule_survives_anywhere_in_the_product(self):
         found = []
@@ -496,12 +442,6 @@ class ThePreviewDefaultTest(unittest.TestCase):
 
 
 class TheTableKnowsNoWindowTest(unittest.TestCase):
-    """会话那张声明表里**没有**窗口：没有那一行名字，也没有"要一个真窗口"那个上下文取值。
-
-    这一条为什么是它：要真窗口的那两条算子搬到了界面层自己那份清单（名字 / 参数表 / 上下文位 / 实现
-    都在那一侧），于是"这张表认识窗口"这件事整个消失。判据跟着事实走：**这张表里没有任何一行提到
-    窗口** —— 它仍然判得动（把那一行写回来，或者把上下文那一格写成 Window，当场红并点名）。
-    """
 
     @classmethod
     def setUpClass(cls):
@@ -512,13 +452,11 @@ class TheTableKnowsNoWindowTest(unittest.TestCase):
     def test_the_session_declaration_table_mentions_no_window_at_all(self):
         problems = no_window_in_the_table_problems(self.rows)
         self.assertEqual(problems, [], "\n".join(problems))
-        #   正控：这一张表真的读到了东西（否则上面那句"没有提到窗口"是空转的）。
         self.assertGreaterEqual(len(self.rows), 20,
                                 "only %d rows were read out of the table => everything here would spin"
                                 " on nothing" % len(self.rows))
 
     def test_the_counter_proof_a_row_named_like_the_windows_own_names_is_named(self):
-        """反证一：把那一行名字写回表里 ⇒ 必须红并点名那一行。"""
         self.assertEqual(no_window_in_the_table_problems(self.rows), [],
                          "the control group is red to begin with")
         moved = list(self.rows) + [dict(self.rows[0], name=THE_WINDOWS_OWN_NAMES[0])]
@@ -527,7 +465,6 @@ class TheTableKnowsNoWindowTest(unittest.TestCase):
         self.assertIn(THE_WINDOWS_OWN_NAMES[0], "\n".join(problems))
 
     def test_the_counter_proof_a_context_that_needs_a_window_is_named(self):
-        """反证二：把上下文那一格写成 Window（那一列第三个取值回来了）⇒ 必须红并点名那一行。"""
         victim = next(row for row in self.rows if row["context"] == "Session")
         widened = [dict(row, context="Window") if row["name"] == victim["name"] else row
                    for row in self.rows]
@@ -536,19 +473,12 @@ class TheTableKnowsNoWindowTest(unittest.TestCase):
         self.assertIn(victim["name"], "\n".join(problems))
 
     def test_an_empty_table_turns_it_red(self):
-        """空表不是"没问题"：那样这条判据什么都没判。"""
         self.assertTrue(no_window_in_the_table_problems([]),
                         "an empty declaration table went green: then this criterion judges nothing")
 
 
-# ============================ 声明表那份源码：**只有一个读者** ============================
 
-#: 那份声明表的源码：表内私有列（这一行属于哪一类 / 有没有算子面 / 造不造会话 / 要什么上下文）
-#: 只写在它的文本里，所以"这张表有几列"这件事的读法就是它的读者。
-#: 这个名字**不在这里写第二遍**：它取自那一处读法自己的路径（tests/test_124 的 TABLE），本判据只把
-#: 它切成一个文件名当针 —— 于是本模块自己不带着一条通往那份源码的路径。
 DECLARATION_SOURCE = os.path.basename(DECLARATION_SOURCE_PATH)
-#: 带着它路径的模块只许这一个：其余判据要用那几列就 import 它的读法（parse_rows）。
 DECLARATION_SOURCE_READERS = {
     "test_124_session_actions_are_operators":
         "私有列的唯一读法（parse_rows）住在这里：那份源码文本只有这一个读者，其余几族 import 它",
@@ -556,7 +486,6 @@ DECLARATION_SOURCE_READERS = {
 
 
 def criterion_sources():
-    """这份判据自己的扫描面：tests/ 下面每一个 .py 的正文（判据模块 + 它们共用的支撑模块）。"""
     found = {}
     for name in sorted(os.listdir(HERE)):
         if not name.endswith(".py"):
@@ -566,7 +495,6 @@ def criterion_sources():
 
 
 def literal_lines(text, needle):
-    """一份模块正文里带着 needle 的**字符串常量**所在的行号（docstring 不算：谈论它不等于读它）。"""
     try:
         tree = ast.parse(text)
     except SyntaxError:
@@ -587,11 +515,6 @@ def literal_lines(text, needle):
 
 
 def declaration_readers(sources):
-    """谁在读那份声明表的源码 -> {模块名: [行号...]}。
-
-    判的是「谁在读这份文件」，不是「它写了什么字」：一个模块只有拿着那个路径才打得开这份源码，所以
-    "带它路径的字符串常量"就是"读者"这件事的可判形式（docstring 里的那句谈论不算读它）。
-    """
     found = {}
     for name in sorted(sources):
         lines = literal_lines(sources[name], DECLARATION_SOURCE)
@@ -601,7 +524,6 @@ def declaration_readers(sources):
 
 
 def reader_problems(readers):
-    """集合判据（两向）：读那份源码的模块 == 白名单里那一个。一个都不读也是红（空集什么都没判）。"""
     problems = []
     for name in sorted(readers):
         if name not in DECLARATION_SOURCE_READERS:
@@ -622,7 +544,6 @@ def reader_problems(readers):
 
 
 class TheDeclarationSourceHasOneReaderTest(unittest.TestCase):
-    """表里那几列只有一份读法：要改一列时只有一处要改。"""
 
     @classmethod
     def setUpClass(cls):
@@ -639,7 +560,6 @@ class TheDeclarationSourceHasOneReaderTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_a_second_reader_is_named(self):
-        #   反证：再添一处读法（另一个模块里一格路径 + 一次读）⇒ 必须红并点名那一处。
         self.assertEqual(reader_problems(self.readers), [],
                          "the control arm (this tree's own modules) is not green: this criterion has no"
                          " discriminating power")
@@ -657,7 +577,6 @@ class TheDeclarationSourceHasOneReaderTest(unittest.TestCase):
         self.assertIn("test_999_a_second_reader", " ".join(problems))
 
     def test_the_one_reader_that_stops_reading_is_named(self):
-        #   反证的另一臂：那个唯一的读者不再带这份路径（表搬走了 / 读法被改名）⇒ 必须点名它。
         doctored = dict(self.sources)
         for name in DECLARATION_SOURCE_READERS:
             doctored.pop(name, None)
@@ -666,7 +585,6 @@ class TheDeclarationSourceHasOneReaderTest(unittest.TestCase):
         self.assertIn(sorted(DECLARATION_SOURCE_READERS)[0], " ".join(problems))
 
     def test_a_docstring_that_talks_about_the_file_is_not_a_reader(self):
-        #   反证另一半（盲区）：谈论它不等于读它 —— docstring 里那个名字不算一个读者。
         doctored = dict(self.sources)
         doctored["test_999_the_talker"] = '"""A note about src/session/%s."""\n' % DECLARATION_SOURCE
         self.assertEqual(declaration_readers(doctored), self.readers,
@@ -674,25 +592,12 @@ class TheDeclarationSourceHasOneReaderTest(unittest.TestCase):
 
 
 class TheWindowShowsTheSessionInOnePlaceTest(unittest.TestCase):
-    """窗口上「显示会话此刻的样子」只有**一处**，而且窗口自己的命令路与控制端口那条路都走它。
-
-    那一处 = 时间轴面板挂到活范围与当前帧 + 视口按「与手上那份一样就不重传」收下新场景 +
-    两个面板刷新（MainWindow::hand_over_session_scene）。**三个调用点**都走它，各按自己那条路该做多少做多少：
-    擦洗那条路（sync_viewport_to_session）只收场景、不碰面板；show_the_session_now 连面板一起收（窗口自己的
-    命令路与控制端口那条路都从这儿进）；实时预览那一拍的常驻推进（resident_world_beat）按需把**这一拍**的
-    世界交给窗口，而它**不动**时间轴面板、也**不刷**那两个面板 —— 游标没动。这一条判的是**结构**（读源码）：
-    它监视的坏法是"再写一份判据"或"把收尾摘掉 / 挂错地方"，两者都能给出看起来正常的读数。
-    这一格判的是"入口只有一个、它是哪一处"；**哪几条请求真的走进来**（点名的那些）是
-    test_92 那条活读数判的（handover 计数），两份各判一半。
-    """
 
     def test_the_criterion_lives_in_one_place_and_both_routes_reach_it(self):
         problems = one_place_problems(every_gui_source())
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_a_fourth_call_site_in_the_window_is_red(self):
-        #   反证：在窗口里再多加一处调用（"顺手也交一次"那一种坏法）⇒ 必须红，而且**点名**它落在哪个
-        #   函数体里，同时说清只许那三处。
         sources = every_gui_source()
         shell = sources["src/gui/shell.cpp"]
         marker = "void MainWindow::apply_outcome(AppOutcome& outcome) {\n"
@@ -707,7 +612,6 @@ class TheWindowShowsTheSessionInOnePlaceTest(unittest.TestCase):
         self.assertIn("resident_world_beat", joined)
 
     def test_a_caller_that_lost_its_call_is_red(self):
-        #   反证：三个调用点里少一个（实时预览那一拍不再把世界交出去）⇒ 必须红，而且点名是哪一个宿主函数。
         sources = every_gui_source()
         shell = sources["src/gui/shell.cpp"]
         body = member_body(shell, "resident_world_beat")
@@ -720,7 +624,6 @@ class TheWindowShowsTheSessionInOnePlaceTest(unittest.TestCase):
         self.assertIn("resident_world_beat", " ".join(problems))
 
     def test_a_second_copy_of_the_criterion_is_red(self):
-        #   反证：把同一串判据再抄一份到控制端口那一侧 ⇒ 上面那一条必须红并点名那一格。
         sources = every_gui_source()
         sources["src/control/control_port_dispatch.cpp"] += "\n// a second copy of the criterion:\n" + \
             HAND_OVER_CRITERION[0] + "\n" + HAND_OVER_CRITERION[3] + "\n"
@@ -730,7 +633,6 @@ class TheWindowShowsTheSessionInOnePlaceTest(unittest.TestCase):
         self.assertIn("control_port_dispatch.cpp", " ".join(problems))
 
     def test_a_port_that_never_calls_the_one_place_is_red(self):
-        #   反证：把那两处调用摘掉（今天的控制端口就是这个形状）⇒ 必须红并点名。
         sources = every_gui_source()
         sources["src/control/control_port_dispatch.cpp"] = sources["src/control/control_port_dispatch.cpp"].replace(PORT_ENTRY, "")
         problems = one_place_problems(sources)
@@ -738,7 +640,6 @@ class TheWindowShowsTheSessionInOnePlaceTest(unittest.TestCase):
         self.assertIn("never calls", " ".join(problems))
 
     def test_a_request_that_ran_nothing_moving_the_widgets_is_red(self):
-        #   反证：把那一处搬进 run_request 的入口（"每条请求都推一次"那一种坏法）⇒ 必须红。
         sources = every_gui_source()
         body = sources["src/control/control_port_dispatch.cpp"]
         marker = "PortOutcome ControlPort::Impl::run_request(const std::string& text)\n    {\n"
@@ -791,7 +692,6 @@ class CrossLayerPassesFlagsNotProseTest(unittest.TestCase):
 
 
 class OneSourceForTheStepSecondsTest(unittest.TestCase):
-    """一次模拟恰有一个 dt 来源（世界输入值对象）。形状判据 + 内存副本上的反证。"""
 
     def test_no_entry_point_computes_its_own_dt(self):
         pairs = load_pairs(ROOT, DT_ENTRY_FILES)
@@ -815,7 +715,6 @@ class OneSourceForTheStepSecondsTest(unittest.TestCase):
 
 
 class CatalogFileTest(unittest.TestCase):
-    """目录本身：纯文本、行尾确定、每条 key 都带英文默认、值里没有会破坏行形状的字符。"""
 
     def setUp(self):
         self.table, self.rows, self.raw = read_catalog()
@@ -855,8 +754,6 @@ class CatalogFileTest(unittest.TestCase):
                          "these keys have no English default line: the second leg of the fallback chain (this language is not translated -> English) is gone")
 
     def test_the_languages_are_exactly_the_ones_the_code_knows(self):
-        """目录是**唯一**那份「有哪些语言」的声明（打包器按它枚举，一份语言一个 README 版本）：
-        它与代码认得的语言必须**双向相等**，两个方向各错一条都红。"""
         in_catalog = {lang for _key, lang in self.table}
         without_rows = sorted(set(CODE_LANGUAGES) - in_catalog)
         unknown = sorted(in_catalog - set(CODE_LANGUAGES))
@@ -874,12 +771,6 @@ class CatalogFileTest(unittest.TestCase):
 
 
     def test_every_readme_sentence_has_a_row_for_every_language(self):
-        """README 那一族（readme.*）**每一种语言都要有那一列**。
-
-        包里的 README 是一种语言一份（读者按自己的区域挑）：缺一列 ⇒ 那一份会回落成英文，两份 README
-        又变成同一份 —— 那正是这一族的 key 进目录要消灭的那件事。窗口那一族不判这一条（tr() 的回落链
-        对窗口是有用的）；README 这一族不许回落。
-        """
         keys = sorted(key for key in catalog_keys(self.table) if key.startswith(common.README_KEY_PREFIX))
         self.assertGreaterEqual(len(keys), 30,
                                 "only %d readme.* keys were read: this criterion would judge an empty thing" % len(keys))
@@ -890,8 +781,6 @@ class CatalogFileTest(unittest.TestCase):
 
                          "to English, while one README per language is the whole point): %s" % missing)
     def test_dropping_one_key_names_it_and_a_dropped_english_row_names_it(self):
-        """反证：目录少一整条 key（两行）时「缺英文默认」那一族不该误伤别的 key；
-        而只删掉一整条 key 的 en 行时，点名的必须正是它。"""
         for victim in sorted(catalog_keys(self.table)):
             trimmed = {(key, lang): value for (key, lang), value in self.table.items()
                        if key != victim}
@@ -922,13 +811,24 @@ class CatalogFileTest(unittest.TestCase):
         self.assertEqual("set", here.get("text"),
                          "the text attribute of the catalog is not set: it has no deterministic-line-endings guarantee: %s" % here)
         self.assertEqual("lf", here.get("eol"), "the line-ending rule of the catalog is not eol=lf: %s" % here)
-        # 对照臂（两个，都不赊过当前哪一棵树的规则写法）：
-        #  ① 仓库根不能有 .gitattributes：一条根通配会让**每个**路径都报 set，
-        #    这条 git 检查就没法区分「规则落在目录自己身边」与「没规则」（ADR-0016：不做仓库根通配）。
-        #  ② 在一个临时小树里真做一次：一棵子树 eol=lf、兄弟树什么都没有 →
-        #    同一条命令必须能分开两者（探针自己没错，不靠“哪一棵树还没规则”）。
-        self.assertFalse(os.path.isfile(os.path.join(ROOT, ".gitattributes")),
-                         "there is an extra .gitattributes at the repository root: it would move the checked-out bytes of hundreds of files at once and make 'there is a rule' meaningless (ADR-0016)")
+        #   ADR-0016 挡的是根上的通配规则（一条通配会一次动整棵树的检出字节）；根上那份可以有，只要
+        #   它没有通配、也没有来抢这一棵树的规则（抢了就是同一件事的两个来源）。
+        root_rules = os.path.join(ROOT, ".gitattributes")
+        if os.path.isfile(root_rules):
+            with open(root_rules, "r", encoding="utf-8", errors="replace") as handle:
+                patterns = [line.split()[0] for line in handle.read().splitlines()
+                            if line.strip() and not line.strip().startswith("#")]
+            wildcards = [pattern for pattern in patterns
+                         if pattern in ("*", "**", "**/*", "*.*", "*/*")]
+            self.assertEqual([], wildcards,
+                             "the repository root carries a wildcard line-ending rule %r: one pattern there moves "
+                             "the checked-out bytes of hundreds of files at once (ADR-0016)" % wildcards)
+            catalog_tree = CATALOG_REL.split("/")[0]
+            claiming = [pattern for pattern in patterns
+                        if pattern == catalog_tree or pattern.startswith(catalog_tree + "/")]
+            self.assertEqual([], claiming,
+                             "the repository root claims the catalog tree's line endings with %r, and that rule "
+                             "lives next to the catalog (ADR-0016: one tree, one source)" % claiming)
         probe = tempfile.mkdtemp(prefix="t82-attr-control-")
         try:
             with open(os.path.join(probe, ".gitattributes"), "w", encoding="utf-8") as handle:
@@ -950,7 +850,6 @@ class CatalogFileTest(unittest.TestCase):
 
 
 class LiteralScanTest(unittest.TestCase):
-    """判据（2）：界面文本调用点上的字面量普查（best-effort：先剥注释，不做词法分析）。"""
 
     def test_the_scanned_file_set_is_exactly_the_files_that_hold_ui_text_sites(self):
         found = gui_files_with_sites()
@@ -984,29 +883,27 @@ class LiteralScanTest(unittest.TestCase):
                          + "\n".join("%s [%s] %r" % row for row in stale))
 
     def test_the_exempt_list_is_empty(self):
-        """豁免清单必须是空的：多一条就红（窗口文案不许留在代码里），而清单本身是**双向**的 ——
-        少一条由上面那条判据抓（代码里真有那句没人豁免）。"""
         self.assertEqual((), EXEMPT_UI_TEXT,
                          "the exemption list is not empty: interface copy must not stay in the code. If a sentence really has to stay, first turn the criterion that pins it into a stable reading (objectName / boolean / key name / count) or into a read from the catalog, and write the reason down here.")
         for rel, site, literal, why in EXEMPT_UI_TEXT:
             self.assertTrue(str(why).strip(), "%s [%s] %r: the exemption has no reason written down" % (rel, site, literal))
 
     def test_the_scan_is_not_scanning_nothing(self):
-        """反证 / 防空洞：扫描器必须真的扫到了调用点、真的剥掉了注释、真的看得见字面量。"""
         sites = 0
         stripped = 0
         for rel in SCAN_FILES:
             body = strip_comments(read_text(os.path.join(ROOT, rel)))
             sites += len(site_regions(body))
-            spans = comment_spans(os.path.join(ROOT, rel))
-            self.assertGreater(spans, 0, "%s has not a single comment: the comment-stripping step is spinning idle" % rel)
-            stripped += spans
+            stripped += comment_spans(os.path.join(ROOT, rel))
         self.assertGreaterEqual(sites, MIN_SITES,
                                 "only %d call sites were scanned (lower bound %d): the call-site list no longer matches these files"
                                 % (sites, MIN_SITES))
         self.assertGreaterEqual(stripped, MIN_STRIPPED_COMMENTS,
-                                "only %d characters of comments were stripped out of these files (lower bound %d): comment stripping did almost nothing"
-                                % (stripped, MIN_STRIPPED_COMMENTS))
+                                "only %d characters of comments were stripped out of these files (lower bound %d, "
+                                "the kept comments on record in these files): the kept comments are gone or "
+                                "comment stripping did almost nothing" % (stripped, MIN_STRIPPED_COMMENTS))
+        #   注释清理之后这几份文件里已经近乎没有注释，所以「剥注释这一步没空转」不能再靠逐文件数注释，
+        #   改由下面那份注入样本判：样本里那句注释必须被算进 comment_spans，它的正文必须被剥掉。
         with tempfile.TemporaryDirectory() as tmp:
             sample = os.path.join(tmp, "panel.cpp")
             with open(sample, "w", encoding="utf-8", newline="\n") as handle:
@@ -1014,6 +911,11 @@ class LiteralScanTest(unittest.TestCase):
                              'void f() { data_label->setText(i18n::tr("timeline.hint"));\n'
                              '          label->setText(QString::fromUtf8("面板：还没有会话"));\n'
                              '          progress->setFormat(QString::fromUtf8("导出 %v 帧")); }\n')
+            self.assertEqual(comment_spans(sample), len("// 注释里的中文不算：新建工程"),
+                             "the injected comment was not counted as comment characters: the stripping step is idle")
+            self.assertNotIn("新建工程", strip_comments(read_text(sample)),
+                             "the comment body survived the stripping step: a comment with CJK would be read as "
+                             "interface copy")
             hits = cjk_literal_offenders(sample)
             self.assertEqual(2, len(hits), "the injected CJK literals were not picked up: %r" % hits)
             self.assertEqual([("setText", "面板：还没有会话"), ("setFormat", "导出 %v 帧")],
@@ -1023,7 +925,6 @@ class LiteralScanTest(unittest.TestCase):
 
 
 class CatalogReachabilityTest(unittest.TestCase):
-    """目录在运行期就在 exe 旁边，而且就是入库那一份。"""
 
     def test_the_catalog_next_to_the_exe_is_the_tracked_one(self):
         environment = gui_environment()
@@ -1039,7 +940,6 @@ class CatalogReachabilityTest(unittest.TestCase):
 
 
 class TheGroupLivesInExactlyOnePlaceTest(unittest.TestCase):
-    """会话来源这三层**各只有一份声明**：手抄第二份就是这一族要拆的病，判据钉住它住在哪。"""
 
     def test_every_tier_is_declared_in_the_shared_declaration_file(self):
         self.assertTrue(os.path.isfile(GROUP_DECLARATION),
@@ -1049,7 +949,6 @@ class TheGroupLivesInExactlyOnePlaceTest(unittest.TestCase):
         for tier in TIERS:
             with self.subTest(tier=tier):
                 self.assertTrue(read_group(tier), "%s yields no parameters" % tier)
-                #   每一个参数名在这份声明里**只出现一次**（重复 = 有第二份手抄）。
                 block = body.split("const std::vector<EntryParam>& %s()" % tier)[1].split("\n};")[0]
                 names = [row[0] for row in PARAM_DECL_ROW.findall(block)]
                 self.assertEqual(len(names), len(set(names)),
@@ -1067,8 +966,6 @@ class TheGroupLivesInExactlyOnePlaceTest(unittest.TestCase):
                                  "entry %r declares the same group member twice: %s" % (entry, shared))
 
     def test_every_declared_parameter_comes_from_a_group_or_from_the_entry_itself(self):
-        #   每一项参数要么来自某一份参数组，要么是那个入口自己写在表里的一行 ——
-        #   没有第三种出处（"只在帮助里"、"只在判据里"都不算）。
         declared = {name: params for name, _visibility, params in read_declaration()}
         groups = set(read_group("session_source_params") + read_group("session_range_params")
                      + read_group("session_load_params") + read_group("scrub_params")
@@ -1090,8 +987,6 @@ class TheGroupLivesInExactlyOnePlaceTest(unittest.TestCase):
 
 
 class ThePortUsesTheOneExecutorTest(unittest.TestCase):
-    # 端口**只消费**票 10 那一个执行器：执行器只有一份实现，端口与控制台、脚本入口都调到它，
-    # 会话绑定只有一个入口。
 
     EXECUTOR_DEFINITION = "ScriptReport ScriptInterpreter::run("
 
@@ -1123,14 +1018,11 @@ class ThePortUsesTheOneExecutorTest(unittest.TestCase):
                       "the port does not bind the session through that one entry point: %s" % fold(body[:200]))
 
     def test_the_port_does_not_build_its_own_interpreter_besides_the_executor_one(self):
-        #   「端口每一次请求新建一份命名空间」是用**同一个**执行器对象新建的，不是另一份实现。
         sources = dict(self.source_files())
         body = sources["src/control/control_port_dispatch.cpp"]
         made = re.findall(r"new " + re.escape(EXECUTOR_TYPE) + r"\(\)", body)
         self.assertTrue(made,
                         "the namespace arm of the port is gone: %s" % fold(body[-2000:]))
-        #   命名空间策略就是两档：每次新建一份（默认）与「复用这一份」。所以构造点**恰好两个**，
-        #   而执行只有**一个**调用点 —— 多一个构造点就是第三档命名空间，少一个就是某档没了。
         self.assertEqual(len(made), 2,
                          "the port constructs that executor in %d places (the namespace has only two arms, fresh / reuse): %s"
                          % (len(made), fold(body[-2000:])))
@@ -1138,7 +1030,6 @@ class ThePortUsesTheOneExecutorTest(unittest.TestCase):
                          "more than one place executes the port code (so there is more than one execution path)")
 
     def test_swapping_the_executor_for_a_headless_path_is_red(self):
-        #   反证：把端口那一处调用换成「只跑无头算子」的旧路径 ⇒ 那两条必须红。
         sources = dict(self.source_files())
         original = sources["src/control/control_port_dispatch.cpp"]
         swapped = original.replace(EXECUTOR_CALL, "run_headless_operators_only(")

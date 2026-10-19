@@ -4,15 +4,14 @@
 #include "eval/ik_takeover.h"
 #include "eval/motion_sampler.h"
 #include "eval/pose_components.h"
-#include "session/digest_sources.h"     // 点名要一份编辑数据摘要（经摘要算子：本仓唯一按请求算内容摘要的地方）
+#include "session/digest_sources.h"
 #include "session/viewport_scene.h"
 #include "io/json_writer.h"
-#include "operators/registry.h"     // log_line（日志前缀的唯一实现）
+#include "operators/registry.h"
 
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
-
 
 #include "session/gizmo_session_internal.h"
 
@@ -22,8 +21,6 @@ namespace gui {
 using namespace mmdm::gui::gizmo_session_detail;
 
 namespace {
-// 探针**点名**要的产物读数（缝自己不编）：这次 op 真的改了编辑数据时，编辑那一半的两格读的是
-// "这条 op 之后那份动作"；撤销那一步之后同理。没改的 op 一格都不带 —— 那一格是**没有**，不是空值。
 void fill_probe_product_evidence(GizmoOpResult &result, const TimelineSession &session) {
     if (result.edit.ok && result.edit.wrote_edit) {
         fill_product_evidence(result.edit, session);
@@ -35,7 +32,7 @@ void fill_probe_product_evidence(GizmoOpResult &result, const TimelineSession &s
         result.undo_product_sha256 = restored.product_sha256;
     }
 }
-}  // namespace
+}
 
 GizmoRun run_gizmo_session(const GizmoSessionRequest &request) {
     GizmoRun run;
@@ -62,7 +59,6 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request) {
     run.model_name = session.meta().model_name;
     run.end_frame = session.meta().end_frame;
     run.profile = session.meta().profile;
-    //   这一跑跑的是哪一份预览：读数取自**会话自己**的那两格（它 open() 时判过一次），不在这里重推。
     run.preview = session.meta().preview;
     run.world_start = session.meta().world_start;
     run.camera = session.camera();
@@ -71,8 +67,6 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request) {
     run.camera_matrices = camera_view_projection(run.camera, run.aspect);
     run.camera_matrix_sha256 = session_camera_matrix_sha256(run.camera, run.aspect);
 
-    //   这一族（探针 dump）**点名**要编辑数据摘要：编辑与撤销的前后各求一次，经摘要算子。
-    //   缝自己一格都不带 —— 没被点名时那个值不存在，所以"这一跑是拿哪两份数据比的"只在这里成立。
     std::string named_digest_problem;
     bool named_before = named_edit_data_digest(timeline, &run.edit_before_sha256, &named_digest_problem);
     std::string naming_error;
@@ -85,16 +79,11 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request) {
         run.violation = "cannot assemble the bytes-to-upload (the closed loop is built on it):" + run.upload_before.error;
     }
     std::string first_error;
-    //   所求的那一份交不回来时**响亮**地红：拿一份空值去跟另一份比，会把"求不出来"读成"数据没变"。
     const auto note_naming_failure = [&](const std::string &text) {
         if (run.violation.empty()) run.violation = text;
         if (first_error.empty()) first_error = text;
     };
     if (!naming_error.empty()) note_naming_failure(naming_error);
-    //   每一条 op 之后点一次名：它既是这条 op 的"之后那一份"，也是下一条 op 的"之前那一份"
-    //   （两次点名的中间没有第三个人能改到那些字节：改它们的只有算子，而它就在这条 op 里跑过）。
-    //   这一路跟着走的那一份"之上一次点名交回来的值"：它不是 run.edit_before_sha256（那一格是**这一跑
-    //   开始时**那一份，判据拿它当基准），所以另有一格。
     std::string named_value = run.edit_before_sha256;
     const auto name_the_digest_after = [&](GizmoOpResult &result) {
         std::string now;
@@ -116,7 +105,6 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request) {
     };
     for (std::size_t i = 0; i < request.ops.size(); i++) {
         GizmoOpResult result = session.run_op(request.ops[i], static_cast<int>(i));
-        // 点名的时机就是这里：这条 op 跑完、下一条 op 之前 —— 所以读到的正是"这条 op 之后那份动作"。
         name_the_digest_after(result);
         fill_probe_product_evidence(result, timeline);
         if (!result.ok && first_error.empty()) first_error = result.error;
@@ -140,7 +128,7 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request) {
         run.results.push_back(result);
         session.drain_timeline_log();
     }
-    run.max_frame = static_cast<int>(session.motion_end());        // 现读（编辑之后是重算过的那个值）
+    run.max_frame = static_cast<int>(session.motion_end());
     run.timeline_end = static_cast<int>(session.timeline_end());
     const int last_frame = session.display_frame() >= 0 ? session.display_frame() : request.frame;
     run.upload_after = session.upload_evidence(last_frame, request.width, request.height);
@@ -161,7 +149,7 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request) {
     run.ik_graph_constraints = session.ik_graph_constraints();
     run.ik_graph_taken_over = session.ik_graph_taken_over();
     run.ik_graph_text_sha256 = session.ik_graph_sha256();
-    run.ik_graph_text = session.ik_graph_text();   // 产物：宿主保存的就是这份字节（一处序列化器）
+    run.ik_graph_text = session.ik_graph_text();
     run.ik_graph_text_bytes = run.ik_graph_text.size();
     run.undo_depth = session.undo_stack().depth();
     run.undo_cursor = session.undo_stack().cursor();
@@ -170,7 +158,6 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request) {
     run.undo_dangling_deltas = session.undo_stack().dangling_deltas();
     run.undo_dangling_problem = session.undo_stack().dangling_problem();
     run.undo_nested_problem = session.undo_stack().nested_problem();
-    // 它们是"某个入口忘了开事务"那类缺陷的唯一可见面；静默通过等于把撤销的语义交给运气。
     if (!run.undo_dangling_problem.empty() && run.violation.empty()) run.violation = run.undo_dangling_problem;
     if (!run.undo_nested_problem.empty() && run.violation.empty()) run.violation = run.undo_nested_problem;
     run.log = session.log();
@@ -192,7 +179,6 @@ std::string gizmo_run_json(const GizmoRun &run) {
     out += ",\"start\":" + json::integer(run.start_frame);
     out += ",\"end\":" + json::integer(run.end_frame);
     out += ",\"profile\":" + json::quote(run.profile);
-    //   哪一份预览这一跑跑的是：两格都从会话自己的读数原样搬来（问了什么 / 那条缝答了什么）。
     out += ",\"preview\":" + json::quote(run.preview);
     out += ",\"world_start\":" + json::quote(run.world_start);
     out += ",\"viewport\":{\"width\":" + json::integer(run.width) + ",\"height\":" +
@@ -274,7 +260,7 @@ std::string gizmo_run_json(const GizmoRun &run) {
         out += ",\"takeover_problem\":" + json::quote(result.takeover_problem);
         out += ",\"takeover\":";
         if (result.takeover_refused && !result.takeover.attempted) {
-            out += "null";   // 被拒 = **一次都没交给算子**（attempted=false）—— 别把默认值当成账
+            out += "null";
         } else {
             out += edit_outcome_json(result.takeover);
         }
@@ -477,6 +463,5 @@ std::string gizmo_run_summary(const GizmoRun &run) {
     return out;
 }
 
-
-}  // namespace gui
-}  // namespace mmdm
+}
+}

@@ -1,9 +1,7 @@
-// 它不是「测试」，是**证据**：走字节布局（直接按偏移解析），不经过任何写侧代码，
-// 因此能抓住写侧写错字段/写错顺序/写未初始化字节的问题。用法：
-#include "core/scene.h"        // 读写往返用：load_motion_file 需要一个模型实例
+#include "core/scene.h"
 #include "io/text_encoding.h"
 #include "io/vmd_file.h"
-#include "io/vmd_reader.h"     // load_motion_file：把写出去的文件读回来，钉住读写互为逆
+#include "io/vmd_reader.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -90,7 +88,6 @@ std::vector<std::uint8_t> bytes_of(const std::string& s) {
     return std::vector<std::uint8_t>(s.begin(), s.end());
 }
 
-// 这里独立算一遍（不调用写侧的 vmd_bone_name_bytes），否则测试只是复述写侧的实现。
 std::vector<std::uint8_t> expected_fixed(const std::string& utf8, std::size_t limit, std::size_t field) {
     const std::string code = mmdm::io::utf8_to_ansi(utf8);
     std::size_t keep = 0;
@@ -115,11 +112,8 @@ std::vector<std::uint8_t> slice(const std::vector<std::uint8_t>& d, std::size_t 
 
 std::string name_of(std::size_t i) { return "key[" + std::to_string(i) + "]"; }
 
-}  // namespace
+}
 
-// NUL 之后的残串、表示枠每条记录的 visible 字节 —— 所以「载入后未加修改即写出逐字节可复现」这条
-// 无损兼容只能在**文件级**兑现。每个额外参数都是一份只做「读进来 + 写出去」的样机：
-//   （样例：cam-authored.vmd 的相机键 0,15,7,26,30 会被排成 0,7,15,26,30；两条轨道同帧的样机会被交错）。
 namespace {
 
 std::string trimmed_name(const std::string& name) {
@@ -143,8 +137,6 @@ std::string join_morph_keys(const std::vector<mmdm::io::VmdMorphKey>& keys) {
     return text;
 }
 
-// 骨/形态段里的记录下标）。为什么不能「按轨道拼起来」：真实 MMD 动作把不同骨名的记录**交错**写
-// 而 collapse 的基线检查要的正是「按文件顺序摆回去」。全部记录都有下标时才按下标排；只要有一条没有
 std::string join_by_file_record(std::vector<std::pair<int, std::string>> records) {
     const bool all_indexed = !records.empty() &&
                              std::all_of(records.begin(), records.end(),
@@ -178,7 +170,7 @@ bool read_file_bytes(const std::string& path, std::vector<std::uint8_t>& out) {
     return static_cast<bool>(file);
 }
 
-}  // namespace
+}
 
 void round_trip_file(const std::filesystem::path& out_dir, const std::string& path) {
     const std::string label = std::filesystem::path(path).filename().string();
@@ -274,10 +266,10 @@ int main(int argc, char** argv) {
     }
 
     mmdm::io::VmdFile spec;
-    spec.model_name = "\u30c6\u30b9\u30c8\u7528\u30e2\u30c7\u30eb";  // テスト用モデル
+    spec.model_name = "\u30c6\u30b9\u30c8\u7528\u30e2\u30c7\u30eb";
 
     mmdm::io::VmdBoneKey k0;
-    k0.bone_name = "\u30bb\u30f3\u30bf\u30fc";  // センター
+    k0.bone_name = "\u30bb\u30f3\u30bf\u30fc";
     k0.frame = 0;
     k0.position[0] = 0.0f; k0.position[1] = 1.25f; k0.position[2] = -0.5f;
     k0.rotation[0] = 0.0f; k0.rotation[1] = 0.0f; k0.rotation[2] = 0.0f; k0.rotation[3] = 1.0f;
@@ -285,7 +277,7 @@ int main(int argc, char** argv) {
     spec.bone_keys.push_back(k0);
 
     mmdm::io::VmdBoneKey k1 = k0;
-    k1.bone_name = "very_long_bone_name\uff08\u8d85\u8fc7\u5341\u4e94\u5b57\u8282\uff09";  // 超过 15 字节 → 必须被截断
+    k1.bone_name = "very_long_bone_name\uff08\u8d85\u8fc7\u5341\u4e94\u5b57\u8282\uff09";
     k1.frame = 30;
     k1.position[0] = -1.5f; k1.position[1] = 0.0f; k1.position[2] = 2.0f;
     k1.rotation[0] = 0.0f; k1.rotation[1] = 0.70710678f; k1.rotation[2] = 0.0f; k1.rotation[3] = 0.70710678f;
@@ -295,12 +287,12 @@ int main(int argc, char** argv) {
     mmdm::io::VmdBoneKey k2 = k0;
     k2.bone_name = "center";
     k2.frame = 60;
-    k2.curve[mmdm::io::kVmdChannelX] = mmdm::io::VmdBezier{20, 20, 107, 107};   // 默认块
+    k2.curve[mmdm::io::kVmdChannelX] = mmdm::io::VmdBezier{20, 20, 107, 107};
     k2.curve[mmdm::io::kVmdChannelRotation] = mmdm::io::VmdBezier{127, 0, 0, 127};
     spec.bone_keys.push_back(k2);
 
     mmdm::io::VmdMorphKey m0;
-    m0.morph_name = "\u7b11\u3044";  // 笑い
+    m0.morph_name = "\u7b11\u3044";
     m0.frame = 12;
     m0.weight = 0.75f;
     spec.morph_keys.push_back(m0);
@@ -331,7 +323,7 @@ int main(int argc, char** argv) {
     mmdm::io::VmdIkKey ik;
     ik.frame = 20;
     ik.visible = true;
-    ik.ik_enables.push_back({"\u5de6\u8db3\uff29\uff2b", true});  // 左足ＩＫ
+    ik.ik_enables.push_back({"\u5de6\u8db3\uff29\uff2b", true});
     ik.ik_enables.push_back({"leg_ik", false});
     spec.ik_keys.push_back(ik);
 
@@ -350,10 +342,9 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    // 因此必须丢掉整个「ト」只留 19 字节，绝不留半个汉字。
     {
         mmdm::io::VmdFile long_model = spec;
-        long_model.model_name = "abcde\u65e5\u672c\u8a9e\u3067\u3059\u30c6\u30b9\u30c8";  // abcde日本語ですテスト
+        long_model.model_name = "abcde\u65e5\u672c\u8a9e\u3067\u3059\u30c6\u30b9\u30c8";
         std::vector<std::uint8_t> long_bytes;
         std::vector<std::string> long_warnings;
         if (!mmdm::io::write_vmd_bytes(long_model, long_bytes, &err, &long_warnings)) {
@@ -387,11 +378,10 @@ int main(int argc, char** argv) {
         for (int c = 0; c < 4; ++c) rot_ok = rot_ok && (r.f32() == key.rotation[c]);
         check(pos_ok, name_of(i) + " position (3 floats)");
         check(rot_ok, name_of(i) + " rotation quaternion (4 floats)");
-        // 64 字节插值块：按「通道」反解（写侧是按行写出的，这里是反向抽取，互为独立实现）。
         const std::size_t interp = r.o;
         r.skip(64);
         for (int c = 0; c < 4; ++c) {
-            const std::size_t group = interp + std::size_t(c) * 16;  // 通道 c 的 4 个参数在组内 +0/+4/+8/+12
+            const std::size_t group = interp + std::size_t(c) * 16;
             const bool ok = bytes[group + 0] == key.curve[c].x1 && bytes[group + 4] == key.curve[c].y1 &&
                             bytes[group + 8] == key.curve[c].x2 && bytes[group + 12] == key.curve[c].y2;
             check(ok, name_of(i) + " bezier curve " + std::to_string(c) + " (x1,y1,x2,y2) = " +
@@ -421,8 +411,6 @@ int main(int argc, char** argv) {
         check(pos_ok && rot_ok, name_of(i) + " camera position/rotation");
         const std::size_t interp = r.o;
         r.skip(24);
-        // 相机是**连续**布局：每组 4 字节 = (x1, x2, y1, y2)。这里按字段反向抽取（与写侧的排列方向独立），
-        // 失败信息里带上实际字节，正是 `14 14 6b 6b`（旧顺序）这种回归要露出来的地方。
         for (int c = 0; c < 6; ++c) {
             const std::size_t p = interp + std::size_t(c) * 4;
             const bool ok = bytes[p + 0] == key.curve[c].x1 && bytes[p + 1] == key.curve[c].x2 &&
@@ -494,10 +482,6 @@ int main(int argc, char** argv) {
     check(hex(bytes, first_interp, 8) == hex(bytes, first_interp, 8), "interpolation hex dump available for t03/t04");
     std::printf("[INFO] key[0] interpolation block = %s\n", hex(bytes, first_interp, 64).c_str());
 
-    // 这里把**真实 MMD 产物里的字节**写死成断言：
-    //   * 默认（线性）曲线 (x1,y1,x2,y2)=(20,20,107,107) ⇒ 每组 4 字节 = `14 6b 14 6b`
-    //     注意 `00 7f 7f 00` 交换中间两字节后不变（回文）⇒ 它只证明**组序**，不证明组内字节序。
-    //     来源 mmd_tools（core/vmd/exporter.py::__exportCameraAnimation 的打包规则 (x1,x2,y1,y2)；
     {
         const std::string mmd_default_hex =
             "14 6b 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b";
@@ -543,7 +527,6 @@ int main(int argc, char** argv) {
                   ", got " + got + ")");
     }
 
-    // 插值）。读侧不能直接用 nanoem 给的值（nanoem 按列读那 24 字节），必须与写侧的 (x1,x2,y1,y2) 互为逆。
     {
         mmdm::ModelInstance round_trip_model;
         mmdm::Motion camera_motion;

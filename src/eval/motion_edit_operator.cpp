@@ -1,4 +1,3 @@
-//   没有键可删、源不可复现、退化四元数）一律 rc=1：execute 真的跑过了，判定是「拒绝，什么都没做」，
 #include "eval/ik_cli_text.h"
 #include "eval/motion_edit.h"
 #include "eval/skeleton_evaluator.h"
@@ -128,10 +127,6 @@ bool parse_edit_request(BoneKeyEditKind kind, const Params& params, EditRequest&
     return true;
 }
 
-//   「这条路不收 --model / --motion / --output」那一族（三个名字一份句子，算子名由调用方给）：场景从会话
-//   来、产物由宿主保存，所以点名的那份文件会被静默忽略。句子逐字就是从前实现里 fail() 报的那一句 ——
-//   搬进"路的规则"只换了归属：它现在是一次**拒绝**（rc=2、什么都没做），而不是"跑了但判定否"（rc=1），
-//   而参数表里的 ways 因此能诚实地写"只有无头那一跑"。
 std::string not_accepted_by_the_interactive_entry(const std::string& op, const Params& params) {
     for (const char* key : {"model", "motion", "output"}) {
         if (present(params, key) != nullptr) {
@@ -143,11 +138,6 @@ std::string not_accepted_by_the_interactive_entry(const std::string& op, const P
     return {};
 }
 
-//   这条规则说的是**值的组合**（一个值都没给就写一条件），两条路上都成立：交互那条路照样会
-//   在那个骨、那一帧上写下一条件，而绿色码会被读成一次真发生过的编辑。所以路径这一格在这儿
-//   用不到（不取名 = 明确"用不到"），两条路上都是同一句话、同一个 rc=2。
-//
-//   值的组合排在前面（两条路上都成立，与今天同一个次序）；交互那条路上再说那三个名字收不收。
 std::string motion_set_key_flag_scope_error(const Params& params, const Way way) {
     const bool has_translation = present(params, "translation") != nullptr;
     const bool has_rotation = present(params, "rotation") != nullptr;
@@ -161,14 +151,11 @@ std::string motion_set_key_flag_scope_error(const Params& params, const Way way)
     return not_accepted_by_the_interactive_entry(bone_key_edit_operator_name(BoneKeyEditKind::Set), params);
 }
 
-//   删除那一半没有"值的组合"那一族（删一条键不需要新值）：它在交互那条路上只答那三个名字收不收。
 std::string motion_delete_key_flag_scope_error(const Params& params, const Way way) {
     if (way != Way::Invoke) return {};
     return not_accepted_by_the_interactive_entry(bone_key_edit_operator_name(BoneKeyEditKind::Delete), params);
 }
 
-//   恢复那一条只有交互那条路，而那三个文件名字在那条路上也被它自己按名拒 —— 所以它们的适用域是
-//   kWaysNowhere（"哪条路都不履行"，机读出口报成 []），而这一句仍由**这条路**的规则答（文本逐字不变）。
 std::string motion_restore_record_flag_scope_error(const Params& params, const Way way) {
     if (way != Way::Invoke) return {};
     return not_accepted_by_the_interactive_entry(kMotionRestoreRecordOperatorName, params);
@@ -205,8 +192,6 @@ OperatorResult run_motion_edit_invoke(BoneKeyEditKind kind, const Params& params
     EditRequest request;
     std::string error;
     if (!parse_edit_request(kind, params, request, error)) return fail(error);
-    //   会话由宿主提供、产物由宿主保存 ⇒ 这三个名字在交互那条路上没有位置，而那一拒住在**路的规则**里
-    //   （motion_set_key_flag_scope_error）：这里不再有一份（一句话只有一个出处）。
     BoneKeyEdit edit;
     edit.model = ctx.active_model;
     edit.bone = request.bone;
@@ -319,7 +304,7 @@ OperatorResult run_motion_edit_execute(BoneKeyEditKind kind, const Params& param
     ctx.scene = &scene;
     ctx.active_model = 0;
     ctx.frame = request.frame;
-    ctx.journal = nullptr;   // 无头：不记录（记录是会话的事）
+    ctx.journal = nullptr;
 
     SkeletonEvaluator evaluator(nullptr, 1, std::string());
     const BoneIndex bone = scene.models[0].skeleton.find(request.bone);
@@ -412,7 +397,6 @@ OperatorResult run_motion_edit_execute(BoneKeyEditKind kind, const Params& param
 OperatorResult run_motion_restore_invoke(const Params& params, InteractionContext& ctx) {
     OperatorResult result;
     const std::string op = kMotionRestoreRecordOperatorName;
-    //   那三个文件名字由**路的规则**按名拒（motion_restore_record_flag_scope_error），这里不再有一份。
     const std::string* bone = present(params, "bone");
     const std::string* frame_text = present(params, "frame");
     long long frame = 0;
@@ -462,17 +446,13 @@ OperatorResult run_motion_restore_invoke(const Params& params, InteractionContex
     return result;
 }
 
-}  // namespace
+}
 
 Operator make_motion_set_key_operator() {
-    Operator op{"motion_set_key", {kWayExecute | kWayInvoke, /*writes_edit_data=*/true,
-                                   /*answer_carries_data=*/false, OperatorVisibility::Visible}};
+    Operator op{"motion_set_key", {kWayExecute | kWayInvoke, true,
+                                   false, OperatorVisibility::Visible}};
     op.summary =
         "insert or replace one bone key at (--bone, --frame), leaving every other key untouched";
-    //   适用域那一格写的是**诚实的**"这条参数在哪几条路上会被履行"：--model/--motion/--output 只有无头
-    //   那一跑收，交互那条路上由 motion_set_key_flag_scope_error 按名拒（句子逐字不变）。那几句不写成
-    //   "让框架那句通用的话来说"的理由：它们各自说清了场景与产物从哪儿来，而路的规则先于框架那一句开口
-    //   —— 所以诚实的声明不会改变用户看得见的那句话，只把码从"跑了但判定否"换成"拒绝"。
     op.params = {
         {"model", false,
          "PMX/PMD file to read: needed to name an unknown bone and to evaluate the pose. Required on the command line; the window takes the model from the session", "", ParamType::Text, kWayExecute},
@@ -488,7 +468,6 @@ Operator make_motion_set_key_operator() {
          "x,y,z,w quaternion in VMD order, written exactly as given: a degenerate quaternion is refused and one that is not unit length is only warned about. On a new key the translation is taken from the motion's value at that frame. A bone whose rotation comes from the model's own IK at that frame is refused: key the IK bone's handle instead, or fold the segment into plain FK", "", ParamType::Numbers, kWayExecute | kWayInvoke},
     };
     op.rules_of_the_way = motion_set_key_flag_scope_error;
-    //   要哪几样交互上下文：机读出口（--api-json）报的就是这几位，而安装期正是拿它合成上下文的规则。
     op.context_requirements = kNeedsWindow | kNeedsSession;
     op.execute = [](const Params& params) { return run_motion_edit_execute(BoneKeyEditKind::Set, params); };
     op.invoke = [](const Params& params, InteractionContext& ctx) {
@@ -498,8 +477,8 @@ Operator make_motion_set_key_operator() {
 }
 
 Operator make_motion_delete_key_operator() {
-    Operator op{"motion_delete_key", {kWayExecute | kWayInvoke, /*writes_edit_data=*/true,
-                                      /*answer_carries_data=*/false, OperatorVisibility::Visible}};
+    Operator op{"motion_delete_key", {kWayExecute | kWayInvoke, true,
+                                      false, OperatorVisibility::Visible}};
     op.summary =
         "delete one bone key at (--bone, --frame), leaving every other key untouched";
     op.params = {
@@ -510,7 +489,6 @@ Operator make_motion_delete_key_operator() {
         {"frame", true, "the frame whose key is deleted (0 up to the motion's last frame)", "", ParamType::Integer, kWayExecute | kWayInvoke},
     };
     op.rules_of_the_way = motion_delete_key_flag_scope_error;
-    //   要哪几样交互上下文：机读出口（--api-json）报的就是这几位，而安装期正是拿它合成上下文的规则。
     op.context_requirements = kNeedsWindow | kNeedsSession;
     op.execute = [](const Params& params) { return run_motion_edit_execute(BoneKeyEditKind::Delete, params); };
     op.invoke = [](const Params& params, InteractionContext& ctx) {
@@ -520,14 +498,11 @@ Operator make_motion_delete_key_operator() {
 }
 
 Operator make_motion_restore_record_operator() {
-    Operator op{kMotionRestoreRecordOperatorName, {kWayInvoke, /*writes_edit_data=*/true,
-                                                   /*answer_carries_data=*/false,
+    Operator op{kMotionRestoreRecordOperatorName, {kWayInvoke, true,
+                                                   false,
                                                    OperatorVisibility::Visible}};
     op.summary =
         "put one recorded bone key back exactly as it was recorded";
-    //   这一条只有交互那条路，而 --model/--motion/--output 在那条路上也被它自己按名拒 ⇒ 它们的适用域是
-    //   kWaysNowhere（"哪条路都不履行它"，机读出口报成 []）。名字**留在表里**：点名它的人问的是"这个参数
-    //   怎么了"，回答是那一句具名拒绝；删掉名字会把它换成"没有这个参数"，那是另一次措辞变化。
     op.params = {
         {"bone", true, "the bone name; it must agree with the recorded key, otherwise the restore is refused", "", ParamType::Text, kWayInvoke},
         {"frame", true, "the frame being restored; it must agree with the recorded key. Unlike motion_set_key there is no upper bound here, because undoing the deletion of a last key has to be able to grow the motion again", "", ParamType::Integer, kWayInvoke},
@@ -536,8 +511,6 @@ Operator make_motion_restore_record_operator() {
         {"output", false, "not accepted by the window: it leaves saving to the host", "", ParamType::Text, kWaysNowhere},
     };
     op.rules_of_the_way = motion_restore_record_flag_scope_error;
-    // 无头那一条路**故意不声明**（invoke-only）：CLI 走 call_operator() 会得到 CallStatus::NoExecute（rc=3）。
-    //   要哪几样交互上下文：机读出口（--api-json）报的就是这几位，而安装期正是拿它合成上下文的规则。
     op.context_requirements = kNeedsWindow | kNeedsSession;
     op.invoke = [](const Params& params, InteractionContext& ctx) {
         return run_motion_restore_invoke(params, ctx);
@@ -545,4 +518,4 @@ Operator make_motion_restore_record_operator() {
     return op;
 }
 
-}  // namespace mmdm
+}

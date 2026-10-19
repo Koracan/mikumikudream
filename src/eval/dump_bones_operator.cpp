@@ -1,5 +1,3 @@
-//            允许集合之外的值会让结果无法与记录过的任何东西比较）。
-// 与 src/io/inspect_operator.cpp 的约定一致（出错的运行必须在 stderr 留话）。
 #include "core/flag_scope.h"
 #include "eval/dump_bones_operator.h"
 #include "eval/skeleton_evaluator.h"
@@ -87,18 +85,13 @@ std::string csv_matrix(const Mat4& m) {
     return out;
 }
 
-}  // namespace
+}
 
-//   无头那条路那一半：它一个字节都不声明"我收哪几个参数"—— 那张并集参数表住在声明表那一行（一个
-//   名字一张表），这一处只有**实现**：同样的输入在改动前后必须逐字节同产物、同结论、同退出码。
 OperatorResult dump_bones_execute(const Params& params) {
     OperatorResult result;
 
     const auto model_param = params.find("model");
     if (model_param == params.end() || model_param->second.empty()) {
-        //   命令行那条路**自己的**要求：它读那个模型文件、把它过一遍动作。它不再是表里的
-        //   required（交互那条路省略 --model = 用会话此刻那个模型），所以这一条要在执行里
-        //   具名拒绝 —— 拒绝（什么都没做、rc=2），不是"跑了但判定否"。
         result.refuse(
             "dump_bones: the headless entry needs --model <pmx>: it reads that model file and walks it"
             " through the motion, while the interactive entry takes the model from the session; without it"
@@ -116,8 +109,6 @@ OperatorResult dump_bones_execute(const Params& params) {
         return fail("unknown --format '" + format + "': expected json or csv");
     }
 
-    // N 的默认不是这里的常量：不给 --substeps 时它取 profile 自己的默认（下面加载 profile 之后），
-    // 否则同一份 profile 在 dump_bones 与 bake/GUI 上是两个物理离散化。
     int substeps = 1;
     bool substeps_given = false;
     if (const auto it = params.find("substeps"); it != params.end() && !it->second.empty()) {
@@ -197,10 +188,10 @@ OperatorResult dump_bones_execute(const Params& params) {
         for (const std::string& line : loaded.log) result.log.push_back(line);
         if (!loaded.ok()) {
             for (const std::string& error : loaded.errors) result.log.push_back(log_line(LogLevel::Fail, error));
-            result.ok = false;   // 非零退出码：profile 读不进来时绝不能假装求值成功
+            result.ok = false;
             return result;
         }
-        if (!substeps_given) substeps = loaded.profile.substeps;   // 没点名 ⇒ profile 自己的默认
+        if (!substeps_given) substeps = loaded.profile.substeps;
         if (!loaded.profile.allows_substeps(substeps)) {
             return fail("--substeps " + std::to_string(substeps) + " is not allowed by the profile '" +
                         loaded.profile.name + "' (allowed " + loaded.profile.allowed_substeps_text() +
@@ -305,10 +296,6 @@ OperatorResult dump_bones_execute(const Params& params) {
     std::snprintf(summary, sizeof(summary), "dump_bones (read %.1f ms, %zu bones)", load_stats.total_ms(), bone_count);
     result.log.push_back(log_line(LogLevel::Ok, summary));
     result.ok = true;
-    //   答案的数据那一半：这条算子的声明说它的答案带数据（两条路都带 —— 交互那条路带的是这个
-    //   会话此刻的状态），所以**无头**这条路也要交得出一份 JSON 对象（加这一格之前它什么都不交）。
-    //   它说的是这一次真的写出去的那份产物：去哪、什么形状、多少帧多少骨多少样本多少字节。
-    //   路径按算子写出去的原样报，不做规范化（与产物那一格同一个约定）。
     std::string data = "{";
     data += json::quote("operation") + ":" + json::quote("dump_bones");
     data += "," + json::quote("path") + ":" + json::quote(output_param->second);
@@ -328,15 +315,11 @@ OperatorResult dump_bones_execute(const Params& params) {
 }
 
 Operator dump_bones_headless_half() {
-    //   四样只说**这一半**：无头那一条路、不改编辑数据、答案不带数据、用户可见。交互那一半是会话表上
-    //   那一行（它带数据、也只有交互那一条路），安装期按名字把两半并成一条算子。
-    Operator op{"dump_bones", {kWayExecute, /*writes_edit_data=*/false, /*answer_carries_data=*/false,
+    Operator op{"dump_bones", {kWayExecute, false, false,
                                OperatorVisibility::Visible}};
     op.execute = dump_bones_execute;
-    //   它不接受哪些 flag 组合由这一半自己说：那条规则讲的是"无头那一跑"，而交互那条路对这几个参数
-    //   有它自己的具名拒绝。
     op.rules_of_the_way = dump_bones_flag_scope_error;
     return op;
 }
 
-}  // namespace mmdm
+}

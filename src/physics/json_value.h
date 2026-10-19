@@ -1,5 +1,3 @@
-// 为什么自己写：profile 是**要被人手改的数据**，所以格式必须严格校验（缺字段、类型写错、
-// 只读、不做 DOM 写回：对象成员**保序**，这样「未知键」的 [WARN] 能按文件顺序报告。
 #pragma once
 
 #include <string>
@@ -15,9 +13,9 @@ struct Value {
     Kind kind = Kind::Null;
     bool boolean = false;
     double number = 0.0;
-    std::string text;                                     // String 的值（原样字节）
-    std::vector<Value> array;                             // Array
-    std::vector<std::pair<std::string, Value>> members;   // Object
+    std::string text;
+    std::vector<Value> array;
+    std::vector<std::pair<std::string, Value>> members;
 
     bool is_null() const { return kind == Kind::Null; }
     bool is_bool() const { return kind == Kind::Bool; }
@@ -32,5 +30,5 @@ struct Value {
 
 bool parse(const std::string& text, Value& out, std::string& error);
 
-}  // namespace pjson
-}  // namespace mmdm
+}
+}

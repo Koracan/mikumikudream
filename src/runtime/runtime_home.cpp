@@ -1,7 +1,3 @@
-//   * 「这一份运行时是什么版本」取**官方 embeddable 包自己的文件名** —— 包里同时有
-//     python3XX.dll / python3XX._pth / python3XX.zip，XX 就是 ABI 的 major.minor
-//   * 于是「包里的运行时与 exe 编出来的 ABI 对不对得上」是**两条独立来源**的对账，
-//     而不是实现自己生一个期望值（自证不算证据）。
 #include "runtime/runtime_home.h"
 
 #include "core/app_paths.h"
@@ -25,7 +21,6 @@ std::string lower(const std::string& text) {
     return out;
 }
 
-// 只认最朴素的形状：python314.dll / python314._pth / python314.zip。解析要**稳**，不许猜。
 std::string version_from_python3_name(const std::string& name) {
     const std::string lowered = lower(name);
     if (lowered.compare(0, sizeof(kVersionPrefix) - 1, kVersionPrefix) != 0) return std::string();
@@ -66,7 +61,6 @@ std::string join(const std::string& dir, const std::string& name) {
     return dir + "/" + name;
 }
 
-// 不加载的理由：加载失败要能解释成「这一份不能用」，而「找到但坏了」与「没找到」是两条不同的路。
 std::string runtime_version_in(const std::string& dir) {
 #ifdef _WIN32
     const std::wstring pattern = widen(join(dir, "*"));
@@ -81,7 +75,6 @@ std::string runtime_version_in(const std::string& dir) {
     } while (FindNextFileW(handle, &data) != 0);
     FindClose(handle);
     if (versions.empty()) return std::string();
-    // （确定才能对账，否则同一份盘上的运行时会随机报两个版本）。
     std::sort(versions.begin(), versions.end());
     return versions.front();
 #else
@@ -93,10 +86,9 @@ std::string runtime_version_in(const std::string& dir) {
 struct Usability {
     bool usable = false;
     std::string version;
-    std::string why;   // 不可用时：点名缺什么、哪里不符
+    std::string why;
 };
 
-// （python3XX.dll）根本加载不上。
 Usability usable_home(const std::string& home, const std::string& expected_abi) {
     Usability result;
     if (home.empty()) {
@@ -128,15 +120,11 @@ std::string join_lines(const std::vector<std::string>& lines) {
     return out;
 }
 
-}  // namespace
+}
 
 const char* const kPortablePythonDirName = "python";
 
 std::string baked_python_home() {
-    // 环境变量优先于编译期常量（改前 src/cli/embedded_python.cpp 就是这么做的，行为不变）：
-    // 开发机上 `set MMDM_PYTHON_HOME=<另一个前缀>` 仍然能盖掉烘进去的那一条。
-    // 它**不是**便携包的路 ：包走的是 exe 旁的 python/（见 resolve_python_runtime），
-    // 不会要求在目标机器上设任何环境变量。
     if (const char* env = std::getenv("MMDM_PYTHON_HOME"); env != nullptr && *env != 0) return std::string(env);
 #ifdef MMDM_PYTHON_HOME
     return std::string(MMDM_PYTHON_HOME);
@@ -170,9 +158,6 @@ PythonRuntime resolve_python_runtime() {
     const std::string portable = exe_dir.empty() ? std::string() : join(exe_dir, kPortablePythonDirName);
     const std::string baked = baked_python_home();
 
-    // 期望的 ABI 从**编译期**那一侧读（外部事实）。两条来源，按有没有编译期 home 二选一：
-    //     （tools/verify_python_pin.py --print-pin）算出来，**不是**实现自己造的期望值。
-    // baked 目录在这台机器上可能不存在（「回退也没得回退」），此时期望值取不到 —— 如实空着。
     const std::string expected_abi = !baked.empty() ? runtime_version_in(baked) : baked_python_abi();
 
     runtime.candidates.push_back(PythonCandidate{
@@ -197,7 +182,6 @@ PythonRuntime resolve_python_runtime() {
         expected_note += expected_abi;
     }
 
-    //    不许静默回退到构建机路径：那正是本次要消灭的失败模式（「我指向 X、跑的却是 Y」）。
     if (!portable.empty() && directory_exists(portable) && !portable_usable.usable) {
         runtime.error = "[FAIL] the Python runtime next to the exe is on disk but unusable: " + portable + "\n"
                         "  " + portable_usable.why + "\n  " + expected_note + "\n"
@@ -253,4 +237,4 @@ std::vector<std::string> render_python_runtime(const PythonRuntime& runtime) {
     return lines;
 }
 
-}  // namespace mmdm
+}

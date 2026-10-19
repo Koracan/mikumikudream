@@ -1,4 +1,3 @@
-// （std::to_string 只有 6 位小数，会掩盖 0.23 这种量级的真值）。
 #pragma once
 
 #include "core/scene.h"
@@ -97,7 +96,6 @@ inline std::string ik_text_number(double value, const char* format = "%.9g") {
     return buffer;
 }
 
-// 静默丢掉一段接管标记会让「只动一帧」的验收变成假绿。
 inline bool ik_parse_frame_spec(const std::string& text, std::vector<FrameIndex>& out, std::string& error) {
     out.clear();
     for (const std::string& raw_entry : ik_split(text, ',')) {
@@ -133,4 +131,4 @@ inline bool ik_parse_frame_spec(const std::string& text, std::vector<FrameIndex>
     return true;
 }
 
-}  // namespace mmdm
+}

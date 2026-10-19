@@ -44,8 +44,8 @@ struct PmxHeader {
     int info_length = 0;
     int text_encoding = 0;
     int additional_uv_count = 0;
-    int index_size[6] = {0};   // vertex, texture, material, bone, morph, rigid body
-    std::string format;        // "PMX 2.0" / "PMX 2.1" / "PMD 1.0"
+    int index_size[6] = {0};
+    std::string format;
 };
 
 bool parse_header(const std::vector<std::uint8_t>& bytes, PmxHeader& header, std::string& error) {
@@ -76,8 +76,8 @@ bool parse_header(const std::vector<std::uint8_t>& bytes, PmxHeader& header, std
         return false;
     }
     header.info_length = p[8];
-    // nanoem 的失败模式：info_length != 8 时 nanoemModelLoadFromBufferPMX **返回成功**却给出一个空模型
-    //（nanoem.c 里以 nanoemBufferIsEnd 收尾的检查因此是死代码）。所以在进 nanoem 之前就拦下来。
+        // nanoem 对畸形 PMX（info_length != 8）会返回成功却给出空模型：必须自检。
+
     if (header.info_length != 8) {
         error = "PMX header info_length is " + std::to_string(header.info_length) +
                 ", expected 8 -- nanoem reports success with an EMPTY model in this case, so we refuse the file";
@@ -137,7 +137,6 @@ int vertex_index(const nanoem_model_vertex_t* vertex) {
 int texture_index(const nanoem_model_texture_t* texture) {
     return texture != nullptr ? object_index(nanoemModelTextureGetModelObject(texture)) : -1;
 }
-
 
 void convert_vertices(nanoem_model_t* model, ModelInstance& out, std::string& error) {
     nanoem_rsize_t count = 0;
@@ -211,7 +210,7 @@ void convert_bones(nanoem_unicode_string_factory_t* factory, nanoem_model_t* mod
         bone.name = to_utf8(factory, nanoemModelBoneGetName(source, NANOEM_LANGUAGE_TYPE_JAPANESE));
         bone.name_en = to_utf8(factory, nanoemModelBoneGetName(source, NANOEM_LANGUAGE_TYPE_ENGLISH));
         bone.parent = bone_index(nanoemModelBoneGetParentBoneObject(source));
-        bone.deform_layer = nanoemModelBoneGetStageIndex(source);   // PMX 的「変形階層」
+        bone.deform_layer = nanoemModelBoneGetStageIndex(source);
         bone.origin = to_vec3(nanoemModelBoneGetOrigin(source));
         bone.movable = nanoemModelBoneIsMovable(source) != 0;
         bone.rotateable = nanoemModelBoneIsRotateable(source) != 0;
@@ -461,7 +460,6 @@ void convert_rigid_bodies(nanoem_unicode_string_factory_t* factory, nanoem_model
         case NANOEM_MODEL_RIGID_BODY_SHAPE_TYPE_CAPSULE: body.shape = RigidBodyShape::Capsule; break;
         default: body.shape = RigidBodyShape::Unknown; break;
         }
-        // 2=物理演算+ボーン位置合わせ，所以按下标对齐，**别照它的名字映射**。
         switch (nanoemModelRigidBodyGetTransformType(source)) {
         case NANOEM_MODEL_RIGID_BODY_TRANSFORM_TYPE_FROM_BONE_TO_SIMULATION: body.mode = RigidBodyMode::FollowBone; break;
         case NANOEM_MODEL_RIGID_BODY_TRANSFORM_TYPE_FROM_SIMULATION_TO_BONE: body.mode = RigidBodyMode::Physics; break;
@@ -555,8 +553,6 @@ void convert_soft_bodies(nanoem_unicode_string_factory_t* factory, nanoem_model_
         }
     }
 }
-
-// ---------- 边界检查（nanoem 不做这些）----------
 
 bool check_reference(int value, std::size_t limit, const char* what, std::string& error) {
     if (value < -1 || (value >= 0 && static_cast<std::size_t>(value) >= limit)) {
@@ -705,7 +701,6 @@ bool validate_model(const ModelInstance& model, std::string& error) {
     return true;
 }
 
-
 void collect_warnings(ModelInstance& out) {
     constexpr std::size_t kMaxPerKind = 5;
     std::size_t shown = 0;
@@ -739,7 +734,6 @@ void collect_warnings(ModelInstance& out) {
                      "': this build does not apply physics impulses from morphs, so the driven rigid bodies are not "
                      "pushed");
     }
-    // 措辞必须与 src/physics/bullet_physics_stepper.cpp 的分派一致，否则读侧会与真正的行为矛盾。
     shown = 0;
     std::size_t joint_total = 0;
     for (std::size_t i = 0; i < out.joints.size(); i++) {
@@ -784,7 +778,7 @@ void collect_warnings(ModelInstance& out) {
     }
 }
 
-}  // namespace
+}
 
 bool load_model_file(const std::string& path, ModelInstance& out, std::string& error, LoadStats* stats) {
     using clock = std::chrono::steady_clock;
@@ -880,4 +874,4 @@ bool load_model_file(const std::string& path, ModelInstance& out, std::string& e
     return true;
 }
 
-}  // namespace mmdm
+}

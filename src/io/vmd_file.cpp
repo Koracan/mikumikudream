@@ -16,7 +16,7 @@ namespace io {
 constexpr std::size_t kSignatureSize = 30;
 constexpr std::size_t kModelNameSize = 20;
 constexpr std::size_t kBoneNameSize = 15;
-constexpr std::size_t kIkNameFieldSize = 20;  // 15 字节名字 + 5 字节 0（与 MMD 对齐）
+constexpr std::size_t kIkNameFieldSize = 20;
 constexpr std::size_t kIkNameLimit = 15;
 
 namespace {
@@ -28,19 +28,16 @@ void put_signature(ByteSink& out, int version) {
         out.bytes(kSignature, kSignatureSize);
         return;
     }
-    out.bytes(kSignature, kSignatureSize);  // 25 字节字符串 + 5 字节 0（数组已初始化）
+    out.bytes(kSignature, kSignatureSize);
 }
 
-// 它**不是**「4 条曲线 × (x1,y1,x2,y2) 顺序排列」这么直觉的布局：MMD 只写了 16 个「主」值，
-// 其余是滑动重复的副本，还有几个位置固定是 0。
 void put_bone_interpolation(ByteSink& out, const VmdBezier curve[4]) {
     const std::array<std::uint8_t, kVmdBoneInterpolationSize> block = canonical_bone_interpolation_block(curve);
     for (std::size_t i = 0; i < block.size(); ++i) out.u8(block[i]);
 }
 
-// 相机键的 24 字节插值：6 条曲线，每条连续 4 字节，**组内字节序是 (x1, x2, y1, y2)**。
-//   * 真实 MMD v9.32 的默认（线性）相机曲线在文件里是 `14 6b 14 6b`，只有按 (x1,x2,y1,y2) 读
-// 写反（旧的 (x1,y1,x2,y2)）会让默认块变成 `14 14 6b 6b`，MMD 读到的曲线就不是线性。
+// 真实 MMD v9.32 的线性相机曲线字节是 14 6b 14 6b，按 (x1,x2,y1,y2) 读；顺序写反会得到 14 14 6b 6b，MMD 读到的曲线就不是线性。
+
 void put_camera_interpolation(ByteSink& out, const VmdBezier curve[6]) {
     for (int i = 0; i < 6; ++i) {
         out.u8(curve[i].x1);
@@ -63,7 +60,7 @@ void note_truncation(std::vector<std::string>* warnings, const char* field, cons
     warnings->push_back(buf);
 }
 
-}  // namespace
+}
 
 std::vector<std::uint8_t> canonical_fixed_text_field(const std::string& utf8, std::size_t limit,
                                                      std::size_t field_size) {
@@ -93,7 +90,6 @@ std::array<std::uint8_t, kVmdBoneInterpolationSize> canonical_bone_interpolation
 std::string vmd_bone_name_bytes(const std::string& utf8_name) {
     const std::string code = utf8_to_ansi(utf8_name);
     if (code.size() <= kBoneNameSize) return code;
-    // 不能 resize(15)：CP932 汉字是 2 字节，切一半会产生**非法 CP932** 字节。
     return code.substr(0, cp932_prefix_bytes(code, kBoneNameSize));
 }
 
@@ -209,13 +205,8 @@ bool write_vmd(const std::string& path, const VmdFile& motion, std::string* err,
     return true;
 }
 
-// 灯光段、自阴影段、模型名字段里 NUL 之后的残串、表示枠每一条的 visible 字节 —— 而「无损兼容」
-// third_party/nanoem/vendor/nanoem/nanoem.c:5322/5354/5384/5412/5444/5476 —— 它按帧号混排全部轨道）。
-// 每个段内的记录按**文件里的字节顺序**进 vector；同一段里出现两次的记录也各自保留（不去重）。
 namespace {
 
-// 定长文本字段：**整段**（连 NUL 与 NUL 之后的残串）解码成 UTF-8。
-// "カメラ・照明" + 0x00 + "on Data"；写侧的 put_fixed_text 是它的逆（UTF-8 → CP932 再补 0）。
 std::string read_fixed_text(const std::uint8_t* data, std::size_t size) {
     return ansi_to_utf8(std::string(reinterpret_cast<const char*>(data), size));
 }
@@ -227,14 +218,14 @@ void keep_raw_fixed_name(const std::uint8_t* field, std::size_t size, std::size_
     raw.assign(field, field + size);
 }
 
-constexpr std::size_t kBoneKeyStride = 111;        // 15 名字 + 4 帧 + 12 平移 + 16 旋转 + 64 插值
+constexpr std::size_t kBoneKeyStride = 111;
 constexpr std::size_t kBoneInterpolationSize = 64;
-constexpr std::size_t kMorphKeyStride = 23;        // 15 名字 + 4 帧 + 4 权重
-constexpr std::size_t kCameraKeyStride = 61;       // 4 帧 + 4 距离 + 12 位置 + 12 旋转 + 24 插值 + 4 视野角 + 1 投影
-constexpr std::size_t kLightKeyStride = 28;        // 4 帧 + 12 颜色 + 12 位置
-constexpr std::size_t kSelfShadowKeyStride = 9;    // 4 帧 + 1 模式 + 4 距离
-constexpr std::size_t kIkRecordStride = 9;         // 4 帧 + 1 visible + 4 计数（后面才是逐条 20+1）
-constexpr std::size_t kIkEnableStride = 21;        // 20 名字 + 1 开/关
+constexpr std::size_t kMorphKeyStride = 23;
+constexpr std::size_t kCameraKeyStride = 61;
+constexpr std::size_t kLightKeyStride = 28;
+constexpr std::size_t kSelfShadowKeyStride = 9;
+constexpr std::size_t kIkRecordStride = 9;
+constexpr std::size_t kIkEnableStride = 21;
 
 struct VmdCursor {
     const std::uint8_t* data = nullptr;
@@ -282,7 +273,6 @@ struct VmdCursor {
         offset += n;
         return text;
     }
-    // 「那么多条真的放得下吗」。绝不为一份声称有一亿条键的文件分配内存，也绝不越界读。
     bool fits(std::size_t stride, const char* what, std::int32_t declared) {
         if (declared < 0) {
             if (error.empty()) error = std::string("the declared ") + what + " count is negative";
@@ -325,7 +315,7 @@ void read_camera_interpolation(const std::uint8_t* block, VmdBezier curve[6]) {
     }
 }
 
-}  // namespace
+}
 
 bool parse_vmd_bytes(const std::uint8_t* data, std::size_t size, VmdFile& out, std::string* err,
                      std::vector<std::string>* warnings) {
@@ -347,7 +337,7 @@ bool parse_vmd_bytes(const std::uint8_t* data, std::size_t size, VmdFile& out, s
     c.data = data;
     c.size = size;
     c.offset = kSignatureSize;
-    if (!c.need(kModelNameSize, "the model name field")) return fail(c.error);   // 上面已按长度检查过，这里只是取指针
+    if (!c.need(kModelNameSize, "the model name field")) return fail(c.error);
     const std::uint8_t* model_name_field = c.data + c.offset;
     out.model_name = c.fixed(kModelNameSize);
     if (!c.error.empty()) return fail(c.error);
@@ -445,7 +435,7 @@ bool parse_vmd_bytes(const std::uint8_t* data, std::size_t size, VmdFile& out, s
         key.ik_enables.reserve(static_cast<std::size_t>(enables));
         for (std::int32_t k = 0; k < enables && !section_failed(); ++k) {
             VmdIkEnable entry;
-            entry.bone_name = c.fixed(20);   // 15 字节名字 + 5 字节 0（字段共 20 字节）
+            entry.bone_name = c.fixed(20);
             entry.enabled = c.u8() != 0;
             key.ik_enables.push_back(entry);
         }
@@ -459,7 +449,6 @@ bool parse_vmd_bytes(const std::uint8_t* data, std::size_t size, VmdFile& out, s
                     "dropped), so we refuse the file");
     }
 
-    //      「未加修改即写出」是**验证**出来的，不是假设出来的）。不一致就如实报出来，绝不假装成功。
     if (warnings != nullptr) {
         std::vector<std::uint8_t> again;
         std::string write_error;
@@ -506,5 +495,5 @@ bool read_vmd_file(const std::string& path, VmdFile& out, std::string* err, std:
     return parse_vmd_bytes(bytes.data(), bytes.size(), out, err, warnings);
 }
 
-}  // namespace io
-}  // namespace mmdm
+}
+}

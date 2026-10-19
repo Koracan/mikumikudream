@@ -12,4 +12,4 @@ std::vector<Operator> export_operators() {
     };
 }
 
-}  // namespace mmdm
+}

@@ -9,8 +9,8 @@
 namespace mmdm {
 namespace io {
 
-// 实际控制点 = (x/127, y/127)：x 与 y 用同一把尺子，**y 不反转**
-// （所以默认曲线 (20,20,107,107) 就是恒等/直线）。实测判定与证据见
+// VMD 曲线读法：每组 4 字节按 (x1,x2,y1,y2)，线性块是 14 6b 14 6b；实际控制点 = (x/127,y/127)，y 不反转。
+
 struct VmdBezier {
     std::uint8_t x1 = 20;
     std::uint8_t y1 = 20;
@@ -34,19 +34,18 @@ constexpr std::size_t kVmdNameFieldSize = 15;
 constexpr std::size_t kVmdBoneInterpolationSize = 64;
 
 struct VmdBoneKey {
-    std::string bone_name;                      // CP932，固定 15 字节，按字节截断
-    std::uint32_t frame = 0;                    // 整数帧
+    std::string bone_name;
+    std::uint32_t frame = 0;
     float position[3] = {0.0f, 0.0f, 0.0f};
-    float rotation[4] = {0.0f, 0.0f, 0.0f, 1.0f};  // 四元数 (x, y, z, w)
-    VmdBezier curve[4];                         // 真实曲线，绝不是常量默认块
+    float rotation[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+    VmdBezier curve[4];
 
-    // 非空时长度必须分别正好是 kVmdNameFieldSize / kVmdBoneInterpolationSize，写侧**原样写出**、不重新编码。
     std::vector<std::uint8_t> raw_name_field;
     std::vector<std::uint8_t> raw_interpolation;
 };
 
 struct VmdMorphKey {
-    std::string morph_name;   // CP932，固定 15 字节
+    std::string morph_name;
     std::uint32_t frame = 0;
     float weight = 0.0f;
     std::vector<std::uint8_t> raw_name_field;
@@ -56,8 +55,8 @@ struct VmdCameraKey {
     std::uint32_t frame = 0;
     float distance = 0.0f;
     float position[3] = {0.0f, 0.0f, 0.0f};
-    float rotation[3] = {0.0f, 0.0f, 0.0f};  // 欧拉角（弧度）
-    VmdBezier curve[6];                      // X, Y, Z, 旋转, 距离, 视野角
+    float rotation[3] = {0.0f, 0.0f, 0.0f};
+    VmdBezier curve[6];
     std::int32_t fov_degrees = 30;
     std::uint8_t projection = 0;
 };
@@ -69,25 +68,25 @@ struct VmdLightKey {
 };
 
 struct VmdIkEnable {
-    std::string bone_name;      // CP932，固定 15 字节 + 5 字节 0（IK 名字段共 20 字节）
+    std::string bone_name;
     bool enabled = false;
 };
 
 struct VmdSelfShadowKey {
     std::uint32_t frame = 0;
-    std::uint8_t mode = 0;       // MMD 的「影」模式字节（真实产物是 1）
+    std::uint8_t mode = 0;
     float distance = 0.0f;
 };
 
 struct VmdIkKey {
     std::uint32_t frame = 0;
-    bool visible = true;        // 模型显示/隐藏
+    bool visible = true;
     std::vector<VmdIkEnable> ik_enables;
 };
 
 struct VmdFile {
-    int version = 2;            // 只支持 2（"Vocaloid Motion Data 0002"）
-    std::string model_name;     // CP932，固定 20 字节
+    int version = 2;
+    std::string model_name;
     std::vector<std::uint8_t> raw_model_name_field;
     std::vector<VmdBoneKey> bone_keys;
     std::vector<VmdMorphKey> morph_keys;
@@ -105,18 +104,14 @@ bool write_vmd(const std::string& path, const VmdFile& motion, std::string* err 
 
 std::string vmd_bone_name_bytes(const std::string& utf8_name);
 
-
 std::vector<std::uint8_t> canonical_fixed_text_field(const std::string& utf8, std::size_t limit, std::size_t field_size);
 
-// （4 个通道的滑动副本 + 固定 0）。原块与它不同时，那条记录才需要 raw_interpolation。
 std::array<std::uint8_t, kVmdBoneInterpolationSize> canonical_bone_interpolation_block(const VmdBezier curve[4]);
 
-// 这条承诺只能在**文件级**兑现：read_vmd_file 读进来 → write_vmd 写出去。
-// 会给出两个长度与首差偏移（「未加修改即写出」是验证出来的，不是假设出来的）。已知不能逐字节的情形见
 bool parse_vmd_bytes(const std::uint8_t* data, std::size_t size, VmdFile& out, std::string* err = nullptr,
                      std::vector<std::string>* warnings = nullptr);
 bool read_vmd_file(const std::string& path, VmdFile& out, std::string* err = nullptr,
                    std::vector<std::string>* warnings = nullptr);
 
-}  // namespace io
-}  // namespace mmdm
+}
+}

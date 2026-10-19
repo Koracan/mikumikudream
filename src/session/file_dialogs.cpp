@@ -4,8 +4,6 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-//   那个闭集本身：枚举里的每一类各一次。列它的人与按名字找它的人读的都是这一份 —— 闭集加一类
-//   只改这一行（这一类叫什么仍只有 file_dialog_kind_name 那一处知道）。
 const FileDialogKind *all_file_dialog_kinds(std::size_t *count) {
     static const FileDialogKind kAll[] = {FileDialogKind::OpenModel,  FileDialogKind::OpenMotion,
                                           FileDialogKind::OpenProject, FileDialogKind::SaveProject,
@@ -14,7 +12,7 @@ const FileDialogKind *all_file_dialog_kinds(std::size_t *count) {
     return kAll;
 }
 
-}  // namespace
+}
 
 FileDialogRequest file_dialog_request(FileDialogKind kind) {
     FileDialogRequest request;
@@ -41,7 +39,7 @@ FileDialogRequest file_dialog_request(FileDialogKind kind) {
             request.filter = "工程文件 (*.project.json *.json);;全部文件 (*)";
             request.suggested = "未命名.project.json";
             break;
-        case FileDialogKind::ExportBakedVmd:   // 保存类：默认文件名由调用方按模型名给
+        case FileDialogKind::ExportBakedVmd:
             request.what = "Export Baked VMD";
             request.caption = "导出烘焙 VMD（产物是一个 .vmd）";
             request.filter = "VMD 动作 (*.vmd);;全部文件 (*)";
@@ -85,5 +83,5 @@ std::string declared_file_dialog_kinds() {
     return out;
 }
 
-}  // namespace gui
-}  // namespace mmdm
+}
+}

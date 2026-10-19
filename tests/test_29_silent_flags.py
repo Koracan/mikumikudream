@@ -1,7 +1,4 @@
 #!/usr/bin/env python3
-# 不写 WINDOW-MODULE：本模块只起 mmdm.exe —— 矩阵里唯一那格窗口程序自己的入口（时间轴那条读数）
-#   随票 04 换成了算子面 `mmdm timeline_dump`（同一个名字、同一份声明），所以它一次窗口冷启都不占，
-#   进默认的快档、也不占预算表那一笔。
 import json
 import os
 import re
@@ -44,26 +41,14 @@ def read_bytes(path):
         return fh.read()
 
 
-# ------------------------------------------------------------------ 越权 N：所有入口同一个结论
 
-#: 参数组合 × 入口 -> 期望结论。裁决是 **(a) 统一拒绝**。
-#:
-#: 症状：bake 原来只发一条 WARN 就往下跑（rc=0），而 dump_bones / physics_probe / eval_probe /
-#: export_abc / GUI 时间轴一律拒绝 —— 同一个非法组合在两个入口是两个结论，于是「入口之间可以互相
-#: 替代」这个假设还站得住。manifest 记了覆写不等于允许造一个「与任何记录过的东西都不可比」的产品
-#: （profiles/stable.json 的 notes 自己写着换了 N 就不要指望逐帧一致），而拒绝是唯一能让人当场知道的形状。
-#:
-#: 矩阵只摆**有 profile 在场上**的那些格（profile 的允许集合就是那个 N 的判据）：没有 --profile 时
-#: 各入口的语义本来就不同（bake 用内置默认 profile 真的推进物理，dump_bones/export_abc/GUI 是空步进器），
-#: 那不是同一条不变量。
-ILLEGAL_SUBSTEPS = ("3", "1024")     # 在 [1, 1024] 里、不在 stable 的允许集合 [1, 2, 4] 里
+# 没有 --profile 时各入口语义就不同（bake 用内置默认 profile 推进物理，dump_bones/export_abc/GUI 是空步进器）
+ILLEGAL_SUBSTEPS = ("3", "1024")
 ALLOWED_SUBSTEPS = ("2", "4")
-NOT_A_COUNT = ("0", "abc")           # 连正整数都不是
+NOT_A_COUNT = ("0", "abc")
 REFUSAL_HEAD = ("--substeps %s is not allowed by the profile 'stable' (allowed [1, 2, 4]): the substep count "
                 "is the physical discretisation, so a value outside the profile would make the result "
                 "incomparable with anything recorded")
-#: 那五个 CLI 入口必须逐字同一条判词（时间轴那条读数不是同一句话：它由**会话层**那条装载判定说，
-#: 所以它只按「点名 flag + profile + 允许集合」判）。
 REFUSAL_ENTRIES = ("dump_bones", "bake", "export_abc", "physics_probe", "eval_probe")
 
 def matrix_physics_probe(substeps):
@@ -101,7 +86,6 @@ def matrix_export_abc(substeps):
 
 
 def matrix_timeline_dump(substeps):
-    """时间轴那条读数那一格：同一个会话、同一份声明，走命令行那个程序（它不链 Qt）。"""
     path = out_path("matrix-timeline-%s.json" % substeps)
     if os.path.isfile(path):
         os.remove(path)
@@ -111,8 +95,6 @@ def matrix_timeline_dump(substeps):
     return proc, path
 
 
-#: 入口 -> (跑一次, 那一次记下来的产物)。产物里那格 N 是**正控**要读的东西：rc=0 而偷偷用别的 N
-#: （那正是同一个默认值分岔的另一张脸）不算「接受」。
 MATRIX_ENTRIES = {
     "dump_bones": lambda s: (run_mmdm("dump_bones", "--model", PENDULUM, "--motion", PENDULUM_MOTION,
                                       "--start", "0", "--end", "3", "--profile", "stable", "--substeps", s,
@@ -127,7 +109,6 @@ MATRIX_ENTRIES = {
 
 
 def recorded_substeps(entry, substeps, proc, artifact):
-    """读回「这一次运行真的用了几个子步」：各入口自己写下来的那一格（没有就返回 None）。"""
     text = text_of(proc)
     if entry == "dump_bones":
         match = re.search(r"(\d+) substep\(s\)", text)
@@ -149,13 +130,6 @@ def recorded_substeps(entry, substeps, proc, artifact):
 
 
 class IllegalSubstepsIsRefusedAtEveryEntryTest(unittest.TestCase):
-    """矩阵判据 ：参数组合 × 入口 -> 期望结论（越权 N 在所有入口同一个结论）。
-
-    矩阵的每一格都记 (rc, 判词, 产物里那一格 N)：
-      * allowed（2 / 4）      -> 接受（rc=0），而且产物里记的就是那个 N（正控：拒绝不是无差别的）；
-      * illegal（3 / 1024）   -> 拒绝（rc≠0），而且点名 --substeps、profile 'stable' 与允许集合 [1, 2, 4]；
-      * 连正整数都不是（0 / abc）-> 拒绝（rc≠0）。
-    """
 
     @classmethod
     def setUpClass(cls):
@@ -201,7 +175,6 @@ class IllegalSubstepsIsRefusedAtEveryEntryTest(unittest.TestCase):
                     self.assertIn("[1, 2, 4]", text, "the refusal of %s does not name the allowed set:\n%s" % (entry, text))
 
     def test_the_cli_entries_refuse_with_the_same_sentence(self):
-        """「同一个结论」不只是「都非零」：这五个入口必须逐字同一条判词（换一个入口就要重读一遍才算数）。"""
         for substeps in ILLEGAL_SUBSTEPS:
             for entry in REFUSAL_ENTRIES:
                 proc, text, _recorded = self.table[substeps][entry]

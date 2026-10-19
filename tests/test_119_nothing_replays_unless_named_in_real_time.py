@@ -1,43 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起窗口进程（**两次**），所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里
-#   有一笔预算：这一票的两条臂各自是一台**离屏**控制端口 —— 一台开场声明实时预览、一台开场声明导出预览，
-#   同一份小脚本在它们上面**逐条**跑（每条命令一条请求，命令前后各读一次那条按需的相位读数）。
-#   两条臂不能共用一台窗口（一台窗口不可能同时在两份预览里），所以两次是下限。冷启的数是 worker 里真的数出来的
-#   （数在 subprocess.Popen 那条缝上），不是按耗时估的。**分钟级的那两条 268 臂不在这里**（它们是票面读数）。
-"""实时预览下没人再付"重放到你站的那一帧"那一笔；导出预览那条路仍然如实付它，产物一字不差。
-
-判的是**相位读数**（op=phases 的名单，按**名字**取，不按位置），而且每一条读数都从**一次真跑**里取：
-控制端口那个窗口自己的答案、两次累计相位读数之差、以及脚本自己印出来的点名读数（appearance() / evidence()）。
-一台窗口 = 一条臂；两条臂跑的是**同一份小脚本**（同一串命令、同一份编辑值），只差开场声明那一个字
-（set_preview(<名字>)），所以两条臂互为对照。
-
-这一票留下的三样（票 04：那四条**比例** —— 实时那条路不随帧深长、导出那条路要长、两条臂相差、
-实时那条路的增长份额 —— 连同它们的控制臂与反证臂搬进了
-benchmarks/nothing_replays_unless_named_in_real_time.py，因为那一族的结论建在产品自己量的墙钟上，
-而 bench 才是那样的地方；这里留下的判据一条都不读时长）：
-
-1. **实时那份不产生产物**：同一份脚本跑完之后点名要的产物摘要（evidence() 的 product_sha256 /
-   product_bytes）与**全程导出**那一次逐位相同（两条臂各一次真跑）—— 判的是**字节**，不是时长。
-2. **两条臂真的是两份世界**（控制组）：没有这一条，"产物摘要逐位相同"可能只是"什么都没发生"。
-3. **前提**：这一臂真的是它声明的那一份、这几条编辑命令**真的改了编辑数据**、读点名到的是它自己那一帧。
-   那一条由判据**自己点名两次**守（编辑那条请求里它前后各求一次编辑数据摘要：两次必须不同），
-   而产品自己的记账（撤销深度）必须与它一致；相位账那一半也读得出来：编辑那条请求里 edit_digest
-   的 calls 差恰好是判据自己那两遍，**别的每一条请求都是 0**（没点名就不算）。
-
-读数怎么摊：每一步 = **一条编辑命令 + 紧跟它的那次点名读**（appearance()），括号是"编辑命令之前读一次
-相位、读之后（也就是那次点名读之后）再读一次"。这一笔账落在这一对里的哪一条请求上**不进判据**：产品今天
-把编辑之后的收尾（refresh_after_edit + 站在活范围那一帧上重新求值）做在**编辑命令自己那一条请求里**
-（实测：导出的编辑命令那一条就付掉了整笔重放，紧跟的那次读是 0），别的形状（将来把它挪到那次读上）照样
-判得出来 —— 判的是"这一对花了多少"，不是"哪一条请求花的"。每一条请求自己的差还是逐条打出来（"逐条对"）。
-
-反证每条都有：控制臂先在真读数上自证绿，再把**弄坏的读数**喂给同一条判据函数 —— 它必须红并点名它比
-的是什么。留在这里的反证臂：一臂的编辑"摘要一遍都没重算"（前提）、一臂交了另一份产物、一臂一格产物都没有、
-以及两条臂交了同一批字节。那四条比例的**反证臂**（把两条臂喂成同一份读数）跟它们一起搬到了 bench 那一侧
-的待测项里（同一批判据函数的自证 CLI）。
-
-前提：真资产 miku.pmx + lamb-long.vmd（缺 ⇒ 红，不 skip —— 这一族判的是产品，不是工具链）。
-"""
+# WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 
 import json
 import os
@@ -51,48 +14,36 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from ground_truth import require_lamb, require_miku      # noqa: E402 —— 真资产的定位与红契约
+from ground_truth import require_lamb, require_miku      # noqa: E402
 import hashing                                          # noqa: E402
-from test_92_control_port import Port                    # noqa: E402 —— 既有那个起真窗口的 harness
+from test_92_control_port import Port                    # noqa: E402
 
 import tmp_root                                          # noqa: E402
 
 TMP = tmp_root.tmp_dir("t119-nothing-replays-unless-named-in-real-time")
 
-#: 这一格的两个取值（两个入口都点名的名字，一个字不改）。
 EXPORT = "export"
 REAL_TIME = "real-time"
 
-#: 那一相的名字（产品那一侧同一组名字）：判据按**名字**取，不按位置。
 REPLAY_PHASE = "evaluation_replay"
-#: "这条命令真的改了编辑数据"那一相（test_104 判过默认路径的遍数；这里拿它当**前提**：
-#: 这几条命令不是空跑，而除了判据自己点名那两遍之外一条请求都不许算它）。
 DIGEST_PHASE = "edit_digest"
-#: 判据自己点名那两遍（前后各一次，都在编辑那一条请求里）⇒ 那一条请求的 calls 差恰好是这个数。
 DIGESTS_PER_NAMED_EDIT = 2
 CALLS_KEY = "calls"
 MS_KEY = "ms"
 PHASES_OP = "phases"
 
-#: 那份小脚本：三个帧深（浅 / 中 / 深），每一个上**一条真的改了编辑数据的命令** + 紧跟它的那次点名读。
-#: 帧深差得开（6 / 300 / 600）是为了让"随帧深增长"这件事在读数上分得出来。
 DEPTHS = (6, 300, 600)
 BONE = 0
 EDIT_COMPONENT = "py"
 EDIT_VALUES = (5.0, 7.0, 9.0)
 
-#: 一条请求最多等多久（真资产上一条编辑命令是秒级：一次重建 + 一段重放）。
+# 一条请求最多等多久：真资产上一条编辑命令是秒级（一次重建加一段重放）
 READ_TIMEOUT_S = 900
 
-#: 那四个**比例**闸门（FLAT_RATIO / GROWTH_RATIO / APART_RATIO / GROWTH_SHARE）连同它们的实测余量
-#: 一起搬进了 benchmarks/nothing_replays_unless_named_in_real_time.py（票 04：阈值逐字搬，一个都不动）——
-#: 那一族判的是墙钟，依 ADR-0037 住在 bench 里。
 
-#: 脚本自己印出来的那几行点名的读数（判据读的就是产品自己交出来的那几格）。
 APPEARANCE_MARK = "T119-APPEARANCE "
 EVIDENCE_MARK = "T119-EVIDENCE "
 EDIT_WITNESS_MARK = "T119-EDIT-WITNESS "
-#: 产物摘要那两格 + 一句判"不是空读数"的话用的十六进制形态。
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 PRODUCT_CELLS = ("product_sha256", "product_bytes")
 
@@ -102,11 +53,9 @@ def fold(text, limit=1200):
     return joined[:limit]
 
 
-# ============================================================ 相位读数（按名字取，两次读数之差）
 
 
 def reading_of(block, phase):
-    """一块相位读数里某一相那两格：读不到就交回 None（**不拿 0 冒充**读不到）。"""
     if not isinstance(block, dict):
         return None
     reading = block.get(phase)
@@ -122,11 +71,6 @@ def reading_of(block, phase):
 
 
 def phase_delta(before, after, phase):
-    """一个括号里某一相走了多少：两次**累计**读数之差。
-
-    读数只按名字取。两次里任何一次**没有这一格**都交回 None —— "读不到"与"没花钱"是两件事，
-    判据自己会点名前者。
-    """
     was = reading_of(before, phase)
     now = reading_of(after, phase)
     if was is None or now is None:
@@ -137,7 +81,6 @@ def phase_delta(before, after, phase):
 
 
 def sum_deltas(first, second):
-    """一对请求合计的那一笔（两次读数之差相加）；任何一边读不到就是读不到。"""
     if first is None or second is None:
         return None
     return {CALLS_KEY: first[CALLS_KEY] + second[CALLS_KEY],
@@ -146,14 +89,12 @@ def sum_deltas(first, second):
 
 
 def phase_text(phase, reading):
-    """一句话里的那两次读数里的第二个（反证要点名的就是相名 + 这两个数）。"""
     if reading is None:
         return "%s: no reading at all (the phase is not in the answer)" % phase
     return "%s: calls=%s ms=%s" % (phase, reading[CALLS_KEY], reading[MS_KEY])
 
 
 def two_readings_text(phase, reading, what):
-    """同一个括号的两次累计读数（"读之前是多少、读之后是多少"）。"""
     if reading is None:
         return "%s (%s): no reading at all (the phase is not in the answer)" % (phase, what)
     return ("%s (%s): the reading before said calls=%s ms=%s and after it said calls=%s ms=%s"
@@ -161,17 +102,14 @@ def two_readings_text(phase, reading, what):
                reading["phase_after"][CALLS_KEY], reading["phase_after"][MS_KEY]))
 
 
-# ============================================================ 纯判据函数
 
 
 def step_ms(step):
-    """一步那一笔的毫秒；那一相读不到就是 None。"""
     reading = step.get("replay")
     return None if reading is None else float(reading[MS_KEY])
 
 
 def product_identity_problems(label, arm_a, arm_b):
-    """实时那条路跑完之后点名到的产物摘要与全程导出那一次逐位相同。空 = 一致。"""
     problems = []
     for name, arm in (("the arm opened in the real-time preview", arm_a),
                       ("the arm opened in the export preview", arm_b)):
@@ -200,10 +138,6 @@ def product_identity_problems(label, arm_a, arm_b):
 
 
 def two_worlds_problems(label, arm_a, arm_b):
-    """控制组：两条臂在同一帧上自己那一份**外观**不同（两份世界从第一帧起就不一样）。空 = 一致。
-
-    没有这一条，"产物摘要逐位相同"可能只是"什么都没发生"：两条臂各有自己那一份世界（ADR-0036 第 4 条）。
-    """
     problems = []
     pair = (("the arm opened in the real-time preview", str(arm_a.get("own_appearance") or "")),
             ("the arm opened in the export preview", str(arm_b.get("own_appearance") or "")))
@@ -219,7 +153,6 @@ def two_worlds_problems(label, arm_a, arm_b):
 
 
 def premise_problems(label, arm):
-    """前提：这一臂真的是它声明的那一份，这几条编辑命令**真的改了编辑数据**，读点名到的是那一帧。空 = 一致。"""
     problems = []
     if arm.get("preview") != arm.get("declared"):
         problems.append("%s: the session reads preview=%r while this arm declared %r"
@@ -232,7 +165,6 @@ def premise_problems(label, arm):
         if not edit.get("ok"):
             problems.append("%s: the edit command at frame %s did not run: %s"
                             % (label, step.get("frame"), fold(edit.get("problem") or "")))
-        #   "这条编辑真的改了值"由判据自己点名那两次守，而产品自己的记账必须与它一致。
         digest = edit.get("digest")
         calls = None if digest is None else digest.get(CALLS_KEY)
         if calls != DIGESTS_PER_NAMED_EDIT:
@@ -273,11 +205,9 @@ def premise_problems(label, arm):
     return problems
 
 
-# ============================================================ 那份小脚本（一条臂一份，只差一个字）
 
 
 def appearance_request():
-    """点名要外观那一条请求：产品把答案印成一行 JSON，判据读的就是那一行。"""
     return "import json\nprint(%r + json.dumps(mmdm.invoke_operator('appearance')['data'], sort_keys=True))" % APPEARANCE_MARK
 
 
@@ -286,7 +216,6 @@ def evidence_request():
 
 
 def edit_witness_request():
-    """判据自己点名求一次编辑数据摘要（那 64 位），连同产品自报的记账（撤销深度）一起印出来。"""
     return ("import json\ndigested = mmdm.invoke_operator('digest', scope='edit_data', frame='None', start_frame='None', preview='None')['data']\n"
             "print(%r + json.dumps({'digest_value': digested['digest_value'],\n"
             "                       'undo_depth': mmdm.invoke_operator('state')['data']['undo_depth']}, sort_keys=True))"
@@ -294,11 +223,6 @@ def edit_witness_request():
 
 
 def entries(preview):
-    """那份小脚本一**条请求**一项地摆出来：[{kind, frame, lines}]。
-
-    第一条是开场声明（装载 + 点名哪一份 + 站到浅帧上 + 世界走到那一帧），落在**同一条请求**里：一条请求
-    是原子的，节拍插不进中间，所以缺省值不参与。后面每一项就是这个列表里的一项。
-    """
     plan = [{"kind": "declare", "frame": DEPTHS[0], "lines": [
         "mmdm.invoke_operator('open_model', path=%r)['data']" % require_miku(),
         "mmdm.invoke_operator('open_motion', path=%r)['data']" % require_lamb(),
@@ -312,8 +236,6 @@ def entries(preview):
             plan.append({"kind": "cursor", "frame": depth,
                          "lines": ["mmdm.invoke_operator('set_frame', frame=%d)['data']" % depth]})
             plan.append({"kind": "reach", "frame": depth, "lines": [appearance_request()]})
-        #   编辑那一条请求里判据**自己**前后各点名求一次编辑数据摘要：那两次必须不同（"这条编辑真的
-        #   改了值"），而这条请求的 edit_digest calls 差因此恰好是 2 —— 与别的每一条请求的 0 对照。
         plan.append({"kind": "edit", "frame": depth,
                      "lines": [edit_witness_request(),
                                "mmdm.invoke_operator('edit_pose', component=%r, value=%r)['data']" % (EDIT_COMPONENT, EDIT_VALUES[index]),
@@ -324,7 +246,6 @@ def entries(preview):
 
 
 def script_text(preview):
-    """那份小脚本的**文本**（一条臂一份，两条只差 set_preview 那一个字）：sha256 与行数进读数。"""
     lines = ["# T119: the same small script in both previews - only the declared copy differs",
              "import mmdm", "import json"]
     for entry in entries(preview):
@@ -333,7 +254,6 @@ def script_text(preview):
 
 
 def named_of(text, mark):
-    """一条请求的答案里产品自己印出来的那一行 JSON（没有 / 不是一个 JSON 就是 None）。"""
     for line in (text or "").splitlines():
         if line.startswith(mark):
             try:
@@ -344,7 +264,6 @@ def named_of(text, mark):
 
 
 def named_all(text, mark):
-    """一条请求的答案里产品自己印出来的**所有**那一行 JSON（数的是行数，不是"有没有"）。"""
     out = []
     for line in (text or "").splitlines():
         if line.startswith(mark):
@@ -356,7 +275,6 @@ def named_all(text, mark):
 
 
 class Arm(object):
-    """一条臂：一台离屏控制端口 + 那份小脚本**逐条**跑一遍，每条请求前后各读一次相位。"""
 
     def __init__(self, preview):
         self.preview = preview
@@ -371,7 +289,6 @@ class Arm(object):
         return self.port.ask_json(request)
 
     def run(self, lines):
-        """一条请求 = 这一项的那几行（逐条跑：一项一条请求），前后各读一次相位。"""
         before = self.phases()
         answer = self.ask({"op": "run_script", "script": "import mmdm\n" + "\n".join(lines)})
         after = self.phases()
@@ -395,7 +312,6 @@ class Arm(object):
 
 
 def run_arm(preview):
-    """跑一条臂：那份小脚本逐条跑完，把每一步摊平成读数（判据读的就是它）。"""
     os.makedirs(TMP, exist_ok=True)
     arm = Arm(preview)
     try:
@@ -444,7 +360,6 @@ def run_arm(preview):
 
 
 class TheSmallScriptInTheTwoPreviewsTest(unittest.TestCase):
-    """同一份小脚本、两条入口臂：实时那一臂不付"重放到你站的那一帧"，导出那一臂照付，产物一字不差。"""
 
     @classmethod
     def setUpClass(cls):
@@ -484,7 +399,6 @@ class TheSmallScriptInTheTwoPreviewsTest(unittest.TestCase):
                          str((witness[0] if witness else {}).get("digest_value"))[:16],
                          str((witness[1] if len(witness) == 2 else {}).get("digest_value"))[:16]))
 
-    # ---- 前提（这一臂真的是它声明的那一份，而且这几条命令真的改了编辑数据）----
 
     def test_the_premise_is_the_two_declared_copies_and_commands_that_really_edited(self):
         problems = premise_problems("the real-time arm", self.real_time)
@@ -501,7 +415,6 @@ class TheSmallScriptInTheTwoPreviewsTest(unittest.TestCase):
                              % (arm["declared"], len(arm["steps"]), len(DEPTHS)))
 
     def test_commands_that_changed_nothing_turn_the_premise_red(self):
-        #   反证臂：这条前提判的是"这几条命令真的改了编辑数据"，喂给下面那三种读数都必须红并点名。
         control = premise_problems("the real-time arm", self.real_time)
         self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
 
@@ -516,7 +429,6 @@ class TheSmallScriptInTheTwoPreviewsTest(unittest.TestCase):
             self.assertTrue(problems, "%s: that reading is still taken as a premise: %r" % (label, problems))
             return problems
 
-        #   (i) 判据自己那两条 digest 请求一遍都没算（相位账说 0，而它必须恰好是 2）。
         def no_digest(blank):
             blank["edit"] = dict(blank["edit"])
             blank["edit"]["digest"] = {CALLS_KEY: 0, MS_KEY: 0.0,
@@ -525,19 +437,16 @@ class TheSmallScriptInTheTwoPreviewsTest(unittest.TestCase):
             return blank
         self.assertIn(DIGEST_PHASE, "\n".join(broken("the edit request computed no digest", no_digest)))
 
-        #   (ii) 那两次点名求到的值**相同**（这条编辑没改值）。
         def same_value(blank):
             blank["witness"][1]["digest_value"] = blank["witness"][0]["digest_value"]
             return blank
         self.assertIn("EQUAL", "\n".join(broken("the edit changed no value", same_value)))
 
-        #   (iii) 值变了、而产品自己的记账没动。
         def no_undo(blank):
             blank["witness"][1]["undo_depth"] = blank["witness"][0]["undo_depth"]
             return blank
         self.assertIn("no undo step", "\n".join(broken("the product recorded no edit", no_undo)))
 
-    # ---- 判据 4：实时那份不产生产物（点名到的产物摘要与全程导出那一次相同）
 
     def test_the_real_time_arm_reports_the_same_product_as_the_all_export_run(self):
         problems = product_identity_problems("the two arms", self.real_time, self.export)
@@ -555,7 +464,6 @@ class TheSmallScriptInTheTwoPreviewsTest(unittest.TestCase):
         joined = "\n".join(problems)
         self.assertIn("product_sha256", joined)
         self.assertIn("0" * 16, joined)
-        #   另一份：那一格整个缺席（空串 / 0 字节），也不许当成"相同"。
         missing = dict(self.export)
         missing["product_sha256"] = ""
         missing["product_bytes"] = 0

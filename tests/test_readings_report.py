@@ -1,20 +1,5 @@
 #!/usr/bin/env python3
 # SELF-TEST-MODULE: mise run test -- the reader of the result files it leaves behind
-"""读数机器那一半的判据：**读者**（tools/test_readings.py）到底读出了什么。
-
-被判的是**测试机器自己**（它产出的结果文件怎么被读回来），不是产品；所以这一族住在**自检档**。
-
-## 它判的每一件事都成对
-
-每个用例两臂：正控（好读数读得出该读出的东西）+ 反证（同一份输入里只坏一处，读到的东西必须跟着变，
-而且红里点名）。反证不是另一份夹具，而是同一批夹具的另一臂：未知 kind / 未知字段留着并报出来 <=>
-静默丢掉；截断不绿并说出被截断 <=> 静默当完整；头部的键缺的说缺、多的说明 <=> 假定头里有哪些键；
-compare 忽略哪些字段由 header.compare 那份契约决定 <=> 拆掉契约它照样说等价；身份来自那一份读数
-那棵树自己的 git <=> 拿当下这台机器的 HEAD 顶替；工具跑完那份读数的字节一个都不变。
-
-夹具（造结果文件、造带 git 的树、跑那个工具）住在 tests/readings_report_support.py —— 它们不是判据。
-这一份不读时钟。
-"""
 import ast
 import glob
 import json
@@ -32,11 +17,11 @@ if HERE not in sys.path:
 if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
 
-import test_readings as readings  # noqa: E402 —— 被测的那个工具
-import run_all_collect            # noqa: E402 —— 契约那一句就是从这里拿的（不抄第二份）
+import test_readings as readings  # noqa: E402
+import run_all_collect            # noqa: E402
 
 
-from readings_report_support import (  # noqa: E402 —— 夹具只有那一份实现
+from readings_report_support import (  # noqa: E402
     exe_of,
     fresh_dir,
     git,
@@ -50,7 +35,7 @@ from readings_report_support import (  # noqa: E402 —— 夹具只有那一份
     write_text,
     write_green_twins,
 )
-from readings_report_support import (  # noqa: E402 —— 夹具自己的常量与那几份样品记录
+from readings_report_support import (  # noqa: E402
     DEAD_BLOCK,
     DEAD_ON,
     DEATH_ROW,
@@ -65,11 +50,9 @@ from readings_report_support import (  # noqa: E402 —— 夹具自己的常量
     TOOLS,
 )
 
-# ============================ 判据 ============================
 
 
 class TheReaderKeepsWhatItDoesNotKnowTest(unittest.TestCase):
-    """未知 kind 与未知字段：报出来并保留 —— 静默丢掉的那些，判据一条也抓不到。"""
 
     def test_an_unknown_kind_and_an_unknown_field_survive_the_read(self):
         directory = fresh_dir("unknown")
@@ -105,7 +88,6 @@ class TheReaderKeepsWhatItDoesNotKnowTest(unittest.TestCase):
 
 
 class TheTruncatedFileIsNotGreenTest(unittest.TestCase):
-    """被截断的文件：不是绿，而且要说出来 —— 静默当成完整读数是最坏的一种绿。"""
 
     def setUp(self):
         self.dir = fresh_dir("truncated")
@@ -144,7 +126,6 @@ class TheTruncatedFileIsNotGreenTest(unittest.TestCase):
 
 
 class TheHeaderIsAFreeBagTest(unittest.TestCase):
-    """头部那一袋键：缺的说缺、多的说明 —— 不许假定它有哪些键（load 那一格写入端已经删了）。"""
 
     def setUp(self):
         self.dir = fresh_dir("header")
@@ -200,18 +181,12 @@ class TheHeaderIsAFreeBagTest(unittest.TestCase):
 
 
 class TheHeaderVerdictCellIsItsOwnWordTest(unittest.TestCase):
-    """头部那一格 verdict（票 load/03）：读成一格、**不重算**，而它的词就是它要说的事。
-
-    这一格为什么值得单判：五个计数里「没有判定」（没有 fail/error，有 unknown）与「判定为否」
-    （有 fail/error）**长得不一样也长得一样** —— 长得一样的是「都不是绿」。区别只有这一格写得出。
-    """
 
     def setUp(self):
         self.dir = fresh_dir("verdict-cell")
         self.tree = os.path.join(TMP, "verdict-cell-tree")
 
     def green_twins(self, **cells):
-        """一份全绿的真读数 + 头部那一格（不传就一格都不加）。"""
         return write_green_twins(self.dir, self.tree, stem="20261001T100000Z-fast-j2", **cells)
 
     def test_the_cell_is_read_as_a_cell_and_kept(self):
@@ -233,7 +208,6 @@ class TheHeaderVerdictCellIsItsOwnWordTest(unittest.TestCase):
         self.assertEqual(code, 1, "the cell says product-red, so this is not green: rc=%d" % code)
 
     def test_a_run_that_decided_nothing_is_not_green(self):
-        """反证臂：计数全绿 + 那一格说「没判定」⇒ **不许**叫绿（计数自己看不出这一件事）。"""
         control = os.path.join(self.dir, "control")
         os.makedirs(control, exist_ok=True)
         plain = write_green_twins(control, self.tree, stem="20261001T100000Z-fast-j2")
@@ -259,7 +233,6 @@ class TheHeaderVerdictCellIsItsOwnWordTest(unittest.TestCase):
                             % (readings.verdict(loaded)["notes"],))
 
     def test_the_two_words_are_told_apart_by_every_verb_that_prints_a_verdict(self):
-        """no-verdict（没人判定过）与 product-red（判定为否）在**每一个印判决的动词**里都分得开。"""
         paths = {}
         for word in ("product-red", "no-verdict"):
             directory = os.path.join(self.dir, word)
@@ -277,10 +250,6 @@ class TheHeaderVerdictCellIsItsOwnWordTest(unittest.TestCase):
                                 % (verb, seen["product-red"]))
 
     def test_the_words_are_the_writers_own_code_table(self):
-        """四个词与写入端那张码表是**同一份**：写入端自己加一个词、改一个词，这里当场红。
-
-        名字与值都从 tests/run_all_report.py 里读（那是写入端那张唯一实现的表），抄散文不算数。
-        """
         source = os.path.join(os.path.dirname(TOOLS), "tests", "run_all_report.py")
         with open(source, encoding="utf-8") as handle:
             body = handle.read()
@@ -301,7 +270,6 @@ class TheHeaderVerdictCellIsItsOwnWordTest(unittest.TestCase):
                       " knows it by: %r" % (readings.RUN_VERDICT_NOT_RECORDED,))
 
     def test_an_unexpected_cell_and_an_unexpected_word_are_still_reported(self):
-        """这一格**不是**白名单：没见过的格子照旧报出来，没见过的词照旧原样留着、不许硬套判词。"""
         jsonl, _txt = self.green_twins(**{"verdict": "verdict-of-doom", "scene-count": "3"})
         loaded = readings.load_run(jsonl)
         self.assertEqual(loaded["header_unexpected"], ["scene-count"],
@@ -326,7 +294,6 @@ class TheHeaderVerdictCellIsItsOwnWordTest(unittest.TestCase):
 
 
 class TheDeadBlockIsAShapeFactTest(unittest.TestCase):
-    """一块 0 例 rc=1 的块：只给形状事实，永不裁定 flaky。"""
 
     def setUp(self):
         self.dir = fresh_dir("red")
@@ -369,12 +336,6 @@ class TheDeadBlockIsAShapeFactTest(unittest.TestCase):
                       " pretending: %s" % out)
 
     def test_the_dead_blocks_own_fields_are_known_kept_and_visible_in_json(self):
-        """票 load/02 那五格：认得（不许报成未知字段）、留着、并且 --json 里读得到。
-
-        「认得」这件事有个反面：写入端自带的那几格如果落进 unknown_fields，那 reader 就是在用噪声
-        换事实（grep died_on 的人只看到一句「这个字段我不认识」）。正面之外还要看到 --json 那一支：
-        died_on 是这一族里最值钱的一格，消费者要能直接拿到它，而不是从一句话里啃出来。
-        """
         directory = fresh_dir("dead-block")
         tree = os.path.join(TMP, "dead-block-tree")
         run, modules, blocks, cases = red_run()
@@ -407,11 +368,6 @@ class TheDeadBlockIsAShapeFactTest(unittest.TestCase):
                           " list it, but no death was recorded): %r" % (by_item["test_alpha/whole-module"],))
 
     def test_the_two_new_rows_of_the_human_twin_are_read_as_records(self):
-        """人读那份多出来的两行（[BLOCK-DEATH] / [BLOCK-SCENE]）：读成记录，不当散文噪声。
-
-        两种孪生说的是同一件事，所以同一次读里两边都要给得出来：机读那份在块记录的五格上，人读那份
-        在那两行上。这条判据比的就是这两条路给出同一个答案。
-        """
         directory = fresh_dir("dead-txt")
         tree = os.path.join(TMP, "dead-txt-tree")
         run, modules, blocks, cases = red_run()
@@ -451,11 +407,6 @@ class TheDeadBlockIsAShapeFactTest(unittest.TestCase):
                       "and the reader must say in one line what those rows mean: %s" % out)
 
     def test_the_writers_own_block_fields_are_all_known(self):
-        """字段表与写入端自己的代码钉在一起：谁加了第六格，这里当场红（不是靠抄一遍散文）。
-
-        只认静态看得见的那种调用（显式关键字）。**kwargs 那种拼法读不出来 —— 那就是没覆盖到，这条
-        判据把「覆盖了哪些 kind」写进断言里，免得它悄悄退化成什么都没查。
-        """
         source = os.path.join(os.path.dirname(TOOLS), "tests", "run_all_report.py")
         with open(source, encoding="utf-8") as handle:
             writer = ast.parse(handle.read())
@@ -486,7 +437,6 @@ class TheDeadBlockIsAShapeFactTest(unittest.TestCase):
                          " it should not); kinds this check covered: %r" % (sorted(found),))
 
     def test_an_unknown_block_field_is_still_reported_and_kept(self):
-        """反证：这张表不是白名单 —— 写入端以后加第六格时，它照旧报出来并留着。"""
         directory = fresh_dir("dead-extra")
         tree = os.path.join(TMP, "dead-extra-tree")
         run, modules, blocks, cases = red_run()
@@ -523,22 +473,12 @@ class TheDeadBlockIsAShapeFactTest(unittest.TestCase):
 
 
 class TheWorkRowIsItsOwnShapeTest(unittest.TestCase):
-    """[PERF] 的第二个生产者：**整跑那一行**（work / blocks / floor）。
-
-    它与块那一行是同一个标记、同一个 kind，所以读者只能靠**字段**分清它们（记录上没有第三格说明自己
-    是哪一种）。这一族判三件事：
-
-      * 正控：两种形状都读得回来，而且两份孪生读回**同一批**记录（写入端一个记录器渲染两次）；
-      * 反证甲：一行写坏的整跑行必须被点名，而且**它后面的行照旧读** —— 漏掉后一半的话，一条坏行会把
-        它下面整段行吞成转录（那是静默丢一截，不是「报出来并保留」）；
-      * 反证乙：整跑行不许被当成块那一行（那会让 timing 那一栏长出一条 module=None 的「块」）。
-    """
 
     def setUp(self):
         self.dir = fresh_dir("work-row")
         self.tree = os.path.join(TMP, "work-row-tree")
         self.run, self.modules, self.blocks, self.cases = green_run()
-        #   work 是那两个块耗时的和（1.25 + 2.5），floor 是它除以 -j 2 —— 与写入端同一份算法。
+        # 期望值按定义算：work 是两个块耗时之和（1.25+2.5），floor 是它除以 -j 2。
         self.work = {"work": 3.75, "blocks": 2, "floor": 1.875}
 
     def _cells(self):
@@ -567,7 +507,7 @@ class TheWorkRowIsItsOwnShapeTest(unittest.TestCase):
                              "%s carries exactly the one work row this fixture wrote: %r"
                              % (label, loaded["perfs"]))
             row = loaded["perfs"][0]
-            #   耗时那一格人读那份印到 0.1 s（与 [BLOCK] 的 elapsed 同一个口径），机读那份留真数。
+            # 人读那份把耗时印到 0.1 s 一格（与 [BLOCK] 的 elapsed 同一口径），机读那份留真数。
             self.assertAlmostEqual(row["work"], 3.75, delta=0.05, msg="%s: %r" % (label, row))
             self.assertEqual(row["blocks"], 2, "%s: the block count is an int: %r" % (label, row))
             self.assertAlmostEqual(row["floor"], 1.875, delta=0.05, msg="%s: %r" % (label, row))
@@ -602,7 +542,6 @@ class TheWorkRowIsItsOwnShapeTest(unittest.TestCase):
                          "and the case rows too: %r" % (len(loaded["cases"]),))
 
     def test_the_work_row_is_never_read_as_a_block_row(self):
-        #   读的是**机读**那份：人读那份把耗时印成 0.1 s 一格，那几个数就不必在这里重算一遍。
         path = self._jsonl("timing.jsonl", self.work)
         code, out, _err = run_tool("timing", path, "--all")
         self.assertEqual(code, 0, "this reading is green: rc=%d, out=%s" % (code, out))
@@ -615,7 +554,6 @@ class TheWorkRowIsItsOwnShapeTest(unittest.TestCase):
 
 
 class TheCompareContractDecidesTest(unittest.TestCase):
-    """忽略哪些字段**由 header.compare 那份契约决定** —— 不让用户选，也不许硬编码。"""
 
     def setUp(self):
         self.dir = fresh_dir("compare")
@@ -635,7 +573,6 @@ class TheCompareContractDecidesTest(unittest.TestCase):
                                      perfs=self.perfs if perfs is None else perfs))
 
     def _noisy_twin(self, name):
-        """同一个形状，只有契约说要忽略的那几格变了（头部 / 耗时 / 块的 pid）。"""
         cells = header_cells(exe_of(self.tree), utc="2026-10-01T11:00:00Z",
                              **{"exe-mtime": "2026-10-01 11:00:00", "stale": "another sentence entirely"})
         run = dict(self.run, elapsed=99.0)
@@ -690,11 +627,6 @@ class TheCompareContractDecidesTest(unittest.TestCase):
                          % (diff["same_cases"],))
 
     def test_the_hint_rows_never_turn_the_value_red(self):
-        """反证：两份读数只差 [PERF] 行（哪几块慢是负载的函数）⇒ **等价**，hint 只在契约外报。
-
-        这一臂判的是那条一致性：hint 的行、以及它的**条数**，都不许出现在 changed 里、也不许把
-        value 翻成 different。把「条数」那一处重新按「变化」分类，这条立刻红并点名 perf。
-        """
         perfs = [{"module": "test_beta", "block": "whole-module", "elapsed": 61.0, "target": 60.0,
                   "rc": 0, "cases": 1},
                  {"module": "test_alpha", "block": "whole-module", "elapsed": 121.5, "target": 60.0,
@@ -750,12 +682,6 @@ class TheCompareContractDecidesTest(unittest.TestCase):
                          % (diff["only_in_a"],))
 
     def test_without_the_contract_nothing_is_ignored_and_nothing_is_claimed(self):
-        """反证：把契约那一格拆掉 ⇒ **同一对**读数立刻不再等价（说明忽略清单是从契约读来的）。
-
-        这一臂是那条性质的反面：契约不在时读者**不编**一份忽略清单 —— 它照样把差异全列出来，但
-        「等不等价」这个问题它答不了（equivalent=None）。把一个硬编码忽略清单的读者放到这一臂上，
-        它会照旧说「等价」。
-        """
         base_cells = header_cells(exe_of(self.tree), contract=None)
         twin_cells = header_cells(exe_of(self.tree), contract=None, utc="2026-10-01T11:00:00Z")
         base = self._write("nocon-base.jsonl", base_cells, self.run, self.modules, self.blocks, self.cases)
@@ -785,7 +711,6 @@ class TheCompareContractDecidesTest(unittest.TestCase):
         self.assertIn("not comparable", out, "and says so in words: %s" % out)
 
     def test_two_different_contract_cells_are_refused_not_merged(self):
-        """两份读数带着**不同**的契约句 => 不合并成一句：读者说明这件事，并且不去比。"""
         other = header_cells(exe_of(self.tree), contract="nothing is comparable: every line of these two"
                                                         " files says what it says")
         base = self._write("two-contracts-a.jsonl", header_cells(exe_of(self.tree)), self.run,
@@ -799,7 +724,6 @@ class TheCompareContractDecidesTest(unittest.TestCase):
 
 
 class TheIdentityIsThatTreesTest(unittest.TestCase):
-    """commit / 脏不脏来自**那份读数那棵树自己的** git —— 不拿当下这台机器的 HEAD 顶替。"""
 
     def setUp(self):
         self.dir = fresh_dir("identity")
@@ -855,7 +779,6 @@ class TheIdentityIsThatTreesTest(unittest.TestCase):
 
 
 class TheDefaultOutputIsBoundedTest(unittest.TestCase):
-    """默认输出有界（十几行以内），--all / --json 才展开；身份字段永不截断。"""
 
     def setUp(self):
         self.dir = fresh_dir("bounded")
@@ -916,7 +839,6 @@ class TheDefaultOutputIsBoundedTest(unittest.TestCase):
 
 
 class TheCliVerbsAndExitCodesTest(unittest.TestCase):
-    """CLI：七个动词、三个退出码、两个出口（--json / --md）、薄壳 mise run readings。"""
 
     def setUp(self):
         self.dir = fresh_dir("cli")
@@ -993,7 +915,6 @@ class TheCliVerbsAndExitCodesTest(unittest.TestCase):
 
 
 class TheReaderWritesNothingTest(unittest.TestCase):
-    """只读：跑完之后，那份读数的字节一个都没变，边上也没有多出一个文件。"""
 
     def test_the_bytes_are_the_same_and_no_new_file_appears(self):
         directory = fresh_dir("readonly")
@@ -1019,7 +940,6 @@ class TheReaderWritesNothingTest(unittest.TestCase):
 
 
 class TheToolIsAShapeOfToolsTest(unittest.TestCase):
-    """tools/*.py 的形状：main()、--help、退出码；并且它不进 runner 的写入路径。"""
 
     def test_help_works_and_names_the_verbs(self):
         code, out, err = run_tool("--help")
@@ -1029,11 +949,6 @@ class TheToolIsAShapeOfToolsTest(unittest.TestCase):
         self.assertIn("exit codes", out, "the help states the exit codes")
 
     def test_the_entry_re_exports_every_public_name_of_the_parts(self):
-        """入口把每一份里定义的公开名字都再导出了一遍 —— 拆开之后各自长出来的新名字也算。
-
-        这条臂是给**以后**的：拆完的那一天各份还会长新名字（这一票就长了十来个），入口那几张名单
-        是手写的，手写的名单一定会漂。名字在这里从各份自己的源码里数出来，不抄一遍。
-        """
         missing = {}
         for path in sorted(glob.glob(os.path.join(os.path.dirname(TOOLS), "tools",
                                                   "test_readings_*.py"))):
@@ -1052,7 +967,6 @@ class TheToolIsAShapeOfToolsTest(unittest.TestCase):
                          " (the entry re-exports them; add the new names there): %r" % (missing,))
 
     def test_the_reader_is_not_in_the_writers_path(self):
-        """读数的读者不许进跑档位那条路：runner 那一族 import 的名单里没有它。"""
         for name in ("run_all.py", "run_all_report.py", "run_all_worker.py", "run_all_plan.py"):
             text = open(os.path.join(HERE, name), encoding="utf-8").read()
             self.assertNotIn("test_readings", text,

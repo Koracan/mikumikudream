@@ -7,8 +7,6 @@
 namespace mmdm {
 namespace {
 
-// 「这个数是不是有限的」：两个比较在 NaN 上都是假、在 ±Inf 上至少一个是假 —— 不依赖 /fp 选项，
-// 也不依赖任何宏，所以盒子的判定不会被优化器折叠掉。
 constexpr double kFiniteMax = std::numeric_limits<double>::max();
 
 struct Rigid {
@@ -59,7 +57,6 @@ void invert(const Rigid& in, Rigid& out) {
 }
 
 void quat_to_matrix(const Vec4& q, double out[9]) {
-    // 与 btMatrix3x3(btQuaternion) 同一个公式（Bullet 2.76 的 setRotation）。
     const double x = q.x, y = q.y, z = q.z, w = q.w;
     const double d = x * x + y * y + z * z + w * w;
     const double s = d > 0.0 ? 2.0 / d : 0.0;
@@ -78,8 +75,6 @@ void quat_to_matrix(const Vec4& q, double out[9]) {
     out[8] = 1.0 - (xx + yy);
 }
 
-// Bullet 的 btMatrixToEulerXYZ：btGetMatrixElem(mat, k) = mat[k % 3][k / 3]，而 operator[] 返回**行**，
-// 所以它读的是转置后的元素。自然行主序读法量的是另一个量（同一张矩阵上能差 100 度以上）。
 void matrix_to_euler_xyz(const double m[9], double out[3]) {
     const auto elem = [&m](int k) { return m[(k % 3) * 3 + (k / 3)]; };
     const double fi = elem(2);
@@ -114,8 +109,6 @@ void accumulate(JointBoxFamily& family, const std::string& name, const double va
     bool non_finite = false;
     const auto finite_of = [](double v) { return v >= -kFiniteMax && v <= kFiniteMax; };
     for (int axis = 0; axis < 3; ++axis) {
-        // NaN 与任何数比都是假，「excess > worst」与「worst > 0」在它上面也都是假 —— 于是它今天会
-        // 静默漏过去、被读成「在盒内」。零容差的盒子里，非有限值是**越界**。
         if (!finite_of(value[axis]) || !finite_of(lo[axis]) || !finite_of(hi[axis])) {
             non_finite = true;
             if (worst_axis < 0) worst_axis = axis;
@@ -127,7 +120,7 @@ void accumulate(JointBoxFamily& family, const std::string& name, const double va
             worst_axis = axis;
         }
     }
-    if (!non_finite && !(worst > 0.0)) return;   // 零容差：盒内就是盒内
+    if (!non_finite && !(worst > 0.0)) return;
     ++family.violating;
     if (worst > family.worst_excess || family.worst_axis < 0) {
         family.worst_excess = worst;
@@ -136,10 +129,9 @@ void accumulate(JointBoxFamily& family, const std::string& name, const double va
     }
 }
 
-}  // namespace
+}
 
 void mmd_rotation_matrix(const Vec3& euler_rad, double out[9]) {
-    // 与刚体/关节建库同一条约定：先 Z、再 X、再 Y 作用到向量上（Ry * Rx * Rz）。
     const double cx = std::cos(euler_rad.x), sx = std::sin(euler_rad.x);
     const double cy = std::cos(euler_rad.y), sy = std::sin(euler_rad.y);
     const double cz = std::cos(euler_rad.z), sz = std::sin(euler_rad.z);
@@ -179,7 +171,6 @@ JointBoxSnapshot joint_box_snapshot(const Scene& scene, const JointBoxBodies& bo
             const bool translation_family = follows_a_bone(body_a.mode) && follows_a_bone(body_b.mode);
             if (!angular_family && !translation_family) continue;
 
-            // 关节的两个 frame 是**资产**的属性：frame = inverse(刚体的静置变换) * 关节静置变换。
             Rigid joint_rest;
             mmd_rotation_matrix(joint.orientation, joint_rest.r);
             joint_rest.t[0] = joint.origin.x;
@@ -242,4 +233,4 @@ JointBoxSnapshot joint_box_snapshot(const Scene& scene, const JointBoxBodies& bo
     return snapshot;
 }
 
-}  // namespace mmdm
+}

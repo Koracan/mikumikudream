@@ -76,12 +76,6 @@ bool has_value(const Params& params, const char* key) {
     return it != params.end() && !it->second.empty();
 }
 
-// 写错那一段文本该由算子自己报（"--physics expects on/off"），本表不抢。本表只问"这一条**开关**
-// 参数被点成 off 了吗"，而"哪些字算 off"由那个类型说（core/switch.h 那张表）—— 这里不抄第二份名单：
-// 抄一份就会漂，漂的后果是这条拒绝漏掉一个拼法，于是 `--physics <那个拼法> --substeps …` 会过闸、
-// 按 physics off 一路跑完，而 --substeps 只改记账、改不了任何一帧的结果（它被静默丢掉了 —— 这条拒绝
-// 存在的理由正是这个）。表里多一个拼法（或改一个），必须**经同一处**到达这里。
-// 读不出来的文本（含"这一格没点名"的那个字）不是 off：那不是这条规则要拒的组合。
 bool is_explicitly_off(const std::string& text) {
     Switch value = Switch::On;
     return parse_switch(text, &value) && value == Switch::Off;
@@ -129,9 +123,8 @@ bool is_mode_selector(const std::string& name) {
            name == "write-manifest";
 }
 
-}  // namespace
+}
 
-//   report 只有无头那一半，路径永远是 Execute：这里不按路径分岔（参数不取名 = 明确"用不到"）。
 std::string report_flag_scope_error(const Params& params, const Way) {
     unsigned mode = 0;
     if (has_value(params, "manifest")) mode |= kManifest;
@@ -139,24 +132,21 @@ std::string report_flag_scope_error(const Params& params, const Way) {
     if (has_value(params, "compose")) mode |= kCompose;
     if (has_value(params, "artifacts")) mode |= kArtifacts;
     if (has_value(params, "write-manifest")) mode |= kWriteManifest;
-    if (mode == 0 || (mode & (mode - 1)) != 0) return {};   // 0/多个模式：算子自己报"exactly one of"
+    if (mode == 0 || (mode & (mode - 1)) != 0) return {};
 
     std::vector<std::string> ignored;
-    for (const auto& kv : params) {   // std::map：顺序稳定，报错文本可断言
+    for (const auto& kv : params) {
         if (is_mode_selector(kv.first)) continue;
         if (kv.second.empty()) {
-            // 给了 flag 但值是空的（例如 shell 里展开了一个未定义的变量）：算子会把空值当"没给"，
-            // 于是这条 flag 又被静默丢弃 —— 同样拒绝。
             ignored.push_back("--" + kv.first + " (given with an empty value, so it would have no effect)");
             continue;
         }
         const FlagScope* scope = find_flag(kv.first);
         if (scope == nullptr) {
-            // 参数表里声明了、审计表里没有：宁可拒绝也不要猜。
             ignored.push_back("--" + kv.first + " (internal error: this flag has no entry in ticket 23's scope table)");
             continue;
         }
-        if ((scope->modes & mode) != 0) continue;   // 这次真的会被用上
+        if ((scope->modes & mode) != 0) continue;
         std::string text = "--" + std::string(scope->name) + " (only honored by " + modes_text(scope->modes);
         if (scope->need != nullptr && *scope->need != '\0') text += "; " + std::string(scope->need);
         text += ")";
@@ -166,22 +156,15 @@ std::string report_flag_scope_error(const Params& params, const Way) {
                          "Pass the entry point that honors them, or drop the flag(s).");
 }
 
-
-//   bake 只有无头那一半：同上。
 std::string bake_flag_scope_error(const Params& params, const Way) {
     std::vector<std::string> ignored;
     std::string advice;
-    // ① --output 与 --output-dir 同时给：算子是"output-dir 优先，否则退回 output"，两个都给它就静默丢掉
-    //    --output（实测：--output 指的目录连建都不建，rc=0）。别名与本体指向两个不同的目的地，
-    //    没有可辩护的优先级，所以拒绝而不是自己挑一个。
     if (has_value(params, "output") && has_value(params, "output-dir")) {
         ignored.push_back("--output and --output-dir were both given: bake takes exactly one output destination, "
                           "and there is no defensible winner between two different ones (the old behaviour picked "
                           "--output-dir and never created --output's directory)");
         advice = "Give exactly one of --output / --output-dir.";
     }
-    // ② --substeps 与 --physics off 同时给：没有 stepper 就一步都不走，--substeps 只改记账（manifest 与日志里的
-    //    计数器），改不了任何一帧的结果。实测：physics OFF 那一行打印 "N substep(s), 0 step(s)"。
     const bool physics_off = has_value(params, "physics") && is_explicitly_off(params.at("physics"));
     if (has_value(params, "substeps") && physics_off) {
         ignored.push_back("--substeps (it needs --physics on: with --physics off no stepper is supplied, so not a "
@@ -189,16 +172,12 @@ std::string bake_flag_scope_error(const Params& params, const Way) {
         if (!advice.empty()) advice += " ";
         advice += "Drop --substeps, or turn --physics on.";
     }
-    // ③ --preroll 与 --physics off 同时给：预滚是物理初始化的过程，没有 stepper 就没有世界可种，
-    //    它一步都不会跑 —— 那个数只会进记账，改不了任何一帧的结果。
     if (has_value(params, "preroll") && physics_off) {
         ignored.push_back("--preroll (it needs --physics on: with --physics off no stepper is supplied, so the "
                           "pre-roll is never replayed and the flag only changes the recorded inputs)");
         if (!advice.empty()) advice += " ";
         advice += "Drop --preroll, or turn --physics on.";
     }
-    // ④ --gravity 与 --physics off 同时给：没有 stepper 就没有世界可种，重力改不了任何一帧的结果
-    //    —— 它只会进记账（manifest 的 physics_inputs），和 --substeps / --preroll 同一个形状。
     if (has_value(params, "gravity") && physics_off) {
         ignored.push_back("--gravity (it needs --physics on: with --physics off no stepper is supplied, so no "
                           "world is built and the flag only changes the recorded inputs)");
@@ -209,14 +188,8 @@ std::string bake_flag_scope_error(const Params& params, const Way) {
 }
 
 std::string dump_bones_flag_scope_error(const Params& params, const Way way) {
-    //   这一条说的是**无头那一跑**：不给 --profile 就走 NullPhysicsStepper，"逐帧写出来那一份"与
-    //   不给 --substeps 逐位相同。交互那条路根本不逐帧走动作、也不读 profile —— 那几个参数在它名下
-    //   根本没有位置（声明里写着"只有无头那条"），那一问由**参数的适用域**答（框架那一句说清它属于
-    //   哪条路、这一次在哪条路上）⇒ 在这里答"没问题"，让那一句来得更准。
     if (way != Way::Execute) return {};
     std::vector<std::string> ignored;
-    // 不给 --profile 就走 NullPhysicsStepper：substeps 只会出现在那条"物理没推进"的 WARN 文字里，
-    // dump 出来的逐帧矩阵与不给 --substeps 逐位相同。
     if (has_value(params, "substeps") && !has_value(params, "profile")) {
         ignored.push_back("--substeps (it needs --profile <name|path>: without a profile dump_bones supplies no "
                           "PhysicsStepper, so no substep is ever taken and the dumped samples are byte-identical "
@@ -225,13 +198,9 @@ std::string dump_bones_flag_scope_error(const Params& params, const Way way) {
     return scope_refusal("dump_bones", ignored, "Add --profile <name|path>, or drop --substeps.");
 }
 
-//   physics_probe 只有无头那一半：同上。
 std::string physics_probe_flag_scope_error(const Params& params, const Way) {
     std::vector<std::string> ignored;
-    // --instance_transform **不在**下面任何一张"被丢弃"名单里：它在合成场景与 PMX 场景里
-    // 都真的生效（它在两条分支合流之后解析），所以给它是被履行的，不是被静默忽略的。
     if (has_value(params, "synthetic")) {
-        // --synthetic 从内置场景表建场景，PMX 那条分支根本不会走：--model/--model2/--model2_offset 全被丢掉。
         for (const char* flag : {"model", "model2", "model2_offset"}) {
             if (!has_value(params, flag)) continue;
             ignored.push_back("--" + std::string(flag) +
@@ -239,7 +208,6 @@ std::string physics_probe_flag_scope_error(const Params& params, const Way) {
                               "this flag is dropped)");
         }
     } else if (has_value(params, "instances")) {
-        // --instances 只在合成场景里裁剪实例表：model 模式下每个 PMX 恰好一个实例，K 没有意义。
         ignored.push_back("--instances (synthetic scenes only: with --model/--model2 every PMX is exactly one "
                           "instance, so K cannot change anything)");
     }
@@ -261,11 +229,10 @@ std::string physics_selftest_profile_warning(const Params& params) {
                        "builtin-mmd recipe (it never loads a profile file), so the result is the same as without "
                        "the flag";
     if (requested != "builtin-mmd" && requested != "builtin" && requested != "stable") {
-        // 既有测试断言这两段子串（tests/test_01_cli.py:121-122），别改词。
         text += "; unknown profile '" + requested + "': falling back to the builtin default "
                 "(named profiles arrive with ticket 05)";
     }
     return text;
 }
 
-}  // namespace mmdm
+}

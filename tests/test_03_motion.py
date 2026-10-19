@@ -17,7 +17,7 @@ if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
 
 import ground_truth as gt  # noqa: E402
 
-# 64 字节插值块的规范布局（VMD 格式；同 src/io/vmd_file.cpp 的 canonical_bone_interpolation_block）
+# 64 字节插值块：VMD 规范的默认曲线 (20,20,107,107) 即线性，4 轴各一组
 DEFAULT_CURVE = [20, 20, 107, 107]
 VMD_HEADER = 50
 BONE_KEYFRAME_STRIDE = 111

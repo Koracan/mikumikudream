@@ -4,15 +4,14 @@
 #include "eval/ik_takeover.h"
 #include "eval/motion_sampler.h"
 #include "eval/pose_components.h"
-#include "session/digest_sources.h"     // 点名要一份编辑数据摘要（经摘要算子：本仓唯一按请求算内容摘要的地方）
+#include "session/digest_sources.h"
 #include "session/viewport_scene.h"
 #include "io/json_writer.h"
-#include "operators/registry.h"     // log_line（日志前缀的唯一实现）
+#include "operators/registry.h"
 
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
-
 
 #include "session/gizmo_session_internal.h"
 
@@ -50,7 +49,7 @@ GizmoOpResult GizmoSession::press(float px, float py) {
     result.bone_name = pick.decision.name;
     result.source = pick.decision.source;
     result.t = pick.decision.t;
-    if (!pick.error.empty()) {   // 含注入命中的不变量失败（violation）
+    if (!pick.error.empty()) {
         result.error = pick.error;
         return result;
     }
@@ -58,7 +57,7 @@ GizmoOpResult GizmoSession::press(float px, float py) {
     selection_.bones.clear();
     if (pick.decision.hit) selection_.bones.push_back(pick.decision.bone);
     result.ok = true;
-    if (!drag_armed_) return result;   // 只是拾取，不进入拖拽
+    if (!drag_armed_) return result;
 
     if (selection_.bones.empty()) {
         result.ok = false;
@@ -84,8 +83,6 @@ bool GizmoSession::begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOp
         result->error = "[FAIL] gizmo: the session has no model instance";
         return false;
     }
-    //   手柄的枢轴与轴系取的是**物理写回之前**那一遍（edit_pose_pass）：键空间那一层的世界姿态，
-    //   与"画的那一份"（results()，物理写回之后）是两回事 —— 实时与导出在那上面本来就不同。
     const std::vector<ModelEvaluation> &edit_poses = edit_pose_pass(timeline());
     if (edit_poses.empty()) {
         result->error = "[FAIL] gizmo: the evaluator has no result yet (this frame has not been evaluated)";
@@ -96,8 +93,7 @@ bool GizmoSession::begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOp
     const DeformSkeleton &skeleton = scene.models[0].skeleton;
     const BonePose &pose = eval[0].bones[static_cast<std::size_t>(selected)];
     const Bone &selected_bone = skeleton.bones[static_cast<std::size_t>(selected)];
-    drag_spec_ = spec;              // release() 从这里取"这一次拖拽覆盖了哪个分量"（平移 / 旋转）
-    //（正是 センター 的静置 y）—— "我往右拖，模型同时往上飘"，而"看见什么就得到什么"是这个闭环的**唯一理由**。
+    drag_spec_ = spec;
     drag_start_ = GizmoTransform{key_space_translation(pose), key_space_rotation(pose)};
     transform_ = drag_start_;
 
@@ -116,9 +112,6 @@ bool GizmoSession::begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOp
                 quat_from_mat4(eval[0].bones[static_cast<std::size_t>(selected_bone.parent)].world));
         }
     }
-    //   缝的名字在这里写**一次**：同一句文本进两处 —— 转录（人读的那一行）与答案（deviation 句里
-    //   "this run was told to open: ..."）。分成两份就会漂：一处改了名字，另一处还在说旧名字，而判据
-    //   读的是答案。
     std::string injected_seams;
     if (const char *flip = std::getenv("MMDM_GIZMO_FLIP_AXIS")) {
         drag_request_.flip_axis = flip;
@@ -189,9 +182,6 @@ GizmoHandleHit GizmoSession::hit_test(float px, float py, GizmoHandleMode mode, 
                     " pick/select a bone first and only then grab a handle (without a bone there is no which-one-was-clicked)";
         return fail(hit);
     }
-    //   手柄落点与局部空间的基读的是**物理写回之前**那一遍（edit_pose_pass）：与起拖那一处**同一份**
-    //   姿态 —— 两处各读各的（一处读画的那一份、一处读编辑那一份）不会让任何判据变红，只会让抓取的
-    //   手柄落在另一个地方。命中测试本身用的就是这一份枢轴与基。
     const std::vector<ModelEvaluation> &edit_poses = edit_pose_pass(timeline());
     if (edit_poses.empty()) {
         GizmoHandleHit hit;
@@ -258,13 +248,13 @@ GizmoOpResult GizmoSession::press_grab(float px, float py) {
     if (!selection_.bones.empty()) {
         const GizmoHandleHit hit = hit_test(px, py, grab_mode_, &error);
         result.handle_hit = hit;
-        if (!hit.ok || !hit.error.empty()) {   // 例：注入命中的不变量失败 —— 当场点名，不装作没发生
+        if (!hit.ok || !hit.error.empty()) {
             result.error = hit.ok ? hit.error : (hit.error.empty() ? error : hit.error);
             return result;
         }
         if (hit.hit) {
             GizmoDragSpec spec = grab_spec_;
-            spec.handle = hit.handle;   // 手柄由**屏幕空间命中**决定 （不是 UI/脚本点名）
+            spec.handle = hit.handle;
             const int selected = selection_.bones.front();
             result.bone = selected;
             result.bone_name = timeline().scene().models[0].skeleton.bones[static_cast<std::size_t>(selected)].name;
@@ -276,7 +266,7 @@ GizmoOpResult GizmoSession::press_grab(float px, float py) {
     disarm_drag();
     GizmoOpResult picked = press(px, py);
     picked.kind = "press";
-    picked.handle_hit = result.handle_hit;   // 可能没跑过命中（还没有选中的骨）—— attempted 会如实说
+    picked.handle_hit = result.handle_hit;
     return picked;
 }
 
@@ -355,7 +345,7 @@ GizmoOpResult GizmoSession::release() {
     result.takeover_ik_off = subject.is_ik_bone && !subject.ik_on_at_frame;
     if (subject.is_ik_bone && rotates) {
         refuse_takeover(result, rotate_handle_refusal_text(skeleton, subject.ik_bone, static_cast<FrameIndex>(request_.frame)));
-        fill_range_after_edit(result);   // no-op：upload_after 与 before 必须逐位相同（那是"画面没动"的字据）
+        fill_range_after_edit(result);
         return result;
     }
     if (subject.is_ik_bone && !subject.ik_on_at_frame) {
@@ -424,7 +414,7 @@ void GizmoSession::fill_stack_fields(GizmoOpResult &result) const {
 GizmoOpResult GizmoSession::run_op_inner(const GizmoOp &op, int index) {
     if (op.kind == GizmoOp::Kind::Undo || op.kind == GizmoOp::Kind::Redo) return run_undo_op(op, index);
     if (op.kind == GizmoOp::Kind::Pick) {
-        disarm_drag();   // 纯拾取：不备手柄
+        disarm_drag();
         GizmoOpResult result = press(op.px, op.py);
         result.index = index;
         result.kind = "pick";
@@ -432,10 +422,6 @@ GizmoOpResult GizmoSession::run_op_inner(const GizmoOp &op, int index) {
     }
     if (op.kind == GizmoOp::Kind::SelectBone) {
         GizmoOpResult result = prepare_result("select_bone", index);
-        //   选一根骨要的是**骨架**（下标与名字），不是"求值器停在哪一帧上"：从前这里先走
-        //   ensure_frame()，而它走的是 go_to() 那条路 —— 副作用是把**会话的显示帧**挪到这一帧。
-        //   于是"选骨"这条什么都没改的命令既会让下一个要画的那一方替它重放世界，也会把"你站的
-        //   那一帧"改掉。要画的那一方自己会算它要的那一帧（装配那条路），所以这里只确认会话在。
         if (!has_session()) {
             result.error = "[FAIL] gizmo: there is no session yet - selecting a bone reads the skeleton of the open model";
             return result;
@@ -559,7 +545,6 @@ GizmoOpResult GizmoSession::run_undo_op(const GizmoOp &op, int index) {
     result.undo_top_before = outcome.top_before;
     result.undo_top_after = outcome.top_after;
     result.restore_problem = outcome.restore_problem;
-    // 产物那两格不从这里拿：恢复那条路不编产物（谁点名谁编，见 fill_probe_product_evidence）。
     result.graph_sha_before = outcome.graph_sha256_before;
     result.graph_sha_after = outcome.graph_sha256_after;
     result.graph_slot_before = outcome.graph_sha256_before.empty() ? std::string("graph=absent")
@@ -690,7 +675,6 @@ GizmoOpResult GizmoSession::run_edit_op(const GizmoOp &op, int index) {
 
     result.ok = result.edit.ok && !result.edit.bypassed &&
                 (result.takeover_attempted ? result.takeover.ok : true);
-    // 只念 edit.problem 会让 rc 停在 0（实测踩过：绕开算子改图的那一跑 rc=0、只有 violation）。
     if (result.ok) {
         result.error.clear();
     } else if (result.takeover_attempted && !result.takeover.ok) {
@@ -730,8 +714,6 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
                        std::to_string(skeleton.bones.size()) + " bones)";
         return result;
     }
-    //   打键打的是**键空间那一层的数**（edit_pose_pass：物理写回之前那一遍）—— 与手柄那两处同一份，
-    //   于是"同一个姿态在两种模式下打出同一批字节"不是一句约定。
     const std::vector<ModelEvaluation> &results = edit_pose_pass(timeline());
     if (results.empty() || static_cast<std::size_t>(bone) >= results[0].bones.size()) {
         result.error = "[FAIL] gizmo: keypose cannot get the evaluated result of frame " + std::to_string(op.edit_frame) + "";
@@ -745,8 +727,7 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
     const BonePose &pose = results[0].bones[static_cast<std::size_t>(bone)];
     const Bone &selected_bone = skeleton.bones[static_cast<std::size_t>(bone)];
     GizmoTransform key_space;
-    //  差 16.339 —— 实测踩过，姿态会整整跳 16.3 个单位）
-    key_space.translate = key_space_translation(pose);   // 平移的键空间值（带付与量是错的）
+    key_space.translate = key_space_translation(pose);
     key_space.rotate = key_space_rotation(pose);
     result.transform = key_space;
     result.transform_sha256 = gizmo_transform_sha256(key_space);
@@ -807,8 +788,6 @@ GizmoPoseFields GizmoSession::pose_fields(int bone, int frame, std::string *erro
         return fail("[FAIL] gizmo: the bone index " + std::to_string(bone) + " is out of range (this model has " +
                     std::to_string(skeleton.bones.size()) + " bones)");
     }
-    //   面板上显示的那几个数就是**键空间那一层**的数（见 pose_component_decls 的七个分量）：读的是
-    //   物理写回之前那一遍（edit_pose_pass），与拿它去改数的那一处同源。
     const std::vector<ModelEvaluation> &results = edit_pose_pass(timeline());
     if (results.empty() || static_cast<std::size_t>(bone) >= results[0].bones.size()) {
         return fail("[FAIL] gizmo: cannot get frame " + std::to_string(frame) + "");
@@ -850,7 +829,6 @@ GizmoOpResult GizmoSession::edit_pose_component(const GizmoPoseEditRequest &requ
         return result;
     };
     if (timeline_ == nullptr) return fail("[FAIL] gizmo: there is no session yet - changing a number writes into a motion");
-    //   名字 -> 槽位只有一份实现（eval/pose_components.h）：拒绝文本列出的就是那一份表。
     const int slot = pose_component_slot(request.component);
     if (slot < 0) {
         return fail("[FAIL] gizmo: the component name '" + request.component + "' is not recognised (only " +
@@ -867,8 +845,6 @@ GizmoOpResult GizmoSession::edit_pose_component(const GizmoPoseEditRequest &requ
         return fail("[FAIL] gizmo: the bone named by the number change '" + request.bone_name + "' is not in the model (this model has " +
                     std::to_string(skeleton.bones.size()) + " bones)");
     }
-    //   属性面板改的是**键空间那一层的数**：与拖拽那条路取的是同一份姿态（edit_pose_pass = 物理写回
-    //   之前那一遍）—— 于是同一次编辑在两种模式下写出的字节逐位相同。
     const std::vector<ModelEvaluation> &results = edit_pose_pass(timeline());
     if (results.empty() || static_cast<std::size_t>(bone) >= results[0].bones.size()) {
         return fail("[FAIL] gizmo: cannot get frame " + std::to_string(request.frame) + "");
@@ -880,8 +856,6 @@ GizmoOpResult GizmoSession::edit_pose_component(const GizmoPoseEditRequest &requ
 
     const BonePose &pose = results[0].bones[static_cast<std::size_t>(bone)];
     GizmoTransform key_space{key_space_translation(pose), key_space_rotation(pose)};
-    //   槽位取字段：表里前 pose_translation_component_count() 个是平移（按槽位就是 x y z），
-    //   其余是四元数分量（槽位减掉平移那一段就是 x y z w）—— 那个偏移是**问表**来的，不是写死的 3。
     const int translation_slots = pose_translation_component_count();
     if (slot < translation_slots) {
         float *value = &key_space.translate.x;
@@ -957,7 +931,7 @@ GizmoOpResult GizmoSession::run_grab_op(const GizmoOp &op, int index) {
     spec.space = op.space;
     spec.constraint = op.constraint;
     spec.snap = op.snap;
-    spec.handle = GizmoHandle::TranslateX;   // 占位：真正的手柄由屏幕空间命中决定
+    spec.handle = GizmoHandle::TranslateX;
     set_grab_spec(spec, op.mode);
     GizmoOpResult result = press_grab(op.x0, op.y0);
     result.index = index;
@@ -1013,9 +987,6 @@ GizmoUploadEvidence upload_evidence_of(const ViewportScene &scene) {
     evidence.error = scene.error;
     evidence.frame = scene.frame;
     evidence.instances = scene.instances.size();
-    //   这一条就是**点名要那几个字节**的那条路：装配不喂哈希、也不记住一份旧值，
-    //   所以两枚内容摘要在这里现算 —— 值就是装配出来的那几个 vector 的字节（同一份喂法，
-    //   与 --viewport-dump 打出来的那两枚逐位相同）。
     evidence.digest = viewport_scene_digest(scene);
     evidence.vertex_bytes = scene.vertex_bytes;
     evidence.index_bytes = scene.index_bytes;
@@ -1055,6 +1026,5 @@ GizmoOpResult combine_drag_results(const GizmoOpResult &press, const GizmoOpResu
     return combined;
 }
 
-
-}  // namespace gui
-}  // namespace mmdm
+}
+}

@@ -63,7 +63,7 @@ def mmd_authored(*relparts):
 
 WORST_CASE_MODEL = os.path.join(FIXTURES, "pendulum-free.pmx")
 
-# 64 字节插值块的规范布局（VMD 格式；黄金字节同 src/io/selftest/io_selftest.cpp）
+# 64 字节插值块的规范布局（VMD 格式）
 DEFAULT_BONE_BLOCK = bytes([
     20, 20, 0, 0, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107,
     20, 20, 20, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107, 0,

@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-#   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
 import json
 import os
 import re
@@ -17,10 +16,8 @@ for _extra in (HERE, TOOLS):
         sys.path.insert(0, _extra)
 
 import hashing  # noqa: E402
-from test_59_window_wiring import account_line_of  # noqa: E402 —— 那一行账落在哪一列（唯一一张逐 op 表）
+from test_59_window_wiring import account_line_of  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
-#   读一页帮助**先问它成形了没有**（唯一实现住在 tests/api_json_support.py）：短了一截的读数在那一步
-#   具名抛出，于是下面那些「帮助里没有这一串」说到的只可能是产品。
 from api_json_support import entry_listing_text, entry_page_text  # noqa: E402
 
 import tmp_root
@@ -93,14 +90,7 @@ ACTION_LINE = re.compile(r"^\[OK\]\s+window action (?P<name>[^ ]+) ")
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 
-# 同一串 op 只起一次进程，这本账只在模块内共享。
-# 能共用一次启动的只有两种请求：命令行逐字一样的，以及某一串**显式预热**过的 op 的前缀 ——
-# 前缀那几条本来就跑在那一次里，[STEP]/[PIXELS] 的序号也一一对上。
-# 键里带上注入与平台：注入是判据的自变量，换了就是另一次实验。
-# 落产物 / 截图的请求不进账：第二次调用要的是**新产物**，不是上一次那一个。
 PRODUCT_OPS = ("save-project:", "export-baked-vmd:", "dump-bones:")
-#   那三条读数的名字（timeline_dump / gizmo_dump / viewport_dump）不在这里：它们是命令行那个程序的
-#   算子，一次窗口都不起，也走不到这本账（run_cli 数不进 window 那一侧）。
 PRODUCT_MODES = ("--shot", "--screenshot", "--viewport-dump", "--project-save")
 LAUNCHES = {}
 
@@ -145,7 +135,6 @@ def run_probe(*ops, **kwargs):
     platform = kwargs.pop("platform", "offscreen")
     extra = kwargs.pop("env", None) or {}
     shot = kwargs.pop("shot", None)
-    #   这一档是**判据显式声明**的（没给就是窗口缺省那一档）：见 NO_WORLD 那一段。
     profile = kwargs.pop("profile", None)
     if kwargs:
         raise TypeError("run_probe got surplus keyword arguments: %r" % (kwargs,))
@@ -161,7 +150,6 @@ def run_probe(*ops, **kwargs):
 
 
 def run_cli(*argv, **kwargs):
-    """命令行那个程序（不链 Qt）：这一族的手柄读数（那条算子交出来的像素）走它，一次窗口冷启都不占。"""
     if kwargs:
         raise TypeError("run_cli got an unexpected keyword argument: %r" % (kwargs,))
     environment = gui_environment()
@@ -258,7 +246,6 @@ def png_ihdr(path):
 
 
 def sha256_of(path):
-    #   盘上那些字节的 sha256（唯一一份实现在 tools/hashing.py；只算字节，不做行尾归一化）。
     return hashing.sha256_file(path)
 
 
@@ -275,21 +262,10 @@ def _rm(path):
         pass
 
 
-#: 真窗口上那几条判据**显式声明**这一档：它们判的是拾取、视口像素与快门报告，与"世界自己在走"无关。
-#: 窗口缺省在这场会话里是稳定档（真的推进物理），而**实时预览**下世界每按一次节拍就把自己交给窗口一次 ——
-#: 探针每一条 op 之后都要比"窗口手里那一批字节"和"这一条 op 的结论那一批"（还比视口那一行里的 scene 读数），
-#: 那两种比法都要求这段时间里**没人**再交一次。所以这一族跑在"没有世界"的那一档下：没有世界就没有常驻推进，
-#: 而这一族要判的东西（拾取命中、像素一个来源、快门报告与盘上那份一致）一条都不靠物理世界。
 NO_WORLD = "none"
 
 
 def viewport_size_of(platform, profile=None):
-    """视口尺寸从**一次带会话的探针**里读（不是另一次冒烟）：面板宽度会跟着界面文案走，
-    而拾取判据是在**有会话**那一档布局里跑的 —— 量另一个状态就等于在判「两次启动布局一样」。
-
-    profile 要给的话，那一次探针也跑在同一档下（见 NO_WORLD）：尺寸本身跟档位无关，但两次启动要是
-    跑在不同的档上，量出来的面板宽度就可能不是拾取那一次的宽度。
-    """
     proc = run_probe(*(FIXTURE + ["frame:5"]), platform=platform, profile=profile)
     if proc.returncode != 0:
         raise AssertionError("the probe that measures the viewport went red:\n%s" % text_of(proc))
@@ -301,7 +277,6 @@ def viewport_size_of(platform, profile=None):
 
 
 def pick_pixel(platform, profile=None):
-    """那根骨在这一档下投影到的像素。profile 不给 = gizmo_dump 自己那一档（缺省：稳定档）。"""
     width, height = viewport_size_of(platform, profile=profile)
     dump = tmp_path("pick-pixel-%dx%d.json" % (width, height))
     argv = ["gizmo_dump", "--output", dump, "--model", PICK_MODEL, "--motion", PICK_MOTION]
@@ -342,8 +317,6 @@ class ProbeCase(unittest.TestCase):
         px = pixels_lines(proc).get(index)
         self.assertIsNotNone(px, "op #%d is missing its [PIXELS] line (one of the two newer evidence lines):\n%s"
                              % (index, blob))
-        #   这一条 op 的那一行账落在哪一列（**计数差**，不读行文本）：会话账那一列说的是会话真的发生过
-        #   什么，窗口自己的事进前端记录；期望值来自 test_59 那张逐 op 的表，不来自实现。
         expected = account_line_of(step["op"], step["ok"] == "1") if account_delta is None else account_delta
         self.assertEqual(int(step["account_delta"]) + int(step["record_delta"]), 1,
                          "op '%s' wrote %s session-account line(s) and %s front-end-record line(s) (expected"
@@ -404,8 +377,6 @@ class ProbeCase(unittest.TestCase):
             self.assertIsNotNone(live, "op #%d is missing its [TIMELINE-LIVE] line:\n%s" % (index, blob))
             self.assertEqual(live["no_session"], "1",
                              "the session is already empty but the live label of the timeline widget does not say 'no session': %s" % live["raw"])
-            # 那一格的**措辞**走语言目录（判据不许钉措辞、也不许跟机器区域走）：「说的是没有会话」
-            # 这件事由探针那行 no_session=1 判（它内部比的是 tr()），这里判它不是空白。
             self.assertTrue(live["frame_label"].strip(),
                             "the session is already empty but the frame-number field is blank: %s" % live["raw"])
             self.assertEqual(live["slider"], "0",
@@ -490,7 +461,6 @@ class NewProjectResetTest(ProbeCase):
 class RealWindowPickTest(ProbeCase):
     @classmethod
     def setUpClass(cls):
-        #   像素与那一台窗口跑在**同一档**下（见 NO_WORLD）：不然量出来的那个点不是窗口里的那个点。
         cls.pixel, cls.size = pick_pixel("windows", profile=NO_WORLD)
         cls.ops = ["open-model:" + PICK_MODEL, "open-motion:" + PICK_MOTION,
                    "pick:%d,%d" % cls.pixel]
@@ -587,11 +557,6 @@ class WindowShotTest(ProbeCase):
 
 class FailurePathTest(ProbeCase):
     def test_picking_without_a_session_is_refused_by_name(self):
-        #   视口里点一下现在也是**算子**（pick）：于是它"没有会话"那句拒绝是那**一句**（票 10/11 把它
-        #   收到一处：operators/registry.cpp 的 missing_context_reason），不再是会话实现里那句
-        #   "there is no session yet ..."（同一个变化 test_65 的 toggle_physics 那一臂也写着）。判据不抄
-        #   整句，只钉三个稳定读数：是谁的拒绝（op 名与 command）、缺的是哪一样（"carries no scene"）、
-        #   以及它说的"没有会话可动"这件事本身。
         proc = run_probe("pick:10,10")
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
@@ -615,7 +580,6 @@ class FailurePathTest(ProbeCase):
         self.assertEqual((px["picking_w"], px["picking_h"]), ("0", "0"), px["raw"])
 
     def test_the_shot_without_a_script_is_refused_by_name(self):
-        #   截图是**这条入口的一个参数**（--shot），不是模式开关：不给 op 就没东西可跑 ⇒ 点名拒绝。
         alone = tmp_path("alone.png")
         proc = run_gui("window_probe", "--shot", alone)
         blob = text_of(proc)
@@ -650,8 +614,6 @@ class ContractTest(ProbeCase):
             match = ACTION_LINE.match(line.strip())
             if match:
                 found[match.group("name")] = line.strip()
-        #   20 = 16 + 票 02 加的那两条预览格子的动作（导出预览 / 实时预览）+ 票 05 加的重置物理
-        #   + 票 06 把"导入"拆成两项（导入 PMX 模型 / 导入 VMD 动作）。
         self.assertEqual(len(found), 20, sorted(found))
         self.assertIn("mmdm_action_view_align_camera", found, sorted(found))
         self.assertIn("mmdm_action_view_physics", found, sorted(found))
@@ -659,12 +621,9 @@ class ContractTest(ProbeCase):
         self.assertIn("mmdm_action_export_baked_vmd", found, sorted(found))
 
     def test_the_entry_help_names_the_shot_and_says_it_is_not_a_judgement(self):
-        #   截图是内部入口 window_probe 的一个参数：它出现在**那一个入口**的参数表里，并明说不是判据；
-        #   --help 的入口清单里没有这一条（内部入口唯一的语义就是不进清单）。
         proc = run_gui("--help", "window_probe")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
-        #   这一页先证明自己成形：短读在那一步具名抛出，于是下面那一句「不在」不会因为少读了字节而变绿。
         page = entry_page_text(proc, "window_probe")
         for word in ("--shot", "not a judgement"):
             self.assertIn(word, page, blob)

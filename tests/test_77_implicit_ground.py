@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""隐式地面：世界里有、资产里没有（T77 拆出的一族）。
-
-地面必须被**点名**（报告与日志里看得见那一份不是任何资产的一部分）、必须真的接住球
-（六个合成场景每个都判），并且真资产在整段动作里不许掉到 y<0 以下。
-"""
 import json
 import math
 import os
@@ -29,40 +24,22 @@ from physics_invariants_support import (TMP,
                                         cli_exe,
                                         real_asset_scene)
 
-# ------------------------------------------------------------------ 判据：隐式地面（世界里有、资产里没有）
+# 真资产是 policy 模型 miku.pmx + 一次性现场动作 bow.vmd：定位与缺件时的 skip 口径落在 test_76_physics_hang.py 的 require_scene()
 
-#: 世界建起来的时候就有**一个**地面：y = 0 的静态平面（参考实现 .dsh/vendor/saba/.../MMDPhysics.cpp:84-98）。
-#: 它不在任何 PMX 里、不属于任何实例、也不在 profile 里 —— 所以它必须**被点名**（否则读报告的人看到
-#: 「刚体停在半空中 / 没掉下去」就找不到出处），而且它必须真的接得住：参考实现把它登记成「不参与
-#: group/mask 过滤」。那条豁免在我们这边**是必需的**，不是抄来的仪式：合成场景 collision-demo 的两个球
-#: 掩码 0x0002（只与 group 1 碰），而地面按 Bullet 给静态体的默认拿到 group=StaticFilter(2)、
-#: mask=AllFilter^StaticFilter（第 1 位被清掉）—— 照 PMX 那套双向判定，「球 ↔ 地面」这一对本来**不会**碰
-#: （球的 group 也是 2）。谁把豁免去掉，这两个球立刻掉穿：改动前 / 去豁免实测 p1.y = -6181.411620。
-GROUND_SCENE = "collision-demo"          # 掩码把地面排除的那两个球（唯一能分辨「豁免在不在」的合成场景）
+
+# 世界自带的 y=0 静态地面不参与 group/mask 过滤（参考实现 MMDPhysics.cpp:84-98）；去掉豁免实测 p1.y = -6181.411620。
+GROUND_SCENE = "collision-demo"
 GROUND_SCENES = ("three-modes", "clamp", "extremes", "chain-clean", "pendulum-static", "collision-demo")
-GROUND_FRAMES = 240                      # 与字节墙同一段（不是新造的一段）
-BALL_REST_HEIGHT = 0.2                   # 球的**形状半径**：physics_probe_scenes.cpp 的 make_body(..., Vec3{0.2f,
-                                         # 0, 0}, ...) —— 期望值是场景自己写死的那个半径，不是物理算出来的
-#: ε 的量级与理由（判「掉穿」，不判「接触解算的第几位」）：
-#:   * 今天实测的最坏值是 **+0.2**（= 球半径；静止刚体正正停在半径高度上，穿透是 0），所以 -ε 这一侧本来
-#:     就没有"实测值剩下的余量"可依；
-#:   * 0.05 单位 ≈ 4 毫米（MMD 里约 8 厘米/单位），是**一次 60Hz 自由落体的位移**（profile stable 的重力
-#:     98 单位/秒²、dt = 1/(30*2) ⇒ 0.0136）的 3.7 倍：一个刚体在「被接住的那一步」最多沉下这么多；
-#:   * 它同时是最矮的刚体（球半径 0.2）的四分之一 —— 而掉穿是这个数的几十倍（collision-demo 实测 240 帧
-#:     沉 6181 个单位），所以这条闸门分得开「接触解算」与「没有地面」。
+GROUND_FRAMES = 240
+BALL_REST_HEIGHT = 0.2                   # 球的形状半径 0.2 是场景里写死的那个数，不是物理算出来的。# ε = 0.05 单位 ≈ 4 毫米，是一次 60Hz 自由落体位移（0.0136）的 3.7 倍；实测最坏 +0.2，掉穿是几千单位。
 GROUND_EPS = 0.05
-GROUND_BAND = 1.0                        # 「真的被地面接过」的带宽：min y <= 1.0 才算「下来过」
+GROUND_BAND = 1.0
 GROUND_REAL_FRAMES = 300
 GROUND_RED_ARM_Y = -1.0
 NO_GROUND_ENV = "MMDM_PHYSICS_NO_GROUND"
 
 
 def ground_probe(tag, scene=None, model=None, frames=GROUND_FRAMES, no_ground=False):
-    """跑一次 physics_probe（合成场景或真资产）并把 (proc, --output 的 JSON) 交回。
-
-    no_ground=True 时把反证开关（$MMDM_PHYSICS_NO_GROUND=1）只交给这一次子进程：世界真的会少一个 body，
-    而且它自己点名（见那条 WARN 与 implicit_ground.present=false）。
-    """
     os.makedirs(TMP, exist_ok=True)
     path = os.path.join(TMP, "ground-" + tag + ".json")
     if os.path.isfile(path):
@@ -83,41 +60,21 @@ def ground_probe(tag, scene=None, model=None, frames=GROUND_FRAMES, no_ground=Fa
 
 
 def body_ys(data):
-    """每个刚体的 y 轨迹：按 rigid_bodies 的下标对齐 frames[i].bodies[j]。"""
     return [[frame["bodies"][j][1] for frame in data["frames"] if j < len(frame["bodies"])]
             for j in range(len(data["rigid_bodies"]))]
 
 
 def dynamic_indices(data):
-    """模式 1/2（physics / physics-and-bone）的刚体下标：只有它们会被重力推着走。"""
     return [j for j, body in enumerate(data["rigid_bodies"]) if body["mode"] in ("physics", "physics-and-bone")]
 
 
 def plain_filter_blocks(ground, body, group):
-    """照 PMX 那套**双向** group/mask 判定，这一对本来会不会碰（False = 本来不碰）。
-
-    与 Bullet 的 btHashedOverlappingPairCache::needsBroadphaseCollision 同形：
-    (组0 & 掩码1) != 0 且 (组1 & 掩码0) != 0。地面的那两个数按 Bullet 的写法可能是负的短整数
-    （AllFilter 那一支），Python 的位运算与 C++ 的两补数语义一致，所以这里直接算。
-    """
+    """判法同 Bullet 的 needsBroadphaseCollision：(组0 & 掩码1) != 0 且 (组1 & 掩码0) != 0；AllFilter 可能是负的短整数。"""
     return bool(ground["collision_group"] & body["collision_mask"]) and \
         bool(group & ground["collision_mask"])
 
 
 class TheImplicitGroundIsNamedAndCatchesTest(unittest.TestCase):
-    """判据 ：世界里的那个隐式地面 —— 被点名（机读 + 审计正文两侧）+ 真的接得住 + 会停。
-
-    四条（会红的那一面都在同一棵树里）：
-      1. **被点名**：--output 的 implicit_ground 说有一个、平面是 y=0、豁免装上了；审计正文里那行也这么
-         说；而且它**不在** rigid_bodies 里（那里恰好是各实例 rigid_body_count 之和）—— 这正是「隐式」
-         这个词要表达的东西：世界里有、任何资产里都没有。
-      2. **会停 / 不许穿透**（合成，掩码排除地面那两个球）：从 y=1 落到半径高度就不动了，任何一帧都
-         不低于 -ε。前置那半条（照 PMX 判定本来碰不到地面）让「是豁免接住的」这句话在同一次运行里成立。
-      3. **红臂**（同一读数、同一棵树里可复现）：$MMDM_PHYSICS_NO_GROUND=1 那一跑必须把上面的读数变红，
-         并自己点名。
-      4. **长跑**：六个合成场景 × 240 帧，任何模式 1/2 刚体 y >= -ε，而且至少有几个场景里真的有过
-         「被地面接过」的刚体（否则这条闸门是空转的）。
-    """
 
     @classmethod
     def setUpClass(cls):
@@ -168,8 +125,7 @@ class TheImplicitGroundIsNamedAndCatchesTest(unittest.TestCase):
                             [(body["collision_group"], body["collision_mask"]) for body in data["rigid_bodies"]]))
         for j in range(len(ys)):
             self.assertIn(modes[j], ("physics", "physics-and-bone"), modes[j])
-            # 前置那半条：它必须真的掉下来过。取的是**种世界时**的初始 y（预滚之前），不是第一帧 ——
-            # profile stable 的预滚 20+200 步会把"落地"这件事整个做完，第一帧看到的就是停稳的样子。
+            # 取的是种世界时的初始 y 而不是第一帧：预滚 20+200 步已经把落地做完。
             seeded = data["rigid_bodies"][j]["initial_position"][1]
             self.assertGreater(seeded - min(ys[j]), 0.5,
                                "rigid body #%d never actually fell (this criterion spins on nothing):初始 y=%.6f min=%.6f"
@@ -229,12 +185,7 @@ class TheImplicitGroundIsNamedAndCatchesTest(unittest.TestCase):
 
 
 class TheRealAssetNeverDropsBelowThePlaneTest(unittest.TestCase):
-    """判据 ：真资产（Tda 式ミク）不带动画跑 300 帧 —— 任何模式 1/2 刚体都不许沉到 y=0 平面以下。
-
-    为什么这条在真资产上**非空转**：这个模型的尾巴（しっぽ１１/１２/１３）在静置姿态下会垂到 y < 0
-    （改动前实测 min y = -1.618061），所以「有没有地面」在这条读数上是 1.6 个单位的差别 —— 不是第几位
-    小数。同一条读数在反证开关那一跑上必须回到 -1 以下（红臂，同一棵树里跑）。
-    """
+    """这个模型的尾巴（しっぽ１１/１２/１３）静置时会垂到 y<0（改动前实测 min y = -1.618061）。"""
 
     @classmethod
     def setUpClass(cls):
@@ -277,12 +228,6 @@ class TheRealAssetNeverDropsBelowThePlaneTest(unittest.TestCase):
 
 
 def require_real_scene():
-    """真资产那一对（policy 模型 .dsh/tda/miku.pmx + 一次性现场动作 .dsh/tmp/bow.vmd）。
-
-    定位 / 身份 / skip 口径的**唯一实现**是 tests/test_76_physics_hang.py 的 require_scene()
-    （policy 资产缺 = 红 + 取回途径；一次性现场文件缺 = 响亮 skip）—— 这里不重抄候选表。
-    只补一句：**在本模块里**这条 skip 为什么不会把判据变静音。
-    """
     try:
         return real_asset_scene()
     except unittest.SkipTest as skip:

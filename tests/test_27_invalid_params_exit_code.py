@@ -168,16 +168,6 @@ class PythonRefusalExpressionTest(unittest.TestCase):
 HELP_CWD = os.path.join(TMP, "help-empty-cwd")
 SENTINEL_FLAG = "zzz_not_a_parameter"
 
-#: 算子的名字是兼容性承诺：这份清单就是注册表里那 48 个（含没有参数的 version）。
-#: 它判的是「注册表里有哪些名字」与「每个名字都可被调用」—— 不是「帮助里列了哪些」：
-#: 「内部」入口不进**全局**那份清单（它照样可被调用，--help <它> 照样给完整参数表），
-#: 所以哪几个是内部的由注册表自己的报告（--api-json）说，不在这里手抄第二份名单（抄了就会漂）。
-#: 会话上那一族动作也在这一份里（它们的名字与参数的**声明**住在算子层的声明表里，
-#: tests/test_124 对着机读出口逐行判它），四条点名读数（appearance / digest / evidence / state）
-#: 同样在：那一族**统一是算子**，这一份判的是它们真的进了注册表、真的可被调用。
-#: 要**真窗口**的那两条（window / screenshot）**不在**这一份里：它们由界面层自己那份清单声明，
-#: 而这个程序（命令行那一版）链的是空的那一份 —— 它们在它里面根本不存在（两个前端报的算子表相差的
-#: 正好是它们，由 tests/test_124 判）。
 OPERATOR_NAMES = (
     "abc_selftest", "appearance", "bake", "beat_schedule", "camera_dump", "collapse", "content_digest", "digest",
     "dump_bones", "edit_pose", "eval_probe", "evidence", "export_abc", "export_baked_vmd",
@@ -191,7 +181,6 @@ OPERATOR_NAMES = (
     "viewport_dump",
 )
 
-#: 内部入口跑一次要的那些参数（一份自检算子的实参）：判据要能调它 ⇒ 它必须真的跑得起来。
 PROBE_MODEL = os.path.join(FIXTURES, "single-leg-ik.pmx")
 PROBE_MOTION = os.path.join(FIXTURES, "single-leg-ik.vmd")
 PROBE_CHAIN = "左足ＩＫ"
@@ -203,11 +192,6 @@ PROBE_DIR_KEYS = ("pre_graph", "invoke_graph", "execute_graph")
 
 
 def internal_invocation(name, out):
-    """一个内部入口跑一次的那一份实参 + 它那一跑必须说出的那一条。**一个入口一行**：
-
-    漏登记一个内部入口 = KeyError ⇒ 「内部入口照样可被调用」这条判据不会悄悄滑过一条新登记
-    （名字集合那一半读注册表自己，实参那一半只能逐个点名 —— 参数不是同一个形状）。
-    """
     if name == "ik_takeover_probe":
         argv = ["--model", PROBE_MODEL, "--motion", PROBE_MOTION, "--chain", PROBE_CHAIN,
                 "--frame", PROBE_ON_FRAME, "--off_frame", PROBE_OFF_FRAME,
@@ -216,20 +200,16 @@ def internal_invocation(name, out):
                 "--execute_graph", os.path.join(out, "execute.ikgraph")]
         return argv, "%d/%d checks passed" % (PROBE_CHECKS, PROBE_CHECKS)
     if name == "beat_schedule":
-        # 纯算式的那条小读数：两个整数，什么都不写盘。
         return ["--anchor_ns", "0", "--ordinals", "30"], "[OK] beat schedule:"
     if name == "timeline_dump":
-        # 时间轴那条读数：一份真夹具上的一次请求，产物落在判据自己的 scratch 里。
         return (["--output", os.path.join(out, "timeline-dump.json"), "--model", PROBE_MODEL,
                  "--motion", PROBE_MOTION, "--scrub", "0"],
                 "[OK] timeline dump: wrote")
     if name == "viewport_dump":
-        # 视口那条读数：同一份夹具的一份场景，产物（那份 JSON）落在判据自己的 scratch 里。
         return (["--output", os.path.join(out, "viewport-dump.json"), "--model", PROBE_MODEL,
                  "--print-vertices", "1"],
                 "[OK] viewport dump: wrote")
     if name == "gizmo_dump":
-        # 手柄那条读数：一份真夹具上的一次拾取，产物落在判据自己的 scratch 里。
         return (["--output", os.path.join(out, "gizmo-dump.json"), "--model", PROBE_MODEL,
                  "--motion", PROBE_MOTION, "--op", "pick:640,300"],
                 "[OK] gizmo dump: wrote")
@@ -238,7 +218,6 @@ def internal_invocation(name, out):
 
 
 def registry_exit():
-    """注册表自己的机器可读报告（它说哪些名字可见、哪些是内部的）。"""
     proc = run_mmdm("--api-json")
     if proc.returncode != 0:
         raise AssertionError("--api-json does not run (rc=%d): %s" % (proc.returncode, text_of(proc)))
@@ -246,7 +225,6 @@ def registry_exit():
 
 
 def declared_visibility():
-    """(内部的那几个, 可见的那几个) —— 期望值来自注册表自己的报告。"""
     operators = registry_exit()["operators"]
     internal = sorted(entry["name"] for entry in operators if not entry["visible"])
     visible = sorted(entry["name"] for entry in operators if entry["visible"])
@@ -266,27 +244,11 @@ def global_help_operators(text):
     return names
 
 
-#: 一行参数行的那几格（名字之后）：`<value>`|(flag) / required|optional。
-#: 两档都读得回来，因为**两种**参数表都用这把尺子：命令行那张算子参数表这一版每一行都写 `<value>`
-#: （每条参数都收一个值，开关型的值是 on / off），而窗口那条命令行的**入口参数表**里真的还有不带值的
-#: 旗标（src/gui/entries.h 那一格是入口自己的）。"命令行那张表一节 (flag) 都没有"由
-#: value_cell_problems 判，不是靠把这一格窄掉（窄掉了入口那几张页就读不成了）。
 HELP_ROW_CELLS = ("<value>", "(flag)")
 HELP_ROW_MODES = ("required", "optional")
 
 
 def help_param_rows(text):
-    """`params:` 那一段逐行读 -> `(表, 读不懂的那几行)`。
-
-    表与 help_param_table **同形**（那一条是它唯一的表面，读它的人一个都不用改）；多出来的那一格
-    是这一份读数**自己**的形状事实：以 `--` 开头、却切不出上面那几格的行。一次被截在行中间的
-    读数留下的就是这种行，而它以前会被静默丢掉 —— 于是判据拿一份**少了行**的表去对账，说产品
-    没渲染那个参数。
-
-    谁读它：tests/api_json_support.py（test_84* 那一族与 test_132 共用的那份成形检查，那里的
-    `help_reading`）；help_param_table 自己（它是这个函数的第一格）；四个 test_84 模块只 import
-    那一份表，不读这一格。
-    """
     table, unreadable, seen = {}, [], False
     for line in text.splitlines():
         if line.strip() == "params:":
@@ -305,16 +267,10 @@ def help_param_rows(text):
 
 
 def help_param_table(text):
-    """一条算子的帮助里那张参数表（**表面不变**：形状与从前逐字相同）。"""
     return help_param_rows(text)[0]
 
 
 def value_cell_problems(pages):
-    """每一条参数行都写 `<value>` —— 这一版**每条参数都收一个值**（开关型的值是 on / off）。
-
-    pages = {名字: 那一页 `--help` 的原文}。射程：只判命令行那张算子参数表（入口那几张页里还有
-    不带值的旗标，判它们的是入口那一族）。空集必须红：一行都没读回来时这一条没有射程。
-    """
     problems, rows = [], 0
     for name in sorted(pages):
         table, unreadable = help_param_rows(pages[name])
@@ -345,11 +301,6 @@ def flags_in(text):
 
 
 def usage_flags(text, program="mmdm"):
-    """用法行（行首是那个程序名的那一行）里那一串 flag。
-
-    `program` 只挑**哪一行**是用法行：命令行那个程序的用法行起头是 `mmdm`，窗口那个程序的是
-    `mmdm_gui`（两份帮助是同一个形状，所以读它们的那把尺子也只有这一把）。
-    """
     for line in text.splitlines():
         if line.strip().startswith(program + " "):
             return flags_in(line)
@@ -357,7 +308,6 @@ def usage_flags(text, program="mmdm"):
 
 
 class HelpSurfaceTest(unittest.TestCase):
-    """CLI 侧的两类帮助判据：无副作用、参数名集合（措辞不判）。"""
 
     @classmethod
     def setUpClass(cls):
@@ -383,7 +333,6 @@ class HelpSurfaceTest(unittest.TestCase):
         self.assertIn("unknown operator", text_of(proc))
 
     def test_the_global_help_lists_every_visible_operator_and_no_internal_one(self):
-        """全局清单 == 注册表声明的**可见**集合（两向）；内部的那些一条都不许出现在里面。"""
         work = self.empty_help_cwd()
         proc = run_mmdm("--help", cwd=work)
         self.assertEqual(proc.returncode, 0, text_of(proc))
@@ -403,7 +352,6 @@ class HelpSurfaceTest(unittest.TestCase):
                          "the global help has per-parameter lines: %s" % proc.stdout)
 
     def test_an_internal_entry_is_not_listed_yet_still_callable_and_documented(self):
-        """「内部」的唯一语义：不进全局清单，仅此而已 —— --help <它> 照样给完整参数表，它也照样跑得起来。"""
         work = self.empty_help_cwd()
         internal, _visible = declared_visibility()
         self.assertTrue(internal, "the registry says there is no internal entry => this one has nothing to judge")
@@ -444,9 +392,6 @@ class HelpSurfaceTest(unittest.TestCase):
                                  "the parameter table of %s and the usage line are not the same set: %s" % (name, helped.stdout))
                 argv = [name]
                 for param in sorted(table):
-                    #   这一版**每条**参数都收一个值（开关型的值是 on / off，而 "1" 是它的一个拼法），
-                    #   所以每一行都配一个值 —— 这条判据要读的是**最后那一个假名字**的拒绝，而那条
-                    #   拒绝排在值那一格的形状之前（闸按"拼错的参数名 -> 必填 -> 每一格的形状"问）。
                     argv += ["--" + param, "1"]
                 argv += ["--" + SENTINEL_FLAG, "1"]
                 proc = run_mmdm(*argv, cwd=work)
@@ -473,12 +418,6 @@ class HelpSurfaceTest(unittest.TestCase):
                               "%s has to refuse --%s by name: %s" % (name, flag, text_of(proc)))
 
     def test_every_parameter_row_of_the_operator_help_takes_a_value(self):
-        """这一版**每条**参数都收一个值 ⇒ 命令行那张参数表里每一行都写 `<value>`。
-
-        射程：只判命令行那张算子参数表（窗口那条命令行的**入口参数表**里真的还有不带值的旗标，
-        那一格是入口自己的，判它的是入口那一族判据）。这一条是"收不收值"那一格删掉之后留下的
-        **替代事实**：它恒真这件事不再由一格声明说，而由"每一行都写着它"说。
-        """
         work = self.empty_help_cwd()
         pages = {}
         for name in OPERATOR_NAMES:
@@ -487,7 +426,6 @@ class HelpSurfaceTest(unittest.TestCase):
             pages[name] = helped.stdout
         problems = value_cell_problems(pages)
         self.assertEqual(problems, [], "\n".join(problems))
-        #   反证一（纯函数那一层）：把某一页某一行的那一格换成 "(flag)" ⇒ 必须红并点名那个参数。
         name = sorted(pages)[0]
         table, unreadable = help_param_rows(pages[name])
         self.assertEqual(unreadable, [], "the page of %s has unreadable rows: %r" % (name, unreadable))
@@ -505,7 +443,6 @@ class HelpSurfaceTest(unittest.TestCase):
         problems = value_cell_problems(doctored)
         self.assertTrue(problems, "a row rendered as a flag stayed green")
         self.assertIn(param, " ".join(problems))
-        #   反证二：一页都没有（空集）⇒ 必须红（不然这一条在没读到东西时也是绿的）。
         self.assertTrue(value_cell_problems({}), "an empty set of pages stayed green => no range at all")
 
     def test_the_three_writings_of_one_operator_help_are_the_same_bytes(self):
@@ -640,7 +577,6 @@ class StructureTest(unittest.TestCase):
                          "the CLI front end must not assemble that text itself any more (translating it into the rc and the output is enough)")
 
     def test_every_refusal_of_the_python_front_end_is_the_same_expression(self):
-        #   那四个类与那四个 raise 点住同一份里（模块那一面：kRefusalTypes 与两个可调用）。
         text = self.read("src/cli/embedded_python_module.cpp")
         refusals = ("raise_refusal(g_unknown_operator_error, name, result);",
                     "raise_refusal(g_invalid_params_error, name, result);",
@@ -651,7 +587,6 @@ class StructureTest(unittest.TestCase):
         for name in ("class FlagScopeError(RuntimeError):", "class InvalidParamsError(KeyError):",
                      "class UnknownOperatorError(KeyError):", "class ContextRefusedError(RuntimeError):"):
             self.assertIn(name, text, "the definitions of the refusal classes have to be in the embedded Python front end: %s" % name)
-        # 四种拒绝 = 四条类定义 = 四个 rc=2（多一种拒绝而少一个类，或反过来，都红）。
         self.assertEqual(text.count("exit_code = 2"), len(refusals),
                          "the code of every kind of refusal must be the same number (rc=2)")
 
