@@ -294,6 +294,14 @@ class UncaughtRefusalExitCodeTest(unittest.TestCase):
         self.assertIn("ValueError", proc.stderr)
 
 
+# 这里只剩判形状的那一半：那张表在哪个目录里、旧的那一份还在不在。文件在不在、目录里有什么，不是读源码
+# （ADR-0045 划的射程）。删掉的三条读源码文本的判据与它们原来拦的事：
+# * 前端不再按算子名查那张表 —— 它拦的是「CLI 自己再写一份按名字分派」，于是新加一条受管的算子会被漏掉。
+#   现在由 CliAndPythonAgreeTest 判：report / bake / dump_bones / physics_probe 四条各自在 CLI 上被拒
+#   （rc=2、点名那个旗），且与 Python 侧的拒绝逐字相同；漏掉一条就红在那一条上。
+# * 每条受管的算子在自己的实现里声明 rules_of_the_way —— 同上，四条拒绝的读数就是「它真的声明了」的证据。
+# * physics_selftest 故意什么都不声明 —— 由 PositiveControlTest 里那条判：--substeps 2 + --profile builtin
+#   给一条 [WARN] --profile ... NO effect、rc=0、且不携带 exit_code。
 class TableLocationTest(unittest.TestCase):
     #  这一格判的是「那份表住哪儿」：哪几个路径在、哪几个不在。文件清单不是读源码，所以留着。
     def test_the_scope_table_lives_in_mmdm_core_and_nowhere_else(self):
@@ -303,7 +311,6 @@ class TableLocationTest(unittest.TestCase):
             self.assertFalse(os.path.isfile(os.path.join(ROOT, path)),
                              "%s must already have been moved away: two lists that can drift apart are exactly what this rule exists to eliminate" % path)
 
-
 #  这一格判不了的事（2026-10，判据不读源码之后）：这里原来读三处源码文本，判两件事 ——
 #  「CLI 不再按算子名去查那张表、而是走唯一的 call_operator」与「四个受管的算子各自声明自己的
 #  旗标作用域、physics_selftest 偏偏不声明」。它们拦的是「某个算子的旗标作用域悄悄没了，于是它
@@ -312,7 +319,6 @@ class TableLocationTest(unittest.TestCase):
 #  里 physics_selftest 的 --profile 仍然是 rc=0 的具名警告。删掉的是「源码里那行赋值还在不在」这一半：
 #  一个算子没有声明作用域、而它的旗标恰好合规矩时，运行期与文本扫描都看不见 —— 那一半从来没有被
 #  这条判据真正拦过，它拦的是「声明那行被删了」，而那件事今天的四个拒绝用例已经拦住了。
-
 
 
 # off 那一半的期望值取自出口，这里不再手抄一份名单

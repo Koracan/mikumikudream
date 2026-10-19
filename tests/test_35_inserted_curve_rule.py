@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 import os
-import re
 import struct
 import subprocess
 import sys
@@ -14,25 +13,13 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
-EVAL_SRC = os.path.join(ROOT, "src", "eval")
 WORK = tmp_root.tmp_dir("t35-curve-rule")
 
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "content-rich.pmx")
 SOURCE = os.path.join(FIXTURES, "content-rich.vmd")
 
-RULE_HOME = "vmd_draft.h"
-RULE_IMPL = "vmd_draft.cpp"
-CALL_SITES = ("collapse_operator.cpp", "motion_edit.cpp")
-CENSUS_FILES = (RULE_HOME, RULE_IMPL) + CALL_SITES
-
 DEFAULT_CURVES = ((20, 20, 107, 107), (20, 20, 107, 107), (20, 20, 107, 107), (20, 20, 107, 107))
-DEFAULT_LITERAL = re.compile(r"20\s*,\s*20\s*,\s*107\s*,\s*107")
-
-
-def read_text(path):
-    with open(path, "r", encoding="utf-8") as handle:
-        return handle.read()
 
 
 def read_bytes(path):
@@ -75,46 +62,11 @@ def canonical_curve_block(curves):
     return bytes(v for row in rows for v in row)
 
 
-class OneImplementationCensusTest(unittest.TestCase):
-    def test_both_call_sites_call_the_one_function(self):
-        for name in CALL_SITES:
-            text = read_text(os.path.join(EVAL_SRC, name))
-            hits = text.count("inserted_key_curves(")
-            self.assertEqual(hits, 1,
-                             "%s calls inserted_key_curves() %d times (it should be exactly 1): "
-                             "the inserted-key-curve rule has exactly one home, src/eval/%s; do not compute it at the call site" % (name, hits, RULE_HOME))
-            print("T35 CENSUS: %-22s calls inserted_key_curves() exactly once" % name)
-
-    def test_neither_call_site_reimplements_the_rule(self):
-        banned = {
-            "collapse_operator.cpp": ["source->curve[channel]", "io::VmdBezier{}"],
-            "motion_edit.cpp": ["source->ix", "source->irotation", "key.ix = "],
-        }
-        for name, patterns in banned.items():
-            text = read_text(os.path.join(EVAL_SRC, name))
-            for pattern in patterns:
-                self.assertNotIn(pattern, text,
-                                 "'%s' shows up in %s again (the old inlined implementation) => the rule was copied back: "
-                                 "change inserted_key_curves in src/eval/%s instead" % (name, pattern, RULE_HOME))
-            print("T35 CENSUS: %-22s has no inlined copy of the rule" % name)
-
-    def test_the_default_curve_literal_lives_in_exactly_one_file(self):
-        found = {}
-        for name in CENSUS_FILES:
-            hits = len(DEFAULT_LITERAL.findall(read_text(os.path.join(EVAL_SRC, name))))
-            if hits:
-                found[name] = hits
-        self.assertTrue(found, "not a single default curve (20,20,107,107) in %s? the rule has lost its home" % (CENSUS_FILES,))
-        self.assertEqual(sorted(found), [RULE_HOME],
-                         "the default curve literal is scattered over several places: %s => leave exactly one copy in %s (the member "
-                         "initialisers of io::VmdBezier/InterpolationCurve are **type** defaults, not this rule, and are out "
-                         "of scope for this census)" % (found, RULE_HOME))
-        self.assertIn("return kDefaultInsertedKeyCurves;", read_text(os.path.join(EVAL_SRC, RULE_HOME)),
-                      "the rule has no branch that goes back to the default curve (was the return of inserted_key_curves changed?)")
-        print("T35 CENSUS: default curve literal only in %s (%d hit(s)); the rule still returns it"
-              % (RULE_HOME, found[RULE_HOME]))
-
-
+# 删掉的判据（原来在 src/eval 的四份文件里数记号：inserted_key_curves() 调了几次、默认曲线字面量
+# 20,20,107,107 出现在哪几份、旧的内联写法有没有被抄回来）。它判不了什么：谁调了哪个函数、哪个字面量写
+# 在哪份文件里，是源码文本的形状，判据不许读源码（ADR-0045）。它原来拦的那件事——两个调用点各算一份插入
+# 曲线、于是同一个键拿到两条曲线——由下面这条用例判：折叠与编辑各产出一份 VMD，同一个键的插值块按字节
+# 逐位比，两者不同即红并点名是哪一条。
 class BothCallSitesAgreeTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

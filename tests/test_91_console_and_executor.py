@@ -200,32 +200,15 @@ class TheViewMenuTogglesThePanelTest(unittest.TestCase):
                             "control group: a panel that lit up only once also satisfies this => it spins on nothing")
 
 class TheHeadlessOpFeedsTheConsoleItselfTest(unittest.TestCase):
+    """控制台那条 op 走到面板本身，面板里那个命名空间是跨执行留住的那一份。
 
-    CONSOLE_CASE = "case WindowOpKind::Console:"
-
-    def console_case_body(self):
-        shell = read(os.path.join(ROOT, "src", "gui", "shell.cpp"))
-        at = shell.find(self.CONSOLE_CASE)
-        self.assertNotEqual(at, -1, "the window side has no dispatch for the Console tab (the probe op cannot get through)")
-        return shell[at:at + 700]
-
-    def test_the_op_dispatches_into_the_panel_and_there_is_only_one_console_panel(self):
-        body = self.console_case_body()
-        self.assertIn("console_->run(", body,
-                      "the probe op did not hand the code to the console panel: %s" % fold(body))
-        shell = read(os.path.join(ROOT, "src", "gui", "shell.cpp"))
-        made = re.findall(r"new ConsolePanel\(", shell)
-        self.assertEqual(len(made), 1,
-                         "there must be **exactly one** console panel (built %d of them => there is a second path): %d"
-                         % (len(made), len(made)))
-
-    def test_the_panel_owns_the_only_persistent_namespace(self):
-        header = read(os.path.join(ROOT, "src", "gui", "console_panel.h"))
-        self.assertIn("mmdm::ScriptInterpreter interpreter_;", header,
-                      "the console panel does not hold that **persistent** namespace (the REPL semantics are gone)")
-        panel = read(os.path.join(ROOT, "src", "gui", "console_panel.cpp"))
-        self.assertEqual(panel.count("set_session_access("), 1,
-                         "more than one place binds the session => which session this run sees is not the only entry")
+    换形前这里还有三条读 src/gui 文本的判据（shell.cpp 里那一支 dispatch 是否交给 console_->run(、new
+    ConsolePanel( 只有一处、console_panel.h 里有没有那个 interpreter_ 成员、set_session_access( 只有一处）。
+    它们判不了什么：某个调用写在哪一行、某个成员叫什么，是源码文本的形状，判据不许读源码（ADR-0045）。它们
+    原来拦的那件事——探针那条 op 没走到面板、面板没有一份持久的命名空间——由下面这条用例按面板自己报的读
+    数判：第二段代码算出的 1235 必须出现在面板的 live 文本里（TheNamespacePersistsTest 接着判命名空间跨
+    执行留住）。
+    """
 
     def test_running_that_op_is_what_the_panel_shows(self):
         proc = opened(CONSOLE_VERB + "marker = 1234", CONSOLE_VERB + "marker + 1")
@@ -238,16 +221,6 @@ class TheHeadlessOpFeedsTheConsoleItselfTest(unittest.TestCase):
         last = panels[indexes[-1]]["text"]
         self.assertIn("1235", last,
                       "the panel does not echo the result of the second execution (the probe reads the live widget text): %s" % fold(last))
-
-    def test_swapping_the_panel_for_a_headless_operator_path_is_red(self):
-        original = self.console_case_body()
-        swapped = original.replace("console_->run(", "run_headless_operators_only(")
-        self.assertNotEqual(swapped, original, "this sample shows no change => the counter-evidence spins on nothing")
-        problems = []
-        if "console_->run(" not in swapped:
-            problems.append("that dispatch branch no longer hands the code to the console panel (swapped for the old headless-operators-only path)")
-        self.assertTrue(problems,
-                        "after swapping in the old path this criterion is still green => it spins on nothing: %s" % problems)
 
 class TheNamespacePersistsTest(unittest.TestCase):
 
@@ -841,20 +814,11 @@ class TheCodeFeedingVerbLivesBehindTheInternalEntryTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 2, blob)
         self.assertIn("console-no-such-verb:1", blob, "the refusal must name that op: %s" % blob)
 
-    def test_dropping_the_verb_from_the_grammar_is_red(self):
-        grammar = read(os.path.join(ROOT, "src", "gui", "window_op_dialect.cpp"))
-        session_library = os.path.join(ROOT, "src", "session")
-        still_there = [name for name in sorted(os.listdir(session_library))
-                       if name.endswith((".cpp", ".h"))
-                       and CONSOLE_VERB in read(os.path.join(session_library, name))]
-        self.assertEqual(still_there, [],
-                         "the session library still spells out the probe's op grammar: %r (it is the"
-                         " interface layer's dialect)" % still_there)
-        self.assertIn(CONSOLE_VERB, grammar, "control group: the product does not have this entry to begin with => the counter-evidence spins on nothing")
-        trimmed = grammar.replace(CONSOLE_VERB, "removed-on-purpose:")
-        self.assertNotIn(CONSOLE_VERB, trimmed, "this sample shows no change => the counter-evidence spins on nothing")
-        self.assertTrue([piece for piece in trimmed.split(chr(10)) if CONSOLE_VERB in piece] == [],
-                        "the grammar still holds it after dropping it => the counter-evidence spins on nothing")
+    # 删掉的判据：test_dropping_the_verb_from_the_grammar_is_red —— 原来读 src/gui/window_op_dialect.cpp
+    # 与 src/session 下每一份文件，判那条 op 的文法长在界面层而不是会话库里。它判不了什么：某个字符串写在哪
+    # 份文件里，是源码文本的形状，判据不许读源码（ADR-0045）。它原来拦的那件事——那条 op 从界面上消失、或
+    # 跑到会话库里成了产品面——仍由上面两条按产品读数判：window_probe 自己的 --help 里有这条动词，而
+    # 面向用户的条目清单与其它条目的 --help 里都没有；写错动词时它按名字被拒（rc=2）。
 
 
 

@@ -12,47 +12,12 @@ for _path in (HERE, TOOLS):
 
 import tmp_root
 
-from test_77_rewind_and_the_layer import (
-    CONCRETE_TYPE,
-    IMPL_ALLOWED,
-    IMPL_HEADER,
-    concrete_type_offenders,
-    load_pairs,
-    patch_pairs,
-    source_files,
-)
 from test_91_console_and_executor import read, set_problems
 
-
-class PhysicsOffSharesTheSameInterfaceTest(unittest.TestCase):
-    def test_the_concrete_stepper_is_named_only_by_its_own_two_files(self):
-        rels = source_files(ROOT)
-        self.assertGreaterEqual(len(rels), 150,
-                                "it only scanned %d src/**/*.{cpp,h} files: the scanner missed a whole directory" % len(rels))
-        for rel in IMPL_ALLOWED:
-            self.assertIn(rel, rels, "%s is not in the scanned listing" % rel)
-        offenders = concrete_type_offenders(load_pairs(ROOT, rels))
-        self.assertEqual(offenders, [],
-                         "the consumer grew another path to the concrete implementation (physics on/off no longer share one interface):\n"
-                         + "\n".join(offenders))
-        allowed_text = "".join(text for _rel, text in load_pairs(ROOT, IMPL_ALLOWED))
-        self.assertIn(CONCRETE_TYPE, allowed_text)
-        self.assertIn(IMPL_HEADER, allowed_text)
-
-    def test_a_downcast_in_a_consumer_is_red(self):
-        rels = ("src/bake/bake_operator.cpp",)
-        pairs = load_pairs(ROOT, rels)
-        self.assertEqual(concrete_type_offenders(pairs), [],
-                         "the control group (the untouched file) is already red: this criterion has no discriminating power")
-        patched = patch_pairs(pairs, rels[0],
-                              "    NullPhysicsStepper null_stepper;",
-                              "    if (auto* bullet = dynamic_cast<BulletPhysicsStepper*>(stepper); "
-                              "bullet != nullptr) { (void)bullet; }\n"
-                              "    NullPhysicsStepper null_stepper;")
-        offenders = concrete_type_offenders(patched)
-        self.assertTrue(any(o.startswith("src/bake/bake_operator.cpp:") and CONCRETE_TYPE in o
-                            for o in offenders),
-                        "putting the downcast back into the consumer did not go red: %r" % (offenders,))
+# 删掉的一族判据（PhysicsOffSharesTheSameInterfaceTest）：原来它读 src/ 下的文本，判「具体那个物理步进类型
+# 只被它自己那两份文件点名、consumer 里没有向下转型」。它判不了什么：某个类型名出现在哪份文件里是源码文本
+# 的形状，判据不许读源码（ADR-0045）。它原来拦的那件事——物理开与关走了两条路径——归票 10 那一族，那边已
+# 改判链接集合（被链进来的库与导入表），不再靠读源码。
 
 
 class ThereIsExactlyOneExecutorTest(unittest.TestCase):

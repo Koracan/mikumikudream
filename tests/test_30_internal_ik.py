@@ -483,24 +483,11 @@ class SeparationFromPmxIkTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
         self.assertIn("--pmx_ik", proc.stdout + proc.stderr)
 
-    def test_the_solver_sources_never_read_bone_ik(self):
-        solver_files = [os.path.join(ROOT, "src", "eval", "internal_ik.h"),
-                        os.path.join(ROOT, "src", "eval", "internal_ik.cpp")]
-        forbidden = ["Bone::ik", "BoneIk", "translate_instance", "SkeletonEvaluator", "skeleton_evaluator",
-                     "PoseChannel", "motion_sampler", "ik_enabled"]
-        def code_only(text):
-            return "\n".join(line.split("//")[0] for line in text.splitlines())
-
-        for path in solver_files:
-            with open(path, encoding="utf-8") as handle:
-                text = code_only(handle.read())
-            for token in forbidden:
-                self.assertNotIn(token, text, "%s must not contain %s in its code" % (path, token))
-        with open(os.path.join(ROOT, "src", "eval", "internal_ik_operator.cpp"), encoding="utf-8") as handle:
-            operator_text = handle.read()
-        for token in ["translate_instance", "SkeletonEvaluator", "PoseChannel", "skeleton_evaluator"]:
-            self.assertNotIn(token, operator_text)
-        self.assertEqual(operator_text.count(".ik.enabled = false"), 1)
+    # 删掉的判据：test_the_solver_sources_never_read_bone_ik —— 在 src/eval/internal_ik.{h,cpp} 与那
+    # 条算子里找 BoneIk / SkeletonEvaluator / PoseChannel 等记号，并数 ".ik.enabled = false" 出现一次。
+    # 它判不了什么：解算器读的是哪一组符号、哪些记号出现在哪份文件里，是源码文本的形状，判据不许读源码
+    # （ADR-0045）；而「这条求解不读 PMX 的 IK 开关」这件事本来就有产品读数——上面那条对照臂：--pmx_ik
+    # on/off 两次运行里 ik_bones_enabled 变了 1 / 0，而两次的求解结果逐字节相同。
 
 
 if __name__ == "__main__":

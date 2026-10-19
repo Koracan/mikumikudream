@@ -67,17 +67,6 @@ def angles_for(tag, block):
     return frames
 
 
-def io_text_files():
-    for dirpath, _dirnames, filenames in os.walk(os.path.join(ROOT, "src", "io")):
-        for name in sorted(filenames):
-            yield os.path.join(dirpath, name)
-
-
-def normalize(text):
-    for dash in ("\u2212", "\u2013", "\u2014", "\uff0d"):
-        text = text.replace(dash, "-")
-    return "".join(text.split())
-
 
 class VmdCurveSemanticsTest(unittest.TestCase):
     def test_default_block_is_read_as_a_linear_curve(self):
@@ -92,18 +81,10 @@ class VmdCurveSemanticsTest(unittest.TestCase):
                            "if this one also yields 45 degrees, the implementation is going through (x/127,(107-y)/107), which is the opposite of the measurement and of the MMD product")
         self.assertAlmostEqual(frames[15], 39.685, delta=0.05)
 
-    def test_no_file_under_src_io_states_the_flipped_mapping(self):
-        offenders = []
-        mentions = {}
-        for path in io_text_files():
-            with open(path, "r", encoding="utf-8", errors="replace") as handle:
-                text = normalize(handle.read())
-            if "107-y" in text:
-                offenders.append(path)
-            if "(x/127,y/127)" in text:
-                mentions[os.path.basename(path)] = True
-        self.assertEqual(offenders, [], "the wrong y-flipped formula is back in src/io/** (see the file above)")
-        self.assertIn("vmd_file.h", mentions, "the header comment must state the correct mapping (otherwise it is the next trap)")
+    # 删掉的判据：删前它在 src/io/** 的文本里找 "107-y" 与 "(x/127,y/127)"（哪份文件写着错的那条映射、
+    # 哪份头注释写着对的那条）。它判不了什么：一句注释或一段代码里写着哪个记号，是源码文本的形状，判据
+    # 不许读源码（ADR-0045）。它原来拦的那件事——实现换回 (x/127, (107-y)/107) 那条翻转映射——由上面
+    # 按字节造出来的翻转插值块判：那块的曲线一旦被当成线性读，这里就红。
 
 
 if __name__ == "__main__":
