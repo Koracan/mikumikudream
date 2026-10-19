@@ -372,6 +372,11 @@ WINDOW_COLD_START_BUDGETS = {
         " motion) and writes the window as a PNG, so every pixel reading of this module is that one run's."
         " The other three criteria are the assembly's own reading (viewport_dump), an operator of the"
         " command line program, which starts no window at all"),
+    "test_152_one_command_one_png": (1, "the two-arm reading: ONE window writes the whole window as a PNG"
+        " (window_probe, two ops), and that single picture is the second arm the model's own size is compared"
+        " against. Every other criterion of this module - the one command's own picture, the same command"
+        " twice, the two refusals, the grid, the background's commonest colour and the assembly's own report"
+        " (viewport_dump) - is an operator of the command line program, which starts no window at all"),
     "test_122_the_beat_clock_keeps_its_schedule": (1, "the beat clock after the window thread was held: ONE"
         " **real-display** control port carries **both** tiers (3 s and 6 s) -- the thing that holds the window"
         " thread is a script run on that window's own thread (a run_script with a time.sleep in it, the same"
@@ -509,6 +514,12 @@ WINDOW_HOST_REASONS = {
     "test_118_the_packaged_texts_say_which_copy": "[packaged-artifact] the three texts it judges are the ones the packager renders from the **window program's** machine-readable exit (tools/pack_portable.py's packaged_api_exit); every reading is those rendered bytes against that exit and against the closed set it declares -- so the launch behind them is the program whose exit ships with the package. The examples and the control host of this module are mmdm.exe runs and cost this row no window",
     "test_119_nothing_replays_unless_named_in_real_time": "[window-run] what it judges is the shape of the answer itself: every command of the small script is one request and the phase bracket is taken around exactly that request (ONE REQUEST PER COMMAND) - and that answer is only obtainable in the window run",
     "test_121_the_digest_operator": "[window-run] two launches: one offscreen window of that program whose whole string is run_script requests, and one window probe that runs the console face on its own session - the two faces cannot be one process, and each criterion reads its own launch's answers. The frame digest's own reading is an operator of the command line program and costs this row no window",
+    "test_152_one_command_one_png": "[window-run] what needs a window is one of the two arms of a"
+        " difference: the window program's probe writes the whole window as a PNG, and that picture is where"
+        " the model's own size is read to compare it with the same model in the one command's frame (a host"
+        " with no window writes no picture at all). The other arm and every other criterion of this module are"
+        " the command line program's own runs - the operator and the assembly's report - and cost this row no"
+        " window",
     "test_149_material_colours_in_the_vertex_stream": "[window-run] the one reading that needs a window is"
         " the picture itself: the window program's probe opens the two-material fixture and writes that"
         " window as a PNG, and the criterion samples two clusters of pixels out of that one run to see that"
