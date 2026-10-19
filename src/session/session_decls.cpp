@@ -3,6 +3,8 @@
 #include "session/session_rows.h"   // 每一行那两个实施格（跑什么 / 会不会被拒）
 
 #include "eval/pose_components.h"        // 七个姿态分量名（唯一一份）：edit_pose 那一格的闭集就是它
+#include "session/app_session.h"        // 面板那四格的名字
+#include "session/editor_camera.h"      // editor_camera_gesture_names_text：move_camera 的闭集
 #include "session/content_digest.h"     // 摘要算子的三个作用域（唯一一份）：digest 的 scope
 #include "operators/registry.h"
 #include "session/session_state.h"     // 两个预览名字（唯一一份）：set_preview 的闭集
@@ -31,6 +33,8 @@ const std::vector<SessionDecl>& session_decls() {
     static const std::string digest_scopes = digest_scope_names_text(",");
     //   上下文那一格的用法与 keypose 的 "None" 同一个约定：None = 这一格没点名（用会话此刻那一份）。
     static const std::string digest_preview_names = preview_names + ",None";
+    static const std::string gesture_names = gui::editor_camera_gesture_names_text(",");
+    static const std::string panel_names = gui::app_panel_names_text(",");
     static const std::vector<SessionDecl> table = {
         //   四条点名读数各一条算子：名字就是这一行的 name —— "点名"就是点这条算子的名字，不给算子
         //   结果加"可选块"那一维。名字住在**这一列**（注册、上下文规则里的具名拒绝与机读出口都从同一张
@@ -253,6 +257,32 @@ const std::vector<SessionDecl>& session_decls() {
          " stack and the selection and the cursor goes back to the start frame",
          SessionDeclKind::Action, SessionDeclContext::Session,
          false, "", SessionDeclFaceKind::Interactive, gui::kTogglePhysicsRow},
+        {"move_camera", {
+             {"gesture", "which navigation this is (the values cell lists the four); the pixel delta"
+                         " belongs to orbit and to pan, the wheel notches belong to zoom, and align takes"
+                         " neither of them",
+              gesture_names, "", true, kWayInvoke, ParamType::Text},
+             {"dx", "the horizontal pixel delta of an orbit or a pan (those two gestures only: it is"
+                    " refused by name for zoom and for align)", "", "", false, kWayInvoke, ParamType::Number},
+             {"dy", "the vertical pixel delta of an orbit or a pan (those two gestures only: it is refused"
+                    " by name for zoom and for align)", "", "", false, kWayInvoke, ParamType::Number},
+             {"steps", "the wheel notch count of a zoom (that gesture only, and it may be negative: down"
+                       " scrolled = further away; it is refused by name for orbit, pan and align)",
+              "", "", false, kWayInvoke, ParamType::Integer},
+         },
+         "move the editor camera by one navigation and say what it did: move_camera(gesture, dx, dy,"
+         " steps). It changes a way of looking, not the edit data: not one entry of the undo stack, not"
+         " one byte of the project file",
+         SessionDeclKind::Action, SessionDeclContext::Session,
+         false, "", SessionDeclFaceKind::Interactive, gui::kMoveCameraRow},
+        {"toggle_panel", {
+             {"panel", "which panel to show or hide (the values cell lists the four cells a panel can be)",
+              panel_names, "", true, kWayInvoke, ParamType::Text},
+         },
+         "show that panel if it is hidden and hide it if it is shown: toggle_panel(panel). It changes a way"
+         " of looking, not the edit data: not one entry of the undo stack, not one byte of the project file",
+         SessionDeclKind::Action, SessionDeclContext::None,
+         false, "", SessionDeclFaceKind::Interactive, gui::kTogglePanelRow},
     };
     return table;
 }

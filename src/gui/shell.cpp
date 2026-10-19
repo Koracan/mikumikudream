@@ -108,6 +108,18 @@ std::string parameter_number_text(double value) {
     return std::string(buffer, written.ptr);
 }
 
+//   只写这一条手势要的那几个参数：多写一个会被算子按名拒绝。
+mmdm::Params move_camera_params(EditorCameraGesture gesture, float dx, float dy, int steps) {
+    mmdm::Params params;
+    params["gesture"] = editor_camera_gesture_name(gesture);
+    const EditorCameraGestureNumbers wanted = editor_camera_gesture_numbers(gesture);
+    if (wanted.dx) params["dx"] = parameter_number_text(dx);
+    if (wanted.dy) params["dy"] = parameter_number_text(dy);
+    if (wanted.steps) params["steps"] = std::to_string(steps);
+    return params;
+}
+
+
 // 状态栏那一格永远说得出「现在用的是哪一种语言」；目录没读到时同一格里再补一句点名。
 QString language_status_text() {
     QString label = i18n::tr("status.language");
@@ -401,9 +413,14 @@ MainWindow::MainWindow(QWidget* parent)
     language->setFixedHeight(QFontMetrics(status->font()).height());
     status->addPermanentWidget(language);
     status_language_ = language;
-    QObject::connect(language, &QToolButton::clicked, this, [] {
-        i18n::set_language(i18n::language() == i18n::Language::Chinese ? i18n::Language::English
-                                                                     : i18n::Language::Chinese);
+    //   点一下与脚本 / 端口做的是同一件事；重画由 i18n 的 set_language 那一个钩子做。
+    QObject::connect(language, &QToolButton::clicked, this, [this] {
+        const i18n::Language next = i18n::language() == i18n::Language::Chinese
+                                        ? i18n::Language::English
+                                        : i18n::Language::Chinese;
+        mmdm::Params params;
+        params["language"] = i18n::language_code(next);
+        this->run_the_session_operator("set_language", params);
     });
 
     QDockWidget* help_dock = new QDockWidget(i18n::tr("dock.help"), this);
@@ -599,9 +616,11 @@ void MainWindow::build_menus() {
         toggle->setObjectName(QString::fromUtf8("mmdm_action_view_console"));
         toggle->setStatusTip(i18n::tr("view.console_tip"));
         toggle->setCheckable(true);
-        QObject::connect(toggle, &QAction::triggered, this, [this](bool on) {
-            if (console_ != nullptr) console_->set_visible(on);
-            this->sync_menu_states();
+        //   会话记着这一格，窗口在 apply_view_flags 里照着它显隐；勾选态照旧从活控件读回来。
+        QObject::connect(toggle, &QAction::triggered, this, [this](bool) {
+            mmdm::Params params;
+            params["panel"] = app_panel_name(AppPanel::Console);
+            this->run_the_session_operator("toggle_panel", params);
         });
         if (console_ != nullptr && console_->dock() != nullptr) {
             QObject::connect(console_->dock(), &QDockWidget::visibilityChanged, this,
@@ -732,10 +751,19 @@ const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
                                                     QGuiApplication::platformName().toStdString());
             break;
         }
-        case WindowOpKind::Orbit: outcome = session_.orbit_view(op.dx, op.dy); break;
-        case WindowOpKind::Pan: outcome = session_.pan_view(op.dx, op.dy); break;
-        case WindowOpKind::Zoom: outcome = session_.zoom_view(op.steps); break;
-        case WindowOpKind::AlignCamera: outcome = session_.align_view(); break;
+        //   四条手势是一条算子，op 串那几个前缀只是把一段文本写成参数。
+        case WindowOpKind::Orbit:
+            return run_the_session_operator("move_camera",
+                                            move_camera_params(EditorCameraGesture::Orbit, op.dx, op.dy, 0));
+        case WindowOpKind::Pan:
+            return run_the_session_operator("move_camera",
+                                            move_camera_params(EditorCameraGesture::Pan, op.dx, op.dy, 0));
+        case WindowOpKind::Zoom:
+            return run_the_session_operator("move_camera",
+                                            move_camera_params(EditorCameraGesture::Zoom, 0.0f, 0.0f, op.steps));
+        case WindowOpKind::AlignCamera:
+            return run_the_session_operator("move_camera",
+                                            move_camera_params(EditorCameraGesture::Align, 0.0f, 0.0f, 0));
         case WindowOpKind::PixelOf: outcome = session_.note_bone_pixel(op.bone); break;
         case WindowOpKind::ViewMouse: {
             if (viewport_ == nullptr) {
@@ -1273,6 +1301,7 @@ void MainWindow::apply_view_flags(const AppViewFlags& flags) {
     if (timeline_ != nullptr) timeline_->setVisible(flags.timeline);
     if (dock_outliner_ != nullptr) dock_outliner_->setVisible(flags.panels);
     if (dock_properties_ != nullptr) dock_properties_->setVisible(flags.panels);
+    if (console_ != nullptr) console_->set_visible(flags.console);
 }
 
 void MainWindow::refresh_panels() {

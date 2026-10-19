@@ -430,7 +430,7 @@ AppOutcome AppSession::zoom_view(int steps, const std::string &action) {
 AppOutcome AppSession::align_view(const std::string &action) {
     AppOutcome outcome = begin("align_camera", action);
     outcome.view_nav.attempted = true;
-    outcome.view_nav.gesture = "align";
+    outcome.view_nav.gesture = editor_camera_gesture_name(EditorCameraGesture::Align);
     outcome.view_nav.phase = "-";
     outcome.view_nav.button = "-";
     if (!view_gesture_ready(&outcome, "align camera")) return finish(std::move(outcome));
@@ -595,15 +595,71 @@ AppViewCamera AppSession::view_camera() const {
     return view;
 }
 
-AppOutcome AppSession::toggle_view(const std::string &which, const std::string &action) {
+namespace {
+
+bool *the_panel_cell(AppViewFlags *flags, AppPanel panel) {
+    switch (panel) {
+        case AppPanel::Viewport: return &flags->viewport;
+        case AppPanel::Timeline: return &flags->timeline;
+        case AppPanel::Panels: return &flags->panels;
+        case AppPanel::Console: return &flags->console;
+    }
+    return nullptr;
+}
+
+}  // namespace
+
+const char *app_panel_name(AppPanel panel) {
+    switch (panel) {
+        case AppPanel::Viewport: return "viewport";
+        case AppPanel::Timeline: return "timeline";
+        case AppPanel::Panels: return "panels";
+        case AppPanel::Console: return "console";
+    }
+    return "";
+}
+
+bool app_panel_from_name(const std::string &name, AppPanel *out) {
+    static const AppPanel kThePanels[] = {AppPanel::Viewport, AppPanel::Timeline, AppPanel::Panels,
+                                          AppPanel::Console};
+    for (AppPanel panel : kThePanels) {
+        if (name == app_panel_name(panel)) {
+            if (out != nullptr) *out = panel;
+            return true;
+        }
+    }
+    return false;
+}
+
+std::string app_panel_names_text(const std::string &separator) {
+    static const AppPanel kThePanels[] = {AppPanel::Viewport, AppPanel::Timeline, AppPanel::Panels,
+                                          AppPanel::Console};
+    std::string text;
+    for (AppPanel panel : kThePanels) {
+        if (!text.empty()) text += separator;
+        text += app_panel_name(panel);
+    }
+    return text;
+}
+
+AppOutcome AppSession::move_camera(EditorCameraGesture gesture, float dx, float dy, int steps,
+                                   const std::string &action) {
+    switch (gesture) {
+        case EditorCameraGesture::Orbit: return orbit_view(dx, dy, action);
+        case EditorCameraGesture::Pan: return pan_view(dx, dy, action);
+        case EditorCameraGesture::Zoom: return zoom_view(steps, action);
+        case EditorCameraGesture::Align: break;
+    }
+    return align_view(action);
+}
+
+AppOutcome AppSession::toggle_panel(AppPanel panel, const std::string &action) {
+    const std::string which = app_panel_name(panel);
     AppOutcome outcome = begin(("toggle_" + which).c_str(), action);
-    bool *flag = nullptr;
-    if (which == "viewport") flag = &views_.viewport;
-    else if (which == "timeline") flag = &views_.timeline;
-    else if (which == "panels") flag = &views_.panels;
+    bool *flag = the_panel_cell(&views_, panel);
     if (flag == nullptr) {
         outcome.status = "refused";
-        outcome.message = "view " + quote(which) + " is not recognised (only viewport / timeline / panels are)";
+        outcome.message = "view " + quote(which) + " has no cell in this session (that is a defect, not a typo)";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }

@@ -39,6 +39,8 @@ extern const SessionDeclImpl kRedoRow;
 extern const SessionDeclImpl kSetPreviewRow;
 extern const SessionDeclImpl kResetPhysicsRow;
 extern const SessionDeclImpl kTogglePhysicsRow;
+extern const SessionDeclImpl kMoveCameraRow;
+extern const SessionDeclImpl kTogglePanelRow;
 
 }  // namespace gui
 }  // namespace mmdm

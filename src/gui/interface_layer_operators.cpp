@@ -2,6 +2,7 @@
 
 #include "gui/interface_layer_operators.h"
 
+#include "gui/i18n.h"          // 语言目录与 set_language：换语言只有那一份实现
 #include "gui/screenshot.h"    // capture_screenshot：抓取只有那一份实现
 #include "gui/session_executor.h"   // WindowSessionAccess：交互上下文里那一格宿主标记就是它
 #include "gui/shell.h"             // MainWindow：那个窗口（show_the_session_now / 几何 / 控件的像素）
@@ -39,6 +40,7 @@ namespace gui {
 
 const char* const kTheWindowReadingOperatorName = "window";
 const char* const kTheScreenshotOperatorName = "screenshot";
+const char* const kSetLanguageOperatorName = "set_language";
 
 namespace {
 
@@ -118,11 +120,31 @@ MainWindow* the_window_of(const InteractionContext& ctx)
     return front == nullptr ? nullptr : front->the_window();
 }
 
+std::string the_language_is_not_one_this_window_has(const std::string& label,
+                                                    const std::string& code)
+{
+    return label + ": refusing: '" + code + "' is not a language this window has (it has " +
+           i18n::language_codes_text(" / ") +
+           "); nothing was done - the window keeps the language it is in";
+}
+
 //   这一层自己那一条"碰窗口之前"的判定（空串 = 会跑）：有没有那个窗口（有就是那唯一一句具名拒绝），
-//   以及抓窗口要一个路径。算子自己那条上下文规则与它的实现问的是**同一段**。
+//   抓窗口要一个路径，换语言要一个这一版有的语言码。算子自己那条上下文规则与它的实现问的是同一段。
+//
+//   换语言不要真窗口：语言目录住在这个程序里，不在那扇窗口里，所以离屏的那一次窗口探针照样换得动它。
+bool needs_the_window(const std::string& name) { return name != kSetLanguageOperatorName; }
+
 std::string the_windows_own_refusal(const InteractionContext* ctx, const std::string& name,
                                     const Params& params)
 {
+    if (!needs_the_window(name)) {
+        i18n::Language wanted = i18n::Language::English;
+        const std::string code = param_text(params, "language");
+        if (!i18n::language_named(code, &wanted)) {
+            return the_language_is_not_one_this_window_has(name, code);
+        }
+        return {};
+    }
     if (ctx == nullptr) return std::string();   // 框架那一位已经点过名了
     if (the_window_of(*ctx) == nullptr) return missing_context_reason(kNeedsWindow, name);
     if (name == kTheScreenshotOperatorName && param_text(params, "path").empty()) {
@@ -139,6 +161,34 @@ OperatorResult run_the_windows_own_action(const std::string& name, const Params&
     const std::string early = the_windows_own_refusal(&ctx, name, params);
     if (!early.empty()) {
         out.refuse(early);
+        return out;
+    }
+    if (name == kSetLanguageOperatorName) {
+        //   换语言：目录与"改了就重画"那一钩子都住这一层（会话库不链 Qt，看不见它）。这一条算子
+        //   就是状态栏那一格点下去做的同一件事 —— 它会同步触发 retranslate_ui（窗口标题 / 菜单 /
+        //   面板标题 / 动作文本一起重画），所以结论里那一格是改完之后的那一种语言。
+        i18n::Language wanted = i18n::Language::English;
+        const std::string code = param_text(params, "language");
+        if (!i18n::language_named(code, &wanted)) {
+            out.refuse(the_language_is_not_one_this_window_has(name, code));
+            return out;
+        }
+        const std::string before = i18n::language_code(i18n::language());
+        i18n::set_language(wanted);
+        const std::string after = i18n::language_code(i18n::language());
+        out.ok = true;
+        out.log.assign(1, log_line(LogLevel::Ok,
+                                   name + ": the window's language -> " + after + " (it was " + before +
+                                       (before == after
+                                            ? "; it was already that one, so nothing was redrawn"
+                                            : "; the window's own titles, menus, panel titles and action"
+                                              " texts were redrawn in place") +
+                                       "; nothing was done to the session: not an edit, so no undo entry"
+                                       " and not one byte of the project file)"));
+        out.data_json = std::string("{\"surface\":") + json::quote(ctx.surface) +
+                        ",\"has_window\":true,\"language\":" + json::quote(after) +
+                        ",\"before\":" + json::quote(before) + ",\"changed\":" +
+                        (before == after ? "false" : "true") + "}";
         return out;
     }
     WindowSessionAccess* front = static_cast<WindowSessionAccess*>(ctx.host);
@@ -181,7 +231,8 @@ Operator make_the_windows_own_operator(const char* name, const char* summary,
                        OperatorVisibility::Visible}};
     op.summary = summary;
     op.params = std::move(params);
-    //   这两条要的不是会话，是**眼前那个真窗口**：那一位就在上下文的宿主那一格里（空 = 没有窗口）。
+    //   kNeedsWindow 是"要在交互上下文里"（operators/registry.cpp 的 needs_context）；"那扇窗必须是真的"
+    //   是这一层自己那一句，只有读窗口 / 抓窗口问它。
     op.context_requirements = kNeedsWindow;
     op.rules_of_the_context = [the_name = std::string(name)](const Params& values,
                                                             const InteractionContext* context) {
@@ -208,6 +259,14 @@ std::vector<Operator> interface_layer_operators() {
             {OperatorParam{"path", /*required=*/true,
                            "where to write the PNG of the whole window", "", ParamType::Text,
                            kWayInvoke}}),
+        gui::make_the_windows_own_operator(
+            gui::kSetLanguageOperatorName,
+            "put this window into one of the languages it has (the window's own titles, menus, panel"
+            " titles and action texts are redrawn in place): set_language(language)",
+            {OperatorParam{"language", /*required=*/true,
+                           "which language to put this window into (the values cell lists the ones this"
+                           " build has)",
+                           gui::i18n::language_codes_text(","), ParamType::Text, kWayInvoke}}),
     };
 }
 

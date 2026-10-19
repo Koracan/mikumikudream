@@ -139,9 +139,8 @@ OpCheck check_window_op(const mmdm::gui::MainWindow& window, const mmdm::gui::Wi
     //   这一条 op 往**会话账**（真的动了会话的动作）与**前端记录**（这个前端自己的事）里各添了几行。
     //   会计分家之后这里判三件事（都按**计数差**，不读行文本）：
     //
-    //   ① 面板开关（View → 控制台那一项）**不动会话**：它不是会话上的动作，会话账一行都不该长。
-    //      长了就是它偷偷记了会话的账（会话上的动作与面板开关要分开）；也因为它根本不经过会话那一层，
-    //      它连一条前端记录都不该长（这一档反过来也判 record == 0）。
+    //   面板开关是一条算子（toggle_panel），改的是"看的方式"：它像每一条动作那样恰好留一行，
+    //   而那一行落在前端记录里（account == 0、record == 1）。
     //   ② 控制台那一条**不适用**「恰好一行」：动会话的不是这条 op，是那段代码（脚本真的跑了几条
     //      会话动作，会话账就长几行）。它要判的是另一件事：执行器自己那一笔账记上了 —— 那条账
     //      今天住在**前端记录**里（脚本自己跑的那些动作各有自己的会话账行）。少行 = 有人把记账摘掉了。
@@ -152,11 +151,11 @@ OpCheck check_window_op(const mmdm::gui::MainWindow& window, const mmdm::gui::Wi
     //   面板开关那一档与控制台那一档，不去替判据认一份"谁动了会话"的名单。
     if (op.kind == mmdm::gui::WindowOpKind::Trigger &&
         mmdm::gui::find_panel_toggle(op.name) != nullptr) {
-        if (account != 0 || record != 0) {
+        if (account != 0 || record != 1) {
             check.failure = "op '" + op.text + "' made the session account grow by " + std::to_string(account) +
                             " lines and the front-end record by " + std::to_string(record) +
-                            " lines (expected 0 and 0: a panel toggle is not an action on the session and does not"
-                            " go through the session's accounting at all)";
+                            " lines (expected 0 and 1: a panel toggle is one way of looking, so its one line"
+                            " belongs in the front-end record and the session account does not move)";
             return check;
         }
         check.ok = true;

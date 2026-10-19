@@ -438,10 +438,11 @@ AppOutcome quit_the_window(AppSession &session, WindowSessionAccess &binding, co
     return outcome;
 }
 
-//   窗口自己那几条命令（面板开关 / 帮助 / 退出 / 视角）：**一张表**说"有哪些、各怎么做"，
+//   窗口自己那几条命令（帮助 / 退出）：一张表说"有哪些、各怎么做"，
 //   而"这一行现在能不能用"与"这一行怎么执行"问的是同一张表 —— 没有第二处名单。
 //
-//   它们是**窗口自己的事**：不碰会话、不经过算子（判掉"能不能用"的是落点在不在）。
+//   它们是窗口自己的事：不问会话要什么都做不到（帮助的用法文本与退出那一次提问都是界面层的
+//   能力）。面板开关与视角是算子（toggle_panel / move_camera），窗口只是把菜单项指过去。
 //   签名的第二格是那个**绑定**：只有"退出"那一行看它（保存那一支要落到一条内置脚本上，
 //   而跑一条脚本要一个绑定）。别的几行不碰会话以外的东西，也不看它。
 struct WindowOwnCommand {
@@ -449,22 +450,12 @@ struct WindowOwnCommand {
     AppOutcome (*run)(AppSession& session, WindowSessionAccess& binding, const AppAction& row);
 };
 
-AppOutcome do_toggle_viewport(AppSession& session, WindowSessionAccess&, const AppAction& row) { return session.toggle_view("viewport", row.name); }
-AppOutcome do_toggle_timeline(AppSession& session, WindowSessionAccess&, const AppAction& row) { return session.toggle_view("timeline", row.name); }
-AppOutcome do_toggle_panels(AppSession& session, WindowSessionAccess&, const AppAction& row) { return session.toggle_view("panels", row.name); }
-AppOutcome do_align_camera(AppSession& session, WindowSessionAccess&, const AppAction& row) { return session.align_view(row.name); }
 AppOutcome do_help_usage(AppSession& session, WindowSessionAccess&, const AppAction& row) { return session.note_help_usage(row.name); }
 AppOutcome do_help_about(AppSession& session, WindowSessionAccess&, const AppAction& row) { return session.note_help_about(row.name); }
 AppOutcome do_quit(AppSession& session, WindowSessionAccess& binding, const AppAction& row) { return quit_the_window(session, binding, row); }
 
-
-
 const std::vector<WindowOwnCommand>& window_own_commands() {
     static const std::vector<WindowOwnCommand> table = {
-        {"toggle_viewport", do_toggle_viewport},
-        {"toggle_timeline", do_toggle_timeline},
-        {"toggle_panels", do_toggle_panels},
-        {"align_camera", do_align_camera},
         {"help_usage", do_help_usage},
         {"help_about", do_help_about},
         {"quit", do_quit},
@@ -550,6 +541,8 @@ AppOutcome run_the_operator_call(AppSession& session, WindowSessionAccess& bindi
     //   （"没带"与"带了但读数掉了"因此分得开）。
     const AppCarriedEvidence& carried = session.carried_evidence();
     if (carried.generation != carried_before) {
+        //   算子回不了这一步的读数（答案只有文本与数据两半），所以它跟着世代号走这条既有的取法。
+        outcome.view_nav = carried.view_nav;
         if (asked == nullptr) {
             outcome.file_path = carried.file_path;
             outcome.file_source = carried.file_source;

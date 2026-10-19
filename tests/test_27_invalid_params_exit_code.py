@@ -184,10 +184,11 @@ OPERATOR_NAMES = (
     "fk_to_ik", "generate_fixtures", "gizmo_dump", "ik_graph_from_model", "ik_takeover",
     "ik_takeover_probe",
     "inspect", "internal_ik", "keypose", "motion_delete_key", "motion_restore_record",
-    "motion_set_key", "new_project", "open_model", "open_motion", "open_project",
+    "motion_set_key", "move_camera", "new_project", "open_model", "open_motion", "open_project",
     "physics_probe", "physics_selftest", "pick", "redo", "report", "reset_physics",
     "save_project", "select_bone", "select_model", "set_frame",
-    "set_preview", "state", "timeline_dump", "toggle_physics", "undo", "version", "viewport_dump",
+    "set_preview", "state", "timeline_dump", "toggle_panel", "toggle_physics", "undo", "version",
+    "viewport_dump",
 )
 
 #: 内部入口跑一次要的那些参数（一份自检算子的实参）：判据要能调它 ⇒ 它必须真的跑得起来。

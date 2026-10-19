@@ -206,5 +206,58 @@ bool view_gesture_is_navigation(ViewGesture gesture) {
     return gesture == ViewGesture::Orbit || gesture == ViewGesture::Pan || gesture == ViewGesture::Zoom;
 }
 
+namespace {
+
+const EditorCameraGesture kTheGestures[] = {
+    EditorCameraGesture::Orbit,
+    EditorCameraGesture::Pan,
+    EditorCameraGesture::Zoom,
+    EditorCameraGesture::Align,
+};
+
+}  // namespace
+
+EditorCameraGestureNumbers editor_camera_gesture_numbers(EditorCameraGesture gesture) {
+    switch (gesture) {
+        case EditorCameraGesture::Orbit:
+        case EditorCameraGesture::Pan:
+            return EditorCameraGestureNumbers{true, true, false};
+        case EditorCameraGesture::Zoom:
+            return EditorCameraGestureNumbers{false, false, true};
+        case EditorCameraGesture::Align:
+            break;
+    }
+    return EditorCameraGestureNumbers{};
+}
+
+const char *editor_camera_gesture_name(EditorCameraGesture gesture) {
+    switch (gesture) {
+        case EditorCameraGesture::Orbit: return view_gesture_name(ViewGesture::Orbit);
+        case EditorCameraGesture::Pan: return view_gesture_name(ViewGesture::Pan);
+        case EditorCameraGesture::Zoom: return view_gesture_name(ViewGesture::Zoom);
+        case EditorCameraGesture::Align: break;
+    }
+    return "align";
+}
+
+bool editor_camera_gesture_from(const std::string &name, EditorCameraGesture *out) {
+    for (EditorCameraGesture gesture : kTheGestures) {
+        if (name == editor_camera_gesture_name(gesture)) {
+            if (out != nullptr) *out = gesture;
+            return true;
+        }
+    }
+    return false;
+}
+
+std::string editor_camera_gesture_names_text(const std::string &separator) {
+    std::string text;
+    for (EditorCameraGesture gesture : kTheGestures) {
+        if (!text.empty()) text += separator;
+        text += editor_camera_gesture_name(gesture);
+    }
+    return text;
+}
+
 }  // namespace gui
 }  // namespace mmdm

@@ -35,11 +35,11 @@ ACTIONS = {
     "mmdm_action_undo": ("mmdm_menu_edit", "undo", 0),
     "mmdm_action_redo": ("mmdm_menu_edit", "redo", 0),
     "mmdm_action_keypose": ("mmdm_menu_edit", "keypose", 0),
-    "mmdm_action_view_viewport": ("mmdm_menu_view", "toggle_viewport", 0),
-    "mmdm_action_view_timeline": ("mmdm_menu_view", "toggle_timeline", 0),
-    "mmdm_action_view_panels": ("mmdm_menu_view", "toggle_panels", 0),
+    "mmdm_action_view_viewport": ("mmdm_menu_view", "toggle_panel", 0),
+    "mmdm_action_view_timeline": ("mmdm_menu_view", "toggle_panel", 0),
+    "mmdm_action_view_panels": ("mmdm_menu_view", "toggle_panel", 0),
     "mmdm_action_view_physics": ("mmdm_menu_view", "toggle_physics", 0),
-    "mmdm_action_view_align_camera": ("mmdm_menu_view", "align_camera", 0),
+    "mmdm_action_view_align_camera": ("mmdm_menu_view", "move_camera", 0),
     "mmdm_action_view_preview_export": ("mmdm_menu_view", "set_preview", 0),
     "mmdm_action_view_preview_real_time": ("mmdm_menu_view", "set_preview", 0),
     "mmdm_action_view_reset_physics": ("mmdm_menu_view", "reset_physics", 0),
@@ -104,8 +104,9 @@ def assert_one_accounting_line(case, step, *, account, why=""):
                         why or "the account is what the session records about itself"))
 
 #: 每一项触发**那一行账落在哪一列**（1 = 会话账，0 = 前端记录）。期望值在这里逐条钉死，
-#: 不由被测实现自己造：会话账那一列说的是**会话真的发生过什么**，所以窗口自己的事
-#: （帮助 / 退出 / 面板开关 / 视角）不进它，而真的动了会话的动作都进它。
+#: 不由被测实现自己造：会话账那一列说的是**会话真的发生过什么**，所以"看的方式"（面板开关 / 视角，
+#: 票 08 起它们是算子 toggle_panel / move_camera）与窗口自己的事（帮助 / 退出）都不进它，
+#: 而真的动了会话的动作都进它。
 #: 一行一件事的判据是 "account_delta == 这一格"（触发被拒时那一格是 0：拒绝 = 什么都没做）。
 ACCOUNT_LINE = {
     # 会话语义的那些动作：它们真的动了会话
@@ -124,10 +125,10 @@ ACCOUNT_LINE = {
     "mmdm_action_view_reset_physics": (1, "实时预览下重新播种会话的世界（导出预览下它具名拒绝 ⇒ 那一格是 0）"),
     # 窗口自己的事：会话账一行都不长
     "mmdm_action_quit": (0, "退出是窗口的事"),
-    "mmdm_action_view_viewport": (0, "面板开关"),
-    "mmdm_action_view_timeline": (0, "面板开关"),
-    "mmdm_action_view_panels": (0, "面板开关"),
-    "mmdm_action_view_align_camera": (0, "视角归窗口（会话状态那一份里没有相机这一格）"),
+    "mmdm_action_view_viewport": (0, "面板开关（toggle_panel）：改的是看的方式，不是编辑数据"),
+    "mmdm_action_view_timeline": (0, "面板开关（toggle_panel）：改的是看的方式，不是编辑数据"),
+    "mmdm_action_view_panels": (0, "面板开关（toggle_panel）：改的是看的方式，不是编辑数据"),
+    "mmdm_action_view_align_camera": (0, "视角（move_camera 的 align 手势）：会话状态那一份里没有相机这一格"),
     "mmdm_action_help_usage": (0, "帮助是窗口的事"),
     "mmdm_action_help_about": (0, "帮助是窗口的事"),
 }

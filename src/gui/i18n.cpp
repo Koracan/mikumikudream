@@ -186,6 +186,27 @@ QString action_tip(const std::string& name) { return tr("action_tip." + action_k
 
 std::vector<std::string> supported_languages() { return {kDefaultLanguage, "zh"}; }
 
+bool language_named(const std::string& code, Language* out) {
+    for (const std::string& name : supported_languages()) {
+        if (code != name) continue;
+        bool known = false;
+        const Language value = language_from_name(name, &known);
+        if (!known) return false;
+        if (out != nullptr) *out = value;
+        return true;
+    }
+    return false;
+}
+
+std::string language_codes_text(const std::string& separator) {
+    std::string text;
+    for (const std::string& name : supported_languages()) {
+        if (!text.empty()) text += separator;
+        text += name;
+    }
+    return text;
+}
+
 void set_language(Language value) {
     State& current = state();
     if (current.language == value) return;

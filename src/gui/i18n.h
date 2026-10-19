@@ -18,6 +18,9 @@ Language language();
 const char* language_code(Language language);
 QString language_name(Language language);
 
+bool language_named(const std::string& code, Language* out);
+std::string language_codes_text(const std::string& separator);
+
 // 窗口里每一句面向人的文案都从这里出。回落链是**三段**，任何一段都不许空、不许抛：
 //   1. 目录里有这一种语言的这一条  -> 那一句；
 //   2. 没有这一种语言，但有英文默认 -> 英文默认（目录里每条都带 en 行）；

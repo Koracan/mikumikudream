@@ -79,11 +79,19 @@ const std::vector<PanelToggle>& panel_toggles();
 const PanelToggle* find_panel_toggle(const std::string& name);
 
 
+//   窗口上哪几格亮着：会话替窗口记着，界面层每一条命令之后照着它显隐（apply_view_flags）。
 struct AppViewFlags {
     bool viewport = true;
     bool timeline = true;
     bool panels = true;
+    bool console = false;
 };
+
+//   算子的闭集与分派读的是这一份表，于是"这一段文本翻哪一格"只有一处。
+enum class AppPanel { Viewport, Timeline, Panels, Console };
+const char* app_panel_name(AppPanel panel);
+bool app_panel_from_name(const std::string& name, AppPanel* out);
+std::string app_panel_names_text(const std::string& separator);
 
 struct AppState {
     bool has_session = false;          // 有没有会话（装载过模型）
@@ -394,6 +402,8 @@ struct AppCarriedEvidence {
     //   这一条命令的结论那一档（ok / refused / cancelled）：算子面的答案只分"跑过了"与"拒了"，
     //   "取消"那一档只有会话说得出来（它与"拒了"是两件事：一次取消是判定成立的一支）。
     std::string status;
+    //   这一步是哪条手势、挪了多少、有没有夹到界：算子面只有文本与数据两半，带不走它。
+    AppView view_nav;
 };
 
 // 真对话框会永远等下去（QFileDialog::exec 没人来点）。于是"路径从哪来"这件事有一个**唯一**的入口：
@@ -467,15 +477,9 @@ public:
     //   不是能力：它的产物（打键、IK 接管）本来就是算子）----
     AppOutcome mouse_op(const GizmoOp& op, const std::string& action = std::string());
     //   ---- 视图状态（宿主面）----
-    //   它们改的是会话对象上的两格（编辑器相机 / 面板显隐），**不是编辑数据**：不进撤销栈、不进工程
-    //   文件、也不进会话账（那一行落在前端记录里）。名字都带 view —— 一眼看得出它们是"看的方式"，
-    //   不是会话操作。
-    AppOutcome orbit_view(float dx, float dy, const std::string& action = std::string());
-    AppOutcome pan_view(float dx, float dy, const std::string& action = std::string());
-    AppOutcome zoom_view(int steps, const std::string& action = std::string());
-    AppOutcome align_view(const std::string& action = std::string());
+    //   鼠标那条输入路：按下 / 拖动 / 滚轮是输入，不是能力，所以它留在公共面上；改相机与改面板
+    //   那两条是会话操作（声明表里 move_camera / toggle_panel 两行的实现），已经搬到私有那一侧。
     AppOutcome navigate_view(const ViewNavigationEvent& event, const std::string& action = std::string());
-    AppOutcome toggle_view(const std::string& which, const std::string& action = std::string());
     //   ---- 记账（宿主面）----
     //   这一族写的是**账**，不是会话：每一条恰好写一行（进前端记录），会话的编辑数据一个字节都不动。
     //   名字以 note_ 开头，于是"这一条改会话还是只记一笔"读名字就分得开；它们也不是会话操作 ——
@@ -644,6 +648,14 @@ private:
     //   （那条路上每一次"要世界的读"都是从起始帧重放，没有一份留有历史的世界可重置）。
     AppOutcome reset_physics(const std::string& action = std::string());
     AppOutcome toggle_physics(const std::string& action = std::string());
+    //   move_camera 是四条手势的一处分派，四个 *_view 是它自己的分支（只看的方式，不看编辑数据）。
+    AppOutcome move_camera(EditorCameraGesture gesture, float dx, float dy, int steps,
+                           const std::string& action = std::string());
+    AppOutcome orbit_view(float dx, float dy, const std::string& action = std::string());
+    AppOutcome pan_view(float dx, float dy, const std::string& action = std::string());
+    AppOutcome zoom_view(int steps, const std::string& action = std::string());
+    AppOutcome align_view(const std::string& action = std::string());
+    AppOutcome toggle_panel(AppPanel panel, const std::string& action = std::string());
 
     AppOutcome begin(const char* command, const std::string& action) const;
     AppOutcome finish(AppOutcome outcome);

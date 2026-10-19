@@ -7,11 +7,16 @@
     一处不少；多一处就红，并点名它是哪一份文件的第几行、调的是什么。表里每一条都写着它归哪一类
     （手势 / 构造 / 宿主面 / 记账），于是"还剩哪些"是读得出来的事实，不是靠人记着的纪律。
 
-    **射程**（这条绿覆盖什么）：会话语义的动作（声明表里 kind=Action 的那十八个名字 —— 它们从那张表
+    **射程**（这条绿覆盖什么）：会话语义的动作（声明表里 kind=Action 的那些名字 —— 它们从那张表
     读出来，不是这里另抄一份名单）加上白名单自己点名的那些名字（手势、构造、宿主面、记账）。**纯读数**
     （state / views / meta / selected_pose / gizmo / timeline_session / has_session …）不在射程里：它们
     不改会话，加一处读数不是一处会话操作。而**新加一条会话操作必须先在那张声明表里有一行**，于是它
     自动落进这条的射程（这条判据不需要跟着改）。
+
+    同一张面还有第三份名单：**退役的名字**（RETIRED）。票 08 把看的方式那一族（编辑器相机、面板显隐）
+    从直调搬到了算子面（move_camera / toggle_panel），而那些名字留在名字面里 —— 于是"它们不许回来"
+    是可判的：一处再直调它们就红，消息里点名接手的是哪条算子。把它从名字面里删掉，那一处直调就
+    落不进射程了（一条没人看着的纪律等于没有）。
 
 二、**方言住在界面层**。窗口探针那条 op 串的方言 —— 定义、解析、渲染三样 —— 住 src/gui，会话库里
     一个字节都不许有它（会话库不认识"窗口怎么被驱动"）。两个方向都判：在旧家（src/session）就红并
@@ -31,10 +36,10 @@ ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-#   剥注释那件事**只有一处实现**（test_82 那份界面层文本扫描器）：注释里提到一个名字，不等于那里
+#   剥注释那件事只有一处实现（test_82 那份界面层文本扫描器）：注释里提到一个名字，不等于那里
 #   真的调了它。判据自己用的不是产品事实，所以这里只借那一个函数。
 from test_82_i18n_catalog import strip_comments  # noqa: E402
-#   声明表里"这一行属于哪一类"那一列的**唯一**读法（test_124 的 parse_rows）：这一条不自己读那份源码。
+#   声明表里"这一行属于哪一类"那一列的唯一读法（test_124 的 parse_rows）：这一条不自己读那份源码。
 from test_124_session_actions_are_operators import parse_rows  # noqa: E402
 
 #: 一张表里的四类。类别是这张白名单自己说的话：它回答"这一处为什么还在"。
@@ -45,11 +50,11 @@ CONSTRUCTION = "construction"
 HOST_FACE = "host-face"
 BOOKKEEPING = "bookkeeping"
 
-#: **界面层直调会话的调用点**：(文件, 会话上那个名字) -> (几处, 归哪一类, 为什么它还在)。
-#: 期望值是**这一票的口径**（收口之后应当只剩手势与构造，外加票 06 会归类的那几族），不是被测实现
+#: 界面层直调会话的调用点：(文件, 会话上那个名字) -> (几处, 归哪一类, 为什么它还在)。
+#: 期望值是这一票的口径（收口之后应当只剩手势与构造，外加票 06 会归类的那几族），不是被测实现
 #: 自己报的：所以它是手写的，两向对账（多一处 / 少一处都红）。
 WHITELIST = {
-    # ---- 手势：切割线**唯一**的具名例外（spec A）。产物（打键 / IK 接管）已经是算子。----
+    # ---- 手势：切割线唯一的具名例外（spec A）。产物（打键 / IK 接管）已经是算子。----
     ("src/gui/shell.cpp", "mouse_op"): (
         1, GESTURE,
         "视口里按下 / 拖动 / 抬起是**输入**，不是能力：它的产物（打键、IK 接管）本来就是算子",
@@ -79,11 +84,8 @@ WHITELIST = {
         1, CONSTRUCTION,
         "把宿主标记与 surface 交给会话（谁在问 / 有没有真窗口）：构造那一半",
     ),
-    # ---- 宿主面（票 06 给它们改名归类）：视图状态、装配与账、播放那一拍。----
-    ("src/gui/shell.cpp", "orbit_view"): (1, HOST_FACE, "编辑器相机的轨道旋转：视图状态"),
-    ("src/gui/shell.cpp", "pan_view"): (1, HOST_FACE, "编辑器相机的平移：视图状态"),
-    ("src/gui/shell.cpp", "zoom_view"): (1, HOST_FACE, "编辑器相机的推拉：视图状态"),
-    ("src/gui/shell.cpp", "align_view"): (1, HOST_FACE, "把编辑器相机对齐会话相机：视图状态"),
+    # ---- 宿主面（票 06 给它们改名归类）：装配与账、播放那一拍。（看的方式那一族票 08 搬走了，
+    #      见下面那张 RETIRED 表 —— 它们现在是算子：move_camera / toggle_panel。）----
     ("src/gui/shell.cpp", "note_viewport_assembly"): (
         1, HOST_FACE,
         "装配那一条读数（'要上传的那批字节'的身份）：记账，不改会话",
@@ -99,14 +101,6 @@ WHITELIST = {
     ("src/gui/shell.cpp", "note_playback"): (
         1, HOST_FACE,
         "时间轴控件自己跑完的那几拍：这一笔只是记账（票 06 改记前端记录）",
-    ),
-    ("src/gui/session_executor.cpp", "align_view"): (
-        1, HOST_FACE,
-        "View -> 对齐会话相机那一行（窗口自己的事，不碰会话的编辑数据）：视图状态",
-    ),
-    ("src/gui/session_executor.cpp", "toggle_view"): (
-        3, HOST_FACE,
-        "面板显隐（视口 / 时间轴 / 面板一整个）：视图状态，进前端记录，不进会话账",
     ),
     # ---- 记账：拒绝构造与前端记录那一行（不走算子，也不会走）。----
     ("src/gui/shell.cpp", "note_refusal"): (
@@ -128,8 +122,27 @@ WHITELIST = {
     ),
 }
 
+#: 退役的名字（票 08）：这几处从前是界面层直调会话的调用点，如今它们由算子做 —— 于是"它们不许
+#: 回来"也要有可判的形式：名字留在名字面里，任何一处再直调它们都会被这条判据点名（消息里点的是
+#: 接手的那条算子）。为什么留在名字面而不是从这张表里删掉：删掉之后同一处直调就不在射程里了 ——
+#: 一条"没人看着"的纪律等于没有。（文件, 会话上那个名字）-> (接手的算子, 那一处现在做什么)。
+RETIRED = {
+    ("src/gui/shell.cpp", "orbit_view"): (
+        "move_camera", "编辑器相机的轨道旋转（窗口探针那条 op 串的 orbit:）"),
+    ("src/gui/shell.cpp", "pan_view"): (
+        "move_camera", "编辑器相机的平移（窗口探针那条 op 串的 pan:）"),
+    ("src/gui/shell.cpp", "zoom_view"): (
+        "move_camera", "编辑器相机的推拉（窗口探针那条 op 串的 zoom:）"),
+    ("src/gui/shell.cpp", "align_view"): (
+        "move_camera", "把编辑器相机对齐会话相机（窗口探针那条 op 串的 align-camera）"),
+    ("src/gui/session_executor.cpp", "align_view"): (
+        "move_camera", "View -> 对齐会话相机那一行（它现在是一行落在算子上的菜单项）"),
+    ("src/gui/session_executor.cpp", "toggle_view"): (
+        "toggle_panel", "面板显隐那三行（视口 / 时间轴 / 面板；它们现在是落在 toggle_panel 上的菜单项）"),
+}
+
 #: 会话对象在界面层里的两个自称（session_ 是 MainWindow 手里那一份，session 是参数里那一份），
-#: 外加 window.session() 这种链式写法。**只认这几个名字**：别的接收者（TimelinePanel 的
+#: 外加 window.session() 这种链式写法。只认这几个名字：别的接收者（TimelinePanel 的
 #: panel->set_frame、OperatorResult 的 out.refuse、MainWindow 自己的 window.viewport_ledger()）
 #: 不是会话对象，它们不在这一条的射程里。
 SESSION_RECEIVER = r"(?:\bsession_?\b|\bsession\(\))"
@@ -162,10 +175,29 @@ def session_action_names(rows=None):
     return {row["name"] for row in rows if row["kind"] == "Action"}
 
 
-def candidate_names(whitelist=None):
-    """这条判据的**名字面**：会话动作 ∪ 白名单自己点名的那些名字。"""
+def candidate_names(whitelist=None, retired=None):
+    """这条判据的**名字面**：会话动作 ∪ 白名单自己点名的那些名字 ∪ 退役的那些名字。"""
     whitelist = WHITELIST if whitelist is None else whitelist
-    return session_action_names() | {name for (_rel, name) in whitelist}
+    retired = RETIRED if retired is None else retired
+    return (session_action_names() | {name for (_rel, name) in whitelist}
+            | {name for (_rel, name) in retired})
+
+
+def retired_problems(observed, retired=None):
+    """那几处退役的直调点回来了吗？-> [问题]（空 = 一处都没有）。
+
+    两向都判：一处回来了就点名文件 + 行 + 接手的那条算子；而这张表本身是空的时它什么都没判（红）。
+    """
+    retired = RETIRED if retired is None else retired
+    problems = []
+    if not retired:
+        problems.append("the retired list is EMPTY: 'not one of those places calls the session directly any"
+                        " more' would then be true of nothing at all")
+    for (rel, name), (operator, what) in sorted(retired.items()):
+        for number, line in observed.get((rel, name), []):
+            problems.append("%s:%d calls the session's %s directly again - that is the operator %s's job"
+                            " now (%s): %s" % (rel, number, name, operator, what, line))
+    return problems
 
 
 def direct_session_calls(sources, names=None):
@@ -230,14 +262,14 @@ def category_census(observed, whitelist=None):
 
 # ============================ 二、那门方言住在界面层 ============================
 
-#: 方言的三样：那一族名字（定义）/ 解析 / 渲染。**哪一样都不许出现在会话库里**，而带着它的那些
+#: 方言的三样：那一族名字（定义）/ 解析 / 渲染。哪一样都不许出现在会话库里，而带着它的那些
 #: 文件必须全部在界面层 —— 于是"这门方言住在哪一层"是逐字节可判的。
 DIALECT_SIGNS = (
     "enum class WindowOpKind",
     "bool parse_window_op(",
     "std::string window_op_grammar()",
 )
-#: 解析与那段文本的**实现**必须与那段文本住在同一份文件里（声明可以住在别的头里：编译器替我们看着）。
+#: 解析与那段文本的实现必须与那段文本住在同一份文件里（声明可以住在别的头里：编译器替我们看着）。
 DIALECT_IMPLEMENTATION = (
     "bool parse_window_op(",
     "std::string window_op_grammar() {",
@@ -334,6 +366,42 @@ class TheWindowPathsTest(unittest.TestCase):
         problems = whitelist_problems(self.observed)
         self.assertEqual(problems, [], "\n".join(problems))
 
+    def test_not_one_retired_direct_call_is_back(self):
+        #   票 08：相机那四处与面板那三处从直调搬到了算子面（move_camera / toggle_panel）—— 它们不许
+        #   回来，而"不许回来"这件事实由下面那个判定函数说（空表也要红：那时它什么都没判）。
+        problems = retired_problems(self.observed)
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_a_retired_direct_call_left_behind_is_red_and_names_that_place(self):
+        """反证（票 08 的核心）：把一处直调留回来 ⇒ 判据必须红并点名那一处与接手的算子。"""
+        self.assertEqual(retired_problems(self.observed), [], "the control group is red to begin with")
+        self.assertEqual(whitelist_problems(self.observed), [], "the control group is red to begin with")
+        victim = "src/gui/shell.cpp"
+        doctored = dict(self.sources)
+        doctored[victim] = doctored[victim] + (
+            "\nvoid injected_retired_direct_call(AppSession& session_) {\n"
+            "    session_.orbit_view(40.0f, -20.0f);\n"
+            "}\n")
+        observed = direct_session_calls(doctored)
+        #   出口一：那张白名单（它不在里面 ⇒ 点名文件 + 行 + 那个调用）。
+        problems = whitelist_problems(observed)
+        named = "\n".join(problems)
+        self.assertTrue(problems, "a retired direct session_.orbit_view call is still green")
+        self.assertIn(victim, named, named)
+        self.assertIn("orbit_view", named, named)
+        self.assertIn("NOT in the whitelist", named, named)
+        #   出口二：退役那张表（它点名接手的是哪条算子 —— 读的人不必自己去认）。
+        replaced = retired_problems(observed)
+        named = "\n".join(replaced)
+        self.assertTrue(replaced, "a retired direct call left behind went green on the retired list too")
+        self.assertIn(victim, named, named)
+        self.assertIn("orbit_view", named, named)
+        self.assertIn("move_camera", named, named)
+
+    def test_an_empty_retired_list_is_red(self):
+        self.assertTrue(retired_problems(self.observed, {}),
+                        "an empty retired list went green: then it judged nothing")
+
     def test_the_whitelist_is_worth_something(self):
         #   空表 / 空扫面都是红（那时它什么都没判）。
         self.assertTrue(whitelist_problems({}, {}), "an empty whitelist went green")
@@ -369,11 +437,12 @@ class TheWindowPathsTest(unittest.TestCase):
         victim = "src/gui/shell.cpp"
         doctored = dict(self.sources)
         doctored[victim] = doctored[victim].replace(
-            "case WindowOpKind::AlignCamera: outcome = session_.align_view(); break;",
-            "case WindowOpKind::AlignCamera: outcome = session_.align_view(); session_.align_view(); break;")
+            "last_outcome_ = session_.navigate_view(event, std::string(\"mmdm_viewport\"));",
+            "last_outcome_ = session_.navigate_view(event, std::string(\"mmdm_viewport\"));"
+            " session_.navigate_view(event);")
         problems = whitelist_problems(direct_session_calls(doctored))
-        self.assertTrue(problems, "a second align_view() call in the same file is still green")
-        self.assertIn("the whitelist says 1 direct call(s) of align_view", "\n".join(problems))
+        self.assertTrue(problems, "a second navigate_view() call in the same file is still green")
+        self.assertIn("the whitelist says 1 direct call(s) of navigate_view", "\n".join(problems))
 
 
 class TheDialectLivesInTheInterfaceLayerTest(unittest.TestCase):
