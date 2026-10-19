@@ -16,14 +16,13 @@
 namespace mmdm {
 namespace {
 
-//   /8 → /9：算子面多了三个名字（move_camera / toggle_panel / set_language）。加法本身不算换号的理由
-//   （前面那几条补记都这么写），而这一版还有第二件事：三个名字里有一个只住在界面层那一半（set_language
-//   是一个没有窗口的前端根本没有的算子），于是同一个号底下的算子表在"有窗口的那一版"与"没有窗口的
-//   那一版"相差三行 —— 读 /8 的人从一个前端的出口读到的名字集合，到了这一版要按"这一版有没有界面层"
-//   再读一次。名字是兼容性承诺，所以算子面多出来的名字按约定带版本。
-const char kApiJsonSchema[] = "mmdm.api/9";
+//   /9 → /10：退出码那一张表多了一格 name —— 那四个码在出口里的身份（judged_yes / judged_no /
+//   refused / no_entry）。四个数与那两句别的话本来就在表里，缺的是「哪一个数是我要的那一件事」：
+//   没有名字，读这张表的人只能去源码里找枚举名。名字是兼容性承诺（那张表从此有名字），所以这一格
+//   按约定带版本。
+const char kApiJsonSchema[] = "mmdm.api/10";
 
-std::string quoted(const std::string& value) { return json::quote(value); }
+std::string quoted(const std::string &value) { return json::quote(value); }
 
 std::string boolean(bool value) { return value ? "true" : "false"; }
 
@@ -31,44 +30,51 @@ std::string integer(int value) { return json::integer(value); }
 
 std::vector<std::string> context_requirement_names(unsigned requirements) {
     std::vector<std::string> names;
-    if ((requirements & kNeedsWindow) != 0) names.push_back("window");
-    if ((requirements & kNeedsSession) != 0) names.push_back("session");
-    if ((requirements & kNeedsIkConstraintGraph) != 0) names.push_back("ik_constraint_graph");
+    if ((requirements & kNeedsWindow) != 0)
+        names.push_back("window");
+    if ((requirements & kNeedsSession) != 0)
+        names.push_back("session");
+    if ((requirements & kNeedsIkConstraintGraph) != 0)
+        names.push_back("ik_constraint_graph");
     return names;
 }
 
 std::vector<std::string> way_names(Ways ways) {
     std::vector<std::string> names;
-    if ((ways & kWayExecute) != 0) names.push_back("execute");
-    if ((ways & (kWayInvoke | kAsAPinOnTheSessionWay)) != 0) names.push_back("invoke");
+    if ((ways & kWayExecute) != 0)
+        names.push_back("execute");
+    if ((ways & (kWayInvoke | kAsAPinOnTheSessionWay)) != 0)
+        names.push_back("invoke");
     return names;
 }
 
-std::string string_array(const std::vector<std::string>& values) {
+std::string string_array(const std::vector<std::string> &values) {
     std::string out = "[";
     for (std::size_t i = 0; i < values.size(); ++i) {
-        if (i != 0) out += ", ";
+        if (i != 0)
+            out += ", ";
         out += quoted(values[i]);
     }
     return out + "]";
 }
 
-std::vector<std::string> split_csv(const char* declared) {
+std::vector<std::string> split_csv(const char *declared) {
     std::vector<std::string> values;
-    if (declared == nullptr) return values;
+    if (declared == nullptr)
+        return values;
     std::string text = declared;
     while (!text.empty()) {
         const std::size_t comma = text.find(',');
         values.push_back(text.substr(0, comma));
-        if (comma == std::string::npos) break;
+        if (comma == std::string::npos)
+            break;
         text = text.substr(comma + 1);
     }
     return values;
 }
 
-std::string param_object(const std::string& name, bool required,
-                         const std::vector<std::string>& ways, const std::string& help,
-                         const std::vector<std::string>& values, ParamType type) {
+std::string param_object(const std::string &name, bool required, const std::vector<std::string> &ways,
+                         const std::string &help, const std::vector<std::string> &values, ParamType type) {
     std::string out = "{\"name\": " + quoted(name);
     out += ", \"required\": " + boolean(required);
     out += ", \"ways\": " + string_array(ways);
@@ -78,7 +84,7 @@ std::string param_object(const std::string& name, bool required,
     return out;
 }
 
-void append_param_rows(std::string& out, const std::vector<std::string>& rows) {
+void append_param_rows(std::string &out, const std::vector<std::string> &rows) {
     if (rows.empty()) {
         out += "[]";
         return;
@@ -91,32 +97,32 @@ void append_param_rows(std::string& out, const std::vector<std::string>& rows) {
     out += "      ]";
 }
 
-void append_params(std::string& out, const Operator& op) {
+void append_params(std::string &out, const Operator &op) {
     std::vector<std::string> rows;
     rows.reserve(op.params.size());
-    for (const OperatorParam& param : op.params) {
+    for (const OperatorParam &param : op.params) {
         rows.push_back(param_object(param.name, param.required, way_names(param.ways), param.help,
                                     split_csv(param.values.c_str()), param.type));
     }
     append_param_rows(out, rows);
 }
 
-void append_operators(std::string& out) {
-    const Registry& registry = Registry::instance();
+void append_operators(std::string &out) {
+    const Registry &registry = Registry::instance();
     const std::vector<std::string> names = registry.names();
     out += "[\n";
     for (std::size_t i = 0; i < names.size(); ++i) {
-        const Operator* op = registry.find(names[i]);
-        if (op == nullptr) continue;
+        const Operator *op = registry.find(names[i]);
+        if (op == nullptr)
+            continue;
         out += "    {\n";
         out += "      \"name\": " + quoted(op->name) + ",\n";
         out += "      \"summary\": " + quoted(op->summary) + ",\n";
-        out += "      \"visible\": " +
-               boolean(op->declaration.visibility == OperatorVisibility::Visible) + ",\n";
+        out += "      \"visible\": " + boolean(op->declaration.visibility == OperatorVisibility::Visible) + ",\n";
         out += "      \"ways\": " + string_array(way_names(op->declaration.ways)) + ",\n";
         out += "      \"requires_context\": " + boolean(op->context_requirements != 0) + ",\n";
-        out += "      \"context_requirements\": " +
-               string_array(context_requirement_names(op->context_requirements)) + ",\n";
+        out += "      \"context_requirements\": " + string_array(context_requirement_names(op->context_requirements)) +
+               ",\n";
         out += "      \"writes_edit_data\": " + boolean(op->declaration.writes_edit_data) + ",\n";
         out += "      \"answer_carries_data\": " + boolean(op->declaration.answer_carries_data) + ",\n";
         out += "      \"params\": ";
@@ -127,11 +133,12 @@ void append_operators(std::string& out) {
     out += "  ]";
 }
 
-void append_exit_codes(std::string& out) {
+void append_exit_codes(std::string &out) {
     out += "[\n";
-    const std::vector<ExitCodeDecl>& rows = exit_code_decls();
+    const std::vector<ExitCodeDecl> &rows = exit_code_decls();
     for (std::size_t i = 0; i < rows.size(); ++i) {
-        out += "    {\"code\": " + integer(rows[i].code);
+        out += "    {\"name\": " + quoted(rows[i].name);
+        out += ", \"code\": " + integer(rows[i].code);
         out += ", \"outcomes\": " + quoted(rows[i].outcomes);
         out += ", \"meaning\": " + quoted(rows[i].meaning) + "}";
         out += (i + 1 == rows.size()) ? "\n" : ",\n";
@@ -139,9 +146,8 @@ void append_exit_codes(std::string& out) {
     out += "  ]";
 }
 
-void append_python_module(std::string& out, const std::string& name,
-                          const std::vector<PythonEntryDecl>& entries,
-                          const std::vector<PythonRefusalDecl>& refusals) {
+void append_python_module(std::string &out, const std::string &name, const std::vector<PythonEntryDecl> &entries,
+                          const std::vector<PythonRefusalDecl> &refusals) {
     out += "{\n";
     out += "    \"name\": " + std::string(quoted(name)) + ",\n";
     out += "    \"entries\": [\n";
@@ -165,7 +171,7 @@ void append_python_module(std::string& out, const std::string& name,
     out += "  }";
 }
 
-std::string op_object(const ControlPortOpDecl& op) {
+std::string op_object(const ControlPortOpDecl &op) {
     std::string out = "{\"op\": " + quoted(op.op);
     out += ", \"summary\": " + quoted(op.summary);
     out += ", \"takes\": " + string_array(split_csv(op.takes));
@@ -174,14 +180,14 @@ std::string op_object(const ControlPortOpDecl& op) {
     return out;
 }
 
-std::string field_object(const ControlPortField& field) {
+std::string field_object(const ControlPortField &field) {
     std::string out = "{\"name\": " + quoted(field.name);
     out += ", \"required\": " + boolean(field.required);
     out += ", \"meaning\": " + quoted(field.meaning) + "}";
     return out;
 }
 
-void append_rows(std::string& out, const std::vector<std::string>& rows, int indent) {
+void append_rows(std::string &out, const std::vector<std::string> &rows, int indent) {
     if (rows.empty()) {
         out += "[]";
         return;
@@ -195,28 +201,30 @@ void append_rows(std::string& out, const std::vector<std::string>& rows, int ind
     out += pad.substr(2) + "]";
 }
 
-void append_field_table(std::string& out, const std::vector<ControlPortField>& fields) {
+void append_field_table(std::string &out, const std::vector<ControlPortField> &fields) {
     std::vector<std::string> rows;
     rows.reserve(fields.size());
-    for (const ControlPortField& field : fields) rows.push_back(field_object(field));
+    for (const ControlPortField &field : fields)
+        rows.push_back(field_object(field));
     append_rows(out, rows, 6);
 }
 
-std::string block_object(const ControlPortBlockDecl& block) {
+std::string block_object(const ControlPortBlockDecl &block) {
     return "{\"name\": " + quoted(block.block) + ", \"fields\": " + quoted(block.fields_key) + "}";
 }
 
-void append_control_port(std::string& out) {
+void append_control_port(std::string &out) {
     out += "{\n";
     out += "    \"protocol\": " + quoted(control_port_protocol()) + ",\n";
     out += "    \"ops\": ";
     std::vector<std::string> ops;
-    for (const ControlPortOpDecl& op : control_port_shared_ops()) ops.push_back(op_object(op));
+    for (const ControlPortOpDecl &op : control_port_shared_ops())
+        ops.push_back(op_object(op));
     append_rows(out, ops, 6);
     out += ",\n";
     out += "    \"blocks\": ";
     std::vector<std::string> blocks;
-    for (const ControlPortBlockDecl& block : control_port_blocks()) {
+    for (const ControlPortBlockDecl &block : control_port_blocks()) {
         blocks.push_back(block_object(block));
     }
     append_rows(out, blocks, 6);
@@ -227,7 +235,7 @@ void append_control_port(std::string& out) {
     out += "    \"response_fields\": ";
     append_field_table(out, control_port_response_fields());
     out += ",\n";
-    for (const ControlPortBlockDecl& block : control_port_blocks()) {
+    for (const ControlPortBlockDecl &block : control_port_blocks()) {
         out += "    \"" + std::string(block.fields_key) + "\": ";
         append_field_table(out, *block.fields);
         out += ",\n";
@@ -250,23 +258,22 @@ void append_control_port(std::string& out) {
     out += "  }";
 }
 
-std::string interface_op_object(const ControlPortInterfaceOpDecl& op) {
+std::string interface_op_object(const ControlPortInterfaceOpDecl &op) {
     std::string out = "{\"op\": " + quoted(op.op);
     out += ", \"summary\": " + quoted(op.summary);
     out += ", \"takes\": " + string_array(split_csv(op.takes));
-    const char* block = op.block != nullptr && op.block->declared != nullptr
-                            ? op.block->declared->block
-                            : "";
+    const char *block = op.block != nullptr && op.block->declared != nullptr ? op.block->declared->block : "";
     out += ", \"block\": " + quoted(block) + "}";
     return out;
 }
 
-void append_control_port_interface(std::string& out, const ControlPortInterfaceHalf& half) {
+void append_control_port_interface(std::string &out, const ControlPortInterfaceHalf &half) {
     out += "{\n";
     out += "    \"ops\": ";
     std::vector<std::string> ops;
     if (half.ops != nullptr) {
-        for (const ControlPortInterfaceOpDecl& op : *half.ops) ops.push_back(interface_op_object(op));
+        for (const ControlPortInterfaceOpDecl &op : *half.ops)
+            ops.push_back(interface_op_object(op));
     }
     append_rows(out, ops, 6);
     out += "\n  }";
@@ -274,7 +281,7 @@ void append_control_port_interface(std::string& out, const ControlPortInterfaceH
 
 }
 
-const char* api_json_schema() { return kApiJsonSchema; }
+const char *api_json_schema() { return kApiJsonSchema; }
 
 std::string api_json_text() {
     std::string out;
@@ -288,8 +295,7 @@ std::string api_json_text() {
     append_python_module(out, python_module_name(), python_module_entries(), python_module_refusals());
     if (ui_python_module_present()) {
         out += ",\n  \"python_module_gui\": ";
-        append_python_module(out, ui_python_module_name(), ui_python_module_entries(),
-                             ui_python_module_refusals());
+        append_python_module(out, ui_python_module_name(), ui_python_module_entries(), ui_python_module_refusals());
     }
     out += ",\n";
     out += "  \"operators\": ";
@@ -297,7 +303,7 @@ std::string api_json_text() {
     out += ",\n";
     out += "  \"control_port\": ";
     append_control_port(out);
-    if (const ControlPortInterfaceHalf* half = control_port_interface_half()) {
+    if (const ControlPortInterfaceHalf *half = control_port_interface_half()) {
         out += ",\n  \"control_port_interface\": ";
         append_control_port_interface(out, *half);
     }

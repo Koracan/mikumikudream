@@ -33,16 +33,19 @@ from api_json_support import (API_SCHEMA,
                           DELETED_DOC_GROUP,
                           DELETED_DOC_ROW,
                           DELETED_EXIT_KEY,
-                          EXIT_CODES,
-                          ROOT,
+                          EXIT_CODE_IDENTITIES,
+                          EXIT_CODES_HEADING,
                           SHORT_READING_MARK,
                           TMP,
-                          UNIT_CODES_LINE,
                           UNIT_DECL_MARKERS,
                           FedReading,
                           ShortReading,
                           api_exit,
                           empty_cwd,
+                          exit_code_agreement_problems,
+                          exit_code_identity_problems,
+                          exit_code_name_collision_problems,
+                          help_exit_code_rows,
                           help_reading,
                           listing_reading,
                           require_well_formed,
@@ -52,6 +55,8 @@ from api_json_support import (API_SCHEMA,
                           ways_cell_problems,
                           WAY_NAMES,
                           WAYS_KEY)
+
+
 
 def payload_operators(payload, visible=None):
     operators = payload.get("operators") or []
@@ -122,8 +127,6 @@ def unit_decl_set(text, marker):
 def unit_decl_sets():
     _proc, text = run_unit("api-json")
     out = {key: unit_decl_set(text, marker) for key, marker in UNIT_DECL_MARKERS.items()}
-    out["codes_line"] = [line.strip() for line in text.splitlines()
-                         if UNIT_LINE_PREFIX + UNIT_CODES_LINE in line]
     out["text"] = text
     return out
 
@@ -166,7 +169,9 @@ class TheExitItselfTest(unittest.TestCase):
         proc = run_mmdm("--api-json")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         payload = json.loads(proc.stdout)
-        self.assertEqual(payload["schema"], API_SCHEMA, "the shape of the exit is pinned in the code (src/cli/api_json.h)")
+        self.assertEqual(payload["schema"], API_SCHEMA,
+                         "the exit reports the schema %r, this version promises %r"
+                         % (payload.get("schema"), API_SCHEMA))
         self.assertTrue(payload["version"], "the exit has to report the version (it is the one and only version literal of the document)")
 
     def test_the_version_it_reports_is_the_one_version_prints(self):
@@ -212,12 +217,12 @@ class TheWayCellsAndTheNewNumberArriveTogetherTest(unittest.TestCase):
     def test_the_shape_it_reports_is_the_new_number(self):
         self.assertEqual(self.payload.get("schema"), API_SCHEMA,
                          "the exit still reports a schema other than the one this version promises")
-        self.assertEqual(API_SCHEMA, "mmdm.api/9",
+        self.assertEqual(API_SCHEMA, "mmdm.api/10",
                          "this criterion pins the number the way cells arrived with; changing it here"
                          " without changing the criterion is how an old reading gets rewritten silently")
 
     def test_the_old_number_does_not_show_up_anywhere_in_the_bytes(self):
-        self.assertNotIn("mmdm.api/8", self.proc.stdout,
+        self.assertNotIn("mmdm.api/9", self.proc.stdout,
                          "the old schema number is still in the bytes the exit prints: a reader would"
                          " not be able to tell which shape the two cells belong to")
 
@@ -329,19 +334,9 @@ class TheDeclaredSetsAreTwoWayTest(unittest.TestCase):
             self.assertTrue(set(bits) <= {"window", "session", "ik_constraint_graph"},
                             "%s: reported context kinds that are not defined: %r" % (entry["name"], bits))
 
-    def test_the_exit_code_table_is_one_table_with_four_values(self):
-        rows = self.payload["exit_codes"]
-        codes = [row["code"] for row in rows]
-        self.assertEqual(sorted(codes), list(EXIT_CODES), "the exit code table is not those four values: %r" % codes)
-        self.assertEqual(len(codes), len(set(codes)), "the same code showed up twice: %r" % codes)
-        for row in rows:
-            self.assertTrue(str(row["meaning"]).strip(), "the code %s has no human-readable sentence" % row["code"])
-            self.assertTrue(str(row["outcomes"]).strip(), "the code %s does not say which states give it" % row["code"])
-        decl = unit_decl_sets()
-        self.assertTrue(decl["codes_line"], "the unit binary did not report that exit code table:\n%s" % decl["text"][:400])
-        for code in EXIT_CODES:
-            self.assertIn(str(code), decl["codes_line"][0],
-                          "the line of the unit binary does not carry the code %s: %s" % (code, decl["codes_line"][0]))
+    def test_every_refusal_type_carries_the_refused_code(self):
+        #   那张四个值的表由 TheExitCodesHaveOneDefinitionTest 判（名字、数、两句人话，两个出口各一份、
+        #   两向对账）；这一条只判拒绝那一族自己那一格：它们带的是「什么都没做」那一个码。
         refusals = self.payload["python_module"]["refusals"]
         self.assertTrue(refusals, "the exit reports no refusal type at all")
         for row in refusals:
@@ -580,59 +575,102 @@ class TheSessionFamilyIsNotExportedTest(unittest.TestCase):
 
 class TheExitCodesHaveOneDefinitionTest(unittest.TestCase):
 
-    SOURCES = ("src/cli/main.cpp", "src/cli/embedded_python.cpp", "src/cli/embedded_python_module.cpp",
-               "src/cli/embedded_python_host.cpp", "src/cli/api_json.cpp")
-    ZERO_SENTINEL_SOURCES = ("src/cli/embedded_python.cpp", "src/cli/embedded_python_host.cpp")
-    ALLOWED_RETURNS = ("mmdm::exit_code", "mmdm::print_python_info", "run_operator_command",
-                       "run_data_dir_command", "run_batch", "mmdm::run_python_script",
-                       "mmdm::run_session_gesture")
-    # parse_params() 返回的是解析成功没有，不是进程退出码。
-    BOOL_HELPER_RETURNS = ("true", "false")
+    # 「退出码只有一处定义」这件事由两样东西守着，两样都不读源码文本：产品自报的那张表（四个身份名、
+    # 四个数、四句人话；机读出口与帮助页各渲染一次，两处两向对账），以及类型 —— 前端每一条返回路径都
+    # 回 ExitCode，那个类型里只有这四个值，所以一个手写的 return 2; 编译不过（那是编译器的事，这条
+    # 判据不把它再说一遍）。
 
     @classmethod
     def setUpClass(cls):
-        cls.texts = {}
-        for rel in cls.SOURCES:
-            with open(os.path.join(ROOT, rel.replace("/", os.sep)), encoding="utf-8") as handle:
-                cls.texts[rel] = handle.read()
+        cls.proc, cls.payload = api_exit()
+        cls.help = run_mmdm("--help")
+        cls.reported = dict((str(row.get("name")), (row.get("code"), row.get("meaning")))
+                            for row in cls.payload.get("exit_codes") or [])
+        cls.helped, cls.unreadable = help_exit_code_rows(cls.help.stdout)
+        print("[T84-codes] the exit reports %r; the help page renders %r; the identities this criterion"
+              " expects (ADR-0024) are %r"
+              % (sorted(cls.reported),
+                 "(no %s section)" % EXIT_CODES_HEADING if cls.helped is None else sorted(cls.helped),
+                 [name for name, _code in EXIT_CODE_IDENTITIES]))
 
-    def test_no_front_end_returns_a_numeric_exit_code(self):
-        every = re.compile(r"return\s+[0-9]\s*;")
-        refusal_codes = re.compile(r"return\s+[123]\s*;")
-        hits = []
-        for rel, body in sorted(self.texts.items()):
-            pattern = refusal_codes if rel in self.ZERO_SENTINEL_SOURCES else every
-            found = pattern.search(body)
-            if found:
-                hits.append("%s: %s" % (rel, found.group(0)))
-        self.assertEqual(hits, [],
-                         "there are still literal exit codes in the front end (the exit codes have exactly one "
-                         "definition): %s" % hits)
-        for rel in self.SOURCES:
-            body = self.texts[rel]
-            self.assertTrue("exit_code" in body,
-                            "%s asks the registry definition nowhere at all" % rel)
+    def test_both_readings_came_back(self):
+        self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
+        self.assertEqual(self.help.returncode, 0, text_of(self.help))
+        require_well_formed([listing_reading(self.help)])
 
-    def test_every_exit_path_of_the_cli_asks_the_registry(self):
-        main = self.texts["src/cli/main.cpp"]
-        returns = [item.strip() for item in re.findall(r"return\s+([^;]+);", main)]
-        bad = [item for item in returns
-               if not item.startswith(self.ALLOWED_RETURNS)
-               and item not in self.BOOL_HELPER_RETURNS]
-        self.assertEqual(bad, [],
-                         "these returns do not go through that one registry definition (only %s is allowed): %s"
-                         % (self.ALLOWED_RETURNS, bad))
-        for entry in ("exit_code_for(", "exit_code_refused(", "exit_code_judged("):
-            self.assertIn(entry, main,
-                          "src/cli/main.cpp has no %s -- who defines the code that path reports now?" % entry)
+    def test_the_exit_reports_the_four_codes_with_their_names_their_numbers_and_their_meanings(self):
+        problems = exit_code_identity_problems(self.payload.get("exit_codes"), "mmdm --api-json")
+        self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_the_registry_still_defines_the_four_codes_in_one_place(self):
-        with open(os.path.join(ROOT, "src", "operators", "registry.h"), encoding="utf-8") as handle:
-            header = handle.read()
-        for name in ("kExitJudgedYes", "kExitJudgedNo", "kExitRefused", "kExitNoEntry"):
-            self.assertEqual(header.count(name), 1,
-                             "%s shows up %d times in registry.h: the four codes are defined in exactly one place, writing "
-                             "it a second time is a second map" % (name, header.count(name)))
+    def test_the_four_names_do_not_take_a_name_this_exit_already_uses(self):
+        problems = exit_code_name_collision_problems(self.payload)
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_the_help_page_renders_that_same_table(self):
+        self.assertEqual(self.unreadable, [],
+                         "a line in the %r section of the help page cannot be read as a row (this exit"
+                         " reports %r): %r" % (EXIT_CODES_HEADING, sorted(self.reported), self.unreadable))
+        self.assertIsNotNone(self.helped,
+                             "the help page renders no %r section although the exit reports %r"
+                             % (EXIT_CODES_HEADING, sorted(self.reported)))
+        problems = exit_code_agreement_problems(self.reported, self.helped)
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_a_renamed_identity_in_the_report_turns_it_red_and_names_it(self):
+        payload = copy.deepcopy(self.payload)
+        row = payload["exit_codes"][0]
+        was = row.get("name")
+        row["name"] = "judged_ok"
+        problems = exit_code_identity_problems(payload["exit_codes"], "mmdm --api-json")
+        print("[T84-codes] the identity %r renamed to judged_ok -> %s" % (was, "\n".join(problems)))
+        self.assertTrue(problems, "a renamed identity stayed green => this criterion spins on nothing")
+        joined = "\n".join(problems)
+        self.assertIn("judged_ok", joined, "it goes red without naming the name that is there: %s" % joined)
+        self.assertIn(str(was), joined, "it goes red without naming the identity it expected: %s" % joined)
+
+    def test_a_renumbered_identity_in_the_report_turns_it_red_and_names_it(self):
+        payload = copy.deepcopy(self.payload)
+        row = [item for item in payload["exit_codes"] if item.get("name") == "refused"][0]
+        row["code"] = 1
+        problems = exit_code_identity_problems(payload["exit_codes"], "mmdm --api-json")
+        print("[T84-codes] the code of the identity refused moved to 1 -> %s" % "\n".join(problems))
+        self.assertTrue(problems, "a renumbered identity stayed green => this criterion spins on nothing")
+        joined = "\n".join(problems)
+        self.assertIn("refused", joined, "it goes red without naming which identity moved: %s" % joined)
+        self.assertIn("1", joined, "it goes red without naming the number it found: %s" % joined)
+        self.assertIn("2", joined, "it goes red without naming the number it expected: %s" % joined)
+
+    def test_a_fifth_code_in_the_report_turns_it_red_and_names_it(self):
+        payload = copy.deepcopy(self.payload)
+        payload["exit_codes"].append({"name": "not_judged", "code": 4,
+                                      "outcomes": "NothingRan", "meaning": "no verdict was reached"})
+        problems = exit_code_identity_problems(payload["exit_codes"], "mmdm --api-json")
+        print("[T84-codes] a fifth row appended -> %s" % "\n".join(problems))
+        self.assertTrue(problems, "a fifth code stayed green => a second table would go unnoticed")
+        self.assertIn("not_judged", "\n".join(problems))
+
+    def test_a_second_table_that_disagrees_with_the_exit_turns_it_red_and_names_it(self):
+        shared = sorted(set(self.reported) & set(self.helped or {}))
+        self.assertTrue(shared, "the exit and the help page share not one identity: this arm has nothing"
+                                " to break")
+        victim = shared[0]
+        code, meaning = self.reported[victim]
+        renumbered = dict(self.helped)
+        renumbered[victim] = (code + 1, meaning)
+        problems = exit_code_agreement_problems(self.reported, renumbered)
+        print("[T84-codes] the help page numbers %s %r while the exit numbers it %r -> %s"
+              % (victim, code + 1, code, "\n".join(problems)))
+        self.assertTrue(problems, "a second table that disagrees with the first stayed green")
+        self.assertIn(victim, "\n".join(problems))
+        renamed = dict(self.helped)
+        renamed["judged_renamed"] = renamed.pop(victim)
+        problems = exit_code_agreement_problems(self.reported, renamed)
+        print("[T84-codes] the help page names %s judged_renamed -> %s" % (victim, "\n".join(problems)))
+        self.assertTrue(problems, "two sides that use different names for one code stayed green")
+        joined = "\n".join(problems)
+        self.assertIn("judged_renamed", joined)
+        self.assertIn(victim, joined)
+
 
 
 

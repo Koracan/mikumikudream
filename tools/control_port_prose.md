@@ -211,7 +211,8 @@ thread is stuck inside the very request it names.
 Driving this window through the port and driving the same work from a command line end in one and
 the same verdict, and every front end reports that verdict in the same way. The table below is that
 one mapping: an answer carries the code, so a client that only wants to know whether the request
-was judged yes reads the code instead of parsing text.
+was judged yes reads the code instead of parsing text. The name in each row is how this
+document calls that code: a reader that would rather not remember a number matches on it.
 
 {{exit_codes}}
 
