@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-#   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
 import json
 import shutil
 import math
@@ -23,7 +22,7 @@ from test_59_window_wiring import (  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
 import ground_truth as gt  # noqa: E402
 import hashing  # noqa: E402
-import window_batch  # noqa: E402 —— 那批字节的两格（身份 / 内容摘要）只有一份解析实现
+import window_batch  # noqa: E402
 import pmx_limits  # noqa: E402
 
 import tmp_root
@@ -40,31 +39,13 @@ REAL_MIN_MARGIN = 3.0
 REAL_MIN_BONES = 10
 FIXTURE_FRAME = 20
 FIXTURE_MIN_UNITS = 0.2
-#: 重锚（预滚默认落地）：样机那一臂的**余量倍率**从 3.0 改成 2.0。判的那个下界（FIXTURE_MIN_UNITS = 0.2）
-#: 没有动，动的是"下界必须离实测值多远"这个标定常数 —— 它原来是在"世界建在起始帧姿态"的语义下按实测
-#: 1.112921 单位（约 5.6 倍）定的。现在窗口的默认 profile 带预滚（混合 20 + 保持 200 步），这条单摆样机
-#: 在可见范围之前就摆完并沉下来了，第 20 帧上物理开与物理关的最大平移差变成 **0.422101 单位 = 2.11 倍**
-#: 下界（同一帧在预滚关闭那一跑上是 1.053603 单位；窗口口径下旧值是 1.112921）。
-#: 2.0 仍然让下界离实测值有距离（这就是这个常数的用处），但这一臂现在只有 5% 的余量、贴着边界：
-#: 更该做的是换一帧量（实测同一跑逐帧：f0 0.9168、f20 0.4221、f40 0.9645），而 FIXTURE_FRAME 是全模块
-#: 共用的锚（窗口==烘焙、导出那几条都用它），换它要动好几条已验收的用例 —— 这一版因此只挪这个常数，
-#: 并把取舍写在票面上。真资产那一臂的 REAL_MIN_MARGIN 仍是 3.0，没有动。
+# 余量倍率从 3.0 改 2.0：预滚默认落地后第 20 帧实测最大平移差 0.422101 单位，只有 2.11 倍余量
 FIXTURE_MIN_MARGIN = 2.0
 FIXTURE_MIN_BONES = 1
 PRODUCT_ENCODING_TOLERANCE = 1e-5
 
-#: 物理开/关的**骨位置差**的上界 = 这个比例 × 模型自身的静置尺度
-#: （骨架静置包围盒对角线 D，由 tools/pmx_limits.py 从 PMX 字节独立读出 —— 期望值来自资产，
-#: 不是被测量出来的那个数）。
-#:
-#: 为什么这一条不能只有下界：只判「差 > 1.0 单位（余量 3 倍）」的守卫，在物理真的把骨甩出去
-#: 之后**更绿**（实测：第 120 帧最大差 224.392 单位 ⇒ 余量 224 倍），于是崩坏没有任何代价。
-#:
-#: 取值理由（实测两臂，数字由用例打印）：
-#:   * 单摆样机（D = 1.166）第 20 帧最大差 1.112921 单位 = 0.95 * D —— 健康的摆动本来就能
-#:     把一个骨甩到一个模型尺度那么远（摆本来就是那个量级），所以上界必须比 1 * D 宽；
-#:   * 真资产（D = 25.553）第 120 帧最大差 224.392275 单位 = 8.78 * D。
-#: 取 2 * D：单摆样机留 2.1 倍余量，真资产这一跑越界 4.4 倍。
+# 上界 = 比例 × 模型骨架静置包围盒对角线 D（由 PMX 字节独立读出，不是量出来的那个数）
+# 取 2*D：单摆样机 D=1.166 第 20 帧差 1.112921 = 0.95*D，真资产 D=25.553 第 120 帧 224.392275 = 8.78*D
 MAX_UNITS_RATIO = 2.0
 
 TMP = tmp_root.tmp_dir("t65-physics-in-the-window")
@@ -89,11 +70,6 @@ def absolute(relative):
 
 
 def preroll_profile(blend_steps=20, hold_steps=200):
-    """仓库那份 profile 的副本，只把预滚两段覆写成 (20, 200)。
-
-    窗口这条路上没有 --preroll：会话的那份 profile 就是开关，所以预滚要打开就得走文件。
-    长度取值的实测理由在 tests/test_73_mode2_angular_guard.py 的文件头。
-    """
     with open(os.path.join(ROOT, "profiles", "stable.json"), encoding="utf-8") as handle:
         document = json.load(handle)
     document["preroll"] = {"blend_steps": blend_steps, "hold_steps": hold_steps}
@@ -105,11 +81,6 @@ def preroll_profile(blend_steps=20, hold_steps=200):
 
 
 def gravity_profile(gravity):
-    """仓库那份 profile 的副本，只把重力换成 gravity（**name 仍然是 'stable'**）。
-
-    T05 的构造就是这一份：名字一样、值不同 —— 按名字重新解析会漂到仓库那份，只有按路径（+ 来源摘要）
-    才不会漂。T07 用它当"profile 自己的重力"与"工程文件里那一格重力"不同的对照。
-    """
     with open(os.path.join(ROOT, "profiles", "stable.json"), encoding="utf-8") as handle:
         document = json.load(handle)
     document["gravity"] = [float(value) for value in gravity]
@@ -130,7 +101,6 @@ def work(name):
 
 
 def sha256_of(relative):
-    #   盘上那些字节的 sha256（唯一一份实现在 tools/hashing.py；只算字节，不做行尾归一化）。
     return hashing.sha256_file(absolute(relative))
 
 
@@ -184,13 +154,7 @@ def last_physics(proc):
     return lines[-1] if lines else None
 
 def batch_digest(proc, index):
-    """那一条 op 的**内容摘要**（探针自己点名算出来的那 64 位），按 op 序号取。
-
-
-    为什么不是 [STEP] 行的 upload=（或同一行上的 viewport=）：那几格是这一批字节的**身份**
-    （帧号 / 起始帧 / 预览态 / 会话侧序号 / 编辑版本号 / 条数）—— 两个只增的序号在里面，每个会话还不一样，
-    拿它判"字节是不是同一批"会恒真或恒假。读不到那一格就是一个失败：缺格不许读成"通过"。
-    """
+    """这一批字节的内容摘要：身份那几格含只增不减的序号，判不了字节变没变"""
     row = window_batch.parse_batches(text_of(proc)).get(index) or {}
     value = row.get("conclusion_batch_sha256") or "-"
     if value == "-":
@@ -298,8 +262,6 @@ def assert_preview_physics_runs(test, on_proc, off_proc, frame, min_units, min_m
                             "the margin is only %.2fx (>= %.1fx required): measured worst difference %.6f @ %s(#%d), threshold %.3f"
                             % (margin, min_margin, worst["units"], worst["name"], worst["idx"],
                                min_units))
-    # 「物理动了它」与「物理把它甩到模型尺度之外」是两件事：只有下界的守卫在崩坏之后更绿
-    # （差越大余量越漂亮），所以这里补上**上界**。上界来自资产：模型的骨架静置包围盒对角线。
     test.assertLessEqual(worst["units"], upper,
                          "the raw output of the two runs: \n %s \n the largest translation difference between physics "
                          "on and off on the same frame and the same bones is %.6f MMD units @ %s(#%d), above the upper "
@@ -314,8 +276,6 @@ def assert_preview_physics_runs(test, on_proc, off_proc, frame, min_units, min_m
     for step in (step_on, step_off):
         test.assertRegex(step["upload"], window_batch.IDENTITY_RE,
                          "the batch cell is not an identity: %s" % step["raw"])
-    #   两侧交出去的字节是不是同一批：读各自那条 op 上探针自己点名算出来的那 64 位。身份那一格判不了
-    #   这件事 —— 两个**会话**在同一个帧上可以给出逐字相同的身份（各自的序号恰好走到一起），而字节并不相同。
     test.assertNotEqual(batch_digest(on_proc, 2), batch_digest(off_proc, 2),
                         "the bytes (the skinned vertices) that physics on and off hand over are byte-for-byte"
                         " identical => the picture cannot change: \n %s" % blob)
@@ -337,10 +297,6 @@ def assert_export_is_the_physics_one(test, gui_proc, product, cli_on_product, cl
     on_sha = sha256_of(cli_on_product)
     off_sha = sha256_of(cli_off_product)
     params = params_text(step) or ""
-    # 重锚（T05）：这里原来钉的是 profile='stable' —— 那是**名字**。会话现在交给导出的是它解析到的
-    # 那一份的**路径 + 来源摘要**：按名字重新解析会让同名的另一份文件悄悄换成另一个世界，那正是本票要
-    # 堵的洞。判的东西没有变窄（导出仍必须按**会话的** profile/substeps 传参），只是把"会话的那一份"
-    # 从名字改成了它的身份：路径 + 该文件字节的 sha256。
     for expected in ("physics='on'", "substeps='2'",
                      "profile='%s'" % os.path.join(ROOT, "profiles", "stable.json"),
                      "profile-sha256='%s'" % sha256_of("profiles/stable.json")):
@@ -615,44 +571,24 @@ class FaithfulnessTest(unittest.TestCase):
 
 
 class PrerollFaithfulnessTest(unittest.TestCase):
-    """窗口里看见的 == 导出的，**预滚开着、取起始帧**；两条路吃的都是**默认** profile（无覆写）。
-
-    预滚在两条路上都不显示（可见帧号一个都不动），但两条路都必须跑它：会话的那份 profile 就是导出的
-    那一份（ADR-0017），所以世界种子（从建模静置态缓动 + 保持）在两条路上必须逐位相同。这条判据取
-    的是**起始帧**这一帧 —— 若预滚只在窗口里跑、或只在导出一侧跑，这里的字节就会不同。
-
-    重锚（预滚默认落地）：两条路原来靠一份写着 20 + 200 的 profile 变体把预滚打开（那时仓库那份还是
-    0 + 0）；现在仓库那份带的就是交付默认值，所以这一跑一个覆写都不给 —— 判的正是「默认开着预滚时，
-    窗口里看见的起始帧与导出的同一帧逐字节相同」。
-    """
 
     @classmethod
     def setUpClass(cls):
-        # 这一跑**不给任何 profile 覆写**：窗口会话用的就是仓库那份（交付默认值 = 混合 20 + 保持 200）。
-        # 重锚（预滚默认落地）：原来这里走一份写着 20 + 200 的 profile 变体，因为那时仓库那份还是 0 + 0；
-        # 现在默认就是它，于是窗口与导出两条路都吃默认值 —— 判的正是「默认开着预滚时，窗口里看见的起始帧
-        # 与导出的同一帧逐字节相同」。
         cls.window_dump = work("preroll/window.jsonl")
         cls.plain_dump = work("preroll/window-plain.jsonl")
         cls.ground_truth = work("preroll/ground-truth.jsonl")
-        # profile=None 是「不给 --profile」（会话自己解析到仓库那份）；run_probe 的默认是 profile='none'，
-        # 那是「物理关」那一臂。
         cls.proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
                              "frame:0", "dump-bones:" + cls.window_dump, profile=None)
         cls.blob = text_of(cls.proc)
-        # 关闭臂：预滚落地前「仓库那份 profile」就是 0 + 0，所以这里原来直接用它；现在它带的是交付默认值
-        # （混合 20 + 保持 200），关闭值只能走一份**写着 0 + 0 的 profile**（窗口这条路上没有 --preroll）。
         cls.zero_profile = preroll_profile(0, 0)
         cls.plain = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
                               "frame:0", "dump-bones:" + cls.plain_dump, profile=cls.zero_profile)
-        # 导出这一路同样吃仓库那份 profile（名字 'stable'，与会话默认解析到的是同一个文件）。
         cls.knife = run_cli("bake", "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
                             "--output-dir", TMP + "/preroll-cli", "--start", "0", "--end",
                             str(FIXTURE_END), "--physics", "on", "--profile", DEFAULT_PROFILE,
                             "--substeps", "2", "--ground-truth", cls.ground_truth)
 
     def test_the_window_start_frame_is_byte_identical_to_the_bake_of_the_same_frame(self):
-        """判据本体 ：起始帧上，窗口 dump 与 bake --ground-truth 逐字节相同。"""
         self.assertEqual(self.proc.returncode, 0, self.blob)
         self.assertEqual(self.knife.returncode, 0, text_of(self.knife))
         step = last_physics(self.proc)
@@ -679,12 +615,6 @@ class PrerollFaithfulnessTest(unittest.TestCase):
                  os.path.basename(self.zero_profile), plain["world_sha256"]))
 
     def test_the_preroll_really_reaches_the_window(self):
-        """反证：同一帧、同一份资产，只把 profile 换成写着 0 + 0 的那一份（预滚关闭），窗口的骨摘要必须不同。
-
-        重锚（预滚默认落地）：关闭臂原来直接用仓库那份 profile（它带的就是 0 + 0）；现在它带的是交付默认值
-        20 + 200，所以关闭值改从一份写着 0 + 0 的 profile 走 —— 判的量（world/bone 摘要都不许相同）、
-        帧号（第 0 帧）与比较方式一个字都没动。
-        """
         self.assertEqual(self.plain.returncode, 0, text_of(self.plain))
         with_preroll = last_physics(self.proc)
         without = last_physics(self.plain)
@@ -696,13 +626,6 @@ class PrerollFaithfulnessTest(unittest.TestCase):
 
 
 class ProfileIdentityTest(unittest.TestCase):
-    """T05：会话把**解析结果的身份**（路径 + sha256）交给导出 —— 窗口里用的就是导出的那一份。
-
-    构造就是证据里那一条：仓库那份
-    profile 的副本，只差 gravity = [0, -50, 0]，name 仍然是 'stable'。今天窗口用这一份
-    （origin=file-path），导出却按**名字**重新解析到仓库那份（gravity -98）—— 两条路都自称
-    profile=stable，没有一步报错。这条判据把"窗口的那一份"与"导出的那一份"钉成同一批字节。
-    """
 
     @classmethod
     def setUpClass(cls):
@@ -724,7 +647,6 @@ class ProfileIdentityTest(unittest.TestCase):
         cls.blob = text_of(cls.gui)
 
     def test_the_session_really_used_the_profile_it_was_given_by_path(self):
-        # 正控：会话确实用的是我给的那一份（路径形态 ⇒ origin=file-path；名字仍然是 'stable'）
         self.assertEqual(self.gui.returncode, 0, self.blob)
         step = last_physics(self.gui)
         self.assertIsNotNone(step, self.blob)
@@ -732,7 +654,6 @@ class ProfileIdentityTest(unittest.TestCase):
         self.assertEqual(step["profile"], DEFAULT_PROFILE, step["raw"])
 
     def test_the_handover_carries_the_path_and_the_file_sha256(self):
-        """交给算子的参数里是**解析到的路径 + 该文件的 sha256**，不是名字 —— 判据①的交接面。"""
         step = steps(self.gui)[-1]
         params = params_text(step) or ""
         self.assertIn("profile='%s'" % self.profile, params,
@@ -744,7 +665,6 @@ class ProfileIdentityTest(unittest.TestCase):
                          "file): %s" % params)
 
     def test_the_export_is_the_bake_of_the_file_the_session_resolved(self):
-        """判据①本体 ：导出 == 用**那一份文件**烘焙；!= 用仓库那份（按名字解析）烘焙。"""
         self.assertEqual(self.gui.returncode, 0, self.blob)
         self.assertEqual(self.path_bake.returncode, 0, text_of(self.path_bake))
         self.assertEqual(self.name_bake.returncode, 0, text_of(self.name_bake))
@@ -764,24 +684,16 @@ class ProfileIdentityTest(unittest.TestCase):
 
 
 class ProjectGravityIsTheWorldsGravityTest(unittest.TestCase):
-    """T07：工程文件里那一格重力是**真的工程输入** —— 世界的重力就是它，不是 profile 的重力。
-
-    今天 build_world 把 scene.physics.gravity 覆写成 profile 的重力，于是"工程里写 -50、profile 写
-    -98"时窗口跑的是 -98：那一格既不可信也不可编辑。判据两条：窗口的起始帧与用**工程那一格重力**烘焙的
-    那一帧逐字节相同（且与用仓库那份的不同），导出与窗口用同一格重力。
-    """
 
     @classmethod
     def setUpClass(cls):
         os.makedirs(TMP, exist_ok=True)
-        cls.low = gravity_profile((0.0, -50.0, 0.0))         # 与仓库那份只差重力
+        cls.low = gravity_profile((0.0, -50.0, 0.0))
         cls.saved = work("gravity/session.project.json")
         cls.save = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-                             "save-project:" + cls.saved, profile=None)   # 会话默认 profile = stable
+                             "save-project:" + cls.saved, profile=None)
         with open(absolute(cls.saved), encoding="utf-8") as handle:
             document = json.load(handle)
-        # 手改重力：窗口今天没有编辑重力的界面，这一格就是那条"用户输入"通道（票面：每个字段都对应一个
-        # 用户输入，或者干脆不存）。
         document["scene"]["physics"]["gravity"] = [0, -50.0, 0]
         cls.project = work("gravity/gravity-50.project.json")
         with open(absolute(cls.project), "w", encoding="utf-8", newline="\n") as handle:
@@ -807,7 +719,6 @@ class ProjectGravityIsTheWorldsGravityTest(unittest.TestCase):
                                "export-baked-vmd:" + cls.export_product)
 
     def test_the_project_file_really_carries_the_gravity_this_test_uses(self):
-        # 前提：装载进去的那一格是 -50，而且会话的 profile 是仓库那份（这条判据不是空转）
         self.assertEqual(self.save.returncode, 0, text_of(self.save))
         with open(absolute(self.project), encoding="utf-8") as handle:
             document = json.load(handle)
@@ -815,7 +726,6 @@ class ProjectGravityIsTheWorldsGravityTest(unittest.TestCase):
         self.assertEqual(document["session"]["profile"], DEFAULT_PROFILE)
 
     def test_the_window_uses_the_gravity_that_is_in_the_project(self):
-        """T07 判据本体（窗口那一半）：起始帧与"用 -50 烘焙"逐字节相同、与"用 -98 烘焙"不同。"""
         self.assertEqual(self.window.returncode, 0, text_of(self.window))
         self.assertEqual(self.low_bake.returncode, 0, text_of(self.low_bake))
         self.assertEqual(self.repo_bake.returncode, 0, text_of(self.repo_bake))
@@ -838,7 +748,6 @@ class ProjectGravityIsTheWorldsGravityTest(unittest.TestCase):
               "%d/%d bones differ from the bake with -98" % (len(same_as_repo), len(window)))
 
     def test_the_export_uses_the_same_gravity_as_the_window(self):
-        """T05 的"有效值"那一半 + T07：导出的世界吃的是**工程那一格**重力（窗口==导出）。"""
         self.assertEqual(self.export.returncode, 0, text_of(self.export))
         step = steps(self.export)[-1]
         params = params_text(step) or ""
@@ -865,18 +774,10 @@ class FailurePathsTest(unittest.TestCase):
         step = one_step(proc, 0)
         self.assertEqual((step["ok"], step["status"]), ("0", "refused"), step["raw"])
         self.assertEqual(step["command"], "toggle_physics", step["raw"])
-        #   判的还是同一件事：没有会话时这条动作被**具名**拒绝（不是静默成功，也不是死项）。
-        #   票 10/11 把"缺会话"那一句收到**一处**（operators/registry.cpp 的 missing_context_reason）：
-        #   菜单那一行落点搬到算子面之后，那一行问的就是算子自己那一问，于是判词从实现里那句
-        #   "there is no session yet ..." 变成那一句（test_91 用的是同一个标记）。判据不抄整句，只钉
-        #   三个稳定读数：是谁的拒绝（动作名）、缺的是哪一样（"carries no scene" = 没有会话可动）、
-        #   以及它说的"没有会话可动"这件事本身。
         self.assertIn("toggle_physics", step["message"], step["raw"])
         self.assertIn("carries no scene", step["message"], step["raw"])
         self.assertIn("no session to act on", step["message"], step["raw"])
         self.assertEqual(step["state_fields"]["has_session"], "0", step["raw"])
-        #   拒绝 = 什么都没做：会话账一行都不长（那一行账照样有，它落在前端记录里）；
-        #   切物理 profile **真的动了会话**时那一行才进会话账（成功那一条由这一族别处判）。
         assert_one_accounting_line(self, step, account=1,
                                    why="a refusal must not grow the session account: %s" % step["raw"])
 
@@ -887,8 +788,6 @@ class FailurePathsTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 2, blob)
         self.assertIn("does-not-exist-yet", blob, blob)
         self.assertIn("cannot be installed", blob, blob)
-        #   以前这条判据还要求拒绝的那一屏里有 "stable" / "none"：那两个字来自**整份用法文本**
-        #   （老解析器拒绝时会把用法打一遍）。现在拒绝只有一句点名文本，所以判的是"它点了名 + 说了装不进来"。
         self.assertIn("profiles", blob, "the refusal has to name where it looked: %s" % blob)
         self.assertNotIn("[STEP]", blob, "it was refused while being resolved => not a single session may have been created: \n %s" % blob)
 
@@ -924,18 +823,13 @@ class FailurePathsTest(unittest.TestCase):
                          "a session was left behind after the load failed (half a product): %s" % steps(proc)[-1]["raw"])
 
     def test_a_project_that_records_an_unknown_profile_name_is_refused_at_load(self):
-        """判据②（T05）：工程里写的**名字**查不到 ⇒ 拒绝并点名（不许静默退回内置默认）。
-
-        与上一条的区别：上一条写的是**路径**（带分隔符，早就被点名拒绝），这一条写的是一个**名字**
-        （没有分隔符）—— 今天它会静默退到内置默认、会话照常建起来，于是"名字打错"看起来像"跑成功了"。
-        """
         project = work("project/unknown-profile-name.project.json")
         save = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
                          "save-project:" + project)
         self.assertEqual(save.returncode, 0, text_of(save))
         with open(absolute(project), encoding="utf-8") as handle:
             document = json.load(handle)
-        unknown = "no-such-profile-name"          # 没有路径分隔符 = 一个**名字**，不是一个路径
+        unknown = "no-such-profile-name"
         document["session"]["profile"] = unknown
         with open(absolute(project), "w", encoding="utf-8") as handle:
             json.dump(document, handle, ensure_ascii=False)
@@ -958,8 +852,6 @@ class FailurePathsTest(unittest.TestCase):
         self.assertNotEqual(proc.returncode, 0, blob)
         step = one_step(proc, 0)
         self.assertEqual((step["ok"], step["status"]), ("0", "refused"), step["raw"])
-        #   落盘那条 op 走的是 dump_bones 那一条算子 ⇒ "没有会话"是这一族**同一句**
-        #   （operators/registry.cpp 的 missing_context_reason）。判据不抄整句：谁在拒、缺的是哪一样。
         self.assertEqual(step["command"], "dump_bones", step["raw"])
         self.assertIn("carries no scene", step["message"], step["raw"])
         self.assertIn("no session to act on", step["message"], step["raw"])
@@ -974,8 +866,6 @@ class FailurePathsTest(unittest.TestCase):
         self.assertIn("PRODUCT PATH", blob, blob)
 
     def test_the_new_op_and_parameter_are_named_in_the_grammar_and_in_the_entry_help(self):
-        #   op 语法不再进面向用户的那一面（合成鼠标 / 按像素拾取 / 逐行大纲这些协议注入动词
-        #   只作为**内部**入口存在），所以完整语法在**解析期的点名拒绝**里，参数表在那个入口的 --help 里。
         proc = run_raw("window_probe", "--op", "bogus-op:text")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, blob)

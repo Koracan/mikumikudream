@@ -4,15 +4,14 @@
 #include "eval/ik_takeover.h"
 #include "eval/motion_sampler.h"
 #include "eval/pose_components.h"
-#include "session/digest_sources.h"     // 点名要一份编辑数据摘要（经摘要算子：本仓唯一按请求算内容摘要的地方）
+#include "session/digest_sources.h"
 #include "session/viewport_scene.h"
 #include "io/json_writer.h"
-#include "operators/registry.h"     // log_line（日志前缀的唯一实现）
+#include "operators/registry.h"
 
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
-
 
 #include "session/gizmo_session_internal.h"
 
@@ -21,8 +20,6 @@ namespace gui {
 
 namespace gizmo_session_detail {
 
-
-// "键 = 解算空间的局部平移 - 静置局部平移"这条换算**只在这一个定义下**成立（实测踩过：
 Vec3 rest_local_translation(const DeformSkeleton &skeleton, BoneIndex index) {
     const Bone &bone = skeleton.bones[static_cast<std::size_t>(index)];
     Vec3 parent_origin{};
@@ -32,13 +29,9 @@ Vec3 rest_local_translation(const DeformSkeleton &skeleton, BoneIndex index) {
     return bone.origin - parent_origin;
 }
 
-// 唯一正确的换算就是取动画旋转：不做任何乘除，也不引入任何容差。
 Quat key_space_rotation(const BonePose &pose) { return pose.anim_rotate; }
 
-// append_translate 不为 0 时**多带一份付与量**，消费方会**再付与一次** ⇒ 双重付与。实测：
-// 等价的说法是「再把付与平移减掉」，但按 float32 去减会留下 ~1.5e-8 的残差（实测），
 Vec3 key_space_translation(const BonePose &pose) { return pose.anim_translate; }
-
 
 std::string ik_off_without_graph_text(const DeformSkeleton &skeleton, BoneIndex bone, FrameIndex frame) {
     return "gizmo: refusing to key " + ik_bone_label(skeleton, bone) + " at frame " + std::to_string(frame) +
@@ -49,7 +42,6 @@ std::string ik_off_without_graph_text(const DeformSkeleton &skeleton, BoneIndex 
            "'grab the IK bone = take this frame over' is not available here either. NOTHING was written.";
 }
 
-// 为什么它是拒绝而不是"写一条旋转键、再照样接管"：MMD 的 IK 由目标点的**位置**驱动（链跟着 IK 骨的
 std::string rotate_handle_refusal_text(const DeformSkeleton &skeleton, BoneIndex bone, FrameIndex frame) {
     return "gizmo: refusing to grab the ROTATE handle of " + ik_bone_label(skeleton, bone) + " at frame " +
            std::to_string(frame) + ": MMD's IK is driven by the GOAL POINT's position (the chain follows that "
@@ -64,12 +56,6 @@ Vec3 world_translation(const Mat4 &matrix) {
     return Vec3{matrix.m[3], matrix.m[7], matrix.m[11]};
 }
 
-//   视口里"拿鼠标改"的那些几何输入（手柄落点 / 枢轴 / 局部空间的基 / 命中测试）读的**那一份**姿态：
-//   物理写回**之前**那一遍，也就是键空间那一层的世界姿态。它只由（动作，帧号）
-//   决定 ⇒ 同一次编辑在两种模式下写出的字节是同一批，而这条不是约定：这一趟里"画的那一份"
-//   （results()，物理写回之后）根本没有出现在编辑这一侧。
-//   这一处是它**唯一**的入口 —— 起拖那一处与手柄命中那一处都从这儿取，所以"只搬一半"在源码上写不出来
-//   （只搬起拖那一处的话，抓取那条路的命中测试会落在另一遍姿态上，而今天没有任何读数会因此变红）。
 const std::vector<ModelEvaluation> &edit_pose_pass(TimelineSession &session) {
     return session.evaluator().poses_before_write_back();
 }
@@ -197,8 +183,7 @@ std::string upload_evidence_json(const GizmoUploadEvidence &evidence) {
     return out;
 }
 
-
-}  // namespace gizmo_session_detail
+}
 
 using namespace mmdm::gui::gizmo_session_detail;
 
@@ -491,10 +476,6 @@ void GizmoSession::adopt(TimelineSession &session, const GizmoSessionRequest &re
 
 TimelineRequest timeline_request_of(const GizmoSessionRequest &request) {
     TimelineRequest timeline;
-    // 世界的起点**原样**带过去（这就是 --preview 那一档流到会话里的那一处）：名字到策略的映射在
-    // open() 里由 world_start_point_for() 判一次，这里既不比较名字、也不写死任何一份 —— 写死一份
-    // 就等于"这一族只有导出预览"，而这一族今天收得下两种模式的名字。手柄没有会话那一格可问（它开
-    // 的是自己那条只读会话）⇒ 不点名时 request.preview 的缺省就是导出预览（见 gizmo_session.h）。
     timeline.preview = request.preview;
     timeline.model_path = request.model_path;
     timeline.motion_path = request.motion_path;
@@ -509,7 +490,7 @@ TimelineRequest timeline_request_of(const GizmoSessionRequest &request) {
 
 bool open_own_gizmo_session(TimelineSession &timeline, GizmoSession &session,
                             const GizmoSessionRequest &request, std::string *error) {
-    if (!GizmoSession::validate_request(request, /*require_ops=*/true, error)) return false;
+    if (!GizmoSession::validate_request(request, true, error)) return false;
     std::string timeline_error;
     if (!timeline.open(timeline_request_of(request), &timeline_error)) {
         if (error != nullptr) *error = "cannot open an evaluation session:" + timeline_error;
@@ -520,7 +501,7 @@ bool open_own_gizmo_session(TimelineSession &timeline, GizmoSession &session,
 }
 
 bool GizmoSession::open(TimelineSession &session, const GizmoSessionRequest &request, std::string *error) {
-    if (!validate_request(request, /*require_ops=*/true, error)) return false;
+    if (!validate_request(request, true, error)) return false;
     adopt(session, request);
     return true;
 }
@@ -613,7 +594,7 @@ bool GizmoSession::pixel_ray(float px, float py, Ray *out, std::string *error) c
         return false;
     }
     const float aspect = viewport_aspect();
-    const CameraParameters camera = camera_view().camera;   // 现算一份（存下来就是第二份相机）
+    const CameraParameters camera = camera_view().camera;
     if (!viewport_pixel_ray(camera, aspect, request_.width, request_.height, px, py, out, error)) {
         if (error != nullptr) *error = "[FAIL] gizmo: no ray for pixel (" + float_text(px) + ", " +
                                        float_text(py) + "): " + *error;
@@ -651,7 +632,7 @@ GizmoSession::TakeoverSubject GizmoSession::takeover_subject_of(const std::strin
         if (ik_takeover_resolve_subject(timeline().ik_graph(), skeleton, bone_name, constraint, resolved, error)) {
             subject.is_graph_chain = true;
             subject.constraint = constraint;
-            subject.chain_token = bone_name;   // 用脚本/用户给的那把尺子（骨名）当 --chain
+            subject.chain_token = bone_name;
         }
     }
     if (!subject.ik_on_at_frame) {
@@ -739,7 +720,7 @@ void GizmoSession::fill_range_after_edit(GizmoOpResult &result) {
              std::to_string(result.upload_after.index_bytes) + " bytes of indices)");
     };
     const bool wrote = result.edit.wrote_edit || (result.takeover_attempted && result.takeover.wrote_edit);
-    if (!wrote) {   // no-op：什么都没改，没有要重算的东西（也不许假装重算过）
+    if (!wrote) {
         finish_upload();
         return;
     }
@@ -752,7 +733,7 @@ void GizmoSession::fill_range_after_edit(GizmoOpResult &result) {
     result.cache_entries_dropped = range.cache_entries_dropped;
     result.stale_max_frame_before = range.stale_before;
     result.stale_max_frame_after = range.stale_after;
-    evaluated_frame_ = -1;   // 编辑换了动作 ⇒ 本会话"这一帧求过值了"这个判断也作废（下一步必须重求）
+    evaluated_frame_ = -1;
     const int frame = result.frame;
     result.pose_after_sha256 = pose_digest_at(frame, result.bone, &result.bone_world_after);
     result.pose_changed = (!result.pose_before_sha256.empty() && !result.pose_after_sha256.empty() &&
@@ -807,6 +788,5 @@ GizmoOpResult GizmoSession::prepare_result(const char *kind, int index) const {
     return result;
 }
 
-
-}  // namespace gui
-}  // namespace mmdm
+}
+}

@@ -56,7 +56,6 @@ def byte63_entries(path):
 
 
 def byte63_problem_lines(path):
-    # 判的是「块内第 63 字节为 0」这一条外部可见的字节事实，与读侧是否解它无关。
     return ["%s@%d has interpolation-block byte 63 = %d (record offset %d / byte offset %d)"
             % (entry["name"], entry["frame"], entry["value"], entry["record_offset"],
                entry["byte63_offset"])
@@ -103,7 +102,6 @@ def bake(product_dir, model, motion, start, end):
 
 
 class FixtureCarriesANonZeroPhysicsByteTest(unittest.TestCase):
-    """A 面之一：样机里真的有一个 byte 63 非 0 的骨键，且读->写逐字节交还。"""
 
     @classmethod
     def setUpClass(cls):
@@ -167,7 +165,6 @@ class FixtureCarriesANonZeroPhysicsByteTest(unittest.TestCase):
 
 
 class BakedProductsWriteZeroThereTest(unittest.TestCase):
-    """A 面之二：烘焙产物的每一个骨键（物理骨与非物理骨）在那个字节上都是 0。"""
 
     @classmethod
     def setUpClass(cls):
@@ -227,7 +224,6 @@ class BakedProductsWriteZeroThereTest(unittest.TestCase):
 
 
 class ThePerFileWarningIsGoneTest(unittest.TestCase):
-    """A 面之三：那条对每份含骨轨文件都一样的警告不再发，其它 VMD 警告照旧。"""
 
     @classmethod
     def setUpClass(cls):
@@ -256,7 +252,6 @@ class ThePerFileWarningIsGoneTest(unittest.TestCase):
 
 
 class ProbeRefusesANegativeStartFrameTest(unittest.TestCase):
-    """B 面：命令行探针与其余四个入口一致地拒绝负的起始帧。"""
 
     @classmethod
     def setUpClass(cls):

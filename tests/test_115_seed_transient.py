@@ -1,17 +1,5 @@
 #!/usr/bin/env python3
-"""预滚两段只属于导出那一份的世界种子：实时那份没有播种暂态，而且它真的没跑过那两段。
-
-拆自 tests/test_115_switching_and_resetting.py（1501 行）：共用的起跑口与臂在
-tests/switch_reset_support.py。
-
-读数是**一条算术**：世界的步数账 = 可见帧的 N × 帧数 + 这一次建世界带的那两段（实时那份
-0+0）。两条臂各自点名：timeline_dump 那两跑（同一个夹具、同一串请求、只差 `--preview`）读
-「这一次建世界带的那两段」，以及「重置落在游标那一帧」那一条（世界落后游标时重置不重放中间
-那些帧）。
-"""
-# WINDOW-MODULE: 本模块起窗口进程（两次 timeline_dump（同一个夹具、同一串请求、只差 --preview）），所以它在 tests/window_ledger.py 的
-#   WINDOW_COLD_START_BUDGETS 里有一笔预算；那个数由 worker 真的数出来（数在 subprocess.Popen
-#   那条缝上），不是按耗时估的。
+# WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
 import re
@@ -29,7 +17,7 @@ for _extra in (HERE, TOOLS):
 
 import hashing  # noqa: E402
 from test_13_gui_shell import gui_environment   # noqa: E402
-from test_92_control_port import Port           # noqa: E402 —— 既有那个起窗口的 harness
+from test_92_control_port import Port           # noqa: E402
 
 import tmp_root                                 # noqa: E402
 
@@ -46,20 +34,8 @@ from switch_reset_support import (EXPORT,
                                the_real_time_world_seeded_at_start_arm,
                                timeline_dump_arm)
 
-# ------------------------------------------------------------------ 种子暂态那一族（预滚只属于导出那份）
 
 def preroll_only_belongs_to_export_problems(rt_arm, ex_arm):
-    """**预滚两段只属于导出那一份的世界种子**：两条臂各自的步数账 = 可见帧的 N × 帧数 + 那两段。空 = 一致。
-
-    两条臂读的是 timeline_dump 交出来的同一份报告（同一个夹具、同一串请求、只差 --preview），比的是
-    **这四个数**：世界一共走了多少步、这一次建世界带的那两段（种子的暂态）、求值了几次、每帧几个子步。
-    实时那一份的两段必须是 0+0（没有播种暂态），导出那一份必须不是；而两条臂的步数差必须**恰好**等于
-    那两段之差 —— 这一条把"预滚只属于导出"钉成一条算术，不是一句靠散文推的话。
-
-    边界（判据自己钉住它）：这条算术读的是**一次请求**、而且那一次**只建一次世界**（rewinds=0）的臂 ——
-    那样"世界的步数账"才等于"求值次数 × N + 那两段"（多次请求里有重建、有缓存命中：那几个数是累计的，
-    与"当前这个世界走了多少步"不是一回事）。
-    """
     problems = []
     readings = {}
     for label, arm, want_transient in (("the real-time arm", rt_arm, False),
@@ -113,15 +89,8 @@ def preroll_only_belongs_to_export_problems(rt_arm, ex_arm):
 
 
 
-# ------------------------------------------------------------------ 种子暂态那一族（预滚只属于导出那份）
 
 class TheSeedTransientTest(unittest.TestCase):
-    """**预滚两段只属于导出那一份的世界种子**：实时那份没有播种暂态，而且它真的没跑过那两段。
-
-    两条臂各自点名：timeline_dump 那两跑（同一个夹具、同一串请求、只差 --preview）读"这一次建世界带的那两段"
-    与世界的步数账；再加一条脚本臂（世界落后游标时的重置）读"重置之后那一帧的字节 = 一个在那一帧被种下的
-    实时世界的字节"。
-    """
 
     @classmethod
     def setUpClass(cls):

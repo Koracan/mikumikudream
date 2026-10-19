@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-#   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
 import hashlib
 import json
 import os
@@ -104,7 +103,6 @@ def run_gui(*argv, **kwargs):
 
 
 def run_cli(*argv, **kwargs):
-    """起一次命令行那个程序。注入那一族由调用方点名，别的从环境里摘掉（一个残留的注入不改读数）。"""
     extra = kwargs.pop("env", None) or {}
     if kwargs:
         raise TypeError("run_cli received surplus keyword arguments: %r" % (kwargs,))
@@ -135,8 +133,6 @@ def read_json(path):
 
 
 def timeline_dump(name, *argv, **kwargs):
-    """时间轴那条读数（**算子面**，一次命令行进程）：它从前是窗口程序的一条内部入口 ——
-    换的是启动器，不是判据（同一个名字、同一份声明、同一组具名拒绝，产物一个字节不变）。"""
     path = os.path.join(TMP, name)
     proc = run_cli("timeline_dump", "--output", path, "--model", kwargs.pop("model", MODEL),
                    "--motion", kwargs.pop("motion", CAM_MOTION), *argv, env=kwargs.pop("env", None))
@@ -144,8 +140,6 @@ def timeline_dump(name, *argv, **kwargs):
 
 
 def viewport_dump(name, *argv, **kwargs):
-    """视口那一批字节的**读数**（**算子面**，一次命令行进程）：它从前是窗口程序的一条内部入口 ——
-    换的是启动器，不是判据（同一个名字、同一份声明、同一组具名拒绝，产物一个字节不变）。"""
     path = os.path.join(TMP, name)
     proc = run_cli("viewport_dump", "--output", path, "--model", kwargs.pop("model", MODEL),
                    "--viewport-size", "1280x800", *argv, env=kwargs.pop("env", None))
@@ -159,7 +153,6 @@ def gizmo_dump(name, ops, *argv, **kwargs):
     for op in ops:
         argv2 += ["--op", op]
     argv2 += list(argv)
-    #   票 05：手柄那条读数是 mmdm.exe 的算子面（换的是启动器，不是判据）。
     proc = run_cli(*argv2, env=kwargs.pop("env", None))
     return proc, read_json(path)
 

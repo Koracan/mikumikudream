@@ -36,20 +36,17 @@ std::string narrow(const std::wstring& wide) {
 std::wstring directory_of(const std::wstring& path) {
     const std::size_t slash = path.find_last_of(L"\\/");
     if (slash == std::wstring::npos) return std::wstring();
-    // 根目录形态（"C:\\"）不许把分隔符也切掉 —— 切了 "C:\\a\\b" 会得到 "C:" 这种相对路径。
     if (slash == 0) return path.substr(0, 1);
     if (slash == 2 && path[1] == L':') return path.substr(0, 3);
     return path.substr(0, slash);
 }
 
-#endif  // _WIN32
+#endif
 
-}  // namespace
+}
 
 std::string executable_dir() {
 #ifdef _WIN32
-    // GetModuleFileNameW 会**截断**（返回缓冲区长度）而不是报错；所以是两段式：
-    // 先在小缓冲上探一次，截断了就把缓冲翻倍，最后判「拿到的 < 缓冲区容量」。
     std::vector<wchar_t> buffer(MAX_PATH);
     for (;;) {
         const DWORD written = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
@@ -57,7 +54,7 @@ std::string executable_dir() {
         if (written < buffer.size()) {
             return narrow(directory_of(std::wstring(buffer.data(), written)));
         }
-        if (buffer.size() >= 32768) return std::string();   // Windows 的路径上限，再大就是坏了
+        if (buffer.size() >= 32768) return std::string();
         buffer.resize(buffer.size() * 2);
     }
 #else
@@ -92,7 +89,6 @@ bool file_exists(const std::string& path) {
 bool add_process_dll_directory(const std::string& dir) {
     if (dir.empty()) return false;
 #ifdef _WIN32
-    // AddDllDirectory 要反斜杠（不认正斜杠）。
     std::string native = dir;
     std::transform(native.begin(), native.end(), native.begin(),
                    [](char c) { return c == '/' ? static_cast<char>(0x5C) : c; });
@@ -105,4 +101,4 @@ bool add_process_dll_directory(const std::string& dir) {
 #endif
 }
 
-}  // namespace mmdm
+}

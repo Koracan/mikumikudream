@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-#   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
 import os
 import re
 import sys
@@ -17,11 +16,6 @@ import hashing  # noqa: E402
 from test_59_window_wiring import run_probe as probe_process  # noqa: E402
 from test_59_window_wiring import run_raw, text_of  # noqa: E402
 
-# 这本账只在本模块内共享：同一串 op 只起一次进程。
-# 能共用一次启动的只有两种请求，两种都逐条 op 相同：命令行逐字一样的，
-# 以及某一串**显式预热**过的 op 的前缀 —— 那条前缀本来就跑在那一次里，[STEP] 的序号也一一对上。
-# 键里带上注入与平台：注入是判据的自变量，换了就是另一次实验。
-# 会落产物的 op 不进账：第二次调用要的是**新产物**，不是上一次那一个。
 PROBE_RUNS = {}
 PRODUCT_OPS = ("save-project:", "export-baked-vmd:", "dump-bones:")
 
@@ -49,7 +43,6 @@ def run_probe(*ops, **kwargs):
 
 
 def warm_probe(*ops, **kwargs):
-    """先把一串长的跑掉：之后同一段前缀的短请求直接拿这一次的输出，不再起进程。"""
     proc = probe_process(*ops, **kwargs)
     remember(ops, kwargs, proc, True)
     return proc
@@ -231,7 +224,6 @@ def license_file_problems(about_text):
 
 
 def setUpModule():
-    # 本模块三条 Help 命令要的是同一串 op 的两个前缀，整模块跑时先起那一次最长的。
     warm_probe("trigger:mmdm_action_help_usage", "trigger:mmdm_action_help_about")
 
 
@@ -267,17 +259,11 @@ class TheUsageTextHasOneSourceTest(unittest.TestCase):
                          % self.help_line["raw"])
 
     def test_the_two_sides_are_not_both_empty(self):
-        #   这里判的是"这两面都不是空的"，不是某几个字面。原来的旧拼法文字（用法：mmdm_gui、
-        #   --screenshot、--rhi-probe、--screenshot-size 那几行）整段删掉之后，载荷里的那些行不再存在
-        #   （票 09），所以这一条重新锚在那张声明表渲染出来的判词上：用法综述、全局 flag、入口清单
-        #   三段，那是面向用户的那一面。
         self.assertGreater(len(self.payload.encode("utf-8")), 600, "the payload is too short to be that help")
         for needle in ("usage:", "global flags:", "entries:"):
             self.assertIn(needle, self.payload, "the payload is missing %r (that is not the help in question)" % needle)
         for dead in ("--screenshot-size", "--rhi-probe", "--viewport-dump", "--gizmo-dump",
                      "--camera", "--instances", "--viewport-print-vertices", "--viewport-shot"):
-            #   这几个名字既然不再有任何解析器会比（那几个族都是入口了），它们却还印在第一段里 ——
-            #   那就是"帮助对用户说了谎"；删掉它们就是本票要做的事。
             self.assertNotIn(dead, self.payload,
                              "the payload still carries %r: it is no longer a parameter declared by any entry point, yet it is still printed in the first section" % dead)
 
@@ -461,9 +447,6 @@ class ContractTest(unittest.TestCase):
             self.assertEqual(found[name]["ticket"], "0", found[name])
 
     def test_the_key_widget_contract_is_untouched(self):
-        #   15 = 既有那 13 个 + Python 控制台那两个（它的 dock 与它的输出；「默认隐藏」那一档）。
-        #   面板按 objectName 被认到、默认隐藏这两条由 tests/test_91_console_and_executor.py 判
-        #   （那一族读 --smoke-test 的逐条 widget_dump 与活控件读数）。
         self.assertIn("key widgets=15/15", self.blob, self.blob)
 
     def test_each_help_trigger_still_produces_exactly_one_log_line(self):
@@ -472,24 +455,17 @@ class ContractTest(unittest.TestCase):
         self.assertEqual(len(lines), 2, "each of the two triggers wants one [STEP] line:\n%s" % self.blob)
         for step in lines:
             self.assertEqual(step["ok"], "1", step["raw"])
-            #   帮助是**窗口自己的事**：它恰好写一行账，而那一行进前端记录，不进会话账。
             assert_one_accounting_line(self, step, account=0,
                                        why="help does not touch the session: %s" % step["raw"])
 
 
 
 
-# ---- 帮助行的形状（票 01）：一行一件事，段与段不粘，界面文本不带过程与指路 ----
 
 MAX_HELP_LINE_BYTES = 200
 ENTRY_LINE = re.compile(r"^[ \t]+(?P<name>--[a-z][a-z0-9-]*)\b")
-#   「两个连续空格后紧跟一个 --name」= 上一段的尾字与下一段的首字被粘在同一行。
-#   行首那个 flag 前面没有字，所以要求前面必须有一个非空白字符：判的是粘住，不是缩进。
 SEAM = re.compile(r"\S {2,}(?P<name>--[a-z][a-z0-9-]*)")
 
-#   这个模块判的是**形状**：段与段自己起行、没有一行超过 200 字节、帮助里不带过程与指路。
-#   “行首的那些名字是不是真的被二进制收下”那一半在 tests/test_87_gui_entries.py 里，
-#   那一条真跑一次二进制才判 —— 原来那个文本代理读的是三份从源码扫出来的过时名单，它们可以互相作证。
 
 FORBIDDEN = (
     ("ticket number", re.compile(r"票\s*\d+|ticket\s*\d+"), "票 12 的规矩"),
@@ -507,7 +483,6 @@ FORBIDDEN = (
 
 
 def entry_line_occurrences(text):
-    """{入口/参数名: 它当行首的那些行号} —— 「每个名字都出现在某一行的行首」。"""
     found = {}
     for number, line in enumerate(text.split("\n"), 1):
         match = ENTRY_LINE.match(line)
@@ -540,12 +515,6 @@ def seam_problems(text):
 
 
 def entry_problems(text, wanted):
-    """wanted 里那些名字，每一个都必须以自己那一行起头（不被上一段的尾字粘住）。
-
-    这里判的是"每个长名自己起行"那一半**形状**。"它真的被二进制收下吗"那一半在
-    tests/test_87_gui_entries.py 里，那一条真跑一次二进制才判 —— 原来那个文本
-    代理读的是三份从源码扫出来的过时名单，它们可以互相作证。
-    """
     starts = entry_line_names(text)
     return ["entry-head: %s never starts a line in this text" % name
             for name in sorted(wanted) if name not in starts]
@@ -578,14 +547,7 @@ class TheHelpLineShapeTest(unittest.TestCase):
         self.assertEqual(shape_problems(self.text), [])
 
     def test_the_rules_reach_something_to_judge(self):
-        #   下面这些下限量的是"判据还扫得到东西"，不是契约本身。本树此刻（生产者：mmdm_gui --help）
-        #   26 行、最宽一行 130 字节、行首的长名 4 个（--help / --version / --port / --no-port）。
-        #   入口清单改成与 CLI 的算子清单同一个形状（名字一行、那一句人话在下一行）之后，清单那一段的行
-        #   变短了、行数翻了一倍，而**最宽的那一行就在清单里**（那句人话）；票 02 把控制端口那一段从帮助里
-        #   删掉之后，这里最宽的一行从 180 字节降到 130 —— 下界仍然是"这份文本真的有宽度可量"，不是契约。
-        #   控制端口的约定不再由帮助承担：它住在包内 README 与那份界面文案目录里（判在 test_93 / test_82）。
-        #   参数名那一半在第二段（mmdm_gui --help <入口>）里，由 tests/test_87_gui_entries.py 判（票 07 把
-        #   原来那一半并了进去）。
+        # 本树此刻 mmdm_gui --help 26 行、最宽一行 130 字节、行首长名 4 个：下界只量判据还扫得到东西
         lines = self.text.split("\n")
         widest = max(len(line.encode("utf-8")) for line in lines)
         self.assertGreaterEqual(len(lines), 15, "the help is down to %d lines: the shape criterion would scan an empty thing" % len(lines))
@@ -595,13 +557,8 @@ class TheHelpLineShapeTest(unittest.TestCase):
                            "the widest line is only %d bytes => the limit of 200 is an empty phrase" % widest)
         self.assertLess(widest, MAX_HELP_LINE_BYTES)
 
-    # ---- 反证：摘掉一个换行，判据必须红，并且在红里点名是哪一行 ----
 
     def test_widening_one_line_past_the_limit_is_red_and_names_that_line(self):
-        #   反证要落在**这份文本真有**的那一行上：取最宽的那一行，把它下面**连续几行**粘上去
-        #   （就是"少写了几个换行"），直到越过上限，除此之外一个字节都不动。
-        #   粘的是一段连续的行、而不是固定两行：清单改成"名字一行、说明在下一行"之后，最宽那一行后面
-        #   紧跟的可能是个很短的行（一个入口名），固定两行未必越得过 200。判据要抓的仍然是"一行被撑宽"。
         lines = self.text.split("\n")
         widths = [len(line.encode("utf-8")) for line in lines[:-1]]
         widest = widths.index(max(widths))
@@ -618,7 +575,6 @@ class TheHelpLineShapeTest(unittest.TestCase):
         self.assertIn("line-width: line %d" % (widest + 2), problems[0])
 
     def test_taking_the_newline_before_a_named_line_is_red_and_names_it(self):
-        #   把一行粘到下一行的行首之前（一个字节都不动）：那个名字不再起行了，同一条判定必须点名它。
         lines = self.text.split("\n")
         heads = [match.group("name")
                  for line in lines for match in [ENTRY_LINE.match(line)] if match]
@@ -635,7 +591,6 @@ class TheHelpLineShapeTest(unittest.TestCase):
                             "after taking the newline in front of line %d (%s) away, \"that name starts a line\" is still green"
                             % (number, match.group("name")))
             self.assertIn(match.group("name"), " ".join(problems))
-        #   正控（控制组）：不粘的时候同一个判定是绿的，否则上面那一臂是空转的。
         self.assertEqual(entry_problems(self.text, heads), [],
                          "the untouched copy was judged problematic => this criterion is broken")
         self.assertGreaterEqual(len(heads), 2, "this help starts only %d long names on their own line" % len(heads))
@@ -707,10 +662,6 @@ class HelpRefusesAnUnrecognisedExtraArgumentTest(unittest.TestCase):
         self.assertIn("junk", blob, blob)
 
     def test_a_flag_shaped_surplus_is_still_refused_after_the_guard_tables_are_gone(self):
-        #   原来这一条判“一个 flag 加它的值不算多余”，判据是 main.cpp 里那两张手拼的名单。那两张表
-        #   已经删掉（票 09），所以“--help 后面还能带一条要跑的命令行”这个形态不存在了：--help 不跑任何东西，
-        #   所以它后面那些字段一定是敲错了的 —— 重新锚定在同一条判据上：多给一个名字，就是点名拒绝。
-        #   被判的是**那个名字**，不是它的拼法：拼法是旧形态，它们本来就不该在 --help 的口径里。
         for surplus in (["--screenshot-size", "640x480"], ["--version"], ["--model", "M"]):
             with self.subTest(surplus=surplus):
                 proc = run_raw("--help", *surplus)
@@ -729,11 +680,7 @@ class HelpRefusesAnUnrecognisedExtraArgumentTest(unittest.TestCase):
         self.assertNotIn("junk", text_of(accepted))
 
     def test_the_gate_only_accepts_names_the_entry_table_declares(self):
-        #   这道闸门认的名字只有一条路：**注册表里的入口名**。原来这里有一张手拼的名单（kFlagNames /
-        #   kFlagsWithValue），它们正好是“别的族的参数名”手拼，已经整张删掉（票 09）。因此这条判据换成同一个
-        #   读数：一个**声明里的入口名**放在 --help 后面照样给完整参数表（内部入口也算），而一个**没声明的**
-        #   名字（含参数名）无论成为什么形状都是多余的名字 ⇒ rc=2。
-        internal = "window_probe"   # 内部入口：它不进清单，但 --help <它> 照样给完整参数表
+        internal = "window_probe"
         helped = run_raw("--help", internal)
         self.assertEqual(helped.returncode, 0, text_of(helped))
         self.assertTrue(helped.stdout.strip(), "the --help of that entry in the registry is empty")

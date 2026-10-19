@@ -1,29 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""The append parent that is itself written back: the product has to reproduce the truth.
-
-The shape (assets/fixtures/append-physics-host.pmx / .vmd, made by the fixture generator, that is
-'mmdm generate_fixtures' -- no hand-written bytes anywhere): a bone driven by a **mode-2** rigid body
-(physics + bone position alignment) that is **also** the append parent of two children -- a move-append
-child (0x0200, ratio 1.0) and a rotation-append child (0x0100, ratio 0.6) -- and neither child carries
-one key of its own in the source motion.
-
-Why this is the shape that can go wrong: the truth pass computes an append amount from its parent's
-**animation channel** (src/eval/skeleton_evaluator.cpp, apply_append reads anim_*), while a consumer
-computes it from the **key it holds**. The two agree unless the append source itself is written back --
-which is exactly what a mode-2 rigid body host does to the bone's rotation.
-
-What this module judges: that product fed back into our own reader/replayer (dump_bones, no --profile
-=> pure FK, no physics, the same exit the real-asset arm of tests/test_06_bake.py uses), compared frame
-by frame and bone by bone against the ground truth written by the **same** bake. It judges external
-behaviour only (world matrices of the product), never an implementation detail.
-
-The tolerance and the deviation helpers are imported from tests/test_06_bake.py: this repository has
-exactly one tolerance recipe for "the product against the truth", and this module deliberately does not
-carry a second copy of it -- change that one and this criterion changes with it.
-
-This is a synthetic fixture, so this module cannot skip itself: nothing here reads a file from .dsh/.
-"""
 import json
 import math
 import os
@@ -36,7 +12,6 @@ ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-# The one tolerance recipe, the deviation helpers and the VMD parser: imported, never re-implemented.
 import test_06_bake as bake_module  # noqa: E402
 
 import tmp_root
@@ -112,14 +87,12 @@ def quat_mul(a, b):
 
 
 def rotation_angle_between(a, b):
-    """The angle (degrees) between two rotations given as quaternions (x, y, z, w)."""
     relative = quat_mul(a, (-b[0], -b[1], -b[2], b[3]))
     w = min(1.0, abs(relative[3] / max(1e-30, math.sqrt(sum(v * v for v in relative)))))
     return math.degrees(2.0 * math.acos(w))
 
 
 class TheShapeTest(unittest.TestCase):
-    """前置：这份夹具真的是那个形状（不然下面那条判据是在判别的东西）。"""
 
     def test_the_host_is_a_mode_2_rigid_body_host_and_the_append_parent(self):
         model = inspect_model(MODEL)
@@ -132,8 +105,7 @@ class TheShapeTest(unittest.TestCase):
                          "the host bone's rigid body is not mode 2 (physics + bone position alignment): %r"
                          % hosts[0]["mode"])
         self.assertEqual("physics-and-bone", hosts[0]["mode"], "the mode byte and its name disagree")
-        # 第二根宿主骨是模式 1（物理演算）：模式 2 只写回**旋转**（位置留在骨链上），
-        # 所以付与的**平移**那一支只有模式 1 的宿主骨才写回得动。
+        # 模式 2 只写回旋转，位置留在骨链上，所以付与的平移只有模式 1 的宿主骨写回得动
         self.assertIn(MODE1_HOST, bones, "the fixture has no bone named %r" % MODE1_HOST)
         plain = bones[MODE1_HOST]
         plain_bodies = [body for body in model["rigid_bodies"] if body["bone"] == plain["index"]]
@@ -163,7 +135,6 @@ class TheShapeTest(unittest.TestCase):
 
 
 class TheWrittenBackSourceTest(unittest.TestCase):
-    """前置：付与源自己真的被写回了 —— 它在产物里的键不是它自己的动画通道。"""
 
     def test_every_append_source_is_written_back(self):
         out, _ = bake("host-key", "--physics", "on")
@@ -185,21 +156,18 @@ class TheWrittenBackSourceTest(unittest.TestCase):
                   "(frame %d) and %.6f units (frame %d) over %d frames; the mode-2 body writes the rotation "
                   "back only, so only the mode-1 host moves the translation"
                   % (host, worst_angle[1], worst_angle[0], worst_shift[1], worst_shift[0], len(frames)))
-            # 阈值是这个形状自己的读数（见上面那行）：写回的那一半至少差 30 度 —— 30 度留了 3 倍余量，
-            # 只用来挡住"这个形状悄悄退化"（源骨的键又等于它的动画通道了）。
+            # 写回那一半至少差 30 度是量出来的（3 倍余量），只挡形状悄悄退化
             self.assertGreater(worst_angle[1], 30.0,
                                "%s: the product's key equals its animation channel (worst %.3f degrees), so the "
                                "append source was NOT written back and this fixture no longer exercises the shape "
                                "the criterion exists for" % (host, worst_angle[1]))
             if host == MODE1_HOST:
-                # 模式 1 把**位置**也写回：这是判付与平移那一支的前提。
                 self.assertGreater(worst_shift[1], 0.5,
                                    "%s: a mode-1 body did not move the bone's translation (worst %.6f units), so "
                                    "the translation branch of the append is not exercised" % (host, worst_shift[1]))
 
 
 class ReplayFidelityTest(unittest.TestCase):
-    """判据：产物喂回重放，逐帧逐骨与**同一次**烘焙的真值比世界矩阵。"""
 
     def test_the_product_replays_into_the_same_world_matrices(self):
         name = "selfcheck-" + FIXTURE
@@ -234,8 +202,6 @@ class ReplayFidelityTest(unittest.TestCase):
             per_bone[bone] = max(per_bone.get(bone, -1.0), deviation)
         moving = {bone: max(abs(truth[(END, bone)][axis] - truth[(START, bone)][axis]) for axis in range(16))
                   for bone in bones}
-        # 诊断（不决定任何判据）：这一跑里哪根骨扛着最坏值 —— 付与源那一侧写回的是**旋转**，
-        # 所以"移动付与子"与"回転付与子"两臂的读数不是一回事，报告里必须能分开读。
         print("[T45] frames %d..%d, %d bones, %d samples compared, worst world-matrix deviation %.6e at %s "
               "(tol %.6e)"
               % (START, END, len(bones), common, worst, key, tolerance))
@@ -246,7 +212,6 @@ class ReplayFidelityTest(unittest.TestCase):
               % (len(deviations), deviations[-1], at(0.99), at(0.50),
                  sum(1 for d in deviations if d > 1e-6), sum(1 for d in deviations if d > 1e-5),
                  tolerance, tolerance / worst if worst else float("inf")))
-        # 非真空：两根付与子的世界**真的在动**（不然"复现真值"是拿一个静止的东西比出来的）。
         for child in (MOVE_CHILD, ROTATE_CHILD, MODE1_MOVE_CHILD, MODE1_ROTATE_CHILD):
             self.assertGreater(moving[child], 1e-3,
                                "%s does not move between frame %d and frame %d (%.3e): the append propagated "

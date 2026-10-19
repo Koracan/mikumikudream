@@ -1,37 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起窗口进程（**三次**：一台离屏窗口跑完整串请求、一次 timeline dump（那一跑交出
-#   两份参照值：那一帧的摘要与另一条前端点名求到的编辑数据摘要）与一次窗口探针
-#   —— 后两个也是 mmdm_gui.exe 的一次启动），所以它在 tests/window_ledger.py 的
-#   WINDOW_COLD_START_BUDGETS 里有一笔预算 —— 那次冷启数是 worker 数出来的（数在 subprocess.Popen
-#   那条缝上），不是按耗时估的。一台窗口跑完整串请求是这笔预算小的原因。
-"""求摘要那条算子：本仓**唯一**按请求算内容摘要（那 64 位 sha256）的地方。
-
-判的是**行为与集合**，不判措辞：
-
-* **三个作用域的值与今天那几处产出的值逐位相同**（同一次真跑里对着判）：整份编辑数据 == 另一条前端
-  （时间轴 dump 自己点名求到的那一格，两条路各自借一份宿主视图交字节）；视口那一批字节（装配出来的顶点流 + 索引流）==
-  `appearance` 那条命令里点名要出来的那一格 `upload_batch_sha256`（它与装配的身份那一格是两件事）；
-  某一帧 == timeline dump 的 `requests[].frames.digest`（今天给全 64 位的那一份读数）。
-  **判据里没有"新算一遍自己比自己"**：两侧都是产品那一跑自己交出来的读数。
-* **答案里的格子**：`digest_scope` 就是点名的那一个、`digest_value` 是 64 位小写 hex、与帧有关的
-  两个作用域带 `digest_frame`（编辑数据那一份与帧无关 ⇒ 那一格**缺席**）。普通答案里这几格一个都没有。
-* **同一输入求两次逐位相同**（内容摘要是字节的函数，不是"这一次"的函数）。
-* **改一个受它覆盖的字节 ⇒ 值必须变**（三个作用域各判一次，改动是产品里那一条真编辑）。
-* **上下文是钉子**：点名一个会话不站在那儿的帧 / 另一份预览 ⇒ 具名拒绝（什么都没算）；不认识的作用域
-  ⇒ 具名拒绝并列出那几个合法取值（闭集）。
-* **相位账**：普通（只读）命令那个括号里 `edit_digest` 的 calls 差是 **0**；求摘要那条命令那个括号里
-  是 **1** —— 也就是说"算"这件事只发生在被点名的括号里。
-* **两面同值**：脚本（`mmdm.invoke_operator('digest', …)`）与控制台那条 `console:` 路（窗口探针）在
-  **同一个会话状态**下给出逐位相同的 64 位 —— 两条路点名的是同一条算子。
-* **反证能红**：同一条判据函数喂给"某个作用域答空 / 少一位 / 换了别的字节 / 换了别的作用域"的那几份
-  读数必须红并点名是哪个作用域；控制臂先自证三个真实读数本来是绿的。
-
-读数的取法与 tests/test_105 同一条路：一条算子**自己的答案**由脚本把返回的那份对象原样印出来
-（`ANSWER <json>` 那一行），判据读的就是它 —— 端口的信封那一格（`state`）永远是常规答案。
-harness 与别处共用：起窗口、发请求、收答案都是 tests/test_92_control_port.py 那个 Port（同一形状，
-一个窗口跑完整串请求）；真资产由 tests/ground_truth.py 定位（缺 ⇒ 红，不 skip）。
-"""
+# WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
 import re
@@ -45,53 +14,41 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-import ground_truth                                   # noqa: E402 —— 真资产的定位与红契约
-from test_13_gui_shell import gui_environment         # noqa: E402 —— 窗口二进制与它需要的 Qt bin
-from test_92_control_port import Port                 # noqa: E402 —— 既有那个起真窗口的 harness
+import ground_truth                                   # noqa: E402
+from test_13_gui_shell import gui_environment         # noqa: E402
+from test_92_control_port import Port                 # noqa: E402
 
 import tmp_root                                       # noqa: E402
 
 TMP = tmp_root.tmp_dir("t121-digest-operator")
-#: 时间轴那条读数的启动器（命令行那个程序：不链 Qt，不占窗口冷启账）。
 CLI = os.path.join(ROOT, "build", "mmdm.exe")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 
-#: 那条算子与它多出来的三格（名字来自产品，判据按名字取值）。
 DIGEST_COMMAND = "digest"
 SCOPE_CELL = "digest_scope"
 VALUE_CELL = "digest_value"
 FRAME_CELL = "digest_frame"
 DIGEST_CELLS = (SCOPE_CELL, VALUE_CELL, FRAME_CELL)
-#: 算子入口（端口那条 invoke 路）与它的名字。
 DIGEST_OPERATOR = "content_digest"
-#: 三个作用域（闭集；名字来自产品那一份声明）。
 EDIT_SCOPE = "edit_data"
 VIEWPORT_SCOPE = "viewport_batch"
 FRAME_SCOPE = "frame"
 SCOPES = (EDIT_SCOPE, VIEWPORT_SCOPE, FRAME_SCOPE)
-#: 与"某一帧"有关的两个作用域才有 `digest_frame` 那一格。
 FRAME_SCOPES = (VIEWPORT_SCOPE, FRAME_SCOPE)
 
-#: 相位账：那一相的名字与它的那一格读数。
 PHASES_OP = "phases"
 DIGEST_PHASE = "edit_digest"
 CALLS_KEY = "calls"
 
-#: 这一台窗口上那串请求的位置：先擦到一个便宜又确定的帧、选一根骨（编辑要它）。
 WARM_FRAME = 5
 WARMED_BONE = 0
 READ_BRACKET_BONE = 1
-#: 那条真的改了值的编辑：选中骨的这个分量写成一个**与它此刻不同的**值。
 EDIT_COMPONENT = "py"
 EDIT_VALUE = 12.3456789
-#: 上下文钉子的两个反证：会话不站在那儿的帧、不是会话此刻那一份的预览。
 OTHER_FRAME = 999
 OTHER_PREVIEW = "real-time"
-#: 不认识的作用域名字：一个词，不像那三个里的任何一个。
 UNKNOWN_SCOPE = "everything"
-#: 控制台那一段（窗口探针那条 console: 路）打出来的那一行。
 CONSOLE_MARK = "CONSOLE-DIGEST "
-#: 脚本把一条算子自己的答案印出来的那一行的标记。
 ANSWER_MARK = "ANSWER"
 
 
@@ -105,16 +62,11 @@ def fold(text, limit=1200):
 
 
 def digest_scope_code(scope):
-    """那条会话动作的调用：作用域照给，三格上下文一律 None（用会话此刻那一份）。"""
     return ("mmdm.invoke_operator('%s', scope=%r, frame='None', start_frame='None', preview='None')['data']"
             % (DIGEST_COMMAND, scope))
 
 
 def case_problems(label, scope, answer, frame=None, wanted=None):
-    """一条算子自己的答案：算出来了没有、是不是 64 位、作用域那一格对不对、与参照值一样吗。
-
-    反证臂就是把这个函数喂给"答空 / 少一位 / 另一个作用域的答案"那几份读数（不必去改产品）。
-    """
     if not isinstance(answer, dict):
         return ["%s (%s): the answer is not an object: %r" % (label, scope, answer)]
     problems = []
@@ -141,7 +93,6 @@ def case_problems(label, scope, answer, frame=None, wanted=None):
 
 
 def count_problems(label, wanted, delta):
-    """一个括号里那份编辑数据摘要算了几遍（两次累计读数之差）。"""
     reading = delta.get(DIGEST_PHASE)
     if not isinstance(reading, dict):
         return ["%s: this bracket carries no %r reading: %r" % (label, DIGEST_PHASE, delta)]
@@ -165,7 +116,6 @@ def phase_delta(before, after):
 
 
 class TheDigestOperatorTest(unittest.TestCase):
-    """一台离屏窗口上现读三个作用域、三面与那几格读数。"""
 
     @classmethod
     def setUpClass(cls):
@@ -184,39 +134,27 @@ class TheDigestOperatorTest(unittest.TestCase):
             if not answer.get("ok"):
                 raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
 
-        #   今天那几处产出（同一次真跑、同一台会话上读；判据不自己算一份参照值）。
-        #   编辑数据那一份来自**另一条前端**：时间轴 dump 自己点名求的那一格（它借的那份宿主视图与那条算子借的
-        #   不是同一份，所以这两处对上不是"自己比自己"）。
         other = cls.readings_from_the_other_front_end(cls.model, cls.motion)
         cls.today = {
             EDIT_SCOPE: other["edit_data"],
-            #   视口那一批：那一格是**内容摘要**（装配自己不算摘要，它拼的是身份）——
-            #   值与改动前那一份逐位相同：这一条正控一字未动。
             VIEWPORT_SCOPE: cls.answer_object("mmdm.invoke_operator('appearance')['data']").get("upload_batch_sha256"),
             FRAME_SCOPE: other["frame"],
         }
-        #   三个作用域各点名一次（这一跑的三份答案就是后面所有判据的读数）。
         for scope in SCOPES:
             cls.answers[scope] = cls.answer_object(digest_scope_code(scope))
-        #   同一输入求两次。
         cls.answers["twice"] = cls.answer_object(digest_scope_code(FRAME_SCOPE))
-        #   算子入口那条路（端口自己的 invoke）：与上面那三份答案取在**同一个**会话状态上
-        #（下面那条真编辑会把编辑数据那一份换掉）。
         cls.operator_entry = cls.ask({"op": "run_operator", "context": "invoke",
                                       "operator": DIGEST_OPERATOR,
                                       "params": {"scope": EDIT_SCOPE}})
-        #   两个括号：一条什么都没改的读命令、一条求摘要的命令。
         cls.brackets = {
             "a command that changed nothing": cls.bracket(
                 "a command that changed nothing",
                 "mmdm.invoke_operator('select_bone', index=%d)['data']\nmmdm.invoke_operator('set_frame', frame=%d)['data']" % (READ_BRACKET_BONE, WARM_FRAME)),
             "the digest request": cls.bracket("the digest request", digest_scope_code(EDIT_SCOPE)),
         }
-        #   改一个受摘要覆盖的字节：编辑前后各求一次（三个作用域各一对）。
         cls.before_edit = {scope: cls.answer_object(digest_scope_code(scope)) for scope in SCOPES}
         cls.edit = cls.run_script("mmdm.invoke_operator('edit_pose', component=%r, value=%r)['data']" % (EDIT_COMPONENT, EDIT_VALUE))
         cls.after_edit = {scope: cls.answer_object(digest_scope_code(scope)) for scope in SCOPES}
-        #   退出口：不认识的 scope、对不上的帧、对不上的预览。
         cls.unknown_scope = cls.refused_script(digest_scope_code(UNKNOWN_SCOPE))
         cls.pinned_frame = cls.refused_script(
             "mmdm.invoke_operator('%s', scope=%r, frame=%r, start_frame='None', preview='None')['data']"
@@ -224,9 +162,7 @@ class TheDigestOperatorTest(unittest.TestCase):
         cls.pinned_preview = cls.refused_script(
             "mmdm.invoke_operator('%s', scope=%r, frame='None', start_frame='None', preview=%r)['data']"
             % (DIGEST_COMMAND, EDIT_SCOPE, OTHER_PREVIEW))
-        #   普通答案里那几格是缺席（键集来自脚本印出来的那份对象）。
         cls.ordinary = cls.answer_object("mmdm.invoke_operator('select_bone', index=0)['data']")
-        #   第三面：窗口里那条算子（控制台那条 console: 路）。
         cls.console = cls.console_face(cls.model, cls.motion)
 
     @classmethod
@@ -234,7 +170,6 @@ class TheDigestOperatorTest(unittest.TestCase):
         if getattr(cls, "port", None) is not None:
             cls.port.close()
 
-    # ---- 几件小事（只有一处实现）----
 
     @classmethod
     def ask(cls, request):
@@ -253,7 +188,6 @@ class TheDigestOperatorTest(unittest.TestCase):
 
     @classmethod
     def answer_object(cls, code):
-        """一条算子**自己的答案**（脚本把返回的那份对象原样印出来，判据读的就是它）。"""
         answer = cls.run_script("import json\nprint(%r, json.dumps(%s, sort_keys=True))"
                                 % (ANSWER_MARK, code))
         if not answer.get("ok"):
@@ -262,7 +196,6 @@ class TheDigestOperatorTest(unittest.TestCase):
 
     @classmethod
     def refused_script(cls, code):
-        """点名一条**会被拒绝**的命令：把拒绝接住，好让这一跑判过、那两样读数原样带回来。"""
         lines = ["import mmdm", "try:", "    " + code,
                  "    print('ACCEPTED')",
                  "except mmdm.ContextRefusedError as exc:",
@@ -286,18 +219,10 @@ class TheDigestOperatorTest(unittest.TestCase):
 
     @classmethod
     def readings_from_the_other_front_end(cls, model, motion):
-        """**另一条前端**那一跑的两份参照值（一次时间轴 dump 就够，别再起第二个进程）：
-
-        * edit_data：那份 dump 自己点名求到的编辑数据摘要（它借的那份宿主视图与端口上那条算子借的不是同一份，
-          所以两边逐位相同这件事才说得过去）；
-        * frame：那一帧的全 64 位摘要（端口那边没有这一格：摘要只由这条前端印出来）。
-        """
         os.makedirs(TMP, exist_ok=True)
         path = os.path.join(TMP, "frame-%d.json" % WARM_FRAME)
         if os.path.isfile(path):
             os.remove(path)
-        #   时间轴那条读数的启动器是**命令行那个程序**（它不链 Qt）：票 04 换的只是启动器，
-        #   产物（那一跑自己写出来的 JSON）一个字节不变。
         environment = gui_environment()
         env = dict(os.environ)
         env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
@@ -317,7 +242,6 @@ class TheDigestOperatorTest(unittest.TestCase):
 
     @classmethod
     def console_face(cls, model, motion):
-        """控制台那条路（窗口探针的 console: op）：点名的是同一条算子。"""
         environment = gui_environment()
         env = dict(os.environ)
         env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
@@ -333,13 +257,11 @@ class TheDigestOperatorTest(unittest.TestCase):
                         % (CONSOLE_MARK, DIGEST_COMMAND, FRAME_SCOPE, VALUE_CELL)]
         proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
                               errors="replace", env=env, cwd=ROOT)
-        #   探针那几行里既有**打印出来的**那一行，也有控制台回显的**代码**那一行（代码里就带着那个标记），
-        #   所以只认后面跟着 64 位十六进制的那几次。
+        # 探针那几行里既有打印的行也有回显的代码行（代码里就带那个标记），所以只认跟着 64 位十六进制的那几次
         values = re.findall(re.escape(CONSOLE_MARK) + r"([0-9a-f]{64})", proc.stdout)
         return {"returncode": proc.returncode, "values": values,
                 "tail": [line for line in proc.stdout.splitlines() if line.startswith("[STEP]")][-2:]}
 
-    # ---- 判据 ----
 
     def test_the_three_scopes_are_the_values_today_produces(self):
         print("[T121] the values today's producers hand over: %s" % json.dumps(self.today, sort_keys=True))
@@ -351,7 +273,6 @@ class TheDigestOperatorTest(unittest.TestCase):
             problems += case_problems("the named request", scope, self.answers[scope],
                                       frame=WARM_FRAME, wanted=self.today[scope])
         self.assertEqual(problems, [], "\n".join(problems))
-        # 那三份参照值自己必须是真的 64 位（否则上面那几条是空转：空 == 空也"逐位相同"）。
         for scope, value in sorted(self.today.items()):
             self.assertIsNotNone(value, "today's producer %s handed over nothing at all" % scope)
             self.assertRegex(str(value), HEX64, "today's producer %s handed over %r" % (scope, value))
@@ -388,7 +309,6 @@ class TheDigestOperatorTest(unittest.TestCase):
             self.assertIn("REFUSED 2", answer.get("text") or "",
                           "a context pin this session does not say was not refused (rc=2): %s" % text)
             self.assertIn(needle, text, "the refusal does not name the value that did not match: %s" % text)
-        # 拒绝 = 什么都没做：那一次不许交出一份摘要（脚本没走到打印那一行）。
         for answer in (self.pinned_frame, self.pinned_preview):
             self.assertNotIn("ACCEPTED", answer.get("text") or "",
                              "a refused request still ran through: %s" % fold(json.dumps(answer)))
@@ -416,8 +336,6 @@ class TheDigestOperatorTest(unittest.TestCase):
         print("[T121] run_operator %s -> ok=%r refused=%r text=%s"
               % (DIGEST_OPERATOR, self.operator_entry.get("ok"), self.operator_entry.get("refused"),
                  fold(self.operator_entry.get("text"))))
-        #   端口那条 invoke 路的答案里没有数据那几格（它答的是这次执行，不是那条算子的答案），所以这里判的是它真的
-        #   跑过并且点名了那 64 位；那一串与上面那条算子逐位相同这件事由那段文本兜着。
         self.assertTrue(self.operator_entry.get("ok"),
                         "the operator entry did not run: %s" % fold(json.dumps(self.operator_entry)))
         value = self.answers[EDIT_SCOPE].get(VALUE_CELL)
@@ -442,13 +360,11 @@ class TheDigestOperatorTest(unittest.TestCase):
                                          " the request that named it" % cell)
 
     def test_the_criteria_go_red_when_a_scope_answers_nothing(self):
-        #   控制臂：三个真实读数本来是绿的（否则下面那几条反证是空转）。
         for scope in SCOPES:
             control = case_problems("the named request", scope, self.answers[scope],
                                     frame=WARM_FRAME, wanted=self.today[scope])
             self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
         good = str(self.answers[EDIT_SCOPE].get(VALUE_CELL))
-        #   反证：某一格被摘掉（答空）、被答成半截、被换成别的字节、被换成别的作用域。
         broken = {
             "the value is empty": {SCOPE_CELL: EDIT_SCOPE, VALUE_CELL: ""},
             "the value cell is missing": {SCOPE_CELL: EDIT_SCOPE},
@@ -464,7 +380,6 @@ class TheDigestOperatorTest(unittest.TestCase):
                                       " nothing" % (label, label))
             self.assertIn(EDIT_SCOPE, "\n".join(problems),
                           "when it goes red it has to name the scope it judged: %s" % problems)
-        #   反证：一个把"每一相都在涨"读成 0 的括号台账也必须红（相位那一条判据的判别力）。
         for label, wanted, reading in (("the digest request", 1, {DIGEST_PHASE: {CALLS_KEY: 0}}),
                                        ("a command that changed nothing", 0, {DIGEST_PHASE: {CALLS_KEY: 1}})):
             problems = count_problems(label, wanted, reading)

@@ -1,6 +1,3 @@
-//   这条往返断言会退化成**恒真**（自证不算证据）。改写之后与「文件级模型自己重编码」逐字节比一次：不是恒等就
-//   拒绝，不许静默改字节（判据与 collapse.source_not_reproducible 同一形状）。
-// （core/flag_scope.h 纪律段的同一条：静默忽略等于没判过）。一份 0 相机键的动作让本算子空转成功，会被读成
 #include "eval/camera.h"
 #include "eval/motion_sampler.h"
 
@@ -162,10 +159,10 @@ io::VmdCameraKey to_vmd_camera_key(const CameraKeyframe& source) {
     return key;
 }
 
-}  // namespace
+}
 
 Operator make_camera_dump_operator() {
-    Operator op{"camera_dump", {kWayExecute, /*writes_edit_data=*/false, /*answer_carries_data=*/false,
+    Operator op{"camera_dump", {kWayExecute, false, false,
                                 OperatorVisibility::Visible}};
     op.summary = "read a camera motion and write its per-frame camera parameters (position, angle, distance, perspective)";
     op.params = {
@@ -243,7 +240,7 @@ Operator make_camera_dump_operator() {
 
         std::string rewrite_path;
         io::VmdFile rewrite_source;
-        io::VmdFile rewrite_output;   // 改写后的产物：相机段来自内部求值模型，其余段与字节原样带过
+        io::VmdFile rewrite_output;
         if (const auto it = params.find("rewrite"); it != params.end() && !it->second.empty()) {
             rewrite_path = it->second;
             std::string read_error;
@@ -270,7 +267,6 @@ Operator make_camera_dump_operator() {
             for (const CameraKeyframe& key : keys) {
                 rewrite_output.camera_keys.push_back(to_vmd_camera_key(key));
             }
-            // 要么原样带过、要么点名拒绝，不许静默改字节。会红的路：投影字节不是 0/1（内部模型那边是 bool）、
             std::vector<std::uint8_t> as_read_bytes;
             std::vector<std::uint8_t> rewritten_bytes;
             std::string encode_error;
@@ -376,4 +372,4 @@ Operator make_camera_dump_operator() {
     return op;
 }
 
-}  // namespace mmdm
+}

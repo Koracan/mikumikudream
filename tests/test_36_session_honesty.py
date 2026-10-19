@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-#   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
 import json
 import os
 import re
@@ -60,8 +59,6 @@ SHRINK = "MMDM_TIMELINE_SHRINK_LAST_FRAME"
 
 
 def run_gui(*argv, **kwargs):
-    """起一次窗口进程。**只读**命令逐字一样就只起一次窗口（记忆是全仓唯一一份，在
-    `test_13_gui_shell` 里；票 18 第 1 项）：读数只由被测二进制与那一行 argv 决定。"""
     extra = kwargs.pop("env", None) or {}
     if kwargs:
         raise TypeError("run_gui received surplus keyword arguments: %r" % (kwargs,))
@@ -92,7 +89,6 @@ def work_path(name):
 
 
 def run_cli(*argv, **kwargs):
-    """起一次命令行那个程序（mmdm.exe 不链 Qt，所以它一次窗口冷启都不占）：时间轴那条读数走这一条缝。"""
     extra = kwargs.pop("env", None) or {}
     if kwargs:
         raise TypeError("run_cli received surplus keyword arguments: %r" % (kwargs,))
@@ -108,8 +104,6 @@ def run_cli(*argv, **kwargs):
 
 
 def timeline_dump(name, model, motion, *argv, **kwargs):
-    """时间轴那条读数（**算子面**，一次命令行进程）：它从前是窗口程序的一条内部入口 ——
-    换的是启动器，不是判据（同一个名字、同一份声明、同一组具名拒绝，产物一个字节不变）。"""
     path = work_path(name + ".json")
     full = ["timeline_dump", "--output", path, "--model", model, "--motion", motion]
     full.extend(argv)
@@ -124,7 +118,6 @@ def timeline_dump(name, model, motion, *argv, **kwargs):
 
 
 def gizmo_dump(name, model, motion, *ops, **kwargs):
-    """手柄那条读数（**算子面**，一次命令行进程）：与时间轴那条同一个理由 —— 换的是启动器，不是判据。"""
     path = work_path(name + ".json")
     full = ["gizmo_dump", "--output", path, "--model", model, "--motion", motion,
             "--frame", "0"]

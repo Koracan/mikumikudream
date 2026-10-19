@@ -1,4 +1,3 @@
-// 确定性：write_pmx 绝不写时间戳/随机数/未初始化字节；同一输入 → 逐位相同的输出。
 #pragma once
 
 #include <cstddef>
@@ -23,27 +22,26 @@ struct PmxSetting {
 };
 
 namespace pmx_bone_flag {
-constexpr std::uint16_t kTailIsBone = 0x0001;        // 有：接続先は骨。无：座標オフセット
+constexpr std::uint16_t kTailIsBone = 0x0001;
 constexpr std::uint16_t kRotatable = 0x0002;
 constexpr std::uint16_t kMovable = 0x0004;
 constexpr std::uint16_t kVisible = 0x0008;
 constexpr std::uint16_t kControllable = 0x0010;
 constexpr std::uint16_t kIk = 0x0020;
-constexpr std::uint16_t kAppendRotate = 0x0100;      // 回転付与
-constexpr std::uint16_t kAppendMove = 0x0200;        // 移動付与
-constexpr std::uint16_t kFixedAxis = 0x0400;         // 軸固定
-constexpr std::uint16_t kLocalAxis = 0x0800;         // ローカル軸
-constexpr std::uint16_t kDeformAfterPhysics = 0x1000;  // 物理後変形
-constexpr std::uint16_t kExternalParent = 0x2000;    // 外部親変形（key）
-}  // namespace pmx_bone_flag
+constexpr std::uint16_t kAppendRotate = 0x0100;
+constexpr std::uint16_t kAppendMove = 0x0200;
+constexpr std::uint16_t kFixedAxis = 0x0400;
+constexpr std::uint16_t kLocalAxis = 0x0800;
+constexpr std::uint16_t kDeformAfterPhysics = 0x1000;
+constexpr std::uint16_t kExternalParent = 0x2000;
+}
 
 enum class PmxSkinningType : std::uint8_t {
     BDef1 = 0,
     BDef2 = 1,
     BDef4 = 2,
-    // SDEF：写侧**不再**拒绝（资产准备需要）。PMX 里 SDEF 顶点 = 2 个骨索引 + 1 个权重 +
     SDef = 3,
-    QDef = 4,   // 写侧不支持（只读；没有 QDEF 的采集需求）
+    QDef = 4,
 };
 
 struct PmxSkinning {
@@ -80,13 +78,12 @@ struct PmxMaterial {
     std::uint8_t common_toon = 0;
     std::int32_t toon_texture_index = -1;
     std::string memo;
-    std::int32_t index_count = 0;  // 本材质的面索引个数（3 的倍数）
+    std::int32_t index_count = 0;
 };
 
 struct PmxIkLink {
     std::int32_t bone_index = -1;
     bool angle_limit = false;
-    // 文件里先写最小、再写最大（mmd_tools 的顺序；mmdbridge 读侧写反了）。
     float limit_min[3] = {0.0f, 0.0f, 0.0f};
     float limit_max[3] = {0.0f, 0.0f, 0.0f};
 };
@@ -99,17 +96,17 @@ struct PmxBone {
     std::int32_t layer = 0;
     std::uint16_t flags = pmx_bone_flag::kRotatable | pmx_bone_flag::kMovable |
                           pmx_bone_flag::kVisible | pmx_bone_flag::kControllable;
-    float tail_offset[3] = {0.0f, 1.0f, 0.0f};  // flags 无 kTailIsBone 时用
-    std::int32_t tail_bone_index = -1;           // flags 有 kTailIsBone 时用
-    std::int32_t append_parent_index = -1;       // 付与親
-    float append_weight = 0.0f;                  // 付与率
+    float tail_offset[3] = {0.0f, 1.0f, 0.0f};
+    std::int32_t tail_bone_index = -1;
+    std::int32_t append_parent_index = -1;
+    float append_weight = 0.0f;
     float fixed_axis[3] = {1.0f, 0.0f, 0.0f};
     float local_axis_x[3] = {1.0f, 0.0f, 0.0f};
     float local_axis_y[3] = {0.0f, 1.0f, 0.0f};
     std::int32_t external_key = 0;
     std::int32_t ik_target_bone_index = -1;
     std::int32_t ik_loop = 0;
-    float ik_angle_limit = 0.0f;  // 弧度
+    float ik_angle_limit = 0.0f;
     std::vector<PmxIkLink> ik_links;
 };
 
@@ -124,7 +121,7 @@ enum class PmxMorphType : std::uint8_t {
     AdditionalUv2 = 5,
     AdditionalUv3 = 6,
     AdditionalUv4 = 7,
-    Material = 8,  // 写侧暂不支持（只读）
+    Material = 8,
     Flip = 9,
     Impulse = 10,
 };
@@ -173,30 +170,29 @@ struct PmxFrame {
 enum class PmxShape : std::uint8_t { Sphere = 0, Box = 1, Capsule = 2 };
 
 enum class PmxPhysicsMode : std::uint8_t {
-    Static = 0,                     // 剛体追従（静态）
-    Dynamic = 1,                    // 物理演算
-    DynamicWithBonePosition = 2,    // 物理演算 + ボーン位置合わせ
+    Static = 0,
+    Dynamic = 1,
+    DynamicWithBonePosition = 2,
 };
 
 struct PmxRigidBody {
     std::string name;
     std::string name_en;
     std::int32_t bone_index = -1;
-    std::uint8_t group = 0;         // 碰撞组 0..15
-    std::uint16_t mask = 0xffff;    // 碰撞掩码（按组位）
+    std::uint8_t group = 0;
+    std::uint16_t mask = 0xffff;
     PmxShape shape = PmxShape::Sphere;
     float size[3] = {0.5f, 0.5f, 0.5f};
     float position[3] = {0.0f, 0.0f, 0.0f};
-    float rotation[3] = {0.0f, 0.0f, 0.0f};  // 弧度
+    float rotation[3] = {0.0f, 0.0f, 0.0f};
     float mass = 1.0f;
     float move_damping = 0.0f;
     float rotation_damping = 0.0f;
-    float restitution = 0.0f;   // 反発力
-    float friction = 0.0f;      // 摩擦力
+    float restitution = 0.0f;
+    float friction = 0.0f;
     PmxPhysicsMode mode = PmxPhysicsMode::Dynamic;
 };
 
-// PMX 规范的关节类型字节（2.0/2.1 一致）：0..5 连续，Slider = 4、Hinge = 5。
 enum class PmxJointType : std::uint8_t {
     Generic6DofSpring = 0,
     Generic6Dof = 1,
@@ -210,8 +206,8 @@ struct PmxJoint {
     std::string name;
     std::string name_en;
     PmxJointType type = PmxJointType::Generic6DofSpring;
-    std::int32_t rigidbody_a = -1;   // 剛体A
-    std::int32_t rigidbody_b = -1;   // 剛体B
+    std::int32_t rigidbody_a = -1;
+    std::int32_t rigidbody_b = -1;
     float position[3] = {0.0f, 0.0f, 0.0f};
     float rotation[3] = {0.0f, 0.0f, 0.0f};
     float translation_limit_min[3] = {0.0f, 0.0f, 0.0f};
@@ -222,12 +218,11 @@ struct PmxJoint {
     float spring_rotation[3] = {0.0f, 0.0f, 0.0f};
 };
 
-// 但它的 Read 没实现（注释掉了），所以这里只以规范为准。
 namespace pmx_soft_body_flag {
 constexpr std::uint8_t kBLnk = 0x01;
 constexpr std::uint8_t kCluster = 0x02;
 constexpr std::uint8_t kLink = 0x04;
-}  // namespace pmx_soft_body_flag
+}
 
 struct PmxSoftBodyAnchor {
     std::int32_t rigidbody_index = -1;
@@ -238,7 +233,7 @@ struct PmxSoftBodyAnchor {
 struct PmxSoftBody {
     std::string name;
     std::string name_en;
-    std::uint8_t shape = 0;          // 0 = 三角メッシュ, 1 = ロープ
+    std::uint8_t shape = 0;
     std::int32_t material_index = -1;
     std::uint8_t group = 0;
     std::uint16_t mask = 0xffff;
@@ -260,14 +255,14 @@ struct PmxSoftBody {
 };
 
 struct PmxFile {
-    float version = 2.0f;  // 只写 2.0 或 2.1
+    float version = 2.0f;
     PmxSetting setting;
     std::string model_name;
     std::string model_name_en;
     std::string model_comment;
     std::string model_comment_en;
     std::vector<PmxVertex> vertices;
-    std::vector<std::int32_t> indices;  // 顶点索引（三角形列表）
+    std::vector<std::int32_t> indices;
     std::vector<std::string> textures;
     std::vector<PmxMaterial> materials;
     std::vector<PmxBone> bones;
@@ -299,5 +294,5 @@ bool write_pmx_bytes(const PmxFile& model, std::vector<std::uint8_t>& out, std::
 bool write_pmx(const std::string& path, const PmxFile& model, std::string* err = nullptr,
                PmxLayout* layout = nullptr);
 
-}  // namespace io
-}  // namespace mmdm
+}
+}

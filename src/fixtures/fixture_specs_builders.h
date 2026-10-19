@@ -1,5 +1,3 @@
-// 样机建造的**原语**：PMX/VMD 的拼法。
-// 各家样机族共用同一套拼法（一处事实一处来源）；声明在这里，实现在 fixture_specs_builders.cpp。
 #pragma once
 
 #include "io/pmx_file.h"
@@ -23,5 +21,5 @@ std::string legacy_camera_violation_with_ik();
 void add_camera_track(io::VmdFile& vmd, std::uint32_t last_frame);
 io::VmdFile make_host_motion(const std::string& model_name, const std::string& bone, std::uint32_t last_frame, float step_x, float degrees_per_frame);
 
-}  // namespace fixtures
-}  // namespace mmdm
+}
+}

@@ -37,7 +37,7 @@ ON_FRAME = 20
 MAX_FRAME = 30
 REPLAY_TOL = 1.0e-5
 
-# VMD 的字节布局（同 src/io/vmd_file.cpp：签名 30 + 模型名 20 + 骨段计数 4 + 111/条；IK 段 9 + 21*N）
+# VMD 字节布局：签名 30 + 模型名 20 + 骨段计数 4 + 111/条；IK 段 9 + 21*N
 SIGNATURE = b"Vocaloid Motion Data 0002" + b"\x00" * 5
 HEADER = 30 + 20
 BONE_STRIDE = 111

@@ -11,6 +11,11 @@ MARKER = re.compile(r"票\s*[0-9A-Za-z/]*|ADR[-\s]*[0-9]*|docs/|\.scratch|§\s*[
                    r"|本轮|上一轮|当年|当时|那一轮")
 SOURCE_SUFFIXES = (".cpp", ".h")
 
+#: src/ 的注释在清理之后只剩保留集：在册 71 条（52 个文件 70 条 + src/io/vmd_file.h 那条 VMD
+#: 曲线读法）。下界取 60 是给保留条的措辞改动留余量 —— 它不是"注释很多"的凭证，而是
+#: "保留集还在册"的凭证：掉到 0 或者扫描器哪天不认注释了，这条就红。
+MIN_KEPT_COMMENTS = 60
+
 
 def comment_spans(text):
     spans = []
@@ -52,7 +57,7 @@ def comment_spans(text):
                 i += 1
             continue
         if c == "R" and nxt == "\"":
-            # 原始字符串里有 HLSL：必须按定界符逐字符走，跳过去就会把着色器文本当注释读。
+            # 原始字符串里有 HLSL：必须按定界符逐字符走，跳过去就会把着色器文本当注释读
             open_at = text.find("(", i + 2)
             delim = text[i + 2:open_at] if open_at >= 0 else ""
             end = text.find(")" + delim + "\"", open_at + 1) if open_at >= 0 else -1
@@ -142,27 +147,26 @@ class NoCommentInTheSourceNamesATicketADocOrAnAdrTest(unittest.TestCase):
             self.assertIn(os.path.join(ROOT, rel.replace("/", os.sep)), files,
                           "%s is not in the scanned list: the scanner missed the directory it lives in" % rel)
         spans = sum(len(comment_spans(read(path))) for path in files)
-        self.assertGreater(spans, 2000, "only %d comment spans were read across the whole tree: the scanner has stopped working" % spans)
+        self.assertGreaterEqual(spans, MIN_KEPT_COMMENTS,
+                                "only %d comment spans were read across the whole tree (lower bound %d, the kept set "
+                                "on record): somebody deleted the kept comments, or the scanner cannot see a "
+                                "comment any more" % (spans, MIN_KEPT_COMMENTS))
+        #   正控：扫描器读一份真源码时，多一条注释就多一条 span —— 保留下界说不了"扫描器还认得注释"，
+        #   这一条说得了（注释几乎删干净的今天，上面那个计数离 0 不远，必须另有一条能判读法本身的）。
+        sample = read(os.path.join(ROOT, "src", "gui", "shell.cpp"))
+        self.assertEqual(len(comment_spans(sample + "// 注入的一条注释\n")), len(comment_spans(sample)) + 1,
+                         "a comment appended to a real source file did not become one more span: the scanner no "
+                         "longer reads comments")
 
 
-# ---- 另一半：那条路径本身，任何被 git 跟踪的文本文件都不许写出来 ----
-#
-# 注释那一半上面已经判了（只扫 src/ 的 .cpp/.h 注释）。这一半判的是**路径本身**，面是整棵树：
-# .md、cmake、.py 的 docstring、以及**产品字符串字面量**都算 —— 指针住在哪儿都还是指针。
 
-#: 一条**路径**：`.scratch/...`（带斜杠）或裸的 `.scratch`；`self.scratch_root` 那种标识符不算。
 HISTORY_DIR_MARKER = re.compile(r"\.scratch(?![A-Za-z0-9_])")
 
-#: 豁免只有两份，短到一眼看得穿：
-#:   ① 那份**定义**这件事住在哪儿的文档：去掉它，整套约定就没法被发现；
-#:   ② 判据自己：上面那个模式串必须写着这个名字，否则它找不到它要找的东西。
-#: 别的文件一律不豁免，理由与 ADR-0019 同源：换个文件、换个写法，指路都还是指路。
 MARKER_EXEMPT_FILES = ("docs/agents/issue-tracker.md",
                        "tests/test_71_comments_carry_no_ticket_or_doc_pointer.py")
 
 
 def tracked_files(root):
-    """**被跟踪**的文件（git ls-files），不是手写名单：名单会漏掉后来新增的那棵树。"""
     try:
         proc = subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True)
     except OSError as exc:
@@ -177,12 +181,7 @@ _SCANS = {}
 
 
 def scan_tree(root):
-    """(真的读过正文的 [(rel, 正文)], 因为住在仓库根下的点目录里而整棵跳过的 [rel])。
-
-    根下的点目录是过程与工作笔记住的地方（见 `docs/agents/issue-tracker.md`）：它们**记录**「当时那台
-    机器上是什么」正是本意，改写它们等于改历史，所以判据跳过这些**目录**（不是文件名单，里面任何
-    文件都不扫）。含 NUL 的是二进制，不是文本。
-    """
+    """根下的点目录记的是过程记录，整棵跳过不扫；含 NUL 的是二进制，不是文本"""
     if root not in _SCANS:
         read_files, skipped = [], []
         for rel in tracked_files(root):
@@ -200,14 +199,12 @@ def scan_tree(root):
 
 
 def history_marker_hits(text):
-    """[(行号, 命中词)]：那条路径在这段正文里出现的每一处，逐处点名。"""
     return [(number, match.group(0))
             for number, line in enumerate(text.split("\n"), 1)
             for match in HISTORY_DIR_MARKER.finditer(line)]
 
 
 def history_pointer_offenders(files=None, root=ROOT):
-    """没豁免的文件里出现的每一处，一条一行（文件:行 + 命中词）。"""
     if files is None:
         files, _skipped = scan_tree(root)
     offenders = []
@@ -254,7 +251,6 @@ class NoTrackedTextFileNamesWhereTheHistoryLivesTest(unittest.TestCase):
             self.assertEqual(len(history_pointer_offenders(files=[(rel, sample)])), 1,
                              "%s: the path in %r was not named -- a carrier that gets a pass is a hole"
                              % (rel, sample))
-        # 标识符不算命中：临时目录的名字里也有这串字母，但它不是那条路径。
         self.assertEqual(history_marker_hits("        self.scratch_root = scratch_root\n"), [],
                          "an identifier holding the same letters was read as a path")
 

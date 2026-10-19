@@ -86,7 +86,6 @@ void put_vertex(Writer& w, const PmxVertex& vertex, std::size_t vertex_index) {
             for (int i = 0; i < 4; ++i) w.out.f32(skin.bone_weight[i]);
             break;
         case PmxSkinningType::SDef:
-            // SDEF 的字节布局（PMX 2.0/2.1 一致）：两个骨索引 + 权重 + C/R0/R1（各 f3）。
             w.index(skin.bone_index[0], w.setting.bone_index_size, "SDEF bone 1");
             w.index(skin.bone_index[1], w.setting.bone_index_size, "SDEF bone 2");
             w.out.f32(skin.bone_weight[0]);
@@ -95,7 +94,6 @@ void put_vertex(Writer& w, const PmxVertex& vertex, std::size_t vertex_index) {
             w.vec3(skin.sdef_r1);
             break;
         case PmxSkinningType::QDef:
-            // QDEF 仍然拒绝（不是静默降级）：没有 QDEF 的采集需求，多写一种类型等于多一个
             w.fail(where + ": QDEF skinning is read-only; the write side refuses to emit it");
             break;
     }
@@ -158,7 +156,7 @@ void put_bone(Writer& w, const PmxBone& bone, std::size_t index) {
             w.index(link.bone_index, w.setting.bone_index_size, "IK link bone");
             w.out.u8(link.angle_limit ? 1 : 0);
             if (link.angle_limit) {
-                w.vec3(link.limit_min);  // 规范与 mmd_tools：先最小
+                w.vec3(link.limit_min);
                 w.vec3(link.limit_max);
             }
         }
@@ -281,7 +279,6 @@ void put_soft_body(Writer& w, const PmxSoftBody& body) {
     w.text(body.name);
     w.text(body.name_en);
     w.out.u8(body.shape);
-    // 索引字段按头部声明的宽度写（material_index_size），不能硬编码 4 字节：
     w.index(body.material_index, w.setting.material_index_size, "soft body material");
     w.out.u8(body.group);
     w.out.u16(body.mask);
@@ -327,7 +324,7 @@ void put_soft_body(Writer& w, const PmxSoftBody& body) {
         w.index(index, w.setting.vertex_index_size, "soft body pinned vertex");
 }
 
-}  // namespace
+}
 
 bool write_pmx_bytes(const PmxFile& model, std::vector<std::uint8_t>& out, std::string* err,
                      PmxLayout* layout) {
@@ -444,5 +441,5 @@ bool write_pmx(const std::string& path, const PmxFile& model, std::string* err, 
     return true;
 }
 
-}  // namespace io
-}  // namespace mmdm
+}
+}

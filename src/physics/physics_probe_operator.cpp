@@ -1,4 +1,3 @@
-// 输出里**不放绝对路径**（只放模型名），这样同一份输入在不同 checkout 里跑出的 JSON 可以逐字节比对。
 #include "physics/physics_driver.h"
 #include "physics/physics_inputs.h"
 #include "physics/physics_stepper_factory.h"
@@ -26,12 +25,6 @@
 namespace mmdm {
 namespace {
 
-// 探针 --output 的**格式身份**：读的人不必靠字段猜版本，新旧两种读法也不必靠"有没有某个业务字段"来分辨。
-//   * schema = "这是什么"（名字 + 主版本），version = "第几版"；两者必须**一起**出现 ——
-//     只给一半等于没有身份（形状判据钉住这一点，见 tests/test_77_physics_invariants.py）。
-//   * 旧产物两个都没有 ⇒ "缺 schema/version" 就是"旧格式"这一个确定的读法。
-//   * 每一份 probe --output 都带它；探针没有第二种产物格式（--ground-truth 写的是 bake 的交换格式，
-//     它的身份就是 bake 那一份 —— 它必须与 bake 逐字节相同，所以自己不带头）。
 constexpr const char* kProbeOutputSchema = "mmdm.physics.probe/1";
 constexpr int kProbeOutputVersion = 1;
 
@@ -72,7 +65,6 @@ bool parse_vec3(const std::string& text, Vec3& out) {
     return true;
 }
 
-
 std::string jbool(bool value) { return value ? "true" : "false"; }
 std::string jint(long long value) { return json::integer(value); }
 std::string jnum(double value) { return json::number(value); }
@@ -85,8 +77,6 @@ std::string jvec4(const Vec4& v) {
     return "[" + jnum(v.x) + "," + jnum(v.y) + "," + jnum(v.z) + "," + jnum(v.w) + "]";
 }
 
-// 与 bake_operator.cpp / dump_bones_operator.cpp 的 jmatrix 逐字同构：--ground-truth 是 bake 的交换
-// 格式，两边必须用同一个打印器，否则「同一个世界」会变成「同一些数、两种写法」。
 std::string jmatrix(const Mat4& m) {
     std::string out = "[";
     for (int i = 0; i < 16; i++) {
@@ -117,7 +107,6 @@ std::string jstr_list(const std::vector<std::string>& values) {
     return list.str();
 }
 
-
 struct FrameSample {
     FrameIndex frame = 0;
     std::vector<PhysicsBodySample> bodies;
@@ -126,7 +115,7 @@ struct FrameSample {
 
 struct InstanceInfo {
     std::string name;
-    std::string source;          // 逻辑来源（文件名或 "synthetic:<name>"）：不放绝对路径，保证不同 checkout 可比
+    std::string source;
     std::size_t rigid_body_count = 0;
     std::size_t joint_count = 0;
 };
@@ -137,8 +126,6 @@ std::string file_name_only(const std::string& path) {
     return name.empty() ? path : name.string();
 }
 
-//   * 跑完之后逐位等于**建场景时的快照**：本进程内没有任何东西改写它；
-//   * 快照逐位等于**重新读一遍同一个文件**的值：字面上的「等于文件里的值」（只对 PMX 来源的实例）。
 struct RestOrigins {
     std::vector<Vec3> bone_origins;
     std::vector<Vec3> body_origins;
@@ -163,8 +150,8 @@ double vec3_distance(const Vec3& a, const Vec3& b) {
 }
 
 struct RestDiff {
-    long long changed = 0;     // 逐位不同的 origin 个数（骨 / 刚体 / 关节合起来）
-    double worst = 0.0;        // 最大距离（诊断用）
+    long long changed = 0;
+    double worst = 0.0;
     std::vector<std::string> examples;
 };
 
@@ -206,12 +193,10 @@ RestDiff diff_rest_origins(const RestOrigins& current, const RestOrigins& refere
     return out;
 }
 
-}  // namespace
+}
 
-//   这一条算子的工厂在 mmdm 那一层是外部的：本模块的清单住在另一个翻译单元，它按名字取这一条（它
-//   用到的辅助函数仍留在这个文件里的匿名命名空间中）。
 Operator make_physics_probe_operator() {
-    Operator op{"physics_probe", {kWayExecute, /*writes_edit_data=*/false, /*answer_carries_data=*/false,
+    Operator op{"physics_probe", {kWayExecute, false, false,
                                   OperatorVisibility::Visible}};
     op.summary = "self-check: step the physics world frame by frame and write what the bodies and the physics bones did";
     op.params = {
@@ -283,7 +268,6 @@ Operator make_physics_probe_operator() {
          "not the probe's", "", ParamType::Text},
         {"bones", false, "on (default) = the per-frame dump carries the bone poses too; off = it carries the rigid bodies only", "", ParamType::Switch},
     };
-    // 声明本身也是"哪些 flag 在这个组合下没有效果"的**唯一**出处，不再有 CLI 前端那份 if/else。
     op.rules_of_the_way = physics_probe_flag_scope_error;
     op.execute = [](const Params& params) -> OperatorResult {
         std::vector<std::string> log;
@@ -326,7 +310,6 @@ Operator make_physics_probe_operator() {
             }
         }
 
-        // 这一次模拟的世界输入（dt 的唯一来源）：N 与 dt 都从这里拿，探针不再自己算 1/(frame_rate*N)。
         const ResolvedPhysicsInputs inputs = resolve_physics_inputs(profile, substeps);
 
         int frames = 90;
@@ -344,38 +327,31 @@ Operator make_physics_probe_operator() {
                 return fail("--sample_every must be an integer >= 1, got: " + *value);
             }
         }
-        //   --bones 是**开关**：值由那个类型读，走的是家族其余参数**同一个口子**（parse_switch_or_default）——
-        //   "这一格没点名"（缺席 / 空串 / 保留字 None）走默认那一支（on）。这条规矩只有 core 那一处实现，
-        //   所以这里不再自己写一句拒词：读不出来的文本够不着这里，形状那一关排在分路之前、问的是**同一个
-        //   函数**（闸读的就是这个类型），它已经报了闸那一句、rc=2。
         Switch bones_value = Switch::On;
         if (const std::string* value = param(params, "bones")) {
             (void)parse_switch_or_default(*value, Switch::On, &bones_value);
         }
         const bool include_bones = bones_value == Switch::On;
-        int keep_instances = 0;   // 0 = 全留（只对合成场景有意义）
+        int keep_instances = 0;
         if (const std::string* value = param(params, "instances")) {
             if (!parse_int(*value, keep_instances) || keep_instances < 1) {
                 return fail("--instances must be an integer >= 1, got: " + *value);
             }
         }
-        //   这两条是**开关**：值由那个类型读；"这一格没点名"走默认值（假），与缺席 / 空串是同一条规矩。
-        Switch corrupt_rest_value = Switch::Off;   // 反证开关：刻意改写静置数据，让「静置只读」这条检查变红
+        Switch corrupt_rest_value = Switch::Off;
         if (const std::string* value = param(params, "corrupt_rest")) {
             if (!parse_switch_or_default(*value, Switch::Off, &corrupt_rest_value)) {
                 return fail("--corrupt-rest must be 1/0, got: " + *value);
             }
         }
         const bool corrupt_rest = corrupt_rest_value == Switch::On;
-        Switch corrupt_nan_value = Switch::Off;   // 反证开关（同类）：真的把 NaN 喂进这条链的量测那一侧，让非有限值闸门红一次
+        Switch corrupt_nan_value = Switch::Off;
         if (const std::string* value = param(params, "corrupt_nan")) {
             if (!parse_switch_or_default(*value, Switch::Off, &corrupt_nan_value)) {
                 return fail("--corrupt_nan must be 1/0, got: " + *value);
             }
         }
         const bool corrupt_nan = corrupt_nan_value == Switch::On;
-        // 反证开关（同类）：给步进器那三条**入口不可达**的防御性警戒一条红臂。它不进 --output 的 JSON
-        //（那会动字节墙里的合成场景产物），只改这一次运行的行为，并在 stdout 点名注入了什么、期望哪条警戒。
         const std::string inject_substep = param_or(params, "inject_substep", "none");
         if (inject_substep != "none" && inject_substep != "no-begin-frame" &&
             inject_substep != "bad-range" && inject_substep != "bad-step-seconds" &&
@@ -384,8 +360,6 @@ Operator make_physics_probe_operator() {
                         "' is not one of: none | no-begin-frame | bad-range | bad-step-seconds | zero-step-seconds | "
                         "plus-one-ulp (a misspelling must not be silently ignored)");
         }
-        // 反证开关（同类）：在**同一个帧号**上换一处世界输入，让"重建看的是世界输入、不是帧号"这条
-        // 有一半真的会红的判据（另一半是 none：同帧号 + 同输入不许重建）。
         const std::string* inject_input_value = param(params, "inject_input_change");
         const std::string inject_input = param_or(params, "inject_input_change", "none");
         if (inject_input != "none" && inject_input != "gravity" && inject_input != "substeps" &&
@@ -395,7 +369,6 @@ Operator make_physics_probe_operator() {
                         "silently ignored)");
         }
         if (inject_input_value != nullptr && inject_substep != "none") {
-            // 两条缝都改"这一次运行意味着什么"，叠起来读不出是哪一条把世界变红的，所以不叠。
             return fail("--inject_substep " + inject_substep +
                         " and --inject_input_change " + inject_input +
                         " were both given: both wrap the stepper and both change what the run means, so there is no "
@@ -403,18 +376,16 @@ Operator make_physics_probe_operator() {
                         "of them");
         }
         if (param(params, "inject_input_frame") != nullptr && inject_input_value == nullptr) {
-            // 一个开关点了名却没有人用：它必须说出来，不许看起来像一次干净跑。
             return fail("--inject_input_frame needs --inject_input_change: on its own it names the frame of a seam "
                         "that is not there");
         }
-        // 「在同一帧上继续走」那一条缝（--continue_substeps k）：可见帧跑完之后再走 k 个子步。
         int continue_substeps = 0;
         if (const std::string* value = param(params, "continue_substeps")) {
             if (!parse_int(*value, continue_substeps) || continue_substeps < 0 || continue_substeps > 1024) {
                 return fail("--continue_substeps must be an integer in [0, 1024], got '" + *value + "'");
             }
         }
-        int inject_input_frame = -1;   // -1 = 没给（用下面那个默认帧）；给了就必须是个真的帧号
+        int inject_input_frame = -1;
         if (param(params, "inject_input_frame") != nullptr) {
             if (!parse_int(*param(params, "inject_input_frame"), inject_input_frame)) {
                 return fail("--inject_input_frame must be an integer, got: " + *param(params, "inject_input_frame"));
@@ -506,9 +477,6 @@ Operator make_physics_probe_operator() {
             if (!problem.empty()) return fail(problem);
             for (std::size_t i = 0; i < scene.models.size(); ++i) scene.models[i].transform = transforms[i];
         }
-        // 姿态通道（判据 A 的那一半）：给了动作，探针就与 bake/GUI 走**同一条**世界循环 —— 求值器在
-        // begin_frame 之前把本帧的 FK/IK 姿态发布到 scene.models[0].pose，世界种子（预滚的目标姿态）就是
-        // 从这里抓的，于是预滚也是 rest → pose。没有动作 = 没有通道 = 世界从建模静置态种下去。
         std::string motion_path;
         if (const std::string* value = param(params, "motion")) motion_path = *value;
         if (!motion_path.empty()) {
@@ -535,7 +503,6 @@ Operator make_physics_probe_operator() {
                                        "; the pose channel is now published every frame, so the pre-roll target is "
                                        "this frame's pose (rest -> pose, the same seed as bake)"));
         }
-        // 时间轴与 bake 同一套：求值器不读它，但场景要给出与 bake 一致的说法（帧号就是整数帧）。
         scene.timeline.start = static_cast<FrameIndex>(start);
         scene.timeline.end = static_cast<FrameIndex>(static_cast<long long>(start) + static_cast<long long>(frames) - 1);
         scene.timeline.fps = kTimelineFPS;
@@ -548,7 +515,6 @@ Operator make_physics_probe_operator() {
         std::vector<RestOrigins> rest_before;
         for (const ModelInstance& model : scene.models) rest_before.push_back(snapshot_rest_origins(model));
         if (corrupt_rest) {
-            // 「静置只读」那条检查必须因此变红 —— 顺带证明它抓得住旧 translate_instance() 那一类改写。
             for (ModelInstance& model : scene.models) {
                 if (!model.skeleton.bones.empty()) model.skeleton.bones[0].origin.x += 1.0f;
                 if (!model.rigid_bodies.empty()) model.rigid_bodies[0].origin.x += 1.0f;
@@ -561,12 +527,8 @@ Operator make_physics_probe_operator() {
                                    "check is not vacuous)"));
         }
         if (corrupt_nan) {
-            // 把 NaN 真的喂进这条链的量测那一侧：刚体的世界位姿是 feasibility 的输入，而它的静置原点
-            // 在建模时就被用掉。盒子的那一端（关节限位）与回写那一端都**不动** —— 只喂一处，红臂才
-            // 说得清是「哪一样」把它变红的。
             const float nan = std::numeric_limits<float>::quiet_NaN();
             for (ModelInstance& instance : scene.models) {
-                // 量测那一侧（刚体的世界位姿是 feasibility 的输入）：一个 NaN 必须被计成越界。
                 if (!instance.rigid_bodies.empty()) instance.rigid_bodies[0].origin.x = nan;
             }
             log.push_back(log_line(
@@ -605,14 +567,12 @@ Operator make_physics_probe_operator() {
                       static_cast<double>(profile.additional_damping.angular_threshold_sqr),
                       profile.joints.disable_collisions_between_linked_bodies ? 1 : 0);
         log.push_back(log_line(LogLevel::Info, header));
-        // 预滚两段与其余参数并列读出：它们与子步/重力一样是**这一次模拟的有效输入**，不给出来就没法解释结果。
         header = format_text(
                       "preroll: blend_steps=%d hold_steps=%d (both counted in physics steps; 0 + 0 switches the "
                       "pre-roll off) | source=%s",
                       profile.preroll.blend_steps, profile.preroll.hold_steps, preroll_source.c_str());
         log.push_back(log_line(LogLevel::Info, header));
 
-        // 唯一入口拿到的是基类指针：探针与消费方用同一份接口（报告 / 步数 / 接触 / 刚体采样）。
         std::unique_ptr<PhysicsStepper> stepper_owned = make_bullet_physics_stepper(profile);
         PhysicsStepper& stepper = *stepper_owned;
         std::unique_ptr<SubstepInjector> injector;
@@ -637,8 +597,6 @@ Operator make_physics_probe_operator() {
                                        ". This seam exists only to give the stepper's defensive warnings a red arm: "
                                        "no production entry point reaches them, and --output gains no field."));
         }
-        // 第二条缝：在**同一个帧号**上换一处世界输入。它必须建在场景建好之后 ——
-        // 水印里那一半是"参与实例的身份"，场景没建完就没有身份可言。
         std::unique_ptr<InputChangeInjector> input_injector;
         if (inject_input_value != nullptr) {
             if (frames < 1) {
@@ -647,8 +605,6 @@ Operator make_physics_probe_operator() {
             }
             const long long first_frame = start;
             const long long last_frame = static_cast<long long>(start) + frames - 1;
-            // 默认落在**第二个**可见帧上（有第二个的话）：那时世界已经真的跑过一帧，所以
-            // "帧号没有倒回去、世界却被重建"这件事一眼可辨；只有一个可见帧时落在第一个上。
             const long long default_frame = frames > 1 ? first_frame + 1 : first_frame;
             const long long seam_frame = inject_input_frame >= 0 ? inject_input_frame : default_frame;
             if (seam_frame < first_frame || seam_frame > last_frame) {
@@ -676,15 +632,10 @@ Operator make_physics_probe_operator() {
                     "field."));
         }
         std::vector<FrameSample> samples;
-        PhysicsContactStats contacts_peak;   // 全程出现过的最大接触数（跨实例碰撞的硬证据）
+        PhysicsContactStats contacts_peak;
         long long frames_with_cross_contacts = 0;
-        // 唯一那条世界循环里的**姿态通道**那一半：求值器就是 bake / GUI 用的那一个。探针总是把它交给
-        // 驱动器（physics_driver.h 的 drive_frame），于是「世界怎么被种下去」在 bake 与 probe 上是同一段
-        // 代码：没有动作时它发布的也是静置姿态，有动作时是本帧的姿态 —— 预滚在两边都是 rest -> pose。
         SkeletonEvaluator evaluator(driven, inputs.substeps, profile.name, inputs.step_seconds);
         evaluator.set_start_frame(static_cast<FrameIndex>(start));
-        // --ground-truth：逐帧骨世界矩阵，与 bake --ground-truth 是**同一个交换格式**（拿它逐字节对比，
-        // 「probe 与 bake 是同一个世界」就不是靠散文论证的）。只写实例 0，与 bake 一样。
         const std::string* ground_truth_param = param(params, "ground-truth");
         const std::string ground_truth_path = ground_truth_param == nullptr ? std::string() : *ground_truth_param;
         std::vector<std::vector<Mat4>> ground_truth_worlds;
@@ -726,7 +677,6 @@ Operator make_physics_probe_operator() {
         PhysicsWorldReadings continue_readings;
         long long continue_delta = -1;
         const PhysicsDriverResult run = drive_physics(*driven, scene, config);
-        // 每一个可见帧都推进 N 个子步：跑过的步数必须正好等于 frames*N，没有"跳过"这一栏。
         if (run.steps != static_cast<long long>(frames) * substeps) {
             return fail("internal invariant broken: steps=" + std::to_string(run.steps) + " but frames*N=" +
                         std::to_string(static_cast<long long>(frames) * substeps));
@@ -735,9 +685,6 @@ Operator make_physics_probe_operator() {
             return fail("internal invariant broken: the --inject_input_change seam never fired although its frame "
                         "was inside the driven range");
         }
-        // 缝自己的读数：结论读的是步进器报告里的**标志**（world_rewound），不是那句散文。
-        // 两个水印也在这里：同输入那一跑必须前后相同（否则"同帧同输入不重建"是空转），
-        // 换了输入那一跑必须前后不同（否则缝没接上水印）。
         if (input_injector) {
             log.push_back(log_line(
                 LogLevel::Info,
@@ -748,8 +695,6 @@ Operator make_physics_probe_operator() {
                             static_cast<unsigned long long>(input_injector->after_digest()),
                             input_injector->rewound() ? 1 : 0)));
         }
-        // 「在同一帧上继续走」那一条缝：可见帧跑完之后，在**世界已经在的那一帧**上再走 k 个子步。
-        // 结论读三个数：世界帧号一格不动、步数恰好 +k、world_rewound 仍为假（重置会重跑预滚并报回溯）。
         if (continue_substeps > 0) {
             const PhysicsWorldReadings before_continue = stepper.readings();
             driven->continue_substeps(scene, continue_substeps, inputs.step_seconds);
@@ -767,8 +712,6 @@ Operator make_physics_probe_operator() {
         }
         const PhysicsRunReport& report = stepper.report();
         const PhysicsContactStats contacts = stepper.contacts();
-        // 预滚是世界种子的一部分，所以它的物理步与可见帧的物理步分开记账：frames x N 仍然是
-        // 可见帧那一栏（没有"跳过"这种事），预滚那几笔单独列出来。
         if (const long long preroll_steps = report.settling.steps; preroll_steps > 0) {
             header = format_text(
                           "pre-roll: %lld physics step(s) (blend %d + hold %d) ran before the first visible frame; "
@@ -814,7 +757,6 @@ Operator make_physics_probe_operator() {
             log.push_back(log_line(LogLevel::Info, header));
         }
 
-        // 数值健全性：物理一旦发散（NaN/inf），必须在这里说出来而不是悄悄写进产物。
         std::string non_finite;
         for (const auto& sample : samples) {
             for (const auto& body : sample.bodies) {
@@ -840,7 +782,7 @@ Operator make_physics_probe_operator() {
             for (const std::string& example : against_snapshot.examples) {
                 if (rest_snapshot_diff.examples.size() < 6) rest_snapshot_diff.examples.push_back(example);
             }
-            if (i >= rest_source_paths.size() || rest_source_paths[i].empty()) continue;   // 合成场景：没有文件
+            if (i >= rest_source_paths.size() || rest_source_paths[i].empty()) continue;
             ModelInstance reference;
             std::string error;
             if (!load_model_file(rest_source_paths[i], reference, error, nullptr)) {
@@ -883,8 +825,6 @@ Operator make_physics_probe_operator() {
                                          "': " + item);
             }
         }
-        // 世界的组成里有一件东西**不在任何 PMX 里**：那个隐式地面。它默认不出现在任何一行里，而"刚体
-        // 停在半空中 / 没掉下去"正是它在回答的问题 —— 所以它必须被点名（不是当作一个看不见的演员）。
         const ImplicitGroundReport& ground = report.implicit_ground;
         if (ground.present) {
             header = format_text(
@@ -1001,8 +941,6 @@ Operator make_physics_probe_operator() {
         if (const std::string* output = param(params, "output")) {
             std::string json = "{";
             json += "\"operator\":\"physics_probe\"";
-            // 格式身份紧跟在 operator 后面：每一个 probe --output 都有它，两个字段一起出现（只给一半等于
-            // 没有身份）。旧产物两个都没有，所以「缺 schema/version」= 旧格式这一个确定的读法。
             json += ",\"schema\":" + jstr(kProbeOutputSchema);
             json += ",\"version\":" + jint(kProbeOutputVersion);
             json += ",\"profile\":{\"name\":" + jstr(profile.name) + ",\"schema\":" + jstr(profile.schema) +
@@ -1014,23 +952,16 @@ Operator make_physics_probe_operator() {
             for (int value : profile.allowed_substeps) allowed.add(jint(value));
             json += ",\"substeps_allowed\":" + allowed.str();
             json += ",\"gravity\":" + jvec3(profile.gravity) +
-                    // 预滚与其余参数并列：机读的那一份也要看得到它，否则读这份结果的人解释不了这一次模拟。
                     ",\"preroll\":{\"blend_steps\":" + jint(profile.preroll.blend_steps) +
                     ",\"hold_steps\":" + jint(profile.preroll.hold_steps) + "}" +
-                    // 覆写不改变 profile 名，所以"这个值是从哪来的"必须单独记：同一份 profile 可以被
-                    // 覆写成另一对长度（包括 0 + 0 那对表示关闭的值），只看两个数字就分不清
-                    // "profile 说的" 与 "这一次实际跑的"。
                     ",\"preroll_source\":" + jstr(preroll_source);
             json += ",\"notes\":" + jstr(profile.notes) + "}";
-            // dt_text 里的两个数也是**这一次真的用上的**那一对（以前 30 是写死的字面量：换一份
-            // frame_rate 的 profile，机读的这一份就会说另一个时间 —— 同一份结果两个 dt）。
             const std::string dt_text =
                 "1/(" + jnum(inputs.frame_rate) + "*" + std::to_string(inputs.substeps) + ")";
             json += ",\"run\":{\"start_frame\":" + jint(start) + ",\"frames\":" + jint(frames) +
                     ",\"substeps\":" + jint(inputs.substeps) + ",\"steps\":" + jint(run.steps) +
                     ",\"preroll_steps\":" + jint(report.settling.steps) +
                     ",\"stepper_steps\":" + jint(stepper.steps()) +
-                    // 「在同一帧上继续走」那一条缝的读数（没给 --continue_substeps 时 k=0，三个数都是缺省）。
                     ",\"continue_substeps\":" + jint(continue_substeps) +
                     ",\"continue_world_frame\":" + jint(continue_readings.world_frame) +
                     ",\"continue_steps_delta\":" + jint(continue_delta) +
@@ -1062,7 +993,6 @@ Operator make_physics_probe_operator() {
                                   ",\"rotation\":" + jvec4(transform.rotation) + "}}");
             }
             json += ",\"instances\":" + instance_list.str();
-            // 世界的组成：那个隐式地面（它不在 instances / rigid_bodies 任何一处，因为它在任何 PMX 里都不存在）。
             json += ",\"implicit_ground\":{\"present\":" + jbool(ground.present) +
                     ",\"normal\":" + jvec3(ground.normal) + ",\"offset\":" + jnum(ground.offset) +
                     ",\"friction\":" + jnum(ground.friction) + ",\"restitution\":" + jnum(ground.restitution) +
@@ -1176,4 +1106,4 @@ Operator make_physics_probe_operator() {
     return op;
 }
 
-}  // namespace mmdm
+}

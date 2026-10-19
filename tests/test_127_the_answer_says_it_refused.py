@@ -1,47 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起**四次**窗口进程，所以它在 tests/window_ledger.py 的
-#   WINDOW_COLD_START_BUDGETS 里有一笔预算：一台离屏控制端口（一段脚本开一个会话，然后同一串
-#   拒绝在**脚本面**各跑一遍、端口那一封 run_operator 的答案逐格读），两台**带反证开关**的
-#   同类窗口（各一条红臂：$MMDM_OPERATOR_ANSWER_REFUSAL=drop / force —— 开关是进程启动时读的，
-#   所以它们不可能与上面那一台共用），加一次脚本入口（拒绝从一段脚本里逃出来，读的是**进程码**）。
-"""算子的答案能说"这一跑是拒绝（什么都没做）"：拒绝的 rc=2 与"跑了但判定否"的 rc=1 分得开。
-
-判的是行为与集合，不判措辞。要判的五件事：
-
-* **实现交回来的拒绝在算子面上是真拒绝**：会话动作里"要读了会话才知道做不做得了"的那五处
-  （帧越界 / 预览名不在那两个里 / 导出预览下的重置物理 / 点名一个会话没站着的帧 / 栈空时撤销），
-  经**算子面**跑一遍，答案里 `refused=true`、`exit_code=2`、`ok=false`，
-  `refusal` 是那一句具名拒绝、`text` 与它逐字相同、`log` 恰好那一行。
-* **什么都没做**：那五处跑完之后会话状态那一份文档一格不差、会话账那一格**计数**一行不多
-  （这本账的正文这一版没有面向脚本的读者：脚本读得到的就是那一格计数）且那一串拒绝自己那一跑
-  在账上一行都没添（那一跑的答案里那段会话账切片是空的）、撤销栈没动，
-  而**编辑数据的内容摘要**一个字节都没变（摘要由摘要算子按请求现算）。
-* **同一条命令的两个已发布面同码同句**：同一件事在**脚本面**（`mmdm.invoke_operator`）与**端口面**
-  （`run_operator`，同一个 `context`）上给出的 `exit_code` 相同（2）、那一句具名理由**逐字相同**
-  —— 脚本面那一句就是端口那一句加上那一行的标记。
-* **Python 面那一格**：这样一次拒绝抛的异常带 `exit_code == 2`、落在**机读出口声明过的**那几个
-  拒绝类之一（`--api-json` 的 `python_module.refusals`，每一个都承诺 2），`str(exc)` 与别的算子面
-  拒绝同形（就是命令行打印的那一行）；从一段脚本里逃出来的那一次，**进程码**是 2。
-* **判定否仍然是 1**：`ok=false` 而**没有**拒绝理由的那一次（`motion_set_key` 的无头入口缺参数）在
-  算子层给 1、在端口答案里 `refused=false / exit_code=1`、在 Python 面是不带 `exit_code` 的
-  `RuntimeError`、在命令行上 rc=1 —— 两档不许被合成一档。
-
-反证（两条，各自驱动**产品自己**、各自有一条会红的臂）：
-
-* `$MMDM_OPERATOR_ANSWER_REFUSAL=drop`（把那一格折掉 = 加这一格之前的行为）⇒ 判"这是拒绝"的那几条
-  必须红，并点名那一格（`refused` 没了 / 码是 1）；
-* `$MMDM_OPERATOR_ANSWER_REFUSAL=force`（判定否的那一次冒充拒绝）⇒ 判"判定否还是 1"的那几条必须红，
-  并点名"判定否的那一次报成了拒绝"。
-
-那两条臂各自**也在同一条读数上**自证开关只改了那一格（一条臂里另一档仍然绿）。
-
-为什么反证是开关而不是"改坏了再编译"：那一格住在**答案**里，而四个前端读的是同一份答案 ——
-开关让同一个二进制上只有这一格失效，正控与反证读的因此是同一份代码、同一条读数。
-
-窗口那一面不另判一份：拒绝那一次被报成 `refused` 这件事由既有那两条判（`tests/test_115` 的菜单面、
-`tests/test_126` 的探针账）—— 同一个结论的第二处判词迟早会与第一处漂开。
-"""
+# WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import ast
 import json
 import os
@@ -57,7 +16,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 from test_59_window_wiring import gui_environment   # noqa: E402
-from test_92_control_port import Port               # noqa: E402 —— 控制端口那条缝的客户端只有这一份
+from test_92_control_port import Port               # noqa: E402
 import tmp_root                                     # noqa: E402
 
 BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
@@ -67,15 +26,11 @@ MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 TMP = tmp_root.tmp_dir("t127-answer-refused")
 
-#: 反证开关的名字与它的两个取值（产品那一侧唯一的读处：src/operators/registry.cpp）。
 INJECTION = "MMDM_OPERATOR_ANSWER_REFUSAL"
 DROP = "drop"
 FORCE = "force"
-#: 判据要的读数不能被注入改掉：这一格是本模块自己的自变量（只认那两个取值，别的取值等于没设）。
-#: 四个窗口各自**点名**给或不给（两条反证臂各给一个取值，正控那一台给空串，脚本入口那一次把它摘掉）。
 INJECTIONS = (INJECTION,)
 
-#: 端口 run 答案里那几格（形状住 src/control/control_port_declaration.cpp）。
 REFUSED = "refused"
 EXIT_CODE = "exit_code"
 REFUSAL = "refusal"
@@ -84,28 +39,23 @@ OK = "ok"
 LOG = "log"
 DATA = "data"
 
-#: 会话状态文档里判"什么都没做"用的那几格。
 CURSOR = "frame"
 ACCOUNT_LINES = "account_lines"
 UNDO_DEPTH = "undo_depth"
 UNDO_CURSOR = "undo_cursor"
 DIGEST_VALUE = "digest_value"
 
-#: 两档的码（期望值来自 ADR-0024 那张表：0 判过 / 1 跑了但判定否 / 2 拒绝 / 3 没有这条入口；
-#: 不是被测代码造出来的）。
+# 退出码 0 判过 / 1 跑了但判定否 / 2 拒绝 / 3 没有这条入口；期望值不是被测代码造出来的
 JUDGED_NO = 1
 REFUSED_CODE = 2
 
-#: 人读那一行的标记（`log_line(Fail, ...)` 的形状）：拒绝的 log 恰好一行，就是它加上那一句。
 FAIL_MARK = "[FAIL] "
 
-#: 那几处的名字（会话那一族声明表里的名字：两个面是同一个名字）与两个闭集里的取值。
 EDIT_SCOPE = "edit_data"
 EXPORT_PREVIEW = "export"
 OUT_OF_RANGE_FRAME = 99999
 UNKNOWN_PREVIEW = "nonsense"
 
-#: 判定否那一档用的那个无头入口：它缺 --model / --motion / --output，于是"跑了但判定否"（rc=1）。
 JUDGED_NO_OPERATOR = "motion_set_key"
 JUDGED_NO_PARAMS = {"bone": "head", "frame": "0", "translation": "0,0,0"}
 
@@ -116,14 +66,12 @@ def fold(text, limit=1400):
 
 
 def tail_of(answer):
-    """判词要留得下判得动的证据：红的时候把这一封答案的结论与日志一起打出来。"""
     return " | answer: ok=%r refused=%r exit_code=%r refusal=%r text=%r" % (
         answer.get(OK), answer.get(REFUSED), answer.get(EXIT_CODE), answer.get(REFUSAL),
         fold(str(answer.get(TEXT)), 400))
 
 
 def ask(port, request):
-    """一条请求的答案（等的是那条答案到达，见 control_port_support.Port.ask_json；不设界）。"""
     return port.ask_json(request)
 
 
@@ -137,19 +85,13 @@ def run_script(port, code):
 
 
 def printed_faces(answer):
-    """脚本印出来的那几行 -> {(面, 名字): (类名, 码, 那一句或 None)}。
-
-    一行的头两个词是**面**（OP / NO）与**名字**（那一族的命令名：两个面是同一个名字），
-    后面是类名 / 码 / 那一句的 repr（repr 里自带空格，所以按头两个词切、剩下那一段整段还原）。
-    端口那一面（run_operator）不在这几行里 —— 它是同一串请求自己的答案信封，两行各自逐字比。
-    """
     out = {}
     for line in (answer.get(TEXT) or "").splitlines():
         parts = line.split(" ")
         if len(parts) < 3 or parts[0] not in ("OP", "NO"):
             continue
         face, name = parts[0], parts[1]
-        if len(parts) == 3:                       # <面> <名字> NOT-REFUSED
+        if len(parts) == 3:
             out[(face, name)] = (None, parts[2], None)
             continue
         text = ast.literal_eval(" ".join(parts[4:])) if len(parts) > 4 else None
@@ -158,7 +100,6 @@ def printed_faces(answer):
 
 
 def state_cells(port):
-    """会话状态那一份文档（走 state 算子那条路：它答的就是那份文档本身）。"""
     answer = run_operator(port, "state", {})
     data = answer.get(DATA)
     if not isinstance(data, dict):
@@ -167,12 +108,10 @@ def state_cells(port):
 
 
 def account_lines_of(port):
-    """会话账那一格的**计数**（状态文档里那一格）：这本账的正文这一版没有面向脚本的读者。"""
     return state_cells(port).get(ACCOUNT_LINES)
 
 
 def edit_digest(port):
-    """编辑数据那一份**内容摘要**（点名去问：它是"会话一个字节都没动"最硬的那一条读数）。"""
     answer = run_operator(port, "digest",
                           {"scope": EDIT_SCOPE, "frame": "None", "start_frame": "None",
                            "preview": "None"})
@@ -184,7 +123,6 @@ def edit_digest(port):
 
 
 def open_a_session(port):
-    """这一段脚本开一个会话、进导出预览（下面那几处拒绝的**前提**），返回那一刻的状态文档。"""
     opened = run_script(port, "mmdm.invoke_operator('open_model', path=%r)['data']\nmmdm.invoke_operator('open_motion', path=%r)['data']\n"
                         % (MODEL, MOTION))
     if opened.get("exit_code") != 0:
@@ -196,14 +134,7 @@ def open_a_session(port):
 
 
 def refusal_cases(state):
-    """那五处"要读了会话才知道做不做得了"的拒绝 -> [(名字, 参数, 那一句里必须出现的串)]。
-
-    第三个格子不是抄来的措辞：它是**判据自己造出来的那个值**（越界的帧号、不在那两个里的名字、
-    它点名那个钉子的帧号）—— 拒绝必须点名它判的是什么。
-    参数名按各自的声明（那张参数表就是这一族唯一的声明），取值按各自的闭集造。
-    """
     cursor = int(state[CURSOR])
-    #   一个会话**没站着**的帧：钉子的判定只比"是不是此刻这一帧"，所以范围内外都可以。
     pinned = cursor + 100
     return (
         ("set_frame", {"frame": str(OUT_OF_RANGE_FRAME)}, str(OUT_OF_RANGE_FRAME)),
@@ -216,11 +147,6 @@ def refusal_cases(state):
 
 
 def refused_problems(label, answer, needle):
-    """一次"拒绝"的答案该有的四样（**纯函数**：喂真读数必须绿，喂弄坏的读数必须红并点名）。
-
-    四样各是一格：码（2）、那一格（refused=true）、结论（ok=false）、那一句具名理由（非空、
-    一行、点名它判的东西、text 与它逐字相同、log 恰好那一行）。
-    """
     problems = []
     if answer.get(EXIT_CODE) != REFUSED_CODE:
         problems.append("%s: the run was refused and the answer carries exit_code=%r (a refusal means"
@@ -252,7 +178,6 @@ def refused_problems(label, answer, needle):
 
 
 def judged_no_problems(label, answer):
-    """一次"跑了但判定否"的答案该有的样子（**纯函数**）：不是拒绝，码是 1。"""
     problems = []
     if answer.get(EXIT_CODE) != JUDGED_NO:
         problems.append("%s: a run that judged no carries exit_code=%r (the code of 'it ran and the"
@@ -268,7 +193,6 @@ def judged_no_problems(label, answer):
 
 
 def nothing_done_problems(label, before, after):
-    """两次读数之间"什么都没做"该有的样子（**纯函数**）：状态文档一格不差、账一行不多、摘要不变。"""
     problems = []
     if before["state"] != after["state"]:
         differing = sorted(key for key in set(before["state"]) | set(after["state"])
@@ -285,11 +209,6 @@ def nothing_done_problems(label, before, after):
 
 
 def python_script(cases):
-    """一段脚本：那一串拒绝在**脚本面**（算子面）各跑一遍，把这一面各自的形状打出来。
-
-    另一面（端口那条 run_operator）的读数就是同一串请求自己的答案信封 —— 两边读的是**同一份实现**，
-    所以"同码同句"那一条比的就是这两份读数。
-    """
     lines = []
     for name, params, _needle in cases:
         kwargs = "".join(", %s=%r" % (key, value) for key, value in sorted(params.items()))
@@ -315,11 +234,6 @@ def python_script(cases):
 
 
 def refusal_classes():
-    """机读出口声明的那些拒绝类名与它们的码（**另一份期望值**，不是这个文件抄的名单）。
-
-    它同时是"这样一次拒绝落在既有的那几个类之一"这一条的期望集合：出口说这一类带 2，
-    Python 面就得带 2。
-    """
     proc = subprocess.run([MMDM, "--api-json"], capture_output=True, text=True, encoding="utf-8",
                           errors="replace", cwd=ROOT)
     if proc.returncode != 0:
@@ -333,7 +247,6 @@ def refusal_classes():
 
 
 class TheRefusedRunIsARefusalTest(unittest.TestCase):
-    """算子面那五处拒绝 + 两个已发布面同码同句 + Python 面那一格：**一台窗口**上读完整串。"""
 
     @classmethod
     def setUpClass(cls):
@@ -360,7 +273,6 @@ class TheRefusedRunIsARefusalTest(unittest.TestCase):
         cls.port.close()
 
     def test_the_session_was_open_and_in_the_export_preview(self):
-        #   控制组：这一串读数不是在一具空壳上取的（没有会话时这几条会各自变成另一句拒绝）。
         self.assertEqual(self.state.get("preview"), EXPORT_PREVIEW,
                          "the session is not in the preview this criterion needs: %r"
                          % (self.state.get("preview"),))
@@ -377,9 +289,6 @@ class TheRefusedRunIsARefusalTest(unittest.TestCase):
     def test_the_refused_runs_did_nothing(self):
         problems = nothing_done_problems("the five refusals", self.before, self.after)
         self.assertEqual(problems, [], "\n".join(problems))
-        #   那两本账里的会话账那一本：① 那一格计数一格不差（上面那条也判了它）；② 这一串拒绝**自己
-        #   那一跑**在账上一行都没添 —— 端口答案里那段会话账切片是空的（落账的只有真的动了会话的动作，
-        #   拒绝是"什么都没做"）。这一格读数比前后两个计数更强：它是**这一次**，不是两次快照之差。
         self.assertEqual(self.faces_answer.get(LOG), [],
                          "the five refusals added an account line: %s" % fold(json.dumps(self.faces_answer)))
         self.assertEqual(self.after_state.get(ACCOUNT_LINES), self.before["state"].get(ACCOUNT_LINES))
@@ -388,7 +297,6 @@ class TheRefusedRunIsARefusalTest(unittest.TestCase):
         self.assertEqual(self.after_state.get(CURSOR), self.before["state"].get(CURSOR))
 
     def test_a_run_that_judged_no_is_not_a_refusal(self):
-        #   对照臂：同一个前端、同一套注册表 API，而这一跑**跑了但判定否**。
         self.assertEqual(judged_no_problems(JUDGED_NO_OPERATOR, self.judged_no), [], "\n")
         self.assertTrue(self.answers["set_frame"].get(REFUSED),
                         "the control group: the refusal arm is not a refusal either => this pair judges"
@@ -397,8 +305,6 @@ class TheRefusedRunIsARefusalTest(unittest.TestCase):
                             "the two arms carry the same code => the pair cannot tell the buckets apart")
 
     def test_the_two_readers_can_tell_the_buckets_apart_when_they_are_fed_the_other_one(self):
-        #   反证（纯函数那一层）：把两档互相冒充 ⇒ 两条判据各自必须红并点名。产品那一层的两条
-        #   反证是最后一个类（真的驱动产品）。
         as_judged_no = dict(self.answers["set_frame"])
         as_judged_no[EXIT_CODE] = JUDGED_NO
         as_judged_no[REFUSED] = False
@@ -416,7 +322,6 @@ class TheRefusedRunIsARefusalTest(unittest.TestCase):
         self.assertIn(REFUSED, " ".join(problems))
 
     def test_the_two_faces_were_both_reached(self):
-        #   两个面：脚本那一面（脚本印出来的那几行）与端口那一面（同一串请求自己的答案信封）。
         for name, _params, _needle in self.cases:
             with self.subTest(case=name):
                 self.assertIn(("OP", name), self.faces, fold(repr(self.faces), 900))
@@ -440,8 +345,6 @@ class TheRefusedRunIsARefusalTest(unittest.TestCase):
             if port_code != int(op_code):
                 problems.append("%s: the two faces answered different codes for one and the same refusal"
                                 " (script face %s, port face %r)" % (name, op_code, port_code))
-            #   脚本面那句文本就是命令行打印的那一行（带那一行的标记），端口那一格那句是裸的那一句 ——
-            #   两者只差那个标记（比的是"标记 + 同一句"）。
             if op_text != FAIL_MARK + sentence:
                 problems.append("%s: the script face does not print the very line of that refusal"
                                 " (%r vs %r)" % (name, op_text, FAIL_MARK + sentence))
@@ -465,7 +368,6 @@ class TheRefusedRunIsARefusalTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_a_run_that_judged_no_is_a_runtime_error_without_an_exit_code(self):
-        #   判定否那一档在 Python 面上**不是**拒绝的形状：一个不带 exit_code 的 RuntimeError。
         parts = self.faces.get(("NO", JUDGED_NO_OPERATOR))
         self.assertIsNotNone(parts, "the script printed no line for that judgement: %s"
                              % fold(repr(self.faces), 900))
@@ -481,7 +383,6 @@ class TheRefusedRunIsARefusalTest(unittest.TestCase):
                          % code)
 
     def test_an_uncaught_refusal_ends_the_run_with_two(self):
-        #   逃出来的那一次：这一跑自己报的码就是那个拒绝的码（不是 Python 未捕获异常的通用码 1）。
         self.assertEqual(self.escape.get(EXIT_CODE), REFUSED_CODE,
                          "an uncaught refusal did not end the run with the refusal's code: %s"
                          % fold(json.dumps(self.escape))[:600])
@@ -491,7 +392,6 @@ class TheRefusedRunIsARefusalTest(unittest.TestCase):
 
 
 class TheScriptEntryReportsTheRefusalCodeTest(unittest.TestCase):
-    """脚本入口那一面：拒绝从一段脚本里逃出来 ⇒ **进程码**是 2。"""
 
     def test_an_uncaught_refusal_from_the_operator_face_exits_two(self):
         environment = gui_environment()
@@ -520,7 +420,6 @@ class TheScriptEntryReportsTheRefusalCodeTest(unittest.TestCase):
 
 
 class TheCounterProofTest(unittest.TestCase):
-    """两条反证：让产品自己把那一格折掉 / 让它冒充拒绝 ⇒ 上面那两条判据必须红并点名。"""
 
     def refusal_reading(self, port):
         open_a_session(port)
@@ -544,7 +443,6 @@ class TheCounterProofTest(unittest.TestCase):
                           "when it goes red it has to name the cell that is missing: %s" % joined)
             self.assertIn(EXIT_CODE, joined,
                           "when it goes red it has to name the code it got: %s" % joined)
-            #   同一个开关下另一档仍然是绿的：它只改了那一格。
             self.assertEqual(judged_no_problems("the judgement ($%s=%s)" % (INJECTION, DROP),
                                                 self.judged_no_reading(port)), [], "\n")
         finally:
@@ -564,7 +462,6 @@ class TheCounterProofTest(unittest.TestCase):
                           "when it goes red it has to name the cell that changed: %s" % joined)
             self.assertIn(EXIT_CODE, joined,
                           "when it goes red it has to name the code it got: %s" % joined)
-            #   同一个开关下另一档仍然是绿的：它只改了那一档。
             refused, needle = self.refusal_reading(port)
             self.assertEqual(refused_problems("the refusal ($%s=%s)" % (INJECTION, FORCE), refused,
                                               needle), [], "\n")

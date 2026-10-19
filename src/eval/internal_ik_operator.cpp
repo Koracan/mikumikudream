@@ -1,4 +1,3 @@
-//   * 初值由调用方注入（--initial：与 VMD 骨键同义的局部欧拉角，外加 twist=：绕「链根→末端」轴后旋）；
 #include "core/switch.h"
 #include "eval/internal_ik.h"
 
@@ -100,7 +99,6 @@ std::string text_number(double value, const char* format) {
     return buffer;
 }
 
-// 英文名回退只影响我们自己的 CLI 参数（VMD 的骨名匹配仍然只按原名 —— motion_sampler.h:31 那条纪律
 BoneIndex resolve_bone(const DeformSkeleton& skeleton, const std::string& token, std::string& error) {
     const std::string name = trim(token);
     if (name.empty()) {
@@ -171,10 +169,10 @@ std::vector<BoneIndex> subtree_of(const std::vector<BoneIndex>& parent, BoneInde
     return out;
 }
 
-}  // namespace
+}
 
 Operator make_internal_ik_operator() {
-    Operator op{"internal_ik", {kWayExecute, /*writes_edit_data=*/false, /*answer_carries_data=*/false,
+    Operator op{"internal_ik", {kWayExecute, false, false,
                                 OperatorVisibility::Visible}};
     op.summary =
         "solve an internal IK constraint from a given starting pose and report how far the end bone ended up from its goal";
@@ -226,8 +224,6 @@ Operator make_internal_ik_operator() {
         if (iterations < 1 || iterations > 100000) {
             return fail("--iterations must be in [1, 100000], got " + std::to_string(iterations));
         }
-        //   --pmx_ik 是**开关**：它收的字与闸放行的字是**同一个函数**（那个类型的那张表），不再比闸
-        //   窄。答案与日志里那一格报的仍是这一类值的**规范文本**（on/off）—— 写回只有那一处。
         Switch pmx_ik_value = Switch::On;
         if (!parse_switch_or_default(param("pmx_ik"), Switch::On, &pmx_ik_value)) {
             return fail("--pmx_ik must be 'on' or 'off', got '" + param("pmx_ik") + "'");
@@ -647,4 +643,4 @@ Operator make_internal_ik_operator() {
     return op;
 }
 
-}  // namespace mmdm
+}

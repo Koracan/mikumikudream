@@ -1,13 +1,4 @@
-// 票 02 的器械：会话状态那一份（信封 2 格 + 会话自己 23 格 + 点名才给的三族读数）的**形状**。
-//
-// 它只做一件事：把几份填好的结构喂给那个**唯一**的序列化点（session/session_state.h 的
-// session_state_text），把交出来的文本原样打出来 —— 判据按声明表逐格对账（有哪几格、按什么顺序、
-// 哪几格什么时候缺席），并与前端那一侧的手拼作废相互印证。
-//
-// 为什么这个二进制本身就是一条证据：它**只链会话层**（mmdm_session，一个不链 Qt 的库，那份形状与
-// 它唯一的序列化点就住在那里），所以"一个不起窗口的宿主读得到这份形状"是**链接期**说了算的：
-// 谁把它搬进 src/gui，这条目标就编不出来。
-// 故意不用 assert：Release 构建把它优化掉（与 tests/test_32_invoke_identity.cpp 同一条理由）。
+// 故意不用 assert：Release 构建把它优化掉，判据里那句检查会静默消失
 #include "session/session_state.h"
 
 #include <cstdio>
@@ -25,7 +16,6 @@ void check(bool ok, const std::string& what) {
     if (!ok) failures++;
 }
 
-//   每一格都填一个**认得出是哪一格**的值（判据按名字对账；这些值只在红了要人读的时候有用）。
 mmdm::SessionStateCells filled_cells() {
     mmdm::SessionStateCells cells;
     cells.has_model = true;
@@ -58,7 +48,7 @@ void print_text(const char* label, const mmdm::SessionState& state) {
     std::printf("%s %s\n", label, mmdm::session_state_text(state).c_str());
 }
 
-}  // namespace
+}
 
 int main() {
     const std::vector<mmdm::SessionCellDecl>& table = mmdm::session_state_cells();
@@ -68,7 +58,6 @@ int main() {
         names += decl.name;
     }
     check(!table.empty(), "the typed source declares the cells of this document (" + names + ")");
-    //   名字不重（重了就是"同一格交两次"）。
     bool unique = true;
     for (std::size_t i = 0; i < table.size() && unique; ++i) {
         for (std::size_t j = i + 1; j < table.size(); ++j) {
@@ -77,19 +66,12 @@ int main() {
     }
     check(unique, "not one cell name is declared twice");
 
-    //   没有会话对象那条答案**逐字节**钉在这里（以及键序）—— 它就是信封那两格
-    //   （session/session_state_json.cpp 的 session_state_json() 那条路交出来的东西：每一条会话动作的答案
-    //   与控制端口那一格问的都是它，它把现读的会话填进这里的类型、再由上面那个序列化点交出文本）。
-    //   那一格"有没有窗口"**不在**这里：会话里没有"窗口"这个概念（它是**宿主**的事实，不是会话的）。
     mmdm::SessionState empty;
     empty.surface = "probe";
     const std::string empty_text = mmdm::session_state_text(empty);
     check(empty_text == "{\"surface\":\"probe\",\"has_session\":false}",
           "the no-session answer is still exactly those two cells (" + empty_text + ")");
 
-    //   七份答案（判据按声明表逐格对账；顺序也在文本里，所以它同时钉住键序）。
-    //   **每一族各单独来一份**：只点名一族的那份答案里别的族一格都不许有 —— 那几族各有各的指针，
-    //   笼统地判"有人点了名"就会去读一份不存在的读数（这一票开发时正是这么炸过一次）。
     mmdm::SessionStateCells cells = filled_cells();
     mmdm::SessionState full;
     full.surface = "probe";
@@ -110,7 +92,7 @@ int main() {
     mmdm::SessionDigest digest;
     digest.scope = "edit_data";
     digest.value = "2d2d2d2d";
-    digest.frame = -1;   // 这一份与"某一帧"无关
+    digest.frame = -1;
     mmdm::SessionState named;
     named.surface = "probe";
     named.has_session = true;
@@ -126,7 +108,7 @@ int main() {
     named.evidence = &evidence;
     named.appearance = &appearance;
     print_text("SHAPE-NAMED-NOT-ABOUT-A-FRAME", named);
-    digest.frame = 7;   // 这一份是"某一帧"的
+    digest.frame = 7;
     print_text("SHAPE-NAMED", named);
 
     std::printf("%d/%d 检查通过\n", checks - failures, checks);

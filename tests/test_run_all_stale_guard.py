@@ -30,16 +30,12 @@ class D3TrivialTest(unittest.TestCase):
 
 
 def without_registries(text):
-    """假仓库里没有名单上那些真模块：把这些表清空（它们钉的是本仓的 tests/ 目录，不是这个夹具）。
-
-    类词表一起清空（与 tests/run_all_harness.py 那一份同源）：假仓库只带它自己用的那一类。
-    """
     for name in ("FULL_TIER_ONLY", "SELF_TEST_ONLY", "PACKAGE_STAGE_CONSUMERS", "WINDOW_COLD_START_BUDGETS",
                 "WINDOWLESS_HOST_MODULES", "WINDOW_HOST_REASONS", "WINDOW_HOST_CLASSES"):
         if "%s = {}" % name in text:
             continue
         if not re.search(r"(?m)^%s = \{" % name, text):
-            continue                          # 这张表不住这一份文件里（窗口那一侧的账住 window_ledger.py）
+            continue
         text = re.sub(r"(?ms)^%s = \{.*?\n\}" % name, "%s = {}" % name, text, count=1)
         assert "%s = {}" % name in text, "%s was not cleared" % name
     return text
@@ -66,18 +62,12 @@ def verdict(proc):
     return ""
 
 
-#: 反证臂（票 load/03）：问构建图的**那一次尝试**没答 —— 超时。机器忙的时候正是这一条会响，
-#: 而它从前被 `except (OSError, subprocess.SubprocessError)` 一起吞掉、降级成「图不可用 ⇒ 保守
-#: 判断」（守卫失去牙 = 可能假绿）。注入的是**死法**：不取时间、不等任何秒数，判据判的仍然是
-#: runner 对这一种死法的记录。
 NINJA_TIMES_OUT = (
     '            return self.runner(command, capture_output=True, text=True, encoding="utf-8",\n'
     '                               errors="replace", timeout=self.timeout)',
     "            #   反证臂：问图这一次没答（超时）。\n"
     "            raise subprocess.TimeoutExpired(cmd=command, timeout=self.timeout)\n")
 
-#: 同一族的另一半：那次尝试**起不来**（OSError）。它也是「问不到」，不是「这台机器上没有东西可问」
-#: （那三条前判：ninja 找不到 / 构建目录不在 / 那个文件不能起 —— 它们照旧走保守模式）。
 NINJA_WILL_NOT_START = (
     '            return self.runner(command, capture_output=True, text=True, encoding="utf-8",\n'
     '                               errors="replace", timeout=self.timeout)',
@@ -92,12 +82,9 @@ def build_fake_repo(name, exe_mtime, newest_src_mtime, nested=None, docs=None,
     os.makedirs(os.path.join(repo, "tests"))
     os.makedirs(os.path.join(repo, "build"))
     os.makedirs(os.path.join(repo, "src"))
-    #   整族一起复制：run_all.py 现在 import 它拆出来的那几层，缺一份就起不来。
     texts = harness.runner_family_texts()
     for name, text in list(texts.items()):
-        #   整族都过一遍：窗口那一侧的账住在 window_ledger.py，不只在持有 FULL_TIER_ONLY 的那一份里。
         texts[name] = without_registries(text)
-    #   注入**死法**（票 load/03）：改的必须是整族里唯一的那一处，否则夹具当场红。
     harness.write_runner_family(os.path.join(repo, "tests"), harness.apply_edits(texts, edits))
     with open(os.path.join(repo, "tests", "test_zzz_trivial_d3.py"), "w",
               encoding="utf-8", newline="\n") as handle:
@@ -142,8 +129,6 @@ def build_fake_repo(name, exe_mtime, newest_src_mtime, nested=None, docs=None,
 def run_fake(repo, exe, *extra, **kwargs):
     env = dict(os.environ)
     env.update(kwargs.get("env") or {})
-    #   **这里没有超时**（本族口径）：一次假仓库的整跑要是卡住了，那是 runner 自己那道停滞检测的
-    #   事 —— 判据不该在它旁边再放一道自己的界（界只有一道，而且那一道读的是「整跑有没有在推进」）。
     return subprocess.run([PYTHON, os.path.join(repo, "tests", "run_all.py"),
                            "--mmdm", exe, *extra],
                           capture_output=True, text=True, encoding="utf-8", errors="replace",
@@ -265,16 +250,11 @@ class StaleBinaryGuardTest(unittest.TestCase):
     def test_suffix_census_forces_a_decision(self):
         self.assertEqual(tuple(run_all.NON_BUILD_SUFFIXES), (".md",),
                          "the exclusion set may only be this wide: one notch wider could let a build input through")
-        # .gitattributes: 那树树边上的行尾规则（ADR-0016）。它不在 ninja 图里，但把它当构建输入处理是保守的那一侧（
-        # 碰它只可能让守卫说「陈旧」，不可能让它说「带新」），所以这个后缀的推论结论是「已分类，等同常视为构建输入」。
         known = {".cpp", ".h", ".txt", ".md", ".cmake", ".gitattributes"}
         unknown = {}
         for dirpath, _dirnames, filenames in os.walk(os.path.join(ROOT, "src")):
             for name in filenames:
-                # A dotfile has no splitext suffix, and (none) is the slot this census keeps for a
-                # file with no extension at all -- a tree-local .gitattributes is not that, it is a
-                # named file whose whole name is the kind. Keep the two apart, or the census can no
-                # longer tell them apart.
+                # 点文件没有后缀，(none) 那一格留给完全没有扩展名的文件，两者不能混
                 suffix = (os.path.splitext(name)[1].lower()
                           or (name.lower() if name.startswith(".") else "(none)"))
                 if suffix not in known:
@@ -448,10 +428,7 @@ class PerBinaryStaleGuardTest(unittest.TestCase):
         self.assertNotIn("is not a target of this build graph", blob, "that is not called foreign, do not mix them up")
 
     def test_a_ninja_that_is_not_a_program_is_refused_by_name_and_never_started(self):
-        # 守卫为什么会去起 ninja：它要问构建图（-t inputs / -t deps）。把一个**不是程序**的文件
-        # 交给系统加载器，Windows 会弹「不支持的 16 位应用程序」模态框（Wow64 Emulation Layer
-        # 事件 1109），无人值守的整跑就停在那儿等人点确定。所以起之前要先看映像头，自己给判词 ——
-        # 判据要的是**守卫的话**，不是加载器的话：后者会留下一句 OSError（WinError 216）。
+        # 非程序文件交给加载器会弹「不支持的 16 位应用程序」模态框卡住无人值守整跑，所以先看映像头
         repo, exe = build_fake_repo("ninja-not-a-program", exe_mtime=self.now,
                                     newest_src_mtime=self.old)
         bogus = os.path.join(repo, "build", "ninja.exe")
@@ -469,8 +446,6 @@ class PerBinaryStaleGuardTest(unittest.TestCase):
         self.assertIn("Ran 1 test", result_body(proc))
 
     def test_a_cmd_fake_ninja_is_still_started_because_cmd_can_run_scripts(self):
-        # 正控：假 ninja 是 .cmd（也不是映像，但 Windows 的 CreateProcess 会拿 cmd 去读它）⇒
-        # 上面那一判不许把它一起拒掉，否则整个构建图家族的正控会跟着变红。
         repo, exe = build_fake_repo("ninja-is-a-cmd", exe_mtime=self.now, newest_src_mtime=self.old)
         env = fake_ninja_env(repo, {"mmdm.exe": ["../src/main.cpp"]})
         self.assertTrue(env["MMDM_NINJA"].lower().endswith(".cmd"))
@@ -540,16 +515,6 @@ class RealBuildGraphTest(unittest.TestCase):
 
 
 class AGraphThatCannotBeAskedIsNotProvenTest(unittest.TestCase):
-    """**问不到图 ≠ 图不可用**（票 load/03）：一次「没证出来」必须**具名**，而且不许静默降级。
-
-    它把哪两种结局分开：①**问到了**图（那时守卫按图判，陈旧与否都是证出来的）与②**没问到**
-    （这一次尝试失败了 —— 超时 / 起不来）。②从前落进「图不可用 ⇒ 保守判断」，于是机器一忙守卫就
-    失去牙（证不出 = 可能假绿）；现在它是**具名的未判定**：整跑自己那个「没产出判定」的码，
-    判词带上理由与试过的每一条路径，一个模块都不跑。
-
-    死法是**按构造**注入的（改假仓库里 runner 副本的那一行）：它不取时间、不等任何秒数 ——
-    判据等的是一个可判事件（子进程结束），不设自己的界，也不重试。
-    """
 
     NOW = 1700000000.0
     OLD = NOW - 3600.0
@@ -560,19 +525,15 @@ class AGraphThatCannotBeAskedIsNotProvenTest(unittest.TestCase):
 
     def test_a_timeout_is_named_and_gets_the_no_verdict_code(self):
         repo, exe = self.fresh_tree("graph-timeout", (NINJA_TIMES_OUT,))
-        #   那一句判词要报出**这次试过的那条命令**：夹具里它正是那个假 ninja 的包装。
         env = fake_ninja_env(repo, {"mmdm.exe": ["../src/main.cpp"]})
         proc = run_fake(repo, exe, env=env)
         blob = proc.stdout + proc.stderr
-        #   ①码：这一次**没有判定**（不是 0 —— 那是静默降级；也不是 2 —— 那是「证明陈旧」那种拒跑）。
         self.assertEqual(proc.returncode, run_all.RUN_EXIT_NO_VERDICT, blob)
-        #   ②具名：这**一次没证出来**这件事、理由（那次尝试没答 + 多久没答）、以及试过的每一条路径。
         self.assertIn("this run produced no verdict", blob)
         self.assertIn("the build graph could not be asked", blob)
         self.assertIn("did not answer within", blob)
         self.assertIn("TimeoutExpired", blob)
         self.assertIn("fake-ninja", blob, "it has to spell out **which command** it tried")
-        #   ③一个模块都没跑，也不许长得像「证明陈旧」那一次。
         self.assertNotIn("Ran 1 test", blob, "the premise is unproven: no verdict may be handed out")
         self.assertNotIn("refusing to run the tests on a stale binary", blob)
         self.assertNotIn("[RESULT]", proc.stdout, "there is no run to summarise")
@@ -587,7 +548,6 @@ class AGraphThatCannotBeAskedIsNotProvenTest(unittest.TestCase):
         self.assertNotIn("Ran 1 test", blob)
 
     def test_allow_stale_binary_lets_a_not_proven_run_through_with_a_warning(self):
-        """放行那条口子与陈旧那一次同形：人明确说了「我知道我在干什么」，而**判词里说得清清楚楚**。"""
         repo, exe = self.fresh_tree("graph-timeout-allowed", (NINJA_TIMES_OUT,))
         proc = run_fake(repo, exe, "--allow-stale-binary")
         blob = proc.stdout + proc.stderr
@@ -598,7 +558,6 @@ class AGraphThatCannotBeAskedIsNotProvenTest(unittest.TestCase):
         self.assertIn("Ran 1 test", result_body(proc), "the cases really run when a human says so")
 
     def test_a_graph_that_answers_is_still_judged_by_the_graph(self):
-        """正控：同一棵新鲜的树、图**答得出来** ⇒ 绿，而且判词说它是**按图**判的。"""
         repo, exe = build_fake_repo("graph-answers", exe_mtime=self.NOW, newest_src_mtime=self.OLD)
         env = fake_ninja_env(repo, {"mmdm.exe": ["../src/main.cpp"]})
         proc = run_fake(repo, exe, env=env)

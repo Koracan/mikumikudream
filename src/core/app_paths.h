@@ -11,4 +11,4 @@ bool file_exists(const std::string& path);
 
 bool add_process_dll_directory(const std::string& dir);
 
-}  // namespace mmdm
+}

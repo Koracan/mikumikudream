@@ -1,19 +1,12 @@
-//   这一份只给会话库自己的翻译单元看：MMDM_SESSION_LIBRARY 只在 mmdm_session 这个目标编译时
-//   定义（见 src/session/CMakeLists.txt）。库外的人 include 它就编译不过，错误里点出是哪一层。
 #if !defined(MMDM_SESSION_LIBRARY)
 #error "session/project_file_internal.h is internal to the session library: only the session library may include it"
 #endif
 #ifndef MMDM_SESSION_PROJECT_FILE_INTERNAL_H
 #define MMDM_SESSION_PROJECT_FILE_INTERNAL_H
 
-//   工程文件那一份**内部**的接口：JSON 树 / 解析器 / 逐字段读取器，以及两半都会用到的
-//   那几个助手（读法与写法各只有一处定义，别处只读这里的声明）。
-
-//
-//
 #include "session/project_file.h"
 
-#include "io/json_writer.h"   // json::number / json::integer（与既有出口同一把尺子：%.9g = float32 逐位往返）
+#include "io/json_writer.h"
 #include "report/digest.h"
 
 #include <cmath>
@@ -23,7 +16,6 @@
 #include <filesystem>
 #include <string>
 #include <vector>
-
 
 namespace mmdm {
 namespace gui {
@@ -55,14 +47,13 @@ struct JsonNode {
     enum class Kind { Null, Bool, Number, String, Array, Object };
     Kind kind = Kind::Null;
     bool boolean = false;
-    std::string number;             // Number：**原样文本**
-    std::string text;               // String：解码后的字节
-    std::vector<JsonNode> items;    // Array
-    std::vector<std::string> keys;  // Object：成员名（解码后）
-    std::vector<std::string> raws;  // Object：读 = 源文件里 "key": value 的**原文**；
-                                    //         写 = 非空 ⇒ 原样搬出去（未知字段）
-    std::vector<JsonNode> values;   // Object：成员值（raws[i] 非空时写出侧不看它）
-    bool inline_array = false;      // 写出：短数值向量写成 [a, b, c]
+    std::string number;
+    std::string text;
+    std::vector<JsonNode> items;
+    std::vector<std::string> keys;
+    std::vector<std::string> raws;
+    std::vector<JsonNode> values;
+    bool inline_array = false;
 };
 
 class JsonParser {
@@ -129,7 +120,6 @@ private:
         return false;
     }
 
-    // 嵌套深度上限：一份畸变的输入（成千上万个 '['）不许把读侧爆栈。
     static constexpr int kMaxDepth = 64;
 
     bool parse_value(JsonNode *out, int depth, std::string *error) {
@@ -541,8 +531,8 @@ bool print_node(const JsonNode &node, int depth, std::string *out, std::string *
 bool refuse_unknown(const JsonNode &object, const std::vector<std::string> &known, const std::string &path, std::string *message);
 bool utf8_is_valid(const std::string &bytes);
 
-}  // namespace project_file_detail
-}  // namespace gui
-}  // namespace mmdm
+}
+}
+}
 
 #endif

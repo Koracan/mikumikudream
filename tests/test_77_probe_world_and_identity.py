@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""探针这一个入口的三条不变量（T77 拆出的一族）：
-
-  * 判据 A：physics_probe 与 bake 是**同一个世界** —— 逐帧逐骨的世界矩阵逐字节相同；
-  * 判据 B：每一份 probe --output 都自带格式身份（schema + version），源码里那一份与产物里
-    那一份是同一个值（摘掉一半必须红，并点名少的是哪一半）；
-  * 判据 C：第三个世界（physics_selftest）被点名拒绝 —— 帧率 / 重力 / 默认 N 不一致时它必须
-    拒绝，而不是接受并忽略。
-"""
 import json
 import math
 import os
@@ -36,19 +28,10 @@ from physics_invariants_support import (PROBE_FRAMES,
                                         patch_pairs,
                                         real_asset_scene)
 
-# ------------------------------------------------------------------ 判据 A：probe 与 bake 是**同一个世界**
-#
-# 不变量（票 13 的 A）：只有一个世界驱动器；探针与烘焙是**同一个种子**。
-# 读数：physics_probe --model … --motion … 的 --ground-truth 与 bake --ground-truth **逐行逐位**相同。
-# 两份用的是同一套交换格式（逐帧 {"frame","bone","idx","m"} 的世界矩阵，与 dump_bones --format json 同形）。
-# 为什么这不是同义反复：两次运行是两个进程、两个算子、两套入口参数（--frames 与 --end），
-# 连起来它们的只有"世界怎么被种下去"这一件事 —— 探针带着姿态通道，于是预滚是 rest -> pose，
-# 与 bake 逐位同一条路。
-#
-# 红臂（同一棵树里跑）：$MMDM_PHYSICS_NO_POSE_SEED=1 让**步进器**假装没有姿态通道（世界退回第二条
-# 循环：预滚目标是建模静置态）。求值器照常发布姿态通道、--output 与 --ground-truth 照常写出完整的一批帧
-# —— 于是红的是**世界**（同形状的两份数据、数字不同），不是**仪器**（探针没有数据可写）。
-PROBE_WORLD_FRAMES = 121                 # 0..120，与墙里 dump/bake 的实资产那一段同一批帧
+# real_asset_scene() 是两跳的壳：真资产的定位与缺件时的 skip 口径落在 test_76_physics_hang.py 的 require_scene()
+
+# $MMDM_PHYSICS_NO_POSE_SEED=1 让步进器假装没有姿态通道，世界退回建模静置态。
+PROBE_WORLD_FRAMES = 121                 # 帧范围 0..120，与真资产 dump/bake 那一段同一批帧。
 PROBE_WORLD_END = 120
 PROBE_WORLD_PROFILE = "stable"
 PROBE_WORLD_SUBSTEPS = 2
@@ -56,7 +39,6 @@ NO_POSE_SEED_ENV = "MMDM_PHYSICS_NO_POSE_SEED"
 
 
 def probe_world_run(model, motion, no_pose_seed=False):
-    """跑一次 physics_probe（带动作 + --ground-truth），交回 (proc, 文本, gt 行, --output 的 JSON)。"""
     directory = os.path.join(TMP, "probe-world-red" if no_pose_seed else "probe-world")
     os.makedirs(directory, exist_ok=True)
     truth = os.path.join(directory, "probe-gt.jsonl")
@@ -85,7 +67,6 @@ def probe_world_run(model, motion, no_pose_seed=False):
 
 
 def bake_world_truth(model, motion):
-    """跑一次 bake --ground-truth（同一份模型/动作/profile/帧范围）并只交回那些行。"""
     directory = os.path.join(TMP, "bake-world")
     os.makedirs(directory, exist_ok=True)
     truth = os.path.join(directory, "bake-gt.jsonl")
@@ -104,7 +85,6 @@ def bake_world_truth(model, motion):
 
 
 def frame_body_row(data, frame, index):
-    """--output 的逐帧刚体位姿里那一行（帧号要真的在，否则这条正控是空的）。"""
     for row in data["frames"]:
         if row["frame"] == frame:
             if index >= len(row["bodies"]):
@@ -115,7 +95,6 @@ def frame_body_row(data, frame, index):
 
 
 class TheProbeAndTheBakeAreTheSameWorldTest(unittest.TestCase):
-    """判据 A ：真资产 miku + bow.vmd 上，探针的逐帧刚体位姿与 bake --ground-truth 逐行逐位相同。"""
 
     @classmethod
     def setUpClass(cls):
@@ -174,18 +153,7 @@ class TheProbeAndTheBakeAreTheSameWorldTest(unittest.TestCase):
                          "探针报告的可见帧数与判据说的不是同一段：%r" % (self.data["run"],))
         print("[T77] criterion A red arm: the pose of rigid body #3 at frames 0 and 60 really changed the world (not only the copy that landed on disk)")
 
-# ------------------------------------------------------------------ 判据 B：每一份 probe --output 都带格式身份
-#
-# 不变量（票 13 的 B）：探针的产物自带**格式身份**（schema + version）。读的人不必靠字段猜版本，
-# 新旧两种读法也不必靠"有没有某个业务字段"来分辨：两个字段都在 = 新格式，两个都不在 = 旧格式。
-#
-# 形状判据钉住"以后不许再出没有身份的输出"：写 --output 的那一处必须**同时**写出两半 ——
-# 少一半就红，并且点名少的是哪一半。红臂在真实文件的文本上做（内存副本，不动工作树）。
-# 运行那一半另有两条：产物里的身份与源码里的常量必须**是同一个值**（两处不会漂），
-# 以及"旧格式"这一读法真的能把一份缺身份的文件分辨出来（在内存里把两半摘掉）。
 PROBE_REPORT_FILE = "src/physics/physics_probe_operator.cpp"
-#: 写报告那一处的锚点。刻意**不**写引号/反斜杠：C++ 源码里那一行是 json += "\"operator\":\"physics_probe\""，
-#: 锚点只认「同一行里同时有 json +=、operator、physics_probe」这三样。
 PROBE_REPORT_ANCHOR = ("json +=", "operator", "physics_probe")
 PROBE_IDENTITY_WINDOW = 12
 PROBE_SCHEMA_PREFIX = "mmdm.physics.probe/"
@@ -194,7 +162,6 @@ PROBE_VERSION_CONST = re.compile(r"kProbeOutputVersion\s*=\s*(\d+)")
 
 
 def probe_report_identity_offenders(pairs):
-    """写 --output 的那一处必须同时写出 schema 与 version（少一半 = 没有身份）。"""
     offenders = []
     scanned = 0
     for rel, text in pairs:
@@ -212,8 +179,7 @@ def probe_report_identity_offenders(pairs):
                              % (rel, " + ".join(PROBE_REPORT_ANCHOR)))
             continue
         window = no_comments[anchor:anchor + PROBE_IDENTITY_WINDOW + 1]
-        # 判的是**身份常量**有没有被写进去，不是 "schema" 这个字面量：报告里 profile 那一段也有
-        # schema/version（那是 profile 的身份），按字面量找会让"摘掉身份"那一跑照样绿。
+        # 判的是身份常量，不是 schema 字面量：报告里 profile 那一段也有 schema/version。
         for field, constant in (("schema", "kProbeOutputSchema"), ("version", "kProbeOutputVersion")):
             if not any(constant in line and "json +=" in line for line in window):
                 offenders.append("%s:%d 附近没有把 %s 写进报告（没有 %s）：探针 --output 的格式身份少了一半"
@@ -224,7 +190,6 @@ def probe_report_identity_offenders(pairs):
 
 
 def declared_probe_identity():
-    """源码里声明的那一对身份常量（产物必须与它们逐字相同，否则两处会漂）。"""
     text = dict(load_pairs(ROOT, [PROBE_REPORT_FILE]))[PROBE_REPORT_FILE]
     schema = PROBE_SCHEMA_CONST.search(text)
     version = PROBE_VERSION_CONST.search(text)
@@ -235,7 +200,6 @@ def declared_probe_identity():
 
 
 def probe_identity_missing(data):
-    """一份 probe --output 缺哪些身份字段：空 = 新格式；两个都缺 = 旧格式（这一个读法是确定的）。"""
     missing = []
     schema = data.get("schema")
     if not isinstance(schema, str) or not schema.startswith(PROBE_SCHEMA_PREFIX):
@@ -247,7 +211,6 @@ def probe_identity_missing(data):
 
 
 def probe_output(tag, argv):
-    """跑一次 physics_probe 并交回 (proc, --output 的 JSON)。"""
     os.makedirs(TMP, exist_ok=True)
     path = os.path.join(TMP, "identity-" + tag + ".json")
     if os.path.isfile(path):
@@ -262,7 +225,6 @@ def probe_output(tag, argv):
 
 
 class EveryProbeOutputCarriesItsFormatIdentityTest(unittest.TestCase):
-    """判据 B ：探针的每一份 --output 都带格式身份，且源码里那一份与产物里那一份是同一个值。"""
 
     @classmethod
     def setUpClass(cls):
@@ -330,29 +292,18 @@ class EveryProbeOutputCarriesItsFormatIdentityTest(unittest.TestCase):
         print("[T77] 判据 B 红臂：摘掉 version -> %s" % half_offenders[0])
         print("[T77] 判据 B 红臂：两半都摘 -> %s" % "；".join(both_offenders))
 
-# ------------------------------------------------------------------ 判据 C：第三个世界被点名（physics_selftest）
-#
-# 不变量：physics_selftest 是**另一个独立世界**（它的配方编译在二进制里：帧率 30、重力 (0,-98,0)、
-# 默认 N=2、自己的地面盒与两个单位盒、自己的阻尼配方，不读任何 profile 文件）。这件事必须由它自己说出来，
-# 而 --profile 要么**一致**（那时它不改变这一跑的数，给一条点名 WARN、rc=0），要么**点名拒绝**
-# （那份 profile 会给出另一个世界，本算子无法履行它）—— 不许"接受并忽略"。
-#
-# 为什么选"显式化 + 拒绝"而不是"并进同一个驱动器"：spec 的「登记不做」第 8 条记着这个算子的价值恰在
-# "另一个独立世界"，只要求它在常量与 profile 不一致时报出来；而"并进去"要把它自己的地面盒/两个单位盒/
-# 阻尼配方整套换成 MMDM 世界，改的是它的数、也不再是那个朴素 Bullet 冒烟测试。
+# physics_selftest 是另一个世界：配方编译在二进制里（30 帧、重力 (0,-98,0)、N=2），不读 profile。
 SELFTEST_WORLD_MARK = "its own independent world"
 SELFTEST_RECIPE_TEXT = ("frame_rate=30", "gravity=(0, -98, 0)", "default N=2")
 
 
 def selftest_run(*argv):
-    """跑一次 physics_selftest（CLI），交回 (proc, stdout+stderr)。"""
     proc = subprocess.run([cli_exe(), "physics_selftest", *argv], capture_output=True, text=True,
                           encoding="utf-8", errors="replace", cwd=ROOT)
     return proc, text_of(proc)
 
 
 def other_world_profile(tag="other-world"):
-    """stable 的副本，只改三处**配方常量**（帧率 / 重力 / 默认 N）—— 那就是另一个世界。"""
     os.makedirs(TMP, exist_ok=True)
     with open(os.path.join(ROOT, "profiles", "stable.json"), encoding="utf-8") as handle:
         document = json.load(handle)
@@ -366,7 +317,6 @@ def other_world_profile(tag="other-world"):
 
 
 class TheThirdWorldIsNamedAndRefusesTest(unittest.TestCase):
-    """判据 C ：独立世界被点名；--profile 要么一致（WARN，rc=0），要么点名拒绝（rc≠0）。"""
 
     def test_the_operator_names_its_own_world(self):
         proc, text = selftest_run()
@@ -376,7 +326,6 @@ class TheThirdWorldIsNamedAndRefusesTest(unittest.TestCase):
                       "他看到的数不是 bake / 物理探针那个世界里的数：\n" + text[:600])
         for token in SELFTEST_RECIPE_TEXT:
             self.assertIn(token, text, "点名里缺了配方常量 %r" % token)
-        # 正控：它点名的就是它真的用的那几个数（没给 --profile 时与改动前逐行相同的那几栏）。
         self.assertIn("N=2", text)
         self.assertIn("steps=180", text)
         self.assertNotIn("[WARN]", text, "没给 --profile 时不该有警告（既有判据）：\n" + text[:600])
@@ -413,12 +362,6 @@ class TheThirdWorldIsNamedAndRefusesTest(unittest.TestCase):
                          + text[:800])
 
 def require_real_scene():
-    """真资产那一对（policy 模型 .dsh/tda/miku.pmx + 一次性现场动作 .dsh/tmp/bow.vmd）。
-
-    定位 / 身份 / skip 口径的**唯一实现**是 tests/test_76_physics_hang.py 的 require_scene()
-    （policy 资产缺 = 红 + 取回途径；一次性现场文件缺 = 响亮 skip）—— 这里不重抄候选表。
-    只补一句：**在本模块里**这条 skip 为什么不会把判据变静音。
-    """
     try:
         return real_asset_scene()
     except unittest.SkipTest as skip:

@@ -1,29 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""安装期那组不变量：问题清单为空、路与实现函数一致、交互路必带上下文（票 03）。
-
-判的是**集合与结论**，不判措辞、不判清单的书写顺序、不判安装函数怎么写：
-
-* **问题清单为空**：器械把安装函数交回来的那份清单逐行打出来（PROBLEM <一句>）。空 = 全装上了。
-* **路与实现一致**：器械打了两份读数 —— **声明那一侧**（每份清单里的每一条：名字 + 它自己填了哪几条
-  路）与**装完之后注册表那一侧**（每条算子：名字 + 哪几条路真的有实现函数）。一个名字的声明并起来
-  必须**正好**是注册表里那一条的路，名字集合也两向相等。两份都是进程里读出来的事实：判据不读源码里
-  的清单（那会把书写顺序钉成契约）。
-* **每条算子至少有一条路**：none 是一条会被判到的读数，不是"这一行没打出来"。
-* **交互路必带上下文**：含 invoke 的算子其 context_requirements 非零 —— 一条要交互上下文的入口
-  说不出它要哪几样，前端就只能反推。
-* **模块表**：十份清单（九个模块 + 界面层交进来的那一条）、声明合计 48 条、装成 47 条算子（02 的
-  事实：一个名字两条路那一条由两份声明给；pick 那一条是票 04 加上的，它只加了一行）。界面层那一条在**这个器械**里是**空的** —— 它链的是
-  没有界面层的那个前端，所以那一份清单一条都不交（它有两条的那一版是窗口那个程序）。
-* **与随包那个二进制对账**：mmdm.exe --api-json 报的名字集合与本器械读到的注册表**两向相等** ——
-  两个读数对账，不抄第三份名单。
-* **它的牙自己证明一次**：同一份对账喂给一份被改动过的读数，必须红并点名是哪一个（控制臂先自证真读数
-  是绿的）。
-
-射程：这组不变量只覆盖"装完之后注册表里那 47 条算子"。它不判某条算子的行为（那是每条算子自己的判据
-与 tests/test_32 那条安全网），不判帮助与机读出口的字节（前六票另有判据钉着），也不判问题的措辞 ——
-只判"有没有"，不判它怎么说。
-"""
 import json
 import os
 import subprocess
@@ -41,17 +17,11 @@ UNIT = os.path.join(BUILD, "operators_install_test.exe")
 UNIT_HINT = ("build first (or set MMDM_BUILD): the target is operators_install_test,"
              " declared in src/registration/CMakeLists.txt")
 
-#: 02 的事实（票 04 之后是 48 / 47：pick 那一条只加了一行、一个新名字）：模块表十行（九个模块 +
-#: 界面层那一条）、声明 48 条、装成 47 条算子（一个名字两条路那一条由两份声明给）。加一条算子要连
-#: 这三行一起看 —— 这个数是"这一票交付的注册表"本身，不是从别处抄的期望值。界面层那一条在这个器械里交的是**空表**（它链的是没有界面层的那个前端），所以它
-#: 那 0 条同样是一个读数：那一份清单**在**这张表里，只是这一版没有东西可交。
 MODULE_COUNT = 10
 DECLARATION_COUNT = 48
 OPERATOR_COUNT = 47
 
-#: 两条路那一位的序列化（器械与这一份判据只认这几个取值；别的写法让读数先红）。
 WAY_TOKENS = ("execute", "invoke")
-#: 可见性那一格的取值。
 VISIBILITY_TOKENS = ("visible", "internal")
 
 PROBLEM_TAG = "PROBLEM "
@@ -74,11 +44,6 @@ def fold(text, limit=1600):
 
 
 def rows(text, tag):
-    """<tag>k=v k=v ... 的行，逐行读成一份 dict（按键读，不按位置读）。
-
-    一行里没有 key=value 形状的 token 会让那份 dict 少一格 —— 形状由
-    TheReadingsSayWhatTheyLeaveOutTest 判，这里不替它编一个缺省值。
-    """
     found = []
     for line in text.splitlines():
         stripped = line.strip()
@@ -94,7 +59,6 @@ def rows(text, tag):
 
 
 def way_set(text_value):
-    """execute,invoke / execute / invoke / none -> 一组路的 token（None = 这一格根本没打出来）。"""
     if text_value is None:
         return None
     if text_value == "none":
@@ -103,7 +67,6 @@ def way_set(text_value):
 
 
 def ways_by_name(declarations):
-    """声明那一侧：一个名字的几条声明并起来，得到"这个名字声明了哪几条路"。"""
     union = {}
     for row in declarations:
         name = row.get("name", "")
@@ -116,7 +79,6 @@ def installed_ways(operators):
 
 
 def way_problems(operators, declarations):
-    """声明并起来的那一份 == 注册表里那一条（两向，名字集合也两向）。空列表 = 两份说的是同一件事。"""
     problems = []
     declared = ways_by_name(declarations)
     installed = installed_ways(operators)
@@ -132,7 +94,6 @@ def way_problems(operators, declarations):
 
 
 def context_problems(operators):
-    """含交互路的算子必须声明它要的上下文那几位（非零）。"""
     problems = []
     for row in operators:
         ways = way_set(row.get("ways")) or set()
@@ -150,7 +111,6 @@ def wayless(operators):
 
 
 class TheInstallReadingTest(unittest.TestCase):
-    """这一趟读回来的两份读数 + 那份问题清单。"""
 
     @classmethod
     def setUpClass(cls):
@@ -178,14 +138,12 @@ class TheInstallReadingTest(unittest.TestCase):
                          " to be empty (it is what a front end turns into [FAIL] lines and an abort)")
 
     def test_the_instrument_reports_nothing_but_its_readings(self):
-        #   器械只在自己的那份问题清单里说问题：一行 [FAIL] 意味着"这份读数不成立"。
         self.assertNotIn("[FAIL]", self.text,
                          "the instrument is not a criterion: problems come out as %r lines only:\n%s"
                          % (PROBLEM_TAG, fold(self.text)))
 
 
 class TheReadingsSayWhatTheyLeaveOutTest(unittest.TestCase):
-    """读数先证明自己的形状：一格不缺、取值是那几个 token。它不判产品的对错（那在下面几个用例里）。"""
 
     @classmethod
     def setUpClass(cls):
@@ -229,7 +187,6 @@ class TheReadingsSayWhatTheyLeaveOutTest(unittest.TestCase):
 
 
 class TheWaysAreTheFunctionPointersTest(unittest.TestCase):
-    """路与实现：至少一条路、声明并起来 == 装完那一条、交互路必带上下文。"""
 
     @classmethod
     def setUpClass(cls):
@@ -251,7 +208,6 @@ class TheWaysAreTheFunctionPointersTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_two_readings_really_cover_the_whole_registry(self):
-        #   两份读数都要真的覆盖到"47 条"这个数上：一份短了的读数不许被读成"没有反例"。
         self.assertEqual(len(self.operators), OPERATOR_COUNT,
                          "the registry reading covers %d entries and the registry has %d"
                          % (len(self.operators), OPERATOR_COUNT))
@@ -260,7 +216,6 @@ class TheWaysAreTheFunctionPointersTest(unittest.TestCase):
 
 
 class TheModuleTableTest(unittest.TestCase):
-    """模块表：十行、声明 48 条、装成 47 条算子（02 的事实 + 票 04 那一条）。"""
 
     @classmethod
     def setUpClass(cls):
@@ -270,8 +225,6 @@ class TheModuleTableTest(unittest.TestCase):
         cls.operators = rows(cls.text, OPERATOR_TAG)
 
     def test_the_table_is_the_nine_modules(self):
-        #   其中一行不是模块：界面层交进来的那份算子清单（"哪一份进来"由链接决定，见
-        #   operators/interface_layer_operators.h）。它照样占一行 —— 装一次就把它一起装上。
         self.assertEqual(len(self.modules), MODULE_COUNT,
                          "the module table has %d rows and the registry is grown from %d lists"
                          % (len(self.modules), MODULE_COUNT))
@@ -289,7 +242,6 @@ class TheModuleTableTest(unittest.TestCase):
                          % (len(self.declarations), DECLARATION_COUNT))
 
     def test_the_declarations_installed_as_the_operators(self):
-        #   48 条声明 -> 47 条算子：恰好一个名字由两份声明给（一个名字两条路那一条）。
         names = ways_by_name(self.declarations)
         self.assertEqual(len(names), OPERATOR_COUNT,
                          "%d distinct names come out of %d declarations" % (len(names), DECLARATION_COUNT))
@@ -302,7 +254,6 @@ class TheModuleTableTest(unittest.TestCase):
 
 
 class TheShippedExitNamesTheSameOperatorsTest(unittest.TestCase):
-    """随包那个二进制（build/mmdm.exe）与器械读到的注册表：名字集合两向相等。"""
 
     @classmethod
     def setUpClass(cls):
@@ -331,7 +282,6 @@ class TheShippedExitNamesTheSameOperatorsTest(unittest.TestCase):
 
 
 class TheAgreementCanGoRedTest(unittest.TestCase):
-    """反证：那条对账真的判得动（控制臂先自证真读数是绿的，再各注入一次坏）。"""
 
     @classmethod
     def setUpClass(cls):
@@ -343,7 +293,6 @@ class TheAgreementCanGoRedTest(unittest.TestCase):
         self.assertEqual(way_problems(self.operators, self.declarations), [])
 
     def test_dropping_one_half_of_a_two_way_name_turns_it_red_and_names_it(self):
-        #   一个名字两条路那一条的两份声明里摘掉一份 => 声明并起来少一条路，注册表那一条还带着。
         declared = ways_by_name(self.declarations)
         victim = next(name for name, ways in declared.items()
                       if len(ways) > 1

@@ -21,23 +21,22 @@ public:
 
     struct Row {
         int row = 0;
-        int bone = -1;             // -1 = 模型那一行
+        int bone = -1;
         std::string name;
-        std::string kind;          // "PMX 模型" / "骨"
+        std::string kind;
     };
     static std::vector<Row> list_rows(AppSession &session);
     static const char *object_name() { return "mmdm_outliner_tree"; }
 
     void refresh(AppSession &session);
 
-    // 返回 false = 控件里没有这一行（调用方**点名**拒绝，不许静默）。
     bool activate_row(int row);
 
-    int rows_in_widget() const;          // QTreeWidget::topLevelItemCount()
-    int selected_row() const;            // 当前行号（-1 = 没有）
-    int selected_bone() const;           // 当前行 -> 骨下标（-1 = 模型行 / 没有行）
-    std::string selected_name() const;   // 当前行的文本
-    bool row_matches(int row) const;     // 活控件里第 row 行真的存在吗
+    int rows_in_widget() const;
+    int selected_row() const;
+    int selected_bone() const;
+    std::string selected_name() const;
+    bool row_matches(int row) const;
 
     void set_row_callback(std::function<void(int bone)> callback) { callback_ = std::move(callback); }
     bool wired() const { return static_cast<bool>(callback_); }
@@ -49,9 +48,9 @@ private:
     void notify_row(int row);
 
     QTreeWidget *tree_ = nullptr;
-    bool updating_ = false;               // true = 这次改动是程序化的（不触发回调）
+    bool updating_ = false;
     std::function<void(int)> callback_;
 };
 
-}  // namespace gui
-}  // namespace mmdm
+}
+}

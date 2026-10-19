@@ -1,8 +1,5 @@
 #include "gui/viewport_rhi.h"
 
-//   platformIntegration() 只在 <QtGui/private/qguiapplication_p.h> 里、那个能力枚举只在
-//   <QtGui/qpa/qplatformintegration.h> 里；两者都由 Qt6::GuiPrivate 这一个目标带进来
-//   （src/gui/CMakeLists.txt 里那一条是有意识的披露）。
 #include <QtGui/QGuiApplication>
 #include <QtGui/private/qguiapplication_p.h>
 #include <QtGui/qpa/qplatformintegration.h>
@@ -82,10 +79,8 @@ std::string quoted_device_name(const QByteArray &raw) {
     return out;
 }
 
-}  // namespace
+}
 
-//   rhi_names() 的定义搬到了 session/viewport_backends.cpp（一份名单、两个读者）：这里只剩
-//   "名字 -> QRhi 的 API"那一份**映射**，渲染后端的选择逻辑仍在本文件。
 QRhiWidget::Api rhi_api_for_name(const std::string &name) {
     if (name == "d3d11") return QRhiWidget::Api::Direct3D11;
     if (name == "d3d12") return QRhiWidget::Api::Direct3D12;
@@ -93,7 +88,7 @@ QRhiWidget::Api rhi_api_for_name(const std::string &name) {
     if (name == "vulkan") return QRhiWidget::Api::Vulkan;
     if (name == "opengl") return QRhiWidget::Api::OpenGL;
     if (name == "null") return QRhiWidget::Api::Null;
-    return QRhiWidget::Api::Direct3D11;   // 调用方先查 rhi_request_from_name()，这里只是兜底
+    return QRhiWidget::Api::Direct3D11;
 }
 
 const char *rhi_api_name(QRhiWidget::Api api) {
@@ -212,10 +207,8 @@ std::string rhi_environment_error(QRhiWidget::Api requested) {
 }
 
 bool rhi_can_arrive() {
-    //   这一格读的是**能力**，不是名字：offscreen 与 minimal 都报 0（同样等不到），windows 报 1
-    //   （真的画得出来）—— 所以它既不是"平台名叫 offscreen"，也不是恒绿。
     QPlatformIntegration *integration = QGuiApplicationPrivate::platformIntegration();
-    if (integration == nullptr) return true;   // 读不到集成 ⇒ 这个读数不作数（宁可照等）
+    if (integration == nullptr) return true;
     return integration->hasCapability(QPlatformIntegration::RhiBasedRendering);
 }
 
@@ -293,7 +286,7 @@ RhiProbeResult probe_rhi(const RhiRequest &request) {
     QRhiD3D12InitParams d3d12_params;
     QRhiNullInitParams null_params;
 #if QT_CONFIG(vulkan) && __has_include(<vulkan/vulkan.h>)
-    QRhiVulkanInitParams vulkan_params;   // inst 留空 ⇒ Qt 退回 QVulkanDefaultInstance
+    QRhiVulkanInitParams vulkan_params;
 #endif
     QRhiInitParams *params = nullptr;
     std::string unavailable;
@@ -360,5 +353,5 @@ RhiProbeResult probe_rhi(const RhiRequest &request) {
     return result;
 }
 
-}  // namespace gui
-}  // namespace mmdm
+}
+}

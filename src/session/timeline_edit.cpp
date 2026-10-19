@@ -1,19 +1,18 @@
-//
 #include "session/timeline.h"
 
 #include "core/physics_stepper.h"
 #include "eval/motion_edit.h"
 #include "eval/vmd_draft.h"
-#include "session/digest_sources.h"   // 点名要一份编辑数据摘要（经摘要算子：本仓唯一按请求算内容摘要的地方）
-#include "session/phase_ledger.h"   // 分相累计（谁会出现在读数里由那八个相位名说完）
+#include "session/digest_sources.h"
+#include "session/phase_ledger.h"
 #include "io/json_writer.h"
-#include "io/nanoem_support.h"   // io::read_binary_file（读源动作的**原始字节**：自检的判据那一半）
+#include "io/nanoem_support.h"
 #include "io/pmx_reader.h"
 #include "io/vmd_reader.h"
 #include "physics/physics_inputs.h"
 #include "physics/physics_profile.h"
 #include "physics/physics_stepper_factory.h"
-#include "report/manifest.h"   // profile_source_sha256：会话交给导出的那个摘要只有这一处实现
+#include "report/manifest.h"
 #include "report/digest.h"
 
 #include <algorithm>
@@ -25,7 +24,6 @@
 #include <string>
 #include <vector>
 
-
 #include "session/timeline_internal.h"
 
 using namespace mmdm::gui::timeline_detail;
@@ -33,12 +31,6 @@ using namespace mmdm::gui::timeline_detail;
 namespace mmdm {
 namespace gui {
 
-
-
-//
-// 目标状态怎么从一条 delta 造出来（一处定义，undo 与 redo 只差一个方向）：undo 写回 before / 删掉，redo 写回 after / 删掉。
-// 撤销一次插入必须带 drop_track_if_empty：只删键会把建出来的空轨留在 bone_tracks 里，会话编辑状态摘要就回不来；
-// redo 保留空轨 —— 当初那次删键也没去掉它（逐位复现那一份状态）。
 UndoSubject undo_subject(const UndoEntry &entry) {
     UndoSubject subject;
     for (const EditDelta &delta : entry.deltas) {
@@ -78,7 +70,6 @@ BoneKeyRestore restore_target(const BoneKeyDelta &bone, bool undo) {
     return restore;
 }
 
-// 图那一半的恢复不看帧：依据是记录里那份整文本，逐字节回去由算子负责（对不上记录 ⇒ 算子拒绝、一个字节都不写）。
 IkTakeoverRestore graph_restore_target(const IkTakeoverDelta &graph, bool undo) {
     IkTakeoverRestore restore;
     restore.model = graph.model;
@@ -87,7 +78,7 @@ IkTakeoverRestore graph_restore_target(const IkTakeoverDelta &graph, bool undo) 
     restore.graph_text = undo ? graph.graph_before : graph.graph_after;
     return restore;
 }
-}  // namespace
+}
 
 UndoOutcome TimelineSession::undo() { return redo_or_undo(true); }
 UndoOutcome TimelineSession::redo() { return redo_or_undo(false); }
@@ -124,7 +115,6 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction) {
     for (std::size_t step = 0; step < count; step++) {
         const std::size_t index = undo_direction ? (count - 1 - step) : step;
         const EditDelta &delta = entry->deltas[index];
-        // 两条恢复路都走算子（键 = motion_restore_record，图 = ik_takeover 的按记录恢复分支），都先读 before/after 的账：与编辑那条路同一条不变量。
         if (delta.kind == EditDeltaKind::IkTakeover) {
             const IkTakeoverRestore restore = graph_restore_target(delta.graph, undo_direction);
             const EditOutcome seam = apply_takeover_restore_request(*this, restore, nullptr);
@@ -162,8 +152,6 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction) {
     }
 
     if (out.ok) {
-        // 撤销 = 一次编辑 ⇒ 同一条 refresh_after_edit（含 world_frame_ = -1）：世界必须从起始帧重新连续跑到目标帧，
-        // 否则 seek_world 会因世界已经停在这一帧早退、交回**撤销前**的姿态。
         out.range = refresh_after_edit();
         undo_stack_.set_cursor(undo_direction ? (out.cursor_before - 1) : (out.cursor_before + 1));
     }
@@ -179,12 +167,7 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction) {
     return out;
 }
 
-
-//
-// 真实末帧 = 模型动作全部关键帧（骨/形态/IK）与场景相机轨帧号的最大值；两处共用这一个重算。
-// 为什么算进相机轨：相机段与骨段在同一份 VMD 里，少算一半会让「重算之后自检闭嘴」变成假绿；全部为空 ⇒ 0。
 FrameIndex TimelineSession::true_max_key_frame() const {
-    // 活范围重算要扫全部键；它由编辑收尾那条路触发，与大纲重建记在同一相里。
     PhaseTimer timer(Phase::OutlineAndLiveRange);
     FrameIndex true_max = 0;
     bool any = false;
@@ -209,7 +192,6 @@ FrameIndex TimelineSession::true_max_key_frame() const {
     return true_max;
 }
 
-// 不动 meta_.end_frame：那是「装载时读到多少」的记录，活的范围是 scene_.timeline.end（两者刻意分开，一眼看得出这个会话被编辑过）。
 MotionRange TimelineSession::refresh_after_edit() {
     MotionRange range;
     range.max_frame_before = motion_end();
@@ -228,19 +210,11 @@ MotionRange TimelineSession::refresh_after_edit() {
                      range.timeline_end_after != range.timeline_end_before);
     if (!scene_.models.empty()) scene_.models[0].motion.max_frame = true_max;
     scene_.timeline.end = true_max;
-    // 这两个都是**被摘要的**字段（动作的末帧与时间轴的末帧）：真的换了才作废那份记住的摘要。
-    // 换了而不作废 ⇒ 后面每一次读都会答回重算之前的那一份；没换就不作废 ⇒ 同一次编辑里那一次
-    // 后面的读不该再算一遍（changed 判的就是这两个值有没有动，所以它不会漏）。
     if (range.changed) note_edit_data_may_have_changed();
 
     range.cache_entries_dropped = cache_.size();
     cache_.clear();
-    frames_.clear();          // 同一帧的"上一次看到的摘要"同理：留着会拿编辑前的字节判 frame_mismatch
-    // 动画变了，所以这一帧的字节必须重新得到 —— 但**世界从哪开始**是另一件事：
-    //   · 从起始帧跑：世界作废，第 N 帧的世界必须从起始帧连续跑到 N 重新得到；
-    //   · 从当前状态继续：世界留在原地（那正是这条路要留住的东西），只把"求值器手里那份还算数"作废。
-    // 两条都不许交回编辑前的姿态：只作废世界（第一条）或只作废记忆（第二条）都行，**两样都不做**就会
-    // 因为「世界已经停在这一帧」而一次求值都不做，于是拿编辑前的字节当编辑后的（假绿）。
+    frames_.clear();
     if (world_starts_over()) {
         world_frame_ = -1;
     } else {
@@ -258,8 +232,6 @@ MotionRange TimelineSession::refresh_after_edit() {
     return range;
 }
 
-//
-
 namespace {
 
 std::size_t count_unknown_members(const ProjectDocument &doc) {
@@ -269,14 +241,12 @@ std::size_t count_unknown_members(const ProjectDocument &doc) {
     return count;
 }
 
-}  // namespace
+}
 
-// 只保留装载时那份文档里的三样（引用 / 未知成员 / 图 blob 的 source），其余字段一律现填 —— 编辑之后的动作就在 Scene 里。
 void TimelineSession::fill_project_document(const std::string &path, ProjectDocument *doc) const {
     doc->format = kProjectFormat;
     doc->fps = kTimelineFPS;
     doc->start_frame = static_cast<int>(scene_.timeline.start);
-    // end_record = 装载记录，end_live = 写盘这一刻的活值；两个都只是记录，谁都不许拿它们覆盖活值。
     doc->end_record = meta_.end_frame;
     doc->end_live = static_cast<int>(scene_.timeline.end);
     doc->scene_camera_keys = scene_.camera_keyframes;
@@ -291,14 +261,14 @@ void TimelineSession::fill_project_document(const std::string &path, ProjectDocu
         doc->graph.present = true;
         doc->graph.format = kProjectIkGraphFormat;
         doc->graph.source = ik_graph_source_;
-        doc->graph.bytes = ik_graph_text();   // 唯一序列化器（本类不另写一份）
+        doc->graph.bytes = ik_graph_text();
     } else {
         doc->graph.present = false;
         doc->graph.format.clear();
         doc->graph.source.clear();
         doc->graph.bytes.clear();
     }
-    doc->models.resize(1);   // 会话是单实例形状（装载时 >1 条直接拒绝）
+    doc->models.resize(1);
     ProjectModel &model = doc->models[0];
     if (model.reference.empty()) {
         model.reference = project_relative_reference(path, request_.model_path);
@@ -308,13 +278,12 @@ void TimelineSession::fill_project_document(const std::string &path, ProjectDocu
     }
     if (scene_.models.empty()) return;
     model.transform = scene_.models[0].transform;
-    // 内嵌的是动作本身（含 file_record / raw_name_field / raw_interpolation 那三份内部表示装不下的字节）⇒ 编辑数据逐位回到过去这件事跨存盘也成立。
     model.motion = scene_.models[0].motion;
 }
 
 bool TimelineSession::save_project(const std::string &path, ProjectEvidence *evidence) {
     if (evidence != nullptr) evidence->error.clear();
-    ProjectDocument doc = project_;   // 保留：引用 / 未知成员 / blob 的 source
+    ProjectDocument doc = project_;
     fill_project_document(path, &doc);
     std::string text;
     std::string error;
@@ -324,7 +293,6 @@ bool TimelineSession::save_project(const std::string &path, ProjectEvidence *evi
         last_error_ = error;
         return false;
     }
-    // 存盘不是可撤销动作：写盘前后 depth / cursor / 栈顶字节逐位不变（这里量下来，判据直接读它们）。
     const std::size_t depth_before = undo_stack_.depth();
     const std::size_t cursor_before = undo_stack_.cursor();
     const std::string top_before = undo_stack_.top_serialized();
@@ -379,7 +347,6 @@ bool TimelineSession::save_project(const std::string &path, ProjectEvidence *evi
     return true;
 }
 
-// 唯一编码器 reproduce_motion（与装载自检、写回缝同一份实现）—— 不是第二份草稿，也不重写编码器。
 bool TimelineSession::write_motion_bytes(std::vector<std::uint8_t> *out, std::string *error) {
     if (scene_.models.empty()) {
         if (error != nullptr) *error = "the session has no model instance (no motion to encode)";
@@ -461,7 +428,6 @@ MotionRange TimelineSession::shrink_last_frame_keys(std::vector<std::string> *de
     }
     int removed = 0;
     int refused = 0;
-    // 这一串删键是一次编辑行动 ⇒ 一次事务、一次一步撤销；没有这个括弧，每一条 delta 都会落到事务外（那正是「某个入口忘了开事务」的可见面）。
     EditGesture shrink_gesture(undo_stack_, "shrink-last-frame-keys");
     for (const std::string &name : names) {
         EditRequest request;
@@ -498,5 +464,5 @@ std::string TimelineSession::shrink_line(FrameIndex last, int removed, int refus
            " not a normal path.";
 }
 
-}  // namespace gui
-}  // namespace mmdm
+}
+}

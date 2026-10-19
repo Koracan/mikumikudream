@@ -33,7 +33,6 @@
 namespace mmdm {
 namespace {
 
-
 bool finite_number(double value) { return value == value && value != HUGE_VAL && value != -HUGE_VAL; }
 
 btTransform mat4_to_bt(const Mat4& m) {
@@ -57,13 +56,12 @@ double length_of(const Vec3& v) {
                      static_cast<double>(v.z) * v.z);
 }
 
-
 struct FrameSource {
     long long start = 0;
     long long end = 0;
     std::size_t bone_count = 0;
-    std::vector<std::vector<Mat4>> worlds;   // [frame - start][bone]
-    std::string kind;                        // fk_replay_of_baked_vmd / samples_jsonl
+    std::vector<std::vector<Mat4>> worlds;
+    std::string kind;
     std::vector<std::string> notes;
 };
 
@@ -107,7 +105,7 @@ bool load_worlds_by_replay(const H1Options& options, ModelInstance* model, Frame
         row.resize(bone_count);
         for (std::size_t i = 0; i < bone_count && i < bones.size(); ++i) row[i] = bones[i].world;
     }
-    *model = std::move(scene.models.front());   // 物理没动过，原样带回去（刚体定义要用）
+    *model = std::move(scene.models.front());
     out->start = start;
     out->end = end;
     out->bone_count = bone_count;
@@ -266,12 +264,11 @@ bool load_worlds_by_samples(const H1Options& options, ModelInstance* model, Fram
     return true;
 }
 
-
 struct DetBody {
     int index = -1;
     std::string name;
     int bone = -1;
-    int group = 1;          // Bullet 的 group 位（1 << PMX 的碰撞组号），与 stepper 一致
+    int group = 1;
     unsigned mask = 0;
     float mass = 0.0f;
     bool dynamic = false;
@@ -309,7 +306,6 @@ bool make_shape(const RigidBody& rb, std::unique_ptr<btCollisionShape>* out, std
     }
 }
 
-// 不适用（不是放宽阈值）。点名而不是当成"无害"。
 std::string degenerate_reason(const RigidBody& rb) {
     const auto zero = [](float value) { return value == 0.0f; };
     switch (rb.shape) {
@@ -339,10 +335,10 @@ bool static_group_filter(unsigned group_a, unsigned mask_a, unsigned group_b, un
     return (group_a & mask_b) != 0 && (group_b & mask_a) != 0;
 }
 
-}  // namespace
+}
 
 std::string h1_number_text(double value) {
-    if (!finite_number(value)) return "null";   // inf/nan 绝不写成数字（也不悄悄写 0）
+    if (!finite_number(value)) return "null";
     return json::number(value);
 }
 
@@ -392,7 +388,6 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
             const Mat4& world = source.worlds[f][b];
             if (!finite_mat4(world)) {
                 ++report.non_finite;
-                // 这是"尽力而为"：stats_usable=false 明确告诉消费者下面的统计量不可当作可信数据。
                 positions[f][b] = Vec3{0.0f, 0.0f, 0.0f};
             } else {
                 positions[f][b] = mat4_translation(world);
@@ -402,8 +397,6 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
 
     report.rig_relative = options.rig_relative;
     if (root_bone < bone_count) report.rig_bone = model.skeleton.bones[root_bone].name;
-    // **恰好等于**根骨速度。"世界里地面绝对静止"与"相对末段 < 门槛、绝对峰值 > 门槛"不可能同时成立：
-    // 想验"世界静止"就不能用相对口径，整机必须一起平移。
     report.notes.push_back("rig-relative speed is |(p[f-1] - p[f]) + (root[f] - root[f-1])| * fps, so a body that is "
                            "ABSOLUTELY static in the world has a rig-relative speed exactly equal to the root bone's "
                            "own speed. 'A ground that is static in the world' and 'rig-relative tail below the limit "
@@ -505,8 +498,6 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
         report.total_mass += body.dynamic && rb.mass > 0.0f ? rb.mass : 0.0f;
         bodies.push_back(std::move(body));
     }
-    // userPointer 在**所有** DetBody 都落位之后再设：bodies 是 vector，提前取地址会被重新分配搬走。
-    // manifold 里要认回是哪一个刚体，只能靠它（Bullet 2.76 的 btCollisionObject 没有 userIndex）。
     for (DetBody& body : bodies) {
         body.object->setUserPointer(&body);
         world->addCollisionObject(body.object.get(), static_cast<short>(body.group), static_cast<short>(body.mask));
@@ -542,7 +533,6 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
     }
     report.body_pairs_checked = pairs;
 
-    // 连续的同一对刚体穿透帧数（>= tolerance 才算"穿透"，静止接触的稳态浅穿透不算）。
     std::map<std::pair<int, int>, long long> run;
     struct PairTrace {
         double max_depth = 0.0;
@@ -745,7 +735,6 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
             std::to_string(report.max_persistent_penetration_frames_non_degenerate) + " frames, " +
             std::to_string(report.degenerate_body_count) + " degenerate shapes");
 
-    // 绝不显示成 PASS（verdict 是 NOT_APPLICABLE，人读文本也是"not judged"）。
     report.mode = options.mode;
     if (options.mode == "replay") {
         const std::string why =
@@ -829,7 +818,6 @@ std::vector<std::string> h1_text_lines(const H1Report& report) {
     for (const H1Criterion& criterion : report.criteria) {
         const std::string verdict = !criterion.applicable ? "NOT_APPLICABLE" : (criterion.pass ? "PASS" : "FAIL");
         if (!criterion.applicable) {
-            // 不判的判据绝不出现 PASS/FAIL 字样（只列观测值与阈值 + 为什么这一条不适用于本模式）。
             std::snprintf(buffer, sizeof(buffer), "[----] H1 criterion %s: NOT_APPLICABLE (observed %s vs limit %s)",
                           criterion.id.c_str(), h1_number_text(criterion.observed).c_str(),
                           h1_number_text(criterion.limit).c_str());
@@ -859,7 +847,7 @@ std::vector<std::string> h1_text_lines(const H1Report& report) {
                         " frames) -- a run driven by a degenerate shape is not evidence of a physics failure");
     }
     for (const H1PenetrationPair& pair : report.penetration_pairs) {
-        if (pair.max_run < 2) continue;   // 只列持续两帧以上的（"21 帧是谁"这类问题的答案）
+        if (pair.max_run < 2) continue;
         std::string line = "[INFO] H1 penetration run: " + pair.a + " <-> " + pair.b + " -- " +
                            std::to_string(pair.max_run) + " consecutive frames (" + std::to_string(pair.run_first_frame) +
                            ".." + std::to_string(pair.run_last_frame) + "), deepest " + h1_number_text(pair.max_depth) +
@@ -976,4 +964,4 @@ std::string h1_json(const H1Report& report) {
     return out;
 }
 
-}  // namespace mmdm
+}

@@ -1,5 +1,3 @@
-// 因此这里只写显式字节：不 dump 结构体内存、不依赖对齐/padding、不写未初始化内存、
-// 不写时间戳或随机数。所有定长字段的多余字节都由 zeros() 显式清零。
 #pragma once
 
 #include <cstddef>
@@ -29,7 +27,7 @@ public:
 
     void f32(float v) {
         std::uint32_t bits = 0;
-        std::memcpy(&bits, &v, sizeof(bits));  // 按位取，不经过 double 转换
+        std::memcpy(&bits, &v, sizeof(bits));
         u32(bits);
     }
 
@@ -43,8 +41,8 @@ public:
     void vec3(const float* v) { f32(v[0]); f32(v[1]); f32(v[2]); }
     void vec4(const float* v) { f32(v[0]); f32(v[1]); f32(v[2]); f32(v[3]); }
 
-    // 变宽索引（PMX）：index < 0 写成全 1（PMX 里 -1 就是全 1），否则 size 字节小端。
-    // 返回 false 表示越界 —— 调用方报错，绝不静默截断。
+        // PMX 变宽索引：-1 写成全 1，否则按 size 字节小端写。
+
     bool index(std::int32_t index, int size) {
         if (size != 1 && size != 2 && size != 4) return false;
         if (index < 0) {
@@ -73,5 +71,5 @@ private:
     std::vector<std::uint8_t> buf_;
 };
 
-}  // namespace io
-}  // namespace mmdm
+}
+}

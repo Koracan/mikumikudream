@@ -1,4 +1,3 @@
-// 日志约定：log 走 stdout（CLI 统一打印）。**失败行同时写 stderr**：仓库约定「出错的运行要在 stderr 留话」，
 #include "io/json_writer.h"
 #include "io/pmx_reader.h"
 #include "io/vmd_reader.h"
@@ -11,7 +10,6 @@
 
 namespace mmdm {
 namespace {
-
 
 std::string jbool(bool value) { return value ? "true" : "false"; }
 std::string jint(long long value) { return json::integer(value); }
@@ -242,7 +240,6 @@ std::string jmodel(const ModelInstance& model, const LoadStats& stats) {
            ",\"convert_ms\":" + json::number(stats.convert_ms) + "}";
 }
 
-
 void text_counts(std::vector<std::string>& log, const ModelInstance& model) {
     char buffer[512];
     std::snprintf(buffer, sizeof(buffer),
@@ -350,14 +347,14 @@ OperatorResult fail(const std::string& message) {
     result.ok = false;
     const std::string line = log_line(LogLevel::Fail, message);
     result.log.push_back(line);
-    std::cerr << line << std::endl;   // CLI 只把 log 打到 stdout（src/cli/main.cpp:86）；出错必须在 stderr 留话
+    std::cerr << line << std::endl;
     return result;
 }
 
-}  // namespace
+}
 
 Operator make_inspect_operator() {
-    Operator op{"inspect", {kWayExecute, /*writes_edit_data=*/false, /*answer_carries_data=*/false,
+    Operator op{"inspect", {kWayExecute, false, false,
                             OperatorVisibility::Visible}};
     op.summary = "print what is inside a model: its bones, materials and morphs (and optionally a motion's track counts)";
     op.params = {
@@ -447,4 +444,4 @@ Operator make_inspect_operator() {
     return op;
 }
 
-}  // namespace mmdm
+}

@@ -1,8 +1,3 @@
-//   * 逐行 key=value 让「哪一帧被接管」「链是哪几节」这两件事**肉眼可读、可以 grep、可以 diff**；
-//     src/io/vmd_file.h 的写侧同一条纪律）。
-// 限位盒写**度**（PMX 的角度限制在文件里也是给度数看的 UI 用；弧度只在解算内部）；
-// 目标点/名字用 %.9g / 原文 —— %.9g 足够 float32 十进制往返（9 位有效数字）。
-// 而验收里「只动一帧 ⇒ 恰好那一帧变」会变成假绿。所以：未知键、缺键、重复键、格式错一律失败。
 #include "eval/ik_constraint_graph.h"
 
 #include "eval/ik_cli_text.h"
@@ -26,7 +21,7 @@ bool valid_single_line(const std::string& text) {
            text.find('=') == std::string::npos;
 }
 
-}  // namespace
+}
 
 bool IkConstraintGraph::covered(FrameIndex frame) const {
     for (const IkTakeoverFrame& entry : takeover) {
@@ -46,7 +41,7 @@ void IkConstraintGraph::mark(FrameIndex frame, bool has_goal, const Vec3& goal) 
     for (IkTakeoverFrame& entry : takeover) {
         if (entry.frame != frame) continue;
         entry.has_goal = has_goal;
-        if (has_goal) entry.goal = goal;   // 「取消显式目标」= 再 mark 一次 has_goal=false
+        if (has_goal) entry.goal = goal;
         return;
     }
     IkTakeoverFrame entry;
@@ -95,7 +90,6 @@ std::string ik_constraint_graph_to_text(const IkConstraintGraph& graph) {
         const IkTakeoverFrame& entry = graph.takeover[j];
         const std::string at = "takeover." + std::to_string(j) + ".";
         out += at + "frame=" + std::to_string(entry.frame) + "\n";
-        // 没有这一行 = 这一帧没有显式目标（快照语义：目标点取该帧末端的世界位置）。
         if (entry.has_goal) out += at + "goal=" + ik_text_vec(entry.goal) + "\n";
     }
     return out;
@@ -449,4 +443,4 @@ std::vector<BoneIndex> ik_constraint_affected_bones(const DeformSkeleton& skelet
     return out;
 }
 
-}  // namespace mmdm
+}

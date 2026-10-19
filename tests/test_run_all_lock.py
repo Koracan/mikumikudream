@@ -1,20 +1,6 @@
 #!/usr/bin/env python3
 # SELF-TEST-MODULE: tests/run_all.py -- the whole-run lock
-"""整跑锁（票 05）：同一 checkout 里只允许一份整跑。
-
-为什么这把锁要有判据：两份整跑共用一份 build/test-tmp/<module>/，实测第二份会把第一份的产物
-删掉 ⇒ 一条判据假红 + 那个模块的冷启计数少一次。所以「第二份整跑」必须**启动即被点名拒绝**。
-
-两种「第二份」必须分得开，锁就是照这个分的：
-
-* 别的 shell / 别的 agent 起的整跑（环境里没有「我属于这次运行」的标记）⇒ 拒绝；
-* 持锁者**自己**起的嵌套整跑 —— 判据就是这么用的，tests/test_run_all_skip_path.py 在同一个
-  checkout 里起第二份 run_all.py，它必须绿 ⇒ 放行。
-
-判据只从「跑 runner 的那个进程」这条缝看：stdout、退出码、盘上的东西。「拒绝发生在跑任何模块
-之前」这一条拿**盘上的产物**当证据（第一份整跑写下的 stamp 不许被第二份擦掉 —— 那个假模块开头
-就把自己的产物目录整个删掉，所以 stamp 一旦变了就说明第二份真的跑进了模块），不拿打印当判据。
-"""
+"""两份整跑共用 build/test-tmp/<module>/：实测第二份会删掉第一份的产物，所以第二份必须启动即点名拒绝。"""
 import json
 import os
 import subprocess
@@ -28,12 +14,8 @@ if HERE not in sys.path:
 
 import run_all_harness as harness  # noqa: E402
 
-#: 锁文件该在哪儿：临时目录里，每份 checkout 一把（这是期望值的来源：票面，不是被测实现的常量）。
 LOCK_RELATIVE = os.path.join("build", "test-tmp", "run-all.lock")
 
-#: 一个会**占住**整跑的假模块：它先把自己那份产物目录整个删掉再写上自己的 pid（两份整跑共用这
-#: 一个目录 —— 这就是票 05 要防的那件事的最小复现），然后一直等到 judge 放它走（背后有上限，
-#: judge 挂死时整跑不会永远不结束）。
 HOLDER_MODULE = r"""import json
 import os
 import shutil
@@ -70,9 +52,6 @@ class HolderProbeTest(unittest.TestCase):
         self.assertTrue(True)
 """
 
-#: 一个在**块 worker 里**起嵌套整跑的假模块：同一条命令起两次，一次带着「我属于这次运行」那个
-#: 标记（持锁者的后代 ⇒ 放行），一次把标记摘掉（另一个 shell 起的整跑就是这个形状 ⇒ 拒绝）。
-#: 两次的原始输出都落进 build/test-tmp/nested-transcript.json，好让判据从外面也读得到。
 NESTING_MODULE = r"""import json
 import os
 import subprocess
@@ -155,7 +134,6 @@ def read_text(path):
 
 
 def hand_place_lock(repo, pid, token):
-    """手动放一把锁（判据的反证那一臂）：pid 是**真的**由调用方给的，token 是调用方编的。"""
     path = lock_path(repo)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="\n") as handle:
@@ -165,18 +143,13 @@ def hand_place_lock(repo, pid, token):
 
 
 def a_pid_that_is_not_running():
-    """一个**真的不在**的 pid。返回那个 Popen 对象本身：调用方攥着它，句柄就一直在。
-
-    攥着句柄是刻意的 —— Windows 上只要还有句柄指着那个进程对象，它的 pid 就不会被回收给别人，
-    所以「刚死就撞上一个活人」这件事不会发生；而进程本身已经退出（wait 过了），所以它是死的。
-    """
+    """Windows 上只要还有句柄指着那个进程对象，它的 pid 就不会被回收给别人。"""
     proc = subprocess.Popen([sys.executable, "-c", "pass"])
     proc.wait()
     return proc
 
 
 class OneWholeRunPerCheckoutTest(unittest.TestCase):
-    """第二份独立整跑启动即被拒绝；第一份照常跑完；结束时不留下锁。"""
 
     def test_a_second_independent_whole_run_is_refused_before_it_runs_a_single_module(self):
         repo = harness.make_repo("lock-second", {
@@ -201,14 +174,11 @@ class OneWholeRunPerCheckoutTest(unittest.TestCase):
             self.assertNotIn("[RESULT]", out, "a refused run is not a run: there must be no verdict line")
             self.assertNotIn("[FILE]", out, "a refused run must not leave a result file behind")
             self.assertNotIn("[MODULE]", out + err, "not one module may have been dispatched")
-            #   「跑任何模块之前」的**盘上**证据：第一份的产物没被动过（那个假模块开头就把这个
-            #   目录整个删掉，所以 stamp 一旦变了就说明第二份真的跑进了模块）。
             self.assertEqual(read_text(stamp(repo)), owned,
                              "the refused run touched the first run's products directory")
             self.assertEqual(result_files(repo), before,
                              "a refused run must not write a result file")
         finally:
-            #   放它走 + 一定收掉这份整跑：判据红在半路的时候也不许把一个整跑留在后台占着 checkout。
             open(release(repo), "w").close()
             rc, out, err = harness.finish(first)
         self.assertEqual(rc, 0, "the first run has to finish normally:\n%s\n%s" % (out, err))
@@ -218,7 +188,6 @@ class OneWholeRunPerCheckoutTest(unittest.TestCase):
 
 
 class TheHoldersDescendantsAreLetThroughTest(unittest.TestCase):
-    """持锁者自己起的嵌套整跑放行；摘掉标记的同一条命令被拒绝（同一份夹具里两半都有）。"""
 
     def test_a_nested_whole_run_from_a_block_worker_is_not_refused(self):
         repo = harness.make_repo("lock-nested", {
@@ -248,7 +217,6 @@ class TheHoldersDescendantsAreLetThroughTest(unittest.TestCase):
 
 
 class StaleLockTest(unittest.TestCase):
-    """陈旧锁（pid 已经不在）被接管；一把活着的 pid 锁被点名拒绝。"""
 
     def test_a_lock_whose_pid_is_gone_is_taken_over_and_the_run_is_green(self):
         dead = a_pid_that_is_not_running()
@@ -293,7 +261,7 @@ class StaleLockTest(unittest.TestCase):
                              "the refusal has to happen before a single module runs (that module writes here)")
             self.assertEqual(result_files(repo), before, "a refused run must not write a result file")
         finally:
-            open(release(repo), "w").close()   # 锁要是哪天不生效了，那个占着 checkout 的模块也得被放走
+            open(release(repo), "w").close()
             alive.kill()
             alive.wait()
 

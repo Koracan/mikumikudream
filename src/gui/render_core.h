@@ -82,5 +82,5 @@ private:
     bool ready_ = false;
 };
 
-}  // namespace gui
-}  // namespace mmdm
+}
+}

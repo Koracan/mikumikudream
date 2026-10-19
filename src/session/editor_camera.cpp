@@ -24,7 +24,7 @@ void camera_basis(const EditorCamera &editor, Vec3 *right, Vec3 *up) {
     *up = quat_rotate(rotation, Vec3{0.0f, 1.0f, 0.0f});
 }
 
-}  // namespace
+}
 
 EditorCamera editor_camera_from(const CameraParameters &camera) {
     EditorCamera editor;
@@ -46,7 +46,7 @@ CameraParameters editor_camera_parameters(const EditorCamera &editor, FrameIndex
     camera.distance = -editor.distance;
     camera.fov_degrees = editor.fov_degrees;
     camera.perspective = editor.perspective;
-    camera.eye = camera_eye(camera.look_at, camera.angle, camera.distance);   // (E) 的唯一实现
+    camera.eye = camera_eye(camera.look_at, camera.angle, camera.distance);
     return camera;
 }
 
@@ -71,9 +71,6 @@ EditorCameraStep editor_camera_orbit(EditorCamera *editor, float dx, float dy) {
         return step;
     }
     const EditorCamera before = *editor;
-    // 竖直方向与水平方向**同一套**手感：鼠标往哪拖，镜头就往哪边绕（往下拖 = 看到顶面 ⇒ 相机升高 ⇒
-    // pitch 变大）。dy 是控件局部像素（y 向下，与拾取同一套）—— 两行的符号必须同号，一横一竖反号
-    // 就是"上下拖动的效果是反的"。
     editor->yaw = before.yaw + dx * kEditorCameraOrbitRadiansPerPixel;
     editor->pitch = before.pitch + dy * kEditorCameraOrbitRadiansPerPixel;
     if (editor->pitch > kEditorCameraPitchLimit) {
@@ -156,7 +153,6 @@ EditorCameraStep editor_camera_zoom(EditorCamera *editor, int steps) {
     return step;
 }
 
-
 ViewGesture view_navigation_gesture(ViewPointerButton button, bool shift, ViewPointerPhase phase) {
     if (phase == ViewPointerPhase::Wheel) return ViewGesture::Zoom;
     switch (button) {
@@ -206,5 +202,5 @@ bool view_gesture_is_navigation(ViewGesture gesture) {
     return gesture == ViewGesture::Orbit || gesture == ViewGesture::Pan || gesture == ViewGesture::Zoom;
 }
 
-}  // namespace gui
-}  // namespace mmdm
+}
+}

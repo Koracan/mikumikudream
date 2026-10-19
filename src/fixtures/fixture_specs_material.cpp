@@ -1,7 +1,3 @@
-//   材质色那一族样机：**两材质、法线同向**（两块的明暗因子相同 ⇒ 图上两块颜色不同只可能来自
-//   材质色），以及**跨材质共享顶点**（同一顶点被两个材质引用：资产缺陷，颜色取先出现的那个材质色，
-//   装配报一行带条数的 [WARN]）。两份都摆在 vmd-key-defaults 那台相机（look_at (0,10,0)、distance -45、
-//   fov 30）的正中间：两块 4x4 的正方形、法线都是 (0,0,1)，像素判据因此不必自己算摆放。
 #include "fixtures/fixture_specs.h"
 #include "fixtures/fixture_specs_builders.h"
 #include "fixtures/fixture_specs_makers.h"
@@ -13,11 +9,9 @@ namespace mmdm {
 namespace fixtures {
 namespace {
 
-//   两个材质各自的 diffuse.rgb：一个偏红、一个偏蓝，亮度量级相同（sRGB 换算之后仍然分得开）。
 constexpr float kRedDiffuse[3] = {0.8f, 0.2f, 0.2f};
 constexpr float kBlueDiffuse[3] = {0.2f, 0.2f, 0.8f};
 
-//   一块正方形的一个角：法线一律 (0,0,1)（两块**同向**，明暗因子因此完全相同）。
 io::PmxVertex quad_corner(float x, float y, float u, float v, std::int32_t bone) {
     io::PmxVertex vertex;
     vertex.position[0] = x;
@@ -35,7 +29,6 @@ io::PmxVertex quad_corner(float x, float y, float u, float v, std::int32_t bone)
     return vertex;
 }
 
-//   四角 a->b->c->d 拼成的两个三角。
 void add_quad_indices(io::PmxFile& model, std::int32_t a, std::int32_t b, std::int32_t c,
                       std::int32_t d) {
     model.indices.insert(model.indices.end(), {a, b, c, a, c, d});
@@ -48,10 +41,9 @@ void add_colour_material(io::PmxFile& model, const std::string& name, const floa
     material.diffuse[0] = rgb[0];
     material.diffuse[1] = rgb[1];
     material.diffuse[2] = rgb[2];
-    material.diffuse[3] = 1.0f;   // 不透明：透明一律按不透明画，这一份没有半透明
+    material.diffuse[3] = 1.0f;
 }
 
-//   一份只有静止键的模型动作（mmd 的模型动作里不许带相机段 ⇒ 相机走 vmd-key-defaults）。
 io::VmdFile still_motion(const io::PmxFile& model) {
     io::VmdFile vmd;
     vmd.version = 2;
@@ -69,16 +61,12 @@ void add_single_root_bone(io::PmxFile& model) {
     model.textures.push_back("tex/fixture.png");
 }
 
-}  // namespace
+}
 
 Fixture make_two_material_faces() {
     Fixture f;
     f.id = "two-material-faces";
     f.serves = "149";
-    //   为什么是这个形状：法线同向 ⇒ 两块的明暗因子完全相同，图上出现两种颜色就只可能来自材质色。
-    //   这里**没有**跨材质共享的顶点：它是共享顶点那条警告的干净一臂（那句 [WARN] 不该出现在这份上）。
-    //   几何摆在 y 8..12、z = 0、x -5..-1 / 1..5：vmd-key-defaults 那台相机（look_at (0,10,0)、
-    //   distance -45、fov 30）正好把它放在视口中央。动作是根骨上的一根静止键。
     io::PmxFile& m = f.pmx;
     m.model_name = "two-material-faces";
     m.model_name_en = f.id;
@@ -104,14 +92,10 @@ Fixture make_two_material_shared_vertex() {
     Fixture f;
     f.id = "two-material-shared-vertex";
     f.serves = "149";
-    //   两个材质的索引区间在一条边上重叠是资产缺陷，读侧必须把它**说出来**而不是静默取一个 ⇒
-    //   装配打一行带条数的 [WARN]，条数是可以从资产本身数出来的：正好两个顶点（两块共享的那条边的
-    //   两端）同时属于两个材质。与 two-material-faces 的唯一差别就是这条共享边。
     io::PmxFile& m = f.pmx;
     m.model_name = "two-material-shared-vertex";
     m.model_name_en = f.id;
     add_single_root_bone(m);
-    //   第一块：x -5..-1；第二块接着它的右边那条边（顶点 1 / 2 就是那条边的两个端点）。
     m.vertices.push_back(quad_corner(-5.0f, 8.0f, 0.0f, 0.0f, 0));
     m.vertices.push_back(quad_corner(-1.0f, 8.0f, 1.0f, 0.0f, 0));
     m.vertices.push_back(quad_corner(-1.0f, 12.0f, 1.0f, 1.0f, 0));
@@ -120,12 +104,12 @@ Fixture make_two_material_shared_vertex() {
     add_colour_material(m, "material-red", kRedDiffuse, 6);
     m.vertices.push_back(quad_corner(3.0f, 8.0f, 1.0f, 0.0f, 0));
     m.vertices.push_back(quad_corner(3.0f, 12.0f, 1.0f, 1.0f, 0));
-    add_quad_indices(m, 1, 4, 5, 2);   // 顶点 1 与 2 两个材质都引用
+    add_quad_indices(m, 1, 4, 5, 2);
     add_colour_material(m, "material-blue", kBlueDiffuse, 6);
     add_root_frame(m, false);
     f.vmd = still_motion(m);
     return f;
 }
 
-}  // namespace fixtures
-}  // namespace mmdm
+}
+}

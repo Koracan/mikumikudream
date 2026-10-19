@@ -1,22 +1,5 @@
 #!/usr/bin/env python3
 # SELF-TEST-MODULE: mise run clean -- it judges the entry point that deletes things, not the product
-"""`mise run clean`（mise-tasks/clean.py）自己的契约：白名单、dry run 默认、两条安全闸。
-
-假仓库里跑的是**真的**入口脚本，配一棵假 `.dsh/`（白名单条目 + 现场垃圾）与一棵假 `build/`
-（CMake 记账 + 产物 + 现场垃圾）；锁的判据也是**真的** `tests/run_all_lock.py`（锁文件路径由它自己按
-那棵树算出来）。假仓库放在 %TEMP% 下而不是 build/test-tmp：mise 会沿目录向上找配置，放在仓里会连本仓的
-mise.toml 一起合进来。
-
-这些用例判的是**白名单本身**（哪一条留下、哪一条被删），因为这条入口的语义是"不在表里的一律删" ——
-表写错就会删掉不该删的东西，所以每条判据都点名一个具体的路径。
-
-还有一节判**这一棵树自己的旧孤儿窗口**（票 16 那一节：一整跑被中断之后留下的那些窗口按住
-`<tree>/build/mmdm_gui.exe`，下一次 `mise run build` 于是以 LNK1104 失败）。那一节判的是**形状**：
-程序在不在这一棵树的 build/ 下、命令行是不是恰好 `--port 0`、父进程还在不在 —— 所以它用的是这一条
-判据**自己起的一枚探针**（那一份程序的一份拷贝 + 一个由判据按构造送走的父进程），**不是**产品那枚
-GUI：产品窗口要 Qt、要占窗口冷启预算，而那两样都买不到这条判据要的那两个字。四条边界各有一条臂，
-外面还有一条**反证**（把"收"从拷贝里去掉 ⇒ 同一个判词必须红，并点名活下来的那一个）。
-"""
 import importlib.util
 import os
 import shutil
@@ -32,25 +15,18 @@ for _path in (TOOLS, HERE):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-import build_dir_holders as holders  # noqa: E402 —— 读这台机器的进程表只有那一份实现（只读）
-import dsh_root  # noqa: E402 —— `.dsh/<子路径>` 的六类资源只有这一份名单（判据照它长）
-import process_identity  # noqa: E402 —— "收"的结局词只有那一份实现（判据不另抄那个词）
-import run_all_harness as harness  # noqa: E402 —— 假仓库要哪几份 runner 件只有那一份名单
-import tmp_root  # noqa: E402 —— 仓外落点只有那一份实现
+import build_dir_holders as holders  # noqa: E402
+import dsh_root  # noqa: E402
+import process_identity  # noqa: E402
+import run_all_harness as harness  # noqa: E402
+import tmp_root  # noqa: E402
 
-TMP = tmp_root.outside_tmp_dir("mmdm-mise-clean")  # 每次整跑唯一的落点（两条树同时跑档位不再互删现场），见 tmp_root.outside_tmp_dir
+TMP = tmp_root.outside_tmp_dir("mmdm-mise-clean")  # 每次整跑一个唯一落点：两棵树同时跑档位时不互删现场。
 MISE = "mise"
 
-#: 假仓库里要放**真的**那几份：入口脚本（整个 mise-tasks/）+ `.dsh` 的名单 + 锁那条路要的那几份
-#: （锁的判据按自己那棵树算锁文件路径，所以假仓库里那把锁就是它认的那一把），加上收孤儿窗口那一层
-#: 要的那几份（`build_dir_orphans.py` 读进程表与按身份收都借那两份唯一的实现）。
 COPIED_TOOLS = ("dsh_root.py", "build_dir_holders.py", "build_dir_orphans.py", "process_identity.py")
-#: **不手抄**：runner 那几份的那一份名单住在 run_all_harness.RUNNER_PARTS（给整跑起子进程的夹具
-#: 用的就是它）。手抄一份会漂 —— 2026-10-17：run_all_collect 多了一个 `import not_judged`，这个
-#: 手抄清单少一份，假仓库里的入口当场起不来（一整个模块 16 条红）。下面那条判据就钉这件事。
 COPIED_TESTS = tuple(harness.RUNNER_PARTS)
 
-#: 白名单侧：清理之后必须**还在**的路径（每一条都点名一个理由，见 clean.py 的表）。
 KEEP_FILES = (
     ".dsh/tda/miku.pmx",
     ".dsh/lamb/lamb-long.vmd",
@@ -92,8 +68,6 @@ KEEP_FILES = (
     "build/portable-build/mmdm.exe",
 )
 
-#: 现场侧：清理之后必须**不在**的路径（含两条"看起来像构建树"的：便携构建树里面的垃圾，
-#: 以及一个整棵都是假的构建树）。
 SCENE_FILES = (
     ".dsh/probe.py",
     ".dsh/raw.json",
@@ -113,8 +87,6 @@ SCENE_FILES = (
     "build/legacy_scan/cc/d1/build/CMakeCache.txt",
 )
 
-#: 一棵整棵都是假的"构建树"（上面那两条就在这里）：它自己的名字不在构建表里，所以整棵删得掉 ——
-#: 构建表只认**构建根那一层**的布局，认不出"某个现场目录里还嵌着一棵假 build/"。
 LOOK_ALIKE_BUILD_TREE = "build/legacy_scan"
 
 
@@ -125,7 +97,6 @@ def write(path, text="x\n"):
 
 
 def wipe(path):
-    """删掉一棵假树：上一轮可能留下只读文件（Windows 的 rmtree 会因此半路失败）。"""
     for base, dirs, names in os.walk(path):
         for name in list(names) + list(dirs):
             try:
@@ -155,7 +126,6 @@ def make_fake_repo(name, with_trees=True):
 
 def clean_env(repo, extra=None):
     env = dict(os.environ)
-    # 外面按文档推荐设着的旋钮不许把用例的结论弄漂（None = 删掉）。
     for key in ("MMDM_BUILD_DIR", "MMDM_PACK_EXE_DIR", "MMDM_DSH_ROOT",
                 "MMDM_TDA_DIR", "MMDM_TDA_MIKU", "MMDM_LAMB_DIR", "MMDM_LAMB_FILE",
                 "MMDM_VENDOR_DIR", "MMDM_QT_ROOT", "MMDM_GROUND_DIR", "MMDM_EMBED_DIR",
@@ -189,7 +159,6 @@ def exists(repo, rel):
 
 
 def lock_path(repo):
-    """那个假仓库里整跑锁的路径 —— 问**唯一实现**（tests/run_all_lock.py 按自己那棵树算）。"""
     proc = subprocess.run([sys.executable, "-c",
                            "import sys; sys.path.insert(0, 'tests'); import run_all_lock;"
                            " print(run_all_lock.RUN_LOCK_PATH)"],
@@ -199,20 +168,9 @@ def lock_path(repo):
 
 
 class EveryFakeRepoHoldsWhatItsFilesImportTest(unittest.TestCase):
-    """**手抄的清单会漂** —— 这一条把那种漂当场点名，而不是等它变成"一整个模块红"。
-
-    2026-10-17 那次：`tests/run_all_collect.py` 多了一个 `import not_judged`，两个各自手抄一份
-    runner 件清单的 builder 造出来的假仓库立刻在 import 那一句死掉 —— 拿 clean 那个说，一条少件变成
-    `test_tools_mise_clean` 一整个模块 16 条红，而且红在一个与它判的东西毫无关系的地方。
-
-    钉的是**三份 builder 的产物都 import 得动**：它们手上每一份文件 import 的**本仓模块**（tests/ 或
-    tools/ 下有文件的那种）那棵树里都要有一份。唯一实现在 run_all_harness.uncopied_imports；三份
-    builder 也**共用那一份名单**（run_all_harness.RUNNER_PARTS）。它住在快档，于是"清单漂了"在天天
-    跑的那一道闸上就现形（其中一份 builder 属于自检档，它自己的红只在自检档看得见 —— 这里连它一起钉）。
-    """
 
     def test_every_fake_repo_a_builder_builds_is_import_complete(self):
-        import test_tools_mise_test  # 自检档那位同步：假仓库的第三份 builder
+        import test_tools_mise_test
 
         repos = [("mise clean (this module)", make_fake_repo("guard-imports-clean")),
                  ("the runner harness", harness.make_repo(
@@ -252,7 +210,6 @@ class CleanPlanTest(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertFalse(os.path.exists(os.path.join(repo, LOOK_ALIKE_BUILD_TREE.replace("/", os.sep))),
                          "a scene directory holding a fake build/ tree has to go whole:\n%s" % out)
-        #   正控：真的那一棵构建树还在（判据不是"把 build/ 全删了"）
         self.assertTrue(exists(repo, "build/CMakeCache.txt"))
 
     def test_the_bow_scene_survives_while_the_rest_of_tmp_goes(self):
@@ -356,8 +313,7 @@ class CleanSafetyGateTest(unittest.TestCase):
         self.assertFalse(os.path.exists(target), out)
 
     def test_an_in_repo_build_dir_is_cleaned_alongside_build(self):
-        #   $MMDM_BUILD_DIR 指到仓库里另一棵树：它按**同一张表**判，而 <repo>/build 照样在射程里
-        #   （dist / portable-build / test-tmp 都硬编码在那儿）。
+        # dist / portable-build / test-tmp 都硬编码在 <repo>/build 下。
         repo = make_fake_repo("in-repo-build-dir")
         write(os.path.join(repo, "build2", "CMakeCache.txt"))
         write(os.path.join(repo, "build2", "src", "core", "mmdm_core.lib"))
@@ -380,11 +336,10 @@ class CleanSafetyGateTest(unittest.TestCase):
         self.assertIn("MMDM_BUILD_DIR=%s is outside this repo" % outside, out)
         self.assertTrue(os.path.exists(os.path.join(outside, "junk.py")),
                         "an out-of-repo build dir must not be touched:\n%s" % out)
-        self.assertFalse(exists(repo, "build/tmp-probe/x.py"), out)      # 仓库里那棵照删
+        self.assertFalse(exists(repo, "build/tmp-probe/x.py"), out)
 
 
 class CleanWhitelistTableTest(unittest.TestCase):
-    """表本身：`.dsh` 的六类资源与 dsh_root.SUBS **双向**判，理由非空（这条入口的判决全在表里）。"""
 
     @classmethod
     def setUpClass(cls):
@@ -409,7 +364,6 @@ class CleanWhitelistTableTest(unittest.TestCase):
             self.assertTrue(suffix.startswith("."), "%s is not a suffix" % suffix)
 
     def test_the_build_state_without_which_a_rebuild_is_cold_is_on_the_whitelist(self):
-        #   正控：这条入口至少必须保住"没有它就得从零 configure / 全量重编译"的那几样。
         for name in ("CMakeCache.txt", "build.ninja", ".ninja_deps", ".ninja_log"):
             self.assertIn(name, self.clean.BUILD_KEEP_FILES)
         for name in ("CMakeFiles", "src", "third_party", "dist"):
@@ -429,45 +383,25 @@ class CleanMiseWiringTest(unittest.TestCase):
             self.assertTrue(exists(repo, rel), "mise run clean deleted %s without --apply" % rel)
 
 
-# ==================================== 票 16：这一棵树自己的旧孤儿窗口 ====================================
 
-#: 那枚**探针**：这一节要的形状是"一份**装在本树 build/ 下**的程序，命令行恰好 `--port 0`，父进程
-#: 由判据按构造送走"。它**不是**产品那枚 GUI —— 这一节判的是形状（程序在哪、命令行是什么、父进程
-#: 还在不在），与窗口里画什么无关；而产品那枚 GUI 要 Qt、要占**窗口冷启预算**，那两样都买不到这条判据
-#: 要的那两个字。它的名字**故意**不是 `mmdm_gui.exe`：于是"按映像名认"在第一条臂上就现形（那条臂里
-#: 摆着的这一枚就不会被认出来），而"别的树的那一枚不许碰"那条臂用的是**同一个名字**的探针。
-#:
-#: 每条臂一枚**自己的**文件（名字里带那条臂的标签）：一个正在跑的映像在 Windows 上是写不动的，摆三条
-#: 臂的那种用例于是不能三家共用同一份文件名。
 PROBE_EXE = "mmdm_orphan_probe_%s.exe"
 
-#: 起一枚探针的 **starter**：它把探针自己的号交出来（那一行是这一条臂的凭据），然后**自己退出**
-#: （父进程按构造死）。`PROBE_STARTER_STAYS` 那一份留在原地不动（父进程按构造活着）—— 于是
-#: "父进程还在"与"父进程已经不在"两个局面都是**按构造**开出来的，不赌时间差。
 PROBE_STARTER = ("import subprocess, sys\n"
                  "p = subprocess.Popen([sys.argv[1]] + sys.argv[2:], stdin=0)\n"
                  "print(p.pid, flush=True)\n")
 PROBE_STARTER_STAYS = PROBE_STARTER + "sys.stdin.read()\n"
 
-#: 反证那一步的落点：真源码（mise-tasks/clean.py）里逐字唯一的那一行 —— 把"收"改成"不收"，
-#: 判形状那一半原样留着，于是红了的那一条只可能是"没收"。
 INJECTION = ("    window_lines, windows_left, window_why = sweep_orphan_windows(build_trees, apply_delete)",
              "    window_lines, windows_left, window_why = sweep_orphan_windows(build_trees, False)"
              "        # reverse proof: the collecting step is gone")
 
 
 def probe_source():
-    """探针那一份程序从哪来：一台 Windows 上永远有的那一枚（`cmd.exe`，一份拷贝）。
-
-    它在这些臂里的角色只是"一个进程"：拿到不认识的参数照旧起来，并且**卡在它自己的输入上**
-    （它的 stdin 是判据手里那根管子的读端，写端拿在判据手里 ⇒ 它离不开）。
-    """
     windows = os.environ.get("SystemRoot") or "C:" + os.sep + "Windows"
     return os.path.join(windows, "System32", "cmd.exe")
 
 
 def install_probe(tree_root, label):
-    """把一枚探针装进这棵树（或者那个目录）的 build/ 下（每条臂一枚自己的文件）。-> 它的绝对路径"""
     build = os.path.join(tree_root, "build")
     os.makedirs(build, exist_ok=True)
     exe = os.path.join(build, PROBE_EXE % label)
@@ -478,7 +412,6 @@ def install_probe(tree_root, label):
 
 
 def table_row(pid):
-    """那个号此刻在进程表里的那一行 (号, 父号, 映像, 命令行)；不在就是 None。"""
     for row in (holders.rows() or []):
         if int(row[0]) == int(pid):
             return row
@@ -486,17 +419,11 @@ def table_row(pid):
 
 
 def await_gone(pid, what):
-    """等那个号**真的**从进程表里离开（不取时间、不设界；等不到由整跑那道停滞检测收走整块）。"""
     while table_row(pid):
         pass
 
 
 def await_window_row(pid):
-    """等那枚探针在进程表里**说得清**（映像与命令行都读得到）。-> 那一行 / None（它不在表里）。
-
-    一个刚起来的进程有那么一瞬间命令行还读不到（PEB 还没填好）：所以这一句不是"等一会儿大概就好了"，
-    而是"等到这件事成立"。
-    """
     while True:
         row = table_row(pid)
         if row is None or (row[2] and row[3]):
@@ -504,7 +431,6 @@ def await_window_row(pid):
 
 
 def start_probe(exe, args, parent_stays):
-    """起一枚探针（它的父进程是那个 starter）。-> (探针的号, starter, 那根管子的写端 fd)"""
     read_fd, write_fd = os.pipe()
     os.set_inheritable(read_fd, True)
     starter = subprocess.Popen([sys.executable, "-c",
@@ -518,23 +444,11 @@ def start_probe(exe, args, parent_stays):
     pid = int(line.strip())
     if not parent_stays:
         starter.wait()
-        await_gone(starter.pid, "the probe's parent (the starter)")     # 父进程**真的**走了：按构造
+        await_gone(starter.pid, "the probe's parent (the starter)")
     return pid, starter, write_fd
 
 
 def sweep_problems(rc, out, pid, command, assigned, named, collected):
-    """这一票那一条判词：`mise run clean` 这一趟的输出与进程表摆在一起判 -> [问题行]（空 = 绿）。
-
-    判的四件事都不取时间：
-
-      * 该点名的**点名了没有**、点的是不是**它的命令行**（点错了名 ⇒ 红）；
-      * 不该点名的**点了没有**（写了名 = 被碰过）；
-      * 该收的**这一趟自己报账了没有**（`[ORPHAN] pid N <结局词>` 那一行；结局词只有一处实现 ——
-        `process_identity` 那一份）—— **不拿"等几毫秒看它没了没有"当判据**；
-      * 不该收的**还在不在**（拿进程表判：一枚卡在它自己输入上的探针离开只有一种可能，就是有人收了它）。
-
-    红了的那一句**点名 pid 与命令行**：查现场的人要看到的是"哪一个活下来了"，不是"有一条判据红了"。
-    """
     problems = []
     named_lines = [line for line in (out or "").splitlines() if line.startswith("[ORPHAN]")]
     this_one = [line for line in named_lines if line.startswith("[ORPHAN] pid %d -- " % pid)]
@@ -562,7 +476,6 @@ def sweep_problems(rc, out, pid, command, assigned, named, collected):
 
 
 def drop_the_collection(repo):
-    """反证：把**收窗口那一步**从那棵假仓库里的 clean.py 拷贝里去掉（改的必须是逐字唯一的那一处）。"""
     path = os.path.join(repo, "mise-tasks", "clean.py")
     with open(path, "r", encoding="utf-8") as handle:
         text = handle.read()
@@ -574,15 +487,8 @@ def drop_the_collection(repo):
 
 
 class CleanOrphanWindowSweepTest(unittest.TestCase):
-    """这一棵树自己的**旧孤儿窗口**（票 16）：四条边界各一条臂 + 一条反证。
-
-    四条边界：只认这一棵树；只认测试形状（`--port 0` 与父进程已死，别的形状一个都不碰）；按身份收
-    （判的是这一趟自己报的账 + 进程表，不赌时间差）；默认（只打计划）同样逐条印出来。外面那条**反证**
-    把"收"从这一份拷贝里去掉，同一个判词必须红并点名活下来的那一个。
-    """
 
     def started(self, tree_root, label, args=("--port", "0"), parent_stays=False):
-        """把一枚探针摆进 tree_root 的 build/ 下并起成孤儿（或缺一个活着的父进程）-> (号, 命令行)。"""
         exe = install_probe(tree_root, label)
         pid, starter, write_fd = start_probe(exe, args, parent_stays)
         self.addCleanup(self.reap, pid, starter, write_fd)
@@ -594,13 +500,11 @@ class CleanOrphanWindowSweepTest(unittest.TestCase):
         return pid, row[3]
 
     def reap(self, pid, starter, write_fd):
-        """这一条臂自己起的东西**自己收**：按身份收那两个号，再关掉那根管子（它一关，卡在上面的进程
-        自己就走），最后等它们真的从进程表里离开（不取时间、不设界）。"""
         for one, what in ((pid, "the probe this case started"),
                           (starter.pid, "the starter this case started")):
             try:
                 process_identity.collect(process_identity.of(one, witness=what))
-            except Exception:                    # noqa: BLE001 —— 收尾不许把一条判据带崩
+            except Exception:                    # noqa: BLE001
                 pass
         try:
             os.close(write_fd)
@@ -612,7 +516,6 @@ class CleanOrphanWindowSweepTest(unittest.TestCase):
         starter.wait()
 
     def judge(self, rc, out, pid, command, named, collected):
-        """一条臂的判词：先判这一趟**自己报的账**（红了立刻红），再等"它真的从进程表里离开"。"""
         problems = sweep_problems(rc, out, pid, command, self.id().split(".")[-1], named, collected)
         self.assertEqual(problems, [], "\n".join(problems))
         if collected:

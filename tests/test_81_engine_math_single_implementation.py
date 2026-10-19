@@ -1,33 +1,4 @@
 #!/usr/bin/env python3
-"""物理的引擎数学只有一处实现（形状判据）。
-
-判什么
-------
-资产里的欧拉朝向 <-> 旋转矩阵这套数学在这个仓库里是**四件不同的量**，每一件都只许有
-**一处**实现，而且那一处必须写明两份实现共享的那个约定（先 Z、再 X、再 Y 作用到向量上，
-也就是 ry * rx * rz）：
-
-  1. 欧拉朝向 -> 旋转矩阵（float/btMatrix3x3 那一份：物理世界建库与 h1 的反推共用）
-  2. 欧拉朝向 -> 旋转矩阵（double 那一份：可行性的量测要 double）
-  3. 旋转矩阵 -> 欧拉角（转置取元素的读法，与 Bullet 的 btMatrixToEulerXYZ 同一个量）
-  4. 四元数 -> 旋转矩阵（double）
-
-为什么判据不是「两份文本必须一样」：1 与 2 是同一件数学的两种精度，对同一组输入的最后
-几位本来就不一样，谁也不许被对方替换（替换会改变产物字节，见票面的字节墙）。所以判据判两件事：
-每一件数学各一处；以及**同一个乘积顺序**——约定漂移与"又抄了一份"一样是坏法，两条都点名 文件:行。
-
-谁在别处再写一份（在第三个文件里重写一遍轴四元数构造、在别处再抄一遍 elem(k) 分解）就红。
-
-红臂（都不动工作树：在真实文件的**内存副本**上做）
------------------------------------------------
-* 往 src/physics/physics_probe_scenes.cpp 里插一份 float 轴四元数构造 + ry*rx*rz -> 点名它那一行；
-* 往 src/physics/physics_driver.h 里插一份 elem(k) 分解 -> 点名它那一行；
-* 把已登记那一处的乘积顺序从 ry*rx*rz 改成 ry*rz*rx -> 点名 src/physics/math.h 的约定行。
-
-扫描器的边界（如实说明）：它判的是这几条**书面形状**。换一套写法（例如用 eval 的
-quat_from_axis_angle + Vec3 轴）能绕过它——那种改动会立刻在字节墙上现形，因为墙比的是产物字节。
-third_party/** 是 vendor（Bullet 自带的 btMatrixToEulerXYZ 只能调用、不能改），不在扫描面上。
-"""
 import os
 import re
 import unittest
@@ -38,8 +9,6 @@ SRC = os.path.join(ROOT, "src")
 
 SOURCE_SUFFIXES = (".cpp", ".h")
 
-# 轴四元数构造：哪一个轴是本体，不是外面的包装。三行合起来才是「欧拉 -> 矩阵」的入口，
-# 但一行就足以说明这里又长了一份实现，所以逐行判、逐行点名。
 AXIS_QUAT = (
     re.compile(r"btQuaternion\(btVector3\(1\.0f, 0\.0f, 0\.0f\)"),
     re.compile(r"btQuaternion\(btVector3\(0\.0f, 1\.0f, 0\.0f\)"),
@@ -88,10 +57,6 @@ FAMILIES = (
 
 
 def strip_comments(text):
-    """注释与字符串字面量的内容都换成空白，但保持行号与引号：
-
-    注释里的例子、以及把这条形状写成字符串的文本都不算实现（判据判的是代码）。
-    """
     out = []
     i, n = 0, len(text)
     while i < n:
@@ -147,7 +112,6 @@ def code_lines(text):
 
 
 def findings(files):
-    """files: [(相对路径, 文本)] -> [(类别, 相对路径, 行号, 说明)]。"""
     found = []
     texts = {}
     for rel, text in files:
@@ -186,7 +150,6 @@ def real_tree():
 
 
 def patched(rel, replace_from, replace_to):
-    """真实文件的**内存副本**：不动工作树。返回 (行号, files)。"""
     text = read(os.path.join(ROOT, rel.replace("/", os.sep)))
     assert replace_from in text, "the anchor of the counter-evidence is not in %s: %r" % (rel, replace_from)
     line = text.count("\n", 0, text.find(replace_from)) + 1

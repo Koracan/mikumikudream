@@ -392,7 +392,6 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
 
 
     def _camera_rows(self, document):
-        """disciplines.md 里那张表 -> {文件名: (类, 相机段单元格, 被挡住段单元格)}。"""
         rows = {}
         for line in document.splitlines():
             if not line.startswith("| assets/fixtures/"):
@@ -403,7 +402,6 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
         return rows
 
     def _documented_violations(self, document):
-        """已知违规清单 -> {文件名: 冻结 sha256}（手抄的那一份，用来与 manifest 对账）。"""
         pattern = re.compile(TICK + "(assets/fixtures/[^" + TICK + "]+)" + TICK
                              + r"\s*—\s*冻结 sha256\s*" + TICK + "([0-9a-f]{64})" + TICK)
         found = {}
@@ -412,7 +410,6 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
         return found
 
     def test_readme_points_at_the_hand_maintained_disciplines_document(self):
-        """README 是**生成的**，纪律与理由不进它：它只留一行指路，正文在 disciplines.md。"""
         readme = read_file_text(os.path.join(COMMITTED, "README.md"))
         self.assertIn("disciplines.md", readme, "the README has to say where the discipline lives")
         for gone in ("分成两个文件", "混装多个待测通道", "模型动作里根本不该有相机帧"):
@@ -420,10 +417,6 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
                              "this sentence is back inside the generated README (it belongs to disciplines.md): " + gone)
 
     def test_disciplines_document_holds_the_discipline_and_matches_the_bytes(self):
-        """disciplines.md 的人工维护面：纪律的句子必须还在，表与清单必须与该份样机的字节一致。
-
-        双向：manifest 里带相机段的每一行都要在表里（少一行红），表里多出一行也红
-        （那一行要么写的是一个不再带相机段的样机，要么是一个不存在的名字）。"""
         document = read_file_text(os.path.join(COMMITTED, "disciplines.md"))
         for fragment in ("模型动作与相机动作", "分成两个文件",
                          "混装多个待测通道，会让「没被读到」伪装成「语义不同」",

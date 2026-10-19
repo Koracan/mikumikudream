@@ -73,7 +73,7 @@ QShader make_hlsl_shader(QShader::Stage stage, const char *source) {
 
 constexpr int kCameraUniformBytes = 256;
 
-}  // namespace
+}
 
 RenderCore::~RenderCore() { release(); }
 
@@ -263,5 +263,5 @@ void RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame) {
     cb->endPass();
 }
 
-}  // namespace gui
-}  // namespace mmdm
+}
+}

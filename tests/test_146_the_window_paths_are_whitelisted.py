@@ -1,26 +1,4 @@
 #!/usr/bin/env python3
-"""窗口这一层还剩哪些直调会话的地方（票 05）：一张具名白名单，外加"那门方言住在界面层"。
-
-这一条判两件事，两件都是同一个问题的可判形式 —— "窗口里还有哪些地方不是走算子、而是直接调会话"。
-
-一、**白名单**。界面层（src/gui）里直调会话对象的每一个调用点都必须落在下面那张表里：一处不多、
-    一处不少；多一处就红，并点名它是哪一份文件的第几行、调的是什么。表里每一条都写着它归哪一类
-    （手势 / 构造 / 宿主面 / 记账），于是"还剩哪些"是读得出来的事实，不是靠人记着的纪律。
-
-    **射程**（这条绿覆盖什么）：会话语义的动作（声明表里 kind=Action 的那十八个名字 —— 它们从那张表
-    读出来，不是这里另抄一份名单）加上白名单自己点名的那些名字（手势、构造、宿主面、记账）。**纯读数**
-    （state / views / meta / selected_pose / gizmo / timeline_session / has_session …）不在射程里：它们
-    不改会话，加一处读数不是一处会话操作。而**新加一条会话操作必须先在那张声明表里有一行**，于是它
-    自动落进这条的射程（这条判据不需要跟着改）。
-
-二、**方言住在界面层**。窗口探针那条 op 串的方言 —— 定义、解析、渲染三样 —— 住 src/gui，会话库里
-    一个字节都不许有它（会话库不认识"窗口怎么被驱动"）。两个方向都判：在旧家（src/session）就红并
-    点名那一份文件；在新家就绿。同一段语法文本的字面量也只许有一个出处（帮助里那段与拒绝尾部那段
-    因此不可能是两份）。
-
-两条都按"同一份判定函数喂坏输入必须红"交付：每条正控（真树 -> 绿）都配一条反证（把坏东西喂进
-那份文本 -> 必须红，并点名它）。空表 / 空扫面也是红 —— 那时这条什么都没判，不是"没问题"。
-"""
 import os
 import re
 import sys
@@ -31,25 +9,16 @@ ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-#   剥注释那件事**只有一处实现**（test_82 那份界面层文本扫描器）：注释里提到一个名字，不等于那里
-#   真的调了它。判据自己用的不是产品事实，所以这里只借那一个函数。
 from test_82_i18n_catalog import strip_comments  # noqa: E402
-#   声明表里"这一行属于哪一类"那一列的**唯一**读法（test_124 的 parse_rows）：这一条不自己读那份源码。
 from test_124_session_actions_are_operators import parse_rows  # noqa: E402
 
-#: 一张表里的四类。类别是这张白名单自己说的话：它回答"这一处为什么还在"。
-#: （票 07 之前还有第五类"反证开关"：界面层故意直调一次会话保存，与那条内置脚本对照。会话操作不在会话
-#: 对象的公共面上之后那一句根本编不过，那条反证搬到了编译期 —— 见 tests/test_148。）
 GESTURE = "gesture"
 CONSTRUCTION = "construction"
 HOST_FACE = "host-face"
 BOOKKEEPING = "bookkeeping"
 
-#: **界面层直调会话的调用点**：(文件, 会话上那个名字) -> (几处, 归哪一类, 为什么它还在)。
-#: 期望值是**这一票的口径**（收口之后应当只剩手势与构造，外加票 06 会归类的那几族），不是被测实现
-#: 自己报的：所以它是手写的，两向对账（多一处 / 少一处都红）。
+# 白名单的期望值是手写的口径（只剩手势与构造两条来源），不是被测实现报的；多一处少一处都红
 WHITELIST = {
-    # ---- 手势：切割线**唯一**的具名例外（spec A）。产物（打键 / IK 接管）已经是算子。----
     ("src/gui/shell.cpp", "mouse_op"): (
         1, GESTURE,
         "视口里按下 / 拖动 / 抬起是**输入**，不是能力：它的产物（打键、IK 接管）本来就是算子",
@@ -58,7 +27,6 @@ WHITELIST = {
         1, GESTURE,
         "视口导航那条输入路（按键 / 拖动 / 滚轮喂给控件，控件再回到这一处）：同样是手势",
     ),
-    # ---- 构造：会话的建立与配置。spec D 把 open_request 划在算子面之外（它不"做"什么，它造）。----
     ("src/gui/timeline_cli.cpp", "open_request"): (
         1, CONSTRUCTION,
         "「会话来源」那份参数组开出一个会话：这是**构造**（spec D），不做算子",
@@ -79,7 +47,6 @@ WHITELIST = {
         1, CONSTRUCTION,
         "把宿主标记与 surface 交给会话（谁在问 / 有没有真窗口）：构造那一半",
     ),
-    # ---- 宿主面（票 06 给它们改名归类）：视图状态、装配与账、播放那一拍。----
     ("src/gui/shell.cpp", "orbit_view"): (1, HOST_FACE, "编辑器相机的轨道旋转：视图状态"),
     ("src/gui/shell.cpp", "pan_view"): (1, HOST_FACE, "编辑器相机的平移：视图状态"),
     ("src/gui/shell.cpp", "zoom_view"): (1, HOST_FACE, "编辑器相机的推拉：视图状态"),
@@ -108,7 +75,6 @@ WHITELIST = {
         3, HOST_FACE,
         "面板显隐（视口 / 时间轴 / 面板一整个）：视图状态，进前端记录，不进会话账",
     ),
-    # ---- 记账：拒绝构造与前端记录那一行（不走算子，也不会走）。----
     ("src/gui/shell.cpp", "note_refusal"): (
         5, BOOKKEEPING,
         "窗口自己那几条拒绝（没有时间轴控件 / 没有视口控件 / 大纲行不存在 / 没有控制台面板）："
@@ -128,16 +94,11 @@ WHITELIST = {
     ),
 }
 
-#: 会话对象在界面层里的两个自称（session_ 是 MainWindow 手里那一份，session 是参数里那一份），
-#: 外加 window.session() 这种链式写法。**只认这几个名字**：别的接收者（TimelinePanel 的
-#: panel->set_frame、OperatorResult 的 out.refuse、MainWindow 自己的 window.viewport_ledger()）
-#: 不是会话对象，它们不在这一条的射程里。
 SESSION_RECEIVER = r"(?:\bsession_?\b|\bsession\(\))"
 CALL = re.compile(SESSION_RECEIVER + r"\s*(?:\.|->)\s*(?P<name>[a-z_][a-z0-9_]*)\s*\(")
 
 
 def gui_files(root=ROOT):
-    """扫面：src/gui 下每一份 *.cpp / *.h（"这一层还剩哪些直调"的那个面）。"""
     found = []
     base_dir = os.path.join(root, "src", "gui")
     for base, _dirs, names in os.walk(base_dir):
@@ -148,7 +109,6 @@ def gui_files(root=ROOT):
 
 
 def read_sources(root=ROOT):
-    """{相对路径: 正文}（src/gui 那一份扫面）。反证臂喂的是动过手脚的那一份，所以它可传。"""
     out = {}
     for rel in gui_files(root):
         with open(os.path.join(root, rel.replace("/", os.sep)), encoding="utf-8", errors="replace") as handle:
@@ -157,22 +117,16 @@ def read_sources(root=ROOT):
 
 
 def session_action_names(rows=None):
-    """声明表里 kind=Action 的那几个名字（那份表的唯一读法：test_124 的 parse_rows）。"""
     rows = parse_rows() if rows is None else rows
     return {row["name"] for row in rows if row["kind"] == "Action"}
 
 
 def candidate_names(whitelist=None):
-    """这条判据的**名字面**：会话动作 ∪ 白名单自己点名的那些名字。"""
     whitelist = WHITELIST if whitelist is None else whitelist
     return session_action_names() | {name for (_rel, name) in whitelist}
 
 
 def direct_session_calls(sources, names=None):
-    """界面层里直调会话对象的调用点 -> {(相对路径, 名字): [(行号, 那一行)]}。
-
-    注释先剥掉：注释里写着 session_.set_frame(…)，不等于那里真的调了它。
-    """
     names = candidate_names() if names is None else names
     found = {}
     for rel, text in sources.items():
@@ -185,12 +139,6 @@ def direct_session_calls(sources, names=None):
 
 
 def whitelist_problems(observed, whitelist=None):
-    """两向对账 + 两个"空"的出口。-> [问题]（空 = 一致）。
-
-    * **observed ⊆ whitelist**：多一处就点名那一处（文件 + 行号 + 调的是什么）；
-    * **whitelist ⊆ observed**：表里那一条代码里已经没有了（陈旧的白名单等于一张空白通行证）；
-    * **空表** / **空扫面**：那时这条判据什么都没判 —— 不是"没问题"。
-    """
     whitelist = WHITELIST if whitelist is None else whitelist
     problems = []
     if not whitelist:
@@ -218,7 +166,6 @@ def whitelist_problems(observed, whitelist=None):
 
 
 def category_census(observed, whitelist=None):
-    """每一类各有几处（判词用：这条绿覆盖的是"还剩哪几类"）。-> {类别: 处数}"""
     whitelist = WHITELIST if whitelist is None else whitelist
     census = {}
     for (rel, name), hits in observed.items():
@@ -228,28 +175,22 @@ def category_census(observed, whitelist=None):
     return census
 
 
-# ============================ 二、那门方言住在界面层 ============================
 
-#: 方言的三样：那一族名字（定义）/ 解析 / 渲染。**哪一样都不许出现在会话库里**，而带着它的那些
-#: 文件必须全部在界面层 —— 于是"这门方言住在哪一层"是逐字节可判的。
 DIALECT_SIGNS = (
     "enum class WindowOpKind",
     "bool parse_window_op(",
     "std::string window_op_grammar()",
 )
-#: 解析与那段文本的**实现**必须与那段文本住在同一份文件里（声明可以住在别的头里：编译器替我们看着）。
 DIALECT_IMPLEMENTATION = (
     "bool parse_window_op(",
     "std::string window_op_grammar() {",
 )
-#: 那段语法文本自己的开头（"文字面只有一处"那条读的就是它）：它只许出现在方言的家里。
 GRAMMAR_TEXT_MARK = "trigger:<action stable name>"
 DIALECT_HOME_PREFIX = "src/gui/"
 OLD_HOME_PREFIX = "src/session/"
 
 
 def src_sources(root=ROOT):
-    """{相对路径: 正文}：src 下每一份 *.cpp / *.h（判"旧家有没有它"要扫整层）。"""
     out = {}
     for base, _dirs, names in os.walk(os.path.join(root, "src")):
         for name in sorted(names):
@@ -262,13 +203,6 @@ def src_sources(root=ROOT):
 
 
 def dialect_problems(sources):
-    """那门方言住对家了吗？-> [问题]（空 = 住对了）。
-
-    * src/session 下**一个字节都不许有**那三样（旧家）；
-    * 带着那三样的文件必须全部在界面层（新家）；
-    * 那段语法文本只有一个出处，而且解析与渲染的**实现**就住在那一份里（帮助里那段与拒绝尾部那段
-      因此不可能是两份）。
-    """
     problems = []
     if not sources:
         problems.append("not one source file was read: this criterion judges nothing")
@@ -303,7 +237,6 @@ def dialect_problems(sources):
 
 
 class TheWindowPathsTest(unittest.TestCase):
-    """界面层里直调会话的那些调用点，一张具名白名单。"""
 
     @classmethod
     def setUpClass(cls):
@@ -314,7 +247,6 @@ class TheWindowPathsTest(unittest.TestCase):
                  category_census(cls.observed)))
 
     def test_the_scan_surface_is_not_empty(self):
-        #   先证明这条判据真的读到了东西（否则下面那句"一处不多"是空转的）。
         self.assertGreaterEqual(len(self.sources), 40,
                                 "only %d gui sources were read: the scan surface moved" % len(self.sources))
         places = sum(len(hits) for hits in self.observed.values())
@@ -323,7 +255,6 @@ class TheWindowPathsTest(unittest.TestCase):
                                 " matches, and this criterion would be green on anything" % places)
 
     def test_the_session_actions_of_the_declaration_table_are_in_range(self):
-        #   名字面里真的带着那张表的那十八行（这条不自己抄一份动作名单）。
         actions = session_action_names()
         self.assertGreaterEqual(len(actions), 18,
                                 "only %d session action(s) were read out of the declaration table" % len(actions))
@@ -335,13 +266,11 @@ class TheWindowPathsTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_whitelist_is_worth_something(self):
-        #   空表 / 空扫面都是红（那时它什么都没判）。
         self.assertTrue(whitelist_problems({}, {}), "an empty whitelist went green")
         self.assertTrue(whitelist_problems({}, WHITELIST), "an empty census over a full whitelist went green")
         self.assertTrue(whitelist_problems(self.observed, {}), "the real census against an empty whitelist went green")
 
     def test_a_new_direct_call_is_red_and_names_that_place(self):
-        """反证：在界面层随便加一处 session_.set_frame(…) ⇒ 红，并点名文件 + 行 + 那个调用。"""
         self.assertEqual(whitelist_problems(self.observed), [], "the control group is red to begin with")
         victim = "src/gui/shell.cpp"
         doctored = dict(self.sources)
@@ -357,7 +286,6 @@ class TheWindowPathsTest(unittest.TestCase):
         self.assertIn("NOT in the whitelist", named, named)
 
     def test_a_stale_whitelist_entry_is_red(self):
-        """反证（另一个方向）：表里点一条代码里已经没有的调用 ⇒ 红（陈旧的白名单等于空白通行证）。"""
         stale = dict(WHITELIST)
         stale[("src/gui/shell.cpp", "redo")] = (1, HOST_FACE, "an entry nobody implements any more")
         problems = whitelist_problems(self.observed, stale)
@@ -365,7 +293,6 @@ class TheWindowPathsTest(unittest.TestCase):
         self.assertIn("redo", "\n".join(problems), "\n".join(problems))
 
     def test_a_count_that_drifted_is_red(self):
-        """反证（第三条）：同一份文件里同一个名字多一处 ⇒ 计数对不上就红（不是只看名字在不在）。"""
         victim = "src/gui/shell.cpp"
         doctored = dict(self.sources)
         doctored[victim] = doctored[victim].replace(
@@ -377,7 +304,6 @@ class TheWindowPathsTest(unittest.TestCase):
 
 
 class TheDialectLivesInTheInterfaceLayerTest(unittest.TestCase):
-    """窗口探针那条 op 串的方言：旧的家里没有它，新的家里三样都在一处。"""
 
     @classmethod
     def setUpClass(cls):
@@ -396,7 +322,6 @@ class TheDialectLivesInTheInterfaceLayerTest(unittest.TestCase):
                         "the dialect lives in %r: it belongs to the interface layer" % self.homes[0])
 
     def test_the_old_home_is_red_and_named(self):
-        """反证（方向一）：把三样搬回会话库 ⇒ 红，并点名那一份文件。"""
         self.assertEqual(dialect_problems(self.sources), [], "the control group is red to begin with")
         victim = "src/session/app_session.cpp"
         doctored = dict(self.sources)
@@ -411,7 +336,6 @@ class TheDialectLivesInTheInterfaceLayerTest(unittest.TestCase):
         self.assertIn(victim, "\n".join(problems), "\n".join(problems))
 
     def test_the_new_home_is_green_in_both_directions(self):
-        """反证（方向二）：把**同一份**文件换一个位置（假装它在会话库里）⇒ 判定必须翻面。"""
         home = self.homes[0]
         alone = {home: self.sources[home]}
         self.assertEqual(dialect_problems(alone), [],
@@ -422,7 +346,6 @@ class TheDialectLivesInTheInterfaceLayerTest(unittest.TestCase):
         self.assertIn("src/session/", "\n".join(problems), "\n".join(problems))
 
     def test_splitting_the_parser_away_from_the_text_is_red(self):
-        """反证（第三条）：语法文本留下、解析搬到另一份 ⇒ 红（解析与渲染一处那条）。"""
         home = self.homes[0]
         doctored = dict(self.sources)
         doctored[home] = self.sources[home].replace("bool parse_window_op(", "bool parse_window_op_elsewhere(", 1)

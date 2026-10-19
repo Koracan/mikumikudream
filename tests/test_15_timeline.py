@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-#   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
 import hashlib
 import json
 import os
@@ -34,8 +33,6 @@ TIME_BASE_INTEGER = "integer-frame-over-integer-fps"
 TIME_BASE_FLOAT = "float-fps"
 FPS = 30
 
-#: 这一帧的**身份**（面板那一行显示的就是它）：几格**数出来**的东西，
-#: 一个字节都不喂给 sha256。
 FRAME_IDENTITY = re.compile(
     r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/sequence:\d+/edit:\d+/bones:\d+/vertices:\d+$")
 
@@ -51,14 +48,10 @@ PANEL_LINE = re.compile(
     r"identity=(?P<identity>\S*) ?$")
 
 
-#: 名义节拍周期（30fps 的一拍）。期望值从**定义**来（1000/30），不从被测代码现读 ——
-#: 整数纳秒那一格是 1e9/30（丢掉的那 1/3 纳秒是定义里的取整），读数是它的毫秒文本。
+# 名义节拍周期是定义：1000/30 毫秒，整数纳秒取 1e9/30（丢掉的那 1/3 纳秒是取整），不从被测代码现读
 NOMINAL_NS = 10 ** 9 // FPS
 NOMINAL_MS_TEXT = "%.4f" % (1000.0 / FPS)
 
-#: 钟自己的日程算术：那三样事实（名义周期 / 它的毫秒文本 / 到点序列）今天由**算子层**的一条小读数
-#: 交出来（`mmdm beat_schedule`：内部算子、纯算式、不需要会话），读的是钟自己那一个纯函数。
-#: 收多少拍、锚在哪一刻是**这条判据**的事实（从前是窗口探针里写死的两个展示格），所以由这里点名。
 BEAT_ORDINALS = 30
 BEAT_ANCHOR_NS = 0
 
@@ -117,10 +110,6 @@ def run_gui(*argv, **kwargs):
 
 
 def run_cli(*argv, **kwargs):
-    """起一次命令行那个程序（mmdm.exe 不链 Qt，所以它一次窗口冷启都不占）。
-
-    注入那一族由调用方点名；不给就从环境里摘掉 —— 一个残留的注入不许悄悄改掉读数。
-    """
     extra = kwargs.pop("env", None) or {}
     if kwargs:
         raise TypeError("run_cli got surplus keyword arguments: %r" % (kwargs,))
@@ -139,8 +128,6 @@ def run_cli(*argv, **kwargs):
 
 
 def timeline_dump(name, *argv, **kwargs):
-    """时间轴那条读数（**算子面**，一例一次命令行进程）：它从前是窗口程序的一条内部入口 ——
-    换的是启动器，不是判据（同一个名字、同一份声明、同一组具名拒绝，产物一个字节不变）。"""
     os.makedirs(TMP, exist_ok=True)
     path = os.path.join(TMP, name + ".json")
     if os.path.isfile(path):
@@ -158,11 +145,6 @@ def timeline_dump(name, *argv, **kwargs):
 
 
 def preroll_profile(blend_steps=20, hold_steps=200):
-    """仓库那份 profile 的副本，只把预滚两段覆写成 (20, 200)。
-
-    长度取值的实测理由在 tests/test_73_mode2_angular_guard.py 的文件头：保持段必须长到让尾巴链
-    真的停下来。这一票不改 profile 默认值，所以窗口这条路要用一份变体文件把预滚打开。
-    """
     with open(os.path.join(ROOT, "profiles", "stable.json"), encoding="utf-8") as handle:
         document = json.load(handle)
     document["preroll"] = {"blend_steps": blend_steps, "hold_steps": hold_steps}
@@ -192,11 +174,6 @@ def panel_states(text):
 
 
 def beat_period_problems(state, expected=NOMINAL_MS_TEXT):
-    """面板那一格 interval_ms 报的是不是**名义节拍周期**（1000/30 毫秒）。空 = 一致。
-
-    它判的是**两个数**：名义节拍周期（一拍的**定义**）与交给定时器的那个整毫秒剩余时间
-    （日程上的余数，四舍五入过）。把后者当契约读，这一格就从定义变成了实现细节。
-    """
     reported = state.get("interval_ms")
     if reported == expected:
         return []
@@ -205,8 +182,6 @@ def beat_period_problems(state, expected=NOMINAL_MS_TEXT):
             % (reported, expected, FPS)]
 
 
-#: 读那条小读数的那一段脚本：一次 `mmdm -b --python`（**不起窗口**），把答案的 data 那一半原样印出来。
-#: 这条判据从前的读者是窗口探针的两行 [BEAT]（那两行还在，是给读探针的人看的；判据不再读它）。
 BEAT_SCRIPT = """
 import json
 import mmdm
@@ -217,12 +192,6 @@ print("BEAT " + json.dumps(answer["data"], sort_keys=True))
 
 
 def parse_beat_schedule(anchor_ns=BEAT_ANCHOR_NS, ordinals=BEAT_ORDINALS):
-    """钟的日程算术那三样事实 -> (head, dues, problems)。缺了哪一半都点名。
-
-    它读的是**算子面**（`mmdm beat_schedule`），所以判这张日程不需要窗口、也不需要会话。
-    head 的键与从前探针那两行同名同义（nominal_ns / interval_ms / ordinals / anchor_ns）：
-    换的是**读者**，判的那几个数与判定函数一个字节都没动。
-    """
     os.makedirs(TMP, exist_ok=True)
     script = os.path.join(TMP, "beat-schedule-%d-%d.py" % (anchor_ns, ordinals))
     with open(script, "w", encoding="utf-8", newline="\n") as handle:
@@ -251,13 +220,7 @@ def parse_beat_schedule(anchor_ns=BEAT_ANCHOR_NS, ordinals=BEAT_ORDINALS):
 
 
 def accumulated_and_rounded_schedule(nominal_ns, ordinals, anchor_ns=0):
-    """「逐拍累加 floor(1e9/30) + 每拍把到点时刻四舍五入成整毫秒」那一版日程交出来的到点时刻。
-
-    它就是被否决的那一族（状态量日程 / 固定 33 ms）：拍周期逐拍累加、每一拍再把累积值取整成整毫秒，
-    取整误差于是攒成一个系统项。这里算的是**反证臂**要喂给 beat_schedule_problems 的值 ——
-    被测实现今天走的不是这条算式（它由拍号直接乘出来）。
-    """
-    step = nominal_ns                  # floor(1e9/30)：一拍攒多少纳秒
+    step = nominal_ns
     millisecond = 10 ** 6
     dues = []
     accumulated = anchor_ns
@@ -269,11 +232,6 @@ def accumulated_and_rounded_schedule(nominal_ns, ordinals, anchor_ns=0):
 
 
 def beat_schedule_problems(nominal_ns, anchor_ns, ordinals, dues):
-    """「拍号 -> 到点时刻」的算术：due(k) = 锚 + k x 名义节拍周期。空 = 一致。
-
-    两个数各钉一半：相邻到点时刻之差都是**一整格名义周期**，而且前 N 个间隔之和恰好 = N x 名义节拍周期
-    （"逐拍累加 + 每拍取整"那版日程在这里会偏）。
-    """
     problems = []
     if len(dues) != ordinals + 1:
         problems.append("the schedule carries %d due(s) for the ordinals 0..%d" % (len(dues), ordinals))
@@ -349,8 +307,6 @@ class TimelineDumpTest(unittest.TestCase):
         proc_none, none = timeline_dump("start-frame-none", "--scrub", "0,1", "--profile", "none")
         self.assertEqual(proc_stable.returncode, 0, text_of(proc_stable))
         self.assertEqual(proc_none.returncode, 0, text_of(proc_none))
-        # 新契约：起始帧不再是例外，它推进 N 个子步，所以它的输出与纯 FK/IK 那份**不同**
-        # （实测 digest 73fefd7f… vs b45d6bf2…）。
         self.assertTrue(stable["requests"][0]["physics_advanced"],
                         "the start frame advances a substep too: physics_advanced has to be true")
         self.assertNotEqual(stable["requests"][0]["frames"],
@@ -366,8 +322,6 @@ class TimelineDumpTest(unittest.TestCase):
         proc_b, from_three = timeline_dump("start3", "--start", "3", "--scrub", "3")
         self.assertEqual(proc_a.returncode, 0, text_of(proc_a))
         self.assertEqual(proc_b.returncode, 0, text_of(proc_b))
-        # 新契约：起始帧照常推进 N 个子步（physics_advanced 为真），但起始帧仍然被**显式钉住** ——
-        # 两个 --start 在帧 3 上的字节必须不同（否则它就是在用隐式的 0），实测 40a8fba9… vs 6861603b…。
         self.assertTrue(from_three["requests"][0]["physics_advanced"],
                         "frame 3 of --start 3 is the start frame and it advances N substeps as usual")
         self.assertNotEqual(from_zero["requests"][0]["frames"]["digest"],
@@ -384,9 +338,7 @@ class TimelineDumpTest(unittest.TestCase):
                            "--profile", "stable", "--substeps", "2", "--output", bones_path,
                            "--vertices", verts_path)
         self.assertEqual(proc_cli.returncode, 0, text_of(proc_cli))
-        # parse_int=float：JSON 里的 "-0" 被默认解析成整数 0（负零的符号丢掉），而两侧的摘要都是按
-        # **float32 位**算的 —— 物理写回的矩阵里有 -0.0，读成整数再转 float 就把它变成 +0.0，于是同一份
-        # 数据会被误判成不同。走 float("-0") = -0.0 才与摘要的口径一致（数值不变，只有符号保住）。
+        # json 的 -0 默认解析成整数 0（符号丢掉），而摘要按 float32 位算：物理写回的 -0.0 会变成 +0.0 而误判成不同
         def load_jsonl(path):
             with open(path, encoding="utf-8") as handle:
                 return [json.loads(line, parse_int=float) for line in handle]
@@ -475,14 +427,6 @@ class ScrubInvarianceTest(unittest.TestCase):
         self.assertEqual(digest_map(revisit), digest_map(revisit_off))
 
     def test_the_preroll_is_replayed_from_every_path(self):
-        """预滚是世界种子的一部分 ：顺序播放 / 直接跳转 / 往回擦 / 关掉帧缓存，四条路的同一帧逐位相同。
-
-        窗口这条路上没有 --preroll 开关：**会话的那份 profile 就是开关**（窗口里用的那份 = 导出的那份）。
-        重锚（预滚默认落地）：这四条路原来走一份写着 20 + 200 的 profile 变体，因为那时仓库那份还是
-        0 + 0；现在仓库那份带的就是交付默认值，所以这四条路**一个 --profile 都不给**，跑的是默认会话，
-        判的正是「默认预滚在每一次重放里都被原样重跑」。世界从建模静置态起跑、缓动到起始帧的姿态再
-        保持一段，这段初始化少跑一步，回溯与跳转就会得到另一个世界。
-        """
         profile = "profiles/stable.json (the default, no override)"
         target = 8
         proc_play, play = timeline_dump("preroll-play", "--play", "0-%d" % target)
@@ -503,11 +447,6 @@ class ScrubInvarianceTest(unittest.TestCase):
         back_request = [s for s in back["requests"] if s["frame"] == target][-1]
         self.assertTrue(back_request["rewound"], "scrubbing back did not make the physics world rewind and rebuild (world-rewound)")
         self.assertGreaterEqual(back["rewinds"], 1)
-        # 反证：预滚真的进到窗口里了 —— 第 0 帧必须与**预滚关闭**那一跑不同。
-        # 重锚（预滚默认落地）：这里原来拿"仓库那份 profile"当关闭臂，因为那份带的正是 0 + 0；现在仓库
-        # 那份带的是交付默认值（混合 20 + 保持 200），于是关闭值只能走一份**写着 0 + 0 的 profile**。
-        # 这是关闭预滚仍然可达的那条路（另一条是 --preroll 0,0；窗口这条路上只有 profile 一个开关，
-        # 见上面那段），判的量、帧号与比较方式一个字都没动。
         proc_plain, plain = timeline_dump("preroll-plain", "--profile", preroll_profile(0, 0),
                                           "--scrub", "0")
         self.assertEqual(proc_plain.returncode, 0, text_of(proc_plain))
@@ -586,8 +525,6 @@ class TimeBaseTest(unittest.TestCase):
 
 class EditDataTest(unittest.TestCase):
     def test_scrub_writes_no_edit_data(self):
-        #   那两份摘要由这一族**点名**求（dump 就是那次点名）：装载不再顺手算一遍，所以基准值是
-        #   这一跑自己在这些请求前后各求一次得来的，不是别处塞进来的一格。
         proc, data = timeline_dump("edit-clean", "--scrub", "0,1,2,3,2,1,0")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertTrue(data["edit_unchanged"])
@@ -598,8 +535,6 @@ class EditDataTest(unittest.TestCase):
         self.assertEqual(data["edit_records_before"], 0)
         self.assertEqual(data["edit_records_after"], 0)
         self.assertFalse(any(s["wrote_edit"] for s in data["requests"]))
-        #   每一格的身份必须说同一件事：这些字节属于同一份编辑数据（同一个会话序号 + 同一个编辑版本号），
-        #   各自的帧号不同正是它该不同的那一部分。
         versions = set()
         for sample in data["requests"]:
             identity = sample["edit_identity"]
@@ -620,10 +555,6 @@ class EditDataTest(unittest.TestCase):
         self.assertEqual(data["edit_records_after"], 0)
 
     def test_write_edit_injection_is_caught(self):
-        #   这一条括号里同时读两件事："擦洗写了编辑数据"与"囊缓存只是加速器那条
-        #   **具名检查**的反证"。后者靠重访同一帧（帧 2 第一次评估时那条
-        #   注入往动作里写了一个键 ⇒ 5 之后再回到 2 时算出来的字节已经不是第一次
-        #   那一份）；帧缓存必须关掉，不然第二次读到的是缓存里那份、无人重算。
         proc, data = timeline_dump("edit-inject", "--scrub", "0,1,2,3,2", "--no-frame-cache",
                                    env={"MMDM_TIMELINE_WRITE_EDIT": "2"})
         self.assertEqual(proc.returncode, 1, "the scrub wrote edit data and did not go red: %s" % text_of(proc))
@@ -640,10 +571,6 @@ class EditDataTest(unittest.TestCase):
         wrote = [s for s in data["requests"] if s["wrote_edit"]]
         self.assertEqual([s["frame"] for s in wrote], [2])
         self.assertIn("edit data", text_of(proc))
-        #   同一个括号里第二件事：那条**具名检查**的反证。
-        #   "回擦到任意帧 == 从起始帧连续跑到该帧"要抓的正是**同一帧号、
-        #   不同字节**这个形状（绿臂在 ScrubInvarianceTest 里：同一括号、没有注入）；
-        #   它只在**点名**的读数上跑，所以这里的红就是它真的在跑的证据。
         self.assertTrue(any(s["frame_mismatch"] for s in data["requests"]),
                         "not one request reports frame_mismatch although frame 2 came out different"
                         " the second time: %s" % text_of(proc))
@@ -723,7 +650,6 @@ class CliDisciplineTest(unittest.TestCase):
             self.assertEqual(proc.returncode, 2, "--scrub %r should be rc=2: %s" % (value, text_of(proc)))
 
     def test_dump_without_model_is_refused(self):
-        #   拒绝 = rc 2（不是「跑完了但判定否」）：少一个必需来源时什么都没做。
         proc = run_cli("timeline_dump", "--output", os.path.join(TMP, "nomodel.json"), "--motion", MOTION)
         self.assertEqual(proc.returncode, 2, text_of(proc))
         self.assertIn("--model", text_of(proc))
@@ -738,8 +664,6 @@ class CliDisciplineTest(unittest.TestCase):
         self.assertIn("--substeps", text_of(proc))
 
     def test_one_entry_takes_one_shape_and_nothing_else(self):
-        #   「三选一」不再是手抄的模式清单：敲了哪个入口就是哪个形态，而另一个形态的参数 / 别的族的
-        #   参数在它这里一律**点名拒绝**（rc=2），绝不静默忽略。
         proc = run_cli("timeline_dump", "--output", os.path.join(TMP, "mix.json"), "--model", MODEL,
                        "timeline_probe")
         self.assertEqual(proc.returncode, 2, text_of(proc))
@@ -748,9 +672,6 @@ class CliDisciplineTest(unittest.TestCase):
                        "--viewport-dump", os.path.join(TMP, "vp.json"))
         self.assertEqual(proc.returncode, 2, text_of(proc))
         self.assertIn("--viewport-dump", text_of(proc))
-        #   这一族当年最刺眼的那条命令行（逐字抄在这里）：时间轴自己的参数被别的族抢走解析，于是被判成
-        #   「未知参数：--timeline-dump」。今天它两头都变了：时间轴是入口，旧拼写**不再是 flag**，
-        #   所以这一行以 rc=2 结束并点名 --timeline-dump —— 结论不再由「哪个族先抢到解析」决定。
         disease = os.path.join(TMP, "vp-disease.json")
         if os.path.isfile(disease):
             os.remove(disease)
@@ -764,7 +685,6 @@ class CliDisciplineTest(unittest.TestCase):
                        "--viewport-size", "800x600")
         self.assertEqual(proc.returncode, 2, text_of(proc))
         self.assertIn("--viewport-size", text_of(proc))
-        #   探针那条路不收 --play（它自己的播放脚本是固定的），真窗口那条路两样都不收。
         probe_play = run_gui("timeline_probe", "--model", MODEL, "--play", "0-2")
         self.assertEqual(probe_play.returncode, 2, text_of(probe_play))
         self.assertIn("--play", text_of(probe_play))
@@ -778,7 +698,6 @@ class CliDisciplineTest(unittest.TestCase):
         proc = run_cli("timeline_dump", "--output", os.path.join(TMP, "un.json"), "--model", MODEL, "--timeline-fps", "60")
         self.assertEqual(proc.returncode, 2, text_of(proc))
         self.assertIn("--timeline-fps", text_of(proc))
-        #   旧拼写**删掉了**（不是「也还认」）：它现在连 flag 都不是，点名拒绝、rc=2。
         for old in ("--no-frame-cache", "--timeline-dump", "--timeline-scrub", "--timeline-play",
                     "--project-load", "--camera-aspect"):
             gone = run_gui(old, "1")
@@ -810,14 +729,10 @@ class TimelineWidgetProbeTest(unittest.TestCase):
         self.assertEqual((states[7]["frame"], states[7]["playing"]), ("7", "0"))
         self.assertEqual(states[8]["frame"], "7")
         self.assertEqual(states[9]["frame"], "5")
-        #   钟那三个数里的一格：面板报的必须是**名义节拍周期**（1000/30 = 33.3333），不是
-        #   "交给定时器的那个整毫秒间隔"（33 —— 那是日程上的剩余时间，四舍五入过）。期望值来自
-        #   名义周期的定义，不从被测代码现读。
         problems = []
         for state in states:
             problems.extend(beat_period_problems(state))
         self.assertEqual(problems, [], "\n".join(problems))
-        #   反证臂：喂"定时器那个整毫秒间隔"那一版（33）必须红，而且要点名它判的是哪两个数。
         as_the_timer_interval = dict(states[0], interval_ms="33")
         problems = beat_period_problems(as_the_timer_interval)
         self.assertTrue(problems, "a panel that reports the timer's whole-millisecond interval (33) instead of"
@@ -830,9 +745,6 @@ class TimelineWidgetProbeTest(unittest.TestCase):
             self.assertEqual(state["end"], "40")
             self.assertEqual(state["edit_records"], "0", "the widget is read-only for the session: the edit record has to stay 0")
             self.assertEqual(state["has_session"], "1")
-            #   面板那一行显示的是这一帧的**身份**（帧号 + 起始帧 + 预览态 +
-            #   会话侧序号 + 编辑版本号 + 条数），不是内容摘要 —— 形状逐格判，
-            #   不然"它一直是同一个非空串"也是绿的。
             self.assertRegex(state["identity"], FRAME_IDENTITY, state["identity"])
         self.assertEqual(states[0]["time"], "5/30")
         self.assertEqual(float(states[0]["seconds"]), 5 / FPS)
@@ -847,21 +759,12 @@ class TimelineWidgetProbeTest(unittest.TestCase):
         self.assertEqual(states[4]["frame"], "40")
 
     def test_probe_without_session_still_has_the_widget(self):
-        #   这一次起窗口读的是**那几格活控件读数**（按 objectName 找得到那个控件、它自报没有会话）：
-        #   那是界面层的事实，只有那一跑给得出。钟自己的日程算术不在这儿 —— 它读的是算子层的那条
-        #   小读数（见下面那条用例），所以这一趟窗口不为它付钱。
         proc = run_gui("timeline_probe")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertIn("[OK]   mmdm_timeline [", text_of(proc))
         self.assertEqual(panel_states(text_of(proc))[0]["has_session"], "0")
 
     def test_the_beat_schedule_is_read_without_a_window(self):
-        """钟的日程算术：名义周期、它的毫秒文本、到点序列 —— 三样事实都从**算子层**那一条小读数来。
-
-        从前这三样由窗口探针印两行 [BEAT]，于是判它们得起一个 mmdm_gui 进程。现在读的是
-        `mmdm beat_schedule`（内部算子、纯算式、不需要会话）：本条用例一个窗口都不起，
-        而它判的那几个数（NOMINAL_NS / NOMINAL_MS_TEXT / 每一格名义周期）与判定函数一个字都没动。
-        """
         head, dues, problems = parse_beat_schedule()
         self.assertEqual(problems, [], "\n".join(problems))
         self.assertEqual(int(head["nominal_ns"]), NOMINAL_NS,
@@ -873,9 +776,6 @@ class TimelineWidgetProbeTest(unittest.TestCase):
         nominal_ns = int(head["nominal_ns"])
         problems = beat_schedule_problems(nominal_ns, int(head["anchor_ns"]), int(head["ordinals"]), dues)
         self.assertEqual(problems, [], "\n".join(problems))
-        #   反证臂：把日程换成"逐拍累加 floor(1e9/30) + 每拍四舍五入成整毫秒"那一版的值（ADR-0040
-        #   §被否决的里那一族），这条判据必须红，而且要点名它判的是哪两个数 —— 相邻到点时刻之差
-        #   对**一整格名义周期**（33000000 对 33333333），以及前 N 个间隔之和对 N x 名义周期。
         accumulated = accumulated_and_rounded_schedule(nominal_ns, int(head["ordinals"]))
         broken = beat_schedule_problems(nominal_ns, 0, int(head["ordinals"]), accumulated)
         self.assertTrue(broken, "a schedule built by accumulating whole milliseconds is still judged as fine")

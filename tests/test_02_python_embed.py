@@ -18,7 +18,6 @@ import portable_support as support   # noqa: E402
 import python_embed                  # noqa: E402
 import verify_python_pin as pin      # noqa: E402
 
-#: 反证用的「另一个系列」：3.13 是真实存在的邻居 ABI（python313.dll），最有分辨力。
 WRONG_SERIES = "3.13" if pin.PIN_SERIES != "3.13" else "3.12"
 
 
@@ -29,8 +28,6 @@ def run(argv):
 
 class ThePinnedArchiveTest(unittest.TestCase):
     def test_the_pin_is_a_series_and_the_shipped_archive_is_a_fact(self):
-        # 两件事分开判：**兼容性 pin = 系列**（唯一来源 tools/verify_python_pin.py），
-        # **我们随附的是哪一份 = 事实**（SHIPPED_VERSION + 哈希）。
         self.assertEqual(python_embed.SERIES, pin.PIN_SERIES)
         self.assertEqual(python_embed.abi(), pin.PIN_SERIES,
                          "the ABI in the file name is **derived** (from the pinned series), not a second literal that can drift")
@@ -111,11 +108,9 @@ class TheLayoutRuleTest(unittest.TestCase):
         self.assertEqual(rc, 0, blob)
         self.assertIn(python_embed.SHIPPED_VERSION, blob,
                       "the green line has to print the **full version** it claims (that is a fact)")
-        # ① 同一系列里的另一个 patch ⇒ **放行**（patch 是事实，不是判据）
         rc, lines = python_embed.check_extracted_version(stage, pin.PIN_SERIES + ".5")
         self.assertEqual(rc, 0, "another patch of the same series has to be let through (that is a fact, not a judgement):\n"
                          + "\n".join(lines))
-        # ② 换系列 ⇒ 红，且同时点名 DLL 自称的完整版本、期望的系列、pin 的系列与随附的那一份
         rc, lines = python_embed.check_extracted_version(stage, WRONG_SERIES)
         blob = "\n".join(lines)
         self.assertEqual(rc, 1, blob)

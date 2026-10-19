@@ -1,13 +1,3 @@
-//   界面层那一层的 Python 出口（`mmdm_gui`）：这一层自己的入口住在这里，不在算子层那个模块里。
-//
-//   这是"两层各自有出口"的界面层那一半：算子层那些入口（execute_operator / invoke_operator）住在
-//   算子层那一侧，而"问一句 / 要一个路径"这类**窗口自己的事**住在这里。于是算子层的出口不依赖窗口
-//   那一层：没有窗口的前端里这个模块在 import 期就具名拒绝，而那一句判词住在算子层那一侧（它是
-//   "这个前端没有这一层"唯一的那处出处）。
-//
-//   能力以**模块入口**的形式给出（不是往脚本命名空间里塞回调，也不是当参数传）：一条内置脚本
-//   `import mmdm_gui` 之后就调它。答复由**驱动方**喂（那一条答案队列，与窗口点对话框那条路同一个
-//   来源）—— 这一层自己不去点对话框，也不猜一个默认答案；没有答复就是一次具名拒绝（什么都没做）。
 #include "cli/embedded_python.h"
 
 #include <Python.h>
@@ -19,9 +9,6 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-//   mmdm.ContextRefusedError：**同一个类对象**，不是这里的第二份定义。于是两个出口给出的拒绝是
-//   同一族（脚本 `except mmdm.ContextRefusedError` 接得住界面层这里的拒绝），而且那个名字全仓
-//   仍然只写了一次。
 PyObject* g_context_refused = nullptr;
 
 const char kModuleDoc[] =
@@ -39,13 +26,6 @@ const char kModuleDoc[] =
     "This module exists only where the window layer does: in a front end with no window layer\n"
     "the import itself fails by name (\"this front end has no window layer\").";
 
-//   * 这一层**有**出口这件事由这一侧声明：登记之后算子层那一侧才说得出来这个前端有第二层。命令行
-//     那个程序里没有人登记（它不链这一层）⇒ 那个前端里 `import mmdm_gui` 是那一次具名拒绝，
-//     机读出口里那一块整个缺席。
-//   * 登记的是**实现**（初始化函数与那两张声明表）：名字只有算子层那一处（没有那一层的前端照样要
-//     说得出来它叫什么），所以这里不摆第二个名字字面量。
-//   * 表里的那一行拒绝是从算子层那张表里**取**的（按状态），不是抄一个类名：两个出口给的拒绝族
-//     因此不可能漂成两族。
 const std::vector<PythonEntryDecl>& ui_entries()
 {
     static const std::vector<PythonEntryDecl> table = {
@@ -64,25 +44,21 @@ const std::vector<PythonRefusalDecl>& ui_refusals()
     return table;
 }
 
-//   一段答复要原样打出来的那几行（谁在问、答复从哪来、取了第几个）：走**这一次执行的**标准输出
-//   （执行器把 sys.stdout 换成"写穿 + 记账"的那一个），于是控制台面板、脚本入口与控制端口
-//   都看得到同一份文本。
 void write_report(const std::vector<std::string>& lines)
 {
     if (lines.empty()) return;
-    PyObject* stream = PySys_GetObject("stdout");   // 借用引用
+    PyObject* stream = PySys_GetObject("stdout");
     if (stream == nullptr || stream == Py_None) return;
     for (const std::string& line : lines) {
         PyObject* written = PyObject_CallMethod(stream, "write", "s", (line + "\n").c_str());
         if (written == nullptr) {
-            PyErr_Clear();   // 报告打不出去不该把这一条答复变成别的东西
+            PyErr_Clear();
             return;
         }
         Py_DECREF(written);
     }
 }
 
-//   答复 -> 交回脚本的那一格：拒绝（什么都没做）抛那一族的拒绝类，答复是一个字符串。
 PyObject* deliver(const mmdm::UiAskAnswer& answer)
 {
     write_report(answer.report);
@@ -93,15 +69,13 @@ PyObject* deliver(const mmdm::UiAskAnswer& answer)
     return PyUnicode_FromString(answer.answer.c_str());
 }
 
-//   这一次执行绑的那个前端（没有绑定 = 这一次执行没有窗口那一层可借）。这与"缺窗口"是**同一件事**，
-//   所以句子问那唯一一份判词，不在这一侧另写一句。
 PyObject* refuse_without_a_window_layer(const char* entry)
 {
     PyErr_SetString(g_context_refused, mmdm::no_window_refusal(entry).c_str());
     return nullptr;
 }
 
-PyObject* py_ask_choice(PyObject* /*self*/, PyObject* args)
+PyObject* py_ask_choice(PyObject* , PyObject* args)
 {
     PyObject* question = nullptr;
     PyObject* options = nullptr;
@@ -140,7 +114,6 @@ PyObject* py_ask_choice(PyObject* /*self*/, PyObject* args)
     Py_DECREF(iterator);
     if (PyErr_Occurred() != nullptr) return nullptr;
     if (answers.empty()) {
-        //   一个答案都不收的问题没有答案可给：这不是"随便挑一个"，是一条说清了的拒绝。
         PyErr_SetString(PyExc_ValueError,
                         "ask_choice(question, options): options is empty, so this question cannot be "
                         "answered; name the answers it takes");
@@ -151,7 +124,7 @@ PyObject* py_ask_choice(PyObject* /*self*/, PyObject* args)
     return deliver(binding->ask_choice(asked, answers));
 }
 
-PyObject* py_ask_path(PyObject* /*self*/, PyObject* args)
+PyObject* py_ask_path(PyObject* , PyObject* args)
 {
     PyObject* kind = nullptr;
     if (!PyArg_UnpackTuple(args, "ask_path", 1, 1, &kind)) return nullptr;
@@ -176,7 +149,7 @@ PyMethodDef kMethods[] = {
 
 PyModuleDef kModuleDef = {
     PyModuleDef_HEAD_INIT,
-    mmdm::ui_python_module_name(),   // 名字只有算子层那一处（没有窗口的前端也要说得出来它叫什么）
+    mmdm::ui_python_module_name(),
     kModuleDoc,
     -1,
     kMethods,
@@ -186,11 +159,8 @@ PyModuleDef kModuleDef = {
     nullptr,
 };
 
-}  // namespace
+}
 
-//   这个出口**依赖算子层**：拒绝那一族的类住在那一边（名字与判词都只有一处），这里拿到的是同一个
-//   类对象，并把它也挂在自己身上 —— 于是 mmdm_gui.ContextRefusedError is mmdm.ContextRefusedError，
-//   脚本接一个 except 就能接住两个出口给的同一种拒绝。
 PyObject* PyInit_mmdm_gui()
 {
     PyObject* operators = PyImport_ImportModule(mmdm::python_module_name());
@@ -204,7 +174,7 @@ PyObject* PyInit_mmdm_gui()
         Py_DECREF(refused);
         return nullptr;
     }
-    g_context_refused = refused;   // 这一份由模块持有（下面交给它），进程里一直活着
+    g_context_refused = refused;
     if (PyModule_AddObject(module, refused_name.c_str(), refused) != 0) {
         Py_DECREF(refused);
         Py_DECREF(module);
@@ -216,8 +186,6 @@ PyObject* PyInit_mmdm_gui()
 
 namespace {
 
-//   这一层有出口这件事在**静态初始化**期登记：机读出口在窗口那个程序里只读注册表与这两张表
-//   （它不建窗口、也不起解释器），所以登记不能挂在"窗口建起来"那一刻上。
 struct RegisterUiPythonModule {
     RegisterUiPythonModule()
     {
@@ -227,7 +195,7 @@ struct RegisterUiPythonModule {
 
 RegisterUiPythonModule g_registration;
 
-}  // namespace
+}
 
-}  // namespace gui
-}  // namespace mmdm
+}
+}
