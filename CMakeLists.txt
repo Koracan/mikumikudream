@@ -55,6 +55,10 @@ add_subdirectory(src/operators)
 # 而它自己只链算子层那一侧那几个库（见 src/session/CMakeLists.txt）。
 add_subdirectory(src/session)
 
+#  渲染那一侧：render_frame 那一条算子（无头那一路）与渲染器表的读者。它依赖会话（装配）与 cpu_render，
+#  所以排在会话之后；排在组合根之前 —— 组合根要引它的清单，把它的算子一起装上。
+add_subdirectory(src/render)
+
 # 组合根（一张模块表 + 一个安装入口）：它链上面每一个模块，所以必须在它们之后加进来；而它**不**进
 # MMDM_MODULE_LIBS —— 那条列表是"产品模块"，实现库一条边都不许指向这张表。两个程序与两个器械照自己的
 # 链接行显式链它（见各自那一份）。

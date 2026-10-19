@@ -44,6 +44,21 @@ WINDOW_COLD_START_BUDGETS = {
         " (timeline_dump / viewport_dump / gizmo_dump) are operators of the command line program now: they cost this"
         " row no window at all, and their own parameter tables are read there"),
     "test_88_viewport_entries": (17, "the entry points of the viewport family: the pixel and RHI readings (viewport_render's PNG, rhi_probe's backend) and those two entries' own --help renders. 17 is what the worker's own counter reads: the data-path reading (viewport_dump) is an operator of the command line program, so its parameter table, its named refusals and the bytes it writes are all read there and cost no window"),
+    "test_150_the_view_state_names_are_operators": (3, "the view state as operators: THREE launches of"
+        " that program, and no two of them can share one - one machine-readable exit (the operator tables,"
+        " which is the only place set_language can be read from) and TWO offscreen windows. ONE carries the"
+        " arms that are refused: the same request answered on the port path and on the python export path"
+        " inside that one process, because 'the same code and the same sentence' needs both paths of the"
+        " same session. ONE carries the three things really done (a camera move, a panel toggle twice, a"
+        " language switch) together with the undo stack / save point / project file readings around them:" 
+        " that session has to be loaded and saved first, and the readings are that session's own cells"
+        " before and after"),
+    "test_147_the_capability_list_names_operators": (1, "the capability list: ONE launch of the window"
+        " program's machine-readable exit (mmdm_gui --api-json). It builds no window, but it is one start of"
+        " that exe, and it is the only place the names that live in the interface layer can be read from"
+        " (set_language): the operator table is a link-time fact, so the two exits have to be read in their"
+        " own processes. Everything else this module reads is the command line program's exit, which starts"
+        " no window at all"),
     "test_124_session_actions_are_operators": (3, "the session actions as operators: one window for the script entry (the mmdm module builds the interaction context out of that session binding), one offscreen control port that answers run_operator for a session action, refuses the two window actions by name, and answers the execute path, and one machine-readable exit of that same window program: which operators that version has is a link-time fact, so the window version's own operator table is only readable inside it, and this criterion compares it with the command line one operator by operator (ticket 02 moved the window actions out of the session declaration table and into that layer's own list)"),
     "test_126_the_account_and_the_front_end_record": (3, "the two accounts: ONE window probe drives a string of"
         " ops (the session-semantic triggers, the window's own ones, and one refused one) and reads each op's"
@@ -332,6 +347,11 @@ WINDOW_COLD_START_BUDGETS = {
         " motion) and writes the window as a PNG, so every pixel reading of this module is that one run's."
         " The other three criteria are the assembly's own reading (viewport_dump), an operator of the"
         " command line program, which starts no window at all"),
+    "test_152_one_command_one_png": (1, "the two-arm reading: ONE window writes the whole window as a PNG"
+        " (window_probe, two ops), and that single picture is the second arm the model's own size is compared"
+        " against. Every other criterion of this module - the one command's own picture, the same command"
+        " twice, the two refusals, the grid, the background's commonest colour and the assembly's own report"
+        " (viewport_dump) - is an operator of the command line program, which starts no window at all"),
     "test_122_the_beat_clock_keeps_its_schedule": (1, "the beat clock after the window thread was held: ONE"
         " **real-display** control port carries **both** tiers (3 s and 6 s) -- the thing that holds the window"
         " thread is a script run on that window's own thread (a run_script with a time.sleep in it, the same"
@@ -441,6 +461,12 @@ WINDOW_HOST_REASONS = {
     "test_118_the_packaged_texts_say_which_copy": "[packaged-artifact] the three texts it judges are the ones the packager renders from the **window program's** machine-readable exit (tools/pack_portable.py's packaged_api_exit); every reading is those rendered bytes against that exit and against the closed set it declares -- so the launch behind them is the program whose exit ships with the package. The examples and the control host of this module are mmdm.exe runs and cost this row no window",
     "test_119_nothing_replays_unless_named_in_real_time": "[window-run] what it judges is the shape of the answer itself: every command of the small script is one request and the phase bracket is taken around exactly that request (ONE REQUEST PER COMMAND) - and that answer is only obtainable in the window run",
     "test_121_the_digest_operator": "[window-run] two launches: one offscreen window of that program whose whole string is run_script requests, and one window probe that runs the console face on its own session - the two faces cannot be one process, and each criterion reads its own launch's answers. The frame digest's own reading is an operator of the command line program and costs this row no window",
+    "test_152_one_command_one_png": "[window-run] what needs a window is one of the two arms of a"
+        " difference: the window program's probe writes the whole window as a PNG, and that picture is where"
+        " the model's own size is read to compare it with the same model in the one command's frame (a host"
+        " with no window writes no picture at all). The other arm and every other criterion of this module are"
+        " the command line program's own runs - the operator and the assembly's report - and cost this row no"
+        " window",
     "test_149_material_colours_in_the_vertex_stream": "[window-run] the one reading that needs a window is"
         " the picture itself: the window program's probe opens the two-material fixture and writes that"
         " window as a PNG, and the criterion samples two clusters of pixels out of that one run to see that"
@@ -448,6 +474,18 @@ WINDOW_HOST_REASONS = {
         " no picture to write. The other three criteria read the assembly's own reading (viewport_dump, an"
         " operator of the command line program) and cost this row no window",
     "test_122_the_beat_clock_keeps_its_schedule": "[window-run] the whole reading is one **real-display** control port whose window thread is held by a run_script (two tiers on one and the same clock), and the widgets block carries the clock's own two numbers",
+    "test_150_the_view_state_names_are_operators": "[window-run] what it judges is this program's own"
+        " answers: an offscreen window answers the same request twice - once through its control port and"
+        " once through the python export path inside that same process - and the three ways of looking are"
+        " really done on one live session (that one's own cells before and after, and the project file it"
+        " wrote). set_language exists only in the program that links the interface layer, so its rows are"
+        " judged on that program as well",
+    "test_147_the_capability_list_names_operators": "[window-run] ONE launch is the window program's"
+        " machine-readable exit (mmdm_gui --api-json): the interface layer's own operator names exist only in"
+        " the program that links that layer (which operators a version has is a link-time fact), so the"
+        " capability list's rows have to be reconciled against that exe's own table - and that table is only"
+        " readable inside its own process. The other exit the module reads is the command line program's,"
+        " which costs this row no window",
     "test_124_session_actions_are_operators": "[window-run] three launches: the window program's script entry (the mmdm module builds the interaction context out of that session binding), one offscreen window of that same program whose port refuses the two window actions by name, and its own machine-readable exit. What is judged is what that program's own operator face answers, not a host question; and the operator table itself exists only inside each front end (which of them has the window actions is a link-time fact), so the two exits have to be read in their own processes",
     "test_126_the_account_and_the_front_end_record": "[window-run] three launches: one window probe drives the string and reads the live status-bar cell (the account and record deltas, the summary counts), one offscreen window of that same program whose port answers run_script (the account's slice in the run answer) and one run_operator for the count, and one more window probe drives the host face's own fifteen ops (the six view-state ones and the nine bookkeeping ones, ticket 06) - those columns are read off the probe's own op-by-op cells, which only that program prints, and that op string cannot be folded into the first probe (it has to stay the green string whose counter is one line per op). Every counter-proof of this module is arithmetic over those readings and starts no window at all",
     "test_127_the_answer_says_it_refused": "[window-run] four launches and no two of them can share a window: one offscreen window of that program runs the whole string as scripts, two arms are the same program started with $MMDM_OPERATOR_ANSWER_REFUSAL (read once when the process starts, so each value needs a launch of its own), and the fourth is its script entry, whose refusal escapes as the process code - a process code is only readable from an entry of its own",

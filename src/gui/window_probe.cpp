@@ -124,11 +124,11 @@ OpCheck check_window_op(const mmdm::gui::MainWindow& window, const mmdm::gui::Wi
     const mmdm::gui::AppOutcome& outcome = window.last_outcome();
     if (op.kind == mmdm::gui::WindowOpKind::Trigger &&
         mmdm::gui::find_panel_toggle(op.name) != nullptr) {
-        if (account != 0 || record != 0) {
+        if (account != 0 || record != 1) {
             check.failure = "op '" + op.text + "' made the session account grow by " + std::to_string(account) +
                             " lines and the front-end record by " + std::to_string(record) +
-                            " lines (expected 0 and 0: a panel toggle is not an action on the session and does not"
-                            " go through the session's accounting at all)";
+                            " lines (expected 0 and 1: a panel toggle is one way of looking, so its one line"
+                            " belongs in the front-end record and the session account does not move)";
             return check;
         }
         check.ok = true;

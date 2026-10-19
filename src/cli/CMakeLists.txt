@@ -1,6 +1,6 @@
 add_executable(mmdm main.cpp embedded_python.cpp api_json.cpp session_host.cpp
   embedded_python_module.cpp embedded_python_host.cpp control_port_interface.cpp
-  interface_layer_operators.cpp)
+  interface_layer_operators.cpp interface_layer_renderers.cpp)
 
 mmdm_apply_common_settings(mmdm)
 

@@ -190,7 +190,7 @@ class TheWayToDrawLivesInOnePlaceTest(unittest.TestCase):
         cls.sources = gui_sources()
         cls.observed = observed_marks(cls.sources)
         cls.hits = sum(len(hits) for hits in cls.observed.values())
-        print("[T150] the way to draw: %d sign(s) over %d place(s) in %s"
+        print("[T151] the way to draw: %d sign(s) over %d place(s) in %s"
               % (len(SIGNS), cls.hits, carriers(cls.observed)))
 
     def test_the_scan_surface_is_not_empty(self):

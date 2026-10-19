@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# WINDOW-MODULE: 本模块起窗口进程（一次 mmdm_gui.exe --api-json），所以它在
+#   tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。理由：清单里那几条只住在界面层
+#   的名字（set_language）只出现在链接了那一层的那个程序的算子表里 —— 那个 exe 的一张表只在它自己
+#   的进程里读得到。冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
+import json
 import os
+import subprocess
 import sys
 import unittest
 
@@ -10,6 +16,12 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 from api_json_support import operator_face  # noqa: E402
+#   窗口那个前端的起跑环境（Qt 的 bin 与那个 exe）：干净窗口冷启那一份账与它同一份来源。
+from test_13_gui_shell import gui_environment  # noqa: E402
+
+import tmp_root  # noqa: E402
+
+TMP = tmp_root.tmp_dir("t147-capability-list")
 
 class Capability(tuple):
 
@@ -78,6 +90,38 @@ CAPABILITY_LIST = (
     Capability("edit.redo", "redo",
                "the Edit menu's redo row steps the session's undo stack forward one step: redo steps that"
                " same stack forward one step"),
+    # ---- 看的方式：编辑器相机的四条手势、面板与 dock 的显隐、界面语言（票 08）----
+    #   它们改的是"看的方式"，不进撤销栈、不进工程文件 —— 而它们仍然是改动：窗口里点得出来，
+    #   所以脚本也得叫得到。四条手势共享一条算子（move_camera），面板那几格共享一条（toggle_panel），
+    #   语言一条（set_language，它只住在有窗口的那一版里）。
+    Capability("view.orbit_camera", "move_camera",
+               "dragging with the middle button over the viewport turns the editor camera around its"
+               " pivot: move_camera takes the orbit gesture and the pixel delta that drag produced"),
+    Capability("view.pan_camera", "move_camera",
+               "shift-dragging with the middle button over the viewport slides the pivot: the same"
+               " move_camera row, with the pan gesture"),
+    Capability("view.zoom_camera", "move_camera",
+               "scrolling the wheel over the viewport dollies the editor camera: the same move_camera"
+               " row, with the zoom gesture and the notch count"),
+    Capability("view.align_camera", "move_camera",
+               "the View menu's align-camera row hands the view back to the session camera: the same"
+               " move_camera row, with the align gesture (which takes no numbers)"),
+    Capability("view.toggle_viewport", "toggle_panel",
+               "the View menu's viewport row shows or hides the viewport: toggle_panel takes the cell's"
+               " name as its panel parameter, and 'viewport' is that one"),
+    Capability("view.toggle_timeline", "toggle_panel",
+               "the View menu's timeline row shows or hides the timeline panel: the same toggle_panel"
+               " row, with panel='timeline'"),
+    Capability("view.toggle_panels", "toggle_panel",
+               "the View menu's panels row shows or hides the outliner and the properties docks: the"
+               " same toggle_panel row, with panel='panels'"),
+    Capability("view.toggle_console", "toggle_panel",
+               "the View menu's console row shows or hides the Python console dock: the same toggle_panel"
+               " row, with panel='console'"),
+    Capability("ui.switch_language", "set_language",
+               "clicking the language cell in the status bar puts the window into the other language and"
+               " redraws its titles, menus and panels in place: set_language takes the language's code"),
+    # ---- View 菜单上那三行真的改会话的 ----
     Capability("view.export_preview", "set_preview",
                "the View menu's export-preview row puts the session in the export preview: set_preview"
                " takes the preview's name, and 'export' is that one"),
@@ -92,7 +136,35 @@ CAPABILITY_LIST = (
                " the frame the session stands on: reset_physics is that reset"),
 )
 
-MINIMUM_ROWS = 16
+#: 清单不能少于这么多行。它守的是"清单被掏空了"（一整族被删掉），不是"少了某一行" —— 少一行由上面
+#: 那条逐条对账判（那一行还在，它的算子名照样得在出口里）。这一条只说这一份清单今天覆盖了"改动"
+#: 这一档的哪几族，删掉一族就会被它点名。
+MINIMUM_ROWS = 24
+
+
+def window_operator_face():
+    """窗口那个前端的算子表（`mmdm_gui.exe --api-json`）：**一次窗口冷启**，读的是它自己的注册表。
+
+    为什么清单要用它：算子面这一块不分层，而"这一版有哪些算子"由**链接期**拼出来的注册表说话 ——
+    界面层那几条（set_language，以及要真窗口的 window / screenshot）只住在链接了那一层的那个程序里。
+    清单里既有会话那一侧的名字（move_camera / toggle_panel），也有只住在界面层那一侧的名字，所以对账
+    读的是**两份出口的并集**：没有窗口的那一版答会话那一侧，有窗口的那一版答全部。
+    """
+    environment = gui_environment()
+    variables = dict(os.environ)
+    variables["PATH"] = environment.qt_bin + os.pathsep + variables.get("PATH", "")
+    variables["QT_QPA_PLATFORM"] = "offscreen"
+    variables["MMDM_DATA_DIR"] = os.path.join(TMP, "api-json-data")
+    for name in ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_UI_LANG", "MMDM_UI_LANG_CLICKS"):
+        variables.pop(name, None)
+    os.makedirs(TMP, exist_ok=True)
+    proc = subprocess.run([environment.exe, "--api-json"], capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", cwd=ROOT, env=variables)
+    if proc.returncode != 0:
+        raise AssertionError("mmdm_gui --api-json answered rc=%s: %s"
+                             % (proc.returncode, (proc.stderr or "")[:900]))
+    payload = json.loads(proc.stdout)
+    return dict((str(entry.get("name")), entry) for entry in payload.get("operators") or [])
 
 
 def cells_of(row):
@@ -145,10 +217,12 @@ class TheCapabilityListTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.face = operator_face()
-        cls.names = set(cls.face)
+        cls.windowed = window_operator_face()
+        cls.names = set(cls.face) | set(cls.windowed)
         named = {cells_of(row)[1] for row in CAPABILITY_LIST}
-        print("[T147] capability rows: %d, naming %d distinct operator(s) of the %d the exit reports"
-              % (len(CAPABILITY_LIST), len(named), len(cls.names)))
+        print("[T147] capability rows: %d, naming %d distinct operator(s) of the %d the two exits report"
+              " (%d without a window layer + %d with one)"
+              % (len(CAPABILITY_LIST), len(named), len(cls.names), len(cls.face), len(cls.windowed)))
 
     def test_the_exit_really_reports_operators(self):
         self.assertGreaterEqual(len(self.names), 20,
